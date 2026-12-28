@@ -306,8 +306,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
           const box = boxes[i];
           let hit = mask;
           if (mask > 0) {
-            // The camera prefix is in source order and the shadow tail is
-            // written after this loop. Only its next slot can match i.
+            // The camera prefix stays in source order. Only its next slot can match i.
             if (reusePrefix) hit = count < batch.cameraCount && sourceAt(batch.slots, count) === i ? 0 : -1;
             else hit = clip(view, box, mask, true, cameraHint);
           }
@@ -353,8 +352,12 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
             pending = null; // Later instances can only narrow this frame's search.
           }
           if (hit < 0 && batch.pass) {
-            // The tail is copied into this batch's slots before the next
-            // batch starts. No other root needs these IDs after this update.
+            // A fixed prefix gives us the first free slot up front. Tail
+            // writes cannot disturb the camera slots still being read.
+            if (reusePrefix) {
+              place(batch, batch.cameraCount + casters++, i);
+              continue;
+            }
             shadowOnly ??= takeCasters(scratch, shadowCapacity);
             shadowOnly[casters++] = i;
           } else if (reusePrefix) count++;
@@ -362,7 +365,8 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
         }
       }
       batch.cameraCount = count;
-      for (let i = 0; i < casters; i++) place(batch, count++, shadowOnly[i]);
+      if (reusePrefix) count += casters;
+      else for (let i = 0; i < casters; i++) place(batch, count++, shadowOnly[i]);
       batch.totalCount = count;
       setCount(mesh, count);
       // Three queues and prepares a zero-count batch before skipping the

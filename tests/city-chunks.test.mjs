@@ -460,6 +460,38 @@ test('shadow trims read the original prefix before and after the first slot move
   draw(slice(0, 50), [0, 10, 20, 30, 40, 50], 1);
 });
 
+test('a fixed camera packs moving casters directly after its slots without a scratch list', () => {
+  const scratch = {}, row = new InstancedMesh(new BoxGeometry(), undefined, 5);
+  for (const [i, x] of [10, 0, 20, 1, 30].entries()) {
+    row.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, -5));
+    row.setColorAt(i, new Color(i / 8, 0, 0));
+  }
+  const update = staticInstances(row, null, true, scratch);
+  const view = new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(-2, 2, 2, -2, 1, 10));
+  const pass = { camera: new PerspectiveCamera(), view, visibilityRevision: 0, cameraChangedAt: 1 };
+  const draw = (left, right) => {
+    const shadow = new Box3(new Vector3(left, -1, -6), new Vector3(right, 1, -4));
+    pass.visibilityRevision++;
+    update(view, shadow, at(0), pass);
+    return Array.from({ length: row.count }, (_, i) =>
+      [row.instanceMatrix.getComponent(i, 12), row.instanceColor.getX(i) * 8]);
+  };
+  const camera = [[0, 1], [1, 3]];
+  assert.deepEqual(draw(0, 1), camera);
+  assert.deepEqual(draw(10, 30), [...camera, [10, 0], [20, 2], [30, 4]]);
+  assert.deepEqual(draw(20, 30), [...camera, [20, 2], [30, 4]]);
+  row.onBeforeRender(null, null, pass.camera);
+  assert.equal(row.count, 2);
+  row.onAfterRender(null, null, pass.camera);
+  assert.equal(row.count, 4);
+  assert.equal(scratch.casters, undefined);
+
+  view.setFromProjectionMatrix(new Matrix4().makeOrthographic(29, 31, 2, -2, 1, 10));
+  pass.cameraChangedAt = pass.visibilityRevision + 1;
+  assert.deepEqual(draw(10, 20), [[30, 4], [10, 0], [20, 2]]);
+  assert.ok(scratch.casters, 'a camera cut needs the temporary list again');
+});
+
 test('shadow lists are shared between roots but stay private during nested updates', () => {
   const scratch = {}, pass = { camera: new PerspectiveCamera() };
   const row = count => {
