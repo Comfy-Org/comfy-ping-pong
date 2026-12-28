@@ -1,4 +1,5 @@
-import { BoxGeometry, CircleGeometry, Color, CylinderGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, PlaneGeometry, Shape, ShapeGeometry, Vector2 } from 'three';
+import { BoxGeometry, CircleGeometry, Color, CylinderGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, PlaneGeometry, Shape, ShapeGeometry, TorusGeometry, Vector2 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FRONTAGE, flagColors, parkingConcrete, stationPaving, walkMetal } from '../materials.js';
 import { casting } from '../props/Casting.js';
 import { casting as profile } from './parts.js';
@@ -146,9 +147,60 @@ function boardingPanel(half, pitch, ramp, inlay) {
   return { stone: casting(paving), edge: casting(pieces) };
 }
 
-// One run of black steel between the track and the ramp. Shear the
-// diagonals between horizontal cuts so both ends meet the rails flush.
-function rampGuard(run, inset) {
+// Work downhill from the level boarding deck. The cheek stones carry
+// a level fence, while the inner grip follows the slope of the flags.
+const bedRise = 0.033;
+function rampCheek(run, pitch, inset, grade) {
+  const pieces = [];
+  const start = inset - 0.075, end = run - start;
+  // The bottom of each block meets the sloping margin. Set the
+  // joint backing inside the bevel and stop short of both end posts.
+  function block(a, b, width, top, tone) {
+    const mid = (a + b) / 2, span = b - a;
+    pieces.push([profile([
+      [-bedRise - grade * mid, width, span, 0, mid, -grade],
+      [top - 0.012, width, span, 0, mid],
+      [top, width - 0.021, span - 0.021, 0, mid],
+    ], 0.014), tone]);
+  }
+  block(start + 0.02, end - 0.02, 0.148, -0.009, roofs[1]);
+  const cuts = [start, pitch, run - pitch, end];
+  for (let i = 1; i < cuts.length; i++) {
+    block(cuts[i - 1] + 0.003, cuts[i] - 0.003, 0.172, 0.006, i === 2 ? precast : cornice);
+  }
+  return casting(pieces);
+}
+
+// Roll the ends of the grip into the lower tube. Shear the assembled
+// loop so the two half bends meet their straight runs tangentially.
+function rampGrip(run, inset, grade, towardPost) {
+  const pieces = [], radius = 0.101, tube = 0.019;
+  const mid = 0.798 - bedRise, length = run - 2 * (inset + radius);
+  const slope = new Matrix4().makeShear(0, 0, 0, 0, 0, -grade);
+  const pipe = g => {
+    g.applyMatrix4(slope);
+    pieces.push([g, FRONTAGE.paint[6]]);
+  };
+  for (const side of [-1, 1]) {
+    pipe(new CylinderGeometry(tube, tube, length, 10, 1, true)
+      .rotateX(Math.PI / 2).translate(0, mid + side * radius, run / 2));
+    pipe(new TorusGeometry(radius, tube, 10, 10, Math.PI)
+      .rotateX(side * Math.PI / 2).rotateZ(Math.PI / 2).translate(0, mid, (run + side * length) / 2));
+  }
+  // Short saddles return to the four square posts. Keep all the
+  // metalwork inside the width of the existing base plates.
+  for (let i = 0; i <= 3; i++) {
+    const z = inset + (run - 2 * inset) * i / 3;
+    const h = mid - grade * z - (i === 0 || i === 3 ? 0 : radius);
+    pieces.push([new CylinderGeometry(0.018, 0.018, 0.035, 8)
+      .rotateZ(Math.PI / 2).translate(0.016 * towardPost, h, z), FRONTAGE.tires]);
+  }
+  return casting(pieces);
+}
+
+// Shear the diagonals between horizontal cuts so both ends meet
+// the rails flush. The two grips face one another across the aisle.
+function rampGuard(run, inset, grade, edge) {
   const pieces = [];
   const { tires, paint } = FRONTAGE;
   const bar = (w, h, length, y, z, tone, x = 0) =>
@@ -158,11 +210,11 @@ function rampGuard(run, inset) {
   bar(0.086, 0.013, length + 0.086, 1.014, run / 2, paint[6]);
   for (let i = 0; i <= 3; i++) {
     const z = inset + i * bay;
-    bar(0.172, 0.018, 0.15, 0.015, z, tires);
+    bar(0.148, 0.018, 0.122, 0.015, z, tires);
     bar(0.102, 0.045, 0.102, 0.046, z, paint[6]);
     bar(0.076, 0.874, 0.076, 0.504, z, tires);
-    for (const x of [-0.066, 0.066]) {
-      for (const d of [-0.052, 0.052]) {
+    for (const x of [-0.06, 0.06]) {
+      for (const d of [-0.046, 0.046]) {
         pieces.push([new CylinderGeometry(0.011, 0.013, 0.012, 6).translate(x, 0.03, z + d), slate]);
       }
     }
@@ -178,11 +230,18 @@ function rampGuard(run, inset) {
       pieces.push([strap.translate(side * 0.012, 0.572, z + bay / 2), tires]);
     }
   }
-  return casting(pieces);
+  const fence = casting(pieces);
+  const pair = [];
+  for (const side of [-1, 1]) {
+    pair.push(fence.clone().translate(side * edge, 0, 0));
+    const loop = rampGrip(run, inset, grade, side);
+    pair.push(loop.translate(side * (edge - 0.064), 0, 0));
+  }
+  return mergeGeometries(pair);
 }
 
-// End the last panel precisely at each change of grade. Use the same
-// shear for the guard shoes and the flags while keeping posts upright.
+// End the last panel precisely at each change of grade. Follow the
+// same track skew on the flags, the cheek blocks and the guard shoes.
 export function boardingSurface(at, first, last, run, rise, half, colliders) {
   const stops = [first, first + run, last - run, last];
   const heights = [0, rise, rise, 0];
@@ -205,7 +264,9 @@ export function boardingSurface(at, first, last, run, rise, half, colliders) {
   const ramps = panels(true, counts[0] + counts[2] - 2);
   const inlays = panels(true, 2, true);
   const inset = 0.27, lights = [];
-  const guards = new InstancedMesh(rampGuard(run, inset), walkMetal(), 4);
+  const grade = rise / run, offset = half - 0.26;
+  const guards = new InstancedMesh(rampGuard(run, inset, grade, offset), walkMetal(), 2);
+  const cheeks = new InstancedMesh(rampCheek(run, pitch, inset, grade), parkingConcrete(), 4);
   const matrix = new Matrix4(), group = new Group();
   let rampIndex = 0, inlayIndex = 0, guardIndex = 0;
   counts.forEach((count, i) => {
@@ -213,23 +274,26 @@ export function boardingSurface(at, first, last, run, rise, half, colliders) {
     const shear = (at(0, stops[i + 1])[0] - at(0, stops[i])[0]) / (count * dz);
     if (dy) {
       const a = stops[i], b = stops[i + 1];
+      const crest = dy > 0 ? b : a, downhill = dy > 0 ? -1 : 1;
+      const mount = x => matrix.set(downhill, 0, downhill * shear, at(x, crest)[0],
+        0, 1, 0, STREET + rise + bedRise,
+        0, 0, downhill, crest,
+        0, 0, 0, 1);
+      guards.setMatrixAt(guardIndex, mount(0));
       for (const side of [-1, 1]) {
-        const edge = side * (half - 0.26);
-        matrix.set(1, 0, shear, at(edge, a)[0],
-          0, 1, dy / dz, STREET + heights[i],
-          0, 0, 1, a,
-          0, 0, 0, 1);
-        guards.setMatrixAt(guardIndex++, matrix);
+        const edge = side * offset;
+        cheeks.setMatrixAt(2 * guardIndex + (side > 0 ? 1 : 0), mount(edge));
         // Stagger the standards at the uphill ends. Stay on the
         // existing post axes and leave the ramp clear between them.
         if (side * dy < 0) {
           const z = dy > 0 ? b - inset : a + inset;
-          lights.push([...at(edge, z), heights[i] + (z - a) * dy / dz]);
+          lights.push([...at(edge, z), rise + bedRise]);
         }
         const lo = a + inset - 0.075, hi = b - inset + 0.075;
         colliders.push({ name: 'railing', minX: at(edge, lo)[0] - 0.086, maxX: at(edge, hi)[0] + 0.086,
           minZ: lo, maxZ: hi });
       }
+      guardIndex++;
     }
     for (let j = 0; j < count; j++) {
       const z = stops[i] + j * dz, [x] = at(0, z);
@@ -244,9 +308,10 @@ export function boardingSurface(at, first, last, run, rise, half, colliders) {
     }
   });
   guards.name = 'Monticello cross-braced ramp guards';
-  guards.castShadow = true;
-  guards.receiveShadow = true;
-  return { boarding: group.add(...deck, ...ramps, ...inlays, guards), lights };
+  cheeks.name = 'Monticello ramp cheek stones';
+  guards.castShadow = cheeks.castShadow = true;
+  guards.receiveShadow = cheeks.receiveShadow = true;
+  return { boarding: group.add(...deck, ...ramps, ...inlays, cheeks, guards), lights };
 }
 
 // Turn the casing back into the opening. Bake the three courses into
