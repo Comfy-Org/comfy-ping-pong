@@ -1,5 +1,5 @@
 import { FRONTAGE as t } from '../materials.js';
-import { doors } from './NorthTrim.js';
+import { face, lights } from './StreetFront.js';
 
 // The brick ends of the public elevation occupy the remaining width.
 // Use the same module for the glazing and the two exterior landings.
@@ -8,26 +8,55 @@ export function postalBays(length) {
   return { pitch, centre: 3 + 5 * pitch };
 }
 
-// Two banks of aluminium doors share the canopy. Match the outer
-// sidelights and the narrower meeting stiles to the four glass panes.
-function postalEntry({ band, panel }, x, pane) {
+// Splay the sidelights from the white posts back to the aluminium
+// door frames. Both pairs meet the existing walk at a flush apron.
+function postalEntry(mass, glass, f, x, pane) {
+  const { point, band, panel } = f;
+  const jamb = side => point(x + side * pane, -0.84);
+  const pair = face(mass, jamb(-1), jamb(1));
+  const rail = 1.04, head = 2.37;
+  pair.band(0, pair.length, 0.018, 0.04, 0.245, t.silver);
+  lights(glass, pair, 0, 2 * pane, 0.17, 2.41, 2, t.tires);
+  pair.band(0, 2 * pane, 2.41, 2.74, 0.143, t.slate);
+  pair.band(0, 2 * pane, head, head + 0.08, 0.185, t.silver);
+  band(x - 2 * pane, x + 2 * pane, 2.68, 2.76, 0.16, t.silver, -0.89);
+  band(x - 0.62, x + 0.62, 2.63, 2.68, -0.21, t.lintel, -0.42);
+
   for (const s of [-1, 1]) {
-    const leaf = x + s * pane / 2, side = x + s * pane * 1.5;
-    const l = leaf - pane / 2 + 0.054, r = leaf + pane / 2 - 0.054;
-    band(l, r, 0.292, 0.367, 0.16, t.silver);
-    band(l, r, 0.974, 1.068, 0.153, t.silver);
-    panel(l, r, 2.42, 2.68, t.windows[0], 0.127, t.lancet);
-    band(l, r, 2.364, 2.433, 0.159, t.silver);
-    const pull = x + s * 0.15;
-    band(pull - 0.054, pull + 0.054, 0.804, 1.602, 0.128, t.slate);
-    const u = side - pane / 2 + 0.063, v = side + pane / 2 - 0.063;
-    band(u, v, 0.057, 0.341, 0.159, t.slate);
-    band(u, v, 0.341, 0.411, 0.183, t.silver);
-    band(u, v, 1.079, 1.139, 0.158, t.silver);
-    // Narrow wall lights on the existing white entrance piers.
-    const pier = x + s * (2 * pane - 0.18);
-    band(pier - 0.072, pier + 0.072, 1.61, 2.37, 0.49, t.slate, 0.44);
-    panel(pier - 0.05, pier + 0.05, 1.702, 2.28, t.shop, 0.501, t.lintel);
+    const l = s < 0 ? 0 : pane, r = l + pane;
+    pair.panel(l + 0.065, r - 0.065, 2.49, 2.69, t.lancet, 0.157, t.windows[1]);
+    pair.band(l + 0.01, r - 0.01, 0.04, 0.33, 0.134, t.silver);
+    pair.band(l + 0.01, r - 0.01, rail, rail + 0.08, 0.133, t.silver);
+    pair.panel(l + 0.08, r - 0.08, 0.08, 0.27, t.roofs[2], 0.141);
+    for (const u of [l + 0.045, r - 0.045]) {
+      pair.band(u - 0.034, u + 0.034, 0.04, head, 0.14, t.silver);
+    }
+    // Stand the grip clear of the horizontal rail on two short shoes.
+    const pull = pane + s * 0.156;
+    pair.band(pull - 0.063, pull + 0.063, 0.78, 1.6, 0.145, t.slate, 0.062);
+    for (const y of [0.86, 1.52]) {
+      pair.band(pull - 0.052, pull + 0.052, y - 0.043, y + 0.043, 0.21, t.silver, 0.144);
+    }
+    pair.band(pull - 0.029, pull + 0.029, 0.803, 1.577, 0.25, t.shop, 0.196);
+
+    const post = x + s * (2 * pane - 0.18);
+    const end = point(post, 0);
+    const side = s < 0 ? face(mass, end, jamb(s)) : face(mass, jamb(s), end);
+    const w = side.length;
+    lights(glass, side, 0, w, 0.33, 2.68, 1, t.slate);
+    side.band(0, w, 0.018, 0.33, 0.124, t.slate);
+    for (const y of [0.33, rail, head]) side.band(0, w, y, y + 0.08, 0.143, t.silver);
+    const u = x + s * pane;
+    band(u - 0.068, u + 0.068, 0.018, 2.68, -0.642, t.silver, -0.89);
+    band(post - 0.072, post + 0.072, 1.61, 2.37, 0.49, t.slate, 0.44);
+    panel(post - 0.05, post + 0.05, 1.702, 2.28, t.shop, 0.501, t.lintel);
+  }
+  // Ribbed grille between the sill and the brick band of the landing.
+  band(x - 2 * pane, x + 2 * pane, 0, 0.018, 0.31, t.cornice, -0.92);
+  band(x - pane, x + pane, 0.018, 0.026, 0.21, t.slate, -0.58);
+  for (let k = 0; k < 10; k++) {
+    const d = 0.18 - k * 0.078;
+    band(x - pane + 0.045, x + pane - 0.045, 0.026, 0.03, d, t.roofs[1], d - 0.033);
   }
 }
 
@@ -64,7 +93,7 @@ function endReveal({ band }, edge, side, fascia) {
 // Church Street photographs in the Virginia Housing Aspire study, p. 22.
 // The narrow white piers run right up to the deep fascia. Its shadow
 // line turns the corner, but the adjacent long brick wall stays solid.
-export function postalFront(mass, f, pitch) {
+export function postalFront(mass, glass, f, pitch) {
   const { band, panel, rect } = f;
   const left = 3, right = left + 8 * pitch;
   colonnade(f, left, pitch);
@@ -102,6 +131,11 @@ export function postalFront(mass, f, pitch) {
     const a = left + pitch * j, b = a + pitch;
     panel(a, a + 0.036, 4.21, 6.49, t.cornice, fascia + 0.01);
     const door = j === 4 || j === 5;
+    if (door) band(a, b, 2.76, 4.14, 0.049, t.slate);
+    else {
+      lights(glass, f, a, b, 0.69, 4.23, 4, t.slate, j);
+      band(a, b, 0.47, 0.69, 0.26, t.precast);
+    }
     band(a, b, 2.74, 2.85, door ? 0.143 : 0.29, door ? t.slate : t.silver);
     for (let k = 0; k < 4; k++) {
       const u = a + pitch * k / 4, v = u + pitch / 4;
@@ -118,13 +152,11 @@ export function postalFront(mass, f, pitch) {
     }
     for (let k = 1; k <= 3; k++) {
       const x = a + k * pitch / 4;
-      band(x - 0.034, x + 0.034, 0.69, 3.91, 0.118, t.slate);
+      band(x - 0.034, x + 0.034, door ? 2.85 : 0.69, 3.91, 0.118, t.slate);
     }
     if (door) {
       const x = (a + b) / 2;
-      doors(f, x, pitch / 4, t.silver, 2.74);
-      postalEntry(f, x, pitch / 4);
-      band(a, b, 0, 0.052, 0.38, t.cornice);
+      postalEntry(mass, glass, f, x, pitch / 4);
       for (const d of [a + 0.18, b - 0.18]) {
         band(d - 0.09, d + 0.09, 0, 3.38, 0.45, t.lintel);
         band(d - 0.12, d + 0.12, 0, 0.42, 0.48, t.cornice);
@@ -137,6 +169,7 @@ export function postalFront(mass, f, pitch) {
   // Retain both entry bays over the centreline of the plaza walk.
   // The projecting aluminium hood is hung clear of the landing.
   const l = left + 4 * pitch, r = l + pitch * 2;
+  band(l, r, 3.38, 3.61, 3.24, t.silver);
   band(l - 0.12, r + 0.12, 3.58, 3.69, 3.32, t.lintel);
   band(l, r, 3.34, 3.44, 3.27, t.slate, 3.04);
   // A shallow box fascia wraps both ends of the suspended hood.
