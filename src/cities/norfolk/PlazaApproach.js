@@ -71,7 +71,7 @@ export function sidewalkCurb(mass, stations, width, lowerStart = true, lowerEnd 
 }
 
 // Monticello side of the plaza, in order from the arena to Charlotte.
-function terraceCurb(edge) {
+export function terraceCurb(edge) {
   return edge.map(([x, z], i) => {
     const [a, b] = edge[Math.max(0, i - 1)], [u, v] = edge[Math.min(i + 1, edge.length - 1)];
     const length = Math.hypot(u - a, v - b);

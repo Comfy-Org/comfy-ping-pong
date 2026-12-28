@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { within, strips } from '../plan.js';
 import { Flat } from '../geometry.js';
-import { concrete, coping, granite, ribbed, bronze, landingBrick, landingStone, stairStone, planterFinish, PAVER } from '../materials.js';
+import { concrete, castStone, coping, granite, ribbed, bronze, landingBrick, landingStone, stairStone, planterFinish, PAVER } from '../materials.js';
 import { cheekStones, parapet } from './PlazaStone.js';
 import { westGarden, grandStair, entranceStep, footCourse, stoneLanding, stairSlab, entranceRails, charlotteWall } from './PlazaSteps.js';
 import { cornerStair, garageStair, exhibition, exhibitionSupports, exhibitionWall, stairGarden } from './ExhibitionCanopy.js';
@@ -154,7 +154,9 @@ export function buildPodium(plaza, paths, hall, shadows) {
   const rails = new Parts(), walls = new Parts(), cap = new Parts(), stair = new Parts();
   const brick = new Parts(), trim = new Parts(), stone = new Parts();
   const parts = { rails, walls, cap, stair, brick, trim, stone, flags: new Parts(), border: new Parts() };
-  exhibitionSupports(parts, STREET);
+  const shells = new Parts();
+  exhibitionSupports(parts, shells, STREET);
+  group.add(shells.mesh(castStone(), 'Exhibition concrete shells'));
   const terraceWalk = paths.find(p => p.id === 400696218);
   const charlotteWidths = new Map([[400696221, 20], [400696222, 15], [400696223, 15]]);
   const onRim = (p) => plaza.ring.some(([x, z]) => Math.hypot(x - p[0], z - p[1]) < 0.2);

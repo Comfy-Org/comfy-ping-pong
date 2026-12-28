@@ -144,7 +144,6 @@ export function northGarden(plaza, { slabs, seams }, green, shrubs, tree, street
   for (const path of [
     [[-83.7, -80.04], [-77.9, -80.04], [-70.6, -86.8], point(27.6, -3.44), point(27.6, -0.19)],
     [point(92.55, -0.18), point(92.55, -19.9), [4.15, -103.34]],
-    [[61.28, -115.81], [51.1, -111.9], [51.1, -95.5], [37.36, -81.49]],
   ]) {
     slabs.ribbon(path, 0.45, false);
     seams.ribbon(path, 0.027, false);
