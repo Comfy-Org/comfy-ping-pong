@@ -1,4 +1,6 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { gutterPans } from './ChurchVerges.js';
+import { inletSeat } from './SaintPaulsCrossings.js';
 import { salterCorners } from './SalterCorners.js';
 import { banks, panels } from './WalkRuns.js';
 
@@ -12,10 +14,63 @@ function flags(runs, points, width = 2.4) {
   }
 }
 
+// The driveway turns just inside the gutter. Use the outer segment
+// for the two rounded returns, but take the sill from the boulevard
+// banks so it follows the change in bearing at the mouth.
+function shopDrive({ borders, landings, crossingBed, drains, shadows }, mass, drive, before, after, reverse = false) {
+  const a = before.at(-1)(0), b = after[0](0);
+  const sill = edgeFrame(a, b);
+  const [bend, end] = reverse ? drive.pts.slice(-3, -1).reverse() : drive.pts.slice(1, 3);
+  const lane = edgeFrame(bend, end);
+  const [x, z] = sill.point(sill.length / 2);
+  const depth = 3.64, radius = 1.04, half = drive.width / 2;
+  const back = depth + ((x - bend[0]) * (end[0] - bend[0]) + (z - bend[1]) * (end[1] - bend[1])) / lane.length;
+  const rear = (t, d) => lane.point(back + d, -t);
+
+  // Two rows of concrete with brick cheeks and a flush granite toe.
+  // Flare the back into the first stone of each quarter circle.
+  const at = (t, d) => {
+    const f = d / sill.length;
+    const start = rear(f * (drive.width + 2 * radius), 0);
+    const toe = sill.point(d + sill.length / 2);
+    return start.map((v, i) => v + (toe[i] - v) * t / depth);
+  };
+  landings.push({ at, length: depth, width: sill.length, files: Math.round(sill.length / 1.5) });
+  crossingBed.ribbon([rear(0, 0), end], drive.width, false);
+  for (const side of [-1, 1]) {
+    const arc = Array.from({ length: 6 }, (_, i) => {
+      const angle = i * Math.PI / 10;
+      return rear(side * (half + radius * (1 - Math.sin(angle))), radius * (1 - Math.cos(angle)));
+    });
+    crossingBed.shape([...arc, rear(side * half, 0)]);
+    arc.push(rear(side * half, 3.4));
+    banks(mass, borders, arc, 0, [-side]);
+  }
+
+  // Joint the channel to the standing curb on both sides. Seat the
+  // grate on the raised approach, clear of the dropped driveway lip.
+  gutterPans(mass, [a, b], 1, 0, []);
+  for (const [start, stop, side] of [[a, before.at(-2)(0), -1], [b, after[1](0), 1]]) {
+    const edge = edgeFrame(start, stop);
+    const count = Math.round(edge.length / 1.55);
+    const pitch = edge.length / count;
+    const inlets = [];
+    if (side === 1) {
+      const turn = Math.atan2(start[1] - stop[1], stop[0] - start[0]);
+      const inlet = [...edge.point(2.5 * pitch, -0.47), turn];
+      inletSeat(inlet, crossingBed, mass, shadows);
+      drains.push(inlet);
+      inlets.push(inlet);
+    }
+    gutterPans(mass, [start, edge.point(4 * pitch)], side, 0, inlets);
+  }
+}
+
 // Measure along the successive OSM segments. The two ends of a cut
 // are independent: several drives approach the kerb on a diagonal.
-export function westBoulevard(road, path, { downtown, brick, grass, borders, landings }, mass) {
-  const { pts, width } = road;
+export function westBoulevard(roads, path, surfaces, mass) {
+  const { downtown, brick, grass, borders, landings } = surfaces;
+  const { pts, width } = roads.get(20607676);
   const edge = i => edgeFrame(pts[i], pts[i + 1]);
   const offset = (i, t, side, d) => edge(i).point(t, side * (width / 2 + d));
   const pavedBank = (side, i, a, j, b, depth, w, raised = true) => {
@@ -52,13 +107,17 @@ export function westBoulevard(road, path, { downtown, brick, grass, borders, lan
   const shop = pavedBank(1, 1, 3.3, 1, 25, 1.96, 2.4, false);
   pavedBank(1, 1, 25, 1, 45.74, 1.96, 2.4);
   pavedBank(1, 2, 2.98, 2, 19.37, 1.96, 2.4);
+  const eastWalk = borders.at(-1).stations;
   // The shop has a continuous brick apron. Keep the concrete on
   // either side and the uninterrupted line of stones along the street.
   banks(mass, borders, [edge(3).point(3.43), pts[4], edge(4).point(45)], width, [1]);
+  shopDrive(surfaces, mass, roads.get(753861669), eastWalk, borders.at(-1).stations, true);
   flags(downtown, [offset(3, 3.43, 1, 1.3), offset(3, 30.3, 1, 1.3)], 1.64);
   flags(downtown, [offset(4, 33.2, 1, 1.3), offset(4, 45, 1, 1.3)], 1.64);
   pavedBank(1, 4, 45, 4, 51.68, 1.3, 1.64, false);
+  const westWalk = borders.at(-1).stations;
   pavedBank(1, 5, 4.01, 5, 18.72, 1.96, 2.4);
+  shopDrive(surfaces, mass, roads.get(753861668), westWalk, borders.at(-1).stations);
   pavedBank(1, 6, 7.84, 7, 2.1, 2.04, 2.4);
   pavedBank(1, 7, 2.1, 7, 9.6, 2.04, 2.4, false);
   pavedBank(1, 7, 9.6, 7, 17.61, 2.04, 2.4);
@@ -87,7 +146,7 @@ export function westBoulevard(road, path, { downtown, brick, grass, borders, lan
   // flush, before the asphalt pass trims the actual driveway throat.
   for (const [i, side, from, to] of [
     [4, -1, -2.6, 6.7], [6, -1, -4.8, 4.8],
-    [2, 1, -5.1, 4.6], [3, 1, -4.3, 4.86], [5, 1, -5.23, 5.49],
+    [2, 1, -5.1, 4.6],
     [6, 1, -1.74, 9.32], [8, 1, -4.85, 3.69],
   ]) {
     const { point, length } = edgeFrame(offset(i, from, side, 3.66), offset(i, from, side, 0.35));

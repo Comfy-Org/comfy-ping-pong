@@ -125,16 +125,14 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   courts(plan.buildings, grass, walks, downtown);
 
   const west = road(20607676);
-  westBoulevard(roads.get(20607676), path, { downtown, brick, grass, borders, landings }, mass);
+  westBoulevard(roads, path, { downtown, brick, grass, borders, landings, crossingBed, drains, shadows }, mass);
   pave([[-463.84, -355.43], ...path(1304306979).slice(1)]);
   drive(649171764, road(649171764).slice(-3));
   drive(20607676, west.slice(1, 10));
   drive(20589853, road(20589853).slice(-3));
-  drive(753861668, road(753861668).slice(0, 3));
   boulevardFrontage(roads.get(20607676), roads.get(649171767), plan.buildings.find(b => b.id === 407402956),
     { mass, shrubs, trees, shadows, borders, clay, grass, crossingBed, drains });
   drive(927060639, road(927060639).slice(-3));
-  drive(753861669, road(753861669).slice(-3));
   drive(649171763, road(649171763).slice(-3));
 
   // Llewellyn fork. The mapped walk grazes the wider carriageway.
