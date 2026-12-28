@@ -15,6 +15,22 @@ function boardingPanel(half, pitch) {
     const plane = new PlaneGeometry(r - l, b - a).rotateX(-Math.PI / 2);
     pieces.push([plane.translate((l + r) / 2, y, (a + b) / 2), tone]);
   };
+  // Ease the four edges of each flag down into the joint bed. Keep
+  // both the centre field and its soldier course on the ramp shear.
+  const paver = (x, w, a, b, bevel, tone) => {
+    const slab = new PlaneGeometry(1, 1, 3, 3);
+    const p = slab.attributes.position;
+    for (let i = 0; i < 16; i++) {
+      const col = i % 4, row = Math.floor(i / 4);
+      const dx = col === 1 || col === 2 ? bevel : 0;
+      const dz = row === 1 || row === 2 ? bevel : 0;
+      p.setXYZ(i, x + (col < 2 ? -1 : 1) * (w / 2 - dx), dx && dz ? 0.006 : 0.0025,
+        row < 2 ? a + dz : b - dz);
+    }
+    const stone = slab.toNonIndexed();
+    stone.computeVertexNormals();
+    pieces.push([stone, tone]);
+  };
   const tactile = flagColors[3], rubber = FRONTAGE.paint[3];
   const boss = new CylinderGeometry(0.016, 0.026, 0.007, 6, 1, true);
   const cap = new CircleGeometry(0.016, 6, Math.PI / 2).rotateX(-Math.PI / 2);
@@ -23,9 +39,10 @@ function boardingPanel(half, pitch) {
   strip(-half, half, 0, pitch, 0.002, recess);
   for (const sign of [-1, 1]) {
     const course = (u, w, a, b, tone) => strip(sign * u - w / 2, sign * u + w / 2, a, b, 0.006, tone);
-    course(0.58, 1.14, 0.008, pitch - 0.008, FRONTAGE.paint[5]);
+    paver(sign * 0.58, 1.148, 0.005, pitch - 0.005, 0.012, FRONTAGE.paint[5]);
     for (let i = 0; i < 6; i++) {
-      course(1.344, 0.35, i * pitch / 6 + 0.007, (i + 1) * pitch / 6 - 0.007, FRONTAGE.brick[i % 3]);
+      paver(sign * 1.344, 0.358, i * pitch / 6 + 0.004, (i + 1) * pitch / 6 - 0.004,
+        0.007, FRONTAGE.brick[i % 3]);
     }
     // The yellow line follows the track lip, outside the red tiles.
     course(1.558, 0.063, 0.008, pitch - 0.008, lintel);
@@ -33,11 +50,18 @@ function boardingPanel(half, pitch) {
     // Fold the lip over a recessed drip joint. Each bevel uses the
     // same shear as the deck so it follows the ramp without steps.
     const riser = (profile, gap, tone) => {
-      const plane = new PlaneGeometry(pitch - gap, 1, 1, profile.length - 1);
+      // Turn both ends of a cut stone back to the dark bedding.
+      // The continuous yellow strip has no end joints.
+      const columns = gap ? 4 : 2;
+      const plane = new PlaneGeometry(1, 1, columns - 1, profile.length - 1);
       const p = plane.attributes.position;
       profile.forEach(([out, y], i) => {
-        for (let j = 0; j < 2; j++) {
-          p.setXYZ(2 * i + j, sign * (half + out), y, pitch / 2 - sign * p.getX(2 * i + j));
+        for (let j = 0; j < columns; j++) {
+          const end = j === 0 || j === columns - 1;
+          const d = gap && end ? 0.002 + (out - 0.002) * 0.16 : out;
+          const offset = gap / 2 + (end ? 0 : 0.009);
+          const fromStart = (j < columns / 2) === (sign < 0);
+          p.setXYZ(columns * i + j, sign * (half + d), y, fromStart ? offset : pitch - offset);
         }
       });
       const folded = plane.toNonIndexed();
@@ -45,10 +69,10 @@ function boardingPanel(half, pitch) {
       pieces.push([folded, tone]);
     };
     riser([[0.002, 0.002], [0.002, -0.29]], 0, recess);
-    riser([[0.004, -0.098], [0.012, -0.107], [0.012, -0.263], [0.004, -0.274]], 0.02, roofs[2]);
+    riser([[0.004, -0.098], [0.012, -0.107], [0.012, -0.263], [0.004, -0.274]], 0.012, roofs[2]);
     riser([[0, 0.006], [0.016, -0.006]], 0, FRONTAGE.studioPaint[2]);
     riser([[0.016, -0.006], [0.022, -0.012], [0.022, -0.069],
-      [0.015, -0.077], [0.002, -0.077]], 0.024, precast);
+      [0.015, -0.077], [0.002, -0.077]], 0.012, precast);
     const center = half - 0.26, edge = sign * center;
     for (let j = 0; j < 2; j++) {
       const a = j * pitch / 2, b = a + pitch / 2;
@@ -277,6 +301,28 @@ function drainage(mass, at, box, start, end, rise, sign) {
   }
 }
 
+// Seat each tie against the roof deck and flare the braces into the
+// column collars. The projecting shoe wraps both faces of the tie.
+function roofTie(mass, f, rise) {
+  const { band, rect } = f;
+  const cap = (w, d) => rect(-w, w, d, -d);
+  mass.loft(cap(1.205, 0.102), cap(1.217, 0.15), rise + 3.425, rise + 3.494, lintel,
+    { soffit: true });
+  band(-1.22, 1.22, rise + 3.494, rise + 3.536, 0.15, cornice, -0.15);
+  band(-1.174, 1.174, rise + 3.218, rise + 3.258, 0.108, lintel, -0.108);
+  for (const s of [-1, 1]) {
+    const section = (x, w, d) => rect(s * x - w, s * x + w, d, -d);
+    const foot = section(1.21, 0.09, 0.089);
+    const low = section(1.097, 0.106, 0.082);
+    const high = section(0.798, 0.099, 0.082);
+    const shoe = section(0.72, 0.176, 0.104);
+    mass.loft(foot, low, rise + 2.724, rise + 2.873, lintel, { soffit: true });
+    mass.loft(low, high, rise + 2.873, rise + 3.16, lintel);
+    mass.loft(high, shoe, rise + 3.16, rise + 3.22, lintel);
+    band(s * 0.72 - 0.195, s * 0.72 + 0.195, rise + 3.207, rise + 3.275, 0.116, precast, -0.116);
+  }
+}
+
 export function shelterTrim(mass, at, start, end, rise) {
   const across = z => face(mass, at(0, z), at(1, z));
   pediment(mass, across(start - 0.47), rise);
@@ -285,13 +331,29 @@ export function shelterTrim(mass, at, start, end, rise) {
   const box = (x, z, w, d, y, h, tone) =>
     across(z).band(x - w / 2, x + w / 2, rise + y, rise + y + h, d / 2, tone, -d / 2);
 
-  // Slatted soffits, recessed light trays and diagonal knee braces.
-  // Each tray stays above the bottom of the existing crossbeams.
+  // Shear the boards with the roof. Carry them over the two end
+  // ties and finish the gable soffits with a rebated outer rail.
+  const ceiling = (a, b) => {
+    for (let i = -5; i <= 5; i++) {
+      const x = i * 0.214;
+      const board = [at(x - 0.1015, a), at(x + 0.1015, a), at(x + 0.1015, b), at(x - 0.1015, b)];
+      mass.block(board, { base: rise + 3.488, top: rise + 3.534, tone: precast, soffit: true, edges: false });
+    }
+  };
+  for (const s of [-1, 1]) {
+    const z = s < 0 ? start : end;
+    if (s < 0) ceiling(z - 0.48, z - 0.15);
+    else ceiling(z + 0.15, z + 0.48);
+    box(0, z + s * 0.511, 3.59, 0.078, 3.459, 0.085, lintel);
+    box(0, z + s * 0.486, 3.49, 0.035, 3.434, 0.029, cornice);
+    for (const x of [-1.36, 1.36]) {
+      box(x, z + s * 0.414, 0.31, 0.116, 3.352, 0.181, lintel);
+      box(x, z + s * 0.412, 0.337, 0.073, 3.329, 0.038, precast);
+    }
+  }
   for (let j = 0; j < 4; j++) {
     const z = start + (j + 0.5) * pitch;
-    for (let i = -5; i <= 5; i++) {
-      box(i * 0.214, z, 0.203, pitch - 0.19, 3.488, 0.046, precast);
-    }
+    ceiling(z - pitch / 2 + 0.15, z + pitch / 2 - 0.15);
     for (const x of [-0.856, 0.856]) pendant(mass, at, x, z, rise);
     box(0, z, 0.44, 2.21, 3.412, 0.082, slate);
     box(0, z, 0.375, 2.12, 3.373, 0.044, silver);
@@ -300,9 +362,9 @@ export function shelterTrim(mass, at, start, end, rise) {
   }
   for (let j = 0; j <= 4; j++) {
     const z = start + j * pitch;
+    roofTie(mass, across(z), rise);
     for (const sign of [-1, 1]) {
       const x = sign * 1.36;
-      bar(mass, across(z), sign * 1.226, rise + 2.742, sign * 0.67, rise + 3.253, 0.114, 0.057, lintel);
       jacket(mass, at, box, x, z, rise);
     }
   }
