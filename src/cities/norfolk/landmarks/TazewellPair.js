@@ -1,6 +1,7 @@
 import { FRONTAGE as t, leafTints } from '../materials.js';
-import { bar } from './NorthTrim.js';
-import { lights } from './StreetFront.js';
+import { bar, roundel } from './NorthTrim.js';
+import { brickFace, face, lights } from './StreetFront.js';
+import { recessedDoor, revealDepth, revealHalf } from './TazewellEntry.js';
 
 // Two adjacent West Tazewell lots between the narrow passages. The
 // three axes line up across each elevation, including the door below.
@@ -153,10 +154,14 @@ function stoneWindow(mass, glass, f, x, sill, head, seed) {
   mass.loft(key(0.103), key(0.185), head - 0.042, head + 0.381, t.precast, { cap: true });
 }
 
-function relief(mass, f, x, y) {
+function relief(mass, f, x, y, carved) {
   const { band, panel } = f;
   band(x - 0.582, x + 0.582, y, y + 0.55, 0.131, t.precast);
   panel(x - 0.51, x + 0.51, y + 0.068, y + 0.482, t.stone, 0.142, t.cornice);
+  if (!carved) {
+    band(x - 0.451, x + 0.451, y + 0.117, y + 0.433, 0.17, t.lintel, 0.137);
+    return;
+  }
   for (const s of [-1, 1]) {
     const end = x + s * 0.45, mid = x + s * 0.253;
     for (const h of [-1, 1]) {
@@ -168,12 +173,13 @@ function relief(mass, f, x, y) {
   band(x - 0.087, x + 0.087, y + 0.185, y + 0.365, 0.218, t.precast, 0.13);
 }
 
-export function stoneFront(mass, glass, f, top) {
+export function stoneFront(mass, glass, bricks, f, top) {
   const { band, length: w } = f;
   const pitch = w / 3;
   const entry = w - pitch / 2;
-  band(0, entry - 0.94, 0, 0.43, 0.12, t.precast);
-  band(entry + 0.94, w, 0, 0.43, 0.12, t.precast);
+  const back = face(mass, f.point(0, -revealDepth), f.point(w, -revealDepth));
+  band(0, entry - revealHalf, 0, 0.43, 0.12, t.precast, -revealDepth);
+  band(entry + revealHalf, w, 0, 0.43, 0.12, t.precast);
   // Projecting brick courses stop at each reveal. Carry the same
   // joints across the low spandrels beneath the two windows.
   for (let i = 0; i < 12; i++) {
@@ -187,32 +193,28 @@ export function stoneFront(mass, glass, f, top) {
     }
     strip(entry + 1.034, w);
   }
-  band(0, w, 3.61, 3.78, 0.27, t.precast);
-  band(0, w, 3.78, 3.86, 0.34, t.lintel);
+  band(0, w, 3.61, 3.78, 0.27, t.precast, -revealDepth);
+  band(0, w, 3.78, 3.86, 0.34, t.lintel, -revealDepth);
   for (let i = 0; i < 3; i++) {
     const x = (i + 0.5) * pitch;
     if (i < 2) {
-      stoneWindow(mass, glass, f, x, 1.08, 3.11, i);
+      stoneWindow(mass, glass, back, x, 1.08, 3.11, i);
+      band(x - revealHalf, x + revealHalf, 0.943, 1.06, 0.177, t.lintel, -revealDepth);
+      band(x - revealHalf, x + revealHalf, 3.11, 3.61, 0.097, t.precast, -revealDepth);
+      band(x - 0.62, x + 0.62, 3.18, 3.53, 0.109, t.cornice);
+      roundel(mass, f, x, 3.35, 0.141, 0.169, t.lintel, 10);
+      for (const s of [-1, 1]) {
+        bar(mass, f, x + s * 0.124, 3.34, x + s * 0.51, 3.46, 0.051, 0.157, t.precast);
+        bar(mass, f, x + s * 0.124, 3.34, x + s * 0.46, 3.24, 0.051, 0.157, t.precast);
+      }
       for (const s of [-1, 1]) {
         const u = x + s * 0.792;
-        band(u - 0.076, u + 0.076, 0.95, 3.18, 0.174, t.precast);
+        band(u - 0.124, u + 0.124, 0.95, 3.18, 0.128, t.precast, -revealDepth);
+        for (const d of [-0.056, 0.056]) band(u + d - 0.018, u + d + 0.018, 1.06, 2.91, 0.154, t.lintel, 0.122);
+        band(u - 0.15, u + 0.15, 2.95, 3.13, 0.191, t.lintel, 0.11);
       }
     } else {
-      // Keep the framed reveal shallow and the path to the door level.
-      band(x - 0.94, x + 0.94, 0, 3.21, 0.085, t.tires);
-      f.panel(x - 0.63, x + 0.63, 0.05, 2.73, t.bronze, 0.114, t.glass);
-      glass.panel(f.point(x - 0.52), f.point(x + 0.52), 0.37, 2.27, t.windows[2], 0.127, t.glass);
-      band(x - 0.495, x - 0.45, 0.89, 1.34, 0.178, t.shop, 0.103);
-      band(x - 0.65, x + 0.65, 2.29, 2.38, 0.157, t.bronze);
-      band(x - 0.77, x + 0.77, 0.01, 0.061, 0.218, t.cornice);
-      // Suggest the stepped stone approach with flush inset nosings
-      // between the pots, leaving the herringbone walk level.
-      for (let j = 0; j < 3; j++) {
-        const d = 0.212 + j * 0.168, r = 0.736 + j * 0.047;
-        band(x - r, x + r, 0, 0.014, d + 0.159, t.precast, d);
-      }
-      band(x - 0.106, x + 0.106, 2.78, 2.98, 0.2, t.bronze);
-      f.panel(x - 0.076, x + 0.076, 2.815, 2.945, t.shop, 0.214, t.lintel);
+      recessedDoor(mass, glass, f, x);
       for (const s of [-1, 1]) {
         const u = x + s * 1.034;
         band(u - 0.147, u + 0.147, 0, 3.28, 0.254, t.precast);
@@ -232,16 +234,23 @@ export function stoneFront(mass, glass, f, top) {
       band(x - 1.36, x + 1.36, 3.52, 3.62, 0.54, t.lintel);
     }
     for (const y of [4.03, 7.42]) {
-      relief(mass, f, x, y);
-      stoneWindow(mass, glass, f, x, y + 0.791, y + 2.62, i);
+      relief(mass, back, x, y, y > 7);
+      stoneWindow(mass, glass, back, x, y + 0.791, y + 2.62, i);
     }
   }
   for (let j = 0; j <= 3; j++) {
     const x = j === 0 ? 0.28 : j === 3 ? w - 0.28 : pitch * j;
-    band(x - 0.271, x + 0.271, 3.86, top - 0.47, 0.105, t.masonry[2]);
-    band(x - 0.278, x + 0.278, top - 1.018, top - 0.69, 0.171, t.lintel);
+    // The small cast rosettes sit directly on the brick piers.
+    band(x - 0.278, x + 0.278, top - 1.018, top - 0.69, 0.083, t.precast);
+    roundel(mass, f, x, top - 0.85, 0.148, 0.137, t.cornice, 10);
+    roundel(mass, f, x, top - 0.85, 0.091, 0.183, t.lintel, 8);
+    for (const s of [-1, 1]) {
+      bar(mass, f, x + s * 0.116, top - 0.93, x + s * 0.226, top - 0.764, 0.047, 0.124, t.lintel);
+    }
   }
   band(0, w, top - 0.62, top - 0.47, 0.18, t.bronze);
   band(0, w, top - 0.47, top + 0.04, 0.23, t.masonry[2]);
+  brickFace(bricks, f.point(0, 0.23), f.point(w, 0.23), top + 0.04, t.masonry[2],
+    top - 0.47, { rise: top - 0.47 });
   band(0, w, top + 0.04, top + 0.12, 0.262, t.stone, -0.19);
 }
