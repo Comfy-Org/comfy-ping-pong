@@ -277,6 +277,25 @@ test('render-time culling follows the main camera, retains shadow casters and de
   assert.equal(calls, 4);
 });
 
+test('leaf tiers keep build metadata and attachment order without a tree walk', async t => {
+  const parent = new Group(), near = new InstancedMesh(new BoxGeometry(), undefined, 4);
+  const mid = group('marker'), far = new Group(), hidden = new Mesh(new BoxGeometry());
+  hidden.visible = false;
+  far.add(hidden);
+  const nearWalk = t.mock.method(near, 'traverse'), markerWalk = t.mock.method(mid, 'traverse');
+  const chunks = new CityChunks(parent, [{
+    id: 'row', bounds, midAt: 10, farAt: 20,
+    load: async () => ({}), build: () => ({ group: near, mid, far }),
+  }]);
+  await chunks.preload();
+  assert.equal(nearWalk.mock.callCount(), 0);
+  assert.equal(markerWalk.mock.callCount(), 0);
+  assert.deepEqual(parent.children, [near, mid, far]);
+  assert.deepEqual(parent.children.map(o => o.userData.cityChunkRole), ['full', 'detail', 'detail']);
+  assert.deepEqual(near.userData.built, { visible: true, instances: 4 });
+  assert.deepEqual(hidden.userData.built, { visible: false, instances: 1 });
+});
+
 test('staged preloads build only the named chunks, in manifest order, before the rest', async () => {
   const parent = new Group(), loaded = [], built = [];
   const chunks = new CityChunks(parent, ['a', 'b', 'c'].map(id => ({
@@ -1183,7 +1202,7 @@ test('adjacent LOD skips original lookups after trimming an unindexed mesh', () 
   assert.ok(reads <= 2);
 });
 
-test('indexed LOD preserves unchanged corners between remaps and through the last face', () => {
+test('indexed LOD preserves unchanged corners between remaps and through the last face', t => {
   const order = [2, 0, 1, 4, 5, 3, 6, 7, 8, 11, 10, 9];
   const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
     0, 0, 0, 1, 0, 0, 0, 1, 0,
@@ -1191,7 +1210,12 @@ test('indexed LOD preserves unchanged corners between remaps and through the las
     0, 0, 0, 1, 1, 0, 0, 2, 0,
     3, 0, 0, 4, 0, 0, 3, 1, 0,
   ], 3)).setIndex(order);
-  const [, mid, far, distant] = compactLevels(source, true);
+  const originalScan = t.mock.method(source.index.array, 'includes');
+  const [, mid, far] = levelsThrough(source, 2);
+  const repeatScan = t.mock.method(far.index.array, 'includes');
+  const distant = levelsThrough(source, 3)[3];
+  assert.equal(originalScan.mock.callCount(), 1);
+  assert.equal(repeatScan.mock.callCount(), 0);
   assert.equal(mid, source);
   assert.deepEqual([...source.index.array], order);
   assert.deepEqual([...far.index.array], [2, 0, 1, 4, 5, 1, 6, 5, 8, 11, 10, 9]);

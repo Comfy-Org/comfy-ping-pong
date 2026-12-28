@@ -155,24 +155,12 @@ export class CityChunks {
     const result = c.build(module);
     const { group, mid, far } = result;
     if (!group) throw new Error(`Missing group for city chunk: ${c.id}`);
-    const tiers = [group, mid, far];
+    // Only a size callback needs all tiers together for validation before attachment.
     const sizes = c.ranges && typeof c.rangeSize === 'function'
-      ? batchSizes(tiers, c.rangeFilter, c.rangeSize) : c.rangeSize;
-    for (const [tier, object] of tiers.entries()) {
-      if (!object) continue;
-      // Before the chunk hides or trims anything, remember what it was built with: the world
-      // stats count the full built city, not what's drawn from where the walker stands.
-      rememberBuilt(object, tier === 0 ? 'full' : 'detail');
-      object.visible = false;
-      this.parent.add(object);
-      c.instances?.set(object, staticInstances(object, c.instanceLOD, c.perPass));
-      // addStatic already measured single batches to derive their chunk bounds.
-      if (c.ranges && !c.ranges.has(object)) {
-        // staticInstances just updated this tier and all its descendants.
-        const worldReady = !!c.instances;
-        c.ranges.set(object, installedRanges(object, c.rangeFilter, sizes, c.compact, c.rangePadding, worldReady));
-      }
-    }
+      ? batchSizes([group, mid, far], c.rangeFilter, c.rangeSize) : c.rangeSize;
+    installTier(this.parent, c, group, 'full', sizes);
+    if (mid) installTier(this.parent, c, mid, 'detail', sizes);
+    if (far) installTier(this.parent, c, far, 'detail', sizes);
     c.result = result;
     // Builders can close over large, temporary geometry batches.
     c.build = c.load = c.request = c.rangeFilter = null;
@@ -373,16 +361,23 @@ function show(c) {
   c.shown = next;
 }
 
-/**
- * Tag a chunk's tier with what it is ('full' for the full-detail group, 'detail' for its mid and
- * far stand-ins) and record, for each mesh in it, whether it was visible when built and how many
- * instances it had. Chunk visibility, range culling and instance culling change visibility and
- * InstancedMesh.count as the camera moves; the built values don't change.
- */
-function rememberBuilt(root, role) {
+function installTier(parent, c, root, role, sizes) {
+  // World stats need the original visibility and instance counts before
+  // culling starts. Leaf meshes and empty tier markers have no tree to walk.
   root.userData.cityChunkRole = role;
-  root.traverse((o) => {
-    if (!o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh) return;
-    o.userData.built = { visible: o.visible !== false, instances: o.isInstancedMesh ? o.count : 1 };
-  });
+  if (root.children.length) root.traverse(rememberMesh);
+  else rememberMesh(root);
+  root.visible = false;
+  parent.add(root);
+  c.instances?.set(root, staticInstances(root, c.instanceLOD, c.perPass));
+  // addStatic already measured single batches. For mixed groups,
+  // staticInstances just updated this tier's world matrices.
+  if (c.ranges && !c.ranges.has(root)) {
+    c.ranges.set(root, installedRanges(root, c.rangeFilter, sizes, c.compact, c.rangePadding, !!c.instances));
+  }
+}
+
+function rememberMesh(o) {
+  if (!o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh) return;
+  o.userData.built = { visible: o.visible !== false, instances: o.isInstancedMesh ? o.count : 1 };
 }

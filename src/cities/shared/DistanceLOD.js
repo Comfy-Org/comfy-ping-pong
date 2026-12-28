@@ -127,7 +127,7 @@ export function levelsThrough(geometry, tier) {
   }
   // A bounded window keeps setup linear. Reuse only a complete match,
   // including normals, UVs, colours and any custom vertex attributes.
-  function reuse(indices, faces) {
+  function reuse(indices, faces, fromSource) {
     const length = indices?.length ?? count;
     // Store one-based corner offsets (zero means empty) in a single table:
     // bucket heads first, followed by the ring of links to older corners.
@@ -182,7 +182,9 @@ export function levelsThrough(geometry, tier) {
           if (match === vertex) continue;
           // Only earlier corners need copying. From here on, write each
           // final index once, leaving the original tier untouched.
-          const use16 = narrow || (indices instanceof Uint16Array && !indices.includes(65535));
+          // Generated 16-bit tiers already exclude the primitive restart
+          // index. Only an original packed buffer still needs that scan.
+          const use16 = narrow || (indices instanceof Uint16Array && (!fromSource || !indices.includes(65535)));
           // Trimming an unindexed source only removes faces, so its mid
           // indices cannot repeat. The far tier can introduce repeats.
           if (index || faces > 1) originals = indices;
@@ -232,7 +234,7 @@ export function levelsThrough(geometry, tier) {
   while (levels.length <= tier) {
     const previous = levels.at(-1);
     if (!indices && previous.index) indices = readIndices(previous.index);
-    const next = reuse(indices, levels.length === 2 ? 1 : DISTANT_FACES);
+    const next = reuse(indices, levels.length === 2 ? 1 : DISTANT_FACES, previous === geometry);
     levels = [...levels, next === indices ? previous : variant(next)];
     prefixes[levels.length - 1] = levels;
     indices = next;
