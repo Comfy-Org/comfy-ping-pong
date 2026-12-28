@@ -16,6 +16,7 @@ const field = tint(GREEN_STONE), coping = tint(FRONTAGE.cornice);
 const band = tint(FRONTAGE.stone), reveal = tint(FRONTAGE.roofs[1]);
 const pale = tint(FRONTAGE.lintel), slate = tint(FRONTAGE.slate);
 const clay = FRONTAGE.masonry.slice(0, 3).map(tint);
+const seatHalf = 1.41; // Outer edge of the granite cheeks on each seat bay.
 
 function contact(shadows, [x, z], [u, v], width, strength) {
   shadows.pad((x + u) / 2, STREET, (z + v) / 2, Math.hypot(u - x, v - z), width,
@@ -605,9 +606,9 @@ export class GreenPaving extends Flat {
       contact(shadows, point(side * 1.18, -0.72), corner, 0.09, 0.31);
       contact(shadows, corner, point(side * 1.47, 0.73), 0.09, 0.26);
       const mitre = [point(1.16 * side, -0.66), point(1.16 * side, -0.35),
-        point(1.41 * side, -0.35), point(1.41 * side, -0.41)];
+        point(seatHalf * side, -0.35), point(seatHalf * side, -0.41)];
       this.stone(side > 0 ? mitre : mitre.reverse(), coping, 1.04, 0.014);
-      const l = side < 0 ? -1.41 : 1.16;
+      const l = side < 0 ? -seatHalf : 1.16;
       for (const v of [-0.35, 0.19]) block(l, l + 0.25, v, v + 0.54, coping, 1.08);
     }
     block(-1.16, 1.16, 0.43, 0.51, slate, 1.2);
@@ -732,7 +733,36 @@ export class GreenPaving extends Flat {
     return [point(0, side * HALF_WALK), point(1, side * HALF_WALK)];
   }
 
-  walk(pts, start, shadows) {
+  // The mitred surround meets the clipped cheeks of the two bench
+  // bays. Set the bricks inside its slate fillet, all flush with the walk.
+  seatPanel(point, start, end, shadows) {
+    const outline = [point(start, HALF_WALK), point(end, HALF_WALK),
+      point(end, -HALF_WALK), point(start, -HALF_WALK)];
+    const [a, b, c, d] = this.frame(outline);
+    const cols = 16, rows = 18;
+    const at = (i, j) => mix(mix(d, c, i / cols), mix(a, b, i / cols), j / rows);
+    // In each diagonal repeat two cells run lengthwise and two
+    // across. Start one cell outside the frame to cut half bricks
+    // at the leading edges without disturbing the bond.
+    for (let j = -1; j < rows; j++) {
+      for (let i = -1; i < cols; i++) {
+        const phase = (i - j + 4 * rows) % 4;
+        if (phase !== 0 && phase !== 3) continue;
+        const l = Math.max(0, i), r = Math.min(cols, i + (phase === 0 ? 2 : 1));
+        const near = Math.max(0, j), far = Math.min(rows, j + (phase === 3 ? 2 : 1));
+        if (l === r || near === far) continue;
+        // Keep the colour variation independent of the diagonal repeat.
+        const key = 17 * l + 7 * near + start;
+        const shade = Math.sin(key * 2.3);
+        const color = shade > 0.88 ? clay[1] : shade < -0.88 ? clay[2] : clay[0];
+        this.stone([at(l, near), at(r, near), at(r, far), at(l, far)],
+          color, 0.96 + 0.065 * Math.cos(key), 0.009);
+      }
+    }
+    for (const [p, q] of [[a, b], [b, c], [c, d], [d, a]]) contact(shadows, p, q, 0.018, 0.17);
+  }
+
+  walk(pts, start, shadows, seatCentres) {
     // Start clear of both fillets. At bends, share the same mitre between
     // runs. Sharp returns are concealed by the granite terrace landings.
     const angles = pts.slice(1).map(([x, z], i) => Math.atan2(z - pts[i][1], x - pts[i][0]));
@@ -760,17 +790,30 @@ export class GreenPaving extends Flat {
         this.banks.push(bank);
         contact(shadows, ...bank, 0.025, 0.27);
       }
-      // One cross course every four flags, with a half bond down the centre.
-      const bays = Math.max(1, Math.round((length - begin) / 6));
-      const step = (length - begin) / bays;
-      for (let j = 0; j < bays; j++) {
-        const a = begin + j * step, b = a + step;
-        const count = Math.max(1, Math.round(step / 1.5));
-        // Several short chords make the south bend. Carry the bond
-        // across their mitres until there is room for another band.
-        const joint = sinceBand < 4 ? 0 : 0.32, inner = HALF_FIELD - 0.12;
-        sinceBand = joint ? step : sinceBand + step;
-        const run = step - joint;
+      const runs = [];
+      if (seatCentres && i === angles.length - 1) {
+        // Fit the two panels to the bench widths and centre the
+        // intervening cross course on the paired lanterns.
+        const [first, last] = seatCentres;
+        const middle = (first + last) / 2 - 0.16;
+        for (const centre of seatCentres) this.seatPanel(point, centre - seatHalf, centre + seatHalf, shadows);
+        runs.push([begin, first - seatHalf, 0], [first + seatHalf, middle, 0],
+          [middle, last - seatHalf, 0.32], [last + seatHalf, length, 0]);
+      } else {
+        // One cross course every four flags. Carry the bond through
+        // short chords of a bend until there is room for another band.
+        const bays = Math.max(1, Math.round((length - begin) / 6));
+        const step = (length - begin) / bays;
+        for (let j = 0; j < bays; j++) {
+          const joint = sinceBand < 4 ? 0 : 0.32;
+          runs.push([begin + j * step, begin + (j + 1) * step, joint]);
+          sinceBand = joint ? step : sinceBand + step;
+        }
+      }
+      for (const [j, [a, b, joint]] of runs.entries()) {
+        const count = Math.max(1, Math.round((b - a) / 1.5));
+        const inner = HALF_FIELD - 0.12;
+        const run = b - a - joint;
         const bricks = Math.max(1, Math.round(run / 0.24));
         // Carry the slate line out of the flares. The lighter granite
         // keys line up with the transverse brick bands on both sides.

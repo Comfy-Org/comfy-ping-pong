@@ -7,6 +7,7 @@ import { theatrePortal } from './landmarks/NorVa.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { greenSill, liftGate, plazaBays, terraceOpenings } from './landmarks/MacArthur.js';
 import { GreenPaving, HALF_WALK, HALF_FIELD, RIM, SECTORS } from './props/GreenPaving.js';
+import { seatOffsets } from './props/GreenBenches.js';
 import { FRONTAGE } from './materials.js';
 import { STREET } from './landmarks/Podium.js';
 
@@ -132,11 +133,14 @@ export function greenPaths(paths, avenues, shadows) {
     // Turn the south spoke gently towards the porch. End each cut
     // stone run at its landing instead of laying a second walk across
     // the doors. Keep a continuous bed under the splayed joints.
+    let seatCentres;
     if (id === 407973528) {
       const [start, bend, door] = approach;
       // Return to the mapped tangent before the paired bench bays.
       const axis = edgeFrame(bend, door);
-      const end = axis.point(6.4);
+      const straight = 6.4;
+      const end = axis.point(straight);
+      seatCentres = seatOffsets.map(offset => axis.length - straight - offset).reverse();
       const sweep = Array.from({ length: 5 }, (_, i) => {
         const t = (i + 1) / 6, u = 1 - t;
         return start.map((v, k) => u * u * v + 2 * t * u * bend[k] + t * t * end[k]);
@@ -169,7 +173,7 @@ export function greenPaths(paths, avenues, shadows) {
     // curves to leave a strip of turf between their stone borders.
     const tight = id === 407973525 ? -1 : id === 407973530 ? 1 : 0;
     const start = paving.flare(approach, CX, CZ, tight, shadows);
-    paving.walk(approach, start, shadows);
+    paving.walk(approach, start, shadows, seatCentres);
   }
   paving.verge(verge, length, 4, 34, t => depth(verge(t, 0)) / scale, shadows, ends);
   // Finish the ring over the overlapping ends of all five flares.
