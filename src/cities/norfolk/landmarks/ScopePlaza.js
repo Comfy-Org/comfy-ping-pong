@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { concrete, foam, granite, planting, pool, galleryShrubs, globe, aluminium, ribbed, flagColors, flagCloth, aeration, bronze, FRONTAGE } from '../materials.js';
+import { stairLawn } from '../PlazaApproach.js';
 import { STREET } from './Podium.js';
 import { northGarden } from './NorthPlaza.js';
 import { exhibition } from './ExhibitionCanopy.js';
@@ -306,10 +307,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     flagWalk(paving, shadows, px, pz - depth / 2, width, x, flagsZ);
   }
 
-  // Lawn beyond the Monticello stair. The arena-side beds follow
-  // the pavement and podium together in arenaGardens.
-  const lawns = new Flat()
-    .shape([[-82, 69], [-68, 66], [-62, 95], [-76, 95]]);
+  const lawns = new Flat().shape(stairLawn);
   exhibitionGrove(paving, shadows, arena, planter);
 
   // Shade trees stop at the ends of the stepped beds. Leave the
@@ -317,6 +315,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   for (const [px, pz, size] of [[-81, 19, 1.46], [-79, 28, 1.68], [-77.5, 37, 1.56],
     [-71.5, 83, 1.62], [-70, 91, 1.48]]) {
     tree(px, pz, size, 4.96);
+    shadows.disc(px, STREET, pz, 0.34, 1.68, 0.62);
   }
 
   // The row beside the garage follows the diagonal retaining wall

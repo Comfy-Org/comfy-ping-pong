@@ -3,7 +3,7 @@ import { within, strips } from '../plan.js';
 import { Flat } from '../geometry.js';
 import { concrete, castStone, coping, granite, ribbed, bronze, landingBrick, landingStone, stairStone, planterFinish, PAVER } from '../materials.js';
 import { cheekStones, parapet } from './PlazaStone.js';
-import { westGarden, grandStair, entranceStep, footCourse, stoneLanding, stairSlab, entranceRails, charlotteWall } from './PlazaSteps.js';
+import { westGarden, stairFront, grandStair, entranceStep, footCourse, stoneLanding, stairSlab, entranceRails, charlotteWall } from './PlazaSteps.js';
 import { cornerStair, garageStair, exhibition, exhibitionSupports, exhibitionWall, stairGarden } from './ExhibitionCanopy.js';
 import { garageDrop, garagePortal, garageReturn, garageWall } from './ScopeGarage.js';
 import { northWall } from './NorthPlaza.js';
@@ -279,21 +279,31 @@ export function buildPodium(plaza, paths, hall, shadows) {
     // Fit the exposed garden fronts to the Monticello lawn breaks.
     // Keep the low rail at every paved connection and stair shoulder.
     const west = plaza.ring.indexOf(a);
-    if ((west >= 2 && west <= 6) || west === 26) {
-      const along = z => (z - a[1]) * len / dz;
+    const along = z => (z - a[1]) * len / dz;
+    if (west === 1 || west === 26) {
+      // Both wings terminate at the grand stair garden wall. Keep
+      // the rail over the two paved returns, including the corner.
+      const southLawn = west === 26;
+      const l = along(southLawn ? 94.6 : 43.6), r = along(southLawn ? 75.1 : 16.96);
+      parapet(parts, point, first, l - first, turn, STREET, true);
+      stairFront(parts, point, l, r, turn, STREET, shadows, southLawn);
+      parapet(parts, point, r, last - r, turn, STREET, true);
+      continue;
+    }
+    if (west >= 2 && west <= 6) {
       let start = first;
-      for (const [hi, lo] of [[94.6, 74.8], [3.8, -18.3],
+      for (const [hi, lo] of [[3.8, -18.3],
         [-21.7, -37.7], [-41.1, -64.3], [-67.7, -78]]) {
         const l = Math.max(start, along(hi)), r = Math.min(last, along(lo));
         if (r - l < 3) continue;
-        if (l > start) parapet(parts, point, start, l - start, turn, STREET, west === 26);
+        if (l > start) parapet(parts, point, start, l - start, turn, STREET);
         westGarden(parts, point, l, r, turn, STREET, shadows);
         start = r;
       }
-      if (last > start) parapet(parts, point, start, last - start, turn, STREET, west === 26);
+      if (last > start) parapet(parts, point, start, last - start, turn, STREET);
       continue;
     }
-    parapet(parts, point, first, last - first, turn, STREET, west === 1);
+    parapet(parts, point, first, last - first, turn, STREET);
     // Follow only the south rim between the three mapped openings.
     if (a === plaza.ring[22] || a === plaza.ring[23] || a === plaza.ring[24]) {
       charlotteWall(parts, point, first, last - first, turn, STREET, shadows);

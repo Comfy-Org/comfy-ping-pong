@@ -79,6 +79,41 @@ export function terraceCurb(edge) {
   });
 }
 
+// Round the turf away from the diagonal walk at the foot of the stair.
+// The long side follows the stair cheek, the short return opens onto
+// Charlotte. Use the same rim for the lawn and its sawn stone border.
+export const stairLawn = [];
+for (const [a, b, c] of [
+  [[-79.45, 82.1], [-80.26, 78.5], [-76.8, 77.71]],
+  [[-68.43, 75.79], [-65.06, 75.02], [-64.28, 78.62]],
+  [[-61.37, 91.95], [-60.61, 95.47], [-64.33, 95.5]],
+  [[-70.46, 95.54], [-74.86, 94.5], [-76.75, 89.53]],
+]) {
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8;
+    stairLawn.push(a.map((v, j) => v * (1 - t) ** 2 + 2 * t * (1 - t) * b[j] + t * t * c[j]));
+  }
+}
+
+// Fan the corner apron around the lawn. Spread both ends along the
+// inside edges of the mapped walks so the diagonal courses meet the
+// straight sidewalk joints, leaving the tree by the stairs in clay.
+function gardenWalk(landings) {
+  const walk = plan.paths.find(p => p.id === 400696218);
+  const tie = (i, t, d) => {
+    const { point } = edgeFrame(walk.pts[i], walk.pts[i + 1]);
+    return point(t + d, walk.width / 2);
+  };
+  const length = 16;
+  landings.push({ length, width: 2.28, at(t, d) {
+    const u = t / length, v = 1 - u;
+    const [x, z] = tie(9, 3.5, -2.1 * d);
+    const [a, b] = tie(14, 5, 2.1 * d);
+    return [x * v * v + 2 * u * v * (-73.65 + 0.24 * d) + u * u * a,
+      z * v * v + 2 * u * v * (97.4 - 0.24 * d) + u * u * b];
+  } });
+}
+
 // Shared control points at the toe of the grand stair. Continue the
 // apron past the turn without introducing a seam at the road join.
 const stairBend = [[-90.68, 65.86], [-88.52, 74], [-84.51, 87]];
@@ -150,8 +185,9 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
     const depth = 104.32 - 0.05 * Math.min(0, lip + 73.37) ** 2;
     return [x + (lip - x) * u, z + (depth - z) * u];
   } });
-  brick.shape([[-94.39, 45.44], [-88.7, 42], [-83.2, 68], [-76.2, 95.9],
-    [-69.4, 95.9], [-69.4, 104.47], ...east.slice().reverse()]);
+  brick.shape([[-94.39, 45.44], [-88.7, 42], [-83.2, 68], [-64.23, 73.92],
+    [-59.25, 96], [-50.57, 96], [-50.57, 102.3], [-70, 102.3], ...east.slice().reverse()]);
+  gardenWalk(landings);
   // Follow the lane flare and the Charlotte gutter at the two
   // tangencies. Keep the bend outside the tree well between them.
   const corner = Array.from({ length: 25 }, (_, i) => {
@@ -197,16 +233,29 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
   white.ribbon([[-101.28, 95.6], [-94.69, 95.08]], 0.37, false);
   white.ribbon([[-82.65, 128.19], [-75.94, 127.78]], 0.37, false);
   white.ribbon([[-69.95, 104.96], [-68.38, 111.34]], 0.37, false);
-  // A narrow rounded splitter in the turning pocket. Carry the
-  // chamfer all the way round the darker aggregate field.
-  const nose = [[-96.12, 83.4], [-91.28, 93.73], [-91.26, 94], [-91.38, 94.24],
-    [-91.7, 94.35], [-93.51, 94.48], [-93.84, 94.39], [-94, 94.22]];
-  const inset = scale => nose.map(([x, z]) =>
-    [x + (-92.74 - x) * scale, z + (93.4 - z) * scale]);
-  const lip = inset(0.026);
-  mass.loft(nose, lip, 0, 0.108, FRONTAGE.cornice, { cap: true });
-  const field = inset(0.19);
-  mass.loft(field, field, 0.108, 0.115, FRONTAGE.roofs[1], { cap: true });
+  // Follow the two lane tapers with a bevel of constant width.
+  // Turn the broad end of the island short of the zebra crossing.
+  const taper = (z, inset) => {
+    const t = (z - 83.4) / 10.36;
+    return [[-96.12 + 4.83 * t - inset, z], [-96.12 + 2.06 * t + inset, z]];
+  };
+  const nose = inset => {
+    const r = 0.54 - inset;
+    const arc = (x, start) => Array.from({ length: 9 }, (_, i) => {
+      const a = (start + i / 8) * Math.PI / 2;
+      return [x + r * Math.cos(a), 93.76 + r * Math.sin(a)];
+    });
+    return [...arc(-91.83, 0), ...arc(-93.52, 1)];
+  };
+  const courses = [85.6, 87.44, 89.28, 91.12, 92.44, 93.76];
+  for (let i = 1; i <= courses.length; i++) {
+    const section = (d, gap) => {
+      if (i === courses.length) return nose(d);
+      return [...taper(courses[i - 1] + gap, d).reverse(), ...taper(courses[i] - gap, d)];
+    };
+    mass.loft(section(0, 0), section(0.033, 0.008), 0, 0.108, FRONTAGE.cornice, { cap: true });
+    mass.loft(section(0.18, 0.014), section(0.2, 0.02), 0.108, 0.123, FRONTAGE.roofs[1], { cap: true });
+  }
 }
 
 // Bute meets the grand stair obliquely. Follow the fan of the

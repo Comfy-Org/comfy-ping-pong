@@ -427,6 +427,81 @@ export function entranceRails(f, parts, shadows, colliders) {
   for (const side of [-1, 1]) divider(f, side * railAxis(f), parts, shadows, colliders);
 }
 
+// The cheeks of the grand stair meet two long, splayed garden fronts.
+// Split each bearing into a pair of raking webs. Above the recess the
+// planting pockets get deeper and taller as they approach the stair.
+// Local -Z is out. Keep the stems inside the existing wall strip.
+export function stairFront(parts, point, first, last, turn, street, shadows, south) {
+  const { trim, walls, stone, cap, rails, border } = parts;
+  const length = last - first, count = Math.max(2, Math.round(length / 4.9)), pitch = length / count;
+  const [cx, cz] = point((first + last) / 2);
+  trim.box(length, 0.24, 0.46, cx, street, cz, turn);
+  trim.box(length, 0.42 - street, 0.23, cx, street, cz, turn);
+  cap.box(length, 0.12, 0.37, cx, 0.42, cz, turn);
+  for (const y of [0.77, 1.01]) rails.box(length, 0.063, 0.074, cx, y, cz, turn);
+
+  for (let i = 0; i < count; i++) {
+    const t = first + (i + 0.5) * pitch;
+    const [x, z] = point(t);
+    const rise = (south ? i : count - 1 - i) / (count - 1);
+    const rim = 0.19 + 0.59 * rise;
+    const depth = (south ? 1.24 : 0.52) + (south ? 0.95 : 0.3) * rise;
+    const width = pitch - 0.06;
+    // Leave a dark field between the ribs, with the face of the
+    // precast panels angled back from the foot towards the soffit.
+    walls.add(casting([
+      [street + 0.25, width, 0.38, 0, 0],
+      [-0.29, width - 0.12, 0.28, 0, 0],
+    ], 0.036), x, 0, z, turn);
+    for (const side of [-1, 1]) {
+      const web = (h, w, d, offset) => [h, w, d, side * offset, 0.21 - d / 2];
+      stone.add(casting([web(street + 0.14, 0.29, 0.45, 0.14),
+        web(street + 0.44, 0.26, 0.45, 0.18),
+        web(-0.37, 0.54, 0.54, pitch * 0.28),
+        web(-0.19, 0.78, 0.68, pitch * 0.31)], 0.052), x, 0, z, turn);
+      const [u, v] = point(t + side * pitch / 4);
+      rails.box(0.08, 0.5, 0.08, u, 0.54, v, turn);
+    }
+    // A continuous shadow line separates the flared bowl from the
+    // jointed coping. Keep the soil inside the clipped corners.
+    const ledge = (y, inset) => [y, width - inset * 2, depth - inset * 2, 0, -depth / 2];
+    const fascia = casting([
+      [-0.35, width - 0.91, 0.37, 0, -0.15, 0, 0.09],
+      [rim - 0.24, width, depth, 0, -depth / 2],
+      ledge(rim - 0.16, 0),
+    ], 0.24);
+    const { uv } = fascia.attributes;
+    for (let j = 0; j < uv.count; j++) uv.setX(j, 0.5 + uv.getX(j) * 4 / width);
+    walls.add(fascia, x, 0, z, turn);
+    trim.add(casting([ledge(rim - 0.16, 0.04), ledge(rim - 0.11, 0.04)], 0.21), x, 0, z, turn);
+    cap.add(casting([ledge(rim - 0.11, -0.02), ledge(rim - 0.025, -0.02),
+      ledge(rim, 0)], 0.24), x, 0, z, turn);
+    const soil = casting([ledge(rim, 0.13), ledge(rim + 0.01, 0.13)], 0.15);
+    border.add(tinted(soil, FRONTAGE.bronze), x, 0, z, turn);
+    const n = Math.ceil(width / 0.66), stride = (width - 0.44) / n;
+    for (let j = 0; j < n; j++) {
+      const seed = i * 4.2 + j * 2.39;
+      const [u, v] = point(t + (j + 0.5 - n / 2) * stride, depth * (0.57 + 0.09 * Math.cos(seed)));
+      const h = 0.19 + 0.13 * rise + 0.06 * Math.sin(seed);
+      const crown = new THREE.IcosahedronGeometry(1, 1).rotateY(seed).scale(stride * 0.87, h, depth * 0.42);
+      border.add(tinted(crown, leafTints[(i + j) % 4]), u, rim + 0.56 * h, v, turn);
+    }
+    // Only the wide lawn has room for a lower planting shelf. Stop
+    // inside the cantilever and leave the paved return at each end.
+    if (south) {
+      const reach = depth * 0.79;
+      for (let j = 0; j < n; j++) {
+        const [u, v] = point(t + (j + 0.5 - n / 2) * stride, reach * 0.65);
+        const h = 0.26 + 0.06 * Math.cos(t + j * 1.3);
+        const shrub = new THREE.IcosahedronGeometry(1, 1).rotateY(j).scale(stride, h, reach * 0.48);
+        border.add(tinted(shrub, leafTints[(i + j) % 3]), u, street + h * 0.72, v, turn);
+      }
+    }
+    const [sx, sz] = point(t, depth * 0.42);
+    shadows.pad(sx, street, sz, width - 0.25, depth * 0.94, turn, 0.95, 0.53);
+  }
+}
+
 // Along Monticello the garden is part of the podium. The lower wall
 // stays on the surveyed rim. The upper trough folds out over the turf,
 // stepping back at the access strips and the grand stair's two wings.

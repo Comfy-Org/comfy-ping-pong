@@ -2,7 +2,7 @@ import { IcosahedronGeometry } from 'three';
 import { FRONTAGE, hedge, planting } from './materials.js';
 import { Flat } from './geometry.js';
 import { building, plan } from './plan.js';
-import { curb, sidewalkCurb } from './PlazaApproach.js';
+import { curb, sidewalkCurb, stairLawn } from './PlazaApproach.js';
 import { pressEntry } from './landmarks/PilotPlace.js';
 import { hagueId } from './landmarks/HagueCenter.js';
 import { edgeFrame } from './landmarks/Frontage.js';
@@ -1505,6 +1505,7 @@ function vergeStones(outline, mass) {
 // Follow both edges, breaking the low verge at each paved connection.
 // The long street side has a narrow, flush border of sawn stone.
 export function arenaGardens(grass, shrubs, mass, shadows, street) {
+  vergeStones(stairLawn, mass);
   for (const [a, b, outerA, outerB, wallA, wallB] of [
     [-78.2, -67.4, -89.67, -89.83, -84.46, -84.6],
     [-64.6, -40.8, -89.88, -90.27, -84.63, -84.97],
