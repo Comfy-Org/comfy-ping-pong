@@ -332,7 +332,9 @@ export function buildBus(k, level = 0) {
   (far ? bulk : trim).push(block(W * 0.9, 0.18, 0.08, 0, k.clr + 0.12, B, dark));
   (far ? bulk : trim).push(block(W * 0.8, 0.9, 0.02, 0, 1.25, B - 0.012, '#4a4d51')); // engine grille
   for (let j = 0; j < 6; j++) fine.push(block(W * 0.78, 0.02, 0.02, 0, 0.88 + j * 0.15, B - 0.025, '#2b2d30'));
-  trim.push(block(0.31, 0.155, 0.015, 0, 0.45, B - 0.012, '#ecebe4')); // a blank plate
+  // A blank plate on the face of the rear bumper: in the middle of it, and 13 mm out past it, as a box truck's is on its
+  // front bumper. (Its face was 20 mm inside the bumper, and it stood 3 cm higher: only its top edge showed.)
+  trim.push(block(0.31, 0.155, 0.015, 0, k.clr + 0.12, B - 0.046, '#ecebe4'));
 
   // Folded bike rack on the nose: two trays and the arm.
   const bx = F + 0.16;
