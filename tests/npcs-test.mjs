@@ -644,6 +644,100 @@ if (only.includes('norfolk')) {
         file.paths === 0 || (inFile(file.near) && inFile(file.far)),
         JSON.stringify(file),
       );
+      // A narrow place that opens straight onto a joining of ways, and a way up to that joining
+      // round a corner from it. A crowd of its own for each meeting there: someone comes up round
+      // the corner to go in as someone comes out, who leaves by each of the other ways in turn
+      // (the way the first came, too). Near, and with the both of them kept at the far tier.
+      const corner = await page.evaluate(() => {
+        const p = game.explore.lobby.pedestrians;
+        const { graph, obstacles } = p;
+        const Crowd = p.crowd.constructor;
+        const tally = () => ({ runs: 0, brushed: 0, nearest: Infinity, stood: 0, sidled: 0, wentBack: 0, gaveWay: 0, jammed: 0, late: 0 });
+        const out = { places: 0, near: tally(), far: tally() };
+        for (let n = 0; n < graph.nodes.length; n++) {
+          const node = graph.nodes[n];
+          if (node.edges.length < 3) continue;
+          for (const E of node.edges) {
+            if (E.kind !== 'sidewalk' || E.gates.length || E.len < 8 || !E.lo || !graph.clear(E, obstacles, 0.28)) continue;
+            // (Along it from the joining: too narrow for two from within 3 m of it, for 1.5 m or more.)
+            const k = E.lo.length - 1;
+            const st = E.len / k;
+            const wide = (i) => (E.a === n ? E.hi[i] - E.lo[i] : E.hi[k - i] - E.lo[k - i]);
+            let begins = -1;
+            let ends = -1;
+            for (let i = 0; i <= k && ends < 0; i++) {
+              if (begins < 0) {
+                if (wide(i) < 0.56 && i * st <= 3) begins = i;
+              } else if (wide(i) >= 0.8) ends = i;
+            }
+            if (begins >= 0 && ends < 0) ends = k;
+            if (begins < 0 || (ends - begins) * st < 1.5 || wide(0) < 0.56) continue;
+            for (const A of node.edges) {
+              if (A === E || A.kind !== 'sidewalk' || A.gates.length || A.len < 2 || !graph.clear(A, obstacles, 0.28)) continue;
+              const turn = (A.a === n ? 1 : -1) * (E.a === n ? 1 : -1) * (A.ex * E.ex + A.ez * E.ez);
+              if (Math.abs(turn) > 0.5) continue; // (round a corner from it)
+              out.places++;
+              for (const T of [out.near, out.far])
+                for (const C of node.edges) {
+                  if (C === E) continue;
+                  for (const lead of [0.5, 1.5, 2.5, 3.5]) {
+                    const crowd = new Crowd({ graph, obstacles, seed: 3, linger: 0, max: 6 });
+                    const put = (first, next, back) => {
+                      const dir = first.b === n ? 1 : -1; // (toward the joining)
+                      const a = crowd.spawn(first, dir > 0 ? first.len - back : back, dir);
+                      if (!a) return null;
+                      a.pref = a.speed = 1.3;
+                      crowd._carrot(a);
+                      a.x = crowd._p.x;
+                      a.z = crowd._p.z;
+                      a.plan.length = 1;
+                      a.pending.length = 0;
+                      a.plan.push({ edge: next, dir: next.a === n ? 1 : -1, start: first.len });
+                      return a;
+                    };
+                    const back = Math.min(A.len - 0.3, 8);
+                    const going = put(A, E, back);
+                    const coming = put(E, C, Math.min(E.len - 0.3, back + begins * st + lead));
+                    if (!going || !coming) continue;
+                    const frame = T === out.far ? { tierAt: () => 2 } : {};
+                    let nearest = Infinity;
+                    let stand = 0;
+                    let longest = 0;
+                    let done = false;
+                    for (let t = 0; t < 40 * 60 && !done; t++) {
+                      crowd.update(1 / 60, frame);
+                      const d = Math.hypot(going.x - coming.x, going.z - coming.z);
+                      nearest = Math.min(nearest, d);
+                      stand = going.speed < 0.05 && coming.speed < 0.05 && d < 1.6 ? stand + 1 : 0;
+                      longest = Math.max(longest, stand);
+                      done = going.plan[0].edge !== A && coming.plan[0].edge !== E && d > 4;
+                    }
+                    T.runs++;
+                    T.nearest = Math.min(T.nearest, nearest);
+                    if (nearest < 0.5) T.brushed++;
+                    if (longest >= 60) T.stood++;
+                    T.sidled += crowd.events.sidled;
+                    T.wentBack += crowd.events.wentBack;
+                    T.gaveWay += crowd.events.gaveWay;
+                    T.jammed += crowd.events.jammed;
+                    if (!done) T.late++;
+                  }
+                }
+            }
+          }
+        }
+        for (const T of [out.near, out.far]) T.nearest = Number.isFinite(T.nearest) ? +T.nearest.toFixed(2) : null;
+        return out;
+      });
+      // (Two such places as the map is. Of the sixteen meetings there, two used to end with the one
+      // who'd waited in the joining brushed at 0.47 m, stood face to face, and gone back the way
+      // they came. A map with no such place passes.)
+      const short = (T) => T.runs >= 4 && T.brushed === 0 && T.nearest > 0.5 && T.stood === 0 && T.sidled === 0 && T.wentBack === 0 && T.jammed === 0 && T.late === 0;
+      check(
+        '[norfolk] where a narrow place opens onto a joining of ways round a corner, whoever comes up to go in waits short of the joining for someone coming out: nobody is brushed, stands face to face or goes back, near or far off',
+        corner.places === 0 || (short(corner.near) && short(corner.far)),
+        JSON.stringify(corner),
+      );
       // Far off. Another crowd of its own, every one of them kept at the far tier: in threes on
       // sixteen of Norfolk's longer sidewalks, someone quick behind someone slow, and a third
       // coming the other way. Then all of them near at once, as when the player comes up the street.

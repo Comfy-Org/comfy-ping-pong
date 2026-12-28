@@ -99,8 +99,19 @@ Where there isn't room for two (`Crowd.js`):
 - **Not where ways join.** The place to wait for a narrow place isn't within a step and a half of
   where three ways or more meet (`JOINING`), if there's a place with the room short of that.
   Whoever comes out of the narrow place there may turn any of them, and someone waiting at its
-  mouth, over to their right, stood where one of those turns goes. From nearer than that already,
-  the wait is where it would have been.
+  mouth, over to their right, stood where one of those turns goes.
+- **Short of the joining, where they are.** With no such place left, and the ways still meeting
+  between a person and the narrow place, the wait is where they are (`mouthShort` on the person),
+  not on through the joining to the mouth of the narrow place. That's the usual case round a
+  square corner: there's no seeing who's in the narrow place till the point a person follows is
+  round the corner, a step short of it. They stand over to their own side of the stretch they're
+  on (to the right of the next one is along this one: round a corner to the left, that was a walk
+  through the joining into the way straight on, where whoever came out turned into them at
+  0.43 m), and stay till the other is clear of where the ways meet as well, whichever way they
+  take (`shortFor`; while that one's walking: stood there, they're someone standing, like anyone).
+  Round a corner to the right they don't step over: the right of their own
+  stretch there is the mouth of the way the other is coming out of. Past where the ways meet
+  already, the wait is at the last of the room, as it was.
 - **A pocket between two narrow places.** Two who are each in a narrow place of their own, with
   room between them, haven't met in the middle of anything. Both walk on to the room, and whoever
   is out into it first waits there for the other. (They were taken for met in the middle, and one
