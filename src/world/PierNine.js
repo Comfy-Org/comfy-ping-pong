@@ -186,14 +186,16 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
     ground.floor(ramp,[corners[i],landing[i],lip[i]].map(xy),
       (x,z)=>grade(x,z)+.139*sign*(pierCoordinates(x,z)[0]-cut[i])/flare);
   }
-  ground.floor(concrete,westWalk.map(xy),.051);
   const west=wall(xy(westWalk[2]),xy(westWalk[3]));
+  const inlandPaving=promenadePaving(concrete,west);
+  inlandPaving.walk.color.set('#e9e6de');
+  ground.floor(inlandPaving.walk,westWalk.map(xy),.051);
   // The inland sidewalk runs straight to the Broadway crossing. Return
   // the granite nose into a sloped concrete pan, with a dark asphalt seam.
   // Estimated section sits entirely on the road side of the survey line.
   const curb=[[0,.051],[-.045,.051],[-.21,.051],[-.245,.025],
     [-.255,-.067],[-.31,-.082],[-.69,-.076],[-.74,-.09]];
-  const curbMats=[joint,pan,edge,edge,joint,pan,joint];
+  const curbMats=[joint,inlandPaving.cap,inlandPaving.cap,inlandPaving.face,joint,pan,joint];
   for(let j=0;j<curbMats.length;j++){
     const [d,y]=curb[j],[e,h]=curb[j+1];
     ground.quad(curbMats[j],west.point(0,y,d),west.point(west.length,y,d),
@@ -237,8 +239,41 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
       band(paint,u+1.5,u+3,d,d+.08);
     }
   }
-  ground.batch.floor(street,roadBand(stripe,railSide),-.09);
-  ground.batch.floor(roads,roadBand(railSide,roadLimit),-.09);
+  // The three inland lanes narrow toward Broadway. Keep the paint in
+  // the asphalt plane on both carriageways, from the gutter to the
+  // track bed. Follow the inland pan rather than the pier bearing.
+  const sidewalk=u=>westAt(u)+2.15;
+  const inlandEdge=u=>[u,sidewalk(u)-curb.at(-1)[0]*Math.hypot(1,.0195)];
+  const divider=(u,k)=>{
+    const island=THREE.MathUtils.lerp(-27.80,-29.88,(u-end)/64);
+    return THREE.MathUtils.lerp(sidewalk(u),island,k/3);
+  };
+  const line=(k,d)=>u=>[u,divider(u,k)+d];
+  const laneStops=[end];
+  for(let u=-459;u+3<-389;u+=12)laneStops.push(u,u+3);
+  laneStops.push(-389);
+  for(let i=1;i<laneStops.length;i++){
+    const a=laneStops[i-1],b=laneStops[i];
+    const lay=(mat,lo,hi)=>batch.floor(mat,[lo(a),hi(a),hi(b),lo(b)].map(xy),-.09);
+    if(i%2){
+      lay(street,stripe,railSide);
+      lay(street,railSide,inlandEdge);
+    }else{
+      const near=u=>at(u,-7.39),far=u=>at(u,-7.51);
+      lay(street,stripe,near);
+      lay(paint,near,far);
+      lay(street,far,railSide);
+      let inner=inlandEdge;
+      for(const k of [1,2]){
+        const left=line(k,-.06),right=line(k,.06);
+        lay(street,inner,left);
+        lay(paint,left,right);
+        inner=right;
+      }
+      lay(street,inner,railSide);
+    }
+  }
+  batch.floor(roads,roadBand(inlandEdge,roadLimit),-.09);
   // Carry the Green Street alignment to the car's southern limit, then
   // ease across to the existing Broadway rail ends beyond the palms.
   const tracks=surveyedTracks(end,-440);
@@ -379,19 +414,6 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
   }
   // The last few joints are over Broadway's separate concrete surface.
   for(let u=-376;u>-389;u-=3.05)strip(joint,at(u),[u,faceAt(u)],.018,.059);
-  const lane=(mat,a,b,d,width,h)=>strip(mat,at(a,-d),at(b,-d),width,h);
-  // Continue the Green Street dash spacing and taper the inland lanes
-  // between the sidewalk and the outer palm island. Division estimated
-  // from the three lanes on the Broadway approach.
-  const divider=(u,k)=>{
-    const sidewalk=westAt(u)+2.15;
-    const island=THREE.MathUtils.lerp(-27.80,-29.88,(u-end)/64);
-    return [u,THREE.MathUtils.lerp(sidewalk,island,k/3)];
-  };
-  for(let u=-459;u+3<-389;u+=12){
-    lane(paint,u,u+3,7.45,.12,-.074);
-    for(const k of [1,2])strip(paint,divider(u,k),divider(u+3,k),.12,-.074);
-  }
   for(const [u,v] of racks){
     for(const delta of [-.44,.44]){
       const w=wall(xy([u+delta,v]),xy([u+delta,v+1]));

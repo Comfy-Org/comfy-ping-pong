@@ -376,10 +376,10 @@ export function streetLamp(batch,wall,m,u,v,height,acrossTracks=false){
 // 9.32 m opening. The plaster above the shelf is wider than the fascia.
 // In the west view the two level shelves align with the keystone
 // and the top of the rake sits about one opening radius above the arch.
-const pier9Cornice = [[-10.55,11.03],[-6.65,11.03],[-6.46,10.94],
-  [0,13.37],[6.46,10.94],[6.65,11.03],[10.55,11.03]];
-const pier9Crest = [[-10.55,12.32],[-6.65,12.32],[-6.59,12.02],[-1.01,14.29],
-  [-.99,14.96],[.99,14.96],[1.01,14.29],[6.59,12.02],[6.65,12.32],[10.55,12.32]];
+const pier9Cornice = [[-10.55,11.03],[-6.65,11.03],[-6.46,10.98],
+  [0,13.24],[6.46,10.98],[6.65,11.03],[10.55,11.03]];
+const pier9Crest = [[-10.55,12.32],[-6.65,12.32],[-6.59,12.12],[-1.01,14.36],
+  [-.99,14.96],[.99,14.96],[1.01,14.36],[6.59,12.12],[6.65,12.32],[10.55,12.32]];
 const pier9Ring=1.54;
 
 // Scale the outer sweep to the roughly 250:188 outside-to-inside span
@@ -413,9 +413,9 @@ function pierNinePortal(batch,w,m,r,spring,rise){
 // sections at their common corner so the soffit stays closed in profile.
 function pierNineShelf(batch,w,m,edge) {
   corniceMoulding(batch,w,edge,
-    [[.18,-.02],[.18,.68],[.13,.76],[-.09,.76],[-.14,.68],[-.14,.56],
-      [-.22,.49],[-.28,.28],[-.28,-.02]],
-    [m.trim,m.trim,m.trim,m.reveal,m.reveal,m.trim,m.trim,m.reveal,m.stucco]);
+    [[.25,-.02],[.29,.81],[.23,.95],[.13,.95],[.09,.87],[-.19,.87],
+      [-.23,.79],[-.23,.52],[-.31,.40],[-.36,.28],[-.36,-.02]],
+    [m.cast,m.trim,m.trim,m.reveal,m.trim,m.cast,m.reveal,m.cast,m.trim,m.reveal,m.stucco]);
 }
 // The Greenwich view places the deep raking shelf just under the
 // square shoulders. Estimate the pitch against the 9.32 m arch.
@@ -539,7 +539,7 @@ function freightStucco(w, halfWidth, cornice) {
     }else if(cornice===pier9Cornice){
       // The projecting rake shades the lettering and upper arch.
       // Soften its lower edge independently of the shallow wing ledges.
-      const scale=edge===cornice ? .93 : .53;
+      const scale=edge===cornice ? 1.07 : .67;
       cast(edge,-.84*scale,-1.76*scale,'#c4c3ca');
       cast(edge,-.78*scale,-1.64*scale,'#94949e');
       cast(edge,-.26*scale,-.56*scale,'#71717a');
@@ -907,29 +907,57 @@ function pierNineShoulder(batch,w,wing,m,interval,halfWidth,side,flank,setback){
   }
 }
 
-// Fit the back of the entrance roof to the offset shed monitor. The
-// aerial gives the width of the dark centre strip, but the falls behind
-// the parapet are estimates. Keep the high end over the entire vault.
-function pierNineLanding(w,m,felt){
-  // Project the near end of the monitor into facade coordinates,
-  // leaving room above its 10.36 m ridge and metal cap.
-  const profile=[[-10.55,8.74],[-4.13,9.88],[1.84,10.66],[7.80,9.88],[10.55,8.74]];
-  const back=profile.map(([x,h])=>w.point(x,h,-10.55));
-  const base=i=>w.point(profile[i][0],8.46,-10.55);
-  // Fold the membrane from the centre of the vault to the ridge and
-  // both eaves. Each face is planar, including the two outer hips.
-  const apex=w.point(0,11.72,-4.67);
-  for(let i=1;i<back.length;i++){
-    w.batch.triangle(felt,apex,back[i],back[i-1]);
-    w.batch.quad(m.cast,base(i-1),back[i-1],back[i],base(i));
+// The Esri roof plan shows the dark central run shifting toward the
+// shed ridge. Carry that gable over the vault, then step down on both
+// sides to the low roofs. Heights behind the street crest are estimates.
+function pierNineLanding(w,m,felt,parapetDepth){
+  const batch=w.batch;
+  const zinc=felt.clone();
+  zinc.color.set('#777b79');
+  // Stations are in the skewed frame of the entrance. The last one
+  // covers the two monitor jambs and its ridge at x = 1.84.
+  const rows=[
+    [-parapetDepth,0,6.65,12.59,11.72,11.72],
+    [-4.67,0,6.65,12.59,11.72,11.72],
+    [-10.55,1.84,5.965,10.66,9.88,8.74]
+  ];
+
+  for(const sign of [-1,1]){
+    const stations=rows.map(([d,x,half,ridge,eave,low])=>{
+      const at=(u,y)=>w.point(u,y,d);
+      const edge=x+sign*half;
+      return {
+        peak:at(x,ridge),lip:at(edge,eave),foot:at(edge,low),
+        outer:at(sign*10.55,low),base:at(sign*10.55,8.46),
+        hem:at(edge+sign*.055,eave-.12),cap:at(x+sign*.16,ridge+.026),
+        drip:at(x+sign*.16,ridge-.16*(ridge-eave)/half),
+        fold:at(x,ridge+.084)
+      };
+    });
+    for(let i=1;i<stations.length;i++){
+      const a=stations[i-1],b=stations[i];
+      batch.quad(zinc,a.peak,a.lip,b.lip,b.peak);
+      batch.quad(m.reveal,a.fold,a.cap,b.cap,b.fold);
+      batch.quad(m.reveal,a.cap,a.drip,b.drip,b.cap);
+      batch.quad(felt,a.foot,a.outer,b.outer,b.foot);
+      if(i===1){
+        batch.quad(m.cast,w.point(sign*10.55,11.62,-parapetDepth),a.outer,b.outer,w.point(sign*10.55,11.62,-4.67));
+        continue;
+      }
+      // The lower slopes drop away faster than the raised centre.
+      // Close the triangular cheek and the exposed side of the hip.
+      batch.triangle(m.cast,a.lip,b.lip,b.foot);
+      batch.quad(m.cast,a.base,a.outer,b.outer,b.base);
+      batch.quad(m.trim,a.lip,b.lip,b.hem,a.hem);
+    }
+    const tail=stations.at(-1);
+    batch.quad(m.reveal,tail.fold,tail.cap,tail.drip,tail.peak);
+    const base=p=>[p[0],8.46,p[2]];
+    const peak=base(tail.peak),jamb=base(tail.lip);
+    batch.quad(m.cast,peak,tail.peak,tail.lip,jamb);
+    batch.quad(m.cast,jamb,tail.foot,tail.outer,tail.base);
   }
   w.box(m.cast,-10.55,10.55,8.46,9.86,-4.67,-4.59);
-  for(const i of [0,back.length-1]){
-    const x=profile[i][0],corner=w.point(x,11.72,-4.67);
-    if(i===0)w.batch.triangle(felt,corner,apex,back[i]);
-    else w.batch.triangle(felt,apex,corner,back[i]);
-    w.batch.quad(m.cast,w.point(x,8.46,-4.67),corner,back[i],base(i));
-  }
 }
 
 // Piers 9, 19 and 23 have short street parapets. Use a dark
@@ -949,10 +977,10 @@ function steppedFreightRoof(w,m,halfWidth,setback,parapetDepth,number){
   // The taller Pier 9 ridge would pierce the lower landing used elsewhere.
   w.box(m.stucco,-10.55,10.55,10.95,11.62,-4.65,-.05);
   w.box(m.reveal,-10.54,10.54,9.86,11.57,-4.67,-4.45);
-  w.box(felt,-10.55,10.55,11.62,11.72,-4.67,-parapetDepth);
   const landing=10.13;
-  if(number===9)pierNineLanding(w,m,felt);
+  if(number===9)pierNineLanding(w,m,felt,parapetDepth);
   else{
+    w.box(felt,-10.55,10.55,11.62,11.72,-4.67,-parapetDepth);
     w.box(m.reveal,-10.55,10.55,8.46,landing-.11,-10.55,-4.59);
     w.box(felt,-10.55,10.55,landing-.11,landing,-10.55,-4.64);
     w.box(m.trim,-10.59,10.59,landing,landing+.11,-10.6,-10.36);
@@ -996,11 +1024,11 @@ function mitredWing(w,corner,sign){
 // puts the coping just below the arch crown, above a deep plain frieze.
 function pierNineEave(batch,w,m,plaster,a,b){
   corniceMoulding(batch,w,[[a,0],[b,0]],
-    [[7.36,-.01],[7.36,.11],[7.50,.11],[7.57,.23],[7.68,.23],
-      [7.81,.49],[8.12,.49],[8.19,.16],[9.00,.16],[9.05,.23],
-      [9.20,.23],[9.26,-.53],[8.44,-.53],[8.44,-.01]],
-    [m.reveal,m.cast,m.trim,m.trim,m.reveal,m.trim,m.trim,plaster,
-      m.cast,m.trim,m.trim,m.cast,m.cast,plaster]);
+    [[7.28,-.01],[7.28,.12],[7.44,.12],[7.52,.25],[7.62,.25],
+      [7.76,.63],[8.09,.63],[8.15,.71],[8.24,.71],[8.30,.06],
+      [8.93,.06],[8.97,.18],[9.09,.18],[9.14,-.53],[8.44,-.53],[8.44,-.01]],
+    [m.reveal,m.cast,m.trim,m.trim,m.reveal,m.trim,m.cast,m.trim,m.trim,
+      plaster,m.reveal,m.trim,m.trim,m.cast,m.cast,plaster]);
 }
 
 function pierNinePlinth(batch,w,m,plaster,a,b){
