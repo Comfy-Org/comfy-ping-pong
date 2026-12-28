@@ -685,10 +685,13 @@ function renderBulkhead(batch,wall,parent,m,buildings,project){
   const pane=(x,y)=>front.point(x,y,-doorDepth);
   const inset=[pane(-r,0),pane(r,0),pane(r,spring),pane(-r,0),pane(r,spring),pane(-r,spring)].flat();
   const casters=[plaster,...fields,m.stucco,trim,bevel,m.sash,m.roof].map(mat=>[batch.parts.get(mat),'#fff']);
-  return GroundSunMask.fromTriangles([...casters,[inset,'#fff']],{
+  const scale=16, sun=[-.60,-.44];
+  const shade=GroundSunMask.fromTriangles([...casters,[inset,'#fff']],{
     origin:xy([-579,-2]),axisU:[front.tx,front.tz],axisV:[front.tz,-front.tx],
-    size:[72,23],referenceHeight:.055,throwPerMetre:[-.60,-.44],shade:[.53,.59,.67]
-  },16);
+    size:[116,54],referenceHeight:.055,throwPerMetre:sun,shade:[.53,.59,.67]
+  },scale);
+  quayShadows(shade.uniforms.sunMask.value.image,scale,sun);
+  return shade;
 }
 
 // The Port's aerial shows pale translucent infill below the shaded
@@ -1078,7 +1081,99 @@ function transitShed(batch,wall,solid,m,parent){
   glass.finish(parent,'Pier 15 slip-side industrial glazing');
 }
 
-function southQuay(batch,ground,wall,m,roads,concrete){
+// Paint in pier metres on the same receiver as the portal. Contact
+// darkens at each foot, while the longer shadows follow the sun vector.
+function quayShadows(canvas,scale,[du,dv]){
+  const ctx=canvas.getContext('2d');
+  ctx.save();
+  ctx.setTransform(scale,0,0,-scale,579*scale,canvas.height-2*scale);
+  ctx.globalCompositeOperation='lighten';
+  const line=([x,y],[u,v],width,ink)=>{
+    ctx.lineWidth=width;ctx.strokeStyle=ink;
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();
+  };
+  function foot(x,y,r){
+    const spread=r>.5?.48:.32;
+    const shade=ctx.createRadialGradient(x,y,r*.96,x,y,r+spread);
+    shade.addColorStop(0,'#fff');shade.addColorStop(.48,'#858585');shade.addColorStop(1,'#000');
+    ctx.fillStyle=shade;
+    ctx.fillRect(x-r-spread,y-r-spread,2*(r+spread),2*(r+spread));
+  }
+  ctx.lineCap='round';
+  for(const [x,y,r] of covers){
+    foot(x,y,r);
+    line([x,y],[x+du*.53,y+dv*.53],1.56*r,'#c0c0c0');
+  }
+  for(const [x,y,h,base] of lamps){
+    if(base!==.055)continue;
+    foot(x,y,.30);
+    line([x,y],[x+du*.77,y+dv*.77],.36,'#bcbcbc');
+    line([x,y],[x+du*h,y+dv*h],.12,'#999');
+  }
+  const [x,y]=pylon;
+  ctx.lineCap='square';
+  for(const a of [-.44,0,.44])for(const b of [-.44,0,.44])foot(x+a,y+b,.25);
+  ctx.beginPath();
+  for(const [a,b,h] of [[-.59,.59,0],[.59,.59,0],[.59,-.59,0],
+    [.59,-.59,4.3],[-.59,-.59,4.3],[-.59,.59,4.3]])ctx.lineTo(x+a+h*du,y+b+h*dv);
+  ctx.fillStyle='#ccc';ctx.fill();
+  for(let i=1;i<serviceCourt.length;i++){
+    line(serviceCourt[i-1],serviceCourt[i],.56,'#444');
+    line(serviceCourt[i-1],serviceCourt[i],.29,'#999');
+  }
+  const [a,b]=southEdge;
+  const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  const rail=(s,h)=>[a[0]+s*(b[0]-a[0])/length+h*du,a[1]+s*(b[1]-a[1])/length+h*dv];
+  line(rail(0,1),rail(length,1),.07,'#858585');
+  for(let s=.12;s<length;s+=1.57){
+    foot(...rail(s,0),.115);
+    line(rail(s,0),rail(s,1),.07,'#888');
+  }
+  ctx.restore();
+}
+
+// Run a narrow flush drain beside the south rail. Cut it out of the
+// existing pour, following both skew ends exactly. Keep the entire
+// surface at the registered walk height, including the grate slots.
+function slipPaving(batch,ground,wall,m,concrete,shade){
+  const [a,b,c]=southEdge;
+  const w=wall(xy(a),xy(b)),length=w.length;
+  const inset=(p,q)=>[p[0]-.56,p[1]+.56*(q[1]-p[1])/(p[0]-q[0])];
+  const innerA=inset(a,apronTail.at(-1)),innerB=inset(b,c);
+  const {walk,cap}=promenadePaving(concrete,w);
+  walk.color.set('#e0e0dc');
+  cap.color.set('#dad9d3');
+  for(const mat of [walk,cap,concrete])shade.apply(mat,[1,0,0]);
+  ground.floor(walk,[innerA,innerB,...southApron.slice(2)].map(xy),.055);
+  ground.register([a,b,innerB,innerA].map(xy),.055);
+  function point(s,d){
+    const v=THREE.MathUtils.lerp(a[1],b[1],s/length);
+    const inner=THREE.MathUtils.lerp(innerA[1],innerB[1],s/length);
+    const [x,z]=xy([THREE.MathUtils.lerp(a[0],b[0],s/length)-d,THREE.MathUtils.lerp(v,inner,d/.56)]);
+    return [x,.055,z];
+  }
+  const pour=(mat,s,t,d,e)=>batch.quad(mat,point(s,d),point(t,d),point(t,e),point(s,e));
+  const slot=m.sash,edge=m.iron;
+  pour(cap,0,length,0,.17);
+  pour(cap,0,length,.48,.54);
+  pour(m.shadow,0,length,.54,.56);
+  let last=0;
+  for(let s=.12+1.57*1.5;s+.42<length;s+=4*1.57){
+    const l=s-.42,r=s+.42;
+    pour(concrete,last,l,.17,.48);
+    pour(edge,l,r,.17,.21);pour(edge,l,r,.44,.48);
+    for(let j=0;j<14;j++){
+      const k=l+j*.06;
+      pour(edge,k,k+.019,.21,.44);
+      pour(slot,k+.019,k+.041,.21,.44);
+      pour(edge,k+.041,k+.06,.21,.44);
+    }
+    last=r;
+  }
+  pour(concrete,last,length,.17,.48);
+}
+
+function southQuay(batch,ground,wall,m,roads,concrete,shade){
   // Port slide 17. Partition the quay at the wing corner instead of
   // overlaying asphalt on the concrete. Interpolate the margin back
   // to the skew wall so all three surfaces have exactly the same grade.
@@ -1091,6 +1186,7 @@ function southQuay(batch,ground,wall,m,roads,concrete){
   const {walk,cap}=promenadePaving(concrete,w);
   const asphalt=promenadeAsphalt(roads).street.clone();
   asphalt.color.multiplyScalar(1.13);
+  for(const mat of [asphalt,walk,cap])shade.apply(mat,[1,0,0]);
   const nose=along(.73/(end[1]-rightCorner[1]));
   ground.floor(walk,[rightCorner,apronEdge,[join,8.03],nose].map(xy),.055);
   ground.floor(cap,[nose,[join,8.03],[join,8.18],seam].map(xy),.055);
@@ -1117,14 +1213,27 @@ function southQuay(batch,ground,wall,m,roads,concrete){
     band(bronze,side*1.615,side*1.65);
     band(cap,side*1.65,side*lightEdge);
   }
+  shade.apply(pale,[1,0,0]);
   const glass=m.glassPaver.clone();
   glass.roughness=.22;
   glass.color.set('#a4bcb1');
+  // A dark rubber bed, narrow bronze rim and chamfered lens. All
+  // edges fall into the joint, leaving the tops flush with the walk.
+  const rim=glass.clone();
+  rim.color.set('#c4d4c2');
+  for(const mat of [glass,m.glassPaver,rim])shade.apply(mat,[1,0,0]);
   const count=Math.round((join-lightStart)/.68),pitch=(join-lightStart)/count;
   for(let i=0;i<count;i++){
     const a=lightStart+i*pitch,b=a+pitch;
-    pour(m.shadow,a,a+.027,-.29,.29);
-    pour(i%3===1?glass:m.glassPaver,a+.027,b,-.29,.29);
+    const ring=(inset,y)=>outline(a+inset,b-inset,inset-.29,.29-inset).map(([x,z])=>[x,y,z]);
+    const frame=ring(0,.055),bed=ring(.017,.054),edge=ring(.028,.053),top=ring(.045,.055);
+    for(const [outer,inner,mat] of [[frame,bed,bronze],[bed,edge,m.sash],[edge,top,rim]]){
+      for(let j=0;j<4;j++){
+        const k=(j+1)%4;
+        batch.quad(mat,outer[j],outer[k],inner[k],inner[j]);
+      }
+    }
+    batch.quad(i%3===1?glass:m.glassPaver,...top);
   }
   for(const [u,v,r] of covers){
     const [x,z]=xy([u,v]),n=12;
@@ -1345,7 +1454,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   // Floor and walking bounds share the same surveyed outlines at their seam.
   const wharfConcrete=concrete.clone();
   wharfConcrete.color.set('#e6eaf4');
-  southQuay(batch,ground,wall,m,roads,wharfConcrete);
+  southQuay(batch,ground,wall,m,roads,wharfConcrete,bulkheadShade);
   buildBuckyball(parent,waterTime);
   buildFogBridge(batch,ground,wall,solid,parent,m,plazaShade.apply(wharfConcrete.clone(),[1,0,0]),waterTime);
   buildPier17Front(batch,ground,wall,solid,parent,m,wharfConcrete,roads);
@@ -1367,7 +1476,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   // The slip-side apron is a darker concrete pour than the promenade.
   const apronConcrete=concrete.clone();
   apronConcrete.color.set('#b6bcc0');
-  fill(apronConcrete,southApron,.055);
+  slipPaving(batch,ground,wall,m,apronConcrete,bulkheadShade);
   inlandLanding(batch,ground,wall,wharfConcrete,m);
   promenadeRoad(batch,ground,fill,m,roads,flare);
   boardingIsland(batch,ground,wall,concrete,m);
