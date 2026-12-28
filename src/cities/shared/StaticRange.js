@@ -205,19 +205,19 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     i += direction;
     let blockEnd = i;
     while (i !== stop) {
-      // For long batches, reject whole blocks of runs before descending.
-      // Test each block just once, even when starting partway through it.
+      const group = Math.floor(i / RANGES_PER_RUN);
+      const next = nextBoundary(group, RANGES_PER_RUN, stop, direction);
+      // A clipped window can leave just one run in a block or one range
+      // in a run. The parent test cannot save any work in either case.
       if (blocks.length && i === blockEnd) {
         const block = Math.floor(i / RANGES_PER_BLOCK);
         blockEnd = nextBoundary(block, RANGES_PER_BLOCK, stop, direction);
-        if (!hit(blocks[block], view, shadow)) {
+        if (blockEnd !== next && !hit(blocks[block], view, shadow)) {
           i = blockEnd;
           continue;
         }
       }
-      const group = Math.floor(i / RANGES_PER_RUN);
-      const next = nextBoundary(group, RANGES_PER_RUN, stop, direction);
-      if (groups.length && !hit(groups[group], view, shadow)) {
+      if (groups.length && next !== i + direction && !hit(groups[group], view, shadow)) {
         i = next;
         continue;
       }

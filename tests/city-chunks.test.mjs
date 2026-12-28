@@ -1755,6 +1755,33 @@ test('long batches skip hidden groups at both ends and trim within the camera an
   assert.deepEqual(mesh.geometry.drawRange, { start: tail * 6, count: 3 });
 });
 
+test('camera trims test lone ranges directly on both sides of a block boundary', () => {
+  const positions = [];
+  for (let i = 0; i < 258; i++) {
+    // Only the four ranges across the boundary survive the union. The
+    // two outer ranges cast shadows, leaving one camera hit in each block.
+    const x = i < 254 ? 20 : i === 254 || i === 257 ? 10 : 0;
+    positions.push(x, 0, 0, x + 1, 0, 0, x, 1, 0);
+  }
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  mesh.castShadow = true;
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('row', mesh, { cullRanges: true, rangeSize: 1 });
+  const camera = new PerspectiveCamera();
+  let checks = 0;
+  const view = { intersectsBox(box) { checks++; return box.min.x <= 0; } };
+  const shadow = new Box3(new Vector3(10, -1, -1), new Vector3(11, 1, 1));
+  chunks.update(at(0), view, shadow, { camera, view });
+  const union = { start: 254 * 3, count: 12 };
+  assert.deepEqual(mesh.geometry.drawRange, union);
+  checks = 0;
+  mesh.onBeforeRender(null, null, camera);
+  assert.deepEqual(mesh.geometry.drawRange, { start: 255 * 3, count: 6 });
+  assert.equal(checks, 2);
+  mesh.onAfterRender(null, null, camera);
+  assert.deepEqual(mesh.geometry.drawRange, union);
+});
+
 test('combined range searches remember different rejecting planes for the camera and light', () => {
   const positions = [];
   for (let i = 0; i < 32; i++) {
