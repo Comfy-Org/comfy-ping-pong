@@ -32,7 +32,7 @@ function valveBox(mass, at, t, d) {
 // under the scored flags and widen the planting cuts with the verge.
 // Stations are measured from the start of the existing curb run.
 export function churchFront(avenues, mass, shadows, bank, width, inlets) {
-  const { point, length } = edgeFrame(...bank);
+  const { point } = edgeFrame(...bank);
   const at = (t, d) => point(t, -width / 2 - d);
   avenues.grass.shape([at(23, 0.29), at(25, 1.76), at(25, 8.55),
     at(107, 8.29), at(107, 2.65), at(109, 0.29)]);
@@ -44,19 +44,27 @@ export function churchFront(avenues, mass, shadows, bank, width, inlets) {
   valveBox(mass, at, 51, 0.98);
   valveBox(mass, at, 91, 1.38);
 
-  // Joint the light concrete gutter pan on alternate curb joints.
-  // Break it either side of the actual grate seats, including the mitres.
+  gutterPans(mass, bank, -1, width, inlets, 16, 3);
+}
+
+// Joint the light concrete gutter pan on alternate curb joints.
+// Clip individual pours against the inlet seats, including the mitres.
+export function gutterPans(mass, bank, side, width, inlets, start = 0, trim = 0) {
+  const { length, point } = edgeFrame(...bank);
+  const at = (t, d) => point(t, side * (width / 2 + d));
   const pitch = length / Math.round(length / 1.55);
   const [[x, z], [u, v]] = bank;
   const cuts = inlets.map(([a, b]) => ((a - x) * (u - x) + (b - z) * (v - z)) / length);
   const pour = (l, r) => {
     if (r - l < 0.08) return;
-    const rim = d => [at(l + d, -0.42 + d), at(r - d, -0.42 + d),
-      at(r - d, -d), at(l + d, -d)];
+    const rim = d => {
+      const ring = [at(l + d, -0.42 + d), at(r - d, -0.42 + d), at(r - d, -d), at(l + d, -d)];
+      return side < 0 ? ring : ring.reverse();
+    };
     mass.loft(rim(0.008), rim(0.016), 0, 0.016, FRONTAGE.roofs[2], { cap: true });
   };
-  for (let t = 16 * pitch; t < length - 3 * pitch; t += 2 * pitch) {
-    const end = t + 2 * pitch;
+  for (let t = start * pitch; t < length - trim * pitch; t += 2 * pitch) {
+    const end = Math.min(length, t + 2 * pitch);
     const cut = cuts.find(k => k + 0.72 > t && k - 0.72 < end);
     if (cut === undefined) pour(t, end);
     else {

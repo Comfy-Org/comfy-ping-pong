@@ -72,15 +72,58 @@ export function serviceApron({ landings, crossingBed }, { pts, width }, a, b, en
   }
 }
 
+// A dropped concrete lip flares from the walk to the actual cut in
+// the Lincoln curb. Trim the square road shoulders back to this line.
+// Both sides share the ramp's joints, even on the oblique Tulip drive.
+export function driveSill({ crossingBed }, mass, a, b, left, right) {
+  const walk = edgeFrame(a, b), curb = edgeFrame(left, right);
+  const outer = d => curb.point(d * curb.length, -0.72);
+  crossingBed.shape([left, right, outer(1), outer(0)]);
+  const count = Math.round((walk.length - 0.3) / 1.7);
+  const at = (t, d) => {
+    const inner = walk.point(t, -1.2);
+    const front = curb.point(curb.length * t / walk.length);
+    return front.map((v, k) => v + (inner[k] - v) * d);
+  };
+  for (let i = 0; i < count; i++) {
+    const l = i * (walk.length - 0.3) / count;
+    const r = i === count - 1 ? walk.length : (i + 1) * (walk.length - 0.3) / count;
+    const ring = d => [at(l + d, 1 - d), at(r - d, 1 - d), at(r - d, d), at(l + d, d)];
+    mass.loft(ring(0.006), ring(0.017), 0, 0.018, FRONTAGE.cornice, { cap: true });
+  }
+}
+
 // Bend around a square road cut. The end tangents meet at the old
 // corner. Trim the projecting wedge back to the outer stone face.
-function corner({ crossingBed, borders }, mass, a, tip, b) {
-  const arc = Array.from({ length: 9 }, (_, i) => {
-    const t = i / 8, u = 1 - t;
-    return a.map((v, k) => u * u * v + 2 * t * u * tip[k] + t * t * b[k]);
-  });
+export function curbReturn({ crossingBed, borders, landings }, mass, a, tip, b, ramp) {
+  const curve = t => a.map((v, k) => (1 - t) ** 2 * v + 2 * t * (1 - t) * tip[k] + t * t * b[k]);
   const side = Math.sign((tip[1] - a[1]) * (b[0] - tip[0]) - (tip[0] - a[0]) * (b[1] - tip[1]));
-  banks(mass, borders, arc, 0, [side]);
+  let arc;
+  if (!ramp) {
+    arc = Array.from({ length: 9 }, (_, i) => curve(i / 8));
+    banks(mass, borders, arc, 0, [side]);
+  } else {
+    // The outer two stones on each side taper down to a clear opening.
+    // The granite sill and asphalt cut follow the same curved front.
+    const { length, plates } = ramp;
+    const width = 3.04, chord = edgeFrame(a, b);
+    const stop = 0.5 - width / (2 * chord.length);
+    banks(mass, borders, [a, curve(stop / 2), curve(stop)], 0, [side]);
+    banks(mass, borders, [curve(1 - stop), curve(1 - stop / 2), b], 0, [side]);
+    const mid = curve(0.5);
+    const offset = side * length / chord.length;
+    const back = [mid[0] + (b[1] - a[1]) * offset, mid[1] - (b[0] - a[0]) * offset];
+    const axis = edgeFrame(back, mid);
+    const lip = d => curve(0.5 + side * d / chord.length);
+    const at = (t, d) => {
+      const inner = axis.point(0, d);
+      return lip(d).map((v, k) => inner[k] + (v - inner[k]) * t / length);
+    };
+    landings.push({ at, width, length, files: 4 });
+    plates.push([...axis.point(length - 1.12), Math.atan2(mid[0] - back[0], mid[1] - back[1])]);
+    const sill = Array.from({ length: 5 }, (_, i) => lip(side * (i - 2) * width / 4));
+    arc = [a, curve(stop / 2), ...sill, curve(1 - stop / 2), b];
+  }
   // Continue the outer face into the carriageway far enough to
   // bury the previous rectangular gutter, including its pale lip.
   const start = edgeFrame(a, tip).point(0, -side * 0.76);
@@ -155,7 +198,7 @@ export function eastCorners(avenues, mass, shrubs, shadows) {
   islandEnd(avenues, mass, shrubs, shadows, [494.76, -102.41], [496.06, -108.66], 3.97);
   islandEnd(avenues, mass, shrubs, shadows, [504.39, -14.53], [505.98, -2.71], 1.54);
   islandEnd(avenues, mass, shrubs, shadows, [508.05, 12.85], [507.26, 7.06], 1.87);
-  const turn = (a, tip, b) => corner(avenues, mass, a, tip, b);
+  const turn = (a, tip, b) => curbReturn(avenues, mass, a, tip, b);
   // Church at Wood. Roll each of the four corners back into its own
   // street. The narrow medians end before the two crossing aprons.
   turn([494, -3.03], [495.95, -2.86], [495.61, -5.58]);
@@ -164,12 +207,6 @@ export function eastCorners(avenues, mass, shrubs, shadows) {
   turn([516.98, 10.44], [516.56, 6.97], [520.5, 7.29]);
   // The skewed Bute approach. Leave the narrow postal drives flush.
   turn([479.05, -115.54], [484.4, -116.53], [484.96, -118.74]);
-  // The short quadrant returns on Church at the transit drive
-  // leave the unmarked crossing lines open between the opposing walks.
-  turn([510.26, 78.84], [513.43, 78.32], [512.93, 75.21]);
-  turn([520.93, 74.21], [521.19, 77.12], [524.43, 76.79]);
-  turn([511.29, 86.27], [514.83, 85.64], [515.54, 88.76]);
-  turn([523.07, 88.17], [522.27, 84.85], [525.48, 84.55]);
   // Olney. Trim the projecting flat kerb beside the opposite ramp
   // back to the scored edge, keeping the paired landings flush.
   turn([416.84, -428.49], [420.94, -428.17], [420.55, -430.19]);
