@@ -3338,7 +3338,7 @@ test('fixed instance draws reuse camera and caster lists until the light, view o
   row.onAfterRender(null, scene, camera);
   assert.deepEqual(positions(), [0, 20]);
   aimSun(light, 40);
-  draw(0);
+  assert.equal(draw(0), 0, 'reuse an unchanged camera prefix even for an ungrouped batch');
   assert.deepEqual(positions(), [0, 40]);
   renderer.shadowMap.enabled = false;
   draw(0);
@@ -3348,6 +3348,10 @@ test('fixed instance draws reuse camera and caster lists until the light, view o
   assert.deepEqual(positions(), [0, 40]);
   draw(20);
   assert.deepEqual(positions(), [20, 40]);
+  aimSun(light, 0);
+  assert.equal(draw(20), 0, 'the camera prefix can start after a gap in source order');
+  assert.deepEqual(positions(), [20, 0]);
+  aimSun(light, 40);
   chunks.update(at(20));
   assert.deepEqual(positions(), [0, 20, 40]);
   draw(20);
@@ -3384,8 +3388,15 @@ test('light motion alone leaves camera-only instance lists packed', async () => 
   row.castShadow = true;
   assert.ok(draw(-20) > 0);
   assert.equal(row.count, 128);
-  draw(0);
+  assert.equal(draw(0), 0, 'crossing runs retain the alternating camera instances');
   assert.equal(row.count, 64);
+  assert.equal(draw(-20), 0);
+  row.onBeforeRender(null, scene, camera);
+  assert.equal(row.count, 64);
+  for (let i = 0; i < row.count; i++) assert.equal(row.instanceMatrix.getComponent(i, 12), 0);
+  row.onAfterRender(null, scene, camera);
+  assert.equal(row.count, 128);
+  for (let i = 64; i < row.count; i++) assert.equal(row.instanceMatrix.getComponent(i, 12), -20);
   stop();
 });
 

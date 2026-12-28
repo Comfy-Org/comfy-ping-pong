@@ -233,6 +233,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
       // A camera move with shadows off invalidates the old masks too.
       const batchSlot = runs.length + blocks.length;
       const maskCount = batchSlot + (batch.bounds ? 1 : 0);
+      const reusePrefix = reuseCamera && useShadow && batch.hadShadow && batch.perPass && clip !== clipMask;
       let cameraMasks;
       if (useShadow && runs.length && revision !== undefined && clip !== clipMask) {
         cameraMasks = batch.cameraMasks ??= new Int8Array(maskCount);
@@ -296,7 +297,13 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
         let runDistance = null;
         for (let i = start; i < end; i++) {
           const box = boxes[i];
-          const hit = mask > 0 ? clip(view, box, mask, true, cameraHint) : mask;
+          let hit = mask;
+          if (mask > 0) {
+            // The camera prefix is in source order and the shadow tail is
+            // written after this loop. Only its next slot can match i.
+            if (reusePrefix) hit = count < batch.cameraCount && sourceAt(batch.slots, count) === i ? 0 : -1;
+            else hit = clip(view, box, mask, true, cameraHint);
+          }
           if (hit < 0) {
             cameraHint = -hit;
             if (sunMask < 0) continue;
@@ -339,7 +346,8 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
             // batch starts. No other root needs these IDs after this update.
             shadowOnly ??= takeCasters(scratch, shadowCapacity);
             shadowOnly[casters++] = i;
-          } else place(batch, count++, i);
+          } else if (reusePrefix) count++;
+          else place(batch, count++, i);
         }
       }
       batch.cameraCount = count;
