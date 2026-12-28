@@ -52,6 +52,17 @@ export function folgerArchInfill(root,trim,glass,frame,mid,radius,cy,arcRadius,a
   for(const s of [-1,1])trim(mid+s*(radius-.029),bottom,.092,.058,spring-bottom,.086,frame);
   trim(mid,bottom,.113,radius*2,.062,.142,frame);
   trim(mid,top-.67,.058,radius*2-.1,.027,.02,frame);
+  // Divide the tall infill below the lunette. Keep the original bronze
+  // apron on the freight bay and the threshold behind the masonry.
+  if(!feature){
+    const head=bottom+2.36;
+    trim(mid,head,.076,radius*2-.1,.085,.058,frame);
+    trim(mid,bottom+.05,.078,radius*2-.1,.24,.058,frame);
+    for(const x of [-.56,0,.56]){
+      trim(mid+radius*x,bottom+.29,.08,.057,top-.95-bottom,.066,frame);
+    }
+    trim(mid,top-.64,.071,.047,.58,.043,frame);
+  }
   if(feature) {
     // Narrow transom separator, shadow line above the apron, and the pair
     // of bronze inset sheets visible below the glazing behind the pickup.

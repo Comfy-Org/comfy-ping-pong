@@ -355,6 +355,45 @@ export function spearSetts(parent, granite, left, right, start, curb) {
   parent.add(lod);
 }
 
+// Cast sidewalk on the warehouse side. Continue the long joints of
+// the granite curb through the tree strip. Saw cuts slope down from
+// grade, with a narrow floated edge on each side of the joint.
+export function warehouseWalk(parent,material,left,right,front,back) {
+  const points=[],uv=[],light=[],indices=[];
+  const bays=Math.round((right-left)/1.48);
+  const pitch=(right-left)/bays;
+  const breaks=[front,front+1.32,front+2.8,back];
+  const corners=[[0,-.005,.39],[.009,-.001,.83],[.027,0,1.06]];
+  const axis=(a,b)=>[...corners.map(([u,h,c])=>[a+u,h,c]),
+    ...corners.map(([u,h,c])=>[b-u,h,c]).reverse()];
+  for(let i=0;i<bays;i++) for(let j=0;j<breaks.length-1;j++){
+    const base=points.length/3;
+    const tone=1.04+.055*Math.sin(i*23.8+j*5.7);
+    const xs=axis(left+i*pitch,left+(i+1)*pitch);
+    const zs=axis(breaks[j],breaks[j+1]);
+    for(const [k,[z,v,t]] of zs.entries())for(const [l,[x,u,s]] of xs.entries()){
+      points.push(x,-.002+Math.min(u,v),z);
+      uv.push(x*.43,z*.43);
+      const c=tone*Math.min(s,t);
+      light.push(c,c*.993,c*.96);
+      if(k && l){
+        const d=base+k*xs.length+l,b=d-xs.length;
+        indices.push(b-1,d-1,d,b-1,d,b);
+      }
+    }
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(light,3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const walk=new THREE.Mesh(geometry,material);
+  walk.name='Spear warehouse walk';
+  walk.receiveShadow=true;
+  parent.add(walk);
+}
+
 // Five straight curb stones per frontage bay (estimated). Recess the end
 // joints across the top and down the street face. Keep both ends flush
 // with the adjoining curb strips. Fold the section into the existing 44 cm

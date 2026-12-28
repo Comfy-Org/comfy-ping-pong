@@ -21,8 +21,10 @@ import { receptionLightStrands, dressLobbyTopiaries, planterGarlands, cafeDoorGl
 import { receptionParcels, staffChairMat } from './ReceptionParcels.js';
 import { receptionChair } from './ReceptionTaskChair.js';
 import { folgerArchBrickwork, folgerArchInfill } from './FolgerArch.js';
+import { folgerHeights, folgerRoof, folgerSash, warehouseReturn, warehousePanels,
+  folgerId, warehouseId, sharedBelt, upperBelt } from './FolgerWarehouse.js';
 import { folgerCurbMarker } from './FolgerCurbMarker.js';
-import { spearPaving, spearSetts, spearCurb, howardDivider, apronDepth, drainWidth, headerDepth, settWidth } from './SpearPaving.js';
+import { spearPaving, spearSetts, spearCurb, warehouseWalk, howardDivider, apronDepth, drainWidth, headerDepth, settWidth } from './SpearPaving.js';
 import { entranceTreeWells } from './EntranceTreeWells.js';
 import { receptionCart } from './ReceptionCart.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
@@ -365,6 +367,7 @@ export class Lobby {
   // ------------------------------------------------------------------ build
 
   _build(street, bay, chair) {
+    street = folgerHeights(street);
     this._lights();
     this._sky();
     this._downlights = new RecessedDownlights();
@@ -378,7 +381,7 @@ export class Lobby {
       oneMarket: { position: { x: -294, y: 58, z: -81 } },
       rincon: { position: { x: -38, y: 15, z: -10 }, exclude: HowardFrontage.rinconIds },
       steuart: { position: { x: -14, y: 13, z: -51 }, exclude: [667097308] },
-    }, { isBrick: b => /Folger/.test(b.name ?? '') || b.id === 192305907 });
+    }, { isBrick: b => /Folger/.test(b.name ?? '') || b.id === warehouseId });
     this._entrance();
     this._reception();
     this._lounge();
@@ -2709,11 +2712,13 @@ export class Lobby {
         // An outline drawn over by its own parts: just the parts.
         if (!b.part && parts.some((p) => p !== b && inside(b.box, p.box.cx, p.box.cz))) continue;
         const name = b.name ?? '';
-        const folger = /Folger/.test(name);
-        const warehouse = b.id === 192305907; // the attached, lower Spear St wing
+        const folger = b.id === folgerId;
+        const warehouse = b.id === warehouseId; // the attached, lower Spear St wing
         if (folger || warehouse) {
-          add('masonry', b.ring, 0, b.h);
+          const drop = warehouse ? 1.18 : .72;
+          add('masonry', b.ring, 0, b.h-drop);
           this._merged(() => {
+            folgerRoof(this, b.ring, b.h, drop);
             // The mapped rings include their closing vertex. Select the street
             // faces by outward direction relative to the footprint centre.
             for (let i = 1; i < b.ring.length; i++) {
@@ -2724,7 +2729,7 @@ export class Lobby {
                 : !warehouse && Math.max(a[0], c[0]) < b.box.minX + 2;
               if (!streetFace) continue;
               if (onSpear ? a[0] < c[0] : a[1] > c[1]) [a, c] = [c, a];
-              folgerFront(this, a, c, b.h, warehouse ? 3 : onSpear ? 6 : 9, warehouse, onSpear);
+              folgerFront(this, a, c, b, warehouse ? 3 : onSpear ? 6 : 9, warehouse, onSpear);
             }
           });
           continue;
@@ -2791,7 +2796,11 @@ export class Lobby {
     // The dark saw cut sits just outside the concrete pan.
     const shoulder = [[0,.002,1],[.44,.003,.46],[.465,.008,.61],
       [.56,.009,.83],[1.65,.005,.94],[2.22,.002,1]];
-    const section = [...shoulder,...shoulder.slice().reverse().map(([d,y,t])=>[sw-d,y,t])];
+    // The cold joint along the parking bay stops before the crosswalk.
+    // Keep the stripe and green lane on the uninterrupted road plane.
+    const parking = [...shoulder.slice(0,-1),[2.09,.004,.92],[2.12,.002,.56],
+      [2.145,.002,.64],[2.17,.003,.89],shoulder.at(-1)];
+    const section = [...shoulder,...parking.reverse().map(([d,y,t])=>[sw-d,y,t])];
     const bed = new THREE.PlaneGeometry(width,sw,stations.length-1,section.length-1);
     const { position, uv } = bed.attributes;
     const tones = [];
@@ -2922,6 +2931,8 @@ export class Lobby {
         spearCurb(this.group,edging,a,b,street,CURB_W,ROAD_Y,'Spear west curb',side);
       } else if (street === SPEAR.far) {
         spearCurb(this.group,edging,a,b,street,CURB_W,ROAD_Y,'Spear warehouse curb',side);
+        notches.push([a,b,street+CURB_W,SPEAR.farWall]);
+        warehouseWalk(this.group,edging,a,b,street+CURB_W,SPEAR.farWall);
       } else {
         // Keep the joints registered with the entrance paving.
         spearCurb(this.group,edging,a,left,street,CURB_W,ROAD_Y,'Spear corner curb');
@@ -5023,6 +5034,13 @@ function folgerServiceDoor(lobby,root,mid,span,top,trim) {
   for(const x of [left+.026,split,right-.026])trim(x,.037,.066,.052,top-.06,.036,frame);
   trim(mid,top-.09,.065,span,.09,.037,frame);
   trim(mid,top,.155,span+.12,.067,.23,sill);
+  // The narrow door and its transom fill one tall opening beneath
+  // the common belt course. The entry itself keeps its original height.
+  const head=sharedBelt-.60;
+  trim(mid,top+.067,.049,span,head-top-.067,.034,bronze);
+  for(const x of [left+.028,mid,right-.028])
+    trim(x,top+.067,.088,.056,head-top-.067,.066,frame);
+  for(const y of [top+.85,head-.07])trim(mid,y,.087,span,.07,.068,frame);
   const [sheet,ctx]=canvas(80,88);
   ctx.fillStyle='#355a84';ctx.fillRect(0,0,80,88);
   ctx.strokeStyle=ctx.fillStyle='#e4edf2';ctx.lineWidth=5;ctx.lineCap='round';
@@ -5036,12 +5054,13 @@ function folgerServiceDoor(lobby,root,mid,span,top,trim) {
   root.add(badge);
 }
 
-function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
+function folgerFront(lobby, a, b, building, bays, warehouse, onSpear) {
+  const height = building.h;
   const width = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const bay = width / bays;
   const streetArch = onSpear && !warehouse;
   const openingFraction = streetArch ? 0.68 : 0.79;
-  const groundSpring = height * 0.285 - 0.5 - bay * openingFraction * 0.10;
+  const groundSpring = sharedBelt - 0.5 - bay * openingFraction * 0.10;
   const root = new THREE.Group();
   // a → b runs left to right as seen from the sidewalk.
   root.rotation.y = Math.atan2(a[1] - b[1], b[0] - a[0]);
@@ -5072,7 +5091,7 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
   const lowerBrick=['#955e60','#8c5457','#9e6563','#895a5a','#985f60','#925a57'];
   if (onSpear) {
     const sampleBrick=mulberry(2412);
-    const lowerHeight=Math.floor(height*.47/.086)*.086;
+    const lowerHeight=Math.floor((warehouse ? height : upperBelt)/.086)*.086;
     ctx.fillStyle='#d8c9c4';
     ctx.fillRect(0,0,width,lowerHeight);
     for(let row=0;row*.086+.075<=lowerHeight;row++){
@@ -5106,8 +5125,9 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
   const terra = new THREE.MeshStandardMaterial({ color: '#9a604c', roughness: 0.82 });
   const granite = onSpear ? folgerGranite() : new THREE.MeshStandardMaterial({ color: '#998e82', roughness: .91 });
   const archGlass=streetArch ? new THREE.MeshStandardMaterial({name:'Folger recessed Spear glazing',
-    color:'#3d3a36',emissive:'#201e1c',metalness:.36,roughness:.20,
-    envMap:lobby.reflections.environment('spearTraffic'),envMapIntensity:.76}) : null;
+    color:'#48494a',emissive:'#242322',metalness:.48,roughness:.11,
+    transparent:true,opacity:.69,depthWrite:false,
+    envMap:lobby.reflections.environment('spearTraffic'),envMapIntensity:1.14}) : null;
   if (archGlass) lobby._folgerArchGlass=archGlass;
   const archFrame=streetArch ? new THREE.MeshStandardMaterial({color:'#33312e',roughness:.52,
     metalness:.28,side:THREE.DoubleSide}) : null;
@@ -5119,7 +5139,12 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
   glass.position.set(width / 2, height / 2, 0.012);
   glass.receiveShadow = true;
   root.add(glass);
-  const levels = warehouse ? [0.025, 0.34, 0.57, 0.78] : [0.025, 0.285, 0.465, 0.635, 0.805];
+  const levels = warehouse ? [.36, sharedBelt, 7.45, upperBelt]
+    : [.45, sharedBelt, upperBelt, 13.02, 16.29];
+  const panes = StreetReflections.tintedGlass(lobby.reflections.environment('spear'), {
+    color: '#444846', reflectivity: .47, transparent: true, opacity: .52, depthWrite: false,
+  });
+  if (warehouse) warehouseReturn(lobby,building.ring,height,masonry,width,terra,granite);
   for (let i = 0; i < bays; i++) {
     const left = i * bay, mid = left + bay / 2;
     const wall = new THREE.Shape();
@@ -5131,11 +5156,12 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
     if (!warehouse || i === Math.floor(bays / 2)) {
       for (let floor = 0; floor < levels.length; floor++) {
         const service = warehouse && floor === 0;
-        const bottom = service ? 0.025 : height * levels[floor];
-        const top = service ? 2.38 : height * (levels[floor + 1] ?? 0.961) - (floor === 0 ? 0.5 : 0.36);
-        const span = service ? 1.40 : bay * (floor === 0 ? openingFraction : warehouse ? 0.46 : 0.69);
+        const bottom = service ? 0.025 : levels[floor];
+        const top = service ? sharedBelt-.60 : (levels[floor + 1] ?? (height - (warehouse ? 1.44 : .80))) - (floor === 0 ? .5 : .36);
+        const span = service ? 1.40 : warehouse ? 1.02 : bay * (floor === 0 ? openingFraction : .69);
         const radius = span / 2;
-        const rise = streetArch && floor === 0 ? top - groundSpring : service ? 0 : floor === levels.length - 1 ? radius * 0.91 : floor < 2 ? radius * 0.32 : 0;
+        const rise = warehouse ? 0 : streetArch && floor === 0 ? top - groundSpring
+          : floor === levels.length - 1 ? radius * .91 : floor < 2 ? radius * .32 : 0;
         const spring = top - rise;
         // A shallow segmental arch on the Spear storefront springs from
         // angled skewbacks. Its bricks radiate from below the opening.
@@ -5155,6 +5181,19 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
         // Splayed bricks over each arch. Their mortar lines follow the arch.
         if (segment) {
           folgerArchBrickwork(ctx,mid,arcCenter,arcRadius,arcStart,Math.PI-2*arcStart,.46,lowerBrick);
+        } else if (warehouse && floor!==2) {
+          // Splayed brick heads at the entry, second and fourth levels.
+          const h=service ? .46 : .32;
+          for(let k=0;k<15;k++){
+            const t=k/15,v=(k+.94)/15;
+            ctx.fillStyle=lowerBrick[k%lowerBrick.length];
+            ctx.beginPath();
+            ctx.moveTo(mid+span*(t-.5),top);
+            ctx.lineTo(mid+span*(v-.5),top);
+            ctx.lineTo(mid+(span+.32)*(v-.5),top+h);
+            ctx.lineTo(mid+(span+.32)*(t-.5),top+h);
+            ctx.closePath();ctx.fill();
+          }
         } else if (rise) {
           const ring = 0.27;
           const start = 0, sweep = Math.PI;
@@ -5207,10 +5246,11 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
             for (const side of [-1, 1]) ctx.fillRect(mid + side * 0.11, bottom + 0.82, 0.035, 0.48);
           }
         }
-        if (segment && recessed) {
+        if (floor > 0) folgerSash(root,trim,opening,panes,iron,mid,radius,bottom,spring,top,warehouse);
+        if (segment) {
           folgerArchInfill(root,trim,archGlass,archFrame,mid,radius,arcCenter,arcRadius,arcStart,bottom,relief,i===0);
         }
-        if (service && onSpear) folgerServiceDoor(lobby,root,mid,span,top,trim);
+        if (service && onSpear) folgerServiceDoor(lobby,root,mid,span,2.38,trim);
         if (service) {
           ctx.fillStyle = '#655d50';
           ctx.fillRect(mid - radius, bottom, span, top - bottom);
@@ -5236,8 +5276,8 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
     addRelief(wall, relief, 0.025);
     if (!warehouse) {
       // One continuous arch frames the top three floors and their brick spandrels.
-      const base = levels[2] * height - 0.20, cap = height - 0.25;
-      const radius = bay * 0.395, spring = 0.961 * height - 0.36 - bay * 0.345 * 0.91;
+      const base = levels[2] - 0.20, cap = height - 0.25;
+      const radius = bay * 0.395, spring = height - .80 - 0.36 - bay * 0.345 * 0.91;
       const surround = new THREE.Shape();
       surround.moveTo(left, base); surround.lineTo(mid - radius, base);
       surround.lineTo(mid - radius, spring);
@@ -5245,6 +5285,18 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
       surround.lineTo(mid + radius, base); surround.lineTo(left + bay, base);
       surround.lineTo(left + bay, cap); surround.lineTo(left, cap); surround.closePath();
       addRelief(surround, 0.13, relief + 0.025);
+      // Recessed brick spandrels separate the stacked windows, inside
+      // the continuous high arch. Keep the sills independent of its frame.
+      for(const y of levels.slice(3)){
+        const half=bay*.326;
+        const panel=new THREE.Shape();
+        panel.moveTo(mid-half,y-.33);
+        panel.lineTo(mid+half,y-.33);
+        panel.lineTo(mid+half,y-.135);
+        panel.lineTo(mid-half,y-.135);
+        panel.closePath();
+        addRelief(panel,.061,relief+.025);
+      }
     }
     if (onSpear) {
       // Only solid masonry gets a plinth. Stop the mouldings at the door jambs.
@@ -5266,7 +5318,7 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
         }
         // A projecting brick lip casts a narrow shadow between each band.
         // Use the elevation UVs so its brickwork registers with the wall.
-        const stop = warehouse ? height * levels[1] - 0.5 : groundSpring;
+        const stop = warehouse ? levels[1] - 0.5 : groundSpring;
         for (let y = 1.16; y < stop; y += 0.516) {
           const lip = trim(cx, y + 0.083, relief + 0.04, hi - lo, 0.065, 0.095, masonry);
           const { position, uv } = lip.geometry.attributes;
@@ -5284,9 +5336,9 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
       for (let y = 1.05; y < height - 0.5; y += 0.52) ctx.fillRect(x, y, 0.27, 0.035);
     }
     const balconyBay = onSpear ? bays - 4 : Math.floor(bays / 2);
-    if (!warehouse && i === balconyBay) {
+    if (i === (warehouse ? 1 : balconyBay)) {
       for (const f of levels.slice(1)) {
-        const y = f * height - 0.10, w = bay * 0.78;
+        const y = f - 0.10, w = warehouse ? 1.74 : bay * 0.78;
         trim(mid, y, 0.62, w, 0.10, 0.98, iron);
         trim(mid, y + 0.90, 1.09, w, 0.055, 0.055, iron);
         for (const side of [-1, 1]) trim(mid + side * w / 2, y + 0.90, 0.62, 0.055, 0.055, 0.98, iron);
@@ -5294,7 +5346,11 @@ function folgerFront(lobby, a, b, height, bays, warehouse, onSpear) {
       }
     }
   }
-  for (const f of levels.slice(1, warehouse ? 2 : 3)) trim(width / 2, height * f - 0.23, 0.20, width, 0.15, 0.56, terra);
+  for (const y of [sharedBelt,upperBelt]) trim(width / 2, y - .23, .20, width, .15, .56, terra);
+  if (warehouse) {
+    warehousePanels(trim,masonry,terra,width,height);
+    return;
+  }
   trim(width / 2, height - 0.58, 0.17, width, 0.17, 0.50, terra);
   trim(width / 2, height - 0.23, 0.32, width + 0.12, 0.23, 0.80, terra);
   for (let x = 0.3; x < width; x += 0.58) trim(x, height - 0.42, 0.49, 0.20, 0.21, 0.25, terra);
