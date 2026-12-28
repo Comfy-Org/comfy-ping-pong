@@ -235,6 +235,8 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
       const batchSlot = runs.length + blocks.length;
       const maskCount = batchSlot + (batch.bounds ? 1 : 0);
       const reusePrefix = reuseCamera && useShadow && batch.hadShadow && batch.perPass && clip !== clipMask;
+      const sameCasters = watched && useShadow && batch.hadShadow && sunRevision !== undefined &&
+        batch.sunRevision === sunRevision && batch.totalCount > 0;
       let cameraMasks;
       if (useShadow && runs.length && revision !== undefined && clip !== clipMask) {
         cameraMasks = batch.cameraMasks ??= new Int8Array(maskCount);
@@ -252,8 +254,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
       // After translation, one box inside the outward near radius proves
       // the finest tier is still needed. A miss leaves the full search intact.
       let shadowLODBox = null;
-      if (batch.shadowLODBox && watched && useShadow && sunRevision !== undefined &&
-          batch.sunRevision === sunRevision && batch.totalCount > 0) {
+      if (sameCasters && batch.shadowLODBox) {
         if (samePosition) shadowLODBox = batch.shadowLODBox;
         else if (position && batch.level === 0 && batch.coarsest) {
           // A shared mid mesh keeps near geometry through the far boundary.
@@ -263,6 +264,10 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
           if (distanceToBox(batch.shadowLODBox, position, y, near) <= near) shadowLODBox = batch.shadowLODBox;
         }
       }
+      // At a fixed position those casters cannot beat their own tier or
+      // improve on a previous coarsest draw. A camera-selected finer tier
+      // can disappear on a turn, so then we must measure the casters again.
+      const reuseShadowLOD = sameCasters && samePosition && (shadowLODBox || batch.level === batch.coarsest);
       let level = position ? batch.coarsest : 0;
       if (level && (reuseLOD || shadowLODBox)) level = batch.level;
       let radius;
@@ -339,14 +344,15 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
           }
           // Wait for the first submitted member. A new parent distance
           // can only save work if another run or instance could reuse it.
-          if (level && runDistance === null) {
+          const measure = level && (hit >= 0 || !reuseShadowLOD);
+          if (measure && runDistance === null) {
             radius ??= detailRadius(level, batch.level, lod);
             blockDistance ??= end === limit || end % BLOCK === 0 ? 0 : distanceToBox(block, position, y, radius);
             runDistance = bounds && i + 1 < end && blockDistance <= radius
               ? distanceToBox(bounds, position, y, radius) : blockDistance;
           }
           // A nearer instance can narrow the radius partway through a run.
-          if (level && runDistance <= radius) {
+          if (measure && runDistance <= radius) {
             const distance = distanceToBox(box, position, y, radius);
             while (level && distance <= radius) {
               shadowLODBox = hit < 0 ? box : null;

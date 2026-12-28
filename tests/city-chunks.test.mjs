@@ -1815,6 +1815,7 @@ test('a stationary shadow caster keeps its LOD across turns and rechecks its ran
   assert.equal(row.geometry, source, 'the outward boundary is inclusive');
   draw(0.2, -5.01);
   assert.notEqual(row.geometry, source);
+  assert.equal(draw(0.1, -5.01), 1, 'only the camera instance needs checking at mid detail');
   draw(Math.PI / 2, -5.01);
   assert.equal(row.geometry, source, 'a newly visible instance can still request finer detail');
   draw(0.2, -5.01);
@@ -1826,6 +1827,38 @@ test('a stationary shadow caster keeps its LOD across turns and rechecks its ran
   assert.equal(row.count, 1);
   assert.notEqual(row.geometry, source);
   stop();
+});
+
+test('fixed distant casters skip LOD checks on turns but recheck after shadow eligibility changes', () => {
+  const source = panel(), row = new InstancedMesh(source, undefined, 10);
+  row.setMatrixAt(0, new Matrix4().makeTranslation(0, 0, -35));
+  for (let i = 1; i < row.count; i++) row.setMatrixAt(i, new Matrix4().makeTranslation(0, 0, 30 + i));
+  const update = staticInstances(row, { midAt: 10, farAt: 20, hysteresis: 2 }, true);
+  const view = new Frustum(), sun = new Frustum().setFromProjectionMatrix(
+    new Matrix4().makeOrthographic(-2, 2, 2, -2, -41, -30));
+  const pass = { view, sunRevision: 1, visibilityRevision: 0, positionChangedAt: 0, castersOnly: true };
+  const draw = (x, z) => {
+    view.setFromProjectionMatrix(new Matrix4().makeOrthographic(x - 2, x + 2, 2, -2, 1 - z, 60 - z));
+    pass.cameraChangedAt = ++pass.visibilityRevision;
+    let reads = 0;
+    update(view, sun, { x: 0, get z() { reads++; return z; } }, pass);
+    return reads;
+  };
+  row.castShadow = true;
+  assert.ok(draw(0, 0) > 1);
+  const far = row.geometry;
+  assert.equal(draw(10, 0), 0, 'only distant casters remain');
+  assert.equal(row.count, 9);
+  assert.equal(row.geometry, far);
+  row.castShadow = false;
+  pass.positionChangedAt = pass.visibilityRevision + 1;
+  draw(0, 25);
+  assert.equal(row.count, 1);
+  assert.equal(row.geometry, far);
+  row.castShadow = true;
+  draw(1, 25);
+  assert.equal(row.count, 10);
+  assert.equal(row.geometry, source, 'the light stayed fixed but the casters are now near');
 });
 
 test('a cached caster skips the mid boundary when near and mid share geometry', () => {
