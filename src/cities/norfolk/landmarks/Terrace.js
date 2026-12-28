@@ -84,13 +84,13 @@ export function poolTerrace(x, z, w, d, { stone, fascia }, dark, shadows) {
 
 // Flush square iron frame with six openings between ribs.
 function inlet(x, z, turn, seams, shadows) {
-  const square = r => [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
-  seams.shape(square(0.146), [square(0.126)]);
   const c = Math.cos(turn), s = Math.sin(turn);
+  const corner = (u, v) => [x + c * u + s * v, z - s * u + c * v];
+  const square = r => [corner(-r, -r), corner(r, -r), corner(r, r), corner(-r, r)];
+  seams.shape(square(0.146), [square(0.126)]);
   for (let j = 0; j < 6; j++) {
     const v = (j - 2.5) * 0.037;
-    const at = u => [x + c * u + s * v, z - s * u + c * v];
-    seams.ribbon([at(-0.106), at(0.106)], 0.021, false);
+    seams.ribbon([corner(-0.106, v), corner(0.106, v)], 0.021, false);
   }
   shadows.pad(x, 0, z, 0.292, 0.292, turn, 0.075, 0.48);
 }
@@ -128,15 +128,81 @@ export function seatApron(x, edge, side, { brick, slabs, seams }, shadows) {
 
 // A slot runs from the centre of one grille to the next. Keep the
 // overlap inside the frame and shade only the exposed length.
-function drainBay(at, u, pitch, count, turn, seams, shadows) {
+function drainBay(at, u, pitch, count, turn, seams, shadows, half = 0.19) {
   for (let j = 1; j < count; j++) {
     const joint = u + j * pitch / count;
-    seams.ribbon([at(joint, -0.19), at(joint, 0.19)], 0.016, false);
+    seams.ribbon([at(joint, -half), at(joint, half)], 0.016, false);
   }
   seams.ribbon([at(u + 0.14, 0), at(u + pitch - 0.14, 0)], 0.036, false);
   const [mx, mz] = at(u + pitch / 2, 0);
   shadows.pad(mx, 0, mz, pitch - 0.28, 0.036, turn, 0.055, 0.35);
   inlet(...at(u, 0), turn, seams, shadows);
+}
+
+// The two stair landings flank four clay panels above the exhibition
+// doors. Cut the corners into the stone so the diagonal joints run
+// from the clay to the same bearings as the parapet panels.
+export function exhibitionApron({ brick, slabs, seams }, shadows, exhibition) {
+  const { stairs, start, end, point, landing, bays, pitch } = exhibition;
+  const at = (u, d) => point(u, -d);
+  const border = 0.42, back = landing + border;
+  const joint = (a, b, width = 0.018) => seams.ribbon([a, b], width, false);
+  const rect = (l, r, a, b) => [at(l, a), at(r, a), at(r, b), at(l, b)];
+  const left = stairs[0].t + stairs[0].width / 2, right = stairs[1].t - stairs[1].width / 2;
+  const fields = [];
+  for (let i = 0; i < bays; i++) {
+    const a = start + i * pitch, b = a + pitch;
+    const l = a + 0.105, r = b - 0.105, sill = 0.75, cut = 0.23;
+    const field = [at(l + cut, sill), at(r - cut, sill), at(r, sill + cut),
+      at(r, landing - cut), at(r - cut, landing), at(l + cut, landing),
+      at(l, landing - cut), at(l, sill + cut)];
+    fields.push(field);
+    brick.shape(field);
+    seams.ribbon([...field, field[0]], 0.024, false);
+    for (const [u, v, sign] of [[a, l, 1], [b, r, -1]]) {
+      joint(at(u, sill), at(v + sign * cut, sill));
+      joint(at(u, landing), at(v + sign * cut, landing));
+    }
+    for (let j = 1; j < 4; j++) {
+      const u = a + j * pitch / 4;
+      joint(at(u, 0.22), at(u, sill), j === 2 ? 0.028 : 0.016);
+    }
+  }
+  // Include the drain course in the outline so all four cutouts
+  // sit strictly inside the stone when the apron is triangulated.
+  slabs.shape(rect(left, right, 0, back), fields);
+  const drain = (u, v) => at(u, landing + border / 2 + v);
+  const [x, z] = point(start), [u, v] = point(end);
+  const turn = Math.atan2(z - v, u - x);
+  for (let i = 0; i <= bays; i++) {
+    const t = start + i * pitch;
+    joint(at(t, 0.22), drain(t, -0.14), 0.027);
+    if (i < bays) drainBay(drain, t, pitch, 4, turn, seams, shadows, border / 2);
+    else inlet(...drain(t, 0), turn, seams, shadows);
+  }
+  // Keep the slots inside the parapet run. Return the two outer
+  // courses around the stairs, with mitres across the full corners.
+  for (const { t, width } of stairs) {
+    const sign = t < start ? -1 : 1;
+    const inside = t - sign * width / 2, outside = t + sign * width / 2;
+    const tip = outside + sign * border;
+    slabs.shape([at(inside, landing), at(outside, landing), at(outside, 0),
+      at(tip, 0), at(tip, back), at(inside, back)]);
+    joint(at(outside, landing), at(tip, back), 0.026);
+    // Match the two granite margins and the flag spacing of the
+    // adjoining terrace flight in PlazaSteps.
+    const margin = 0.24, clear = width - 2 * margin;
+    const flags = Math.round(clear / 1.25);
+    for (let i = 0; i <= flags; i++) {
+      const u = inside + sign * (margin + i * clear / flags);
+      joint(at(u, landing), at(u, back));
+    }
+    for (let i = 1; i < 3; i++) {
+      const d = i * landing / 3;
+      joint(at(outside, d), at(tip, d));
+      joint(at(inside, d), at((sign < 0 ? start : end) - sign * 0.105, d));
+    }
+  }
 }
 
 // At the foot of the hall steps, leave a course of clay between the

@@ -44,7 +44,10 @@ const foot = length + 0.4, garageRun = 5.2;
 export const garageStair = {
   t: foot, width: 4.8, run: garageRun, top: point(foot), bottom: point(foot, garageRun),
 };
-export const exhibition = { rim, stairs, point, along, start, end, run, landing: 3.52 };
+// The four entrance bays set out the ribbed returns, coping and
+// paving above. A pair of capstones spans each precast panel.
+const bays = 4, pitch = (end - start) / bays;
+export const exhibition = { rim, stairs, point, along, start, end, run, landing: 3.52, bays, pitch };
 
 // Both inverted shells bear on square fluted plinths. Build these
 // with the podium batches, using the same centres as the roof drains
@@ -77,14 +80,30 @@ export function exhibitionSupports({ walls, trim, stone, cap }, street) {
 
   // The rear of the glazed screen faces the terrace. Fit two ribbed
   // panels behind each bay, recessed under the projecting lintel.
-  const span = (end - start) / 8;
+  const span = pitch / 2;
   const [ax, az] = point(start), [bx, bz] = point(end);
   const angle = Math.atan2(az - bz, bx - ax);
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < bays * 2; i++) {
     const [x, z] = point(start + (i + 0.5) * span, -0.176);
-    trim.box(span, 0.13, 0.082, x, 0, z, angle);
-    walls.box(span - 0.044, 2.55 + street - 0.13, 0.104, x, 0.13, z, angle);
-    cap.box(span - 0.014, 0.15, 0.122, x, 2.58 + street, z, angle);
+    // Seat each casting on a recessed granite shoe. A dark bed
+    // closes the joints behind the chamfers and the lip above.
+    const head = 2.55 + street;
+    trim.box(span, head + 0.05, 0.048, x, 0, z, angle);
+    trim.box(span - 0.022, 0.098, 0.09, x, 0, z, angle);
+    const panel = casting([
+      [0.13, span - 0.07, 0.075, 0, 0], [0.162, span - 0.036, 0.104, 0, 0],
+      [head - 0.032, span - 0.036, 0.104, 0, 0], [head, span - 0.07, 0.075, 0, 0],
+    ], 0.021);
+    const { position, uv } = panel.attributes;
+    for (let k = 0; k < uv.count; k++) {
+      uv.setXY(k, 0.5 + position.getX(k) / span, (position.getY(k) - 0.13) / (head - 0.13));
+    }
+    walls.add(panel, x, 0, z, angle);
+    cap.add(casting([
+      [head + 0.03, span - 0.042, 0.088, 0, 0],
+      [head + 0.058, span - 0.022, 0.122, 0, 0],
+      [head + 0.18, span - 0.022, 0.122, 0, 0],
+    ], 0.012), x, 0, z, angle);
   }
 }
 
@@ -194,20 +213,28 @@ export function stairGarden(parts, first, last, turn, street, shadows, colliders
 
 // The lower exhibition hall stays closed. The entrance screen occupies
 // the retaining strip between the flights. From the upper walk the same
-// structure is a solid parapet with a ribbed back and a continuous cap.
+// structure is a solid parapet with a ribbed back and a stone cap.
 function lowerHall(mass, glass) {
   const f = face(mass, point(start), point(end));
   const { length: w, band } = f;
   const [x, z] = f.point(0), [u, v] = f.point(w);
   const turn = Math.atan2(v - z, x - u);
-  const pitch = w / 4;
   band(0, w, 0, 2.56, 0.046, slate, -0.17);
   band(0, w, 2.56, 2.73, 0.54, bronze, -0.14);
-  band(0, w, 2.73, 2.94, 0.72, precast, -0.22);
-  band(0, w, 2.94, 3.02, 0.75, lintel, -0.24);
+  // The recessed bed shows only in the joints. Ease both long edges
+  // and the short ends without moving the original parapet envelope.
+  band(0.02, w - 0.02, 2.73, 2.995, 0.68, slate, -0.192);
+  for (let i = 0; i < bays * 4; i++) {
+    const l = i * pitch / 4, r = l + pitch / 4;
+    if (i % 2 === 0) band(l + 0.01, l + pitch / 2 - 0.01, 2.73, 2.936, 0.72, precast, -0.22);
+    const bed = f.rect(l + 0.009, r - 0.009, 0.75, -0.24);
+    mass.loft(f.rect(l + 0.014, r - 0.014, 0.729, -0.218), bed, 2.936, 2.952, lintel, { soffit: true });
+    mass.loft(bed, bed, 2.952, 3.006, lintel);
+    mass.loft(bed, f.rect(l + 0.022, r - 0.022, 0.736, -0.226), 3.006, 3.02, lintel, { cap: true });
+  }
   // Recess the two door banks into the screen. Each bay gets one
   // continuous reflected field across the transom and paired doors.
-  for (let j = 0; j < 4; j++) {
+  for (let j = 0; j < bays; j++) {
     const left = j * pitch, right = left + pitch;
     const doors = j === 1 || j === 2;
     const sill = doors ? 0.065 : 0.42;
