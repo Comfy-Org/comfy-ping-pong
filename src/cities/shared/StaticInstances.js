@@ -243,11 +243,11 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
       batch.pass = batch.perPass && useShadow ? pass : null;
       batch.shadowCount = undefined;
       batch.end = 0;
-      // The fixed camera alone still selects the previous tier if there
-      // were no extra casters, or even the union chose the coarsest tier.
-      // Otherwise a departing caster may have been the closest instance.
+      // Only the last instance to narrow the search matters. If it was
+      // camera-visible, losing other casters cannot make the tier coarser.
       const reuseLOD = reusePrefix && batch.cameraCount > 0 &&
-        (batch.cameraCount === batch.totalCount || batch.level === batch.coarsest);
+        (!batch.shadowSelectedLOD || batch.level === batch.coarsest);
+      let shadowSelectedLOD = false;
       let level = position ? batch.coarsest : 0;
       if (level && reuseLOD) level = batch.level;
       let radius;
@@ -335,6 +335,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
           if (level && runDistance <= radius) {
             const distance = distanceToBox(box, position, y, radius);
             while (level && distance <= radius) {
+              shadowSelectedLOD = hit < 0;
               level = levels ? firstTier(levels, level - 1) : level - 1;
               radius = level && detailRadius(level, batch.level, lod);
             }
@@ -383,6 +384,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
       // A near draw starts outward hysteresis even before compaction.
       // Hidden batches keep nominal thresholds until first submission.
       if (count && (levels || batch.pending)) {
+        batch.shadowSelectedLOD = shadowSelectedLOD;
         if (batch.level !== level) batch.level = level;
         if (levels && mesh.geometry !== levels[level]) mesh.geometry = levels[level];
       }

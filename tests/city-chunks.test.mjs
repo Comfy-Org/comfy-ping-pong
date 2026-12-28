@@ -1776,6 +1776,33 @@ test('a fixed camera keeps its LOD until a shadow-only instance needs more detai
   assert.equal(row.geometry, mid, 'losing the close caster restores the camera tier');
   assert.equal(draw(40), 1);
   assert.equal(row.geometry, mid);
+  assert.equal(draw(30), 0, 'the distant caster never changed the camera tier');
+});
+
+test('the camera can take over LOD selection from an earlier shadow caster', () => {
+  const source = panel(), row = new InstancedMesh(source, undefined, 3);
+  for (const [i, z] of [30, -15, 7].entries()) row.setMatrixAt(i, new Matrix4().makeTranslation(0, 0, z));
+  const update = staticInstances(row, {
+    midAt: 10, farAt: 20, distantAt: 50, hysteresis: 2, returnHysteresis: 3,
+  }, true);
+  const view = new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(-2, 2, 2, -2, 1, 50));
+  const pass = { view, visibilityRevision: 1, cameraChangedAt: 1 };
+  const shadow = new Box3(new Vector3(-1, -1, 29), new Vector3(2, 2, 31));
+  update(view, shadow, at(0), pass);
+  const mid = row.geometry;
+  assert.notEqual(mid, source);
+  assert.equal(row.count, 2);
+  let reads = 0;
+  const position = { x: 0, get z() { reads++; return 0; } };
+  pass.visibilityRevision++;
+  update(view, shadow.translate(new Vector3(0, 0, -23)), position, pass);
+  assert.equal(reads, 1, 'only the incoming caster needs a distance check');
+  assert.equal(row.geometry, source);
+  pass.visibilityRevision++;
+  update(view, shadow.makeEmpty(), position, pass);
+  assert.equal(reads, 2, 'recheck the camera when the caster that selected near leaves');
+  assert.equal(row.geometry, mid);
+  assert.equal(row.count, 1);
 });
 
 test('losing a distant shadow run leaves the coarsest camera tier unchanged', () => {
