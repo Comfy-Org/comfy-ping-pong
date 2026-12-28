@@ -93,7 +93,7 @@ export function postalWalk(mass, avenues, lobby, wall, pave, shadows, drains) {
 
 // The entry faces the short side of the corner tower. Carry a full
 // width of flags from its centre doors to the angled public walk.
-export function apartmentWalk(mass, { brick, grass, borders }, ring, pave) {
+export function apartmentWalk(mass, { brick, grass, borders, landings }, ring, pave, walk) {
   // The Bute-end doors meet the inside of the Church walk through a
   // gap in the low hedge. Keep the flags flush beneath the canopy.
   const church = edgeFrame(ring[10], ring[0]);
@@ -103,7 +103,19 @@ export function apartmentWalk(mass, { brick, grass, borders }, ring, pave) {
   const x = length / 2;
   brick.shape([point(0), point(length), point(14.7, 1.2), point(14.7, 6.3),
     point(10.1, 10.9), point(0, 9.8)]);
-  pave([point(x, 0.08), point(x, 10.3)], 3.44);
+  // The forecourt opens out past the curved seats. Start at the
+  // back of the curb and brick edging, then skew the last course to
+  // the near edge of the sidewalk, short of the crossing ramp.
+  const foot = 7.26 + 0.31 + 0.22;
+  pave([point(x, 0.08), point(x, foot)], 3.44);
+  const street = edgeFrame(...walk.slice(-2));
+  const width = 10.36, span = street.length - 2.52;
+  const lip = d => street.point(street.length / 2 - d * span / width, -1.2);
+  const reach = edgeFrame(point(x, foot), lip(0)).length;
+  landings.push({ length: reach, width, files: 5, at(t, d) {
+    const [a, b] = point(x - d, foot), [c, e] = lip(d);
+    return [a + (c - a) * t / reach, b + (e - b) * t / reach];
+  } });
   for (const s of [-1, 1]) {
     const at = (t, d) => point(x + s * t, d);
     const bed = [at(5.27, 2.84), at(2.57, 2.84), at(2.17, 3.24),

@@ -3,7 +3,7 @@ import { building } from '../plan.js';
 import { buteCorner, buteCourt } from './ButeCourts.js';
 import { buteTower, sideEntry } from './ChurchBute.js';
 import { apartmentBay, streetFinish, towerPorch, woodBay } from './ChurchStreet.js';
-import { cornerBeds, panelCount, panelJoints, panelWing, towerFrame } from './ChurchPanels.js';
+import { cornerBeds, panelCount, panelWing, towerFrame, towerWindows } from './ChurchPanels.js';
 import { churchTerrace, towerLanding } from './ChurchTerrace.js';
 import { airBank, apartmentCorner } from './EastRoofs.js';
 import {
@@ -116,11 +116,13 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
   const entry = face(mass, ring[9], ring[10]);
   towerLanding(mass, entry);
   cornerBeds(mass, entry);
-  apartmentCorner(mass, decks, entry, towerDepth);
+  const entryBays = 3;
+  apartmentCorner(mass, decks, entry, towerDepth, entry.length / entryBays);
   for (const x of [18, 46, 73, 94]) airBank(mass, street, x, 10, 13.9, 2);
   around(mass, ring, (f, i) => {
     const { length: w, point, band } = f;
-    const n = i === 7 || i === 8 || i === 10 ? panelCount(i) : Math.round(w / 4.36), pitch = w / n;
+    const n = i === 9 ? entryBays : [7, 8, 10].includes(i) ? panelCount(i) : Math.round(w / 4.36);
+    const pitch = w / n;
     for (let j = 0; j < n; j++) {
       if (i === 10 && j === n - 1) continue; // Built with the adjoining Bute bay.
       const a = j * pitch, b = a + pitch, x = (a + b) / 2;
@@ -143,9 +145,13 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
       const inset = i === 10 && j === 1;
       const porch = j % 5 === 2 && (i === 4 || i === 0);
       const clay = corner || (!porch && j % 10 >= 8);
-      const top = corner ? 15.53 : porch ? 13.95 : clay ? 14.69 : 14.22;
-      const depth = corner ? 0.89 : porch ? 0 : clay ? 0.62 : 0.39;
-      const tone = corner ? FRONTAGE.paint[3] : clay ? masonry[0] : porch ? slate : lintel;
+      // The single red bay beside the siding steps back and finishes
+      // below the charcoal frame around the two corner windows.
+      const setback = i === 9 && j === 0;
+      const [top, depth, tone] = setback ? [14.06, 0.28, FRONTAGE.paint[3]]
+        : corner ? [15.53, 0.89, FRONTAGE.paint[3]]
+        : porch ? [13.95, 0, slate]
+        : clay ? [14.69, 0.62, masonry[0]] : [14.22, 0.39, lintel];
       const wall = face(mass, point(a, depth), point(b, depth));
       if (depth && !inset) band(a, b, 3.59, top, depth, tone, -0.12);
       band(a, b, 13.82, top, 0, tone, -1.19);
@@ -153,23 +159,24 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
         towerFrame(grade, i, j, top);
         if (!inset) {
           brickFace(brick, point(a, depth), point(b, depth), 7.02, masonry[4], 3.59);
-          panelJoints(wall, 7.02, top - 0.71);
+          towerWindows(glass, wall, setback ? top : top - 0.71, i + j);
         }
       } else brickFace(clay ? brick : formwork, point(a, depth), point(b, depth), top, tone, 3.59);
-      band(a, b, top, top + 0.26, depth + (corner ? 0.64 : 0.22), slate, -1.21);
+      if (setback) band(a, b, top, top + 0.105, depth + 0.078, slate, -1.21);
+      else band(a, b, top, top + 0.26, depth + (corner ? 0.64 : 0.22), slate, -1.21);
       band(a, b, 3.44, 3.66, corner ? 2.32 : depth + 0.27, lintel);
       const entrance = i === 9 && j === 1;
       apartmentBay(grade, wall, corner, porch, clay, top, entrance, inset);
-      if (corner) lights(glass, f, a + 0.24, b - 0.24, 0.09, 3.38, entrance ? 4 : 3, bronze, j);
-      else sash(glass, f, x, 1.83, 0.88, 2.95, j);
-      if (inset) {
-        towerPorch(brick, glass, grade, depth, top);
+      if (corner) {
+        lights(glass, f, a + 0.24, b - 0.24, 0.09, 3.38, entrance ? 4 : 3, bronze, j);
+        if (inset) towerPorch(glass, grade, depth, top);
         continue;
       }
+      sash(glass, f, x, 1.83, 0.88, 2.95, j);
       for (const y of [3.64, 7.02, 10.4]) {
         lights(glass, wall, pitch * 0.26, pitch * 0.74, y + (porch ? 0.09 : 0.65), y + 2.68, 2, slate, i + j);
         if (porch) balcony(wall, pitch * 0.5, pitch - 0.28, y, 1.07);
-        else if (i === 0 || (corner && y < 7)) streetFinish(wall, y, clay, corner);
+        else if (i === 0) streetFinish(wall, y, clay);
       }
     }
   });

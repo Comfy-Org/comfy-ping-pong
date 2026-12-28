@@ -1,5 +1,5 @@
 import { FRONTAGE as t } from '../materials.js';
-import { balcony, brickFace, lights } from './StreetFront.js';
+import { balcony, lights } from './StreetFront.js';
 import { doors } from './NorthTrim.js';
 
 // On Church the light siding stops against dark metal reveals. Keep
@@ -18,15 +18,13 @@ function siding({ panel, band, length: w }, a, b, y) {
 }
 
 // Continue the street finish around the two exposed ends only.
-export function streetFinish(f, y, clay, corner) {
+export function streetFinish(f, y, clay) {
   const { band, panel, length: w } = f;
   const a = w * 0.26, b = w - a;
   if (!clay) return siding(f, a, b, y);
   const foot = y + 0.65, head = y + 2.68;
-  // Upright brick heads over the paired sashes. Keep a thin
-  // sill shadow beneath the pale cast trim on the corner.
-  const tone = corner && y < 7 ? t.cornice : t.masonry[2];
-  band(a - 0.091, b + 0.091, head + 0.093, head + 0.276, 0.081, tone);
+  // Upright brick heads over the paired sashes.
+  band(a - 0.091, b + 0.091, head + 0.093, head + 0.276, 0.081, t.masonry[2]);
   for (let i = 1; i < 12; i++) {
     const u = a - 0.091 + i * (b - a + 0.182) / 12;
     panel(u - 0.009, u + 0.009, head + 0.097, head + 0.274, t.stone, 0.089);
@@ -113,8 +111,8 @@ export function apartmentBay(f, high, corner, porch, clay, top, entrance, inset)
     for (const u of [0.08, w - 0.08]) {
       f.band(u - 0.039, u + 0.039, 3.3, 3.39, 2.29, t.slate);
     }
-    if (inset) return;
-    band(0, w, 6.89, 7.07, 0.16, t.lintel);
+    if (!inset) band(0, w, 6.89, 7.07, 0.16, t.lintel);
+    return;
   } else {
     f.band(x - 1.04, x + 1.04, 0.72, 0.87, 0.189, t.precast);
     f.band(x - 1.07, x + 1.07, 2.99, 3.16, 0.126, t.masonry[3]);
@@ -126,7 +124,7 @@ export function apartmentBay(f, high, corner, porch, clay, top, entrance, inset)
   }
   for (const y of [3.64, 7.02, 10.4]) {
     const foot = y + (porch ? 0.09 : 0.65), head = y + 2.68;
-    const frame = corner ? t.lintel : porch ? t.silver : t.slate;
+    const frame = porch ? t.silver : t.slate;
     panel(a, b, head - 0.68, head - 0.614, frame, 0.102);
     for (const u of [a, b]) band(u - 0.051, u + 0.051, foot, head, 0.136, frame);
     if (porch) {
@@ -139,32 +137,33 @@ export function apartmentBay(f, high, corner, porch, clay, top, entrance, inset)
   }
 }
 
-// The Church elevation of the tower has a dark balcony opening
-// behind its panelled jambs. The outer face stays even with the corner
-// windows, with the balcony doors set back on the footprint.
-export function towerPorch(brick, glass, f, depth, top) {
-  const { band, panel, length: w, point } = f;
-  const pier = 0.39;
-  panel(0, w, 3.68, 13.72, t.tires, 0.032);
-  const brickwork = (l, r, bottom, high, tone) => {
-    band(l, r, bottom, high, depth, tone);
-    brickFace(brick, point(l, depth), point(r, depth), high, tone, bottom, { offset: l, rise: bottom });
-  };
-  for (const a of [0, w - pier]) {
-    brickwork(a, a + pier, 3.66, 7.02, t.masonry[4]);
-    band(a, a + pier, 7.02, 13.55, depth, t.paint[3]);
-    band(a, a + pier, 6.89, 7.07, depth + 0.16, t.lintel);
+// The balcony recess sits against the outside blade of the dark
+// frame. Red sheet returns continue down to the canopy beside the
+// brick storey. Keep the glazed door back behind the iron guard.
+export function towerPorch(glass, f, depth, top) {
+  const { band, panel, length: w } = f;
+  const a = 1.41, b = w - 0.49, red = t.paint[3];
+  band(a, b, 3.68, 13.55, 0.035, red);
+  band(0, a, 3.68, 13.55, depth, red);
+  band(b, w, 3.68, 13.55, depth, red);
+  band(0, w, 13.55, top - 0.71, depth, red);
+  for (const x of [0.51, a, b]) {
+    panel(x - 0.014, x + 0.014, 3.72, top - 0.71, t.silver, depth + 0.029);
   }
+  panel(0, w, 13.55, 13.58, t.silver, depth + 0.03);
   for (const y of [3.64, 7.02, 10.4]) {
-    lights(glass, f, 0.73, w - 0.73, y + 0.11, y + 2.72, 3, t.slate);
-    panel(0.73, w - 0.73, y + 2.17, y + 2.25, t.tires, 0.099);
-    balcony(f, w / 2, w - 2 * pier - 0.13, y + 0.14, depth - 0.17);
-    band(pier, w - pier, y - 0.055, y + 0.12, depth - 0.024, t.slate, depth - 0.11);
-  }
-  band(0, w, 13.55, top - 0.71, depth, t.paint[3]);
-  for (let j = 1; j < 4; j++) {
-    const x = w * j / 4;
-    panel(x - 0.014, x + 0.014, 13.55, top - 0.71, t.silver, depth + 0.029);
+    lights(glass, f, a + 0.22, a + 1.34, y + 0.14, y + 2.62, 1, t.slate);
+    for (const u of [a + 0.22, a + 1.34]) band(u - 0.052, u + 0.052, y + 0.14, y + 2.62, 0.139, t.cornice);
+    band(a + 0.16, a + 1.4, y + 2.56, y + 2.66, 0.139, t.cornice);
+    band(a + 0.24, a + 1.32, y + 0.14, y + 0.42, 0.126, t.slate);
+    band(b - 0.65, b - 0.43, y + 2.03, y + 2.29, 0.193, t.slate);
+    panel(b - 0.607, b - 0.473, y + 2.065, y + 2.211, t.lintel, 0.201);
+    balcony(f, (a + b) / 2, b - a - 0.15, y + 0.14, depth - 0.17);
+    band(a, b, y - 0.19, y + 0.133, depth, red, depth - 0.14);
+    for (const h of [y + 0.6, y + 2.73]) {
+      panel(0, a, h, h + 0.028, t.silver, depth + 0.03);
+      panel(b, w, h, h + 0.028, t.silver, depth + 0.03);
+    }
   }
 }
 

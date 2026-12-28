@@ -36,7 +36,7 @@ export function airBank(mass, face, x, depth, y, count) {
 // The charcoal frame on Church Street wraps the entire
 // entrance bay. Close the open mitre from the canopy to the roof and
 // give the taller portion its own recessed deck and perimeter flashing.
-export function apartmentCorner(mass, decks, f, depth) {
+export function apartmentCorner(mass, decks, f, depth, start) {
   const { length: w, band, rect } = f;
   const wrap = (d, lo, hi, tone) => band(w, w + d, lo, hi, d, tone, -0.02);
   wrap(2.35, 3.39, 3.47, t.slate);
@@ -49,11 +49,11 @@ export function apartmentCorner(mass, decks, f, depth) {
   wrap(1.45, 14.82, 14.87, t.tires);
   wrap(1.42, 14.87, 15.53, t.slate);
   wrap(1.53, 15.53, 15.79, t.slate);
-  const deck = rect(0, w, 0, -depth);
+  const deck = rect(start, w, 0, -depth);
   mass.block(deck, { base: 13.87, top: 15.17, tone: t.masonry[2], roof: t.roofs[1], edges: false });
   roofSheets(decks, deck, 15.19, 0);
-  band(0, w, 15.17, 15.62, -depth + 0.29, t.masonry[2], -depth);
-  band(-0.08, w + 0.08, 15.62, 15.73, -depth + 0.36, t.slate, -depth - 0.08);
-  band(0, 0.27, 15.17, 15.62, 0, t.masonry[2], -depth);
-  band(-0.08, 0.33, 15.62, 15.73, 0, t.slate, -depth);
+  band(start, w, 15.17, 15.62, -depth + 0.29, t.masonry[2], -depth);
+  band(start - 0.08, w + 0.08, 15.62, 15.73, -depth + 0.36, t.slate, -depth - 0.08);
+  band(start, start + 0.27, 15.17, 15.62, 0, t.masonry[2], -depth);
+  band(start - 0.08, start + 0.33, 15.62, 15.73, 0, t.slate, -depth);
 }

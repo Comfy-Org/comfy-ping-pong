@@ -257,7 +257,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   pave([[554.1, -173.52], entry], 3.2);
   brick.ribbon([lobby.point(0, 3), lobby.point(lobby.length, 3)], 6, false);
   const plates = postalWalk(mass, avenues, lobby, edgeFrame(postal[16], postal[17]), pave, shadows, drains);
-  apartmentWalk(mass, avenues, plan.buildings.find(b => b.id === 1390753087).ring, pave);
+  apartmentWalk(mass, avenues, plan.buildings.find(b => b.id === 1390753087).ring, pave, path(400696231));
   drive(407555118, road(407555118).slice(0, 4));
   const bank = [[517.22, -231.5], [490.52, -124.25]];
   const firstDrain = drains.length;

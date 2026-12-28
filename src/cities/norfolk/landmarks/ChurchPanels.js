@@ -24,6 +24,31 @@ export function panelJoints({ length: w, panel }, base, top) {
   panel(w / 2 - 0.013, w / 2 + 0.013, seam, top, t.silver, 0.029);
 }
 
+// On the red tower each sheet frames a single tall sash. A pale
+// head caps the brick opening, with slim folded trim on the panels
+// above. Break the sheet joints at the outside of each window.
+export function towerWindows(glass, f, top, seed) {
+  const { length: w, panel, band } = f;
+  const a = w / 2 - 0.61, b = w / 2 + 0.61;
+  for (const [i, y] of floors.entries()) {
+    const sill = y + 0.65, head = y + 2.68;
+    lights(glass, f, a, b, sill, head, 1, t.lintel, seed + i);
+    panel(a, b, head - 0.68, head - 0.621, t.silver, 0.102);
+    for (const x of [a, b]) band(x - 0.038, x + 0.038, sill, head, 0.116, t.lintel);
+    band(a - 0.068, b + 0.068, sill - 0.087, sill, 0.17, t.lintel);
+    if (!i) {
+      band(a - 0.14, b + 0.14, head, head + 0.205, 0.181, t.lintel);
+      band(a - 0.09, b + 0.09, sill - 0.141, sill - 0.087, 0.137, t.cornice);
+    } else {
+      band(a - 0.042, b + 0.042, head, head + 0.049, 0.113, t.silver);
+      for (const h of [sill - 0.05, head + 0.05]) panel(0, w, h, h + 0.028, t.silver, 0.03);
+    }
+  }
+  for (const u of [a - 0.048, b + 0.048, w - 0.018]) {
+    panel(u - 0.014, u + 0.014, 7.07, top, t.silver, 0.029);
+  }
+}
+
 // A continuous metal surround crosses the roof and drops down both
 // exposed edges of the red tower. The canopy below turns with the glass.
 export function towerFrame(f, edge, j, top) {
@@ -34,10 +59,7 @@ export function towerFrame(f, edge, j, top) {
     band(l, l + 0.37, 3.7, top - 0.66, 1.37, t.slate);
     band(l, l + 0.37, 3.7, top - 0.66, 1.41, t.tires, 1.36);
   }
-  if (edge === 9 && j === 0) {
-    // The last red bay sits behind the dark frame next to the siding.
-    band(0, w, top - 0.09, top, 0.93, t.slate);
-  } else {
+  if (edge !== 9 || j !== 0) {
     band(0, w, top - 0.66, top, 1.42, t.slate);
     band(0, w, top - 0.71, top - 0.66, 1.45, t.tires);
   }
@@ -47,11 +69,6 @@ export function towerFrame(f, edge, j, top) {
     const u = edge === 9 ? 0.147 : w - 0.147;
     band(u - 0.077, u + 0.077, 1.56, 2.38, 0.276, t.slate);
     f.panel(u - 0.054, u + 0.054, 1.62, 2.32, t.silver, 0.287, t.lintel);
-  }
-  // Pale cast heads occur only on the brick storey below the red
-  // panels. The recessed balcony occupies the second Church bay.
-  if (edge !== 10 || j !== 1) {
-    band(w * 0.26 - 0.124, w * 0.74 + 0.124, 6.32, 6.516, 1.068, t.lintel, 0.89);
   }
   if (edge !== 9 || j !== 1) {
     for (const u of [0.24, w - 0.24]) band(u - 0.047, u + 0.047, 0.41, 3.33, 0.224, t.lintel);
