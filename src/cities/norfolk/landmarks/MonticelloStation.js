@@ -30,15 +30,25 @@ function boardingPanel(half, pitch) {
     // The yellow line follows the track lip, outside the red tiles.
     course(1.558, 0.063, 0.008, pitch - 0.008, lintel);
     course(half - 0.037, 0.074, 0, pitch, FRONTAGE.studioPaint[2]);
-    // Return the nosing down the island face. The face joints follow
-    // the flags on both grades, disappearing below the ramp toes.
-    const riser = (bottom, top, gap, depth, tone) => {
-      const plane = new PlaneGeometry(pitch - gap, top - bottom).rotateY(sign * Math.PI / 2);
-      pieces.push([plane.translate(sign * (half + depth), (bottom + top) / 2, pitch / 2), tone]);
+    // Fold the lip over a recessed drip joint. Each bevel uses the
+    // same shear as the deck so it follows the ramp without steps.
+    const riser = (profile, gap, tone) => {
+      const plane = new PlaneGeometry(pitch - gap, 1, 1, profile.length - 1);
+      const p = plane.attributes.position;
+      profile.forEach(([out, y], i) => {
+        for (let j = 0; j < 2; j++) {
+          p.setXYZ(2 * i + j, sign * (half + out), y, pitch / 2 - sign * p.getX(2 * i + j));
+        }
+      });
+      const folded = plane.toNonIndexed();
+      folded.computeVertexNormals();
+      pieces.push([folded, tone]);
     };
-    riser(-0.28, 0.002, 0, 0.002, recess);
-    riser(-0.27, -0.094, 0.02, 0.005, roofs[2]);
-    riser(-0.073, 0.006, 0.024, 0.008, precast);
+    riser([[0.002, 0.002], [0.002, -0.29]], 0, recess);
+    riser([[0.004, -0.098], [0.012, -0.107], [0.012, -0.263], [0.004, -0.274]], 0.02, roofs[2]);
+    riser([[0, 0.006], [0.016, -0.006]], 0, FRONTAGE.studioPaint[2]);
+    riser([[0.016, -0.006], [0.022, -0.012], [0.022, -0.069],
+      [0.015, -0.077], [0.002, -0.077]], 0.024, precast);
     const center = half - 0.26, edge = sign * center;
     for (let j = 0; j < 2; j++) {
       const a = j * pitch / 2, b = a + pitch / 2;
@@ -115,11 +125,59 @@ function gableVent(mass, f, y) {
   }
 }
 
+// Carry the station's skew through the pitched sheets, standing
+// seams and ridge folds. The drip edge turns down inside the gutter.
+export function stationRoof(mass, at, start, end, rise) {
+  const a = start - 0.59, b = end + 0.59;
+  const strip = (l, r, from, to) => [at(l, from), at(r, from), at(r, to), at(l, to)];
+  const closed = { cap: true, soffit: true };
+  const height = x => rise + 4.9 - x * 0.55;
+  for (const side of [-1, 1]) {
+    const fold = (from, to, outer, inner, width, lift, tone) => {
+      const section = x => strip(side * x - width / 2, side * x + width / 2, from, to);
+      mass.loft(section(outer), section(inner), height(outer) + lift, height(inner) + lift, tone, closed);
+    };
+    fold(a, b, 1.914, 0.044, 0.078, -0.021, patina);
+    const drip = strip(side * 1.94 - 0.013, side * 1.94 + 0.013, a, b);
+    mass.loft(drip, drip, rise + 3.789, rise + 3.829, patina, closed);
+    // Fold each seam over a narrow web. Stop it under the ridge
+    // flashing and finish the two rake edges over the gable trim.
+    for (let i = 0; i <= 32; i++) {
+      const z = a + i * (b - a) / 32;
+      const rake = i === 0 || i === 32;
+      fold(z - 0.013, z + 0.013, 1.913, 0.158, 0.082, 0, slate);
+      fold(z - 0.022, z + 0.022, 1.912, 0.159, 0.032, 0.029, rake ? silver : patina);
+    }
+  }
+  // Cap the ridge with a lap over every eighth pan. Keep the two
+  // end folds behind the white rake mouldings on the pediments.
+  const ridge = (from, to, offset) => {
+    const band = x => strip(-x - offset, x + offset, from, to);
+    const y = rise + offset;
+    // Only the two skirts drop to the sheet. Leave the underside
+    // high enough for the white point of the gable between them.
+    for (const side of [-1, 1]) {
+      const x = side * (0.189 + offset);
+      const skirt = strip(x - 0.024, x + 0.024, from, to);
+      mass.loft(skirt, skirt, y + 4.77, y + 4.853, patina, { soffit: true });
+    }
+    mass.loft(band(0.213), band(0.042), y + 4.853, y + 4.958, patina, closed);
+  };
+  ridge(a - 0.046, b + 0.046, 0);
+  for (let i = 0; i <= 4; i++) {
+    const z = a - 0.02 + i * (b - a + 0.04) / 4;
+    ridge(z - 0.024, z + 0.024, 0.012);
+  }
+}
+
 // The projecting bands follow the standing seams to the folded eaves.
 function pediment(mass, f, h) {
   const { band } = f;
   band(-1.91, 1.91, h + 3.716, h + 3.785, 0.21, silver, 0.14);
   band(-1.77, 1.77, h + 3.81, h + 3.889, 0.153, lintel);
+  // Close the cut-off tip of the gable behind the two rakes.
+  mass.loft(f.rect(-0.18, 0.18, 0.023, 0), f.rect(-0.036, 0.036, 0.023, 0),
+    h + 4.728, h + 4.827, lintel, { cap: true });
   for (const side of [-1, 1]) {
     bar(mass, f, side * 1.85, h + 3.85, 0, h + 4.87, 0.107, 0.171, lintel);
     bar(mass, f, side * 1.52, h + 3.89, 0, h + 4.73, 0.045, 0.058, cornice);

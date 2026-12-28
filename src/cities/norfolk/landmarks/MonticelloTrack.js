@@ -1,6 +1,6 @@
 import { BoxGeometry, CylinderGeometry, Group, InstancedMesh, Matrix4, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import { FRONTAGE, aluminium, galleryMetal, walkMetal } from '../materials.js';
-import { tideAlignment, trackBedWidth } from '../Median.js';
+import { stationBay, tideAlignment, trackBedWidth } from '../Median.js';
 import { casting } from '../props/Casting.js';
 import { Parts } from './parts.js';
 import { STREET } from './Podium.js';
@@ -176,6 +176,8 @@ export function stationTrack(boarding, crossingEnd) {
 // Shallow gutter stones follow the curb normals, including around the
 // parking tapers. Leave full openings for the shared iron inlet castings.
 export function stationGutter(run, mass, drains, inlets) {
+  // Match the parking taper without covering the white stall ends.
+  const width = z => Math.min(0.25, 0.16 + 0.04 * stationBay(z));
   for (let i = 1; i < run.length; i++) {
     const a = run[i - 1], b = run[i];
     const [x, z] = a(0), [u, v] = b(0);
@@ -186,13 +188,25 @@ export function stationGutter(run, mass, drains, inlets) {
       return [ax + (bx - ax) * t, az + (bz - az) * t];
     };
     const inlet = length > 1.4 && inlets.some(k => k >= Math.min(z, v) && k < Math.max(z, v));
-    if (inlet) drains.push([...point(0.5, 0.413), Math.atan2(z - v, u - x)]);
-    const cut = inlet ? 0.57 / length : 0;
-    for (const [l, r] of cut ? [[0, 0.5 - cut], [0.5 + cut, 1]] : [[0, 1]]) {
-      const gap = 0.008 / length;
-      const slab = d => [point(l + gap, d), point(r - gap, d),
-        point(r - gap, 0), point(l + gap, 0)];
-      mass.loft(slab(0.16), slab(0.145), 0, 0.009, FRONTAGE.roofs[3], { cap: true });
-    }
+    const stone = (l, r, left, right) => {
+      // Sample the sloping edge again after cutting the end joints.
+      // This keeps the top bevel parallel to the splay on short stones.
+      const edge = t => left + (right - left) * (t - l) / (r - l);
+      const slab = (gap, bevel) => {
+        const lo = l + gap / length, hi = r - gap / length;
+        return [point(lo, edge(lo) - bevel), point(hi, edge(hi) - bevel),
+          point(hi, bevel), point(lo, bevel)];
+      };
+      mass.loft(slab(0.004, 0), slab(0.012, 0.009), 0, 0.012, FRONTAGE.roofs[3], { cap: true });
+    };
+    if (inlet) {
+      // Splay both end stones out to the mitred frame. A narrow
+      // course closes the gap between the frame and the curb.
+      drains.push([...point(0.5, 0.413), Math.atan2(z - v, u - x)]);
+      const cut = 0.565 / length;
+      stone(0, 0.5 - cut, width(z), 0.737);
+      stone(0.5 - cut, 0.5 + cut, 0.086, 0.086);
+      stone(0.5 + cut, 1, 0.737, width(v));
+    } else stone(0, 1, width(z), width(v));
   }
 }

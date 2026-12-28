@@ -5,7 +5,7 @@ import { towerEntries } from './landmarks/PlazaTower.js';
 import { stationEntries } from './landmarks/MonticelloApartments.js';
 import { stationSeats } from './props/MonticelloSeats.js';
 import { stationTrack, stationGutter } from './landmarks/MonticelloTrack.js';
-import { boardingSurface, shelterTrim } from './landmarks/MonticelloStation.js';
+import { boardingSurface, shelterTrim, stationRoof } from './landmarks/MonticelloStation.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { panels } from './props/WalkRuns.js';
@@ -106,6 +106,8 @@ function shelter(mass, shadows, { screens, colliders }, at, start, end, rise, tu
   const gable = (w, a, b, y, tone) => mass.loft(rect(-w, w, a, b), rect(-0.06, 0.06, a, b),
     rise + 3.81, rise + y, tone, { cap: true });
   gable(1.83, start - 0.47, end + 0.47, 4.79, lintel);
+  // The centre island has folded metalwork over its projecting gutters.
+  if (!outside) return stationRoof(mass, at, start, end, rise);
   for (const s of [-1, 1]) {
     const slope = (a, b, h, tone) => {
       const section = x => rect(s * x - 0.074, s * x + 0.074, a, b);
@@ -293,6 +295,7 @@ function plazaCorner(right, { downtown, brick, grass, borders, landings }, kerbs
       shadows.disc(px, STREET, pz, size * 0.67, size * 1.38, 0.58);
     }
   }
+  return bank.at(-1);
 }
 
 // Mitre each stone between the actual inner and outer chords.
@@ -325,8 +328,8 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
     [1585467994, [[128, 263]]],
   ]) {
     const { right } = carriagewayEdges(roads.find(r => r.id === id));
+    const cornerStone = id === 794634701 && plazaCorner(right, avenues, kerbs, mass, shrubs, shadows);
     if (id === 1585467994) stationSpaces(right, white);
-    else plazaCorner(right, avenues, kerbs, mass, shrubs, shadows);
     for (const [start, end] of runs) {
       const run = right.filter(p => p(0)[1] >= start && p(0)[1] <= end);
       kerbs.ribbon(run.map(p => p(0)), 0.81, false);
@@ -366,12 +369,16 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
         borders.push({ stations: run, width: 0.3 });
         continue;
       }
-      walks.ribbon(run.map(p => p(1.07)), 1.34, false);
-      for (let i = 1; i < run.length; i++) {
-        const a = run[i - 1], b = run[i];
-        const strip = (l, r) => [a(r), a(l), b(l), b(r)];
-        mass.loft(strip(0, 0.265), strip(0.025, 0.25), 0, 0.106, cornice, { cap: true });
-      }
+      // Meet the last stone at the parking court. The walk follows
+      // the flaring bank, then levels out across the warehouse drive.
+      run.unshift(cornerStone);
+      const bank = run.map(p => p(0.29));
+      walks.shape([...bank, ...run.map(p => p(1.83)).reverse()]);
+      sidewalkCurb(mass, run, 0.29, false, true);
+      borders.push({ stations: run, width: 0.29 });
+      stationGutter(run, mass, drains, [158]);
+      const bend = run.find(at => at(0)[1] >= 155);
+      panels(downtown, [[-95.91, 146.91], bend(1.16), [-94.8, 166.28]], 1.34);
     }
   }
   // Ease the two outside turns into Freemason, keeping the returning
