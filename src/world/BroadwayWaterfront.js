@@ -552,7 +552,7 @@ function approachGrade(u,v){
 // The aerial shows a narrow Davis carriageway and a row of perpendicular
 // spaces in front of the lot. Turn the walk around the warehouse onto
 // Vallejo. Use the existing asphalt grade, all behind the playable curb.
-function davisFrontage(batch,at,lotGrade,concrete,border,line,junction) {
+function davisFrontage(batch,at,lotGrade,concrete,border,line,junction,asphalt) {
   const length=Math.hypot(37.38,19.21), c=37.38/length, s=19.21/length;
   // Station along Davis from the corner, offset toward the waterfront.
   function point(a,d,h) {
@@ -564,12 +564,41 @@ function davisFrontage(batch,at,lotGrade,concrete,border,line,junction) {
   }
   // The two pavement planes meet along a diagonal across the first
   // stalls. Break the curb there so it follows the slope into the lot.
-  const stations=[1,4,9,13,17,35,54,65,68];
+  // Grade the walk to the Davis storefronts, including the inset
+  // service bay. Return to the warehouse and Broadway sections at
+  // either end. This street is scenery outside the promenade route.
+  const stations=[1,4,9,13,17,35,41,42.37,48,54,60,65,68];
+  function profile(a){
+    const blend=Math.min(1,Math.max(0,(a-35)/7),Math.max(0,(68-a)/3));
+    const edge=point(a,-.5-blend*.58,.17);
+    // The Davis door plane sits on the mapped block's terrain datum.
+    edge[1]+=(1.599-edge[1])*blend;
+    const at=(d,h)=>point(a,d,h);
+    return [edge,at(4.07,.142),at(4.30,.14),at(4.35,.14-.032*blend),
+      at(4.42,.024),at(4.86,.024),at(8.64,.024+.064*blend),at(12.72,.015)];
+  }
+  const sections=stations.map(profile);
   for(let i=1;i<stations.length;i++){
     const a=stations[i-1], b=stations[i];
-    band(concrete,a,b,-.5,4.35,.17,.14);
-    band(border,a,b,4.35,4.42,.14,.024);
-    band(concrete,a,b,4.42,4.86,.024);
+    if(b<=35){
+      band(concrete,a,b,-.5,4.35,.17,.14);
+      band(border,a,b,4.35,4.42,.14,.024);
+      band(concrete,a,b,4.42,4.86,.024);
+    }else{
+      // Taper the raised crown before the crossing. Run the granite
+      // lip and concrete drainage pan parallel to the parking row.
+      const left=sections[i-1],right=sections[i];
+      const surfaces=[concrete,border,concrete,border,concrete,asphalt,asphalt];
+      for(const [j,mat] of surfaces.entries())
+        batch.quad(mat,left[j],right[j],right[j+1],left[j+1]);
+      if(a===35 || b===68){
+        const end=a===35?left:right;
+        for(let k=5;k<7;k++){
+          const toe=([x,y,z])=>[x,y-.04,z];
+          batch.quad(border,end[k],end[k+1],toe(end[k+1]),toe(end[k]));
+        }
+      }
+    }
     if(b<=65){
       band(border,a,b,12.7,12.78,-.02,.12);
       band(concrete,a,b,12.78,18.2,.12,.052);
@@ -921,7 +950,7 @@ function westFrontage(batch,ground,wall,solid,parent,concrete,roads){
   // Turn the perspective lines through the Davis junction instead of
   // ending the road at the terrain seam. Scenery only, behind westWalk.
   const junction=broadwayBackdrop(batch,at,roads,concrete,border,yellow,line);
-  davisFrontage(batch,at,lotGrade,concrete,border,line,junction);
+  davisFrontage(batch,at,lotGrade,concrete,border,line,junction,asphalt);
 
   studioFrontage(batch,at,rear,lotGrade,concrete,border);
   // Return the exposed edges to the sloping terrain.
