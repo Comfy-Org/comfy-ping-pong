@@ -581,8 +581,9 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   // Roll the two curb returns into the walk. The fan of concrete
   // tapers from the gutter to the dock without a lip across its mouth.
   const dockAxis = 96.15, halfDock = 6.5;
+  const throatLeft = dockAxis - halfDock, throatRight = dockAxis + halfDock;
   const southLip = [
-    ...bend([dockAxis - halfDock, 28.7], [88.89, 26.9], [85.7, 26.9]),
+    ...bend([throatLeft, 28.7], [throatLeft, 26.9], [85.7, 26.9]),
     ...bend([80.5, 26.9], [76.2, 26.9], [72.1, 27.25]), southJamb,
   ];
   const grove = [
@@ -594,7 +595,7 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     [cx - 1, cz - throat],
   ];
   const dock = [
-    ...bend([dockAxis + halfDock, 28.7], [103.41, 26.9], [105.45, 26.9]),
+    ...bend([throatRight, 28.7], [throatRight, 26.9], [105.45, 26.9]),
     ...bend([105.68, 26.9], [108.6, 26.9], [110.6, 22.5]),
   ];
   const exitLip = bend([112.6, 18.1], [114.7, 13.5], [cx, cz + throat]);
@@ -633,14 +634,26 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   const width = 15.6, length = 8.5;
   const apron = (t, d) => {
     const u = t / length;
-    const x = dockAxis + d * 1.16;
+    const spread = 2 * d / width;
+    const x = dockAxis + spread * 9.05;
     const i = ramp.gutter.findIndex(p => p[0] >= x);
     const [a, b] = ramp.gutter[i - 1], [c, e] = ramp.gutter[i];
     const edge = b + (e - b) * (x - a) / (c - a);
-    const sill = dockAxis + d * (halfDock - 0.26) * 2 / width;
-    return [x + u * (sill - x), edge + u * (28.7 - edge)];
+    // Arrive square to the through walk between the two radii.
+    const ease = u * u * (3 - 2 * u);
+    const sill = dockAxis + spread * (halfDock - 0.26);
+    return [x + ease * (sill - x), edge + u * (28.7 - edge)];
   };
   landings.push({ at: apron, width, length, files: 7 });
+  // Continue the apron courses across the public walk. The two
+  // flanks keep the through joints level with the adjoining flags.
+  const halfSill = halfDock - 0.26;
+  landings.push({ width: halfSill * 2, length: 4.06, files: 7,
+    at: (t, d) => [dockAxis + d, 28.7 + t] });
+  for (const side of [-1, 1]) {
+    landings.push({ width: 3.4, length: 7.55 - halfSill,
+      at: (t, d) => [dockAxis + side * (halfSill + t), 30.74 - side * d] });
+  }
   // Carry the gutters through the bends and let the last stone
   // slope to grade on each side of the service opening.
   function dockKerb(edge, side) {

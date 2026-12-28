@@ -415,9 +415,10 @@ function downtownWalks(paths) {
   // Meet the southern border of the through flags at the bay head.
   pave([[hall[35][0], hall[35][1] - 1.2], [hall[36][0], 73.93]]);
   pave([mapped.get(400696220).pts[0], [139.6, hall[22][1]]]);
-  // Carry the scored walk through the Hall loading bay at grade.
-  // The east return follows the plinth out to the boulevard footway.
-  pave([[58, 30.74], [88.6, 30.74], [103.7, 30.74], [119.8, 30.74], [133.46, 27.19]], 3.4);
+  // The dock apron in hallApproach spans the break between the
+  // straight runs. The east return bends towards the boulevard.
+  pave([[58, 30.74], [88.6, 30.74]], 3.4);
+  pave([[103.7, 30.74], [119.8, 30.74], [133.46, 27.19]], 3.4);
   // No raised edge or street furniture across the service drive.
   const crossing = mapped.get(400696226);
   pave(crossing.pts.slice(1, 4).reverse(), crossing.width);

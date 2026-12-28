@@ -1050,7 +1050,7 @@ function pierReflections(surface, { x, z, level, top, shoulder, head, west, side
   return plate;
 }
 
-// Eight lights per repeat, from the gallery sill up to the soffit.
+// Five bays of three lights, from the gallery sill up to the soffit.
 // The entrance level uses clear glass below this band.
 let windowMap;
 export function glazing(hall, envMap = null, bearing) {
@@ -1063,17 +1063,29 @@ export function glazing(hall, envMap = null, bearing) {
     return envMap && bearing ? forkReflections(plate, bearing) : plate;
   }
   if (!windowMap) {
-    const map = canvasMap(512, 512, (g, w, h) => {
-      const sky = g.createLinearGradient(0, 0, 0, h);
-      for (const [t, color] of [[0, '#112233'], [0.124, '#233341'], [0.125, '#50718a'], [0.49, '#8bb1bf'], [0.79, '#50718a'], [1, '#263b47']]) sky.addColorStop(t, color);
-      g.fillStyle = sky;
-      g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 8; i++) {
-        g.fillStyle = i % 3 ? '#aacfd51a' : '#11223333';
-        g.fillRect(i * 64, 0, 64, h);
+    const map = canvasMap(960, 512, (g, w, h) => {
+      // The raised bronze head shades the clerestory. Below it the
+      // broad sky reflection crosses all five bays without repeating.
+      const pitch = w / 15;
+      for (let i = 0; i < 15; i++) {
+        const x = pitch * i;
+        const sky = g.createLinearGradient(0, 0, 0, h);
+        const horizon = 0.48 + 0.043 * Math.cos(i * 0.41) + (i % 3 - 1) * 0.012;
+        for (const [t, color] of [[0, '#112233'], [0.124, '#233341'], [0.125, '#50718a'],
+          [horizon, '#aacfd5'], [0.79, '#50718a'], [1, '#263b47']]) sky.addColorStop(t, color);
+        g.fillStyle = sky;
+        g.fillRect(x, 0, pitch, h);
+        // Falloff into the deep jambs and the two intermediate fins.
+        const shade = g.createLinearGradient(x, 0, x + pitch, 0);
+        shade.addColorStop(0, '#112233cc');
+        shade.addColorStop(i === 0 ? 0.42 : 0.075, '#11223300');
+        shade.addColorStop(0.5, i % 3 === 1 ? '#aacfd51a' : '#11223322');
+        shade.addColorStop(i === 14 ? 0.58 : 0.925, '#11223300');
+        shade.addColorStop(1, '#112233cc');
+        g.fillStyle = shade;
+        g.fillRect(x, 0, pitch, h);
       }
     });
-    map.wrapS = THREE.RepeatWrapping;
     windowMap = map;
   }
   const map = windowMap;
