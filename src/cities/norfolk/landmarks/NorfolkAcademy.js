@@ -382,10 +382,40 @@ export function inletGrates(mass, { band, rect }, lip = 0.386) {
   }
 }
 
+// Rise from the flush Bank crossing over the first curved stone.
+// Use the gutter's radial joints through the bend and the same slab
+// pitch on the straight. A battered face rolls into a pale eased crown.
+function studioCurb(mass, stations) {
+  for (let i = 1; i < stations.length; i++) {
+    const start = stations[i - 1], end = stations[i];
+    const { length } = edgeFrame(start(0), end(0));
+    const count = Math.max(1, Math.round(length / 1.55));
+    const at = (t, d) => {
+      const [x, z] = start(d), [u, v] = end(d);
+      return [x + t * (u - x), z + t * (v - z)];
+    };
+    for (let j = 0; j < count; j++) {
+      const foot = j / count, heel = (j + 1) / count;
+      const ramp = i === 1 && j === 0 ? 0.52 / length : 0;
+      const section = (rise, face, back, gap) => {
+        const a = foot + ramp * rise + gap / length, b = heel - gap / length;
+        return [at(a, face), at(b, face), at(b, back), at(a, back)];
+      };
+      const base = section(0, 0, 0.3, 0.006);
+      const shoulder = section(0.7, 0.009, 0.3, 0.006);
+      const lip = section(0.9, 0.022, 0.299, 0.009);
+      const crown = section(1, 0.044, 0.282, 0.014);
+      mass.loft(base, shoulder, 0, 0.078, cornice);
+      mass.loft(shoulder, lip, 0.078, 0.098, precast);
+      mass.loft(lip, crown, 0.098, 0.108, lintel, { cap: true });
+    }
+  }
+}
+
 // Joint both banks of the flags at the same points as the granite.
 // Offset each station along the bisector so the joints stay closed
 // as Charlotte curves away from the garden towards the boulevard.
-function gardenBend({ downtown, borders }, edge, kerbs, mass, scupper) {
+function gardenBend({ downtown, borders }, edge, corner, kerbs, mass, scupper) {
   const angles = edge.slice(1).map(([x, z], i) => Math.atan2(z - edge[i][1], x - edge[i][0]));
   const stations = edge.map(([x, z], i) => {
     const before = angles[i - 1] ?? angles[0], after = angles[i] ?? before;
@@ -393,13 +423,17 @@ function gardenBend({ downtown, borders }, edge, kerbs, mass, scupper) {
     const scale = 1 / Math.cos((after - before) / 2);
     return d => [x - (d - 0.15) * scale * Math.sin(angle), z + (d - 0.15) * scale * Math.cos(angle)];
   });
+  // Share the exact final radial cut with the straight pan and flags.
+  stations[0] = corner.at(-1);
+  studioCurb(mass, [...corner, stations[1]]);
+  gutter(mass, stations[0], stations[1]);
   kerbs.ribbon(edge, 0.68, false);
   borders.push({ stations, width: 0.3 });
   const run = (a, b) => {
     sidewalkCurb(mass, [a, b], 0.3, false, false);
     gutter(mass, a, b);
   };
-  for (let i = 0; i < stations.length - 1; i++) {
+  for (let i = 1; i < stations.length - 1; i++) {
     const start = stations[i], end = stations[i + 1];
     if (![1, 3, 7].includes(i)) {
       run(start, end);
@@ -451,9 +485,9 @@ export function academyGround(avenues, kerbs, asphalt, mass, corner, scupper) {
   const { brick, walks, grass, landings, downtown } = avenues;
   // Bow the gutter outward at the glazed stair to leave the full
   // width of the Charlotte flags clear on the way to the garden.
-  const edge = [corner, [115, 120.05], [141, 120.44], [150, 120.05],
+  const edge = [corner.at(-1)(0.15), [115, 120.05], [141, 120.44], [150, 120.05],
     [156, 119.4], [162.6, 118.17], [167, 116.83], [171.2, 115.42], [177, 112.76], [182.4, 109.96]];
-  const stations = gardenBend(avenues, edge, kerbs, mass, scupper);
+  const stations = gardenBend(avenues, edge, corner, kerbs, mass, scupper);
   asphalt.shape([...edge, [181.3, 108.1], [169.1, 114.51], [162, 116.76], [150, 118.5], [90.14, 118.6]]);
   walks.shape([...stations.map(at => at(0.29)), [184.15, 111.08], [185.82, 112.48],
     [183.16, 114.66], [180.41, 115.08], ...stations.slice(2, -1).reverse().map(at => at(3.08)),

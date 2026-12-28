@@ -585,8 +585,7 @@ function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings,
     const lowered = arc.slice(0, side > 0 ? 10 : 8);
     flushReturn(mass, lowered.map(at => at(0)), lowered.map(at => at(0.3)));
     if (side > 0) {
-      sidewalkCurb(mass, arc.slice(9), 0.3, true, false);
-      corner = arc[12](0.15);
+      corner = arc.slice(9);
     } else {
       sidewalkCurb(mass, [126, 124.62].map(z => d => edge(z, d)), 0.3, false, true);
       sidewalkCurb(mass, arc.slice(7), 0.3);

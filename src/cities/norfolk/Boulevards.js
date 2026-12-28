@@ -71,6 +71,9 @@ function mark(seg, junctions, white, yellow) {
       (road.name === 'West Brambleton Avenue' && seg.x < -475))) return;
     // The white edge follows the wider Charlotte fork in BoushStreet.
     if (road.id === 159589316 && seg.x < -239 && left < 0 && !dash) return;
+    // The jointed gutter defines the lane from Bank to the Academy.
+    // A straight stripe here would cut through the curved stone pan.
+    if (road.id === 1078754148 && travelled === 0 && left < 0 && !dash) return;
     // The last short shoulder ends in the curved hotel landing.
     if (road.id === 1055305017) {
       if (seg.x > -375 && !dash && left < 0) return;

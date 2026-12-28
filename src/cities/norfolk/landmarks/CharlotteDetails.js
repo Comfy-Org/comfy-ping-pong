@@ -1,3 +1,4 @@
+import { brickFace } from './StreetFront.js';
 import { FRONTAGE, flagColors } from '../materials.js';
 
 const { bronze, cornice, lintel, recess, shop, silver, slate, tires, windows } = FRONTAGE;
@@ -278,26 +279,52 @@ function plinthCorner({ band, length }, top) {
   band(length, length + 0.118, 0.114, top - 0.007, 0.118, FRONTAGE.paint[5]);
 }
 
-// Under the studio's stone overhang, turn the sill and shadow line
-// continuously around the corner. Fit the vents between the jambs.
-function studioBase(f, l, r, count, sill, depth, head) {
-  const { band, panel } = f;
-  plinth(f, l, r, count, 0.45);
-  band(l, r, sill - 0.087, sill, 0.173, slate);
-  band(l, r, sill, sill + 0.036, 0.2, silver);
+// The studio turns from Bank onto Charlotte. Mitre the dark footing,
+// ashlar beds and folded sill at the corner post, all on one datum.
+function studioBase(mass, formwork, f, l, count, depth, head) {
+  const { band, point, rect, length: r } = f;
+  const corner = l === 0 ? 0 : r;
+  const end = (x, d) => x === corner ? x + (corner === 0 ? -d : d) : x;
+  const wrap = (a, b, front, back) => [
+    point(end(a, front), front), point(end(b, front), front),
+    point(end(b, back), back), point(end(a, back), back),
+  ];
+  const course = (base, top, foot, face, tone) => {
+    mass.loft(wrap(l, r, foot, 0), wrap(l, r, face, 0), base, top, tone, { cap: true, soffit: true });
+  };
+  course(0, 0.076, 0.159, 0.159, slate);
+  course(0.076, 0.116, 0.159, 0.115, bronze);
+  course(0.116, 0.771, 0.099, 0.099, recess);
+  course(0.771, 0.833, 0.155, 0.155, slate);
+  course(0.833, 0.855, 0.2, 0.2, silver);
+  course(0.855, 0.876, 0.2, 0.072, silver);
   band(l, r, 3.22, 3.33, 0.186, bronze);
+  const slab = (a, b, y, top) => {
+    const ring = wrap(a, b, 0.136, 0.099);
+    mass.block(ring, { base: y, top, tone: FRONTAGE.precast, edges: false, soffit: true });
+    brickFace(formwork, point(end(a, 0.136), 0.121), point(end(b, 0.136), 0.121),
+      top, FRONTAGE.exchangeStone, y, { scale: 1.8, offset: a, rise: y });
+  };
   const pitch = (r - l) / count;
   for (let i = 0; i < count; i++) {
     const x = l + pitch * i;
-    band(x + 0.012, x + pitch - 0.012, 0.458, sill - 0.087, 0.057, FRONTAGE.paint[5]);
+    const a = i ? x + 0.009 : l, b = i === count - 1 ? r : x + pitch - 0.009;
+    slab(a, b, 0.116, 0.438);
     band(x + 0.046, x + pitch - 0.046, 2.552, 2.608, 0.125, silver, 0.09);
     if (i % 3 === 1) {
-      band(x + 0.115, x + pitch - 0.115, 0.479, sill - 0.11, 0.078, slate, 0.05);
-      panel(x + 0.14, x + pitch - 0.14, 0.49, sill - 0.134, recess, 0.081);
-      for (const y of [0.52, 0.577, 0.634]) {
-        band(x + 0.14, x + pitch - 0.14, y, y + 0.022, 0.109, silver, 0.077);
+      // Set the blades back between stone jambs and pitch them out
+      // over the lower bed. The central support sits behind the lips.
+      const left = x + 0.128, right = x + pitch - 0.128, mid = (left + right) / 2;
+      slab(a, left, 0.455, 0.762);
+      slab(right, b, 0.455, 0.762);
+      for (const y of [0.455, 0.732]) band(left, right, y, y + 0.03, 0.132, slate, 0.099);
+      band(mid - 0.014, mid + 0.014, 0.485, 0.732, 0.117, slate, 0.099);
+      for (let j = 0; j < 4; j++) {
+        const y = 0.494 + j * 0.062;
+        mass.loft(rect(left, right, 0.136, 0.124), rect(left, right, 0.112, 0.1),
+          y, y + 0.038, silver, { cap: true, soffit: true });
       }
-    }
+    } else slab(a, b, 0.455, 0.762);
     band(x + 0.013, x + pitch - 0.013, head - 0.034, head, depth - 0.046, cornice, 0.19);
     if (i % 2 === 0) {
       band(x + 0.1, x + pitch - 0.1, head - 0.071, head - 0.034, depth - 0.17, slate, depth - 0.31);
@@ -326,16 +353,11 @@ function studioLights({ band }, left, right) {
   }
 }
 
-export function festivalCorner(mass, north, bank, doors, stair, turn, rails) {
-  const end = bank.length - 1.07;
-  studioBase(bank, 23.18, bank.length, 12, 0.84, 1.52, 3.33);
-  studioBase(north, 0, north.length, 11, 0.8, 1.12, 3.43);
-  // Close the two projecting sills over the corner post and carry
-  // the underside of the stone frame across their change in depth.
-  const w = bank.length;
-  plinthCorner(bank, 0.45);
-  bank.band(w, w + 0.2, 0.713, 0.84, 0.2, slate);
-  bank.band(w, w + 0.2, 0.84, 0.876, 0.2, silver);
+export function festivalCorner(mass, formwork, north, bank, doors, stair, turn, rails) {
+  const w = bank.length, end = w - 1.07;
+  studioBase(mass, formwork, bank, 23.18, 12, 1.52, 3.33);
+  studioBase(mass, formwork, north, 0, 11, 1.12, 3.43);
+  // Carry the underside of the stone frame across the change in depth.
   bank.band(w, w + 0.14, 0.876, 3.33, 0.14, slate);
   bank.band(w, w + 1.12, 3.296, 3.43, 1.474, cornice);
   bank.band(w - 0.01, w + 1.14, 3.303, 3.425, 1.534, cornice, 1.47);

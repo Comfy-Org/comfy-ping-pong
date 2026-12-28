@@ -225,7 +225,7 @@ export function artsCentre(mass, { ring }, surfaces) {
   // Charlotte Street. Return the stone surround past the corner,
   // leaving the taller glass stair legible from the Hall steps.
   const end = north.length;
-  screen(glass, north, 0, end, 0.8, 3.33, 11, [2.58]);
+  screen(glass, north, 0, end, 0.84, 3.33, 11, [2.58]);
   north.band(-1.52, end, 3.33, 3.43, 0.23, slate);
   const openings = [[1.89, 6.34], [8.84, end - 2.05]];
   gallery(mass, surfaces, north, openings, 1.12, 1.52);
@@ -250,9 +250,9 @@ export function artsCentre(mass, { ring }, surfaces) {
   const jog = face(mass, ring[2], ring[3]);
   jog.band(0, jog.length, 0.45, 3.43, 0.037, bronze);
   jog.band(0, jog.length, 0.84, 3.22, 0.058, slate);
-  for (const y of [0.8, 2.56, 3.22]) jog.band(0, jog.length, y, y + 0.04, 0.078, silver);
+  for (const y of [0.84, 2.56, 3.22]) jog.band(0, jog.length, y, y + 0.04, 0.078, silver);
   const turn = face(mass, ring[4], ring[5]);
-  festivalCorner(mass, north, bank, doors, stair, turn, rails);
+  festivalCorner(mass, formwork, north, bank, doors, stair, turn, rails);
   screen(glass, stair, 0, stair.length, 0.48, 14.89, 3, 7);
   screen(glass, turn, 0, turn.length, 0.48, 14.89, 4, 7);
   for (let i = 1; i <= 7; i++) {
