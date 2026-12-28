@@ -1977,8 +1977,10 @@ test('the band across a bus’s nose passes behind its lamp panels and stops sho
     assert.ok(!band.isEmpty() && !panels.isEmpty(), `level ${level}`);
     // The band is behind the panels where they cross: it comes out above them, and is wider than either.
     assert.ok(band.min.y < panels.max.y && band.max.y > panels.max.y + 0.05 && band.min.x < -1 && band.max.x > 1 && panels.min.x < -1 && panels.max.x > 1, `level ${level}: ${band.min.toArray()} to ${band.max.toArray()}`);
-    // Its face is behind theirs, its back behind theirs, and its ends inside theirs: nowhere are the two one surface.
-    assert.ok(band.max.z < panels.max.z - 0.008 && band.min.z < panels.min.z - 0.002, `level ${level}: the band from ${band.min.z} to ${band.max.z}, the panels from ${panels.min.z} to ${panels.max.z}`);
+    // Its face is behind theirs, its back behind theirs, and its ends inside theirs: nowhere are the two one surface. (From the
+    // middle distance face and back are each 12 mm behind theirs, where 4 mm is not told apart.)
+    const [face, back] = [[0.008, 0.002], [0.011, 0.011], [0.008, 0.002]][level];
+    assert.ok(band.max.z < panels.max.z - face && band.min.z < panels.min.z - back, `level ${level}: the band from ${band.min.z} to ${band.max.z}, the panels from ${panels.min.z} to ${panels.max.z}`);
     assert.ok(band.max.x < panels.max.x - 0.005 && band.min.x > panels.min.x + 0.005, `level ${level}: the band out to ${band.max.x}, the panels to ${panels.max.x}`);
   }
 });
@@ -2278,6 +2280,59 @@ test('a wing mirror’s lens stands off its silver, and the silver off its gaske
         assert.ok(places > 20, `${mirror}: ${places} places`);
       }
     }
+  }
+});
+
+// (A bus's nose is in layers: the band across the paint, the lamp panels over the band, the bumper across the panels' feet,
+// and the headlamps over panel and bumper. From the middle distance the faces of the four were 10, 5 and 10 mm apart, as
+// they are close to: for the bumper and the panels that is less than the depth buffer can tell apart there, where its steps
+// are up to 8 mm, and for the others not much more.)
+test('on a bus’s nose the headlamps stand off the bumper, the bumper off the lamp panels and the panels off the band: from the middle distance by more than the depth buffer’s step', () => {
+  const k = KINDS.bus, F = k.L / 2;
+  const car = makeCar(0, { kind: 'bus' });
+  car.obj.updateMatrixWorld(true);
+  const ray = new Raycaster();
+  const same = (hit, color) => {
+    const c = hit.object.geometry.attributes.color, want = new Color(color), i = hit.face.a;
+    return Boolean(c) && Math.abs(c.getX(i) - want.r) < 1e-3 && Math.abs(c.getY(i) - want.g) < 1e-3 && Math.abs(c.getZ(i) - want.b) < 1e-3;
+  };
+  // The layers, from the front one back. (Close to a headlamp has a bezel round it. The rack ahead of them all is not one of them.)
+  const layers = { headlamp: '#fffaf0', bezel: '#b9c3c9', bumper: '#17181a', panel: '#0f1215', band: BUS_TRIM };
+  const names = Object.keys(layers), layerOf = (hit) => names.findIndex((name) => same(hit, layers[name]));
+  for (const level of [0, 1]) {
+    // A layer's face is this far out past the next one's at the least. (Close to they are 5 mm apart or 10, and from the middle
+    // distance 12 or more.)
+    const least = [0.004, 0.011][level];
+    const all = drawn(car, level).filter((mesh) => mesh.name && mesh.geometry.attributes.color);
+    const nose = all.map((mesh) => facesOf(mesh, (points) => points.every((p) => p.z > F - 0.2)));
+    const trim = all.find((mesh) => mesh.name.split(':')[0] === 'trim');
+    const pairs = {};
+    for (const s of [-1, 1]) {
+      // Over each lamp panel, looking in from ahead. (The body draws in towards the ground and its parts with it, so a panel is
+      // narrower at its foot than its corners say: the places stop two centimetres short of its ends.)
+      const panel = new Box3().setFromPoints(tinted(trim, layers.panel).filter((p) => p.z > F - 0.1 && p.x * s > 0));
+      assert.ok(panel.max.x - panel.min.x > 0.4 && panel.max.y - panel.min.y > 0.2, `level ${level}, side ${s}: the panel from ${panel.min.toArray()} to ${panel.max.toArray()}`);
+      for (let x = panel.min.x + 0.02; x < panel.max.x - 0.02; x += 0.012) for (let y = panel.min.y + 0.01; y < panel.max.y - 0.005; y += 0.01) {
+        ray.set(new Vector3(x, y, F + 0.5), new Vector3(0, 0, -1));
+        ray.far = 0.6;
+        // (Only the faces that look ahead: a part's end is drawn in with the body, and slants through the faces of the others.)
+        const seen = ray.intersectObjects(nose, false).filter((hit) => hit.face.normal.z > 0.9).map((hit) => ({ layer: layerOf(hit), far: hit.distance })).filter((hit) => hit.layer >= 0);
+        const at = `level ${level}, ${x.toFixed(3)} across and ${y.toFixed(3)} up`;
+        assert.ok(seen.some((hit) => names[hit.layer] === 'panel'), `${at}: ${seen.map((hit) => names[hit.layer])}`);
+        for (let i = 0; i + 1 < seen.length; i++) {
+          const [front, behind] = [seen[i], seen[i + 1]];
+          if (front.layer === behind.layer && behind.far - front.far < 1e-6) continue; // (two faces of a lamp's round face, at their shared edge)
+          const pair = `${names[front.layer]} over ${names[behind.layer]}`;
+          assert.ok(behind.layer > front.layer, `${at}: ${pair}`);
+          assert.ok(behind.far - front.far > least, `${at}: the ${names[front.layer]} is ${((behind.far - front.far) * 1000).toFixed(2)} mm out past the ${names[behind.layer]}`);
+          pairs[pair] = (pairs[pair] ?? 0) + 1;
+        }
+      }
+    }
+    // Each of them was looked at: the bumper over the panels' feet, the panels over the band, and the headlamps over what is behind them.
+    const count = (pair) => pairs[pair] ?? 0, found = JSON.stringify(pairs);
+    assert.ok(count('bumper over panel') > 100 && count('panel over band') > 500, `level ${level}: ${found}`);
+    assert.ok(count(level ? 'headlamp over panel' : 'headlamp over bezel') > 60 && count(level ? 'headlamp over bumper' : 'bezel over bumper') > 5, `level ${level}: ${found}`);
   }
 });
 

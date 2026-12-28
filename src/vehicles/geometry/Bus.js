@@ -24,6 +24,15 @@ const PROUD = [0.004, 0.02, 0.05], FRAME = [0.012, 0.016, 0.03];
  * outwards. (From far off there is no surround. The display on the nose is 15 mm off its own at any distance.)
  */
 const DISPLAY_LIFT = [0, 0.009, 0];
+/**
+ * The nose is in layers: the band across the paint, the lamp panels over the band, the bumper across the panels' feet,
+ * and the headlamps over panel and bumper. Close to, the faces of the four are 10, 5 and 10 mm apart. From the middle
+ * distance the depth buffer's steps are up to 8 mm: bumper and panel would flicker through each other, and the others
+ * have little to spare. There each face is 12 mm out past the one behind it, which is this much further out than it is
+ * close to. (The band's face stays where it is, and its back goes `back` deeper into the nose: 12 mm behind the panels'
+ * backs and not 4. From far off all of it is as it is close to.)
+ */
+const NOSE_LIFT = { panel: [0, 0.002, 0], bumper: [0, 0.009, 0], lamp: [0, 0.011, 0], back: [0, 0.008, 0] };
 
 /**
  * A bus's doors, on its kerb side: each from its rear edge to its front, along the bus. A door's frame stands
@@ -315,9 +324,11 @@ export function buildBus(k, level = 0) {
   (far ? bulk : trim).push(block(W - 2 * k.tw - 0.3, 0.2, L - 1.2, 0, k.clr / 2 + 0.06, 0, '#0d0d0e'));
   // The band across the nose passes behind the lamp panels and stops short of their outer ends:
   // its face is a centimetre back from theirs and each end a centimetre in from theirs (two
-  // colours in one surface flicker), and its back is inside the nose, behind theirs.
-  (far ? bulk : trim).push(block(W - 0.22, 0.32, 0.034, 0, 0.62, F + 0.008, band));
-  (far ? bulk : trim).push(block(W * 0.9, 0.18, 0.08, 0, k.clr + 0.12, F, dark));
+  // colours in one surface flicker), and its back is inside the nose, behind theirs. (From the
+  // middle distance the layers of the nose are further apart: NOSE_LIFT.)
+  const nose = { panel: NOSE_LIFT.panel[level], bumper: NOSE_LIFT.bumper[level], lamp: NOSE_LIFT.lamp[level], back: NOSE_LIFT.back[level] };
+  (far ? bulk : trim).push(block(W - 0.22, 0.32, 0.034 + nose.back, 0, 0.62, F + 0.008 - nose.back / 2, band));
+  (far ? bulk : trim).push(block(W * 0.9, 0.18, 0.08 + nose.bumper, 0, k.clr + 0.12, F + nose.bumper / 2, dark));
   (far ? bulk : trim).push(block(W * 0.9, 0.18, 0.08, 0, k.clr + 0.12, B, dark));
   (far ? bulk : trim).push(block(W * 0.8, 0.9, 0.02, 0, 1.25, B - 0.012, '#4a4d51')); // engine grille
   for (let j = 0; j < 6; j++) fine.push(block(W * 0.78, 0.02, 0.02, 0, 0.88 + j * 0.15, B - 0.025, '#2b2d30'));
@@ -333,10 +344,10 @@ export function buildBus(k, level = 0) {
   const round = (r, depth, xx, yy, zz, color, facing, sides = 16) =>
     tint(new THREE.CylinderGeometry(r, r, depth, sides).rotateX(facing * Math.PI / 2).translate(xx, yy, zz), color);
   for (const s of [-1, 1]) {
-    (far ? bulk : trim).push(block(0.48, 0.24, 0.04, s * (W / 2 - 0.34), 0.55, F + 0.015, '#0f1215'));
+    (far ? bulk : trim).push(block(0.48, 0.24, 0.04 + nose.panel, s * (W / 2 - 0.34), 0.55, F + 0.015 + nose.panel / 2, '#0f1215'));
     for (const xx of [W / 2 - 0.43, W / 2 - 0.25]) {
       fine.push(round(0.082, 0.03, s * xx, 0.55, F + 0.03, '#b9c3c9', 1));
-      lights.push(round(0.066, 0.036, s * xx, 0.55, F + 0.032, '#fffaf0', 1, far ? 6 : 14));
+      lights.push(round(0.066, 0.036 + nose.lamp, s * xx, 0.55, F + 0.032 + nose.lamp / 2, '#fffaf0', 1, far ? 6 : 14));
     }
     (s > 0 ? plus : minus).push(block(0.12, 0.08, 0.04, s * (W / 2 - 0.1), 0.75, F + 0.03, AMBER));
     (far ? bulk : trim).push(block(0.24, 0.66, 0.03, s * (W / 2 - 0.19), 1.0, B - 0.005, '#101214'));
