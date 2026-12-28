@@ -192,9 +192,14 @@ export function staticInstances(root, lod, perPass) {
     for (const batch of batches) {
       const { mesh, colors, boxes, runs, blocks } = batch;
       let { levels, pending } = batch;
+      // Ordinary WebGL shadows only draw casters. Switching to VSM or
+      // changing castShadow can change the list without moving either view.
+      const useShadow = !!shadow && (!pass?.castersOnly || mesh.castShadow);
       // Custom hooks and parent meshes keep their normal update path.
-      if (reuse && batch.plainLeaf && mesh.count === batch.totalCount && (mesh.count || !mesh.visible)) continue;
-      batch.pass = batch.perPass && shadow ? pass : null;
+      if (reuse && batch.hadShadow === useShadow && batch.plainLeaf &&
+          mesh.count === batch.totalCount && (mesh.count || !mesh.visible)) continue;
+      batch.hadShadow = useShadow;
+      batch.pass = batch.perPass && useShadow ? pass : null;
       batch.shadowCount = undefined;
       batch.end = 0;
       // Start at the coarsest tier and narrow the search as nearer instances qualify.
@@ -205,7 +210,7 @@ export function staticInstances(root, lod, perPass) {
       // Keep the camera and light independent. A rejected batch still
       // needs the normal empty-count and visibility update below.
       const batchMask = view ? groupMask(clip, view, batch.bounds, ALL_PLANES, 0) : 0;
-      const sunBatchMask = batchMask !== 0 && shadow ? groupMask(clipSun, shadow, batch.bounds, ALL_PLANES, 0) : -1;
+      const sunBatchMask = batchMask !== 0 && useShadow ? groupMask(clipSun, shadow, batch.bounds, ALL_PLANES, 0) : -1;
       const limit = batchMask < 0 && sunBatchMask < 0 ? 0 : boxes.length;
       let blockMask = batchMask, sunBlockMask = sunBatchMask;
       // Neighboring objects often miss the camera and the light on different

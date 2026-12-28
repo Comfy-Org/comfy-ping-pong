@@ -2494,6 +2494,38 @@ test('fixed instance draws reuse camera and caster lists until the light, view o
   stop();
 });
 
+test('watched instances skip non-casters and refresh shadow eligibility at a fixed view', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const geometry = new BoxGeometry();
+  const posts = new InstancedMesh(geometry, undefined, 2);
+  const trim = new InstancedMesh(geometry, undefined, 1);
+  posts.setMatrixAt(1, new Matrix4().makeTranslation(20, 0, 0));
+  trim.position.x = 20;
+  posts.castShadow = light.castShadow = true;
+  posts.receiveShadow = trim.receiveShadow = true;
+  chunks.addStatic('row', new Group().add(posts, trim), { cullInstances: 'perPass' });
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  aimSun(light, 20);
+  const stop = chunks.watch(scene, camera, light);
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true, type: PCFSoftShadowMap } };
+  const draw = () => {
+    scene.onBeforeRender(renderer, scene, camera);
+    return [posts.count, trim.count, trim.visible];
+  };
+  assert.deepEqual(draw(), [2, 0, false]);
+  posts.castShadow = false;
+  assert.deepEqual(draw(), [1, 0, false]);
+  renderer.shadowMap.type = VSMShadowMap;
+  assert.deepEqual(draw(), [2, 1, true]);
+  renderer.shadowMap.type = PCFSoftShadowMap;
+  assert.deepEqual(draw(), [1, 0, false]);
+  trim.castShadow = true;
+  assert.deepEqual(draw(), [1, 1, true]);
+  stop();
+});
+
 test('instance LOD follows the camera position even with an unchanged projection-view matrix', () => {
   const scene = new Scene(), camera = new PerspectiveCamera();
   const chunks = new CityChunks(scene, []);
