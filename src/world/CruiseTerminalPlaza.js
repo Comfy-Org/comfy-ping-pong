@@ -3,6 +3,7 @@
 // Elevations, roof breaks and furniture sizes estimated from the Port's
 // Cruise Terminal Plaza photograph and SF Public Works' Cruise Ship Terminal gallery.
 import * as THREE from 'three';
+import {buildBerthWing} from './CruiseTerminalQuay.js';
 import {pickupAsphalt} from './CruisePassengerWalk.js';
 import {buildArrivalPlaza,allowArrivalPlaza,arrivalZone} from './CruiseArrivalPlaza.js';
 import {uprightReflection} from './WaterfrontReflections.js';
@@ -302,7 +303,8 @@ function plazaDeck(batch,ground,pavement,grass,edge,wall){
 // Measure in from the water, so the concrete cap and both edge lines
 // follow the same slight skew all the way past the plaza fence.
 // Stations, widths and crossfall estimated from the berth photo.
-function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
+function berthDrive(batch,ground,wall,solid,iron,concrete,channel,asphalt){
+  const edge=wall(xy(plan.apron[1]),xy(plan.apron[0]));
   const sun=new GroundSunMask(new URL('./textures/pier-27-berth.webp',import.meta.url).href,berthSun);
   const start=27,end=322,inner=15.2,grade=street-.01;
   const corner=(s,d)=>{
@@ -326,8 +328,12 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
   // of the gallery. Stop the asphalt at the concrete throat and
   // taper both ends back into the flat yard, inside the quay edge.
   const sill=16.64;
-  const throat=[[end,inner],[end,sill],[309.2,sill],[308,inner]];
-  ground.floor(yard,[wharf[0],corner(end,0),...throat.map(([s,d])=>corner(s,d)),...seam,b],grade);
+  // The old annex ends at 322.26 m, just beyond the end of the
+  // shutter slab. Leave a level joint before starting the return.
+  const finishDrive=364,landingStart=322.6;
+  const throat=[[finishDrive,inner],[354,inner],[354,20.59],
+    [landingStart,20.59],[landingStart,inner],[end,inner],[end,sill],[309.2,sill],[308,inner]];
+  ground.floor(yard,[wharf[0],corner(finishDrive,0),...throat.map(([s,d])=>corner(s,d)),...seam,b],grade);
   // Continue the open structure past both ends of the painted drive.
   // Keep the original bay spacing along the drive so the joints in the
   // fascia still register with the pours and the gallery supports.
@@ -377,8 +383,8 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
       turned(batch,pile,x,z,[[-2.46,.35],[-1.87,.35],[-1.2,.34],[-1.04,.42]],10);
     }
   }
-  edge.box(cap,start,end,-.04,.12,-.56,0);
-  edge.box(iron,start,end,.12,.17,-.51,-.055);
+  edge.box(cap,start,finishDrive,-.04,.12,-.56,0);
+  edge.box(iron,start,finishDrive,.12,.17,-.51,-.055);
 
   const aggregate=new THREE.TextureLoader().load(new URL('./textures/transit-concrete.webp',import.meta.url).href);
   aggregate.wrapS=aggregate.wrapT=THREE.RepeatWrapping;
@@ -442,6 +448,28 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
         `);
     };
   }
+  // The static mask stops inside this wing. Project the new roof
+  // along the same sun vector onto the drive and adjacent yard.
+  for(const surface of [yard,apron,drive,pan,paint]){
+    const compile=surface.onBeforeCompile;
+    const key=surface.customProgramCacheKey();
+    surface.customProgramCacheKey=()=>key+'/north-wing';
+    surface.onBeforeCompile=(shader,renderer)=>{
+      compile.call(surface,shader,renderer);
+      shader.uniforms.wingShift={value:new THREE.Vector2(...berthSun.throwPerMetre).multiplyScalar(8.1)};
+      shader.fragmentShader='uniform vec2 wingShift;\n'+shader.fragmentShader.replace(
+        '#include <opaque_fragment>',`
+          vec2 berth=vSunMaskUV*vec2(${berthSun.size[0]}.0,${berthSun.size[1]}.0)+vec2(-${maskInset}.0,${maskStart}.0);
+          // Intersect the ray toward the sun with the roof footprint.
+          vec2 nearEdge=(berth-vec2(-20.4,350.3))/wingShift;
+          vec2 farEdge=(berth-vec2(-35.2,328.))/wingShift;
+          float span=min(1.,min(farEdge.x,farEdge.y))-max(0.,max(nearEdge.x,nearEdge.y));
+          outgoingLight*=mix(vec3(1.),vec3(.38,.48,.58),smoothstep(-.021,.009,span));
+          #include <opaque_fragment>
+        `);
+    };
+  }
+
   // Bring the two openings up to the 120 mm thresholds. Keep the
   // gutter level outside both flares and register each slope with
   // the same diagonal used for the rendered pavement.
@@ -498,6 +526,39 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
       return grade+.03*sign*(along-s)/4;
     });
   }
+  // Continue the two slab edges past the dark-roofed building in
+  // the aerial. Fade the crown and roll the curb down where trucks
+  // turn into the open yard. All slopes share their walking geometry.
+  const stops=[end,landingStart,324,331.5,332.68,341.18,342.41,345,349,350,352,354,finishDrive];
+  const profile=s=>{
+    const rise=Math.min(1,(s-end)/4,(finishDrive-s)/6);
+    const t=THREE.MathUtils.smoothstep(s,341,354);
+    const at=(d,h=0)=>edge.point(s,grade+h*rise,-d);
+    return [at(.56),at(.76,-.024),at(1.04),at(4.86-.92*t),at(5.01-.92*t),
+      at(crown,.03),at(12.05+1.6*t),at(12.2+1.6*t),at(inner-.65),
+      at(inner-.39,-.024),at(inner-.24,-.024),at(inner)];
+  };
+  const landing=s=>{
+    const t=THREE.MathUtils.smoothstep(s,landingStart,324)*(1-THREE.MathUtils.smoothstep(s,350,354));
+    const cut=THREE.MathUtils.smoothstep(s,331.5,332.68)*(1-THREE.MathUtils.smoothstep(s,341.18,342.41));
+    const at=(d,h)=>edge.point(s,grade+h*t,-d);
+    return [at(inner,0),at(15.39,.008),at(15.47,.125-.11*cut),at(15.74,.125-.108*cut),
+      at(19.98,.095),at(20.59,.095)];
+  };
+  for(let i=1;i<stops.length;i++){
+    const a=stops[i-1],b=stops[i];
+    const from=profile(a),to=profile(b);
+    finishes.forEach((mat,j)=>{
+      const surface=a>=354 ? apron : a>=349 && mat===paint ? drive : mat;
+      ground.quad(surface,from[j],to[j],to[j+1],from[j+1]);
+    });
+    if(a<landingStart || b>354)continue;
+    const l=landing(a),r=landing(b);
+    batch.quad(cap,l.at(-1),r.at(-1),edge.point(b,grade,-20.59),edge.point(a,grade,-20.59));
+    for(const [j,mat] of [pan,cap,apron,apron,apron].entries())
+      ground.quad(mat,l[j],r[j],r[j+1],l[j+1]);
+  }
+  buildBerthWing(edge,wall,solid,grade,berthSun);
 }
 
 export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,{concrete,roads,paving,sea,waterEdge}){
@@ -650,7 +711,7 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
   const apronAsphalt=buildArrivalPlaza(batch,ground,wall,solid,parent,{
     concrete,soil,buildPlanters:section=>planterWalls(parent,planterGrain,section),
   });
-  berthDrive(batch,ground,w(plan.apron[1],plan.apron[0]),solid,iron,lowerConcrete,lowerMask,apronAsphalt);
+  berthDrive(batch,ground,wall,solid,iron,lowerConcrete,lowerMask,apronAsphalt);
   plazaPlants(batch,solid,parent);
   buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck,instanceFixture,bannerMaterial,apronAsphalt,pavement);
 }

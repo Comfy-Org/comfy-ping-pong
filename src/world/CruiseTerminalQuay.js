@@ -1,4 +1,5 @@
-import {Vector4} from 'three';
+import {Vector3,Vector4,TextureLoader,RepeatWrapping,SRGBColorSpace} from 'three';
+import {GroundSunMask} from './GroundSunMask.js';
 import {passengerEnd,passengerMetal,serviceFace,serviceEnd,loadingGrade} from './CruisePassengerWalk.js';
 import {beam} from './WaterfrontFixtures.js';
 
@@ -930,4 +931,124 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows)
   serviceCourt(box,apron,{shade,metal,dark,trim,panels});
   quayAnnex(frame,local,box,apron,{metal,trim,shade,dark,membrane,cladding,shutter});
   return eaves;
+}
+
+// Service building beyond the fixed boarding link. In the Esri aerial
+// the dark roof runs from berth station 328 to 350 m. A shorter pale
+// roof ties it into the annex. Estimate the vents, height and recessed
+// loading bays from the adjoining silver service elevations.
+export function buildBerthWing(edge,wall,solid,base,sun){
+  const p=(s,d,h)=>edge.point(s,h,-d);
+  const box=(mat,a,b,l,r,y,h)=>edge.box(mat,a,b,y,h,-r,-l);
+  const batch=edge.batch;
+  const skin=passengerMetal(solid,base,7.64,true);
+  skin.color.set('#dbe1e3');
+  skin.emissive.set('#343e43');
+  const plinth=solid('#898a84'),steel=solid('#65757b'),trim=solid('#c5cccb');
+  const shadow=solid('#28363b'),blade=solid('#47595e'),roof=solid('#798081',.92);
+  roof.map=new TextureLoader().load(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href);
+  roof.map.colorSpace=SRGBColorSpace;
+  roof.map.wrapS=roof.map.wrapT=RepeatWrapping;
+  roof.map.repeat.setScalar(.18);
+  roof.map.rotation=-Math.atan2(edge.tz,edge.tx);
+  roof.map.anisotropy=4;
+  roof.userData.groundTiling=true;
+  const cowls=[[341.5,23,.72],[341.5,27.8,.82],[341.5,32.6,.72],[331.7,27.8,.44]];
+  const cover=[];
+  for(const [s,d,r] of cowls){
+    const a=p(s-r,d-r,8.62),b=p(s+r,d-r,8.62),c=p(s+r,d+r,8.62),e=p(s-r,d+r,8.62);
+    cover.push(...a,...b,...c,...a,...c,...e);
+  }
+  const [x,,z]=p(327,36,7.84);
+  const shadowMap=GroundSunMask.fromTriangles([[cover,'white']],{
+    ...sun,origin:[x,z],size:[17,25],referenceHeight:7.84
+  },12);
+  shadowMap.apply(roof,new Vector3(1,0,0));
+  const door=passengerMetal(solid,.14,4.26,false);
+  door.color.set('#93a3a7');
+  // The step back from the old sill leaves room for the boarding
+  // gallery and a continuous unloading strip on the water side.
+  box(skin,322.18,328.42,21.1,34.15,base,5.36);
+  box(plinth,322.18,328.42,21.04,34.21,base,.58);
+  box(shadow,322.18,328.42,20.94,34.31,5.33,5.56);
+  box(trim,322.18,328.42,20.84,34.41,5.56,5.74);
+
+  const outline=[[328,20.4],[350.3,20.4],[350.3,35.2],[328,35.2]];
+  const corners=outline.map(([s,d])=>{
+    const [x,,z]=p(s,d,base);
+    return [x,z];
+  });
+  for(const [i,start] of corners.entries()){
+    const w=wall(start,corners[(i+1)%4]);
+    const n=i%2 ? 3 : 5;
+    const pitch=w.length/n;
+    for(let j=0;j<n;j++){
+      const a=j*pitch,b=a+pitch;
+      const loading=(i===0 && (j===1||j===2)) || (i===2 && j===3);
+      if(loading){
+        // Deep reveals, including a return above the door. Keep the
+        // threshold and the folded canopy behind the vehicle lane.
+        w.box(shadow,a,b,base,4.52,-1.14,-1.04);
+        w.panel(door,a+.41,b-.41,.14,4.26,-1.02);
+        w.box(plinth,a,b,base,.14,-1.04,.02);
+        for(const l of [a,b-.34]){
+          w.box(skin,l,l+.34,.14,4.52,-1.04,0);
+          w.box(steel,l-.025,l+.365,.14,.76,-.34,.04);
+        }
+        w.box(shadow,a,b,4.32,4.52,-1.06,.91);
+        w.box(trim,a,b,4.51,4.64,-.06,.98);
+        w.box(steel,a,b,4.64,4.78,-.04,.84);
+        w.box(trim,a,b,4.78,4.83,-.04,.88);
+        for(const x of [a+.29,b-.29])
+          beam(batch,steel,w.point(x,3.84,.04),w.point(x,4.35,.78),.09);
+      }else{
+        w.box(plinth,a,b,base,.58,-.44,.042);
+        w.box(skin,a,b,.58,4.52,-.42,0);
+      }
+      // A recessed ventilation band below the parapet returns around
+      // the outer corner. Use individual sloping blades over a dark core.
+      if(i!==3 && (i===1 || j%2===0)){
+        w.box(skin,a,b,4.52,5.28,-.42,0);
+        w.box(shadow,a,b,5.28,6.88,-.44,-.36);
+        for(const x of [a,b-.32])w.box(skin,x,x+.32,5.28,6.88,-.4,0);
+        for(let k=0;k<9;k++){
+          const h=5.31+k*.17;
+          const at=(x,t)=>w.point(x,h+.12*t,-.055-.21*t);
+          batch.quad(blade,at(a+.32,0),at(b-.32,0),at(b-.32,1),at(a+.32,1));
+          w.panel(steel,a+.32,b-.32,h-.033,h,-.055);
+        }
+        w.box(steel,a+.27,b-.27,5.21,5.3,-.42,.08);
+        w.box(skin,a,b,6.88,7.56,-.42,0);
+      }else w.box(skin,a,b,4.52,7.56,-.42,0);
+      w.box(steel,a,a+.086,.58,7.55,-.03,.11);
+      w.box(shadow,a,b,7.17,7.31,0,.13);
+      w.box(trim,a,b,7.31,7.38,0,.17);
+    }
+  }
+  // Two shallow falls meet at the centre drain. The folded dark
+  // fascia below the bright coping remains visible from the ship.
+  box(shadow,327.9,350.4,20.3,35.3,7.54,7.71);
+  const top=(s,d)=>p(s,d,d===27.8?7.75:7.94);
+  for(const d of [20.4,35.2]){
+    batch.quad(roof,top(328,d),top(350.3,d),top(350.3,27.8),top(328,27.8));
+    box(steel,328,350.3,d-.10,d+.10,7.71,8.06);
+    box(trim,327.82,350.48,d-.18,d+.18,8.06,8.16);
+  }
+  for(const s of [328,350.3]){
+    box(steel,s-.1,s+.1,20.3,35.3,7.71,8.06);
+    box(trim,s-.18,s+.18,20.58,35.02,8.06,8.16);
+  }
+  // Three cowls across the roof and a smaller vent on its south half.
+  for(const [s,d,r] of cowls){
+    box(steel,s-r,s+r,d-r,d+r,7.74,8.14);
+    box(shadow,s-r+.1,s+r-.1,d-r+.1,d+r-.1,8.14,8.54);
+    box(trim,s-r,s+r,d-r,d+r,8.54,8.62);
+    const ring=(a,h)=>[[-a,-a],[a,-a],[a,a],[-a,a]].map(([u,v])=>p(s+u,d+v,h));
+    const bottom=ring(r,8.62),lid=ring(.73*r,8.92);
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;
+      batch.quad(steel,bottom[i],bottom[j],lid[j],lid[i]);
+    }
+    batch.quad(trim,...lid);
+  }
 }
