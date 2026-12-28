@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Uint16BufferAttribute } from 'three';
+import { BufferAttribute, BufferGeometry } from 'three';
 
 // First sight uses the nominal distance. Apply each boundary independently
 // so a cut can cross several tiers without stepping through them.
@@ -182,13 +182,13 @@ export function levelsThrough(geometry, tier) {
           if (match === vertex) continue;
           // Only earlier corners need copying. From here on, write each
           // final index once, leaving the original tier untouched.
-          // Generated 16-bit tiers already exclude the primitive restart
-          // index. Only an original packed buffer still needs that scan.
-          const use16 = narrow || (indices instanceof Uint16Array && (!fromSource || !indices.includes(65535)));
+          // Only an original packed buffer needs a restart-index scan.
+          const IndexArray = NarrowArray ?? (indices instanceof Uint16Array &&
+            (!fromSource || !indices.includes(65535)) ? Uint16Array : Array);
           // Trimming an unindexed source only removes faces, so its mid
           // indices cannot repeat. The far tier can introduce repeats.
           if (index || faces > 1) originals = indices;
-          result = indexPrefix(j, indices, use16 ? new Uint16Array(length) : new Array(length));
+          result = indexPrefix(j, indices, new IndexArray(length));
         }
         result[j] = match;
       }
@@ -197,15 +197,15 @@ export function levelsThrough(geometry, tier) {
     return result;
   }
 
-  // Non-indexed triangles can only reference vertices 0 through count - 1.
-  // Reserve 65535 for primitive restart. Skip Three's full index-width scan
-  // for each tier when even the original vertex list fits in 16 bits.
-  const narrow = !index && count <= 65535;
+  // Unindexed tiers only reference 0 through count - 1. Reserve the
+  // all-ones index for WebGL primitive restart at each width.
+  const NarrowArray = index || count > 65535 ? null : count <= 255 ? Uint8Array : Uint16Array;
   function variant(indices) {
     const g = new BufferGeometry();
     for (const name of names) g.setAttribute(name, attributes[name]);
-    if (indices instanceof Uint16Array) g.setIndex(new BufferAttribute(indices, 1));
-    else g.setIndex(narrow ? new Uint16BufferAttribute(indices, 1) : indices);
+    // Collapsed faces produce a growable list. Remaps are already packed.
+    if (NarrowArray && Array.isArray(indices)) indices = new NarrowArray(indices);
+    g.setIndex(ArrayBuffer.isView(indices) ? new BufferAttribute(indices, 1) : indices);
     return g;
   }
 

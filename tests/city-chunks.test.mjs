@@ -1287,8 +1287,8 @@ test('mid-tier LOD checks each corner X once and rejects only exact position mat
   assert.deepEqual([...mid.index.array], [0, 1, 2]);
 });
 
-test('non-indexed LOD trims collapsed faces and reserves the 16-bit restart index', () => {
-  for (const count of [65535, 65538]) {
+test('non-indexed LOD trims collapsed faces and reserves each width’s restart index', () => {
+  for (const [count, Type] of [[255, Uint8Array], [258, Uint16Array], [65535, Uint16Array], [65538, Uint32Array]]) {
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       positions[i * 3] = i;
@@ -1300,7 +1300,7 @@ test('non-indexed LOD trims collapsed faces and reserves the 16-bit restart inde
     const [, mid, far] = compactLevels(source);
     for (const tier of [mid, far]) {
       const indices = tier.index.array;
-      assert.equal(indices.constructor, count === 65535 ? Uint16Array : Uint32Array);
+      assert.equal(indices.constructor, Type);
       assert.equal(indices.length, count - 3);
       assert.deepEqual([...indices.slice(-3)], [count - 3, count - 2, count - 1]);
     }
@@ -1336,8 +1336,8 @@ test('promoting an unindexed mesh keeps the cached far buffer intact', () => {
   assert.equal(mid, source);
   assert.equal(source.index, null);
   assert.equal(levels[2], far);
-  assert.deepEqual(far.index.array, new Uint16Array([0, 1, 2, 2, 4, 5, 6, 7, 8]));
-  assert.deepEqual(levels[3].index.array, new Uint16Array([0, 1, 2, 2, 4, 5, 0, 7, 8]));
+  assert.deepEqual(far.index.array, new Uint8Array([0, 1, 2, 2, 4, 5, 6, 7, 8]));
+  assert.deepEqual(levels[3].index.array, new Uint8Array([0, 1, 2, 2, 4, 5, 0, 7, 8]));
 });
 
 test('indexed LOD preserves the source prefix and winding across collapsed faces', () => {
