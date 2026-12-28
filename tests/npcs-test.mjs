@@ -680,7 +680,7 @@ if (only.includes('norfolk')) {
               for (const T of [out.near, out.far])
                 for (const C of node.edges) {
                   if (C === E) continue;
-                  for (const lead of [0.5, 1.5, 2.5, 3.5]) {
+                  for (const lead of [0.5, 1.5, 2.5, 3.5, 4, 5, 6]) {
                     const crowd = new Crowd({ graph, obstacles, seed: 3, linger: 0, max: 6 });
                     const put = (first, next, back) => {
                       const dir = first.b === n ? 1 : -1; // (toward the joining)
@@ -729,9 +729,11 @@ if (only.includes('norfolk')) {
         for (const T of [out.near, out.far]) T.nearest = Number.isFinite(T.nearest) ? +T.nearest.toFixed(2) : null;
         return out;
       });
-      // (Two such places as the map is. Of the sixteen meetings there, two used to end with the one
-      // who'd waited in the joining brushed at 0.47 m, stood face to face, and gone back the way
-      // they came. A map with no such place passes.)
+      // (Two such places as the map is. Of the sixteen meetings nearest in time, two used to end with
+      // the one who'd waited in the joining brushed at 0.47 m, stood face to face, and gone back
+      // the way they came. And of those further apart, one with the other sent back: out of a
+      // narrow place into a pocket, with a second narrow place before the joining, they were let
+      // go of and met in the middle of that. A map with no such place passes.)
       const short = (T) => T.runs >= 4 && T.brushed === 0 && T.nearest > 0.5 && T.stood === 0 && T.sidled === 0 && T.wentBack === 0 && T.jammed === 0 && T.late === 0;
       check(
         '[norfolk] where a narrow place opens onto a joining of ways round a corner, whoever comes up to go in waits short of the joining for someone coming out: nobody is brushed, stands face to face or goes back, near or far off',

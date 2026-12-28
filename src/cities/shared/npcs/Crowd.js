@@ -130,7 +130,11 @@ import { wet, FUNNEL } from './WalkGraph.js';
  * themselves. There they stand, over to their own side of the stretch they're on, till whoever
  * came out is clear of where the ways meet too, whichever of them they take (`shortFor`): out
  * of the narrow place isn't through the joining. (While that one's walking. Stood there, they're
- * someone standing, as anyone is.) (Over to the right of the stretch round the
+ * someone standing, as anyone is.) Nor is out of one narrow place into a pocket, with another to
+ * come through before the ways meet (`_beyond`): let go of there, the one waiting set off for the
+ * nearer narrow place as the other came on into it, and the two met in the middle. Out of the
+ * last of them, with room from there to the joining, they're someone to walk on and pass.
+ * (Over to the right of the stretch round the
  * corner is along this one. Round a corner to the left it was a walk on through the joining, to
  * stand in the way straight on: whoever came out turned into them, and the two went by shoulder
  * first. Round a corner to the right, they stay as they are: over to the right of their own
@@ -969,20 +973,42 @@ export class Crowd {
   }
 
   /**
+   * Whether `o` has a narrow place between themselves and `a` still, who is waiting short of where
+   * ways join (`a.shortJoin`) for them: out of one narrow place into a pocket, with another to
+   * come through before the ways meet. By how far along `a`'s way on from the joining they are,
+   * against where the narrow place ahead of `a` begins. (Not: out of the last of them, with
+   * nothing but room from there to the joining. That's someone to walk on and pass, as anyone is.)
+   */
+  _beyond(a, o) {
+    this._narrows(a);
+    if (a.pinchAt === Infinity) return false;
+    const join = this._joinAt(a);
+    if (this._join !== a.shortJoin) return false;
+    const node = this.graph.nodes[this._join];
+    const { edge, dir } = this._joinStep;
+    const on = ((o.x - node.x) * edge.ex + (o.z - node.z) * edge.ez) * dir;
+    return on < SEEN && join + on > a.pinchAt + STEP;
+  }
+
+  /**
    * How far ahead of `a` themselves (not the point they follow) the next place where three ways or
-   * more meet is, along their way (m), and which it is (this._join). Infinity: none in sight.
+   * more meet is, along their way (m), which it is (this._join), and the stretch of their way that
+   * leaves it (this._joinStep). Infinity: none in sight.
    */
   _joinAt(a) {
     const nodes = this.graph.nodes;
-    for (const { edge, dir, start } of a.plan) {
+    for (const step of a.plan) {
+      const { edge, dir, start } = step;
       if (start - a.here > SEEN) break;
       const node = dir > 0 ? edge.a : edge.b;
       if (start > a.here && nodes[node].edges.length > 2) {
         this._join = node;
+        this._joinStep = step;
         return start - a.here;
       }
     }
     this._join = -1;
+    this._joinStep = null;
     return Infinity;
   }
 
@@ -1149,13 +1175,22 @@ export class Crowd {
     // that's waited for, it's as anyone standing is, and not here for as long as they stand.
     // Turned back in the narrow place they're someone going my way. And by me, down the way
     // I came, they're gone.)
+    // Out of the narrow place they were in and not at the joining yet, it's by what's between
+    // us. Another narrow place (`_beyond`: they're out into a pocket): theirs still, coming on.
+    // I've the right to it by the rule for two who've neither gone in, and they, with someone
+    // stood round a corner to go by and no more, would come on into it as I did. (Unless
+    // they're giving way themselves: then it's mine, and one of us has to move.) Nothing but
+    // room: they're someone to walk on and pass, and standing till they'd come all the way to
+    // where the ways meet is standing for nothing.
     if (!person && a.shortFor === o.id && this._frame - a.shortAt <= 1 && a.shortJoin >= 0 && o.speed > 0.2 && !o.waiting && !o.queued) {
       const node = this.graph.nodes[a.shortJoin];
       const nx = node.x - o.x;
       const nz = node.z - o.z;
       const on = a.on ?? a.plan[0];
       const by = (dx * on.edge.ex + dz * on.edge.ez) * on.dir < -0.5;
-      if (!by && (o.tight ? nx * Math.sin(o.heading) + nz * Math.cos(o.heading) > 0 : nx * nx + nz * nz < JOINING * JOINING)) {
+      const from = nx * nx + nz * nz;
+      const toward = nx * Math.sin(o.heading) + nz * Math.cos(o.heading) > 0;
+      if (!by && (o.tight ? toward : from < JOINING * JOINING || (toward && !o.yielding && this._beyond(a, o)))) {
         a.top = 0;
         a.blocker = 1;
         a.yielding = true;

@@ -109,6 +109,10 @@ Where there isn't room for two (`Crowd.js`):
   through the joining into the way straight on, where whoever came out turned into them at
   0.43 m), and stay till the other is clear of where the ways meet as well, whichever way they
   take (`shortFor`; while that one's walking: stood there, they're someone standing, like anyone).
+  Out of one narrow place into a pocket, with another still to come through before the joining,
+  they're waited for too (`_beyond`): let go there, the one waiting made for the nearer narrow
+  place as the other came on into it, and one of them was sent back. Out of the last narrow place,
+  with room from there to the joining, they aren't: that's someone to walk on and pass.
   Round a corner to the right they don't step over: the right of their own
   stretch there is the mouth of the way the other is coming out of. Past where the ways meet
   already, the wait is at the last of the room, as it was.

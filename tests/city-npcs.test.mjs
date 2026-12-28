@@ -626,15 +626,20 @@ test('nobody waits for a narrow place at the joining of ways it opens onto, with
  * first came ('back'). Returns the nearest the two came, what happened, how far short of the corner
  * the first stood while the other was still to come through (and whether that was past it, or
  * round it), and whether both got where they were going.
+ * `pocket`: two narrow places instead, 3 m long each, with that many metres of room between them.
+ * `after`: how long the first stood (s) while the other was out of the narrow place next the
+ * joining and walking, with nothing but room from there to where the ways meet.
  */
-function corner({ turn = 1, band = 0.5, from = 1, out = 'on', lead, lat = 0, width = 1.8 }) {
+function corner({ turn = 1, band = 0.5, from = 1, out = 'on', lead, lat = 0, width = 1.8, pocket = 0 }) {
   const Z = turn; // (the way in comes up from -Z; to the right of someone walking +x is +z)
   const graph = new WalkGraph([sidewalk(1, [[0, -30 * Z], [0, 0]], { width }), sidewalk(2, [[0, 0], [0, 30 * Z]], { width }), sidewalk(3, [[0, 0], [45, 0]], { width })]);
   const zc = band * Z;
-  const walls = new Obstacles([
-    { minX: from, maxX: from + 8, minZ: zc + 0.45, maxZ: 4 },
-    { minX: from, maxX: from + 8, minZ: -4, maxZ: zc - 0.45 },
-  ]);
+  const between = (minX, maxX) => [
+    { minX, maxX, minZ: zc + 0.45, maxZ: 4 },
+    { minX, maxX, minZ: -4, maxZ: zc - 0.45 },
+  ];
+  const end = pocket ? from + 6 + pocket : from + 8; // (where the last of the walls stops)
+  const walls = new Obstacles(pocket ? [...between(from, from + 3), ...between(from + 3 + pocket, end)] : between(from, end));
   const crowd = new Crowd({ graph, obstacles: walls, seed: 3, linger: 0, max: 4 });
   for (const e of graph.edges) if (e) assert.ok(graph.clear(e, walls, 0.28));
   const ends = (e) => [[e.ax, e.az], [e.ax + e.ex * e.len, e.az + e.ez * e.len]];
@@ -656,16 +661,18 @@ function corner({ turn = 1, band = 0.5, from = 1, out = 'on', lead, lat = 0, wid
   const coming = put(edge(45, 0), out === 'on' ? edge(0, 30 * Z) : edge(0, -30 * Z), 10 + lead, 0);
   let stoodAt = Infinity; // how far short of the corner the first stood, along their own way, at the least
   let past = false; // stood past the corner, or round it
+  let after = 0;
   const nearest = walk(crowd, 30, {
     walls,
     each: () => {
-      const still = coming.x > -1.5 && coming.x < from + 8.6 && Math.abs(coming.z) < 1.5; // (in the narrow place yet, or the joining)
+      if (going.speed < 0.05 && coming.speed > 0.5 && coming.x > 1.7 && coming.x < from - 0.5 && Math.abs(coming.z) < 1.5) after += 1 / 60;
+      const still = coming.x > -1.5 && coming.x < end + 0.6 && Math.abs(coming.z) < 1.5; // (in the narrow place yet, or the joining)
       if (!still || going.speed > 0.05 || going.x > from) return;
       stoodAt = Math.min(stoodAt, -going.z * Z);
       if (going.z * Z > 0.1 || (going.x > 0.45 && -going.z * Z < 0.45)) past = true;
     },
   });
-  return { nearest, events: crowd.events, stoodAt, past, through: going.x > from + 8.6 && (out === 'on' ? coming.z * Z > 6 : coming.z * Z < -6) };
+  return { nearest, events: crowd.events, stoodAt, past, after, through: going.x > end + 0.6 && (out === 'on' ? coming.z * Z > 6 : coming.z * Z < -6) };
 }
 
 test('round a square corner from a narrow place that opens onto a joining of ways, whoever waits for someone to come out of it waits where they are, short of the joining, till the other is through that too', () => {
@@ -717,6 +724,43 @@ test('round a square corner from a narrow place that opens onto a joining of way
         runs++;
       }
   assert.equal(runs, 60);
+});
+
+test('out of one narrow place into a pocket, with another to come through before the joining, whoever came out is waited for still; out of the last of them, with room from there to the joining, nobody waits on', () => {
+  // Two narrow places round the corner, and room between them. The one waiting short of the
+  // joining was let go as the other came out of the far one into the pocket: out of a narrow
+  // place, and not within a step of where the ways meet. They set off for the near one, with the
+  // right to it by the rule for two who've neither of them gone in yet; the other, with someone
+  // stood round a corner to go by and no more, came on into it too. Met in the middle, and one
+  // of them sent back the way they came.
+  for (const c of [
+    { turn: -1, pocket: 3, lat: 0 },
+    { turn: -1, pocket: 3, lat: 0.5 },
+    { turn: 1, pocket: 2, lat: 0, width: 2.4 },
+  ]) {
+    const got = corner({ ...c, band: 0.5, from: 1, out: 'on', lead: 7 });
+    const at = `a corner to the ${c.turn > 0 ? 'left' : 'right'}, a pocket of ${c.pocket} m, ${c.lat} across`;
+    const ev = got.events;
+    assert.ok(got.nearest > 0.5, `${at}: nearest ${got.nearest.toFixed(2)} m`);
+    assert.ok(ev.waited >= 1, `${at}: someone waited: ${JSON.stringify(ev)}`);
+    assert.equal(ev.sidled + ev.wentBack + ev.gaveWay + ev.jammed + ev.squeezed, 0, `${at}: ${JSON.stringify(ev)}`);
+    assert.equal(got.past, false, `${at}: stood through the joining or round the corner, ${got.stoodAt.toFixed(2)} m short of it`);
+    assert.ok(got.through, `${at}: both through`);
+  }
+  // And that's for a narrow place still between the two of them. One narrow place, 3 m on from
+  // the corner: out of it, the other has nothing but room from there to the joining, and is
+  // someone to walk on and pass. The wait ends as they come out. (Held till they'd come all the
+  // way to where the ways meet, it was most of a second more of standing for nothing: and at a
+  // bend with the other coming round it, a stand face to face and by shoulder first.)
+  let runs = 0;
+  for (let lead = 5; lead <= 7; lead++)
+    for (const lat of [0, 0.5]) {
+      const got = corner({ turn: 1, band: 0.5, from: 3, out: 'on', lead, lat });
+      assert.ok(got.events.waited >= 1, `${lead} m behind, ${lat} across: waited for them in the narrow place: ${JSON.stringify(got.events)}`);
+      assert.ok(got.after < 0.35, `${lead} m behind, ${lat} across: stood ${got.after.toFixed(2)} s more with them out of it`);
+      runs++;
+    }
+  assert.equal(runs, 6);
 });
 
 test('two whose ways cross: the one with the other on their right lets them by', () => {
