@@ -231,6 +231,14 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtow
   sidewalkKerb(run.map(at => at(0.15)), kerbs, mass, shadows, 0.16, 0.68, inletPanels(run));
   saintPauls.margins.push({ bank: run, start: 0.29, end: 2.15 });
 
+  // Continue the curb down to the Bute threshold. Follow the flare
+  // of the carriageway, then ease the last stone down at the ramp.
+  const bend = bank.filter(at => at(0.15)[1] > 3.8 && at(0.15)[1] < 20);
+  const toe = edgeFrame([156.78, 1.46], bend.at(-1)(0));
+  const lipAtBute = [run.at(-1), ...bend, d => toe.point(0, d)];
+  sidewalkCurb(mass, lipAtBute, 0.31, false);
+  borders.push({ stations: lipAtBute, width: 0.31 });
+
   // Join the narrow lane to the full-width turn. The lane offset
   // resets at the road split, so ease the lip across that joint.
   const end = run[0](0.15);
@@ -316,8 +324,24 @@ function exhibitionMedian(section, turf, walks, kerbs, mass, asphalt) {
   }
 }
 
+// A green strip separates the public walk from the parking bays.
+// Follow the brick course around the bend, narrow the bed past the
+// last bay and curl the tip behind the small grate at the crossing.
+function buteVerge({ saintPauls, borders }, mass, turf) {
+  const inner = saintPauls.runs.filter(r => r.side === -1 && r.at(0, 0)[1] < -19)
+    .map(r => r.at(r.length, r.half));
+  const edge = [[149.47, -17.63], [154.19, -16.81],
+    [156.65, -17.44], [157.13, -17.76], [157.22, -18.29], [156.92, -18.74],
+    [150.05, -22.55], [149.22, -23.46], [148.73, -24.47],
+    [147.93, -28.77], [147.78, -30.56], [147.46, -31.67], [146.23, -33.58],
+    [139.42, -49.02], [129.33, -75.98], [118.69, -104.23]];
+  turf.shape([...inner, ...edge]);
+  banks(mass, borders, edge, 0, [1], false);
+}
+
 export function boulevardIslands(roads, avenues, kerbs, mass, shadows, asphalt, turf) {
   const { grass } = avenues;
+  buteVerge(avenues, mass, turf);
   const west = [], east = [];
   for (const road of roads) {
     if (road.name !== 'Saint Pauls Boulevard' || !road.oneWay) continue;
@@ -328,6 +352,10 @@ export function boulevardIslands(roads, avenues, kerbs, mass, shadows, asphalt, 
       // Bute approach. Keep the stands and baskets on the wider end.
       sidewalkKerb(bank.map(at => at(0.15)), kerbs, mass, shadows, 0.15, 0.68, inletPanels(bank));
       avenues.saintPauls.margins.push({ bank, start: 0.30, end: 2.04, bins: [26, 37], racks: [32, 33] });
+      const tail = right.filter(at => at(0)[1] >= -45 && at(0)[1] < -17.6);
+      tail.push(bank[0]);
+      sidewalkKerb(tail.map(at => at(0.15)), kerbs, mass, shadows, 0.15, 0.68, inletPanels(tail));
+      avenues.saintPauls.margins.push({ bank: tail, start: 0.30, end: 1.25 });
     }
     if (road.id === 1062816105) apartmentWalk(right, avenues, kerbs, mass, shadows);
     if (road.id === 47973225) exhibitionWalk(right, avenues, kerbs, mass, shadows);

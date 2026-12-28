@@ -1,5 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
+import { banks } from './WalkRuns.js';
 
 // Stations in metres from the first mapped node, measured along each
 // crossing. Kerbs in order, including both edges of the median
@@ -385,7 +386,43 @@ function woodInlet(mass, shadows, roadway, at, end) {
   }
 }
 
-export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shadows) {
+// At Bute the two white edge stripes turn the corner together. The
+// sills stay square to their respective streets. Fan the pairs of
+// concrete flags from the backs of the ramps to the through walks.
+function buteCorner({ last: across }, { first: north, last: south }, { walks, landings, borders }, roadway, mass) {
+  function flags(a, b, c, d, files = 2) {
+    const width = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const length = Math.hypot(c[0] + d[0] - a[0] - b[0], c[1] + d[1] - a[1] - b[1]) / 2;
+    const mix = (p, q, t) => p.map((x, i) => x + (q[i] - x) * t);
+    const at = (t, side) => mix(mix(a, c, t / length), mix(b, d, t / length), 0.5 - side / width);
+    landings.push({ at, length, width, files });
+  }
+  const heel = ramp => [ramp.at(ramp.length, ramp.half), ramp.at(ramp.length, -ramp.half)];
+  const joint = [153.2, -14.32];
+  flags(...heel(north), across.at(0.47, -sillHalf), joint);
+  flags(...heel(south), [169.96, 18.94], [167.99, 20.32]);
+  // Split the fan at the heel of the ramp. The inner flags end on
+  // the Bute walk, the last row runs along the turning curb.
+  const elbow = north.at(north.length, -north.half);
+  const verge = [159.87, -11.46];
+  flags(joint, elbow, [159.87, -15.84], verge, 3);
+  flags(elbow, north.at(0.36, -north.half), verge, [159.64, -9.6], 1);
+
+  // The lowered ends stop at the outside corners of the tactile
+  // panels. Sweep the brick headers back into the two Bute verges.
+  const corner = (ramp, side) => ramp.at(sillFront, side * (sillHalf + 0.035));
+  const west = [corner(across, -1), [149.43, -12.36], [151.31, -7.51], corner(north, 1)];
+  const upper = [corner(north, -1), [157.88, -8.06], [159.83, -9.27]];
+  const lower = [corner(south, 1), [161.57, -1.21], [163.02, -2.19], [164.46, -3.11]];
+  walks.shape([...west, ...upper, [159.87, -13.28], joint, across.at(across.length, -sillHalf)]);
+  roadway.shape([...west, north.at(sillFront, 3.2), across.at(-1.6, -sillHalf)]);
+  banks(mass, borders, west, 0, [1]);
+  banks(mass, borders, upper, 0, [1]);
+  banks(mass, borders, lower, 0, [-1]);
+}
+
+export function saintPaulsCrossings(paths, avenues, roadway, mass, shadows) {
+  const { walks, bars } = avenues;
   const plates = [], drains = [], aprons = [];
   const ramps = new Map();
   for (const { id, pts, width } of paths) {
@@ -399,7 +436,12 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
     const at = (t, side = 0) => [x + dx * t - dz * side, z + dz * t + dx * side];
     const span = (a, b, side) => [at(a, side), at(b, side)];
 
-    const ladder = (a, b) => paintLadder(roadway, bars, at, width, a, b);
+    const bute = id === 1018874680 || id === 1018874681;
+    const paint = (a, b) => {
+      if (!bute) return paintLadder(roadway, bars, at, width, a, b);
+      roadway.ribbon(span(a, b), width + 0.16, false);
+      for (const s of [-1, 1]) bars.ribbon(span(a + 0.23, b - 0.23, s * (width / 2 - 0.12)), 0.24, false);
+    };
 
     // Follow the crossing instead of cutting the slabs on the world
     // grid. AvenueSlabs measures its transverse offset to the left.
@@ -535,21 +577,23 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
     walks.ribbon(span(0, start), width, false);
     walks.ribbon(span(end, length), width, false);
     if (cuts.length === 2) {
-      ladder(start, end);
+      paint(start, end);
+      // Stop only the westbound half of the side street.
+      if (bute) bars.ribbon(span(start + 0.26, (start + end) / 2, 3.24), 0.36, false);
       continue;
     }
     const wood = id === 1324742398;
     const [, near, far] = cuts;
     if (far - near >= 3) {
-      ladder(start, near);
+      paint(start, near);
       walks.ribbon(span(near, far), width, false);
       refuge(near, far);
       landing(near, -1);
       landing(far, 1);
-      ladder(far, end);
+      paint(far, end);
     } else {
       roadway.ribbon(span(near - 1, far + 1), width + 0.54, false);
-      ladder(start, end);
+      paint(start, end);
       if (wood) {
         woodDivider(mass, shadows, roadway, at, (near + far) / 2, width / 2);
         woodInlet(mass, shadows, roadway, at, end);
@@ -566,6 +610,8 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
     drains.push([...at(station, offset), turn]);
     inletSeat(drains.at(-1), roadway, mass, shadows);
   }
+  const boulevard = ramps.get(1018874680), bute = ramps.get(1018874681);
+  if (boulevard && bute) buteCorner(boulevard, bute, avenues, roadway, mass);
   // The north pair share a landing outside the chamfered entrance.
   joinRamps(ramps.get(1324742400)?.first, ramps.get(1324742399)?.last, roadway, mass, shadows, 6.3);
   const south = ramps.get(1324742398);

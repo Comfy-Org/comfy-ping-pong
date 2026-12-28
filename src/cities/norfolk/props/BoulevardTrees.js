@@ -77,6 +77,18 @@ function boulevardTree(limb, cluster, underBranch, shoot) {
     cluster(reach - 0.14, h + 0.2, 0.53, 0.79, 0.62, a, true);
     cluster(...tip, 0.38, 0.27, a, true);
     cluster(reach + 0.38, h + 0.54, -0.16, 0.62, 0.53, a, true);
+    // Fill the shoulders of the rounded street crowns. Split the
+    // ascending side branches above the low sprays, leaving gaps
+    // beneath them for sightlines across the intersection.
+    if (i !== 2) {
+      const shoulder = [reach - 0.18, h + 0.91, -0.53];
+      const high = [r + 0.32, h + 1.54 + 0.24 * Math.cos(a), -0.86];
+      limb(4, [[...fork, 0.037], [reach - 0.53, h + 0.42, -0.19, 0.03],
+        [...shoulder, 0.021], [...high, 0.009]], a);
+      cluster(...shoulder, 0.96, 0.74, a);
+      cluster(...high, 0.79, 0.71, a, true);
+      shoot(limb, a, shoulder, [reach + 0.54, h + 0.69, -1.14]);
+    }
     underBranch(a, r, 0.18, tip[0], tip[2]);
   }
   for (let i = 0; i < 3; i++) cluster(0.72, 6.54 + i * 0.21, 0, 1.57, 1.49, 2.09 * i);
