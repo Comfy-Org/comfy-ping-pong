@@ -20,6 +20,39 @@ body.stream .mh-hint { display: none !important; }
 @media (max-width: 600px) { .mh-corner { top: 14px; } }
 /* Under a thumb the options button has the corner itself (ui/touch.css: .tc-more): this is beside it. */
 body.touch .mh-corner { top: clamp(12px, 3.4vmin, 26px); right: calc(clamp(12px, 3.4vmin, 26px) + 52px); width: min(280px, calc(100% - 96px)); }
+/* A city's map is in the other top corner, with its credit under it (cities/city.css: on a narrow screen its measure is
+   1.5vw, the map is 18.6 of those across, and the credit's line starts 20.2 down and is 18px tall). On a phone that's
+   narrow and upright this corner is as wide as the gap between them and more: the mission's line would be under the map,
+   and a toast or the list over the map's credit, which has to be read. So there the count keeps its place beside the
+   options button, clear of the map, and everything under the count starts below the credit (--mh-drop: how far down
+   that puts it, which the list's height takes off too). With no map there's nothing to keep clear of, and no drop; a
+   browser that can't ask whether there's a map drops all the same, which is only lower than it need be.
+   (--mh-pad: how far in from the screen's corners the game's own buttons are, and this corner with them.) */
+body.touch .missions-hud { --mh-pad: clamp(12px, 3.4vmin, 26px); --mh-drop: 0px; }
+@media (max-width: 520px) and (orientation: portrait) {
+  body.touch .missions-hud { --mh-drop: calc(30.3vw - 24px - var(--mh-pad)); }
+  body.touch:not(:has(.city-hud:not([hidden]) .so-map)) .missions-hud { --mh-drop: 0px; }
+}
+body.touch .mh-chip { margin-bottom: var(--mh-drop); }
+/* A narrow window with a mouse and keys has the same map and the same credit (the city measures both by the window,
+   not by what it's held in), and this corner is the window's own: 16px in and 280px wide, which is as far across as
+   the credit's last letters from 460px down, and as the map from a little under that. So it's the same there: the count
+   keeps the corner, and what's under it starts below the credit. (The count's foot is 42px down in such a window, and
+   the city's measure is the lesser of 1.5vw and 2.6667vh: the credit's foot is 20.2 of those and 18px down.) The list,
+   which a toast is under with a mouse, is that much less tall, so its foot and the toast's are where they were. */
+@media (max-width: 460px) {
+  body:not(.touch) .missions-hud { --mh-drop: calc(min(30.3vw, 53.867vh) - 24px); }
+  body:not(.touch):not(:has(.city-hud:not([hidden]) .so-map)) .missions-hud { --mh-drop: 0px; }
+  body:not(.touch) .mh-chip { margin-bottom: var(--mh-drop); }
+  body:not(.touch) .mh-list { max-height: min(calc(62vh - var(--mh-drop)), 440px); }
+}
+/* The game's run button has the bottom corner under this one (ui/touch.css: .tc-run, --pad in from the corner and --btn
+   across), and it's a little wider than the options button this is beside: the list's right edge is over its left one.
+   On a tall screen that's a long way down. On a phone held on its side it's close, and on a short one the list would
+   come down onto it. --mh-foot is the most the list may be so as to stop 8px above it, whatever else it's allowed: the
+   screen, less both corners' margins and the button, less what's over the list (the count, a mission's one line, the
+   gaps: 95px, and any drop). */
+body.touch .missions-hud { --mh-foot: calc(100vh - 2 * var(--mh-pad) - clamp(54px, 13vmin, 70px) - 95px - var(--mh-drop)); }
 
 /* A small diamond: gold for something found, hollow for something that isn't. */
 .mh-gem { flex: none; display: block; width: 8px; height: 8px; margin: 0 2px; transform: rotate(45deg); border-radius: 1.5px;
@@ -41,7 +74,7 @@ body.hints-off .mh-chip, body.hints-off .mh-track { display: none; }
 
 /* ------------------------------------------------- the mission under way */
 
-.mh-track { position: relative; display: flex; align-items: baseline; gap: 10px; max-width: 100%; padding: 5px 12px 8px; border-radius: 10px;
+.mh-track { position: relative; display: flex; align-items: baseline; gap: 10px; max-width: 100%; box-sizing: border-box; padding: 5px 12px 8px; border-radius: 10px;
   background: var(--glass); font-size: 12px; opacity: 0.8; overflow: hidden; }
 .mh-track[hidden] { display: none; }
 .mh-track-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -49,6 +82,8 @@ body.hints-off .mh-chip, body.hints-off .mh-track { display: none; }
 /* Which way the mission under way goes next, and how far: an arrow turned from straight ahead (up is the way you're looking), and metres. */
 .mh-track-way { flex: none; display: inline-flex; align-items: baseline; gap: 5px; font-variant-numeric: tabular-nums; }
 .mh-track-way[hidden], .mh-arrow[hidden] { display: none; }
+/* A step that has to be held, being held: the colour of something done, since there's nothing left to do but wait. */
+.mh-track-way.holding .mh-far { color: var(--mint); }
 .mh-arrow { flex: none; align-self: center; width: 9px; height: 11px; background: var(--sky); clip-path: polygon(50% 0, 100% 100%, 50% 72%, 0 100%); transform: rotate(var(--turn, 0deg)); }
 .mh-far { opacity: 0.85; }
 /* A mission against the clock: its time left, after how far along it is. Under ten seconds it turns warm. */
@@ -61,6 +96,16 @@ body.hints-off .mh-chip, body.hints-off .mh-track { display: none; }
 .mh-track.next { flex-wrap: wrap; row-gap: 1px; }
 .mh-track-next { flex: 0 0 100%; min-width: 0; font-size: 11.5px; font-weight: 500; line-height: 1.35; opacity: 0.78; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mh-track-next[hidden] { display: none; }
+/* A race that's being run again says how it stands to its best run, as of the last step: at the end of that same line,
+   in green for ahead and the hurried clock's colour for behind. (The break before the line is what starts it, once it
+   shares its row and no longer fills one by itself.) */
+.mh-break { display: none; }
+.mh-track.paced .mh-break { display: block; flex: 0 0 100%; height: 0; }
+.mh-track.paced .mh-track-next { flex: 1 1 0; }
+.mh-track-pace { flex: none; font-size: 11.5px; font-weight: 600; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.mh-track-pace[hidden] { display: none; }
+.mh-track-pace[data-pace='ahead'] { color: var(--mint); }
+.mh-track-pace[data-pace='behind'] { color: var(--warm); }
 /* A mission or an Easter egg that's just been finished has the line for a few seconds (finish.js): a tick by its name,
    its bar full, and a short note under it. Mint for a mission, gold for an egg, as the list and the toasts have them. */
 .mh-track-count[hidden], .mh-track-done[hidden] { display: none; }
@@ -76,13 +121,21 @@ body.hints-off .mh-chip, body.hints-off .mh-track { display: none; }
 .mh-track-done { flex: 0 0 100%; min-width: 0; font-size: 11.5px; font-weight: 500; line-height: 1.35; opacity: 0.82; text-wrap: pretty; }
 /* On a phone the open list has what room there is (it stops short of the game's own hint, below): the note gives its line up,
    and so does the name of the step that's next (the list has every step). */
-body.touch .missions-hud.listing .mh-track-done, body.touch .missions-hud.listing .mh-track-next { display: none; }
+body.touch .missions-hud.listing .mh-track-done, body.touch .missions-hud.listing .mh-track-next, body.touch .missions-hud.listing .mh-break { display: none; }
+/* How a race that's run again stands isn't given up with them: the list doesn't say it, and a step's toast isn't shown
+   while the list is open (below), so this is the one place left. It moves up beside the clock, on the line that stays.
+   That line is one line whatever's on it: the name gives way (to its dots) before anything's put underneath. */
+body.touch .missions-hud.listing .mh-track { flex-wrap: nowrap; }
 /* Somewhere that's being gone back to (chosen in the list) has the line: a find's gold diamond by its name, and the way
    to it. It has no steps, so no bar. */
 .mh-track.back { padding-bottom: 5px; opacity: 1; }
 .mh-track.back .mh-track-title::before { content: ''; display: inline-block; width: 7px; height: 7px; margin: 0 9px 1px 3px; border-radius: 1.5px;
   background: var(--gold); transform: rotate(45deg); }
 .mh-track.back .mh-bar { display: none; }
+/* Somewhere that isn't found yet, and is being made for (asked for at the head of the places): a hollow diamond, as an
+   unfound row has, by "Somewhere new", the way to it, and its hint underneath, on as many lines as it takes. */
+.mh-track.seek .mh-track-title::before { background: none; border: 1.5px solid rgba(255, 255, 255, 0.6); box-sizing: border-box; }
+.mh-track.seek .mh-track-next { white-space: normal; text-wrap: pretty; }
 
 /* ------------------------------------------------------------ the toast */
 
@@ -96,6 +149,18 @@ body.touch .missions-hud.listing .mh-track-done, body.touch .missions-hud.listin
 .mh-toast[data-kind='discovery'] .mh-gem { background: var(--mint); }
 .mh-toast[data-kind='step'] .mh-gem, .mh-toast[data-kind='mission'] .mh-gem { background: var(--sky); }
 .mh-toast[data-kind='lapse'] .mh-gem { background: none; border: 1.5px solid rgba(255, 255, 255, 0.6); }
+/* Half the places found, or all but one: a place's green, with a ring round it. */
+.mh-toast[data-kind='milestone'] .mh-gem { background: var(--mint); outline: 1.5px solid var(--mint); outline-offset: 2px; }
+/* A step of a race that's being run again: how it stands to the best run, in green for ahead and the hurried clock's colour for behind. */
+.mh-toast[data-pace='ahead'] .mh-note { color: var(--mint); }
+.mh-toast[data-pace='behind'] .mh-note { color: var(--warm); }
+/* Everything found: a find's gold, with a ring round it. */
+.mh-toast[data-kind='complete'] .mh-gem { background: var(--gold); outline: 1.5px solid var(--gold); outline-offset: 2px; }
+/* A mission whose turn has come: a mission's blue, and hollow, since none of it is done. */
+.mh-toast[data-kind='open'] .mh-gem { background: none; border: 1.5px solid var(--sky); }
+/* An Easter egg's clue: an egg's gold, and hollow, since it isn't found. What it says is a sentence, not a name. */
+.mh-toast[data-kind='clue'] .mh-gem { background: none; border: 1.5px solid var(--gold); }
+.mh-toast[data-kind='clue'] .mh-title { font-size: 13.5px; font-weight: 600; text-wrap: pretty; }
 .mh-words { min-width: 0; }
 .mh-kicker { font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.66; }
 .mh-title { margin-top: 1px; font-size: 15px; font-weight: 750; letter-spacing: -0.005em; text-wrap: balance; }
@@ -105,47 +170,107 @@ body.touch .missions-hud.listing .mh-track-done, body.touch .missions-hud.listin
 
 /* ------------------------------------------------------------- the list */
 
-.mh-list { pointer-events: auto; width: 100%; max-height: min(62vh, 440px); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
-  padding: 12px 14px 10px; border-radius: 14px; background: rgba(10, 12, 18, 0.86); -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+/* The list is in a pane, and the glass is the pane's: the list is cut off at the foot of a heading that's held at its
+   top (further down), and its glass isn't to be cut off with it. The pane is the list's size and has its place in the
+   column: it's what's hidden, what's moved, and what Hud.js measures. The list is what scrolls. */
+.mh-pane { position: relative; pointer-events: auto; width: 100%; overflow: hidden; border-radius: 14px; background: rgba(10, 12, 18, 0.86);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+.mh-pane[hidden] { display: none; }
+.mh-list { width: 100%; max-height: min(62vh, 440px); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
+  padding: 12px 14px 10px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
 .mh-list[hidden] { display: none; }
-/* On a phone held upright the game's own "drag to look" sits 58% of the way down until the first drag (ui/touch.css:
-   .tc-coach.look). The list stops short of it, under the count and a mission's line, rather than running underneath. */
-@media (orientation: portrait) { body.touch .mh-list { max-height: min(440px, max(200px, calc(58vh - 145px))); } }
+/* On a phone the game's own "drag to look" sits three quarters of the way across and 58% of the way down, held upright
+   or on its side, until the first drag (ui/touch.css: .tc-coach.look). That's under the list either way. While it's up
+   the list stops short of it, under the count and a mission's line, rather than running across it…
+   (--mh-least: the least the list is then. 200px, where there's that much over the hint; on a short screen or under
+   a drop there isn't, and it's what there is: down to 8px above the hint's line, which is 15px tall. A list of a few
+   rows that scrolls, for as long as the hint lasts, and not one with the hint written across a row of it. 72px is two
+   rows, and the least of all.) */
+body.touch .missions-hud { --mh-least: min(200px, max(72px, calc(58vh - 110px - var(--mh-pad) - var(--mh-drop)))); }
+body.touch .mh-list { max-height: min(440px, var(--mh-foot), var(--mh-under, 440px), max(var(--mh-least), calc(58vh - 145px - var(--mh-drop)))); }
+/* …and once it's gone (the first drag marks it done) the list has its room. A browser that can't ask whether it has
+   keeps the list short, which is safe; and nothing of the game's own is touched: it's only looked at. */
+body.touch:has(.tc-coach.look.done) .mh-list { max-height: min(calc(62vh - var(--mh-drop)), 440px, var(--mh-foot), var(--mh-under, 440px)); }
+/* (--mh-under: over that button the game stacks its action pills, an "F" for whatever its prompt is offering, and they
+   come and go with where the walker stands. Hud.js measures them while the list is open and says here how tall the
+   list may be so as to stop above them. With no pill under the list it says nothing, and this is as it was.)
+   (--mh-beside: where stopping above them would leave too little of a list, on a short screen or under more than one
+   pill, it says how far to the left the list is to stand instead, to be beside them at its own height. And a toast,
+   which can't be made shorter: with the list shut and the pills where the toast's foot would be, it says the same of
+   the toast. Each keeps its place in the column, and for the toast this is apart from the slide it comes in by.) */
+body.touch .mh-pane, body.touch .mh-toast { translate: calc(-1 * var(--mh-beside, 0px)) 0; }
+/* (--mh-lines: the hint to drag is under a toast as well, and how far down a toast comes depends on what it says and
+   on the mission's line over it. Where its foot would be on the hint, Hud.js says how many lines of what's under its
+   name there's room for, and marks the toast `brief`: the rest is an ellipsis, until the first drag, and whole in the
+   list all the while. The old way of writing it, which keeps the lines that are cut in the box's own measure of itself:
+   that's what Hud.js reads to know what the toast would say in full.) */
+body.touch .mh-toast.brief .mh-note:not([hidden]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--mh-lines); overflow: hidden; }
 /* …and on a phone the open list is where a find is seen (its row is named and turns gold): a toast under it would be
    on that same hint, or off the bottom of a phone held sideways. It has its turn all the same, and is there if the list is shut. */
-body.touch .mh-list:not([hidden]) ~ .mh-toast { display: none; }
+body.touch .mh-pane:not([hidden]) ~ .mh-toast { display: none; }
 .mh-head { display: flex; align-items: center; justify-content: space-between; font-size: 14px; }
 .mh-key { display: inline-block; min-width: 1.3em; padding: 0 6px; border-radius: 5px; background: #fff; color: #10131a; font: 800 11px/18px system-ui, sans-serif;
   text-align: center; }
 body.touch .mh-key { display: none; }
-.mh-part { margin-top: 12px; }
-.mh-part h3 { display: flex; justify-content: space-between; margin: 0 0 6px; padding-bottom: 5px; border-bottom: 1px solid var(--line);
-  font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; }
-.mh-part h3 span { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
-.mh-row { display: flex; align-items: flex-start; gap: 9px; padding: 4px 0; }
-.mh-row .mh-gem { margin-top: 5px; background: none; border: 1.5px solid rgba(255, 255, 255, 0.45); }
+/* With everything found, the list's first line under its heading: the pack's last word, in the count's gold. */
+.mh-all { margin: 6px 0 0; color: var(--gold); font-size: 12.5px; line-height: 1.35; }
+/* The heading of the part that's being read is held at the top of the list's window, from when its own place has gone
+   off the top until the next part's has: the list opens where it was left, which may be far down, and says there what
+   it's a list of ("Places 5/24"). In its own place a heading lies where it always did, and looks as it did: 12px under
+   what's over it (4 of the part's and 8 of its own), its words at seven tenths, and a line under them as wide as the rows.
+   Rows go under the one that's held, and aren't to show through. It has nothing behind it to hide them with: a ground
+   of one colour would be a band across the list, darker than the glass by day and lighter by night, since the glass
+   is the street behind it, dimmed. So the list is cut off a heading's height down instead (`--mh-held`, on a pane
+   that's `pinned`), and the heading's words are written over the cut, on the pane's glass (the pin): the same type,
+   beside the bar the list is scrolled by, where that has a width (`--mh-bar`). What's scrolled to by the keys stops
+   short of it.
+   None of it moves with the list, and no heading is held by this sheet (no `sticky`): Hud.js says why. A heading goes
+   under the cut in its own place, like a row; the one whose words the pin has is `held`, and its own words and line
+   are unseen for as long, wherever the list has got to by then. (Unseen, not gone: it's still the part's heading to
+   whatever reads the page aloud, which the pin isn't.) */
+.mh-list { scroll-padding-top: 30px; }
+.mh-pane.pinned .mh-list { clip-path: inset(var(--mh-held, 0px) 0 0 0); }
+.mh-part { margin-top: 4px; }
+.mh-part h3, .mh-pin { display: flex; justify-content: space-between; padding: 8px 14px 6px;
+  background: linear-gradient(rgba(255, 255, 255, 0.112), rgba(255, 255, 255, 0.112)) 14px 100% / calc(100% - 28px) 1px no-repeat;
+  color: rgba(255, 255, 255, 0.7); font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.mh-part h3 { margin: 0 -14px 6px; }
+.mh-part h3.held { background-image: none; color: transparent; }
+.mh-pin { position: absolute; top: 0; left: 0; right: var(--mh-bar, 0px); z-index: 1; box-sizing: border-box; }
+.mh-pin[hidden] { display: none; }
+.mh-pin b { font-weight: inherit; }
+.mh-part h3 span, .mh-pin span { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.mh-row, .mh-new { display: flex; align-items: flex-start; gap: 9px; padding: 4px 0; }
+/* What a toast has just said, in the list that's opened for it: a little lighter than the rest, and nothing moved. */
+.mh-row.latest { background: rgba(255, 255, 255, 0.08); box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.08); border-radius: 3px; }
+.mh-row .mh-gem, .mh-new .mh-gem { margin-top: 5px; background: none; border: 1.5px solid rgba(255, 255, 255, 0.45); }
+/* At the head of the places: the way to the nearest that isn't found yet. It isn't one of them, and is ruled off from them. */
+.mh-new { margin-bottom: 4px; padding-bottom: 7px; border-bottom: 1px dashed var(--line); }
+.mh-new .mh-gem { border-color: var(--sky); }
 .mh-row.found .mh-gem { background: var(--gold); border: 0; }
 .mh-say { flex: 1; min-width: 0; }
 .mh-name { font-weight: 650; }
 .mh-row:not(.found) .mh-name { font-weight: 500; opacity: 0.78; }
 .mh-row.waits .mh-name { opacity: 0.5; }
 .mh-row.waits .mh-gem { border-style: dotted; }
+/* An Easter egg that's given its clue: the clue is its line, with a gold rim to its diamond until it's found. */
+.mh-row.clued .mh-gem { border-color: var(--gold); }
 .mh-sub { margin-top: 1px; font-size: 11.5px; font-weight: 450; line-height: 1.35; opacity: 0.62; }
 /* A race's best time, under its note. */
 .mh-best { font-variant-numeric: tabular-nums; opacity: 0.78; }
 .mh-n { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; opacity: 0.7; }
 /* On a found row: show the way back to it (the tracker's arrow, turned to point off up the street). Lit while it's being shown.
-   On the row of a mission that isn't done, the same arrow follows it: the tracker keeps to that mission. */
-.mh-go, .mh-lead { all: unset; box-sizing: border-box; flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: -1px -4px 0 0;
+   On the row of a mission that isn't done, the same arrow follows it: the tracker keeps to that mission.
+   At the head of the places, it shows the way to the nearest that isn't found yet. */
+.mh-go, .mh-lead, .mh-seek { all: unset; box-sizing: border-box; flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: -1px -4px 0 0;
   border-radius: 50%; cursor: pointer; opacity: 0.5; transition: opacity 0.2s, background 0.2s; touch-action: manipulation;
   -webkit-user-select: none; user-select: none; }
-.mh-go .mh-arrow, .mh-lead .mh-arrow { --turn: 45deg; background: #fff; }
-.mh-go:hover, .mh-lead:hover { opacity: 1; background: rgba(255, 255, 255, 0.12); }
-.mh-go:focus-visible, .mh-lead:focus-visible { opacity: 1; outline: 2px solid #fff; outline-offset: 1px; }
-.mh-go.on, .mh-lead.on { opacity: 1; background: var(--sky); }
-.mh-go.on .mh-arrow, .mh-lead.on .mh-arrow { background: #10131a; }
-body.touch .mh-go, body.touch .mh-lead { width: 40px; height: 40px; margin: -4px -8px -4px 0; opacity: 0.7; }
+.mh-go .mh-arrow, .mh-lead .mh-arrow, .mh-seek .mh-arrow { --turn: 45deg; background: #fff; }
+.mh-go:hover, .mh-lead:hover, .mh-seek:hover { opacity: 1; background: rgba(255, 255, 255, 0.12); }
+.mh-go:focus-visible, .mh-lead:focus-visible, .mh-seek:focus-visible { opacity: 1; outline: 2px solid #fff; outline-offset: 1px; }
+.mh-go.on, .mh-lead.on, .mh-seek.on { opacity: 1; background: var(--sky); }
+.mh-go.on .mh-arrow, .mh-lead.on .mh-arrow, .mh-seek.on .mh-arrow { background: #10131a; }
+body.touch .mh-go, body.touch .mh-lead, body.touch .mh-seek { width: 40px; height: 40px; margin: -4px -8px -4px 0; opacity: 0.7; }
 /* (The count of its steps sits beside it, level with the arrow.) */
 .mh-row .mh-n { margin-top: 3px; }
 body.touch .mh-row .mh-n { margin-top: 8px; }
@@ -160,5 +285,5 @@ body.touch .mh-row .mh-n { margin-top: 8px; }
 @media (prefers-reduced-motion: reduce) {
   .mh-toast { transform: none; transition: opacity 0.2s; }
   .mh-toast:not(.show) { transition: opacity 0.2s, visibility 0s 0.2s; }
-  .mh-bar b, .mh-chip, .mh-go, .mh-lead { transition: none; }
+  .mh-bar b, .mh-chip, .mh-go, .mh-lead, .mh-seek { transition: none; }
 }
