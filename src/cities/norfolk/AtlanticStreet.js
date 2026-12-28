@@ -1,3 +1,5 @@
+import { arcadeMouth } from './landmarks/MainArcade.js';
+import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { plumeAprons, plumeDrives } from './landmarks/MainDecks.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { fountainFrame, fountainId } from './landmarks/FountainPark.js';
@@ -61,7 +63,29 @@ export function libraryRoad(r, kerbs, roadway) {
   return true;
 }
 
-export function libraryWalk(plan, { walks, downtown, borders, brick, landings, promenade }, mass, kerbs, asphalt) {
+// The two streets diverge. Fan the stone from each recessed door
+// to the break in its own gutter, then paint one uninterrupted ladder
+// between kerbs instead of restarting the bars at the road centre.
+function arcadeCrossing({ landings, crossingBed, bars }, door, lip, opposite, walk) {
+  const { half, recess } = arcadeMouth;
+  const width = 4.4;
+  const span = (a, b, length, size, files) => {
+    landings.push({ width: size, length, files, at(t, d) {
+      const [x, z] = a(d), [u, v] = b(d);
+      return [x + (u - x) * t / length, z + (v - z) * t / length];
+    } });
+  };
+  const mouth = d => door.point(door.length / 2 - d);
+  span(d => door.point(door.length / 2 - d, -recess), mouth, recess, half * 2, 6);
+  const kerb = d => lip.point(lip.length / 2 + d);
+  const axis = edgeFrame(kerb(0), opposite);
+  span(d => mouth(d * 2 * half / width), kerb, edgeFrame(mouth(0), kerb(0)).length, width, 4);
+  paintLadder(crossingBed, bars, axis.point, 3.6, 0, axis.length);
+  span(d => axis.point(axis.length + walk, -d), d => axis.point(axis.length, -d), walk, width, 3);
+}
+
+export function libraryWalk(plan, avenues, mass, kerbs, asphalt) {
+  const { walks, downtown, borders, brick, landings, promenade } = avenues;
   const path = id => plan.paths.find(p => p.id === id).pts;
   const ring = plan.buildings.find(b => b.id === 407402672).ring;
   const pave = (pts, width) => {
@@ -121,6 +145,12 @@ export function libraryWalk(plan, { walks, downtown, borders, brick, landings, p
   // facade steps across the straight survey chord.
   pave([[15.42, 830.84], [-23.6, 845.63], [-43.23, 853.08], [-52.46, 855.18],
     [-60.48, 855.1], [-74.34, 854.28], [-97, 854.6]], 2.62);
+
+  const arcade = plan.buildings.find(b => b.id === 407402910).ring;
+  // Close the brick court against the party wall behind the return.
+  brick.shape([arcade[1], arcade[2], [-107.42, 846.55], [-107.42, 852.1], [-97, 852.1]]);
+  arcadeCrossing(avenues, edgeFrame(arcade[0], arcade[1]), edgeFrame(main[1], main[2]), [-75.07, 866.7], 3.92);
+  arcadeCrossing(avenues, edgeFrame(arcade[10], arcade[11]), edgeFrame(south[3], south[2]), [-81.1, 732.03], 5.22);
 }
 
 // The walk around the tower and the lower Plume Street row.

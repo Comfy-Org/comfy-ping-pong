@@ -298,7 +298,10 @@ export function hotelWalk(mass, { walks, downtown, borders, brick }, kerbs, road
   roadway.shape([[32.13, 836.15], ...turn]);
   brick.shape([...edge, [37, 899], [25.8, 850], [-8.6, 862.8], [-8, 866.6], [-79.3, 873]]);
   kerbs.ribbon(edge, 0.7, false);
-  for (const line of [west, main, turn, atlantic]) banks(mass, borders, line, 0, [-1]);
+  // Drop the lip opposite Selden Arcade. Keep the full gutter
+  // beneath the flush fan of stone on the hotel side of Main.
+  const before = [west[0], [-77.31, 866.7]], after = [[-72.83, 866.7], ...west.slice(1)];
+  for (const line of [before, after, main, turn, atlantic]) banks(mass, borders, line, 0, [-1]);
   for (const pts of [
     [[-78.65, 869.48], [-61, 869.24], [-43, 867.08], [-30, 864.4], [-5.6, 858], [22, 848.5]],
     [[29.27, 848.9], [47.8, 903.6], [51, 912.1]],
