@@ -4185,6 +4185,25 @@ test('sun trims skip hidden runs across gaps but stop at the last packed caster'
   stop();
 });
 
+test('shadow trims cross dense and gapped camera runs after an earlier slot moves', () => {
+  const row = new InstancedMesh(new BoxGeometry(), undefined, 30);
+  // The first run casts. The rest sit behind the light, with one gap
+  // inside the third run and a contiguous six-member final run.
+  for (let i = 0; i < row.count; i++) {
+    row.setMatrixAt(i, new Matrix4().makeTranslation(i === 0 || i === 17 ? 100 : 0, 0, i < 8 ? 0 : 12));
+  }
+  const update = staticInstances(row, null, true);
+  const shadow = new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(-2, 2, 2, -2, -2, 2));
+  const pass = { isSunDraw: () => true, sun: { getFrustum: () => shadow } };
+  const view = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 13));
+  update(view, shadow, at(0), pass);
+  assert.equal(row.count, 28);
+  row.onBeforeShadow();
+  assert.equal(row.count, 7);
+  row.onAfterShadow();
+  assert.equal(row.count, 28);
+});
+
 test('long instance shadow trims reuse the count until the light moves or the batch repacks', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);

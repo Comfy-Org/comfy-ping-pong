@@ -79,12 +79,17 @@ function shadowPrefix(shadow, count, slots, boxes, runs) {
     if (grouped && source < first && count >= minimum) {
       const run = Math.floor(source / RUN);
       first = run * RUN;
-      if (sourceAt(slots, count - minimum) >= first) {
+      const head = sourceAt(slots, count - minimum);
+      if (head >= first) {
         const miss = rejectingPlane(shadow, runs[run], hint);
         if (miss >= 0) {
           hint = miss;
           count -= minimum;
-          while (count && sourceAt(slots, count - 1) >= first) count--;
+          // Ordered IDs leave at most head - first earlier members. If
+          // the first ID is in its expected slot, none of them are missing.
+          const start = count - (head - first);
+          if (start === count || (start >= 0 && sourceAt(slots, start) === first)) count = start;
+          else while (count && sourceAt(slots, count - 1) >= first) count--;
           continue;
         }
       }
