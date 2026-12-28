@@ -52,7 +52,7 @@
 //
 // tests/missions.test.mjs is the part that needs no browser: the rules, the triggers, the privacy checks.
 import { launch, tally, arg, has, sleep, context as contextFor, URL, OUT, UA } from './env.mjs';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const only = arg('only', 'norfolk,stream,sf,phone,side,small,short,narrow,adapter').split(',');
@@ -351,8 +351,15 @@ function clean(b) {
  * times: as it is, with the list and the pin out of sight (the bare glass), and with only the pin's words and rule out
  * of sight. The last is the bare glass to the pixel (`same`) if the heading has no ground of its own and nothing of a
  * row shows through; the first isn't (`words`: the two can be told apart). Needs a heading held, with rows under it.
+ *
+ * Two pictures of the same glass aren't always the same picture: about one in forty, on a machine with much else to
+ * do, has a scatter of pixels one or two parts in 255 off in one colour, and it's as often the bare glass as the
+ * other (pictured forty times over, apart from this suite). A ground under the words, or a row through them, is there
+ * every time and by far more. So three pictures that disagree are taken again, up to three times (`tries`), and the
+ * strip is the bare glass if it's so to the pixel in any. With --shots, the last three that don't bear it out are
+ * kept (`as`: what to call them).
  */
-async function strip(page) {
+async function strip(page, as = 'list') {
   const at = await page.evaluate(() => {
     const list = document.querySelector('.mh-list'), l = list.getBoundingClientRect(), pin = __pin();
     return pin.shown ? { clip: { x: l.left, y: l.top, width: l.width, height: Math.floor(pin.foot) }, under: pin.under } : null;
@@ -365,12 +372,19 @@ async function strip(page) {
     await sleep(150);
     return page.screenshot({ clip: at.clip });
   };
-  const asIs = await shot('');
-  const bare = await shot('.mh-list, .mh-pin { visibility: hidden !important; }');
-  const unsaid = await shot('.mh-pin { color: transparent !important; background-image: none !important; }');
+  let asIs, bare, unsaid, same = false, words = false, tries = 0;
+  while (tries < 3 && !(same && words)) {
+    tries++;
+    asIs = await shot('');
+    bare = await shot('.mh-list, .mh-pin { visibility: hidden !important; }');
+    unsaid = await shot('.mh-pin { color: transparent !important; background-image: none !important; }');
+    same = unsaid.equals(bare);
+    words = !asIs.equals(bare);
+  }
   await style.evaluate((s) => s.remove());
   await sleep(150);
-  return { held: true, under: at.under, same: unsaid.equals(bare), words: !asIs.equals(bare), bytes: [asIs.length, bare.length, unsaid.length] };
+  if (SHOTS && !(same && words)) for (const [name, png] of [['as-it-is', asIs], ['bare', bare], ['unsaid', unsaid]]) writeFileSync(path.join(OUT, `missions-${as}-strip-${name}.png`), png);
+  return { held: true, under: at.under, same, words, tries, bytes: [asIs.length, bare.length, unsaid.length] };
 }
 /**
  * The open list's headings as the way about it. A press (`press(x, y)`: a real click, or a real tap) on a part's heading
@@ -2840,7 +2854,7 @@ async function thumbs(tag, kind, held, { under = false, meets = false, two = 'be
       // To the eye, where one is held: its strip with the words out of sight is the bare glass, to the pixel. (What's
       // behind the glass is the street, which isn't one colour: the strip is as light or as dark as the street behind it.)
       if (pin.shown) {
-        const glass = await strip(page);
+        const glass = await strip(page, tag);
         check(`[${tag}] pictured on a ground of bands and colours, the held heading’s strip with its words out of sight is the bare glass, pixel for pixel: no ground of its own, and nothing of the row under it`, glass.held && glass.same && glass.words, JSON.stringify(glass));
       }
       // And under a thumb, which is drawn many times between two turns of the page's own work: with that held back
