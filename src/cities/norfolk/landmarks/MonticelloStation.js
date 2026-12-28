@@ -1,4 +1,4 @@
-import { CircleGeometry, CylinderGeometry, InstancedMesh, Matrix4, PlaneGeometry } from 'three';
+import { CircleGeometry, Color, CylinderGeometry, InstancedMesh, LatheGeometry, Matrix4, PlaneGeometry, Vector2 } from 'three';
 import { FRONTAGE, flagColors, parkingConcrete } from '../materials.js';
 import { casting } from '../props/Casting.js';
 import { STREET } from './Podium.js';
@@ -85,8 +85,37 @@ export function boardingSurface(at, first, last, run, rise, half) {
   return panels;
 }
 
-// Frame a round louvred vent under the rake. The projecting bands
-// follow the standing seams back to the two folded eaves.
+// Turn the casing back into the opening. Bake the three courses into
+// the same vertex-colour batch as the shelter on both approaches.
+function gableVent(mass, f, y) {
+  const [x, z] = f.point(0), [u, v] = f.point(0, 1);
+  const course = (tone, profile) => {
+    const rim = new LatheGeometry(profile.map(([r, d]) => new Vector2(r, d)), 40);
+    rim.rotateX(Math.PI / 2).rotateY(Math.atan2(u - x, v - z)).translate(x, y, z);
+    const { position: p, normal: n } = rim.attributes, color = new Color(tone);
+    for (const i of rim.index.array) {
+      mass._corner(p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getY(i), n.getZ(i), color);
+    }
+  };
+  course(cornice, [[0.317, 0], [0.317, 0.045], [0.304, 0.064], [0.284, 0.064]]);
+  course(lintel, [[0.284, 0.064], [0.29, 0.102], [0.282, 0.128], [0.263, 0.138],
+    [0.237, 0.138], [0.219, 0.125], [0.214, 0.105]]);
+  course(slate, [[0.214, 0.105], [0.214, 0.017]]);
+  roundel(mass, f, 0, y, 0.238, 0.02, recess, 28);
+
+  // Cut both edges of each sloping blade to the chord at its height.
+  // A short folded lip catches the light inside the dark inner reveal.
+  const chord = h => Math.sqrt(0.221 ** 2 - h ** 2);
+  for (let i = -2; i <= 2; i++) {
+    const low = i * 0.079 - 0.023, high = low + 0.046;
+    const a = chord(low), b = chord(high);
+    mass.loft(f.rect(-a, a, 0.098, 0.078), f.rect(-b, b, 0.045, 0.025),
+      y + low, y + high, patina, { cap: true, soffit: true });
+    f.band(-a, a, y + low - 0.01, y + low + 0.004, 0.099, patina, 0.079);
+  }
+}
+
+// The projecting bands follow the standing seams to the folded eaves.
 function pediment(mass, f, h) {
   const { band } = f;
   band(-1.91, 1.91, h + 3.716, h + 3.785, 0.21, silver, 0.14);
@@ -99,14 +128,7 @@ function pediment(mass, f, h) {
       band(x - 0.011, x + 0.011, h + 3.89, h + 4.7 - Math.abs(x) * 0.55, 0.017, cornice);
     }
   }
-  const y = h + 4.224;
-  roundel(mass, f, 0, y, 0.31, 0.068, cornice, 20);
-  roundel(mass, f, 0, y, 0.278, 0.104, lintel, 20);
-  roundel(mass, f, 0, y, 0.223, 0.115, recess, 20);
-  for (let i = -2; i <= 2; i++) {
-    const w = Math.sqrt(0.218 ** 2 - (i * 0.078) ** 2);
-    band(-w, w, y + i * 0.078 - 0.019, y + i * 0.078 + 0.019, 0.151, patina, 0.108);
-  }
+  gableVent(mass, f, h + 4.224);
 }
 
 // Pendant lights flank the aisle. Turn the rounded diffuser, its
@@ -148,6 +170,55 @@ function jacket(mass, at, box, x, z, rise) {
   bevel(0.144, 0.18, 3.01, 3.09);
 }
 
+// A folded gutter follows the skew of the island. Carry the lower
+// fold into the two hopper heads and terminate the lip at each gable.
+function drainage(mass, at, box, start, end, rise, sign) {
+  const length = end - start + 1.32, mid = (start + end) / 2;
+  const section = (x, z, w, d) => {
+    const a = sign * x - w / 2, b = a + w;
+    return [at(a, z - d / 2), at(b, z - d / 2), at(b, z + d / 2), at(a, z + d / 2)];
+  };
+  mass.loft(section(1.85, mid, 0.144, length), section(1.87, mid, 0.222, length),
+    rise + 3.635, rise + 3.765, patina, { cap: true, soffit: true });
+  // The long lip needs the shear at both ends, just like the trough.
+  const lip = section(1.971, mid, 0.044, length);
+  mass.loft(lip, lip, rise + 3.749, rise + 3.801, silver, { cap: true, soffit: true });
+  for (let i = 0; i <= 8; i++) {
+    const z = start + i * (end - start) / 8;
+    box(sign * 1.875, z, 0.2, 0.048, 3.614, 0.025, slate);
+    mass.loft(section(1.924, z, 0.028, 0.048), section(1.984, z, 0.028, 0.048),
+      rise + 3.632, rise + 3.768, slate);
+  }
+  for (const z of [start, end]) {
+    const cap = z + (z === start ? -0.66 : 0.66);
+    mass.loft(section(1.85, cap, 0.151, 0.025), section(1.876, cap, 0.239, 0.025),
+      rise + 3.632, rise + 3.805, patina, { cap: true, soffit: true });
+    mass.loft(section(1.851, z, 0.114, 0.122), section(1.855, z, 0.21, 0.248),
+      rise + 3.48, rise + 3.647, patina, { soffit: true });
+    box(sign * 1.855, z, 0.215, 0.253, 3.584, 0.036, silver);
+
+    // Offset the pipe under the capital, then turn the shoe into the
+    // column base. The collars stay inside the existing post clearance.
+    const ring = (x, r) => Array.from({ length: 10 }, (_, i) => {
+      const a = i * Math.PI / 5;
+      return at(sign * x + r * Math.cos(a), z + r * Math.sin(a));
+    });
+    let lower = ring(1.49, 0.035), y = 0.295;
+    for (const [h, x] of [[0.387, 1.535], [0.431, 1.541], [2.895, 1.541],
+      [2.963, 1.562], [3.292, 1.83], [3.36, 1.851], [3.49, 1.851]]) {
+      const upper = ring(x, 0.035);
+      mass.loft(lower, upper, rise + y, rise + h, patina);
+      lower = upper;
+      y = h;
+    }
+    for (const [x, y] of [[1.541, 0.465], [1.541, 1.67], [1.541, 2.58], [1.851, 3.41]]) {
+      const collar = ring(x, 0.041);
+      mass.loft(collar, collar, rise + y, rise + y + 0.044, silver, { cap: true, soffit: true });
+      if (x === 1.541) box(sign * 1.512, z, 0.038, 0.122, y + 0.004, 0.036, slate);
+    }
+  }
+}
+
 export function shelterTrim(mass, at, start, end, rise) {
   const across = z => face(mass, at(0, z), at(1, z));
   pediment(mass, across(start - 0.47), rise);
@@ -178,18 +249,8 @@ export function shelterTrim(mass, at, start, end, rise) {
     }
   }
   for (const sign of [-1, 1]) {
-    const x = sign * 1.36, z = (start + end) / 2;
-    box(sign * 1.85, z, 0.16, end - start + 1.31, 3.639, 0.083, patina);
-    box(sign * 1.913, z, 0.061, end - start + 1.32, 3.718, 0.093, silver);
-    // Feed the eaves into the outside faces of the end columns.
-    // The shoes and straps fit within the width of the plinth.
-    for (const t of [start, end]) {
-      const pipe = x + sign * 0.184;
-      box(pipe, t, 0.063, 0.085, 0.45, 2.69, patina);
-      for (const y of [0.59, 1.67, 2.58]) box(pipe, t, 0.072, 0.118, y, 0.045, silver);
-      bar(mass, across(t), pipe, rise + 3.09, sign * 1.85, rise + 3.64, 0.089, 0.044, patina);
-      box(sign * 1.85, t, 0.182, 0.218, 3.554, 0.13, patina);
-    }
+    const x = sign * 1.36;
+    drainage(mass, at, box, start, end, rise, sign);
     // Set the glazing beads and clamps out from the actual clear
     // openings. The end posts take up more room than the mullions.
     const a = start + (sign < 0 ? 1 : 2) * pitch;
