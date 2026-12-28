@@ -8,6 +8,7 @@ import { parishHall } from './ParishHall.js';
 import { granbyTazewell } from './GranbyTazewell.js';
 import { northFronts, wellsTheatre } from './NorthFronts.js';
 import { stoneShell } from './TazewellEntry.js';
+import { paintedShell } from './TazewellPair.js';
 import { distantFront } from './Frontage.js';
 import { around, brickFace, face } from './StreetFront.js';
 import { roofSheets } from './parts.js';
@@ -114,13 +115,14 @@ export function northEdge(mass, bricks, decks, b, glass) {
   const masonryWall = [red, clay, brown, buff, ...brick].includes(tone);
 
   if (id === 407402144) civicShell(mass, bricks, ring, eaves, tone);
+  else if (id === 408624581) paintedShell(mass, bricks, ring, eaves, tone);
   else if (id === 408624582) stoneShell(mass, bricks, ring, eaves, brown);
   else mass.block(ring, { top: eaves, tone, roof: roofs[1] });
   ring.forEach((a, i) => {
     const next = ring[(i + 1) % ring.length];
     if (Math.hypot(next[0] - a[0], next[1] - a[1]) < 0.1) return;
     if (id === 407402144 && i === 2) return; // Recessed frontage in civicShell.
-    if (id === 408624581 && i === 2) return brickFace(bricks, a, next, eaves, FRONTAGE.paint[3]);
+    if (id === 408624581 && i === 2) return; // Arched openings in paintedShell.
     if (id === 408624582 && i === 3) return; // Recesses in stoneShell.
     if (masonryWall) brickFace(bricks, a, next, eaves, tone);
     const foot = masonryWall ? stone : brown;
