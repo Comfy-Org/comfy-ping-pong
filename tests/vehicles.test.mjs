@@ -1894,9 +1894,11 @@ test('a bus’s roof units are fairings with a grille in the top of each at ever
 
 // (The faces looked at here are the ones that stay flat when the body is bent: those that look ahead, behind, up or down,
 // and the sides of a box truck's box, which is left square. The sides of a bus, and of a truck's cab, are bent with the body:
-// the two tests after this one are about the places where two colours were together on those.)
-test('on a bus or a box truck no two colours share a flat face: there they would flicker', () => {
-  for (const kind of ['bus', 'boxTruck']) for (const level of [0, 1, 2]) {
+// the two tests after this one are about the places where two colours were together on those. A van's nose and tail are
+// bent as well, so on a van it is the faces that look up or down: its floor and the belly under it, its cab's deck and
+// the foot of the partition that stands there.)
+test('on a bus, a box truck or a van no two colours share a flat face: there they would flicker', () => {
+  for (const kind of ['bus', 'boxTruck', 'van']) for (const level of [0, 1, 2]) {
     const car = makeCar(0, { kind });
     car.obj.updateMatrixWorld(true);
     const home = car.obj.matrixWorld.clone().invert(), axes = ['x', 'y', 'z'], step = 0.01;
@@ -1920,7 +1922,8 @@ test('on a bus or a box truck no two colours share a flat face: there they would
         planes.get(key).push({ tone, p, q, corners: v.map((c) => [c[p], c[q]]) });
       }
     }
-    assert.ok(planes.size > 100, `${kind}, level ${level}: ${planes.size} planes`);
+    // (That the search found the vehicle's flat faces at all. A van has fewer than the other two, and from far off 33.)
+    assert.ok(planes.size > (kind === 'van' ? 25 : 100), `${kind}, level ${level}: ${planes.size} planes`);
     for (const [key, faces] of planes) {
       if (new Set(faces.map((face) => face.tone)).size < 2) continue;
       // Which face covers the middle of each square centimetre of the plane: no square is under two colours.

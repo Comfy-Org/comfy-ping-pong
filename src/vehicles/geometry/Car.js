@@ -376,9 +376,12 @@ export function buildCar(k, curbSedan = false, level = 0) {
     fine.push(tint(steering, '#24282a'));
   } else {
     if (k.van) {
-      // Its cab's deck, and the partition between the cab and the load behind it.
-      trim.push(block(gw * 0.97, 0.012, cowl - deckZ - 0.06, 0, k.belt + 0.006, (cowl + deckZ) / 2, cabinTones(k).lining));
-      trim.push(block(gw * 0.97, H - 0.12 - k.belt, 0.02, 0, (k.belt + H - 0.12) / 2, deckZ + 0.045, '#34373a'));
+      // Its cab's deck, and the partition between the cab and the load behind it. (The partition
+      // stands on the deck. It stood where the deck does, through it, and the feet of the two
+      // were two colours in one plane.)
+      const deck = k.belt + 0.012;
+      trim.push(block(gw * 0.97, deck - k.belt, cowl - deckZ - 0.06, 0, (k.belt + deck) / 2, (cowl + deckZ) / 2, cabinTones(k).lining));
+      trim.push(block(gw * 0.97, H - 0.12 - deck, 0.02, 0, (deck + H - 0.12) / 2, deckZ + 0.045, '#34373a'));
     }
     furnish(k, { cowl, gw, belt: k.belt, floor: cabinFloor, rows, ceiling, mirror: edges[0].point(0, 0.85, 0.08) }, { trim, fine, rough });
   }
@@ -409,7 +412,11 @@ export function buildCar(k, curbSedan = false, level = 0) {
   // pickup rides on a beam axle, which hangs below it.)
   const beam = k.pickup || k.van;
   const belly = beam ? k.clr : Math.max(0.11, k.clr - 0.1), roof = k.clr + (beam ? 0.1 : 0.07);
-  (far ? bulk : trim).push(tint(prism([[B + 0.26, roof], [B + 0.3, k.clr], [B + 0.8, belly], [F - 0.85, belly], [F - 0.3, k.clr], [F - 0.26, roof]], inner * 2), '#0d0d0e'));
+  // (A van's body is closed underneath, by a flat floor at that height. So what is drawn of its
+  // belly hangs two centimetres under the floor, from end to end: level with it, the two were
+  // two colours in one plane for the length of the van.)
+  const hang = k.van ? 0.02 : 0;
+  (far ? bulk : trim).push(tint(prism([[B + 0.26, roof], [B + 0.3, k.clr - hang], [B + 0.8, belly - hang], [F - 0.85, belly - hang], [F - 0.3, k.clr - hang], [F - 0.26, roof]], inner * 2), '#0d0d0e'));
   trim.push(...archLiners(k, [zf, zr], W - 0.12));
   // The trays that close the nose and the tail from below, behind each bumper.
   trim.push(undertray(W * 0.86, 0.6, k.clr + 0.006, F - 0.45, '#0d0d0e'), undertray(W * 0.86, 0.5, k.clr + 0.006, B + 0.4, '#0d0d0e'));
