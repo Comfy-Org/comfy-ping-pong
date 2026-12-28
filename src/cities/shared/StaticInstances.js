@@ -79,10 +79,12 @@ function shadowPrefix(shadow, count, slots, boxes, runs) {
     if (grouped && source < first && count >= minimum) {
       const run = Math.floor(source / RUN);
       first = run * RUN;
-      // IDs strictly increase. If this slot still has its original ID,
-      // every earlier slot does too, even after trimming a gapped tail.
+      // Strictly increasing IDs put an upper bound on the probe's ID.
+      // It's exact for an intact prefix. If even that bound falls before
+      // the run, there can't be enough packed members to test it as a group.
       const original = source === count - 1;
-      const head = original ? count - minimum : sourceAt(slots, count - minimum);
+      const latestHead = source - minimum + 1;
+      const head = original || latestHead < first ? latestHead : sourceAt(slots, count - minimum);
       if (head >= first) {
         const miss = rejectingPlane(shadow, runs[run], hint);
         if (miss >= 0) {

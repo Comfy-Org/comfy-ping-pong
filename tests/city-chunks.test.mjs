@@ -4200,25 +4200,25 @@ test('sun trims skip hidden runs across gaps but stop at the last packed caster'
 
 test('shadow trims cross gapped tails with both shifted and original camera prefixes', () => {
   const row = new InstancedMesh(new BoxGeometry(), undefined, 30);
-  // The last caster is in the first run. The third run has a gap
-  // and the final run has six contiguous members.
+  // The last caster is in the first run. The third run has a gap.
+  // Spread the final six members along X to cross the four-slot cutoff.
   for (let i = 0; i < row.count; i++) {
-    const x = i === 0 ? 50 : i === 17 ? 100 : 0;
+    const x = i === 0 ? 50 : i === 17 ? 100 : Math.max(0, i - 24);
     row.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, i < 8 ? 0 : 12));
   }
   const update = staticInstances(row, null, true);
   const shadow = new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(-2, 2, 2, -2, -2, 2));
   const pass = { isSunDraw: () => true, sun: { getFrustum: () => shadow } };
   const view = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 13));
-  for (const right of [1, 51, 1]) {
+  for (const [right, prefix, tail] of [[2, 7, 3], [3, 7, 4], [51, 8, 6], [5, 7, 6], [0, 7, 1]]) {
     view.max.x = right;
-    const prefix = right === 51 ? 8 : 7;
+    const total = prefix + 8 + 7 + tail;
     update(view, shadow, at(0), pass);
-    assert.equal(row.count, prefix + 21);
+    assert.equal(row.count, total);
     row.onBeforeShadow();
     assert.equal(row.count, prefix);
     row.onAfterShadow();
-    assert.equal(row.count, prefix + 21);
+    assert.equal(row.count, total);
   }
 });
 
