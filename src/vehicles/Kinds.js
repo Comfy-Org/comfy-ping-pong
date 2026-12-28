@@ -211,10 +211,9 @@ export const HANDLE_CUP = { half: [0.115, 0.05], drop: 0.008, depth: 0.014, flus
  * truck, the curb wagon): the stations (z) of their middles, how high those are, and the hollow
  * behind each (`cup`: how high its middle is, half its length and height, its depth). The model
  * puts a pull at each (geometry/Car.js) and the paint shades the hollows (Finishes.js). Each is
- * on its own door with room for its hollow, by the edge the door opens at (a van's cab door has
- * its where it was, half way along). A door that slides opens at its leading edge, so its pull
- * is there, across the post from the front door's: a car's rear door that slides, and a van's
- * load door.
+ * on its own door with room for its hollow, by the edge the door opens at: a hung door's is its
+ * trailing edge. A door that slides opens at its leading edge, so its pull is there, across the
+ * post from the front door's: a car's rear door that slides, and a van's load door.
  */
 export function doorHandles(k) {
   const doors = doorLines(k);
@@ -222,9 +221,8 @@ export function doorHandles(k) {
   const half = k.L / 2, { pillar } = doors, y = k.belt - 0.09;
   const cup = { y: y - HANDLE_CUP.drop, half: HANDLE_CUP.half, depth: k.autonomous ? HANDLE_CUP.flush : HANDLE_CUP.depth };
   if (k.workRack) return { at: [half - k.deckZ + 0.22], y, cup };
-  if (k.van) return { at: [half - k.cowl - 0.55, pillar - 0.22], y, cup };
   if (k.doors === 2) return { at: [pillar + 0.22], y, cup };
-  if (k.slider) return { at: [pillar + 0.22, pillar - 0.22], y, cup };
+  if (k.slider || k.van) return { at: [pillar + 0.22, pillar - 0.22], y, cup };
   // The rear door's: under the end of its glass where that ends at a post of its own. Else its
   // trailing edge leans back on its way up, and the pull is ahead of where that edge is at the
   // pull's own height (as the paint draws it), though no further back than a long door's would be.

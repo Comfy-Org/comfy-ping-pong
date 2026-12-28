@@ -1315,10 +1315,10 @@ test('each door has a pull, ahead of the edge it opens at, and the hollow behind
         const trailing = i ? doors.rear - doors.sweep * smooth(foot, k.belt, y) : doors.pillar, leading = i ? doors.pillar : doors.front;
         assert.ok(z - long > trailing + 0.04 && z + long < leading - 0.04, `${kind}: the hollow at ${z.toFixed(2)} is on a door from ${trailing.toFixed(2)} to ${leading.toFixed(2)} at ${y.toFixed(2)} up`);
         // Nearer the edge the door opens at than the one it hangs by: its trailing edge, or
-        // the leading edge of one that slides back, as a van's load door does. (The pull of
-        // a van's cab door is where it was, mid-door.)
+        // the leading edge of one that slides back, as a van's load door does. (No kind is
+        // let off: a van's cab door had its pull half way along.)
         const opens = i && (k.slider || k.van) ? leading - z : z - trailing;
-        assert.ok((k.van && !i) || opens < Math.abs(leading - trailing) / 2, `${kind}: the pull at ${z.toFixed(2)} is ${opens.toFixed(2)} from the edge its door opens at`);
+        assert.ok(opens < Math.abs(leading - trailing) / 2, `${kind}: the pull at ${z.toFixed(2)} is ${opens.toFixed(2)} from the edge its door opens at`);
       }
       // On the flat of the body, where the ends have not begun to round: where the model
       // builds it is where the paint finds it.
@@ -1340,15 +1340,20 @@ test('each door has a pull, ahead of the edge it opens at, and the hollow behind
     assert.deepEqual(doorHandles(k).at, [pillar + 0.22, quarter == null ? pillar - 0.75 : quarter + 0.2], kind);
   }
   // A door that slides is pulled back by its leading edge: its pull is across the post from the front door's.
-  for (const kind of CAR_KINDS.filter((name) => KINDS[name].slider)) {
+  // A van's load door slides as well, and its cab door's pull is by the post like any front door's, not half way along.
+  assert.deepEqual(CAR_KINDS.filter((name) => KINDS[name].slider || KINDS[name].van), ['van', 'minivan']);
+  for (const kind of CAR_KINDS.filter((name) => KINDS[name].slider || KINDS[name].van)) {
     const { pillar } = doorLines(KINDS[kind]);
     assert.deepEqual(doorHandles(KINDS[kind]).at, [pillar + 0.22, pillar - 0.22], kind);
   }
-  // A van's load door slides as well, and has a pull of its own as far behind the post; the cab door's is where it was.
+  // Every front door's pull is as far ahead of its post as that. (A work pickup's is placed from the end of its cab.)
+  for (const kind of CAR_KINDS) {
+    const k = KINDS[kind], pulls = doorHandles(k);
+    if (pulls && !k.workRack) assert.ok(Math.abs(pulls.at[0] - doorLines(k).pillar - 0.22) < 1e-9, `${kind}: its front pull is at ${pulls.at[0].toFixed(3)}, its post at ${doorLines(k).pillar.toFixed(3)}`);
+  }
   for (const kind of CAR_KINDS.filter((name) => KINDS[name].van)) {
-    const k = KINDS[kind], { pillar, rear } = doorLines(k), pulls = doorHandles(k);
-    assert.deepEqual(pulls.at, [k.L / 2 - k.cowl - 0.55, pillar - 0.22], kind);
-    // It is on the door, under the track that door slides back along, and level with the cab's.
+    const k = KINDS[kind], { rear } = doorLines(k), pulls = doorHandles(k);
+    // The pull of a van's load door is on that door, under the track it slides back along, and level with the cab's.
     const track = slideTrack(k);
     assert.ok(pulls.at[1] - pulls.cup.half[0] > rear + 0.5 && pulls.cup.y + pulls.cup.half[1] < track.y - track.half - 0.1 && pulls.at[1] > track.from + 0.5, `${kind}: its load door’s pull is at ${pulls.at[1].toFixed(2)}, ${pulls.y.toFixed(2)}`);
   }
