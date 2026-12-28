@@ -91,6 +91,12 @@ function theatreAprons(avenues, walkEdge) {
 
 export function greenPaths(paths, avenues, shadows) {
   monticelloAprons(paths, avenues);
+  // Carry the scored path down the east side of the Green. Trim both
+  // ends to the transverse stone landings, including the skew at the drive.
+  const { pts: [garage, bend], width: clear } = paths.find(p => p.id === 407973527);
+  const link = edgeFrame(bend, garage);
+  panels(avenues.downtown, [link.point(clear / 2), link.point(link.length - 0.93)], clear);
+  avenues.downtown.at(-1).endCut = (garage[0] - bend[0]) / (garage[1] - bend[1]);
   // Measure the two openings along the inside edge of the same
   // sidewalk. Positive distance runs west, toward Monticello.
   const { pts: [east, west], width } = paths.find(p => p.id === 834254656);
@@ -698,58 +704,62 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders }, kerb
   const turn = 317.81;
   const sections = [274.96, 283.61, 296, ...Array.from({ length: 15 }, (_, i) => 303 + i),
     ...Array.from({ length: 11 }, (_, i) => turn + i * (end - turn) / 10)];
+  // Hold the west lip outside the full-width walk until the drop.
+  // End each lane on its own jamb, including the skew of the opening.
   const edge = (side, d) => sections.map(z => {
-    const lip = side < 0 ? 13.25 - 0.11 * ease(z, 304, 316) - 1.77 * ease(z, turn, end) :
-      21.95 + 1.38 * ease(z, 303, 318);
-    const x = lip + side * d;
-    return z === end ? gate.point(9.45 + x - axis) : [x, z];
+    const throat = side < 0 ? 13.25 + 0.08 * ease(z, 304, 316) :
+      21.95 + 1.38 * ease(z, 303, turn);
+    const lip = throat + (axis + side * 5.99 - throat) * ease(z, turn, end);
+    return z === end ? gate.point(9.45 + side * (5.99 + d)) : [lip + side * d, z];
   });
   const drive = d => [...edge(1, d), ...edge(-1, d).reverse()];
   kerbs.shape(drive(0.36));
   roadway.shape(drive(0));
   // Start flush at the approach, then lift the divider to the
   // island under the arch. Keep both painted lines outside its toe.
-  const split = side => sections.slice(1).map(z => {
+  const split = (side, run) => run.map(z => {
     const t = ease(z, 306, 318);
     if (z === end) return gate.point(9.45 + side * 0.7);
     return [17.6 + (axis - 17.6) * t + side * (0.14 + 0.56 * t), z];
   });
-  const divider = side => split(side).filter(([, z]) => z >= 306);
-  const right = divider(1), left = divider(-1);
+  // The island straightens before the tight turn into the jambs.
+  const island = [...sections.filter(z => z >= 306 && z <= turn), end];
+  const right = split(1, island), left = split(-1, island);
   walks.shape([...right, ...left.slice().reverse()]);
-  // Shorten the top of the first stone to ramp the nose up smoothly.
+  // Follow the taper all the way to the arch. A bevel on each
+  // shoulder meets the level top of the island inside the tunnel.
   const lip = (i, inset) => [[left[i][0] + inset, left[i][1]], [right[i][0] - inset, right[i][1]]];
-  // Find the joints on the centreline. At the wall the two curb
-  // ends have different z coordinates because of the skew.
-  const station = z => sections.indexOf(z) - sections.indexOf(306);
-  for (const [a, b] of [[308, 312], [312, 314], [314, 316], [316, turn], [turn, end]]) {
-    const start = station(a), cap = a === 308 ? station(311) : start, i = station(b);
-    const bed = [...lip(start, 0.02), ...lip(i, 0.02).reverse()];
-    const top = [...lip(cap, 0.06), ...lip(i, 0.06).reverse()];
-    mass.loft(bed, top, 0, 0.19, FRONTAGE.cornice, { cap: true });
+  const nose = island.indexOf(308);
+  for (let i = nose; i < left.length - 1; i++) {
+    const section = d => [...lip(i, d), ...lip(i + 1, d).reverse()];
+    const bed = section(0.02), cap = section(0.05);
+    if (i === nose) {
+      // Set the first cap back so the stone rises out of the paint.
+      for (const p of cap.slice(0, 2)) p[1] += 0.84;
+      mass.loft(bed, cap, 0, 0.19, FRONTAGE.cornice, { cap: true });
+    } else {
+      mass.loft(bed, bed, 0, 0.15, FRONTAGE.cornice);
+      mass.loft(bed, cap, 0.15, 0.19, FRONTAGE.lintel, { cap: true });
+    }
   }
   for (const side of [-1, 1]) {
-    const arc = r => Array.from({ length: 13 }, (_, i) => {
-      const t = Math.PI * i / 24;
+    // Use concentric stations for the asphalt, lowered stone and
+    // channel. Stop short of the crossing on the north tangent.
+    const bend = Array.from({ length: 13 }, (_, i) => d => {
+      const t = i * Math.PI / 24, r = 4.86 - d;
       return [17.6 + side * (9.21 - r * Math.cos(t)), 283.61 - r * Math.sin(t)];
     });
-    for (const [layer, r] of [[kerbs, 4.4], [roadway, 4.86]]) {
-      layer.shape([[17.6 + side * 4.1, 278.45], ...arc(r)]);
+    for (const [layer, d] of [[kerbs, 0.36], [roadway, 0]]) {
+      layer.shape([[17.6 + side * 4.1, 278.72], ...bend.map(at => at(d))]);
     }
-    const radius = arc(4.86).slice(0, 4).reverse();
-    const run = edge(side, 0);
-    // Ease the west kerb into the level apron before the lane fans
-    // out across the end of the walk. Leave the east return open too.
-    const line = [...radius, ...run.filter(([, z]) => z >= 296 && z <= (side < 0 ? 316 : 317))];
-    courtRim(line, -side, kerbs, mass, borders);
-    // Fit flush granite channels inside both curb returns. Stop at
-    // the pedestrian cut and carry the paint on into the tunnel.
-    const gutter = run.filter(([, z]) => z >= 283.61 && z <= (side < 0 ? 316 : 317));
-    terraceChannel(walks, gutter.map(([x, z]) => d => [x + side * d, z]));
-    const stripe = edge(side, -0.48).slice(1);
-    stripe[stripe.length - 1] = gate.point(9.45 + side * 5.58);
+    const run = edge(side, 0).filter(([, z]) => z > 283.61 && z <= 316);
+    const stations = [...bend.slice(0, 3).reverse(), ...run.map(([x, z]) => d => [x + side * d, z])];
+    sidewalkCurb(mass, stations, 0.31);
+    borders.push({ stations, width: 0.31 });
+    terraceChannel(walks, stations);
+    const stripe = edge(side, -0.41).slice(1);
     white.ribbon(stripe, 0.13, false);
-    yellow.ribbon(split(side).map(([x, z]) => [x + side * 0.07, z]), 0.13, false);
+    yellow.ribbon(split(side, sections.slice(1)).map(([x, z]) => [x + side * 0.07, z]), 0.13, false);
   }
   white.ribbon([[13.7, 282.95], [17.4, 282.95]], 0.43, false);
   // Brick at the garage entry and a lawn between the approach and
