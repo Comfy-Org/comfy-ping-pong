@@ -44,12 +44,17 @@ function hood({ panel, band }, l, r, depth) {
   band(l, r, 3.19, 3.86, depth, t.lintel);
   band(l, r, 3.86, 3.93, depth + 0.035, t.paint[0]);
   const n = Math.ceil((r - l) / 3.8);
+  // The joints in the concrete face continue across the soffit.
+  // A recessed strip runs behind the lip, outside the light housings.
+  band(l, r, 3.068, 3.09, depth - 0.137, t.slate, depth - 0.193);
   for (let j = 0; j < n; j++) {
     const x = l + (r - l) * (j + 0.5) / n;
     const light = depth * 0.63;
     band(x - 0.16, x + 0.16, 3.055, 3.09, light + 0.16, t.slate, light - 0.16);
     band(x - 0.12, x + 0.12, 3.04, 3.055, light + 0.12, t.shop, light - 0.12);
     panel(x - 0.012, x + 0.012, 3.19, 3.86, t.precast, depth + 0.009);
+    band(x - 0.016, x + 0.016, 3.078, 3.09, light - 0.16, t.slate, 0.24);
+    band(x - 0.016, x + 0.016, 3.078, 3.09, depth - 0.193, t.slate, light + 0.16);
   }
 }
 
@@ -63,8 +68,25 @@ function storefront(glass, f, l, r, entrance = false) {
     band(x - 0.034, x + 0.034, entrance ? 0.06 : 0.37, 3.09, 0.121, t.slate);
   }
   panel(l, r, 2.35, 2.43, t.slate, 0.129);
-  if (entrance) doors(f, (l + r) / 2, pitch, t.slate, 2.35);
-  else band(l, r, 0.23, 0.37, 0.163, t.precast);
+  if (!entrance) {
+    band(l, r, 0.23, 0.37, 0.163, t.precast);
+    return;
+  }
+  const x = (l + r) / 2;
+  doors(f, x, pitch, t.slate, 2.35);
+  // Full-height sidelights flank the entrance and the glazed link.
+  // Carry the rails through both, leaving the pulls proud of the glass.
+  for (const s of [-1, 1]) {
+    const u = x + s * pitch * 1.5, leaf = x + s * pitch / 2;
+    const a = u - pitch / 2, b = u + pitch / 2;
+    band(a, b, 0.06, 0.286, 0.139, t.slate);
+    panel(a + 0.074, b - 0.074, 0.115, 0.236, t.recess, 0.15);
+    band(a, b, 0.962, 1.033, 0.131, t.slate);
+    band(leaf - pitch * 0.446, leaf + pitch * 0.446, 0.962, 1.033, 0.126, t.slate);
+    panel(leaf - pitch * 0.43, leaf + pitch * 0.43, 0.107, 0.274, t.silver, 0.13);
+    const end = x + s * (pitch * 2 - 0.046);
+    band(end - 0.047, end + 0.047, 0.06, 3.09, 0.148, t.tires);
+  }
 }
 
 // Edges run from the short north return around the street front
@@ -95,6 +117,8 @@ export function originalStudio(mass, glass, bricks, f, i, h) {
     storefront(glass, f, 0.42, 6.18);
     storefront(glass, f, 6.56, 10.56, true);
     band(10.56, 16.79, 0.1, 3.09, 0.16, t.paint[0]);
+    band(10.56, 16.79, 0.04, 0.193, 0.175, t.slate);
+    band(10.56, 16.79, 2.987, 3.09, 0.219, t.precast);
     for (let j = 1; j < 8; j++) {
       const x = 10.56 + j * 6.23 / 8;
       panel(x - 0.012, x + 0.012, 0.1, 3.09, t.precast, 0.172);
@@ -148,6 +172,15 @@ export function gardenTower(mass, bricks, glass, garden, side, top) {
     storefront(glass, f, x - 2.16, x + 2.16);
     band(x - 2.41, x + 2.41, 3.09, 3.26, 0.82, t.slate);
     band(x - 2.44, x + 2.44, 3.26, 3.32, 0.85, t.silver);
+    // The short sun hoods return around the garden corner. Keep the
+    // outriggers on the brick jambs and the sill above them continuous.
+    for (const sign of [-1, 1]) {
+      const u = x + sign * 1.94;
+      const stay = d => f.rect(u - 0.025, u + 0.025, d, d - 0.056);
+      mass.loft(stay(0.769), stay(0.12), 3.32, 3.92, t.slate);
+      band(u - 0.075, u + 0.075, 3.842, 4.001, 0.136, t.silver);
+      band(u - 0.057, u + 0.057, 3.032, 3.09, 0.813, t.slate);
+    }
     lights(glass, f, x - 1.42, x + 1.42, 4.24, 7.08, 2, t.tires, 2);
     band(x - 1.53, x + 1.53, 4.13, 4.24, 0.34, t.slate);
     band(x - 1.53, x + 1.53, 7.08, 7.19, 0.34, t.slate);

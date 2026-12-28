@@ -2,6 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { around, balcony, canopy, lights, sash, windowBay } from './StreetFront.js';
 import { yorkBase, yorkCanopy, yorkWindow } from './BelmontTrim.js';
 import { llewellynBay } from './BoulevardShops.js';
+import { parkAwning, shopDoor, shopLight, shopSash } from './FarragutShops.js';
 import { dukeCourt, dukeReturn, fusionFront, fusionLevels } from './Fusion.js';
 import { belmontBay, deckGuard, dukeBay, dukeRoof } from './WestApartments.js';
 import { hallPorch, hallWindow, studioBay, studioFrame, studioScreen } from './WestCivic.js';
@@ -233,6 +234,11 @@ function recreation(mass, glass, f, front, edge) {
 function workshop(mass, glass, f, h, front, id, i) {
   const industrial = id === 407402585;
   const yarmouth = id === 407401931 && (i === 6 || front);
+  const park = id === 407402823;
+  const shop = park || (id === 407401923 && i <= 1) || (id === 407402066 && front);
+  // The walk runs flush with the far side of the block opposite
+  // Farragut. Keep its original ground floor and dress only the upper row.
+  const shopBase = shop && !(park && front);
   const { length: w, panel, band } = f;
   const floors = industrial ? 1 : Math.max(1, Math.round(h / 4.1));
   const n = Math.max(1, Math.round(w / 4.8)), pitch = w / n;
@@ -241,22 +247,24 @@ function workshop(mass, glass, f, h, front, id, i) {
     const a = j * pitch, x = a + pitch / 2;
     const door = front && j === Math.floor(n / 2);
     const span = Math.min(3.96, pitch - 0.71);
-    if (door) entry(glass, f, x, span, Math.min(3.05, dy - 0.54), bronze, slate);
-    else {
+    if (door) {
+      const head = Math.min(3.05, dy - 0.54);
+      if (shopBase) shopDoor(mass, glass, f, x, span, head);
+      else entry(glass, f, x, span, head, bronze, slate);
+    } else {
       const sill = industrial ? 1.58 : front ? 0.42 : 0.98;
       const top = dy - 0.7;
       lights(glass, f, x - span / 2, x + span / 2, sill, top, Math.max(2, Math.round(span)), slate, j);
-      panel(x - span / 2, x + span / 2, top - 0.78, top - 0.69, slate, 0.108);
+      if (shopBase) shopLight(f, x, span, sill, top, front);
+      else panel(x - span / 2, x + span / 2, top - 0.78, top - 0.69, slate, 0.108);
       if (id === 407403206 && (i === 11 || i === 12)) llewellynBay(f, x, span, top);
     }
     if (yarmouth) workshopBay(mass, glass, f, x, span, dy, front, door, j);
+    else if (shop && floors === 2) shopSash(glass, f, x, span * 0.79, dy, j);
     else {
       for (let k = 1; k < floors; k++) windowBay(f, x, span * 0.79, dy * k + 0.73, dy - 1.46, j + k, 0, 3);
     }
-    if (id === 407402823 && i === 2) {
-      // Sun hoods along the low building facing the park.
-      canopy(mass, f, a + 0.17, a + pitch - 0.17, 3.13, 3.58, 0.95, patina);
-    }
+    if (park && i === 2) parkAwning(mass, f, x, pitch, span);
     if (front && !door) {
       const l = x - span / 2, r = x + span / 2;
       const y = 0.42;
