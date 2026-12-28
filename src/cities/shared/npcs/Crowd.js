@@ -91,9 +91,19 @@ import { wet, FUNNEL } from './WalkGraph.js';
  * out. Two who meet in the middle of one go by shoulder first if there's that much room, and if
  * there isn't, the one who's come less far into it goes back. Nobody walks through anybody. (One
  * exception: someone held up on a roadway doesn't stand there in front of the traffic, or go back
- * into it. They go by shoulder first, however little room there is.) At a kerb, those waiting keep
- * to their own side of the path, side by side and in rows behind, so whoever's coming over has the
- * other side to land on; and nobody sets out for an island in the road that has no room left on it.
+ * into it. They go by shoulder first, however little room there is.)
+ * Too narrow is by the room there is to pass in, which isn't always the width (`_passable`). Each
+ * keeps to their own side: the room is from my side of the path where I am to the far side of it
+ * a step on, where whoever's coming is before they're by. Where what's clear of a path runs at a
+ * slant across it (the walk beside a wall that isn't square to it), that's less than its width,
+ * and a place with passing room across it has none to pass in. Taken for room for two, it was
+ * where someone waiting for whoever was coming stopped, to be squeezed past where they stood.
+ * And two each in a narrow place of their own, with room between the two, haven't met in one:
+ * they walk on to the room, and whoever's out into it first waits there for the other. (Taken
+ * for met in the middle, one of them was sent back.)
+ * At a kerb, those waiting keep to their own side of the path, side by side and in rows behind,
+ * so whoever's coming over has the other side to land on; and nobody sets out for an island in
+ * the road that has no room left on it.
  * Whoever's in front at the kerb goes first: nobody sets out from behind someone stood there who
  * hasn't, and someone who has set out and finds them stopped at the kerb in front waits with them.
  * (The kerb isn't the roadway: nobody goes shoulder first past people who are only waiting to cross.)
@@ -150,6 +160,8 @@ const SEEN = 6.5;
 const CLOSE = 0.5;
 /** A path this wide or more has room to stand aside in while someone comes by (m). */
 const ASIDE = 0.8;
+/** How far apart along a path its width is asked after, looking ahead (m): as it's measured (WalkGraph's stations). */
+const STEP = 0.5;
 /** How far apart people stand side by side at a kerb (m, middle to middle). */
 const ABREAST = 0.6;
 /** How much of a queue one person takes up (m). */
@@ -254,6 +266,7 @@ export class Crowd {
     this._w = { lo: 0, hi: 0 };
     this._isle = { lo: 0, hi: 0 };
     this._right = 0;
+    this._across = 0;
     this._room = { nose: 0, tail: 0 };
     this._p = { x: 0, z: 0 };
     // (`_astray`: the stretch it measured across, and what it found clear there.)
@@ -312,7 +325,7 @@ export class Crowd {
     a.toEnd = Infinity;
     a.w = edge.half * 2;
     a.scanned = -1;
-    a.pinchAt = a.pinchW = Infinity;
+    a.pinchAt = a.pinchW = a.pinchTo = Infinity;
     a.mouthAt = 0;
     a.patience = 1.5 + r() * 2;
     a.blocker = 0;
@@ -694,6 +707,21 @@ export class Crowd {
   }
 
   /**
+   * The room there for two coming opposite ways to pass in, `odo` metres along the way. No more
+   * than the path is wide there; and no more than there is from my own side of it there to the
+   * other side of it a step on, which is whoever's coming's own side, where they are before
+   * they're by. Where what's clear of a path runs at a slant across it (beside a wall that isn't
+   * square to it), each keeping to their own side comes at the other across the width of it, and
+   * a path with passing room across it has none to pass in.
+   */
+  _passable(a, odo) {
+    const on = this._wide(a, odo + STEP);
+    const left = this._right - on; // (the other side of it, a step on)
+    const wide = (this._across = this._wide(a, odo));
+    return Math.min(wide, this._right - left);
+  }
+
+  /**
    * How far over a person would have to step to be clear of what stands on the path where they are
    * themselves, and in line for what stands on it ahead of them (to their right is positive; 0 if
    * they are), and which stretch of their way that's across (`this._on`).
@@ -814,23 +842,35 @@ export class Crowd {
   }
 
   /**
-   * The next place ahead too narrow for two to pass, looked for once a frame at most: how far off
-   * it begins (`a.pinchAt`, 0 if they're in it; Infinity if there's none in sight), the least
-   * width in it (`a.pinchW`), and how far off the last place before it with room to stand aside
-   * is (`a.mouthAt`; 0 if that's here, or behind them).
+   * The next place ahead too narrow for two to pass (`_passable`), looked for once a frame at
+   * most: how far off it begins (`a.pinchAt`, 0 if they're in it; Infinity if there's none in
+   * sight) and ends (`a.pinchTo`; Infinity if that's out of sight), the least width in it
+   * (`a.pinchW`), and how far off the last place before it with room to stand aside is
+   * (`a.mouthAt`; 0 if that's here, or behind them). Too narrow is by the room to pass in; the
+   * least width, and room to stand aside, are by how wide the path is.
    */
   _narrows(a) {
     if (a.scanned === this._frame) return;
     a.scanned = this._frame;
-    a.pinchAt = a.pinchW = Infinity;
+    a.pinchAt = a.pinchW = a.pinchTo = Infinity;
     a.mouthAt = 0;
-    for (let d = 0; d <= SEEN + 0.5; d += 0.5) {
-      const wide = this._wide(a, a.here + d);
-      if (wide < PASSING) {
+    // (The room at each step as `_passable` has it: what's a step on from one is the next.)
+    let wide = this._wide(a, a.here);
+    let right = this._right;
+    for (let d = 0; d <= SEEN + 0.5; d += STEP) {
+      const on = this._wide(a, a.here + d + STEP);
+      const room = Math.min(wide, right - (this._right - on));
+      if (room < PASSING) {
         if (a.pinchAt === Infinity) a.pinchAt = d;
         if (wide < a.pinchW) a.pinchW = wide;
-      } else if (a.pinchAt !== Infinity) break;
-      else if (wide >= ASIDE) a.mouthAt = d;
+      } else if (a.pinchAt !== Infinity) {
+        a.pinchTo = d;
+        break;
+      } else if (wide >= ASIDE - 0.01) a.mouthAt = d;
+      // (A hair under counts. Between two stations a width of 0.8 m is read off as 0.799, and
+      // the place to wait was the next one back, a metre short: wherever that happened to be.)
+      wide = on;
+      right = this._right;
     }
   }
 
@@ -1030,7 +1070,7 @@ export class Crowd {
         this._narrows(a);
         if (f > a.pinchAt - 0.3) {
           a.shift = 9;
-          const v = Math.max(0, (Math.min(a.mouthAt, a.pinchAt - 0.6) - 0.25) * 1.5);
+          const v = Math.max(0, (a.mouthAt - 0.25) * 1.5);
           if (v < a.top) {
             a.top = v;
             a.blocker = who;
@@ -1171,7 +1211,7 @@ export class Crowd {
     }
     if (!a.tight) {
       // Theirs to come through: wait before it, as far over as the path goes, where there's room to be passed.
-      const v = Math.max(0, (Math.min(a.mouthAt, a.pinchAt - 0.6) - 0.25) * 1.5);
+      const v = Math.max(0, (a.mouthAt - 0.25) * 1.5);
       if (v < a.top) {
         a.top = v;
         a.blocker = who;
@@ -1180,6 +1220,9 @@ export class Crowd {
       return;
     }
     if (a.squeeze > 0 && !person) return;
+    // Each in a narrow place of our own, and room between the two: we've not met in anything yet.
+    // On, to the room: whoever's out into it first waits there for the other to come through.
+    if (!person && f > a.pinchTo + 0.3) return;
     // Met in the middle of it. Shoulder first, if there's that much room…
     if (!person && Math.min(a.pinchW, o.w) >= SIDLE) {
       a.sidle = 0.4;
@@ -1465,9 +1508,9 @@ export class Crowd {
       a.lane = prior.dir * ((a.z - prior.edge.az) * prior.edge.ex - (a.x - prior.edge.ax) * prior.edge.ez);
     } else a.on = null;
     a.left = a.kerb || a.ends ? Math.max(a.lo, (a.lo + a.hi) / 2) : a.lo;
-    a.w = this._wide(a, here);
+    a.tight = this._passable(a, here) < PASSING; // (by the room to pass in, which a slant leaves less of than the width)
+    a.w = this._across;
     a.right = this._right;
-    a.tight = a.w < PASSING;
     // (No further over than is nearly clear where they are themselves: the point they follow is
     // out of a gap before they are, and making straight for it would be into the end of a wall.)
     if (a.beside) {

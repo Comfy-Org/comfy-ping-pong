@@ -441,6 +441,107 @@ if (only.includes('norfolk')) {
         beside.paths >= 150 && beside.runs >= beside.paths * 2.9 && beside.stood <= 2 && beside.wentBack <= 2 && beside.late <= 2 && beside.jammed === 0 && beside.nearest > 0.5 && beside.nearYou > 0.58,
         JSON.stringify(beside),
       );
+      // A band at a slant. Wherever one of Norfolk's sidewalks has its clear part running at a slant
+      // across it, with passing room across it and none along (a step on, its far side is within
+      // passing room of its near side here: the walk beside a stepped wall is like that, a pocket
+      // and a pinch every few metres): three sent to meet at every metre of it, one with another
+      // behind them and one coming. With nobody else there; and with you stood half a metre off
+      // the band where it slants, at its first such place, its middle one and its last, on
+      // whichever side of it is open. Crowds of their own.
+      const slant = await page.evaluate(() => {
+        const p = game.explore.lobby.pedestrians;
+        const { graph, obstacles } = p;
+        const Crowd = p.crowd.constructor;
+        const tally = () => ({ runs: 0, brush: 0, under: 0, nearest: Infinity, stood: 0, back: 0, sidled: 0, jammed: 0, late: 0 });
+        const out = { paths: 0, places: 0, alone: tally(), you: { ...tally(), spots: 0, nearYou: Infinity } };
+        for (const e of graph.edges) {
+          if (e.kind === 'crossing' || e.gates.length || e.len < 16 || !graph.clear(e, obstacles, 0.28) || !e.free) continue;
+          const n = e.lo.length - 1;
+          const at = [];
+          for (let i = 0; i < n; i++) if (e.hi[i] - e.lo[i] >= 0.56 && e.hi[i + 1] - e.lo[i + 1] >= 0.56 && e.hi[i + 1] - e.lo[i] < 0.56) at.push(i);
+          if (at.length < 2) continue;
+          out.paths++;
+          out.places += at.length;
+          const spots = [null];
+          for (const i of [at[0], at[at.length >> 1], at[at.length - 1]]) {
+            const s = (i * e.len) / n;
+            for (const lat of [e.hi[i] + 0.5, e.lo[i] - 0.5]) {
+              const x = e.ax + e.ex * s + e.ez * lat; // (to the left of the way it runs, as the graph has it)
+              const z = e.az + e.ez * s - e.ex * lat;
+              if (!obstacles.blocked(x, z, 0.3)) spots.push({ x, z, vx: 0, vz: 0 });
+            }
+          }
+          out.you.spots += spots.length - 1;
+          for (const you of spots)
+            for (let s = 8.6; s <= e.len - 6.4; s += 1) {
+              const crowd = new Crowd({ graph, obstacles, seed: 3, linger: 0, max: 6 });
+              const put = (at, dir) => {
+                const a = crowd.spawn(e, at, dir);
+                if (!a) return null;
+                a.pref = a.speed = 1.3;
+                a.side = a.lat = 0;
+                crowd._carrot(a);
+                a.x = crowd._p.x;
+                a.z = crowd._p.z;
+                return a;
+              };
+              const one = put(s - 6, 1);
+              const other = put(s + 6, -1);
+              const behind = put(s - 8.2, 1);
+              if (!one || !other || !behind) continue;
+              const all = [one, other, behind];
+              // (Not set down beside you: that's no meeting.)
+              if (you && all.some((a) => Math.hypot(a.x - you.x, a.z - you.z) < 2.2)) continue;
+              const T = you ? out.you : out.alone;
+              const along = (a) => (a.x - e.ax) * e.ex + (a.z - e.az) * e.ez;
+              const on = (a) => a.plan[0].edge === e;
+              let nearest = Infinity;
+              let run = 0;
+              let longest = 0;
+              let done = false;
+              for (let t = 0; t < 40 * 60 && !done; t++) {
+                crowd.update(1 / 60, you ? { people: [you] } : {});
+                for (let i = 0; i < 3; i++) {
+                  if (you) T.nearYou = Math.min(T.nearYou, Math.hypot(all[i].x - you.x, all[i].z - you.z));
+                  for (let j = i + 1; j < 3; j++) {
+                    const d = Math.hypot(all[i].x - all[j].x, all[i].z - all[j].z);
+                    nearest = Math.min(nearest, d);
+                    if (d < 0.5) T.brush++;
+                  }
+                }
+                run = one.speed < 0.05 && other.speed < 0.05 && Math.hypot(one.x - other.x, one.z - other.z) < 1.6 ? run + 1 : 0;
+                longest = Math.max(longest, run);
+                done = [one, behind].every((a) => !on(a) || !on(other) || along(a) > along(other) + 3);
+              }
+              T.runs++;
+              T.nearest = Math.min(T.nearest, nearest);
+              if (nearest < 0.47) T.under++;
+              if (longest >= 60) T.stood++;
+              T.back += crowd.events.wentBack + crowd.events.gaveWay;
+              T.sidled += crowd.events.sidled;
+              T.jammed += crowd.events.jammed;
+              if (!done) T.late++;
+            }
+        }
+        for (const T of [out.alone, out.you]) T.nearest = Number.isFinite(T.nearest) ? +T.nearest.toFixed(2) : null;
+        out.you.nearYou = Number.isFinite(out.you.nearYou) ? +out.you.nearYou.toFixed(2) : null;
+        return out;
+      });
+      // (On the one such walk there is. Of forty-six meetings with nobody else there, six used to
+      // brush by, two of them at 0.4 m, ten went by shoulder first and one went back; of a hundred
+      // and twenty-five beside you, fifteen brushed by, five of them at 0.4 m. A map with no such
+      // place passes.)
+      const few = (T, brush, back) => T.under === 0 && T.brush <= brush && T.stood === 0 && T.back <= back && T.late <= 1 && T.jammed === 0;
+      check(
+        '[norfolk] where the clear part of a sidewalk slants across it: three sent to meet at every metre of it get by one at a time, and nobody is squeezed past where they stand, stands face to face, or goes back',
+        few(slant.alone, 12, 1) && (slant.paths === 0 || slant.alone.runs >= 20),
+        JSON.stringify({ paths: slant.paths, places: slant.places, ...slant.alone }),
+      );
+      check(
+        '[norfolk] and with you stood beside it there, the same: nobody is squeezed past, and nobody comes nearer you than they would on any sidewalk',
+        few(slant.you, 90, 3) && (slant.you.spots === 0 || (slant.you.runs >= 40 && slant.you.nearYou >= 0.56)),
+        JSON.stringify(slant.you),
+      );
       // Far off. Another crowd of its own, every one of them kept at the far tier: in threes on
       // sixteen of Norfolk's longer sidewalks, someone quick behind someone slow, and a third
       // coming the other way. Then all of them near at once, as when the player comes up the street.

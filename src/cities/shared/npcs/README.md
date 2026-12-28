@@ -78,6 +78,22 @@ Where there isn't room for two (`Crowd.js`):
 - **Met in the middle.** With 36 cm of room they turn shoulder first and go by slowly (`turn` on the
   person, which `Figure.js` draws). With less, the one who has come less far into it goes back out
   the way they came, and the other follows them through. A player is never the one to go back.
+- **What counts as room for two.** Not the width alone. Each keeps to their own side, so the room
+  two have to pass in is from one's side of the path where they are to the far side of it a step
+  on, where the other is before they're by (`_passable`). Where the clear part of a path runs at a
+  slant across it (the walk beside a wall that isn't square to it, a pocket and a pinch every few
+  metres), that's less than the width: 0.6 m across can be 0.45 m to pass in. Such a place was
+  taken for room for two. Someone told to wait for whoever was coming stopped in it, and was
+  squeezed past where they stood, shoulder first at 0.4 m, or the two stood till one went back.
+  Now it's part of the narrow place, and the wait is at the last of the room before it. Where the
+  slant runs the other way, and takes each away from the other as they come, nothing is changed.
+  (Room to wait in is 0.8 m of path, and a hair under: read off between two stations 0.8 m comes
+  out as 0.799, and the wait was a metre further back, beside whoever happened to be standing
+  there.)
+- **A pocket between two narrow places.** Two who are each in a narrow place of their own, with
+  room between them, haven't met in the middle of anything. Both walk on to the room, and whoever
+  is out into it first waits there for the other. (They were taken for met in the middle, and one
+  was sent back.) A pocket a metre long is still a close pass: half a metre, not less.
 - **Crossing ways.** Whoever has the other on their right slows and lets them by. Someone on a
   roadway is never the one to wait.
 - **Side by side to where their ways part.** Two walking the same way together, whose ways cross
