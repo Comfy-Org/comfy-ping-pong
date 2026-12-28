@@ -72,6 +72,59 @@ test('unlimited chunks stop measuring distance after loading while bounded chunk
   assert.deepEqual(visible(parent), ['fixed', 'loaded']);
 });
 
+test('small steps reuse a chunk distance until accumulated motion reaches the next boundary', async () => {
+  let reads = 0;
+  const parent = new Group();
+  const chunks = new CityChunks(parent, [{
+    id: 'cell', bounds: { ...bounds, get minX() { reads++; return bounds.minX; } },
+    midAt: 10, farAt: 20, visibleWithin: 30, hysteresis: 2, returnHysteresis: 3,
+    load: async () => ({}), build: () => ({ group: group('near'), mid: group('mid'), far: group('far') }),
+  }]);
+  await chunks.preload();
+  const position = at(9);
+  chunks.update(position);
+  reads = 0;
+  for (let i = 1; i < 30; i++) {
+    position.x = 9 + i / 10;
+    chunks.update(position);
+  }
+  assert.equal(reads, 0);
+  assert.deepEqual(visible(parent), ['near']);
+  for (const [x, name] of [[12, 'near'], [12.000001, 'mid'], [7.000001, 'mid'], [7, 'near'],
+    [31, 'far'], [32, 'far'], [32.000001], [30.000001], [30, 'far'], [17, 'mid']]) {
+    position.x = x;
+    chunks.update(position);
+    assert.deepEqual(visible(parent), name ? [name] : [], String(x));
+  }
+});
+
+test('a reused distance still follows camera turns, shadow changes and diagonal load crossings', async () => {
+  const parent = new Group();
+  let reads = 0, loads = 0;
+  const chunks = new CityChunks(parent, [{
+    id: 'row', bounds: { ...bounds, minY: -1, maxY: 1, get minX() { reads++; return bounds.minX; } },
+    loadWithin: 5, visibleWithin: 20, midAt: 10, proxy: group('proxy'),
+    load: async () => { loads++; }, build: () => ({ group: group('near'), mid: group('mid') }),
+  }]);
+  const hidden = { intersectsBox: () => false }, shown = { intersectsBox: () => true };
+  chunks.update({ x: 3.6, z: 5.8 }, shown); // Six units from the corner.
+  reads = 0;
+  chunks.update({ x: 3.5, z: 5.7 }, hidden);
+  assert.deepEqual(visible(parent), []);
+  chunks.update({ x: 3.4, z: 5.6 }, hidden, shown);
+  assert.deepEqual(visible(parent), ['proxy']);
+  assert.equal(reads, 0);
+  chunks.update({ x: 3, z: 5 }, hidden); // Both axis changes are below one, but the distance is now five.
+  await setImmediate();
+  assert.equal(loads, 1);
+  assert.deepEqual(visible(parent), []);
+  chunks.update(at(4), hidden);
+  reads = 0;
+  chunks.update(at(4.1), shown);
+  assert.deepEqual(visible(parent), ['near']);
+  assert.equal(reads, 0);
+});
+
 test('near, mid, far and hidden hold their thresholds on return, including jumps', async () => {
   const parent = new Group();
   const chunks = new CityChunks(parent, [{

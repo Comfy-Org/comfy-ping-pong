@@ -1,5 +1,5 @@
 import { Box3, Frustum, Matrix4, Vector3, VSMShadowMap } from 'three';
-import { levelAt } from './DistanceLOD.js';
+import { detailRadius, levelAt } from './DistanceLOD.js';
 import { rejectingPlane } from './RunBounds.js';
 import { staticInstances } from './StaticInstances.js';
 import { batchSizes, checkRangeSize, installedRanges, staticRange } from './StaticRange.js';
@@ -80,8 +80,10 @@ export class CityChunks {
       }
     }
     const box = height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ));
+    const tiered = midAt !== Infinity || farAt !== Infinity;
     this.chunks.set(id, { id, bounds, proxy, load, build, box, cameraOnly, loadWithin, visibleWithin, midAt, farAt, hysteresis,
-      returnHysteresis, tiered: midAt !== Infinity || farAt !== Infinity,
+      returnHysteresis, tiered,
+      anchor: tiered || visibleWithin !== Infinity ? { x: 0, z: 0, margin: 0, distance: 0 } : null,
       instanceLOD, perPass: cullInstances === 'perPass', instances: cullInstances || instanceLOD ? new Map() : null,
       ranges: cullRanges ? new Map() : null, rangeSize, rangePadding, compact: cullRanges === 'compact',
       rangeFilter: typeof cullRanges === 'function' ? cullRanges : null,
@@ -132,7 +134,7 @@ export class CityChunks {
 
   /** Prepare a camera destination, or all remaining chunks if omitted. */
   preload(position) {
-    return this._prepare(c => !position || distance(c.bounds, position) <= c.loadWithin);
+    return this._prepare(c => !position || distance(c.bounds, position.x, position.z) <= c.loadWithin);
   }
 
   /** Build a particular set after prefetch, e.g. before baking a shared surface. */
@@ -185,20 +187,32 @@ export class CityChunks {
     const reuse = revision !== undefined && view === this._lastView && revision === this._lastRevision;
     for (const c of this.chunks.values()) {
       const sun = c.cameraOnly ? null : shadow;
-      // Once loaded, an unlimited single-tier chunk only needs frustum
-      // tests. Its instances still use the actual camera position below.
-      const d = !c.result || c.tiered || c.visibleWithin !== Infinity ? distance(c.bounds, position) : 0;
-      const h = c.hysteresis;
-      const inRange = d <= c.visibleWithin + (c.inRange ? h : 0);
+      const { anchor, hysteresis: h } = c;
+      let d = 0, inRange = true, level = 0;
+      if (!c.result || anchor) {
+        const { x, z } = position;
+        // Movement since the last measurement bounds the change in distance
+        // to the rectangle. Never advance the anchor on a cache hit.
+        if (anchor && Math.abs(x - anchor.x) + Math.abs(z - anchor.z) < anchor.margin) {
+          d = anchor.distance;
+          // Distance-only cells have no render work. Still service load
+          // requests and failed imports that may need to be rearmed.
+          if (!c.box && !c.ranges && !c.instances && (c.result || (d > c.loadWithin && !c.failed))) continue;
+          inRange = c.inRange;
+          level = c.level;
+        } else {
+          d = distance(c.bounds, x, z);
+          inRange = d <= c.visibleWithin + (c.inRange ? h : 0);
+          level = c.tiered ? levelAt(d, c.level, c) : 0;
+          if (anchor) rememberDistance(c, x, z, d, inRange, level);
+        }
+      }
       const wasVisible = c.visible;
       // A newly registered chunk has no previous distance result.
       if (!reuse || inRange !== c.inRange) {
         c.inRange = inRange;
         c.visible = inRange && (!view || !c.box || intersectsChunk(c, view, sun));
       }
-      // Track the tier even while hidden for hysteresis and pending loads.
-      // Installation selects the new group itself when a proxy is replaced.
-      const level = c.tiered ? levelAt(d, c.level, c) : 0;
       if (level !== c.level || wasVisible !== c.visible) {
         c.level = level;
         show(c);
@@ -310,7 +324,25 @@ function intersectsChunk(chunk, view, sun) {
   return false;
 }
 
-function distance(b, { x, z }) {
+// The new tier and range state set the next outward and return boundaries.
+// Pending loads also need exact entry and retry decisions, even while hidden.
+function rememberDistance(c, x, z, d, inRange, level) {
+  let gap = Math.abs(d - (c.visibleWithin + (inRange ? c.hysteresis : 0)));
+  if (c.tiered) {
+    gap = Math.min(gap, Math.abs(d - detailRadius(1, level, c)), Math.abs(d - detailRadius(2, level, c)));
+  }
+  if (!c.result) {
+    gap = Math.min(gap, Math.abs(d - c.loadWithin), Math.abs(d - (c.loadWithin + c.hysteresis)));
+  }
+  const { anchor } = c;
+  anchor.x = x;
+  anchor.z = z;
+  anchor.distance = d;
+  // Recheck at the boundary, including within floating-point roundoff.
+  anchor.margin = gap - 8 * Number.EPSILON * Math.max(1, d);
+}
+
+function distance(b, x, z) {
   const dx = Math.max(b.minX - x, 0, x - b.maxX);
   const dz = Math.max(b.minZ - z, 0, z - b.maxZ);
   return Math.sqrt(dx * dx + dz * dz);
