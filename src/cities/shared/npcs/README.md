@@ -74,7 +74,10 @@ Where there isn't room for two (`Crowd.js`):
 
 - **One at a time.** Whoever is in the gap comes through. Whoever isn't waits before it, over to
   their right, at the last place wide enough to be passed in. If neither is in it yet, the one with
-  the lower number goes first, so two never wait for each other.
+  nowhere short of it to stand aside comes through, and the one with the room waits (`_prior`):
+  told to wait where there's no room to be passed in, a person a step from it stopped inside it,
+  had the right to it after all, and met the other in the middle. Both with somewhere, or neither,
+  the one with the lower number goes first, so two never wait for each other.
 - **Met in the middle.** With 36 cm of room they turn shoulder first and go by slowly (`turn` on the
   person, which `Figure.js` draws). With less, the one who has come less far into it goes back out
   the way they came, and the other follows them through. A player is never the one to go back.
@@ -113,6 +116,10 @@ Where there isn't room for two (`Crowd.js`):
   they're waited for too (`_beyond`): let go there, the one waiting made for the nearer narrow
   place as the other came on into it, and one of them was sent back. Out of the last narrow place,
   with room from there to the joining, they aren't: that's someone to walk on and pass.
+  Short of the joining is on the ground, not by how far along the way a person counts as having
+  come: cutting the corner they're past it by that count while a step short of it where they
+  stand (`_joinAt`), and went on to stand in the mouth of the narrow place. (Only where the narrow
+  place opens onto the joining within a step or two. Set further back, there's room between.)
   Round a corner to the right they don't step over: the right of their own
   stretch there is the mouth of the way the other is coming out of. Past where the ways meet
   already, the wait is at the last of the room, as it was.

@@ -733,10 +733,13 @@ if (only.includes('norfolk')) {
       // the one who'd waited in the joining brushed at 0.47 m, stood face to face, and gone back
       // the way they came. And of those further apart, one with the other sent back: out of a
       // narrow place into a pocket, with a second narrow place before the joining, they were let
-      // go of and met in the middle of that. A map with no such place passes.)
-      const short = (T) => T.runs >= 4 && T.brushed === 0 && T.nearest > 0.5 && T.stood === 0 && T.sidled === 0 && T.wentBack === 0 && T.jammed === 0 && T.late === 0;
+      // go of and met in the middle of that. And one more, with the two arriving together: the
+      // one along the narrow walk, with nowhere to stand aside, was told to wait, stopped a step
+      // inside the narrow place, and had the right to it after all, by when the other was in it
+      // too. Nobody is sent back at either place now. A map with no such place passes.)
+      const short = (T) => T.runs >= 4 && T.brushed === 0 && T.nearest > 0.5 && T.stood === 0 && T.sidled === 0 && T.wentBack === 0 && T.gaveWay === 0 && T.jammed === 0 && T.late === 0;
       check(
-        '[norfolk] where a narrow place opens onto a joining of ways round a corner, whoever comes up to go in waits short of the joining for someone coming out: nobody is brushed, stands face to face or goes back, near or far off',
+        '[norfolk] where a narrow place opens onto a joining of ways round a corner, whoever comes up to go in waits short of the joining for someone coming out: nobody is brushed, stands face to face, goes back or is sent back, near or far off',
         corner.places === 0 || (short(corner.near) && short(corner.far)),
         JSON.stringify(corner),
       );

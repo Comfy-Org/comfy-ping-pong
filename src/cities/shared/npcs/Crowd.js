@@ -102,7 +102,9 @@ import { wet, FUNNEL } from './WalkGraph.js';
  *
  * A NARROW PLACE (a tree in the sidewalk, a post, a gap between a wall and a bench) takes one at a
  * time. Whoever's in it comes through; whoever isn't waits at its mouth, to one side, till they're
- * out. Two who meet in the middle of one go by shoulder first if there's that much room, and if
+ * out. With neither in it yet, it's whoever has nowhere short of it to stand aside that comes
+ * through, and whoever has the room that waits (`_prior`); both or neither, the first of the
+ * two by who they are. Two who meet in the middle of one go by shoulder first if there's that much room, and if
  * there isn't, the one who's come less far into it goes back. Nobody walks through anybody. (One
  * exception: someone held up on a roadway doesn't stand there in front of the traffic, or go back
  * into it. They go by shoulder first, however little room there is.)
@@ -130,7 +132,9 @@ import { wet, FUNNEL } from './WalkGraph.js';
  * themselves. There they stand, over to their own side of the stretch they're on, till whoever
  * came out is clear of where the ways meet too, whichever of them they take (`shortFor`): out
  * of the narrow place isn't through the joining. (While that one's walking. Stood there, they're
- * someone standing, as anyone is.) Nor is out of one narrow place into a pocket, with another to
+ * someone standing, as anyone is.) (And short of the joining is on the ground: someone cutting
+ * the corner is past it by how far along their way they've come, and a step short of it where
+ * they stand. `_joinAt`.) Nor is out of one narrow place into a pocket, with another to
  * come through before the ways meet (`_beyond`): let go of there, the one waiting set off for the
  * nearer narrow place as the other came on into it, and the two met in the middle. Out of the
  * last of them, with room from there to the joining, they're someone to walk on and pass.
@@ -965,11 +969,33 @@ export class Crowd {
     // as they're going themselves, and to stand their own moment there.)
     a.lastAt = a.mouthAt;
     if (a.mouthAt < 0 && joined >= 0) {
-      a.mouthShort = this._joinAt(a) < a.pinchAt;
+      // (Cutting the corner, and past where the ways meet by the count of it, `_joinAt`: short
+      // of the joining only if the narrow place opens onto it, within a step or two. Set
+      // further back there's room between the two to wait in, and from the outside of the
+      // corner it's a walk across the joining into whoever's coming out.)
+      const join = this._joinAt(a);
+      a.mouthShort = join < a.pinchAt && (join > 0 || a.pinchAt - join < 2 * STEP);
       a.mouthAt = a.mouthShort ? 0 : joined;
       a.lastAt = joined;
       a.mouthJoin = this._join;
     }
+  }
+
+  /**
+   * Of two with a narrow place between them and neither in it yet, whether `a` is the first of
+   * them. Whoever's on the way into it with nowhere short of it to stand aside (`mouthAt`), where
+   * the other has somewhere: it's the one with the room that waits. Both, or neither: by who
+   * they are. (By who they are alone, the one with nowhere was as often the one told to wait.
+   * They stopped as they could, which a step from it was inside it; in it, it was theirs after
+   * all; and the other, a step from their own end of it by then and stopping in their turn, was
+   * in it as well. Met in the middle, and one of them sent back.)
+   */
+  _prior(a, o) {
+    this._narrows(a);
+    this._narrows(o);
+    const mine = a.pinchAt !== Infinity && a.mouthAt < 0;
+    const theirs = o.pinchAt !== Infinity && o.mouthAt < 0;
+    return mine === theirs ? a.id < o.id : mine;
   }
 
   /**
@@ -993,10 +1019,25 @@ export class Crowd {
   /**
    * How far ahead of `a` themselves (not the point they follow) the next place where three ways or
    * more meet is, along their way (m), which it is (this._join), and the stretch of their way that
-   * leaves it (this._joinStep). Infinity: none in sight.
+   * leaves it (this._joinStep). Infinity: none in sight. (Nothing or less: the one they're cutting
+   * the corner at, on the stretch before it still.)
    */
   _joinAt(a) {
     const nodes = this.graph.nodes;
+    // (Cutting a corner, they're as far along their way as the point they follow, less the
+    // straight line to it: past where the ways meet by that count, and on the ground short of
+    // it yet, on the stretch before. Short of it, then, by nothing or less: someone who first
+    // saw who was coming from there was taken to be through the joining, and went to stand in
+    // the mouth of the narrow place, to set off into it as the other came out.)
+    const first = a.plan[0];
+    if (a.on !== null && a.on !== first && a.on === a.back && first.start <= a.here) {
+      const node = first.dir > 0 ? first.edge.a : first.edge.b;
+      if (nodes[node].edges.length > 2) {
+        this._join = node;
+        this._joinStep = first;
+        return first.start - a.here;
+      }
+    }
     for (const step of a.plan) {
       const { edge, dir, start } = step;
       if (start - a.here > SEEN) break;
@@ -1428,7 +1469,7 @@ export class Crowd {
     const theirs = person || o.tight;
     // Mine to come through (I'm in it and they're not; or neither is yet, and I'm the first of us),
     // and theirs to wait. But not into them, if where they've stood is in the way.
-    if (a.tight ? !theirs : !theirs && a.id < o.id) {
+    if (a.tight ? !theirs : !theirs && this._prior(a, o)) {
       if (off < beside - 0.1 && f >= 0) this._behind(a, f, 0, 0.55, who);
       return;
     }
