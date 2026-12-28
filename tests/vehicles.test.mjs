@@ -28,6 +28,7 @@ import { FIGURES } from '../src/vehicles/geometry/Occupant.js';
 import { DOOR } from '../src/vehicles/geometry/BoxTruck.js';
 import { ROOF, roofUnits } from '../src/vehicles/geometry/Bus.js';
 import { LINING } from '../src/vehicles/geometry/Arches.js';
+import { ROOF_CAMERA, roofCameras } from '../src/vehicles/geometry/Specials.js';
 import { deform, passengerBody } from '../src/vehicles/geometry/Shell.js';
 import { lampSpans } from '../src/vehicles/geometry/Lamps.js';
 import { norfolkRoutes } from '../src/cities/norfolk/Traffic.js';
@@ -43,6 +44,21 @@ function drawn(car, level) {
   return meshes;
 }
 const colours = (g) => Array.from(g.attributes.color.array);
+/** The faces of a mesh that `keep` says yes to, given a face's three corners, as a mesh in the same place: for looking through only part of a vehicle. */
+function facesOf(mesh, keep) {
+  const { position, color } = mesh.geometry.attributes, index = mesh.geometry.index, faces = [];
+  const count = index ? index.count : position.count, at = (i) => (index ? index.getX(i) : i);
+  const corners = [new Vector3(), new Vector3(), new Vector3()];
+  for (let i = 0; i < count; i += 3) {
+    for (let j = 0; j < 3; j++) corners[j].fromBufferAttribute(position, at(i + j));
+    if (keep(corners)) faces.push(at(i), at(i + 1), at(i + 2));
+  }
+  const part = new BufferGeometry().setAttribute('position', position);
+  if (color) part.setAttribute('color', color);
+  const there = new Mesh(part.setIndex(faces), mesh.material);
+  there.matrixWorld.copy(mesh.matrixWorld);
+  return there;
+}
 
 await loadCars();
 
@@ -1897,9 +1913,11 @@ test('a bus’s roof units are fairings with a grille in the top of each at ever
 // the two tests after this one are about the places where two colours were together on those. A van's nose and tail are
 // bent as well, so on a van it is the faces that look up or down: its floor and the belly under it, its cab's deck and
 // the foot of the partition that stands there. On the kerb wagon it is what its cabin is made of, between its two ends:
-// the well its seats stand in, whose floor, walls and ledges once all ended in one plane.)
-test('on a bus, a box truck, a van or the kerb wagon no two colours share a flat face: there they would flicker', () => {
-  for (const kind of ['bus', 'boxTruck', 'van', 'curbWagon']) for (const level of [0, 1, 2]) {
+// the well its seats stand in, whose floor, walls and ledges once all ended in one plane. On the sensor car it is its
+// sensors, which are not bent with its body: from the middle distance the module at each rear corner is a square body
+// under a square cap, and the body once went up into the cap, to end in the cap's own ends.)
+test('on a bus, a box truck, a van, the kerb wagon or the sensor car no two colours share a flat face: there they would flicker', () => {
+  for (const kind of ['bus', 'boxTruck', 'van', 'curbWagon', 'sensorCar']) for (const level of [0, 1, 2]) {
     const car = makeCar(0, { kind });
     car.obj.updateMatrixWorld(true);
     const home = car.obj.matrixWorld.clone().invert(), axes = ['x', 'y', 'z'], step = 0.01;
@@ -1909,11 +1927,14 @@ test('on a bus, a box truck, a van or the kerb wagon no two colours share a flat
       const { position, color } = mesh.geometry.attributes, index = mesh.geometry.index, to = new Matrix4().multiplyMatrices(home, mesh.matrixWorld);
       const count = index ? index.count : position.count, at = (i) => (index ? index.getX(i) : i);
       const v = [new Vector3(), new Vector3(), new Vector3()], out = new Vector3();
+      // (A wheel on the left is the one on the right, mirrored, and a mirrored mesh is drawn with its faces looking the other way.)
+      const mirrored = to.determinant() < 0;
       for (let i = 0; i < count; i += 3) {
         for (let j = 0; j < 3; j++) v[j].fromBufferAttribute(position, at(i + j)).applyMatrix4(to);
         out.crossVectors(v[1].clone().sub(v[0]), v[2].clone().sub(v[0]));
         if (out.length() < 1e-8) continue;
         out.normalize();
+        if (mirrored) out.negate();
         const a = axes.find((axis) => Math.abs(Math.abs(out[axis]) - 1) < 1e-5);
         if (!a) continue;
         const [p, q] = axes.filter((axis) => axis !== a);
@@ -1923,8 +1944,8 @@ test('on a bus, a box truck, a van or the kerb wagon no two colours share a flat
         planes.get(key).push({ tone, p, q, corners: v.map((c) => [c[p], c[q]]) });
       }
     }
-    // (That the search found the vehicle's flat faces at all. A van has fewer than the first two, and from far off 33; the kerb wagon 21.)
-    assert.ok(planes.size > ({ van: 25, curbWagon: 15 }[kind] ?? 100), `${kind}, level ${level}: ${planes.size} planes`);
+    // (That the search found the vehicle's flat faces at all. A van has fewer than the first two, and from far off 33; the kerb wagon 21, and the sensor car 22.)
+    assert.ok(planes.size > ({ van: 25, curbWagon: 15, sensorCar: 15 }[kind] ?? 100), `${kind}, level ${level}: ${planes.size} planes`);
     for (const [key, faces] of planes) {
       if (new Set(faces.map((face) => face.tone)).size < 2) continue;
       // Which face covers the middle of each square centimetre of the plane: no square is under two colours.
@@ -2010,20 +2031,10 @@ test('from outside, nothing of the kerb wagon’s cabin is seen in a rear wheel�
   };
   // (Only what is by a housing is looked through: of the body's meshes, the faces that reach as far along as it and as far out. Close
   // to, a wheel is a mesh of its own and is left off: nothing of the cabin is behind the tyre either. From the middle distance it is on.)
-  const byHousing = (mesh, s) => {
-    if (!mesh.name) return null;
-    const { position, color } = mesh.geometry.attributes, index = mesh.geometry.index, faces = [];
-    const count = index ? index.count : position.count, at = (i) => (index ? index.getX(i) : i);
-    for (let i = 0; i < count; i += 3) {
-      const zs = [0, 1, 2].map((j) => position.getZ(at(i + j))), out = Math.max(...[0, 1, 2].map((j) => s * position.getX(at(i + j))));
-      if (out > 0.5 && Math.min(...zs) < zr + reach + 0.05 && Math.max(...zs) > zr - reach - 0.05) faces.push(at(i), at(i + 1), at(i + 2));
-    }
-    const part = new BufferGeometry().setAttribute('position', position);
-    if (color) part.setAttribute('color', color);
-    const there = new Mesh(part.setIndex(faces), mesh.material);
-    there.matrixWorld.copy(mesh.matrixWorld);
-    return there;
-  };
+  const byHousing = (mesh, s) => mesh.name && facesOf(mesh, (corners) => {
+    const zs = corners.map((c) => c.z);
+    return Math.max(...corners.map((c) => s * c.x)) > 0.5 && Math.min(...zs) < zr + reach + 0.05 && Math.max(...zs) > zr - reach - 0.05;
+  });
   for (const level of [0, 1]) {
     const all = drawn(car, level);
     for (const s of [-1, 1]) {
@@ -2045,6 +2056,40 @@ test('from outside, nothing of the kerb wagon’s cabin is seen in a rear wheel�
       }
       // What is seen there instead, past the tyre: the cheek that closes the housing behind it.
       assert.ok(cheek > (level ? 40 : 200), `level ${level}, side ${s}: the cheek at ${cheek} places`);
+    }
+  }
+});
+
+// (The rack on the sensor car's roof is an oval in plan, and its eight cameras look out of the wall of it. Each was set on an
+// oval of its own inside the wall's and turned as if the wall were round: six of the eight had part of their faces in the wall,
+// and the two that look back to either side lay in it, two colours in one plane.)
+test('each of the sensor car’s roof cameras stands off the wall of its rack: all of its face is seen, and the wall is well behind it', () => {
+  const k = KINDS.sensorCar, cameras = roofCameras(k), reach = 0.5;
+  assert.equal(cameras.length, 8);
+  const car = makeCar(0, { kind: 'sensorCar' });
+  car.obj.updateMatrixWorld(true);
+  const ray = new Raycaster(), lens = new Color('#25394b');
+  const isLens = (hit) => {
+    const c = hit.object.geometry.attributes.color, i = hit.face.a;
+    return Math.abs(c.getX(i) - lens.r) < 1e-3 && Math.abs(c.getY(i) - lens.g) < 1e-3 && Math.abs(c.getZ(i) - lens.b) < 1e-3;
+  };
+  // Close to, a camera's face is 5 mm off the wall where it is nearest. From the middle distance the rack is eight-sided, and
+  // the cameras stand further off it: there, at 80 m, two faces less than 8 mm apart are one depth.
+  for (const [level, least] of [[0, 0.004], [1, 0.008]]) {
+    // (Only what is over the roof is looked through.)
+    const rack = facesOf(drawn(car, level).find((mesh) => mesh.name.split(':')[0] === 'trim'), (corners) => corners.some((c) => c.y > k.H));
+    for (const { x, y, z, yaw } of cameras) {
+      const out = new Vector3(Math.sin(yaw), 0, Math.cos(yaw)), across = new Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+      // All over its face, short of its rounded edge.
+      for (let u = -0.055; u < 0.056; u += 0.011) for (let v = -0.015; v < 0.016; v += 0.015) {
+        ray.set(new Vector3(x, y + v, z).addScaledVector(across, u).addScaledVector(out, reach), out.clone().negate());
+        const [first, next] = ray.intersectObject(rack, false).filter((hit) => hit.face.normal.clone().transformDirection(rack.matrixWorld).dot(out) > 0);
+        const at = `level ${level}, the camera looking ${yaw.toFixed(2)}, ${u.toFixed(3)} across and ${v.toFixed(3)} up`;
+        assert.ok(first && isLens(first), `${at}: the camera is not what is seen`);
+        // (Its face is where it is said to be: half its depth out from its middle.)
+        assert.ok(Math.abs(reach - first.distance - ROOF_CAMERA.d / 2) < 1e-4, `${at}: its face is ${((reach - first.distance) * 1000).toFixed(1)} mm out`);
+        assert.ok(next && !isLens(next) && next.distance - first.distance > least, `${at}: the wall is ${(((next?.distance ?? NaN) - first.distance) * 1000).toFixed(1)} mm behind its face`);
+      }
     }
   }
 });
