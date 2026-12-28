@@ -124,7 +124,7 @@ export function shopEntry({ ring, id }) {
   const i = shopFronts.get(id)[0];
   const { point, start, end } = interval(ring[i], ring[(i + 1) % ring.length]);
   const n = shopCount(end - start);
-  return { point, start, end, x: start + (Math.floor(n / 2) + 0.5) * (end - start) / n };
+  return { edge: i, point, start, end, x: start + (Math.floor(n / 2) + 0.5) * (end - start) / n };
 }
 
 // One long shop crosses the southern cutoff. Test both ends of each
@@ -152,7 +152,7 @@ function storefront(mass, glass, f, top, id, main) {
         shopHead(mass, f, x, pitch, top, id, entry);
       }
     }
-    if (entry) {
+    if (entry && !rounded) {
       const half = Math.min(0.97, (r - l) / 2);
       lights(glass, f, x - half, x + half, 0.055, high - 0.63, 2, frame, id);
       f.panel(x - 0.055, x + 0.055, 0.055, high - 0.63, frame, 0.105);
@@ -160,15 +160,15 @@ function storefront(mass, glass, f, top, id, main) {
         lights(glass, f, l, x - half, 0.48, high - 0.63, 1, frame, id + 1);
         lights(glass, f, x + half, r, 0.48, high - 0.63, 1, frame, id + 1);
       }
-    } else lights(glass, f, l, r, 0.52, high - 0.63, panes, frame, id + j);
+    } else if (!entry) lights(glass, f, l, r, 0.52, high - 0.63, panes, frame, id + j);
     lights(glass, f, l, r, high - 0.63, high, panes, frame, id + j + 2);
     band(l, r, high - 0.69, high - 0.56, 0.13, frame);
-    if (entry) {
+    if (entry && !rounded) {
       band(l, r, 0, 0.085, 0.22, precast);
-      if (!rounded && Math.hypot(...f.point(x, 0)) < 617) {
+      if (Math.hypot(...f.point(x, 0)) < 617) {
         canopy(mass, f, l - 0.16, r + 0.16, high - 0.29, high + 0.36, 1.23, id % 3 ? patina : slate);
       }
-    } else band(l - 0.08, r + 0.08, 0.38, 0.54, 0.19, lintel);
+    } else if (!entry) band(l - 0.08, r + 0.08, 0.38, 0.54, 0.19, lintel);
     if (j) band(l - 0.45, l - 0.07, 0, high + 0.12, 0.16, rounded ? precast : masonry[2]);
   }
   band(0, w, high + 0.02, high + 0.21, 0.23, cornice);
@@ -236,7 +236,7 @@ function chapel(mass, f, i) {
   }
 }
 
-export function southFronts(mass, glass, ring, id, top, row) {
+export function southFronts(mass, glass, ring, id, top, row, entry) {
   const runs = ring.map((p, i) => span(mass, p, ring[(i + 1) % ring.length]));
   runs.forEach((detail, i) => {
     if (!detail) return;
@@ -245,10 +245,9 @@ export function southFronts(mass, glass, ring, id, top, row) {
     const { length: w, band } = f;
     if (id === 407403049 && (i === 0 || i === 2)) endGable(mass, f, top);
     if (id === 407401734) {
-      curvedCourse(f);
+      curvedCourse(f, entry?.edge === i ? entry : null);
       curvedDisplay(glass, f, i);
       // Continuous contrasting courses wrap the curved shop corners.
-      f.panel(0, w, 0.39, 0.54, precast, 0.044);
       band(0, w, 3.77, 4.04, 0.34, patina);
     }
     band(0, w, top - 0.44, top - 0.18, 0.18, cornice);

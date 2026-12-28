@@ -1,13 +1,77 @@
 import { FRONTAGE as t } from '../materials.js';
 import { brickPanel } from './parts.js';
 import { bar, doors, roundel } from './NorthTrim.js';
+import { brickFace, face, lights } from './StreetFront.js';
 
 // On the rounded shop the projecting green course steps around the
 // entire corner, including the short segments between display windows.
-export function curvedCourse({ length: w, band }) {
+export function curvedCourse({ length: w, band, panel }, entry) {
   band(0, w, 3.71, 3.79, 0.369, t.silver);
   band(0, w, 4.01, 4.11, 0.395, t.lintel);
-  for (const h of [0.66, 0.87, 1.08]) band(0, w, h, h + 0.046, 0.056, t.cornice);
+  for (const [l, r] of entry ? [[0, entry.l], [entry.r, w]] : [[0, w]]) {
+    for (const h of [0.66, 0.87, 1.08]) band(l, r, h, h + 0.046, 0.056, t.cornice);
+    panel(l, r, 0.39, 0.54, t.precast, 0.044);
+  }
+}
+
+// Splay the display glass towards the paired doors on the same axis
+// as the concrete walk. Keep the stepped crown and leaded transom
+// out at the street face, with a continuous soffit beneath them.
+export function roundedEntry(mass, glass, bricks, { edge, point, x }, top, tone) {
+  const l = x - 1.48, r = x + 1.48, depth = 1.32, head = 2.85;
+  const a = point(l), b = point(x - 1.09, -depth);
+  const c = point(x + 1.09, -depth), d = point(r);
+  const mouth = face(mass, a, d), back = face(mass, b, c);
+  const cut = [a, d, c, b];
+  mass.block(cut, { base: head, top, tone, edges: false, soffit: true });
+  brickFace(bricks, a, d, top, tone, head, { offset: l, rise: head });
+  mass.block(cut, { base: 0, top: 0.023, tone: t.precast, roof: t.precast, edges: false });
+  mass.block(cut, { base: head - 0.06, top: head, tone: t.patina, edges: false, soffit: true });
+
+  // Carry the bronze border down the two angled display plinths.
+  for (const [p, q] of [[a, b], [c, d]]) {
+    const f = face(mass, p, q), w = f.length;
+    f.band(0, w, 0.023, 0.46, 0.096, t.bronze);
+    f.panel(0.09, w - 0.09, 0.11, 0.37, t.patina, 0.108);
+    f.band(0, w, 0.46, 0.535, 0.128, t.lintel);
+    lights(glass, f, 0, w, 0.53, head - 0.06, 2, t.bronze, edge);
+    for (const u of [0.036, w / 2, w - 0.036]) {
+      f.band(u - 0.034, u + 0.034, 0.53, head - 0.06, 0.112, t.bronze);
+    }
+    f.band(0, w, 2.38, 2.45, 0.115, t.patina);
+    f.band(0, w, 0.023, 0.027, 0.188, t.bronze, 0.147);
+  }
+  mouth.band(0.16, mouth.length - 0.16, 0.023, 0.027, -0.042, t.bronze, -0.083);
+  // Echo the three setbacks of the parapet in the terrazzo inlay.
+  for (let j = 0; j < 3; j++) {
+    const half = 0.91 - j * 0.24, z = -0.24 - j * 0.119;
+    mouth.band(mouth.length / 2 - half, mouth.length / 2 + half, 0.023, 0.028, z, t.patina, z - 0.049);
+  }
+  const mid = back.length / 2;
+  lights(glass, back, 0, back.length, 0.055, 2.42, 2, t.bronze, edge);
+  lights(glass, back, 0, back.length, 2.42, head - 0.06, 4, t.patina, edge);
+  const pane = back.length / 4;
+  for (let j = 0; j < 4; j++) {
+    const u = (j + 0.5) * pane;
+    for (const s of [-1, 1]) bar(mass, back, u, 2.48, u + s * (pane / 2 - 0.04), 2.73, 0.026, 0.096, t.shop);
+  }
+  doors(back, mid, 0.99, t.bronze, 2.38);
+  back.band(0, back.length, 0.023, 0.064, 0.195, t.silver);
+  back.band(0, back.length, 2.37, 2.46, 0.158, t.patina);
+  for (const u of [mid - 0.5, mid + 0.5]) {
+    back.band(u - 0.435, u + 0.435, 0.93, 1.01, 0.115, t.bronze);
+    back.band(u - 0.31, u + 0.31, 2.757, 2.79, 0.87, t.lintel, 0.694);
+  }
+  // Fluted jambs support the tall lamps beneath the projecting hood.
+  for (const s of [-1, 1]) {
+    const u = (s < 0 ? 0 : mouth.length) + s * 0.19;
+    const outer = u + s * 0.31;
+    mouth.band(outer - 0.12, outer + 0.12, 0.05, head, 0.089, t.patina);
+    mouth.band(u - 0.19, u + 0.19, 0.05, head, 0.132, t.precast);
+    for (const dx of [-0.146, 0.146]) mouth.band(u + dx - 0.018, u + dx + 0.018, 0.42, head, 0.151, t.patina);
+    mouth.band(u - 0.19, u + 0.19, 0.04, 0.42, 0.172, t.stone);
+  }
+  return { edge, l, r, returns: [a, b, c, d] };
 }
 
 // Set the stay ends in the wall above the transom. The two suspended
@@ -49,7 +113,7 @@ export function display(mass, f, id, l, r, high, frame, panes, entry) {
   const w = r - l, x = (l + r) / 2;
   const rounded = id === 407401734;
   if (entry) {
-    doors(f, x, Math.min(0.97, w / 2), frame, high - 0.91);
+    if (!rounded) doors(f, x, Math.min(0.97, w / 2), frame, high - 0.91);
     if ([407402631, 407401767, 407402634].includes(id)) shopEntry(mass, f, x, w / 2, frame);
     if (rounded) shade(mass, f, l - 0.19, r + 0.19, 2.94, 1.82, t.patina);
   }

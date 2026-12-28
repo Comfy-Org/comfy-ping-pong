@@ -1,8 +1,8 @@
 import { FRONTAGE } from '../materials.js';
 import { edgeFrame } from './Frontage.js';
-import { chapelGable } from './SouthShops.js';
+import { chapelGable, roundedEntry } from './SouthShops.js';
 import { rowRoof } from './SouthRows.js';
-import { interval, southFronts, upperLights } from './SouthFronts.js';
+import { interval, shopEntry, southFronts, upperLights } from './SouthFronts.js';
 import { brickFace, face } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
@@ -73,15 +73,19 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   const spec = blocks.get(id);
   if (!row && !spec) return false;
   const [top, tone] = row ? [6.7, [red, brick[2], red, brown][id % 4]] : spec;
-  mass.block(ring, { top, tone, roof: row ? slate : roofs[1] });
-  ring.forEach((a, i) => {
-    const end = ring[(i + 1) % ring.length];
+  // Only the street-level shell steps back. The upper lights, roof
+  // and continuous crown still follow the original mapped frontage.
+  const entry = id === 407401734 ? roundedEntry(mass, glass, bricks, shopEntry(b), top, tone) : null;
+  const walls = entry ? ring.flatMap((p, i) => i === entry.edge ? [p, ...entry.returns] : [p]) : ring;
+  mass.block(walls, { top, tone, roof: row ? slate : roofs[1] });
+  walls.forEach((a, i) => {
+    const end = walls[(i + 1) % walls.length];
     brickFace(bricks, a, end, top, tone);
     mass.panel(a, end, 0, 0.38, bronze, 0.034, stone);
     mass.panel(a, end, top - (row ? 0.19 : 0.34), top, cornice, 0.034, row ? bronze : lintel);
   });
   const outline = row ? rowPlan(ring) : ring;
-  southFronts(mass, glass, outline, id, top, row);
+  southFronts(mass, glass, outline, id, top, row, entry);
   if (row) {
     gable(mass, outline, top, 1.78, tone);
     rowRoof(shingles, outline, top, interval);
