@@ -255,6 +255,23 @@ export function buildPier15Roof(batch,wall,m,glazing){
   const left=-548.25,right=-531.31;
   batch.floor(sheet,[[left,west],[right,west],[right,join],[left,join]].map(pierPoint),deck);
   const northWest=at(-564.31,15.49,deck),northEast=fieldEdge(northEdge(join)-ridge(join),join);
+  // Fold the plaza coping from the high corner of the bulkhead down
+  // to the valley, then back up with the shed eave to the dark portal.
+  const rim=v=>{
+    const u=northEdge(v);
+    const h=v===15.49 ? deck : skirt(u-ridge(v));
+    const point=(d,y)=>at(u-d,v+d*8.36/21.02,h+y);
+    return [point(.01,-.14),point(.14,-.14),point(.14,.045),
+      point(.21,.045),point(.21,.125),point(-.21,.125),point(-.21,0)];
+  };
+  let last=rim(15.49);
+  for(const v of [join,36.51]){
+    const next=rim(v);
+    const finishes=[m.shadow,m.precast,m.reveal,m.roof,m.trim,m.roof];
+    for(const [i,mat] of finishes.entries())
+      batch.quad(mat,last[i],next[i],next[i+1],last[i+1]);
+    last=next;
+  }
   const hip=at(left,16,deck),valley=fieldEdge(left-ridge(join),join);
   batch.quad(sheet,northWest,hip,valley,northEast);
   batch.quad(m.precast,northWest,northEast,at(northEdge(join),join,7.47),at(-564.31,15.49,7.47));

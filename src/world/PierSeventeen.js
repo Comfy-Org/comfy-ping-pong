@@ -4,7 +4,7 @@
 import { surveyedTracks } from './ChestnutStreetcar.js';
 import * as THREE from 'three';
 import {contactPatches} from './CycleGeometry.js';
-import {promenadeAsphalt, promenadePaving} from './PromenadePaving.js';
+import {frontagePaver, promenadeAsphalt, promenadePaving} from './PromenadePaving.js';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
 import { pier17EndRoof, pier17EndCorners, pier17RoofFinish } from './Pier17BayEnd.js';
 import { wingRoof } from './Pier17WingRoof.js';
@@ -710,29 +710,6 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
     }
   };
   const bike=[[a,curb(a)],...flare];
-  // Keep the aggregate in world space, but stretch the lighter wheel
-  // paths with each lane as the road narrows around the cycle strip.
-  // Fade them out at the adjoining pours, as on the Pier 19 approach.
-  const travel=street.clone(),uv=[];
-  batch.surfaceUVs ??=new Map();
-  batch.surfaceUVs.set(travel,uv);
-  travel.onBeforeCompile=shader=>{
-    shader.vertexShader='varying vec2 travelUV;\n'+shader.vertexShader.replace(
-      '#include <uv_vertex>',`
-        #include <uv_vertex>
-        travelUV=uv;
-        vMapUv=(mapTransform*vec3(position.x,-position.z,1.)).xy;`);
-    shader.fragmentShader='varying vec2 travelUV;\n'+shader.fragmentShader.replace(
-      '#include <map_fragment>',`
-        #include <map_fragment>
-        float width=abs(abs(travelUV.x)-.5);
-        float fade=smoothstep(0.,10.,travelUV.y)*(1.-smoothstep(78.,95.,travelUV.y));
-        float wheel=1.-smoothstep(.038,.19,abs(width-.217));
-        float edge=smoothstep(.34,.5,width);
-        diffuseColor.rgb*=1.+fade*(.21+.21*wheel-.31*edge);`);
-  };
-  const drain=lane.clone();
-  drain.color.multiplyScalar(.78);
   const sectionAt=u=>{
     const inner=sample(bike,u)-2.28;
     const outer=u<=-585 ? outbound(u)+4.3 : sample(quay,u);
@@ -745,35 +722,7 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
     return [point(outer,lip),point(outer+.38,lip+.07*rise),
       point(divider(u)-.06,rise),point(divider(u)+.06,rise),point(inner,0)];
   };
-  // Split both carriageways at each end of every dash. The first
-  // four strips share wheel-path UVs and the divider is flush with
-  // the lane crests. Any further strips form the track-side buffer.
-  function paveLanes(stops,profile,paintEnd,buffer=()=>[]){
-    const marks=[];
-    for(let u=a+5;u+3<=paintEnd;u+=12){
-      marks.push(u);
-      stops.add(u);
-      stops.add(u+3);
-    }
-    const edges=[0,-1,0,0,1];
-    let prior,stationStart;
-    for(const u of [...stops].sort((x,y)=>x-y)){
-      const next=profile(u);
-      if(prior){
-        const paint=marks.some(start=>u>start && u<=start+3);
-        const bands=[drain,travel,paint ? m.white : travel,travel,...buffer(u,street)];
-        for(let i=0;i<bands.length;i++){
-          ground.quad(bands[i],prior[i],prior[i+1],next[i+1],next[i]);
-          if(bands[i]===travel){
-            const l=edges[i],r=edges[i+1],s=stationStart-a,t=u-a;
-            uv.push(l,s,r,s,r,t,l,s,r,t,l,t);
-          }
-        }
-      }
-      prior=next;
-      stationStart=u;
-    }
-  }
+  const paveLanes=frontagePaver(batch,ground,roads,m.white,a);
   paveLanes(stations,sectionAt,south);
 
   // The driveway and triangular returns have the same grade for feet and

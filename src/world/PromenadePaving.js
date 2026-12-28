@@ -20,6 +20,64 @@ export function promenadeAsphalt(roads){
   return finish;
 }
 
+// Paired Embarcadero lanes at Piers 15 and 17. The station origin
+// sets the phase of the broken line and the fade into adjacent pours.
+export function frontagePaver(batch,ground,roads,white,origin){
+  const {street,lane}=promenadeAsphalt(roads);
+  // Keep the aggregate in world space, but stretch the lighter wheel
+  // paths with each lane as the road narrows around the cycle strip.
+  // Fade them out at the adjoining pours, as on the Pier 19 approach.
+  const travel=street.clone(),uv=[];
+  batch.surfaceUVs ??=new Map();
+  batch.surfaceUVs.set(travel,uv);
+  travel.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 travelUV;\n'+shader.vertexShader.replace(
+      '#include <uv_vertex>',`
+        #include <uv_vertex>
+        travelUV=uv;
+        vMapUv=(mapTransform*vec3(position.x,-position.z,1.)).xy;`);
+    shader.fragmentShader='varying vec2 travelUV;\n'+shader.fragmentShader.replace(
+      '#include <map_fragment>',`
+        #include <map_fragment>
+        float width=abs(abs(travelUV.x)-.5);
+        float fade=smoothstep(0.,10.,travelUV.y)*(1.-smoothstep(78.,95.,travelUV.y));
+        float wheel=1.-smoothstep(.038,.19,abs(width-.217));
+        float edge=smoothstep(.34,.5,width);
+        diffuseColor.rgb*=1.+fade*(.21+.21*wheel-.31*edge);`);
+  };
+  const drain=lane.clone();
+  drain.color.multiplyScalar(.78);
+  // Split both carriageways at each end of every dash. The first
+  // four strips share wheel-path UVs and the divider is flush with
+  // the lane crests. Any further strips form the track-side buffer.
+  return function paveLanes(stops,profile,paintEnd,buffer=()=>[]){
+    const marks=[];
+    for(let u=origin+5;u+3<=paintEnd;u+=12){
+      marks.push(u);
+      stops.add(u);
+      stops.add(u+3);
+    }
+    const edges=[0,-1,0,0,1];
+    let prior,stationStart;
+    for(const u of [...stops].sort((x,y)=>x-y)){
+      const next=profile(u);
+      if(prior){
+        const paint=marks.some(start=>u>start && u<=start+3);
+        const bands=[drain,travel,paint ? white : travel,travel,...buffer(u,street)];
+        for(let i=0;i<bands.length;i++){
+          ground.quad(bands[i],prior[i],prior[i+1],next[i+1],next[i]);
+          if(bands[i]===travel){
+            const l=edges[i],r=edges[i+1],s=stationStart-origin,t=u-origin;
+            uv.push(l,s,r,s,r,t,l,s,r,t,l,t);
+          }
+        }
+      }
+      prior=next;
+      stationStart=u;
+    }
+  };
+}
+
 // Estimate the scoring pitch from the five-foot ribbon in Benoît Prieur's
 // Pier 23 café photo. Keep the saw cuts in the finish, including on flares.
 const pitch=1.524;
