@@ -1276,6 +1276,23 @@ test('moving casters preserve camera order across gaps and a fully visible run',
   stop();
 });
 
+test('fixed camera counts carry across clipped runs missed by a moving light', () => {
+  const xs = [
+    0, -20, 1, -20, -20, 0, -20, -20,
+    20, 0, 20, 0, 20, 1, 20, 0,
+    0, 40, 0, 40, 0, 40, 0, 40,
+    0, // no run box, so the inherited camera mask is still plane bits
+  ];
+  const { draw, stop } = watchPostRow(xs);
+  draw(0, -20);
+  draw(0, 40);
+  draw(0, 20);
+  draw(0, -20);
+  draw(40, 20);
+  draw(40, -20);
+  stop();
+});
+
 test('a fixed camera skips shadow tests for a clipped but fully submitted run after a gap', () => {
   const row = new InstancedMesh(new BoxGeometry(), undefined, 25);
   // The first run is offscreen, the second straddles the left plane,

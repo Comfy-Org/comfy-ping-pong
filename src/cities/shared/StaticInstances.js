@@ -332,6 +332,12 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
         if (mask < 0) cameraHint = -mask;
         if (sunMask < 0 && mask !== 0) sunHint = -sunMask;
         if (mask < 0 && sunMask < 0) continue;
+        // A clipped run outside the light only advances the fixed camera
+        // prefix. A lone trailing instance inherits plane bits, not a count.
+        if (reuseLOD && sunMask < 0 && bounds) {
+          count += mask;
+          continue;
+        }
         const before = count;
         let runDistance = null;
         for (let i = start; i < end; i++) {
@@ -399,11 +405,12 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
           } else if (reusePrefix) count++;
           else place(batch, count++, i);
         }
-        // A clipped run can still submit every member. In per-pass mode
-        // count excludes shadow-only slots, so a full run needs no caster
-        // search when only the light moves.
-        if (mask > 0 && batch.pass && cameraMasks && !reuseMasks && count - before === end - start) {
-          cameraMasks[start / RUN] = 0;
+        // Per-pass replay uses the packed IDs instead of camera planes for
+        // leaves. Keep the full/empty signs and use positive run slots for
+        // the exact camera count, excluding the shadow-only tail.
+        if (mask > 0 && batch.pass && cameraMasks && !reuseMasks && bounds) {
+          const visible = count - before;
+          cameraMasks[start / RUN] = visible === end - start ? 0 : visible || -1;
         }
       }
       batch.cameraCount = count;
