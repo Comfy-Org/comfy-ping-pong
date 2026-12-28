@@ -88,6 +88,35 @@ function scupper(mass, a, b) {
   }
 }
 
+// Lay the flush granite at the road edge, up to the brick header.
+// The end courses splay out towards the tangent of each curb return.
+// The walk bends towards the road just beyond the last garage lane.
+function driveSill(mass, gutter, left, right, bays, west, east) {
+  const back = x => 121.04 + (x + 14.7) * 0.16 / 24.8 - Math.max(0, x - 10.1) * 0.185;
+  const stone = (l, r, tone, rearL = l, rearR = r) => {
+    const slab = inset => {
+      const front = x => [x, gutter(x) + inset];
+      const rear = x => [x, Math.max(gutter(x) + 0.19, back(x) - 0.012) - inset];
+      return [front(l + inset), front(r - inset), rear(rearR - inset), rear(rearL + inset)];
+    };
+    mass.loft(slab(0), slab(0.014), 0, 0.026, tone, { cap: true });
+  };
+  const n = bays * 3, pitch = (right - left) / n;
+  for (let i = 0; i < n; i++) {
+    const x = left + i * pitch;
+    stone(x, x + pitch, i % 3 === 1 ? FRONTAGE.roofs[2] : cornice);
+  }
+  for (const [x, side, span] of [[left, -1, west], [right, 1, east]]) {
+    const count = Math.ceil(span / 0.92);
+    const cut = i => x + side * span * i / count;
+    const rear = i => cut(i) - side * 0.21 * Math.sin(Math.PI * i / count);
+    for (let i = 0; i < count; i++) {
+      const a = side < 0 ? i + 1 : i, b = side < 0 ? i : i + 1;
+      stone(cut(a), cut(b), precast, rear(a), rear(b));
+    }
+  }
+}
+
 // Charlotte ends of the two service courts. Keep the entire sidewalk
 // at grade across each apron and raise the kerbs only beyond the walk.
 function serviceCourts({ brick, walks, grass, borders, landings }, kerbs, asphalt, mass) {
@@ -97,8 +126,9 @@ function serviceCourts({ brick, walks, grass, borders, landings }, kerbs, asphal
   // follows the road grade into the tangent of each elliptical cut.
   const gutter = x => 120.59 + (x + 11.89) * (x < -11.89 ? 0.5 / 59.42 : 0.16 / 17.38);
   for (const x of [-60, -37, -18]) scupper(mass, [x, gutter(x)], [x + 2, gutter(x + 2)]);
-  const drives = [[-11.96, -1.52, 2, 2.74, 0.43], [-0.56, 9.89, 3, 0.43, 2.74]];
+  const drives = [[-11.96, -1.52, 2, 2.74, 0.48], [-0.56, 9.89, 3, 0.48, 2.74]];
   for (const [left, right, bays, west, east] of drives) {
+    driveSill(mass, gutter, left, right, bays, west, east);
     // Turn the flares into the through walk. Carry the
     // narrowed cheeks straight across to the shared centre pier.
     const arc = (x, side, radius) => {
@@ -114,14 +144,6 @@ function serviceCourts({ brick, walks, grass, borders, landings }, kerbs, asphal
       });
       steps.push(d => [x + side * d, 123.52], d => [x + side * d, 125]);
       kerbs.ribbon(steps.map(at => at(width / 2)), width + 0.09, false);
-      for (let i = 1; i < steps.length; i++) {
-        const a = steps[i - 1], b = steps[i];
-        const slab = inset => {
-          const l = a(inset), r = b(inset), u = a(width - inset), v = b(width - inset);
-          return side < 0 ? [l, r, v, u] : [u, v, r, l];
-        };
-        mass.loft(slab(0), slab(0.013), 0, 0.007, i % 3 ? precast : cornice, { cap: true });
-      }
       return steps.map(at => at(0));
     };
     const a = arc(left, -1, west), b = arc(right, 1, east);

@@ -1,4 +1,4 @@
-import { arcadeBay, arcadePier, arcadePortal, loadingDoor, pairedSpandrel, portalScreen } from './CharlotteDetails.js';
+import { arcadeBay, arcadePier, arcadePortal, garageEntry, loadingDoor, pairedSpandrel, pierLight, portalScreen } from './CharlotteDetails.js';
 import { FRONTAGE } from '../materials.js';
 import { edgeFrame } from './Frontage.js';
 import { roofSheets } from './parts.js';
@@ -286,7 +286,7 @@ function lobby(mass, glass, f) {
 // Charlotte's service bays and three-lane garage mouth share a low
 // precast return. Fit the throat inside the last two structural bays,
 // preserving the entire festival lawn and the public crossing outside.
-function garage(f, pitch) {
+function garage(mass, f, pitch) {
   const { band, panel, length: w } = f;
   const pier = pierWidth, gate = pitch * 2 + pier;
   // The outer wall follows the skewed east elevation. Narrow the
@@ -305,8 +305,10 @@ function garage(f, pitch) {
   band(-0.26, w + 0.26, arcade - 0.19, arcade, 0.84, lintel, -2.14);
   for (const x of [0, pitch, pitch * 2, w - pier]) {
     band(x, x + pier, 0, 4.21, 0.11, precast, x === pitch * 2 ? -14.6 : -2.18);
-    band(x, x + pier, 0, 0.54, 0.16, slate, -1.96);
+    // Wrap the dark shoe around each reveal, proud of the precast.
+    band(x - 0.014, x + pier + 0.014, 0, 0.54, 0.16, slate, -1.96);
     for (let y = 1.21; y < 4; y += 0.82) panel(x, x + pier, y, y + 0.031, cornice, 0.13);
+    pierLight(f, x + pier / 2, 0.11);
   }
   for (const x of [0, pitch]) {
     const l = x + pier, r = x + pitch;
@@ -318,7 +320,7 @@ function garage(f, pitch) {
       panel(l + 0.07, r - 0.07, y, y + 0.36, j === 6 ? windows[2] : roofs[1], -0.64, j === 6 ? sky : cornice);
     }
   }
-  const end = w - pier, lane = (end - gate) / 3;
+  const end = w - pier;
   // The edge beams carry a shaded ceiling above three distinct
   // lanes. Darken the pavement in steps under the slab.
   for (const [near, far, tone] of [[0, 2.8, roofs[1]], [2.8, 6.4, slate], [6.4, 14.6, FRONTAGE.tires]]) {
@@ -331,12 +333,7 @@ function garage(f, pitch) {
   band(gate, end, 3.78, 4.21, 0.17, recess, -14.6);
   band(gate, end, 4.21, arcade, -2.14, slate, -14.6);
   panel(gate, end, 0.04, 3.78, windows[2], -14.5, FRONTAGE.tires);
-  for (let i = 1; i <= 2; i++) {
-    const x = gate + i * lane;
-    band(x - 0.32, x + 0.32, 0.04, 0.27, -1.66, cornice, -7.6);
-    band(x - 0.24, x + 0.24, 0.27, 1.25, -2.02, bronze, -2.74);
-    band(x - 0.19, x + 0.19, 0.27, 3.78, -6.35, roofs[1], -7.1);
-  }
+  garageEntry(mass, f, gate, end);
   for (const d of [2.8, 6.4, 10.2]) {
     band(gate, end, 3.51, 3.78, -d, windows[2], -d - 0.37);
     band(gate + 0.65, end - 0.65, 3.46, 3.52, -d - 0.08, lintel, -d - 0.19);
@@ -532,7 +529,7 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
   colonnade(glass, stone, front(0, west), 4);
   lobby(mass, glass, front(west, east));
   colonnade(glass, stone, front(east, split), 4);
-  garage(serviceFront, pitch);
+  garage(mass, serviceFront, pitch);
   avenueArcade(mass, stone, glass, side(1, 0));
   serviceWall(face(mass, ne, at(1, 0.41)));
   for (const wall of [face(mass, at(1, 0.41), se), face(mass, se, sw)]) {

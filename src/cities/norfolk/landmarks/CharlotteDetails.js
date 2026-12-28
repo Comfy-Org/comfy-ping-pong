@@ -53,9 +53,11 @@ export function arcadePier({ band, panel }, x, end, lamp) {
     for (const u of [x, end]) band(u - 0.008, u + 0.008, y, y + 0.021, 0.12, cornice, -1.98);
   }
   band(x - 0.065, end + 0.065, 4.79, 4.89, 0.3, cornice, -2.01);
-  if (!lamp) return;
-  const c = (x + end) / 2;
-  band(c - 0.115, c + 0.115, 2.25, 2.97, 0.19, bronze, 0.12);
+  if (lamp) pierLight({ band, panel }, (x + end) / 2, 0.12);
+}
+
+export function pierLight({ band, panel }, c, back) {
+  band(c - 0.115, c + 0.115, 2.25, 2.97, 0.19, bronze, back);
   band(c - 0.078, c + 0.078, 2.33, 2.89, 0.278, lintel, 0.19);
   panel(c - 0.051, c + 0.051, 2.34, 2.88, shop, 0.286, lintel);
   for (const y of [2.29, 2.89]) band(c - 0.102, c + 0.102, y, y + 0.05, 0.31, bronze, 0.19);
@@ -156,9 +158,94 @@ export function arcadePortal(f, pitch) {
   }
 }
 
+// The island begins behind the threshold. Round its concrete nose and
+// seat the reader and guard post on top, inside the original lane lines.
+function readerIsland(mass, { point, band, panel }, x) {
+  const nose = r => [
+    ...Array.from({ length: 11 }, (_, i) => {
+      const a = i * Math.PI / 10;
+      return point(x - r * Math.cos(a), -1.98 + r * Math.sin(a));
+    }),
+    point(x + r, -7.6), point(x - r, -7.6),
+  ];
+  mass.loft(nose(0.32), nose(0.32), 0.04, 0.228, cornice);
+  mass.loft(nose(0.32), nose(0.284), 0.228, 0.27, FRONTAGE.precast, { cap: true });
+  const post = r => Array.from({ length: 12 }, (_, i) =>
+    point(x + r * Math.sin(i * Math.PI / 6), -1.99 + r * Math.cos(i * Math.PI / 6)));
+  for (const [base, top, r, tone] of [
+    [0.27, 0.33, 0.144, slate], [0.33, 0.86, 0.09, FRONTAGE.theatreBlock],
+    [0.86, 0.94, 0.09, lintel], [0.94, 1.04, 0.09, FRONTAGE.theatreBlock],
+  ]) mass.block(post(r), { base, top, tone, roof: tone, edges: false });
+
+  band(x - 0.23, x + 0.23, 0.27, 0.39, -2.4, slate, -3.12);
+  band(x - 0.2, x + 0.2, 0.39, 1.38, -2.44, silver, -3.08);
+  band(x - 0.23, x + 0.23, 1.38, 1.45, -2.35, slate, -3.12);
+  panel(x - 0.166, x + 0.166, 0.46, 1.33, recess, -2.425);
+  panel(x - 0.125, x + 0.125, 1.08, 1.276, tires, -2.413, windows[1]);
+  band(x - 0.116, x + 0.116, 0.955, 0.997, -2.388, silver, -2.438);
+  for (const side of [-1, 1]) {
+    const t = x + side * 0.209;
+    band(t - 0.018, t + 0.018, 0.89, 1.3, -2.53, slate, -2.97);
+    band(t - 0.038, t + 0.038, 0.98, 1.046, -2.62, tires, -2.88);
+  }
+  band(x - 0.19, x + 0.19, 0.27, 3.78, -6.35, FRONTAGE.roofs[1], -7.1);
+  for (const y of [0.62, 1.06]) panel(x - 0.19, x + 0.19, y, y + 0.12, lintel, -6.33);
+}
+
+// Recess a narrow slot drain behind each sill. Short lengths of
+// stainless edging meet at the joints, clear of the door guides.
+function slotDrain({ band }, l, r, floor) {
+  band(l, r, floor, floor + 0.009, -0.16, tires, -0.31);
+  const n = Math.ceil((r - l) / 0.96);
+  for (let i = 0; i < n; i++) {
+    const a = l + (r - l) * i / n, b = l + (r - l) * (i + 1) / n;
+    for (const d of [0.16, 0.256]) {
+      band(a + 0.009, b - 0.009, floor + 0.009, floor + 0.017, -d, silver, -d - 0.054);
+    }
+  }
+}
+
+// Keep the three soffit trays and the wheel guides on the same pitch
+// as the opening. Everything below the head stays behind the jambs.
+export function garageEntry(mass, f, l, r) {
+  const { band, panel } = f;
+  const lane = (r - l) / 3;
+  for (let i = 0; i < 3; i++) {
+    const a = l + i * lane, b = a + lane, x = (a + b) / 2;
+    if (i) readerIsland(mass, f, a);
+    slotDrain(f, a + 0.2, b - 0.2, 0.04);
+    band(a + 0.027, b - 0.027, 3.69, 3.78, 0.13, slate, -2.72);
+    band(a + 0.027, b - 0.027, 3.74, 4.16, 0.19, FRONTAGE.roofs[1], 0.12);
+    band(a + 0.027, b - 0.027, 3.71, 3.76, 0.207, silver, 0.11);
+    panel(a + 0.115, b - 0.115, 3.84, 4.062, recess, 0.2);
+    for (const y of [3.871, 3.946, 4.021]) {
+      band(a + 0.115, b - 0.115, y, y + 0.022, 0.235, slate, 0.191);
+    }
+    for (const d of [0.46, 1.88]) {
+      band(x - 0.84, x + 0.84, 3.614, 3.69, -d, tires, -d - 0.26);
+      band(x - 0.76, x + 0.76, 3.589, 3.614, -d - 0.035, lintel, -d - 0.225);
+    }
+    for (const t of [a + 0.42, b - 0.42]) {
+      band(t - 0.048, t + 0.048, 0.04, 0.052, -0.48, lintel, -8.46);
+    }
+  }
+}
+
 // Recess the sectional doors behind folded guides. Divide the vision
 // strip into individual rubber-gasketed lights and fit a bottom seal.
-export function loadingDoor({ band, panel }, l, r) {
+export function loadingDoor(f, l, r) {
+  const { band, panel } = f;
+  slotDrain(f, l + 0.21, r - 0.21, 0.047);
+  // Folded head flashing, rubber jamb seals and short ribbed guards.
+  band(l, r, 4.066, 4.21, -0.11, slate, -0.69);
+  band(l, r, 4.151, 4.212, 0.04, silver, -0.14);
+  for (const x of [l, r - 0.17]) {
+    band(x, x + 0.17, 0.048, 1.23, -0.095, tires, -0.46);
+    for (let i = 0; i < 6; i++) {
+      const y = 0.16 + i * 0.18;
+      band(x, x + 0.17, y, y + 0.083, -0.068, slate, -0.11);
+    }
+  }
   for (const x of [l, r - 0.11]) band(x, x + 0.11, 0.05, 4.21, -0.45, slate, -0.68);
   band(l, r, 0.048, 0.165, -0.55, tires, -0.68);
   band(l + 0.11, r - 0.11, 2.47, 2.86, -0.59, tires, -0.68);
