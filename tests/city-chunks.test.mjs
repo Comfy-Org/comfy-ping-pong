@@ -9,6 +9,7 @@ import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32Buff
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { compactLevels, levelAt, levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { ALL_PLANES, clipMask } from '../src/cities/shared/RunBounds.js';
+import { staticInstances } from '../src/cities/shared/StaticInstances.js';
 
 const bounds = { minX: -100, maxX: 0, minZ: -1, maxZ: 1 };
 const at = x => ({ x, z: 0 });
@@ -1081,6 +1082,29 @@ test('return hysteresis keeps searching past the nominal near boundary for close
   chunks.update(camera, view, view.clone().translate(new Vector3(0, -2, 0)));
   assert.equal(row.count, 2);
   assert.equal(row.geometry, source);
+});
+
+test('instance LOD reads the far boundary once on first submission and skips hidden batches', () => {
+  const row = new InstancedMesh(panel(), undefined, 1);
+  let reads = 0;
+  const update = staticInstances(row, {
+    midAt: 10, get farAt() { reads++; return 20; }, hysteresis: 2, returnHysteresis: 3,
+  }, true);
+  const view = new Box3(new Vector3(4, -1, -1), new Vector3(5, 2, 1));
+  const sun = view.clone().translate(new Vector3(-4, 0, 0));
+  update(view, null, at(-40));
+  assert.equal(row.count, 0);
+  assert.equal(reads, 0);
+  update(view, sun, at(-21), { camera: new PerspectiveCamera() });
+  assert.equal(row.count, 1);
+  assert.equal(reads, 1);
+  assert.deepEqual([...row.geometry.index.array], [0, 1, 2, 1, 7, 8]);
+  update(view, null, at(-10));
+  assert.equal(reads, 1);
+  update(sun, null, at(-18));
+  assert.deepEqual([...row.geometry.index.array], [0, 1, 2, 1, 7, 8]);
+  update(sun, null, at(-17));
+  assert.deepEqual([...row.geometry.index.array], [0, 1, 2, 6, 7, 8]);
 });
 
 test('instance groups wait for a visible member or shadow caster before measuring LOD distance', () => {

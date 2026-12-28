@@ -183,7 +183,7 @@ export function staticInstances(root, lod, perPass) {
       batch.end = 0;
       // Start at the coarsest tier and narrow the search as nearer instances qualify.
       let level = position ? batch.coarsest : 0;
-      let radius = level && detailRadius(level, batch.level, lod);
+      let radius;
       let block, blockDistance = 0;
       let count = 0, casters = 0;
       // Keep the camera and light independent. A rejected batch still
@@ -217,7 +217,7 @@ export function staticInstances(root, lod, perPass) {
         if (mask < 0) cameraHint = -mask;
         if (sunMask < 0 && mask !== 0) sunHint = -sunMask;
         if (mask < 0 && sunMask < 0) continue;
-        let runDistance = bounds ? null : 0;
+        let runDistance = null;
         for (let i = start; i < end; i++) {
           const box = boxes[i];
           const hit = mask > 0 ? clip(view, box, mask, true, cameraHint) : mask;
@@ -233,8 +233,9 @@ export function staticInstances(root, lod, perPass) {
           // Wait for the first submitted member. A new parent distance
           // can only save work if another run or instance could reuse it.
           if (level && runDistance === null) {
+            radius ??= detailRadius(level, batch.level, lod);
             blockDistance ??= end === limit || end % BLOCK === 0 ? 0 : distanceToBox(block, position, y);
-            runDistance = i + 1 < end && blockDistance <= radius
+            runDistance = bounds && i + 1 < end && blockDistance <= radius
               ? distanceToBox(bounds, position, y) : blockDistance;
           }
           // A nearer instance can narrow the radius partway through a run.
@@ -251,9 +252,9 @@ export function staticInstances(root, lod, perPass) {
             if (level || mesh.geometry !== pending) {
               levels = batch.levels = levelsThrough(pending, 1);
               batch.pending = null;
+              // This prefix can only preserve the current radius or end the search at tier zero.
               if (levels) level = firstTier(levels, level);
               else level = batch.coarsest = 0;
-              radius = level && detailRadius(level, batch.level, lod);
             }
             pending = null; // Later instances can only narrow this frame's search.
           }
