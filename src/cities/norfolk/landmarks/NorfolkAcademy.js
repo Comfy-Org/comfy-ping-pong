@@ -22,7 +22,7 @@ const rect = (x, z, a, b) => [[x - a, z - b], [x + a, z - b], [x + a, z + b], [x
 function academySash(f, glass, x, sill, head, lower) {
   const { panel, band, point } = f;
   const l = x - 0.65, r = x + 0.65, mid = (sill + head) / 2;
-  panel(l - 0.04, r + 0.04, sill - 0.04, head + 0.04, recess, 0.036);
+  panel(l - 0.025, r + 0.025, sill - 0.036, head + 0.024, recess, 0.036);
   band(l, r, sill, head, 0.064, red);
   glass.panel(point(l + 0.075), point(r - 0.075), sill + 0.079, head - 0.075,
     lower ? windows[2] : windows[0], 0.079, FRONTAGE.sky);
@@ -33,33 +33,44 @@ function academySash(f, glass, x, sill, head, lower) {
       panel(u - 0.017, u + 0.017, sill + 0.075, head - 0.075, bronze, 0.122);
       panel(l + 0.07, r - 0.07, y - 0.017, y + 0.017, bronze, 0.123);
     }
-    band(l - 0.09, r + 0.09, sill - 0.134, sill - 0.036, 0.26, lintel);
-    panel(l - 0.075, r + 0.075, sill - 0.15, sill - 0.134, cornice, 0.22);
+    band(l - 0.09, r + 0.09, sill - 0.134, sill - 0.036, 0.285, stucco);
+    band(l - 0.075, r + 0.075, sill - 0.157, sill - 0.134, 0.257, cornice);
   }
-  for (const a of [l - 0.105, r + 0.025]) band(a, a + 0.08, sill - 0.035, head + 0.12, 0.15, stucco);
-  band(l - 0.105, r + 0.105, head + 0.024, head + 0.12, 0.15, stucco);
+  // The painted stops turn into the opening, behind the stucco jambs.
+  for (const a of [l, r - 0.052]) band(a, a + 0.052, sill, head, 0.116, red, 0.064);
+  band(l, r, head - 0.046, head, 0.115, red, 0.064);
 }
 
 function sideWall(f, glass) {
   const { band, panel, length } = f;
-  const pitch = (length - 0.92) / 8;
+  const pier = 0.54, pitch = (length - 2 * pier) / 8;
   for (let i = 0; i <= 8; i++) {
-    const p = 0.46 + i * pitch;
-    band(p - 0.46, p + 0.46, floor, 7.98, 0.36, stucco);
+    const p = pier + i * pitch;
+    band(p - pier, p + pier, floor, 7.98, 0.36, stucco);
     for (const [y, h, w, d, tone] of [
-      [7.98, 8.04, 0.49, 0.39, cornice], [8.04, 8.12, 0.52, 0.42, lintel],
-      [8.12, 8.22, 0.49, 0.39, stucco], [8.22, 8.3, 0.56, 0.46, lintel],
-      [8.3, 8.36, 0.58, 0.48, stucco],
+      [7.98, 8.04, 0.57, 0.39, cornice], [8.04, 8.12, 0.6, 0.42, lintel],
+      [8.12, 8.22, 0.57, 0.39, stucco], [8.22, 8.3, 0.64, 0.46, lintel],
+      [8.3, 8.36, 0.66, 0.48, stucco],
     ]) band(p - w, p + w, y, h, d, tone);
     if (i === 8) break;
     const u = p + pitch / 2;
-    academySash(f, glass, u, 2.11, 4.56, true);
-    academySash(f, glass, u, 6.19, 7.59, false);
+    // One continuous reveal, with two short spandrels defining the
+    // blind panel. The upper light sits tight to the architrave.
     const a = u - 0.675, b = u + 0.675;
-    panel(a, b, 4.88, 5.92, cornice, 0.03);
-    panel(a + 0.032, b - 0.032, 4.91, 5.84, field, 0.046);
-    band(a, b, 5.92, 6.15, 0.15, stucco);
-    band(a, b, 4.66, 4.88, 0.15, stucco);
+    band(p + pier, a, floor, 8.36, 0.19, field);
+    band(b, p + pitch - pier, floor, 8.36, 0.19, field);
+    const lower = [2.11, 4.56], upper = [6.19, 7.77];
+    for (const [lo, hi] of [[floor, lower[0] - 0.036], [lower[1] + 0.024, 4.88],
+      [5.92, upper[0] - 0.036], [upper[1] + 0.024, 8.36]]) {
+      band(a, b, lo, hi, 0.19, field);
+    }
+    panel(a, b, 4.88, 5.71, field, 0.065);
+    panel(a, b, 5.71, 5.92, field, 0.065, FRONTAGE.roofs[3]);
+    academySash(f, glass, u, ...lower, true);
+    academySash(f, glass, u, ...upper, false);
+    // Jointed water table and a narrow drip over the basement.
+    band(p + 0.008, p + pitch - 0.008, floor - 0.155, floor, 0.55, stucco, 0.5);
+    band(p, p + pitch, floor - 0.19, floor - 0.155, 0.531, cornice, 0.445);
     // Grilled basement lights set in the exposed strip of plinth.
     panel(a, b, 0.43, 0.855, recess, 0.478);
     for (let j = 0; j <= 6; j++) {
@@ -104,18 +115,23 @@ function entrance({ length, band, panel }) {
 // back onto the inset triangular field at each end of the slate roof.
 function pediments(mass, x, z, ridge) {
   for (const [a, b, base, top, tone] of [
-    [15.65, 7.04, 8.36, 8.97, lintel], [15.78, 7.17, 8.97, 9.11, precast],
-    [15.68, 7.07, 9.11, 9.79, lintel], [15.86, 7.25, 9.79, 9.91, cornice],
-    [16.05, 7.44, 9.91, 10.1, lintel],
+    [15.65, 7.04, 8.36, 8.97, stucco], [15.71, 7.1, 8.97, 9.02, cornice],
+    [15.78, 7.17, 9.02, 9.11, stucco], [15.68, 7.07, 9.11, 9.79, field],
+    [15.78, 7.17, 9.79, 9.84, precast], [15.86, 7.25, 9.84, 9.91, stucco],
+    [16.05, 7.44, 9.91, 10.06, lintel], [16.07, 7.46, 10.06, 10.1, FRONTAGE.roofs[1]],
   ]) mass.block(rect(x, z, a, b), { base, top, tone, soffit: true, edges: false });
-  mass.loft(rect(x, z, 15.74, 7.4), rect(x, z, 15.74, 0.025), 10.1, ridge - 0.2, lintel, { cap: true });
+  mass.loft(rect(x, z, 15.74, 7.4), rect(x, z, 15.74, 0.025), 10.1, ridge - 0.2, field, { cap: true });
   for (const j of [-1, 1]) {
     const slope = (a, b, h, tone) => {
-      mass.loft(rect(x, z + j * 7.42, a, b), rect(x, z, a, b),
-        h, ridge + h - 10.1, tone, { cap: true, soffit: true });
+      // Trim all the nested mouldings to one eave line. Otherwise
+      // the deepest return sticks out past the slate at each corner.
+      const run = 7.57 - b, fall = (ridge - 10.1) / 7.42;
+      mass.loft(rect(x, z + j * run, a, b), rect(x, z, a, b),
+        ridge + h - 10.1 - run * fall, ridge + h - 10.1, tone, { cap: true, soffit: true });
     };
     slope(15.86, 0.53, 9.87, field);
     slope(15.95, 0.46, 9.9, lintel);
+    slope(16.01, 0.39, 9.95, precast);
     slope(16.06, 0.32, 10, lintel);
     slope(16.09, 0.29, 10.065, stucco);
     slope(16.11, 0.15, 10.12, slate);
@@ -132,6 +148,18 @@ function pediments(mass, x, z, ridge) {
       [0.49, 0.34, 13.03, 13.06, recess],
     ]) mass.block(stack(a, b), { base: low, top: high, tone, edges: false });
   }
+}
+
+// Smooth Doric shafts with a slight swell below mid-height. Turn the
+// neck rings and rounded capital in the same skin, without internal caps.
+function column() {
+  const profile = [
+    [0.6, floor], [0.59, 3.1], [0.55, 5.45], [0.49, 7.8],
+    [0.49, 7.84], [0.514, 7.84], [0.514, 7.867], [0.498, 7.867],
+    [0.498, 7.891], [0.527, 7.891], [0.527, 7.916], [0.51, 7.916],
+    [0.51, 7.94], [0.563, 7.97], [0.619, 8.027], [0.651, 8.083], [0.66, 8.14],
+  ];
+  return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 28);
 }
 
 // Keep the hedge low across the basement lights and group the taller
@@ -214,14 +242,8 @@ export function buildAcademy(mass, { box, top }, { stone }, glass, shadows, stre
     }
     for (let i = 0; i < 6; i++) {
       const v = z + (i - 2.5) * 2.54;
-      const drum = (low, high, r, s) =>
-        stone.add(new THREE.CylinderGeometry(s, r, high - low, 28), u, (low + high) / 2, v);
-      drum(floor, 7.85, 0.6, 0.49);
-      drum(7.85, 7.89, 0.523, 0.523);
-      drum(7.89, 7.94, 0.505, 0.532);
-      drum(7.94, 8.06, 0.532, 0.638);
-      drum(8.06, 8.14, 0.638, 0.66);
-      slab(u, v, 0.69, 0.69, 8.14, 8.36, lintel);
+      stone.add(column(), u, 0, v);
+      mass.block(rect(u, v, 0.69, 0.69), { base: 8.14, top: 8.36, tone: stucco, edges: false, soffit: true });
       shadows.disc(u, street + floor, v, 0.56, 0.48, 0.47);
       wall(u, v, 0.55, 0.55);
     }
@@ -243,7 +265,12 @@ export function buildAcademy(mass, { box, top }, { stone }, glass, shadows, stre
     for (const side of [-1, 1]) {
       const v = z + side * (span + 0.74);
       slab(mid, v, (foot - deck) / 2, 0.74, 0, floor, FRONTAGE.roofs[2]);
-      slab(mid, v, (foot - deck) / 2 + 0.05, 0.79, floor, floor + 0.12, lintel);
+      const half = (foot - deck) / 2 + 0.05;
+      slab(mid, v, half - 0.02, 0.77, floor, floor + 0.12, FRONTAGE.roofs[1]);
+      for (const end of [-1, 1]) {
+        const cap = d => rect(mid + end * half / 2, v, half / 2 - d, 0.79 - d);
+        mass.loft(cap(0.005), cap(0.014), floor + 0.018, floor + 0.128, cornice, { cap: true });
+      }
       wall(mid, v, (foot - deck) / 2, 0.74);
       wall(x + sign * 14, z + side * 7.07, 1.75, 0.12);
     }
@@ -255,6 +282,41 @@ export function buildAcademy(mass, { box, top }, { stone }, glass, shadows, stre
     return 0;
   }
   return { groundAt, colliders };
+}
+
+// Carry the kerb joints into the concrete gutter. Interpolate between
+// the same mitres as sidewalkCurb so the outer lip closes on the bend.
+function gutter(mass, start, end) {
+  const { length } = edgeFrame(start(0), end(0));
+  const count = Math.max(1, Math.round(length / 1.55));
+  const at = (t, d) => {
+    const [x, z] = start(-d), [u, v] = end(-d);
+    return [x + t * (u - x), z + t * (v - z)];
+  };
+  const pan = (a, b, d) => [at(a, d), at(b, d), at(b, 0), at(a, 0)];
+  mass.block(pan(0, 1, 0.465), { base: 0, top: 0.005, tone: slate, roof: slate, edges: false });
+  for (let i = 0; i < count; i++) {
+    const a = i / count, b = (i + 1) / count, gap = 0.009 / length;
+    mass.loft(pan(a, b, 0.437), pan(a + gap, b - gap, 0.429),
+      0.005, 0.013, FRONTAGE.roofs[1], { cap: true });
+  }
+}
+
+// Twin castings line up with the two openings either side of the
+// centre support. Seat them on the existing flared inlet apron.
+function inletGrates(mass, { band, rect }) {
+  for (const left of [0.205, 0.925]) {
+    const right = left + 0.61;
+    mass.block(rect(left, right, 0.386, 0.095), {
+      base: 0.018, top: 0.023, tone: FRONTAGE.tires, roof: FRONTAGE.tires, edges: false,
+    });
+    for (const d of [0.095, 0.354]) band(left, right, 0.023, 0.036, d + 0.032, slate, d);
+    for (let i = 0; i <= 8; i++) {
+      const x = left + i * 0.072;
+      band(x, x + 0.034, 0.023, 0.035, 0.354, FRONTAGE.roofs[1], 0.127);
+    }
+    band(left, right, 0.023, 0.032, 0.251, slate, 0.23);
+  }
 }
 
 // Joint both banks of the flags at the same points as the granite.
@@ -271,9 +333,12 @@ function gardenBend({ downtown, borders }, edge, kerbs, mass, scupper) {
   kerbs.ribbon(edge, 0.68, false);
   sidewalkCurb(mass, stations, 0.3, false, false);
   borders.push({ stations, width: 0.3 });
+  for (let i = 1; i < stations.length; i++) gutter(mass, stations[i - 1], stations[i]);
   for (const i of [1, 3, 7]) {
     const { point, length } = edgeFrame(stations[i](0), stations[i + 1](0));
-    scupper(mass, point(length - 2.6), point(length - 0.6));
+    const a = point(length - 2.6), b = point(length - 0.6);
+    scupper(mass, a, b);
+    inletGrates(mass, face(mass, a, b));
   }
   // Start at the last joint of the arts centre walk. Bow the flags
   // around the signal base to meet the diagonal path beyond it.
