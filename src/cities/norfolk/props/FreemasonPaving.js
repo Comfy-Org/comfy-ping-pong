@@ -1,4 +1,5 @@
 import { AvenueSlabs } from './BrambletonWalk.js';
+import { CORE } from '../frame.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 
 // The channels and the border of each brick table are cut into the
@@ -35,7 +36,8 @@ export function freemasonPaving() {
     }
   }
 
-  // Follow the actual mitres, with one gutter stone per kerbstone.
+  // Follow the actual mitres, with a long channel against the curb
+  // and shorter, darker granite blocks against the cobbled street.
   // A catch basin replaces a full stone, clear of the lowered ends.
   function gutter({ stations }) {
     for (let i = 1; i < stations.length; i++) {
@@ -43,6 +45,7 @@ export function freemasonPaving() {
       const [x, z] = a(0), [u, v] = b(0);
       const length = Math.hypot(u - x, v - z);
       const count = Math.max(1, Math.round(length / 1.55));
+      const blocks = Math.max(1, Math.round(length / count / 0.39));
       const at = (j, offset) => {
         const [x, z] = a(-offset), [u, v] = b(-offset);
         return [x + (u - x) * j / count, z + (v - z) * j / count];
@@ -52,8 +55,17 @@ export function freemasonPaving() {
         if (Math.hypot(...at(j + 0.5, 0)) > 618) continue;
         if (count >= 8 && (j === 2 || (count >= 22 && j === count - 3))) {
           drains.push([...at(j + 0.5, 0.36), Math.atan2(z - v, u - x)]);
-        } else {
+        } else if (Math.max(x, u) >= CORE.minX) {
+          // Retain the continuous single course on the Duke approach.
           flag([at(j, 0), at(j + 1, 0), at(j + 1, 0.42), at(j, 0.42)], 0.55 + 0.07 * Math.sin(j * 7 + x));
+        } else {
+          const tone = 0.59 + 0.07 * Math.sin(j * 7 + x);
+          flag([at(j, 0), at(j + 1, 0), at(j + 1, 0.24), at(j, 0.24)], tone);
+          for (let k = 0; k < blocks; k++) {
+            const l = j + k / blocks, r = j + (k + 1) / blocks;
+            flag([at(l, 0.24), at(r, 0.24), at(r, 0.42), at(l, 0.42)],
+              0.48 + 0.094 * Math.sin(3 * l + z));
+          }
         }
       }
     }

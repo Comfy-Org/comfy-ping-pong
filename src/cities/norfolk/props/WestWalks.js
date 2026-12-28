@@ -3,6 +3,7 @@ import { Flat } from '../geometry.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { freemasonGardens } from './FreemasonGardens.js';
 import { freemasonPaving } from './FreemasonPaving.js';
+import { mewsWall } from './MewsWall.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Cut the ladders at the actual service lane, including drives
@@ -77,7 +78,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const yorkEnd = road(20587631);
   run(yorkEnd, [yorkEnd.pts[3], yorkEnd.pts[4]]);
   run(freemason, [[-415, 272.78], f[2], f[3], [-452.5, 273.8]]);
-  run(freemason, [[-460.5, 276.74], [-499.5, 295.56]]);
+  const terrace = [[-460.5, 276.74], [-499.5, 295.56]];
+  run(freemason, terrace);
   run(freemason, [[-452.5, 273.8], f[4], [-460.5, 276.74]], [1]);
   run(freemason, [[-515, 302.77], [-529.4, 309.22]]);
   run(freemason, [[-536.4, 312.55], [-548, 318.4]]);
@@ -182,13 +184,34 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
     }
   }
 
+  // Continue the brick field to the five garden beds. Leave the grass
+  // behind them intact and bring each side path to its own front step.
+  const houses = plan.buildings.find(b => b.id === 407403176).ring;
+  const front = edgeFrame(houses[3], houses[0]);
+  clay.shape([front.point(-0.38, 2.52), front.point(front.length, 2.52),
+    front.point(front.length, 4.71), front.point(-0.38, 5.13)]);
+  // The gap narrows towards Duke. Set the trunks out from the actual
+  // curb face on the wider portion only, between the stoop approaches.
+  const curb = edgeFrame(...terrace);
+  for (const [i, t] of [19.6, 28.6, 37.5].entries()) {
+    const at = curb.point(t, freemason.width / 2 + 0.78);
+    gardens.well(at, 0.46);
+    trees.push({ id: 4074031760 + i, at, clearance: 4.3, spreading: true, size: 1.09 });
+  }
+
+  mewsWall(mass, shadows);
+  // Close the exposed corners of the brick walk either side of the
+  // tree on the bend. Stop at the house wall and the garden hedge.
+  clay.shape([[-498.44, 339.22], [-495.98, 337.15], [-490.11, 351.7],
+    [-492.12, 351.81], [-494.17, 344.42], [-496.24, 344.51]]);
+
   // Plant only the broad verges and court lawns beyond the walk
   // square. Keep the narrow faces and the sight lines at ramps open.
   const pavedSites = [
     [-433.59, 263.99], [-449.09, 261.26], [-473.51, 276.58], [-483.22, 281.76], [-493.12, 286.54],
     [-446.51, 281.62], [-511.39, 311.89], [-495.53, 343.46], [-473.08, 369.57],
   ];
-  pavedSites.forEach(gardens.well);
+  pavedSites.forEach(at => gardens.well(at));
   const sites = [
     ...pavedSites,
     [-497.42, 218.61], [-464.24, 178.48], [-475.33, 183.96], [-537.93, 215.77],
