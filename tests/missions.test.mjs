@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { definePack, checkPack, PackError, STREET, LIMITS } from '../src/cities/shared/missions/schema.js';
 import { lint, clean } from '../src/cities/shared/missions/privacy.js';
 import { compile, ARC } from '../src/cities/shared/missions/triggers.js';
-import { Engine } from '../src/cities/shared/missions/Engine.js';
+import { Engine, CLUE_WITHIN } from '../src/cities/shared/missions/Engine.js';
 import { Finishes, finish, recall, rerun, taken, FINISHED, AGAIN, RERUN, STAYS, BRIEF, WAITING } from '../src/cities/shared/missions/finish.js';
 import { Missions } from '../src/cities/shared/missions/Missions.js';
 import { EFFECTS } from '../src/cities/shared/missions/effects.js';
@@ -1454,6 +1454,148 @@ test('in the game: what is finished is handed to the screen with its line, and w
   assert.doesNotThrow(() => quiet.reset());
 });
 
+test('an Easter egg may have a clue, and nothing else may; it is words like any other, and is kept by its id alone', () => {
+  const egg = (more = {}) => ({ id: 'wish', kind: 'egg', title: 'A Wish', trigger: press(20, 0, 'Make a wish'), ...more });
+  // Given, it's there; not given, it's nothing.
+  assert.equal(packOf(egg({ clue: 'Still water wants a wish.' })).entries[0].clue, 'Still water wants a wish.');
+  assert.deepEqual(packOf(egg(), find('dome', near(0, 0))).entries.map((e) => e.clue), ['', '']);
+  // A place has its hint, and a mission is in the list from the start: neither has anything to give a clue to.
+  assert.match(checkPack({ city: 'test', entries: [find('dome', near(0, 0), { clue: 'Round' })] })[0], /clue: only on an Easter egg/);
+  assert.match(checkPack({ city: 'test', entries: [{ id: 'walk', kind: 'mission', title: 'A Walk', clue: 'Go', steps: [{ title: 'Out', trigger: near(8, 8) }, { title: 'Back', trigger: near(0, 0) }] }] })[0], /clue: only on an Easter egg/);
+  // It's held to what any words are held to: no figures, no longer than a hint, and words at all.
+  assert.ok(checkPack({ city: 'test', entries: [egg({ clue: 'Try door 12' })] }).length > 0);
+  assert.ok(checkPack({ city: 'test', entries: [egg({ clue: 'x'.repeat(LIMITS.hint + 1) })] }).length > 0);
+  assert.ok(checkPack({ city: 'test', entries: [egg({ clue: 7 })] }).length > 0);
+  assert.deepEqual(checkPack({ city: 'test', entries: [egg({ clue: 'x'.repeat(LIMITS.hint) })] }), []);
+  // What's kept of it: which eggs have given theirs, and only if one has. Anything else in there is as good as nothing.
+  const store = memoryStore({ v: 1, found: {}, parts: {}, clues: { wish: 1, other: true, not: 0, nor: null } });
+  assert.deepEqual(store.load(), { v: 1, found: {}, parts: {}, clues: { wish: 1, other: 1 } });
+  assert.deepEqual(memoryStore({ v: 1, found: {}, parts: {}, clues: [] }).load(), { v: 1, found: {}, parts: {} });
+  assert.deepEqual(memoryStore({ v: 1, found: {}, parts: {}, clues: 'wish' }).load(), { v: 1, found: {}, parts: {} });
+});
+
+test('an Easter egg gives its clue when the walker first comes near it without finding it: once, and it is the egg’s line in the list from then on', () => {
+  const pack = packOf(
+    find('dome', near(0, 0, 10)),
+    { id: 'wish', kind: 'egg', title: 'A Wish', clue: 'Still water wants a wish.', trigger: press(200, 0, 'Make a wish') },
+    { id: 'tiles', kind: 'egg', title: 'Tiles', clue: 'Look down.', hint: 'Somewhere north', trigger: near(0, -300, 5, { dwell: 3, still: true }) },
+    { id: 'plain', kind: 'egg', title: 'Plain', trigger: near(0, 300, 5, { dwell: 3, still: true }) },
+    { id: 'quick', kind: 'egg', title: 'Quick', clue: 'Never said.', trigger: near(400, 0, 5) },
+    { id: 'lap', kind: 'egg', title: 'The Lap', clue: 'There and back.', trigger: { type: 'sequence', within: 30, of: [near(600, 0, 5), near(660, 0, 5)] } },
+    { id: 'later', kind: 'egg', title: 'Later', clue: 'After the dome.', after: ['dome'], trigger: near(0, 600, 5, { dwell: 3, still: true }) },
+    { id: 'unbuilt', kind: 'egg', title: 'Unbuilt', clue: 'When it’s up.', chunk: 'west', trigger: near(-600, 0, 5, { dwell: 3, still: true }) },
+    { id: 'all', kind: 'egg', title: 'All', clue: 'No place.', trigger: { type: 'found', ids: ['dome'] } },
+  );
+  const store = memoryStore();
+  const engine = new Engine(pack, { store });
+  const said = [];
+  engine.on('clue', ({ entry }) => said.push(`clue ${entry.id}`));
+  engine.on('found', ({ entry }) => said.push(`found ${entry.id}`));
+  const row = (id, e = engine) => e.journal().find((r) => r.id === id);
+  const go = (x, z, more = {}) => engine.update(0.25, at(x, z, more));
+  // Far off: nothing, and the egg is nameless in the list, with no line to list it by.
+  go(200, 60);
+  assert.deepEqual(said, []);
+  assert.deepEqual([row('wish').title, row('wish').hint, row('wish').clue], [null, '', false]);
+  // Within reach of its edge (the spot's own r is 1.4): the clue, there and then. It has the clue for its hint, and still no name.
+  const edge = 200 + 1.4 + CLUE_WITHIN;
+  go(edge + 0.5, 0);
+  assert.deepEqual(said, []);
+  const rev = engine.rev;
+  go(edge - 0.5, 0);
+  assert.deepEqual(said, ['clue wish']);
+  assert.deepEqual([row('wish').title, row('wish').note, row('wish').hint, row('wish').clue], [null, '', 'Still water wants a wish.', true]);
+  assert.ok(engine.rev > rev);
+  // Once: standing on the very spot, and coming back to it, say nothing more.
+  go(200, 0);
+  go(900, 900);
+  go(200, 0);
+  assert.deepEqual(said, ['clue wish']);
+  // It's kept, by the egg's id and nothing else.
+  assert.deepEqual([engine.clues, store.load().clues], [{ wish: 1 }, { wish: 1 }]);
+  // An egg with a hint has that in the list until its clue's given, and the clue after.
+  assert.deepEqual([row('tiles').hint, row('tiles').clue], ['Somewhere north', false]);
+  go(0, -290);
+  assert.deepEqual([said.at(-1), row('tiles').hint, row('tiles').clue], ['clue tiles', 'Look down.', true]);
+  // One with no clue gives none, however near; and one that's found the moment it's come to never gives its own.
+  go(0, 300);
+  go(400, 0);
+  assert.deepEqual(said.slice(2), ['found quick']);
+  assert.ok(!('quick' in engine.clues));
+  // One that's done in order gives it near where it begins; not near where it ends.
+  go(660, 30);
+  assert.equal(said.length, 3);
+  go(600, 12);
+  assert.equal(said.at(-1), 'clue lap');
+  // One whose turn hasn't come, or whose piece of the city isn't up, gives nothing; nor does one with no place at all.
+  const built = (chunk) => chunk !== 'west';
+  go(0, 610, { built });
+  go(-600, 10, { built });
+  // (The last waits on the dome, and the dome's place isn't its own: a few strides off the dome, not yet found, it says nothing.)
+  go(0, 18, { built });
+  assert.equal(said.length, 4);
+  go(0, 0, { built });
+  assert.deepEqual(said.slice(4), ['found dome', 'found all']);
+  go(0, 610, { built });
+  assert.equal(said.at(-1), 'clue later');
+  go(-600, 10);
+  assert.equal(said.at(-1), 'clue unbuilt');
+  // Found, its clue has done its work: it's named in the list, and no longer kept.
+  engine.press(engine.spots().find((sp) => sp.id === 'wish')?.key ?? (go(200, 0), engine.spots().find((sp) => sp.id === 'wish').key));
+  assert.ok(engine.has('wish'));
+  assert.deepEqual([row('wish').title, row('wish').hint, row('wish').clue, 'wish' in engine.clues, 'wish' in store.load().clues], ['A Wish', '', false, false, false]);
+  // The next visit: what was given is still the egg's line, and isn't said again.
+  const next = new Engine(pack, { store });
+  const again = [];
+  next.on('clue', ({ entry }) => again.push(entry.id));
+  assert.deepEqual([row('tiles', next).hint, row('tiles', next).clue, row('lap', next).hint], ['Look down.', true, 'There and back.']);
+  next.update(0.25, at(0, -290));
+  next.update(0.25, at(600, 12));
+  assert.deepEqual(again, []);
+  // Forgotten, it's to be given again: one alone, or all of them.
+  next.reset(['tiles']);
+  assert.deepEqual([row('tiles', next).hint, 'tiles' in next.clues, 'lap' in next.clues], ['Somewhere north', false, true]);
+  next.update(0.25, at(0, -290));
+  assert.deepEqual(again, ['tiles']);
+  next.reset();
+  assert.deepEqual([next.clues, store.load().clues], [{}, undefined]);
+});
+
+test('in the game: a clue is told to the screen with a small sound, and the list is drawn again with it', () => {
+  const pack = packOf(
+    find('dome', near(0, 0, 10)),
+    { id: 'wish', kind: 'egg', title: 'A Wish', clue: 'Still water wants a wish.', trigger: press(200, 0, 'Make a wish') },
+  );
+  const { game, walk, said, Hud, env } = world();
+  const seen = [];
+  class Showing extends Hud {
+    tally() { seen.push('tally'); }
+    clue(entry) { seen.push(['clue', entry.id, entry.clue]); }
+  }
+  const m = new Missions(game, pack, { Hud: Showing, store: memoryStore(), env, grace: 0 });
+  const go = (x, z) => {
+    Object.assign(walk.pos, { x, z });
+    run(m, 0.2);
+  };
+  go(300, 300);
+  assert.deepEqual(m.state.clues, []);
+  seen.length = 0;
+  said.length = 0;
+  go(210, 0);
+  // The screen's told the clue, and then to draw what's changed (the list, if it's open, has the egg's line now).
+  assert.deepEqual(seen, [['clue', 'wish', 'Still water wants a wish.'], 'tally']);
+  assert.deepEqual(said, ['sfx ready']);
+  assert.deepEqual(m.state.clues, ['wish']);
+  // Nothing of it goes on the game's bus: an egg that isn't found is nobody else's business.
+  assert.ok(!said.some((x) => x.startsWith('emit')));
+  // A screen that knows nothing of it isn't asked.
+  const plain = world();
+  const quiet = new Missions(plain.game, pack, { Hud: plain.Hud, store: memoryStore(), env: plain.env, grace: 0 });
+  Object.assign(plain.walk.pos, { x: 210, z: 0 });
+  assert.doesNotThrow(() => run(quiet, 0.2));
+  assert.deepEqual(quiet.state.clues, ['wish']);
+});
+
 test('a mission whose turn has come is said, once, when the last of what it waited on is found; a place or an Easter egg that waits is not', () => {
   const steps = (x) => [{ title: 'Out', trigger: near(x, 0, 5) }, { title: 'Back', trigger: near(x, 50, 5) }];
   const pack = packOf(
@@ -2109,7 +2251,7 @@ const PACKS = { norfolk: norfolkPack, sf: sfPack };
 function* shown(pack) {
   if (pack.title) yield ['title', pack.title];
   for (const e of pack.entries) {
-    for (const k of ['title', 'note', 'hint', 'done']) if (e[k]) yield [`${e.id}.${k}`, e[k]];
+    for (const k of ['title', 'note', 'hint', 'clue', 'done']) if (e[k]) yield [`${e.id}.${k}`, e[k]];
     for (const s of e.steps ?? []) yield [`${e.id}.step`, s.title];
     const labels = (t) => (t.of ? t.of.flatMap(labels) : t.label ? [t.label] : []);
     for (const t of [e.trigger, ...(e.steps ?? []).map((s) => s.trigger)].filter(Boolean)) for (const label of labels(t)) yield [`${e.id}.label`, label];
@@ -2676,6 +2818,56 @@ test('Norfolk: asked for somewhere new over and over, every place is led to, eac
   assert.equal(engine.nearest(here), null);
   assert.deepEqual(engine.journal().filter((r) => r.seek), []);
   assert.ok(pack.entries.some((e) => e.kind === 'egg' && !engine.has(e.id)));
+});
+
+test('Norfolk: every Easter egg with a place has a clue, which gives away neither its name nor where it is; and each is given beside the thing it is about', () => {
+  const pack = definePack(norfolkPack);
+  const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
+  const eggs = pack.entries.filter((e) => e.kind === 'egg');
+  // The one with no place of its own (it waits on every place) has a hint from the start, and no clue. Every other has a clue and no hint.
+  assert.deepEqual(eggs.filter((e) => !e.clue).map((e) => [e.id, e.trigger.type, !!e.hint]), [['seen-it-all', 'found', true]]);
+  for (const e of eggs.filter((x) => x.clue)) assert.equal(e.hint, '', e.id);
+  const clues = new Map();
+  for (const e of eggs.filter((x) => x.clue)) {
+    // One sentence or two, short enough for a toast; its own; and none of the egg's name in it.
+    assert.ok(e.clue.length >= 20 && e.clue.length <= LIMITS.hint && /[.]$/.test(e.clue), `${e.id}: "${e.clue}"`);
+    assert.ok(!clues.has(e.clue), e.id);
+    clues.set(e.clue, e.id);
+    for (const word of e.title.toLowerCase().split(/\s+/).filter((w) => w.length > 3 && !['from', 'with', 'that', 'this'].includes(w))) assert.ok(!e.clue.toLowerCase().includes(word), `${e.id}: its clue has "${word}" of its name`);
+    // (No compass point and no distance: by then the walker's beside it.)
+    assert.ok(!/\b(north|south|east|west|metres?|yards?|paces?|blocks?)\b/i.test(e.clue), `${e.id}: "${e.clue}"`);
+  }
+  // Where each is given: from where the game begins, none. Then, walking up to the place each is about, that one's.
+  const given = (x, z, found = {}) => {
+    const engine = new Engine(pack, { store: memoryStore({ v: 1, found, parts: {} }) });
+    const out = [];
+    engine.on('clue', ({ entry }) => out.push(entry.id));
+    engine.update(0.1, at(x, z, { speed: 3 }));
+    return out;
+  };
+  assert.deepEqual(given(30, 78), []);
+  const edge = (t) => t.at ?? [(t.box[0] + t.box[2]) / 2, (t.box[1] + t.box[3]) / 2];
+  const BESIDE = { 'wishing-pool': 'reflecting-pool', 'curtain-call': 'open-pavilion', overture: null, soaked: 'landing-jets', 'missed-the-tram': 'square-station', widdershins: null, 'golden-hour': null, 'blue-tiles': null };
+  assert.deepEqual(Object.keys(BESIDE).sort(), eggs.filter((e) => e.clue).map((e) => e.id).sort());
+  for (const [egg, place] of Object.entries(BESIDE)) {
+    if (!place) continue;
+    // (At the middle of the place it's beside: a walker who's found that place has had the clue. For the pool, its south rim.)
+    const [x, z] = place === 'reflecting-pool' ? [-15, 78] : edge(by[place].trigger);
+    assert.ok(given(x, z).includes(egg), `${egg} isn’t given at ${place}: ${given(x, z)}`);
+  }
+  // The lap the other way: at the lap's own mark, on the north side of the dome. The low sun: on the river walk. The
+  // run along the hall's front: at either end of it, and not from the middle of the colonnade, nor from where the game begins.
+  assert.ok(given(...by['victory-lap'].trigger.of[0].at).includes('widdershins'));
+  assert.ok(given(...edge(by['golden-hour'].trigger)).includes('golden-hour'));
+  assert.ok(given(...by['blue-tiles'].trigger.at.map((v, i) => v + (i ? 10 : 0))).includes('blue-tiles'));
+  const ends = by.overture.trigger.of.map((t) => t.of[0].at);
+  for (const end of ends) assert.ok(given(end[0] - 8, end[1]).includes('overture'), `${end}`);
+  assert.deepEqual(given(...by.colonnade.trigger.at), []);
+  // No two are given at once anywhere a place is found: one thing at a time. (Standing start points included.)
+  for (const e of pack.entries.filter((x) => x.kind === 'discovery')) {
+    const [x, z] = edge(e.trigger);
+    assert.ok(given(x, z).length <= 1, `${e.id}: ${given(x, z)}`);
+  }
 });
 
 test('Norfolk: each mission that waits has its turn said when the one before it is done: the dome’s chain, the pool’s race, and the shore', () => {

@@ -37,14 +37,16 @@ import { Finishes, rerun, taken } from './finish.js';
  *   hud.lapse(entry, current)            …or running out of time
  *   hud.opened(entries)                  missions whose turn has come, now that what they waited on is
  *                                        found (Engine.js: 'open'): a toast names them
+ *   hud.clue(entry)                      an Easter egg that's been come near has given its clue
+ *                                        (Engine.js: 'clue'): a toast says it, and not the egg's name
  */
 
 /** What a toast is headed, for each kind of thing. */
-const SAID = { discovery: 'Discovered', egg: 'Easter egg', mission: 'Mission complete', step: 'Mission', lapse: 'Out of time', better: 'New best', again: 'Run again', open: 'New mission', opens: 'New missions' };
+const SAID = { discovery: 'Discovered', egg: 'Easter egg', mission: 'Mission complete', step: 'Mission', lapse: 'Out of time', better: 'New best', again: 'Run again', open: 'New mission', opens: 'New missions', clue: 'A clue' };
 /** How long each stays (s), and how long one takes to go (s). */
-const STAYS = { discovery: 4.2, egg: 5, mission: 5.5, step: 2.6, lapse: 2.6, open: 4.2 };
+const STAYS = { discovery: 4.2, egg: 5, mission: 5.5, step: 2.6, lapse: 2.6, open: 4.2, clue: 4.6 };
 const GOING = 0.4;
-/** No more than this many wait their turn: a step's toast gives way first, and then one for a mission whose turn has come (the list has it). */
+/** No more than this many wait their turn: a step's toast gives way first, then a clue, then one for a mission whose turn has come (the list has both). */
 const WAITING = 4;
 /** The list's parts, in the order they're shown. */
 const PARTS = [['mission', 'Missions'], ['discovery', 'Places'], ['egg', 'Easter eggs']];
@@ -264,10 +266,16 @@ export class Hud {
   toast(t) {
     // A mission that's done needn't also say it got one step further.
     if (t.kind === 'mission' || t.kind === 'lapse') this.queue = this.queue.filter((q) => !(q.kind === 'step' && q.id === t.id));
+    // …and an Easter egg that's found has no more use for its clue: not waiting to be said, and not on the screen.
+    if (t.kind === 'egg') {
+      this.queue = this.queue.filter((q) => !(q.kind === 'clue' && q.id === t.id));
+      if (this._now?.kind === 'clue' && this._now.id === t.id) this._now.left = Math.min(this._now.left, 0);
+    }
     if (this.queue.length >= WAITING) {
-      const step = this.queue.findIndex((q) => q.kind === 'step');
-      const open = this.queue.findIndex((q) => q.kind === 'open');
-      this.queue.splice(step >= 0 ? step : open >= 0 ? open : 0, 1);
+      const give = ['step', 'clue', 'open'].map((kind) => this.queue.findIndex((q) => q.kind === kind)).find((i) => i >= 0);
+      // (A clue pushes nothing out but a step: it's about where the walker is now, and the list has it.)
+      if (t.kind === 'clue' && this.queue[give ?? -1]?.kind !== 'step') return;
+      this.queue.splice(give ?? 0, 1);
     }
     this.queue.push(t);
   }
@@ -381,6 +389,16 @@ export class Hud {
     this.toast({ kind: 'open', id: entries[0].id, kicker: one ? SAID.open : SAID.opens, title: entries.map((e) => e.title).join(' · '), note: one ? one.note : '' });
   }
 
+  /**
+   * An Easter egg that's been come near, and not found, has given its clue: a toast says it. Not
+   * the egg's name, which it hasn't got until it's found; and nothing of where. (In the list its
+   * line is there from now on, with the clue for a name.)
+   */
+  clue(entry) {
+    if (!entry?.clue) return;
+    this.toast({ kind: 'clue', id: entry.id, kicker: SAID.clue, title: entry.clue });
+  }
+
   /** What's found was forgotten (Missions.js: reset): nothing's finished after all. */
   forget() {
     if (this.finishes.clear()) this._line();
@@ -421,7 +439,7 @@ export class Hud {
           continue;
         }
         const waits = r.waits?.length > 0;
-        const row = el('div', `mh-row${r.found ? ' found' : ''}${waits ? ' waits' : ''}`);
+        const row = el('div', `mh-row${r.found ? ' found' : ''}${waits ? ' waits' : ''}${r.clue ? ' clued' : ''}`);
         row.dataset.id = r.id;
         const say = el('div', 'mh-say');
         say.appendChild(el('div', 'mh-name', r.title ?? r.hint));

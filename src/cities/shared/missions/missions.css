@@ -102,6 +102,9 @@ body.touch .missions-hud.listing .mh-track-done, body.touch .missions-hud.listin
 .mh-toast[data-kind='lapse'] .mh-gem { background: none; border: 1.5px solid rgba(255, 255, 255, 0.6); }
 /* A mission whose turn has come: a mission's blue, and hollow, since none of it is done. */
 .mh-toast[data-kind='open'] .mh-gem { background: none; border: 1.5px solid var(--sky); }
+/* An Easter egg's clue: an egg's gold, and hollow, since it isn't found. What it says is a sentence, not a name. */
+.mh-toast[data-kind='clue'] .mh-gem { background: none; border: 1.5px solid var(--gold); }
+.mh-toast[data-kind='clue'] .mh-title { font-size: 13.5px; font-weight: 600; text-wrap: pretty; }
 .mh-words { min-width: 0; }
 .mh-kicker { font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.66; }
 .mh-title { margin-top: 1px; font-size: 15px; font-weight: 750; letter-spacing: -0.005em; text-wrap: balance; }
@@ -140,6 +143,8 @@ body.touch .mh-key { display: none; }
 .mh-row:not(.found) .mh-name { font-weight: 500; opacity: 0.78; }
 .mh-row.waits .mh-name { opacity: 0.5; }
 .mh-row.waits .mh-gem { border-style: dotted; }
+/* An Easter egg that's given its clue: the clue is its line, with a gold rim to its diamond until it's found. */
+.mh-row.clued .mh-gem { border-color: var(--gold); }
 .mh-sub { margin-top: 1px; font-size: 11.5px; font-weight: 450; line-height: 1.35; opacity: 0.62; }
 /* A race's best time, under its note. */
 .mh-best { font-variant-numeric: tabular-nums; opacity: 0.78; }

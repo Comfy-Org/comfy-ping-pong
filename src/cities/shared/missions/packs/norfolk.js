@@ -15,6 +15,10 @@
  * Each mission and each Easter egg has a line of its own for the tracker to say when it's finished
  * (`done`): short, and about the doing of it, where its `note` is about the thing.
  *
+ * Each Easter egg that has a place has a `clue`: given once, when the walker first comes near it
+ * without finding it, and its line in the list from then on. A clue says what sort of thing might
+ * be done there, and never where: by then the walker's standing beside it.
+ *
  * The walk along the shore comes after the walk down to the river, as the dome's missions come one
  * after another: the river's are a pair. Its steps are six of the places above, by their own points.
  *
@@ -307,6 +311,7 @@ export const pack = {
       id: 'wishing-pool', kind: 'egg', title: 'Wishing Pool',
       note: 'A wish made at the water, and ripples to carry it.',
       done: 'It won’t come true if it’s told.',
+      clue: 'Water this still is asking to be wished on.',
       trigger: { type: 'interact', at: [-15, 76.8], r: 1.6, label: 'Make a wish' },
       effect: 'ding',
     },
@@ -315,6 +320,7 @@ export const pack = {
       id: 'curtain-call', kind: 'egg', title: 'Curtain Call',
       note: 'A bow under the pavilion roof, to an empty plaza.',
       done: 'Not a soul clapped. A fine bow, all the same.',
+      clue: 'A roof with no walls is a stage, to the right sort of person.',
       trigger: { type: 'interact', at: [41, 144], r: 1.6, label: 'Take a bow' },
       chunk: 'pavilion',
       effect: ['ding', 'cheer', 'confetti'],
@@ -324,6 +330,7 @@ export const pack = {
       id: 'overture', kind: 'egg', title: 'Late for the Overture',
       note: 'The length of the colonnade at a dead run.',
       done: 'At the doors with a moment in hand.',
+      clue: 'The bell has gone, and the doors are the length of the front away.',
       trigger: { type: 'any', of: [
         { type: 'sequence', within: 10, of: [end(FRONT.north), end(FRONT.south)] },
         { type: 'sequence', within: 10, of: [end(FRONT.south), end(FRONT.north)] },
@@ -335,6 +342,7 @@ export const pack = {
       id: 'blue-tiles', kind: 'egg', title: 'Blue Tiles',
       note: 'Stood still on a court of blue tile that most people walk straight past.',
       done: 'Most people never look down.',
+      clue: 'There’s more underfoot here than most stop to look at.',
       trigger: { type: 'near', at: [-29, -208], r: 5, dwell: 3, still: true },
     },
     {
@@ -342,6 +350,7 @@ export const pack = {
       id: 'soaked', kind: 'egg', title: 'Soaked',
       note: 'Stood in the middle of the jets until there was no point in leaving.',
       done: 'Dry again by the far side of town, with luck.',
+      clue: 'There’s room to stand in the very middle, for anyone who dares.',
       trigger: { type: 'near', at: SECOND.jets.at, r: 1.6, dwell: 2, still: true },
       effect: ['ding', 'cheer'],
     },
@@ -350,6 +359,7 @@ export const pack = {
       id: 'missed-the-tram', kind: 'egg', title: 'Missed the Tram',
       note: 'Stood at the stop long enough to have missed two.',
       done: 'There’ll be another along. There always is.',
+      clue: 'Nothing’s due. A patient soul might wait all the same.',
       trigger: { type: 'near', at: SECOND.station.at, r: 12, dwell: 8, still: true },
     },
     {
@@ -357,6 +367,7 @@ export const pack = {
       id: 'widdershins', kind: 'egg', title: 'Widdershins',
       note: 'Round the dome the wrong way, from a standing start, and every bit as fast.',
       done: 'Against the grain, and none the slower for it.',
+      clue: 'A lap goes two ways round.',
       trigger: { type: 'sequence', within: LAP, of: lap(-1) },
       chunk: 'arena',
       effect: ['ding', 'cheer'],
@@ -366,6 +377,7 @@ export const pack = {
       id: 'golden-hour', kind: 'egg', title: 'Golden Hour',
       note: 'Stood on the river walk and looked straight into the low sun.',
       done: 'Worth the squint.',
+      clue: 'Low sun on the water rewards a long look.',
       trigger: { type: 'area', box: RIVER_WALK, facing: SUNWARD, arc: 12, dwell: 4, still: true },
       effect: ['ding', 'gull'],
     },

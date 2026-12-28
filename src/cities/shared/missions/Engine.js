@@ -1,8 +1,8 @@
 /**
  * What's been found of a pack, and what's left to find: the part of this that knows nothing of the
  * game. It's told where the walker is (update) and when F is pressed at one of its spots (press);
- * it says what's happened (on: 'found', 'step', 'lapse', 'open'), and keeps what's been found for
- * the next visit (store.js).
+ * it says what's happened (on: 'found', 'step', 'lapse', 'open', 'clue'), and keeps what's been
+ * found for the next visit (store.js).
  *
  *   const engine = new Engine(definePack(pack), { store: localStore('norfolk') });
  *   engine.on('found', ({ entry, tally }) => …);
@@ -19,6 +19,7 @@
  *   engine.follow(id);     // keep to this mission from here on (null: to none): `engine.chosen`
  *   engine.pass(seconds);  // time that went by with the walker off the street: a race's clock doesn't stop for it
  *   engine.best;           // how long each race took, at its best: { id: seconds }
+ *   engine.clues;          // which Easter eggs have given their clue: { id: 1 }
  *
  * A race (a mission in order, against the clock) is timed: 'found' says how long it `took`. One
  * that says it can be run `again` is asked again after it's found, from its first step, and each
@@ -27,6 +28,10 @@
  * A mission that waits on something (`after`) has its turn when the last of what it waits on is
  * found, and that's said, once, there and then: 'open', { entries, by }. Only a mission: a place or
  * an Easter egg that waits is nobody's business until it's found.
+ *
+ * An Easter egg with a `clue` gives it when the walker first comes near its place without finding
+ * it (CLUE_WITHIN): 'clue', { entry }, once. It's kept, and is what the list says of the egg from
+ * then on. Where the egg is, is still never said.
  *
  * The mission that's under way is the one that last got somewhere. One that's been chosen
  * (follow) is under way before any of it is done, and stays so while others get further: until
@@ -45,6 +50,8 @@ import { compile } from './triggers.js';
 import { memoryStore } from './store.js';
 
 const ORIGIN = Object.freeze({ x: 0, z: 0 });
+/** How near an Easter egg's place the walker has to come for its clue (m, to the place's edge): a few strides off, walking past. */
+export const CLUE_WITHIN = 12;
 /** A time, to the tenth of a second it's said to. */
 const tenth = (seconds) => Math.round(seconds * 10) / 10;
 
@@ -99,6 +106,8 @@ export class Engine {
     this.found = { ...(kept.found ?? {}) };
     /** id → how long a race took at its best (s, to the tenth). */
     this.best = { ...(kept.best ?? {}) };
+    /** id → 1, for each Easter egg whose clue has been given. */
+    this.clues = { ...(kept.clues ?? {}) };
     const parts = kept.parts ?? {};
     this.items = this.pack.entries.map((entry) => {
       const nodes = [];
@@ -130,6 +139,7 @@ export class Engine {
     // (A race being run again isn't kept, any more than one being run the first time: it's run in one go.)
     const state = { v: 1, found: this.found, parts };
     if (Object.keys(this.best).length) state.best = this.best;
+    if (Object.keys(this.clues).length) state.clues = this.clues;
     this.store.save(state);
   }
 
@@ -191,9 +201,28 @@ export class Engine {
       // (How far along a race being run again is, isn't kept: only its time, when it's a better one.)
       const moved = this._moved(it, before);
       saved = (moved && !again) || saved;
+      // (Come near, and not found: an Easter egg's clue is given.)
+      if (!again && this._brush(it, at)) saved = true;
     }
     if (saved) this._save();
     this._offer(at);
+  }
+
+  /**
+   * Has the walker just come near an Easter egg that has a clue to give, for the first time? Near
+   * is within CLUE_WITHIN of the edge of its place: where it's done, or where it begins. An egg
+   * with no place of its own (one that waits on other things) never gives one this way.
+   */
+  _brush(it, at) {
+    const { entry } = it;
+    if (!entry.clue || entry.id in this.clues) return false;
+    // (Its own place, and not that of anything it waits on: asked with nothing to look the others up in.)
+    const to = it.root.where(at, null);
+    if (!to || Math.hypot(to.x - at.x, to.z - at.z) - (to.r ?? 0) > CLUE_WITHIN) return false;
+    this.clues[entry.id] = 1;
+    this.rev++;
+    this._emit('clue', { entry });
+    return true;
   }
 
   /** Did an entry get further (or lose its place) at that asking? Says so, to whoever's listening. */
@@ -232,6 +261,8 @@ export class Engine {
     const took = this._took(it);
     this.found[entry.id] = Math.round(this.now() / 1000);
     if (took !== null) this.best[entry.id] = took;
+    // (Its clue has done its work.)
+    delete this.clues[entry.id];
     for (const n of it.nodes) n.rest();
     if (this._going === entry.id) this._going = null;
     if (this.chosen === entry.id) this.chosen = null;
@@ -314,12 +345,14 @@ export class Engine {
   /**
    * Every entry as the list shows it, in the pack's order. A mission says what it is from the
    * start, and how far along it is; a discovery or an egg is nameless until it's found (`title`
-   * is null), with its hint if the pack gave it one.
+   * is null), with its hint if the pack gave it one; and an Easter egg whose clue has been given
+   * has that for its hint (`clue`: true).
    */
   journal() {
     return this.items.map(({ entry, root }) => {
       const found = entry.id in this.found;
       const open = found || entry.kind === 'mission';
+      const clued = !found && !!entry.clue && entry.id in this.clues;
       const [done, total] = found ? [root.count()[1], root.count()[1]] : root.count();
       return {
         id: entry.id,
@@ -330,7 +363,8 @@ export class Engine {
         when: found ? this.found[entry.id] : 0,
         title: open ? entry.title : null,
         note: open ? entry.note : '',
-        hint: found ? '' : entry.hint,
+        hint: found ? '' : clued ? entry.clue : entry.hint,
+        clue: clued,
         steps: entry.steps ? entry.steps.map((s, i) => ({ title: s.title, done: found || root.has(i) })) : null,
         // (Can it be gone back to? Only what's found, and has one place to be.)
         back: found && !!this.back(entry.id),
@@ -481,8 +515,8 @@ export class Engine {
 
   /** Forgets everything that's been found (or just the entries named), and starts again. */
   reset(ids = null) {
-    if (ids) for (const id of ids) delete this.found[id], delete this.best[id];
-    else (this.found = {}), (this.best = {});
+    if (ids) for (const id of ids) delete this.found[id], delete this.best[id], delete this.clues[id];
+    else (this.found = {}), (this.best = {}), (this.clues = {});
     const keep = ids ? new Set(ids) : null;
     for (const it of this.items) if (!keep || keep.has(it.entry.id)) for (const n of it.nodes) n.rest();
     this._going = null;

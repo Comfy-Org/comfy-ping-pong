@@ -2,7 +2,8 @@
  * Where what's been found is kept between visits: this browser's localStorage, a city to a key.
  *
  *   { v: 1, found: { id: when (s since 1970) }, parts: { 'mission-id': [0, 2] },
- *     best: { 'race-id': seconds } }          (only once a race has been run)
+ *     best: { 'race-id': seconds },           (only once a race has been run)
+ *     clues: { 'egg-id': 1 } }                (only once an Easter egg's clue has been given)
  *
  * Ids and times, and nothing else: no name, nothing typed, nowhere it's sent. A browser that won't
  * keep anything (private windows, storage switched off) is one where finds last as long as the page.
@@ -24,7 +25,13 @@ function sound(kept) {
   const best = {};
   if (kept.best && typeof kept.best === 'object' && !Array.isArray(kept.best))
     for (const [id, took] of Object.entries(kept.best).slice(0, 2000)) if (typeof took === 'number' && Number.isFinite(took) && took > 0) best[id] = took;
-  return Object.keys(best).length ? { v: 1, found, parts, best } : { v: 1, found, parts };
+  // Which Easter eggs have given their clue: there only if one has.
+  const clues = {};
+  if (kept.clues && typeof kept.clues === 'object' && !Array.isArray(kept.clues)) for (const [id, given] of Object.entries(kept.clues).slice(0, 2000)) if (given) clues[id] = 1;
+  const out = { v: 1, found, parts };
+  if (Object.keys(best).length) out.best = best;
+  if (Object.keys(clues).length) out.clues = clues;
+  return out;
 }
 
 /** Kept for as long as the page is: for a browser with no storage, and for the checks. */

@@ -17,7 +17,8 @@
 //             and then faster for a new best, and the same lap the other way; the pool's two lengths followed to
 //             their mark, run, and run again; the way to the nearest place that isn't found yet asked for from
 //             the list, stopped, and walked to; the walk down to the river and then the one along its shore,
-//             which waits for it; each mission's turn said as it comes; a clean console. With --shots each view
+//             which waits for it; each mission's turn said as it comes; an Easter egg's clue, given beside it and
+//             kept in the list; a clean console. With --shots each view
 //             is pictured as it's found (missions-view-<id>.png): look at them when what's between has changed
 //   stream    ?city=norfolk&stream=1: none of it. Not on the screen, not in the page, not fetched
 //   sf        San Francisco, which has no pack: none of it either, and nothing of it fetched
@@ -363,6 +364,9 @@ if (only.includes('norfolk')) {
       // (…and so is a mission whose turn has come: it's nothing found either.)
       window.__opened = [];
       game.on('missionOpen', (e) => __opened.push(e));
+      // (An Easter egg's clue is said to the screen and to nobody else: this is the Engine's own word for it.)
+      window.__clues = [];
+      game.missions.engine.on('clue', ({ entry }) => __clues.push(entry.id));
       // Every toast as it's shown, in the order they have their turns: what it's headed, what it says, its diamond, and whether it's on the screen.
       window.__toasts = [];
       setInterval(() => {
@@ -674,6 +678,10 @@ if (only.includes('norfolk')) {
     const SKY = 'rgb(141, 184, 255)';
     check('[norfolk] with the plaza’s first mission done, the two that waited on it are named together in a toast of their own, after that mission’s: a hollow blue diamond, on the screen', turn1.open.length === 1 && turn1.open[0].kicker === 'New missions' && turn1.open[0].title === 'Full Circle · Two Lengths' && turn1.open[0].note === '' && turn1.open[0].hollow && turn1.open[0].rim === SKY && turn1.open[0].inside && turn1.open[0].w <= 300 && turn1.toasts.indexOf('mission:Plaza Rounds') >= 0 && turn1.toasts.indexOf('open:Full Circle · Two Lengths') === turn1.toasts.indexOf('mission:Plaza Rounds') + 1, JSON.stringify({ open: turn1.open, toasts: turn1.toasts }));
     check('[norfolk] and the game’s bus says each of them, with what it waited on', JSON.stringify(turn1.bus) === JSON.stringify([{ id: 'full-circle', city: 'norfolk', after: 'plaza-rounds' }, { id: 'two-lengths', city: 'norfolk', after: 'plaza-rounds' }]), JSON.stringify(turn1.bus));
+    // The wish at the pool was come upon and made within a second: its clue was given at the rim, behind the pool's own
+    // toast, and had no turn before the egg was found. So it was never said, and nothing's kept of it.
+    const pool = await page.evaluate(() => ({ given: [...window.__clues], said: window.__toasts.filter((t) => t.kind === 'clue').map((t) => t.title), kept: game.missions.state.clues }));
+    check('[norfolk] an Easter egg found before its clue has had a turn never has it said: the pool’s was given at the rim, and dropped when the wish was made', pool.given.join() === 'wishing-pool' && pool.said.length === 0 && pool.kept.length === 0, JSON.stringify(pool));
 
     // The list.
     await page.keyboard.press('j');
@@ -847,26 +855,65 @@ if (only.includes('norfolk')) {
       ['the game’s stream', () => (game.stream = {}), () => (game.stream = null)],
       ['the start screen', () => (lobby.streaming = true), () => (lobby.streaming = false)],
     ]) {
-      const n = (await look(page)).state.tally.found;
+      const was = (await look(page)).state;
+      const n = was.tally.found;
       await page.evaluate(on);
-      // Somewhere there's something to find, and a spot to press.
+      // Somewhere there's something to find, a clue to be given, and a spot to press.
       await put(page, 41, 144.5, 600);
       const air = await look(page);
-      await page.evaluate(off);
-      check(`[norfolk] on air by ${how}: nothing on the screen, nothing found, no spot of its own anywhere`, !air.layer.shown && !air.state.live && air.state.onAir && air.state.tally.found === n && air.mine.length === 0 && !/Take a bow/.test(air.prompt), JSON.stringify([air.layer.shown, air.state.live, air.state.tally.found, air.mine]));
+      // (Away from it before it's off air again: off air, the next frame there finds the place.)
       await put(page, 30, 78, 300);
+      await page.evaluate(off);
+      check(`[norfolk] on air by ${how}: nothing on the screen, nothing found, no clue given, no spot of its own anywhere`, !air.layer.shown && !air.state.live && air.state.onAir && air.state.tally.found === n && air.state.clues.join() === was.clues.join() && !air.state.clues.includes('curtain-call') && air.mine.length === 0 && !/Take a bow/.test(air.prompt), JSON.stringify([air.layer.shown, air.state.live, air.state.tally.found, air.state.clues, air.mine]));
     }
     await put(page, 41, 144.5, 700);
     const pavilion = await look(page);
     check('[norfolk] and off air again it carries on: the pavilion’s found, and F is offered under its roof', found(pavilion, 'open-pavilion') && /Take a bow/.test(pavilion.prompt), `prompt: “${pavilion.prompt}”`);
 
+    // Under the roof with nothing done: the Easter egg that's here has a clue, and gives it. A toast of its own after the
+    // pavilion's, with the clue and not the egg's name; and the list has a line for the egg from now on.
+    const hinted = await page.waitForFunction(() => game.missions.state.hud.toast?.kind === 'clue', null, { timeout: 15000 }).then(() => true, () => false);
+    await sleep(450);
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-clue.png') });
+    const clue = await page.evaluate(() => {
+      const e = game.missions.pack.entries.find((x) => x.id === 'curtain-call');
+      const [before, toast] = window.__toasts.slice(-2);
+      game.missions.hud.open(true);
+      const row = document.querySelector('.mh-row[data-id=curtain-call]');
+      row?.scrollIntoView({ block: 'center' });
+      const box = row?.getBoundingClientRect(), list = document.querySelector('.mh-list').getBoundingClientRect(), name = row?.querySelector('.mh-name');
+      return {
+        words: e.clue, name: e.title, toast, before: before && `${before.kind}:${before.title}`,
+        state: game.missions.state.clues, kept: JSON.parse(localStorage.getItem('missions:norfolk')).clues ?? null,
+        given: [...window.__clues], said: window.__said.filter((x) => /curtain-call/.test(x)),
+        row: row && { clued: row.classList.contains('clued'), found: row.classList.contains('found'), name: name.textContent, rim: getComputedStyle(row.querySelector('.mh-gem')).borderTopColor, hollow: getComputedStyle(row.querySelector('.mh-gem')).backgroundColor === 'rgba(0, 0, 0, 0)', way: !!row.querySelector('.mh-go, .mh-lead'), inside: box.left >= list.left && box.right <= list.right && box.top >= list.top && box.bottom <= list.bottom, cut: name.scrollWidth > name.clientWidth + 1 },
+        named: document.querySelector('.mh-list').textContent.includes(e.title),
+      };
+    });
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-clue-list.png') });
+    const left = await page.evaluate(() => (game.missions.hud.open(false), game.missions.hud._now?.kind === 'clue' ? game.missions.hud._now.left : null));
+    check('[norfolk] under the pavilion roof with nothing done, the Easter egg there gives its clue: a toast after the pavilion’s own, “A clue”, a hollow gold diamond, on the screen; what it says is the clue, and not the egg’s name', hinted && clue.toast?.kind === 'clue' && clue.toast.kicker === 'A clue' && clue.toast.title === clue.words && clue.toast.note === '' && clue.toast.hollow && clue.toast.rim === GOLD && clue.toast.inside && clue.toast.w <= 300 && clue.before === 'discovery:The Open Pavilion' && !clue.words.includes(clue.name), JSON.stringify({ toast: clue.toast, before: clue.before }));
+    check('[norfolk] it’s given once and kept by the egg’s id alone; nothing of it goes on the game’s bus', clue.given.filter((id) => id === 'curtain-call').length === 1 && clue.state.includes('curtain-call') && clue.kept?.['curtain-call'] === 1 && Object.values(clue.kept).every((v) => v === 1) && clue.said.length === 0, JSON.stringify({ given: clue.given, kept: clue.kept, said: clue.said }));
+    check('[norfolk] and the list has a line for the egg from then on: its clue, whole, with a gold rim to its diamond; still no name, and no way shown to it', !!clue.row && clue.row.clued && !clue.row.found && clue.row.name === clue.words && clue.row.rim === GOLD && clue.row.hollow && !clue.row.way && clue.row.inside && !clue.row.cut && !clue.named, JSON.stringify(clue.row));
+
     // What a find does besides its toast: the walker's pleased with itself, and then it isn't.
+    const pressed = Date.now();
     await page.keyboard.press('f');
-    await sleep(500);
+    // (Found while its clue is still on the screen: the clue gives way at once, and doesn't see its time out.)
+    const gave = await page.waitForFunction(() => game.missions.state.hud.toast?.kind === 'egg', null, { timeout: 6000 }).then(() => Date.now() - pressed, () => null);
+    await sleep(Math.max(0, 500 - (Date.now() - pressed)));
     const bow = await page.evaluate(() => ({ kept: 'curtain-call' in JSON.parse(localStorage.getItem('missions:norfolk')).found, emoting: !!game.missions.emoting, clip: !!game.players[game.localSide]._emote, paper: game.confetti?.points?.visible ?? game.confetti?.live ?? null }));
     check('[norfolk] F under the pavilion roof: the Easter egg, and the walker throws its arms up', bow.kept && bow.emoting && bow.clip, JSON.stringify(bow));
     const over = await page.waitForFunction(() => !game.missions.emoting && !game.players[game.localSide]._emote, null, { timeout: 12000 }).then(() => true, () => false);
     check('[norfolk] and is itself again a few seconds on', over);
+    const bowed = await page.evaluate(() => {
+      game.missions.hud.open(true);
+      const row = document.querySelector('.mh-row[data-id=curtain-call]');
+      const out = { found: !!row?.classList.contains('found'), clued: !!row?.classList.contains('clued'), name: row?.querySelector('.mh-name').textContent ?? null, state: game.missions.state.clues, kept: JSON.parse(localStorage.getItem('missions:norfolk')).clues ?? {} };
+      game.missions.hud.open(false);
+      return out;
+    });
+    check('[norfolk] found, its clue has done its work: it gave way to the egg’s own toast at once, the row has the egg’s name, and nothing’s kept of the clue', left > 2 && gave !== null && gave < left * 1000 - 1000 && bowed.found && !bowed.clued && bowed.name === 'Curtain Call' && !bowed.state.includes('curtain-call') && !('curtain-call' in bowed.kept), JSON.stringify({ left, gave, bowed }));
 
     // The second mission, now that the first is done: once round the dome, a side at a time.
     await page.evaluate(() => (window.__said.length = 0));
@@ -942,7 +989,7 @@ if (only.includes('norfolk')) {
         const [t, c, n] = [track, clock, track.querySelector('.mh-track-done')].map((e) => e.getBoundingClientRect());
         return { shown: !clock.hidden && c.width > 0, inside: c.left >= t.left && c.right <= t.right && c.top >= t.top, above: c.bottom <= n.top + 1, colour: getComputedStyle(clock).color };
       });
-      check('[norfolk] and how long it took is where its clock was, in the line’s own colour; it’s kept as the lap’s best: a number, and no more', typeof t1.best === 'number' && t1.best > 0 && t1.best < 90 && won.done?.time === taken(t1.best) && timeAt.shown && timeAt.inside && timeAt.above && timeAt.colour === MINT && Object.keys(t1.kept).sort().join() === 'best,found,parts,v' && JSON.stringify(t1.kept.best) === JSON.stringify({ 'victory-lap': t1.best }), JSON.stringify({ best: t1.best, line: won.done?.time, timeAt, kept: t1.kept.best }));
+      check('[norfolk] and how long it took is where its clock was, in the line’s own colour; it’s kept as the lap’s best: a number, and no more', typeof t1.best === 'number' && t1.best > 0 && t1.best < 90 && won.done?.time === taken(t1.best) && timeAt.shown && timeAt.inside && timeAt.above && timeAt.colour === MINT && Object.keys(t1.kept).filter((k) => k !== 'clues').sort().join() === 'best,found,parts,v' && Object.values(t1.kept.clues ?? {}).every((v) => v === 1) && JSON.stringify(t1.kept.best) === JSON.stringify({ 'victory-lap': t1.best }), JSON.stringify({ best: t1.best, line: won.done?.time, timeAt, kept: t1.kept.best }));
       // The walker's still on the mark it finished at: a second of standing there, and the lap's to run again.
       const marked = await hears('step victory-lap 1/5', 2);
       await sleep(Math.max(0, 4000 - (Date.now() - wonAt)));
@@ -1301,6 +1348,19 @@ if (only.includes('norfolk')) {
       await put(page, 30, 78, 300);
     }
 
+    // Two Easter eggs are still to find, and the walk has been near neither. A few strides off each (outside where it's
+    // done, so nothing's begun): its clue is given, and said. Nothing's found by it.
+    {
+      const [tiles, front] = await page.evaluate(() => ((by) => [by['blue-tiles'].trigger, by.overture.trigger.of[0].of[0]])(Object.fromEntries(game.missions.pack.entries.map((e) => [e.id, e]))));
+      const before = await page.evaluate(() => ({ clues: game.missions.state.clues, found: game.missions.state.tally.found, toasts: window.__toasts.length }));
+      await put(page, tiles.at[0] + tiles.r + 4, tiles.at[1], 500);
+      await put(page, front.at[0] - front.r - 4, front.at[1], 500);
+      const both = await page.waitForFunction((n) => window.__toasts.slice(n).filter((t) => t.kind === 'clue').length === 2 && !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0, before.toasts, { timeout: 25000 }).then(() => true, () => false);
+      const last = await page.evaluate((n) => ({ clues: game.missions.state.clues, found: game.missions.state.tally.found, said: window.__toasts.slice(n).map((t) => `${t.kicker}: ${t.title}`), words: ['blue-tiles', 'overture'].map((id) => `A clue: ${game.missions.pack.entries.find((e) => e.id === id).clue}`), bus: window.__said.filter((x) => /blue-tiles|overture/.test(x)) }), before.toasts);
+      check('[norfolk] a few strides off each of two Easter eggs still to find, each gives its clue, in its turn: nothing’s found by it, and nothing’s said on the game’s bus', both && before.clues.length === 0 && last.clues.join() === 'blue-tiles,overture' && last.found === before.found && JSON.stringify(last.said) === JSON.stringify(last.words) && last.bus.length === 0, JSON.stringify({ before: before.clues, last }));
+      await put(page, 30, 78, 300);
+    }
+
     // Another visit.
     const leaving = await look(page);
     const total = leaving.state.tally.found;
@@ -1319,6 +1379,30 @@ if (only.includes('norfolk')) {
       : null;
     check('[norfolk] and the lap’s best time is there on the next visit, to be bettered', !!lapKept && typeof leaving.kept.best?.['victory-lap'] === 'number' && JSON.stringify(visit.kept.best) === JSON.stringify(leaving.kept.best) && JSON.stringify(lapKept.best) === JSON.stringify(leaving.kept.best) && lapKept.row === `Best ${taken(leaving.kept.best['victory-lap'])}. Run it again from its start.`, JSON.stringify(lapKept));
     check('[norfolk] the next visit begins with what was found, and says none of it again', !!visit && total === 36 && visit.state.tally.found === total && visit.state.hud.count === `${total}/${visit.state.tally.total}` && !visit.state.hud.toast && visit.state.hud.waiting === 0, visit && JSON.stringify(visit.state.hud));
+    // The clues that were given, for Easter eggs still not found: there on the next visit, each its egg's line in the
+    // list, and not given again for standing where it was given.
+    const clues2 = kept
+      ? await page.evaluate(async (ids) => {
+          const given = [];
+          game.missions.engine.on('clue', ({ entry }) => given.push(entry.id));
+          game.missions.hud.open(true);
+          const rows = [...document.querySelectorAll('.mh-row.clued')].map((r) => [r.dataset.id, r.querySelector('.mh-name').textContent]);
+          game.missions.hud.open(false);
+          const by = Object.fromEntries(game.missions.pack.entries.map((e) => [e.id, e]));
+          // Beside the first of them that's a point on the ground, a few strides off it.
+          const id = ids.find((i) => by[i].trigger.at);
+          if (id) {
+            const w = game.players[game.localSide].walk, [x, z] = by[id].trigger.at;
+            Object.assign(w.pos, { x: x + by[id].trigger.r + 4, z });
+            Object.assign(w, { speed: 0, _body: undefined });
+            game.explore._vel?.set(0, 0, 0);
+            await new Promise((r) => setTimeout(r, 900));
+          }
+          return { rows, words: rows.every(([i, said]) => said === by[i].clue), beside: id ?? null, given, toast: game.missions.state.hud.toast?.kind ?? null, state: game.missions.state.clues };
+        }, leaving.state.clues)
+      : null;
+    const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+    check('[norfolk] and the clues given for Easter eggs still not found are there on the next visit: each its egg’s line in the list, and not given again beside it', !!clues2 && leaving.state.clues.length >= 2 && same(Object.keys(leaving.kept.clues ?? {}), leaving.state.clues) && same(Object.keys(visit.kept.clues ?? {}), leaving.state.clues) && same(visit.state.clues, leaving.state.clues) && same(clues2.rows.map((r) => r[0]), leaving.state.clues) && clues2.words && !!clues2.beside && clues2.given.length === 0 && clues2.toast !== 'clue' && same(clues2.state, leaving.state.clues), JSON.stringify({ left: leaving.state.clues, next: clues2 && { rows: clues2.rows.map((r) => r[0]), beside: clues2.beside, given: clues2.given } }));
   }
   check('[norfolk] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | ') || `${said.warnings.length} warnings`);
   await context.close();
@@ -1504,6 +1588,32 @@ if (only.includes('phone')) {
     const beside3 = await look(page);
     if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-run-again.png') });
     check('[phone] a race that’s run again has its time beside its name and what’s said of it underneath, all of it on the screen and clear of the map and the options button', ran.done?.id === 'victory-lap' && ran.track === 'Victory Lap 5/5' && ran.done.time === '1:12.8' && ran.note === 'Not this time. Best is still 1:07.2.' && ran.under && ran.inside && !ran.cut && ran.lines >= 1 && ran.lines <= 2 && timeAt.shown && timeAt.inside && timeAt.above && timeAt.beside && apart(ran.box, beside3.map) && apart(ran.box, beside3.more), JSON.stringify({ done: ran.done, track: ran.track, inside: ran.inside, cut: ran.cut, lines: ran.lines, box: ran.box, timeAt }));
+    // An Easter egg's clue is a sentence, where every other toast has a name: the longest of them on a screen this
+    // narrow, given as the game gives it, a few strides off one end of the hall's front.
+    await settled(page, 12000);
+    {
+      const [longest, end] = await page.evaluate(() => [game.missions.pack.entries.filter((e) => e.clue).sort((a, b) => b.clue.length - a.clue.length)[0].id, game.missions.pack.entries.find((e) => e.id === 'overture').trigger.of[0].of[0]]);
+      await put(page, end.at[0] - end.r - 4, end.at[1], 400);
+      const given = await page.waitForFunction(() => game.missions.state.hud.toast?.kind === 'clue', null, { timeout: 20000 }).then(() => true, () => false);
+      await sleep(450);
+      const c = await look(page);
+      const card = await page.evaluate(() => {
+        const t = document.querySelector('.mh-toast.show .mh-title');
+        return t && { whole: t.textContent === game.missions.pack.entries.find((e) => e.id === 'overture').clue && t.scrollWidth <= t.clientWidth + 1 && t.scrollHeight <= t.clientHeight + 1, kicker: document.querySelector('.mh-toast.show .mh-kicker').textContent };
+      });
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-clue.png') });
+      check('[phone] an Easter egg’s clue, the longest of them, is a toast with all of its words, on the screen and clear of the map and the options button', longest === 'overture' && given && !!c.toast?.shown && c.toast.x >= 0 && c.toast.x + c.toast.w <= view.width && c.toast.y >= 0 && c.toast.y + c.toast.h <= view.height && apart(c.toast, c.map) && apart(c.toast, c.more) && card?.kicker === 'A clue' && !!card.whole, JSON.stringify({ longest, toast: c.toast, card }));
+      const listed = await page.evaluate(() => {
+        game.missions.hud.open(true);
+        const row = document.querySelector('.mh-row.clued[data-id=overture]');
+        row?.scrollIntoView({ block: 'center' });
+        const l = document.querySelector('.mh-list').getBoundingClientRect(), r = row?.getBoundingClientRect(), name = row?.querySelector('.mh-name');
+        return row ? { inside: r.left >= l.left && r.right <= l.right && r.top >= l.top && r.bottom <= l.bottom, whole: name.scrollWidth <= name.clientWidth + 1, says: name.textContent, kept: game.missions.state.clues } : null;
+      });
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-clue-list.png') });
+      await page.evaluate(() => game.missions.hud.open(false));
+      check('[phone] and the list has it as the egg’s line from then on, whole and inside the list', !!listed && listed.inside && listed.whole && listed.kept.includes('overture'), JSON.stringify(listed));
+    }
   }
   check('[phone] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | '));
   await context.close();

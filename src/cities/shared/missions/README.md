@@ -3,7 +3,7 @@
 Things to find on a city's street. One framework for every city, and a pack of plain data for each.
 
 - **Discovery**: a place, found by walking up to it. Its name isn't shown until it's found.
-- **Easter egg**: something hidden. Nothing says it's there, unless its pack gives it a hint.
+- **Easter egg**: something hidden. Nothing says it's there, unless its pack gives it a hint, or a clue for whoever comes near.
 - **Mission**: something to do in steps. Its name and steps are in the list from the start.
 
 It is never on the stream. See [Never on the stream](#never-on-the-stream).
@@ -17,12 +17,12 @@ It is never on the stream. See [Never on the stream](#never-on-the-stream).
 | `privacy.js` | what a pack's words may say: `lint(text)` |
 | `triggers.js` | near, area, zone, interact, found; all, any, sequence; `facing`, which way the eye is turned; and where each is done |
 | `Engine.js` | what's found and what's left. Nothing of the game or the browser in it |
-| `store.js` | what's found, and a race's best time, kept in `localStorage` as `missions:<city>` |
+| `store.js` | what's found, a race's best time, and which Easter eggs have given their clue, kept in `localStorage` as `missions:<city>` |
 | `mode.js` | `onAir()`: is this the stream? `pictured()`: is a fixed view being photographed? |
 | `effects.js` | what a find does besides its toast: a sound, confetti, a dance |
 | `finish.js` | what the tracker says when a mission or an Easter egg is finished (or a race is run again), for how long, and whose turn it is |
 | `Missions.js` | the Engine in the game: follows the walker, lends Explore its F spots, drives the HUD |
-| `Hud.js`, `missions.css` | the count in the corner, the mission tracker (how far along, which way, which step is next, time left; and what's just been finished), the toast, the list (with its arrows: back to a find, to follow a mission, or to the nearest place not found yet) |
+| `Hud.js`, `missions.css` | the count in the corner, the mission tracker (how far along, which way, which step is next, time left; and what's just been finished), the toast (a find, a mission whose turn has come, an Easter egg's clue), the list (with its arrows: back to a find, to follow a mission, or to the nearest place not found yet) |
 | `packs/norfolk.js` | Norfolk's pack: 24 places (4 of them views), 9 Easter eggs, 8 missions (2 of them races, to be run again) |
 | `packs/sf.js` | a start on San Francisco's. Not switched on |
 
@@ -55,6 +55,7 @@ export const pack = {
     { id: 'great-dome', kind: 'discovery', title: 'The Great Dome',
       note: 'One line, shown when it is found.',
       hint: 'Shown in the list until then.',          // optional
+      clue: 'Said when the walker comes near.',       // optional, and only on an Easter egg: see below
       trigger: { type: 'near', at: [-14.8, 27], r: 9 },
       chunk: 'arena',                                 // optional: see below
       after: ['another-id'],                          // optional: not live until those are found
@@ -192,6 +193,20 @@ A mission can be taken up from the list before any of it is done. Nothing is wri
 
 From the console it's `game.missions.follow('an-id')`, and `game.missions.follow(null)` to stop. In the Engine it's `engine.follow(id)` and `engine.chosen`, and `Engine.current()` is what answers to it: the tracker, the way and the clock all ask that.
 
+### `clue`: an Easter egg that's been walked past
+
+An Easter egg is hidden, and most are walked straight past. One that says `clue: 'a short line'` gives that line to a walker who comes near it without finding it.
+
+- **Near** is within 12 m of the edge of its place (`CLUE_WITHIN` in `Engine.js`): where it's done, or, for one done in order, where it begins. Close enough that the walker is beside the thing the clue is about.
+- It's given once: a toast, "A clue", with the line and a small sound. Not the egg's name, which it hasn't got until it's found, and nothing of where: no arrow, no distance.
+- From then on the line is the egg's row in the list, with a gold rim to its diamond, in place of being counted among the "more to find". (An egg with a `hint` as well has the hint there until the clue's given, and the clue after.)
+- It's kept between visits (`clues` in what `store.js` keeps: the egg's id, and nothing else), so it isn't said again. Found, the egg has its name and its note, and nothing's kept of the clue.
+- An egg that's found before its clue's toast has had a turn never has it said, and one found while its clue is on the screen has the clue give way at once.
+- If toasts are piling up, a clue pushes nothing out but a step's toast: the list has it either way.
+- It isn't given for an egg whose turn hasn't come (`after`), whose piece of the city isn't built (`chunk`), or that has no place of its own (one that waits on other finds: give that a `hint`).
+- Nothing of it goes on the game's bus. The Engine says `'clue'` (`{ entry }`), and `game.missions.state.clues` lists the ids.
+- **Only an Easter egg.** A place has its `hint`, and a mission is in the list from the start.
+
 ### `done`: a line for when it's finished
 
 When a mission or an Easter egg is finished, the tracker's line is its own for a few seconds: its name with a tick, every step counted, and a short note under it.
@@ -255,11 +270,11 @@ A street built in pieces (`cities/shared/CityChunks.js`) may not have a landmark
 
 ### Limits
 
-`LIMITS` in `schema.js`: 200 entries, 8 steps, titles of 40 characters, notes of 100, `done` lines of 60, `near` radii of 1 to 80 m, a `facing` arc of 5 to 90 degrees.
+`LIMITS` in `schema.js`: 200 entries, 8 steps, titles of 40 characters, notes of 100, hints and clues of 70, `done` lines of 60, `near` radii of 1 to 80 m, a `facing` arc of 5 to 90 degrees.
 
 ## What a pack may say
 
-The scene is broadcast, and the rules for it are the pack's rules too, although the pack is never on the stream. `definePack` refuses a pack whose words (titles, notes, hints, `done` lines, step titles, F labels) have in them:
+The scene is broadcast, and the rules for it are the pack's rules too, although the pack is never on the stream. `definePack` refuses a pack whose words (titles, notes, hints, clues, `done` lines, step titles, F labels) have in them:
 
 - a brand or a business
 - a real person, or a building by the person it's named for
@@ -293,6 +308,7 @@ The fixed views (`body.photo`, Norfolk's timelapse) are covered the same way: no
 - A find is a toast under the count, off to the side, for about 4 seconds. Several take turns.
 - A mission under way has one line under the count: its name and how far along; which way its next step is and how far ("20 m", "1.2 km", "here", "look"); and, if it's against the clock, its time left. Under its name is which step that is.
 - A mission that was waiting on something has a toast of its own when its turn comes: "New mission", its name and its note.
+- An Easter egg that has a clue gives it when the walker first comes near: a toast, "A clue", and the egg's line in the list from then on.
 - A mission or an Easter egg that's just been finished has that line for a few seconds: a tick by its name, and its `done` note under it. On a phone with the list open, the note gives its line up to the list.
 - A race that's been run says how long it took, on that line and in the list. One that can be run again says so in the list, with its best time.
 - `J`, or a tap on the count, opens the list. `Esc` shuts it.
@@ -340,6 +356,14 @@ For a `done` line:
 
 1. Say what was done, in a few words, and not the name or the note over again. The unit check holds Norfolk's to that, and to there being one for every mission and Easter egg.
 2. No figures in it, and nothing the map names: the unit check puts every line by this module's rules, the stream's own two, and the names in the city's map data.
+
+For a `clue`:
+
+1. Write it for someone standing beside the thing and not seeing it: what sort of thing might be done here, or what's worth a second look. "Water this still is asking to be wished on."
+2. Never where, and never how far: by then the walker is there. No compass point, and none of the egg's name (the unit check holds Norfolk's to both).
+3. One sentence or two, 70 characters at most: it's a toast, and a line in the list on a phone.
+4. Leave it off an egg that should stay a surprise, and off one with no place of its own.
+5. Mind what else is within 12 m of the egg's place. The unit check walks to every place in Norfolk's pack and fails if two clues would be given at once.
 
 For a race (`lap()` and `lengths` in `packs/norfolk.js`):
 

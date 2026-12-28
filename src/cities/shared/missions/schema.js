@@ -23,6 +23,10 @@
  *                                the street's CityChunks, cities/shared/CityChunks.js: get(id))
  *     effect: 'chime' }          what happens when it's found (effects.js; optional, or a list)
  *
+ *   An Easter egg may also have
+ *     clue: 'a short line'       what's said of it once the walker has come near it without finding
+ *                                it: a toast then, and its line in the list from then on (optional)
+ *
  *   A mission or an Easter egg may also have
  *     done: 'a short line'       what the tracker says for a few seconds when it's finished
  *                                (optional: finish.js has a plain line for one that doesn't say).
@@ -154,6 +158,7 @@ function entry(e, where, { ids, bounds, bad }) {
     title: words(e.title, `${where}.title`, LIMITS.title, bad),
     note: own(e, 'note') ? words(e.note, `${where}.note`, LIMITS.note, bad) : '',
     hint: own(e, 'hint') ? words(e.hint, `${where}.hint`, LIMITS.hint, bad) : '',
+    clue: '',
     done: '',
     after: [],
     chunk: null,
@@ -175,6 +180,10 @@ function entry(e, where, { ids, bounds, bad }) {
   if (own(e, 'done')) {
     if (e.kind === 'discovery') bad(where, 'done: only a mission or an Easter egg is finished (a place is found, and its note says so)');
     else out.done = words(e.done, `${where}.done`, LIMITS.done, bad);
+  }
+  if (own(e, 'clue')) {
+    if (e.kind !== 'egg') bad(where, 'clue: only on an Easter egg (what’s said of it once the walker has come near it)');
+    else out.clue = words(e.clue, `${where}.clue`, LIMITS.hint, bad);
   }
   if (own(e, 'guide')) {
     if (e.kind !== 'mission' || typeof e.guide !== 'boolean') bad(where, 'guide: true or false, and only on a mission (is the tracker to point the way to its next step?)');

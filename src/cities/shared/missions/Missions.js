@@ -36,6 +36,9 @@
  *
  * A mission that was waiting on something has its turn when that's found, and a toast says so.
  *
+ * An Easter egg that has a clue gives it when the walker first comes near (Engine.js: 'clue'): a
+ * toast and a small sound, and the list has it from then on.
+ *
  * What's found is also said on the game's own bus, for anything else that cares to listen:
  * game.on('missionFound', ({ id, kind, city, tally }) => …), 'missionStep', 'missionAgain'
  * ({ id, city, took, best, better }) for a race that's run again, and 'missionOpen' ({ id, city,
@@ -106,6 +109,11 @@ export class Missions {
       game.emit?.('missionStep', { id: entry.id, city: pack.city, done, total });
     });
     this.engine.on('lapse', ({ entry }) => this.hud?.lapse(entry, this.engine.current()));
+    // An Easter egg that's been come near, and has a clue to give: once.
+    this.engine.on('clue', ({ entry }) => {
+      game.sfx?.ready?.();
+      this.hud?.clue?.(entry);
+    });
     // Missions whose turn has come, now that what they waited on is found: said together, after the find itself.
     this.engine.on('open', ({ entries, by }) => {
       this.hud?.opened?.(entries);
@@ -355,6 +363,7 @@ export class Missions {
       following: this.engine.chosen,
       revisiting: this.revisiting,
       seeking: this.seeking,
+      clues: Object.keys(this.engine.clues),
       spots: this._mine.map((s) => ({ id: s.find, label: s.label, x: s.x, z: s.z, r: s.r })),
       hud: this.hud?.state ?? null,
     };
