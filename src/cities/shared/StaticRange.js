@@ -1,6 +1,6 @@
 import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Matrix4, Object3D, Vector3 } from 'three';
 import { queueUpload } from './BufferUpdates.js';
-import { ALL_PLANES, clipperFor, rejectingPlane, runBounds } from './RunBounds.js';
+import { ALL_PLANES, clipMask, clipperFor, rejectingPlane, runBounds } from './RunBounds.js';
 
 // A material batch often contains many consecutive triangles from the same
 // block. Trim only its two ends so even overlapping surfaces stay in order.
@@ -51,7 +51,7 @@ export function batchSizes(roots, select, size) {
  * Use fixed vertex positions. The draw window belongs to this object alone,
  * even if another object uses the original geometry or its vertex buffers.
  */
-export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padding = 0) {
+export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padding = 0, nested = false) {
   if (!eligible(mesh)) return;
   const source = mesh.geometry;
   const size = checkRangeSize(rangeSize);
@@ -60,7 +60,18 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   const start = drawRange.start;
   const end = Math.min(start + drawRange.count, index ? index.count : position.count);
   const step = size * (mesh.isLineSegments ? 2 : 3);
-  if (end - start <= step) return;
+  // A lone root already has a chunk box. For short children, respect
+  // explicit culling opt-outs and leave custom render hooks in control.
+  const single = end - start <= step;
+  if (single) {
+    if (!nested || end <= start || !mesh.frustumCulled ||
+        mesh.onBeforeRender !== Object3D.prototype.onBeforeRender ||
+        mesh.onAfterRender !== Object3D.prototype.onAfterRender ||
+        mesh.onBeforeShadow !== Object3D.prototype.onBeforeShadow ||
+        mesh.onAfterShadow !== Object3D.prototype.onAfterShadow) return;
+    // An LOD ancestor can own visibility even through intermediate groups.
+    for (let parent = mesh.parent; parent; parent = parent.parent) if (parent.isLOD) return;
+  }
 
   // Accumulate the chunk bounds here to avoid scanning the whole buffer twice.
   if (parentMatrix) mesh.updateWorldMatrix(false, false);
@@ -125,6 +136,17 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     bounds.union(box);
   }
 
+  if (single) {
+    // A flat child can miss the view even when its sphere and siblings
+    // intersect. Cull the whole draw without taking a private geometry.
+    return {
+      bounds, geometry: source,
+      update(view, shadow, pass) {
+        return !view || clipMask(view, bounds, ALL_PLANES, true) >= 0 ||
+          (!!shadow && (!pass?.castersOnly || mesh.castShadow) && shadow.intersectsBox(bounds));
+      },
+    };
+  }
   const geometry = new BufferGeometry();
   for (const [name, attr] of Object.entries(attributes)) geometry.setAttribute(name, attr);
   geometry.setIndex(index);
@@ -282,7 +304,7 @@ export function installedRanges(root, select, rangeSize, compact, padding, world
       size = rangeSize.get(mesh);
       if (size === undefined) return;
     } else if (select && (!(mesh.isMesh || mesh.isLineSegments) || !select(mesh))) return;
-    const range = staticRange(mesh, undefined, size, compact, padding);
+    const range = staticRange(mesh, undefined, size, compact, padding, mesh !== root);
     if (!range) return;
     mesh.geometry = range.geometry;
     batches.push({ mesh, range });

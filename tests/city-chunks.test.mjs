@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, Frustum, Group,
   InstancedBufferGeometry, InstancedMesh, InterleavedBuffer, InterleavedBufferAttribute, LineSegments,
-  Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera,
+  LOD, Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera,
   Scene, Uint16BufferAttribute, Vector3, VSMShadowMap } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { compactLevels, levelAt, levelsThrough } from '../src/cities/shared/DistanceLOD.js';
@@ -2147,6 +2147,55 @@ test('invalid range padding cannot shrink or invalidate culling bounds', () => {
     assert.throws(() => chunks.addStatic('bad', new Mesh(wallRuns()), { cullRanges: true, rangePadding }), /Invalid city chunk/);
     assert.equal(parent.children.length, 0);
   }
+});
+
+test('single-range children cull whole draws without copying geometry or losing shadow casters', () => {
+  const source = new BoxGeometry(20, 1, 1);
+  const slab = new Mesh(source), sibling = new Mesh(source);
+  sibling.position.y = 3;
+  const row = new Group().add(slab, sibling);
+  row.position.y = 10;
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('row', row, { cullRanges: true, rangeSize: 12, rangePadding: 0.25 });
+  const slice = y => new Box3(new Vector3(-1, y, -1), new Vector3(1, y + 0.1, 1));
+  const view = slice(13), shadow = slice(10);
+  chunks.update(at(0), view);
+  assert.equal(slab.visible, false);
+  assert.equal(sibling.visible, true);
+  chunks.update(at(0), view, shadow, { castersOnly: true });
+  assert.equal(slab.visible, false);
+  slab.castShadow = true;
+  chunks.update(at(0), view, shadow, { castersOnly: true });
+  assert.equal(slab.visible, true);
+  slab.castShadow = false;
+  chunks.update(at(0), view, shadow);
+  assert.equal(slab.visible, true);
+  chunks.update(at(0), slice(10.75));
+  assert.equal(slab.visible, true);
+  assert.equal(sibling.visible, false);
+  chunks.update(at(0));
+  assert.equal(sibling.visible, true);
+  assert.equal(slab.geometry, source);
+  assert.equal(sibling.geometry, source);
+  assert.equal(source.drawRange.count, Infinity);
+});
+
+test('short child batches leave LOD visibility, custom hooks and culling opt-outs alone', () => {
+  const source = new BoxGeometry();
+  const detail = new Mesh(source), hooked = new Mesh(source), always = new Mesh(source);
+  const lod = new LOD().addLevel(new Group().add(detail), 0);
+  const anchor = new Mesh(source);
+  anchor.position.x = 20;
+  hooked.onBeforeRender = () => {};
+  always.frustumCulled = false;
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('district', new Group().add(lod, hooked, always, anchor), { cullRanges: true });
+  detail.visible = false;
+  chunks.update(at(0));
+  assert.equal(detail.visible, false);
+  detail.visible = true;
+  chunks.update(at(20), new Box3(new Vector3(19, -1, -1), new Vector3(21, 1, 1)));
+  assert.deepEqual([detail.visible, hooked.visible, always.visible], [true, true, true]);
 });
 
 test('nested static ranges cull independently, preserving order, shared buffers and hidden children', () => {
