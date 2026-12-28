@@ -7,7 +7,7 @@ import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32Buff
   LOD, Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera,
   Scene, Uint16BufferAttribute, Vector3, VSMShadowMap } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
-import { compactLevels, levelAt, levelsThrough } from '../src/cities/shared/DistanceLOD.js';
+import { chunkTierMargin, compactLevels, levelAt, levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { ALL_PLANES, clipMask } from '../src/cities/shared/RunBounds.js';
 import { staticInstances } from '../src/cities/shared/StaticInstances.js';
 
@@ -154,6 +154,22 @@ test('chunk return hysteresis holds both approach boundaries without delaying fi
     chunks.update(at(x));
     assert.deepEqual(visible(parent), name ? [name] : [], `at ${x}`);
   }
+});
+
+test('chunk margins use only adjacent thresholds, including a missing mid tier', () => {
+  let midReads = 0, farReads = 0;
+  const lod = {
+    get midAt() { midReads++; return 10; }, get farAt() { farReads++; return 20; },
+    hysteresis: 2, returnHysteresis: 3,
+  };
+  assert.equal(chunkTierMargin(9, 0, lod), 3);
+  assert.equal(farReads, 0);
+  midReads = 0;
+  assert.equal(chunkTierMargin(18, 2, lod), 1);
+  assert.equal(midReads, 0);
+  assert.equal(chunkTierMargin(9, 1, lod), 2);
+  assert.equal(chunkTierMargin(21, 1, lod), 1);
+  assert.equal(chunkTierMargin(19, 0, { ...lod, midAt: Infinity }), 3);
 });
 
 test('far-only chunks validate the return margin and retain the pending tier through loading', async () => {
@@ -1750,6 +1766,48 @@ test('compact ground skips interior gaps in order and reuses a stable index on t
   assert.deepEqual(drawn(), Array.from({ length: 15 }, (_, i) => i));
   assert.equal(source.index, null);
   assert.equal(mesh.geometry.attributes.position, source.attributes.position);
+});
+
+test('camera-only ranges skip repeat submissions but prepare late loads and tier changes', async () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const near = new Mesh(wallRuns()), far = new Mesh(wallRuns());
+  const chunks = new CityChunks(scene, [{
+    id: 'row', bounds: { ...bounds, minY: -1, maxY: 1 }, cameraOnly: true,
+    cullRanges: 'compact', farAt: 20, visibleWithin: 40, hysteresis: 0,
+    load: async () => ({}), build: () => ({ group: near, far }),
+  }]);
+  light.castShadow = true;
+  const stop = chunks.watch(scene, camera, light);
+  const draw = x => {
+    camera.position.x = x;
+    camera.updateMatrixWorld();
+    camera.projectionMatrix.makeTranslation(x, 0, 0); // Fixed frustum, changing LOD distance.
+    scene.onBeforeRender(null, scene, camera);
+  };
+  draw(0);
+  await setImmediate();
+  const submissions = [], { ranges } = chunks.chunks.get('row');
+  for (const [mesh, update] of ranges) ranges.set(mesh, (...args) => {
+    submissions.push(mesh === near ? 'near' : 'far');
+    return update(...args);
+  });
+  draw(0);
+  draw(0);
+  aimSun(light, 20);
+  draw(0);
+  draw(10);
+  assert.deepEqual(submissions, ['near']);
+  draw(30);
+  draw(31);
+  draw(50);
+  assert.equal(far.visible, false);
+  draw(30);
+  draw(0);
+  assert.deepEqual(submissions, ['near', 'far', 'far', 'near']);
+  chunks.update(at(0));
+  draw(0);
+  assert.equal(submissions.length, 6, 'manual reset and watched draw both prepare ranges');
+  stop();
 });
 
 test('compact draws reuse a fixed camera until a cut, zoom, reset or new watcher', () => {

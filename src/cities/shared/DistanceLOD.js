@@ -24,6 +24,14 @@ export function levelAt(distance, previous, lod) {
   return distance > detailRadius(1, previous, lod) ? 1 : 0;
 }
 
+// After selecting a chunk tier, only its neighboring boundaries can be
+// reached first. A far-only chunk goes straight from level 0 to level 2.
+export function chunkTierMargin(distance, level, lod) {
+  if (level === 2) return distance - detailRadius(2, level, lod);
+  if (level === 0) return detailRadius(lod.midAt === Infinity ? 2 : 1, level, lod) - distance;
+  return Math.min(distance - detailRadius(1, level, lod), detailRadius(2, level, lod) - distance);
+}
+
 // Power-of-two sizes allow masking. Keep the ring large enough for the
 // full lookback window plus the triangle currently being inserted.
 const DISTANT_FACES = 16;

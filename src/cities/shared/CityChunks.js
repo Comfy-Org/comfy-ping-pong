@@ -1,5 +1,5 @@
 import { Box3, Frustum, Matrix4, Vector3, VSMShadowMap } from 'three';
-import { detailRadius, levelAt } from './DistanceLOD.js';
+import { chunkTierMargin, levelAt } from './DistanceLOD.js';
 import { rejectingPlane } from './RunBounds.js';
 import { staticInstances } from './StaticInstances.js';
 import { batchSizes, checkRangeSize, installedRanges, staticRange } from './StaticRange.js';
@@ -183,7 +183,9 @@ export class CityChunks {
   update(position, view, shadow, pass) {
     // Only watch() tracks both frustums. Manual updates and a new watcher
     // must retest the boxes even if the revision numbers happen to match.
-    const revision = view && pass?.view === view ? pass.visibilityRevision : undefined;
+    const watched = view && pass?.view === view;
+    const revision = watched ? pass.visibilityRevision : undefined;
+    const cameraRevision = watched ? pass.viewRevision : undefined;
     const reuse = revision !== undefined && view === this._lastView && revision === this._lastRevision;
     for (const c of this.chunks.values()) {
       const sun = c.cameraOnly ? null : shadow;
@@ -206,6 +208,14 @@ export class CityChunks {
           level = c.tiered ? levelAt(d, c.level, c) : 0;
           if (anchor) rememberDistance(c, x, z, d, inRange, level);
         }
+      }
+      // A light change cannot affect camera-only static ranges. Skip even
+      // their submission when this watcher already prepared the same tier.
+      // Newly installed chunks and manual updates have no saved revision.
+      if (c.cameraOnly && c.ranges && !c.instances && c.result) {
+        if (cameraRevision !== undefined && view === this._lastView && cameraRevision === c.cameraRevision &&
+            level === c.level && inRange === c.inRange) continue;
+        c.cameraRevision = cameraRevision;
       }
       const wasVisible = c.visible;
       // A newly registered chunk has no previous distance result.
@@ -328,9 +338,7 @@ function intersectsChunk(chunk, view, sun) {
 // Pending loads also need exact entry and retry decisions, even while hidden.
 function rememberDistance(c, x, z, d, inRange, level) {
   let gap = Math.abs(d - (c.visibleWithin + (inRange ? c.hysteresis : 0)));
-  if (c.tiered) {
-    gap = Math.min(gap, Math.abs(d - detailRadius(1, level, c)), Math.abs(d - detailRadius(2, level, c)));
-  }
+  if (c.tiered) gap = Math.min(gap, chunkTierMargin(d, level, c));
   if (!c.result) {
     gap = Math.min(gap, Math.abs(d - c.loadWithin), Math.abs(d - (c.loadWithin + c.hysteresis)));
   }
