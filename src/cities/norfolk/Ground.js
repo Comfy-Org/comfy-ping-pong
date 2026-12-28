@@ -16,7 +16,7 @@ import { bankStreet } from './BankStreet.js';
 import { collegeLaneId, eastWilsonId, granbyStreet, granbyDrive, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
 import { kindredStreet, poseyLane } from './KindredStreet.js';
 import { poseyCourts } from './PoseyLane.js';
-import { boushStreet, harbourDrive, bankLanes, exchangeLanes, greensLanes, mewsLanes, studioApproach, yorkAisle, yorkLoadingLane } from './BoushStreet.js';
+import { boushStreet, townPointLane, harbourDrive, bankLanes, exchangeLanes, greensLanes, mewsLanes, studioApproach, yorkAisle, yorkLoadingLane } from './BoushStreet.js';
 import { GREEN, garageLane, greenCrossing, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
 import { plazaApproach, plazaFork } from './PlazaApproach.js';
 import { boulevards } from './Boulevards.js';
@@ -376,6 +376,8 @@ export class Ground {
       // The short City Hall link lies wholly inside the Boush junction.
       // Its round end would extend beyond the new west gutter.
       if (r.id === 690929580) continue;
+      // The Boush carriageway follows the kerb from City Hall to Plume.
+      if (r.id === townPointLane) continue;
       if (libraryRoad(r, kerbs, roadway)) continue;
       if (r.id === scopeAvenue || r.id === hotelAvenue) {
         arenaRoad(r, kerbs, roadway, mass);
@@ -699,7 +701,6 @@ export class Ground {
       }
       if (b.id === 407402930) {
         residenceInn(mass, streetBrick, b, eastSurfaces);
-        addFrontage(mass, b, granby, b.ring.length, 14);
       } else if (b.id === 407402658) {
         addFrontage(mass, b, granby, 14);
         greenFront(granby, streetBrick, b, roofDecks, shadows);

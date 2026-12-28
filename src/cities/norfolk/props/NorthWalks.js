@@ -155,11 +155,14 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   const deck = road(1063612562), d = deck.pts;
   const frontage = [[293, 548.25], ...d.slice(1), narrow.pts[1], ...slip.pts, ...wide.pts.slice(1)];
   brick.ribbon(frontage, 28, false);
-  curb(wide, [wide.pts[0], wide.pts[1], wide.pts[2], [35.2, 607.14]], -1);
+  const bankLip = [[36.45, 606.62], wide.pts[2]];
+  curb(wide, [wide.pts[0], wide.pts[1], wide.pts[2], bankLip[0]], -1);
   curb(slip, [slip.pts[0], slip.pts[1], [77.22, 590.94]], -1);
-  curb(narrow, [[148.91, 566.56], [137.53, 570.46]], -1);
+  const westLip = [[148.91, 566.56], [137.53, 570.46]];
+  curb(narrow, westLip, -1);
   curb(narrow, [[132.49, 572.18], [100.46, 583.03]], -1);
-  curb(deck, [[279.92, 547.46], ...d.slice(1, 11), [156.65, 563.98]], -1);
+  const eastLip = [[156.65, 563.98], d[10]];
+  curb(deck, [[279.92, 547.46], ...d.slice(1, 11), eastLip[0]], -1);
   pave([...path(1493526845).slice(0, 3), [25.71, 595.94]]);
   const garage = path(392769170);
   pave([[30.06, 594.51], garage[1], [116, 565.57], [131.6, 561.83],
@@ -176,25 +179,45 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
     const x = wall.length / 2;
     pave([wall.point(x), wall.point(x, i === 24 ? 4.15 : 3.8)], 4.26);
   }
-  // Ease the west drive into City Hall. Stop the granite short of
-  // the through walk, leaving both ends of the apron flush.
+  // Round the drives into the surveyed street edges. Both the
+  // asphalt cut and the stone follow the same skewed quarter ellipse.
+  const flare = (point, side, sill, start, bend, end) => {
+    const edge = side * 1.9;
+    const q = point(bend, edge);
+    const arc = Array.from({ length: 9 }, (_, i) => {
+      const a = i * Math.PI / 16;
+      const p = point(start + (bend - start) * Math.sin(a), edge);
+      return p.map((v, j) => v + (end[j] - q[j]) * (1 - Math.cos(a)));
+    });
+    banks(mass, borders, [point(sill, edge), ...arc], 0, [side]);
+    crossingBed.shape([point(start), ...arc, point(bend + 0.6)]);
+  };
+  // Taper the four concrete files from the Bank arch across the
+  // through walk. Asphalt starts at the far joint.
   const garageDrive = road(834863889);
   const exit = edgeFrame(garageDrive.pts[2], garageDrive.pts[0]).point;
-  for (const side of [-1, 1]) {
-    const curve = Array.from({ length: 9 }, (_, i) => {
-      const angle = i * Math.PI / 16;
-      return exit(7.3 + 2.19 * Math.sin(angle), side * (4.09 - 2.19 * Math.cos(angle)));
-    });
-    const edge = [exit(4.36, side * 1.9), ...curve];
-    banks(mass, borders, edge, 0, [side]);
-    crossingBed.shape([exit(7.3, 0), ...curve, exit(10.35, side * 4.09), exit(10.35, 0)]);
-  }
-  crossingBed.shape([at(shopsFront.length - 3.86), at(shopsFront.length + 3.86),
-    exit(2.6, -1.9), exit(2.6, 1.9)]);
-  drive(garageDrive);
-  // Widen the mouths behind the two marked crossings. Keep their
-  // bars and warning panels on the original mapped sidewalk axes.
+  const fan = (t, d) => {
+    const p = at(shopsFront.length - d), q = exit(4.36, d * 1.9 / 3.8);
+    return p.map((v, i) => v + (q[i] - v) * t / 4.36);
+  };
+  landings.push({ at: fan, length: 4.36, width: 7.6, files: 4 });
+  drive(garageDrive, [exit(4.36), garageDrive.pts[0]]);
+  // The carriageway drops a lane here. Carry the brick around
+  // the longer return up to the opening for the Bank crosswalk.
+  const corner = edgeFrame(returnRoad.pts[0], returnRoad.pts[1]).point(12.1, -returnRoad.width / 2);
+  brick.shape([corner, [16, 601], exit(6), exit(13)]);
+  flare(exit, -1, 4.36, 7.3, 12.5, corner);
+  flare(exit, 1, 4.36, 5.4, 8.46, edgeFrame(...bankLip).point(0, wide.width / 2));
+
+  // The Talbot driveway joins City Hall at a skew. Ease both banks
+  // into the avenue, holding the narrower throat across the ladder.
+  const talbot = road(834863888);
+  const talbotAt = edgeFrame(talbot.pts[0], talbot.pts[2]).point;
   crossingBed.shape([[143.42, 552.32], [150.91, 548.47], [150.19, 553.28], [146.68, 554.58]]);
+  for (const [side, lip, width] of [[-1, westLip, narrow.width], [1, eastLip, deck.width]]) {
+    flare(talbotAt, side, 4.12, 7.18, 10.65, edgeFrame(...lip).point(0, side * width / 2));
+  }
+  drive(talbot);
   crossingBed.shape([[257.42, 525.9], [260.13, 529.42], [260.07, 533.99], [252.7, 535.08]]);
   banks(mass, borders, [[257.24, 537.2], [259.27, 536.84], [260.88, 535.54], [261.51, 534.11]], 0, [-1]);
   grass.shape([[42, 592.81], [54.67, 588.63], [125.2, 564.6], [126.11, 568.92],
@@ -263,14 +286,13 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   apron(spine, shops, 5.5);
   apron(west, [stop, ...w.slice(4)], 4.5);
   apron(east, [e[0], e[1], row[0]], 4.5);
-  // The opposite curb follows the school loading bays in GranbyStreet.
-  curb(spine, [endShop, startShop], 1);
+  // Both curb lines are fitted to their respective bays in GranbyStreet.
   // Continue the lane pair beyond the core marking pass, ending
   // short of both the College turn and the skew Tazewell crossing.
   for (const side of [-1, 1]) {
     const line = offset => [block.point(5.2, offset * side), block.point(block.length - 3.85, offset * side)];
     yellow.ribbon(line(0.135), 0.115, false);
-    white.ribbon(line(spine.width / 2 - 0.32), 0.14, false);
+    white.ribbon(line(spine.width / 2 - (side < 0 ? 0.55 : 0.32)), 0.14, false);
   }
   // GranbyStreet fits the next run to the two offset Brooke ramps.
   curb(west, [stop, [-178.4, 520]]);
@@ -284,7 +306,7 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   pave([arts[0], [-151.5, 520.62]]);
   shop([[-159.64, 529.68], [-151.5, 530.28]]);
   pave(path(613609610).slice(0, 3));
-  pave([[-173.06, 452], [-172.84, 511.9], path(1492977167).at(-1)]);
+  pave([[-172.9, 496.57], [-172.84, 511.9], path(1492977167).at(-1)]);
   // The west shop walk follows the recessed kerb in civicWalk.
   pave(path(1217203290));
   // Only trim pavement inside the staggered junction. The straight
@@ -332,7 +354,6 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   shop([entry.point(entry.length / 2, 2.12), entry.point(entry.length / 2)], 2.34);
   const gate = road(1057592543);
   drive(gate, [[304.56, 534.76], ...gate.pts.slice(1)]);
-  drive(road(834863888));
   drive(road(20593408));
 
   // Set trees back from the footways, in the grass by the courts,

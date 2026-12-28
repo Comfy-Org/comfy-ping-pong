@@ -70,7 +70,7 @@ function collegeShops(avenues, kerbs, asphalt, mass) {
     panels(runs, points, 2.4);
     for (const run of runs) downtown.push({ ...run, promenade: true });
   };
-  flags([[-204, 431.02], [-177, 431.1], [-173.32, 432.73], [-173.06, 452]]);
+  flags([[-204, 431.02], [-177, 431.1], [-173.32, 432.73], [-173.16, 436.42]]);
   flags([[-159.89, 429.87], [-160.04, 440.69], [-157.53, 440.73], [-127, 436.59]]);
   flags([[-156.21, 451.77], [-127, 448.3]]);
 }
@@ -1708,13 +1708,40 @@ function granbyReturn(mass, borders, kerbs, surface, x, z, sx, sz, slope, radius
   borders.push({ stations: arc, width: raised ? 0.31 : 0 });
 }
 
+// The shop-side pull-in starts below the College landing. Ease the
+// gutter back out before the hotel and keep the brick clear of both
+// tapers. The white tees stop inside the lip of the granite.
+function shopBank({ point, length }, edge, { promenade, white, borders }, kerbs, asphalt, mass) {
+  const at = (t, d = 0) => point(t, -edge - d);
+  const turn = (t, sign) => Array.from({ length: 9 }, (_, i) => {
+    const u = i / 8;
+    return at(t + sign * 4 * u, 1.29 * u * u * (3 - 2 * u));
+  });
+  const lip = [at(4.29), ...turn(6.3, 1), ...turn(45.3, -1).reverse(), at(length - 3.04)];
+  asphalt.shape([at(4.29, -0.36), ...lip, at(length - 3.04, -0.36)]);
+  kerbs.ribbon(lip, 0.62, false);
+  banks(mass, borders, lip, 0, [-1]);
+  for (let j = 0; j <= 5; j++) {
+    const t = 10.3 + j * 6.2;
+    white.ribbon([at(t, -0.55), at(t, 1.09)], 0.095, false);
+  }
+  // Run the herringbone from the crossing to the last narrow shop.
+  // The longitudinal soldier course follows the mapped party walls.
+  promenade.shape([at(4.29), at(48.9), [-176, 496.57], [-176, 452]]);
+  const seam = [[-175.01, 440.15], [-175.01, 455.51], [-174.74, 463.73],
+    [-174.55, 488.77], [-174.56, 496.57]];
+  banks(mass, borders, seam, 0, [1], false);
+}
+
 // Granby between Market and Tazewell. Keep the through lane straight
 // and open two pockets on the east, with a full apron in front of the
 // school. All distances run south from the mapped Market junction.
 function schoolWalk({ roads, buildings, paths }, { promenade, borders, landings, white }, kerbs, asphalt, mass) {
   const road = roads.find(r => r.id === 1217201552);
-  const { length, point } = edgeFrame(road.pts[7], road.pts[6]);
+  const block = edgeFrame(road.pts[7], road.pts[6]);
+  const { length, point } = block;
   const edge = road.width / 2;
+  shopBank(block, edge, { promenade, white, borders }, kerbs, asphalt, mass);
   const stations = [point(4.29, edge)];
   for (const [start, depth] of [[7.4, 1.78], [42.2, 1.55]]) {
     for (const side of [1, -1]) {

@@ -70,7 +70,7 @@ export function promenade({ walks, downtown, crossingBed, bars, trees }, garden)
     panels(downtown, pts, width);
   };
   // Granby and Boush to Main. Break the paving at cross streets.
-  pave([[-174, 427], [-173, 512]]);
+  // GranbyStreet lays the brick shop walk south of College Place.
   // NorthWalks carries the Granby flags to the Brooke ramp.
   pave([[-174.79, 594.98], [-174, 661]]);
   // GranbyStreet fits the walks from City Hall past Plume to Main.

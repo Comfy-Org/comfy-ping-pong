@@ -581,6 +581,8 @@ export function boulevards(plan, plaza) {
   const paved = plan.paths.flatMap(p => {
     // YoungWalks follows the turn into Olney, clear of the gutter.
     if (p.id === 1304456983) return [];
+    // The last three legs turn onto the brick walk at Town Point Center.
+    if (p.id === 611709202) return [{ ...p, pts: p.pts.slice(0, -3) }];
     // GranbyStreet fits the narrow walks between the Plume shop
     // fronts and the gutter. Keep only the continuations beyond them.
     if (p.id === 611709199) return [{ ...p, pts: p.pts.slice(0, -1) }];

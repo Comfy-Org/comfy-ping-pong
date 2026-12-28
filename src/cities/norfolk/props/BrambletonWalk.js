@@ -127,6 +127,23 @@ export class AvenueSlabs extends Flat {
         this.quad(point(0, a, 0, v), point(length, a, n, v),
           point(length, b, n, v + BORDER), point(0, b, 0, v + BORDER));
       }
+      // Saint Pauls refuge slabs flank a flush basketweave band.
+      // Continue the three warning-panel joints up to its stone keys.
+      if (run.refuge) {
+        const { start, end, heel, joints } = run.refuge;
+        for (const [a, b] of [[0, heel], [heel, start], [end, length - heel], [length - heel, length]]) {
+          const rows = Math.max(1, Math.round((b - a) / 1.16));
+          const pitch = (b - a) / rows;
+          for (let i = 1; i < joints.length; i++) {
+            const offset = (t, d, ...args) => point(t, d + joints[i - 1], ...args);
+            for (let j = 0; j < rows; j++) {
+              this.flag(offset, a + pitch * j, a + pitch * (j + 1), joints[i] - joints[i - 1],
+                1, (i + j) % 2 ? 0.99 : 0.94);
+            }
+          }
+        }
+        continue;
+      }
       // Carry the fourth joint across the field between the end stones.
       const band = (a, b) => this.quad(point(a, inner, 0, 0), point(b, inner, 0, BORDER),
         point(b, -inner, 1, BORDER), point(a, -inner, 1, 0));
