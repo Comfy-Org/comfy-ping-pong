@@ -1,7 +1,7 @@
 import { olneyFork, olneyCrossings, starkeRoad, approachWidth, hotelMouth } from './MonticelloNorth.js';
 import { plazaJunction, crossesFork } from './PlazaApproach.js';
 import { arcadeAxis, CIRCLE } from './MacArthurGreen.js';
-import { boulevardSection, stationBay } from './Median.js';
+import { boulevardSection, stationBay, stationTree } from './Median.js';
 import { arenaHalfWidth, brambletonSection, dukeMedianRoads, hotelAvenue } from './BrambletonStreet.js';
 import { clockApproach, flare, hotelSetback, studioApproach, studioFront } from './BoushStreet.js';
 import { Flat } from './geometry.js';
@@ -811,6 +811,8 @@ export function boulevards(plan, plaza) {
   }
   const brambleton = brambletonWalks(avenue, roads, paved, planted);
   for (const tree of planted) {
+    // The station walk has rectangular planting beds inset in the brick.
+    if (stationTree(tree)) continue;
     if (!tree.guardRadius && !tree.brambleton && !tree.boulevard && !tree.granby) grass.disc(...tree.at, 1.2);
   }
   return { white, yellow, grass, brick, stalls, borders: [], trees: planted, bars, walks, bays: [], lotSegments: { roads, paths }, brambleton, landings, eastRamps, eastPaint, crossingBed,

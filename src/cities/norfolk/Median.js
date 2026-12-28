@@ -88,9 +88,22 @@ function ease(z, a, b) {
   return t * t * (3 - 2 * t);
 }
 
-// The parking lane ends at the brick build-outs on either side of
-// the station shops. Both tapers share the carriageway and curb samples.
-export const stationBay = z => 2.32 * ease(z, 214.8, 220.5) * (1 - ease(z, 252.5, 258.2));
+export function stationTree({ at: [x, z] }) {
+  return x > -73 && x < -70 && z > 165 && z < 263;
+}
+
+// Reverse curves at the ends of the station parking lane. Join
+// equal radii at their common tangent, leaving the straight run
+// clear for all five spaces and a brick margin beside the walk.
+export function stationBay(z) {
+  const depth = 2.12, radius = 2.15;
+  const half = Math.sqrt(radius * depth - depth * depth / 4);
+  const t = Math.max(220.3 - z, z - 252.8, 0);
+  if (t >= 2 * half) return 0;
+  const run = Math.min(t, 2 * half - t);
+  const inset = radius - Math.sqrt(radius * radius - run * run);
+  return t < half ? depth - inset : inset;
+}
 
 export function boulevardSection(road, z) {
   const half = road.width / 2;
@@ -189,6 +202,23 @@ export function carriagewayEdges(road) {
         for (const step of [0.75, 0.5, 0.25]) sample((i - step) / n);
       }
       sample(i / n);
+    }
+  }
+  // At the parking returns the curb turns independently of the road
+  // axis. Bisect the adjoining segments so the gutter, granite and
+  // brick courses keep their true widths through both arcs.
+  if (road.id === 1585467994) {
+    const edge = right.map(at => at(0));
+    const normal = ([x, z], [u, v]) => {
+      const length = Math.hypot(u - x, v - z);
+      return [(z - v) / length, (u - x) / length];
+    };
+    for (let i = 1; i < edge.length - 1; i++) {
+      const [x, z] = edge[i];
+      if (z < 215 || z > 258 || (z > 221 && z < 252)) continue;
+      const [a, b] = normal(edge[i - 1], edge[i]), [c, d] = normal(edge[i], edge[i + 1]);
+      const scale = 1 / (1 + a * c + b * d);
+      right[i] = offset => [x + offset * scale * (a + c), z + offset * scale * (b + d)];
     }
   }
   return { left, right, sign };
