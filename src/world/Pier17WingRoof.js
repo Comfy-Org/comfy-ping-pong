@@ -71,12 +71,13 @@ export function wingRoof(batch, front, dock, stepWall, gable, setback, bays, mem
 
   // The street parapet pitches towards the gable. Turn back to meet
   // the lower fascia over the long ribbon windows.
-  const west=front.point(gable,6.75,0), high=front.point(front.length,7.86,0);
+  const west=front.point(gable,6.75,0), high=front.point(front.length,7.48,0);
   // Split the windward hip on a diagonal so it meets both pitches.
   batch.triangle(western,west,high,start);
   batch.triangle(western,high,curb(0),start);
-  batch.triangle(m.reveal,high,curb(0),front.point(front.length,6.65,0));
-  beam(batch,lead,high,curb(0),.115);
+  // The raised cast return is closed by officeWing. Carry the low
+  // sheet under it, with a zinc gutter inside the parapet.
+  beam(batch,lead,front.point(front.length-.32,7.49,0),dock.point(setback,6.73,-.32),.105);
   for(let i=0;i<lastTruss;i++){
     const a=i/bays,b=(i+1)/bays;
     strip(a<patch?western:membrane,a,b,0,1,0);

@@ -284,7 +284,7 @@ function dockShutter(solid,w) {
   const ctx=canvas.getContext('2d');
   for(let j=0;j<32;j++){
     const y=j*16;
-    ctx.fillStyle=j%2 ? '#68594f' : '#64564c';
+    ctx.fillStyle=j%2 ? '#817466' : '#7e7267';
     ctx.fillRect(0,y,256,16);
     ctx.fillStyle='#362f2b';ctx.fillRect(0,y,256,2);
     ctx.fillStyle='#88796b';ctx.fillRect(0,y+2,256,1);
@@ -305,8 +305,19 @@ function dockShutter(solid,w) {
   w.batch.surfaceUVs ??= new Map();
   w.batch.surfaceUVs.set(steel,uv);
   return (a,b,back)=>{
-    w.panel(steel,a,b,.09,3.69,back+.04);
-    uv.push(0,0,1,0,1,1,0,0,1,1,0,1);
+    // Four folded steel sections under the roll hood. Map the entire
+    // sheet once, preserving the shadow gradient over the folds.
+    const point=(t,d)=>[w.point(a,.09+t*3.60,back+d),w.point(b,.09+t*3.60,back+d)];
+    let l=0,prev=point(0,.04);
+    for(let i=1;i<=4;i++){
+      for(const [h,d] of [[i/4-.014,.04],[i/4-.006,.017],[i/4,.04]]){
+        const next=point(h,d);
+        w.batch.quad(steel,prev[0],prev[1],next[1],next[0]);
+        uv.push(0,l,1,l,1,h,0,l,1,h,0,h);
+        l=h;
+        prev=next;
+      }
+    }
   };
 }
 
@@ -319,7 +330,14 @@ function wiredGlass() {
   ctx.globalAlpha=.73;
   for(let i=0;i<16;i++){
     const x=i*32;
-    ctx.fillStyle=['#86887c','#717772','#7b807b','#939486','#686f69'][i*7%5];
+    // The suspended brow masks the sky at the head. The lower
+    // pressed glass picks up the pale concrete across the lagoon.
+    const fade=ctx.createLinearGradient(x,0,x+13,64);
+    fade.addColorStop(0,'#464a44');
+    fade.addColorStop(.57,['#777c74','#495454','#65706b','#898c81','#5b635c'][i*7%5]);
+    fade.addColorStop(.91,'#a5a597');
+    fade.addColorStop(1,'#666960');
+    ctx.fillStyle=fade;
     ctx.fillRect(x,0,32,64);
     ctx.fillStyle='#b9b7a4';ctx.fillRect(x+1,0,1,64);
   }
@@ -352,8 +370,18 @@ function dockShade(mat,w,pitch,freightBays) {
         float bounce=smoothstep(.05,.37,dockUV.y);
         float cover=smoothstep(1.32,4.23,dockUV.y);
         float ends=smoothstep(0.,2.,min(dockUV.x,dockPitch.y+4.*dockPitch.x-dockUV.x));
-        float shade=mix(.88,.28,cover)*mix(.39,1.,bounce);
-        shade*=mix(.51,1.,smoothstep(0.,.46,jamb));
+        // Board laps and the concrete wall foot share the same deep
+        // canopy shadow. Fade the laps as they approach pixel width.
+        float lap=(dockUV.y-.76)/.152;
+        float detail=1.-smoothstep(.18,.55,fwidth(lap));
+        float course=fract(lap);
+        float shade=mix(.94,.23,cover)*mix(.39,1.,bounce);
+        if(dockUV.y>.76){
+          shade*=1.+detail*(.09*exp(-course*9.)-.34*exp((course-1.)*18.));
+        }else{
+          shade*=1.-.30*exp((dockUV.y-.76)*12.);
+        }
+        shade*=mix(.45,1.,smoothstep(0.,.62,jamb));
         outgoingLight*=mix(1.,shade,ends);
         #include <opaque_fragment>
       `);
@@ -404,7 +432,7 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
   const clapboard=siding.clone();
   const convertedStart=coveredBays-4;
   for(const mat of [clapboard,foot])dockShade(mat,w,pitch,convertedStart);
-  w.box(siding,0,coveredEnd,ribbonHead,6.65,-.22,0);
+  w.box(siding,0,coveredEnd,ribbonHead,6.71,-.22,0);
   w.box(siding,0,coveredEnd,3.72,ribbonSill,-.22,0);
   // Fold the sloping brow back to the lean-to at the 6.71 m roof datum.
   // Leave a shadow line above the recessed sash along its full length.
@@ -461,7 +489,16 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
       }
       w.box(frame,left,right,2.57,2.64,-.255,-.18);
     } else {
-      shutter(left+.065,right-.065,back);
+      // Broad concrete cheeks return to the shutter guides. A deep
+      // suspended head, visible from the street corner, connects the
+      // steel opening to the canopy ledger above the public walk.
+      for(const [a,b] of [[left+.065,left+.20],[right-.20,right-.065]]){
+        w.box(foot,a,b,.055,.76,back,-.075);
+        w.box(rail,a,b,.76,3.54,back,-.075);
+      }
+      w.box(soffit,left+.20,right-.20,3.36,3.54,back,-.075);
+      w.box(flashing,left+.18,right-.18,3.32,3.39,-.18,-.055);
+      shutter(left+.20,right-.20,back);
       for(const x of [left,right]){
         w.box(rail,x-.115,x+.115,.055,.89,-.15,.08);
         w.box(frame,x-.083,x+.083,.89,3.60,-.12,.055);
@@ -548,11 +585,22 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
     const y=heightAt(d)-.14;
     w.box(soffit,0,coveredEnd,y-.09,y,d-.045,d+.045);
   }
+  // The suspended deck reads as dark transverse beams under pale
+  // boards. Carry the roof pitch through the girder seats without posts.
+  const joist=solid('#534e43');
+  const girder=(x,width,drop)=>{
+    const at=(u,d,h)=>slope(u,d,-.14-h);
+    const a=x-width/2,b=x+width/2,end=projection-.33;
+    for(const u of [a,b])
+      batch.quad(joist,at(u,0,0),at(u,end,0),at(u,end,drop),at(u,0,drop));
+    batch.quad(soffit,at(a,0,drop),at(a,end,drop),at(b,end,drop),at(b,0,drop));
+    batch.quad(rail,at(a,end,0),at(b,end,0),at(b,end,drop),at(a,end,drop));
+  };
   // Each full bay gets a tie from the brow to the gutter. Intermediate
   // rafters stop under the deck, leaving the public walk column-free.
   for (let i=0; i<=coveredBays*2; i++) {
     const x=Math.min(coveredEnd-.12,Math.max(.12,i*pitch/2));
-    beam(batch,soffit,at(x,wallHeight-.24,0),at(x,edgeHeight-.24,projection-.08),.22);
+    girder(x,i%2 ? .14 : .24,i%2 ? .18 : .32);
     if(i%2)continue;
     w.box(rail,x-.11,x+.11,6.09,6.39,.36,.48);
     w.box(rail,x-.10,x+.10,4.29,4.44,projection-.21,projection+.045);

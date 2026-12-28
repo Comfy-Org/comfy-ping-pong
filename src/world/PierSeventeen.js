@@ -384,7 +384,7 @@ function westWindow(w,frame,pane,a,b,lo,hi,count,depth){
 
 // Elevation fitted to Alexandre Ultré's oblique street photograph. The
 // transom sill, glazing setback and rise of the parapet are estimates.
-function officeWing(batch,w,solid,plaster,pane,frame,gable){
+function officeWing(batch,w,solid,plaster,pane,frame,gable,setback){
   // Three clear panes occupy the first nine upper lights in the
   // oblique photograph. Align the heavy jambs to that grid.
   const end=w.length,first=gable+1.14,last=end-.77,split=(first+last)/2;
@@ -394,7 +394,7 @@ function officeWing(batch,w,solid,plaster,pane,frame,gable){
   const surround=.32,doorHead=2.38;
   const wing=plaster.clone();
   wing.emissiveMap=null;
-  wing.color.set('#9b999a');wing.emissive.set('#414550');
+  wing.color.set('#ada9a7');wing.emissive.set('#52535b');
   // The render darkens below the cap and over the long window head.
   // Use one projected wash to carry the shading across the sloped wall.
   wing.map=surfaceMap(512,random=>{
@@ -409,18 +409,21 @@ function officeWing(batch,w,solid,plaster,pane,frame,gable){
     };
     return (u,v)=>{
       const height=(1-v)*7.88,below=6.75+1.11*u-height;
-      const cloud=22*wash(u*8,v*5)+26*wash(u*32,v*19)+15*wash(u*97,v*55);
+      const cloud=15*wash(u*8,v*5)+24*wash(u*32,v*19)+28*wash(u*97,v*55);
+      const rebate=height<5.12 ? 84*Math.exp((height-5.12)*4) : 0;
       const streak=wash(u*56,v*3);
       const damp=(62+70*streak)*Math.exp(-Math.abs(below)*2.9)+46*Math.exp(-height*2);
       const x=gable+u*(end-gable);
       const side=Math.abs(x-door)-half-surround;
       const cast=height<doorHead+surround ? 50*Math.exp(-Math.max(0,side)*12) : 0;
       const underSill=x>first && x<split && height<.78 ? 65*Math.exp((height-.78)*6) : 0;
-      return 229+cloud+24*(random()-.5)-damp-cast-underSill-58*Math.exp(-Math.abs(height-5.10)*6);
+      return 229+cloud+35*(random()-.5)-damp-cast-underSill-rebate-58*Math.exp(-Math.abs(height-5.10)*6);
     };
   });
   wing.map.repeat.set(1/(end-gable),1/7.88);
   wing.map.offset.x=-(w.origin[0]*w.tx+w.origin[1]*w.tz+gable)/(end-gable);
+  wing.bumpMap=wing.map;
+  wing.bumpScale=.007;
   const metal=solid('#797977',.59),flashing=solid('#464748',.68);
   const ribbed=solid('#b6babd',.48);
   const flutes=surfaceMap(128,random=>(x,y)=>229+10*Math.cos(2*Math.PI*x*8)+2*Math.sin(y*2*Math.PI)+4*(random()-.5));
@@ -432,13 +435,15 @@ function officeWing(batch,w,solid,plaster,pane,frame,gable){
   const glassTone=surfaceMap(512,random=>(u,v)=>{
     const cell=u*lights,variation=Math.sin(Math.floor(cell)*4.17);
     const sheen=.5+.5*Math.cos(7.7*u+2.3*v+variation*.62);
+    const reflected=THREE.MathUtils.smoothstep(v,.30+.18*u,.84+.12*u);
+    const cast=29*Math.exp(-Math.abs(cell%1-.90)*8);
     const flute=5*Math.cos(2*Math.PI*cell*9);
     // Canvas row zero is the head. Shade the upper reveal and the
     // near side of each narrow light in the south approach photograph.
     const shadow=76*(1-v)**9+26*v**10+27*Math.exp(-14*(cell%1));
     const sky=38*THREE.MathUtils.smoothstep(u,.41,.59);
     const cloud=9*Math.sin(43*u+v*4)+6*Math.sin(16*u-5*v);
-    return 163+sky+35*sheen+cloud+13*variation+flute-shadow+13*(random()-.5);
+    return 155+sky+38*sheen+cloud+21*variation+flute-shadow+42*reflected-cast+16*(random()-.5);
   });
   glassTone.repeat.set(1/transomWidth,1/(top-sill));
   glassTone.offset.set(-(w.origin[0]*w.tx+w.origin[1]*w.tz+first)/transomWidth,-sill/(top-sill));
@@ -507,7 +512,11 @@ function officeWing(batch,w,solid,plaster,pane,frame,gable){
   corniceMoulding(batch,w,[[gable,4.96],[end,4.96]],
     [[-.055,-.31],[-.055,-.09],[0,.12],[.115,.12],[.18,.04]],
     [flashing,flashing,metal,flashing,wing]);
-  w.box(wing,gable,end,5.075,5.40,depth,.04);
+  // The concrete lintel steps forward below the sloping parapet.
+  // Turn its underside into the recessed steel sash across the full bay.
+  w.box(wing,gable,end,5.075,5.43,depth,.17);
+  w.box(flashing,gable,end,5.04,5.075,.04,.17);
+  w.box(metal,gable,end,5.43,5.47,depth,.185);
   // Cap the recessed service threshold and fold the street finish
   // over the projecting cut end of the first dock wall.
   w.box(metal,doorL,doorR,.045,.10,-1.12,0);
@@ -517,13 +526,27 @@ function officeWing(batch,w,solid,plaster,pane,frame,gable){
   const edge=[[gable,6.75],[end,7.86]],back=-.36;
   // Wrap the street finish over the exposed dock end up to the rake.
   const face=.04;
-  for(const d of [face,back])batch.quad(wing,w.point(gable,5.40,d),w.point(end,5.40,d),
+  for(const d of [face,back])batch.quad(wing,w.point(gable,5.47,d),w.point(end,5.47,d),
     w.point(end,edge[1][1],d),w.point(gable,edge[0][1],d));
-  batch.quad(wing,w.point(end,5.40,face),w.point(end,7.86,face),w.point(end,7.86,back),w.point(end,5.40,back));
+  batch.quad(wing,w.point(end,5.47,face),w.point(end,7.86,face),w.point(end,7.86,back),w.point(end,5.47,back));
   corniceMoulding(batch,w,edge,[[-.07,.10],[.025,.10],[.025,back-.04],[-.06,back-.04]],
     [flashing,metal,flashing,wing]);
-  // A continuous drip over the clerestory separates the dark parapet from the glass.
-  w.box(metal,gable,end,5.07,5.12,.043,.135);
+  // Return the same cast finish around the lagoon corner, above the
+  // ribbon. The membrane sits below the coping on the inside.
+  const cheek=wing.clone();
+  cheek.userData.wallBasis=[w.tz,-w.tx];
+  const map=wing.map.clone();
+  map.offset.x=(w.tx*w.origin[1]-w.tz*w.origin[0])/(end-gable);
+  cheek.map=cheek.bumpMap=map;
+  const turn=(s,y,d)=>w.point(end+d,y,-s);
+  const rake=[[0,7.86],[2.25,7.69],[setback,6.71]];
+  for(let i=1;i<rake.length;i++){
+    const [a,h]=rake[i-1],[b,k]=rake[i];
+    for(const d of [.04,-.23])
+      batch.quad(cheek,turn(a,6.65,d),turn(a,h,d),turn(b,k,d),turn(b,6.65,d));
+    batch.quad(metal,turn(a,h,.09),turn(b,k,.09),turn(b,k,-.26),turn(a,h,-.26));
+    beam(batch,flashing,turn(a,h,.065),turn(b,k,.065),.085);
+  }
 }
 
 const trackNorth=-666, trackSouth=-572.18;
@@ -625,7 +648,6 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   const north=trackNorth, south=trackSouth;
   const fill=(mat,ring,y)=>ground.floor(mat,ring.map(xy),y);
   const line=(mat,a,b,width,h)=>batch.strip(mat,[xy(a),xy(b)],width,h);
-  const band=(a,b,axis,l,r)=>[[a,axis(a)+l],[b,axis(b)+l],[b,axis(b)+r],[a,axis(a)+r]];
   // A small overlap under the adjacent pavements seals the floating-point
   // seams. Inset the track bed into the asphalt to avoid depth fighting.
   // Carry the track slab all the way to the narrower museum crossing.
@@ -655,8 +677,83 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   // Continue the museum roadway pours to the freight driveway.
   // Split along the cycle strip rather than across the carriageway.
   const {street,lane}=promenadeAsphalt(roads);
-  const edge=[[a,curb(a)],...flare].map(([u,v])=>[u,v-2.28]);
-  fill(street,[[a,outbound(a)+4.3],...quay,...edge.slice().reverse()],-.09);
+  // Crown the two lanes between the cycle shoulder and the palm
+  // island. The divider starts shifting ahead of the driveway flare.
+  // Use the same stations for paint, pavement and the registered grade.
+  const blend=u=>THREE.MathUtils.smoothstep(u,bend,south);
+  const divider=u=>THREE.MathUtils.lerp(curb(u)-6.55-.59*THREE.MathUtils.smoothstep(u,-616,-600),
+    greenStreetCurb(u)-6.04,blend(u));
+  const stations=new Set([a,north,-656,-616,-614,-612,-594,bend,south]);
+  for(const [u] of [...flare,...quay])stations.add(u);
+  const marks=[];
+  for(let u=-663;u<south;u+=12){
+    marks.push(u);
+    stations.add(u);
+    stations.add(u+3);
+  }
+  // Match the existing straight chords through the tapered track bed
+  // and the cycle lane even when a dash ends between curb stations.
+  const sample=(points,u)=>{
+    for(let i=1;i<points.length;i++){
+      const [x,y]=points[i-1],[z,h]=points[i];
+      if(u<=z)return THREE.MathUtils.lerp(y,h,(u-x)/(z-x));
+    }
+  };
+  const bike=[[a,curb(a)],...flare];
+  // Keep the aggregate in world space, but stretch the lighter wheel
+  // paths with each lane as the road narrows around the cycle strip.
+  // Fade them out at the adjoining pours, as on the Pier 19 approach.
+  const travel=street.clone(),uv=[];
+  batch.surfaceUVs ??=new Map();
+  batch.surfaceUVs.set(travel,uv);
+  travel.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 travelUV;\n'+shader.vertexShader.replace(
+      '#include <uv_vertex>',`
+        #include <uv_vertex>
+        travelUV=uv;
+        vMapUv=(mapTransform*vec3(position.x,-position.z,1.)).xy;`);
+    shader.fragmentShader='varying vec2 travelUV;\n'+shader.fragmentShader.replace(
+      '#include <map_fragment>',`
+        #include <map_fragment>
+        float width=abs(abs(travelUV.x)-.5);
+        float fade=smoothstep(0.,10.,travelUV.y)*(1.-smoothstep(78.,95.,travelUV.y));
+        float wheel=1.-smoothstep(.038,.19,abs(width-.217));
+        float edge=smoothstep(.34,.5,width);
+        diffuseColor.rgb*=1.+fade*(.21+.21*wheel-.31*edge);`);
+  };
+  const drain=lane.clone();
+  drain.color.multiplyScalar(.78);
+  const sectionAt=u=>{
+    const inner=sample(bike,u)-2.28;
+    const outer=u<=-585 ? outbound(u)+4.3 : sample(quay,u);
+    const rise=.058*THREE.MathUtils.smoothstep(u,north,-656)*(1-THREE.MathUtils.smoothstep(u,-600,bend));
+    const point=(v,dy)=>{
+      const [x,z]=xy([u,v]);
+      return [x,-.09+dy,z];
+    };
+    const lip=.008*THREE.MathUtils.smoothstep(u,a,north)*(1-THREE.MathUtils.smoothstep(u,-585,-581));
+    return [point(outer,lip),point(outer+.38,lip+.07*rise),
+      point(divider(u)-.06,rise),point(divider(u)+.06,rise),point(inner,0)];
+  };
+  let prior;
+  let stationStart;
+  for(const u of [...stations].sort((x,y)=>x-y)){
+    const next=sectionAt(u);
+    if(prior){
+      const paint=marks.some(start=>u>start && u<=start+3);
+      const bands=[drain,travel,paint ? m.white : travel,travel];
+      const edges=[0,-1,0,0,1];
+      for(let i=0;i<bands.length;i++){
+        ground.quad(bands[i],prior[i],prior[i+1],next[i+1],next[i]);
+        if(bands[i]===travel){
+          const l=edges[i],r=edges[i+1],s=stationStart-a,t=u-a;
+          uv.push(l,s,r,s,r,t,l,s,r,t,l,t);
+        }
+      }
+    }
+    prior=next;
+    stationStart=u;
+  }
 
   // The driveway and triangular returns have the same grade for feet and
   // visible paving. Estimated dimensions from the aerial and street views.
@@ -709,7 +806,6 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   });
   const approach=[...before,...rampSamples(0),...toe,...rampSamples(1).reverse(),...after];
   const rise=u=>Math.min(1,Math.max(0,crossing[0]-u,u-crossing[1])/splay);
-  const blend=u=>THREE.MathUtils.smoothstep(u,bend,south);
   const pan=u=>u===a ? .15 : .26+.10*THREE.MathUtils.smoothstep(rise(u),0,1)-.013*blend(u);
   let previous;
   for(const [u,v] of approach){
@@ -757,11 +853,6 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
     }
     last=next;
   }
-  // Start the divider's shift before the curb flares, keeping
-  // an estimated 3.3 m traffic lane beside the cycle lane at the throat.
-  const dash=u=>[u,THREE.MathUtils.lerp(curb(u)-6.55-.59*THREE.MathUtils.smoothstep(u,-616,-600),
-    greenStreetCurb(u)-6.04,blend(u))];
-  for(let u=-663;u<south;u+=12)line(m.white,dash(u),dash(u+3),.12,-.063);
   const brick=palmMedianPaving(concrete,pier17MedianPalms,{left:north,right:south,near:-26,far:-7});
   // Carry the Pier 19 stone track bed through to the Green Street
   // taper. Keep the warmer brick on the raised palm islands only.
@@ -1215,8 +1306,6 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
     [.019,.087],[.043,.054],[.043,-.38],[-.055,-.38]],
     [frame,edge,edge,white,edge,edge,edge]);
   const end=wall(xy(pier17EndCorners[3]),xy(pier17EndCorners[2]));
-  // The dark monitor stands clear of the sloping parapet in Ultré's
-  // south view. Keep its first truss in line with the north siding.
   // The long truss line reads level in the bay oblique. Carry the
   // east section back to the first truss. The setback and drip
   // projection are estimates from the two views.
@@ -1260,14 +1349,17 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   // The lower street gable conceals the first portion of the monitor.
   // Project the upper sheet past the sash on a continuous folded eave.
   const drip=.43,drop=(ridge-monitorEave)*drip/halfMonitor;
-  // Turn the projecting drip around the gable above the short roof.
-  // Use the same slope on the rake so its skirt meets both soffits.
+  // In Ultré’s oblique view the galvanized monitor rises just behind
+  // the plaster, above the low wing. Bring its full section forward of
+  // the first sash truss, leaving a short saddle behind the parapet.
+  const recess=4.82;
   const span=halfMonitor+drip+.035;
   const tip=ridge-(ridge-monitorEave)*span/halfMonitor;
   corniceMoulding(batch,w,[[mid-span,tip],[mid,ridge],[mid+span,tip]],
-    [[.042,-setback-.10],[.042,-setback+.29],[-.055,-setback+.29],
-      [-.185,-setback+.23],[-.185,-setback-.035]],
+    [[.042,-recess-.10],[.042,-recess+.29],[-.055,-recess+.29],
+      [-.185,-recess+.23],[-.185,-recess-.035]],
     [seamMetal,frame,seamMetal,m.shadow,frame]);
+  beam(batch,edge,p(mid,ridge+.04,-recess),p(mid,ridge+.04,-setback),.17);
   for(const hand of [-1,1]) {
     const outer=mid+hand*mid, inner=mid+hand*halfMonitor;
     const farOuter=end.length*(1+hand)/2, farInner=end.length/2+hand*halfMonitor;
@@ -1276,29 +1368,28 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
     const south=hand>0;
     const edgeStart=south?wing.west:p(outer,6.62,0);
     const edgeBack=south?wing.valley(0):p(outer,6.62,-setback);
-    const frontInner=mid+hand*2.25;
-    batch.quad(south?wing.asphalt:membrane,edgeStart,p(frontInner,9.2,-.07),
-      p(frontInner,9.2,-setback),edgeBack);
-    batch.quad(monitorSkin,p(frontInner,9.2,-.07),p(frontInner,10.8,-.07),
-      p(frontInner,10.8,-setback),p(frontInner,9.2,-setback));
-    const nose=frontInner+hand*.28,lip=10.8-.28*.74/2.25;
-    batch.quad(membrane,p(nose,lip,-.34),p(mid,11.54,-.34),
-      p(mid,11.54,-setback),p(nose,lip,-setback));
-    batch.quad(seamMetal,p(nose,lip,-.34),p(nose,lip,-setback),
-      p(nose,lip-.13,-setback),p(nose,lip-.13,-.34));
-    batch.quad(frame,p(nose,lip-.13,-.34),p(nose,lip-.13,-setback),
-      p(frontInner,lip-.13,-setback),p(frontInner,lip-.13,-.34));
-    // Close the step where the narrow west roof joins the higher
-    // monitor. The return is vertical siding, not a patch of roofing.
-    const step=(u,y)=>p(u,y,-setback);
-    const oldPitch=THREE.MathUtils.lerp(edgeBack[1],9.2,(inner-outer)/(frontInner-outer));
-    batch.triangle(westReturn,edgeBack,step(inner,shoulder),step(inner,oldPitch));
-    batch.quad(westReturn,step(inner,oldPitch),step(inner,monitorEave),
-      step(mid,ridge),step(mid,9.2));
-    beam(batch,seamMetal,step(inner,oldPitch),step(inner,monitorEave),.15);
-    // Flash both abutments along the change in pitch.
-    beam(batch,seamMetal,edgeBack,step(inner,oldPitch),.17);
-    beam(batch,frame,step(nose,lip),step(mid,11.54),.135);
+    const front=(x,y)=>p(x,y,-recess),truss=(x,y)=>p(x,y,-setback);
+    const foot=front(inner,shoulder),crown=front(inner,monitorEave);
+    const roofEdge=inner+hand*drip;
+    const lip=front(roofEdge,monitorEave-drop);
+    // Split the skew lower pitch at the monitor foot so the valley
+    // meets the annex without stretching a quad across the change of slope.
+    const sheet=south ? wing.asphalt : membrane;
+    const seat=p(inner,shoulder,-.34);
+    batch.triangle(sheet,edgeStart,seat,foot);
+    batch.triangle(sheet,edgeStart,foot,edgeBack);
+    batch.triangle(sheet,edgeBack,foot,truss(inner,shoulder));
+    batch.quad(membrane,seat,p(mid,11.54,-.34),front(mid,11.54),foot);
+    batch.quad(westReturn,foot,crown,front(mid,ridge),front(mid,11.54));
+    batch.quad(monitorSkin,foot,crown,truss(inner,monitorEave),truss(inner,shoulder));
+    batch.quad(membrane,lip,front(mid,ridge),truss(mid,ridge),truss(roofEdge,monitorEave-drop));
+    batch.quad(seamMetal,lip,truss(roofEdge,monitorEave-drop),
+      truss(roofEdge,monitorEave-drop-.14),front(roofEdge,monitorEave-drop-.14));
+    batch.quad(frame,front(roofEdge,monitorEave-drop-.14),truss(roofEdge,monitorEave-drop-.14),
+      truss(inner,monitorEave-.14),front(inner,monitorEave-.14));
+    beam(batch,seamMetal,foot,crown,.15);
+    beam(batch,seamMetal,foot,front(mid,11.54),.15);
+    beam(batch,frame,foot,truss(inner,shoulder),.14);
     // Each roof section spans one truss bay between the two gables.
     const lerp=(a,b,t)=>a.map((v,i)=>THREE.MathUtils.lerp(v,b[i],t));
     const feet=p(inner,shoulder,-setback), farFeet=end.point(farInner,shoulder,.04);
@@ -1544,7 +1635,7 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
     }
   }
   facadeLettering(parent,w,'RECEIVING',(entries[0][0]+entries[0][1])/2,2.83,.02,1.53,.24,'#363e38','Arial, sans-serif');
-  officeWing(batch,w,solid,plaster,pane,frame,gable);
+  officeWing(batch,w,solid,plaster,pane,frame,gable,setback);
   receivingDeck(batch,ground,w,concrete,asphalt);
   boardStorage(batch,wall,solid,m);
   const binBody=solid('#848982'),lid=solid('#42624d');
