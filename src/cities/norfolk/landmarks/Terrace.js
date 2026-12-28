@@ -525,18 +525,23 @@ export function terracePaving(x, z, w, d, flagsZ, shadows) {
   return { brick, slabs, seams };
 }
 
-// The garden walls beside the pool follow the five divisions of each
-// seat bay. Use the same cut positions on both steps and their risers.
+// Hold the joints square across both steps. The paired benches keep
+// five stones per bay. On the slatted walls centre a whole stone
+// under each armrest, leaving the anchors clear of the bevels.
+function gardenJoints(span, depth, grove, vertical) {
+  const divisions = grove ? 5 : 2 * Math.round(span / (2 * SLAB));
+  const count = 3 * divisions;
+  const along = Array.from({ length: grove ? count - 1 : count }, (_, i) =>
+    (i + (grove ? 1 : 0.5) - count / 2) * span / divisions);
+  const ends = grove ? [-0.64, 0.64] : depth > 5 ? [-0.62, 0.62] : [0];
+  return vertical ? [ends, along] : [along, ends];
+}
+
 // Only the end stones change length as the profile turns the mitres.
-function gardenCourse(batch, x, z, w, d, cut, profile) {
-  const divisions = 5, count = 3 * divisions;
-  const long = Array.from({ length: count - 1 }, (_, i) => (i + 1 - count / 2) * SEAT_PITCH / divisions);
+function gardenCourse(batch, x, z, w, d, cut, profile, [across, along]) {
   const outline = inset => corners(w, d, cut, inset).flatMap(([u, v], i) => {
-    if (i === 0 || i === 4) return [[u, v], ...long.map(t => [i === 0 ? t : -t, v])];
-    if (i === 2 || i === 6) {
-      const joint = i === 2 ? 0.64 : -0.64;
-      return [[u, v], [u, -joint], [u, joint]];
-    }
+    if (i === 0 || i === 4) return [[u, v], ...across.map(t => [i === 0 ? t : -t, v])];
+    if (i === 2 || i === 6) return [[u, v], ...along.map(t => [u, i === 2 ? t : -t])];
     return [[u, v]];
   });
   const g = new THREE.PlaneGeometry(1, 1, 4 * outline(0).length, profile.length - 1);
@@ -578,9 +583,11 @@ export class Terrace {
     const vertical = d > w, length = Math.max(w, d), depth = Math.min(w, d);
     const at = (u, v) => vertical ? [x + v, z + u] : [x + u, z + v];
     const grove = benchSides.length > 0;
+    const span = (length - 3.6) / 3;
+    const joints = gardenJoints(grove ? SEAT_PITCH : span, depth, grove, vertical);
     const wrap = (batch, section) => {
-      const draw = grove && batch !== dark ? gardenCourse : course;
-      draw(batch, x, z, w, d, 0.87, section);
+      if (batch === dark) course(batch, x, z, w, d, 0.87, section);
+      else gardenCourse(batch, x, z, w, d, 0.87, section, joints);
     };
     shadows.pad(x, 0, z, w - 0.35, d - 0.35, 0, 1.38, 0.63);
     // Return the pool's exposed aggregate around the seat walls,
@@ -592,15 +599,12 @@ export class Terrace {
     wrap(this.fascia, [[0.71, 0.546], [0.688, 0.56], [0.688, 0.746], [0.71, 0.76]]);
     wrap(this.stone, [[0.74, 0.78], [0.65, 0.8], [0.65, 0.89], [0.67, 0.91],
       [0.95, 0.91], [0.97, 0.89], [0.97, 0.77]]);
-    if (grove) {
-      // Clip the soil as well, so it stays behind the mitred cap.
-      const soil = new THREE.Shape(corners(w, d, 0.87, 0.94).map(([u, v]) => new THREE.Vector2(u, -v)));
-      green.add(new THREE.ShapeGeometry(soil).rotateX(-Math.PI / 2), x, 0.78, z);
-    } else green.box(w - 1.84, 0.12, d - 1.84, x, 0.72, z);
+    // Clip the soil to the inner mitres, including the narrow flag beds.
+    const soil = new THREE.Shape(corners(w, d, 0.87, 0.94).map(([u, v]) => new THREE.Vector2(u, -v)));
+    green.add(new THREE.ShapeGeometry(soil).rotateX(-Math.PI / 2), x, 0.78, z);
 
     // Three bays of timber slats between the stone ends. The low
     // planting follows the seating bays, behind the cap.
-    const span = (length - 3.6) / 3;
     for (const side of [-1, 1]) {
       if (benchSides.includes(side)) {
         // Clumps of strap leaves and flowers behind the breaks in the
@@ -617,10 +621,8 @@ export class Terrace {
         }
         continue;
       }
-      for (const bay of [-1, 0, 1]) {
-        const [px, pz] = at(bay * span, side * (depth / 2 - 0.346));
-        this.seats.push({ x: px, z: pz, turn: vertical ? Math.PI / 2 : 0, length: span - 0.32 });
-      }
+      const [sx, sz] = at(0, side * (depth / 2 - 0.346));
+      this.seats.push({ x: sx, z: sz, turn: vertical ? Math.PI / 2 : 0, span });
       for (const gap of [-1.4, -0.5, 0, 0.5, 1.4]) {
         for (let i = -1; i <= 1; i++) {
           const [px, pz] = at(gap * span + i * 0.39, side * (depth / 2 - 1.01 - 0.04 * Math.abs(i)));

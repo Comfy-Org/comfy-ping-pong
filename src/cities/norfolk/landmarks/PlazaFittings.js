@@ -97,9 +97,36 @@ export function globeStandard({ stone, trim, dark, lamps }, x, z, inBed) {
   }
 }
 
-// Seat planks share the adjoining benches' grain and eased long
-// edges. Scale the span only, keeping the front reveal and spacing
-// the same on the two flag beds and the perpendicular tree bed.
+// A double return on the backless seats lets the same casting face
+// either walk. Each pair of feet bears on the stone between the boards.
+function seatArm() {
+  const loop = new THREE.Shape();
+  loop.moveTo(-0.23, 0.018);
+  loop.lineTo(-0.23, 0.18);
+  loop.quadraticCurveTo(-0.23, 0.29, -0.12, 0.29);
+  loop.lineTo(0.12, 0.29);
+  loop.quadraticCurveTo(0.23, 0.29, 0.23, 0.18);
+  loop.lineTo(0.23, 0.018);
+  loop.lineTo(0.189, 0.018);
+  loop.lineTo(0.189, 0.18);
+  loop.quadraticCurveTo(0.189, 0.249, 0.12, 0.249);
+  loop.lineTo(-0.12, 0.249);
+  loop.quadraticCurveTo(-0.189, 0.249, -0.189, 0.18);
+  loop.lineTo(-0.189, 0.018);
+  loop.closePath();
+  const frame = [section(loop, 0.072)];
+  const trim = [new THREE.BoxGeometry(0.064, 0.008, 0.232).translate(0, 0.294, 0)];
+  for (const z of [-0.21, 0.21]) {
+    frame.push(new THREE.BoxGeometry(0.154, 0.018, 0.105).toNonIndexed().translate(0, 0.009, z));
+    for (const x of [-0.056, 0.056]) {
+      trim.push(new THREE.CylinderGeometry(0.011, 0.014, 0.01, 6).translate(x, 0.023, z));
+    }
+  }
+  return { frame: mergeGeometries(frame), trim: mergeGeometries(trim) };
+}
+
+// Seat planks share the adjoining benches' grain and eased long edges.
+// Each wall has three bays of timber with four shared armrests.
 export function seatSlats(sites) {
   const profile = new THREE.Shape([
     [-0.05, 0], [0.05, 0], [0.05, 0.034], [0.042, 0.042],
@@ -124,20 +151,37 @@ export function seatSlats(sites) {
     seats.add(mesh);
     return mesh;
   }
-  const wood = instances(mergeGeometries(boards), benchTimber(), sites.length, 'Garden seat slats');
+  const bays = sites.length * 3;
+  const wood = instances(mergeGeometries(boards), benchTimber(), 2 * bays, 'Garden seat slats');
   const straps = instances(new THREE.BoxGeometry(0.094, 0.012, 0.564).translate(0, 0.006, 0),
-    lampIron(), 5 * sites.length, 'Seat straps');
+    lampIron(), 5 * bays, 'Seat straps');
   const pins = instances(mergeGeometries([-2, 0, 2].map(i =>
     new THREE.CylinderGeometry(0.012, 0.014, 0.005, 8).translate(0, 0.055, i * 0.113))),
-    lampBrass(), 5 * sites.length, 'Flush seat pins');
+    lampBrass(), 6 * bays, 'Flush seat pins');
+  const arm = seatArm();
+  const loops = instances(arm.frame, lampIron(), 4 * sites.length, 'Seat wall armrests');
+  const caps = instances(arm.trim, lampBrass(), 4 * sites.length, 'Armrest fittings');
   const pose = new THREE.Matrix4(), transform = new THREE.Matrix4();
-  sites.forEach(({ x, z, turn, length }, i) => {
+  const at = u => transform.makeTranslation(u, 0, 0).premultiply(pose);
+  sites.forEach(({ x, z, turn, span }, i) => {
     pose.makeRotationY(turn).setPosition(x, 0.46, z);
-    wood.setMatrixAt(i, transform.makeScale(length, 1, 1).premultiply(pose));
-    for (let j = 0; j < 5; j++) {
-      transform.makeTranslation((j - 2) * (length - 0.32) / 4, 0, 0).premultiply(pose);
-      straps.setMatrixAt(i * 5 + j, transform);
-      pins.setMatrixAt(i * 5 + j, transform);
+    for (let j = 0; j < 4; j++) {
+      loops.setMatrixAt(4 * i + j, at((j - 1.5) * span));
+      caps.setMatrixAt(4 * i + j, transform);
+    }
+    // Break the long boards over the centre strap. Leave a narrow
+    // expansion gap and pin both cut ends to the same support.
+    const length = span - 0.32, half = (length - 0.014) / 2;
+    for (let j = 0; j < 3; j++) {
+      const bay = 3 * i + j, u = (j - 1) * span;
+      for (let k = 0; k < 2; k++) {
+        transform.makeScale(half, 1, 1).setPosition(u + (k - 0.5) * (half + 0.014), 0, 0);
+        wood.setMatrixAt(2 * bay + k, transform.premultiply(pose));
+      }
+      const pitch = (length - 0.32) / 4;
+      for (let k = 0; k < 5; k++) straps.setMatrixAt(5 * bay + k, at(u + (k - 2) * pitch));
+      const rows = [-2 * pitch, -pitch, -0.028, 0.028, pitch, 2 * pitch];
+      rows.forEach((t, k) => pins.setMatrixAt(6 * bay + k, at(u + t)));
     }
   });
   return seats;
