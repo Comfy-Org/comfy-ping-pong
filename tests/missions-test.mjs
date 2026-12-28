@@ -37,6 +37,8 @@
 //             the count starts below the map's credit, which is as far across the screen there as the count's corner
 //   short     that phone on its side (844 by 390): the hint to drag and the run button are both close under the
 //             count's corner there: the list stops short of the one while it's up, and of the other after
+//             (each of the three, before the first drag: the tallest toast under a mission's line of two rows stops
+//             above the hint to drag, with what's under its name cut to the lines there's room for where it has to be)
 //             (each of the three, with the list open at each of the pack's two Easter eggs that offer F: the game's
 //             pill comes up over the run button, and where that's under the list, the list stops above it. Then two
 //             pills at once: the list stops above both, or stands beside them where that's too little of a list; and
@@ -411,7 +413,9 @@ const layout = (page) =>
       hint: box('.tc-coach.look'), hinting: !!hint && !hint.classList.contains('done') && Number(getComputedStyle(hint).opacity) > 0,
       // (The game's action pills, stacked over the run button: an "F" for what its prompt offers, when it offers anything.)
       pills: box('.touch-ui .tc-actions'), offered: [...document.querySelectorAll('.touch-ui .tc-actions > *')].map((e) => e.textContent.trim()),
-      kept: ((h) => ({ under: h.under, beside: h.beside }))(game.missions.state.hud),
+      kept: ((h) => ({ under: h.under, beside: h.beside, lines: h.lines }))(game.missions.state.hud),
+      // (Whether what the toast says under its name is cut short: there's more of it than is showing.)
+      cut: ((n) => !!n && !n.hidden && n.scrollHeight > n.clientHeight + 1)(document.querySelector('.mh-toast.show .mh-note')),
       open: game.missions.state.hud.open, line: game.missions.state.hud.track, pace: game.missions.state.hud.pace?.text ?? null, said: game.missions.state.hud.toast?.kicker ?? null,
       rows: list.querySelectorAll('.mh-row').length, more2: list.scrollHeight > list.clientHeight + 1, foot: !!last && last.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom + 1,
     };
@@ -2239,8 +2243,10 @@ if (only.includes('phone')) {
  * in the corner under the count's). `two` says what the open list does about two pills at once: stops 'above' them,
  * stands 'beside' them where that would leave too little of a list, or is as it was with them well 'below' it. And
  * `aside` says whether those two would be under a tall toast on this phone, which then stands beside them too.
+ * `cut` is how many lines the tallest toast keeps under its name on this phone while the game's hint to drag is up,
+ * where its foot would otherwise be on the hint (nought: there's room for all of it).
  */
-async function thumbs(tag, kind, held, { under = false, meets = false, two = 'below', aside = false } = {}) {
+async function thumbs(tag, kind, held, { under = false, meets = false, two = 'below', aside = false, cut = 0 } = {}) {
   const { context, page, said } = await open('?city=norfolk', kind);
   const got = await start(page, { tap: true });
   check(`[${tag}] you’re let in on Scope Plaza, ${held}`, got);
@@ -2249,6 +2255,18 @@ async function thumbs(tag, kind, held, { under = false, meets = false, two = 'be
     await sleep(600);
     const boxes = () => layout(page);
     const all = (s) => ({ map: s.map, credit: s.credit, more: s.more, run: s.run, stick: s.stick });
+    /** The tallest toast the pack has, put up as the game would put it: a place's, with the most to say under its name. Its title, once it's on the screen. */
+    const tallest = async () => {
+      await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0, null, { timeout: 30000 }).catch(() => {});
+      const title = await page.evaluate(() => {
+        const e = game.missions.pack.entries.filter((e) => e.kind === 'discovery').sort((a, b) => b.note.length - a.note.length)[0];
+        game.missions.hud.toast({ kind: e.kind, id: e.id, kicker: 'Discovered', title: e.title, note: e.note });
+        return e.title;
+      });
+      await page.waitForFunction((title) => game.missions.state.hud.toast?.title === title && document.querySelector('.mh-toast.show'), title, { timeout: 6000 }).catch(() => {});
+      await sleep(450);
+      return title;
+    };
     const at = up ? await boxes() : null;
     check(`[${tag}] the count is on the screen, clear of the map and its credit, the options button, the stick and the run button, and big enough for a finger`, !!at && within(at.chip, at.view) && at.chip.h >= 40 && clear(at.chip, at), at && JSON.stringify({ chip: at.chip, ...all(at), view: at.view }));
     // A mission's line with all it can have on it (a race that's run again), and a toast of three lines under that:
@@ -2261,6 +2279,24 @@ async function thumbs(tag, kind, held, { under = false, meets = false, two = 'be
     const full = await boxes();
     if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-${tag}.png`) });
     check(`[${tag}] a mission’s line with everything on it, and a toast of three lines under it, are on the screen and clear of all of those; and of the game’s hint to drag, which is still up`, full.line === 'Victory Lap 3/5' && full.pace === '+59.9 s' && full.said === 'Victory Lap · 3 of 5' && within(full.track, full.view) && within(full.toast, full.view) && clear(full.track, full) && clear(full.toast, full) && full.toast.y >= full.track.y + full.track.h && full.hinting && !!full.hint && apart(full.track, full.hint) && apart(full.toast, full.hint), JSON.stringify({ line: full.line, pace: full.pace, said: full.said, track: full.track, toast: full.toast, hint: full.hint, hinting: full.hinting, ...all(full) }));
+    // The tallest toast the pack has, under that same line, and the hint to drag still up. A short screen has the hint
+    // close under the count's column: the toast's foot would be on it. The hint isn't ours, and beside it is the middle
+    // of the screen, so the toast says less: what's under its name is cut to the lines there's room for, and the list
+    // has the rest. It's the same from one moment to the next (what it would say in full is what's measured).
+    const first = await tallest();
+    const hinted = await boxes();
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-${tag}-toast-hint.png`) });
+    await sleep(300);
+    const steady = await boxes();
+    /** How far above the hint the toast stops, where the hint's under the toast's column at all. */
+    const shy = (s) => (!!s.toast && !!s.hint && s.hint.x < s.toast.x + s.toast.w && s.hint.x + s.hint.w > s.toast.x ? s.hint.y - (s.toast.y + s.toast.h) : Infinity);
+    check(
+      `[${tag}] the tallest toast the pack has, under that line and with the hint to drag still up: ${cut ? `its foot would be on the hint on this phone, so what’s under its name is cut to ${cut} of its lines, and it stops above the hint` : 'there’s room for all of it over the hint on this phone, and it says it all'}; it’s on the screen, under the line, clear of everything of the game’s, and the same a moment later`,
+      hinted.hinting && !!hinted.hint && !!hinted.toast && !!hinted.track && within(hinted.toast, hinted.view) && clear(hinted.toast, hinted) && apart(hinted.toast, hinted.hint) && shy(hinted) >= 4 && hinted.toast.y >= hinted.track.y + hinted.track.h &&
+        (cut ? hinted.kept.lines === cut && hinted.cut && hinted.toast.h < 100 && hinted.toast.h >= 70 : hinted.kept.lines === null && !hinted.cut && hinted.toast.h >= 100) &&
+        !!steady.toast && steady.toast.h === hinted.toast.h && steady.toast.y === hinted.toast.y && steady.kept.lines === hinted.kept.lines && steady.cut === hinted.cut,
+      JSON.stringify({ said: first, toast: hinted.toast, hint: hinted.hint, line: hinted.track, shy: shy(hinted), lines: hinted.kept.lines, cut: hinted.cut, later: steady.toast }),
+    );
     if (under) {
       // (The corner is as wide here as on any phone, which is wider than what the map and its credit leave of the screen:
       // the line is whole, at its full width, because it's under them and not beside them.)
@@ -2341,17 +2377,11 @@ async function thumbs(tag, kind, held, { under = false, meets = false, two = 'be
     );
     // The list shut, a toast has its place under the mission's line: and the tallest the pack has (a place's, with three
     // lines to say of it) comes further down than a short screen has room for over two pills. It can't be shorter: it
-    // stands beside them, as the list does, for as long as they're there. The two gone, it's back in its place.
+    // stands beside them, as the list does, for as long as they're there. The two gone, it's back in its place. (And it
+    // says all it has to say: the hint to drag went with the first drag, and nothing's cut for it now.)
     await page.tap('.mh-chip');
     await page.waitForFunction(() => !game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
-    await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0, null, { timeout: 30000 }).catch(() => {});
-    const tall = await page.evaluate(() => {
-      const e = game.missions.pack.entries.filter((e) => e.kind === 'discovery').sort((a, b) => b.note.length - a.note.length)[0];
-      game.missions.hud.toast({ kind: e.kind, id: e.id, kicker: 'Discovered', title: e.title, note: e.note });
-      return e.title;
-    });
-    await page.waitForFunction((tall) => game.missions.state.hud.toast?.title === tall && document.querySelector('.mh-toast.show'), tall, { timeout: 6000 }).catch(() => {});
-    await sleep(450);
+    const tall = await tallest();
     const toasted = await boxes();
     if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-${tag}-pills-toast.png`) });
     await page.evaluate(() => ((s) => s.splice(s.findIndex((e) => e.id === 'test:two'), 1))(game.explore.spots));
@@ -2361,7 +2391,7 @@ async function thumbs(tag, kind, held, { under = false, meets = false, two = 'be
     const inPlace = (s) => !!s.toast && !!s.track && s.toast.y >= s.track.y + s.track.h && s.toast.x + s.toast.w === s.track.x + s.track.w;
     check(
       `[${tag}] the list shut, the tallest toast the pack has goes up with those two pills there; ${aside ? 'in its place under the mission’s line its foot would be on them on this phone, so it stands beside them instead: under the line still, whole, on the screen, and clear of the line, the count, the pills and everything else of the game’s' : 'it’s in its place under the mission’s line on this phone, with the pills well below it'}; and the pills gone, the same toast is in its place`,
-      both && !toasted.open && toasted.offered.length === 2 && !!toasted.toast && toasted.toast.h >= 100 && !!toasted.track && within(toasted.toast, toasted.view) && clear(toasted.toast, toasted) && apart(toasted.toast, toasted.pills) && apart(toasted.toast, toasted.track) && apart(toasted.toast, toasted.chip) && toasted.toast.y >= toasted.track.y + toasted.track.h &&
+      both && !toasted.open && toasted.offered.length === 2 && !!toasted.toast && toasted.toast.h >= 100 && !toasted.cut && toasted.kept.lines === null && !!toasted.track && within(toasted.toast, toasted.view) && clear(toasted.toast, toasted) && apart(toasted.toast, toasted.pills) && apart(toasted.toast, toasted.track) && apart(toasted.toast, toasted.chip) && toasted.toast.y >= toasted.track.y + toasted.track.h &&
         (aside ? toasted.pills.x - (toasted.toast.x + toasted.toast.w) >= 6 && toasted.kept.beside > 0 : inPlace(toasted) && toasted.kept.beside === null) &&
         !untoasted.pills && inPlace(untoasted) && untoasted.kept.beside === null && untoasted.toast.y === toasted.toast.y && untoasted.toast.h === toasted.toast.h && untoasted.toast.w === toasted.toast.w,
       JSON.stringify({ said: tall, toast: toasted.toast, line: toasted.track, count: toasted.chip, pills: toasted.pills, kept: toasted.kept, after: untoasted.toast }),
@@ -2377,8 +2407,9 @@ if (only.includes('side')) await thumbs('side', 'landscape', 'with the phone on 
 // (An ordinary phone, upright: 390 by 844 is narrower than either way up the tests' own is held.)
 if (only.includes('small')) await thumbs('small', { w: 390, h: 844 }, 'on an ordinary phone held upright', { under: true });
 // (…and on its side: so short that the hint to drag is close under the count, and the run button, in the corner
-// under the count's, close under that. Two pills there leave no room over them for a list, or for a tall toast.)
-if (only.includes('short')) await thumbs('short', { w: 844, h: 390 }, 'on an ordinary phone held on its side', { meets: true, two: 'beside', aside: true });
+// under the count's, close under that. Two pills there leave no room over them for a list, or for a tall toast; and
+// until the first drag, the tallest toast under a mission's line of two rows would have the hint across its foot.)
+if (only.includes('short')) await thumbs('short', { w: 844, h: 390 }, 'on an ordinary phone held on its side', { meets: true, two: 'beside', aside: true, cut: 2 });
 
 await browser.close();
 done();

@@ -182,6 +182,12 @@ body.touch:has(.tc-coach.look.done) .mh-list { max-height: min(calc(62vh - var(-
    which can't be made shorter: with the list shut and the pills where the toast's foot would be, it says the same of
    the toast. Each keeps its place in the column, and for the toast this is apart from the slide it comes in by.) */
 body.touch .mh-list, body.touch .mh-toast { translate: calc(-1 * var(--mh-beside, 0px)) 0; }
+/* (--mh-lines: the hint to drag is under a toast as well, and how far down a toast comes depends on what it says and
+   on the mission's line over it. Where its foot would be on the hint, Hud.js says how many lines of what's under its
+   name there's room for, and marks the toast `brief`: the rest is an ellipsis, until the first drag, and whole in the
+   list all the while. The old way of writing it, which keeps the lines that are cut in the box's own measure of itself:
+   that's what Hud.js reads to know what the toast would say in full.) */
+body.touch .mh-toast.brief .mh-note:not([hidden]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--mh-lines); overflow: hidden; }
 /* …and on a phone the open list is where a find is seen (its row is named and turns gold): a toast under it would be
    on that same hint, or off the bottom of a phone held sideways. It has its turn all the same, and is there if the list is shut. */
 body.touch .mh-list:not([hidden]) ~ .mh-toast { display: none; }
