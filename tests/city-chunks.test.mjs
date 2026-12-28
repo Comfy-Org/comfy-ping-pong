@@ -617,6 +617,43 @@ test('watched chunk boxes reuse visible and hidden results while new chunks stil
   stop();
 });
 
+test('each chunk remembers independent camera and light misses without retaining visibility', () => {
+  const scene = new Scene(), chunks = new CityChunks(scene, []);
+  for (const x of [-10, 10]) {
+    const mesh = new Mesh(new BoxGeometry());
+    mesh.name = String(x);
+    mesh.position.x = x;
+    chunks.addStatic(mesh.name, mesh);
+  }
+  let checks = 0;
+  function slab(left, right) {
+    const view = new Frustum();
+    for (const plane of view.planes) {
+      plane.setComponents(0, 1, 0, 100);
+      const distance = plane.distanceToPoint.bind(plane);
+      plane.distanceToPoint = point => { checks++; return distance(point); };
+    }
+    view.planes[left].setComponents(1, 0, 0, 1);
+    view.planes[right].setComponents(-1, 0, 0, 1);
+    return view;
+  }
+  const view = slab(4, 5), sun = slab(2, 3);
+  chunks.update(at(0), view, sun);
+  assert.deepEqual(visible(scene), []);
+  checks = 0;
+  view.planes[4].constant = 2;
+  sun.planes[3].constant = 2;
+  chunks.update(at(1), view, sun);
+  assert.equal(checks, 4, 'one plane per chunk for each frustum');
+  assert.deepEqual(visible(scene), []);
+  view.planes[5].constant = 11;
+  sun.planes[2].constant = 11;
+  chunks.update(at(2), view, sun);
+  assert.deepEqual(visible(scene), ['-10', '10']);
+  chunks.update(at(2), view);
+  assert.deepEqual(visible(scene), ['10']);
+});
+
 test('rejected groups skip containment checks and surviving groups pass on only crossing planes', () => {
   const view = new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(-2, 2, 2, -2, 1, 10));
   let checks = 0;

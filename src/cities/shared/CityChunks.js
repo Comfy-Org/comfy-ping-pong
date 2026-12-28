@@ -1,5 +1,6 @@
 import { Box3, Frustum, Matrix4, Vector3, VSMShadowMap } from 'three';
 import { levelAt } from './DistanceLOD.js';
+import { rejectingPlane } from './RunBounds.js';
 import { staticInstances } from './StaticInstances.js';
 import { batchSizes, checkRangeSize, installedRanges, staticRange } from './StaticRange.js';
 
@@ -84,7 +85,7 @@ export class CityChunks {
       instanceLOD, perPass: cullInstances === 'perPass', instances: cullInstances || instanceLOD ? new Map() : null,
       ranges: cullRanges ? new Map() : null, rangeSize, rangePadding, compact: cullRanges === 'compact',
       rangeFilter: typeof cullRanges === 'function' ? cullRanges : null,
-      inRange: undefined, visible: true, shown: proxy });
+      cameraPlane: 0, shadowPlane: 0, inRange: undefined, visible: true, shown: proxy });
     if (proxy) {
       proxy.userData.cityChunkRole = 'proxy';
       this.parent.add(proxy);
@@ -193,7 +194,7 @@ export class CityChunks {
       // A newly registered chunk has no previous distance result.
       if (!reuse || inRange !== c.inRange) {
         c.inRange = inRange;
-        c.visible = inRange && (!view || !c.box || view.intersectsBox(c.box) || sun?.intersectsBox(c.box));
+        c.visible = inRange && (!view || !c.box || intersectsChunk(c, view, sun));
       }
       // Track the tier even while hidden for hysteresis and pending loads.
       // Installation selects the new group itself when a proxy is replaced.
@@ -294,6 +295,19 @@ export class CityChunks {
       if (scene.onBeforeRender === render) scene.onBeforeRender = before;
     };
   }
+}
+
+// While walking, a hidden chunk often stays beyond the same edge. Remember
+// only the test order, independently for the camera and the light.
+function intersectsChunk(chunk, view, sun) {
+  const cameraMiss = rejectingPlane(view, chunk.box, chunk.cameraPlane);
+  if (cameraMiss < 0) return true;
+  chunk.cameraPlane = cameraMiss;
+  if (!sun) return false;
+  const shadowMiss = rejectingPlane(sun, chunk.box, chunk.shadowPlane);
+  if (shadowMiss < 0) return true;
+  chunk.shadowPlane = shadowMiss;
+  return false;
 }
 
 function distance(b, { x, z }) {
