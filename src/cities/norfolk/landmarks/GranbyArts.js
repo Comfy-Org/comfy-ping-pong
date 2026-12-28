@@ -1,7 +1,7 @@
 import { FRONTAGE } from '../materials.js';
 import { brickFace, face, lights, sash, windowBay } from './StreetFront.js';
 import { roofSheets } from './parts.js';
-import { blade, displays, paintedFront } from './GranbyDisplays.js';
+import { blade, displays, paintedFront, showroomFront } from './GranbyDisplays.js';
 import { display } from './GranbyRow.js';
 import { edgeFrame } from './Frontage.js';
 
@@ -22,7 +22,7 @@ const lots = [
   [0.726, 1, 6.51, masonry[3], 2, 0.56, 'buff'],
   [0.772, 2, 6.72, masonry[0], 3, 0.43, 'brick'],
   [0.827, 2, 7.14, lintel, 1, 0.51, 'ribbon'],
-  [0.89, 1, 5.66, masonry[4], 3, 0.62, 'saw'],
+  [0.89, 1, 5.66, lintel, 3, 0.62, 'showroom'],
   [1, 2, 9.32, masonry[3], 3, 0.67],
 ];
 
@@ -45,20 +45,30 @@ export function artsAprons({ roads, paths, buildings }, { landings }, mass) {
   const inner = s => (s < bend[0] ? north(s) : south(s)) - walk.width / 2;
   for (const [i, lot] of lots.entries()) {
     const end = lot[0], style = lot[6];
-    if (!style || style === 'saw') continue;
+    if (!style) continue;
     const width = (end - lots[i - 1][0]) * length, centre = (1 - end) * length + width / 2;
-    for (const outer of [false, true]) {
-      const start = s => outer ? inner(s) + walk.width : 0;
+    const showroom = style === 'showroom';
+    function apron(outer, from, to) {
+      const mid = centre + (from + to) / 2, width = to - from;
+      const start = s => outer ? inner(s) + walk.width : showroom ? -0.19 : 0;
       const finish = s => outer ? street(s) - road.width / 2 - 0.53 : inner(s);
-      const depth = finish(centre) - start(centre);
+      const depth = finish(mid) - start(mid);
       landings.push({ width, length: depth, files: Math.round(width / 1.53), at(t, d) {
-        const s = centre - d;
+        const s = mid - d;
         return point(s, start(s) + (finish(s) - start(s)) * t / depth);
       } });
       if (outer && style === 'buff') {
         accessLid(mass, (x, z) => point(centre + x, start(centre) + (depth - 0.3) / 2 + z));
       }
     }
+    const span = width / 2;
+    apron(false, -span, span);
+    if (showroom) {
+      // The street tree sits two metres south of the facade centre.
+      // Retain its brick surround between the two outer flag runs.
+      apron(true, -span, 0.8);
+      apron(true, 3.2, span);
+    } else apron(true, -span, span);
   }
 }
 
@@ -234,51 +244,6 @@ function upperStudios(mass, decks, f, ring, bays, floors, height, top) {
   });
 }
 
-// The last workshop retains its splayed glass returns under the monitor.
-function workshop(mass, brick, glass, ring, f, tone, bays, head, pier) {
-  const { length: w, point, band } = f;
-  const entry = w / 2, depth = 1.24;
-  const a = entry - 0.98, b = entry + 0.98;
-  const l = Math.max(pier, a - 0.46), r = Math.min(w - pier, b + 0.46);
-  const recessed = (x, d) => point(x, -d);
-  const leftJamb = recessed(a, depth), rightJamb = recessed(b, depth);
-  // Pull the display cases back between masonry piers, turning the
-  // glass into each lobby. A continuous soffit closes the splayed head.
-  const lower = [ring[0], ring[1], point(0), point(pier), recessed(pier, 0.23)];
-  if (l > pier) lower.push(recessed(l, 0.23));
-  lower.push(leftJamb, rightJamb);
-  if (r < w - pier) lower.push(recessed(r, 0.23));
-  lower.push(recessed(w - pier, 0.23), point(w - pier), point(w));
-  mass.block(lower, { top: head, tone: recess, edges: false });
-  const door = face(mass, leftJamb, rightJamb);
-  lights(glass, door, 0, door.length, 0.04, 2.53, 2, bronze);
-  lights(glass, door, 0, door.length, 2.53, head, 1, slate);
-  door.band(0, door.length, 0, 0.19, 0.11, bronze);
-  door.band(0, door.length, 2.47, 2.61, 0.13, bronze);
-  for (const x of [0.08, door.length / 2, door.length - 0.08]) {
-    door.band(x - 0.06, x + 0.06, 0.19, 2.47, 0.12, bronze);
-  }
-  for (const [x, y] of [[0, pier], [w - pier, w]]) {
-    brickFace(brick, point(x), point(y), head, tone, 0, { scale: 0.9 });
-    band(x, y, 0, 0.24, 0.04, slate);
-  }
-  const shop = (p, q, turn) => {
-    const wall = face(mass, p, q), width = wall.length;
-    const count = turn ? 1 : Math.ceil(width / 1.65);
-    const sill = 0.42;
-    lights(glass, wall, 0, width, sill, 2.82, count, bronze, bays);
-    lights(glass, wall, 0, width, 2.82, head, count, slate, 1);
-    wall.band(0, width, 0, sill - 0.07, 0.07, slate);
-    wall.band(0, width, sill - 0.07, sill, 0.12, cornice);
-    wall.band(0, width, 2.76, 2.87, 0.13, bronze);
-  };
-  if (l > pier) shop(recessed(pier, 0.23), recessed(l, 0.23));
-  shop(recessed(l, 0.23), leftJamb, true);
-  shop(rightJamb, recessed(r, 0.23), true);
-  if (r < w - pier) shop(recessed(r, 0.23), recessed(w - pier, 0.23));
-
-}
-
 // The short storefronts north of Starke have independent street roofs
 // over lower workrooms. Keep all six door recesses inside the mapped row.
 function shopHouse(site, glass, decks, ring, f, style, top, tone, bays) {
@@ -288,12 +253,15 @@ function shopHouse(site, glass, decks, ring, f, style, top, tone, bays) {
   const skin = stone ? formwork : brick;
   const pier = style === 'brick' ? 0.94 : stone ? 0.52 : 0.36;
   const head = 3.52, recessed = (x, d) => point(x, -d);
-  if (style === 'saw') workshop(mass, brick, glass, ring, f, tone, bays, head, pier);
-  else displays(site, glass, ring, f, style, head, tone);
+  const showroom = style === 'showroom';
+  if (!showroom) displays(site, glass, ring, f, style, head, tone);
 
   const crown = top + (style === 'brick' ? 0.84 : 0.37);
   band(0, w, top, crown, 0, tone, -0.33);
-  if (style === 'frame') {
+  if (showroom) {
+    showroomFront(mass, glass, ring, f, head, top, crown);
+    monitor(mass, f, w / 2, 2.2, top, 13.2);
+  } else if (style === 'frame') {
     mass.block(ring, { base: head, top, tone, roof: roofs[1], soffit: true, edges: false });
     brickFace(formwork, point(0), point(w), crown, tone, head);
     band(0, w, crown - 0.07, crown, 0.09, slate);
@@ -336,7 +304,7 @@ function shopHouse(site, glass, decks, ring, f, style, top, tone, bays) {
       upper.push(point(left), recessed(left, 0.29), recessed(right, 0.29), point(right));
       const reveal = face(mass, recessed(left, 0.29), recessed(right, 0.29));
       const trim = style === 'tile' ? lintel : bronze;
-      const panes = style === 'ribbon' ? 6 : style === 'saw' ? 3 : 1;
+      const panes = style === 'ribbon' ? 6 : 1;
       lights(glass, reveal, 0, reveal.length, sill, lintelY, panes, trim, j);
       for (const [a, b] of [[point(left), recessed(left, 0.29)], [recessed(right, 0.29), point(right)]]) {
         brickFace(skin, a, b, lintelY, tone, sill, { scale: 0.9, rise: sill });
@@ -354,7 +322,7 @@ function shopHouse(site, glass, decks, ring, f, style, top, tone, bays) {
       brickFace(skin, point(0), point(w), high, tone, low, { scale: 0.9, rise: low });
     }
   }
-  band(0, w, crown, crown + 0.15, 0.14, stone ? lintel : cornice, -0.42);
+  if (!showroom) band(0, w, crown, crown + 0.15, 0.14, stone ? lintel : cornice, -0.42);
   for (const side of [1, 3]) {
     const end = (side + 1) % 4;
     brickFace(brick, ring[side], ring[end], top, tone, 4.45);
@@ -379,9 +347,6 @@ function shopHouse(site, glass, decks, ring, f, style, top, tone, bays) {
     }
     band(0.45, w - 0.45, 7.16, crown, 0.07, lintel);
     band(0, w, 3.53, 3.81, 0.46, precast, -0.12);
-  } else if (style === 'saw') {
-    monitor(mass, f, w / 2, 2.2, top, 13.2);
-    band(0, w, 3.52, 3.77, 0.95, slate, -0.21);
   }
 }
 

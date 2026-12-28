@@ -166,3 +166,99 @@ export function displays({ mass, brick, formwork }, glass, ring, f, style, head,
   pier(w);
   mass.block(lower, { top: head, tone, edges: false });
 }
+
+// The former showroom near Olney has an offset entrance. The blue
+// hood extends past the stone jamb over part of the wider display.
+export function showroomFront(mass, glass, ring, f, head, top, crown) {
+  const { length: w, point, rect, band } = f;
+  const { wilsonBlue, roofs } = FRONTAGE;
+  const centre = w * 0.6, left = centre - 1.28, right = centre + 1.28;
+  const depth = 1.34, lip = 0.19;
+  const a = point(centre - 1, -depth), b = point(centre + 1, -depth);
+  const lower = [ring[0], ring[1], point(0)];
+  function display(l, r, panes) {
+    const p = point(l, -lip), q = point(r, -lip);
+    lower.push(point(l), p, q, point(r));
+    const wall = face(mass, p, q), width = r - l;
+    lights(glass, wall, 0, width, 0.16, 2.74, panes, tires);
+    lights(glass, wall, 0, width, 2.74, head, panes, tires, 2);
+    for (let j = 0; j <= panes; j++) {
+      const x = width * j / panes;
+      wall.band(x - 0.022, x + 0.022, 0.16, head, 0.111, silver, 0.04);
+    }
+    wall.band(0, width, 2.716, 2.764, 0.105, slate, 0.04);
+    wall.band(0, width, 0, 0.16, 0.124, slate);
+    wall.band(0, width, 0.16, 0.193, 0.142, silver);
+  }
+  display(0.38, left - 0.46, 4);
+  lower.push(point(left), a, b, point(right));
+  display(right + 0.26, w - 0.38, 2);
+  lower.push(point(w));
+  mass.block(lower, { top: head, tone: lintel, edges: false });
+  mass.block(ring, { base: head, top, tone: precast, roof: roofs[1], edges: false, soffit: true });
+
+  for (const [p, q, entry] of [[point(left), a], [a, b, true], [b, point(right)]]) {
+    const wall = face(mass, p, q), n = wall.length;
+    lights(glass, wall, 0, n, 0.05, 2.43, entry ? 2 : 1, slate);
+    lights(glass, wall, 0, n, 2.43, 3.14, 1, slate, 1);
+    wall.band(0, n, 2.4, 2.49, 0.11, silver);
+    if (entry) doors(wall, n / 2, n / 2 - 0.05, silver, 2.41);
+    wall.band(0, n, 0.009, 0.075, 0.15, slate);
+  }
+  // Splay the joints with the side lights, stopping flush at the apron.
+  const cut = (t, i, gap) => {
+    const half = 1 + 0.28 * t;
+    return point(centre + (i / 2 - 1) * half + gap, depth * (t - 1));
+  };
+  band(left, right, 0, 0.002, 0, recess, -depth);
+  for (let j = 0; j < 3; j++) {
+    for (let i = 0; i < 4; i++) {
+      const tile = gap => {
+        const back = j / 3 + gap, front = (j + 1) / 3 - gap;
+        return [cut(front, i, gap), cut(front, i + 1, -gap),
+          cut(back, i + 1, -gap), cut(back, i, gap)];
+      };
+      mass.loft(tile(0.003), tile(0.009), 0.002, 0.009, (i + j) % 2 ? precast : cornice, { cap: true });
+    }
+  }
+
+  // The canopy is lined over the entrance. Only the portion
+  // cantilevered over the display has exposed ribs underneath.
+  const l = left - 2.36, r = right + 0.09;
+  band(0, w, head - 0.08, head + 0.12, 0.12, lintel, -lip);
+  band(l, r, 3.14, 3.49, 1.42, wilsonBlue, 1.35);
+  mass.loft(rect(l, r, 1.42, 0), rect(l, r, 0.15, 0), 3.49, 3.91, wilsonBlue,
+    { cap: true, soffit: true });
+  for (const x of [l, r - 0.058]) band(x, x + 0.058, 3.14, 3.49, 1.35, wilsonBlue);
+  band(l, r, 3.11, 3.15, 1.424, silver, 1.34);
+  band(left, right, 3.14, head, 0, lintel, -depth);
+  band(left, r - 0.058, 3.14, 3.19, 1.35, lintel);
+  band(l, left, 3.13, 3.49, 0.064, silver, 0.018);
+  for (let i = 0; i <= 3; i++) {
+    const x = l + 0.065 + (left - l - 0.09) * i / 3;
+    band(x - 0.024, x + 0.024, 3.13, 3.19, 1.35, slate, 0.064);
+  }
+  const disk = radius => Array.from({ length: 12 }, (_, i) =>
+    point(centre + radius * Math.cos(i * Math.PI / 6), 0.56 - radius * Math.sin(i * Math.PI / 6)));
+  mass.block(disk(0.13), { base: 3.122, top: 3.14, tone: slate, edges: false, soffit: true });
+  mass.block(disk(0.097), { base: 3.117, top: 3.122, tone: lintel, edges: false, soffit: true });
+
+  // Cream panel joints, low relief along the frieze and stepped coping.
+  const pitch = w / 5;
+  for (let i = 0; i < 5; i++) {
+    band(i * pitch + 0.009, (i + 1) * pitch - 0.009, head + 0.12, crown - 0.23, 0.052, lintel);
+  }
+  band(0, w, crown - 0.23, crown, 0.078, precast);
+  for (let i = 0; i < 30; i++) {
+    const x = w * (i + 0.5) / 30;
+    const course = half => rect(x - half, x + half, 0.108, 0.077);
+    mass.loft(course(0.027), course(w / 60 - 0.005), crown - 0.21, crown - 0.054, lintel, { soffit: true });
+  }
+  band(0, w, crown - 0.054, crown, 0.128, lintel, 0.075);
+  for (let i = 0; i < 3; i++) {
+    const a = i * w / 3, b = (i + 1) * w / 3, y = crown + (2 - i) * 0.135;
+    if (y > crown) band(a, b, crown, y, 0.067, lintel, -0.33);
+    band(a, b, y, y + 0.09, 0.17, cornice, -0.41);
+    band(a, b, y + 0.09, y + 0.14, 0.18, lintel, -0.42);
+  }
+}
