@@ -61,9 +61,9 @@ function readIndices(attr) {
   return Array.from({ length: attr.count }, (_, i) => attr.getX(i));
 }
 
-function indexPrefix(count, source, indices = new Array(count)) {
-  for (let i = 0; i < count; i++) indices[i] = source ? source[i] : i;
-  return indices;
+function copyIndices(source, start, end, target, offset) {
+  for (let i = start; i < end; i++) target[offset++] = source ? source[i] : i;
+  return offset;
 }
 
 /**
@@ -180,15 +180,12 @@ export function levelsThrough(geometry, tier) {
         }
         if (result === indices) {
           if (match === vertex) continue;
-          // Only earlier corners need copying. From here on, write each
-          // final index once, leaving the original tier untouched.
-          // Only an original packed buffer needs a restart-index scan.
-          const IndexArray = NarrowArray ?? (indices instanceof Uint16Array &&
-            (!fromSource || !indices.includes(65535)) ? Uint16Array : Array);
           // Trimming an unindexed source only removes faces, so its mid
           // indices cannot repeat. The far tier can introduce repeats.
           if (index || faces > 1) originals = indices;
-          result = indexPrefix(j, indices, new IndexArray(length));
+          // Copy just the unchanged prefix before writing the remap.
+          result = indexBuffer(length, indices, fromSource);
+          copyIndices(indices, 0, j, result, 0);
         }
         result[j] = match;
       }
@@ -200,26 +197,45 @@ export function levelsThrough(geometry, tier) {
   // Unindexed tiers only reference 0 through count - 1. Reserve the
   // all-ones index for WebGL primitive restart at each width.
   const NarrowArray = index || count > 65535 ? null : count <= 255 ? Uint8Array : Uint16Array;
+  function indexBuffer(length, indices, fromSource) {
+    // Only an original packed buffer needs a restart-index scan.
+    if (NarrowArray) return new NarrowArray(length);
+    if (indices instanceof Uint16Array && (!fromSource || !indices.includes(65535))) return new Uint16Array(length);
+    return new Array(length);
+  }
+
   function variant(indices) {
     const g = new BufferGeometry();
     for (const name of names) g.setAttribute(name, attributes[name]);
-    // Collapsed faces produce a growable list. Remaps are already packed.
-    if (NarrowArray && Array.isArray(indices)) indices = new NarrowArray(indices);
     g.setIndex(ArrayBuffer.isView(indices) ? new BufferAttribute(indices, 1) : indices);
     return g;
   }
 
   let levels = prefixes[2] ?? prefixes[1], indices;
   if (!levels) {
-    // Keep the source untouched. Copy its prefix only on the first removal.
+    // Record the runs between collapsed faces. Once we know the exact
+    // length, narrow indices can go straight into their final buffer.
     const source = index && readIndices(index);
+    let runs, start = 0, kept = 0;
     for (let i = 0; i < count; i += 3) {
       const a = source ? source[i] : i;
       const b = source ? source[i + 1] : i + 1;
       const c = source ? source[i + 2] : i + 2;
-      if (collapsed(a * 3, b * 3, c * 3)) {
-        indices ??= indexPrefix(i, source);
-      } else indices?.push(a, b, c);
+      if (!collapsed(a * 3, b * 3, c * 3)) continue;
+      runs ??= [];
+      if (start < i) {
+        runs.push(start, i);
+        kept += i - start;
+      }
+      start = i + 3;
+    }
+    if (runs) {
+      indices = indexBuffer(kept + Math.max(0, count - start), source, true);
+      let offset = 0;
+      for (let i = 0; i < runs.length; i += 2) {
+        offset = copyIndices(source, runs[i], runs[i + 1], indices, offset);
+      }
+      copyIndices(source, start, count, indices, offset);
     }
     levels = [geometry, indices ? variant(indices) : geometry];
     prefixes[1] = levels;

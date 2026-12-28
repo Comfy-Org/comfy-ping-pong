@@ -1358,6 +1358,19 @@ test('indexed LOD preserves the source prefix and winding across collapsed faces
   assert.equal(compactLevels(partial, true), null, 'unused buffer capacity is not a second face');
 });
 
+test('mid-tier LOD packs separated face runs directly into an exact-size index', t => {
+  const drop = [3, 4, 5], a = [2, 1, 0], b = [7, 8, 6];
+  const order = [...drop, ...a, ...b, ...drop, ...drop, ...a, ...drop];
+  const source = panel().setIndex(order);
+  const set = t.mock.method(BufferGeometry.prototype, 'setIndex');
+  const [, mid] = levelsThrough(source, 1);
+  assert.equal(set.mock.callCount(), 1);
+  assert.equal(set.mock.calls[0].arguments[0], mid.index, 'no intermediate array for Three to repack');
+  assert.deepEqual(mid.index.array, new Uint16Array([...a, ...b, ...a]));
+  assert.equal(mid.index.array.buffer.byteLength, 18);
+  assert.deepEqual([...source.index.array], order);
+});
+
 test('adjacent LOD skips unused coordinates when corners differ in X or Y', () => {
   const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
     0, 0, 0, 1, 0, 0, 2, 1, 0,
