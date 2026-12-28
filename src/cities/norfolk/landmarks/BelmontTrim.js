@@ -230,3 +230,14 @@ export function yorkCanopy(mass, { band, panel, rect }, x, pitch) {
     band(light - 0.22, light + 0.22, 2.89, 2.92, 1.27, t.shop, 1.068);
   }
 }
+
+// Dark louvres in the two brick storeys sit just inside the outer
+// casements, below the ochre grilles of the recessed balcony bays.
+export function yarmouthGrille({ band, panel }, x, sill) {
+  panel(x - 0.26, x + 0.26, sill + 0.28, sill + 1.34, t.bronze, 0.054);
+  for (let j = 0; j < 9; j++) {
+    const y = sill + 0.34 + j * 0.11;
+    panel(x - 0.215, x + 0.215, y, y + 0.066, t.masonry[2], 0.073);
+  }
+  band(x - 0.29, x + 0.29, sill + 0.22, sill + 0.28, 0.11, t.stationBrick);
+}

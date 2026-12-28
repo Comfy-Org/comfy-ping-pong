@@ -4,7 +4,7 @@ import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
 import {
   baseWindow, brickHead, crownBrackets, dormerHead, endBay, endPortal, mansardSeams,
-  towerWindow, yarmouthHood, yarmouthReturn,
+  towerWindow, yarmouthGrille, yarmouthHood, yarmouthReturn,
 } from './BelmontTrim.js';
 import { westWall } from './WestFront.js';
 
@@ -33,23 +33,39 @@ function mansard(mass, glass, wall, start, end, base, top) {
   });
 }
 
+// The Yarmouth photograph shows two stacks each side of the entrance
+// recess. Reverse the order across the door so only the outer stacks
+// get Juliet rails. The same centres locate the windows in the plinth.
+function yarmouthBays(width, left) {
+  const outer = { x: left ? 2.1 : width - 2.1, side: left ? 1 : -1 };
+  const inner = { x: left ? width - 2.16 : 2.16, side: 0 };
+  return left ? [outer, inner] : [inner, outer];
+}
+
+function pavilionBays(width, cornerAtStart) {
+  const pitch = width / 6;
+  return Array.from({ length: 6 }, (_, j) => {
+    const bay = cornerAtStart ? j : 5 - j;
+    const side = (cornerAtStart ? 1 : -1) * (bay === 0 ? 1 : bay === 4 ? -1 : 0);
+    // Leave a shared masonry pier between the perpendicular corner bays.
+    const x = (j + 0.5) * pitch + (bay === 0 ? side * 0.18 : 0);
+    return { x, side };
+  });
+}
+
 // On each end pavilion the dark rails sit flush with the ochre
 // façade. Return the actual wall behind them, including around the
 // mansard corner, with a solid spandrel between successive openings.
-function pavilion(mass, glass, f, dy, cornerAtStart) {
+function pavilion(mass, glass, f, dy, cornerAtStart, stations) {
   const { length, point, band, panel } = f;
-  const pitch = length / 6, base = 3 * dy, height = 7 * dy;
+  const base = 3 * dy, height = 7 * dy;
   const outline = [point(0)];
   const finish = (a, b) => {
     panel(a, b, base, height, buff, 0.02);
     for (const y of [4 * dy, 5 * dy]) panel(a, b, y, y + 0.042, masonry[1], 0.045);
   };
   let start = 0;
-  for (let j = 0; j < 6; j++) {
-    const bay = cornerAtStart ? j : 5 - j;
-    const side = (cornerAtStart ? 1 : -1) * (bay === 0 ? 1 : bay === 4 ? -1 : 0);
-    // Leave a shared masonry pier between the perpendicular corner bays.
-    const x = (j + 0.5) * pitch + (bay === 0 ? side * 0.18 : 0);
+  for (const [j, { x, side }] of stations.entries()) {
     const l = x - 1, r = x + 1, depth = 0.61;
     if (side) {
       finish(start, l);
@@ -74,8 +90,23 @@ function pavilion(mass, glass, f, dy, cornerAtStart) {
   finish(start, length);
   const l = cornerAtStart ? -0.17 : 0, r = cornerAtStart ? length : length + 0.17;
   band(l, r, height - dy - 0.33, height - dy + 0.082, 0.17, lintel);
-  band(-0.36, length + 0.36, height - 0.3, height + 0.12, 0.37, lintel, -0.38);
   return outline;
+}
+
+// The Yarmouth approach ends at the original wall line. Turn the
+// masonry and the bands into the recess, above a flush stone sill.
+function yarmouthEntry(mass, glass, back, depth) {
+  const half = back.length / 2;
+  endPortal(glass, back);
+  yarmouthHood(mass, back);
+  // A slotted heel grate between the two granite border stones.
+  const reach = depth + 0.18;
+  back.band(0.108, back.length - 0.108, 0, 0.016, reach, precast);
+  back.band(half - 0.87, half + 0.87, 0.016, 0.022, reach - 0.08, slate, 0.32);
+  for (let j = -10; j <= 10; j++) {
+    const u = half + j * 0.08;
+    back.band(u - 0.018, u + 0.018, 0.022, 0.028, reach - 0.11, FRONTAGE.silver, 0.35);
+  }
 }
 
 // The long Brambleton elevation has seven occupied levels. The first
@@ -86,34 +117,43 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
   const street = face(mass, ring[2], ring[3]);
   const pitch = street.length / 24;
   const wall = i => face(mass, ring[i], ring[(i + 1) % ring.length]);
-  mass.block(ring, { top: base, tone: precast, edges: false });
+  const yarmouth = wall(7), mid = yarmouth.length / 2;
+  const recessDepth = 0.78, half = 1.44;
+  // Split the last face into wings (7 and 11), cheeks (8 and 10) and door (9).
+  const opening = [yarmouth.point(mid - half), yarmouth.point(mid - half, -recessDepth),
+    yarmouth.point(mid + half, -recessDepth), yarmouth.point(mid + half)];
+  const plinth = [...ring, ...opening];
+  mass.block(plinth, { top: base, tone: precast, edges: false });
 
-  around(mass, ring, (f, i) => {
+  around(mass, plinth, (f, i) => {
     const { point, length: w, band } = f;
     brickFace(bricks, point(0), point(w), base, stationBrick, dy);
     if (i === 6) {
       westWall(mass, glass, f, id, i, height, true, false);
       return;
     }
-    if (w < 3) return;
-    const end = i === 5 || i === 7;
-    if (end) endPortal(glass, f);
-    if (i === 7) yarmouthHood(mass, f);
+    if (w < 3 && i < 7) return;
+    if (i === 5) endPortal(glass, f);
+    if (i === 9) yarmouthEntry(mass, glass, f, recessDepth);
     const count = i === 2 ? 24 : 6;
-    for (let j = 0; j < count; j++) {
-      const centre = (j + 0.5) * w / count;
+    const bays = i < 7
+      ? Array.from({ length: count }, (_, j) => ({ x: (j + 0.5) * w / count, side: 0 }))
+      : i === 7 || i === 11 ? yarmouthBays(w, i === 7) : [];
+    for (const [j, { x: centre, side }] of bays.entries()) {
       for (let k = 0; k < 3; k++) {
-        const shift = end && !k && (j === 2 || j === 3) ? 0.53 : 0;
+        const shift = i === 5 && !k && (j === 2 || j === 3) ? 0.53 : 0;
         const x = centre + (j < 3 ? -shift : shift);
         const sill = k * dy + 0.72, head = (k + 1) * dy - 0.53;
         sash(glass, f, x, 1.65, sill, head, j + k, 0.02);
         band(x - 0.925, x + 0.925, sill - 0.09, sill, 0.144, precast);
-        if (k) brickHead(mass, f, x, head);
-        else baseWindow(f, x, sill, head);
+        if (k) {
+          brickHead(mass, f, x, head);
+          if (side) yarmouthGrille(f, x + side * 1.63, sill);
+        } else baseWindow(f, x, sill, head);
       }
     }
     // Rusticated base below the two storeys of dark brick.
-    if (end) {
+    if (i === 5 || i === 9) {
       band(0, w / 2 - 0.81, 0, 0.32, 0.105, cornice);
       band(w / 2 + 0.81, w, 0, 0.32, 0.105, cornice);
     } else band(0, w, 0, 0.32, 0.105, cornice);
@@ -127,7 +167,12 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
 
   // Use the same station list for the actual roof outline and the faces
   // of the loggias. A recessed pair shares one party pier at its centre.
-  const end = i => pavilion(mass, glass, wall(i), dy, i === 0 || i === 5);
+  const end = i => {
+    const f = face(mass, plinth[i], plinth[(i + 1) % plinth.length]);
+    const atStart = i === 0 || i === 5 || i === 7;
+    const bays = i >= 7 ? yarmouthBays(f.length, atStart) : pavilionBays(f.length, atStart);
+    return pavilion(mass, glass, f, dy, atStart, bays);
+  };
   const profile = [...end(0), ring[1]];
   let previousDepth;
   for (let j = 0; j < 24; j++) {
@@ -169,7 +214,12 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
       }
     }
   }
-  profile.push(...end(4), ...end(5), ring[6], ...end(7));
+  profile.push(...end(4), ...end(5), ring[6], ...end(7), ...opening.slice(0, 3), ...end(11));
+  for (let i = 1; i < opening.length; i++) {
+    const f = face(mass, opening[i - 1], opening[i]);
+    f.panel(0, f.length, base, height, buff, 0.02);
+    f.band(0, f.length, height - dy - 0.33, height - dy + 0.082, 0.17, lintel);
+  }
   mass.block(profile, { base, top: height, tone: precast, roof: roofs[1], soffit: true, edges: false });
   roofSheets(decks, profile, height + 0.024, 0);
 
@@ -180,7 +230,9 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
     const atStart = i === 0 || i === 5;
     const [l, r] = atStart ? [11.7, f.length] : [0, f.length - 11.7];
     const a = atStart ? 0 : r, b = atStart ? l : f.length;
-    f.band(a - 0.27, b + 0.27, height - 0.74, height - 0.58, 0.27, lintel);
+    // Bridge both Yarmouth wings with a continuous cornice over the reveal.
+    f.band(-0.36, f.length + 0.36, height - 0.3, height + 0.12, 0.37, lintel, i === 7 ? -recessDepth : -0.38);
+    f.band(a - 0.27, b + 0.27, height - 0.74, height - 0.58, 0.27, lintel, i === 7 ? -recessDepth : 0);
     for (let x = a + 0.61; x < b; x += 1.19) {
       const bracket = (w, d) => f.rect(x - w, x + w, d, 0);
       mass.loft(bracket(0.089, 0.14), bracket(0.12, 0.36), height - 0.58, height - 0.3, lintel);
