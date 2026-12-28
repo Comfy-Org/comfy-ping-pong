@@ -1,7 +1,7 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { northCorners, shopWalk } from './NorthCorners.js';
 import { shopApron } from './NorthLandings.js';
-import { avenueWell, deckLanding, hotelLanding, vergeFlags, visitorLanding } from './NorthPaving.js';
+import { avenueWell, deckLanding, hotelLanding, shopPaving, vergeFlags, visitorLanding } from './NorthPaving.js';
 import { arcadeBand, cumberlandBank, cumberlandWell, garageBank, northGutter, towerApron } from './NorthVerges.js';
 import { banks, panels } from './WalkRuns.js';
 
@@ -111,8 +111,8 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains }) {
   const start = [-289.07, 519.39], stop = [-183, 519.94];
   apron(west, [start, w[2], w[3], stop], 5.8);
   const arcade = drained(west, [start, w[2], w[3], stop], 1);
-  drained(west, [start, w[2], [-218.1, 519.85]], -1);
-  drained(west, [[-211.9, 519.87], stop], -1);
+  const shopBank = drained(west, [start, w[2], [-218.1, 519.85]], -1);
+  const laneBank = drained(west, [[-211.9, 519.87], stop], -1);
   const firstFlag = downtown.length;
   pave([...path(1492978539), [-218, 514.62], [-212, 515.25], [-183, 515.29]]);
   arcadeBand(clay, trim, downtown.slice(firstFlag, firstFlag + 2), arcade);
@@ -120,7 +120,8 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains }) {
   pave([path(408624567).at(-1), [-259.2, 523.67]]);
   const laneWest = [-217.46, 523.79], laneEast = [-212.62, 523.39];
   shop([[-259.2, 523.67], laneWest], 1.82);
-  shopApron(landings, mass, laneWest, laneEast);
+  shopApron(clay, mass, laneWest, laneEast, shopBank, laneBank);
+  shopPaving(mass, shopBank);
   shop([laneEast, [-183, 523.48]], 1.14);
   grass.shape([[-287.8, 526], [-259, 526], [-259, 543], [-287.8, 543]]);
 

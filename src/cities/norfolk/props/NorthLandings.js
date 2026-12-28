@@ -1,26 +1,28 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { FRONTAGE } from '../materials.js';
+import { gutterPans } from './ChurchVerges.js';
 import { banks } from './WalkRuns.js';
 
 // On Tazewell the lane narrows between two offset shop corners.
 // Keep the walking surface continuous across the entrance, tapering
-// the flags to meet the two different widths of herringbone.
-export function shopApron(landings, mass, a, b) {
+// the herringbone into the narrow gap behind the walk.
+export function shopApron(clay, mass, a, b, west, east) {
   const { length, point } = edgeFrame(a, b);
-  const at = (t, d) => {
-    const fraction = t / length;
-    // Meet the narrower return before the projecting shop corner.
-    const taper = d < 0 ? Math.min(1, fraction / 0.62) : fraction;
-    return point(t, d * (0.91 - 0.34 * taper));
-  };
-  landings.push({ at, width: 2, length, files: 1 });
+  const edge = fraction => point(length * fraction, 0.91 - 0.34 * fraction);
+  // The service road is wider than the gap between the two buildings.
+  // Carry the brick to the recessed wall to cover the asphalt at the corner.
+  clay.shape([edge(0), edge(1), point(length, -0.57), [-213.94, 524.06],
+    [-213.97, 527.1], [-215.13, 528.32], [-215.64, 528.32], [-215.63, 525.2],
+    [-226.79, 525.17], [-226.79, 524.5], point(0, -0.91)]);
 
   // Flare the dropped sill out to the ends of the two curb runs.
   // The wider edge follows the street, the back follows the shop walk.
-  const curb = edgeFrame([-218.11, 522.35], [-211.91, 522.37]);
+  const start = west.stations.at(-1)(0), end = east.stations[0](0);
+  const curb = edgeFrame(start, end);
+  gutterPans(mass, [start, end], -1, 0, []);
   const seat = (t, u) => {
     const front = curb.point(curb.length * t);
-    const back = at(length * t, 1);
+    const back = edge(t);
     return front.map((v, k) => v + (back[k] - v) * u);
   };
   for (let i = 0; i < 4; i++) {

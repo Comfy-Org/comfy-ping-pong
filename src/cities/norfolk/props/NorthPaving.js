@@ -1,5 +1,6 @@
 import { hotelAxis } from '../landmarks/CityHallHotel.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { circle } from '../landmarks/MemorialDome.js';
 import { FRONTAGE as t } from '../materials.js';
 
 function stonework(mass, point) {
@@ -62,6 +63,63 @@ function walkEdge([x, z], walk, side) {
   const d = side * walk.half;
   const [u, v] = walk.at(0, d), [p, q] = walk.at(1, d);
   return walk.at((x - u) * (p - u) + (z - v) * (q - v), d);
+}
+
+// The green standard sits on the last full-width stone before the
+// alley. Turn the flared foot, slender shaft and opal globe in one batch.
+function shopLamp(mass, centre) {
+  const iron = t.awnings[1];
+  const profile = [
+    [0.19, 0.115], [0.19, 0.19], [0.16, 0.222], [0.14, 0.314],
+    [0.192, 0.352], [0.192, 0.39], [0.112, 0.49], [0.091, 0.59],
+    [0.071, 0.64], [0.057, 3.59], [0.099, 3.63], [0.099, 3.7],
+    [0.151, 3.81], [0.151, 3.85], [0.113, 3.87],
+    [0.172, 3.97, t.paint[0]], [0.195, 4.08, t.paint[0]],
+    [0.159, 4.18, t.paint[0]], [0.052, 4.25, t.paint[0]],
+    [0.062, 4.28], [0.022, 4.35],
+  ];
+  for (let i = 1; i < profile.length; i++) {
+    const [r, y] = profile[i - 1], [radius, top, tone = iron] = profile[i];
+    mass.loft(circle(centre, r, 12), circle(centre, radius, 12), y, top, tone,
+      { cap: i === profile.length - 1 });
+  }
+  // The narrow ribs follow the taper between the two collars.
+  const foot = circle(centre, 0.069, 12), head = circle(centre, 0.055, 12);
+  foot.forEach((p, i) => {
+    mass.loft(circle(p, 0.009, 5), circle(head[i], 0.007, 5), 0.64, 3.59, t.patina);
+  });
+}
+
+// West Tazewell, looking at the three arches. The twin iron covers
+// share a rectangular frame in the brick. Keep the plate flush and
+// the lamp shoe entirely in the granite strip outside the through walk.
+export function shopPaving(mass, { stations }) {
+  const { point } = edgeFrame(stations.at(-1)(0), stations.at(-2)(0));
+  const block = stonework(mass, point);
+  block(0.56, 1.08, 0.035, 0.514, 0, 0.115, t.precast, 0.015);
+  shopLamp(mass, point(0.82, 0.287));
+
+  block(3.36, 8.44, 0.34, 1.96, 0, 0.012, t.roofs[2], 0.008);
+  block(3.42, 8.38, 0.4, 1.9, 0.012, 0.016, t.tires);
+  for (let i = 0; i < 4; i++) {
+    const x = 3.42 + i * 1.24;
+    block(x + 0.008, x + 1.232, 0.414, 1.886, 0.016, 0.02, t.glass, 0.006);
+  }
+  for (const x of [4.04, 7.76]) {
+    const rim = r => circle(point(x, 1.15), r, 20);
+    mass.loft(rim(0.439), rim(0.426), 0.02, 0.023, t.roofs[1], { cap: true });
+    mass.loft(rim(0.398), rim(0.391), 0.023, 0.026, t.bronze, { cap: true });
+    for (const side of [-1, 1]) {
+      const u = x + side * 0.312;
+      block(u - 0.024, u + 0.024, 1.087, 1.213, 0.026, 0.028, t.tires);
+    }
+  }
+  // A smaller paired hatch sits just inside the alley apron.
+  block(-2.23, -1.39, 0.68, 1.92, 0, 0.014, t.bronze);
+  for (const x of [-2.18, -1.8]) {
+    block(x, x + 0.36, 0.73, 1.87, 0.014, 0.02, t.glass, 0.009);
+    block(x + 0.123, x + 0.237, 0.81, 0.85, 0.02, 0.023, t.tires);
+  }
 }
 
 // Project the centre of the Tazewell stair doors to the near edge
