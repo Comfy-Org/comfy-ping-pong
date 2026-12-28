@@ -157,6 +157,39 @@ test('chunk return hysteresis holds both approach boundaries without delaying fi
   }
 });
 
+test('distant chunks follow both hysteresis margins, cached movement and camera cuts', async () => {
+  const parent = new Group();
+  const chunks = new CityChunks(parent, [{
+    id: 'row', bounds, midAt: 10, farAt: 20, distantAt: 30, visibleWithin: 40,
+    hysteresis: 2, returnHysteresis: 3, load: async () => ({}),
+    build: () => ({ group: group('near'), mid: group('mid'), far: group('far'), distant: group('distant') }),
+  }]);
+  await chunks.preload();
+  for (const [x, name] of [[31, 'distant'], [27.1, 'distant'], [27, 'far'], [32, 'far'],
+    [32.1, 'distant'], [42, 'distant'], [42.1], [40, 'distant'], [0, 'near'], [15, 'mid'],
+    [39, 'distant'], [18, 'far'], [17, 'mid']]) {
+    chunks.update(at(x));
+    assert.deepEqual(visible(parent), name ? [name] : [], String(x));
+  }
+  assert.equal(chunks.get('row').distant.userData.cityChunkRole, 'detail');
+});
+
+test('the distant threshold follows far and a missing distant group falls back to far', async () => {
+  const parent = new Group();
+  const entry = {
+    id: 'row', bounds, farAt: 20, distantAt: 30, load: async () => ({}),
+    build: () => ({ group: group('near'), far: group('far') }),
+  };
+  for (const distantAt of [19, NaN, Infinity, null, '30']) {
+    assert.throws(() => new CityChunks(parent, [{ ...entry, distantAt }]), /Invalid city chunk/);
+  }
+  assert.throws(() => new CityChunks(parent, [{ ...entry, farAt: undefined }]), /Invalid city chunk/);
+  const chunks = new CityChunks(parent, [entry]);
+  await chunks.preload();
+  chunks.update(at(50));
+  assert.deepEqual(visible(parent), ['far']);
+});
+
 test('chunk margins use only adjacent thresholds, including a missing mid tier', () => {
   let midReads = 0, farReads = 0;
   const lod = {
@@ -171,6 +204,9 @@ test('chunk margins use only adjacent thresholds, including a missing mid tier',
   assert.equal(chunkTierMargin(9, 1, lod), 2);
   assert.equal(chunkTierMargin(21, 1, lod), 1);
   assert.equal(chunkTierMargin(19, 0, { ...lod, midAt: Infinity }), 3);
+  const four = { ...lod, distantAt: 30 };
+  assert.equal(chunkTierMargin(31, 2, four), 1);
+  assert.equal(chunkTierMargin(28, 3, four), 1);
 });
 
 test('far-only chunks validate the return margin and retain the pending tier through loading', async () => {
@@ -3014,10 +3050,11 @@ test('a range filter can exclude a single mesh in static and lazy tiers', async 
 });
 
 test('lazy chunks apply static ranges to the selected tier on camera cuts', async () => {
-  const near = new Mesh(wallRuns()), far = new Mesh(wallRuns());
+  const near = new Mesh(wallRuns()), far = new Mesh(wallRuns()), distant = new Mesh(wallRuns());
   const chunks = new CityChunks(new Group(), [{
-    id: 'district', bounds: { ...bounds, minX: 0, maxX: 11 }, farAt: 20, cullRanges: true,
-    load: async () => ({}), build: () => ({ group: new Group().add(near), far }),
+    id: 'district', bounds: { ...bounds, minX: 0, maxX: 11 }, farAt: 20, distantAt: 100,
+    cullRanges: true, rangeSize: () => 512,
+    load: async () => ({}), build: () => ({ group: new Group().add(near), far, distant }),
   }]);
   await chunks.preload();
   const view = new Box3(new Vector3(10, -1, -1), new Vector3(11, 1, 1));
@@ -3027,9 +3064,15 @@ test('lazy chunks apply static ranges to the selected tier on camera cuts', asyn
   chunks.update(at(80), view);
   assert.equal(far.visible, true);
   assert.equal(far.geometry.drawRange.count, 3);
+  assert.equal(distant.geometry.drawRange.count, Infinity);
+  chunks.update(at(120), view);
+  assert.equal(far.visible, false);
+  assert.equal(distant.visible, true);
+  assert.equal(distant.geometry.drawRange.count, 3);
   chunks.update(at(0), view.translate(new Vector3(-10, 0, 0)));
   assert.equal(near.geometry.drawRange.count, 512 * 3);
   assert.equal(far.visible, false);
+  assert.equal(distant.visible, false);
 });
 
 test('an empty leaf tier stays culled through hysteresis and reappears on a turn or reset', async () => {

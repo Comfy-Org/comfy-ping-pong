@@ -10,8 +10,8 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  *   const chunks = new CityChunks(parent, [{
  *     id: 'square', bounds: { minX: 0, maxX: 90, minZ: -50, maxZ: 10 },
  *     proxy: simpleBlock, load: () => import('./Square.js'),
- *     build: module => module.square(), // { group, mid?, far?, ...city data }
- *     loadWithin: 600, visibleWithin: 500, midAt: 100, farAt: 300, hysteresis: 10,
+ *     build: module => module.square(), // { group, mid?, far?, distant?, ...city data }
+ *     loadWithin: 600, visibleWithin: 500, midAt: 100, farAt: 300, distantAt: 420, hysteresis: 10,
  *   }]);
  *   await chunks.preload(start);   // also useful before a camera cut
  *   chunks.update(camera.position); // each frame
@@ -19,8 +19,10 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * Chunk distances use the closest point of the XZ rectangle. Allow time to load
  * before detail is needed. The proxy can extend beyond loadWithin. Defaults
  * are full detail, unlimited reach and 5 units of outward hysteresis.
+ * For a fourth tier, set a finite distantAt >= farAt and return a distant
+ * group. Missing groups fall back to the next finer detail available.
  * Optional returnHysteresis (default 0, at most the nearest tier distance)
- * holds a coarser chunk tier that many units inside midAt or farAt on approach.
+ * holds a coarser chunk tier that many units inside each threshold on approach.
  * It leaves first sight, loading, visibility and instanceLOD margins unchanged.
  * Loaded groups stay resident for backtracking. Keep collision data independent
  * of visibility. Supply minY/maxY too for optional camera + shadow frustum tests.
@@ -62,7 +64,8 @@ export class CityChunks {
   }
 
   _register({ id, bounds, proxy, load, build, cullInstances, instanceLOD, cullRanges, rangeSize, rangePadding = 0, cameraOnly = false,
-    loadWithin = Infinity, visibleWithin = Infinity, midAt = Infinity, farAt = Infinity, hysteresis = 5, returnHysteresis = 0 }, measuredBox) {
+    loadWithin = Infinity, visibleWithin = Infinity, midAt = Infinity, farAt = Infinity, distantAt,
+    hysteresis = 5, returnHysteresis = 0 }, measuredBox) {
     const { minX, maxX, minZ, maxZ, minY, maxY } = bounds;
     const height = minY != null || maxY != null;
     if (!id || this.chunks.has(id) || ![minX, maxX, minZ, maxZ].every(Number.isFinite) ||
@@ -70,7 +73,8 @@ export class CityChunks {
         !Number.isFinite(rangePadding) || rangePadding < 0 ||
         !Number.isFinite(returnHysteresis) || returnHysteresis < 0 || returnHysteresis > Math.min(midAt, farAt) ||
         ![loadWithin, visibleWithin, midAt, farAt, hysteresis].every(n => n >= 0) ||
-        (midAt !== Infinity && midAt > farAt)) {
+        (midAt !== Infinity && midAt > farAt) ||
+        (distantAt !== undefined && (!Number.isFinite(distantAt) || !Number.isFinite(farAt) || distantAt < farAt))) {
       throw new Error(`Invalid city chunk: ${id}`);
     }
     if (typeof rangeSize !== 'function') checkRangeSize(rangeSize);
@@ -85,8 +89,8 @@ export class CityChunks {
     // Static batches already own a world-space box. Only manifest bounds need converting.
     const box = measuredBox ?? (height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ)));
     const tiered = midAt !== Infinity || farAt !== Infinity;
-    this.chunks.set(id, { id, bounds, proxy, load, build, box, cameraOnly, loadWithin, visibleWithin, midAt, farAt, hysteresis,
-      returnHysteresis, tiered,
+    this.chunks.set(id, { id, bounds, proxy, load, build, box, cameraOnly, loadWithin, visibleWithin,
+      midAt, farAt, distantAt, hysteresis, returnHysteresis, tiered,
       anchor: tiered || visibleWithin !== Infinity ? { x: 0, z: 0, margin: 0, distance: 0 } : null,
       instanceLOD, perPass: cullInstances === 'perPass', instances: cullInstances || instanceLOD ? new Map() : null,
       ranges: cullRanges ? new Map() : null, rangeSize, rangePadding, compact: cullRanges === 'compact',
@@ -173,13 +177,15 @@ export class CityChunks {
     if (c.result) return;
     const result = c.build(module);
     const { group, mid, far } = result;
+    const distant = c.distantAt === undefined ? undefined : result.distant;
     if (!group) throw new Error(`Missing group for city chunk: ${c.id}`);
     // Only a size callback needs all tiers together for validation before attachment.
     const sizes = c.ranges && typeof c.rangeSize === 'function'
-      ? batchSizes([group, mid, far], c.rangeFilter, c.rangeSize) : c.rangeSize;
+      ? batchSizes([group, mid, far, distant], c.rangeFilter, c.rangeSize) : c.rangeSize;
     installTier(this, c, group, 'full', sizes);
     if (mid) installTier(this, c, mid, 'detail', sizes);
     if (far) installTier(this, c, far, 'detail', sizes);
+    if (distant) installTier(this, c, distant, 'detail', sizes);
     if (c.ranges?.size === 0) c.ranges = null;
     c.result = result;
     // Builders can close over large, temporary geometry batches.
@@ -391,7 +397,7 @@ function request(c) {
 function show(c) {
   const r = c.result;
   const next = !c.visible ? null : !r ? c.proxy :
-    (c.level === 2 && r.far) || (c.level >= 1 && r.mid) || r.group;
+    (c.level === 3 && r.distant) || (c.level >= 2 && r.far) || (c.level >= 1 && r.mid) || r.group;
   if (next === c.shown) return;
   // An empty draw window may already have hidden the outgoing tier.
   if (c.shown?.visible) c.shown.visible = false;
