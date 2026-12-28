@@ -1,3 +1,5 @@
+import { monticelloArcade } from './MonticelloArcade.js';
+import { virginiaCorner } from './GranbyVirginia.js';
 import { savoyBlock } from './GranbySavoy.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, lights, sash } from './StreetFront.js';
@@ -193,7 +195,7 @@ function granbyTower(mass, glass, decks, formwork, { ring, top }) {
 // wings. The street elevations have a taller first storey than the courts.
 const row = new Map([
   // upper storeys, brick, bay counts on public faces
-  [613609601, [6, masonry[1], { 4: 9, 5: 6, 9: 6, 13: 6 }]],
+  [613609601, [6, masonry[1], { 9: 6, 13: 6 }]],
   [613609604, [7, masonry[0], { 0: 9 }]],
 ]);
 
@@ -253,14 +255,16 @@ function historicFront(mass, glass, formwork, f, bays, base, top, floors, arches
 function historicBlock(mass, bricks, glass, decks, formwork, { ring, id, top }) {
   const [floors, tone, fronts] = row.get(id);
   const arches = id === 613609601;
+  if (arches) ring = virginiaCorner(mass, bricks, glass, decks, formwork, ring, top);
   const base = arches ? 5.6 : floors === 2 ? 4.1 : 4.8;
   mass.block(ring, { top, tone, roof: roofs[1], edges: false });
   roofSheets(decks, ring, top + 0.02, 0);
   around(mass, ring, (f, i) => {
     const { length: w, point, band } = f;
+    if (arches && (i === 4 || i === 5)) return;
     brickFace(bricks, point(0), point(w), top, tone, fronts[i] ? base : 0);
     if (fronts[i]) {
-      historicFront(mass, glass, formwork, f, fronts[i], base, top, floors, arches && i !== 5);
+      historicFront(mass, glass, formwork, f, fronts[i], base, top, floors, arches);
       return;
     }
     band(0, w, top - 0.18, top + 0.21, 0.12, cornice, -0.24);
@@ -275,9 +279,8 @@ function historicBlock(mass, bricks, glass, decks, formwork, { ring, id, top }) 
     }
   });
   // Stair heads behind the street cornices, clear of each open court.
-  if (floors > 2) {
-    const e = arches ? 5 : 0;
-    const f = face(mass, ring[e], ring[e + 1]);
+  if (!arches) {
+    const f = face(mass, ring[0], ring[1]);
     mass.block(f.rect(3, 9, -3, -7), { base: top, top: top + 2.63, tone: cornice, roof: roofs[1] });
     mass.block(f.rect(2.8, 9.2, -2.8, -7.2), { base: top + 2.63, top: top + 2.97, tone: lintel });
   }
@@ -285,17 +288,16 @@ function historicBlock(mass, bricks, glass, decks, formwork, { ring, id, top }) 
 
 // The lower commercial ranges east of the tower. Turn the brick piers
 // down the side streets and step the roof back behind the corner parapets.
-function plumeRange(mass, bricks, glass, decks, { ring, id, top }) {
-  const west = id === 407403026;
-  const tone = west ? masonry[3] : masonry[0];
+function plumeRange(mass, bricks, glass, decks, { ring, top }) {
+  const tone = masonry[0];
   mass.block(ring, { top, tone, roof: roofs[1], edges: false });
   roofSheets(decks, ring, top + 0.02, 0);
   around(mass, ring, (f, i) => {
     const { length: w, band, point } = f;
-    if (i === (west ? 3 : 6)) return;
+    if (i === 6) return;
     brickFace(bricks, point(0), point(w), top, tone);
     const n = Math.max(1, Math.round(w / 5.4)), pitch = w / n;
-    const street = west ? i === 0 || i === 2 : i === 5 || i === 8;
+    const street = i === 5 || i === 8;
     for (let j = 0; j < n; j++) {
       const a = j * pitch, b = a + pitch;
       const end = j === 0 || j === n - 1;
@@ -317,7 +319,7 @@ function plumeRange(mass, bricks, glass, decks, { ring, id, top }) {
     }
     band(0, w, 3.98, 4.36, 0.36, precast);
   });
-  const f = face(mass, ring[west ? 2 : 8], ring[west ? 3 : 9]);
+  const f = face(mass, ring[8], ring[9]);
   mass.block(f.rect(7, 24, -6, -16), { base: top, top: top + 2.64, tone: cornice, roof: roofs[1] });
   mass.block(f.rect(6.8, 24.2, -5.8, -16.2), { base: top + 2.64, top: top + 2.9, tone: slate });
 }
@@ -380,7 +382,8 @@ export function cityHallApproach(mass, b, bricks, glass, decks, formwork) {
   else if (b.id === 407401699) atlanticCorner(mass, bricks, glass, decks, b);
   else if (b.id === 613609605 || b.id === 613609606) savoyBlock(mass, bricks, glass, decks, b);
   else if (row.has(b.id)) historicBlock(mass, bricks, glass, decks, formwork, b);
-  else if (b.id === 407403026 || b.id === 1417436128) plumeRange(mass, bricks, glass, decks, b);
+  else if (b.id === 407403026) monticelloArcade(mass, bricks, glass, decks, formwork, b);
+  else if (b.id === 1417436128) plumeRange(mass, bricks, glass, decks, b);
   else return false;
   return true;
 }

@@ -53,14 +53,14 @@ function curtain(glass, f, base, top, rows, columns) {
 function offices(glass, stone, f, base, top, floors, bays) {
   const { length: w, band, panel, point } = f;
   const pier = 1.04, pitch = (w - pier) / bays, dy = (top - base) / floors;
-  // A darker stone base spans four pairs of floors. Wrap the outside
+  // A darker stone base spans three pairs of floors. Wrap the outside
   // corners with solid quoins so there is no notch between elevations.
-  const split = floors > 8 ? base + 8 * dy : base;
+  const split = floors > 8 ? base + 6 * dy : base;
   for (let j = 0; j <= bays; j++) {
     const x = j * pitch;
     const left = j === 0 ? -0.64 : x, right = j === bays ? w + 0.64 : x + pier;
     band(left, right, base, top, 0.65, precast, -0.08);
-    for (const [lo, hi, tint] of [[base, split, silver], [split, top, FRONTAGE.exchangeStone]]) {
+    for (const [lo, hi, tint] of [[base, split, FRONTAGE.paint[5]], [split, top, lintel]]) {
       if (hi > lo) brickFace(stone, point(left, 0.65), point(right, 0.65), hi,
         tint, lo, { scale: 2.5, rise: lo, offset: left });
     }
@@ -75,12 +75,14 @@ function offices(glass, stone, f, base, top, floors, bays) {
       // in stone, graded blue glass fills the paired punched openings.
       const low = head <= split + 0.01;
       const foot = low ? windows[2] : officeGlass[seed % 2];
-      const tint = low ? windows[3] : seed % 5 ? sky : officeGlass[2];
-      const transom = end - (paired ? 0.62 : 0);
+      const tint = low ? sky : seed % 5 ? FRONTAGE.wilsonBlue : sky;
+      const single = !upper && !paired;
+      const transom = end - (single ? 1.05 : paired ? 0.72 : 0);
       pane(glass, f, a, b, sill, transom, foot, tint, 0.09);
-      if (paired) {
-        panel(a, b, end, head + 0.41, bronze, 0.19, FRONTAGE.hotelGlass[0]);
-        pane(glass, f, a, b, transom, end, low ? cornice : FRONTAGE.hotelGlass[1], precast, 0.11);
+      if (!upper) {
+        if (paired) panel(a, b, end, head + 0.41, bronze, 0.19, FRONTAGE.hotelGlass[0]);
+        pane(glass, f, a, b, transom, end, low ? cornice : shop, precast, 0.11);
+        if (single) panel(a, b, end - 0.55, end - 0.47, slate, 0.23);
         panel(a, b, transom - 0.06, transom + 0.06, slate, 0.24);
       }
       for (const t of [1 / 3, 2 / 3]) {
@@ -93,7 +95,7 @@ function offices(glass, stone, f, base, top, floors, bays) {
   // piers. Leave one single row of windows below the roof lantern.
   for (let j = 0; j <= floors; j += 2) {
     const y = base + dy * j;
-    const tint = y < split ? silver : FRONTAGE.exchangeStone;
+    const tint = y < split ? FRONTAGE.paint[5] : lintel;
     band(-0.71, w + 0.71, y - 0.51, y + 0.76, 0.72, precast, -0.1);
     brickFace(stone, point(-0.71, 0.72), point(w + 0.71, 0.72), y + 0.76,
       tint, y - 0.51, { scale: 2.5, rise: y - 0.51, offset: -0.71 });
@@ -346,6 +348,39 @@ function garage(f, pitch) {
   }
 }
 
+// The pavilion aisle meets the east return below the two stone
+// frames. Set the doors deeper than the flanking windows and bridge
+// the recess with the same dark transom as the glass joint above.
+function pavilionFront(mass, glass, stone, wall) {
+  const { point, length, band } = wall;
+  const centre = (144 - point(0)[1]) * length / (point(length)[1] - point(0)[1]);
+  const joint = centre - 2.1, end = centre + 2.1;
+  for (const [l, r, count] of [[length * 0.41, joint, 1], [joint, end, 1], [end, length, 3]]) {
+    const door = l === joint;
+    const pitch = (r - l) / count;
+    for (let j = 0; j < count; j++) {
+      const a = l + pitch * j, b = a + pitch;
+      const depth = door ? -1.64 : -0.67, pier = door ? 0.29 : 0.46;
+      const sill = door ? 0.05 : 0.57, head = door ? 4.96 : 4.38;
+      for (const x of [a, b - pier]) {
+        band(x, x + pier, 0, head, 0, precast, -2.07);
+        band(x, x + pier, 0, 0.45, 0.06, slate, -0.12);
+        brickFace(stone, point(x), point(x + pier), head, lintel, 0.45, { scale: 4, offset: x });
+      }
+      const left = a + pier, right = b - pier;
+      band(left, right, 0, sill, 0, door ? slate : cornice, -2.07);
+      band(a, b, head, arcade, 0, door ? slate : precast, -2.07);
+      if (!door) brickFace(stone, point(a), point(b), arcade, lintel, head, { scale: 4, offset: a });
+      const inset = face(mass, point(left, depth), point(right, depth));
+      curtain(glass, inset, sill, head, door ? 2 : 1, door ? 4 : 3);
+      if (door) {
+        band(a, b, 3.55, 3.78, 1.61, bronze, depth);
+        band(a, b, 3.78, 3.86, 1.69, silver, depth);
+      } else band(left, right, 3.34, 3.45, depth + 0.24, slate, depth);
+    }
+  }
+}
+
 function serviceWall(service) {
   // Break the bare return facing the festival lawn into three deep
   // screened bays. All the recesses stay inside the original wall.
@@ -425,15 +460,15 @@ function blueWall(glass, f, base, top, rows) {
 // The station side steps back by two structural bays at each end.
 // The glass returns face the resulting terraces. Keep the slab noses
 // and the deep fins on the same grid all the way around both corners.
-function upperGlass(glass, f, base, top) {
+function upperGlass(glass, f, base, top, floors) {
   const { length: w, band, panel } = f;
-  const bays = Math.round(w / 1.62), pitch = w / bays, rise = (top - base) / 6;
+  const bays = Math.round(w / 1.62), pitch = w / bays, rise = (top - base) / floors;
   for (let i = 0; i < bays; i++) {
     const a = i * pitch, b = a + pitch;
-    for (let j = 0; j < 6; j++) {
+    for (let j = 0; j < floors; j++) {
       const y = base + j * rise;
       const tint = (i + 3 * j) % 7 ? officeGlass[1] : officeGlass[3];
-      pane(glass, f, a, b, y + 0.12, y + rise - 0.78, tint, sky, 0.09);
+      pane(glass, f, a, b, y + 0.12, y + rise - 0.78, tint, FRONTAGE.wilsonBlue, 0.09);
       pane(glass, f, a, b, y + rise - 0.75, y + rise - 0.08, windows[2], officeGlass[0], 0.09);
     }
     const depth = i % 3 ? 0.21 : 0.51;
@@ -441,7 +476,7 @@ function upperGlass(glass, f, base, top) {
     panel(a - 0.052, a + 0.052, base, top, i % 3 ? windows[3] : silver, depth + 0.008);
   }
   band(w - 0.1, w + 0.1, base, top, 0.25, silver, -0.1);
-  for (let j = 1; j < 6; j++) {
+  for (let j = 1; j < floors; j++) {
     const y = base + rise * j;
     band(0, w, y - 0.09, y + 0.13, 0.31, slate);
     panel(0, w, y + 0.04, y + 0.13, silver, 0.32);
@@ -467,41 +502,62 @@ function balcony(mass, decks, ring, base, end) {
   });
 }
 
-// Square the roof to its own skewed walls. The lower lantern has
-// shallow returns to keep the curtain wall continuous below the eave.
+// The two high lanterns have open end bays. Turn the glass in at
+// each corner, leaving the steel frame standing clear under the eave.
+// The lower, terrace-facing lantern has a continuous perimeter.
 function lantern(mass, glass, decks, ring, base, top) {
-  const length = edgeFrame(ring[0], ring[1]).length;
-  const depth = edgeFrame(ring[1], ring[2]).length;
-  const outline = d => ring.map(([x, z], i) => {
-    const a = ring[i % 2 ? i - 1 : i + 1], b = ring[3 - i];
-    return [x + d * ((x - a[0]) / length + (x - b[0]) / depth),
-      z + d * ((z - a[1]) / length + (z - b[1]) / depth)];
-  });
-  const tall = top - base > 6, eave = tall ? 2.12 : 1.82;
-  const roof = outline(eave), screen = outline(tall ? -0.46 : -0.16);
-  mass.block(screen, { base, top: top - 0.59, tone: slate, edges: false });
+  const tall = top - base > 6;
+  const edges = ring.map((a, i) => edgeFrame(a, ring[(i + 1) % 4]));
+  const corner = (i, along, across) => {
+    const [x, z] = edges[i].point(along);
+    const previous = edges[(i + 3) % 4];
+    const [a, b] = previous.point(previous.length - across);
+    return [x + a - ring[i][0], z + b - ring[i][1]];
+  };
+  const outline = d => ring.map((_, i) => corner(i, -d, -d));
+  const cut = 1.62;
+  const screen = tall ? ring.flatMap((_, i) => [
+    corner(i, 0, cut), corner(i, cut, cut), corner(i, cut, 0),
+  ]) : ring;
+  const soffit = top - 0.62;
+  mass.block(screen, { base, top: soffit, tone: slate, edges: false });
   around(mass, screen, f => {
     const { length: w, band, panel } = f;
-    const count = Math.round(w / 1.61);
-    const rail = top - (tall ? 2.46 : 1.44);
+    const count = Math.max(1, Math.round(w / 1.58));
+    const rail = soffit - (tall ? 1.46 : 0.91);
     for (let i = 0; i < count; i++) {
       const x = w * i / count, r = w * (i + 1) / count;
-      pane(glass, f, x, r, base, rail, officeGlass[0], i % 4 ? officeGlass[2] : sky);
-      pane(glass, f, x, r, rail, top - 0.59, windows[2], officeGlass[1]);
-      const out = tall ? 0.56 : 0.22;
-      band(x - 0.06, x + 0.06, base, top - 0.59, out, slate);
-      panel(x - 0.04, x + 0.04, base, top - 0.59, silver, out + 0.012);
+      pane(glass, f, x, r, base, rail, i % 3 ? FRONTAGE.wilsonBlue : silver, officeGlass[1]);
+      pane(glass, f, x, r, rail, soffit, officeGlass[1], windows[2]);
+      band(x - 0.05, x + 0.05, base, soffit, 0.22, slate);
+      panel(x - 0.04, x + 0.04, base, soffit, silver, 0.23);
     }
     band(0, w, rail - 0.06, rail + 0.065, 0.13, slate);
-    if (tall) band(0, w, base + 0.31, base + 0.44, 0.19, silver);
+    if (tall) {
+      band(0, w, base + 1.51, base + 1.62, 0.14, slate);
+      band(0, w, rail + 0.53, rail + 0.62, 0.14, slate);
+    }
   });
-  mass.loft(outline(0.63), roof, top - 0.61, top - 0.19, cornice, { soffit: true });
-  mass.block(roof, { base: top - 0.19, top, tone: lintel, roof: slate, edges: false });
-  // White membrane inside a continuous recessed drainage channel.
-  const field = outline(eave - 1.28);
-  roofSheets(decks, field, top + 0.037, 0, 2.65);
-  around(mass, roof, ({ length: w, band }) => {
-    band(0, w, top, top + 0.15, 0, precast, -0.34);
+  if (tall) {
+    for (const { point, length } of edges) {
+      const f = face(mass, point(0), point(length));
+      f.band(-0.13, 0.13, base, soffit, 0.13, silver, -0.13);
+      for (const t of [0, length - cut]) {
+        for (const y of [base + 1.51, soffit - 1.46, soffit - 0.93]) {
+          f.band(t, t + cut, y, y + 0.12, 0.075, slate, -0.075);
+        }
+      }
+    }
+  }
+  // Taper the dark underside out to a thin folded metal edge. The
+  // white roof field stops inside the recessed drainage channel.
+  const eave = tall ? 1.94 : 1.52;
+  mass.block(outline(0.32), { base: soffit, top: top - 0.46, tone: silver, soffit: true, edges: false });
+  mass.loft(outline(0.38), outline(eave), top - 0.46, top - 0.14, bronze, { soffit: true });
+  mass.block(outline(eave), { base: top - 0.14, top, tone: cornice, roof: slate, edges: false });
+  roofSheets(decks, outline(eave - 1.12), top + 0.037, 0, 2.65);
+  around(mass, outline(eave), ({ length: w, band }) => {
+    band(0, w, top, top + 0.11, 0, silver, -0.28);
   });
 }
 
@@ -513,7 +569,7 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
   const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
   const at = (u, v) => mix(mix(nw, ne, u), mix(sw, se, u), v);
   const plan = (l, t, r, b) => [at(l, t), at(r, t), at(r, b), at(l, b)];
-  const slot = 0.075;
+  const slot = 0.026;
   const south = (l, r, v) => face(mass, at(r, v), at(l, v));
   const front = (l, r) => face(mass, at(l, 0), at(r, 0));
   const side = (l, r, u = 0) => face(mass, at(u, l), at(u, r));
@@ -524,17 +580,17 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
   const split = east + (1 - east) * pitch * 4 / wing.length;
   const serviceFront = front(split, 1);
   const deep = split + 2 * pitch * (1 - east) / wing.length;
-  mass.block([at(0.027, 0.053), at(deep, 0.053), at(deep, 0.41), at(1, 0.41),
-    at(1, 1), at(0.027, 1)], { top: arcade, tone: recess, edges: false });
+  mass.block([at(0.027, 0.053), at(deep, 0.053), at(deep, 0.41), at(0.974, 0.41),
+    at(0.974, 1), at(0.027, 1)], { top: arcade, tone: recess, edges: false });
   colonnade(glass, stone, front(0, west), 4);
   lobby(glass, front(west, east));
   colonnade(glass, stone, front(east, split), 4);
   garage(serviceFront, pitch);
   avenueArcade(mass, stone, glass, side(1, 0));
   serviceWall(face(mass, ne, at(1, 0.41)));
-  for (const wall of [face(mass, at(1, 0.41), se), face(mass, se, sw)]) {
-    curtain(glass, wall, 0, arcade, 1, Math.round(wall.length / 1.7));
-  }
+  pavilionFront(mass, glass, stone, face(mass, ne, se));
+  const rear = face(mass, se, sw);
+  curtain(glass, rear, 0, arcade, 1, Math.round(rear.length / 1.7));
 
   const head = top - 8.95;
   const storey = (head - arcade) / 17;
@@ -543,51 +599,40 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
   // Offset the glass crown behind the end bays. The stone return,
   // screen and its recessed roof must meet on the same grid line.
   const setback = 0.20, far = 0.807;
-  // The long wing steps down one storey across the glazed joint.
-  // Keep the floors aligned up to the base of the lower lantern.
+  // Both stone frames end on the same single row of windows.
+  // Run the narrow glass joint up to the saddle between the roofs.
   function frontWing(l, r, bays) {
-    const crown = l === 0 ? head : shoulder;
-    const floors = l === 0 ? 17 : 16;
     const outline = plan(l, 0, r, seam);
-    mass.block(outline, { base: arcade, top: crown, tone: slate, roof: roofs[0], soffit: true, edges: false });
+    mass.block(outline, { base: arcade, top: head, tone: slate, roof: roofs[0], soffit: true, edges: false });
     around(mass, outline, (f, i) => {
       if (i === (l === 0 ? 1 : 3)) {
         // The inner walls disappear into the link. Only the stone
         // returns flanking the deep glass slot are exposed.
         const reveal = l === 0 ? side(0, slot, west) : side(slot, 0, east);
-        reveal.band(0, reveal.length, arcade, crown, 0.13, slate, -0.33);
+        reveal.band(0, reveal.length, arcade, head, 0.13, slate, -0.33);
         const end = l === 0 ? 0 : reveal.length - 0.84;
-        reveal.band(end, end + 0.84, arcade, crown, 0.19, precast, -0.13);
+        reveal.band(end, end + 0.84, arcade, head, 0.19, precast, -0.13);
         return;
       }
       if (i === 2) {
         // The rear penthouse stops short of both end walls.
         const reveal = l === 0 ? setback : 1 - far;
         const start = l === 0 ? reveal : 1;
-        offices(glass, stone, south(start - reveal, start, seam), terrace, shoulder, 5, 3);
+        offices(glass, stone, south(start - reveal, start, seam), terrace, head, 6, 3);
         return;
       }
-      offices(glass, stone, f, arcade, crown, floors, i === 0 ? bays : 4);
+      offices(glass, stone, f, arcade, head, 17, i === 0 ? bays : 4);
     });
-    // Pull the long roof back from the joint, leaving a shoulder
-    // beside the taller corner pavilion and a clear view up the slot.
-    const inset = l === 0 ? 0.01 : 0.021;
-    lantern(mass, glass, decks, plan(l + inset, 0.018, r - inset, seam - 0.034),
-      crown, crown + (top - head));
+    lantern(mass, glass, decks, plan(l + 0.004, 0.007, r - 0.004, seam - 0.019), head, top);
   }
   frontWing(0, west, 4);
   frontWing(east, 1, 8);
   const link = plan(west, slot, east, seam);
-  mass.block(link, { base: arcade, top: shoulder, tone: slate, roof: roofs[1] });
+  mass.block(link, { base: arcade, top: head, tone: slate, roof: roofs[1] });
   const spine = face(mass, link[0], link[1]);
-  blueWall(glass, spine, arcade, shoulder, 16);
-  spine.band(0, spine.length, shoulder - 0.36, shoulder + 0.12, 0.47, silver, -0.41);
-  roofSheets(decks, link, shoulder + 0.04, 0);
-  // Close the exposed cheek above the lower roof and return the
-  // curtain wall against the back of the recessed entrance.
-  const cheek = side(slot, seam, west);
-  curtain(glass, cheek, shoulder, head, 1, 10);
-  cheek.band(0, cheek.length, head - 0.51, head + 0.54, 0.24, lintel, -0.24);
+  blueWall(glass, spine, arcade, head, 17);
+  spine.band(0, spine.length, head - 0.36, head + 0.12, 0.47, silver, -0.41);
+  roofSheets(decks, link, head + 0.04, 0);
 
   // The station elevation has two narrow end towers and a longer
   // eight-bay centre. Recess the blue links behind all three volumes.
@@ -645,13 +690,10 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
   mass.block(upper, { base: terrace, top: shoulder, tone: slate, edges: false });
   around(mass, upper, (f, i) => {
     if (!i) return;
-    upperGlass(glass, f, terrace, shoulder);
+    upperGlass(glass, f, terrace, shoulder, 5);
     f.band(0, f.length, terrace, terrace + 0.32, 0.48, slate, -0.18);
     f.band(0, f.length, terrace + 0.32, terrace + 0.43, 0.51, silver, -0.18);
   });
   roofSheets(decks, upper, shoulder + 0.04, 0);
   lantern(mass, glass, decks, plan(setback + 0.003, seam + 0.046, far - 0.003, 0.979), shoulder, head + 0.44);
-  // Only the taller pavilion rises above the rear lantern's sill.
-  const wall = south(0, setback + 0.003, seam);
-  curtain(glass, wall, shoulder + 0.54, head, 1, Math.round(wall.length / 1.67));
 }

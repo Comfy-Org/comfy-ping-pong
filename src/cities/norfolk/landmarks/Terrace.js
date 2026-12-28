@@ -4,6 +4,7 @@ import { plan } from '../plan.js';
 import { edgeFrame } from './Frontage.js';
 import { Flat } from '../geometry.js';
 import { COPING_DEPTH, poolCoping } from './PlazaStone.js';
+import { exhibition, cornerStair, garageStair } from './ExhibitionCanopy.js';
 import { Parts } from './parts.js';
 import { plazaGrate, seatSlats } from './PlazaFittings.js';
 import { tuft } from '../props/MonticelloPlanters.js';
@@ -156,9 +157,9 @@ const apronRadius = 2.26;
 
 // Two sawn stones per face. The eight mitres continue through the
 // clay to the round planter foot. Keep the original octagon footprint.
-export function grovePaving({ brick, slabs, seams }, shadows, x, z) {
+function grovePaving({ brick, slabs, seams }, shadows, x, z, turn) {
   const point = (i, r) => {
-    const a = (i + 0.5) * Math.PI / 4;
+    const a = turn + (i + 0.5) * Math.PI / 4;
     return [x + r * Math.cos(a), z + r * Math.sin(a)];
   };
   const ring = r => Array.from({ length: 8 }, (_, i) => point(i, r));
@@ -175,35 +176,66 @@ export function grovePaving({ brick, slabs, seams }, shadows, x, z) {
   shadows.disc(x, 0, z, 1.63, 1.76, 0.43, 20);
 }
 
-// Stitch the flat sides of neighbouring octagons together in clay.
-// Stop at missing wells so the diagonal edge and open aisles survive.
-export function groveCourses({ brick, seams }, wells) {
+// The aerial shows two rows parallel to the exhibition wall, with short
+// returns at the ends. Use the stair centres as the two missing bays.
+// All distances in this frame are measured inwards from the parapet.
+export function exhibitionGrove(paving, shadows, arena, planter) {
+  const { point, stairs: [north, south], landing } = exhibition;
+  const { brick, slabs, seams } = paving;
+  const pitch = (south.t - north.t) / 4;
+  const [x, z] = point(0), [u, v] = point(1);
+  const turn = Math.atan2(v - z, u - x);
   const inset = apronRadius * Math.cos(Math.PI / 8);
-  for (const [x, z] of wells) {
-    for (const [dx, dz, pitch] of [[1, 0, 8], [0, 1, 9]]) {
-      if (!wells.some(([u, v]) => u === x + pitch * dx && v === z + pitch * dz)) continue;
-      const at = (t, d) => [x + dx * t - dz * d, z + dz * t + dx * d];
-      brick.ribbon([at(inset, 0), at(pitch - inset, 0)], 0.46, false);
-      for (const d of [-0.23, 0.23]) {
-        seams.ribbon([at(inset, d), at(pitch - inset, d)], 0.018, false);
+  // A clay course joins adjacent octagons, stopping at each aisle.
+  const row = (depth, first, last) => {
+    for (let i = first; i <= last; i++) {
+      const t = north.t + i * pitch;
+      const [px, pz] = point(t, -depth);
+      grovePaving(paving, shadows, px, pz, turn);
+      planter(px, pz, depth === 7.5);
+      if (i === first) continue;
+      const tie = d => [point(t - pitch + inset, d - depth), point(t - inset, d - depth)];
+      brick.ribbon(tie(0), 0.46, false);
+      for (const d of [-0.23, 0.23]) seams.ribbon(tie(d), 0.018, false);
+    }
+  };
+  for (const depth of [7.5, 22.6]) {
+    row(depth, -5, -1);
+    row(depth, 1, 3);
+    row(depth, 5, 9);
+  }
+  row(31.3, -5, -3);
+  row(31.3, 7, 9);
+
+  if (!arena) return;
+  // Follow the four pale expansion courses into the arena ring. The
+  // end courses dogleg behind the last well to meet the ring radially.
+  const { centre, reach } = arena;
+  const radius = reach + 2.42;
+  const centreT = exhibition.along([centre.x, centre.z]);
+  const [cx, cz] = point(centreT);
+  const depth = Math.hypot(cx - centre.x, cz - centre.z);
+  const straight = t => {
+    const end = depth - Math.sqrt(radius ** 2 - (t - centreT) ** 2);
+    return [point(t, -landing - 0.42), point(t, -end)];
+  };
+  const dogleg = t => {
+    const [a, b] = point(t, -36);
+    const dx = a - centre.x, dz = b - centre.z;
+    const k = radius / Math.hypot(dx, dz);
+    return [point(t, -0.1), [a, b], [centre.x + dx * k, centre.z + dz * k]];
+  };
+  for (const line of [dogleg(cornerStair.t + 2.1), straight(north.t), straight(south.t), dogleg(garageStair.t - 1.25)]) {
+    brick.ribbon(line, 0.86, false);
+    slabs.ribbon(line, 0.44, false);
+    for (let i = 1; i < line.length; i++) {
+      const { length, point: at } = edgeFrame(line[i - 1], line[i]);
+      const n = Math.round(length / 1.44);
+      for (let j = 1; j < n; j++) {
+        const d = length * j / n, half = j % 5 ? 0.22 : 0.43;
+        seams.ribbon([at(d, -half), at(d, half)], j % 5 ? 0.016 : 0.032, false);
       }
     }
-  }
-}
-
-// Centre the cross-aisle between the two inner rows. Start at the
-// outer arc of the arena band and divide each tree bay into six flags.
-export function groveAisle({ brick, slabs, seams }, centre, radius) {
-  const z = (-44 - 35) / 2;
-  const start = centre.x + Math.sqrt(radius * radius - (z - centre.z) ** 2);
-  const end = 93.1;
-  const line = [[start, z], [end, z]];
-  brick.ribbon(line, 0.76, false);
-  slabs.ribbon(line, 0.32, false);
-  for (let i = 0; i < 28; i++) {
-    const x = 56 + i * 8 / 6;
-    const half = i % 6 ? 0.16 : 0.38;
-    seams.ribbon([[x, z - half], [x, z + half]], i % 6 ? 0.016 : 0.032, false);
   }
 }
 

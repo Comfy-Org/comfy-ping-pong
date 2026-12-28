@@ -116,8 +116,8 @@ export function buildScopeArena(footprint, shadows) {
   // of the structural spring. The gutter projects beyond the beam.
   const intrados = 99.5 / 2;
   const beam = intrados + 4.5;
-  const seatR = beam - 0.45;
-  const lip = beam + 1.44;
+  const seatR = beam - 0.13;
+  const lip = beam + 1.62;
   const springR = beam - 0.86;
   const around = (r, a, y = 0) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   const step = Math.PI * 2 / BUTTRESSES;
@@ -162,7 +162,7 @@ export function buildScopeArena(footprint, shadows) {
   // Keep the whole bay clear, including the walk along the glass.
   const poolBay = BUTTRESSES / 4;
   const gallery = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES, { ...support.bearing, lip }, poolBay);
-  const panel = rimPanel(intrados, lip, SOFFIT, RIM_Y, step / 2);
+  const panel = rimPanel(intrados, beam, lip, SOFFIT, RIM_Y, step / 2);
   const lamp = new THREE.BoxGeometry(0.39, 0.095, 0.49).rotateX(-0.58);
   for (let i = 0; i < BUTTRESSES; i++) {
     const a = i * step;

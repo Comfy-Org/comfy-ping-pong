@@ -4,6 +4,7 @@ import { edgeFrame } from './landmarks/Frontage.js';
 import { face } from './landmarks/StreetFront.js';
 import { bar } from './landmarks/NorthTrim.js';
 import { FRONTAGE } from './materials.js';
+import { visitorId } from './landmarks/VisitorCentre.js';
 import { banks, panels } from './props/WalkRuns.js';
 
 // Parallel to the mapped diagonal walks. Measure across from the
@@ -112,7 +113,49 @@ function cityHall(roads, { grass, white, yellow }, kerbs, mass, roadway) {
   }
 }
 
-function bankStreet(roads, { borders, brick, white, yellow }, kerbs, mass) {
+// The two Bank crossings are separated by the visitor centre entrance.
+// Continue the through walk past the steps and fan the corner into the
+// narrow strip between the Plume wall and the tracks.
+function visitorWalk({ brick, borders, walks, landings, downtown }, mass, kerbs, roadway, lip) {
+  const { ring } = plan.buildings.find(b => b.id === visitorId);
+  const { point: at } = edgeFrame(ring[8], ring[7]);
+  const path = id => plan.paths.find(p => p.id === id).pts;
+  const side = path(611704392).slice(0, 6).reverse();
+  const arc = [lip(66.7), lip(69.7), [58.68, 701.7], [59.32, 702.74],
+    [60.23, 703.42], [61.18, 703.61], [62.28, 703.48]];
+  // Stop either side of the refuge walk. Splay the bonded edge to
+  // follow the bend in the north rail, leaving the crossing flush.
+  const plume = [[66.38, 702.35], [67.72, 702.03], [71.9, 700.62],
+    [78.36, 698.27], [86.07, 695.39], [92.52, 692.94], [99.04, 690.9], [106.17, 688.7]];
+  const edge = [...arc, ...plume];
+  kerbs.ribbon(edge, 0.61, false);
+  roadway.shape([...arc, [63.14, 706.46], [55.12, 710.06], [52.45, 700.59]]);
+  for (const line of [arc, plume]) banks(mass, borders, line, 0, [1]);
+  brick.shape([lip(5), lip(66.7), ...edge.slice(1), at(38.8, 1.2), ring[7],
+    ...ring.slice(8, 20), [48.2, 638.1]]);
+  // Close the bare service court behind the gallery and connect the
+  // existing diagonal walk to the brick on the Plume side.
+  brick.shape([...ring.slice(0, 8), at(39, 0), [143.7, 674.21], [128.84, 636.7],
+    [107.35, 644.48], [83.16, 655.03]]);
+  panels(downtown, side, 2.4);
+  walks.ribbon(side, 2.4, false);
+  const flags = (a, b, width, files) => {
+    const { point, length } = edgeFrame(a, b);
+    walks.ribbon([a, b], width, false);
+    landings.push({ at: point, length, width, files });
+  };
+  flags(at(-4.82, 21.845), at(0.54, 21.845), 6.79, 5);
+  flags(side.at(-1), at(0, -1.18), 2.04, 2);
+  for (let i = 1; i < plume.length; i++) {
+    const { point, length } = edgeFrame(plume[i - 1], plume[i]);
+    const width = i < 5 ? 1.86 : 1.52;
+    const inset = width / 2 + 0.37;
+    flags(point(0, inset), point(length, inset), width, 2);
+  }
+}
+
+function bankStreet(roads, avenues, kerbs, mass, roadway) {
+  const { borders, brick, white, yellow } = avenues;
   const { pts, width } = roads.find(r => r.id === 1493526844);
   const { point } = edgeFrame(pts[5], pts[2]);
   // Continue the low granite returns south from the Memorial court.
@@ -125,14 +168,14 @@ function bankStreet(roads, { borders, brick, white, yellow }, kerbs, mass) {
     for (let t = a + 1; t + 3 < b; t += 8) white.ribbon([point(t, 1.81), point(t + 3, 1.81)], 0.14, false);
   }
   brick.shape([[22.1, 638.2], point(3, -5), point(64, -5), [43, 697]]);
-  brick.shape([point(3, 5), [46.6, 637.4], [52.3, 671.5], [59.7, 694.5], point(64, 5)]);
+  visitorWalk(avenues, mass, kerbs, roadway, t => point(t, width / 2));
 }
 
 export function macArthurSquare(roads, avenues, kerbs, roadway, mass, colliders, canopy) {
   const { borders, brick, downtown, trees } = avenues;
   cityHall(roads, avenues, kerbs, mass, roadway);
   overhead(mass, colliders);
-  bankStreet(roads, avenues, kerbs, mass);
+  bankStreet(roads, avenues, kerbs, mass, roadway);
   // Cut the mapped lawns out of the paving, retaining the original
   // grass surface and the concrete walks which frame each triangle.
   const lawns = [1057382873, 1057382874].map(id => plan.areas.find(a => a.id === id).ring);

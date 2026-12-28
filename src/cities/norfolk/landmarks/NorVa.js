@@ -4,17 +4,28 @@ import { around, brickFace, canopy, face, lights } from './StreetFront.js';
 
 const { bronze, brick, masonry, slate, recess, roofs, silver, lintel, cornice, windows } = FRONTAGE;
 
+// The thresholds and the paving outside use the same four corners.
+export function theatrePortal({ length, point }) {
+  const x = length / 2;
+  return [point(x - 5.36), point(x - 5.12, -3.04), point(x + 5.12, -3.04), point(x + 5.36)];
+}
+
 // The entrance is cut into the building. Keep the sloping sides of
 // the portal behind the building line, under the splayed marquee.
 function entrance(mass, bricks, glass, f) {
   const { length: w, point, band, panel } = f;
   const x = w / 2;
-  const lobby = [point(x - 5), point(x - 4.34, -2.35), point(x + 4.34, -2.35), point(x + 5)];
-  mass.block([point(0), ...lobby, point(w), point(w, -6), point(0, -6)],
+  const lobby = theatrePortal(f);
+  const shop = t => [point(t - 1.48), point(t - 1.48, -0.58), point(t + 1.48, -0.58), point(t + 1.48)];
+  mass.block([point(0), ...shop(x - 10), ...lobby, ...shop(x + 10), point(w), point(w, -6), point(0, -6)],
     { top: 3.52, tone: bronze, edges: false });
   for (let i = 0; i < 3; i++) {
     const wall = face(mass, lobby[i], lobby[i + 1]);
-    const n = i === 1 ? 8 : 2;
+    if (i !== 1) {
+      brickFace(bricks, lobby[i], lobby[i + 1], 3.52, brick[2]);
+      continue;
+    }
+    const n = 8;
     const step = wall.length / n;
     for (let j = 0; j < n; j++) {
       const a = j * step + 0.05, b = (j + 1) * step - 0.05;
@@ -23,7 +34,6 @@ function entrance(mass, bricks, glass, f) {
     }
     wall.band(0, wall.length, 0, 0.21, 0.1, bronze);
     wall.band(0, wall.length, 2.44, 2.56, 0.13, bronze);
-    if (i !== 1) continue;
     for (let j = 1; j < n; j += 2) {
       const t = j * wall.length / n;
       wall.band(t - 0.08, t + 0.08, 0, 3.52, 0.17, bronze);
@@ -32,29 +42,32 @@ function entrance(mass, bricks, glass, f) {
   }
   // Carry the centre pier back to the door frame. Split the opening
   // inside the surveyed wall, clear of the public walk under the hood.
-  const pier = f.rect(x - 0.48, x + 0.48, -0.06, -2.34);
+  const pier = f.rect(x - 0.4, x + 0.4, -0.06, -2.96);
   mass.block(pier, { top: 3.35, tone: masonry[2], edges: false });
   around(mass, pier, (p, i) => {
-    if (i !== 2) brickFace(bricks, p.point(0), p.point(p.length), 3.35, brick[2], 0, { offset: i * 0.96 });
+    if (i !== 2) brickFace(bricks, p.point(0), p.point(p.length), 3.35, brick[2], 0, { offset: i * 0.8 });
   });
-  band(x - 5, x + 5, 3.26, 3.52, 0, bronze, -2.35);
+  band(x - 5.36, x + 5.36, 3.26, 3.52, 0, bronze, -3.04);
   for (const s of [-1, 1]) {
     const t = x + s * 10;
-    const a = s < 0 ? 0 : x + 5, b = s < 0 ? x - 5 : w;
-    brickFace(bricks, point(a), point(b), 3.52, brick[2]);
-    band(a, b, 0, 0.34, 0.1, masonry[2]);
-    lights(glass, f, t - 1.34, t + 1.34, 0.36, 3.16, 3, bronze);
-    canopy(mass, f, t - 1.63, t + 1.63, 3.22, 4.09, 1.17, slate);
-    for (let j = 1; j <= 10; j++) {
-      const y = j * 0.48;
-      panel(a, t - 1.34, y, y + 0.066, bronze, 0.035);
-      panel(t + 1.34, b, y, y + 0.066, bronze, 0.035);
-      if (y > 4.09) panel(t - 1.34, t + 1.34, y, y + 0.066, bronze, 0.035);
+    const start = s < 0 ? 0 : x + 5.36, end = s < 0 ? x - 5.36 : w;
+    const l = t - 1.48, r = t + 1.48;
+    for (const [a, b] of [[start, l], [r, end]]) {
+      brickFace(bricks, point(a), point(b), 3.52, brick[2], 0, { offset: a });
+      for (let j = 1; j <= 7; j++) {
+        const y = j * 0.48;
+        panel(a, b, y, y + 0.046, bronze, 0.035);
+      }
     }
+    band(start, end, 0, 0.32, 0.08, masonry[2], -0.58);
+    const shopfront = face(mass, point(l, -0.58), point(r, -0.58));
+    lights(glass, shopfront, 0, r - l, 0.32, 3.16, 3, bronze);
+    shopfront.band(0, r - l, 2.21, 2.32, 0.11, bronze);
+    canopy(mass, f, l - 0.23, r + 0.23, 3.22, 4.09, 1.17, slate);
   }
 
-  const hood = d => [point(x - 6.48 - d), point(x - 3.23 - d, 3.24 + d),
-    point(x + 3.23 + d, 3.24 + d), point(x + 6.48 + d)];
+  const hood = d => [point(x - 6.83 - d), point(x - 3.64 - d, 3.54 + d),
+    point(x + 3.64 + d, 3.54 + d), point(x + 6.83 + d)];
   mass.block(hood(0.14), { base: 3.32, top: 3.54, tone: slate, soffit: true });
   mass.block(hood(0), { base: 3.54, top: 5.03, tone: recess });
   mass.block(hood(0.23), { base: 5.03, top: 5.21, tone: slate, roof: roofs[1], soffit: true });
@@ -75,40 +88,58 @@ function entrance(mass, bricks, glass, f) {
   }
 }
 
-// Five blind panels, the middle one spanning the full portal. Build
-// the raised brickwork around the fields so it casts real shadows.
+// The brick end wall rises above the low auditorium roof. Recess the
+// five fields and the smaller panels over them into a common backing.
+// The brick bond runs through the pilasters and the stepped inner edges.
+const deck = 18.74, coping = 20.28;
 function facade(bricks, { length: w, point, band }) {
   const x = w / 2;
-  const pier = (a, b, low, high, depth) => {
-    band(a, b, low, high, depth, masonry[2]);
-    brickFace(bricks, point(a, depth), point(b, depth), high, brick[2], low, { offset: a, rise: low });
-  };
-  // Two tiers of blind recesses. Return the raised courses across
-  // the narrow panels at the same spring as the wide central field.
-  brickFace(bricks, point(0), point(w), 18.74, masonry[0], 3.52, { rise: 3.52 });
-  band(0, w, 5.12, 5.4, 0.35, masonry[2]);
-  for (const s of [-1, 1]) {
-    for (const [d, half] of [[4.62, 0.45], [7.8, 0.48], [x - 0.59, 0.59]]) {
-      const t = x + s * d;
-      pier(t - half, t + half, 5.4, 17.67, 0.34);
+  function course(l, r, low, high, depth) {
+    band(l, r, low, high, depth, masonry[2], -0.39);
+    brickFace(bricks, point(l, depth), point(r, depth), high, brick[2], low, { offset: l, rise: low });
+  }
+  // Shallow steps at the jambs, with a darker return inside each
+  // reveal and a continuous shadow under the projecting headers.
+  function field(l, r, low, high, slots) {
+    const step = 0.135;
+    for (const a of [l, r - step]) course(a, a + step, low, high, 0.01);
+    course(l + step, r - step, low, low + step, 0.01);
+    course(l + step, r - step, high - step, high, 0.01);
+    band(l, r, high - 0.205, high - step, 0.015, bronze, -0.39);
+    brickFace(bricks, point(l + step, -0.36), point(r - step, -0.36),
+      high - 0.205, masonry[2], low + step, { offset: l + step, rise: low + step });
+    // The lower wall rises in five rectangular tongues, three
+    // grouped over the marquee and one above each shop.
+    for (const centre of slots) {
+      const a = centre - 0.88, b = centre + 0.88;
+      course(a, b, low, 8.37, 0.135);
+      band(a - 0.09, b + 0.09, 8.37, 8.51, 0.24, masonry[2], -0.36);
+      course(a - 0.16, b + 0.16, 8.51, 8.74, 0.29);
     }
-    const a = x + 6.2 * s;
-    pier(a - 1.13, a + 1.13, 5.4, 6.42, 0.29);
-    band(a - 1.13, a + 1.13, 6.42, 6.52, 0.37, masonry[2]);
   }
-  for (const t of [-10.2, -3, 0, 3, 10.2]) {
-    const a = x + t;
-    for (const u of [a - 1.03, a + 1.03]) pier(u - 0.21, u + 0.21, 5.4, 8.42, 0.21);
-    band(a - 1.24, a + 1.24, 8.42, 8.58, 0.39, masonry[2]);
-    pier(a - 1.24, a + 1.24, 8.58, 8.82, 0.27);
+  course(0, w, 3.52, 5.06, 0);
+  course(0, w, 5.06, 5.57, 0.19);
+  band(0, w, 5.57, 5.72, 0.33, masonry[2], -0.39);
+  const bays = [
+    [0.93, 5.35, [3.14]], [6.12, 8.29, []],
+    [9.06, w - 9.06, [x - 2.78, x, x + 2.78]],
+    [w - 8.29, w - 6.12, []], [w - 5.35, w - 0.93, [w - 3.14]],
+  ];
+  let last = 0;
+  for (const [l, r, slots] of bays) {
+    course(last, l, 5.72, 18.65, 0.16);
+    const base = slots.length ? 5.72 : 6.59;
+    if (!slots.length) course(l, r, 5.72, base, 0.16);
+    field(l, r, base, 15.53, slots);
+    course(l, r, 15.53, 16.36, 0.16);
+    field(l, r, 16.36, 18.65, []);
+    last = r;
   }
-  for (const y of [14.68, 17.14]) {
-    pier(0, w, y, y + 0.59, 0.28);
-    band(0, w, y - 0.09, y, 0.35, masonry[2]);
-  }
-  band(0, w, 17.73, 17.96, 0.4, masonry[2]);
-  pier(0, w, 17.96, 18.74, 0.32);
-  band(-0.12, w + 0.12, 18.74, 18.91, 0.49, cornice, -0.45);
+  course(last, w, 5.72, 18.65, 0.16);
+  course(0, w, 18.65, 19.04, 0.21);
+  course(0, w, 19.04, 19.25, 0.36);
+  course(0, w, 19.25, coping, 0.12);
+  band(-0.08, w + 0.08, coping, coping + 0.16, 0.28, lintel, -0.56);
 }
 
 // The long auditorium wall is exposed across the loading alley.
@@ -170,14 +201,27 @@ export function norva(mass, bricks, { ring }, glass, decks) {
   const front = face(mass, ring[2], ring[3]);
   const { rect, length: w, point } = front;
   entrance(mass, bricks, glass, front);
-  const head = rect(0, w, 0, -6);
-  mass.block(head, { base: 3.52, top: 18.74, tone: brick[2], roof: roofs[1], soffit: true });
-  roofSheets(decks, head, 18.78, 0, 0.94);
+  const head = rect(0, w, -0.39, -6);
+  mass.block(head, { base: 3.52, top: deck, tone: bronze, roof: roofs[1], soffit: true });
+  roofSheets(decks, head, deck + 0.04, 0, 0.94);
+  // The street parapet turns the corners, stepping down to the roof
+  // on both sides. Leave the centre open behind the tall masonry face.
+  front.band(0, w, deck, coping, -0.36, masonry[2], -0.51);
   facade(bricks, front);
   around(mass, head, (f, i) => {
     if (!i) return;
-    brickFace(bricks, f.point(0), f.point(f.length), 18.74, masonry[2], i === 2 ? 13.75 : 0);
-    f.band(0, f.length, 18.74, 18.91, 0.11, cornice, -0.4);
+    const { point, length, band } = f;
+    brickFace(bricks, point(0), point(length), deck, masonry[2], i === 2 ? 13.75 : 0);
+    if (i === 2) {
+      band(0, length, deck, deck + 0.17, 0.11, cornice, -0.4);
+      return;
+    }
+    for (const [start, end, h] of [[0, 1.65, coping], [1.65, 3.68, 19.56], [3.68, length, 19.02]]) {
+      const a = i === 1 ? start : length - end, b = i === 1 ? end : length - start;
+      band(a, b, deck, h, 0, masonry[2], -0.32);
+      brickFace(bricks, point(a), point(b), h, masonry[2], deck, { offset: a, rise: deck });
+      band(a, b, h, h + 0.16, 0.08, lintel, -0.42);
+    }
   });
 
   // Step down from the street wall to the lower span between the two
