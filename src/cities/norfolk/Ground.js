@@ -27,6 +27,7 @@ import * as surface from './materials.js';
 import { Parts } from './landmarks/parts.js';
 import { assemblyDrive, monticelloMedian, platformRise, warehouseDrive } from './MonticelloMedian.js';
 import { addMonticello } from './landmarks/Monticello.js';
+import { stationPlanting } from './landmarks/FireStation.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
 import { streetChunks, streetProps, avenueProps } from './streetChunks.js';
 import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
@@ -477,6 +478,7 @@ export class Ground {
     const mosaic = hotelTerrace(avenues.walks, terrace, shrubs, shadows, STREET);
     garagePlanting(shrubs);
     academyGarden(shrubs, shadows, STREET);
+    stationPlanting(shrubs, shadows);
     poseyCourts(plan, avenues, kerbs, roadway, mass, turf, shrubs, shadows, STREET);
     this._lay(turf, surface.greenTurf(), 'Scope verge', 8, STREET, vergeRanges);
     const planting = shrubs.mesh(surface.galleryShrubs(), 'Scope podium planting');

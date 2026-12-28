@@ -10,12 +10,12 @@ export const pastEngineApron = at => at(0)[1] > 128;
 // Work along the station wall. The walk changes direction beside
 // the last engine bay and the road flares out towards the median.
 // Intersect each transverse cut with both lines independently.
-export function engineApron({ landings, walks }, p, ring, mass, kerbs, shadows) {
+export function engineApron({ landings, walks, borders }, p, ring, mass, kerbs, shadows) {
   const [x, z] = p(0, 0), [u, v] = p(1, 0);
   const along = ([a, b]) => (a - x) * (u - x) + (b - z) * (v - z);
   const depth = ([a, b]) => (a - x) * (v - z) - (b - z) * (u - x);
-  const profile = points => {
-    const cuts = points.map(pt => [along(pt), depth(pt)]);
+  const profile = (points, run = along, offset = depth) => {
+    const cuts = points.map(pt => [run(pt), offset(pt)]);
     return t => {
       let i = 1;
       while (i + 1 < cuts.length && t > cuts[i][0]) i++;
@@ -90,17 +90,50 @@ export function engineApron({ landings, walks }, p, ring, mass, kerbs, shadows) 
   const [a, b] = shortcut.pts;
   const dx = along(b) - along(a), dy = depth(b) - depth(a);
   const span = Math.hypot(dx, dy), length = span - 3.6;
-  const slope = (along(b) - along(cross.pts[0])) / (depth(b) - depth(cross.pts[0]));
-  const edgeAt = d => along(b) + cross.width / 2 + (d - depth(b)) * slope;
+  const centre = profile(cross.pts, depth, along);
+  const edgeAt = d => centre(d) + cross.width / 2;
   const branchAt = profile(branch.pts);
   landings.push({ width: shortcut.width, length, at: (run, side) => {
     const t = along(a) - side * dy / span, d = depth(a) + side * dx / span;
     const hit = (inside(t) - d) / (dy - (inside(t + dx) - inside(t)));
-    const finish = Math.min((edgeAt(d) - t) / (dx - slope * dy),
+    const finish = Math.min((edgeAt(d) - t) / (dx - (edgeAt(d + dy) - edgeAt(d))),
       (branchAt(t) - branch.width / 2 - d) / (dy - (branchAt(t + dx) - branchAt(t))));
     const fraction = hit + (finish - hit) * run / length;
     return p(t + dx * fraction, d + dy * fraction);
   } });
+
+  // Carry the Wood crossing's brick cheeks up to the service drive.
+  // The diagonal and the door path both end at the same inner course.
+  const heel = depth(cross.pts[0]) + 1.58;
+  landings.push({ width: cross.width, length: 29.95 - heel, at: (run, side) => {
+    const d = heel + run;
+    return p(centre(d) - side, d);
+  } });
+  const stem = along(branch.pts[0]) + cross.width / 2;
+  const flare = -3.67, door = profile([ring[7], ring[8]], depth, along);
+  landings.push({ width: branch.width, length: flare - stem, at: (run, side) => {
+    const start = edgeAt(branchAt(stem) + side);
+    const t = start + (flare - start) * run / (flare - stem);
+    return p(t, branchAt(t) + side);
+  } });
+  // Two cuts in the flared landing. Keep the threshold square to the
+  // slightly skewed brick wall, with the centre joint at the door pair.
+  const shoulder = -1.78, fan = shoulder - flare, reach = 2 * fan + 0.3;
+  landings.push({ width: 4.6, length: reach, files: 4, at: (run, side) => {
+    const mix = Math.min(1, run / fan);
+    const throat = branchAt(flare) + side * branch.width / 4.6;
+    const d = throat + (15.4 + side - throat) * mix;
+    const t = run <= fan ? flare + run : shoulder + (door(d) - shoulder) * (run - fan) / (reach - fan);
+    return p(t, d);
+  } });
+
+  // Drop the segmented kerb at the crosswalk and the splay of the
+  // service drive. Keep the brick back course on the grass side.
+  const bank = [[-25.95, -6.45], [-26.76, 16.83], [-27.12, 27.9]]
+    .map(([t, d]) => inset => p(t - 0.16 + inset, d));
+  kerbs.ribbon(bank.map(at => at(0.16)), 0.68, false);
+  sidewalkCurb(mass, bank, 0.32);
+  borders.push({ stations: bank, width: 0.32 });
 
   // The path to the entrance meets the back of the through walk
   // at a slight angle. Terminate it at the first court flag.

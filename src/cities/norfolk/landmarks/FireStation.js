@@ -1,3 +1,4 @@
+import { IcosahedronGeometry } from 'three';
 import { FRONTAGE, hedge, leafTints, planting } from '../materials.js';
 import { building } from '../plan.js';
 import { curb } from '../PlazaApproach.js';
@@ -111,6 +112,36 @@ function bays(bricks, glass, f, count, eave, boulevard) {
   }
 }
 
+// On the Wood lawn the pale wall panels turn into a deep aluminium
+// surround. Keep the glazed transom above the two opening leaves.
+function lawnEntry(glass, f, a, b) {
+  const { band, panel } = f;
+  const l = 14.06, r = 16.72, mid = (l + r) / 2;
+  plinth(f, a, l, 0);
+  plinth(f, r, b, 0);
+  band(l, r, 0, 2.44, 0.023, recess);
+  glazing(glass, f, l + 0.08, r - 0.08, 0.13, 2.09, 2, 1, 0.04);
+  glazing(glass, f, l + 0.08, r - 0.08, 2.11, 2.42, 2, 1, 0.04);
+  band(l, r, 0, 0.038, 0.29, cornice);
+  band(l, r, 0.038, 0.18, 0.093, silver);
+  band(l, r, 2.06, 2.145, 0.13, silver);
+  band(l, r, 2.41, 2.47, 0.16, slate);
+  for (const s of [-1, 1]) {
+    const jamb = mid + s * 1.29, stile = mid + s * 0.032;
+    band(jamb - 0.05, jamb + 0.05, 0.038, 2.41, 0.16, silver);
+    band(stile - 0.026, stile + 0.026, 0.18, 2.06, 0.095, silver);
+    const x = mid + s * 0.15;
+    for (const y of [0.82, 1.32]) band(x - 0.018, x + 0.018, y, y + 0.035, 0.17, silver, 0.044);
+    band(x - 0.018, x + 0.018, 0.82, 1.355, 0.204, lintel, 0.17);
+  }
+  // Fold the canopy edge over a shadow gap and return the two ribs
+  // under the soffit above the jambs.
+  band(l - 0.42, r + 0.42, 2.59, 2.8, 1.87, silver);
+  panel(l - 0.42, r + 0.42, 2.61, 2.66, slate, 1.877);
+  band(l - 0.46, r + 0.46, 2.77, 2.83, 1.91, lintel);
+  for (const t of [l, r]) band(t - 0.06, t + 0.06, 2.48, 2.59, 1.74, slate);
+}
+
 // Break the long Wood Street elevation at the actual side drive.
 // Paired lights sit between broad masonry piers on the two wings.
 function sideWall(bricks, glass, f, end, door, entrance) {
@@ -122,13 +153,10 @@ function sideWall(bricks, glass, f, end, door, entrance) {
     glazing(glass, f, l, l + 3.1, 0.04, 4.63, 3, 6, 0.035);
     band(l, l + 3.1, 4.63, 4.92, 0.72, lintel);
   }
-  plinth(f, a, b, 0);
+  if (entrance) lawnEntry(glass, f, a, b);
+  else plinth(f, a, b, 0);
   brickFace(bricks, f.point(0), f.point(w), end, brick, base);
   band(a, b, base - 0.12, base, 0.14, lintel);
-  if (entrance) {
-    glazing(glass, f, 14.06, 16.72, 0.06, 2.43, 2, 1, 0.12);
-    band(13.64, 17.14, 2.59, 2.81, 1.87, silver);
-  }
   const n = Math.round((b - a) / 7);
   for (let j = 0; j < n; j++) {
     const x = a + (b - a) * (j + 0.5) / n;
@@ -140,6 +168,14 @@ function sideWall(bricks, glass, f, end, door, entrance) {
       }
     }
     glazing(glass, f, x - half, x + half, 3.04, 5.12, 5, 2, 0.057);
+    if (entrance) {
+      for (let i = 1; i < 5; i++) {
+        const t = x - half + i * 2 * half / 5;
+        band(t - 0.034, t + 0.034, 3.04, 5.12, 0.146, lintel, 0.05);
+      }
+      band(x - half, x + half, 4.045, 4.115, 0.121, silver, 0.05);
+      band(x - half, x + half, 5.075, 5.12, 0.32, slate, 0.05);
+    }
     for (const s of [-1, 1]) {
       const t = x + s * half;
       masonryPanel(bricks, f, t - 0.18, t + 0.18, base, end, 0.31, 0);
@@ -251,7 +287,6 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
   engineApron(avenues, p, ring, mass, kerbs, shadows);
   // Wood Street's splayed drive returns to a narrower service lane at
   // the side bay. Lift the stone only beyond the crossing sidewalk.
-  rim([[-25.95, -6.45], [-26.76, 16.83], [-27.12, 27.9]]);
   rim([[-27.05, 36.53], [-26.62, 41.29], [-26.14, 44.68]]);
   for (const sign of [-1, 1]) {
     const lip = [[-27.35, 4.82], [-26.89, 3.41], [-25.76, 2.46], [-24.29, 2.2],
@@ -293,7 +328,7 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
   shape(paving, [[27.69, 20.24], [40.02, 20.19], [42.35, 31.35], [28.03, 32.49]]);
 
   const dark = planting().color, leaves = hedge().color;
-  for (const [a, d, count] of [[-19, -5, 7], [-18, 19.8, 8], [33.4, -3.4, 5], [46.9, -4, 3],
+  for (const [a, d, count] of [[33.4, -3.4, 5], [46.9, -4, 3],
     [46.8, 5, 3], [43, 20.66, 5]]) {
     for (let j = 0; j < count; j++) {
       const t = a + j * 1.55, h = 0.78 + 0.15 * Math.cos(t * 3);
@@ -323,6 +358,29 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
       mass.loft(crown(0.89), crown(1), 0, h * 0.39, dark);
       mass.loft(crown(1), crown(0.8), h * 0.39, h * 0.79, leaves);
       mass.loft(crown(0.8), crown(0.43), h * 0.79, h, leaves, { cap: true });
+    }
+  }
+}
+
+// Two beds on the Wood lawn. Overlap clipped crowns above a lower
+// fringe, turning the last group away from the boulevard tree guard.
+export function stationPlanting(shrubs, shadows) {
+  const p = axes(building(stationId).ring);
+  const crown = (t, d, r, h) => {
+    const [x, z] = p(t, d);
+    const foliage = new IcosahedronGeometry(1, 1).rotateY(t).scale(r, h, r * 0.93);
+    shrubs.add(foliage, x, STREET + 0.43 * h, z);
+    shadows.disc(x, STREET, z, r * 0.82, 0.5, 0.52);
+  };
+  for (const [start, depth, count] of [[-19, -5, 7], [-18, 19.8, 8]]) {
+    for (let i = 0; i < count; i++) {
+      const t = start + i * 1.55, d = depth + 0.14 * Math.sin(i * 1.8);
+      const h = 0.71 + 0.12 * Math.cos(t * 3);
+      crown(t, d + 0.17, 1.04, h);
+      const atTree = depth < 0 && i === count - 1;
+      for (const s of [-1, 1]) {
+        crown(t + s * 0.42, d - (atTree ? 0.16 : 0.61), 0.53, h * (0.54 + s * 0.11));
+      }
     }
   }
 }
