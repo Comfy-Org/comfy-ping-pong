@@ -251,6 +251,13 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     }
     return stop;
   }
+  // One frustum's saved span is already part of the union. Only the
+  // other frustum can extend it. An empty span leaves both ends open.
+  function extend(frustum, first, last) {
+    const empty = first === last;
+    lo = seek(0, empty ? boxes.length : first, 1, frustum, null);
+    hi = lo === boxes.length ? lo : seek(boxes.length - 1, empty ? lo : last - 1, -1, frustum, null) + 1;
+  }
   function trim(frustum, startHit, endHit) {
     if (startHit && endHit) return;
     // Three can move the light after the scene update. Only use a saved
@@ -310,13 +317,14 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
       if (!sameCamera) cameraLo = undefined;
       if (sunRevision === undefined || sunRevision !== watched?.sunRevision || view !== preparedView) sunLo = undefined;
       if (sunLo !== undefined) {
-        // Only the camera can extend a known shadow span. Stop just before
-        // its endpoints and leave their camera visibility unknown for trim().
-        const empty = sunLo === sunHi;
-        lo = seek(0, empty ? boxes.length : sunLo, 1, view, null);
-        hi = lo === boxes.length ? lo : seek(boxes.length - 1, empty ? lo : sunHi - 1, -1, view, null) + 1;
-        firstInView = empty || lo < sunLo ? true : undefined;
-        lastInView = empty || hi > sunHi ? true : undefined;
+        extend(view, sunLo, sunHi);
+        // Leave untested shadow endpoints for the camera draw.
+        firstInView = sunLo === sunHi || lo < sunLo ? true : undefined;
+        lastInView = sunLo === sunHi || hi > sunHi ? true : undefined;
+      } else if (shadow && cameraLo !== undefined) {
+        extend(shadow, cameraLo, cameraHi);
+        firstInView = cameraLo < cameraHi && lo === cameraLo;
+        lastInView = cameraLo < cameraHi && hi === cameraHi;
       } else {
         lo = seek(0, boxes.length, 1, view, shadow);
         firstInView = watched?.view === view ? cameraHit : undefined;
@@ -324,13 +332,13 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
         lastInView = watched?.view === view ? cameraHit : undefined;
         // A single surviving range isn't tested again by the reverse search.
         if (hi === lo + 1) lastInView = firstInView;
-        // If the camera missed both ends, the light admitted them both.
-        // Save the full span for trim(), which still checks the live planes.
-        if (hi > lo + 1 && firstInView === false && lastInView === false && watched.sunRevision !== undefined) {
-          sunLo = lo;
-          sunHi = hi;
-          sunRevision = watched.sunRevision;
-        }
+      }
+      // If the camera missed both ends, the light admitted them both.
+      // Save the full span for trim(), which still checks the live planes.
+      if (hi > lo + 1 && firstInView === false && lastInView === false && watched.sunRevision !== undefined) {
+        sunLo = lo;
+        sunHi = hi;
+        sunRevision = watched.sunRevision;
       }
       preparedView = revision === undefined ? undefined : view;
       preparedRevision = revision;

@@ -3461,16 +3461,24 @@ test('repeat camera draws reuse the interior cut and still restore the live shad
   assert.deepEqual(wall.geometry.drawRange, { start: 6, count: 3 });
   wall.onAfterShadow(null, wall, camera, light.shadow.camera);
   assert.deepEqual(wall.geometry.drawRange, { start: 0, count: 12 });
+  const before = checks();
   assert.equal(draw(0, 0, 3), 0, 'a shorter shadow union keeps the camera cut');
+  assert.equal(checks() - before, 6, 'only the chunk box needs camera tests when the light moves');
   assert.deepEqual(wall.geometry.drawRange, { start: 0, count: 9 });
   aimSun(light, 30);
   assert.equal(draw(0, 0, 3), 0, 'a longer shadow union keeps the camera cut');
   assert.deepEqual(wall.geometry.drawRange, { start: 0, count: 12 });
   aimSun(light, 20);
   draw(30, 9, 3);
+  aimSun(light, 0);
+  assert.equal(draw(30, 9, 3), 0, 'the light can extend the start of the camera cut');
+  assert.deepEqual(wall.geometry.drawRange, { start: 0, count: 12 });
+  aimSun(light, 20);
   draw(15, 9, 0);
   aimSun(light, 0);
+  const beforeEmpty = checks();
   assert.equal(draw(15, 3, 0), 0, 'an empty camera cut follows the new end of the union');
+  assert.equal(checks() - beforeEmpty, 6, 'an empty cut also avoids camera searches');
   stop();
 });
 
