@@ -814,8 +814,9 @@ if (only.includes('norfolk')) {
     const pool = await page.evaluate(() => ({ given: [...window.__clues], said: window.__toasts.filter((t) => t.kind === 'clue').map((t) => t.title), kept: game.missions.state.clues }));
     check('[norfolk] an Easter egg found before its clue has had a turn never has it said: the pool’s was given at the rim, and dropped when the wish was made', pool.given.join() === 'wishing-pool' && pool.said.length === 0 && pool.kept.length === 0, JSON.stringify(pool));
     // The list opens at what a toast has just said, while that's fresh: here the two missions whose turn has come, by the
-    // first of them, marked. Opened later (as long again as it's fresh for, by the game's own time) it's the list from the
-    // top, with nothing marked.
+    // first of them, marked. Opened later (as long again as it's fresh for, by the game's own time) nothing's marked, and
+    // it's where it was left: scrolled halfway down and shut, it opens with the same row at the same place in it. Left at
+    // its top, it opens from the top.
     {
       const fresh = await page.evaluate(() => {
         const h = game.missions.hud, list = document.querySelector('.mh-list');
@@ -829,15 +830,27 @@ if (only.includes('norfolk')) {
         const shut = game.missions.state.hud.latest;
         h.open(true);
         const second = read();
+        // (Where the list is at: the first row with any of it in view, and how far down the list's window that row's top is.)
+        const where = () => {
+          const l = list.getBoundingClientRect(), row = [...list.querySelectorAll('.mh-row')].find((r) => r.getBoundingClientRect().bottom > l.top + 1);
+          return { id: row?.dataset.id ?? null, off: row ? Math.round(row.getBoundingClientRect().top - l.top) : null, top: Math.round(list.scrollTop) };
+        };
+        list.scrollTop = Math.round((list.scrollHeight - list.clientHeight) / 2);
+        const left = where();
         h.open(false);
         h.update(12.5);
         h.open(true);
-        const later = read();
+        const later = { ...read(), ...where() };
+        list.scrollTop = 0;
         h.open(false);
-        return { first, shut, second, later };
+        h.open(true);
+        const topped = { ...read(), ...where() };
+        h.open(false);
+        return { first, shut, second, left, later, topped, kept: game.missions.state.hud.left ?? null };
       });
       check('[norfolk] the list, opened while what a toast last said is fresh, has that row marked and in view: the first of the missions whose turn has come, a little lighter than the rest; shut, nothing is marked; opened again, it still is', fresh.first.id === 'full-circle' && fresh.first.state === 'full-circle' && fresh.first.marked === 1 && fresh.first.inside && fresh.first.lit !== fresh.first.plain && fresh.shut === null && fresh.second.id === 'full-circle', JSON.stringify(fresh));
-      check('[norfolk] opened later, it’s the list from the top, with nothing marked', fresh.later.id === null && fresh.later.state === null && fresh.later.marked === 0 && fresh.later.top === 0, JSON.stringify(fresh.later));
+      check('[norfolk] scrolled halfway down, shut, and opened later: nothing’s marked, and the list is where it was left, the same row at the same place in it', fresh.later.state === null && fresh.later.marked === 0 && fresh.left.top > 100 && !!fresh.left.id && fresh.later.id === fresh.left.id && Math.abs(fresh.later.off - fresh.left.off) <= 1, JSON.stringify({ left: fresh.left, later: { id: fresh.later.id, off: fresh.later.off, top: fresh.later.top, marked: fresh.later.marked } }));
+      check('[norfolk] left at its top and shut, it opens from the top, and nothing of where it was is kept', fresh.topped.top === 0 && fresh.topped.marked === 0 && fresh.kept === null, JSON.stringify({ topped: { id: fresh.topped.id, off: fresh.topped.off, top: fresh.topped.top }, kept: fresh.kept }));
     }
 
     // The list.
@@ -2216,10 +2229,13 @@ if (only.includes('phone')) {
     const top = await page.evaluate(() => {
       const h = game.missions.hud;
       h.tally({ ...h._tally, found: h._tally.total }, null);
+      // (The list was left some way down it, and would open there: but this toast is about no one row, and while it's
+      // fresh the list opens from its top, where the same line is.)
+      const was = game.missions.state.hud.left;
       h.open(true);
       const list = document.querySelector('.mh-list'), line = list.querySelector('.mh-all');
       const l = list.getBoundingClientRect(), r = line?.getBoundingClientRect();
-      const out = { says: line?.textContent ?? null, inside: !!line && r.top >= l.top && r.bottom <= l.bottom && r.left >= l.left && r.right <= l.right, onScreen: l.left >= 0 && l.right <= innerWidth && l.bottom <= innerHeight, whole: !!line && line.scrollWidth <= line.clientWidth + 1, count: document.querySelector('.mh-count').textContent };
+      const out = { was, top: Math.round(list.scrollTop), says: line?.textContent ?? null, inside: !!line && r.top >= l.top && r.bottom <= l.bottom && r.left >= l.left && r.right <= l.right, onScreen: l.left >= 0 && l.right <= innerWidth && l.bottom <= innerHeight, whole: !!line && line.scrollWidth <= line.clientWidth + 1, count: document.querySelector('.mh-count').textContent };
       return out;
     });
     if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-complete-list.png') });
@@ -2231,7 +2247,7 @@ if (only.includes('phone')) {
       return { count: document.querySelector('.mh-count').textContent, all: document.querySelector('.mh-chip').classList.contains('all') };
     });
     check('[phone] everything found is a toast with all of its words, the longest last line a pack may have: on the screen, and clear of the map and the options button', up && !!t && t.note === longest && t.whole && t.x >= 0 && t.x + t.w <= view.width && t.y >= 0 && t.y + t.h <= view.height && t.map && t.more, JSON.stringify(t));
-    check('[phone] and the list has that line first, whole and inside the list, which is on the screen; put back, the count is as it was', !!top && top.says === longest && top.inside && top.onScreen && top.whole && !put2.all && put2.count !== top.count, JSON.stringify({ top, put2 }));
+    check('[phone] and the list, opened while that’s fresh, has that line first, whole and inside the list, which is on the screen: from its top, though it was left some way down; put back, the count is as it was', !!top && !!top.was && top.top === 0 && top.says === longest && top.inside && top.onScreen && top.whole && !put2.all && put2.count !== top.count, JSON.stringify({ top, put2 }));
     // The game's hint to drag has been up all this while, and the list short of it. A first drag sees it off (a finger
     // down on the street under the list, and moved), and the list has its room: upright, as on its side.
     {
@@ -2367,6 +2383,34 @@ async function thumbs(tag, kind, held, { under = false, meets = false, two = 'be
         JSON.stringify({ offered: pilled.offered, pill: pilled.pills, list: pilled.list, was: room.list, met, stops: stops(pilled), run: pilled.run, after: unpilled.list }),
       );
     }
+    // The list shows only a few of its rows at a time on a phone, and a reader's place in it is a long way from its
+    // top. Scrolled down and shut with a tap, a tap opens it where it was left: the same row at the same place. (What a
+    // toast has just said has the list first, for as long as that's fresh: here that's long past, by the game's time.)
+    const reading = () =>
+      page.evaluate(() => {
+        const list = document.querySelector('.mh-list'), l = list.getBoundingClientRect();
+        const row = [...list.querySelectorAll('.mh-row')].find((r) => r.getBoundingClientRect().bottom > l.top + 1);
+        return { open: !list.hidden, id: row?.dataset.id ?? null, off: row ? Math.round(row.getBoundingClientRect().top - l.top) : null, top: Math.round(list.scrollTop), marked: list.querySelectorAll('.mh-row.latest').length };
+      });
+    await page.evaluate(() => ((l) => (l.scrollTop = Math.round((l.scrollHeight - l.clientHeight) * 0.6)))(document.querySelector('.mh-list')));
+    await sleep(150);
+    const left = await reading();
+    await page.tap('.mh-chip');
+    await page.waitForFunction(() => !game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
+    // (Time passes, by the game's own clock: every toast that was waiting has had its turn, and the last is long gone.)
+    await page.evaluate(() => {
+      const h = game.missions.hud, quiet = () => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0;
+      for (let i = 0; i < 12 && !quiet(); i++) h.update(12.5);
+      h.update(12.5);
+    });
+    await page.tap('.mh-chip');
+    await page.waitForFunction(() => game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
+    await sleep(350);
+    const again = await reading();
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-${tag}-list-left.png`) });
+    check(`[${tag}] the list scrolled most of the way down, shut with a tap and opened with another: it’s where it was left, the same row at the same place in it, with nothing marked`, left.open && left.top > 200 && !!left.id && again.open && again.id === left.id && Math.abs(again.off - left.off) <= 1 && again.marked === 0, JSON.stringify({ left, again }));
+    await page.evaluate(() => ((l) => (l.scrollTop = 0))(document.querySelector('.mh-list')));
+    await sleep(150);
     // More than one pill. A place of the game's own can offer a second key (world/Explore.js: a spot's `alt`, as a
     // rooftop's fire does in San Francisco), and then there's a pill for each, one over the other. Nothing on Norfolk's
     // streets does yet, so the walker's list of places is lent one for the look, where the walker stands: it comes
