@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BUS_TRIM, axles } from '../Kinds.js';
 import { vehicleShadowGeometry } from '../VehicleShadow.js';
-import { bar, cbox, crossQuad, densify, extrudeProfile, merge, sidePanel, sink, tint } from './Parts.js';
+import { bar, block, crossQuad, densify, extrudeProfile, merge, sidePanel, sink, tint } from './Parts.js';
 import { archLiners, sill } from './Arches.js';
 import { deform } from './Shell.js';
 import { AMBER, REVERSE, STOP, TAIL, lampGeometry } from './Lamps.js';
@@ -31,13 +31,16 @@ function patch(corners, out, color) {
 /**
  * What a bus carries on its roof: the housing of the hybrid's batteries and, ahead of it, the air
  * conditioning. Each is `w` wide, `h` high and `d` long on the roof about `z`; its sides lean in
- * by `lean` and its nose and tail are raked by `rake`, so it is a fairing and not a crate. That
- * much of a unit is there at every distance, for the triangles the crate took. Close to, there
+ * by `lean` and its nose and tail are raked by `rake`, so it is a fairing and not a crate. There
  * is a grille in its top: from `grille[0]` to `grille[1]` ahead of the rear end of the top, and
- * `grille[2]` to each side of the middle. The air conditioning's is over two fans (`fans`: how
- * far each is from the middle, and how big round), and louvres let its air in low on each side;
- * the batteries are under two covers held down by catches, and the grille their cooling air
- * leaves by is slatted.
+ * `grille[2]` to each side of the middle. That much of a unit is there at every distance.
+ *
+ * From the middle distance and nearer, the air conditioning's grille is over two fans (`fans`:
+ * how far each is from the middle, and how big round) and louvres let its air in low on each
+ * side, the grille the batteries' cooling air leaves by is slatted, and a cable trunk runs from
+ * one unit to the other. Close to, the fans are in shrouds under guards, the louvres have their
+ * slats, the batteries are seen to be under two covers held down by catches, and each unit
+ * stands over a gap.
  */
 export function roofUnits(k) {
   return {
@@ -86,7 +89,14 @@ function roofUnit({ w, h, d, z, lean, rake: [nose, tail] }, y) {
   return { faces, top, side, end, head: y1, span: [rear(1), front(1)], half: half(1), foot: [zr, zf] };
 }
 
-/** A 40-foot low-floor city bus, at a level of detail (as geometry/Car.js: 0 near, 1 middle, 2 far). */
+/**
+ * A 40-foot low-floor city bus, at a level of detail (as geometry/Car.js: 0 near, 1 middle, 2 far).
+ *
+ * Its boxes are `block`s, of six faces each. A car's box is cut into short lengths where it runs
+ * across the car, to bend with the sweep of a bumper. A bus's ends are square (Shell.js gives it
+ * no sweep): a box across it stays straight when the body is bent, and cutting one up bought
+ * nothing but triangles.
+ */
 export function buildBus(k, level = 0) {
   const { L, W, H } = k;
   const [zf, zr] = axles(k);
@@ -145,7 +155,7 @@ export function buildBus(k, level = 0) {
       if (s > 0 && doors.some(([a, b]) => z1 <= a + 0.06 && z0 >= b - 0.06)) continue;
       glass.push(sidePanel([[z0, y0], [z1, y0], [z1, y1], [z0, y1]], s * (x + proud), s));
       // The top third of each window tips in to open: a bar across marks where.
-      fine.push(cbox(0.014, 0.03, z1 - z0, s * (x + proud + 0.007), y1 - 0.36, (z0 + z1) / 2, alloy));
+      fine.push(block(0.014, 0.03, z1 - z0, s * (x + proud + 0.007), y1 - 0.36, (z0 + z1) / 2, alloy));
     }
   }
   for (const [z1, z0] of doors) {
@@ -158,35 +168,45 @@ export function buildBus(k, level = 0) {
     for (const [a, b] of [[z0, mid - 0.02], [mid + 0.02, z1]]) {
       glass.push(sidePanel([[a + 0.04, k.clr + 0.45], [b - 0.04, k.clr + 0.45], [b - 0.04, top - 0.07], [a + 0.04, top - 0.07]], x + proud, 1));
       (far ? bulk : trim).push(post(a + 0.04, b - 0.04, bottom, k.clr + 0.45, proud, band));
-      fine.push(cbox(0.02, 0.5, 0.03, x + proud + 0.016, 1.25, a === z0 ? b - 0.12 : a + 0.12, '#c9ccce')); // the grab handle inside each leaf
+      fine.push(block(0.02, 0.5, 0.03, x + proud + 0.016, 1.25, a === z0 ? b - 0.12 : a + 0.12, '#c9ccce')); // the grab handle inside each leaf
     }
   }
-  // What is on the roof units, close to. Each has the dark of a grille in its top: over the
-  // condenser's fans at the back of the air conditioning, and where the batteries' cooling air
-  // leaves at the back of theirs.
-  if (near) {
-    const grille = (unit, [from, to]) => [unit.span[0] + from, unit.span[0] + to];
-    const fans = grille(cooler, units.cooler.grille), outlet = grille(battery, units.battery.grille);
-    fine.push(cooler.top(fans[0], fans[1], units.cooler.grille[2], proud, ROOF.grille), battery.top(outlet[0], outlet[1], units.battery.grille[2], proud, ROOF.grille));
-    // Two fans side by side, each in a shroud that stands off the lid under a guard of two bars.
+  // What is on the roof units. Each has the dark of a grille in its top, at every distance: over
+  // the condenser's fans at the back of the air conditioning, and where the batteries' cooling
+  // air leaves at the back of theirs.
+  const grille = (unit, [from, to]) => [unit.span[0] + from, unit.span[0] + to];
+  const fans = grille(cooler, units.cooler.grille), outlet = grille(battery, units.battery.grille);
+  (far ? bulk : trim).push(cooler.top(fans[0], fans[1], units.cooler.grille[2], proud, ROOF.grille), battery.top(outlet[0], outlet[1], units.battery.grille[2], proud, ROOF.grille));
+  // The rest is not there from far off. What lies on a grille stands off it, and further off it
+  // from the middle distance than close to, as a panel does off the body.
+  if (!far) {
+    const stand = proud + (near ? 0.006 : 0.012);
+    // Two fans side by side. Close to, each is in a shroud that stands off the lid under a guard
+    // of two bars; from the middle distance it is the ring of its shroud and its hub, lying flat.
     const [out, round] = units.cooler.fans, mid = (fans[0] + fans[1]) / 2;
     for (const s of [-1, 1]) {
       const over = (geo, up, color = ROOF.fan) => tint(geo.translate(s * out, cooler.head + up, mid), color);
-      fine.push(over(new THREE.CircleGeometry(round - 0.04, 20).rotateX(-Math.PI / 2), 0.01, '#0b0b0c'));
-      fine.push(over(new THREE.CylinderGeometry(round - 0.01, round, 0.03, 20, 1, true), 0.015), over(new THREE.RingGeometry(round - 0.045, round - 0.01, 20).rotateX(-Math.PI / 2), 0.03));
-      fine.push(over(new THREE.CircleGeometry(0.07, 10).rotateX(-Math.PI / 2), 0.036));
+      const flat = (geo) => geo.rotateX(-Math.PI / 2);
+      if (!near) {
+        trim.push(over(flat(new THREE.RingGeometry(round - 0.05, round, 12)), stand), over(flat(new THREE.CircleGeometry(0.07, 6)), stand));
+        continue;
+      }
+      fine.push(over(flat(new THREE.CircleGeometry(round - 0.04, 20)), 0.01, '#0b0b0c'));
+      fine.push(over(new THREE.CylinderGeometry(round - 0.01, round, 0.03, 20, 1, true), 0.015), over(flat(new THREE.RingGeometry(round - 0.045, round - 0.01, 20)), 0.03));
+      fine.push(over(flat(new THREE.CircleGeometry(0.07, 10)), 0.036));
       for (const turn of [Math.PI / 4, -Math.PI / 4]) fine.push(over(new THREE.BoxGeometry(2 * round - 0.05, 0.008, 0.022).rotateY(turn), 0.03));
     }
-    // Its air comes in through louvres low on each side, and the cover ahead of the fans lifts off.
+    // Its air comes in through louvres low on each side (their slats are close to only), and
+    // close to the cover ahead of the fans is seen to lift off.
     const cover = fans[1] + 0.1;
     fine.push(cooler.top(cover - 0.007, cover + 0.007, cooler.half, 0.004, ROOF.gap));
     for (const s of [-1, 1]) {
       fine.push(cooler.side(s, cover - 0.007, cover + 0.007, 0, 1, 0.004, ROOF.gap));
-      fine.push(cooler.side(s, fans[0] + 0.1, cover + 0.5, 0.26, 0.8, 0.004, ROOF.gap));
+      trim.push(cooler.side(s, fans[0] + 0.1, cover + 0.5, 0.26, 0.8, proud, ROOF.gap));
       for (const t of [0.36, 0.5, 0.64]) fine.push(cooler.side(s, fans[0] + 0.12, cover + 0.48, t, t + 0.07, 0.009, ROOF.slat));
     }
-    // The batteries are under two covers, each held down by a pair of catches a side, and the
-    // grille behind them is slatted.
+    // The batteries are under two covers, each held down by a pair of catches a side (close to),
+    // and the grille behind them is slatted.
     const covers = [outlet[1] + 0.12, (outlet[1] + 0.12 + battery.span[1]) / 2], length = covers[1] - covers[0];
     for (const zz of covers) {
       fine.push(battery.top(zz - 0.007, zz + 0.007, battery.half, 0.004, ROOF.gap));
@@ -195,9 +215,9 @@ export function buildBus(k, level = 0) {
         for (const along of [0.2, 0.8]) fine.push(battery.side(s, zz + along * length - 0.035, zz + along * length + 0.035, 0.14, 0.32, 0.006, ROOF.catch));
       }
     }
-    for (let zz = outlet[0] + 0.08; zz < outlet[1] - 0.05; zz += 0.115) fine.push(battery.top(zz - 0.02, zz + 0.02, units.battery.grille[2] - 0.04, proud + 0.006, ROOF.slat));
-    // Each stands on the roof over a dark gap, and a trunk in the roof's own paint carries the
-    // cables from one to the other.
+    for (let zz = outlet[0] + 0.08; zz < outlet[1] - 0.05; zz += 0.115) trim.push(battery.top(zz - 0.02, zz + 0.02, units.battery.grille[2] - 0.04, stand, ROOF.slat));
+    // Each stands on the roof over a dark gap (close to), and a trunk in the roof's own paint
+    // carries the cables from one to the other.
     for (const unit of [battery, cooler]) {
       for (const s of [-1, 1]) fine.push(unit.side(s, -F, F, 0, 0.1, 0.003, ROOF.gap), unit.end(s, W, 0, 0.1, 0.003, ROOF.gap));
     }
@@ -212,16 +232,16 @@ export function buildBus(k, level = 0) {
     const face = (xx, yy, proud) => [xx, yy, F + 0.03 - (yy - 1.2) * 0.05 / (H - 1.8) + 0.012 + proud];
     fine.push(bar(face(s * 0.12, 1.29, 0.014), face(s * 1.02, 1.37, 0.014), 0.03, 0.02, dark, [0, 0, 1]));
     for (const dx of [-0.035, 0.035]) fine.push(bar(face(s * 0.2 + dx, 1.13, 0.012), face(s * 0.57 + dx, 1.33, 0.03), 0.016, 0.012, '#26292b', [0, 0, 1]));
-    fine.push(cbox(0.11, 0.05, 0.03, s * 0.2, 1.13, F + 0.045, '#1d1f21'));
+    fine.push(block(0.11, 0.05, 0.03, s * 0.2, 1.13, F + 0.045, '#1d1f21'));
   }
-  fine.push(cbox(0.03, 0.9, 0.02, 0, 1.75, F + 0.03, seam)); // the screen is two panes
+  fine.push(block(0.03, 0.9, 0.02, 0, 1.75, F + 0.03, seam)); // the screen is two panes
   // The displays show nothing: no route, no number, no place.
-  trim.push(cbox(W * 0.82, 0.3, 0.03, 0, H - 0.32, F - 0.07, '#0b0b0c'));
-  lights.push(cbox(W * 0.76, 0.2, 0.02, 0, H - 0.32, F - 0.05, '#815429'));
-  trim.push(cbox(0.012, 0.26, 1.2, x + frame + 0.004, y1 - 0.2, front - 1.95, '#0b0b0c'));
-  lights.push(cbox(0.01, 0.18, 1.1, x + frame + 0.012, y1 - 0.2, front - 1.95, '#815429'));
-  trim.push(cbox(0.5, 0.26, 0.02, 0, H - 0.4, B - 0.01, '#0b0b0c'));
-  lights.push(cbox(0.42, 0.18, 0.01, 0, H - 0.4, B - 0.022, '#815429'));
+  trim.push(block(W * 0.82, 0.3, 0.03, 0, H - 0.32, F - 0.07, '#0b0b0c'));
+  lights.push(block(W * 0.76, 0.2, 0.02, 0, H - 0.32, F - 0.05, '#815429'));
+  trim.push(block(0.012, 0.26, 1.2, x + frame + 0.004, y1 - 0.2, front - 1.95, '#0b0b0c'));
+  lights.push(block(0.01, 0.18, 1.1, x + frame + 0.012, y1 - 0.2, front - 1.95, '#815429'));
+  trim.push(block(0.5, 0.26, 0.02, 0, H - 0.4, B - 0.01, '#0b0b0c'));
+  lights.push(block(0.42, 0.18, 0.01, 0, H - 0.4, B - 0.022, '#815429'));
 
   wingMirrors(k, far ? sink() : body, trim, far ? sink() : glass, { plus: sink(), minus: sink() });
   // Break the belt and skirt around the wheel openings and boarding doors.
@@ -230,53 +250,56 @@ export function buildBus(k, level = 0) {
     const end = s > 0 ? front - 1.2 : F - .4;
     for (const [lo, hi] of [[B + .4, zr - .63], [zr + .63, a], [b, zf - .63], [zf + .63, end]]) {
       if (hi <= lo) continue;
-      (far ? bulk : trim).push(cbox(.012, .18, hi - lo, s * (x + .008 + proud), k.clr + .12, (lo + hi) / 2, dark));
+      (far ? bulk : trim).push(block(.012, .18, hi - lo, s * (x + .008 + proud), k.clr + .12, (lo + hi) / 2, dark));
     }
     for (const [lo, hi] of [[B + .4, a], [b, end]]) {
-      (far ? bulk : trim).push(cbox(.012, .12, hi - lo, s * (x + .008 + proud), y0 - .1, (lo + hi) / 2, band));
+      (far ? bulk : trim).push(block(.012, .12, hi - lo, s * (x + .008 + proud), y0 - .1, (lo + hi) / 2, band));
     }
     // Side markers: amber along the flank, red at the tail. The foremost flashes with the turn signal.
     for (const z of [B + .45, zr + .85, zf - .85, F - .35]) {
-      const lamp = cbox(.025, .052, .14, s * (x + .014 + proud), .69, z, z < B + 1 ? '#a8101a' : z > F - 1 ? AMBER : '#ff9b2e');
+      const lamp = block(.025, .052, .14, s * (x + .014 + proud), .69, z, z < B + 1 ? '#a8101a' : z > F - 1 ? AMBER : '#ff9b2e');
       (z > F - 1 ? (s > 0 ? plus : minus) : lights).push(lamp);
     }
-    stops.push(cbox(.17, .085, .032, s * (x - .25), H - .49, B - .018, STOP));
+    stops.push(block(.17, .085, .032, s * (x - .25), H - .49, B - .018, STOP));
     // Clearance lamps at the corners of the roof.
     if (near) {
-      lights.push(cbox(.1, .04, .03, s * (x - .32), H - .11, F - .33, '#ffb347'));
-      lights.push(cbox(.1, .04, .03, s * (x - .32), H - .13, B + .07, '#c9141f'));
+      lights.push(block(.1, .04, .03, s * (x - .32), H - .11, F - .33, '#ffb347'));
+      lights.push(block(.1, .04, .03, s * (x - .32), H - .13, B + .07, '#c9141f'));
     }
   }
   if (near) for (const xx of [-.22, 0, .22]) { // and the three identification lamps between them
-    lights.push(cbox(.07, .035, .03, xx, H - .1, F - .34, '#ffb347'));
-    lights.push(cbox(.07, .035, .03, xx, H - .13, B + .07, '#c9141f'));
+    lights.push(block(.07, .035, .03, xx, H - .1, F - .34, '#ffb347'));
+    lights.push(block(.07, .035, .03, xx, H - .13, B + .07, '#c9141f'));
   }
   trim.push(...archLiners(k, [zf, zr], W - 0.16));
-  (far ? bulk : trim).push(cbox(W - 2 * k.tw - 0.3, 0.2, L - 1.2, 0, k.clr / 2 + 0.06, 0, '#0d0d0e'));
-  (far ? bulk : trim).push(cbox(W - 0.2, 0.32, 0.03, 0, 0.62, F + 0.02, band));
-  (far ? bulk : trim).push(cbox(W * 0.9, 0.18, 0.08, 0, k.clr + 0.12, F, dark));
-  (far ? bulk : trim).push(cbox(W * 0.9, 0.18, 0.08, 0, k.clr + 0.12, B, dark));
-  (far ? bulk : trim).push(cbox(W * 0.8, 0.9, 0.02, 0, 1.25, B - 0.012, '#4a4d51')); // engine grille
-  for (let j = 0; j < 6; j++) fine.push(cbox(W * 0.78, 0.02, 0.02, 0, 0.88 + j * 0.15, B - 0.025, '#2b2d30'));
-  trim.push(cbox(0.31, 0.155, 0.015, 0, 0.45, B - 0.012, '#ecebe4')); // a blank plate
+  (far ? bulk : trim).push(block(W - 2 * k.tw - 0.3, 0.2, L - 1.2, 0, k.clr / 2 + 0.06, 0, '#0d0d0e'));
+  // The band across the nose passes behind the lamp panels and stops short of their outer ends:
+  // its face is a centimetre back from theirs and each end a centimetre in from theirs (two
+  // colours in one surface flicker), and its back is inside the nose, behind theirs.
+  (far ? bulk : trim).push(block(W - 0.22, 0.32, 0.034, 0, 0.62, F + 0.008, band));
+  (far ? bulk : trim).push(block(W * 0.9, 0.18, 0.08, 0, k.clr + 0.12, F, dark));
+  (far ? bulk : trim).push(block(W * 0.9, 0.18, 0.08, 0, k.clr + 0.12, B, dark));
+  (far ? bulk : trim).push(block(W * 0.8, 0.9, 0.02, 0, 1.25, B - 0.012, '#4a4d51')); // engine grille
+  for (let j = 0; j < 6; j++) fine.push(block(W * 0.78, 0.02, 0.02, 0, 0.88 + j * 0.15, B - 0.025, '#2b2d30'));
+  trim.push(block(0.31, 0.155, 0.015, 0, 0.45, B - 0.012, '#ecebe4')); // a blank plate
 
   // Folded bike rack on the nose: two trays and the arm.
   const bx = F + 0.16;
-  for (const yy of [0.52, 0.72]) trim.push(cbox(1.5, 0.04, 0.05, 0, yy, bx, '#2b2d30'));
-  for (const xx of [-0.7, 0.7]) trim.push(cbox(0.04, 0.5, 0.05, xx, 0.62, bx - 0.02, '#2b2d30'));
-  trim.push(cbox(0.06, 0.55, 0.06, 0, 0.75, bx + 0.04, '#3a3c3f'));
+  for (const yy of [0.52, 0.72]) trim.push(block(1.5, 0.04, 0.05, 0, yy, bx, '#2b2d30'));
+  for (const xx of [-0.7, 0.7]) trim.push(block(0.04, 0.5, 0.05, xx, 0.62, bx - 0.02, '#2b2d30'));
+  trim.push(block(0.06, 0.55, 0.06, 0, 0.75, bx + 0.04, '#3a3c3f'));
 
   // Head and tail lamps: round, in pairs at the front and in a column of three at each rear corner.
   const round = (r, depth, xx, yy, zz, color, facing, sides = 16) =>
     tint(new THREE.CylinderGeometry(r, r, depth, sides).rotateX(facing * Math.PI / 2).translate(xx, yy, zz), color);
   for (const s of [-1, 1]) {
-    (far ? bulk : trim).push(cbox(0.48, 0.24, 0.04, s * (W / 2 - 0.34), 0.55, F + 0.015, '#0f1215'));
+    (far ? bulk : trim).push(block(0.48, 0.24, 0.04, s * (W / 2 - 0.34), 0.55, F + 0.015, '#0f1215'));
     for (const xx of [W / 2 - 0.43, W / 2 - 0.25]) {
       fine.push(round(0.082, 0.03, s * xx, 0.55, F + 0.03, '#b9c3c9', 1));
       lights.push(round(0.066, 0.036, s * xx, 0.55, F + 0.032, '#fffaf0', 1, far ? 6 : 14));
     }
-    (s > 0 ? plus : minus).push(cbox(0.12, 0.08, 0.04, s * (W / 2 - 0.1), 0.75, F + 0.03, AMBER));
-    (far ? bulk : trim).push(cbox(0.24, 0.66, 0.03, s * (W / 2 - 0.19), 1.0, B - 0.005, '#101214'));
+    (s > 0 ? plus : minus).push(block(0.12, 0.08, 0.04, s * (W / 2 - 0.1), 0.75, F + 0.03, AMBER));
+    (far ? bulk : trim).push(block(0.24, 0.66, 0.03, s * (W / 2 - 0.19), 1.0, B - 0.005, '#101214'));
     const tx = s * (W / 2 - 0.19);
     stops.push(round(0.085, 0.03, tx, 1.2, B - 0.02, STOP, -1, far ? 6 : 14));
     fine.push(round(0.05, 0.034, tx, 1.2, B - 0.02, TAIL, -1));

@@ -16,9 +16,9 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Box3, Color, Group, MeshPhongMaterial, PerspectiveCamera, Raycaster, ShaderLib, Vector3 } from 'three';
+import { Box3, Color, Group, Matrix4, MeshPhongMaterial, PerspectiveCamera, Raycaster, ShaderLib, Vector3 } from 'three';
 import { CAR_KINDS, VEHICLE_DETAIL, loadCars, makeCar } from '../src/vehicles/Cars.js';
-import { ARCH_ROOM, GREENHOUSE, HANDLE_CUP, KINDS, ROUNDING, SEQ, axles, backDoorFoot, backDoors, doorFoot, doorHandles, doorLines, doorTop, flapHalf, fuelDoor, lampStyle, lidLines, railed, roofLines, seamLines, sideMarkers, slideTrack, tailPlate, tumblehome } from '../src/vehicles/Kinds.js';
+import { ARCH_ROOM, BUS_TRIM, GREENHOUSE, HANDLE_CUP, KINDS, ROUNDING, SEQ, axles, backDoorFoot, backDoors, doorFoot, doorHandles, doorLines, doorTop, flapHalf, fuelDoor, lampStyle, lidLines, railed, roofLines, seamLines, sideMarkers, slideTrack, tailPlate, tumblehome } from '../src/vehicles/Kinds.js';
 import { TURNING, VehicleFinishes, mats, tyreTurning, vehiclePaint } from '../src/vehicles/Finishes.js';
 import { Traffic } from '../src/vehicles/Traffic.js';
 import { OVERSHOOT, Ride, rideOf } from '../src/vehicles/Ride.js';
@@ -1768,19 +1768,19 @@ test('a box truck’s door closes the back of its box: set into the rear frame u
 
 // ------------------------------------------------------------------ what a bus carries on its roof
 
-test('a bus’s roof units are fairings on the roof at every distance; close to each has a grille in its top, and they have their fans, louvres, covers and catches and stand over a gap', () => {
+test('a bus’s roof units are fairings with a grille in the top of each at every distance; from the middle distance they have their fans, slats, louvres and trunk, and close to their covers and catches and the gap they stand over', () => {
   const k = KINDS.bus, units = roofUnits(k), lean = 1 - tumblehome(k);
   const car = makeCar(0, { kind: 'bus' });
   car.obj.updateMatrixWorld(true);
   const ray = new Raycaster(), near = (a, b, by = 1e-5) => Math.abs(a - b) < by;
-  // How far a grille stands off its lid: as the glass off the panel behind it, close to.
-  const lift = 0.004;
+  // How far a grille stands off its lid: as the glass off the panel behind it, and so further from further off.
+  const lifts = [0.004, 0.02, 0.05];
   // The units are in line down the middle of the roof, the batteries' behind, and on the flat of it.
   const { battery, cooler } = units;
   assert.ok(battery.z + battery.d / 2 < cooler.z - cooler.d / 2 - 1 && cooler.z + cooler.d / 2 < k.L / 2 - 1.5 && battery.z - battery.d / 2 > -k.L / 2 + 2);
   for (const unit of [battery, cooler]) assert.ok(unit.w / 2 < k.W / 2 - 0.3 && unit.h > 0.2 && unit.h < 0.4 && unit.lean > 0.03 && unit.lean < unit.h / 2 && unit.rake[0] > unit.rake[1] && unit.rake[0] <= unit.h);
   for (const level of [0, 1, 2]) {
-    const meshes = drawn(car, level);
+    const meshes = drawn(car, level), lift = lifts[level];
     const part = (name) => meshes.find((mesh) => mesh.name.split(':')[0] === name);
     const skin = part(level === 2 ? 'hull' : 'trim'), paint = part(level === 2 ? 'hull' : 'paint');
     assert.ok(skin && paint, `level ${level}`);
@@ -1809,40 +1809,60 @@ test('a bus’s roof units are fairings on the roof at every distance; close to 
         const hit = over(x, zz);
         assert.equal(Boolean(hit && hit.object === paint && near(hit.point.y, k.H, 1e-3)), there, `level ${level}: under the ${name} at ${x.toFixed(2)}, ${zz.toFixed(2)} is ${told(hit)}`);
       }
-      // The grille, close to: one dark sheet just off the lid, as wide and as long as it says, with lid all round it.
+      // The grille: one dark sheet just off the lid, as wide and as long as it says, with lid all round it.
       const dark = above(ROOF.grille).filter((p) => p.z > rear && p.z < front);
-      assert.equal(dark.length, level ? 0 : 6, `level ${level}: the ${name}’s grille`);
+      assert.equal(dark.length, 6, `level ${level}: the ${name}’s grille`);
       assert.ok(half < w / 2 - tip - 0.05 && from > 0.05 && back + to < front - nose - 0.3, `the ${name}’s grille is within its lid`);
-      if (level) continue;
       const { min, max } = new Box3().setFromPoints(dark);
-      assert.ok(near(min.y, head + lift) && near(max.y, min.y) && near(max.x, half * lean) && near(min.x, -max.x) && near(min.z, back + from) && near(max.z, back + to), `${min.toArray()} to ${max.toArray()}`);
+      assert.ok(near(min.y, head + lift) && near(max.y, min.y) && near(max.x, half * lean) && near(min.x, -max.x) && near(min.z, back + from) && near(max.z, back + to), `level ${level}: ${min.toArray()} to ${max.toArray()}`);
       const seen = under(half - 0.02, back + from + 0.03);
-      assert.ok(seen && seen.object === skin && near(seen.point.y, head + lift), `over the ${name}’s grille is ${told(seen)}`);
+      assert.ok(seen && seen.object === skin && near(seen.point.y, head + lift), `level ${level}: over the ${name}’s grille is ${told(seen)}`);
     }
-    // Nothing on the roof is higher than the taller of the two (close to, than the slats on its grille).
+    // What lies on a grille stands off it: by this much close to, and by this much from the middle distance.
+    const stand = lift + [0.006, 0.012, 0][level];
+    // Nothing on the roof is higher than the taller of the two and what is on its grille.
     const tallest = Math.max(...meshes.map((mesh) => new Box3().setFromObject(mesh, true).max.y));
-    assert.ok(tallest < Math.max(...Object.values(heads)) + (level ? 1e-5 : lift + 0.0061), `level ${level}: ${tallest}`);
-    // The trunk between the two is close to only, and is the roof's own paint; from further off the roof there is bare.
+    assert.ok(tallest < Math.max(...Object.values(heads)) + stand + 1e-4, `level ${level}: ${tallest}`);
+    // The trunk between the two is the roof's own paint; from far off it is not there, and the roof is bare.
     const between = [battery.z + battery.d / 2, cooler.z - cooler.d / 2], trunk = under(0, (between[0] + between[1]) / 2), beside = under(ROOF.trunk[0] / 2 + 0.03, (between[0] + between[1]) / 2);
-    assert.ok(trunk && trunk.object === paint && near(trunk.point.y, k.H + (level ? 0 : ROOF.trunk[1]), 1e-3), `level ${level}: between the units is ${told(trunk)}`);
+    assert.ok(trunk && trunk.object === paint && near(trunk.point.y, k.H + (level === 2 ? 0 : ROOF.trunk[1]), 1e-3), `level ${level}: between the units is ${told(trunk)}`);
     assert.ok(beside && beside.object === paint && near(beside.point.y, k.H, 1e-3), `level ${level}: beside the trunk is ${told(beside)}`);
 
-    // From further off a unit is its housing and no more: what is on it would cost triangles the bus has not got to spare there.
+    // From far off a unit is its housing and its grille, and no more.
     const [fans, slats, catches, gaps] = [ROOF.fan, ROOF.slat, ROOF.catch, ROOF.gap].map(above);
-    if (level) { assert.deepEqual([fans, slats, catches, gaps].map((points) => points.length), [0, 0, 0, 0], `level ${level}`); continue; }
-    // Close to, the air conditioning's grille is over two fans: side by side, apart, each within the grille and standing on the lid.
+    if (level === 2) { assert.deepEqual([fans, slats, catches, gaps].map((points) => points.length), [0, 0, 0, 0], `level ${level}`); continue; }
+    // The air conditioning's grille is over two fans: side by side, apart, each within the grille and on the lid. Close to a fan
+    // is a shroud with a guard and a hub; from the middle distance it is a ring and a hub lying flat, off the grille.
     const { w, d, z, lean: tip, rake, grille: [from, to, half], fans: [out, round] } = cooler, back = z - d / 2 + rake[1], mid = back + (from + to) / 2;
     assert.ok(out > round && out + round < half && round < (to - from) / 2, 'two fans fit in the grille');
     for (const s of [-1, 1]) {
       const own = fans.filter((p) => p.x * s > 0);
-      assert.ok(own.length > 100 && own.length * 2 === fans.length, `${own.length} of ${fans.length}`);
-      for (const p of own) assert.ok(Math.hypot(p.x / lean - s * out, p.z - mid) < round + 1e-6 && p.y > heads.cooler - 1e-6 && p.y < heads.cooler + 0.04, `a fan at ${p.toArray()}`);
+      assert.ok(own.length > (level ? 60 : 100) && own.length < (level ? 100 : 1e4) && own.length * 2 === fans.length, `level ${level}: ${own.length} of ${fans.length}`);
+      for (const p of own) assert.ok(Math.hypot(p.x / lean - s * out, p.z - mid) < round + 1e-6 && p.y > heads.cooler - 1e-6 && p.y < heads.cooler + 0.04, `level ${level}: a fan at ${p.toArray()}`);
+      if (level) {
+        for (const p of own) assert.ok(near(p.y, heads.cooler + stand), `a fan at ${p.toArray()}`);
+        // (A ring: there is metal out at the rim and at the hub, and none between.)
+        const from = own.map((p) => Math.hypot(p.x / lean - s * out, p.z - mid));
+        assert.ok(from.some((r) => r > round - 1e-4) && from.some((r) => r < 1e-4) && !from.some((r) => r > 0.08 && r < round - 0.06), `from the middle of a fan: ${from.map((r) => r.toFixed(3))}`);
+      }
     }
-    // Slats: across the batteries' grille, proud of it and within it; and down each side of the air conditioning, on the lean of it.
+    // Slats across the batteries' grille, proud of it and within it: as many from the middle distance as close to.
     const across = slats.filter((p) => p.z < between[0]), louvres = slats.filter((p) => p.z > between[1]);
-    assert.ok(across.length >= 18 && across.length % 6 === 0 && across.length + louvres.length === slats.length, `${across.length} and ${louvres.length} of ${slats.length}`);
+    assert.ok(across.length === 24 && across.length + louvres.length === slats.length, `level ${level}: ${across.length} and ${louvres.length} of ${slats.length}`);
     const vent = [battery.z - battery.d / 2 + battery.rake[1] + battery.grille[0], battery.z - battery.d / 2 + battery.rake[1] + battery.grille[1]];
-    for (const p of across) assert.ok(near(p.y, heads.battery + lift + 0.006) && Math.abs(p.x) < battery.grille[2] * lean && p.z > vent[0] && p.z < vent[1], `a slat at ${p.toArray()}`);
+    for (const p of across) assert.ok(near(p.y, heads.battery + stand) && Math.abs(p.x) < battery.grille[2] * lean && p.z > vent[0] && p.z < vent[1], `level ${level}: a slat at ${p.toArray()}`);
+    // The louvres, low on each side of the air conditioning and on the lean of it. From the middle distance each is its dark and
+    // no more, and nothing else up here is as dark: no cover's joint, no gap under a unit. And no catch is seen.
+    if (level) {
+      assert.deepEqual([louvres.length, catches.length, gaps.length, gaps.filter((p) => p.x > 0).length], [0, 0, 12, 6]);
+      for (const p of gaps) {
+        // (How far up the side it is says how far in the side is there, and how long.)
+        const t = (p.y - k.H) / cooler.h, off = Math.abs(p.x) / lean - (w / 2 - tip * t);
+        assert.ok(t > 0.25 && t < 0.85 && off > lift * 0.9 && off < lift * 1.1 && p.z > z - d / 2 + rake[1] * t + 0.1 && p.z < z + d / 2 - rake[0] * t, `a louvre at ${p.toArray()}, ${off.toFixed(4)} off the side`);
+      }
+      continue;
+    }
+    // Close to they have their slats.
     for (const s of [-1, 1]) {
       const own = louvres.filter((p) => p.x * s > 0);
       assert.ok(own.length >= 12 && own.length * 2 === louvres.length, `${own.length} of ${louvres.length}`);
@@ -1867,6 +1887,72 @@ test('a bus’s roof units are fairings on the roof at every distance; close to 
       assert.ok(near(foot.max.x, wide / 2 * lean, 0.004) && near(foot.min.x, -foot.max.x) && near(foot.max.z, at + long / 2, 0.004) && near(foot.min.z, at - long / 2, 0.004), `the ${name}’s foot: ${foot.min.toArray()} to ${foot.max.toArray()}`);
     }
     assert.equal(gaps.filter((p) => Math.abs(p.z - battery.z) < battery.d / 2 + 0.005 || Math.abs(p.z - cooler.z) < cooler.d / 2 + 0.005).length, gaps.length);
+  }
+});
+
+// ------------------------------------------------------------------ what would flicker
+
+// (Faces that look ahead, behind, up or down stay flat when the body is bent, and those are the ones looked at here. A side's
+// are bent with the body: the test after this one is about the one place two of those were together.)
+test('on a bus no two colours share a flat face that looks ahead, behind, up or down: there they would flicker', () => {
+  const car = makeCar(0, { kind: 'bus' });
+  car.obj.updateMatrixWorld(true);
+  const home = car.obj.matrixWorld.clone().invert(), axes = ['x', 'y', 'z'], step = 0.01;
+  for (const level of [0, 1, 2]) {
+    // Every flat face that looks along an axis, by the plane it is in and the way it looks: its colour, and its corners in that plane.
+    const planes = new Map();
+    for (const mesh of drawn(car, level)) {
+      const { position, color } = mesh.geometry.attributes, index = mesh.geometry.index, to = new Matrix4().multiplyMatrices(home, mesh.matrixWorld);
+      const count = index ? index.count : position.count, at = (i) => (index ? index.getX(i) : i);
+      const v = [new Vector3(), new Vector3(), new Vector3()], out = new Vector3();
+      for (let i = 0; i < count; i += 3) {
+        for (let j = 0; j < 3; j++) v[j].fromBufferAttribute(position, at(i + j)).applyMatrix4(to);
+        out.crossVectors(v[1].clone().sub(v[0]), v[2].clone().sub(v[0]));
+        if (out.length() < 1e-8) continue;
+        out.normalize();
+        const a = axes.find((axis) => Math.abs(Math.abs(out[axis]) - 1) < 1e-5);
+        if (!a) continue;
+        const [p, q] = axes.filter((axis) => axis !== a);
+        const key = `facing ${out[a] > 0 ? '+' : '-'}${a} at ${(Math.round(v[0][a] * 5000) / 5000).toFixed(4)}`;
+        const tone = `${mesh.name}${color ? ` ${[color.getX(at(i)), color.getY(at(i)), color.getZ(at(i))].map((c) => c.toFixed(3))}` : ''}`;
+        if (!planes.has(key)) planes.set(key, []);
+        planes.get(key).push({ tone, p, q, corners: v.map((c) => [c[p], c[q]]) });
+      }
+    }
+    assert.ok(planes.size > 100, `level ${level}: ${planes.size} planes`);
+    for (const [key, faces] of planes) {
+      if (new Set(faces.map((face) => face.tone)).size < 2) continue;
+      // Which face covers the middle of each square centimetre of the plane: no square is under two colours.
+      const squares = new Map();
+      for (const { tone, p, q, corners: [[ax, ay], [bx, by], [cx, cy]] } of faces) {
+        const span = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+        for (let i = Math.ceil(Math.min(ax, bx, cx) / step - 0.5); (i + 0.5) * step <= Math.max(ax, bx, cx); i++) {
+          for (let j = Math.ceil(Math.min(ay, by, cy) / step - 0.5); (j + 0.5) * step <= Math.max(ay, by, cy); j++) {
+            const x = (i + 0.5) * step, y = (j + 0.5) * step;
+            const l = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / span, m = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / span;
+            if (l < 1e-6 || m < 1e-6 || 1 - l - m < 1e-6) continue;
+            const was = squares.get(`${i},${j}`);
+            assert.ok(!was || was === tone, `level ${level}, ${key}: ${was} and ${tone} at ${p} ${x.toFixed(3)}, ${q} ${y.toFixed(3)}`);
+            squares.set(`${i},${j}`, tone);
+          }
+        }
+      }
+    }
+  }
+});
+
+test('the band across a bus’s nose passes behind its lamp panels and stops short of their ends', () => {
+  const k = KINDS.bus, car = makeCar(0, { kind: 'bus' });
+  for (const level of [0, 1, 2]) {
+    const skin = drawn(car, level).find((mesh) => mesh.name.split(':')[0] === (level === 2 ? 'hull' : 'trim'));
+    const ahead = (color) => new Box3().setFromPoints(tinted(skin, color).filter((p) => p.z > k.L / 2 - 0.1));
+    const band = ahead(BUS_TRIM), panels = ahead('#0f1215');
+    assert.ok(!band.isEmpty() && !panels.isEmpty(), `level ${level}`);
+    // The band is behind the panels where they cross: it comes out above them, and is wider than either.
+    assert.ok(band.min.y < panels.max.y && band.max.y > panels.max.y + 0.05 && band.min.x < -1 && band.max.x > 1 && panels.min.x < -1 && panels.max.x > 1, `level ${level}: ${band.min.toArray()} to ${band.max.toArray()}`);
+    // Its face is behind theirs, its back behind theirs, and its ends inside theirs: nowhere are the two one surface.
+    assert.ok(band.max.z < panels.max.z - 0.008 && band.min.z < panels.min.z - 0.002, `level ${level}: the band from ${band.min.z} to ${band.max.z}, the panels from ${panels.min.z} to ${panels.max.z}`);
+    assert.ok(band.max.x < panels.max.x - 0.005 && band.min.x > panels.min.x + 0.005, `level ${level}: the band out to ${band.max.x}, the panels to ${panels.max.x}`);
   }
 });
 
