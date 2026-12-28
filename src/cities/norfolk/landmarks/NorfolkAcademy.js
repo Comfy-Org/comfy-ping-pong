@@ -3,7 +3,8 @@ import { building } from '../plan.js';
 import { FRONTAGE, planting } from '../materials.js';
 import { panels } from '../props/WalkRuns.js';
 import { edgeFrame } from './Frontage.js';
-import { sidewalkCurb } from '../PlazaApproach.js';
+import { brickPanel, casting } from './parts.js';
+import { stairSlab } from './PlazaSteps.js';
 import { roundel } from './NorthTrim.js';
 import { around, face } from './StreetFront.js';
 
@@ -260,9 +261,80 @@ function gardenWall(mass, x, bed, sign) {
   }
 }
 
+// Dressed grey stone continues from the stair faces under the
+// colonnade. Use the existing aggregate batch and keep the joints
+// in the geometry so the tread returns stay sharp at walking height.
+function portico(mass, { brick, formwork }, x, z, sign) {
+  const along = d => x + sign * d;
+  const tint = new THREE.Color(FRONTAGE.exchangeStone).lerp(new THREE.Color(stucco), 0.26);
+  const stone = (g, u, v, tone, turn = 0) => {
+    const { position, uv, color } = g.attributes;
+    const rgb = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
+    // Take the grain from within one form board. Carry it around
+    // each stair nose without printing board seams across the stone.
+    const strip = (Math.round(u * 7 + v * 3) + 0.5) / 16;
+    for (let i = 0; i < position.count; i++) {
+      const a = uv.getX(i), b = uv.getY(i);
+      const k = tone * (color ? color.getX(i) : b > 0.38 ? 1.08 : b < 0.26 ? 0.88 : 1);
+      rgb.setXYZ(i, tint.r * k, tint.g * k, tint.b * k);
+      if (color) uv.setXY(i, strip + a * 0.04, b + u / 8);
+      else uv.setXY(i, strip + (b - 0.5) * 0.052, (position.getX(i) + v) / 7);
+    }
+    g.setAttribute('color', rgb);
+    formwork.add(g, along(u), 0, z + v, turn);
+  };
+  const block = (a, b, l, r, low, high, tone) => {
+    const section = (h, d) => [h, b - a - 2 * d, r - l - 2 * d, 0, 0];
+    const g = casting([section(low, 0.009), section(low + 0.009, 0.003),
+      section(high - 0.009, 0.003), section(high, 0.01)], 0.008, [0.62, 0.9, 1, 1.06]);
+    stone(g, (a + b) / 2, (l + r) / 2, tone);
+  };
+
+  // Six full stones meet the six cuts in the landing sill. Break
+  // alternate courses on half stones, with the joint bed set back
+  // behind the recessed riser and the nose on the walking profile.
+  const pitch = span / 3;
+  for (let i = 0; i < steps; i++) {
+    const h = (steps - i) * rise, u = deck + i * tread;
+    mass.block(rect(along(u + tread / 2 - 0.014), z, tread / 2 - 0.014, span),
+      { base: 0, top: h - 0.017, tone: recess, edges: false });
+    const shift = i % 2 ? 0.5 : 0;
+    for (let j = 0; j < 6 + i % 2; j++) {
+      const l = Math.max(-span, (j - 3 - shift) * pitch);
+      const r = Math.min(span, (j - 2 - shift) * pitch);
+      const g = stairSlab(i ? -0.025 : 0, tread, h, h, rise, r - l - 0.009);
+      stone(g, u, (l + r) / 2, 0.67 + 0.037 * Math.sin(j * 4 + i), sign * Math.PI / 2);
+    }
+  }
+
+  // Place each shaft on one stone. Behind them the warm brick
+  // field stops at the door sill and the narrow stone returns.
+  const seam = 14.27;
+  for (let j = 0; j < 6; j++) {
+    const l = j ? (j - 3) * 2.54 : -7.2, r = j < 5 ? (j - 2) * 2.54 : 7.2;
+    block(seam, deck, l, r, floor - 0.164, floor, 0.72);
+  }
+  const paving = brickPanel(13.36, seam - wallEnd, FRONTAGE.masonry[0]).rotateX(-Math.PI / 2);
+  brick.add(paving, along((seam + wallEnd) / 2), floor, z, sign * Math.PI / 2);
+  for (const side of [-1, 1]) {
+    const v = side * (span + 0.74);
+    block(wallEnd, seam, 6.94 * side - 0.26, 6.94 * side + 0.26, floor - 0.164, floor, 0.72);
+    // Turn the coping down the stair cheeks at the level of the
+    // column seats. The backing shows only in the narrow bed joints.
+    mass.block(rect(along((deck + foot) / 2), z + v, (foot - deck) / 2 - 0.018, 0.729),
+      { base: 0, top: floor - 0.014, tone: FRONTAGE.roofs[1], edges: false });
+    const mid = (deck + foot) / 2;
+    for (const [a, b] of [[deck, mid], [mid, foot]]) {
+      block(a, b, v - 0.74, v + 0.74, 0, 0.432, 0.59);
+      block(a, b, v - 0.74, v + 0.74, 0.432, floor - 0.17, 0.67);
+      block(a, b, v - 0.762, v + 0.762, floor - 0.17, floor, 0.73);
+    }
+  }
+}
+
 // The survey includes the porticoes. Leave both of them open, with a
 // wall only behind the colonnade and along the two raised side edges.
-export function buildAcademy(mass, { box, top }, { stone }, glass, shadows, street) {
+export function buildAcademy(mass, { box, top }, parts, glass, shadows, street) {
   const x = (box.minX + box.maxX) / 2, z = (box.minZ + box.maxZ) / 2;
   const colliders = [];
   const wall = (u, v, a, b) => colliders.push({ name: 'wall', minX: u - a, maxX: u + a, minZ: v - b, maxZ: v + b });
@@ -271,9 +343,11 @@ export function buildAcademy(mass, { box, top }, { stone }, glass, shadows, stre
   slab(x, z, deck, 7.14, 0, 0.43, stucco);
   slab(x, z, wallEnd, 6.98, 0.43, floor - 0.17, stucco);
   for (const s of [-1, 1]) {
-    slab(x + s * (deck + wallEnd) / 2, z, (deck - wallEnd) / 2, 7.14, 0.43, floor - 0.17, stucco);
+    const u = x + s * (deck + wallEnd) / 2;
+    slab(u, z, (deck - wallEnd) / 2, 7.14, 0.43, floor - 0.17, stucco);
+    slab(u, z, (deck - wallEnd) / 2, 7.14, floor - 0.17, floor - 0.012, FRONTAGE.roofs[1]);
   }
-  slab(x, z, deck, 7.2, floor - 0.17, floor, lintel);
+  slab(x, z, wallEnd, 7.2, floor - 0.17, floor, lintel);
   shadows.pad(x, street, z, deck * 2, 14.28, 0, 2.3);
   const core = rect(x, z, wallEnd - doorInset, 6.68);
   mass.block(core, { base: floor, top: 8.36, tone: field, edges: false });
@@ -298,41 +372,18 @@ export function buildAcademy(mass, { box, top }, { stone }, glass, shadows, stre
     shadows.pad(x, street, bed, 2 * foot, 2.64, 0, 1.12, 0.4);
 
     const u = x + sign * 15;
-    // Stone joints continue under the columns to the front edge.
-    for (let i = -2; i <= 2; i++) {
-      slab(x + sign * 14.14, z + i * 2.54, 1.59, 0.009, floor, floor + 0.004, cornice);
-    }
+    portico(mass, parts, x, z, sign);
     for (let i = 0; i < 6; i++) {
       const v = z + (i - 2.5) * 2.54;
-      stone.add(column(), u, 0, v);
+      parts.stone.add(column(), u, 0, v);
       mass.block(rect(u, v, 0.69, 0.69), { base: 8.14, top: 8.36, tone: stucco, edges: false, soffit: true });
       shadows.disc(u, street + floor, v, 0.56, 0.48, 0.47);
       wall(u, v, 0.55, 0.55);
     }
     const mid = x + sign * (deck + foot) / 2;
-    for (let i = 0; i < steps; i++) {
-      const h = (steps - i) * rise;
-      const t = x + sign * (deck + (i + 0.5) * tread);
-      slab(t, z, tread / 2, span, 0, h - 0.05, FRONTAGE.roofs[0]);
-      // Stagger the joints and ease the leading edge without moving a tread.
-      const count = 5 + i % 2;
-      for (let j = 0; j < count; j++) {
-        const v = z + ((2 * j + 1) / count - 1) * span;
-        mass.loft(rect(t, v, tread / 2, span / count - 0.004),
-          rect(t, v, tread / 2 - 0.009, span / count - 0.009), h - 0.05, h,
-          j % 2 ? FRONTAGE.roofs[2] : cornice, { cap: true });
-      }
-    }
     shadows.pad(mid, street, z, foot - deck, span * 2, 0, 0.76, 0.34);
     for (const side of [-1, 1]) {
       const v = z + side * (span + 0.74);
-      slab(mid, v, (foot - deck) / 2, 0.74, 0, floor, FRONTAGE.roofs[2]);
-      const half = (foot - deck) / 2 + 0.05;
-      slab(mid, v, half - 0.02, 0.77, floor, floor + 0.12, FRONTAGE.roofs[1]);
-      for (const end of [-1, 1]) {
-        const cap = d => rect(mid + end * half / 2, v, half / 2 - d, 0.79 - d);
-        mass.loft(cap(0.005), cap(0.014), floor + 0.018, floor + 0.128, cornice, { cap: true });
-      }
       wall(mid, v, (foot - deck) / 2, 0.74);
       wall(x + sign * 14, z + side * 7.07, 1.75, 0.12);
     }
@@ -347,20 +398,31 @@ export function buildAcademy(mass, { box, top }, { stone }, glass, shadows, stre
 }
 
 // Carry the kerb joints into the concrete gutter. Interpolate between
-// the same mitres as sidewalkCurb so the outer lip closes on the bend.
-export function gutter(mass, start, end) {
+// the same mitres as the curb so the outer lip closes on the bend.
+export function gutter(mass, start, end, dished = false) {
   const { length } = edgeFrame(start(0), end(0));
   const count = Math.max(1, Math.round(length / 1.55));
   const at = (t, d) => {
     const [x, z] = start(-d), [u, v] = end(-d);
     return [x + t * (u - x), z + t * (v - z)];
   };
-  const pan = (a, b, d) => [at(a, d), at(b, d), at(b, 0), at(a, 0)];
+  const pan = (a, b, d, back = 0) => [at(a, d), at(b, d), at(b, back), at(a, back)];
   mass.block(pan(0, 1, 0.465), { base: 0, top: 0.005, tone: slate, roof: slate, edges: false });
   for (let i = 0; i < count; i++) {
     const a = i / count, b = (i + 1) / count, gap = 0.009 / length;
-    mass.loft(pan(a, b, 0.437), pan(a + gap, b - gap, 0.429),
-      0.005, 0.013, FRONTAGE.roofs[1], { cap: true });
+    const bed = pan(a, b, 0.437), top = pan(a + gap, b - gap, 0.429);
+    if (!dished) {
+      mass.loft(bed, top, 0.005, 0.013, FRONTAGE.roofs[1], { cap: true });
+      continue;
+    }
+    // The granite at the garden has a shallow trough below the
+    // inlet lips. Carry both sloping shoulders through each mitre.
+    const course = (front, back) => pan(a + gap, b - gap, front, back);
+    mass.loft(bed, top, 0.005, 0.011, FRONTAGE.roofs[1], { cap: true });
+    mass.loft(course(0.429, 0.232), course(0.417, 0.39), 0.011, 0.019,
+      FRONTAGE.roofs[3], { cap: true });
+    mass.loft(course(0.124, 0), course(0.042, 0), 0.011, 0.027,
+      FRONTAGE.roofs[0], { cap: true });
   }
 }
 
@@ -385,7 +447,7 @@ export function inletGrates(mass, { band, rect }, lip = 0.386) {
 // Rise from the flush Bank crossing over the first curved stone.
 // Use the gutter's radial joints through the bend and the same slab
 // pitch on the straight. A battered face rolls into a pale eased crown.
-function studioCurb(mass, stations) {
+function gardenCurb(mass, stations, dropStart = false) {
   for (let i = 1; i < stations.length; i++) {
     const start = stations[i - 1], end = stations[i];
     const { length } = edgeFrame(start(0), end(0));
@@ -396,7 +458,7 @@ function studioCurb(mass, stations) {
     };
     for (let j = 0; j < count; j++) {
       const foot = j / count, heel = (j + 1) / count;
-      const ramp = i === 1 && j === 0 ? 0.52 / length : 0;
+      const ramp = dropStart && i === 1 && j === 0 ? 0.52 / length : 0;
       const section = (rise, face, back, gap) => {
         const a = foot + ramp * rise + gap / length, b = heel - gap / length;
         return [at(a, face), at(b, face), at(b, back), at(a, back)];
@@ -425,13 +487,13 @@ function gardenBend({ downtown, borders }, edge, corner, kerbs, mass, scupper) {
   });
   // Share the exact final radial cut with the straight pan and flags.
   stations[0] = corner.at(-1);
-  studioCurb(mass, [...corner, stations[1]]);
+  gardenCurb(mass, [...corner, stations[1]], true);
   gutter(mass, stations[0], stations[1]);
   kerbs.ribbon(edge, 0.68, false);
   borders.push({ stations, width: 0.3 });
   const run = (a, b) => {
-    sidewalkCurb(mass, [a, b], 0.3, false, false);
-    gutter(mass, a, b);
+    gardenCurb(mass, [a, b]);
+    gutter(mass, a, b, true);
   };
   for (let i = 1; i < stations.length - 1; i++) {
     const start = stations[i], end = stations[i + 1];
@@ -513,9 +575,13 @@ export function academyGround(avenues, kerbs, asphalt, mass, corner, scupper) {
   panels(downtown, [[186.42, 132.16], [186.55, 146.34]], 2.4);
   panels(downtown, [[186.58, 148.74], [186.8, 163.63]], 2.4);
   panels(downtown, [[180.34, 147.72], [186.56, 147.54], [210.15, 148.05]], 2.4);
-  for (const [u, sign] of [[143, -1], [179, 1]]) {
-    const length = sign < 0 ? 1.66 : 1.34;
+  // Measure the sills from the actual stair toes, keeping the far
+  // edges on the two existing path ends.
+  const { box } = building(academyId);
+  const x = (box.minX + box.maxX) / 2, z = (box.minZ + box.maxZ) / 2;
+  for (const [end, sign] of [[141.34, -1], [180.34, 1]]) {
+    const length = sign * (end - x) - foot;
     landings.push({ length, width: span * 2, files: 6,
-      at: (t, d) => [u + sign * (length - t), 147.72 + sign * d] });
+      at: (t, d) => [end - sign * t, z + sign * d] });
   }
 }
