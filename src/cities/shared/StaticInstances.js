@@ -37,7 +37,7 @@ function firstTier(levels, tier) {
 }
 
 function distanceToBox(box, position, y, radius) {
-  // The radius only shrinks, so either horizontal gap can rule out
+  // The radius only shrinks, so a gap on any active axis can rule out
   // finer tiers. Keep the full calculation for gaps that may underflow.
   const z = position.z;
   const dz = Math.max(box.min.z - z, 0, z - box.max.z);
@@ -45,7 +45,11 @@ function distanceToBox(box, position, y, radius) {
   const x = position.x;
   const dx = Math.max(box.min.x - x, 0, x - box.max.x);
   if (dx > radius && dx >= Number.EPSILON) return dx;
-  const dy = y === null ? 0 : Math.max(box.min.y - y, 0, y - box.max.y);
+  let dy = 0;
+  if (y !== null) {
+    dy = Math.max(box.min.y - y, 0, y - box.max.y);
+    if (dy > radius && dy >= Number.EPSILON) return dy;
+  }
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
 

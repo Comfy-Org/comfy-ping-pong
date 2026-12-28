@@ -1525,20 +1525,24 @@ test('the last run of a block can still rule out its remaining instances', () =>
   assert.ok(reads <= 2, 'measure the eight far posts together and the last post directly');
 });
 
-test('an X gap skips full LOD distances only outside the active radius', t => {
+for (const axis of ['x', 'y']) test(`LOD skips full distances for gaps beyond the radius on ${axis.toUpperCase()}`, t => {
   const posts = new InstancedMesh(panel(), undefined, 129);
   const update = staticInstances(posts, {
     midAt: 10, farAt: 20, hysteresis: 2, returnHysteresis: 3, includeHeight: true,
   });
   const sqrt = t.mock.method(Math, 'sqrt');
-  const draw = (x, y = 0) => update(null, null, { x, y, z: 0 });
+  const draw = (value, other = 0) => update(null, null, {
+    x: axis === 'x' ? value : other, y: axis === 'y' ? value : other, z: 0,
+  });
   draw(-21);
   const far = posts.geometry;
   draw(-18);
   assert.equal(posts.geometry, far);
-  assert.equal(sqrt.mock.callCount(), 0, 'X excludes both blocks and the final post');
+  draw(19); // The panel spans 0..1 on both axes, so the gap is 18.
+  assert.equal(posts.geometry, far);
+  assert.equal(sqrt.mock.callCount(), 0, 'one axis excludes both blocks and the final post');
   draw(-17, -1);
-  assert.equal(posts.geometry, far, 'height still matters when X equals the return radius');
+  assert.equal(posts.geometry, far, 'the other axis still matters at the return radius');
   draw(-17);
   const mid = posts.geometry;
   assert.notEqual(mid, far);
