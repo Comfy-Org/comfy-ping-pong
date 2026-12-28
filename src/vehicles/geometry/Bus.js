@@ -59,6 +59,22 @@ const NOSE_FAR = { in: 0.16 };
  * 50 mm out, as the glass is off its panels (PROUD).
  */
 const PLATE_LIFT = [0, 0, 0.0365];
+/**
+ * The tail is in layers as well: the engine grille on the paint, a lamp housing at each end of it, three round lamps on each
+ * housing, and high up a stop lamp at each side and the display between them. Close to, the grille's face is 2 mm out past
+ * the housings', whose inner 5 cm it covers; the lamps are 15 mm out past the housings; and the high stop lamps and the
+ * display are 35 and 27 mm off the paint. The far hull had them so, where the depth buffer's steps are centimetres
+ * (NOSE_LIFT): from 80 m the housings came through the grille's ends and the stop lamps were in pieces, and from 150 m the
+ * high stop lamps and the display were going into the paint.
+ *
+ * From far off each face is this much further out. The grille's and the housings' are one face, 53 mm off the paint at the
+ * grille's top (the paint leans out as it rises) and more below; the lamps are 50 mm out past that face, as the glass is
+ * off its panels (PROUD); and the high stop lamps and the display are 51 mm off the paint where they are nearest it, the
+ * lamps at their tops and the display where the tail meets the corner of the roof. And a housing is cut back to what is
+ * seen of it, so that it is beside the grille and not behind it: above the grille's foot it begins at the grille's end,
+ * and under the foot it runs in as far as it does close to. (It is one solid, as the band on the nose is: NOSE_FAR.)
+ */
+const TAIL_LIFT = { grille: [0, 0, 0.008], housing: [0, 0, 0.01], lamp: [0, 0, 0.045], high: [0, 0, 0.016], display: [0, 0, 0.024] };
 
 /**
  * A bus's doors, on its kerb side: each from its rear edge to its front, along the bus. A door's frame stands
@@ -312,10 +328,12 @@ export function buildBus(k, level = 0) {
   trim.push(block(W * 0.82, 0.3, 0.03, 0, H - 0.32, F - 0.07, '#0b0b0c'));
   lights.push(block(W * 0.76, 0.2, 0.02, 0, H - 0.32, F - 0.05, '#815429'));
   const lift = DISPLAY_LIFT[level];
+  // (From far off the faces on the tail are further out: TAIL_LIFT.)
+  const tail = Object.fromEntries(Object.entries(TAIL_LIFT).map(([layer, out]) => [layer, out[level]]));
   trim.push(block(0.012, 0.26, 1.2, x + frame + 0.004, y1 - 0.2, front - 1.95, '#0b0b0c'));
   lights.push(block(0.01 + lift, 0.18, 1.1, x + frame + 0.012 + lift / 2, y1 - 0.2, front - 1.95, '#815429'));
   trim.push(block(0.5, 0.26, 0.02, 0, H - 0.4, B - 0.01, '#0b0b0c'));
-  lights.push(block(0.42, 0.18, 0.01 + lift, 0, H - 0.4, B - 0.022 - lift / 2, '#815429'));
+  lights.push(block(0.42, 0.18, 0.01 + lift + tail.display, 0, H - 0.4, B - 0.022 - (lift + tail.display) / 2, '#815429'));
 
   wingMirrors(k, far ? sink() : body, trim, far ? sink() : glass, { plus: sink(), minus: sink() }, level);
   // Break the belt and skirt around the wheel openings and boarding doors.
@@ -335,7 +353,7 @@ export function buildBus(k, level = 0) {
       const lamp = block(.025, .052, .14, s * (x + .014 + proud), .69, z, z < B + 1 ? '#a8101a' : z > F - 1 ? AMBER : '#ff9b2e');
       (z > F - 1 ? (s > 0 ? plus : minus) : lights).push(lamp);
     }
-    stops.push(block(.17, .085, .032, s * (x - .25), H - .49, B - .018, STOP));
+    stops.push(block(.17, .085, .032 + tail.high, s * (x - .25), H - .49, B - .018 - tail.high / 2, STOP));
     // Clearance lamps at the corners of the roof.
     if (near) {
       lights.push(block(.1, .04, .03, s * (x - .32), H - .11, F - .33, '#ffb347'));
@@ -363,7 +381,7 @@ export function buildBus(k, level = 0) {
   } else trim.push(block(W - 0.22, 0.32, 0.034 + nose.back, 0, 0.62, F + 0.008 - nose.back / 2, band));
   (far ? bulk : trim).push(block(W * 0.9, 0.18, 0.08 + nose.bumper, 0, k.clr + 0.12, F + nose.bumper / 2, dark));
   (far ? bulk : trim).push(block(W * 0.9, 0.18, 0.08, 0, k.clr + 0.12, B, dark));
-  (far ? bulk : trim).push(block(W * 0.8, 0.9, 0.02, 0, 1.25, B - 0.012, '#4a4d51')); // engine grille
+  (far ? bulk : trim).push(block(W * 0.8, 0.9, 0.02 + tail.grille, 0, 1.25, B - 0.012 - tail.grille / 2, '#4a4d51')); // engine grille
   for (let j = 0; j < 6; j++) fine.push(block(W * 0.78, 0.02, 0.02, 0, 0.88 + j * 0.15, B - 0.025, '#2b2d30'));
   // A blank plate on the face of the rear bumper: in the middle of it, and 13 mm out past it, as a box truck's is on its
   // front bumper. (Its face was 20 mm inside the bumper, and it stood 3 cm higher: only its top edge showed.) It is in the
@@ -387,12 +405,18 @@ export function buildBus(k, level = 0) {
       lights.push(round(0.066, 0.036 + nose.lamp, s * xx, 0.55, F + 0.032 + nose.lamp / 2, '#fffaf0', 1, far ? 6 : 14));
     }
     (s > 0 ? plus : minus).push(block(0.12, 0.08, 0.04 + nose.signal, s * (W / 2 - 0.1), 0.75, F + 0.03 + nose.signal / 2, AMBER));
-    (far ? bulk : trim).push(block(0.24, 0.66, 0.03, s * (W / 2 - 0.19), 1.0, B - 0.005, '#101214'));
+    // The lamp housing at this end of the grille. (From far off it is cut round the grille's corner: TAIL_LIFT. Its outline
+    // is [x, y], out from the middle: `a` is its inner end, `g` the grille's end, 0.8 the grille's foot, and `b` its outer end.)
     const tx = s * (W / 2 - 0.19);
-    stops.push(round(0.085, 0.03, tx, 1.2, B - 0.02, STOP, -1, far ? 6 : 14));
+    if (far) {
+      const a = W / 2 - 0.31, g = W * 0.4, b = W / 2 - 0.07, deep = 0.03 + tail.housing;
+      const outline = [[a, 0.67], [b, 0.67], [b, 1.33], [g, 1.33], [g, 0.8], [a, 0.8]].map(([xx, yy]) => new THREE.Vector2(s * xx, yy));
+      bulk.push(tint(new THREE.ExtrudeGeometry(new THREE.Shape(outline), { depth: deep, bevelEnabled: false, steps: 1 }).translate(0, 0, B + 0.01 - deep), '#101214'));
+    } else trim.push(block(0.24, 0.66, 0.03, tx, 1.0, B - 0.005, '#101214'));
+    stops.push(round(0.085, 0.03 + tail.lamp, tx, 1.2, B - 0.02 - tail.lamp / 2, STOP, -1, far ? 6 : 14));
     fine.push(round(0.05, 0.034, tx, 1.2, B - 0.02, TAIL, -1));
-    (s > 0 ? plus : minus).push(round(0.085, 0.03, tx, 1.0, B - 0.02, AMBER, -1, far ? 6 : 14));
-    lights.push(round(0.085, 0.03, tx, 0.8, B - 0.02, REVERSE, -1, far ? 6 : 14));
+    (s > 0 ? plus : minus).push(round(0.085, 0.03 + tail.lamp, tx, 1.0, B - 0.02 - tail.lamp / 2, AMBER, -1, far ? 6 : 14));
+    lights.push(round(0.085, 0.03 + tail.lamp, tx, 0.8, B - 0.02 - tail.lamp / 2, REVERSE, -1, far ? 6 : 14));
   }
 
   // The steering axle has single wheels; the driven axle a pair each side.

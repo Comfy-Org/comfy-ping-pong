@@ -2453,6 +2453,100 @@ test('a bus’s rear plate stands on the face of its rear bumper: all of it is s
   }
 });
 
+// (In the far hull the tail's layers were as they are close to: the grille's ends 2 mm out past the lamp housings they
+// cover, the lamps 13 mm out past the grille and 15 past their housings, the high stop lamps 35 mm off the paint and the
+// display 27. The depth buffer's steps are 8 mm at 80 m, where a bus is first drawn that way, and 27 mm at 150 m: from 80 m
+// the housings came through the grille's ends and the stop lamps were in pieces, and from 150 m the high stop lamps and the
+// display were going into the paint.)
+test('from far off the grille and the lamp housings on a bus’s tail are side by side in one face, with the lamps 50 mm out past it; and that face, the high stop lamps and the display stand 50 mm or more off the paint', () => {
+  const k = KINDS.bus, B = -k.L / 2;
+  const car = makeCar(0, { kind: 'bus' });
+  car.obj.updateMatrixWorld(true);
+  const hulls = drawn(car, 2).filter((mesh) => mesh.name && mesh.geometry.attributes.color);
+  assert.equal(hulls.length, 1, hulls.map((mesh) => mesh.name).join());
+  const [hull] = hulls, colour = hull.geometry.attributes.color;
+  // What is on the tail, and the body under it all. (The paint's corners come first in a far hull. A stop lamp high up is
+  // the colour of the one in a housing: it is told from it by its height.)
+  const layers = { plate: '#ecebe4', stop: '#7c1820', amber: '#c77a1c', reverse: '#d9dcdc', display: '#815429', bumper: '#17181a', housing: '#101214', grille: '#4a4d51' };
+  const names = [...Object.keys(layers), 'paint'], tones = [...Object.values(layers).map((hex) => new Color(hex)), new Color().fromBufferAttribute(colour, 0)];
+  const toneAt = (i) => names[tones.findIndex((c) => Math.abs(colour.getX(i) - c.r) < 1e-3 && Math.abs(colour.getY(i) - c.g) < 1e-3 && Math.abs(colour.getZ(i) - c.b) < 1e-3)];
+  const layerOf = (hit) => (toneAt(hit.face.a) === 'stop' && hit.point.y > 2 ? 'high stop' : toneAt(hit.face.a));
+  // A part's corners where it stands behind the tail (a housing's back is inside the body, where the body is wider), on one
+  // side or both; and its face, which is the furthest back of them.
+  const corners = (name, side = 0, mesh = hull) => tinted(mesh, layers[name] ?? layers.stop).filter((p) => p.z < B && p.x * side >= 0 && (name === 'high stop') === (p.y > 2 && name !== 'display'));
+  const face = (name, side) => Math.min(...corners(name, side).map((p) => p.z));
+  const mm = (z) => ((B - z) * 1000).toFixed(2);
+  const grille = new Box3().setFromPoints(corners('grille')), plate = face('plate');
+  // The grille is where it is close to, across and up, and its face is further out.
+  const [trim] = drawn(car, 0).filter((mesh) => mesh.name === 'trim'), close = new Box3().setFromPoints(corners('grille', 0, trim));
+  assert.ok(['x', 'y'].every((axis) => Math.abs(grille.min[axis] - close.min[axis]) < 1e-4 && Math.abs(grille.max[axis] - close.max[axis]) < 1e-4) && grille.min.z < close.min.z - 0.005,
+    `the grille from ${grille.min.toArray()} to ${grille.max.toArray()}; close to, from ${close.min.toArray()} to ${close.max.toArray()}`);
+  for (const s of [-1, 1]) {
+    const housing = corners('housing', s), was = corners('housing', s, trim), out = (p) => p.x * s, up = (p) => p.y;
+    const span = (points, of) => [Math.min(...points.map(of)), Math.max(...points.map(of))];
+    // The housing's face is the grille's,
+    const flat = face('housing', s);
+    assert.ok(Math.abs(flat - grille.min.z) < 1e-6, `side ${s}: the housing’s face is ${mm(flat)} mm behind the tail, the grille’s ${mm(grille.min.z)}`);
+    // and the three lamps' are one face, out past it: no further than the plate's, on the bumper. The stop lamp high up and the
+    // display are no further out than the lamps.
+    const lamps = ['stop', 'amber', 'reverse'].map((name) => face(name, s)), high = [face('high stop', s), face('display')];
+    assert.ok(lamps.every((z) => Math.abs(z - lamps[0]) < 1e-6 && z < flat - 0.045 && z > plate - 1e-6), `side ${s}: the lamps’ faces are ${lamps.map(mm)} mm behind the tail, the housing’s ${mm(flat)}, the plate’s ${mm(plate)}`);
+    assert.ok(high.every((z) => z > lamps[0] - 1e-6 && z < B - 0.045), `side ${s}: the high stop lamp’s face and the display’s are ${high.map(mm)} mm behind the tail`);
+    // The housing is as it is close to at its foot and its outer end: as far in there, as far out, as high. (The body leans
+    // in above the belt: close to, a housing's inner end is nearer the middle at its top than at its foot.)
+    const foot = (points) => points.filter((p) => p.y < 0.7);
+    const ends = [[span(foot(housing), out)[0], span(housing, out)[1]], [span(foot(was), out)[0], span(was, out)[1]], span(housing, up), span(was, up)];
+    assert.ok(ends[0].every((x, i) => Math.abs(x - ends[1][i]) < 1e-4) && ends[2].every((y, i) => Math.abs(y - ends[3][i]) < 1e-4), `side ${s}: the housing from ${ends[0]} out and ${ends[2]} up; close to, ${ends[1]} and ${ends[3]}`);
+    // But it is cut round the grille's corner. Its foot is as high as the grille's foot, and runs in under it; above the foot
+    // the housing begins at the grille's end,
+    const end = (points, y) => Math.max(...points.filter((p) => Math.abs(p.y - y) < 1e-4).map(out));
+    const step = span(housing.filter((p) => Math.abs(p.y - grille.min.y) < 1e-4), out), corner = end(corners('grille', s), grille.min.y);
+    assert.ok(Math.abs(step[0] - ends[0][0]) < 1e-3 && Math.abs(step[1] - corner) < 1e-4, `side ${s}: at the grille’s foot the housing has corners ${step} out, and the grille’s end is ${corner}`);
+    // and it is beside the grille all the way up: at its top it is 2 mm clear of the grille's end, which leans in more than its own does.
+    const top = Math.min(...housing.filter((p) => Math.abs(p.y - ends[2][1]) < 1e-4).map(out));
+    const beside = corner + (end(corners('grille', s), grille.max.y) - corner) * (ends[2][1] - grille.min.y) / (grille.max.y - grille.min.y);
+    assert.ok(top - beside > -1e-6 && top - beside < 0.003, `side ${s}: at its top the housing begins ${((top - beside) * 1000).toFixed(3)} mm past the grille’s end`);
+    // The housing is one solid: there is no face inside it, where a foot and an upright would meet, or an upright and a
+    // length under it. (A face's corners at the housing's back are 2 mm further out than those at its face.)
+    const inside = facesOf(hull, (points) => points.every((p) => p.z < B + 0.02 && out(p) > 0) && (
+      (points.every((p) => Math.abs(p.y - grille.min.y) < 1e-3) && Math.max(...points.map(out)) > corner + 0.01)
+      || (points.every((p) => Math.abs(out(p) - corner) < 0.004 && p.y < grille.min.y + 1e-3) && Math.min(...points.map(up)) < grille.min.y - 0.05)));
+    const within = Array.from(inside.geometry.index.array).filter((i) => toneAt(i) === 'housing');
+    assert.equal(within.length, 0, `side ${s}: ${within.length / 3} faces inside the housing`);
+  }
+  // In from behind, all over the tail from the bumper up to the display. (Only the faces that look back: a part's end is
+  // drawn in with the body, and slants.)
+  const tail = facesOf(hull, (points) => points.every((p) => p.z < B + 0.35));
+  const ray = new Raycaster(), pairs = {}, least = 0.045, most = 0.08;
+  // One on another, these are a layer apart and no more than they need be.
+  const round = ['stop', 'amber', 'reverse'];
+  const next = [...round.flatMap((lamp) => [`${lamp} over housing`, `${lamp} over grille`]), 'plate over bumper', 'high stop over paint', 'display over paint', 'grille over paint', 'housing over paint'];
+  // (The bumper is a deep thing, and the paint is far behind it. And where a lamp hangs over the grille's end, the paint is
+  // behind it in the slit between grille and housing, which is under 2 mm wide.)
+  const others = ['bumper over paint', ...round.map((lamp) => `${lamp} over paint`)];
+  for (let x = -k.W / 2 + 0.006; x < k.W / 2; x += 0.012) for (let y = k.clr + 0.035; y < k.H - 0.25; y += 0.01) {
+    ray.set(new Vector3(x, y, B - 0.5), new Vector3(0, 0, 1));
+    ray.far = 0.9;
+    const seen = ray.intersectObject(tail, false).filter((hit) => hit.face.normal.z < -0.9).map((hit) => ({ layer: layerOf(hit), far: hit.distance }));
+    const at = `${x.toFixed(3)} across and ${y.toFixed(3)} up`;
+    for (let i = 0; i + 1 < seen.length; i++) {
+      const [front, behind] = [seen[i], seen[i + 1]];
+      assert.ok(front.layer && behind.layer, `${at}: a colour that is no layer’s`);
+      if (front.layer === behind.layer && behind.far - front.far < 1e-6) continue; // (two faces of a part's face, at their shared edge)
+      const pair = `${front.layer} over ${behind.layer}`, apart = behind.far - front.far;
+      assert.ok(next.includes(pair) || others.includes(pair), `${at}: ${pair}`);
+      assert.ok(apart > least, `${at}: the ${front.layer} is ${(apart * 1000).toFixed(2)} mm out past the ${behind.layer}`);
+      if (next.includes(pair)) assert.ok(apart < most, `${at}: the ${front.layer} is ${(apart * 1000).toFixed(2)} mm out past the ${behind.layer}`);
+      pairs[pair] = (pairs[pair] ?? 0) + 1;
+    }
+  }
+  // Each of them was looked at: grille, housings, bumper, high stop lamps and display over the paint, the plate over the
+  // bumper, and each round lamp over its housing.
+  const count = (pair) => pairs[pair] ?? 0, found = JSON.stringify(pairs);
+  assert.ok(count('grille over paint') > 10000 && count('housing over paint') > 1000 && count('bumper over paint') > 1200 && count('plate over bumper') > 250, found);
+  assert.ok(round.every((lamp) => count(`${lamp} over housing`) > 200) && count('high stop over paint') > 150 && count('display over paint') > 400, found);
+});
+
 // (From far off a wheel is a drum with a light disc for its face, and the disc stood 4 mm off the side of the drum. The depth
 // buffer's steps are 8 mm at 80 m, where a vehicle is first drawn that way, 12 mm at 100 m and 48 mm at 200 m: the dark tyre
 // came through the light face in streaks, on every kind.)
