@@ -44,6 +44,15 @@ export function annexRoof(mass, { length, rect, band }, base) {
     const u = x + j * 0.422;
     band(u - 0.016, u + 0.016, base - 0.221, base - 0.187, 3.09, t.patina, 0.13);
   }
+  // The two deeper ribs land on the white clerestory posts. Taper
+  // their undersides towards the folded lip of the cantilever.
+  for (const sign of [-1, 1]) {
+    const u = x + sign * 2.408;
+    const rib = d => rect(u - 0.082, u + 0.082, d, 0.136);
+    mass.loft(rib(0.8), rib(2.974), base - 0.52, base - 0.259, t.paint[0], { soffit: true });
+    band(u - 0.119, u + 0.119, base - 0.26, base - 0.185, 2.99, t.silver, 0.121);
+    band(u - 0.166, u + 0.166, base - 0.567, base - 0.482, 0.831, t.silver, 0.446);
+  }
 }
 
 // From the forecourt the solid panelled wing is on the viewer's left
@@ -52,6 +61,14 @@ export function annexRoof(mass, { length, rect, band }, base) {
 function forecourtWings(glass, f, left, right, w, top) {
   const { band, panel } = f;
   for (const [a, b] of [[0, left], [right, w]]) {
+    // Carry the folded edge around the smooth soffits flanking the
+    // ribbed entrance. Centre a downlight over each display position.
+    band(a, b, 4.823, 4.895, 1.56, t.paint[0], 1.472);
+    for (let j = 0; j < 3; j++) {
+      const u = a + (j + 0.5) * (b - a) / 3;
+      band(u - 0.24, u + 0.24, 4.854, 4.894, 0.964, t.silver, 0.771);
+      band(u - 0.19, u + 0.19, 4.845, 4.861, 0.922, t.shop, 0.813);
+    }
     band(a, b, 5.18, top - 0.09, 0.124, t.paint[0]);
     band(a, b, top - 0.09, top + 0.07, 0.186, t.silver, -0.14);
     for (let i = 1; i < 4; i++) {
@@ -74,6 +91,13 @@ function forecourtWings(glass, f, left, right, w, top) {
     for (const u of [l, r]) band(u - 0.044, u + 0.044, 0.64, 4.43, 0.157, t.lintel);
     band(l - 0.08, r + 0.08, 0.61, 0.78, 0.304, t.paint[0]);
     band(l - 0.08, r + 0.08, 4.37, 4.58, 0.248, t.paint[0]);
+    // Folded aluminium case edges and a recessed light below each hood.
+    for (const d of [l + 0.058, r - 0.058]) {
+      band(d - 0.021, d + 0.021, 0.78, 4.37, 0.135, t.silver, 0.052);
+    }
+    band(l, r, 0.781, 0.836, 0.248, t.silver, 0.056);
+    band(l - 0.079, r + 0.079, 4.551, 4.607, 0.365, t.silver, 0.081);
+    band(l + 0.082, r - 0.082, 4.524, 4.552, 0.324, t.shop, 0.261);
   }
 }
 
@@ -121,6 +145,10 @@ export function visitorFront(glass, f, front, top) {
   for (const s of [-1, 1]) {
     const post = x + s * 2.408, side = x + s * 2.147;
     band(post - 0.108, post + 0.108, 5.18, top - 0.19, 0.751, t.paint[0], 0.534);
+    band(post - 0.151, post + 0.151, 5.18, 5.302, 0.801, t.silver, 0.467);
+    for (const y of [5.64, top - 0.73]) {
+      band(post - 0.049, post + 0.049, y, y + 0.075, 0.572, t.silver, 0.107);
+    }
     lights(glass, f, side - 1.046, side + 1.046, 0.19, 4.85, 2, t.silver, 2);
     band(side - 1.046, side + 1.046, 0.06, 0.22, 0.176, t.silver);
     band(post - 0.105, post + 0.105, 0.04, 4.92, 0.262, t.lintel);
@@ -169,20 +197,39 @@ export function hotelRoof(mass, { rect }, top) {
 // Course the masonry around the piers without covering any glass.
 export function hotelPodium({ band, panel }, x, pitch) {
   const a = x - pitch / 2, b = x + pitch / 2;
+  // The walk clips the outside corner. Continue the entrance courses
+  // above the display lights and keep new trim off the pavement.
+  for (let i = 7; i <= 13; i++) {
+    const y = i * 0.537;
+    panel(a, b, y, y + 0.035, t.cornice, 0.038);
+  }
   for (const s of [-1, 1]) {
     const u = x + s * pitch * 0.2, r = pitch * 0.15;
+    for (const d of [u - r - 0.044, u + r + 0.044]) {
+      band(d - 0.042, d + 0.042, 4.754, 7.08, 0.126, t.precast);
+    }
     band(u - r - 0.12, u + r + 0.12, 4.604, 4.754, 0.176, t.precast);
     band(u - r - 0.11, u + r + 0.11, 7.08, 7.211, 0.164, t.lintel);
+    band(u - 0.105, u + 0.105, 7.038, 7.271, 0.194, t.precast);
+    const jamb = x + s * (pitch / 2 - 0.343);
+    band(jamb - 0.045, jamb + 0.045, 2.7, 3.47, 0.153, t.bronze);
+    band(jamb - 0.077, jamb + 0.077, 3.47, 3.801, 0.201, t.lintel);
     const p = x + s * (pitch / 2 - 0.129);
     band(p - 0.126, p + 0.126, 4.17, 4.44, 0.243, t.cornice);
     band(p - 0.126, p + 0.126, 7.19, 7.42, 0.248, t.precast);
   }
   for (const y of [4.51, 7.32]) panel(a, b, y, y + 0.039, t.cornice, 0.043);
   band(a + 0.27, b - 0.27, 0.59, 0.692, 0.214, t.lintel);
+  band(a + 0.246, b - 0.246, 3.47, 3.568, 0.217, t.precast);
+  panel(a + 0.436, b - 0.436, 3.59, 3.799, t.cornice, 0.064);
   const n = Math.max(2, Math.round((pitch - 0.78) / 1.42));
   for (let k = 1; k < n; k++) {
     const u = a + 0.39 + k * (pitch - 0.78) / n;
     band(u - 0.039, u + 0.039, 0.66, 3.47, 0.133, t.bronze);
+  }
+  for (let k = 0; k < n; k++) {
+    const u = a + 0.39 + (k + 0.5) * (pitch - 0.78) / n;
+    panel(u - 0.023, u + 0.023, 2.82, 3.47, t.bronze, 0.11);
   }
   panel(a + 0.39, b - 0.39, 2.21, 2.26, t.bronze, 0.118);
 }

@@ -62,6 +62,47 @@ function shade(mass, { rect, band, panel }, l, r, tone) {
   }
 }
 
+// The taller corner shop has a stone head below each projecting cap.
+// Fold the sill brackets back into the wall above the panelled apron.
+function stoneSash(mass, f, x, half, sill, head, upper) {
+  const { band, panel, rect } = f;
+  if (!upper) band(x - half - 0.13, x + half + 0.13, head, head + 0.17, 0.16, t.precast);
+  band(x - half - 0.17, x + half + 0.17, head + 0.17, head + 0.258, 0.235, t.lintel);
+  const key = r => rect(x - r, x + r, 0.244, 0.121);
+  mass.loft(key(0.076), key(0.142), head, head + 0.294, t.precast, { cap: true });
+  band(x - half - 0.12, x + half + 0.12, sill - 0.045, sill, 0.218, t.precast);
+  for (const sign of [-1, 1]) {
+    const u = x + sign * (half - 0.044);
+    const bracket = d => rect(u - 0.093, u + 0.093, d, 0.021);
+    mass.loft(bracket(0.079), bracket(0.178), sill - 0.408, sill - 0.17, t.lintel);
+    panel(u - 0.124, u + 0.124, head + 0.045, head + 0.135, t.cornice, 0.171);
+  }
+  if (!upper) return;
+  const r = half - 0.207;
+  panel(x - r, x + r, sill - 0.864, sill - 0.201, t.cornice, 0.055);
+  panel(x - r + 0.066, x + r - 0.066, sill - 0.801, sill - 0.27, t.masonry[2], 0.071);
+  const y = sill - 0.537;
+  for (const s of [-1, 1]) {
+    bar(mass, f, x - 0.435, y, x, y + s * 0.185, 0.04, 0.119, t.precast);
+    bar(mass, f, x + 0.435, y, x, y + s * 0.185, 0.04, 0.119, t.precast);
+  }
+}
+
+// The adjacent low shop has taller sashes with divided top lights.
+function dividedSash({ panel, band }, x, half, sill, head) {
+  const rail = head - 0.49;
+  panel(x - half, x + half, rail, rail + 0.052, t.lintel, 0.128);
+  for (let m = -3; m <= 3; m += 2) {
+    const u = x + m * half / 4;
+    panel(u - 0.016, u + 0.016, rail, head - 0.07, t.lintel, 0.126);
+  }
+  band(x - half - 0.16, x + half + 0.16, sill - 0.267, sill - 0.17, 0.147, t.masonry[2]);
+  for (let m = -5; m <= 5; m++) {
+    const u = x + m * (half + 0.16) / 5.5;
+    panel(u - 0.011, u + 0.011, sill - 0.266, sill - 0.17, t.cornice, 0.154);
+  }
+}
+
 export function tazewellTrim(mass, f, id, edge, top, entry, count, n, floors) {
   if (!shops.get(id)?.includes(edge)) return;
   const { length: w, panel, band } = f;
@@ -116,15 +157,13 @@ export function tazewellTrim(mass, f, id, edge, top, entry, count, n, floors) {
         const m = x + s * half / 2;
         panel(m - 0.018, m + 0.018, sill + 0.07, head - 0.07, t.lintel, 0.114);
       }
-      if (stone) {
-        band(x - half - 0.17, x + half + 0.17, head + 0.17, head + 0.258, 0.235, t.lintel);
-        const key = r => f.rect(x - r, x + r, 0.244, 0.121);
-        mass.loft(key(0.076), key(0.142), head, head + 0.294, t.precast, { cap: true });
-      } else {
+      if (stone) stoneSash(mass, f, x, half, sill, head, k === floors - 1);
+      else {
         for (const s of [-1, 1]) {
           bar(mass, f, x + s * (half + 0.096), head + 0.057, x, head + 0.248,
             0.106, 0.192, t.masonry[2]);
         }
+        if (id === 408624583) dividedSash(f, x, half, sill, head);
       }
     }
   }
