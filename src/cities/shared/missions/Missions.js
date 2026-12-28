@@ -212,7 +212,7 @@ export class Missions {
 
   _hud() {
     if (this.hud || !this.Hud) return this.hud;
-    this.hud = new this.Hud(this.game.hud.el, { title: this.pack.title, done: this.pack.done, rows: () => this.engine.journal(), clock: () => this.engine.clock(), revisit: (id) => this.revisit(id), follow: (id) => this.follow(id), seek: (on) => this.seek(on), env: this.env, game: this.game });
+    this.hud = new this.Hud(this.game.hud.el, { title: this.pack.title, done: this.pack.done, rows: () => this.engine.journal(), clock: () => this.engine.clock(), pace: () => this.engine.pace(), revisit: (id) => this.revisit(id), follow: (id) => this.follow(id), seek: (on) => this.seek(on), env: this.env, game: this.game });
     this.hud.tally(this.engine.tally(), this.engine.current());
     return this.hud;
   }

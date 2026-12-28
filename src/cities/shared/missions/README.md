@@ -149,13 +149,14 @@ A race that's run again is told how it's doing at each step, against its own bes
 
 - What the clock said at each step of a race's best run is kept with its time (`splits` in what `store.js` keeps: an id and a short list of seconds, from nought to how long it took).
 - Run again, each step's toast has a third line under the step's name: "1.2 s behind your best", "0.8 s ahead of your best", or "Level with your best" (`PACE` in `finish.js`). Ahead is a find's green, and behind is the colour of the clock when it's nearly up.
+- The tracker keeps it, too, in short: "+1.2 s", "−0.8 s" or "level", at the end of the line that names the next step, in the same two colours. It's as of the step last reached and stays until the next one, so it's there to be read whatever became of the toast: a toast waits its turn behind others, and on a quick run may not have one.
 - The mark says nothing: the clock hasn't started there. The end has its own word already ("A new best…", "Not this time…").
 - A better run's times take the place of the old ones, with its time. A slower run changes nothing.
 - Back on the mark part way round is starting again, and how the run stands starts again with it. Out of time, the same.
 - The first run has nothing to go by, and neither has a race whose best was kept before its times were: it's told nothing until that best is beaten.
 - What's kept is taken back only if it's that race's: one time for each of its steps, ending in its best. Forgetting the race (`reset`) forgets them.
 
-The Engine's `'step'` has `gap`: seconds behind at that step, to the tenth, less than nought for ahead, and null where there's nothing to say. `engine.splits` has the times. It isn't on the game's bus: `missionStep` is as it was.
+The Engine's `'step'` has `gap`: seconds behind at that step, to the tenth, less than nought for ahead, and null where there's nothing to say. `engine.pace()` answers the same at any moment for the race that's under way (`{ id, gap }`, or null), which is what the tracker asks each frame. `engine.splits` has the times. It isn't on the game's bus: `missionStep` is as it was.
 
 ### `after`: one thing after another
 

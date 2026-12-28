@@ -23,7 +23,8 @@ import { Finishes, pace, rerun, taken } from './finish.js';
  *
  *   hud.show(on)                         the whole layer
  *   hud.update(dt)                       each frame it's showing (the toasts keep the game's time, and
- *                                        a mission against the clock has its time left beside its name)
+ *                                        a mission against the clock has its time left beside its name;
+ *                                        one that's run again, how it stands to its best under that)
  *   hud.tally(tally, current)            the count, and the mission under way
  *   hud.way(way, back)                   which way that mission goes next, and how far (Missions.js: _way);
  *                                        and which way it is back to what's being gone back to
@@ -105,11 +106,13 @@ export class Hud {
    * asks to be shown the way to the nearest place that isn't found yet (true), or to stop (false):
    * true if it's being shown (Missions.js: seek).
    */
-  constructor(root, { title = '', done = '', rows = () => [], clock = () => null, revisit = () => false, follow = () => false, seek = () => false, env = globalThis, game = null } = {}) {
+  constructor(root, { title = '', done = '', rows = () => [], clock = () => null, pace: stands = () => null, revisit = () => false, follow = () => false, seek = () => false, env = globalThis, game = null } = {}) {
     this.env = env;
     this.game = game;
     this.rows = rows;
     this.clock = clock;
+    /** How the race under way stands to its best run, as of its last step: { id, gap }, or null (Engine.pace). */
+    this.stands = stands;
     this.revisit = revisit;
     this.follow = follow;
     this.seek = seek;
@@ -117,6 +120,7 @@ export class Hud {
     this._pin = null;
     this._following = null;
     this._clock = '';
+    this._paced = '';
     this._far = '';
     this._turn = null;
     /** The step that's next for the mission under way, as it was last told ({ id, title }, or null), and what's written of it. */
@@ -148,7 +152,11 @@ export class Hud {
     this.trackWay.hidden = this.trackArrow.hidden = true;
     this.trackDone = el('span', 'mh-track-done');
     this.trackNext = el('span', 'mh-track-next');
-    this.track.append((this.trackTitle = el('span', 'mh-track-title')), (this.trackCount = el('span', 'mh-track-count')), this.trackWay, (this.trackClock = el('span', 'mh-track-clock')), this.trackDone, this.trackNext, el('i', 'mh-bar'));
+    // (How a race that's run again stands to its best: at the end of the line that names the next step. What's before
+    // that line only starts it, when there's something to put at its end.)
+    this.trackPace = el('span', 'mh-track-pace');
+    this.trackPace.hidden = true;
+    this.track.append((this.trackTitle = el('span', 'mh-track-title')), (this.trackCount = el('span', 'mh-track-count')), this.trackWay, (this.trackClock = el('span', 'mh-track-clock')), this.trackDone, el('i', 'mh-break'), this.trackNext, this.trackPace, el('i', 'mh-bar'));
     this.trackClock.hidden = this.trackDone.hidden = this.trackNext.hidden = true;
     this.trackBar = this.track.lastChild.appendChild(el('b'));
     this.card = el('div', 'mh-toast');
@@ -221,9 +229,26 @@ export class Hud {
     if (!this._now && this.queue.length) this._put(this.queue.shift());
   }
 
-  /** The time left to the mission under way, if it's against the clock: beside its name, and written again only when it's another second. */
+  /**
+   * The time left to the mission under way, if it's against the clock: beside its name, and written
+   * again only when it's another second. And for a race that's being run again, how it stands to
+   * its best run as of the step it last reached ("+1.2 s", "−0.8 s", "level"): at the end of the
+   * line under its name, for as long as that step is the last. A step's toast says the same, but a
+   * toast waits its turn and may never have one: the line is always there.
+   */
   _tick() {
     const c = this.track.hidden || this._following !== 'mission' ? null : this.clock();
+    const p = c && !this.trackNext.hidden ? pace(((s) => (s && s.id === c.id ? s.gap : null))(this.stands())) : null;
+    if ((p?.short ?? '') !== this._paced) {
+      this._paced = p?.short ?? '';
+      this.trackPace.textContent = this._paced;
+      this.trackPace.hidden = !p;
+      if (p) {
+        this.trackPace.dataset.pace = p.is;
+        this.trackPace.setAttribute('aria-label', p.says);
+      }
+      this.track.classList.toggle('paced', !!p);
+    }
     // (Where a race's clock was, when it's finished: how long it took.)
     const took = this.track.hidden ? null : (this.finishes.now?.time ?? null);
     const text = took !== null ? taken(took) : c ? time(c.left) : '';
@@ -613,6 +638,8 @@ export class Hud {
       // (Which way, as it's drawn: degrees round to the right from straight ahead, or null with no arrow.)
       way: this.track.hidden || this.trackWay.hidden ? null : { text: this.trackFar.textContent, turn: this.trackArrow.hidden ? null : this._turn },
       hurry: !this.track.hidden && this.track.classList.contains('hurry'),
+      // (How a race that's being run again stands to its best, as it's written at the end of the line under its name.)
+      pace: this.track.hidden || this.trackPace.hidden ? null : { text: this.trackPace.textContent, is: this.trackPace.dataset.pace },
       // (What's being gone back to, while it has the line.)
       back: this.track.hidden || this._following !== 'pin' || this._pin.seek ? null : { id: this._pin.id, title: this.trackTitle.textContent },
       // (Somewhere that isn't found yet, while the way to it has the line: what it's headed, and the hint under that.)

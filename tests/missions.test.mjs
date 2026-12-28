@@ -1055,6 +1055,100 @@ test('a race run again says how it stands to its best run at each step: behind, 
   }
 });
 
+test('the race under way says how it stands to its best run, as of the step it last reached: for the tracker to keep, whatever became of the step’s toast', () => {
+  const step = (title, trigger) => ({ title, trigger });
+  const dash = { id: 'dash', kind: 'mission', title: 'The Dash', order: 'sequence', within: 60, again: true, steps: [step('Off', near(0, 0, 5, { dwell: 1, still: true })), step('First', near(100, 0)), step('Second', near(200, 0)), step('Home', near(300, 0))] };
+  const walk = { id: 'walk', kind: 'mission', title: 'A Walk', order: 'sequence', steps: [step('Out', near(0, 500)), step('Back', near(0, 600))] };
+  const engine = new Engine(packOf(dash, walk), { store: memoryStore() });
+  const gaps = [];
+  engine.on('step', ({ entry, gap }) => entry.id === 'dash' && gaps.push(gap));
+  const tick = (x, z, seconds) => { for (let t = 0; t < seconds - 1e-9; t += 0.1) engine.update(0.1, at(x, z)); };
+  const leg = (i, seconds) => {
+    tick(50 + i * 100, 0, seconds - 0.1);
+    tick(100 + i * 100, 0, 0.1);
+  };
+  assert.equal(engine.pace(), null);
+  // The first run: a clock, and nothing to stand to.
+  tick(0, 0, 1.2);
+  leg(0, 4);
+  assert.deepEqual([engine.clock()?.id, engine.pace()], ['dash', null]);
+  leg(1, 5);
+  leg(2, 6);
+  assert.deepEqual([engine.has('dash'), engine.splits.dash, engine.pace()], [true, [0, 4, 9, 15], null]);
+  // Run again. On the mark the clock's up and hasn't started: nothing to say.
+  tick(0, 0, 1.2);
+  assert.deepEqual([engine.clock()?.again, engine.pace()], [true, null]);
+  // Off it and not yet at a step: still nothing. At the first step, a second behind: and it stays so all the way to the next.
+  tick(50, 0, 4.9);
+  assert.equal(engine.pace(), null);
+  tick(100, 0, 0.1);
+  assert.deepEqual(engine.pace(), { id: 'dash', gap: 1 });
+  tick(150, 0, 2);
+  assert.deepEqual(engine.pace(), { id: 'dash', gap: 1 });
+  // At the second, half a second ahead: it's that now. It's what each step said as it was reached.
+  tick(150, 0, 1.4);
+  tick(200, 0, 0.1);
+  assert.deepEqual(engine.pace(), { id: 'dash', gap: -0.5 });
+  assert.deepEqual(gaps.slice(-2), [1, -0.5]);
+  // Another mission chosen has the line, and the race's clock isn't the one that's under way: nothing's said.
+  engine.follow('walk');
+  assert.deepEqual([engine.current().id, engine.pace()], ['dash', { id: 'dash', gap: -0.5 }], 'a race with its clock up keeps the line from what’s chosen');
+  engine.follow(null);
+  // Back to the mark is starting again: nothing to say until a step's reached.
+  tick(0, 0, 1.2);
+  assert.equal(engine.pace(), null);
+  leg(0, 5);
+  assert.deepEqual(engine.pace(), { id: 'dash', gap: 1 });
+  // Done (and a better run, as it happens): no race under way, and nothing to say.
+  leg(1, 5);
+  leg(2, 3);
+  assert.deepEqual([engine.clock(), engine.pace(), engine.best.dash, engine.splits.dash], [null, null, 13, [0, 5, 10, 13]]);
+  // The next run is told how it stands to that one: level, at the first step. Out of time, there's nothing to say.
+  tick(0, 0, 1.2);
+  leg(0, 5);
+  assert.deepEqual(engine.pace(), { id: 'dash', gap: 0 });
+  engine.pass(100);
+  tick(150, 0, 0.1);
+  assert.equal(engine.pace(), null);
+  // A walk that's under way has no clock, and no pace.
+  tick(0, 500, 0.1);
+  assert.deepEqual([engine.current().id, engine.pace()], ['walk', null]);
+});
+
+test('in the game: the screen is given a way to ask how the race under way stands, and it answers as the Engine does', () => {
+  const step = (title, trigger) => ({ title, trigger });
+  const pack = packOf({ id: 'dash', kind: 'mission', title: 'The Dash', order: 'sequence', within: 60, again: true, steps: [step('Off', near(0, 0, 5, { dwell: 1, still: true })), step('First', near(100, 0)), step('Home', near(200, 0))] });
+  const { game, walk, Hud, env } = world();
+  let asked = null;
+  class Showing extends Hud {
+    constructor(root, opts) {
+      super(root, opts);
+      asked = opts;
+    }
+    again() {}
+  }
+  const m = new Missions(game, pack, { Hud: Showing, store: memoryStore(), env, grace: 0 });
+  const stay = (x, z, seconds) => {
+    Object.assign(walk.pos, { x, z });
+    run(m, seconds);
+  };
+  stay(0, 0, 1.3);
+  assert.equal(typeof asked.pace, 'function');
+  assert.equal(asked.pace(), null);
+  stay(50, 0, 4);
+  stay(100, 0, 0.2);
+  stay(150, 0, 4);
+  stay(200, 0, 0.2);
+  assert.ok(m.engine.has('dash'));
+  // Run again, slower to the first step: the screen's answered with how far behind, as the Engine has it.
+  stay(0, 0, 1.3);
+  stay(50, 0, 6);
+  stay(100, 0, 0.2);
+  const now = asked.pace();
+  assert.deepEqual(now, m.engine.pace());
+  assert.ok(now.id === 'dash' && now.gap > 1.5 && now.gap < 2.5, JSON.stringify(now));
+});
+
 test('what is kept: a best run’s times beside its time, as a short list of numbers from nought that never go back; and nothing else', () => {
   const base = { v: 1, found: { lap: 12 }, parts: {}, best: { lap: 69.4 } };
   const whole = { ...base, splits: { lap: [0, 20.1, 41, 69.4] } };
@@ -1078,10 +1172,12 @@ test('what is kept: a best run’s times beside its time, as a short list of num
 });
 
 test('how a run stands to the best is said in a few words: how far ahead or behind, to the tenth, or level', () => {
-  assert.deepEqual(pace(-0.8), { is: 'ahead', says: '0.8 s ahead of your best' });
-  assert.deepEqual(pace(1.2), { is: 'behind', says: '1.2 s behind your best' });
-  assert.deepEqual(pace(12), { is: 'behind', says: '12.0 s behind your best' });
-  assert.deepEqual(pace(0), { is: 'level', says: 'Level with your best' });
+  assert.deepEqual(pace(-0.8), { is: 'ahead', says: '0.8 s ahead of your best', short: '−0.8 s' });
+  assert.deepEqual(pace(1.2), { is: 'behind', says: '1.2 s behind your best', short: '+1.2 s' });
+  assert.deepEqual(pace(12), { is: 'behind', says: '12.0 s behind your best', short: '+12.0 s' });
+  assert.deepEqual(pace(0), { is: 'level', says: 'Level with your best', short: 'level' });
+  // (In short, for beside a clock: a sign and the seconds, and never so long as to crowd a step's name off its line.)
+  for (const gap of [-59.9, 59.9, 0.04, -123.4]) assert.ok(pace(gap).short.length <= 8, pace(gap).short);
   // (Less than the tenth that's said is level: "0.0 s ahead" is no way to put it.)
   assert.deepEqual([pace(0.04).is, pace(-0.04).is, pace(0.06).says], ['level', 'level', '0.1 s behind your best']);
   for (const none of [null, undefined, NaN, Infinity, '1.2', {}]) assert.equal(pace(none), null, String(none));

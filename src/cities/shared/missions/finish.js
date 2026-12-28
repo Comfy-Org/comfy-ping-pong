@@ -67,14 +67,15 @@ export function finish(entry, took = null) {
 
 /**
  * How a run stands to the best one at a step, from how far behind it is there (`gap`: seconds,
- * less than nought for ahead; Engine.js: 'step'): which it is ('ahead', 'behind', 'level'), and
- * the words for it. Null with nothing to go by.
+ * less than nought for ahead; Engine.js: 'step'): which it is ('ahead', 'behind', 'level'), the
+ * words for it, and the same in short for the tracker's line. Null with nothing to go by.
  */
 export function pace(gap) {
   if (typeof gap !== 'number' || !Number.isFinite(gap)) return null;
   const by = Math.round(Math.abs(gap) * 10) / 10;
   const is = by === 0 ? 'level' : gap < 0 ? 'ahead' : 'behind';
-  return { is, says: PACE[is].replace('{by}', by.toFixed(1)) };
+  // (`short`: the same in a few characters, for beside a clock: "+1.2 s" is behind, "−0.8 s" ahead.)
+  return { is, says: PACE[is].replace('{by}', by.toFixed(1)), short: is === 'level' ? 'level' : `${is === 'ahead' ? '−' : '+'}${by.toFixed(1)} s` };
 }
 
 /**

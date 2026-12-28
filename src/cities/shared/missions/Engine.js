@@ -21,6 +21,7 @@
  *   engine.wait();         // how long the step that's next has still to be held: seconds, or null
  *   engine.best;           // how long each race took, at its best: { id: seconds }
  *   engine.splits;         // …and what its clock said at each step of that run: { id: [0, seconds, …] }
+ *   engine.pace();         // how the race under way stands to that run, as of its last step: { id, gap }
  *   engine.clues;          // which Easter eggs have given their clue: { id: 1 }
  *
  * A race (a mission in order, against the clock) is timed: 'found' says how long it `took`. One
@@ -637,6 +638,19 @@ export class Engine {
       if (d < least) (least = d), (best = to);
     }
     return best;
+  }
+
+  /**
+   * How the race that's under way stands to its best run, as of the step it last reached:
+   * { id, gap } (seconds behind there, to the tenth; less than nought, ahead), or null with
+   * nothing to say: no race under way, no best run to go by, or still on the mark. It's what
+   * that step's 'step' said, for as long as the step is the last one reached.
+   */
+  pace() {
+    const c = this.clock();
+    const it = c ? this.byId.get(c.id) : null;
+    const gap = it ? this._gap(it, it.root.count()[0]) : null;
+    return gap === null ? null : { id: c.id, gap };
   }
 
   /**
