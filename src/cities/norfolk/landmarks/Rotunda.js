@@ -3,7 +3,7 @@ import { STREET } from './Podium.js';
 import { FRONTAGE } from '../materials.js';
 import { brickFace, face } from './StreetFront.js';
 
-const { tires, recess, slate, windows, officeGlass, sky, silver, cornice, masonry, roofs, bronze, patina, rotundaGreen } = FRONTAGE;
+const { tires, recess, slate, windows, officeGlass, sky, silver, cornice, masonry, roofs, bronze, paint } = FRONTAGE;
 
 // Three lights between dark jambs. Keep the reflections in the tower
 // glazing batch, with a continuous head and sill behind the mullions.
@@ -204,95 +204,103 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
   }
   course(0.04, 4.75, 4.86, masonry[2]);
   course(0.06, shoulder - 0.24, shoulder - 0.11, masonry[1]);
-  course(0.11, shoulder - 0.11, shoulder, patina);
-  course(0.235, shoulder, shoulder + 0.142, rotundaGreen);
+  // Graphite frame above the brick plinth. Keep the round shafts
+  // outboard of both the folded panels and the flat window chords.
+  const graphite = recess, edge = paint[1];
+  course(0.11, shoulder - 0.11, shoulder, masonry[1]);
+  course(0.19, shoulder, shoulder + 0.142, edge);
 
-  // The boulevard elevation has two distinct rings of columns. The
-  // heavy shafts finish under the flared terrace. Slender posts pick
-  // up the roof further in, in front of the penthouse glazing.
   function shaft(i, offset, r, base, high) {
     const [px, pz] = at(i - 0.5, offset);
     const column = Array.from({ length: 12 }, (_, k) => {
       const a = k * Math.PI / 6;
       return [px + r * Math.cos(a), pz + r * Math.sin(a)];
     });
-    mass.block(column, { base, top: high, tone: rotundaGreen, edges: false });
+    mass.block(column, { base, top: high, tone: graphite, edges: false });
   }
 
-  // Five equal tiers between the brick and the terrace. Set the
-  // concrete infill behind the shafts and alternate with deeper,
-  // tripartite window reveals. Keep the panel joints in register.
-  const tiers = 5, pitch = (rim - shoulder) / tiers;
-  course(-1.48, shoulder, rim, tires);
-  for (let i = 0; i < bays; i++) {
-    shaft(i, -0.45, 0.392, shoulder, rim - 0.61);
-    const solid = i % 2 === 1;
-    const f = chord(i, 1, solid ? -0.66 : -1.04);
-    const w = f.length;
-    if (solid) f.band(0, w, shoulder, rim, 0.025, slate, -1.02);
-    for (let j = 0; j < tiers; j++) {
-      const y = shoulder + j * pitch;
-      const head = y + pitch - (j === tiers - 1 ? 0.66 : 0.29);
-      if (solid) {
-        const low = y + 0.16, joint = low + 0.36 * (head - low);
-        for (const [l, r] of [[0.14, w / 2 - 0.018], [w / 2 + 0.018, w - 0.14]]) {
-          f.band(l, r, low, head, 0.097, slate);
-          for (const [a, b] of [[low, joint - 0.018], [joint + 0.018, head]]) {
-            brickFace(formwork, f.point(l, 0.1), f.point(r, 0.1), b, FRONTAGE.paint[1], a,
-              { scale: 1.86, offset: l, rise: a });
-          }
-        }
-      } else {
-        const inset = 0.22;
-        const frame = face(mass, f.point(inset), f.point(w - inset));
-        windowGroup(glass, frame, y + 0.14, head, i + j * 3);
-        f.band(0, w, y + 0.12, y + 0.22, 0.72, recess, -0.56);
-        f.band(0, w, head - 0.09, head + 0.08, 0.57, tires, -0.56);
-        for (const t of [0, w - inset]) f.band(t, t + inset, y, head, 0.62, tires, -0.56);
+  // Bend each half of the blue-grey infill to its own chord. Fold
+  // the middle row forward, leaving a reveal at the column and dark
+  // joints running continuously through the three rows of panels.
+  function cladding(i, low, high) {
+    const h = high - low;
+    for (const side of [-1, 1]) {
+      const f = chord(i + side / 4, 0.5, -0.52);
+      const l = side < 0 ? 0.14 : 0.018, r = f.length - (side > 0 ? 0.14 : 0.018);
+      f.band(0, f.length, low, high, 0, recess, -0.48);
+      const cuts = [low, low + 0.21 * h, high - 0.21 * h, high];
+      for (let k = 0; k < 3; k++) {
+        const a = cuts[k] + 0.014, b = cuts[k + 1] - 0.014;
+        const d = k === 1 ? 0.126 : 0.083;
+        f.band(l, r, a, b, d, slate);
+        brickFace(formwork, f.point(l, d), f.point(r, d), b, FRONTAGE.rotundaPanel, a,
+          { scale: 1.86, offset: l, rise: a });
       }
     }
   }
-  for (let j = 1; j < tiers; j++) {
-    const y = shoulder + j * pitch;
-    course(0.074, y - 0.31, y - 0.214, patina);
-    mass.loft(circle(0.074), circle(0.224), y - 0.214, y - 0.124, rotundaGreen);
-    course(0.224, y - 0.124, y + 0.064, rotundaGreen);
-    course(0.276, y + 0.064, y + 0.14, rotundaGreen, FRONTAGE.wilsonSage);
+
+  const tiers = 5, pitch = (rim - shoulder) / tiers;
+  course(-1.48, shoulder, rim, tires);
+  for (let i = 0; i < bays; i++) {
+    shaft(i, -0.23, 0.294, shoulder, rim - 0.68);
+    const f = chord(i, 1, -0.66);
+    const w = f.length, inset = 0.13;
+    const frame = face(mass, f.point(inset), f.point(w - inset));
+    for (let j = 0; j < tiers; j++) {
+      const y = shoulder + j * pitch;
+      const head = y + pitch - (j === tiers - 1 ? 0.69 : 0.24);
+      if (i % 2) cladding(i, y + 0.13, head);
+      else {
+        windowGroup(glass, frame, y + 0.13, head, i + j * 3);
+        f.band(0, w, y + 0.11, y + 0.19, 0.51, graphite, -0.88);
+        f.band(0, w, head - 0.07, head + 0.03, 0.46, tires, -0.88);
+        for (const t of [0, w - inset]) f.band(t, t + inset, y, head, 0.43, tires, -0.88);
+      }
+    }
   }
 
-  // Sweep the concave haunch out to the broad lip visible against
-  // the sky. The parapet above rolls back toward the roof membrane.
-  const profile = sections => {
+  // Thin projecting slab noses and a much wider, bell-shaped soffit
+  // below the open terraces. A light metal edge picks out each lip.
+  function profile(sections) {
     for (let j = 1; j < sections.length; j++) {
       const [r, y] = sections[j - 1], [s, h, tone] = sections[j];
       mass.loft(circle(r), circle(s), y, h, tone);
     }
-  };
-  course(0.08, rim - 0.69, rim - 0.57, patina);
-  profile([[0.08, rim - 0.57], [0.21, rim - 0.39, rotundaGreen],
-    [0.48, rim - 0.27, rotundaGreen], [1.32, rim - 0.14, rotundaGreen],
-    [1.39, rim + 0.055, FRONTAGE.wilsonSage], [1.31, rim + 0.17, rotundaGreen]]);
-  course(1.31, rim + 0.17, rim + 0.22, rotundaGreen, slate);
+  }
+  for (let j = 1; j < tiers; j++) {
+    const y = shoulder + j * pitch;
+    course(0.09, y - 0.24, y - 0.19, tires);
+    profile([[0.09, y - 0.19], [0.34, y - 0.105, graphite], [0.37, y + 0.05, graphite]]);
+    course(0.37, y + 0.05, y + 0.13, edge);
+  }
+  course(0.1, rim - 0.69, rim - 0.63, tires);
+  profile([[0.1, rim - 0.63], [0.26, rim - 0.42, graphite], [0.68, rim - 0.25, graphite],
+    [1.46, rim - 0.12, graphite], [1.51, rim + 0.11, graphite]]);
+  course(1.51, rim + 0.11, rim + 0.22, edge, slate);
 
-  const sill = rim + 0.22, head = top - 1.09;
+  // A pair of recessed terraces flanks each broad glazed bow.
+  // Run the wall continuously around the returns, well behind the
+  // outer ring of posts. The guard follows the edge of the terrace.
+  const sill = rim + 0.22, head = top - 0.72;
   const penthouse = [];
+  const bow = -1.48, terrace = -4.52;
+  const depth = i => (i + 1) % 4 < 2 ? bow : terrace;
   for (let i = 0; i < bays; i++) {
-    const open = i % 4 === 0, depth = open ? -3.92 : -1.26;
-    shaft(i, -0.79, 0.185, sill, head);
-    const f = chord(i, 1, depth);
-    penthouse.push(at(i - 0.5, depth - 0.12));
-    if (open || (i + 1) % 4 === 0) penthouse.push(at(i + 0.5, depth - 0.12));
+    const d = depth(i);
+    const f = chord(i, 1, d);
+    shaft(i, -0.61, 0.143, sill, head);
+    penthouse.push(at(i - 0.5, d - 0.12));
+    if (d !== depth(i + 1)) {
+      penthouse.push(at(i + 0.5, d - 0.12));
+      const wall = face(mass, at(i + 0.5, d), at(i + 0.5, depth(i + 1)));
+      const frame = face(mass, wall.point(0, 0.04), wall.point(wall.length, 0.04));
+      windowGroup(glass, frame, sill, head, i, 2, false);
+    }
     windowGroup(glass, f, sill, head, 3 * i, 3, false);
     f.band(0, f.length, head - 0.62, head - 0.54, 0.12, tires);
-    if (!open) continue;
-    for (const side of [-1, 1]) {
-      const j = i + side * 0.5;
-      const outside = at(j, -1.24), inside = at(j, depth);
-      const wall = side < 0 ? face(mass, outside, inside) : face(mass, inside, outside);
-      wall.panel(0, wall.length, sill, head, slate, 0.02, FRONTAGE.paint[1]);
-    }
-    const rail = chord(i, 1, -0.78);
-    rail.band(0, rail.length, sill, sill + 0.12, 0.08, patina, -0.08);
+    if (d === bow) continue;
+    const rail = chord(i, 1, -0.61);
+    rail.band(0, rail.length, sill, sill + 0.12, 0.08, graphite, -0.08);
     for (const x of [0, rail.length / 2]) {
       glass.panel(rail.point(x + 0.04), rail.point(x + rail.length / 2 - 0.04),
         sill + 0.12, sill + 1, windows[2], 0.02, sky);
@@ -301,12 +309,11 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
     rail.band(rail.length / 2 - 0.045, rail.length / 2 + 0.045, sill, sill + 1, 0.075, slate, -0.08);
   }
   mass.block(penthouse, { base: sill, top: head, tone: tires, edges: false });
-  course(-0.24, head, head + 0.16, patina);
-  profile([[-0.24, head + 0.16], [0.08, head + 0.29, rotundaGreen],
-    [0.12, head + 0.42, FRONTAGE.wilsonSage], [-0.16, head + 0.5, rotundaGreen]]);
-  course(-0.16, head + 0.5, top - 0.23, rotundaGreen);
-  mass.block(circle(-0.16), { holes: [circle(-0.57).reverse()], base: top - 0.23,
-    top, tone: rotundaGreen, roof: silver, edges: false });
+  course(0.14, head, head + 0.09, graphite);
+  profile([[0.14, head + 0.09], [0.74, head + 0.21, graphite], [0.79, head + 0.37, edge]]);
+  course(0.79, head + 0.37, top - 0.23, graphite);
+  mass.block(circle(0.79), { holes: [circle(-0.57).reverse()], base: top - 0.23,
+    top, tone: graphite, roof: silver, edges: false });
   roofSheets(decks, circle(-0.55), top - 0.21, 0, 0.31);
   rotundaRoof(mass, decks, at, circle, radius, top);
 }

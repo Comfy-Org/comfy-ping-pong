@@ -1266,9 +1266,34 @@ export function rotundaApproach(plan, avenues, asphalt, kerbs, mass, turf, corne
     [357.06, 350.15], [351.2, 329.42]];
   turf.shape([...south, [355.62, 329.18], [360.38, 339.4], [364.64, 365.38],
     [361, 371.06], [358.7, 372.41], [347.5, 372.03], [336.61, 369.25], [321.84, 362.93]]);
-  const westLawn = [[298.98, 326.82], [300.87, 328.54], [295.12, 347.13], [292.34, 350.26]];
-  turf.shape([[276.33, 337.88], ...westLawn, [288.24, 346.42]]);
-  curb(westLawn, kerbs, mass);
+
+  // Follow the diagonal rank back out to the avenue. One edge sets
+  // the lawn, the curb and the paving so no bare triangle shows
+  // between the mapped parking polygon and either access lane.
+  const bank = [[279.15, 335.44], [297.9, 326.06], [299.24, 325.73], [300.44, 326.01],
+    [301.3, 326.97], [301.4, 328.15], [295.76, 347.06], [295.18, 348.23], [294.33, 348.89]];
+  turf.shape([...bank, [287.57, 342.05]]);
+  kerbs.ribbon(bank, 0.62, false);
+  banks(mass, avenues.borders, bank, 0, [-1]);
+  const lot = plan.areas.find(a => a.id === 1195338300).ring;
+  // Stop at the surveyed perimeter. Asphalt across the boundary
+  // would suppress the diagonal spaces along both parking ranks.
+  asphalt.shape([bank[0], [279, 332], [303.67, 319.48], lot[1], lot[0], lot.at(-1),
+    [298.56, 357.56], [292.95, 352.64], ...bank.slice(1).reverse()]);
+
+  // A flush concrete apron joins the crossing to the outer row.
+  // Sweep the road up to it and turn the curb down beside the path.
+  const crossing = walk.pts.at(-1);
+  const approach = edgeFrame([313.42, 360.25], crossing);
+  walks.ribbon([approach.point(0), crossing], 2.4, false);
+  avenues.landings.push({ width: 2.4, length: approach.length, at: approach.point });
+  const lip = [approach.point(2.7, 1.2), [316.31, 359.48], [316.73, 358.18],
+    [317.55, 356.78], [318.56, 356.17], south[0]];
+  turf.shape([...lip, [327.34, 359.26], [327.4, 366.3], crossing]);
+  kerbs.ribbon(lip, 0.62, false);
+  banks(mass, avenues.borders, lip, 0, [-1]);
+  asphalt.shape([lot.at(-1), lot.at(-2), approach.point(0, -1.2), crossing,
+    [319.72, 371.53], [310.57, 366.44], [298.56, 357.56]]);
 
   // The masonry drum sits on a concentric concrete walk. The low
   // parking curb stops either side of the west entry and its forecourt.
