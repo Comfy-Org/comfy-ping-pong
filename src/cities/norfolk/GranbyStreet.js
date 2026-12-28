@@ -1409,22 +1409,30 @@ function diningLane({ pts, width }, { walks, brick, borders, landings }, kerbs, 
 
 // Granby runs north in the data. Join the kerb in walking order so
 // it never doubles back at a bend or crosses the brick tree verge.
-function theatreBlock(granby, { walks, brick, borders, landings }, kerbs, asphalt, mass) {
-  const bank = [];
+function theatreBlock(granby, { walks, brick, borders, landings, trees }, kerbs, asphalt, mass) {
+  // Shift the tree and its grille together, up the brick verge to
+  // the first pier. Leave the entire projecting marquee clear.
+  const tree = trees.find(({ granby, at: [x, z] }) => granby && x > -175 && x < -174 && z > 196 && z < 199);
+  if (tree) tree.at = [-174.37, 192.15];
+
   const start = 154.3, end = 236;
+  // Drop the kerb just south of the marquee. Follow the surveyed
+  // centreline except across the straight mouth of the pull-in.
+  const mouth = [200, 203.2];
+  const bank = [];
+  const ease = t => 0.5 - 0.5 * Math.cos(Math.PI * THREE.MathUtils.clamp(t, 0, 1));
+  const breaks = [185, 187, 189, 191, 193, 197.1, 197.9, 198.7, 199.4,
+    ...mouth, 207, 208, 209, 210, 211, 228, 230, 232, 234];
   curbRuns(granby, [[start, end]], -1, (a, b, side, half) => {
-    const n = Math.ceil(b[1] - a[1]);
-    for (let i = 0; i < n; i++) {
-      const z = a[1] + (b[1] - a[1]) * i / n;
-      if (i && (z < 185 || (z > 194 && z < 198) || (z > 212 && z < 227))) continue;
-      // Cut a shallow pull-in between the theatre and loft trees.
-      // Both shoulders turn back to the same line before the grates.
-      const ease = t => 0.5 - 0.5 * Math.cos(Math.PI * THREE.MathUtils.clamp(t, 0, 1));
+    const add = z => {
       const flare = 0.76 * ease(Math.min(z - 185, end - z) / 8);
-      const bay = 0.56 * ease(Math.min(z - 199, 211 - z) / 3.6);
-      bank.push([a[0] + (b[0] - a[0]) * i / n + side * (half + flare + bay), z]);
-    }
-    if (b[1] === end) bank.push([b[0] + side * half, end]);
+      const bay = 0.72 * ease(Math.min((z - 197.1) / 2.9, (211 - z) / 4));
+      const x = a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]);
+      bank.push([x + side * (half + flare + bay), z]);
+    };
+    if (a[1] <= mouth[0] || a[1] >= mouth[1]) add(a[1]);
+    for (const z of breaks) if (z > a[1] && z < b[1]) add(z);
+    if (b[1] === end) add(end);
   });
   bank.sort((a, b) => a[1] - b[1]);
   // Keep the kerb and its brick course normal to the bend. A
@@ -1437,17 +1445,30 @@ function theatreBlock(granby, { walks, brick, borders, landings }, kerbs, asphal
   const lip = stations.map(at => at(-0.22));
   kerbs.shape([...lip, ...stations.map(at => at(0.46)).reverse()]);
   asphalt.shape([[-171, start], ...lip, [-171, end]]);
-  sidewalkCurb(mass, stations, 0.31);
-  borders.push({ stations, width: 0.31 });
+  const [left, right] = mouth.map(z => bank.findIndex(p => p[1] === z));
+  for (const run of [stations.slice(0, left + 1), stations.slice(right)]) {
+    sidewalkCurb(mass, run, 0.31);
+    borders.push({ stations: run, width: 0.31 });
+  }
 
   // Carry the brick under the recessed doors, including the full
   // depth of the theatre lobby. Clip the returns to the west side of
   // the through walk so its two courses continue past every entrance.
   brick.shape([[-181.7, start], [-172.5, start], [-172.1, 231.4], [-181.7, 231.4]]);
   const walk = z => -177.32 - (z - 155.97) * 0.27 / 108.57;
-  for (const [x, z] of [[-179.16, 175.17], [-178.82, 183.63], [-179.1, 188.3]]) {
+  for (const [x, z] of [[-179.16, 175.17], [-178.82, 183.63], [-179.38, 188.3]]) {
     landings.push({ at: (t, d) => [walk(z - d) + t + x - walk(z), z - d], length: walk(z) - x, width: 2.95 });
   }
+  // Taper the flagstones from the through walk to the gutter.
+  const width = mouth[1] - mouth[0];
+  const drop = (t, d) => {
+    const f = t / 1.2, u = 0.5 - d / width;
+    const z = mouth[0] + width * u;
+    const x = bank[left][0] + u * (bank[right][0] - bank[left][0]);
+    return [(walk(z) + 2.4) * (1 - f) + x * f, z];
+  };
+  landings.push({ at: drop, width, length: 1.2, files: 3 });
+  walks.shape([drop(0, width / 2), drop(1.2, width / 2), drop(1.2, -width / 2), drop(0, -width / 2)]);
   // The apron flares from the paired doors to the stone piers and
   // continues out to the sidewalk. Match its files to the four leaves.
   const lobby = (t, d) => {
