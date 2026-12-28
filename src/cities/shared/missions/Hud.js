@@ -48,6 +48,14 @@ import { Finishes, pace, rerun, taken } from './finish.js';
  * it's all under. What can be read of the list starts at the pin's foot (_top()), and that's
  * what "first in view" and "the top of the list's window" mean above.
  *
+ * The list is long (a pack's places alone are many rows) and a phone on its side shows three rows
+ * of it, so its headings are also the way about it: a press on a part's heading, in its own place
+ * or held at the top, goes on to the next part, and on the last part's to the list's own top
+ * (_hop()). Each says so with a small mark by its count, down or up. And the list's very end isn't
+ * left with the last part's heading part-way under the pin, cut through its letters under the
+ * part before's words: where it would come to rest like that, there's just enough more of a list
+ * to scroll for that heading to be the one that's held (_end()).
+ *
  * On a phone the game's own action pills (ui/TouchControls.js: an "F" for whatever its prompt is
  * offering, this module's own Easter eggs among them) are stacked over the run button, and with the
  * phone on its side that's where the open list ends. They aren't ours to move, they come and go
@@ -109,6 +117,8 @@ const SAID = { discovery: 'Discovered', egg: 'Easter egg', mission: 'Mission com
 const STAYS = { discovery: 4.2, egg: 5, mission: 5.5, step: 2.6, lapse: 2.6, open: 4.2, clue: 4.6, milestone: 4.6, complete: 6.5 };
 const GOING = 0.4;
 /** How long after a toast goes up the list still opens at what it was about (s, by the game's time). */
+/** What the last part's heading does, said for whoever's read to: there's no part after it. */
+const TOP = 'Back to the top of the list';
 export const RECENT = 12;
 /** No more than this many wait their turn: a step's toast gives way first, then a clue, then one for a mission whose turn has come (the list has both). */
 const WAITING = 4;
@@ -231,7 +241,12 @@ export class Hud {
     this.pinBar = el('div', 'mh-pin');
     this.pinBar.hidden = true;
     this.pinBar.setAttribute('aria-hidden', 'true');
-    this.pinBar.append((this.pinName = el('b', '')), (this.pinCount = el('span', '')));
+    // (And its control: a press on the pin is a press on the held heading. Not for the keys: the heading's own is.)
+    this.pinHop = this._hopper(() => this._hop(this._heldAt ?? -1));
+    this.pinHop.tabIndex = -1;
+    this.pinCount = el('span', '');
+    this.pinCount.append((this.pinNum = document.createTextNode('')), this.pinHop);
+    this.pinBar.append((this.pinName = el('b', '')), this.pinCount);
     this.pane.append(this.pinBar, this.list);
     this.list.setAttribute('aria-label', title || 'Finds');
     this.heading = title || 'Finds';
@@ -294,7 +309,8 @@ export class Hud {
     if (!this._now && this.queue.length) this._put(this.queue.shift());
     // (The game's pills come and go with where the walker stands: the list that's open and the toast that's up keep clear of them.)
     this._under();
-    // (…and the list may be another height for it, or the window another size: the heading that's held is looked at again.)
+    // (…and the list may be another height for it, or the window another size: the room at its end and the heading that's held are looked at again.)
+    this._end();
     this._stick();
   }
 
@@ -688,18 +704,25 @@ export class Hud {
   _stick() {
     if (this.list.hidden) return;
     const held = this._held(this.list.getBoundingClientRect());
-    for (const h of this.list.querySelectorAll('.mh-part h3')) h.classList.toggle('held', h === held);
+    const heads = [...this.list.querySelectorAll('.mh-part h3')];
+    for (const h of heads) h.classList.toggle('held', h === held);
     const foot = held ? held.getBoundingClientRect().height : 0;
     // (A bar to scroll by that has a width of its own is beside the headings, and so beside the pin.)
     const bar = this.list.offsetWidth - this.list.clientWidth;
-    const said = held && foot > 0 ? `${held.textContent}|${foot.toFixed(2)}|${bar}` : '';
+    // (Where a press on it goes: the part after, by name, or the list's top. At the list's end there's no further down
+    // to go, whatever part that leaves held: it's the top from there.)
+    const ended = this.list.scrollTop >= this.list.scrollHeight - this.list.clientHeight - 1;
+    const at = heads.indexOf(held), next = ended ? null : (heads[at + 1]?.firstChild.textContent ?? null);
+    const said = held && foot > 0 ? `${held.textContent}|${foot.toFixed(2)}|${bar}|${next}` : '';
     if (said === this._pinned) return;
     this._pinned = said;
+    this._heldAt = said ? at : -1;
     this.pane.classList.toggle('pinned', !!said);
     this.pinBar.hidden = !said;
     if (!said) return void this.pane.style.removeProperty('--mh-held');
     this.pinName.textContent = held.firstChild.textContent;
-    this.pinCount.textContent = held.querySelector('span')?.textContent ?? '';
+    this.pinNum.data = held.querySelector('span')?.textContent ?? '';
+    this._aim(this.pinHop, next);
     this.pane.style.setProperty('--mh-held', `${foot}px`);
     this.pane.style.setProperty('--mh-bar', `${bar}px`);
   }
@@ -725,6 +748,71 @@ export class Hud {
   /** How much of the top of the list's window a row's part heading has while it's held there (px). */
   _head(row) {
     return row.closest('.mh-part')?.querySelector('h3')?.getBoundingClientRect().height ?? 0;
+  }
+
+  /**
+   * On from one part of the open list to the next (`from`: which part, counted from nought): far
+   * enough down that the next part's heading is the one that's held, with what's first in that
+   * part right under it. From the last part, to the list's own top; and so with anything that
+   * isn't a part. Where the list ends before the next part's heading can be held (that part is
+   * short, and the window isn't), it's the list's end, with that part whole in it; and from the
+   * list's end, where there's no further to go, it's the top again.
+   */
+  _hop(from) {
+    const next = from >= 0 ? this.list.querySelectorAll('.mh-part')[from + 1] : null;
+    const down = (part) => part.getBoundingClientRect().top - this.list.getBoundingClientRect().top;
+    const was = this.list.scrollTop;
+    this.list.scrollTop = next ? was + down(next) + 1 : 0;
+    // (Held is from half a px over the window's top, _held(), and a list is scrolled by whole px of the screen.)
+    if (next && down(next) >= -0.5) this.list.scrollTop += 1;
+    if (next && Math.abs(this.list.scrollTop - was) < 1) this.list.scrollTop = 0;
+    this._stick();
+  }
+
+  /**
+   * Room at the list's end for its last part's heading to go all the way under the pin
+   * (`--mh-end`: missions.css adds it under the last row). Where that heading would come to rest
+   * less than its own height down the window, the list is given just that much more to scroll,
+   * and a px: at its end that heading is then the one that's held. Where it rests further down,
+   * whole and in its own place, or the last part is taller than the window, none is given.
+   * Asked every frame the list is open: the window's height is the phone's to change.
+   */
+  _end() {
+    if (this.list.hidden) return;
+    const parts = this.list.querySelectorAll('.mh-part'), last = parts[parts.length - 1], had = this._room ?? 0;
+    let room = 0;
+    if (last && parts.length > 1) {
+      const l = this.list.getBoundingClientRect(), head = last.querySelector('h3')?.getBoundingClientRect().height ?? 0;
+      // (How far down the window that part's top is with the list at its end, and no room given.)
+      const rests = last.getBoundingClientRect().top - l.top + this.list.scrollTop - Math.max(0, this.list.scrollHeight - this.list.clientHeight - had);
+      if (rests > -0.5 && rests < head) room = Math.ceil(rests) + 1;
+    }
+    if (room === had) return;
+    this._room = room;
+    if (room) this.list.style.setProperty('--mh-end', `${room}px`);
+    else this.list.style.removeProperty('--mh-end');
+  }
+
+  /** A heading's control: `press`ed, it's on to the next part. It has no words: a mark by the count, and what it does said for whoever's read to (_aim()). */
+  _hopper(press) {
+    const hop = el('button', 'mh-hop');
+    hop.type = 'button';
+    hop.appendChild(el('i', ''));
+    // (A press on it is ours, not the camera's or the stick's.)
+    hop.addEventListener('pointerdown', (e) => e.stopPropagation());
+    hop.addEventListener('click', (e) => {
+      e.stopPropagation();
+      press();
+    });
+    return hop;
+  }
+
+  /** Where a heading's control goes, said on it and shown by its mark: the part after (`next`: that part's name), or with none after, the list's top. */
+  _aim(hop, next) {
+    const says = next ? `Go to ${next}` : TOP;
+    hop.classList.toggle('up', !next);
+    hop.setAttribute('aria-label', says);
+    hop.title = says;
   }
 
   /**
@@ -761,6 +849,7 @@ export class Hud {
     const head = el('header', 'mh-head');
     head.append(el('b', '', this.heading), el('span', 'mh-key', 'J'));
     out.push(head);
+    const heads = [];
     // (With everything found the list says so first, in the pack's own words if it has any: for good, not for a toast's few seconds.)
     if (this._tally && this._tally.total > 0 && this._tally.found === this._tally.total) out.push(el('p', 'mh-all', this.last || SAID.all));
     for (const [kind, name] of PARTS) {
@@ -770,6 +859,7 @@ export class Hud {
       const h = el('h3', '', name);
       h.appendChild(el('span', '', `${mine.filter((r) => r.found).length}/${mine.length}`));
       part.appendChild(h);
+      heads.push([h, name]);
       // (While there's a place left that can be pointed at, the way to the nearest is there to be asked for.)
       if (mine.some((r) => r.seek)) part.appendChild(this._new());
       let hidden = 0;
@@ -806,7 +896,14 @@ export class Hud {
       if (hidden) part.appendChild(el('div', 'mh-more', hidden === mine.length ? `${hidden} to find` : `and ${hidden} more to find`));
       out.push(part);
     }
+    // (Each part's heading is the way on to the part after it; the last one's, back to the top.)
+    heads.forEach(([h], i) => {
+      const hop = this._hopper(() => this._hop(i));
+      this._aim(hop, heads[i + 1]?.[1] ?? null);
+      h.lastChild.appendChild(hop);
+    });
     this.list.replaceChildren(...out);
+    this._end();
     this._stick();
   }
 

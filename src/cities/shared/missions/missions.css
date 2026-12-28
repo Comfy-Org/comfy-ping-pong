@@ -177,7 +177,7 @@ body.touch .missions-hud.listing .mh-track { flex-wrap: nowrap; }
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
 .mh-pane[hidden] { display: none; }
 .mh-list { width: 100%; max-height: min(62vh, 440px); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
-  padding: 12px 14px 10px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+  padding: 12px 14px calc(10px + var(--mh-end, 0px)); scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
 .mh-list[hidden] { display: none; }
 /* On a phone the game's own "drag to look" sits three quarters of the way across and 58% of the way down, held upright
    or on its side, until the first drag (ui/touch.css: .tc-coach.look). That's under the list either way. While it's up
@@ -234,12 +234,24 @@ body.touch .mh-key { display: none; }
 .mh-part h3, .mh-pin { display: flex; justify-content: space-between; padding: 8px 14px 6px;
   background: linear-gradient(rgba(255, 255, 255, 0.112), rgba(255, 255, 255, 0.112)) 14px 100% / calc(100% - 28px) 1px no-repeat;
   color: rgba(255, 255, 255, 0.7); font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
-.mh-part h3 { margin: 0 -14px 6px; }
+.mh-part h3 { position: relative; margin: 0 -14px 6px; }
 .mh-part h3.held { background-image: none; color: transparent; }
 .mh-pin { position: absolute; top: 0; left: 0; right: var(--mh-bar, 0px); z-index: 1; box-sizing: border-box; }
 .mh-pin[hidden] { display: none; }
 .mh-pin b { font-weight: inherit; }
-.mh-part h3 span, .mh-pin span { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.mh-part h3 span, .mh-pin span { display: flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+/* A heading is also the way on to the next part of the list (Hud.js: _hop()), in its own place or held: a press
+   anywhere on it. What's pressed is a button with no words, at the heading's end, and all of the heading is its to be
+   pressed on (the heading is what `inset` is from: a part's own, or the pin). Its mark is a small angle by the count:
+   down for the next part, up on the last part's, which goes back to the top. It's in the heading's colour, so it's
+   unseen with the words of a heading that's `held`. At the list's very end Hud.js may ask for a little more of a
+   list to scroll (`--mh-end`, above, under the last row), so the last part's heading can go all the way under the pin. */
+.mh-hop { all: unset; flex: none; display: grid; place-items: center; width: 9px; height: 12px; cursor: pointer; }
+.mh-hop::before { content: ''; position: absolute; inset: 0; }
+.mh-hop i { width: 5px; height: 5px; box-sizing: border-box; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -1.5px; }
+.mh-hop.up i { rotate: 225deg; translate: 0 1.5px; }
+.mh-hop:focus-visible::before { outline: 2px solid #fff; outline-offset: -3px; border-radius: 9px; }
+@media (hover: hover) { .mh-part h3:not(.held):hover, .mh-pin:hover { color: #fff; } }
 .mh-row, .mh-new { display: flex; align-items: flex-start; gap: 9px; padding: 4px 0; }
 /* What a toast has just said, in the list that's opened for it: a little lighter than the rest, and nothing moved. */
 .mh-row.latest { background: rgba(255, 255, 255, 0.08); box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.08); border-radius: 3px; }

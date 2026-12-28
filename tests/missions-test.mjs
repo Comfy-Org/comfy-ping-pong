@@ -373,6 +373,103 @@ async function strip(page) {
   return { held: true, under: at.under, same: unsaid.equals(bare), words: !asIs.equals(bare), bytes: [asIs.length, bare.length, unsaid.length] };
 }
 /**
+ * The open list's headings as the way about it. A press (`press(x, y)`: a real click, or a real tap) on a part's heading
+ * goes on to the next part, and from the list's end back to its top; the press is on the heading's name, a third of
+ * the way along, not on the mark at its end. From the list's own top: what each heading's control is (`controls`, and
+ * the pin's: `pin`), then where the list is (`at`) after a press on the first heading in its own place (`one`), on the
+ * pin (`two`), on the pin again (`three`); and after one on the last part's own heading if that's to be seen at the
+ * list's end (`last`). Also how the list lies at its very end (`end`). Then all of it again in a window made short
+ * enough that the last part, at the list's end, would rest with its heading 15px down the window, part-way under the
+ * pin (`low`: a phone on its side before its first drag is as short): there the list has to have been given the room
+ * for that heading to be the one that's held. The list is left where it was, and as tall.
+ */
+async function hopping(page, press) {
+  const at = () =>
+    page.evaluate(() => {
+      const list = document.querySelector('.mh-list'), l = list.getBoundingClientRect(), pin = __pin(), seen = __seen(), r1 = (v) => Math.round(v * 10) / 10;
+      const hop = document.querySelector('.mh-pin .mh-hop');
+      return { scroll: Math.round(list.scrollTop), max: list.scrollHeight - list.clientHeight, window: r1(l.height), head: r1(list.querySelector('.mh-part h3').getBoundingClientRect().height), pin: pin.shown ? pin.says : null, to: pin.shown && hop ? hop.title : null, up: pin.shown && !!hop?.classList.contains('up'), state: game.missions.state.hud.part,
+        tops: [...list.querySelectorAll('.mh-part')].map((p) => r1(p.getBoundingClientRect().top - l.top)), heads: seen.heads.filter((h) => h.span).map((h) => ({ says: h.says, seen: h.seen, shows: r1(h.span[1] - h.span[0]), foot: r1(h.span[1]) })), through: seen.through, twice: seen.twice, over: seen.over };
+    });
+  const on = async (what) => {
+    const p = await page.evaluate((what) => {
+      const it = what === 'pin' ? document.querySelector('.mh-pin') : [...document.querySelectorAll('.mh-list .mh-part h3')].find((h) => h.firstChild.textContent === what);
+      const r = it.getBoundingClientRect(), x = r.left + r.width * 0.3, y = r.top + r.height / 2, hit = document.elementFromPoint(x, y);
+      return { x, y, hit: hit?.className ?? null, w: Math.round(r.width), h: Math.round(r.height) };
+    }, what);
+    await press(p.x, p.y);
+    await sleep(250);
+    return { ...(await at()), pressed: what, hit: p.hit, target: [p.w, p.h] };
+  };
+  const put = async (top) => {
+    await page.evaluate((top) => {
+      const list = document.querySelector('.mh-list');
+      list.scrollTop = top === 'end' ? list.scrollHeight : top;
+      game.missions.hud.update(0);
+    }, top);
+    await sleep(200);
+  };
+  const was = await page.evaluate(() => document.querySelector('.mh-list').scrollTop);
+  await put(0);
+  const out = await page.evaluate(() => {
+    const control = (b) => (b ? { button: b.tagName === 'BUTTON' && b.type === 'button', says: b.getAttribute('aria-label'), title: b.title, words: b.textContent, keys: b.tabIndex, up: b.classList.contains('up'), mark: ((i) => !!i && getComputedStyle(i).borderBottomColor)(b.querySelector('i')), all: getComputedStyle(b, '::before').position === 'absolute' && getComputedStyle(b, '::before').inset === '0px' } : null);
+    return { names: [...document.querySelectorAll('.mh-list .mh-part h3')].map((h) => h.firstChild.textContent), controls: [...document.querySelectorAll('.mh-list .mh-part h3')].map((h) => ({ of: h.firstChild.textContent, count: h.querySelector('span').textContent, n: h.querySelectorAll('.mh-hop').length, ...control(h.querySelector('.mh-hop')) })), pin: control(document.querySelector('.mh-pin .mh-hop')) };
+  });
+  out.top = await at();
+  out.one = await on(out.names[0]);
+  out.two = await on('pin');
+  out.three = await on('pin');
+  await put('end');
+  out.end = await at();
+  // (The last part's own heading, where the list's end leaves it to be seen whole in its own place: a tall window.)
+  const own = out.end.heads.find((h) => h.says === out.names.at(-1) && h.seen);
+  out.last = own ? await on(out.names.at(-1)) : null;
+  // The short window: as tall as the last part and the list's own foot under it, and 15px.
+  await page.evaluate(() => {
+    const list = document.querySelector('.mh-list'), last = [...list.querySelectorAll('.mh-part')].at(-1);
+    list.style.maxHeight = `${last.getBoundingClientRect().height + 10 + 15}px`;
+  });
+  await put(0);
+  out.low = { room: await page.evaluate(() => document.querySelector('.mh-list').style.getPropertyValue('--mh-end')), top: await at() };
+  out.low.one = await on(out.names[0]);
+  out.low.two = await on('pin');
+  out.low.three = await on('pin');
+  await put('end');
+  out.low.end = await at();
+  await page.evaluate(() => document.querySelector('.mh-list').style.removeProperty('max-height'));
+  await put(was);
+  out.after = await page.evaluate(() => document.querySelector('.mh-list').style.getPropertyValue('--mh-end'));
+  return out;
+}
+/** What `hopping` has to have found, for a list of three parts. */
+function about(h) {
+  const [first, second, third] = h.names, TOP = 'Back to the top of the list';
+  // (All of a heading that's to be seen, or what the window's foot leaves of it: never a part of one under the pin.)
+  const whole = (a) => a.heads.filter((x) => x.seen).every((x) => x.shows >= a.head - 0.6 || x.foot >= a.window - 0.6);
+  const clear = (a) => a.through === 0 && a.twice === 0 && a.over === 0 && a.pin === a.state;
+  const held = (a, name, i) => a.pin === name && a.tops[i] < -0.5 && a.tops[i] > -3 && whole(a);
+  // (What was pressed on was the heading's control, though the press was on the heading's name.)
+  const hit = (a) => /^mh-hop\b/.test(a.hit ?? '');
+  return (
+    h.names.length === 3
+    // Each heading has one control, a button with no words that says where it goes, and is in the keys' way round; the pin's isn't. All of the heading is its to press.
+    && h.controls.every((c, i) => c.n === 1 && c.button && c.words === '' && /^\d+\/\d+$/.test(c.count) && c.keys === 0 && c.all && c.says === (h.names[i + 1] ? `Go to ${h.names[i + 1]}` : TOP) && c.title === c.says && c.up === !h.names[i + 1] && c.mark === 'rgba(255, 255, 255, 0.7)')
+    && !!h.pin && h.pin.button && h.pin.keys === -1 && h.pin.words === '' && h.pin.all
+    && h.top.scroll === 0 && h.top.pin === null
+    // From the first heading in its own place: the second part's is held, a px or two over the window's top, and the pin says where it goes next.
+    && hit(h.one) && h.one.target[1] >= 24 && h.one.target[0] >= 200 && held(h.one, second, 1) && clear(h.one) && h.one.to === `Go to ${third}` && !h.one.up
+    // From the pin: the third's is held; or the list's at its end with the third part whole in it, and from there it's the top that the pin goes to.
+    && hit(h.two) && h.two.target[1] >= 24 && clear(h.two) && h.two.up && h.two.to === TOP && (held(h.two, third, 2) || (h.two.scroll >= h.two.max - 1 && h.two.pin === second && whole(h.two) && h.two.heads.some((x) => x.says === third && x.seen)))
+    && hit(h.three) && h.three.scroll === 0 && h.three.pin === null && clear(h.three)
+    // At the list's very end no heading rests part-way under the pin; and the last one's own control, where it's to be seen there, goes to the top.
+    && h.end.scroll >= h.end.max - 1 && whole(h.end) && clear(h.end) && (h.end.pin === third || h.end.heads.some((x) => x.says === third && x.seen)) && (h.last === null || (hit(h.last) && h.last.scroll === 0 && h.last.pin === null))
+    // In the short window the last part's heading would rest 15px down, part-way under the pin: the list has the room there (16px: that and one more) for it to be held,
+    // at the list's end and from a press on the part before's; and one more press is the top. With the window as it was, the room's given back.
+    && h.low.room === '16px' && h.low.top.scroll === 0 && h.low.top.pin === null && hit(h.low.one) && held(h.low.one, second, 1) && clear(h.low.one) && hit(h.low.two) && held(h.low.two, third, 2) && clear(h.low.two) && h.low.two.up && h.low.two.to === TOP
+    && hit(h.low.three) && h.low.three.scroll === 0 && h.low.three.pin === null && h.low.end.scroll >= h.low.end.max - 1 && held(h.low.end, third, 2) && clear(h.low.end) && h.after === (h.end.pin === third ? h.after : '')
+  );
+}
+/**
  * The tracker's line while something found is being gone back to: whose it says it is, the way it
  * shows, the find's gold diamond by the name, no steps and no bar; and where the Engine says that
  * find is, with how far its edge is from the walker. Also what the list's rows offer.
@@ -1107,11 +1204,15 @@ if (only.includes('norfolk')) {
         });
         check('[norfolk] where one part ends and the next begins, the next one’s heading goes under the held one’s words like a row, cut off at the same line, and has their place once it’s all under: the words and the cut don’t move, nothing is over anything, and no heading is seen twice',
           edge.length === 5 && edge.every((e) => e.at === 0 && !e.moved && e.foot === edge[0].foot && Math.abs(e.cut - e.foot) <= 0.5 && e.through === 0 && e.twice === 0 && e.over === 0 && e.says === e.state) && edge.slice(0, 3).every((e) => e.says === 'Missions') && edge.slice(3).every((e) => e.says === 'Places')
-          && Math.abs(edge[0].shows - edge[0].foot) <= 0.5 && Math.abs(edge[1].shows - 14) <= 1.5 && edge[2].shows <= 3.5 && edge[3].shows === 0 && edge[4].shows === 0 && places.places === 'static,static,static', JSON.stringify({ edge, places: places.places }));
+          && Math.abs(edge[0].shows - edge[0].foot) <= 0.5 && Math.abs(edge[1].shows - 14) <= 1.5 && edge[2].shows <= 3.5 && edge[3].shows === 0 && edge[4].shows === 0 && places.places.split(',').length === 3 && !places.places.includes('sticky'), JSON.stringify({ edge, places: places.places }));
         // The page's own work is late while a thumb scrolls the list, or a wheel does: by a frame, or by many. Held back
         // altogether, what's drawn of the list is still right at every step of the way: only the pin's words are late.
         const late = await behind(page);
         check('[norfolk] scrolled with the page’s own work held back, as it is for a frame or for many while a list is scrolled: no row is where a heading is to be seen, no heading is seen twice or over another, and the pin and the cut never move; all that’s late is whose words the pin has', clean(late), JSON.stringify(late));
+        // The list is long, and its headings are the way about it: a click on one goes on to the next part.
+        const way = await hopping(page, (x, y) => page.mouse.click(x, y));
+        if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-list-hop.png') });
+        check('[norfolk] a part’s heading is the way on to the next part: each has a control with no words that says where it goes, all of the heading is its to click, and a click on the first one holds the second part’s at the top, one on that goes on to the last part, and one more is back at the list’s top; at the list’s very end no heading is left part-way under another’s words', about(way), JSON.stringify(way));
         // At the list's own top: no heading held, and each as it always was.
         await page.evaluate(() => (document.querySelector('.mh-list').scrollTop = 0));
         await sleep(200);
@@ -2735,7 +2836,7 @@ async function thumbs(tag, kind, held, { under = false, meets = false, two = 'be
       const held = () => pin.shown && pin.held === 1 && pin.says === again.of && /^\d+\/\d+$/.test(pin.count) && pin.at === 0 && pin.wide && pin.onScreen && pin.covers && !pin.moved && pin.bg === 'rgba(0, 0, 0, 0)' && pin.glass.list === 'rgba(0, 0, 0, 0)' && pin.glass.pane === 'rgba(10, 12, 18, 0.86)' && pin.foot > 20 && Math.abs(pin.cut - pin.foot) <= 0.5
         && h.held && !h.seen && h.at < 0 && again.part === pin.says && again.state === pin.says;
       const inPlace = () => !pin.shown && pin.held === 0 && pin.cut === 0 && !h.held && h.seen && h.inside && h.onScreen && h.covers && h.at > 0 && again.part === null;
-      check(`[${tag}] and the heading of the part that row is in is over it in the list’s window, on the screen: its name and its count, held at the window’s top on the list’s own glass, with the list cut off at its foot and nothing of a row showing through`, !!h && !!again.of && h.says === again.of && /^\d+\/\d+$/.test(h.count) && h.place === 'static' && (pin.shown ? held() : inPlace()), JSON.stringify({ row: again.id, off: again.off, part: again.part, state: again.state, head: { says: h?.says, count: h?.count, at: h?.at, held: h?.held, seen: h?.seen, place: h?.place }, pin }));
+      check(`[${tag}] and the heading of the part that row is in is over it in the list’s window, on the screen: its name and its count, held at the window’s top on the list’s own glass, with the list cut off at its foot and nothing of a row showing through`, !!h && !!again.of && h.says === again.of && /^\d+\/\d+$/.test(h.count) && h.place !== 'sticky' && (pin.shown ? held() : inPlace()), JSON.stringify({ row: again.id, off: again.off, part: again.part, state: again.state, head: { says: h?.says, count: h?.count, at: h?.at, held: h?.held, seen: h?.seen, place: h?.place }, pin }));
       // To the eye, where one is held: its strip with the words out of sight is the bare glass, to the pixel. (What's
       // behind the glass is the street, which isn't one colour: the strip is as light or as dark as the street behind it.)
       if (pin.shown) {
@@ -2746,6 +2847,10 @@ async function thumbs(tag, kind, held, { under = false, meets = false, two = 'be
       // altogether, what's drawn of the list is still right at every step.
       const late = await behind(page);
       check(`[${tag}] scrolled with the page’s own work held back, as it is while a thumb scrolls a list: no row is where a heading is to be seen, no heading is seen twice or over another, and the pin and the cut never move; all that’s late is whose words the pin has`, clean(late), JSON.stringify(late));
+      // A few rows show at once and the list is long: its headings are the way about it. A tap on one goes on to the
+      // next part, and from the last (the Easter eggs, at the list's very end) back to the top.
+      const way = await hopping(page, (x, y) => page.touchscreen.tap(x, y));
+      check(`[${tag}] a part’s heading is the way on to the next part under a thumb: all of it is to be tapped, a tap on the first one holds the second part’s at the top, one on that goes on to the last part, and one more is back at the list’s top; and at the list’s very end the last part’s heading is whole, in its own place or held, never part-way under the part before’s words`, about(way), JSON.stringify(way));
     }
     check(`[${tag}] the list scrolled most of the way down, shut with a tap and opened with another: it’s where it was left, the same row at the same place in it, with nothing marked`, left.open && left.top > 200 && !!left.id && again.open && again.id === left.id && Math.abs(again.off - left.off) <= 1 && again.marked === 0, JSON.stringify({ left, again }));
     // And should that row have left the list by the next tap (what's found can be forgotten, and what the pack gives no
