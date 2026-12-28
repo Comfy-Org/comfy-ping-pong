@@ -3478,18 +3478,26 @@ test('repeat shadow trims reuse a stable range but follow light changes between 
     const distance = plane.distanceToPoint.bind(plane);
     plane.distanceToPoint = point => { checks++; return distance(point); };
   }
-  const draw = start => {
+  const draw = (start, count = 3, unionCount = 18) => {
     checks = 0;
     wall.onBeforeShadow(null, wall, camera, light.shadow.camera);
-    assert.deepEqual(wall.geometry.drawRange, { start, count: 3 });
+    assert.deepEqual(wall.geometry.drawRange, { start, count });
     wall.onAfterShadow(null, wall, camera, light.shadow.camera);
-    assert.deepEqual(wall.geometry.drawRange, { start: 0, count: 18 });
+    assert.deepEqual(wall.geometry.drawRange, { start: 0, count: unionCount });
     return checks;
   };
   scene.onBeforeRender(null, scene, camera);
   assert.ok(draw(3) > 0);
   scene.onBeforeRender(null, scene, camera);
   assert.equal(draw(3), 0);
+  camera.position.z = 45;
+  camera.updateMatrixWorld();
+  scene.onBeforeRender(null, scene, camera);
+  assert.equal(draw(3, 3, 9), 0, 'a shorter camera range keeps the shadow cut');
+  camera.position.z = 120;
+  camera.updateMatrixWorld();
+  scene.onBeforeRender(null, scene, camera);
+  assert.equal(draw(3), 0, 'a wider camera range keeps the shadow cut');
   aimSun(light, 40);
   assert.ok(draw(12) > 0);
   aimSun(light, 10);
@@ -3498,6 +3506,13 @@ test('repeat shadow trims reuse a stable range but follow light changes between 
   scene.onBeforeRender(null, scene, camera);
   draw(6);
   assert.equal(draw(6), 0);
+  aimSun(light, -20);
+  scene.onBeforeRender(null, scene, camera);
+  assert.ok(draw(18, 0) > 0);
+  camera.position.z = 45;
+  camera.updateMatrixWorld();
+  scene.onBeforeRender(null, scene, camera);
+  assert.equal(draw(9, 0, 9), 0, 'an empty shadow cut follows the new end of the union');
   stop();
 });
 

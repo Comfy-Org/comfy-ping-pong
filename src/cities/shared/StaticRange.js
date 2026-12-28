@@ -186,7 +186,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   // the conservative range for other lights, passes and custom hooks.
   let watched, lo, hi, firstInView, lastInView;
   let preparedView, preparedRevision, hadShadow, cameraLo, cameraHi;
-  let sunLo, sunHi;
+  let sunLo, sunHi, sunRevision;
   // The camera and light often reject a row of boxes on different planes.
   // Keep their search hints separate from each other and the per-pass trim.
   let cameraHit, cameraPlane = 0, shadowPlane = 0, preferredPlane = 0;
@@ -256,12 +256,9 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     // Three can move the light after the scene update. Only use a saved
     // shadow cut when the live planes still match the union's snapshot.
     const cacheCamera = preparedView && frustum === preparedView;
-    if (cacheCamera && cameraLo !== undefined) {
-      // An empty camera cut starts at the end of the current union.
-      return cameraLo === cameraHi ? draw(hi, hi) : draw(cameraLo, cameraHi);
-    }
+    if (cacheCamera && cameraLo !== undefined) return drawCut(cameraLo, cameraHi);
     const cacheSun = preparedView && !cacheCamera && watched.visibilityRevision === preparedRevision;
-    if (cacheSun && sunLo !== undefined && watched.matchesSun(frustum)) return draw(sunLo, sunHi);
+    if (cacheSun && sunLo !== undefined && watched.matchesSun(frustum)) return drawCut(sunLo, sunHi);
     const first = seek(lo, hi, 1, frustum, null, startHit);
     const last = first === hi ? hi : seek(hi - 1, first, -1, frustum, null, endHit) + 1;
     if (cacheCamera) {
@@ -271,8 +268,14 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
       // A full draw needs only its two endpoint tests on the next pass.
       sunLo = first;
       sunHi = last;
+      sunRevision = watched.sunRevision;
     }
     draw(first, last);
+  }
+  function drawCut(first, last) {
+    // An empty cut starts at the end of the current union.
+    if (first === last) draw(hi, hi);
+    else draw(first, last);
   }
   function draw(lo, hi) {
     const first = Math.min(end, start + lo * step);
@@ -301,11 +304,11 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     // camera-only and union draws even when both frustums stay fixed.
     const revision = pass?.view === view ? (shadow ? pass.visibilityRevision : pass.viewRevision) : undefined;
     if (revision === undefined || view !== preparedView || revision !== preparedRevision || !!shadow !== hadShadow) {
-      // Every union contains the entire camera cut, even when the light
-      // moves either endpoint. Only shadow unions store visibilityRevision.
+      // Each cut stays inside the new union when only the other view moves.
+      // Only shadow unions store visibilityRevision.
       const sameCamera = hadShadow && view === preparedView && preparedRevision >= pass?.cameraChangedAt;
       if (!sameCamera) cameraLo = undefined;
-      sunLo = undefined;
+      if (sunRevision === undefined || sunRevision !== watched?.sunRevision || view !== preparedView) sunLo = undefined;
       lo = seek(0, boxes.length, 1, view, shadow);
       firstInView = watched?.view === view ? cameraHit : undefined;
       hi = lo === boxes.length ? lo : seek(boxes.length - 1, lo, -1, view, shadow) + 1;
