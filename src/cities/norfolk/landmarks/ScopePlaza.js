@@ -4,7 +4,7 @@ import { STREET } from './Podium.js';
 import { northGarden } from './NorthPlaza.js';
 import { exhibition } from './ExhibitionCanopy.js';
 import { garageVerge } from './ScopeGarage.js';
-import { flagMount, globeStandard } from './PlazaFittings.js';
+import { flagCovers, flagMount, globeStandard } from './PlazaFittings.js';
 import { jetStream, jetSpray } from './PoolJets.js';
 import { treeWell } from './PlazaStone.js';
 import { tuft } from '../props/MonticelloPlanters.js';
@@ -126,10 +126,11 @@ function flags(group, { poles, trim, dark }, shadows, barrier, x, z) {
   for (let i = 0; i < count; i++) {
     const px = x + (i - (count - 1) / 2) * FLAG_SPACING;
     flagMount(poles, trim, dark, px, z);
-    poles.add(new THREE.CylinderGeometry(0.047, 0.096, 10.6, 8), px, 5.3, z);
+    if (i) flagCovers(poles, dark, px - FLAG_SPACING / 2, z, FLAG_SPACING);
+    poles.add(new THREE.CylinderGeometry(0.047, 0.096, 10.6, 16), px, 5.3, z);
     poles.add(new THREE.SphereGeometry(0.115, 8, 5), px, 10.64, z);
     barrier(px, z, 0.21, 0.21, 'post');
-    shadows.disc(px, 0, z, 0.2, 0.46, 0.58, 24, 0.008);
+    shadows.disc(px, 0, z, 0.274, 0.41, 0.52, 32, 0.003);
     mounts.push(px);
     const color = new THREE.Color(flagColors[i % flagColors.length]);
     for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {

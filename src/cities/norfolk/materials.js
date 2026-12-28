@@ -416,6 +416,8 @@ export function greenFlags() {
 
 /** Long pitch of the interlocking clay pavers on the plaza and stair landings. */
 export const PAVER = 0.22;
+// Files across a repeat, courses along it and shoulder as a fraction of pitch.
+export const PLAZA_BOND = { files: 22, rows: 16, shoulder: 5 / 32 };
 const clay = ['#ad8166', '#bf9175', '#ae8069', '#b88b71', '#c4997d', '#b88d76'];
 // Dusty rose and buff pavers across the Scope terrace.
 const plazaClay = ['#a88172', '#b18c7d', '#a48376', '#b99481', '#aa887b', '#ae8677'];
@@ -432,11 +434,12 @@ function plazaBrick() {
       // Half a course of stagger puts the projecting shoulders into
       // the next file's waist. Repeat the same cut units across each
       // tile edge, including the half bricks at the ends of odd files.
-      const files = 22, rows = 16, pitch = grid / files, step = grid / rows;
-      const waist = pitch - 5;
+      const { files, rows, shoulder } = PLAZA_BOND;
+      const pitch = grid / files, step = grid / rows, ear = step * shoulder;
+      const waist = pitch - ear;
       const tile = [[0, 0], [waist, 0], [waist, 5.5], [pitch, 10.5],
         [pitch, 21.5], [waist, 26.5], [waist, step], [0, step],
-        [0, 26.5], [-5, 21.5], [-5, 10.5], [0, 5.5]];
+        [0, 26.5], [-ear, 21.5], [-ear, 10.5], [0, 5.5]];
       g.lineJoin = 'round';
       let seed = 1971;
       for (let i = 0; i < files; i++) for (let j = 0; j < rows; j++) {
@@ -452,8 +455,13 @@ function plazaBrick() {
           g.closePath();
           g.fillStyle = clayTone;
           g.fill();
-          g.lineWidth = 2.05;
-          g.strokeStyle = '#694e458c';
+          // Round the arrises into the packed joint. Keep the broad
+          // bevel lighter than the narrow recess down its centre.
+          g.lineWidth = 2.8;
+          g.strokeStyle = '#694e4559';
+          g.stroke();
+          g.lineWidth = 1.54;
+          g.strokeStyle = '#694e4599';
           g.stroke();
           g.lineWidth = 0.88;
           g.strokeStyle = '#594641b0';
@@ -468,7 +476,7 @@ function plazaBrick() {
           // Small exposed grains in the worn centre, with the same
           // flecks on the two halves of a brick split by the repeat.
           let fleck = seed;
-          for (let k = 0; k < 15; k++) {
+          for (let k = 0; k < 27; k++) {
             fleck = (Math.imul(fleck, 1664525) + 1013904223) >>> 0;
             g.fillStyle = k % 3 ? '#694e4559' : '#e3d3bb77';
             const dx = 1 + (fleck & 255) / 255 * (waist - 3);
@@ -482,13 +490,15 @@ function plazaBrick() {
     paving.wrapS = paving.wrapT = THREE.RepeatWrapping;
     paving.anisotropy = 8;
   }
-  return paving;
+  // Use the same packed joints for relief on the terrace and on the
+  // raised paving so the bevels meet at the pool step and landings.
+  return { map: paving, bumpMap: paving, bumpScale: 0.005 };
 }
-export const plaza = () => ground('#ffffff', { map: plazaBrick() });
+export const plaza = () => ground('#ffffff', plazaBrick());
 /** The clay border continues from the flat plaza onto the raised pool apron. */
 const poolClay = '#d6b9a4';
-export const terraceBrick = () => ground(poolClay, { map: plazaBrick() });
-export const poolApron = () => standard({ color: poolClay, map: plazaBrick(), roughness: 1 });
+export const terraceBrick = () => ground(poolClay, plazaBrick());
+export const poolApron = () => standard({ color: poolClay, ...plazaBrick(), roughness: 1 });
 /** Honed precast sections, with one recessed joint per slab. */
 let precast;
 function precastMap() {
@@ -541,7 +551,7 @@ export function poolRim() {
   return standard({ map: rimAggregate, bumpMap: rimAggregate, bumpScale: 0.004, roughness: 0.87, vertexColors: true });
 }
 /** Raised stair landings share the plaza brick but take a normal depth test. */
-export const landingBrick = () => standard({ map: plazaBrick(), roughness: 1 });
+export const landingBrick = () => standard({ ...plazaBrick(), roughness: 1 });
 
 // Broad, pale concrete flags at the Monticello entrance. The same
 // warm aggregate runs through the landings and the nosings below.

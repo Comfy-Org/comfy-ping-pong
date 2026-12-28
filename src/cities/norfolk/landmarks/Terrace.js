@@ -10,8 +10,10 @@ import { tuft } from '../props/MonticelloPlanters.js';
 import { terraceStone, poolFascia, poolRim, poolApron, PAVER, flagColors, planterFinish } from '../materials.js';
 
 const SLAB = 1.55;
-// The poles stand on the centres of the stone panels.
+// The clay runs through the flag line. Meet the pool and garden joints
+// on a single saw cut two courses clear of the pole centres.
 export const FLAG_COUNT = 16, FLAG_SPACING = 2.65;
+const FLAG_JOINT = 2 * PAVER;
 
 function corners(w, d, cut, inset) {
   const a = w / 2 - inset, b = d / 2 - inset;
@@ -332,7 +334,7 @@ export function flagWalk({ brick, slabs, seams }, shadows, x, edge, width, flags
     const t = flagsX + (i - FLAG_COUNT / 2) * FLAG_SPACING - x;
     if (Math.abs(t) > end - SLAB) continue;
     stations.push(t);
-    const joint = [[x + t, flagsZ + 0.59], at(t, -0.19)];
+    const joint = [[x + t, flagsZ - FLAG_JOINT], at(t, -0.19)];
     brick.ribbon(joint, 0.22, false);
     seams.ribbon(joint, 0.024, false);
   }
@@ -489,10 +491,12 @@ function terraceFields(x, z, a, b, flagsZ, paving, shadows) {
   }
   for (const u of [-59, (west - 59) / 2, (east + 20) / 2, 20]) line([u, north], [u, south]);
   for (const u of aisles) aisleCourse(u, rows, paving, shadows);
-  // Return the short panels into the line of flag sockets.
+  // Return the short panels to the movement joint on the pool side.
+  const joint = flagsZ - FLAG_JOINT;
+  seams.ribbon([[west, joint], [east, joint]], 0.017, false);
   for (let i = 0; i <= 7; i++) {
     const u = west + (east - west) * i / 7;
-    line([u, south], [u, flagsZ - 0.81]);
+    line([u, south], [u, joint]);
   }
 }
 
@@ -506,24 +510,8 @@ export function terracePaving(x, z, w, d, flagsZ, shadows) {
   brick.shape(rect(apron), [rect(POOL_APRON - 0.03)]);
   terraceFields(x, z, w / 2 + apron, d / 2 + apron, flagsZ, { brick, slabs, seams }, shadows);
   poolDrain(x, z, w / 2 + apron, d / 2 + apron, slabs, seams, shadows);
-  const line = (flat, a, b, width) => flat.ribbon([a, b], width, false);
   upperLanding(brick, slabs, seams);
   hallDrain({ brick, slabs, seams }, shadows);
-  const span = FLAG_COUNT * FLAG_SPACING;
-  line(brick, [x - span / 2 - 0.22, flagsZ], [x + span / 2 + 0.22, flagsZ], 1.62);
-  line(slabs, [x - span / 2, flagsZ], [x + span / 2, flagsZ], 1.18);
-  for (let i = 0; i <= FLAG_COUNT; i++) {
-    const u = x + (i - FLAG_COUNT / 2) * FLAG_SPACING;
-    line(seams, [u, flagsZ - 0.59], [u, flagsZ + 0.59], 0.034);
-    if (i < FLAG_COUNT) {
-      // A square centre stone around each circular pole socket.
-      const px = u + FLAG_SPACING / 2;
-      for (const edge of [px - 0.59, px + 0.59]) {
-        line(seams, [edge, flagsZ - 0.59], [edge, flagsZ + 0.59], 0.014);
-      }
-      seams.disc(px, flagsZ, 0.22, 24);
-    }
-  }
   return { brick, slabs, seams };
 }
 

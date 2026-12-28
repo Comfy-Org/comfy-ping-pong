@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { benchTimber, lampBrass, lampIron } from '../materials.js';
+import { benchTimber, lampBrass, lampIron, PAVER, PLAZA_BOND } from '../materials.js';
 import { section } from '../props/Bench.js';
 import { casting } from './parts.js';
 
@@ -24,24 +24,47 @@ function spun(batch, x, z, profile, sides = 20) {
   batch.add(body, x, 0, z);
 }
 
-export function flagMount(poles, trim, dark, x, z) {
-  // Stepped escutcheon with a rolled skirt and six recessed anchors.
-  // The skirt remains inside the existing stone socket.
-  spun(poles, x, z, [[0.195, 0], [0.195, 0.027], [0.181, 0.041],
-    [0.134, 0.041], [0.109, 0.075], [0.109, 0.118], [0.094, 0.122]], 24);
-  spun(trim, x, z, [[0.107, 0.083], [0.116, 0.089], [0.116, 0.109], [0.107, 0.114]]);
-  for (let i = 0; i < 6; i++) {
-    const a = i * Math.PI / 3;
-    const u = x + 0.158 * Math.cos(a), v = z + 0.158 * Math.sin(a);
-    dark.add(new THREE.CylinderGeometry(0.017, 0.017, 0.005, 8), u, 0.043, v);
-    trim.add(new THREE.CylinderGeometry(0.012, 0.012, 0.008, 6), u, 0.048, v);
+// The small flush covers sit in the waists of individual pavers.
+// Snap to the same alternating courses as the plaza's world-space UVs.
+export function flagCovers(poles, dark, x, z, span) {
+  const pitch = PAVER * PLAZA_BOND.rows / PLAZA_BOND.files;
+  for (const side of [-1, 1]) {
+    const file = Math.floor((x + side * span / 6) / pitch);
+    const half = file % 2 ? 0 : 0.5;
+    const u = file * pitch + (pitch - PAVER * PLAZA_BOND.shoulder) / 2;
+    const v = (Math.round(z / PAVER - half) + half) * PAVER;
+    dark.box(0.112, 0.003, 0.108, u, 0, v);
+    poles.add(casting([[0.003, 0.1, 0.096, 0, 0], [0.006, 0.094, 0.09, 0, 0]], 0.007), u, 0, v);
   }
+}
+
+export function flagMount(poles, trim, dark, x, z) {
+  // A low spun cover hides the anchor circle. Roll the outer lip
+  // back over the gasket and seat the raised collar against the shaft.
+  spun(dark, x, z, [[0.278, 0], [0.278, 0.007], [0.266, 0.012]], 32);
+  spun(poles, x, z, [[0.266, 0.009], [0.271, 0.014], [0.271, 0.022],
+    [0.264, 0.028], [0.174, 0.05], [0.157, 0.057], [0.153, 0.065],
+    [0.153, 0.076], [0.148, 0.08], [0.101, 0.08]], 32);
+  spun(dark, x, z, [[0.102, 0.079], [0.102, 0.083], [0.091, 0.086]], 24);
   // Twin returns from the pulley to the cleat. Keep the cleat
   // inside the existing post's clearance at hand height.
-  trim.box(0.054, 0.24, 0.018, x, 1.19, z - 0.093);
-  for (const y of [1.094, 1.268]) poles.box(0.088, 0.026, 0.021, x, y, z - 0.094);
+  trim.add(casting([[1.072, 0.032, 0.014, 0, 0], [1.09, 0.068, 0.019, 0, 0],
+    [1.29, 0.068, 0.019, 0, 0], [1.308, 0.032, 0.014, 0, 0]], 0.007), x, 0, z - 0.087);
+  // The horns cant away from the backing plate. Cross the two tails
+  // in front of it and return them behind the horns.
+  for (const s of [-1, 1]) {
+    const y = 1.19 + s * 0.073;
+    const horn = [[0, 0.052, 0.021, 0], [0.018, 0.038, 0.022, -0.008],
+      [0.058, 0.024, 0.014, -0.01]].map(([dy, w, d, dz]) => [y + s * dy, w, d, 0, dz]);
+    poles.add(casting(s < 0 ? horn.reverse() : horn, 0.005), x, 0, z - 0.092);
+    const tail = [[-0.024, 0.073, -0.099], [-0.026, 0.056, -0.103],
+      [0.026, -0.054, -0.109], [0, -0.068, -0.106], [-0.024, -0.056, -0.101]];
+    const path = new THREE.CatmullRomCurve3(tail.map(([u, v, d]) =>
+      new THREE.Vector3(x + s * u, 1.19 + v, z + d + s * 0.004)));
+    dark.add(new THREE.TubeGeometry(path, 14, 0.005, 5));
+  }
   for (const dx of [-0.024, 0.024]) {
-    dark.add(new THREE.CylinderGeometry(0.006, 0.006, 9.31, 5), x + dx, 5.836, z - 0.098);
+    dark.add(new THREE.CylinderGeometry(0.006, 0.006, 9.22, 5), x + dx, 5.868, z - 0.099);
   }
   trim.box(0.083, 0.087, 0.112, x, 10.473, z - 0.073);
   for (const y of [9.1, 10.38]) {
