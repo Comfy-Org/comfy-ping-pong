@@ -1,6 +1,6 @@
 import { curbReturn, driveSill, eastCorners, eastGutter, eastLadders, serviceApron, sillStones } from './EastCorners.js';
 import { apartmentWalk, chapelWalk, marinerWalk, postalWalk } from './EastEntries.js';
-import { churchFront, gutterPans, postalVerge, woodCorners } from './ChurchVerges.js';
+import { churchFront, gutterPans, postalVerge, woodCorners, woodFront } from './ChurchVerges.js';
 import { olneyCorners } from './LincolnCorners.js';
 import { eastPlanting } from './EastPlanting.js';
 import { banks, panels } from './WalkRuns.js';
@@ -310,7 +310,11 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   pave([...path(1324744799).slice().reverse()]);
   pave([[387.3, -5.6], [396.4, -7.25], [406.7, -8.6], [418, -9.45], [428.3, -9.7], [438.15, -9.63], [483.5, -5.79]], 1.98);
   pave([[430, 1.44], [460.8, 4.16], [489.24, 7.09], [492.4, 9.77], [493.8, 12.8]], 2);
-  pave([[501.33, 79.38], ...path(1324828936).slice(1)]);
+  const churchWalk = path(1324828936);
+  pave([[501.33, 79.38], ...churchWalk.slice(1)]);
+  const wing = plan.buildings.find(b => b.id === 1390753081).ring;
+  const churchWall = edgeFrame(wing[0], wing[1]);
+  woodFront(avenues, mass, shadows, churchWall, churchWalk);
   pave([[545.6, 1.6], eastBank[1], [539, 0.6], [523, -1.3], ...eastBank.slice(5, 10), [514.25, -27.3], [511.75, -44.5], [510.15, -57.7],
     [508.52, -71.3], [507.97, -86.3], [508.49, -99.6], [509.77, -108.8]], 2);
   curb(20599141, [[385, -86.12], [427, -97.55]], [-1], false);
@@ -428,6 +432,6 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   woodCorners(avenues, mass, shadows, drains, woodWest, woodEast);
   eastLadders(avenues);
   eastCorners(avenues, mass, shrubs, shadows);
-  eastPlanting(plan, mass, shrubs, shadows, lobby, chapelRing, gable);
+  eastPlanting(plan, mass, shrubs, shadows, lobby, chapelRing, gable, churchWall);
   return crossingDetails(avenues, mass, plates);
 }

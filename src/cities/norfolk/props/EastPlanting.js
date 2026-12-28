@@ -5,7 +5,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 
 // Short hedges separated by the doors, tree wells and drive cuts. Offsets
 // are to the centre of the bed, measured from the same faces as the walks.
-export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable) {
+export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, church) {
   const row = (frame, start, end, offset, edging = true) => {
     const { point } = frame;
     const rim = (l, r, d) => [point(l, offset + d), point(r, offset + d),
@@ -44,6 +44,12 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable) 
   for (const x of [1.91, entry.length - 1.91]) row(entry, x - 0.93, x + 0.93, 4.16, false);
   const avenue = edgeFrame(block[10], block[0]);
   for (const [a, b] of [[11, 19], [26, 36], [49, 57], [68, 79], [89, 99]]) row(avenue, a, b, 1.23);
+
+  // Break the foundation planting at the Church doors and below
+  // each balcony stack. Leave the splayed stone approach clear.
+  for (const [a, b] of [[10, 13.64], [14.38, 20], [20.67, 25.32], [36.8, 41], [41.68, 46.18]]) {
+    row(church, a, b, 1.22, false);
+  }
 
   // Low planting around the Fenchurch bend. Split at the path from
   // the parking aisles, and leave the Mariner sight triangle clear.

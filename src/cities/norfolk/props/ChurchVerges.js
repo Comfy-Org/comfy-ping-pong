@@ -49,6 +49,35 @@ export function churchFront(avenues, mass, shadows, bank, width, inlets) {
   gutterPans(mass, bank, -1, width, inlets, 16, 3);
 }
 
+// The Church walk fans away from the Wood corner. Fit the last
+// course of flags to the inside of that walk without paving over it.
+export function woodFront(avenues, mass, shadows, { point, length }, walk) {
+  const bank = edgeFrame(walk[1], walk[2]);
+  const [x, z] = bank.point(0, 1.2), [u, v] = bank.point(bank.length, 1.2);
+  const dx = u - x, dz = v - z;
+  const apron = (t, d) => point(29 - d, t);
+  const [a, b] = apron(0, 0), [c, e] = apron(1, 0);
+  const span = (c - a) * dz - (e - b) * dx;
+  const reach = ((x - a) * dz - (z - b) * dx) / span;
+  const skew = -((e - b) * dz + (c - a) * dx) / span;
+  const at = (t, d) => apron(t + t / reach * d * skew, d);
+  avenues.landings.push({ at, width: 3.84, length: reach, files: 3 });
+
+  // Short thresholds under the two balcony stacks sit flush in the lawn.
+  for (const centre of [7.45, 34.15]) {
+    avenues.landings.push({ at: (t, d) => point(centre - d, t), width: 3.48, length: 1.94 });
+  }
+
+  // Keep a brick margin around the lawn and a paved fan at the doors.
+  avenues.grass.shape([point(2, 0.45), point(25.75, 0.45), point(25.75, 2.2),
+    point(26.68, 3.13), point(26.68, 8.56), point(19, 6.11), point(3, 1.66)]);
+  avenues.grass.shape([point(32.25, 0.45), point(length - 1, 0.45), point(length - 1, 15),
+    point(39, 12.36), point(31.32, 9.94), point(31.32, 3.13), point(32.25, 2.2)]);
+  for (const [i, [t, d]] of [[18, 4.24], [35, 6.78], [43, 9.25]].entries()) {
+    treeWell(avenues, mass, shadows, 13907530810 + i, point(t, d), 0.58, 0.72);
+  }
+}
+
 // Joint the light concrete gutter pan on alternate curb joints.
 // Clip individual pours against the inlet seats, including the mitres.
 export function gutterPans(mass, bank, side, width, inlets, start = 0, trim = 0) {

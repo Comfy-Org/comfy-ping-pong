@@ -163,18 +163,29 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
 
 // Join the surveyed east wing to the existing cut at the walk square.
 // The back of the wing wraps an open court, including its access lane.
-function woodCourt(shops, glass, wedge) {
+function woodCourt(shops, { glass, decks }, wedge) {
   const west = building(1390753080), end = kindredFootprint(west);
   const r = west.ring;
   const outer = [end.at(-1), r[11], r[12], wedge[0], wedge[1], end[0]];
   const court = [wedge[3], r[15], r[16], [430, 25.8], ...r.slice(18)];
   shops.mass.block(outer, { holes: [court], top: 13.9, tone: slate, roof: roofs[1], edges: false });
+  // Follow the three runs of the parapet with separate membrane
+  // sheets. Join at the two court corners, leaving the lane open.
+  roofSheets(decks, [...outer.slice(0, 4), ...court.slice(0, 4)], 13.92, 0);
+  roofSheets(decks, [outer[3], outer[4], court.at(-1), court[0]], 13.92, 0);
+  roofSheets(decks, [outer[4], outer[5], ...court.slice(3)], 13.92, 0);
+  const church = face(shops.mass, outer[3], outer[4]);
+  for (const x of [8, 30]) airBank(shops.mass, church, x, 8.5, 13.92, 2);
+
   const side = (ring, i, groups) => kindredElevation(shops, glass, ring[i],
     ring[(i + 1) % ring.length], false, groups, ring === outer ? woodBay : null);
   side(outer, 0, [[14, 'buff', 3], [20, 'entry'], [33, 'brick', 3], [40, 'panel', 2], [0, 'brick', 3]]);
   side(outer, 1, [[0, 'corner', 3]]);
   side(outer, 2, [[0, 'brick', 4]]);
-  side(outer, 3, [[11, 'panel', 3], [26, 'brick', 4], [32, 'entry'], [0, 'buff', 4]]);
+  // Origin Circle, Virginia Housing Kindred study p. 143. Recessed
+  // rail stacks separate the projecting brick bays and pale returns.
+  side(outer, 3, [[5.3, 'brick'], [9.6, 'porch'], [14, 'panel'], [26, 'brick', 3],
+    [32, 'entry'], [36.3, 'porch'], [0, 'buff', 3]]);
   side(outer, 4, [[14, 'brick', 3], [23, 'panel', 2], [37, 'buff', 3], [0, 'brick', 4]]);
   around(shops.mass, court, (f, i) => {
     const n = Math.max(1, Math.round(f.length / 4.4));
@@ -302,7 +313,7 @@ export function eastEdge(shops, surfaces, b) {
     case 407246556: postalHall(shops, surfaces, ring); break;
     case 407246782: chapel(shops, surfaces, ring); break;
     case 1390753087: apartments(shops, surfaces, ring); break;
-    case 1390753081: woodCourt(shops, surfaces.glass, ring); break;
+    case 1390753081: woodCourt(shops, surfaces, ring); break;
     case 407247329:
     case 893883330: shopsAndFlats(shops, surfaces, ring, id === 893883330); break;
     case 407246897: works(shops, surfaces, ring); break;

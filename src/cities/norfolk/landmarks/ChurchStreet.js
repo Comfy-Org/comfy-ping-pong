@@ -170,7 +170,37 @@ export function towerPorch(brick, glass, f, depth, top) {
 
 // Applied only to the east wing along Wood and Church. Use the actual
 // bay divisions from Kindred, including the angled glazed corner.
-export function woodBay(grade, high, x, pitch, width, entry, corner) {
+export function woodBay(grade, high, x, pitch, width, type) {
+  const entry = type === 'entry', corner = type === 'corner';
+  if (type === 'porch') {
+    // The dark railings return into light jambs. Cap the stack below
+    // the parapet and close the gap behind each balcony slab.
+    grade.band(x - 1.12, x + 1.12, 0.08, 0.16, 0.23, t.silver);
+    grade.band(x - 0.045, x + 0.045, 0.16, 3.04, 0.139, t.silver);
+    grade.band(x - 1.12, x + 1.12, 2.42, 2.51, 0.15, t.tires);
+    for (const a of [0, pitch - 0.14]) grade.band(a, a + 0.14, 3.51, 13.76, 1.26, t.lintel);
+    for (const y of [3.73, 7.06, 10.39]) {
+      balconyDoor(grade, y);
+      grade.band(0.11, pitch - 0.11, y - 0.19, y - 0.02, 1.31, t.tires, 1.29);
+      grade.band(x - 0.031, x + 0.031, y, y + 1.02, 1.21, t.slate, 1.13);
+    }
+    grade.band(0, pitch, 13.74, 13.95, 1.34, t.lintel);
+    grade.band(0, pitch, 13.95, 14.12, 1.43, t.tires, 0.16);
+    grade.band(0, pitch, 14.12, 14.19, 1.43, t.roofs[2], 0.16);
+    return;
+  }
+  if (type === 'panel' || type === 'brick') {
+    // Lap lines sit behind the window frames. A dark drip separates
+    // the light upper storey from the brick below.
+    const l = x - pitch / 2, r = x + pitch / 2;
+    if (type === 'brick') high.band(l, r, 10.32, 10.41, 0.092, t.slate);
+    for (const y of type === 'brick' ? [10.39] : [3.73, 7.06, 10.39]) {
+      for (let j = 1; j < 14; j++) {
+        const h = y + j * 0.236;
+        high.panel(l, r, h, h + 0.018, t.cornice, 0.028);
+      }
+    }
+  }
   if (entry || corner) {
     grade.band(x - pitch / 2, x + pitch / 2, 3.51, 3.61, entry ? 2.18 : 1.14, t.silver);
     grade.panel(x - pitch / 2 + 0.21, x + pitch / 2 - 0.21, 2.54, 2.64, t.tires, 0.13);
