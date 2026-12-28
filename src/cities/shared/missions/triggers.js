@@ -34,6 +34,9 @@
  *   node.pass(dt)            time that went by with nobody asking (the walker was off the street)
  *   node.took()              how long it took, once it's done (s, from leaving the first of them
  *                            to the last): until it's rested. Null before, and for one that isn't timed
+ *   node.marks()             what its clock said as each of them was reached, this run: [0, …], one
+ *                            for each that's done (the first is where the clock starts). The last
+ *                            of a run that's done is how long it took. Null for one that isn't timed
  *
  * Nothing here needs a browser, or anything of the game.
  */
@@ -200,6 +203,8 @@ const GROUP = {
     const timed = spec.within > 0;
     let i = 0;
     let t = 0;
+    /** What the clock said as each was reached, this run. */
+    let marks = [];
     const node = {
       kids,
       lapsed: false,
@@ -213,6 +218,7 @@ const GROUP = {
           if (back && !due) {
             i = 1;
             t = 0;
+            marks = [0];
             return false;
           }
           if ((t += dt) > spec.within) {
@@ -221,11 +227,15 @@ const GROUP = {
             return false;
           }
         }
-        if (due) i++;
+        if (due) {
+          i++;
+          if (timed) marks.push(t);
+        }
         return i >= kids.length;
       },
       left: () => (timed && i > 0 && i < kids.length ? Math.max(0, spec.within - t) : null),
       took: () => (timed && i >= kids.length ? t : null),
+      marks: () => (timed ? [...marks] : null),
       where: (at, ctx) => (ctx?.all ? kids[0].where(at, ctx) : i < kids.length ? kids[i].where(at, ctx) : null),
       // (The one that's due. Back on the first of a race that's being run, that one's clock is no step's to wait for.)
       wait: (ctx) => (i < kids.length ? kids[i].wait(ctx) : null),
@@ -242,6 +252,7 @@ const GROUP = {
       rest() {
         i = 0;
         t = 0;
+        marks = [];
         kids.forEach((k) => k.rest());
       },
     };

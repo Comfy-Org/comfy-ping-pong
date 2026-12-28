@@ -17,7 +17,7 @@ It is never on the stream. See [Never on the stream](#never-on-the-stream).
 | `privacy.js` | what a pack's words may say: `lint(text)` |
 | `triggers.js` | near, area, zone, interact, found; all, any, sequence; `facing`, which way the eye is turned; and where each is done |
 | `Engine.js` | what's found and what's left. Nothing of the game or the browser in it |
-| `store.js` | what's found, a race's best time, which Easter eggs have given their clue, and which mission has the tracker's line, kept in `localStorage` as `missions:<city>` |
+| `store.js` | what's found, a race's best time and the times of that run's steps, which Easter eggs have given their clue, and which mission has the tracker's line, kept in `localStorage` as `missions:<city>` |
 | `mode.js` | `onAir()`: is this the stream? `pictured()`: is a fixed view being photographed? |
 | `effects.js` | what a find does besides its toast: a sound, confetti, a dance |
 | `finish.js` | what the tracker says when a mission or an Easter egg is finished (or a race is run again), for how long, and whose turn it is |
@@ -142,6 +142,20 @@ A mission against the clock can say it's worth running twice:
 - Only a mission with `within` may say it. A place and an Easter egg are found once.
 
 The Engine says `'again'` with `{ entry, took, best, was, better }`, and `'found'` carries `took` for a race. The game's bus says `missionAgain` with `{ id, city, took, best, better }`.
+
+#### How the run stands, step by step
+
+A race that's run again is told how it's doing at each step, against its own best run. Nothing is written for it in a pack.
+
+- What the clock said at each step of a race's best run is kept with its time (`splits` in what `store.js` keeps: an id and a short list of seconds, from nought to how long it took).
+- Run again, each step's toast has a third line under the step's name: "1.2 s behind your best", "0.8 s ahead of your best", or "Level with your best" (`PACE` in `finish.js`). Ahead is a find's green, and behind is the colour of the clock when it's nearly up.
+- The mark says nothing: the clock hasn't started there. The end has its own word already ("A new best…", "Not this time…").
+- A better run's times take the place of the old ones, with its time. A slower run changes nothing.
+- Back on the mark part way round is starting again, and how the run stands starts again with it. Out of time, the same.
+- The first run has nothing to go by, and neither has a race whose best was kept before its times were: it's told nothing until that best is beaten.
+- What's kept is taken back only if it's that race's: one time for each of its steps, ending in its best. Forgetting the race (`reset`) forgets them.
+
+The Engine's `'step'` has `gap`: seconds behind at that step, to the tenth, less than nought for ahead, and null where there's nothing to say. `engine.splits` has the times. It isn't on the game's bus: `missionStep` is as it was.
 
 ### `after`: one thing after another
 

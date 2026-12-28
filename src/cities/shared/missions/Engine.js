@@ -20,11 +20,17 @@
  *   engine.pass(seconds);  // time that went by with the walker off the street: a race's clock doesn't stop for it
  *   engine.wait();         // how long the step that's next has still to be held: seconds, or null
  *   engine.best;           // how long each race took, at its best: { id: seconds }
+ *   engine.splits;         // …and what its clock said at each step of that run: { id: [0, seconds, …] }
  *   engine.clues;          // which Easter eggs have given their clue: { id: 1 }
  *
  * A race (a mission in order, against the clock) is timed: 'found' says how long it `took`. One
  * that says it can be run `again` is asked again after it's found, from its first step, and each
  * time it's run says 'again': { entry, took, best, was, better }. It's found once all the same.
+ *
+ * What the clock said at each step of a race's best run is kept with its time (`splits`). Run
+ * again, each step says how the run stands to that one, there: 'step' has `gap`, the seconds it's
+ * behind by (less than nought: ahead), to the tenth; null for any other step, for the mark the
+ * clock starts from, and for a race with no best run to go by.
  *
  * A mission that waits on something (`after`) has its turn when the last of what it waits on is
  * found, and that's said, once, there and then: 'open', { entries, by }. Only a mission: a place or
@@ -135,6 +141,8 @@ export class Engine {
     this.found = { ...(kept.found ?? {}) };
     /** id → how long a race took at its best (s, to the tenth). */
     this.best = { ...(kept.best ?? {}) };
+    /** id → what its clock said at each step of that run (s, to the tenth): [0, …], one for each step. */
+    this.splits = {};
     /** id → 1, for each Easter egg whose clue has been given. */
     this.clues = { ...(kept.clues ?? {}) };
     const parts = kept.parts ?? {};
@@ -147,6 +155,11 @@ export class Engine {
       return { entry, root, nodes, seen };
     });
     this.byId = new Map(this.items.map((it) => [it.entry.id, it]));
+    // (A best run's times are taken back only if they're that race's: one for each of its steps, ending in its best.)
+    for (const [id, at] of Object.entries(kept.splits ?? {})) {
+      const it = this.byId.get(id);
+      if (it?.entry.steps && it.root.within > 0 && Array.isArray(at) && at.length === it.entry.steps.length && at.at(-1) === this.best[id]) this.splits[id] = [...at];
+    }
     // Whose the line was, as it was left: each is taken back if it still can be (it's a mission of this pack that isn't
     // found, and its turn hasn't gone again).
     const open = (id) => (typeof id === 'string' && this._open(this.byId.get(id)) ? id : null);
@@ -179,6 +192,7 @@ export class Engine {
     // (A race being run again isn't kept, any more than one being run the first time: it's run in one go.)
     const state = { v: 1, found: this.found, parts };
     if (Object.keys(this.best).length) state.best = this.best;
+    if (Object.keys(this.splits).length) state.splits = this.splits;
     if (Object.keys(this.clues).length) state.clues = this.clues;
     // Whose the line is, for the next visit to begin with: each there only if there is one.
     const [follow, going, sequel] = (this._kept = this._line()).split('|');
@@ -296,7 +310,7 @@ export class Engine {
       // (Which step that was: the last one in order, or the one of them that's newly done.)
       const index = it.entry.trigger.type === 'sequence' ? done - 1 : it.entry.steps.findIndex((s, i) => it.root.has(i) && !it.seen.has(i));
       it.seen = new Set(it.entry.steps.map((s, i) => i).filter((i) => it.root.has(i)));
-      this._emit('step', { entry: it.entry, done, total, step: it.entry.steps[index]?.title ?? '' });
+      this._emit('step', { entry: it.entry, done, total, step: it.entry.steps[index]?.title ?? '', gap: this._gap(it, done) });
     }
     this.rev++;
     return true;
@@ -313,7 +327,7 @@ export class Engine {
     // (A race says how long it took, and that's its best so far.)
     const took = this._took(it);
     this.found[entry.id] = Math.round(this.now() / 1000);
-    if (took !== null) this.best[entry.id] = took;
+    if (took !== null) this._record(it, took);
     // (Its clue has done its work.)
     delete this.clues[entry.id];
     for (const n of it.nodes) n.rest();
@@ -363,12 +377,33 @@ export class Engine {
     const took = this._took(it);
     const was = this.best[entry.id] ?? null;
     const better = took !== null && (was === null || took < was);
-    if (better) this.best[entry.id] = took;
+    if (better) this._record(it, took);
     for (const n of it.nodes) n.rest();
     if (this._going === entry.id) this._going = null;
     this.rev++;
     this._emit('again', { entry, took, best: this.best[entry.id] ?? null, was, better });
     return better;
+  }
+
+  /** That run is the race's best: its time, and what the clock said at each step of it. (Asked before it's rested.) */
+  _record(it, took) {
+    const { id } = it.entry;
+    this.best[id] = took;
+    const marks = it.root.marks?.() ?? null;
+    // (The last of them is the time it took, as that's kept: they're the same run, and say the same.)
+    if (marks && marks.length === it.entry.steps?.length) this.splits[id] = marks.map((t, i) => (i === marks.length - 1 ? took : Math.min(took, tenth(t))));
+    else delete this.splits[id];
+  }
+
+  /**
+   * How a race that's being run stands to its best run, at the step it's just reached (`done` of
+   * them): seconds behind, to the tenth (less than nought: ahead). Null with no best run to go
+   * by, and at the mark, where the clock hasn't started.
+   */
+  _gap(it, done) {
+    const was = this.splits[it.entry.id]?.[done - 1];
+    const now = done > 1 ? it.root.marks?.()?.[done - 1] : undefined;
+    return was === undefined || now === undefined ? null : tenth(tenth(now) - was);
   }
 
   /** How long it took, if it's a race that's just been done: seconds, to the tenth. (Asked before it's rested.) */
@@ -628,8 +663,8 @@ export class Engine {
 
   /** Forgets everything that's been found (or just the entries named), and starts again. */
   reset(ids = null) {
-    if (ids) for (const id of ids) delete this.found[id], delete this.best[id], delete this.clues[id];
-    else (this.found = {}), (this.best = {}), (this.clues = {});
+    if (ids) for (const id of ids) delete this.found[id], delete this.best[id], delete this.splits[id], delete this.clues[id];
+    else (this.found = {}), (this.best = {}), (this.splits = {}), (this.clues = {});
     const keep = ids ? new Set(ids) : null;
     for (const it of this.items) if (!keep || keep.has(it.entry.id)) for (const n of it.nodes) n.rest();
     this._going = null;

@@ -3,6 +3,7 @@
  *
  *   { v: 1, found: { id: when (s since 1970) }, parts: { 'mission-id': [0, 2] },
  *     best: { 'race-id': seconds },           (only once a race has been run)
+ *     splits: { 'race-id': [0, seconds, …] }, (with it: the clock at each step of that best run)
  *     clues: { 'egg-id': 1 },                 (only once an Easter egg's clue has been given)
  *     follow: 'mission-id',                   (only while one's been asked for by name)
  *     going: 'mission-id',                    (only while there's one that last got somewhere)
@@ -37,11 +38,17 @@ function sound(kept) {
   const best = {};
   if (kept.best && typeof kept.best === 'object' && !Array.isArray(kept.best))
     for (const [id, took] of Object.entries(kept.best).slice(0, 2000)) if (typeof took === 'number' && Number.isFinite(took) && took > 0) best[id] = took;
+  // What the clock said at each step of each race's best run (s): a short list of times that never go back, from nought.
+  const splits = {};
+  if (kept.splits && typeof kept.splits === 'object' && !Array.isArray(kept.splits))
+    for (const [id, at] of Object.entries(kept.splits).slice(0, 2000))
+      if (id in best && Array.isArray(at) && at.length >= 2 && at.length <= 16 && at[0] === 0 && at.every((t, i) => typeof t === 'number' && Number.isFinite(t) && t >= (at[i - 1] ?? 0))) splits[id] = [...at];
   // Which Easter eggs have given their clue: there only if one has.
   const clues = {};
   if (kept.clues && typeof kept.clues === 'object' && !Array.isArray(kept.clues)) for (const [id, given] of Object.entries(kept.clues).slice(0, 2000)) if (given) clues[id] = 1;
   const out = { v: 1, found, parts };
   if (Object.keys(best).length) out.best = best;
+  if (Object.keys(splits).length) out.splits = splits;
   if (Object.keys(clues).length) out.clues = clues;
   for (const k of LINE) if (named(kept[k])) out[k] = kept[k];
   return out;

@@ -106,10 +106,11 @@ export class Missions {
       this.hud?.again?.(entry, { took, best, was, better }, this.engine.current());
       game.emit?.('missionAgain', { id: entry.id, city: pack.city, took, best, better });
     });
-    this.engine.on('step', ({ entry, done, total, step }) => {
+    this.engine.on('step', ({ entry, done, total, step, gap }) => {
       game.sfx?.ready?.();
-      // (The line stays with the mission that's followed, if that's another: the toast says whose step it was.)
-      this.hud?.step(entry, done, total, step, this.engine.current());
+      // (The line stays with the mission that's followed, if that's another: the toast says whose step it was. And for a
+      // race that's being run again, how it stands to its best run there.)
+      this.hud?.step(entry, done, total, step, this.engine.current(), gap);
       game.emit?.('missionStep', { id: entry.id, city: pack.city, done, total });
     });
     this.engine.on('lapse', ({ entry }) => this.hud?.lapse(entry, this.engine.current()));

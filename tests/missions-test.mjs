@@ -14,7 +14,8 @@
 //             into the sun held to where the scene has its sun; every race in the pack measured on the real
 //             ground (can it be made at a sprint?), the lap of the dome run against its clock with the time
 //             left read off the tracker, the time it took read off its line and kept, the lap run again slower
-//             and then faster for a new best, and the same lap the other way; the pool's two lengths followed to
+//             and then faster for a new best (each side told how it stands to the best lap there, and the
+//             best lap's times kept), and the same lap the other way; the pool's two lengths followed to
 //             their mark, run, and run again; the way to the nearest place that isn't found yet asked for from
 //             the list, stopped, and walked to; the walk down to the river and then the one along its shore,
 //             which waits for it; each mission's turn said as it comes; an Easter egg's clue, given beside it and
@@ -182,6 +183,8 @@ const taken = (seconds) => {
   return `${Math.floor(tenths / 600)}:${String(Math.floor((tenths % 600) / 10)).padStart(2, '0')}.${tenths % 10}`;
 };
 const GOLD = 'rgb(255, 198, 58)';
+/** The hurried clock's colour: and a race's run that's behind its best. */
+const WARM = 'rgb(255, 171, 143)';
 /** How far is said (Hud.js: far), worked out again here. */
 const farAs = (metres) => (metres >= 995 ? `${(metres / 1000).toFixed(1)} km` : `${Math.max(metres < 100 ? 5 : 10, Math.round(metres / (metres < 100 ? 5 : 10)) * (metres < 100 ? 5 : 10))} m`);
 /**
@@ -374,6 +377,9 @@ if (only.includes('norfolk')) {
       // (…and so is a milestone among the places: half of them found, or all but one.)
       window.__miles = [];
       game.missions.engine.on('milestone', (m) => __miles.push({ at: m.at, found: m.found, total: m.total, left: m.left?.id ?? null }));
+      // (…and how a race that's run again stands to its best at each step: the Engine's word for a step has it.)
+      window.__steps = [];
+      game.missions.engine.on('step', ({ entry, done, gap }) => __steps.push({ id: entry.id, done, gap }));
       // Every toast as it's shown, in the order they have their turns: what it's headed, what it says, its diamond, and whether it's on the screen.
       window.__toasts = [];
       setInterval(() => {
@@ -1037,7 +1043,12 @@ if (only.includes('norfolk')) {
         const [t, c, n] = [track, clock, track.querySelector('.mh-track-done')].map((e) => e.getBoundingClientRect());
         return { shown: !clock.hidden && c.width > 0, inside: c.left >= t.left && c.right <= t.right && c.top >= t.top, above: c.bottom <= n.top + 1, colour: getComputedStyle(clock).color };
       });
-      check('[norfolk] and how long it took is where its clock was, in the line’s own colour; it’s kept as the lap’s best: a number, and no more', typeof t1.best === 'number' && t1.best > 0 && t1.best < 90 && won.done?.time === taken(t1.best) && timeAt.shown && timeAt.inside && timeAt.above && timeAt.colour === MINT && Object.keys(t1.kept).filter((k) => !['clues', 'follow', 'going', 'sequel'].includes(k)).sort().join() === 'best,found,parts,v' && ['follow', 'going', 'sequel'].every((k) => t1.kept[k] === undefined || /^[a-z][a-z0-9-]*$/.test(t1.kept[k])) && Object.values(t1.kept.clues ?? {}).every((v) => v === 1) && JSON.stringify(t1.kept.best) === JSON.stringify({ 'victory-lap': t1.best }), JSON.stringify({ best: t1.best, line: won.done?.time, timeAt, kept: t1.kept.best }));
+      check('[norfolk] and how long it took is where its clock was, in the line’s own colour; it’s kept as the lap’s best: a number, and no more', typeof t1.best === 'number' && t1.best > 0 && t1.best < 90 && won.done?.time === taken(t1.best) && timeAt.shown && timeAt.inside && timeAt.above && timeAt.colour === MINT && Object.keys(t1.kept).filter((k) => !['clues', 'follow', 'going', 'sequel', 'splits'].includes(k)).sort().join() === 'best,found,parts,v' && ['follow', 'going', 'sequel'].every((k) => t1.kept[k] === undefined || /^[a-z][a-z0-9-]*$/.test(t1.kept[k])) && Object.values(t1.kept.clues ?? {}).every((v) => v === 1) && JSON.stringify(t1.kept.best) === JSON.stringify({ 'victory-lap': t1.best }), JSON.stringify({ best: t1.best, line: won.done?.time, timeAt, kept: t1.kept.best }));
+      // What the lap's clock said at each of its steps is kept with its time. The first lap had nothing to go by.
+      const lapSteps = (from) => page.evaluate((from) => window.__steps.filter((x) => x.id === 'victory-lap').slice(from, from + 4), from);
+      const split1 = await page.evaluate(() => ({ now: game.missions.engine.splits['victory-lap'] ?? null, kept: JSON.parse(localStorage.getItem('missions:norfolk')).splits ?? null }));
+      const steps1 = await lapSteps(0);
+      check('[norfolk] the lap’s clock at each of its steps is kept with its best: five times from nought, none going back, the last how long it took; and the first lap was told nothing of how it stood', !!split1.now && split1.now.length === 5 && split1.now[0] === 0 && split1.now.every((t, i) => i === 0 || t >= split1.now[i - 1]) && split1.now.at(-1) === t1.best && JSON.stringify(split1.kept) === JSON.stringify({ 'victory-lap': split1.now }) && steps1.map((x) => x.done).join() === '1,2,3,4' && steps1.every((x) => x.gap === null), JSON.stringify({ split1, steps1 }));
       // The walker's still on the mark it finished at: a second of standing there, and the lap's to run again.
       const marked = await hears('step victory-lap 1/5', 2);
       await sleep(Math.max(0, 4000 - (Date.now() - wonAt)));
@@ -1054,13 +1065,31 @@ if (only.includes('norfolk')) {
       const slowOff = await hears('step victory-lap 2/5', 2);
       const running = await hud();
       await page.waitForFunction((best) => ((c) => !c || c.within - c.left > best + 1)(game.missions.engine.clock()), t1.best, { timeout: 30000 }).catch(() => {});
-      for (const at of [LAP[2], LAP[3], LAP[0]]) await put(page, ...at, 300);
+      // The south side, a second and more behind the first lap by now: the step's toast says by how much, under its name,
+      // in the hurried clock's colour. (Whatever toasts the first lap left waiting have their say first: a step's toast
+      // that's still waiting when the lap ends is never shown, and this one is to be read.)
+      await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0, null, { timeout: 40000 }).catch(() => {});
+      await put(page, ...LAP[2], 0);
+      const behindSaid = await page.waitForFunction(() => game.missions.state.hud.toast?.kicker === 'Victory Lap · 3 of 5' && !!game.missions.state.hud.toast.pace, null, { timeout: 5000 }).then(() => true, () => false);
+      await sleep(350);
+      const behind = await page.evaluate(() => {
+        const c = document.querySelector('.mh-toast.show'), note = c?.querySelector('.mh-note');
+        if (!c) return null;
+        const r = c.getBoundingClientRect();
+        return { kind: c.dataset.kind, kicker: c.querySelector('.mh-kicker').textContent, title: c.querySelector('.mh-title').textContent, note: note.hidden ? '' : note.textContent, pace: c.dataset.pace ?? null, colour: getComputedStyle(note).color, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight };
+      });
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-pace.png') });
+      for (const at of [LAP[3], LAP[0]]) await put(page, ...at, 300);
       const ranSlow = await page.waitForFunction(() => window.__again.length === 1, null, { timeout: 6000 }).then(() => true, () => false);
       const slow = await page.evaluate(() => window.__again[0] ?? null);
       const slowSaid = await page.waitForFunction(() => game.missions.state.hud.done?.note.startsWith('Not this time'), null, { timeout: 6000 }).then(() => true, () => false);
       const slowLine = await finished(page);
       const t2 = await lapNow();
       const slowToast = await page.waitForFunction(() => game.missions.state.hud.toast?.kicker === 'Run again' && game.missions.state.hud.toast.title === 'Victory Lap', null, { timeout: 12000 }).then(() => true, () => false);
+      const steps2 = await lapSteps(4);
+      const split2 = await page.evaluate(() => game.missions.engine.splits['victory-lap'] ?? null);
+      check('[norfolk] run again, each side is told how the lap stands to its best there: nothing at the mark, and behind at the south and the west, where this lap dawdled; the toast says by how much, in the hurried clock’s colour', steps2.map((x) => x.done).join() === '1,2,3,4' && steps2[0].gap === null && typeof steps2[1].gap === 'number' && steps2[2].gap > 1 && steps2[3].gap > 1 && behindSaid && !!behind && behind.kind === 'step' && behind.title === 'South side' && behind.note === `${steps2[2].gap.toFixed(1)} s behind your best` && behind.pace === 'behind' && behind.colour === WARM && behind.inside, JSON.stringify({ steps2, behind }));
+      check('[norfolk] a lap that’s no better leaves the best lap’s times as they were', JSON.stringify(split2) === JSON.stringify(split1.now), JSON.stringify({ split1: split1.now, split2 }));
       check('[norfolk] run again, and slower: the tracker counts it down as it did the first time, and at the end nothing more is found and the best is as it was', slowOff && running.track === 'Victory Lap 2/5' && running.clock2?.again === true && /^1:[0-3]\d$/.test(running.clock ?? '') && ranSlow && slow?.id === 'victory-lap' && slow.city === 'norfolk' && slow.better === false && slow.took > t1.best && slow.best === t1.best && t2.found === t1.found && t2.best === t1.best && t2.kept.best['victory-lap'] === t1.best && (await heard('found victory-lap')) === 1, JSON.stringify({ track: running.track, clock: running.clock, slow, best: t2.best, found: [t1.found, t2.found] }));
       check('[norfolk] its line says how long that took, and that the best still stands; and a toast says it was run again', slowSaid && slowLine.done?.id === 'victory-lap' && slowLine.track === 'Victory Lap 5/5' && slowLine.note === `Not this time. Best is still ${taken(t1.best)}.` && slowLine.done.time === taken(slow?.took ?? 0) && slowLine.inside && slowLine.lines <= 2 && slowLine.tick === MINT && slowLine.bar === 100 && slowToast, JSON.stringify({ line: slowLine.done, track: slowLine.track, inside: slowLine.inside, slowToast }));
       // And once more from the mark, as fast as the walker can be put: a better time.
@@ -1078,6 +1107,9 @@ if (only.includes('norfolk')) {
       if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-run-again.png') });
       const t3 = await lapNow();
       const fastToast = await page.waitForFunction(() => game.missions.state.hud.toast?.kicker === 'New best' && game.missions.state.hud.toast.title === 'Victory Lap', null, { timeout: 12000 }).then(() => true, () => false);
+      const steps3 = await lapSteps(8);
+      const split3 = await page.evaluate(() => ({ now: game.missions.engine.splits['victory-lap'] ?? null, kept: JSON.parse(localStorage.getItem('missions:norfolk')).splits ?? null }));
+      check('[norfolk] run again and faster, the south and the west are ahead of the best lap’s time there; and the faster lap’s times are the ones kept, to be gone by from then on', steps3.map((x) => x.done).join() === '1,2,3,4' && steps3[0].gap === null && typeof steps3[1].gap === 'number' && steps3[1].gap <= 0.5 && steps3[2].gap < -1 && steps3[3].gap < -1 && !!split3.now && split3.now.length === 5 && split3.now.at(-1) === fast?.took && split3.now[2] < split1.now[2] && JSON.stringify(split3.kept?.['victory-lap']) === JSON.stringify(split3.now), JSON.stringify({ steps3, was: split1.now, now: split3.now }));
       check('[norfolk] run again, and faster: a new best, kept in place of the old one; still nothing more found', third && ranFast && fast?.better === true && fast.took < t1.best && fast.best === fast.took && t3.best === fast.took && JSON.stringify(t3.kept.best) === JSON.stringify({ 'victory-lap': fast.took }) && t3.found === t1.found && (await heard('found victory-lap')) === 1, JSON.stringify({ fast, was: t1.best, kept: t3.kept.best, found: [t1.found, t3.found] }));
       check('[norfolk] its line says the time, and the one it beat; and a toast says it’s a new best', fastSaid && fastLine.done?.id === 'victory-lap' && fastLine.track === 'Victory Lap 5/5' && fastLine.note === `A new best. It was ${taken(t1.best)}.` && fastLine.done.time === taken(fast?.took ?? 0) && fastLine.inside && fastLine.lines <= 2 && fastLine.tick === MINT && fastToast, JSON.stringify({ line: fastLine.done, track: fastLine.track, inside: fastLine.inside, fastToast }));
       const row2 = await lapRow();
@@ -1460,9 +1492,10 @@ if (only.includes('norfolk')) {
           game.missions.hud.open(true);
           const row = document.querySelector('.mh-row[data-id=victory-lap] .mh-best')?.textContent ?? null;
           game.missions.hud.open(false);
-          return { row, best: game.missions.engine.best };
+          return { row, best: game.missions.engine.best, splits: game.missions.engine.splits };
         })
       : null;
+    check('[norfolk] and the times of each race’s best run are there with it: the lap’s five, ending in its best, as they were kept', !!lapKept && leaving.kept.splits?.['victory-lap']?.length === 5 && leaving.kept.splits['victory-lap'].at(-1) === leaving.kept.best['victory-lap'] && JSON.stringify(visit.kept.splits) === JSON.stringify(leaving.kept.splits) && JSON.stringify(lapKept.splits) === JSON.stringify(leaving.kept.splits), JSON.stringify({ left: leaving.kept.splits, now: lapKept?.splits }));
     check('[norfolk] and the lap’s best time is there on the next visit, to be bettered', !!lapKept && typeof leaving.kept.best?.['victory-lap'] === 'number' && JSON.stringify(visit.kept.best) === JSON.stringify(leaving.kept.best) && JSON.stringify(lapKept.best) === JSON.stringify(leaving.kept.best) && lapKept.row === `Best ${taken(leaving.kept.best['victory-lap'])}. Run it again from its start.`, JSON.stringify(lapKept));
     check('[norfolk] the next visit begins with what was found, and says none of it again', !!visit && total === 36 && visit.state.tally.found === total && visit.state.hud.count === `${total}/${visit.state.tally.total}` && !visit.state.hud.toast && visit.state.hud.waiting === 0, visit && JSON.stringify(visit.state.hud));
     // The clues that were given, for Easter eggs still not found: there on the next visit, each its egg's line in the
@@ -1908,6 +1941,40 @@ if (only.includes('phone')) {
       await page.evaluate(() => game.missions.hud.open(false));
       check('[phone] and the list has it as the egg’s line from then on, whole and inside the list; opened while it’s fresh, the list is at that line, marked', !!listed && listed.inside && listed.latest && listed.whole && listed.kept.includes('overture'), JSON.stringify(listed));
     }
+  }
+  // A step of a race that's being run again, ahead of its best: the toast has its three lines on the screen, and the
+  // last of them in a find's green. (The screen's told as the game would tell it: the lap's a long way round for a thumb.)
+  {
+    await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0, null, { timeout: 30000 }).catch(() => {});
+    await page.evaluate(() => {
+      const m = game.missions;
+      m.hud.step(m.pack.entries.find((e) => e.id === 'victory-lap'), 3, 5, 'South side', m.engine.current(), -12.3);
+    });
+    const up = await page.waitForFunction(() => game.missions.state.hud.toast?.pace === 'ahead', null, { timeout: 8000 }).then(() => true, () => false);
+    await sleep(450);
+    const view = page.viewportSize();
+    const t = await page.evaluate(() => {
+      const c = document.querySelector('.mh-toast.show');
+      if (!c) return null;
+      const r = c.getBoundingClientRect(), note = c.querySelector('.mh-note'), n = note.getBoundingClientRect();
+      const box = (sel) => ((e) => (e && getComputedStyle(e).display !== 'none' ? e.getBoundingClientRect() : null))(document.querySelector(sel));
+      const clear = (b) => !b || b.width === 0 || r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom;
+      return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), kicker: c.querySelector('.mh-kicker').textContent, title: c.querySelector('.mh-title').textContent, note: note.textContent, colour: getComputedStyle(note).color, whole: n.bottom <= r.bottom + 0.5 && note.scrollWidth <= note.clientWidth + 1, map: clear(box('.city-hud .so-map')), more: clear(box('.tc-more')) };
+    });
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-pace.png') });
+    check('[phone] a step of a race run again says how it stands to the best under the step’s name: all of it on the screen, clear of the map and the options button, and green for ahead', up && !!t && t.kicker === 'Victory Lap · 3 of 5' && t.title === 'South side' && t.note === '12.3 s ahead of your best' && t.colour === MINT && t.whole && t.x >= 0 && t.x + t.w <= view.width && t.y >= 0 && t.y + t.h <= view.height && t.map && t.more, JSON.stringify(t));
+    // (The next toast has none of it: what's said of one step isn't left on another.)
+    await page.waitForFunction(() => !game.missions.state.hud.toast, null, { timeout: 8000 }).catch(() => {});
+    await page.evaluate(() => {
+      const m = game.missions;
+      m.hud.step(m.pack.entries.find((e) => e.id === 'to-the-river'), 1, 3, 'Theatre Row', m.engine.current());
+    });
+    await page.waitForFunction(() => game.missions.state.hud.toast?.kicker === 'Down to the River · 1 of 3', null, { timeout: 8000 }).catch(() => {});
+    const after = await page.evaluate(() => {
+      const c = document.querySelector('.mh-toast');
+      return { kicker: c.querySelector('.mh-kicker').textContent, pace: c.dataset.pace ?? null, note: c.querySelector('.mh-note').hidden };
+    });
+    check('[phone] and a step with nothing to say of it has no such line, nor its colour left over', after.kicker === 'Down to the River · 1 of 3' && after.pace === null && after.note === true, JSON.stringify(after));
   }
   // Everything found, as a phone has it: the toast, with a last line as long as one may be, and then that line at the top
   // of the list. (The screen's told as the game would tell it, and put back as it was.)

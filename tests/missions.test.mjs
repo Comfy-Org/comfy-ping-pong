@@ -11,7 +11,7 @@ import { definePack, checkPack, PackError, STREET, LIMITS } from '../src/cities/
 import { lint, clean } from '../src/cities/shared/missions/privacy.js';
 import { compile, ARC } from '../src/cities/shared/missions/triggers.js';
 import { Engine, CLUE_WITHIN, MILESTONES_FROM } from '../src/cities/shared/missions/Engine.js';
-import { Finishes, finish, recall, rerun, taken, FINISHED, AGAIN, RERUN, STAYS, BRIEF, WAITING } from '../src/cities/shared/missions/finish.js';
+import { Finishes, finish, recall, rerun, pace, taken, FINISHED, AGAIN, RERUN, PACE, STAYS, BRIEF, WAITING } from '../src/cities/shared/missions/finish.js';
 import { Missions } from '../src/cities/shared/missions/Missions.js';
 import { EFFECTS } from '../src/cities/shared/missions/effects.js';
 import { localStore, memoryStore, keyFor } from '../src/cities/shared/missions/store.js';
@@ -907,6 +907,236 @@ test('a race is timed, and one that says so can be run again: found once, its be
   // Forgotten, its time goes with it, and it's to find again.
   next.reset(['lap']);
   assert.deepEqual([next.has('lap'), next.best, store.load().best, next.journal()[0].best], [false, {}, undefined, null]);
+});
+
+test('a race against the clock says what its clock said as each step was reached, this run; one that is not against the clock says nothing', () => {
+  const none = () => false;
+  const close = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
+  const race = compile({ type: 'sequence', within: 30, of: [near(0, 0, 5, { dwell: 1, still: true }), near(100, 0), near(200, 0)] }, 't');
+  const tick = (x, z, seconds) => { for (let t = 0; t < seconds - 1e-9; t += 0.1) race.test(at(x, z), 0.1, none); };
+  assert.deepEqual(race.marks(), []);
+  // On the mark, the clock hasn't started: nought, however long it's stood on.
+  tick(0, 0, 1.2);
+  assert.deepEqual(race.marks(), [0]);
+  tick(0, 0, 3);
+  assert.deepEqual(race.marks(), [0]);
+  // Off it, and each step reached has what the clock said then; the last is how long it took.
+  tick(50, 0, 3.9);
+  tick(100, 0, 0.1);
+  assert.ok(close(race.marks(), [0, 4]), String(race.marks()));
+  tick(150, 0, 4.9);
+  assert.equal(race.test(at(200, 0), 0.1, none), true);
+  assert.ok(close(race.marks(), [0, 4, 9]), String(race.marks()));
+  assert.ok(Math.abs(race.took() - race.marks().at(-1)) < 1e-9);
+  // (What's given is a copy: nobody's to change the run by it.)
+  race.marks().push(99);
+  assert.equal(race.marks().length, 3);
+  // Rested, there's nothing of it. Back on the mark part way round is starting again, from nought.
+  race.rest();
+  assert.deepEqual(race.marks(), []);
+  tick(0, 0, 1.2);
+  tick(50, 0, 5.9);
+  tick(100, 0, 0.1);
+  assert.ok(close(race.marks(), [0, 6]));
+  tick(0, 0, 1.2);
+  assert.deepEqual(race.marks(), [0]);
+  // Out of time, and it's all to do again.
+  tick(50, 0, 31);
+  assert.deepEqual([race.lapsed, race.marks()], [true, []]);
+  // One that isn't timed has no clock to read.
+  const walk = compile({ type: 'sequence', of: [near(0, 0), near(100, 0)] }, 't');
+  walk.test(at(0, 0), 0.1, none);
+  assert.equal(walk.marks(), null);
+});
+
+test('a race run again says how it stands to its best run at each step: behind, ahead or level; that run’s times are kept with its time, and bettered with it', () => {
+  const step = (title, trigger) => ({ title, trigger });
+  const dash = { id: 'dash', kind: 'mission', title: 'The Dash', order: 'sequence', within: 60, again: true, steps: [step('Off', near(0, 0, 5, { dwell: 1, still: true })), step('First', near(100, 0)), step('Second', near(200, 0)), step('Home', near(300, 0))] };
+  const walk = { id: 'walk', kind: 'mission', title: 'A Walk', order: 'sequence', steps: [step('Out', near(0, 500)), step('On', near(0, 600)), step('Back', near(0, 700))] };
+  const pack = packOf(dash, walk);
+  const hear = (engine) => {
+    const said = [];
+    engine.on('step', ({ entry, done, gap }) => said.push([entry.id, done, gap]));
+    engine.on('found', ({ entry, took }) => said.push(['found', entry.id, took ?? null]));
+    engine.on('again', ({ entry, took, better }) => said.push(['again', entry.id, took, better]));
+    engine.on('lapse', ({ entry }) => said.push(['lapse', entry.id]));
+    return said;
+  };
+  const tick = (e, x, z, seconds) => { for (let t = 0; t < seconds - 1e-9; t += 0.1) e.update(0.1, at(x, z)); };
+  /** From a standing start on the mark, with so long from each step to the next. */
+  const run = (e, legs) => {
+    tick(e, 0, 0, 1.2);
+    legs.forEach((leg, i) => {
+      tick(e, 50 + i * 100, 0, leg - 0.1);
+      tick(e, 100 + i * 100, 0, 0.1);
+    });
+  };
+  const store = memoryStore();
+  const engine = new Engine(pack, { store });
+  const said = hear(engine);
+  assert.deepEqual(engine.splits, {});
+
+  // The first run: nothing to go by, so nothing's said of how it stands. It's the best, and its times are kept with it.
+  run(engine, [4, 5, 6]);
+  assert.deepEqual(said, [['dash', 1, null], ['dash', 2, null], ['dash', 3, null], ['found', 'dash', 15]]);
+  assert.deepEqual([engine.best, engine.splits], [{ dash: 15 }, { dash: [0, 4, 9, 15] }]);
+  assert.deepEqual([store.load().best, store.load().splits], [{ dash: 15 }, { dash: [0, 4, 9, 15] }]);
+
+  // Again: a second down at the first step, and still a second down at the second; then made up, and more, by the end. The
+  // mark says nothing (the clock hasn't started), and the end has its own word. A better run: its times are the ones kept now.
+  said.length = 0;
+  run(engine, [5, 5, 4]);
+  assert.deepEqual(said, [['dash', 1, null], ['dash', 2, 1], ['dash', 3, 1], ['again', 'dash', 14, true]]);
+  assert.deepEqual([engine.best, engine.splits, store.load().splits], [{ dash: 14 }, { dash: [0, 5, 10, 14] }, { dash: [0, 5, 10, 14] }]);
+
+  // Again: a second up at the first, level at the second, and well down by the end. No better: what's kept is as it was.
+  said.length = 0;
+  run(engine, [4, 6, 9]);
+  assert.deepEqual(said, [['dash', 1, null], ['dash', 2, -1], ['dash', 3, 0], ['again', 'dash', 19, false]]);
+  assert.deepEqual([engine.best, engine.splits, store.load().splits], [{ dash: 14 }, { dash: [0, 5, 10, 14] }, { dash: [0, 5, 10, 14] }]);
+
+  // Back to the mark part way round is starting again: the clock is from nought, and so is how the run stands.
+  said.length = 0;
+  tick(engine, 0, 0, 1.2);
+  tick(engine, 50, 0, 7.9);
+  tick(engine, 100, 0, 0.1);
+  assert.deepEqual(said, [['dash', 1, null], ['dash', 2, 3]]);
+  tick(engine, 0, 0, 1.2);
+  tick(engine, 50, 0, 3.4);
+  tick(engine, 100, 0, 0.1);
+  assert.deepEqual(said.slice(2), [['dash', 2, -1.5]]);
+  // Out of time: that's said, and the next run is told how it stands from its own start.
+  engine.pass(100);
+  tick(engine, 150, 0, 0.1);
+  assert.deepEqual(said.slice(3), [['lapse', 'dash']]);
+  said.length = 0;
+  run(engine, [5.5, 5, 5]);
+  assert.deepEqual(said, [['dash', 1, null], ['dash', 2, 0.5], ['dash', 3, 0.5], ['again', 'dash', 15.5, false]]);
+
+  // A mission that isn't against the clock has nothing of the kind, done once or not.
+  said.length = 0;
+  for (const z of [500, 600, 700]) tick(engine, 0, z, 0.1);
+  assert.deepEqual(said, [['walk', 1, null], ['walk', 2, null], ['found', 'walk', null]]);
+  assert.deepEqual(Object.keys(engine.splits), ['dash']);
+
+  // The next visit has them: the first step of a run there is told how it stands.
+  const next = new Engine(pack, { store });
+  const then = hear(next);
+  assert.deepEqual(next.splits, { dash: [0, 5, 10, 14] });
+  run(next, [4.5, 5, 4]);
+  assert.deepEqual(then, [['dash', 1, null], ['dash', 2, -0.5], ['dash', 3, -0.5], ['again', 'dash', 13.5, true]]);
+  assert.deepEqual(store.load().splits, { dash: [0, 4.5, 9.5, 13.5] });
+  // Forgotten, the race has no best and no run to go by.
+  next.reset(['dash']);
+  assert.deepEqual([next.best, next.splits, store.load().best ?? null, store.load().splits ?? null], [{}, {}, null, null]);
+
+  // A best that was kept before its run's times were: nothing to go by until it's bettered, and then there is.
+  {
+    const old = memoryStore({ v: 1, found: { dash: 1 }, parts: {}, best: { dash: 15 } });
+    const e = new Engine(pack, { store: old });
+    const heard = hear(e);
+    assert.deepEqual(e.splits, {});
+    run(e, [6, 6, 6]);
+    assert.deepEqual([heard, e.splits], [[['dash', 1, null], ['dash', 2, null], ['dash', 3, null], ['again', 'dash', 18, false]], {}]);
+    heard.length = 0;
+    run(e, [4, 4, 4]);
+    assert.deepEqual([heard.at(-1), e.splits, old.load().splits], [['again', 'dash', 12, true], { dash: [0, 4, 8, 12] }, { dash: [0, 4, 8, 12] }]);
+    heard.length = 0;
+    run(e, [5, 4, 4]);
+    assert.deepEqual(heard.slice(1, 3), [['dash', 2, 1], ['dash', 3, 1]]);
+  }
+  // Times that aren't that race's best run aren't gone by: too few of them, not ending in its best, or something else's.
+  for (const splits of [{ dash: [0, 15] }, { dash: [0, 4, 9, 14.9] }, { dash: [0, 4, 9, 15, 15] }, { walk: [0, 4, 15] }, { 'nothing-of-the-kind': [0, 4, 9, 15] }]) {
+    const e = new Engine(pack, { store: memoryStore({ v: 1, found: { dash: 1 }, parts: {}, best: { dash: 15, walk: 15, 'nothing-of-the-kind': 15 }, splits }) });
+    const heard = hear(e);
+    assert.deepEqual(e.splits, {}, JSON.stringify(splits));
+    run(e, [6, 6, 6]);
+    assert.ok(heard.filter((x) => x[0] === 'dash').every((x) => x[2] === null), JSON.stringify(splits));
+  }
+});
+
+test('what is kept: a best run’s times beside its time, as a short list of numbers from nought that never go back; and nothing else', () => {
+  const base = { v: 1, found: { lap: 12 }, parts: {}, best: { lap: 69.4 } };
+  const whole = { ...base, splits: { lap: [0, 20.1, 41, 69.4] } };
+  assert.deepEqual(memoryStore(whole).load(), whole);
+  const box = new Map();
+  const storage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => void box.set(k, v) };
+  localStore('norfolk', storage).save(whole);
+  assert.deepEqual(localStore('norfolk', storage).load(), whole);
+  // Only what's the right shape is taken back: and only for a race that has a best time to go with it.
+  for (const bad of [[20.1, 41, 69.4], [0], [0, 41, 20.1, 69.4], [0, '20', 69.4], [0, null, 69.4], [0, Infinity], [0, -1, 5], 'fast', 69.4, { 0: 0, 1: 5 }, Array.from({ length: 17 }, (_, i) => i)]) {
+    assert.deepEqual(memoryStore({ ...base, splits: { lap: bad } }).load(), base, JSON.stringify(bad));
+  }
+  assert.deepEqual(memoryStore({ ...base, splits: { lap: [0, 20.1, 69.4], other: [0, 5, 9] } }).load(), { ...base, splits: { lap: [0, 20.1, 69.4] } });
+  assert.deepEqual(memoryStore({ ...base, splits: [[0, 1, 2]] }).load(), base);
+  assert.deepEqual(memoryStore({ v: 1, found: {}, parts: {}, splits: { lap: [0, 5, 9] } }).load(), { v: 1, found: {}, parts: {} });
+  // (What's taken back is a copy: the list that was given isn't the one that's kept.)
+  const given = [0, 5, 9];
+  const store = memoryStore({ ...base, splits: { lap: given } });
+  given.push(1);
+  assert.deepEqual(store.load().splits, { lap: [0, 5, 9] });
+});
+
+test('how a run stands to the best is said in a few words: how far ahead or behind, to the tenth, or level', () => {
+  assert.deepEqual(pace(-0.8), { is: 'ahead', says: '0.8 s ahead of your best' });
+  assert.deepEqual(pace(1.2), { is: 'behind', says: '1.2 s behind your best' });
+  assert.deepEqual(pace(12), { is: 'behind', says: '12.0 s behind your best' });
+  assert.deepEqual(pace(0), { is: 'level', says: 'Level with your best' });
+  // (Less than the tenth that's said is level: "0.0 s ahead" is no way to put it.)
+  assert.deepEqual([pace(0.04).is, pace(-0.04).is, pace(0.06).says], ['level', 'level', '0.1 s behind your best']);
+  for (const none of [null, undefined, NaN, Infinity, '1.2', {}]) assert.equal(pace(none), null, String(none));
+  // What's said is ours to keep to the rules (the seconds apart, which are nobody's words): short, and no place or name in it.
+  assert.deepEqual(Object.keys(PACE), ['ahead', 'behind', 'level']);
+  for (const text of Object.values(PACE)) {
+    const words = text.replace('{by} s', 'a little');
+    assert.deepEqual(lint(words), [], text);
+    assert.ok(checked(words).ok, text);
+    assert.ok(text.replace('{by}', '59.9').length <= LIMITS.note, text);
+  }
+});
+
+test('in the game: the screen is told how a race run again stands to its best at each step, and nothing of the kind for any other step', () => {
+  const step = (title, trigger) => ({ title, trigger });
+  const pack = packOf(
+    { id: 'dash', kind: 'mission', title: 'The Dash', order: 'sequence', within: 60, again: true, steps: [step('Off', near(0, 0, 5, { dwell: 1, still: true })), step('First', near(100, 0)), step('Home', near(200, 0))] },
+    { id: 'walk', kind: 'mission', title: 'A Walk', order: 'sequence', steps: [step('Out', near(0, 500)), step('Back', near(0, 600))] },
+  );
+  const { game, walk, Hud, env } = world();
+  const steps = [];
+  class Showing extends Hud {
+    step(entry, done, total, title, current, gap) { steps.push([entry.id, done, title, gap]); }
+    again() {}
+  }
+  const m = new Missions(game, pack, { Hud: Showing, store: memoryStore(), env, grace: 0 });
+  const stay = (x, z, seconds) => {
+    Object.assign(walk.pos, { x, z });
+    run(m, seconds);
+  };
+  const dash = (leg) => {
+    stay(0, 0, 1.3);
+    stay(50, 0, leg);
+    stay(100, 0, 0.2);
+    stay(150, 0, leg);
+    stay(200, 0, 0.2);
+  };
+  dash(4);
+  assert.deepEqual(steps, [['dash', 1, 'Off', null], ['dash', 2, 'First', null]]);
+  assert.ok(m.engine.has('dash') && m.engine.splits.dash?.length === 3);
+  // Run again, slower: the step that's reached is told how far behind, as the Engine has it.
+  steps.length = 0;
+  dash(6);
+  assert.deepEqual(steps.map((x) => x.slice(0, 3)), [['dash', 1, 'Off'], ['dash', 2, 'First']]);
+  assert.equal(steps[0][3], null);
+  assert.ok(steps[1][3] > 1.5 && steps[1][3] < 2.5, String(steps[1][3]));
+  // A walk's step has none.
+  steps.length = 0;
+  stay(0, 500, 0.2);
+  assert.deepEqual(steps, [['walk', 1, 'Out', null]]);
+  // A screen that takes no notice of it is none the worse.
+  const plain = world();
+  const quiet = new Missions(plain.game, pack, { Hud: plain.Hud, store: memoryStore(), env: plain.env, grace: 0 });
+  Object.assign(plain.walk.pos, { x: 0, z: 0 });
+  assert.doesNotThrow(() => run(quiet, 1.3));
 });
 
 test('a race that does not say so is run once; one found before times were kept has its first on its next run', () => {
@@ -3517,6 +3747,47 @@ test('Norfolk: every view is held for as it is looked at, and each race as it is
     engine.update(mark.dwell, at(...mark.at));
     assert.deepEqual([engine.current().done, engine.wait()], [1, null], id);
   }
+});
+
+test('Norfolk: the lap of the dome, run again, is told how it stands to its best lap at each side; a faster lap’s times are the ones to beat from then on', () => {
+  const pack = definePack(norfolkPack);
+  const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
+  const north = by['victory-lap'].trigger.of[0].at;
+  const store = memoryStore({ v: 1, found: { 'plaza-rounds': 1, 'full-circle': 1 }, parts: {} });
+  const engine = new Engine(pack, { store });
+  const said = [];
+  engine.on('step', ({ entry, done, gap }) => entry.id === 'victory-lap' && said.push([done, gap]));
+  const stand = (seconds) => { for (let t = 0; t < seconds; t += 0.25) engine.update(0.25, at(north[0], north[1])); };
+  const go = (speed) => { for (const where of round(speed)) engine.update(0.25, where); };
+  // The first lap, at a sprint: nothing to go by. Its times are kept, one for each step, from nought to how long it took.
+  stand(1);
+  go(5.2);
+  const first = engine.splits['victory-lap'];
+  assert.deepEqual(said, [[1, null], [2, null], [3, null], [4, null]]);
+  assert.equal(first.length, by['victory-lap'].steps.length);
+  assert.ok(first[0] === 0 && first.every((t, i) => i === 0 || t > first[i - 1]) && first.at(-1) === engine.best['victory-lap'], String(first));
+  assert.deepEqual(store.load().splits, { 'victory-lap': first });
+  // At a jog, it's behind at every side, and further behind at each.
+  said.length = 0;
+  stand(1);
+  go(4.4);
+  assert.deepEqual(said.map((x) => x[0]), [1, 2, 3, 4]);
+  assert.equal(said[0][1], null);
+  const behind = said.slice(1).map((x) => x[1]);
+  assert.ok(behind.every((g, i) => g > 0 && (i === 0 || g > behind[i - 1])), String(behind));
+  assert.deepEqual(engine.splits['victory-lap'], first);
+  // Faster than the first: ahead at every side, and that lap's times are the ones kept.
+  said.length = 0;
+  stand(1);
+  go(6.5);
+  const ahead = said.slice(1).map((x) => x[1]);
+  assert.ok(ahead.length === 3 && ahead.every((g) => g < 0), String(ahead));
+  const second = engine.splits['victory-lap'];
+  assert.ok(second.at(-1) === engine.best['victory-lap'] && second.at(-1) < first.at(-1) && second.every((t, i) => i === 0 || t < first[i]), String(second));
+  // The pool's two lengths are a race of the same kind: its own times, kept apart.
+  const pool = by['two-lengths'];
+  assert.ok(pool.again && pool.trigger.within > 0 && pool.steps.length >= 3);
+  assert.deepEqual(Object.keys(engine.splits), ['victory-lap']);
 });
 
 test('Norfolk: the pack has a last line of its own, said once when the last of its entries is found, whichever that is', () => {

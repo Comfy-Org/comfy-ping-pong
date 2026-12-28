@@ -104,6 +104,9 @@ body.touch .missions-hud.listing .mh-track-done, body.touch .missions-hud.listin
 .mh-toast[data-kind='lapse'] .mh-gem { background: none; border: 1.5px solid rgba(255, 255, 255, 0.6); }
 /* Half the places found, or all but one: a place's green, with a ring round it. */
 .mh-toast[data-kind='milestone'] .mh-gem { background: var(--mint); outline: 1.5px solid var(--mint); outline-offset: 2px; }
+/* A step of a race that's being run again: how it stands to the best run, in green for ahead and the hurried clock's colour for behind. */
+.mh-toast[data-pace='ahead'] .mh-note { color: var(--mint); }
+.mh-toast[data-pace='behind'] .mh-note { color: var(--warm); }
 /* Everything found: a find's gold, with a ring round it. */
 .mh-toast[data-kind='complete'] .mh-gem { background: var(--gold); outline: 1.5px solid var(--gold); outline-offset: 2px; }
 /* A mission whose turn has come: a mission's blue, and hollow, since none of it is done. */

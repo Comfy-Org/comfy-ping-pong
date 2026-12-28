@@ -1,6 +1,6 @@
 import './missions.css';
 import { onAir } from './mode.js';
-import { Finishes, rerun, taken } from './finish.js';
+import { Finishes, pace, rerun, taken } from './finish.js';
 
 /**
  * What's on the screen of all this, and it isn't much: a small count in the top right corner, a
@@ -37,8 +37,10 @@ import { Finishes, rerun, taken } from './finish.js';
  *   hud.again(entry, run, current)       a race that was found already has been run again: its time,
  *                                        and how that stands to its best (Engine.js: 'again')
  *   hud.forget()                         what's found was forgotten: nothing's finished after all
- *   hud.step(entry, done, total, step, current)  a mission's getting somewhere (`current`: the one
- *                                        whose line it is, if another's being followed)
+ *   hud.step(entry, done, total, step, current, gap)  a mission's getting somewhere (`current`:
+ *                                        the one whose line it is, if another's being followed;
+ *                                        `gap`: for a race run again, how far behind its best run
+ *                                        it is there, in seconds: the toast says so)
  *   hud.lapse(entry, current)            …or running out of time
  *   hud.opened(entries)                  missions whose turn has come, now that what they waited on is
  *                                        found (Engine.js: 'open'): a toast names them
@@ -285,6 +287,9 @@ export class Hud {
     this._last = about ? { id: about, age: 0 } : null;
     if (!this.list.hidden) this._mark(about ?? null);
     this.card.dataset.kind = t.kind;
+    // (How a race's run stands to its best, if that's what the note under it says.)
+    if (t.pace) this.card.dataset.pace = t.pace;
+    else delete this.card.dataset.pace;
     this.kicker.textContent = t.kicker;
     this.title.textContent = t.title;
     this.note.textContent = t.note ?? '';
@@ -386,10 +391,16 @@ export class Hud {
     this.toast({ kind: entry.kind, id: entry.id, kicker: SAID[entry.kind], title: entry.title, note: entry.note });
   }
 
-  /** `current`: the mission that's under way now (Engine.current), if that may be another than the one that's got further. */
-  step(entry, done, total, step = '', current = undefined) {
+  /**
+   * `current`: the mission that's under way now (Engine.current), if that may be another than the
+   * one that's got further. `gap`: for a race that's being run again, how it stands to its best
+   * run at this step (seconds behind; less than nought, ahead): said under the step's name, in
+   * green for ahead and the clock's hurry colour for behind.
+   */
+  step(entry, done, total, step = '', current = undefined, gap = null) {
     this.tally(this._tally, current === undefined ? { title: entry.title, done, total } : current);
-    this.toast({ kind: 'step', id: entry.id, kicker: `${entry.title} · ${done} of ${total}`, title: step || entry.title });
+    const stands = pace(gap);
+    this.toast({ kind: 'step', id: entry.id, kicker: `${entry.title} · ${done} of ${total}`, title: step || entry.title, note: stands?.says ?? '', pace: stands?.is ?? null });
   }
 
   lapse(entry, current = null) {
@@ -606,7 +617,7 @@ export class Hud {
       back: this.track.hidden || this._following !== 'pin' || this._pin.seek ? null : { id: this._pin.id, title: this.trackTitle.textContent },
       // (Somewhere that isn't found yet, while the way to it has the line: what it's headed, and the hint under that.)
       seek: this.track.hidden || this._following !== 'pin' || !this._pin.seek ? null : { title: this.trackTitle.textContent, hint: this.trackNext.hidden ? null : this.trackNext.textContent },
-      toast: this._now && !this._now.going ? { kind: this._now.kind, kicker: this._now.kicker, title: this._now.title } : null,
+      toast: this._now && !this._now.going ? { kind: this._now.kind, kicker: this._now.kicker, title: this._now.title, note: this._now.note ?? '', pace: this._now.pace ?? null } : null,
       waiting: this.queue.length,
       open: !this.list.hidden,
       // (The row that's marked in the open list as what a toast last said: an entry's id.)
