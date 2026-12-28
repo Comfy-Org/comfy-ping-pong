@@ -777,9 +777,14 @@ export class Ground {
       this.chunks.addStatic('plaza-podium', this.podium.group, {
         cullRanges: true, rangeSize: mesh => stairRanges.get(mesh.material) ?? 128,
       });
-      this._plaza = this._lay(new Flat().shape(PLAZA.ring, PLAZA.holes), surface.plaza(), 'Scope Plaza', surface.PAVER * 16, 0);
     }
     this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena, shadows, benches);
+    // Ground layers always write depth. Draw the lower lawn first so it
+    // cannot expose the retaining wall through the upper terrace.
+    if (this.gardens) this._lay(this.gardens.lawns, surface.greenTurf(), 'Monticello lawns', 8);
+    if (PLAZA) {
+      this._plaza = this._lay(new Flat().shape(PLAZA.ring, PLAZA.holes), surface.plaza(), 'Scope Plaza', surface.PAVER * 16, 0);
+    }
     if (benches.length) {
       this.chunks.addStatic('benches-chrysler', buildChryslerBenches(benches, shadows), avenueProps);
     }
@@ -788,7 +793,6 @@ export class Ground {
     const panels = { rangeSize: 2 };
     const joints = { cullRanges: 'compact', rangeSize: 64 };
     if (this.gardens) {
-      this._lay(this.gardens.lawns, surface.greenTurf(), 'Monticello lawns', 8);
       this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands', 1, 0, panels);
       const { brick, slabs, seams } = this.gardens.paving;
       this._lay(brick, surface.terraceBrick(), 'Pool apron', surface.PAVER * 16, 0, panels);

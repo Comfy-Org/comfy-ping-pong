@@ -4,6 +4,7 @@ import { PAVER, hedge, planterFinish, FRONTAGE, flagColors, leafTints } from '..
 import { tinted, tuft } from '../props/MonticelloPlanters.js';
 import { strips } from '../plan.js';
 import { Parts, casting } from './parts.js';
+import { gardenRim, gardenSill } from './WestTerrace.js';
 
 // Fold a single profile over the tread, bevel and recessed riser.
 // At the hall the same section turns around both ends. The width
@@ -441,7 +442,7 @@ export function westGarden(parts, point, first, last, turn, street, shadows) {
   trim.box(length, -street + 0.04, 0.26, cx, street + 0.34, cz, turn);
   // The rear sill and rail stay continuous at the same height as
   // the adjoining parapets, including across the recessed joints.
-  cap.box(length, 0.13, 0.36, cx, 0.38, cz, turn);
+  const stones = pitch > 4.6 ? 5 : 3;
   for (const y of [0.78, 1.013]) rails.box(length, 0.065, 0.085, cx, y, cz, turn);
 
   for (let i = 0; i <= count; i++) {
@@ -459,7 +460,8 @@ export function westGarden(parts, point, first, last, turn, street, shadows) {
     if (i === count) break;
     const mid = s + pitch / 2;
     const [u, v] = point(mid);
-    rails.box(0.075, 0.51, 0.075, u, 0.51, v, turn);
+    gardenSill(parts, point, s, pitch, turn, stones);
+    rails.box(0.075, 0.452, 0.075, u, 0.568, v, turn);
     const step = Math.min(i, count - i - 1, 2);
     const w = pitch - 0.068, depth = 1.29 + step * 0.21, rim = 0.34 + step * 0.105;
     const toe = -0.74;
@@ -477,17 +479,24 @@ export function westGarden(parts, point, first, last, turn, street, shadows) {
     walls.add(shell, u, 0, v, turn);
     const ledge = (h, lip) => [rim + h, w + 2 * lip, depth + 2 * lip, 0, -depth / 2];
     trim.add(casting([ledge(-0.16, -0.04), ledge(-0.11, -0.04)], 0.42), u, 0, v, turn);
-    cap.add(casting([ledge(-0.11, 0), ledge(-0.08, 0.03), ledge(0, 0.03), ledge(0.025, 0)], 0.44), u, 0, v, turn);
-    const soil = casting([ledge(0.025, -0.16), ledge(0.036, -0.16)], 0.33);
+    gardenRim(cap, u, v, turn, pitch, depth, rim, stones);
+    // Recess the soil below the dressed edge. Low spreading crowns
+    // overlap above it, with lighter sprays breaking up the front row.
+    const soil = casting([ledge(-0.11, -0.122), ledge(-0.074, -0.122)], 0.368);
     border.add(tinted(soil, FRONTAGE.bronze), u, 0, v, turn);
-    const n = Math.ceil(w / 0.85), stride = (w - 0.84) / n;
+    const n = Math.ceil(w / 0.83), stride = (w - 0.97) / n;
     for (let j = 0; j < n; j++) {
       const seed = mid + j * 2.39;
       const t = mid + (j + 0.5 - n / 2) * stride;
-      const [px, pz] = point(t, depth * 0.58 + Math.cos(seed) * 0.09);
-      const h = 0.26 + 0.06 * step + 0.07 * Math.sin(seed);
-      const crown = new THREE.IcosahedronGeometry(1, 1).rotateY(seed).scale(stride * 0.89, h, depth * 0.33);
+      const [px, pz] = point(t, depth * 0.505 + 0.045 * Math.cos(seed));
+      const h = 0.25 + 0.06 * step + 0.07 * Math.sin(seed);
+      const crown = new THREE.IcosahedronGeometry(1, 1).rotateY(seed).scale(stride * 0.84, h, depth * 0.26);
       border.add(tinted(crown, leafTints[(j + i) % 4]), px, rim + h * 0.55, pz, turn);
+      for (const side of [-1, 1]) {
+        const [tx, tz] = point(t + side * stride * 0.21, side < 0 ? 0.392 : depth - 0.26);
+        const size = 0.273 + 0.038 * Math.sin(seed + side);
+        tuft(border, tx, rim - 0.074, tz, size, seed + side, (i + j + side) % 3 ? null : flagColors[4]);
+      }
     }
     const [sx, sz] = point(mid, depth * 0.38);
     shadows.pad(sx, street, sz, w - 0.32, depth * 0.85, turn, 0.93, 0.52);
