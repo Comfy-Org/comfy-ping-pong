@@ -203,7 +203,11 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
     // Only a watched render tracks all inputs. Manual updates invalidate
     // the packed camera prefix and shadow tail, even for the same camera.
     const revision = view && pass?.view === view ? pass.visibilityRevision : undefined;
-    const reuse = revision !== undefined && preparedView === view && preparedRevision === revision;
+    const watched = revision !== undefined && preparedView === view;
+    const reuse = watched && preparedRevision === revision;
+    // A tier can sit hidden for several frames. Its camera list is still valid
+    // if only the light changed since packing, including for position-based LOD.
+    const reuseCamera = watched && preparedRevision >= pass.cameraChangedAt;
     // Ground-only callers can omit Y even when the same manifest serves a flying camera.
     const y = lod?.includeHeight && Number.isFinite(position?.y) ? position.y : null;
     const clip = clipperFor(view), clipSun = clipperFor(shadow);
@@ -215,7 +219,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
       // changing castShadow can change the list without moving either view.
       const useShadow = !!shadow && (!pass?.castersOnly || mesh.castShadow);
       // Custom hooks and parent meshes keep their normal update path.
-      if (reuse && batch.hadShadow === useShadow && batch.plainLeaf &&
+      if ((reuse || (!useShadow && reuseCamera)) && batch.hadShadow === useShadow && batch.plainLeaf &&
           mesh.count === batch.totalCount && (mesh.count || !mesh.visible)) continue;
       batch.hadShadow = useShadow;
       batch.pass = batch.perPass && useShadow ? pass : null;

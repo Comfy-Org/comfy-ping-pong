@@ -3216,6 +3216,40 @@ test('fixed instance draws reuse camera and caster lists until the light, view o
   stop();
 });
 
+test('light motion alone leaves camera-only instance lists packed', async () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const row = new InstancedMesh(panel(), undefined, 128);
+  for (let i = 1; i < row.count; i += 2) row.setMatrixAt(i, new Matrix4().makeTranslation(-20, 0, 0));
+  row.receiveShadow = light.castShadow = true;
+  // No height bounds, so the plane counter measures just the instance search.
+  const chunks = new CityChunks(scene, [{
+    id: 'row', bounds, load: async () => ({}), build: () => ({ group: row }),
+    instanceLOD: { midAt: 10, farAt: 20 }, cullInstances: 'perPass',
+  }]);
+  await chunks.preload();
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  const stop = chunks.watch(scene, camera, light);
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true, type: PCFSoftShadowMap } };
+  const checks = countCameraPlanes(chunks);
+  const draw = x => {
+    aimSun(light, x);
+    const before = checks();
+    scene.onBeforeRender(renderer, scene, camera);
+    return checks() - before;
+  };
+  assert.ok(draw(0) > 0);
+  assert.equal(row.count, 64);
+  assert.equal(draw(-20), 0);
+  assert.equal(row.count, 64);
+  row.castShadow = true;
+  assert.ok(draw(-20) > 0);
+  assert.equal(row.count, 128);
+  draw(0);
+  assert.equal(row.count, 64);
+  stop();
+});
+
 test('watched instances skip non-casters and refresh shadow eligibility at a fixed view', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);
