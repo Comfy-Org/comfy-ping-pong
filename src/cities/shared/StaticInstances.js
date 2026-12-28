@@ -245,6 +245,10 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
       batch.hadShadow = useShadow;
       batch.pass = batch.perPass && useShadow ? pass : null;
       batch.shadowCount = undefined;
+      // A moving light cannot add to a full camera list. Invalidate the
+      // shadow trim above, but leave the packed slots and LOD untouched.
+      if (reusePrefix && batch.plainLeaf && batch.cameraCount === boxes.length &&
+          mesh.count === batch.totalCount) continue;
       batch.end = 0;
       // Only the last instance to narrow the search matters. If it was
       // camera-visible, losing other casters cannot make the tier coarser.

@@ -4097,7 +4097,8 @@ test('long instance shadow trims reuse the count until the light moves or the ba
   for (let i = 0; i < row.count; i++) row.setMatrixAt(i, new Matrix4().makeTranslation(i, 0, 0));
   chunks.addStatic('row', row, { cullInstances: 'perPass' });
   const stop = chunks.watch(scene, camera, light);
-  camera.position.z = 40;
+  // The left plane clips the first post, but all posts are still submitted.
+  camera.position.set(18.5, 0, 40);
   camera.updateMatrixWorld();
   aimSun(light, 0);
   let checks = 0;
@@ -4129,6 +4130,7 @@ test('long instance shadow trims reuse the count until the light moves or the ba
   assert.equal(draw(6), 0);
   aimSun(light, -10);
   scene.onBeforeRender(null, scene, camera);
+  assert.equal(checks, 0, 'a full camera list needs no light tests during preparation');
   assert.ok(draw(0) > 0);
   assert.equal(draw(0), 0);
   camera.position.z = 10;
