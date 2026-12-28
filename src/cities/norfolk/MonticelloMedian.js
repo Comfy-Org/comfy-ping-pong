@@ -705,10 +705,9 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
     }
 
   }
-  const platform = {
-    drains, colliders: [], screens: new Massing(),
-    paving: stationTrack(boardingSurface(at, first, last, run, rise, half), last, crossingEnd),
-  };
+  const colliders = [];
+  const boarding = boardingSurface(at, first, last, run, rise, half, colliders);
+  const platform = { drains, colliders, screens: new Massing(), paving: stationTrack(boarding, last, crossingEnd) };
   const start = 235.4, end = 248.6;
   shelter(mass, shadows, platform, at, start, end, rise, 0.0126);
   shelterTrim(mass, at, start, end, rise);
