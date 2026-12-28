@@ -71,7 +71,8 @@ const repeat = ['siding', ...blueGroup, 'siding', 'siding', ...goldGroup, 'sidin
 const groups = {
   7: ['siding', ...blueGroup, 'siding'],
   8: ['siding'],
-  10: [...repeat, ...repeat],
+  // At Bute the last gold recess meets a grey bay, then the side entry.
+  10: [...repeat, 'siding', ...blueGroup, 'siding', 'goldPorch', 'grey', 'siding'],
 };
 
 // The pale heads project beyond the brick reveals. The narrower
@@ -101,8 +102,13 @@ function publicGlass(glass, f, door) {
   } else band(l - 0.08, r + 0.08, 0.31, 0.42, 0.201, t.precast);
 }
 
+// Two custom bays at each end of the Church elevation.
 export function panelCount(edge) {
-  return groups[edge].length + (edge === 10 ? 2 : 0);
+  return groups[edge].length + (edge === 10 ? 4 : 0);
+}
+
+export function sideDoorStation(length) {
+  return length - 1.5 * length / panelCount(10);
 }
 
 export function panelWing(mass, glass, grade, edge, j) {
@@ -110,14 +116,14 @@ export function panelWing(mass, glass, grade, edge, j) {
   const type = groups[edge][edge === 10 ? j - 2 : j];
   const porch = type === 'bluePorch' || type === 'goldPorch';
   const pale = type === 'siding', yellow = type === 'gold' || type === 'goldPorch';
-  const tone = pale ? t.lintel : yellow ? t.masonry[3] : t.rotundaGreen;
+  const tone = type === 'grey' ? t.paint[1] : pale ? t.lintel : yellow ? t.masonry[3] : t.rotundaGreen;
   const d = pale ? 0.42 : 0.79;
   const wall = face(mass, point(0, d), point(w, d));
   const top = 14.56;
   band(0, w, 13.8, top, 0, tone, -1.19);
   band(0, w, top, top + 0.105, d + 0.075, t.slate, -1.22);
   band(0, w, 3.44, 3.64, d + 0.11, t.lintel);
-  if (edge === 7 || edge === 8 || j === 2 || type === 'blue') {
+  if (edge === 7 || edge === 8 || j === 2 || type === 'blue' || type === 'grey') {
     publicGlass(glass, grade, edge === 7 && j === 2);
   } else {
     sash(glass, grade, w / 2, 1.83, 0.88, 2.95, j);

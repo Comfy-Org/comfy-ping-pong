@@ -1,6 +1,7 @@
 import { FRONTAGE } from '../materials.js';
 import { building } from '../plan.js';
 import { buteCorner, buteCourt } from './ButeCourts.js';
+import { buteTower, sideEntry } from './ChurchBute.js';
 import { apartmentBay, streetFinish, towerPorch, woodBay } from './ChurchStreet.js';
 import { cornerBeds, panelCount, panelJoints, panelWing, towerFrame } from './ChurchPanels.js';
 import { churchTerrace, towerLanding } from './ChurchTerrace.js';
@@ -119,8 +120,18 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
     const { length: w, point, band } = f;
     const n = i === 7 || i === 8 || i === 10 ? panelCount(i) : Math.round(w / 4.36), pitch = w / n;
     for (let j = 0; j < n; j++) {
+      if (i === 10 && j === n - 1) continue; // Built with the adjoining Bute bay.
       const a = j * pitch, b = a + pitch, x = (a + b) / 2;
       const grade = face(mass, point(a), point(b));
+      if (i === 0 && j === 0) {
+        const start = street.point(street.length - towerDepth / 2);
+        buteTower(mass, brick, glass, decks, face(mass, start, ring[0]), grade);
+        continue;
+      }
+      if (i === 10 && j === n - 2) {
+        sideEntry(glass, grade);
+        continue;
+      }
       brickFace(brick, point(a), point(b), 3.59, masonry[4]);
       if (i === 7 || i === 8 || (i === 10 && j >= 2)) {
         panelWing(mass, glass, grade, i, j);

@@ -1,6 +1,7 @@
 import { IcosahedronGeometry } from 'three';
 import { FRONTAGE as t } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
+import { sideDoorStation } from '../landmarks/ChurchPanels.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 
 // Short hedges separated by the doors, tree wells and drive cuts. Offsets
@@ -43,7 +44,9 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, 
   const entry = edgeFrame(block[9], block[10]);
   for (const x of [1.91, entry.length - 1.91]) row(entry, x - 0.93, x + 0.93, 4.16, false);
   const avenue = edgeFrame(block[10], block[0]);
-  for (const [a, b] of [[11, 19], [26, 36], [49, 57], [68, 79], [89, 99]]) row(avenue, a, b, 1.23);
+  const door = sideDoorStation(avenue.length);
+  for (const [a, b] of [[11, 19], [26, 36], [49, 57], [68, 79], [89, door - 1.83]]) row(avenue, a, b, 1.23);
+  row(avenue, door + 2.28, avenue.length - 0.26, 1.01, false);
 
   // Break the foundation planting at the Church doors and below
   // each balcony stack. Leave the splayed stone approach clear.

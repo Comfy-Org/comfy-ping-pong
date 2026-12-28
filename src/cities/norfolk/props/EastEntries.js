@@ -1,4 +1,5 @@
 import { sidewalkCurb } from '../PlazaApproach.js';
+import { sideDoorStation } from '../landmarks/ChurchPanels.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { postalBays } from '../landmarks/PostalHall.js';
 import { gutterPans } from './ChurchVerges.js';
@@ -93,6 +94,11 @@ export function postalWalk(mass, avenues, lobby, wall, pave, shadows, drains) {
 // The entry faces the short side of the corner tower. Carry a full
 // width of flags from its centre doors to the angled public walk.
 export function apartmentWalk(mass, { brick, grass, borders }, ring, pave) {
+  // The Bute-end doors meet the inside of the Church walk through a
+  // gap in the low hedge. Keep the flags flush beneath the canopy.
+  const church = edgeFrame(ring[10], ring[0]);
+  const door = sideDoorStation(church.length);
+  pave([church.point(door, 0.03), church.point(door, 3.66)], 3.36);
   const { point, length } = edgeFrame(ring[9], ring[10]);
   const x = length / 2;
   brick.shape([point(0), point(length), point(14.7, 1.2), point(14.7, 6.3),
