@@ -106,9 +106,6 @@ export function northCorners({ path, pave, northCrossings, landings, borders, br
     [153.54, 574.82], [141.38, 578.99]], -1);
   grass.shape([[141.17, 574.23], [148.6, 571.68], [149.84, 571.91], [152.85, 573.7],
     [152.86, 574.29], [141.97, 578.02]]);
-  // Finish the grass verge on the rising side of the garage drive.
-  // Its sharp change of angle is outside the crossing bars.
-  lip([[153.35, 556.75], [155.01, 560.22], [156.3, 560.06]], 1);
 
   // Fill the setback between the two decks at the Cumberland bend.
   // A flush brick course follows the planted edge back to the walk.

@@ -1723,10 +1723,15 @@ function watersideBend(roads, { grass, brick, downtown, walks, borders, yellow, 
 // Join the two retained one-way centrelines from Brooke to the
 // Plume crossing. The through lanes bend along the harbour. Run the
 // turn pocket out on the tower side, where the footway pinches.
-function plumeApproach({ brick, walks, downtown, borders, white, yellow, bars, crossingBed }, kerbs, asphalt, mass, turf, shadows) {
+export const townPointLane = 1059794169;
+function plumeApproach({ brick, walks, downtown, borders, trees, landings, white, yellow, bars, crossingBed }, kerbs, asphalt, mass, turf, shadows) {
   const west = [[-308.46, 603], [-308.24, 627.6], [-308.9, 677], [-309.86, 700], [-314.98, 751.2]];
+  // The brick pavement holds its width past the mirrored bays. Turn
+  // the gutter back into Plume before the two crossing landings.
+  const frontage = edgeFrame([-293.49, 699.4], [-300.01, 743.93]);
+  const curbTurn = curve(frontage.point(frontage.length), [-300.9, 749.84], [-294.65, 749.34]);
   const east = [[-292.4, 603], [-291.22, 620], [-291.83, 655], [-292.98, 678],
-    [-293.25, 696.4], [-295.54, 725], [-298.04, 740], [-297.1, 751.2]];
+    [-293.25, 696.4], frontage.point(0), ...curbTurn, [-294.65, 751.2]];
   asphalt.shape([...west, ...east.slice().reverse()]);
   // Carry the asphalt up to the tip of the Tazewell median. The
   // east lane drops in width as it approaches the Brooke turning.
@@ -1788,7 +1793,8 @@ function plumeApproach({ brick, walks, downtown, borders, white, yellow, bars, c
   brick.shape([...west, [-323, 751.2], [-319, 704], [-314, 695], [-316, 676], [-325, 676], [-325, 617], [-312, 617]]);
   brick.shape([...east, [-254, 748], [-254, 744], [-289, 742], [-281, 694],
     [-258, 687], [-258, 669], [-276, 655], [-278, 602]]);
-  brick.shape([[-298, 741], [-290, 739], [-284, 745], [-283, 749], [-297, 750]]);
+  asphalt.shape([...curbTurn, [-290.65, 749], [-290.65, 753.8], [-302.1, 753.8], [-302.1, 743.93]]);
+  brick.shape([...curbTurn, [-290.65, 749], [-281, 744], [-289, 740], [-296, 738]]);
   function gutter(points, side) {
     const stations = points.map(([x, z]) => d => [x + d * side, z]);
     sidewalkCurb(mass, stations, 0.31);
@@ -1809,7 +1815,9 @@ function plumeApproach({ brick, walks, downtown, borders, white, yellow, bars, c
   flags([[-347.48, 615.66], [-314.23, 614.94]], 2.42);
   gutter([[-310.18, 703.2], [-314.63, 747.6]], -1);
   gutter([[-292.15, 606.6], east[1], east[2], [-292.86, 675.5]], 1);
-  gutter([[-293.49, 699.4], east[5], east[6], [-297.54, 746]], 1);
+  const stone = [frontage.point(0), ...curbTurn];
+  banks(mass, borders, stone, 0, [1]);
+  kerbs.ribbon(stone, 0.68, false);
   const plume = [[-290.65, 749], [-278.3, 747.96], [-263.25, 747.12], [-250.18, 745.98]];
   brick.shape([...plume, [-250.18, 743.6], [-290.65, 743.6]]);
   banks(mass, borders, plume, 0, [1]);
@@ -1825,7 +1833,29 @@ function plumeApproach({ brick, walks, downtown, borders, white, yellow, bars, c
   flags([[-321.5, 708], [-325.4, 742], [-325.5, 751]], 2.8);
   brick.shape([[-317, 706.4], [-321.8, 751.2], [-328.6, 751.2], [-328.4, 744], [-323.8, 706.4]]);
   flags([[-287.8, 603.1], [-286.1, 633.5], [-286.3, 677.4]], 3.4);
-  flags([[-289.1, 694.5], [-291.7, 711.8], [-296.1, 739.8], [-292.6, 745], [-289.6, 747], [-258, 745.4]], 2.5);
+  // The red brick field runs right up to the display bays. Set
+  // the tree wells outside the mapped walk in two pairs, leaving
+  // room for the full width of the entrance and both crossings.
+  for (const t of [5.5, 13.8, 30.3, 38.6]) {
+    const p = frontage.point;
+    const at = p(t, 1.16);
+    turf.shape([p(t - 1.49, 0.51), p(t + 1.49, 0.51), p(t + 1.49, 1.81), p(t - 1.49, 1.81)]);
+    trees.push({ id: -1000 - trees.length, at, clearance: 3.14, size: 0.78 });
+  }
+  const tower = building(407402905).ring;
+  const shops = edgeFrame(tower[6], tower[8]);
+  const door = shops.length / 2;
+  const lobby = (t, d) => shops.point(door - 3.36 + t, d + 1.28);
+  landings.push({ at: lobby, width: 2.56, length: 6.72, files: 2 });
+  const [x, z] = shops.point(door, 0.12);
+  shadows.pad(x, STREET, z, 6.8, 1.62, Math.atan2(tower[8][1] - tower[6][1], tower[6][0] - tower[8][0]), 1.2, 0.61);
+  // Two thin stone bands lead to the dropped corner and its flush
+  // landing. Continue the narrow walk around the glazed chamfer.
+  const paver = frontage.point;
+  for (const d of [2.23, 4.76]) walks.ribbon([paver(0, d), paver(41.35, d)], 0.12, false);
+  for (const t of [0, 18.75, 25.47, 41.35]) walks.ribbon([paver(t, 2.23), paver(t, 4.76)], 0.12, false);
+  flags([[-296.1, 739.8], [-292.6, 745], [-289.6, 747], [-258, 745.4]], 2.5);
+  flags([[-292.6, 745], [-292.6, 749.1]], 3.2);
   flags([[-289.5, 696.7], [-253, 689.5]], 2.85);
   // Complete the two returns at City Hall. Keep the skew crossing on
   // its mapped centreline and lower both banks at the garage entrance.
@@ -1896,7 +1926,7 @@ function plumeApproach({ brick, walks, downtown, borders, white, yellow, bars, c
   for (const line of [
     [[-304.1, 540], [-303.25, 558], [-300.47, 593], [-300.49, 601]],
     [[-300.6, 607], [-300.2, 621], [-300.5, 649], [-301.9, 675]],
-    [[-301.5, 700.5], [-302.9, 716], [-306.7, 742], [-306.7, 747]],
+    [[-301.95, 700.5], [-303.57, 714], [-305.45, 728.5], [-306.93, 741.5], [-307.15, 747]],
   ]) {
     for (const d of [-0.12, 0.12]) yellow.ribbon(line.map(([x, z]) => [x + d, z]), 0.1, false);
     for (let i = 1; i < line.length; i++) {
