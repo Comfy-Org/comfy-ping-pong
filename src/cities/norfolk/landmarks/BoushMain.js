@@ -1,6 +1,6 @@
 // Boush between Plume and Waterside. The three buildings share a
 // street wall, but have very different profiles when seen from the quay.
-import { FRONTAGE } from '../materials.js';
+import { FRONTAGE, leafTints } from '../materials.js';
 import { around, brickFace, face, lights } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
@@ -263,51 +263,149 @@ function terrace(plan, west) {
   return result;
 }
 
-export function tradeCenter(mass, glass, decks, { ring, top }) {
-  block(mass, ring, 0, 5.4, recess);
-  around(mass, ring, f => {
-    const { length: w, band } = f;
-    const n = Math.max(1, Math.round(w / 5));
-    for (let j = 0; j < n; j++) {
-      const a = j * w / n, b = (j + 1) * w / n;
-      band(a, a + 0.56, 0, 5.4, 0.16, cornice);
-      lights(glass, f, a + 0.59, b, 0.27, 5.18, Math.ceil((b - a) / 1.6), silver, j);
-    }
-    band(0, w, 0, 0.24, 0.12, cornice);
+// The low stone crescent follows the foot of Boush. Above the
+// terrace the ribbons turn on a smaller radius around the arrival
+// court. The east wing projects over its first two storeys.
+function tradeFloor(ring, level) {
+  const outer = ring.slice(19, 34).map(([x, z]) => {
+    const r = Math.hypot(x + 211, z - 874);
+    const inset = 6.65 + level * 0.22 * Math.min(1, (-211 - x) / 54);
+    return [x - inset * (x + 211) / r, z - inset * (z - 874) / r];
   });
-
-  const high = ring.map(([x, z], i) => {
-    if (i === 12 || i === 13) return [x, z - 6.6];
+  const wing = ring.slice(0, 17).map(([x, z], i) => {
+    if (level < 2 && (i === 13 || i === 14)) x -= 4.6;
+    if (level >= 2 && (i === 12 || i === 13)) z -= 6.6;
     return [x, z];
   });
-  const limits = [-284, -284, -278, -271, -264, -257, -250, -243];
-  const h = (top - 5.4) / limits.length;
-  for (const [i, limit] of limits.entries()) {
-    const y = 5.4 + i * h;
-    const plan = terrace(i < 2 ? ring : high, limit);
-    block(mass, plan, y, y + h, lintel, roofs[3]);
-    around(mass, plan, f => {
-      const { length: w, point, band } = f;
-      const count = Math.max(1, Math.round(w / 1.64));
-      const end = y + h - 0.21;
-      for (let j = 0; j < count; j++) {
-        const l = j * w / count, r = (j + 1) * w / count;
-        glass.panel(point(l + 0.032), point(r - 0.032), y + 1.31, end,
-          slate, 0.052, windows[(j + i) % 4]);
+  return [...wing, [-221.7, 942.8], [-221.4, 939.1], ...outer];
+}
+
+// Return the sky glass over the head of a window. The narrow
+// frames run up the incline and share the pane spacing below.
+function roofLight(mass, f, y, high, count) {
+  const { length: w, rect } = f;
+  const slope = (l, r, lip, tone) => mass.loft(rect(l, r, 0.06 + lip, -1.28),
+    rect(l, r, -1.14 + lip, -1.28), y, high, tone, { cap: true });
+  slope(0, w, 0, officeGlass[0]);
+  for (let j = 0; j <= count; j++) {
+    const x = j * (w - 0.074) / count;
+    slope(x, x + 0.074, 0.042, silver);
+  }
+  f.band(0, w, y - 0.105, y, 0.13, silver, -0.06);
+}
+
+function tradeRoof(mass, decks, top) {
+  // A curved screen at the head of the terraces, then a lower
+  // rectangular housing across the joint to the straight wing.
+  const polar = (a, r) => [-211 - r * Math.cos(a), 874 + r * Math.sin(a)];
+  const angles = Array.from({ length: 7 }, (_, j) => 0.5 + j * 0.097);
+  const crescent = [...angles.map(a => polar(a, 34.5)), ...angles.reverse().map(a => polar(a, 42.5))];
+  const east = [[-217, 915], [-190, 917.6], [-191.5, 933], [-218.5, 930.4]];
+  for (const [plan, rise] of [[crescent, 4.46], [east, 3.68]]) {
+    const high = top + rise;
+    block(mass, plan, top, high, exchangeStone);
+    around(mass, plan, ({ length: w, band, panel }) => {
+      band(0, w, top, top + 0.31, 0.15, slate);
+      band(0, w, high - 0.17, high + 0.16, 0.17, silver, -0.23);
+      const bays = Math.round(w / 1.55);
+      for (let j = 1; j < bays; j++) {
+        const x = w * j / bays;
+        panel(x - 0.024, x + 0.024, top + 0.31, high - 0.17, silver, 0.035);
       }
-      band(0, w, y, y + 0.14, 0.17, silver);
-      // Sloping glazed brows over the exposed terrace heads.
-      if (i >= 2 && Math.abs(point(0)[0] - limit) < 0.01 && Math.abs(point(w)[0] - limit) < 0.01) {
-        mass.loft(f.rect(0, w, 1.28, 0), f.rect(0, w, 0.16, 0), end, y + h + 0.52, officeGlass[0], { cap: true });
-        for (let j = 0; j <= count; j++) {
-          const x = j * w / count;
-          mass.loft(f.rect(x, x + 0.07, 1.32, 0), f.rect(x, x + 0.07, 0.2, 0),
-            end, y + h + 0.55, silver, { cap: true });
+    });
+    roofSheets(decks, plan, high + 0.02, 0, 1.18);
+  }
+}
+
+export function tradeCenter(mass, glass, decks, { ring, top }) {
+  const podium = 4.55, pitch = (top - podium) / 8;
+  block(mass, ring, 0, podium, FRONTAGE.precast);
+  around(mass, ring, (f, i) => {
+    const { length: w, band, point, panel } = f;
+    if (i >= 19 && i <= 32) {
+      // Punched stone base and the projecting glazed dining bay.
+      const bays = Math.max(1, Math.round(w / 4.45));
+      for (let j = 0; j < bays; j++) {
+        const mid = (j + 0.5) * w / bays, half = Math.min(1.26, w / bays * 0.33);
+        panel(mid - half, mid + half, 0.79, 3.6, recess, 0.035);
+        glass.panel(point(mid - half + 0.12), point(mid + half - 0.12), 0.92, 3.48, recess, 0.06, windows[0]);
+        band(mid - half - 0.05, mid + half + 0.05, 0.71, 0.83, 0.16, cornice);
+      }
+      band(0, w, podium - 0.29, podium + 0.15, 0.18, lintel, -0.35);
+      if (i < 24) {
+        // Shared radial cuts keep the glass roof closed through the bend.
+        const section = (t, depth) => {
+          const [x, z] = point(t);
+          return [x - (x + 211) * depth, z - (z - 874) * depth];
+        };
+        const wedge = (l, r, a, b) => [section(l, a), section(r, a), section(r, b), section(l, b)];
+        const spring = podium + 1.99, ridge = podium + pitch - 0.54;
+        const panes = Math.round(w / 1.53);
+        block(mass, wedge(0, w, 0, 0.11), podium, spring, silver);
+        lights(glass, f, 0, w, podium + 0.15, spring, panes, silver, i);
+        mass.loft(wedge(0, w, 0, 0.11), wedge(0, w, 0.093, 0.11), spring, ridge, officeGlass[0], { cap: true });
+        for (let j = 0; j < panes; j++) {
+          const l = w * j / panes;
+          mass.loft(wedge(l, l + 0.07, -0.002, 0.002), wedge(l, l + 0.07, 0.091, 0.095),
+            spring, ridge, silver, { cap: true });
+        }
+      } else {
+        // An open parapet above the terrace, stopping at the winter garden.
+        for (const y of [0.24, 1.11]) band(0, w, podium + y, podium + y + 0.07, 0, slate, -0.1);
+        for (let j = 0; j < bays * 3; j++) {
+          const x = j * w / (bays * 3);
+          band(x, x + 0.06, podium + 0.14, podium + 1.12, -0.02, slate, -0.09);
+        }
+      }
+    } else {
+      const n = Math.max(1, Math.round(w / 5));
+      for (let j = 0; j < n; j++) {
+        const a = j * w / n, b = (j + 1) * w / n;
+        band(a, a + 0.56, 0, podium, 0.16, cornice);
+        lights(glass, f, a + 0.59, b, 0.27, podium - 0.08, Math.ceil((b - a) / 1.6), silver, j);
+      }
+    }
+    band(0, w, 0, 0.29, 0.12, cornice);
+  });
+  roofSheets(decks, ring, podium + 0.02, 0, 1.16);
+
+  for (let i = 0; i < 8; i++) {
+    const y = podium + pitch * i, high = y + pitch;
+    // Cut the top of the storey farther back than its sill. The
+    // horizontal deck starts at the uphill edge of the sloping glass.
+    const west = -275 + (i - 1) * 4.12;
+    const outline = tradeFloor(ring, i);
+    const plan = i ? terrace(outline, west) : outline;
+    const roof = i ? terrace(outline, west + 1.22) : plan;
+    const sill = y + (i ? 0.79 : 0.26), head = high - 0.84;
+    block(mass, plan, y, head, exchangeStone);
+    mass.block(roof, { base: head, top: high, tone: exchangeStone, roof: roofs[3], edges: false });
+    around(mass, plan, f => {
+      const { length: w, point, band, panel } = f;
+      const n = Math.max(1, Math.round(w / 1.53));
+      for (let j = 0; j < n; j++) {
+        const l = j * w / n, r = (j + 1) * w / n;
+        glass.panel(point(l + 0.036), point(r - 0.036), sill, head,
+          recess, 0.052, windows[(j + i) % 4]);
+      }
+      panel(0, w, sill - 0.08, sill, silver, 0.07);
+      if (i && point(0)[0] === west && Math.abs(point(w)[0] - west) < 0.001) {
+        roofLight(mass, f, head, high, n);
+        // The lower terrace curves away more sharply near the west
+        // end. Stop the planters inside that return on every level.
+        if (i > 1) {
+          const start = i === 2 ? 5.5 : 3.2;
+          band(start, w - 0.65, y, y + 0.48, 1.74, exchangeStone, 0.92);
+          band(start + 0.16, w - 0.81, y + 0.48, y + 0.72, 1.61, leafTints[0], 1.05);
         }
       }
     });
-    if (i > 0) roofSheets(decks, plan, y + h + 0.018, 0);
+    if (i === 7) around(mass, roof, ({ length: w, band }) => {
+      band(0, w, high - 0.14, high + 0.32, 0.09, silver, -0.24);
+    });
+    roofSheets(decks, roof, high + 0.018, 0, 1.28);
   }
+  tradeRoof(mass, decks, top);
 
   // Curved porte cochere. Share both eaves between neighbouring
   // wedges so the glazed outer slope turns with the driveway.
@@ -334,7 +432,4 @@ export function tradeCenter(mass, glass, decks, { ring, top }) {
     }
     f.band(0, f.length, 4.48, 4.7, 0.12, slate);
   }
-  const plant = [[-220, 912], [-190, 915], [-191, 933], [-222, 930]];
-  block(mass, plant, top, top + 2.9, silver);
-  roofSheets(decks, plant, top + 2.93, 0);
 }
