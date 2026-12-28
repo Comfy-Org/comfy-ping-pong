@@ -1,34 +1,88 @@
 import { FRONTAGE as t } from '../materials.js';
-import { around, lights } from './StreetFront.js';
+import { around, brickFace, face, lights } from './StreetFront.js';
 import { doors } from './NorthTrim.js';
 
-// Stonework and joinery on the short City Hall frontage.
-// The return walls are already shortened to the survey chord by NorthFronts.
-export function entranceLights({ band, panel }, x, pitch) {
-  const half = pitch / 2, leaf = Math.min(1.13, half - 0.25);
-  const metal = t.slate;
+// The short City Hall frontage has one entrance bay. Use the same
+// four corners for the brick opening, the glazing and the threshold.
+const mouth = 1.91, canopyBase = 3.29;
+function vestibule({ point }, x) {
+  return [point(x - mouth), point(x - 1.21, -0.78), point(x + 1.21, -0.78), point(x + mouth)];
+}
+
+export function civicShell(mass, bricks, ring, top, tone) {
+  const wall = face(mass, ring[2], ring[3]);
+  const opening = vestibule(wall, wall.length / 2);
+  // Keep the upper floor on the original building line. Only the
+  // rendering steps back, leaving the surveyed footprint intact.
+  mass.block([...ring.slice(0, 3), ...opening, ...ring.slice(3)], { top, tone, roof: t.roofs[1] });
+  mass.block(opening.reverse(), { base: canopyBase, top, tone, roof: t.roofs[1], edges: false });
+  brickFace(bricks, ring[2], ring[3], top, tone, canopyBase, { rise: canopyBase });
+  for (const [a, b] of [[0, wall.length / 2 - mouth], [wall.length / 2 + mouth, wall.length]]) {
+    brickFace(bricks, wall.point(a), wall.point(b), canopyBase, tone, 0, { offset: a });
+    wall.panel(a, b, 0, 0.58, t.bronze, 0.056, t.stone);
+  }
+  wall.panel(0, wall.length, top - 0.44, top, t.cornice, 0.056, t.lintel);
+}
+
+// Carry the transom and kick plates around both splayed returns.
+// The separate faces let each pane pick up its own reflection.
+export function entranceLights(mass, glass, f, x, pitch) {
+  const { point, band, panel } = f, half = pitch / 2, metal = t.slate;
+  const [l, a, b, r] = vestibule(f, x);
+  const back = face(mass, a, b), mid = back.length / 2;
+  lights(glass, back, 0, back.length, 0.04, 2.47, 2, metal);
+  lights(glass, back, 0, back.length, 2.47, canopyBase, 2, metal, 2);
+  doors(back, mid, 1.13, t.bronze);
+  back.band(0, back.length, 2.48, 2.61, 0.188, metal);
   for (const sign of [-1, 1]) {
     const u = x + sign * (half - 0.253);
     band(u - 0.091, u + 0.091, 1.58, 2.19, 0.347, metal, 0.187);
     panel(u - 0.063, u + 0.063, 1.67, 2.1, t.shop, 0.356);
     for (const y of [1.62, 2.1]) band(u - 0.121, u + 0.121, y, y + 0.043, 0.379, metal, 0.205);
-    const d = x + sign * leaf / 2;
-    panel(d - leaf * 0.45, d + leaf * 0.45, 0.29, 0.416, metal, 0.128);
-    panel(d - leaf * 0.45, d + leaf * 0.45, 0.89, 0.962, metal, 0.132);
-    // Tall matching sidelights above a solid kickplate.
-    const l = x + sign * (leaf + 0.03), r = x + sign * (half - 0.394);
-    const a = Math.min(l, r), b = Math.max(l, r);
-    if (b - a < 0.16) continue;
-    band(a, b, 0.086, 0.56, 0.173, metal);
-    panel(a + 0.065, b - 0.065, 0.171, 0.464, t.recess, 0.189);
-    panel((a + b) / 2 - 0.026, (a + b) / 2 + 0.026, 0.55, 2.77, metal, 0.134);
+    const d = mid + sign * 0.565;
+    back.panel(d - 0.51, d + 0.51, 0.29, 0.416, metal, 0.128);
+    back.panel(d - 0.51, d + 0.51, 0.89, 0.962, metal, 0.132);
   }
-  for (let i = -2; i <= 2; i++) {
-    const a = x + i * (pitch - 0.78) / 6;
-    panel(a - 0.023, a + 0.023, 2.8, 3.45, metal, 0.144);
+  const jamb = half - 0.394;
+  const sides = [[point(x - jamb), l, 2], [l, a, 1], [b, r, 1], [r, point(x + jamb), 2]];
+  for (const [i, [start, end, panes]] of sides.entries()) {
+    const side = face(mass, start, end), w = side.length;
+    lights(glass, side, 0, w, 0.54, 2.5, panes, metal, i);
+    lights(glass, side, 0, w, 2.5, canopyBase, panes, metal, i + 1);
+    side.band(0, w, 0, 0.56, 0.145, metal);
+    side.panel(0.062, w - 0.062, 0.145, 0.486, t.recess, 0.156);
+    side.band(0, w, 0.544, 0.602, 0.17, t.silver);
+    side.band(0, w, 2.482, 2.61, 0.158, metal);
+    for (let k = 0; k <= panes; k++) {
+      const u = w * k / panes;
+      side.band(u - 0.041, u + 0.041, 0.56, canopyBase, 0.132, metal);
+    }
   }
-  band(x - leaf - 0.14, x + leaf + 0.14, 0, 0.066, 0.53, t.cornice);
-  band(x - leaf - 0.18, x + leaf + 0.18, 0, 0.036, 0.76, t.precast, 0.53);
+  mass.block([r, b, a, l], { top: 0.052, tone: t.cornice, roof: t.precast, edges: false });
+  // Three stone flags lead to a shallow scraper grille under cover.
+  const slab = 2 * mouth / 3;
+  for (let i = 0; i < 3; i++) {
+    const u = x - mouth + i * slab;
+    mass.loft(f.rect(u, u + slab, 0.76, 0), f.rect(u + 0.009, u + slab - 0.009, 0.75, 0.01),
+      0, 0.036, t.precast, { cap: true });
+  }
+  band(x - 1.09, x + 1.09, 0.052, 0.059, -0.058, metal, -0.586);
+  for (let i = 0; i < 9; i++) {
+    const d = -0.092 - i * 0.055;
+    band(x - 1.064, x + 1.064, 0.059, 0.066, d, t.silver, d - 0.023);
+  }
+
+  // Box the underside of the canopy between bronze ribs, with a
+  // recessed light in each of the three central coffers.
+  mass.block([r, b, a, l], { base: 3.247, top: canopyBase, tone: t.lintel, soffit: true, edges: false });
+  const bay = (pitch * 0.82 + 0.32) / 7;
+  for (let i = -3; i <= 3; i++) {
+    const u = x + i * bay;
+    band(u - bay / 2 + 0.034, u + bay / 2 - 0.034, 3.246, canopyBase, 1.144, t.lintel, 0.1);
+    if (Math.abs(i) > 1) continue;
+    band(u - 0.135, u + 0.135, 3.224, 3.246, 0.756, metal, 0.486);
+    band(u - 0.091, u + 0.091, 3.216, 3.224, 0.712, t.shop, 0.53);
+  }
 }
 
 // Half the spacing of the posts carrying the two deep canopy ribs.

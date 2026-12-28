@@ -1,5 +1,5 @@
 import { FRONTAGE as t } from '../materials.js';
-import { doors, fanlight } from './NorthTrim.js';
+import { fanlight } from './NorthTrim.js';
 import { brickFace } from './StreetFront.js';
 
 // Smooth buff bays between broad limestone piers. The uppermost
@@ -83,7 +83,6 @@ export function civicBay({ band, panel }, x, pitch, head, door) {
 export function civicEntry(f, x, pitch, top) {
   const { band, panel } = f;
   const w = pitch / 2;
-  doors(f, x, Math.min(1.13, w - 0.25), t.bronze);
   for (const s of [-1, 1]) {
     const d = x + s * (w - 0.256);
     band(d - 0.176, d + 0.176, 0.13, 3.84, 0.211, t.lintel);

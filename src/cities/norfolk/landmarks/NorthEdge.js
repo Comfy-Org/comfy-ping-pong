@@ -1,6 +1,6 @@
 import { brookeBays, rockefeller } from './Rockefeller.js';
 import { boushCourt } from './BoushCourt.js';
-import { annexRoof, hotelRoof } from './CityHallDetails.js';
+import { annexRoof, civicShell, hotelRoof } from './CityHallDetails.js';
 import { collegeShops } from './CollegeShops.js';
 import { FRONTAGE } from '../materials.js';
 import { bellTower, churchRoof, churchyard } from './SaintPaulsChurch.js';
@@ -112,10 +112,12 @@ export function northEdge(mass, bricks, decks, b, glass) {
   const garage = b.use === 'parking';
   const masonryWall = [red, clay, brown, buff, ...brick].includes(tone);
 
-  mass.block(ring, { top: eaves, tone, roof: roofs[1] });
+  if (id === 407402144) civicShell(mass, bricks, ring, eaves, tone);
+  else mass.block(ring, { top: eaves, tone, roof: roofs[1] });
   ring.forEach((a, i) => {
     const next = ring[(i + 1) % ring.length];
     if (Math.hypot(next[0] - a[0], next[1] - a[1]) < 0.1) return;
+    if (id === 407402144 && i === 2) return; // Recessed frontage in civicShell.
     if (id === 408624581 && i === 2) return brickFace(bricks, a, next, eaves, FRONTAGE.paint[3]);
     if (id === 408624582 && i === 3) return brickFace(bricks, a, next, eaves, brown);
     if (masonryWall) brickFace(bricks, a, next, eaves, tone);

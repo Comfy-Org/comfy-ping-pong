@@ -280,11 +280,10 @@ function podium(mass, glass, f, id, i, top) {
   for (let j = 0; j < n; j++) {
     const x = (j + 0.5) * pitch, door = entrance && j === Math.floor(n / 2);
     const l = x - pitch * 0.41, r = x + pitch * 0.41;
-    shop(glass, f, x, pitch - 0.78, door, j + id);
     if (door) {
       civicEntry(f, x, pitch, top);
-      entranceLights(f, x, pitch);
-    }
+      entranceLights(mass, glass, f, x, pitch);
+    } else shop(glass, f, x, pitch - 0.78, false, j + id);
     for (let k = 0; k < floors; k++) {
       const y = 4.3 + dy * k;
       if (hotel) {
