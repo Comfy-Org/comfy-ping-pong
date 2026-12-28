@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { walkerDoor, roperDoor } from './landmarks/College.js';
+import { metroShops } from './landmarks/GranbyFreemason.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { websterReturn } from './MonticelloMedian.js';
@@ -1452,6 +1453,44 @@ function theatreBlock(granby, { walks, brick, borders, landings }, kerbs, asphal
     [-222.44, 207.71], [-222.44, 214.62], [-233.05, 214.62]]);
 }
 
+// Keep the two tree pits and the line of posts on the brick verge.
+// Ease the gutter out between the trees and bring it back to the
+// crossing tangent before the ramp. The asphalt meets the inner lip.
+function metroWalk({ borders, landings }, kerbs, asphalt, mass, granby, walk, ring) {
+  curbRuns(granby, [[236, 262]], -1, (a, b, side, half) => {
+    const shoulder = z => {
+      const t = THREE.MathUtils.clamp(Math.min(z - 242, 257 - z) / 4, 0, 1);
+      return 0.16 * (1 - Math.cos(t * Math.PI));
+    };
+    const cuts = [242, 243, 244, 245, 246, 253, 254, 255, 256, 257];
+    const bank = [a[1], ...cuts.filter(z => z > a[1] && z < b[1]), b[1]].map(z => {
+      const x = a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]);
+      return d => [x + side * (half + shoulder(z) + d), z];
+    });
+    const edge = d => bank.map(at => at(d));
+    kerbs.shape([...edge(-0.28), ...edge(0.42).reverse()]);
+    asphalt.shape([a, ...edge(-0.28), b]);
+    sidewalkCurb(mass, bank, 0.31, a[1] === 236, b[1] === 262);
+    borders.push({ stations: bank, width: 0.31 });
+  });
+
+  const front = edgeFrame(ring[12], ring[13]);
+  const [[x, z], [u, v]] = walk.pts;
+  const seam = h => x + (u - x) * (h - z) / (v - z) - walk.width / 2;
+  for (const { door, line } of metroShops(front)) {
+    // Flare each threshold from the double doors to the scored walk.
+    if (!door) continue;
+    const sill = edgeFrame(line[2], line[3]);
+    const centre = sill.point(sill.length / 2);
+    const length = seam(centre[1]) - centre[0];
+    landings.push({ length, width: sill.length, files: 2, at(t, d) {
+      const [a, b] = sill.point(sill.length / 2 - d);
+      const p = t / length, h = b - 0.42 * p * d;
+      return [a + p * (seam(h) - a), h];
+    } });
+  }
+}
+
 // On the Metro corner the two crossing heads leave a short radius
 // between them. Centre the turn on their inner edges so the stone
 // drops to grade before either tactile pad. Carry the clay around both
@@ -1476,8 +1515,9 @@ function metroCorner({ borders, promenade, downtown }, kerbs, asphalt, mass, pat
   kerbs.shape([...outer, ...bank.map(at => at(0.31)).reverse()]);
   sidewalkCurb(mass, arc, 0.31);
   borders.push({ stations: bank, width: 0.31 });
-  promenade.shape([[-178.91, 231.25], [-172, 231.25], [-172, 271],
-    [-219.26, 270.39], [-219.26, 264.96], [-178.53, 264.74]]);
+  // Continue the clay beneath the splayed display returns.
+  promenade.shape([[-180.24, 231.25], [-172, 231.25], [-172, 271],
+    [-219.26, 270.39], [-219.26, 264.96], [-179.84, 264.74]]);
   // Broad stone apron across the corner pier between the two ramps.
   panels(downtown, [[gx, gz], ...freemason], 2.4);
 }
@@ -2015,9 +2055,11 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
     }
   }
   theatreBlock(granby, avenues, kerbs, asphalt, mass);
+  metroWalk(avenues, kerbs, asphalt, mass, granby, paths.find(p => p.id === 400685163),
+    buildings.find(b => b.id === 408624606).ring);
   for (const side of [-1, 1]) {
     const runs = side < 0
-      ? [[71.9, 93.1], [98.84, 102.18], [117, 144.75], [236, 262], [284, 311.9], [412.6, 419.94]]
+      ? [[71.9, 93.1], [98.84, 102.18], [117, 144.75], [284, 311.9], [412.6, 419.94]]
       : [[71.9, 93.1], [98.84, 102.18], [117, 129.35], [138.8, 197.3], [206.7, 222.3], [231.7, 262]];
     curbRuns(granby, runs, side, edge);
   }
