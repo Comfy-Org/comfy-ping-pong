@@ -4,7 +4,7 @@ import { courtRim } from './MarketStreet.js';
 import { building } from './plan.js';
 import { Flat } from './geometry.js';
 import { edgeFrame } from './landmarks/Frontage.js';
-import { terraceOpenings } from './landmarks/MacArthur.js';
+import { greenSill, terraceOpenings } from './landmarks/MacArthur.js';
 import { GreenPaving, HALF_WALK, HALF_FIELD } from './props/GreenPaving.js';
 import { FRONTAGE } from './materials.js';
 import { STREET } from './landmarks/Podium.js';
@@ -223,15 +223,19 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   gallery([[4.8, 325.2], [6.61, 325.2]], bend(0));
   for (let i = 0; i < 6; i++) gallery(bend(i), bend(i + 1));
   gallery(bend(6), [[10.44, 316.56], [10.44, 318.37]]);
-  // Both splayed landings run from the narrow path mouth (points 2–3)
-  // out to the door line (5–0). Lay them over the diagonal path ends.
-  for (const apron of [
-    [[-38.6, 371.25], [-38.6, 368.4], [-31.66, 361], [-26.42, 361], [-17.4, 368], [-17.4, 371.17]],
-    [[8.23, 339.52], [4.04, 339.52], [-0.18, 334.25], [-0.18, 327.92], [3.73, 325.2], [8.15, 325.2]],
-  ]) {
-    walks.ribbon(apron, 0.66, false);
-    paving.landing(apron, shadows);
-  }
+  // Fan out to the cinema wall, then taper the flags back to the
+  // glass. The outer course shares its tangent with the sill.
+  const [l, r, backL, backR] = greenSill(ring);
+  const front = edgeFrame(l, r);
+  const cinema = [front.point(-6.89), [-38.6, 368.4], [-31.66, 361], [-26.42, 361],
+    [-17.4, 368], front.point(front.length + 6.79)];
+  walks.ribbon(cinema, 0.66, false);
+  paving.landing(cinema, shadows, { crossCourse: true });
+  walks.shape([l, r, backR, backL]);
+  gallery([l, backL], [r, backR]);
+  const lift = [[8.23, 339.52], [4.04, 339.52], [-0.18, 334.25], [-0.18, 327.92], [3.73, 325.2], [8.15, 325.2]];
+  walks.ribbon(lift, 0.66, false);
+  paving.landing(lift, shadows);
   return flags;
 }
 
@@ -593,9 +597,12 @@ export function greenStreets(avenues, kerbs, roadway, mass, turf = avenues.grass
     [0.4, 273.7], [4.6, 274.4], [8.1, 274.8]];
   const edge = (line, d) => line.map(([x, z]) => [x, z + d]);
   const stations = centre.map(([x, z]) => d => [x, z + 3.75 + d]);
+  // Carry the channel past the lawn to the garage turn. Cut the
+  // stones on the same curve as the curb and keep the paint clear.
+  terraceChannel(walks, stations);
   sidewalkCurb(mass, stations, 0.29);
   avenues.borders.push({ stations, width: 0.29 });
-  white.ribbon(edge(centre, 3.43), 0.14, false);
+  white.ribbon(edge(centre, 3.31), 0.14, false);
   const bank = [[33.2, 275.02], [74.7, 275.38]];
   white.ribbon(edge(bank, 3.43), 0.14, false);
   white.ribbon([[-65.2, 269.27], [-10, 269.16], [-3, 269.63]], 0.14, false);

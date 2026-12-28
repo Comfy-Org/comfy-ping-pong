@@ -118,13 +118,20 @@ export function buildScopeArena(footprint, shadows) {
   const beam = intrados + 4.5;
   const seatR = beam - 0.45;
   const lip = beam + 1.44;
-  const springR = beam - 0.36;
+  const springR = beam - 0.86;
   const around = (r, a, y = 0) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   const step = Math.PI * 2 / BUTTRESSES;
   const solid = new Parts(), shade = new Parts(), trim = new Parts();
   const edges = new Parts(), beds = new Parts(), leaves = new Parts(), flowers = new Parts();
   const colliders = [], trees = [];
-  shadows.disc(cx, 0, cz, R, 11, 0.73, 96);
+  // The shade follows the cantilever. Keep the floor of the public
+  // concourse inside the glazing clear of the exterior contact disc.
+  const circleAt = r => Array.from({ length: 96 }, (_, i) => {
+    const a = i * Math.PI / 48;
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  });
+  shadows.patch(cx, 0, cz, 0, [[circleAt(R - 0.5), 0], [circleAt(R + 0.12), 0.76],
+    [circleAt(lip), 0.52], [circleAt(lip + 4), 0.23], [circleAt(FOOT_R), 0]]);
   const ring = (parts, r, y, h, sides = 144) =>
     parts.add(new THREE.CylinderGeometry(r, r, h, sides), cx, y + h / 2, cz);
   const sweep = (parts, profile, sides = 192) => {
@@ -137,15 +144,17 @@ export function buildScopeArena(footprint, shadows) {
   // The concrete flares out beyond the fork heads. Keep the backing
   // inside the panel profile so it only shows in the radial joints.
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
-  // Back the open joints between precast sectors. Return the coping
-  // over the sloping fascia and into the continuous recessed gutter.
-  sweep(trim, [[R + 0.15, SOFFIT + 0.04], [lip - 1.3, SOFFIT + 0.04],
-    [lip - 1.15, SOFFIT + 0.28], [lip - 0.34, RIM_Y - 0.12]]);
+  // The upturned edge beam and shell form opposite banks of the
+  // collector. Back the panel joints, then turn the coping down
+  // inside the trough. The floor meets the roll under the shell.
+  sweep(trim, [[R + 0.19, SOFFIT], [beam - 0.15, SOFFIT],
+    [lip - 0.65, RIM_Y - 0.46]]);
   sweep(edges, [[lip - 0.16, RIM_Y - 0.14], [lip, RIM_Y - 0.1],
-    [lip, RIM_Y + 0.025], [lip - 0.06, RIM_Y + 0.06],
-    [lip - 0.42, RIM_Y + 0.04], [lip - 0.49, RIM_Y - 0.09]]);
-  sweep(trim, [[lip - 0.48, RIM_Y - 0.06], [lip - 0.53, RIM_Y - 0.21],
-    [springR + 0.82, RIM_Y - 0.23], [springR + 0.69, RIM_Y - 0.15]]);
+    [lip, RIM_Y + 0.025], [lip - 0.06, RIM_Y + 0.08],
+    [lip - 0.32, RIM_Y + 0.08], [lip - 0.39, RIM_Y + 0.02],
+    [lip - 0.43, RIM_Y - 0.16]]);
+  sweep(trim, [[lip - 0.4, RIM_Y - 0.12], [lip - 0.56, RIM_Y - 0.36],
+    [springR + 0.78, RIM_Y - 0.36], [springR + 0.6, RIM_Y - 0.24]]);
   const width = 2 * R * Math.sin(step / 2);
 
   const support = buttress(FOOT_R, seatR, SOFFIT, step);

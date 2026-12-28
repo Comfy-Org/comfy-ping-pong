@@ -156,19 +156,26 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
   const drain = (a, b, side) => eastGutter(avenues, mass, garden.shadows, garden.drains, a, b, side, 0);
   drain(outer[13], outer[14], -1);
   drain(street.at(-2), street.at(-1), -1);
-  const tail = [west(bank.length + 4.76), [275.43, 416.22], [269.84, 428.55]];
+  // Carry the Cumberland gutter out of the lowered crossing and land
+  // on the same offset as the south deck walk. Fill to the centreline.
+  const south = edgeFrame([273.27, 429.96], cumberland.pts[7]);
+  const tail = bend(west(bank.length + 4.76), [273.44, 420.55], south.point(0, -cumberland.width / 2));
+  asphalt.shape([...tail, south.point(0), cumberland.pts[6], bank.point(bank.length + 4.76)]);
   rim(tail);
   brick.shape([[243.14, 333.15], ...street, ...tail, [260, 428.55],
     [257.9, 404], [251.84, 392.4], [247.32, 375.47], [243.33, 370.61]]);
   // Fan a stone apron across the shop doors, with four openings
   // onto the long promenade. Return the inner border along the
-  // diagonal wall to the arched entrance.
+  // diagonal wall to the north pavilion.
   walk(landings, [[248.42, 339.1], [248.42, 365.92], [257.16, 375.08],
     [257.72, 387.55], [266.24, 393.26], [266.24, 394.8]], 2.84);
   const shops = [342.1, 349.3, 357.56, 364.19];
   for (const z of shops) walk(landings, [[243.5, z], [247, z]], 3.16);
   walk(landings, [[264.15, 402.12], [264.15, 428.63]], 2.82);
-  // Align the side returns with the outer frame of the canopy apron.
+  // The centre doors sit back from the two projecting porch roofs.
+  // Join each sill to the through walk without a raised threshold.
+  landings.push({ length: 3.35, width: 6.76, files: 4, at: (t, d) => [259.39 + t, 411.74 - d] });
+  landings.push({ length: 0.82, width: 7.32, files: 4, at: (t, d) => [261.92 + t, 425.03 - d] });
   landings.push({ length: 7.55, width: 7.32, files: 4, at: (t, d) => [261.92 + t, 398.46 - d] });
   walk(landings, [[267.515, 402.12], [267.515, 410.21]], 3.91);
   walk(landings, [[271, 398.46], [271, 410.21]], 3.06);

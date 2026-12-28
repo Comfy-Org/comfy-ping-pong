@@ -1,3 +1,4 @@
+import { savoyBlock } from './GranbySavoy.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, lights, sash } from './StreetFront.js';
 import { roofSheets } from './parts.js';
@@ -194,8 +195,6 @@ const row = new Map([
   // upper storeys, brick, bay counts on public faces
   [613609601, [6, masonry[1], { 4: 9, 5: 6, 9: 6, 13: 6 }]],
   [613609604, [7, masonry[0], { 0: 9 }]],
-  [613609605, [8, masonry[4], { 0: 12, 1: 6 }]],
-  [613609606, [2, precast, { 6: 6 }]],
 ]);
 
 function historicFront(mass, glass, formwork, f, bays, base, top, floors, arches) {
@@ -379,6 +378,7 @@ function atlanticCorner(mass, bricks, glass, decks, { ring, top }) {
 export function cityHallApproach(mass, b, bricks, glass, decks, formwork) {
   if (b.id === 407401854) granbyTower(mass, glass, decks, formwork, b);
   else if (b.id === 407401699) atlanticCorner(mass, bricks, glass, decks, b);
+  else if (b.id === 613609605 || b.id === 613609606) savoyBlock(mass, bricks, glass, decks, b);
   else if (row.has(b.id)) historicBlock(mass, bricks, glass, decks, formwork, b);
   else if (b.id === 407403026 || b.id === 1417436128) plumeRange(mass, bricks, glass, decks, b);
   else return false;

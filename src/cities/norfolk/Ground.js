@@ -35,7 +35,7 @@ import { bendFootprint } from './landmarks/FreemasonBend.js';
 import { fountainId, fountainPark } from './landmarks/FountainPark.js';
 import { addDowntown } from './landmarks/Downtown.js';
 import { marketDrives, marketStreet } from './MarketStreet.js';
-import { cinemaFootprint, greenFront, greenPaving, marketFootprint, marketFront } from './landmarks/MacArthur.js';
+import { cinemaFootprint, greenFront, greenPaving, marketFront } from './landmarks/MacArthur.js';
 import { isKindred, kindred, kindredFootprint } from './landmarks/Kindred.js';
 import { broadcastBlock, westOffice } from './landmarks/BroadcastBlock.js';
 import { hotelFootprint, residenceInn } from './landmarks/BoushGateway.js';
@@ -668,6 +668,10 @@ export class Ground {
         this.chunks.addStatic('epworth-stone', church, { cullRanges: true });
         continue;
       }
+      if (b.id === 722606829) {
+        marketFront(mass, streetBrick, b, roofDecks, towerPanes, shadows);
+        continue;
+      }
       if (street || brambleton.add(b, granby, streetBrick, towerPanes, roofDecks) || addSkyline(mass, b, towerPanes, streetBrick, shadows, granby.formwork, roofDecks)) continue;
       if (westEdge(mass, streetBrick, b, towerPanes, roofDecks)) continue;
       const tones = b.use === 'parking' ? T.parking : ['school', 'university', 'church', 'fire_station'].includes(b.kind) || b.use === 'post_office' ? T.civic : (T[b.kind] ?? T.plain);
@@ -678,8 +682,7 @@ export class Ground {
       const distant = !nearby && b.area > 110 && b.top >= 5 && !base && b.kind !== 'roof';
       const roof = nearby || distant ? pick(surface.FRONTAGE.roofs, b.id) : null;
       const fountain = b.id === fountainId && fountainPark(mass, b, eastSurfaces);
-      const outline = fountain ? fountain.outline : b.id === 722606829 ? marketFootprint(b.ring) :
-        b.id === 407402658 ? cinemaFootprint(b.ring) :
+      const outline = fountain ? fountain.outline : b.id === 407402658 ? cinemaFootprint(b.ring) :
         b.id === 407402930 ? hotelFootprint(b.ring) : b.ring;
       mass.block(outline, { holes: b.holes, base, top: b.top, tone, roof, soffit: b.kind === 'roof' });
       if (b.id === 407401930) {
@@ -687,12 +690,9 @@ export class Ground {
         marinerReturn(mass, streetBrick, roofDecks, b);
       } else if (distant) {
         const covered = fountain ? fountain.covered : olneyFront(mass, streetBrick, b);
-        distantFront(mass, b, b.id === 722606829 ? 15 : 0, covered);
+        distantFront(mass, b, 0, covered);
       }
-      if (b.id === 722606829) {
-        marketFront(mass, streetBrick, b, roofDecks, towerPanes);
-        addFrontage(mass, b, granby, b.ring.length, 15);
-      } else if (b.id === 407402930) {
+      if (b.id === 407402930) {
         residenceInn(mass, streetBrick, b, eastSurfaces);
         addFrontage(mass, b, granby, b.ring.length, 14);
       } else if (b.id === 407402658) {
