@@ -259,7 +259,15 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   const marketDistance=x=>Math.abs(x-market[0])-market[1];
   const stoneWidth=x=>flushWidth+(capWidth-flushWidth)*Math.min(1,Math.max(0,marketDistance(x)/1.35));
   const sideLine=.16;
+  // Loading bays beside the two Ferry arcades. Split the road mesh at
+  // the parking limits and at both tips of each striped approach.
+  const pockets=[[-332.1,-384.7],[-450.3,-502.9]];
+  const taper=6,drop=x=>axis(x)-4.38;
+  const ferryFront=x=>x>pockets[1][1]-taper && x<pockets[0][0]+taper;
+  const loading=flankRoad.clone();
+  loading.color.multiplyScalar(1.28);
   const stations=new Set([start,end,-310,...plazaLimits,...medianEnds]);
+  for(const [a,b] of pockets)for(const x of [a+taper,a,b,b-taper])stations.add(x);
   for(const sign of [-1,1])stations.add(market[0]+sign*(market[1]-sideLine));
   for(const line of [cycle,road,...tracks.slice(0,2)]){
     for(const [x] of line)if(x<start && x>end)stations.add(x);
@@ -285,6 +293,24 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   const laneBands=[[gutter,0,.17],[white,.17,.275],[green,.275,2.9475],
     [white,2.9475,3.0525]];
   const fromEdge=d=>x=>edge(x)+d;
+
+  // Carry the white line around the taper, keeping the parking
+  // surface between it and the bike lane even through a curb bend.
+  const bikeEdge=fromEdge(3.0525);
+  function loadingSection(a,b,[start,end],roadway){
+    const boundary=x=>{
+      const base=THREE.MathUtils.clamp(x,end,start);
+      const t=Math.abs(x-base)/taper;
+      return THREE.MathUtils.lerp(drop(base),bikeEdge(x)+.065,t);
+    };
+    const inside=x=>boundary(x)-.065, outside=x=>boundary(x)+.065;
+    const bay=ring(a,b,bikeEdge,inside);
+    if(a===start+taper)bay.pop();
+    if(b===end-taper)bay.splice(1,1);
+    batch.floor(loading,bay,roadY);
+    paint(white,a,b,inside,outside,roadY);
+    paint(roadway,a,b,outside,railEdge,roadY);
+  }
 
   // The Steuart oblique shows narrow white bars framed by two continuous
   // lines across the pale roadway. Cut them into the wearing course at grade.
@@ -330,7 +356,9 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     }else if(integrated && !crossing){
       ground.register(ring(a,b,edge,railEdge),roadY);
       for(const [mat,lo,hi] of laneBands)paint(mat,a,b,fromEdge(lo),fromEdge(hi),roadY);
-      paint(roadway,a,b,fromEdge(3.0525),railEdge,roadY);
+      const pocket=pockets.find(([hi,lo])=>mid<hi+taper && mid>lo-taper);
+      if(pocket)loadingSection(a,b,pocket,roadway);
+      else paint(roadway,a,b,bikeEdge,railEdge,roadY);
     }else ground.floor(roadway,ring(a,b,edge,railEdge),roadY);
     if(medianWidth(mid)>0){
       // Taper both ends before the switches. Scale the curb width too,
@@ -379,7 +407,15 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     // The north quay already has a concrete deck. Only fill the strip
     // behind the curb, avoiding double paving under the broad apron.
     const back=mid<apronStart ? x=>pathZ(apronLine,x) : x=>edge(x)-7.5;
-    ground.floor(paving,ring(a,b,back,top),walkY);
+    // Inlay the stone cap in the level frontage. Retain the graded
+    // ramps and their triangular ends on either side of Market.
+    const flushCap=ferryFront(mid) && h0===walkY && h1===walkY;
+    if(flushCap){
+      ground.register(ring(a,b,back,top),walkY);
+      const joint=fromEdge(-capWidth);
+      paint(paving,a,b,back,joint,walkY);
+      paint(stone,a,b,joint,edge,walkY);
+    }else ground.floor(paving,ring(a,b,back,top),walkY);
     if(h0>roadY || h1>roadY){
       if(integrated){
         // Roll the curb face into the gutter. Its projection falls to
@@ -394,7 +430,7 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
         batch.quad(stone,[a,roadY,edge(a)],[b,roadY,edge(b)],[b,h1,edge(b)],[a,h0,edge(a)]);
       }
     }
-    if(h0>roadY || h1>roadY){
+    if(!flushCap && (h0>roadY || h1>roadY)){
       const pan=byMarket ? .32 : .17;
       if(!integrated || crossing)paint(gutter,a,b,edge,fromEdge(pan),roadY+.004);
       // Follow the loading pockets south of Don Chee Way as well.
@@ -520,22 +556,25 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     line(x,x-2.9,divider,0,.135,-.055);
     if(x<-391 && x>-448)line(x,x-2.9,divider,-3.18,.135,-.055);
   }
-  for(const [a,b] of [[-246.3,-293.7],[-332.1,-384.7],[-450.3,-502.9]]){
-    const drop=x=>axis(x)-4.38;
+  for(const [a,b] of [[-246.3,-293.7],...pockets]){
+    const inset=ferryFront(a);
+    const marking=inset ? stripe : white;
     // Diagonal painted buffers taper into the curbside loading pockets.
     for(const [base,sign] of [[a,1],[b,-1]]){
-      const tip=base+sign*6;
-      batch.strip(white,[[base,drop(base)],[tip,bike(tip)+1.45]],.13,-.054);
+      const tip=base+sign*taper;
+      if(!inset)batch.strip(white,[[base,drop(base)],[tip,bike(tip)+1.45]],.13,-.054);
       for(let d=1;d<5;d+=1.45){
         const x=base+sign*d;
-        const high=drop(base)+(bike(tip)+1.45-drop(base))*d/6;
-        batch.strip(white,[[x,high],[x-sign*.65,bike(x-sign*.65)+1.48]],.12,-.055);
+        const high=THREE.MathUtils.lerp(drop(base),inset ? bikeEdge(x)+.065 : bike(tip)+1.45,d/taper);
+        batch.strip(marking,[[x,high],[x-sign*.65,bike(x-sign*.65)+1.48]],.12,inset ? roadY : -.055);
       }
     }
-    const knots=stops.filter(x=>x<=a && x>=b);
-    for(let j=1;j<knots.length;j++)line(knots[j-1],knots[j],drop,0,.13,-.057);
+    if(!inset){
+      const knots=stops.filter(x=>x<=a && x>=b);
+      for(let j=1;j<knots.length;j++)line(knots[j-1],knots[j],drop,0,.13,-.057);
+    }
     for(let x=a;x>=b;x-=6.6){
-      batch.strip(white,[[x,drop(x)],[x-.42,bike(x)+1.52]],.105,-.057);
+      batch.strip(marking,[[x,drop(x)],[x-.42,bike(inset ? x-.42 : x)+1.52]],.105,inset ? roadY : -.057);
     }
   }
 

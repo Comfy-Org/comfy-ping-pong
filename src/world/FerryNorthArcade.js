@@ -134,7 +134,14 @@ export function arcadePaving(w,floor,firstPier) {
       float score=1.-smoothstep(.003-aa,.003+aa,joint);
       outgoingLight*=mix(vec3(1.),vec3(.58,.66,.73),covered);
       outgoingLight+=covered*sun*diffuseColor.rgb*vec3(.56,.52,.44);
-      outgoingLight*=1.-.31*score;
+      // Shade the arch feet and rear counter line. Skip missing piers
+      // at the wide portals and keep the passage mouths open to light.
+      float axis=arcadeFloor.x-(mod(uv.x+pitch*.5,pitch)-pitch*.5);
+      float foot=length(max(vec2(abs(arcadeFloor.x-axis),abs(uv.y-.4))-vec2(.48,.43),0.));
+      float pier=step(0.,westOpening(axis,0.,pitch*.5,pitch));
+      float door=abs(abs(arcadeFloor.x)-${passageCenter.toFixed(6)});
+      float shop=smoothstep(3.6,4.5,door)*exp(-max(0.,17.03-arcadeFloor.y)*2.65);
+      outgoingLight*=(1.-.31*score)*(1.-.61*pier*exp(-foot*3.7))*(1.-.56*shop);
       #include <opaque_fragment>`);
   };
   return stone;

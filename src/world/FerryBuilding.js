@@ -629,38 +629,75 @@ function arcadeBackGlass(w,glass,first,pitch) {
       shader.fragmentShader.replace('#include <opaque_fragment>',`
         vec2 street=vec2(-arcadeAxis.y,arcadeAxis.x);
         vec3 ray=arcadePos-cameraPosition;
-        // Reflect from the back pane (17.14) to the arch reveal (9.30).
-        float travel=(17.14-9.30)/max(.01,-dot(ray.xz,street));
+        // Each screen has its own setback. Project the arch reflection
+        // from the pane to the opening, and the shop light into the bay.
+        float depth=-dot(arcadePos.xz-arcadeOrigin,street);
+        float incidence=max(.01,-dot(ray.xz,street));
+        float travel=(depth-9.30)/incidence;
         float h=arcadePos.y+travel*ray.y;
         float u=dot(arcadePos.xz-arcadeOrigin+travel*ray.xz,arcadeAxis);
         float span=arcadeBays.y;
         float offset=mod(u-arcadeBays.x,span)-span*.5;
         float edge=westOpening(u,h,offset,span);
         float light=(1.-smoothstep(-.09,.09,edge))*smoothstep(-.1,.15,h);
-        outgoingLight=mix(vec3(.019,.021,.022),outgoingLight,light);
+        float roomY=arcadePos.y+1.65*ray.y/incidence;
+        float clerestory=smoothstep(2.88,3.16,roomY)*(1.-smoothstep(3.45,3.82,roomY));
+        float lit=smoothstep(.55,1.32,roomY)*(1.-smoothstep(3.66,4.28,roomY));
+        float bay=floor((dot(arcadePos.xz-arcadeOrigin,arcadeAxis)-arcadeBays.x)/span);
+        vec3 warm=mix(vec3(.06,.047,.038),vec3(.25,.171,.098),fract(.38*bay));
+        vec3 room=vec3(.018,.016,.014)+warm*(lit+clerestory*1.65);
+        outgoingLight=mix(room,outgoingLight+.26*room,light*.68);
         #include <opaque_fragment>`);
   };
   return pane;
 }
 
-// Keep the rear screen entirely against the existing blind wall. Bay
-// spacing and panel heights are estimates, with both public passages omitted.
-function arcadeBack(w,m,glass,left,right,pitch) {
-  const count=Math.max(1,Math.round((right-left)/pitch)), step=(right-left)/count;
-  w.box(m.reveal,left,right,0,6,-17.5,-17.2);
-  w.panel(glass,left,right,.35,3.86,-17.14);
-  w.box(m.plinth,left,right,.05,.38,-17.24,-17.03);
-  w.box(m.sash,left,right,2.72,2.84,-17.18,-17.02);
-  w.box(m.trim,left,right,3.84,4.02,-17.25,-16.94);
-  for(let i=0;i<count;i++) {
+// TEF's north arcade views show bronze shop frames, high counters
+// and deep transoms under the beams. Estimate the screened south bays
+// from that section. Step back into the block, never into the aisle.
+function arcadeBack(w,m,glass,left,right,pitch){
+  const count=Math.max(1,Math.round((right-left)/pitch)),step=(right-left)/count;
+  const {bronze,lining,counter}=m;
+  const soffit=left<0 ? 4.61 : 4.78;
+  const post=.15;
+  w.box(m.reveal,left,right,3.79,soffit,-18.1,-17.04);
+  w.box(lining,left,right,3.82,3.98,-17.08,-16.82);
+  w.box(bronze,left,right,3.77,3.84,-17.12,-16.76);
+  w.box(lining,left,right,soffit-.23,soffit,-17.05,-16.51);
+  for(let i=0;i<=count;i++){
     const x=left+i*step;
-    for(const part of [1/3,2/3]){
-      const t=x+step*part;
-      w.box(m.sash,t-.04,t+.04,.37,3.85,-17.16,-17.01);
+    const a=Math.max(left,x-post),b=Math.min(right,x+post);
+    w.box(m.stone,a,b,.05,3.8,-18.1,-16.9);
+    w.box(m.plinth,a,b,.044,.32,-17.08,-16.87);
+    if(i===count)break;
+    const end=x+step-post,mid=(b+end)/2;
+    // Recess a full-height pair between groups of counter windows.
+    // These are closed shop doors, separate from the public passages.
+    const pair=i%3===1, pane=pair ? -17.93 : -17.34;
+    const sill=pair ? .16 : 1.01;
+    w.panel(glass,b,end,sill,3.8,pane);
+    for(const jamb of [b,end-.09]){
+      w.box(bronze,jamb,jamb+.09,.05,3.81,pane-.03,-17.01);
     }
-    w.box(m.stone,x,x+.23,.05,4.65,-17.28,-16.87);
+    if(pair){
+      w.box(m.plinth,b,end,.045,.065,pane-.05,-17.02);
+      w.box(bronze,b,end,.065,sill,pane-.03,pane+.09);
+      w.box(bronze,mid-.05,mid+.05,sill,2.75,pane-.03,pane+.1);
+      w.box(lining,b,end,2.75,2.9,pane-.03,-17.01);
+    }else{
+      w.box(m.plinth,b,end,.045,.21,pane-.05,-17.02);
+      w.box(counter,b,end,.21,.93,pane-.03,-17.08);
+      w.box(lining,b,end,.93,sill,pane-.05,-16.89);
+      w.box(bronze,b,end,1.93,1.982,pane-.018,pane+.048);
+    }
+    for(const sign of [-1,1]){
+      const u=mid+sign*(end-b)*(pair ? .29 : .24);
+      w.box(bronze,u-.044,u+.044,sill,3.79,pane-.03,pane+.096);
+    }
+    w.box(bronze,b,end,2.64,2.76,pane-.04,pane+.14);
+    w.box(bronze,b,end,3.66,3.79,pane-.04,-17.02);
+    w.box(m.reveal,b,end,3.79,3.81,pane-.04,-17.04);
   }
-  w.box(m.stone,right-.23,right,.05,4.65,-17.28,-16.87);
 }
 
 // Full-depth lintels replace two ground arches. Keep the shoulders
@@ -704,7 +741,8 @@ function wingStone(base) {
       float crown=smoothstep(12.65,13.83,h-z)*(1.-smoothstep(13.86,14.06,h));
       float sill=smoothstep(5.03,5.5,h-z)*(1.-smoothstep(5.48,5.67,h));
       float inset=(1.-smoothstep(-.61,.01,z))*smoothstep(6.1,6.4,h);
-      float shade=max(max(crown*.79,sill*.65),inset*.54);
+      float under=smoothstep(.05,.83,-z)*(1.-smoothstep(3.8,4.8,h));
+      float shade=max(max(crown*.79,sill*.65),max(inset*.54,under*.58));
       outgoingLight*=mix(vec3(1.08,1.03,.98),vec3(.24,.27,.34),shade);
       #include <opaque_fragment>`);
   };
@@ -726,11 +764,25 @@ function westWing(batch,w,m,a,b) {
   if(!firstOpen){
     // Close the exposed cut ends of the south recess. Keep the beam
     // soffits above the openings along the entire public walk.
-    w.box(m.reveal,a,a+.20,.04,4.8,-17.25,-9.52);
-    w.box(m.reveal,b-.20,b-.17,.04,4.8,-17.25,-9.52);
+    for(const [end,sign] of [[a,1],[b,-1]]){
+      const back=end+sign*.18;
+      const section=(mat,lo,hi,t)=>{
+        const front=back+sign*t;
+        w.box(mat,Math.min(back,front),Math.max(back,front),lo,hi,-17.25,-9.52);
+      };
+      section(m.stone,.04,4.8,.04);
+      section(m.plinth,.04,.36,.11);
+      section(m.trim,.36,.43,.15);
+      section(m.trim,2.53,2.67,.105);
+      section(m.lining,4.18,4.45,.23);
+    }
     for(let j=1;j<count;j++){
       const x=a+j*pitch;
-      w.box(m.trim,x-.12,x+.12,4.43,4.81,-17.24,-9.43);
+      w.box(m.lining,x-.12,x+.12,4.43,4.81,-17.24,-9.43);
+      w.box(m.trim,x-.17,x+.17,4.38,4.46,-16.94,-9.48);
+      for(const v of [9.61,16.47]){
+        w.box(m.lining,x-.21,x+.21,4.14,4.42,-v-.22,-v+.22);
+      }
     }
   }
   w.box(m.stone,a,b,5.18,6.06,-d-.62,-d);
@@ -1587,6 +1639,57 @@ function westEntry(batch,w,west,solid,slab) {
   }
 }
 
+// In the Hyatt view the long blue-grey roof light is narrower than
+// the opaque slopes below. Keep the end cuts on the two market gables
+// and let the clock shaft interrupt the west eave.
+function westHallRoof(batch,w,west,solid){
+  const sheet=solid('#978e82',.83),glass=west.wingGlass.clone();
+  sheet.map=new THREE.TextureLoader().load(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href);
+  sheet.map.wrapS=sheet.map.wrapT=THREE.RepeatWrapping;
+  sheet.map.colorSpace=THREE.SRGBColorSpace;
+  sheet.map.repeat.setScalar(.094);
+  sheet.userData.groundTiling=true;
+  glass.color.set('#607b85');
+  glass.emissive.set('#3c525e');
+  glass.emissiveIntensity=.45;
+  const half=100;
+  const pitch=2*half/130;
+  const at=(x,v,y)=>w.point(x,y,-v);
+  // Fold up at the glazing curb. The raised cap and end cheeks seal
+  // the existing 19.45 m ridge at the last pair of frames.
+  const profile=[[19,17.45],[23.76,18.915],[23.76,19.09],[25.4,19.61],
+    [25.6,19.61],[27.24,19.09],[27.24,18.915],[32,17.45],[32,14.78]];
+  const finishes=[sheet,west.sash,glass,west.trim,glass,west.sash,sheet,west.glass];
+  for(const [i,mat] of finishes.entries()){
+    const a=profile[i],b=profile[i+1];
+    batch.quad(mat,at(-half,...a),at(half,...a),at(half,...b),at(-half,...b));
+    if(i>=1 && i<=5)for(const x of [-half,half]){
+      batch.triangle(west.sash,at(x,...a),at(x,...b),at(x,25.5,19.44));
+    }
+  }
+  for(let i=0;i<=130;i++){
+    const x=-half+i*pitch;
+    for(const sign of [-1,1]){
+      const edge=25.5+sign*1.74,top=25.5+sign*.1;
+      const width=i%5===0 ? .057 : .026;
+      batch.quad(west.sash,at(x-width,edge,19.105),at(x+width,edge,19.105),
+        at(x+width,top,19.625),at(x-width,top,19.625));
+    }
+    if(Math.abs(x)<5.55)continue;
+    w.box(i%5===0 ? west.trim : west.sash,x-.055,x+.055,15.11,17.29,-19.18,-18.89);
+  }
+  for(const [a,b] of [[-half,-5.55],[5.55,half]]){
+    w.panel(west.wingGlass,a,b,15.04,17.37,-19.13);
+    w.box(west.reveal,a,b,17.26,17.46,-19.21,-18.62);
+    w.box(west.trim,a,b,17.46,17.55,-19.38,-18.55);
+    w.box(west.reveal,a,b,14.77,15.12,-19.15,-18.75);
+    w.box(west.sash,a,b,16.57,16.65,-19.15,-18.98);
+    // Shallow fall from the clerestory sill to the parapet gutter.
+    batch.quad(sheet,at(a,9.64,14.79),at(b,9.64,14.79),at(b,18.86,15.04),at(a,18.86,15.04));
+    for(const x of [a,b])batch.triangle(west.reveal,at(x,9.64,14.79),at(x,18.86,15.04),at(x,18.86,14.78));
+  }
+}
+
 export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,baysideGlass) {
   const m={stone:solid('#cbc8ba'),trim:solid('#dcd9cc'),reveal:solid('#a5a497'),shade:solid('#555951'),
     glass:solid('#687777',.35),sash:solid('#505952'),iron:solid('#414641'),dial:solid('#f0e6c9'),
@@ -1625,7 +1728,15 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   west.shop.emissive.set('#644327');
   west.shop.emissiveIntensity=.17;
   west.shop.reflectivity=.31;
-  const wings={...west,stone:wingStone(west.stone)};
+  const wings={...west,stone:wingStone(west.stone),bronze:solid('#473c34',.52),
+    counter:solid('#634a3d'),lining:solid('#d5cbbc')};
+  wings.lining.emissive.set('#998e81');
+  wings.lining.emissiveIntensity=.32;
+  wings.counter.map=new THREE.TextureLoader().load(new URL('./textures/ferry-seat-hardwood.webp',import.meta.url).href);
+  wings.counter.map.colorSpace=THREE.SRGBColorSpace;
+  wings.counter.map.wrapS=wings.counter.map.wrapT=THREE.RepeatWrapping;
+  wings.counter.map.repeat.set(.42,1.36);
+  wings.counter.userData={wallTiling:true,wallBasis:[cs,sn]};
   westWing(batch,w,wings,marketBounds[0],bays[0]);
   westWing(batch,w,wings,bays.at(-1),100.8);
   // Rear shell, raised centre roof and the long gabled skylight of the nave.
@@ -1649,7 +1760,13 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   const southPaving=arcadePaving(w,marketFloor,bays.at(-1));
   ground.floor(southPaving,rectangle(bays.at(-1),100.8,8.88,17.31),.047);
   for (const [left,right] of outsideOpenings(bays.at(-1),100.8,sidePassages.map(p=>p.west))) {
-    slab(m.reveal,left,right,9.55,17.31,4.78);
+    slab(wings.lining,left,right,9.55,17.31,4.78);
+    w.box(wings.lining,left,right,4.27,4.77,-10.12,-9.6);
+  }
+  for(const {west:[a,b]} of sidePassages){
+    const top=a<0 ? 4.61 : 4.78;
+    for(const x of [a,b])wallAt(x,9.55,17.3,portalHead,top,wings.lining);
+    w.box(wings.lining,a,b,portalHead,top,-9.68,-9.55);
   }
   buildSidePassages(parent,batch,ground,solid,wall,point,rectangle,baysideGlass,marketFloor);
   buildMarketplace(batch,ground,wall,solid,point,rectangle,parent,marketFloor);
@@ -1658,20 +1775,7 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   buildBaysideWalk(batch,ground,wall,solid,point,rectangle,parent,aggregate);
   slab(m.roof,-100.8,100.8,8.85,19,14.78);
   slab(m.roof,-100.8,100.8,32,56.2,14.78);
-  // The Hyatt view shows a low, dark glazed strip behind the light
-  // parapet. Recess the window bank below the folded roof edge.
-  for(const [v,h,d,k] of [[19,17.45,25.5,19.45],[25.5,19.45,32,17.45],[32,17.45,32,14.8]]) {
-    batch.quad(v===d?m.glass:m.roof,w.point(-100,h,-v),w.point(100,h,-v),w.point(100,k,-d),w.point(-100,k,-d));
-  }
-  w.panel(west.wingGlass,-100,100,15.04,17.37,-19.13);
-  w.box(west.reveal,-100,100,17.26,17.46,-19.21,-18.62);
-  w.box(west.trim,-100,100,17.46,17.55,-19.38,-18.55);
-  w.box(west.reveal,-100,100,14.77,15.12,-19.15,-18.75);
-  w.box(west.sash,-100,100,16.57,16.65,-19.15,-18.98);
-  for(let i=0;i<=130;i++){
-    const x=-100+i*200/130;
-    w.box(i%5===0?west.trim:west.sash,x-.055,x+.055,15.11,17.29,-19.18,-18.89);
-  }
+  westHallRoof(batch,w,west,solid);
   // The west wings and clock tower have separate lighting.
   const porticoFinish={...west,stone:porticoStone(west.stone)};
   // The 2026 Hyatt elevation puts the pedestal shoulders about
