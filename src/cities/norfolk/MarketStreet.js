@@ -41,12 +41,30 @@ function walk(landings, pts, width, start = 0, end = 0) {
     return Math.tan((Math.atan2(d - z, c - x) - Math.atan2(z - b, x - a)) / 2);
   });
   // A cut advances one run by exactly what it takes off the next.
-  runs.forEach(({ length, point }, i) => {
-    landings.push({ length, width, at(t, d) {
+  return runs.map(({ length, point }, i) => {
+    const run = { length, width, at(t, d) {
       const u = t / length;
       return point(t + d * (u * cuts[i + 1] - (1 - u) * cuts[i]), d);
-    } });
+    } };
+    landings.push(run);
+    return run;
   });
+}
+
+// Fit the end of a branch to both sides of a kink in the through walk.
+// A square cut either buries the border bricks or leaves a triangular gap.
+function meet(branch, before, after, side) {
+  const { at, length } = branch;
+  const [x, z] = before.at(before.length, side * before.width / 2);
+  const rays = [before.at(0, side * before.width / 2), after.at(after.length, side * after.width / 2)];
+  const [a, b] = at(length, 0), [u, v] = at(length, 1);
+  const normal = ([px, pz]) => (px - x) * (u - a) + (pz - z) * (v - b);
+  const ends = rays.sort((l, r) => normal(l) - normal(r));
+  branch.at = (s, d) => {
+    const edge = ends[d > 0 ? 1 : 0], k = d / normal(edge);
+    const [px, pz] = at(0, d), f = s / length;
+    return [px + (x + (edge[0] - x) * k - px) * f, pz + (z + (edge[1] - z) * k - pz) * f];
+  };
 }
 
 // Tangent returns around the lawns. The edging faces into the bed
@@ -163,36 +181,43 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
   // Fan a stone apron across the shop doors, with four openings
   // onto the long promenade. Return the inner border along the
   // diagonal wall to the arched entrance.
-  walk(landings, [[248.42, 339.1], [248.42, 365.92], [257.16, 375.08],
-    [257.72, 387.55], [266.24, 393.26], [266.24, 394.8]], 2.84);
+  walk(landings, [[248.42, 339.11], [248.42, 365.92], [257.16, 375.08],
+    [257.72, 387.55], [266.24, 393.26], [266.24, 394.8]], 2.84, 8.59 / 11.98);
   const shops = [342.1, 349.3, 357.56, 364.19];
   for (const z of shops) walk(landings, [[243.5, z], [247, z]], 3.16);
   walk(landings, [[264.15, 402.12], [264.15, 428.63]], 2.82);
-  // Align the side returns with the outer frame of the canopy apron.
-  landings.push({ length: 7.55, width: 7.32, files: 4, at: (t, d) => [261.92 + t, 398.46 - d] });
+  // Let the red brick run around the semicircular stone apron and
+  // up to the recessed entrance, between the two sidewalk returns.
   walk(landings, [[267.515, 402.12], [267.515, 410.21]], 3.91);
   walk(landings, [[271, 398.46], [271, 410.21]], 3.06);
-  walk(landings, [[265.56, 411.74], [275.92, 411.69]], 3.06);
+  walk(landings, [[265.56, 411.74], [275.92, 411.74]], 3.06);
 
   // Keep the wide central allée and diagonal paths open. Root the
   // shade trees inside the grass, clear of the forecourt crossings.
+  // Set the first lawn back from the diagonal so the curved edging
+  // and its brick soldier course stay outside both files of flags.
   const gardens = [
-    [[251.7, 345.1], [261.1, 351.34], [268.57, 358.2], [262, 365.63], [252.13, 365.63]],
+    [[251.7, 345.1], [261.1, 351.34], [268.12, 357.79], [261.42, 365.1], [252.13, 365.63]],
     [[272.7, 361.1], [289.4, 377.07], [285.12, 385.56], [278.45, 382.03], [266.47, 368.33]],
     [[261.4, 375.17], [263.61, 371.85], [274.17, 384.15], [268.16, 391.54], [261.4, 386.45]],
     [[278.24, 386.67], [282.64, 389.53], [276.98, 402.38], [274.44, 402.65], [274.44, 398.43]],
     [[267.11, 415.42], [273.53, 415.42], [268.03, 427.48], [267.11, 427.48]],
   ];
   for (const bed of gardens) lawn(bed, mass, borders, garden.turf);
-  walk(landings, [[252.07, 367.69], [261.02, 367.69], [270.92, 356.95]], 2.24, -8.74 / 9.16);
-  walk(landings, [[268.58, 394.8], [277.61, 384.05], [284.36, 387.51]], 2.24, -9.03 / 10.75);
-  // Return the diagonal across the brick terrace, between the
-  // corners of the two lawns, to the promenade at Cumberland.
-  walk(landings, [[262.53, 367.7], [277.36, 382.63]], 2.12);
+  const north = walk(landings, [[252.08, 367.69], [261.02, 367.69], [271.33, 356.7]], 2.24, -8.74 / 9.16);
+  const south = walk(landings, [[269.18, 394.8], [277.61, 384.05], [284.38, 387.53]], 2.24, -8.43 / 10.75);
   // A continuous outer promenade between the lawns and carriageway.
-  walk(landings, [[249.14, 338.1], [261.12, 346.69], [272.16, 355.78],
+  const promenade = walk(landings, [[249.14, 338.1], [261.12, 346.69], [272.16, 355.78],
     [289.26, 372.63], [290.72, 376.2], [289.08, 381.5], [285.49, 388.08],
     [278.23, 404.68], [276.88, 410.04]], 2.48);
+  meet(north[1], promenade[1], promenade[2], -1);
+  meet(south[1], promenade[5], promenade[6], -1);
+  // Project the first cut along the actual edge of the north walk.
+  const from = t => north[1].at(t, -north[1].width / 2);
+  const branch = from(1.7), elbow = south[0].at(south[0].length, south[0].width / 2);
+  const bearing = ([x, z]) => Math.atan2(z - branch[1], x - branch[0]);
+  const [link] = walk(landings, [branch, elbow], 2.12, 1 / Math.tan(bearing(elbow) - bearing(from(2.7))));
+  meet(link, south[0], south[1], 1);
   const shade = [[256, 353.8], [256, 361.4], [273.32, 368.22], [282.02, 376.82],
     [265.81, 380.41], [268.67, 386.2], [277.78, 394.18], [269.52, 419.08]];
   shade.forEach((at, i) => trees.push({ id: -69110 - i, at, size: 0.86 + 0.08 * (i % 3), clearance: 3.28 }));

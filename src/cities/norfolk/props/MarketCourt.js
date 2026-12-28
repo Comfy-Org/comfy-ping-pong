@@ -1,11 +1,11 @@
-import { IcosahedronGeometry, Shape, ShapeGeometry, Vector2 } from 'three';
+import { IcosahedronGeometry, PlaneGeometry, Shape, ShapeGeometry, Vector2 } from 'three';
 import { FRONTAGE, flagColors, planterFinish } from '../materials.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { Parts } from '../landmarks/parts.js';
 import { tinted, tuft } from './MonticelloPlanters.js';
 import { marketGardens } from './MarketGardens.js';
 
-const { bronze, cornice, lintel, precast, slate, silver, stone, tires } = FRONTAGE;
+const { bronze, cornice, lintel, precast, roofs, slate, silver, stone, tires } = FRONTAGE;
 
 // Keep the thin flush inlays in the same coloured batch as the
 // planting. The wall batch's polygon offset hides them at low angles.
@@ -20,19 +20,39 @@ function shopFan(pieces) {
   const at = (r, a) => [261.92 + r * Math.cos(a), 398.46 + r * Math.sin(a)];
   const half = Math.PI / 2;
   const arc = (r, a, b, n) => Array.from({ length: n + 1 }, (_, j) => at(r, a + (b - a) * j / n));
-  inset(pieces, arc(3.36, -half, half, 72), 0.004, slate);
-  for (const [inner, outer, count, tone] of [
-    [0.012, 0.77, 4, cornice], [0.79, 1.48, 8, precast], [1.5, 1.63, 8, bronze],
-    [1.65, 2.33, 12, precast], [2.35, 2.96, 16, cornice], [2.98, 3.34, 36, stone],
-  ]) {
-    const gap = 0.018 / (inner + outer);
+  inset(pieces, arc(3.59, -half, half, 96), 0.004, roofs[1]);
+  // Ease both circular edges and both radial cuts of each stone. The
+  // narrower clay joints keep a full soldier at each end of the arc.
+  const course = (inner, outer, count, tones) => {
+    const pitch = Math.PI / count, steps = Math.ceil(48 / count);
+    const gap = 0.012 / (inner + outer);
     for (let i = 0; i < count; i++) {
-      const a = i * Math.PI / count - half + gap, b = (i + 1) * Math.PI / count - half - gap;
-      const n = Math.ceil(36 / count);
-      const ring = [...arc(outer, a, b, n), ...arc(inner, b, a, n)];
-      inset(pieces, ring, 0.012, outer === 3.34 && i % 3 === 1 ? lintel : tone);
+      const a = i * pitch - half + gap, b = (i + 1) * pitch - half - gap;
+      const slab = new PlaneGeometry(1, 1, steps + 2, 3);
+      const pos = slab.attributes.position;
+      let k = 0;
+      for (const r of [outer, outer - 0.009, inner + 0.009, inner]) {
+        const bevel = Math.min(0.009 / r, pitch * 0.17);
+        for (let j = -1; j <= steps + 1; j++) {
+          const angle = j < 0 ? a : j > steps ? b : a + bevel + (b - a - 2 * bevel) * j / steps;
+          const [x, z] = at(r, angle);
+          const edge = r === inner || r === outer || j < 0 || j > steps;
+          pos.setXYZ(k++, x, edge ? 0.005 : 0.012, z);
+        }
+      }
+      const g = slab.toNonIndexed();
+      g.computeVertexNormals();
+      pieces.add(tinted(g, tones[i % tones.length]));
     }
-  }
+  };
+  const limestone = [cornice, roofs[2], cornice, precast];
+  course(0.018, 0.77, 4, limestone);
+  course(0.78, 1.5, 8, limestone);
+  course(1.51, 1.57, 8, [bronze]);
+  course(1.58, 2.33, 12, limestone);
+  course(2.34, 2.96, 16, limestone);
+  course(2.97, 3.34, 24, [precast, cornice, cornice]);
+  course(3.35, 3.585, 96, FRONTAGE.brick);
 
   // Twin ribbed scraper mats on the recessed sill, split at the
   // centre mullion. Leave the original door swing and jambs clear.
@@ -132,16 +152,34 @@ export function marketDetails(mass, shade, shops, garden) {
     }
   }
   for (const [a, b, radius] of [
-    [[260.48, 333.21], [263.14, 334.65], 0.57],
-    [[296.84, 364.04], [294.1, 361.46], 0.5],
+    [[260.82, 333.44], [263.14, 334.65], 0.52],
+    [[296.47, 363.72], [294.1, 361.46], 0.49],
     [[313.36, 376.71], [310.73, 376.12], 0.46],
   ]) {
     const { length, point } = edgeFrame(a, b);
-    const end = (t, sign) => Array.from({ length: 9 }, (_, i) => {
-      const angle = i * Math.PI / 8;
-      return point(t + sign * radius * Math.sin(angle), sign * radius * Math.cos(angle));
-    });
-    inset(pieces, [...end(length, 1), ...end(0, -1)], 0.025, bronze);
+    // Turn the brick edging with the bed, dividing the two tangents
+    // independently from the fans. Stay behind the existing curb course.
+    const axis = [];
+    const count = Math.round(length / 0.226);
+    for (const sign of [1, -1]) {
+      const t = sign > 0 ? length : 0;
+      for (let i = 0; i < 9; i++) {
+        const angle = i * Math.PI / 8;
+        axis.push(r => point(t + sign * r * Math.sin(angle), sign * r * Math.cos(angle)));
+      }
+      for (let i = 1; i < count; i++) axis.push(r => point(t - sign * i * length / count, -sign * r));
+    }
+    inset(pieces, axis.map(at => at(radius)), 0.025, bronze);
+    for (let i = 0; i < axis.length; i++) {
+      const a = axis[i], b = axis[(i + 1) % axis.length];
+      const across = (r, t) => {
+        const [x, z] = a(r), [u, v] = b(r);
+        return [x + (u - x) * t, z + (v - z) * t];
+      };
+      const outline = d => [across(radius - 0.087 + d, 0.024 + d), across(radius - d, 0.024 + d),
+        across(radius - d, 0.976 - d), across(radius - 0.087 + d, 0.976 - d)];
+      mass.loft(outline(0), outline(0.009), 0.024, 0.042, FRONTAGE.brick[i % 3], { cap: true });
+    }
     for (let j = 0; j <= 6; j++) {
       const t = j * length / 6;
       clump(point(t), j + length, 0.31, null);
