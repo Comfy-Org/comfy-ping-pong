@@ -109,7 +109,7 @@ const loading = new Map([
   [407403164, [1, 2]], [407401767, [2]], [407403049, [2, 3]],
 ]);
 
-const glazedWorkshops = new Set([407401734, 407402639]);
+const glazedWorkshops = new Set([407401734, 407401767, 407402639]);
 const shopCount = width => Math.max(1, Math.round(width / 4.7));
 
 // Paving uses the same centre bay, including the cut return at Salter.
@@ -138,7 +138,7 @@ function storefront(mass, glass, f, top, id, main) {
     const panes = Math.max(2, Math.round((r - l) / 1.26));
     if (southBay(f, x, pitch / 2)) {
       display(mass, f, id, l, r, high, frame, panes, entry);
-      if ([407403049, 407403058, 407402639, 407401841].includes(id)) {
+      if ((id === 407401767 && !entry) || [407403049, 407403058, 407402639, 407401841].includes(id)) {
         shopJoinery(mass, f, l, r, high, frame, panes, entry);
       }
       if ([407401734, 407402631, 407402634, 407402789, 407401767, 407402639, 407401841].includes(id)) {

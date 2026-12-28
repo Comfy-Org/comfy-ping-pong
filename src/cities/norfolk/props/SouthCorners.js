@@ -20,7 +20,7 @@ export function southCorners(plan, { trees, grass, brick, roads, path, pave, cur
   // different bearings. Start each apron at its actual doorway.
   const entries = [
     [407401734, 5.9], [407402631, 1.76], [407402634, 9.8], [407402789, 4.7],
-    [407401767, 13.5], [407403058, 6.4], [407402639, 4.44], [407403049, 7.4],
+    [407403058, 6.4], [407402639, 4.44], [407403049, 7.4],
     [407247287, 5.6], [407246516, 3.6],
   ];
   for (const [id, depth] of entries) {

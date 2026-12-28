@@ -174,7 +174,9 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   apron(47972534, road(47972534), 5.3);
   apron(690905438, [[-290, -504.7], ...road(1064295009).slice(1), ...road(690905438).slice(1)], 4.3);
   pave([[-309.05, -482.13], [-303.36, -487.42]], 1.78);
-  pave([[-298.73, -491.22], [-290.08, -497.02], [-280.7, -499.8], [-263.4, -502.4], [-249.1, -505.84], [-231.7, -510.62], split[8], [-207.22, -492.28]]);
+  const shopWalk = [[-263.4, -502.4], [-249.1, -505.84]];
+  pave([[-298.73, -491.22], [-290.08, -497.02], [-280.7, -499.8], ...shopWalk,
+    [-231.7, -510.62], split[8], [-207.22, -492.28]]);
   pave([[-282.6, -538.15], [-292.67, -529.65]]);
   pave([[-297.45, -525.42], loop[2]]);
   // Follow the loop behind the slip lane. Keep the tip of the
@@ -256,7 +258,7 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   grass.shape([[143, -394], [146, -435], [169, -458], [217, -460], [227, -405]]);
   brick.shape([[140, -393], [146, -389], [220, -401], [224, -416], [156, -407]]);
   southCorners(plan, { trees, grass, brick, roads, path, pave, curb, drive });
-  southCourts(plan, { mass, shrubs, shadows, pave, brick, grass });
+  southCourts(plan, { mass, shrubs, shadows, pave, brick, grass, borders, landings, shopWalk });
   const refugePlates = salterWalk(roads, path, {
     downtown, grass, brick, borders, landings, clay, crossingBed, drains, shadows,
   }, mass);

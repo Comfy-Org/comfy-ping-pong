@@ -48,6 +48,25 @@ function gable(mass, ring, base, rise, tone) {
   }
 }
 
+// Two banks of pitched lights over the deep boulevard shop. Keep
+// the flashing inside the upper parapet, with a clear strip between
+// the banks. Each glazing bar folds over both slopes of the ridge.
+function workshopRoof(mass, { length, rect, band }, y) {
+  for (const x of [length * 0.29, length * 0.71]) {
+    const strip = (r, a, b) => rect(x - r, x + r, -a, -b);
+    band(x - 1.55, x + 1.55, y, y + 0.26, -3.44, slate, -17.56);
+    band(x - 1.62, x + 1.62, y + 0.26, y + 0.34, -3.36, cornice, -17.64);
+    mass.loft(strip(1.48, 3.5, 17.5), strip(0.09, 3.5, 17.5),
+      y + 0.34, y + 1.08, FRONTAGE.windows[2], { cap: true });
+    for (let i = 0; i <= 8; i++) {
+      const d = 3.5 + 1.75 * i;
+      const rib = r => strip(r, d - 0.047, d + 0.047);
+      mass.loft(rib(1.55), rib(0.12), y + 0.34, y + 1.12, slate, { cap: true });
+    }
+    band(x - 0.156, x + 0.156, y + 1.08, y + 1.18, -3.4, slate, -17.6);
+  }
+}
+
 export function southEdge(mass, bricks, decks, b, glass, shingles) {
   const { id, ring } = b;
   const row = southRows.has(id);
@@ -92,7 +111,10 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
       step(bay(11, 21.1, 28.5, 0.5, 15.7), 7.44, precast);
       break;
     case 407402789: step(bay(6, 0.4, 18.8, 0.6, 8.6), 8.2, red); break;
-    case 407401767: step(bay(7, 1.2, 16.4, 0.8, 19.6), 8.48, buff); break;
+    case 407401767:
+      step(bay(7, 1.2, 16.4, 0.8, 19.6), 8.48, buff);
+      workshopRoof(mass, face(mass, ring[5], ring[6]), 8.48);
+      break;
     case 407402639: step(bay(3, 1.4, 14.7, 1.2, 8.3), 9.46, brown); break;
     case 407403049: gable(mass, rowPlan(ring), top, 1.21, brown); break;
     case 407247287: gable(mass, rowPlan(ring), top, 1.92, clay); break;

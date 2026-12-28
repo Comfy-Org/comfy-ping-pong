@@ -1,6 +1,8 @@
 import { IcosahedronGeometry } from 'three';
 import { FRONTAGE as t, flagColors, leafTints } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
+import { banks } from './WalkRuns.js';
+import { shopEntry } from '../landmarks/SouthFronts.js';
 import { face } from '../landmarks/StreetFront.js';
 import { bar } from '../landmarks/NorthTrim.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
@@ -54,9 +56,61 @@ function cycleLoops(mass, f) {
   }
 }
 
+// The boulevard angles away from the workshop. Square the first
+// flags to the doors, then splay the last course to the sidewalk.
+function shopCourt(shop, { mass, brick, grass, borders, landings, shopWalk }, planter, hedge) {
+  const { point, x, end } = shopEntry(shop);
+  const walk = edgeFrame(...shopWalk);
+  const [a, b] = walk.point(0, -1.2), [c, e] = walk.point(walk.length, -1.2);
+  const approach = (t, d) => point(x - d, t);
+  const [p, q] = approach(0, 0), [u, v] = approach(1, 0);
+  const span = (u - p) * (e - b) - (v - q) * (c - a);
+  const reach = ((a - p) * (e - b) - (b - q) * (c - a)) / span;
+  const skew = -((v - q) * (e - b) + (u - p) * (c - a)) / span;
+  const pad = 2.86, length = reach - pad;
+  landings.push({ at: approach, width: 3.86, length: pad, files: 3 });
+  landings.push({ at: (t, d) => approach(pad + t + d * skew * t / length, d), length, width: 2.46 });
+
+  // Wrap the display corner in brick. Keep a clear strip along the
+  // glazing and set the low planters and cycle stand on its outer edge.
+  const front = face(mass, shop.ring[5], shop.ring[6]);
+  brick.shape([point(-0.76, -2.72), shop.ring[4], point(0), point(end), shop.ring[7],
+    point(end + 3.1, -20.62), point(end + 3.1, 3.71), point(end + 2.12, 4.69),
+    point(-0.76, 4.69)]);
+  brick.shape([point(x - 1.62, 4.69), point(x + 1.62, 4.69),
+    point(x + 1.62, reach - 1.62 * skew), point(x - 1.62, reach + 1.62 * skew)]);
+  planter(front, 0.46, 4.31, 3.8);
+  planter(front, 13.96, 16.9, 3.8);
+  cycleLoops(mass, face(mass, point(4.77, 3.08), point(8.12, 3.08)));
+
+  // Drop the end stones before the sidewalk. The clipped return on
+  // the wider lawn leaves the corner by the service doors open.
+  const left = [point(-0.76, 4.69), point(-4.47, 8.4), point(-4.47, 18.52)];
+  const right = [point(end + 3.1, 3.71), point(end + 3.1, 9.76)];
+  grass.shape([...left, point(x - 1.62, 12.96), point(x - 1.62, 4.69)]);
+  grass.shape([...right, point(x + 1.62, 12.02), point(x + 1.62, 4.69), point(end + 2.12, 4.69)]);
+  banks(mass, borders, left, 0, [-1]);
+  banks(mass, borders, right, 0, [1]);
+  hedge(point(-3.34, 9.04), point(-3.34, 13.76), 0.33);
+  hedge(point(end + 1.98, 5.64), point(end + 1.98, 8.72), 0.33);
+
+  // The opposite return has paired rolling doors. Score the concrete
+  // between the projecting wings and drain the low edge into a grate.
+  const yard = face(mass, shop.ring[2], shop.ring[3]);
+  const centre = yard.length / 2, half = centre - 0.18;
+  landings.push({ at: (t, d) => yard.point(centre - d, t), length: 5.45, width: half * 2, files: 8 });
+  yard.band(0.18, yard.length - 0.18, 0, 0.017, 5.72, t.slate, 5.45);
+  const n = Math.round(half * 2 / 0.13);
+  for (let i = 0; i < n; i++) {
+    const u = 0.18 + (i + 0.5) * half * 2 / n;
+    yard.band(u - 0.026, u + 0.026, 0.017, 0.026, 5.68, t.silver, 5.49);
+  }
+}
+
 // Use the planting and shadow batches already shared by the street.
 // Keep the low beds against walls or in the wide parts of the islands.
-export function southCourts(plan, { mass, shrubs, shadows, pave, brick, grass }) {
+export function southCourts(plan, surfaces) {
+  const { mass, shrubs, shadows, pave, brick, grass } = surfaces;
   const frame = (id, i) => {
     const r = plan.buildings.find(b => b.id === id).ring;
     return face(mass, r[i], r[(i + 1) % r.length]);
@@ -77,6 +131,8 @@ export function southCourts(plan, { mass, shrubs, shadows, pave, brick, grass })
     f.band(l + 0.1, r - 0.1, 0.404, 0.43, d + 0.58, t.bronze, d - 0.58);
     hedge(f.point(l + 0.56, d), f.point(r - 0.56, d), 0.4, 0.43);
   };
+
+  shopCourt(plan.buildings.find(b => b.id === 407401767), surfaces, planter, hedge);
 
   // Duke Grace has an offset door at the back of the notch. The court
   // narrows on the right. Leave the whole right side for the approach.
