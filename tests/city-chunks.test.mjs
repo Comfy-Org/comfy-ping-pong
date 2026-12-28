@@ -1160,7 +1160,7 @@ test('camera and sun test a final instance or run once and retain it in the batc
   }
 });
 
-test('camera turns reuse fixed shadow masks for instance blocks and runs', () => {
+test('instance blocks and runs reuse the fixed frustum when only the camera or light moves', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);
   const posts = new InstancedMesh(new BoxGeometry(), undefined, 128);
@@ -1169,6 +1169,7 @@ test('camera turns reuse fixed shadow masks for instance blocks and runs', () =>
   xs.forEach((x, i) => posts.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, 0)));
   chunks.addStatic('posts', posts, { cullInstances: 'perPass' });
   const stop = chunks.watch(scene, camera, light);
+  const cameraChecks = countCameraPlanes(chunks);
   let checks = 0;
   for (const plane of light.shadow.getFrustum().planes) {
     const distance = plane.distanceToPoint.bind(plane);
@@ -1185,15 +1186,25 @@ test('camera turns reuse fixed shadow masks for instance blocks and runs', () =>
     posts.onBeforeRender(null, scene, camera);
     assert.deepEqual(positions(), visible);
     posts.onAfterRender(null, scene, camera);
-    assert.deepEqual(positions(), [...visible, ...xs.filter(p => p === sunX)]);
+    const casters = light.castShadow ? xs.filter(p => p === sunX) : [];
+    assert.deepEqual(positions(), [...visible, ...casters]);
     return checks;
   };
   assert.ok(draw(0, 20) > 0);
   assert.equal(draw(1, 20), 0);
   assert.ok(draw(40, 20) > 0, 'previously camera-contained runs still need a light test');
   assert.equal(draw(41, 20), 0);
+  const before = cameraChecks();
   assert.ok(draw(41, 0) > 0, 'a moved light must replace both hits and misses');
+  assert.equal(cameraChecks(), before, 'a light move reuses the camera masks');
   assert.equal(draw(40, 0), 0);
+  light.castShadow = false;
+  draw(0, 20);
+  light.castShadow = true;
+  draw(0, 20);
+  const restored = cameraChecks();
+  draw(0, 40);
+  assert.equal(cameraChecks(), restored, 'use the camera pose reached while shadows were off');
   stop();
 });
 
