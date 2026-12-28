@@ -607,153 +607,67 @@ export function domeSkin() {
   if (!shell) {
     shell = canvasMap(3072, 1024, (g, w, h) => {
       const finish = g.createLinearGradient(0, 0, 0, h);
-      finish.addColorStop(0, '#c6b5a4');
-      finish.addColorStop(0.06, '#d2c0ac');
-      finish.addColorStop(0.57, '#bdaa96');
-      finish.addColorStop(0.96, '#b6a290');
-      finish.addColorStop(1, '#998776');
+      finish.addColorStop(0, '#e0cbbb');
+      finish.addColorStop(0.21, '#dac4b2');
+      finish.addColorStop(0.78, '#d7bfad');
+      finish.addColorStop(1, '#cfb6a3');
       g.fillStyle = finish;
       g.fillRect(0, 0, w, h);
-      // Broad fields of coating run up the slope between the forks.
-      // Stagger the ends of successive lifts and feather the overlap
-      // so the shell reads as one surface even in grazing light.
-      for (let row = 0; row < 8; row++) {
-        const sectors = 12 + row * 6;
-        const pitch = w / sectors;
-        for (let j = -1; j <= sectors; j++) {
-          const i = (j + sectors) % sectors;
-          const phase = i * 31.07 + row * 11.26;
-          const u = (j + 0.5 + 0.29 * Math.sin(row * 3.7)) * pitch;
-          const y = h * (row + 0.5 + 0.15 * Math.cos(phase)) / 8;
-          const level = Math.sin(phase * 4.16) * Math.cos(i * 0.43 + row);
-          const tint = level < 0 ? '#65594f' : '#fff3df';
-          g.save();
-          g.translate(u, y);
-          g.scale(pitch * 0.86, h * 0.114);
-          const coat = g.createRadialGradient(0, 0, 0.26, 0, 0, 1);
-          coat.addColorStop(0, tint);
-          coat.addColorStop(1, tint + '00');
-          g.globalAlpha = 0.095 * Math.abs(level);
-          g.fillStyle = coat;
-          g.fillRect(-1, -1, 2, 2);
-          g.restore();
-        }
-      }
-      // Broken, overlapping swaths of foam, most visible around the
-      // crown. Follow the local circumference so the patches keep
-      // their scale as the radius falls. Blend across the UV seam.
-      for (let row = 0; row < 32; row++) {
-        const v = (row + 0.5) / 32;
-        const count = Math.round(95 * Math.sin(0.068 + 0.594 * v));
-        const pitch = w / count;
-        for (let j = -1; j <= count; j++) {
-          const i = (j + count) % count;
-          const phase = i * 3.76 + row * 5.83;
-          const x = (j + 0.5 + 0.37 * Math.sin(row * 6.7)) * pitch;
-          const y = v * h + 13 * Math.cos(phase);
-          const level = Math.sin(phase * 2.38) * Math.cos(phase + row);
-          const tint = level > 0 ? '#fff2db' : '#695b51';
-          g.save();
-          g.translate(x, y);
-          g.scale(pitch * (0.63 + 0.26 * Math.sin(phase)), 17 + 6 * Math.cos(phase));
-          const coat = g.createRadialGradient(0, 0, 0.48, 0, 0, 1);
-          coat.addColorStop(0, tint);
-          coat.addColorStop(1, tint + '00');
-          g.globalAlpha = Math.abs(level) * (level < 0 ? 0.062 : 0.09 + 0.13 * Math.exp(-9 * v));
-          g.fillStyle = coat;
-          g.fillRect(-1, -1, 2, 2);
-          g.restore();
-        }
-      }
-      // Near the vent, neighbouring spray passes overlap in broad
-      // pale arcs. Unroll the shell into courses of roughly constant
-      // width in world space. Carry partial arcs across the UV seam.
-      for (let row = 0; row < 16; row++) {
-        const count = 12 + 6 * row, pitch = w / count;
-        const y = row * 60, offset = 0.5 + 0.36 * Math.sin(4.6 * row);
-        for (let j = -3; j < count; j++) {
-          const phase = (j + count) % count * 13.57 + row * 5.41;
-          const light = Math.sin(phase) * Math.cos(phase * 7.43);
-          if (Math.abs(light) < 0.37) continue;
-          const x = (j + offset) * pitch;
-          const start = y + 23 * Math.cos(phase);
-          const length = 35 + 19 * Math.sin(phase * 0.73);
-          const tint = light > 0 ? '#fff3df' : '#65594f';
-          const pass = g.createLinearGradient(x, start, x, start + length);
-          pass.addColorStop(0, tint + '00');
-          pass.addColorStop(0.09, tint);
-          pass.addColorStop(0.88, tint);
-          pass.addColorStop(1, tint + '00');
-          g.fillStyle = pass;
-          g.globalAlpha = (light > 0 ? 0.46 : 0.17) * Math.abs(light) * (1 - row / 18);
-          g.fillRect(x, start, pitch * (1.53 + 0.68 * Math.cos(phase)), length);
-        }
-      }
-      // Narrower roller passes run down the pitch between successive
-      // bearings. Vary their ends, wrapping the last pass to the first
-      // longitude to avoid a seam on the plaza side.
-      const pitch = w / 96;
-      for (let j = -1; j < 96; j++) {
-        const i = (j + 96) % 96;
-        const x = (j + 0.5) * pitch;
-        const light = Math.cos(i * 2.47) * Math.sin(i * 0.84);
-        const tint = light > 0 ? '#fff3df' : '#65594f';
-        const pass = g.createLinearGradient(x, 0, x + pitch, 0);
-        pass.addColorStop(0, tint + '00');
-        pass.addColorStop(0.13, tint);
-        pass.addColorStop(0.94, tint);
-        pass.addColorStop(1, tint + '00');
-        g.fillStyle = pass;
-        g.globalAlpha = 0.052 * Math.abs(light);
-        const start = h * (0.22 + 0.16 * Math.cos(i * 1.8));
-        g.fillRect(x, start, pitch, h - start - 24);
-      }
-      // Shallow concentric lifts show in raking light. Vary the gap
-      // between sweeps, and fade the lap at the end of each spray run.
-      // Shorter courses near the vent need fewer runs around the ring.
-      for (let y = 0; y < h; ) {
-        const height = 11 + 4 * Math.cos(0.34 * y);
-        const sectors = Math.round(16 + 110 * y / h);
-        const pitch = w / sectors;
-        const offset = 0.5 + 0.45 * Math.cos(y);
-        for (let j = -1; j < sectors; j++) {
-          const i = (j + sectors) % sectors;
-          const phase = i * 17.74 + y * 2.31;
-          const x = (j + offset) * pitch;
-          const value = Math.sin(phase) * Math.cos(phase * 0.41);
-          const swath = g.createLinearGradient(x, 0, x + pitch, 0);
-          const tint = value > 0 ? '#fff3df' : '#65594f';
-          swath.addColorStop(0, tint + '00');
-          swath.addColorStop(0.08, tint);
-          swath.addColorStop(0.87, tint);
-          swath.addColorStop(1, tint + '00');
-          g.fillStyle = swath;
-          g.globalAlpha = (0.15 - 0.068 * y / h) * Math.abs(value);
-          const drift = 3 * Math.sin(phase * 0.72);
-          g.fillRect(x, y - 2 + drift, pitch, height + 4 - drift);
-        }
-        y += height;
-      }
-      // Follow the circumference with uneven overlaps in the roof
-      // coating. Close each pass at its starting height across the
-      // longitude seam and let it fade into the next one.
-      for (let y = 9; y < h; y += 8 + 2 * Math.sin(y)) {
-        const strength = (0.053 + 0.092 * y / h) * (0.79 + 0.21 * Math.sin(y * 2.3));
-        for (const side of [-1, 1]) {
-          g.beginPath();
-          for (let j = 0; j <= 192; j++) {
-            const a = j * Math.PI / 96;
-            const drift = 2.4 * Math.sin(5 * a + y * 0.015) + 1.2 * Math.sin(19 * a + y);
-            g.lineTo(w * j / 192, y + drift + side * 1.21);
+
+      // Broad overlapping arcs of coating. A row spans an equal
+      // distance down the spherical slope. Reduce the number of
+      // passes near the vent to keep their physical lengths similar.
+      const courses = (rows, runs, strength) => {
+        const height = h / rows;
+        for (let row = 0; row <= rows; row++) {
+          const v = row / rows;
+          const count = Math.round(runs * Math.sin(0.053 + 0.524 * v));
+          const pitch = w / count;
+          for (let j = -1; j <= count; j++) {
+            // Repeat the two seam neighbours, including their offsets.
+            const phase = (j + count) % count * 13.57 + row * 5.41;
+            const level = Math.sin(phase) * Math.cos(phase * 7.43);
+            const x = (j + 0.5 + 0.34 * Math.sin(row * 4.6)) * pitch;
+            const y = v * h + height * 0.28 * Math.cos(phase);
+            const tint = level > 0 ? '#fff3df' : '#80695b';
+            g.save();
+            g.translate(x, y);
+            g.scale(pitch * (0.83 + 0.21 * Math.sin(phase)), height * 0.82);
+            const coat = g.createRadialGradient(0, 0, 0.52, 0, 0, 1);
+            coat.addColorStop(0, tint);
+            coat.addColorStop(1, tint + '00');
+            g.globalAlpha = strength * Math.abs(level);
+            g.fillStyle = coat;
+            g.fillRect(-1, -1, 2, 2);
+            g.restore();
           }
-          g.globalAlpha = strength;
-          g.strokeStyle = side > 0 ? '#ffefd5' : '#634c3e';
-          g.lineWidth = side > 0 ? 1.9 : 2.8;
-          g.stroke();
+        }
+      };
+      courses(9, 62, 0.087);
+      courses(36, 136, 0.064);
+
+      // Short, paler overlaps around the crown, feathered across
+      // the fall. Avoid continuous stripes around the whole roof.
+      for (let row = 1; row < 14; row++) {
+        const runs = 9 + row * 2, pitch = w / runs;
+        for (let j = -1; j < runs; j++) {
+          const phase = (j + runs) % runs * 3.76 + row * 5.83;
+          if (Math.sin(phase) < 0.54) continue;
+          const x = (j + 0.46 + 0.37 * Math.cos(row)) * pitch;
+          const y = row * 32 + 16 * Math.sin(phase * 0.72);
+          const depth = 23 + 13 * Math.cos(phase);
+          const pass = g.createLinearGradient(x, y, x, y + depth);
+          pass.addColorStop(0, '#fff3df00');
+          pass.addColorStop(0.16, '#fff3df');
+          pass.addColorStop(0.82, '#fff3df');
+          pass.addColorStop(1, '#fff3df00');
+          g.globalAlpha = 0.26 * (1 - row / 14);
+          g.fillStyle = pass;
+          g.fillRect(x, y, pitch * 0.93, depth);
         }
       }
       g.globalAlpha = 1;
-      grain(g, w, h, 21);
+      grain(g, w, h, 14);
     });
     shell.wrapS = THREE.RepeatWrapping;
     shell.anisotropy = 8;
