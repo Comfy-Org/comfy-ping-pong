@@ -1,11 +1,14 @@
+import { IcosahedronGeometry } from 'three';
 import { edgeFrame } from '../landmarks/Frontage.js';
-import { centerBays, schoolBays } from '../landmarks/YoungSchool.js';
+import { centerBays, schoolBays, schoolEntry } from '../landmarks/YoungSchool.js';
+import { FRONTAGE } from '../materials.js';
+import { STREET } from '../landmarks/Podium.js';
 import { paintLadder } from './SaintPaulsCrossings.js';
 import { panels, banks } from './WalkRuns.js';
 
 // The school, its drop-off loop and the surrounding rows all have
 // different bearings. Follow the surveyed paths to their shared ends.
-export function youngWalks(plan, avenues, mass, turf) {
+export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
   const { downtown, borders, grass, brick, walks, trees, landings, crossingBed } = avenues;
   const roads = new Map(plan.roads.map(r => [r.id, r]));
   const paths = new Map(plan.paths.map(p => [p.id, p.pts]));
@@ -56,10 +59,9 @@ export function youngWalks(plan, avenues, mass, turf) {
   // doors is measured in the wall frame, including the side entrances.
   const school = plan.buildings.find(b => b.id === 407246844).ring;
   const center = plan.buildings.find(b => b.id === 407246854).ring;
-  const entry = edgeFrame(school[30], school[31]);
   const hall = edgeFrame(center[16], center[17]);
   const side = edgeFrame(center[14], center[15]);
-  step(entry, entry.length / 2, 5.63, 8.2);
+  schoolCourt(school, path(1304466642), roads.get(407836648), avenues, mass, shrubs, shadows);
   step(hall, hall.length / 5, 4.81, 6.2);
   step(side, 1.5 * side.length / centerBays(side.length), 4.26, 3.2);
   const exit = (i, d, width) => {
@@ -113,6 +115,101 @@ export function youngWalks(plan, avenues, mass, turf) {
   grove(20588152, 0.91, [[100.5, -367.6], [113.3, -307.9], [141, -345], [144, -329], [147.3, -306.6],
     [152, -288], [142, -278], [165, -275], [192, -279.7], [211.2, -272.8], [207.8, -251.3],
     [234, -257], [259, -270], [288, -292.5], [315, -300], [337.1, -305.5], [365, -314]]);
+}
+
+// The inner bank of the drop-off follows the rounded school drive.
+// Sample the same six chords at each bend, omitting the flared mouths.
+function schoolBank({ pts, width }) {
+  const arc = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    for (let j = 0; j <= 6; j++) {
+      const t = j / 6;
+      arc.push(pts[i].map((c, k) => c + 0.36 * ((1 - t) ** 2 * (pts[i - 1][k] - c) +
+        t ** 2 * (pts[i + 1][k] - c))));
+    }
+  }
+  arc.push(pts.at(-1));
+  return arc.slice(1, -1).map(([x, z], i) => {
+    const [a, b] = arc[i], [u, v] = arc[i + 2];
+    const k = (width / 2 + 0.42) / Math.hypot(u - a, v - b);
+    return [x + k * (v - b), z - k * (u - a)];
+  });
+}
+
+function schoolCourt(school, drop, drive, { landings, walks }, mass, shrubs, shadows) {
+  const { point, length } = edgeFrame(school[30], school[31]);
+  const { center, width } = schoolEntry;
+  const [x, z] = point(0), [u, v] = point(1);
+  // Express the sidewalk and curb as depths from the same brick wall.
+  const project = ([a, b]) => [(a - x) * (u - x) + (b - z) * (v - z),
+    (a - x) * (v - z) - (b - z) * (u - x)];
+  const walk = drop.map(project).reverse();
+  const bank = schoolBank(drive).map(project).reverse();
+  const depth = (line, t, inset = 0) => {
+    const i = line.findIndex(([a]) => a >= t);
+    const [a, b] = line[i - 1], [c, d] = line[i];
+    const slope = (d - b) / (c - a);
+    return b + slope * (t - a) + inset * Math.hypot(1, slope);
+  };
+
+  // Butt the wide entrance flags to the inner brick course. A narrower
+  // path follows the planting strip back to the classroom return.
+  const run = depth(walk, center, -1.2) - 0.12;
+  landings.push({ length: run, width, files: 5, at(t, side) {
+    const a = center - side;
+    return point(a, 0.12 + (depth(walk, a, -1.2) - 0.12) * t / run);
+  } });
+  const start = center + width / 2;
+  const sideWall = edgeFrame(school[32], school[33]);
+  const [gate, sill] = project(sideWall.point(schoolEntry.sideDoor, 0.1));
+  const halfPath = 1.09, end = gate - halfPath;
+  landings.push({ length: end - start, width: 1.94, at: (t, side) => point(start + t, 2.67 + side) });
+  const branch = depth(walk, gate, -1.2) - sill;
+  landings.push({ length: branch, width: 2 * halfPath, at(t, side) {
+    const a = gate + side, b = depth(walk, a, -1.2);
+    const [, toe] = project(sideWall.point(schoolEntry.sideDoor + side, 0.1));
+    return point(a, b + (toe - b) * t / branch);
+  } });
+  const bed = [point(start, 1.54), point(length, 1.54), point(length, 0), point(start, 0)];
+  mass.block(bed, { top: 0.026, tone: FRONTAGE.bronze, edges: false });
+  for (let i = 0; i < 19; i++) {
+    const t = start + 0.4 + i * (length - start - 0.8) / 18;
+    const [a, b] = point(t, 0.77 + 0.12 * Math.sin(i * 2.7));
+    const h = 0.21 + 0.054 * Math.sin(i * 1.76);
+    shrubs.add(new IcosahedronGeometry(1, 1).scale(0.49, h, 0.47), a, STREET + h * 0.58, b, i);
+    shadows.disc(a, STREET, b, 0.37, 0.49, 0.55);
+  }
+
+  // The painted curb drops to grade in front of the doors. Fit the
+  // approach across the verge without painting over the through walk.
+  const half = 1.47;
+  const lip = t => depth(bank, t);
+  const back = t => depth(walk, t, 1.2);
+  const reach = lip(center) - back(center);
+  const ramp = (t, side) => {
+    const a = center - side;
+    return point(a, back(a) + t / reach * (lip(a) - back(a)));
+  };
+  walks.shape([ramp(0, half), ramp(reach, half), ramp(reach, -half), ramp(0, -half)]);
+  landings.push({ length: reach, width: 2 * half, at: ramp });
+  const cuts = [...bank.map(([t]) => t), center - half, center + half].sort((a, b) => a - b);
+  for (let i = 1; i < cuts.length; i++) {
+    const l = cuts[i - 1], r = cuts[i];
+    if (r - l < 0.05 || Math.abs((l + r) / 2 - center) < half) continue;
+    const dropLeft = i === 1 || l === center + half;
+    const dropRight = i === cuts.length - 1 || r === center - half;
+    const n = Math.ceil((r - l) / 1.78);
+    for (let j = 0; j < n; j++) {
+      const section = (rise, inset) => {
+        const a = l + (r - l) / n * (j + (dropLeft && !j ? rise * 0.44 : 0)) + 0.006;
+        const b = l + (r - l) / n * (j + 1 - (dropRight && j === n - 1 ? rise * 0.44 : 0)) - 0.006;
+        return [point(a, lip(a) - inset), point(b, lip(b) - inset),
+          point(b, lip(b) - 0.31 + inset), point(a, lip(a) - 0.31 + inset)];
+      };
+      mass.loft(section(0, 0), section(0.76, 0), 0, 0.079, FRONTAGE.cornice);
+      mass.loft(section(0.76, 0), section(1, 0.022), 0.079, 0.11, FRONTAGE.theatreBlock, { cap: true });
+    }
+  }
 }
 
 function olneyCourts(buildings, roads, path, avenues, mass, turf, pave) {
