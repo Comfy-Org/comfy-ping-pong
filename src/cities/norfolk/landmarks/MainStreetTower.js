@@ -1,61 +1,137 @@
+import { plan } from '../plan.js';
+import { edgeFrame } from './Frontage.js';
 import { FRONTAGE as t } from '../materials.js';
 import { around, brickFace, face, lights } from './StreetFront.js';
 import { doors } from './NorthTrim.js';
 import { roofSheets } from './parts.js';
 
-// Keep the three projecting glass bays at Atlantic. The middle bay
-// continues above the shoulders, with a dark return on either side.
+// Set the paired doors and the fan of stone flags from the same survey
+// line. Both ends of the entrance turn out to the two granite piers.
+export function towerEntry(ring) {
+  const { length, point } = edgeFrame(ring[2], ring[3]);
+  const at = (d, depth) => point(length / 2 + d, depth);
+  return [at(-3.73, -1.35), at(-2.79, -3.12), at(2.79, -3.12), at(3.73, -1.35)];
+}
+
+// The mapped footway joins a vertex of the garage to one on Atlantic.
+// Span the street in one piece above the drive, with a deep steel
+// floor beam and two glazed sides under the folded metal coping.
+function atlanticBridge(mass, glass) {
+  const { pts: [garage, tower], width } = plan.paths.find(p => p.id === 408470350);
+  const { length, rect } = face(mass, garage, tower);
+  const half = width / 2 + 0.23;
+  const slab = (r, base, top, tone) => mass.block(rect(-0.32, length + 0.32, r, -r),
+    { base, top, tone, soffit: true, edges: false });
+  slab(half, 6.25, 6.92, t.slate);
+  slab(half + 0.06, 6.92, 7.16, t.silver);
+  slab(half - 0.13, 7.16, 9.96, t.recess);
+  slab(half + 0.1, 9.96, 10.23, t.silver);
+  slab(half, 10.23, 10.32, t.roofs[0]);
+  for (const [a, b] of [[garage, tower], [tower, garage]]) {
+    const { point, band } = face(mass, a, b);
+    const outer = half - 0.13;
+    glass.panel(point(0), point(length), 7.16, 9.96, t.glass, outer + 0.03, t.officeGlass[2]);
+    band(0, length, 7.92, 8.04, half, t.slate, outer);
+    for (let j = 0; j <= 12; j++) {
+      const x = j * length / 12, r = j % 3 ? 0.041 : 0.095;
+      band(x - r, x + r, 7.16, 9.96, half, t.slate, outer);
+    }
+  }
+}
+
+// The glass folds into full-height shadow slots at the ends of the
+// broad street walls. Stop the slots one floor below the roof beam.
+function curtain(glass, f, base, shoulder, head, tint, floors = 13, recessed = false) {
+  const { point, length: w, band, panel } = f;
+  const panes = Math.max(1, Math.round(w / 1.54));
+  const rise = (shoulder - base) / floors;
+  const frame = recessed ? t.tires : t.silver;
+  // Reflect the skyline continuously across floors. Keep the deeply
+  // set returns dark and put the sky tint above the lower reflections.
+  const horizon = base + (head - base) * 0.36;
+  glass.panel(point(0), point(w), base, horizon, recessed ? t.tires : t.glass, 0.034, t.lancet);
+  glass.panel(point(0), point(w), horizon, head, t.lancet, 0.034, tint);
+  for (let k = 0; k < floors; k++) {
+    const y = base + k * rise;
+    panel(0, w, y, y + 0.069, frame, 0.067);
+    panel(0, w, y + 0.93, y + 0.976, t.slate, 0.061);
+  }
+  for (let j = 0; j <= panes; j++) {
+    const x = j * w / panes;
+    panel(Math.max(0, x - 0.034), Math.min(w, x + 0.034), base, head, frame, 0.078);
+  }
+  if (!recessed) {
+    band(0, w, head - 0.19, head, 0.18, t.slate, -0.19);
+    band(0, w, head - 1.74, head - 1.59, 0.14, t.silver);
+  }
+}
+
 export function mainStreetTower(mass, glass, decks, { ring, top }) {
   const base = 5.28, shoulder = top - 1.64;
-  const rise = (shoulder - base) / 13;
   const centre = face(mass, ring[8], ring[9]);
   const [cx, cz] = centre.point(centre.length / 2, -20);
   const lobby = ring.map(([x, z]) => [cx + (x - cx) * 0.88, cz + (z - cz) * 0.88]);
+  const entry = towerEntry(ring);
+  lobby.splice(3, 0, ...entry);
   mass.block(lobby, { top: base, tone: t.recess, edges: false });
   around(mass, lobby, (f, i) => {
     const w = f.length;
     lights(glass, f, 0.06, w - 0.06, 0.23, base - 0.51, Math.ceil(w / 1.66), t.slate, i);
     f.band(0, w, 3.18, 3.33, 0.14, t.silver);
-    if (i === 2) {
+    if (i === 4) {
       doors(f, w / 2, 1.44, t.silver, 3.18);
-      f.band(-0.2, w + 0.2, 3.54, 3.83, 4.06, t.slate);
-      f.band(-0.24, w + 0.24, 3.83, 3.96, 4.12, t.silver);
+      const hood = [f.point(-1.08, 4.7), f.point(w + 1.08, 4.7), f.point(w + 0.36), f.point(-0.36)];
+      mass.block(hood, { base: 3.55, top: 3.89, tone: t.slate, edges: false, soffit: true });
+      f.band(-1.09, w + 1.09, 3.82, 3.96, 4.76, t.silver, 4.63);
     } else f.band(0, w, 0, 0.26, 0.16, t.slate);
   });
-  mass.block(ring, { base: base - 0.56, top: base, tone: t.slate, soffit: true, edges: false });
-  mass.block(ring, { base, top: shoulder, tone: t.slate, roof: t.roofs[1], edges: false });
+  mass.block(ring, { base: base - 0.56, top: base, tone: t.tires, soffit: true, edges: false });
+
+  // Three faceted projections climb in separate steps. Carry the
+  // outside facets round the parapets and close their roofs in plan.
+  const west = face(mass, ring[12], ring[13]);
+  const peak = top + 1.46;
+  const westReturn = 4.21;
+  const beam = shoulder - (shoulder - base) / 13;
+  const crowns = [
+    [ring.slice(4, 8), top],
+    [ring.slice(7, 11), peak],
+    [[...ring.slice(10, 13), west.point(westReturn)], top],
+  ];
+  const shell = [];
   around(mass, ring, (f, i) => {
-    const { point, length: w, band, panel } = f;
-    const panes = Math.max(1, Math.round(w / 1.58));
-    const bay = i >= 7 && i <= 9;
-    const head = bay ? top : shoulder;
-    // Polished stone piers stand inside the mapped wall at grade.
-    const count = Math.ceil(w / 6);
-    for (let j = 0; j < count; j++) {
-      const x = (j + 0.5) * w / count;
-      band(x - 0.42, x + 0.42, 0, base - 0.53, -0.42, t.recess, -1.59);
-      panel(x - 0.36, x + 0.36, 0.14, base - 0.71, t.slate, -0.4);
-    }
-    // Reflect each plane separately. Narrow metal joints turn the
-    // corners uninterrupted from the soffit up to the parapet.
+    const { point, length: w, band } = f;
+    const head = i >= 7 && i <= 9 ? peak : i >= 4 && i <= 11 ? top : shoulder;
     const tint = i === 8 ? t.windows[0] : t.officeGlass[i % 4];
-    for (let k = 0; k < 13; k++) {
-      const y = base + k * rise;
-      glass.panel(point(0), point(w), y, y + rise, t.lancet, 0.034, tint);
-      panel(0, w, y, y + 0.069, t.silver, 0.067);
-      panel(0, w, y + 0.93, y + 0.976, t.slate, 0.061);
+    const count = i === 2 ? 2 : Math.ceil(w / 6);
+    for (let j = 0; j < count; j++) {
+      const x = i === 2 ? (j ? w - 1.09 : 1.09) : (j + 0.5) * w / count;
+      band(x - 0.42, x + 0.42, 0, base - 0.53, -0.42, t.tires, -1.59);
+      f.panel(x - 0.36, x + 0.36, 0.14, base - 0.71, t.slate, -0.4);
     }
-    if (bay) glass.panel(point(0), point(w), shoulder, top, t.lancet, 0.034, tint);
-    for (let j = 0; j <= panes; j++) {
-      const x = j * w / panes;
-      panel(Math.max(0, x - 0.034), Math.min(w, x + 0.034), base, head, t.silver, 0.078);
+    shell.push(ring[i]);
+    if (i !== 2 && i !== 12) {
+      curtain(glass, f, base, shoulder, head, tint);
+      return;
     }
-    band(0, w, head - 0.19, head, 0.18, t.slate, -0.19);
-    band(0, w, head - 1.74, head - 1.59, 0.14, t.silver);
+    const l = i === 12 ? westReturn : 2.72, r = l + 2.87;
+    const cut = [point(l), point(l, -1.76), point(r, -1.76), point(r)];
+    shell.push(...cut);
+    curtain(glass, face(mass, ring[i], cut[0]), base, shoulder, i === 12 ? top : head, tint);
+    for (let j = 0; j < 3; j++) {
+      curtain(glass, face(mass, cut[j], cut[j + 1]), base, beam, beam, t.glass, 12, true);
+    }
+    curtain(glass, face(mass, cut[3], ring[i + 1]), base, shoulder, head, tint);
+    band(l, r, beam, shoulder, 0, t.slate, -1.76);
+    curtain(glass, face(mass, cut[0], cut[3]), beam, shoulder, head, tint, 1);
   });
+  mass.block(shell, { base, top: shoulder, tone: t.slate, roof: t.roofs[1], edges: false });
   roofSheets(decks, ring, shoulder + 0.024, 8);
-  const bay = ring.slice(7, 11);
-  mass.block(bay, { base: shoulder, top, tone: t.slate, edges: false });
+  for (const [outline, height] of crowns) {
+    mass.block(outline, { base: shoulder, top: height, tone: t.slate, edges: false });
+    roofSheets(decks, outline, height + 0.026, 0);
+  }
+  atlanticBridge(mass, glass);
   // Set the mechanical screen back from the scalloped edge, leaving
   // a lower service terrace towards Bank Street.
   const rear = face(mass, ring[17], ring[18]);

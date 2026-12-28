@@ -4,6 +4,7 @@ import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { plumeAprons, plumeDrives } from './landmarks/MainDecks.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { fountainFrame, fountainId } from './landmarks/FountainPark.js';
+import { towerEntry } from './landmarks/MainStreetTower.js';
 import { banks, panels } from './props/WalkRuns.js';
 
 const plume = 81975320, atlantic = 807445342, bankSouth = 20587030;
@@ -19,7 +20,7 @@ const west = [[-4.52, 734.36], [-3.18, 738.5], [4.27, 761.34], [12.91, 788.01],
   [17.49, 802.06], [23.84, 822.63], [26.76, 831.31], [27.5, 833.96]];
 
 const east = [[2.62, 732.4], [4.5, 738.02], [14.46, 769], [18.38, 784.7],
-  [24.29, 803.6], [29.18, 815.4], [31.77, 821.78], [36.17, 835.2]];
+  [24.29, 803.6], [29.18, 815.4], [31.56, 821.14], [36.17, 835.2]];
 
 export function libraryRoad(r, kerbs, roadway) {
   if (plumeDrives.includes(r.id)) return true;
@@ -208,9 +209,22 @@ export function financialWalk({ paths, roads, buildings }, avenues, mass, kerbs,
   flags([bend, [73.01, 799.1], [67.08, 778.7], loop[2], [50.02, 722.31], [47.73, 721.52], loop[5], loop[6],
     [14.65, 763.96], [20.32, 784.7], [26.21, 803.6], ...loop.slice(7),
     ...path(611704383).slice(1), bend]);
-  // The gallery entrance faces the skew of Main. Continue the
-  // granite path across the brick margin up to the recessed doors.
-  flags([[60.4, 815.18], [57.96, 807.4]], 5.8);
+  // Carry the entrance paving from the inner edge of the through walk
+  // to the line of the piers, then turn in to meet the door leaves.
+  const [a, b, c, d] = towerEntry(buildings.find(b => b.id === 407401928).ring);
+  const front = edgeFrame(a, d), doors = edgeFrame(b, c);
+  const [, start, end] = path(611704383);
+  const walk = edgeFrame(start, end);
+  const centre = front.point(front.length / 2);
+  const [u, v] = walk.point(1);
+  const t = (centre[0] - start[0]) * (u - start[0]) + (centre[1] - start[1]) * (v - start[1]);
+  const width = 8.4;
+  const fan = offset => walk.point(t - offset, 1.2);
+  const mouth = offset => front.point(front.length * (0.5 + offset / width));
+  const entry = offset => doors.point(doors.length * (0.5 + offset / width));
+  walks.shape([fan(width / 2), fan(-width / 2), a, b, c, d]);
+  arcadeFlags(avenues.landings, fan, mouth, edgeFrame(fan(0), centre).length, width, 7);
+  arcadeFlags(avenues.landings, mouth, entry, edgeFrame(centre, entry(0)).length, width, 7);
 
   const bank = roads.find(r => r.id === bankSouth);
   const axis = edgeFrame(bank.pts[2], bank.pts[3]);
@@ -226,12 +240,19 @@ export function financialWalk({ paths, roads, buildings }, avenues, mass, kerbs,
     kerbs.ribbon(arc, 0.69, false);
     asphalt.shape([...arc, centre]);
   }
-  turn([east[6], [33.28, 826.36], [34.07, 827.68], [35.28, 828.55],
-    [36.59, 828.76], [38.14, 828.23], [41.47, 826.77]], [32.13, 836.15]);
-  turn([[72.67, 815.98], [76.08, 814.65], [77.13, 813.92], [77.58, 812.62],
-    [77.79, 810.97], [75.75, 804.16]], bank.pts[0]);
-  banks(mass, borders, east.slice(1, 7), 0, [1]);
   const main = edgeFrame([45.48, 831.14], [72.56, 821.89]);
+  const lip = t => main.point(t, 5.425);
+  // Round the two corners into the same tangent as the tower frontage.
+  // Lower the stone on both sides of the two crossing axes.
+  const atlanticTurn = [east[6], [33.28, 826.36], [34.07, 827.68], [35.28, 828.55],
+    [36.59, 828.76], lip(-5.7), lip(0)];
+  const bankTurn = [lip(main.length), lip(main.length + 5.1), [76.48, 814.49],
+    [77.38, 813.47], [77.84, 812.26], [77.83, 811.55], [75.75, 804.16]];
+  turn(atlanticTurn, [32.13, 836.15]);
+  turn(bankTurn, bank.pts[0]);
+  banks(mass, borders, east.slice(1, 7), 0, [1]);
+  banks(mass, borders, atlanticTurn.slice(1, -1), 0, [1]);
+  banks(mass, borders, bankTurn.slice(1, -1), 0, [1]);
   banks(mass, borders, [main.point(0), main.point(main.length)], 10.85);
   for (const d of [-0.14, 0.14]) yellow.ribbon([main.point(0, d), main.point(main.length, d)], 0.115, false);
 }
