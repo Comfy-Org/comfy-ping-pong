@@ -271,9 +271,49 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
     return [a + (x - a) * u, b + (z - b) * u];
   } });
   landings.push({ length: 4.1, width: 3.2, at: (t, d) => axis.point(axis.length + 4.1 - t, -d) });
-  // Match the far end of the grand stair crossing to the dropped kerb.
-  landings.push({ length: 4.1, width: 3.6, at: (t, d) => [-114.23 + t - 0.22 * d, 58.58 - d] });
-  kerbs.ribbon([[-109.53, 62.1], [-107.86, 69.42]], 0.66, false);
+  // Return the west gutter from the corner to the turning pocket.
+  // Fan the ramp to the dropped sill, keeping the through walk square.
+  const west = [[-109.53, 62.1], [-109.78, 60.78], [-110.55, 56.36], [-110.85, 54.38]];
+  const lip = terraceCurb(west);
+  kerbs.ribbon(west, 0.66, false);
+  for (const stations of [lip.slice(0, 2), lip.slice(2)]) {
+    sidewalkCurb(mass, stations, 0.3);
+    borders.push({ stations, width: 0.3 });
+  }
+  const westSill = edgeFrame(west[1], west[2]);
+  const ramp = (t, d) => {
+    const [x, z] = westSill.point(westSill.length * (0.5 + d / 3.6));
+    const u = t / 4.1;
+    return [-114.23 + (x + 114.23) * u, (58.58 - d) * (1 - u) + z * u];
+  };
+  // Turn the paving across the brick corner. The first and last
+  // rows share their cuts with the two perpendicular ramp heads.
+  landings.push({ length: 4.8, width: 3.6, files: 3, at(t, d) {
+    const a = axis.point(axis.length + 4.1, d * 3.2 / 3.6);
+    const b = ramp(0, d);
+    return a.map((v, i) => v + t / 4.8 * (b[i] - v));
+  } });
+  landings.push({ length: 4.1, width: 3.6, files: 3, at: ramp });
+  walks.shape([ramp(0, -1.8), ramp(0, 1.8), west[2], west[1]]);
+
+  // The survey splits the crossing in the road. Give the full span
+  // one rhythm and skew the end bars to the two different kerb angles.
+  const eastSill = edgeFrame(approach[6], approach[5]);
+  const stripe = (t, d) => {
+    const a = westSill.point(westSill.length / 2 + d);
+    const b = eastSill.point(eastSill.length / 2 + d);
+    return a.map((v, i) => v + t * (b[i] - v));
+  };
+  crossingBed.shape([stripe(0, -1.98), stripe(0, 1.98), stripe(1, 1.98), stripe(1, -1.98)]);
+  const count = 15;
+  for (let i = 0; i < count; i++) {
+    const a = (i + 0.26) / count, b = (i + 0.74) / count;
+    bars.shape([stripe(a, -1.6), stripe(a, 1.6), stripe(b, 1.6), stripe(b, -1.6)]);
+  }
+  // Stop the northbound lanes short of the walk and leave the
+  // turning pocket on the far side of the double yellow lines.
+  bars.ribbon([[-98.73, 61.57], [-92.32, 61.16]], 0.38, false);
+  kerbs.ribbon([west[0], [-107.86, 69.42]], 0.66, false);
   // Round the Bute turns. Use the same curve for asphalt and stone.
   const corners = [
     [[-115.86, 42.92], [-112.13, 42.37], [-112.44, 38.77]],

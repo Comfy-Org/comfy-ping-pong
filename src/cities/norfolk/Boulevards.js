@@ -695,7 +695,7 @@ export function boulevards(plan, plaza) {
     ...crossingDrives.keys(),
     1304315908, // Granby at Starke
     392769156, 1454030440, 1454030438, 407973508, 625191248, // Freemason
-    1324737886, 1324738440, 1478676485, 1492972451, 1492972452, // Scope Plaza
+    1324737886, 1478676485, 1492972451, 1492972452, // Scope Plaza
     ...downtownCrossings,
   ]);
   for (const { road, at, length } of crossings) {
@@ -707,7 +707,7 @@ export function boulevards(plan, plaza) {
     // WatersideDrive splits the ladders at the two refuge islands.
     if (road.id === 408075476 || road.id === 612811015 || road.id === 408075475 || road.id === 1493619919) continue;
     if (road.id === 408624563 || road.id === 392769160) continue; // continuous ladders at the Tide bend in MonticelloMedian
-    if (road.id === 400665838) continue; // continuous Bute crossing in PlazaApproach
+    if (road.id === 400665838 || road.id === 1324738440) continue; // Bute and grand stair in PlazaApproach
     if (road.id === 392769157) continue; // four continuous crossings at the Baylor corner in BankStreet
     if (olneyCrossings.has(road.id)) continue; // fitted to the refuge islands in MonticelloNorth
     if (charlotte.has(road.id) || platformCrossings.has(road.id)) continue;
@@ -775,7 +775,7 @@ export function boulevards(plan, plaza) {
             // and Bute ramps at different offsets from the survey nodes.
             const inset = start === 0 && road.id === 1304309778 ? 0.81
               : start === 0 && road.id === 392769143 ? -1.16 : 0;
-            const plazaApron = (road.id === 1324738440 && i === n) || road.id === 1492972451 ||
+            const plazaApron = road.id === 1492972451 ||
               (road.id === 1324737886 && run[1][1] < 105);
             if (!plazaApron) walks.ribbon([at(start + inset, 0), run[1]], road.width, false);
             const span = i * length / n - start;
