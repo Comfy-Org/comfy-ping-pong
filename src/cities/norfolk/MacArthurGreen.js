@@ -527,6 +527,54 @@ export function greenCrossing({ crossingBed, walks, landings, bars }, { tables, 
   bars.ribbon([[-65.81, 269.5], [-65.81, 272.37]], 0.36, false);
 }
 
+function terraceCurb({ walks, borders, landings, white }, kerbs, roadway, mass) {
+  // Bow the verge out slightly between the tree wells. A pair of
+  // reverse curves brings the gutter back to a flush loading sill.
+  // Keep the inner edge on the skew of the mapped through walk.
+  const apronZ = 352.3, half = 2.28, flare = 2.4, depth = 0.78;
+  const walk = z => -72.956 + (z - 335.78) * 0.02825 - 1.2;
+  const verge = z => {
+    const t = Math.min(1, Math.max(0, (z - 328) / 16), Math.max(0, (392 - z) / 16));
+    const bow = Math.min(1, Math.max(0, (Math.abs(z - apronZ) - half - flare) / 7.6));
+    return -75.38 + (z - 329.38) * 0.00628 + 0.32 * (1 - Math.cos(Math.PI * t))
+      - 0.21 * (1 + Math.cos(Math.PI * bow));
+  };
+  const sill = z => walk(z) - depth;
+  const curb = z => {
+    const t = Math.min(1, Math.max(0, (Math.abs(z - apronZ) - half) / flare));
+    return sill(z) + (verge(z) - sill(z)) * t * t * (3 - 2 * t);
+  };
+  // All courses use the same normals, including the edge stripe.
+  const station = z => {
+    const x = curb(z), slope = (curb(z + 0.01) - curb(z - 0.01)) / 0.02;
+    const scale = 1 / Math.hypot(1, slope);
+    return d => [x + d * scale, z - d * scale * slope];
+  };
+  const turn = side => Array.from({ length: 9 }, (_, i) => station(apronZ + side * (half + flare * i / 8)));
+  const taper = start => Array.from({ length: 9 }, (_, i) => station(start + 2 * i));
+  const upper = [d => [-73.7 + d, 282.36], d => [-73.7 + d, 284.3],
+    ...taper(328), ...turn(-1).reverse()];
+  const lower = [...turn(1), station(359), station(361), station(363),
+    ...taper(376), station(404.3), station(408.16)];
+  const gutter = [...upper, ...lower];
+  const lip = gutter.map(at => at(0));
+  const lane = lip.map(([x, z]) => [(Math.abs(z - apronZ) <= half + flare ? verge(z) : x) - 1.15, z]);
+  roadway.shape([...lip, ...lane.reverse()]);
+  terraceChannel(walks, gutter.slice(2));
+  kerbs.ribbon(lip, 0.54, false);
+  // The two end stones drop before the flags. Carry the channel
+  // across the opening but leave out the curb, brick edge and paint.
+  for (const run of [upper, lower]) {
+    sidewalkCurb(mass, run, 0.3, true, run === upper);
+    borders.push({ stations: run, width: 0.3 });
+    white.ribbon(run.map(at => at(-0.41)), 0.14, false);
+  }
+  const apron = (t, d) => [walk(apronZ + d) - t, apronZ + d];
+  walks.shape([apron(0, -half), apron(depth, -half), apron(depth, half), apron(0, half)]);
+  landings.push({ length: depth, width: 2 * half, files: 4, at: apron });
+  return lip.at(-1);
+}
+
 // Rounded returns at Freemason, with brick bordering the mapped sidewalks.
 // Keep the crosswalks, service entrances and tracks at grade.
 export function greenStreets(avenues, kerbs, roadway, mass, turf = avenues.grass) {
@@ -539,55 +587,7 @@ export function greenStreets(avenues, kerbs, roadway, mass, turf = avenues.grass
   brick.shape([[-73, 277], [13, 278], [13, 318], [9, 318], [8.3, 288], [-3, 289.4],
     lawnEast, lawnWest, [-71, 289]]);
   walks.shape([[-3.03, 289.28], [-0.5, 285.34], [11.49, 284.06], [11.51, 289.26], [-3.03, 290.48]]);
-  // Follow the track tangent into the event court. Widen the verge
-  // beside the trees so the two curb returns finish before the walk.
-  const verge = z => {
-    const t = Math.min(1, Math.max(0, (z - 328) / 16), Math.max(0, (392 - z) / 16));
-    return [-75.38 + (z - 329.38) * 0.00628 + 0.32 * (1 - Math.cos(Math.PI * t)), z];
-  };
-  const taper = start => Array.from({ length: 9 }, (_, i) => verge(start + 2 * i));
-  const upper = [[-73.7, 282.36], [-73.7, 284.3], ...taper(328), verge(349.3)];
-  const lower = [verge(355.3), ...taper(376), verge(404.3), verge(408.16)];
-
-  // Quarter circles turn away from the carriageway and ease down to
-  // the two sides of a stone sill. Its inner cut follows the footway.
-  const radius = 0.72, half = 3 - radius, apronZ = 352.3;
-  const walk = z => -72.956 + (z - 335.78) * 0.02825 - 1.2;
-  const returns = [upper.at(-1), lower[0]].map(([x, z], i) => {
-    const side = i ? -1 : 1;
-    const stations = Array.from({ length: 9 }, (_, k) => d => {
-      const a = k * Math.PI / 16;
-      return [x + radius - (radius - d) * Math.cos(a), z + side * (radius - d) * Math.sin(a)];
-    });
-    const lip = stations.map(at => at(0));
-    kerbs.ribbon(lip, 0.52, false);
-    sidewalkCurb(mass, stations, 0.3, false, true);
-    avenues.borders.push({ stations, width: 0.3 });
-    return lip;
-  });
-  // Fit the asphalt to both curved returns. The flush gutter follows
-  // the loading sill, then straightens on the way to the arcade drive.
-  const terraceLip = [...returns[0], ...returns[1].slice().reverse()];
-  const lip = [...upper.slice(0, -1), ...terraceLip, ...lower.slice(1)];
-  // Keep the back of the asphalt on the lane tangent across the
-  // mouth. Offsetting the two arcs there leaves a gap in the road.
-  const tangent = [...upper, ...lower];
-  roadway.shape([...lip, ...tangent.map(([x, z]) => [x - 1.15, z]).reverse()]);
-  terraceChannel(walks, tangent.slice(2).map(([x, z]) => d => [x + d, z]));
-  walks.shape([...returns[0], [walk(apronZ - half), apronZ - half],
-    [walk(apronZ + half), apronZ + half], ...returns[1].reverse()]);
-  const length = walk(apronZ) - verge(apronZ)[0];
-  avenues.landings.push({ length, width: 2 * half, files: 4, at(t, d) {
-    const z = apronZ + d, x = walk(z);
-    return [x + (verge(z)[0] - x) * t / length, z];
-  } });
-  for (const line of [upper, lower]) {
-    const stations = line.map(([x, z]) => d => [x + d, z]);
-    sidewalkCurb(mass, stations, 0.3, line === upper, false);
-    avenues.borders.push({ stations, width: 0.3 });
-    kerbs.ribbon(line, 0.54, false);
-    white.ribbon(stations.map(at => at(-0.41)), 0.14, false);
-  }
+  const driveStart = terraceCurb(avenues, kerbs, roadway, mass);
   // From Freemason the mapped lane flares away from the track.
   // Close the wedge between that lane and the narrower paved edge.
   const north = [[-93.91, 281], [-93.71, 282.74], [-93.06, 284.12],
@@ -647,7 +647,7 @@ export function greenStreets(avenues, kerbs, roadway, mass, turf = avenues.grass
   // service bay. Round both lips of the drive away from the track bed.
   walks.shape([[-68.34, 371.6], [-65.92, 371.6], [-65.76, 414.98], [-67.24, 415.12],
     [-70.87, 409.81], [-69.38, 408.12], [-68.08, 407.52]]);
-  arcadeDrive(avenues, kerbs, roadway, mass, lower.at(-1));
+  arcadeDrive(avenues, kerbs, roadway, mass, driveStart);
 
   const bend = (x, z, r, side) => Array.from({ length: 13 }, (_, i) => {
     const a = Math.PI * i / 24;
