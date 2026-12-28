@@ -6,28 +6,7 @@ import { Parts } from './parts.js';
 // underside of the ring from the plaza. The upper surface starts at
 // the collector, above that datum. Allow for the outer coating here.
 const CROWN = 29.7 + 0.19;
-const VENT = 5.72;
-
-// Broad bands of buff coating, broken into shorter arcs as they
-// approach the crown. Stagger the overlaps. An integer number of
-// passes closes each course on the same meridian without a seam.
-function coating(angle, distance, radius) {
-  const drift = Math.sin(angle * 3 + distance * 0.19) + 0.46 * Math.sin(angle * 9 - distance * 0.34);
-  const course = (distance + 0.11 * drift) / 2.16;
-  const row = Math.floor(course);
-  const grain = Math.sin(distance * 4.32 + 0.41 * drift);
-  const arc = i => {
-    const runs = 48 - i;
-    const u = angle * runs / (2 * Math.PI) + 0.35 * Math.sin(i * 2.32);
-    const index = Math.floor(u);
-    const value = j => Math.sin(j * 3.71 + i * 7.18) * Math.cos(j * 1.28 + i);
-    return THREE.MathUtils.lerp(value(THREE.MathUtils.euclideanModulo(index, runs)),
-      value(THREE.MathUtils.euclideanModulo(index + 1, runs)), THREE.MathUtils.smoothstep(u - index, 0.1, 0.34));
-  };
-  const field = THREE.MathUtils.lerp(arc(row), arc(row + 1), THREE.MathUtils.smoothstep(course - row, 0.68, 1));
-  const sweep = Math.sin(angle * 11 + drift) * Math.cos(0.19 * distance + 0.5 * drift);
-  return 1 + THREE.MathUtils.smoothstep(radius, VENT, 13) * (0.024 * grain + 0.021 * sweep + 0.105 * field);
-}
+const VENT = 5.24;
 
 // Set the sphere out from the crown and the spring of the coating.
 // Continue the same curvature down the shoulder to the short rolled
@@ -57,28 +36,25 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
   for (let i = 0; i < uv.count; i++) {
     const row = i % profile.length;
     const r = profile[row].x, d = distance[row];
+    // Let the buff field turn down into the collector. Keep the
+    // lighter perimeter wash and the shadow of the hood continuous
+    // across the closing meridian.
     const light = opening ? Math.min(
-      0.35 + 0.65 * THREE.MathUtils.smoothstep(r - opening, 0.74, 1.75),
-      0.42 + 0.58 * THREE.MathUtils.smoothstep(d, 0.08, 0.63),
-    ) * coating(uv.getX(i) * Math.PI * 2, d, r) : 1.48;
-    // The paler perimeter coating follows the roll of the shell.
-    // Measure its width along the slope, independent of cap radius.
-    const band = opening ? 1 - THREE.MathUtils.smoothstep(d, 1.24, 1.53) : 0;
-    tint.setXYZ(i, light * (1.26 + 0.32 * band), light * (1.18 + 0.35 * band),
-      light * (1.04 + 0.42 * band));
-    if (opening) uv.setY(i, distance[row] / distance.at(-1));
+      0.39 + 0.61 * THREE.MathUtils.smoothstep(r - opening, 0.65, 1.54),
+      0.5 + 0.5 * THREE.MathUtils.smoothstep(d, 0.02, 0.46),
+    ) : 1.06;
+    const wash = opening ? 1 - THREE.MathUtils.smoothstep(d, 1.02, 1.31) : 0;
+    tint.setXYZ(i, light * (1.24 + 0.22 * wash), light * (1.2 + 0.27 * wash),
+      light * (1.16 + 0.33 * wash));
+    if (opening) uv.setY(i, d / distance.at(-1));
     else {
-      // Only a small patch of the coating fits on the raised vent lid.
-      uv.setXY(i, 0.5 + position.getX(i) / 116, 0.19 + position.getZ(i) / 58);
+      // Planar mapping keeps the centre of the lid free of pinching.
+      uv.setXY(i, 0.5 + position.getX(i) / 285, 0.46 + position.getZ(i) / 53);
     }
     if (row < skirt.length) continue;
-    // Low concentric ridges catch grazing light. Fade them out at
-    // both flashings so the normals still meet the rolled edges.
     const slope = slopes[row - skirt.length];
-    const relief = opening ? 0.008 * Math.sin(3.85 * d + Math.sin(0.73 * d)) *
-      THREE.MathUtils.smoothstep(d, 1.4, 4) * THREE.MathUtils.smoothstep(r, VENT, 16) : 0;
-    const radial = r ? Math.sin(slope + relief) / r : 0;
-    normal.setXYZ(i, position.getX(i) * radial, Math.cos(slope + relief), position.getZ(i) * radial);
+    const radial = r ? Math.sin(slope) / r : 0;
+    normal.setXYZ(i, position.getX(i) * radial, Math.cos(slope), position.getZ(i) * radial);
   }
   g.setAttribute('color', tint);
   return { geometry: g, top: profile.at(-1).y };
@@ -86,34 +62,34 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
 
 export function arenaDome(cx, cz, radius, rim, { sweep, trim, edges }) {
   const shell = new Parts();
-  // Turn the shell into the gutter on a short concave radius.
-  const dome = cap(radius, CROWN - rim, rim, VENT, 128, 240, [
-    [radius + 0.86, rim - 0.36], [radius + 0.74, rim - 0.32],
-    [radius + 0.46, rim - 0.24], [radius + 0.24, rim - 0.145],
-    [radius + 0.09, rim - 0.058],
+  // A broad cove, tangent to the shell at its upper end. Match
+  // the radial divisions of the channel so the foot sits on its bed.
+  const dome = cap(radius, CROWN - rim, rim, VENT, 96, 240, [
+    [radius + 0.72, rim - 0.36], [radius + 0.63, rim - 0.35],
+    [radius + 0.52, rim - 0.315], [radius + 0.37, rim - 0.233],
+    [radius + 0.18, rim - 0.116],
   ]);
   shell.add(dome.geometry, cx, 0, cz);
 
-  // A low, rolled lens sits just clear of the high point of the
-  // sphere. Sink the flashing into the coating at the outer edge.
+  // The hood floats just above the shell on a dark recessed louvre.
+  // Flare the foot into the roof and fold the underside of the hood
+  // out to a thin drip, keeping the reveal low in the skyline.
   const curb = dome.top;
-  // The aerial silhouette has a dark cylindrical throat beneath a
-  // shallow dished lid. Set the throat back inside the drip edge.
-  const collar = (parts, profile) => sweep(parts, profile.map(([r, y]) => [VENT + r, curb + y]), 96);
-  collar(trim, [[0.97, -0.09], [0.65, -0.012], [0.21, 0.039], [-0.02, 0.09], [-0.02, 0.95]]);
-  for (const h of [0.25, 0.46, 0.67, 0.88]) {
-    collar(trim, [[-0.03, h], [0.31, h - 0.09], [0.31, h - 0.05], [-0.03, h + 0.045]]);
+  const collar = (parts, profile) => sweep(parts, profile.map(([r, y]) => [VENT + r, curb + y]), 120);
+  collar(trim, [[0.65, -0.06], [0.43, 0.005], [0.14, 0.065], [0, 0.16], [0, 0.69]]);
+  for (const h of [0.26, 0.42, 0.58]) {
+    collar(trim, [[-0.01, h], [0.24, h - 0.08], [0.24, h - 0.045], [-0.01, h + 0.04]]);
   }
-  for (let i = 0; i < 48; i++) {
-    const a = i * Math.PI / 24;
-    trim.box(0.075, 0.86, 0.36, cx + Math.sin(a) * (VENT + 0.14), curb + 0.07,
-      cz + Math.cos(a) * (VENT + 0.14), a);
+  for (let i = 0; i < 40; i++) {
+    const a = i * Math.PI / 20;
+    trim.box(0.075, 0.56, 0.28, cx + Math.sin(a) * (VENT + 0.1), curb + 0.09,
+      cz + Math.cos(a) * (VENT + 0.1), a);
   }
-  collar(trim, [[-0.07, 0.94], [0.6, 0.86], [0.91, 0.95], [0.91, 1.02]]);
-  collar(edges, [[0.85, 0.95], [0.98, 0.98], [0.98, 1.04], [0.88, 1.07]]);
-  const lid = cap(VENT, 0.58, curb + 1.18, 0, 12, 96, [
-    [VENT + 0.96, curb + 1.03], [VENT + 0.88, curb + 1.09],
-    [VENT + 0.64, curb + 1.12], [VENT + 0.32, curb + 1.15],
+  collar(trim, [[-0.06, 0.62], [0.31, 0.6], [0.76, 0.65], [0.91, 0.685]]);
+  collar(edges, [[0.87, 0.67], [0.96, 0.69], [0.96, 0.735], [0.9, 0.78]]);
+  const lid = cap(VENT, 0.43, curb + 0.93, 0, 10, 120, [
+    [VENT + 0.94, curb + 0.745], [VENT + 0.87, curb + 0.79],
+    [VENT + 0.68, curb + 0.84], [VENT + 0.35, curb + 0.88],
   ]);
   shell.add(lid.geometry, cx, 0, cz);
   return { mesh: shell.mesh(domeSkin(), 'Scope shell'), top: lid.top };
