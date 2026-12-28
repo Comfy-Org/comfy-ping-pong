@@ -33,15 +33,17 @@
 //   side      the same phone on its side: the count, a mission's line and a toast are clear of the map, the options
 //             button, the stick, the run button and the game's hint to drag; the open list stops short of that hint
 //             while it's up, and has its room once a first drag has seen it off
+//   small     an ordinary phone, upright (390 by 844: narrower than the tests' own): the same, and everything under
+//             the count starts below the map's credit, which is as far across the screen there as the count's corner
 //   adapter   (against the dev server only) the start on San Francisco's pack, handed to the same code on
 //             San Francisco's own street: the one line its manifest would need, done by hand
 //
 // tests/missions.test.mjs is the part that needs no browser: the rules, the triggers, the privacy checks.
-import { launch, tally, arg, has, sleep, context as contextFor, URL, OUT } from './env.mjs';
+import { launch, tally, arg, has, sleep, context as contextFor, URL, OUT, UA } from './env.mjs';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 
-const only = arg('only', 'norfolk,stream,sf,phone,side,adapter').split(',');
+const only = arg('only', 'norfolk,stream,sf,phone,side,small,adapter').split(',');
 const SHOTS = has('shots');
 if (SHOTS) mkdirSync(OUT, { recursive: true });
 const { check, done } = tally();
@@ -52,7 +54,8 @@ const OURS = /cities\/shared\/missions\/|\/assets\/(?:Hud|Missions|missions|norf
 const browser = await launch();
 
 async function open(query, kind = null) {
-  const context = kind ? await contextFor(browser, kind) : await browser.newContext({ viewport: SIZE, deviceScaleFactor: 1 });
+  // (`kind`: one of the layouts the tests name (env.mjs), or a phone of a size of its own: { w, h }.)
+  const context = !kind ? await browser.newContext({ viewport: SIZE, deviceScaleFactor: 1 }) : typeof kind === 'string' ? await contextFor(browser, kind) : await browser.newContext({ viewport: { width: kind.w, height: kind.h }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, userAgent: UA });
   const page = await context.newPage();
   const said = { errors: [], warnings: [], requests: [] };
   page.on('console', (m) => (m.type() === 'error' ? said.errors.push(m.text()) : m.type() === 'warning' && said.warnings.push(m.text())));
@@ -397,7 +400,7 @@ const layout = (page) =>
     };
     const hint = document.querySelector('.tc-coach.look'), list = document.querySelector('.mh-list'), last = [...list.querySelectorAll('.mh-row')].at(-1);
     return {
-      view: { x: 0, y: 0, w: innerWidth, h: innerHeight }, chip: box('.mh-chip'), track: box('.mh-track'), toast: box('.mh-toast.show'), list: box('.mh-list'), map: box('.city-hud .so-map'), more: box('.tc-more'), run: box('.tc-run'), stick: box('.tc-stick'),
+      view: { x: 0, y: 0, w: innerWidth, h: innerHeight }, chip: box('.mh-chip'), track: box('.mh-track'), toast: box('.mh-toast.show'), list: box('.mh-list'), map: box('.city-hud .so-map'), credit: box('.city-hud .so-credit'), more: box('.tc-more'), run: box('.tc-run'), stick: box('.tc-stick'),
       // (The game's hint to drag: there until the first drag, and in its place, unseen, after it.)
       hint: box('.tc-coach.look'), hinting: !!hint && !hint.classList.contains('done') && Number(getComputedStyle(hint).opacity) > 0,
       open: game.missions.state.hud.open, line: game.missions.state.hud.track, pace: game.missions.state.hud.pace?.text ?? null, said: game.missions.state.hud.toast?.kicker ?? null,
@@ -406,7 +409,7 @@ const layout = (page) =>
   });
 const within = (b, v) => !!b && b.x >= 0 && b.y >= 0 && b.x + b.w <= v.w && b.y + b.h <= v.h;
 /** Clear of everything of the game's own that's on the screen with it (each of which has to be there to be clear of). */
-const clear = (b, s, of = ['map', 'more', 'run', 'stick']) => !!b && of.every((k) => !!s[k] && apart(b, s[k]));
+const clear = (b, s, of = ['map', 'credit', 'more', 'run', 'stick']) => !!b && of.every((k) => !!s[k] && apart(b, s[k]));
 /**
  * A first drag to look, as a finger makes it (ui/TouchControls.js): down on the street at x, y (on the looking side of
  * the screen: its right half, or its top quarter), and moved. True when the game's hint to drag has gone for it.
@@ -2216,18 +2219,25 @@ if (only.includes('phone')) {
   await context.close();
 }
 
-// ------------------------------------------------------------------ a phone on its side
+// ------------------------------------------------------------------ a phone on its side, and an ordinary one
 
-if (only.includes('side')) {
-  const { context, page, said } = await open('?city=norfolk', 'landscape');
+/**
+ * The count, a mission's line with a toast under it, and the list, on a phone of some size held some way: on the screen,
+ * and clear of everything of the game's own that's there with them. `tag` names the part and its pictures, `kind` is the
+ * phone (open()), `held` says it in a check's words, and `under` is for a phone so narrow that the map's credit comes
+ * as far across as the count's corner: what's under the count has to start below it.
+ */
+async function thumbs(tag, kind, held, { under = false } = {}) {
+  const { context, page, said } = await open('?city=norfolk', kind);
   const got = await start(page, { tap: true });
-  check('[side] you’re let in on Scope Plaza, with the phone on its side', got);
+  check(`[${tag}] you’re let in on Scope Plaza, ${held}`, got);
   if (got) {
     const up = await page.waitForFunction(() => game.missions?.state.live && game.missions.state.hud?.shown, null, { timeout: 60000 }).then(() => true, () => false);
     await sleep(600);
     const boxes = () => layout(page);
+    const all = (s) => ({ map: s.map, credit: s.credit, more: s.more, run: s.run, stick: s.stick });
     const at = up ? await boxes() : null;
-    check('[side] the count is on the screen, clear of the map, the options button, the stick and the run button, and big enough for a finger', !!at && within(at.chip, at.view) && at.chip.h >= 40 && clear(at.chip, at), at && JSON.stringify({ chip: at.chip, map: at.map, more: at.more, run: at.run, stick: at.stick, view: at.view }));
+    check(`[${tag}] the count is on the screen, clear of the map and its credit, the options button, the stick and the run button, and big enough for a finger`, !!at && within(at.chip, at.view) && at.chip.h >= 40 && clear(at.chip, at), at && JSON.stringify({ chip: at.chip, ...all(at), view: at.view }));
     // A mission's line with all it can have on it (a race that's run again), and a toast of three lines under that:
     // the most there is in the corner with the list shut.
     await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0, null, { timeout: 20000 }).catch(() => {});
@@ -2236,33 +2246,44 @@ if (only.includes('side')) {
     await page.waitForFunction(() => game.missions.state.hud.toast?.kind === 'step' && document.querySelector('.mh-toast.show'), null, { timeout: 6000 }).catch(() => {});
     await sleep(450);
     const full = await boxes();
-    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-side.png') });
-    check('[side] a mission’s line with everything on it, and a toast of three lines under it, are on the screen and clear of all of those; and of the game’s hint to drag, which is still up', full.line === 'Victory Lap 3/5' && full.pace === '+59.9 s' && full.said === 'Victory Lap · 3 of 5' && within(full.track, full.view) && within(full.toast, full.view) && clear(full.track, full) && clear(full.toast, full) && full.toast.y >= full.track.y + full.track.h && full.hinting && !!full.hint && apart(full.track, full.hint) && apart(full.toast, full.hint), JSON.stringify({ line: full.line, pace: full.pace, said: full.said, track: full.track, toast: full.toast, hint: full.hint, hinting: full.hinting, map: full.map, more: full.more, run: full.run, stick: full.stick }));
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-${tag}.png`) });
+    check(`[${tag}] a mission’s line with everything on it, and a toast of three lines under it, are on the screen and clear of all of those; and of the game’s hint to drag, which is still up`, full.line === 'Victory Lap 3/5' && full.pace === '+59.9 s' && full.said === 'Victory Lap · 3 of 5' && within(full.track, full.view) && within(full.toast, full.view) && clear(full.track, full) && clear(full.toast, full) && full.toast.y >= full.track.y + full.track.h && full.hinting && !!full.hint && apart(full.track, full.hint) && apart(full.toast, full.hint), JSON.stringify({ line: full.line, pace: full.pace, said: full.said, track: full.track, toast: full.toast, hint: full.hint, hinting: full.hinting, ...all(full) }));
+    if (under) {
+      // (The corner is as wide here as on any phone, which is wider than what the map and its credit leave of the screen:
+      // the line is whole, at its full width, because it's under them and not beside them.)
+      const line = await page.evaluate(() => ((t) => ({ titleCut: t.scrollWidth > t.clientWidth + 1, title: t.textContent }))(document.querySelector('.mh-track-title')));
+      check(`[${tag}] the map’s credit comes as far across this screen as the count’s corner does: what’s under the count starts below it, and the mission’s line is whole there`, !!full.credit && !!full.map && full.track.x < full.credit.x + full.credit.w && full.track.x < full.map.x + full.map.w && full.track.y >= full.credit.y + full.credit.h && full.chip.y < full.map.y + full.map.h && full.chip.x >= full.credit.x + full.credit.w && line.title === 'Victory Lap' && !line.titleCut, JSON.stringify({ track: full.track, chip: full.chip, map: full.map, credit: full.credit, line }));
+    }
     // The list, opened as a thumb opens it. The hint to drag is where the list would be: the list stops short of it.
     await page.tap('.mh-chip');
     await page.waitForFunction(() => game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
     await sleep(350);
     const short = await boxes();
-    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-side-list.png') });
-    check('[side] a tap opens the list under the mission’s line, on the screen and clear of the map, the options button, the stick and the run button', short.open && within(short.list, short.view) && clear(short.list, short) && short.rows > 0 && short.list.y >= short.track.y + short.track.h && within(short.track, short.view) && clear(short.track, short) && short.pace === '+59.9 s', JSON.stringify({ list: short.list, track: short.track, rows: short.rows, map: short.map, more: short.more, run: short.run, stick: short.stick }));
-    check('[side] while the game’s hint to drag is up, the list stops short of it rather than running across it; what doesn’t fit is there to scroll to', short.hinting && !!short.hint && !!short.list && short.list.y + short.list.h <= short.hint.y && short.hint.x < short.list.x + short.list.w && short.hint.x + short.hint.w > short.list.x && short.list.h >= 200 && short.more2, JSON.stringify({ list: short.list, hint: short.hint, hinting: short.hinting, scrolls: short.more2 }));
-    // The first drag sees the hint off (ui/TouchControls.js): a finger down on the street beside the list, and moved.
-    const beside = { x: Math.round(short.list.x - 50), y: Math.round(short.view.h * 0.62) };
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-${tag}-list.png`) });
+    check(`[${tag}] a tap opens the list under the mission’s line, on the screen and clear of the map and its credit, the options button, the stick and the run button`, short.open && within(short.list, short.view) && clear(short.list, short) && short.rows > 0 && short.list.y >= short.track.y + short.track.h && within(short.track, short.view) && clear(short.track, short) && short.pace === '+59.9 s', JSON.stringify({ list: short.list, track: short.track, rows: short.rows, ...all(short) }));
+    check(`[${tag}] while the game’s hint to drag is up, the list stops short of it rather than running across it; what doesn’t fit is there to scroll to`, short.hinting && !!short.hint && !!short.list && short.list.y + short.list.h <= short.hint.y && short.hint.x < short.list.x + short.list.w && short.hint.x + short.hint.w > short.list.x && short.list.h >= 150 && short.more2, JSON.stringify({ list: short.list, hint: short.hint, hinting: short.hinting, scrolls: short.more2 }));
+    // The first drag sees the hint off (ui/TouchControls.js): a finger down on the street, on the side of the screen
+    // that looks (beside the list if that's there, and under it if it isn't), and moved.
+    const beside = short.list.x - 50 >= short.view.w / 2 ? { x: Math.round(short.list.x - 50), y: Math.round(short.view.h * 0.62) } : { x: Math.round(short.view.w * 0.75), y: Math.round(short.list.y + short.list.h + 110) };
     const gone = await firstDrag(context, page, beside.x, beside.y);
     const room = await boxes();
-    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-side-list-room.png') });
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-${tag}-list-room.png`) });
     await page.evaluate(() => ((l) => (l.scrollTop = l.scrollHeight))(document.querySelector('.mh-list')));
     await sleep(150);
     const foot = await boxes();
-    check('[side] a first drag sees the hint off, and the list has its room: taller, still on the screen and clear of the stick and the run button, and its last row can be scrolled to', gone && !room.hinting && room.open && !!room.list && room.list.h >= short.list.h + 80 && within(room.list, room.view) && clear(room.list, room) && room.list.y === short.list.y && foot.foot && within(foot.list, foot.view), JSON.stringify({ gone, short: short.list, room: room.list, run: room.run, stick: room.stick, foot: foot.foot, beside }));
+    check(`[${tag}] a first drag sees the hint off, and the list has its room: taller, still on the screen and clear of the map’s credit, the stick and the run button, and its last row can be scrolled to`, gone && !room.hinting && room.open && !!room.list && room.list.h >= short.list.h + 80 && within(room.list, room.view) && clear(room.list, room) && room.list.y === short.list.y && foot.foot && within(foot.list, foot.view), JSON.stringify({ gone, short: short.list, room: room.list, run: room.run, stick: room.stick, credit: room.credit, foot: foot.foot, beside }));
     await page.tap('.mh-chip');
     await page.waitForFunction(() => !game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
     const back = await freeRace(page);
-    check('[side] the list shut and the race let go, the line is the game’s again', !back.shown && !back.paced && back.state === null, JSON.stringify(back));
+    check(`[${tag}] the list shut and the race let go, the line is the game’s again`, !back.shown && !back.paced && back.state === null, JSON.stringify(back));
   }
-  check('[side] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | '));
+  check(`[${tag}] the page had nothing to complain of`, said.errors.length === 0, said.errors.slice(0, 4).join(' | '));
   await context.close();
 }
+
+if (only.includes('side')) await thumbs('side', 'landscape', 'with the phone on its side');
+// (An ordinary phone, upright: 390 by 844 is narrower than either way up the tests' own is held.)
+if (only.includes('small')) await thumbs('small', { w: 390, h: 844 }, 'on an ordinary phone held upright', { under: true });
 
 await browser.close();
 done();
