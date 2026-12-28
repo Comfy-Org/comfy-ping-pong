@@ -235,6 +235,27 @@ test('prefetch only fetches code, preload builds once in manifest order and can 
   assert.equal(chunks.get('c').name, 'c');
 });
 
+test('preload selection skips static additions between manifest stages', async () => {
+  const built = [];
+  const chunks = new CityChunks(new Group(), ['a', 'b', 'c'].map(id => ({
+    id, bounds, load: () => id,
+    build: name => { built.push(name); return { group: group(name) }; },
+  })));
+  let checks = 0;
+  function addStatic(id) {
+    chunks.addStatic(id, new Mesh(new BoxGeometry()));
+    const chunk = chunks.chunks.get(id), result = chunk.result;
+    Object.defineProperty(chunk, 'result', { get() { checks++; return result; } });
+  }
+  addStatic('ground');
+  await chunks.prefetch();
+  await chunks.preloadIds(['c', 'ground', 'a']);
+  addStatic('trees');
+  await chunks.preload(at(0));
+  assert.deepEqual(built, ['a', 'c', 'b']);
+  assert.equal(checks, 0);
+});
+
 test('failed imports keep the proxy and can be retried explicitly', async () => {
   const parent = new Group();
   let attempts = 0;

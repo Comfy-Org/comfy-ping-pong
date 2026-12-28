@@ -56,6 +56,7 @@ export class CityChunks {
     this.parent = parent;
     this.chunks = new Map();
     for (const entry of manifest) this._register(entry);
+    this._manifestSize = this.chunks.size;
   }
 
   _register({ id, bounds, proxy, load, build, cullInstances, instanceLOD, cullRanges, rangeSize, rangePadding = 0, cameraOnly = false,
@@ -130,9 +131,21 @@ export class CityChunks {
     return this.chunks.get(id)?.result;
   }
 
+  // Map iteration starts in manifest order. Later addStatic entries are
+  // already built, so stop before checking them or copying the whole map.
+  _pending(select) {
+    const wanted = [];
+    let remaining = this._manifestSize;
+    for (const c of this.chunks.values()) {
+      if (remaining-- === 0) break;
+      if (!c.result && (!select || select(c))) wanted.push(c);
+    }
+    return wanted;
+  }
+
   /** Fetch code only, e.g. before starting a build that must succeed as a unit. */
   async prefetch() {
-    await Promise.all([...this.chunks.values()].filter(c => !c.result).map(request));
+    await Promise.all(this._pending().map(request));
   }
 
   /** Prepare a camera destination, or all remaining chunks if omitted. */
@@ -148,7 +161,7 @@ export class CityChunks {
 
   // Fetch in parallel, then build in manifest order for shared batches and transparency.
   async _prepare(select) {
-    const wanted = [...this.chunks.values()].filter(c => !c.result && select(c));
+    const wanted = this._pending(select);
     const modules = await Promise.all(wanted.map(request));
     wanted.forEach((c, i) => this._install(c, modules[i]));
   }
