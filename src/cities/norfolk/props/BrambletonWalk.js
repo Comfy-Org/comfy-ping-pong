@@ -99,8 +99,11 @@ export class AvenueSlabs extends Flat {
         this.cornerPaving(run, inner, cutA, cutB, startKey, !!next?.kerbs && !atRamp, shadows);
         continue;
       }
+      // On paired Saint Pauls ramps keep the sill square and spread
+      // the mitre over the remaining flags, even at the short corner.
+      const taper = run.crossingFlags && endCut ? length - run.crossingFlags.heel : step;
       const point = (t, offset, u, v, tone = 1, y = 0) => {
-        const cut = cutA * Math.max(0, 1 - t / step) + cutB * Math.max(0, 1 - (length - t) / step);
+        const cut = cutA * Math.max(0, 1 - t / step) + cutB * Math.max(0, 1 - (length - t) / taper);
         const [x, z] = at(t + offset * cut, offset);
         return [x, y, z, u, v, tone];
       };
@@ -128,11 +131,11 @@ export class AvenueSlabs extends Flat {
         this.quad(point(0, a, 0, v), point(length, a, n, v),
           point(length, b, n, v + BORDER), point(0, b, 0, v + BORDER));
       }
-      // Saint Pauls refuge slabs flank a flush basketweave band.
-      // Continue the three warning-panel joints up to its stone keys.
-      if (run.refuge) {
-        const { start, end, heel, joints } = run.refuge;
-        for (const [a, b] of [[0, heel], [heel, start], [end, length - heel], [length - heel, length]]) {
+      // The same files line up across both approaches and the refuge.
+      // Leave the clay courses between spans free of underlying slabs.
+      if (run.crossingFlags) {
+        const { spans, joints } = run.crossingFlags;
+        for (const [a, b] of spans) {
           const rows = Math.max(1, Math.round((b - a) / 1.16));
           const pitch = (b - a) / rows;
           for (let i = 1; i < joints.length; i++) {
