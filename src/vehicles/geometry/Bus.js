@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BUS_TRIM, axles } from '../Kinds.js';
 import { vehicleShadowGeometry } from '../VehicleShadow.js';
-import { bar, block, crossQuad, densify, extrudeProfile, merge, sidePanel, sink, tint } from './Parts.js';
+import { bar, block, crossQuad, densify, extrudeProfile, holed, merge, sidePanel, sink, tint } from './Parts.js';
 import { archLiners, sill } from './Arches.js';
 import { deform } from './Shell.js';
 import { AMBER, REVERSE, STOP, TAIL, lampGeometry } from './Lamps.js';
@@ -22,6 +22,13 @@ const PROUD = [0.004, 0.02, 0.05], FRAME = [0.012, 0.016, 0.03];
  * face is 7 mm out past the surround's. From the middle distance that is less than the depth buffer can
  * tell apart at the far end of the range, and the two would flicker: there the panel is this much thicker,
  * outwards. (From far off there is no surround. The display on the nose is 15 mm off its own at any distance.)
+ *
+ * And 16 mm is two of that buffer's steps at 75 m, which is still not enough to keep a dark face behind a lit one at
+ * every distance. So from the middle distance a surround is a frame round its panel (`holed`): its face is cut away
+ * behind the panel, whose sides go through it along the frame's inner edge. What is behind the panel's face then is the
+ * paint or the glass, 36 mm back or more; on the nose, where the paint leans back, 14 mm at the panel's foot and 66 at
+ * its top. The nose's surround also stops at the foot of its panel there. Close to it comes down 5 cm further, under the
+ * paint, which is 1 to 12 mm over it: from 54 m on that foot came through the paint, a dark band under the display.
  */
 const DISPLAY_LIFT = [0, 0.009, 0];
 /**
@@ -57,6 +64,11 @@ const NOSE_FAR = { in: 0.16 };
  * past the bumper's. From far off the depth buffer's steps are centimetres (12 mm at 100 m, 48 mm at 200 m), and a light
  * plate that near a dark bumper would flicker into it: there the plate is this much thicker, outwards, so that its face is
  * 50 mm out, as the glass is off its panels (PROUD).
+ *
+ * From the middle distance on, the bumper's face is also cut away under the plate (`holed`), whose sides go through it
+ * along the hole's edge: nothing is behind the plate's face then but the paint, 10 cm back. (13.5 mm is two of the depth
+ * buffer's steps at 75 m, and 50 mm is one at 200 m: from just below it at 67 m the bumper came through the lower quarter
+ * of the plate, and from 150 m through a tenth of it.)
  */
 const PLATE_LIFT = [0, 0, 0.0365];
 /**
@@ -332,14 +344,19 @@ export function buildBus(k, level = 0) {
   }
   fine.push(block(0.03, 0.9, 0.02, 0, 1.75, F + 0.03, seam)); // the screen is two panes
   // The displays show nothing: no route, no number, no place.
-  trim.push(block(W * 0.82, 0.3, 0.03, 0, H - 0.32, F - 0.07, '#0b0b0c'));
+  // (From the middle distance a surround is a frame round its panel, and the nose's stops at its panel's foot: DISPLAY_LIFT.)
+  const framed = level === 1;
+  if (framed) trim.push(holed(W * 0.82, 0.25, 0.03, 0, H - 0.295, F - 0.07, '#0b0b0c', '+z', { x: [-W * 0.38, W * 0.38], y: [H - 0.42, H - 0.22] }));
+  else trim.push(block(W * 0.82, 0.3, 0.03, 0, H - 0.32, F - 0.07, '#0b0b0c'));
   lights.push(block(W * 0.76, 0.2, 0.02, 0, H - 0.32, F - 0.05, '#815429'));
   const lift = DISPLAY_LIFT[level];
   // (From far off the faces on the tail are further out: TAIL_LIFT.)
   const tail = Object.fromEntries(Object.entries(TAIL_LIFT).map(([layer, out]) => [layer, out[level]]));
-  trim.push(block(0.012, 0.26, 1.2, x + frame + 0.004, y1 - 0.2, front - 1.95, '#0b0b0c'));
+  if (framed) trim.push(holed(0.012, 0.26, 1.2, x + frame + 0.004, y1 - 0.2, front - 1.95, '#0b0b0c', '+x', { y: [y1 - 0.29, y1 - 0.11], z: [front - 2.5, front - 1.4] }));
+  else trim.push(block(0.012, 0.26, 1.2, x + frame + 0.004, y1 - 0.2, front - 1.95, '#0b0b0c'));
   lights.push(block(0.01 + lift, 0.18, 1.1, x + frame + 0.012 + lift / 2, y1 - 0.2, front - 1.95, '#815429'));
-  trim.push(block(0.5, 0.26, 0.02, 0, H - 0.4, B - 0.01, '#0b0b0c'));
+  if (framed) trim.push(holed(0.5, 0.26, 0.02, 0, H - 0.4, B - 0.01, '#0b0b0c', '-z', { x: [-0.21, 0.21], y: [H - 0.49, H - 0.31] }));
+  else trim.push(block(0.5, 0.26, 0.02, 0, H - 0.4, B - 0.01, '#0b0b0c'));
   lights.push(block(0.42, 0.18, 0.01 + lift + tail.display, 0, H - 0.4, B - 0.022 - (lift + tail.display) / 2, '#815429'));
 
   wingMirrors(k, far ? sink() : body, trim, far ? sink() : glass, { plus: sink(), minus: sink() }, level);
@@ -387,7 +404,9 @@ export function buildBus(k, level = 0) {
     bulk.push(tint(new THREE.ExtrudeGeometry(new THREE.Shape(outline), { depth: deep, bevelEnabled: false, steps: 1 }).translate(0, 0, F + 0.025 + nose.band - deep), band));
   } else trim.push(block(W - 0.22, 0.32, 0.034 + nose.back, 0, 0.62, F + 0.008 - nose.back / 2, band));
   (far ? bulk : trim).push(block(W * 0.9, 0.18, 0.08 + nose.bumper, 0, k.clr + 0.12, F + nose.bumper / 2, dark));
-  (far ? bulk : trim).push(block(W * 0.9, 0.18, 0.08, 0, k.clr + 0.12, B, dark));
+  // (From the middle distance on, the rear bumper's face is cut away under the plate that stands on it: PLATE_LIFT.)
+  if (near) trim.push(block(W * 0.9, 0.18, 0.08, 0, k.clr + 0.12, B, dark));
+  else (far ? bulk : trim).push(holed(W * 0.9, 0.18, 0.08, 0, k.clr + 0.12, B, dark, '-z', { x: [-0.155, 0.155], y: [k.clr + 0.0425, k.clr + 0.1975] }));
   (far ? bulk : trim).push(block(W * 0.8, 0.9, 0.02 + tail.grille, 0, 1.25, B - 0.012 - tail.grille / 2, '#4a4d51')); // engine grille
   for (let j = 0; j < 6; j++) fine.push(block(W * 0.78, 0.02, 0.02, 0, 0.88 + j * 0.15, B - 0.025, '#2b2d30'));
   // A blank plate on the face of the rear bumper: in the middle of it, and 13 mm out past it, as a box truck's is on its

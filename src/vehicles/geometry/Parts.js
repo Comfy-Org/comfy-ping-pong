@@ -158,6 +158,50 @@ export function block(w, h, d, x, y, z, color, rx = 0) {
   return tint(geo, color);
 }
 
+/** Flat faces, each through four [x, y, z] corners: it is seen from the side they run anticlockwise on. */
+export function quads(list) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap(([a, b, c, d]) => [...a, ...b, ...c, ...a, ...c, ...d]), 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * A plain box (`block`) with a hole in one of its faces: for a part that has another set into that face, a display's
+ * surround or the bumper a plate stands on. The other part's sides have to pass through the face at the hole's edges.
+ * Then nothing of this one lies behind the other's face, and from a distance, where the depth buffer cannot tell two
+ * faces a centimetre or two apart, it cannot come through it.
+ *
+ * `face` is the way the holed face looks ('+x', '-x', '+y', '-y', '+z' or '-z'), and `hole` is the hole's reach along
+ * each of the other two ways: { x: [from, to], y: [from, to] } in a face that looks along z. The face is made of four pieces, each
+ * from two of the box's corners to two of the hole's, so no corner of one lies part-way along another's edge or along
+ * an edge of the box. Where the hole reaches an edge of the face there is no piece, and the box has no side along that
+ * edge either: that end of it stands in whatever the box is on.
+ */
+export function holed(w, h, d, x, y, z, color, face, hole) {
+  const mid = [x, y, z], half = [w / 2, h / 2, d / 2], along = 'xyz'.indexOf(face[1]), out = face[0] === '-' ? -1 : 1;
+  const others = (way) => [0, 1, 2].filter((other) => other !== way);
+  const round = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  // The box's face at one `end` of a `way`, or a piece of it: four corners, each at a place `at` in the other two ways, anticlockwise from outside.
+  const side = (way, end, at) => {
+    const [a, b] = others(way);
+    at ??= round.map(([p, q]) => [mid[a] + p * half[a], mid[b] + q * half[b]]);
+    const corners = at.map(([p, q]) => { const corner = []; corner[way] = mid[way] + end * half[way]; corner[a] = p; corner[b] = q; return corner; });
+    // (Round the face one way when it looks along x or z, and the other when along y; and the other way about at the far end.)
+    return (way === 1 ? -end : end) > 0 ? corners : corners.reverse();
+  };
+  const [u, v] = others(along);
+  const [u0, u1] = [...hole['xyz'[u]]].sort((p, q) => p - q), [v0, v1] = [...hole['xyz'[v]]].sort((p, q) => p - q);
+  const outer = round.map(([p, q]) => [mid[u] + p * half[u], mid[v] + q * half[v]]), inner = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+  // The hole reaches an edge of the face when it leaves nothing between: edge 0 is the face's foot in v, 1 its far end in u, 2 its head and 3 its near end.
+  const open = [v0 - outer[0][1], outer[1][0] - u1, outer[2][1] - v1, u0 - outer[0][0]].map((left) => left < 1e-6);
+  const faces = [];
+  for (let e = 0; e < 4; e++) if (!open[e]) faces.push(side(along, out, [outer[e], outer[(e + 1) % 4], inner[(e + 1) % 4], inner[e]]));
+  faces.push(side(along, -out));
+  for (const [e, way, end] of [[0, v, -1], [1, u, 1], [2, v, 1], [3, u, -1]]) if (!open[e]) faces.push(side(way, end));
+  return tint(quads(faces), color);
+}
+
 /** A [z, y] outline carried straight across the car, `w` wide about `x`, closed at both ends: a dashboard, an undertray. */
 export function prism(pts, w, x = 0) {
   const shape = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));

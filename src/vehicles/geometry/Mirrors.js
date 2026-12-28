@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { cbox, tint } from './Parts.js';
+import { cbox, quads, tint } from './Parts.js';
 
 /**
  * Where a mirror's silver backing and its lens stand, behind the middle of its cap. (The gasket they are set in
@@ -64,14 +64,6 @@ function backless(geo, radius, clear, foot) {
     }
   }
   return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(places, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(looks, 3));
-}
-
-/** Flat faces, each through four [x, y, z] corners: it is seen from the side they run anticlockwise on. */
-function quads(list) {
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap(([a, b, c, d]) => [...a, ...b, ...c, ...a, ...c, ...d]), 3));
-  geo.computeVertexNormals();
-  return geo;
 }
 
 // A flat rear face proud of a rounded cap. The lens shares the cabin
