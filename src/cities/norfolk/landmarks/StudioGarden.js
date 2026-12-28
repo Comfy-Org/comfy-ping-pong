@@ -70,21 +70,29 @@ function rainBed(mass, { point }, left, right, back, front) {
   mass.block(outline(0.025), { top: 0.24, tone: t.cornice, edges: false });
   mass.block(outline(0), { base: 0.24, top: 0.3, tone: t.precast, edges: false });
   mass.block(outline(0.096), { base: 0.3, top: 0.31, tone: t.bronze, roof: t.bronze, edges: false });
-  const cols = Math.round((right - left) / 0.58), rows = Math.round((front - back) / 0.58);
+  gardenPlanting(mass, point, left, right, back, front, 0.31);
+}
+
+// The same plantings continue at the higher soil line on Duke.
+export function gardenPlanting(mass, point, left, right, back, front, soil, spacing = 0.58) {
+  const lift = soil - 0.31;
+  const cols = Math.max(1, Math.round((right - left) / spacing));
+  const rows = Math.max(1, Math.round((front - back) / spacing));
   for (let i = 0; i < cols * rows; i++) {
     const x = left + (right - left) * (i % cols + 0.5) / cols;
-    const d = back + (front - back) * (Math.floor(i / cols) + 0.5) / rows;
+    const stagger = rows === 1 ? 0.085 * Math.sin(2.87 * i) : 0;
+    const d = back + (front - back) * (Math.floor(i / cols) + 0.5) / rows + stagger;
     const mound = circle(point(x, d), 0.26, 7);
     const crown = circle(point(x, d), 0.14, 7);
-    mass.loft(mound, crown, 0.31, 0.49 + 0.06 * Math.sin(i * 3), leafTints[i % 5], { cap: true });
+    mass.loft(mound, crown, soil, lift + 0.49 + 0.06 * Math.sin(i * 3), leafTints[i % 5], { cap: true });
     for (let j = 0; j < 9; j++) {
       const a = 2.4 * j + i, u = Math.sin(a), v = Math.cos(a);
       const blade = (reach, half) => [-half, half].map(w => point(x + u * reach + v * w, d + v * reach - u * w));
-      const tip = 0.92 - 0.04 * j + 0.09 * Math.sin(i * 8 + j);
-      mass.loft(blade(0.018, 0.071), blade(0.1 + j * 0.032, 0.009), 0.308, tip, leafTints[j % 5]);
+      const tip = lift + 0.92 - 0.04 * j + 0.09 * Math.sin(i * 8 + j);
+      mass.loft(blade(0.018, 0.071), blade(0.1 + j * 0.032, 0.009), lift + 0.308, tip, leafTints[j % 5]);
       if (i % 3 === 1 && j < 3) {
         const centre = point(x + 0.14 * u, d + 0.14 * v);
-        mass.loft(blade(0.02, 0.016), blade(0.14, 0.012), 0.31, tip, leafTints[2]);
+        mass.loft(blade(0.02, 0.016), blade(0.14, 0.012), soil, tip, leafTints[2]);
         mass.loft(circle(centre, 0.042, 6), circle(centre, 0.083, 6), tip - 0.036, tip, t.theatreBlock, { cap: true });
       }
     }

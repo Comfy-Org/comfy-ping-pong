@@ -1,6 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
 import { doors } from './NorthTrim.js';
-import { studioBeds } from './WestCivic.js';
+import { gardenPlanting } from './StudioGarden.js';
 import { brickFace, face, lights } from './StreetFront.js';
 import { topLight } from './Yarmouth.js';
 
@@ -35,17 +35,65 @@ export function kilnWindow(mass, f, x, span, sill, head, index) {
 
 // The original studio on Duke has a broad, low concrete hood. Its
 // pyramidal light sits on the hood, below the high slits in the hall.
-function rooflight(mass, { rect, band }, x) {
-  const rim = 4.07, peak = 5.76;
-  band(x - 4.62, x + 4.62, 3.88, rim, 3.12, t.slate, 0.19);
-  const apex = rect(x - 0.08, x + 0.08, 1.74, 1.58);
-  mass.loft(rect(x - 4.53, x + 4.53, 3.05, 0.27), apex, rim, peak, t.sky, { cap: true });
-  // Inclined standing seams converge on the ridge cap.
-  for (let j = -4; j <= 4; j++) {
-    const u = x + j * 1.13;
-    mass.loft(rect(u - 0.036, u + 0.036, 3.08, 2.99), apex, rim, peak, j % 4 ? t.silver : t.slate);
+function rooflight(mass, glass, { rect, band }, x) {
+  const rim = 4.07, peak = 5.76, centre = 1.66;
+  const curb = (w, d) => rect(x - w, x + w, centre + d, centre - d);
+  band(x - 4.66, x + 4.66, 3.93, 4.014, 3.15, t.slate, 0.17);
+  mass.loft(curb(4.64, 1.47), curb(4.54, 1.40), 4.014, rim, t.silver, { cap: true });
+  glass.loft(curb(4.53, 1.39), curb(0.14, 0.11), rim, peak, t.sky);
+
+  // Eight bays along each long slope and four on each end. Narrow
+  // the bars as they meet the cap, keeping the hip bars continuous.
+  const foot = (u, v, r) => rect(x + u - r, x + u + r, centre + v + r, centre + v - r);
+  for (const s of [-1, 1]) {
+    for (let j = -4; j <= 4; j++) {
+      const hip = Math.abs(j) === 4;
+      mass.loft(foot(j * 4.53 / 4, s * 1.39, hip ? 0.048 : 0.032),
+        foot(j * 0.14 / 4, s * 0.11, hip ? 0.032 : 0.012), rim, peak, hip || !j ? t.slate : t.windows[2]);
+    }
+    for (let j = -1; j <= 1; j++) {
+      mass.loft(foot(s * 4.53, j * 1.39 / 2, 0.039), foot(s * 0.14, j * 0.11 / 2, 0.018),
+        rim, peak, t.slate);
+    }
   }
-  band(x - 0.13, x + 0.13, peak, peak + 0.05, 1.78, t.slate, 1.54);
+  // A pressure cap follows the same section on all four slopes.
+  const section = p => curb(4.53 - 4.39 * p + 0.022, 1.39 - 1.28 * p + 0.022);
+  mass.loft(section(0.37), section(0.391), rim + (peak - rim) * 0.37, rim + (peak - rim) * 0.391, t.slate);
+  mass.loft(curb(0.218, 0.19), curb(0.151, 0.123), peak - 0.01, peak + 0.083, t.slate, { cap: true });
+}
+
+// Individual cast units sit on a recessed toe. Leave the middle open
+// for the existing entrance and stop both beds inside the canopy line.
+function dukePlanter(mass, { point, band, rect }, l, r) {
+  const n = Math.round((r - l) / 1.48), pitch = (r - l) / n;
+  band(l + 0.065, r - 0.065, 0, 0.096, 0.80, t.slate, 0.13);
+  band(l + 0.025, r - 0.025, 0.096, 0.436, 0.844, t.roofs[1], 0.08);
+  for (let j = 0; j < n; j++) {
+    const a = l + j * pitch + 0.009, b = l + (j + 1) * pitch - 0.009;
+    band(a, b, 0.096, 0.431, 0.87, t.cornice, 0.06);
+    mass.loft(rect(a, b, 0.91, 0.047), rect(a + 0.012, b - 0.012, 0.892, 0.065),
+      0.431, 0.49, t.precast, { cap: true, soffit: true });
+  }
+  band(l + 0.124, r - 0.124, 0.49, 0.506, 0.782, t.bronze, 0.139);
+  gardenPlanting(mass, point, l + 0.126, r - 0.126, 0.14, 0.78, 0.506, 0.46);
+}
+
+// Pick up the four glazed panels in the paving joints. Finish the
+// landing before the through sidewalk, with the grate between the jambs.
+function dukeLanding({ band }, x) {
+  band(x - 2, x + 2, 0, 0.012, 2.46, t.cornice);
+  for (let i = -2; i < 2; i++) {
+    for (let j = 0; j < 2; j++) {
+      const d = 1.23 * j;
+      band(x + i + 0.009, x + i + 0.991, 0.012, 0.02, d + 1.221, t.paint[0], d + 0.009);
+    }
+  }
+  band(x - 1, x + 1, 0.02, 0.058, 0.163, t.silver);
+  band(x - 0.98, x + 0.98, 0.02, 0.026, 1.18, t.slate, 0.163);
+  for (let i = 0; i < 12; i++) {
+    const d = 0.24 + 0.082 * i;
+    band(x - 0.936, x + 0.936, 0.026, 0.031, d, t.roofs[1], d - 0.044);
+  }
 }
 
 // Deep reveals on the pale wall, with two lights on the outside
@@ -140,8 +188,10 @@ export function originalStudio(mass, glass, bricks, f, i, h) {
   if (street) {
     hood(f, -1.24, w + 1.24, 3.36);
     clerestory(f, h, [5.4, 6.62, 18.9, 20.42, 21.94, 23.46]);
-    rooflight(mass, f, 12.73);
-    studioBeds(mass, f, [[0.38, 5.88], [11.22, w - 0.55]], 0.87);
+    rooflight(mass, glass, f, 12.73);
+    dukePlanter(mass, f, 0.38, 5.88);
+    dukePlanter(mass, f, 11.22, w - 0.55);
+    dukeLanding(f, 8.56);
     storefront(glass, f, 0.42, 6.18);
     storefront(glass, f, 6.56, 10.56, true);
     band(10.56, 16.79, 0.1, 3.09, 0.16, t.paint[0]);
