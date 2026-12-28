@@ -5,7 +5,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 
 // Short hedges separated by the doors, tree wells and drive cuts. Offsets
 // are to the centre of the bed, measured from the same faces as the walks.
-export function eastPlanting(plan, mass, shrubs, shadows, lobby, portal, gable) {
+export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable) {
   const row = (frame, start, end, offset, edging = true) => {
     const { point } = frame;
     const rim = (l, r, d) => [point(l, offset + d), point(r, offset + d),
@@ -32,6 +32,12 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, portal, gable) 
   // The postal entrance occupies bays five and six. Leave the brick
   // path in front of the windows open all the way to the two end piers.
   for (const [a, b] of [[3.6, 14.7], [15.3, 27], [42.4, 53.2]]) row(lobby, a, b, 1.21);
+  // Keep the beds on either side of the main landing and beneath
+  // the window beside the shorter wing's new path.
+  const portal = edgeFrame(chapel[5], chapel[6]);
+  const wing = edgeFrame(chapel[3], chapel[4]);
+  row(wing, 3.46, wing.length - 0.58, 1.06, false);
+  row(edgeFrame(chapel[4], chapel[5]), 2.05, 7.6, 0.98, false);
   for (const a of [0.56, 8.19]) row(portal, a, a + 3.58, 1.03, false);
   const block = plan.buildings.find(b => b.id === 1390753087).ring;
   const entry = edgeFrame(block[9], block[10]);

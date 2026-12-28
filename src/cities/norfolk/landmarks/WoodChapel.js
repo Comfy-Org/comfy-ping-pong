@@ -1,7 +1,7 @@
 import { FRONTAGE as t } from '../materials.js';
 import { bar, doors, roundel } from './NorthTrim.js';
 import { roofSheets } from './parts.js';
-import { face } from './StreetFront.js';
+import { face, lights } from './StreetFront.js';
 
 // Keep the rake above the side wing on the axis of the nave. The
 // rear wall steps out to one side beyond the ridge line.
@@ -44,6 +44,7 @@ export function chapelLight({ band, panel }, x, half, sill, head) {
   const h = (head - sill) / 6;
   band(x - half - 0.129, x + half + 0.129, sill - 0.17, sill - 0.031, 0.259, t.precast);
   band(x - half - 0.084, x + half + 0.084, head, head + 0.107, 0.201, t.lintel);
+  band(x - 0.118, x + 0.118, head - 0.031, head + 0.19, 0.23, t.precast);
   for (const s of [-1, 1]) {
     const u = x + s * half;
     band(u - 0.046, u + 0.046, sill - 0.034, head, 0.187, t.cornice);
@@ -58,16 +59,56 @@ export function chapelLight({ band, panel }, x, half, sill, head) {
   for (let j = 1; j < 6; j++) panel(x - half, x + half, sill + h * j, sill + h * j + 0.046, t.bronze, 0.175);
 }
 
+// The shorter Wood-facing wing uses the first of its two bays for
+// a side entrance. Keep the transom level with the adjacent window
+// head and the stay rods above the landing.
+export function chapelWing(mass, glass, f, x) {
+  const { band, rect } = f;
+  lights(glass, f, x - 0.92, x + 0.92, 0.08, 2.97, 2, t.bronze);
+  doors(f, x, 0.92, t.bronze, 2.39);
+  lights(glass, f, x - 0.665, x + 0.665, 3.34, 4.75, 2, t.bronze);
+  chapelLight(f, x, 0.665, 3.34, 4.75);
+  band(x - 1.29, x + 1.29, 2.93, 3.09, 1.26, t.slate);
+  band(x - 1.33, x + 1.33, 3.09, 3.16, 1.31, t.cornice);
+  band(x - 0.14, x + 0.14, 2.89, 2.93, 0.87, t.lintel, 0.62);
+  for (const side of [-1, 1]) {
+    const u = x + side * 1.044;
+    band(u - 0.085, u + 0.085, 0, 2.93, 0.21, t.lintel);
+    band(u - 0.139, u + 0.139, 0, 0.41, 0.26, t.precast);
+    const stay = d => rect(u - 0.027, u + 0.027, d, d - 0.063);
+    mass.loft(stay(1.14), stay(0.088), 3.16, 4.18, t.bronze);
+    band(u - 0.082, u + 0.082, 4.06, 4.26, 0.103, t.bronze);
+  }
+}
+
 // Keep the opening centred over the mapped walk. Brace the
 // projecting canopy back to the piers either side of the doors.
 export function chapelFront(mass, f) {
   const { length: w, band, panel } = f;
   const x = w / 2;
+  // Return the gable cornice onto a row of small dentils. The
+  // two rain leaders discharge outside the planted entrance beds.
+  const count = Math.round(w / 0.43);
+  for (let j = 0; j < count; j++) {
+    const u = (j + 0.5) * w / count;
+    band(u - 0.101, u + 0.101, 5.97, 6.15, 0.396, t.lintel, 0.12);
+  }
   doors(f, x, 1.075, t.bronze, 2.67);
   band(x - 2.25, x + 2.25, 2.67, 2.78, 0.172, t.bronze);
   band(x - 2.67, x + 2.67, 3.57, 3.68, 1.62, t.slate);
   for (const s of [-1, 1]) {
     const a = x + 2.34 * s, b = x + 4.29 * s;
+    const pipe = x + s * (x - 0.36);
+    const elbow = d => f.rect(pipe - 0.063, pipe + 0.063, d, d - 0.126);
+    band(pipe - 0.063, pipe + 0.063, 0.24, 5.68, 0.22, t.bronze, 0.094);
+    mass.loft(elbow(0.22), elbow(0.39), 5.68, 5.87, t.bronze);
+    band(pipe - 0.139, pipe + 0.139, 5.87, 6.14, 0.466, t.bronze, 0.21);
+    mass.loft(elbow(0.46), elbow(0.22), 0.107, 0.24, t.bronze);
+    band(pipe - 0.154, pipe + 0.154, 0, 0.057, 0.74, t.precast);
+    for (const y of [0.62, 3.04, 5.57]) band(pipe - 0.087, pipe + 0.087, y, y + 0.06, 0.241, t.cornice);
+    const leaf = x + s * 0.538;
+    band(leaf - 0.43, leaf + 0.43, 3.278, 3.32, 1.18, t.lintel, 0.97);
+    band(leaf - 0.47, leaf + 0.47, 0.28, 0.36, 0.148, t.bronze);
     band(a - 0.18, a + 0.18, 0, 3.35, 0.29, t.lintel);
     band(a - 0.28, a + 0.28, 0, 0.43, 0.34, t.precast);
     band(a - 0.25, a + 0.25, 3.08, 3.34, 0.39, t.precast);
@@ -75,6 +116,15 @@ export function chapelFront(mass, f) {
     panel(b - 0.49, b + 0.49, 1.37, 4.78, t.lancet, 0.143, t.sky);
     panel(b - 0.035, b + 0.035, 1.38, 4.8, t.bronze, 0.159);
     chapelLight(f, b, 0.49, 1.37, 4.78);
+    // Small diamond panes sit between the lead strips of the
+    // two tall sidelights, inside the projecting stone surrounds.
+    for (const y of [2.51, 3.64]) {
+      for (const sign of [-1, 1]) {
+        const edge = b + sign * 0.29;
+        bar(mass, f, b, y - 0.42, edge, y, 0.034, 0.193, t.bronze);
+        bar(mass, f, edge, y, b, y + 0.42, 0.034, 0.193, t.bronze);
+      }
+    }
     const lamp = x + s * 2.92;
     band(lamp - 0.113, lamp + 0.113, 1.72, 2.48, 0.174, t.bronze);
     panel(lamp - 0.078, lamp + 0.078, 1.81, 2.39, t.shop, 0.184, t.lintel);

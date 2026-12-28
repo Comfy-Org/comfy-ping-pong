@@ -15,7 +15,7 @@ import {
 } from './PostalHall.js';
 import { roofSheets } from './parts.js';
 import { around, balcony, brickFace, face, lights, sash, storefront, windowBay } from './StreetFront.js';
-import { chapelFront, chapelLight, chapelRoof } from './WoodChapel.js';
+import { chapelFront, chapelLight, chapelRoof, chapelWing } from './WoodChapel.js';
 import { eastRow, rowLayout, youngTerrace } from './YoungTerrace.js';
 
 const { masonry, cornice, lintel, roofs, slate, silver, precast, patina, recess, bronze, windows } = FRONTAGE;
@@ -219,12 +219,17 @@ function chapel(shops, { decks, glass }, ring) {
   shell(shops, decks, ring, 6.02, masonry[0], 5, (f, i) => {
     if (i === 5) {
       chapelFront(mass, f);
-      lights(glass, f, 4, 8.3, 0.1, 3.87, 4, bronze);
-      f.band(3.6, 8.7, 3.32, 3.6, 1.54, precast);
+      const x = f.length / 2;
+      lights(glass, f, x - 2.15, x + 2.15, 0.1, 3.32, 4, bronze);
+      f.band(x - 2.55, x + 2.55, 3.32, 3.6, 1.54, precast);
     } else if (f.length > 4) {
       const n = Math.round(f.length / 3.3);
       for (let j = 0; j < n; j++) {
         const x = f.length * (j + 0.5) / n;
+        if (i === 3 && !j) {
+          chapelWing(mass, glass, f, x);
+          continue;
+        }
         windowBay(f, x, 1.33, 1.27, 3.48, j);
         chapelLight(f, x, 0.665, 1.27, 4.75);
       }

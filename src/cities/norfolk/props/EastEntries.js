@@ -1,8 +1,50 @@
+import { sidewalkCurb } from '../PlazaApproach.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { postalBays } from '../landmarks/PostalHall.js';
 import { gutterPans } from './ChurchVerges.js';
 import { eastGutter } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
+
+// The chapel and its shorter wing face the same angled Wood walk.
+// Join the entrance aprons at its inside edge, leaving the continuous
+// run of sidewalk flags intact through both junctions.
+export function chapelWalk(avenues, mass, ring, footway, roadWidth, pave, shadows, drains) {
+  const { landings, brick, borders, downtown } = avenues;
+  const walk = edgeFrame(...footway);
+  const [ax, az] = walk.point(0, -1.2), [bx, bz] = walk.point(walk.length, -1.2);
+  const dx = bx - ax, dz = bz - az;
+  const entrance = (i, fraction, width, pad) => {
+    const wall = edgeFrame(ring[i], ring[i + 1]), x = wall.length * fraction;
+    const at = (t, d) => wall.point(x - d, t);
+    // Intersect each edge of the branch with the back of the walk.
+    // The same slope cuts the concrete flags and their brick border.
+    const [u, v] = at(0, 0), [p, q] = at(1, 0);
+    const span = (p - u) * dz - (q - v) * dx;
+    const depth = ((ax - u) * dz - (az - v) * dx) / span;
+    const skew = -((q - v) * dz + (p - u) * dx) / span;
+    const end = d => at(depth + d * skew, d);
+    const half = width / 2 + 0.18;
+    brick.shape([at(0, -pad / 2), at(0, pad / 2), at(1.93, pad / 2),
+      at(2.44, half), end(half), end(-half),
+      at(2.44, -half), at(1.93, -pad / 2)]);
+    landings.push({ at, width: pad, length: 1.93 });
+    pave([at(1.93, 0), end(0)], width);
+    downtown.at(-1).endCut = skew;
+  };
+  entrance(5, 0.5, 2.9, 3.96);
+  entrance(3, 0.25, 1.98, 2.78);
+
+  // Only a narrow strip separates the measured path and carriageway.
+  // Drop both ends of the slim curb and break the pan at the grate.
+  const bank = [[557.6, 13.55], [590.2, 29.91]];
+  banks(mass, borders, bank, roadWidth, [-1], false);
+  const curb = borders.at(-1);
+  curb.width = 0.15;
+  sidewalkCurb(mass, curb.stations, curb.width);
+  const start = drains.length;
+  eastGutter(avenues, mass, shadows, drains, ...bank, -1, roadWidth);
+  gutterPans(mass, bank, -1, roadWidth, drains.slice(start));
+}
 
 // Continue the two existing walks across the postal parking aisle.
 // Measure from the lobby wall so both dropped ends face the same

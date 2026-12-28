@@ -1,5 +1,5 @@
 import { curbReturn, driveSill, eastCorners, eastGutter, eastLadders, serviceApron, sillStones } from './EastCorners.js';
-import { apartmentWalk, marinerWalk, postalWalk } from './EastEntries.js';
+import { apartmentWalk, chapelWalk, marinerWalk, postalWalk } from './EastEntries.js';
 import { churchFront, gutterPans, postalVerge, woodCorners } from './ChurchVerges.js';
 import { olneyCorners } from './LincolnCorners.js';
 import { eastPlanting } from './EastPlanting.js';
@@ -326,11 +326,11 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   const chapel = path(1324740286);
   grass.shape([[525, 11], [539, 12], [536, 75], [529, 76]]);
   grass.shape([[544, 13], [594, 38], [575, 73], [542, 77]]);
-  pave([chapel[0], [592.2, 37.35]]);
+  const footway = [chapel[0], [592.2, 37.35]];
+  pave(footway);
   pave(path(1324740288).slice(2, -1));
-  const portal = edgeFrame(...plan.buildings.find(b => b.id === 407246782).ring.slice(5, 7));
-  pave([portal.point(6.15, 4.45), portal.point(6.15, 0.05)], 2.9);
-  curb(293377164, [[557.6, 13.55], [590.2, 29.91]], [-1], false);
+  const chapelRing = plan.buildings.find(b => b.id === 407246782).ring;
+  chapelWalk(avenues, mass, chapelRing, footway, roads.get(293377164).width, pave, shadows, drains);
   plant(293377164, [[536, 27], [535, 47], [537, 65], [551, 58], [567, 64], [582, 42]]);
 
   // Bring the chapel walk round Wood to Church, leaving the service
@@ -428,6 +428,6 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   woodCorners(avenues, mass, shadows, drains, woodWest, woodEast);
   eastLadders(avenues);
   eastCorners(avenues, mass, shrubs, shadows);
-  eastPlanting(plan, mass, shrubs, shadows, lobby, portal, gable);
+  eastPlanting(plan, mass, shrubs, shadows, lobby, chapelRing, gable);
   return crossingDetails(avenues, mass, plates);
 }
