@@ -225,12 +225,7 @@ function chapel(mass, f, i) {
   const n = Math.max(1, Math.round(w / 3.42));
   for (let j = 0; j < n; j++) {
     const x = w / n * (j + 0.5), r = Math.min(w / n * 0.27, 0.81);
-    chapelLight(f, x, r);
-    panel(x - r, x + r, 0.88, 4.51, lintel, 0.07);
-    panel(x - r + 0.1, x + r - 0.1, 1.01, 4.37, recess, 0.1, sky);
-    for (const y of [2.01, 3.26]) panel(x - r, x + r, y, y + 0.065, lintel, 0.13);
-    panel(x - 0.038, x + 0.038, 1, 4.4, lintel, 0.15);
-    band(x - r - 0.1, x + r + 0.1, 0.73, 0.91, 0.21, precast);
+    chapelLight(mass, f, x, r);
   }
 }
 

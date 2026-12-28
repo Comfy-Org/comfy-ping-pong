@@ -120,8 +120,15 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     case 407247287: gable(mass, rowPlan(ring), top, 1.92, clay); break;
     case 407246519: { // A long lower wing behind the sanctuary.
       const nave = rowPlan(bay(11, 0.2, 26.5, 0.2, 17.35));
-      gable(mass, nave, top, 4.34, red);
-      chapelGable(mass, face(mass, nave[2], nave[3]), top);
+      const rise = 4.34;
+      gable(mass, nave, top, rise, red);
+      rowRoof(shingles, nave, top, interval, rise);
+      const front = face(mass, nave[2], nave[3]);
+      const end = interval(nave[2], nave[3]).end;
+      chapelGable(mass, bricks, front, top, rise, end);
+      const ridge = face(mass, nave[1], nave[2]);
+      const mid = front.length / 2;
+      ridge.band(0, ridge.length, top + rise - 0.03, top + rise + 0.11, -mid + 0.148, slate, -mid - 0.148);
       step(bay(11, 27.1, 39.7, 1.7, 15), 7.41, buff);
       break;
     }

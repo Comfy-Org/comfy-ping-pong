@@ -6,7 +6,7 @@ import { edgeFrame } from './Frontage.js';
 // Trim the shingle courses to the surveyed portions of both lines.
 // Stations remain in metres, so the pattern stays continuous and does
 // not stretch on the last few metres of a row at the edge of the map.
-export function rowRoof(shingles, ring, top, interval) {
+export function rowRoof(shingles, ring, top, interval, rise = 1.78) {
   for (const i of [1, 3]) {
     const a = ring[i], b = ring[(i + 1) % 4];
     const ridge = (p, q) => p.map((v, j) => v * 0.506 + q[j] * 0.494);
@@ -21,8 +21,8 @@ export function rowRoof(shingles, ring, top, interval) {
     for (const [j, run] of [eave, peak].entries()) {
       for (const [k, fraction] of [start, end].entries()) {
         const [x, z] = run.point(run.length * fraction);
-        position.setXYZ(2 * j + k, x, top + 0.028 + j * 1.78, z);
-        const slope = Math.hypot(edgeFrame(k ? b : a, k ? d : c).length, 1.78);
+        position.setXYZ(2 * j + k, x, top + 0.028 + j * rise, z);
+        const slope = Math.hypot(edgeFrame(k ? b : a, k ? d : c).length, rise);
         uv.setXY(2 * j + k, fraction * eave.length / 4, j * slope / 2);
       }
     }

@@ -1,5 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
-import { bar, doors, fanlight, roundel } from './NorthTrim.js';
+import { brickPanel } from './parts.js';
+import { bar, doors, roundel } from './NorthTrim.js';
 
 // On the rounded shop the projecting green course steps around the
 // entire corner, including the short segments between display windows.
@@ -144,42 +145,94 @@ export function chapelEntry(mass, f) {
     for (const y of [1.64, 2.24]) panel(u - 0.42, u + 0.42, y, y + 0.056, t.lintel, 0.171);
     panel(u - 0.036, u + 0.036, 1.16, 2.77, t.lintel, 0.177);
     panel(u - 0.47, u + 0.47, 0.24, 0.84, t.masonry[2], 0.14);
+    for (const y of [0.18, 0.84]) band(u - 0.51, u + 0.51, y, y + 0.056, 0.164, t.bronze);
+    for (const edge of [u - 0.49, u + 0.49]) band(edge - 0.029, edge + 0.029, 0.23, 0.84, 0.16, t.bronze);
     const d = x + s * 0.12;
     band(d - 0.028, d + 0.028, 0.89, 1.43, 0.21, t.shop, 0.134);
     const pier = x + s * (x - 0.49);
     band(pier - 0.133, pier + 0.133, 0.06, 3.47, 0.236, t.lintel);
     band(pier - 0.19, pier + 0.19, 3.02, 3.26, 0.323, t.precast);
+    // The hood bears on paired brackets above the walking line.
+    const brace = d => f.rect(pier - 0.069, pier + 0.069, d, d - 0.15);
+    mass.loft(brace(0.313), brace(1.054), 2.71, 3.36, t.cornice);
+    band(pier - 0.103, pier + 0.103, 3.35, 3.41, 1.12, t.lintel);
+    band(pier - 0.089, pier + 0.089, 1.78, 2.39, 0.274, t.slate, 0.21);
+    band(pier - 0.068, pier + 0.068, 1.87, 2.3, 0.33, t.shop, 0.27);
+    for (const y of [1.82, 2.28]) band(pier - 0.092, pier + 0.092, y, y + 0.052, 0.352, t.bronze, 0.25);
   }
+  // The last diagonal walk panel ends just under a metre from the
+  // doors. Let the two stone flags lap its skew edge at grade.
+  band(x - 1.49, x + 1.49, 0, 0.012, 1.04, t.cornice);
+  for (const u of [x - 0.74, x + 0.74]) {
+    band(u - 0.731, u + 0.731, 0.012, 0.019, 1.027, t.precast, 0.166);
+  }
+  band(x - 1.36, x + 1.36, 0.012, 0.05, 0.216, t.lintel);
   band(0.23, w - 0.23, 3.39, 3.54, 1.17, t.lintel);
   band(0.19, w - 0.19, 3.54, 3.65, 1.21, t.slate);
-  roundel(mass, f, x, 4.32, 0.578, 0.128, t.lintel);
-  roundel(mass, f, x, 4.32, 0.487, 0.156, t.lancet);
-  fanlight(mass, f, x, 4.32, 0.487, t.lintel);
+  wheel(mass, f, x, 4.29, 0.477);
 }
 
-export function chapelLight({ panel, band }, x, r) {
+// Match the spokes of the smaller light over the doors to the nave
+// window, with an inner ring of warm glass around the centre boss.
+function wheel(mass, f, x, y, r) {
+  roundel(mass, f, x, y, r * 1.21, 0.119, t.precast, 24);
+  roundel(mass, f, x, y, r * 1.093, 0.162, t.lintel, 24);
+  roundel(mass, f, x, y, r, 0.184, t.lancet, 24);
+  roundel(mass, f, x, y, r * 0.54, 0.193, t.precast);
+  roundel(mass, f, x, y, r * 0.453, 0.206, t.shop);
+  for (let j = 0; j < 8; j++) {
+    const a = j * Math.PI / 4;
+    bar(mass, f, x, y, x + r * Math.cos(a), y + r * Math.sin(a), r * 0.073, 0.228, t.lintel);
+  }
+  roundel(mass, f, x, y, r * 0.186, 0.259, t.lintel, 12);
+}
+
+// Keep the lower sash flush where the diagonal walk narrows. Fit
+// leaded lozenges between the rails of the two upper lights.
+export function chapelLight(mass, f, x, r) {
+  const { panel, band, rect } = f;
+  panel(x - r, x + r, 0.88, 4.51, t.lintel, 0.07);
+  panel(x - r + 0.1, x + r - 0.1, 1.01, 4.37, t.lancet, 0.1, t.sky);
+  for (const y of [2.01, 3.26]) panel(x - r, x + r, y, y + 0.065, t.lintel, 0.13);
+  panel(x - 0.038, x + 0.038, 1, 4.4, t.lintel, 0.15);
   for (const s of [-1, 1]) {
     const u = x + s * r * 0.47;
     panel(u - 0.023, u + 0.023, 1.02, 4.38, t.lintel, 0.147);
-    for (const y of [1.05, 3.94]) panel(u - r * 0.24, u + r * 0.24, y, y + 0.38, t.lancet, 0.121);
+    panel(u - r * 0.39, u + r * 0.39, 3.99, 4.36, t.awnings[2], 0.121, t.patina);
+    const cut = (w, d) => rect(u - w, u + w, d, d - 0.034);
+    for (const [half, h, d, tone] of [[0.29, 0.276, 0.161, t.slate], [0.215, 0.204, 0.172, t.shop]]) {
+      const tip = cut(0.003, d), waist = cut(r * half, d);
+      mass.loft(tip, waist, 2.66 - h, 2.66, tone);
+      mass.loft(waist, tip, 2.66, 2.66 + h, tone);
+    }
   }
+  band(x - r, x + r, 3.94, 4.01, 0.156, t.lintel);
+  band(x - r - 0.1, x + r + 0.1, 0.73, 0.91, 0.21, t.precast);
   band(x - r - 0.14, x + r + 0.14, 4.49, 4.68, 0.18, t.precast);
   band(x - 0.134, x + 0.134, 4.45, 4.79, 0.22, t.lintel);
 }
 
-// Only the crest and the street side of the gable lie inside the
-// survey. Terminate the rake on the other slope at the survey chord.
-export function chapelGable(mass, f, base) {
-  const x = f.length / 2, y = base + 4.34;
-  for (const s of [-1, 1]) {
-    const end = s < 0 ? x : 5.25;
-    bar(mass, f, x, y, x + s * end, y - 4.34 * end / x, 0.163, 0.236, t.lintel);
+// The survey chord cuts the far rake short. Trim the two brick
+// panels and their mortar courses to the same slopes as the fascia.
+export function chapelGable(mass, bricks, f, base, rise, end) {
+  const x = f.length / 2;
+  const height = u => rise * (1 - Math.abs(u - x) / x);
+  const [a, b] = f.point(0), [c, d] = f.point(x);
+  for (const [l, r] of [[0, x], [x, end]]) {
+    const wall = brickPanel(r - l, rise, t.masonry[0], { offset: -r, rise: base });
+    const { position, uv } = wall.attributes;
+    // Local +X runs back along the facade.
+    for (const [i, u] of [r, l].entries()) {
+      const h = height(u);
+      position.setY(i, h - rise / 2);
+      uv.setY(i, uv.getY(2) + (uv.getY(i) - uv.getY(2)) * h / rise);
+    }
+    if (!l) wall.setIndex([0, 2, 3]);
+    const [u, v] = f.point((l + r) / 2, 0.046);
+    bricks.add(wall, u, base + rise / 2, v, Math.atan2(d - b, a - c));
+    for (const [drop, width, depth, tone] of [[0, 0.17, 0.236, t.lintel], [0.21, 0.083, 0.171, t.cornice]]) {
+      bar(mass, f, l, base + height(l) - drop, r, base + height(r) - drop, width, depth, tone);
+    }
   }
-  roundel(mass, f, x, base + 1.82, 1.03, 0.159, t.precast, 24);
-  roundel(mass, f, x, base + 1.82, 0.855, 0.18, t.lancet, 24);
-  for (let j = 0; j < 8; j++) {
-    const a = j * Math.PI / 4;
-    bar(mass, f, x, base + 1.82, x + 0.86 * Math.cos(a), base + 1.82 + 0.86 * Math.sin(a), 0.061, 0.23, t.lintel);
-  }
-  roundel(mass, f, x, base + 1.82, 0.186, 0.246, t.lintel, 10);
+  wheel(mass, f, x, base + 1.82, 0.855);
 }
