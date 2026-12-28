@@ -35,7 +35,7 @@ export function mewsBay({ length: w, band, panel }, h) {
 }
 
 // A top-hung sash tips out over the meeting rail on alternate bays.
-function topLight(mass, { band, rect }, x, half, rail, head) {
+export function topLight(mass, { band, rect }, x, half, rail, head) {
   const vent = (a, b, d) => rect(x + a, x + b, d, d - 0.038);
   mass.loft(vent(-half, half, 0.32), vent(-half, half, 0.113), rail + 0.074, head - 0.05, t.windows[2]);
   for (const u of [-half, 0, half]) {

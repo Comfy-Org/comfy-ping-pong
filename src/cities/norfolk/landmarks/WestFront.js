@@ -3,6 +3,7 @@ import { around, balcony, canopy, lights, sash, windowBay } from './StreetFront.
 import { yorkBase, yorkCanopy, yorkWindow } from './BelmontTrim.js';
 import { llewellynBay } from './BoulevardShops.js';
 import { parkAwning, shopDoor, shopLight, shopSash } from './FarragutShops.js';
+import { kilnWindow } from './GlassStudio.js';
 import { dukeCourt, dukeReturn, fusionFront, fusionLevels } from './Fusion.js';
 import { belmontDeck } from './BelmontDeck.js';
 import { belmontBay, dukeBay, dukeRoof } from './WestApartments.js';
@@ -174,23 +175,12 @@ function apartments(mass, glass, f, id, h, front, edge) {
 
 // A pale frame wraps the addition, turning the corner above the entry.
 function studio(mass, glass, f, i, w, front) {
-  const { panel, band } = f;
-  const a = i === 1 || i === 5 ? w * 0.15 : 0;
-  const b = i === 2 || i === 3 ? w : w * 0.85;
-  panel(0, w, 0.36, 7.16, slate, 0.03);
-  band(a, b, 3.28, 3.89, 0.49, lintel);
-  band(a, b, 6.64, 7.21, 0.49, lintel);
-  const l = a + (i === 3 ? 0.32 : 2.6), r = b - (i === 2 ? 0.32 : 2.6);
-  lights(glass, f, l, r, 3.89, 6.64, Math.round((r - l) / 1.48), slate, i);
-  if (i !== 3) band(a, l, 3.89, 6.64, 0.49, lintel);
-  if (i !== 2) band(r, b, 3.89, 6.64, 0.49, lintel);
-  studioFrame(mass, f, i, a, b);
+  studioFrame(mass, glass, f, i);
   const n = Math.round(w / 4.7);
   for (let j = 0; j < n; j++) {
     const x = (j + 0.5) * w / n;
     if (i === 2 && j === 1) continue; // Full brick pier on Duke.
-    if (i === 2 || i === 3) studioBay(glass, f, x, w / n, front && j === n - 2, j);
-    else if (j % 4 !== 1) lights(glass, f, x - 1.73, x + 1.73, 0.52, 3.12, 3, recess, j);
+    studioBay(glass, f, x, w / n, front && j === n - 2, j);
   }
 }
 
@@ -240,7 +230,8 @@ function workshop(mass, glass, f, h, front, id, i) {
       const sill = industrial ? 1.58 : front ? 0.42 : 0.98;
       const top = dy - 0.7;
       lights(glass, f, x - span / 2, x + span / 2, sill, top, Math.max(2, Math.round(span)), slate, j);
-      if (shopBase) shopLight(f, x, span, sill, top, front);
+      if (industrial) kilnWindow(mass, f, x, span, sill, top, j);
+      else if (shopBase) shopLight(f, x, span, sill, top, front);
       else panel(x - span / 2, x + span / 2, top - 0.78, top - 0.69, slate, 0.108);
       if (id === 407403206 && (i === 11 || i === 12)) llewellynBay(f, x, span, top);
     }
@@ -316,7 +307,7 @@ export function westUpper(mass, glass, outline, id, base, top) {
         band(x - half, x + half, top - 2.74, top - 2.61, 0.24, lintel);
       } else sash(glass, f, x, 1.85, base + 0.69, top - 0.64, i + j);
     }
-    if (screen) studioScreen(f, base, top);
+    if (screen) studioScreen(mass, f, base, top);
     band(0, w, top - 0.42, top - 0.25, 0.18, screen ? bronze : cornice);
     band(0, w, top - 0.25, top + 0.08, 0.34, screen ? slate : lintel, -0.38);
   });

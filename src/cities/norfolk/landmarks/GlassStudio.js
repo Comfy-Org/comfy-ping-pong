@@ -2,8 +2,36 @@ import { FRONTAGE as t } from '../materials.js';
 import { doors } from './NorthTrim.js';
 import { studioBeds } from './WestCivic.js';
 import { brickFace, face, lights } from './StreetFront.js';
+import { topLight } from './Yarmouth.js';
 
 const darkBrick = t.windows[3];
+
+// The brick workshop wraps around the back of the original studio.
+// Fit each steel grid to its existing panes, including the narrow bays
+// at the angled corners. Only the high centre vents tip out.
+export function kilnWindow(mass, f, x, span, sill, head, index) {
+  const { band, panel } = f;
+  const l = x - span / 2, r = x + span / 2, rail = head - 0.78;
+  const panes = Math.round(span), pitch = span / panes;
+  band(l - 0.14, r + 0.14, sill - 0.15, sill, 0.235, t.precast);
+  band(l - 0.1, r + 0.1, sill - 0.21, sill - 0.15, 0.14, t.masonry[2]);
+  band(l - 0.17, r + 0.17, head, head + 0.22, 0.142, t.stationBrick);
+  band(l - 0.21, r + 0.21, head + 0.22, head + 0.294, 0.208, t.cornice);
+  for (let j = 0; j <= panes; j++) {
+    const u = l + j * pitch;
+    band(u - 0.042, u + 0.042, sill, head, 0.149, t.slate);
+    if (j === panes) continue;
+    const mid = u + pitch / 2;
+    if (j === Math.floor((panes - 1) / 2) && index % 2 === 0) {
+      topLight(mass, f, mid, pitch / 2 - 0.052, rail, head);
+    } else panel(mid - 0.018, mid + 0.018, rail, head, t.slate, 0.109);
+  }
+  band(l, r, rail, rail + 0.085, 0.169, t.slate);
+  for (let j = 1; j <= 2; j++) {
+    const y = sill + (rail - sill) * j / 3;
+    panel(l, r, y - 0.028, y + 0.028, t.slate, 0.113);
+  }
+}
 
 // The original studio on Duke has a broad, low concrete hood. Its
 // pyramidal light sits on the hood, below the high slits in the hall.

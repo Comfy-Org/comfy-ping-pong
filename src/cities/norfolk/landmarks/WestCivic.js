@@ -205,36 +205,57 @@ function gallery({ band, panel }, end, pitch) {
   band(l + 0.18, r - 0.18, 4.92, 4.99, 1.37, t.slate, 1.26);
 }
 
-// On Duke, the light terracotta belt turns the corner above a dark
-// glazed base. Break the cladding into individual panels with a narrow
-// recessed joint. The second elevation faces the rain garden.
-export function studioFrame(mass, f, i, a, b) {
+// The terracotta frame is open at the Duke / garden corner. On the
+// other elevations both ends turn down over the charcoal cladding.
+export function studioFrame(mass, glass, f, i) {
   const { band, panel, length: w } = f;
-  if (i !== 2 && i !== 3) return;
+  const duke = i === 2, garden = i === 3;
+  const a = i === 1 || i === 5 ? w * 0.15 : 0;
+  const b = duke || garden ? w : w * 0.85;
+  const l = a + (garden ? 0.32 : 2.6), r = b - (duke ? 0.32 : 2.6);
+  const n = Math.round((r - l) / 1.48);
+  panel(0, w, 0.36, 7.16, t.slate, 0.03);
+  band(a, b, 3.28, 3.89, 0.49, t.lintel);
+  band(a, b, 6.64, 7.21, 0.49, t.lintel);
+  lights(glass, f, l, r, 3.89, 6.64, n, t.slate, i);
+  if (!garden) band(a, l, 3.89, 6.64, 0.49, t.lintel);
+  if (!duke) band(r, b, 3.89, 6.64, 0.49, t.lintel);
+  // Align the joints across the head, jambs and sill.
   const count = Math.ceil((b - a) / 0.92);
   for (let j = 1; j < count; j++) {
     const x = a + j * (b - a) / count;
-    for (const y of [3.28, 6.64]) panel(x - 0.014, x + 0.014, y, y + 0.57, t.cornice, 0.497);
-  }
-  const end = i === 2 ? a : b - 2.6;
-  for (let k = 1; k < 3; k++) {
-    const x = end + k * 2.6 / 3;
-    panel(x - 0.013, x + 0.013, 3.89, 6.64, t.cornice, 0.497);
+    if (x < l || x > r) panel(x - 0.014, x + 0.014, 3.28, 7.21, t.cornice, 0.497);
+    else {
+      panel(x - 0.014, x + 0.014, 3.28, 3.89, t.cornice, 0.497);
+      panel(x - 0.014, x + 0.014, 6.64, 7.21, t.cornice, 0.497);
+    }
   }
   band(a, b, 7.21, 7.29, 0.52, t.silver, 0.28);
   band(a, b, 3.21, 3.28, 0.5, t.recess);
-  const l = i === 2 ? 2.6 : 0.32, r = i === 2 ? b - 0.32 : b - 2.6;
-  const n = Math.round((r - l) / 1.48);
-  if (i === 2) gallery(f, r, (r - l) / n);
+  if (duke) gallery(f, r, (r - l) / n);
   for (let j = 1; j < n; j++) {
     const x = l + j * (r - l) / n;
     band(x - 0.034, x + 0.034, 3.89, 6.64, j % 4 ? 0.148 : 0.39, t.slate, 0.051);
   }
+  if (!duke && !garden) {
+    // Fold the sill into the reveal. Dark fins finish the strips
+    // between the ends of the frame and the building corners.
+    band(l, r, 3.89, 3.96, 0.37, t.silver);
+    band(l, r, 6.56, 6.64, 0.32, t.slate);
+    for (const [start, end] of [[0, a], [b, w]]) {
+      const fins = Math.ceil((end - start) / 0.65);
+      for (let j = 0; j < fins; j++) {
+        const x = start + (j + 0.5) * (end - start) / fins;
+        band(x - 0.032, x + 0.032, 3.21, 7.08, 0.158, t.tires);
+      }
+    }
+    return;
+  }
   // Low terrace walls stay tight against the Duke frontage. Leave
   // the entrance bay and its neighbouring lights free of planting.
   const pitch = w / Math.round(w / 4.7);
-  const bays = i === 2 ? [[0.4, 3 * pitch], [3 * pitch + 1, 6 * pitch]] : [[2, 12], [16, 29], [31, 41]];
-  studioBeds(mass, f, bays, i === 2 ? 0.87 : 1.68);
+  const bays = duke ? [[0.4, 3 * pitch], [3 * pitch + 1, 6 * pitch]] : [[2, 12], [16, 29], [31, 41]];
+  studioBeds(mass, f, bays, duke ? 0.87 : 1.68);
 }
 
 export function studioBeds(mass, f, bays, depth) {
@@ -259,15 +280,18 @@ export function studioBeds(mass, f, bays, depth) {
 
 // The ventilation screen has a folded metal cap, narrow horizontal
 // louvers and a regular grid of dark supports.
-export function studioScreen({ length: w, band, panel }, bottom, top) {
+export function studioScreen(mass, { length: w, band, rect }, bottom, top) {
   const bays = Math.ceil(w / 3);
+  band(0, w, bottom + 0.05, bottom + 0.15, 0.21, t.slate);
   for (let j = 0; j <= bays; j++) {
     const a = w * j / bays;
-    band(a - 0.051, a + 0.051, bottom + 0.07, top - 0.27, 0.16, t.slate);
+    band(a - 0.051, a + 0.051, bottom + 0.15, top - 0.27, 0.235, t.slate);
   }
-  const rows = Math.round((top - bottom - 0.58) / 0.205);
+  const clear = top - bottom - 0.57;
+  const rows = Math.round(clear / 0.205), pitch = clear / rows;
+  const lip = rect(0, w, 0.21, 0.165), heel = rect(0, w, 0.116, 0.071);
   for (let j = 0; j < rows; j++) {
-    const y = bottom + 0.15 + j * 0.205;
-    panel(0, w, y, y + 0.105, t.recess, 0.12, t.roofs[1]);
+    const y = bottom + 0.15 + j * pitch;
+    mass.loft(lip, heel, y, y + 0.114, t.roofs[1], { cap: true, soffit: true });
   }
 }
