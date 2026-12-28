@@ -101,6 +101,11 @@ import { wet, FUNNEL } from './WalkGraph.js';
  * And two each in a narrow place of their own, with room between the two, haven't met in one:
  * they walk on to the room, and whoever's out into it first waits there for the other. (Taken
  * for met in the middle, one of them was sent back.)
+ * The slant is counted along one stretch of the way at a time: round a corner the next stretch
+ * lies another way, and its sides aren't to be set against this one's. And it makes a place to
+ * wait before only for someone with somewhere to wait: with no place short of it wide enough to
+ * be passed in, they'd stand in it, in the way of whoever came through. They go on, as on any
+ * path with the room, and by shoulder first if it comes to that.
  * At a kerb, those waiting keep to their own side of the path, side by side and in rows behind,
  * so whoever's coming over has the other side to land on; and nobody sets out for an island in
  * the road that has no room left on it.
@@ -855,14 +860,14 @@ export class Crowd {
    * most: how far off it begins (`a.pinchAt`, 0 if they're in it; Infinity if there's none in
    * sight) and ends (`a.pinchTo`; Infinity if that's out of sight), the least width in it
    * (`a.pinchW`), and how far off the last place before it with room to stand aside is
-   * (`a.mouthAt`; 0 if that's here, or behind them). Too narrow is by the room to pass in; the
+   * (`a.mouthAt`; 0 if that's here, less if there's none). Too narrow is by the room to pass in; the
    * least width, and room to stand aside, are by how wide the path is.
    */
   _narrows(a) {
     if (a.scanned === this._frame) return;
     a.scanned = this._frame;
     a.pinchAt = a.pinchW = a.pinchTo = Infinity;
-    a.mouthAt = 0;
+    a.mouthAt = -1;
     // (The room at each step as `_passable` has it: what's a step on from one is the next.)
     let wide = this._wide(a, a.here);
     let right = this._right;
@@ -1081,7 +1086,7 @@ export class Crowd {
         this._narrows(a);
         if (f > a.pinchAt - 0.3) {
           a.shift = 9;
-          const v = Math.max(0, (a.mouthAt - 0.25) * 1.5);
+          const v = Math.max(0, (Math.min(a.mouthAt, a.pinchAt - 0.6) - 0.25) * 1.5);
           if (v < a.top) {
             a.top = v;
             a.blocker = who;
@@ -1177,7 +1182,13 @@ export class Crowd {
     // (How far off the nearest of them is: whoever's going round someone standing wants to know, next frame.)
     if (!person && !still && f >= 0 && f < a.meet) a.meet = f;
     this._narrows(a);
-    if (a.pinchAt > f + 0.3) {
+    // Mine to wait for them to come through a narrow place, with nowhere to do it: no place
+    // short of it wide enough to be passed in (`mouthAt`), and it narrow only by its slant, with
+    // passing room across it. No wait, then. Stood where I am I'd be in it, in the way of
+    // whoever came through, and the two of us would stand till one went back. On, as on any path
+    // with the room: each to their right, and shoulder first if it comes to that.
+    const nowhere = !person && !a.tight && a.mouthAt < 0 && a.pinchW >= PASSING && (o.tight || a.id > o.id);
+    if (a.pinchAt > f + 0.3 || nowhere) {
       // Room for both: each to their right, and not into them while there isn't the room yet.
       // (A little more of it at a bend, `BEND`: made for from an easy one on, held out for at a hard one.)
       const wide = bend ? BEND * clamp(sharp / EASY, 0, 1) : 0;

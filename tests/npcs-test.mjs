@@ -289,21 +289,23 @@ if (only.includes('norfolk')) {
       // Where a path bends. Crowds of their own once more: at every bend in Norfolk's sidewalks, and
       // every way through a joining of them, that turns between ten degrees and a little past
       // square, two sent to meet there coming opposite ways along it, each bound for the stretch
-      // the other is on.
-      const bends = await page.evaluate(() => {
+      // the other is on. (`narrow`: the same where one of the two stretches is a narrower walk than
+      // a sidewalk's, each way round.)
+      const bendsOf = (narrow) => page.evaluate((narrow) => {
         const p = game.explore.lobby.pedestrians;
         const { graph, obstacles } = p;
         const Crowd = p.crowd.constructor;
         const out = { bends: 0, easy: 0, runs: 0, stood: 0, longest: 0, nearest: Infinity, wentBack: 0, jammed: 0, late: 0 };
-        const plain = (e) => e.kind !== 'crossing' && !e.gates.length && e.half >= 0.85 && e.len >= 4;
+        const plain = (e) => e.kind !== 'crossing' && !e.gates.length && e.half >= (narrow ? 0.55 : 0.85) && e.len >= 4;
         for (let k = 0; k < graph.nodes.length; k++) {
           const at = graph.nodes[k];
           if (!at || at.edges.length < 2) continue;
           const ways = at.edges.map((e) => ({ e, d: e.a === k ? 1 : -1 })).filter((w) => plain(w.e) && graph.clear(w.e, obstacles, 0.28));
           for (let i = 0; i < ways.length; i++)
-            for (let j = i + 1; j < ways.length; j++) {
+            for (let j = narrow ? 0 : i + 1; j < ways.length; j++) {
               const from = ways[i];
               const to = ways[j];
+              if (j === i || (narrow && from.e.half >= 0.85 && to.e.half >= 0.85)) continue;
               // (Up `from` to where they meet, and on by `to`: how far that turns.)
               const ux = -from.e.ex * from.d;
               const uz = -from.e.ez * from.d;
@@ -355,10 +357,11 @@ if (only.includes('norfolk')) {
               }
             }
         }
-        out.nearest = +out.nearest.toFixed(2);
+        out.nearest = Number.isFinite(out.nearest) ? +out.nearest.toFixed(2) : null;
         out.longest = +out.longest.toFixed(1);
         return out;
-      });
+      }, narrow);
+      const bends = await bendsOf(false);
       // (At one corner of them all, a little past square with something standing on one of its two
       // stretches, one of the pair still goes back: so one is let by, and two more for a map that
       // changes under this. Of these nine hundred meetings both used to stand in sixty-five, and
@@ -367,6 +370,16 @@ if (only.includes('norfolk')) {
         '[norfolk] where its sidewalks bend: two sent to meet at each bend coming opposite ways pass each other there, and nobody stands at the corner till they give it up and go back',
         bends.bends >= 250 && bends.easy >= 120 && bends.runs >= bends.bends * 2.9 && bends.stood <= 3 && bends.wentBack <= 3 && bends.late <= 3 && bends.jammed === 0 && bends.nearest > 0.45,
         JSON.stringify(bends),
+      );
+      // (One of these turns a square corner onto a walk whose clear part slants across it from a
+      // step in, with passing room across it and nowhere short of it wide enough to wait in.
+      // Whoever was told to wait for the other to come through stood in it, in the way: of the
+      // three sent to meet there both stood for four or five seconds, and went back twice.)
+      const narrower = await bendsOf(true);
+      check(
+        '[norfolk] and where one of the two is a narrower walk: the same, and nobody told to wait with nowhere to wait stands in the way of whoever is coming through',
+        narrower.bends === 0 || (narrower.runs >= narrower.bends * 2.9 && narrower.stood <= 2 && narrower.wentBack <= 3 && narrower.late <= 3 && narrower.jammed === 0 && narrower.nearest > 0.45),
+        JSON.stringify(narrower),
       );
       // Past someone standing. Crowds of their own again: on each of Norfolk's long sidewalks that's
       // clear from side to side about its middle, a player stood there (in the middle of the path,

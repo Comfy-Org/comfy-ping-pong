@@ -91,6 +91,11 @@ Where there isn't room for two (`Crowd.js`):
   out as 0.799, and the wait was a metre further back, beside whoever happened to be standing
   there.) The measure is along one stretch at a time. Round a corner the next stretch lies another
   way, and its sides aren't set against this one's: a corner is as wide as the path is there.
+  And a slant makes a place to wait before only for someone who has somewhere to wait. With no
+  place short of it wide enough to be passed in, they would stand in the slant itself, in the way
+  of whoever came through, till one went back: so they don't wait. They go on as on any path with
+  the room, and by shoulder first if it comes to that. (A place too narrow across is still waited
+  for, wherever that has to be.)
 - **A pocket between two narrow places.** Two who are each in a narrow place of their own, with
   room between them, haven't met in the middle of anything. Both walk on to the room, and whoever
   is out into it first waits there for the other. (They were taken for met in the middle, and one
