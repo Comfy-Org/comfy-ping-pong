@@ -12,8 +12,9 @@ const bankWest = 4.55;
 // Keep the library forecourt and both junctions. The east gutter
 // of Atlantic eases in to clear the projecting bays of the tower.
 const south = [[-103.34, 741.84], [-96.22, 741.31], [-83.23, 740.4],
-  [-78.77, 740.04], [-62.4, 739.01], [-53.2, 737.36], [-44.17, 735.32],
-  [-34.96, 734.56], [-12.48, 732.94], [-9.1, 732.74]];
+  [-78.77, 740.04], [-65.27, 739.17], [-62.33, 738.87], [-59.44, 738.39],
+  [-48.17, 735.86], [-45.18, 735.28], [-42.14, 734.92], [-38.93, 734.65],
+  [-12.48, 732.78], [-9.1, 732.54]];
 const west = [[-4.52, 734.36], [-3.18, 738.5], [4.27, 761.34], [12.91, 788.01],
   [17.49, 802.06], [23.84, 822.63], [26.76, 831.31], [27.5, 833.96]];
 
@@ -128,13 +129,27 @@ export function libraryWalk(plan, avenues, mass, kerbs, asphalt) {
   curb(south.slice(3), -1);
   const front = path(611709207);
   pave([[-102.75, 743.63], ...front.slice(7, 10), ...front.slice(11)], 2.53);
-  const [gate, entrance] = path(611709208);
-  const axis = edgeFrame(gate, entrance);
-  const at = (s, d) => axis.point(s + 1.28, d * (1 + 0.54 * s / axis.length));
-  landings.push({ at, length: axis.length - 1.28, width: 4.16, files: 3 });
+  // Let the court widen in two stages. Its first break clears the
+  // projecting pavilion, the second is parallel to the glass screen.
+  // The east side follows the old stone wall back to the entrance.
+  const [gate] = path(611709208);
+  const forum = edgeFrame(ring[4], ring[7]);
+  const walk = edgeFrame(gate, front.at(-1));
+  const start = d => walk.point(1.75 + d, -1.28);
+  const bend = d => [-40.55 + d * 1.38, 747.72 - d * 0.14];
+  const sill = d => forum.point(forum.length / 2 + d * (forum.length - 0.64) / 8, 0.11);
+  arcadeFlags(landings, start, bend, edgeFrame(start(0), bend(0)).length, 8, 7);
+  arcadeFlags(landings, bend, sill, edgeFrame(bend(0), sill(0)).length, 8, 7);
+
+  // Return the pavers into the recess under all three lintels. Keep
+  // the longitudinal sidewalk continuous across both door aprons.
   const door = edgeFrame(ring[0], ring[1]);
-  pave([[-53.21, 739.22], door.point(door.length / 2)], 3.65);
-  pave([[-20.93, 735.33], [-20.82, 740.97]], 3.62);
+  const approach = edgeFrame(front[8], gate);
+  arcadeFlags(landings, d => approach.point(approach.length - 8.52 + d, -1.28),
+    d => door.point(door.length / 2 + d * 1.42, -0.87), 6.1, 8, 6);
+  const portico = edgeFrame(ring[10], ring[11]);
+  arcadeFlags(landings, d => walk.point(23.23 + d, -1.28),
+    d => portico.point(portico.length / 2 + d, 0.12), 4.03, 4.62, 4);
 
   // Atlantic. The garage entrance interrupts the raised edge, but
   // its paved apron carries the through walk over the driveway.

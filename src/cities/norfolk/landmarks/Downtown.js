@@ -119,7 +119,7 @@ export function addDowntown(mass, b, bricks, surfaces) {
   const { glass, decks, shingles, formwork } = surfaces;
   if (cityHallApproach(mass, b, bricks, glass, decks, formwork)) return true;
   if (b.id === visitorId) visitorCentre(mass, b, surfaces);
-  else if (b.id === 407402672) slover(mass, b, surfaces);
+  else if (b.id === 407402672) slover(mass, b, { ...surfaces, bricks });
   else if (b.id === 407402910) seldenArcade(mass, b, surfaces);
   else if (b.id === 408470346) mainGarage(mass, b, surfaces);
   else if (b.id === 407403299) addFreemason(mass, bricks, b, shingles);
