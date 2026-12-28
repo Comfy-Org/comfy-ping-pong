@@ -86,6 +86,7 @@ import { buildChryslerBenches } from './props/ChryslerBenches.js';
 import { buildGreenBenches } from './props/GreenBenches.js';
 import { brambletonCrossings } from './props/BrambletonCrossings.js';
 import { inletSeat, saintPaulsCrossings } from './props/SaintPaulsCrossings.js';
+import { boulevardBenches } from './props/BoulevardBenches.js';
 import { boulevardWalk } from './props/BoulevardWalk.js';
 import { granbyWalk } from './props/GranbyWalk.js';
 import { AvenueSlabs, buildSidewalkDetails } from './props/BrambletonWalk.js';
@@ -513,6 +514,9 @@ export class Ground {
     const slabs = new AvenueSlabs([...brambleton.runs, ...brambleton.corners, ...brambleton.aprons,
       ...saintPauls.runs, ...crossings.aprons, ...avenues.downtown], saintPauls.margins, brambleton.plates,
       { corners: brambleton.corners, shadows, boulevard: saintPauls });
+    const boulevardSeats = boulevardBenches(plan.paths, slabs, shadows);
+    this.chunks.addStatic('benches-saint-pauls', boulevardSeats.group, avenueProps);
+    this.colliders.push(...boulevardSeats.colliders);
     for (const border of avenues.borders) slabs.curbBorder(border);
     for (const landing of avenues.landings) slabs.landing(landing);
     for (const plate of granby.plates) slabs.threshold(...plate);
