@@ -169,6 +169,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     }
 
     const west = turn === -Math.PI / 2;
+    const flank = bays === 9;
     // Bring the plaza row forward to meet the gaps in the balcony guard.
     const line = west ? westInset : flankInset;
     const pitch = west ? plazaPitch : (length - 2 * inset) / bays;
@@ -220,19 +221,22 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       box(trim, mid, -0.018, PIER_H + LINTEL, panel, 0.04, 0.12);
       // Carry the short faces through the corners, stopping the long
       // panels where they meet. Dark gaps expose the support above.
-      const end = bays === 7 ? 0.46 : 4.96;
+      // On the long sides the shorter soffit stops at the new curtain
+      // wall. Leave the end runs full depth to close the outside corners.
+      const end = flank ? 4.96 : 0.46;
       const start = Math.max(lo, end - half), stop = Math.min(hi, half - end);
       if (stop - start > 0.06) {
         const u = (start + stop) / 2;
         // The two runs of precast soffit meet above the bearings.
         // A darker backing shows in the deep transverse panel joints.
         const span = stop - start;
-        box(trim, u, -2.71, PIER_H + 0.014, span, 0.06, 4.5);
-        for (const [a, b] of [[0.46, line - 0.043], [line + 0.043, 4.96]]) {
+        const depth = flank ? 3.36 : 4.96;
+        box(trim, u, -(depth + 0.46) / 2, PIER_H + 0.014, span, 0.06, depth - 0.46);
+        for (const [a, b] of [[0.46, line - 0.043], [line + 0.043, depth]]) {
           // On the pool elevation three shallow bays of light line
           // the outer edge. The deeper panels behind keep a wider pitch.
           const outer = a < 1;
-          const n = Math.max(1, Math.round(span / (west && outer ? 2.35 : 3.4)));
+          const n = Math.max(1, Math.round(span / (outer ? 2.35 : 3.4)));
           const step = span / n;
           for (let j = 0; j < n; j++) {
             const centre = start + step * (j + 0.5);
@@ -248,7 +252,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
             slab.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
             concrete.add(slab, sx, PIER_H - 0.012, sz, turn);
             // The inner row sits in shade behind the column heads.
-            if (step > 1.6) {
+            if (step > 1.6 && (outer || !flank)) {
               const y = PIER_H - 0.06;
               frames.add(bezel.clone(), sx, y, sz);
               aluminium.add(reflector.clone(), sx, y, sz);
@@ -272,14 +276,19 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
         [ROOF, 0.68, 0.76, 0, 0],
       ], 0.04, [0.35, 0.82, 0.87]), bx, 0, bz, turn);
       box(trim, u, 0.37, ROOF, 0.73, 0.085, 0.8);
-      flood(u);
+      // Group the flank floods over the ends of the glazed run
+      // and over the stage, leaving the intervening fins bare.
+      if (!flank || [1, 6, 8].includes(turn === 0 ? i : bays - i)) flood(u);
     }
 
     // Keep the outer arris of every shaft visible through the beam.
     // The ends on the long sides butt into the two short returns.
-    const front = -inset + 0.31;
+    // Set the long balcony face into the middle of the bearings.
+    // Both short elevations wrap out to the same projecting corners.
+    const front = -flankInset + 0.22;
     const pool = -railInset + 0.04;
-    const face = west ? pool : front;
+    const endFace = -inset + 0.31;
+    const face = flank ? front : west ? pool : endFace;
     const back = -5.53;
     const start = -half - (bays === 7 ? front : back);
     const stop = -start;
@@ -319,8 +328,8 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       }
     }
     // Return the facing over the ends of the short slabs at the corners.
-    const left = bays === 7 ? start - 0.12 : -half + (turn === 0 ? -pool : -front);
-    const right = bays === 7 ? stop + 0.12 : half - (turn === 0 ? -front : -pool);
+    const left = bays === 7 ? start - 0.12 : -half + (turn === 0 ? -pool : -endFace);
+    const right = bays === 7 ? stop + 0.12 : half - (turn === 0 ? -endFace : -pool);
     box(trim, (left + right) / 2, face + 0.054, gallery - 0.085, right - left, 0.087, 0.19);
     for (let j = 0; j <= bays + 1; j++) {
       const lo = j ? bearing(j - 1) : left, hi = j > bays ? right : bearing(j);
@@ -340,7 +349,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       const tint = fascia.attributes.color;
       for (let k = 0; k < tint.count; k++) {
         const t = tint.getX(k);
-        tint.setXYZ(k, t * 0.91, t, t * 1.14);
+        tint.setXYZ(k, t * 1.12, t * 1.14, t * 1.16);
       }
       concrete.add(fascia, px, 0, pz, turn);
     }

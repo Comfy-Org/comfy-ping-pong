@@ -164,8 +164,10 @@ function stoneScreen({ panels, trim, cuts }, x, z, turn, width, entrance, advanc
   const centre = extension / 2;
   box(trim, centre, advance / 2, span - 0.42, 0.48 + advance, GALLERY, PIER_H);
   box(panels, centre, 0.24 + advance / 2, span - 0.025, 0.55 + advance, GALLERY - 0.19, GALLERY + 0.02);
-  if (advance) {
-    const jamb = -Math.sign(extension) * (width / 2 - 0.1);
+  // At the stage the upper wall bridges two different ground-floor
+  // setbacks. Close both ends of each cantilever back to the lintel.
+  for (const end of extension ? [-Math.sign(extension)] : advance ? [-1, 1] : []) {
+    const jamb = end * (width / 2 - 0.1);
     box(panels, jamb, advance / 2 + 0.16, 0.2, advance + 0.32, GALLERY, PIER_H);
   }
   const levels = [[sill, PIER_H, 0.48 + advance, span, centre]];
@@ -618,11 +620,15 @@ export function buildChryslerHall(footprint, shadows, benches) {
   // elevations. The central west bay has a ticket booth under the balcony.
   const west = x0 + setback, height = PIER_H - FLOOR;
   const span = 5 * bearings.plazaPitch;
-  // A common upper glazing line on three sides leaves a deep
-  // shadow at the outside piers. Recess the doors under the gallery.
+  // Leave the open balcony along the pool, but bring the enclosed
+  // galleries on the long sides forward behind the shoulders.
   const projection = 0.62, shoulder = setback - projection;
   const endWidth = (d - 2 * shoulder - span) / 2;
   const stageInset = 4.14;
+  // The face of the stone stands just proud of the bronze frames.
+  const poolAdvance = 1.56, sideAdvance = 1.24;
+  const sideFace = shoulder - sideAdvance - 0.48;
+  const sideGlass = sideFace + 0.24;
   eastFront(structure, facade, x1, x1 - stageInset, z, d - 2 * stageInset, entryWidth / 3);
   group.add(structure.concrete.mesh(castStone(), 'Chrysler Hall piers and beams'));
   facade.run(west, FLOOR, z, -Math.PI / 2, span, height, 5, GALLERY - FLOOR, i => i === 2 ? 'counter' : 'entry', projection);
@@ -630,7 +636,6 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const wing = x0 + shoulder;
   // Keep the stone just behind the inside faces of the two pier
   // rows. Each return takes up the projection of its neighbour.
-  const poolAdvance = 1.56, sideAdvance = 1.24;
   for (const side of [-1, 1]) {
     // The leading edge covers the butt joint at each corner. Keep
     // the perpendicular slab ends behind it at both cladding depths.
@@ -652,11 +657,12 @@ export function buildChryslerHall(footprint, shadows, benches) {
     // exit bay under the gallery. Close the step behind the pier.
     const step = end + pitch, back = x1 - stageInset + 0.36;
     const stage = z + side * (d / 2 - stageInset);
-    stoneScreen(structure, (end + step) / 2, outer, turn, pitch, facade);
+    stoneScreen(structure, (end + step) / 2, outer, turn, pitch, facade, sideAdvance);
     // The public side lobby ends at this pier. Back the recess
     // with a stone lining on the existing one-metre sill boundary.
     panels.box(pitch, GALLERY - FLOOR, 0.74, (end + step) / 2, FLOOR, pz - side * 0.63);
-    stoneScreen(structure, (step + back) / 2, stage, turn, back - step);
+    stoneScreen(structure, (step + back) / 2, stage, turn, back - step, null,
+      stageInset - sideFace - 0.48);
     panels.box(0.32, height, Math.abs(stage - pz), step + 0.14, FLOOR, (stage + pz) / 2);
 
     // Keep the doors on the stair axis even though the glass shifts west.
@@ -664,7 +670,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
       const column = side > 0 ? i : lights.count - 1 - i;
       if (side > 0 && column === 3) return 'counter';
       return Math.abs(column - 3) === 1 ? 'entry' : 'window';
-    }, projection);
+    }, setback - sideGlass);
     if (side > 0) ticketOffice(structure, facade, x, pz, turn, pitch);
   }
   cladding(structure);

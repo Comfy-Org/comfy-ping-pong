@@ -1102,6 +1102,9 @@ function pierReflections(surface, { x, z, level, top, shoulder, head, west, side
         float grazing = 1.0 - clamp(forward, 0.0, 1.0);
         outgoingLight *= mix(vec3(0.3, 0.37, 0.36), vec3(0.42, 0.63, 0.67), sky);
         outgoingLight += vec3(0.012, 0.032, 0.046) * sky * (1.0 + grazing);
+        // Smoked side lights pick up a warmer cast from the
+        // stone under the shallower eaves along the street.
+        if (!west) outgoingLight *= vec3(1.48, 0.84, 0.9);
         // The gallery shades the foot of every light. Keep the
         // reflected shafts distinct from the darker bronze glazing.
         float sill = smoothstep(hall.z + 0.55, hall.z + 2.7, pane.y);
