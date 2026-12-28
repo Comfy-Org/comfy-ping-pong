@@ -2,6 +2,7 @@ import { IcosahedronGeometry } from 'three';
 import { FRONTAGE as t, flagColors, leafTints } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { face } from '../landmarks/StreetFront.js';
+import { bar } from '../landmarks/NorthTrim.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 
 // On the wider side of the Llewellyn median, set low flowering grasses
@@ -38,6 +39,21 @@ function medianBed(mass, a, b) {
   }
 }
 
+// Double loop on the short white brick wing in the Duke Grace
+// exterior. Both arches share the middle upright. Keep the feet in
+// the shallow pocket behind the flower bed, off the approach.
+function cycleLoops(mass, f) {
+  const x = f.length - 0.91, d = 0.72, r = 0.3;
+  for (const u of [x - 2 * r, x, x + 2 * r]) {
+    f.band(u - 0.068, u + 0.068, 0, 0.038, d + 0.068, t.slate, d - 0.068);
+    f.band(u - 0.023, u + 0.023, 0.038, 0.57, d + 0.023, t.tires, d - 0.023);
+  }
+  for (const mid of [x - r, x + r]) {
+    const bend = i => [mid + r * Math.cos(i * Math.PI / 9), 0.567 + r * Math.sin(i * Math.PI / 9)];
+    for (let i = 0; i < 9; i++) bar(mass, f, ...bend(i), ...bend(i + 1), 0.046, d + 0.023, t.tires);
+  }
+}
+
 // Use the planting and shadow batches already shared by the street.
 // Keep the low beds against walls or in the wide parts of the islands.
 export function southCourts(plan, { mass, shrubs, shadows, pave, brick, grass }) {
@@ -64,6 +80,7 @@ export function southCourts(plan, { mass, shrubs, shadows, pave, brick, grass })
 
   // Duke Grace has an offset door at the back of the notch. The court
   // narrows on the right. Leave the whole right side for the approach.
+  cycleLoops(mass, frame(1180514588, 2));
   const duke = frame(1180514588, 4), x = duke.length * 0.75;
   brick.shape(duke.rect(0, duke.length, 13.54, 0));
   pave([duke.point(x, 0.13), duke.point(x, 8.1), duke.point(x, 13.74)], 2.53);
@@ -103,11 +120,18 @@ export function southCourts(plan, { mass, shrubs, shadows, pave, brick, grass })
     }
   }
 
-  const grace = frame(1367399195, 7), door = grace.length * 8.5 / 16;
+  const grace = frame(1367399195, 7), bay = grace.length / 16, door = bay * 8.5;
   brick.shape(grace.rect(0, grace.length, 5.68, 0));
   pave([grace.point(door, 0.1), grace.point(door, 9.05)], 3.16);
   pave([grace.point(1.6, 4.28), grace.point(grace.length - 1.1, 4.28)], 2.18);
-  for (const [a, b] of [[5, 14], [20, 32], [45, 53], [59, 69]]) planter(grace, a, b, 1.64);
+  // Cut the gate apron to the inside edge of the two-way walk.
+  const gate = 5.5 * bay;
+  pave([grace.point(gate, 0.12), grace.point(gate, 4.28 - 2.18 / 2)], bay - 0.46);
+  // Keep the two stair pairs and the metal gate clear. The low
+  // planting returns against the wall between the projections.
+  for (const [a, b] of [[5, 8.8], [19.12, 22.67], [28.41, 32], [45, 53], [65.61, 69]]) {
+    planter(grace, a, b, 1.64);
+  }
   const olney = frame(1367399195, 5);
   // Continuous path outside the art panels. Clip the planting at the
   // ends of each run so the return walks remain usable at both corners.
@@ -117,9 +141,19 @@ export function southCourts(plan, { mass, shrubs, shadows, pave, brick, grass })
     hedge(olney.point(a + 0.49, 1.23), olney.point(b - 0.49, 1.23), 0.285);
   }
   const side = frame(1367399195, 6);
-  for (const [a, b] of [[11, 17], [22, 30], [33, 39]]) planter(side, a, b, 1.44);
+  for (const [a, b] of [[22, 30], [33, 38.42]]) planter(side, a, b, 1.44);
   pave([olney.point(olney.length - 1.4, 3.44), [-472.32, -204.82],
     side.point(2.46, 3.47), side.point(side.length, 3.51), grace.point(1.6, 4.28)], 2.08);
+
+  // Low planting at the fork. Stop before the downpipe shoes and
+  // leave both air bricks visible at the foot of each window.
+  const fork = frame(407403206, 12), pitch = fork.length / 6;
+  for (let i = 1; i < 5; i++) {
+    const x = (i + 0.5) * pitch;
+    fork.band(x - 1.75, x + 1.75, 0, 0.031, 1.29, t.bronze, 0.23);
+    fork.band(x - 1.75, x + 1.75, 0, 0.067, 1.36, t.masonry[2], 1.28);
+    hedge(fork.point(x - 1.13, 0.75), fork.point(x + 1.13, 0.75), 0.176);
+  }
 
   // Plant only the broad ends of the Llewellyn islands.
   const start = [-543.3, -293.86], end = [-530.42, -299.84];

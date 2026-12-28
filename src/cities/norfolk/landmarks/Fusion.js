@@ -1,24 +1,8 @@
 import { FRONTAGE as t } from '../materials.js';
 import { colourFrames, graceStack, stairGlass } from './FusionGrace.js';
+import { guard, terrace } from './FusionTerraces.js';
 import { lights } from './StreetFront.js';
 import { doors, roundel } from './NorthTrim.js';
-
-// Open metal guards. Only the posts and rails need solid returns.
-// Align the pickets between posts, even on the shorter court balconies.
-function guard({ band, panel }, l, r, base, top, depth, bays, tone) {
-  const span = (r - l) / bays, n = Math.ceil(span / 0.135);
-  band(l, r, top - 0.068, top, depth + 0.04, tone, depth - 0.04);
-  band(l, r, base + 0.065, base + 0.11, depth + 0.026, tone, depth - 0.026);
-  for (let j = 0; j <= bays; j++) {
-    const u = l + span * j;
-    band(u - 0.028, u + 0.028, base, top - 0.05, depth + 0.031, tone, depth - 0.031);
-    if (j === bays) break;
-    for (let k = 1; k < n; k++) {
-      const x = u + span * k / n;
-      panel(x - 0.014, x + 0.014, base + 0.11, top - 0.068, tone, depth + 0.014);
-    }
-  }
-}
 
 // Four residential storeys over a taller podium in the Virginia
 // Housing exterior view. Keep the mapped roof and entry heights.
@@ -139,7 +123,7 @@ function artPanel(mass, f, x, seed) {
 }
 
 // Only the three exposed street faces of the mapped Olney wing.
-export function fusionFront(mass, glass, f, edge, top) {
+export function fusionFront(mass, glass, bricks, f, edge, top) {
   const { length: w, panel, band } = f;
   const n = edge === 5 ? 20 : edge === 6 ? 9 : 16;
   const pitch = w / n, olney = fusionLevels(top), podium = olney[1];
@@ -186,12 +170,16 @@ export function fusionFront(mass, glass, f, edge, top) {
     const entry = edge === 7 && j === n / 2;
     const porch = j % 5 === 2 || j % 5 === 3 || (edge === 6 && j === 5);
     const mural = edge === 5 && j < 13;
+    // Paired walk-ups under the balcony stacks. The central entrance
+    // and glazed corner both retain their original level approaches.
+    const raised = (edge !== 5 && (j === 2 || j === 3)) || (edge === 7 && (j === 12 || j === 13));
     const l = a + 0.21, r = b - 0.21;
     const sill = edge === 5 ? 0.54 : 1.03;
-    lights(glass, f, l, r, entry ? 0.06 : mural ? 2.12 : sill, podium - 0.52, 4, t.tires, j);
+    if (!raised) lights(glass, f, l, r, entry ? 0.06 : mural ? 2.12 : sill, podium - 0.52, 4, t.tires, j);
     band(a, a + 0.19, 0.02, podium, 0.19, t.slate);
     band(a, b, podium - 0.22, podium, 0.46, t.slate);
-    if (mural) artPanel(mass, f, x, j);
+    if (raised) terrace(mass, glass, bricks, f, a, b, podium, j % 2 === 0, edge === 6);
+    else if (mural) artPanel(mass, f, x, j);
     else if (entry) {
       const pane = (r - l) / 4;
       doors(f, x, pane, t.silver, 2.62);
@@ -376,6 +364,17 @@ export function dukeReturn(glass, f, edge, top) {
   band(end, end + 0.23, dy - 0.23, top + 0.42, rail + 0.07, t.stone, 0.21);
   band(end, end + 0.23, top + 0.42, top + 0.49, rail + 0.11, t.precast, 0.339);
   band(l, r, 0.05, top + 0.04, 0.21, t.stone);
+  // The short stone return has a plain metal service door beside
+  // the cycle stand. Keep the threshold behind the first planter.
+  if (left) {
+    const x = (l + r) / 2 + 0.18;
+    band(x - 0.58, x + 0.58, 0, 2.36, 0.258, t.bronze, 0.204);
+    panel(x - 0.517, x + 0.517, 0.06, 2.293, t.recess, 0.27, t.bronze);
+    band(x + 0.396, x + 0.448, 0.91, 1.21, 0.339, t.silver, 0.258);
+    band(x - 0.628, x + 0.628, 2.36, 2.414, 0.367, t.cornice, 0.201);
+    band(x - 0.076, x + 0.076, 3.03, 3.31, 0.34, t.tires, 0.208);
+    band(x - 0.056, x + 0.056, 3.004, 3.03, 0.326, t.lintel, 0.232);
+  }
   // Extend the solid cheek above the lower roof of the glazed notch.
   const blade = left ? l : r - 0.39;
   band(blade, blade + 0.39, 0.07, top + 0.42, 0.304, t.stone);

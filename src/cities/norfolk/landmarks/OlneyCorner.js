@@ -1,6 +1,7 @@
 import { FRONTAGE as t } from '../materials.js';
 import { doors, fanlight } from './NorthTrim.js';
 import { face, lights } from './StreetFront.js';
+import { rainPipe } from './SouthRows.js';
 import { roofSheets } from './parts.js';
 
 // The renovated Ghent-Olney corner in Virginia Record, 1987, p. 63.
@@ -91,8 +92,22 @@ export function olneyCorner(mass, glass, decks, ring, base) {
   const turn = [wall(5), wall(6), face(mass, ring[7], front.point(end))];
   for (const f of turn) archedWindow(mass, glass, f);
 
-  // Keep the long return facing Llewellyn low. A steep mansard covers
-  // only the main wing, tapering back from its mapped perimeter.
+  // Recessed joints break the coping over each steel bay. Pick up
+  // the two outer downpipes on the solid piers, clear of the vents.
+  const low = wall(12), pitch = low.length / 6;
+  low.band(0, low.length, base - 0.32, base - 0.18, 0.268, t.masonry[2]);
+  for (let j = 0; j < 12; j++) {
+    const a = j * pitch / 2;
+    low.band(a + 0.009, a + pitch / 2 - 0.009, base - 0.174, base + 0.108, 0.312, t.precast, -0.22);
+  }
+  for (const x of [pitch, 5 * pitch]) {
+    rainPipe(low, x, base);
+    low.band(x - 0.134, x + 0.134, base - 0.49, base - 0.296, 0.293, t.bronze);
+    low.band(x - 0.161, x + 0.161, base - 0.347, base - 0.289, 0.332, t.slate);
+    low.band(x - 0.151, x + 0.151, 0, 0.047, 0.746, t.cornice, 0.09);
+  }
+
+  // A steep mansard covers only the main wing, tapering back from its mapped perimeter.
   const wing = [...ring.slice(0, 11), ring[13]];
   const centre = front.point(9.4, -21);
   const taper = (outline, pivot, factor) => outline.map(p => p.map((v, i) => v + (pivot[i] - v) * factor));

@@ -1,7 +1,7 @@
 import { brambletonCourt } from './BrambletonCourt.js';
 import { dukeWing } from './WestApartments.js';
 import { belmont } from './Belmont.js';
-import { fusionCorner } from './Fusion.js';
+import { fusionCorner, fusionFront } from './Fusion.js';
 import { graceCorner } from './FusionGrace.js';
 import { olneyCorner } from './OlneyCorner.js';
 import { FRONTAGE } from '../materials.js';
@@ -174,6 +174,7 @@ export function westEdge(mass, bricks, b, glass, decks) {
         brickFace(bricks, start, end, top, tone, base);
       }
       const front = loop === ring && (i === entrance || (id === 407401933 && [10, 12, 16, 18].includes(i)));
+      if (id === 1367399195 && i >= 5) return fusionFront(mass, glass, bricks, f, i, top);
       westWall(mass, glass, f, id, i, top, front, home);
     });
   }

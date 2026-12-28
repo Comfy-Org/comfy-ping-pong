@@ -104,22 +104,26 @@ export function stairGlass(mass, glass, f, edge, top) {
 }
 
 // Between the two blue frames on Grace, a strip of dark cladding
-// projects over an open grille. Keep the screen behind the planting
-// and bring only the upper glazing forward of the brick podium.
+// projects over a rolling grille. Recess the gate between the metal
+// guides and keep the full width of the apron level to the sill.
 export function graceStack(mass, glass, f, a, b, levels) {
   const { point, band, panel } = f;
   const podium = levels[1], top = levels.at(-1), width = b - a;
   band(a, b, 0, podium, 0.11, t.tires);
-  band(a, b, 0, 0.29, 0.238, t.cornice);
-  for (const u of [a, b - 0.23]) band(u, u + 0.23, 0.27, podium, 0.321, t.slate);
+  band(a, b, 0, 0.09, 0.238, t.slate);
+  for (const u of [a, b - 0.23]) {
+    band(u, u + 0.23, 0, podium, 0.321, t.slate);
+    band(u - 0.018, u + 0.248, 0, 0.67, 0.364, t.precast);
+    band(u + 0.082, u + 0.148, 0.67, podium - 0.34, 0.354, t.silver);
+  }
   const count = Math.round((width - 0.46) / 0.19);
   for (let i = 1; i < count; i++) {
     const u = a + 0.23 + i * (width - 0.46) / count;
-    panel(u - 0.023, u + 0.023, 0.29, podium - 0.34, t.roofs[1], 0.196);
+    panel(u - 0.016, u + 0.016, 0.09, podium - 0.34, t.roofs[1], 0.196);
   }
-  for (let i = 1; i < 6; i++) {
-    const y = 0.29 + (podium - 0.63) * i / 6;
-    panel(a + 0.23, b - 0.23, y, y + 0.021, t.slate, 0.208);
+  for (let i = 1; i < 16; i++) {
+    const y = 0.09 + (podium - 0.43) * i / 16;
+    panel(a + 0.23, b - 0.23, y, y + 0.021, t.roofs[1], 0.208);
   }
   band(a, b, podium - 0.34, podium, 0.96, t.slate);
   band(a + 0.36, b - 0.36, podium - 0.368, podium - 0.336, 0.71, t.lintel, 0.57);

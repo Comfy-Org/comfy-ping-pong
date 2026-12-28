@@ -4,7 +4,7 @@ import { yorkBase, yorkCanopy, yorkWindow } from './BelmontTrim.js';
 import { llewellynBay } from './BoulevardShops.js';
 import { parkAwning, shopDoor, shopLight, shopSash } from './FarragutShops.js';
 import { kilnWindow } from './GlassStudio.js';
-import { dukeCourt, dukeReturn, fusionFront, fusionLevels } from './Fusion.js';
+import { dukeCourt, dukeReturn, fusionLevels } from './Fusion.js';
 import { belmontDeck } from './BelmontDeck.js';
 import { belmontBay, dukeBay } from './WestApartments.js';
 import { hallPorch, hallWindow, studioBay, studioFrame, studioScreen } from './WestCivic.js';
@@ -214,7 +214,11 @@ function workshop(mass, glass, f, h, front, id, i) {
   const shopBase = shop && !(park && front);
   const { length: w, panel, band } = f;
   const floors = industrial ? 1 : Math.max(1, Math.round(h / 4.1));
-  const n = Math.max(1, Math.round(w / 4.8)), pitch = w / n;
+  // The diagonal walk grazes the end wall at Llewellyn. End the
+  // last sill on a broader brick pier before the walk turns.
+  const fork = id === 407403206 && (i === 0 || i >= 11);
+  const width = fork && i === 0 ? w - 1.32 : w;
+  const n = Math.max(1, Math.round(width / 4.8)), pitch = width / n;
   const dy = h / floors;
   for (let j = 0; j < n; j++) {
     const a = j * pitch, x = a + pitch / 2;
@@ -231,7 +235,7 @@ function workshop(mass, glass, f, h, front, id, i) {
       if (industrial) kilnWindow(mass, f, x, span, sill, top, j);
       else if (shopBase) shopLight(f, x, span, sill, top, front);
       else panel(x - span / 2, x + span / 2, top - 0.78, top - 0.69, slate, 0.108);
-      if (id === 407403206 && (i === 11 || i === 12)) llewellynBay(f, x, span, top);
+      if (fork) llewellynBay(f, x, span, top);
     }
     if (yarmouth) workshopBay(mass, glass, f, x, span, dy, front, door, j);
     else if (shop && floors === 2) shopSash(glass, f, x, span * 0.79, dy, j);
@@ -257,7 +261,6 @@ export function westWall(mass, glass, f, id, i, h, front, home) {
     if (front) return dukeCourt(glass, f, h);
     if (i === 3 || i === 5) return dukeReturn(glass, f, i, h);
   }
-  if (id === 1367399195 && i >= 5) return fusionFront(mass, glass, f, i, h);
   const { length: w, panel, band } = f;
   if (w < 0.24) return;
   panel(0, w, 0, home ? 0.49 : 0.32, bronze, 0.042, cornice);

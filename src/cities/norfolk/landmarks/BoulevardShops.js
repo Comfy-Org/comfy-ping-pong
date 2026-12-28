@@ -1,9 +1,8 @@
 import { FRONTAGE as t } from '../materials.js';
 import { lights } from './StreetFront.js';
 
-// The low brick wing at the Llewellyn fork has two exposed walls
-// facing the boulevard. Fit steel sash and divided hopper lights to
-// the existing four panes, keeping each cast sill inside its bay.
+// Turn the steel sash around the short return at the Llewellyn fork.
+// Keep each cast sill within its bay of four divided hopper lights.
 export function llewellynBay({ band, panel }, x, span, head) {
   const l = x - span / 2, r = x + span / 2;
   band(l - 0.12, r + 0.12, 0.81, 0.983, 0.232, t.precast);
