@@ -1,11 +1,12 @@
 import { FRONTAGE as t } from '../materials.js';
 import { face, lights } from './StreetFront.js';
 
-// The brick ends of the public elevation occupy the remaining width.
-// Use the same module for the glazing and the two exterior landings.
+// A narrower light fills the gap from the brick return to the first
+// full bay. Keep the two exterior landings centred on the same posts.
 export function postalBays(length) {
   const pitch = (length - 14) / 8;
-  return { pitch, centre: 3 + 5 * pitch };
+  const start = 3;
+  return { pitch, centre: start + 5 * pitch, start, left: 0.34, right: start + 8 * pitch, inset: 0.38 };
 }
 
 // Splay the sidelights from the white posts back to the aluminium
@@ -60,16 +61,16 @@ function postalEntry(mass, glass, f, x, pane) {
   }
 }
 
-function colonnade({ band }, left, pitch) {
+function colonnade({ band }, { left, start, pitch }) {
   // A folded beam runs behind the lip on either side of the lower
   // entrance hood. Stop short of the stays that tie back to the fascia.
-  for (const [start, end] of [[0, 4], [6, 8]]) {
-    const a = left + start * pitch, b = left + end * pitch;
+  for (const [first, end] of [[0, 4], [6, 8]]) {
+    const a = first ? start + first * pitch : left, b = start + end * pitch;
     band(a, b, 3.88, 4.08, 1.94, t.paint[0], 1.51);
     band(a, b, 4.03, 4.14, 2.04, t.lintel, 1.46);
     band(a, b, 3.94, 4.03, 1.97, t.silver, 1.9);
-    for (let i = start; i < end; i++) {
-      const x = left + (i + 0.5) * pitch;
+    for (let i = first; i < end; i++) {
+      const x = start + (i + 0.5) * pitch;
       band(x - 1.23, x + 1.23, 3.98, 4.07, 1.15, t.slate, 0.83);
       band(x - 1.15, x + 1.15, 3.95, 3.98, 1.09, t.lintel, 0.89);
     }
@@ -90,85 +91,92 @@ function endReveal({ band }, edge, side, fascia) {
   strip(0.05, 0.32, 0.32, 0.48, 0.336, t.precast);
 }
 
+// White square posts carry the beam at the hedge line. At the two
+// edges of the landing, keep the whole base plate outside the paving.
+function postalPost({ band }, x) {
+  band(x - 0.102, x + 0.102, 0, 3.92, 1.65, t.paint[0], 1.43);
+  band(x - 0.145, x + 0.145, 0, 0.48, 1.7, t.cornice, 1.38);
+  band(x - 0.152, x + 0.152, 0.48, 0.55, 1.711, t.silver, 1.369);
+  band(x - 0.136, x + 0.136, 3.84, 3.96, 1.73, t.silver, 1.36);
+}
+
+// The dark blue transoms and lower glass share a plane behind the
+// white posts. Return the precast sill across the reveal.
+function postalWindow(glass, wall, back, a, b, panes, seed, inset) {
+  const { band, panel } = back;
+  lights(glass, back, a, b, 0.69, 2.85, panes, t.slate, seed);
+  panel(a, b, 2.85, 3.91, t.slate, 0.049);
+  wall.band(a, b, 0, 0.47, 0.08, t.slate, -inset);
+  wall.band(a, b, 0.47, 0.69, 0.19, t.precast, -inset);
+  band(a, b, 1.08, 1.14, 0.136, t.silver, 0.074);
+  band(a, b, 2.74, 2.85, 0.19, t.silver);
+  const step = (b - a) / panes;
+  for (let k = 0; k < panes; k++) {
+    const u = a + step * k;
+    panel(u + 0.04, u + step - 0.04, 0.76, 1.08, t.glass, 0.091);
+    if (k) band(u - 0.034, u + 0.034, 0.69, 3.91, 0.118, t.slate);
+  }
+}
+
 // Church Street photographs in the Virginia Housing Aspire study, p. 22.
 // The narrow white piers run right up to the deep fascia. Its shadow
 // line turns the corner, but the adjacent long brick wall stays solid.
-export function postalFront(mass, glass, f, pitch) {
-  const { band, panel, rect } = f;
-  const left = 3, right = left + 8 * pitch;
-  colonnade(f, left, pitch);
-  // The white fascia bears on the outer colonnade beam. Measure the
-  // seams, coping and hanger plates from that same face.
+export function postalFront(mass, glass, f, bays) {
+  const { band, panel, point, rect } = f;
+  const { left, right, start, pitch, centre, inset } = bays;
+  const back = face(mass, point(0, -inset), point(f.length, -inset));
+  colonnade(f, bays);
   const fascia = 1.92;
   band(left - 0.2, right + 0.3, 4.14, 6.57, fascia, t.paint[0], -0.4);
   endReveal(f, left, -1, fascia);
   endReveal(f, right, 1, fascia);
-  // Fold the soffit down over the dark blue transom. Slim white
-  // uprights carry the fascia beyond the last pane at either end.
-  band(left - 0.24, right + 0.31, 4.06, 4.16, 1.54, t.windows[1], 0.36);
+  // Close the soffit all the way back to the glass. Run a recessed
+  // roof pan inside the folded front and end caps.
+  band(left - 0.24, right + 0.31, 4.06, 4.16, 1.54, t.windows[1], -inset);
   band(left - 0.26, right + 0.33, 4.13, 4.26, fascia + 0.061, t.lintel, 0.91);
-  band(left - 0.24, right + 0.31, 6.5, 6.62, fascia + 0.11, t.lintel, -0.45);
+  band(left - 0.24, right + 0.31, 6.5, 6.62, fascia + 0.11, t.lintel, fascia - 0.15);
+  band(left - 0.2, right + 0.3, 6.57, 6.59, fascia - 0.15, t.roofs[1], -0.46);
+  for (const x of [left - 0.15, right + 0.19]) band(x - 0.09, x + 0.09, 6.57, 6.62, fascia - 0.15, t.lintel, -0.46);
   band(left - 0.2, right + 0.3, 4.26, 4.341, fascia + 0.047, t.roofs[1], fascia - 0.02);
   band(left - 0.2, right + 0.3, 6.383, 6.47, fascia + 0.074, t.paint[0], fascia - 0.02);
-  band(left, right, 3.91, 4.08, 0.36, t.tires);
-  for (let j = 0; j <= 8; j++) {
-    const x = left + j * pitch;
-    // Stand the white posts forward of the glazing only within the
-    // three existing hedge beds. Leave the brick apron open at the doors.
-    if ([1, 2, 3, 7].includes(j)) {
-      band(x - 0.102, x + 0.102, 0.25, 3.92, 1.65, t.paint[0], 1.43);
-      band(x - 0.145, x + 0.145, 0.26, 0.74, 1.7, t.cornice, 1.38);
-      band(x - 0.136, x + 0.136, 3.84, 3.96, 1.73, t.silver, 1.36);
-      band(x - 0.034, x + 0.034, 0.69, 3.91, 0.118, t.slate);
-    } else {
-      band(x - 0.079, x + 0.079, 0, 4.08, 0.446, t.paint[0]);
-      band(x - 0.113, x + 0.113, 0, 0.31, 0.47, t.roofs[1]);
-    }
+  band(left, right, 3.91, 4.08, 0.36, t.tires, -inset);
+  // Bay -1 is the shorter light against the return. Set the posts
+  // flanking the doors just outside the projecting hood's end caps.
+  for (let j = -1; j <= 8; j++) {
+    const x = j < 0 ? left : start + j * pitch;
+    if (j >= 0 && j !== 5) postalPost(f, x + (j === 4 ? -0.32 : j === 6 ? 0.32 : 0));
+    band(x - 0.052, x + 0.052, 0.47, 3.91, 0.035, t.slate, -inset);
     band(x - 0.097, x + 0.097, 3.94, 4.07, 1.53, t.silver, 0.29);
     band(x - 0.043, x + 0.043, 4.341, 6.383, fascia + 0.072, t.lintel, fascia - 0.02);
-  }
-  for (let j = 0; j < 8; j++) {
-    const a = left + pitch * j, b = a + pitch;
-    panel(a, a + 0.036, 4.21, 6.49, t.cornice, fascia + 0.01);
-    const door = j === 4 || j === 5;
-    if (door) band(a, b, 2.76, 4.14, 0.049, t.slate);
-    else {
-      lights(glass, f, a, b, 0.69, 4.23, 4, t.slate, j);
-      band(a, b, 0.47, 0.69, 0.26, t.precast);
-    }
-    band(a, b, 2.74, 2.85, door ? 0.143 : 0.29, door ? t.slate : t.silver);
-    for (let k = 0; k < 4; k++) {
-      const u = a + pitch * k / 4, v = u + pitch / 4;
-      panel(u + 0.045, v - 0.045, 2.86, 3.9, t.studioPaint[0], 0.103, t.awnings[2]);
-      if (!door) {
-        panel(u + 0.04, v - 0.04, 0.76, 1.08, t.glass, 0.091);
-        // White heads meet the solid blue transom below the soffit.
-        panel(u + 0.04, v - 0.04, 2.86, 2.943, t.silver, 0.127);
-      }
-    }
-    for (let k = 1; k < 5; k++) {
-      const u = a + pitch * k / 5;
-      panel(u, u + 0.023, 4.29, 6.47, t.cornice, fascia + 0.011);
-    }
-    for (let k = 1; k <= 3; k++) {
-      const x = a + k * pitch / 4;
-      band(x - 0.034, x + 0.034, door ? 2.85 : 0.69, 3.91, 0.118, t.slate);
-    }
+    band(x - 0.034, x + 0.034, 6.59, 6.623, fascia - 0.15, t.silver, -0.46);
+    if (j === 8) break;
+
+    const a = x, b = start + (j + 1) * pitch;
+    const door = j === 4 || j === 5, panes = j < 0 ? 2 : 4;
     if (door) {
-      const x = (a + b) / 2;
-      postalEntry(mass, glass, f, x, pitch / 4);
-      for (const d of [a + 0.18, b - 0.18]) {
-        band(d - 0.09, d + 0.09, 0, 3.38, 0.45, t.lintel);
-        band(d - 0.12, d + 0.12, 0, 0.42, 0.48, t.cornice);
-      }
-    } else {
-      band(a, b, 1.08, 1.14, 0.136, t.silver, 0.074);
-      band(a, b, 0.29, 0.47, 0.174, t.slate);
+      band(a, b, 2.76, 4.14, 0.049, t.slate);
+      band(a, b, 2.74, 2.85, 0.143, t.slate);
+      postalEntry(mass, glass, f, (a + b) / 2, pitch / 4);
+    } else postalWindow(glass, f, back, a, b, panes, Math.max(0, j), inset);
+    const transom = door ? f : back;
+    for (let k = 0; k < panes; k++) {
+      const u = a + (b - a) * k / panes, v = u + (b - a) / panes;
+      transom.panel(u + 0.04, v - 0.04, 2.85, 3.91, t.studioPaint[0], 0.103, t.awnings[2]);
+      if (door && k) band(u - 0.034, u + 0.034, 2.85, 3.91, 0.118, t.slate);
+    }
+    for (let k = 1; k <= panes; k++) {
+      const u = a + (b - a) * k / (panes + 1);
+      panel(u, u + 0.023, 4.29, 6.47, t.cornice, fascia + 0.011);
     }
   }
   // Retain both entry bays over the centreline of the plaza walk.
   // The projecting aluminium hood is hung clear of the landing.
-  const l = left + 4 * pitch, r = l + pitch * 2;
+  const l = centre - pitch, r = centre + pitch;
+  // Both inner sidelights share one wider pier under the hood.
+  for (const [x, half] of [[l + 0.18, 0.09], [centre, 0.27], [r - 0.18, 0.09]]) {
+    band(x - half, x + half, 0, 3.38, 0.45, t.lintel);
+    band(x - half - 0.03, x + half + 0.03, 0, 0.42, 0.48, t.cornice);
+  }
   band(l, r, 3.38, 3.61, 3.24, t.silver);
   band(l - 0.12, r + 0.12, 3.58, 3.69, 3.32, t.lintel);
   band(l, r, 3.34, 3.44, 3.27, t.slate, 3.04);

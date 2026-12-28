@@ -65,20 +65,21 @@ function loadingDoor(f, x, half) {
 // return has no shopfronts. Loading doors face the service court.
 function postalHall(shops, { glass, decks }, r) {
   const lobby = face(shops.mass, r[18], r[19]);
-  const { pitch, centre } = postalBays(lobby.length);
-  // Recess the two entry bays together behind the original canopy line.
-  // Keep the mapped facade as the datum for the posts and both landings.
+  const bays = postalBays(lobby.length);
+  const { pitch, centre, left, right, inset } = bays;
+  // Step the windows back from the colonnade, then step back again
+  // for the doors. Keep both landings on their original axes.
   const a = centre - pitch + 0.16, b = centre + pitch - 0.16;
-  const ring = [...r.slice(10, 19), lobby.point(a), lobby.point(a, -1), lobby.point(b, -1),
-    lobby.point(b), r[19], cut(r[19], r[0]), cut(r[10], r[9])];
+  const { point } = lobby;
+  const ring = [...r.slice(10, 19), point(left), point(left, -inset), point(a, -inset),
+    point(a, -1), point(b, -1), point(b, -inset), point(right, -inset), point(right),
+    r[19], cut(r[19], r[0]), cut(r[10], r[9])];
+  lobby.band(a, b, 2.74, 6.51, 0, slate, -1);
+  lobby.band(a, b, 6.51, 6.62, -0.45, lintel, -1.02);
+  postalFront(shops.mass, glass, lobby, bays);
   shell(shops, decks, ring, 6.28, masonry[2], 6, (f, i) => {
     const { length: w } = f;
-    if (i === 8) {
-      // Close the head and carry the coping across the recess.
-      lobby.band(a, b, 2.74, 6.51, 0, slate, -1);
-      lobby.band(a, b, 6.51, 6.62, -0.45, lintel, -1.02);
-      postalFront(shops.mass, glass, lobby, pitch);
-    } else if (i === ring.length - 1 || i === 1) {
+    if (i === ring.length - 1 || i === 1) {
       const n = Math.round(w / 6.4);
       for (let j = 0; j < n; j++) {
         const x = (j + 0.5) * w / n;

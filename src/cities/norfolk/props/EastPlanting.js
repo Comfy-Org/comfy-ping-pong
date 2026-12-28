@@ -2,6 +2,7 @@ import { IcosahedronGeometry } from 'three';
 import { FRONTAGE as t } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { sideDoorStation } from '../landmarks/ChurchPanels.js';
+import { postalBays } from '../landmarks/PostalHall.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 
 // Short hedges separated by the doors, tree wells and drive cuts. Offsets
@@ -30,9 +31,11 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, 
   row(gable, 0.5, gable.length / 2 - 1.55, 4.36, false);
   row(gable, gable.length / 2 + 1.55, gable.length - 0.5, 4.36, false);
 
-  // The postal entrance occupies bays five and six. Leave the brick
-  // path in front of the windows open all the way to the two end piers.
-  for (const [a, b] of [[3.6, 14.7], [15.3, 27], [42.4, 53.2]]) row(lobby, a, b, 1.21);
+  // Return the hedge into the half-bay and along the brick end wall.
+  // Stop short of the column bases and keep both landings clear.
+  const { left, start, right } = postalBays(lobby.length);
+  for (const [a, b] of [[left + 0.22, start - 0.37], [3.6, 14.7], [15.3, 27],
+    [42.4, right - 0.6], [right + 0.42, right + 4.71]]) row(lobby, a, b, 1.21);
   // Keep the beds on either side of the main landing and beneath
   // the window beside the shorter wing's new path.
   const portal = edgeFrame(chapel[5], chapel[6]);
