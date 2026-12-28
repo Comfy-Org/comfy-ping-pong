@@ -226,26 +226,29 @@ export function buildMarketPlanters(batch,parent,f,solid,beds,deck){
       // on the walk side. Vary the spacing along the long and return rows.
       const phase=Math.sin(4.1*a+near);
       const cascades=phase>.25 ? [.23,.67+.11*phase] : [.44+.23*phase];
+      const outer=side?near:far,dir=side?-1:1;
       for(const frac of cascades){
         const angle=side?Math.PI:Math.PI/2;
-        const tint=phase>0?flowers[3]:flowers[2];
-        // Fan short, rooted sprays over a section of rail. Stagger their
-        // tips so the outer leaves drape between the little flower heads.
-        for(let j=0;j<18;j++){
-          const offset=j/17-.5;
-          const [u,d]=at(a+(b-a)*frac+.24*offset,side?near+.084:far-.084);
-          const turn=angle+(side?1:-1)*offset*.94+.46*Math.sin(j*2.4);
-          const trail=(.52+.48*Math.cos(2.4*j+frac*9))*(1-3*offset*offset);
-          const bloom=j%3===1;
-          if(bloom){
-            // The low flowers trail just past the cap in the patio
-            // view. Vary the fall along each spray, retaining high buds.
-            plants.sprig(u,d,turn,.116+.064*trail,.146+.02*Math.sin(j),.036,tint,foliage[0],.132*trail);
-            plants.sprig(u,d,turn+.22,.125+.037*trail,.124,.026,tint,foliage[1],.04+.127*trail);
-          }else{
-            plants.sprig(u,d,turn,.139+.056*trail,.126+.02*Math.sin(j),.043,
-              null,j%3?lime:foliage[1],.054+.112*trail);
+        const center=a+(b-a)*frac;
+        // White and pink heads spread along the cap in the patio
+        // photo. Let the longest sprays fall between the iron straps.
+        for(let j=0;j<19;j++){
+          const offset=j/18-.5,fan=1-3*offset*offset;
+          const s=center+.36*offset;
+          const [u,d]=at(s,outer-dir*.084);
+          const turn=angle-dir*offset*.91+.29*Math.sin(j*2.4);
+          const trail=fan*(.62+.38*Math.cos(2.4*j+frac*9));
+          const tint=phase>0 && j%4 ? flowers[3] : flowers[2];
+          plants.sprig(u,d,turn,.144+.043*trail,.104+.021*Math.sin(j),.049,
+            null,j%2?lime:foliage[1],.077+.133*trail);
+          if(j%3===1){
+            plants.sprig(u,d,turn,.115+.048*trail,.14,.042,tint,foliage[0],.17*trail);
+            plants.sprig(u,d,turn+.22,.125+.035*trail,.11,.032,tint,foliage[1],.044+.147*trail);
           }
+          // Break up the hard shadow of the timber edge directly below
+          // each overhang. Project into deck space on both runs.
+          const foot=project(at(s,outer+dir*(.046+.046*trail)),.76-deck-.12*trail);
+          shade.contact(...foot,.093,.083,.18*fan);
         }
       }
       const n=Math.ceil((b-a-.17)/.132);

@@ -2,6 +2,7 @@
 // seating, timber posts, shop windows and bridge. Porch depths are estimates.
 import * as THREE from 'three';
 import {beam,turned,finishPierTimber} from './WaterfrontFixtures.js';
+import {pierBedding} from './Pier39Bedding.js';
 import {buildBakerySign} from './Pier39BakerySign.js';
 import {printedDisplay} from './ShopFixtures.js';
 import {curbLantern} from './PierBulkhead.js';
@@ -19,6 +20,7 @@ const lamp=local(10.10,4.43);
 const patio=3.95;
 // Keep the pair inside the existing window recess, behind the aisle edge.
 const shrub=[8.60,1.29],flowerPot=[8.60,1.69];
+const drumFoot=.176,potFoot=.102;
 export const bakeryBalcony=[[.03,.55],[span-.03,.55],[span-.03,patio-.10],[.03,patio-.10]].map(([u,d])=>local(u,d));
 const porchRing=back=>[[0,back],[span,back],[span,patio+.24],[0,patio+.24]].map(([u,d])=>local(u,d));
 // Leave the furniture side of the aisle out of the floor mask. The player
@@ -47,13 +49,13 @@ function porchPlanters(batch,parent,p,solid,reflection,foliage,sunlit,dark){
   const metal=solid('#e4e6e9',.125);
   metal.metalness=.86;
   metal.envMap=reflection;metal.envMapIntensity=2.36;
-  const ceramic=solid('#22252b',.21);
+  const ceramic=solid('#303743',.32);
   ceramic.envMap=reflection;ceramic.envMapIntensity=.86;
   const [u,d]=shrub,[x,,z]=p(u,0,d);
   // Smooth normals keep the reflected storefront continuous around the
   // cylinder. Use the same local environment as the porch pendants.
   const profile=[
-    [.092,.176],[.113,.176],[.118,.198],[.122,.205],[.138,.205],[.142,.202],
+    [.092,drumFoot],[.113,drumFoot],[.118,.198],[.122,.205],[.138,.205],[.142,.202],
     [.147,.197],[.155,.197],[.159,.202],[.168,.202],[.791,.202],[.803,.202],
     [.810,.2],[.816,.202],[.834,.202],[.837,.209],[.841,.211],[.850,.211],
     [.855,.207],[.858,.202],[.858,.189],[.853,.185],[.821,.185]
@@ -68,75 +70,86 @@ function porchPlanters(batch,parent,p,solid,reflection,foliage,sunlit,dark){
 
   // Taper the square vessel into its foot and fold the rim back to the soil.
   const [a,b]=flowerPot;
-  // A narrow bevel turns each corner and catches the reflected light
-  // from the aisle. Keep the foot recessed under the darker body.
-  const ring=(y,r)=>[[-1,-.93],[-.93,-1],[.93,-1],[1,-.93],[1,.93],[.93,1],[-.93,1],[-1,.93]]
+  // Chamfer the corners and flare the lower third into a shallow
+  // shoulder. The pale rolled edge picks up the adjacent drum.
+  const ring=(y,r)=>[[-1,-.86],[-.86,-1],[.86,-1],[1,-.86],[1,.86],[.86,1],[-.86,1],[-1,.86]]
     .map(([i,j])=>p(a+i*r,y,b+j*r));
-  let prev=ring(.092,.102);
-  for(const [y,r] of [[.11,.102],[.118,.116],[.126,.118],[.363,.148],[.374,.152],
-    [.393,.152],[.399,.146],[.399,.131],[.395,.127],[.378,.127]]){
+  let prev=ring(.092,potFoot);
+  for(const [y,r,mat=ceramic] of [
+    [.106,potFoot,dark],[.111,.115],[.12,.119],[.132,.119],[.137,.116],
+    [.19,.133],[.28,.144],[.349,.148],[.354,.145],[.36,.145],[.365,.152],
+    [.388,.152],[.395,.15,metal],[.399,.144,metal],[.399,.131,metal],
+    [.395,.127],[.378,.127]
+  ]){
     const next=ring(y,r);
     for(let j=0;j<prev.length;j++){
       const k=(j+1)%prev.length;
-      batch.quad(ceramic,prev[j],prev[k],next[k],next[j]);
+      batch.quad(mat,prev[j],next[j],next[k],prev[k]);
     }
     prev=next;
   }
-  for(let j=0;j<prev.length;j++)batch.triangle(dark,p(a,.378,b),prev[j],prev[(j+1)%prev.length]);
+  for(let j=0;j<prev.length;j++)batch.triangle(dark,p(a,.378,b),prev[(j+1)%prev.length],prev[j]);
 
-  // Drooping, folded blades grow from each twig, with a tighter rosette
-  // and a pair of small red flower spikes on the aisle side.
-  function leaf(base,angle,reach,rise,bend,width,mat){
-    const [s,h,t]=base,c=Math.cos(angle),v=Math.sin(angle);
-    const at=(l,w,y)=>p(s+l*c-w*v,h+y,t+l*v+w*c);
-    const start=at(0,0,0),ridge=at(.48*reach,0,rise),tip=at(reach,0,rise-bend);
-    for(const sign of [-1,1]){
-      const edge=at(.48*reach,width*sign,rise-.38*width);
-      batch.triangle(mat,start,edge,ridge);
-      batch.triangle(mat,ridge,edge,tip);
-    }
-  }
-  // The porch shrub has a broad, dense crown. Bend each branch
-  // out from the middle, then let the outer tips hang across the rim.
+  // Layer short shoots around the forks. Keep the crown compact
+  // against the window, with lighter new leaves at the outer tips.
+  const bed=pierBedding(p,.378);
+  const greens=['#547b42','#8ba947','#385936','#70923e'].map(c=>new THREE.Color(c));
   for(let j=0;j<42;j++){
-    const angle=j*2.4,t=(j+.5)/42,r=.22*Math.sqrt(t);
+    const angle=j*2.4,t=(j+.5)/42,r=.193*Math.sqrt(t);
     const dx=r*Math.cos(angle),dz=r*Math.sin(angle);
-    const h=1.055+.244*Math.sqrt(1-t)-.196*t**4+.044*Math.sin(j*3.64);
+    const h=1.198-.135*t*t+.023*Math.sin(j*3.64);
     const base=p(u+dx*.29,.818,d+dz*.29);
-    const fork=p(u+dx*.68,.986+.133*(1-t),d+dz*.68);
+    const fork=p(u+dx*.68,.922+.084*(1-t)+.027*Math.cos(4*j),d+dz*.68);
     const tip=p(u+dx,h,d+dz);
     beam(batch,dark,base,fork,.009);
     beam(batch,dark,fork,tip,.006);
-    // Short shoots below the fork mask the stems along the rolled rim.
-    if(t>.4)for(let i=0;i<4;i++){
-      const along=.4+.12*i;
-      const joint=[u+dx*(.29+.39*along),.818+(fork[1]-.818)*along,d+dz*(.29+.39*along)];
-      leaf(joint,angle+.62*Math.sin(2.4*i),.098,.042,.072,.024,foliage);
+    for(let k=0;k<8;k++){
+      const q=k/8,dir=angle+k*2.4;
+      const s=u+dx*(1-.32*q),z=d+dz*(1-.32*q);
+      bed.sprig(s,z,dir,.066+.022*Math.cos(j+k),.128-.048*q,.046,
+        null,greens[(j+k)%4],0,h+(fork[1]-h)*q);
     }
-    for(let k=0;k<12;k++){
-      const q=k/12,dir=angle+k*2.4;
-      const joint=[u+dx*(1-.32*q),h+(fork[1]-h)*q,d+dz*(1-.32*q)];
-      leaf(joint,dir,.074+.023*Math.sin(j+4*k),.031+.013*Math.cos(j+k),
-        .042+.035*t,.021,k%7===0?sunlit:foliage);
+    // Break up the lower silhouette with side shoots of different
+    // lengths. Let only a few groups droop across the rolled edge.
+    if(t>.48)for(let k=-1;k<=1;k++){
+      const side=angle+.57*k,lift=.5+.5*Math.sin(3*side+j*.46);
+      const drop=.056+.133*lift*lift;
+      bed.sprig(u+dx*.68,d+dz*.68,side,.091+.035*lift,.098,.037,
+        null,greens[(j+k+1)%4],drop,fork[1]);
+      bed.sprig(u+dx*.55,d+dz*.55,side+.26,.12,.088+.05*lift,.048,
+        null,greens[(j+2)%4],0,.83+.062*lift);
     }
   }
-  const red=solid('#cb305b');
-  for(let i=0;i<12;i++){
+
+  // Three rosettes fill the square rim below two staggered red sprays.
+  // Fold a ridge through each blade so the leaves read from above.
+  for(const [du,dd] of [[-.058,-.033],[.058,-.036],[0,.056]]){
+    const x=a+du,z=b+dd;
+    for(let j=0;j<23;j++){
+      const t=j/23,angle=j*2.4+du*17,c=Math.cos(angle),v=Math.sin(angle);
+      const reach=.024+.106*t,rise=.166-.081*t+.023*Math.sin(j);
+      const at=(r,w,h)=>p(x+r*c-w*v,.378+h,z+r*v+w*c);
+      const root=at(0,0,0),spine=at(reach*.47,0,rise),tip=at(reach,0,rise-.128*t*t);
+      for(const sign of [-1,1]){
+        const edge=at(reach*.46,.013*sign,rise-.018);
+        const mat=j%4?foliage:sunlit;
+        batch.triangle(mat,root,edge,spine);
+        batch.triangle(mat,spine,edge,tip);
+      }
+    }
+  }
+  for(let i=0;i<21;i++){
     const angle=i*2.4;
-    const crown=[a+.069*Math.cos(angle),.377,b+.057*Math.sin(angle)];
-    for(let j=0;j<4;j++)leaf(crown,angle+j*1.8,.068,.093+.023*Math.sin(i+j),.073,.011,foliage);
+    bed.sprig(a+.077*Math.cos(angle),b+.073*Math.sin(angle),angle,.048,
+      .084+.018*Math.sin(i),.034,null,greens[i%4]);
   }
-  for(const sign of [-1,1]){
-    const root=[a+sign*.052,.377,b];
-    for(let j=0;j<21;j++){
-      const t=j/21;
-      leaf(root,j*2.4+sign,.018+.114*t,.218-.105*t+.027*Math.sin(j),.144*t*t,.009,
-        j%4?foliage:sunlit);
-    }
-    const h=.61+.033*sign;
-    beam(batch,foliage,p(...root),p(root[0],h,b),.007);
-    for(let j=0;j<12;j++)leaf([root[0],h-.006*j,b],2.4*j,.015+.002*j,.033,.02,.01,red);
+  const petals=[new THREE.Color('#cb2150'),new THREE.Color('#ff4564')];
+  for(const sign of [-1,1])for(let j=0;j<7;j++){
+    const angle=2.4*j+sign;
+    bed.sprig(a+sign*.055,b-.025,angle,.011+j*.006,.256+sign*.029-.014*j,
+      .024,petals[j%2],greens[j%4]);
   }
+  bed.finish(parent,'Pier 39 porch planting');
 }
 
 function shadePorch(parent,f){
@@ -157,20 +170,26 @@ function shadePorch(parent,f){
     blob.addColorStop(0,'rgba(19,14,11,.58)');blob.addColorStop(1,'rgba(19,14,11,0)');
     ctx.fillStyle=blob;ctx.fillRect(-1,-1,2,2);ctx.restore();
   };
-  for(const [pos,r] of [[shrub,.21],[flowerPot,.13]]){
-    contact(pos[0]-.072,pos[1]+.054,r*2.14,r*1.91);
-    contact(...pos,r*1.74,r*1.64);
-    contact(...pos,r*1.13,r*1.18);
+  // The drum casts a longer shadow toward the door. Trace the
+  // separate round and square feet on the existing porch shade map.
+  for(const [pos,r,round] of [[shrub,drumFoot,true],[flowerPot,potFoot,false]]){
+    const [u,d]=pos;
+    contact(u-r*.59,d+r*.36,r*2.53,r*1.94);
+    contact(u,d,r*1.68,r*1.61);
+    ctx.save();
+    ctx.translate(u/span*384,(d-back)/depth*128);
+    ctx.scale(384/span,128/depth);
+    for(const [scale,alpha,blur] of [[1.16,.42,5],[1.015,.85,1]]){
+      const radius=r*scale;
+      ctx.beginPath();
+      if(round)ctx.arc(0,0,radius,0,2*Math.PI);
+      else ctx.roundRect(-radius,-radius,2*radius,2*radius,.014);
+      ctx.fillStyle=ctx.shadowColor='rgba(18,12,10,'+alpha+')';
+      ctx.shadowBlur=blur;
+      ctx.fill();
+    }
+    ctx.restore();
   }
-  // The short, square foot casts a tighter contact than the foliage.
-  const [a,b]=flowerPot;
-  ctx.save();
-  ctx.translate(a/span*384,(b-back)/depth*128);
-  ctx.scale(384/span,128/depth);
-  ctx.fillStyle=ctx.shadowColor='rgba(18,12,10,.54)';
-  ctx.shadowBlur=3;
-  ctx.fillRect(-.14,-.10,.25,.24);
-  ctx.restore();
   for(const u of tables)contact(u,1.12,1.09,.64);
   for(const u of posts)contact(u,patio-.19,.39,.33);
   for(const u of menuStands)contact(u,menuDepth,.30,.21);
