@@ -3,6 +3,7 @@ import { plan, strips } from './plan.js';
 import { macArthurSquare, squareRise, squareTracks } from './MacArthurSquare.js';
 import { towerEntries } from './landmarks/PlazaTower.js';
 import { stationEntries } from './landmarks/MonticelloApartments.js';
+import { stationWindbreak } from './landmarks/MonticelloWindbreak.js';
 import { stationSeats } from './props/MonticelloSeats.js';
 import { stationAxis, stationTrack, stationGutter } from './landmarks/MonticelloTrack.js';
 import { boardingSurface, shelterTrim, stationRoof } from './landmarks/MonticelloStation.js';
@@ -128,14 +129,18 @@ function shelter(mass, shadows, { screens, colliders }, at, start, end, rise, tu
     // leaving both ends open and an uninterrupted route down the middle.
     const pitch = (end - start) / 4;
     const a = start + (s < 0 ? 1 : 2) * pitch, b = a + pitch;
-    screens.block(rect(x - 0.017, x + 0.017, a, b), { base: rise + 0.31, top: rise + 3.11, tone: silver, edges: false });
-    for (const y of [0.27, 1.07, 2.49, 3.08]) box(x - 0.065, x + 0.065, a, b, y, y + 0.09, lintel);
-    for (let j = 1; j < 4; j++) {
-      const z = a + j * pitch / 4;
-      box(x - 0.057, x + 0.057, z - 0.043, z + 0.043, 0.27, 3.16, lintel);
+    if (outside) {
+      screens.block(rect(x - 0.017, x + 0.017, a, b), { base: rise + 0.31, top: rise + 3.11, tone: silver, edges: false });
+      for (const y of [0.27, 1.07, 2.49, 3.08]) box(x - 0.065, x + 0.065, a, b, y, y + 0.09, lintel);
+      for (let j = 1; j < 4; j++) {
+        const z = a + j * pitch / 4;
+        box(x - 0.057, x + 0.057, z - 0.043, z + 0.043, 0.27, 3.16, lintel);
+      }
+      colliders.push(...strips(rect(x - 0.07, x + 0.07, a, b), { step: 0.3, name: 'screen' }));
+    } else {
+      stationWindbreak(mass, screens, at, x, a, pitch, rise);
+      colliders.push({ name: 'screen', minX: at(x, a)[0] - 0.07, maxX: at(x, b)[0] + 0.07, minZ: a, maxZ: b });
     }
-    if (outside) colliders.push(...strips(rect(x - 0.07, x + 0.07, a, b), { step: 0.3, name: 'screen' }));
-    else colliders.push({ name: 'screen', minX: at(x, a)[0] - 0.07, maxX: at(x, b)[0] + 0.07, minZ: a, maxZ: b });
   }
   // The gable ends project beyond both rows of columns. The seams
   // climb the two pitches from the eaves to the capped ridge.

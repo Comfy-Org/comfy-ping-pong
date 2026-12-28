@@ -1,5 +1,6 @@
 import { BoxGeometry, CylinderGeometry, InstancedMesh, Matrix4, Shape, ShapeGeometry } from 'three';
 import { FRONTAGE, walkMetal } from '../materials.js';
+import { screenBays } from '../landmarks/MonticelloWindbreak.js';
 import { STREET } from '../landmarks/Podium.js';
 import { section } from './Bench.js';
 import { casting } from './Casting.js';
@@ -68,24 +69,49 @@ function etching(pieces, pitch) {
     back.computeVertexNormals();
     pieces.push([g, tone], [back, tone]);
   }
-  for (let i = 0; i < 4; i++) {
-    const x = (i - 1.5) * pitch / 4 + (i === 0 ? 0.05 : i === 3 ? -0.05 : 0);
-    for (let j = -3; j <= 3; j++) {
-      const h = 0.37 + 0.19 * Math.sin(i * 1.7 + j * 2);
-      const blade = new Shape();
-      blade.moveTo(-0.027, 0);
-      blade.quadraticCurveTo(-0.028, h * 0.72, j * 0.032, h);
-      blade.quadraticCurveTo(0.049, h * 0.46, 0.027, 0);
-      blade.closePath();
-      cut(blade, x + j * 0.049, 0.411, j % 2 ? sky : silver);
+  for (const [i, [l, r]] of screenBays(pitch).entries()) {
+    const x = (l + r - pitch) / 2, half = (r - l) / 2 - 0.024;
+    // The two visibility bands follow a continuous swell through the
+    // mullions. Keep the cuts inside the seals on each piece of glass.
+    for (const y of [1.354, 1.465]) {
+      const wave = new Shape();
+      const level = u => 0.048 * Math.sin(4.3 * (u + x));
+      for (let j = 0; j <= 12; j++) {
+        const u = half * (j / 6 - 1);
+        if (j === 0) wave.moveTo(u, level(u));
+        else wave.lineTo(u, level(u));
+      }
+      for (let j = 12; j >= 0; j--) {
+        const u = half * (j / 6 - 1);
+        wave.lineTo(u, level(u) + 0.044);
+      }
+      cut(wave, x, y, silver);
     }
-    const bird = new Shape();
-    bird.moveTo(-0.253, 0.126);
-    bird.quadraticCurveTo(-0.105, 0.117, 0, 0.029);
-    bird.quadraticCurveTo(0.075, 0.18, 0.25, 0.224);
-    bird.quadraticCurveTo(0.13, 0.149, 0.007, -0.044);
-    bird.quadraticCurveTo(-0.115, 0.062, -0.253, 0.126);
-    cut(bird, x, [1.71, 1.96, 2.12, 1.84][i], silver);
+
+    // Fan the blades towards the sides, leaving the bottom clamp clear.
+    for (let j = -4; j <= 4; j++) {
+      const h = 0.38 + 0.18 * Math.sin(i * 1.7 + j * 2);
+      const lean = j * 0.022 + 0.018 * Math.sin(i + j);
+      const blade = new Shape();
+      blade.moveTo(-0.018, 0);
+      blade.quadraticCurveTo(-0.023, h * 0.72, lean, h);
+      blade.quadraticCurveTo(0.026, h * 0.46, 0.018, 0);
+      blade.closePath();
+      cut(blade, x + j * 0.044, j === 0 ? 0.442 : 0.411, j % 2 ? sky : silver);
+    }
+    // Vary the wing angles along the flight. The two tones meet at
+    // the breast, so the silhouette reads from both sides of the glass.
+    const y = [1.77, 1.96, 2.12, 1.84][i];
+    for (const side of [-1, 1]) {
+      const tip = side * half * 0.87;
+      const lift = 0.124 + side * [0.067, -0.035, -0.078, 0.043][i];
+      const wing = new Shape();
+      wing.moveTo(0, -0.044);
+      wing.quadraticCurveTo(tip * 0.52, lift - 0.048, tip, lift);
+      wing.quadraticCurveTo(tip * 0.49, lift + 0.028, 0, 0.032);
+      wing.closePath();
+      cut(wing, x, y, side === 1 ? silver : sky);
+    }
   }
 }
 

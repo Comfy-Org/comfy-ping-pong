@@ -457,24 +457,6 @@ export function shelterTrim(mass, at, start, end, rise) {
     }
   }
   for (const sign of [-1, 1]) {
-    const x = sign * 1.36;
     drainage(mass, at, box, start, end, rise, sign);
-    // Set the glazing beads and clamps out from the actual clear
-    // openings. The end posts take up more room than the mullions.
-    const a = start + (sign < 0 ? 1 : 2) * pitch;
-    for (let i = 0; i < 4; i++) {
-      const l = a + i * pitch / 4 + (i === 0 ? 0.143 : 0.043);
-      const r = a + (i + 1) * pitch / 4 - (i === 3 ? 0.143 : 0.043);
-      const u = (l + r) / 2;
-      for (const t of [l, r]) box(x, t, 0.07, 0.043, 0.35, 2.74, silver);
-      for (const y of [0.36, 1.048, 1.16, 2.468, 2.58, 3.058]) {
-        box(x, u, 0.072, r - l, y, 0.022, slate);
-      }
-      for (const y of [1.36, 1.471]) box(x, u, 0.045, r - l - 0.045, y, 0.044, silver);
-      for (const y of [0.36, 2.415]) {
-        box(x, u, 0.09, 0.088, y, 0.075, slate);
-        box(x, u, 0.102, 0.033, y + 0.022, 0.031, silver);
-      }
-    }
   }
 }
