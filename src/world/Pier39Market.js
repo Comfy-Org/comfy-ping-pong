@@ -82,10 +82,14 @@ export function addMarketFurniture(project,colliders){
   for(const [u,d] of tables)block('Pier Market patio seating',u-.43,d-.69,u+.43,d+.69);
 }
 
-export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,ground){
+export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,ground,display){
   const f=wall(project(local(0,0)),project(local(1,0))),p=(u,y,d)=>f.point(u,y,d);
   const [near, left, leftCorner, leftEnd, rightEnd, rightCorner, right, far] = courtEdge;
-  ground.floor(decking,ring([...approachEdge,...returnEdge.slice(1)]).map(project),.088);
+  // End the market boards under the bridge. The cross-planks beyond
+  // it turn at the clipped corner opposite the carousel. The three
+  // fields share their seam vertices and the same walking elevation.
+  const bridge=approachEdge.slice(-4),bend=returnEdge.slice(1,4);
+  ground.floor(decking,ring([...approachEdge.slice(0,-3),...returnEdge.slice(3)]).map(project),.088);
 
   // Looking back from the audience, the stage corners mark the change from
   // diagonal side planks to the crosswise audience deck. Joint positions
@@ -96,6 +100,8 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
     const material = stageDeckMaterial(decking,point,along,across,tint);
     ground.floor(material,ring(corners).map(project),.088);
   };
+  deckPanel([bridge[0],bridge[1],bridge[2],bend[1],bend[2]],0,1,'#d7b997');
+  deckPanel([bridge[2],bridge[3],bend[0],bend[1]],.82,.58,'#dbbfa0');
   deckPanel([near,left,leftCorner,leftJoint],1,-.64,'#d6c7b6');
   const carouselBoards = stageDeckMaterial(decking,point,1,0,'#d5c7b9');
   buildBayView(batch,parent,f,wall,point,ground,carouselBoards,solid,glass);
@@ -333,7 +339,7 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
   rust.emissive.set('#63382a');
   buildMarketPlanters(batch,parent,f,solid,beds,baseY);
   buildBayEndStage(batch,parent,f,wall,solid,point,decking);
-  ground.carousel=buildCarouselCourt(batch,parent,f,wall,solid,glass,point,carouselBoards);
+  ground.carousel=buildCarouselCourt(batch,parent,f,wall,solid,glass,point,carouselBoards,display);
   buildKeychainFrontage(batch,parent,wall,(u,d)=>project(local(u,d)),solid,glass);
   const heater=solid('#9b9c97',.38),heaterCap=solid('#e2d9bc',.35);
   for(const [u,d] of heaterFeet){

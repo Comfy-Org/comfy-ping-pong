@@ -1,5 +1,6 @@
 // OSM carousel 128240118, bay-end walking loop 128240124. Diameter follows
 // the footprint. Elevations and booth positions are estimates from pier photos.
+import {buildCourtShops} from './Pier39CourtShops.js';
 import {CarouselHorses} from './CarouselHorses.js';
 import {beam,turned,pierGallerySpan} from './WaterfrontFixtures.js';
 import {facadeLettering} from './FacadeLettering.js';
@@ -232,14 +233,12 @@ function carouselBackdrop(batch,wall,point,solid,glass){
   }
 }
 
-function courtBuildings(front,wall,solid,glass,batch,point){
-  // The shop elevations frame the approach. Their ground outlines are the
-  // surveyed concourse edges of buildings H, N and J.
+function courtBuildings(front,wall,solid,glass,batch,point,display){
+  buildCourtShops(front,wall,point,solid,glass,display);
+  // Remaining shells on the opposite side of the walk and beyond the stage.
   const wood=solid('#87654c'),cap=solid('#604c40'),trim=solid('#b59d7c');
   const outlines=[
-    [[55.58,1.45],[55.63,12.75],[73.16,12.67],[73.16,8.87],[76.60,8.85],[76.59,3.64],[67.70,3.66],[67.72,1.41]],
     [[38.29,24.66],[57.07,25.04],[80.07,25.51],[79.94,30.45],[81.45,30.52],[81.08,39.28],[73.92,39.39],[74,52.65],[62.63,54.55],[62.53,50.39],[54.9,49.91],[46.97,46.47],[40.98,39.70],[38.5,31.59]],
-    [[87.62,9.89],[100.24,9.88],[100.24,8.71],[107.81,8.71],[107.8,-.2],[105.8,-.2],[105.82,-3.17],[106.55,-3.18],[106.55,-10.17],[96.95,-10.17],[96.95,-11.34],[87.74,-11.33],[87.73,-3.46],[88.63,-3.45],[88.63,-.35],[87.62,-.35]],
     [[122.18,14.62],[124.67,14.63],[124.63,23.70],[141.78,23.79],[141.81,19.27],[149.63,19.32],[149.73,2.95],[146.42,2.95],[146.47,-7.59],[143.68,-7.60],[143.72,-11.50],[139.21,-15.91],[135.37,-15.93],[135.36,-13.98],[113.04,-14.12],[109.35,-14.14],[109.26,-1.83],[113.03,-1.81],[112.98,5.41],[122.23,5.47]],
     [[125.01,33.63],[110.91,33.42],[110.12,32.56],[108.25,32.50],[106.03,34.67],[106.08,37.02],[107.91,38.95],[107.75,50.51],[115.23,50.61],[115.28,48.19],[119.15,48.23],[119.13,49.59],[124.77,49.67]],
     [[99.72,42.59],[89.47,42.88],[82.11,50.79],[82.11,63.72],[91.89,64.15],[91.68,71.54],[96.52,76.43],[102.52,77.61],[102.67,80.19],[139.79,80.08],[149.66,70.23],[149.73,63.16],[146.52,63.04],[146.56,54.05],[147.72,53.99],[147.87,45.81],[136.75,34.89],[132.13,34.95],[128.30,38.83],[128.08,45.48],[129.86,45.47],[129.67,53.49],[116.99,53.14],[111.76,58.40],[103.20,58.30],[103.40,46.63],[99.68,46.56]]
@@ -269,9 +268,9 @@ function courtBuildings(front,wall,solid,glass,batch,point){
   for(const d of [8.51,22.45])front.box(wood,53.04,53.31,.09,3.40,d-.13,d+.13);
 }
 
-export function buildCarouselCourt(batch,parent,front,wall,solid,glass,point,decking){
+export function buildCarouselCourt(batch,parent,front,wall,solid,glass,point,decking,display){
   batch.floor(decking,[[49.9,7.2],[75,-3.4],[119,-3.4],[126,16],[130,36],[108,48],[83,52],[48,36]].map(([u,d])=>point(u,d)),.063);
-  courtBuildings(front,wall,solid,glass,batch,point);
+  courtBuildings(front,wall,solid,glass,batch,point,display);
   const paint=(color,shine=.10)=>{
     const m=solid(color,shine);m.emissive.copy(m.color).multiplyScalar(.45);return m;
   };

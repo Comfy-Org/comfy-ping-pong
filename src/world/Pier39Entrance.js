@@ -156,7 +156,10 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads,s
   ground.floor(weatheredBoards,bend.map(xy),.086);
   const courtBoards=weatheredDecking(decking,xy([4.12,-94.01]),xy([-17,-128]),true);
   ground.floor(courtBoards,cafeBoardwalk.map(xy),.087);
-  buildPierMarket(batch,parent,wall,xy,solid,glass,courtBoards,ground);
+  // One display strip for both sides of the boardwalk.
+  const shopAxis=wall(xy(plan.buildingP[10]),xy(plan.buildingP[11]));
+  const displayGlass=pier39DisplayGlass(glass,shopAxis);
+  buildPierMarket(batch,parent,wall,xy,solid,glass,courtBoards,ground,displayGlass);
   buildPier39Bakery(batch,parent,wall,xy,solid,glass,ground,pave);
   buildCrabTopiary(batch,w,solid,parent,environment);
   curbLantern(batch,xy(plazaLamp),solid('#3b4743'),solid('#e3d0a4',.48),.84);
@@ -202,9 +205,6 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads,s
   }
   // The centre lane bends beyond the bakery. Buildings B and P frame the
   // view under the bridge (OSM 128240115 and 128240146).
-  // One display strip for both sides of the boardwalk.
-  const shopAxis=wall(xy(plan.buildingP[10]),xy(plan.buildingP[11]));
-  const displayGlass=pier39DisplayGlass(glass,shopAxis);
   buildPier39BuildingD(batch,wall,xy,solid,plan.buildingD,glass,displayGlass);
   buildPier39BuildingE(batch,wall,xy,solid,glass,displayGlass);
   buildApparelCorner(batch,parent,wall,xy,solid,glass);
