@@ -4,7 +4,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 import { freemasonGardens } from './FreemasonGardens.js';
 import { freemasonPaving } from './FreemasonPaving.js';
 import { sillStones } from './EastCorners.js';
-import { garageWalk, laneMouths, mewsLane } from './WestLanes.js';
+import { freemasonLane, garageWalk, laneMouths, mewsLane } from './WestLanes.js';
 import { freemasonDrive, mewsBays, parkingCuts } from './WestThresholds.js';
 import { mewsWall } from './MewsWall.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
@@ -159,7 +159,9 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   banks(mass, borders, [[-486.14, 364.6], [-489.69, 364.23]], 0, [1], false);
   const alley = road(927005854), lane = road(20597647);
   mewsLane({ mass, borders, paving, gardens, clay, crossingBed }, lane, south[5], laneWalk);
-  run(alley, [[-483.52, 323], ...alley.pts.slice(2, 7), [-417, 303.14]]);
+  const alleyCurbs = run(alley, [[-483.52, 323], ...alley.pts.slice(2, 7), [-417, 303.14]]);
+  const courtWall = plan.buildings.find(b => b.id === 407401911).ring;
+  freemasonLane({ paving, gardens, clay, grass }, alleyCurbs, courtWall);
 
   // OSM footways run across the mouths. Restore the asphalt between
   // their landing panels rather than carrying concrete across the lanes.

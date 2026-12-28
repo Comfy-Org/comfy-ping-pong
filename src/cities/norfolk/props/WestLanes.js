@@ -86,6 +86,70 @@ export function laneMouths(surfaces, { drive, alley, lane, y, m }) {
     [-470.61, 358.71], [-477.54, 358.41]]);
 }
 
+// Behind West Freemason the service lane bends away from the five
+// houses. Carry the Yarmouth clay and granite through the bend, using
+// the actual curb mitres so the two gutters stay inside the asphalt.
+export function freemasonLane({ paving, gardens, clay, grass }, [court, houses], wall) {
+  const walk = 3.12, back = 5.72, centre = (walk + back) / 2;
+  for (const curb of [court, houses]) {
+    const { stations } = curb;
+    const width = curb === court ? walk : 2.28;
+    paving.gutter(curb);
+    for (let i = 1; i < stations.length; i++) {
+      const a = stations[i - 1], b = stations[i];
+      clay.shape([a(0), b(0), b(width), a(width)]);
+      if (curb === court) grass.shape([a(walk), b(walk), b(back), a(back)]);
+    }
+    const rim = stations.map(at => d => at(width - d));
+    paving.trim.curbBorder({ width: 0, stations: rim });
+
+    // Flare into the Yarmouth table before the first standing stone.
+    // At the far end a short granite landing meets the plain sidewalk.
+    const start = stations[0], end = stations.at(-1);
+    const first = edgeFrame(start(0), stations[1](0));
+    const side = curb === court ? -1 : 1;
+    clay.shape([first.point(-2.76, side * 0.06), start(0), start(width),
+      first.point(-1.64, side * width), first.point(-2.76, side * 2.36)]);
+    paving.sill(start(width), start(0.53));
+    const landing = edgeFrame(stations.at(-2)((width + curb.width) / 2), end((width + curb.width) / 2));
+    paving.trim.landing({ at: (t, d) => landing.point(landing.length + t, d),
+      width: width - curb.width, length: 1.62 });
+  }
+
+  // Return up to the windows behind the planting strip. Follow the
+  // clipped corner of the block rather than extending the first wall
+  // through the bend. Leave a paved link back to the crossing.
+  const { stations } = court;
+  const first = edgeFrame(stations[0](0), stations[1](0));
+  const end = stations.at(-1);
+  const corner = edgeFrame(wall[0], wall[1]);
+  const cut = (end(0)[0] - wall[0][0]) / (wall[1][0] - wall[0][0]);
+  clay.shape([...stations.map(at => at(back)), corner.point(cut * corner.length),
+    wall[0], wall[12], wall[11], first.point(-3.45, -7.03),
+    first.point(-2.75, -1.89), first.point(-1.64, -walk), stations[0](walk)]);
+  paving.trim.curbBorder({ width: back, stations });
+
+  // Space the beds between level cross paths. Interpolate between
+  // mitres so both halves of a path share the same cut at a turn.
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i];
+    const length = edgeFrame(a(0), b(0)).length;
+    const count = Math.ceil(length / 9), pitch = length / count;
+    const at = (t, d) => {
+      const [x, z] = a(d), [u, v] = b(d);
+      return [x + (u - x) * t / length, z + (v - z) * t / length];
+    };
+    for (let j = 0; j < count; j++) {
+      const l = j * pitch, r = (j + 1) * pitch;
+      gardens.bed(at(l + 1.12, centre), at(r - 1.12, centre));
+      for (const [s, t] of [[l, l + 0.91], [r - 0.91, r]]) {
+        clay.shape([at(s, walk), at(t, walk), at(t, back), at(s, back)]);
+        paving.sill(at(s, walk), at(t, walk));
+      }
+    }
+  }
+}
+
 // The short lane facing the Mews has a round asphalt end. Follow its
 // actual radius with both curb runs and leave a level opening at the tip.
 export function mewsLane({ mass, borders, paving, gardens, clay, crossingBed }, lane, walkStart, walkEnd) {
