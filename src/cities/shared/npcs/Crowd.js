@@ -267,6 +267,7 @@ export class Crowd {
     this._isle = { lo: 0, hi: 0 };
     this._right = 0;
     this._across = 0;
+    this._nth = 0;
     this._room = { nose: 0, tail: 0 };
     this._p = { x: 0, z: 0 };
     // (`_astray`: the stretch it measured across, and what it found clear there.)
@@ -694,11 +695,15 @@ export class Crowd {
 
   // ------------------------------------------------------------------ each other
 
-  /** How wide the path is, `odo` metres along the way. (And how far over its right-hand edge is there: this._right.) */
+  /**
+   * How wide the path is, `odo` metres along the way. (And how far over its right-hand edge is
+   * there: this._right. And which stretch of the way that's on: this._nth.)
+   */
   _wide(a, odo) {
     const plan = a.plan;
     let i = 0;
     while (i < plan.length - 1 && odo - plan[i].start > plan[i].edge.len) i++;
+    this._nth = i;
     const { edge, dir, start } = plan[i];
     const sigma = clamp(odo - start, 0, edge.len);
     const w = this.graph.width(edge, dir > 0 ? sigma : edge.len - sigma, this._w);
@@ -713,12 +718,16 @@ export class Crowd {
    * they're by. Where what's clear of a path runs at a slant across it (beside a wall that isn't
    * square to it), each keeping to their own side comes at the other across the width of it, and
    * a path with passing room across it has none to pass in.
+   * (Along the one stretch. A step on round a corner is another path, lying another way, and its
+   * sides aren't to be set against this one's: taken so, a corner with room for two was a narrow
+   * place, with someone stood waiting at it in the way of whoever came round.)
    */
   _passable(a, odo) {
     const on = this._wide(a, odo + STEP);
     const left = this._right - on; // (the other side of it, a step on)
+    const nth = this._nth;
     const wide = (this._across = this._wide(a, odo));
-    return Math.min(wide, this._right - left);
+    return nth === this._nth ? Math.min(wide, this._right - left) : wide;
   }
 
   /**
@@ -857,9 +866,10 @@ export class Crowd {
     // (The room at each step as `_passable` has it: what's a step on from one is the next.)
     let wide = this._wide(a, a.here);
     let right = this._right;
+    let nth = this._nth;
     for (let d = 0; d <= SEEN + 0.5; d += STEP) {
       const on = this._wide(a, a.here + d + STEP);
-      const room = Math.min(wide, right - (this._right - on));
+      const room = nth === this._nth ? Math.min(wide, right - (this._right - on)) : wide;
       if (room < PASSING) {
         if (a.pinchAt === Infinity) a.pinchAt = d;
         if (wide < a.pinchW) a.pinchW = wide;
@@ -871,6 +881,7 @@ export class Crowd {
       // the place to wait was the next one back, a metre short: wherever that happened to be.)
       wide = on;
       right = this._right;
+      nth = this._nth;
     }
   }
 

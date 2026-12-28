@@ -503,6 +503,44 @@ test('two who come into narrow places either end of a pocket at once have not me
   assert.equal(runs, 13);
 });
 
+test('a corner onto a path whose clear part lies over to one side is not a narrow place: the sides of one stretch are not set against the sides of the next', () => {
+  // A sidewalk that turns a square corner onto a wider one, with a planter along the near side of
+  // that from a step in. Either side of the corner there's room for two and to spare. (Set against
+  // each other, the right-hand side of the one and the left-hand side of the other were half a
+  // metre apart, which they aren't: they're on paths that lie different ways. The corner was taken
+  // for a place to wait before, and whoever waited stood at it, in the way of whoever came round.)
+  let runs = 0;
+  for (const near of [-0.5, -0.4, -0.3])
+    for (const from of [-1, -0.75]) {
+      const graph = new WalkGraph([sidewalk(1, [[0, -45], [0, 0]]), sidewalk(2, [[0, 0], [-45, 0]], { width: 3.6 })]);
+      const walls = new Obstacles([{ minX: -8, maxX: from, minZ: near, maxZ: 4 }]);
+      const crowd = new Crowd({ graph, obstacles: walls, seed: 3, linger: 0, max: 4 });
+      const stub = graph.edges.find((e) => Math.abs(e.ex) < 1e-6);
+      const arm = graph.edges.find((e) => e !== stub);
+      const at = `a planter from ${-from} m in, ${-near} m over`;
+      const w = { lo: 0, hi: 0 };
+      for (const e of [stub, arm]) {
+        assert.ok(graph.clear(e, walls, 0.28));
+        const toward = e === stub ? (stub.az < -1 ? 1 : -1) : arm.ax === 0 && arm.az === 0 ? -1 : 1; // (the way to the corner along it)
+        for (let back = 0; back <= 6; back += 0.5) {
+          graph.width(e, toward > 0 ? e.len - back : back, w);
+          assert.ok(w.hi - w.lo >= 0.9, `${at}: ${(w.hi - w.lo).toFixed(2)} m of room ${back} m from the corner`); // (0.56 m is room for two)
+        }
+      }
+      // Someone coming up to the corner, 4 m short of it, looking ahead round it.
+      const toward = stub.az < -1 ? 1 : -1;
+      const a = crowd.spawn(stub, toward > 0 ? stub.len - 4 : 4, toward);
+      a.plan.length = 1;
+      a.pending.length = 0;
+      a.plan.push({ edge: arm, dir: arm.ax === 0 && arm.az === 0 ? 1 : -1, start: stub.len });
+      a.here = a.odo;
+      crowd._narrows(a);
+      assert.equal(a.pinchAt, Infinity, `${at}: a narrow place ${a.pinchAt} m on, ${a.pinchW} m wide`);
+      runs++;
+    }
+  assert.equal(runs, 6);
+});
+
 test('two whose ways cross: the one with the other on their right lets them by', () => {
   const graph = new WalkGraph([sidewalk(1, [[-40, 0], [0, 0], [40, 0]]), sidewalk(2, [[0, -40], [0, 0], [0, 40]])]);
   const crowd = new Crowd({ graph, seed: 3 });

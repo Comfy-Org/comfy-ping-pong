@@ -89,7 +89,8 @@ Where there isn't room for two (`Crowd.js`):
   slant runs the other way, and takes each away from the other as they come, nothing is changed.
   (Room to wait in is 0.8 m of path, and a hair under: read off between two stations 0.8 m comes
   out as 0.799, and the wait was a metre further back, beside whoever happened to be standing
-  there.)
+  there.) The measure is along one stretch at a time. Round a corner the next stretch lies another
+  way, and its sides aren't set against this one's: a corner is as wide as the path is there.
 - **A pocket between two narrow places.** Two who are each in a narrow place of their own, with
   room between them, haven't met in the middle of anything. Both walk on to the room, and whoever
   is out into it first waits there for the other. (They were taken for met in the middle, and one
