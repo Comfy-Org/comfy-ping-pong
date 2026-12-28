@@ -1205,6 +1205,10 @@ function westFrontage(batch,ground,wall,solid,parent,concrete,roads){
   // Ground tree trunks and their contact patches on the two actual
   // triangles of each verge section, including the bend at the corner.
   return (u,v)=>{
+    if(v<-116.8 && u>-352){
+      const d=(u+375)*davisCos-(v+116.8)*davisSin;
+      return 1.43+davisRise(d);
+    }
     if(u>-360)return approachGrade(u,v);
     if(u<=-365 && v>=-56){
       const t=(-49.54-v)/6.46;
@@ -1227,11 +1231,129 @@ function westFrontage(batch,ground,wall,solid,parent,concrete,roads){
   };
 }
 
+// The Davis block between NorthPark and the Commons rises over the
+// middle of the terrain grid. Share the near sidewalk with the shops.
+const davisCos=1/Math.hypot(1,20/38.8), davisSin=20/38.8*davisCos;
+const davisStart=24*davisCos;
+const davisRise=d=>.51*Math.max(0,Math.min((d-davisStart)/(60-davisStart),(104-d)/44));
+
+// Continue the existing intersection onto the rotated Davis grid.
+// Widths estimated from the two mapped building lines. These faces
+// stay in the scenery batch behind the Broadway walking boundary.
+function davisBlock(batch,section,start,junction,roads,concrete,border,yellow,line){
+  const near=-24*davisSin,far=junction.s;
+  const center=-.6,half=6.54;
+  const surface=approachAsphalt(batch,roads,104-davisStart);
+  function profile(d,flare,lip,crown){
+    const point=(s,h)=>{
+      const t=THREE.MathUtils.clamp((s-near)/(far-near),0,1);
+      const y=1.43+.2*t+davisRise(d);
+      return section(s,y).point(d,h);
+    };
+    const row=[point(center,-.13+crown)];
+    for(const side of [-1,1]){
+      const width=half+flare;
+      const lane=(offset,h)=>point(center+side*offset,h);
+      const edge=side<0 ? Math.max(-14,-d*davisSin/davisCos) : 12.4;
+      row.push([
+        lane(width-.46,-.13+crown*.46/width),
+        lane(width-.07,-.118),
+        lane(width,lip),
+        lane(width+.2,lip),
+        point(edge,0),
+      ]);
+    }
+    return row;
+  }
+  // Turn both sidewalk edges over the old diagonal shoulder. Fan the
+  // asphalt from the Broadway seam to the gutter, leaving a full-depth
+  // landing against each building and lowering only the crossing lip.
+  const mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
+  const mouth=profile(davisStart,0,-.116,0);
+  const pivot=mix(start.point(start.right,-.13),junction.point(junction.right,-.13),.5);
+  for(const [j,corner,turns] of [
+    [1,start,[[12,-5.93],[14,-6.57],[16,-7.02],[18,center-half]]],
+    [2,junction,[[18.08,7.19],[18.67,6.52],[19.48,6.09],[20.32,center+half]]],
+  ]){
+    const edge=mouth[j];
+    const foot=corner.point(corner.right,0);
+    let top=foot,base=corner.point(corner.right,-.13);
+    for(const [d,s] of turns){
+      const y=foot[1];
+      const row=section(s,y);
+      const a=row.point(d,0),b=row.point(d,-.13);
+      batch.triangle(roads,pivot,base,b);
+      batch.quad(border,base,b,a,top);
+      batch.triangle(concrete,top,a,corner.point(davisStart,0));
+      top=a;
+      base=b;
+    }
+    const back=corner.point(davisStart,0);
+    batch.triangle(concrete,top,back,edge[3]);
+    batch.triangle(concrete,top,edge[3],edge[2]);
+    batch.triangle(border,top,edge[2],edge[1]);
+    batch.triangle(border,top,edge[1],base);
+    batch.triangle(concrete,base,edge[1],edge[0]);
+    batch.triangle(roads,pivot,base,edge[0]);
+    batch.triangle(roads,pivot,edge[0],mouth[0]);
+
+  }
+  // Subdivide the two changes of crown. Otherwise the long diagonal
+  // of each asphalt quad can cut through the narrower painted strips.
+  const transition=(a,b,rising)=>Array.from({length:7},(_,i)=>{
+    const t=i/6;
+    return [a+(b-a)*t,0,0,.064*(rising ? t : 1-t)];
+  });
+  const stations=[[davisStart,0,-.116,0],[25.5,0,-.116,0],
+    ...transition(27.16,32,true),[60,0,0,.064],...transition(94,100,false),
+    [102,.35,-.06,0],[104,1.82,-.13,0]];
+  const lift=p=>[p[0],p[1]+.012,p[2]];
+  let prev=mouth;
+  for(let i=1;i<stations.length;i++){
+    const station=stations[i],next=profile(...station);
+    const start=stations[i-1][0],end=station[0];
+    for(const j of [1,2]){
+      const a=prev[j],b=next[j],side=j===1 ? -1 : 1;
+      batch.quad(surface(0,side*10,start-davisStart,end-davisStart),prev[0],next[0],b[0],a[0]);
+      for(const [k,mat] of [concrete,border,border,concrete].entries())
+        batch.quad(mat,a[k],b[k],b[k+1],a[k+1]);
+      if(i===1){
+        for(let k=0;k<5;k++){
+          const x=(k+.24)/5,y=(k+.7)/5;
+          batch.quad(line,lift(mix(prev[0],a[0],x)),lift(mix(next[0],b[0],x)),
+            lift(mix(next[0],b[0],y)),lift(mix(prev[0],a[0],y)));
+        }
+      }
+      if(start>=27.16 && end<=100){
+        const stripe=(mat,offset,w)=>{
+          const mark=(row,x)=>mix(row[0],row[j][0],x/(half-.46));
+          batch.quad(mat,lift(mark(prev,offset)),lift(mark(next,offset)),
+            lift(mark(next,offset+w)),lift(mark(prev,offset+w)));
+        };
+        stripe(yellow,.075,.11);
+        stripe(line,4.12,.11);
+      }
+    }
+    prev=next;
+  }
+  // Let the unmarked intersection run down into the existing terrain.
+  const [x,,z]=section(center,0).point(111,0);
+  const dx=x-prev[0][0],dz=z-prev[0][2];
+  const lower=([x,,z])=>[x+dx,.96,z+dz];
+  for(const side of prev.slice(1)){
+    let a=prev[0];
+    for(const b of side){
+      batch.quad(roads,a,b,lower(b),lower(a));
+      a=b;
+    }
+  }
+}
+
 // Estimated curb returns and grades from the campus aerial, mapped
 // building corners and terrain samples. Cross-sections are perpendicular
 // to Broadway after the oblique join to the last approach section.
 function broadwayBackdrop(batch,at,roads,concrete,border,yellow,line) {
-  const slope=20/38.8, cos=1/Math.hypot(1,slope), sin=slope*cos;
+  const cos=davisCos, sin=davisSin;
   const section=(s,y,left,right)=>({
     s,y,
     point:(d,h)=>at(-375-s*sin+d*cos,-116.8-s*cos-d*sin,y+h),
@@ -1242,6 +1364,7 @@ function broadwayBackdrop(batch,at,roads,concrete,border,yellow,line) {
     left:-10.7*cos, right:11.9*cos,
   };
   const junction=section(8,1.63,-1.9,17.8);
+  davisBlock(batch,section,start,junction,roads,concrete,border,yellow,line);
   // The aerial shows the striped crossing just beyond the Davis turn.
   // Ease the curb returns into the narrower block using a common grade.
   const turn=section(9,1.655,-1.28,17.13);
@@ -1260,7 +1383,7 @@ function broadwayBackdrop(batch,at,roads,concrete,border,yellow,line) {
     batch.quad(mat,a.point(l(a),h),b.point(l(b),h),b.point(r(b),k),a.point(r(a),k));
   }
   const north=s=>s.left,south=s=>s.right;
-  const outside=()=>-14*cos,inside=()=>24*cos;
+  const outside=()=>-14*cos,inside=()=>davisStart;
   // Continue the crowned approach past the Davis crosswalk. Fade it
   // out at both ends so the transverse paint and the Front turn stay
   // on their original planes. Use the same profile for the gutter,
@@ -1307,6 +1430,7 @@ function broadwayBackdrop(batch,at,roads,concrete,border,yellow,line) {
     const shoulder=crossing?roads:concrete;
     const h=crossing?-.13:0;
     for(const [edge,limit,dir] of [[north,outside,1],[south,inside,-1]]){
+      if(a===start && limit===inside)continue; // Davis curb returns
       strip(border,a,b,limit,limit,h,-1);
       if(ramp){
         // Lower just the ramp at each end of the zebra crossing.

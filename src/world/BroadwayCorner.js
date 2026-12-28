@@ -27,7 +27,7 @@ export function arcadePaving(concrete){
   ctx.fillRect(0,0,tile.width,tile.height);
   ctx.scale(scale,scale);
   ctx.translate(-x0,-z0);
-  for(let i=0;i<7;i++){
+  for(let i=0;i<8;i++){
     const [x,z]=ring[i],[u,v]=ring[i+1];
     const angle=Math.atan2(v-z,u-x),length=Math.hypot(u-x,v-z);
     ctx.save();
@@ -342,8 +342,10 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
   // Keep the recessed wall behind the full height of the terrace glazing.
   function wing(w,count){
     const span=w.length/count;
-    w.box(brick,.08,w.length-.08,7.88,14.04,-9.7,-2.76);
-    w.box(roof,.04,w.length-.04,14.04,14.24,-9.77,-2.73);
+    // Leave room for the deep window reveals in the Davis end wall.
+    const cut=w===sides[6] ? .94 : 0;
+    w.box(brick,.08,w.length-.08-cut,7.88,14.04,-9.7,-2.76);
+    w.box(roof,.04,w.length-.04-cut,14.04,14.24,-9.77,-2.73);
     for(let i=0;i<count;i++){
       const a=span*i,b=a+span,mid=(a+b)/2;
       if(i%3===0){
@@ -567,6 +569,83 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
     }
   }
 
+  // Turn the NorthPark arcade around Davis. The pavement rises at
+  // mid-block, so the shop heads sit higher under this colonnade.
+  // Keep paired segmental openings above the deeper ground floor.
+  function davisArcade(w){
+    const span=w.length/13;
+    w.box(soffit,0,w.length,4.14,4.27,-2.83,-.02);
+    w.box(lintel,0,w.length,4.27,4.43,-2.85,.09);
+    w.box(brick,0,w.length,4.43,4.98,-.82,0);
+    w.box(lintel,0,w.length,7.77,7.91,-.82,.09);
+    for(let i=0;i<13;i++){
+      const a=i*span,b=a+span,mid=(a+b)/2;
+      const [x,,z]=w.point(mid,0,0);
+      const sill=gradeAt(...pierCoordinates(x,z))+.07;
+      const door=i%3===1;
+      const depth=door ? -2.74 : -2.12;
+      w.box(reveal,a,b,0,sill,-2.87,depth+.04);
+      for(const l of [a,b-.48]){
+        w.box(brick,l,l+.48,0,4.27,-.94,0);
+        w.box(reveal,l,l+.48,0,4.14,-2.86,door ? -.94 : -2.1);
+        w.box(brick,l,l+.48,4.98,7.77,-.82,0);
+      }
+      lights(w,a+.48,b-.48,sill,4.14,depth,door ? 4 : 3,[.47,.43,.37],0,door ? .04 : .012);
+      w.box(brick,mid-.17,mid+.17,4.98,7.77,-.82,0);
+      for(const [l,r] of [[a+.48,mid-.17],[mid+.17,b-.48]]){
+        lights(w,l,r,4.98,7.35,-.72,2,[.37,.32,.29],0);
+        w.box(frame,l,r,4.98,5.06,-.74,-.05);
+      }
+      arch(w,a+.48,b-.48,6.46,.69,7.77,0,.72);
+    }
+  }
+
+  // Estimate the Davis return from the campus aerial and Broadway
+  // elevation. A stair lantern terminates the Broadway roof. Alternate
+  // recessed loggias with glazed projecting bays around the roof court.
+  function davisWing(w){
+    const rows=[[8.78,10.72],[11.63,13.61]];
+    piercedWall(w,2.74,7.13,7.9,14.38,-1.07,-.04,3.26,6.56,rows);
+    w.box(lintel,3.26,6.56,8.58,8.78,-.04,1.04);
+    sunroom(w,3.26,6.56,8.78,10.72,-.04,1.04,.88);
+    lights(w,3.26,6.56,11.63,13.61,-.37,3,[.96,1.02,1.12]);
+    pitchedRoof(w,2.74,7.13,14.38,15.79,-.04,-5.8);
+    w.box(shadow,2.74,7.13,14.24,14.38,-5.8,-1);
+    piercedWall(w,7.13,9.78,7.9,16.1,-1.08,.46,7.84,9.03,[[9.08,15.38]]);
+    lights(w,7.84,9.03,9.08,15.38,.07,2,[.78,.94,1.12],.34);
+    w.box(brick,7.13,9.78,14.24,16.1,-5.8,-1.08);
+    pitchedRoof(w,7.13,9.78,16.1,16.92,.46,-5.8);
+
+    const span=(w.length-9.78-10.32)/5;
+    for(let i=0;i<5;i++){
+      const a=9.78+span*i,b=a+span,mid=(a+b)/2;
+      const d=i%2 ? -4.32 : -1.48;
+      const eave=i%2 ? 14.08 : 14.57;
+      const back=i===2 ? -19.5 : -12.4;
+      w.box(roof,a,b,7.9,8,d,-.1);
+      terrace([[w,a,mid-.46]]);
+      for(const [l,r] of [[a,mid-.46],[mid+.46,b]]){
+        const left=l+.66,right=r-.66;
+        piercedWall(w,l,r,8,eave,back,d,left,right,rows);
+        lights(w,left,right,11.63,13.61,d-.36,3,[.86,.95,.98]);
+        if(l===a){
+          lights(w,left,right,8.78,10.72,d-.36,3,[.57,.61,.65]);
+          w.box(blue,left,right,11.25,11.63,d,d+.31);
+        }else{
+          w.box(brick,left,right,8,8.78,d,d+1.23);
+          sunroom(w,left,right,8.78,10.72,d,d+1.23,.85);
+        }
+      }
+      pitchedRoof(w,a,b,eave,eave+1.57,d,back);
+      // Keep the chimney forward of the ridge, with the lower part
+      // closing the party wall all the way back to the courtyard.
+      const top=i%2 ? 16.05 : 17.02;
+      w.box(brick,mid-.46,mid+.46,8,eave,back,d-.8);
+      w.box(brick,mid-.46,mid+.46,8,top,d-.8,d+1.41);
+      w.box(blue,mid-.51,mid+.51,top,top+.46,d-.85,d+1.46);
+    }
+  }
+
   batch.floor(roof,ring,7.9);
   batch.floor(lintel,ring,.056);
   // The terrace and shop headers project over the arcade beyond
@@ -588,7 +667,11 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
   corner.onBeforeCompile=brick.onBeforeCompile;
   corner.userData.wallBasis=[chamfer.tx-chamfer.tz,chamfer.tz+chamfer.tx];
   for(const [i,w] of sides.entries()){
-    if(i===7 || w.length<4){
+    if(i===7){
+      davisArcade(w);
+      continue;
+    }
+    if(w.length<4){
       w.box(brick,0,w.length,-1,7.91,-.35,0);
       continue;
     }
@@ -600,6 +683,7 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
   wing(sides[2],4);
   wing(sides[6],12);
   waterfrontReturn(sides[4],terraceStart);
+  davisWing(sides[7]);
   pierSevenReturn(sides[8]);
   frontageTrees(parent,batch,solid,gradeAt);
   glass.finish(parent,'Broadway corner glazing');
