@@ -6,7 +6,7 @@
  *   privacy.js    what a pack's words may say: no brand, no real person, no door's number, nothing indoors
  *   triggers.js   near a point, in a zone, F at a spot, all of / any of / one after another
  *   Engine.js     what's found and what's left, with nothing of the game in it
- *   store.js      what's found, kept in this browser for the next visit
+ *   store.js      what's found, and whose the tracker's line is, kept in this browser for the next visit
  *   mode.js       is this the stream, or a picture being taken? Then none of it
  *   effects.js    what a find does besides its toast (a sound, confetti, a dance)
  *   Missions.js   the Engine put to work in the game: the walker, Explore's F spots, the HUD

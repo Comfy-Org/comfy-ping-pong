@@ -1031,11 +1031,181 @@ test('a mission can be followed before any of it is done: it has the tracker and
   engine.follow('rounds');
   engine.reset();
   assert.deepEqual([engine.chosen, engine.current()], ['rounds', { id: 'rounds', title: 'Rounds', done: 0, total: 2 }]);
-  // It isn't kept: what's kept is as it was, and the next visit follows nothing.
+  // It's kept, as its id and nothing more: the next visit follows the same.
   tick(0, 50);
-  assert.deepEqual(Object.keys(store.load()).sort(), ['found', 'parts', 'v']);
+  const kept = store.load();
+  assert.deepEqual(Object.keys(kept).sort(), ['follow', 'found', 'going', 'parts', 'v']);
+  assert.deepEqual([kept.follow, kept.going], ['rounds', 'rounds']);
   const next = new Engine(pack, { store });
-  assert.deepEqual([next.chosen, next.current()], [null, ROUNDS1]);
+  assert.deepEqual([next.chosen, next.current()], ['rounds', ROUNDS1]);
+});
+
+test('what is kept: whose the line is, an id each, there only if there is one; and nothing that is not an id', () => {
+  const whole = { v: 1, found: { dome: 12 }, parts: {}, follow: 'rounds', going: 'the-walk', sequel: 'later-2' };
+  assert.deepEqual(memoryStore(whole).load(), whole);
+  // Anything that a pack couldn't have called something is as good as nothing: not words, not a list, not markup.
+  for (const bad of [7, null, true, '', 'Not An Id', 'two words', '<b>rounds</b>', 'rounds;', '-rounds', 'x'.repeat(81), ['rounds'], { id: 'rounds' }]) {
+    const kept = memoryStore({ v: 1, found: {}, parts: {}, follow: bad, going: bad, sequel: bad }).load();
+    assert.deepEqual(Object.keys(kept).sort(), ['found', 'parts', 'v'], JSON.stringify(bad));
+  }
+  // …each by itself: one that's sound is kept beside one that isn't.
+  assert.deepEqual(memoryStore({ v: 1, found: {}, parts: {}, follow: 'rounds', going: 9, sequel: 'x y' }).load(), { v: 1, found: {}, parts: {}, follow: 'rounds' });
+  // In the browser's own keeping it's the same: the ids, and nothing else beside what was there before.
+  const box = new Map();
+  const storage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => void box.set(k, v) };
+  localStore('norfolk', storage).save(whole);
+  assert.deepEqual(JSON.parse(box.get('missions:norfolk')), whole);
+  assert.deepEqual(localStore('norfolk', storage).load(), whole);
+  box.set('missions:norfolk', '{"v":1,"found":{},"parts":{},"follow":"A Name","going":["x"],"sequel":"later"}');
+  assert.deepEqual(localStore('norfolk', storage).load(), { v: 1, found: {}, parts: {}, sequel: 'later' });
+});
+
+test('the next visit begins where the last one left off: the mission that was chosen, or the one that last got somewhere, or the one that follows on', () => {
+  const three = (id, x, more = {}) => ({ id, kind: 'mission', title: `Mission ${id}`, steps: ['One', 'Two', 'Three'].map((title, i) => ({ title, trigger: near(x, i * 50) })), ...more });
+  const pack = packOf(
+    find('dome', near(500, 500)),
+    three('far', 0),
+    three('last', 100),
+    three('asked', 200),
+    three('gated', 300, { after: ['dome'] }),
+    { id: 'race', kind: 'mission', title: 'The Race', order: 'sequence', within: 30, steps: ['Off', 'Round', 'Home'].map((title, i) => ({ title, trigger: near(400, i * 50) })) },
+  );
+  const now = (id, done) => ({ id, title: `Mission ${id}`, done, total: 3 });
+  const kept = (store) => (({ follow = null, going = null, sequel = null }) => [follow, going, sequel])(store.load() ?? {});
+  const tick = (engine, x, z) => engine.update(0.1, at(x, z));
+
+  // One mission is furthest along; another is the one that last got somewhere, and has the line.
+  const store = memoryStore();
+  const first = new Engine(pack, { store });
+  tick(first, 900, 900);
+  assert.equal(store.load(), null, 'a visit that does nothing keeps nothing');
+  tick(first, 0, 0);
+  tick(first, 0, 50);
+  tick(first, 100, 0);
+  assert.deepEqual([first.current(), kept(store)], [now('last', 1), [null, 'last', null]]);
+  // The next visit: the line is that one's still, and not the one that's furthest along.
+  const second = new Engine(pack, { store });
+  assert.deepEqual([second.current(), second.chosen, second.sequel], [now('last', 1), null, null]);
+  // One that's asked for is kept as it's asked: nothing has to happen first.
+  assert.equal(second.follow('asked'), true);
+  assert.deepEqual(kept(store), ['asked', 'last', null]);
+  const third = new Engine(pack, { store });
+  assert.deepEqual([third.chosen, third.current()], ['asked', now('asked', 0)]);
+  assert.equal(third.journal().find((r) => r.id === 'asked').followed, true);
+  // (The way is to the nearest of its steps, as ever.)
+  assert.deepEqual(third.way(at(200, -60)), { id: 'asked', x: 200, z: 0, r: 5, facing: null });
+  // Let go of, that's kept too: the visit after has the one that last got somewhere again.
+  third.follow(null);
+  assert.deepEqual(kept(store), [null, 'last', null]);
+  const fourth = new Engine(pack, { store });
+  assert.deepEqual([fourth.chosen, fourth.current()], [null, now('last', 1)]);
+  // Asked for again and then done: it's let go of, and nothing of it is kept but that it's found.
+  fourth.follow('asked');
+  for (const z of [0, 50, 100]) tick(fourth, 200, z);
+  assert.ok(fourth.has('asked'));
+  assert.deepEqual([kept(store), new Engine(pack, { store }).current()], [[null, null, null], now('far', 2)]);
+
+  // What follows on from the last thing found is kept: the next visit has it under way, unasked, with none of it done.
+  {
+    const store = memoryStore();
+    const one = new Engine(pack, { store });
+    tick(one, 500, 500);
+    assert.deepEqual([one.current(), kept(store)], [now('gated', 0), [null, null, 'gated']]);
+    const two = new Engine(pack, { store });
+    assert.deepEqual([two.sequel, two.chosen, two.current(), two.journal().find((r) => r.id === 'gated').followed], ['gated', null, now('gated', 0), true]);
+    // Let go of on that visit, it's gone from the one after.
+    two.follow(null);
+    assert.deepEqual([kept(store), new Engine(pack, { store }).current()], [[null, null, null], null]);
+  }
+
+  // A race's run isn't kept, so neither is the line it had: it starts again, and the line is whatever it would have been.
+  {
+    const store = memoryStore();
+    const one = new Engine(pack, { store });
+    tick(one, 0, 0);
+    tick(one, 400, 0);
+    tick(one, 400, 50);
+    assert.deepEqual([one.current().id, one.current().done, kept(store)], ['race', 2, [null, 'race', null]]);
+    // Run out of time, it gives the line up there and then, and that's kept.
+    one.pass(40);
+    tick(one, 900, 900);
+    assert.deepEqual([one.current(), kept(store)], [now('far', 1), [null, null, null]]);
+    // Off again, and the visit ends with it part run: the next begins with it not begun, and the line whatever it would have been.
+    tick(one, 400, 0);
+    tick(one, 400, 50);
+    assert.deepEqual([one.current().id, kept(store)], ['race', [null, 'race', null]]);
+    const two = new Engine(pack, { store });
+    assert.deepEqual([two._going, two.current()], [null, now('far', 1)]);
+    // (…and what's kept is put right at the first asking.)
+    tick(two, 900, 900);
+    assert.deepEqual(kept(store), [null, null, null]);
+  }
+
+  // What can't be taken back isn't: something that isn't in the pack, or isn't a mission, or is done, or whose turn hasn't come; and a
+  // mission said to have got somewhere that has nothing done.
+  for (const [line, found] of [
+    [{ follow: 'nothing-of-the-kind', going: 'nothing-of-the-kind', sequel: 'nothing-of-the-kind' }, {}],
+    [{ follow: 'dome', going: 'dome', sequel: 'dome' }, {}],
+    [{ follow: 'gated', going: 'gated', sequel: 'gated' }, {}],
+    [{ follow: 'far', going: 'far', sequel: 'far' }, { far: 5 }],
+    [{ going: 'far' }, {}],
+  ]) {
+    const store = memoryStore({ v: 1, found, parts: {}, ...line });
+    const engine = new Engine(pack, { store });
+    assert.deepEqual([engine.chosen, engine._going, engine.sequel, engine.current()], [null, null, null, null], JSON.stringify(line));
+    tick(engine, 900, 900);
+    assert.deepEqual(kept(store), [null, null, null], JSON.stringify(line));
+  }
+  // Forgetting everything forgets whose the line was, but for one that's been asked for and still can be.
+  {
+    const store = memoryStore();
+    const engine = new Engine(pack, { store });
+    tick(engine, 500, 500);
+    tick(engine, 0, 0);
+    engine.follow('last');
+    assert.deepEqual(kept(store), ['last', 'far', 'gated']);
+    engine.reset();
+    assert.deepEqual([kept(store), new Engine(pack, { store }).current()], [['last', null, null], now('last', 0)]);
+  }
+});
+
+test('in the game: a visit begins with the mission the last one was following, on the tracker and in the list, with nothing asked again', () => {
+  const pack = packOf(
+    find('dome', near(0, 0, 10)),
+    { id: 'rounds', kind: 'mission', title: 'Rounds', steps: [{ title: 'One', trigger: near(50, 0) }, { title: 'Two', trigger: near(90, 0) }] },
+    { id: 'walk', kind: 'mission', title: 'The Walk', steps: [{ title: 'Out', trigger: near(0, 200) }, { title: 'Back', trigger: near(0, 260) }] },
+  );
+  const store = memoryStore();
+  const visit = () => {
+    const { game, walk, Hud, env } = world();
+    const shown = [];
+    class Showing extends Hud {
+      tally(tally, current) { shown.push(current?.id ?? null); }
+    }
+    const m = new Missions(game, pack, { Hud: Showing, store, env, grace: 0 });
+    run(m, 0.2);
+    return { m, walk, shown };
+  };
+  // One visit: a step of one mission, and then the other is followed.
+  const one = visit();
+  Object.assign(one.walk.pos, { x: 50, z: 0 });
+  run(one.m, 0.2);
+  assert.equal(one.m.state.current.id, 'rounds');
+  assert.equal(one.m.follow('walk'), true);
+  assert.deepEqual([one.m.state.following, one.m.state.current], ['walk', { id: 'walk', title: 'The Walk', done: 0, total: 2 }]);
+  one.m.destroy();
+  // The next: it's followed from the first the screen is told, and the list has it lit.
+  const two = visit();
+  assert.deepEqual([two.m.state.following, two.m.state.current], ['walk', { id: 'walk', title: 'The Walk', done: 0, total: 2 }]);
+  assert.ok(two.shown.length >= 1 && two.shown.every((id) => id === 'walk'), two.shown.join());
+  assert.equal(two.m.engine.journal().find((r) => r.id === 'walk').followed, true);
+  // Let go of there, the line is the one that last got somewhere; and so it is on the visit after.
+  two.m.follow(null);
+  assert.deepEqual([two.m.state.following, two.m.state.current.id], [null, 'rounds']);
+  two.m.destroy();
+  const three = visit();
+  assert.deepEqual([three.m.state.following, three.m.state.current], [null, { id: 'rounds', title: 'Rounds', done: 1, total: 2 }]);
+  three.m.destroy();
 });
 
 test('a trigger that has to be held says how long it has to go, while its clock is running, and nothing otherwise', () => {
@@ -1267,10 +1437,11 @@ test('a mission whose turn comes follows on from what opened it: it is under way
   // A place that opens a mission is followed on from too.
   tick(500, 500);
   assert.deepEqual([said.at(-1), engine.sequel, engine.current()], ['open gated', 'gated', now('gated', 'Gated', 0)]);
-  // It isn't kept: what's kept is as it was, and the next visit begins with nothing under way.
-  assert.deepEqual(Object.keys(store.load()).sort(), ['found', 'parts', 'v']);
+  // It's kept, as its id: the next visit begins with it under way, as this one left it.
+  assert.deepEqual(Object.keys(store.load()).sort(), ['found', 'parts', 'sequel', 'v']);
+  assert.equal(store.load().sequel, 'gated');
   const next = new Engine(pack, { store });
-  assert.deepEqual([next.sequel, next.current()], [null, null]);
+  assert.deepEqual([next.sequel, next.current()], ['gated', now('gated', 'Gated', 0)]);
   // Forgotten, what opened it: its turn has gone again, and it follows on from nothing.
   engine.reset(['dome']);
   assert.deepEqual([engine.sequel, engine.current()], [null, null]);
@@ -3214,6 +3385,53 @@ test('Norfolk: every view is held for as it is looked at, and each race as it is
     assert.ok(Math.abs(engine.wait() - mark.dwell / 2) < 1e-9, `${id}: ${engine.wait()}`);
     engine.update(mark.dwell, at(...mark.at));
     assert.deepEqual([engine.current().done, engine.wait()], [1, null], id);
+  }
+});
+
+test('Norfolk: a visit begins with the mission the last one left under way: one that was followed, one that had got somewhere, one that had followed on', () => {
+  const pack = definePack(norfolkPack);
+  const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
+  const far = at(5000, 5000);
+  // Followed from the list, with none of it done: the views.
+  {
+    const store = memoryStore();
+    const engine = new Engine(pack, { store });
+    engine.update(0.1, far);
+    assert.equal(engine.follow('postcards'), true);
+    assert.equal(store.load().follow, 'postcards');
+    const next = new Engine(pack, { store });
+    assert.deepEqual(next.current(), { id: 'postcards', title: 'Postcards', done: 0, total: 4 });
+    assert.ok(next.way(far), 'and the way to the nearest of them');
+  }
+  // Got somewhere: the first of the way down to the river, with another mission further along.
+  {
+    const store = memoryStore();
+    const engine = new Engine(pack, { store });
+    for (const id of ['great-dome', 'reflecting-pool']) engine._find(engine.byId.get(id));
+    engine.update(0.1, far);
+    assert.deepEqual(engine.current(), { id: 'plaza-rounds', title: 'Plaza Rounds', done: 2, total: 3 });
+    const [x, z] = norfolkPack.entries.find((e) => e.id === 'to-the-river').steps[0].trigger.at;
+    engine.update(0.1, at(x, z));
+    assert.deepEqual([engine.current(), store.load().going], [{ id: 'to-the-river', title: by['to-the-river'].title, done: 1, total: 3 }, 'to-the-river']);
+    const next = new Engine(pack, { store });
+    assert.deepEqual(next.current(), { id: 'to-the-river', title: by['to-the-river'].title, done: 1, total: 3 });
+  }
+  // Followed on: the plaza's first done, its second is under way on the next visit, unasked and lit.
+  {
+    const store = memoryStore();
+    const engine = new Engine(pack, { store });
+    for (const id of ['great-dome', 'reflecting-pool', 'colonnade']) engine._find(engine.byId.get(id));
+    engine.update(0.1, far);
+    assert.ok(engine.has('plaza-rounds'));
+    assert.equal(store.load().sequel, 'full-circle');
+    const next = new Engine(pack, { store });
+    assert.deepEqual([next.sequel, next.chosen, next.current()], ['full-circle', null, { id: 'full-circle', title: 'Full Circle', done: 0, total: 4 }]);
+    assert.equal(next.journal().find((r) => r.id === 'full-circle').followed, true);
+  }
+  // What's kept of it is ids of this pack's missions, and nothing else.
+  for (const line of [{ follow: 'postcards' }, { going: 'crosstown' }, { sequel: 'full-circle' }]) {
+    const kept = memoryStore({ v: 1, found: {}, parts: {}, ...line }).load();
+    for (const k of ['follow', 'going', 'sequel']) assert.ok(kept[k] === undefined || by[kept[k]]?.kind === 'mission', k);
   }
 });
 

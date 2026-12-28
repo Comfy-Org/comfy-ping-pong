@@ -47,7 +47,13 @@
  * them, if there are several). With none of it done it's the one under way, so that a chain of
  * missions carries on by itself: but only when nothing's chosen, and nothing else has just got
  * somewhere. Once any of it is done it's a mission like any other. It's let go of with whatever's
- * chosen (follow(null)), and isn't kept between visits.
+ * chosen (follow(null)).
+ *
+ * Whose the line is, is kept between visits (store.js: `follow`, `going`, `sequel`): the mission
+ * that was chosen, the one that last got somewhere, and the one that follows on. So the next
+ * visit begins with the same mission under way as this one ended with, and not with whichever
+ * happens to be furthest along. Each is taken back only if it still can be: a mission of this
+ * pack that isn't done, and whose turn has come.
  *
  * A place that isn't found can be pointed at (nearest, place): a place, and nothing else. An Easter
  * egg is to be looked for, and where one is is never said; a mission is followed.
@@ -95,10 +101,12 @@ export class Engine {
      * and only by way of what's found (an Easter egg that isn't is still nobody's to point at).
      */
     this._all = { all: true, has: () => false, of: (id) => (id in this.found ? (this.byId.get(id)?.root ?? null) : null) };
-    /** The mission that's been asked for by name (its id), or null: follow(). It isn't kept between visits. */
+    /** The mission that's been asked for by name (its id), or null: follow(). */
     this.chosen = null;
     /** The mission that follows on from the last thing found (its id): what that find opened, the first of them. */
     this.sequel = null;
+    /** The mission that last got somewhere (its id): the one the tracker shows, with nothing chosen. */
+    this._going = null;
     this._load();
   }
 
@@ -134,15 +142,24 @@ export class Engine {
       return { entry, root, nodes, seen };
     });
     this.byId = new Map(this.items.map((it) => [it.entry.id, it]));
-    /** The mission that last got somewhere: the one the tracker shows. */
-    this._going = null;
-    // (What was chosen stays chosen if it still can be: it isn't found, and its turn hasn't gone again.)
-    if (this.chosen && !this._open(this.byId.get(this.chosen))) this.chosen = null;
-    // (…and so does what followed on from the last thing found.)
-    if (this.sequel && !this._open(this.byId.get(this.sequel))) this.sequel = null;
+    // Whose the line was, as it was left: each is taken back if it still can be (it's a mission of this pack that isn't
+    // found, and its turn hasn't gone again).
+    const open = (id) => (typeof id === 'string' && this._open(this.byId.get(id)) ? id : null);
+    this.chosen = open(kept.follow);
+    // (What last got somewhere has to have got there still: a race's run isn't kept, and starts again.)
+    this._going = open(kept.going);
+    if (this._going && !this.byId.get(this._going).root.count()[0]) this._going = null;
+    this.sequel = open(kept.sequel);
+    // (What's kept of it, as it was read: if any of that couldn't be taken back, the next asking puts it right.)
+    this._kept = [kept.follow, kept.going, kept.sequel].map((id) => (typeof id === 'string' ? id : '')).join('|');
     this._spots = [];
     this._keys = '';
     this.rev++;
+  }
+
+  /** Whose the line is, as it's kept: what's chosen, what last got somewhere (and isn't done), what follows on. */
+  _line() {
+    return [this.chosen, this._going && !(this._going in this.found) ? this._going : null, this.sequel].map((id) => id ?? '').join('|');
   }
 
   _save() {
@@ -158,6 +175,11 @@ export class Engine {
     const state = { v: 1, found: this.found, parts };
     if (Object.keys(this.best).length) state.best = this.best;
     if (Object.keys(this.clues).length) state.clues = this.clues;
+    // Whose the line is, for the next visit to begin with: each there only if there is one.
+    const [follow, going, sequel] = (this._kept = this._line()).split('|');
+    if (follow) state.follow = follow;
+    if (going) state.going = going;
+    if (sequel) state.sequel = sequel;
     this.store.save(state);
   }
 
@@ -192,6 +214,8 @@ export class Engine {
       this.sequel = null;
       this.rev++;
     }
+    // (It's kept as it's asked: the next visit has the same line.)
+    if (this._line() !== this._kept) this._save();
     return !!chosen;
   }
 
@@ -227,7 +251,8 @@ export class Engine {
       // (Come near, and not found: an Easter egg's clue is given.)
       if (!again && this._brush(it, at)) saved = true;
     }
-    if (saved) this._save();
+    // (…or the line is another's now: a race that ran out of time has given it up.)
+    if (saved || this._line() !== this._kept) this._save();
     this._offer(at);
   }
 

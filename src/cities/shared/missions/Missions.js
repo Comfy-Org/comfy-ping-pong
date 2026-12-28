@@ -248,7 +248,7 @@ export class Missions {
    * Keep to one mission from here on (its id), or to none (null): the tracker's line is that
    * mission's, with the way to its next step, before any of it is done; and it stays with it
    * while other missions get further (Engine.follow). Only a mission that isn't done, and whose
-   * turn has come: true if it's the one that's kept to. It isn't kept between visits.
+   * turn has come: true if it's the one that's kept to. It's kept between visits, as its id (store.js).
    */
   follow(id = null) {
     const on = this.engine.follow(id);

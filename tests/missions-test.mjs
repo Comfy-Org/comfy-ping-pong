@@ -20,7 +20,8 @@
 //             which waits for it; each mission's turn said as it comes; an Easter egg's clue, given beside it and
 //             kept in the list; the places' milestones (halfway, and one left); the list opening at what was last
 //             said; the mission that follows on, taken up unasked and let go of; a view's moment counted down as it's
-//             held; a clean console. With --shots each view
+//             held; a visit that begins with the mission the last one left under way (followed, last to get
+//             somewhere, or followed on); a clean console. With --shots each view
 //             is pictured as it's found (missions-view-<id>.png): look at them when what's between has changed
 //   stream    ?city=norfolk&stream=1: none of it. Not on the screen, not in the page, not fetched
 //   sf        San Francisco, which has no pack: none of it either, and nothing of it fetched
@@ -661,7 +662,7 @@ if (only.includes('norfolk')) {
     const hall = await look(page);
     const heard = await page.evaluate(() => window.__said);
     check('[norfolk] the colonnade is the third: the mission’s done, and the game’s bus has said every step', found(hall, 'colonnade') && found(hall, 'plaza-rounds') && heard.join() === 'found the-plaza,found great-dome,step plaza-rounds 1/3,found reflecting-pool,step plaza-rounds 2/3,found wishing-pool,found colonnade,found plaza-rounds', heard.join(', '));
-    check('[norfolk] what’s kept is ids and times, and nothing else', !!hall.kept && hall.kept.v === 1 && Object.keys(hall.kept).sort().join() === 'found,parts,v' && Object.values(hall.kept.found).every((v) => Number.isInteger(v)) && Object.keys(hall.kept.found).length === hall.state.tally.found && hall.state.tally.found === 6, JSON.stringify(hall.kept));
+    check('[norfolk] what’s kept is ids and times, and nothing else: what’s found and when, and the mission that follows on by its id', !!hall.kept && hall.kept.v === 1 && Object.keys(hall.kept).sort().join() === 'found,parts,sequel,v' && hall.kept.sequel === 'full-circle' && Object.values(hall.kept.found).every((v) => Number.isInteger(v)) && Object.keys(hall.kept.found).length === hall.state.tally.found && hall.state.tally.found === 6, JSON.stringify(hall.kept));
 
     // The mission's done while the egg still has the line: it waits its turn, has it, and gives it up.
     const still = await finished(page);
@@ -1035,7 +1036,7 @@ if (only.includes('norfolk')) {
         const [t, c, n] = [track, clock, track.querySelector('.mh-track-done')].map((e) => e.getBoundingClientRect());
         return { shown: !clock.hidden && c.width > 0, inside: c.left >= t.left && c.right <= t.right && c.top >= t.top, above: c.bottom <= n.top + 1, colour: getComputedStyle(clock).color };
       });
-      check('[norfolk] and how long it took is where its clock was, in the line’s own colour; it’s kept as the lap’s best: a number, and no more', typeof t1.best === 'number' && t1.best > 0 && t1.best < 90 && won.done?.time === taken(t1.best) && timeAt.shown && timeAt.inside && timeAt.above && timeAt.colour === MINT && Object.keys(t1.kept).filter((k) => k !== 'clues').sort().join() === 'best,found,parts,v' && Object.values(t1.kept.clues ?? {}).every((v) => v === 1) && JSON.stringify(t1.kept.best) === JSON.stringify({ 'victory-lap': t1.best }), JSON.stringify({ best: t1.best, line: won.done?.time, timeAt, kept: t1.kept.best }));
+      check('[norfolk] and how long it took is where its clock was, in the line’s own colour; it’s kept as the lap’s best: a number, and no more', typeof t1.best === 'number' && t1.best > 0 && t1.best < 90 && won.done?.time === taken(t1.best) && timeAt.shown && timeAt.inside && timeAt.above && timeAt.colour === MINT && Object.keys(t1.kept).filter((k) => !['clues', 'follow', 'going', 'sequel'].includes(k)).sort().join() === 'best,found,parts,v' && ['follow', 'going', 'sequel'].every((k) => t1.kept[k] === undefined || /^[a-z][a-z0-9-]*$/.test(t1.kept[k])) && Object.values(t1.kept.clues ?? {}).every((v) => v === 1) && JSON.stringify(t1.kept.best) === JSON.stringify({ 'victory-lap': t1.best }), JSON.stringify({ best: t1.best, line: won.done?.time, timeAt, kept: t1.kept.best }));
       // The walker's still on the mark it finished at: a second of standing there, and the lap's to run again.
       const marked = await hears('step victory-lap 1/5', 2);
       await sleep(Math.max(0, 4000 - (Date.now() - wonAt)));
@@ -1529,6 +1530,75 @@ if (only.includes('norfolk')) {
     if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-list-latest.png') });
     await page.evaluate(() => game.missions.hud.open(false));
     check('[norfolk] and the list, opened then, is at the one that’s left: its hint, marked and in view, and still no name', !!leftRow && leftRow.id === nearly.last && leftRow.says === nearly.hint && leftRow.inside && !leftRow.found, JSON.stringify(leftRow));
+  }
+  // A visit begins where the last one left off: whose the tracker's line was is kept. (Everything's forgotten first: the
+  // walk above has done every mission there is.)
+  {
+    const visitAgain = async () => {
+      await page.goto(`${URL}?city=norfolk`);
+      const ok = (await start(page)) && (await page.waitForFunction(() => game.missions?.state.live && game.missions.state.hud?.shown, null, { timeout: 30000 }).then(() => true, () => false));
+      await sleep(1500);
+      return ok;
+    };
+    const line = () =>
+      page.evaluate(() => {
+        const s = game.missions.state;
+        const { follow = null, going = null, sequel = null } = JSON.parse(localStorage.getItem('missions:norfolk')) ?? {};
+        return { current: s.current, following: s.following, sequel: s.sequel, track: s.hud.track, next: s.hud.next ?? null, way: s.hud.way?.text ?? null, toast: s.hud.toast?.kind ?? null, waiting: s.hud.waiting, kept: [follow, going, sequel] };
+      });
+    const lit = async () => {
+      await page.evaluate(() => game.missions.hud.open(true));
+      await sleep(250);
+      const rows = (await leads(page)).filter((r) => r.on).map((r) => r.id);
+      return rows;
+    };
+    await put(page, 30, 78, 300);
+    await page.evaluate(() => game.missions.reset());
+    await sleep(400);
+    // Two steps of the way down to the river, which is then the furthest along; and then the dome, the first of the
+    // plaza's three: that's the mission that last got somewhere, and the line is its.
+    const river = await page.evaluate(() => game.missions.pack.entries.find((e) => e.id === 'to-the-river').trigger.of.map((t) => t.at));
+    await put(page, ...river[0], 500);
+    await put(page, ...river[1], 500);
+    await put(page, -14.8, 27, 300);
+    const begun = await page.waitForFunction(() => game.missions.state.current?.id === 'plaza-rounds', null, { timeout: 10000 }).then(() => true, () => false);
+    const walked = await line();
+    const riverAt = await page.evaluate(() => game.missions.engine.journal().find((r) => r.id === 'to-the-river').count);
+    // Crosstown is asked for, with none of it done: the line is its, and that's kept there and then.
+    await page.evaluate(() => game.missions.follow('crosstown'));
+    await sleep(300);
+    const leaving1 = await line();
+    check('[norfolk] whose the line is, is kept as it changes: the mission that last got somewhere, and then the one that’s asked for, each by its id', begun && riverAt.join('/') === '2/3' && walked.current.done === 1 && walked.kept.join() === ',plaza-rounds,' && leaving1.current?.id === 'crosstown' && leaving1.kept.join() === 'crosstown,plaza-rounds,', JSON.stringify({ river: riverAt, walked: [walked.current, walked.kept], leaving: [leaving1.current, leaving1.kept] }));
+
+    // The next visit: Crosstown is followed still, on the tracker from the first and lit in the list, and nothing's said of it.
+    const back1 = await visitAgain();
+    const visit1 = back1 ? await line() : null;
+    const lit1 = back1 ? await lit() : [];
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-next-visit.png') });
+    check('[norfolk] the next visit begins with the mission that was followed: its name and “0/5” on the tracker, its first step and the way to it, its arrow lit in the list, and no toast to say so', !!visit1 && visit1.following === 'crosstown' && visit1.current?.id === 'crosstown' && visit1.current.done === 0 && visit1.track === 'Crosstown 0/5' && visit1.next === 'The avenue of trees' && !!visit1.way && lit1.join() === 'crosstown' && !visit1.toast && visit1.waiting === 0 && visit1.kept.join() === 'crosstown,plaza-rounds,', JSON.stringify({ visit1, lit1 }));
+    // Let go of there (a click on the lit arrow), the line is the mission that last got somewhere, the visit before:
+    // not the one that's furthest along, which is what it used to be.
+    await page.click('.mh-row[data-id=crosstown] .mh-lead');
+    await sleep(300);
+    const letGo = back1 ? await line() : null;
+    await page.evaluate(() => game.missions.hud.open(false));
+    check('[norfolk] let go of on that visit, the line is the mission that last got somewhere on the one before, and not the one that’s furthest along; and that’s what’s kept', !!letGo && letGo.following === null && letGo.current?.id === 'plaza-rounds' && letGo.current.done === 1 && letGo.track === 'Plaza Rounds 1/3' && letGo.kept.join() === ',plaza-rounds,', JSON.stringify(letGo));
+
+    // The plaza's other two (found from clear of the dome, whose sides are the next mission's steps): Plaza Rounds is
+    // done, and Full Circle follows on. That's kept too.
+    await put(page, 30, 78, 300);
+    await page.evaluate(() => {
+      const e = game.missions.engine;
+      for (const id of ['reflecting-pool', 'colonnade']) if (!e.has(id)) e._find(e.byId.get(id));
+    });
+    const followed = await page.waitForFunction(() => game.missions.state.sequel === 'full-circle', null, { timeout: 10000 }).then(() => true, () => false);
+    await sleep(300);
+    const leaving2 = await line();
+    const back2 = followed && (await visitAgain());
+    const visit2 = back2 ? await line() : null;
+    const lit2 = back2 ? await lit() : [];
+    if (back2) await page.evaluate(() => game.missions.hud.open(false));
+    check('[norfolk] and the mission that had followed on is under way on the next visit, unasked: Full Circle, with none of it done, lit in the list; the way down to the river is further along, and waits', followed && leaving2.kept.join() === ',,full-circle' && !!visit2 && visit2.sequel === 'full-circle' && visit2.following === null && visit2.current?.id === 'full-circle' && visit2.current.done === 0 && visit2.track === 'Full Circle 0/4' && !!visit2.way && lit2.join() === 'full-circle' && visit2.kept.join() === ',,full-circle', JSON.stringify({ leaving: leaving2.kept, visit2, lit2 }));
   }
   check('[norfolk] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | ') || `${said.warnings.length} warnings`);
   await context.close();

@@ -17,7 +17,7 @@ It is never on the stream. See [Never on the stream](#never-on-the-stream).
 | `privacy.js` | what a pack's words may say: `lint(text)` |
 | `triggers.js` | near, area, zone, interact, found; all, any, sequence; `facing`, which way the eye is turned; and where each is done |
 | `Engine.js` | what's found and what's left. Nothing of the game or the browser in it |
-| `store.js` | what's found, a race's best time, and which Easter eggs have given their clue, kept in `localStorage` as `missions:<city>` |
+| `store.js` | what's found, a race's best time, which Easter eggs have given their clue, and which mission has the tracker's line, kept in `localStorage` as `missions:<city>` |
 | `mode.js` | `onAir()`: is this the stream? `pictured()`: is a fixed view being photographed? |
 | `effects.js` | what a find does besides its toast: a sound, confetti, a dance |
 | `finish.js` | what the tracker says when a mission or an Easter egg is finished (or a race is run again), for how long, and whose turn it is |
@@ -191,7 +191,8 @@ A mission can be taken up from the list before any of it is done. Nothing is wri
 - The arrow is lit in the list while the mission's followed. A click on it again stops, and leaves the list open for another to be chosen. Then the line is the mission that last got somewhere, as it was before.
 - It's let go of when the mission's done. A mission that waits on another (`after`) can't be followed until its turn comes, and nothing that isn't a mission can be at all.
 - Following a mission lets go of what was being gone back to. Going back to something afterwards is a turn aside: the way back has the line until the walker's there, and then the mission has it again.
-- It isn't kept between visits, and like the rest of the HUD it's never on the stream.
+- It's kept between visits (`follow` in what `store.js` keeps: the mission's id, and nothing else), as it's asked. The next visit begins with the same mission followed: on the tracker from the first, and lit in the list. Letting go of it is kept the same way.
+- Like the rest of the HUD it's never on the stream.
 
 From the console it's `game.missions.follow('an-id')`, and `game.missions.follow(null)` to stop. In the Engine it's `engine.follow(id)` and `engine.chosen`, and `Engine.current()` is what answers to it: the tracker, the way and the clock all ask that.
 
@@ -204,9 +205,20 @@ When finding something gives a mission its turn (`after`), that mission follows 
 - It gives way to anything the walker is actually doing: a mission that's been chosen (followed from the list) keeps the line, and so does one that has just got somewhere. When that's done, the line is what followed on again, if none of it has been begun.
 - Begun, it's a mission like any other: under way because it got somewhere.
 - In the list its arrow is lit while it has the line this way, and it's let go of like anything followed: a click on the lit arrow, and the line is whatever it would have been without it.
-- It isn't kept between visits: on the next one the line is the mission that's furthest along, as ever.
+- It's kept between visits (`sequel`, an id): the next visit begins with it under way still, unasked, until it's begun or let go of.
 
 In the Engine it's `engine.sequel` (an id, or null), and `Engine.current()` answers to it after what's chosen and what last got somewhere, and before the furthest along. `game.missions.state.sequel` says which, and `game.missions.follow(null)` lets go of it.
+
+### Between visits: the line is where it was left
+
+A visit begins with the same mission under way as the last one ended with. Nothing is written for it in a pack.
+
+- Three ids are kept beside what's found, each only while there is one: the mission that was asked for (`follow`), the one that last got somewhere (`going`), and the one that follows on (`sequel`). `Engine.current()` answers from them as it does within a visit, so the tracker, the step that's named and the way are as they were left.
+- Without them the line would be whichever mission happens to be furthest along, which may not be the one the walker was in the middle of.
+- Each is taken back only if it still can be: a mission of this pack that isn't done, and whose turn has come. One that was last to get somewhere has to have something done still. Anything else in there is dropped, and what's kept is put right at the next frame.
+- A race's run isn't kept, so neither is the line it had: it starts again from its mark, and the line is whatever it would have been without it.
+- The way back to something found, and the way to somewhere new, are turns aside and aren't kept: the next visit begins with the mission.
+- Nothing is said of it: no toast, no sound. The line is simply there.
 
 ### Milestones: halfway, and one place left
 
