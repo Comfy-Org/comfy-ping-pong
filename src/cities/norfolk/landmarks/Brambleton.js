@@ -753,7 +753,7 @@ export class Brambleton {
     else if (b.id === 407246844) youngSchool(this.mass, this.brickwork, panes, decks, b);
     else if (b.id === 407246854) communityCenter(this.mass, streetBrick, panes, decks, b);
     else if (b.id === 407402449) busTerminal(shops, b.ring, panes, decks);
-    else if (b.id === 407403104) pilotPlace(this.mass, this.brickwork, panes, decks, b);
+    else if (b.id === 407403104) pilotPlace(this.mass, this.brickwork, this.limestone, panes, decks, b);
     else if (b.id === 407402895) pilotAnnex(this.mass, this.brickwork, this.limestone, panes, decks, b);
     else if (b.id === 407247220) queenStreet(this.mass, streetBrick, this.shingles, b.ring, panes, decks);
     else if ((terraceRows.has(b.id) || courtRows.has(b.id) || boulevardRows.has(b.id)) && b.ring.length === 4) youngTerrace(this.mass, shops.brick, this.shingles, b);

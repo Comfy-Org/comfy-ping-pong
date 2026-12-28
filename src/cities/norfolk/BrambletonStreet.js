@@ -3,6 +3,7 @@ import { FRONTAGE, hedge, planting } from './materials.js';
 import { Flat } from './geometry.js';
 import { building, plan } from './plan.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
+import { pressEntry } from './landmarks/PilotPlace.js';
 import { hagueId } from './landmarks/HagueCenter.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { banks, panels } from './props/WalkRuns.js';
@@ -1727,7 +1728,7 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass, turf) {
 // carriageway around its north corner before going under the canopy.
 // Measure across the Brambleton facade and back towards the press hall.
 export const pressAisle = 400665821;
-function pressCourt(roads, { brick, grass, walks }, kerbs, asphalt, mass) {
+function pressCourt(roads, { brick, grass, walks, landings }, kerbs, asphalt, mass) {
   const { ring } = building(407403104);
   const { point, length } = edgeFrame(ring[10], ring[11]);
   const at = (x, d) => point(x, -d);
@@ -1775,7 +1776,37 @@ function pressCourt(roads, { brick, grass, walks }, kerbs, asphalt, mass) {
   walks.shape([at(length, 0), at(length, -3.52), at(0, -2.79), at(0, 0)]);
   walks.shape([at(0.94, -1.92), at(0.94, 2.88), at(-1.69, 18.28),
     at(-1.54, 22.55), at(-4.45, 22.55), at(-1.71, -1.92)]);
-  walks.ribbon([at(length * 0.514, 2.55), at(length * 0.514, -3.29)], 4.7, false);
+  // Fan the apron between the straight limestone face and the skew
+  // back edge of the surveyed walk. Keep the door sill square to the wall.
+  const { pts: path, width: span } = plan.paths.find(p => p.id === 400665834);
+  const walk = edgeFrame(path[0], path[1]);
+  const [x0, z0] = ring[10];
+  const u = (ring[11][0] - x0) / length, v = (ring[11][1] - z0) / length;
+  const project = ([x, z]) => [(x - x0) * u + (z - z0) * v, (x - x0) * v - (z - z0) * u];
+  const [a, h] = project(walk.point(walk.length, span / 2));
+  const [b, k] = project(walk.point(0, span / 2));
+  const depth = s => h + (k - h) * (s - a) / (b - a);
+  const { cornerCut, half, depth: recess } = pressEntry;
+  const corner = length * cornerCut, mid = (length + corner) / 2;
+  for (const [start, end] of [[corner, mid - half], [mid + half, length]]) {
+    landings.push({ length: end - start, width: 2, files: 1,
+      at: (t, d) => point(start + t, (0.5 + d / 2) * depth(start + t)) });
+  }
+  walks.ribbon([at(mid, recess), at(mid, -3.29)], half * 2, false);
+  const run = depth(mid) + recess;
+  landings.push({ length: run, width: half * 2, files: 3,
+    at: (t, d) => point(mid - d, -recess + t * (depth(mid - d) + recess) / run) });
+
+  // Bring the asphalt up to a continuous concrete gutter beneath the
+  // jointed curb. Sweep into the dropped ends at Voss and the drive.
+  const toe = (t, d) => walk.point(t, -span / 2 - d);
+  const drive = walk.length + 7.6;
+  const edge = [[-1.48, 0], [-0.56, 0.21], [0, 0.38], [0.84, 0.56], [2.3, 0.62],
+    [walk.length - 0.3, 0.62], [walk.length + 2, 0.51], [walk.length + 4, 0.32],
+    [walk.length + 5.5, 0.12], [drive, 0]];
+  const lip = edge.map(([t, d]) => toe(t, d));
+  kerbs.shape(lip);
+  asphalt.shape([...lip, toe(drive, 2.3), toe(-1.48, 2.3)]);
 }
 
 // Between the two stone fronts the parking aisle crosses the public

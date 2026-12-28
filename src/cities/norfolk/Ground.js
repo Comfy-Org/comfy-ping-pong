@@ -834,6 +834,14 @@ export class Ground {
         this.colliders.push(...strips(kindredFootprint(b), { step: 0.75 }));
         continue;
       }
+      if (b.id === 407402895) {
+        // The oblique press annex comes right up to the Brambleton
+        // sidewalk. Subdivide only the rows touching its street face.
+        const step = 1.25, seam = Math.floor(b.ring[1][1] / step) * step;
+        this.colliders.push(...strips(b.ring, { step }).filter(box => box.maxZ <= seam),
+          ...strips(b.ring, { step: step / 8 }).filter(box => box.minZ >= seam));
+        continue;
+      }
       const walls = b.id === parishId ? parishFootprint(b.ring) :
         b.id === bankId ? bankFootprint(b.ring) :
         b.id === 407402930 ? hotelFootprint(b.ring) : bendFootprint(b);
