@@ -1156,7 +1156,11 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   pan.color.set('#c4bdb0');
   const panEdge=i=>{
     const [u,v]=curb[i];
-    return [u,v-(i===first-1 || i===last ? .38 : .69)];
+    // The exposed pan flares into the cutback at the red curb.
+    // Ease the outer joint through both bends, leaving the lane stripe fixed.
+    const flare=THREE.MathUtils.smoothstep(-u,1337.05,1344.52)
+      *(1-THREE.MathUtils.smoothstep(-u,1346.24,1357.32));
+    return [u,v-.38-.49*flare];
   };
   const inside=curb.slice(first-1,last+1).map((_,i)=>panEdge(first-1+i)).reverse();
   fill([...outside.map(([u,v])=>[u,v+.07]),...inside],-.077,landingLane);
@@ -1209,17 +1213,24 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     // carry the lane grade to the joint without a raised outside lip.
     const landingBend=i>=first && i<=last;
     if(landingBend){
-      const [start,stop]=band(-.38,0);
-      const strip=[start,stop];
-      if(i<last)strip.push(panEdge(i));
-      if(i>first)strip.push(panEdge(i-1));
-      fill(strip,-.077,pan);
-    }
-    if(alongLanding || landingBend){
-      const gutter=landingBend?pan:channel;
-      course(-.38,-.077,-.33,-.079,gutter);
-      course(-.33,-.079,-.18,-.085,gutter);
-      course(-.18,-.085,0,-.055,gutter);
+      // Drain the entire flared pan into the same trough as the
+      // straight gutter. Share the exact outside edge with the lane.
+      const row=j=>{
+        const [u,v]=curb[j],[,outer]=panEdge(j);
+        const point=(z,y)=>{
+          const [x,d]=xy([u,z]);
+          return [x,y,d];
+        };
+        return [point(outer,-.077),point(v-.33,-.079),
+          point(v-.18,-.085),point(v,-.055)];
+      };
+      const prev=row(i-1),next=row(i);
+      for(let j=1;j<prev.length;j++)
+        ground.quad(pan,prev[j-1],next[j-1],next[j],prev[j]);
+    }else if(alongLanding){
+      course(-.38,-.077,-.33,-.079,channel);
+      course(-.33,-.079,-.18,-.085,channel);
+      course(-.18,-.085,0,-.055,channel);
     }
     if(!landingBend && !besidePier35){
       // At the landing bend the green lane already follows the spline.

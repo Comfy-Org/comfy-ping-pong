@@ -245,7 +245,7 @@ function railStorefront(batch,w,m,glass,parent,a,b,sill){
   w.box(m.frame,left,right,.03,.061,back,-.01);
   w.box(steel,left,right,.06,3.06,back-.08,back);
   w.box(steel,left,right,2.82,3.06,back,.04);
-  const light=[1.51,2.63,2.32];
+  const light=[1.88,3.22,2.75];
   for(let i=0;i<5;i++){
     const t=i*.4-1,l=mid+t*r,h=l+.4*r;
     const d=i===0||i===4 ? -.105 : back;
@@ -278,13 +278,8 @@ function railStorefront(batch,w,m,glass,parent,a,b,sill){
     w.panel(m.reflection,l,h,.34,2.82,-.082);
     for(const x of [jamb,outer-side*.038])w.box(steel,x-.038,x+.038,.06,head((x-mid)/r),-.15,-.049);
     w.box(steel,jamb-.04,jamb+.04,.34,head(.6),back,back+.06);
-    // Sloping fabric wings close against the barrel canopy.
-    const start=mid+side*1.39;
-    batch.quad(canvas,w.point(start,3.52,0),w.point(outer,3.52,0),
-      w.point(outer,2.88,1.64),w.point(start,2.88,1.64));
-    for(const x of [start,outer])batch.triangle(canvas,w.point(x,3.52,0),
-      w.point(x,2.88,0),w.point(x,2.88,1.64));
-    w.box(steel,Math.min(start,outer),Math.max(start,outer),2.83,2.88,0,1.64);
+    const start=mid+side*1.40;
+    wingAwning(batch,w,m,Math.min(start,outer),Math.max(start,outer),true);
   }
   // Closed paired doors beneath the recessed header. The returns step
   // forward beside the doors, leaving a shadow line around both leaves.
@@ -297,34 +292,47 @@ function railStorefront(batch,w,m,glass,parent,a,b,sill){
   }
   w.box(steel,mid-1.35,mid+1.35,2.55,2.82,back,back+.54);
   for(const x of [mid-.52,mid+.52]){
-    w.box(m.door,x-.505,x+.505,.07,2.54,back,back+.06);
+    // The paired leaves sit in shade. Carry the dark frame around
+    // the whole group of inset lights instead of a flush solid slab.
+    w.box(m.door,x-.505,x+.505,.07,2.54,back,back+.045);
+    w.box(m.sash,x-.505,x+.505,.07,.39,back+.045,back+.104);
+    for(const u of [x-.505,x+.425])
+      w.box(m.sash,u,u+.08,.39,2.54,back+.045,back+.104);
+    w.box(m.sash,x-.425,x+.425,2.39,2.54,back+.045,back+.104);
     const pull=mid+Math.sign(x-mid)*.106;
-    w.box(m.frame,pull-.026,pull+.026,.85,1.32,back+.06,back+.13);
-    for(const dx of [-.24,.24])for(let j=0;j<5;j++){
-      const y=.53+j*.40;
-      w.panel(steel,x+dx-.11,x+dx+.11,y,y+.21,back+.07);
-      glass.addPanel(w,[x+dx-.09,x+dx+.09],[y+.02,y+.19],
-        {columns:[0,1],rows:[0,1],depth:back+.08,filter:[1,1.5,1.65]});
+    w.box(m.edge,pull-.018,pull+.018,.85,1.32,back+.104,back+.16);
+    for(const dx of [-.22,.22])for(let j=0;j<5;j++){
+      const y=.445+j*.39;
+      w.panel(steel,x+dx-.182,x+dx+.182,y,y+.345,back+.052);
+      glass.addPanel(w,[x+dx-.156,x+dx+.156],[y+.028,y+.317],
+        {columns:[0,1],rows:[0,1],depth:back+.059,filter:[.44,.58,.62]});
     }
   }
-  const arc=x=>3.12+.48*(1-(x/1.4)**2);
-  const point=(x,d)=>w.point(mid+x,arc(x),d);
-  for(let i=0;i<16;i++){
-    const l=(i-8)*.175,h=(i-7)*.175;
-    batch.quad(canvas,point(l,-.10),point(h,-.10),point(h,2.36),point(l,2.36));
-    batch.quad(canvas,w.point(mid+l,2.81,2.36),w.point(mid+h,2.81,2.36),point(h,2.36),point(l,2.36));
+  // The centre vault springs from the sloping wing roofs, then
+  // projects alone over the pavement. Use the same eave heights at
+  // both seams to avoid a daylight gap above the doors.
+  const arch=Array.from({length:17},(_,i)=>{
+    const x=(i-8)*.175;
+    return [mid+x,.52*(1-(x/1.4)**2)];
+  });
+  const {top,lip,depth,hem}=shopHood;
+  const sections=[[-.02,top],[depth,lip],[2.36,lip]];
+  for(let i=1;i<arch.length;i++){
+    const [l,y]=arch[i-1],[h,z]=arch[i];
+    for(let j=1;j<sections.length;j++){
+      const [d,a]=sections[j-1],[e,b]=sections[j];
+      batch.quad(canvas,w.point(l,a+y,d),w.point(h,a+z,d),w.point(h,b+z,e),w.point(l,b+y,e));
+    }
+    batch.quad(canvas,w.point(l,hem,2.36),w.point(h,hem,2.36),
+      w.point(h,lip+z,2.36),w.point(l,lip+y,2.36));
   }
-  // The canopy has a curved underside above the entrance. The reveal
-  // rolls back to the header instead of covering it with a solid slab.
-  for(const d of [.06,1.21,2.31]){
-    corniceMoulding(batch,w,Array.from({length:17},(_,i)=>{
-      const u=(i-8)*.175;
-      return [mid+u,arc(u)];
-    }),[[0,d-.025],[0,d+.025],[-.055,d+.025],[-.055,d-.025]],
+  for(const [d,h] of sections){
+    corniceMoulding(batch,w,arch.map(([x,y])=>[x,y+h-.028]),
+      [[0,d-.025],[0,d+.025],[-.055,d+.025],[-.055,d-.025]],
       [steel,steel,steel,steel]);
   }
-  w.box(steel,mid-1.4,mid+1.4,2.785,2.82,2.31,2.36);
-  for(const x of [mid-1.40,mid+1.40])w.box(canvas,x-.01,x+.01,2.82,3.12,-.10,2.36);
+  w.box(steel,mid-1.4,mid+1.4,hem-.04,hem,2.31,2.36);
+  for(const x of [mid-1.4,mid+1.4])w.box(canvas,x-.01,x+.01,hem,lip,depth,2.36);
   facadeLettering(parent,w,'ALCATRAZ LANDING',mid,5.89,.11,6.74,.66,'#45413f','Arial');
 }
 
@@ -332,31 +340,82 @@ function railStorefront(batch,w,m,glass,parent,a,b,sill){
 // two small, high openings by the queue. The old shop outlines remain.
 function queueReturn(w,m,sill){
   const end=w.length;
-  w.box(m.stucco,0,end,.055,1.68,-.46,0);
-  w.box(m.stucco,0,end,2.60,sill,-.46,0);
+  // The oblique queue view shows two filled openings ending before
+  // the vents. Cut them into the wall so the perimeter stays visible
+  // at grazing angles, even when the sun is behind the building.
+  const vents=[end-3.06,end-1.62];
+  const infill=m.stucco.clone();
+  infill.color.set('#cdd0d4');
+  const wall=(a,b,y,h)=>w.box(m.stucco,a,b,y,h,-.46,0);
+  wall(0,end,4.84,sill);
+  wall(0,end,.055,1.36);
   let edge=0;
-  for(const x of [end-3.06,end-1.62]){
-    w.box(m.stucco,edge,x-.34,1.68,2.60,-.46,0);
+  const breaks=[0];
+  for(const x of [end*.285,end*.575]){
+    const l=x-1.16,r=x+1.16;
+    breaks.push(l,r);
+    wall(edge,l,1.36,4.84);
+    w.box(infill,l,r,1.36,4.84,-.46,-.107);
+    w.box(m.joint,l,r,4.73,4.84,-.105,-.008);
+    for(const u of [l,r])
+      w.box(m.stone,u-.048,u+.048,1.36,4.84,-.11,.052);
+    w.box(m.stone,l-.048,r+.048,4.84,4.93,-.02,.054);
+    w.box(m.edge,l,r,1.36,1.44,-.11,.06);
+    edge=r;
+  }
+  wall(edge,end,1.36,1.68);
+  wall(edge,end,2.60,4.84);
+  for(const x of vents){
+    wall(edge,x-.34,1.68,2.60);
     w.panel(m.frame,x-.34,x+.34,1.68,2.60,-.32);
+    w.panel(m.streetGlass,x-.29,x+.29,1.73,2.55,-.298);
+    w.box(m.edge,x-.37,x+.37,1.62,1.68,-.32,.063);
     edge=x+.34;
   }
-  w.box(m.stucco,edge,end,1.68,2.60,-.46,0);
-  // In the queue photograph two former openings survive as large
-  // infilled panels. The lower course runs across both to the high vents.
-  w.box(m.edge,0,end,.055,.24,-.06,.065);
-  w.box(m.stucco,0,end,.24,1.36,-.01,.045);
+  wall(edge,end,1.68,2.60);
+  w.box(m.edge,0,end,.055,.24,0,.065);
+  w.box(m.stucco,0,end,.24,1.36,0,.045);
   for(const y of [.76,1.31])w.box(m.stone,0,end,y,y+.05,.04,.079);
-  for(const x of [end*.32,end*.66]){
-    const l=x-1.23,r=x+1.23;
-    w.panel(m.joint,l,r,1.36,4.83,.008);
-    w.panel(m.stucco,l+.055,r-.055,1.36,4.775,.014);
-    for(const u of [l,r])w.box(m.stone,u-.034,u+.034,1.36,4.86,.012,.058);
-    w.box(m.stone,l-.035,r+.035,4.82,4.89,.013,.059);
+  // Carry the scored course through the recessed panels.
+  breaks.push(end);
+  for(let i=1;i<breaks.length;i++)
+    w.panel(m.joint,breaks[i-1],breaks[i],2.63,2.66,i%2 ? .006 : -.101);
+}
+
+// These two lengths face the picnic court. The back is partly hidden
+// in the photographs. Continue the filled masonry bays up to the shed,
+// keeping the entire relief behind the existing foot of the wall.
+function courtElevation(w,m){
+  const finish=m.stucco.clone();
+  finish.userData.wallBasis=[w.tx,w.tz];
+  const inset=finish.clone();
+  inset.color.set('#c9cbd0');
+  const end=w.length,mid=end/2;
+  w.box(m.edge,0,end,.055,.26,-.35,.01);
+  w.box(finish,0,end,.26,1.34,-.35,-.035);
+  w.box(m.stone,0,end,1.28,1.36,-.35,.01);
+  w.box(finish,0,end,8.53,11.08,-.35,.01);
+  for(const [a,b] of [[0,.86],[mid-.52,mid+.52],[end-.86,end]]){
+    w.box(m.joint,a,b,1.36,8.53,-.35,-.085);
+    for(let j=0;j<11;j++){
+      const y=1.34+j*.655;
+      w.box(m.stone,a,b,y+.039,Math.min(y+.655,8.53),-.09,.01);
+    }
   }
-  w.box(m.joint,0,end,2.63,2.66,.015,.02);
-  for(const x of [end-3.06,end-1.62]){
-    w.box(m.edge,x-.37,x+.37,1.62,1.68,-.32,.063);
-    w.panel(m.streetGlass,x-.29,x+.29,1.73,2.55,-.298);
+  for(const [a,b] of [[.86,mid-.52],[mid+.52,end-.86]]){
+    // Splayed sides, a deep lintel shadow and a continuous upper
+    // spandrel break up the former flat two-storey concrete sheet.
+    w.box(finish,a,b,4.87,8.53,-.37,-.124);
+    w.box(m.edge,a,b,6.28,6.38,-.13,-.029);
+    w.box(m.joint,a,b,6.22,6.28,-.13,-.11);
+    w.box(m.stone,a,b,4.82,4.94,-.36,-.057);
+    w.box(m.sashReveal,a,b,4.68,4.82,-.34,-.21);
+    w.box(inset,a+.21,b-.21,1.36,4.68,-.37,-.31);
+    for(const [u,v] of [[a,a+.21],[b,b-.21]]){
+      w.batch.quad(m.edge,w.point(u,1.36,-.065),w.point(v,1.36,-.31),
+        w.point(v,4.82,-.31),w.point(u,4.82,-.065));
+    }
+    w.panel(m.joint,a+.21,b-.21,2.63,2.66,-.304);
   }
 }
 
@@ -412,16 +471,24 @@ function landingShop(w,m,glass,a,b,sill,corner){
   for(const y of [.29,.78])w.panel(m.joint,a,stop,y,y+.018,.009);
 }
 
-function wingAwning(batch,w,m,a,b){
-  const top=3.64,lip=2.93,depth=1.50;
+// The August street view shows a continuous pale top plane and a
+// darker hanging edge under the transoms. Keep the walk clear below.
+const shopHood={top:3.62,lip:3.06,hem:2.87,depth:1.78};
+function wingAwning(batch,w,m,a,b,lined=false){
+  const {top,lip,hem,depth}=shopHood;
   batch.quad(m.canvas,w.point(a,top,-.02),w.point(b,top,-.02),
     w.point(b,lip,depth),w.point(a,lip,depth));
-  for(const x of [a,b])batch.triangle(m.canvas,w.point(x,top,-.02),
-    w.point(x,lip,-.02),w.point(x,lip,depth));
+  w.box(m.valance,a,b,hem,lip,depth-.04,depth);
+  w.box(m.frame,a,b,hem-.038,hem,depth-.09,depth);
+  // Close the two short wings at the entrance against the header.
+  // The wider shop shades remain open underneath the pitched canvas.
+  if(lined)
+    w.box(m.entryShade,a,b,hem-.036,hem,-.02,depth-.09);
+  for(const x of [a,b]){
+    batch.quad(m.valance,w.point(x,top,-.02),w.point(x,hem,-.02),
+      w.point(x,hem,depth-.04),w.point(x,lip,depth));
+  }
   w.box(m.frame,a,b,top-.10,top,-.05,.06);
-  w.box(m.canvas,a,b,lip-.105,lip,depth-.05,depth);
-  // A pitched underside, open at the wall, keeps the transoms visible
-  // when looking up from the sidewalk.
   for(const u of [a+.045,(a+b)/2,b-.045])
     beam(batch,m.frame,w.point(u,top-.036,0),w.point(u,lip-.056,depth),.046);
 }
@@ -565,9 +632,10 @@ export function buildPier33Bulkhead(batch,wall,solid,parent,b,finish,glass,front
   landing.stucco.map.repeat.set(1/11.5,1/11.4);
   landing.stucco.color.set('#e3e4e6');
   landing.stucco.emissiveIntensity=.21;
-  landing.canvas=solid('#57484b');
+  landing.canvas=solid('#80696a');
+  landing.valance=solid('#503c42');
   landing.canvas.emissive.set('#32262a');
-  landing.door=solid('#a19992');
+  landing.door=solid('#655e5d');
   landing.sash=solid('#342e2b');
   landing.sashReveal=solid('#8e8985');
   landing.wingBlock=streetStone;
@@ -615,24 +683,7 @@ export function buildPier33Bulkhead(batch,wall,solid,parent,b,finish,glass,front
   for(const [i,j] of [[2,3],[3,4],[4,11],[11,12]]){
     const back=wall(b[i],b[j]);
     if(i===2 || i===3){
-      // Continue the scored return and stepped fascia around the two
-      // court bends. The back is obscured in the landing views, so use
-      // estimated blind bays and keep the base on the existing wall line.
-      const face=landing.stucco.clone();
-      face.userData.wallBasis=[back.tx,back.tz];
-      const span=back.length/2;
-      back.box(landing.edge,0,back.length,.055,.84,-.24,.01);
-      back.box(face,0,back.length,.84,1.34,-.24,.01);
-      back.box(face,0,back.length,1.34,8.53,-.30,-.16);
-      for(const [a,b] of [[0,.86],[span-.52,span+.52],[back.length-.86,back.length]]){
-        back.box(landing.joint,a,b,1.34,8.53,-.17,-.03);
-        for(let j=0;j<11;j++){
-          const y=1.34+j*.655;
-          back.box(landing.stone,a,b,y+.039,Math.min(y+.655,8.53),-.04,.01);
-        }
-      }
-      back.box(landing.edge,0,back.length,6.42,6.52,-.18,-.05);
-      back.box(face,0,back.length,8.53,11.08,-.24,.01);
+      courtElevation(back,landing);
       runs.push({wall:back,end:back.length});
     }else{
       back.box(m.stucco,0,back.length,i===4?8.28:.055,11.08,-.24,.01);
@@ -647,7 +698,8 @@ export function buildPier33Bulkhead(batch,wall,solid,parent,b,finish,glass,front
   // Include the cove in the wall mask only. At this sun angle its shadow
   // falls above the upper sash. The oblique return is in open shade.
   const sun=GroundSunMask.fromTriangles([
-    [batch.parts.get(landing.canvas),'#fff'],[batch.parts.get(redCanvas),'#fff'],
+    [batch.parts.get(landing.canvas),'#fff'],[batch.parts.get(landing.valance),'#fff'],
+    [batch.parts.get(redCanvas),'#fff'],
     [batch.parts.get(landing.soffit),'#0f0']
   ],{
     origin:at(-2,-8),axisU:[front.tx,front.tz],axisV:[-front.tz,front.tx],
