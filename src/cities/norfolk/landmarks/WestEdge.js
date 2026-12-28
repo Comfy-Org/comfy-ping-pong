@@ -2,6 +2,7 @@ import { brambletonCourt } from './BrambletonCourt.js';
 import { dukeWing } from './WestApartments.js';
 import { belmont } from './Belmont.js';
 import { fusionCorner, fusionFront } from './Fusion.js';
+import { fusionEnd } from './FusionDuke.js';
 import { graceCorner } from './FusionGrace.js';
 import { olneyCorner } from './OlneyCorner.js';
 import { FRONTAGE } from '../materials.js';
@@ -165,6 +166,7 @@ export function westEdge(mass, bricks, b, glass, decks) {
   const tower = id === 1180514589 && gardenTower(mass, bricks, glass, wall(3), wall(4), top);
   for (const loop of [ring, ...holes]) {
     around(mass, loop, (f, i) => {
+      if (id === 1390753088 && i === 2) return fusionEnd(mass, glass, bricks, decks, f, top);
       if (id === 407403206 && [3, 5, 6, 7].includes(i)) return;
       if (id === 407402585 && i >= 7 && i <= 11) return originalStudio(mass, glass, bricks, f, i, top);
       let start = loop[i], end = loop[(i + 1) % loop.length];

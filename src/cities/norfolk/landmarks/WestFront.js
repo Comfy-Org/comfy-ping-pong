@@ -4,6 +4,7 @@ import { yorkBase, yorkCanopy, yorkWindow } from './BelmontTrim.js';
 import { llewellynBay } from './BoulevardShops.js';
 import { parkAwning, shopDoor, shopLight, shopSash } from './FarragutShops.js';
 import { kilnWindow } from './GlassStudio.js';
+import { fusionReturn } from './FusionDuke.js';
 import { dukeCourt, dukeReturn, fusionLevels } from './Fusion.js';
 import { belmontDeck } from './BelmontDeck.js';
 import { belmontBay, dukeBay } from './WestApartments.js';
@@ -121,7 +122,9 @@ function apartments(mass, glass, f, id, h, front) {
   const n = Math.max(1, Math.round(w / (duke ? 3.26 : 4.35))), pitch = w / n;
   const door = front ? Math.floor(n / 2) : -1;
   if (york) yorkBase(f, dy, pitch, door);
-  for (let j = 0; j < n; j++) {
+  const fusionEnd = id === 1390753088 && front;
+  if (fusionEnd) fusionReturn(mass, glass, f, pitch, h);
+  for (let j = fusionEnd ? 2 : 0; j < n; j++) {
     const a = j * pitch, b = a + pitch, x = (a + b) / 2;
     const tower = j < 2 || j >= n - 2 || j % 9 < 2;
     const rail = !duke && n > 3 && (j % 5 === 1 || j === n - 1);
