@@ -1,5 +1,7 @@
 import { FRONTAGE as t } from '../materials.js';
 import { bar } from './NorthTrim.js';
+import { lights } from './StreetFront.js';
+import { topLight } from './Yarmouth.js';
 
 // Both short ends of the workshop share a shallow pitch. The rake
 // follows the existing ridge and ends behind the projecting coping.
@@ -67,5 +69,72 @@ export function shopJoinery(mass, f, l, r, high, frame, panes, entry) {
     const pier = s < 0 ? l - 0.074 : r + 0.074;
     band(pier - 0.068, pier + 0.068, 1.62, 2.19, 0.239, frame, 0.163);
     panel(pier - 0.044, pier + 0.044, 1.69, 2.12, t.shop, 0.247, t.lintel);
+  }
+}
+
+// Three steel casements per masonry opening. The low roof monitors
+// have just a transom above the fixed lights. Tip out alternate centre
+// vents, keeping the lower ones above head height on the yard walls.
+export function factoryLight(mass, glass, f, x, width, sill, height, index, monitor = false) {
+  const { band, panel } = f;
+  const l = x - width / 2, r = x + width / 2, head = sill + height;
+  const rail = sill + height * (monitor ? 0.55 : 0.65);
+  const pitch = width / 3;
+  const open = index % 2 === 0;
+  panel(l - 0.058, r + 0.058, sill, head, t.recess, 0.039);
+  lights(glass, f, l, r, sill, head, 3, t.slate, index);
+  for (let j = 0; j <= 3; j++) {
+    const u = l + j * pitch;
+    if (j === 0 || j === 3) band(u - 0.034, u + 0.034, sill, head, 0.131, t.slate);
+    else panel(u - 0.034, u + 0.034, sill, head, t.slate, 0.117);
+    if (j === 3) break;
+    const mid = u + pitch / 2;
+    panel(mid - 0.018, mid + 0.018, sill, open && j === 1 ? rail : head, t.slate, 0.092);
+  }
+  band(l, r, rail, rail + 0.071, 0.149, t.slate);
+  if (open) {
+    // Shade the glass behind the tipped sash, visible from below.
+    panel(x - pitch / 2 + 0.03, x + pitch / 2 - 0.03, rail, head, t.recess, 0.085);
+    topLight(mass, f, x, pitch / 2 - 0.054, rail, head);
+  }
+  if (!monitor) {
+    const mid = (sill + rail) / 2;
+    panel(l, r, mid, mid + 0.043, t.slate, 0.106);
+  }
+  band(l - 0.118, r + 0.118, sill - 0.135, sill, 0.224, t.lintel);
+  band(l - 0.076, r + 0.076, sill - 0.19, sill - 0.135, 0.166, t.cornice);
+  band(l - 0.1, r + 0.1, head, head + 0.154, 0.172, t.precast);
+  if (monitor) {
+    band(l, r, head + 0.154, head + 0.211, 0.195, t.bronze);
+  } else {
+    // Paired bearing blocks at the ends of each lintel.
+    for (const u of [l, r]) band(u - 0.113, u + 0.113, head - 0.048, head + 0.211, 0.206, t.lintel);
+  }
+}
+
+// Carry the stone belt between the yard piers at the height of the
+// shop cornice. Keep the green courses continuous on the curved shop.
+export function yardBay(mass, glass, f, x, pitch, top, index) {
+  const { band, panel } = f;
+  const width = pitch * 0.68, a = x - pitch / 2, b = x + pitch / 2;
+  factoryLight(mass, glass, f, x, width, 1.64, 1.76, index);
+  if (top > 7) {
+    factoryLight(mass, glass, f, x, width, 4.78, top - 5.76, index + 1);
+    band(a, b, 3.56, 3.75, 0.122, t.cornice);
+    band(a, b, 3.75, 3.81, 0.14, t.precast);
+    // Recessed ventilation grille in the brick plinth.
+    panel(x - 0.47, x + 0.47, 0.55, 1.04, t.masonry[2], 0.057);
+    panel(x - 0.41, x + 0.41, 0.61, 0.98, t.recess, 0.069);
+    for (let j = 0; j < 4; j++) {
+      const y = 0.64 + j * 0.088;
+      panel(x - 0.41, x + 0.41, y, y + 0.035, t.slate, 0.094, t.roofs[1]);
+    }
+  }
+  if (index) {
+    const y = top > 7 ? top - 0.45 : 3.71;
+    band(a - 0.195, a + 0.195, y - 0.23, y - 0.102, 0.194, t.cornice);
+    band(a - 0.223, a + 0.223, y - 0.102, y, 0.238, t.precast);
+    band(a - 0.196, a + 0.196, 0.12, 0.53, 0.199, t.stone);
+    band(a - 0.217, a + 0.217, 0.53, 0.604, 0.218, t.precast);
   }
 }

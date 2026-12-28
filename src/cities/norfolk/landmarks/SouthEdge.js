@@ -80,7 +80,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
       if (finish !== precast) brickFace(bricks, p, q, high, finish, top);
       mass.panel(p, q, high - 0.24, high, cornice, 0.035, lintel);
     });
-    upperLights(mass, outline, top, high);
+    upperLights(mass, glass, outline, top, high, id);
     roofSheets(decks, outline, high + 0.024, 0);
   };
   switch (id) {
