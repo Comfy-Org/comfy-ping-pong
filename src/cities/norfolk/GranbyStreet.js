@@ -1574,11 +1574,54 @@ function cityHallWalk(paths, avenues, mass, kerbs, asphalt, tower, shadows, stre
   banks(mass, borders, [[-78, 736.06], [-46.5, 733.57]], 8.5, [1]);
 }
 
+// The two courts open onto the same skew walk but have different
+// depths. Carry the flags from their rear walls to the inside edge
+// of the through walk, leaving the brick margins on both sides.
+function plumeFrontage({ borders, walks, landings }, kerbs, mass, road, path, wing, shadows, street) {
+  for (const [i, j] of [[7, 0], [11, 1]]) {
+    const rear = edgeFrame(wing[i], wing[i + 1]);
+    const walk = edgeFrame(path.pts[j], path.pts[j + 1]);
+    const [x, z] = rear.point(rear.length / 2);
+    const [a, b] = walk.point(0, -path.width / 2);
+    const [u, v] = walk.point(1, -path.width / 2);
+    const t = (x - a) * (u - a) + (z - b) * (v - b);
+    const mouth = d => walk.point(t - d, -path.width / 2);
+    const width = rear.length - 2.26;
+    const [mx, mz] = mouth(0), length = Math.hypot(mx - x, mz - z);
+    const at = (s, d) => {
+      const [l, m] = rear.point(rear.length / 2 - d);
+      const [r, n] = mouth(d);
+      return [l + (r - l) * s / length, m + (n - m) * s / length];
+    };
+    walks.shape([at(0, width / 2), at(length, width / 2), at(length, -width / 2), at(0, -width / 2)]);
+    landings.push({ at, width, length, files: 4 });
+    shadows.pad(x, street, z, rear.length, 0.52, Math.atan2(wing[i][1] - wing[i + 1][1],
+      wing[i + 1][0] - wing[i][0]), 1.24, 0.51);
+  }
+
+  // Work west from the crossing. Splay the gutter into the flush
+  // end stones before either ramp, with its low point in the road.
+  const { point, length } = edgeFrame(road.pts[1], road.pts[2]);
+  const edge = (t, d = 0) => point(t, -road.width / 2 - d);
+  const from = 2.14, to = length - 2.48;
+  kerbs.ribbon([edge(from), edge(to)], 0.74, false);
+  banks(mass, borders, [edge(from), edge(to)], 0, [-1]);
+  const count = Math.round((to - from) / 2.34), pitch = (to - from) / count;
+  for (let i = 0; i < count; i++) {
+    const a = from + i * pitch + 0.009, b = a + pitch - 0.018;
+    const section = (l, r) => [edge(a, -r), edge(b, -r), edge(b, -l), edge(a, -l)];
+    mass.loft(section(0, 0.48), section(0, 0.45), 0, 0.014, FRONTAGE.roofs[1], { cap: true });
+    if (!i || i === count - 1) continue;
+    mass.loft(section(0, 0.21), section(0, 0.04), 0.014, 0.048, FRONTAGE.roofs[2], { cap: true });
+    mass.loft(section(0.26, 0.45), section(0.4, 0.45), 0.014, 0.027, FRONTAGE.roofs[2], { cap: true });
+  }
+}
+
 // The side streets meet Granby at different angles. Keep the stone
 // flush through the paired ramps, then lift the two straight banks
 // past the ends of the ladders. Fit the concrete walks into the narrow
 // space between the south gutter and the two historic shop corners.
-function plumeCorners(avenues, kerbs, mass) {
+function plumeCorners(avenues, kerbs, mass, road, path, wing, shadows, street) {
   const { promenade, walks, downtown, borders, crossingBed } = avenues;
   promenade.shape([[-236, 749], [-168, 745], [-103, 738], [-103, 748],
     [-149, 751], [-149, 755], [-178, 756], [-206, 755], [-236, 758]]);
@@ -1589,11 +1632,11 @@ function plumeCorners(avenues, kerbs, mass) {
   pave([[-235.9, 756.2], [-207.4, 752.77], [-191.1, 751.52], [-175, 750.77]], 2.05);
   pave([[-163.05, 749.43], [-146, 747.32], [-122, 745.12], [-102.75, 743.63]], 2.18);
   pave([[-162.1, 730.84], [-162.64, 737.7]], 2.4);
-  banks(mass, borders, [[-236, 748.75], [-177.51, 745.14]], 7.5, [-1]);
+  plumeFrontage(avenues, kerbs, mass, road, path, wing, shadows, street);
   banks(mass, borders, [[-160.29, 743.63], [-146.5, 741.6]], 8.5, [-1]);
 
   const turn = (...args) => granbyReturn(mass, borders, kerbs, crossingBed, ...args);
-  turn(-172.57, 741.08, -1, -1, -0.06, 2.33);
+  turn(-172.57, 741.08, -1, -1, 0.062, 2.33);
   turn(-165.08, 740.03, 1, -1, 0.147, 2.11);
   turn(-172.66, 748.74, -1, 1, 0.06, 1.88);
   turn(-165.16, 748.64, 1, 1, -0.147, 1.91);
@@ -1784,7 +1827,8 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   mainWalk(roads, avenues, kerbs, asphalt, mass);
   cityHallWalk(paths, avenues, mass, kerbs, asphalt, buildings.find(b => b.id === 407401854).ring,
     garden.shadows, garden.street);
-  plumeCorners(avenues, kerbs, mass);
+  plumeCorners(avenues, kerbs, mass, roads.find(r => r.id === 20608235), paths.find(p => p.id === 613609596),
+    buildings.find(b => b.id === 613609601).ring, garden.shadows, garden.street);
   civicWalk(avenues, kerbs, asphalt, mass, garden, buildings);
   brookeWalk(paths, avenues, kerbs, asphalt, mass);
   eastCourts({ buildings, roads }, avenues, kerbs, asphalt, mass);

@@ -1,3 +1,4 @@
+import { virginiaCorner } from './GranbyVirginia.js';
 import { savoyBlock } from './GranbySavoy.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, lights, sash } from './StreetFront.js';
@@ -193,7 +194,7 @@ function granbyTower(mass, glass, decks, formwork, { ring, top }) {
 // wings. The street elevations have a taller first storey than the courts.
 const row = new Map([
   // upper storeys, brick, bay counts on public faces
-  [613609601, [6, masonry[1], { 4: 9, 5: 6, 9: 6, 13: 6 }]],
+  [613609601, [6, masonry[1], { 9: 6, 13: 6 }]],
   [613609604, [7, masonry[0], { 0: 9 }]],
 ]);
 
@@ -253,14 +254,16 @@ function historicFront(mass, glass, formwork, f, bays, base, top, floors, arches
 function historicBlock(mass, bricks, glass, decks, formwork, { ring, id, top }) {
   const [floors, tone, fronts] = row.get(id);
   const arches = id === 613609601;
+  if (arches) ring = virginiaCorner(mass, bricks, glass, decks, formwork, ring, top);
   const base = arches ? 5.6 : floors === 2 ? 4.1 : 4.8;
   mass.block(ring, { top, tone, roof: roofs[1], edges: false });
   roofSheets(decks, ring, top + 0.02, 0);
   around(mass, ring, (f, i) => {
     const { length: w, point, band } = f;
+    if (arches && (i === 4 || i === 5)) return;
     brickFace(bricks, point(0), point(w), top, tone, fronts[i] ? base : 0);
     if (fronts[i]) {
-      historicFront(mass, glass, formwork, f, fronts[i], base, top, floors, arches && i !== 5);
+      historicFront(mass, glass, formwork, f, fronts[i], base, top, floors, arches);
       return;
     }
     band(0, w, top - 0.18, top + 0.21, 0.12, cornice, -0.24);
@@ -275,9 +278,8 @@ function historicBlock(mass, bricks, glass, decks, formwork, { ring, id, top }) 
     }
   });
   // Stair heads behind the street cornices, clear of each open court.
-  if (floors > 2) {
-    const e = arches ? 5 : 0;
-    const f = face(mass, ring[e], ring[e + 1]);
+  if (!arches) {
+    const f = face(mass, ring[0], ring[1]);
     mass.block(f.rect(3, 9, -3, -7), { base: top, top: top + 2.63, tone: cornice, roof: roofs[1] });
     mass.block(f.rect(2.8, 9.2, -2.8, -7.2), { base: top + 2.63, top: top + 2.97, tone: lintel });
   }
