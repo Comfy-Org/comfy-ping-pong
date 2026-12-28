@@ -26,7 +26,7 @@ import { RIMS, TYRE, brakeRoom, fittedFace, tyreFace, tyreWall, wheelFar, wheelG
 import { WELL, cabinTones, helm, seatRows } from '../src/vehicles/geometry/Cabin.js';
 import { FIGURES } from '../src/vehicles/geometry/Occupant.js';
 import { DOOR } from '../src/vehicles/geometry/BoxTruck.js';
-import { ROOF, roofUnits } from '../src/vehicles/geometry/Bus.js';
+import { DOOR_FRAME, ROOF, busDoors, roofUnits } from '../src/vehicles/geometry/Bus.js';
 import { LINING } from '../src/vehicles/geometry/Arches.js';
 import { ROOF_CAMERA, roofCameras } from '../src/vehicles/geometry/Specials.js';
 import { deform, passengerBody } from '../src/vehicles/geometry/Shell.js';
@@ -44,7 +44,7 @@ function drawn(car, level) {
   return meshes;
 }
 const colours = (g) => Array.from(g.attributes.color.array);
-/** The faces of a mesh that `keep` says yes to, given a face's three corners, as a mesh in the same place: for looking through only part of a vehicle. */
+/** The faces of a mesh that `keep` says yes to, given a face's three corners, as a mesh of the same name in the same place: for looking through only part of a vehicle. */
 function facesOf(mesh, keep) {
   const { position, color } = mesh.geometry.attributes, index = mesh.geometry.index, faces = [];
   const count = index ? index.count : position.count, at = (i) => (index ? index.getX(i) : i);
@@ -56,6 +56,7 @@ function facesOf(mesh, keep) {
   const part = new BufferGeometry().setAttribute('position', position);
   if (color) part.setAttribute('color', color);
   const there = new Mesh(part.setIndex(faces), mesh.material);
+  there.name = mesh.name;
   there.matrixWorld.copy(mesh.matrixWorld);
   return there;
 }
@@ -1910,7 +1911,7 @@ test('a bus’s roof units are fairings with a grille in the top of each at ever
 
 // (The faces looked at here are the ones that stay flat when the body is bent: those that look ahead, behind, up or down,
 // and the sides of a box truck's box, which is left square. The sides of a bus, and of a truck's cab, are bent with the body:
-// the two tests after this one are about the places where two colours were together on those. A van's nose and tail are
+// the three tests after this one are about the places where two colours were together on those. A van's nose and tail are
 // bent as well, so on a van it is the faces that look up or down: its floor and the belly under it, its cab's deck and
 // the foot of the partition that stands there. On the kerb wagon it is what its cabin is made of, between its two ends:
 // the well its seats stand in, whose floor, walls and ledges once all ended in one plane. On the sensor car it is its
@@ -1979,6 +1980,84 @@ test('the band across a bus’s nose passes behind its lamp panels and stops sho
     // Its face is behind theirs, its back behind theirs, and its ends inside theirs: nowhere are the two one surface.
     assert.ok(band.max.z < panels.max.z - 0.008 && band.min.z < panels.min.z - 0.002, `level ${level}: the band from ${band.min.z} to ${band.max.z}, the panels from ${panels.min.z} to ${panels.max.z}`);
     assert.ok(band.max.x < panels.max.x - 0.005 && band.min.x > panels.min.x + 0.005, `level ${level}: the band out to ${band.max.x}, the panels to ${panels.max.x}`);
+  }
+});
+
+// (A bus's window band once ran on behind its two doors. A pane of it lay in each door's glass and went through the door's
+// frame; the rail under the panes crossed the leaves, and on the front door lay in their glass; the belt's band and the skirt
+// ran in under the frame's posts and came out through them; the seal between the leaves ran up over the frame's head, in its
+// plane; and each rail was one length from end to end, a straight line past the corner where the body draws in to the nose,
+// so that by the nose it was behind the glass it is the frame of.)
+test('a bus’s window band stops for its doors: a leaf’s glass is the first thing seen all over it and the only pane there, nothing of the band or the belt is in a door’s frame, and each rail stands off the panes beside it', () => {
+  const k = KINDS.bus, F = k.L / 2, x = k.W / 2, front = F - 0.25, rearEnd = -F + 1.7, sill = 1.3, head = k.H - 0.35;
+  const doors = busDoors(k), foot = k.clr + 0.1, top = head + 0.05, lintel = top - 0.07;
+  const car = makeCar(0, { kind: 'bus' });
+  car.obj.updateMatrixWorld(true);
+  const ray = new Raycaster();
+  const same = (hit, color) => {
+    const c = hit.object.geometry.attributes.color, want = new Color(color), i = hit.face.a;
+    return Boolean(c) && Math.abs(c.getX(i) - want.r) < 1e-3 && Math.abs(c.getY(i) - want.g) < 1e-3 && Math.abs(c.getZ(i) - want.b) < 1e-3;
+  };
+  // The frames and rails, the seal between two leaves, a leaf's grab handle, the skirt, a window's tilt bar; and the glass as it is from far off.
+  const seam = '#0e0f10', seal = '#050506', handle = '#c9ccce', skirt = '#17181a', bar = '#2a2d30', farGlass = '#46535c';
+  const span = (corners, axis) => [Math.min(...corners.map((c) => c[axis])), Math.max(...corners.map((c) => c[axis]))];
+  for (const level of [0, 1, 2]) {
+    // What is nearest under a leaf's glass is the paint, this far under it at the least; and a rail is this far out past its panes.
+    const [clear, off] = [[0.005, 0.009], [0.015, 0.013], [0.03, 0.025]][level];
+    const all = drawn(car, level).filter((mesh) => mesh.name);
+    const isGlass = (hit) => (level === 2 ? same(hit, farGlass) : hit.object.name.split(':')[0] === 'glass');
+    // What is met looking in from one side, in the outer 15 cm of the bus, nearest first.
+    const into = (meshes, s, y, z) => {
+      ray.set(new Vector3(s * (x + 0.5), y, z), new Vector3(-s, 0, 0));
+      ray.far = 0.65;
+      return ray.intersectObjects(meshes, false);
+    };
+    for (const [lo, hi] of doors) {
+      const mid = (lo + hi) / 2, door = `level ${level}, the door from ${lo.toFixed(2)} to ${hi.toFixed(2)}`;
+      // (Only what is by the door is looked through.)
+      const near = all.map((mesh) => facesOf(mesh, (corners) => span(corners, 'x')[1] > 1 && span(corners, 'z')[0] < hi + 0.2 && span(corners, 'z')[1] > lo - 0.2));
+      // All over the glass of each leaf, and in a line across it at the height of the rail under the windows.
+      let places = 0;
+      const heights = [sill - 0.02];
+      for (let y = k.clr + 0.47; y < lintel - 0.015; y += 0.08) heights.push(y);
+      for (const [a, b] of [[lo + 0.04, mid - 0.06], [mid + 0.06, hi - 0.04]]) for (let z = a + 0.02; z < b - 0.015; z += 0.06) for (const y of heights) {
+        const hits = into(near, 1, y, z), pane = hits.findIndex(isGlass), at = `${door}, ${y.toFixed(2)} up and ${z.toFixed(2)} along`;
+        // (Close to, a leaf's grab handle is before its glass.)
+        assert.ok(pane === 0 || (level === 0 && pane === 1 && same(hits[0], handle)), `${at}: the glass is ${pane} deep, under ${hits[0]?.object.name}`);
+        assert.equal(hits.filter(isGlass).length, 1, `${at}: panes`);
+        const under = hits[pane + 1];
+        assert.ok(!under || under.distance - hits[pane].distance > clear, `${at}: ${under?.object.name} is ${((under?.distance - hits[pane].distance) * 1000).toFixed(2)} mm under the glass`);
+        places++;
+      }
+      assert.ok(places > 350, `${door}: ${places} places`);
+      // Through each post of the frame, from its foot to its head: the post, and no pane, tilt bar, belt band or skirt behind it or through it.
+      for (const z of [lo - 0.03, lo + 0.02, hi - 0.02, hi + 0.03]) for (let y = foot + 0.03; y < top - 0.02; y += 0.05) {
+        const hits = into(near, 1, y, z), at = `${door}, ${y.toFixed(2)} up and ${z.toFixed(2)} along`;
+        assert.ok(hits.some((hit) => same(hit, seam)), `${at}: no post`);
+        const other = hits.find((hit) => isGlass(hit) || [skirt, BUS_TRIM, bar].some((color) => same(hit, color)));
+        assert.ok(!other, `${at}: ${other?.object.name} in the frame`);
+      }
+      // The seal between the leaves comes up to the frame's head and stops under it.
+      assert.ok(into(near, 1, lintel - 0.05, mid).some((hit) => same(hit, seal)), `${door}: no seal`);
+      const over = into(near, 1, lintel + 0.035, mid);
+      assert.ok(over.some((hit) => same(hit, seam)) && !over.some((hit) => same(hit, seal)), `${door}: the seal is over the head of the frame`);
+    }
+    // Along the band on each side, wherever there is a pane: the rail under it and the rail over it, each out past the pane.
+    const sides = all.map((mesh) => facesOf(mesh, (corners) => Math.max(...span(corners, 'x').map(Math.abs)) > 1 && span(corners, 'y')[1] > sill - 0.1 && span(corners, 'y')[0] < top + 0.02));
+    for (const s of [-1, 1]) {
+      let places = 0;
+      for (let z = rearEnd + 0.1; z < front; z += 0.1) {
+        if (s > 0 && doors.some(([lo, hi]) => z > lo - DOOR_FRAME - 0.02 && z < hi + DOOR_FRAME + 0.02)) continue;
+        for (const [inPane, inRail] of [[sill + 0.03, sill - 0.02], [head - 0.03, head + 0.025]]) {
+          const pane = into(sides, s, inPane, z).find(isGlass);
+          if (!pane) continue; // (a post)
+          const rail = into(sides, s, inRail, z).find((hit) => same(hit, seam)), at = `level ${level}, side ${s}, ${inRail.toFixed(2)} up and ${z.toFixed(2)} along`;
+          assert.ok(rail && (rail.point.x - pane.point.x) * s > off, `${at}: the rail is ${(((rail?.point.x ?? NaN) - pane.point.x) * s * 1000).toFixed(2)} mm out past the pane`);
+          places++;
+        }
+      }
+      assert.ok(places > 120, `level ${level}, side ${s}: ${places} places`);
+    }
   }
 });
 

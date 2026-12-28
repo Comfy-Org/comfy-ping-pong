@@ -18,6 +18,29 @@ import { hull } from './Hull.js';
  */
 const PROUD = [0.004, 0.02, 0.05], FRAME = [0.012, 0.016, 0.03];
 
+/**
+ * A bus's doors, on its kerb side: each from its rear edge to its front, along the bus. A door's frame stands
+ * DOOR_FRAME past it at each end, and the window band stops for the frame.
+ */
+export function busDoors(k) {
+  const [, zr] = axles(k), front = k.L / 2 - 0.25;
+  return [[front - 1.2, front], [zr + k.r + 0.35, zr + k.r + 1.55]];
+}
+export const DOOR_FRAME = 0.05;
+
+/** What is left of the length from `from` to `to` when the `gaps` are taken out of it, as lengths, each cut again wherever one of `at` falls inside it. (Nothing under two centimetres is kept.) */
+function lengths(from, to, gaps = [], at = []) {
+  const stops = [from, to, ...at.filter((z) => z > from && z < to)];
+  for (const [lo, hi] of gaps) stops.push(...[lo, hi].filter((z) => z > from && z < to));
+  stops.sort((a, b) => a - b);
+  const kept = [];
+  for (let i = 0; i < stops.length - 1; i++) {
+    const [a, b] = [stops[i], stops[i + 1]], mid = (a + b) / 2;
+    if (b - a > 0.02 && !gaps.some(([lo, hi]) => mid > lo && mid < hi)) kept.push([a, b]);
+  }
+  return kept;
+}
+
 /** A flat four-cornered patch that faces the way `out` points: in one colour, or the paint's with none. */
 function patch(corners, out, color) {
   const [a, b, c, d] = corners.map((p) => new THREE.Vector3(...p));
@@ -143,30 +166,38 @@ export function buildBus(k, level = 0) {
   for (let zz = front - 1.35; zz > rearEnd + 0.3; zz -= 1.42) posts.push(zz);
   const edges = [front, ...posts, rearEnd];
   // Doors on the kerb side (+x): the front door ahead of the first post, a rear door mid-bus.
-  const rearDoor = [zr + k.r + 1.55, zr + k.r + 0.35];
-  const doors = [[front, front - 1.2], rearDoor];
+  const doors = busDoors(k);
+  // A door has a frame of its own, and on the door side the band stops for it: its panes, its
+  // posts and its rails end at one side of the frame and start again at the other. (The band
+  // ran on behind the doors. A pane lay in each door's glass and through its frame, so that
+  // the frame's posts were cut off half way down; and the rail under the panes crossed the
+  // leaves, and on the front door lay in their glass: two colours in one plane.)
+  const frames = doors.map(([lo, hi]) => [lo - DOOR_FRAME, hi + DOOR_FRAME]);
+  // (A rail has a corner wherever the panes beside it have one: at the two ends of the pane at
+  // the nose, where the body starts to draw in. In one length from end to end it cut that
+  // corner, and by the nose it was behind the glass it stands off.)
+  const corners = [edges[1] + 0.05, edges[0] - 0.05];
   for (const s of [-1, 1]) {
+    const kept = (from, to, at) => lengths(from, to, s > 0 ? frames : [], at);
     const rail = (z0, z1, lo, hi) => tint(sidePanel([[z0, lo], [z1, lo], [z1, hi], [z0, hi]], s * (x + frame), s), seam);
-    (far ? bulk : trim).push(rail(rearEnd - 0.04, front + 0.04, y1, y1 + 0.05), rail(rearEnd - 0.04, front + 0.04, y0 - 0.04, y0));
-    for (const edge of edges) (far ? bulk : trim).push(rail(edge - 0.05, edge + 0.05, y0, y1));
-    for (let i = 0; i < edges.length - 1; i++) {
-      const z1 = edges[i] - 0.05, z0 = edges[i + 1] + 0.05;
-      // (A door takes the place of the pane behind it.)
-      if (s > 0 && doors.some(([a, b]) => z1 <= a + 0.06 && z0 >= b - 0.06)) continue;
+    for (const [z0, z1] of kept(rearEnd - 0.04, front + 0.04, corners)) (far ? bulk : trim).push(rail(z0, z1, y1, y1 + 0.05), rail(z0, z1, y0 - 0.04, y0));
+    for (const edge of edges) for (const [z0, z1] of kept(edge - 0.05, edge + 0.05)) (far ? bulk : trim).push(rail(z0, z1, y0, y1));
+    for (let i = 0; i < edges.length - 1; i++) for (const [z0, z1] of kept(edges[i + 1] + 0.05, edges[i] - 0.05)) {
       glass.push(sidePanel([[z0, y0], [z1, y0], [z1, y1], [z0, y1]], s * (x + proud), s));
-      // The top third of each window tips in to open: a bar across marks where.
-      fine.push(block(0.014, 0.03, z1 - z0, s * (x + proud + 0.007), y1 - 0.36, (z0 + z1) / 2, alloy));
+      // The top third of each window tips in to open: a bar across marks where. (What is left of a pane beside a door is too narrow to open.)
+      if (z1 - z0 > 0.5) fine.push(block(0.014, 0.03, z1 - z0, s * (x + proud + 0.007), y1 - 0.36, (z0 + z1) / 2, alloy));
     }
   }
-  for (const [z1, z0] of doors) {
+  for (const [z0, z1] of doors) {
     // Door: a black frame, two glazed leaves that meet on a rubber seal, a plain kick panel under each.
     const mid = (z0 + z1) / 2;
     const post = (a, b, lo, hi, lift, color) => tint(sidePanel([[a, lo], [b, lo], [b, hi], [a, hi]], x + lift, 1), color);
-    const bottom = k.clr + 0.1, top = y1 + 0.05;
-    (far ? bulk : trim).push(post(z0 - 0.05, z1 + 0.05, top - 0.07, top, frame + 0.004, seam), post(z0 - 0.05, z0 + 0.04, bottom, top, frame + 0.004, seam),
-      post(z1 - 0.04, z1 + 0.05, bottom, top, frame + 0.004, seam), post(mid - 0.02, mid + 0.02, bottom, top, frame + 0.004, '#050506'));
+    const bottom = k.clr + 0.1, top = y1 + 0.05, head = top - 0.07;
+    // (The seal stops under the head of the frame. It ran up over it, in the same plane.)
+    (far ? bulk : trim).push(post(z0 - DOOR_FRAME, z1 + DOOR_FRAME, head, top, frame + 0.004, seam), post(z0 - DOOR_FRAME, z0 + 0.04, bottom, top, frame + 0.004, seam),
+      post(z1 - 0.04, z1 + DOOR_FRAME, bottom, top, frame + 0.004, seam), post(mid - 0.02, mid + 0.02, bottom, head, frame + 0.004, '#050506'));
     for (const [a, b] of [[z0, mid - 0.02], [mid + 0.02, z1]]) {
-      glass.push(sidePanel([[a + 0.04, k.clr + 0.45], [b - 0.04, k.clr + 0.45], [b - 0.04, top - 0.07], [a + 0.04, top - 0.07]], x + proud, 1));
+      glass.push(sidePanel([[a + 0.04, k.clr + 0.45], [b - 0.04, k.clr + 0.45], [b - 0.04, head], [a + 0.04, head]], x + proud, 1));
       (far ? bulk : trim).push(post(a + 0.04, b - 0.04, bottom, k.clr + 0.45, proud, band));
       fine.push(block(0.02, 0.5, 0.03, x + proud + 0.016, 1.25, a === z0 ? b - 0.12 : a + 0.12, '#c9ccce')); // the grab handle inside each leaf
     }
@@ -246,8 +277,9 @@ export function buildBus(k, level = 0) {
   wingMirrors(k, far ? sink() : body, trim, far ? sink() : glass, { plus: sink(), minus: sink() });
   // Break the belt and skirt around the wheel openings and boarding doors.
   for (const s of [-1, 1]) {
-    const [a, b] = s > 0 ? [rearDoor[1], rearDoor[0]] : [0, 0];
-    const end = s > 0 ? front - 1.2 : F - .4;
+    // (They stop at a door's frame, as the band over them does. They ran on five centimetres under its posts, and showed through them.)
+    const [a, b] = s > 0 ? frames[1] : [0, 0];
+    const end = s > 0 ? frames[0][0] : F - .4;
     for (const [lo, hi] of [[B + .4, zr - .63], [zr + .63, a], [b, zf - .63], [zf + .63, end]]) {
       if (hi <= lo) continue;
       (far ? bulk : trim).push(block(.012, .18, hi - lo, s * (x + .008 + proud), k.clr + .12, (lo + hi) / 2, dark));
