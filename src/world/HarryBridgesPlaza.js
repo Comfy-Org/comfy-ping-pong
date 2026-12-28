@@ -90,18 +90,21 @@ const shelters=platforms.map((ring,i)=>({
 }));
 const posts=[-9,-6,-3,0,3,6,9];
 const halfRoof=11.1, slices=20;
-const bays=Array.from({length:22},(_,i)=>halfRoof*(2*i/21-1));
-// Both shelters narrow at the crossing. In the view from Steuart Tower
-// the rear edge sweeps towards the track over the last three panels.
-// Roof length, rise and overhang estimated against the platform outlines.
+// The Steuart Tower view shows broad alternating bands, with a dark
+// panel at each tip. The primary ribs run through the pale panels.
+const bays=Array.from({length:16},(_,i)=>i===0?-halfRoof:i===15?halfRoof:1.5*(i-7.5));
 const taper=(u,facing)=>THREE.MathUtils.smoothstep(u*facing,5.3,8.3);
 const columnOffset=(u,facing)=>-.38+1.05*taper(u,facing);
+
+// The Ferry Terminal view shows a shallow barrel with a high cantilever
+// over the rail. Turn both corners in plan and lift the short end over
+// the crossing. The shadow and the metal skin use the same section.
 function canopy(u,t,facing){
-  const s=Math.sin(t),c=Math.cos(t);
-  const narrow=taper(u,facing)*(1-s)*.5;
+  const s=2*t/Math.PI,narrow=taper(u,facing)*(1-s)*.5;
   const tip=Math.max(0,Math.abs(u)-9)/(halfRoof-9);
-  return [u-Math.sign(u)*tip*1.54*(1-c),
-    3.21+.91*c+.47*s+.76*narrow,facing*(.34+1.96*s+1.90*narrow)];
+  const turn=1-Math.sqrt(Math.max(0,1-s*s));
+  const h=4.06+.36*s-.83*s*s-.14*s**4+.74*narrow;
+  return [u-Math.sign(u)*tip*1.62*turn,h,facing*(.34+1.96*s+1.90*narrow)];
 }
 
 // BrokenSphere, Embarcadero from Steuart Tower 1, shows three bench
@@ -977,48 +980,75 @@ function platformCourses(batch,wall,ring,m){
   }
 }
 
-// A pair of mirrored shells. The ends curl around in plan, while the
-// intermediate ribs run straight across the underside at fixed stations.
+// Roll the fascia around the entire perimeter. Each bay shares the
+// same curved section at the seam, including the narrow crossing end.
 function shelter(batch,w,m,facing){
   const point=(u,t,h)=>{
     const [x,y,d]=canopy(u,t,facing);
     return w.point(x,y+h,d);
   };
+  const arc=i=>(i/slices-.5)*Math.PI;
+  function rim(a,b){
+    const layers=[[-.055,0,m.flute],[0,.105,m.metal],[.105,.14,m.rim]];
+    for(const [low,high,mat] of layers){
+      batch.quad(mat,point(...a,low),point(...b,low),point(...b,high),point(...a,high));
+    }
+  }
+  const seams=bays.slice(1,-1);
   for(let j=0;j<slices;j++){
-    const a=(j/slices-.5)*Math.PI,b=((j+1)/slices-.5)*Math.PI;
+    const a=arc(j),b=arc(j+1);
     for(let i=1;i<bays.length;i++){
-      const l=bays[i-1],r=bays[i];
-      for(const h of [0,.09]){
-        const mat=h===0?m.soffit:i%2?m.bronze:m.flute;
-        batch.quad(mat,point(l,a,h),point(r,a,h),point(r,b,h),point(l,b,h));
+      const l=bays[i-1],r=bays[i],c=(l+r)/2;
+      // Sample the crown at each rib as the end bay narrows.
+      for(const [x,y] of [[l,c],[c,r]]){
+        batch.quad(i%2?m.copper:m.bronze,point(x,a,.14),point(y,a,.14),point(y,b,.14),point(x,b,.14));
+        batch.quad(m.soffit,point(x,b,0),point(y,b,0),point(y,a,0),point(x,a,0));
+        if(!j)rim([x,a],[y,a]);
+        if(j===slices-1)rim([x,b],[y,b]);
       }
     }
-    for(const u of [-halfRoof,halfRoof]){
-      batch.quad(m.rim,point(u,a,0),point(u,a,.09),point(u,b,.09),point(u,b,0));
-    }
-    // Deepen the primary ribs into the column heads.
-    for(let u=-9;u<=9;u+=1.5){
-      const primary=posts.includes(u),half=primary ? .083 : .043;
-      const bottom=t=>{
-        const depth=primary ? .085+.24*Math.max(0,1-Math.abs(Math.sin(t)+.37)) : .064;
-        return -depth*Math.min(1,Math.cos(t)*3);
-      };
-      const l=u-half,r=u+half;
-      batch.quad(m.flute,point(l,a,bottom(a)),point(r,a,bottom(a)),point(r,b,bottom(b)),point(l,b,bottom(b)));
-      for(const x of [l,r])batch.quad(m.metal,point(x,a,0),point(x,b,0),point(x,b,bottom(b)),point(x,a,bottom(a)));
+    for(const u of [-halfRoof,halfRoof])rim([u,a],[u,b]);
+    for(const u of seams){
+      // Fold the standing seam into both panels.
+      for(const side of [-1,1]){
+        const edge=u+side*.027;
+        batch.quad(m.flute,point(edge,a,.13),point(u,a,.168),point(u,b,.168),point(edge,b,.13));
+      }
     }
   }
-  for(const t of [-Math.PI/2,Math.PI/2]){
-    for(let i=1;i<bays.length;i++){
-      const l=bays[i-1],r=bays[i];
-      batch.quad(m.rim,point(l,t,0),point(r,t,0),point(r,t,.09),point(l,t,.09));
-    }
-  }
+
+  // Deep, paired webs carry the shell on a circular pivot at each
+  // existing column. Follow the asymmetric sweep above the last post.
   for(const u of posts){
-    const [x,,z]=w.point(u,0,facing*columnOffset(u,facing));
-    const head=3.67+.46*taper(u,facing);
+    const d=facing*columnOffset(u,facing);
+    const [x,,z]=w.point(u,0,d),head=3.09+.53*taper(u,facing);
     turned(batch,m.flute,x,z,[[.15,.181],[.44,.181],[.49,.145]],12);
-    turned(batch,m.metal,x,z,[[.49,.145],[head-.39,.132],[head-.23,.175],[head,.185]],12);
+    turned(batch,m.metal,x,z,[[.49,.145],[head-.48,.132],[head-.31,.18],[head,.18]],16);
+    const pivot=(i,offset,r)=>{
+      const angle=i*Math.PI/10;
+      return w.point(u+offset,head+r*Math.sin(angle),d+r*Math.cos(angle));
+    };
+    for(let j=0;j<20;j++){
+      batch.quad(m.flute,pivot(j,-.205,.267),pivot(j,.205,.267),pivot(j+1,.205,.267),pivot(j+1,-.205,.267));
+      for(const side of [-1,1]){
+        const face=side*.205;
+        batch.quad(m.metal,pivot(j,face,.267),pivot(j+1,face,.267),pivot(j+1,face,.13),pivot(j,face,.13));
+        batch.triangle(m.bronze,pivot(j,face,.13),pivot(j+1,face,.13),w.point(u+face,head,d));
+      }
+    }
+    const depth=t=>{
+      const [,h,v]=canopy(u,t,facing);
+      const weight=Math.max(0,1-Math.abs(v-d)/(facing*(v-d)>0?2.65:1.24));
+      return -.07-(h-head-.10)*weight*weight;
+    };
+    for(let j=0;j<slices;j++){
+      const a=arc(j),b=arc(j+1),low=depth(a),high=depth(b);
+      const l=u-.115,r=u+.115;
+      if(!j)batch.quad(m.metal,point(l,a,low),point(r,a,low),point(r,a,0),point(l,a,0));
+      if(j===slices-1)batch.quad(m.metal,point(l,b,high),point(r,b,high),point(r,b,0),point(l,b,0));
+      batch.quad(m.flute,point(l,a,low),point(r,a,low),point(r,b,high),point(l,b,high));
+      for(const x of [l,r])batch.quad(m.metal,point(x,a,.025),point(x,b,.025),point(x,b,high),point(x,a,low));
+    }
   }
 }
 
@@ -1080,8 +1110,15 @@ export function buildHarryBridgesPlaza(batch,ground,wall,solid,parent,roadEdge) 
     step:granite('#77746f'),light:granite('#c7c3ba'),inlay:granite('#494846'),
     base:granite('#686562',true),stone:granite('#ada9a2',true),rimStone:solid('#89867d'),
     joint:solid('#373837'),metal:solid('#b2b0a5',.40),flute:solid('#777974',.46),
-    bronze:solid('#b2a596',.48),soffit:solid('#e0cfb0'),rim:solid('#d7d7cd',.36),
+    bronze:solid('#c8b197',.43),copper:solid('#655455',.54),soffit:solid('#e0cfb0'),rim:solid('#d7d7cd',.36),
   };
+  const metal=new THREE.TextureLoader().load(new URL('./textures/bay-stop-aluminium.webp',import.meta.url).href);
+  metal.colorSpace=THREE.SRGBColorSpace;
+  metal.wrapS=metal.wrapT=THREE.RepeatWrapping;
+  metal.repeat.setScalar(.27);metal.anisotropy=4;
+  for(const mat of [m.copper,m.bronze]){
+    mat.map=metal;mat.userData.groundTiling=true;mat.color.multiplyScalar(1.33);
+  }
   m.stone.emissive.set('#7e7c75');m.stone.emissiveIntensity=.42;
   m.flute.emissive.set('#555c57');m.flute.emissiveIntensity=.35;
   m.metal.emissive.set('#605e54');m.metal.emissiveIntensity=.30;
