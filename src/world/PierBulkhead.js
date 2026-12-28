@@ -548,10 +548,11 @@ function freightStucco(w, halfWidth, cornice) {
     ctx.fill();
   }
   const is19=cornice===pier19Cornice,is23=cornice===pier23Cornice;
-  for (const edge of [cornice, [[-halfWidth, 7.78], [-10.55, 7.78]],
-    [[10.55, 7.78], [halfWidth, 7.78]]]) {
+  const ledge=is19 ? 8.53 : 7.78;
+  for (const edge of [cornice, [[-halfWidth, ledge], [-10.55, ledge]],
+    [[10.55, ledge], [halfWidth, ledge]]]) {
     if(is19){
-      const drop=edge===cornice ? 1.68 : 1.03;
+      const drop=edge===cornice ? 1.68 : 1.37;
       cast(edge,-.64,-drop,'#9899a3');
       cast(edge,-.56,-drop+.09,'#818394');
       cast(edge,-.21,-drop*.49,'#757889');
@@ -983,7 +984,7 @@ function pierNineLanding(w,m,felt,parapetDepth){
 // roof behind the shoulders and a lower flat roof on each side. The
 // step depths and flashing heights are estimates, in facade coordinates.
 function steppedFreightRoof(w,m,halfWidth,setback,parapetDepth,number){
-  const felt=new THREE.MeshStandardMaterial({color:'#45494a',roughness:.93,side:THREE.DoubleSide});
+  const felt=new THREE.MeshStandardMaterial({color:number===19?'#777773':'#45494a',roughness:.93,side:THREE.DoubleSide});
   felt.map=new THREE.TextureLoader().load(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href);
   felt.map.colorSpace=THREE.SRGBColorSpace;
   felt.map.wrapS=felt.map.wrapT=THREE.RepeatWrapping;
@@ -1007,7 +1008,19 @@ function steppedFreightRoof(w,m,halfWidth,setback,parapetDepth,number){
   for(const sign of [-1,1]){
     const span=(a,b)=>sign>0?[a,b]:[-b,-a];
     const side=span(10.55,halfWidth-.30);
-    w.box(felt,...side,8.32,8.46,-10.54,-.24-setback);
+    if(number===19){
+      // Drain the low wings away from the raised portal. Fit the
+      // falls and the abutment flashing between the existing walls.
+      const start=-.26-setback,end=-10.47;
+      const deck=[[10.55,8.94],[10.79,8.94],[10.98,8.72],[halfWidth-.78,8.46],
+        [halfWidth-.56,8.46],[halfWidth-.34,8.69]];
+      const pt=([x,h],d)=>w.point(sign*x,h,d);
+      for(let i=1;i<deck.length;i++){
+        const a=deck[i-1],b=deck[i];
+        w.batch.quad(i===3?felt:m.reveal,pt(a,start),pt(b,start),pt(b,end),pt(a,end));
+        w.batch.quad(m.granite,pt(a,end),pt(b,end),pt([b[0],8.32],end),pt([a[0],8.32],end));
+      }
+    }else w.box(felt,...side,8.32,8.46,-10.54,-.24-setback);
     w.box(m.reveal,...side,8.46,8.63,-10.54,-10.32);
     w.box(m.trim,...side,8.63,8.74,-10.56,-10.26);
     if(number!==9)w.box(m.trim,...span(10.34,10.59),landing,landing+.11,-10.4,-4.63);
@@ -1057,9 +1070,20 @@ function pierNinePlinth(batch,w,m,plaster,a,b){
     [m.reveal,plaster,plaster,m.trim,m.reveal,plaster,m.reveal,m.trim,m.trim,m.trim,plaster]);
 }
 
-// Rivera's west elevation puts the tops of the wings nearly level
-// with the clear arch. Carry the higher parapet and recessed frieze
-// back around the parking side. Dimensions estimated from the portal.
+// Estimate the parapet from the arch and tall windows in Rivera's
+// west elevation. A broad stone band caps the recessed frieze and
+// returns along the parking apron. The coping falls toward the roof.
+function pier19Eave(batch,w,m,plaster,a,b){
+  corniceMoulding(batch,w,[[a,0],[b,0]],
+    [[7.55,-.04],[7.55,.085],[7.64,.115],[7.70,.055],[7.70,.012],
+      [8.31,.012],[8.35,.18],[8.47,.39],[8.51,.45],[8.58,.45],
+      [8.63,.37],[9.23,.37],[9.27,.29],[9.41,.29],[9.44,.41],
+      [9.53,.41],[9.47,-.49],[9.34,-.49],[9.34,-.39],[8.43,-.39],[8.43,-.04]],
+    [m.reveal,m.cast,m.cast,m.reveal,plaster,m.reveal,m.cast,m.reveal,m.cast,
+      m.granite,m.limestone,m.cast,m.limestone,m.reveal,m.trim,m.limestone,
+      m.cast,m.reveal,m.granite,m.cast,plaster]);
+}
+
 function freightEave(batch,w,m,plaster,a,b){
   corniceMoulding(batch,w,[[a,0],[b,0]],
     [[7.55,-.03],[7.55,.10],[7.63,.14],[7.70,.14],[7.70,.05],
@@ -1221,6 +1245,15 @@ function pierNineReturn(batch,wall,front,m,glass,iron,side,halfWidth,setback){
 // Low continuous rendered dado below the recessed sashes, mitred around
 // the parking apron. Only the central arch has a stepped stone pedestal.
 function freightBase(batch,w,m,plaster,a,b){
+  if(m.limestone){
+    // The stone base has two setbacks. Stop at the door jambs but
+    // return the sloping upper bed beneath both windows.
+    corniceMoulding(batch,w,[[a,0],[b,0]],
+      [[.045,-.025],[.045,.13],[.26,.13],[.33,.105],[1.03,.105],
+        [1.10,.065],[1.43,.065],[1.51,.12],[1.55,.12],[1.55,-.025]],
+      [m.reveal,m.cast,m.cast,m.granite,m.limestone,m.cast,m.limestone,m.trim,m.cast,plaster]);
+    return;
+  }
   corniceMoulding(batch,w,[[a,0],[b,0]],
     [[.045,-.02],[.045,.11],[.30,.11],[.36,.065],[1.41,.065],[1.48,.10],[1.48,-.02]],
     [m.reveal,m.granite??plaster,m.trim,m.granite??plaster,m.trim,m.trim,plaster]);
@@ -1354,7 +1387,10 @@ function exposedFreightBay(batch,w,m,glass,iron,north){
       shader.fragmentShader='varying vec2 returnPos;\n'+shader.fragmentShader.replace(
         '#include <opaque_fragment>',`
           float u=returnPos.x,h=returnPos.y;
-          float eave=smoothstep(6.66,7.61,h)*(1.-smoothstep(8.06,8.60,h));
+          float eave=smoothstep(7.04,7.43,h)*(1.-smoothstep(8.30,8.57,h));
+          float panel=smoothstep(4.13,4.27,u)*(1.-smoothstep(8.41,8.52,u))
+            *smoothstep(2.02,2.16,h)*(1.-smoothstep(7.47,7.56,h));
+          outgoingLight*=1.-panel*(.12+.25*smoothstep(6.83,7.55,h));
           float jamb=smoothstep(1.88,2.04,u)*(1.-smoothstep(4.04,4.36,u));
           float header=smoothstep(5.68,5.98,h)*(1.-smoothstep(5.98,6.08,h));
           float apron=smoothstep(1.48,1.94,h);
@@ -1366,13 +1402,28 @@ function exposedFreightBay(batch,w,m,glass,iron,north){
   // Rays through either bank see daylight through the other.
   const cols=north?4:5,recess=north ? .41 : .43;
   w.box(plaster,0,a-.10,.05,8.63,-.49,0);
-  w.box(plaster,b+.10,len,.05,8.63,-.49,0);
+  if(north)w.box(plaster,b+.10,len,.05,8.63,-.49,0);
+  else {
+    // Recess the broad rendered panel into the parking return. Keep
+    // the solid wall behind it and carry the corner courses to the
+    // junction with the lower shed. Depth estimated from the jamb.
+    const l=b+.10,r=len-1.26;
+    w.box(plaster,l,r,.05,8.63,-.49,-.15);
+    w.box(plaster,l,r,.05,2.02,-.15,0);
+    w.box(plaster,l,r,7.55,8.63,-.15,0);
+    w.box(plaster,r,len,.05,8.63,-.49,0);
+    for(const x of [l,r-.24])w.box(plaster,x,x+.24,2.02,7.55,-.15,0);
+    rusticatedPier(batch,w,m,r,len,2.02,7.55,9,.17);
+    corniceMoulding(batch,w,[[l+.24,2.02],[r-.24,2.02]],
+      [[0,-.16],[0,.04],[.065,.04],[.14,-.16]],[m.cast,m.granite,m.trim,m.reveal]);
+  }
   w.box(plaster,a-.10,b+.10,.05,head+.09,-.49,-recess);
   w.box(plaster,a-.10,b+.10,head+.09,8.63,-.49,0);
   freightSash(batch,w,m,glass,iron,iron,(a+b)/2,b-a,sill,head,true,recess,cols);
   glass.addDaylightOpening(w,a+.06,b-.06,2.34,head-.06,cols,6,.052-recess);
   const turn=mitredWing(w,north?len:0,north?1:-1);
-  freightEave(batch,turn,m,plaster,0,len);
+  if(north)freightEave(batch,turn,m,plaster,0,len);
+  else pier19Eave(batch,turn,m,plaster,0,len);
   if(north)rusticatedPier(batch,w,m,...interval(-.157,1.24),1.48,7.55,9,.18);
   else rusticatedPier(batch,w,m,-.157,1.26,2.02,7.55,9,.17);
   freightBase(batch,turn,m,plaster,0,a-.10);
@@ -1427,11 +1478,14 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     // A warmer stone base and cool outer rings read separately from
     // the cast wall at the far curb. Reuse the skewed aggregate mapping.
     m.granite=m.cast.clone();
-    m.stucco.color.set('#c1c6d0');
+    m.stucco.color.set('#c9c7c2');
+    m.limestone=m.trim.clone();
+    m.limestone.color.set('#cbc3b1');
+    m.limestone.emissiveIntensity=.068;
     m.granite.color.set('#a5a49f');
     m.granite.emissiveIntensity=.048;
-    m.cast.color.set('#a1a7b5');
-    m.trim.color.set('#e1e4ea');
+    m.cast.color.set('#aca99f');
+    m.trim.color.set('#dadbd8');
     m.trim.emissiveIntensity=.105;
   }
   const iron=solid(number===19 ? '#292c2e' : '#3c4647',.38),bronze=solid('#463f36');
@@ -1499,6 +1553,7 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     wingFace.box(m.stucco,...interval(previous,halfWidth),.045,8.63,-backing,0);
     const wing=steppedRoof ? mitredWing(wingFace,side*halfWidth,side) : w;
     if(number===9)pierNineEave(batch,wing,m,m.stucco,...interval(10.55,halfWidth));
+    else if(number===19)pier19Eave(batch,wing,m,m.stucco,...interval(10.55,halfWidth));
     else if(steppedRoof)freightEave(batch,wing,m,m.stucco,...interval(10.55,halfWidth));
     else for(const [lo,hi,d] of [[7.64,7.83,.25],[7.83,8.12,.36],[8.55,8.77,.23]])
       wingFace.box(m.trim,...interval(10.5,halfWidth+.15),lo,hi,-.14,d);
@@ -1568,10 +1623,15 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     if(number===9)pierNineReturn(batch,wall,wingFace,m,glass,iron,side,halfWidth,setback);
     else if(exposedEnd)exposedFreightBay(batch,returnWall,m,glass,iron,side<0);
     else{
+      // Turn the higher north parapet above the freight connector.
+      if(number===19){
+        const flank=wall(back,start);
+        pier19Eave(batch,mitredWing(flank,flank.length,1),m,m.cast,0,flank.length);
+      }
       // Close the short step back to the adjoining connector at Pier 19.
       const startDepth=-setback;
       returnWall.box(m.stucco,startDepth,returnWall.length,.04,8.64,-.1,.12);
-      returnWall.box(m.trim,startDepth,returnWall.length,7.83,8.12,-.27,.27);
+      if(number!==19)returnWall.box(m.trim,startDepth,returnWall.length,7.83,8.12,-.27,.27);
     }
     if (rollerDoor) {
       const x = side*(r-.025);

@@ -22,6 +22,7 @@ const wingSetback=.54;
 const faceAt=u=>face-(u-center)*.004;
 export const pier19NorthCorner=[center-halfWidth,faceAt(center-halfWidth)];
 const curb=u=>1.22-(u+669.25)*.016;
+const atLot=(u,p,q)=>[u,p[1]+(u-p[0])*(q[1]-p[1])/(q[0]-p[0])];
 const west=u=>-36.31-(u+698.91)*.0275;
 const westStart=-564,westPath=[[westStart,west(westStart)],[-698.91,-36.31],[-739.01,-35.09],[north,west(north)]];
 const landSide=[...westPath.map(([u,v])=>[u,v-1.94]),...westPath.toReversed().map(([u,v])=>[u,v+1.94])];
@@ -173,11 +174,13 @@ function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
       [a,faceAt(a)+wingSetback+.48]],top);
   }
   const arch=[center-3.1,center+3.1],parking=[-720.3,-714];
-  // Run the Pier 17 gutter through both drives. Blend to the existing
-  // 15 cm lane offset at the two boundaries, keeping the white line fixed.
+  // Flare the Pier 17 gutter into a sloped concrete pan. Return to
+  // the 15 cm lane offset at both joins, keeping the white line fixed.
   const section=quayCurbSection(concrete,m,paving);
+  section.splice(-1,1,[.205,-.087,m.joint],[.545,-.076,concrete],
+    [.58,-.081,paving.face],[.59,-.086,m.joint]);
   const pan=section.at(-1)[0],laneHeight=-.077;
-  function profile(u,lowered=false){
+  function profile(u,lowered=0){
     const width=u===north || u===south ? .15 : pan;
     const point=(d,y)=>{
       const [x,z]=xy([u,curb(u)-d]);
@@ -186,16 +189,16 @@ function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
     // The first vertex meets the walk exactly at the grade break. At
     // the toe only the shallow drainage channel remains above asphalt.
     const ring=section.map(([d,h],i)=>{
-      if(!i)return point(0,lowered ? street : top);
+      if(!i)return point(0,THREE.MathUtils.lerp(top,street,lowered));
       const offset=d<=.115 ? d : .115+(d-.115)*(width-.115)/(pan-.115);
-      return point(offset,lowered ? street+.004*offset/pan : h);
+      return point(offset,THREE.MathUtils.lerp(h,street+.004*offset/pan,lowered));
     });
     return {u,width,ring};
   }
   function connect(a,b,drive=false){
     for(let i=1;i<section.length;i++){
       const material=drive && i<=3 ? crossing : section[i][2];
-      (i<=3 ? ground : batch).quad(material,a.ring[i-1],a.ring[i],b.ring[i],b.ring[i-1]);
+      ground.quad(material,a.ring[i-1],a.ring[i],b.ring[i],b.ring[i-1]);
     }
     if(drive){
       // Close the lip down to the carriageway. Continue the gutter
@@ -209,6 +212,12 @@ function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
     const [p,q]=[a.ring.at(-1),b.ring.at(-1)];
     batch.quad(m.joint,p,q,[q[0],laneHeight,q[2]],[p[0],laneHeight,p[2]]);
     fill(green,lane,laneHeight);
+    // Close the exposed ends of the cycle strip at both drives.
+    for(const [u,i,j] of [[a.u,0,3],[b.u,1,2]]){
+      if(u===north || u===south)continue;
+      const edge=wall(xy(lane[i]),xy(lane[j]));
+      edge.panel(m.joint,0,edge.length,street,laneHeight);
+    }
     strip(m.trim,lane[2],lane[3],.095,laneHeight+.004);
   }
   function raised(a,b){
@@ -220,14 +229,25 @@ function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
   }
   function ramp([left,right]){
     const a=left+flare,b=right-flare;
-    const start=profile(a,true),end=profile(b,true);
-    connect(profile(left),start,true);
-    connect(start,end,true);
-    connect(end,profile(right),true);
+    connect(profile(a,1),profile(b,1),true);
     fill(crossing,[foot(a),foot(b),back(b),back(a)],slope);
     for(const [u,outer] of [[a,left],[b,right]]){
-      fill(paving.walk,[foot(u),foot(outer),back(u)],(x,z)=>
-        slope(x,z)+(top-street)*(pierCoordinates(x,z)[0]-u)/(outer-u));
+      // Roll the curb down at the mouth of each driveway. Fan the
+      // grade triangles to one fixed point on the level sidewalk.
+      const pivot=xy(back(u));
+      let prev=profile(outer);
+      for(let i=1;i<=6;i++){
+        const next=profile(THREE.MathUtils.lerp(outer,u,i/6),THREE.MathUtils.smoothstep(i,0,6));
+        connect(prev,next,true);
+        const edge=prev.u,span=next.u-edge;
+        const y0=prev.ring[0][1],y1=next.ring[0][1];
+        const dz=(top-y0-(y1-y0)*(u-edge)/span)/run;
+        ground.floor(paving.walk,[xy(foot(edge)),xy(foot(next.u)),pivot],(x,z)=>{
+          const [s,v]=pierCoordinates(x,z);
+          return y0+(y1-y0)*(s-edge)/span+dz*(v-curb(s));
+        });
+        prev=next;
+      }
     }
     return [foot(left),back(a),back(b),foot(right)];
   }
@@ -251,7 +271,6 @@ function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
   // edge. Keep the public walk flush through both concrete pours.
   const [start,a,b,finish]=ramp(parking);
   const [corner19,knee,corner17]=lot;
-  const atLot=(u,p,q)=>[u,p[1]+(u-p[0])*(q[1]-p[1])/(q[0]-p[0])];
   const first=atLot(-721.2,corner19,knee),last=atLot(-713.1,knee,corner17);
   fill(paving.walk,[far,exit,start,a,first,corner19,right,flareRight],top);
   fill(crossing,[a,b,last,knee,first],top);
@@ -352,7 +371,31 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
     return mat;
   };
   const lotAsphalt=surface(new URL('./textures/herb-caen-asphalt.webp',import.meta.url),.18,'#d6d4d1');
-  fill(lotAsphalt,lot,.052);
+  // A light loading apron turns the corner to the side door before
+  // narrowing into the south wharf. Cut its two graded strips out of
+  // the lot so the asphalt and concrete share a single edge.
+  const [westLot,knee,corner,heel,quayStart,quayEnd]=lot;
+  const pad=promenadePaving(concrete,wall(xy(corner),xy(heel))).walk;
+  pad.color.set('#ccc9c1');
+  const channel=concrete.clone();
+  channel.color.set('#979899');
+  const apronEdge=[atLot(-721.20,corner,knee),[-721.26,16.84],[-721.02,19.45],
+    [-720.46,20.64],atLot(-719.58,heel,quayStart)];
+  const outer=[atLot(-720.91,corner,knee),[-720.97,16.84],[-720.74,19.37],
+    [-720.22,20.46],atLot(-719.16,heel,quayStart)];
+  fill(pad,[corner,...apronEdge,heel],.055);
+  const point=([u,v],h)=>{
+    const [x,z]=xy([u,v]);
+    return [x,h,z];
+  };
+  const channelPoint=j=>point(apronEdge[j].map((v,k)=>(v+outer[j][k])*.5),
+    j===0 || j===outer.length-1 ? .0535 : .032);
+  for(let i=1;i<outer.length;i++){
+    const a=channelPoint(i-1),b=channelPoint(i);
+    ground.quad(channel,point(apronEdge[i-1],.055),point(apronEdge[i],.055),b,a);
+    ground.quad(m.frame,a,b,point(outer[i],.052),point(outer[i-1],.052));
+  }
+  fill(lotAsphalt,[westLot,knee,...outer,quayStart,quayEnd],.052);
   const quay=wall(xy([-716.58,23.50]),xy([-669.55,22.82]));
   pierGuardrail(quay,m.iron);
   for(let s=2.1;s<quay.length-2;s+=2.68){
