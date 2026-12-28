@@ -2,9 +2,11 @@
 // Lombard crossing 1409301636 / 1409301638 / 196831117 and the inland walk.
 // Island outlines, curb profiles and lane widths estimated from Esri World
 // Imagery. Keep the streetcar on the same alignment as the moving car.
+import {Vector4} from 'three';
 import {pierPoint as xy,pierCoordinates} from './PierOne.js';
 import {surveyedTracks} from './ChestnutStreetcar.js';
 import {palmMedianPaving} from './WaterfrontPalms.js';
+import {promenadeAsphalt,promenadePaving} from './PromenadePaving.js';
 import {beam} from './WaterfrontFixtures.js';
 
 const south=-908,north=-1055.4,road=-.09,walk=.055;
@@ -61,12 +63,40 @@ function sidewalk(batch,ground,fill,edge,side,center,material,lip,inside){
 export function buildCruiseStreet(batch,ground,fill,w,solid,curb,inside,palms,{roads,paving,concrete,lowerConcrete,grass}){
   const paint=solid('#e2dfcd'),lip=solid('#b7b1a4'),gutter=solid('#938f87');
   const iron=solid('#555a58'),steel=solid('#bcbab2',.35),yellow=solid('#d5a651');
-  const cycle=solid('#789782');
+  // Blend the aggregate into the adjoining road pours in the same
+  // world coordinates. Keep the green lane continuous past Lombard.
+  const street=roads.clone(),cycle=solid('#789782');
+  const aggregate=promenadeAsphalt(roads).street.map;
+  const [x,z]=xy([north,0]),[a,b]=xy([north+1,0]);
+  street.onBeforeCompile=shader=>{
+    shader.uniforms.stone={value:aggregate};
+    shader.uniforms.streetAxis={value:new Vector4(x,z,a-x,b-z)};
+    shader.vertexShader='uniform vec4 streetAxis; varying vec3 roadUV;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`
+        #include <begin_vertex>
+        roadUV=vec3(uv*.17,dot(position.xz-streetAxis.xy,streetAxis.zw));
+      `);
+    shader.fragmentShader='uniform sampler2D stone; varying vec3 roadUV;\n'+shader.fragmentShader.replace(
+      '#include <map_fragment>',`
+        #include <map_fragment>
+        float t=smoothstep(0.,18.,min(roadUV.z,${south-north}-roadUV.z));
+        diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(stone,roadUV.xy).rgb*vec3(.61,.62,.65),.62*t);
+      `);
+  };
+  const inlandWalk=promenadePaving(concrete,w(west[0],west[1]));
+  inlandWalk.walk.color.set('#e9e6de');
   const median=palmMedianPaving(paving,palms,{left:north,right:south,near:-24,far:0});
-  const stripe=(mat,a,b,width,y=-.067)=>batch.strip(mat,[xy(a),xy(b)],width,y);
+  // Paint follows each pour. Depth bias keeps it legible from the
+  // far sidewalk without floating a strip above the road surface.
+  for(const mat of [paint,yellow]){
+    mat.polygonOffset=true;
+    mat.polygonOffsetFactor=-1;
+    mat.polygonOffsetUnits=-2;
+  }
+  const stripe=(mat,a,b,width,y=road)=>batch.strip(mat,[xy(a),xy(b)],width,y);
   const apron=west.map(([u,v])=>[u,v-(u===south?3.8:3.5)]);
   const front=sidewalk(batch,ground,fill,curb,1,-1047.88,lowerConcrete,lip,inside);
-  sidewalk(batch,ground,fill,west,-1,-1040.97,concrete,lip,apron.toReversed());
+  sidewalk(batch,ground,fill,west,-1,-1040.97,inlandWalk.walk,inlandWalk.cap,apron.toReversed());
 
   // The cut in the terrain extends behind the inland sidewalk. Return
   // the verge to the cut edge, closing the daylight gap over the bay.
@@ -106,7 +136,7 @@ export function buildCruiseStreet(batch,ground,fill,w,solid,curb,inside,palms,{r
   const laneEdge=([u,v],width)=>[u,v-width];
   const width=([u])=>u===north?1.72:1.87;
   const joints=[[south,5.55],...front.slice(1,-1),[north,.79]];
-  fill([...joints,...west.toReversed()],road,roads);
+  fill([...joints,...west.toReversed()],road,street);
   for(let i=1;i<joints.length;i++){
     const a=joints[i-1],b=joints[i];
     const start=laneEdge(a,width(a)),end=laneEdge(b,width(b));
@@ -118,7 +148,12 @@ export function buildCruiseStreet(batch,ground,fill,w,solid,curb,inside,palms,{r
       return road+.013*depth/.18;
     };
     fill([left,right,b,a],invert,gutter);
-    if(i<joints.length-3)stripe(paint,laneEdge(start,.06),laneEdge(end,.06),.11);
+    // Roll down from the painted shoulder to the traffic lane, with
+    // no exposed vertical edge across the pedestrian landing.
+    const toe=point=>laneEdge(point,.34);
+    const surface=point=>vertex(point,-.077),base=point=>vertex(toe(point),road);
+    ground.quad(street,surface(start),surface(end),base(end),base(start));
+    if(i<joints.length-3)stripe(paint,laneEdge(start,-.06),laneEdge(end,-.06),.11,-.077);
   }
 
   // Split the old continuous median around the turning channel. The rails
@@ -142,12 +177,46 @@ export function buildCruiseStreet(batch,ground,fill,w,solid,curb,inside,palms,{r
       beam(batch,iron,f.point(0,5.78,0),f.point(f.length,5.78,0),.019);
     }
   }
-  function island(ring){
+  // Round the ends back inside the surveyed outlines. Keep the two
+  // block joints square so the noses meet the adjoining pours.
+  function island(corners){
+    const ring=[];
+    for(const [i,p] of corners.entries()){
+      const before=corners.at(i-1),after=corners[(i+1)%corners.length];
+      if(p[0]===north || p[0]===south){
+        ring.push(p);
+        continue;
+      }
+      const tangent=q=>{
+        const d=Math.hypot(q[0]-p[0],q[1]-p[1]);
+        return p.map((x,k)=>x+(q[k]-x)*Math.min(.37,1.12/d));
+      };
+      const a=tangent(before),b=tangent(after);
+      for(let j=0;j<=5;j++){
+        const t=j/5;
+        ring.push(p.map((x,k)=>(1-t)**2*a[k]+2*t*(1-t)*x+t*t*b[k]));
+      }
+    }
     fill(ring,.043,median);
-    ring.forEach((p,i)=>{
-      const f=w(p,ring[(i+1)%ring.length]);
-      f.box(lip,0,f.length,road,.055,-.075,.075);
+    // One mitered bevel around each refuge, with no projecting
+    // square end caps across the crossing or into the tracks.
+    const normals=ring.map(([x,y],i)=>{
+      const [u,v]=ring[(i+1)%ring.length],len=Math.hypot(u-x,v-y);
+      return [(v-y)/len,(x-u)/len];
     });
+    const sections=ring.map(([x,y],i)=>{
+      const [u,v]=normals.at(i-1),[a,b]=normals[i],k=1+u*a+v*b;
+      return [[-.074,road],[-.074,.024],[-.049,.051],[.049,.051],[.074,.024],[.074,road]].map(([d,h])=>
+        vertex([x+d*(a+u)/k,y+d*(b+v)/k],h));
+    });
+    for(const [i,a] of sections.entries()){
+      const b=sections[(i+1)%sections.length];
+      for(let j=1;j<a.length;j++){
+        const quad=[a[j-1],b[j-1],b[j],a[j]];
+        if(j===1||j===5)batch.quad(gutter,...quad);
+        else ground.quad(lip,...quad);
+      }
+    }
   }
   island([[south,-14.84],[-979,-14.28],[-982,-14.8],[-983.4,-16.24],[-982,-17.14],[south,-17.46]]);
   island([[south,-7.86],[-929,-7.7],[-934,-7.25],[-932,-6.63],[-920,-5.23],[south,-5.2]]);
@@ -191,7 +260,8 @@ export function buildCruiseStreet(batch,ground,fill,w,solid,curb,inside,palms,{r
   for(const [start,count,step] of [[1,7,1.15],[-11.46,6,1.09],[-20.62,11,1.19]]){
     for(let i=0;i<count;i++){
       const v=start-i*step,u=crossing(v);
-      stripe(paint,[u-1.89,v-.37],[u+1.89,v+.37],.55,-.064);
+      const level=start===1 && i<2 ? -.077 : start===-11.46 ? -.08 : road;
+      stripe(paint,[u-1.89,v-.37],[u+1.89,v+.37],.55,level);
     }
   }
 }

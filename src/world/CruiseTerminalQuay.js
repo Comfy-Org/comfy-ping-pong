@@ -187,8 +187,12 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows)
   // In the dock photograph the full-height corner changes to a long
   // inset ribbon above the doors. The fixed gallery masks the lower
   // panes further north. The sill depth and girder spacing are estimates.
-  const liner=solid('#1b3040'),spandrel=solid('#637d87',.42);
-  spandrel.emissive.set('#354853');
+  const liner=solid('#1b3040');
+  // The berth photo shows silver siding nearly to the head of the
+  // transfer stair. The darker window band sits behind a folded sill.
+  const spandrel=passengerMetal(solid,5.91,8.25,true);
+  spandrel.emissiveMap=spandrel.map;
+  spandrel.emissive.set('#87909a');
   const eaves={berth:[],north:[],end};
   function hallReturn(w,side){
     const length=w.length, inset=.56;
@@ -199,22 +203,32 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows)
     w.box(shade,0,length,13.68,top,-2.24,0);
     w.box(dark,0,length,13.42,13.68,-1.65,-.48);
     w.box(metal,0,length,13.39,13.44,-.61,-.36);
-    // Continue the opaque sill on the glass module, returning it into
-    // the narrow reveal rather than running glass behind the cladding.
-    w.box(spandrel,0,length,6.43,8.08,-.97,-.17);
-    w.box(metal,0,length,6.43,6.54,-.41,-.11);
-    w.box(shade,0,length,8.08,8.19,-1.14,.04);
-    w.box(trim,0,length,8.19,8.25,-.69,.06);
+    // Fold the deep fascia back to the glazing shoe. Cut the shared
+    // corner on the bisector so the reveal keeps its depth on the turn.
+    const profile=[[5.91,-.36],[5.91,.04],[6.14,.12],[7.94,.12],
+      [8.07,.06],[8.15,.06],[8.22,-.47],[8.25,-.47],[8.25,-1.14]];
+    const finishes=[dark,metal,spandrel,trim,metal,shade,trim,dark];
+    const point=(last,[y,d])=>{
+      const u=last ? length+(side?d:0) : (side?0:-d);
+      return w.point(u,y,d);
+    };
+    for(let i=0;i<finishes.length;i++){
+      const a=profile[i],b=profile[i+1];
+      batch.quad(finishes[i],point(false,a),point(true,a),point(true,b),point(false,b));
+    }
     if(side){
       // Close the step behind the last full-height fin at the plaza.
-      w.box(dark,0,.12,6.43,13.76,-1.91,.01);
+      w.box(dark,0,.12,5.91,13.76,-1.91,.11);
       w.box(trim,0,.075,6.43,13.68,-.11,.04);
     }
     const count=Math.ceil(recess.length/1.71);
     recess.panel(liner,0,recess.length,8.25,13.68,-1.56);
     for(let i=0;i<=count;i++){
       const u=i*recess.length/count;
-      recess.panel(dark,u-.022,u+.022,6.54,8.08,.396);
+      if(i>0 && i<count && i%3===0){
+        const station=side?u:u+inset;
+        w.panel(shade,station-.023,station+.023,6.14,7.94,.125);
+      }
       if(i%3===0){
         recess.box(shade,u-.083,u+.083,8.25,13.58,-1.56,-.13);
         recess.box(metal,u-.095,u+.095,8.25,13.58,-.14,-.09);
@@ -236,7 +250,7 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows)
   // Four shutters precede the transfer stair in the berth photograph.
   // Keep the first opening on the lower quay behind the public fence.
   // The two sides of the stair have different estimated bay spacing.
-  const cladding=passengerMetal(solid,apron,6.43);
+  const cladding=passengerMetal(solid,apron,6.43,true);
   cladding.emissive.set('#838a94');
   cladding.emissiveMap=cladding.map;
   // The hard shadow underneath the boarding gallery and the softer
@@ -269,9 +283,10 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows)
     const head=5.79, skin=face==='north' ? cladding : dockWall;
     w.box(skin,0,w.length,5.06,head,-.36,0);
     w.box(dark,0,w.length,head,5.91,-.36,.21);
-    w.box(shade,0,w.length,5.91,6.43,-.36,.18);
-    w.box(metal,0,w.length,6.31,6.40,.17,.26);
-    if(face!=='corner')hallReturn(w,face==='berth');
+    if(face==='corner'){
+      w.box(shade,0,w.length,5.91,6.43,-.36,.18);
+      w.box(metal,0,w.length,6.31,6.40,.17,.26);
+    }else hallReturn(w,face==='berth');
     for(const [i,center] of centers.entries()){
       const start=i ? (centers[i-1]+center)/2 : 0;
       const end=i+1<centers.length ? (center+centers[i+1])/2 : w.length;
@@ -352,7 +367,7 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows)
   skin.color.set('#f1f5f6');
   skin.emissive.set('#828c98');
   function galleryFront(){
-    const bay=gallery.length/38,sill=floor+1.24,head=cap-.34;
+    const bay=gallery.length/38,sill=floor+1.42,head=cap-.28;
     gallery.box(skin,0,gallery.length,floor,sill-.09,-.32,0);
     gallery.box(trim,0,gallery.length,sill-.09,sill,-.35,.09);
     gallery.box(skin,0,gallery.length,head,cap,-.42,.04);
@@ -380,12 +395,28 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows)
     }
   }
   galleryFront();
-  // Recess the closed gallery against the hall. The face ends at
-  // the lattice, with its taller glass returning down to the sill.
-  flatRoof(38.92,41.96,start-.28,end,cap);
+  // The gallery has its own shallow shed roof. Carry the high edge
+  // into the recessed glass and return the projecting nose around
+  // both ends, clear of the open lattice over the loading court.
+  const hood=[[38.40,cap+.39],[41.98,cap+.09],
+    [41.98,cap-.08],[41.89,cap-.16],[41.48,cap-.16],[41.48,cap],[38.40,cap]];
+  const layers=[membrane,trim,metal,dark,shade,shade,metal];
+  const roofPoint=([x,h],d)=>frame.point(x,h,-d);
+  const hoodStart=start-.34;
+  for(let i=0;i<hood.length;i++){
+    const a=hood[i],b=hood[(i+1)%hood.length];
+    batch.quad(layers[i],roofPoint(a,hoodStart),roofPoint(a,end),roofPoint(b,end),roofPoint(b,hoodStart));
+  }
+  for(const d of [hoodStart,end]){
+    const face=hood.map(q=>roofPoint(q,d));
+    batch.quad(metal,face[0],face[1],face[5],face[6]);
+    batch.triangle(metal,face[1],face[2],face[5]);
+    batch.quad(shade,face[2],face[3],face[4],face[5]);
+  }
+  box(shade,38.40,38.96,start,end,cap-.2,cap);
   box(shade,41.16,41.48,end-.15,end,7.08,cap);
   box(shade,39.0,41.16,start,end,cap-.20,cap-.14);
-  box(dark,41.46,41.9,start-.18,end,cap-.33,cap-.18);
+  box(dark,41.46,41.89,start-.18,end,cap-.33,cap-.16);
   box(skin,41.46,41.64,start,end,floor-.32,floor-.02);
   // Line the supports up with solid piers, never across a door.
   for(const d of [start,73.5,84,89,99.5,104,115,117.9,131.45]){

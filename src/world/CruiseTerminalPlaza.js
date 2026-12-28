@@ -275,8 +275,8 @@ export function cruiseReflectors(){
   const shore=plan.terminal[15],step=plan.terminal[13],end=plan.terminal[12];
   return [
     uprightReflection(xy(foot),xy(tip),-2.2,.05,'#383e40'),
-    uprightReflection(xy(shore),xy(step),.05,6.4,'#a0a8a7'),
-    uprightReflection(xy(shore),xy(step),6.4,13.96,'#405863'),
+    uprightReflection(xy(shore),xy(step),.05,8.25,'#a0a8a7'),
+    uprightReflection(xy(shore),xy(step),8.25,13.96,'#405863'),
     uprightReflection(xy(step),xy(end),5.8,9.9,'#829da3'),
   ];
 }
@@ -329,7 +329,16 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
   // The berth photograph shows daylight between pile bents below a
   // continuous concrete coping. Keep the entire section inboard of the
   // surveyed edge, including the wide pile heads. Pitch and depth estimated.
-  const under=solid('#121a1c'),pile=solid('#393e38'),cap=solid('#b8b4a7');
+  const under=solid('#121a1c'),pile=solid('#515854');
+  const cap=concrete.clone(),haunch=solid('#88867b');
+  cap.map=new THREE.TextureLoader().load(new URL('./textures/transit-concrete.webp',import.meta.url).href);
+  cap.map.colorSpace=THREE.SRGBColorSpace;
+  cap.map.wrapS=cap.map.wrapT=THREE.RepeatWrapping;
+  cap.map.repeat.set(.22,.42);
+  cap.map.anisotropy=4;
+  cap.userData={wallTiling:true,wallBasis:[edge.tx,edge.tz]};
+  cap.color.set('#d5d2c3');
+  cap.emissive.set('#44433e');
   const count=Math.round((end-start)/4.5),pitch=(end-start)/count;
   // The bay plane lies at -2.2 m. Shade the water under the deck
   // without projecting the shadow past the edge of the wharf.
@@ -337,20 +346,30 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
     corner(edge.length,3.72),corner(0,3.72)],-2.17);
   edge.panel(under,0,edge.length,-2.45,-.46,-3.7);
   edge.box(under,0,edge.length,-.61,-.22,-3.74,-.53);
-  edge.panel(iron,0,edge.length,-.63,grade,-.055);
+  edge.panel(iron,0,edge.length,-.65,grade,-.19);
   for(const [lo,hi] of [[0,start],[start,end],[end,edge.length]]){
     const bays=Math.round((hi-lo)/pitch),span=(hi-lo)/bays;
     for(let i=0;i<bays;i++){
       const a=lo+i*span,u=a+span/2;
       // The face of the cap must sit outside the dark joint backing.
       const l=a+.018,r=a+span-.018;
-      edge.panel(cap,l,r,-.63,grade,-.008);
-      edge.box(cap,l,r,-.63,-.58,-.56,-.008);
-      edge.box(pile,l,r,-.83,-.63,-.56,-.12);
-      edge.box(pile,u-.65,u+.65,-1.04,-.61,-3.68,-.16);
+      edge.panel(cap,l,r,-.54,grade,-.008);
+      batch.quad(haunch,edge.point(l,-.54,-.008),edge.point(r,-.54,-.008),
+        edge.point(r,-.65,-.12),edge.point(l,-.65,-.12));
+      edge.box(pile,l,r,-.76,-.65,-.56,-.12);
+      // Flare the bent into the beam instead of leaving a square
+      // block over each pile. The wet toe stays below the water line.
+      const head=(y,half,face)=>[edge.point(u-half,y,face),edge.point(u+half,y,face),
+        edge.point(u+half,y,-3.68),edge.point(u-half,y,-3.68)];
+      const upper=head(-.61,.96,-.09),lower=head(-1.08,.46,-.23);
+      for(let j=0;j<4;j++){
+        const k=(j+1)%4;
+        batch.quad(j===0?haunch:pile,upper[j],upper[k],lower[k],lower[j]);
+      }
+      batch.quad(under,...lower);
       edge.box(under,u-.34,u+.34,-2.43,-.85,-3.46,-2.82);
       const [x,,z]=edge.point(u,0,-.67);
-      turned(batch,pile,x,z,[[-2.45,.34],[-1.14,.34],[-.86,.49]],8);
+      turned(batch,pile,x,z,[[-2.46,.35],[-1.87,.35],[-1.2,.34],[-1.04,.42]],10);
     }
   }
   edge.box(cap,start,end,-.04,.12,-.56,0);
