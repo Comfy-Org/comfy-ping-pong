@@ -58,43 +58,103 @@ function upperStoreys(glass, wall, fields) {
   }
 }
 
-// Dark transoms over the display windows. The entrance occupies the
-// third bay from the corner, below a cantilevered box canopy.
+// Carry the folded fascia around both ends. The joints in the underside
+// follow the fascia panels all the way back to the recessed doors.
+function entryCanopy(mass, { band, point }, l, r) {
+  band(l, r, 3.59, 3.69, 2.08, slate, -1.65);
+  band(l + 0.08, r - 0.08, 2.82, 3.59, 2, recess, -1.63);
+  band(l + 0.04, r - 0.04, 2.85, 2.92, 2.05, silver, -0.06);
+  const pitch = (r - l - 0.12) / 6;
+  for (let i = 0; i < 6; i++) {
+    const a = l + 0.06 + i * pitch, b = a + pitch;
+    band(a + 0.012, b - 0.012, 2.95, 3.55, 2.04, cornice, 1.98);
+    for (const z of [-1.52, 0.18]) {
+      band(a + 0.01, b - 0.01, 2.79, 2.83, z + 1.68, paint[5], z);
+      if (i !== 1 && i !== 4) continue;
+      // Dark trim ring and a shallow frosted lens, in the same stone batch.
+      for (const [radius, base, tone] of [[0.14, 2.765, slate], [0.103, 2.757, lintel]]) {
+        const ring = Array.from({ length: 12 }, (_, k) => {
+          const angle = k * Math.PI / 6;
+          return point((a + b) / 2 + radius * Math.sin(angle), z + 0.84 + radius * Math.cos(angle));
+        });
+        mass.block(ring, { base, top: 2.79, tone, edges: false, soffit: true });
+      }
+    }
+  }
+  for (const x of [l + 0.04, r - 0.1]) {
+    for (const z of [0, 1]) band(x, x + 0.06, 2.95, 3.55, z + 0.98, cornice, z);
+  }
+}
+
+function vestibule(mass, glass, { band, point }, l, r) {
+  const inner = face(mass, point(l + 0.52, -1.59), point(r - 0.52, -1.59));
+  const w = inner.length, leaf = w / 4;
+  lights(glass, inner, 0, w, 0.07, 2.48, 4, wilsonSage);
+  lights(glass, inner, 0, w, 2.48, 3.41, 4, bronze);
+  inner.band(0, w, 2.44, 2.58, 0.16, wilsonSage);
+  inner.band(0, w, 2.38, 2.44, 0.17, bronze);
+  for (const x of [leaf, 3 * leaf]) inner.band(x - 0.06, x + 0.06, 0, 2.44, 0.16, bronze);
+  for (const x of [0, 3 * leaf]) inner.band(x, x + leaf, 0.04, 0.14, 0.13, bronze);
+
+  // Twin meeting stiles, individual kick plates and stand-off pulls.
+  for (const side of [-1, 1]) {
+    const mid = w / 2 + side * leaf / 2, pull = w / 2 + side * 0.17;
+    const stile = w / 2 + side * 0.047;
+    inner.band(stile - 0.041, stile + 0.041, 0.06, 2.38, 0.16, bronze);
+    inner.band(mid - leaf / 2 + 0.01, mid + leaf / 2 - 0.01, 0.06, 0.26, 0.15, bronze);
+    inner.panel(mid - 0.45, mid + 0.45, 0.09, 0.23, silver, 0.162);
+    for (const y of [0.84, 1.41]) inner.band(pull - 0.021, pull + 0.021, y, y + 0.04, 0.24, silver, 0.06);
+    inner.band(pull - 0.019, pull + 0.019, 0.76, 1.53, 0.264, silver, 0.226);
+  }
+  band(l + 0.52, r - 0.52, 0, 0.044, 0, slate, -1.81);
+  inner.band(leaf, 3 * leaf, 0.044, 0.06, 0.25, silver, 0.04);
+  for (let i = 0; i < 14; i++) {
+    const z = -1.31 + i * 0.085;
+    band(l + 1.49, r - 1.49, 0.044, 0.054, z + 0.066, tires, z);
+  }
+  for (const x of [l, r - 0.52]) {
+    band(x, x + 0.52, 0, 0.49, 0, cornice, -1.82);
+    band(x, x + 0.52, 0.49, 0.55, 0.025, slate, -1.82);
+    band(x, x + 0.52, 0.55, 3.41, 0, precast, -1.82);
+  }
+  band(l, r, 3.41, 5.12, 0, precast, -1.82);
+  entryCanopy(mass, { band, point }, l, r);
+}
+
+// Keep the corner return deeper than the display glass on both streets.
+// Otherwise the side of one backing wall shows through the other window.
+const corner = 0.91;
 function lobby(mass, glass, f, door) {
   const { length: w, band, point } = f;
   const start = door ? w - 16.64 : 0;
-  const first = door ? start + 5.52 : 0.55;
-  const end = door ? w - 0.55 : w - 0.26;
-  if (door) {
-    const inner = face(mass, point(start + 0.52, -1.59), point(first - 0.52, -1.59));
-    lights(glass, inner, 0, inner.length, 0.07, 2.48, 4, wilsonSage);
-    lights(glass, inner, 0, inner.length, 2.48, 3.41, 4, bronze);
-    inner.band(0, inner.length, 2.44, 2.58, 0.16, wilsonSage);
-    for (const x of [1.12, 2.24, 3.36]) inner.band(x - 0.06, x + 0.06, 0, 2.44, 0.16, bronze);
-    inner.band(1.12, 3.36, 0.04, 0.26, 0.14, bronze);
-    band(first - 0.52, first, 0, 3.41, 0, precast, -1.82);
-    band(start + 0.52, first - 0.52, 0, 0.044, 0, slate, -1.81);
-    band(start, first, 3.41, 5.12, 0, precast, -1.82);
-    band(start, start + 0.52, 0, 3.41, 0, precast, -1.82);
-    band(start + 0.09, first - 0.09, 2.82, 2.91, 1.98, tires, -1.63);
-    band(start + 0.08, first - 0.08, 2.91, 3.59, 2, cornice, -1.63);
-    band(start, first, 3.59, 3.69, 2.08, slate, -1.65);
-  }
+  const first = door ? start + 5.52 : corner - 0.36;
+  const end = door ? w - corner : w - 0.26;
+  if (door) vestibule(mass, glass, f, start, first);
   const count = door ? 2 : 4;
   const pitch = (end - first) / count;
   for (let i = 0; i < count; i++) {
     const a = first + i * pitch, b = a + pitch;
     const display = face(mass, point(a, -0.62), point(b, -0.62));
     band(a + 0.36, b, 0, 0.49, 0, cornice, -1.83);
-    band(a, b, 0.49, 4.86, -0.62, slate, -1.82);
+    band(a + 0.36, b, 0.49, 4.86, -0.62, slate, -1.82);
     lights(glass, display, 0.36, pitch, 0.57, 3.07, 3, wilsonSage, i);
     for (let k = 1; k < 3; k++) {
       const x = a + 0.36 + (pitch - 0.36) * k / 3;
       band(x - 0.041, x + 0.041, 0.59, 3.07, -0.41, wilsonSage, -0.62);
+      if (door) {
+        band(x - 0.035, x + 0.035, 3.29, 4.86, -0.45, bronze, -0.62);
+        f.panel(x - 0.012, x + 0.012, 0.08, 0.49, recess, 0.012);
+      }
+    }
+    if (door) {
+      band(a + 0.36, b, 0, 0.08, 0.012, slate, -0.03);
+      band(a + 0.36, b, 0.59, 0.64, -0.39, silver, -0.62);
+      band(a + 0.36, b, 3.03, 3.07, -0.24, bronze, -0.62);
+      band(a + 0.36, b, 3.29, 3.34, -0.22, silver, -0.62);
     }
     lights(glass, display, 0.36, pitch, 3.29, 4.86, 3, bronze, i + 2);
-    band(a, b, 3.07, 3.29, -0.26, wilsonSage, -0.66);
-    band(a, a + 0.36, 0, 4.86, 0, lintel, -0.69);
+    band(a + 0.36, b, 3.07, 3.29, -0.26, wilsonSage, -0.66);
+    band(a, a + 0.36, 0, 4.86, 0, lintel, -corner);
     band(a + 0.36, b, 0.49, 0.59, 0.045, slate, -0.63);
   }
   if (!door) band(w - 0.26, w, 0, 4.86, 0, precast, -0.67);
@@ -145,7 +205,7 @@ export function monticelloWing(mass, bricks, glass, decks, outline) {
   mass.block(core(0.51), { base: 5.12, top: roof, tone: paint[0], roof: roofs[0], edges: false });
   roofSheets(decks, outline, roof + 0.025, 0);
   // Shared corner pier keeps the two glazing runs clear of one another.
-  mass.block([point(w - 0.55), outline[1], south.point(0.55), point(w - 0.55, -0.55)],
+  mass.block([point(w - corner), outline[1], south.point(0.55), point(w - corner, -0.55)],
     { top: 5.12, tone: precast, edges: false });
   service(mass, glass, avenue, w - 16.64);
   lobby(mass, glass, avenue, true);
