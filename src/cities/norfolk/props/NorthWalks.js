@@ -2,7 +2,8 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 import { northCorners, shopWalk } from './NorthCorners.js';
 import { shopApron } from './NorthLandings.js';
 import { avenueWell, deckLanding, hotelLanding, shopPaving, vergeFlags, visitorLanding } from './NorthPaving.js';
-import { arcadeBand, cumberlandBank, cumberlandWell, garageBank, northGutter, towerApron } from './NorthVerges.js';
+import { arcadeBand, cumberlandBank, cumberlandReturn, cumberlandWell, garageBank, northGutter,
+  towerApron } from './NorthVerges.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Each service crossing needs its own driveway for the gutter cuts.
@@ -20,7 +21,7 @@ export const northCrossings = [
 
 // The downtown slab batch keeps the concrete flush. Only the short
 // runs of kerbstones rise above grade, dropping at every open end.
-export function northWalks(plan, avenues, mass, { clay, trim, drains }) {
+export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) {
   const { downtown, borders, brick, grass, crossingBed, trees, landings, yellow, white } = avenues;
   const paths = new Map(plan.paths.map(p => [p.id, p.pts]));
   const path = id => paths.get(id);
@@ -128,12 +129,25 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains }) {
   const east = road(20601621), e = east.pts;
   const row = [[-151.5, 525.64], e[2], [-93.2, 522.97]];
   apron(east, row, 4.86);
-  curb(east, row, 1);
-  curb(east, [[-137.5, 525], ...row.slice(1)], -1);
+  // Carry a continuous channel past the change of paving on East
+  // Tazewell. Keep the short bank flush where the path hugs the road.
+  curb(east, [[-157.1, 525.89], ...row], 1);
+  const theatre = borders.at(-1);
+  const pinch = [-137.5, 525];
+  banks(mass, borders, [[-157.1, 525.89], pinch], east.width, [-1], false);
+  const flush = borders.at(-1);
+  curb(east, [pinch, ...row.slice(1)], -1);
+  const artsBank = borders.at(-1);
+  for (const bank of [theatre, flush, artsBank]) gutter(bank, { frameInlets: true });
+  const artsStart = downtown.length;
   const arts = path(1492977164);
   pave([[-151.5, 520.62], ...arts.slice(1)]);
+  arcadeBand(clay, trim, downtown.slice(artsStart), theatre);
   // The straight OSM link clips the gutter at the west end.
-  shop([[-151.5, 530.28], [-124, 529.46], path(1217203291)[1]]);
+  const shopLine = [[-151.5, 530.28], [-124, 529.46], path(1217203291)[1]];
+  shop(shopLine);
+  clay.shape([flush.stations[0](0), ...artsBank.stations.map(at => at(0)),
+    ...shopLine.slice().reverse(), [-157, 529.91]]);
   crossingBed.ribbon(row, east.width, false);
 
   // Cumberland. Pick up the brick and concrete at the last garden
@@ -176,7 +190,6 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains }) {
     [wide, [wide.pts[0], wide.pts[1], wide.pts[2], [35.2, 607.14]]],
   ]);
   curb(narrow, [[148.91, 566.56], [137.53, 570.46]], -1);
-  curb(deck, [[279.92, 547.46], ...d.slice(1, 11), [156.65, 563.98]], -1);
   pave([...path(1493526845).slice(0, 3), [25.71, 595.94]]);
   const garage = path(392769170);
   const garageStart = downtown.length;
@@ -184,7 +197,9 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains }) {
     [139.37, 558.67], path(1216906646)[1]]);
   const garageWalk = downtown[garageStart + 1];
   vergeFlags(trim, garageWalk, garageCurb);
-  pave([...path(1216906648), path(1216906649)[1], ...path(1216906650).slice(1)]);
+  pave([...path(1216906648), path(1216906649)[1], path(1216906650)[1]]);
+  cumberlandReturn({ borders, grass, clay, gutter, crossingBed, landings }, mass,
+    deck, road(722606834), road(northDrives.get(1493526850)), path(1493526850), downtown.at(-1));
   // The roof follows the City Hall diagonal. Continue the same brick
   // bond to the display cases and square off the walk under both lifts.
   const south = plan.buildings.find(b => b.id === 407402143).ring;
@@ -215,10 +230,6 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains }) {
   // Widen the mouths behind the two marked crossings. Keep their
   // bars and warning panels on the original mapped sidewalk axes.
   crossingBed.shape([[143.42, 552.32], [150.91, 548.47], [150.19, 553.28], [146.68, 554.58]]);
-  // Keep the garage cut behind the sill. The previous diagonal
-  // clipped the western end of the warning panel at Cumberland.
-  crossingBed.shape([[257.42, 529.32], [260.13, 529.42], [260.07, 533.99], [252.7, 535.08]]);
-  banks(mass, borders, [[257.24, 537.2], [259.27, 536.84], [260.88, 535.54], [261.51, 534.11]], 0, [-1]);
   grass.shape([[42, 592.81], [54.67, 588.63], [125.2, 564.6], [126.11, 568.92],
     [98.16, 578.99], [74.52, 585.92], [58.17, 589.6], [42.6, 595.14]]);
   grass.shape([[157, 553.1], [171.37, 548.99], [207.57, 544.36], [230, 542.36],
@@ -312,8 +323,6 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains }) {
   }
   // GranbyStreet fits the next run to the two offset Brooke ramps.
   curb(west, [stop, [-178.4, 520]]);
-  curb(east, [[-157.1, 525.89], row[0]], 1);
-  curb(east, [[-157.1, 525.89], [-137.5, 525]], -1);
   pave([[-183, 515.29], path(1492977167).at(-1)]);
   // Turn the flags clear of the projecting shop corner, overlapping
   // the last brick header and both existing landing fans.

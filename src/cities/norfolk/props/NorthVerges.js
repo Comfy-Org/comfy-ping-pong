@@ -127,6 +127,51 @@ export function cumberlandBank({ borders, crossingBed, drains, bend }, mass, sid
   northGutter(mass, drains, tail, side);
 }
 
+// Round the narrow point between the fork and City Hall. Follow the
+// two road offsets with one bank, dropping beside the ramp instead
+// of cutting across the path to the garage. Use its mitres for both
+// the brick header and the jointed channel outside the curb.
+export function cumberlandReturn(surfaces, mass, deck, fork, drive, crossing, walk) {
+  const { borders, grass, clay, gutter, crossingBed, landings } = surfaces;
+  // Extend the short mapped stub to the opposite edge of the through
+  // walk. The ramp head and the final flag share a square end cut.
+  const width = 3.2;
+  const axis = edgeFrame(crossing[1], crossing[2]);
+  const sill = d => axis.point(drive.width / 2 + 0.08, -d);
+  const corner = walk.length;
+  const head = d => walk.at(corner - d, -walk.half);
+  walk.length = corner - width / 2;
+  const length = edgeFrame(head(0), sill(0)).length;
+  const at = (t, d) => {
+    const a = head(d), b = sill(d);
+    return a.map((v, i) => v + (b[i] - v) * t / length);
+  };
+  landings.push({ at, length, width, crossing: 1493526850 });
+  crossingBed.shape([[257.42, 529.32], [260.13, 529.42], sill(-width / 2),
+    sill(width / 2), [252.7, 535.08]]);
+
+  const stem = offset(mass, fork.pts, fork.width, 1);
+  const avenue = offset(mass, [[279.92, 547.46], ...deck.pts.slice(1, 11), [156.65, 563.98]], deck.width, -1);
+  const start = sill(-width / 2 - 0.21);
+  const side = stem.slice(1, -1).reverse().map(at => at(0));
+  const nose = [[282.36, 540.9], [282.68, 541.49], [282.69, 542.24],
+    [282.32, 543.01], [281.61, 543.52], [280.94, 543.72]];
+  const rim = [start, [262, 534.67], [262.81, 535.18], [263.88, 535.5], ...side, ...nose];
+  const road = avenue.map(at => at(0));
+  banks(mass, borders, [...rim, ...road], 0, [-1]);
+  gutter(borders.at(-1), { frameInlets: true });
+  crossingBed.shape([...rim, road[0], [290, 544.43], [290, 541.26], [266, 531.86], [261.52, 532.09]]);
+
+  // Leave a brick turning space behind the landing. The lawn follows
+  // the inside edge of the curve, with a flush soldier course around it.
+  clay.shape([start, ...rim.slice(1, 4), [264.12, 542.81], [243, 542.99],
+    [243, 538.32], [257.91, 536.48], [258.12, 533.98]]);
+  const bed = [[265, 537.03], [266.07, 536.83], [271.95, 537.91], [275.62, 538.98],
+    [279.57, 540.64], [279.97, 541.33], [279.44, 542.03], [266.07, 541.64], [265, 541.09]];
+  grass.shape(bed);
+  banks(mass, borders, [...bed, bed[0]], 0, [1], false);
+}
+
 // Low segmented collars around the existing trees in the grass strip.
 // The edge of the opening stops short of the through walk.
 export function cumberlandWell(mass, [x, z]) {

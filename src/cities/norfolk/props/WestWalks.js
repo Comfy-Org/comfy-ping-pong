@@ -393,7 +393,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   crossingBed.ribbon(york.pts.slice(1), york.width, false);
   farragutPark(plan, mass, trees, { clay, gardens, paving });
   const { trim, drains, plates } = paving;
-  return { clay, setts, tables, trim, drains, plates };
+  return { clay, setts, tables, trim, drains, plates, gutter: paving.gutter };
 }
 
 // The mapped path runs from Bute to York. Measure back from York to

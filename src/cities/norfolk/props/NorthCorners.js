@@ -40,7 +40,7 @@ export function northCorners({ path, pave, northCrossings, landings, borders, br
       ramp.at = (t, d) => at(t - 1.48, d);
       ramp.length += 1.48;
     }
-    if (id === 1493526850) {
+    if (id === 1493526850 && ramp.at(ramp.length, 0)[1] > z) {
       const { at } = ramp;
       ramp.at = (t, d) => at(t + 1.6, d);
       ramp.length -= 1.6;
