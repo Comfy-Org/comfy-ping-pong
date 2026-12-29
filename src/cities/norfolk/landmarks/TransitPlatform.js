@@ -1,10 +1,14 @@
-import { CatmullRomCurve3, Float32BufferAttribute, TubeGeometry, Vector3 } from 'three';
+import { CatmullRomCurve3, Float32BufferAttribute, PlaneGeometry, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import { makeCar } from '../../../vehicles/Cars.js';
-import { FRONTAGE as t } from '../materials.js';
+import { FRONTAGE as t, planterFinish } from '../materials.js';
 import { strips } from '../plan.js';
 import { STREET } from './Podium.js';
-import { casting } from './parts.js';
+import { casting, Parts } from './parts.js';
+import { tinted, tuft } from '../props/MonticelloPlanters.js';
 import { face } from './StreetFront.js';
+
+// Clear dimensions of the planting trough between the two coping runs.
+const wellHalf = .48, endCap = .32, soil = .624;
 
 // The island dividers and the street pavilion share a low precast base.
 // The street pieces rise to a narrow spine under the two raking legs.
@@ -28,15 +32,22 @@ export function platformBase({ axis, block, shadow, stone }, s, d, length, width
     [top - .016, w, crown + .02 - inset, 0, 0],
     [top, w, crown - inset, 0, 0],
   ];
-  // A recessed core closes the narrow joints, including on the slopes.
-  stone.add(casting(sections(length - .08, .06), .014, Array(6).fill(.25)), x, -.025, z, turn);
-  const count = Math.round(length / 1.1), step = length / count;
-  for (let i = 0; i < count; i++) {
-    const slab = casting(sections(step - .014, 0), .012, [.31, .62, .88, .97, .9, .95]);
+  // Split each island casting about the planter. Keep its sloping
+  // outer face and form a vertical inner return with a bevel at the lip.
+  const pour = (along, span, side, index, core = false) => {
+    const profile = sections(span, core ? .06 : 0);
+    if (side) {
+      for (const row of profile) {
+        const outside = row[2] / 2, inside = wellHalf + (core ? .023 : 0) + (row[0] === top ? .014 : 0);
+        row[2] = outside - inside;
+        row[4] = side * (outside + inside) / 2;
+      }
+    }
+    const tones = core ? Array(6).fill(.25) : [.31, .62, .88, .97, .9, .95];
+    const slab = casting(profile, core ? .014 : .012, tones);
     const { color, normal, position, uv } = slab.attributes;
-    const along = s - half + (i + .5) * step;
     for (let j = 0; j < color.count; j++) {
-      const value = color.getX(j) * (i % 3 === 0 ? .96 : 1);
+      const value = color.getX(j) * (index % 3 === 0 ? .96 : 1);
       color.setXYZ(j, value * .79, value, value * 1.28);
       // Turn the form boards around the ends and over the top.
       const a = Math.abs(normal.getX(j)) > .7 ? position.getZ(j) : along + position.getX(j);
@@ -44,7 +55,67 @@ export function platformBase({ axis, block, shadow, stone }, s, d, length, width
       uv.setXY(j, a / 4, b / 8);
     }
     const [px, pz] = point(along, d);
-    stone.add(slab, px, 0, pz, turn);
+    stone.add(slab, px, core ? -.025 : 0, pz, turn);
+  };
+  const reach = pavilion ? half : half - endCap;
+  const count = Math.round(2 * reach / 1.1), step = 2 * reach / count;
+  for (const side of pavilion ? [0] : [-1, 1]) {
+    // Set the core just behind the open joints on each side.
+    pour(s, length - .08, side, 1, true);
+    for (let i = 0; i < count; i++) pour(s - reach + (i + .5) * step, step - .014, side, i);
+    if (side) pour(s + side * (reach + endCap / 2), endCap - .014, 0, 1);
+  }
+}
+
+// The rain chains hang from the cross ties in the roof slot. Keep
+// the chain and strainer over the soil, well away from the aisle.
+function rainChain({ axis, mass }, plants, { s, d, base }) {
+  const [x, z] = axis.point(s, d);
+  const rim = r => Array.from({ length: 16 }, (_, i) =>
+    axis.point(s + r * Math.cos(i * Math.PI / 8), d - r * Math.sin(i * Math.PI / 8)));
+  mass.loft(rim(.169), rim(.148), soil - .018, soil + .025, t.silver, { cap: true });
+  mass.loft(rim(.13), rim(.13), soil + .025, soil + .031, t.slate, { cap: true });
+  for (let i = -2; i <= 2; i++) {
+    const u = s + i * .043, r = Math.sqrt(.13 ** 2 - (u - s) ** 2);
+    axis.band(u - .008, u + .008, soil + .031, soil + .042, d + r, t.silver, d - r);
+  }
+  mass.loft(rim(.046), rim(.091), base - .11, base + .01, t.silver, { soffit: true });
+  // Interlock the ovals in alternating planes. A round section keeps
+  // the links visible edge-on from either boarding lane.
+  const span = base - .11 - soil - .04, links = Math.ceil(span / .074);
+  const link = tinted(new TorusGeometry(.021, .004, 4, 8).scale(1, 2.12, 1), t.silver);
+  for (let i = 0; i < links; i++) {
+    plants.add(link.clone(), x, soil + .04 + span * (i + .5) / links, z, i * Math.PI / 2);
+  }
+}
+
+function plantingBed(ctx, plants, s, d, length, ties) {
+  const { axis } = ctx;
+  const reach = length / 2 - endCap;
+  const tie = ties.find(p => Math.abs(p.s - s) < reach);
+  const [x, z] = axis.point(s, d), [u, v] = axis.point(s + 1, d);
+  const bed = tinted(new PlaneGeometry(2 * reach + .024, 2 * wellHalf + .024, 72, 6)
+    .rotateX(-Math.PI / 2), t.bronze);
+  const { position, color } = bed.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const grain = Math.sin(i * 37 + s);
+    const shade = Math.abs(position.getZ(i)) > .4 ? .39 : 1 + .32 * grain;
+    position.setY(i, .008 * grain);
+    color.setXYZ(i, color.getX(i) * shade, color.getY(i) * shade, color.getZ(i) * shade);
+  }
+  bed.computeVertexNormals();
+  plants.add(bed, x, soil, z, Math.atan2(z - v, u - x));
+  if (tie) rainChain(ctx, plants, tie);
+
+  // Stagger low clumps under the skylight, leaving the drains open.
+  const count = Math.round(2 * reach / .28);
+  for (let i = 0; i < count; i++) {
+    const seed = i * 2.39 + s;
+    const a = s - reach + .38 + (2 * reach - .76) * i / (count - 1) + .058 * Math.sin(seed * 3);
+    const b = d + (i % 2 ? .164 : -.164) + .049 * Math.sin(seed);
+    if (tie && Math.hypot(a - tie.s, b - tie.d) < .32) continue;
+    const [px, pz] = axis.point(a, b);
+    tuft(plants, px, soil - .011, pz, .237 + .062 * Math.cos(seed), seed);
   }
 }
 
@@ -107,7 +178,7 @@ function berth({ group, colliders, mass }, ring, i) {
   colliders.push(...strips([at(-1, 1), at(1, 1), at(1, -1), at(-1, -1)], { step: .4 }));
 }
 
-export function platformFittings(ctx, ring) {
+export function platformFittings(ctx, ring, ties) {
   const { axis, mass, spans, height, center, shadows, colliders } = ctx;
   const { rect, band, point } = axis;
   const frame = benchFrame();
@@ -164,9 +235,12 @@ export function platformFittings(ctx, ring) {
   }
   // Low divider beneath the open slot, beyond both cross-platform
   // routes. Leave a gap in the middle for transfers between berths.
+  const plants = new Parts(), length = 12.4;
   for (const s of [82, 101]) {
-    platformBase(ctx, s, center(s), 12.4, 1.58);
+    platformBase(ctx, s, center(s), length, 1.58);
+    plantingBed(ctx, plants, s, center(s), length, ties);
   }
+  ctx.group.add(plants.mesh(planterFinish(), 'Boarding island gardens'));
   berth(ctx, ring, 3);
   berth(ctx, ring, 21);
 }

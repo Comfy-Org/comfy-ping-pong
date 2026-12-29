@@ -129,6 +129,7 @@ const cornerCut = r => 4.45 * r ** 2.5;
 
 function vaults({ axis, shell, spans, center, height }) {
   const { point, band } = axis;
+  const ties = [];
   for (let i = 1; i < spans.length; i++) {
     const start = spans[i - 1], b = spans[i], last = i === spans.length - 1;
     const bays = Math.round((b - start) / 1.6);
@@ -177,6 +178,7 @@ function vaults({ axis, shell, spans, center, height }) {
     }
     if (i > 3 && !last) {
       const s = (start + b) / 2, d = center(s), y = height(s, d);
+      ties.push({ s, d, base: y + .22 });
       band(s - .095, s + .095, y + .22, y + .48, d + 1.51, t.silver, d - 1.51);
     }
     if (!last) {
@@ -198,6 +200,7 @@ function vaults({ axis, shell, spans, center, height }) {
       }
     }
   }
+  return ties;
 }
 
 // The clerestory follows the waiting hall around the bow. Its level
@@ -368,9 +371,9 @@ export function transitCenter(mass, { id, ring }, glass, shadows, colliders) {
       return THREE.MathUtils.lerp(5.48 - .62 * out ** 2, arch, THREE.MathUtils.smoothstep(fromEnd, 0, 8));
     };
     const stationPlan = { ...ctx, spans, center, height };
-    vaults(stationPlan);
+    const ties = vaults(stationPlan);
     waitingRoom(stationPlan);
-    platformFittings(stationPlan, ring);
+    platformFittings(stationPlan, ring, ties);
   }
   group.add(shell.mesh(transitAluminium(), 'Silver canopy panels'));
   group.add(stone.mesh(castStone(), 'Transit platform precast bases'));
