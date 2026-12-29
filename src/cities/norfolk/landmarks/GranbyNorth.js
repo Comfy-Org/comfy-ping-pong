@@ -1,8 +1,8 @@
 import { FRONTAGE } from '../materials.js';
-import { around, brickFace, face, shopWindows, windowBay } from './StreetFront.js';
+import { around, brickFace, face, windowBay } from './StreetFront.js';
 import { shopLine, workshopFront } from './GranbyWorkshops.js';
 import { hallFronts } from './GranbyHall.js';
-import { display } from './GranbyRow.js';
+import { galleryBase } from './GranbyGallery.js';
 
 const { lintel, cornice, masonry, precast, roofs, slate, windows, sky } = FRONTAGE;
 const along = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -10,9 +10,10 @@ const along = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 // Auto Row survey 122-5797. The two mapped outlines north of Wilson
 // contain the taller former dealership at 801 and the low showrooms.
 // Carry the paired windows around the corner above the inset ground floor.
-function grayBuilding({ mass, formwork, glass }, upper, lower) {
+function grayBuilding(site, glass, upper, lower) {
+  const { mass, formwork } = site;
   const shoulder = 4.28, top = 15.48;
-  mass.block(lower, { top: shoulder, tone: precast });
+  galleryBase(site, glass, lower, shoulder);
   mass.block(upper, { base: shoulder, top, tone: lintel, roof: roofs[1], soffit: true });
   around(mass, upper, (f, i) => {
     const { length: w, panel, band, point } = f;
@@ -43,22 +44,14 @@ function grayBuilding({ mass, formwork, glass }, upper, lower) {
     band(-0.21, w + 0.21, top + 0.46, top + 0.59, 0.23, lintel, -0.46);
   });
 
-  // Gallery glazing on Granby. The Wilson doors sit back between
-  // the piers, behind both of the diagonal sidewalk edges.
-  around(mass, lower, (f, i) => {
-    if (i === 3) return;
-    const { length: w, band, point } = f;
-    brickFace(formwork, point(0), point(w), shoulder, precast, 0, { scale: 0.5 });
-    const n = i === 1 ? 6 : 3, pitch = (w - 0.6) / n;
-    for (let j = 0; j < n; j++) {
-      const x = 0.3 + pitch * (j + 0.5);
-      if (i === 0) display(glass, f, x, pitch - 0.52, j === 2);
-      else if (i === 1 && j === 2) shopWindows(f, x, 2.86, true);
-      else if (i === 2) band(x - 1.75, x + 1.75, 0, 3.54, 0.06, slate);
-      else band(x - pitch / 2 + 0.21, x + pitch / 2 - 0.21, 0.18, 3.69, 0.059, lintel);
-      band(x - pitch / 2 - 0.22, x - pitch / 2 + 0.22, 0, shoulder, 0.14, precast);
-    }
-  });
+  const rear = face(mass, lower[2], lower[3]);
+  brickFace(formwork, lower[2], lower[3], shoulder, precast, 0, { scale: 0.5 });
+  const pitch = (rear.length - 0.6) / 3;
+  for (let j = 0; j < 3; j++) {
+    const x = 0.3 + pitch * (j + 0.5);
+    rear.band(x - 1.75, x + 1.75, 0, 3.54, 0.06, slate);
+    rear.band(x - pitch / 2 - 0.22, x - pitch / 2 + 0.22, 0, shoulder, 0.14, precast);
+  }
   // A partial upper floor recedes from both streets.
   const front = face(mass, upper[0], upper[1]);
   const loft = front.rect(2.3, front.length - 3.2, -4.7, -21.3);
@@ -109,7 +102,7 @@ export function wilsonCorner(granby, ring, glass) {
   const [sw, west, jog, turn, step, nw, ne, corner, se] = ring;
   const front = face(granby.mass, corner, se);
   const [, a, b, shoulder] = shopLine(ring);
-  grayBuilding(granby, [corner, se, sw, west],
+  grayBuilding(granby, glass, [corner, se, sw, west],
     [shoulder, front.point(front.length - 1.96, -1.18), along(sw, west, 0.108), west]);
   const mid = along(jog, turn, 0.5);
   workshop(granby, glass, [ne, a, turn, step, nw], 5.08, 'showroom');
