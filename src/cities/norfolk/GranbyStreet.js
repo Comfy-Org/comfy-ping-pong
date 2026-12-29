@@ -10,6 +10,7 @@ import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { Flat } from './geometry.js';
 import { FRONTAGE } from './materials.js';
+import { olneyGarage } from './landmarks/GranbyApproach.js';
 import { studioEntries, studioRecess } from './landmarks/GranbyStudios.js';
 
 // Align each pair of ramps to its own crossing, including the two
@@ -691,9 +692,15 @@ function olneyCourt({ pts, width }, { walks, brick, grass, white }, kerbs, aspha
 
 // West Olney bends just after the crossing. Follow the long tangent
 // back to Magazine Lane. The two walks taper against different walls.
-function westOlney({ pts, width }, { landings, borders, brick, walks }, kerbs, mass) {
+function westOlney({ pts, width }, { landings, borders, brick, walks }, kerbs, mass, row) {
   const { point: at } = edgeFrame(pts[1], pts[2]);
   const half = width / 2;
+  // Set out the dropped entrance from the second showroom bay. Project
+  // its jambs onto the road tangent so the apron follows the skew wall.
+  const jambs = olneyGarage(edgeFrame(row[2], row[3]));
+  const [x, z] = at(0), [u, v] = at(1);
+  const [left, right] = jambs.map(([a, b]) => (a - x) * (u - x) + (b - z) * (v - z));
+  const radius = 0.53;
   const apron = (layer, a, b, left, right) =>
     layer.shape([at(a, left), at(b, left), at(b, right), at(a, right)]);
   apron(brick, -1, 32, -10.1, -half);
@@ -701,24 +708,43 @@ function westOlney({ pts, width }, { landings, borders, brick, walks }, kerbs, m
   for (const side of [-1, 1]) {
     // Leave a flush driveway at the sectional door and the service
     // yard. Start the stone beyond the splayed crossing landings.
-    const runs = side < 0 ? [[2.2, 6.52], [12.54, 31.34]] : [[3.5, 39.8]];
+    const runs = side < 0 ? [[2.2, left - radius], [right + radius, 31.34]] : [[3.5, 39.8]];
     for (const [a, b] of runs) {
       const stations = [a, b].map(t => d => at(t, side * (half + d)));
       kerbs.ribbon(stations.map(p => p(0)), 0.74, false);
-      sidewalkCurb(mass, stations, 0.31);
+      sidewalkCurb(mass, stations, 0.31, side > 0 || a < left, side > 0 || b > right);
       borders.push({ stations, width: 0.31 });
     }
     const end = side < 0 ? 41.85 : 42.6;
     const start = side < 0 ? -1.84 : 1.65;
     const length = end - start;
-    landings.push({ width: 3.24, length, at(t, d) {
-      const fraction = t / length;
-      const back = side < 0 ? 9.12 + 0.58 * fraction : 8.64 - 0.5 * fraction;
-      const inner = half + 0.53;
-      return at(start + t, side * (inner + back) / 2 + d * (back - inner) / 3.24);
-    } });
+    // Continue the through walk across the drive with full joints on
+    // the jamb lines. Keep the scored flags level across the opening.
+    const cuts = side < 0 ? [start, left, right, end] : [start, end];
+    for (let i = 1; i < cuts.length; i++) {
+      const from = cuts[i - 1];
+      landings.push({ width: 3.24, length: cuts[i] - from, at(t, d) {
+        const fraction = (from + t - start) / length;
+        const back = side < 0 ? 9.12 + 0.58 * fraction : 8.64 - 0.5 * fraction;
+        const inner = half + 0.53;
+        return at(from + t, side * (inner + back) / 2 + d * (back - inner) / 3.24);
+      } });
+    }
   }
-  apron(walks, 6.52, 12.54, -9.74, -half);
+  // Bend each curb into the mouth and lower its last stone. The
+  // concrete apron shares the outer arc all the way to the gutter.
+  const returns = [-1, 1].map(dir => {
+    const t = dir < 0 ? left - radius : right + radius;
+    const stations = Array.from({ length: 6 }, (_, i) => {
+      const angle = i * Math.PI / 10;
+      return d => at(t - dir * (radius - d) * Math.sin(angle), -half - radius + (radius - d) * Math.cos(angle));
+    });
+    sidewalkCurb(mass, stations, 0.31, false, true);
+    const rim = stations.map(p => p(0));
+    kerbs.ribbon(rim, 0.62, false);
+    return rim;
+  });
+  walks.shape([...returns[0], ...jambs, ...returns[1].reverse()]);
 }
 
 // The four mapped crossings break at the centre of the road. Square
@@ -2241,7 +2267,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   eastWilson(roads.find(r => r.id === eastWilsonId), avenues, kerbs, asphalt, mass);
   wilsonStreet(roads.find(r => r.id === wilsonId), avenues, kerbs, asphalt, mass);
   artsWalks(roads, paths, avenues, kerbs, asphalt, edge, mass);
-  westOlney(roads.find(r => r.id === 20598812), avenues, kerbs, mass);
+  westOlney(roads.find(r => r.id === 20598812), avenues, kerbs, mass, buildings.find(b => b.id === 407402879).ring);
   olneyCrossings(paths, roads, avenues);
   const granby = roads.find(r => r.id === 1217201552);
   // Four service drives interrupt the theatre block. Follow the mapped
