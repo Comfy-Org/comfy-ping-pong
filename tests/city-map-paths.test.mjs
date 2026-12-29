@@ -210,6 +210,17 @@ test('numeric path columns preserve signed ID steps and multi-digit tag referenc
   assert.deepEqual(featureRows({ ...fallback, refs }), pack(wide).streets);
 });
 
+test('frequent fields keep single-digit codes even when their keys sort last', () => {
+  const roads = Array.from({ length: 80 }, (_, id) => ({
+    id, p: [[id, 0], [id, 1]], name: 'Street ' + (id % 40), width: id < 40 ? 8 : 12,
+  }));
+  const source = JSON.stringify({ roads });
+  const packed = packIds(source).roads;
+  // Both widths fit alongside 30 names. Only ten names need a second digit.
+  assert.equal(packed.tags.split('.').filter(set => set.length === 3).length, 20);
+  assert.deepEqual(featureRows(packed), pack(source).roads);
+});
+
 test('shared fields rebuild distinct tag sets in order, including empty sets and multi-digit codes', () => {
   const roads = Array.from({ length: 72 }, (_, id) => ({
     id, p: [[id, 0], [id, 1]], name: 'Road ' + (id % 36), lanes: id < 36 ? '2' : 2,

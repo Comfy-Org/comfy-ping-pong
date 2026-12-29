@@ -6,7 +6,7 @@ import { STREET } from './landmarks/Podium.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
 import {
   aluminium, bowlLining, bronze, castStone, concreteDeep, coping, domeSkin, entryTimber, flagCloth, foyerLight,
-  galleryMetal, galleryShrubs, granite, hallScreenStone, planterFinish, ribbed, roofDeck, satinMetal, stairStone, travertine,
+  galleryMetal, galleryShrubs, granite, hallScreenStone, lampGlass, planterFinish, ribbed, roofDeck, satinMetal, stairStone, travertine,
 } from './materials.js';
 import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 
@@ -26,12 +26,18 @@ export const avenueProps = {
   instanceLOD: { ...propLOD.instanceLOD, distantAt: 320, distantReturnHysteresis: 24 },
 };
 
+function filteredProps(props, filter) {
+  return { ...props, instanceLOD: { ...props.instanceLOD, filter } };
+}
+
+// The opal globes already share all reusable corners. Keep the hardware's
+// existing tiers and hysteresis, and cull both parts in each pass.
+const lampHardware = mesh => mesh.material !== lampGlass();
+export const avenueLamps = filteredProps(avenueProps, lampHardware);
+
 // The trunks and leafy shoots already share indexed corners. Keep all
 // tiers for the unindexed crowns, tree wells and underplanting.
-const treeProps = {
-  ...avenueProps,
-  instanceLOD: { ...avenueProps.instanceLOD, filter: mesh => !mesh.geometry.index },
-};
+const treeProps = filteredProps(avenueProps, mesh => !mesh.geometry.index);
 
 // Resolve each venue's materials only once its scene has loaded.
 // Each row gives the material, grouping radius and optional triangle cap.
@@ -100,7 +106,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'town-point-furniture',
       bounds: { minX: -440, maxX: -70, minZ: 930, maxZ: 1080, minY: -2, maxY: 4 },
       // The twin pendants share matching corners beyond the adjacent face.
-      ...avenueProps,
+      ...avenueLamps,
       load: () => import('./props/TownPointFurniture.js'),
       build: ({ parkFurniture }) => {
         const group = new Group();
@@ -123,9 +129,9 @@ export function streetChunks(street, shadows, benches, mass) {
         // Group the lower bowl roughly one bay at a time. Cap the denser
         // sloping lining at four panels (half a bay) per range.
         [bowlLining(), 13, 40],
-        // Follow the gallery around the drum. Keep the bronze frames in
-        // shorter arcs and cap dense runs of fins, rail fittings and lights.
-        [bronze(), 23], [galleryMetal(), 40, 192],
+        // Follow the gallery around the drum. Cap the bronze frames at
+        // twelve boxes so a run can stop partway across a glazed bay.
+        [bronze(), 23, 144], [galleryMetal(), 40, 192],
         [satinMetal(), 40, 204], [foyerLight(), 40, 960],
         // Group roughly two bays of rim at a time and keep each gallery
         // planter's coping together, separate from the roof above.
@@ -182,7 +188,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'lamps-downtown',
       bounds: { minX: -175, maxX: -5, minZ: 285, maxZ: 405, minY: -2, maxY: 3 },
-      ...streetProps,
+      ...filteredProps(streetProps, lampHardware),
       load: () => import('./props/WatersideLamps.js'),
       build: ({ buildWatersideLamps }) => {
         const result = buildWatersideLamps(shadows);

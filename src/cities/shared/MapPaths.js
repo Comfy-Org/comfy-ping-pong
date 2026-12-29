@@ -121,20 +121,20 @@ function packTags(tags) {
   for (const tag of tags) {
     for (const [name, value] of Object.entries(tag)) {
       if (!byName.has(name)) byName.set(name, new Map());
-      byName.get(name).set(value, null);
+      const counts = byName.get(name);
+      counts.set(value, (counts.get(value) ?? 0) + 1);
     }
   }
-  // Keep like keys together for compression, preserving each tag's own
-  // field order in the reference string.
+  // Give common fields the shortest codes. Keep like keys together on
+  // ties, preserving each tag's own field order in the reference string.
   const fields = [];
   for (const name of [...byName.keys()].sort()) {
-    const codes = byName.get(name);
-    for (const value of codes.keys()) {
-      codes.set(value, encodeUnsigned(fields.length));
-      fields.push([name, value]);
-    }
+    for (const value of byName.get(name).keys()) fields.push([name, value]);
   }
   if (fields.length >= tags.length) return { tags };
+  const count = ([key, value]) => byName.get(key).get(value);
+  if (fields.length > 32) fields.sort((a, b) => count(b) - count(a));
+  fields.forEach(([key, value], i) => byName.get(key).set(value, encodeUnsigned(i)));
   const sets = tags.map(tag => Object.entries(tag).map(([key, value]) => byName.get(key).get(value)).join(''));
   const packed = { fields, tags: sets.join('.') };
   return JSON.stringify(packed).length < JSON.stringify({ tags }).length ? packed : { tags };

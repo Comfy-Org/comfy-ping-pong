@@ -30,7 +30,7 @@ import { assemblyDrive, monticelloMedian, platformRise, stationAprons, warehouse
 import { addMonticello } from './landmarks/Monticello.js';
 import { stationPlanting } from './landmarks/FireStation.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { streetChunks, streetProps, avenueProps } from './streetChunks.js';
+import { streetChunks, streetProps, avenueProps, avenueLamps } from './streetChunks.js';
 import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
@@ -461,7 +461,7 @@ export class Ground {
     // Long overhead wires still trim one 12-triangle rod at a time.
     const suspension = surface.aluminium();
     this.chunks.addStatic('monticello-platform', platform.paving, {
-      ...avenueProps, cullRanges: true,
+      ...avenueLamps, cullRanges: true,
       rangeSize: ({ material, geometry }) => material === suspension
         ? nearbyTriangleRanges(geometry.attributes.position.array, 1.5, 24) : 12,
     });
