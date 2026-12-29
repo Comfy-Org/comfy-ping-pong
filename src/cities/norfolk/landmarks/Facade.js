@@ -38,19 +38,17 @@ export class Facade {
     // into the stone wings. The door pockets stay behind this line.
     const upperBox = (parts, u, y, depth, w, h, d) => box(parts, u, y, projection + depth, w, h, d);
     upperBox(this.bands, 0, gallery - 0.35, -projection / 2, width, 0.36, projection + 0.58);
-    // At the pool the tall upper lights run right up to the soffit.
-    // Only the shallow side galleries have a stepped clerestory.
-    const fold = pool ? 0.095 : 0.062;
-    const clerestory = pool ? height : gallery + upper * 0.832;
-    const transoms = [gallery + 0.254 * upper, gallery + (pool ? 0.63 : 0.605) * upper];
-    const levels = [gallery, ...transoms, clerestory];
+    // The tall plates sit below a dark strip set back under the roof.
+    // At the pool the outer lights turn into the stone jambs and the
+    // middle light catches the full reflection of the plaza.
+    const fold = pool ? 0.19 : 0.14;
+    const clerestory = height - (pool ? 1.14 : 1.46);
+    const transoms = [gallery + 0.254 * upper, gallery + 0.63 * upper];
+    const levels = [gallery, ...transoms, clerestory, height];
     upperBox(this.frames, 0, gallery, 0, width, 0.12, 0.36);
-    if (!pool) {
-      levels.push(height);
-      upperBox(this.frames, 0, clerestory - 0.085, -0.14, width, 0.17, 0.52);
-      upperBox(this.bands, 0, clerestory, -0.52, width, height - clerestory, 0.18);
-    }
-    upperBox(this.frames, 0, height - 0.22, pool ? -0.08 : -0.21, width, 0.22, 0.58);
+    upperBox(this.frames, 0, clerestory - 0.064, -0.14, width, 0.128, 0.56);
+    upperBox(this.bands, 0, clerestory, -0.52, width, height - clerestory, 0.18);
+    upperBox(this.frames, 0, height - 0.22, -0.21, width, 0.22, 0.58);
     for (let i = 0; i <= bays; i++) {
       const left = -width / 2 + i * bay, mid = left + bay / 2;
       box(this.bands, left, 0, 0.1, 0.18, gallery, 0.42);
@@ -74,10 +72,10 @@ export class Facade {
             uv.setXY(k, (3 * i + j + uv.getX(k)) / (3 * bays), v);
           }
         }
-        // A narrow bronze nose stands proud of the deep glazing pocket.
+        // The aluminium caps stop at the recessed upper lights.
         if (j) {
           upperBox(this.frames, u, gallery, -0.104, 0.11, upper, 0.64);
-          upperBox(this.frames, u, gallery, 0.218, pool ? 0.105 : 0.157, upper, 0.052);
+          upperBox(this.mullions, u, gallery, 0.218, 0.115, clerestory - gallery, 0.052);
         }
       }
       // Doors onto the dress circle sit in the centre light of

@@ -173,36 +173,41 @@ function stoneScreen({ panels, trim, cuts }, x, z, turn, width, entrance, advanc
   const levels = [[sill, PIER_H, 0.48 + advance, span, centre]];
   if (!entrance) levels.push([FLOOR + 0.19, head, 0.1, width, 0]);
   for (const [base, top, out, run, offset] of levels) {
+    const upper = base === sill, rows = upper ? 3 : 1;
     const columns = Math.ceil(run / 1.88), pitch = run / columns;
-    for (let i = 0; i < columns; i++) {
-      const u = offset + (i + 0.5) * pitch - run / 2;
-      const h = top - base;
-      // Return both edges of each vein-cut panel into the bed.
-      // Keep the seam narrow even when seen obliquely down the arcade.
-      const slab = new THREE.BoxGeometry(pitch - 0.014, h, 0.32, 4, Math.ceil(h), 1);
-      const p = slab.attributes.position;
-      for (let j = 0; j < p.count; j++) {
-        const t = p.getX(j) / (pitch - 0.014);
-        if (Math.abs(t) > 0.4) {
-          p.setZ(j, p.getZ(j) - 0.012);
-        } else if (t) p.setX(j, Math.sign(t) * (pitch / 2 - 0.044));
+    const rise = (top - base) / rows;
+    // Set the stone in separate courses over the continuous backing.
+    // The narrow beds step back at the head under the cantilever.
+    for (let row = 0; row < rows; row++) {
+      const h = rise - (upper ? 0.032 : 0);
+      const depth = upper ? 0.32 - 0.035 * row : 0.32;
+      const y = base + rise * (row + 0.5);
+      for (let i = 0; i < columns; i++) {
+        const u = offset + (i + 0.5) * pitch - run / 2;
+        const slab = new THREE.BoxGeometry(pitch - 0.018, h, depth, 4, 4, 1);
+        const { position: p, uv, normal } = slab.attributes;
+        const colors = [];
+        for (let j = 0; j < p.count; j++) {
+          // Fold the four arrises back into the mortar bed.
+          const a = p.getX(j), b = p.getY(j);
+          const edge = Math.abs(a) > pitch * 0.4 || Math.abs(b) > h * 0.4;
+          if (edge && p.getZ(j) > 0) p.setZ(j, p.getZ(j) - 0.018);
+          if (a && Math.abs(a) < pitch * 0.4) p.setX(j, Math.sign(a) * (pitch / 2 - 0.052));
+          if (b && Math.abs(b) < h * 0.4) p.setY(j, Math.sign(b) * (h / 2 - 0.046));
+          // Project the veins after folding the edges. Otherwise a
+          // quarter of the texture is compressed into each bevel.
+          if (upper && normal.getZ(j) > 0) {
+            uv.setXY(j, 0.5 + p.getX(j) / pitch, 0.5 + p.getY(j) / rise);
+          }
+          const tone = (edge ? 0.8 : 1) * (upper ? 0.86 : 0.66);
+          colors.push(tone, tone, tone);
+        }
+        slab.computeVertexNormals();
+        slab.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        if (upper) cuts.set(slab, { leaf: i, row, courses: 1 });
+        const v = out - 0.32 + depth / 2;
+        panels.add(slab, x + u * c + v * s, y, z - u * s + v * c, turn);
       }
-      slab.computeVertexNormals();
-      // Keep the veining continuous up each leaf. Shade the depth
-      // of the vertical joints without painting stripes on the face.
-      const colors = [];
-      for (let j = 0; j < p.count; j++) {
-        const margin = pitch / 2 - Math.abs(p.getX(j));
-        const reveal = THREE.MathUtils.smoothstep(margin, 0.006, 0.055);
-        const tone = (0.76 + 0.24 * reveal) * (base < GALLERY ? 0.66 : 0.9);
-        colors.push(tone, tone, tone);
-      }
-      slab.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      // Return the same book-matched travertine around the pool
-      // corners. Keep the coarser courses below the balcony.
-      if (base === sill) cuts.set(slab, { leaf: i, row: 0, courses: 3 });
-      const v = out - 0.16;
-      panels.add(slab, x + u * c + v * s, base + h / 2, z - u * s + v * c, turn);
     }
   }
 }
@@ -662,19 +667,16 @@ export function buildChryslerHall(footprint, shadows, benches) {
   // elevations. The central west bay has a ticket booth under the balcony.
   const west = x0 + setback, height = PIER_H - FLOOR;
   const span = 5 * bearings.plazaPitch;
-  // Leave the open balcony along the pool, but bring the enclosed
-  // galleries on the long sides forward behind the shoulders.
+  // Measure both stone returns from the lower wall line.
   const projection = 0.62, shoulder = setback - projection;
   const endWidth = (d - 2 * shoulder - span) / 2;
   const stageInset = 4.14;
-  // The cheek walls line up with the inside shoulders of the
-  // columns. The pool gallery is open, the two street galleries
-  // project almost to the uprights above their recessed foyers.
-  const poolAdvance = 1.78, sideAdvance = 1.39;
-  const poolFace = shoulder - poolAdvance - 0.48;
-  const poolGlass = setback - 0.26;
-  const sideFace = shoulder - sideAdvance - 0.48;
-  const sideGlass = sideFace + 0.36;
+  // Leave daylight between the paired corner columns. The wings
+  // tuck under the cornice, with a deeper reveal at the pool glass.
+  const poolFace = 4.02, sideFace = 3.58;
+  const poolAdvance = shoulder - 0.48 - poolFace;
+  const sideAdvance = shoulder - 0.48 - sideFace;
+  const poolGlass = setback - 0.26, sideGlass = setback - 0.62;
   eastFront(structure, facade, x1, x1 - stageInset, z, d - 2 * stageInset, entryWidth / 3);
   group.add(structure.concrete.mesh(castStone(), 'Chrysler Hall piers and beams'));
   facade.run(west, FLOOR, z, -Math.PI / 2, span, height, 5, GALLERY - FLOOR, i => i === 2 ? 'counter' : 'entry', setback - poolGlass);

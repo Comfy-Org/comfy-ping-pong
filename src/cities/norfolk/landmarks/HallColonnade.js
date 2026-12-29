@@ -104,7 +104,7 @@ export function pierOffset(i, bays, pitch) {
 // short of the corner so both bearings show against the stone return.
 export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }, facade) {
   const level = gallery - 1.26;
-  const shoulder = [1.32, 1.48, 0.28], head = [0.83, 0.83, 0.17];
+  const shoulder = [1.54, 1.62, 0.34], head = [0.94, 0.94, 0.19];
   const column = shaft(floor, level, gallery, shoulder, head);
   const { frames, mullions: aluminium, light } = facade;
   // Turn the bezel back into a recessed reflector under each slab.
@@ -181,10 +181,12 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     // Bay-sized soffit panels above a continuous shadow line. Return the
     // precast fascia around each corner over a narrower lower course.
     const half = length / 2;
-    const capLength = bays === 7 ? length + 0.52 : length - 1.28;
+    const capLength = bays === 7 ? length + 0.76 : length - 1.32;
     // Butt each long run against the inner face of the end panel.
     const corner = bays === 7 ? 0.26 : -0.375;
-    box(frames, 0, -0.19, ROOF - 0.105, capLength, 0.105, 0.9);
+    // Fold the dark coping over the face. Its underside is visible
+    // above the pale sloping top of each precast section.
+    box(frames, 0, -0.14, ROOF - 0.115, capLength, 0.16, 1.04);
     // Return the cap over the back of the parapet, and recess the
     // underside between the lintel and the two rows of soffit slabs.
     box(trim, 0, -0.5, ROOF - 0.37, capLength, 0.23, 0.22);
@@ -232,8 +234,8 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       box(trim, axis, -0.018, PIER_H + LINTEL, lintelWidth, 0.04, 0.12);
       // Carry the short faces through the corners, stopping the long
       // panels where they meet. Dark gaps expose the support above.
-      // On the long sides the shorter soffit stops at the new curtain
-      // wall. Leave the end runs full depth to close the outside corners.
+      // The short ends own the corner squares. Return the long soffits
+      // to the same depth over the recessed side windows.
       const end = flank ? 4.96 : 0.46;
       const start = Math.max(lo, end - half), stop = Math.min(hi, half - end);
       if (stop - start > 0.06) {
@@ -241,8 +243,8 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
         // The two runs of precast soffit meet above the bearings.
         // A darker backing shows in the deep transverse panel joints.
         const span = stop - start;
-        const depth = flank ? 3.36 : 4.96;
-        box(trim, u, -(depth + 0.46) / 2, PIER_H + 0.014, span, 0.06, depth - 0.46);
+        const depth = 4.96;
+        box(trim, u, -(depth + 0.46) / 2, PIER_H + 0.038, span, 0.06, depth - 0.46);
         for (const [a, b] of [[0.46, line - 0.043], [line + 0.043, depth]]) {
           // On the pool elevation three shallow bays of light line
           // the outer edge. The deeper panels behind keep a wider pitch.
@@ -261,10 +263,10 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
               colors.push(tone, tone, tone);
             }
             slab.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-            concrete.add(slab, sx, PIER_H - 0.012, sz, turn);
+            concrete.add(slab, sx, PIER_H + 0.024, sz, turn);
             // The inner row sits in shade behind the column heads.
             if (step > 1.6 && (outer || !flank)) {
-              const y = PIER_H - 0.06;
+              const y = PIER_H - 0.024;
               frames.add(bezel.clone(), sx, y, sz);
               aluminium.add(reflector.clone(), sx, y, sz);
               (outer ? light : aluminium).add(lens.clone(), sx, y, sz);
@@ -278,6 +280,17 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       shadows.pad(px, floor, pz, FOOT[0], FOOT[1], turn, 1.18);
       shadows.pad(px, floor, pz, FOOT[0], FOOT[1], turn, 0.32, 0.66);
       concrete.add(column.clone(), px, 0, pz, turn);
+      // The concrete bearing spans the gap between the outer beam
+      // and the wall. Haunch its underside down to the round neck,
+      // leaving the spaces between bearings recessed into the soffit.
+      const [hx, hz] = at(u, 0);
+      const rib = (y, width, outer, inner) => [y, width, inner - outer, 0, -(inner + outer) / 2];
+      concrete.add(casting([
+        rib(PIER_H - 0.22, 0.86, line - 0.49, line + 0.49),
+        rib(PIER_H - 0.17, 0.94, line - 0.54, line + 0.54),
+        rib(PIER_H - 0.08, 0.94, 0.51, 4.86),
+        rib(PIER_H + 0.04, 1.02, 0.46, 4.96),
+      ], 0.045, [0.32, 0.59, 0.43, 0.28]), hx, 0, hz, turn);
       // A folded face continues the pier axis up past the parapet.
       // Its two projecting cheeks frame a recessed central web.
       const base = PIER_H + LINTEL;

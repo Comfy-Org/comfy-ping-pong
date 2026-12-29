@@ -739,8 +739,13 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   dockKerb(exit.slice(0, -1), -1);
 
   const drive = roads.find(r => r.id === hallDrive);
-  const [[x, z], [u, v]] = drive.pts.slice(-2);
-  const centre = t => x + (u - x) * (t - z) / (v - z);
+  // The last leg turns just before the drive crosses the sidewalk.
+  // Locate the curb and the pickup apron on the same mapped centreline.
+  const [mouthNode, bendNode, tip] = drive.pts.slice(-3);
+  const centre = z => {
+    const [px, pz] = z > bendNode[1] ? mouthNode : tip;
+    return bendNode[0] + (px - bendNode[0]) * (z - bendNode[1]) / (pz - bendNode[1]);
+  };
   const half = drive.width / 2;
   // Build the entire drop-off from one outline. The standard round
   // service-road cap used to protrude through the kerb at its head.
@@ -756,13 +761,17 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   // mapped endpoint fixes its nose, leaving room for the crosswalk.
   const walkSide = 0.04, pickupSide = 2.05, spring = 79.25;
   const radius = half + (pickupSide + walkSide) / 2;
-  const reach = spring - v, shift = (pickupSide - walkSide) / 2;
+  const reach = spring - tip[1], shift = (pickupSide - walkSide) / 2;
+  // Round the corners of the turning head, keeping a wider shoulder
+  // beside the pickup. Offset every course along the curve normal.
   const nose = (side, lip, angle) => {
     const c = Math.cos(angle), s = Math.sin(angle);
-    const normal = Math.hypot(radius * c, reach * s);
-    const t = spring - reach * c;
-    return [centre(t) + shift + side * s * (radius + lip * reach / normal),
-      t - lip * radius * c / normal];
+    const dx = radius * s * (1 + 0.2 * c * c);
+    const dz = reach * c * (1 + 0.2 * s * s);
+    const tx = radius * c * (1.2 - 0.6 * s * s);
+    const tz = reach * s * (1.2 - 0.6 * c * c);
+    const offset = lip / Math.hypot(tx, tz);
+    return [centre(spring - dz) + shift + side * (dx + tz * offset), spring - dz - tx * offset];
   };
   for (const side of [-1, 1]) {
     const edge = (t, out) => [centre(t) + side * (half + out), t];
@@ -777,9 +786,10 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     // Ease the full-width bay back to the mapped lane. Offset the
     // gutter, kerb and brick along the normal of the same S-curve.
     const taper = (t, lip) => {
-      const z = 89.1 + 8.2 * t;
+      const run = bendNode[1] - 89.1;
+      const z = 89.1 + run * t;
       const width = out * (1 - t * t * (3 - 2 * t));
-      const slope = -6 * out * t * (1 - t) / 8.2;
+      const slope = -6 * out * t * (1 - t) / run;
       const offset = lip / Math.hypot(1, slope);
       return edge(z - slope * offset, width + offset);
     };
@@ -794,12 +804,18 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     // through the level table, then raise only the street-side arc.
     // Offset along the normal so the brick edging stays concentric.
     const rx = Math.abs(end[0] - edge(start, 0)[0]), rz = end[1] - start;
-    const split = Math.asin((axis + 1.76 - start) / rz);
     const station = angle => {
       const c = Math.cos(angle), s = Math.sin(angle);
       const k = Math.hypot(rz * c, rx * s);
       return d => [end[0] - side * c * (rx - d * rz / k), start + s * (rz - d * rx / k)];
     };
+    // Fit the flat part of each return to the skew of the crossing.
+    // Both ends of the table then have the same clear stone margin.
+    let split = Math.asin((axis + 1.76 - start) / rz);
+    for (let i = 0; i < 3; i++) {
+      const [x] = station(split)(0);
+      split = Math.asin((crossing(x) + 1.76 - start) / rz);
+    }
     const flush = Array.from({ length: 8 }, (_, i) => station(split * i / 8));
     const returns = Array.from({ length: 9 }, (_, i) => station(split + (Math.PI / 2 - split) * i / 8));
     const turn = [...flush, ...returns].map(at => at(0));
@@ -865,12 +881,26 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   // Return a flush gutter across the lowered opening. The raised
   // stones on both sides finish on the edges of the boarding flags.
   kerbs.ribbon([lip[cut](0), lip[cut + 1](0)], 0.34, false);
-  // Keep the cap of the drive inside the brick margin. Round the
-  // opposite corners into the pedestrian link above the waiting bay.
-  walks.shape([...bend([142.8, 69.8], [142.8, 71.45], [144.45, 71.45]),
-    [153.5, 71.3], [153.5, 73.93], ...bend([144.15, 73.93], [142.8, 73.93], [142.8, 75.64])]);
-  // Carry the flags around the head of the bay to the opposite
-  // sidewalk. The north lawn edge stays clear of the brick border.
+  // Flare the stone walk into the two side paths. Fit the south
+  // edge to the curved brick header, leaving the turning head clear.
+  const front = (side, f) => nose(side, 0.78, f * Math.PI / 3);
+  const arc = side => Array.from({ length: 9 }, (_, i) => front(side, i / 8));
+  walks.shape([...bend([142.8, 69.8], [142.8, 71.39], [144.45, 71.39]),
+    [153.46, 71.39], [153.46, 73.93], [152.28, 73.93],
+    ...bend([152.28, 76.46], [151.52, 75.78], front(1, 1)),
+    ...arc(1).reverse().slice(1), ...arc(-1).slice(1), [142.8, 76.48]]);
+  // Split the fan at its crown. Limit the sweep to the shoulders
+  // so the cut flags stay clear of the brick gutter on both sides.
+  const fanWidth = radius + 0.64;
+  for (const side of [-1, 1]) {
+    const length = front(side, 0.5)[1] - 73.93;
+    const at = (t, d) => {
+      const [x, z] = front(side, 0.5 + side * d / fanWidth);
+      const edge = tip[0] + shift + side * fanWidth / 2 + d;
+      return [edge + (x - edge) * t / length, 73.93 + (z - 73.93) * t / length];
+    };
+    landings.push({ at, width: fanWidth, length, files: 4 });
+  }
   landings.push({ at: (t, d) => [142.8 + t, 72.66 - d], width: 2.54, length: 10.66 });
   boulevardLink(153.46, 72.66, 2.54, -0.044);
   // A continuous concrete table spans the driveway. Cut the clay
