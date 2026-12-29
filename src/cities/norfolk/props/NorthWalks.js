@@ -155,10 +155,15 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   const bend = road(403879018), b = bend.pts;
   const turn = [[273.92, 428.55], ...b.slice(7)];
   apron(bend, turn, 5.6);
+  const deckEnd = [258.46, 509.6], courtEnd = [270.57, 508.8];
   pave([[264.15, 428.63], [264.19, 435.1], [261.1, 443.17], [259.64, 449.12],
-    [258.7, 456.14], [258.29, 461.1], [258.46, 509.6], path(1216905209).at(-1)]);
+    [258.7, 456.14], [258.29, 461.1], deckEnd]);
+  const deckWalk = downtown.at(-1);
+  pave([deckEnd, path(1216905209).at(-1)]);
   pave([[281.86, 425.58], [276, 438.56], [273.9, 443.97], [272.42, 448.32],
-    [271.35, 452.67], [270.48, 461.37], [270.57, 508.8], [270.93, 513.6], path(1216905206)[1]]);
+    [271.35, 452.67], [270.48, 461.37], courtEnd]);
+  const courtWalk = downtown.at(-1);
+  pave([courtEnd, [270.93, 513.6], path(1216905206)[1]]);
   grass.shape([[284.7, 428.1], [289.2, 431], [281.04, 442.65], [277.76, 456.67],
     [280.91, 512.1], [273.1, 512.1], [273.08, 461.57], [275.8, 446.12]]);
   const fork = road(1180780303), link = road(1180780302);
@@ -196,6 +201,12 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   // The roof follows the City Hall diagonal. Continue the same brick
   // bond to the display cases and square off the walk under both lifts.
   const south = plan.buildings.find(b => b.id === 407402143).ring;
+  // The deck wall and the Cumberland flags converge near the fork.
+  // Fit the brick to the actual wall, with a header at its foot.
+  const wall = edgeFrame(south[10], south[11]);
+  const edge = t => deckWalk.at(t, -deckWalk.half);
+  clay.shape([south[10], edge(-4), edge(deckWalk.length), south[12], south[11]]);
+  trim.curbBorder({ width: 0, stations: [0, wall.length].map(t => d => wall.point(t, d)) });
   const shopsFront = edgeFrame(south[26], south[27]);
   const at = shopsFront.point;
   clay.shape([at(0), at(shopsFront.length - 4.5), at(shopsFront.length - 2.1, 6.3), at(0, 6.3)]);
@@ -420,7 +431,7 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
     [320, 415], [331, 424], [338, 416], [360, 431], [367, 439], [361, 460],
   ];
   grove.forEach((at, i) => plant(at, i < 9 ? 0.81 : 1.03, i + 17));
-  return northCorners({ path, pave, northCrossings, landings, borders, brick, grass, crossingBed }, mass);
+  return northCorners({ path, pave, northCrossings, landings, borders, brick, grass, crossingBed, courtWalk, clay }, mass);
 }
 
 function bankApproach({ road, path, pave, shopsFront, bankLip, wide, returnRoad },
