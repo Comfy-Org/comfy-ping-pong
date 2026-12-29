@@ -163,11 +163,11 @@ export function watersideWaterfront(mass, lay) {
   // and the through walk above its grass island.
   const turf = fill(lawns).shape(waterfront.dropOff.pts.slice(1, -1));
   lay(turf, surface.riverTurf(), 'Town Point Park', 22, undefined, waterfrontRanges);
-  lay(fill(meadow), surface.festivalTurf(), 'Festival lawn', 120);
+  lay(fill(meadow), surface.festivalTurf(), 'Festival lawn', 120, undefined, waterfrontRanges);
   lay(fill(waterfront.terraces), surface.greenFlags(), 'Town Point pavilion aprons', 4.8, undefined, waterfrontRanges);
   const asphalt = bands(drives), paving = new Flat(), flags = new Flat();
   marketCourt(mass, market, paving, flags, asphalt);
-  lay(paving, surface.promenadeBrick(), 'Waterside market courts', surface.PROMENADE_TILE);
+  lay(paving, surface.promenadeBrick(), 'Waterside market courts', surface.PROMENADE_TILE, undefined, waterfrontRanges);
   lay(asphalt, surface.asphalt(), 'Waterfront drives', 1, undefined, waterfrontRanges);
   lay(bands(walks), surface.granbyPavers(), 'River walk', 1.92, undefined, waterfrontRanges);
   lay(parkWalks(waterfront.park.paths), surface.avenuePaving(), 'Town Point garden walks');
