@@ -1,6 +1,6 @@
 import { IcosahedronGeometry } from 'three';
 import { edgeFrame } from '../landmarks/Frontage.js';
-import { centerBays, schoolBays, schoolEntry } from '../landmarks/YoungSchool.js';
+import { centerEntry, schoolBays, schoolEntry } from '../landmarks/YoungSchool.js';
 import { FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { paintLadder } from './SaintPaulsCrossings.js';
@@ -40,7 +40,8 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
   pave(yard.slice(22));
   pave(path(407836650));
   pave(path(407836651));
-  pave([gym[1], [216, -407.01], [223.4, -409.08], [224.11, -422.4]], 1.95);
+  const gymTurn = [216, -407.01];
+  pave([gym[1], gymTurn, [223.4, -409.08], [224.11, -422.4]], 1.95);
   const olney = [[64, -371.18], [74, -372.8], [102.44, -378.31]];
   banks(mass, borders, olney, roads.get(20613447).width, [-1, 1], false);
   curb(20613447, [[111.15, -380.06], [130.45, -384.11]], -1, false);
@@ -59,11 +60,9 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
   // doors is measured in the wall frame, including the side entrances.
   const school = plan.buildings.find(b => b.id === 407246844).ring;
   const center = plan.buildings.find(b => b.id === 407246854).ring;
-  const hall = edgeFrame(center[16], center[17]);
-  const side = edgeFrame(center[14], center[15]);
   schoolCourt(school, path(1304466642), roads.get(407836648), avenues, mass, shrubs, shadows);
-  step(hall, hall.length / 5, 4.81, 6.2);
-  step(side, 1.5 * side.length / centerBays(side.length), 4.26, 3.2);
+  centerApron(center, 16, gym[0], gym[1], 2.4, avenues, mass, shrubs, shadows);
+  centerApron(center, 14, gym[1], gymTurn, 1.95, avenues, mass, shrubs, shadows);
   const exit = (i, d, width) => {
     const f = edgeFrame(school[i], school[(i + 1) % school.length]);
     const bays = schoolBays(f.length);
@@ -115,6 +114,46 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
   grove(20588152, 0.91, [[100.5, -367.6], [113.3, -307.9], [141, -345], [144, -329], [147.3, -306.6],
     [152, -288], [142, -278], [165, -275], [192, -279.7], [211.2, -272.8], [207.8, -251.3],
     [234, -257], [259, -270], [288, -292.5], [315, -300], [337.1, -305.5], [365, -314]]);
+}
+
+// Meet the inside edge of each walk, which runs at a slight angle
+// to the hall. Splay the joints from the sill to that shared cut.
+function centerApron(ring, i, start, end, width, { landings, walks }, mass, shrubs, shadows) {
+  const f = edgeFrame(ring[i], ring[i + 1]);
+  const { x, half, span, main } = centerEntry(i, f.length);
+  const path = edgeFrame(start, end);
+  const a = path.point(0, width / 2), b = path.point(path.length, width / 2);
+  const depth = t => {
+    const [u, v] = f.point(t);
+    const [p, q] = f.point(t, 1);
+    return ((a[0] - u) * (b[1] - a[1]) - (a[1] - v) * (b[0] - a[0])) /
+      ((p - u) * (b[1] - a[1]) - (q - v) * (b[0] - a[0]));
+  };
+  const length = depth(x) - 0.12;
+  const at = (t, d) => {
+    const k = t / length, u = x - d * (1 + 0.14 * k);
+    return f.point(u, 0.12 + k * (depth(u) - 0.12));
+  };
+  landings.push({ at, width: span, length, files: main ? 4 : 2 });
+  walks.shape([at(0, span / 2), at(length, span / 2), at(length, -span / 2), at(0, -span / 2)]);
+
+  // Keep the low beds under the window sills and behind both paths.
+  for (const side of [-1, 1]) {
+    const l = side < 0 ? 0.55 : x + half + 0.55;
+    const r = side < 0 ? x - half - 0.55 : f.length - 0.55;
+    if (r - l < 1) continue;
+    const bed = d => [f.point(l + d, 1.22 - d), f.point(r - d, 1.22 - d),
+      f.point(r - d, 0.1 + d), f.point(l + d, 0.1 + d)];
+    mass.block(bed(0), { top: 0.055, tone: FRONTAGE.cornice, edges: false });
+    mass.block(bed(0.09), { base: 0.055, top: 0.062, tone: FRONTAGE.bronze, roof: FRONTAGE.bronze, edges: false });
+    const n = Math.round((r - l) / 0.78);
+    for (let j = 0; j < n; j++) {
+      const [u, v] = f.point(l + (j + 0.5) * (r - l) / n, 0.67 + 0.06 * Math.sin(j * 3.7));
+      const h = 0.32 + 0.076 * Math.sin(j * 1.73);
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.54, h, 0.48), u, STREET + h * 0.8, v, j);
+      shadows.disc(u, STREET + 0.062, v, 0.45, 0.54, 0.56);
+    }
+  }
 }
 
 // The inner bank of the drop-off follows the rounded school drive.
