@@ -225,12 +225,16 @@ export class Ground {
     });
     // Keep translucent jets in draw order. Split the stage rigging at gaps
     // between towers and cap dense runs along the canopy cables.
-    const foam = surface.foam(), rigging = surface.aluminium();
+    const foam = surface.foam(), rigging = surface.aluminium(), canopy = surface.flagCloth();
     this.chunks.addStatic('town-point-festival', festival, {
       cullRanges: true,
       rangeSize({ material, geometry }) {
-        if (material === foam) return nearbyTriangleRanges(geometry.attributes.position.array, 0.75);
-        if (material === rigging) return nearbyTriangleRanges(geometry.attributes.position.array, 6, 192);
+        const xyz = geometry.attributes.position.array;
+        if (material === foam) return nearbyTriangleRanges(xyz, 0.75);
+        if (material === rigging) return nearbyTriangleRanges(xyz, 6, 192);
+        // Follow the fabric indices so a range ends when the next row
+        // starts across the canopy. Cap each run at half a row.
+        if (material === canopy) return nearbyTriangleRanges(xyz, 11, 60, geometry.index?.array);
         return 36;
       },
     });
