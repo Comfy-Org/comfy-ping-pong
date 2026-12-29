@@ -452,6 +452,47 @@ function stationReturn(mass, outer, inner, side) {
   }
 }
 
+// Carry the two clear shop axes between tree beds out to the lane.
+// Split the existing asphalt edge at the ramp shoulders so the gutter,
+// lowered sill and brick header meet without a raised strip across them.
+function stationShopCurb(run, entries, walkAt, avenues, mass, drains) {
+  const inlets = [156, 181, 209, 223.7, 249.3, 261];
+  const raised = stations => {
+    stationGutter(stations, mass, drains, inlets);
+    sidewalkCurb(mass, stations, 0.29);
+    avenues.borders.push({ stations, width: 0.29 });
+  };
+  const cut = z => {
+    const i = run.findIndex(at => at(0)[1] <= z);
+    const a = run[i - 1], b = run[i];
+    const t = (z - a(0)[1]) / (b(0)[1] - a(0)[1]);
+    return d => {
+      const [x, y] = a(d), [u, v] = b(d);
+      return [x + (u - x) * t, y + (v - y) * t];
+    };
+  };
+  // The bank and the door grid both run south to north.
+  let remaining = run;
+  for (const { at: [, z], width, curbAccess } of entries) {
+    if (!curbAccess) continue;
+    const half = width / 2, south = cut(z + half), north = cut(z - half);
+    raised([...remaining.filter(at => at(0)[1] > z + half), south]);
+    remaining = [north, ...remaining.filter(at => at(0)[1] < z - half)];
+    const sill = [south, cut(z), north];
+    stationReturn(mass, sill.map(at => at(0)), sill.map(at => at(0.23)), -1);
+    const [x0, z0] = south(0.23), [x1, z1] = north(0.23);
+    const length = walkAt(z) - 1.2 - (x0 + x1) / 2;
+    const at = (t, d) => {
+      const u = (d + half) / width, f = t / length;
+      const x = x0 + u * (x1 - x0), y = z0 + u * (z1 - z0);
+      return [x + (walkAt(z - d) - 1.2 - x) * f, y + (z - d - y) * f];
+    };
+    avenues.landings.push({ width, length, at });
+    avenues.walks.shape([at(0, half), at(length, half), at(length, -half), at(0, -half)]);
+  }
+  raised(remaining);
+}
+
 // Use the same normals as the asphalt and edge paint. Interrupt the
 // raised granite at the alleys and before the flush crossing landings.
 function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains) {
@@ -459,6 +500,11 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
   const turns = { north: driveTurn(drive, -1), south: driveTurn(drive, 1) };
   const { brick, walks, white, downtown, borders } = avenues;
   const verge = [];
+  const [crossing, bend, start, corner] = plan.paths.find(p => p.id === 407973514).pts;
+  const walkAt = z => start[0] + (bend[0] - start[0]) * Math.max(0, z - start[1]) / (bend[1] - start[1]);
+  // The station and Bank Street wing share a relation ID.
+  const station = plan.buildings.find(b => b.id === 6108879 && b.box.minX < 0);
+  const entries = stationEntries(station.ring);
   for (const [id, runs] of [
     [794634701, [[146, 168], [179, 200], [209, 263]]],
     [1585467994, [[128, 263]]],
@@ -498,9 +544,7 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
           const site = run.reduce((a, b) => distance(a) < distance(b) ? a : b);
           verge.push(site(.95));
         }
-        stationGutter(run, mass, drains, [156, 181, 209, 223.7, 249.3, 261]);
-        sidewalkCurb(mass, run, 0.29);
-        borders.push({ stations: run, width: 0.29 });
+        stationShopCurb(run, entries, walkAt, avenues, mass, drains);
         continue;
       }
       if (start === 209) {
@@ -558,7 +602,6 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
   brick.shape([[-76.3, 135], [-63.8, 135], [-63.8, 259.3], [-61, 264.5], [-40, 264], [-40, 269.5], [-74.8, 270]]);
   // Resume the scored sidewalk at the last Charlotte panel. End it
   // at the Freemason landing, leaving both zebra crossings unobstructed.
-  const [crossing, bend, start, corner] = plan.paths.find(p => p.id === 407973514).pts;
   const xAt = z => bend[0] + (crossing[0] - bend[0]) * (z - bend[1]) / (crossing[1] - bend[1]);
   panels(downtown, [[xAt(265.42), 265.42], bend, start], 2.4);
   // Bridge the brick strip to the recessed doors. Follow the slight
@@ -581,13 +624,11 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
     avenues.grass.shape(stations.slice(0, 4).map(at => at(0)));
     borders.push({ stations, width: 0 });
   }
-  // The station and Bank Street wing share a relation ID.
-  const station = plan.buildings.find(b => b.id === 6108879 && b.box.minX < 0);
-  for (const { at: [x, z], width, shades } of stationEntries(station.ring)) {
+  for (const { at: [x, z], width, shades } of entries) {
     for (const { at: [u, v], turn, contours } of shades) {
       shadows.patch(u, STREET, v, turn, contours);
     }
-    const walk = z < start[1] ? start[0] : start[0] + (bend[0] - start[0]) * (z - start[1]) / (bend[1] - start[1]);
+    const walk = walkAt(z);
     // Cut threshold flags across the brick, square to each door.
     // Fit the far edge to the skew of the walk without covering it.
     const length = x - walk - 1.2;
