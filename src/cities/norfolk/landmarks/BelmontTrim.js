@@ -241,22 +241,6 @@ export function mansardSeams(mass, { length, rect, band }, base, top) {
   }
 }
 
-// Ochre grilles beside the Juliet rails and narrow shadow lines
-// under the paired lights break up the tall rendered end walls.
-export function endBay({ band, panel }, x, y, head, side) {
-  if (!side) {
-    band(x - 0.94, x + 0.94, y + 0.56, y + 0.66, 0.151, t.precast);
-    return;
-  }
-  const u = x + side * 1.29;
-  panel(u - 0.21, u + 0.21, y + 0.85, y + 1.78, t.stone, 0.055);
-  for (let j = 0; j < 6; j++) {
-    const h = y + 0.94 + j * 0.106;
-    panel(u - 0.166, u + 0.166, h, h + 0.052, t.masonry[1], 0.071);
-  }
-  band(x - 0.98, x + 0.98, head, head + 0.1, 0.23, t.precast);
-}
-
 // The York walk runs tight to the doors. Hang the deeper canopy from
 // the brick piers, with a folded edge and lights under the outer beam.
 export function yorkCanopy(mass, { band, panel, rect }, x, pitch) {
@@ -328,25 +312,27 @@ function louvres(mass, { rect, band }, l, r, bottom, head, count) {
   }
 }
 
-// On both short elevations the inner stack has four-light casements
-// and the outer stack has a narrow vent beside the rail. Return the
-// rendered wall into both openings and close the spandrels between them.
-export function endOpenings(mass, glass, f, bays, dy) {
+// Keep the four-light windows and vent stacks behind the ochre
+// face. Cut the deeper balcony bays in the same order along the wall.
+export function endOpenings(mass, glass, f, bays, dy, railDepth) {
   const { point, band, length } = f;
-  const inner = bays.find(bay => !bay.side), outer = bays.find(bay => bay.side);
-  const vent = outer.x + outer.side * 1.63;
   const back = face(mass, point(0, -reveal), point(length, -reveal));
   const cuts = [];
-  for (const [x, half, grille] of [[inner.x, 0.84, false], [vent, 0.23, true]]) {
+  for (const { x, rail, vent } of bays) {
+    if (rail) {
+      cuts.push([x - 1, x + 1, railDepth]);
+      continue;
+    }
+    const half = vent ? 0.23 : 0.84;
     const l = x - half, r = x + half;
     cuts.push([l, r, reveal]);
     let start = 3 * dy;
     for (let k = 3; k < 7; k++) {
       const y = k * dy;
-      const sill = y + (grille ? 0.83 : 0.66);
-      const head = grille ? y + 1.98 : y + dy - (k === 6 ? 0.85 : 0.53);
+      const sill = y + (vent ? 0.83 : 0.66);
+      const head = vent ? y + 1.98 : y + dy - (k === 6 ? 0.85 : 0.53);
       band(l, r, start, sill, 0.02, t.masonry[3], -reveal);
-      if (grille) {
+      if (vent) {
         band(l, r, sill, sill + 0.32, -0.018, t.stone, -reveal);
         louvres(mass, f, l, r, sill + 0.32, head, 7);
       } else pairedSash(mass, glass, f, back, l, r, sill, head, k, false);
@@ -385,14 +371,18 @@ function stoneOpening(mass, glass, f, back, l, r, dy, vent, seed) {
 }
 
 // Keep the casements and narrow vent on one vertical line through
-// the stone and both brick storeys on Yarmouth and Duke.
+// the stone and both brick storeys, including below the rails.
 export function endWindows(mass, bricks, glass, f, bays, dy, offset, tone) {
   const { length, point, band } = f;
   const cuts = [];
+  // The brick plane sits just proud of the backing wall. Extend
+  // each pier to meet the perpendicular skin at the jamb or corner.
+  const lip = 0.017;
+  const bond = x => offset + length - x;
   const skin = (l, r, base, top) => brickFace(bricks, point(l), point(r), top, tone, base,
-    { offset: offset + l, rise: base - dy });
+    { offset: bond(r), rise: base - dy });
   const pier = (l, r) => {
-    skin(l, r, dy, 3 * dy);
+    skin(l - lip, r + lip, dy, 3 * dy);
     for (let k = 1; k < 6; k++) {
       const y = k * dy / 6;
       f.panel(Math.max(0, l - 0.007), Math.min(length, r + 0.007), y, y + 0.029, t.cornice, 0.009);
@@ -402,11 +392,9 @@ export function endWindows(mass, bricks, glass, f, bays, dy, offset, tone) {
   band(0, length, dy - 0.16, dy, 0.1, t.cornice);
   band(0, length, 3 * dy - 0.18, 3 * dy + 0.1, 0.23, t.lintel, -0.19);
   const back = face(mass, point(0, -reveal), point(length, -reveal));
-  const outer = bays.find(bay => bay.side);
-  const centres = [bays[0].x, outer.x + outer.side * 1.63, bays[1].x];
   let start = 0;
-  for (const [i, x] of centres.entries()) {
-    const vent = i === 1, half = vent ? 0.244 : 0.84;
+  for (const [i, { x, vent }] of bays.entries()) {
+    const half = vent ? 0.244 : 0.84;
     const l = x - half, r = x + half;
     pier(start, l);
     cuts.push(point(l), point(l, -reveal), point(r, -reveal), point(r));
@@ -416,10 +404,12 @@ export function endWindows(mass, bricks, glass, f, bays, dy, offset, tone) {
       const sill = k * dy + (vent ? 0.86 : 0.69);
       const head = vent ? sill + 1.16 : (k + 1) * dy - 0.44;
       band(l, r, base, sill, 0, tone, -reveal);
-      skin(l, r, base, sill);
+      skin(l + lip, r - lip, base, sill);
       const rise = sill - dy;
-      brickFace(bricks, point(l, 0.017), point(l, -reveal), head, tone, sill, { offset: offset + l, rise });
-      brickFace(bricks, point(r, -reveal), point(r, 0.017), head, tone, sill, { offset: offset + r - reveal, rise });
+      brickFace(bricks, point(l, lip), point(l, -reveal), head, tone, sill,
+        { offset: bond(l + lip) - reveal - lip, rise });
+      brickFace(bricks, point(r, -reveal), point(r, lip), head, tone, sill,
+        { offset: bond(r - lip), rise });
       if (vent) {
         band(l, r, sill, sill + 0.32, -0.028, t.masonry[2], -reveal);
         louvres(mass, f, l, r, sill + 0.32, head, 7);
@@ -427,7 +417,7 @@ export function endWindows(mass, bricks, glass, f, bays, dy, offset, tone) {
       base = head;
     }
     band(l, r, base, 3 * dy, 0, tone, -reveal);
-    skin(l, r, base, 3 * dy);
+    skin(l + lip, r - lip, base, 3 * dy);
     start = r;
   }
   pier(start, length);
