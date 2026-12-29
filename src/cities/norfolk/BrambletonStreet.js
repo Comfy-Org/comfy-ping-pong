@@ -887,25 +887,56 @@ function hotelCourt(roads, avenues, kerbs, asphalt, mass, gardens) {
     turf.shape(bed);
     curb([...bed, bed[0]], kerbs, mass);
   }
-  // Leave a flush opening where each garden walk crosses the aisle.
-  // Place the back of the row a full bay behind the running lane.
-  // The two returns and the walk share the same tangent, so even
-  // the last stall gets its full depth at the bend.
-  const south = round([[-66.82, -148.48], [-47.66, -152.21, 2.65],
+  // Each garden walk meets the drive at a different angle. Swing
+  // the kerb into the lawn on both sides of the flush crossing. Set
+  // the sill, flares and paving out from the same walk centreline.
+  const left = [[-69, -148], [-63, -181], [-59, -206], [-57.7, -231.4]];
+  const right = [[32, -173], [17, -192], [2, -213], [-11.8, -242.7]];
+  function crossing(start, [end, next], before, after) {
+    const { length: span, point: at } = edgeFrame(start, end);
+    const garden = edgeFrame(end, next).point;
+    const lip = (side, t, d) => at(span + t, side * d);
+    const turn = (side, corner) => {
+      const edge = edgeFrame(end, corner).point;
+      return round([garden(1.64, side * 1.56), [...edge(2.02), 1.06], edge(3.36)]);
+    };
+    const west = turn(1, before).reverse(), east = turn(-1, after);
+    // Follow the same returns with the asphalt, ending at the
+    // tangent to the parking row. The opening itself stays level.
+    asphalt.shape([at(span - 3.6, -3.36), at(span - 3.6, 3.36), ...west, ...east]);
+    const near = 4.48;
+    const outline = side => [at(near, side * 1.09), at(near + 0.81, side * 1.53),
+      lip(side, -1.71, 1.53), lip(side, -0.24, 1.91)];
+    walks.ribbon([start, at(near, 0)], 2.18, false);
+    walks.shape([...outline(1), ...west.slice(-3), garden(2.68, 0.975),
+      garden(2.68, -0.975), ...east.slice(0, 3), ...outline(-1).reverse()]);
+    avenues.landings.push({ width: 2.18, length: near - 1.22, at: (t, d) => at(t + 1.22, d) });
+    avenues.landings.push({ width: 2.92, length: span - near - 0.8, files: 3, at: (t, d) => at(t + near + 0.8, d) });
+    for (const side of [-1, 1]) {
+      white.ribbon([at(near + 0.9, side * 1.79), lip(side, -1.63, 1.79)], 0.15, false);
+    }
+    return { west, east };
+  }
+  const westBend = [-74.04, -148.24], eastBend = [39.52, -174.13];
+  const firstBay = [-47.66, -152.21], lastBay = [18.28, -168.74];
+  const westGate = crossing([-67.4, -131.5], left, westBend, firstBay);
+  const eastGate = crossing([38, -157], right, lastBay, eastBend);
+  const south = round([...westGate.east, [...firstBay, 2.65],
     [...point(-1.75, 8.44), 2.9], [...point(length + 0.25, 8.44), 3.4],
-    [18.28, -168.74, 2.6], [30.12, -171.7]]);
+    [...lastBay, 2.6], ...eastGate.west]);
   // Return to the running lane just beyond the last planted island.
   // Follow its edge to the bend, with the parking apron on the far
   // side of the return. No diagonal join through the driving surface.
   const westReturn = round([[-75.76, -210.68], [-75.7, -160.32, 3.4],
-    [-73.6, -148.24, 2.3], [-70.91, -148.16]]);
+    [...westBend, 1.26], westGate.west[0]]);
   const west = [...round([[-66.85, -223.8], [-69.42, -213.15, 1.64], [-75.78, -212.84, 1.82],
-    westReturn[0]]).slice(0, -1), ...westReturn];
-  const east = round([[33.63, -172.64], [39.52, -174.13, 3.8], [40.71, -183.5, 2.2],
+    westReturn[0]]).slice(0, -1), ...westReturn, ...westGate.west.slice(1)];
+  const eastReturn = round([eastGate.east.at(-1), [...eastBend, 2.74], [40.71, -183.5, 2.2],
     [33.08, -200.55, 3.2], [9, -226, 2.38], [4.22, -236.32]]);
+  const east = [...eastGate.east.slice(0, -1), ...eastReturn];
   asphalt.shape([...westReturn, ...loop.slice(11, 17).reverse(), [-79.34, -210.7]]);
   // End at the tangent before the light island on the diagonal rank.
-  asphalt.shape([...east.filter(([, z]) => z >= -203), ...loop.slice(27, 33).reverse()]);
+  asphalt.shape([...eastReturn.filter(([, z]) => z >= -203), ...loop.slice(26, 33).reverse()]);
   for (const run of [south, east, west]) {
     const stations = run.map(([x, z], i) => {
       const [u, v] = run[Math.max(0, i - 1)], [r, s] = run[Math.min(run.length - 1, i + 1)];
@@ -917,32 +948,13 @@ function hotelCourt(roads, avenues, kerbs, asphalt, mass, gardens) {
     sidewalkCurb(mass, stations, 0.24);
     borders.push({ stations, width: 0.24 });
   }
-  // Tie the two garden paths to the hotel-side parking row. Carry
-  // their flush aprons across the drive, clear of the occupied bays.
-  const left = [[-69, -148], [-63, -181], [-59, -206], [-57.7, -231.4]];
-  const right = [[32, -173], [17, -192], [2, -213], [-11.8, -242.7]];
-  for (const path of [left, right]) gardenWalk(avenues, path, 1.95);
+  for (const path of [left, right]) gardenWalk(avenues, path, 1.95, 2.68);
   gardenWalk(avenues, [left[1], point(0, 9.8), point(length, 9.8), right[1]], 2.44, 1.65, 1.65);
   // Stop at the flagstone surround. The underlying concrete closes
   // the skew joints at the branches without doubling the paving.
   gardenWalk(avenues, [left[2], [-43, -209]], 2.1, 1.2, 3.2);
   gardenWalk(avenues, [right[2], [-13, -210]], 2.1, 1.25, 2.8);
   walks.ribbon([left[3], [-34, -225], right[3]], 3.2, false);
-  for (const [a, b] of [[[-67.4, -131.5], left[0]], [[38, -157], right[0]]]) {
-    const { length: span, point: at } = edgeFrame(a, b);
-    // Flare the flush crossing between the two lawn returns.
-    const near = 4.48, far = span - 0.35;
-    const outline = side => [at(near, side * 1.09), at(near + 0.81, side * 1.53),
-      at(far - 1.36, side * 1.53), at(far, side * 1.79), at(span + 0.76, side * 1.09)];
-    walks.ribbon([a, at(near, 0)], 2.18, false);
-    walks.shape([...outline(1), ...outline(-1).reverse()]);
-    avenues.landings.push({ width: 2.18, length: near - 1.22, at: (t, d) => at(t + 1.22, d) });
-    avenues.landings.push({ width: 2.92, length: far - near - 0.8, files: 3,
-      at: (t, d) => at(t + near + 0.8, d) });
-    for (const side of [-1, 1]) {
-      white.ribbon([at(near + 0.9, side * 1.79), at(far - 1.28, side * 1.79)], 0.15, false);
-    }
-  }
   // Pave both shoulders up to the plinth and terminate the joints
   // at the garden paths. Leave the flagstones free of crossing seams.
   const hotel = building(407402442).ring;
