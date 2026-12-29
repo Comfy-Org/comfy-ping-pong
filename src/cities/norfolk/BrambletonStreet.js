@@ -144,13 +144,10 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   const shift = west ? 0.75 : 0.82;
   const pinch = west ? 0.15 : 0;
   const end = length - 8.25, taperWidth = 0.22;
-  // Carry the width of the drive up to a pair of radiused corners
-  // with a straight sill between them. Keep the apron on its old axis.
-  // On the east drive leave a two-course sill between circular
-  // returns. Concentric offsets keep the gutter at full width.
-  const run = half - pinch - taperWidth, corner = west ? 1.28 : run - 0.24;
-  const turnLength = west ? 1.58 : corner, nose = end - turnLength;
-  const straight = run - corner;
+  // Leave a straight loading sill between the two returns. The
+  // channel, kerb and apron follow concentric quarter circles.
+  const run = half - pinch - taperWidth, straight = west ? 0.82 : 0.95;
+  const corner = run - straight, nose = end - corner;
   // Ease the loading lane away from the through walk and flare the
   // podium side into the junction. Keep both ends flush at the walks.
   const start = west ? 4 : 6;
@@ -274,7 +271,7 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
     const a = row(i, d), b = row(i + 1, d);
     return a.map((n, k) => n + u * (b[k] - n));
   } });
-  // The concrete channel runs from the sill to the oval landing.
+  // The concrete channel runs from the sill to the landing.
   const gutter = 0.24;
   // Match the widening of the podium bank. A deeper concrete pour
   // here used to narrow the blacktop precisely at the loading bay.
@@ -284,7 +281,7 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   // Sweep the drain along both returns into the sill.
   const quadrant = side => Array.from({ length: 9 }, (_, i) => {
     const a = i * Math.PI / 16;
-    return d => at(nose + (turnLength + d) * Math.sin(a), shift + side * (straight + (corner + d) * Math.cos(a)));
+    return d => at(nose + (corner + d) * Math.sin(a), shift + side * (straight + (corner + d) * Math.cos(a)));
   });
   const channel = [...quadrant(-1), ...quadrant(1).reverse()];
   const joint = inset => channel.map(point => point(-inset));
@@ -297,7 +294,7 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   const curbStart = side => side > 0 ? start : west ? 6 : 8;
   for (const side of [-1, 1]) {
     // Stop the flat crossing pour where the raised kerb starts.
-    // Beyond it the jointed banks follow the flares and the oval.
+    // Beyond it the jointed banks follow the flares and returns.
     kerbs.ribbon(stations.filter(t => t <= curbStart(side)).map(t => edge(t, side)), 0.58, false);
   }
   if (west) {
@@ -321,12 +318,9 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
     } });
   }
 
-  // Carry both shoulders out to the tangent of the oval. The end
-  // stays on the old paving line, clear of the lawn and through walk.
-  // Round the east apron on a common centre for the granite border,
-  // concrete fan and brick headers. Hold the existing tip station.
-  const extension = west ? 0.74 : 0;
-  const span = length - 1.42 - end + (0.74 - extension);
+  // Return both shoulders into a broad flush landing. Leave its
+  // corners inside the old oval and a straight edge facing the walk.
+  const span = length - 1.42 - end;
   const flare = t => {
     const u = Math.min(1, Math.max(0, t / span));
     return run + (taperWidth + (west ? 0.06 : 0.29)) * u * u * (3 - 2 * u);
@@ -335,9 +329,12 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
     const t = span * i / 12;
     return lip => at(end + t, shift + side * (flare(t) + lip));
   });
+  const sill = flare(span) * 0.44, radius = flare(span) - sill;
   const tip = Array.from({ length: 17 }, (_, i) => d => {
-    const a = i * Math.PI / 16, r = flare(span) + d;
-    return at(end + span + (r + extension) * Math.sin(a), shift + r * Math.cos(a));
+    const j = Math.min(i, 16 - i), side = i < 8 ? 1 : -1;
+    const a = Math.min(j, 6) * Math.PI / 12, r = radius + d;
+    const width = j > 6 ? (8 - j) * sill / 2 : sill + r * Math.cos(a);
+    return at(end + span + r * Math.sin(a), shift + side * width);
   });
   const apron = inset => {
     const bend = tip.map(p => p(-inset));
@@ -393,35 +390,26 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
     kerbs.ribbon(line.map(p => p(0.16)), 0.52, false);
     borders.push({ stations: line, width: 0.32 });
   }
-  // Start the scored walk on the actual round gutter. Open the
-  // concrete files to meet the radius of the far end at full width.
-  landings.push({ length: span, width: 2 * (run - gutter), files: west ? 2 : 4, at: (t, d) => {
-    const u = t / span;
-    const inset = Math.max(0, Math.abs(d) - straight);
-    // Cut the paving to the chords of the poured gutter. A smooth
-    // arc between the stations would put the flags over its bevel.
+  // Keep the last joint straight, then fan the granite header out to
+  // the same stations as the curved border. At the asphalt end cut
+  // the first course to the chords of the poured gutter.
+  const header = span - 0.3;
+  landings.push({ length: span, width: 2 * (run - gutter), files: 8, at(t, d) {
+    const across = -sign * d / (run - gutter);
+    if (t > header) {
+      const index = 8 * (1 - across), i = Math.min(15, Math.floor(index));
+      const a = tip[i](-gutter), b = tip[i + 1](-gutter);
+      const joint = at(end + header, shift + across * (flare(header) - gutter));
+      return joint.map((v, k) => v + (a[k] + (b[k] - a[k]) * (index - i) - v) * (t - header) / 0.3);
+    }
+    const inset = Math.abs(d) - straight;
     let cut = 0;
     if (inset > 0) {
       const step = Math.PI / 16;
       const mid = (Math.floor(Math.acos(inset / corner) / step) + 0.5) * step;
-      const rise = (corner * Math.cos(step / 2) - inset * Math.cos(mid)) / Math.sin(mid);
-      cut = turnLength - rise * (turnLength / corner);
+      cut = corner - (corner * Math.cos(step / 2) - inset * Math.cos(mid)) / Math.sin(mid);
     }
-    return at(end + t - cut * (1 - u), shift - sign * d * (flare(t) - gutter) / (run - gutter));
-  } });
-
-  // Turn the slab grid around the head, ending with the
-  // granite course on the flush lip. Share the sixteen outer cuts
-  // with the gutter and the brick border. Draw in the paving batch
-  // so the joint beds and the rest of the apron are at one level.
-  const radius = flare(span) - gutter;
-  // Give each angular division the same pitch as the two brick headers.
-  const widthAtTip = 16 * 0.24;
-  landings.push({ length: radius, width: widthAtTip, files: 14, at(t, d) {
-    const a = Math.PI * (0.5 + sign * d / widthAtTip);
-    // Scale the long axis with the short one to close at the sill.
-    const r = Math.max(0.005, t);
-    return at(end + span + (radius + extension) * r / radius * Math.sin(a), shift + r * Math.cos(a));
+    return at(end + t - cut * (1 - t / header), shift + across * (flare(t) - gutter));
   } });
   if (!west) {
     // Extend the brick into the wide landing below the northeast

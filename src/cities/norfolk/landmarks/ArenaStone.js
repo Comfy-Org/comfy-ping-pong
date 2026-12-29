@@ -3,10 +3,10 @@ import { casting } from './parts.js';
 
 // The ledge below the flared collector is also the termination plane
 // of both blades. Keep the sloping fascia clear across the bearings.
-// Cast a deeper bearing over each fork, returning to a thin ledge
-// between supports. The blade and its pocket share the same width.
-const seatDrop = 0.38;
-const headWidth = 1.46;
+// Both blade heads meet one continuous bearing band. Set the
+// narrow shadow course back behind its outside edge.
+const seatDrop = 0.24;
+const headWidth = 1.61;
 function blade(side, radius, bearing, slope) {
   const { root, tip, inner, outer, bottom, top, halfWidth } = bearing;
   const vertices = [], uv = [], colors = [], triangles = [];
@@ -32,11 +32,11 @@ function blade(side, radius, bearing, slope) {
     // Fan a wide face out from the pin. On the reverse, two deep
     // arrises draw together into a narrow keel, leaving a sharp
     // triangular return visible against the glass from the plaza.
-    const back = mix(bearing.depth, 0.74, t) + 0.59 * fold;
+    const back = mix(bearing.depth, 0.74, t) + 0.43 * fold;
     const front = mix(bearing.depth, 0.79, t);
     const keel = (w - cut) * (1 - 0.94 * fold);
     const cheek = back * (1 - 0.86 * fold);
-    const inside = front - 0.37 * fold, outside = front - 0.025 * fold;
+    const inside = front - 0.23 * fold, outside = front - 0.025 * fold;
     const left = side > 0 ? inside : outside, right = side > 0 ? outside : inside;
     return [point(-keel, -back), point(keel, -back),
       point(w, cut - cheek), point(w, right - cut), point(w - cut, right),
@@ -134,7 +134,7 @@ function shoe(pin) {
 export function buttress(radius, seat, soffit, step) {
   // The pin sits above the splayed knee. Offset the upper plate
   // along the joint normal, keeping the toe on its original pad.
-  const heel = [2.56, 1.28, 1.48, 0, -1.88, 0.76, 0.035];
+  const heel = [2.39, 1.16, 1.48, 0, -1.88, 0.74, 0.035];
   const neck = heel.slice();
   const rise = 0.06;
   neck[0] += rise;
@@ -146,7 +146,7 @@ export function buttress(radius, seat, soffit, step) {
   // Share the pin and head dimensions with the gallery reflections.
   const bearing = { bottom: neck[0], top: soffit - seatDrop + 0.04, inner: seat, outer: radius + neck[4],
     root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4),
-    halfWidth: headWidth, waist: 0.09, step };
+    halfWidth: headWidth, waist: 0.34, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
   }
@@ -164,9 +164,9 @@ export function rimPanel(radius, beam, lip, soffit, rim, span) {
   const edge = lip - radius;
   const seat = beam - radius;
   const outline = [[0, 0], [seat - 1.25, 0], [seat - 1.13, -seatDrop],
-    [seat + 0.59, -seatDrop], [seat + 0.68, -0.11], [seat + 0.68, -0.035],
-    [seat + 0.76, -0.035], [seat + 0.81, -0.08],
-    [edge - 0.32, h - 0.38], [edge - 0.16, h - 0.17], [edge - 0.065, h - 0.105],
+    [seat + 0.53, -seatDrop], [seat + 0.62, -0.17], [seat + 0.62, -0.05],
+    [seat + 0.69, -0.05], [seat + 0.73, -0.14], [seat + 0.82, -0.14],
+    [edge - 0.22, h - 0.25], [edge - 0.065, h - 0.105],
     [edge - 0.41, h - 0.105], [edge - 0.62, h - 0.41], [edge - 2.36, h - 0.41], [0, 0.67]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (lip - 0.3) * span - 0.025;
@@ -178,22 +178,14 @@ export function rimPanel(radius, beam, lip, soffit, rim, span) {
     const u = position.getZ(i) - length / 2;
     const a = -u / (lip - 0.3);
     const sin = Math.sin(a), cos = Math.cos(a);
-    // The inner ledge rises clear of the glass between the blade
-    // heads. Leave the outer gutter continuous across the returns.
-    const t = THREE.MathUtils.clamp((Math.abs(u) - headWidth - 0.1) / 1.1, 0, 1);
-    const contact = 1 - t * t * (3 - 2 * t);
-    const lift = y < -0.3 ? 0.26 * (1 - contact) : 0;
-    position.setXYZ(i, r * sin, soffit + y + lift, r * cos);
-    // Bend the extrusion normals too. This keeps the long face
-    // smooth around the ring without rounding off the drip edges.
-    const radial = normal.getX(i), vertical = normal.getY(i);
-    // Follow the slope of the lifted soffit along the arc.
-    const slope = lift ? 0.26 * 6 * t * (1 - t) * Math.sign(u) * (lip - 0.3) / (1.1 * r) : 0;
-    const along = normal.getZ(i) - vertical * slope;
-    const scale = Math.hypot(radial, vertical, along);
-    normal.setXYZ(i, (radial * sin - along * cos) / scale, vertical / scale, (radial * cos + along * sin) / scale);
+    // A level edge runs right across the Vs. Rotate the original
+    // extrusion normals with the face to keep the drip edge sharp.
+    position.setXYZ(i, r * sin, soffit + y, r * cos);
+    const radial = normal.getX(i), along = normal.getZ(i);
+    normal.setXYZ(i, radial * sin - along * cos, normal.getY(i), radial * cos + along * sin);
+    const contact = 1 - THREE.MathUtils.smoothstep(Math.abs(u), headWidth, headWidth + 0.69);
     const rise = THREE.MathUtils.smoothstep(y, -0.18, h - 0.18);
-    const light = Math.abs(along) > 0.9 ? 0.42 : r >= beam + 0.81 ? 0.61 + 0.51 * rise
+    const light = Math.abs(along) > 0.9 ? 0.42 : r >= beam + 0.82 ? 0.67 + 0.45 * rise
       : y < -0.19 ? 0.67 - 0.34 * contact : 0.43;
     uv.setXY(i, u / 4, (y + r - radius) / 8);
     tone.push(light, light * (1 - 0.05 * rise), light * (1 - 0.15 * rise));

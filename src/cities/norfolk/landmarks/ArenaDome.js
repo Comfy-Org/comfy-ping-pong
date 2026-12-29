@@ -67,24 +67,23 @@ function cap(radius, rise, base, opening, rows, sides, bed, join) {
   return { geometry: g, top: profile.at(-1).y };
 }
 
-export function arenaDome(cx, cz, { beam, lip, soffit, rim }, { sweep, trim, edges }) {
+export function arenaDome(cx, cz, { beam, lip, rim }, { sweep, trim, edges }) {
   const shell = new Parts();
   // Carry the dome across the bearing to a narrow dished collector.
   // Use the same meridians on both banks, including the inner fold
   // of the coping, so the floor can't show daylight at a grazing angle.
-  const bed = [lip - 1.07, rim - 0.27];
+  const bed = [lip - 0.94, rim - 0.19];
   const fold = [lip - 0.36, rim - 0.13];
   sweep(edges, [[lip - 0.16, rim - 0.14], [lip, rim - 0.1],
     [lip, rim + 0.025], [lip - 0.06, rim + 0.08],
     [lip - 0.28, rim + 0.08], [lip - 0.34, rim + 0.02], fold], SIDES);
   sweep(trim, [fold, [lip - 0.45, rim - 0.29], [lip - 0.57, rim - 0.35],
-    [lip - 0.92, rim - 0.35], bed], SIDES);
+    [lip - 0.81, rim - 0.35], bed], SIDES);
 
-  // Set out the main arc from the outer beam at the base datum,
-  // independently of the projecting gutter. The last part of that
-  // theoretical arc lies inside the beam and is replaced by the roll.
-  const base = soffit + COAT;
-  const dome = cap(beam, CROWN - base, base, VENT, 96, SIDES, new THREE.Vector2(...bed), rim + 0.94);
+  // Spring the visible shell from the top of the ring.
+  // Carry that fuller shoulder almost to the lip before rolling down
+  // into the drain. The surveyed crown stays at the same height.
+  const dome = cap(beam, CROWN - rim, rim, VENT, 96, SIDES, new THREE.Vector2(...bed), rim + 0.94);
   shell.add(dome.geometry, cx, 0, cz);
 
   // Lift the shallow hood clear of the shell on a recessed ventilator.

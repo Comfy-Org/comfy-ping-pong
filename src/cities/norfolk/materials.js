@@ -610,9 +610,10 @@ export function domeSkin() {
     shell = canvasMap(1728, 1728, (g, w, h) => {
       const mid = w / 2;
       const finish = g.createRadialGradient(mid, mid, 0, mid, mid, mid);
-      finish.addColorStop(0, '#e8e3dc');
-      finish.addColorStop(0.68, '#dfdad2');
-      finish.addColorStop(1, '#d4cec5');
+      finish.addColorStop(0, '#ddd1bd');
+      finish.addColorStop(0.68, '#cbbba6');
+      finish.addColorStop(0.95, '#d4c3ad');
+      finish.addColorStop(1, '#e3d3bb');
       g.fillStyle = finish;
       g.fillRect(0, 0, w, h);
 
@@ -640,9 +641,27 @@ export function domeSkin() {
           g.restore();
         }
       }
-      passes(320, 64, 0.09);
-      passes(1900, 17, 0.11);
-      passes(3600, 7, 0.13);
+      // The coating follows the shell in broad lifts. Stagger the
+      // ends of the passes around the unfolded disc so no seam runs
+      // around the whole roof. The hood occupies a separate UV island.
+      g.save();
+      for (let r = 94; r < mid; r += 18 + random() * 14) {
+        const band = g.createRadialGradient(mid, mid, r - 9, mid, mid, r + 9);
+        band.addColorStop(0, '#897f7800');
+        band.addColorStop(0.36, '#897f7814');
+        band.addColorStop(0.7, '#fffaf210');
+        band.addColorStop(1, '#fffaf200');
+        g.strokeStyle = band;
+        g.lineWidth = 18;
+        const a = random() * Math.PI * 2;
+        g.beginPath();
+        g.arc(mid, mid, r, a, a + 2 + random() * 4);
+        g.stroke();
+      }
+      g.restore();
+      passes(320, 64, 0.055);
+      passes(1900, 17, 0.075);
+      passes(3600, 7, 0.085);
       grain(g, w, h, 19);
     });
     shell.anisotropy = 8;
