@@ -2,6 +2,7 @@ import { IcosahedronGeometry } from 'three';
 import { FRONTAGE } from './materials.js';
 import { courtRim } from './MarketStreet.js';
 import { panels } from './props/WalkRuns.js';
+import { freemasonCourts } from './props/FreemasonCourts.js';
 import { facingFronts, museumFronts } from './landmarks/FreemasonBend.js';
 import { greenShopEntries } from './landmarks/MonticelloApartments.js';
 import { gutter, inletGrates } from './landmarks/NorfolkAcademy.js';
@@ -168,6 +169,7 @@ function garageGutter(mass, stations, south) {
 export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt, mass, garden) {
   const { brick, grass, walks, yellow, white, landings, borders, downtown } = avenues;
   baylorCorner(roads, paths, avenues, kerbs, asphalt, mass);
+  freemasonCourts(buildings, paths, avenues, garden);
   facingWalks(buildings, paths, landings, garden);
   stationAprons(roads, avenues, kerbs, asphalt, mass);
   garageWalks(roads, paths, avenues, buildings.find(b => b.id === 6108879 && b.box.minX < 0));

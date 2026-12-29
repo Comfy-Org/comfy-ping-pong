@@ -1,4 +1,6 @@
-import { cellar, dentils, panelDoor, rainLeader, shingleRoof } from './FreemasonJoinery.js';
+import { baylorFence, baylorSteps } from './FreemasonSteps.js';
+import { roundel } from './NorthTrim.js';
+import { cellar, panelDoor, rainLeader, shingleRoof } from './FreemasonJoinery.js';
 import { FRONTAGE, leafTints } from '../materials.js';
 import { STREET } from './Podium.js';
 import { edgeFrame } from './Frontage.js';
@@ -494,7 +496,7 @@ export function museumRow(mass, bricks, glass, shingles, { id, ring }) {
 // the pair of stacks on the opposite gable.
 export function baylorHouse(mass, bricks, glass, shingles, { ring }) {
   const front = face(mass, ring[4], ring[5]);
-  const { length: w, point, band, panel } = front;
+  const { length: w, point, panel } = front;
   const depth = 11.65, top = 8.56, rise = 3.91;
   const tone = masonry[0];
   const rear = face(mass, ring[0], ring[1]);
@@ -504,15 +506,30 @@ export function baylorHouse(mass, bricks, glass, shingles, { ring }) {
   pitch(mass, shingles, west, depth / 2, depth, w + 0.48, rise, top);
   for (const end of [west, east]) {
     gable(mass, bricks, null, end, depth / 2, depth, rise, tone, top);
-    for (const side of [-1, 1]) lights(glass, end, depth / 2 + 1.64 * side, top + 0.14, 2, 1.42);
+    // A single attic light between the stacks, paired sashes and
+    // a small circular vent on the lane gable facing the crossing.
+    for (const dx of end === east ? [0] : [-1.64, 1.64]) {
+      lights(glass, end, depth / 2 + dx, top + 0.14, 2, 1.42);
+      gableSash(end, depth / 2 + dx, top + 0.14, 1.42);
+    }
+  }
+  roundel(mass, west, depth / 2, top + 2.47, 0.38, 0.106, precast);
+  roundel(mass, west, depth / 2, top + 2.47, 0.29, 0.135, slate);
+  for (const i of [-2, -1, 0, 1, 2]) {
+    const y = top + 2.47 + i * 0.093, r = Math.sqrt(0.27 ** 2 - (i * 0.093) ** 2);
+    west.band(depth / 2 - r, depth / 2 + r, y, y + 0.036, 0.152, cornice, 0.125);
   }
   for (const d of [2.63, 8.83]) {
     const stack = front.rect(w - 0.99, w - 0.21, -d + 0.72, -d - 0.72);
-    mass.block(stack, { base: top, top: 13.04, tone, edges: false });
+    mass.block(stack, { base: top, top: 13.04, tone, roof: FRONTAGE.tires, edges: false });
     around(mass, stack, ({ point, length }) => {
       brickFace(bricks, point(0), point(length), 13.04, tone, top, { rise: top });
     });
-    band(w - 1.07, w - 0.13, 12.89, 13.12, -d + 0.8, masonry[2], -d - 0.8);
+    const flues = [-0.34, 0.34].map(v => front.rect(w - 0.83, w - 0.37, -d + v + 0.24, -d + v - 0.24).reverse());
+    for (const [r, y, h] of [[0.035, 13.04, 13.15], [0.076, 13.15, 13.27], [0.052, 13.27, 13.32]]) {
+      mass.block(front.rect(w - 0.99 - r, w - 0.21 + r, -d + 0.72 + r, -d - 0.72 - r),
+        { base: y, top: h, holes: flues, tone: masonry[2], roof: tone, soffit: true, edges: false });
+    }
   }
   // The short return has its own sloping roof below the rear cornice.
   const tail = face(mass, ring[2], ring[3]);
@@ -528,39 +545,23 @@ export function baylorHouse(mass, bricks, glass, shingles, { ring }) {
     for (const sill of door ? [5.46] : [1.93, 5.46]) {
       const h = sill < 3 ? 2.14 : 1.91;
       lights(glass, f, x, sill, Math.floor(x), h);
+      if (f !== tail && f !== rear) gableSash(f, x, sill, h);
     }
     if (!door) cellar(f, x, 0.47, slate);
   };
   const entry = 1.98;
   for (const x of [entry, w / 2, w - entry]) bay(front, x, x === entry);
-  for (const x of [1.94, 5.82, 9.71]) bay(west, x);
-  for (const x of [1.11, 5.82, 10.47]) bay(east, x);
+  for (const x of [3.47, 8.18]) bay(west, x);
+  for (const x of [1.38, 5.82]) bay(east, x);
   for (const f of [rear, tail]) for (const x of [1.21, f.length - 1.21]) bay(f, x);
 
-  // Contain the flight entirely within the brick forecourt.
-  for (let j = 0; j < 6; j++) {
-    band(entry - 1.36, entry + 1.36, j * 0.18, (j + 1) * 0.18, 2.94 - 0.28 * j, precast);
-  }
+  rainLeader(mass, front, w - 0.32, top, 0.31, cornice);
+  baylorSteps(mass, front, entry);
+  baylorFence(mass, bricks, front, entry + 1.95);
   panel(entry - 1.03, entry + 1.03, 1.08, 4.13, lintel, 0.07);
   panel(entry - 0.56, entry + 0.56, 1.08, 3.58, bronze, 0.096);
   panel(entry - 0.93, entry + 0.93, 3.66, 4.04, lancet, 0.096, sky);
-  for (const side of [-1, 1]) {
-    const x = entry + side * 1.36;
-    const column = r => Array.from({ length: 12 }, (_, j) =>
-      point(x + r * Math.cos(j * Math.PI / 6), 1.21 - r * Math.sin(j * Math.PI / 6)));
-    const rail = d => front.rect(x - 0.038, x + 0.038, d + 0.034, d - 0.034);
-    for (let i = 0; i < 6; i++) {
-      const d = 2.8 - i * 0.28;
-      band(x - 0.027, x + 0.027, 0.15 + i * 0.18, 1.02 + i * 0.18, d + 0.028, slate, d - 0.028);
-    }
-    mass.loft(rail(2.84), rail(1.36), 0.97, 1.92, slate, { cap: true, soffit: true });
-    band(x - 0.28, x + 0.28, 0, 1.19, 1.62, precast);
-    band(x - 0.2, x + 0.2, 1.19, 4.24, 0.25, lintel);
-    mass.loft(column(0.19), column(0.15), 1.19, 4.16, lintel);
-    band(x - 0.25, x + 0.25, 4.12, 4.27, 1.47, lintel, 0.95);
-  }
   panelDoor(mass, front, entry, 0.55, 1.08, 3.58, 0.117);
-  dentils(front, entry - 1.74, entry + 1.74, 4.62, 1.784, 0.156);
   for (let j = -2; j <= 2; j++) {
     const u = entry + j * 0.31;
     panel(u - 0.018, u + 0.018, 3.66, 4.04, lintel, 0.125);
@@ -570,7 +571,4 @@ export function baylorHouse(mass, bricks, glass, shingles, { ring }) {
     panel(x - 0.129, x + 0.129, 1.3, 3.58, lancet, 0.102, sky);
     for (const y of [1.87, 2.44, 3.01]) panel(x - 0.14, x + 0.14, y, y + 0.03, lintel, 0.124);
   }
-  band(entry - 1.75, entry + 1.75, 4.26, 4.75, 1.69, precast);
-  band(entry - 1.89, entry + 1.89, 4.75, 4.92, 1.84, lintel);
-  band(entry - 1.91, entry + 1.91, 4.92, 5, 1.87, slate);
 }

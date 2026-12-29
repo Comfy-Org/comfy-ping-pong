@@ -1,3 +1,4 @@
+import { myersGardenPorch } from './FreemasonSteps.js';
 import { fanBars, landingRail, vaultedHood } from './FreemasonPortico.js';
 import { cellar, dentils, flatArch, gableBrick, panelDoor, rainLeader, shingleRoof } from './FreemasonJoinery.js';
 import { FRONTAGE } from '../materials.js';
@@ -304,14 +305,7 @@ export function myersHouse(mass, bricks, glass, shingles, { ring: r }) {
   east.band(0, 0.64, 4.74, 4.922, 0.056, slate, 0.017);
   portico(mass, bricks, shingles, face(mass, entry[3], entry[2]), 2.6, lintel);
   portico(mass, bricks, shingles, east, mid, slate);
-  const garden = face(mass, r[10], r[15]);
-  garden.band(1.27, 3.9, 0, 0.86, 1.49, masonry[2]);
-  garden.band(1.66, 3.54, 0.86, 4.02, 0.19, lintel);
-  garden.panel(1.89, 3.31, 0.88, 3.8, bronze, 0.21);
-  garden.band(1.1, 4.09, 4.2, 4.49, 1.72, slate);
-
-  for (let i = 0; i < 4; i++) garden.band(1.52, 3.66, 0.17 * i, 0.17 * (i + 1), 2.59 - i * 0.27, cornice, 1.47);
-  for (const x of [1.54, 3.66]) column(mass, garden, x, 1.24, 0.86, 4.2);
+  myersGardenPorch(mass, bricks, face(mass, r[10], r[15]));
 
   // The rear hip only covers the dining room. Close the exposed
   // half-gable above the kitchen with its own masonry return.
