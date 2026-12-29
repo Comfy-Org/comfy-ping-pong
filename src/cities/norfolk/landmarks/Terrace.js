@@ -305,38 +305,69 @@ function poolDrain(x, z, a, b, slabs, seams, shadows) {
 // where the lamp line and the stair head have different bearings.
 export const podiumLights = [[-64.7, 48.6], [-59.6, 71.8]];
 
-function upperLanding(brick, slabs, seams) {
+function upperLanding(brick, slabs, seams, shadows, trim) {
   const [bottom, top] = plan.paths.find(p => p.id === 400696224).pts;
   const stair = edgeFrame(top, bottom);
-  const lamps = edgeFrame(...podiumLights);
-  const at = (i, t) => {
-    const [x, z] = stair.point(-0.24, (i - 2) * 5);
-    const [u, v] = lamps.point(i * lamps.length / 4);
-    return [x + (u - x) * t, z + (v - z) * t];
-  };
-  brick.shape([at(0, 0), at(4, 0), at(4, 1), at(0, 1)]);
-  // Keep the outer beds continuous with the two stone cheeks.
+  const { point: lamp, length: span } = edgeFrame(...podiumLights);
+  const [[x0, z0], [x1, z1]] = podiumLights;
+  const turn = Math.atan2(z0 - z1, x1 - x0);
+  const head = u => stair.point(-0.24, u);
+  brick.shape([head(-10), head(10), lamp(span), lamp(0)]);
+
+  // Each stair band ends on the flat of a socket. The two outer
+  // bands continue the cheeks, the inner pair meet bronze grilles.
+  const sockets = [];
   for (const i of [0, 1, 3, 4]) {
-    const width = i === 0 || i === 4 ? 0.84 : 0.54;
-    slabs.ribbon([at(i, 0), at(i, 1)], width, false);
-    seams.ribbon([at(i, 0), at(i, 1)], 0.044, false);
-    for (let j = 1; j <= 3; j++) {
-      const t = j / 4, d = width * 0.5 / (5 + t * (lamps.length / 4 - 5));
-      seams.ribbon([at(i - d, t), at(i + d, t)], 0.021, false);
+    const light = i === 0 || i === 4;
+    const u = i * span / 4, radius = light ? 1 : 0.72;
+    const half = light ? 0.42 : 0.27;
+    const at = (t, d) => {
+      const a = head((i - 2) * 5 + d), b = lamp(u + d, -radius);
+      return a.map((v, k) => v + t * (b[k] - v));
+    };
+    slabs.shape([at(0, -half), at(0, half), at(1, half), at(1, -half)]);
+    seams.ribbon([at(0, 0), at(1, 0)], 0.044, false);
+    for (let j = 1; j < 3; j++) {
+      seams.ribbon([at(j / 3, -half), at(j / 3, half)], 0.021, false);
     }
+
+    const [x, z] = lamp(u), cut = light ? 0.46 : radius - 0.47;
+    const edge = d => octagon(0, 0, radius + d, cut + d * (2 - Math.SQRT2));
+    const ring = d => edge(d).map(([s, v]) => lamp(u + s, v));
+    slabs.shape(ring(0));
+    seams.shape(ring(0.012), [ring(-0.012)]);
+    shadows.patch(x, 0, z, turn, [[edge(-0.012), 0], [edge(0), 0.32], [edge(0.064), 0]], 0.002);
+
+    // Cut eight wedge stones around the bore or the lamp shoe.
+    const bore = light ? 0.45 : 0.21;
+    seams.disc(x, z, bore, 32);
+    for (const [s, v] of edge(0)) {
+      const k = bore / Math.hypot(s, v);
+      seams.ribbon([lamp(u + s * k, v * k), lamp(u + s, v)], 0.016, false);
+    }
+    if (!light) {
+      for (const side of [-1, 1]) {
+        seams.ribbon([lamp(u + side * radius), lamp(u + side * bore)], 0.044, false);
+      }
+      plazaGrate(trim, shadows, x, z);
+    }
+    sockets.push({ u, radius });
   }
-  const span = lamps.length;
-  slabs.ribbon([lamps.point(-0.88), lamps.point(span + 0.88)], 0.94, false);
-  seams.ribbon(podiumLights, 0.044, false);
-  for (let i = 1; i < 16; i++) {
-    const x = span * i / 16;
-    seams.ribbon([lamps.point(x, -0.47), lamps.point(x, 0.47)], 0.021, false);
-  }
-  for (const x of [0, span]) {
-    const ring = [[-1, -0.54], [-0.54, -1], [0.54, -1], [1, -0.54],
-      [1, 0.54], [0.54, 1], [-0.54, 1], [-1, 0.54]].map(([u, v]) => lamps.point(x + u, v));
-    slabs.shape(ring);
-    seams.ribbon([...ring, ring[0]], 0.052, false);
+
+  // Centre a flush slot on the lamp line. Set out whole slabs
+  // between the surrounds so no scores run through the fittings.
+  for (let i = 1; i < sockets.length; i++) {
+    const a = sockets[i - 1].u + sockets[i - 1].radius;
+    const b = sockets[i].u - sockets[i].radius;
+    const run = [lamp(a), lamp(b)], count = Math.round((b - a) / SLAB);
+    slabs.ribbon(run, 0.94, false);
+    seams.ribbon(run, 0.044, false);
+    const [x, z] = lamp((a + b) / 2);
+    shadows.pad(x, 0, z, b - a, 0.044, turn, 0.055, 0.35);
+    for (let j = 1; j < count; j++) {
+      const t = a + (b - a) * j / count;
+      seams.ribbon([lamp(t, -0.47), lamp(t, 0.47)], 0.021, false);
+    }
   }
 }
 
@@ -575,7 +606,7 @@ export function terracePaving(x, z, w, d, flagsZ, shadows, point, trim) {
   poolDrain(x, z, w / 2 + apron, d / 2 + apron, slabs, seams, shadows);
   const line = (flat, a, b, width) => flat.ribbon([a, b], width, false);
   if (point) poolWalk({ brick, slabs, seams }, shadows, trim, point, x, z - d / 2 - apron - 0.19, w / 2 + apron);
-  upperLanding(brick, slabs, seams);
+  upperLanding(brick, slabs, seams, shadows, trim);
   hallDrain({ brick, slabs, seams }, shadows);
   const span = FLAG_COUNT * FLAG_SPACING;
   line(brick, [x - span / 2 - 0.22, flagsZ], [x + span / 2 + 0.22, flagsZ], 1.62);
