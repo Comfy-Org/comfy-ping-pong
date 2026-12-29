@@ -264,7 +264,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     // Small crowns above a continuous low skirt of foliage. Keep the
     // edge of the skirt inside the coping, clear of the cross aisles.
     const seed = px * 1.7 + pz * 0.86;
-    tree(px, pz, 0.43 + 0.09 * Math.sin(seed), 2.77 + 0.31 * Math.cos(seed));
+    tree(px, pz, 0.83 + 0.1 * Math.sin(seed), 2.8 + 0.2 * Math.cos(seed), { grove: 'well' });
     shrubs.add(new THREE.IcosahedronGeometry(1, 1).scale(0.94, 0.47, 0.94), px, 1.06, pz, seed);
     for (let i = 0; i < 9; i++) {
       const a = seed + i * TAU / 9;
@@ -300,7 +300,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     // seat wall. Keep the stems inside the bed and the centre aisle open.
     for (const px of [32 - SEAT_PITCH, 32, 32 + SEAT_PITCH]) {
       const lamp = px < 32 ? gardenLights[side < 0 ? 0 : 1] : null;
-      tree(px, pz, 0.87, 3.52, { grove: true, lamp });
+      tree(px, pz, 0.87, 3.52, { grove: 'pool', lamp });
       for (const face of faces) {
         for (const dx of [-1.38, 1.38]) benches.push([px + dx, pz + face * 3.6, face]);
       }
