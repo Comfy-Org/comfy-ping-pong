@@ -3,11 +3,30 @@ import test from 'node:test';
 import { Box3, Group, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
+import { Massing } from '../src/cities/norfolk/geometry.js';
 import { Shadows } from '../src/cities/norfolk/Shadows.js';
 import { marketDetails } from '../src/cities/norfolk/props/MarketCourt.js';
+import { stationLamps } from '../src/cities/norfolk/props/MonticelloLamps.js';
 import { monticelloWells, stationPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/Signals.js';
-import { streetChunks } from '../src/cities/norfolk/streetChunks.js';
+import { avenueLamps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
+
+test('only the opal globes skip LOD in the three lamp groups and every tier matches', async () => {
+  const shadows = new Shadows();
+  const chunks = streetChunks({ group: new Group(), colliders: [] }, shadows, [], new Massing());
+  const ids = ['town-point-furniture', 'lamps-downtown'];
+  await chunks.preloadIds(ids);
+  const platform = { paving: new Group(), colliders: [] };
+  stationLamps(platform, shadows, [[0, 0, 0]], [[5, 0, 0]], [[10, 0, 4]]);
+  const groups = ids.map(id => [chunks.get(id).group, chunks.chunks.get(id).instanceLOD]);
+  groups.push([platform.paving, avenueLamps.instanceLOD]);
+  for (const [group, lod] of groups) {
+    const skipped = group.children.filter(mesh => !lod.filter(mesh));
+    assert.equal(skipped.length, 1);
+    const [globe] = skipped;
+    assert.ok(levelsThrough(globe.geometry, lod.distantAt ? 3 : 2).every(g => g === globe.geometry));
+  }
+});
 
 test('both railing sections can stop at mid without losing any far-tier vertex reuse', async () => {
   const chunks = streetChunks({ group: new Group(), colliders: [] }, new Shadows());
