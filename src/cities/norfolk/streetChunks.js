@@ -5,7 +5,7 @@ import { WALK } from './frame.js';
 import { STREET } from './landmarks/Podium.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
 import {
-  aluminium, bronze, castStone, concreteDeep, coping, entryTimber, foyerLight, galleryMetal, galleryShrubs,
+  aluminium, bronze, castStone, concreteDeep, coping, entryTimber, flagCloth, foyerLight, galleryMetal, galleryShrubs,
   granite, hallScreenStone, planterFinish, ribbed, roofDeck, satinMetal, stairStone, travertine,
 } from './materials.js';
 import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
@@ -101,6 +101,9 @@ export function streetChunks(street, shadows, benches, mass) {
       ...plazaRanges(() => [
         [ribbed(), { radius: 6 }], [galleryShrubs(), { radius: 6 }],
         [planterFinish(), { radius: 6 }], [entryTimber(), { radius: 16 }],
+        // Separate each banner's sleeves, then take half the cloth at a time
+        // (19 columns of nine quads) without spanning gaps between bays.
+        [flagCloth(), { radius: 4, maxTriangles: 342 }],
         // Follow the gallery around the drum. Keep the bronze frames in
         // shorter arcs and cap dense runs of fins, rail fittings and lights.
         [bronze(), { radius: 23 }], [galleryMetal(), { radius: 40, maxTriangles: 192 }],
