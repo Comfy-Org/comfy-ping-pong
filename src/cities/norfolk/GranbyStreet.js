@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { walkerDoor, roperDoor } from './landmarks/College.js';
-import { studioEntry, theatreEntry, westEntries } from './landmarks/GranbySouth.js';
+import { lampDoor, studioEntry, theatreEntry, westEntries } from './landmarks/GranbySouth.js';
 import { metroShops } from './landmarks/GranbyFreemason.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
@@ -1127,7 +1127,7 @@ function loftCourts({ roads, buildings }, { brick, walks, stalls, borders, landi
 // Granby's usual width below the marquee. Fit the widened shoulder
 // inside the line of existing lanterns. Keep the corner landing flush.
 function theatreWalk({ brick, walks, borders, landings }, kerbs, asphalt, mass, buildings, paths) {
-  const north = [-164.48, 284], south = [-164.15, 351];
+  const north = [-164.48, 284];
   // Bring the curb back towards the lane at the marquee. A pair of
   // tangent curves leaves the lanterns on the brick verge throughout.
   const bow = (z, sign) => Array.from({ length: 11 }, (_, i) => {
@@ -1136,11 +1136,17 @@ function theatreWalk({ brick, walks, borders, landings }, kerbs, asphalt, mass, 
   });
   const edge = [north, ...curve([-164.46, 288], [-164.46, 289.5], [-164.17, 291.2]),
     ...curve([-163.96, 292.5], [-163.86, 293.18], [-163.85, 294.4]),
-    ...bow(310, 1), ...bow(334, -1),
-    ...curve([-163.63, 342.5], [-163.62, 343.86], [-163.9, 345.7]),
-    ...curve([-164.1, 347.1], [-164.16, 348.5], south)];
-  brick.shape([[-164.92, 281], [-157, 281], [-157, 352], [-164.63, 352]]);
-  asphalt.shape([[-166, 284], ...edge, [-166, 351]]);
+    ...bow(310, 1), ...bow(334, -1)];
+  // Carry a single bowed verge around the two shop entrances. Move
+  // the gutter out before the lamp, leaving the full width of brick
+  // around the tree well, then ease back towards the theatre shoulder.
+  const [startX, startZ] = edge.at(-1);
+  const laneX = -164.15, drift = 0.00461;
+  for (let i = 1; i <= 9; i++) {
+    const t = i / 9;
+    edge.push([startX + drift * i - 0.36 * (1 - Math.cos(Math.PI * t)), startZ + i]);
+  }
+  const south = edge.at(-1);
   // Keep a broad brick landing opposite the entrance. Taper the
   // shoulder into the road between the two lamp wells, then ease it
   // back to the College approach without pinching the through walk.
@@ -1151,20 +1157,21 @@ function theatreWalk({ brick, walks, borders, landings }, kerbs, asphalt, mass, 
     const z = south[1] + i;
     const taper = Math.min(1, Math.max(0, (Math.abs(z - centre) - 3.5) / 14));
     const offset = -0.22 * (1 + Math.cos(Math.PI * taper)) / 2;
-    return [south[0] + i * 0.00461 + offset, z];
+    const returnX = (south[0] - laneX) * (1 + Math.cos(Math.PI * Math.min(1, i / 10))) / 2;
+    return [laneX + returnX + i * drift + offset, z];
   });
   // Use the same tangent at the return for the road bed, gutter and
   // granite. Carry all three to the diagonal College landing.
   const lip = [...curve(shoulder.at(-1), [-163.95, 394.4], [-164.22, 404.34]).slice(1), [-164.22, 406.12]];
-  asphalt.shape([[-165, 351], ...shoulder, ...lip, [-165, 406.12]]);
   const bank = [...edge, ...shoulder.slice(1), ...lip];
+  asphalt.shape([[-166, 284], ...bank, [-166, 406.12]]);
+  brick.shape([...edge, ...shoulder.slice(1), [-164.3, 390], [-157, 390], [-157, 281], [-164.92, 281]]);
   const stations = bank.map(([x, z], i) => d => [x + d, i === bank.length - 1 ? z - 0.31 * d : z]);
   const line = d => stations.map(at => at(d));
   kerbs.shape([...line(0), ...line(0.45).reverse()]);
   sidewalkCurb(mass, stations, 0.32);
   borders.push({ stations, width: 0.32 });
   stoneGutter(walks, [...edge, ...shoulder.slice(1)], -1);
-  brick.shape([[-164.47, 351], [-157, 351], [-157, 390], [-164.3, 390]]);
   // Stop each pier band under the through-walk, without leaving
   // loose ends in the brick between the railings and the tree wells.
   for (const z of [342.45, 350.44, 358, 379.86]) {
@@ -1196,6 +1203,18 @@ function theatreWalk({ brick, walks, borders, landings }, kerbs, asphalt, mass, 
   };
   apron(mouth(fold[0]), mouth(fold[3]), fold[0], fold[3]);
   apron(fold[0], fold[3], fold[1], fold[2]);
+  // Splay each landing from the inside edge of the through walk.
+  // The northern door sits close to its neighbour's end pier.
+  for (const id of [408722001, 408722000]) {
+    const { ring } = buildings.find(b => b.id === id);
+    const northShop = id === 408722001;
+    const wall = northShop ? edgeFrame(ring.at(-1), ring[0]) : edgeFrame(ring[0], ring[1]);
+    const [a, b, c, d] = lampDoor(wall, northShop);
+    const spread = northShop ? 0.23 : 0.44;
+    const from = a[1] + spread, to = d[1] - spread;
+    apron([margin(from), from], [margin(to), to], a, d);
+    apron(a, d, b, c);
+  }
   for (const { id, end, inset, half } of [walkerDoor, roperDoor]) {
     const { ring } = buildings.find(b => b.id === id);
     const wall = edgeFrame(ring[0], ring[end]);
