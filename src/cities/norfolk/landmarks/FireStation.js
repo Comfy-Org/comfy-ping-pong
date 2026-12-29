@@ -1,5 +1,5 @@
 import { IcosahedronGeometry } from 'three';
-import { FRONTAGE, hedge, leafTints, planting } from '../materials.js';
+import { FRONTAGE } from '../materials.js';
 import { building } from '../plan.js';
 import { curb, sidewalkCurb, terraceCurb } from '../PlazaApproach.js';
 import { edgeFrame } from './Frontage.js';
@@ -207,6 +207,31 @@ function sideWall(bricks, glass, f, end, first, entrance) {
   }
 }
 
+// Wrap the stair corner in a single course of cast sills. Carry the
+// window divisions into the plinth and project the main pressure caps
+// ahead of the smaller silver glazing bars.
+function cornerWindows(glass, f, l, r, count, back) {
+  const { band, panel } = f;
+  const pitch = (r - l) / count;
+  band(l, r, 0, 1, 0.06, exchangeStone, back);
+  band(l, r, 2.31, base, 0.06, exchangeStone, back);
+  glazing(glass, f, l, r, 1, 2.31, count, 2, 0.06);
+  // The boulevard face starts at the outer brick arris. Run its
+  // mouldings past the corner by the projection of the lobby trim.
+  const trim = (y, top, depth, tone) =>
+    band(l === 0 ? 0.06 - depth : l, r, y, top, depth, tone, 0);
+  trim(0, 0.15, 0.085, cornice);
+  trim(0.84, 0.89, 0.072, slate);
+  trim(0.89, 1.01, 0.17, lintel);
+  trim(2.31, 2.39, 0.14, silver);
+  for (let j = 0; j <= count; j++) {
+    const x = l + j * pitch;
+    const start = x === 0 ? -0.09 : x - 0.035;
+    band(start, Math.min(r, x + 0.035), 1.01, 2.31, j % 2 ? 0.112 : 0.15, silver, 0);
+    if (j && j < count) panel(x - 0.01, x + 0.01, 0.15, 0.84, windows[3], 0.065);
+  }
+}
+
 // The public wing turns the corner towards the transit walk. Bring
 // the stair piers through both floors and set the lobby back a full
 // bay under the brick bridge. Keep the ground line on the survey.
@@ -228,9 +253,7 @@ function publicWing(mass, bricks, glass, p) {
   for (const a of [0, far]) {
     const b = a + pier, x = a + pier / 2;
     if (a === far) {
-      band(a, b, 0, 1, 0.06, exchangeStone, -2.16);
-      band(a, b, 2.31, base, 0.06, exchangeStone, -2.16);
-      glazing(glass, lobby, a, b, 1, 2.31, 4, 2, 0.06);
+      cornerWindows(glass, lobby, a, b, 4, -2.16);
       const reveal = face(mass, p(front - 2, pier), p(front, pier));
       glazing(glass, reveal, 0, 2, 1, 2.31, 2, 2, 0.08);
     } else {
@@ -269,9 +292,7 @@ function publicWing(mass, bricks, glass, p) {
   for (const f of [street, court]) {
     const w = f.length;
     if (f === street) {
-      f.band(0, w, 0, 1, 0.06, exchangeStone, -0.3);
-      f.band(0, w, 2.31, base, 0.06, exchangeStone, -0.3);
-      glazing(glass, f, 0, w, 1, 2.31, 8, 2, 0.06);
+      cornerWindows(glass, f, 0, w, 8, -0.3);
     } else {
       plinth(f, 0, w, -0.31);
       glazing(glass, f, 1.2, w - 1.2, 1, 2.31, 9, 2, 0.09);
@@ -280,8 +301,14 @@ function publicWing(mass, bricks, glass, p) {
     masonryPanel(bricks, f, 0, l, base, head);
     masonryPanel(bricks, f, r, w, base, head);
     masonryPanel(bricks, f, l, r, base, 4.92, -0.07);
-    glazing(glass, f, l, r, 4.92, head, Math.round(r - l), 4, -0.21);
+    const cols = Math.round(r - l);
+    glazing(glass, f, l, r, 4.92, head, cols, 4, -0.21);
+    f.band(l, r, 4.74, 4.82, 0.02, slate, -0.14);
     f.band(l, r, 4.82, 4.94, 0.13, silver, -0.42);
+    for (let i = 0; i <= cols; i++) {
+      const x = l + i * (r - l) / cols;
+      f.band(x - 0.038, x + 0.038, 4.94, head, -0.068, silver, -0.21);
+    }
   }
   hip(mass, p, 26.28, 41.14, -1.49, 21.74, 8.79, 2.72);
 }
@@ -325,6 +352,38 @@ export function fireStation(mass, bricks, glass, { ring }) {
   publicWing(mass, bricks, glass, p);
 }
 
+// Return the sidewalk brick into the lawn around each tree guard.
+// The verge varies in width. Cut the street side square to the mapped
+// walk and taper the bricks to the existing circular stone rim.
+function treeBorder(mass, runs, [x, z], radius) {
+  const half = radius + 0.23;
+  for (const { at, length, half: walk } of runs) {
+    const [a, b] = at(0, walk), [u, v] = at(1, walk);
+    const t = (x - a) * (u - a) + (z - b) * (v - b);
+    const d = (x - a) * (v - b) - (z - b) * (u - a);
+    if (t < half || t > length - half || d < radius || d > radius + 0.45) continue;
+    const corners = [[-half, -d], [half, -d], [half, half], [-half, half]];
+    const bed = corners.map(([s, r]) => at(t + s, walk + d + r)).reverse();
+    mass.block(bed, { top: 0.003, tone: slate, roof: slate, edges: false });
+    for (let side = 0; side < 4; side++) {
+      const [l, m] = corners[side], [r, n] = corners[(side + 1) % 4];
+      const count = 2 * Math.round(Math.hypot(r - l, n - m) / 0.32) + 1;
+      const point = (i, inner) => {
+        const s = l + (r - l) * i / count, h = m + (n - m) * i / count;
+        const k = inner ? radius / Math.hypot(s, h) : 1;
+        return at(t + k * s, walk + d + k * h);
+      };
+      for (let j = 0; j < count; j++) {
+        const tile = gap => [point(j + gap, false), point(j + gap, true),
+          point(j + 1 - gap, true), point(j + 1 - gap, false)];
+        const tone = j === (count - 1) / 2 ? cornice : FRONTAGE.brick[(side + j) % 3];
+        mass.loft(tile(0.008), tile(0.036), 0.003, 0.011, tone, { cap: true });
+      }
+    }
+    break;
+  }
+}
+
 // The two public walks and their diagonal shortcut are painted over
 // the lawns. Keep the service driveway, fire apron and crossings flush.
 export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
@@ -341,7 +400,12 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
     if (!boulevard) return true;
     const along = (a - x) * (u - x) + (b - z) * (v - z);
     const depth = (a - x) * (v - z) - (b - z) * (u - x);
-    return along < -1 || along > 32 || depth < -12 || depth > 0;
+    if (depth < -12 || depth > 0) return true;
+    if (along >= -1 && along <= 32) return false;
+    if (along > -21 && along < 52 && !boulevard.apron) {
+      treeBorder(mass, avenues.saintPauls.runs, [a, b], boulevard.radius);
+    }
+    return true;
   });
 
   shape(grass, [[-26, -12.3], [-3, -11.91], [-0.85, -7.1], [-0.84, 12.1], [-2.36, 13.95],
@@ -430,44 +494,10 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
     [36.18, 36.89], [34.71, 36.13]]);
   shape(asphalt, [[47.38, 65.31], [51.84, 63.02], [52.26, 67.11], [48.32, 70.56], [46.39, 67.29]]);
   shape(paving, [[27.69, 20.24], [40.02, 20.19], [42.35, 31.35], [28.03, 32.49]]);
-
-  const dark = planting().color, leaves = hedge().color;
-  for (const [a, d, count] of [[33.4, -3.4, 5], [46.9, -4, 3],
-    [46.8, 5, 3], [43, 20.66, 5]]) {
-    for (let j = 0; j < count; j++) {
-      const t = a + j * 1.55, h = 0.78 + 0.15 * Math.cos(t * 3);
-      const crown = r => Array.from({ length: 10 }, (_, k) => {
-        const angle = k * Math.PI / 5 + j;
-        return p(t + 1.08 * r * Math.cos(angle), d - 0.93 * r * Math.sin(angle));
-      });
-      const [cx, cz] = p(t, d);
-      shadows.pad(cx, STREET, cz, 1.19, 1.18, 0, 0.61, 0.55);
-      if (a > 32 && d < 0) {
-        // Stagger the clipped crowns on both sides of the public walk.
-        // Keep the low outer shoots inside the existing lawn beds.
-        const mound = (dx, dz, r, height, tint) => {
-          const row = scale => Array.from({ length: 9 }, (_, i) => {
-            const angle = i * 2 * Math.PI / 9 + t;
-            const w = r * scale * (1 + 0.07 * Math.sin(i * 4 + t));
-            return p(t + dx + w * Math.cos(angle), d + dz - w * Math.sin(angle));
-          });
-          mass.loft(row(0.76), row(1), 0.035, height * 0.44, leafTints[4]);
-          mass.loft(row(1), row(0.75), height * 0.44, height * 0.84, tint);
-          mass.loft(row(0.75), row(0.31), height * 0.84, height, tint, { cap: true });
-        };
-        mound(0, 0.16, 0.96, h + 0.22, leafTints[j % 3]);
-        for (const s of [-1, 1]) mound(s * 0.38, -0.59, 0.51, h * (0.64 + 0.09 * s), leafTints[(j + s + 2) % 3]);
-        continue;
-      }
-      mass.loft(crown(0.89), crown(1), 0, h * 0.39, dark);
-      mass.loft(crown(1), crown(0.8), h * 0.39, h * 0.79, leaves);
-      mass.loft(crown(0.8), crown(0.43), h * 0.79, h, leaves, { cap: true });
-    }
-  }
 }
 
-// Two beds on the Wood lawn. Overlap clipped crowns above a lower
-// fringe, turning the last group away from the boulevard tree guard.
+// Use the same clipped foliage on the boulevard and Wood lawns. Keep
+// the low fringe back from the guards and both public entrances.
 export function stationPlanting(shrubs, shadows) {
   const p = axes(building(stationId).ring);
   const crown = (t, d, r, h) => {
@@ -476,12 +506,13 @@ export function stationPlanting(shrubs, shadows) {
     shrubs.add(foliage, x, STREET + 0.43 * h, z);
     shadows.disc(x, STREET, z, r * 0.82, 0.5, 0.52);
   };
-  for (const [start, depth, count] of [[-19, -5, 7], [-18, 19.8, 8]]) {
+  for (const [start, depth, count, guard] of [[-19, -5, 7, true], [-18, 19.8, 8],
+    [33.4, -3.4, 5], [46.9, -4, 3], [46.8, 5, 3], [43, 20.66, 5]]) {
     for (let i = 0; i < count; i++) {
       const t = start + i * 1.55, d = depth + 0.14 * Math.sin(i * 1.8);
       const h = 0.71 + 0.12 * Math.cos(t * 3);
       crown(t, d + 0.17, 1.04, h);
-      const atTree = depth < 0 && i === count - 1;
+      const atTree = guard && i === count - 1;
       for (const s of [-1, 1]) {
         crown(t + s * 0.42, d - (atTree ? 0.16 : 0.61), 0.53, h * (0.54 + s * 0.11));
       }
