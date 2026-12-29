@@ -135,12 +135,19 @@ export function platformFittings(ctx, ring) {
     for (const s of [6.8, ...spans.slice(1, -1), 114]) {
       const d = center(s) + side * 4.81;
       const y = height(s, d);
-      column(s, d, .138, y + .07, t.windows[2]);
-      // Indirect lights in projecting folded housings. No lettering
-      // or route displays on the brackets.
+      column(s, d, .138, y + .07, t.windows[3]);
+      // A steel sleeve wraps the post at each uplight. The folded
+      // reflector flares towards the bus lane beneath a flat silver rim.
+      const [x, z] = point(s, d);
+      const sleeve = round(x, z, .171);
+      mass.loft(round(x, z, .141), sleeve, 2.81, 2.93, t.windows[2]);
+      mass.loft(sleeve, sleeve, 2.93, 3.23, t.silver, { cap: true });
       const plate = (v, w, depth) => rect(s - w, s + w, d + side * v + depth, d + side * v - depth);
-      mass.loft(plate(.33, .17, .23), plate(.4, .31, .32), 2.93, 3.15, t.slate, { soffit: true });
-      mass.loft(plate(.4, .31, .32), plate(.4, .29, .3), 3.15, 3.2, t.lintel, { cap: true });
+      const throat = plate(.32, .105, .097), rim = plate(.42, .242, .309);
+      mass.loft(throat, rim, 2.94, 3.13, t.silver, { soffit: true });
+      mass.loft(rim, rim, 3.13, 3.156, t.slate);
+      mass.loft(rim, plate(.42, .23, .3), 3.156, 3.2, t.lintel, { cap: true });
+      band(s - .068, s + .068, 2.985, 3.18, d + side * .165 + .075, t.windows[2], d + side * .165 - .075);
       band(s - .19, s + .19, y - .21, y + .01, d + .19, t.silver, d - .19);
     }
     const bench = (s, depth) => {

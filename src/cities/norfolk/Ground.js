@@ -523,6 +523,7 @@ export class Ground {
       ...saintPauls.runs, ...crossings.aprons, ...avenues.downtown], saintPauls.margins, brambleton.plates,
       { corners: brambleton.corners, shadows, boulevard: saintPauls });
     for (const border of avenues.borders) slabs.curbBorder(border);
+    transit.paveIsland(slabs);
     for (const landing of avenues.landings) slabs.landing(landing);
     for (const plate of granby.plates) slabs.threshold(...plate);
     for (const plate of edgePlates) slabs.threshold(...plate);

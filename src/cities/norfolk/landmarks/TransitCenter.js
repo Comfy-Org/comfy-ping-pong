@@ -15,6 +15,39 @@ export const platformCrossings = new Map([
   [1324830714, [1, 7.14]], [1324830715, [0.7, 9.38]],
 ]);
 
+// Intersect the two inset lines at each sawtooth so the curb, paint
+// and paver courses turn together, including on the short returns.
+function mitre(left, right, bend) {
+  const [x, z] = left.point(left.length, -1), [u, v] = right.point(0, -1);
+  const dx = x + u - 2 * bend[0], dz = z + v - 2 * bend[1];
+  const scale = 2 / (dx * dx + dz * dz);
+  return d => [bend[0] + d * dx * scale, bend[1] + d * dz * scale];
+}
+
+function between(start, end, length) {
+  return (t, d) => {
+    const [x, z] = start(d), [u, v] = end(d);
+    return [x + (u - x) * t / length, z + (v - z) * t / length];
+  };
+}
+
+// Run the paving lengthwise along each berth, alternating half bricks.
+// Sample only the clay part of the sidewalk atlas, leaving its concrete
+// border out of the joints between files. All six rows share the mitres.
+function boardingPavers(slabs, courses) {
+  for (const { left, right, span } of courses) {
+    const pitch = Math.round(span / .21) / 20; // twenty bricks per repeat
+    for (let row = 0; row < 6; row++) {
+      const u = (row % 2) * .025, outside = .28 + row * .105;
+      const corner = (at, t, inner) => {
+        const [x, z] = at(outside + inner * .105);
+        return [x, 0, z, u + t, inner ? .111 : .014, 1.42];
+      };
+      slabs.quad(corner(left, 0, 0), corner(right, pitch, 0), corner(right, pitch, 1), corner(left, 0, 1));
+    }
+  }
+}
+
 // Follow the sawtooth edge with a continuous concrete apron. Each
 // station measures back from the gutter. Drop the kerb wherever a
 // crossing or a connecting walk reaches the edge of the island.
@@ -31,10 +64,11 @@ function boardingKerbs(mass, kerbs, paths) {
       });
     }
   }
-  return border => {
+  return (border, courses) => {
+    const runs = border.slice(1).map((b, i) => edgeFrame(border[i], b));
     kerbs.ribbon(border, 0.62, false);
     for (let i = 1; i < border.length; i++) {
-      const { point, length } = edgeFrame(border[i - 1], border[i]);
+      const { point, length } = runs[i - 1];
       const n = Math.ceil(length / 0.4);
       const at = j => d => point(length * j / n, -d);
       let start = 0;
@@ -43,11 +77,18 @@ function boardingKerbs(mass, kerbs, paths) {
         if (j < n && !drop) continue;
         const end = drop ? j - 1 : n;
         if (end > start) {
-          sidewalkCurb(mass, [at(start), at(end)], .28, start > 0, end < n);
-          // A narrow painted lip on full-height boarding stones only.
-          const a = length * start / n + .78, b = length * end / n - .78;
-          if (b > a && length > 6) {
-            const lip = [point(a, -.04), point(b, -.04), point(b, -.12), point(a, -.12)];
+          const left = courses && !start && i > 1 ? mitre(runs[i - 2], runs[i - 1], border[i - 1]) : at(start);
+          const right = courses && end === n && i < runs.length ? mitre(runs[i - 1], runs[i], border[i]) : at(end);
+          sidewalkCurb(mass, [left, right], .28, start > 0, end < n);
+          const span = length * (end - start) / n;
+          if (courses) courses.push({ left, right, span });
+          // Carry the paint around the island returns but stop before
+          // the sloping stones on either side of a crossing.
+          const a = courses && start === 0 ? .012 : .78;
+          const b = span - (courses && end === n ? .012 : .78);
+          if (b > a && (courses || length > 6)) {
+            const mark = between(left, right, span);
+            const lip = [mark(a, .04), mark(b, .04), mark(b, .12), mark(a, .12)];
             mass.block(lip, { base: .108, top: .112, tone: FRONTAGE.theatreBlock, edges: false });
           }
         }
@@ -62,15 +103,9 @@ function boardingKerbs(mass, kerbs, paths) {
 function arrivalEdge(mass, kerbs, a, bend, b) {
   const left = edgeFrame(a, bend), right = edgeFrame(bend, b);
   kerbs.ribbon([a, bend, b], .62, false);
-  const [x, z] = left.point(left.length, -1), [u, v] = right.point(0, -1);
-  const dx = x + u - 2 * bend[0], dz = z + v - 2 * bend[1];
-  const scale = 2 / (dx * dx + dz * dz);
-  const corner = d => [bend[0] + d * dx * scale, bend[1] + d * dz * scale];
+  const corner = mitre(left, right, bend);
   const run = (start, end, count) => {
-    const at = (i, d) => {
-      const [x, z] = start(d), [u, v] = end(d);
-      return [x + (u - x) * i / count, z + (v - z) * i / count];
-    };
+    const at = between(start, end, count);
     for (let i = 0; i < count; i++) {
       const strip = (l, r, cut) => [at(i + cut, l), at(i + 1 - cut, l),
         at(i + 1 - cut, r), at(i + cut, r)];
@@ -110,7 +145,7 @@ function busPaving(loop, south) {
 
 export function transitAprons({ brick, walks, grass, trees, white, bars },
   { buildings, roads, paths }, asphalt, kerbs, mass, shrubs, shadows) {
-  const plates = [];
+  const plates = [], courses = [];
   const { ring } = buildings.find(b => b.id === 624555760);
   const stops = paths.filter(p => p.pts.some(([x, z]) => x > 278 && x < 420 && z > 72 && z < 163));
   const edge = boardingKerbs(mass, kerbs, stops);
@@ -130,7 +165,7 @@ export function transitAprons({ brick, walks, grass, trees, white, bars },
     return [x + u * k, z + v * k];
   });
   walks.shape(island);
-  edge([...island.slice(32), ...island.slice(0, 31)]);
+  edge([...island.slice(32), ...island.slice(0, 31)], courses);
   arrivalEdge(mass, kerbs, island[30], island[31], island[32]);
   const south = roads.find(r => r.id === 624554691).pts;
   platform([[311, 146], [361, 129], [394.4, 117.7],
@@ -214,5 +249,5 @@ export function transitAprons({ brick, walks, grass, trees, white, bars },
       shadows.disc(x, STREET, z, .48, .57, .55);
     }
   }
-  return { plates, concrete: busPaving(loop, south) };
+  return { plates, concrete: busPaving(loop, south), paveIsland: slabs => boardingPavers(slabs, courses) };
 }
