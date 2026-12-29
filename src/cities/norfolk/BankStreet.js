@@ -498,7 +498,7 @@ function museumWalk(roads, { brick, grass, walks, borders }, kerbs, asphalt, mas
   curb(points.map(([x, d]) => edge(x, d + 0.16)), kerbs, mass);
 
   // Brick forecourts with clipped lawn panels and direct stone
-  // approaches to the twin side stairs and the gallery steps.
+  // approaches to the twin side stairs. Brick continues up to the gallery.
   brick.shape([[94, 285], [129, 285], [129, 306], [94, 309]]);
   grass.shape([[72.64, 283.46], [75.8, 283.56], [76.72, 284.51], [76.58, 286.44], [72.55, 286.32]]);
   grass.shape([[72.24, 294.01], [76.64, 294.18], [76.94, 302.71], [75.6, 304.12], [75.2, 304.1],
@@ -509,8 +509,6 @@ function museumWalk(roads, { brick, grass, walks, borders }, kerbs, asphalt, mas
     [101.54, 292.56], [101.54, 302.68], [100.12, 304.13], [96.03, 304.1]]);
   grass.shape([[123.03, 287.54], [126.67, 287.58], [127.72, 288.69], [127.7, 302.56],
     [126.51, 303.83], [123.03, 303.81]]);
-  walks.shape([[111.75, 285.63], [117.64, 285.67], [116.69, 288.17], [116.69, 290.86],
-    [112.72, 290.86], [112.72, 288.17]]);
 }
 
 // The road bends before the walk does. Taper a shallow parking

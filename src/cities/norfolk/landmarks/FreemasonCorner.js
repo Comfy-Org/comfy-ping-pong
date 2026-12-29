@@ -1,4 +1,5 @@
-import { myersGardenPorch } from './FreemasonSteps.js';
+import { museumSteps, myersGardenPorch } from './FreemasonSteps.js';
+import { bar } from './NorthTrim.js';
 import { fanBars, landingRail, vaultedHood } from './FreemasonPortico.js';
 import { cellar, dentils, flatArch, gableBrick, panelDoor, rainLeader, shingleRoof } from './FreemasonJoinery.js';
 import { FRONTAGE } from '../materials.js';
@@ -22,16 +23,20 @@ function fanlight(mass, f, x, y, radius, depth, trim) {
   if (trim) {
     fanBars(mass, f, x, y, radius, depth + 0.063, trim);
   } else {
-    const bar = t => f.rect(x + t - 0.019, x + t + 0.019, depth + 0.05, depth + 0.02);
+    // Plain spokes terminate on a half-round hub at the museum.
+    const at = (a, r) => [x + radius * r * Math.cos(a), y + radius * r * Math.sin(a)];
+    for (let i = 0; i < 12; i++) {
+      bar(mass, f, ...at(i * Math.PI / 12, 0.26), ...at((i + 1) * Math.PI / 12, 0.26), 0.033, depth + 0.058, lintel);
+    }
     for (let i = 1; i < 6; i++) {
       const a = i * Math.PI / 6;
-      mass.loft(bar(0), bar(radius * 0.9 * Math.cos(a)), y, y + radius * 0.9 * Math.sin(a), lintel);
+      bar(mass, f, ...at(a, 0.26), ...at(a, 0.89), 0.033, depth + 0.05, lintel);
     }
   }
   f.band(x - radius, x + radius, y - 0.1, y, depth + 0.06, lintel);
 }
 
-function pediment(mass, bricks, f, x, half, eave, rise, run, tone, detailed = false) {
+function pediment(mass, bricks, f, x, half, eave, rise, run, tone, keyed = false) {
   const span = w => f.rect(x - w, x + w, 0.18, -run);
   mass.loft(span(half), span(0.04), eave, eave + rise, slate, { cap: true, soffit: true });
   gableBrick(bricks, f, x, half, eave, rise, tone);
@@ -40,20 +45,18 @@ function pediment(mass, bricks, f, x, half, eave, rise, run, tone, detailed = fa
     mass.loft(edge(half), edge(0), eave, eave + rise + 0.1, lintel, { cap: true, soffit: true });
   }
   f.band(x - half - 0.23, x + half + 0.23, eave - 0.19, eave + 0.06, 0.53, lintel, -0.26);
-  if (detailed) {
-    for (const s of [-1, 1]) {
-      const rake = t => f.rect(x + s * t - 0.078, x + s * t + 0.078, 0.54, 0.43);
-      mass.loft(rake(half), rake(0), eave + 0.049, eave + rise + 0.149, cornice, { cap: true });
-      for (let i = 0; i < 28; i++) {
-        const t = half * (i + 0.5) / 28, u = x + s * t;
-        const y = eave + (rise + 0.1) * (1 - t / half) - 0.221;
-        if (y > eave + 0.06) f.band(u - 0.061, u + 0.061, y, y + 0.143, 0.417, lintel, 0.201);
-      }
+  for (const s of [-1, 1]) {
+    const rake = t => f.rect(x + s * t - 0.078, x + s * t + 0.078, 0.54, 0.43);
+    mass.loft(rake(half), rake(0), eave + 0.049, eave + rise + 0.149, cornice, { cap: true });
+    for (let i = 0; i < 28; i++) {
+      const t = half * (i + 0.5) / 28, u = x + s * t;
+      const y = eave + (rise + 0.1) * (1 - t / half) - 0.221;
+      if (y > eave + 0.06) f.band(u - 0.061, u + 0.061, y, y + 0.143, 0.417, lintel, 0.201);
     }
   }
   const spring = eave + 0.38, radius = rise * 0.46;
-  fanlight(mass, f, x, spring, radius, 0.33, detailed ? lintel : null);
-  if (detailed) {
+  fanlight(mass, f, x, spring, radius, 0.33, keyed ? lintel : null);
+  if (keyed) {
     // Project the keystone above the arch. The radial joints stop
     // at the inside of the stone ring, clear of the leadwork.
     const key = r => f.rect(x - r, x + r, 0.414, 0.19);
@@ -69,15 +72,6 @@ function pediment(mass, bricks, f, x, half, eave, rise, run, tone, detailed = fa
         spring + radius * Math.sin(a), cornice);
     }
   }
-}
-
-function column(mass, f, x, out, base, top) {
-  const ring = r => Array.from({ length: 10 }, (_, i) => {
-    const a = i * Math.PI / 5;
-    return f.point(x + r * Math.cos(a), out - r * Math.sin(a));
-  });
-  mass.loft(ring(0.18), ring(0.15), base, top, lintel);
-  for (const y of [base, top - 0.17]) f.band(x - 0.23, x + 0.23, y, y + 0.17, out + 0.23, lintel, out - 0.23);
 }
 
 function bay(glass, f, x, sill, h, seed) {
@@ -340,11 +334,85 @@ export function myersHouse(mass, bricks, glass, shingles, { ring: r }) {
     6.52, 8.92, slate, { cap: true, soffit: true });
 }
 
+// The column pairs share a beam, with narrow round necks below
+// the square caps. Keep the outer shafts behind the edge of the porch.
+function museumPorch(mass, f, mid) {
+  const { length: w, band, rect, point } = f;
+  for (const pair of [0.62, mid - 3.93, mid + 3.93, w - 0.62]) {
+    for (const x of [pair - 0.295, pair + 0.295]) {
+      const ring = r => Array.from({ length: 12 }, (_, i) => {
+        const a = i * Math.PI / 6;
+        return point(x + r * Math.cos(a), -0.33 - r * Math.sin(a));
+      });
+      band(x - 0.24, x + 0.24, 0.67, 0.76, -0.09, lintel, -0.57);
+      mass.loft(ring(0.227), ring(0.184), 0.76, 0.87, lintel);
+      mass.loft(ring(0.184), ring(0.155), 0.87, 3.91, lintel);
+      mass.loft(ring(0.18), ring(0.161), 3.91, 3.98, cornice, { soffit: true });
+      mass.loft(ring(0.161), ring(0.237), 3.98, 4.096, lintel);
+      band(x - 0.25, x + 0.25, 4.096, 4.17, -0.08, lintel, -0.58);
+    }
+  }
+  // The folded metal edge projects beyond the dentil course. Run
+  // the seams back up the low pitch to the flashing on the brick.
+  band(-0.24, w + 0.24, 4.17, 4.57, 0.17, lintel, -2.42);
+  dentils(f, -0.24, w + 0.24, 4.405, 0.312, 0.32);
+  band(-0.33, w + 0.33, 4.535, 4.61, 0.384, lintel, -2.42);
+  band(-0.39, w + 0.39, 4.61, 4.67, 0.47, slate, -2.42);
+  const roof = d => rect(-0.39, w + 0.39, d, -2.42);
+  mass.loft(roof(0.47), roof(-0.045), 4.67, 4.82, FRONTAGE.roofs[1], { cap: true });
+  const count = Math.round(w / 0.51);
+  for (let i = 0; i <= count; i++) {
+    const x = -0.35 + (w + 0.7) * i / count;
+    const seam = d => rect(x - 0.016, x + 0.016, d + 0.04, d - 0.041);
+    mass.loft(seam(0.47), seam(0), 4.678, 4.824, slate, { cap: true });
+  }
+  band(-0.04, w + 0.04, 4.79, 4.88, 0.089, slate);
+}
+
+// Six-over-six sashes above the porch, taller nine-over-nine below.
+// The brick heads splay out over a narrow painted reveal.
+function museumSash(mass, glass, f, x, upper) {
+  const { band, panel, point, rect } = f;
+  const sill = upper ? 5.48 : 1.52, head = upper ? 7.39 : 3.76;
+  const rows = upper ? 4 : 6;
+  band(x - 0.743, x + 0.743, sill, head, 0.058, cornice);
+  panel(x - 0.682, x + 0.682, sill + 0.044, head - 0.045, lintel, 0.071);
+  glass.panel(point(x - 0.617), point(x + 0.617), sill + 0.111, head - 0.108, windows[0], 0.083, FRONTAGE.sky);
+  for (const d of [-0.206, 0.206]) panel(x + d - 0.017, x + d + 0.017, sill + 0.08, head - 0.08, lintel, 0.103);
+  for (let i = 1; i < rows; i++) {
+    const y = sill + 0.11 + (head - sill - 0.22) * i / rows;
+    if (i === rows / 2) band(x - 0.67, x + 0.67, y - 0.036, y + 0.036, 0.134, lintel, 0.068);
+    else panel(x - 0.63, x + 0.63, y - 0.016, y + 0.016, lintel, 0.108);
+  }
+  band(x - 0.786, x + 0.786, sill - 0.088, sill, 0.138, lintel);
+  for (let j = -8; j <= 8; j++) {
+    const cut = pitch => rect(x + (j - 0.456) * pitch, x + (j + 0.456) * pitch, 0.049, 0.012);
+    mass.loft(cut(0.09), cut(0.109), head, head + 0.302, j % 4 ? masonry[0] : masonry[2], { cap: true });
+  }
+}
+
+function museumDoors(glass, { band, panel, point }, x) {
+  band(x - 1.19, x + 1.19, 0.67, 3.74, 0.13, lintel);
+  band(x - 1.12, x + 1.12, 0.68, 3.62, 0.144, bronze);
+  band(x - 1.12, x + 1.12, 3.43, 3.62, 0.169, cornice);
+  for (const side of [-1, 1]) {
+    const u = x + side * 0.554, pull = x + side * 0.087;
+    band(u - 0.54, u + 0.54, 0.696, 3.41, 0.174, awnings[0]);
+    panel(u - 0.437, u + 0.437, 1.916, 3.237, FRONTAGE.stationBrick, 0.183);
+    glass.panel(point(u - 0.402), point(u + 0.402), 1.957, 3.201, windows[2], 0.196, windows[3]);
+    panel(u - 0.431, u + 0.431, 1.016, 1.79, FRONTAGE.stationBrick, 0.186);
+    panel(u - 0.39, u + 0.39, 1.055, 1.746, FRONTAGE.paint[3], 0.194);
+    band(pull - 0.047, pull + 0.047, 1.59, 2.042, 0.204, FRONTAGE.silver);
+    for (const y of [1.648, 1.96]) band(pull - 0.018, pull + 0.018, y, y + 0.036, 0.289, bronze, 0.2);
+    band(pull - 0.021, pull + 0.021, 1.646, 2.002, 0.3, FRONTAGE.silver, 0.264);
+  }
+}
+
 // The Police and Fire-Rescue Museum has a full-width gallery below
 // a five-bay facade. Set the ground floor back behind the column line.
 export function rescueMuseum(mass, bricks, glass, { ring: r }) {
   const front = face(mass, r[1], r[2]);
-  const { rect, length: w, band } = front;
+  const { rect, length: w } = front;
   const mid = w / 2, eave = 8.34;
   const main = [r[1], r[2], r[3], r[4], r[5], r[6]];
   const porch = [front.point(0, -2.41), front.point(w, -2.41), ...main.slice(2)];
@@ -359,25 +427,13 @@ export function rescueMuseum(mass, bricks, glass, { ring: r }) {
   const entry = face(mass, porch[0], porch[1]);
   for (let i = 0; i < 5; i++) {
     const t = mid + (i - 2) * 2.62;
-    if (i === 0 || i === 4) bay(glass, front, t, 5.59, 1.89, i + 1);
-    else bay(glass, centre, t - mid + 3.83, 5.59, 1.89, i + 1);
-    if (i !== 2) bay(glass, entry, t, 1.36, 2.29, i);
+    const outside = i === 0 || i === 4;
+    museumSash(mass, glass, outside ? front : centre, outside ? t : t - mid + 3.83, true);
+    if (i !== 2) museumSash(mass, glass, entry, t, false);
   }
-  entry.band(mid - 1.19, mid + 1.19, 0.67, 3.74, 0.13, lintel);
-  for (const side of [-1, 1]) {
-    const x = mid + side * 0.52;
-    entry.panel(x - 0.51, x + 0.51, 0.68, 3.33, awnings[0], 0.17);
-    entry.panel(x - 0.41, x + 0.41, 1.76, 3.17, windows[2], 0.19, windows[1]);
-  }
-  band(0, w, 0, 0.54, 0, masonry[2], -2.45);
-  band(-0.05, w + 0.05, 0.54, 0.67, 0.05, cornice, -2.45);
-  for (let i = 0; i < 4; i++) band(mid - 1.96, mid + 1.96, 0.16 * i, 0.16 * (i + 1), 1.27 - i * 0.31, lintel);
-  for (const x of [0.63, mid - 3.66, mid + 3.66, w - 0.63]) {
-    for (const d of [-0.28, 0.28]) column(mass, front, x + d, -0.33, 0.67, 4.17);
-  }
-  band(-0.31, w + 0.31, 4.17, 4.57, 0.26, lintel, -2.42);
-  mass.loft(rect(-0.39, w + 0.39, 0.42, -2.42), rect(-0.29, w + 0.29, -0.03, -2.42),
-    4.57, 4.87, slate, { cap: true, soffit: true });
+  museumDoors(glass, entry, mid);
+  museumPorch(mass, front, mid);
+  museumSteps(mass, bricks, front, mid);
   around(mass, main, (f, i) => {
     f.band(-0.15, f.length + 0.15, eave - 0.31, eave, 0.34, lintel, -0.19);
     if (!i || i === 3) return;
@@ -399,6 +455,9 @@ export function rescueMuseum(mass, bricks, glass, { ring: r }) {
   mass.loft(rect(-0.35, 8.72, -11.32, -15.91), rect(2.84, 6.14, -9.8, -9.96),
     eave, 9.91, slate, { cap: true, soffit: true });
   pediment(mass, bricks, centre, 3.83, 4.05, eave, 2.72, 7.41, masonry[0]);
+
+  dentils(centre, -0.31, 7.97, eave - 0.32, 0.458, 0.275);
+  for (const [a, b] of [[0, mid - 3.83], [mid + 3.83, w]]) dentils(front, a, b, eave - 0.44, 0.289);
 
   // The west annex steps back from the portico, below the main hip.
   const wing = [r[9], r[0], r[7], r[8]];

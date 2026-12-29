@@ -21,6 +21,27 @@ export function freemasonCourts(buildings, paths, { landings, borders }, { shado
     }
   };
 
+  // Brick headers splay out to the through walk at the gallery.
+  // Keep both rows of planting outside the width of the brick steps.
+  const gallery = wall(407402042, 1, 2);
+  const at = (x, d) => gallery.point(gallery.length / 2 + x, d);
+  const museumWalk = paths.find(p => p.id === 625191245);
+  const pavement = edgeFrame(museumWalk.pts[5], museumWalk.pts[4]);
+  const [ax, az] = pavement.point(0, -museumWalk.width / 2);
+  const [bx, bz] = pavement.point(pavement.length, -museumWalk.width / 2);
+  for (const side of [-1, 1]) {
+    const edge = (d, w) => offset => at(side * (w + offset), d);
+    const foot = offset => {
+      const [x] = at(side * (2.95 + offset), 5.06);
+      return [x, az + (bz - az) * (x - ax) / (bx - ax)];
+    };
+    borders.push({ width: 0, stations: [edge(1.27, 1.96), edge(2.81, 1.96), edge(3.94, 2.29), foot] });
+    turf.shape([at(side * 2.28, 0.1), at(side * 6.78, 0.1), at(side * 6.78, 2.46),
+      at(side * 2.85, 2.46), at(side * 2.28, 1.89)]);
+    hedge(at(side * 2.94, 0.86), at(side * 6.23, 0.86), 0.716);
+    hedge(at(side * 3.14, 1.86), at(side * 6.33, 1.86), 0.49);
+  }
+
   // Stop the splayed flags on the inside brick course of the main
   // walk. The brick piers and clipped shrubs stay behind the nosing.
   const front = wall(407402283, 4, 5);

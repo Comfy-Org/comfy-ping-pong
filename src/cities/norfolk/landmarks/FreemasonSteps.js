@@ -7,15 +7,15 @@ const { cornice, lintel, masonry, precast, roofs, slate, tires } = t;
 
 // Work back from the outside nosing to the landing. Measure the
 // balusters from the tread below and the continuous rake above.
-function flight(mass, f, x, half, toe, run, count, rise) {
+function flight(mass, f, x, half, toe, run, count, rise, [riser, nosing, tread] = [roofs[1], roofs[3], cornice]) {
   const { rect, band } = f;
   const stone = (d, inset) => rect(x - half + inset, x + half - inset, d - inset, toe - count * run);
   for (let i = 0; i < count; i++) {
     const y = i * rise, d = toe - i * run;
     const top = y + rise;
-    mass.block(stone(d - 0.036, 0.012), { base: y, top: top - 0.048, tone: roofs[1], edges: false });
-    mass.block(stone(d, 0), { base: top - 0.048, top: top - 0.012, tone: roofs[3], soffit: true, edges: false });
-    mass.loft(stone(d, 0), stone(d, 0.012), top - 0.012, top, cornice, { cap: true });
+    mass.block(stone(d - 0.036, 0.012), { base: y, top: top - 0.048, tone: riser, edges: false });
+    mass.block(stone(d, 0), { base: top - 0.048, top: top - 0.012, tone: nosing, soffit: true, edges: false });
+    mass.loft(stone(d, 0), stone(d, 0.012), top - 0.012, top, tread, { cap: true });
   }
   for (const side of [-1, 1]) {
     const u = x + side * (half - 0.083);
@@ -30,6 +30,35 @@ function flight(mass, f, x, half, toe, run, count, rise) {
     for (const [h, r] of [[0.22, 0.017], [0.84, 0.032]]) {
       mass.loft(rail(-0.13, r), rail(count - 0.37, r), h + 0.87 * rise,
         h + (count + 0.63) * rise, tires, { cap: true, soffit: true });
+    }
+  }
+}
+
+// Brick risers across the gallery opening, with ironwork only on
+// the outer cheeks. Keep the flight inside the original stepped base.
+export function museumSteps(mass, bricks, f, mid) {
+  const { band, point, length: w } = f;
+  band(0, w, 0, 0.54, 0, masonry[2], -2.41);
+  brickFace(bricks, point(0), point(w), 0.54, masonry[2]);
+  band(-0.05, w + 0.05, 0.54, 0.67, 0.05, cornice, -2.41);
+  flight(mass, f, mid, 1.96, 1.27, 0.305, 4, 0.1675, [masonry[2], t.stationBrick, t.brick[2]]);
+  // Cut the landing flags on the stair axis and return the guard
+  // at the head of each rake. Leave the whole central bay open.
+  const file = w / 10;
+  for (let i = 0; i < 10; i++) {
+    for (const d of [0.016, -1.19]) {
+      band(i * file + 0.009, (i + 1) * file - 0.009, 0.67, 0.682, d, precast, d - 1.188);
+    }
+  }
+  for (const side of [-1, 1]) {
+    const start = mid + side * (1.96 - 0.083), end = mid + side * (mid - 0.62);
+    for (const y of [0.846, 1.556]) {
+      band(Math.min(start, end), Math.max(start, end), y, y + 0.043, -0.057, tires, -0.109);
+      band(start - 0.028, start + 0.028, y, y + 0.043, 0.134, tires, -0.098);
+    }
+    for (let j = 0; j <= 30; j++) {
+      const u = start + (end - start) * j / 30, r = j % 10 ? 0.013 : 0.032;
+      band(u - r, u + r, 0.67, 1.586, -0.083 + r, tires, -0.083 - r);
     }
   }
 }
