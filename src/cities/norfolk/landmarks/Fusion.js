@@ -2,6 +2,7 @@ import { FRONTAGE as t } from '../materials.js';
 import { openRail } from './FusionDuke.js';
 import { colourFrames, graceStack, stairGlass } from './FusionGrace.js';
 import { guard, terrace } from './FusionTerraces.js';
+import { walkupBays } from './GraceWalkups.js';
 import { brickFace, lights } from './StreetFront.js';
 import { doors, roundel } from './NorthTrim.js';
 
@@ -170,13 +171,14 @@ export function fusionFront(mass, glass, bricks, f, edge, top) {
   band(0, w, 0, podium, 0.043, t.tires);
   band(0, w, podium, top, 0.042, t.lintel);
   const start = edge === 6 ? 2 * pitch : edge === 7 ? 2.2 : 0;
-  const end = edge === 7 ? w : w - (edge === 5 ? 3 : 2) * pitch;
+  const end = edge === 7 ? 11 * pitch : w - (edge === 5 ? 3 : 2) * pitch;
   band(start, end, top - 0.26, top + 0.17, 0.72, t.lintel, -0.27);
   band(start, end, top + 0.17, top + 0.26, 0.76, t.slate, -0.31);
   if (edge !== 5) {
     stairGlass(mass, glass, f, edge, top);
     colourFrames(f, edge, grace, pitch);
   }
+  if (edge === 7) walkupBays(mass, glass, bricks, f, pitch, grace);
   for (let j = 0; j < n; j++) {
     const a = pitch * j, b = a + pitch, x = (a + b) / 2;
     const levels = edge === 5 || (edge === 6 && j < 2) ? olney : grace;
@@ -208,13 +210,24 @@ export function fusionFront(mass, glass, bricks, f, edge, top) {
       graceStack(mass, glass, f, a, b, levels);
       continue;
     }
+    if (edge === 7 && j >= 11) {
+      // Keep the two stair flights aligned with the openings between
+      // the brick bays and the six balcony slabs above them.
+      if (j === 12 || j === 13) {
+        terrace(mass, glass, bricks, f, a, b, podium, j === 12, false);
+        for (let i = 1; i < levels.length - 1; i++) {
+          balconyStack(glass, f, a, b, levels[i], levels[i + 1], j + i);
+        }
+      }
+      continue;
+    }
     const entry = edge === 7 && j === n / 2;
     const porch = j % 5 === 2 || j % 5 === 3 || (edge === 6 && j === 5);
     const open = edge === 5 && j === n - 3;
     const mural = edge === 5 && j < 13;
     // Paired walk-ups under the balcony stacks. The central entrance
     // and glazed corner both retain their original level approaches.
-    const raised = (edge !== 5 && (j === 2 || j === 3)) || (edge === 7 && (j === 12 || j === 13));
+    const raised = edge !== 5 && (j === 2 || j === 3);
     const l = a + 0.21, r = b - 0.21;
     const sill = edge === 5 && !open ? 0.54 : 1.03;
     if (!raised) lights(glass, f, l, r, entry ? 0.06 : mural ? 2.12 : sill, podium - 0.52, 4, t.tires, j);

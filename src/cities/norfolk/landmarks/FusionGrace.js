@@ -169,8 +169,7 @@ export function colourFrames(f, edge, levels, pitch) {
   const { band, panel } = f;
   // Window bay, balcony bay, lowest framed level and finish.
   const groups = edge === 7
-    ? [[1, 2, 2, indigo], [4, 3, 1, t.studioPaint[0]], [6, 7, 1, t.wilsonBlue],
-      [11, 12, 2, t.studioPaint[0]], [14, 13, 2, t.wilsonBlue]]
+    ? [[1, 2, 2, indigo], [4, 3, 1, t.studioPaint[0]], [6, 7, 1, t.wilsonBlue]]
     : [[4, 3, 1, t.studioPaint[0]], [6, 5, 2, indigo]];
   for (const [windows, balcony, first, tone] of groups) {
     const a = Math.min(windows, balcony) * pitch, b = a + 2 * pitch;

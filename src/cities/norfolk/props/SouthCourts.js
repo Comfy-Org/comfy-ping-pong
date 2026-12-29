@@ -171,6 +171,13 @@ function graceDrive(plan, { mass, landings, borders, pave }, grace, bay) {
   const axis = 4.28, half = 2.18 / 2;
   pave([grace.point(1.6, axis), grace.point(grace.length - 1.1, axis)], 2 * half);
 
+  // Flush flags from the last tread of each Duke-end walk-up to
+  // the inner edge of the continuous walk, between the brick beds.
+  const toe = 1.49 + 4 * 0.284;
+  for (const x of [12 * bay + 1.08, 14 * bay - 1.08]) {
+    landings.push({ length: axis - half - toe, width: 1.62, at: (t, d) => grace.point(x - d, toe + t) });
+  }
+
   // Stations measured along the mapped walk and road at the gate axis.
   const centre = 19.54, opening = 6;
   const court = depth => d => grace.point(gate - d, depth);
