@@ -5,7 +5,7 @@ import { WALK } from './frame.js';
 import { STREET } from './landmarks/Podium.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
 import {
-  aluminium, bronze, castStone, concreteDeep, entryTimber, foyerLight, galleryMetal, galleryShrubs,
+  aluminium, bronze, castStone, concreteDeep, coping, entryTimber, foyerLight, galleryMetal, galleryShrubs,
   granite, hallScreenStone, planterFinish, ribbed, roofDeck, satinMetal, stairStone, travertine,
 } from './materials.js';
 import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
@@ -105,6 +105,9 @@ export function streetChunks(street, shadows, benches, mass) {
         // shorter arcs and cap dense runs of fins, rail fittings and lights.
         [bronze(), { radius: 23 }], [galleryMetal(), { radius: 40, maxTriangles: 192 }],
         [satinMetal(), { radius: 40, maxTriangles: 204 }], [foyerLight(), { radius: 40, maxTriangles: 960 }],
+        // Group roughly two bays of rim at a time and keep each gallery
+        // planter's coping together, separate from the roof above.
+        [coping(), { radius: 30 }],
       ]),
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
       load: () => import('./landmarks/ScopeArena.js'),
