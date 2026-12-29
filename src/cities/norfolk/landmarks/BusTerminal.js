@@ -20,26 +20,49 @@ function corner(east, south, d) {
   });
 }
 
+// Brambleton door jambs and the back edge of the paved approach.
+export const terminalEntry = { left: 13, right: 22, depth: 1.42 };
+
+// Use the same bay breaks for the glass, the stone below it and the
+// soffit overhead. Offsetting the whole arc keeps the sill mitres closed.
+const concourseRun = (q, p, d = -1.28) => [q(12, d), ...corner(q, p, d), p(terminalEntry.left, d)];
+const bayCount = length => Math.ceil(length / 1.52);
+
+function bayPanel(front, back, i, j, count) {
+  const ends = line => {
+    const { point, length } = edgeFrame(line[i - 1], line[i]);
+    const step = length / count;
+    return [point(j * step + 0.009), point((j + 1) * step - 0.009)];
+  };
+  return [...ends(front), ...ends(back).reverse()];
+}
+
 // Keep the lower glass behind the pedestrian line. The upper wall
 // bridges the door recesses and has its own, larger turning radius.
-function concourse(mass, run, panes) {
+function concourse(mass, q, p, run, panes) {
+  const course = (d, base, top, tone) => {
+    const front = concourseRun(q, p, d);
+    mass.block([...front, ...concourseRun(q, p, -1.31).reverse()], { base, top, tone, edges: false });
+    return front;
+  };
+  const toe = course(-1.105, 0, 0.425, slate);
+  const stone = concourseRun(q, p, -1.06);
+  course(-1.01, 0.425, 0.478, silver);
   for (let i = 1; i < run.length; i++) {
     const f = face(mass, run[i - 1], run[i]);
     const { length: w, band } = f;
-    const count = Math.ceil(w / 1.52);
-    band(0, w, 0, 0.46, 0.22, cornice);
+    const count = bayCount(w);
     band(0, w, 3.51, 3.78, 0.2, slate);
     lights(panes, f, 0, w, 0.46, 3.51, count, slate, i + 1);
     for (let j = 0; j < count; j++) {
+      mass.block(bayPanel(stone, toe, i, j, count),
+        { base: 0.084, top: 0.425, tone: cornice, edges: false });
       const t = j * w / count;
       band(t - 0.048, t + 0.048, 0.42, 3.63, 0.24, silver);
     }
     band(0, w, 2.66, 2.76, 0.16, silver);
   }
 }
-
-// Brambleton door jambs and the back edge of the paved approach.
-export const terminalEntry = { left: 13, right: 22, depth: 1.42 };
 
 function doorLanding(mass, { rect, band, panel }, x, w) {
   const l = x - w, r = x + w;
@@ -93,6 +116,55 @@ function entrance(mass, wall, left, right, panes) {
   }
 }
 
+// The marquee turns back against the wings on two smaller radii.
+// Hold their centres fixed as the brushed edge steps in to the lining.
+function marquee(mass, q, p, decks) {
+  const side = 4.18, front = 20.94, offset = 0.37;
+  const turn = (at, centre, sign, d) => Array.from({ length: 9 }, (_, i) => {
+    const a = Math.PI * i / 16, r = d - offset;
+    return at(centre + sign * r * Math.cos(a), offset + r * Math.sin(a));
+  });
+  const lip = d => [q(side - (d - offset), -1.55), ...turn(q, side, -1, d),
+    ...corner(q, p, d), ...turn(p, front, 1, d).reverse(), p(front + (d - offset), -1.55)];
+  const hood = d => [...lip(d), ...corner(q, p, -1.55).reverse()];
+  for (const [base, top, depth, tone] of [[3.4, 3.53, 1.93, recess],
+    [3.53, 3.81, 2.02, slate], [3.81, 3.91, 2.06, silver]]) {
+    mass.block(hood(depth), { base, top, tone, soffit: true, edges: false });
+  }
+  roofSheets(decks, hood(1.98), 3.93, 0);
+  mass.block([...lip(1.93), ...lip(1.79).reverse()],
+    { base: 3.32, top: 3.4, tone: silver, soffit: true, edges: false });
+
+  // Flat end panels follow the rounded returns. The door pairs retain
+  // their long surface fixtures, with smaller inset lights along the bow.
+  const lining = 1.75;
+  for (const [at, centre, sign] of [[q, side, -1], [p, front, 1]]) {
+    const end = [at(centre + sign * (lining - offset), -1.49), ...turn(at, centre, sign, lining),
+      at(centre + sign * 0.009, -1.49)];
+    mass.block(sign < 0 ? end : end.reverse(), { base: 3.36, top: 3.4, tone: lintel, soffit: true, edges: false });
+  }
+  const row = d => [q(side, d), ...concourseRun(q, p, d), p(front, d)];
+  const outer = row(lining), inner = row(-1.49), glass = concourseRun(q, p);
+  let bay = 0;
+  for (let i = 1; i < outer.length; i++) {
+    const entry = i === 1 || i === outer.length - 1;
+    const count = entry ? 7 : bayCount(edgeFrame(glass[i - 2], glass[i - 1]).length);
+    for (let j = 0; j < count; j++) {
+      const panel = bayPanel(outer, inner, i, j, count);
+      const holes = [];
+      if (!entry && bay++ % 3 === 1) {
+        const { rect, length } = face(mass, panel[0], panel[1]);
+        const slot = (w, h) => rect(length / 2 - w, length / 2 + w, -1.16 + h, -1.16 - h);
+        const opening = slot(0.35, 0.11).reverse();
+        holes.push(opening);
+        mass.loft(opening, slot(0.31, 0.075).reverse(), 3.36, 3.392, slate);
+        mass.block(slot(0.312, 0.077), { base: 3.392, top: 3.4, tone: diffuser, soffit: true, edges: false });
+      }
+      mass.block(panel, { base: 3.36, top: 3.4, tone: lintel, holes, soffit: true, edges: false });
+    }
+  }
+}
+
 // The two straight elevations meet the same circular nose. Carry the
 // fascia and the brick bond continuously past the changes in wall depth.
 function waitingHall({ mass, brick }, q, p, panes, decks) {
@@ -105,22 +177,7 @@ function waitingHall({ mass, brick }, q, p, panes, decks) {
     return profile;
   };
 
-  // A deep continuous canopy, with rounded returns against each
-  // wing. Keep the open soffit above both sets of doors.
-  const hood = d => {
-    const r = 1.56;
-    const turn = (at, t, sign) => Array.from({ length: 9 }, (_, i) => {
-      const a = Math.PI * i / 16;
-      return at(t + sign * r * Math.cos(a), d - r + r * Math.sin(a));
-    });
-    return [q(2.62, -1.55), ...turn(q, 2.62 + r, -1), ...corner(q, p, d),
-      ...turn(p, 22.5 - r, 1).reverse(), p(22.5, -1.55), ...corner(q, p, -1.55).reverse()];
-  };
-  for (const [base, top, depth, tone] of [[3.4, 3.53, 1.93, lintel],
-    [3.53, 3.81, 2.02, slate], [3.81, 3.91, 2.06, silver]]) {
-    mass.block(hood(depth), { base, top, tone, soffit: true, edges: false });
-  }
-  roofSheets(decks, hood(1.98), 3.93, 0);
+  marquee(mass, q, p, decks);
 
   const wall = strip(3.86, 4.74, 0.16, lintel);
   strip(4.74, 4.91, 0.32, silver);
@@ -391,12 +448,11 @@ export function busTerminal(shops, ring, panes, decks) {
 
   // The mapped through walk cuts closest to the bow. Set the glass
   // behind both straight wings to carry its full width around the turn.
-  const inset = -1.28;
+  const run = concourseRun(q, p);
   const service = serviceFront(ring);
   const { west, gate } = service;
   const north = q(0, -0.36);
   const { left, right, depth } = terminalEntry;
-  const run = [q(12, inset), ...corner(q, p, inset), p(left, inset)];
   const back = face(mass, ring[1], ring[2]);
   const end = back.point(back.length, -1.18);
   const radius = 3.6, start = edgeFrame(west, p(right, -1.34)).point(radius);
@@ -422,7 +478,7 @@ export function busTerminal(shops, ring, panes, decks) {
       band(1.97, length - 1.97, 4.06, 4.28, 0.64, silver);
     }
   }
-  concourse(mass, run, panes);
+  concourse(mass, q, p, run, panes);
   entrance(mass, side, 3, 12, panes);
   entrance(mass, front, left, right, panes);
   wing(shops, p(right, -1.34), start, panes);
