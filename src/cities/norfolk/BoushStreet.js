@@ -1127,7 +1127,7 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass, borders }) {
     // Keep the outer lip below the walk at both sets of crossings.
     const spans = sign > 0
       ? [[21, 41], [135, 161]]
-      : [[7, 12], [20, 30], [125, 155]];
+      : [[7, 12], [125, 155]];
     for (const [start, end] of spans) {
       const run = right.filter(at => at(0)[1] >= start && at(0)[1] <= end);
       if (run.length < 2) continue;
@@ -1177,7 +1177,6 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass, borders }) {
     [[-314.55, 327], [-314.55, 324.8], [-317.01, 324.82]],
     [[-346.8, 7.2], [-348.97, 2.63], [-344.2, 0.55]],
     [[-353.9, 40.7], [-350.66, 47.41], [-357.3, 47.94]],
-    [[-336.4, 28.9], [-331.96, 38.55], [-324.5, 35.6]],
     [[-327.65, 48.3], [-329.12, 44.6], [-325.58, 43.48]],
     [[-323.4, 109.3], [-321.55, 114.53], [-326.5, 116.9]],
     [[-306.04, 102.06], [-304.49, 106.31], [-300.72, 104.46]],
@@ -1327,8 +1326,24 @@ function yorkCourt(roads, { brick, grass, walks }, kerbs, asphalt, mass) {
   roundedCurb([...south, ...end], kerbs, mass);
   brick.shape([...south, p(34.36, 8.25), p(33.94, 16), p(25.76, 17.78), p(26.6, 50.5)]);
 
-  // Stone gutter along Boush. Break for the crossing at the York bend.
-  roundedCurb([p(26, 59.03), p(12.78, 58.23)], kerbs, mass);
+  // Carry the actual carriageway edges around the tower. The former
+  // broad fillet cut across the landing and the two curb runs overlapped.
+  const bank = id => carriagewayEdges(roads.find(r => r.id === id)).right.reverse();
+  const boush = bank(277422288).filter(at => at(0)[1] > 18 && at(0)[1] < 33);
+  const york = bank(westYork).filter(at => at(0)[0] > -327 && at(0)[0] < -282);
+  const corner = [-331.96, 38.55];
+  const turn = curve(boush.at(-1)(0), corner, york[0](0));
+  asphalt.shape([corner, ...turn]);
+  kerbs.ribbon([...boush.map(at => at(0.14)), ...turn.slice(1, -1), ...york.map(at => at(0.14))], 0.68, false);
+  // Drop both ends before the diagonal crossing. The full curve is
+  // flush, with a concrete fan continuing into the shop aprons.
+  sidewalkCurb(mass, boush, 0.34);
+  sidewalkCurb(mass, york, 0.34);
+  const tower = building(408722027).ring, wing = building(408722031).ring;
+  const front = edgeFrame(tower[3], wing[5]);
+  walks.shape([tower[4], tower[3], wing[5], front.point(front.length, -2.7),
+    front.point(7, -3.75), york[0](0.36), ...turn.slice(1, -1).reverse(),
+    boush.at(-1)(0.36), p(13.28, 56.96), p(24.1, 57.63)]);
   grass.shape([p(13.28, 58.1), p(13.28, 56.96), p(24.1, 57.63), p(24.1, 58.76)]);
 }
 
@@ -1406,7 +1421,6 @@ function exchangeGround(roads, { brick, grass, walks, white }, kerbs, asphalt, m
   // the garage. Keep the raised section east of that bend.
   rim(20600544, 'right', -409, -373);
   rim(westYork, 'left', -323, -258.55);
-  rim(westYork, 'right', -323, -282);
   rim(westYork, 'right', -274, -261.1);
   rim(20597704, 'right', -258, -234);
   rim(20597704, 'left', -254, -239);
