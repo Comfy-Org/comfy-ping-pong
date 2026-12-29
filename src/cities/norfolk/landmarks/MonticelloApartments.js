@@ -1,3 +1,4 @@
+import { bankStair, stairProjection } from './BankStair.js';
 import { bankCourtDoors, courtPortal, courtWindow } from './BankCourt.js';
 import { bankFanlight, canopyTrim, exitPair, garagePortal } from './BankPortals.js';
 import { edgeFrame } from './Frontage.js';
@@ -657,8 +658,6 @@ export function stationFront(mass, glass, f, edge, limestone) {
   overruns(band, edge === 14 ? [24] : [w / 2]);
 }
 
-const stairProjection = 0.87;
-
 // Bank Street. The drive terminates at the joint in the surveyed
 // facade. Cut the opening and the neighbouring vestibule into the
 // plinth so their side walls and ceilings read from the sidewalk.
@@ -726,37 +725,6 @@ function bankEntrance(mass, glass, f, centre, stone) {
     panel(x - 0.012, x + 0.012, 3.84, 4.08, recess, 2.274);
   }
   return outline;
-}
-
-// The blue stair window rises past the two cream rooflines. Wrap its
-// deep stone cheeks and oversailing roof around the top landing.
-function bankStair(mass, glass, decks, f, x, cap) {
-  const footprint = d => f.rect(x - 2.67 - d, x + 2.67 + d, stairProjection + d, -5.4 - d);
-  const shaft = footprint(0);
-  mass.block(shaft, { base: soffit, top: cap, tone: precast, soffit: true });
-  around(mass, shaft, (wall, i) => {
-    const { length: w, band, panel } = wall;
-    if (!i) {
-      for (let row = 0; row < 5; row++) {
-        const y = soffit + row * 3.68;
-        // The blue spandrels sit behind the same central mullion
-        // as the two clear lights. A narrow transom tops each run.
-        const l = 0.94, r = w - l;
-        panel(l, r, y, y + 3.68, slate, 0.083);
-        glass.panel(wall.point(l), wall.point(r), y + 0.06, y + 2.52, officeGlass[0], 0.11, sky);
-        panel(l, r, y + 2.58, y + 3.64, officeGlass[2], 0.117, sky);
-        for (const h of [y + 2.52, y + 3.09, y + 3.61]) panel(l, r, h, h + 0.07, slate, 0.143);
-      }
-      for (const x of [0.94, w / 2, w - 0.94]) band(x - 0.048, x + 0.048, soffit, cap - 1.08, 0.19, slate);
-      band(0.82, w - 0.82, cap - 1.1, cap - 0.97, 0.264, lintel);
-    } else {
-      panes(glass, wall, 1.25, w - 1.25, eaves + 0.33, cap - 0.81, 3, i);
-    }
-    for (let y = base; y < cap - 0.7; y += 1.84) panel(0, w, y, y + 0.041, cornice, 0.038);
-    band(-0.44, w + 0.44, cap - 0.58, cap - 0.2, 0.44, cornice, -0.16);
-  });
-  mass.block(footprint(0.85), { base: cap - 0.2, top: cap, tone: lintel, soffit: true });
-  roofSheets(decks, footprint(0.54), cap + 0.024, 0);
 }
 
 // Cream paired sashes, with the head flashing tucked into the
@@ -944,6 +912,6 @@ export function bankWing(mass, bricks, { ring }, glass, decks, limestone) {
     attic.band(-0.37, attic.length + 0.37, eaves - 0.49, eaves - 0.23, 0.37, cornice, -0.31);
     attic.band(-0.72, attic.length + 0.72, eaves - 0.23, eaves + 0.06, 0.72, lintel, -0.3);
   });
-  bankStair(mass, glass, decks, front, drive + 5.57, 23.93);
+  bankStair(mass, glass, decks, front, drive + 5.57, base, shoulder, soffit, 23.93);
   overruns(back.band, [back.length - 8.5]);
 }
