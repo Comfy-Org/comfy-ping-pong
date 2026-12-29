@@ -1,4 +1,5 @@
 import { AvenueSlabs } from './BrambletonWalk.js';
+import { CORE } from '../frame.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 
 // The channels and the border of each brick table are cut into the
@@ -35,14 +36,16 @@ export function freemasonPaving() {
     }
   }
 
-  // Follow the actual mitres, with one gutter stone per kerbstone.
+  // Follow the actual mitres, with a long channel against the curb
+  // and shorter, darker granite blocks against the cobbled street.
   // A catch basin replaces a full stone, clear of the lowered ends.
-  function gutter({ stations }) {
+  function gutter({ stations }, { frameInlets = false } = {}) {
     for (let i = 1; i < stations.length; i++) {
       const a = stations[i - 1], b = stations[i];
       const [x, z] = a(0), [u, v] = b(0);
       const length = Math.hypot(u - x, v - z);
       const count = Math.max(1, Math.round(length / 1.55));
+      const blocks = Math.max(1, Math.round(length / count / 0.39));
       const at = (j, offset) => {
         const [x, z] = a(-offset), [u, v] = b(-offset);
         return [x + (u - x) * j / count, z + (v - z) * j / count];
@@ -52,11 +55,50 @@ export function freemasonPaving() {
         if (Math.hypot(...at(j + 0.5, 0)) > 618) continue;
         if (count >= 8 && (j === 2 || (count >= 22 && j === count - 3))) {
           drains.push([...at(j + 0.5, 0.36), Math.atan2(z - v, u - x)]);
-        } else {
+          // Squared end stones return around the iron frame where
+          // the channel opens out onto the asphalt past the Mews.
+          if (frameInlets) {
+            for (const side of [-1, 1]) {
+              const outer = j + 0.5 + side * 0.5;
+              const inner = j + 0.5 + side * 0.58 * count / length;
+              flag([at(outer, 0), at(inner, 0), at(inner, 0.7), at(outer, 0.42)], 0.64);
+            }
+          }
+        } else if (Math.max(x, u) >= CORE.minX) {
+          // Retain the continuous single course on the Duke approach.
           flag([at(j, 0), at(j + 1, 0), at(j + 1, 0.42), at(j, 0.42)], 0.55 + 0.07 * Math.sin(j * 7 + x));
+        } else {
+          const tone = 0.59 + 0.07 * Math.sin(j * 7 + x);
+          flag([at(j, 0), at(j + 1, 0), at(j + 1, 0.24), at(j, 0.24)], tone);
+          for (let k = 0; k < blocks; k++) {
+            const l = j + k / blocks, r = j + (k + 1) / blocks;
+            flag([at(l, 0.24), at(r, 0.24), at(r, 0.42), at(l, 0.42)],
+              0.48 + 0.094 * Math.sin(3 * l + z));
+          }
         }
       }
     }
+  }
+
+  // A swept gutter at a lane mouth. Cut both stone courses on the
+  // same normals, shortening the channel blocks on the inside radius.
+  function returnGutter(a, tip, b) {
+    const chord = edgeFrame(a, b);
+    const side = Math.sign((tip[0] - a[0]) * (b[1] - a[1]) - (tip[1] - a[1]) * (b[0] - a[0]));
+    const count = Math.max(4, Math.round(chord.length / 0.34));
+    const sections = Array.from({ length: count + 1 }, (_, i) => {
+      const t = i / count;
+      const p = a.map((v, k) => v + t * (tip[k] - v));
+      const q = tip.map((v, k) => v + t * (b[k] - v));
+      const tangent = edgeFrame(p, q);
+      return d => tangent.point(t * tangent.length, side * d);
+    });
+    for (let i = 0; i < count; i++) {
+      const l = sections[i], r = sections[i + 1];
+      flag([l(0), r(0), r(0.24), l(0.24)], i % 2 ? 0.66 : 0.72);
+      flag([l(0.24), r(0.24), r(0.42), l(0.42)], i % 2 ? 0.48 : 0.55);
+    }
+    return sections.map(at => at(0));
   }
 
   // The four arms meet just off square. Use both street axes for
@@ -78,7 +120,7 @@ export function freemasonPaving() {
 
   // Rows of end-on brick behind the painted bars. Set the paired
   // warning panels back from the gutter, beyond the ends of the table.
-  function crossing(point, distance, span, width, sides) {
+  function crossing(point, distance, span, width, sides, setback = 0.52) {
     for (const side of [-1, 1]) {
       const station = distance + side * (width / 2 - 0.16);
       trim.curbBorder({ width: 0, stations: [-1, 1].map(end =>
@@ -86,8 +128,8 @@ export function freemasonPaving() {
     }
     const [x, z] = point(0), [u, v] = point(1);
     for (const side of sides) {
-      plates.push([...point(distance + 0.4, side * (span / 2 + 0.52)), Math.atan2(z - v, u - x)]);
+      plates.push([...point(distance + 0.4, side * (span / 2 + setback)), Math.atan2(z - v, u - x)]);
     }
   }
-  return { trim, drains, plates, gutter, corner, crossing, sill };
+  return { trim, drains, plates, gutter, returnGutter, corner, crossing, sill };
 }

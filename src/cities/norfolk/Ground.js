@@ -58,6 +58,7 @@ import { parishFootprint, parishId } from './landmarks/ParishHall.js';
 import { northEdge } from './landmarks/NorthEdge.js';
 import { southEdge } from './landmarks/SouthEdge.js';
 import { eastEdge, marinerReturn } from './landmarks/EastEdge.js';
+import { marinerFootprint } from './landmarks/MarinerShops.js';
 import { macArthurMemorial, memorialWalls } from './landmarks/MacArthurMemorial.js';
 import { westWalks } from './props/WestWalks.js';
 import { memorialCourt } from './props/MemorialCourt.js';
@@ -469,10 +470,10 @@ export class Ground {
     kindredStreet(avenues, kerbs, roadway, mass);
     const west = westWalks(plan, avenues, mass, shrubs, shadows);
     greenCrossing(avenues, west, mass);
-    const edgePlates = northWalks(plan, avenues, mass, west.clay);
+    const edgePlates = northWalks(plan, avenues, mass, west);
     memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
     edgePlates.push(...cornerPlates, ...market.plates, ...transit.plates, ...west.plates);
-    edgePlates.push(...southWalks(plan, avenues, mass, shrubs, shadows));
+    edgePlates.push(...southWalks(plan, avenues, mass, shrubs, shadows, west.clay, crossings.drains));
     edgePlates.push(...eastWalks(plan, avenues, mass, shrubs, shadows, crossings.drains));
     youngWalks(plan, avenues, mass, turf);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows, turf);
@@ -745,11 +746,11 @@ export class Ground {
       const roof = nearby || distant ? pick(surface.FRONTAGE.roofs, b.id) : null;
       const fountain = b.id === fountainId && fountainPark(mass, b, eastSurfaces);
       const outline = fountain ? fountain.outline : b.id === 407402658 ? cinemaFootprint(b.ring) :
-        b.id === 407402930 ? hotelFootprint(b.ring) : b.ring;
+        b.id === 407402930 ? hotelFootprint(b.ring) : b.id === 407401930 ? marinerFootprint(b.ring) : b.ring;
       mass.block(outline, { holes: b.holes, base, top: b.top, tone, roof, soffit: b.kind === 'roof' });
       if (b.id === 407401930) {
-        bendFront(mass, streetBrick, b);
-        marinerReturn(mass, streetBrick, roofDecks, b);
+        bendFront(mass, streetBrick, b, towerPanes);
+        marinerReturn(mass, streetBrick, roofDecks, b, towerPanes);
       } else if (distant) {
         const covered = fountain ? fountain.covered : olneyFront(mass, streetBrick, b);
         distantFront(mass, b, 0, covered);

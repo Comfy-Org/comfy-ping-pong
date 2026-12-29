@@ -1,5 +1,5 @@
 import { FRONTAGE as t } from '../materials.js';
-import { face, lights, sash } from './StreetFront.js';
+import { brickFace, face, lights, sash } from './StreetFront.js';
 import { rainPipe } from './SouthRows.js';
 import { bar, doors } from './NorthTrim.js';
 
@@ -7,9 +7,73 @@ import { bar, doors } from './NorthTrim.js';
 // them. The corner across Granby is built with the civic block.
 // Omit the corner returns onto Granby and the Market Street frontage.
 const shops = new Map([
-  [408624584, [3, 2]], [408624583, [0, 4]], [408624582, [3]], [408624581, [2, 3]],
+  [408624584, [3, 2]], [408624583, [0, 4]], [408624581, [3]],
   [408624579, [0]], [408624580, [0]],
 ]);
+
+export function shopLayout(width) {
+  const count = Math.max(1, Math.round(width / 5.36));
+  return { count, bay: width / count, door: Math.floor(count / 2) };
+}
+
+export function recessedShopEdge(id) {
+  return id === 408624583 || id === 408624584 ? shops.get(id)[0] : -1;
+}
+
+// The narrow shop and its taller neighbour share a transom line. Fold
+// just the lower glass back under it, leaving the street piers in place.
+export function shopShell(mass, bricks, glass, { ring, id }, edge, top, tone) {
+  const { length: w, point, band } = face(mass, ring[edge], ring[(edge + 1) % ring.length]);
+  const { bay, door } = shopLayout(w);
+  const x = (door + 0.5) * bay, l = door * bay + 0.29, r = (door + 1) * bay - 0.29;
+  const corner = id === 408624584, frame = corner ? t.slate : t.bronze;
+  const depth = corner ? 1.68 : 1.23, half = corner ? 1.11 : 1.02, head = 2.72;
+  const opening = [point(l), point(x - half, -depth), point(x + half, -depth), point(r)];
+  const outline = ring.slice();
+  outline.splice(edge + 1, 0, ...opening);
+  mass.block(outline, { top: head, tone, edges: false });
+  mass.block(ring, { base: head, top, tone, roof: t.roofs[1], soffit: true, edges: false });
+  for (const [a, b] of [[0, l], [r, w]]) {
+    brickFace(bricks, point(a), point(b), head, tone, 0, { offset: a });
+    mass.panel(point(a), point(b), 0, 0.58, t.bronze, 0.056, t.stone);
+  }
+  brickFace(bricks, point(0), point(w), top, tone, head, { rise: head });
+  mass.panel(point(0), point(w), top - 0.44, top, t.cornice, 0.056, t.lintel);
+
+  // Return the panelled stall risers along both splayed display cases.
+  for (const i of [0, 2]) {
+    const side = face(mass, opening[i], opening[i + 1]), end = side.length;
+    lights(glass, side, 0, end, 0.51, head, corner ? 2 : 1, frame, id + i);
+    side.band(0, end, 0, 0.5, 0.11, frame);
+    side.panel(0.12, end - 0.12, 0.12, 0.39, t.recess, 0.122);
+    side.band(0, end, 0.48, 0.56, 0.158, corner ? t.lintel : t.stone);
+    side.band(0, end, 2.14, 2.2, 0.11, frame);
+    for (const u of [0, end]) side.band(u - 0.043, u + 0.043, 0.05, head, 0.123, frame);
+  }
+  const back = face(mass, opening[1], opening[2]);
+  lights(glass, back, 0, half * 2, 0.09, head, 2, frame, id);
+  doors(back, half, half - 0.116, frame);
+  back.band(0, half * 2, 0, 0.093, 0.194, t.silver);
+  back.panel(0.116, half * 2 - 0.116, 0.31, 0.51, frame, 0.112);
+  back.panel(0, half * 2, 2.14, 2.2, frame, 0.118);
+
+  // A dark border follows the tapered stone landing, wholly inside the lot.
+  mass.block([...opening].reverse(), { top: 0.047, tone: frame, roof: frame, edges: false });
+  const inset = [point(l + 0.26, -0.127), point(r - 0.26, -0.127),
+    point(x + half - 0.1, -depth + 0.24), point(x - half + 0.1, -depth + 0.24)];
+  mass.block(inset, { base: 0.047, top: 0.055, tone: t.stone, roof: t.precast, edges: false });
+  const tiles = corner ? 5 : 3;
+  for (let i = -tiles; i <= tiles; i++) {
+    const u = x + i * 0.264;
+    const diamond = [point(u - 0.088, -0.32), point(u, -0.232), point(u + 0.088, -0.32), point(u, -0.408)];
+    mass.block(diamond, { base: 0.055, top: 0.06, tone: frame, roof: i % 2 ? frame : t.stone, edges: false });
+  }
+  for (const u of corner ? [x - 0.58, x + 0.58] : [x]) {
+    const d = -depth / 2;
+    band(u - 0.184, u + 0.184, 2.625, head, d + 0.184, frame, d - 0.184);
+    band(u - 0.145, u + 0.145, 2.58, 2.625, d + 0.145, t.shop, d - 0.145);
+  }
+}
 
 // The narrow passage between the brick and buff shops has only
 // high service lights at grade. Keep the drain shoes against the
@@ -45,32 +109,6 @@ export function shopReturn(mass, glass, f, top) {
   }
 }
 
-// A shallow, two-storey oriel at the centre of the buff corner. The
-// canted sides carry their own lights. Stop the apron above the shop beam.
-export function oriel(mass, glass, f, x, top, floors) {
-  const outline = (d, w) => [f.point(x - w, 0.04), f.point(x - w + 0.49, d),
-    f.point(x + w - 0.49, d), f.point(x + w, 0.04)];
-  const body = outline(0.725, 1.32), lip = outline(0.84, 1.393);
-  const dy = (top - 4.1) / floors;
-  mass.loft(outline(0.29, 1.13), lip, 4.058, 4.47, t.cornice, { soffit: true });
-  mass.block(body, { base: 4.47, top: top - 0.723, tone: t.patina, edges: false });
-  for (let k = 0; k < floors; k++) {
-    const y = 4.1 + k * dy, sill = y + dy * 0.19, head = y + dy * 0.76;
-    mass.block(lip, { base: sill - 0.175, top: sill - 0.078, tone: t.lintel, edges: false, soffit: true });
-    for (let i = 0; i < 3; i++) {
-      const side = face(mass, body[i], body[i + 1]), w = side.length;
-      sash(glass, side, w / 2, w - 0.194, sill, head, i + k);
-      side.band(0, w, head + 0.046, head + 0.118, 0.124, t.precast);
-      if (k) {
-        side.panel(0.086, w - 0.086, y - 0.64, y + 0.392, t.slate, 0.032);
-        side.panel(0.148, w - 0.148, y - 0.574, y + 0.326, t.patina, 0.052);
-      }
-    }
-  }
-  mass.block(lip, { base: top - 0.73, top: top - 0.61, tone: t.lintel, soffit: true, edges: false });
-  mass.loft(lip, outline(0.23, 1.02), top - 0.61, top - 0.297, t.slate, { cap: true });
-}
-
 // Fabric drops below the sloping cover, with a narrow return at each
 // end. The valance and folding arms stay well above head height.
 function shade(mass, { rect, band, panel }, l, r, tone) {
@@ -88,16 +126,58 @@ function shade(mass, { rect, band, panel }, l, r, tone) {
   }
 }
 
-export function tazewellTrim(mass, f, id, edge, top, entry, count, n, floors, bayWindow) {
+// The taller corner shop has a stone head below each projecting cap.
+// Fold the sill brackets back into the wall above the panelled apron.
+function stoneSash(mass, f, x, half, sill, head, upper) {
+  const { band, panel, rect } = f;
+  if (!upper) band(x - half - 0.13, x + half + 0.13, head, head + 0.17, 0.16, t.precast);
+  band(x - half - 0.17, x + half + 0.17, head + 0.17, head + 0.258, 0.235, t.lintel);
+  const key = r => rect(x - r, x + r, 0.244, 0.121);
+  mass.loft(key(0.076), key(0.142), head, head + 0.294, t.precast, { cap: true });
+  band(x - half - 0.12, x + half + 0.12, sill - 0.045, sill, 0.218, t.precast);
+  for (const sign of [-1, 1]) {
+    const u = x + sign * (half - 0.044);
+    const bracket = d => rect(u - 0.093, u + 0.093, d, 0.021);
+    mass.loft(bracket(0.079), bracket(0.178), sill - 0.408, sill - 0.17, t.lintel);
+    panel(u - 0.124, u + 0.124, head + 0.045, head + 0.135, t.cornice, 0.171);
+  }
+  if (!upper) return;
+  const r = half - 0.207;
+  panel(x - r, x + r, sill - 0.864, sill - 0.201, t.cornice, 0.055);
+  panel(x - r + 0.066, x + r - 0.066, sill - 0.801, sill - 0.27, t.masonry[2], 0.071);
+  const y = sill - 0.537;
+  for (const s of [-1, 1]) {
+    bar(mass, f, x - 0.435, y, x, y + s * 0.185, 0.04, 0.119, t.precast);
+    bar(mass, f, x + 0.435, y, x, y + s * 0.185, 0.04, 0.119, t.precast);
+  }
+}
+
+// The adjacent low shop has taller sashes with divided top lights.
+function dividedSash({ panel, band }, x, half, sill, head) {
+  const rail = head - 0.49;
+  panel(x - half, x + half, rail, rail + 0.052, t.lintel, 0.128);
+  for (let m = -3; m <= 3; m += 2) {
+    const u = x + m * half / 4;
+    panel(u - 0.016, u + 0.016, rail, head - 0.07, t.lintel, 0.126);
+  }
+  band(x - half - 0.16, x + half + 0.16, sill - 0.267, sill - 0.17, 0.147, t.masonry[2]);
+  for (let m = -5; m <= 5; m++) {
+    const u = x + m * (half + 0.16) / 5.5;
+    panel(u - 0.011, u + 0.011, sill - 0.266, sill - 0.17, t.cornice, 0.154);
+  }
+}
+
+export function tazewellTrim(mass, f, id, edge, top, entry, count, n, floors) {
   if (!shops.get(id)?.includes(edge)) return;
   const { length: w, panel, band } = f;
   const bay = w / count, pitch = w / n, dy = (top - 4.1) / floors;
   const frame = id % 2 ? t.bronze : t.slate;
-  const stone = id === 408624582 || id === 408624584;
+  const stone = id === 408624584;
   for (let j = 0; j < count; j++) {
     const a = j * bay + 0.29, b = (j + 1) * bay - 0.29, x = (a + b) / 2;
     const door = entry && j === Math.floor(count / 2);
-    shopTrim(mass, f, x, (b - a) / 2, door, frame, stone);
+    const inset = door && edge === recessedShopEdge(id);
+    shopTrim(mass, f, x, (b - a) / 2, door, frame, stone, inset);
     if (door && id % 3) shade(mass, f, x - bay * 0.46, x + bay * 0.46, id % 2 ? t.patina : t.slate);
     const panes = door ? 2 : Math.max(2, Math.round((b - a) / 1.42));
     const spacing = (b - a) / panes;
@@ -112,13 +192,13 @@ export function tazewellTrim(mass, f, id, edge, top, entry, count, n, floors, ba
           bar(mass, f, d + spacing, 3.142, mid, y, 0.026, 0.149, t.shop);
         }
       }
-      if (i) band(d - 0.039, d + 0.039, 0.1, 3.52, 0.123, frame);
+      if (i) band(d - 0.039, d + 0.039, inset ? 2.77 : 0.1, 3.52, 0.123, frame);
       if (door) continue;
       panel(d, d + spacing, 0.04, 0.36, frame, 0.104);
       panel(d + 0.087, d + spacing - 0.087, 0.11, 0.27, t.recess, 0.119);
     }
-    if (door) doors(f, x, Math.min(1.02, bay * 0.32), frame);
-    else if (stone && bay > 3.8) {
+    if (door && !inset) doors(f, x, Math.min(1.02, bay * 0.32), frame);
+    if (!door && stone && bay > 3.8) {
       band(a, b, 2.87, 2.99, 0.97, frame);
       for (const d of [a + 0.28, b - 0.28]) {
         const tether = z => f.rect(d - 0.023, d + 0.023, z, z - 0.068);
@@ -133,7 +213,6 @@ export function tazewellTrim(mass, f, id, edge, top, entry, count, n, floors, ba
   }
   const half = Math.min(0.89, pitch * 0.31);
   for (let j = 0; j < n; j++) {
-    if (j === bayWindow) continue;
     const x = (j + 0.5) * pitch;
     for (let k = 0; k < floors; k++) {
       const sill = 4.1 + dy * (k + 0.19), head = 4.1 + dy * (k + 0.76);
@@ -143,15 +222,13 @@ export function tazewellTrim(mass, f, id, edge, top, entry, count, n, floors, ba
         const m = x + s * half / 2;
         panel(m - 0.018, m + 0.018, sill + 0.07, head - 0.07, t.lintel, 0.114);
       }
-      if (stone) {
-        band(x - half - 0.17, x + half + 0.17, head + 0.17, head + 0.258, 0.235, t.lintel);
-        const key = r => f.rect(x - r, x + r, 0.244, 0.121);
-        mass.loft(key(0.076), key(0.142), head, head + 0.294, t.precast, { cap: true });
-      } else {
+      if (stone) stoneSash(mass, f, x, half, sill, head, k === floors - 1);
+      else {
         for (const s of [-1, 1]) {
           bar(mass, f, x + s * (half + 0.096), head + 0.057, x, head + 0.248,
             0.106, 0.192, t.masonry[2]);
         }
+        if (id === 408624583) dividedSash(f, x, half, sill, head);
       }
     }
   }
@@ -174,10 +251,10 @@ export function tazewellTrim(mass, f, id, edge, top, entry, count, n, floors, ba
 
 // Framed timber kick panels and smaller upper shop lights. Carry
 // the paired doors out to the sidelights without widening the leaves.
-function shopTrim(mass, f, x, half, door, frame, stone) {
+function shopTrim(mass, f, x, half, door, frame, stone, inset) {
   const { band, panel, rect } = f;
   const w = half * 2, leaf = Math.min(1.02, (w + 0.58) * 0.32);
-  if (door) {
+  if (door && !inset) {
     for (const s of [-1, 1]) {
       const u = x + s * leaf * 0.5;
       panel(u - leaf * 0.46, u + leaf * 0.46, 0.36, 0.58, frame, 0.123);
@@ -190,7 +267,7 @@ function shopTrim(mass, f, x, half, door, frame, stone) {
       panel(a - 0.024, a + 0.024, 0.58, 2.77, frame, 0.144);
     }
     band(x - half, x + half, 2.46, 2.53, 0.169, frame);
-  } else {
+  } else if (!door) {
     band(x - half, x + half, 0.411, 0.504, 0.204, stone ? t.lintel : t.stone);
     panel(x - half, x + half, 2.17, 2.213, frame, 0.132);
   }
@@ -207,7 +284,7 @@ function shopTrim(mass, f, x, half, door, frame, stone) {
 
 // The west deck's stair fronts the narrow pavement. Fit the exit
 // in the glazing, with the canopy cantilevered off the brick jambs.
-export function deckExit(mass, { band, point }, right, dy, floors) {
+export function deckExit(mass, { band, point, rect, panel }, right, dy, floors) {
   const centre = (0.48 + right) / 2;
   const frame = face(mass, point(0, 0.31), point(right, 0.31));
   doors(frame, centre, 1.06, t.bronze);
@@ -218,10 +295,32 @@ export function deckExit(mass, { band, point }, right, dy, floors) {
       band(x - 0.055, x + 0.055, y + (i ? 0.22 : 2.46), y + dy - 0.14, 0.407, t.silver, 0.31);
     }
     band(0.4, right, y + dy - 0.25, y + dy + 0.04, 0.458, t.slate, 0.27);
+    if (i) {
+      band(0.36, right, y + 0.04, y + 0.16, 0.412, t.bronze);
+      band(0.36, right, y + 1.06, y + 1.134, 0.421, t.silver, 0.33);
+    }
+  }
+  // Continue the frame across the sidelights. Keep all the supports
+  // on the stair face, leaving the brick footway open below the hood.
+  for (const x of [0.419, right - 0.045]) {
+    band(x - 0.058, x + 0.058, 0.03, dy * floors, 0.439, t.slate);
   }
   for (const s of [-1, 1]) {
     const u = centre + s * 1.06;
     band(u - 0.07, u + 0.07, 0.04, 2.52, 0.487, t.bronze, 0.313);
+    const end = s < 0 ? 0.48 : right - 0.1;
+    const l = Math.min(u, end), r = Math.max(u, end);
+    band(l, r, 0.28, 0.61, 0.405, t.slate);
+    band(l, r, 0.61, 0.68, 0.458, t.silver);
+    band(l, r, 1.018, 1.096, 0.433, t.silver);
+    band(l, r, 2.418, 2.501, 0.43, t.bronze);
+    const lamp = s < 0 ? 0.23 : right + 0.13;
+    band(lamp - 0.089, lamp + 0.089, 1.52, 2.31, 0.552, t.slate, 0.439);
+    panel(lamp - 0.061, lamp + 0.061, 1.604, 2.228, t.lintel, 0.564, t.shop);
+    const tie = d => rect(u - 0.027, u + 0.027, d, d - 0.061);
+    mass.loft(tie(1.15), tie(0.442), 3.01, dy + 0.1, t.silver);
+    band(u - 0.08, u + 0.08, dy - 0.021, dy + 0.158, 0.494, t.slate, 0.394);
+    band(u - 0.041, u + 0.041, 2.703, 2.76, 1.19, t.bronze, 0.41);
   }
   band(centre - 1.14, centre + 1.14, 2.41, 2.54, 0.481, t.bronze, 0.31);
   band(centre - 1.61, centre + 1.61, 2.76, 2.94, 1.21, t.slate, 0.15);

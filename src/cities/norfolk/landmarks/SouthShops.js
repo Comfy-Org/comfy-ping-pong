@@ -1,12 +1,161 @@
 import { FRONTAGE as t } from '../materials.js';
-import { bar, doors, fanlight, roundel } from './NorthTrim.js';
+import { brickPanel } from './parts.js';
+import { bar, doors, roundel } from './NorthTrim.js';
+import { brickFace, face, lights } from './StreetFront.js';
 
 // On the rounded shop the projecting green course steps around the
 // entire corner, including the short segments between display windows.
-export function curvedCourse({ length: w, band }) {
+export function curvedCourse({ length: w, band, panel }, entry) {
   band(0, w, 3.71, 3.79, 0.369, t.silver);
   band(0, w, 4.01, 4.11, 0.395, t.lintel);
-  for (const h of [0.66, 0.87, 1.08]) band(0, w, h, h + 0.046, 0.056, t.cornice);
+  for (const [l, r] of entry ? [[0, entry.l], [entry.r, w]] : [[0, w]]) {
+    for (const h of [0.66, 0.87, 1.08]) band(l, r, h, h + 0.046, 0.056, t.cornice);
+    panel(l, r, 0.39, 0.54, t.precast, 0.044);
+  }
+}
+
+// The transom stays in the street plane above the angled sidelights.
+// Close the cut in the brickwork at the head and the landing only.
+function shopRecess(mass, bricks, { edge, point, x }, top, tone, half, jamb, depth, head = 2.85) {
+  const l = x - half, r = x + half;
+  const a = point(l), b = point(x - jamb, -depth);
+  const c = point(x + jamb, -depth), d = point(r);
+  const cut = [a, d, c, b];
+  mass.block(cut, { base: head, top, tone, edges: false, soffit: true });
+  brickFace(bricks, a, d, top, tone, head, { offset: l, rise: head });
+  mass.block(cut, { base: 0, top: 0.023, tone: t.precast, roof: t.precast, edges: false });
+  return { edge, l, r, head, cut, returns: [a, b, c, d] };
+}
+
+// Centre the paired doors on the concrete landing. Wrap the display
+// plinths, rails and glazing around both angled returns.
+export function workshopEntry(mass, glass, bricks, layout, top, tone, frame = t.slate) {
+  const depth = 1.36, jamb = 1.06;
+  const opening = shopRecess(mass, bricks, layout, top, tone, layout.pitch / 2 - 0.26, jamb, depth);
+  const { head, cut, returns: [a, b, c, d] } = opening;
+  const mouth = face(mass, a, d), back = face(mass, b, c);
+  mass.block(cut, { base: head - 0.08, top: head, tone: frame, edges: false, soffit: true });
+  for (const [p, q] of [[a, b], [c, d]]) {
+    const f = face(mass, p, q), w = f.length;
+    f.band(0, w, 0.023, 0.46, 0.11, frame);
+    f.panel(0.09, w - 0.09, 0.1, 0.39, t.recess, 0.126);
+    f.band(0, w, 0.46, 0.53, 0.16, t.precast);
+    lights(glass, f, 0, w, 0.53, head - 0.08, 1, frame, layout.edge);
+    for (const x of [0.045, w - 0.045]) f.band(x - 0.045, x + 0.045, 0.53, head - 0.08, 0.137, frame);
+    for (const y of [0.962, 2.29]) f.band(0, w, y, y + 0.085, 0.131, frame);
+  }
+  lights(glass, back, 0, 2 * jamb, 0.055, head - 0.08, 2, frame, layout.edge);
+  doors(back, jamb, 0.97, frame, 2.29);
+  back.band(0, 2 * jamb, 0.023, 0.055, 0.213, t.silver);
+  for (const s of [-1, 1]) {
+    hoodBracket(mass, mouth, s < 0 ? 0 : mouth.length, frame);
+    const x = jamb + s * 0.485;
+    doorTrim(back, x, frame);
+    back.band(x - 0.27, x + 0.27, head - 0.103, head - 0.08, 0.86, t.shop, 0.68);
+    // Continue the two joints in the forecourt’s three paving slabs.
+    const joint = jamb + s * 3.86 / 6;
+    back.band(joint - 0.009, joint + 0.009, 0.023, 0.026, depth, t.cornice, 0.213);
+  }
+  return opening;
+}
+
+// The shallow display recesses stop at the same head as the deeper
+// doorway. Leave the transom and the awning stays on the brick line.
+export function boulevardDisplays(mass, glass, bricks, layout, top, tone, depth = 0.43) {
+  const { point, start, end, pitch, edge } = layout;
+  const count = Math.round((end - start) / pitch), half = pitch / 2 - 0.26;
+  const returns = [];
+  const front = face(mass, point(start), point(end));
+  const back = face(mass, point(start, -depth), point(end, -depth));
+  // Key the short piers to the uninterrupted courses over the glass.
+  for (let j = 0; j <= count; j++) {
+    const a = Math.max(start, start + j * pitch - 0.26), b = Math.min(end, start + j * pitch + 0.26);
+    brickFace(bricks, point(a), point(b), top, tone, 0, { offset: a });
+  }
+  for (let j = 0; j < count; j++) {
+    const x = (j + 0.5) * pitch, l = x - half, r = x + half;
+    if (layout.x != null && j === Math.floor(count / 2)) {
+      const door = workshopEntry(mass, glass, bricks, layout, top, tone, t.bronze);
+      returns.push(...door.returns);
+      // A thin metal border on the flush landing meets the two
+      // edges of the existing concrete approach.
+      for (const side of [-1, 1]) {
+        const u = x + side * 1.09;
+        front.band(u - 0.027, u + 0.027, 0.023, 0.028, 0, t.bronze, -1.22);
+      }
+      front.band(x - 1.06, x + 1.06, 0.023, 0.028, -0.16, t.bronze, -0.214);
+      continue;
+    }
+    const bay = shopRecess(mass, bricks, { edge, point, x: start + x }, top, tone, half, half, depth);
+    returns.push(...bay.returns);
+    front.band(l, r, 0.023, 0.51, 0, t.bronze, -depth);
+    // Each stone falls away from the bronze stops. Put the joints
+    // below the mullions and return the course into both jambs.
+    for (let k = 0; k < 3; k++) {
+      const a = l + k * (r - l) / 3, b = l + (k + 1) * (r - l) / 3;
+      const slab = d => front.rect(a + 0.009, b - 0.009, d, -depth);
+      front.band(a + 0.009, b - 0.009, 0.38, 0.536, 0.19, t.lintel, -depth);
+      mass.loft(slab(0.19), slab(0.14 - depth), 0.536, 0.593, t.lintel, { cap: true });
+    }
+    for (const u of [l, r]) back.band(u - 0.05, u + 0.05, 0.57, bay.head, 0.148, t.bronze);
+    back.band(l, r, 2.28, 2.354, 0.131, t.bronze);
+    front.band(l, r, bay.head - 0.075, bay.head, 0.056, t.bronze, -depth);
+  }
+  return { edge, returns, displayWall: back };
+}
+
+// Keep the rounded shop's stepped crown and leaded transom above
+// the fluted jambs and terrazzo inlay.
+export function roundedEntry(mass, glass, bricks, layout, top, tone) {
+  const opening = shopRecess(mass, bricks, layout, top, tone, 1.48, 1.09, 1.32);
+  const { edge, head, cut, returns: [a, b, c, d] } = opening;
+  const mouth = face(mass, a, d), back = face(mass, b, c);
+  mass.block(cut, { base: head - 0.06, top: head, tone: t.patina, edges: false, soffit: true });
+
+  // Carry the bronze border down the two angled display plinths.
+  for (const [p, q] of [[a, b], [c, d]]) {
+    const f = face(mass, p, q), w = f.length;
+    f.band(0, w, 0.023, 0.46, 0.096, t.bronze);
+    f.panel(0.09, w - 0.09, 0.11, 0.37, t.patina, 0.108);
+    f.band(0, w, 0.46, 0.535, 0.128, t.lintel);
+    lights(glass, f, 0, w, 0.53, head - 0.06, 2, t.bronze, edge);
+    for (const u of [0.036, w / 2, w - 0.036]) {
+      f.band(u - 0.034, u + 0.034, 0.53, head - 0.06, 0.112, t.bronze);
+    }
+    f.band(0, w, 2.38, 2.45, 0.115, t.patina);
+    f.band(0, w, 0.023, 0.027, 0.188, t.bronze, 0.147);
+  }
+  mouth.band(0.16, mouth.length - 0.16, 0.023, 0.027, -0.042, t.bronze, -0.083);
+  // Echo the three setbacks of the parapet in the terrazzo inlay.
+  for (let j = 0; j < 3; j++) {
+    const half = 0.91 - j * 0.24, z = -0.24 - j * 0.119;
+    mouth.band(mouth.length / 2 - half, mouth.length / 2 + half, 0.023, 0.028, z, t.patina, z - 0.049);
+  }
+  const mid = back.length / 2;
+  lights(glass, back, 0, back.length, 0.055, 2.42, 2, t.bronze, edge);
+  lights(glass, back, 0, back.length, 2.42, head - 0.06, 4, t.patina, edge);
+  const pane = back.length / 4;
+  for (let j = 0; j < 4; j++) {
+    const u = (j + 0.5) * pane;
+    for (const s of [-1, 1]) bar(mass, back, u, 2.48, u + s * (pane / 2 - 0.04), 2.73, 0.026, 0.096, t.shop);
+  }
+  doors(back, mid, 0.99, t.bronze, 2.38);
+  back.band(0, back.length, 0.023, 0.064, 0.195, t.silver);
+  back.band(0, back.length, 2.37, 2.46, 0.158, t.patina);
+  for (const u of [mid - 0.5, mid + 0.5]) {
+    back.band(u - 0.435, u + 0.435, 0.93, 1.01, 0.115, t.bronze);
+    back.band(u - 0.31, u + 0.31, 2.757, 2.79, 0.87, t.lintel, 0.694);
+  }
+  // Fluted jambs support the tall lamps beneath the projecting hood.
+  for (const s of [-1, 1]) {
+    const u = (s < 0 ? 0 : mouth.length) + s * 0.19;
+    const outer = u + s * 0.31;
+    mouth.band(outer - 0.12, outer + 0.12, 0.05, head, 0.089, t.patina);
+    mouth.band(u - 0.19, u + 0.19, 0.05, head, 0.132, t.precast);
+    for (const dx of [-0.146, 0.146]) mouth.band(u + dx - 0.018, u + dx + 0.018, 0.42, head, 0.151, t.patina);
+    mouth.band(u - 0.19, u + 0.19, 0.04, 0.42, 0.172, t.stone);
+  }
+  return opening;
 }
 
 // Set the stay ends in the wall above the transom. The two suspended
@@ -21,12 +170,43 @@ function shade(mass, f, l, r, y, out, tone) {
   }
 }
 
-export function display(mass, f, id, l, r, high, frame, panes, entry) {
+// Glazed pairs on the boulevard. Return the metal around the side
+// lights and support the fabric hood above the door swings.
+function shopEntry(mass, f, x, half, frame) {
+  const { band, panel } = f;
+  band(x - half, x + half, 2.61, 2.7, 0.165, frame);
+  for (const s of [-1, 1]) {
+    const leaf = x + s * 0.485;
+    const side = x + s * (half + 0.97) / 2, width = (half - 0.97) / 2;
+    doorTrim(f, leaf, frame);
+    band(side - width, side + width, 0.087, 0.483, 0.162, frame);
+    panel(side - width + 0.086, side + width - 0.086, 0.148, 0.402, t.recess, 0.175);
+    band(side - width, side + width, 0.46, 0.53, 0.213, t.precast);
+    band(side - width, side + width, 0.964, 1.045, 0.151, frame);
+    hoodBracket(mass, f, x + s * half, frame);
+  }
+}
+
+function doorTrim({ band, panel }, leaf, frame) {
+  band(leaf - 0.435, leaf + 0.435, 0.962, 1.047, 0.137, frame);
+  panel(leaf - 0.429, leaf + 0.429, 0.101, 0.223, t.silver, 0.132);
+}
+
+function hoodBracket(mass, { band, panel, rect }, edge, frame) {
+  const arm = d => rect(edge - 0.034, edge + 0.034, d, d - 0.08);
+  mass.loft(arm(0.161), arm(1.083), 2.66, 3.077, frame);
+  band(edge - 0.059, edge + 0.059, 3.022, 3.091, 1.21, frame);
+  band(edge - 0.064, edge + 0.064, 1.57, 2.38, 0.223, frame);
+  panel(edge - 0.044, edge + 0.044, 1.65, 2.29, t.shop, 0.234, t.lintel);
+}
+
+export function display(mass, f, id, l, r, high, frame, panes, entry, inset) {
   const { panel, band, point } = f;
   const w = r - l, x = (l + r) / 2;
   const rounded = id === 407401734;
   if (entry) {
-    doors(f, x, Math.min(0.97, w / 2), frame, high - 0.91);
+    if (!inset) doors(f, x, Math.min(0.97, w / 2), frame, high - 0.91);
+    if (id === 407402631) shopEntry(mass, f, x, w / 2, frame);
     if (rounded) shade(mass, f, l - 0.19, r + 0.19, 2.94, 1.82, t.patina);
   }
   if (rounded) {
@@ -62,7 +242,11 @@ export function display(mass, f, id, l, r, high, frame, panes, entry) {
     if (entry) continue;
     panel(a, b, 0.043, 0.37, frame, 0.103);
     panel(a + 0.094, b - 0.094, 0.12, 0.29, t.recess, 0.118);
-    if (i) band(a - 0.042, a + 0.042, 0.48, high, 0.129, frame);
+    if (!i) continue;
+    if (inset?.displayWall) {
+      inset.displayWall.band(a - 0.042, a + 0.042, 0.48, high - 0.69, 0.129, frame);
+      band(a - 0.042, a + 0.042, high - 0.69, high, 0.129, frame);
+    } else band(a - 0.042, a + 0.042, 0.48, high, 0.129, frame);
   }
   for (const side of [-1, 1]) {
     const d = x + side * (w / 2 + 0.076);
@@ -78,13 +262,87 @@ export function display(mass, f, id, l, r, high, frame, panes, entry) {
 
 // Folded steel drip edge with short ribs and two stays above each of
 // the stepped workshop's rolling doors. Leave the lamp below the shelf.
-export function workshopHood(mass, f, x, half, h) {
+function workshopHood(mass, f, x, half, h) {
   const y = h + 0.26;
   shade(mass, f, x - half - 0.2, x + half + 0.2, y, 1.17, t.slate);
   for (let j = -4; j <= 4; j++) {
     const u = x + half * j / 4;
     f.band(u - 0.026, u + 0.026, y + 0.19, y + 0.225, 1.18, t.slate, 0.09);
   }
+}
+
+// Use one set of stations for the brick openings and the shutter tracks.
+export function workshopLayout(length, top, doors) {
+  const count = Math.max(1, Math.round(length / (doors ? 5.4 : 4.15)));
+  const pitch = length / count;
+  return { count, pitch, half: Math.min(1.96, pitch * 0.42), head: Math.min(top - 0.63, 3.84) };
+}
+
+function serviceApron(mass, { point, band }, start, end) {
+  // The boulevard's brick border crosses the first bay at a slight angle.
+  // Scribe both concrete pours to that line and leave a joint at each pier.
+  const left = d => Math.max(start, 2.51 + d * 0.021);
+  for (const [near, far] of [[0.62, 3.32], [3.36, 6.06]]) {
+    const slab = [point(left(far), far), point(end, far), point(end, near), point(left(near), near)];
+    mass.block(slab, { top: 0.021, tone: t.slate, roof: t.roofs[2], edges: false });
+  }
+  // Flush iron trench covers along the outer edge of the apron.
+  const l = left(6.29);
+  band(l, end, 0, 0.014, 6.29, t.slate, 6.06);
+  for (let j = 0; j < 3; j++) {
+    const a = l + j * (end - l) / 3, b = a + (end - l) / 3;
+    band(a + 0.025, b - 0.025, 0.014, 0.018, 6.265, t.roofs[1], 6.085);
+    for (const z of [6.115, 6.19]) {
+      band(a + 0.092, b - 0.092, 0.018, 0.021, z + 0.045, t.tires, z);
+    }
+  }
+}
+
+// Five overhead doors face the service lane. Set the tracks behind the
+// brick piers but leave the steel hoods and their stays at the wall line.
+export function workshopYard(mass, bricks, ring, top, tone) {
+  const edge = 11, wall = face(mass, ring[edge], ring[0]);
+  const { length, point, band } = wall;
+  const { count, pitch, half, head } = workshopLayout(length, top, true);
+  const depth = 0.64;
+  const back = face(mass, point(0, -depth), point(length, -depth));
+  const returns = [];
+  // These piers are narrower than the usual brick-face cutoff. Keep
+  // the running bond aligned across the piers and over the lintels.
+  const pier = (l, r) => {
+    brickFace(bricks, point(l), point(r), top, tone, 0, { offset: l });
+    // The boulevard walk grazes the first corner. Stop the projecting
+    // courses short of it, leaving the brick flush with the side wall.
+    const start = Math.max(l, 0.25);
+    band(start, r, 0.38, 0.49, 0.105, t.cornice);
+    band(start, r, head, head + 0.21, 0.107, t.cornice);
+  };
+  let previous = 0;
+  for (let i = 0; i < count; i++) {
+    const x = (i + 0.5) * pitch, l = x - half - 0.12, r = x + half + 0.12;
+    const a = point(l), b = point(l, -depth), c = point(r, -depth), d = point(r);
+    returns.push(a, b, c, d);
+    pier(previous, l);
+    previous = r;
+    mass.block([a, d, c, b], { base: head, top, tone, edges: false, soffit: true });
+    brickFace(bricks, a, d, top, tone, head, { offset: l, rise: head });
+    band(l, r, head - 0.064, head, 0.025, t.slate, -depth);
+    workshopHood(mass, wall, x, half, head);
+    // Wrap the jamb guards into the reveal. Leave the shutter's black
+    // rubber weather strip visible just above the concrete threshold.
+    for (const side of [-1, 1]) {
+      const u = x + side * (half + 0.14);
+      band(u - 0.055, u + 0.055, 0.019, head, 0.055, t.slate, -depth);
+      band(u - 0.095, u + 0.095, 0.018, 0.84, 0.114, t.bronze, -0.36);
+      band(u - 0.11, u + 0.11, 0.84, 0.893, 0.13, t.silver, -0.37);
+    }
+    band(l, r, 0, 0.018, 0.61, t.cornice, -depth);
+    band(l, r, 0.018, 0.021, 0.128, t.slate, 0.055);
+
+    serviceApron(mass, wall, i * pitch, (i + 1) * pitch - 0.034);
+  }
+  pier(previous, length);
+  return { edge, returns, back };
 }
 
 // Industrial sash rows and raised monitor windows. Group the steel
@@ -99,7 +357,7 @@ export function steelSash({ band, panel }, x, w, sill, h) {
   band(a - 0.11, b + 0.11, sill + h, sill + h + 0.136, 0.183, t.precast);
 }
 
-export function loadingBay({ band, panel }, x, half, h) {
+export function loadingBay({ band, panel }, x, half, h, wall) {
   for (const s of [-1, 1]) {
     const u = x + s * (half - 0.045), d = x + s * half * 0.43;
     band(u - 0.067, u + 0.067, 0.07, h, 0.128, t.slate);
@@ -107,56 +365,201 @@ export function loadingBay({ band, panel }, x, half, h) {
     panel(d - 0.068, d + 0.068, 1.2, 1.59, t.silver, 0.126);
     panel(u - 0.081, u + 0.081, h - 0.29, h, t.bronze, 0.142);
   }
-  band(x - half - 0.18, x + half + 0.18, h + 0.17, h + 0.26, 0.411, t.silver);
+  wall.band(x - half - 0.18, x + half + 0.18, h + 0.17, h + 0.26, 0.411, t.silver);
   band(x - 0.37, x + 0.37, h - 0.08, h, 0.31, t.shop, 0.16);
   panel(x - 0.28, x + 0.28, 0.67, 0.73, t.bronze, 0.126);
 }
 
-export function chapelEntry(mass, f) {
-  const { length: w, band, panel } = f, x = w / 2;
+// The doors sit back from the diagonal wall. Keep the piers, hood
+// and wheel on the original face and turn the stone into the jambs.
+function chapelEntry(mass, bricks, glass, f, top, tone) {
+  const { length: w, point, band } = f;
+  const x = w / 2, depth = 0.82, half = x - 0.61, head = 3.26;
+  const { l, r, returns } = shopRecess(mass, bricks, { point, x }, top, tone, half, half, depth, head);
+  const back = face(mass, point(0, -depth), point(w, -depth));
+  for (const [a, b] of [[0, l], [r, w]]) {
+    brickFace(bricks, point(a), point(b), top, tone, 0, { offset: w - b });
+  }
+  band(0.28, w - 0.28, 3.23, 3.51, 0.48, t.precast, -depth);
+  band(l, r, 3.15, 3.23, 0.081, t.lintel, -depth);
+  for (const u of [l, r]) {
+    band(u - 0.044, u + 0.044, 0.023, 3.15, 0.06, t.cornice, -depth);
+    for (let j = 0; j < 5; j++) {
+      const y = 0.38 + j * 0.554;
+      band(u - 0.057, u + 0.057, y, y + 0.542, 0.045, t.lintel, -depth);
+    }
+    band(u - 0.074, u + 0.074, 0.023, 0.38, 0.092, t.cornice, -depth);
+  }
+  chapelDoors(mass, glass, back);
   for (const s of [-1, 1]) {
-    const u = x + s * (x - 0.75) / 2;
-    panel(u - 0.49, u + 0.49, 1.09, 2.84, t.lintel, 0.14);
-    panel(u - 0.412, u + 0.412, 1.17, 2.76, t.lancet, 0.159, t.sky);
-    for (const y of [1.64, 2.24]) panel(u - 0.42, u + 0.42, y, y + 0.056, t.lintel, 0.171);
-    panel(u - 0.036, u + 0.036, 1.16, 2.77, t.lintel, 0.177);
-    panel(u - 0.47, u + 0.47, 0.24, 0.84, t.masonry[2], 0.14);
-    const d = x + s * 0.12;
-    band(d - 0.028, d + 0.028, 0.89, 1.43, 0.21, t.shop, 0.134);
     const pier = x + s * (x - 0.49);
     band(pier - 0.133, pier + 0.133, 0.06, 3.47, 0.236, t.lintel);
     band(pier - 0.19, pier + 0.19, 3.02, 3.26, 0.323, t.precast);
+    // The hood bears on paired brackets above the walking line.
+    const brace = d => f.rect(pier - 0.069, pier + 0.069, d, d - 0.15);
+    mass.loft(brace(0.313), brace(1.054), 2.71, 3.36, t.cornice);
+    band(pier - 0.103, pier + 0.103, 3.35, 3.41, 1.12, t.lintel);
+    band(pier - 0.089, pier + 0.089, 1.78, 2.39, 0.274, t.slate, 0.21);
+    band(pier - 0.068, pier + 0.068, 1.87, 2.3, 0.33, t.shop, 0.27);
+    for (const y of [1.82, 2.28]) band(pier - 0.092, pier + 0.092, y, y + 0.052, 0.352, t.bronze, 0.25);
   }
+  // The last diagonal walk panel ends just under a metre from the
+  // doors. Let the two stone flags lap its skew edge at grade.
+  band(x - 1.49, x + 1.49, 0, 0.012, 1.04, t.cornice);
+  for (const u of [x - 0.74, x + 0.74]) {
+    band(u - 0.731, u + 0.731, 0.012, 0.019, 1.027, t.precast, 0.166);
+  }
+  for (const u of [x - 0.71, x + 0.71]) {
+    band(u - 0.7, u + 0.7, 0.023, 0.032, 0.166, t.precast, -depth);
+  }
+  back.band(x - 1.36, x + 1.36, 0.032, 0.05, 0.216, t.lintel);
   band(0.23, w - 0.23, 3.39, 3.54, 1.17, t.lintel);
   band(0.19, w - 0.19, 3.54, 3.65, 1.21, t.slate);
-  roundel(mass, f, x, 4.32, 0.578, 0.128, t.lintel);
-  roundel(mass, f, x, 4.32, 0.487, 0.156, t.lancet);
-  fanlight(mass, f, x, 4.32, 0.487, t.lintel);
+  wheel(mass, f, x, 4.29, 0.477);
+  return returns;
 }
 
-export function chapelLight({ panel, band }, x, r) {
+// The leaded diamonds repeat the motif in the tall nave windows.
+function chapelDoors(mass, glass, f) {
+  const { length: w, point, band, panel } = f, x = w / 2;
+  const half = x - 0.75;
+  panel(0.63, w - 0.63, 0.04, 3.18, t.lintel, 0.041);
+  panel(0.75, w - 0.75, 0.05, 2.54, t.bronze, 0.11);
+  band(x - 0.04, x + 0.04, 0.05, 2.54, 0.14, t.cornice);
+  lights(glass, f, 0.75, w - 0.75, 2.54, 3.15, 4, t.bronze);
+  band(0.69, w - 0.69, 2.48, 2.61, 0.177, t.lintel);
+  for (let j = -2; j <= 2; j++) {
+    const u = x + j * half / 2;
+    band(u - 0.024, u + 0.024, 2.61, 3.15, 0.125, t.lintel);
+  }
+  for (const s of [-1, 1]) {
+    const u = x + s * half / 2;
+    panel(u - 0.49, u + 0.49, 1.01, 2.34, t.lintel, 0.14);
+    glass.panel(point(u - 0.412), point(u + 0.412), 1.09, 2.26, t.lancet, 0.159, t.sky);
+    for (const y of [1.45, 1.85]) band(u - 0.42, u + 0.42, y, y + 0.045, 0.178, t.lintel, 0.14);
+    band(u - 0.026, u + 0.026, 1.07, 2.28, 0.18, t.lintel, 0.14);
+    for (const fraction of [0.25, 0.75]) {
+      const c = x + s * half * fraction;
+      for (const sign of [-1, 1]) {
+        bar(mass, f, c, 2.635, c + sign * 0.21, 2.85, 0.027, 0.113, t.lintel);
+        bar(mass, f, c, 3.065, c + sign * 0.21, 2.85, 0.027, 0.113, t.lintel);
+      }
+    }
+    panel(u - 0.47, u + 0.47, 0.24, 0.84, t.masonry[2], 0.14);
+    for (const y of [0.18, 0.84]) band(u - 0.51, u + 0.51, y, y + 0.056, 0.164, t.bronze);
+    for (const edge of [u - 0.49, u + 0.49]) band(edge - 0.029, edge + 0.029, 0.23, 0.84, 0.16, t.bronze);
+    const d = x + s * 0.12;
+    band(d - 0.028, d + 0.028, 0.89, 1.43, 0.21, t.shop, 0.134);
+  }
+}
+
+// Match the spokes of the smaller light over the doors to the nave
+// window, with an inner ring of warm glass around the centre boss.
+function wheel(mass, f, x, y, r) {
+  roundel(mass, f, x, y, r * 1.21, 0.119, t.precast, 24);
+  roundel(mass, f, x, y, r * 1.093, 0.162, t.lintel, 24);
+  roundel(mass, f, x, y, r, 0.184, t.lancet, 24);
+  roundel(mass, f, x, y, r * 0.54, 0.193, t.precast);
+  roundel(mass, f, x, y, r * 0.453, 0.206, t.shop);
+  for (let j = 0; j < 8; j++) {
+    const a = j * Math.PI / 4;
+    bar(mass, f, x, y, x + r * Math.cos(a), y + r * Math.sin(a), r * 0.073, 0.228, t.lintel);
+  }
+  roundel(mass, f, x, y, r * 0.186, 0.259, t.lintel, 12);
+}
+
+// Cut the eight tall boulevard windows into the brick shell. Align the
+// short piers with the bond above and below each opening. The brick
+// panels' horizontal texture coordinates run back from the right jamb.
+export function chapelOpenings(mass, bricks, glass, ring, top, tone) {
+  const edge = 6, wall = face(mass, ring[edge], ring[edge + 1]);
+  const { length, point, band, rect } = wall;
+  const pitch = length / 8, half = 0.81, depth = 0.39;
+  const back = face(mass, point(0, -depth), point(length, -depth));
+  const returns = [];
+  const brick = (l, r, base, head) => brickFace(bricks, point(l), point(r), head, tone, base,
+    { offset: length - r, rise: base });
+  let previous = 0;
+  for (let i = 0; i < 8; i++) {
+    const x = (i + 0.5) * pitch, l = x - half, r = x + half;
+    const a = point(l), b = point(l, -depth), c = point(r, -depth), d = point(r);
+    returns.push(a, b, c, d);
+    brick(previous, l, 0, top);
+    previous = r;
+    for (const [base, head] of [[0, 0.73], [4.68, top]]) {
+      band(l, r, base, head, 0, tone, -depth);
+      brick(l, r, base, head);
+    }
+    wall.panel(l, r, 0, 0.38, t.bronze, 0.034, t.stone);
+    brickFace(bricks, a, b, 4.49, tone, 0.91, { offset: length - l, rise: 0.91 });
+    brickFace(bricks, c, d, 4.49, tone, 0.91, { offset: length - r - depth, rise: 0.91 });
+    leadedSash(mass, back, x, half, glass);
+
+    // Pitch the sill down from the frame to the drip. A tapered key
+    // crosses the stone lintel above each centre mullion.
+    band(l - 0.1, r + 0.1, 0.73, 0.84, 0.21, t.precast, -depth);
+    const sill = out => rect(l - 0.1, r + 0.1, out, -depth);
+    mass.loft(sill(0.21), sill(0.024), 0.84, 0.91, t.lintel, { cap: true });
+    band(l - 0.14, r + 0.14, 4.49, 4.68, 0.18, t.precast, -depth);
+    const key = w => rect(x - w, x + w, 0.22, -0.04);
+    mass.loft(key(0.098), key(0.164), 4.45, 4.79, t.lintel, { cap: true, soffit: true });
+  }
+  brick(previous, length, 0, top);
+  const entrance = face(mass, ring[8], ring[9]);
+  return { cuts: { [edge]: returns, 8: chapelEntry(mass, bricks, glass, entrance, top, tone) } };
+}
+
+// Share the leaded pattern with the flush lights on the short returns.
+function leadedSash(mass, f, x, r, glass) {
+  const { panel, band, rect, point } = f;
+  panel(x - r, x + r, 0.88, 4.51, t.lintel, 0.07);
+  if (glass) glass.panel(point(x - r + 0.1), point(x + r - 0.1), 1.01, 4.37, t.lancet, 0.1, t.sky);
+  else panel(x - r + 0.1, x + r - 0.1, 1.01, 4.37, t.lancet, 0.1, t.sky);
+  for (const y of [2.01, 3.26]) panel(x - r, x + r, y, y + 0.065, t.lintel, 0.13);
+  panel(x - 0.038, x + 0.038, 1, 4.4, t.lintel, 0.15);
   for (const s of [-1, 1]) {
     const u = x + s * r * 0.47;
     panel(u - 0.023, u + 0.023, 1.02, 4.38, t.lintel, 0.147);
-    for (const y of [1.05, 3.94]) panel(u - r * 0.24, u + r * 0.24, y, y + 0.38, t.lancet, 0.121);
+    panel(u - r * 0.39, u + r * 0.39, 3.99, 4.36, t.awnings[2], 0.121, t.patina);
+    const cut = (w, d) => rect(u - w, u + w, d, d - 0.034);
+    for (const [half, h, d, tone] of [[0.29, 0.276, 0.161, t.slate], [0.215, 0.204, 0.172, t.shop]]) {
+      const tip = cut(0.003, d), waist = cut(r * half, d);
+      mass.loft(tip, waist, 2.66 - h, 2.66, tone);
+      mass.loft(waist, tip, 2.66, 2.66 + h, tone);
+    }
   }
+  band(x - r, x + r, 3.94, 4.01, 0.156, t.lintel);
+}
+
+export function chapelLight(mass, f, x, r) {
+  const { band } = f;
+  leadedSash(mass, f, x, r);
+  band(x - r - 0.1, x + r + 0.1, 0.73, 0.91, 0.21, t.precast);
   band(x - r - 0.14, x + r + 0.14, 4.49, 4.68, 0.18, t.precast);
   band(x - 0.134, x + 0.134, 4.45, 4.79, 0.22, t.lintel);
 }
 
-// Only the crest and the street side of the gable lie inside the
-// survey. Terminate the rake on the other slope at the survey chord.
-export function chapelGable(mass, f, base) {
-  const x = f.length / 2, y = base + 4.34;
-  for (const s of [-1, 1]) {
-    const end = s < 0 ? x : 5.25;
-    bar(mass, f, x, y, x + s * end, y - 4.34 * end / x, 0.163, 0.236, t.lintel);
+// The survey chord cuts the far rake short. Trim the two brick
+// panels and their mortar courses to the same slopes as the fascia.
+export function chapelGable(mass, bricks, f, base, rise, end) {
+  const x = f.length / 2;
+  const height = u => rise * (1 - Math.abs(u - x) / x);
+  const [a, b] = f.point(0), [c, d] = f.point(x);
+  for (const [l, r] of [[0, x], [x, end]]) {
+    const wall = brickPanel(r - l, rise, t.masonry[0], { offset: -r, rise: base });
+    const { position, uv } = wall.attributes;
+    // Local +X runs back along the facade.
+    for (const [i, u] of [r, l].entries()) {
+      const h = height(u);
+      position.setY(i, h - rise / 2);
+      uv.setY(i, uv.getY(2) + (uv.getY(i) - uv.getY(2)) * h / rise);
+    }
+    if (!l) wall.setIndex([0, 2, 3]);
+    const [u, v] = f.point((l + r) / 2, 0.046);
+    bricks.add(wall, u, base + rise / 2, v, Math.atan2(d - b, a - c));
+    for (const [drop, width, depth, tone] of [[0, 0.17, 0.236, t.lintel], [0.21, 0.083, 0.171, t.cornice]]) {
+      bar(mass, f, l, base + height(l) - drop, r, base + height(r) - drop, width, depth, tone);
+    }
   }
-  roundel(mass, f, x, base + 1.82, 1.03, 0.159, t.precast, 24);
-  roundel(mass, f, x, base + 1.82, 0.855, 0.18, t.lancet, 24);
-  for (let j = 0; j < 8; j++) {
-    const a = j * Math.PI / 4;
-    bar(mass, f, x, base + 1.82, x + 0.86 * Math.cos(a), base + 1.82 + 0.86 * Math.sin(a), 0.061, 0.23, t.lintel);
-  }
-  roundel(mass, f, x, base + 1.82, 0.186, 0.246, t.lintel, 10);
+  wheel(mass, f, x, base + 1.82, 0.855);
 }

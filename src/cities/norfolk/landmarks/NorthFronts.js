@@ -1,7 +1,9 @@
 import { FRONTAGE } from '../materials.js';
-import { deckExit, oriel, shopReturn, tazewellTrim } from './Tazewell.js';
-import { annexBay, entranceLights, hotelPodium } from './CityHallDetails.js';
-import { civicBay, civicEntry, garageBays, hotelTrim } from './CityHallFronts.js';
+import { deckExit, recessedShopEdge, shopLayout, shopReturn, tazewellTrim } from './Tazewell.js';
+import { paintedFront, stoneFront } from './TazewellPair.js';
+import { entranceLights, hotelPodium, visitorFront } from './CityHallDetails.js';
+import { civicBay, civicEntry, deckCount, deckFloors, garageBays, hotelTrim } from './CityHallFronts.js';
+import { hotelEntrance, hotelUpper } from './CityHallHotel.js';
 import { doors, fanlight } from './NorthTrim.js';
 import { bronzeScreen } from './WellsEntrance.js';
 import { wellsBlock, wellsFront } from './WellsTheatre.js';
@@ -38,15 +40,15 @@ function coping({ band, length: w }, top, trim) {
   band(0, w, top + 0.16, top + 0.24, 0.46, slate, -0.38);
 }
 
-function shop(glass, f, x, width, entry, seed) {
+function shop(glass, f, x, width, entry, seed, inset = false) {
   const a = x - width / 2, b = x + width / 2;
   const panes = entry ? 2 : Math.max(2, Math.round(width / 1.42));
   const frame = seed % 2 ? bronze : slate;
-  lights(glass, f, a, b, entry ? 0.04 : 0.47, 2.77, panes, frame, seed);
+  if (!inset) lights(glass, f, a, b, entry ? 0.04 : 0.47, 2.77, panes, frame, seed);
   lights(glass, f, a, b, 2.77, 3.47, panes, frame, seed + 2);
   f.band(a, b, 2.7, 2.82, 0.16, frame);
   if (!entry) f.band(a, b, 0.32, 0.48, 0.14, cornice);
-  else {
+  else if (!inset) {
     f.panel(x - 0.055, x + 0.055, 0.04, 2.72, frame, 0.094);
     f.band(a, b, 0, 0.09, 0.19, precast);
   }
@@ -55,11 +57,11 @@ function shop(glass, f, x, width, entry, seed) {
 function street(mass, glass, f, id, top, entry, edge) {
   const { length: w, band } = f;
   const trim = id % 3 ? precast : stone;
-  const count = Math.max(1, Math.round(w / 5.36)), bay = w / count;
-  const door = Math.floor(count / 2);
+  const { count, bay, door } = shopLayout(w);
+  const inset = edge === recessedShopEdge(id);
   for (let i = 0; i < count; i++) {
     const x = (i + 0.5) * bay, main = entry && i === door;
-    shop(glass, f, x, bay - 0.58, main, id + i);
+    shop(glass, f, x, bay - 0.58, main, id + i, main && inset);
     if (main && id % 3) canopy(mass, f, x - bay * 0.46, x + bay * 0.46, 2.99, 3.52, 1.13, id % 2 ? patina : slate);
     if (i) band(i * bay - 0.17, i * bay + 0.17, 0.1, 3.65, 0.15, trim);
   }
@@ -68,13 +70,8 @@ function street(mass, glass, f, id, top, entry, edge) {
   band(0, w, 3.96, 4.08, 0.34, lintel);
   const floors = Math.max(1, Math.round((top - 4.1) / 3.63)), h = (top - 4.1) / floors;
   const n = Math.max(1, Math.round(w / (id % 2 ? 2.86 : 3.44))), pitch = w / n;
-  const bayWindow = id === 408624582 && edge === 3 ? 1 : -1;
   for (let j = 0; j < n; j++) {
     const x = (j + 0.5) * pitch, half = Math.min(0.89, pitch * 0.31);
-    if (j === bayWindow) {
-      oriel(mass, glass, f, x, top, floors);
-      continue;
-    }
     for (let i = 0; i < floors; i++) {
       const y = 4.1 + i * h, sill = y + h * 0.19, head = y + h * 0.76;
       sash(glass, f, x, half * 2, sill, head, id + j + i * 2);
@@ -83,27 +80,30 @@ function street(mass, glass, f, id, top, entry, edge) {
     }
     if (id % 3 === 1) band(x - 0.17, x + 0.17, top - 0.81, top - 0.29, 0.33, trim);
   }
-  tazewellTrim(mass, f, id, edge, top, entry, count, n, floors, bayWindow);
+  tazewellTrim(mass, f, id, edge, top, entry, count, n, floors);
   coping(f, top, trim);
 }
 
 // Open spandrels, concrete floor noses and recessed stair glazing.
-// The long deck turns with each chamfer along City Hall Avenue.
-function deck(mass, glass, f, top, floors, stair) {
+// The deck turns from Tazewell into the narrow lane behind the shops.
+function deck(mass, glass, bricks, f, top, edge) {
   const { length: w, panel, band } = f;
-  const count = Math.max(1, Math.round(w / 7.65)), pitch = w / count, dy = top / floors;
+  const stair = edge === 6, floors = deckFloors;
+  const count = deckCount(w), pitch = w / count, dy = top / floors;
+  // Only the stair keeps a backing panel on the Tazewell elevation.
+  const backing = stair ? pitch : w;
   for (let j = 0; j < floors; j++) {
     const y = j * dy;
-    panel(0, w, y + 0.92, y + dy - 0.31, recess, 0.04, slate);
+    panel(0, backing, y + 0.92, y + dy - 0.31, recess, 0.04, slate);
     band(0, w, y + 0.78, y + 0.96, 0.19, cornice);
     band(0, w, y + dy - 0.31, y + dy, 0.25, precast);
-    panel(0, w, y + 1.16, y + 1.23, silver, 0.11);
+    panel(0, backing, y + 1.16, y + 1.23, silver, 0.11);
   }
   for (let i = 0; i <= count; i++) {
     const x = pitch * i;
     band(Math.max(0, x - 0.28), Math.min(w, x + 0.28), 0, top, 0.31, cornice);
   }
-  garageBays(f, top, floors, count, stair);
+  garageBays(bricks, f, top, floors, count, edge);
   if (stair && w > 6) {
     const right = Math.min(6.1, w - 0.28);
     deckExit(mass, f, right, dy, floors);
@@ -129,8 +129,8 @@ function deck(mass, glass, f, top, floors, stair) {
 }
 
 // Segmented round heads use the same wall frame as the straight jambs.
-function arch(mass, f, x, radius, spring, trim, open = false) {
-  for (const [r, d, tone] of [[radius + 0.16, 0.13, trim], [radius, 0.16, open ? recess : windows[0]]]) {
+function arch(mass, f, x, radius, spring, trim) {
+  for (const [r, d, tone] of [[radius + 0.16, 0.13, trim], [radius, 0.16, windows[0]]]) {
     const arc = i => i * Math.PI / 18;
     const section = i => {
       const half = Math.max(0.008, r * Math.cos(arc(i)));
@@ -139,15 +139,15 @@ function arch(mass, f, x, radius, spring, trim, open = false) {
     for (let i = 0; i < 9; i++) mass.loft(section(i), section(i + 1),
       spring + r * Math.sin(arc(i)), spring + r * Math.sin(arc(i + 1)), tone);
   }
-  if (!open) f.panel(x - 0.035, x + 0.035, spring, spring + radius, trim, 0.18);
+  f.panel(x - 0.035, x + 0.035, spring, spring + radius, trim, 0.18);
 }
 
 // The Tazewell elevation has an eleven-bay arcade to the east of
 // the three-bay entrance tower (Virginia DHR Wells Theatre survey).
 export function wellsTheatre(mass, bricks, glass, decks, ring) {
-  const { front: f, top, towerStart: left, corner } = wellsBlock(mass, bricks, decks, ring);
+  const { front: f, top, towerStart: left, corner } = wellsBlock(mass, bricks, decks, glass, ring);
   const { length: w, band, panel } = f;
-  const tower = w - left, pitch = left / 11;
+  const pitch = left / 11;
   band(0, w, 3.66, 4.01, 0.23, precast);
   for (let i = 0; i < 11; i++) {
     const x = (i + 0.5) * pitch;
@@ -160,18 +160,6 @@ export function wellsTheatre(mass, bricks, glass, decks, ring) {
   band(0, left, 7.77, 8.02, 0.55, precast);
   canopy(mass, f, 0, left, 8.06, 8.88, 0.94, masonry[1]);
   bronzeScreen(mass, f, (left + w) / 2);
-  for (let i = 0; i < 3; i++) {
-    const x = left + (i + 0.5) * tower / 3;
-    shop(glass, f, x, 2.8, true, i);
-    panel(x - 1.3, x + 1.3, 8.09, 10.09, recess, 0.16);
-    arch(mass, f, x, 1.3, 10.09, masonry[1], true);
-    band(x - 1.45, x + 1.45, 7.92, 8.09, 0.25, lintel);
-  }
-  for (let i = 0; i < 4; i++) {
-    const x = left + i * tower / 3;
-    band(x - 0.19, x + 0.19, 0, 3.32, 0.32, lintel);
-    band(x - 0.17, x + 0.17, 8.1, top, 0.17, masonry[1]);
-  }
   band(left, w, 3.31, 3.83, 2.12, bronze);
   band(left, w, 3.42, 3.73, 2.14, precast, 2.11);
   wellsFront(mass, f, left, top);
@@ -203,14 +191,12 @@ function hotelBays(mass, glass, f, base, top, floors) {
     for (let k = 0; k < floors; k++) {
       const y = base + k * dy, last = k === floors - 1;
       const sill = y + 0.91, head = y + dy - (last ? 1.48 : 0.98);
-      lights(glass, f, x - half, x + half, sill, head, 2, bronze, j + k);
-      panel(x - 0.06, x + 0.06, sill, head, bronze, 0.11);
-      panel(x - half, x + half, (sill + head) / 2, (sill + head) / 2 + 0.075, bronze, 0.1);
+      for (const [a, b] of [[x - half, x - 0.061], [x + 0.061, x + half]]) {
+        lights(glass, f, a, b, sill, head, 1, bronze, j + k);
+        panel(a, b, (sill + head) / 2, (sill + head) / 2 + 0.075, bronze, 0.1);
+      }
       if (last) arch(mass, f, x, half, head, precast);
-      panel(x - half, x + half, y + 0.09, y + 0.68, precast, 0.04);
-      panel(x - half + 0.09, x + half - 0.09, y + 0.17, y + 0.6, stone, 0.07);
     }
-    if (j && j % 3 === 0) band(j * pitch - 0.26, j * pitch + 0.26, base, top - 0.86, 0.19, precast);
   }
   hotelTrim(mass, f, base, top, floors, n, half);
   band(0, w, base, base + 0.16, 0.26, lintel);
@@ -238,43 +224,31 @@ function upper(mass, glass, f, id, base, top, floors) {
 
 function podium(mass, glass, f, id, i, top) {
   const { length: w, band, panel } = f;
-  const museum = id === 407402097, hotel = id === 407402202;
-  const entrance = i === ({ 407402097: 13, 407402144: 2, 407402202: 3 })[id];
+  if (id === 407402097) return visitorFront(glass, f, i === 13, top);
+  const hotel = id === 407402202;
+  const entrance = i === ({ 407402144: 2, 407402202: 3 })[id];
   const n = Math.max(1, Math.round(w / (hotel ? 4.7 : 5.6))), pitch = w / n;
   const floors = Math.max(1, Math.round((top - 4.3) / 3.35)), dy = (top - 4.3) / floors;
   if (hotel) {
-    panel(0, w, 0.58, top - 0.43, stone, 0.024);
-    // Break the plinth at the actual paired doors.
     if (entrance) {
-      const x = (Math.floor(n / 2) + 0.5) * pitch;
-      band(0, x - 1.19, 0.3, 0.61, 0.13, precast);
-      band(x + 1.19, w, 0.3, 0.61, 0.13, precast);
-    } else band(0, w, 0.3, 0.61, 0.13, precast);
+      hotelEntrance(mass, glass, f, top);
+      coping(f, top, precast);
+      return;
+    }
+    panel(0, w, 0.58, top - 0.43, stone, 0.024);
+    band(0, w, 0.3, 0.61, 0.13, precast);
   }
   for (let j = 0; j < n; j++) {
     const x = (j + 0.5) * pitch, door = entrance && j === Math.floor(n / 2);
     const l = x - pitch * 0.41, r = x + pitch * 0.41;
-    shop(glass, f, x, pitch - 0.78, door, j + id);
     if (door) {
-      civicEntry(mass, f, id, x, pitch, top);
-      entranceLights(f, x, pitch, museum);
-    }
+      civicEntry(f, x, pitch, top);
+      entranceLights(mass, glass, f, x, pitch);
+    } else shop(glass, f, x, pitch - 0.78, false, j + id);
     for (let k = 0; k < floors; k++) {
       const y = 4.3 + dy * k;
-      if (museum) {
-        annexBay(mass, f, x, pitch, door);
-        sash(glass, f, x, 2.08, y + 0.2, y + 2.27, j);
-        arch(mass, f, x, 1.04, y + 2.27, lintel);
-        fanlight(mass, f, x, y + 2.27, 1.04, lintel);
-        band(x - 1.18, x + 1.18, y + 0.05, y + 0.19, 0.218, lintel);
-        for (const s of [-1, 1]) {
-          const d = x + s * 1.095;
-          band(d - 0.049, d + 0.049, y + 0.19, y + 2.27, 0.174, lintel);
-          band(d - 0.118, d + 0.118, y + 2.21, y + 2.34, 0.23, precast);
-        }
-        band(x - 0.145, x + 0.145, y + 3.23, y + 3.59, 0.246, lintel);
-      } else if (hotel) {
-        hotelPodium(f, x, pitch, door);
+      if (hotel) {
+        hotelPodium(f, x, pitch);
         for (const sign of [-1, 1]) sash(glass, f, x + sign * pitch * 0.2, pitch * 0.3, y + 0.46, y + dy - 0.92, j);
       } else {
         civicBay(f, x, pitch, y + dy, door);
@@ -290,21 +264,25 @@ function podium(mass, glass, f, id, i, top) {
 
 // Return the exact intervals so the existing distant windows can
 // continue past either end of the detailed bays.
-export function northFronts(mass, glass, ring, id, top, base = 0, floors = 0) {
+export function northFronts(mass, glass, bricks, ring, id, top, base = 0, floors = 0) {
   const spans = ring.map((p, i) => frontage(mass, p, ring[(i + 1) % ring.length]));
   const shops = fronts.get(id);
   spans.forEach((span, i) => {
     if (!span) return;
     const { wall: f } = span;
-    if (base) upper(mass, glass, f, id, base, top, floors);
+    if (base && id === 407402202 && i === 0) hotelUpper(mass, glass, f, base, top, floors);
+    else if (base) upper(mass, glass, f, id, base, top, floors);
     else if (shops) {
-      if (shops.includes(i)) street(mass, glass, f, id, top, shops[0] === i, i);
+      if (id === 408624581 && i === 2) paintedFront(mass, glass, f, top);
+      else if (id === 408624582 && i === 3) stoneFront(mass, glass, bricks, f, top);
+      else if (id === 408624577 && i === 3) coping(f, top, precast);
+      else if (shops.includes(i)) street(mass, glass, f, id, top, shops[0] === i, i);
       else if (f.length > 4) {
         if (id === 408624583 && i === 1) shopReturn(mass, glass, f, top);
         coping(f, top, cornice);
       }
     } else if (id === 408624594) {
-      deck(mass, glass, f, top, 4, i === 6);
+      deck(mass, glass, bricks, f, top, i);
     } else podium(mass, glass, f, id, i, top);
   });
   return spans;

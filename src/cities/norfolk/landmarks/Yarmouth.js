@@ -1,5 +1,6 @@
 import { FRONTAGE as t, leafTints } from '../materials.js';
 import { bar } from './NorthTrim.js';
+import { around, brickFace, lights } from './StreetFront.js';
 
 // The brick rows at the Mews and the detached houses around the bend.
 // Only the inner three fronts of the long Yarmouth row have room in
@@ -8,7 +9,85 @@ const houses = new Set([407403176, 407401937, 407401941, 407403066, 407401918,
   407401913, 407401914, 407401917, 407401919, 407401920, 407401926, 407403087]);
 
 export function yarmouthWall(id, side) {
+  // Only the front and inner returns of the Mews corner are in the survey.
+  if (id === 407402941) return side >= 3 && side <= 6;
   return houses.has(id) || (id === 407401933 && (side <= 6 || side >= 14));
+}
+
+// The projecting two-storey bay turns twice before the narrow return.
+// Wrap the panelled apron around all three faces between the sash heads
+// and upper sills. The corner boards stop under the bracketed eaves.
+export function mewsBay({ length: w, band, panel }, h) {
+  const y = h / 2, count = Math.round(w / 1.4);
+  band(0, w, y - 0.34, y - 0.25, 0.148, t.lintel);
+  band(0, w, y + 0.37, y + 0.48, 0.192, t.precast);
+  panel(0, w, y - 0.25, y + 0.37, t.lintel, 0.056);
+  for (let j = 0; j < count; j++) {
+    const a = 0.16 + j * (w - 0.32) / count, b = a + (w - 0.32) / count;
+    panel(a + 0.05, b - 0.05, y - 0.18, y + 0.3, t.cornice, 0.07);
+    panel(a + 0.109, b - 0.109, y - 0.121, y + 0.241, t.precast, 0.083);
+  }
+  band(0, w, h - 0.345, h - 0.23, 0.172, t.lintel);
+  for (const x of [0.104, w - 0.104]) {
+    band(x - 0.084, x + 0.084, 0.49, h - 0.345, 0.11, t.precast);
+    band(x - 0.106, x + 0.106, h - 0.55, h - 0.345, 0.205, t.lintel);
+  }
+}
+
+// A top-hung sash tips out over the meeting rail on alternate bays.
+export function topLight(mass, { band, rect }, x, half, rail, head) {
+  const vent = (a, b, d) => rect(x + a, x + b, d, d - 0.038);
+  mass.loft(vent(-half, half, 0.32), vent(-half, half, 0.113), rail + 0.074, head - 0.05, t.windows[2]);
+  for (const u of [-half, 0, half]) {
+    mass.loft(vent(u - 0.022, u + 0.022, 0.349), vent(u - 0.022, u + 0.022, 0.142),
+      rail + 0.074, head - 0.05, t.slate);
+  }
+  band(x - half, x + half, rail + 0.064, rail + 0.129, 0.35, t.slate, 0.29);
+}
+
+// Steel factory lights on the yard and entrance elevations.
+export function workshopBay(mass, glass, f, x, span, dy, front, door, index) {
+  const { band, panel, rect } = f;
+  const w = span * 0.79, l = x - w / 2, r = x + w / 2;
+  const sill = dy + 0.73, head = dy * 2 - 0.73, rail = sill + (head - sill) * 0.66;
+  lights(glass, f, l, r, sill, head, 3, t.slate, index);
+  for (let j = 0; j <= 3; j++) {
+    const a = l + j * w / 3;
+    band(a - 0.041, a + 0.041, sill, head, 0.129, t.slate);
+    if (j < 3) panel(a + w / 6 - 0.016, a + w / 6 + 0.016, sill, rail, t.slate, 0.103);
+  }
+  panel(l, r, (sill + rail) / 2, (sill + rail) / 2 + 0.038, t.slate, 0.109);
+  band(l, r, rail, rail + 0.072, 0.15, t.slate);
+  if (index % 2) panel(x - 0.021, x + 0.021, rail, head, t.slate, 0.123);
+  else topLight(mass, f, x, w / 6 - 0.048, rail, head);
+  band(l - 0.11, r + 0.11, sill - 0.13, sill, 0.18, t.lintel);
+  band(l - 0.16, r + 0.16, head, head + 0.21, 0.132, t.masonry[2]);
+  for (let j = -8; j <= 8; j++) {
+    const u = x + j * (w + 0.32) / 18;
+    panel(u - 0.01, u + 0.01, head, head + 0.21, t.cornice, 0.141);
+  }
+  band(l - 0.19, r + 0.19, head + 0.21, head + 0.28, 0.195, t.precast);
+
+  if (door) {
+    // Suspend the existing hood from the floor beam, clear of the walk.
+    for (const s of [-1, 1]) {
+      const u = x + s * span * 0.43;
+      const tie = d => rect(u - 0.029, u + 0.029, d, d - 0.062);
+      mass.loft(tie(0.932), tie(0.182), 3.31, dy - 0.06, t.bronze);
+      band(u - 0.085, u + 0.085, dy - 0.15, dy + 0.022, 0.279, t.slate);
+    }
+    return;
+  }
+  const a = x - span / 2, b = x + span / 2, bottom = front ? 0.42 : 0.98;
+  if (!front) {
+    band(a - 0.1, b + 0.1, bottom - 0.126, bottom, 0.168, t.precast);
+    band(a - 0.1, b + 0.1, dy - 0.7, dy - 0.52, 0.14, t.cornice);
+  }
+  for (let j = 0; j < 4; j++) {
+    const u = a + (j + 0.5) * span / 4;
+    panel(u - 0.021, u + 0.021, dy - 1.39, dy - 0.7, t.slate, 0.115);
+  }
+  panel(a, b, bottom + 0.52, bottom + 0.57, t.slate, 0.115);
 }
 
 // Painted boxes hang from the second-storey sills, clear of the
@@ -127,12 +206,12 @@ export function rowLight(mass, f, x, width, sill, head, front, trim) {
 
 // Fine joinery and a single tapered coach lantern on the latch side
 // of the stoop. Keep the fixture inside the existing hood projection.
-export function stoopTrim(mass, f, x, half, head, gabled, trim) {
-  const { band, panel, rect } = f;
+export function stoopTrim(mass, f, x, half, head, gabled, trim, door) {
+  const { band, rect } = f;
   for (const s of [-1, 1]) {
     const u = x + s * 0.23;
-    panel(u - 0.181, u + 0.181, 1.58, 1.62, trim, 0.16);
-    panel(u - 0.016, u + 0.016, 1.21, 2.01, trim, 0.161);
+    door.panel(u - 0.181, u + 0.181, 1.58, 1.62, trim, 0.16);
+    door.panel(u - 0.016, u + 0.016, 1.21, 2.01, trim, 0.161);
   }
   if (gabled) {
     const y = head + 0.32;
@@ -170,4 +249,58 @@ export function rowDormer(mass, gable, sill, head) {
   band(-0.053, 1.693, head - 0.048, head + 0.029, 0.194, t.precast, 0.09);
   mass.loft(rect(-0.043, 1.683, 0.36, 0.15), rect(-0.043, 1.683, 0.166, -0.018),
     sill + 0.051, sill + 0.187, t.slate, { cap: true });
+}
+
+// Standing seams rise straight from the eaves. Shorten the outer
+// sheets where they meet the diagonal hip, including on the two ends.
+export function terraceHip(mass, lower, dx, dz, eaves, rise) {
+  around(mass, lower, ({ length, rect, band }, i) => {
+    const inset = i % 2 ? dz : dx, run = i % 2 ? dx : dz;
+    const seam = (x, d, w) => rect(x - w, x + w, -d + w * 2, -d - w * 2);
+    const count = Math.round(length / 0.69);
+    for (let k = 1; k < count; k++) {
+      const along = k * length / count;
+      const fraction = Math.min(along / inset, (length - along) / inset, 1);
+      mass.loft(seam(along, 0, 0.016), seam(along, run * fraction, 0.016),
+        eaves + 0.012, eaves + rise * fraction + 0.012, t.windows[2], { cap: true });
+    }
+    mass.loft(seam(0, 0, 0.069), seam(inset, run, 0.069),
+      eaves + 0.024, eaves + rise + 0.024, t.slate, { cap: true });
+    band(0, length, eaves - 0.02, eaves + 0.043, 0.16, t.slate, -0.09);
+  });
+}
+
+// Wrap the exposed brickwork around the shaft, between the broad
+// flashing at the pitch and the two oversailing courses below the pots.
+export function terraceStack(mass, bricks, stack, roof, cap) {
+  around(mass, stack(0.48, 0.32), ({ point, length }) => {
+    brickFace(bricks, point(0), point(length), cap - 0.29, t.masonry[0], roof - 0.43, { rise: roof - 0.43 });
+  });
+  const course = (lip, base, top, tone) => {
+    mass.block(stack(0.48 + lip, 0.32 + lip), { base, top, tone, edges: false, soffit: true });
+  };
+  course(0.057, roof - 0.46, roof + 0.22, t.slate);
+  course(0.075, roof + 0.22, roof + 0.269, t.bronze);
+  course(0.048, cap - 0.32, cap - 0.22, t.masonry[2]);
+  course(0.114, cap - 0.06, cap + 0.024, t.precast);
+}
+
+// Keep the clapboards on a darker backing. Their cut ends disappear
+// under the flashing that climbs from the sill to the dormer eave.
+export function dormerCheeks(mass, { point, rect, band, length }, run, eaves, rise, head) {
+  const foot = eaves + rise * 0.24, depth = (head - foot) * run / rise;
+  const step = (head - foot) / 8;
+  for (const x of [0, length]) {
+    band(x - 0.033, x + 0.033, foot, head, 0.018, t.cornice, -depth);
+    for (let i = 1; i <= 8; i++) {
+      const a = point(x), b = point(x, -depth * i / 8);
+      mass.panel(x ? a : b, x ? b : a, foot + step * (i - 1) + 0.019, foot + step * i, t.lintel, 0.042);
+    }
+    const fold = d => rect(x - 0.087, x + 0.087, 0.115 - d, -0.092 - d);
+    mass.loft(fold(0), fold(depth), foot + 0.064, head + 0.064, t.slate, { cap: true });
+    band(x - 0.094, x + 0.094, foot, head, 0.086, t.lintel, -0.102);
+    band(x - 0.174, x + 0.174, head - 0.083, head, 0.123, t.cornice, -depth);
+  }
+  band(-0.074, length + 0.074, foot - 0.114, foot - 0.061, 0.368, t.windows[2], 0.244);
+  band(length / 2 - 0.078, length / 2 + 0.078, head + 0.723, head + 0.807, 0.159, t.bronze, -run * 0.65);
 }

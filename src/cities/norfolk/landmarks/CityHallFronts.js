@@ -1,76 +1,45 @@
 import { FRONTAGE as t } from '../materials.js';
-import { doors, fanlight } from './NorthTrim.js';
+import { fanlight } from './NorthTrim.js';
+import { brickFace, face } from './StreetFront.js';
 
-// The hotel turns back beyond the survey. On the visible street side,
-// group the paired lights behind continuous piers. Keep the cornice
-// clear of the fanlights and the drip edge proud of the masonry.
+// Smooth buff bays between broad limestone piers. The uppermost
+// arches interrupt the bottom moulding of the pale parapet.
 export function hotelTrim(mass, f, base, top, floors, n, half) {
   const { length: w, panel, band } = f;
   const dy = (top - base) / floors, pitch = w / n;
+  panel(0, w, top - 1.48, top - 0.46, t.lintel, 0.088);
+  band(0, w, top - 1.57, top - 1.48, 0.114, t.cornice);
   for (let j = 0; j < n; j++) {
-    const x = (j + 0.5) * pitch, a = x - half, b = x + half;
-    for (const s of [-1, 1]) {
-      const d = x + s * (half + 0.106);
-      band(d - 0.074, d + 0.074, base + 0.16, top - 1.27, 0.153, t.precast);
-    }
+    const x = (j + 0.5) * pitch;
     for (let k = 0; k < floors; k++) {
       const y = base + dy * k, last = k === floors - 1;
       const head = y + dy - (last ? 1.48 : 0.98);
-      band(a - 0.2, b + 0.2, y + 0.78, y + 0.906, 0.228, t.lintel);
-      for (let m = 0; m < 5; m++) {
-        const v = y + 0.19 + m * 0.082;
-        panel(a + 0.16, b - 0.16, v, v + 0.037, t.roofs[1], 0.082);
+      for (const side of [-1, 1]) {
+        const u = x + side * (half + 0.052);
+        panel(u - 0.049, u + 0.049, y + 0.9, head, t.precast, 0.082);
       }
+      band(x - half - 0.09, x + half + 0.09, y + 0.8, y + 0.91, 0.155, t.lintel);
       if (last) {
-        fanlight(mass, f, x, head, half, t.precast);
+        fanlight(mass, f, x, head, half, t.bronze);
         band(x - 0.132, x + 0.132, head + half - 0.094, top - 0.21, 0.205, t.lintel);
       } else {
-        band(a - 0.15, b + 0.15, head, head + 0.13, 0.138, t.precast);
+        panel(x - half - 0.07, x + half + 0.07, head, head + 0.089, t.precast, 0.081);
       }
     }
-    if (j) {
-      const d = j * pitch, r = j % 3 === 0 ? 0.35 : 0.224;
-      band(d - r, d + r, top - 1.18, top - 0.42, 0.305, t.lintel);
-      band(d - r, d + r, base - 0.024, base + 0.61, 0.268, t.cornice);
-    }
+  }
+  // Return the end piers on both faces of a corner. Leave the
+  // narrowest clipped bays free of projections beside the sashes.
+  for (let j = 0; j <= n; j++) {
+    if (j && j < n && j % 3) continue;
+    const r = Math.min(0.55, pitch / 2 - half - 0.19);
+    if (r < 0.16) continue;
+    const a = Math.max(0, j * pitch - r), b = Math.min(w, j * pitch + r);
+    band(a, b, base, top - 1.55, 0.211, t.paint[0]);
+    band(a, b, base + 0.12, base + 0.59, 0.268, t.precast);
+    band(a, b, top - 1.83, top - 1.56, 0.295, t.precast);
+    band(a, b, top - 1.56, top - 1.43, 0.368, t.lintel);
   }
   band(0, w, base - 0.09, base + 0.048, 0.41, t.cornice);
-}
-
-// The hotel canopy is cantilevered. Its tapered soffit, three copper
-// fascias and inset lights stay above the pinched end of the walk.
-function hotelCanopy(mass, { rect, band }, x, pitch) {
-  const width = Math.min(4.52, pitch * 0.88);
-  const l = x - width, r = x + width;
-  const rim = (d, z) => rect(l - d, r + d, z, 0.02);
-  mass.loft(rim(0, 2.32), rim(0.14, 2.46), 3.13, 3.34, t.bronze, { soffit: true });
-  band(l - 0.14, r + 0.14, 3.34, 3.71, 2.46, t.patina);
-  band(l - 0.17, r + 0.17, 3.37, 3.42, 2.5, t.silver);
-  band(l - 0.22, r + 0.22, 3.7, 3.83, 2.56, t.lintel);
-  // Fold the copper back to a short flat ridge below the paired
-  // windows. The seams on the two hips converge at the ridge ends.
-  const roof = (a, b, d) => rect(a, b, d, 0.08);
-  mass.loft(roof(l - 0.16, r + 0.16, 2.49), roof(l + 1.32, r - 1.32, 1.01),
-    3.83, 4.456, t.patina, { cap: true });
-  band(l + 1.25, r - 1.25, 4.451, 4.513, 1.079, t.bronze, 0.06);
-  const fold = (u, d) => rect(u - 0.022, u + 0.022, d + 0.049, d - 0.022);
-  for (let i = -6; i <= 6; i++) {
-    const v = i * (width + 0.16) / 6;
-    const u = Math.max(1.32 - width, Math.min(width - 1.32, v));
-    mass.loft(fold(x + v, 2.49), fold(x + u, 1.01), 3.83, 4.465, t.bronze);
-    band(x + v - 0.019, x + v + 0.019, 3.426, 3.704, 2.488, t.bronze, 2.45);
-  }
-  for (const s of [-1, 1]) {
-    const u = x + s * (pitch / 2 - 0.237);
-    const brace = d => rect(u - 0.073, u + 0.073, d, d - 0.192);
-    mass.loft(brace(0.316), brace(1.754), 2.632, 3.141, t.bronze);
-    band(u - 0.128, u + 0.128, 2.54, 3.14, 0.263, t.bronze);
-  }
-  for (let i = -3; i <= 3; i++) {
-    const a = x + i * (width - 0.25) / 3;
-    band(a - 0.04, a + 0.04, 3.07, 3.14, 2.31, t.bronze, 0.15);
-    for (const z of [0.72, 1.9]) band(a - 0.102, a + 0.102, 3.04, 3.075, z + 0.08, t.shop, z - 0.08);
-  }
 }
 
 // A stone frame around the short City Hall projection. The upper
@@ -110,50 +79,126 @@ export function civicBay({ band, panel }, x, pitch, head, door) {
   band(l - 0.069, r + 0.069, 3.474, 3.609, 0.26, t.precast);
 }
 
-// Only the surveyed street faces. The museum and office returns
-// run out of the circle before the rear of their respective blocks.
-export function civicEntry(mass, f, id, x, pitch, top) {
+// The short civic projection at the survey edge.
+export function civicEntry(f, x, pitch, top) {
   const { band, panel } = f;
-  const hotel = id === 407402202;
   const w = pitch / 2;
-  doors(f, x, Math.min(1.13, w - 0.25), t.bronze);
   for (const s of [-1, 1]) {
     const d = x + s * (w - 0.256);
     band(d - 0.176, d + 0.176, 0.13, 3.84, 0.211, t.lintel);
     band(d - 0.21, d + 0.21, 0.02, 0.61, 0.229, t.cornice);
     band(d - 0.218, d + 0.218, 3.01, 3.3, 0.24, t.precast);
   }
-  if (hotel) hotelCanopy(mass, f, x, pitch);
-  else {
-    band(x - pitch * 0.41 - 0.2, x + pitch * 0.41 + 0.2, 3.29, 3.61, 1.23, t.bronze);
-    band(x - pitch * 0.41 - 0.28, x + pitch * 0.41 + 0.28, 3.61, 3.76, 1.3, t.lintel);
-    // Restrained classical surround on the annex. Keep both end
-    // pilasters and their capitals within the surveyed frontage.
-    for (const s of [-1, 1]) {
-      const d = x + s * (w - 0.265);
-      band(d - 0.158, d + 0.158, 4.16, top - 0.55, 0.218, t.lintel);
-      band(d - 0.217, d + 0.217, top - 0.91, top - 0.62, 0.265, t.precast);
-    }
-    for (let i = 0; i < 10; i++) {
-      const a = x - w * 0.87 + i * w * 0.19;
-      panel(a, a + 0.146, 3.48, 3.62, t.lintel, 1.239);
-    }
+  band(x - pitch * 0.41 - 0.2, x + pitch * 0.41 + 0.2, 3.29, 3.61, 1.23, t.bronze);
+  band(x - pitch * 0.41 - 0.28, x + pitch * 0.41 + 0.28, 3.61, 3.76, 1.3, t.lintel);
+  // Keep the pilasters and capitals within the surveyed frontage.
+  for (const s of [-1, 1]) {
+    const d = x + s * (w - 0.265);
+    band(d - 0.158, d + 0.158, 4.16, top - 0.55, 0.218, t.lintel);
+    band(d - 0.217, d + 0.217, top - 0.91, top - 0.62, 0.265, t.precast);
+  }
+  for (let i = 0; i < 10; i++) {
+    const a = x - w * 0.87 + i * w * 0.19;
+    panel(a, a + 0.146, 3.48, 3.62, t.lintel, 1.239);
   }
 }
 
-// Cable guards span the dark openings between the concrete piers.
-// Keep the existing stair glazing clear at the end of the first bay.
-export function garageBays(f, top, floors, count, stair) {
+export const deckCount = width => Math.max(1, Math.round(width / 7.65));
+export const deckFloors = 4;
+const deckDepth = 4.4;
+
+// One continuous floor behind the four Tazewell openings, stopping
+// at the glazed stair. Keep the brick and columns on the survey line.
+export function deckShell(mass, ring, top, tone) {
+  const { length, point, panel, band } = face(mass, ring[6], ring[7]);
+  const count = deckCount(length), pitch = length / count, dy = top / deckFloors;
+  const l = pitch + 0.28, r = length - 0.28;
+  const wall = [point(l), point(l, -deckDepth), point(r, -deckDepth), point(r)];
+  mass.block([...ring.slice(0, 7), ...wall, ...ring.slice(7)], { top, tone, roof: t.roofs[1] });
+  mass.panel(wall[0], wall[1], 0, top, t.slate, 0.016);
+  mass.panel(wall[2], wall[3], 0, top, t.slate, 0.016);
+  for (let i = 2; i < count; i++) {
+    const x = i * pitch;
+    band(x - 0.28, x + 0.28, 0, top, 0, t.roofs[1], -0.75);
+    band(x - 0.26, x + 0.26, 0, top, -deckDepth + 0.51, t.slate, -deckDepth);
+  }
+  for (let i = 0; i < deckFloors; i++) {
+    const y = i * dy, head = y + dy - 0.31;
+    panel(l, r, y, head, t.tires, -deckDepth + 0.018, t.recess);
+    band(l, r, y, y + 0.12, 0, t.slate, -deckDepth);
+    band(l, r, head, y + dy, 0, t.roofs[1], -deckDepth);
+  }
+}
+
+// Return the beams into the shadow of the deck, with a strip light
+// between them. Keep the guard posts seated on the brick coping.
+function openBay({ band }, l, r, y, head) {
+  const mid = (l + r) / 2;
+  band(l, r, y, y + 0.96, 0.106, t.masonry[2], -0.27);
+  for (const s of [-1, 1]) {
+    const x = mid + s * (r - l) / 4;
+    band(x - 0.106, x + 0.106, head - 0.34, head, -0.16, t.roofs[1], -deckDepth);
+  }
+  band(mid - 0.87, mid + 0.87, head - 0.136, head, -0.68, t.slate, -0.98);
+  band(mid - 0.78, mid + 0.78, head - 0.174, head - 0.136, -0.71, t.lintel, -0.95);
+
+  for (let k = 1; k < 4; k++) {
+    const x = l + k * (r - l) / 4;
+    band(x - 0.042, x + 0.042, y + 0.96, y + 1.63, 0.124, t.slate, 0.04);
+  }
+  for (const h of [1.16, 1.39]) band(l, r, y + h, y + h + 0.048, 0.148, t.silver, 0.086);
+}
+
+// The open top floor has a low concrete upstand and a steel guard.
+// Align its posts with the piers and carry it around the lane chamfer.
+function roofGuard({ band, length: w }, top, count, last) {
+  band(0, w, top, top + 0.56, 0.083, t.precast, -0.27);
+  band(0, w, top + 0.56, top + 0.63, 0.124, t.cornice, -0.31);
+  // The next face starts with the shared corner post.
+  for (let j = 0; j < count * 3 + (last ? 1 : 0); j++) {
+    const x = j * w / (count * 3), r = j % 3 ? 0.041 : 0.08;
+    band(x - r, x + r, top + 0.63, top + 1.15, r, t.slate, -r);
+  }
+  for (const y of [0.79, 0.95]) band(0, w, top + y, top + y + 0.036, 0.023, t.silver, -0.023);
+  band(0, w, top + 1.11, top + 1.19, 0.066, t.slate, -0.066);
+}
+
+// The brick panels sit behind the pier faces. Recess the dark returns
+// above each sill and hang the light housings under the floor beams.
+function deckOpening(bricks, f, a, b, y, dy, open) {
+  const { band, point, panel } = f;
+  const l = a + 0.28, r = b - 0.28, x = (a + b) / 2, head = y + dy - 0.31;
+  brickFace(bricks, point(l, 0.11), point(r, 0.11), y + 0.78, t.masonry[0], y + 0.065);
+  band(l, r, y + 0.72, y + 0.79, 0.158, t.stationBrick);
+  for (const u of [l + 0.09, r - 0.09]) {
+    band(u - 0.09, u + 0.09, y + 0.96, head, 0.163, t.tires);
+    band(u - 0.09, u + 0.09, head - 0.37, head, 0.219, t.slate);
+  }
+  band(l, r, y + 1.61, y + 1.68, 0.195, t.slate, 0.112);
+  if (open) return openBay(f, l, r, y, head);
+  band(x - 0.82, x + 0.82, head - 0.197, head, 0.166, t.slate);
+  panel(x - 0.72, x + 0.72, head - 0.152, head - 0.083, t.lintel, 0.178);
+}
+
+// The remaining edges are shared with the adjoining blocks. Keep
+// the exposed bays clear of the stair glazing at the Tazewell corner.
+export function garageBays(bricks, f, top, floors, count, edge) {
   const { length: w, band, panel } = f;
   const pitch = w / count, dy = top / floors;
+  const exposed = edge >= 3 && edge <= 6, tazewell = edge === 6;
+  if (exposed) roofGuard(f, top, count, tazewell);
   for (let i = 0; i < count; i++) {
     const a = i * pitch, b = a + pitch;
-    if (stair && !i) continue;
+    if (tazewell && !i) continue;
     for (let j = 0; j < floors; j++) {
       const y = j * dy;
-      panel(a + 0.3, b - 0.3, y + dy - 0.62, y + dy - 0.31, t.tires, 0.072);
-      panel(a + 0.3, b - 0.3, y + 0.07, y + 0.76, t.masonry[2], 0.092, t.masonry[1]);
-      panel(a + 0.46, b - 0.46, y + 0.18, y + 0.65, t.masonry[0], 0.112);
+      if (!tazewell) panel(a + 0.3, b - 0.3, y + dy - 0.62, y + dy - 0.31, t.tires, 0.072);
+      if (exposed) deckOpening(bricks, f, a, b, y, dy, tazewell);
+      else {
+        panel(a + 0.3, b - 0.3, y + 0.07, y + 0.76, t.masonry[2], 0.092, t.masonry[1]);
+        panel(a + 0.46, b - 0.46, y + 0.18, y + 0.65, t.masonry[0], 0.112);
+      }
+      if (tazewell) continue;
       for (let k = 1; k < 4; k++) {
         const x = a + k * pitch / 4;
         panel(x - 0.043, x + 0.043, y + 0.91, y + 1.65, t.slate, 0.141);
@@ -165,7 +210,7 @@ export function garageBays(f, top, floors, count, stair) {
     band(a - 0.41, a + 0.41, top - 0.39, top + 0.29, 0.456, t.cornice);
     band(a - 0.5, a + 0.5, top + 0.29, top + 0.384, 0.49, t.lintel);
   }
-  if (!stair || w < 6) return;
+  if (!tazewell || w < 6) return;
   const end = Math.min(6.1, w - 0.28);
   for (let j = 0; j < floors; j++) {
     const y = j * dy;

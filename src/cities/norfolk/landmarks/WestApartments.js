@@ -1,9 +1,11 @@
 import { FRONTAGE as t } from '../materials.js';
+import { edgeFrame } from './Frontage.js';
+import { brickFace, face, lights } from './StreetFront.js';
 
 // The Duke/Grace wings have pale masonry blades in front of continuous
 // narrow strips of dark glazing. Inside the notch the spandrels wrap
 // onto the balconies instead. Keep the supports out of the entry.
-export function dukeBay(f, a, b, dy, half, central, street) {
+export function dukeBay(f, a, b, dy, half, central) {
   const { band, panel } = f;
   const top = dy * 5, x = (a + b) / 2;
   for (const s of [-1, 1]) {
@@ -18,39 +20,103 @@ export function dukeBay(f, a, b, dy, half, central, street) {
     }
   }
   if (central) band(a, b, top - 0.18, top + 0.19, 0.57, t.lintel);
-  if (!street) {
-    for (let k = 1; k < 5; k++) {
-      const y = k * dy;
-      panel(x - half, x + half, y - 0.55, y + 0.48, t.bronze, 0.079, t.stone);
-      band(x - half, x + half, y - 0.14, y + 0.14, 0.137, t.cornice);
-    }
-    return;
-  }
-  // Narrow lights with bronze reveals and folded sill flashings.
-  for (const u of [x - half, x + half]) {
-    band(u - 0.047, u + 0.047, 0.22, top - 0.18, 0.193, t.bronze);
-  }
-  for (let k = 0; k < 5; k++) {
+  for (let k = 1; k < 5; k++) {
     const y = k * dy;
-    band(x - half, x + half, y + 0.366, y + 0.48, 0.213, t.bronze);
-    band(x - half, x + half, y + dy - 0.55, y + dy - 0.47, 0.18, t.bronze);
-    if (!k) continue;
-    panel(x - half, x + half, y - 0.47, y + 0.366, t.masonry[1], 0.154, t.precast);
-    for (const offset of [-0.26, 0.16]) {
-      panel(x - half, x + half, y + offset, y + offset + 0.025, t.masonry[2], 0.16);
-    }
+    panel(x - half, x + half, y - 0.55, y + 0.48, t.bronze, 0.079, t.stone);
+    band(x - half, x + half, y - 0.14, y + 0.14, 0.137, t.cornice);
   }
 }
 
-export function dukeRoof({ band, length }, top) {
-  // Set the maintenance rail back from the parapet on both short wings.
-  const end = length - 0.42, n = Math.ceil((end - 0.42) / 1.65);
-  band(0, length, top + 0.035, top + 0.116, 0.339, t.silver, -0.25);
-  for (let j = 0; j <= n; j++) {
-    const u = 0.42 + j * (end - 0.42) / n;
-    band(u - 0.022, u + 0.022, top, top + 0.96, -0.49, t.slate, -0.54);
+// Duke Grace street wings, Virginia Housing Tidewater Gardens B2, p. 119.
+// Broad white brick piers frame a paired centre light. The single slots
+// flanking it sit closer together, with their spandrels deep in the wall.
+const reveal = -0.28;
+function dukeSlots(w) {
+  const offsets = w > 13 ? [-5.05, -2.92, 0, 2.92, 5.05] : [-2.92, 0, 2.92];
+  return offsets.map(offset => {
+    const x = w / 2 + offset, half = offset ? 0.31 : 0.92;
+    return { x, l: x - half, r: x + half, paired: offset === 0 };
+  });
+}
+
+// Cut only the visible shell. The roof deck and sidewalk still follow
+// the surveyed outline, including the tight turn at the short wing.
+export function dukeOutline(ring) {
+  return ring.flatMap((a, i) => {
+    if (i !== 2 && i !== 6) return [a];
+    const { length, point } = edgeFrame(a, ring[i + 1]);
+    return [a, ...dukeSlots(length).flatMap(({ l, r }) =>
+      [point(l), point(l, reveal), point(r, reveal), point(r)])];
+  });
+}
+
+export function dukeWing(mass, bricks, glass, f, top) {
+  const { point, band, panel, length: w } = f;
+  const dy = top / 5, inset = face(mass, point(0, reveal), point(w, reveal));
+  const pier = (a, b) => {
+    band(a, b, 0, top + 0.13, 0.264, t.exchangeStone);
+    brickFace(bricks, point(a, 0.264), point(b, 0.264), top + 0.13, t.exchangeStone, 0.09, { offset: a });
+    band(a, b, 0, 0.09, 0.288, t.cornice);
+  };
+  // The path turns tightly around the short wing. Return the first
+  // blade behind the walk at grade and carry it across above the turn.
+  let start = w < 13 ? 0.48 : 0;
+  if (start) {
+    band(0, start, 2.74, top + 0.13, 0.264, t.exchangeStone);
+    brickFace(bricks, point(0, 0.264), point(start, 0.264), top + 0.13, t.exchangeStone, 2.74, { rise: 2.65 });
   }
-  for (const y of [top + 0.52, top + 0.94]) band(0.42, end, y, y + 0.047, -0.48, t.slate, -0.55);
+  for (const { x, l, r, paired } of dukeSlots(w)) {
+    pier(start, l);
+    start = r;
+    // Turn the running bond into the opening, stopping at the bronze
+    // jambs. Keep the courses level with the face above the plinth.
+    const jamb = reveal + 0.13, outer = 0.264 + 0.017;
+    brickFace(bricks, point(l, outer), point(l, jamb), top + 0.13, t.cornice, 0.09, { offset: l });
+    brickFace(bricks, point(r, jamb), point(r, outer), top + 0.13, t.cornice, 0.09, { offset: r + jamb - outer });
+    for (const edge of [l, r]) inset.band(edge - 0.033, edge + 0.033, 0.08, top, 0.158, t.bronze);
+    band(l, r, 0, 0.09, 0.264, t.cornice, reveal);
+    const bed = d => f.rect(l, r, d, reveal);
+    const depth = paired ? 0.335 : 0.052;
+    const sillAt = k => k * dy + (k ? 0.39 : 0.135);
+    for (let k = 0; k < 5; k++) {
+      const sill = sillAt(k), head = (k + 1) * dy - 0.5;
+      lights(glass, inset, l, r, sill, head, paired ? 2 : 1, t.bronze, k);
+      inset.band(l, r, sill + 0.74, sill + 0.81, 0.111, t.bronze, 0.06);
+      // The paired bay has projecting stone panels. Keep the narrow
+      // panels back in the slots, with a sloping sill above each.
+      const high = k === 4 ? top + 0.13 : sillAt(k + 1) - 0.045;
+      const lip = k ? depth + 0.024 : 0.276;
+      mass.loft(bed(lip), bed(reveal + 0.134), sill - 0.045, sill, t.bronze, { cap: true });
+      band(l, r, head, high, depth, t.cornice, reveal);
+      band(l, r, head, head + 0.075, depth + 0.018, t.bronze, depth);
+      if (paired) {
+        inset.band(x - 0.047, x + 0.047, sill, head, 0.149, t.bronze);
+        panel(x - 0.015, x + 0.015, head + 0.075, high, t.stone, depth + 0.01);
+      }
+    }
+  }
+  pier(start, w);
+  // Small paired fixtures and a louvred plinth vent at the court turn.
+  if (w > 13) {
+    for (const u of [0.52, 1.13]) {
+      band(u - 0.091, u + 0.091, 2.92, 3.087, 0.411, t.precast, 0.26);
+      band(u - 0.068, u + 0.068, 2.891, 2.92, 0.394, t.lintel, 0.312);
+    }
+    panel(0.54, 1.11, 0.38, 0.72, t.recess, 0.289);
+    for (let i = 0; i < 4; i++) {
+      const y = 0.421 + i * 0.08;
+      panel(0.54, 1.11, y, y + 0.031, t.slate, 0.298);
+    }
+  }
+  // Fold the cap over the ends of the brickwork. Hold the roof rail
+  // back behind the higher parapet on the court side.
+  band(0, w, top + 0.13, top + 0.202, 0.362, t.silver, -0.26);
+  const end = w - 0.52, n = Math.ceil((end - 0.52) / 1.65);
+  for (let j = 0; j <= n; j++) {
+    const u = 0.52 + j * (end - 0.52) / n;
+    band(u - 0.022, u + 0.022, top, top + 0.96, -1.32, t.slate, -1.37);
+  }
+  for (const y of [top + 0.52, top + 0.94]) band(0.52, end, y, y + 0.047, -1.31, t.slate, -1.38);
 }
 
 // The York end pavilions sit on a two-storey brick base. Recessed
@@ -114,12 +180,13 @@ export function belmontBay(f, a, b, dy, floors, split, tower, rail, door) {
   }
 }
 
-export function deckGuard(f, l, r, y) {
-  const { band, panel } = f;
-  // Guard cables stand proud of the shaded garage openings.
-  panel(l, r, y + 2.47, y + 2.75, t.tires, 0.076);
-  for (const z of [1.24, 1.44, 1.64]) panel(l, r, y + z, y + z + 0.033, t.silver, 0.123);
-  for (const a of [l + (r - l) * 0.33, l + (r - l) * 0.67]) {
-    band(a - 0.035, a + 0.035, y + 1, y + 1.7, 0.132, t.slate, 0.073);
+export function deckGuard({ band }, l, r, y) {
+  // Return the cables into the jambs and seat the uprights on the cap.
+  for (const z of [1.24, 1.44, 1.64]) {
+    band(l, r, y + z, y + z + 0.033, 0.076, t.silver, 0.044);
+  }
+  for (const a of [l + 0.047, l + (r - l) / 3, r - (r - l) / 3, r - 0.047]) {
+    band(a - 0.035, a + 0.035, y + 1.05, y + 1.7, 0.108, t.slate, 0.015);
+    band(a - 0.079, a + 0.079, y + 1.055, y + 1.086, 0.144, t.bronze);
   }
 }

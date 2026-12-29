@@ -1,9 +1,9 @@
 import { FRONTAGE as t } from '../materials.js';
 import { bar, roundel } from './NorthTrim.js';
+import { face } from './StreetFront.js';
 
-// The Tazewell entrance photograph shows one broad, shallow arch
-// above the marquee. The lower panels of the bronze screen are plain,
-// with crossed bars in the smaller panels under the curved head.
+// The transom bows over the marquee. Follow the curve with the
+// panelled lower lights, crossed upper grilles and fluted uprights.
 export function bronzeScreen(mass, f, centre) {
   const { band, panel, rect } = f;
   const spring = 6.02, radius = 4.22;
@@ -19,22 +19,43 @@ export function bronzeScreen(mass, f, centre) {
       mass.loft(cut(a), cut(b), height(a) + extra, height(b) + extra, tone);
     }
   }
+  const bow = u => f.point(centre + u, 0.117 + 0.61 * (1 - (u / radius) ** 2));
   for (let i = 0; i < bays; i++) {
-    const a = centre - radius + i * pitch, b = a + pitch;
-    const y = height(a - centre), h = height(b - centre);
-    const lo = Math.min(y, h);
-    panel(a + 0.061, b - 0.061, 4.02, 5.48, t.slate, 0.097, t.windows[2]);
-    panel(a + 0.112, b - 0.112, 4.08, 5.41, t.recess, 0.112, t.slate);
-    band(a - 0.041, a + 0.041, 3.85, y, 0.173, t.bronze);
+    const a = -radius + i * pitch, b = a + pitch;
+    const bay = face(mass, bow(a), bow(b)), w = bay.length;
+    const lo = Math.min(height(a), height(b));
+    bay.band(0, w, 3.83, lo, 0, t.recess, -0.68);
+    bay.panel(0.04, w - 0.04, 3.94, 5.48, t.windows[2], 0.016, t.silver);
+    for (const y of [4.02, 4.76]) {
+      bay.panel(0.078, w - 0.078, y, y + 0.652, t.recess, 0.03, t.windows[0]);
+    }
+    bay.band(0, w, 5.43, 5.55, 0.096, t.bronze);
+    bar(mass, bay, 0, height(a), w, height(b), 0.082, 0.087, t.slate);
+    const x = w / 2;
     for (const s of [-1, 1]) {
-      const x = (a + b) / 2;
-      bar(mass, f, x + s * 0.3, 5.62, x - s * 0.3, lo - 0.082, 0.045, 0.157, t.slate);
+      bar(mass, bay, x + s * 0.3, 5.57, x - s * 0.3, lo - 0.044, 0.039, 0.07, t.roofs[1]);
+    }
+    bay.panel(0, w, 5.772, 5.806, t.roofs[1], 0.078);
+    bay.band(-0.035, 0.035, 3.85, height(a), 0.082, t.bronze);
+    if (i === 4 || i === 8) {
+      bay.band(-0.126, 0.126, 3.86, height(a), 0.134, t.slate);
+      for (const u of [-0.072, 0, 0.072]) {
+        bay.panel(u - 0.019, u + 0.019, 4.04, height(a) - 0.12, t.roofs[1], 0.144);
+      }
+      bay.band(-0.157, 0.157, 5.39, 5.55, 0.172, t.precast);
     }
   }
-  band(centre - radius, centre + radius, 5.47, 5.61, 0.19, t.bronze);
   for (const s of [-1, 1]) {
     const x = centre + s * radius;
     band(x - 0.08, x + 0.08, 3.84, spring, 0.235, t.masonry[1]);
+    // The brickwork around the opening changes direction at the
+    // jambs. Keep the raised tile bosses proud of the diagonal bond.
+    const pier = centre + s * 4.72;
+    for (let j = 0; j < 10; j++) {
+      const y = 3.94 + j * 0.263;
+      bar(mass, f, pier - 0.363, y, pier, y + 0.228, 0.022, 0.066, t.stone);
+      bar(mass, f, pier + 0.363, y, pier, y + 0.228, 0.022, 0.066, t.stone);
+    }
     for (const [dx, y] of [[4.77, 4.55], [4.77, 5.72], [4.37, 6.53], [1.43, 7.12]]) {
       const u = centre + s * dx;
       const tile = r => rect(u - r, u + r, 0.219, 0.032);
@@ -61,23 +82,71 @@ export function bronzeScreen(mass, f, centre) {
   roundel(mass, f, centre, 7.18, 0.414, 0.366, t.masonry[0]);
 }
 
-// Narrow timber lights in each of the three double doors. Keep
-// the centre stile and brass pulls clear of the glazing bars.
-export function theatreDoors({ band, panel }, x) {
+// Each pair sits behind a divided transom. Keep the pulls on the
+// meeting stiles and the kick plates below the first row of glass.
+function theatreDoors(glass, { band, panel, point, length: w }) {
+  const x = w / 2;
+  panel(0, w, 0.03, 3.31, t.bronze, 0.036);
+  band(0, w, 0.03, 0.096, 0.18, t.silver);
+  band(0, w, 2.5, 2.66, 0.152, t.masonry[2]);
+  band(0, w, 2.64, 2.69, 0.174, t.shop);
   for (const s of [-1, 1]) {
-    const u = x + s * 0.466;
-    panel(u - 0.405, u + 0.405, 0.18, 2.38, t.masonry[2], 0.125);
-    panel(u - 0.33, u + 0.33, 0.44, 2.29, t.recess, 0.144, t.windows[2]);
-    panel(u - 0.021, u + 0.021, 0.44, 2.29, t.bronze, 0.161);
+    const u = x + s * 0.466, pull = x + s * 0.098;
+    panel(u - 0.446, u + 0.446, 0.096, 2.47, t.masonry[2], 0.067);
+    panel(u - 0.391, u + 0.391, 0.14, 0.32, t.bronze, 0.083, t.shop);
+    glass.panel(point(u - 0.33), point(u + 0.33), 0.44, 2.29, t.recess, 0.084, t.windows[2]);
+    panel(u - 0.021, u + 0.021, 0.44, 2.29, t.bronze, 0.106);
     for (let k = 1; k <= 4; k++) {
       const y = 0.42 + k * 0.37;
-      panel(u - 0.33, u + 0.33, y, y + 0.035, t.bronze, 0.166);
+      panel(u - 0.33, u + 0.33, y, y + 0.035, t.bronze, 0.108);
     }
-    const a = x + s * 1.193;
-    band(a - 0.173, a + 0.173, 0.03, 3.28, 0.169, t.bronze);
-    panel(a - 0.116, a + 0.116, 0.35, 2.77, t.tires, 0.185);
+    for (const y of [0.89, 1.48]) band(pull - 0.033, pull + 0.033, y, y + 0.045, 0.18, t.bronze);
+    band(pull - 0.022, pull + 0.022, 0.86, 1.55, 0.196, t.shop, 0.151);
+    glass.panel(point(u - 0.439), point(u + 0.439), 2.69, 3.25, t.windows[0], 0.059, t.sky);
+    panel(u - 0.023, u + 0.023, 2.69, 3.25, t.bronze, 0.086);
   }
-  band(x - 1.39, x + 1.39, 2.52, 2.69, 0.21, t.masonry[2]);
+}
+
+// Return the transom around the splayed jambs. The recessed cases
+// have blank opal faces and a narrow bronze surround.
+function doorReturn(glass, { length: w, band, panel, point }) {
+  const x = w / 2;
+  panel(0, w, 0.03, 3.31, t.bronze, 0.024);
+  band(0, w, 0.03, 0.28, 0.079, t.slate);
+  band(0, w, 2.5, 2.66, 0.095, t.masonry[2]);
+  band(0, w, 2.64, 2.69, 0.116, t.shop);
+  glass.panel(point(0.061), point(w - 0.061), 2.69, 3.25, t.windows[0], 0.051, t.sky);
+  panel(x - 0.022, x + 0.022, 2.69, 3.25, t.bronze, 0.071);
+  band(0.126, w - 0.126, 0.61, 2.25, 0.092, t.slate);
+  panel(0.19, w - 0.19, 0.69, 2.16, t.cornice, 0.103, t.lintel);
+  for (const y of [0.6, 2.23]) band(0.104, w - 0.104, y, y + 0.055, 0.141, t.shop);
+}
+
+// The same cuts set the wall, angled cases and stone landing. Stop
+// the new paving at the original Tazewell brick walk.
+export function theatreEntrance(mass, glass, f, left) {
+  const { point, band, length } = f;
+  const pitch = (length - left) / 3, cuts = [];
+  for (let i = 0; i <= 3; i++) {
+    const pier = left + i * pitch;
+    band(pier - 0.19, pier + 0.19, 0.35, 3.12, 0.288, t.lintel);
+    band(pier - 0.19, pier + 0.19, 0, 0.35, 0.32, t.stone, -0.08);
+    band(pier - 0.236, pier + 0.236, 3.12, 3.31, 0.39, t.precast, -0.14);
+  }
+  for (let i = 0; i < 3; i++) {
+    const pier = left + i * pitch, x = pier + pitch / 2;
+    const a = point(pier + 0.19), b = point(x - 1.04, -0.96);
+    const c = point(x + 1.04, -0.96), d = point(pier + pitch - 0.19);
+    cuts.push(a, b, c, d);
+    mass.block([a, d, c, b], { top: 0.034, tone: t.precast, edges: false });
+    band(x - 0.936, x + 0.936, 0.034, 0.042, -0.09, t.slate, -0.73);
+    doorReturn(glass, face(mass, a, b));
+    theatreDoors(glass, face(mass, b, c));
+    doorReturn(glass, face(mass, c, d));
+    band(x - 0.42, x + 0.42, 3.243, 3.31, -0.31, t.bronze, -0.57);
+    band(x - 0.37, x + 0.37, 3.226, 3.243, -0.35, t.lintel, -0.53);
+  }
+  return cuts;
 }
 
 // Globe standards rise behind the iron loggia rail.

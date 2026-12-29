@@ -1,8 +1,10 @@
 import { FRONTAGE } from '../materials.js';
+import { workshopBlock } from './BoulevardTrim.js';
 import { edgeFrame } from './Frontage.js';
-import { chapelGable } from './SouthShops.js';
-import { rowRoof } from './SouthRows.js';
-import { interval, southFronts, upperLights } from './SouthFronts.js';
+import { boulevardDisplays, chapelGable, chapelOpenings, roundedEntry, workshopEntry, workshopYard } from './SouthShops.js';
+import { courtGutter, courtOutlet, rowRoof } from './SouthRows.js';
+import { interval, shopEntry, southFronts, upperLights } from './SouthFronts.js';
+import { salterOpenings, salterShop } from './SalterShop.js';
 import { brickFace, face } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
@@ -48,21 +50,93 @@ function gable(mass, ring, base, rise, tone) {
   }
 }
 
+// Two banks of pitched lights over the deep boulevard shop. Keep
+// the flashing inside the upper parapet, with a clear strip between
+// the banks. Each glazing bar folds over both slopes of the ridge.
+function workshopRoof(mass, { length, rect, band }, y) {
+  for (const x of [length * 0.29, length * 0.71]) {
+    const strip = (r, a, b) => rect(x - r, x + r, -a, -b);
+    band(x - 1.55, x + 1.55, y, y + 0.26, -3.44, slate, -17.56);
+    band(x - 1.62, x + 1.62, y + 0.26, y + 0.34, -3.36, cornice, -17.64);
+    mass.loft(strip(1.48, 3.5, 17.5), strip(0.09, 3.5, 17.5),
+      y + 0.34, y + 1.08, FRONTAGE.windows[2], { cap: true });
+    for (let i = 0; i <= 8; i++) {
+      const d = 3.5 + 1.75 * i;
+      const rib = r => strip(r, d - 0.047, d + 0.047);
+      mass.loft(rib(1.55), rib(0.12), y + 0.34, y + 1.12, slate, { cap: true });
+    }
+    band(x - 0.156, x + 0.156, y + 1.08, y + 1.18, -3.4, slate, -17.6);
+  }
+}
+
+// The shallow Moseley roof has two runs of standing seams. Set the
+// roof lights between folds on the window side, clear of the gutter
+// and ridge. The short ends already carry their own rakes and vents.
+function moseleyRoof(mass, ring, top, tone) {
+  const rise = 1.21, width = edgeFrame(ring[0], ring[1]).length;
+  const run = width * 0.494;
+  gable(mass, ring, top, rise, tone);
+  for (const i of [1, 3]) {
+    const wall = face(mass, ring[i], ring[(i + 1) % 4]);
+    const { length, rect, band } = wall;
+    courtGutter(mass, wall, top);
+    if (i === 1) {
+      for (const x of [0.31, length - 0.31]) courtOutlet(mass, wall, x, top);
+      band(0, length, top + rise - 0.022, top + rise + 0.084, -run + 0.11, bronze, run - width - 0.11);
+    }
+
+    // Extend the back of each raised strip to meet the pitched roof.
+    const strip = (l, r, start, end, lift, finish) => {
+      const section = d => rect(l, r, 0.067 - d, -d - lift * run / rise);
+      const height = d => top + rise * d / run + lift;
+      mass.loft(section(start), section(end), height(start), height(end), finish, { cap: true, soffit: true });
+    };
+    const pitch = length / 30;
+    for (let j = 1; j < 30; j++) {
+      const x = j * pitch;
+      strip(x - 0.023, x + 0.023, 0.16, run, 0.022, bronze);
+    }
+    if (i !== 1) continue;
+    for (const centre of [5, 15, 25]) {
+      const l = (centre - 2) * pitch, r = (centre + 2) * pitch;
+      strip(l, r, 0.97, 3.92, 0.083, bronze);
+      for (let j = 0; j < 4; j++) {
+        const x = l + j * pitch;
+        strip(x + 0.049, x + pitch - 0.049, 1.09, 3.8, 0.113, FRONTAGE.windows[1]);
+      }
+      for (const d of [1.04, 2.42, 3.8]) strip(l, r, d, d + 0.09, 0.137, cornice);
+    }
+  }
+}
+
 export function southEdge(mass, bricks, decks, b, glass, shingles) {
   const { id, ring } = b;
   const row = southRows.has(id);
   const spec = blocks.get(id);
   if (!row && !spec) return false;
   const [top, tone] = row ? [6.7, [red, brick[2], red, brown][id % 4]] : spec;
-  mass.block(ring, { top, tone, roof: row ? slate : roofs[1] });
-  ring.forEach((a, i) => {
-    const end = ring[(i + 1) % ring.length];
-    brickFace(bricks, a, end, top, tone);
+  // Recess the openings in the shell. The roof and continuous
+  // crown still follow the original mapped frontage.
+  let entry;
+  if (id === 407401734) entry = roundedEntry(mass, glass, bricks, shopEntry(b), top, tone);
+  if (id === 407401767) entry = workshopEntry(mass, glass, bricks, shopEntry(b), top, tone);
+  if (id === 407402634) entry = boulevardDisplays(mass, glass, bricks, shopEntry(b), top, tone);
+  if (id === 407402631) entry = workshopYard(mass, bricks, ring, top, tone);
+  if (id === 407246516) entry = salterOpenings(mass, glass, bricks, ring, shopEntry(b), top, tone);
+  if (id === 407246519) entry = chapelOpenings(mass, bricks, glass, ring, top, tone);
+  const cuts = entry?.cuts ?? (entry ? { [entry.edge]: entry.returns } : null);
+  const walls = cuts ? ring.flatMap((p, i) => cuts[i] ? [p, ...cuts[i]] : [p]) : ring;
+  const factory = id === 407402639;
+  if (factory) workshopBlock(mass, bricks, glass, ring, top, tone);
+  else mass.block(walls, { top, tone, roof: row ? slate : roofs[1] });
+  walls.forEach((a, i) => {
+    const end = walls[(i + 1) % walls.length];
+    if (!factory) brickFace(bricks, a, end, top, tone);
     mass.panel(a, end, 0, 0.38, bronze, 0.034, stone);
     mass.panel(a, end, top - (row ? 0.19 : 0.34), top, cornice, 0.034, row ? bronze : lintel);
   });
   const outline = row ? rowPlan(ring) : ring;
-  southFronts(mass, glass, outline, id, top, row);
+  southFronts(mass, glass, outline, id, top, row, entry);
   if (row) {
     gable(mass, outline, top, 1.78, tone);
     rowRoof(shingles, outline, top, interval);
@@ -80,7 +154,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
       if (finish !== precast) brickFace(bricks, p, q, high, finish, top);
       mass.panel(p, q, high - 0.24, high, cornice, 0.035, lintel);
     });
-    upperLights(mass, outline, top, high);
+    upperLights(mass, glass, outline, top, high, id);
     roofSheets(decks, outline, high + 0.024, 0);
   };
   switch (id) {
@@ -92,14 +166,25 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
       step(bay(11, 21.1, 28.5, 0.5, 15.7), 7.44, precast);
       break;
     case 407402789: step(bay(6, 0.4, 18.8, 0.6, 8.6), 8.2, red); break;
-    case 407401767: step(bay(7, 1.2, 16.4, 0.8, 19.6), 8.48, buff); break;
+    case 407401767:
+      step(bay(7, 1.2, 16.4, 0.8, 19.6), 8.48, buff);
+      workshopRoof(mass, face(mass, ring[5], ring[6]), 8.48);
+      break;
     case 407402639: step(bay(3, 1.4, 14.7, 1.2, 8.3), 9.46, brown); break;
-    case 407403049: gable(mass, rowPlan(ring), top, 1.21, brown); break;
+    case 407403049: moseleyRoof(mass, rowPlan(ring), top, brown); break;
     case 407247287: gable(mass, rowPlan(ring), top, 1.92, clay); break;
+    case 407246516: salterShop(mass, bricks, decks, ring, top, tone); break;
     case 407246519: { // A long lower wing behind the sanctuary.
       const nave = rowPlan(bay(11, 0.2, 26.5, 0.2, 17.35));
-      gable(mass, nave, top, 4.34, red);
-      chapelGable(mass, face(mass, nave[2], nave[3]), top);
+      const rise = 4.34;
+      gable(mass, nave, top, rise, red);
+      rowRoof(shingles, nave, top, interval, rise);
+      const front = face(mass, nave[2], nave[3]);
+      const end = interval(nave[2], nave[3]).end;
+      chapelGable(mass, bricks, front, top, rise, end);
+      const ridge = face(mass, nave[1], nave[2]);
+      const mid = front.length / 2;
+      ridge.band(0, ridge.length, top + rise - 0.03, top + rise + 0.11, -mid + 0.148, slate, -mid - 0.148);
       step(bay(11, 27.1, 39.7, 1.7, 15), 7.41, buff);
       break;
     }

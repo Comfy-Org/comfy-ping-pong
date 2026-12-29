@@ -1,13 +1,21 @@
 import { brambletonCourt } from './BrambletonCourt.js';
+import { dukeOutline, dukeWing } from './WestApartments.js';
 import { belmont } from './Belmont.js';
-import { fusionCorner } from './Fusion.js';
+import { deckOutline } from './BelmontDeck.js';
+import { buteShops, dukeShops } from './FarragutShops.js';
+import { fusionCorner, fusionFront } from './Fusion.js';
+import { fusionEnd } from './FusionDuke.js';
+import { graceCorner } from './FusionGrace.js';
+import { olneyCorner } from './OlneyCorner.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, sash } from './StreetFront.js';
 import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
-import { rowDormer, yarmouthWall } from './Yarmouth.js';
-import { studioCorner } from './WestCivic.js';
+import { dormerCheeks, rowDormer, terraceHip, terraceStack, yarmouthWall } from './Yarmouth.js';
+import { gardenTower, kilnOutline, originalStudio, studioPiers } from './GlassStudio.js';
+import { hallClerestory, studioCorner } from './WestCivic.js';
 import { westUpper, westWall } from './WestFront.js';
+import { terraceFront } from './WestHouses.js';
 
 const { masonry, brick, slate, roofs, precast, lintel, wilsonSage, bronze, officeGlass } = FRONTAGE;
 const [red, clay, brown, buff] = masonry;
@@ -75,15 +83,17 @@ const dormers = new Map([
   [407403176, [0, 10]], [407402941, [1, 3]], [407401933, [1, 10]],
 ]);
 
-function houseRoof(mass, glass, wall, hip, id, eaves) {
+function houseRoof(mass, bricks, glass, wall, hip, id, eaves) {
   const [i, l, r, front, back, rise] = hip;
   const { rect } = wall(i);
   const w = r - l, d = back - front;
   const dx = w >= d ? d * 0.36 : w * 0.495;
   const dz = w >= d ? d * 0.495 : w * 0.36;
   const lower = rect(l, r, -front, -back);
-  mass.loft(lower, rect(l + dx, r - dx, -front - dz, dz - back),
-    eaves, eaves + rise, slate, { cap: true });
+  const upper = rect(l + dx, r - dx, -front - dz, dz - back);
+  mass.loft(lower, upper, eaves, eaves + rise, slate, { cap: true });
+  const terrace = id === 407403176;
+  if (terrace) terraceHip(mass, lower, dx, dz, eaves, rise);
   const ridge = rect(l + dx - 0.06, r - dx + 0.06, -front - dz + 0.06, dz - back - 0.06);
   mass.block(ridge, { base: eaves + rise - 0.08, top: eaves + rise + 0.09, tone: bronze, edges: false });
 
@@ -93,8 +103,14 @@ function houseRoof(mass, glass, wall, hip, id, eaves) {
     const t = (j + 0.68) / count;
     const x = l + w * (w >= d ? t : 0.44), z = -front - d * (w >= d ? 0.44 : t);
     const cap = eaves + rise + 0.78;
-    mass.block(rect(x - 0.48, x + 0.48, z + 0.32, z - 0.32), { base: eaves, top: cap, tone: brown });
-    mass.block(rect(x - 0.57, x + 0.57, z + 0.41, z - 0.41), {
+    const stack = (w, d) => rect(x - w, x + w, z + d, z - d);
+    mass.block(stack(0.48, 0.32), { base: eaves, top: cap, tone: brown });
+    if (terrace) {
+      // The last stack meets the end hip below the other three.
+      const fraction = Math.min((x - l) / dx, (r - x) / dx, (-front - z) / dz);
+      terraceStack(mass, bricks, stack, eaves + rise * fraction, cap);
+    }
+    mass.block(stack(0.57, 0.41), {
       base: cap - 0.22, top: cap + 0.06, tone: red, roof: slate, edges: false,
     });
     for (const dx of [-0.235, 0.235]) {
@@ -117,6 +133,7 @@ function houseRoof(mass, glass, wall, hip, id, eaves) {
     // Count in from the outer hip on the clipped Yarmouth row.
     const detailed = id === 407401933 ? j >= 4 : yarmouthWall(id, side);
     if (detailed) rowDormer(mass, gable, sill, head);
+    if (terrace) dormerCheeks(mass, gable, run, eaves, rise, head);
     sash(glass, gable, 0.82, 1.22, sill + 0.28, head - 0.15, j);
     gable.band(0.09, 1.55, sill + 0.18, sill + 0.28, 0.148, precast);
     for (const a of [0.115, 1.525]) gable.band(a - 0.06, a + 0.06, sill, head, 0.104, lintel);
@@ -141,27 +158,55 @@ export function westEdge(mass, bricks, b, glass, decks) {
   }
   const finish = blocks.get(b.id);
   if (!finish) return false;
-  const { ring, holes, id } = b;
+  const { holes, id } = b;
   const [entrance, height, tone, foot = tone] = finish;
   const top = height ?? b.top;
   const hip = houses.get(id);
-  mass.block(ring, { holes, top, tone, roof: hip ? slate : roofs[1] });
   const base = foot === tone ? 0 : top / Math.max(2, Math.round(top / 3.65));
+  const deck = id === 407401924;
+  const duke = id === 407402909;
+  const ring = duke ? dukeShops(mass, bricks, glass, b.ring, top, tone) : b.ring;
+  const studio = id === 407402585;
+  const terrace = id === 407403176;
+  const outline = id === 1180514588 ? dukeOutline(ring)
+    : deck ? deckOutline(ring, bricks, base, foot)
+    : terrace ? terraceFront(mass, bricks, ring, top, tone)
+    : studio ? kilnOutline(mass, glass, bricks, ring, top, tone) : ring;
+  const park = id === 407402823;
+  if (park) buteShops(mass, bricks, glass, ring, top, tone);
+  else if (!duke) mass.block(outline, { holes, top, tone, roof: hip ? slate : roofs[1] });
   const home = Boolean(hip) || b.kind === 'residential';
   const wall = i => face(mass, ring[i], ring[(i + 1) % ring.length]);
+  const tower = id === 1180514589 && gardenTower(mass, bricks, glass, wall(3), wall(4), top);
   for (const loop of [ring, ...holes]) {
     around(mass, loop, (f, i) => {
-      const start = loop[i], end = loop[(i + 1) % loop.length];
-      brickFace(bricks, start, end, base || top, foot);
+      if ((park || duke) && i === entrance) return;
+      if (id === 1390753088 && i === 2) return fusionEnd(mass, glass, bricks, decks, f, top);
+      if (id === 407403206 && [3, 5, 6, 7].includes(i)) return;
+      if (studio && i < 7) return;
+      if (studio && i <= 11) return originalStudio(mass, glass, bricks, f, i, top);
+      let start = loop[i], end = loop[(i + 1) % loop.length];
+      if (tower && (i === 3 || i === 4)) {
+        if (i === 3) end = tower.garden;
+        else start = tower.side;
+        f = face(mass, start, end);
+      }
+      // The white brick wings have their own base, including the
+      // corner where the sidewalk cuts back the first pier.
+      if (id === 1180514588 && (i === 2 || i === 6)) return dukeWing(mass, bricks, glass, f, top);
+      // The red brick continues past the porch roof on the entry wall.
+      const porch = loop === ring && id === 407401693 && i === entrance;
+      if (!deck && !(terrace && i === entrance)) brickFace(bricks, start, end, porch ? top : base || top, foot);
       if (base && (tone === red || (tone === brick[0] && yarmouthWall(id, i)))) {
         brickFace(bricks, start, end, top, tone, base);
       }
       const front = loop === ring && (i === entrance || (id === 407401933 && [10, 12, 16, 18].includes(i)));
+      if (id === 1367399195 && i >= 5) return fusionFront(mass, glass, bricks, f, i, top);
       westWall(mass, glass, f, id, i, top, front, home);
     });
   }
   if (!hip && !holes.length) roofSheets(decks, ring, top + 0.024, entrance);
-  if (hip) houseRoof(mass, glass, wall, hip, id, top);
+  if (hip) houseRoof(mass, bricks, glass, wall, hip, id, top);
 
   // Separate the tall spans from their lower wings without filling
   // courts or extending any ground-floor wall across the walk.
@@ -170,8 +215,12 @@ export function westEdge(mass, bricks, b, glass, decks) {
     mass.block(outline, { base: top, top: high, tone: colour, roof: roofs[0] });
     roofSheets(decks, outline, high + 0.024, 0);
     westUpper(mass, glass, outline, id, top, high);
+    return outline;
   };
   switch (id) {
+    case 407402823:
+      plantScreen(mass, decks, wall(entrance).rect(9, 17, -12, -16), top, 1.28);
+      break;
     case 407401924: {
       // The deck sits between two taller wings. Return the parapet
       // along the free ends and keep a clear centre aisle on top.
@@ -190,26 +239,31 @@ export function westEdge(mass, bricks, b, glass, decks) {
       }
       break;
     }
-    case 407401693: // large court and the narrower west hall
-      upper(15, 1, 47.7, 1, 53.2, 13.4, red);
+    case 407401693: {
+      // Only the face overlooking the pedestrian link and the near
+      // strip of the court roof lie fully inside the west perimeter.
+      const high = 13.4;
+      const court = upper(15, 1, 47.7, 1, 53.2, high, red);
+      const link = face(mass, court[3], court[0]);
+      brickFace(bricks, court[3], court[0], high, red, top);
+      hallClerestory(mass, link, top, high);
+      for (const x of [16, 36]) plantScreen(mass, decks, link.rect(x - 3, x + 3, -3, -6), high, 1.18);
       upper(15, 55.6, 75.1, 0, 45.8, 11.6, clay);
       break;
-    case 407402585: {
-      upper(9, 8.7, 26.2, 0.7, 21.6, 9.8, bronze);
-      // Low, four-sided rooflight over the older studio entrance.
-      const { rect } = wall(9);
-      mass.block(rect(1.5, 7.1, -1.9, -7.5), { base: top, top: top + 0.36, tone: slate });
-      mass.loft(rect(1.4, 7.2, -1.8, -7.6), rect(4.18, 4.42, -4.58, -4.82),
-        top + 0.36, top + 1.51, officeGlass[3], { cap: true });
-      break;
     }
+    case 407402585:
+      // The high screen sits behind the court, clear of the entry lantern.
+      upper(9, 17.6, 26.1, 6.8, 21.6, 9.8, bronze);
+      break;
     case 1180514589:
       studioCorner(mass, wall(2), wall(3));
+      studioPiers(bricks, wall(2));
       upper(3, 4, 41, 9, 33, 11.8, officeGlass[2]);
       break;
-    case 407403206: upper(7, 3, 18.9, 3, 42.6, 8.9, buff); break;
+    case 407403206: olneyCorner(mass, glass, decks, ring, top); break;
     case 1367399195:
       fusionCorner(mass, wall(5), wall(6), top);
+      graceCorner(mass, wall(6), wall(7), top);
       for (const x of [16, 58]) plantScreen(mass, decks, wall(5).rect(x, x + 7, -6, -10), top, 1.18);
       break;
     case 1180514588:
@@ -219,7 +273,11 @@ export function westEdge(mass, bricks, b, glass, decks) {
     case 407401925:
       for (const x of [8, 37]) plantScreen(mass, decks, wall(entrance).rect(x, x + 6, -4, -7.7), top, 1.21);
       break;
-    case 407402909: upper(7, 1, 11.7, 1, 35, 11.2, brown); break;
+    case 407402909: {
+      const wing = upper(7, 1, 11.7, 1, 35, 11.2, brown);
+      wing.forEach((a, i) => brickFace(bricks, a, wing[(i + 1) % wing.length], 11.2, brown, top));
+      break;
+    }
   }
   return true;
 }

@@ -1228,11 +1228,15 @@ export const FRONTAGE = {
   // Yellow block at the Wilson theatre and painted planes on West Olney.
   theatreBlock: '#e4b855',
   studioPaint: ['#267dba', '#1d9e81', '#f2ba39', '#dd4752', '#ec8345', '#5063a7'],
+  // Folded lime lining under the planted corner canopy on Grace.
+  fusionLime: '#b7d947',
   // Painted brick and sage shop surrounds on the east corner of Granby and Wilson.
   wilsonBlue: '#aac8f3',
   wilsonSage: '#a4bbae',
   // Turquoise painted render below the white cornice on upper Granby.
   neonHouse: '#56a7b9',
+  // Straw-coloured cladding on the recessed Church Street balconies.
+  churchGold: '#e0d79a',
   // Granby storefront fascias and the projecting theatre marquee.
   awnings: ['#8d4141', '#296561', '#3c4f61', '#ac6339'],
   // Pale buff brick on the two wings facing the Boush approach.

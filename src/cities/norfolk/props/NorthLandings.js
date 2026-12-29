@@ -1,0 +1,91 @@
+import { edgeFrame } from '../landmarks/Frontage.js';
+import { FRONTAGE } from '../materials.js';
+import { gutterPans } from './ChurchVerges.js';
+import { banks } from './WalkRuns.js';
+
+// On Tazewell the lane narrows between two offset shop corners.
+// Keep the walking surface continuous across the entrance, tapering
+// the herringbone into the narrow gap behind the walk.
+export function shopApron(clay, mass, a, b, west, east) {
+  const { length, point } = edgeFrame(a, b);
+  const edge = fraction => point(length * fraction, 0.91 - 0.34 * fraction);
+  // The service road is wider than the gap between the two buildings.
+  // Carry the brick to the recessed wall to cover the asphalt at the corner.
+  clay.shape([edge(0), edge(1), point(length, -0.57), [-213.94, 524.06],
+    [-213.97, 527.1], [-215.13, 528.32], [-215.64, 528.32], [-215.63, 525.2],
+    [-226.79, 525.17], [-226.79, 524.5], point(0, -0.91)]);
+
+  // Flare the dropped sill out to the ends of the two curb runs.
+  // The wider edge follows the street, the back follows the shop walk.
+  const start = west.stations.at(-1)(0), end = east.stations[0](0);
+  const curb = edgeFrame(start, end);
+  gutterPans(mass, [start, end], -1, 0, []);
+  const seat = (t, u) => {
+    const front = curb.point(curb.length * t);
+    const back = edge(t);
+    return front.map((v, k) => v + (back[k] - v) * u);
+  };
+  for (let i = 0; i < 4; i++) {
+    const stone = gap => {
+      const l = i / 4 + gap, r = (i + 1) / 4 - gap;
+      return [seat(l, 0), seat(r, 0), seat(r, 1), seat(l, 1)];
+    };
+    mass.loft(stone(0.001), stone(0.003), 0, 0.017, FRONTAGE.cornice, { cap: true });
+  }
+}
+
+// The Cumberland fork has a single crossing. Carry the asphalt through
+// the split and seat the far sill on the skew edge of the turning lane.
+export function cumberlandFork({ crossingBed, landings, borders }, mass, crossing) {
+  const [end, lane] = crossing;
+  const axis = edgeFrame(end, lane);
+  const length = 3.02, width = 3.2;
+  const at = (t, d) => axis.point(t - length - 0.69 + d * 0.41, d);
+  const ramp = { at, length, width };
+  landings.push(ramp);
+  const left = at(length, -width / 2), right = at(length, width / 2);
+  const near = [[270.9, 521.61], [271.38, 522.49], [271.73, 522.94], [272.03, 523.17], left];
+  const far = [right, [274.29, 527.01], [274.66, 527.41], [275.61, 528.86], [276.8, 530.22]];
+  crossingBed.shape([[261.82, 523.31], [269.48, 521.61], ...near, ...far,
+    [272.15, 529.04], [266.36, 528.63], [261.77, 526.89]]);
+
+  // Leave the first and last stripes clear. Return both curb ends
+  // into the brick behind the landing instead of across the walk.
+  banks(mass, borders, near, 0, [1]);
+  banks(mass, borders, far, 0, [1]);
+  return ramp;
+}
+
+// Fit the two short ramps to opposite sides of a single flagged
+// turning space. Neither apron can extend past the centre line of
+// the refuge without cutting off the brick edge of the other one.
+export function courtRefuge(landings, [a, b, c, d]) {
+  const { length, point } = edgeFrame(b, c);
+  const half = 1.29;
+  landings.push({ at: (t, u) => point(t - 1.6, u), length: length + 3.2, width: half * 2 });
+  return [a, d].map((end, i) => {
+    const start = i ? point(length, half) : point(0, -half);
+    const run = edgeFrame(start, end);
+    const ramp = { at: run.point, length: run.length, width: 3.2 };
+    landings.push(ramp);
+    return ramp;
+  });
+}
+
+// Follow the eastbound gutter around the tip at Talbot and back to
+// the opposite ramp. Only the outside rim rises above the brick strip.
+export function courtIsland({ crossingBed, borders, grass }, mass) {
+  const tip = [[150.34, 570.06], [151.17, 569.96], [151.92, 570.22],
+    [153.36, 571.46], [155.32, 572.82], [156.72, 573.61],
+    [157.11, 574.05], [157.13, 574.63], [156.87, 575.12], [156.18, 575.61]];
+  const rim = [[138.37, 574.17], ...tip, [136.71, 582.49]];
+  banks(mass, borders, rim, 0, [-1]);
+  crossingBed.shape([...tip, [162.2, 574.82], [161.8, 570.35], [151.81, 566.7], [148.83, 567.59]]);
+
+  const turf = [[141.54, 578.81], [140.91, 578.76], [140.47, 578.19],
+    [139.66, 575.61], [139.75, 574.98], [140.27, 574.55],
+    [149.84, 571.28], [150.61, 571.28], [151.28, 571.6], [153.7, 573.4],
+    [153.96, 573.9], [153.82, 574.36], [153.35, 574.68]];
+  grass.shape(turf);
+  banks(mass, borders, [...turf, turf[0]], 0, [1], false);
+}

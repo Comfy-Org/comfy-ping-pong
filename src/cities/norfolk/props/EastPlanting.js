@@ -1,11 +1,13 @@
 import { IcosahedronGeometry } from 'three';
 import { FRONTAGE as t } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
+import { sideDoorStation } from '../landmarks/ChurchPanels.js';
+import { postalBays } from '../landmarks/PostalHall.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 
 // Short hedges separated by the doors, tree wells and drive cuts. Offsets
 // are to the centre of the bed, measured from the same faces as the walks.
-export function eastPlanting(plan, mass, shrubs, shadows, lobby, portal) {
+export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, church, [worksWall, worksWing]) {
   const row = (frame, start, end, offset, edging = true) => {
     const { point } = frame;
     const rim = (l, r, d) => [point(l, offset + d), point(r, offset + d),
@@ -24,15 +26,43 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, portal) {
       shadows.disc(x, STREET, z, 0.35, 0.91, 0.72);
     }
   };
-  // The postal entrance occupies bays five and six. Leave the brick
-  // path in front of the windows open all the way to the two end piers.
-  for (const [a, b] of [[3.6, 14.7], [15.3, 27], [42.4, 53.2]]) row(lobby, a, b, 1.21);
+  // Break the low foundation beds at the works piers. Keep the
+  // loading side open and stop short of the turn onto Church.
+  row(worksWall, 1.42, worksWall.length - 1.06, -1.37, false);
+  for (const [l, r] of [[1.03, 8.42], [10.14, 17.54], [19.26, 25.2]]) {
+    row(worksWing, l, r, -1.37, false);
+  }
+
+  // Two low, unedged hedges on the Lincoln lawn, clear of both
+  // the court turns and the full width of the end walk.
+  row(gable, 0.5, gable.length / 2 - 1.55, 4.36, false);
+  row(gable, gable.length / 2 + 1.55, gable.length - 0.5, 4.36, false);
+
+  // Return the hedge into the half-bay and along the brick end wall.
+  // Stop short of the column bases and keep both landings clear.
+  const { left, start, right } = postalBays(lobby.length);
+  for (const [a, b] of [[left + 0.22, start - 0.37], [3.6, 14.7], [15.3, 27],
+    [42.4, right - 0.6], [right + 0.42, right + 4.71]]) row(lobby, a, b, 1.21);
+  // Keep the beds on either side of the main landing and beneath
+  // the window beside the shorter wing's new path.
+  const portal = edgeFrame(chapel[5], chapel[6]);
+  const wing = edgeFrame(chapel[3], chapel[4]);
+  row(wing, 3.46, wing.length - 0.58, 1.06, false);
+  row(edgeFrame(chapel[4], chapel[5]), 2.05, 7.6, 0.98, false);
   for (const a of [0.56, 8.19]) row(portal, a, a + 3.58, 1.03, false);
   const block = plan.buildings.find(b => b.id === 1390753087).ring;
   const entry = edgeFrame(block[9], block[10]);
   for (const x of [1.91, entry.length - 1.91]) row(entry, x - 0.93, x + 0.93, 4.16, false);
   const avenue = edgeFrame(block[10], block[0]);
-  for (const [a, b] of [[11, 19], [26, 36], [49, 57], [68, 79], [89, 99]]) row(avenue, a, b, 1.23);
+  const door = sideDoorStation(avenue.length);
+  for (const [a, b] of [[11, 19], [26, 36], [49, 57], [68, 79], [89, door - 1.83]]) row(avenue, a, b, 1.23);
+  row(avenue, door + 2.28, avenue.length - 0.26, 1.01, false);
+
+  // Break the foundation planting at the Church doors and below
+  // each balcony stack. Leave the splayed stone approach clear.
+  for (const [a, b] of [[10, 13.64], [14.38, 20], [20.67, 25.32], [36.8, 41], [41.68, 46.18]]) {
+    row(church, a, b, 1.22, false);
+  }
 
   // Low planting around the Fenchurch bend. Split at the path from
   // the parking aisles, and leave the Mariner sight triangle clear.

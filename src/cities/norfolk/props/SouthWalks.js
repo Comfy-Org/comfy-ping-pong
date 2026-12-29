@@ -1,17 +1,20 @@
 import { FRONTAGE } from '../materials.js';
 import { boulevardRamps, salterWalk, westBoulevard } from './VirginiaBeachWalk.js';
 import { rowDoors } from '../landmarks/YoungTerrace.js';
+import { boulevardFrontage } from './BoulevardFrontage.js';
 import { southCourts } from './SouthCourts.js';
 import { sillStones } from './EastCorners.js';
 import { southCorners } from './SouthCorners.js';
 import { banks, panels } from './WalkRuns.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { rowPlan, southRows } from '../landmarks/SouthEdge.js';
+import { boulevardRows } from '../landmarks/SouthRows.js';
 
 // Keep the courts green up to the brickwork. At the far edge of the
 // extract stop the lawn and the footpath together, inside the map.
-function courts(buildings, grass, walks) {
+function courts(buildings, grass, walks, downtown) {
   const ends = new Map();
+  const salterEnds = {};
   for (const b of buildings) {
     if (!southRows.has(b.id)) continue;
     const ring = rowPlan(b.ring);
@@ -32,7 +35,20 @@ function courts(buildings, grass, walks) {
       const front = i === 1 ? start : end;
       if (front < 0 || front > length) entry.push(point(front, 4.3));
       if (end - start < 4) continue;
-      walks.ribbon([point(start, 4.3), point(end, 4.3)], 1.45, false);
+      const run = [point(start, 4.3), point(end, 4.3)];
+      walks.ribbon(run, 1.45, false);
+      // The two garden walks end opposite each other west of Salter.
+      if (i === 3 && b.id === 407246944) salterEnds.west = { end: run[0], corner: point(0), lawn: point(a, 8) };
+      if (i === 3 && b.id === 407247434) salterEnds.east = { end: run[1], corner: point(length), lawn: point(z, 8) };
+      // On the boulevard side, bridge the last strip of lawn from
+      // each court to the scored flags. Tuck the end under the brick
+      // edging, short of the gutter. The first lawn narrows at Salter.
+      if (boulevardRows.includes(b.id)) {
+        const sign = i === 1 ? 1 : -1;
+        const toe = i === 1 ? end : start;
+        const reach = b.id === boulevardRows[0] && i === 1 ? 1.87 : 2.52;
+        panels(downtown, [point(toe, 4.3), point(toe + sign * reach, 4.3)], 1.45);
+      }
       for (const t of rowDoors(length)) {
         if (t <= start + 1 || t >= end - 1) continue;
         walks.ribbon([point(t, 0.03), point(t, 4.3)], 1.4, false);
@@ -51,7 +67,7 @@ function courts(buildings, grass, walks) {
   }
   link([407246928, 407247150, 407247006, 407247145]);
   link([407246969, 407247095, 407247134, 407247012], [121.43, -470.92]);
-  link([407246884, 407246864, 407247416, 407246889], [122, -572]);
+  link(boulevardRows, [122, -572]);
   link([407246949, 407247041, 407247131, 407247194], [223.26, -558.25]);
   link([407247165, 407247078, 407247126, 407247181, 407247113, 407247082, 407247157]);
   link([407247154], [413.42, -434.64]);
@@ -60,6 +76,7 @@ function courts(buildings, grass, walks) {
   grass.shape([[1, -453], [-1, -522], [105, -536], [121, -469]]);
   grass.shape([[131, -469], [121, -537], [287, -539], [340, -480], [338, -473]]);
   grass.shape([[2, -572], [103, -598], [115, -553], [12, -537]]);
+  return salterEnds;
 }
 
 // The two carriageways meet at a sharp angle. A full asphalt ribbon
@@ -95,7 +112,7 @@ function llewellyn(mass, cross, fork, island, { borders, crossingBed, landings }
   return plates;
 }
 
-export function southWalks(plan, { downtown, borders, landings, trees, walks, brick, grass, crossingBed }, mass, shrubs, shadows) {
+export function southWalks(plan, { downtown, borders, landings, trees, walks, brick, grass, crossingBed }, mass, shrubs, shadows, clay, drains) {
   const roads = new Map(plan.roads.map(r => [r.id, r]));
   const paths = new Map(plan.paths.map(p => [p.id, p.pts]));
   const path = id => paths.get(id);
@@ -111,19 +128,13 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
     banks(mass, borders, pts, roads.get(id).width, [side], raised);
   const apron = (id, pts, depth) => brick.ribbon(pts, roads.get(id).width + 2 * depth, false);
   const drive = (id, pts) => crossingBed.ribbon(pts, roads.get(id).width, false);
-  courts(plan.buildings, grass, walks);
+  const salterEnds = courts(plan.buildings, grass, walks, downtown);
 
   const west = road(20607676);
-  westBoulevard(roads.get(20607676), path, { downtown, brick, grass, borders, landings }, mass);
-  pave([[-463.84, -355.43], ...path(1304306979).slice(1)]);
-  drive(649171764, road(649171764).slice(-3));
+  westBoulevard(roads, path, { downtown, brick, grass, borders, landings, crossingBed, drains, shadows, shrubs }, mass);
   drive(20607676, west.slice(1, 10));
-  drive(20589853, road(20589853).slice(-3));
-  drive(753861668, road(753861668).slice(0, 3));
-  drive(649171767, road(649171767).slice(0, 3));
-  drive(927060639, road(927060639).slice(-3));
-  drive(753861669, road(753861669).slice(-3));
-  drive(649171763, road(649171763).slice(-3));
+  boulevardFrontage(roads.get(20607676), roads.get(649171767), plan.buildings.find(b => b.id === 407402956),
+    { mass, shrubs, trees, shadows, borders, clay, grass, crossingBed, drains });
 
   // Llewellyn fork. The mapped walk grazes the wider carriageway.
   // Pull the panels behind the gutter and turn back at the zebra.
@@ -153,7 +164,7 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   pave([[-488.62, -124.42], [-477.86, -130.37]]);
   pave([[-471.87, -133.65], [-456.74, -141.52]]);
   curb(20609649, [[-514.24, -117.24], [-529.9, -108.99]], 1);
-  curb(20609649, [[-460.2, -145.96], [-473.82, -138.84]], -1);
+  // The near bank at the grille is split around its apron in SouthCourts.
   curb(20609649, [[-497.53, -126.02], [-529.9, -108.99]], -1);
   curb(120335190, [[-546.05, -115.39], ...road(120335190).slice(2, 5)], -1, false);
   drive(120335190, road(120335190).slice(1, 5));
@@ -166,7 +177,9 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   apron(47972534, road(47972534), 5.3);
   apron(690905438, [[-290, -504.7], ...road(1064295009).slice(1), ...road(690905438).slice(1)], 4.3);
   pave([[-309.05, -482.13], [-303.36, -487.42]], 1.78);
-  pave([[-298.73, -491.22], [-290.08, -497.02], [-280.7, -499.8], [-263.4, -502.4], [-249.1, -505.84], [-231.7, -510.62], split[8], [-207.22, -492.28]]);
+  const shopWalk = [[-263.4, -502.4], [-249.1, -505.84]];
+  pave([[-298.73, -491.22], [-290.08, -497.02], [-280.7, -499.8], ...shopWalk,
+    [-231.7, -510.62], split[8], [-207.22, -492.28]]);
   pave([[-282.6, -538.15], [-292.67, -529.65]]);
   pave([[-297.45, -525.42], loop[2]]);
   // Follow the loop behind the slip lane. Keep the tip of the
@@ -209,7 +222,6 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   curb(1057880852, [road(1057880852)[0], [-219.2, -533.35]], -1, false);
   curb(20599949, [[-171.44, -533.23], [-111, -548.88]], -1);
   curb(20599949, [[73, -598.22], east[3]], -1);
-  curb(47972535, [[63, -608.75], [-7, -590.01]], -1);
 
   // Both edges of the median drop before the Salter crossing.
   // Resume the stone on the far side, short of the next turn lane.
@@ -248,8 +260,10 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   grass.shape([[143, -394], [146, -435], [169, -458], [217, -460], [227, -405]]);
   brick.shape([[140, -393], [146, -389], [220, -401], [224, -416], [156, -407]]);
   southCorners(plan, { trees, grass, brick, roads, path, pave, curb, drive });
-  southCourts(plan, { mass, shrubs, shadows, pave, brick, grass });
-  const refugePlates = salterWalk(roads, path, { downtown, grass, brick, borders, landings }, mass);
+  southCourts(plan, { mass, shrubs, shadows, pave, brick, grass, borders, landings, shopWalk });
+  const refugePlates = salterWalk(roads, path, {
+    downtown, grass, brick, borders, landings, clay, crossingBed, drains, shadows, salterEnds, walks,
+  }, mass);
   const plates = [...forkPlates, ...refugePlates, ...boulevardRamps({ landings })];
   sillStones(mass, plates);
   return plates;
