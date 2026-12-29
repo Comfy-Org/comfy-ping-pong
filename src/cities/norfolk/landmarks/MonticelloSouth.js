@@ -3,7 +3,8 @@ import { brickFace, face, lights } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
 const { brick, masonry, roofs, slate, stone, bronze, precast, cornice, lintel, patina, recess } = FRONTAGE;
-const EAVE = 18.35, SETBACK = 3.26, RADIUS = 4.86;
+const ARCH_STEPS = 18, PORTAL_TOP = 20.81;
+const EAVE = 18.35, SETBACK = 3.92, RADIUS = 5.42;
 
 // A semicircular head cut through the full depth of the wall. Use
 // the same section for the shallow blind arches in the brick wings.
@@ -40,7 +41,7 @@ function plinth({ length, band, point }, limestone) {
 // cast across the setbacks, including at grazing angles along the tracks.
 function wing(mass, bricks, limestone, f, count) {
   const { length, point, band, rect } = f;
-  const pitch = length / count, depth = 0.54;
+  const pitch = length / count, depth = 0.66;
   plinth(f, limestone);
   const panel = (a, b, low, high) => {
     band(a, b, low, high, depth, masonry[0]);
@@ -60,9 +61,17 @@ function wing(mass, bricks, limestone, f, count) {
       const l = x - half, r = x + half;
       panel(start, l, sill, head);
       brickFace(bricks, point(l), point(r), head, masonry[2], sill, { offset: l, rise: sill });
-      band(l - 0.17, r + 0.17, sill - 0.14, sill, 0.66, brick[1]);
+      band(l - 0.17, r + 0.17, sill - 0.14, sill, 0.8, brick[1]);
       start = r;
-      if (!rise) continue;
+      // Return the architrave into the recess. The upper openings
+      // have flat heads, the lower pair spring from brick imposts.
+      if (!rise) {
+        band(l - 0.13, r + 0.13, head, head + 0.19, 0.78, brick[1], 0.63);
+        continue;
+      }
+      for (const u of [l, r]) {
+        band(u - 0.19, u + 0.19, head - rise - 0.16, head - rise + 0.07, 0.81, brick[1], 0.58);
+      }
       vault(mass, f, x, head - rise, half, rise, depth - 0.008, 0, masonry[1], 8);
       // Dark metal lattice recessed behind the lip of the opening.
       band(l, r, sill + 0.94, sill + 1.04, 0.48, patina, 0.35);
@@ -120,39 +129,78 @@ function coping({ length, band }, top) {
   band(-0.59, length + 0.59, top, top + 0.11, 1.23, patina, -1.28);
 }
 
-// Nested stone and granite arches step back to a radial transom. Hide
-// the rectangular corners of the glazing behind the inner arch.
+// Follow the same chords as the vaulted reveal. The dark rim and
+// glass narrow together, behind the radial bars of the fanlight.
+function fanlight(mass, glass, f, spring, radius) {
+  const { length, rect, band } = f;
+  const mid = length / 2;
+  lights(glass, f, mid - radius, mid + radius, 5.65, spring, 4, bronze);
+  const bar = x => rect(mid + x - 0.055, mid + x + 0.055, 0.2, 0.05);
+  const pane = w => rect(mid - w, mid + w, 0.068, 0.04);
+  for (let i = 0; i < ARCH_STEPS; i++) {
+    const a = i * Math.PI / (2 * ARCH_STEPS), b = (i + 1) * Math.PI / (2 * ARCH_STEPS);
+    const l = radius * Math.cos(a), r = radius * Math.cos(b);
+    const y = spring + radius * Math.sin(a), top = spring + radius * Math.sin(b);
+    glass.loft(pane(l), pane(Math.max(0.001, r)), y, top, FRONTAGE.windows[1]);
+    for (const side of [-1, 1]) mass.loft(bar(side * l), bar(side * r), y, top, bronze);
+  }
+  for (const y of [8.55, spring]) band(mid - radius, mid + radius, y - 0.08, y + 0.08, 0.21, bronze);
+  for (const side of [-1, 1]) {
+    const x = side * radius / 2;
+    band(mid + x - 0.06, mid + x + 0.06, 5.65, spring + radius * Math.sqrt(3) / 2, 0.19, bronze);
+    mass.loft(bar(0), bar(side * radius * Math.SQRT1_2), spring, spring + radius * Math.SQRT1_2, bronze);
+  }
+  band(mid - 0.06, mid + 0.06, 5.65, spring + radius, 0.19, bronze);
+}
+
+// Nested stone and granite arches step back to a radial transom.
 function entrance(mass, glass, limestone, f) {
   const { length, point, band } = f;
   const mid = length / 2, l = mid - RADIUS, r = mid + RADIUS;
-  const spring = 11.42, crown = spring + RADIUS, top = EAVE + 1.94;
+  const spring = 11.06, crown = spring + RADIUS, top = PORTAL_TOP;
   for (const [a, b] of [[0, l], [r, length]]) {
     band(a, b, 0, top, 0.12, precast, -SETBACK);
     brickFace(limestone, point(a, 0.12), point(b, 0.12), top - 1.13, lintel, 0.52, { scale: 10.8 });
     band(a, b, 0, 0.52, 0.18, stone);
     for (const y of [1.47, 2.46, 3.45, 4.47, 8.43, spring, 15.38]) band(a, b, y, y + 0.06, 0.17, stone);
   }
-  vault(mass, f, mid, spring, RADIUS, RADIUS, 0.12, -1.17, precast, 18);
-  band(l, r, crown, top, 0.12, precast, -SETBACK);
-  const inner = RADIUS - 0.58;
-  for (const [a, b] of [[l, l + 0.58], [r - 0.58, r]]) band(a, b, 0, spring + inner, -1.18, slate, -SETBACK);
-  vault(mass, f, mid, spring, inner, inner, -1.16, -SETBACK, slate, 18);
+  vault(mass, f, mid, spring, RADIUS, RADIUS, 0.12, -1.17, lintel, ARCH_STEPS);
+  band(l, r, crown, top, 0.12, lintel, -SETBACK);
+  // Recess the whole dark stone lining. The outer stone joints
+  // break at the spring and rake towards the centre of the arch.
+  for (const angle of [0.22, 0.62, 0.94, 1.34]) {
+    for (const sign of [-1, 1]) {
+      const joint = r => {
+        const x = mid + sign * r * Math.cos(angle);
+        return f.rect(x - 0.024, x + 0.024, 0.144, 0.1);
+      };
+      const end = Math.min((mid - 0.02) / Math.cos(angle), (top - 1.13 - spring) / Math.sin(angle));
+      mass.loft(joint(RADIUS), joint(end), spring + RADIUS * Math.sin(angle),
+        spring + end * Math.sin(angle), stone);
+    }
+  }
+  const inner = RADIUS - 0.86;
+  for (const [a, b] of [[l, mid - inner], [mid + inner, r]]) {
+    band(a, b, 0, spring + inner, -1.18, slate, -SETBACK);
+    for (let j = 0; j < 9; j++) {
+      const y = 1.22 * j;
+      band(a, b, y, y + 1.19, -1.14, j % 2 ? recess : slate, -1.2);
+    }
+  }
+  vault(mass, f, mid, spring, inner, inner, -1.16, -SETBACK, slate, ARCH_STEPS);
   band(l, r, spring + inner, crown, -1.16, slate, -SETBACK);
   band(0, length, EAVE - 0.42, top, -SETBACK, precast, -7.1);
+  band(0, length, top, top + 0.11, -1.28, patina, -7.26);
   coping(f, top);
   const doors = face(mass, point(l, -SETBACK), point(r, -SETBACK));
-  for (const [a, b, n] of [[0.06, 3.25, 8], [3.25, 4.52, 8], [5.65, 8.63, 4],
-    [8.63, spring, 4], [spring, spring + inner, 4]]) {
-    lights(glass, doors, 0.58, 2 * RADIUS - 0.58, a, b, n, bronze);
+  for (const [a, b] of [[0.06, 3.25], [3.25, 4.52]]) {
+    lights(glass, doors, RADIUS - inner, RADIUS + inner, a, b, 8, bronze);
     doors.band(0, 2 * RADIUS, Math.max(0, a - 0.07), a + 0.07, 0.15, bronze);
   }
-  for (const side of [-1, 1]) {
-    const bar = t => doors.rect(t - 0.054, t + 0.054, 0.16, 0.085);
-    mass.loft(bar(RADIUS), bar(RADIUS + side * inner * 0.707), spring, spring + inner * 0.707, bronze);
-  }
+  fanlight(mass, glass, doors, spring, inner);
   doors.band(0, RADIUS * 2, 0.02, 0.28, 0.14, bronze);
   for (let i = 1; i < 8; i++) {
-    const t = 0.58 + i * inner / 4;
+    const t = RADIUS - inner + i * inner / 4;
     doors.band(t - 0.047, t + 0.047, 0.25, 3.25, 0.14, bronze);
     if (i % 2) for (const x of [t - 0.15, t + 0.15]) doors.band(x - 0.034, x + 0.034, 0.94, 1.8, 0.22, cornice);
   }
@@ -189,15 +237,22 @@ export function southAnchor(mass, bricks, glass, decks, limestone, { ring }) {
     entrance(mass, glass, limestone, f);
   }
   mass.block(shell, { top: EAVE - 0.42, tone: masonry[1], roof: roofs[2], edges: false });
-  roofSheets(decks, shell, EAVE - 0.38, 0, 1.28);
+  // The roof bridges both recesses. Return the high entrance walls
+  // back to the membrane and close the parapet on the garage sides.
+  roofSheets(decks, ring, EAVE - 0.38, 0, 1.08);
+  for (const i of [0, 12]) {
+    const { length, band } = wall(i);
+    band(0, length, EAVE - 0.42, EAVE + 0.94, 0, precast, -0.48);
+    band(0, length, EAVE + 0.94, EAVE + 1.06, 0.06, patina, -0.57);
+  }
   for (const [i, count] of [[1, 3], [5, 1], [6, 1], [7, 4], [11, 3]]) {
     wing(mass, bricks, limestone, wall(i), count);
   }
   for (const i of [6, 7]) corner(mass, wall(i - 1), wall(i));
   for (const i of [2, 4, 8, 10]) {
     const f = wall(i);
-    f.band(0, f.length, 0, EAVE + 1.94, 0.05, precast, -0.26);
-    coping(f, EAVE + 1.94);
+    f.band(0, f.length, 0, PORTAL_TOP, 0.05, precast, -0.26);
+    coping(f, PORTAL_TOP);
   }
   // The membrane runs uninterrupted between two low rows of air
   // handlers. The high side walls meet the adjoining parking deck.

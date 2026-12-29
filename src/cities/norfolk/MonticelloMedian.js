@@ -464,8 +464,8 @@ function anchorCurb() {
   line.push([-73.69, 558.4]);
   taper(-73.69, 558.4, 0.64);
   line.push([-72.56, 613]);
-  const radius = 17.1, sweep = Math.acos(1 - (72.56 - 65.78) / radius);
-  const start = 633.29 - radius * Math.sin(sweep);
+  const radius = 15.8, sweep = Math.acos(1 - (72.56 - 66.94) / radius);
+  const start = 632.84 - radius * Math.sin(sweep);
   for (let i = 0; i <= 10; i++) {
     const a = sweep * i / 10;
     line.push([-72.56 + radius * (1 - Math.cos(a)), start + radius * Math.sin(a)]);
@@ -491,20 +491,59 @@ function anchorWalk(downtown, landings) {
     [-68.27, 626.09], [-64.68, 629.54], [-61.63, 633.83]], 3.45);
 }
 
+// Clipped planting courts follow the stone base on both sides of
+// each entrance. Work from the building line, not the avenue gutter,
+// so the full tiled walk and both door aprons stay clear.
+function anchorGardens({ grass, walks }, mass, shrubs, shadows) {
+  const { ring } = plan.buildings.find(b => b.id === 722606830);
+  for (const [i, start, end] of [[11, 1.5, 11.8], [7, 1.8, 1.5], [5, 1.5, 1.6], [1, 1.8, 1.5]]) {
+    const { point, length } = edgeFrame(ring[i], ring[i + 1]);
+    const last = length - end;
+    const rim = d => [point(start + d, 0.16), point(start + d, 1.36 - d),
+      point(start + 0.74 + 0.4 * d, 2.1 - d), point(last - 0.74 - 0.4 * d, 2.1 - d),
+      point(last - d, 1.36 - d), point(last - d, 0.16)];
+    const outer = rim(0), inner = rim(0.27);
+    const neck = rim(0.025), back = rim(0.245), cap = rim(-0.04), seat = rim(0.31);
+    grass.shape(inner);
+    for (let j = 1; j < outer.length; j++) {
+      const strip = (a, b) => [a[j - 1], a[j], b[j], b[j - 1]];
+      mass.loft(strip(outer, inner), strip(neck, back), 0, 0.47, cornice, { cap: true });
+      mass.loft(strip(cap, seat), strip(outer, inner), 0.47, 0.58, lintel, { cap: true });
+    }
+    walks.ribbon(outer, 0.38, false);
+    shadows.patch(0, STREET, 0, 0, [[outer, 0.46], [rim(-0.28), 0.18], [rim(-0.74), 0]]);
+    const n = Math.floor((last - start - 2) / 1.58);
+    const turn = Math.atan2(ring[i][1] - ring[i + 1][1], ring[i + 1][0] - ring[i][0]);
+    for (let j = 0; j < n; j++) {
+      const [x, z] = point(start + 1 + (last - start - 2) * (j + 0.5) / n, 0.95);
+      const h = 0.72 + 0.21 * Math.cos(j * 1.84);
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(1.12, h, 0.76), x, STREET + 0.5, z, turn);
+    }
+  }
+}
+
 // South of the theatre the walk passes the two anchor entrances.
 // Carry the brick apron around the clipped corner and drop the curb
 // before the diagonal crossing. Leave both cross-street ramps open.
-function southWalks({ brick, downtown, white, landings, borders, trees, grass, walks, bars }, kerbs, roadway, mass, drains) {
+function southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows) {
+  const { brick, downtown, white, landings, borders, trees, grass, walks, bars } = avenues;
+  anchorGardens(avenues, mass, shrubs, shadows);
   const east = anchorCurb();
   const west = [[-89.59, 528.76], [-88.78, 581.2], [-88, 634.2], [-87.66, 637.4]];
-  brick.shape([...east, [-62.4, 636.89], [-47, 632], [-17, 623.96], [2, 616.5],
+  // Continue the inside turn to the diagonal carriageway. Split
+  // the raised edge at both crossings, keeping the end fans flush.
+  const nose = [[-59.73, 635.46], [-58.31, 635.15], [-55.47, 634.36]];
+  const diagonal = [[-48.87, 632.47], [-42.93, 630.87], [-32.52, 627.64],
+    [-21.47, 624.03], [-11.28, 620.62], [-3.18, 617.83]];
+  const lip = [...east, [-65.11, 634.33], [-62.97, 635.36], [-61.48, 635.57], ...nose, ...diagonal];
+  brick.shape([...lip, [2, 616.5],
     [-17.32, 608.2], [-34.78, 616.31], [-49.28, 619.66], [-62.91, 609.1], [-64.24, 517.4]]);
   brick.shape([...west, [-89.6, 642.3], [-110.89, 644.3], [-111.2, 588.53], [-99.6, 588.52],
     [-99.6, 532.4], [-96, 528.76]]);
   // Join the two narrow mapped carriageways under the paved track bed.
-  roadway.shape([...east, [-61.2, 639.35], [-48.6, 636.54], [-43.6, 647.2],
+  roadway.shape([...lip, [-2, 622.5], [-48.6, 636.54], [-43.6, 647.2],
     [-82.9, 650], ...west.slice().reverse(), [-89.71, 517.4]]);
-  for (const [line, side] of [[east, 1], [west, -1]]) {
+  for (const [line, side] of [[east, 1], [nose, 1], [diagonal, 1], [west, -1]]) {
     const stations = line.map(([x, z], i) => {
       const [a, b] = line[Math.max(0, i - 1)], [c, d] = line[Math.min(i + 1, line.length - 1)];
       const length = Math.hypot(c - a, d - b);
@@ -535,6 +574,9 @@ function southWalks({ brick, downtown, white, landings, borders, trees, grass, w
   panels(downtown, [[-90.52, 528.68], [-91.56, 532.44], [-90.85, 581.2],
     [-90.12, 634.12], [-88.49, 641.39]], 2.8);
   panels(downtown, [[-55.84, 631.11], [-30.91, 623.6], [-8.25, 615.8], [10, 609.43]], 3.08);
+  // Bridge the corner paving to the foot of the second crossing.
+  walks.shape([[-63.2, 633.1], [-56.28, 629.54], [-53.21, 630.3],
+    [-51.78, 633.4], [-55.2, 634.12], [-61.37, 635.21]]);
   // The second entrance faces the angled walk beyond the bend.
   const u = Math.cos(-1.901), v = Math.sin(-1.901);
   landings.push({ width: 7.8, length: 9.9, at: (t, d) => [-25.65 - u * t - v * d, 613.36 - v * t + u * d] });
@@ -666,7 +708,7 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   warehouseCourt(roads.find(r => r.id === warehouseDrive), avenues, kerbs, roadway, mass);
   boardingIsland(mass);
   stationLandings(avenues);
-  southWalks(avenues, kerbs, roadway, mass, drains);
+  southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows);
   civicCourt(avenues, shrubs, shadows);
   civicTurn(roads, avenues, kerbs, roadway, mass);
   const { bars } = avenues;
