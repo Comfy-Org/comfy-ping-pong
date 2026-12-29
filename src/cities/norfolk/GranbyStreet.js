@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { walkerDoor, roperDoor } from './landmarks/College.js';
 import { lampDoor, studioEntry, theatreEntry, westEntries } from './landmarks/GranbySouth.js';
+import { savoyEntrance } from './landmarks/GranbySavoy.js';
 import { metroShops } from './landmarks/GranbyFreemason.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
@@ -1754,10 +1755,25 @@ function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossi
 
 // Continue the brick aprons around the Granby blocks to City Hall.
 // The mapped walks cut independent scored runs through the herringbone.
-function savoyWalk({ borders, walks, white, trees, downtown }, mass, kerbs, asphalt) {
+// Project each side of a shop entrance separately onto the scored
+// walk. The outer row of flags follows the footway even at a skew.
+function shopLanding(landings, sill, width, files, a, b, halfWalk) {
+  const walk = edgeFrame(a, b);
+  const [px, pz] = walk.point(0, -halfWalk);
+  const nx = walk.nx, nz = (a[0] - b[0]) / walk.length;
+  const distance = (x, z) => (px - x) * nx + (pz - z) * nz;
+  const length = distance(...sill(0));
+  landings.push({ width, length, files, at(t, d) {
+    const [x, z] = sill(d);
+    const shift = distance(x, z) * t / length;
+    return [x + nx * shift, z + nz * shift];
+  } });
+}
+
+function savoyWalk({ borders, walks, white, trees, downtown, landings }, mass, kerbs, asphalt, buildings, shadows, street) {
   const start = [-167.85, 677.6], end = [-168.65, 728.5];
   const { point, length } = edgeFrame(start, end);
-  for (const side of [-1, 1]) white.ribbon([point(0, side * 3.42), point(length, side * 3.42)], 0.12, false);
+  white.ribbon([point(0, -3.42), point(length, -3.42)], 0.12, false);
   banks(mass, borders, [start, end], 7.5, [-1]);
 
   // Fit the flags between the two shop lines and the tree grates.
@@ -1768,28 +1784,44 @@ function savoyWalk({ borders, walks, white, trees, downtown }, mass, kerbs, asph
   walks.ribbon(line, 2.24, false);
   panels(flags, line, 2.24);
   for (const run of flags) downtown.push({ ...run, promenade: true });
+  for (const [id, i] of [[613609605, 1], [613609606, 2]]) {
+    const { width, sill } = savoyEntrance(buildings.find(b => b.id === id));
+    shopLanding(landings, sill, width, 4, line[i], line[i + 1], 1.12);
+    const [x, z] = sill(0), [u, v] = sill(-1);
+    shadows.pad(x, street, z, width, 0.48, Math.atan2(z - v, u - x), 0.72, 0.46);
+  }
   const turn = Math.atan2(start[1] - end[1], end[0] - start[0]);
   for (const t of [2.82, 8.86]) {
     trees.push({ id: -1000 - trees.length, at: point(t, -4.84), granby: { turn }, clearance: 3.68, size: 0.81 });
   }
 
-  // The opposite apron widens towards Plume. Ease a parking lane
-  // into this extra width and return to the crossing at full pitch.
-  const shoulder = (t, sign) => Array.from({ length: 9 }, (_, i) => {
-    const u = i / 8;
-    return point(t + sign * u * 5.1, 3.75 + 2.06 * u * u * (3 - 2 * u));
+  // Two tangent arcs turn the gutter into the parking recess at
+  // each end. Use the same stations for the asphalt and curb stones.
+  const lane = 3.75, depth = 2.24, run = 4.8;
+  const radius = (run * run + depth * depth) / (4 * depth);
+  const angle = 2 * Math.atan2(depth, run);
+  const shoulder = (t, sign) => Array.from({ length: 13 }, (_, i) => {
+    const a = angle * Math.min(i, 12 - i) / 6;
+    const u = radius * Math.sin(a), v = radius * (1 - Math.cos(a));
+    return point(t + sign * (i <= 6 ? u : run - u), lane + (i <= 6 ? v : depth - v));
   });
-  const edge = [point(0, 3.75), ...shoulder(6.4, 1), ...shoulder(42.2, -1).reverse(), point(length, 3.75)];
+  const first = 11.5, pitch = 6.4, last = first + 4 * pitch;
+  const edge = [point(0, lane), ...shoulder(first - run, 1), ...shoulder(last + run, -1).reverse(), point(length, lane)];
   asphalt.shape([point(0, 3), ...edge, point(length, 3)]);
   kerbs.ribbon(edge, 0.62, false);
   banks(mass, borders, edge, 0, [1]);
+  for (const [a, b] of [[0, first - run], [last + run, length]]) {
+    white.ribbon([point(a, 3.42), point(b, 3.42)], 0.12, false);
+  }
   for (let j = 0; j <= 4; j++) {
-    const t = 11.5 + 6.4 * j;
-    white.ribbon([point(t, 3.86), point(t, 5.51)], 0.105, false);
+    const t = first + pitch * j;
+    white.ribbon([point(t, lane), point(t, lane + depth - 0.28)], 0.105, false);
+    white.ribbon([point(t - (j ? 0.74 : 0), lane), point(t + (j < 4 ? 0.74 : 0), lane)], 0.105, false);
   }
 }
 
-function cityHallWalk(paths, avenues, mass, kerbs, asphalt, tower, shadows, street) {
+function cityHallWalk(paths, avenues, mass, kerbs, asphalt, buildings, shadows, street) {
+  const tower = buildings.find(b => b.id === 407401854).ring;
   const { promenade, walks, downtown, borders, landings, crossingBed } = avenues;
   promenade.shape([[-244, 684], [-169, 671], [-73, 656], [-34, 651],
     [-31, 669], [-65, 675], [-62, 721], [-39, 719], [-37, 732], [-245, 749]]);
@@ -1804,19 +1836,9 @@ function cityHallWalk(paths, avenues, mass, kerbs, asphalt, tower, shadows, stre
   // line, which diverges slightly from the base of the tower.
   const { point, length } = edgeFrame(tower[2], tower[3]);
   const [a, b] = paths.find(p => p.id === 613609597).pts.slice(-3);
-  const walk = edgeFrame(a, b);
   const width = length / 3;
   const [x, z] = point(length / 2);
-  const [px, pz] = walk.point(0, -1.2);
-  const nx = (b[1] - a[1]) / walk.length, nz = (a[0] - b[0]) / walk.length;
-  const distance = (u, v) => (px - u) * nx + (pz - v) * nz;
-  const run = distance(x, z);
-  const at = (t, d) => {
-    const [u, v] = point(length / 2 - d);
-    const shift = distance(u, v) * t / run;
-    return [u + shift * nx, v + shift * nz];
-  };
-  landings.push({ width, length: run, files: 9, at });
+  shopLanding(landings, d => point(length / 2 - d), width, 9, a, b, 1.2);
   shadows.pad(x, street, z, width + 1.04, 0.34, Math.atan2(tower[2][1] - tower[3][1],
     tower[3][0] - tower[2][0]), 0.86, 0.5);
 
@@ -1834,7 +1856,7 @@ function cityHallWalk(paths, avenues, mass, kerbs, asphalt, tower, shadows, stre
   const turn = [[-157.24, 656.13], [-155.91, 655.39], [-153, 654.86]];
   banks(mass, borders, turn, 0, [1]);
   kerbs.ribbon(turn, 0.58, false);
-  savoyWalk(avenues, mass, kerbs, asphalt);
+  savoyWalk(avenues, mass, kerbs, asphalt, buildings, shadows, street);
 
   // Drop both banks before the mid-block crossing and leave the
   // diagonal approaches to the Plume ladders flush.
@@ -2181,8 +2203,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
     [-125.7, 405.23], [-157, 405.3], [-157, 429.87], [-164.4, 429.87]]);
   avenues.promenade = promenade;
   mainWalk(roads, avenues, kerbs, asphalt, mass);
-  cityHallWalk(paths, avenues, mass, kerbs, asphalt, buildings.find(b => b.id === 407401854).ring,
-    garden.shadows, garden.street);
+  cityHallWalk(paths, avenues, mass, kerbs, asphalt, buildings, garden.shadows, garden.street);
   plumeCorners(avenues, kerbs, mass, roads.find(r => r.id === 20608235), paths.find(p => p.id === 613609596),
     buildings.find(b => b.id === 613609601).ring, garden.shadows, garden.street, garden.tables);
   civicWalk(avenues, kerbs, asphalt, mass, garden, buildings);
