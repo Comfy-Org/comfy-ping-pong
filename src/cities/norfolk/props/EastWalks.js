@@ -1,7 +1,7 @@
 import { curbReturn, driveSill, eastCorners, eastGutter, eastLadders, serviceApron, sillStones } from './EastCorners.js';
 import { apartmentWalk, chapelWalk, marinerWalk, postalWalk, woodShopWalk } from './EastEntries.js';
 import { churchFront, gutterPans, postalVerge, woodCorners, woodFront } from './ChurchVerges.js';
-import { olneyCorners } from './LincolnCorners.js';
+import { olneyCorners, tulipDrive } from './LincolnCorners.js';
 import { eastPlanting } from './EastPlanting.js';
 import { banks, panels } from './WalkRuns.js';
 import { buteApproaches } from '../landmarks/ButeCourts.js';
@@ -234,7 +234,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   const [tulipBefore] = curb(1055331188, [[455.36, -210.25], bend[4], [455.77, -235.25]], [-1]);
   drive(1055331188, bend.slice(0, 6));
   drive(20600934, road(20600934).slice(-2));
-  serviceApron(avenues, roads.get(1418193021), tulipStart, tulipEnd, road(1418193021)[1]);
+  tulipDrive(avenues, mass, shrubs, shadows, roads.get(1418193021), tulipStart, tulipEnd);
   driveSill(avenues, mass, tulipStart, tulipEnd, tulipBefore.start, tulipAfter.end);
 
   // The divided carriageways on Church have different bends and

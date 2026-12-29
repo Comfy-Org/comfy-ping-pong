@@ -1,5 +1,69 @@
+import { IcosahedronGeometry } from 'three';
 import { edgeFrame } from '../landmarks/Frontage.js';
-import { curbReturn } from './EastCorners.js';
+import { STREET } from '../landmarks/Podium.js';
+import { gutterPans } from './ChurchVerges.js';
+import { curbReturn, serviceApron } from './EastCorners.js';
+import { banks } from './WalkRuns.js';
+
+// The drive off Lincoln bends immediately behind the scored footway.
+// Keep the walk level and carry the outside curb round the same centre
+// as the asphalt, from the diagonal mouth to the long apartment wing.
+export function tulipDrive(avenues, mass, shrubs, shadows, drive, start, end) {
+  const { grass, brick, borders, crossingBed } = avenues;
+  const [a, b, c] = drive.pts;
+  const lane = edgeFrame(b, c), mouth = edgeFrame(a, b);
+  const at = lane.point, half = drive.width / 2;
+  serviceApron(avenues, drive, start, end, b);
+  const angle = Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.atan2(c[1] - b[1], c[0] - b[0]);
+  const arc = Array.from({ length: 9 }, (_, i) => {
+    const theta = angle * (1 - i / 8);
+    return at(half * Math.sin(theta), half * Math.cos(theta));
+  });
+  const turn = [at(-5.64, -3.59), at(-5.02, -3.34), at(-4.47, -2.89),
+    mouth.point(mouth.length - 3.48, half), ...arc];
+  // Ease both edges out onto the paved court. End the gutter pours
+  // at the tangents so they don't cut across the rounded stonework.
+  const tail = side => Array.from({ length: 6 }, (_, i) => {
+    const theta = i * Math.PI / 10;
+    return at(30 + 1.35 * Math.sin(theta), side * (half + 1.35 * (1 - Math.cos(theta))));
+  });
+  const outside = [...turn, ...tail(1)];
+  banks(mass, borders, outside, 0, [1]);
+  gutterPans(mass, [b, at(30, 0)], 1, drive.width, []);
+  crossingBed.shape([...turn, b, at(-1.06, -3.59)]);
+
+  // Round the lawn into the corner behind the sidewalk. The narrow
+  // opposite verge widens as Lincoln curves away from the service lane.
+  grass.shape([...outside, at(31.35, 6.21), at(30.6, 6.96), at(-19.8, 6.96), at(-20.58, 6.18),
+    at(-20.58, -3.84), at(-19.93, -4.49), at(-16.22, -5.37), at(-6.34, -3.69)]);
+  const inside = [at(2.39, -3.57), at(2.68, -3.28), at(3.08, -3.08),
+    at(3.52, -half), ...tail(-1)];
+  banks(mass, borders, inside, 0, [-1]);
+  gutterPans(mass, [at(3.52, 0), at(30, 0)], -1, drive.width, []);
+  crossingBed.shape([...inside.slice(0, 4), at(3.52, 0), b, at(0, -3.57)]);
+  grass.shape([...inside, at(31.35, -6.15), at(30.7, -6.8), at(22.05, -5.38),
+    at(12.05, -4.02), at(2.65, -3.78)]);
+  brick.shape([at(-21.68, -6.85), at(-6, -4.09), at(2.26, -4.09),
+    at(12, -4.35), at(32, -7.32), at(32, 7.72), at(-21.68, 7.72)]);
+
+  // Low planting follows the two wider shoulders, outside the
+  // sight line from the drive and the pedestrian strip at its mouth.
+  for (const [from, to, count] of [
+    [[-17.9, -3.83], [-9.1, -2.43], 11],
+    [[-5.6, 1.12], [-3.92, 3.56], 5],
+    [[-2.36, 4.65], [4.76, 4.65], 9],
+    [[13.3, 4.65], [21.63, 4.65], 10],
+    [[21.5, -4.14], [28.5, -4.67], 9],
+  ]) {
+    const row = edgeFrame(at(...from), at(...to));
+    for (let i = 0; i < count; i++) {
+      const [x, z] = row.point(row.length * i / (count - 1), 0.12 * Math.sin(2.1 * i));
+      const h = 0.36 + 0.084 * Math.sin(x + z);
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.55, h, 0.5), x, STREET + h * 0.63, z, i);
+      shadows.disc(x, STREET, z, 0.39, 0.81, 0.62);
+    }
+  }
+}
 
 // Lincoln crosses Olney obliquely. Cut the ends of each ladder
 // parallel to the gutters, with the skew taken up by the bars.
