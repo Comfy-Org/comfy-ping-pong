@@ -104,6 +104,10 @@ const shopGroups = [
   [9, 10, lobbyBay, FRONTAGE.tires, 4.22, 'entry'], [10, 13, 11, slate, 3.58], [13, stores, 14, bronze, 3.94],
 ];
 
+// Share the recesses between the glass and the shade on the paving.
+const displayInset = feature => feature === 'screen' ? 0.77 : 0.36;
+const doorInset = feature => feature === 'entry' ? reveal : feature === 'screen' ? displayInset(feature) + 0.72 : shopDoor;
+
 // One pitch per display bay. Draw the doorway a little farther out
 // than its neighbours. The louvred bay and main entry keep their
 // suspended metal roofs, clear of the adjacent stone piers.
@@ -131,12 +135,40 @@ export function stationEntries(ring) {
   const pitch = (length - corner) / stores;
   const turn = Math.atan2(ring[15][1] - ring[16][1], ring[16][0] - ring[15][0]);
   return shopGroups.map(group => {
-    const door = group[2];
-    const shades = stationShades(group, pitch).map(({ l, r, reach }) => ({
-      at: point(corner + (l + r) / 2, reach * 0.37), width: r - l - 0.7, depth: reach * 0.86, turn,
-    }));
+    const door = group[2], feature = group[5];
+    const shades = stationShades(group, pitch).map(({ l, r, reach, entrance }) => {
+      // The strongest shade sits at the glass. Soften the two corners
+      // out over the brick and carry the back edge into the door recess.
+      const back = feature || entrance ? doorInset(feature) : displayInset(feature);
+      const outline = (inset, front, rear, cut) => {
+        const x = (r - l) / 2 - inset;
+        return [[-x, -front + cut], [cut - x, -front], [x - cut, -front],
+          [x, cut - front], [x, rear], [-x, rear]];
+      };
+      return { at: point(corner + (l + r) / 2), turn, contours: [
+        [outline(0.48, 0.22, back * 0.64, 0.12), 0.45],
+        [outline(0.19, reach * 0.77, back, 0.26), 0.23],
+        [outline(-0.04, reach, back + 0.18, 0.38), 0.13],
+        [outline(-0.49, reach + 0.64, back + 0.44, 0.6), 0],
+      ] };
+    });
     return { at: point(corner + (door + 0.5) * pitch, -reveal), width: door === lobbyBay ? 3.62 : 2.44, shades };
   });
+}
+
+// Cut each scallop between adjacent seams. The pale binding follows
+// the same profile just inside the fabric, visible below the fold.
+function valance(mass, rect, a, b, reach, low, tone) {
+  const x = (a + b) / 2, half = (b - a) / 2;
+  for (const binding of [false, true]) {
+    const inset = binding ? 0.012 : 0;
+    const section = k => rect(x - half * k, x + half * k, reach - inset, reach - 0.066 + inset);
+    const y = low - (binding ? 0.182 : 0.15);
+    const color = binding ? precast : tone;
+    mass.loft(section(0.28), section(0.67), y - 0.12, y - 0.096, color, { soffit: true });
+    mass.loft(section(0.67), section(0.89), y - 0.096, y - 0.056, color);
+    mass.loft(section(0.89), section(1), y - 0.056, y, color);
+  }
 }
 
 function canvasAwning(mass, { band, rect }, { l, r, reach, low, high, tone, entrance }) {
@@ -155,8 +187,10 @@ function canvasAwning(mass, { band, rect }, { l, r, reach, low, high, tone, entr
   // header rail, above the transoms, including over the door recess.
   const thread = tone === FRONTAGE.awnings[1] ? patina : slate;
   const panels = Math.round((r - l) / 1.15);
+  const seam = j => l + 0.07 + (r - l - 0.14) * j / panels;
   for (let j = 0; j <= panels; j++) {
-    const x = l + 0.07 + (r - l - 0.14) * j / panels;
+    const x = seam(j);
+    if (j) valance(mass, rect, j === 1 ? l : seam(j - 1), j === panels ? r : x, reach, low, tone);
     slope(x - 0.015, x + 0.015, 0.032, 0.042, thread);
     if (j % 2 === 0 || j === panels) {
       slope(x - 0.029, x + 0.029, -0.047, 0.105, slate);
@@ -165,13 +199,15 @@ function canvasAwning(mass, { band, rect }, { l, r, reach, low, high, tone, entr
       band(x - 0.052, x + 0.052, high - 0.3, high, 0.17, slate);
     }
   }
-  band(l, r, low - 0.21, low, reach, tone, reach - 0.066);
-  band(l, r, low - 0.22, low - 0.185, reach + 0.009, precast, reach - 0.075);
+  // Close the little notches between scallops with the same binding.
+  const tape = rect(l, r, reach - 0.012, reach - 0.054);
+  mass.loft(tape, tape, low - 0.182, low - 0.15, precast);
+  band(l, r, low - 0.15, low, reach, tone, reach - 0.066);
   band(l, r, low - 0.07, low, reach - 0.066, slate, reach - 0.16);
   // Binding follows both outside edges of each deeper door hood.
   if (entrance) for (const x of [l + 0.21, r - 0.21]) {
     slope(x - 0.032, x + 0.032, 0.024, 0.036, precast);
-    band(x - 0.032, x + 0.032, low - 0.194, low, reach + 0.024, precast, reach - 0.01);
+    band(x - 0.032, x + 0.032, low - 0.25, low, reach + 0.024, precast, reach - 0.01);
   }
 }
 
@@ -220,11 +256,11 @@ function avenueShops(mass, glass, f, groups = shopGroups, limestone) {
     }
     // Recess the continuous window wall. Fold the sidelights back
     // to a pair of narrower doors under a separate deep canopy.
-    const inset = screen ? -0.77 : -0.36;
+    const inset = -displayInset(feature);
     const mid = (door + 0.5) * pitch;
     const half = entry ? 1.67 : 1.13;
     const left = mid - half, right = mid + half;
-    const depth = entry ? -reveal : screen ? inset - 0.72 : -shopDoor;
+    const depth = -doorInset(feature);
     const frame = (l, r, front) => {
       band(l, r, 0, head, front, dark, -reveal - 0.045);
       band(l, r, head, soffit, 0.03, precast, front);
