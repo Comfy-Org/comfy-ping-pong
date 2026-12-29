@@ -66,6 +66,14 @@ function blindPanel(mass, { point, rect, panel }, a, b) {
   mass.loft(section(.045), section(.19), top - .036, top, shadow);
 }
 
+// The same five courses turn the two corners below each pediment.
+// Each projection is measured from the shaft face on that elevation.
+const capital = [
+  [7.98, 8.04, 0.03, cornice], [8.04, 8.12, 0.06, lintel],
+  [8.12, 8.22, 0.03, stucco], [8.22, 8.3, 0.1, lintel],
+  [8.3, 8.36, 0.12, stucco],
+];
+
 function sideWall(mass, f, glass) {
   const { band, panel, length, rect } = f;
   const pitch = (length - 2 * pier) / 8;
@@ -74,16 +82,18 @@ function sideWall(mass, f, glass) {
     // The pilasters finish flush with the architrave. Ease the two
     // leading arrises and shade the returns beside the recessed bays.
     const l = p - pier, r = p + pier;
-    const shaft = [f.point(l, .335), f.point(l + .025, .36), f.point(r - .025, .36),
-      f.point(r, .335), f.point(r, 0), f.point(l, 0)];
+    // At the ends the portico return carries the bevel and the cap.
+    const shaft = [
+      ...(i ? [f.point(l, .335), f.point(l + .025, .36)] : [f.point(l, .36)]),
+      ...(i < 8 ? [f.point(r - .025, .36), f.point(r, .335)] : [f.point(r, .36)]),
+      f.point(r, 0), f.point(l, 0),
+    ];
     mass.block(shaft, { base: floor, top: 7.98, tone: stucco, edges: false });
     if (i) mass.panel(f.point(l, .19), f.point(l, .335), floor, 7.98, field, .004, shadow);
     if (i < 8) mass.panel(f.point(r, .335), f.point(r, .19), floor, 7.98, field, .004, shadow);
-    for (const [y, h, w, d, tone] of [
-      [7.98, 8.04, 0.57, 0.39, cornice], [8.04, 8.12, 0.6, 0.42, lintel],
-      [8.12, 8.22, 0.57, 0.39, stucco], [8.22, 8.3, 0.64, 0.46, lintel],
-      [8.3, 8.36, 0.66, 0.48, stucco],
-    ]) band(p - w, p + w, y, h, d, tone);
+    for (const [y, h, over, tone] of capital) {
+      band(Math.max(0, l - over), Math.min(length, r + over), y, h, 0.36 + over, tone);
+    }
     if (i === 8) break;
     const u = p + pitch / 2;
     // One continuous reveal, with two short spandrels defining the
@@ -167,15 +177,49 @@ function doorHardware(mass, f, c, side, stile, shutter) {
   }
 }
 
+// The pilasters behind each portico line up with the free-standing
+// columns. Sink the wall between them to keep the folded leaves on
+// their original plane. The outer pair wraps the garden elevation.
+function porticoWall(mass, { point, length, band, panel }, opening) {
+  const c = length / 2, inset = -0.09;
+  const backing = (l, r, base) => {
+    band(l, r, base, 8.36, inset, field, -doorInset);
+    panel(l, r, 7.84, 8.36, field, inset + 0.003, shadow);
+  };
+  backing(0, c - opening, floor);
+  backing(c - opening, c + opening, 7.03);
+  backing(c + opening, length, floor);
+
+  for (const side of [-1, 1]) {
+    const at = x => c + side * x;
+    const course = (a, b) => side < 0 ? [at(b), at(a)] : [at(a), at(b)];
+    // Close the recess against the end of the garden wall. The
+    // projecting corner then meets both faces on the same plane.
+    band(...course(2.5 * columnPitch - pier, c), floor, 8.36, 0, stucco, inset);
+    for (const [i, depth] of [0, 0.05, 0.18].entries()) {
+      const axis = (i + 0.5) * columnPitch;
+      const a = i === 0 ? opening : axis - pier;
+      const b = i === 2 ? c + 0.36 : axis + pier;
+      const [l, r] = course(a, b);
+      const back = i === 2 ? 0 : inset;
+      const bevel = 0.018;
+      const shaft = [point(l, depth - bevel), point(l + bevel, depth),
+        point(r - bevel, depth), point(r, depth - bevel), point(r, back), point(l, back)];
+      mass.block(shaft, { base: floor, top: 7.98, tone: stucco, edges: false });
+      for (const [y, h, over, tone] of capital) {
+        band(l - over, r + over, y, h, depth + over, tone, back);
+      }
+    }
+  }
+}
+
 function entrance(mass, f) {
   const { length, band, point } = f;
   const c = length / 2;
   // The return leaves fold against the stucco. Only the central pair
   // and the panels above them sit back in the full-height opening.
   const back = -doorInset;
-  band(0, c - 1.23, floor, 8.36, 0, field, back);
-  band(c + 1.23, length, floor, 8.36, 0, field, back);
-  band(c - 1.23, c + 1.23, 7.03, 8.36, 0, field, back);
+  porticoWall(mass, f, 1.23);
   band(c - 1.23, c + 1.23, floor, 7.03, back + 0.012, bronze, back);
   band(c - 1.23, c + 1.23, 6.97, 7.03, -0.016, red, back);
   band(c - 1.23, c + 1.23, 4.18, 4.28, -0.028, red, back);
