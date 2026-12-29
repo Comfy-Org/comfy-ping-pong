@@ -1,6 +1,7 @@
 import { brookeBays, rockefeller } from './Rockefeller.js';
 import { boushCourt } from './BoushCourt.js';
 import { annexRoof, civicShell, hotelRoof } from './CityHallDetails.js';
+import { visitorShell } from './VisitorEntry.js';
 import { collegeShops } from './CollegeShops.js';
 import { FRONTAGE } from '../materials.js';
 import { bellTower, churchRoof, churchyard } from './SaintPaulsChurch.js';
@@ -115,12 +116,14 @@ export function northEdge(mass, bricks, decks, b, glass) {
   const masonryWall = [red, clay, brown, buff, ...brick].includes(tone);
 
   if (id === 407402144) civicShell(mass, bricks, ring, eaves, tone);
+  else if (id === 407402097) visitorShell(mass, glass, ring, eaves, tone);
   else if (id === 408624581) paintedShell(mass, bricks, ring, eaves, tone);
   else if (id === 408624582) stoneShell(mass, bricks, ring, eaves, brown);
   else mass.block(ring, { top: eaves, tone, roof: roofs[1] });
   ring.forEach((a, i) => {
     const next = ring[(i + 1) % ring.length];
     if (Math.hypot(next[0] - a[0], next[1] - a[1]) < 0.1) return;
+    if (id === 407402097 && i === 13) return; // Recessed visitor centre entrance.
     if (id === 407402144 && i === 2) return; // Recessed frontage in civicShell.
     if (id === 408624581 && i === 2) return; // Arched openings in paintedShell.
     if (id === 408624582 && i === 3) return; // Recesses in stoneShell.

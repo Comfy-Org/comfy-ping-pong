@@ -1,5 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
 import { around, brickFace, face, lights } from './StreetFront.js';
+import { visitorHalf, visitorPost } from './VisitorEntry.js';
 import { doors } from './NorthTrim.js';
 
 // The short City Hall frontage has one entrance bay. Use the same
@@ -84,9 +85,6 @@ export function entranceLights(mass, glass, f, x, pitch) {
     band(u - 0.091, u + 0.091, 3.216, 3.224, 0.712, t.shop, 0.53);
   }
 }
-
-// Half the spacing of the posts carrying the two deep canopy ribs.
-const visitorPost = 2.408;
 
 // The visitor centre photographs show an uninterrupted metal roof
 // above a glazed clerestory. The long ridge behind it is a separate
@@ -197,12 +195,12 @@ function forecourtWings(glass, f, left, right, w, top) {
   }
 }
 
-// Preserve the model's level approach. Pale metal surrounds divide the
-// entrance from the tall display lights, which carry no text or imagery.
+// The upper portal bridges the recessed stairs. The display cases
+// either side of the entrance stay on the original building line.
 export function visitorFront(glass, f, front, top) {
   const { length: w, band, panel } = f, x = w / 2;
-  const left = x - 3.21, right = x + 3.21;
-  panel(0, w, 0.04, top, t.paint[0], 0.029);
+  const left = x - visitorHalf, right = x + visitorHalf;
+  panel(0, w, front ? 4.89 : 0.04, top, t.paint[0], 0.029);
   band(0, w, 4.89, 5.08, front ? 1.57 : 0.291, t.lintel);
   band(0, w, 5.08, 5.18, front ? 1.61 : 0.322, t.silver);
   if (!front) {
@@ -240,41 +238,18 @@ export function visitorFront(glass, f, front, top) {
   }
   clerestoryPortal(f, x, top);
   for (const s of [-1, 1]) {
-    const post = x + s * visitorPost, side = x + s * 2.147;
+    const post = x + s * visitorPost;
     band(post - 0.108, post + 0.108, 5.18, top - 0.19, 0.751, t.paint[0], 0.534);
     band(post - 0.151, post + 0.151, 5.18, 5.302, 0.801, t.silver, 0.467);
     for (const y of [5.64, top - 0.73]) {
       band(post - 0.049, post + 0.049, y, y + 0.075, 0.572, t.silver, 0.107);
     }
-    lights(glass, f, side - 1.046, side + 1.046, 0.19, 4.85, 2, t.silver, 2);
-    band(side - 1.046, side + 1.046, 0.06, 0.22, 0.176, t.silver);
-    band(post - 0.105, post + 0.105, 0.04, 4.92, 0.262, t.lintel);
-    const jamb = x + s * 1.16;
-    band(jamb - 0.079, jamb + 0.079, 0.05, 4.89, 0.219, t.paint[0]);
-    band(post - 0.136, post + 0.136, 0.04, 0.19, 0.294, t.silver);
-    const leaf = x + s * 0.55;
-    band(leaf - 0.494, leaf + 0.494, 0.962, 1.046, 0.134, t.silver);
-    band(leaf - 0.494, leaf + 0.494, 0.263, 0.357, 0.152, t.silver);
-    band(side - 1.046, side + 1.046, 2.62, 2.702, 0.158, t.silver);
     for (const d of [0.81, 2.19]) {
       const u = x + s * d;
       band(u - 0.101, u + 0.101, 4.807, 4.879, 1.14, t.slate, 0.929);
       band(u - 0.077, u + 0.077, 4.798, 4.81, 1.112, t.shop, 0.957);
     }
   }
-  lights(glass, f, x - 1.1, x + 1.1, 0.05, 4.85, 2, t.silver);
-  doors(f, x, 1.1, t.silver, 2.62);
-  band(x - 1.161, x + 1.161, 2.69, 2.84, 0.212, t.lintel);
-  band(x - 1.164, x + 1.164, 3.98, 4.84, 0.212, t.paint[0]);
-  band(x - 1.1, x + 1.1, 3.91, 3.98, 0.19, t.silver);
-  // Box out the transom below the portal. The two slim end lights
-  // flank the paired doors without narrowing the level landing.
-  band(x - 1.24, x + 1.24, 3.84, 4.008, 0.296, t.lintel, 0.069);
-  for (const sign of [-1, 1]) {
-    const u = x + sign * 0.827;
-    band(u - 0.026, u + 0.026, 2.84, 3.84, 0.181, t.lintel, 0.071);
-  }
-  for (const y of [3.15, 4.22]) band(left, right, y, y + 0.074, 0.142, t.silver);
 }
 
 // Keep the hotel plant back from the street parapet, on the short

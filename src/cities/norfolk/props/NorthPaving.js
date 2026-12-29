@@ -1,3 +1,4 @@
+import { visitorHalf, visitorToe } from '../landmarks/VisitorEntry.js';
 import { hotelAxis } from '../landmarks/CityHallHotel.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { circle } from '../landmarks/MemorialDome.js';
@@ -142,13 +143,17 @@ export function deckLanding(mass, trim, ring, walk) {
   }
 }
 
-// Carry the visitor centre posts down to the same joints as the
-// paired doors. Stop on the building side of the through walk.
+// Cut the apron between the angled sidewalk edge and the first riser.
+// Keep a full-width level strip along the foot of the stair.
 export function visitorLanding(trim, ring, walk) {
   const wall = edgeFrame(ring[13], ring[0]);
-  const door = wall.point(wall.length / 2, 0.08);
-  const { point, length } = edgeFrame(walkEdge(door, walk, -1), door);
-  trim.landing({ at: point, length, width: 4.816, files: 4 });
+  const toe = d => wall.point(wall.length / 2 + d, visitorToe);
+  const length = edgeFrame(walkEdge(toe(0), walk, -1), toe(0)).length;
+  const at = (t, d) => {
+    const end = toe(d);
+    return walkEdge(end, walk, -1).map((v, i) => v + (end[i] - v) * t / length);
+  };
+  trim.landing({ at, length, width: 2 * visitorHalf, files: 6 });
 }
 
 // The flags narrow just past the doors. Fan the landing back from
