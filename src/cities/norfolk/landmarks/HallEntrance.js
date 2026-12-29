@@ -75,13 +75,67 @@ export function hallWindowSill(stones, x, base, z, turn, pane, sill, recess) {
   }
 }
 
+// The two leaves meet at a recessed seal. Keep the aluminium edges
+// just inside the pull sockets and the pivots on the jamb side.
+function arcadeDoors({ frames, bands, mullions }, place, jamb, back, head) {
+  const rail = (batch, u, y, d, w, h, depth) =>
+    place(batch, new THREE.BoxGeometry(w, h, depth).translate(u, y + h / 2, d - back));
+  const edge = jamb - 0.07;
+  rail(frames, 0, 0.024, -0.03, 0.032, head - 0.024, 0.085);
+  for (const side of [-1, 1]) {
+    const stile = side * 0.032, pivot = side * edge;
+    rail(frames, stile, 0.024, 0, 0.051, head - 0.026, 0.194);
+    rail(bands, stile, 0.038, 0.099, 0.033, head - 0.062, 0.01);
+    rail(mullions, side * 0.012, 0.038, 0.105, 0.009, head - 0.062, 0.014);
+    const mid = side * (edge + 0.058) / 2, width = edge - 0.058;
+    rail(frames, mid, head - 0.086, 0, width, 0.078, 0.154);
+    rail(bands, mid, head - 0.07, 0.081, width - 0.02, 0.05, 0.014);
+    rail(mullions, mid, head - 0.084, 0.082, width, 0.012, 0.022);
+    // Channel around the foot plate, clear of the saddle ribs.
+    for (const y of [0.087, 0.318]) {
+      rail(mullions, mid, y, 0.104, width - 0.02, 0.014, 0.012);
+    }
+    rail(frames, mid, 0.023, 0.054, width, 0.034, 0.076);
+    for (const y of [0.206, head - 0.05]) {
+      rail(frames, pivot - side * 0.063, y - 0.04, 0.099, 0.152, 0.08, 0.055);
+      rail(bands, pivot + side * 0.033, y + 0.04, 0.105, 0.09, 0.065, 0.04);
+      place(mullions, new THREE.CylinderGeometry(0.024, 0.024, 0.15, 12)
+        .translate(pivot, y + 0.024, 0.124 - back));
+      place(frames, new THREE.CylinderGeometry(0.026, 0.026, 0.009, 12)
+        .translate(pivot, y + 0.04, 0.124 - back));
+    }
+  }
+}
+
+// Twin flush walk-off grilles follow the centre joint under the
+// doors. Keep the outside rim inside the splayed glass returns.
+function entranceGrille({ frames, bands, mullions }, place, jamb, back) {
+  const half = jamb - 0.096, start = 0.3, end = back - 0.11;
+  const depth = end - start, mid = (start + end) / 2 - back;
+  const bed = (batch, w, d, h) =>
+    place(batch, new THREE.BoxGeometry(w, h + 0.004, d).translate(0, (h - 0.004) / 2, mid));
+  bed(mullions, half * 2, depth, 0.004);
+  bed(frames, half * 2 - 0.044, depth - 0.044, 0.006);
+  const count = 22, pitch = (depth - 0.068) / count;
+  // Only the upper faces of the strips show above the dark bed.
+  const rib = new THREE.PlaneGeometry(half * 2 - 0.068, pitch - 0.014).rotateX(-Math.PI / 2);
+  for (let i = 0; i < count; i++) {
+    const d = start + 0.034 + pitch * (i + 0.5) - back;
+    place(bands, rib.clone().translate(0, 0.008, d));
+  }
+  place(mullions, new THREE.BoxGeometry(0.014, 0.005, depth - 0.044).translate(0, 0.007, mid));
+}
+
 // The doors sit at the narrow end of a pocket in the curtain wall.
 // Cut the soffit and the sill to the same pair of glass lines. Local
 // depth runs from the door towards the arcade. All three finishes
 // join the existing facade batches.
-export function hallEntrance({ frames, bands, mullions, light }, x, base, z, turn,
-  { jamb, mouth, back, underside, lift }) {
+export function hallEntrance(facade, x, base, z, turn, { jamb, mouth, back, underside, lift, head }) {
+  const { frames, bands, mullions, light } = facade;
   const place = (batch, g) => batch.add(g, x, base, z, turn);
+  arcadeDoors(facade, place, jamb, back, head);
+  entranceGrille(facade, place, jamb, back);
+
   const half = t => jamb + (mouth - jamb) * t / back;
   const ceiling = t => underside + lift * (1 - t / back);
   const plate = (batch, start, end, bottom, thickness, left, right) => {

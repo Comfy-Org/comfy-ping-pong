@@ -134,7 +134,7 @@ export class Facade {
       // The lintel spans the fixed sidelights. Behind it the ceiling
       // follows the splayed glass and rises towards the fanlight.
       const underside = soffit - 0.18, lift = 0.13;
-      hallEntrance(this, x + mid * c, base, z - mid * s, turn, { jamb, mouth, back, underside, lift });
+      hallEntrance(this, x + mid * c, base, z - mid * s, turn, { jamb, mouth, back, underside, lift, head });
       box(this.frames, mid, underside, 0.1, bay, 0.26, 0.48);
       box(this.frames, mid, underside + 0.035, 0.36, bay, 0.095, 0.09);
       box(this.frames, mid, underside + lift - 0.09, -back, jamb * 2, 0.15, 0.19);
@@ -160,7 +160,6 @@ export class Facade {
         box(this.frames, leaf, 0.333, 0.078 - back, door - 0.06, 0.034, 0.061);
       }
       clear(mid, -back, jamb * 2, underside + lift - head, head);
-      box(this.frames, mid, 0, -back, 0.115, head, 0.19);
       box(this.bands, mid, soffit, -0.38, bay, gallery - soffit - 0.35, 0.34);
     }
   }
