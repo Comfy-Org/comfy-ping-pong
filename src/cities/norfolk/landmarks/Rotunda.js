@@ -218,6 +218,46 @@ function brickWindows(glass, f, seed, upper) {
   }
 }
 
+// The tall outer columns take the ends of each guard. Only the long
+// runs need an intermediate post. Leave daylight under the glass shoe.
+function terraceGuard(glass, rail, sill, panels) {
+  const { length: w, point, band } = rail;
+  const pitch = w / panels;
+  band(0, w, sill, sill + 0.077, 0.098, slate, -0.098);
+  for (let j = 0; j < panels; j++) {
+    const l = j * pitch + 0.034, r = (j + 1) * pitch - 0.034;
+    if (j) {
+      const u = j * pitch;
+      band(u - 0.039, u + 0.039, sill + 0.07, sill + 1.054, 0.064, tires, -0.064);
+      band(u - 0.088, u + 0.088, sill + 0.077, sill + 0.12, 0.087, silver, -0.087);
+    }
+    glass.panel(point(l), point(r), sill + 0.215, sill + 1.025, windows[2], 0.012, sky);
+    band(l, r, sill + 0.18, sill + 0.226, 0.039, recess, -0.034);
+  }
+  band(0, w, sill + 1.012, sill + 1.053, 0.052, tires, -0.052);
+  band(0, w, sill + 1.053, sill + 1.109, 0.074, silver, -0.074);
+}
+
+// Continue the radial joints from the flared slab nose to the eave.
+// Split each bay into thirds like the circular profiles. The outer
+// panels stop at the same radius even where the glazing steps back.
+function crownLining(mass, at, i, depth, rim, sill, head) {
+  for (let j = 0; j < 3; j++) {
+    const a = i - 0.5 + j / 3 + 0.004, b = i - 0.5 + (j + 1) / 3 - 0.004;
+    const tray = (outer, inner) => [at(a, outer), at(b, outer), at(b, inner), at(a, inner)];
+    // Slope the metal facing with the bell, tucking its back into
+    // the graphite shell so the narrow joints reveal the substrate.
+    mass.loft(tray(0.72, 0.54), tray(1.41, 1.23), rim - 0.269, rim - 0.154, paint[1],
+      { cap: true, soffit: true });
+    // The deck runs under the guard feet. Leave a dark drainage joint
+    // between the lighter inset paving and the graphite perimeter.
+    mass.block(tray(1.46, -0.36), { base: sill, top: sill + 0.034, tone: tires, roof: recess, edges: false });
+    mass.block(tray(-0.405, depth - 0.12), { base: sill, top: sill + 0.042, tone: slate, roof: roofs[1], edges: false });
+    mass.block(tray(0.083, -0.84), { base: head - 0.088, top: head, tone: paint[1], soffit: true, edges: false });
+    mass.block(tray(-0.89, depth - 0.09), { base: head - 0.055, top: head, tone: roofs[2], soffit: true, edges: false });
+  }
+}
+
 // The original structure has a brick and storefront base with an
 // inserted mezzanine. The street-facing bays alternate glass and solid
 // infill above it. Set out both from the same radial column grid.
@@ -411,28 +451,31 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
   // outer ring of posts. The guard follows the edge of the terrace.
   const sill = rim + 0.22, head = top - 0.72;
   const penthouse = [];
-  const bow = -1.48, terrace = -4.52;
+  const bow = -1.48, terrace = -4.52, column = -0.61;
   const depth = i => (i + 1) % 4 < 2 ? bow : terrace;
   for (let i = 0; i < bays; i++) {
     const d = depth(i);
     const f = chord(i, 1, d);
-    shaft(i, -0.61, 0.143, sill, head);
+    crownLining(mass, at, i, d, rim, sill, head);
+    shaft(i, column, 0.143, sill, head);
+    shaft(i, column, 0.184, sill, sill + 0.134);
+    shaft(i, column, 0.207, head - 0.19, head - 0.08);
     penthouse.push(at(i - 0.5, d - 0.12));
     if (d !== depth(i + 1)) {
       penthouse.push(at(i + 0.5, d - 0.12));
       const wall = face(mass, at(i + 0.5, d), at(i + 0.5, depth(i + 1)));
       const frame = face(mass, wall.point(0, 0.04), wall.point(wall.length, 0.04));
       windowGroup(glass, frame, sill, head, i, 2, false);
+      frame.band(0, frame.length, head - 0.62, head - 0.54, 0.12, tires);
+      // Close the short open end from the column to the adjacent bow.
+      // Reverse the chord at the far end so both panes face outwards.
+      const post = at(i + 0.5, column), jamb = at(i + 0.5, bow);
+      terraceGuard(glass, d === bow ? face(mass, jamb, post) : face(mass, post, jamb), sill, 1);
     }
     windowGroup(glass, f, sill, head, 3 * i, 3, false);
     f.band(0, f.length, head - 0.62, head - 0.54, 0.12, tires);
     if (d === bow) continue;
-    const rail = chord(i, 1, -0.61);
-    rail.band(0, rail.length, sill, sill + 0.12, 0.08, graphite, -0.08);
-    for (const x of [0, rail.length / 2]) {
-      glass.panel(rail.point(x + 0.04), rail.point(x + rail.length / 2 - 0.04),
-        sill + 0.12, sill + 1, windows[2], 0.02, sky);
-    }
+    terraceGuard(glass, chord(i, 1, column), sill, 2);
   }
   mass.block(penthouse, { base: sill, top: head, tone: tires, edges: false });
   course(0.14, head, head + 0.09, graphite);
