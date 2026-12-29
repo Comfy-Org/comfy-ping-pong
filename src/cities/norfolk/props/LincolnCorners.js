@@ -1,8 +1,10 @@
 import { IcosahedronGeometry } from 'three';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { STREET } from '../landmarks/Podium.js';
+import { FRONTAGE } from '../materials.js';
 import { gutterPans } from './ChurchVerges.js';
-import { curbReturn, serviceApron } from './EastCorners.js';
+import { inletApron } from './BoulevardFrontage.js';
+import { curbReturn, eastGutter, serviceApron } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
 
 // The drive off Lincoln bends immediately behind the scored footway.
@@ -65,6 +67,51 @@ export function tulipDrive(avenues, mass, shrubs, shadows, drive, start, end) {
   }
 }
 
+// The gutter changes bearing twice on the last approach to Lincoln.
+// Use the mitred curb faces for the ends of the pours and trim the old
+// sidewalk ribbon back to the same line, short of the crossing.
+export function olneyGutter(avenues, mass, shadows, drains, stations) {
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i];
+    avenues.crossingBed.shape([a(0), b(0), b(-1.12), a(-1.12)]);
+    const bank = [a(0), b(0)], inlets = [];
+    eastGutter(avenues, mass, shadows, inlets, ...bank, -1, 0);
+    gutterPans(mass, bank, -1, 0, inlets);
+    for (const [x, z, turn] of inlets) inletApron(mass, [x, z, turn + Math.PI]);
+    drains.push(...inlets);
+  }
+}
+
+// On the terrace corner the two straight walks meet behind a rounded
+// curb. Fan the flags from the brick border to the mitre in the walk.
+// The ends of the back edge are the intersections with the ramp sides.
+function terraceCorner(mass, { stations, width }) {
+  const joint = [419.76, -418.58];
+  const olney = edgeFrame([417.01, -419.85], joint);
+  const lincoln = edgeFrame(joint, [421.96, -415.57]);
+  const half = (stations.length - 1) / 2;
+  const back = i => i <= half ? olney.point(olney.length * i / half)
+    : lincoln.point(lincoln.length * (i - half) / half);
+
+  // Each joint runs through the curb into the gutter. Inset the four
+  // edges along their own directions so the cut stones stay trapezoidal.
+  const pour = (a, b, c, d, top, tone) => {
+    const corner = (p, q, r, gap) => {
+      const u = edgeFrame(p, q).point(gap), v = edgeFrame(p, r).point(gap);
+      return [u[0] + v[0] - p[0], u[1] + v[1] - p[1]];
+    };
+    const ring = gap => [corner(a, b, d, gap), corner(b, c, a, gap),
+      corner(c, d, b, gap), corner(d, a, c, gap)];
+    mass.loft(ring(0.006), ring(0.016), 0, top, tone, { cap: true });
+  };
+  const border = width + 0.22;
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i];
+    pour(a(-0.42), b(-0.42), b(0), a(0), 0.016, FRONTAGE.roofs[2]);
+    pour(a(border), b(border), back(i), back(i - 1), 0.012, FRONTAGE.precast);
+  }
+}
+
 // Lincoln crosses Olney obliquely. Cut the ends of each ladder
 // parallel to the gutters, with the skew taken up by the bars.
 export function olneyCorners(avenues, mass, plates) {
@@ -118,6 +165,7 @@ export function olneyCorners(avenues, mass, plates) {
 
   const turn = (a, tip, b) => curbReturn(avenues, mass, a, tip, b);
   turn(nw, [422.29, -420.74], wn);
+  terraceCorner(mass, avenues.borders.at(-1));
   turn(ws, [420.91, -428.24], sw);
   turn(se, [428.94, -426.53], es);
   turn(en, [430.25, -418.38], ne);
