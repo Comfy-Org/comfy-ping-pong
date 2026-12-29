@@ -10,7 +10,13 @@ export function porticoColumn(mass, { point, rect, band }, x, landing, beam) {
   const centre = point(x, -2.13);
   const ring = radius => circle(centre, radius, 32);
   const square = rect(x - 1, x + 1, -1.13, -3.13);
-  mass.block(square, { base: landing, top: landing + 0.3, tone: stone, edges: false });
+  // Ease the bottom and top of the square pedestal into narrow
+  // bevels, with a recessed bed below the shaft's round mouldings.
+  const bed = rect(x - 0.974, x + 0.974, -1.156, -3.104);
+  mass.loft(bed, square, landing, landing + 0.038, t.cornice);
+  mass.loft(square, square, landing + 0.038, landing + 0.246, stone);
+  mass.loft(square, bed, landing + 0.246, landing + 0.272, t.lintel, { cap: true });
+  mass.loft(ring(0.934), ring(0.94), landing + 0.272, landing + 0.3, granite);
   const profile = (y, r, courses) => {
     for (const [height, radius, tone] of courses) {
       mass.loft(ring(r), ring(radius), y, y + height, tone);
