@@ -325,12 +325,52 @@ function wheel(mass, f, x, y, r) {
   roundel(mass, f, x, y, r * 0.186, 0.259, t.lintel, 12);
 }
 
-// Keep the lower sash flush where the diagonal walk narrows. Fit
-// leaded lozenges between the rails of the two upper lights.
-export function chapelLight(mass, f, x, r) {
-  const { panel, band, rect } = f;
+// Cut the eight tall boulevard windows into the brick shell. Align the
+// short piers with the bond above and below each opening. The brick
+// panels' horizontal texture coordinates run back from the right jamb.
+export function chapelNave(mass, bricks, glass, ring, top, tone) {
+  const edge = 6, wall = face(mass, ring[edge], ring[edge + 1]);
+  const { length, point, band, rect } = wall;
+  const pitch = length / 8, half = 0.81, depth = 0.39;
+  const back = face(mass, point(0, -depth), point(length, -depth));
+  const returns = [];
+  const brick = (l, r, base, head) => brickFace(bricks, point(l), point(r), head, tone, base,
+    { offset: length - r, rise: base });
+  let previous = 0;
+  for (let i = 0; i < 8; i++) {
+    const x = (i + 0.5) * pitch, l = x - half, r = x + half;
+    const a = point(l), b = point(l, -depth), c = point(r, -depth), d = point(r);
+    returns.push(a, b, c, d);
+    brick(previous, l, 0, top);
+    previous = r;
+    for (const [base, head] of [[0, 0.73], [4.68, top]]) {
+      band(l, r, base, head, 0, tone, -depth);
+      brick(l, r, base, head);
+    }
+    wall.panel(l, r, 0, 0.38, t.bronze, 0.034, t.stone);
+    brickFace(bricks, a, b, 4.49, tone, 0.91, { offset: length - l, rise: 0.91 });
+    brickFace(bricks, c, d, 4.49, tone, 0.91, { offset: length - r - depth, rise: 0.91 });
+    leadedSash(mass, back, x, half, glass);
+
+    // Pitch the sill down from the frame to the drip. A tapered key
+    // crosses the stone lintel above each centre mullion.
+    band(l - 0.1, r + 0.1, 0.73, 0.84, 0.21, t.precast, -depth);
+    const sill = out => rect(l - 0.1, r + 0.1, out, -depth);
+    mass.loft(sill(0.21), sill(0.024), 0.84, 0.91, t.lintel, { cap: true });
+    band(l - 0.14, r + 0.14, 4.49, 4.68, 0.18, t.precast, -depth);
+    const key = w => rect(x - w, x + w, 0.22, -0.04);
+    mass.loft(key(0.098), key(0.164), 4.45, 4.79, t.lintel, { cap: true, soffit: true });
+  }
+  brick(previous, length, 0, top);
+  return { edge, returns };
+}
+
+// Share the leaded pattern with the flush lights on the short returns.
+function leadedSash(mass, f, x, r, glass) {
+  const { panel, band, rect, point } = f;
   panel(x - r, x + r, 0.88, 4.51, t.lintel, 0.07);
-  panel(x - r + 0.1, x + r - 0.1, 1.01, 4.37, t.lancet, 0.1, t.sky);
+  if (glass) glass.panel(point(x - r + 0.1), point(x + r - 0.1), 1.01, 4.37, t.lancet, 0.1, t.sky);
+  else panel(x - r + 0.1, x + r - 0.1, 1.01, 4.37, t.lancet, 0.1, t.sky);
   for (const y of [2.01, 3.26]) panel(x - r, x + r, y, y + 0.065, t.lintel, 0.13);
   panel(x - 0.038, x + 0.038, 1, 4.4, t.lintel, 0.15);
   for (const s of [-1, 1]) {
@@ -345,6 +385,11 @@ export function chapelLight(mass, f, x, r) {
     }
   }
   band(x - r, x + r, 3.94, 4.01, 0.156, t.lintel);
+}
+
+export function chapelLight(mass, f, x, r) {
+  const { band } = f;
+  leadedSash(mass, f, x, r);
   band(x - r - 0.1, x + r + 0.1, 0.73, 0.91, 0.21, t.precast);
   band(x - r - 0.14, x + r + 0.14, 4.49, 4.68, 0.18, t.precast);
   band(x - 0.134, x + 0.134, 4.45, 4.79, 0.22, t.lintel);

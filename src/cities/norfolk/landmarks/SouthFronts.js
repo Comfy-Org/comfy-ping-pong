@@ -253,8 +253,9 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
     band(0, w, top - 0.17, top + 0.09, 0.28, lintel, -0.21);
     if (w < 2.45) return;
     const fronts = shopFronts.get(id);
-    if (id === 407246519) chapel(mass, f, i);
-    else if (fronts?.includes(i)) storefront(mass, glass, f, top, id, fronts[0] === i);
+    if (id === 407246519) {
+      if (i !== entry.edge) chapel(mass, f, i);
+    } else if (fronts?.includes(i)) storefront(mass, glass, f, top, id, fronts[0] === i);
     else workshop(mass, glass, f, top, loading.get(id)?.includes(i), id, entry?.edge === i ? entry.back : undefined);
   });
   // Keep the distant treatment only on the outer portions of cut faces.
