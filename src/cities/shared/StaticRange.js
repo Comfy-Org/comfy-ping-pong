@@ -27,8 +27,8 @@ function checkCount(size) {
   if (!Number.isSafeInteger(size) || size < 1) throw new RangeError('Invalid city chunk rangeSize');
 }
 
-export function checkRangeSize(size = PRIMITIVES, compact = false) {
-  if (!compact && Array.isArray(size) && size.length) {
+export function checkRangeSize(size = PRIMITIVES) {
+  if (Array.isArray(size) && size.length) {
     for (const n of size) checkCount(n);
   } else checkCount(size);
   return size;
@@ -63,11 +63,11 @@ function eligible(mesh) {
 
 // Resolve callbacks before attaching any tier. An invalid size must not
 // leave half a district installed or rewrite a sibling's geometry.
-export function batchSizes(roots, select, size, compact) {
+export function batchSizes(roots, select, size) {
   const sizes = new Map();
   for (const root of roots) root?.traverse(mesh => {
     if ((mesh !== root && !mesh.visible) || !eligible(mesh) || (select && !select(mesh))) return;
-    sizes.set(mesh, checkRangeSize(size(mesh), compact));
+    sizes.set(mesh, checkRangeSize(size(mesh)));
   });
   return sizes;
 }
@@ -81,7 +81,7 @@ export function batchSizes(roots, select, size, compact) {
 export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padding = 0, nested = false) {
   if (!eligible(mesh)) return;
   const source = mesh.geometry;
-  const size = checkRangeSize(rangeSize, compact);
+  const size = checkRangeSize(rangeSize);
   const { index, attributes, drawRange } = source;
   const position = attributes.position;
   const start = drawRange.start;
@@ -210,7 +210,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   const bounds = new Box3();
   for (const box of blocks.length ? blocks : groups.length ? groups : boxes) bounds.union(box);
   if (compact) {
-    const update = compactDraw(geometry, { bounds, boxes, groups, blocks }, start, end, step, indices);
+    const update = compactDraw(geometry, { bounds, boxes, groups, blocks, offsets }, start, end, step, indices);
     return { bounds, geometry, update };
   }
 
@@ -430,7 +430,7 @@ const COMPACT_BLOCK = COMPACT_RUN * COMPACT_RUNS_PER_BLOCK;
 
 // Camera-only batches can also skip gaps between visible runs. Keep one
 // private index and reuse its unchanged slots, including after a short draw.
-function compactDraw(geometry, { bounds, boxes, groups, blocks }, start, end, step, indices) {
+function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundaries }, start, end, step, indices) {
   const { index, attributes: { position }, drawRange: { count } } = geometry;
   const ArrayType = position.count > 65535 ? Uint32Array : Uint16Array;
   // Keep the original indices available for restoring displaced ranges.
@@ -439,13 +439,16 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks }, start, end, st
   if (!source) for (let i = 0; i < data.length; i++) data[i] = i;
   const packed = new BufferAttribute(data, 1).setUsage(DynamicDrawUsage);
   geometry.setIndex(packed);
-  // Only the final source range can be short, wherever it lands after culling.
+  // For uniform sizes only the final source range can be short.
   const tail = boxes.length - 1, tailLength = end - (start + tail * step);
   // A run starting at the final range needs only the leaf test.
   const groupLimit = groups.length ? tail : 0;
   // Until a range moves, every slot has zero skipped ranges before it.
   // Hidden batches and draws of an unchanged prefix need no tracking.
   let offsets, runs;
+  // With uneven ranges, changing an earlier slot can move a later one
+  // even when it still holds the same source ID.
+  let destinations, validSlots = boxes.length;
   // Static camera-only indices depend solely on the watched frustum.
   // A manual update or reset must invalidate the previous packed order.
   let packedView, packedRevision, packedCount;
@@ -494,15 +497,18 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks }, start, end, st
             continue;
           }
         }
-        const length = i === tail ? tailLength : step;
+        const length = boundaries ? boundaries[i + 1] - boundaries[i] : i === tail ? tailLength : step;
         const skipped = i - slot;
-        if ((offsets?.[slot] ?? 0) !== skipped) {
+        if ((offsets?.[slot] ?? 0) !== skipped ||
+            (destinations && (slot >= validSlots || destinations[slot] !== next))) {
           if (!offsets) {
             offsets = slotArray(boxes.length);
             if (source) runs = new Array(boxes.length);
+            if (boundaries) destinations = new Uint32Array(boundaries);
           }
           offsets[slot] = skipped;
-          const from = start + i * step;
+          if (destinations) destinations[slot] = next;
+          const from = boundaries ? boundaries[i] : start + i * step;
           if (runs) {
             // Cache a view only on the first bulk copy of this source range.
             runs[i] ??= source.subarray(from, from + length);
@@ -518,7 +524,11 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks }, start, end, st
         next += length;
       }
     }
-    if (first !== undefined) queueUpload(packed, first, last);
+    if (first !== undefined) {
+      // A shorter list of wider ranges may overwrite the old tail.
+      if (destinations) validSlots = slot;
+      queueUpload(packed, first, last);
+    }
     packedView = revision === undefined ? undefined : view;
     packedRevision = revision;
     packedCount = view ? next - start : count;

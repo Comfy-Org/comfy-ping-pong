@@ -3134,6 +3134,37 @@ test('uneven line ranges respect indexed slices, unlisted tails and per-pass res
   assert.deepEqual(lines.geometry.drawRange, source.drawRange);
 });
 
+for (const indexed of [false, true]) test(`uneven compact ranges track shifted and overwritten slots (indexed: ${indexed})`, () => {
+  const positions = [];
+  for (const x of [-10, 0, 10, 10, 10, 10, 20, 20, 30, 40]) positions.push(x, 0, 0, x + 1, 0, 0);
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3));
+  const ids = Array.from({ length: 20 }, (_, i) => indexed ? i ^ 1 : i);
+  if (indexed) source.setIndex(ids);
+  source.setDrawRange(2, 16);
+  const lines = new LineSegments(source), chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('lines', lines, { cameraOnly: true, cullRanges: 'compact', rangeSize: () => [1, 4, 2] });
+  const index = lines.geometry.index;
+  const draw = (...xs) => {
+    chunks.update(at(0), { intersectsBox: box => xs.some(x => x >= box.min.x && x <= box.max.x) });
+    const expected = ids.slice(2, 18).filter(id => xs.includes(positions[(id & ~1) * 3]));
+    assert.equal(lines.visible, expected.length > 0);
+    assert.deepEqual(lines.geometry.drawRange, { start: 2, count: expected.length });
+    assert.deepEqual([...index.array.slice(2, 2 + expected.length)], expected);
+  };
+  draw(0, 20);
+  draw(10, 20); // same second slot, different destination
+  draw(0, 20);
+  draw(10); // one wide range overwrites both previous slots
+  draw(0, 20, 30); // include the unlisted tail
+  index.clearUpdateRanges();
+  draw(0, 20, 30);
+  assert.deepEqual(index.updateRanges, []);
+  draw(5); // inside the chunk, between the first two ranges
+  chunks.update(at(0));
+  assert.deepEqual([...index.array], ids);
+  assert.deepEqual(lines.geometry.drawRange, source.drawRange);
+});
+
 test('invalid range sizes are rejected before scanning or attaching geometry', () => {
   const parent = new Group(), chunks = new CityChunks(parent, []);
   for (const rangeSize of [0, -1, 0.5, NaN, Infinity, null, '1', [], [1, 0], [2, 1.5], [2, undefined]]) {
@@ -3141,7 +3172,7 @@ test('invalid range sizes are rejected before scanning or attaching geometry', (
     assert.throws(() => chunks.addStatic('bad', new Mesh(new BoxGeometry()), options), /rangeSize/);
     assert.throws(() => new CityChunks(parent, [{ id: 'bad', bounds, ...options }]), /rangeSize/);
   }
-  for (const rangeSize of [[2, 3], () => [2, 3]]) {
+  for (const rangeSize of [[2, 0], () => [2, 0]]) {
     const options = { cameraOnly: true, cullRanges: 'compact', rangeSize };
     assert.throws(() => chunks.addStatic('bad', new Mesh(new BoxGeometry()), options), /rangeSize/);
   }

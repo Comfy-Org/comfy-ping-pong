@@ -2,10 +2,33 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Group, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
+import { Shadows } from '../src/cities/norfolk/Shadows.js';
 import { marketDetails } from '../src/cities/norfolk/props/MarketCourt.js';
 import { monticelloWells, stationPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/Signals.js';
 import { streetChunks } from '../src/cities/norfolk/streetChunks.js';
+
+test('nearby contact patches share a range without chaining down a whole street', () => {
+  const shadows = new Shadows();
+  for (const x of [0, 3, 6]) shadows.disc(x, 0, 0, 1, 1, 0.5);
+  assert.deepEqual(shadows.rangeSizes, [96, 48]);
+});
+
+test('contact shade skips a distant pad between overlapping discs without reordering them', () => {
+  const shadows = new Shadows();
+  shadows.disc(0, 0, 0, 1, 1, 0.5);
+  shadows.pad(20, 0, 0, 2, 2);
+  shadows.disc(1, 0, 0, 1, 1, 0.5, 16);
+  const mesh = shadows.mesh(), chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('shade', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: shadows.rangeSizes });
+  const slice = x => new Box3(new Vector3(x - 1, -1, -1), new Vector3(x + 1, 1, 1));
+  chunks.update({ x: 0, z: 0 }, slice(0), slice(20));
+  const { index, drawRange } = mesh.geometry;
+  const expected = [...shadows.indices.slice(0, 48 * 3), ...shadows.indices.slice((48 + 38) * 3)];
+  assert.deepEqual([...index.array.slice(0, drawRange.count)], expected);
+  chunks.update({ x: 10, z: 0 }, slice(10));
+  assert.equal(mesh.visible, false);
+});
 
 test('traffic signal steel skips gaps between junctions and keeps pole, arm and head ranges separate', () => {
   const { group, spans, rangeSize } = buildSignals({ disc() {} });

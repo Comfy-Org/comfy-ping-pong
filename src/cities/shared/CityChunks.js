@@ -46,7 +46,7 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * Keep picking independent of face indices, which can change with the view.
  * rangeSize sets the number of triangles or segments per box (default 512).
  * A rangeSize(mesh) callback runs once per selected batch at installation.
- * Use a positive integer or undefined for the default. Non-compact draws
+ * Use a positive integer or undefined for the default. Both modes
  * also accept an array of positive counts in source order, starting at
  * drawRange.start. Any remaining primitives form one final range.
  * For mixed groups, cullRanges: mesh => ... selects fixed batches once at
@@ -79,7 +79,7 @@ export class CityChunks {
         (distantAt !== undefined && (!Number.isFinite(distantAt) || !Number.isFinite(farAt) || distantAt < farAt))) {
       throw new Error(`Invalid city chunk: ${id}`);
     }
-    if (typeof rangeSize !== 'function') checkRangeSize(rangeSize, cullRanges === 'compact');
+    if (typeof rangeSize !== 'function') checkRangeSize(rangeSize);
     if (instanceLOD) {
       instanceLOD = { hysteresis, ...instanceLOD };
       const { midAt, farAt, distantAt = farAt, returnHysteresis = 0 } = instanceLOD;
@@ -183,7 +183,7 @@ export class CityChunks {
     if (!group) throw new Error(`Missing group for city chunk: ${c.id}`);
     // Only a size callback needs all tiers together for validation before attachment.
     const sizes = c.ranges && typeof c.rangeSize === 'function'
-      ? batchSizes([group, mid, far, distant], c.rangeFilter, c.rangeSize, c.compact) : c.rangeSize;
+      ? batchSizes([group, mid, far, distant], c.rangeFilter, c.rangeSize) : c.rangeSize;
     installTier(this, c, group, 'full', sizes);
     if (mid) installTier(this, c, mid, 'detail', sizes);
     if (far) installTier(this, c, far, 'detail', sizes);
