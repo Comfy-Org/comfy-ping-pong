@@ -3,7 +3,7 @@ import { STREET } from '../landmarks/Podium.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { gutterPans } from './ChurchVerges.js';
 import { inletSeat } from './SaintPaulsCrossings.js';
-import { lotWalk } from './BoulevardFrontage.js';
+import { inletApron, lotWalk } from './BoulevardFrontage.js';
 import { salterCorners, salterCourt } from './SalterCorners.js';
 import { banks, panels } from './WalkRuns.js';
 
@@ -170,6 +170,43 @@ function lotVerge({ brick, grass, shrubs, shadows }, rear, side, half, arc) {
   }
 }
 
+// The Llewellyn path ends inside the boulevard flags. Cut its last
+// panel on the back edge of the through walk, leaving both files and
+// the transverse brick key uninterrupted.
+function forkApproach({ downtown, clay, crossingBed, drains, shadows }, mass, stations, path) {
+  const through = downtown.at(-1);
+  panels(downtown, [[-519.1, -331.87], ...path.slice(2)], 2.4);
+  const branch = downtown.at(-1);
+  const [x, z] = branch.at(0, 0), [u, v] = through.at(0, -through.half);
+  const skew = branch.turn - through.turn;
+  branch.length = ((x - u) * Math.sin(through.turn) + (z - v) * Math.cos(through.turn)) / Math.sin(skew);
+  branch.endCut = -1 / Math.tan(skew);
+
+  // The mapped footway cuts across both brick margins at the bend.
+  // Follow the curb mitres between the two soldier courses. Behind
+  // the walk, widen the herringbone from the lawn to the ramp heads.
+  clay.shape([...stations.map(s => s(0.5)), ...stations.map(s => s(0.9)).reverse()]);
+  const { at, length } = through;
+  clay.shape([at(-1.36, -0.8), at(length + 2.3, -0.8), at(length + 2.3, -2.65),
+    at(length - 0.6, -4.7), at(6, -3.54), at(-0.19, -3.54),
+    at(-0.45, -2.01), at(-1.36, -1.42)]);
+
+  // The drive already has four gutter stones. Continue their joint
+  // spacing to the bend, with one inlet on the long middle tangent.
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1](0), b = stations[i](0), inlets = [];
+    if (i === 2) {
+      const bank = edgeFrame(a, b);
+      const inlet = [...bank.point(bank.length / 2, 0.47), Math.atan2(b[1] - a[1], a[0] - b[0])];
+      inletSeat(inlet, crossingBed, mass, shadows);
+      inletApron(mass, inlet);
+      drains.push(inlet);
+      inlets.push(inlet);
+    }
+    gutterPans(mass, [a, b], -1, 0, inlets, i === 1 ? 4 : 0);
+  }
+}
+
 // Measure along the successive OSM segments. The two ends of a cut
 // are independent: several drives approach the kerb on a diagonal.
 export function westBoulevard(roads, path, surfaces, mass) {
@@ -194,6 +231,7 @@ export function westBoulevard(roads, path, surfaces, mass) {
   pavedBank(-1, 4, 4.96, 5, 15.93, 2.06, 2.4);
   const approach = borders.at(-1).stations, through = downtown.at(-1);
   const fork = pavedBank(-1, 6, 3.19, 8, 14.74, 2.06, 2.4);
+  forkApproach(surfaces, mass, borders.at(-1).stations, path(1304306977));
   // The lot is on the opposite bank. Read both runs back towards
   // the shops so the apron meets the same two lowered curb ends.
   driveApron(surfaces, mass, roads.get(20589853), [...borders.at(-1).stations].reverse(),
