@@ -13,7 +13,7 @@ import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
 import { dormerCheeks, rowDormer, terraceHip, terraceStack, yarmouthWall } from './Yarmouth.js';
 import { gardenTower, kilnOutline, originalStudio, studioPiers } from './GlassStudio.js';
-import { hallClerestory, studioCorner } from './WestCivic.js';
+import { hallClerestory, hallCourt, hallOutline, studioCorner } from './WestCivic.js';
 import { westUpper, westWall } from './WestFront.js';
 import { terraceFront } from './WestHouses.js';
 
@@ -166,9 +166,11 @@ export function westEdge(mass, bricks, b, glass, decks) {
   const deck = id === 407401924;
   const duke = id === 407402909;
   const ring = duke ? dukeShops(mass, bricks, glass, b.ring, top, tone) : b.ring;
+  const hall = id === 407401693;
   const studio = id === 407402585;
   const terrace = id === 407403176;
   const outline = id === 1180514588 ? dukeOutline(ring)
+    : hall ? hallOutline(mass, bricks, ring, base, top, foot, tone)
     : deck ? deckOutline(ring, bricks, base, foot)
     : terrace ? terraceFront(mass, bricks, ring, top, tone)
     : studio ? kilnOutline(mass, glass, bricks, ring, top, tone) : ring;
@@ -195,8 +197,10 @@ export function westEdge(mass, bricks, b, glass, decks) {
       // corner where the sidewalk cuts back the first pier.
       if (id === 1180514588 && (i === 2 || i === 6)) return dukeWing(mass, bricks, glass, f, top);
       // The red brick continues past the porch roof on the entry wall.
-      const porch = loop === ring && id === 407401693 && i === entrance;
-      if (!deck && !(terrace && i === entrance)) brickFace(bricks, start, end, porch ? top : base || top, foot);
+      const porch = loop === ring && hall && i === entrance;
+      if (!deck && !(terrace && i === entrance) && !(hall && hallCourt(i))) {
+        brickFace(bricks, start, end, porch ? top : base || top, foot);
+      }
       if (base && (tone === red || (tone === brick[0] && yarmouthWall(id, i)))) {
         brickFace(bricks, start, end, top, tone, base);
       }

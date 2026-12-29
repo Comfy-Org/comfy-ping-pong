@@ -8,13 +8,13 @@ import { fusionReturn } from './FusionDuke.js';
 import { dukeCourt, dukeReturn, fusionLevels } from './Fusion.js';
 import { belmontDeck } from './BelmontDeck.js';
 import { belmontBay, dukeBay } from './WestApartments.js';
-import { hallPorch, hallWindow, studioBay, studioFrame, studioScreen } from './WestCivic.js';
+import { recreation, studioBay, studioFrame, studioScreen } from './WestCivic.js';
 import { corniceDrops, mewsBay, rowLight, sillBox, workshopBay, yarmouthWall } from './Yarmouth.js';
 import { historicWindow, houseEntry } from './WestHouses.js';
 
 const { bronze, cornice, lintel, masonry, precast, recess, silver, slate,
-  stationBrick, patina, windows } = FRONTAGE;
-const [red, , brown, buff] = masonry;
+  patina, windows } = FRONTAGE;
+const [, , brown, buff] = masonry;
 
 // Return walls against another mapped building have no openings. The
 // residential wings screen the parking floors on the long elevations.
@@ -173,28 +173,6 @@ function studio(mass, glass, f, i, w, front) {
     if (i === 2 && j === 1) continue; // Full brick pier on Duke.
     const entrance = (front && j === n - 2) || (i === 3 && j === n - 1);
     studioBay(glass, f, x, w / n, entrance, j);
-  }
-}
-
-// The gabled porch fits in the return beside the pedestrian link to York.
-function recreation(mass, glass, f, front, edge) {
-  const { length: w, band, panel } = f;
-  if (front) return hallPorch(mass, glass, f);
-  const n = Math.max(1, Math.round(w / 6.3)), pitch = w / n;
-  for (let j = 0; j < n; j++) {
-    const l = j * pitch + 0.52, r = l + pitch - 1.04;
-    lights(glass, f, l, r, 1.42, 5.29, 4, bronze, j);
-    panel(l, r, 3.76, 3.87, bronze, 0.104);
-    band(l, r, 1.29, 1.42, 0.14, precast);
-    band(l - 0.14, r + 0.14, 5.29, 5.5, 0.22, stationBrick);
-    for (const x of [l, r]) band(x - 0.075, x + 0.075, 1.42, 5.29, 0.123, brown);
-    for (let k = 1; k < 8; k++) {
-      const a = l + (r - l) * k / 8;
-      panel(a - 0.027, a + 0.027, 3.86, 5.28, bronze, 0.113);
-    }
-    // Only the public walls either side of the link lie inside the survey.
-    if ([0, 4, 5, 37, 38].includes(edge)) hallWindow(f, l, r);
-    if (j) band(l - 0.71, l - 0.33, 0.36, 7.18, 0.176, red);
   }
 }
 

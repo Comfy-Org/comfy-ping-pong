@@ -1,7 +1,7 @@
 import { gardenGallery, gardenWalk } from './StudioGarden.js';
 import { topLight } from './Yarmouth.js';
 import { doors } from './NorthTrim.js';
-import { face, lights } from './StreetFront.js';
+import { brickFace, face, lights } from './StreetFront.js';
 import { FRONTAGE as t, leafTints } from '../materials.js';
 
 // The entry roof stands proud of the flat side wings. Cut the inner
@@ -134,7 +134,7 @@ function hallDoor(mass, { band, point }, x, side) {
   mass.loft(grip, foot, 1.043, 1.097, t.silver);
 }
 
-export function hallPorch(mass, glass, f) {
+function hallPorch(mass, glass, f) {
   const { band, point, length } = f, x = length / 2;
   hallGable(mass, f, x);
   // Bridge the angled reveals with a single wide transom and a
@@ -193,30 +193,97 @@ export function hallClerestory(mass, f, base, top) {
   }
 }
 
-// The court windows have a deep lintel, a continuous stone drip and
-// smaller opening lights above the fixed panes. Recess the upper grille
-// between the heads and the coping, clear of the porch returns.
-export function hallWindow({ band, panel }, l, r) {
+// Only the public walls either side of the link lie inside the survey.
+export const hallCourt = edge => [0, 4, 5, 37, 38].includes(edge);
+
+function hallBays({ length }, draw) {
+  const n = Math.max(1, Math.round(length / 6.3)), pitch = length / n;
+  for (let j = 0; j < n; j++) draw(j * pitch + 0.52, (j + 1) * pitch - 0.52, j);
+}
+
+const depth = 0.34, sill = 1.42, head = 5.29, lintelTop = 5.49;
+
+// Cut the bays into the wall while leaving the plinth, roof and mapped
+// walking boundary in place. Turn the red courses back to the bronze frame.
+export function hallOutline(mass, bricks, ring, base, top, foot, tone) {
+  const outline = [];
+  ring.forEach((a, i) => {
+    outline.push(a);
+    if (!hallCourt(i)) return;
+    const f = face(mass, a, ring[(i + 1) % ring.length]);
+    const { point, length, band } = f;
+    // Meet the two brick skins at their offset planes around each corner.
+    const skin = 0.017;
+    const pier = (l, r) => brickFace(bricks, point(l), point(r), base, foot, 0, { offset: length - r });
+    let start = 0;
+    hallBays(f, (l, r) => {
+      const left = point(l), right = point(r), p = point(l, -depth), q = point(r, -depth);
+      outline.push(left, p, q, right);
+      pier(start, l + skin);
+      start = r - skin;
+      band(l, r, 0, 1.31, 0, foot, -depth);
+      band(l, r, lintelTop, top, 0, tone, -depth);
+      brickFace(bricks, point(l + skin), point(r - skin), 1.31, foot, 0, { offset: length - r + skin });
+      brickFace(bricks, point(l, skin), p, base, foot, sill, { rise: sill, offset: length - l - depth - 2 * skin });
+      brickFace(bricks, q, point(r, skin), base, foot, sill, { rise: sill, offset: length - r + skin });
+    });
+    pier(start, length);
+  });
+  return outline;
+}
+
+function hallWindow(mass, glass, f, l, r, seed) {
+  const { band, panel, point, rect } = f;
   const x = (l + r) / 2;
-  band(l - 0.11, r + 0.11, 1.21, 1.31, 0.21, t.cornice);
-  band(l - 0.17, r + 0.17, 5.49, 5.57, 0.27, t.precast);
-  band(l, r, 3.73, 3.87, 0.167, t.bronze);
-  for (let i = 1; i < 4; i++) {
-    const a = l + (r - l) * i / 4;
-    band(a - 0.045, a + 0.045, 1.42, 5.29, 0.137, t.bronze, 0.06);
+  const back = face(mass, point(l, -depth), point(r, -depth));
+  lights(glass, back, 0, r - l, sill, head, 4, t.bronze, seed);
+  // Four fixed panes below the transom, paired lights above it.
+  for (let i = 0; i <= 8; i++) {
+    const u = (r - l) * i / 8, half = i % 2 ? 0.027 : 0.045;
+    back.band(u - half, u + half, i % 2 ? 3.87 : sill, head, i % 2 ? 0.11 : 0.137, t.bronze, 0.05);
   }
-  panel(l, r, 4.49, 4.54, t.bronze, 0.122);
+  back.band(0, r - l, 3.73, 3.87, 0.167, t.bronze, 0.06);
+  back.band(0, r - l, 4.49, 4.54, 0.121, t.bronze, 0.06);
+  // Fall away from the glass to a projecting stone nose and drip.
+  const cap = d => rect(l - 0.11, r + 0.11, d, -depth);
+  band(l - 0.11, r + 0.11, 1.21, 1.31, 0.21, t.cornice);
+  band(l - 0.11, r + 0.11, 1.31, 1.37, 0.19, t.precast, -depth);
+  mass.loft(cap(0.19), cap(-0.24), 1.37, sill, t.precast, { cap: true });
+  band(l - 0.14, r + 0.14, head, lintelTop, 0.22, t.stationBrick, -depth);
+  band(l - 0.17, r + 0.17, lintelTop, 5.57, 0.27, t.precast);
   for (const s of [-1, 1]) {
     const u = x + s * (r - l) * 0.37;
     band(u - 0.18, u + 0.18, 5.57, 6.96, 0.114, t.precast);
     panel(u - 0.105, u + 0.105, 5.75, 6.77, t.stone, 0.121);
   }
   panel(x - 0.86, x + 0.86, 5.92, 6.64, t.bronze, 0.055);
+  const blade = d => rect(x - 0.81, x + 0.81, d, d - 0.023);
   for (let j = 0; j < 6; j++) {
     const y = 5.96 + 0.11 * j;
-    panel(x - 0.81, x + 0.81, y, y + 0.071, t.masonry[2], 0.08, t.cornice);
+    mass.loft(blade(0.146), blade(0.069), y, y + 0.071, t.masonry[2], { cap: true, soffit: true });
   }
   band(x - 0.94, x + 0.94, 5.84, 5.93, 0.158, t.precast);
+}
+
+// The gabled porch fits in the return beside the pedestrian link to York.
+export function recreation(mass, glass, f, front, edge) {
+  if (front) return hallPorch(mass, glass, f);
+  const { band, panel } = f;
+  const { bronze, precast, stationBrick, masonry: [red, , brown] } = t;
+  const court = hallCourt(edge);
+  hallBays(f, (l, r, j) => {
+    if (j) band(l - 0.71, l - 0.33, 0.36, 7.18, 0.176, red);
+    if (court) return hallWindow(mass, glass, f, l, r, j);
+    lights(glass, f, l, r, 1.42, 5.29, 4, bronze, j);
+    panel(l, r, 3.76, 3.87, bronze, 0.104);
+    band(l, r, 1.29, 1.42, 0.14, precast);
+    band(l - 0.14, r + 0.14, 5.29, 5.5, 0.22, stationBrick);
+    for (const x of [l, r]) band(x - 0.075, x + 0.075, 1.42, 5.29, 0.123, brown);
+    for (let k = 1; k < 8; k++) {
+      const a = l + (r - l) * k / 8;
+      panel(a - 0.027, a + 0.027, 3.86, 5.28, bronze, 0.113);
+    }
+  });
 }
 
 // Continue the two ceramic bands across the open outside corner.
