@@ -146,9 +146,9 @@ function arch(mass, f, x, radius, spring, trim) {
 // The Tazewell elevation has an eleven-bay arcade to the east of
 // the three-bay entrance tower (Virginia DHR Wells Theatre survey).
 export function wellsTheatre(mass, bricks, glass, decks, ring) {
-  const { front: f, top, towerStart: left, corner } = wellsBlock(mass, bricks, decks, ring);
+  const { front: f, top, towerStart: left, corner } = wellsBlock(mass, bricks, decks, glass, ring);
   const { length: w, band, panel } = f;
-  const tower = w - left, pitch = left / 11;
+  const pitch = left / 11;
   band(0, w, 3.66, 4.01, 0.23, precast);
   for (let i = 0; i < 11; i++) {
     const x = (i + 0.5) * pitch;
@@ -161,14 +161,6 @@ export function wellsTheatre(mass, bricks, glass, decks, ring) {
   band(0, left, 7.77, 8.02, 0.55, precast);
   canopy(mass, f, 0, left, 8.06, 8.88, 0.94, masonry[1]);
   bronzeScreen(mass, f, (left + w) / 2);
-  for (let i = 0; i < 3; i++) {
-    const x = left + (i + 0.5) * tower / 3;
-    shop(glass, f, x, 2.8, true, i);
-  }
-  for (let i = 0; i < 4; i++) {
-    const x = left + i * tower / 3;
-    band(x - 0.19, x + 0.19, 0, 3.32, 0.32, lintel);
-  }
   band(left, w, 3.31, 3.83, 2.12, bronze);
   band(left, w, 3.42, 3.73, 2.14, precast, 2.11);
   wellsFront(mass, f, left, top);

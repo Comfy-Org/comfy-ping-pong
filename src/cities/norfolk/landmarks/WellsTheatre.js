@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FRONTAGE as t } from '../materials.js';
-import { loggiaLamp, theatreDoors } from './WellsEntrance.js';
+import { loggiaLamp, theatreEntrance } from './WellsEntrance.js';
 import { brickFace, canopy, face } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 import { doors, fanlight, roundel } from './NorthTrim.js';
@@ -200,8 +200,6 @@ export function wellsFront(mass, f, left, top) {
   band(left - 0.05, w + 0.05, 8.02, balcony, 0.57, t.precast, -setback);
   for (let j = 0; j < 3; j++) {
     const x = left + (j + 0.5) * tower;
-    doors(f, x, 0.92, t.bronze);
-    theatreDoors(f, x);
     loggiaBay(mass, f, x);
   }
   for (let j = 0; j <= 3; j++) {
@@ -234,7 +232,7 @@ export function wellsFront(mass, f, left, top) {
 // The DHR survey describes a separate red brick auditorium behind
 // the buff arcade. The eastern three of nine bays carry the fly loft.
 // Follow the skew between the two streets and the kink in the rear wall.
-export function wellsBlock(mass, bricks, decks, ring) {
+export function wellsBlock(mass, bricks, decks, glass, ring) {
   const front = face(mass, ring[3], ring[4]);
   const width = front.length, tower = width - 10.5;
   const top = 12.2, arcade = 8.87, hall = 17.45, loft = 23.8;
@@ -249,7 +247,9 @@ export function wellsBlock(mass, bricks, decks, ring) {
   };
   block([ring[3], front.point(tower), line(tower), corner], arcade, t.masonry[3]);
   const base = [front.point(tower), ring[4], end, line(tower)];
-  mass.block(base, { top: balcony, tone: t.masonry[3], edges: false });
+  const entries = theatreEntrance(mass, glass, front, tower);
+  mass.block([base[0], ...entries, ...base.slice(1)], { top: 3.31, tone: t.recess, edges: false });
+  mass.block(base, { base: 3.31, top: balcony, tone: t.masonry[3], soffit: true, edges: false });
   // Leave solid end returns to close the balcony at both party walls.
   const upper = [base[0], front.point(tower + 0.32), front.point(tower + 0.32, -setback),
     front.point(width - 0.32, -setback), front.point(width - 0.32), ...base.slice(1)];
@@ -265,7 +265,7 @@ export function wellsBlock(mass, bricks, decks, ring) {
   brickFace(bricks, ring[3], front.point(tower), arcade, t.masonry[3]);
   brickFace(bricks, corner, ring[3], arcade, t.masonry[3]);
   brickFace(bricks, ring[4], end, top, t.masonry[3]);
-  brickFace(bricks, front.point(tower), ring[4], balcony, t.brick[0]);
+  brickFace(bricks, front.point(tower), ring[4], balcony, t.brick[0], 3.31, { rise: 3.31 });
 
   // A full-depth brick frame around each inset field. The piers
   // carry through the string course on the tall street elevation.

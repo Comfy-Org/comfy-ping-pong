@@ -82,23 +82,71 @@ export function bronzeScreen(mass, f, centre) {
   roundel(mass, f, centre, 7.18, 0.414, 0.366, t.masonry[0]);
 }
 
-// Narrow timber lights in each of the three double doors. Keep
-// the centre stile and brass pulls clear of the glazing bars.
-export function theatreDoors({ band, panel }, x) {
+// Each pair sits behind a divided transom. Keep the pulls on the
+// meeting stiles and the kick plates below the first row of glass.
+function theatreDoors(glass, { band, panel, point, length: w }) {
+  const x = w / 2;
+  panel(0, w, 0.03, 3.31, t.bronze, 0.036);
+  band(0, w, 0.03, 0.096, 0.18, t.silver);
+  band(0, w, 2.5, 2.66, 0.152, t.masonry[2]);
+  band(0, w, 2.64, 2.69, 0.174, t.shop);
   for (const s of [-1, 1]) {
-    const u = x + s * 0.466;
-    panel(u - 0.405, u + 0.405, 0.18, 2.38, t.masonry[2], 0.125);
-    panel(u - 0.33, u + 0.33, 0.44, 2.29, t.recess, 0.144, t.windows[2]);
-    panel(u - 0.021, u + 0.021, 0.44, 2.29, t.bronze, 0.161);
+    const u = x + s * 0.466, pull = x + s * 0.098;
+    panel(u - 0.446, u + 0.446, 0.096, 2.47, t.masonry[2], 0.067);
+    panel(u - 0.391, u + 0.391, 0.14, 0.32, t.bronze, 0.083, t.shop);
+    glass.panel(point(u - 0.33), point(u + 0.33), 0.44, 2.29, t.recess, 0.084, t.windows[2]);
+    panel(u - 0.021, u + 0.021, 0.44, 2.29, t.bronze, 0.106);
     for (let k = 1; k <= 4; k++) {
       const y = 0.42 + k * 0.37;
-      panel(u - 0.33, u + 0.33, y, y + 0.035, t.bronze, 0.166);
+      panel(u - 0.33, u + 0.33, y, y + 0.035, t.bronze, 0.108);
     }
-    const a = x + s * 1.193;
-    band(a - 0.173, a + 0.173, 0.03, 3.28, 0.169, t.bronze);
-    panel(a - 0.116, a + 0.116, 0.35, 2.77, t.tires, 0.185);
+    for (const y of [0.89, 1.48]) band(pull - 0.033, pull + 0.033, y, y + 0.045, 0.18, t.bronze);
+    band(pull - 0.022, pull + 0.022, 0.86, 1.55, 0.196, t.shop, 0.151);
+    glass.panel(point(u - 0.439), point(u + 0.439), 2.69, 3.25, t.windows[0], 0.059, t.sky);
+    panel(u - 0.023, u + 0.023, 2.69, 3.25, t.bronze, 0.086);
   }
-  band(x - 1.39, x + 1.39, 2.52, 2.69, 0.21, t.masonry[2]);
+}
+
+// Return the transom around the splayed jambs. The recessed cases
+// have blank opal faces and a narrow bronze surround.
+function doorReturn(glass, { length: w, band, panel, point }) {
+  const x = w / 2;
+  panel(0, w, 0.03, 3.31, t.bronze, 0.024);
+  band(0, w, 0.03, 0.28, 0.079, t.slate);
+  band(0, w, 2.5, 2.66, 0.095, t.masonry[2]);
+  band(0, w, 2.64, 2.69, 0.116, t.shop);
+  glass.panel(point(0.061), point(w - 0.061), 2.69, 3.25, t.windows[0], 0.051, t.sky);
+  panel(x - 0.022, x + 0.022, 2.69, 3.25, t.bronze, 0.071);
+  band(0.126, w - 0.126, 0.61, 2.25, 0.092, t.slate);
+  panel(0.19, w - 0.19, 0.69, 2.16, t.cornice, 0.103, t.lintel);
+  for (const y of [0.6, 2.23]) band(0.104, w - 0.104, y, y + 0.055, 0.141, t.shop);
+}
+
+// The same cuts set the wall, angled cases and stone landing. Stop
+// the new paving at the original Tazewell brick walk.
+export function theatreEntrance(mass, glass, f, left) {
+  const { point, band, length } = f;
+  const pitch = (length - left) / 3, cuts = [];
+  for (let i = 0; i <= 3; i++) {
+    const pier = left + i * pitch;
+    band(pier - 0.19, pier + 0.19, 0.35, 3.12, 0.288, t.lintel);
+    band(pier - 0.19, pier + 0.19, 0, 0.35, 0.32, t.stone, -0.08);
+    band(pier - 0.236, pier + 0.236, 3.12, 3.31, 0.39, t.precast, -0.14);
+  }
+  for (let i = 0; i < 3; i++) {
+    const pier = left + i * pitch, x = pier + pitch / 2;
+    const a = point(pier + 0.19), b = point(x - 1.04, -0.96);
+    const c = point(x + 1.04, -0.96), d = point(pier + pitch - 0.19);
+    cuts.push(a, b, c, d);
+    mass.block([a, d, c, b], { top: 0.034, tone: t.precast, edges: false });
+    band(x - 0.936, x + 0.936, 0.034, 0.042, -0.09, t.slate, -0.73);
+    doorReturn(glass, face(mass, a, b));
+    theatreDoors(glass, face(mass, b, c));
+    doorReturn(glass, face(mass, c, d));
+    band(x - 0.42, x + 0.42, 3.243, 3.31, -0.31, t.bronze, -0.57);
+    band(x - 0.37, x + 0.37, 3.226, 3.243, -0.35, t.lintel, -0.53);
+  }
+  return cuts;
 }
 
 // Globe standards rise behind the iron loggia rail.
