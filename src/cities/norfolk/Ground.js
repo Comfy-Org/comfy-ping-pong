@@ -903,6 +903,8 @@ export class Ground {
       const groupedSurfaces = new Set([
         surface.concrete(), surface.globe(), surface.bronze(),
         surface.ribbed(), surface.galleryShrubs(), surface.planting(), surface.planterFinish(),
+        // Successive coping stones alternate between opposite sides of the pool.
+        surface.poolRim(),
       ]);
       const terrace = surface.terraceStone(), fascia = surface.poolFascia(), granite = surface.granite();
       const froth = surface.aeration(), flagpoles = surface.aluminium();
