@@ -9,6 +9,7 @@ import { brickFace, face, lights } from './StreetFront.js';
 export const loggiaInset = 1.37;
 const front = 0.42, brow = 13.54;
 const decks = [0.27, 3.77, 7.15, 10.53];
+const upperFace = 0.88, slab = 0.63;
 
 function windowPier(mass, glass, f) {
   const { band, length: w, point } = f;
@@ -32,34 +33,43 @@ function windowPier(mass, glass, f) {
 
 // Black mesh panels share one centre post. The post fixes to the slab
 // face below the rail, with a short exposed tail in the street view.
-function balconyGuard(mass, f, l, r, y) {
+function balconyGuard(mass, f, l, r, y, line) {
   const { point, band } = f;
   const middle = (l + r) / 2;
-  openRail(mass, point(l, front), point(r, front), y, y + 1.09, 2, t.tires);
-  const wire = [point(l, front + 0.009), point(r, front + 0.009)];
+  openRail(mass, point(l, line), point(r, line), y, y + 1.09, 2, t.tires);
+  const wire = [point(l, line + 0.009), point(r, line + 0.009)];
   for (let j = 1; j < 8; j++) {
     const h = y + 0.11 + j * 0.113;
     mass.loft(wire, wire, h, h + 0.012, t.tires);
   }
-  band(middle - 0.047, middle + 0.047, y - 0.198, y + 1.08, front + 0.061, t.tires, front - 0.028);
+  band(middle - 0.047, middle + 0.047, y - 0.198, y + 1.08, line + 0.061, t.tires, line - 0.028);
   for (const x of [l, middle, r]) {
-    band(x - 0.067, x + 0.067, y, y + 0.046, front + 0.064, t.slate, front - 0.12);
+    band(x - 0.067, x + 0.067, y, y + 0.046, line + 0.064, t.slate, line - 0.12);
   }
 }
 
-function loggias(mass, glass, f) {
+function loggias(mass, glass, f, grey = false) {
   const { band, length: w, point } = f;
   const back = face(mass, point(0, -loggiaInset), point(w, -loggiaInset));
-  const l = 0.19, r = w - l;
-  for (const [a, b] of [[0, l], [r, w]]) band(a, b, 0.26, brow, front, t.churchGold, -loggiaInset);
-  back.panel(l, r, 0.26, brow, t.churchGold, 0.027);
+  const l = grey ? 0.31 : 0.19, r = w - l;
+  const tone = grey ? t.paint[1] : t.churchGold;
+  for (const [a, b] of [[0, l], [r, w]]) {
+    band(a, b, 0.26, brow, front, tone, -loggiaInset);
+    if (grey) band(a, b, decks[1] - slab, brow, upperFace, tone, front);
+  }
+  back.panel(l, r, 0.26, brow, grey ? t.glass : t.churchGold, 0.027);
   for (const [i, deck] of decks.entries()) {
-    if (i) band(l, r, deck - 0.34, deck, front, t.churchGold, -loggiaInset);
-    band(l, r, deck - 0.014, deck + 0.012, front - 0.016, t.cornice, -loggiaInset);
+    const line = grey && i ? upperFace : front;
+    if (i) band(l, r, deck - (grey ? slab : 0.34), deck, line, tone, -loggiaInset);
+    band(l, r, deck - 0.014, deck + 0.012, line - 0.016, t.cornice, -loggiaInset);
     lights(glass, back, w * 0.26, w * 0.74, deck + 0.09, deck + 2.68, 2, t.silver, i);
     slidingDoor(back, deck);
     back.band(w * 0.26, w * 0.74, deck + 1.98, deck + 2.045, 0.111, t.silver);
-    balconyGuard(mass, f, l + 0.023, r - 0.023, deck);
+    if (grey && !i) continue;
+    if (grey) {
+      for (const u of [l, w / 2, r]) f.panel(u - 0.012, u + 0.012, deck - slab, deck, t.silver, line + 0.012);
+    }
+    balconyGuard(mass, f, l + 0.023, r - 0.023, deck, grey ? line - 0.084 : line);
   }
 }
 
@@ -110,4 +120,54 @@ export function goldBay(mass, brick, glass, f, open) {
   band(0, w, 14.19, 14.25, 1.114, t.paint[6], front);
   band(0, w, 14.19, 14.56, front, t.lintel, -1.19);
   band(0, w, 14.56, 14.665, front + 0.075, t.slate, -1.22);
+}
+
+// Church Street photographs show a continuous grid of sheet joints
+// around the paired windows. The upper panels step out over a broader
+// ground-floor light, leaving the planting strip clear at the base.
+function streetWindows(mass, glass, f, tone) {
+  const { length: w, point, band, panel } = f;
+  const plane = d => face(mass, point(0, d - 0.24), point(w, d - 0.24));
+  const ground = plane(front), upper = plane(upperFace);
+  for (const [i, y] of decks.entries()) {
+    const d = i ? upperFace : front, base = i ? y - slab : 0.26;
+    const top = i === decks.length - 1 ? brow : decks[i + 1] - slab;
+    const half = i ? 0.96 : 1.37, l = w / 2 - half, r = w / 2 + half;
+    const sill = i ? y + 0.52 : 0.49, head = i ? y + 2.55 : 2.98;
+    const back = i ? upper : ground;
+    band(0, w, base, sill, d, tone);
+    band(0, w, head, top, d, tone);
+    for (const [a, b] of [[0, l], [r, w]]) band(a, b, sill, head, d, tone);
+    lights(glass, back, l, r, sill, head, i ? 2 : 3, t.lintel, i);
+    const rail = i ? sill + 1.04 : head - 0.52;
+    back.band(l, r, rail, rail + 0.06, 0.105, t.lintel);
+    for (const x of [l, r]) band(x - 0.033, x + 0.033, sill, head, d + 0.018, t.silver, d - 0.24);
+    band(l - 0.042, r + 0.042, sill - 0.067, sill, d + 0.054, t.lintel, d - 0.24);
+    for (const x of [0.04, l - 0.066, r + 0.066, w - 0.04]) {
+      panel(x - 0.012, x + 0.012, base, top, t.silver, d + 0.012);
+    }
+    for (const h of [sill - 0.085, head + 0.043]) panel(0, w, h, h + 0.022, t.silver, d + 0.014);
+    for (const [a, b] of [[base, sill - 0.08], [head + 0.05, top]]) {
+      panel(w / 2 - 0.012, w / 2 + 0.012, a, b, t.silver, d + 0.012);
+    }
+  }
+}
+
+export function streetBay(mass, brick, glass, f, type) {
+  const { length: w, point, band } = f;
+  const porch = type === 'greyPorch';
+  band(0, w, 0, 0.26, front, t.paint[6], porch ? -loggiaInset : 0);
+  if (porch) {
+    loggias(mass, glass, f, true);
+    // The lowest opening has a brick screen below the sliding lights.
+    band(0.31, w - 0.31, 0.28, 1.11, front, t.masonry[4], 0.18);
+    brickFace(brick, point(0.31, front), point(w - 0.31, front), 1.11, t.masonry[4], 0.28);
+    band(0.29, w - 0.29, 1.11, 1.19, 0.47, t.lintel, 0.14);
+  } else streetWindows(mass, glass, f, type === 'aqua' ? t.rotundaGreen : t.paint[1]);
+
+  // Fold the charcoal hood back to the lower roof. The lap-sided
+  // bays at either end rise above it with their own narrow coping.
+  band(0, w, brow, 14.23, 1.46, t.slate, -loggiaInset);
+  band(0, w, brow - 0.047, brow, 1.49, t.tires, 0.86);
+  band(0, w, 14.23, 14.31, 1.51, t.paint[6], -1.41);
 }

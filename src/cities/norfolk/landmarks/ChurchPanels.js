@@ -3,7 +3,7 @@ import { balcony, brickFace, face, lights, sash } from './StreetFront.js';
 import { openRail } from './FusionDuke.js';
 import { doors } from './NorthTrim.js';
 import { balconyDoor, slidingDoor } from './ChurchStreet.js';
-import { goldBay, loggiaInset } from './ChurchLoggias.js';
+import { goldBay, loggiaInset, streetBay } from './ChurchLoggias.js';
 
 // The completed Church Street building has coloured sheet panels around
 // the window pairs and recessed balconies, with pale lap siding between
@@ -82,16 +82,17 @@ export function towerFrame(f, edge, j, top) {
   }
 }
 
-// The shorter frontage centres paired balconies between blue panels.
-// On Church, alternate those groups with balconies flanking a gold bay.
+// The terrace has paired balconies. On Church a single grey stack
+// separates the turquoise and silver windows beside a lap-sided bay.
 const blueGroup = ['blue', 'bluePorch', 'bluePorch', 'blue'];
+const streetGroup = ['aqua', 'greyPorch', 'pearl', 'pairedSiding'];
 const goldGroup = ['loggia', 'gold', 'loggia'];
-const repeat = ['siding', ...blueGroup, 'siding', 'siding', ...goldGroup, 'siding'];
+const repeat = ['siding', ...streetGroup, 'siding', 'siding', ...goldGroup, 'siding'];
 const groups = {
   7: ['siding', ...blueGroup, 'siding'],
   8: ['siding'],
   // At Bute the last gold recess meets a grey bay, then the side entry.
-  10: [...repeat, 'siding', ...blueGroup, 'siding', 'goldPorch', 'grey', 'siding'],
+  10: [...repeat, 'siding', ...streetGroup, 'siding', 'goldPorch', 'grey', 'siding'],
 };
 
 // The two blue balcony stacks continue down to the glazed terrace
@@ -102,12 +103,12 @@ export function terraceCut({ length, point }) {
   return [point(2 * pitch), point(2 * pitch, -inset), point(4 * pitch, -inset), point(4 * pitch)];
 }
 
-// Only the two four-storey stacks cut into the long wall. The single
-// balcony beside the Bute entry retains its brick ground floor.
+// All four-storey stacks break the long wall. The short balcony
+// beside the Bute entry retains its brick ground floor.
 export function churchCuts({ length, point }) {
   const pitch = length / panelCount(10);
   return groups[10].flatMap((type, i) => {
-    if (type !== 'loggia') return [];
+    if (type !== 'loggia' && type !== 'greyPorch') return [];
     const a = (i + 2) * pitch, b = a + pitch;
     return [point(a), point(a, -loggiaInset), point(b, -loggiaInset), point(b)];
   });
@@ -215,13 +216,19 @@ export function panelWing(mass, brick, glass, grade, edge, j) {
   const { length: w, band, point } = grade;
   const type = groups[edge][edge === 10 ? j - 2 : j];
   if (type === 'loggia' || type === 'gold') return goldBay(mass, brick, glass, grade, type === 'loggia');
+  if (type === 'aqua' || type === 'greyPorch' || type === 'pearl') {
+    return streetBay(mass, brick, glass, grade, type);
+  }
   const porch = type === 'bluePorch' || type === 'goldPorch';
-  const pale = type === 'siding', yellow = type === 'goldPorch';
+  const paired = type === 'pairedSiding';
+  const pale = paired || type === 'siding', yellow = type === 'goldPorch';
   const blue = edge === 7 ? t.neonHouse : t.rotundaGreen;
   const tone = type === 'grey' ? t.paint[1] : pale ? t.lintel : yellow ? t.masonry[3] : blue;
-  const d = pale ? 0.42 : 0.79;
+  // The white bay adjoining each grey stack stands proud of the
+  // single sashes and carries the higher step in the roof coping.
+  const d = paired ? 1.16 : pale ? 0.42 : 0.79;
   const wall = face(mass, point(0, d), point(w, d));
-  const top = 14.56;
+  const top = paired ? 14.99 : 14.56;
   band(0, w, 13.8, top, 0, tone, -1.19);
   band(0, w, top, top + 0.105, (edge === 7 ? 0.42 : d) + 0.075, t.slate, -1.22);
   if (edge === 7 && pale) {
@@ -248,7 +255,7 @@ export function panelWing(mass, brick, glass, grade, edge, j) {
   if (edge === 7 && porch) return terraceBay(mass, brick, glass, grade, j === 3);
   brickFace(brick, point(0), point(w), 3.59, t.masonry[4]);
   band(0, w, 3.44, 3.64, d + 0.11, t.lintel);
-  if (edge === 7 || edge === 8 || j === 2 || type === 'blue' || type === 'grey') {
+  if (paired || edge === 7 || edge === 8 || j === 2 || type === 'grey') {
     publicGlass(glass, grade);
   } else {
     sash(glass, grade, w / 2, 1.83, 0.88, 2.95, j);
@@ -275,14 +282,14 @@ export function panelWing(mass, brick, glass, grade, edge, j) {
       wall.panel(0, w, y, y + 0.016, t.precast, 0.021);
     }
   } else panelJoints(wall, 3.64, 13.4);
-  const half = pale ? 0.63 : w * 0.26;
+  const half = paired ? 0.94 : pale ? 0.63 : w * 0.26;
   const l = w / 2 - half, r = w / 2 + half;
   for (const y of floors) {
     lights(glass, wall, l, r, y + 0.65, y + 2.68, half < 0.8 ? 1 : 2, t.lintel, j);
     wall.panel(l, r, y + 1.94, y + 2.006, t.lintel, 0.098);
     for (const x of [l, r]) wall.band(x - 0.037, x + 0.037, y + 0.65, y + 2.68, 0.103, t.lintel);
     wall.band(l - 0.065, r + 0.065, y + 0.565, y + 0.65, 0.147, t.lintel);
-    if (edge === 7 || edge === 8) {
+    if (paired || edge === 7 || edge === 8) {
       wall.band(l - 0.09, r + 0.09, y + 2.68, y + 2.79, 0.124, t.lintel);
       for (const x of [l, r]) wall.band(x - 0.078, x + 0.078, y + 0.58, y + 2.68, 0.134, t.lintel);
     }
