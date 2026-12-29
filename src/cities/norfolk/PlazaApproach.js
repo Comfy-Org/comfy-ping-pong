@@ -379,22 +379,36 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
   // Stop the northbound lanes short of the walk and leave the
   // turning pocket on the far side of the double yellow lines.
   bars.ribbon([[-98.73, 61.57], [-92.32, 61.16]], 0.38, false);
-  // Round the Bute turns. Use the same curve for asphalt and stone.
+  // Carry the Bute gutters all the way to the two crossing heads.
+  // The curb drops on the straight beside each ramp. Keep the arc
+  // at full height through the joins with the avenue.
+  const mouth = [];
   const corners = [
-    [[-115.86, 42.92], [-112.13, 42.37], [-112.44, 38.77]],
-    [[-115.3, 50.51], [-111.55, 49.93], west.at(-1)],
+    [axis.point(0, 1.88), [-115.86, 42.92], [-112.13, 42.37], [-112.44, 38.77]],
+    [axis.point(axis.length, 1.88), [-115.3, 50.51], [-111.55, 49.93], west.at(-1)],
   ];
-  for (const [a, b, c] of corners) {
-    const bend = Array.from({ length: 11 }, (_, i) => {
-      const t = i / 10;
-      return b.map((v, j) => v + (a[j] - v) * (1 - t) ** 2 + (c[j] - v) * t ** 2);
-    });
-    road.shape([[-108, 46.24], ...bend]);
-    kerbs.ribbon(bend, 0.68, false);
-    const stations = terraceCurb(c[1] > a[1] ? bend.reverse() : bend);
-    sidewalkCurb(mass, stations, 0.3);
+  for (const [sill, a, b, c] of corners) {
+    const south = c === west.at(-1);
+    const bend = shoulder(a, a.map((v, i) => v + (b[i] - v) * 0.58),
+      c.map((v, i) => v + (b[i] - v) * 0.58), c, 10);
+    const edge = [sill, ...bend];
+    kerbs.ribbon(edge, 0.68, false);
+    if (south) edge.reverse();
+    mouth.push(edge);
+    const stations = terraceCurb(edge);
+    if (south) stations[0] = lip.at(-1);
+    else {
+      // Meet the courthouse curb at its road face, then match the
+      // wider granite there before the first curved stone.
+      const court = edgeFrame([-111.77824, 37.05211], c);
+      stations[stations.length - 1] = d => court.point(court.length, -d * 0.32 / 0.3);
+    }
+    sidewalkCurb(mass, stations, 0.3, !south, south);
     borders.push({ stations, width: 0.3 });
   }
+  // Close the whole mouth against the surveyed through lane, including
+  // the short strip from the painted ladder to the granite shoulders.
+  road.shape([...mouth[0], [-103.68, 40.02], [-103.16, 45.44], [-101.98, 54.04], ...mouth[1]]);
   brick.shape([[-126.8, 56], [-128.2, 51.6], [-111.1, 48.72], [-105, 80.8],
     [-112.8, 82.7], [-118.2, 59], [-123.95, 60.1], [-122.2, 75.4], [-125.95, 76.2]]);
   brick.shape([[-125.85, 79.54], [-126.94, 60.15], [-124.1, 59.1], [-120.32, 77.66]]);

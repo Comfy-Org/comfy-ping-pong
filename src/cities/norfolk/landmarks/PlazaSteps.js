@@ -574,7 +574,7 @@ export function stairFront(parts, point, first, last, turn, street, shadows, sou
   const { trim, walls, stone, cap, rails, border } = parts;
   const length = last - first, count = Math.max(2, Math.round(length / 4.9)), pitch = length / count;
   const [cx, cz] = point((first + last) / 2);
-  trim.box(length, 0.24, 0.46, cx, street, cz, turn);
+  trim.box(length, 0.24, 0.34, cx, street, cz, turn);
   trim.box(length, 0.42 - street, 0.23, cx, street, cz, turn);
   cap.box(length, 0.12, 0.37, cx, 0.42, cz, turn);
   for (const y of [0.77, 1.01]) rails.box(length, 0.063, 0.074, cx, y, cz, turn);
@@ -586,36 +586,59 @@ export function stairFront(parts, point, first, last, turn, street, shadows, sou
     const rim = 0.19 + 0.59 * rise;
     const depth = (south ? 1.24 : 0.52) + (south ? 0.95 : 0.3) * rise;
     const width = pitch - 0.06;
-    // Leave a dark field between the ribs, with the face of the
-    // precast panels angled back from the foot towards the soffit.
-    walls.add(casting([
-      [street + 0.25, width, 0.38, 0, 0],
-      [-0.29, width - 0.12, 0.28, 0, 0],
-    ], 0.036), x, 0, z, turn);
+    // Return the fluting round the folds at a constant scale. The
+    // lower screen recedes behind the fork, leaving its edges in light.
+    const fluted = (section, cut) => {
+      const panel = casting(section, cut);
+      const { uv } = panel.attributes;
+      for (let j = 0; j < uv.count; j++) uv.setX(j, 0.5 + uv.getX(j) * 4 / pitch);
+      walls.add(panel, x, 0, z, turn);
+    };
+    const seat = -0.42;
+    const reach = 0.38 + (depth - 0.38) * 0.43;
+    const spread = pitch * 0.315;
+    // Hold the concrete foot on the wall strip. Above it, two tapered
+    // arms turn out over the lawn to carry the edges of the trough.
+    stone.add(casting([
+      [street, 0.85, 0.44, 0, 0],
+      [street + 0.26, 0.85, 0.44, 0, 0],
+      [street + 0.43, 0.67, 0.42, 0, 0],
+    ], 0.047), x, 0, z, turn);
     for (const side of [-1, 1]) {
-      const web = (h, w, d, offset) => [h, w, d, side * offset, 0.21 - d / 2];
-      stone.add(casting([web(street + 0.14, 0.29, 0.45, 0.14),
-        web(street + 0.44, 0.26, 0.45, 0.18),
-        web(-0.37, 0.54, 0.54, pitch * 0.28),
-        web(-0.19, 0.78, 0.68, pitch * 0.31)], 0.052), x, 0, z, turn);
-      const [u, v] = point(t + side * pitch / 4);
+      const cheek = side * pitch / 4;
+      fluted([
+        [street + 0.26, width / 2 - 0.09, 0.34, cheek, -0.021],
+        [street + 0.45, width / 2 - 0.15, 0.32, cheek, -0.021],
+        [seat, width / 2 - 0.46, 0.22, cheek, -0.016],
+      ], 0.045);
+      const arm = (h, offset, w, out) => [h, w, out + 0.12, side * offset, (0.12 - out) / 2];
+      stone.add(casting([
+        arm(street + 0.32, 0.17, 0.32, 0.21),
+        arm(street + 0.47, 0.28, 0.4, 0.23),
+        arm(seat - 0.21, spread - 0.19, 0.56, reach - 0.09),
+        arm(seat - 0.08, spread, 0.71, reach),
+        arm(seat, spread, 0.71, reach),
+      ], 0.048), x, 0, z, turn);
+      const [u, v] = point(t + cheek);
       rails.box(0.08, 0.5, 0.08, u, 0.54, v, turn);
     }
-    // A continuous shadow line separates the flared bowl from the
-    // jointed coping. Keep the soil inside the clipped corners.
+    // Fan the soffit out from the two bearings. Keep the ribbed face
+    // upright above the fold and draw its ends back to the joint.
+    const bed = (y, span, out, cut) => [y, span, out, 0, -out / 2, 0, cut];
+    const fold = seat + (rim - 0.19 - seat) * 0.55;
+    const cut = Math.min(0.48, depth * 0.38);
+    stone.add(casting([
+      bed(seat, width - 0.74, reach, 0.12),
+      bed(seat + 0.1, width - 0.52, reach + 0.05, 0.16),
+      bed(fold, width - 0.18, depth - 0.07, cut),
+    ], 0.12), x, 0, z, turn);
+    fluted([bed(fold, width - 0.18, depth - 0.07, cut),
+      bed(fold + 0.055, width, depth, cut), bed(rim - 0.16, width, depth, cut)], cut);
     const ledge = (y, inset) => [y, width - inset * 2, depth - inset * 2, 0, -depth / 2];
-    const fascia = casting([
-      [-0.35, width - 0.91, 0.37, 0, -0.15, 0, 0.09],
-      [rim - 0.24, width, depth, 0, -depth / 2],
-      ledge(rim - 0.16, 0),
-    ], 0.24);
-    const { uv } = fascia.attributes;
-    for (let j = 0; j < uv.count; j++) uv.setX(j, 0.5 + uv.getX(j) * 4 / width);
-    walls.add(fascia, x, 0, z, turn);
-    trim.add(casting([ledge(rim - 0.16, 0.04), ledge(rim - 0.11, 0.04)], 0.21), x, 0, z, turn);
+    trim.add(casting([ledge(rim - 0.16, 0.04), ledge(rim - 0.11, 0.04)], cut), x, 0, z, turn);
     cap.add(casting([ledge(rim - 0.11, -0.02), ledge(rim - 0.025, -0.02),
-      ledge(rim, 0)], 0.24), x, 0, z, turn);
-    const soil = casting([ledge(rim, 0.13), ledge(rim + 0.01, 0.13)], 0.15);
+      ledge(rim, 0)], cut), x, 0, z, turn);
+    const soil = casting([ledge(rim, 0.13), ledge(rim + 0.01, 0.13)], cut - 0.07);
     border.add(tinted(soil, FRONTAGE.bronze), x, 0, z, turn);
     const n = Math.ceil(width / 0.66), stride = (width - 0.44) / n;
     for (let j = 0; j < n; j++) {
