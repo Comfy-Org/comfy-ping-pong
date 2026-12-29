@@ -54,6 +54,29 @@ test('traffic signal steel skips gaps between junctions and keeps pole, arm and 
   }
 });
 
+test('fixed signals skip gaps between pedestrian symbols and red lenses for camera and sun', () => {
+  const { group, rangeSize } = buildSignals({ disc() {} });
+  const walk = group.getObjectByName('Pedestrian walk signals');
+  const stop = group.getObjectByName('Stop signals');
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('signals', group, { cullRanges: true, rangeSize });
+  const box = (x, y, z) => new Box3().setFromCenterAndSize(new Vector3(x, y, z), new Vector3(1, 1, 1));
+  const position = { x: 200, z: 90 };
+  chunks.update(position, box(200, 2.7, 95), box(195, 6.5, 82));
+  assert.equal(walk.visible, false);
+  assert.equal(stop.visible, false);
+
+  // One walk symbol including its head, and one red lens after a stop hand.
+  const symbol = box(215.7, 2.7, 81.6), lens = box(174, 6.5, 85);
+  for (const [view, sun] of [[symbol, lens], [lens, symbol]]) {
+    chunks.update(position, view, sun);
+    assert.equal(walk.visible, true);
+    assert.equal(stop.visible, true);
+    assert.deepEqual(walk.geometry.drawRange, { start: 0, count: walk.geometry.attributes.position.count / 2 });
+    assert.equal(stop.geometry.drawRange.count, 10 * 3);
+  }
+});
+
 test('Market Street keeps the entrance, drains, tree beds and median pockets in separate ranges', () => {
   const drains = [342.1, 349.3], beds = [[256, 353.8], [256, 361.4]];
   const { mesh, rangeSizes } = marketDetails({ block() {} }, beds, drains, { street: 0, shadows: { disc() {} } });

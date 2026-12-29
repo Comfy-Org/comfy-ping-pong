@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { triangleRanges } from '../../shared/StaticRange.js';
+import { nearbyTriangleRanges, triangleRanges } from '../../shared/StaticRange.js';
 import { Parts } from '../landmarks/parts.js';
 import { STREET } from '../landmarks/Podium.js';
 import { casting } from './Casting.js';
@@ -153,7 +153,9 @@ export function buildSignals(shadows) {
   }
   const pedestrian = walk.mesh(walkLens(), 'Pedestrian walk signals');
   const spans = steel.mesh(granite(), 'Traffic signal spans');
-  group.add(heads, pedestrian, spans, stop.mesh(stopLens(), 'Stop signals'), go.mesh(goLens(), 'Through signals'));
+  const stopSignals = stop.mesh(stopLens(), 'Stop signals');
+  const throughSignals = go.mesh(goLens(), 'Through signals');
+  group.add(heads, pedestrian, spans, stopSignals, throughSignals);
   // All heads on a circuit change together. Move just the lit discs over
   // the fixed dark sockets, one draw per direction for all three phases.
   const lenses = { r: stopLens(), y: amberLens(), g: goLens() };
@@ -169,7 +171,12 @@ export function buildSignals(shadows) {
       mesh.position.y = light === 'r' ? lensStep : light === 'g' ? -lensStep : 0;
     }
   }
-  // The other fixed signals use the ten-triangle lens size.
-  const rangeSize = mesh => mesh === spans ? spanSizes : 10;
+  // Only the through batch is all ten-triangle discs. Keep each pedestrian
+  // symbol together without bridging gaps to another head or a red lens.
+  function rangeSize(mesh) {
+    if (mesh === spans) return spanSizes;
+    if (mesh === throughSignals) return 10;
+    return nearbyTriangleRanges(mesh.geometry.attributes.position.array, 0.5);
+  }
   return { group, colliders, show, spans, rangeSize, lights, lensStep };
 }
