@@ -131,7 +131,7 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   const salterEnds = courts(plan.buildings, grass, walks, downtown);
 
   const west = road(20607676);
-  westBoulevard(roads, path, { downtown, brick, grass, borders, landings, crossingBed, drains, shadows, shrubs }, mass);
+  westBoulevard(roads, path, { downtown, brick, clay, grass, borders, landings, crossingBed, drains, shadows, shrubs }, mass);
   drive(20607676, west.slice(1, 10));
   boulevardFrontage(roads.get(20607676), roads.get(649171767), plan.buildings.find(b => b.id === 407402956),
     { mass, shrubs, trees, shadows, borders, clay, grass, crossingBed, drains });
@@ -152,9 +152,7 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   const forkPlates = llewellyn(mass, path(1304305175), roads.get(1107313689), island,
     { borders, crossingBed, landings });
 
-  // Short Llewellyn return above the crossing and the two existing
-  // apartment frontages at Grace. Follow the paths around the courts.
-  pave([[-519.1, -331.87], ...path(1304306977).slice(2)]);
+  // The Llewellyn return meets the boulevard walk at the fork.
   curb(1079398005, [[-524.9, -320.8], [-526.18, -323.55]], 1);
   grass.shape([[-522, -331], [-518, -326], [-510.7, -324], [-511, -333], [-518, -338]]);
   const flats = path(400665801), duke = path(400661300);
