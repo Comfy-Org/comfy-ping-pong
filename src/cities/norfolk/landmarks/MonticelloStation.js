@@ -495,27 +495,6 @@ function pediment(mass, f, h) {
   gableVent(mass, f, h + 4.224);
 }
 
-// Pendant lights flank the aisle. Turn the rounded diffuser, its
-// rolled lip and the short suspension stem in the shelter batch.
-function pendant(mass, at, x, z, rise) {
-  const ring = r => Array.from({ length: 10 }, (_, i) => {
-    const angle = i * Math.PI / 5;
-    return at(x + r * Math.cos(angle), z + r * Math.sin(angle));
-  });
-  const opal = flagColors[4];
-  let lower = ring(0.045), base = 2.81;
-  for (const [top, r, tone] of [
-    [2.85, 0.118, opal], [2.92, 0.15, opal], [3.01, 0.146, opal],
-    [3.08, 0.11, opal], [3.11, 0.11, silver], [3.16, 0.041, slate],
-    [3.43, 0.027, slate], [3.49, 0.092, silver],
-  ]) {
-    const upper = ring(r);
-    mass.loft(lower, upper, rise + base, rise + top, tone, { soffit: base === 2.81 });
-    lower = upper;
-    base = top;
-  }
-}
-
 // The white column jackets have a bevel above the plinth and a
 // matching flare under the capital. Keep the pipe side unobstructed.
 function jacket(mass, at, box, x, z, rise) {
@@ -614,7 +593,7 @@ export function shelterTrim(mass, at, start, end, rise) {
   const across = z => face(mass, at(0, z), at(1, z));
   pediment(mass, across(start - 0.47), rise);
   pediment(mass, face(mass, at(0, end + 0.47), at(-1, end + 0.47)), rise);
-  const pitch = (end - start) / 4;
+  const pitch = (end - start) / 4, pendants = [];
   const box = (x, z, w, d, y, h, tone) =>
     across(z).band(x - w / 2, x + w / 2, rise + y, rise + y + h, d / 2, tone, -d / 2);
 
@@ -641,7 +620,8 @@ export function shelterTrim(mass, at, start, end, rise) {
   for (let j = 0; j < 4; j++) {
     const z = start + (j + 0.5) * pitch;
     ceiling(z - pitch / 2 + 0.15, z + pitch / 2 - 0.15);
-    for (const x of [-0.856, 0.856]) pendant(mass, at, x, z, rise);
+    // Hang a pair from the fourth ceiling boards on either side of the aisle.
+    for (const x of [-0.856, 0.856]) pendants.push([...at(x, z), rise]);
     box(0, z, 0.44, 2.21, 3.412, 0.082, slate);
     box(0, z, 0.375, 2.12, 3.373, 0.044, silver);
     box(0, z, 0.293, 2.04, 3.353, 0.026, lintel);
@@ -658,4 +638,5 @@ export function shelterTrim(mass, at, start, end, rise) {
   for (const sign of [-1, 1]) {
     drainage(mass, at, box, start, end, rise, sign);
   }
+  return pendants;
 }

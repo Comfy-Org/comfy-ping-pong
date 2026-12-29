@@ -763,9 +763,9 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   const start = 235.4, end = 248.6;
   const { boarding, lights } = boardingSurface(at, first, last, run, rise, half, colliders, start, end);
   const platform = { drains, colliders, screens: new Massing(), paving: stationTrack(boarding, last, crossingEnd) };
-  stationLamps(platform, shadows, lights, verge);
+  const pendants = shelterTrim(mass, at, start, end, rise);
+  stationLamps(platform, shadows, lights, verge, pendants);
   shelter(mass, shadows, platform, at, start, end, rise, 0.0126);
-  shelterTrim(mass, at, start, end, rise);
   stationSeats(platform, shadows, at, start, end, rise);
   macArthurSquare(roads, avenues, kerbs, roadway, mass, platform.colliders,
     (...args) => shelter(mass, shadows, platform, ...args));
