@@ -8,6 +8,7 @@ import { hallRailings, RAIL_SILL } from '../props/ChryslerRailings.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Facade } from './Facade.js';
 import { colonnade, pierOffset, PIER_H, ROOF } from './HallColonnade.js';
+import { ticketWindow } from './HallCounter.js';
 import { hallBalcony } from './HallBalcony.js';
 import { hallRoof, STAGE_TOP } from './HallRoof.js';
 
@@ -339,23 +340,10 @@ function cladding({ panels, cuts, group }) {
   group.add(screens.mesh(hallScreenStone(), 'Upper hall cladding'));
 }
 
-// A spun rim and a slotted face sit just proud of the ticket glass.
-function speakingPort({ frames, mullions }, x, y, z, turn) {
-  const c = Math.cos(turn), s = Math.sin(turn);
-  const disc = (batch, radius, d) => batch.add(
-    new THREE.CylinderGeometry(radius, radius, 0.027, 20).rotateX(Math.PI / 2),
-    x + d * s, y, z + d * c, turn);
-  disc(frames, 0.111, 0.018);
-  disc(mullions, 0.093, 0.044);
-  for (let i = -2; i <= 2; i++) {
-    frames.box(0.122 - 0.012 * i * i, 0.012, 0.008, x + 0.06 * s, y + i * 0.023 - 0.006, z + 0.06 * c, turn);
-  }
-}
-
 // The pool and Charlotte counters have three narrow, individually
 // shelved windows. Measure depth out from the door line on each front.
 function ticketOffice({ panels, trim, cuts }, facade, x, z, turn, width) {
-  const { doors, frames, light, mullions } = facade;
+  const { frames, light, mullions } = facade;
   const c = Math.cos(turn), s = Math.sin(turn);
   const place = (parts, shape, u, y, v) =>
     parts.add(shape, x + u * c + v * s, FLOOR + y, z - u * s + v * c, turn);
@@ -372,7 +360,8 @@ function ticketOffice({ panels, trim, cuts }, facade, x, z, turn, width) {
   const crown = GALLERY - FLOOR;
   box(trim, 0, depth / 2 - 0.03, width - 0.08, depth - 0.06, 0, 0.168);
   box(trim, 0, depth / 2 - 0.03, width - 0.08, depth - 0.06, crown - 0.19, 0.19);
-  for (const y of [sill, head]) box(trim, 0, depth / 2, width - 0.05, depth - 0.082, y - 0.024, 0.048);
+  box(trim, 0, depth / 2, width - 0.05, depth - 0.082, sill - 0.024, 0.024);
+  box(trim, 0, depth / 2, width - 0.05, depth - 0.082, head - 0.024, 0.048);
   for (let leaf = 0; leaf < 4; leaf++) {
     const a = edges[leaf], b = edges[leaf + 1];
     const l = a + (leaf ? slot / 2 : 0), r = b - (leaf < 3 ? slot / 2 : 0);
@@ -412,19 +401,16 @@ function ticketOffice({ panels, trim, cuts }, facade, x, z, turn, width) {
       box(frames, u + side * (slot / 2 - 0.024), 1.38, 0.048, 0.69, sill, head - sill);
       box(mullions, u + side * (slot / 2 - 0.052), pane + 0.026, 0.016, 0.034, sill, head - sill);
     }
-    place(doors, new THREE.PlaneGeometry(slot - 0.076, head - sill), u, (sill + head) / 2, pane);
     box(frames, u, pane, slot, 0.21, head - 0.115, 0.115);
     box(light, u, pane + 0.062, slot - 0.17, 0.062, head - 0.124, 0.01);
 
     // Separate dark sills with a silver transaction tray tucked
     // beneath each pane. The outer lip stays inside the old counter.
     box(trim, u, depth, slot + 0.14, 0.58, sill - 0.102, 0.102);
-    box(frames, u, depth + 0.012, slot + 0.17, 0.598, sill, 0.034);
-    box(mullions, u, depth, 0.438, 0.338, sill + 0.034, 0.012);
-    box(frames, u, depth - 0.016, 0.37, 0.231, sill + 0.046, 0.008);
-    box(frames, u, pane, slot - 0.084, 0.144, sill + 0.125, 0.061);
-
-    speakingPort(facade, x + u * c + pane * s, FLOOR + sill + 0.5, z - u * s + pane * c, turn);
+    ticketWindow(facade, x + u * c + pane * s, FLOOR + sill + 0.034, z - u * s + pane * c, turn, {
+      pane: slot - 0.076, head: head - sill - 0.034, counter: slot + 0.17,
+      back: -0.097, front: 0.501, trayWidth: 0.438, port: 0.466,
+    });
   }
 }
 
@@ -597,8 +583,10 @@ function eastFront(structure, facade, edge, wall, z, depth, bay) {
     band(panels, dir * bay, 4.14, 2.41, 0.29, -0.41, 0.83);
     for (const offset of [-1.38, 0, 1.38]) {
       const u = dir * bay + offset;
-      band(frames, u, 1.38, 0.97, 1.44, -0.36, 0.1);
-      doors.add(new THREE.PlaneGeometry(1.09, 1.31), edge - 0.28, STREET + 1.71, z + u, Math.PI / 2);
+      // Set back the liner below the glass to clear the handoff slot.
+      band(frames, u, 1.38, 1.22, 1.19, -0.36, 0.1);
+      band(frames, u, 1.38, 0.97, 0.25, -0.52, 0.1);
+      band(frames, u, 1.38, 1.197, 0.023, -0.39, 0.18);
       // Deep bronze liners, a recessed task light and a separate
       // transaction tray on each third of the continuous stone sill.
       for (const sign of [-1, 1]) {
@@ -607,11 +595,9 @@ function eastFront(structure, facade, edge, wall, z, depth, bay) {
       }
       band(frames, u, 1.1, 2.33, 0.08, -0.199, 0.236);
       band(light, u, 0.79, 2.318, 0.012, -0.168, 0.041);
-      band(frames, u, 1.17, 1.07, 0.036, -0.051, 0.478);
-      band(mullions, u, 0.51, 1.106, 0.012, -0.054, 0.384);
-      band(frames, u, 0.45, 1.118, 0.007, -0.061, 0.297);
-      band(frames, u, 1.094, 1.18, 0.053, -0.247, 0.105);
-      speakingPort(facade, edge - 0.28, STREET + 1.61, z + u, Math.PI / 2);
+      ticketWindow(facade, edge - 0.28, STREET + 1.104, z + u, Math.PI / 2, {
+        pane: 1.09, head: 1.26, counter: 1.17, back: -0.01, front: 0.468, trayWidth: 0.51, port: 0.506,
+      });
     }
     band(caps, dir * bay, 4.56, 0.93, 0.14, -0.11, 0.6);
     band(trim, dir * bay, 4.14, 0.045, 0.115, 0.018, 0.034);
