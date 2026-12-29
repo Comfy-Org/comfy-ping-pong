@@ -1,7 +1,8 @@
 import { FRONTAGE as t } from '../materials.js';
-import { balcony, face, lights, sash } from './StreetFront.js';
+import { balcony, brickFace, face, lights, sash } from './StreetFront.js';
+import { openRail } from './FusionDuke.js';
 import { doors } from './NorthTrim.js';
-import { balconyDoor } from './ChurchStreet.js';
+import { balconyDoor, slidingDoor } from './ChurchStreet.js';
 
 // The completed Church Street building has coloured sheet panels around
 // the window pairs and recessed balconies, with pale lap siding between
@@ -92,31 +93,101 @@ const groups = {
   10: [...repeat, 'siding', ...blueGroup, 'siding', 'goldPorch', 'grey', 'siding'],
 };
 
-// The pale heads project beyond the brick reveals. The narrower
-// public windows have pairs of lights, with four panes at the doors.
-function publicGlass(glass, f, door) {
-  const { length: w, panel, band } = f;
-  const l = door ? 0.24 : 0.43, r = w - l;
-  const panes = door ? 4 : 2;
-  lights(glass, f, l, r, door ? 0.06 : 0.42, 3.22, panes, t.silver);
+// The two blue balcony stacks continue down to the glazed terrace
+// doors. Cut the wall itself back, keeping the roof on the street line.
+const inset = 0.74;
+export function terraceCut({ length, point }) {
+  const pitch = length / panelCount(7);
+  return [point(2 * pitch), point(2 * pitch, -inset), point(4 * pitch, -inset), point(4 * pitch)];
+}
+
+// On the terrace wing, brick returns surround a full-height pair
+// of glazed doors. The outer door opens onto the raised seating slab.
+function terraceBay(mass, brick, glass, f, patio) {
+  const { length: w, point, band } = f;
+  const back = face(mass, point(0, -inset), point(w, -inset));
+  const blue = t.neonHouse, sill = patio ? 0.082 : 0.024;
+  const left = 0.46, right = w - left;
+  for (const [l, r] of [[0, left], [right, w]]) {
+    band(l, r, 0, 3.44, 0, t.masonry[4], -inset);
+    brickFace(brick, point(l), point(r), 3.44, t.masonry[4], 0, { offset: l });
+    const u = l ? l : r;
+    const jamb = [point(u), point(u, -inset)];
+    if (l) jamb.reverse();
+    brickFace(brick, jamb[0], jamb[1], 3.44, t.masonry[4], 0, { offset: u });
+  }
+  band(left, right, 0, sill, 0, t.cornice, -inset);
+  band(left, right, 3.18, 3.44, 0.09, t.lintel, -inset);
+  band(left, right, sill, sill + 0.012, -inset + 0.21, t.silver, -inset);
+  band(left, right, 3.144, 3.18, -0.14, t.cornice, -inset);
+  lights(glass, back, left, right, sill, 3.18, 4, t.silver);
+  doors(back, w / 2, (right - left) / 4, t.slate, 2.46);
+  back.band(left, right, 2.46, 2.55, 0.146, t.silver);
+  for (const u of [left, w / 2, right]) back.band(u - 0.04, u + 0.04, sill, 3.18, 0.123, t.silver);
+  for (const u of patio ? [w] : [0, w]) {
+    band(u - 0.094, u + 0.094, 1.54, 2.41, 0.188, t.slate);
+    f.panel(u - 0.061, u + 0.061, 1.61, 2.34, t.silver, 0.201, t.lintel);
+  }
+
+  // A broad middle blade splits the railings. The outside cheeks
+  // finish flush with the adjacent sheet panels and turn into the bay.
+  const l = patio ? 0.31 : 0.12, r = w - (patio ? 0.12 : 0.31);
+  back.panel(0, w, 3.44, 13.4, t.lancet, 0.026);
+  for (const [a, b] of [[0, l], [r, w]]) {
+    band(a, b, 3.44, 13.4, 0.79, blue, -inset);
+    for (const y of floors) {
+      for (const h of [y + 0.6, y + 2.73]) f.panel(a, b, h, h + 0.028, t.silver, 0.813);
+    }
+  }
+  for (const y of floors) {
+    const deck = y + 0.13;
+    band(l, r, deck - 0.33, deck, 0.79, blue, -inset);
+    band(l, r, deck, deck + 0.021, 0.77, t.slate, -inset);
+    lights(glass, back, w * 0.26, w * 0.74, deck + 0.09, deck + 2.68, 2, t.silver);
+    slidingDoor(back, deck);
+    back.panel(w * 0.26, w * 0.74, deck + 1.95, deck + 2.02, t.silver, 0.102);
+    openRail(mass, point(l + 0.032, 0.82), point(r - 0.032, 0.82), deck, deck + 1.1, 2, t.tires);
+    const post = (l + r) / 2;
+    band(post - 0.036, post + 0.036, deck - 0.13, deck + 0.06, 0.857, t.tires, 0.744);
+  }
+  band(0, w, 13.4, 13.8, 0, t.slate, -inset);
+}
+
+// Paired sashes sit behind the turquoise sheet metal on either
+// side of the balcony stacks. Stop the joints at the window openings.
+function terraceWindows(mass, glass, wall, seed) {
+  const { point, length: w, band, panel } = wall;
+  const l = w * 0.24, r = w - l, depth = 0.19;
+  const back = face(mass, point(0, -depth), point(w, -depth));
+  band(0, w, 3.64, 13.4, -depth, t.lancet, -0.79);
+  for (const [a, b] of [[0, l], [r, w]]) band(a, b, 3.64, 13.4, 0, t.neonHouse, -depth);
+  let base = 3.64;
+  for (const y of floors) {
+    const sill = y + 0.65, head = y + 2.68;
+    band(l, r, base, sill, 0, t.neonHouse, -depth);
+    base = head;
+    lights(glass, back, l, r, sill, head, 2, t.lintel, seed);
+    back.band(l, r, y + 1.94, y + 2.01, 0.11, t.lintel);
+    for (const x of [l, r]) band(x - 0.038, x + 0.038, sill, head, 0.043, t.lintel, -depth);
+    band(l - 0.038, r + 0.038, sill - 0.069, sill, 0.087, t.lintel, -depth);
+    band(l - 0.038, r + 0.038, head, head + 0.05, 0.046, t.silver, -depth);
+    for (const h of [sill - 0.083, head + 0.054]) panel(0, w, h, h + 0.021, t.silver, 0.013);
+  }
+  band(l, r, base, 13.4, 0, t.neonHouse, -depth);
+  for (const u of [l - 0.09, r + 0.09]) panel(u - 0.011, u + 0.011, 3.64, 13.4, t.silver, 0.013);
+}
+
+// The pale heads project beyond the brick reveals.
+function publicGlass(glass, f) {
+  const { length: w, band } = f;
+  const l = 0.43, r = w - l;
+  lights(glass, f, l, r, 0.42, 3.22, 2, t.silver);
   band(l - 0.11, r + 0.11, 3.21, 3.38, 0.233, t.lintel);
   band(l - 0.07, r + 0.07, 3.16, 3.21, 0.142, t.cornice);
   for (const x of [l, r]) band(x - 0.055, x + 0.055, 0.33, 3.22, 0.143, t.lintel);
   band(l, r, 2.46, 2.54, 0.133, t.silver);
-  for (let i = 1; i < panes; i++) {
-    const u = l + i * (r - l) / panes;
-    band(u - 0.035, u + 0.035, door ? 2.54 : 0.42, 3.18, 0.121, t.silver);
-  }
-  if (door) {
-    doors(f, w / 2, (r - l) / 4, t.slate, 2.46);
-    for (const u of [l, r]) band(u - 0.062, u + 0.062, 0.02, 2.54, 0.176, t.slate);
-    panel(l, r, 0.06, 0.23, t.slate, 0.124);
-    // Paired sconces on the brick piers outside the terrace door.
-    for (const u of [0, w]) {
-      band(u - 0.094, u + 0.094, 1.54, 2.41, 0.188, t.slate);
-      panel(u - 0.061, u + 0.061, 1.61, 2.34, t.silver, 0.201, t.lintel);
-    }
-  } else band(l - 0.08, r + 0.08, 0.31, 0.42, 0.201, t.precast);
+  band(w / 2 - 0.035, w / 2 + 0.035, 0.42, 3.18, 0.121, t.silver);
+  band(l - 0.08, r + 0.08, 0.31, 0.42, 0.201, t.precast);
 }
 
 // Two custom bays at each end of the Church elevation.
@@ -128,29 +199,49 @@ export function sideDoorStation(length) {
   return length - 1.5 * length / panelCount(10);
 }
 
-export function panelWing(mass, glass, grade, edge, j) {
+export function panelWing(mass, brick, glass, grade, edge, j) {
   const { length: w, band, point } = grade;
   const type = groups[edge][edge === 10 ? j - 2 : j];
   const porch = type === 'bluePorch' || type === 'goldPorch';
   const pale = type === 'siding', yellow = type === 'gold' || type === 'goldPorch';
-  const tone = type === 'grey' ? t.paint[1] : pale ? t.lintel : yellow ? t.masonry[3] : t.rotundaGreen;
+  const blue = edge === 7 ? t.neonHouse : t.rotundaGreen;
+  const tone = type === 'grey' ? t.paint[1] : pale ? t.lintel : yellow ? t.masonry[3] : blue;
   const d = pale ? 0.42 : 0.79;
   const wall = face(mass, point(0, d), point(w, d));
   const top = 14.56;
   band(0, w, 13.8, top, 0, tone, -1.19);
-  band(0, w, top, top + 0.105, d + 0.075, t.slate, -1.22);
-  band(0, w, 3.44, 3.64, d + 0.11, t.lintel);
-  if (edge === 7 || edge === 8 || j === 2 || type === 'blue' || type === 'grey') {
-    publicGlass(glass, grade, edge === 7 && j === 2);
-  } else {
-    sash(glass, grade, w / 2, 1.83, 0.88, 2.95, j);
-    band(w / 2 - 1.04, w / 2 + 1.04, 0.72, 0.87, 0.189, t.precast);
+  band(0, w, top, top + 0.105, (edge === 7 ? 0.42 : d) + 0.075, t.slate, -1.22);
+  if (edge === 7 && pale) {
+    // Square off the siding and coping where the terrace meets the
+    // shallower rear wall on the left and the lap-sided return on the right.
+    const side = j === 0 ? 0.39 : 0.42;
+    const turn = (width, base, height, depth, finish) =>
+      band(j === 0 ? -width : w, j === 0 ? 0 : w + width, base, height, depth, finish);
+    turn(side + 0.11, 3.44, 3.64, d + 0.11, t.lintel);
+    turn(side, 3.64, top, d, t.lintel);
+    turn(side + 0.075, top, top + 0.105, d + 0.075, t.slate);
   }
-  if (!pale) {
+  if (edge === 7 && !pale) {
+    // The folded fascia spans the four blue bays below the pale parapet.
+    band(0, w, 13.4, 14.12, 1.14, t.lancet);
+    band(0, w, 13.4, 13.46, 1.17, t.tires, 1.11);
+    band(0, w, 14.12, 14.18, 1.18, t.slate, 0.38);
+    band(0, w, 14.12, top, 0.42, t.lintel);
+  } else if (!pale) {
     band(0, w, 13.47, 14.12, 1.43, t.slate);
     band(0, w, 14.12, top, d, t.lintel);
     band(0, w, 13.4, 13.47, 1.48, t.tires);
   }
+  if (edge === 7 && porch) return terraceBay(mass, brick, glass, grade, j === 3);
+  brickFace(brick, point(0), point(w), 3.59, t.masonry[4]);
+  band(0, w, 3.44, 3.64, d + 0.11, t.lintel);
+  if (edge === 7 || edge === 8 || j === 2 || type === 'blue' || type === 'grey') {
+    publicGlass(glass, grade);
+  } else {
+    sash(glass, grade, w / 2, 1.83, 0.88, 2.95, j);
+    band(w / 2 - 1.04, w / 2 + 1.04, 0.72, 0.87, 0.189, t.precast);
+  }
+  if (edge === 7 && !pale) return terraceWindows(mass, glass, wall, j);
   if (porch) {
     // The back of the recess stays on the footprint. Only the floor
     // slabs and slender pickets project past the coloured returns.
@@ -171,13 +262,17 @@ export function panelWing(mass, glass, grade, edge, j) {
       wall.panel(0, w, y, y + 0.016, t.precast, 0.021);
     }
   } else panelJoints(wall, 3.64, 13.4);
-  const half = pale && edge !== 8 ? 0.63 : w * 0.26;
+  const half = pale ? 0.63 : w * 0.26;
   const l = w / 2 - half, r = w / 2 + half;
   for (const y of floors) {
     lights(glass, wall, l, r, y + 0.65, y + 2.68, half < 0.8 ? 1 : 2, t.lintel, j);
     wall.panel(l, r, y + 1.94, y + 2.006, t.lintel, 0.098);
     for (const x of [l, r]) wall.band(x - 0.037, x + 0.037, y + 0.65, y + 2.68, 0.103, t.lintel);
     wall.band(l - 0.065, r + 0.065, y + 0.565, y + 0.65, 0.147, t.lintel);
+    if (edge === 7 || edge === 8) {
+      wall.band(l - 0.09, r + 0.09, y + 2.68, y + 2.79, 0.124, t.lintel);
+      for (const x of [l, r]) wall.band(x - 0.078, x + 0.078, y + 0.58, y + 2.68, 0.134, t.lintel);
+    }
   }
 }
 

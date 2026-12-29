@@ -69,7 +69,7 @@ function balconyStack({ band, length: w }) {
   band(0, w, 13.89, 14.04, 1.33, t.slate);
 }
 
-export function balconyDoor({ band, panel, length: w }, y) {
+export function slidingDoor({ band, panel, length: w }, y) {
   const x = w / 2, l = w * 0.26, r = w - l;
   // Sliding leaf and fixed light share a track below the transom.
   band(l, r, y + 0.05, y + 0.16, 0.19, t.silver);
@@ -79,6 +79,11 @@ export function balconyDoor({ band, panel, length: w }, y) {
   const u = r + 0.387;
   band(u - 0.092, u + 0.092, y + 1.65, y + 2.11, 0.167, t.tires);
   panel(u - 0.07, u + 0.07, y + 1.72, y + 2.04, t.shop, 0.18, t.lintel);
+}
+
+export function balconyDoor(f, y) {
+  slidingDoor(f, y);
+  const { band, length: w } = f;
   band(0.16, w - 0.16, y - 0.155, y - 0.035, 1.204, t.slate, 1.163);
   band(0.16, w - 0.16, y + 1.093, y + 1.132, 1.089, t.silver, 0.965);
 }

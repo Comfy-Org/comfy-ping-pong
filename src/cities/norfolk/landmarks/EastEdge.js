@@ -3,7 +3,7 @@ import { building } from '../plan.js';
 import { buteCorner, buteCourt } from './ButeCourts.js';
 import { buteTower, sideEntry } from './ChurchBute.js';
 import { apartmentBay, streetFinish, towerPorch, woodBay } from './ChurchStreet.js';
-import { cornerBeds, panelCount, panelWing, towerFrame, towerWindows } from './ChurchPanels.js';
+import { cornerBeds, panelCount, panelWing, terraceCut, towerFrame, towerWindows } from './ChurchPanels.js';
 import { churchTerrace, towerLanding } from './ChurchTerrace.js';
 import { airBank, apartmentCorner } from './EastRoofs.js';
 import {
@@ -118,11 +118,13 @@ function postalHall(shops, { glass, decks }, r) {
 // The red panel tower marks the corner of the two public elevations.
 // The rear court retains the quieter brick and siding behind them.
 function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
-  mass.block(ring, { top: 13.87, tone: precast, roof: roofs[1], edges: false });
+  const terrace = face(mass, ring[7], ring[8]);
+  const outline = [...ring.slice(0, 8), ...terraceCut(terrace), ...ring.slice(8)];
+  mass.block(outline, { top: 13.87, tone: precast, roof: roofs[1], edges: false });
   roofSheets(decks, ring, 13.9, 10);
   const street = face(mass, ring[10], ring[0]);
   const towerDepth = 2 * street.length / panelCount(10);
-  churchTerrace(mass, face(mass, ring[7], ring[8]));
+  churchTerrace(mass, terrace);
   const entry = face(mass, ring[9], ring[10]);
   towerLanding(mass, entry);
   cornerBeds(mass, entry);
@@ -146,11 +148,11 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
         sideEntry(glass, grade);
         continue;
       }
-      brickFace(brick, point(a), point(b), 3.59, masonry[4]);
       if (i === 7 || i === 8 || (i === 10 && j >= 2)) {
-        panelWing(mass, glass, grade, i, j);
+        panelWing(mass, brick, glass, grade, i, j);
         continue;
       }
+      brickFace(brick, point(a), point(b), 3.59, masonry[4]);
       const corner = i === 10 || i === 9;
       const inset = i === 10 && j === 1;
       const porch = j % 5 === 2 && (i === 4 || i === 0);
