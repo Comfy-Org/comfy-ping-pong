@@ -16,8 +16,8 @@ export function curvedCourse({ length: w, band, panel }, entry) {
 
 // The transom stays in the street plane above the angled sidelights.
 // Close the cut in the brickwork at the head and the landing only.
-function shopRecess(mass, bricks, { edge, point, x }, top, tone, half, jamb, depth) {
-  const l = x - half, r = x + half, head = 2.85;
+function shopRecess(mass, bricks, { edge, point, x }, top, tone, half, jamb, depth, head = 2.85) {
+  const l = x - half, r = x + half;
   const a = point(l), b = point(x - jamb, -depth);
   const c = point(x + jamb, -depth), d = point(r);
   const cut = [a, d, c, b];
@@ -370,19 +370,28 @@ export function loadingBay({ band, panel }, x, half, h, wall) {
   panel(x - 0.28, x + 0.28, 0.67, 0.73, t.bronze, 0.126);
 }
 
-export function chapelEntry(mass, f) {
-  const { length: w, band, panel } = f, x = w / 2;
+// The doors sit back from the diagonal wall. Keep the piers, hood
+// and wheel on the original face and turn the stone into the jambs.
+function chapelEntry(mass, bricks, glass, f, top, tone) {
+  const { length: w, point, band } = f;
+  const x = w / 2, depth = 0.82, half = x - 0.61, head = 3.26;
+  const { l, r, returns } = shopRecess(mass, bricks, { point, x }, top, tone, half, half, depth, head);
+  const back = face(mass, point(0, -depth), point(w, -depth));
+  for (const [a, b] of [[0, l], [r, w]]) {
+    brickFace(bricks, point(a), point(b), top, tone, 0, { offset: w - b });
+  }
+  band(0.28, w - 0.28, 3.23, 3.51, 0.48, t.precast, -depth);
+  band(l, r, 3.15, 3.23, 0.081, t.lintel, -depth);
+  for (const u of [l, r]) {
+    band(u - 0.044, u + 0.044, 0.023, 3.15, 0.06, t.cornice, -depth);
+    for (let j = 0; j < 5; j++) {
+      const y = 0.38 + j * 0.554;
+      band(u - 0.057, u + 0.057, y, y + 0.542, 0.045, t.lintel, -depth);
+    }
+    band(u - 0.074, u + 0.074, 0.023, 0.38, 0.092, t.cornice, -depth);
+  }
+  chapelDoors(mass, glass, back);
   for (const s of [-1, 1]) {
-    const u = x + s * (x - 0.75) / 2;
-    panel(u - 0.49, u + 0.49, 1.09, 2.84, t.lintel, 0.14);
-    panel(u - 0.412, u + 0.412, 1.17, 2.76, t.lancet, 0.159, t.sky);
-    for (const y of [1.64, 2.24]) panel(u - 0.42, u + 0.42, y, y + 0.056, t.lintel, 0.171);
-    panel(u - 0.036, u + 0.036, 1.16, 2.77, t.lintel, 0.177);
-    panel(u - 0.47, u + 0.47, 0.24, 0.84, t.masonry[2], 0.14);
-    for (const y of [0.18, 0.84]) band(u - 0.51, u + 0.51, y, y + 0.056, 0.164, t.bronze);
-    for (const edge of [u - 0.49, u + 0.49]) band(edge - 0.029, edge + 0.029, 0.23, 0.84, 0.16, t.bronze);
-    const d = x + s * 0.12;
-    band(d - 0.028, d + 0.028, 0.89, 1.43, 0.21, t.shop, 0.134);
     const pier = x + s * (x - 0.49);
     band(pier - 0.133, pier + 0.133, 0.06, 3.47, 0.236, t.lintel);
     band(pier - 0.19, pier + 0.19, 3.02, 3.26, 0.323, t.precast);
@@ -400,10 +409,48 @@ export function chapelEntry(mass, f) {
   for (const u of [x - 0.74, x + 0.74]) {
     band(u - 0.731, u + 0.731, 0.012, 0.019, 1.027, t.precast, 0.166);
   }
-  band(x - 1.36, x + 1.36, 0.012, 0.05, 0.216, t.lintel);
+  for (const u of [x - 0.71, x + 0.71]) {
+    band(u - 0.7, u + 0.7, 0.023, 0.032, 0.166, t.precast, -depth);
+  }
+  back.band(x - 1.36, x + 1.36, 0.032, 0.05, 0.216, t.lintel);
   band(0.23, w - 0.23, 3.39, 3.54, 1.17, t.lintel);
   band(0.19, w - 0.19, 3.54, 3.65, 1.21, t.slate);
   wheel(mass, f, x, 4.29, 0.477);
+  return returns;
+}
+
+// The leaded diamonds repeat the motif in the tall nave windows.
+function chapelDoors(mass, glass, f) {
+  const { length: w, point, band, panel } = f, x = w / 2;
+  const half = x - 0.75;
+  panel(0.63, w - 0.63, 0.04, 3.18, t.lintel, 0.041);
+  panel(0.75, w - 0.75, 0.05, 2.54, t.bronze, 0.11);
+  band(x - 0.04, x + 0.04, 0.05, 2.54, 0.14, t.cornice);
+  lights(glass, f, 0.75, w - 0.75, 2.54, 3.15, 4, t.bronze);
+  band(0.69, w - 0.69, 2.48, 2.61, 0.177, t.lintel);
+  for (let j = -2; j <= 2; j++) {
+    const u = x + j * half / 2;
+    band(u - 0.024, u + 0.024, 2.61, 3.15, 0.125, t.lintel);
+  }
+  for (const s of [-1, 1]) {
+    const u = x + s * half / 2;
+    panel(u - 0.49, u + 0.49, 1.01, 2.34, t.lintel, 0.14);
+    glass.panel(point(u - 0.412), point(u + 0.412), 1.09, 2.26, t.lancet, 0.159, t.sky);
+    for (const y of [1.45, 1.85]) band(u - 0.42, u + 0.42, y, y + 0.045, 0.178, t.lintel, 0.14);
+    band(u - 0.026, u + 0.026, 1.07, 2.28, 0.18, t.lintel, 0.14);
+    for (const fraction of [0.25, 0.75]) {
+      const c = x + s * half * fraction;
+      for (const sign of [-1, 1]) {
+        bar(mass, f, c, 2.635, c + sign * 0.21, 2.85, 0.027, 0.113, t.lintel);
+        bar(mass, f, c, 3.065, c + sign * 0.21, 2.85, 0.027, 0.113, t.lintel);
+      }
+    }
+    panel(u - 0.47, u + 0.47, 0.24, 0.84, t.masonry[2], 0.14);
+    for (const y of [0.18, 0.84]) band(u - 0.51, u + 0.51, y, y + 0.056, 0.164, t.bronze);
+    for (const edge of [u - 0.49, u + 0.49]) band(edge - 0.029, edge + 0.029, 0.23, 0.84, 0.16, t.bronze);
+    const d = x + s * 0.12;
+    band(d - 0.028, d + 0.028, 0.89, 1.43, 0.21, t.shop, 0.134);
+  }
 }
 
 // Match the spokes of the smaller light over the doors to the nave
@@ -424,7 +471,7 @@ function wheel(mass, f, x, y, r) {
 // Cut the eight tall boulevard windows into the brick shell. Align the
 // short piers with the bond above and below each opening. The brick
 // panels' horizontal texture coordinates run back from the right jamb.
-export function chapelNave(mass, bricks, glass, ring, top, tone) {
+export function chapelOpenings(mass, bricks, glass, ring, top, tone) {
   const edge = 6, wall = face(mass, ring[edge], ring[edge + 1]);
   const { length, point, band, rect } = wall;
   const pitch = length / 8, half = 0.81, depth = 0.39;
@@ -458,7 +505,8 @@ export function chapelNave(mass, bricks, glass, ring, top, tone) {
     mass.loft(key(0.098), key(0.164), 4.45, 4.79, t.lintel, { cap: true, soffit: true });
   }
   brick(previous, length, 0, top);
-  return { edge, returns };
+  const entrance = face(mass, ring[8], ring[9]);
+  return { cuts: { [edge]: returns, 8: chapelEntry(mass, bricks, glass, entrance, top, tone) } };
 }
 
 // Share the leaded pattern with the flush lights on the short returns.

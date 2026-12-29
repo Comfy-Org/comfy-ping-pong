@@ -3,7 +3,7 @@ import { endGable, factoryLight, shopJoinery, yardBay } from './BoulevardTrim.js
 import { FRONTAGE } from '../materials.js';
 import { distantFront, edgeFrame } from './Frontage.js';
 import { canopy, face, lights, sash, windowBay } from './StreetFront.js';
-import { chapelEntry, chapelLight, curvedCourse, display, loadingBay, steelSash, workshopLayout } from './SouthShops.js';
+import { chapelLight, curvedCourse, display, loadingBay, steelSash, workshopLayout } from './SouthShops.js';
 import {
   boulevardRows, boulevardSash, courtGable, courtGutter, courtOutlet, courtSash, rainPipe, rowEntry, screenPair,
 } from './SouthRows.js';
@@ -214,16 +214,8 @@ function workshop(mass, glass, wall, top, doors, id, f = wall) {
   }
 }
 
-function chapel(mass, f, i) {
-  const { length: w, band, panel } = f;
-  if (i === 8) {
-    chapelEntry(mass, f);
-    panel(0.58, w - 0.58, 0.04, 3.26, lintel, 0.085);
-    panel(0.75, w - 0.75, 0.05, 3.08, bronze, 0.11);
-    panel(w / 2 - 0.04, w / 2 + 0.04, 0.05, 3.08, cornice, 0.14);
-    band(0.28, w - 0.28, 3.23, 3.51, 0.48, precast);
-    return;
-  }
+function chapelWindows(mass, f) {
+  const w = f.length;
   const n = Math.max(1, Math.round(w / 3.42));
   for (let j = 0; j < n; j++) {
     const x = w / n * (j + 0.5), r = Math.min(w / n * 0.27, 0.81);
@@ -251,7 +243,7 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
     if (w < 2.45) return;
     const fronts = shopFronts.get(id);
     if (id === 407246519) {
-      if (i !== entry.edge) chapel(mass, f, i);
+      if (!entry.cuts[i]) chapelWindows(mass, f);
     } else if (fronts?.includes(i)) storefront(mass, glass, f, top, id, fronts[0] === i, entry?.edge === i ? entry : null);
     else workshop(mass, glass, f, top, loading.get(id)?.includes(i), id, entry?.edge === i ? entry.back : undefined);
   });
