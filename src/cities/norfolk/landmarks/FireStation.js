@@ -71,10 +71,58 @@ function plinth(f, l, r, back) {
   f.panel(l, r, 1.26, 1.285, silver, 0.069);
 }
 
+// Fold the silver flashing over a dark fascia. The light is tucked
+// behind the drip edge, centred on the opening rather than the canopy.
+function hood({ band }, l, r, low, high, front, back, centre) {
+  band(l, r, low, high - 0.055, front - 0.05, slate, back);
+  band(l, r, high - 0.055, high, front, silver, back);
+  band(l, r, low - 0.04, low + 0.085, front, silver, front - 0.085);
+  band(l + 0.05, r - 0.05, low - 0.018, low, front - 0.11, silver, back);
+  const d = (front + back) / 2;
+  band(centre - 0.76, centre + 0.76, low - 0.045, low - 0.018, d + 0.14, recess, d - 0.14);
+  band(centre - 0.71, centre + 0.71, low - 0.052, low - 0.045, d + 0.095, lintel, d - 0.095);
+}
+
+// The Wood walk and the transit path end at the same size door pair.
+// Absorb the different opening widths in the fixed sidelights.
+function entryDoors(glass, f, l, r, depth, head) {
+  const { band, panel } = f;
+  const mid = (l + r) / 2, left = mid - 1.04, right = mid + 1.04;
+  const frame = depth + 0.075, sill = depth + 0.23;
+  glazing(glass, f, left, right, 2.27, head, 2, 1, depth);
+  band(l, r, 2.21, 2.31, frame, slate, depth - 0.1);
+  for (const [a, b] of [[l, left], [right, r]]) {
+    glazing(glass, f, a, b, 2.27, head, 1, 1, depth);
+    glazing(glass, f, a, b, 0.23, 2.21, 1, 1, depth);
+    band(a, b, 0, 0.23, frame, slate, depth - 0.12);
+  }
+  for (const x of [left, right]) band(x - 0.05, x + 0.05, 0, head, frame + 0.02, silver, depth - 0.1);
+  glazing(glass, f, left, right, 0.035, 2.21, 2, 1, depth);
+  band(left, right, 0, 0.035, sill, silver, depth - 0.12);
+  band(mid - 0.012, mid + 0.012, 0.035, 2.21, frame, recess, depth);
+  for (const side of [-1, 1]) {
+    const a = side < 0 ? left + 0.05 : mid + 0.012, b = side < 0 ? mid - 0.012 : right - 0.05;
+    const x = mid + side * 0.076;
+    band(a, b, 0.035, 0.23, frame, silver, depth);
+    panel(a + 0.025, b - 0.025, 0.066, 0.2, windows[3], frame + 0.006);
+    band(a, b, 0.94, 1.03, frame, silver, depth);
+    band(x - 0.064, x + 0.064, 0.23, 2.21, frame + 0.006, silver, depth);
+    for (const y of [0.88, 1.4]) band(x - 0.024, x + 0.024, y, y + 0.04, frame + 0.102, slate, frame);
+    band(x - 0.019, x + 0.019, 0.84, 1.48, frame + 0.13, slate, frame + 0.094);
+  }
+  // Recessed ribbed mat, clear of the passing walk.
+  band(left, right, 0, 0.016, sill + 1.09, silver, sill);
+  band(left + 0.03, right - 0.03, 0.016, 0.02, sill + 1.06, FRONTAGE.tires, sill + 0.03);
+  for (let i = 0; i < 15; i++) {
+    const d = sill + 0.073 + i * 0.067;
+    band(left + 0.04, right - 0.04, 0.02, 0.024, d + 0.03, slate, d);
+  }
+}
+
 // The doors are full-height glazed sections behind the masonry. Return
 // the running bond down the jambs, with the stone base below it.
 function engineDoor(bricks, glass, f, l, r) {
-  const { band, point } = f;
+  const { band, point, panel } = f;
   const head = 4.93, depth = -0.6;
   band(l, r, 0, head, depth - 0.08, recess, -0.96);
   for (const x of [l, r]) {
@@ -82,9 +130,22 @@ function engineDoor(bricks, glass, f, l, r) {
     brickFace(bricks, x === l ? a : b, x === l ? b : a, head, brick, base,
       { scale: 0.96, offset: f.length - x, rise: 0 });
   }
-  glazing(glass, f, l + 0.07, r - 0.07, 0.09, head - 0.06, 4, 8, depth);
+  // Raised guide channels frame the thin horizontal seals between
+  // moving sections. Seat the lower rail on a rubber weather strip.
+  const bottom = 0.09, top = head - 0.06;
+  glazing(glass, f, l + 0.07, r - 0.07, bottom, top, 4, 8, depth);
+  for (const x of [l, r - 0.11]) {
+    band(x, x + 0.11, bottom, head, depth + 0.14, slate, depth - 0.09);
+    panel(x + 0.023, x + 0.087, bottom, head, silver, depth + 0.15);
+  }
+  for (let j = 1; j < 8; j++) {
+    const y = bottom + (top - bottom) * j / 8;
+    panel(l + 0.11, r - 0.11, y - 0.009, y + 0.009, slate, depth + 0.012);
+  }
+  band(l + 0.11, r - 0.11, bottom, 0.157, depth + 0.085, FRONTAGE.tires, depth);
+  band(l + 0.11, r - 0.11, 0.157, 0.32, depth + 0.062, silver, depth);
   band(l, r, 0, 0.09, 0.05, cornice, depth - 0.12);
-  band(l - 0.14, r + 0.14, head - 0.03, head + 0.29, 0.81, silver, depth);
+  hood(f, l - 0.14, r + 0.14, head - 0.03, head + 0.29, 0.81, depth, (l + r) / 2);
 }
 
 function bays(bricks, glass, f, count, eave) {
@@ -121,9 +182,8 @@ function sideWall(bricks, glass, f, end, first, entrance) {
   if (entrance) {
     plinth(f, a, 14.06, -0.86);
     plinth(f, 16.72, b, -0.86);
-    glazing(glass, f, 14.06, 16.72, 0.06, base, 2, 1, -0.36);
-    band(14.06, 16.72, 0, 0.06, 0.06, cornice, -0.86);
-    band(13.64, 17.14, base, 2.81, 1.87, silver, -0.52);
+    entryDoors(glass, f, 14.06, 16.72, -0.36, base);
+    hood(f, 13.64, 17.14, base, 2.81, 1.87, -0.52, 15.39);
   } else {
     plinth(f, a, b, -0.86);
   }
@@ -194,13 +254,13 @@ function publicWing(mass, bricks, glass, p) {
     glazing(glass, lobby, l, r, 5.46, 8.43, 6, 3, -1.06);
     band(l, r, 5.39, 5.48, -0.69, silver, -1.22);
   }
-  band(pier, far, 2.91, 3.2, -0.53, silver, -2.16);
+  const doorStart = 6.56, doorEnd = mid - 0.5;
+  hood(lobby, pier, far, 2.91, 3.2, -0.5, -2.16, (doorStart + doorEnd) / 2);
   band(mid - 0.5, mid + 0.5, 0, 2.91, -0.53, exchangeStone, -2.16);
-  masonryPanel(bricks, lobby, pier, 6.56, 0, 2.91, -1.91, -2.16);
-  for (const [l, r] of [[6.56, mid - 0.5], [mid + 0.5, far]]) {
-    glazing(glass, lobby, l, r, 0.07, 2.86, Math.round(r - l), 3, -1.99);
-    band(l, r, 0, 0.07, -1.52, cornice, -2.17);
-  }
+  masonryPanel(bricks, lobby, pier, doorStart, 0, 2.91, -1.91, -2.16);
+  entryDoors(glass, lobby, doorStart, doorEnd, -1.99, 2.91);
+  glazing(glass, lobby, mid + 0.5, far, 0.07, 2.86, 6, 3, -1.99);
+  band(mid + 0.5, far, 0, 0.07, -1.52, cornice, -2.17);
 
   // A glazed corner wraps from the appliance apron into the recessed
   // entry. The other stair has a solid base facing the rear court.
