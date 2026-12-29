@@ -3,6 +3,7 @@ import { STREET } from '../landmarks/Podium.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { gutterPans } from './ChurchVerges.js';
 import { inletSeat } from './SaintPaulsCrossings.js';
+import { lotWalk } from './BoulevardFrontage.js';
 import { salterCorners } from './SalterCorners.js';
 import { banks, panels } from './WalkRuns.js';
 
@@ -189,6 +190,7 @@ export function westBoulevard(roads, path, surfaces, mass) {
   // surface. Interrupt the stone and verge at both service lanes.
   brick.ribbon(pts.slice(1, 10), width + 11.4, false);
   const lot = pavedBank(-1, 1, 2.42, 3, 31.45, 2.06, 2.4);
+  lotWalk(surfaces, mass, borders.at(-1).stations, (t, d) => offset(4, t, -1, d));
   pavedBank(-1, 4, 4.96, 5, 15.93, 2.06, 2.4);
   const approach = borders.at(-1).stations, through = downtown.at(-1);
   const fork = pavedBank(-1, 6, 3.19, 8, 14.74, 2.06, 2.4);
@@ -210,9 +212,6 @@ export function westBoulevard(roads, path, surfaces, mass) {
     grass.shape([at(a, near + 0.5), at(a + 0.5, near), at(b - 0.5, near), at(b, near + 0.5),
       at(b, far), at(a, far)]);
   };
-  verge(-1, 1, 5, 48.7, 3.44, 5.55);
-  verge(-1, 2, 0.45, 21.9, 3.44, 5.55);
-  verge(-1, 3, 0.45, 28.1, 3.44, 5.55);
   verge(-1, 4, 6, 54.9, 3.44, 5.55);
   verge(-1, 5, 0.5, 10.5, 3.44, 5.55);
   verge(-1, 7, 1.3, 19.4, 3.44, 5.55);
