@@ -68,14 +68,15 @@ export function packedTriangleRanges(xyz) {
 }
 
 /**
- * Group consecutive triangles from a packed, unindexed XYZ list for
- * rangeSize. Compare first corners to the start of the run so a chain of
+ * Group consecutive triangles from packed XYZ positions for rangeSize.
+ * Pass the optional index list in draw order for meshes with shared corners.
+ * Compare first corners to the start of the run so a chain of
  * nearby faces can't stretch it indefinitely. Optionally cap dense runs
  * with maxTriangles. The radius is in local units and only chooses
  * boundaries. Culling still measures every vertex.
  */
-export function nearbyTriangleRanges(xyz, radius, maxTriangles = Infinity) {
-  return nearbyRanges(xyz, 9, radius, maxTriangles);
+export function nearbyTriangleRanges(xyz, radius, maxTriangles = Infinity, indices) {
+  return nearbyRanges(xyz, indices ? 3 : 9, radius, maxTriangles, indices);
 }
 
 /** As above for unindexed LineSegments, counting pairs of XYZ endpoints. */
@@ -83,21 +84,26 @@ export function nearbySegmentRanges(xyz, radius, maxSegments = Infinity) {
   return nearbyRanges(xyz, 6, radius, maxSegments);
 }
 
-function nearbyRanges(xyz, stride, radius, maxCount) {
-  if (!Number.isFinite(radius) || radius <= 0 || xyz.length % stride !== 0) {
+function nearbyRanges(xyz, stride, radius, maxCount, indices) {
+  const length = indices ? indices.length : xyz.length;
+  if (!Number.isFinite(radius) || radius <= 0 || xyz.length % 3 !== 0 || length % stride !== 0) {
     throw new RangeError('Expected complete XYZ primitives and a positive radius');
   }
   if (maxCount !== Infinity) checkCount(maxCount);
-  if (!xyz.length) return; // An empty batch needs no rangeSize override.
+  if (!length) return; // An empty batch needs no rangeSize override.
   const sizes = [], limit = radius * radius, maxLength = maxCount * stride;
-  let start = 0;
-  for (let i = stride; i < xyz.length; i += stride) {
-    const dx = xyz[i] - xyz[start], dy = xyz[i + 1] - xyz[start + 1], dz = xyz[i + 2] - xyz[start + 2];
+  let start = 0, anchor = indices ? indices[0] * 3 : 0;
+  for (let i = stride; i < length; i += stride) {
+    const corner = indices ? indices[i] * 3 : i;
+    const dx = xyz[corner] - xyz[anchor];
+    const dy = xyz[corner + 1] - xyz[anchor + 1];
+    const dz = xyz[corner + 2] - xyz[anchor + 2];
     if (i - start < maxLength && dx * dx + dy * dy + dz * dz <= limit) continue;
     sizes.push((i - start) / stride);
     start = i;
+    anchor = corner;
   }
-  sizes.push((xyz.length - start) / stride);
+  sizes.push((length - start) / stride);
   return sizes;
 }
 

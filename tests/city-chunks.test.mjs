@@ -3147,6 +3147,26 @@ test('nearby triangle ranges restart the count and distance anchor at either lim
   for (const cap of [0, -1, 1.5, NaN]) assert.throws(() => nearbyTriangleRanges(xyz, 5, cap), RangeError);
 });
 
+test('indexed proximity ranges follow draw order and compact shared corners across a gap', () => {
+  const xyz = [0, 20].flatMap(x => [x, 0, 0, x + 1, 0, 0, x, 0, 1, x + 1, 0, 1]);
+  const indices = new Uint16Array([4, 5, 6, 6, 5, 7, 0, 1, 2, 2, 1, 3, 4, 6, 7]);
+  const rangeSize = nearbyTriangleRanges(xyz, 5, 4, indices);
+  assert.deepEqual(rangeSize, [2, 2, 1]);
+  assert.deepEqual(nearbyTriangleRanges(xyz, 50, 3, indices), [3, 2]);
+  assert.equal(nearbyTriangleRanges(xyz, 5, 2, []), undefined);
+  assert.throws(() => nearbyTriangleRanges(xyz, 5, 2, indices.subarray(1)), RangeError);
+
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(xyz, 3))
+    .setIndex(new Uint16BufferAttribute(indices, 1)));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('tiles', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize });
+  chunks.update(at(20), new Box3(new Vector3(19, -1, -1), new Vector3(22, 1, 2)));
+  const { index, drawRange } = mesh.geometry;
+  assert.deepEqual([...index.array.slice(0, drawRange.count)], [4, 5, 6, 6, 5, 7, 4, 6, 7]);
+  chunks.update(at(10), new Box3(new Vector3(9, -1, -1), new Vector3(11, 1, 2)));
+  assert.equal(mesh.visible, false);
+});
+
 test('nearby triangles stay anchored to the first corner and retain full culling bounds', () => {
   const points = new Float32Array([
     0, 0, 0, 1, 0, 0, 0, 0, 1,

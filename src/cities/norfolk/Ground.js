@@ -515,10 +515,10 @@ export class Ground {
     // Split at jumps between the west and north walks and the Memorial
     // court, with a cap for closely spaced brick details.
     layNearby(20, 24)(west.clay, surface.promenadeBrick(), 'Historic brick walks', surface.PROMENADE_TILE);
-    // The paved paths radiate from the roundel. Skip hidden runs between
-    // visible spokes while keeping the original order of the inlays.
+    // Follow the shared stone corners in draw order. Split at jumps between
+    // spokes and keep the cap for dense inlays around the roundel.
     this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3, STREET,
-      { cullRanges: 'compact', rangeSize: 128 });
+      { cullRanges: 'compact', rangeSize: nearbyTriangleRanges(paths.at, 8, 128, paths.indices) });
     // The small flagstone batch also includes the Brambleton hotel court.
     // A range crossing the join would span both districts.
     this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8, STREET, { rangeSize: 1 });
