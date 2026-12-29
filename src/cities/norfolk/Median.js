@@ -155,6 +155,13 @@ export function boulevardSection(road, z) {
       const width = target => 5.425 + split * (target - 5.425 + release * (8.775 - target));
       return [width(outer), width(inner)];
     }
+    // At the churchyard the first extra lane opens on the median
+    // side. Only flare the outer lane once the walk turns into the yard.
+    case 1493537471:
+    case 690929536: {
+      const outer = 5.425 + 0.38 * ease(z, 466, 515) + 2.97 * ease(z, 531, 553);
+      return [outer, 5.425 + 3.35 * ease(z, 466, 499)];
+    }
     // Boush gains a pair of northbound lanes at York. Across the
     // divider, southbound traffic gains a turn lane approaching Bute.
     case 277422288: {
@@ -175,6 +182,8 @@ export function carriagewayEdges(road) {
   const { pts, width } = road;
   const left = [], right = [];
   const slope = (i) => {
+    if (i === 0 && road.id === 1493537471) return -0.086;
+    if ((i === 0 && road.id === 690929536) || (i === pts.length - 1 && road.id === 1493537471)) return -0.17;
     // Keep the normals common at the two way splits along the bend.
     if ((i === 0 && road.id === 690929588) || (i === pts.length - 1 && road.id === 1477357012)) return 0.69;
     if ((i === 0 && road.id === 1064331020) || (i === pts.length - 1 && road.id === 690929588)) return 0.32;
@@ -231,6 +240,7 @@ export function paveApproach(road, kerbs, roadway) {
   for (const [layer, extra] of [[kerbs, 0.28], [roadway, 0]]) {
     const contour = (at) => at(extra);
     layer.shape([...left.map(contour), ...right.map(contour).reverse()]);
+    if (road.id === 690929536) layer.disc(...road.pts.at(-1), road.width / 2 + extra);
   }
   return true;
 }

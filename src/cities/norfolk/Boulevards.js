@@ -525,6 +525,8 @@ export function boulevards(plan, plaza) {
     const boush = road.name === 'Boush Street';
     const westCharlotte = road.name === 'West Charlotte Street';
     if (!boush && !westCharlotte && !avenues.has(road.name)) continue;
+    // NorthWalks carries both stripes and the median past the churchyard.
+    if (road.id === 1493537471 || road.id === 690929536) continue;
     if (road.id === studioApproach || road.id === studioFront) continue; // marked with the taper on Boush
     if (boush) {
       const margin = road.width / 2;

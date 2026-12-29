@@ -3,7 +3,7 @@ import { boushCourt } from './BoushCourt.js';
 import { annexRoof, hotelRoof } from './CityHallDetails.js';
 import { collegeShops } from './CollegeShops.js';
 import { FRONTAGE } from '../materials.js';
-import { bellTower, churchyard } from './SaintPaulsChurch.js';
+import { saintPaulsChurch } from './SaintPaulsChurch.js';
 import { parishHall } from './ParishHall.js';
 import { granbyTazewell } from './GranbyTazewell.js';
 import { northFronts, wellsTheatre } from './NorthFronts.js';
@@ -39,7 +39,6 @@ const blocks = new Map([
   // City Hall Avenue, the low memorial buildings, towers and churchyard.
   [407402097, [8.9, ash]],
   [407402144, [null, clay, 28.8]], [407402202, [null, red, 21.8]],
-  [407401875, [7.4, brown]],
 ]);
 
 // Continue the existing windows on the distant portions of long walls.
@@ -69,6 +68,10 @@ function ribbons(mass, ring, base, top, floors, span, spans) {
 }
 
 export function northEdge(mass, bricks, decks, b, glass) {
+  if (b.id === 407401875) {
+    saintPaulsChurch(mass, bricks, glass, decks, b.ring);
+    return true;
+  }
   if (parishHall(mass, bricks, decks, b, glass)) return true;
   if (collegeShops(mass, bricks, decks, b, glass)) return true;
   if (b.id === 408624578) {
@@ -110,7 +113,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
     const pitch = detail.length / Math.round(detail.length / 5.5);
     return (j + 1) * pitch > detail.start && j * pitch < detail.end;
   });
-  if (b.area > 450 && !garage && id !== 407401875) {
+  if (b.area > 450 && !garage) {
     roofSheets(decks, ring, eaves + 0.035, 0, 0.92);
   }
 
@@ -122,8 +125,6 @@ export function northEdge(mass, bricks, decks, b, glass) {
     if (floors) {
       const spans = northFronts(mass, glass, outline, id, top, eaves, floors);
       ribbons(mass, outline, eaves, top, floors, span ?? Infinity, spans);
-    } else if (id === 407401875) {
-      bellTower(mass, outline, top);
     } else {
       // Screen the raised plant rooms and finish their exposed caps.
       around(mass, outline, ({ length: w, band, panel }) => {
@@ -139,7 +140,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
         band(0, w, top - 0.3, top + 0.12, 0.23, lintel, -0.23);
       });
     }
-    if (id !== 407401875 && outline.every(p => Math.hypot(...p) < 620)) roofSheets(decks, outline, top + 0.035, 0);
+    if (outline.every(p => Math.hypot(...p) < 620)) roofSheets(decks, outline, top + 0.035, 0);
   };
   const hip = (i, a, b, near, far, high, base = eaves) => {
     const { rect } = wall(i);
@@ -173,31 +174,6 @@ export function northEdge(mass, bricks, decks, b, glass) {
       around(mass, tower, ({ length, panel }) => {
         panel(0, length, b.top - 0.72, b.top, cornice, 0.06, lintel);
       });
-      break;
-    }
-    case 407401875: {
-      // Ridge along the nave, with the taller transept set across it.
-      const { rect } = wall(7);
-      churchyard(mass, wall(7));
-      const gable = (l, r, near, far, ridge, across = false) => {
-        const x = (l + r) / 2, d = (near + far) / 2;
-        const crest = across ? rect(x - 0.05, x + 0.05, -near, -far) : rect(l, r, -d + 0.05, -d - 0.05);
-        mass.loft(rect(l, r, -near, -far), crest, eaves, ridge, slate, { cap: true });
-        // Thin triangular brick end walls just forward of the slate.
-        for (const sign of [-1, 1]) {
-          const a = sign < 0 ? l : r, b = sign < 0 ? near : far;
-          const end = (u, v) => across
-            ? rect(u, v, -b + 0.06, -b - 0.06) : rect(a - 0.06, a + 0.06, -u, -v);
-          const centre = across ? x : d;
-          mass.loft(across ? end(l, r) : end(near, far), end(centre - 0.04, centre + 0.04),
-            eaves, ridge - 0.18, brown, { cap: true });
-        }
-      };
-      gable(0.14, 4.61, 0.1, 8.77, 10.4);
-      gable(4.55, 16.1, 1.51, 7, 9.8);
-      gable(15.8, 32.1, -1.38, 9.6, 11.2);
-      gable(27.87, 36.77, -5.45, 13.6, 12.6, true);
-      step(wall(7).rect(36.8, 41.7, 8.3, -2.1), 13.2, red);
       break;
     }
   }

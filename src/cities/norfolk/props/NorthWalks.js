@@ -1,5 +1,6 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { northCorners, shopWalk } from './NorthCorners.js';
+import { carriagewayEdges } from '../Median.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Each service crossing needs its own driveway for the gutter cuts.
@@ -319,19 +320,44 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   // fork and both crossing landings sit on the same brick corner.
   const yardFork = path(1324826981);
   grass.shape([[305, 445], [306, 416], [315, 405], [349.8, 411.2],
-    yardFork[0], yardFork[2], yardFork[3], [372, 491], [367, 496],
-    [353, 508], [334, 518], [309, 518]]);
+    yardFork[0], ...yardFork.slice(2), path(1216905201)[0],
+    [334, 518], [309, 518]]);
   const marketLip = [[328.2, 398.3], [340.9, 401.15], [348.7, 402.25],
     [366.8, 404.08], [373.45, 404.8]];
   const marketCorner = [[378.22, 405.3], [379.31, 405.98], [379.9, 407.1], [380.2, 410.1]];
   const boulevardLip = [[380.53, 415.18], [380.88, 421.6], [381.38, 431.9],
     [381.38, 443.74], [380.78, 453.85], [379.84, 465.26]];
-  for (const run of [marketLip, marketCorner, boulevardLip]) banks(mass, borders, run, 0, [-1]);
+  // Carry the gutter and clay verge to the bend in the garden walk.
+  // The two ways share a station where the mapped lane count changes.
+  const approach = carriagewayEdges(road(1493537471));
+  const churchBend = carriagewayEdges(road(690929536));
+  const outer = [...approach.right, ...churchBend.right.slice(1)];
+  const inner = [...approach.left, ...churchBend.left.slice(1)];
+  const lip = outer.slice(1).map(at => at(0)).filter(([, z]) => z < 539);
+  for (const run of [marketLip, marketCorner, [...boulevardLip, ...lip]]) banks(mass, borders, run, 0, [-1]);
+  brick.shape([boulevardLip.at(-1), ...lip, ...yardFork.slice(3).reverse()]);
+  const northboundBank = carriagewayEdges(road(1557835889)).left;
+  grass.shape([...inner.map(at => at(0.28)), ...northboundBank.map(at => at(0.28))]);
+  white.ribbon(outer.map(at => at(-0.32)), 0.14, false);
+  yellow.ribbon(inner.map(at => at(-0.32)), 0.14, false);
+  // Keep three lanes straight through both flares. Start each extra
+  // divider only once there is room for the added lane beside it.
+  for (let i = 0; i + 1 < outer.length; i += 5) {
+    const z = outer[i](0)[1];
+    for (const offset of [-5.1, -1.7, 1.7, 5.1]) {
+      if ((offset > 5 && z < 488) || (offset < -5 && z < 546)) continue;
+      const dash = outer.slice(i, i + 3).map((at, j) => {
+        const [a, b] = at(0), [x, y] = inner[i + j](0);
+        return at(-Math.hypot(x - a, y - b) / 2 - offset);
+      });
+      white.ribbon(dash, 0.16, false);
+    }
+  }
   brick.shape([[315, 397.4], [320.6, 395.9], ...marketLip, ...marketCorner, ...boulevardLip,
     [375.9, 464.6], [376.7, 428], [363.5, 419.1], [349.2, 412.4], [318.8, 405.95]]);
   for (const id of [1324826983, 1324826982, 1324826980, 1490883836, 1490883837]) pave(path(id));
   pave(yardFork.slice(0, 3));
-  pave(yardFork.slice(2, 5), 2.8);
+  pave([...yardFork.slice(2), path(1216905201)[0]], 2.8);
   pave(path(1324826954));
   pave(path(1324826953));
   shop([path(1324826953)[1], [312, 423.2], [309.8, 434.8], path(1324826954)[1]], 2.12);
@@ -350,8 +376,10 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
     [350, 433.2], [352.6, 430.4], [356, 424.8], [363.4, 418.95]], 2.4);
   shop([[345.47, 430.7], [345.94, 435.5]], 1.92);
   const church = plan.buildings.find(b => b.id === 407401875).ring;
-  const entry = edgeFrame(church[6], church[7]);
-  shop([entry.point(entry.length / 2, 2.12), entry.point(entry.length / 2)], 2.34);
+  const vestibule = edgeFrame(church[9], church[10]);
+  const transept = edgeFrame(church[15], church[16]);
+  shop([path(1324826962).at(-1), vestibule.point(8.31, 1.5), vestibule.point(8.31)], 2.02);
+  shop([path(1324826977).at(-1), transept.point(transept.length / 2)], 2.24);
   const gate = road(1057592543);
   drive(gate, [[304.56, 534.76], ...gate.pts.slice(1)]);
   drive(road(20593408));
