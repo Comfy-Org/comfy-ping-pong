@@ -119,6 +119,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
   const { ring, id } = b;
   const [height, tone, rise = 0] = spec;
   const eaves = height ?? b.top - rise;
+  const hotel = id === 407402202;
   const garage = b.use === 'parking';
   const masonryWall = [red, clay, brown, buff, ...brick].includes(tone);
   const shopEdge = recessedShopEdge(id);
@@ -126,28 +127,28 @@ export function northEdge(mass, bricks, decks, b, glass) {
   if (shopEdge >= 0) shopShell(mass, bricks, glass, b, shopEdge, eaves, tone);
   else if (id === 408624594) deckShell(mass, ring, eaves, tone);
   else if (id === 407402144) civicShell(mass, bricks, ring, eaves, tone);
-  else if (id === 407402202) hotelShell(mass, ring, eaves, tone);
   else if (id === 407402097) visitorShell(mass, glass, ring, eaves, tone);
   else if (id === 408624581) paintedShell(mass, bricks, ring, eaves, tone);
   else if (id === 408624582) stoneShell(mass, bricks, ring, eaves, brown);
   else if (id === 408624577) displayWall(mass, bricks, glass, ring, eaves, tone);
-  else mass.block(ring, { top: eaves, tone, roof: roofs[1] });
+  else if (!hotel) mass.block(ring, { top: eaves, tone, roof: roofs[1] });
   ring.forEach((a, i) => {
     const next = ring[(i + 1) % ring.length];
     if (Math.hypot(next[0] - a[0], next[1] - a[1]) < 0.1) return;
-    if (id === 407402202 && i === 3) return; // Stone arcade and recessed glazing.
+    if (hotel && i === 3) return; // Stone arcade and recessed glazing.
     if (i === shopEdge) return; // Splayed shop entrance below the transom.
     if (id === 407402097 && i === 13) return; // Recessed visitor centre entrance.
     if (id === 407402144 && i === 2) return; // Recessed frontage in civicShell.
     if (id === 408624581 && i === 2) return; // Arched openings in paintedShell.
     if (id === 408624582 && i === 3) return; // Recesses in stoneShell.
     if (id === 408624577 && i === 3) return; // Recessed displays opposite the deck.
-    if (masonryWall) brickFace(bricks, a, next, eaves, tone);
+    if (masonryWall && !hotel) brickFace(bricks, a, next, eaves, tone);
     const foot = masonryWall ? stone : brown;
     mass.panel(a, next, 0, 0.58, bronze, 0.056, foot);
     mass.panel(a, next, eaves - 0.44, eaves, cornice, 0.056, lintel);
   });
   const spans = northFronts(mass, glass, bricks, ring, id, eaves);
+  if (hotel) hotelShell(mass, bricks, ring, eaves, tone, spans);
   if (id === 408624579) brookeBays(glass, face(mass, ring[3], ring[4]), eaves);
   if (!garage) distantFront(mass, { ring, id, top: eaves }, 0, (i, j) => {
     if (id === 408624579 && i === 3) return true;
