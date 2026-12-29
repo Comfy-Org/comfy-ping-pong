@@ -245,7 +245,7 @@ export function lincolnRows(mass, glass, { walls: ring, lincoln, direction }) {
 // The Young Terrace frontage in the Aspire study (p. 22) has pale
 // screen doors under individual dark hoods. Keep both the jambs and
 // the kick plate inside the opening, including at the deeper end porch.
-export function courtEntry(mass, f, x, depth, side, wall = 0) {
+function courtEntry(mass, f, x, depth, side, wall = 0) {
   const { band, panel, rect } = f;
   leaf(mass, f, x, 0, 0.084 - depth, side);
   const lamp = x + side * 0.98;
@@ -302,8 +302,7 @@ function courtWindow({ panel, band }, x, sill, w, h, light, unit = 0) {
 // Pull the backing wall inside the end returns and lay continuous
 // courses around the actual openings. Use wall coordinates for the
 // bond so the mortar beds line up across the piers and spandrels.
-function courtMasonry({ point, length: w, band }, { bricks, tone, outline, eaves }, lower, upper, depth) {
-  const corner = 0.22;
+function courtMasonry({ point, length: w, band }, { bricks, tone, outline, eaves, corner }, lower, upper, depth) {
   outline.push(point(corner), point(corner, -depth), point(w - corner, -depth), point(w - corner));
   const lay = (l, r, bottom, top) => {
     band(Math.max(l, corner), Math.min(r, w - corner), bottom, top, 0, tone, -depth);
@@ -342,30 +341,25 @@ export function courtTrim(mass, f, pairs, seed, wall) {
   rainwater(mass, f, pairs.length);
   for (const [j, x] of pairs.entries()) {
     serviceBox(f, x);
-    if (wall) f.band(x - 0.055, x + 0.055, 0.29, wall.panelHalf ? 3.74 : wall.eaves - 0.21, 0.087, t.masonry[2]);
+    f.band(x - 0.055, x + 0.055, 0.29, wall.panelHalf ? 3.74 : wall.eaves - 0.21, 0.087, t.masonry[2]);
     for (const s of [-1, 1]) {
       const door = x + s * half * 0.36;
-      const upperCentre = wall?.panelHalf ? x + s * (wall.panelHalf + 0.89) : door;
+      const upperCentre = wall.panelHalf ? x + s * (wall.panelHalf + 0.89) : door;
       const light = x + s * half * 0.72;
       const unit = (j * 2 + seed + s) % 3 === 0;
       courtPath(mass, f, door);
-      if (wall) {
-        const tint = (j + seed) % 3 ? t.sky : t.windows[3];
-        lower.push({ l: door - 0.76, r: door + 0.76, sill: 0, head: 2.61 });
-        lower.push(courtWindow(f, light, 0.91, 1.91, 1.43, tint));
-        upper.push(courtWindow(f, upperCentre, 3.96, 1.78, 1.57, tint, unit ? s : 0));
-        if (wall.panelHalf) upper.push(courtWindow(f, x + s * half * 0.82, 4.08, 0.87, 1.45, t.windows[1]));
-        f.panel(door - 0.76, door + 0.76, 0.035, 2.61, t.recess, 0.02 - depth);
-        f.panel(door - 0.61, door + 0.61, 0.035, 2.43, t.lintel, 0.05 - depth);
-        courtEntry(mass, f, door, depth, -s);
-      } else {
-        muntins(f, light, 0.91, 1.91, 1.43);
-        muntins(f, door, 3.96, 1.78, 1.57);
-      }
-      if (unit) windowUnit(mass, f, upperCentre + s * 0.445, wall ? -0.16 : 0);
+      const tint = (j + seed) % 3 ? t.sky : t.windows[3];
+      lower.push({ l: door - 0.76, r: door + 0.76, sill: 0, head: 2.61 });
+      lower.push(courtWindow(f, light, 0.91, 1.91, 1.43, tint));
+      upper.push(courtWindow(f, upperCentre, 3.96, 1.78, 1.57, tint, unit ? s : 0));
+      if (wall.panelHalf) upper.push(courtWindow(f, x + s * half * 0.82, 4.08, 0.87, 1.45, t.windows[1]));
+      f.panel(door - 0.76, door + 0.76, 0.035, 2.61, t.recess, 0.02 - depth);
+      f.panel(door - 0.61, door + 0.61, 0.035, 2.43, t.lintel, 0.05 - depth);
+      courtEntry(mass, f, door, depth, -s);
+      if (unit) windowUnit(mass, f, upperCentre + s * 0.445, -0.16);
     }
   }
-  if (wall) courtMasonry(f, wall, lower, upper, depth);
+  courtMasonry(f, wall, lower, upper, depth);
 }
 
 // The gable walk is particularly tight on Lincoln. Recess the light

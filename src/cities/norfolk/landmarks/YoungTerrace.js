@@ -1,6 +1,6 @@
 import { PlaneGeometry } from 'three';
 import { FRONTAGE } from '../materials.js';
-import { courtEntry, courtGable, courtTrim, lincolnFlight, rowDoors, stairGable } from './LincolnRows.js';
+import { courtGable, courtTrim, lincolnFlight, rowDoors, stairGable } from './LincolnRows.js';
 import { brickFace, face } from './StreetFront.js';
 import { brickPanel } from './parts.js';
 import { edgeFrame } from './Frontage.js';
@@ -47,11 +47,10 @@ function terracePanel(bricks, { point, band }, x, span) {
 
 // Cut the paired entries back into the footprint. Keep the sill flush
 // and the full width of the court path clear under each existing hood.
-function courtWall(mass, bricks, f, tone, seed, outline, { avenue, boulevard, terrace, lincoln, court }) {
+function courtWall(mass, bricks, f, tone, seed, outline, { avenue, boulevard, terrace, lincoln }) {
   const { length: w, point, rect, band, panel } = f;
   const pairs = rowDoors(w, lincoln?.pairs), half = w / pairs.length / 2;
   const depth = 0.42, head = 2.61;
-  if (court) courtTrim(mass, f, pairs, seed);
   brickFace(bricks, point(0), point(w), eaves, tone, head, { rise: head });
   let start = 0;
   const pier = end => {
@@ -65,9 +64,6 @@ function courtWall(mass, bricks, f, tone, seed, outline, { avenue, boulevard, te
       terracePanel(bricks, f, x, half * 0.39);
       const drain = x - half + 0.12;
       band(drain - 0.06, drain + 0.06, 0.17, eaves - 0.09, 0.15, bronze);
-    } else if (court) {
-      // The rain leaders divide the bays on the north courts.
-      band(x - 0.055, x + 0.055, 0.29, eaves - 0.21, 0.087, masonry[2]);
     } else if (!avenue) {
       const span = half * 0.41;
       brickFace(bricks, point(x - span, 0.031), point(x + span, 0.031), eaves, masonry[2], 3.43);
@@ -86,10 +82,10 @@ function courtWall(mass, bricks, f, tone, seed, outline, { avenue, boulevard, te
           sash(f, centre + dx, 4.06, 1.02, 1.49, light);
           panel(centre + dx - 0.024, centre + dx + 0.024, 4.1, 5.5, lintel, 0.12);
         }
-      } else if (terrace || court) {
-        const centre = x + side * (court ? half * 0.36 : half * 0.39 + 0.89);
+      } else if (terrace) {
+        const centre = x + side * (half * 0.39 + 0.89);
         sash(f, centre, 3.96, 1.78, 1.57, light);
-        if (!court) sash(f, x + side * half * 0.82, 4.08, 0.87, 1.45, windows[1]);
+        sash(f, x + side * half * 0.82, 4.08, 0.87, 1.45, windows[1]);
       } else if (avenue) {
         sash(f, x + side * half * 0.64, 4.16, 1.95, 1.44, light);
       } else {
@@ -104,10 +100,6 @@ function courtWall(mass, bricks, f, tone, seed, outline, { avenue, boulevard, te
       band(l, r, 0, 0.035, 0, cornice, -depth);
       panel(l, r, 0.035, head, recess, 0.02 - depth);
       panel(door - 0.61, door + 0.61, 0.035, 2.43, lintel, 0.05 - depth);
-      if (court) {
-        courtEntry(mass, f, door, depth, -side);
-        continue;
-      }
       panel(door - 0.51, door + 0.51, 0.08, 2.34, avenue ? lintel : seed % 2 ? lancet : bronze, 0.08 - depth);
       panel(door - 0.43, door + 0.43, 1.03, 2.24, recess, 0.1 - depth, windows[0]);
       if (avenue) panel(door - 0.43, door + 0.43, 0.22, 0.9, recess, 0.1 - depth, windows[1]);
@@ -395,7 +387,7 @@ export function youngTerrace(mass, bricks, shingles, building, layout = rowLayou
   const boulevard = boulevardRows.has(id), terrace = avenueRows.includes(id);
   const court = lincolnCourts.has(id);
   const eastTerrace = id === 407247076;
-  const profile = { avenue: stairEnds.length > 0 && !lincoln, boulevard, terrace, lincoln, court };
+  const profile = { avenue: stairEnds.length > 0 && !lincoln, boulevard, terrace, lincoln };
   const stairs = [];
   for (const [i, f] of sides.entries()) {
     outline.push(loop[i]);
@@ -408,13 +400,16 @@ export function youngTerrace(mass, bricks, shingles, building, layout = rowLayou
       const x = f.length / 2;
       outline.push(f.point(x - bay), f.point(x - bay, -inset), f.point(x + bay, -inset), f.point(x + bay));
       endWall(mass, bricks, f, tone, court);
-    } else if (id === 407246967 || id === 407247063 || eastTerrace) {
+    } else if (court || eastTerrace) {
       // The last avenue row shares the Lincoln reveals but has an
       // extra single sash and a brick spandrel between the pairs.
       const pairs = rowDoors(f.length);
       const panelHalf = eastTerrace ? f.length / pairs.length / 2 * 0.39 : 0;
       if (panelHalf) for (const x of pairs) terracePanel(bricks, f, x, panelHalf);
-      courtTrim(mass, f, pairs, id + i, { bricks, tone, outline, eaves, panelHalf });
+      // The cross-court row straddles the western edge of the block.
+      // Keep its solid corners intact up to the first window sills.
+      const corner = id === 407246942 ? 0.76 : 0.22;
+      courtTrim(mass, f, pairs, id + i, { bricks, tone, outline, eaves, panelHalf, corner });
     } else courtWall(mass, bricks, f, tone, id + i, outline, profile);
   }
   mass.block(outline, { top: eaves, tone, edges: false });
