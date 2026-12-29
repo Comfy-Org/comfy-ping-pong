@@ -549,10 +549,11 @@ export class Ground {
     flags.name = 'Saint Pauls crossing flags';
     flags.receiveShadow = true;
     fittings.add(flags);
-    // The first corner's 1,588 triangles fill four ranges, so no box
-    // bridges the crossing. The other fittings keep their instance LOD.
+    // Split the paving at the gap between corners and cap dense runs
+    // around the slotted drains. The other fittings keep their instance LOD.
     this.chunks.addStatic('downtown-sidewalks', fittings, {
-      ...avenueProps, cullRanges: mesh => mesh === flags, rangeSize: 397,
+      ...avenueProps, cullRanges: mesh => mesh === flags,
+      rangeSize: nearbyTriangleRanges(cornerPaving.at, 3, 256),
     });
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
     layMarkings(crossingBed, surface.asphalt(), 'Downtown crossing beds');
