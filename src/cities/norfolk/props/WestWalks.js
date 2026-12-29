@@ -8,6 +8,7 @@ import { freemasonLane, garageLane, garageWalk, laneMouths, mewsLane, yarmouthCo
 import { freemasonDrive, freemasonFronts, mewsBays, parkingCuts, yarmouthBend } from './WestThresholds.js';
 import { mewsWall } from './MewsWall.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
+import { yorkWalk } from './YorkWalk.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Cut the ladders at the actual service lane, including drives
@@ -261,11 +262,15 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   pavedSites.forEach(at => gardens.well(at));
   const linkTree = [-537.93, 215.77];
   gardens.well(linkTree);
+  const yorkTrees = [
+    [-503.65, 120.75], [-513.29, 126.05], [-523.34, 130.54],
+    [-544.37, 140.87], [-554.25, 145.7], [-564.13, 150.53],
+  ];
+  yorkTrees.forEach(at => gardens.well(at));
   const sites = [
     ...pavedSites,
     [-497.42, 218.61], [-464.24, 178.48], [-475.33, 183.96], linkTree,
-    [-463.05, 101.07], [-474, 106.01], [-483.65, 111.31], [-503.65, 120.75],
-    [-513.29, 126.05], [-523.34, 130.54], [-544.37, 140.87], [-554.25, 145.7], [-564.13, 150.53],
+    [-463.05, 101.07], [-474, 106.01], [-483.65, 111.31], ...yorkTrees,
   ];
   sites.forEach((at, i) => {
     grass.disc(...at, 1.04);
@@ -370,14 +375,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   paving.sill(start(0), left(0));
   clay.shape([a(0), end(0), right(0), right(2.38), a(2.38)]);
   clay.shape([left(0), start(0), start(2.38), left(2.38)]);
-  bank(york, 1, [
-    [[-474.5, 100.28], [-495.99, 110.96]], [[-503.39, 114.64], [-528.57, 127.17]],
-    [[-536.01, 130.84], york.pts[4], york.pts[5]],
-  ]);
-  bank(york, -1, [
-    [[-474.5, 100.28], [-496.53, 111.23]], [[-503.04, 114.47], [-529.1, 127.42]],
-    [[-535.5, 130.58], york.pts[4], york.pts[5]],
-  ]);
+  yorkWalk({ mass, borders, paving, grass, clay, tables, crossingBed, landings },
+    york, road(400602389), road(400602399), paths.get(400602402));
   for (const id of new Set(westDrives.values())) {
     const r = road(id);
     // York's walk ends at the apartment wall.
