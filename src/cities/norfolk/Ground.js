@@ -531,8 +531,12 @@ export class Ground {
       cameraOnly: true, cullRanges: 'compact',
       rangeSize: nearbyTriangleRanges(transit.concrete.geometry.attributes.position.array, 11, 12),
     });
-    this._lay(ramp.slab, surface.garageConcrete(), 'Scope garage ramp');
-    this._lay(ramp.paint, surface.yellow(), 'Scope garage divider');
+    // Cap dense concrete pours and limit how far a run spans the approach.
+    // The narrow divider can follow the bend in shorter runs.
+    this._lay(ramp.slab, surface.garageConcrete(), 'Scope garage ramp', 1, STREET,
+      { rangeSize: nearbyTriangleRanges(ramp.slab.at, 38, 96) });
+    this._lay(ramp.paint, surface.yellow(), 'Scope garage divider', 1, STREET,
+      { rangeSize: nearbyTriangleRanges(ramp.paint.at, 8) });
     layMarkings(avenues.yellow, surface.yellow(), 'Dividing lines');
     layMarkings(avenues.white, surface.paint(), 'Lane lines');
     // Each parallel strip restarts at the other end of the corridor.
