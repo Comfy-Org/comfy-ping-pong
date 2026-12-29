@@ -6,7 +6,7 @@ import { STREET } from './landmarks/Podium.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
 import {
   aluminium, bowlLining, bronze, castStone, concreteDeep, coping, domeSkin, entryTimber, flagCloth, foyerLight,
-  galleryMetal, galleryShrubs, granite, hallScreenStone, lampGlass, planterFinish, ribbed, roofDeck, satinMetal, stairStone, travertine,
+  galleryMetal, galleryShrubs, glazing, granite, hallScreenStone, lampGlass, planterFinish, ribbed, roofDeck, satinMetal, stairStone, travertine,
 } from './materials.js';
 import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 
@@ -55,7 +55,7 @@ function plazaRanges(surfaces) {
         const [, radius, maxTriangles] = range;
         return nearbyTriangleRanges(geometry.attributes.position.array, radius, maxTriangles, geometry.index?.array);
       }
-      // Test flat glass a pane at a time and the curved gallery in short runs.
+      // Test remaining small glass batches a pane at a time.
       const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
       if (material.transparent && !castShadow) return triangles <= 512 ? 2 : 48;
       return triangles <= 512 ? 12 : 192;
@@ -132,10 +132,11 @@ export function streetChunks(street, shadows, benches, mass) {
         // Follow the gallery around the drum. Cap the bronze frames at
         // twelve boxes so a run can stop partway across a glazed bay.
         [bronze(), 23, 144],
-        // Follow the fins and rails roughly one bay at a time. Allow
-        // denser runs within a bay to keep the number of bounds steady.
-        [galleryMetal(), 13.5, 480], [satinMetal(), 13.5, 480],
-        [foyerLight(), 40, 960],
+        // Split the curved glazing at gaps between banks of panes.
+        // Cap each run at one row of eight upper panes (four quads each).
+        [glazing(false), 8, 64],
+        // Follow the fins, rails and entry lights roughly one bay at a time.
+        [galleryMetal(), 13.5, 480], [satinMetal(), 13.5, 480], [foyerLight(), 13.5, 480],
         // Group roughly two bays of rim at a time and keep each gallery
         // planter's coping together, separate from the roof above.
         [coping(), 30],
