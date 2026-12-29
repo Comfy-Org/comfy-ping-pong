@@ -76,16 +76,16 @@ function bracket(mass, f, x, y, out) {
 
 const balcony = 8.13, setback = 1.35, spring = 10.09, radius = 1.3;
 
-// Cut all three openings from one wall so the running bond continues
-// across the spandrels. Local +X runs from the west jamb towards the shops.
-function loggiaWall(bricks, f, left, top) {
-  const width = f.length - left, pitch = width / 3;
-  const [x, z] = f.point(f.length), [u, v] = f.point(left);
+// Build a continuous running bond around the openings. Local +X runs
+// from the right jamb to the left, with the arch headers laid radially.
+function archedWall(bricks, f, { base, top, count, spring, radius, depth, tone, trim }) {
+  const width = f.length, pitch = width / count;
+  const [x, z] = f.point(width), [u, v] = f.point(0);
   const turn = Math.atan2(z - v, u - x);
-  const solid = (shape, depth, tone, centre) => {
-    const wall = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 10 });
+  const solid = (shape, thickness, color, centre) => {
+    const wall = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 10 });
     const { position, uv, normal } = wall.attributes;
-    const tint = new THREE.Color(tone), colors = [];
+    const tint = new THREE.Color(color), colors = [];
     for (let i = 0; i < position.count; i++) {
       const a = position.getX(i), b = position.getY(i);
       const side = Math.abs(normal.getZ(i)) < 0.9;
@@ -103,27 +103,61 @@ function loggiaWall(bricks, f, left, top) {
       colors.push(tint.r, tint.g, tint.b);
     }
     wall.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    wall.translate(0, 0, centre === undefined ? -0.49 : 0.035);
+    wall.translate(0, 0, centre === undefined ? -depth : 0.035);
     bricks.add(wall, x, 0, z, turn);
   };
   const profile = new THREE.Shape();
-  profile.moveTo(0, balcony);
-  for (let i = 0; i < 3; i++) {
+  profile.moveTo(0, base);
+  for (let i = 0; i < count; i++) {
     const mid = (i + 0.5) * pitch;
-    profile.lineTo(mid - radius, balcony);
+    profile.lineTo(mid - radius, base);
     profile.absarc(mid, spring, radius, Math.PI, 0, true);
-    profile.lineTo(mid + radius, balcony);
+    profile.lineTo(mid + radius, base);
     const rim = new THREE.Shape();
     rim.absarc(mid, spring, radius + 0.19, 0, Math.PI, false);
     rim.absarc(mid, spring, radius - 0.025, Math.PI, 0, true);
     rim.closePath();
-    solid(rim, 0.11, t.masonry[1], mid);
+    solid(rim, 0.11, trim, mid);
   }
-  profile.lineTo(width, balcony);
+  profile.lineTo(width, base);
   profile.lineTo(width, top);
   profile.lineTo(0, top);
   profile.closePath();
-  solid(profile, 0.54, t.brick[0]);
+  solid(profile, depth + 0.05, tone);
+}
+
+const arcadeBase = 4.01, arcadeDepth = 0.29;
+
+// Recess the glazing behind the brick soffits. The same stone jambs
+// and divided fanlights turn the corner above the last two shops.
+function arcadeWindows(mass, bricks, glass, f, top, count, r) {
+  const { point, band, rect, length } = f;
+  const pitch = length / count, head = 6.31, sill = 4.17;
+  archedWall(bricks, f, { base: arcadeBase, top, count, spring: head, radius: r,
+    depth: arcadeDepth, tone: t.masonry[3], trim: t.precast });
+  const back = face(mass, point(0, -arcadeDepth), point(length, -arcadeDepth));
+  for (let i = 0; i < count; i++) {
+    const x = (i + 0.5) * pitch;
+    // The brick opening masks the upper corners of the reflective pane.
+    glass.panel(back.point(x - r), back.point(x + r), sill, head + r, t.windows[i % 3], 0.046, t.sky);
+    fanlight(mass, back, x, head, r, t.precast, 0.14);
+    back.band(x - r, x + r, sill, sill + 0.065, 0.116, t.bronze);
+    for (const y of [4.79, 5.48]) back.band(x - r, x + r, y, y + 0.048, 0.096, t.bronze, 0.045);
+    for (const side of [-1, 1]) {
+      const u = x + side * r / 3, jamb = x + side * (r + 0.054);
+      back.band(u - 0.021, u + 0.021, sill, head, 0.105, t.bronze, 0.045);
+      const stile = x + side * (r - 0.036);
+      back.band(stile - 0.028, stile + 0.028, sill, head, 0.108, t.bronze);
+      band(jamb - 0.068, jamb + 0.068, sill - 0.055, head, 0.218, t.lintel, -arcadeDepth);
+      band(jamb - 0.102, jamb + 0.102, head - 0.06, head + 0.09, 0.254, t.precast, -arcadeDepth);
+    }
+    const key = w => rect(x - w, x + w, 0.206, 0.035);
+    mass.loft(key(0.072), key(0.114), head + r - 0.04, head + r + 0.23, t.lintel,
+      { cap: true, soffit: true });
+    const lip = d => rect(x - r - 0.17, x + r + 0.17, d, -arcadeDepth);
+    band(x - r - 0.17, x + r + 0.17, arcadeBase, sill - 0.055, 0.29, t.lintel, -arcadeDepth);
+    mass.loft(lip(0.29), lip(-0.2), sill - 0.055, sill, t.lintel, { cap: true });
+  }
 }
 
 // Recess the paired lights behind the open arcade. The dark transoms
@@ -176,16 +210,7 @@ export function wellsFront(mass, f, left, top) {
       band(l, r, 0.06, 0.37, 0.126, t.bronze);
       panel(l + 0.144, r - 0.144, 0.11, 0.3, t.recess, 0.141);
     }
-    fanlight(mass, f, x, 6.31, 0.77, t.precast);
-    for (const y of [4.79, 5.48]) panel(x - 0.78, x + 0.78, y, y + 0.048, t.bronze, 0.194);
-    for (const s of [-1, 1]) {
-      const a = x + s * 0.824;
-      band(a - 0.058, a + 0.058, 4.12, 6.35, 0.218, t.lintel);
-      band(a - 0.102, a + 0.102, 6.25, 6.4, 0.254, t.precast);
-      panel(x + s * 0.27 - 0.021, x + s * 0.27 + 0.021, 4.18, 6.31, t.bronze, 0.19);
-      bracket(mass, f, x + s * 0.927, 7.83, 0.72);
-    }
-    band(x - 0.94, x + 0.94, 4.02, 4.17, 0.29, t.lintel);
+    for (const s of [-1, 1]) bracket(mass, f, x + s * 0.927, 7.83, 0.72);
   }
   // Exposed rolls along the shallow tiled roof above the loggia.
   for (let i = 0; i < 88; i++) {
@@ -245,7 +270,16 @@ export function wellsBlock(mass, bricks, decks, glass, ring) {
     mass.block(outline, { top: height, tone, roof: t.roofs[1], edges: false });
     roofSheets(decks, outline, height + 0.027, 0);
   };
-  block([ring[3], front.point(tower), line(tower), corner], arcade, t.masonry[3]);
+  // Keep the shop level flush with the surveyed corner. Step back only
+  // the upper backing wall, leaving the roof and projecting eaves intact.
+  const shops = [ring[3], front.point(tower), line(tower), corner];
+  const side = face(mass, corner, ring[3]);
+  mass.block(shops, { top: arcadeBase, tone: t.masonry[3], edges: false });
+  mass.block([front.point(arcadeDepth, -arcadeDepth), front.point(tower, -arcadeDepth),
+    line(tower), side.point(0, -arcadeDepth)], { base: arcadeBase, top: arcade, tone: t.recess, edges: false });
+  roofSheets(decks, shops, arcade + 0.027, 0);
+  arcadeWindows(mass, bricks, glass, face(mass, ring[3], shops[1]), arcade, 11, 0.77);
+  arcadeWindows(mass, bricks, glass, side, arcade, 2, 0.84);
   const base = [front.point(tower), ring[4], end, line(tower)];
   const entries = theatreEntrance(mass, glass, front, tower);
   mass.block([base[0], ...entries, ...base.slice(1)], { top: 3.31, tone: t.recess, edges: false });
@@ -255,15 +289,16 @@ export function wellsBlock(mass, bricks, decks, glass, ring) {
     front.point(width - 0.32, -setback), front.point(width - 0.32), ...base.slice(1)];
   mass.block(upper, { base: balcony, top, tone: t.recess, edges: false });
   roofSheets(decks, base, top + 0.027, 0);
-  loggiaWall(bricks, front, tower, top);
+  archedWall(bricks, face(mass, base[0], ring[4]), { base: balcony, top, count: 3, spring, radius,
+    depth: 0.49, tone: t.brick[0], trim: t.masonry[1] });
   brickFace(bricks, line(tower), base[0], top, t.brick[0], arcade, { rise: arcade });
   // Keep the common wall under the higher volume. Only the exposed
   // step receives brickwork above the auditorium roof.
   const split = blend(ring[2], ring[1], cut / (ring[2][0] - ring[1][0]));
   block([corner, step, split, ring[2]], loft, t.masonry[0]);
   block([step, end, ring[0], ring[1], split], hall, t.masonry[0]);
-  brickFace(bricks, ring[3], front.point(tower), arcade, t.masonry[3]);
-  brickFace(bricks, corner, ring[3], arcade, t.masonry[3]);
+  brickFace(bricks, ring[3], front.point(tower), arcadeBase, t.masonry[3]);
+  brickFace(bricks, corner, ring[3], arcadeBase, t.masonry[3]);
   brickFace(bricks, ring[4], end, top, t.masonry[3]);
   brickFace(bricks, front.point(tower), ring[4], balcony, t.brick[0], 3.31, { rise: 3.31 });
 
