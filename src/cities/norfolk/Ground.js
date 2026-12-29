@@ -861,7 +861,7 @@ export class Ground {
         surface.concrete(), surface.globe(), surface.bronze(),
         surface.ribbed(), surface.galleryShrubs(), surface.planting(), surface.planterFinish(),
       ]);
-      const terrace = surface.terraceStone(), fascia = surface.poolFascia();
+      const terrace = surface.terraceStone(), fascia = surface.poolFascia(), granite = surface.granite();
       // The pool UVs and flag positions change every frame. CityChunks
       // already excludes the spray points and instanced ripples.
       this.chunks.addStatic('plaza-gardens', this.gardens.group, {
@@ -871,6 +871,8 @@ export class Ground {
           const xyz = geometry.attributes.position.array;
           // Keep long stone courses together but split at gaps between seat walls.
           if (material === terrace || material === fascia) return nearbyTriangleRanges(xyz, 26, 240);
+          // Cap granite basin and wall runs at 96 triangles, the size of one pool nozzle.
+          if (material === granite) return nearbyTriangleRanges(xyz, 26, 96);
           return groupedSurfaces.has(material) ? nearbyTriangleRanges(xyz, 6, 288) : 36;
         },
       });
