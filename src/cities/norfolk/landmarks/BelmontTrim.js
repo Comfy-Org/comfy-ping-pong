@@ -1,6 +1,7 @@
 import { FRONTAGE as t } from '../materials.js';
 import { bar, doors } from './NorthTrim.js';
 import { brickFace, face, lights } from './StreetFront.js';
+import { terraceHip } from './Yarmouth.js';
 
 // The York soldier courses turn onto the narrower end windows. Splay
 // the centre stone and leave the joints on either side of it exposed.
@@ -174,25 +175,42 @@ export function yarmouthHood(mass, { length, band, rect, panel }) {
   band(x - 0.73, x + 0.73, 3.54, 3.62, 0.18, t.bronze);
 }
 
-// Turn the high stone crown around the Yarmouth corner to the first
-// York pier. Step down to a low coping above the adjoining pale bays.
-export function yarmouthReturn(mass, f, h) {
-  const { length, band } = f;
+// The two high cornices turn down York to the second pier. Close
+// each one with a low metal hip behind the white fascia, keeping the
+// ridge below the neighbouring slate mansard.
+export function yorkCrowns(mass, f, h) {
+  const { length, band, rect } = f;
   const pitch = length / Math.round(length / 4.35);
   const pier = length - 2 * pitch, end = pier - 6 * pitch;
   band(end, pier, h - 0.16, h + 0.41, 0.13, t.lintel, -0.36);
   band(end - 0.09, pier, h + 0.41, h + 0.52, 0.22, t.precast, -0.47);
-  band(pier, length - 0.62, h - 0.12, h + 1.22, 0.18, t.masonry[3], -0.68);
-  band(pier - 0.19, length, h + 0.38, h + 0.53, 0.33, t.lintel, -0.06);
-  band(pier - 0.33, length - 0.8, h + 1.22, h + 1.55, 0.68, t.lintel, -0.8);
-  crownBrackets(mass, f, pier, length, h);
+  for (const [l, r] of [[0, 2 * pitch], [pier, length]]) {
+    const left = l === 0;
+    band(l, r, h - 0.12, h + 1.22, 0.18, t.masonry[3], -0.68);
+    band(l - 0.19, r + 0.19, h + 0.38, h + 0.53, 0.33, t.lintel, -0.06);
+    band(left ? l + 0.8 : l - 0.33, left ? r + 0.33 : r - 0.8,
+      h + 1.22, h + 1.55, 0.68, t.lintel, -0.8);
+    crownBrackets(mass, f, l, r, h);
+
+    const eave = h + 1.56, rise = 0.76;
+    mass.block(rect(l + 0.09, r - 0.09, -0.09, -8.82),
+      { base: h, top: eave, tone: t.roofs[1], edges: false });
+    const skirt = rect(l - 0.28, r + 0.28, 0.28, -9.12);
+    const dx = (r - l + 0.56) / 2 - 0.29, dz = 4.41;
+    const cap = rect(l - 0.28 + dx, r + 0.28 - dx, 0.28 - dz, -9.12 + dz);
+    mass.loft(skirt, cap, eave, eave + rise, t.slate, { cap: true, soffit: true });
+    terraceHip(mass, skirt, dx, dz, eave, rise);
+  }
 }
 
 export function crownBrackets(mass, { rect, band }, l, r, h) {
   for (let x = l + 0.5; x < r; x += 1.42) {
     const corbel = d => rect(x - 0.14, x + 0.14, d, 0.16);
-    mass.loft(corbel(0.29), corbel(0.56), h + 0.53, h + 1.08, t.lintel);
-    band(x - 0.18, x + 0.18, h + 1.08, h + 1.22, 0.61, t.precast, 0.16);
+    // The corbel curls out from a narrow heel to the bearing block.
+    mass.loft(corbel(0.29), corbel(0.33), h + 0.53, h + 0.8, t.lintel);
+    mass.loft(corbel(0.33), corbel(0.44), h + 0.8, h + 0.97, t.lintel);
+    mass.loft(corbel(0.44), corbel(0.61), h + 0.97, h + 1.11, t.lintel);
+    band(x - 0.18, x + 0.18, h + 1.11, h + 1.22, 0.64, t.precast, 0.16);
   }
 }
 
@@ -290,7 +308,7 @@ const reveal = 0.33;
 
 // The four-light casements sit behind a soldier course. The sill
 // slopes out from the frame to a narrow projecting stone drip.
-function yarmouthSash(mass, glass, f, back, l, r, sill, head, seed) {
+function pairedSash(mass, glass, f, back, l, r, sill, head, seed, brick) {
   const { band, panel, rect } = f, x = (l + r) / 2;
   lights(glass, back, l, r, sill, head, 2, t.lintel, seed);
   for (const u of [l + 0.033, x, r - 0.033]) {
@@ -302,11 +320,46 @@ function yarmouthSash(mass, glass, f, back, l, r, sill, head, seed) {
   band(l - 0.048, r + 0.048, sill - 0.068, sill, 0.115, t.precast, -reveal);
   mass.loft(rect(l, r, 0.115, -reveal), rect(l, r, 0.13 - reveal, -reveal),
     sill, sill + 0.069, t.lintel, { cap: true });
+  if (!brick) return;
   band(l - 0.054, r + 0.054, head, head + 0.206, 0.043, t.masonry[2], -reveal);
   for (let j = -8; j <= 8; j++) {
     const u = x + j * 0.1;
     panel(u - 0.006, u + 0.006, head, head + 0.206, t.stone, 0.051);
   }
+}
+
+// On both short elevations the inner stack has four-light casements
+// and the outer stack has a narrow vent beside the rail. Return the
+// rendered wall into both openings and close the spandrels between them.
+export function endOpenings(mass, glass, f, bays, dy) {
+  const { point, band, rect, length } = f;
+  const inner = bays.find(bay => !bay.side), outer = bays.find(bay => bay.side);
+  const vent = outer.x + outer.side * 1.63;
+  const back = face(mass, point(0, -reveal), point(length, -reveal));
+  const cuts = [];
+  for (const [x, half, grille] of [[inner.x, 0.84, false], [vent, 0.23, true]]) {
+    const l = x - half, r = x + half;
+    cuts.push([l, r, reveal]);
+    let start = 3 * dy;
+    for (let k = 3; k < 7; k++) {
+      const y = k * dy;
+      const sill = y + (grille ? 0.83 : 0.66);
+      const head = grille ? y + 1.98 : y + dy - (k === 6 ? 0.85 : 0.53);
+      band(l, r, start, sill, 0.02, t.masonry[3], -reveal);
+      if (grille) {
+        band(l, r, sill, sill + 0.32, -0.018, t.stone, -reveal);
+        band(l, r, sill + 0.32, head, -0.22, t.bronze, -reveal);
+        for (let j = 0; j < 7; j++) {
+          const bottom = sill + 0.343 + j * 0.115;
+          mass.loft(rect(l, r, -0.062, -0.09), rect(l, r, -0.192, -0.22),
+            bottom, bottom + 0.084, t.masonry[2], { cap: true, soffit: true });
+        }
+      } else pairedSash(mass, glass, f, back, l, r, sill, head, k, false);
+      start = head;
+    }
+    band(l, r, start, 7 * dy, 0.02, t.masonry[3], -reveal);
+  }
+  return cuts;
 }
 
 // Cut the paired windows and narrow vent out of each brick wing.
@@ -347,7 +400,7 @@ export function yarmouthWindows(mass, bricks, glass, f, bays, dy, offset) {
           const y = sill + 0.37 + j * 0.112;
           band(l, r, y, y + 0.046, -0.077, t.bronze, -0.17);
         }
-      } else yarmouthSash(mass, glass, f, back, l, r, sill, head, i + k);
+      } else pairedSash(mass, glass, f, back, l, r, sill, head, i + k, true);
       base = head;
     }
     band(l, r, base, 3 * dy, 0, tone, -reveal);

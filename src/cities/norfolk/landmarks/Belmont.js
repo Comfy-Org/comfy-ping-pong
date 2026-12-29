@@ -3,8 +3,8 @@ import { around, balcony, brickFace, face, lights, sash } from './StreetFront.js
 import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
 import {
-  baseWindow, brickHead, crownBrackets, dormerHead, dukeSteps, endBay, endPortal, mansardSeams,
-  towerWindow, yarmouthGrille, yarmouthHood, yarmouthReturn, yarmouthWindows,
+  baseWindow, brickHead, crownBrackets, dormerHead, dukeSteps, endBay, endOpenings, endPortal,
+  mansardSeams, towerWindow, yarmouthGrille, yarmouthHood, yarmouthWindows, yorkCrowns,
 } from './BelmontTrim.js';
 import { westWall } from './WestFront.js';
 
@@ -53,30 +53,42 @@ function pavilionBays(width, cornerAtStart) {
   });
 }
 
+// Carry the shallow joints through the solid spandrels and around
+// the entrance reveal, below the white belt at the upper storey.
+function floorJoints({ panel }, dy, a, b) {
+  for (const y of [4 * dy, 5 * dy]) panel(a, b, y, y + 0.042, masonry[1], 0.045);
+}
+
 // On each end pavilion the dark rails sit flush with the ochre
 // façade. Return the actual wall behind them, including around the
 // mansard corner, with a solid spandrel between successive openings.
-function pavilion(mass, glass, f, dy, cornerAtStart, stations) {
+function pavilion(mass, glass, f, dy, cornerAtStart, stations, short = false) {
   const { length, point, band, panel } = f;
   const base = 3 * dy, height = 7 * dy;
   const outline = [point(0)];
   const finish = (a, b) => {
     panel(a, b, base, height, buff, 0.02);
-    for (const y of [4 * dy, 5 * dy]) panel(a, b, y, y + 0.042, masonry[1], 0.045);
+    if (!short) floorJoints(f, dy, a, b);
   };
+  const depth = 0.61;
+  const cuts = stations.filter(bay => bay.side).map(({ x }) => [x - 1, x + 1, depth]);
+  if (short) cuts.push(...endOpenings(mass, glass, f, stations, dy));
   let start = 0;
+  for (const [l, r, d] of cuts.sort(([a], [b]) => a - b)) {
+    finish(start, l);
+    outline.push(point(l), point(l, -d), point(r, -d), point(r));
+    start = r;
+  }
+  finish(start, length);
+  if (short) floorJoints(f, dy, 0, length);
   for (const [j, { x, side }] of stations.entries()) {
-    const l = x - 1, r = x + 1, depth = 0.61;
-    if (side) {
-      finish(start, l);
-      outline.push(point(l), point(l, -depth), point(r, -depth), point(r));
-      start = r;
-    }
+    if (short && !side) continue;
+    const l = x - 1, r = x + 1;
     const inset = side && face(mass, point(l, -depth), point(r, -depth));
     for (let k = 3; k < 7; k++) {
       // Keep the upper lights below the continuous cornice bed.
       const y = k * dy, head = y + dy - (k === 6 ? 0.85 : 0.53);
-      endBay(f, x, y, head, side);
+      if (!short) endBay(f, x, y, head, side);
       if (!side) {
         sash(glass, f, x, 1.69, y + 0.66, head, j + k, 0.02);
         continue;
@@ -87,7 +99,6 @@ function pavilion(mass, glass, f, dy, cornerAtStart, stations) {
       band(l, r, head, y + dy - 0.05, 0.02, buff, -depth);
     }
   }
-  finish(start, length);
   const l = cornerAtStart ? -0.17 : 0, r = cornerAtStart ? length : length + 0.17;
   band(l, r, height - dy - 0.33, height - dy + 0.082, 0.17, lintel);
   return outline;
@@ -190,7 +201,7 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
     const wing = (a, b, first) => {
       const f = face(mass, a, b), bays = endBays(f.length, first);
       lowerWall(f, bays, { groundOnly: i === 7 });
-      return pavilion(mass, glass, f, dy, first, bays);
+      return pavilion(mass, glass, f, dy, first, bays, true);
     };
     for (let j = 1; j < cut.length; j++) {
       const f = face(mass, cut[j - 1], cut[j]);
@@ -202,6 +213,7 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
         f.band(0, f.length, base - 0.18, base + 0.1, 0.23, lintel, -0.19);
       }
       f.panel(0, f.length, base, height, buff, 0.02);
+      floorJoints(f, dy, 0, f.length);
       f.band(0, f.length, height - dy - 0.33, height - dy + 0.082, 0.17, lintel);
     }
     return [...wing(ring[i], cut[0], true), ...cut.slice(0, 3),
@@ -284,6 +296,6 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
   const east = wall(4);
   mansard(mass, glass, east, east.length - 11.28, east.length - 0.23, height, top);
   mansard(mass, glass, wall(0), 0.23, 11.28, height, top);
-  yarmouthReturn(mass, wall(6), height);
+  yorkCrowns(mass, wall(6), height);
   for (const x of [28, 57, 88]) plantScreen(mass, decks, wall(6).rect(x, x + 7, -9.4, -14.6), height, 1.55);
 }
