@@ -4,7 +4,7 @@ import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
 import {
   baseWindow, brickHead, crownBrackets, dormerHead, dukeSteps, endBay, endOpenings, endPortal,
-  mansardSeams, towerWindow, yarmouthGrille, yarmouthHood, yarmouthWindows, yorkCrowns,
+  endWindows, mansardSeams, towerWindow, yarmouthHood, yorkCrowns,
 } from './BelmontTrim.js';
 import { westWall } from './WestFront.js';
 
@@ -137,34 +137,31 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
   const recessDepth = 0.78, stairDepth = 2.38;
   const duke = opening(wall(5), 0.56), stairs = opening(wall(5), stairDepth);
   const yarmouth = opening(wall(7), recessDepth);
-  const plinth = [...ring.slice(0, 6), ...stairs, ...ring.slice(6)];
-  const run = [ring[7], ...yarmouth, ring[0]];
-  let offset = 0;
-  for (let j = 0; j < run.length - 1; j++) {
-    const f = face(mass, run[j], run[j + 1]);
-    const bays = j === 0 || j === run.length - 2 ? endBays(f.length, j === 0) : [];
-    if (j) plinth.push(run[j]);
-    plinth.push(...yarmouthWindows(mass, bricks, glass, f, bays, dy, offset));
-    offset += f.length;
+  // The brickwork follows the shallower doorway above the Duke
+  // stairs. Only the footprint at grade goes back to the landing.
+  function endBase(i, cut, entrance, tone) {
+    const run = [ring[i], ...cut, ring[(i + 1) % ring.length]];
+    const outline = [];
+    let offset = 0;
+    for (let j = 0; j < run.length - 1; j++) {
+      const f = face(mass, run[j], run[j + 1]);
+      if (j) outline.push(entrance[j - 1]);
+      if (j === 0 || j === run.length - 2) {
+        const bays = endBays(f.length, j === 0);
+        outline.push(...endWindows(mass, bricks, glass, f, bays, dy, offset, tone));
+      } else brickFace(bricks, run[j], run[j + 1], base, tone, dy, { offset });
+      offset += f.length;
+    }
+    return outline;
   }
+  const plinth = [...ring.slice(0, 6), ...endBase(5, duke, stairs, stationBrick),
+    ring[6], ring[7], ...endBase(7, yarmouth, yarmouth, masonry[0])];
   mass.block(plinth, { top: base, tone: precast, edges: false });
   mass.block([duke[1], duke[2], stairs[2], stairs[1]],
     { base: dy, top: base, tone: precast, edges: false, soffit: true });
 
-  function lowerWall(f, bays, { door = false, groundOnly = false } = {}) {
-    const { point, length: w, band } = f;
-    if (!groundOnly) brickFace(bricks, point(0), point(w), base, stationBrick, dy);
-    for (const [j, { x, side }] of bays.entries()) {
-      for (let k = 0; k < (groundOnly ? 1 : 3); k++) {
-        const sill = k * dy + 0.72, head = (k + 1) * dy - 0.53;
-        sash(glass, f, x, 1.65, sill, head, j + k, 0.02);
-        band(x - 0.925, x + 0.925, sill - 0.09, sill, 0.144, precast);
-        if (k) {
-          brickHead(mass, f, x, head);
-          if (side) yarmouthGrille(f, x + side * 1.63, sill);
-        } else baseWindow(f, x, sill, head);
-      }
-    }
+  function lowerBands(f, door = false) {
+    const { length: w, band } = f;
     // Rusticated base below the two storeys of dark brick.
     if (door) {
       band(0, w / 2 - 0.81, 0, 0.32, 0.105, cornice);
@@ -187,7 +184,18 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
     }
     if (f.length < 3) return;
     const count = i === 2 ? 24 : 6;
-    lowerWall(f, Array.from({ length: count }, (_, j) => ({ x: (j + 0.5) * f.length / count })));
+    brickFace(bricks, ring[i], ring[i + 1], base, stationBrick, dy);
+    for (let j = 0; j < count; j++) {
+      const x = (j + 0.5) * f.length / count;
+      for (let k = 0; k < 3; k++) {
+        const sill = k * dy + 0.72, head = (k + 1) * dy - 0.53;
+        sash(glass, f, x, 1.65, sill, head, j + k, 0.02);
+        f.band(x - 0.925, x + 0.925, sill - 0.09, sill, 0.144, precast);
+        if (k) brickHead(mass, f, x, head);
+        else baseWindow(f, x, sill, head);
+      }
+    }
+    lowerBands(f);
   });
 
   const end = i => {
@@ -200,16 +208,14 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
   function shortEnd(i, cut) {
     const wing = (a, b, first) => {
       const f = face(mass, a, b), bays = endBays(f.length, first);
-      lowerWall(f, bays, { groundOnly: i === 7 });
       return pavilion(mass, glass, f, dy, first, bays, true);
     };
     for (let j = 1; j < cut.length; j++) {
       const f = face(mass, cut[j - 1], cut[j]);
       if (i === 7) {
-        lowerWall(f, [], { door: j === 2, groundOnly: true });
+        lowerBands(f, j === 2);
         if (j === 2) yarmouthEntry(mass, glass, f, recessDepth);
       } else {
-        brickFace(bricks, cut[j - 1], cut[j], base, stationBrick, dy, { rise: 0 });
         f.band(0, f.length, base - 0.18, base + 0.1, 0.23, lintel, -0.19);
       }
       f.panel(0, f.length, base, height, buff, 0.02);

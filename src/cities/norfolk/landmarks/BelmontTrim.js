@@ -293,17 +293,6 @@ export function yorkCanopy(mass, { band, panel, rect }, x, pitch) {
   }
 }
 
-// Dark louvres in the two brick storeys sit just inside the outer
-// casements, below the ochre grilles of the recessed balcony bays.
-export function yarmouthGrille({ band, panel }, x, sill) {
-  panel(x - 0.26, x + 0.26, sill + 0.28, sill + 1.34, t.bronze, 0.054);
-  for (let j = 0; j < 9; j++) {
-    const y = sill + 0.34 + j * 0.11;
-    panel(x - 0.215, x + 0.215, y, y + 0.066, t.masonry[2], 0.073);
-  }
-  band(x - 0.29, x + 0.29, sill + 0.22, sill + 0.28, 0.11, t.stationBrick);
-}
-
 const reveal = 0.33;
 
 // The four-light casements sit behind a soldier course. The sill
@@ -328,11 +317,22 @@ function pairedSash(mass, glass, f, back, l, r, sill, head, seed, brick) {
   }
 }
 
+// Tilt each blade out towards the street. The shorter ground vents
+// have one fewer blade and no spandrel beneath the opening.
+function louvres(mass, { rect, band }, l, r, bottom, head, count) {
+  band(l, r, bottom, head, -0.22, t.bronze, -reveal);
+  const toe = rect(l, r, -0.062, -0.09), heel = rect(l, r, -0.192, -0.22);
+  for (let j = 0; j < count; j++) {
+    const y = bottom + 0.023 + j * 0.115;
+    mass.loft(toe, heel, y, y + 0.084, t.masonry[2], { cap: true, soffit: true });
+  }
+}
+
 // On both short elevations the inner stack has four-light casements
 // and the outer stack has a narrow vent beside the rail. Return the
 // rendered wall into both openings and close the spandrels between them.
 export function endOpenings(mass, glass, f, bays, dy) {
-  const { point, band, rect, length } = f;
+  const { point, band, length } = f;
   const inner = bays.find(bay => !bay.side), outer = bays.find(bay => bay.side);
   const vent = outer.x + outer.side * 1.63;
   const back = face(mass, point(0, -reveal), point(length, -reveal));
@@ -348,12 +348,7 @@ export function endOpenings(mass, glass, f, bays, dy) {
       band(l, r, start, sill, 0.02, t.masonry[3], -reveal);
       if (grille) {
         band(l, r, sill, sill + 0.32, -0.018, t.stone, -reveal);
-        band(l, r, sill + 0.32, head, -0.22, t.bronze, -reveal);
-        for (let j = 0; j < 7; j++) {
-          const bottom = sill + 0.343 + j * 0.115;
-          mass.loft(rect(l, r, -0.062, -0.09), rect(l, r, -0.192, -0.22),
-            bottom, bottom + 0.084, t.masonry[2], { cap: true, soffit: true });
-        }
+        louvres(mass, f, l, r, sill + 0.32, head, 7);
       } else pairedSash(mass, glass, f, back, l, r, sill, head, k, false);
       start = head;
     }
@@ -362,18 +357,50 @@ export function endOpenings(mass, glass, f, bays, dy) {
   return cuts;
 }
 
-// Cut the paired windows and narrow vent out of each brick wing.
-// The bond follows the full run around the entry. Close the cuts
-// below the first sill to keep the rusticated street wall flush.
-export function yarmouthWindows(mass, bricks, glass, f, bays, dy, offset) {
+// The light stone storey has taller paired lights with an extra
+// transom. Continue the joints around the jambs into the recess,
+// stopping them at the smaller grille between each pair of windows.
+function stoneOpening(mass, glass, f, back, l, r, dy, vent, seed) {
+  const { band, point } = f;
+  const sill = vent ? 0.81 : 0.57, head = vent ? 1.58 : dy - 0.28;
+  band(l, r, 0, sill, 0, t.precast, -reveal);
+  band(l, r, head, dy, 0, t.precast, -reveal);
+  for (let k = 1; k < 6; k++) {
+    const y = k * dy / 6;
+    if (y < sill || y > head) {
+      f.panel(l, r, y, y + 0.029, t.cornice, 0.009);
+    } else {
+      mass.panel(point(l, 0.009), point(l, -reveal), y, y + 0.029, t.cornice, 0.007);
+      mass.panel(point(r, -reveal), point(r, 0.009), y, y + 0.029, t.cornice, 0.007);
+    }
+  }
+  if (vent) {
+    louvres(mass, f, l, r, sill, head, 6);
+    band(l - 0.028, r + 0.028, sill - 0.047, sill, 0.05, t.cornice, -reveal);
+  } else {
+    pairedSash(mass, glass, f, back, l, r, sill, head, seed, false);
+    back.band(l, r, head - 0.61, head - 0.554, 0.127, t.lintel);
+    band(l - 0.046, r + 0.046, head, head + 0.084, 0.064, t.lintel, -reveal);
+  }
+}
+
+// Keep the casements and narrow vent on one vertical line through
+// the stone and both brick storeys on Yarmouth and Duke.
+export function endWindows(mass, bricks, glass, f, bays, dy, offset, tone) {
   const { length, point, band } = f;
-  const tone = t.masonry[0], cuts = [];
+  const cuts = [];
   const skin = (l, r, base, top) => brickFace(bricks, point(l), point(r), top, tone, base,
     { offset: offset + l, rise: base - dy });
-  if (!bays.length) {
-    skin(0, length, dy, 3 * dy);
-    return cuts;
-  }
+  const pier = (l, r) => {
+    skin(l, r, dy, 3 * dy);
+    for (let k = 1; k < 6; k++) {
+      const y = k * dy / 6;
+      f.panel(Math.max(0, l - 0.007), Math.min(length, r + 0.007), y, y + 0.029, t.cornice, 0.009);
+    }
+  };
+  band(0, length, 0, 0.32, 0.105, t.cornice);
+  band(0, length, dy - 0.16, dy, 0.1, t.cornice);
+  band(0, length, 3 * dy - 0.18, 3 * dy + 0.1, 0.23, t.lintel, -0.19);
   const back = face(mass, point(0, -reveal), point(length, -reveal));
   const outer = bays.find(bay => bay.side);
   const centres = [bays[0].x, outer.x + outer.side * 1.63, bays[1].x];
@@ -381,9 +408,9 @@ export function yarmouthWindows(mass, bricks, glass, f, bays, dy, offset) {
   for (const [i, x] of centres.entries()) {
     const vent = i === 1, half = vent ? 0.244 : 0.84;
     const l = x - half, r = x + half;
-    skin(start, l, dy, 3 * dy);
+    pier(start, l);
     cuts.push(point(l), point(l, -reveal), point(r, -reveal), point(r));
-    band(l, r, 0, dy, 0, t.precast, -reveal);
+    stoneOpening(mass, glass, f, back, l, r, dy, vent, i);
     let base = dy;
     for (const k of [1, 2]) {
       const sill = k * dy + (vent ? 0.86 : 0.69);
@@ -391,15 +418,11 @@ export function yarmouthWindows(mass, bricks, glass, f, bays, dy, offset) {
       band(l, r, base, sill, 0, tone, -reveal);
       skin(l, r, base, sill);
       const rise = sill - dy;
-      brickFace(bricks, point(l), point(l, -reveal), head, tone, sill, { offset: offset + l, rise });
-      brickFace(bricks, point(r, -reveal), point(r), head, tone, sill, { offset: offset + r - reveal, rise });
+      brickFace(bricks, point(l, 0.017), point(l, -reveal), head, tone, sill, { offset: offset + l, rise });
+      brickFace(bricks, point(r, -reveal), point(r, 0.017), head, tone, sill, { offset: offset + r - reveal, rise });
       if (vent) {
         band(l, r, sill, sill + 0.32, -0.028, t.masonry[2], -reveal);
-        band(l, r, sill + 0.32, head, -0.17, t.tires, -reveal);
-        for (let j = 0; j < 7; j++) {
-          const y = sill + 0.37 + j * 0.112;
-          band(l, r, y, y + 0.046, -0.077, t.bronze, -0.17);
-        }
+        louvres(mass, f, l, r, sill + 0.32, head, 7);
       } else pairedSash(mass, glass, f, back, l, r, sill, head, i + k, true);
       base = head;
     }
@@ -407,6 +430,6 @@ export function yarmouthWindows(mass, bricks, glass, f, bays, dy, offset) {
     skin(l, r, base, 3 * dy);
     start = r;
   }
-  skin(start, length, dy, 3 * dy);
+  pier(start, length);
   return cuts;
 }
