@@ -6,7 +6,7 @@ import { courtGutter, courtOutlet, rowRoof } from './SouthRows.js';
 import { interval, shopEntry, southFronts, upperLights } from './SouthFronts.js';
 import { salterOpenings, salterShop } from './SalterShop.js';
 import { brickFace, face } from './StreetFront.js';
-import { roofSheets } from './parts.js';
+import { brickPanel, roofSheets } from './parts.js';
 
 const { masonry, brick, slate, roofs, cornice, lintel, bronze, stone, precast } = FRONTAGE;
 const [red, clay, brown, buff] = masonry;
@@ -69,13 +69,60 @@ function workshopRoof(mass, { length, rect, band }, y) {
   }
 }
 
+// The Moseley walk ends just short of the brick line. Carry its two
+// files of flags up to the inset landing under the existing awning.
+function moseleyFront(mass, glass, bricks, building, top, tone) {
+  const layout = shopEntry(building);
+  const front = face(mass, building.ring[0], building.ring[1]);
+  const opening = boulevardDisplays(mass, glass, bricks, layout, top, tone, 0.38);
+  const { x, pitch } = layout;
+  for (const side of [-1, 1]) {
+    const mid = x + side * 0.545;
+    const slab = d => front.rect(mid - 0.537, mid + 0.537, d, 0);
+    mass.loft(slab(0.14), slab(0.08), 0, 0.023, precast, { cap: true });
+  }
+
+  // Carry the bond over the projecting centre pier between the
+  // two metal frames, with a plinth and a cap under the lintel.
+  const l = pitch - 0.18, r = pitch + 0.18;
+  brickFace(bricks, front.point(l, 0.16), front.point(r, 0.16), 3.42, tone, 0.41,
+    { offset: -r, rise: 0.41 });
+  front.band(l, r, 0, 0.41, 0.211, FRONTAGE.stone);
+  front.band(l, r, 3.42, 3.56, 0.218, precast);
+
+  // Wrap the stone into both display jambs. Stop the returns short
+  // of the recessed frame, leaving a dark seam beside the glass.
+  for (const u of [0.26, pitch - 0.26]) {
+    const side = u < pitch / 2 ? 1 : -1;
+    const mid = u + side * 0.038;
+    for (const [base, head] of [[0.59, 1.1], [1.115, 1.66], [1.675, 2.22], [2.235, 2.775]]) {
+      front.band(mid - 0.038, mid + 0.038, base, head, 0.054, cornice, -0.214);
+    }
+  }
+  return opening;
+}
+
 // The shallow Moseley roof has two runs of standing seams. Set the
 // roof lights between folds on the window side, clear of the gutter
 // and ridge. The short ends already carry their own rakes and vents.
-function moseleyRoof(mass, ring, top, tone) {
+function moseleyRoof(mass, bricks, ring, top, tone) {
   const rise = 1.21, width = edgeFrame(ring[0], ring[1]).length;
   const run = width * 0.494;
   gable(mass, ring, top, rise, tone);
+  // Cut the running bond to the rakes behind each louvred vent.
+  // Move the upper corner and its texture coordinate to the ridge
+  // together so the courses keep their pitch across the triangle.
+  for (const i of [0, 2]) {
+    const a = ring[i], b = ring[i + 1];
+    const { length, point } = edgeFrame(a, b);
+    const wall = brickPanel(length, rise, tone, { rise: top });
+    const { position, uv } = wall.attributes;
+    position.setX(0, 0);
+    uv.setX(0, (uv.getX(0) + uv.getX(1)) / 2);
+    wall.setIndex([0, 2, 3]);
+    const [x, z] = point(length / 2, 0.036);
+    bricks.add(wall, x, top + rise / 2, z, Math.atan2(b[1] - a[1], a[0] - b[0]));
+  }
   for (const i of [1, 3]) {
     const wall = face(mass, ring[i], ring[(i + 1) % 4]);
     const { length, rect, band } = wall;
@@ -122,6 +169,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   if (id === 407401767) entry = workshopEntry(mass, glass, bricks, shopEntry(b), top, tone);
   if (id === 407402634) entry = boulevardDisplays(mass, glass, bricks, shopEntry(b), top, tone);
   if (id === 407402631) entry = workshopYard(mass, bricks, ring, top, tone);
+  if (id === 407403049) entry = moseleyFront(mass, glass, bricks, b, top, tone);
   if (id === 407246516) entry = salterOpenings(mass, glass, bricks, ring, shopEntry(b), top, tone);
   if (id === 407246519) entry = chapelOpenings(mass, bricks, glass, ring, top, tone);
   const cuts = entry?.cuts ?? (entry ? { [entry.edge]: entry.returns } : null);
@@ -171,7 +219,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
       workshopRoof(mass, face(mass, ring[5], ring[6]), 8.48);
       break;
     case 407402639: step(bay(3, 1.4, 14.7, 1.2, 8.3), 9.46, brown); break;
-    case 407403049: moseleyRoof(mass, rowPlan(ring), top, brown); break;
+    case 407403049: moseleyRoof(mass, bricks, rowPlan(ring), top, tone); break;
     case 407247287: gable(mass, rowPlan(ring), top, 1.92, clay); break;
     case 407246516: salterShop(mass, bricks, decks, ring, top, tone); break;
     case 407246519: { // A long lower wing behind the sanctuary.
