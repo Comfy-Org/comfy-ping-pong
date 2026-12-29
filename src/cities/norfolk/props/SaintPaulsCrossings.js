@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+import { casting } from './Casting.js';
 import { FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 
@@ -237,10 +239,81 @@ function refugeWalk(mass, shadows, run) {
   }
 }
 
+// Short double rails sit on the fan paving behind the straight kerb.
+// The posts straddle the marker collar even on the narrow Bute island.
+const railFoot = 0.9, flagTop = 0.089;
+export function refugeRail() {
+  const { slate, silver, tires, theatreBlock } = FRONTAGE;
+  const parts = [];
+  const bend = 0.115, shoulder = 0.91;
+  const bar = (half, y, radius) => parts.push([
+    new THREE.CylinderGeometry(radius, radius, half * 2, 10, 1, true)
+      .rotateZ(Math.PI / 2).translate(0, y, 0), slate,
+  ]);
+  bar(railFoot - bend, shoulder + bend, 0.036);
+  bar(railFoot, 0.32, 0.024);
+  bar(railFoot, 0.81, 0.024);
+  for (const side of [-1, 1]) {
+    const x = side * railFoot;
+    const elbow = new THREE.TorusGeometry(bend, 0.036, 10, 6, Math.PI / 2);
+    if (side < 0) elbow.rotateY(Math.PI);
+    parts.push([elbow.translate(x - side * bend, shoulder, 0), slate]);
+    // A flared shoe beds into the flags. Reflective cuffs sit just
+    // below the swept return, clear of the top tie.
+    const sleeve = (profile, tone) => parts.push([new THREE.LatheGeometry(
+      profile.map(([r, h]) => new THREE.Vector2(r, h)), 12).translate(x, 0, 0), tone]);
+    sleeve([[0.11, -0.006], [0.11, 0.018], [0.098, 0.029], [0.062, 0.029],
+      [0.049, 0.056], [0.049, 0.102], [0.036, 0.114], [0.036, shoulder]], slate);
+    sleeve([[0.05, 0.075], [0.05, 0.093]], silver);
+    sleeve([[0.037, 0.846], [0.037, 0.899]], theatreBlock);
+    for (const sign of [-1, 1]) {
+      parts.push([new THREE.CylinderGeometry(0.013, 0.015, 0.012, 6)
+        .translate(x + sign * 0.08, 0.035, 0), silver]);
+    }
+    // Pair the narrow pickets in each half of the frame.
+    for (const centre of [0.21, 0.63]) for (const offset of [-0.045, 0.045]) {
+      parts.push([new THREE.BoxGeometry(0.019, 0.49, 0.026)
+        .translate(side * (centre + offset), 0.565, 0), tires]);
+    }
+  }
+  return casting(parts).translate(0, flagTop, 0);
+}
+
+function railSite({ rails, colliders }, shadows, point, fill) {
+  // Centre each shoe on a whole flag. Cap the spread on the wide
+  // Freemason island where the fan has an extra pair of radial cuts.
+  const foot = Math.min(0.99, fill * 0.56), scale = foot / railFoot;
+  const axis = t => point(t, 0.31);
+  const [x, z] = axis(0), [u, v] = axis(foot);
+  const turn = Math.atan2(z - v, u - x);
+  rails.push([x, z, turn, scale]);
+  // Keep the shade on the fan, below the flange and off the curb face.
+  const strip = d => [[-foot, -d], [foot, -d], [foot, d], [-foot, d]];
+  shadows.patch(x, STREET, z, turn, [[strip(0.03), 0.24], [strip(0.095), 0.09],
+    [strip(0.22), 0]], flagTop + 0.001);
+  for (const side of [-1, 1]) {
+    const [a, b] = axis(side * foot);
+    const shoe = r => Array.from({ length: 16 }, (_, i) => {
+      const angle = i * Math.PI / 8;
+      return [r * scale * Math.cos(angle), r * Math.sin(angle)];
+    });
+    shadows.patch(a, STREET, b, turn, [[shoe(0.108), 0.8], [shoe(0.134), 0.38],
+      [shoe(0.2), 0]], flagTop + 0.002);
+  }
+  // Split the diagonal rail so the collision boxes stay behind the
+  // kerb and a walker can use the full painted width of the crossing.
+  const step = foot / 2;
+  for (let i = -2; i < 2; i++) {
+    const [a, b] = axis(i * step), [c, d] = axis((i + 1) * step);
+    colliders.push({ name: 'railing', minX: Math.min(a, c) - 0.06, maxX: Math.max(a, c) + 0.06,
+      minZ: Math.min(b, d) - 0.06, maxZ: Math.max(b, d) + 0.06 });
+  }
+}
+
 // Wrap the back of each refuge kerb in a shallow half ellipse. Its
 // width follows the median, while the projection along traffic stays
 // short on both the paved dividers and the open Freemason junction.
-function refugeEnd(mass, shadows, at, start, end, edge, side) {
+function refugeEnd(mass, shadows, at, start, end, edge, side, fittings) {
   const { cornice, precast, lintel, masonry, roofs } = FRONTAGE;
   const mid = (start + end) / 2, radius = (end - start) / 2 - 0.18;
   const depth = 1.38;
@@ -264,7 +337,7 @@ function refugeEnd(mass, shadows, at, start, end, edge, side) {
       if (i > 0) ring.push(foot(i, -d));
       return ring;
     };
-    mass.loft(flag(0.004), flag(0.013), 0.076, 0.089, i % 4 ? roofs[2] : precast, { cap: true });
+    mass.loft(flag(0.004), flag(0.013), 0.076, flagTop, i % 4 ? roofs[2] : precast, { cap: true });
   }
   // A tight shadow sits at the joint behind the raised straight kerb.
   const seam = d => [point(-fill, 0), point(fill, 0), point(fill, d), point(-fill, d)];
@@ -303,6 +376,7 @@ function refugeEnd(mass, shadows, at, start, end, edge, side) {
   }
   shadows.disc(x, STREET, z, 0.312, 0.114, 0.62, 24, 0.091);
   flexMarker(mass, shadows, x, z, 0.096);
+  railSite(fittings, shadows, point, fill);
 }
 
 // Paired amber inserts on each end block face the approaching lanes.
@@ -472,6 +546,7 @@ function woodInlet(mass, shadows, roadway, at, end) {
 }
 
 export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shadows) {
+  const fittings = { rails: [], colliders: [] };
   const plates = [], drains = [], aprons = [];
   const ramps = new Map();
   for (const { id, pts, width } of paths) {
@@ -594,7 +669,7 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
       const n = Math.round((end - start) / 1.12), step = (end - start) / n;
       for (const s of [-1, 1]) {
         const edge = width / 2 + 0.24;
-        refugeEnd(mass, shadows, at, start, end, edge, s);
+        refugeEnd(mass, shadows, at, start, end, edge, s, fittings);
         for (let j = 0; j < n; j++) {
           const l = start + step * j + 0.009, r = l + step - 0.018;
           const block = d => {
@@ -665,5 +740,5 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
     landing(start, 1, -Math.sign(first.endCut || 0));
     landing(end, -1, Math.sign(last.endCut || 0));
   }
-  return { plates, drains, aprons };
+  return { plates, drains, aprons, ...fittings };
 }

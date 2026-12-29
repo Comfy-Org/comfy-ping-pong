@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cycleStand, litterBasket, marginSites, sidewalkGrate } from './BoulevardWalk.js';
 import { treeGrate, planterBed, bollard } from './GranbyWalk.js';
+import { refugeRail } from './SaintPaulsCrossings.js';
 import { casting } from './Casting.js';
 import { Parts } from '../landmarks/parts.js';
 import { tuft } from './MonticelloPlanters.js';
@@ -1596,6 +1597,7 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
     [granby.beds, planterBed(), walkMetal(), 'Granby planter cutouts'],
     [granby.posts, bollard(), walkMetal(), 'Granby bollards'],
     [thresholds, panel, walkMetal(), 'Tactile crossing plates'],
+    [crossings.rails, refugeRail(), walkMetal(), 'Saint Pauls refuge rails'],
     [crossings.plates, panel, walkMetal(), 'Saint Pauls warning panels'],
   ]) {
     const mesh = new THREE.InstancedMesh(geometry, material, sites.length);
