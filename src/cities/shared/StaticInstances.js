@@ -172,7 +172,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
     if (colors) mesh.instanceColor = colors.clone().setUsage(DynamicDrawUsage);
     // Until a submitted instance needs a compact tier, search the configured
     // boundaries without scanning the source triangles or building indices.
-    const pending = lod && !mesh.material.wireframe ? geometry : null;
+    const pending = lod && !mesh.material.wireframe && (!lod.filter || lod.filter(mesh)) ? geometry : null;
     const coarsest = pending ? maxTier : 0;
     const plainRender = mesh.onBeforeRender === Object3D.prototype.onBeforeRender &&
       mesh.onAfterRender === Object3D.prototype.onAfterRender;

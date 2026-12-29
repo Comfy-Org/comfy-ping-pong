@@ -26,16 +26,27 @@ export const avenueProps = {
   instanceLOD: { ...propLOD.instanceLOD, distantAt: 320, distantReturnHysteresis: 24 },
 };
 
+// The trunks and leafy shoots already share indexed corners. Keep all
+// tiers for the unindexed crowns, tree wells and underplanting.
+const treeProps = {
+  ...avenueProps,
+  instanceLOD: { ...avenueProps.instanceLOD, filter: mesh => !mesh.geometry.index },
+};
+
 // Resolve each venue's materials only once its scene has loaded.
+// Each row gives the material, grouping radius and optional triangle cap.
 function plazaRanges(surfaces) {
   let ranges;
   return {
     cullRanges: true,
     rangeSize({ geometry, material, castShadow }) {
-      ranges ??= new Map(surfaces());
+      if (!ranges) {
+        ranges = new Map();
+        for (const row of surfaces()) ranges.set(row[0], row);
+      }
       const range = ranges.get(material);
       if (range) {
-        const { radius, maxTriangles } = range;
+        const [, radius, maxTriangles] = range;
         return nearbyTriangleRanges(geometry.attributes.position.array, radius, maxTriangles, geometry.index?.array);
       }
       // Test flat glass a pane at a time and the curved gallery in short runs.
@@ -101,30 +112,30 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'arena',
       // Split planting at gaps between beds and keep each canopy together.
       ...plazaRanges(() => [
-        [ribbed(), { radius: 6 }], [galleryShrubs(), { radius: 6 }],
-        [planterFinish(), { radius: 6 }], [entryTimber(), { radius: 16 }],
+        [ribbed(), 6], [galleryShrubs(), 6],
+        [planterFinish(), 6], [entryTimber(), 16],
         // Separate each banner's sleeves, then take half the cloth at a time
         // (19 columns of nine quads) without spanning gaps between bays.
-        [flagCloth(), { radius: 4, maxTriangles: 342 }],
+        [flagCloth(), 4, 342],
         // Take each 208-triangle dome strip in thirds and split at the
         // jump from the crown back to the rim of the next strip.
-        [domeSkin(), { radius: 20, maxTriangles: 72 }],
+        [domeSkin(), 20, 72],
         // Group the lower bowl roughly one bay at a time. Cap the denser
         // sloping lining at four panels (half a bay) per range.
-        [bowlLining(), { radius: 13, maxTriangles: 40 }],
+        [bowlLining(), 13, 40],
         // Follow the gallery around the drum. Keep the bronze frames in
         // shorter arcs and cap dense runs of fins, rail fittings and lights.
-        [bronze(), { radius: 23 }], [galleryMetal(), { radius: 40, maxTriangles: 192 }],
-        [satinMetal(), { radius: 40, maxTriangles: 204 }], [foyerLight(), { radius: 40, maxTriangles: 960 }],
+        [bronze(), 23], [galleryMetal(), 40, 192],
+        [satinMetal(), 40, 204], [foyerLight(), 40, 960],
         // Group roughly two bays of rim at a time and keep each gallery
         // planter's coping together, separate from the roof above.
-        [coping(), { radius: 30 }],
+        [coping(), 30],
         // Separate each buttress from its pair of rim panels. Allow longer
         // runs for the granite hoods and reveals around the gallery.
-        [castStone(), { radius: 18 }], [granite(), { radius: 24 }],
+        [castStone(), 18], [granite(), 24],
         // Follow the bearing pads, soffit and concourse beam in arcs.
         // Cap dense runs of frames and stairs separately.
-        [concreteDeep(), { radius: 48, maxTriangles: 384 }],
+        [concreteDeep(), 48, 384],
       ]),
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
       load: () => import('./landmarks/ScopeArena.js'),
@@ -144,22 +155,23 @@ export function streetChunks(street, shadows, benches, mass) {
       // Group adjoining piers and cladding, allowing for the longer stone
       // returns. Split the two flights and cap each run at four full treads.
       ...plazaRanges(() => [
-        [castStone(), { radius: 14 }], [hallScreenStone(), { radius: 14 }],
-        [travertine(), { radius: 40 }], [stairStone(), { radius: 44, maxTriangles: 120 }],
+        // Cap dense pours within a pier so a run can end below the beam.
+        [castStone(), 14, 192], [hallScreenStone(), 14],
+        [travertine(), 40], [stairStone(), 44, 120],
         // Allow long recessed courses to span a facade. Split at jumps across
         // the hall and cap dense gallery and door runs at 22 boxes.
-        [granite(), { radius: 74, maxTriangles: 264 }],
+        [granite(), 74, 264],
         // Split the window frames and caps between elevations. Keep shorter
         // runs for the handrail grips and fittings around each stair.
-        [galleryMetal(), { radius: 32, maxTriangles: 1024 }], [aluminium(), { radius: 18, maxTriangles: 1024 }],
-        [satinMetal(), { radius: 18, maxTriangles: 288 }],
+        [galleryMetal(), 32, 1024], [aluminium(), 18, 1024],
+        [satinMetal(), 18, 288],
         // Split between foyer pendants and cap dense runs of chandelier prisms.
-        [foyerLight(), { radius: 4, maxTriangles: 1024 }],
+        [foyerLight(), 4, 1024],
         // Split at the jump from the entrance roof to the main deck, then
         // take four rows of 72 quads at a time. The stage can use larger runs.
-        [roofDeck(), { radius: 72, maxTriangles: 576 }], [concreteDeep(), { radius: 72, maxTriangles: 1024 }],
+        [roofDeck(), 72, 576], [concreteDeep(), 72, 1024],
         // Separate the roof hatches and vent banks from the ground-level trim.
-        [coping(), { radius: 20 }],
+        [coping(), 20],
       ]),
       bounds: { minX: 47, maxX: 131, minZ: 30, maxZ: 95, minY: -2, maxY: 30 },
       load: () => import('./landmarks/ChryslerHall.js'),
@@ -186,7 +198,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'trees-downtown',
       bounds: WALK,
-      ...avenueProps,
+      ...treeProps,
       // Split at gaps between Monticello planters. Cap dense runs within
       // each bed so the camera and sun can trim mulch below tall flowers.
       cullRanges: true,
@@ -200,14 +212,14 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'trees-brambleton',
       bounds: { minX: -440, maxX: 440, minZ: -280, maxZ: 50, minY: -4, maxY: 16 },
-      ...avenueProps,
+      ...treeProps,
       load: () => import('./props/BrambletonTrees.js'),
       build: ({ brambletonTrees }) => treeRow('Brambleton trees', street.trees.avenue, brambletonTrees),
     },
     {
       id: 'trees-saint-pauls',
       bounds: { minX: -100, maxX: 440, minZ: -440, maxZ: 440, minY: -4, maxY: 16 },
-      ...avenueProps,
+      ...treeProps,
       load: () => import('./props/BoulevardTrees.js'),
       build: ({ boulevardTrees }) => treeRow('Saint Pauls trees', street.trees.boulevard, boulevardTrees),
     },
