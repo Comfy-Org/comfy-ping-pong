@@ -35,11 +35,11 @@ function plazaRanges(surfaces) {
     rangeSize({ geometry, material, castShadow }) {
       ranges ??= new Map(surfaces());
       const range = ranges.get(material);
-      if (range) {
+      const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
+      if (range && triangles >= (range.minTriangles ?? 0)) {
         const { radius, maxTriangles } = range;
         return nearbyTriangleRanges(geometry.attributes.position.array, radius, maxTriangles, geometry.index?.array);
       }
-      const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
       // Test flat glass a pane at a time and the curved gallery in short runs.
       if (material.transparent && !castShadow) return triangles <= 512 ? 2 : 48;
       return triangles <= 512 ? 12 : 192;
@@ -111,6 +111,9 @@ export function streetChunks(street, shadows, benches, mass) {
         // Separate each buttress from its pair of rim panels. Allow longer
         // runs for the granite hoods and reveals around the gallery.
         [castStone(), { radius: 18 }], [granite(), { radius: 24 }],
+        // Split the concourse beam into four-bay arcs and cap the frames
+        // and stairs. Keep fixed ranges on the smaller soffit batch.
+        [concreteDeep(), { radius: 48, maxTriangles: 384, minTriangles: 2048 }],
       ]),
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
       load: () => import('./landmarks/ScopeArena.js'),
