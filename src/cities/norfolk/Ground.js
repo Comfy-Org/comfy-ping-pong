@@ -386,7 +386,7 @@ export class Ground {
         : { rangeSize: radius && nearbyTriangleRanges(flat.at, radius) };
       this._lay(flat, material, name, 1, STREET, ranges);
     };
-    patch('water', surface.water(), 'water');
+    patch('water', surface.water(), 'water', { radius: 16 });
     // Group nearby faces along park edges, with shorter runs for narrow lawns.
     // Keep the gaps between Farragut Park and the other parks out of each box.
     patch('grass', surface.lawn(), 'lawns', { radius: 12 });
