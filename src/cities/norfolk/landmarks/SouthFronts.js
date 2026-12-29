@@ -145,7 +145,7 @@ function storefront(mass, glass, f, top, id, main) {
     const panes = Math.max(2, Math.round((r - l) / 1.26));
     if (southBay(f, x, pitch / 2)) {
       display(mass, f, id, l, r, high, frame, panes, entry);
-      if ((id === 407401767 && !entry) || [407403049, 407403058, 407402639, 407401841].includes(id)) {
+      if ((id === 407401767 && !entry) || [407403049, 407403058, 407402639, 407401841, 407246516].includes(id)) {
         shopJoinery(mass, f, l, r, high, frame, panes, entry);
       }
       if ([407401734, 407402631, 407402634, 407402789, 407401767, 407402639, 407401841].includes(id)) {
@@ -239,7 +239,8 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
   runs.forEach((detail, i) => {
     if (!detail) return;
     if (row) return rowWall(mass, glass, detail, i, top, id + i, boulevardRows.includes(id));
-    const f = id === 407401734 ? { ...detail.wall, band: curvedBands(mass, runs, i) } : detail.wall;
+    const mitre = id === 407401734 || id === 407246516;
+    const f = mitre ? { ...detail.wall, band: curvedBands(mass, runs, i) } : detail.wall;
     const { length: w, band } = f;
     if (id === 407403049 && (i === 0 || i === 2)) endGable(mass, f, top);
     if (id === 407401734) {

@@ -3,6 +3,7 @@ import { edgeFrame } from './Frontage.js';
 import { chapelGable, roundedEntry, workshopYard } from './SouthShops.js';
 import { courtGutter, courtOutlet, rowRoof } from './SouthRows.js';
 import { interval, shopEntry, southFronts, upperLights } from './SouthFronts.js';
+import { salterShop } from './SalterShop.js';
 import { brickFace, face } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
@@ -164,6 +165,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     case 407402639: step(bay(3, 1.4, 14.7, 1.2, 8.3), 9.46, brown); break;
     case 407403049: moseleyRoof(mass, rowPlan(ring), top, brown); break;
     case 407247287: gable(mass, rowPlan(ring), top, 1.92, clay); break;
+    case 407246516: salterShop(mass, bricks, decks, ring, top, tone); break;
     case 407246519: { // A long lower wing behind the sanctuary.
       const nave = rowPlan(bay(11, 0.2, 26.5, 0.2, 17.35));
       const rise = 4.34;
