@@ -402,34 +402,60 @@ export function academyGarden(shrubs, shadows, street) {
       tuft(s * 13.57, 0.16, 0.79, 1.58, 0.74);
       tuft(s * 14.84, -sign * 0.28, 0.91, 0.61, 0.68);
       tuft(s * 16.43, 0, 1.04, 0.76, 0.91);
+      // Turn the low border around the last shrub, inside the end cap.
+      tuft(s * 16.94, sign * 0.68, 0.51, 0.23, 0.4);
+      tuft(s * 17.35, sign * 0.19, 0.39, 0.17, 0.49);
+      tuft(s * 17.21, -sign * 0.54, 0.49, 0.28, 0.52);
       for (let i = 0; i < 6; i++) tuft(s * (10.37 + i * 0.97), sign * 0.59, 0.61, 0.28 + i * 0.031, 0.42);
     }
   }
 }
 
-// Stagger the short facing stones beneath the long coping blocks.
-// Keep the face inside the overhang and return the bevel at each joint.
+// Carry both courses and the coping around the ends of the beds.
+// The short returns stop square against the stone stair cheeks.
 function gardenWall(mass, x, bed, sign) {
-  const p = u => [x - sign * u, bed + sign * 1.32];
-  const f = face(mass, p(-foot), p(foot));
-  const caps = 24, pitch = f.length / caps, unit = pitch / 3;
+  const p = (u, v) => [x - sign * u, bed + sign * v];
+  const a = p(-foot, 1.32), b = p(foot, 1.32);
+  gardenRun(mass, face(mass, p(-foot, -1.32), a), 2, false, true);
+  gardenRun(mass, face(mass, a, b), 24, true, true);
+  gardenRun(mass, face(mass, b, p(foot, -1.32)), 2, true, false);
+}
+
+function gardenRun(mass, f, caps, turnStart, turnEnd) {
+  const pitch = f.length / caps, unit = pitch / 3;
+  // Cut both ends on the same diagonal through the corner, including
+  // the bevel. Measure the joint width perpendicular to that cut.
+  const cut = (a, b, front, back, d) => {
+    const left = v => f.point(turnStart && a === 0 ? d * Math.SQRT2 - v : a + d, v);
+    const right = v => f.point(turnEnd && b === f.length ? b - d * Math.SQRT2 + v : b - d, v);
+    return [left(front), right(front), right(back), left(back)];
+  };
   const tones = [stucco, FRONTAGE.paint[5], field, lintel].map(t => new THREE.Color(stucco).lerp(new THREE.Color(t), 0.52));
   for (let row = 0; row < 2; row++) {
     const y = 0.009 + row * 0.14;
     for (let j = -row; j < caps * 3; j++) {
       const u = (j + row / 2) * unit;
-      const a = Math.max(0, u), b = Math.min(f.length, u + unit);
-      const depth = 0.024 + 0.008 * Math.cos(j * 3.7 + row);
-      const course = d => f.rect(a + d, b - d, depth - d, -0.004);
+      const a = Math.max(0, u), b = j === caps * 3 - 1 ? f.length : u + unit;
+      const corner = (turnStart && a === 0) || (turnEnd && b === f.length);
+      const depth = corner ? 0.028 : 0.024 + 0.008 * Math.cos(j * 3.7 + row);
+      const course = d => cut(a, b, depth - d, -0.004, d);
       const front = course(0.004), tone = tones[(j + row * 3) % tones.length];
       mass.loft(front, front, y, y + 0.119, tone);
       mass.loft(front, course(0.012), y + 0.119, y + 0.132, tone, { cap: true });
-      if (!row && j % 12 === 3) roundel(mass, f, a + unit / 2, 0.071, 0.038, depth + 0.002, FRONTAGE.tires, 8);
+      // Set each screened weep in a single lower stone, below the bevel.
+      if (!row && j % 12 === 3) {
+        const mid = a + unit / 2;
+        roundel(mass, f, mid, 0.071, 0.047, depth + 0.004, slate, 8);
+        roundel(mass, f, mid, 0.071, 0.036, depth + 0.007, FRONTAGE.tires, 8);
+        for (const y of [0.056, 0.082]) {
+          f.band(mid - 0.035, mid + 0.035, y, y + 0.005, depth + 0.011, cornice, depth);
+        }
+      }
     }
   }
   for (let i = 0; i < caps; i++) {
-    const a = pitch * i, b = a + pitch;
-    const cap = d => f.rect(a + d, b - d, 0.058 - d, -0.2 + d);
+    const a = pitch * i, b = i === caps - 1 ? f.length : a + pitch;
+    const cap = d => cut(a, b, 0.058 - d, -0.2 + d, d);
     mass.loft(cap(0.006), cap(0.006), 0.29, 0.394, lintel, { soffit: true });
     mass.loft(cap(0.006), cap(0.016), 0.394, 0.404, lintel, { cap: true });
   }
