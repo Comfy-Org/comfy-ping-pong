@@ -89,27 +89,44 @@ export function workshopWindow(mass, glass, f, x, pitch, seed) {
   }
 }
 
-// Each paved branch on Lincoln ends at the last bay of a different
-// wall. Leave the freight doors on the wall line and fold the last
-// pair of sidelights back to the entrance beneath the factory lights.
+// Each walk on Lincoln ends at the last bay of a different wall.
+// Set the shutters on the same line as the pedestrian doors, keeping
+// the folded hoods, lights and rain heads on the original brick face.
 export function workshopCourt({ mass, brick }, glass, f, top, tone) {
   const { length, point, band, panel, rect } = f;
   const n = Math.round(length / 6.2), pitch = length / n, half = pitch * 0.35;
-  for (let j = 0; j < n; j++) {
-    if (j % 2) workshopOutlet(mass, f, j * pitch);
-    if (j < n - 1) loadingDoor(glass, f, (j + 0.5) * pitch, half);
-  }
   const x = length - pitch / 2, l = x - half, r = x + half;
   const leaf = 0.97, depth = 0.86, frame = t.awnings[2];
   const a = point(l), b = point(x - leaf, -depth), c = point(x + leaf, -depth), d = point(r);
   const opening = [a, d, c, b];
   const back = face(mass, point(0, -depth), point(length, -depth));
 
-  // Keep the bond continuous across the lintel and the short end pier.
-  for (const [start, end] of [[0, l], [r, length]]) {
+  const returns = [], jamb = half + 0.18, head = 3.97;
+  const pier = (start, end) => {
     brickFace(brick, point(start), point(end), top, tone, 0, { offset: length - end });
     band(start, end, 0, 0.38, 0.055, t.cornice);
+  };
+  let start = 0;
+  for (let j = 0; j < n - 1; j++) {
+    const mid = (j + 0.5) * pitch, left = mid - jamb, right = mid + jamb;
+    const p = point(left), q = back.point(left), u = back.point(right), v = point(right);
+    returns.push(p, q, u, v);
+    pier(start, left);
+    start = right;
+
+    // Continue the running bond from the header around both jambs.
+    mass.block([p, v, u, q], { base: head, top, tone, edges: false, soffit: true });
+    brickFace(brick, p, v, top, tone, head, { offset: length - right, rise: head });
+    brickFace(brick, p, q, head, tone, 0, { offset: length - left - depth });
+    brickFace(brick, u, v, head, tone, 0, { offset: length - right });
+    band(left, right, head - 0.06, head, 0.029, t.slate, -depth);
+    loadingDoor(glass, back, mid, half, f);
+    workshopThreshold(mass, f, mid, half, jamb, depth);
   }
+  pier(start, l);
+  pier(r, length);
+  for (let j = 1; j < n; j += 2) workshopOutlet(mass, f, j * pitch);
+
   mass.block(opening, { base: 2.55, top, tone, edges: false });
   brickFace(brick, a, d, top, tone, 2.55, { offset: length - r, rise: 2.55 });
   mass.block(opening, { base: 2.43, top: 2.55, tone: frame, edges: false, soffit: true });
@@ -161,7 +178,33 @@ export function workshopCourt({ mass, brick }, glass, f, top, tone) {
   }
   band(l - 0.21, r + 0.21, 2.689, 2.765, 1.677, t.silver, 1.582);
   band(x - 0.63, x + 0.63, 2.51, 2.55, 1.12, t.lintel, 0.91);
-  return [a, b, c, d];
+  return [...returns, a, b, c, d];
+}
+
+// Pitch the concrete away from the bottom seal into a narrow trench
+// inside the wall line. The steel angles protect the exposed corners
+// and stop short of the rubber bumpers on the shutter tracks.
+function workshopThreshold(mass, { band, rect }, x, half, jamb, depth) {
+  const l = x - jamb, r = x + jamb;
+  const slab = front => rect(l, r, front, -depth);
+  mass.loft(slab(-0.212), slab(-depth + 0.18), 0.024, 0.052, t.precast, { cap: true });
+  band(l, r, 0, 0.024, 0, t.precast, -depth);
+  band(x - half, x + half, 0.052, 0.071, 0.19 - depth, t.tires, -depth);
+  band(x - half, x + half, 0.024, 0.026, -0.024, t.slate, -0.212);
+  for (let j = 0; j < 4; j++) {
+    const a = x - half + j * half / 2, b = a + half / 2;
+    for (const d of [0.04, 0.111, 0.182]) {
+      band(a + 0.024, b - 0.024, 0.026, 0.03, -d, t.silver, -d - 0.02);
+    }
+  }
+  for (const side of [-1, 1]) {
+    const edge = x + side * jamb, post = edge + side * 0.046;
+    band(post - 0.068, post + 0.068, 0, 1.24, 0.081, t.slate, -0.046);
+    band(edge - 0.022, edge + 0.022, 0.024, 1.24, -0.046, t.slate, -0.38);
+    for (const y of [0.18, 1.08]) {
+      band(post - 0.026, post + 0.026, y, y + 0.052, 0.093, t.silver, 0.081);
+    }
+  }
 }
 
 // The sill, rail and infill turn with the glass at both jambs.
