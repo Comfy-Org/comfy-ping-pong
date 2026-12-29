@@ -267,10 +267,13 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
     const t = i / count, s = 1 - t;
     return a.map((v, j) => s ** 3 * v + 3 * s * t * (s * b[j] + t * c[j]) + t ** 3 * d[j]);
   });
-  const entry = shoulder([-94.26, 45.43], [-93.86, 49.17], [-92.72, 52.13], [-92.3, 54.75], 8);
-  const exit = shoulder([-91.42, 60.24], [-91.14, 61.99], [-91.21, 63.86], stairBend[0], 5);
+  const entry = shoulder([-94.26, 45.43], [-93.86, 49.17], [-93.19, 51.83], [-92.72, 54.75], 8);
+  const exit = shoulder([-91.84, 60.24], [-91.52, 62.24], [-91.21, 63.86], stairBend[0], 5);
   const approach = [...entry, ...exit];
   const bank = terraceCurb(approach);
+  // Finish on the same normal as the next length of gutter.
+  const turn = terraceCurb(stairBend);
+  bank[bank.length - 1] = turn[0];
   road.shape([[-96, 45.43], ...approach, [-96, 65.86]]);
   kerbs.ribbon(approach, 0.66, false);
   const north = bank.slice(0, entry.length), south = bank.slice(entry.length);
@@ -317,9 +320,11 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
       return [x + (lip - x) * u, z + (target - z) * u];
     } });
   }
-  apron(north.slice(-3), 2);
+  // Open the north fan to the planting wing. On the south stop
+  // short of the tree well and let the brick continue around it.
+  apron(north.slice(-6), 5);
   apron([north.at(-1), south[0]], 4, true);
-  apron([...south, terraceCurb(stairBend)[1]], 11);
+  apron([...south, turn[1]], 11);
   // The mapped link splits mid-lane. Run a single ladder between
   // the Bute gutters with flags cut to the two sidewalk tangents.
   const axis = edgeFrame([-120.74, 43.91], [-119.06, 51.32]);
@@ -334,13 +339,13 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
   landings.push({ length: 4.1, width: 3.2, at: (t, d) => axis.point(axis.length + 4.1 - t, -d) });
   // Return the west gutter from the corner to the turning pocket.
   // Fan the ramp to the dropped sill, keeping the through walk square.
-  const west = [[-109.53, 62.1], [-109.78, 60.78], [-110.55, 56.36], [-110.85, 54.38]];
+  const west = [[-109.53, 62.1], [-109.72, 61.22], [-110.62, 55.94], [-110.85, 54.38]];
   const lip = terraceCurb(west);
-  kerbs.ribbon(west, 0.66, false);
-  for (const stations of [lip.slice(0, 2), lip.slice(2)]) {
-    sidewalkCurb(mass, stations, 0.3);
-    borders.push({ stations, width: 0.3 });
-  }
+  road.shape([[-107.86, 69.42], ...west, [-106, 54.38], [-106, 69.42]]);
+  kerbs.ribbon([[-107.86, 69.42], ...west], 0.66, false);
+  sidewalkCurb(mass, lip.slice(0, 2), 0.3, false, true);
+  sidewalkCurb(mass, lip.slice(2), 0.3, true, false);
+  for (const stations of [lip.slice(0, 2), lip.slice(2)]) borders.push({ stations, width: 0.3 });
   const westSill = edgeFrame(west[1], west[2]);
   const ramp = (t, d) => {
     const [x, z] = westSill.point(westSill.length * (0.5 + d / 3.6));
@@ -374,11 +379,10 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
   // Stop the northbound lanes short of the walk and leave the
   // turning pocket on the far side of the double yellow lines.
   bars.ribbon([[-98.73, 61.57], [-92.32, 61.16]], 0.38, false);
-  kerbs.ribbon([west[0], [-107.86, 69.42]], 0.66, false);
   // Round the Bute turns. Use the same curve for asphalt and stone.
   const corners = [
     [[-115.86, 42.92], [-112.13, 42.37], [-112.44, 38.77]],
-    [[-115.3, 50.51], [-111.55, 49.93], [-110.85, 54.38]],
+    [[-115.3, 50.51], [-111.55, 49.93], west.at(-1)],
   ];
   for (const [a, b, c] of corners) {
     const bend = Array.from({ length: 11 }, (_, i) => {

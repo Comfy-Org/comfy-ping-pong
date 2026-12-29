@@ -25,17 +25,21 @@ function flight(bottom, top, width, { clearance = 0.9, charlotte = false, grand 
   const breaks = end > 14 ? [4, 7] : (garage || end > 6) ? [6] : [];
   // Spread the three shallow runs down Monticello, keeping the full
   // through walk beyond the last riser and the same eleven rises.
-  const tread = (charlotte || garage) ? 0.34 : breaks.length === 2 ? 0.46 : 0.38;
+  const tread = grand ? 0.62 : (charlotte || garage) ? 0.34 : breaks.length === 2 ? 0.46 : 0.38;
   const run = Math.min(tread, end / RISERS);
   const spare = end - RISERS * run;
   // Divide the extra depth between the head and the intermediate terraces.
   // Each terrace ends with one full stone tread before the next drop.
+  // At Bute the lower court opens toward the street. Keep all the
+  // nosings at one pitch, with progressively deeper flats between runs.
   const head = breaks.length ? spare * 0.24 : spare;
+  const flats = grand ? { 0: spare * 0.26, 3: spare * 0.33, 7: spare * 0.41 } : { 0: head };
+  if (!grand) for (const i of breaks) flats[i] = (spare - head) / breaks.length;
   const steps = [], profile = [[0, 0]];
   let t = 0;
   for (let i = 0; i < RISERS; i++) {
     const y = -i * RISE, start = t;
-    const extra = i === 0 ? head : breaks.includes(i) ? (spare - head) / breaks.length : 0;
+    const extra = flats[i] ?? 0;
     t = i === RISERS - 1 ? end : t + extra + run;
     if (i === 0) profile.push([t, y]);
     else if (extra) profile.push([start + run, y], [t, y]);
