@@ -51,6 +51,8 @@ function screen(glass, f, l, r, base, head, cols, rows, projection = 0.14) {
 function gallery({ formwork, glass }, f, openings, depth) {
   const clad = (a, b, y, h, rows = 1) =>
     stone(formwork, f, a, b, y, h, depth, Math.max(1, Math.round((b - a) / 3.3)), rows);
+  // The three-light bands sit just inside the cladding. Keep the
+  // outer face on the same panel grid right through the solid piers.
   let edge = 0;
   for (const [left, right] of openings) {
     clad(edge, left, 3.43, 14.72, 4);
@@ -58,10 +60,19 @@ function gallery({ formwork, glass }, f, openings, depth) {
     clad(left, right, 7.38, 10.31, 2);
     clad(left, right, 11.66, 14.72);
     for (const y of [6.03, 10.31]) {
-      screen(glass, f, left, right, y, y + 1.35, 3, 1);
-      f.band(left, right, y, y + 0.083, depth + 0.036, silver);
-      f.band(left, right, y + 1.25, y + 1.35, depth, bronze);
-      for (const x of [left, right - 0.08]) f.band(x, x + 0.08, y + 0.08, y + 1.25, depth, slate);
+      const inset = depth - 0.34;
+      f.band(left, right, y, y + 1.35, inset, bronze);
+      const pitch = (right - left) / 3;
+      for (let j = 0; j < 3; j++) {
+        const a = left + pitch * j;
+        const tint = j === 1 ? officeGlass[1] : windows[2];
+        glass.panel(f.point(a + 0.056), f.point(a + pitch - 0.056), y + 0.1, y + 1.25,
+          tint, inset + 0.035, officeGlass[2]);
+        if (j) f.band(a - 0.042, a + 0.042, y, y + 1.35, inset + 0.12, slate, inset);
+      }
+      f.band(left, right, y, y + 0.083, depth + 0.036, silver, inset);
+      f.band(left, right, y + 1.25, y + 1.35, depth, bronze, inset);
+      for (const x of [left, right - 0.08]) f.band(x, x + 0.08, y + 0.08, y + 1.25, depth, slate, inset);
     }
     edge = right;
   }
@@ -70,15 +81,15 @@ function gallery({ formwork, glass }, f, openings, depth) {
 
 // Dark folded-metal perimeter above the stone. The two flat roof wells
 // sit at different heights, separated by the tall stair and lower lobby.
-function attic(mass, decks, ring, top) {
-  mass.block(ring, { base: 13.34, top: top - 0.44, tone: slate, roof: roofs[1], edges: false });
+function attic(mass, decks, ring, top, base = 13.34) {
+  mass.block(ring, { base, top: top - 0.44, tone: slate, roof: roofs[1], edges: false });
   roofSheets(decks, ring, top - 0.427, 0, 0.78);
   around(mass, ring, ({ band, panel, length }) => {
     const n = Math.ceil(length / 2.22);
     band(0, length, top - 0.46, top, 0.028, slate, -0.19);
     for (let i = 0; i < n; i++) {
       panel(i * length / n + 0.016, (i + 1) * length / n - 0.016,
-        13.41, top - 0.08, officeGlass[i % 2], 0.089, slate);
+        base + 0.07, top - 0.08, officeGlass[i % 2], 0.089, slate);
     }
     band(-0.15, length + 0.15, top - 0.15, top, 0.16, slate, -0.25);
     band(-0.18, length + 0.18, top, top + 0.066, 0.19, silver, -0.28);
@@ -98,7 +109,8 @@ export function artsCentre(mass, { ring }, surfaces) {
   const entry = [ring[0], point(13.38), point(13.38, -1.56), point(20.86, -1.56),
     point(20.86), ...ring.slice(1)];
   mass.block(entry, { top: 3.43, tone: precast, edges: false });
-  const shell = [ring[0], point(13.38), point(13.38, -1.88), point(20.86, -1.88),
+  const inset = -0.56;
+  const shell = [ring[0], point(13.38), point(13.38, inset), point(20.86, inset),
     point(20.86), ...ring.slice(1)];
   mass.block(shell, { base: 3.43, top: 13.43, tone: recess, roof: roofs[1], edges: false });
   roofSheets(decks, shell, 13.45, 0);
@@ -133,12 +145,12 @@ export function artsCentre(mass, { ring }, surfaces) {
   // A continuous high stone frame projects past the two-storey cut.
   // The freestanding blade splits the glass into a narrow side light
   // and a broad recessed opening. Both pass over the entrance doors.
-  const lobby = face(mass, point(13.38, -1.88), point(20.86, -1.88));
+  const lobby = face(mass, point(13.38, inset), point(20.86, inset));
   screen(glass, lobby, 0, lobby.length, 3.43, 13.09, 6, 3, 0.24);
-  stone(formwork, bank, 13.38, 13.76, 3.43, 14.72, 1.34, 1, 3, -1.88);
-  stone(formwork, bank, 14.76, 16.58, 4.52, 13.09, 1.64, 1, 3, -1.88);
-  stone(formwork, bank, 13.76, 20.86, 13.09, 14.72, 1.34, 2, 1, -1.88);
-  stone(formwork, bank, 13.76, 20.86, 3.43, 4.52, 1.34, 2, 1, -1.88);
+  stone(formwork, bank, 13.38, 13.76, 3.43, 14.72, 1.34, 1, 3, inset);
+  stone(formwork, bank, 14.76, 16.58, 4.52, 13.09, 1.64, 1, 3, inset);
+  stone(formwork, bank, 13.76, 20.86, 13.09, 14.72, 1.34, 2, 1, inset);
+  stone(formwork, bank, 13.76, 20.86, 3.43, 4.52, 1.34, 2, 1, inset);
   // A recessed door bank sits beneath the tall glazed cut. Fold
   // both cheeks into the opening, keeping the threshold at grade.
   const doors = face(mass, point(13.38, -1.39), point(20.86, -1.39));
@@ -150,27 +162,40 @@ export function artsCentre(mass, { ring }, surfaces) {
   band(13.38, 20.86, 3.19, 3.43, 0.77, bronze, -1.77);
   band(13.38, 20.86, 3.39, 3.47, 0.84, silver, -1.77);
 
-  // Stair blade, then a deep stone picture frame around the hall.
+  // The stair blade rises clear of both roof wells. Return the pale
+  // stone down to the plinth alongside the recessed entrance.
   stone(formwork, bank, 20.86, 23.18, 0.45, 3.43, 0.13, 1, 2);
-  stone(formwork, bank, 20.86, 23.18, 3.43, 17.86, 1.65, 1, 5, -4.35);
-  band(20.76, 23.28, 17.86, 18.02, 1.75, slate, -4.45);
-  bank.panel(21.47, 21.68, 4.42, 17.37, slate, 1.687);
+  stone(formwork, bank, 20.86, 23.18, 3.43, 18.76, 1.65, 1, 5, -4.35);
+  band(20.76, 23.28, 18.76, 18.92, 1.75, slate, -4.45);
+  bank.panel(21.47, 21.68, 4.42, 17.97, slate, 1.687);
   screen(glass, bank, 23.18, w, 0.84, 3.32, 12, 2);
-  const right = w - 1.07;
-  for (const [a, b] of [[23.18, 24.25], [right, w]]) stone(formwork, bank, a, b, 3.33, 14.58, 1.52, 1, 5);
-  for (const [a, b] of [[3.33, 4.51], [12.83, 14.58]]) {
-    stone(formwork, bank, 24.25, right, a, b, 1.52, 6);
+
+  // The studio window fills the stone frame. Set the whole curtain
+  // forward of the backing wall, leaving a shallow bronze reveal.
+  const left = 24.25, right = w - 1.07, sill = 4.51, head = 12.83;
+  for (const [a, b] of [[23.18, left], [right, w]]) stone(formwork, bank, a, b, 3.33, 14.72, 1.52, 1, 5);
+  stone(formwork, bank, left, right, 3.33, sill, 1.52, 6);
+  stone(formwork, bank, left, right, head, 14.72, 1.52, 6);
+  const plane = 0.93;
+  const studio = face(mass, point(left, plane), point(right, plane));
+  const pitch = studio.length / 10;
+  band(left, right, sill, head, plane, bronze);
+  for (let j = 0; j <= 10; j++) {
+    const x = j * pitch, wide = j % 2 === 0;
+    const half = wide ? 0.078 : 0.036;
+    studio.band(x - half, x + half, sill, head, wide ? 0.26 : 0.12, bronze);
+    if (wide) studio.panel(x - half, x + half, sill, head, cornice, 0.268);
+    if (j === 10) break;
+    // Keep the reflection continuous through the horizontal rails.
+    glass.panel(studio.point(x + 0.04), studio.point(x + pitch - 0.04), sill, head,
+      officeGlass[j % 2], 0.055, sky);
   }
-  // The studio wall reads as one deep window, with paired jambs
-  // at the main structural bays and a narrow band of upper lights.
-  screen(glass, bank, 24.25, right, 4.51, 12.83, 10, 4, 0.32);
-  for (let j = 1; j < 5; j++) {
-    const x = 24.25 + (right - 24.25) * j / 5;
-    band(x - 0.094, x + 0.094, 4.64, 12.71, 0.79, bronze);
-    bank.panel(x - 0.073, x + 0.073, 4.64, 12.71, cornice, 0.8);
+  for (let i = 1; i < 4; i++) {
+    const y = sill + (head - sill) * i / 4;
+    studio.band(0, studio.length, y - 0.052, y + 0.052, 0.16, bronze);
   }
-  for (const y of [4.51, 12.65]) band(24.25, right, y, y + 0.18, 1.36, precast);
-  for (const x of [24.25, right - 0.15]) band(x, x + 0.15, 4.68, 12.66, 1.33, precast);
+  for (const y of [sill, head - 0.18]) band(left, right, y, y + 0.18, 1.36, precast, plane);
+  for (const x of [left, right - 0.15]) band(x, x + 0.15, sill + 0.17, head - 0.17, 1.33, precast, plane);
 
   // Charlotte Street. Return the stone surround past the corner,
   // leaving the taller glass stair legible from the Hall steps.
@@ -182,7 +207,7 @@ export function artsCentre(mass, { ring }, surfaces) {
   // Return the stair glazing around the exposed east corner.
   // Keep the metal shelves above the narrow Charlotte walk.
   const turn = face(mass, ring[4], ring[5]);
-  festivalCorner(mass, north, bank, doors, stair, turn);
+  festivalCorner(mass, north, bank, doors, stair, turn, studio);
   screen(glass, stair, 0, stair.length, 0.48, 14.89, 3, 7);
   screen(glass, turn, 0, turn.length, 0.48, 14.89, 4, 7);
   for (let i = 1; i <= 7; i++) {
@@ -222,12 +247,16 @@ export function artsCentre(mass, { ring }, surfaces) {
     stone(formwork, cheek, 0, cheek.length, 0.45, 14.72, 0.14, 1, 5);
   }
 
-  // Follow the clipped south wall and the stair projection on Charlotte.
-  // The tall rehearsal roof clears the lower gallery at the entrance slot.
-  attic(mass, decks, [point(0.12, -0.14), point(20.75, -0.14),
-    point(20.75, -17.48), point(0.96, -17.48)], 16.47);
+  // Stop the high bands behind the stone and let the lower roof
+  // bridge the recessed entrance, leaving the blade exposed on both sides.
+  attic(mass, decks, [point(0.12, -0.14), point(13.38, -0.14),
+    point(13.38, inset - 0.09), point(20.75, inset - 0.09), point(20.75, -17.48), point(0.96, -17.48)], 16.47);
   attic(mass, decks, bank.rect(20.75, 23.27, -4.36, -17.48), 15.38);
-  attic(mass, decks, [point(23.27, -0.16), point(w - 0.12, -0.16),
-    point(w - 0.12, -15.62), point(41.06, -15.62), point(41.06, -19.04),
-    point(34.72, -19.04), point(34.72, -17.38), point(23.27, -17.38)], 17.26);
+  // Cap the stair separately. The high studio setback exposes the
+  // limestone shoulder along Charlotte instead of covering the turn.
+  attic(mass, decks, [point(23.27, -0.16), point(w - 1.26, -0.16),
+    point(w - 1.26, -14.38), point(34.72, -14.38), point(34.72, -17.38),
+    point(23.27, -17.38)], 16.43);
+  attic(mass, decks, [ring[3], ring[4], ring[5], point(34.72, -14.38),
+    point(w - 1.26, -14.38), point(w - 1.26, -15.38)], 15.51, 14.85);
 }

@@ -454,6 +454,7 @@ function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings,
   landings.push({ length: 3.98, width: 4.28, at: table });
   brambleton.plates.push([...table(0.82, 0), 0]);
   const corners = [];
+  const rampEnd = 91.42;
   let corner;
   for (const side of [-1, 1]) {
     const edge = (t, offset) => [x + (u - x) * (t - z) / (v - z) + side * (bank.width / 2 + offset), t];
@@ -489,9 +490,9 @@ function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings,
       const back = side < 0 ? 3.48 : 1.19;
       grass.shape([edge(a, 0.52), edge(b, 0.52), edge(b - 0.64, back), edge(a + 0.64, back)]);
     }
-    // On the west the return must fit beside the Hall crossing.
-    // Bring both radii down to a flush sill across the zebra.
-    const r = side < 0 ? 2.55 : 5.45, start = 120.54;
+    // Keep the west return beside the Hall crossing and ease the east
+    // past the overhang, clear of the first slabs along Charlotte.
+    const r = side < 0 ? 2.55 : 5.45, start = side < 0 ? 120.54 : 120.28;
     const arc = Array.from({ length: 13 }, (_, i) => {
       const angle = i * Math.PI / 24;
       return d => edge(start + r - (r - d) * Math.sin(angle), r - (r - d) * Math.cos(angle));
@@ -507,7 +508,7 @@ function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings,
     corners.push(outline);
     // Mirror the slab axes so the granite sill faces the road on
     // both banks. The west slabs share the table's flared joint.
-    const joinAt = z => side < 0 ? table(z - start, 2.14)[0] : 91.42;
+    const joinAt = z => side < 0 ? table(z - start, 2.14)[0] : rampEnd;
     const near = 121.34, far = 124.54;
     walks.shape([[joinAt(near), near], [bankEdge(near), near],
       [bankEdge(far), far], [joinAt(far), far]]);
@@ -536,10 +537,15 @@ function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings,
   // single run across the road, independent of the centre node.
   crossingBed.shape([...corners[0], ...corners[1].reverse()]);
   bars.stripes([[79.62, 122.94], [87.14, 122.94]], 3.18, 0.58, 0.53);
-  // Carry the Charlotte walk around the theatre and along the glazed
-  // entry. Leave a broad paved forecourt on the axis of the canopy.
-  // The mapped line hugs the stair tower. Widen the concrete out to
-  // the Charlotte gutter for a clear route along the whole frontage.
+  // The crossing apron ends short of the skewed Charlotte walk.
+  // Taper from the full ramp to the first joint beside the glass.
+  const flags = edgeFrame([92.6, 121.88], [114.92, 121.36]);
+  const run = 92.6 - rampEnd;
+  landings.push({ length: run, width: 3.2, at(t, d) {
+    const [a, b] = flags.point(0, 0.97 * d / 1.6);
+    const f = t / run;
+    return [rampEnd + (a - rampEnd) * f, (122.94 - d) * (1 - f) + b * f];
+  } });
   walks.shape([[89.9, 121.63], [92.3, 120.86], [113.5, 120.86], [115.9, 121.55],
     [115.9, 123.04], [89.9, 123.04]]);
   // Pick up the skew of the shopfront and the through walk on Bank.
