@@ -4,6 +4,7 @@ import { nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { WALK } from './frame.js';
 import { STREET } from './landmarks/Podium.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
+import { galleryShrubs, planterFinish, ribbed } from './materials.js';
 import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 
 // Count camera height so an aerial view can reuse vertices even on props
@@ -42,6 +43,7 @@ const plazaRanges = {
 export function streetChunks(street, shadows, benches, mass) {
   const arena = building(SCOPE_ARENA);
   const hall = building(CHRYSLER_HALL);
+  let galleryPlanting;
   // The street and quay share post castings. Keep each run in its original
   // batches so intersecting panels and posts retain their draw order.
   let castings;
@@ -85,7 +87,14 @@ export function streetChunks(street, shadows, benches, mass) {
       },
     },
     arena && {
-      id: 'arena', ...plazaRanges,
+      id: 'arena', cullRanges: true,
+      // Resolve the materials after the arena loads. Split the planter
+      // walls, shrubs and borders at gaps between the gallery beds.
+      rangeSize(mesh) {
+        galleryPlanting ??= new Set([ribbed(), galleryShrubs(), planterFinish()]);
+        if (!galleryPlanting.has(mesh.material)) return plazaRanges.rangeSize(mesh);
+        return nearbyTriangleRanges(mesh.geometry.attributes.position.array, 6);
+      },
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
       load: () => import('./landmarks/ScopeArena.js'),
       build: ({ buildScopeArena }) => buildScopeArena(arena.ring, shadows),
