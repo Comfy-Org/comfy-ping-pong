@@ -1,5 +1,5 @@
 import { FRONTAGE } from '../materials.js';
-import { workshopBlock } from './BoulevardTrim.js';
+import { workshopBlock, workshopFoot } from './BoulevardTrim.js';
 import { edgeFrame } from './Frontage.js';
 import { boulevardDisplays, chapelGable, chapelOpenings, roundedEntry, workshopEntry, workshopYard } from './SouthShops.js';
 import { courtGutter, courtOutlet, rowRoof } from './SouthRows.js';
@@ -67,6 +67,21 @@ function workshopRoof(mass, { length, rect, band }, y) {
     }
     band(x - 0.156, x + 0.156, y + 1.08, y + 1.18, -3.4, slate, -17.6);
   }
+}
+
+// The short boulevard end has three shop bays below four casements.
+// Return the brick courses into the two display recesses, stopping at
+// the bronze frames. The central opening has glazed splays instead.
+function cornerDisplays(mass, glass, bricks, layout, tone) {
+  const depth = 0.43;
+  const shop = boulevardDisplays(mass, glass, bricks, layout, workshopFoot, tone, depth);
+  const { point, x, pitch } = layout;
+  for (const mid of [x - pitch, x + pitch]) {
+    const l = mid - pitch / 2 + 0.26, r = mid + pitch / 2 - 0.26;
+    brickFace(bricks, point(l), point(l, -depth), 2.85, tone, 0.54, { offset: -l - depth, rise: 0.54 });
+    brickFace(bricks, point(r, -depth), point(r), 2.85, tone, 0.54, { offset: -r, rise: 0.54 });
+  }
+  return shop;
 }
 
 // The Moseley walk ends just short of the brick line. Carry its two
@@ -165,6 +180,8 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   // Recess the openings in the shell. The roof and continuous
   // crown still follow the original mapped frontage.
   let entry;
+  const cornerShop = id === 407401841;
+  if (cornerShop) entry = cornerDisplays(mass, glass, bricks, shopEntry(b), tone);
   if (id === 407401734) entry = roundedEntry(mass, glass, bricks, shopEntry(b), top, tone);
   if (id === 407401767) entry = workshopEntry(mass, glass, bricks, shopEntry(b), top, tone);
   if (id === 407402634) entry = boulevardDisplays(mass, glass, bricks, shopEntry(b), top, tone);
@@ -174,14 +191,19 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   if (id === 407246519) entry = chapelOpenings(mass, bricks, glass, ring, top, tone);
   const cuts = entry?.cuts ?? (entry ? { [entry.edge]: entry.returns } : null);
   const walls = cuts ? ring.flatMap((p, i) => cuts[i] ? [p, ...cuts[i]] : [p]) : ring;
-  const factory = id === 407402639;
-  if (factory) workshopBlock(mass, bricks, glass, ring, top, tone);
+  const factory = id === 407402639 || cornerShop;
+  if (factory) workshopBlock(mass, bricks, glass, ring, top, tone, cornerShop ? { edge: entry.edge, walls } : null);
   else mass.block(walls, { top, tone, roof: row ? slate : roofs[1] });
+  // The corner shop closes up above the awning. Its coping follows
+  // the original street line while the plinth turns into the doorway.
+  const crown = cornerShop ? ring : walls;
   walls.forEach((a, i) => {
     const end = walls[(i + 1) % walls.length];
     if (!factory) brickFace(bricks, a, end, top, tone);
     mass.panel(a, end, 0, 0.38, bronze, 0.034, stone);
-    mass.panel(a, end, top - (row ? 0.19 : 0.34), top, cornice, 0.034, row ? bronze : lintel);
+    if (i < crown.length) {
+      mass.panel(crown[i], crown[(i + 1) % crown.length], top - (row ? 0.19 : 0.34), top, cornice, 0.034, row ? bronze : lintel);
+    }
   });
   const outline = row ? rowPlan(ring) : ring;
   southFronts(mass, glass, outline, id, top, row, entry);
