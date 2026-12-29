@@ -930,75 +930,111 @@ function bankEntrance(mass, glass, f, centre, stone) {
   return outline;
 }
 
-// Cream paired sashes, with the head flashing tucked into the
-// brick. Repeat the casing on the recessed top storey.
+// Paired double-hung windows on Bank. The upper sash sits just
+// outside the lower one, with the meeting rail halfway up the light.
 function bankWindow(glass, f, x, y, seed, attic = false) {
-  const { band, panel } = f;
+  const { band, panel, point } = f;
   const half = attic ? 1.12 : 1.22, a = x - half, b = x + half;
-  const head = attic ? eaves - 0.88 : y + 2.4;
-  panes(glass, f, a, b, y, head, 2, seed);
-  for (const t of [a, x, b]) band(t - 0.046, t + 0.046, y, head, 0.174, lintel, 0.054);
-  panel(a, b, head - 0.79, head - 0.68, lintel, 0.19);
+  const head = attic ? eaves - 0.88 : y + 2.4, mid = (y + head) / 2;
+  panel(a, b, y, head, recess, 0.04);
+  for (const [j, l] of [a, x].entries()) {
+    const left = point(l + 0.065), right = point(l + half - 0.065);
+    const tint = (seed + j) % 6 ? officeGlass[1] : sky;
+    glass.panel(left, right, y + 0.06, mid - 0.04, windows[2], 0.072, windows[1]);
+    glass.panel(left, right, mid + 0.04, head - 0.06, windows[1], 0.113, tint);
+    band(l + 0.04, l + half - 0.04, mid - 0.04, mid + 0.04, 0.16, lintel, 0.055);
+  }
+  for (const t of [a, x, b]) band(t - 0.046, t + 0.046, y, head, 0.174, lintel, 0.018);
+  band(a, b, head - 0.056, head, 0.16, lintel);
   band(a - 0.08, b + 0.08, head, head + 0.087, 0.177, attic ? lintel : bronze);
-  band(a - 0.12, b + 0.12, y - 0.13, y, 0.232, lintel);
+  band(a - 0.12, b + 0.12, y - 0.13, y - 0.085, 0.183, cornice);
+  band(a - 0.12, b + 0.12, y - 0.085, y, 0.232, lintel);
 }
 
-// The square louvres sit on the returns, visible looking back
-// along Bank. Keep the blades behind the projecting frame.
-function cheekVent({ band, panel }, y) {
-  band(0.33, 1.51, y, y + 0.97, 0.075, cornice);
-  panel(0.389, 1.451, y + 0.059, y + 0.911, recess, 0.089);
+// The square louvres return down the sides of the pale balcony
+// piers. Keep the pitched blades just behind the folded surround.
+function cheekVent(mass, { band, rect }, y) {
+  band(0.33, 1.51, y, y + 0.97, 0.03, recess);
+  for (const x of [0.33, 1.45]) band(x, x + 0.06, y, y + 0.97, 0.111, cornice);
+  for (const h of [y, y + 0.91]) band(0.39, 1.45, h, h + 0.06, 0.111, cornice);
   for (let i = 0; i < 8; i++) {
-    const h = y + 0.103 + i * 0.105;
-    panel(0.39, 1.45, h, h + 0.057, roofs[1], 0.103, slate);
+    const h = y + 0.075 + i * 0.105;
+    mass.loft(rect(0.39, 1.45, 0.098, 0.079), rect(0.39, 1.45, 0.049, 0.03),
+      h, h + 0.072, roofs[1], { soffit: true });
+  }
+}
+
+// Divide each run at the posts. A continuous lower rail carries the
+// pickets clear of the deck, including on the open terrace returns.
+function bankRail({ band, length }, y, run) {
+  const bays = Math.ceil(length / 1.6), span = length / bays;
+  const bars = Math.ceil(span / 0.16);
+  // The terrace front carries both corner posts and caps the returns.
+  const side = run === 'return', cap = run === 'front' ? 0.052 : 0;
+  band(-cap, length + cap - (side ? 0.052 : 0), y + 1.29, y + 1.36, 0.052, lintel, -0.052);
+  band(0, length - (side ? 0.036 : 0), y + 0.38, y + 0.435, 0.032, silver, -0.032);
+  for (let i = 0; i <= bays; i++) {
+    if (side && i === bays) break;
+    const t = i * span;
+    band(t - 0.061, t + 0.061, y + 0.28, y + 0.322, 0.061, silver, -0.061);
+    band(t - 0.036, t + 0.036, y + 0.322, y + 1.29, 0.036, lintel, -0.036);
+    if (i === bays) break;
+    for (let j = 1; j < bars; j++) {
+      const u = t + j * span / bars;
+      band(u - 0.017, u + 0.017, y + 0.435, y + 1.29, 0.017, lintel, -0.017);
+    }
   }
 }
 
 function bankGallery(mass, glass, f, attic, x, width, canopy) {
   const { band, point } = f;
-  gallery(f, glass, x, width, 1, attic);
-  // Return the top balcony into the setback. A separate stepped
-  // roof covers the outer stacks, leaving the others open.
-  const l = x - width / 2, r = x + width / 2;
-  // Fill the setback beneath the open terrace. The lower tiers
-  // have a solid apron, inset doors and a downlight in the soffit.
-  if (attic !== f) band(l - 0.29, r + 0.29, shoulder, shoulder + 0.28, 0, lintel, -1.06);
+  const l = x - width / 2, r = x + width / 2, pier = 0.38;
+  const rise = (shoulder - base) / 3, setback = attic === f ? 0 : 1;
   for (let row = 0; row < 4; row++) {
-    const y = base + row * (shoulder - base) / 3;
-    const wall = row === 3 ? attic : f;
-    wall.panel(l + 0.32, r - 0.32, y + 0.28, y + 3.46, precast, 0.042);
+    const y = base + row * rise, top = row === 3, open = top && !canopy;
+    const wall = top ? attic : f;
+    const edge = top ? 2.13 : 1.79, back = top ? -setback : 0;
+    const inset = open ? 0 : pier - 0.015, rail = open ? 1.975 : 1.635;
+    // A single slab spans the setback. Step the fascia back below
+    // the lip, keeping its bottom edge level with the soffit.
+    const margin = top ? pier : 0.29;
+    band(l - margin, r + margin, y, y + 0.28, edge, lintel, back);
+    if (top) band(l - 0.49, r + 0.49, y - 0.21, y, 2.23, cornice, back);
+    else {
+      band(l + pier, r - pier, y - 0.24, y, 1.774, precast, 0.03);
+      band(l + pier, r - pier, y - 0.245, y - 0.18, 1.794, cornice, 1.68);
+    }
+    bankRail(face(mass, point(l + inset, rail), point(r - inset, rail)), y, open ? 'front' : 'inset');
+    if (open) {
+      for (const t of [l, r]) bankRail(face(mass, point(t, back), point(t, rail)), y, 'return');
+    }
+    wall.panel(l + pier, r - pier, y + 0.28, y + 3.46, precast, 0.042);
+    panes(glass, wall, l + 0.69, r - 0.69, y + 0.29, y + 3.1, 3, row);
     for (const t of [l + 0.69, r - 0.69]) wall.band(t - 0.055, t + 0.055, y + 0.28, y + 3.19, 0.16, lintel);
     wall.band(l + 0.63, r - 0.63, y + 3.1, y + 3.19, 0.16, lintel);
-    if (row === 3) continue;
-    band(l + 0.32, r - 0.32, y - 0.24, y, 1.774, precast, 0.03);
-    band(l + 0.32, r - 0.32, y - 0.245, y - 0.18, 1.794, cornice, 1.68);
-    const ceiling = row === 2 ? shoulder - 0.21 : y + (shoulder - base) / 3 - 0.245;
+    if (open) continue;
+    const ceiling = top ? eaves - 0.69 : y + rise - (row === 2 ? 0.21 : 0.245);
     band(x - 0.13, x + 0.13, ceiling - 0.045, ceiling, 1.04, bronze, 0.78);
     band(x - 0.09, x + 0.09, ceiling - 0.052, ceiling - 0.045, 1, lintel, 0.82);
   }
+  // Recess the joints around three faces of each pier. Continue the
+  // outer stacks up to the separate stepped roof over the top gallery.
   for (const t of [l, r]) {
     const side = t === l ? -1 : 1;
-    const a = point(t + side * 0.32), b = point(t + side * 0.32, 1.85);
+    const a = point(t + side * pier), b = point(t + side * pier, 1.85);
     const cheek = side < 0 ? face(mass, a, b) : face(mass, b, a);
+    band(t - pier + 0.024, t + pier - 0.024, base, shoulder, 1.82, cornice);
     for (let row = 0; row < 3; row++) {
-      const y = base + row * (shoulder - base) / 3;
-      cheekVent(cheek, y + 0.86);
-      for (const h of [y + 0.28, y + 2.96]) {
-        cheek.panel(0, 1.85, h, h + 0.033, cornice, 0.016);
-        f.panel(t - 0.32, t + 0.32, h, h + 0.033, cornice, 1.865);
+      const y = base + row * rise;
+      cheekVent(mass, cheek, y + 0.86);
+      for (const [low, high] of [[0, 0.28], [0.28, 2.96], [2.96, rise]]) {
+        band(t - pier, t + pier, y + low + 0.012, y + high - 0.012, 1.85, precast);
       }
     }
-    if (canopy) band(t - 0.3, t + 0.3, shoulder + 0.28, eaves + 0.5, 1.89, precast, -1.06);
-    else {
-      const rail = face(mass, point(t, attic === f ? 0 : -1), point(t, 2.02));
-      rail.band(0, rail.length, shoulder + 1.29, shoulder + 1.36, 0.04, lintel, -0.04);
-      for (let a = 0.13; a < rail.length; a += 0.19) {
-        rail.band(a - 0.022, a + 0.022, shoulder + 0.28, shoulder + 1.29, 0.02, silver, -0.02);
-      }
-    }
+    if (canopy) band(t - pier, t + pier, shoulder + 0.28, eaves - 0.69, 1.89, precast, -1.06);
   }
   if (canopy) {
-    band(l - 0.32, r + 0.32, eaves - 0.69, eaves + 0.37, 1.96, precast, -2.42);
+    band(l - pier, r + pier, eaves - 0.69, eaves + 0.37, 1.96, precast, -2.42);
     band(l - 0.52, r + 0.52, eaves + 0.37, eaves + 0.59, 2.19, cornice, -2.47);
     band(l - 0.72, r + 0.72, eaves + 0.59, eaves + 0.83, 2.43, lintel, -2.56);
   }
