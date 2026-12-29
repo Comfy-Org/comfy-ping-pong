@@ -819,12 +819,14 @@ export class Ground {
       const stairRanges = new Map([
         [surface.landingBrick(), 2], [surface.landingStone(), 2], [surface.stairStone(), 10],
       ]);
-      // Split the handrails and coping where the next run jumps to
+      // Split the rails, piers, walls and trim where a run jumps to
       // another flight or parapet, keeping nearby fittings together.
-      const rail = surface.bronze(), coping = surface.coping();
+      const groupedSurfaces = new Set([
+        surface.bronze(), surface.coping(), surface.concrete(), surface.ribbed(), surface.granite(),
+      ]);
       this.chunks.addStatic('plaza-podium', this.podium.group, {
         cullRanges: true,
-        rangeSize: ({ material, geometry }) => material === rail || material === coping
+        rangeSize: ({ material, geometry }) => groupedSurfaces.has(material)
           ? nearbyTriangleRanges(geometry.attributes.position.array, 20)
           : stairRanges.get(material) ?? 128,
       });
