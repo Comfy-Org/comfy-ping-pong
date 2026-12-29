@@ -108,6 +108,17 @@ export function charlottePoint(mass, rim, kerbs, borders) {
   for (let i = 1; i < pans.length; i++) gutter(mass, pans[i], pans[i - 1]);
 }
 
+// End the granite and dished pan at the two sides of the iron
+// casting. Keep the original walk and brick header continuous.
+function inletRun(mass, run, a, b, fromEnd) {
+  const { point, length } = edgeFrame(a(0), b(0));
+  const cut = fromEnd == null ? (length - 1.74) / 2 : length - fromEnd;
+  const frame = face(mass, point(cut), point(cut + 1.74));
+  run(a, d => frame.point(0, -d));
+  run(d => frame.point(frame.length, -d), b);
+  pairedInlet(mass, frame);
+}
+
 // The shop walk rounds the Charlotte fork. Carry the joints into
 // the gutter, tapering the pan clear of the painted shoulder. Seat
 // a double inlet in the flat stretch just before the street widens.
@@ -123,13 +134,7 @@ export function charlotteShopCurb(mass, stations, shoulder) {
       run(a, b, i === 1);
       continue;
     }
-    const { point, length } = edgeFrame(a(0), b(0));
-    const cut = (length - 1.74) / 2;
-    const frame = face(mass, point(cut), point(cut + 1.74));
-    const start = d => frame.point(0, -d), end = d => frame.point(frame.length, -d);
-    run(a, start);
-    run(end, b);
-    pairedInlet(mass, frame);
+    inletRun(mass, run, a, b);
   }
 }
 
@@ -373,19 +378,19 @@ function pavilionWalk({ walks, brick, landings, borders }, kerbs, asphalt, mass)
   const edge = [[17.4, 120.08], [41, 120.25], [65.9, 120.46], [68.4, 120.73], [71, 120.73]];
   kerbs.ribbon(edge, 0.68, false);
   const stations = edge.map(([x, z]) => d => [x, z - 0.15 + d]);
-  sidewalkCurb(mass, stations, 0.3, false, false);
   borders.push({ stations, width: 0.3 });
-  // Carry the jointed pan along the pavilion, including the bevel
-  // down to the Bank crossing. Pair the grates under each iron throat.
-  for (let i = 1; i < stations.length; i++) gutter(mass, stations[i - 1], stations[i]);
-  gutter(mass, stations.at(-1), d => [72.37, 120.57 + d]);
-  for (const i of [0, 1]) {
-    const b = stations[i + 1](0);
-    const { length, point } = edgeFrame(stations[i](0), b);
-    const a = point(length - 3);
-    scupper(mass, a, b);
-    inletGrates(mass, face(mass, a, b));
+  // Keep both pavilion inlets one stone short of the bend. The
+  // covers sit flush with the crown all the way to the brick header.
+  const stone = (a, b) => {
+    charlotteCurb(mass, [a, b]);
+    gutter(mass, a, b, true);
+  };
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i];
+    if (i <= 2) inletRun(mass, stone, a, b, 3);
+    else stone(a, b);
   }
+  gutter(mass, stations.at(-1), d => [72.37, 120.57 + d], true);
   // Fit two files of flags between the brick course and the lawn.
   // Follow the kerb through the shallow bend into the Bank crossing.
   const run = [[16.05, 120.08], ...edge];

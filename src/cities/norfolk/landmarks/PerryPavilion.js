@@ -11,8 +11,8 @@ const EAVES = 4.35, RISE = 3.38, PEAK = 6.32, BAY = 7;
 // The blue cloth hangs outside the post shoes and the truss ends.
 // Cut the pale binding from the same folds so its edge never floats.
 const TRACK = 0.21, RAIL = EAVES - 0.26, DROP = 1.68, HEM = 0.052;
-function valance(canvas, count, at) {
-  canvas(count, 5, (u, v) => at(u, v, 0), FRONTAGE.officeGlass[1]);
+function valance(canvas, count, at, tone = FRONTAGE.officeGlass[1]) {
+  canvas(count, 5, (u, v) => at(u, v, 0), tone);
   canvas(count, 1, (u, v) => at(u, 1, v * HEM), FRONTAGE.lintel);
 }
 
@@ -41,10 +41,15 @@ function post(frame, fittings, x, z, side) {
 
 // The eaves cantilever past the end frames. The two scalloped returns
 // hang above the entrance, keeping the full width of the lawn open.
-function gable(frame, canvas, x, dir) {
-  const edge = (t, side) => [x + dir * (3.05 - 1.42 * t),
-    EAVES + (RISE + 0.62) * (1 - t),
-    CENTRE + side * (HALF + 0.92) * t];
+function gable(frame, fittings, canvas, x, dir) {
+  // Four straight lengths ease down from the peak. Interpolate
+  // between the joints so the fly and the tubes share the same rake.
+  const height = t => EAVES + (RISE + 0.62) * (1 - t) - 0.88 * t * (1 - t);
+  const edge = (t, side) => {
+    const a = Math.floor(t * 4) / 4;
+    return [x + dir * (3.05 - 1.42 * t), height(a) + (height(a + 0.25) - height(a)) * 4 * (t - a),
+      CENTRE + side * (HALF + 0.92) * t];
+  };
   // Projecting triangular end frame, with a ridge beam back to
   // the truss and short outriggers along the slope.
   const beam = (a, b, r) => {
@@ -55,8 +60,27 @@ function gable(frame, canvas, x, dir) {
     const mid = v.lerp(w, 0.5);
     frame.add(g, mid.x, mid.y, mid.z);
   };
+  // The two white rake sleeves meet under a low, folded peak cap.
+  // Its collar straddles the end of the projecting ridge tube.
+  const [tip, peak] = edge(0, 1);
+  frame.box(0.31, 0.09, 0.35, tip, peak - 0.18, CENTRE);
+  frame.pier(tip, CENTRE, 0, [
+    [peak - 0.09, 0.44, 0.58], [peak + 0.062, 0.44, 0.58],
+    [peak + 0.195, 0.31, 0.37], [peak + 0.214, 0.26, 0.31],
+  ]);
   for (const side of [-1, 1]) {
-    // Let the cloth sag between supports but meet the straight rake beam.
+    // Wrap the front tube with a deep canvas pocket. Its lower
+    // welt runs back under the fly between the four support ribs.
+    const fold = (u, out, drop) => {
+      const [a, b, c] = edge(u, side);
+      return [a + dir * out, b - drop, c];
+    };
+    const profile = [[-0.13, -0.028], [0.066, -0.053], [0.105, -0.01],
+      [0.105, 0.124], [0.068, 0.158], [-0.11, 0.158]];
+    for (let i = 1; i < profile.length; i++) {
+      canvas(4, 1, (u, v) => [...fold(u, ...profile[v ? i : i - 1]), i === 4 ? 0.69 : 1]);
+    }
+    // Let the cloth sag between supports but meet the rake beam.
     canvas(24, 8, (u, v) => {
       const [px, py, pz] = edge(u, side);
       const sag = Math.sin(v * Math.PI) * Math.sin(4 * Math.PI * u) ** 2;
@@ -74,19 +98,34 @@ function gable(frame, canvas, x, dir) {
     const inset = HALF + TRACK - opening;
     frame.box(TRACK, RAIL - header, inset - 0.06, x + dir * (TRACK / 2 + 0.04), header,
       CENTRE + side * (opening + (inset - 0.06) / 2));
-    valance(canvas, 32, (u, v, hem) => {
-      const fold = Math.sin(8 * Math.PI * u);
-      return [x + dir * (TRACK + v * 0.075 * fold), header - (header - EAVES + DROP - HEM) * v - hem,
-        CENTRE + side * (opening + inset * u), 0.86 + 0.12 * fold + 0.15 * v];
+    // Pale folded returns below the white gable. Bind the opening
+    // vertically on the same seam as the bottom hem.
+    const curtain = (u, v, hem) => {
+      const pleat = Math.sin(8 * Math.PI * u);
+      return [x + dir * (TRACK + v * 0.075 * pleat), header - (header - EAVES + DROP - HEM) * v - hem,
+        CENTRE + side * (opening + inset * u), 0.76 + 0.15 * pleat + 0.21 * v];
+    };
+    valance(canvas, 32, curtain, FRONTAGE.sky);
+    canvas(1, 1, (u, v) => {
+      const [a, b, c] = curtain(0, v, HEM * v);
+      return [a + dir * 0.012 * u, b, c - side * HEM * u];
     });
     beam([x, header, CENTRE], [x, header, CENTRE + side * HALF], 0.09);
     beam([x, header, CENTRE + side * opening], [x, EAVES + RISE * (1 - opening / HALF),
       CENTRE + side * opening], 0.074);
-    beam(edge(0, side), edge(1, side), 0.106);
-    // Let the heavier end outrigger carry the corner above the cloth.
-    for (let i = side < 0 ? 0 : 1; i < 4; i++) {
+    for (let i = 0; i < 4; i++) {
       const t = i / 4;
-      beam([x, EAVES + RISE * (1 - t) - 0.16, CENTRE + side * HALF * t], edge(t, side), 0.072);
+      beam(fold(t, -0.012, 0.05), fold(t + 0.25, -0.012, 0.05), 0.09);
+      if (!i && side > 0) continue; // One shared ridge tube.
+      const root = [x, EAVES + RISE * (1 - t) - 0.16, CENTRE + side * HALF * t];
+      beam(root, fold(t, -0.06, 0.093), 0.072);
+      if (i) {
+        // Clamp each outrigger to the underside of the pocket.
+        beam(fold(t - 0.009, -0.06, 0.12), fold(t + 0.009, -0.06, 0.12), 0.092);
+        frame.box(0.075, 0.232, 0.095, ...fold(t, 0.104, 0.169));
+        fittings.add(new THREE.CylinderGeometry(0.023, 0.023, 0.022, 6).rotateZ(Math.PI / 2),
+          ...fold(t, 0.146, 0.05));
+      }
     }
     beam([x, EAVES - 0.19, CENTRE + side * HALF], edge(1, side), 0.086);
   }
@@ -181,8 +220,8 @@ export function buildPavilion(shadows) {
         z + side * (TRACK + 0.06 * v * pleat), 0.67 + 0.26 * v + 0.1 * pleat];
     });
   }
-  gable(frame, canvas, WEST, -1);
-  gable(frame, canvas, EAST, 1);
+  gable(frame, fittings, canvas, WEST, -1);
+  gable(frame, fittings, canvas, EAST, 1);
   frame.box(EAST - WEST + 0.38, 0.22, 0.27, (EAST + WEST) / 2, EAVES + RISE - 0.14, CENTRE);
   shadows.pad((EAST + WEST) / 2, STREET, CENTRE, EAST - WEST - 2, HALF * 2 - 2, 0, 4, 0.19);
   for (const x of [WEST, EAST]) shadows.pad(x, STREET, CENTRE, 2.2, HALF * 2, 0, 2.4, 0.18);
