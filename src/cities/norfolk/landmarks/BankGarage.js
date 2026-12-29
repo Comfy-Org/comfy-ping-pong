@@ -78,14 +78,42 @@ function upperDeck(mass, ring, top, rise) {
   garageDeck(mass, top);
 }
 
+// Recess the lower aisle behind the screen. The central column carries
+// a transverse beam with a shielded strip either side of the bearing.
+function lowerAisle(mass, { band, panel, rect }, l, r) {
+  const mid = (l + r) / 2;
+  for (const a of [l, mid]) {
+    const span = mid - l, x = a + span / 2;
+    // Reveal the pour joints and let the wall fall into shadow
+    // towards the beam. These faces share the existing massing batch.
+    for (const u of [a, x]) {
+      panel(u + 0.017, u + span / 2 - 0.017, 1.29, 3.92, FRONTAGE.windows[3], -4.66, tires);
+    }
+    band(x - 1.14, x + 1.14, 3.41, 3.51, -2.57, slate, -3.09);
+    mass.loft(rect(x - 1.02, x + 1.02, -2.64, -3.02), rect(x - 1.09, x + 1.09, -2.59, -3.07),
+      3.345, 3.41, lintel, { soffit: true });
+  }
+  // Chamfered protective foot and two narrow bands around the pier.
+  const foot = d => rect(mid - d, mid + d, -2.82 + d, -2.82 - d);
+  band(mid - 0.34, mid + 0.34, 0, 1.08, -2.48, roofs[1], -3.16);
+  mass.loft(foot(0.34), foot(0.258), 1.08, 1.21, cornice, { cap: true });
+  for (const y of [1.39, 1.55]) band(mid - 0.255, mid + 0.255, y, y + 0.073, -2.545, silver, -3.095);
+}
+
 // Four removable steel screens sit behind the sill of each bay.
 // Hold the diamond braces forward of the pickets, between two rails.
-function bayScreens(mass, { band, rect }, left, right) {
+function bayScreens(mass, { band, rect, panel }, left, right) {
   const pitch = (right - left - 0.26) / 4;
   for (let j = 0; j <= 4; j++) {
     const x = left + 0.13 + j * pitch;
     band(x - 0.059, x + 0.059, 0.94, 3.62, -0.395, slate, -0.644);
-    band(x - 0.066, x + 0.066, 0.94, 1.18, -0.371, silver, -0.668);
+    const shoe = d => rect(x - d, x + d, -0.52 + d, -0.52 - d);
+    mass.loft(shoe(0.176), shoe(0.133), 0.94, 1.014, silver, { cap: true });
+    band(x - 0.075, x + 0.075, 1.014, 1.18, -0.371, silver, -0.668);
+    for (const y of [2.54, 3.48]) {
+      band(x - 0.093, x + 0.093, y - 0.044, y + 0.134, -0.367, roofs[1], -0.46);
+      panel(x - 0.029, x + 0.029, y + 0.016, y + 0.074, silver, -0.357);
+    }
     if (j === 4) break;
     const mid = x + pitch / 2;
     // Divide the low plinth on the steel frame axes. Keep the
@@ -94,6 +122,13 @@ function bayScreens(mass, { band, rect }, left, right) {
     const base = slab(0.018);
     mass.loft(base, base, 0.213, 0.738, precast, { soffit: true });
     mass.loft(base, slab(0.045), 0.738, 0.81, lintel, { cap: true });
+    // Fold the louvre blades back into the dark head, with each
+    // change of panel supported on the same axes as the screen.
+    for (let k = 0; k < 4; k++) {
+      const y = 3.67 + k * 0.132;
+      const blade = d => rect(x + 0.012, x + pitch - 0.012, d, d - 0.063);
+      mass.loft(blade(-0.061), blade(-0.178), y, y + 0.083, roofs[1], { cap: true, soffit: true });
+    }
     for (let i = 1; i < 6; i++) {
       const u = x + i * pitch / 6;
       band(u - 0.025, u + 0.025, 1.071, 3.56, -0.553, silver, -0.624);
@@ -112,10 +147,6 @@ function bayScreens(mass, { band, rect }, left, right) {
 // lights sit behind the outer guard so the openings keep their depth.
 function deckBay(mass, { band, rect, panel }, left, right, top, rise) {
   const mid = (left + right) / 2;
-  for (let j = 0; j < 4; j++) {
-    const y = 3.68 + j * 0.132;
-    band(left, right, y, y + 0.048, -0.112, roofs[1], -0.215);
-  }
   for (let k = 0; k <= 7; k++) {
     const y = top - (7 - k) * rise;
     if (k) {
@@ -154,6 +185,7 @@ function deckBay(mass, { band, rect, panel }, left, right, top, rise) {
       const pad = bracket(0.45);
       mass.loft(pad, pad, soffit - 0.066, soffit, tires);
     }
+    if (!k) continue; // The taller ground aisle has its own beam and paired lights.
     band(left, right, soffit - 0.263, soffit, -1.43, slate, -1.82);
     band(mid - 1.39, mid + 1.39, soffit - 0.345, soffit - 0.263, -1.463, recess, -1.787);
     band(mid - 1.29, mid + 1.29, soffit - 0.378, soffit - 0.345, -1.487, lintel, -1.749);
@@ -166,6 +198,10 @@ function bays(mass, f, count, top, rise) {
   const { length: w, band, panel } = f;
   const pitch = w / count;
   band(0, w, 0, top - 0.39, -4.7, tires, -5);
+  // The inner wall and light beam continue behind the outer piers.
+  band(0, w, 0, 1.21, -4.49, slate, -4.72);
+  band(0, w, 1.21, 1.29, -4.45, roofs[1], -4.72);
+  band(0, w, 3.51, 3.83, -2.45, recess, -3.28);
   // A low crash wall and recessed mesh close the ground-level
   // openings without bringing the frame forward onto the lawn.
   band(0, w, 0, 0.82, -0.22, cornice, -0.85);
@@ -196,6 +232,7 @@ function bays(mass, f, count, top, rise) {
     if (i < count) {
       const right = Math.min(w - 0.51, (i + 1) * pitch);
       deckBay(mass, f, x + 0.51, right - 0.51, top, rise);
+      lowerAisle(mass, f, x, right);
       bayScreens(mass, f, x + 0.51, right - 0.51);
       const mid = (x + right) / 2;
       band(mid - 0.24, mid + 0.24, 0, top - 0.4, -2.56, slate, -3.08);
