@@ -1456,12 +1456,20 @@ function hipRoof(mass, hip, ridge, eave, peak, tone, seam = slate) {
   }
 }
 
+// The gate and the two Market gutters meet on the same skew chord.
+const driveHalf = 5.99;
+export function marketGate(ring) {
+  const turn = edgeFrame(ring[8], ring[9]).point(4.75);
+  const { point, length } = edgeFrame(ring[5], turn);
+  return { turn, north: point(length / 2 - driveHalf), south: point(length / 2 + driveHalf) };
+}
+
 // Keep the open drive under a deep arched lintel. The two lanes and
 // centre pier line up with the flare in the approach from Freemason.
 function driveEntry(mass, bricks, f, width, top, setback, { depth = setback, formwork } = {}) {
   const tunnel = depth > setback;
   const { band, panel, point } = f;
-  const x = width / 2, half = 5.99;
+  const x = width / 2, half = driveHalf;
   const left = x - half, right = x + half;
   band(left, right, 0, 0.031, 0, roofs[1], -depth);
   band(left, right, 0, 4.91, -depth + 0.15, FRONTAGE.tires, -depth);
@@ -1523,39 +1531,33 @@ function driveEntry(mass, bricks, f, width, top, setback, { depth = setback, for
   band(0, width, crown, 5.21, 0.08, precast, -setback);
   arch(mass, f, x, half, 3.8, crown - 3.8, 0.54, -1.23);
   band(0, width, 5.16, 5.57, 0.61, lintel, -0.18);
-  // The flat parapet turns onto the plaza. A stepped brick surround
-  // frames the shorter window above the broad stone spandrel.
+  if (!tunnel) {
+    marketTower(mass, bricks, formwork, f, top, setback);
+    return;
+  }
   const h = top + 1.22;
   const span = Math.min(x - 2.26, 4.25);
-  if (tunnel) {
-    // Carry the arch up as two deep brick piers. The glass block
-    // sits behind the stone jambs instead of on top of a solid wall.
-    band(0, width, 5.21, h, -1.23, recess, -setback);
-    for (const [a, b] of [[0, x - span - 0.49], [x + span + 0.49, width]]) {
-      const pier = f.rect(a, b, 0.02, -1.25);
-      mass.block(pier, { base: 5.21, top: h, tone: masonry[0], edges: false });
-      for (const j of [3, 0, 1]) brickFace(bricks, pier[j], pier[(j + 1) % 4], h, masonry[0], 5.57);
-      const t = a ? a - 0.49 : b;
-      band(t, t + 0.49, 5.53, h - 0.84, 0.16, lintel, -1.28);
-    }
-    band(x - span, x + span, 5.21, 9.24, -0.12, precast, -1.24);
-    brickFace(formwork, point(x - span, -0.1), point(x + span, -0.1), 9.21, lintel, 5.58, { scale: 3.2 });
-    band(x - span, x + span, 9.18, 9.42, 0.19, cornice, -1.24);
-    glassBlocks(f, x, span, 9.42, h - 1.32, -0.58);
-    band(x - span, x + span, h - 1.32, h, 0.12, precast, -1.24);
-    // Return the coping on the deck side of the parapet.
-    band(0, width, h - 0.23, h, -0.53, lintel, -setback);
-    band(0, width, h, h + 0.08, 0.11, roofs[1], -setback);
-    for (const d of [0.18, -setback + 0.34]) {
-      band(0, width, h, h + 0.31, d, lintel, d - 0.38);
-      band(0, width, h + 0.31, h + 0.39, d + 0.04, silver, d - 0.42);
-    }
-  } else {
-    band(0, width, 5.21, h, 0, masonry[0], -setback);
-    brickFace(bricks, point(0), point(width), h, masonry[0], 5.57);
-    band(x - span - 0.49, x + span + 0.49, 5.57, h - 0.87, 0.28, lintel);
-    band(x - span, x + span, 5.91, 9.03, 0.33, precast);
-    glassBlocks(f, x, span, 9.42, h - 1.32, 0.36);
+  // Carry the arch up as two deep brick piers. The glass block
+  // sits behind the stone jambs instead of on top of a solid wall.
+  band(0, width, 5.21, h, -1.23, recess, -setback);
+  for (const [a, b] of [[0, x - span - 0.49], [x + span + 0.49, width]]) {
+    const pier = f.rect(a, b, 0.02, -1.25);
+    mass.block(pier, { base: 5.21, top: h, tone: masonry[0], edges: false });
+    for (const j of [3, 0, 1]) brickFace(bricks, pier[j], pier[(j + 1) % 4], h, masonry[0], 5.57);
+    const t = a ? a - 0.49 : b;
+    band(t, t + 0.49, 5.53, h - 0.84, 0.16, lintel, -1.28);
+  }
+  band(x - span, x + span, 5.21, 9.24, -0.12, precast, -1.24);
+  brickFace(formwork, point(x - span, -0.1), point(x + span, -0.1), 9.21, lintel, 5.58, { scale: 3.2 });
+  band(x - span, x + span, 9.18, 9.42, 0.19, cornice, -1.24);
+  glassBlocks(f, x, span, 9.42, h - 1.32, -0.58);
+  band(x - span, x + span, h - 1.32, h, 0.12, precast, -1.24);
+  // Return the coping on the deck side of the parapet.
+  band(0, width, h - 0.23, h, -0.53, lintel, -setback);
+  band(0, width, h, h + 0.08, 0.11, roofs[1], -setback);
+  for (const d of [0.18, -setback + 0.34]) {
+    band(0, width, h, h + 0.31, d, lintel, d - 0.38);
+    band(0, width, h + 0.31, h + 0.39, d + 0.04, silver, d - 0.42);
   }
   for (const s of [-1, 1]) {
     const outer = x + s * (x - 0.61);
@@ -1567,6 +1569,65 @@ function driveEntry(mass, bricks, f, width, top, setback, { depth = setback, for
   }
   band(0, width, h - 0.85, h - 0.23, 0.42, precast, -0.41);
   band(-0.08, width + 0.08, h - 0.23, h, 0.62, lintel, -0.53);
+}
+
+// Market's brick headhouse rises out of two lower stone shoulders.
+// Return the brick down the sides of the gable and wrap the stone
+// frame back to the recessed glass-block wall.
+function marketTower(mass, bricks, formwork, f, top, depth) {
+  const { length: w, point, rect, band } = f;
+  const x = w / 2, half = 6.1, span = 3.04;
+  const shoulder = top + 0.72, eave = top + 2.44;
+  const a = x - span, b = x + span;
+  band(a, b, 5.21, eave, -1.05, recess, -depth);
+  band(a, b, 5.21, 10.34, -0.17, precast, -1.05);
+  brickFace(formwork, point(a, -0.17), point(b, -0.17), 10.34, lintel, 5.57, { scale: 3.2 });
+  band(a, b, 10.31, 10.53, 0.19, cornice, -1.05);
+  // The tall light has a clear central field surrounded by two
+  // courses of frosted blocks. Keep the grid behind the stone reveals.
+  const sill = 10.53, head = eave - 1.32;
+  const dx = (b - a) / 8, dy = (head - sill) / 13;
+  f.panel(a, b, sill, head, patina, -0.63);
+  for (let i = 0; i < 8; i++) {
+    for (let j = 0; j < 13; j++) {
+      const l = a + i * dx, y = sill + j * dy;
+      const clear = i >= 2 && i < 6 && j >= 2 && j < 11;
+      f.panel(l + 0.024, l + dx - 0.024, y + 0.024, y + dy - 0.024,
+        clear ? windows[1] : sky, -0.58, clear ? sky : silver);
+    }
+  }
+  band(a, b, head, eave, 0.12, precast, -1.05);
+  for (const sign of [-1, 1]) {
+    const left = sign < 0 ? 0 : x + half, right = sign < 0 ? x - half : w;
+    band(left, right, 5.21, shoulder, 0.07, precast, -depth);
+    brickFace(formwork, point(left, 0.07), point(right, 0.07), shoulder - 0.76, precast, 5.57, { scale: 4 });
+    band(left, right, shoulder - 0.76, shoulder, 0.29, lintel, -depth);
+    const l = sign < 0 ? right : b, r = sign < 0 ? a : left;
+    const pier = rect(l, r, 0.16, -depth);
+    mass.block(pier, { base: 5.21, top: eave, tone: masonry[0], edges: false });
+    for (const i of [3, 0, 1]) {
+      brickFace(bricks, pier[i], pier[(i + 1) % 4], eave, masonry[0], 5.57, { offset: 0 });
+    }
+    const jamb = x + sign * (span + 0.19);
+    band(jamb - 0.19, jamb + 0.19, 5.57, eave - 0.72, 0.24, lintel, -0.85);
+    band(l, r, 10.33, 10.45, 0.26, cornice);
+  }
+  // The pediment is a recessed stone face in front of a metal roof.
+  // Carry both pitches back to the deck, leaving a short ridge cap.
+  const gable = (r, front, back) => rect(x - r, x + r, front, back);
+  const peak = eave + 3.28;
+  band(x - 0.34, x + 0.34, peak + 0.18, peak + 0.27, 0.31, slate, -depth - 0.2);
+  band(x - half, x + half, eave - 0.76, eave, 0.44, precast, -depth);
+  band(x - half - 0.27, x + half + 0.27, eave, eave + 0.28, 0.71, lintel, -depth);
+  mass.loft(gable(half, 0.27, -depth), gable(0.06, 0.27, -depth), eave + 0.28, peak,
+    precast, { cap: true });
+  for (const sign of [-1, 1]) {
+    const slope = (r, front, back) => rect(x + sign * r - 0.32, x + sign * r + 0.32, front, back);
+    mass.loft(slope(half, 0.31, -depth - 0.2), slope(0, 0.31, -depth - 0.2),
+      eave + 0.28, peak + 0.18, patina, { cap: true, soffit: true });
+    mass.loft(slope(half, 0.77, 0.3), slope(0, 0.77, 0.3),
+      eave + 0.28, peak + 0.18, lintel, { cap: true, soffit: true });
+  }
 }
 
 // From the terrace the short west wall is seen almost square on.
@@ -1753,17 +1814,19 @@ export function rampCuts(mass, top, low, runs) {
 export function northGarage(mass, bricks, panes, { ring, top }, formwork) {
   const side = (a, b) => face(mass, ring[a], ring[b]);
   const west = side(21, 23), north = side(23, 0), bank = side(1, 3);
-  const long = side(4, 5), end = side(8, 9);
-  const turn = end.point(4.75);
+  const long = side(4, 5);
+  const { turn } = marketGate(ring);
   const east = face(mass, ring[5], turn);
-  // Carry the recess through to the eastern ramp. Keep the mapped
-  // outline for the upper slab and the entire pedestrian boundary.
+  const market = face(mass, turn, ring[9]);
+  // Carry the recess through to the eastern ramp. The pedestrian
+  // boundary stays on the original survey line.
   const depth = 6.3, westDepth = 13.2, entryDepth = 13.4;
   const corner = west.length - 6.4, bays = corner - 12.7;
   // Step around the gallery, lift hall and drive independently. Return
   // to the north setback just before the first rooftop ramp cut.
   const core = [long.point(0, -depth), long.point(long.length - depth, -depth),
-    east.point(east.length, -depth), turn, ...ring.slice(9, 21),
+    east.point(east.length, -depth), market.point(0, -1.24),
+    market.point(market.length, -1.24), ...ring.slice(9, 21),
     west.point(0, -westDepth), west.point(bays, -westDepth), west.point(bays, -depth),
     north.point(depth, -entryDepth), north.point(14.7, -entryDepth), north.point(14.7, -depth),
     north.point(north.length, -depth)];
@@ -1771,7 +1834,10 @@ export function northGarage(mass, bricks, panes, { ring, top }, formwork) {
     face(mass, [23, 326.42], [78, 326.42]), face(mass, [98, 326.42], [176, 326.42]),
   ]);
   mass.block(core, { holes: cuts.core, top: top - 0.38, tone: recess, edges: false });
-  mass.block(ring, { holes: cuts.slab, base: top - 0.38, top, tone: cornice, roof: roofs[3], soffit: true });
+  // Stop the slab behind the tower. Its front edge would otherwise
+  // cut across the recessed glass just below the pediment.
+  const perimeter = [...ring.slice(0, 5), east.point(0, -1.05), east.point(east.length, -1.05), turn, ...ring.slice(9)];
+  mass.block(perimeter, { holes: cuts.slab, base: top - 0.38, top, tone: cornice, roof: roofs[3], soffit: true });
   // Formed concrete fields between the cross aisles. Align the
   // transverse joints with the same breaks as the painted rows.
   const breaks = [15, 72, 127, 182, 236];
@@ -1815,9 +1881,8 @@ export function northGarage(mass, bricks, panes, { ring, top }, formwork) {
     brickFace(bricks, wall.point(0, 0.1), wall.point(wall.length, 0.1), top + 2.46, masonry[1], top + 1.36);
   }
   deckRun(mass, long, 0, long.length, top, depth, 83, formwork);
-  driveEntry(mass, bricks, east, east.length, top, depth);
-  pediment(mass, east, east.length / 2, east.length / 2, top + 1.7, 0.59, -depth, 0.39);
-  marketGallery(mass, panes, face(mass, turn, ring[9]), top);
+  driveEntry(mass, bricks, east, east.length, top, depth, { formwork });
+  marketGallery(mass, panes, market, top, formwork);
   // Keep the exposed edges of the roof legible behind the lower shops.
   for (const i of [9, 11, 13]) {
     const wall = side(i, i + 1);
@@ -1850,31 +1915,47 @@ export function greenPaving({ brick, walks, landings }) {
 // Along Market the parking decks are screened by a stone arcade.
 // Keep the display windows behind the pilasters and the copper skirts
 // overhead, leaving the full width of the brick walk at grade.
-function marketGallery(mass, panes, f, top) {
-  const { band, panel, length: w } = f;
+function marketGallery(mass, panes, f, top, formwork) {
+  const { band, point, length: w } = f;
   const count = shopAprons.length, pitch = (w - 1.12) / count;
+  const rail = 6.18, head = 7.89;
+  // Set the shop backing on the original line. Above the copper
+  // roofs the open screen looks through to the recessed deck core.
+  band(0, w, 0, 4.33, 0, recess, -1.24);
   for (let i = 0; i <= count; i++) {
     const x = pitch * i;
-    band(x, x + 1.12, 0, top + 0.72, 0.29, lintel);
+    band(x, x + 1.12, 0, top + 0.72, 0.29, lintel, -1.24);
     band(x, x + 1.12, 0, 0.67, 0.34, cornice);
     band(x - 0.14, x + 1.26, top - 1.04, top - 0.46, 0.52, precast);
     if (i === count) break;
     const l = x + 1.12, r = x + pitch;
     marketShop(mass, panes, f, l, r, i);
-    band(l, r, 4.33, top, 0.12, precast);
-    for (const y of [5.26, 9.42, 13.58, 17.74]) {
-      band(l, r, y, y + 0.29, 0.26, lintel);
-      if (y > 17) continue;
-      panel(l + 0.46, r - 0.46, y + 0.58, y + 3.83, cornice, 0.14);
-      for (let j = 0; j < 5; j++) {
-        const a = l + 0.53 + j * (r - l - 1.06) / 5;
-        const b = a + (r - l - 1.06) / 5 - 0.07;
-        band(a, b, y + 0.65, y + 3.76, 0.22, precast);
-        panel(a + 0.27, b - 0.27, y + 2.79, y + 3.18, recess, 0.24);
+    band(l, r, 4.33, rail, 0.09, precast, -1.24);
+    band(l, r, rail - 0.24, rail, 0.34, lintel, -0.64);
+    const step = (r - l) / 16;
+    for (let j = 0; j < 16; j++) {
+      const t = l + (j + 0.5) * step;
+      band(t - 0.078, t + 0.078, rail, head, 0.06, lintel, -0.22);
+    }
+    band(l, r, (rail + head) / 2 - 0.08, (rail + head) / 2 + 0.08, 0.08, lintel, -0.23);
+    band(l, r, head, head + 0.27, 0.29, lintel, -1.24);
+    // Two vertical files of green insets break up the broad courses
+    // of dressed stone. Leave the horizontal joints in shadow.
+    const rise = (top - 0.83 - head - 0.27) / 6;
+    for (let j = 0; j < 6; j++) {
+      const base = head + 0.27 + j * rise;
+      band(l, r, base, base + rise - 0.036, -0.22, precast, -1.24);
+      brickFace(formwork, point(l, -0.22), point(r, -0.22), base + rise - 0.036,
+        lintel, base, { scale: 4, offset: i * pitch, rise: base });
+      for (const t of [l + 1.94, r - 1.94]) {
+        const y = base + rise / 2;
+        f.panel(t - 0.21, t + 0.21, y - 0.21, y + 0.21, cornice, -0.18);
+        f.panel(t - 0.16, t + 0.16, y - 0.16, y + 0.16, patina, -0.16);
       }
     }
   }
-  band(0, w, top - 0.48, top + 0.64, 0.41, precast, -0.45);
+  band(0, w, top - 0.83, top - 0.48, 0.24, cornice, -1.24);
+  band(0, w, top - 0.48, top + 0.64, 0.41, precast, -1.24);
   band(0, w, top + 0.64, top + 0.84, 0.62, lintel, -0.58);
 }
 

@@ -2,6 +2,7 @@ import { IcosahedronGeometry } from 'three';
 import { FRONTAGE } from './materials.js';
 import { sidewalkCurb } from './PlazaApproach.js';
 import { edgeFrame } from './landmarks/Frontage.js';
+import { marketGate } from './landmarks/MacArthur.js';
 import { shopAprons } from './landmarks/MarketShops.js';
 import { marketDetails } from './props/MarketCourt.js';
 import { eastGutter } from './props/EastCorners.js';
@@ -153,23 +154,39 @@ function arrow(white, from, to) {
     [2.12, 0.59], [2.35, 0.13], [0, 0.13]].map(([t, d]) => point(t, d)));
 }
 
-export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, garden) {
+export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphalt, mass, garden) {
   const { brick, walks, grass, borders, landings, trees, white, yellow } = avenues;
   const road = id => roads.find(r => r.id === id);
   const rim = (line, side = 1) => courtRim(line, side, kerbs, mass, borders);
   // Fan out from the two recessed lanes. Keep the crossover and the
   // lane behind the garage connected to the north side of the fan.
   const junction = road(20612263).pts.at(-1);
+  // Run square out of the opening before turning onto the diagonal.
+  // The far controls lie on the tangents of the two straight gutters.
+  const gate = marketGate(buildings.find(b => b.id === 407402259).ring);
+  const throat = edgeFrame(gate.north, gate.south);
+  const flare = (start, control, end, next) => {
+    const a = throat.point(start, 0), b = throat.point(start, control);
+    const c = edgeFrame(end, next).point(-control);
+    return Array.from({ length: 11 }, (_, i) => {
+      const t = i / 10, s = 1 - t;
+      return a.map((v, j) => s ** 3 * v + 3 * s * t * (s * b[j] + t * c[j]) + t ** 3 * end[j]);
+    });
+  };
   const outer = [
-    ...bend([243.29, 333.18], [251.5, 337.5], [254.86, 340.64]),
+    ...flare(throat.length, 4.4, [254.86, 340.64], [261.36, 345.05]),
     [261.36, 345.05], [267.84, 349.66], [273.91, 354.72],
     ...bend([290.92, 371.26], [295.48, 375.74], [291.19, 382.79]),
   ];
-  const inner = [...bend([243.22, 321.07], [257.88, 319.72], [269.02, 326.45]),
+  const inner = [...flare(0, 8.6, [269.02, 326.45], [276.54, 331.65]),
     [276.54, 331.65], [284.4, 339.08], [295.51, 349.91], [301.05, 354.76]];
+  // Fan the concrete threshold between the two curbs, with a
+  // transverse cut where the gate lanes open into the turning court.
+  walks.shape([...inner.slice(0, 3), ...outer.slice(0, 5).reverse()]);
   kerbs.ribbon(inner, 0.68, false);
   // The service lanes at the north side of the ramp and the two
   // parking gates interrupt the otherwise continuous high curb.
+  rim(inner.slice(0, 2), -1);
   rim(inner.slice(6, 11), -1);
   rim([...inner.slice(12, 14), [294.66, 349.16]], -1);
 
@@ -228,7 +245,7 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
   gutter([...turn, ...approach], 1, true);
   gutter(tail, 1, false);
   rim(tail);
-  brick.shape([[243.14, 333.15], ...street, ...tail, [260, 428.55],
+  brick.shape([...street, ...tail, [260, 428.55],
     [257.9, 404], [251.84, 392.4], [247.32, 375.47], [243.33, 370.61]]);
   // Fan a stone apron across the shop doors, with four openings
   // onto the long promenade. Return the inner border along the
