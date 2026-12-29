@@ -3,7 +3,8 @@ import { sideDoorStation } from '../landmarks/ChurchPanels.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { shopCount } from '../landmarks/MarinerShops.js';
 import { postalBays } from '../landmarks/PostalHall.js';
-import { gutterPans } from './ChurchVerges.js';
+import { inletApron } from './BoulevardFrontage.js';
+import { forkPans, gutterPans } from './ChurchVerges.js';
 import { eastGutter } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
 
@@ -124,9 +125,53 @@ export function postalWalk(mass, avenues, lobby, wall, pave, shadows, drains) {
   return [[...point(34.8, 11.78), turn], [...point(34.65, 20.19), turn]];
 }
 
+// Turn Lincoln's curb past the terrace and drop it beside the skew
+// Church crossing. The gutter pans share the return's radial joints.
+function terraceWalk(mass, avenues, lincoln, corner, apron, ramp) {
+  const { lincolnTurn, opposite, curbStart, shadows, drains } = lincoln;
+  const bank = [curbStart, [459.62, -236.85], [460.12, -238.42], [460.93, -239.72],
+    [462.3, -240.8], [464.1, -241.48], [466.1, -241.78], [corner[0], -242.12],
+    [477, -242.2], [503.98, -242.55]];
+  // Cut the continuous flat path back to the gutter at the street mouth.
+  avenues.crossingBed.shape([opposite, ...bank, [503.98, -243.18], [opposite[0], -242.42]]);
+  banks(mass, avenues.borders, bank, 0, [-1]);
+  const { stations } = avenues.borders.at(-1);
+  for (let i = 1; i < bank.length; i++) {
+    const first = drains.length;
+    eastGutter(avenues, mass, shadows, drains, bank[i - 1], bank[i], -1, 0);
+    const inlets = drains.slice(first);
+    forkPans(mass, stations[i - 1], stations[i], -1, inlets);
+    for (const [x, z, turn] of inlets) inletApron(mass, [x, z, turn + Math.PI]);
+  }
+
+  // The mapped walk clips the projecting end wall. Narrow to
+  // single flags there, then widen to two files along the fence and
+  // fit the inside edge to both ends of the forecourt paving.
+  const { at, length, half } = lincolnTurn;
+  const rim = edgeFrame(stations.at(-2)(0.31), stations.at(-1)(0.31));
+  const sections = [
+    [at(length, -half), at(length, half)],
+    [[corner[0], corner[1] - 0.1], stations.at(-3)(0.31)],
+    [[477, -239.54], stations.at(-2)(0.31)],
+    [apron, rim.point(apron[0] - bank.at(-2)[0])],
+    [ramp, stations.at(-1)(0.31)],
+  ];
+  for (let i = 1; i < sections.length; i++) {
+    const start = edgeFrame(...sections[i - 1]), end = edgeFrame(...sections[i]);
+    const width = (start.length + end.length) / 2;
+    const span = edgeFrame(sections[i - 1][0], sections[i][0]).length;
+    avenues.landings.push({ length: span, width, files: i <= 2 ? 1 : 2, at(t, d) {
+      const f = 0.5 + d / width;
+      const [x, z] = start.point(f * start.length), [u, v] = end.point(f * end.length);
+      return [x + (u - x) * t / span, z + (v - z) * t / span];
+    } });
+  }
+}
+
 // The entry faces the short side of the corner tower. Carry a full
 // width of flags from its centre doors to the angled public walk.
-export function apartmentWalk(mass, { brick, grass, borders, landings }, ring, pave, walk) {
+export function apartmentWalk(mass, avenues, ring, pave, walk, lincoln) {
+  const { brick, grass, borders, landings } = avenues;
   // The Bute-end doors meet the inside of the Church walk through a
   // gap in the low hedge. Keep the flags flush beneath the canopy.
   const church = edgeFrame(ring[10], ring[0]);
@@ -144,6 +189,7 @@ export function apartmentWalk(mass, { brick, grass, borders, landings }, ring, p
   const street = edgeFrame(...walk.slice(-2));
   const width = 10.36, span = street.length - 2.52;
   const lip = d => street.point(street.length / 2 - d * span / width, -1.2);
+  terraceWalk(mass, avenues, lincoln, ring[7], lip(width / 2), lip(-width / 2));
   const reach = edgeFrame(point(x, foot), lip(0)).length;
   landings.push({ length: reach, width, files: 5, at(t, d) {
     const [a, b] = point(x - d, foot), [c, e] = lip(d);

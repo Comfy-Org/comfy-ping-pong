@@ -253,8 +253,9 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   pave(returnWalk);
   const tulipStart = [461, -208.5], tulipEnd = [459.32, -201.55];
   pave([[449.03, -172.3], [452.84, -181.65], [456.53, -191.04], tulipEnd]);
-  pave([tulipStart, [461.72, -218.87], [461.51, -236.3], [464.2, -239.05], [470, -239.41]]);
-  curb(1055331188, [[445.14, -178.07], ...bend.slice(1, 5), [455.77, -235.25]], [1]);
+  pave([tulipStart, [461.72, -218.87], [461.51, -236.3], [464.2, -239.05], [469, -240.32]]);
+  const lincolnTurn = downtown.at(-1);
+  const [opposite] = curb(1055331188, [[445.14, -178.07], ...bend.slice(1, 5), [455.77, -235.25]], [1]);
   const [tulipAfter] = curb(1055331188, [bend[0], bend[1], bend[2], [453.63, -201.8]], [-1]);
   const [tulipBefore] = curb(1055331188, [[455.36, -210.25], bend[4], [455.77, -235.25]], [-1]);
   drive(1055331188, bend.slice(0, 6));
@@ -289,7 +290,8 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   pave([[554.1, -173.52], entry], 3.2);
   brick.ribbon([lobby.point(0, 3), lobby.point(lobby.length, 3)], 6, false);
   const plates = postalWalk(mass, avenues, lobby, edgeFrame(postal[16], postal[17]), pave, shadows, drains);
-  apartmentWalk(mass, avenues, plan.buildings.find(b => b.id === 1390753087).ring, pave, path(400696231));
+  apartmentWalk(mass, avenues, plan.buildings.find(b => b.id === 1390753087).ring, pave, path(400696231),
+    { lincolnTurn, opposite: opposite.end, curbStart: tulipBefore.end, shadows, drains });
   drive(407555118, road(407555118).slice(0, 4));
   const bank = [[517.22, -231.5], [490.52, -124.25]];
   churchFront(avenues, mass, shrubs, shadows, bank, roads.get(20604983).width, drains);
