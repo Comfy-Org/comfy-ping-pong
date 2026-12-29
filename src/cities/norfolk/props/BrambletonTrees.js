@@ -53,6 +53,15 @@ function lowerFans(limb, cluster, shade, shoot) {
       shoot(limb, angle, end, [end[0] + 0.37, end[1] + 0.02, 0.49]);
       shoot(limb, angle, end, [end[0] + 0.14, end[1] - 0.08, 0.68]);
       shade(angle, bend[0], bend[2], end[0], end[2]);
+
+      // A pendant fork turns back under the outer spray. Alternate
+      // its reach so the tips break the outline at different heights.
+      const joint = [reach + 0.45, y + 0.31, 0.11];
+      const tip = [reach + (i ? 0.49 : 0.73), y + (i ? 0.1 : 0.23), -0.17];
+      limb(4, [[...bend, 0.015], [...joint, 0.012], [...tip, 0.007]], angle);
+      shoot(limb, angle, joint, [reach + 0.87, y + 0.25, 0.04]);
+      shoot(limb, angle, tip, [tip[0] + 0.31, tip[1] + 0.07, -0.48]);
+      shoot(limb, angle, tip, [tip[0] - 0.25, tip[1] - 0.01, -0.55]);
     }
   }
 }

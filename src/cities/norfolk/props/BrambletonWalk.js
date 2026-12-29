@@ -1106,10 +1106,14 @@ function wellBorder() {
 // The full-size grille has eight cast panels. A pair of curved ribs
 // opens out from each shoe, with the two bevels sunk into the slot bed.
 // The straight spine carries the guard load out to the binding hoop.
-function grateRib(side) {
-  // Radius, offset from the shoe axis in radians, half width.
-  const rows = [[0.297, 0.06, 0.024], [0.35, 0.116, 0.018],
-    [0.405, 0.145, 0.015], [0.455, 0.215, 0.016], [0.49, 0.325, 0.022]];
+function grateRib(side, leaf = false) {
+  // Radius, angular offset and half width. Between shoes, two
+  // lighter ribs spring from the collar and meet again at the hoop.
+  const rows = leaf
+    ? [[0.297, 0.024, 0.012], [0.345, 0.106, 0.013], [0.39, 0.123, 0.011],
+      [0.438, 0.077, 0.012], [0.49, 0.014, 0.011]]
+    : [[0.297, 0.06, 0.024], [0.35, 0.116, 0.018],
+      [0.405, 0.145, 0.015], [0.455, 0.215, 0.016], [0.49, 0.325, 0.022]];
   const rib = new THREE.PlaneGeometry(1, 1, 3, rows.length - 1);
   const p = rib.attributes.position;
   for (const [i, [r, offset, half]] of rows.entries()) {
@@ -1229,12 +1233,14 @@ function guard(radius, upright = true) {
       for (const brace of braces) parts.push([brace.clone().rotateY(i * Math.PI / 4), windows[2]]);
     }
   } else {
-    const ribs = [-1, 0, 1].map(grateRib);
+    const ribs = [-1, 0, 1].map(side => grateRib(side));
+    const leaves = [-1, 1].map(side => grateRib(side, true));
     for (let i = 0; i < 8; i++) {
       const angle = i * Math.PI / 4;
       for (const [j, rib] of ribs.entries()) {
         parts.push([rib.clone().rotateY(angle), j === 1 ? windows[1] : windows[3]]);
       }
+      for (const leaf of leaves) parts.push([leaf.clone().rotateY(angle + Math.PI / 8), windows[2]]);
       fastener(angle, 0.5, 0.031);
     }
     collar([[0.518, 0.009], [0.512, 0.03], [0.488, 0.03], [0.482, 0.009]], slate, facets);
@@ -1542,6 +1548,11 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
   // the binding hoop. Feather both edges of the hoop onto the ribs.
   const hoop = [[feet(0.453, 0), 0], [feet(0.482, 0), 0.51],
     [feet(0.518, 0), 0.51], [feet(0.541, 0), 0]];
+  // Shade the recessed bed between the two leaves. Let the bevels
+  // rise through the falloff so the iron keeps its highlight.
+  const recess = (w, d) => [[0, -d], [w, -0.04], [w, 0.01], [0, d], [-w, 0.01], [-w, -0.04]];
+  const leafShade = [[recess(0.024, 0.077), 0.22], [recess(0.045, 0.09), 0.56],
+    [recess(0.074, 0.101), 0]];
   // The twin braces start wider than the bolt pad. Let the shade
   // spread sideways across the two short spokes but stop at the rim.
   const shortShoe = [[sill(0.031, 0.04, 0.015), 0.64], [sill(0.053, 0.048, 0.021), 0.31],
@@ -1565,6 +1576,10 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
         for (let i = 0; i < 8; i++) {
           const a = turn + i * Math.PI / 4;
           shadows.patch(x + r * Math.sin(a), STREET, z + r * Math.cos(a), a, compact ? shortShoe : shoe, 0.028);
+          if (!compact) {
+            const mid = a + Math.PI / 8;
+            shadows.patch(x + 0.39 * Math.sin(mid), STREET, z + 0.39 * Math.cos(mid), mid, leafShade, 0.011);
+          }
         }
       }
       shadows.patch(x, STREET, z, turn, shade, 0.03);
