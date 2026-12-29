@@ -181,8 +181,11 @@ export function streetChunks(street, shadows, benches, mass) {
         // Split between foyer pendants and cap dense runs of chandelier prisms.
         [foyerLight(), 4, 1024],
         // Split at the jump from the entrance roof to the main deck, then
-        // take four rows of 72 quads at a time. The stage can use larger runs.
-        [roofDeck(), 72, 576], [concreteDeep(), 72, 1024],
+        // take four rows of 72 quads at a time.
+        [roofDeck(), 72, 576],
+        // Split the podium and stage house at shorter gaps so the loading
+        // dock and gallery soffits can leave the draw independently.
+        [concreteDeep(), 28, 576],
         // Separate the roof hatches and vent banks from the ground-level trim.
         [coping(), 20],
       ]),
