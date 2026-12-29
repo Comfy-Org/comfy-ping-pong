@@ -1,3 +1,4 @@
+import { festivalEntry, galleryReveal } from './FestivalEntrance.js';
 import { festivalCorner } from './CharlotteDetails.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face } from './StreetFront.js';
@@ -182,8 +183,11 @@ export function artsCentre(mass, { ring }, surfaces) {
   // A continuous high stone frame projects past the two-storey cut.
   // The freestanding blade splits the glass into a narrow side light
   // and a broad recessed opening. Both pass over the entrance doors.
-  const lobby = face(mass, point(13.38, -1.88), point(20.86, -1.88));
-  screen(glass, lobby, 0, lobby.length, 3.43, 13.09, 6, 3, 0.24);
+  for (const [left, right, lights] of [[13.76, 14.76, 1], [16.58, 20.86, 3]]) {
+    const lobby = face(mass, point(left, -1.88), point(right, -1.88));
+    screen(glass, lobby, 0, lobby.length, 4.52, 13.09, lights, 3, 0.24);
+    galleryReveal(mass, formwork, bank, left, right, lights);
+  }
   stone(formwork, bank, 13.38, 13.76, 3.43, 14.72, 1.34, 1, 3, -1.88);
   stone(formwork, bank, 14.76, 16.58, 4.52, 13.09, 1.64, 1, 3, -1.88);
   stone(formwork, bank, 13.76, 20.86, 13.09, 14.72, 1.34, 2, 1, -1.88);
@@ -193,7 +197,7 @@ export function artsCentre(mass, { ring }, surfaces) {
   const doors = face(mass, point(13.38, -1.39), point(20.86, -1.39));
   screen(glass, doors, 0, doors.length, 0.04, 3.34, 6, 1);
   doors.band(0, doors.length, 2.53, 2.68, 0.2, silver);
-  for (const x of [3.6, 3.88]) doors.band(x - 0.034, x + 0.034, 0.88, 1.69, 0.27, silver, 0.05);
+  festivalEntry(mass, formwork, bank, doors);
   for (const x of [13.38, 20.56]) band(x, x + 0.3, 0, 3.32, 0.06, precast, -1.56);
   band(13.38, 20.86, 0, 0.035, 0.04, slate, -1.56);
   band(13.38, 20.86, 3.19, 3.43, 0.77, bronze, -1.77);

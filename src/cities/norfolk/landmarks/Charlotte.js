@@ -1,3 +1,4 @@
+import { festivalBeds } from './FestivalEntrance.js';
 import { artsCentre } from './ArtsCentre.js';
 import { fireStation, stationGround, stationId } from './FireStation.js';
 import { academyGround, gutter, inletGrates } from './NorfolkAcademy.js';
@@ -436,11 +437,11 @@ function festivalDrive(roads, { brick, walks, downtown, borders, landings }, mas
 
 // Brick borders around the mapped concrete walks, below the crossings.
 // Keep the three broad stairs and the drive at the east end in stone.
-export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows) {
+export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows, shrubs) {
   const { brick, walks, grass } = avenues;
   stationGround(avenues, kerbs, asphalt, mass, shadows);
   serviceCourts(avenues, kerbs, asphalt, mass);
-  const corner = bankJunction(roads, avenues, kerbs, asphalt, mass);
+  const corner = bankJunction(roads, avenues, kerbs, asphalt, mass, shrubs, shadows);
   academyGround(avenues, kerbs, asphalt, mass, corner, scupper);
   festivalDrive(roads, avenues, mass, kerbs, asphalt);
   // The stair aprons are cut to the actual flight widths in Podium.
@@ -541,7 +542,7 @@ function crossingGutter(mass, arc, edge, side) {
 // The east end of the terrace looks down Bank between the festival
 // lawn and the arts centre. Curve the gutters into the two corners,
 // leaving the entire crossing flush between the tangents.
-function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings, brambleton }, kerbs, asphalt, mass) {
+function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings, brambleton }, kerbs, asphalt, mass, shrubs, shadows) {
   const bank = roads.find(r => r.id === 20587031);
   const [[x, z], [u, v]] = bank.pts.slice(1, 3);
   // The brick table from the Hall meets the west corner of Bank.
@@ -553,6 +554,7 @@ function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings,
   };
   landings.push({ length: 3.98, width: 4.28, at: table });
   brambleton.plates.push([...table(0.82, 0), 0]);
+  const walkX = z => 90 - 0.28 * (z - 124.7) / 39.1;
   const corners = [];
   let corner;
   for (const side of [-1, 1]) {
@@ -584,10 +586,18 @@ function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings,
     brick.shape(strip(120.4, 166, 0, side < 0 ? 10.65 : 5.4));
     // Break the verge for the fan in front of the festival entrance.
     // Splay both ends away from the paving, leaving no raised edge.
-    const beds = side < 0 ? [[129.3, 140.7], [147.3, 162]] : [[129.3, 141.9], [151.35, 162]];
-    for (const [a, b] of beds) {
-      const back = side < 0 ? 3.48 : 1.19;
-      grass.shape([edge(a, 0.52), edge(b, 0.52), edge(b - 0.64, back), edge(a + 0.64, back)]);
+    if (side < 0) {
+      for (const [a, b] of [[129.3, 140.7], [147.3, 162]]) {
+        grass.shape([edge(a, 0.52), edge(b, 0.52), edge(b - 0.64, 3.48), edge(a + 0.64, 3.48)]);
+      }
+    } else {
+      festivalBeds(shrubs, shadows, grass, edge, walkX);
+      // Follow both sweeps with a dished gutter. Carry the lowered
+      // granite through the opening on the six door divisions.
+      const sill = Array.from({ length: 7 }, (_, i) => d => edge(mid - half + i * half / 3, d - 0.36));
+      const pans = [...returns[0], ...sill.slice(1, -1), ...returns[1].slice().reverse()];
+      for (let i = 1; i < pans.length; i++) gutter(mass, pans[i], pans[i - 1], true);
+      flushReturn(mass, sill.map(p => p(0)), sill.map(p => p(0.32)));
     }
     // On the west the return must fit beside the Hall crossing.
     // Bring both radii down to a flush sill across the zebra.
@@ -644,15 +654,19 @@ function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings,
     [115.9, 123.04], [89.9, 123.04]]);
   // Pick up the skew of the shopfront and the through walk on Bank.
   // The two short wings of the entrance fan sit outside the scored path.
-  const walkX = z => 90 - 0.28 * (z - 124.7) / 39.1;
+  // Meet the toe of the sloping flag, 0.146 m beyond the facade.
+  const [base, finish] = building(407402134).ring;
+  const wall = edgeFrame(base, finish);
+  const [toeX, toeZ] = wall.point(0, 0.146);
+  const skew = (finish[0] - base[0]) / (finish[1] - base[1]);
   for (const side of [-1, 1]) {
-    const length = side < 0 ? 0.96 : 0.89;
-    landings.push({ length, width: 7.48, at(t, d) {
+    const length = side < 0 ? 1.26 : 0.89;
+    landings.push({ length, width: 7.48, files: 6, at(t, d) {
       const f = t / length;
       const station = 146.7 - side * d * (1.08 - 0.08 * f);
       const start = walkX(station) + side * 1.2;
-      const end = side < 0 ? x + (u - x) * (station - z) / (v - z) + bank.width / 2 + 0.33
-        : 91.7 + (163.8 - station) * 0.017;
+      const end = side < 0 ? x + (u - x) * (station - z) / (v - z) + bank.width / 2 - 0.04
+        : toeX + (station - toeZ) * skew;
       return [start + (end - start) * f, station];
     } });
   }

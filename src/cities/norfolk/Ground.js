@@ -397,10 +397,10 @@ export class Ground {
     const { crossingBed } = avenues;
     const crossings = saintPaulsCrossings(plan.paths, avenues, crossingBed, mass, shadows);
     brambletonGround(plan, avenues, shadows);
-    charlottePaving(avenues, plan.roads, kerbs, roadway, mass, shadows);
+    const turf = new Flat(), shrubs = new Parts();
+    charlottePaving(avenues, plan.roads, kerbs, roadway, mass, shadows, shrubs);
     const tracks = plazaApproach(avenues, kerbs, roadway, mass);
     greenPaving(avenues);
-    const turf = new Flat(), shrubs = new Parts();
     const market = marketStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, drains: crossings.drains });
     this.chunks.addStatic('market-court', market.details, { cullRanges: true, rangeSize: 256 });
     const paths = greenPaths(plan.paths, avenues, shadows);
