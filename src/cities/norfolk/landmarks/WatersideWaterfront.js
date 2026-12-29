@@ -167,7 +167,8 @@ export function watersideWaterfront(mass, lay) {
   marketCourt(mass, market, paving, flags, asphalt);
   lay(paving, surface.promenadeBrick(), 'Waterside market courts', surface.PROMENADE_TILE);
   lay(asphalt, surface.asphalt(), 'Waterfront drives');
-  lay(bands(walks), surface.granbyPavers(), 'River walk', 1.92);
+  // Split the long waterfront paths at gaps while keeping nearby bends together.
+  lay(bands(walks), surface.granbyPavers(), 'River walk', 1.92, undefined, { radius: 32 });
   lay(parkWalks(waterfront.park.paths), surface.avenuePaving(), 'Town Point garden walks');
   for (const { pts, width } of decks) flags.ribbon(pts, width);
   lay(flags, surface.sidewalk(), 'Quays and piers', 3.6);

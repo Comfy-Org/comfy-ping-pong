@@ -354,7 +354,7 @@ export class Ground {
    */
   _lay(flat, material, name, tile = 1, y = STREET, ranges = flat instanceof AvenueSlabs ? slabRanges(flat) : {}) {
     if (flat.empty) return null;
-    const { rangeSize, cullRanges = true } = ranges;
+    const { radius, rangeSize = radius && nearbyTriangleRanges(flat.at, radius), cullRanges = true } = ranges;
     const mesh = new THREE.Mesh(flat.geometry(tile), material);
     mesh.name = name;
     mesh.position.y = y;
@@ -383,7 +383,7 @@ export class Ground {
       }
       const ranges = areas
         ? { cullRanges: 'compact', rangeSize: areas.sizes }
-        : { rangeSize: radius && nearbyTriangleRanges(flat.at, radius) };
+        : { radius };
       this._lay(flat, material, name, 1, STREET, ranges);
     };
     patch('water', surface.water(), 'water', { radius: 16 });
