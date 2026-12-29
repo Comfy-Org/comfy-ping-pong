@@ -20,12 +20,25 @@ function wheelStop({ at, side, yaw }, mass, shadows) {
   shadows.pad(x, STREET, z, 1.7, 0.23, yaw, 0.23, 0.55);
 }
 
-function light({ x, z, at }, mass, shadows, colliders) {
+function light({ x, z, at, lot }, mass, shadows, colliders) {
   // The paired flat heads aim down the aisle. The pedestal occupies
   // the middle of the bed, never the clear pavement alongside it.
   const block = (ring, base, top, color) => mass.loft(ring, ring, base, top, color, { cap: true, soffit: base > 6 });
-  block(rect(at, 0.29, 0.29), 0, 0.68, tone.cornice);
-  block(rect(at, 0.19, 0.19), 0.68, 0.83, tone.slate);
+  if (lot === marketCourt) {
+    block(rect(at, 0.29, 0.29), 0, 0.68, tone.cornice);
+    block(rect(at, 0.19, 0.19), 0.68, 0.83, tone.slate);
+  } else {
+    // Chamfered precast pedestal. The anchor plate in lampTrim seats
+    // on the bevel, within the original square guard around the pole.
+    const plinth = r => [
+      at(-r + 0.05, -r), at(r - 0.05, -r), at(r, -r + 0.05), at(r, r - 0.05),
+      at(r - 0.05, r), at(-r + 0.05, r), at(-r, r - 0.05), at(-r, -r + 0.05),
+    ];
+    const base = plinth(0.29);
+    mass.loft(base, base, 0, 0.11, tone.roofs[1]);
+    mass.loft(base, base, 0.11, 0.65, tone.cornice);
+    mass.loft(base, plinth(0.264), 0.65, 0.68, tone.precast, { cap: true });
+  }
   mass.loft(rect(at, 0.112, 0.112), rect(at, 0.078, 0.078), 0.83, 7.44, tone.recess, { cap: true });
   block(rect(at, 0.88, 0.07), 7.16, 7.29, tone.slate);
   for (const side of [-1, 1]) {
@@ -34,6 +47,23 @@ function light({ x, z, at }, mass, shadows, colliders) {
   }
   shadows.disc(x, STREET, z, 0.35, 1.12, 0.7);
   colliders.push({ minX: x - 0.29, maxX: x + 0.29, minZ: z - 0.29, maxZ: z + 0.29, name: 'lamp' });
+}
+
+// Stagger the crowns and pull their lower branches back from the curb.
+// Keep the same eighty triangles per plant as the street planting batch.
+function islandShrub(shrubs, bay, side, direction) {
+  const phase = bay.seed * 0.17 + side * 2.3 + direction;
+  const [x, z] = bay.at(direction * 0.336, side * (1.17 + direction * 0.14 + 0.07 * Math.sin(phase)));
+  const height = 0.36 + 0.105 * Math.cos(phase);
+  const bush = new IcosahedronGeometry(1, 1);
+  const p = bush.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i), v = p.getY(i), w = p.getZ(i);
+    const spread = 0.93 + 0.12 * v + 0.08 * Math.sin(6 * u + 4 * w + phase);
+    const tip = 0.11 * Math.sin(5 * w - 4 * u + phase);
+    p.setXYZ(i, u * spread, v + tip + 0.85, w * spread);
+  }
+  shrubs.add(bush.scale(0.52, height, 0.58), x, STREET + 0.055, z, bay.yaw);
 }
 
 function island(bay, lamp, turf, shrubs, mass, shadows, colliders, trees) {
@@ -55,6 +85,10 @@ function island(bay, lamp, turf, shrubs, mass, shadows, colliders, trees) {
   for (const side of [-1, 1]) {
     const [a, b] = at(0, side * 1.3);
     shadows.disc(a, STREET, b, 0.51, 1.08, 0.56);
+    if (bay.lot !== marketCourt) {
+      for (const direction of [-1, 1]) islandShrub(shrubs, bay, side, direction);
+      continue;
+    }
     for (const t of [-0.38, 0.35]) {
       const [px, pz] = at(t, side * (t > 0 ? 1.21 : 1.37));
       const h = 0.34 + (seed % 9) * 0.019 + 0.08 * t;
