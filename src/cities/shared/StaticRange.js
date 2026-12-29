@@ -154,8 +154,8 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   const start = drawRange.start;
   const end = Math.min(start + drawRange.count, index ? index.count : position.count);
   const stride = mesh.isLineSegments ? 2 : 3;
-  const offsets = Array.isArray(size) ? [start] : null;
-  const step = (offsets ? size[0] : size) * stride;
+  const uneven = Array.isArray(size);
+  const step = (uneven ? size[0] : size) * stride;
   // A lone root already has a chunk box. For short children, respect
   // explicit culling opt-outs and leave custom render hooks in control.
   const single = end - start <= step;
@@ -168,6 +168,12 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     // An LOD ancestor can own visibility even through intermediate groups.
     for (let parent = mesh.parent; parent; parent = parent.parent) if (parent.isLOD) return;
   }
+
+  // Reserve the start, one end per listed range and a possible unlisted
+  // tail. A clipped draw cannot need more ranges than it has primitives.
+  const offsets = uneven && !single
+    ? slotArray(1 + Math.min(size.length + 1, Math.ceil((end - start) / stride)), end) : null;
+  if (offsets) offsets[0] = start;
 
   if (parentMatrix) mesh.updateWorldMatrix(false, false);
   // Batches already in world space need neither composition nor an offset.
@@ -192,7 +198,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     // unlisted tail so a short list can never drop source primitives.
     const length = offsets ? (size[boxes.length] ?? Infinity) * stride : step;
     stop = Math.min(first + length, end);
-    if (offsets) offsets.push(stop);
+    if (offsets) offsets[boxes.length + 1] = stop;
     // Accumulate local extrema in scalars and write the box once per range.
     let minX = Infinity, minY = Infinity, minZ = Infinity;
     let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
@@ -571,7 +577,7 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
           if (!offsets) {
             offsets = slotArray(boxes.length);
             if (source) runs = new Array(boxes.length);
-            if (boundaries) destinations = new Uint32Array(boundaries);
+            if (boundaries) destinations = boundaries.slice(0, boxes.length);
           }
           offsets[slot] = skipped;
           if (destinations) destinations[slot] = next;
