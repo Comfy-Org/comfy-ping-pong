@@ -351,22 +351,31 @@ function mewsApproach(roads, runs, { brick, grass, borders, landings, white }, k
     const run = runs.find(r => r.start <= s && s < r.end && r.centre(s) > -306);
     return run.centre(s) + run.half(s);
   };
-  // Recess the parallel parking on the single-lane stretch. Preserve
-  // the through stripe, taper out of the turn lane and return to the
-  // original gutter before both corners of Madison Mews.
-  const bays = [[333, 372, 5], [388, 417, 3]];
-  const taper = 3.5, depth = 2.04;
+  // Recess the parking behind the through stripe. At the corner the
+  // striped lead-in starts beyond the crosswalk, and the last stall
+  // gives way to the taper from the second lane.
+  const taper = 3.5;
+  const bays = [
+    { start: 281, first: 298.5, last: 318.25, end: 325.5, count: 3, depth: 1.82 },
+    { start: 333, first: 336.5, last: 368.5, end: 372, count: 5, depth: 2.04 },
+    { start: 388, first: 391.5, last: 413.5, end: 417, count: 3, depth: 2.04 },
+  ];
   const gutter = s => {
-    const bay = bays.find(([a, b]) => s >= a && s <= b);
+    const bay = bays.find(({ start, end }) => s >= start && s <= end);
     if (!bay) return shoulder(s);
-    const u = Math.min(1, (s - bay[0]) / taper, (bay[1] - s) / taper);
-    return shoulder(s) + depth * u * u * (3 - 2 * u);
+    const u = Math.min(1, (s - bay.start) / taper, (bay.end - s) / (bay.end - bay.last));
+    return shoulder(s) + bay.depth * u * u * (3 - 2 * u);
   };
-  for (const [a, b, count] of bays) {
-    const pitch = (b - a - taper * 2) / count;
+  const apron = bays[0];
+  const overlap = Math.max(...bays.map(b => b.depth)) + 0.15;
+  for (let s = apron.first - 2.4; s >= apron.start + taper; s -= 2.8) {
+    white.ribbon([[shoulder(s) - 0.32, s], [gutter(s + 1.92) - 0.19, s + 1.92]], 0.13, false);
+  }
+  for (const { first, last, count } of bays) {
+    const pitch = (last - first) / count;
     for (let i = 0; i <= count; i++) {
-      const s = a + taper + i * pitch;
-      const skew = i === 0 ? -1.48 : i === count ? 1.48 : 0;
+      const s = first + i * pitch;
+      const skew = i === 0 && first !== apron.first ? -1.48 : i === count ? 1.48 : 0;
       white.ribbon([[shoulder(s) - 0.32, s + skew], [gutter(s) - 0.19, s]], 0.1, false);
     }
   }
@@ -376,7 +385,7 @@ function mewsApproach(roads, runs, { brick, grass, borders, landings, white }, k
     const [x, a] = path.pts[i - 1], [u, b] = path.pts[i];
     return x + (s - a) * (u - x) / (b - a) + d * path.width / 2;
   };
-  for (const [a, b] of [[285, 293], [301, 311], [316, 331], [336, 346],
+  for (const [a, b] of [[323, 331], [336, 346],
     [352, 361], [365, 372], [388, 398], [404, 415]]) {
     const lawn = [];
     for (const side of [-1, 1]) {
@@ -395,14 +404,23 @@ function mewsApproach(roads, runs, { brick, grass, borders, landings, white }, k
   // these same stations as it narrows to the width under the arch.
   const edges = [-1, 1].map(side => {
     const corner = middle + side * 5.2, start = side < 0 ? 281 : 418;
-    const n = Math.ceil(Math.abs(start - corner) / 1.5);
-    const bank = Array.from({ length: n }, (_, i) => {
-      const s = start + (corner - start) * i / n;
-      return d => [gutter(s) + d, s];
-    });
+    // Pin the granite joints to each change of slope. Use finer
+    // stations on the returns so the asphalt and fascia stay tangent.
+    const bank = [];
+    const breaks = [start, corner, ...bays.flatMap(b => [b.start, b.start + taper, b.last, b.end])]
+      .filter(s => (s - start) * (s - corner) <= 0);
+    const cuts = [...new Set(breaks)].sort((a, b) => side * (b - a));
+    for (let i = 1; i < cuts.length; i++) {
+      const a = cuts[i - 1], span = cuts[i] - a;
+      const n = Math.ceil(Math.abs(span) / (Math.abs(span) <= 7.25 ? 0.65 : 1.5));
+      for (let j = 0; j < n; j++) {
+        const s = a + span * j / n;
+        bank.push(d => [gutter(s) + d, s]);
+      }
+    }
     // Use the actual kerb stations for the asphalt too so that the
     // pavement and stone meet throughout the curved returns.
-    asphalt.shape([...bank.map(at => at(0)), ...bank.map(at => at(-depth - 0.15)).reverse()]);
+    asphalt.shape([...bank.map(at => at(0)), ...bank.map(at => at(-overlap)).reverse()]);
     const radius = 1.88, cx = gutter(corner) + radius;
     const bend = Array.from({ length: 13 }, (_, i) => {
       const a = i * Math.PI / 24;
