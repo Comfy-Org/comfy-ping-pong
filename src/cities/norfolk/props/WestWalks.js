@@ -5,7 +5,7 @@ import { freemasonGardens } from './FreemasonGardens.js';
 import { freemasonPaving } from './FreemasonPaving.js';
 import { sillStones } from './EastCorners.js';
 import { freemasonLane, garageLane, garageWalk, laneMouths, mewsLane, yarmouthCourt } from './WestLanes.js';
-import { freemasonDrive, freemasonFronts, mewsBays, parkingCuts, yarmouthBend } from './WestThresholds.js';
+import { freemasonBend, freemasonDrive, freemasonFronts, mewsBays, parkingCuts, yarmouthBend } from './WestThresholds.js';
 import { mewsWall } from './MewsWall.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
 import { yorkWalk } from './YorkWalk.js';
@@ -123,10 +123,14 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const first = downtown.length;
   panels(downtown, belmontWalk.pts.slice(-7), belmontWalk.width);
   for (const run of downtown.slice(first)) run.promenade = true;
-  run(freemason, [[-415, 272.78], f[2], f[3], [-452.5, 273.8]]);
+  // The garage cuts only the opposite bank. Keep the row-house
+  // side at full height through both turns, down to the Yarmouth ramp.
+  const straight = [[-415, 272.78], f[2], f[3]];
   const terrace = [[-460.5, 276.74], [-499.5, 295.56]];
-  const rowCurbs = run(freemason, terrace);
-  run(freemason, [[-452.5, 273.8], f[4], [-460.5, 276.74]], [1]);
+  run(freemason, [...straight, [-452.5, 273.8]], [-1]);
+  // Ease the inside of the bend clear of the diagonal walk.
+  const [rowBank] = run(freemason, [...straight, [-452.5, 273.67], f[4], ...terrace], [1], { frameInlets: true });
+  const rowCurbs = [...run(freemason, terrace, [-1]), rowBank];
   // Only the workshop side drops at the drive. Continue the stoop
   // curb and its channel to the end of the brick apron opposite.
   const westBlock = edgeFrame(f[6], f[5]);
@@ -238,6 +242,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const front = edgeFrame(houses[3], houses[0]);
   clay.shape([front.point(-0.38, 2.52), front.point(front.length, 2.52),
     front.point(front.length, 4.71), front.point(-0.38, 5.13)]);
+  const flats = plan.buildings.find(b => b.id === 407403217).ring;
+  freemasonBend({ clay, gardens, paving }, rowBank, front, edgeFrame(flats[1], flats[2]));
   // The gap narrows towards Duke. Set the trunks out from the actual
   // curb face on the wider portion only, between the stoop approaches.
   const curb = edgeFrame(...terrace);

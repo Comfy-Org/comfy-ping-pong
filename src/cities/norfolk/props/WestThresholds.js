@@ -73,6 +73,29 @@ export function freemasonDrive({ paving, crossingBed, setts, tables }, mass, dri
   crossingBed.shape([point(7.26, -1.9), point(7.26, 1.9), point(10.48, 1.9), point(10.48, -1.9)]);
 }
 
+// The two brick walks meet at a skew beside the last stoop. Carry
+// the herringbone under the headers to the actual curb returns, then
+// turn the granite garden edge behind the tree at the corner.
+export function freemasonBend({ clay, gardens, paving }, { stations }, houses, flats) {
+  const { point, length } = flats;
+  const corner = [houses.point(houses.length, 2.52), [-449.23, 282.93],
+    [-445.62, 282.93], point(0)];
+  clay.shape([...stations.slice(0, -1).map(at => at(0)), houses.point(houses.length - 4.5, 4.71),
+    ...corner, point(length, 0), point(length, 3.74)]);
+  for (let i = 1; i < corner.length; i++) paving.sill(corner[i - 1], corner[i]);
+
+  // Follow the nine window bays, leaving a full bay of level brick
+  // between beds. Extend each front sill over both granite returns.
+  const pitch = length / 9;
+  for (const [first, last] of [[1, 3], [4, 5], [6, 8]]) {
+    const l = first * pitch + 0.16, r = last * pitch - 0.16;
+    gardens.bed(point(l + 0.14, 1), point(r - 0.14, 1));
+    paving.sill(point(l), point(l, 1.68));
+    paving.sill(point(l - 0.32, 1.68), point(r + 0.32, 1.68));
+    paving.sill(point(r, 1.68), point(r));
+  }
+}
+
 // West of Yarmouth the mapped brick walk passes the workshop on
 // one side and the recessed stoop on the other. Stay on the town side
 // of the service drive where the street leaves the survey.
