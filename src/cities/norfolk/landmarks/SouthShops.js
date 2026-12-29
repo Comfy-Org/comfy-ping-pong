@@ -29,8 +29,8 @@ function shopRecess(mass, bricks, { edge, point, x }, top, tone, half, jamb, dep
 
 // Centre the paired doors on the concrete landing. Wrap the display
 // plinths, rails and glazing around both angled returns.
-export function workshopEntry(mass, glass, bricks, layout, top, tone) {
-  const frame = t.slate, depth = 1.36, jamb = 1.06;
+export function workshopEntry(mass, glass, bricks, layout, top, tone, frame = t.slate) {
+  const depth = 1.36, jamb = 1.06;
   const opening = shopRecess(mass, bricks, layout, top, tone, layout.pitch / 2 - 0.26, jamb, depth);
   const { head, cut, returns: [a, b, c, d] } = opening;
   const mouth = face(mass, a, d), back = face(mass, b, c);
@@ -57,6 +57,51 @@ export function workshopEntry(mass, glass, bricks, layout, top, tone) {
     back.band(joint - 0.009, joint + 0.009, 0.023, 0.026, depth, t.cornice, 0.213);
   }
   return opening;
+}
+
+// The shallow display recesses stop at the same head as the deeper
+// doorway. Leave the transom and the awning stays on the brick line.
+export function boulevardDisplays(mass, glass, bricks, layout, top, tone) {
+  const { point, start, end, pitch, edge } = layout;
+  const count = Math.round((end - start) / pitch), half = pitch / 2 - 0.26;
+  const depth = 0.43, returns = [];
+  const front = face(mass, point(start), point(end));
+  const back = face(mass, point(start, -depth), point(end, -depth));
+  // Key the short piers to the uninterrupted courses over the glass.
+  for (let j = 0; j <= count; j++) {
+    const a = Math.max(start, start + j * pitch - 0.26), b = Math.min(end, start + j * pitch + 0.26);
+    brickFace(bricks, point(a), point(b), top, tone, 0, { offset: a });
+  }
+  for (let j = 0; j < count; j++) {
+    const x = (j + 0.5) * pitch, l = x - half, r = x + half;
+    if (j === Math.floor(count / 2)) {
+      const door = workshopEntry(mass, glass, bricks, layout, top, tone, t.bronze);
+      returns.push(...door.returns);
+      // A thin metal border on the flush landing meets the two
+      // edges of the existing concrete approach.
+      for (const side of [-1, 1]) {
+        const u = x + side * 1.09;
+        front.band(u - 0.027, u + 0.027, 0.023, 0.028, 0, t.bronze, -1.22);
+      }
+      front.band(x - 1.06, x + 1.06, 0.023, 0.028, -0.16, t.bronze, -0.214);
+      continue;
+    }
+    const bay = shopRecess(mass, bricks, { edge, point, x: start + x }, top, tone, half, half, depth);
+    returns.push(...bay.returns);
+    front.band(l, r, 0.023, 0.51, 0, t.bronze, -depth);
+    // Each stone falls away from the bronze stops. Put the joints
+    // below the mullions and return the course into both jambs.
+    for (let k = 0; k < 3; k++) {
+      const a = l + k * (r - l) / 3, b = l + (k + 1) * (r - l) / 3;
+      const slab = d => front.rect(a + 0.009, b - 0.009, d, -depth);
+      front.band(a + 0.009, b - 0.009, 0.38, 0.536, 0.19, t.lintel, -depth);
+      mass.loft(slab(0.19), slab(-0.29), 0.536, 0.593, t.lintel, { cap: true });
+    }
+    for (const u of [l, r]) back.band(u - 0.05, u + 0.05, 0.57, bay.head, 0.148, t.bronze);
+    back.band(l, r, 2.28, 2.354, 0.131, t.bronze);
+    front.band(l, r, bay.head - 0.075, bay.head, 0.056, t.bronze, -depth);
+  }
+  return { edge, returns, displayWall: back };
 }
 
 // Keep the rounded shop's stepped crown and leaded transom above
@@ -155,13 +200,13 @@ function hoodBracket(mass, { band, panel, rect }, edge, frame) {
   panel(edge - 0.044, edge + 0.044, 1.65, 2.29, t.shop, 0.234, t.lintel);
 }
 
-export function display(mass, f, id, l, r, high, frame, panes, entry) {
+export function display(mass, f, id, l, r, high, frame, panes, entry, inset) {
   const { panel, band, point } = f;
   const w = r - l, x = (l + r) / 2;
   const rounded = id === 407401734;
   if (entry) {
-    if (!rounded && id !== 407401767) doors(f, x, Math.min(0.97, w / 2), frame, high - 0.91);
-    if (id === 407402631 || id === 407402634) shopEntry(mass, f, x, w / 2, frame);
+    if (!inset) doors(f, x, Math.min(0.97, w / 2), frame, high - 0.91);
+    if (id === 407402631) shopEntry(mass, f, x, w / 2, frame);
     if (rounded) shade(mass, f, l - 0.19, r + 0.19, 2.94, 1.82, t.patina);
   }
   if (rounded) {
@@ -197,7 +242,11 @@ export function display(mass, f, id, l, r, high, frame, panes, entry) {
     if (entry) continue;
     panel(a, b, 0.043, 0.37, frame, 0.103);
     panel(a + 0.094, b - 0.094, 0.12, 0.29, t.recess, 0.118);
-    if (i) band(a - 0.042, a + 0.042, 0.48, high, 0.129, frame);
+    if (!i) continue;
+    if (inset?.displayWall) {
+      inset.displayWall.band(a - 0.042, a + 0.042, 0.48, high - 0.69, 0.129, frame);
+      band(a - 0.042, a + 0.042, high - 0.69, high, 0.129, frame);
+    } else band(a - 0.042, a + 0.042, 0.48, high, 0.129, frame);
   }
   for (const side of [-1, 1]) {
     const d = x + side * (w / 2 + 0.076);
