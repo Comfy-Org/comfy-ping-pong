@@ -86,49 +86,110 @@ export function entranceLights(mass, glass, f, x, pitch) {
   }
 }
 
+// The entry glazing projects beyond the panelled wings and continues
+// above their copings. Turn the outer lights around both corners, then
+// carry the shorter panes back to the rear of the roof monitor.
+const projection = 0.62, monitorBack = -3.38;
+function clerestory(mass, glass, wall, eaves, top) {
+  const x = wall.length / 2, left = x - visitorHalf, right = x + visitorHalf;
+  const f = face(mass, wall.point(0, projection), wall.point(wall.length, projection));
+  const { band } = f;
+  const ring = wall.rect(left, right, projection, monitorBack);
+  mass.block(ring, { base: eaves, top: top - 0.19, tone: t.slate, edges: false });
+  wall.band(left, right, 5.18, eaves, projection, t.slate);
+  for (const [a, b] of [[ring[1], ring[2]], [ring[3], ring[0]], [ring[2], ring[3]]]) {
+    const side = face(mass, a, b);
+    const n = Math.round(side.length / 0.8);
+    lights(glass, side, 0, side.length, eaves, top - 0.19, n, t.slate, 2);
+    for (let j = 0; j <= n; j++) {
+      const u = side.length * j / n;
+      side.band(u - 0.032, u + 0.032, eaves, top - 0.19, 0.112, t.silver);
+    }
+    for (const y of [eaves, top - 0.73, top - 0.278]) {
+      side.band(0, side.length, y, y + 0.075, 0.124, t.silver);
+    }
+  }
+  for (const u of [left, right]) {
+    const front = wall.point(u, projection), back = wall.point(u, 0.105);
+    const side = u === left ? face(mass, back, front) : face(mass, front, back);
+    lights(glass, side, 0, side.length, 5.18, eaves, 1, t.slate, 1);
+    for (const y of [5.18, 5.64]) side.band(0, side.length, y, y + 0.075, 0.124, t.silver);
+    wall.band(u - 0.053, u + 0.053, 5.18, top - 0.19, projection + 0.13, t.silver, projection - 0.08);
+  }
+  lights(glass, f, left, right, 5.18, top - 0.18, 8, t.silver, 1);
+  for (const y of [5.64, top - 0.73]) band(left, right, y, y + 0.075, 0.15, t.silver);
+  for (let j = 0; j <= 8; j++) {
+    const u = left + (right - left) * j / 8;
+    band(u - 0.031, u + 0.031, 5.18, top - 0.19, 0.158, t.silver);
+  }
+  clerestoryPortal(f, x, top);
+  for (const s of [-1, 1]) {
+    const post = x + s * visitorPost;
+    band(post - 0.108, post + 0.108, 5.18, top - 0.19, 0.751, t.paint[0], 0.534);
+    band(post - 0.151, post + 0.151, 5.18, 5.302, 0.801, t.silver, 0.467);
+    for (const y of [5.64, top - 0.73]) {
+      band(post - 0.049, post + 0.049, y, y + 0.075, 0.572, t.silver, 0.107);
+    }
+  }
+}
+
 // The visitor centre photographs show an uninterrupted metal roof
 // above a glazed clerestory. The long ridge behind it is a separate
 // volume. Keep the tip and the rear corners inside the survey.
-export function annexRoof(mass, { length, rect, band }, base) {
+export function annexRoof(mass, glass, wall, eaves) {
+  const { length, rect, band } = wall;
+  const base = eaves + 1.38;
+  clerestory(mass, glass, wall, eaves, base);
   const x = length / 2;
-  const rim = d => rect(x - 5.23 - d, x + 5.23 + d, 3.09 + d, -4.22 - d);
-  mass.loft(rim(0), rim(0.36), base - 0.19, base + 0.13, t.silver, { soffit: true });
+  const half = 5.23, front = 3.09, back = -4.22;
+  const rim = d => rect(x - half - d, x + half + d, front + d, back - d);
+  mass.loft(rim(0), rim(0.36), base - 0.19, base + 0.13, t.wilsonSage, { soffit: true });
   mass.block(rim(0.36), { base: base + 0.13, top: base + 0.24, tone: t.patina, edges: false });
   band(x - 5.59, x + 5.59, base + 0.16, base + 0.214, 3.486, t.silver, 3.42);
-  // Continue each standing seam up the splayed soffit to the green
-  // hem. The side sheets turn through a mitre at the front corners.
-  const fold = (foot, head) => mass.loft(foot, head, base - 0.22, base + 0.13, t.patina);
+  // Each soffit corner has a diagonal joint from the folded edge
+  // to the glazing. Pair the two cuts at the same point along that
+  // diagonal, even on the shallower overhang behind the glass.
+  const fold = (foot, head) => mass.loft(foot, head, base - 0.204, base + 0.13, t.patina);
+  const seam = (l, r, near, far) => band(l, r, base - 0.204, base - 0.187, near, t.patina, far);
+  const overhang = half - visitorHalf;
   for (let j = -12; j <= 12; j++) {
-    const u = x + j * 0.422;
-    band(u - 0.016, u + 0.016, base - 0.221, base - 0.187, 3.09, t.patina, 0.13);
-    const strip = d => rect(u - 0.016, u + 0.016, d, d - 0.041);
-    fold(strip(3.09), strip(3.472));
+    const side = Math.max(0, Math.abs(j) - 8) / 5;
+    const u = x + (side ? Math.sign(j) * (visitorHalf + overhang * side) : j * visitorHalf / 8);
+    const near = projection + (front - projection) * side;
+    const far = monitorBack + (back - monitorBack) * side;
+    seam(u - 0.009, u + 0.009, front, near);
+    seam(u - 0.009, u + 0.009, far, back);
+    band(u - 0.014, u + 0.014, base + 0.238, base + 0.279, 3.38, t.patina, -4.51);
+    const strip = d => rect(u - 0.009, u + 0.009, d, d - 0.021);
+    fold(strip(front), strip(front + 0.37));
+    fold(strip(back + 0.021), strip(back - 0.35));
   }
   for (const sign of [-1, 1]) {
-    const side = (d, w, front, back) => {
-      const u = x + sign * d;
-      return rect(u - w / 2, u + w / 2, front, back);
+    const edge = x + sign * half, post = x + sign * visitorHalf;
+    const strip = (u, v) => rect(u - 0.013, u + 0.013, v + 0.009, v - 0.009);
+    const across = (v, run) => {
+      const u = edge - sign * run;
+      seam(Math.min(u, edge), Math.max(u, edge), v + 0.009, v - 0.009);
+      fold(strip(edge, v), strip(edge + sign * 0.36, v));
     };
-    for (let j = 1; j <= 7; j++) {
-      const v = 3.09 - j * 0.422;
-      mass.block(side(5.145, 0.17, v, v - 0.032), {
-        base: base - 0.22, top: base - 0.187, tone: t.patina, soffit: true, edges: false,
-      });
-      fold(side(5.23, 0.041, v, v - 0.032), side(5.61, 0.041, v, v - 0.032));
+    for (const [v, d, out] of [[front, projection, 0.36], [back, monitorBack, -0.36]]) {
+      const mitre = face(mass, wall.point(edge, v), wall.point(post, d));
+      mitre.band(0, mitre.length, base - 0.21, base - 0.187, 0.014, t.patina, -0.014);
+      fold(strip(edge, v), strip(edge + sign * 0.36, v + out));
+      for (let i = 1; i < 5; i++) across(v + (d - v) * i / 5, overhang * i / 5);
     }
-    fold(side(5.23, 0.045, 3.104, 3.06), side(5.61, 0.045, 3.47, 3.426));
-    mass.block(side(5.608, 0.036, 3.486, -4.58), {
-      base: base + 0.16, top: base + 0.214, tone: t.silver, soffit: true, edges: false,
-    });
+    for (let i = 0; i <= 10; i++) across(monitorBack + (projection - monitorBack) * i / 10, overhang);
+    const hem = edge + sign * 0.378;
+    band(hem - 0.018, hem + 0.018, base + 0.16, base + 0.214, 3.486, t.silver, -4.58);
   }
   // The two deeper ribs land on the white clerestory posts. Taper
   // their undersides towards the folded lip of the cantilever.
   for (const sign of [-1, 1]) {
     const u = x + sign * visitorPost;
-    const rib = d => rect(u - 0.082, u + 0.082, d, 0.136);
-    mass.loft(rib(0.8), rib(2.974), base - 0.52, base - 0.259, t.paint[0], { soffit: true });
-    band(u - 0.119, u + 0.119, base - 0.26, base - 0.185, 2.99, t.silver, 0.121);
-    band(u - 0.166, u + 0.166, base - 0.567, base - 0.482, 0.831, t.silver, 0.446);
+    const rib = d => rect(u - 0.082, u + 0.082, d, projection + 0.136);
+    mass.loft(rib(projection + 0.8), rib(2.974), base - 0.52, base - 0.259, t.paint[0], { soffit: true });
+    band(u - 0.119, u + 0.119, base - 0.26, base - 0.185, 2.99, t.silver, projection + 0.121);
+    band(u - 0.166, u + 0.166, base - 0.567, base - 0.482, projection + 0.831, t.silver, projection + 0.446);
   }
 }
 
@@ -254,20 +315,7 @@ export function visitorFront(glass, f, front, top) {
     band(u - 0.012, u + 0.012, 4.854, 4.876, 1.47, t.silver, 0.235);
   }
   band(left, right, 4.823, 4.895, 1.56, t.paint[0], 1.472);
-  lights(glass, f, left, right, 5.18, top - 0.18, 8, t.silver, 1);
-  for (const y of [5.64, top - 0.73]) band(left, right, y, y + 0.075, 0.15, t.silver);
-  for (let j = 0; j <= 8; j++) {
-    const u = left + (right - left) * j / 8;
-    band(u - 0.031, u + 0.031, 5.18, top - 0.19, 0.158, t.silver);
-  }
-  clerestoryPortal(f, x, top);
   for (const s of [-1, 1]) {
-    const post = x + s * visitorPost;
-    band(post - 0.108, post + 0.108, 5.18, top - 0.19, 0.751, t.paint[0], 0.534);
-    band(post - 0.151, post + 0.151, 5.18, 5.302, 0.801, t.silver, 0.467);
-    for (const y of [5.64, top - 0.73]) {
-      band(post - 0.049, post + 0.049, y, y + 0.075, 0.572, t.silver, 0.107);
-    }
     for (const d of [0.81, 2.19]) {
       const u = x + s * d;
       band(u - 0.101, u + 0.101, 4.807, 4.879, 1.14, t.slate, 0.929);

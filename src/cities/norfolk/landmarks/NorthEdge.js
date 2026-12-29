@@ -209,7 +209,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
       break;
     case 407402097:
       hip(2, 0.3, 39.3, 0.2, 18.4, 12.6);
-      annexRoof(mass, wall(13), eaves);
+      annexRoof(mass, glass, wall(13), eaves);
       break;
     case 407402144:
       step(wall(2).rect(0.7, 21, -19.5, -60), b.top, buff, 8);
