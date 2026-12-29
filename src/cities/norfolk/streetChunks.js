@@ -12,9 +12,8 @@ import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 
 // Count camera height so an aerial view can reuse vertices even on props
 // directly below it. Hold each tier for 12 m on either side of a cut.
-export const propLOD = {
-  instanceLOD: { midAt: 80, farAt: 220, includeHeight: true, hysteresis: 12, returnHysteresis: 12 },
-};
+const midLOD = { midAt: 80, includeHeight: true, hysteresis: 12, returnHysteresis: 12 };
+export const propLOD = { instanceLOD: { ...midLOD, farAt: 220 } };
 
 // These opaque fittings can share a buffer between the sun and camera
 // while leaving offscreen casters out of the camera draw.
@@ -35,12 +34,12 @@ function plazaRanges(surfaces) {
     rangeSize({ geometry, material, castShadow }) {
       ranges ??= new Map(surfaces());
       const range = ranges.get(material);
-      const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
-      if (range && triangles >= (range.minTriangles ?? 0)) {
+      if (range) {
         const { radius, maxTriangles } = range;
         return nearbyTriangleRanges(geometry.attributes.position.array, radius, maxTriangles, geometry.index?.array);
       }
       // Test flat glass a pane at a time and the curved gallery in short runs.
+      const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
       if (material.transparent && !castShadow) return triangles <= 512 ? 2 : 48;
       return triangles <= 512 ? 12 : 192;
     },
@@ -60,6 +59,9 @@ export function streetChunks(street, shadows, benches, mass) {
     id: `railings-${section}`,
     bounds: { minX, maxX, minZ, maxZ, minY: -2, maxY: 0 },
     ...streetProps,
+    // The indexed castings already share adjacent corners. Only collapsed
+    // faces at the ends of the turned profiles need filtering.
+    instanceLOD: midLOD,
     load: () => import('./props/WatersideRailings.js'),
     build: ({ railingCastings, buildWatersideRailings }) => {
       castings ??= railingCastings();
@@ -120,9 +122,9 @@ export function streetChunks(street, shadows, benches, mass) {
         // Separate each buttress from its pair of rim panels. Allow longer
         // runs for the granite hoods and reveals around the gallery.
         [castStone(), { radius: 18 }], [granite(), { radius: 24 }],
-        // Split the concourse beam into four-bay arcs and cap the frames
-        // and stairs. Keep fixed ranges on the smaller soffit batch.
-        [concreteDeep(), { radius: 48, maxTriangles: 384, minTriangles: 2048 }],
+        // Follow the bearing pads, soffit and concourse beam in arcs.
+        // Cap dense runs of frames and stairs separately.
+        [concreteDeep(), { radius: 48, maxTriangles: 384 }],
       ]),
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
       load: () => import('./landmarks/ScopeArena.js'),

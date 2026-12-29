@@ -122,6 +122,8 @@ function shadowPrefix(shadow, count, batch) {
  */
 export function staticInstances(root, lod, perPass, scratch = {}) {
   root.updateWorldMatrix(true, true);
+  // Check for the optional far tier without reading its radius before first submission.
+  const maxTier = !lod ? 0 : lod.distantAt !== undefined ? 3 : 'farAt' in lod ? 2 : 1;
   const batches = [];
   const transform = new Matrix4();
   let instanceSphere;
@@ -171,7 +173,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
     // Until a submitted instance needs a compact tier, search the configured
     // boundaries without scanning the source triangles or building indices.
     const pending = lod && !mesh.material.wireframe ? geometry : null;
-    const coarsest = pending ? (lod.distantAt === undefined ? 2 : 3) : 0;
+    const coarsest = pending ? maxTier : 0;
     const plainRender = mesh.onBeforeRender === Object3D.prototype.onBeforeRender &&
       mesh.onAfterRender === Object3D.prototype.onAfterRender;
     const plainShadow = mesh.onBeforeShadow === Object3D.prototype.onBeforeShadow &&
@@ -408,8 +410,8 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
               levels = batch.levels = levelsThrough(pending, 1);
               batch.pending = null;
               // This prefix can only preserve the current radius or end the search at tier zero.
-              if (levels) level = firstTier(levels, level);
-              else level = batch.coarsest = 0;
+              if (!levels || (maxTier === 1 && levels[1] === levels[0])) level = batch.coarsest = 0;
+              else level = firstTier(levels, level);
             }
             pending = null; // Later instances can only narrow this frame's search.
           }

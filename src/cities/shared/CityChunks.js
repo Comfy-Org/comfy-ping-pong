@@ -33,6 +33,7 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * in the camera draw. Use for opaque batches with order-independent shadows.
  * instanceLOD: { midAt: 80, farAt: 220, hysteresis: 12 } enables that filter
  * and lossless index tiers per batch (see DistanceLOD.js for constraints).
+ * Omit farAt to remove only collapsed faces, skipping vertex reuse searches.
  * instanceLOD.returnHysteresis (default 0, at most midAt) holds compact
  * tiers that many units inside each threshold on approach. The outward
  * margin is still hysteresis. Neither margin affects the first selection.
@@ -87,8 +88,10 @@ export class CityChunks {
     if (instanceLOD) {
       instanceLOD = { hysteresis, ...instanceLOD };
       const { midAt, farAt, distantAt = farAt, returnHysteresis = 0 } = instanceLOD;
-      if (![midAt, farAt, distantAt, instanceLOD.hysteresis, returnHysteresis].every(n => Number.isFinite(n) && n >= 0) ||
-          returnHysteresis > midAt || midAt > farAt || farAt > distantAt || !validDistantReturn(instanceLOD)) {
+      const hasFar = 'farAt' in instanceLOD || distantAt !== undefined;
+      if (![midAt, instanceLOD.hysteresis, returnHysteresis].every(n => Number.isFinite(n) && n >= 0) ||
+          (hasFar && (!Number.isFinite(farAt) || !Number.isFinite(distantAt) || midAt > farAt || farAt > distantAt)) ||
+          returnHysteresis > midAt || !validDistantReturn(instanceLOD)) {
         throw new Error(`Invalid instance LOD: ${id}`);
       }
     }
