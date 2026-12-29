@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { breathe } from '../../render/Backstage.js'; // (the build stops for breath between its steps)
 import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
-import { nearbySegmentRanges, nearbyTriangleRanges, packedTriangleRanges } from '../shared/StaticRange.js';
+import { nearbyPartRanges, nearbySegmentRanges, nearbyTriangleRanges, packedTriangleRanges } from '../shared/StaticRange.js';
 import { Traffic } from '../../vehicles/Traffic.js';
 import { makeCar } from '../../vehicles/Cars.js';
 import { junctionPhase, norfolkRoutes } from './Traffic.js';
@@ -514,9 +514,14 @@ export class Ground {
     poseyCourts(plan, avenues, kerbs, roadway, mass, turf, shrubs, shadows, STREET);
     laySurface(turf, surface.greenTurf(), 'Scope verge', 8);
     const planting = shrubs.mesh(surface.galleryShrubs(), 'Scope podium planting');
-    // Each shrub or trailing vine is an 80-triangle icosphere. Keep the
-    // camera and shadow ranges from straddling gaps between planting beds.
-    this.chunks.addStatic('street-planting', planting, { cullRanges: true, rangeSize: 80 });
+    // Keep each shrub or trailing vine intact. Group short rows within
+    // a bed but start a fresh range across gaps between plantings.
+    this.chunks.addStatic('street-planting', planting, {
+      cullRanges: true,
+      rangeSize: nearbyPartRanges(planting.geometry.attributes.position.array, {
+        trianglesPerPart: 80, radius: 5, maxParts: 6,
+      }),
+    });
     laySurface(kerbs, surface.kerb(), 'kerbs');
     const streets = laySurface(roadway, surface.asphalt(), 'streets');
     transit.concrete.renderOrder = streets.renderOrder + .5;

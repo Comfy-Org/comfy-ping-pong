@@ -11,7 +11,7 @@ import { queueUpload, slotArray } from '../src/cities/shared/BufferUpdates.js';
 import { chunkTierMargin, compactLevels, levelAt, levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { ALL_PLANES, clipMask, runBounds } from '../src/cities/shared/RunBounds.js';
 import { staticInstances } from '../src/cities/shared/StaticInstances.js';
-import { nearbySegmentRanges, nearbyTriangleRanges, packedTriangleRanges, triangleRanges } from '../src/cities/shared/StaticRange.js';
+import { nearbyPartRanges, nearbySegmentRanges, nearbyTriangleRanges, packedTriangleRanges, triangleRanges } from '../src/cities/shared/StaticRange.js';
 
 const bounds = { minX: -100, maxX: 0, minZ: -1, maxZ: 1 };
 const at = x => ({ x, z: 0 });
@@ -3145,6 +3145,31 @@ test('nearby triangle ranges restart the count and distance anchor at either lim
   assert.deepEqual(nearbyTriangleRanges(xyz, 5), [3, 2, 3]);
   assert.deepEqual(nearbyTriangleRanges(xyz, 5, 2), [2, 2, 1, 2, 1]);
   for (const cap of [0, -1, 1.5, NaN]) assert.throws(() => nearbyTriangleRanges(xyz, 5, cap), RangeError);
+});
+
+test('proximity groups keep whole parts and cull against corners beyond the grouping radius', () => {
+  const xyz = [0, 2, 4, 20, 21, 22].flatMap(x => [
+    x, 0, 0, x + 1, 0, 0, x, 0, 1,
+    x, 6, 0, x + 1, 6, 0, x, 6, 1,
+  ]);
+  const options = { trianglesPerPart: 2, radius: 3 };
+  const rangeSize = nearbyPartRanges(xyz, options);
+  assert.deepEqual(rangeSize, [4, 2, 6]);
+  assert.deepEqual(nearbyPartRanges(xyz, { ...options, maxParts: 2 }), [4, 2, 4, 2]);
+  assert.equal(nearbyPartRanges([], options), undefined);
+  assert.throws(() => nearbyPartRanges(xyz.slice(9), options), RangeError);
+  assert.throws(() => nearbyPartRanges(xyz, { ...options, trianglesPerPart: 0 }), RangeError);
+
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(xyz, 3)));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('parts', mesh, { cullRanges: true, rangeSize });
+  const gap = new Box3(new Vector3(10, 0, 0), new Vector3(12, 7, 1));
+  const top = new Box3(new Vector3(4, 5, 0), new Vector3(5, 7, 1));
+  chunks.update(at(10), gap, top);
+  assert.equal(mesh.visible, true);
+  assert.deepEqual(mesh.geometry.drawRange, { start: 12, count: 6 });
+  chunks.update(at(10), gap, gap);
+  assert.equal(mesh.visible, false);
 });
 
 test('indexed proximity ranges follow draw order and compact shared corners across a gap', () => {

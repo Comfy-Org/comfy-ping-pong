@@ -79,6 +79,19 @@ export function nearbyTriangleRanges(xyz, radius, maxTriangles = Infinity, indic
   return nearbyRanges(xyz, indices ? 3 : 9, radius, maxTriangles, indices);
 }
 
+/**
+ * Group whole, equal-sized parts in an unindexed triangle batch. Compare
+ * only the first corner of each part, then return triangle counts for
+ * CityChunks. As with nearbyTriangleRanges, bounds include every vertex.
+ */
+export function nearbyPartRanges(xyz, { trianglesPerPart, radius, maxParts = Infinity }) {
+  checkCount(trianglesPerPart);
+  const sizes = nearbyRanges(xyz, 9 * trianglesPerPart, radius, maxParts);
+  if (!sizes) return;
+  for (let i = 0; i < sizes.length; i++) sizes[i] *= trianglesPerPart;
+  return sizes;
+}
+
 /** As above for unindexed LineSegments, counting pairs of XYZ endpoints. */
 export function nearbySegmentRanges(xyz, radius, maxSegments = Infinity) {
   return nearbyRanges(xyz, 6, radius, maxSegments);
