@@ -347,6 +347,9 @@ export function flagWalk({ brick, slabs, seams }, shadows, x, edge, width, flags
   shadows.pad(x, 0, edge + 0.08, width - 1.72, 0.2, 0, 0.22, 0.47);
 }
 
+// Keep the terrace divisions and the gutter inlets on the same grid.
+const drainBays = half => Math.round(2 * half / (4 * SLAB));
+
 // Flush slot drain in the stone edging. Each run owns its first corner,
 // so neither the grilles nor their contact shadows double up at a turn.
 function poolDrain(x, z, a, b, slabs, seams, shadows) {
@@ -358,7 +361,7 @@ function poolDrain(x, z, a, b, slabs, seams, shadows) {
     slabs.ribbon([at(-half - 0.19, 0), at(half - 0.19, 0)], 0.38, false);
     // Four slabs between inlets. Divide the full side into equal bays
     // so the short and long runs both meet a full square at the corner.
-    const bays = Math.round(2 * half / (4 * SLAB)), bay = 2 * half / bays;
+    const bays = drainBays(half), bay = 2 * half / bays;
     for (let i = 0; i < bays; i++) {
       const u = i * bay - half;
       if (i) seams.ribbon([at(u, 0.19), at(u, 0.59)], 0.023, false);
@@ -420,41 +423,89 @@ function upperLanding(brick, slabs, seams) {
   }
 }
 
+// Clip the corners like the seat aprons. The four mitres run from
+// the iron frame to the centres of the clipped faces.
+const SURROUND = 0.46;
+function inletSurround(x, z, { brick, slabs, seams }, shadows) {
+  const octagon = (r, cut) => corners(r * 2, r * 2, cut, 0).map(([u, v]) => [x + u, z + v]);
+  brick.shape(octagon(SURROUND + 0.11, 0.265));
+  slabs.shape(octagon(SURROUND, 0.20));
+  for (const dx of [-1, 1]) for (const dz of [-1, 1]) {
+    const at = r => [x + dx * r, z + dz * r];
+    seams.ribbon([at(0.14), at(SURROUND - 0.10)], 0.016, false);
+  }
+  inlet(x, z, -Math.PI / 2, seams, shadows);
+}
+
+// Divide a stone border into whole flags between grilles. Square the
+// cross cuts to the run, including the slight splay beside the pool.
+function flagRun({ slabs, seams }, start, end, width) {
+  const { point, length } = edgeFrame(start, end);
+  const count = Math.round(length / SLAB);
+  slabs.ribbon([start, end], width, false);
+  for (let i = 0; i <= count; i++) {
+    const t = length * i / count;
+    seams.ribbon([point(t, -width / 2), point(t, width / 2)], 0.016, false);
+  }
+}
+
 // Continue the paired seat dividers through the hall walk. Cut the
 // stone to fit each bay, leaving a full surround at every cross joint.
-const SURROUND = 0.46;
-function aisleCourse(x, rows, { brick, slabs, seams }, shadows) {
+function aisleCourse(x, rows, paving, shadows) {
   const run = (start, end) => {
     const strip = [[x, start], [x, end]];
-    brick.ribbon(strip, 0.44, false);
-    slabs.ribbon(strip, 0.18, false);
-    seams.ribbon(strip, 0.024, false);
-    const count = Math.round((end - start) / SLAB);
-    for (let i = 0; i <= count; i++) {
-      const z = start + (end - start) * i / count;
-      seams.ribbon([[x - 0.09, z], [x + 0.09, z]], 0.016, false);
-    }
+    paving.brick.ribbon(strip, 0.44, false);
+    flagRun(paving, strip[0], strip[1], 0.18);
+    paving.seams.ribbon(strip, 0.024, false);
   };
   let start = 52.14;
   for (const z of rows) {
     run(start, z - SURROUND);
     start = z + SURROUND;
-    // Clip the corners like the seat aprons. The four mitres run
-    // from the iron frame to the centres of the clipped faces.
-    const octagon = (r, cut) => {
-      const h = r - cut;
-      return [[x - h, z - r], [x + h, z - r], [x + r, z - h], [x + r, z + h],
-        [x + h, z + r], [x - h, z + r], [x - r, z + h], [x - r, z - h]];
-    };
-    brick.shape(octagon(SURROUND + 0.11, 0.265));
-    slabs.shape(octagon(SURROUND, 0.20));
-    for (const dx of [-1, 1]) for (const dz of [-1, 1]) {
-      const at = r => [x + dx * r, z + dz * r];
-      seams.ribbon([at(0.14), at(SURROUND - 0.10)], 0.016, false);
-    }
-    inlet(x, z, -Math.PI / 2, seams, shadows);
+    inletSurround(x, z, paving, shadows);
   }
   run(start, 80.86);
+}
+
+// Fan the seven bays of the pool gutter out to alternate cuts in the
+// curved arena band. Keep the open cross walk in clay. Only the two
+// borders of the central approach carry sawn stone and a slot drain.
+function poolForecourt(x, edge, half, arenaPoint, paving, shadows) {
+  const { brick, seams } = paving;
+  const bays = drainBays(half);
+  let previous;
+  for (let i = 0; i <= bays; i++) {
+    const cut = 2 * i - bays, centre = Math.abs(cut) === 1;
+    // The south axis is a quarter turn around the 144-stone ring.
+    // Stop the clay at the aggregate and carry the stone across it.
+    const start = arenaPoint(36 - cut, 2.42);
+    const border = arenaPoint(36 - cut, 2.49);
+    const end = [x + half * cut / bays, edge];
+    const { point, length } = edgeFrame(start, end);
+    const mid = point(length / 2);
+    // Halfway across, carry the shallower arc through the side panels.
+    // End each cross joint against the clipped stones of the two inlets.
+    if (previous) {
+      const cross = edgeFrame(previous.mid, mid);
+      const strip = [cross.point(previous.clear), cross.point(cross.length - (centre ? SURROUND : 0))];
+      brick.ribbon(strip, PAVER, false);
+      seams.ribbon(strip, 0.024, false);
+    }
+    previous = { mid, clear: centre ? SURROUND : 0 };
+    brick.ribbon([border, end], centre ? 0.74 : PAVER, false);
+    if (!centre) {
+      seams.ribbon([start, end], 0.027, false);
+      continue;
+    }
+
+    // Stop the flags at the surrounds, but keep the slots open right
+    // up to the iron frames, including the last one in the pool gutter.
+    inletSurround(...mid, paving, shadows);
+    flagRun(paving, start, point(length / 2 - SURROUND), 0.34);
+    flagRun(paving, point(length / 2 + SURROUND), end, 0.34);
+    seams.ribbon([start, point(length / 2 - 0.14)], 0.036, false);
+    seams.ribbon([point(length / 2 + 0.14), point(length + 0.19 - 0.14)], 0.036, false);
+  }
 }
 
 // The broad clay field is laid in panels. Set the movement joints
@@ -500,19 +551,21 @@ function terraceFields(x, z, a, b, flagsZ, paving, shadows) {
   }
 }
 
-export function terracePaving(x, z, w, d, flagsZ, shadows) {
+export function terracePaving(x, z, w, d, flagsZ, shadows, arenaPoint) {
   const brick = new Flat(), slabs = new Flat(), seams = new Flat();
+  const paving = { brick, slabs, seams };
   const rect = extra => {
     const a = w / 2 + extra, b = d / 2 + extra;
     return [[x - a, z - b], [x + a, z - b], [x + a, z + b], [x - a, z + b]];
   };
   const apron = POOL_APRON + 0.59;
   brick.shape(rect(apron), [rect(POOL_APRON - 0.03)]);
-  terraceFields(x, z, w / 2 + apron, d / 2 + apron, flagsZ, { brick, slabs, seams }, shadows);
+  terraceFields(x, z, w / 2 + apron, d / 2 + apron, flagsZ, paving, shadows);
   poolDrain(x, z, w / 2 + apron, d / 2 + apron, slabs, seams, shadows);
+  if (arenaPoint) poolForecourt(x, z - d / 2 - apron - 0.19, w / 2 + apron, arenaPoint, paving, shadows);
   upperLanding(brick, slabs, seams);
-  hallDrain({ brick, slabs, seams }, shadows);
-  return { brick, slabs, seams };
+  hallDrain(paving, shadows);
+  return paving;
 }
 
 // Hold the joints square across both steps. The paired benches keep
