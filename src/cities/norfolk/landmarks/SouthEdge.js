@@ -1,7 +1,7 @@
 import { FRONTAGE } from '../materials.js';
 import { edgeFrame } from './Frontage.js';
 import { chapelGable, roundedEntry, workshopYard } from './SouthShops.js';
-import { rowRoof } from './SouthRows.js';
+import { courtGutter, courtOutlet, rowRoof } from './SouthRows.js';
 import { interval, shopEntry, southFronts, upperLights } from './SouthFronts.js';
 import { brickFace, face } from './StreetFront.js';
 import { roofSheets } from './parts.js';
@@ -67,6 +67,46 @@ function workshopRoof(mass, { length, rect, band }, y) {
   }
 }
 
+// The shallow Moseley roof has two runs of standing seams. Set the
+// roof lights between folds on the window side, clear of the gutter
+// and ridge. The short ends already carry their own rakes and vents.
+function moseleyRoof(mass, ring, top, tone) {
+  const rise = 1.21, width = edgeFrame(ring[0], ring[1]).length;
+  const run = width * 0.494;
+  gable(mass, ring, top, rise, tone);
+  for (const i of [1, 3]) {
+    const wall = face(mass, ring[i], ring[(i + 1) % 4]);
+    const { length, rect, band } = wall;
+    courtGutter(mass, wall, top);
+    if (i === 1) {
+      for (const x of [0.31, length - 0.31]) courtOutlet(mass, wall, x, top);
+      band(0, length, top + rise - 0.022, top + rise + 0.084, -run + 0.11, bronze, run - width - 0.11);
+    }
+
+    // Extend the back of each raised strip to meet the pitched roof.
+    const strip = (l, r, start, end, lift, finish) => {
+      const section = d => rect(l, r, 0.067 - d, -d - lift * run / rise);
+      const height = d => top + rise * d / run + lift;
+      mass.loft(section(start), section(end), height(start), height(end), finish, { cap: true, soffit: true });
+    };
+    const pitch = length / 30;
+    for (let j = 1; j < 30; j++) {
+      const x = j * pitch;
+      strip(x - 0.023, x + 0.023, 0.16, run, 0.022, bronze);
+    }
+    if (i !== 1) continue;
+    for (const centre of [5, 15, 25]) {
+      const l = (centre - 2) * pitch, r = (centre + 2) * pitch;
+      strip(l, r, 0.97, 3.92, 0.083, bronze);
+      for (let j = 0; j < 4; j++) {
+        const x = l + j * pitch;
+        strip(x + 0.049, x + pitch - 0.049, 1.09, 3.8, 0.113, FRONTAGE.windows[1]);
+      }
+      for (const d of [1.04, 2.42, 3.8]) strip(l, r, d, d + 0.09, 0.137, cornice);
+    }
+  }
+}
+
 export function southEdge(mass, bricks, decks, b, glass, shingles) {
   const { id, ring } = b;
   const row = southRows.has(id);
@@ -122,7 +162,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
       workshopRoof(mass, face(mass, ring[5], ring[6]), 8.48);
       break;
     case 407402639: step(bay(3, 1.4, 14.7, 1.2, 8.3), 9.46, brown); break;
-    case 407403049: gable(mass, rowPlan(ring), top, 1.21, brown); break;
+    case 407403049: moseleyRoof(mass, rowPlan(ring), top, brown); break;
     case 407247287: gable(mass, rowPlan(ring), top, 1.92, clay); break;
     case 407246519: { // A long lower wing behind the sanctuary.
       const nave = rowPlan(bay(11, 0.2, 26.5, 0.2, 17.35));

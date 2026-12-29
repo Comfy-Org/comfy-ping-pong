@@ -116,7 +116,7 @@ const loading = new Map([
   [407403164, [1, 2]], [407401767, [2]], [407403049, [2, 3]],
 ]);
 
-const glazedWorkshops = new Set([407401734, 407401767, 407402639]);
+const glazedWorkshops = new Set([407401734, 407401767, 407402639, 407403049]);
 const shopCount = width => Math.max(1, Math.round(width / 4.7));
 
 // Paving uses the same centre bay, including the cut return at Salter.
