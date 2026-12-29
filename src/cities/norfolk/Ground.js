@@ -135,9 +135,11 @@ const CELL = 24;
 // Test the two triangles of each glass face together. Trim the ends of the
 // draw in panel order, or skip it entirely when only the gaps are in view.
 const SCREEN_RANGES = { cameraOnly: true, cullRanges: true, rangeSize: 2 };
-// Dense paving can skip hidden stretches without changing the order of
-// visible slabs. Use the same runs for downtown sidewalks and Town Point.
-const PAVING_RANGES = { cullRanges: 'compact', rangeSize: 128 };
+// A paving batch can jump between blocks or circle a single tree well.
+// Split at those jumps and cap dense runs without reordering the slabs.
+function slabRanges(slabs) {
+  return { cullRanges: 'compact', rangeSize: nearbyTriangleRanges(slabs.at, 32, 192) };
+}
 // Capture the option before the game tidies the address, so ?npcs=0 skips the download.
 const WITH_PEDESTRIANS = new URLSearchParams(globalThis.location?.search ?? '').get('npcs') !== '0';
 
@@ -336,7 +338,7 @@ export class Ground {
    * One flat thing of one surface. They're drawn in the order they're laid, each over the last and
    * before anything that stands up (materials.js says why): `_laid` counts them.
    */
-  _lay(flat, material, name, tile = 1, y = STREET, ranges = flat instanceof AvenueSlabs ? PAVING_RANGES : {}) {
+  _lay(flat, material, name, tile = 1, y = STREET, ranges = flat instanceof AvenueSlabs ? slabRanges(flat) : {}) {
     if (flat.empty) return null;
     const { rangeSize, cullRanges = true } = ranges;
     const mesh = new THREE.Mesh(flat.geometry(tile), material);
@@ -516,7 +518,8 @@ export class Ground {
       { cullRanges: 'compact', rangeSize: 8 });
     // The paved paths radiate from the roundel. Skip hidden runs between
     // visible spokes while keeping the original order of the inlays.
-    this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3, STREET, PAVING_RANGES);
+    this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3, STREET,
+      { cullRanges: 'compact', rangeSize: 128 });
     // The small flagstone batch also includes the Brambleton hotel court.
     // A range crossing the join would span both districts.
     this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8, STREET, { rangeSize: 1 });
@@ -556,8 +559,7 @@ export class Ground {
     const crossingRanges = { rangeSize: 2 };
     this._lay(west.setts, surface.freemasonStone(), 'Freemason stone paving', 3.6, STREET, crossingRanges);
     this._lay(west.tables, surface.promenadeBrick(), 'Brick crossings', surface.PROMENADE_TILE, STREET, crossingRanges);
-    this._lay(west.trim, surface.avenuePaving(), 'Freemason gutters and brick headers', 1, STREET,
-      { cullRanges: 'compact', rangeSize: 32 });
+    this._lay(west.trim, surface.avenuePaving(), 'Freemason gutters and brick headers');
     layMarkings(avenues.bars, surface.paint(), 'crossings');
     const signals = buildSignals(shadows);
     this.showSignals = signals.show;
