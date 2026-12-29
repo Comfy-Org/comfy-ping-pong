@@ -260,24 +260,48 @@ function gable(mass, section, half, peak) {
   mass.loft(section(-lip, lip, 0), section(-0.03, 0.03, 0), shoulder, peak, silver, { cap: true });
 }
 
+// Set a stone on each column axis and one in each opening. This
+// keeps both pairs of rail sockets on the centre stone, clear of
+// the joints. The last tread continues into the two landing courses.
+const going = 0.22, rise = landing / 6, jointDepth = 0.016, landingBack = -3.34;
+function porticoSteps(mass, f, columnPitch) {
+  const { length: w, rect, panel } = f;
+  const middle = w / 2;
+  const cuts = [0.12];
+  for (let j = 0; j < 10; j++) cuts.push(middle + (j - 4.5) * columnPitch / 2);
+  cuts.push(w - 0.12);
+
+  for (let i = 0; i < 6; i++) {
+    const top = (i + 1) * rise, nose = i ? -i * going + 0.03 : 0;
+    const edge = nose - 0.03, bed = i === 5 ? -2.13 : -(i + 1) * going;
+    // The lowest riser is the face of the foundation. Recess the
+    // bedding below each cap so the stone joints have a real bottom.
+    if (i) mass.block(rect(0.12, w - 0.12, edge, landingBack), {
+      base: i * rise - jointDepth, top: top - jointDepth, tone: granite, roof: cornice, edges: false,
+    });
+    for (let j = 1; j < cuts.length; j++) {
+      const l = cuts[j - 1], r = cuts[j];
+      if (j > 1) panel(l - 0.009, l + 0.009, i * rise, top - 0.054, cornice, edge + 0.006);
+      const finish = (i + j) % 3 ? stone : granite;
+      const slab = (d, inset) => rect(l + inset, r - inset, d, bed);
+      mass.loft(slab(edge, 0.007), slab(nose, 0.007), top - 0.065, top - 0.052, cornice);
+      mass.loft(slab(nose, 0.007), slab(nose, 0.007), top - 0.052, top - 0.014, lintel);
+      mass.loft(slab(nose, 0.007), slab(nose - 0.014, 0.012), top - 0.014, top, finish, { cap: true });
+      if (i === 5) mass.block(rect(l + 0.012, r - 0.012, bed - 0.018, landingBack), {
+        base: top - jointDepth, top, tone: granite, roof: j % 3 ? stone : granite, edges: false,
+      });
+    }
+  }
+  for (const x of [middle - 0.65, middle + 0.65]) stairRail(mass, f, x, landing);
+}
+
 // The projecting edge faces Bank Street. Measure along it and back
 // into the hall. The full step, column bases and cornices stay within
 // the eight retained OSM corners, including the two small returns.
 function portico(mass, f, columnPitch) {
-  const { length: w, rect, band, panel } = f;
+  const { length: w, rect } = f;
   const middle = w / 2;
-  for (let i = 1; i < 6; i++) {
-    const top = landing * (i + 1) / 6, edge = -i * 0.22;
-    mass.block(rect(0.12, w - 0.12, edge, -3.56), {
-      base: landing * i / 6, top, tone: granite, roof: stone, edges: false,
-    });
-    band(0.12, w - 0.12, top - 0.052, top, edge + 0.03, lintel, edge);
-    for (let j = 1; j < 12; j++) {
-      const x = w * j / 12;
-      panel(x - 0.009, x + 0.009, top - landing / 6, top - 0.052, cornice, edge + 0.006);
-    }
-  }
-  for (const x of [middle - 0.65, middle + 0.65]) stairRail(mass, f, x, landing);
+  porticoSteps(mass, f, columnPitch);
   for (let i = 0; i < 6; i++) {
     const x = 1.3 + i * columnPitch;
     porticoColumn(mass, f, x, landing, beam);
@@ -337,9 +361,14 @@ export function macArthurMemorial(mass, ring, shadows, glass) {
   const mid = garden.length / 2;
   const [a, b, c, d] = garden.rect(mid - 1.01, mid + 1.01, 0.298, -0.04);
   const plinth = [ring[0], a, d, c, b, ring[1], ring[2]];
-  mass.block([...plinth, ...outline.slice(3)], { top: landing / 6, tone: cornice, roof: granite });
-  mass.block([...plinth, ring[5], outline[6], outline[7]], {
-    base: landing / 6, top: landing, tone: granite, roof: stone,
+  // Leave room for the first nosing inside the mapped step line
+  // and end the rear plinth flush against the landing stones.
+  const base = rise - jointDepth;
+  mass.block([...plinth, point(0.001, -0.03), point(w - 0.001, -0.03), ...outline.slice(5)], {
+    top: base, tone: granite, roof: cornice,
+  });
+  mass.block([...plinth, point(0.12, landingBack), point(w - 0.12, landingBack), ...outline.slice(5)], {
+    base, top: landing, tone: granite, roof: stone,
   });
   avenueBase(face(mass, outline[6], outline[7]));
   const columnPitch = (w - 2.6) / 5;
