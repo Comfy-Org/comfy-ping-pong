@@ -147,6 +147,8 @@ export function streetChunks(street, shadows, benches, mass) {
         // Split at the jump from the entrance roof to the main deck, then
         // take four rows of 72 quads at a time. The stage can use larger runs.
         [roofDeck(), { radius: 72, maxTriangles: 576 }], [concreteDeep(), { radius: 72, maxTriangles: 1024 }],
+        // Separate the roof hatches and vent banks from the ground-level trim.
+        [coping(), { radius: 20 }],
       ]),
       bounds: { minX: 47, maxX: 131, minZ: 30, maxZ: 95, minY: -2, maxY: 30 },
       load: () => import('./landmarks/ChryslerHall.js'),
