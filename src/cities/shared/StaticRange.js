@@ -61,20 +61,29 @@ export function triangleRanges(geometries) {
  * boundaries. Culling still measures every vertex.
  */
 export function nearbyTriangleRanges(xyz, radius, maxTriangles = Infinity) {
-  if (!Number.isFinite(radius) || radius <= 0 || xyz.length % 9 !== 0) {
-    throw new RangeError('Expected complete XYZ triangles and a positive radius');
+  return nearbyRanges(xyz, 9, radius, maxTriangles);
+}
+
+/** As above for unindexed LineSegments, counting pairs of XYZ endpoints. */
+export function nearbySegmentRanges(xyz, radius, maxSegments = Infinity) {
+  return nearbyRanges(xyz, 6, radius, maxSegments);
+}
+
+function nearbyRanges(xyz, stride, radius, maxCount) {
+  if (!Number.isFinite(radius) || radius <= 0 || xyz.length % stride !== 0) {
+    throw new RangeError('Expected complete XYZ primitives and a positive radius');
   }
-  if (maxTriangles !== Infinity) checkCount(maxTriangles);
+  if (maxCount !== Infinity) checkCount(maxCount);
   if (!xyz.length) return; // An empty batch needs no rangeSize override.
-  const sizes = [], limit = radius * radius, maxLength = maxTriangles * 9;
+  const sizes = [], limit = radius * radius, maxLength = maxCount * stride;
   let start = 0;
-  for (let i = 9; i < xyz.length; i += 9) {
+  for (let i = stride; i < xyz.length; i += stride) {
     const dx = xyz[i] - xyz[start], dy = xyz[i + 1] - xyz[start + 1], dz = xyz[i + 2] - xyz[start + 2];
     if (i - start < maxLength && dx * dx + dy * dy + dz * dz <= limit) continue;
-    sizes.push((i - start) / 9);
+    sizes.push((i - start) / stride);
     start = i;
   }
-  sizes.push((xyz.length - start) / 9);
+  sizes.push((xyz.length - start) / stride);
   return sizes;
 }
 

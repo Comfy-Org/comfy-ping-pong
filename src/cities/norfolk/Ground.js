@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { breathe } from '../../render/Backstage.js'; // (the build stops for breath between its steps)
 import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
-import { nearbyTriangleRanges } from '../shared/StaticRange.js';
+import { nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { Traffic } from '../../vehicles/Traffic.js';
 import { makeCar } from '../../vehicles/Cars.js';
 import { junctionPhase, norfolkRoutes } from './Traffic.js';
@@ -739,8 +739,10 @@ export class Ground {
       panes.receiveShadow = true;
       panes.position.y = STREET;
       this._towerGlass = panes;
-      // Keep nearby panes together to limit index updates as the camera turns.
-      this.chunks.addStatic('tower-glass', panes, { cameraOnly: true, cullRanges: 'compact', rangeSize: 128 });
+      // Split at gaps between towers, keeping dense rows of panes together.
+      this.chunks.addStatic('tower-glass', panes, {
+        cameraOnly: true, cullRanges: 'compact', rangeSize: nearbyTriangleRanges(towerPanes.at, 64, 192),
+      });
     }
     const shops = granby.build(STREET);
     this._shopGlass = shops.glass;
@@ -768,8 +770,10 @@ export class Ground {
     lines.frustumCulled = false;
     blocks.position.y = lines.position.y = STREET;
     this.chunks.addStatic('buildings', blocks, { cullRanges: true });
-    // A few roof and corner segments can span an entire building.
-    this.chunks.addStatic('outlines', lines, { cameraOnly: true, cullRanges: 'compact', rangeSize: 32 });
+    // Keep roof and corner lines in source order across gaps between blocks.
+    this.chunks.addStatic('outlines', lines, {
+      cameraOnly: true, cullRanges: 'compact', rangeSize: nearbySegmentRanges(mass.lines, 64, 64),
+    });
   }
 
   _landmarks(shadows, benches) {

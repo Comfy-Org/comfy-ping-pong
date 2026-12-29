@@ -11,7 +11,7 @@ import { queueUpload, slotArray } from '../src/cities/shared/BufferUpdates.js';
 import { chunkTierMargin, compactLevels, levelAt, levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { ALL_PLANES, clipMask, runBounds } from '../src/cities/shared/RunBounds.js';
 import { staticInstances } from '../src/cities/shared/StaticInstances.js';
-import { nearbyTriangleRanges, triangleRanges } from '../src/cities/shared/StaticRange.js';
+import { nearbySegmentRanges, nearbyTriangleRanges, triangleRanges } from '../src/cities/shared/StaticRange.js';
 
 const bounds = { minX: -100, maxX: 0, minZ: -1, maxZ: 1 };
 const at = x => ({ x, z: 0 });
@@ -3166,6 +3166,30 @@ test('nearby triangles stay anchored to the first corner and retain full culling
   assert.equal(nearbyTriangleRanges([], 5), undefined);
   assert.throws(() => nearbyTriangleRanges(points.subarray(1), 5), RangeError);
   assert.throws(() => nearbyTriangleRanges(points, 0), RangeError);
+});
+
+test('nearby line ranges count complete segments and cull against both endpoints', () => {
+  const points = new Float32Array([
+    0, 0, 0, 1, 0, 0,
+    3, 4, 0, 4, 4, 0,
+    6, 8, 0, 20, 8, 0,
+    30, 0, 0, 31, 0, 0,
+  ]);
+  const rangeSize = nearbySegmentRanges(points, 5);
+  assert.deepEqual(rangeSize, [2, 1, 1]);
+  assert.deepEqual(nearbySegmentRanges(points, 50, 3), [3, 1]);
+  assert.equal(nearbySegmentRanges([], 5), undefined);
+  assert.throws(() => nearbySegmentRanges(points.subarray(3), 5), RangeError);
+  const lines = new LineSegments(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(points, 3)));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('edges', lines, { cameraOnly: true, cullRanges: 'compact', rangeSize });
+  const view = new Box3(new Vector3(19, 7, -1), new Vector3(21, 9, 1));
+  chunks.update(at(20), view);
+  assert.equal(lines.visible, true);
+  assert.equal(lines.geometry.drawRange.count, 2);
+  assert.deepEqual([...lines.geometry.index.array.slice(0, 2)], [4, 5]);
+  chunks.update(at(25), view.translate(new Vector3(5, 0, 0)));
+  assert.equal(lines.visible, false);
 });
 
 test('triangle ranges count only new indexed and unindexed pieces at each boundary', () => {
