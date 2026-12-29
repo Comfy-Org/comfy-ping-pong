@@ -100,19 +100,27 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   };
   const grade = d => row(mid, d, (right - left) / 2 + flare * Math.max(0, d / run));
   const courses = 6;
-  const depths = [back - 1, back, -6, -3, 0, 1.5, 3, 4.5, run];
+  const cuts = [0, 1.5, 3, ...Array.from({ length: courses }, (_, i) => (i + 1) * run / courses)];
+  const depths = [back - 1, back, -6, -3, ...cuts];
   for (const [t, edge] of [[low, left], [high, right]]) {
     // The battered concrete shoulders die out at the crest. Fan the
     // toe, face and coping together so none bridges the lane fold.
     const bank = (d, u) => at(t + (edge - t) * (1 - d / run) * u, d);
-    for (const [l, r, tint] of [[0, 0.14, 0.96], [0.14, 0.18, 0.36],
-      [0.18, 0.84, 0.66], [0.84, 0.88, 0.31], [0.88, 1, 0.52]]) {
-      for (let j = 0; j < courses; j++) {
-        const d = j * run / courses, end = (j + 1) * run / courses;
-        const ring = [bank(d, l), bank(d, r), bank(end, r)];
-        if (j + 1 < courses) ring.push(bank(end, l));
-        slab.pour(ring, tint);
+    // Match the intermediate shade stations on the lanes. Cut a
+    // joint across the shoulder at each change of concrete pour.
+    const panel = (d, end, l, r, tint) => {
+      const ring = [bank(d, l), bank(d, r), bank(end, r)];
+      if (end < run) ring.push(bank(end, l));
+      slab.pour(ring, tint);
+    };
+    for (let j = 1; j < cuts.length; j++) {
+      const d = cuts[j - 1], end = cuts[j];
+      const cut = end >= 4.5 && end < run ? end - 0.041 : end;
+      for (const [l, r, tint] of [[0, 0.14, 0.96], [0.14, 0.18, 0.36],
+        [0.18, 0.84, 0.66], [0.84, 0.88, 0.31], [0.88, 1, 0.52]]) {
+        panel(d, cut, l, r, tint);
       }
+      if (cut < end) panel(cut, end, 0, 1, 0.18);
     }
     // Carry both folds through the hidden returns all the way to
     // the back wall. This cuts the street plane out of the opening
@@ -122,18 +130,18 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   }
   for (let i = 1; i < depths.length; i++) section(grade(depths[i - 1]), grade(depths[i]), depths[i] > 0);
 
-  // The lane centre turns into the boulevard drive before the
-  // joint with the asphalt. Keep the same tangent across that joint.
-  const [x, z] = at(mid, run);
+  // Continue both flaring gutters along their actual tangents at
+  // the crest. Ease them back to parallel at the turning court.
   const [end] = grove.at(-1);
+  const lead = 11;
   const bend = new THREE.CubicBezierCurve(
-    new THREE.Vector2(x, z), new THREE.Vector2(x + 11, z - 1.42),
-    new THREE.Vector2(105.2, 12.42), new THREE.Vector2(end, 11.32));
+    new THREE.Vector2(...at(mid, run)), new THREE.Vector2(...at(mid, run + lead)),
+    new THREE.Vector2(end - 8, 12.4), new THREE.Vector2(end, 11.32));
   const line = bend.getPoints(18);
   const rows = line.map((p, i) => {
     const u = i / (line.length - 1), eased = u * u * (3 - 2 * u);
-    const half = (high - low) / 2 * (1 - eased) + 3.92 * eased;
-    return side => [p.x + half * side * ux * (1 - eased), p.y + half * side * (uz + (1 - uz) * eased)];
+    const reach = (high - low) / 2 * (1 - eased) + 3 * u * (1 - u) ** 2 * lead * flare / run;
+    return side => [p.x + side * ux * reach, p.y + side * (uz * reach + 3.92 * eased)];
   });
   for (let i = 1; i < rows.length; i++) section(rows[i - 1], rows[i]);
   slab.pour([...grove, ...rows.map(at => at(-1)).reverse()], 0.83);
@@ -171,7 +179,9 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
 const garden = edgeFrame(PLAZA.ring[16], a);
 const bays = 11;
 const pitch = garden.length / bays;
-const rim = i => 0.56 + 0.105 * Math.min(4, i);
+const beamTop = 1.09;
+const rim = i => i < 2 ? 0.68 : i < 5 ? 0.87 : beamTop;
+const projection = i => i < 2 ? 0.74 : i < 5 ? 0.93 : 1.12;
 
 // Each bay hangs from the deck. Keep the back face on the collision
 // strip and cantilever the folded outer face over the grass or drive.
@@ -204,28 +214,55 @@ export function garageReturn({ trim, walls, stone, cap }, point, start, end, tur
     section(head, 0.85, 0.024)], 0.08), x, 0, z, turn);
 }
 
-export function garageWall({ walls, cap, trim, stone }, turn, street) {
+// The terrace edge is a continuous retaining wall with open planting
+// troughs above it. Local -Z is the drive. Keep the inside face flush
+// with the parapet strip even where the trough widens over the verge.
+function trough({ walls, trim, cap }, at, t, turn, w, head, front) {
+  const [x, z] = at(t);
+  const rear = -0.23;
+  const strip = (batch, l, r, from, to, base, top) => {
+    const [u, v] = at(t + (l + r) / 2, (from + to) / 2);
+    batch.box(r - l, top - base, to - from, u, base, v, turn);
+  };
+  const end = w / 2;
+  strip(trim, -end, end, rear + 0.04, front - 0.04, 0.09, head - 0.19);
+  // The dark bed sits below two independent runs of pale coping.
+  for (const d of [rear + 0.1, front - 0.1]) {
+    flutedBay(walls, x, z, turn, [
+      [0.025, w, 0.19, 0, -d], [head - 0.15, w, 0.19, 0, -d],
+    ]);
+    cap.add(casting([[head - 0.15, w, 0.25, 0, -d], [head - 0.12, w, 0.3, 0, -d],
+      [head - 0.026, w, 0.3, 0, -d], [head, w - 0.04, 0.26, 0, -d]], 0.018), x, 0, z, turn);
+  }
+  for (const l of [-end, end - 0.19]) {
+    strip(walls, l, l + 0.19, rear + 0.19, front - 0.19, 0.025, head - 0.15);
+    strip(cap, l, l + 0.19, rear + 0.25, front - 0.25, head - 0.15, head);
+  }
+}
+
+export function garageWall(parts, turn, street) {
+  const { walls, trim, stone } = parts;
   for (let i = 0; i < bays; i++) {
-    const [x, z] = garden.point((i + 0.5) * pitch);
-    const head = rim(i), w = pitch - 0.056;
-    // The face is continuous down to the plinth. Only the head
-    // kicks out to carry the planting, leaving a deep shadow line
-    // and a narrow vertical contraction joint between panels.
-    const [sx, sz] = garden.point((i + 0.5) * pitch, 0.12);
-    trim.box(pitch, head - street - 0.15, 0.58, sx, street, sz, turn);
-    stone.box(w, 0.22, 0.64, sx, street, sz, turn);
+    const t = (i + 0.5) * pitch;
+    const [x, z] = garden.point(t);
+    const head = rim(i), w = pitch - 0.035;
+    const front = projection(i);
+    // Return each fluted panel into the recessed base. The upper
+    // wall flares out from the vertical shaft to support the trough.
+    const [sx, sz] = garden.point(t, 0.105);
+    trim.box(pitch, 0.11 - street, 0.59, sx, street, sz, turn);
+    stone.add(casting([
+      [street, w, 0.59, 0, -0.12], [street + 0.18, w, 0.59, 0, -0.12],
+      [street + 0.23, w, 0.48, 0, -0.12],
+    ], 0.035), x, 0, z, turn);
+    const section = (y, out) => [y, w, out + 0.14, 0, (0.14 - out) / 2];
     flutedBay(walls, x, z, turn, [
-      [street + 0.22, w, 0.42, 0, -0.28],
-      [head - 0.78, w, 0.42, 0, -0.28],
-      [head - 0.52, w, 0.73, 0, -0.44],
-      [head - 0.21, w, 0.73, 0, -0.44],
+      section(street + 0.27, 0.48), section(-0.67, 0.48),
+      section(-0.23, front - 0.04), section(-0.125, front - 0.04),
     ]);
-    flutedBay(walls, x, z, turn, [
-      [0.065, w, 0.1, 0, 0.18], [head - 0.14, w, 0.1, 0, 0.18],
-    ]);
-    const [px, pz] = garden.point((i + 0.5) * pitch, 0.31);
-    stone.box(w, 0.09, 1.08, px, head - 0.21, pz, turn);
-    cap.box(w, 0.12, 1.14, px, head - 0.12, pz, turn);
+    stone.add(casting([section(-0.085, front - 0.13), section(0.045, front),
+      section(0.115, front)], 0.04), x, 0, z, turn);
+    trough(parts, garden.point, t, turn, w, head, front);
   }
 }
 
@@ -270,82 +307,102 @@ export function garageVerge({ brick, slabs, seams }, arenaPoint) {
   }
 }
 
-// Let the vines hang in overlapping curtains on the drive side only.
-// Break the planting at the expansion joints and above both lanes.
+// Fill the recessed beds, with intermittent curtains hanging over
+// the outer coping. Leave the two narrow troughs as low planting.
 export function garagePlanting(shrubs) {
-  const trailing = (frame, start, end, head, depth, drop) => {
-    const count = Math.ceil((end - start) / 0.39);
+  const trailing = (frame, start, end, head, front, drop) => {
+    const count = Math.ceil((end - start) / 0.42);
     for (let i = 0; i < count; i++) {
       const t = start + (i + 0.5) * (end - start) / count;
-      const [x, z] = frame.point(t, depth - 0.28);
-      const h = 0.27 + 0.075 * Math.sin(3 * t);
-      shrubs.add(new THREE.IcosahedronGeometry(1, 1).rotateY(t).scale(0.44, h, 0.42), x, head + h * 0.43, z);
-      const fall = drop * (0.61 + 0.26 * Math.sin(2.8 * t) + 0.13 * Math.cos(11 * t));
-      const [px, pz] = frame.point(t, depth);
+      const [x, z] = frame.point(t, front * 0.42);
+      const vigor = 0.54 + 0.29 * Math.sin(1.8 * t) + 0.17 * Math.cos(4.6 * t);
+      const h = 0.22 + 0.29 * vigor;
+      shrubs.add(new THREE.IcosahedronGeometry(1, 1).rotateY(t).scale(0.61, h, 0.61), x, head + h * 0.12, z);
+      if (!drop || vigor < 0.19) continue;
+      // Curve the upper foliage out across the cap and let its
+      // lower half fall back towards the recessed concrete shaft.
+      const fall = drop * vigor;
+      const [px, pz] = frame.point(t, front);
       const vine = new THREE.IcosahedronGeometry(1, 1).rotateY(5 * t);
       const pos = vine.attributes.position;
       for (let j = 0; j < pos.count; j++) {
-        const y = pos.getY(j), spread = 0.22 + 0.13 * y;
-        pos.setXYZ(j, pos.getX(j) * spread + 0.06 * Math.sin(y * 5 + t),
-          y * (fall / 2 + 0.14), pos.getZ(j) * spread);
+        const y = pos.getY(j), spread = 0.29 + 0.14 * y;
+        const reach = 0.16 - 0.31 * Math.max(0, y) ** 2 - Math.max(0, -y) * 0.14;
+        const [u, v] = frame.point(t + spread * pos.getX(j) + 0.1 * Math.sin(y * 5 + t),
+          front + reach - spread * pos.getZ(j));
+        pos.setXYZ(j, u - px, y * (fall / 2 + 0.21), v - pz);
       }
       vine.computeVertexNormals();
       shrubs.add(vine, px, head + 0.11 - fall / 2, pz);
     }
   };
   for (let i = 0; i < bays; i++) {
-    if (i === 2 || i === 5) continue;
-    trailing(garden, i * pitch + 0.25, (i + 1) * pitch - 0.25, rim(i), 0.96,
-      i < 4 ? 1.15 : 2.36);
+    const drop = i === 2 || i === 5 ? 0 : i < 4 ? 1.15 : 2.36;
+    trailing(garden, i * pitch + 0.25, (i + 1) * pitch - 0.25, rim(i), projection(i), drop);
   }
   const beam = edgeFrame(a, b);
-  trailing(beam, 0.25, left - 0.24, 0.99, 0.68, 1.21);
-  trailing(beam, right + 0.26, length - 0.34, 0.99, 0.68, 2.1);
+  trailing(beam, 0.25, left - 0.24, beamTop, 0.94, 1.21);
+  trailing(beam, right + 0.26, length - 0.34, beamTop, 0.94, 2.1);
 }
 
-export function garagePortal({ trim, stone, walls, cap }, turn, street) {
+export function garagePortal(parts, turn, street) {
+  const { trim, stone, walls, cap } = parts;
   const box = (batch, start, end, base, top, front, rear) => {
     const [x, z] = point((start + end) / 2, (front + rear) / 2);
     batch.box(end - start, top - base, front - rear, x, base, z, turn);
   };
   const foot = street - fall;
-  // Set the supports back under the beam and return the wing walls
-  // into the cut, leaving a single deep shadow across the entrance.
-  for (const [l, r] of [[0, left], [right, length]]) {
-    box(trim, l, r, foot, -0.19, -0.32, -1.62);
-    box(stone, l, r, foot, street + 0.19, 0.08, -0.41);
-    box(walls, l, r, street + 0.19, -0.25, 0.03, -0.42);
-  }
-  // Keep the full double opening clear. The two battered abutments
-  // carry the transfer beam outboard of the ramp, with the first
-  // centre support one structural bay back in the garage.
-  for (const side of [-1, 1]) {
+  // The outside bays are deep planter returns. Pull the end walls
+  // behind the jambs so the bearings read across the falling drive.
+  for (const [l, r, side] of [[0, left, -1], [right, length, 1]]) {
     const t = side < 0 ? left : right;
-    const [x, z] = point(t + side * 0.31, -0.79);
+    const [x, z] = point(t + side * 0.36, -0.65);
+    const [cx, cz] = point((l + r) / 2);
+    box(trim, l, r, foot, -0.24, -0.34, -1.62);
+    box(stone, l, r, foot, street + 0.19, 0.08, -0.41);
+    flutedBay(walls, cx, cz, turn, [
+      [street + 0.19, r - l, 0.42, 0, 0.19], [-0.85, r - l, 0.42, 0, 0.19],
+      [-0.31, r - l, 0.87, 0, -0.035],
+    ]);
     stone.add(casting([
-      [foot, 0.62, 1.46, 0, 0], [foot + 0.36, 0.62, 1.46, 0, 0],
-      [-0.96, 0.52, 1.38, 0, 0], [-0.49, 1.21, 1.86, -side * 0.28, -0.24],
-      [-0.29, 1.21, 1.86, -side * 0.28, -0.24],
-    ], 0.075), x, 0, z, turn);
+      [foot, 0.72, 1.59, 0, 0], [foot + 0.41, 0.72, 1.59, 0, 0],
+      [-1.06, 0.64, 1.46, 0, 0], [-0.51, 1.24, 2.36, side * 0.26, -0.16],
+      [-0.31, 1.24, 2.36, side * 0.26, -0.16],
+    ], 0.08), x, 0, z, turn);
+    trough(parts, point, (l + r) / 2, turn, r - l - 0.035, beamTop, 0.94);
   }
-  // A single straight fascia spans the cut. The granite drip sits
-  // under a shallow projecting sill, well above the falling drive.
-  box(trim, 0, length, -0.3, -0.18, 0.69, -1.97);
-  box(stone, 0, length, -0.18, -0.045, 0.87, -0.21);
-  box(trim, 0, length, -0.045, 0.92, 0.59, -0.16);
-  for (let i = 1; i < joints.length; i++) {
-    const l = joints[i - 1], r = joints[i], w = r - l - 0.035;
+
+  // A single transfer beam spans both lanes. Recess its soffit and
+  // cut a deep horizontal opening in the centre of the fluted face.
+  box(trim, 0, length, -0.32, -0.22, 0.63, -1.97);
+  box(stone, 0, length, -0.22, 0.105, 0.98, -0.21);
+  box(trim, left, right, 0.105, beamTop - 0.15, 0.46, -0.19);
+  const reveal = 0.24;
+  for (let i = 1; i < 5; i++) {
+    const l = joints[i], r = joints[i + 1], w = r - l - 0.026;
     const [x, z] = point((l + r) / 2);
-    flutedBay(walls, x, z, turn, [
-      [-0.045, w, 0.45, 0, -0.48],
-      [0.065, w, 0.55, 0, -0.53],
-      [0.87, w, 0.55, 0, -0.53],
+    const panel = (bottom, top) => flutedBay(walls, x, z, turn, [
+      [bottom, w, 0.52, 0, -0.64], [top, w, 0.52, 0, -0.64],
     ]);
+    if (i === 1 || i === 4) panel(0.105, beamTop - 0.15);
+    else {
+      panel(0.105, reveal);
+      panel(0.81, beamTop - 0.15);
+    }
     flutedBay(walls, x, z, turn, [
-      [0.035, w, 0.12, 0, 0.17], [0.87, w, 0.12, 0, 0.17],
+      [0.105, w, 0.14, 0, 0.16], [beamTop - 0.15, w, 0.14, 0, 0.16],
     ]);
-    box(stone, l + 0.014, r - 0.014, 0.87, 0.93, 0.83, -0.22);
-    box(cap, l + 0.012, r - 0.012, 0.93, 1.04, 0.89, -0.24);
+    cap.add(casting([
+      [beamTop - 0.15, w, 1.23, 0, -0.34], [beamTop - 0.025, w, 1.23, 0, -0.34],
+      [beamTop, w - 0.04, 1.19, 0, -0.34],
+    ], 0.035), x, 0, z, turn);
+  }
+  for (const t of [joints[2], mid, joints[4]]) {
+    box(stone, t - 0.055, t + 0.055, reveal, 0.81, 0.84, 0.45);
+  }
+  for (let i = 0; i < 5; i++) {
+    const y = reveal + 0.075 + i * 0.108;
+    box(trim, joints[2], joints[4], y, y + 0.039, 0.69, 0.46);
   }
 }
 
