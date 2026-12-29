@@ -131,8 +131,11 @@ export function streetChunks(street, shadows, benches, mass) {
         [bowlLining(), 13, 40],
         // Follow the gallery around the drum. Cap the bronze frames at
         // twelve boxes so a run can stop partway across a glazed bay.
-        [bronze(), 23, 144], [galleryMetal(), 40, 192],
-        [satinMetal(), 40, 204], [foyerLight(), 40, 960],
+        [bronze(), 23, 144],
+        // Follow the fins and rails roughly one bay at a time. Allow
+        // denser runs within a bay to keep the number of bounds steady.
+        [galleryMetal(), 13.5, 480], [satinMetal(), 13.5, 480],
+        [foyerLight(), 40, 960],
         // Group roughly two bays of rim at a time and keep each gallery
         // planter's coping together, separate from the roof above.
         [coping(), 30],
