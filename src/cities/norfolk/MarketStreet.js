@@ -10,7 +10,8 @@ import { paintLadder } from './props/SaintPaulsCrossings.js';
 
 // The two one-way links reach different nodes on the same garage
 // opening. Shape the throat with the island instead of round end caps.
-export const marketDrives = new Set([1079702664, 1071193923, 20612263, 1493537483]);
+const serviceLink = 1493537484;
+export const marketDrives = new Set([1079702664, 1071193923, 20612263, 1493537483, serviceLink]);
 
 function bend(a, b, c) {
   return Array.from({ length: 11 }, (_, i) => {
@@ -183,15 +184,29 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   // Fan the concrete threshold between the two curbs, with a
   // transverse cut where the gate lanes open into the turning court.
   walks.shape([...inner.slice(0, 3), ...outer.slice(0, 5).reverse()]);
-  kerbs.ribbon(inner, 0.68, false);
-  // The service lanes at the north side of the ramp and the two
-  // parking gates interrupt the otherwise continuous high curb.
-  rim(inner.slice(0, 2), -1);
-  rim(inner.slice(6, 11), -1);
+  // Round the service mouth into the flare. Leave the garage lane
+  // open on the west, where its asphalt ends at the short return.
+  // The eastern curb runs all the way back to the straight approach.
+  const link = road(serviceLink);
+  const stem = link.pts.slice(1);
+  const entry = edgeFrame(stem[0], stem[1]);
+  const half = link.width / 2;
+  asphalt.ribbon(stem, link.width, false);
+  kerbs.ribbon(stem, link.width + 0.56, false);
+  asphalt.disc(...stem.at(-1), half);
+  kerbs.disc(...stem.at(-1), half + 0.28);
+  const heel = [246.8, 319.9];
+  const atGate = edgeFrame(inner[0], inner[1]);
+  const shortReturn = bend(inner[1], atGate.point(atGate.length + 1.22), heel);
+  const longReturn = bend(entry.point(0, -half), entry.point(-4.76, -half), inner[6]);
+  asphalt.shape([...shortReturn, entry.point(0, half), ...longReturn, ...inner.slice(2, 6).reverse()]);
+  rim([inner[0], ...shortReturn], -1);
+  rim([...longReturn, ...inner.slice(7, 11)], -1);
+  kerbs.ribbon(inner.slice(10), 0.68, false);
   rim([...inner.slice(12, 14), [294.66, 349.16]], -1);
 
-  brick.shape([[243.21, 318.1], [253.76, 318.41], [267.69, 324.01], [271.54, 328.77],
-    [269.21, 327.14], ...inner.slice(0, 11).reverse()]);
+  brick.shape([[243.21, 317.72], [243.73, 317.72], ...shortReturn.slice().reverse(), inner[0]]);
+  brick.shape([...longReturn, ...inner.slice(7, 11), [271.54, 328.77], [267.69, 324.01], [253.76, 318.41]]);
   // A continuous brick field wraps the stepped wall. The two walks
   // leave the store on axis, then turn towards the mapped crossing.
   const cumberland = road(403879018);
