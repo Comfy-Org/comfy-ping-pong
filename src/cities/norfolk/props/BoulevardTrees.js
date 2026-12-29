@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FRONTAGE, avenueLeafTips, flagColors, lampBrass, leafTints, walkMetal } from '../materials.js';
-import { Parts } from '../landmarks/parts.js';
+import { Parts, casting as castBlock } from '../landmarks/parts.js';
 import { casting } from './Casting.js';
 import { tuft } from './MonticelloPlanters.js';
 import { treeRow } from './TreeRow.js';
@@ -184,9 +184,49 @@ function guardLeaves(parts, turn, low) {
   }
 }
 
+// The four hold-downs bridge the iron hoop and the pale stone keys.
+// Shorten the toes at crossings to leave the narrow slots open.
+function holdDowns(parts, rim, scale, brass) {
+  const plate = castBlock([
+    [0.012, 0.13, 0.162, 0, -0.012],
+    [0.032, 0.13, 0.162, 0, -0.012],
+    [0.038, 0.108, 0.14, 0, -0.012],
+  ], 0.032);
+  // Recess the pin just below the shoulder of the octagonal boss.
+  const boss = new THREE.LatheGeometry([
+    [0.043, 0.038], [0.035, 0.046], [0.026, 0.046], [0.024, 0.038],
+  ].map(([r, y]) => new THREE.Vector2(r, y)), 8).translate(0, 0, -0.012);
+  const pin = new THREE.CylinderGeometry(0.018, 0.022, 0.006, 6).translate(0, 0.041, -0.012);
+  for (const [g, tint] of [[plate, slate], [boss, patina], [pin, brass]]) {
+    g.scale(scale, 1, scale).translate(0, 0, rim);
+    for (let i = 0; i < 4; i++) parts.push([g.clone().rotateY(i * Math.PI / 2), tint]);
+  }
+}
+
+// Cut each end down to the joint bed, keeping the outer bevel
+// continuous around the well and the broad upper face flat.
+function copingStone(radius, rim, step) {
+  const arc = step - 0.012 / radius, bevel = 0.009 / radius;
+  const profile = [[radius, 0.002], [radius - 0.019, 0.021],
+    [rim + 0.007, 0.021], [rim - 0.006, 0.008]];
+  const angles = [0, bevel, arc / 3, 2 * arc / 3, arc - bevel, arc];
+  const stone = new THREE.PlaneGeometry(1, 1, profile.length - 1, angles.length - 1);
+  const p = stone.attributes.position;
+  for (const [i, angle] of angles.entries()) {
+    const a = angle - arc / 2;
+    const end = i === 0 || i === angles.length - 1;
+    for (const [j, [r, y]] of profile.entries()) {
+      p.setXYZ(i * profile.length + j, r * Math.sin(a), end ? Math.min(y, 0.009) : y, r * Math.cos(a));
+    }
+  }
+  const faces = stone.toNonIndexed();
+  faces.computeVertexNormals();
+  return faces;
+}
+
 // The outer stone course sits flush against the paving. Stop the
 // raised ironwork at the edge of the trunk collider.
-function treeWell(radius, rim) {
+function treeWell(radius, rim, scale) {
   const brass = lampBrass().color, parts = [];
   const large = radius > 0.6, guarded = radius > 0.34;
   const joints = large ? 16 : 8;
@@ -201,22 +241,16 @@ function treeWell(radius, rim) {
   // Four pale keys line up with the street and the principal ribs.
   // Drop the outer bevel to the paving, leaving the dark bed exposed
   // only in the narrow joints between the stones.
-  const step = Math.PI * 2 / joints, gap = 0.012 / radius;
-  const arc = step - gap;
+  const step = Math.PI * 2 / joints;
+  const stone = copingStone(radius, rim, step);
   for (let i = 0; i < joints; i++) {
-    const start = i * step - arc / 2;
     const tone = i % (joints / 4) === 0 ? FRONTAGE.lintel : i % 2 ? cornice : precast;
-    // The deep bed meets both edges of the coping. Cut a narrow
-    // shadow joint against the iron instead of leaving a floating lip.
-    const coping = new THREE.LatheGeometry([
-      [radius, 0.002], [radius - 0.019, 0.021],
-      [rim + 0.007, 0.021], [rim - 0.006, 0.008],
-    ].map(([r, y]) => new THREE.Vector2(r, y)), 3, start, arc);
-    parts.push([coping, tone]);
+    parts.push([stone.clone().rotateY(i * step), tone]);
   }
   const lip = guarded ? 0.047 : 0.019;
   ring(rim - lip, rim, 0.022, slate);
   ring(rim - lip * 0.68, rim - lip * 0.4, 0.024, brass);
+  holdDowns(parts, rim, scale, brass);
   if (guarded) {
     if (large) {
       // A recessed soil bed replaces the inner slots. Return the
@@ -239,14 +273,6 @@ function treeWell(radius, rim) {
       }
       spine.computeVertexNormals();
       parts.push([spine.rotateY(i * Math.PI / 4), windows[3]]);
-    }
-    // Tie each pair of grate sectors to the frame at the stone keys.
-    for (let i = 0; i < 4; i++) {
-      const turn = i * Math.PI / 2;
-      parts.push([new THREE.BoxGeometry(0.084, 0.015, 0.105)
-        .translate(0, 0.023, rim - 0.054).rotateY(turn), slate]);
-      parts.push([new THREE.CylinderGeometry(0.019, 0.023, 0.009, 6)
-        .translate(0, 0.035, rim - 0.057).rotateY(turn), brass]);
     }
     // Eight splayed standards with narrow shoulders, a rolled hand
     // rail and two lighter bands. The widest lip fits the trunk box.
@@ -385,9 +411,20 @@ const bedShade = [
 
 // The outer edge of the casting throws a tight shadow onto the
 // bevel. Keep the middle open so the slots retain their highlights.
-function rimShade(radius) {
-  return [[-0.016, 0], [0, 0.46], [0.026, 0.16], [0.06, 0]].map(([offset, opacity]) =>
-    [contour(radius + offset, 0), opacity]);
+function rimShade(rim, scale) {
+  // Fan out over the stone only at the four clips. Space the extra
+  // samples by distance so the toes cast the same tight edge at
+  // every well size.
+  const shoulder = 0.064 * scale / rim;
+  const quarter = [[0, 0.068], [shoulder, 0.045], [1.65 * shoulder, 0],
+    [Math.PI / 8, 0], [Math.PI / 4, 0], [3 * Math.PI / 8, 0],
+    [Math.PI / 2 - 1.65 * shoulder, 0], [Math.PI / 2 - shoulder, 0.045]];
+  const seam = offset => Array.from({ length: 4 }, (_, i) => quarter.map(([angle, toe]) => {
+    const a = i * Math.PI / 2 + angle;
+    const r = rim + offset + toe * scale;
+    return [r * Math.cos(a), r * Math.sin(a)];
+  })).flat();
+  return [[seam(-0.016), 0], [seam(0), 0.46], [seam(0.026), 0.16], [seam(0.06), 0]];
 }
 
 const guardFalloff = [[0.24, 0.31], [0.33, 0.18], [0.47, 0]].map(([r, alpha]) => [
@@ -446,7 +483,8 @@ export function boulevardTrees(sites, groundAt, shadows) {
     const y = groundAt(x, z);
     if (!batches.has(radius)) {
       const rim = radius - (radius > 0.6 ? 0.15 : radius > 0.34 ? 0.088 : 0.068);
-      batches.set(radius, { rim, seam: rimShade(rim), matrices: [] });
+      const scale = radius > 0.6 ? 1 : radius > 0.34 ? 0.78 : 0.49;
+      batches.set(radius, { rim, scale, seam: rimShade(rim, scale), matrices: [] });
     }
     const { seam, matrices } = batches.get(radius);
     const matrix = new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z);
@@ -474,8 +512,8 @@ export function boulevardTrees(sites, groundAt, shadows) {
     mesh.name = 'Saint Pauls tree well borders';
     meshes.push(mesh);
   }
-  for (const [radius, { rim, matrices }] of batches) {
-    const mesh = new THREE.InstancedMesh(treeWell(radius, rim), walkMetal(), matrices.length);
+  for (const [radius, { rim, scale, matrices }] of batches) {
+    const mesh = new THREE.InstancedMesh(treeWell(radius, rim, scale), walkMetal(), matrices.length);
     matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
     mesh.name = 'Saint Pauls tree wells';
     meshes.push(mesh);
