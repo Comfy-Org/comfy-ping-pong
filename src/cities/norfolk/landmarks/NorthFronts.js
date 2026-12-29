@@ -2,7 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { deckExit, recessedShopEdge, shopLayout, shopReturn, tazewellTrim } from './Tazewell.js';
 import { paintedFront, stoneFront } from './TazewellPair.js';
 import { entranceLights, hotelPodium, visitorFront } from './CityHallDetails.js';
-import { civicBay, civicEntry, garageBays, hotelTrim } from './CityHallFronts.js';
+import { civicBay, civicEntry, deckCount, deckFloors, garageBays, hotelTrim } from './CityHallFronts.js';
 import { hotelEntrance, hotelUpper } from './CityHallHotel.js';
 import { doors, fanlight } from './NorthTrim.js';
 import { parishDoor } from './SaintPaulsChurch.js';
@@ -87,16 +87,18 @@ function street(mass, glass, f, id, top, entry, edge) {
 
 // Open spandrels, concrete floor noses and recessed stair glazing.
 // The deck turns from Tazewell into the narrow lane behind the shops.
-function deck(mass, glass, bricks, f, top, floors, edge) {
+function deck(mass, glass, bricks, f, top, edge) {
   const { length: w, panel, band } = f;
-  const stair = edge === 6;
-  const count = Math.max(1, Math.round(w / 7.65)), pitch = w / count, dy = top / floors;
+  const stair = edge === 6, floors = deckFloors;
+  const count = deckCount(w), pitch = w / count, dy = top / floors;
+  // Only the stair keeps a backing panel on the Tazewell elevation.
+  const backing = stair ? pitch : w;
   for (let j = 0; j < floors; j++) {
     const y = j * dy;
-    panel(0, w, y + 0.92, y + dy - 0.31, recess, 0.04, slate);
+    panel(0, backing, y + 0.92, y + dy - 0.31, recess, 0.04, slate);
     band(0, w, y + 0.78, y + 0.96, 0.19, cornice);
     band(0, w, y + dy - 0.31, y + dy, 0.25, precast);
-    panel(0, w, y + 1.16, y + 1.23, silver, 0.11);
+    panel(0, backing, y + 1.16, y + 1.23, silver, 0.11);
   }
   for (let i = 0; i <= count; i++) {
     const x = pitch * i;
@@ -321,7 +323,7 @@ export function northFronts(mass, glass, bricks, ring, id, top, base = 0, floors
         coping(f, top, cornice);
       }
     } else if (id === 408624594) {
-      deck(mass, glass, bricks, f, top, 4, i);
+      deck(mass, glass, bricks, f, top, i);
     } else if (id === 407401875) church(mass, glass, f, i);
     else podium(mass, glass, f, id, i, top);
   });

@@ -1,6 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
 import { fanlight } from './NorthTrim.js';
-import { brickFace } from './StreetFront.js';
+import { brickFace, face } from './StreetFront.js';
 
 // Smooth buff bays between broad limestone piers. The uppermost
 // arches interrupt the bottom moulding of the pale parapet.
@@ -103,6 +103,52 @@ export function civicEntry(f, x, pitch, top) {
   }
 }
 
+export const deckCount = width => Math.max(1, Math.round(width / 7.65));
+export const deckFloors = 4;
+const deckDepth = 4.4;
+
+// One continuous floor behind the four Tazewell openings, stopping
+// at the glazed stair. Keep the brick and columns on the survey line.
+export function deckShell(mass, ring, top, tone) {
+  const { length, point, panel, band } = face(mass, ring[6], ring[7]);
+  const count = deckCount(length), pitch = length / count, dy = top / deckFloors;
+  const l = pitch + 0.28, r = length - 0.28;
+  const wall = [point(l), point(l, -deckDepth), point(r, -deckDepth), point(r)];
+  mass.block([...ring.slice(0, 7), ...wall, ...ring.slice(7)], { top, tone, roof: t.roofs[1] });
+  mass.panel(wall[0], wall[1], 0, top, t.slate, 0.016);
+  mass.panel(wall[2], wall[3], 0, top, t.slate, 0.016);
+  for (let i = 2; i < count; i++) {
+    const x = i * pitch;
+    band(x - 0.28, x + 0.28, 0, top, 0, t.roofs[1], -0.75);
+    band(x - 0.26, x + 0.26, 0, top, -deckDepth + 0.51, t.slate, -deckDepth);
+  }
+  for (let i = 0; i < deckFloors; i++) {
+    const y = i * dy, head = y + dy - 0.31;
+    panel(l, r, y, head, t.tires, -deckDepth + 0.018, t.recess);
+    band(l, r, y, y + 0.12, 0, t.slate, -deckDepth);
+    band(l, r, head, y + dy, 0, t.roofs[1], -deckDepth);
+  }
+}
+
+// Return the beams into the shadow of the deck, with a strip light
+// between them. Keep the guard posts seated on the brick coping.
+function openBay({ band }, l, r, y, head) {
+  const mid = (l + r) / 2;
+  band(l, r, y, y + 0.96, 0.106, t.masonry[2], -0.27);
+  for (const s of [-1, 1]) {
+    const x = mid + s * (r - l) / 4;
+    band(x - 0.106, x + 0.106, head - 0.34, head, -0.16, t.roofs[1], -deckDepth);
+  }
+  band(mid - 0.87, mid + 0.87, head - 0.136, head, -0.68, t.slate, -0.98);
+  band(mid - 0.78, mid + 0.78, head - 0.174, head - 0.136, -0.71, t.lintel, -0.95);
+
+  for (let k = 1; k < 4; k++) {
+    const x = l + k * (r - l) / 4;
+    band(x - 0.042, x + 0.042, y + 0.96, y + 1.63, 0.124, t.slate, 0.04);
+  }
+  for (const h of [1.16, 1.39]) band(l, r, y + h, y + h + 0.048, 0.148, t.silver, 0.086);
+}
+
 // The open top floor has a low concrete upstand and a steel guard.
 // Align its posts with the piers and carry it around the lane chamfer.
 function roofGuard({ band, length: w }, top, count, last) {
@@ -119,7 +165,8 @@ function roofGuard({ band, length: w }, top, count, last) {
 
 // The brick panels sit behind the pier faces. Recess the dark returns
 // above each sill and hang the light housings under the floor beams.
-function deckOpening(bricks, { band, point, panel }, a, b, y, dy) {
+function deckOpening(bricks, f, a, b, y, dy, open) {
+  const { band, point, panel } = f;
   const l = a + 0.28, r = b - 0.28, x = (a + b) / 2, head = y + dy - 0.31;
   brickFace(bricks, point(l, 0.11), point(r, 0.11), y + 0.78, t.masonry[0], y + 0.065);
   band(l, r, y + 0.72, y + 0.79, 0.158, t.stationBrick);
@@ -128,6 +175,7 @@ function deckOpening(bricks, { band, point, panel }, a, b, y, dy) {
     band(u - 0.09, u + 0.09, head - 0.37, head, 0.219, t.slate);
   }
   band(l, r, y + 1.61, y + 1.68, 0.195, t.slate, 0.112);
+  if (open) return openBay(f, l, r, y, head);
   band(x - 0.82, x + 0.82, head - 0.197, head, 0.166, t.slate);
   panel(x - 0.72, x + 0.72, head - 0.152, head - 0.083, t.lintel, 0.178);
 }
@@ -137,19 +185,20 @@ function deckOpening(bricks, { band, point, panel }, a, b, y, dy) {
 export function garageBays(bricks, f, top, floors, count, edge) {
   const { length: w, band, panel } = f;
   const pitch = w / count, dy = top / floors;
-  const exposed = edge >= 3 && edge <= 6, stair = edge === 6;
-  if (exposed) roofGuard(f, top, count, stair);
+  const exposed = edge >= 3 && edge <= 6, tazewell = edge === 6;
+  if (exposed) roofGuard(f, top, count, tazewell);
   for (let i = 0; i < count; i++) {
     const a = i * pitch, b = a + pitch;
-    if (stair && !i) continue;
+    if (tazewell && !i) continue;
     for (let j = 0; j < floors; j++) {
       const y = j * dy;
-      panel(a + 0.3, b - 0.3, y + dy - 0.62, y + dy - 0.31, t.tires, 0.072);
-      if (exposed) deckOpening(bricks, f, a, b, y, dy);
+      if (!tazewell) panel(a + 0.3, b - 0.3, y + dy - 0.62, y + dy - 0.31, t.tires, 0.072);
+      if (exposed) deckOpening(bricks, f, a, b, y, dy, tazewell);
       else {
         panel(a + 0.3, b - 0.3, y + 0.07, y + 0.76, t.masonry[2], 0.092, t.masonry[1]);
         panel(a + 0.46, b - 0.46, y + 0.18, y + 0.65, t.masonry[0], 0.112);
       }
+      if (tazewell) continue;
       for (let k = 1; k < 4; k++) {
         const x = a + k * pitch / 4;
         panel(x - 0.043, x + 0.043, y + 0.91, y + 1.65, t.slate, 0.141);
@@ -161,7 +210,7 @@ export function garageBays(bricks, f, top, floors, count, edge) {
     band(a - 0.41, a + 0.41, top - 0.39, top + 0.29, 0.456, t.cornice);
     band(a - 0.5, a + 0.5, top + 0.29, top + 0.384, 0.49, t.lintel);
   }
-  if (!stair || w < 6) return;
+  if (!tazewell || w < 6) return;
   const end = Math.min(6.1, w - 0.28);
   for (let j = 0; j < floors; j++) {
     const y = j * dy;

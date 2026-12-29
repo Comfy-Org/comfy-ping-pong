@@ -1,6 +1,7 @@
 import { brookeBays, rockefeller } from './Rockefeller.js';
 import { boushCourt } from './BoushCourt.js';
 import { annexRoof, civicShell, hotelRoof } from './CityHallDetails.js';
+import { deckShell } from './CityHallFronts.js';
 import { hotelShell } from './HotelArcade.js';
 import { visitorShell } from './VisitorEntry.js';
 import { collegeShops } from './CollegeShops.js';
@@ -120,6 +121,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
   const shopEdge = recessedShopEdge(id);
 
   if (shopEdge >= 0) shopShell(mass, bricks, glass, b, shopEdge, eaves, tone);
+  else if (id === 408624594) deckShell(mass, ring, eaves, tone);
   else if (id === 407402144) civicShell(mass, bricks, ring, eaves, tone);
   else if (id === 407402202) hotelShell(mass, ring, eaves, tone);
   else if (id === 407402097) visitorShell(mass, glass, ring, eaves, tone);
