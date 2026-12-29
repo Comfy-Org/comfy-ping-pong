@@ -571,11 +571,12 @@ export class Ground {
     });
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
     layMarkings(crossingBed, surface.asphalt(), 'Downtown crossing beds');
-    // A single pair of triangles can span a crossing. Trim these small
-    // batches in place and compact only the denser gutter and header runs.
-    const crossingRanges = { rangeSize: 2 };
-    this._lay(west.setts, surface.freemasonStone(), 'Freemason stone paving', 3.6, STREET, crossingRanges);
-    this._lay(west.tables, surface.promenadeBrick(), 'Brick crossings', surface.PROMENADE_TILE, STREET, crossingRanges);
+    // Keep the long stone strips separate and test each rounded joint in
+    // halves. The brick apron and crossings can use wider runs in paint order.
+    this._lay(west.setts, surface.freemasonStone(), 'Freemason stone paving', 3.6, STREET,
+      { rangeSize: nearbyTriangleRanges(west.setts.at, 2, 6) });
+    this._lay(west.tables, surface.promenadeBrick(), 'Brick crossings', surface.PROMENADE_TILE, STREET,
+      { rangeSize: nearbyTriangleRanges(west.tables.at, 12) });
     this._lay(west.trim, surface.avenuePaving(), 'Freemason gutters and brick headers');
     layMarkings(avenues.bars, surface.paint(), 'crossings');
     const signals = buildSignals(shadows);
