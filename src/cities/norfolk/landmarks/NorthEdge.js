@@ -1,6 +1,7 @@
 import { brookeBays, rockefeller } from './Rockefeller.js';
 import { boushCourt } from './BoushCourt.js';
 import { annexRoof, civicShell, hotelRoof } from './CityHallDetails.js';
+import { hotelShell } from './HotelArcade.js';
 import { visitorShell } from './VisitorEntry.js';
 import { collegeShops } from './CollegeShops.js';
 import { FRONTAGE } from '../materials.js';
@@ -120,6 +121,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
 
   if (shopEdge >= 0) shopShell(mass, bricks, glass, b, shopEdge, eaves, tone);
   else if (id === 407402144) civicShell(mass, bricks, ring, eaves, tone);
+  else if (id === 407402202) hotelShell(mass, ring, eaves, tone);
   else if (id === 407402097) visitorShell(mass, glass, ring, eaves, tone);
   else if (id === 408624581) paintedShell(mass, bricks, ring, eaves, tone);
   else if (id === 408624582) stoneShell(mass, bricks, ring, eaves, brown);
@@ -128,6 +130,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
   ring.forEach((a, i) => {
     const next = ring[(i + 1) % ring.length];
     if (Math.hypot(next[0] - a[0], next[1] - a[1]) < 0.1) return;
+    if (id === 407402202 && i === 3) return; // Stone arcade and recessed glazing.
     if (i === shopEdge) return; // Splayed shop entrance below the transom.
     if (id === 407402097 && i === 13) return; // Recessed visitor centre entrance.
     if (id === 407402144 && i === 2) return; // Recessed frontage in civicShell.
@@ -136,9 +139,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
     if (id === 408624577 && i === 3) return; // Recessed displays opposite the deck.
     if (masonryWall) brickFace(bricks, a, next, eaves, tone);
     const foot = masonryWall ? stone : brown;
-    // The hotel's rusticated front runs down to a pale stone plinth.
-    if (id === 407402202 && i === 3) mass.panel(a, next, 0, 0.58, precast, 0.056, lintel);
-    else mass.panel(a, next, 0, 0.58, bronze, 0.056, foot);
+    mass.panel(a, next, 0, 0.58, bronze, 0.056, foot);
     mass.panel(a, next, eaves - 0.44, eaves, cornice, 0.056, lintel);
   });
   const spans = northFronts(mass, glass, bricks, ring, id, eaves);

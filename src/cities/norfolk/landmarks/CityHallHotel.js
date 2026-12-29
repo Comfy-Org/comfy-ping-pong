@@ -1,7 +1,10 @@
 import { FRONTAGE as t } from '../materials.js';
 import { circle } from './MemorialDome.js';
-import { bar, doors, fanlight, roundel } from './NorthTrim.js';
+import { fanlight, roundel } from './NorthTrim.js';
 import { lights } from './StreetFront.js';
+import { hotelArcade, hotelAxis } from './HotelArcade.js';
+
+export { hotelAxis };
 
 // The downtown hotel's entrance photograph shows a bowed dark fascia
 // and a light soffit. The elliptical plan fits the existing pavement
@@ -36,73 +39,6 @@ function archLayers(mass, rect, x, y, layers, back) {
   }
 }
 
-// Concentric stone reveals above the vestibule and both street lights.
-// Each half-round stops at the spring line so the lower glass can reflect.
-function head(mass, f, x, y, r, entrance = false) {
-  const { rect, band } = f;
-  const layers = [[r, 0.267, t.tires], [r - 0.08, 0.279, t.glass]];
-  if (!entrance) layers.push([r + 0.19, 0.221, t.precast], [r + 0.1, 0.253, t.lintel]);
-  archLayers(mass, rect, x, y, layers, 0.031);
-  // The large opening has a projecting archivolt. Loft only the
-  // stone annulus so the inset dark fanlight remains visible.
-  if (entrance) {
-    const outer = r + 0.267;
-    const half = (radius, h) => Math.sqrt(Math.max(0, radius * radius - h * h));
-    const cut = (h, s) => {
-      const u = x + s * half(r, h), v = x + s * Math.max(0.004, half(outer, h));
-      return rect(Math.min(u, v), Math.max(u, v), 0.486, 0.03);
-    };
-    // Radial joints across the projecting stone, clear of the glass.
-    for (let i = 1; i < 12; i++) {
-      const a = i * Math.PI / 12;
-      bar(mass, f, x + r * Math.cos(a), y + r * Math.sin(a),
-        x + outer * Math.cos(a), y + outer * Math.sin(a), 0.018, 0.493, t.cornice);
-    }
-    // Match the inner arc's cuts, then close the crown above it.
-    const heights = Array.from({ length: 11 }, (_, i) => r * Math.sin(i * Math.PI / 20));
-    const start = Math.asin(r / outer);
-    for (let i = 1; i <= 4; i++) heights.push(outer * Math.sin(start + (Math.PI / 2 - start) * i / 4));
-    for (let i = 1; i < heights.length; i++) {
-      const a = heights[i - 1], b = heights[i];
-      for (const s of [-1, 1]) mass.loft(cut(a, s), cut(b, s), y + a, y + b, t.lintel);
-    }
-  } else {
-    // Circular tracery between the two vertical glazing bars.
-    roundel(mass, f, x, y + 0.472, 0.421, 0.308, t.tires);
-    roundel(mass, f, x, y + 0.472, 0.37, 0.32, t.glass);
-  }
-  band(x - r, x + r, y - 0.06, y + 0.034, 0.299, t.tires);
-  for (const s of [-1, 1]) {
-    const u = x + s * r / 3;
-    band(u - 0.029, u + 0.029, y, y + (r - 0.08) * 0.94, 0.294, t.tires, 0.258);
-  }
-}
-
-// The dark drum over the doors bows out from the straight sidelights.
-// Restrict the curve to the head, leaving the paving below untouched.
-function vestibule(mass, glass, f, x) {
-  const { band, panel, point } = f;
-  lights(glass, f, x - 1.07, x + 1.07, 0.06, 2.62, 2, t.tires);
-  doors(f, x, 1.07, t.slate, 2.49);
-  band(x - 1.906, x + 1.906, 2.57, 2.89, 0.251, t.slate);
-  const bow = d => Array.from({ length: 17 }, (_, i) => {
-    const u = i / 8 - 1;
-    return point(x + (1.204 + d) * u, 0.211 + (0.49 + d) * (1 - u * u));
-  });
-  mass.block(bow(0), { base: 2.42, top: 2.976, tone: t.slate, soffit: true, edges: false });
-  for (const y of [2.41, 2.927]) {
-    mass.block(bow(0.036), { base: y, top: y + 0.055, tone: t.bronze, soffit: true, edges: false });
-  }
-  for (const s of [-1, 1]) {
-    const u = x + s * 1.104, side = x + s * 1.482;
-    band(u - 0.052, u + 0.052, 0.04, 2.485, 0.278, t.tires);
-    band(u - 0.028, u + 0.028, 0.04, 2.485, 0.294, t.slate);
-    panel(side - 0.355, side + 0.355, 1.72, 1.803, t.tires, 0.108);
-    panel(side - 0.355, side + 0.355, 0.31, 1.05, t.slate, 0.112);
-    panel(side - 0.296, side + 0.296, 0.38, 0.98, t.recess, 0.126);
-  }
-}
-
 function windowPair(glass, f, x, seed) {
   for (const s of [-1, 1]) {
     const u = x + s * 0.609;
@@ -133,22 +69,15 @@ function pierFittings(mass, f, pier, side) {
   mass.loft(pole(2.42, 0.086), pole(2.46, 0.033), 6.478, 6.614, t.shop, { cap: true, soffit: true });
 }
 
-// Centre of the third of the four bays, shared with the walk below.
-export const hotelAxis = width => width * 5 / 8;
 const pierOffset = 6.36;
 const endBay = axis => (axis - pierOffset - 0.59) / 2;
 
 // Keep the entrance on the original apron centreline. Three arched
 // bays fit between the broad piers, with a shorter return at the end.
 export function hotelEntrance(mass, glass, f, top) {
-  const { length: w, band, panel } = f;
+  const { length: w, band } = f;
   const x = hotelAxis(w);
-  panel(0, w, 0.01, top, t.lintel, 0.038);
-  band(x - 1.91, x + 1.91, 0, 0.07, 0.182, t.slate);
-  for (let i = 1; i <= 13; i++) {
-    const y = i * 0.537;
-    panel(0, w, y, y + 0.035, t.cornice, 0.044);
-  }
+  hotelArcade(mass, glass, f, top);
   const end = endBay(x);
   windowPair(glass, f, end, 1);
   lights(glass, f, end - 1.26, end + 1.26, 0.65, 3.37, 3, t.tires, 3);
@@ -157,11 +86,6 @@ export function hotelEntrance(mass, glass, f, top) {
   for (const s of [-1, 1]) {
     const u = x + s * 4.14, pier = x + s * pierOffset;
     windowPair(glass, f, u, 2);
-    lights(glass, f, u - 1.16, u + 1.16, 0.61, 2.54, 3, t.tires, 2);
-    head(mass, f, u, 2.54, 1.16);
-    band(u - 1.25, u + 1.25, 0.48, 0.614, 0.218, t.precast);
-    band(u - 1.16, u + 1.16, 2.22, 2.284, 0.135, t.tires);
-    for (const d of [u - 1.2, u + 1.2]) band(d - 0.057, d + 0.057, 0.61, 2.55, 0.181, t.precast);
     band(pier - 0.53, pier + 0.53, 0.07, top, 0.221, t.paint[0]);
     band(pier - 0.61, pier + 0.61, 0.07, 0.64, 0.283, t.precast);
     for (const y of [4.53, 4.68, 7.08]) band(pier - 0.61, pier + 0.61, y, y + 0.1, 0.301, t.lintel);
@@ -178,13 +102,7 @@ export function hotelEntrance(mass, glass, f, top) {
     band(jamb - 0.089, jamb + 0.089, 0.19, 5.14, 0.313, t.lintel);
     band(jamb - 0.188, jamb + 0.188, 4.97, 5.14, 0.502, t.lintel);
     band(jamb - 0.17, jamb + 0.17, 4.91, 4.97, 0.393, t.precast);
-    const side = x + s * 1.482;
-    lights(glass, f, side - 0.392, side + 0.392, 0.15, 2.62, 1, t.slate, 1);
-    band(side - 0.392, side + 0.392, 0.07, 0.23, 0.169, t.slate);
   }
-  vestibule(mass, glass, f, x);
-  lights(glass, f, x - 1.906, x + 1.906, 2.89, 5.14, 4, t.tires, 2);
-  head(mass, f, x, 5.14, 1.91, true);
   canopy(mass, f, x);
   for (const y of [7.25, 7.46]) band(0, w, y, y + 0.114, 0.316, t.lintel);
   // Low relief between the piers, with a pair of plain medallions.
