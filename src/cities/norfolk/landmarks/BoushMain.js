@@ -18,7 +18,7 @@ function curtain(glass, f, base, pitch, floors, corner) {
   for (let i = 0; i < floors; i++) {
     const y = base + pitch * i;
     const cap = i === floors - 1, belt = i === floors - 2;
-    const height = cap ? pitch : belt ? 0.98 : 0.23;
+    const height = cap ? pitch : corner || belt ? 0.98 : 0.23;
     panel(0, w, y, y + height, corner || belt || cap ? silver : windows[2], 0.035);
     for (let j = 0; j < n; j++) {
       const a = j * bay, b = a + bay;
@@ -35,49 +35,81 @@ function curtain(glass, f, base, pitch, floors, corner) {
   }
 }
 
-// The taller head faces Main. Its outer glass folds around both corners
-// to a pair of projecting metal jambs above the podium's stone frames.
+// The podium has paired window walls on Main and Boush. The heavy end
+// piers stand on the building line, with the glass set back behind them.
+function stoneFrame(mass, formwork, glass, f, height, depth, entry) {
+  const { point, band, rect, length: w } = f;
+  const mid = w / 2, sill = 5.48, head = height - 2.54;
+  const end = entry ? 2.12 : 3.15;
+  const pier = (l, r, base) => {
+    band(l, r, base, head, depth, lintel);
+    brickFace(formwork, point(l, depth), point(r, depth), head, exchangeStone, base,
+      { offset: l, rise: base, scale: 1.5 });
+    mass.loft(rect(l, r, depth, 0), rect(l, r, depth + 0.94, 0),
+      head, height - 0.53, lintel);
+  };
+  pier(0, end, 0);
+  pier(w - end, w, 0);
+  pier(mid - 0.52, mid + 0.52, entry ? sill : 0);
+
+  // A broad glazed entrance below the split upper bays. The canopy
+  // comes out over the pavement without a line of posts in the walk.
+  const door = entry ? 4.1 : 0.52;
+  const jamb = entry ? door + 0.42 : door;
+  for (const [l, r] of [[end, mid - jamb], [mid + jamb, w - end]]) {
+    band(l, r, 0, 0.4, depth, cornice);
+    lights(glass, f, l, r, 0.4, 4.8, Math.ceil((r - l) / 1.65), silver);
+  }
+  if (entry) {
+    band(mid - jamb, mid - door, 0, 4.8, depth, lintel);
+    band(mid + door, mid + jamb, 0, 4.8, depth, lintel);
+    lights(glass, f, mid - door, mid + door, 0.03, 3.2, 6, slate);
+    lights(glass, f, mid - door, mid + door, 3.2, 4.8, 6, silver);
+    band(mid - 5, mid + 5, 4.33, 4.61, depth + 1.72, slate);
+    band(mid - 5, mid + 5, 4.61, 4.8, depth + 1.78, silver);
+  }
+  band(end, w - end, 4.8, sill, depth, lintel);
+  for (const [l, r] of [[end, mid - 0.52], [mid + 0.52, w - end]]) {
+    const n = Math.round((r - l) / 1.46);
+    const step = (head - sill) / 5;
+    for (let j = 0; j < 5; j++) {
+      const y = sill + j * step;
+      lights(glass, f, l, r, y, y + step, n, silver, j);
+    }
+    // A dark, sloping soffit connects the inset glazing to the brow.
+    mass.loft(rect(l, r, 0.11, 0), rect(l, r, depth + 0.94, 0), head, height - 0.53, slate);
+  }
+  band(0, w, height - 0.53, height, depth + 0.98, silver);
+}
+
 export function mainTower(mass, formwork, glass, decks, { ring, top }) {
   const { point } = face(mass, ring[7], ring[8]);
   const p = (x, d) => point(x, -d);
   const square = (l, r, a, b) => [p(l, a), p(r, a), p(r, b), p(l, b)];
-  const podium = 12.4, crown = top - 3.55, pitch = (crown - podium) / 16;
+  const podium = 19.2, crown = top - 3.55, floors = 14, pitch = (crown - podium) / floors;
   const head = [[4.1, 0.14], [37.3, 0.14], [40.94, 3.78], [40.94, 30.4],
     [37.7, 33.64], [3.9, 33.64], [0.66, 30.4], [0.66, 3.58]].map(([x, d]) => p(x, d));
-  // Narrow reveals separate the two wings. The shoulder steps back
-  // behind the head and stops two storeys short of its metal crown.
   const shoulder = square(2.15, 39.45, 33.64, 59.6);
-  block(mass, ring, 0, podium, lintel);
-  around(mass, ring, (f, i) => {
-    const { length: w, band } = f;
-    if (w < 3 || i === 4) return;
-    const bays = Math.max(1, Math.round(w / 13));
-    const step = w / bays;
-    const portal = i === 7 || i === 0;
-    for (let j = 0; j < bays; j++) {
-      const l = j * step, r = (j + 1) * step;
-      lights(glass, f, l + 0.68, r - 0.68, 0.32, 5.12, 7, silver, j);
-      for (const x of [l, r - 0.66]) band(x, x + 0.66, 0, 5.18, 0.16, lintel);
-      band(l, r, 0, 0.32, 0.12, cornice);
-      const frame = face(mass, f.point(l + 1.04, 0.05), f.point(r - 1.04, 0.05));
-      for (let k = 0; k < 3; k++) {
-        lights(glass, frame, 0, frame.length, 5.49 + k * 2.1, 7.59 + k * 2.1, 6, silver, j);
-      }
-      // Deep reveals with splayed heads under the projecting belt.
-      for (const x of [l, r - 0.91]) {
-        band(x, x + 0.91, 5.15, podium, 0.65, lintel);
-        brickFace(formwork, f.point(x, 0.65), f.point(x + 0.91, 0.65),
-          portal ? podium - 1.66 : podium - 0.68, exchangeStone, 5.15, { offset: x, scale: 1.5 });
-        if (portal) mass.loft(f.rect(x, x + 0.91, 0.66, 0.22), f.rect(x, x + 0.91, 1.23, 0.22),
-          podium - 1.66, podium - 0.58, silver, { cap: true });
-      }
+  // Fold the corner lights down past the stone frames. Clip only the
+  // street side of the head at the base, leaving the shoulder set back.
+  const base = [p(3.1, 1.14), p(38.3, 1.14), head[2], head[3],
+    p(39.45, 31.89), shoulder[2], shoulder[3], p(2.15, 31.89), head[6], head[7]];
+  block(mass, base, 0, podium, silver);
+  around(mass, base, (f, i) => {
+    if (i === 5) return; // Against the open deck.
+    if (i % 2 === 0) {
+      const depth = i === 0 ? 1.04 : i === 8 ? 0.55 : 1.32;
+      stoneFrame(mass, formwork, glass, f, podium, depth, i === 0 || i === 2);
+      return;
     }
-    band(0, w, 5.12, 5.49, 0.69, silver);
-    band(0, w, podium - 0.68, podium, portal ? 1.26 : 0.76, silver);
-    if (portal) {
-      const mid = w / 2;
-      band(mid - 6.5, mid + 6.5, 4.8, 5.06, 2.55, slate);
-      band(mid - 6.6, mid + 6.6, 5.06, 5.25, 2.63, silver);
+    const { length: w, band } = f;
+    band(0, w, 0, 0.4, 0.1, cornice);
+    lights(glass, f, 0, w, 0.4, 4.8, 3, silver);
+    const step = (podium - 4.8) / 4;
+    for (let j = 0; j < 4; j++) {
+      const y = 4.8 + j * step;
+      band(0, w, y, y + 0.98, 0.13, silver);
+      lights(glass, f, 0, w, y + 0.98, y + step, 3, silver, j);
     }
   });
 
@@ -124,12 +156,11 @@ export function mainTower(mass, formwork, glass, decks, { ring, top }) {
     });
     roofSheets(decks, plan, high + 0.02, 0);
   }
-  shaft(shoulder, 14, false);
-  shaft(head, 16, true);
+  shaft(shoulder, floors - 2, false);
+  shaft(head, floors, true);
   // The raised metal head sits over the front half only. The
   // chamfered side returns step down to the recessed roof plant.
-  const penthouse = [[5, 2], [36, 2], [39.4, 5.4], [39.4, 26.8],
-    [36, 30.2], [5, 30.2], [1.6, 26.8], [1.6, 5.4]].map(([x, d]) => p(x, d));
+  const penthouse = square(8.9, 32.5, 5.4, 27.2);
   block(mass, penthouse, crown, top, silver);
   around(mass, penthouse, ({ band, panel, length }) => {
     band(0, length, top - 0.21, top, 0.25, lintel);

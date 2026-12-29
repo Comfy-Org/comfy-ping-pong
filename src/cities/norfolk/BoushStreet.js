@@ -1615,13 +1615,37 @@ function yorkBlock({ brick, walks, white }, kerbs, asphalt, mass) {
 function mainBlock({ brick, walks, downtown, borders, white, yellow, crossingBed, bars }, kerbs, asphalt, mass, shadows) {
   // Fill the turn pockets between the two approaches up to the noses.
   asphalt.shape([[-315, 753], [-297, 753], [-297, 764], [-315, 764]]);
-  const east = [[-296.7, 764], [-298.7, 844.3]];
+  // Ease the gutter out beside the tower. Use the same taper for the
+  // asphalt, edge line and stone so the old straight shoulder disappears.
+  const east = [[-296.7, 764], [-297.62, 801], [-297.71, 808], [-297.6, 820],
+    [-297.65, 827], [-298.04, 845]];
   const west = [[-315.65, 764], [-316.72, 844.3]];
-  const spine = [[-292, 762], [-293, 794], [-294, 840], [-293, 844], [-289, 848], [-248, 848]];
-  brick.shape([...east, [-298.8, 850], [-295, 854], [-247, 853.6], [-247, 844.4],
-    [-290.3, 843.7], [-288, 761], [-293, 761]]);
+  asphalt.shape([...east, [-301.3, 845], [-299.2, 764]]);
+  white.ribbon(east.map(([x, z]) => [x - 0.32, z]), 0.13, false);
+
+  // Cut both ramp mouths out of one radius. The short stone nose
+  // between them separates the Main landing from the Boush ladder.
+  const turn = curve(east.at(-1), [-298.24, 854], [-289, 853.9]);
+  asphalt.shape([...turn, [-289, 858], [-302, 858], [-302, 845]]);
+  brick.shape([...east, ...turn.slice(1), [-247, 853.6], [-247, 844.4],
+    [-286, 842], [-286, 761], [-293, 761]]);
+  const onTurn = (i, t) => turn[i].map((v, j) => v + (turn[i + 1][j] - v) * t);
+  const nose = [onTurn(4, 0.36), onTurn(4, 0.91)];
+  const main = [onTurn(7, 0.36), turn.at(-1), [-249, 853.6]];
+  for (const run of [[...east, turn[1]], nose, main]) {
+    banks(mass, borders, run, 0, [1]);
+    kerbs.ribbon(run, 0.68, false);
+  }
+  const bend = curve([-294.45, 840.2], [-294.65, 847.3], [-287.2, 847.4]);
+  const spine = [[-292.5, 764.1], [-293.4, 794.2], ...bend.filter((_, i) => i % 2 === 0), [-248, 848]];
   walks.ribbon(spine, 3.8);
   panels(downtown, spine, 3.8);
+  walks.ribbon([[-292.6, 854], [-292.6, 845.4]], 3.6, false);
+  // Broad flush thresholds across the brick field under the two canopies.
+  for (const [a, b] of [[[-293.9, 827.9], [-288.7, 828]], [[-269.2, 847.6], [-269.1, 844]]]) {
+    walks.ribbon([a, b], 9.12, false);
+    panels(downtown, [a, b], 9.12);
+  }
   // Round the island of paving between the two ladder landings.
   // Plume loses a half metre on its south side at the first drive.
   const corner = curve([-296.63, 759.56], [-296.55, 758.03], [-294.55, 757.86]);
@@ -1646,22 +1670,18 @@ function mainBlock({ brick, walks, downtown, borders, white, yellow, crossingBed
     walks.shape([a, b, [x + 3.25, b[1] + 1.52], [x + 3.25, z + 0.2],
       [x - 3.25, z + 0.2], [x - 3.25, a[1] + 1.52]]);
   }
-  const path = [[-292, 762], [-291, 760.38], [-288.9, 759.97], [-278.3, 759.41],
+  const path = [[-292.5, 764.1], [-292, 762], [-291, 760.38], [-288.9, 759.97], [-278.3, 759.41],
     [-263.39, 758.52], [-251.9, 757.42]];
   walks.ribbon(path, 2.64, false);
   panels(downtown, path, 2.64);
   panels(downtown, [[-291, 865.4], [-240, 865.1]], 3.3);
-  banks(mass, borders, east, 0, [1]);
-  kerbs.ribbon(east, 0.68, false);
   roundedCurb(west, kerbs, mass);
-  roundedCurb([[-289, 853.9], [-249, 853.6]], kerbs, mass);
   roundedCurb([[-289, 862.9], [-240, 862.6]], kerbs, mass);
-  white.ribbon([[-296.98, 765], [-298.94, 844]], 0.13, false);
   white.ribbon([[-315.24, 765], [-316.36, 844]], 0.13, false);
   yellow.ribbon([[-310.75, 768], [-311.6, 843]], 0.14, false);
   yellow.ribbon([[-301.4, 768], [-303.26, 843]], 0.14, false);
 
-  for (const [z, l, r] of [[761.6, -315.65, -296.6], [850, -316.8, -298.8]]) {
+  for (const [z, l, r] of [[761.6, -315.65, -296.6], [850, -316.8, -297.45]]) {
     asphalt.shape([[l, z - 4.4], [r, z - 4.4], [r, z + 4.4], [l, z + 4.4]]);
     walks.ribbon([[l - 3, z], [r + 5, z]], 3.6, false);
     paintLadder(crossingBed, bars, (x, d) => [x, z + d], 3.6, l, r);
