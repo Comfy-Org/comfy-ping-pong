@@ -116,7 +116,7 @@ export function buildScopeArena(footprint, shadows) {
   // of the structural spring. The gutter projects beyond the beam.
   const intrados = 99.5 / 2;
   const beam = intrados + 4.5;
-  const seatR = beam - 0.13;
+  const seatR = beam - 0.28;
   const lip = beam + 1.62;
   const around = (r, a, y = 0) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   const step = Math.PI * 2 / BUTTRESSES;

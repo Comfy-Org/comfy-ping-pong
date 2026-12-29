@@ -177,10 +177,14 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
     if (side < 0) return -0.21;
     return 0.24 - 0.008 * Math.min(10, Math.max(0, t - 16));
   };
-  const layBy = t => {
-    const b = Math.max(0, Math.min(1, (Math.min(t, nose - t) - 10) / 6));
+  const layBy = (t, delay = 0) => {
+    const b = Math.max(0, Math.min(1, (Math.min(t, nose - t) - 10 - delay) / (6 - delay)));
     return b * b * (3 - 2 * b);
   };
+  // Open the kerb before narrowing the asphalt. Let the flush
+  // shoulder grow into the loading flags one section later,
+  // leaving the approach clear for the turn.
+  const shelfWidth = t => widening * layBy(t, 1.5);
   const offset = (t, side, lip = 0) => {
     const f = Math.min(t / 10, 1);
     const flare = side > 0 ? 1.56 * Math.max(0, 1 - t / start) ** 3 : 0;
@@ -257,7 +261,7 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   const gutter = 0.24;
   // Match the widening of the podium bank. A deeper concrete pour
   // here used to narrow the blacktop precisely at the loading bay.
-  const channelWidth = (t, side) => gutter * Math.min(1, t / start) + (side > 0 ? widening * layBy(t) : 0);
+  const channelWidth = (t, side) => gutter * Math.min(1, t / start) + (side > 0 ? shelfWidth(t) : 0);
   const bank = side => stations.filter(t => t < nose).map(t =>
     edge(t, side, -channelWidth(t, side)));
   // Sweep the drain along both returns into the sill.
@@ -269,8 +273,11 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   const joint = inset => channel.map(point => point(-inset));
   asphalt.shape([...bank(-1), ...joint(gutter), ...bank(1).reverse()]);
   brick.shape(strip(2, length + 2, -1.55, 3.8));
+  const curbStart = side => side > 0 ? start : west ? 6 : 8;
   for (const side of [-1, 1]) {
-    kerbs.ribbon(stations.map(t => edge(t, side)), 0.58, false);
+    // Stop the flat crossing pour where the raised kerb starts.
+    // Beyond it the jointed banks follow the flares and the oval.
+    kerbs.ribbon(stations.filter(t => t <= curbStart(side)).map(t => edge(t, side)), 0.58, false);
   }
   if (west) {
     // Follow the splayed cheek below the Monticello steps. The grey
@@ -339,8 +346,7 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
     mass.loft(bed, section(0.019), 0, 0.014, FRONTAGE.cornice, { cap: true });
   }
   for (const side of [-1, 1]) {
-    const reach = side > 0 ? start : west ? 6 : 8;
-    const bankStations = stations.filter(t => t >= reach);
+    const bankStations = stations.filter(t => t >= curbStart(side));
     const line = bankStations.map(t => d => edge(t, side, d));
     line.push(...shoulder(side).slice(1));
     const turn = side > 0 ? tip.slice(0, 9) : tip.slice(8).reverse();
@@ -352,8 +358,10 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
       sidewalkCurb(mass, line.slice(0, low + 1), 0.32);
       sidewalkCurb(mass, line.slice(high), 0.32);
       const first = bankStations[low], width = 0.32 + widening;
-      const shelf = bankStations.filter(t => layBy(t) > 0);
-      walks.shape([...shelf.map(t => edge(t, side, -widening * layBy(t))),
+      // Include the two zero-width cuts so the concrete closes
+      // against the drain at both ends without square gaps.
+      const shelf = bankStations.filter(t => t >= 10 && t <= nose - 10);
+      walks.shape([...shelf.map(t => edge(t, side, -shelfWidth(t))),
         ...shelf.reverse().map(t => edge(t, side, 0.32))]);
       landings.push({ length: bankStations[high] - first, width, files: 1,
         at: (t, d) => edge(first + t, side, 0.32 - width / 2 - sign * d) });

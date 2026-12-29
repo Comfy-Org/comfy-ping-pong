@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { casting } from './parts.js';
 
-// The narrow joint is inclined, while the seat under the gutter is
-// splayed to follow the flared beam. The long fold migrates from the
-// inside of each blade to its outside as the section opens out.
+// The ledge below the flared collector is also the termination plane
+// of both blades. Keep the sloping fascia clear across the bearings.
+const seatDrop = 0.26;
 function blade(side, radius, bearing, slope) {
   const { root, tip, inner, outer, bottom, top, halfWidth } = bearing;
   const vertices = [], uv = [], colors = [], triangles = [];
@@ -13,9 +13,8 @@ function blade(side, radius, bearing, slope) {
   const headZ = inner * Math.cos(headAngle);
   const length = Math.hypot(top - bottom, outer - headZ, tip - root);
   const mix = THREE.MathUtils.lerp;
-  // The head straddles the flat underside of the ring and its
-  // inclined outer face. Cut it to the same profile as the coping
-  // panel, with a small embedment behind the visible joint.
+  // The lower joint is inclined. Roll it out to a horizontal cut
+  // at the ring, with a thin embedment in the underside of the ledge.
   const section = (t, fold, ridge) => {
     const w = mix(root, halfWidth, t) - bearing.waist * t * (1 - t);
     const angle = side * t * headAngle;
@@ -24,30 +23,29 @@ function blade(side, radius, bearing, slope) {
     const z = mix(outer, headZ, t) - radius;
     const cut = mix(0.035, 0.055, t);
     const point = (u, v) => {
-      const head = top + 0.77 * Math.max(0, v - 0.15);
-      return [x + u * cos + v * sin, mix(bottom + slope * v, head, t), z + v * cos - u * sin];
+      return [x + u * cos + v * sin, mix(bottom + slope * v, top, t), z + v * cos - u * sin];
     };
 
     // Fan a wide face out from the pin. On the reverse, two deep
     // arrises draw together into a narrow keel, leaving a sharp
     // triangular return visible against the glass from the plaza.
-    const back = mix(bearing.depth, 0.79, t) + 0.72 * fold;
-    const front = mix(bearing.depth, 0.92, t);
+    const back = mix(bearing.depth, 0.74, t) + 0.81 * fold;
+    const front = mix(bearing.depth, 0.81, t);
     const keel = (w - cut) * (1 - 0.94 * fold);
     const cheek = back * (1 - 0.86 * fold);
-    const inside = front - 0.43 * fold, outside = front - 0.045 * fold;
+    const inside = front - 0.53 * fold, outside = front - 0.025 * fold;
     const left = side > 0 ? inside : outside, right = side > 0 ? outside : inside;
     return [point(-keel, -back), point(keel, -back),
       point(w, cut - cheek), point(w, right - cut), point(w - cut, right),
       point(side * ridge * (w - cut), front + 0.06 * fold), point(cut - w, left),
       point(-w, left - cut), point(-w, cut - cheek)];
   };
-  // Keep the broad outer plane straight up to its bearing. Roll
-  // the fold under the slab only over the last span of the blade.
-  const stations = [[0, 0, -0.72, 0.76], [0.035, 0.14, -0.72, 1.07],
-    [0.2, 0.67, -0.69, 1.15], [0.42, 0.96, -0.61, 1.2],
-    [0.66, 1, -0.52, 1.22], [0.84, 0.94, -0.44, 1.16],
-    [0.94, 0.57, -0.4, 1.03], [0.982, 0.16, -0.38, 0.83], [1, 0, -0.37, 0.47]];
+  // The inner arris opens sharply from the pin. Carry the broad
+  // face almost to the ring before spreading the keel into the head.
+  const stations = [[0, 0, -0.72, 0.76], [0.035, 0.25, -0.74, 1.07],
+    [0.2, 0.8, -0.73, 1.15], [0.42, 1, -0.69, 1.2],
+    [0.66, 1, -0.63, 1.22], [0.84, 0.93, -0.56, 1.16],
+    [0.94, 0.73, -0.51, 1.1], [0.982, 0.22, -0.49, 0.93], [1, 0, -0.48, 0.51]];
   const loops = stations.map(args => section(...args));
   // Share normals along each ruled face, keeping a sharp crease where
   // adjacent faces meet. The foot matches the bevel on the pin.
@@ -143,9 +141,9 @@ export function buttress(radius, seat, soffit, step) {
   // Centre the two seats at the quarter points. Leave
   // visible soffit between the heads over each entrance.
   // Share the pin and head dimensions with the gallery reflections.
-  const bearing = { bottom: neck[0], top: soffit + 0.1, inner: seat, outer: radius + neck[4],
+  const bearing = { bottom: neck[0], top: soffit - seatDrop + 0.04, inner: seat, outer: radius + neck[4],
     root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4),
-    halfWidth: 1.69, waist: 0.38, step };
+    halfWidth: 1.79, waist: 0.18, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
   }
@@ -161,32 +159,35 @@ export function rimPanel(radius, beam, lip, soffit, rim, span) {
   // Return to the drum behind the shoe instead of spanning the
   // entire overhang with a horizontal soffit.
   const edge = lip - radius;
-  const seat = beam - radius, heel = seat - 1.32;
-  const outline = [[0, 0], [heel, 0], [heel + 0.16, -0.17], [seat - 0.06, -0.17],
-    [seat, -0.12], [seat + 0.12, -0.015], [seat + 0.11, 0.055],
-    [seat + 0.19, 0.055], [seat + 0.24, 0.015], [edge - 0.19, h - 0.26],
-    [edge - 0.16, h - 0.17], [edge - 0.065, h - 0.105],
+  const seat = beam - radius;
+  const outline = [[0, 0], [seat - 1.22, 0], [seat - 1.1, -seatDrop],
+    [seat + 0.66, -seatDrop], [seat + 0.72, -0.2], [seat + 0.72, -0.14],
+    [seat + 0.78, -0.14], [seat + 0.82, -0.18],
+    [edge - 0.19, h - 0.26], [edge - 0.16, h - 0.17], [edge - 0.065, h - 0.105],
     [edge - 0.41, h - 0.105], [edge - 0.62, h - 0.41], [edge - 2.36, h - 0.41], [0, 0.67]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (lip - 0.3) * span - 0.025;
   const g = new THREE.ExtrudeGeometry(face, { depth: length, steps: 10, bevelEnabled: false });
-  const { position, uv } = g.attributes;
+  const { position, normal, uv } = g.attributes;
   const tone = [];
   for (let i = 0; i < position.count; i++) {
     const r = radius + position.getX(i), y = position.getY(i);
     const u = position.getZ(i) - length / 2;
     const a = -u / (lip - 0.3);
-    position.setXYZ(i, r * Math.sin(a), soffit + y, r * Math.cos(a));
-    // Run the board impressions up the batter, with a continuous
-    // dark undercut over the bearing. Shade just the joint returns.
-    const rise = THREE.MathUtils.smoothstep(y, 0.055, h - 0.18);
-    const joint = Math.abs(u) > length / 2 - 0.01;
-    const light = (joint ? 0.74 : 1) * (y < 0 ? 0.66 : y <= 0.055 ? 0.49 : 0.91 + 0.42 * rise);
+    const sin = Math.sin(a), cos = Math.cos(a);
+    position.setXYZ(i, r * sin, soffit + y, r * cos);
+    // Bend the extrusion normals too. This keeps the long face
+    // smooth around the ring without rounding off the drip edges.
+    const radial = normal.getX(i), along = normal.getZ(i);
+    normal.setXYZ(i, radial * sin - along * cos, normal.getY(i), radial * cos + along * sin);
+    const rise = THREE.MathUtils.smoothstep(y, -0.18, h - 0.18);
+    const contact = 1 - THREE.MathUtils.smoothstep(Math.abs(u), 1.72, 2.56);
+    const light = along ? 0.42 : r >= beam + 0.81 ? 0.88 + 0.34 * rise
+      : y < -0.19 ? 0.67 - 0.34 * contact : 0.43;
     uv.setXY(i, u / 4, (y + r - radius) / 8);
     tone.push(light, light * (1 - 0.05 * rise), light * (1 - 0.15 * rise));
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3));
-  g.computeVertexNormals();
   return g;
 }
 
