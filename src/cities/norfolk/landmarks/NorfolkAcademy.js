@@ -577,7 +577,7 @@ export function inletGrates(mass, { band, rect }, lip = 0.386) {
 // Rise from the flush Bank crossing over the first curved stone.
 // Use the gutter's radial joints through the bend and the same slab
 // pitch on the straight. A battered face rolls into a pale eased crown.
-function gardenCurb(mass, stations, dropStart = false) {
+export function charlotteCurb(mass, stations, dropStart = false, width = 0.3) {
   for (let i = 1; i < stations.length; i++) {
     const start = stations[i - 1], end = stations[i];
     const { length } = edgeFrame(start(0), end(0));
@@ -593,10 +593,10 @@ function gardenCurb(mass, stations, dropStart = false) {
         const a = foot + ramp * rise + gap / length, b = heel - gap / length;
         return [at(a, face), at(b, face), at(b, back), at(a, back)];
       };
-      const base = section(0, 0, 0.3, 0.006);
-      const shoulder = section(0.7, 0.009, 0.3, 0.006);
-      const lip = section(0.9, 0.022, 0.299, 0.009);
-      const crown = section(1, 0.044, 0.282, 0.014);
+      const base = section(0, 0, width, 0.006);
+      const shoulder = section(0.7, 0.009, width, 0.006);
+      const lip = section(0.9, 0.022, width - 0.001, 0.009);
+      const crown = section(1, 0.044, width - 0.018, 0.014);
       mass.loft(base, shoulder, 0, 0.078, cornice);
       mass.loft(shoulder, lip, 0.078, 0.098, precast);
       mass.loft(lip, crown, 0.098, 0.108, lintel, { cap: true });
@@ -628,6 +628,33 @@ function gardenInlet(mass, { band, rect }) {
   }
 }
 
+// Shared by the Academy and West Charlotte. The local frame starts
+// on the left cut in the granite and faces out over the gutter.
+export function pairedInlet(mass, frame) {
+  const { rect, band } = frame;
+  band(0, 1.74, 0, 0.005, 0.465, slate, -0.3);
+  // Tie into the gutter bevel at each end and splay the two stones
+  // around the iron frame. A shared centre rib seats both grates.
+  const pan = d => rect(d, 1.74 - d, 0.437 - d, -0.3);
+  mass.loft(pan(0), pan(0.009), 0.005, 0.013, FRONTAGE.roofs[1], { cap: true });
+  band(0, 1.74, 0.012, 0.079, -0.04, slate, -0.3);
+  for (const left of [true, false]) {
+    const part = (a, b, d, back) => left ? rect(a, b, d, back) : rect(1.74 - b, 1.74 - a, d, back);
+    mass.loft(part(0.009, 0.17, 0.428, 0), part(0.017, 0.158, 0.409, 0.014),
+      0.013, 0.027, cornice, { cap: true });
+    const cheek = part(0.006, 0.067, 0.038, -0.3);
+    mass.loft(part(0.006, 0.12, 0.071, -0.3), cheek, 0.019, 0.084, cornice);
+    mass.loft(cheek, part(0.015, 0.066, 0.008, -0.274), 0.084, 0.108, lintel, { cap: true });
+  }
+  for (const [l, r] of [[0.17, 0.205], [0.815, 0.925], [1.535, 1.57]]) {
+    mass.loft(rect(l, r, 0.407, 0.066), rect(l + 0.005, r - 0.005, 0.401, 0.071),
+      0.017, 0.034, slate, { cap: true });
+  }
+  band(0.17, 1.57, 0.017, 0.031, 0.407, slate, 0.386);
+  gardenInlet(mass, frame);
+  inletGrates(mass, frame);
+}
+
 // Joint both banks of the flags at the same points as the granite.
 // Offset each station along the bisector so the joints stay closed
 // as Charlotte curves away from the garden towards the boulevard.
@@ -641,12 +668,12 @@ function gardenBend({ downtown, borders }, edge, corner, kerbs, mass) {
   });
   // Share the exact final radial cut with the straight pan and flags.
   stations[0] = corner.at(-1);
-  gardenCurb(mass, [...corner, stations[1]], true);
+  charlotteCurb(mass, [...corner, stations[1]], true);
   gutter(mass, stations[0], stations[1]);
   kerbs.ribbon(edge, 0.68, false);
   borders.push({ stations, width: 0.3 });
   const run = (a, b) => {
-    gardenCurb(mass, [a, b]);
+    charlotteCurb(mass, [a, b]);
     gutter(mass, a, b, true);
   };
   for (let i = 1; i < stations.length - 1; i++) {
@@ -660,30 +687,10 @@ function gardenBend({ downtown, borders }, edge, corner, kerbs, mass) {
     const { point, length } = edgeFrame(start(0), end(0));
     const cut = length - 2.6;
     const frame = face(mass, point(cut), point(cut + 2));
-    const { point: at, rect, band } = frame;
+    const { point: at } = frame;
     run(start, d => at(0, -d));
     run(d => at(1.74, -d), end);
-    band(0, 1.74, 0, 0.005, 0.465, slate, -0.3);
-    // Tie into the gutter bevel at each end and splay the two stones
-    // around the iron frame. A shared centre rib seats both grates.
-    const pan = d => rect(d, 1.74 - d, 0.437 - d, -0.3);
-    mass.loft(pan(0), pan(0.009), 0.005, 0.013, FRONTAGE.roofs[1], { cap: true });
-    band(0, 1.74, 0.012, 0.079, -0.04, slate, -0.3);
-    for (const left of [true, false]) {
-      const part = (a, b, d, back) => left ? rect(a, b, d, back) : rect(1.74 - b, 1.74 - a, d, back);
-      mass.loft(part(0.009, 0.17, 0.428, 0), part(0.017, 0.158, 0.409, 0.014),
-        0.013, 0.027, cornice, { cap: true });
-      const cheek = part(0.006, 0.067, 0.038, -0.3);
-      mass.loft(part(0.006, 0.12, 0.071, -0.3), cheek, 0.019, 0.084, cornice);
-      mass.loft(cheek, part(0.015, 0.066, 0.008, -0.274), 0.084, 0.108, lintel, { cap: true });
-    }
-    for (const [l, r] of [[0.17, 0.205], [0.815, 0.925], [1.535, 1.57]]) {
-      mass.loft(rect(l, r, 0.407, 0.066), rect(l + 0.005, r - 0.005, 0.401, 0.071),
-        0.017, 0.034, slate, { cap: true });
-    }
-    band(0.17, 1.57, 0.017, 0.031, 0.407, slate, 0.386);
-    gardenInlet(mass, frame);
-    inletGrates(mass, frame);
+    pairedInlet(mass, frame);
   }
   // Start at the last joint of the arts centre walk. Bow the flags
   // around the signal base to meet the diagonal path beyond it.

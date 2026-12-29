@@ -1,5 +1,5 @@
 import { FRONTAGE } from '../materials.js';
-import { doorPair, slotDrain, soffit } from './CharlotteDetails.js';
+import { doorPair, pierLight, slotDrain, soffit } from './CharlotteDetails.js';
 import { brickFace, face, lights } from './StreetFront.js';
 
 const { masonry, slate, lintel, precast, tires, bronze, roofs, silver, cornice } = FRONTAGE;
@@ -7,6 +7,50 @@ export const charlotteDoors = [
   { edge: 4, left: 10.66, right: 15.04, files: 2 },
   { edge: 5, left: 14.76, right: 22.35, files: 4 },
 ];
+
+// Return the dressed blocks into the display recesses. The darker
+// bedding shows between courses and between adjacent half-piers.
+function shopPier(mass, f, x, depth, entry) {
+  const { point, band, rect } = f;
+  const end = x + 0.27;
+  band(x + 0.007, end - 0.007, 0, 4.12, 0.009, cornice, -1.74);
+  band(x, end, 0, 0.11, 0.059, slate, depth);
+  band(x, end, 0.11, 0.31, 0.073, cornice, depth);
+  mass.loft(rect(x, end, 0.092, depth), rect(x, end, 0.046, depth),
+    0.31, 0.39, lintel, { cap: true, soffit: true });
+  const cut = 0.024;
+  const block = [point(x + cut, 0.056), point(end - cut, 0.056),
+    point(end, 0.056 - cut), point(end, depth), point(x, depth), point(x, 0.056 - cut)];
+  const levels = [0.39, 1.24, 2.09, 2.94, 4.11];
+  for (let i = 1; i < levels.length; i++) {
+    mass.loft(block, block, levels[i - 1], levels[i] - 0.018,
+      entry ? lintel : precast, { cap: true, soffit: true });
+  }
+  if (entry) pierLight(f, x + 0.135, 0.056);
+}
+
+// Keep the flanking flags inside the glazed returns. Fold the leading
+// course down to the brick at the reveal, clear of the through walk.
+function threshold(mass, f, l, r, depth, files) {
+  const { band, rect } = f;
+  const mid = (l + r) / 2;
+  band(l, r, 0, 0.023, 0, slate, depth);
+  for (const side of [-1, 1]) {
+    const pitch = (mid - l - 1.04) / files;
+    const start = side < 0 ? l : mid + 1.04;
+    for (let j = 0; j < files; j++) {
+      const x = start + j * pitch;
+      band(x + 0.009, x + pitch - 0.009, 0.023, 0.036, -0.095, roofs[0], depth);
+    }
+  }
+  band(mid - 1.04, mid + 1.04, 0.023, 0.036, -0.085, slate, depth);
+  const pitch = (r - l) / files;
+  for (let i = 0; i < files; i++) {
+    const a = l + i * pitch, b = a + pitch;
+    mass.loft(rect(a + 0.004, b - 0.004, 0.19, -0.085), rect(a + 0.009, b - 0.009, 0.012, -0.085),
+      0.002, 0.036, precast, { cap: true });
+  }
+}
 
 // At the fork both hoods hang from the solid spandrel below the deck
 // vents. The longer one has a third tie over the meeting stiles.
@@ -20,8 +64,21 @@ function entryHood(mass, f, l, r, depth, front, count) {
   // trays from the outer lights directly over the line of the piers.
   band(l, r, 3.012, 3.06, 0.056, slate, -0.032);
   for (const a of [l, r - 0.06]) band(a, a + 0.06, 2.99, 3.27, front, slate, depth);
+  const pitch = (r - l - 0.98) / count;
   for (let i = 0; i <= count; i++) {
-    const u = l + 0.49 + (r - l - 0.98) * i / count;
+    const u = l + 0.49 + pitch * i;
+    // Fluted precast spandrels stop short of the canopy anchor plates.
+    if (i < count) {
+      const a = u + 0.18, b = u + pitch - 0.18;
+      band(a, b, 4.18, 5.08, 0.202, cornice, 0.17);
+      const n = Math.round((b - a) / 0.24);
+      for (let j = 0; j < n; j++) {
+        const x = a + (b - a) * j / n, end = a + (b - a) * (j + 1) / n;
+        const rib = [f.point(x + 0.036, 0.252), f.point(end - 0.036, 0.252),
+          f.point(end - 0.012, 0.201), f.point(x + 0.012, 0.201)];
+        mass.loft(rib, rib, 4.23, 5.03, precast, { cap: true, soffit: true });
+      }
+    }
     const d = front - 0.32;
     band(u - 0.12, u + 0.12, 4.77, 5.11, 0.226, slate, 0.17);
     band(u - 0.043, u + 0.043, 4.86, 5.02, 0.324, silver, 0.226);
@@ -64,7 +121,14 @@ function vestibule(mass, shop, count) {
 function displayBay(f, panes) {
   const { band, length: w } = f;
   const l = 0.27, r = w - l, pitch = (r - l) / panes;
-  band(l, r, 0, 0.31, 0.11, slate);
+  // The recessed toe and separate kick panels turn the corner
+  // with the mullions, under a continuous folded metal sill.
+  band(l, r, 0, 0.31, 0.09, tires);
+  for (let i = 0; i < panes; i++) {
+    const a = l + i * pitch, b = a + pitch;
+    band(a + 0.012, b - 0.012, 0.067, 0.31, 0.142, slate, 0.09);
+    band(a + 0.044, b - 0.044, 0.087, 0.29, 0.148, FRONTAGE.recess, 0.142);
+  }
   band(l, r, 0.31, 0.37, 0.158, bronze);
   band(l, r, 0.37, 0.396, 0.174, silver);
   for (let i = 0; i <= panes; i++) {
@@ -159,7 +223,7 @@ function stairBay(mass, glass, f, l, r, podium, rise, top) {
 export function charlotteApartments(mass, bricks, glass, f, side, podium, top) {
   const { length: w, band, point } = f;
   const bend = side === 4;
-  const { left, right } = charlotteDoors.find(door => door.edge === side);
+  const { left, right, files } = charlotteDoors.find(door => door.edge === side);
   const bays = bend ? [0, 4.12, left, right, w] : [0, 7.3, left, right, 29.42, w];
   const rise = (top - podium - 0.52) / 4;
   const wall = (a, b, depth) => face(mass, point(a, depth), point(b, depth));
@@ -178,11 +242,7 @@ export function charlotteApartments(mass, bricks, glass, f, side, podium, top) {
     band(l, r, 0, 3.92, depth, bronze, -1.74);
     for (const s of [-1, 1]) {
       const x = s < 0 ? l : r - 0.27;
-      band(x, x + 0.27, 0, 4.13, 0.025, entry ? lintel : precast, -1.74);
-      // Course the plinth around the jamb without narrowing the door.
-      band(x, x + 0.27, 0, 0.31, 0.053, cornice, depth);
-      band(x, x + 0.27, 0.31, 0.39, 0.068, lintel, depth);
-      for (const y of [1.24, 2.09, 2.94]) band(x, x + 0.27, y, y + 0.018, 0.034, cornice, depth);
+      shopPier(mass, f, x, depth, entry);
       if (entry) {
         const a = point(x + (s < 0 ? 0.27 : 0), 0);
         const b = point(x + (s < 0 ? 0.27 : 0), depth);
@@ -195,7 +255,7 @@ export function charlotteApartments(mass, bricks, glass, f, side, podium, top) {
       }
     }
     shopGlazing(mass, glass, shop, count, entry, j);
-    if (entry) band(l + 0.27, r - 0.27, 0, 0.036, 0, slate, depth);
+    if (entry) threshold(mass, f, l + 0.27, r - 0.27, depth, files);
     const canopy = entry ? 2.08 : stack ? 0.97 : 0.48;
     if (entry) entryHood(mass, f, l, r, depth, canopy, count);
     else {
@@ -203,6 +263,19 @@ export function charlotteApartments(mass, bricks, glass, f, side, podium, top) {
       soffit(f, l, r, canopy - 0.02, depth + 0.04, 3.06, count * 3);
     }
     band(l, r, 3.27, 3.33, canopy + 0.04, slate, depth);
+
+    // Bridge the gap above the transom with a folded bronze head.
+    // Short return fins carry the mullion rhythm up to the deck.
+    band(l + 0.27, r - 0.27, 3.86, 4.095, 0.026, bronze, depth);
+    band(l, r, 3.958, 3.988, 0.121, silver, depth);
+    if (entry) {
+      const span = (width - 0.54) / (count * 3);
+      for (let i = 0; i <= count * 3; i++) {
+        const x = l + 0.27 + span * i;
+        band(x - 0.032, x + 0.032, 3.33, 3.86, -0.16, bronze, depth);
+        band(x - 0.023, x + 0.023, 3.33, 3.86, -0.145, silver, -0.16);
+      }
+    }
 
     if (entry && bend) {
       stairBay(mass, glass, f, l, r, podium, rise, top);

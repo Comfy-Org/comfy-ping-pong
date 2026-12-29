@@ -1,7 +1,7 @@
 import { festivalBeds } from './FestivalEntrance.js';
 import { artsCentre } from './ArtsCentre.js';
 import { fireStation, stationGround, stationId } from './FireStation.js';
-import { academyGround, gutter, inletGrates } from './NorfolkAcademy.js';
+import { academyGround, charlotteCurb, gutter, inletGrates, pairedInlet } from './NorfolkAcademy.js';
 import { curb, sidewalkCurb } from '../PlazaApproach.js';
 import { edgeFrame } from './Frontage.js';
 import { banks, panels } from '../props/WalkRuns.js';
@@ -112,13 +112,15 @@ export function charlottePoint(mass, rim, kerbs, borders) {
 // the gutter, tapering the pan clear of the painted shoulder. Seat
 // a double inlet in the flat stretch just before the street widens.
 export function charlotteShopCurb(mass, stations, shoulder) {
-  const pan = stations.map(at => shoulder.includes(at) ? d => at(d * 0.21 / 0.465) : at);
-  const run = (a, b, first = false) => sidewalkCurb(mass, [a, b], 0.29, first, false);
+  const pan = at => shoulder.includes(at) ? d => at(d * 0.21 / 0.465) : at;
+  const run = (a, b, first = false) => {
+    charlotteCurb(mass, [a, b], first, 0.29);
+    gutter(mass, pan(a), pan(b), true);
+  };
   for (let i = 1; i < stations.length; i++) {
     const a = stations[i - 1], b = stations[i];
     if (a(0)[0] > -268 || b(0)[0] < -268) {
       run(a, b, i === 1);
-      gutter(mass, pan[i - 1], pan[i]);
       continue;
     }
     const { point, length } = edgeFrame(a(0), b(0));
@@ -127,15 +129,7 @@ export function charlotteShopCurb(mass, stations, shoulder) {
     const start = d => frame.point(0, -d), end = d => frame.point(frame.length, -d);
     run(a, start);
     run(end, b);
-    gutter(mass, a, start);
-    gutter(mass, end, b);
-    frame.band(0, frame.length, 0, 0.012, 0.465, FRONTAGE.roofs[1], -0.29);
-    for (const x of [0, frame.length - 0.12]) {
-      const cheek = r => frame.rect(x + r, x + 0.12 - r, 0.06 - 2 * r, -0.29 + r);
-      mass.loft(cheek(0), cheek(0.023), 0.012, 0.108, cornice, { cap: true });
-    }
-    scupper(mass, start(0), end(0));
-    inletGrates(mass, frame);
+    pairedInlet(mass, frame);
   }
 }
 
