@@ -3,8 +3,22 @@ import { FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { face } from '../landmarks/StreetFront.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { gutterPans } from './ChurchVerges.js';
 import { eastGutter } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
+
+// Close the cut edges of the herringbone with a single stretcher course.
+// Fit whole bricks between the corners, keeping the joints open at grade.
+function brickCourse(mass, a, b) {
+  const { rect, length } = face(mass, a, b);
+  const count = Math.max(1, Math.round(length / 0.215));
+  const pitch = length / count;
+  const tones = [FRONTAGE.masonry[2], FRONTAGE.stationBrick, FRONTAGE.masonry[0], FRONTAGE.masonry[2]];
+  for (let i = 0; i < count; i++) {
+    const brick = d => rect(i * pitch + d, (i + 1) * pitch - d, 0.052 - d, d - 0.052);
+    mass.loft(brick(0.002), brick(0.007), 0, 0.019, tones[i % tones.length], { cap: true });
+  }
+}
 
 // West Virginia Beach Boulevard. The brick paving follows the splayed
 // entrance all the way to the glass. Two pale joints line up with the
@@ -16,8 +30,15 @@ function shopApron({ ring }, { mass, shrubs, trees, shadows, clay }) {
     point(length + 3.58, 1.96)]);
   for (const side of [-1, 1]) {
     const u = x + side * 2.6;
-    band(u - 0.047, u + 0.047, 0, 0.012, 1.91, FRONTAGE.lintel, 0);
+    // Carry the pale strips through the soldier course to the curb,
+    // with the last joint aligned to the edge of the brick field.
+    for (const [a, b] of [[0, 0.88], [0.88, 1.76], [1.76, 1.98]]) {
+      const stone = d => rect(u - 0.071 + d, u + 0.071 - d, b - d, a + d);
+      mass.loft(stone(0.003), stone(0.009), 0, 0.018, FRONTAGE.lintel, { cap: true });
+    }
+    brickCourse(mass, point(x + side * 2.45, 0), point(x + side * 1.43, -1.29));
   }
+  brickCourse(mass, point(x - 1.395, -1.222), point(x + 1.395, -1.222));
   band(x - 1.34, x + 1.34, 0, 0.023, -1.39, FRONTAGE.silver, -1.61);
   band(x - 1.31, x + 1.31, 0, 0.015, -1.28, FRONTAGE.recess, -1.39);
 
@@ -26,12 +47,14 @@ function shopApron({ ring }, { mass, shrubs, trees, shadows, clay }) {
   const pit = (l, r, front, back) => {
     const outline = rect(l, r, front, back);
     mass.block(outline, { top: 0.013, tone: FRONTAGE.bronze, roof: FRONTAGE.bronze, edges: false });
-    mass.block(outline, { holes: [rect(l + 0.08, r - 0.08, front - 0.08, back + 0.08).reverse()],
-      base: 0.013, top: 0.032, tone: FRONTAGE.stationBrick, roof: FRONTAGE.masonry[2], edges: false });
+    for (const d of [front - 0.052, back + 0.052]) brickCourse(mass, point(l, d), point(r, d));
+    for (const u of [l + 0.052, r - 0.052]) {
+      brickCourse(mass, point(u, back + 0.104), point(u, front - 0.104));
+    }
   };
-  pit(4.55, 6.61, 1.92, 1.48);
+  pit(3.84, 7.71, 1.96, 1.48);
   for (let j = 0; j < 4; j++) {
-    const [a, b] = point(5.59 + j * 0.17, 1.7 + 0.051 * Math.sin(j * 2));
+    const [a, b] = point(4.52 + Math.floor(j / 2) * 1.46 + j * 0.16, 1.72 + 0.03 * Math.sin(j * 2));
     const h = 0.11 + 0.042 * Math.sin(j * 2);
     shrubs.add(new IcosahedronGeometry(1, 0).scale(0.17, h, 0.14), a, STREET + h * 0.71, b, j);
     shadows.disc(a, STREET, b, 0.11, 0.19, 0.62);
@@ -39,6 +62,25 @@ function shopApron({ ring }, { mass, shrubs, trees, shadows, clay }) {
   pit(length + 0.38, length + 2.48, 0.21, -1.23);
   const at = point(length + 1.49, -0.52);
   trees.push({ id: 407402956, at, size: 0.47, clearance: 2.17 });
+}
+
+// Fill the gutter cut around the existing grate. The pan flares out
+// to the street-side corners of the frame, leaving the ironwork clear.
+function inletApron(mass, [x, z, turn]) {
+  const c = Math.cos(turn), s = Math.sin(turn);
+  const at = (u, d) => [x + u * c - d * s, z - u * s - d * c];
+  const lip = d => [at(-0.72 + d, 0.47 - d), at(0.72 - d, 0.47 - d),
+    at(0.72 - d, 0.324 + d), at(-0.72 + d, 0.324 + d)];
+  mass.loft(lip(0.006), lip(0.014), 0, 0.016, FRONTAGE.roofs[2], { cap: true });
+  for (const side of [-1, 1]) {
+    const cheek = d => {
+      const p = (u, v) => at(side * u, v);
+      const rim = [p(0.561 + d, 0.324 - d), p(0.72 - d, 0.324 - d),
+        p(0.72 - d, 0.05 + d), p(0.62 - d, -0.324 + d), p(0.561 + d, -0.324 + d)];
+      return side > 0 ? rim : rim.reverse();
+    };
+    mass.loft(cheek(0.006), cheek(0.014), 0, 0.016, FRONTAGE.roofs[2], { cap: true });
+  }
 }
 
 // The service drive approaches at a skew. Cut the asphalt at the back
@@ -82,6 +124,14 @@ export function boulevardFrontage(road, drive, shop, context) {
   lotEntrance(bank, road.width / 2, drive, context);
   // Keep the inlets off the drive and away from the shop threshold.
   for (const [start, end, side] of [[5, 39, -1], [15, 39, 1]]) {
+    const first = drains.length;
     eastGutter(context, mass, shadows, drains, bank.point(start), bank.point(end), side, road.width);
+    if (side === 1) {
+      // Use the full standing curb for the joint spacing, ending the
+      // channel where the concrete flags resume beyond the shop.
+      const inlets = drains.slice(first);
+      gutterPans(mass, [bank.point(0), bank.point(45)], side, road.width, inlets, 0, 8);
+      for (const inlet of inlets) inletApron(mass, inlet);
+    }
   }
 }
