@@ -97,26 +97,51 @@ function island(bay, lamp, turf, shrubs, mass, shadows, colliders, trees) {
   }
 }
 
+// Each curb is one casting with two sloping ends. Clip the corners
+// inside the reserved strip and tilt the amber inserts with the ramp.
+function entranceCurb(mass, at) {
+  const reach = 1.87, shoulder = 1.39, rise = 0.112;
+  const section = (end, w, cut) => [
+    at(-end + cut, -w), at(end - cut, -w), at(end, -w + cut), at(end, w - cut),
+    at(end - cut, w), at(-end + cut, w), at(-end, w - cut), at(-end, -w + cut),
+  ];
+  mass.loft(section(reach, 0.16, 0.073), section(shoulder, 0.13, 0.034),
+    0, rise, tone.cornice, { cap: true });
+  for (const side of [-1, 1]) {
+    // Turn both local axes to keep the winding at the opposite end.
+    const atEnd = (t, d) => at(side * t, side * d);
+    const mark = (y, w, out) => rect(atEnd, out, w, reach - (reach - shoulder) * y / rise);
+    mass.loft(mark(0.032, 0.101, 0.012), mark(0.103, 0.101, 0.012),
+      0.032, 0.103, tone.roofs[1], { cap: true });
+    mass.loft(mark(0.037, 0.088, 0.02), mark(0.098, 0.088, 0.02),
+      0.037, 0.098, tone.theatreBlock, { cap: true });
+    for (const offset of [0.35, 1.05]) {
+      const cap = (w, d, cut) => [
+        atEnd(offset - w, -d), atEnd(offset + w - cut, -d), atEnd(offset + w, -d + cut),
+        atEnd(offset + w, d - cut), atEnd(offset + w - cut, d), atEnd(offset - w, d),
+      ];
+      const cut = offset > 1 ? 0.034 : 0.004;
+      mass.loft(cap(0.339, 0.13, cut), cap(0.323, 0.115, cut), rise, 0.14, tone.precast, { cap: true });
+    }
+    const tab = rect(atEnd, 0.085, 0.11, 1.24);
+    mass.loft(tab, tab, 0.14, 0.145, tone.theatreBlock, { cap: true });
+  }
+}
+
 // A short centre stripe, an exit bar and paired arrows just inside
 // the entrance. The asphalt layer covers everything below this paint.
 function entrance({ at, half, cheeks, lot }, { white, yellow }, mass, shadows) {
   for (const lip of cheeks) {
-    for (const side of [-1, 1]) {
-      const base = rect(lip.at, 0.93, 0.16, side * 0.94);
-      const bevel = rect(lip.at, 0.69, 0.13, side * 0.7);
-      if (lot === marketCourt) {
+    if (lot === marketCourt) {
+      for (const side of [-1, 1]) {
+        const base = rect(lip.at, 0.93, 0.16, side * 0.94);
+        const bevel = rect(lip.at, 0.69, 0.13, side * 0.7);
         mass.loft(base, bevel, 0, 0.14, tone.precast, { cap: true });
-        continue;
       }
-      mass.loft(base, bevel, 0, 0.112, tone.cornice, { cap: true });
-      for (const offset of [0.35, 1.05]) {
-        mass.loft(rect(lip.at, 0.339, 0.13, side * offset), rect(lip.at, 0.323, 0.115, side * offset),
-          0.112, 0.14, tone.precast, { cap: true });
-      }
-      const tab = rect(lip.at, 0.085, 0.11, side * 1.24);
-      mass.loft(tab, tab, 0.14, 0.145, tone.theatreBlock, { cap: true });
+    } else {
+      entranceCurb(mass, lip.at);
+      shadows.pad(lip.x, STREET, lip.z, 3.72, 0.31, lip.yaw, 0.17, 0.35);
     }
-    if (lot !== marketCourt) shadows.pad(lip.x, STREET, lip.z, 3.72, 0.31, lip.yaw, 0.17, 0.35);
   }
   yellow.ribbon([at(-1.86, 0), at(1.86, 0)], 0.12, false);
   white.ribbon([at(-1.78, -0.24), at(-1.78, -half + 0.36)], 0.19, false);
