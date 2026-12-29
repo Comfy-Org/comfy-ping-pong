@@ -53,11 +53,41 @@ export function freemasonGardens(mass, shrubs, shadows) {
     }
   }
 
+  // The Freemason stoop walks have short strips of loose stone at
+  // the foot of the planting. Stop inside the two clipped bed ends
+  // so neither the stone nor its edging continues across a gate.
+  function gravelBed(a, b) {
+    bed(a, b);
+    const { point, length } = edgeFrame(a, b);
+    const strip = (l, r, d, w) => [point(l, d), point(r, d), point(r, d - w), point(l, d - w)];
+    const span = length - 0.56;
+    mass.block(strip(0.28, length - 0.28, -0.64, 0.51),
+      { top: 0.012, tone: t.bronze, roof: t.bronze, edges: false });
+    const count = Math.round(span / 0.19), pitch = span / count;
+    for (let i = 0; i < count; i++) {
+      const l = 0.28 + i * pitch;
+      mass.loft(strip(l, l + pitch, -1.06, 0.1), strip(l + 0.008, l + pitch - 0.008, -1.07, 0.08),
+        0, 0.048, t.masonry[i % 3], { cap: true });
+      for (let j = 0; j < 2; j++) {
+        const seed = i * 3.7 + j * 5.1;
+        const x = l + pitch * (0.5 + 0.11 * Math.sin(seed));
+        const d = -0.75 - j * 0.2 + 0.021 * Math.cos(seed);
+        const radius = 0.086 + 0.013 * Math.cos(seed * 1.8);
+        const stone = r => Array.from({ length: 6 }, (_, k) => {
+          const angle = seed + k * Math.PI / 3;
+          return point(x + r * Math.cos(angle), d - r * Math.sin(angle));
+        });
+        mass.loft(stone(radius), stone(radius * 0.58), 0.012, 0.054 + 0.016 * Math.sin(seed),
+          t.roofs[(i + j) % 4], { cap: true });
+      }
+    }
+  }
+
   // Beds between the Yarmouth stoops, then the two arms of the
   // open lawn inside the Mews turn. Keep the sight line across the tip.
   bed([-470.53, 367.15], [-471.98, 371.73]);
-  bed([-473.4, 375.2], [-474.92, 380.9]);
-  bed([-476.36, 384.24], [-477.67, 388.32]);
+  gravelBed([-473.4, 375.2], [-474.92, 380.9]);
+  gravelBed([-476.36, 384.24], [-477.67, 388.32]);
   bed([-506.56, 350.96], [-500.42, 350.88]);
   bed([-499.9, 350.92], [-492.33, 351.43]);
   bed([-492.95, 350.36], [-494.46, 344.76]);

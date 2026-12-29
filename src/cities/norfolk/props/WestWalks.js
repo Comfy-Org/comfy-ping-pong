@@ -5,7 +5,7 @@ import { freemasonGardens } from './FreemasonGardens.js';
 import { freemasonPaving } from './FreemasonPaving.js';
 import { sillStones } from './EastCorners.js';
 import { freemasonLane, garageWalk, laneMouths, mewsLane } from './WestLanes.js';
-import { freemasonDrive, freemasonFronts, mewsBays, parkingCuts } from './WestThresholds.js';
+import { freemasonDrive, freemasonFronts, mewsBays, parkingCuts, yarmouthBend } from './WestThresholds.js';
 import { mewsWall } from './MewsWall.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
 import { banks, panels } from './WalkRuns.js';
@@ -80,12 +80,12 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   brick.ribbon([[-415, 272.78], ...f.slice(2, 7), [-548, 318.4]], freemason.width + 6.4, false);
   brick.ribbon([[-494.8, 417.9], ...y.slice(2, 11), [-539.8, 234.2]], yarmouth.width + 6.4, false);
   brick.ribbon(m.slice(4), mews.width + 6.4, false);
-  function run(street, points, sides) {
+  function run(street, points, sides, options) {
     const first = borders.length;
     banks(mass, borders, points, street.width, sides);
     const curbs = borders.slice(first);
     if (street === freemason || street === yarmouth || street === mews) {
-      for (const border of curbs) paving.gutter(border);
+      for (const border of curbs) paving.gutter(border, options);
     }
     return curbs;
   }
@@ -115,7 +115,10 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
     ...run(freemason, [...approach, westBlock.point(-1.84, -0.08)], [1]),
   ];
   run(freemason, [[-536.4, 312.55], [-548, 318.4]]);
-  run(yarmouth, [[-494.8, 417.9], y[2], [-481.41, 365.5]]);
+  const bay = plan.buildings.find(b => b.id === 407402941).ring;
+  const limit = [-494.8, 417.9];
+  const exitCurbs = run(yarmouth, [limit, y[2], [-481.41, 365.5]], [-1, 1], { frameInlets: true });
+  yarmouthBend({ clay, paving }, exitCurbs, edgeFrame(y[2], limit), bay);
   const bend = [[-482.94, 352.4], y[5], [-491.9, 331.4]];
   run(yarmouth, bend, [-1]);
   banks(mass, borders, bend, yarmouth.width, [1], false);
@@ -147,8 +150,6 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
     [-489.35, 356.99]]);
   const west = paths.get(1317014265).pts;
   brickWalk([[-527.1, 316.51], west[0], [-497.43, 329.38], [-492.35, 342.45], [-489, 353.9]]);
-  brickWalk([[-489, 365.84], [-491.78, 375.6]], 2);
-  brickWalk([[-476.1, 364.9], [-476.15, 369.8], [-480.25, 388.56]]);
   brickWalk([south[2], [-412.22, 300.76]], 2);
   const laneWalk = [-411.8, 353.46];
   brickWalk([[-411.78, 305.46], [-409.01, 352.94], laneWalk, south[5]], 2);
@@ -275,7 +276,6 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
 
   // The recessed door and projecting bay on the far side share
   // a short brick apron, with stone against the foot of the wall.
-  const bay = plan.buildings.find(b => b.id === 407402941).ring;
   const turn = paving.corner(m[9], m[8], y[2], 5.3, 4.75, 1.55);
   tables.shape([bay[6], [-488.16, 363.1], ...turn.reverse(), [-485.49, 366.02], bay[8], bay[7]]);
   paving.sill(bay[6], bay[7]);

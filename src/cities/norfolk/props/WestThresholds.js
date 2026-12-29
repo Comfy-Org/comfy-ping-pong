@@ -122,6 +122,28 @@ export function freemasonFronts(surfaces, street, drive, workshop) {
   gardens.bed(point(7.18, -1.21), point(length - 0.43, -1.21));
 }
 
+// Beyond the Mews, the brick extends from the granite curb to the
+// houses. Follow both curb mitres and the projecting bay where the
+// walk narrows on the corner.
+export function yarmouthBend({ clay, paving }, [row, corner], { point }, bay) {
+  const [, bend, end] = corner.stations;
+  clay.shape([end(0), bend(0), point(9, -3.75), point(8.4, -10.2),
+    ...bay.slice(7, 13).reverse(), end(3.6)]);
+  // Turn the stone edging back into the recessed side entrance.
+  for (let i = 8; i < 12; i++) paving.sill(bay[i], bay[i + 1]);
+  paving.sill(bay[12], point(8.4, -10.2));
+
+  // One uninterrupted brick field behind the street tree. Carry the
+  // inner soldier course round the bend and stop at the stoop paths.
+  const [, turn, lip] = row.stations;
+  clay.shape([lip(0), turn(0), point(18.6, 3.75), point(21.32, 7.32),
+    point(21.32, 11.5), point(-6.68, 11.72), point(-6.68, 5.68), lip(2.9)]);
+  const at = t => d => point(t, 3.75 + d);
+  for (const stations of [[lip, turn, at(1.17)], [at(2.77), at(10.85)], [at(12.45), at(19.6)]]) {
+    paving.trim.curbBorder({ width: 2.83, stations });
+  }
+}
+
 // The Mews narrows at each projecting bay. Follow the recessed
 // fronts with a flush brick threshold and a stepped granite edge.
 export function mewsBays({ paving, setts, tables }, mouth, width, bay) {

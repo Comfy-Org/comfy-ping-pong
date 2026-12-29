@@ -39,7 +39,7 @@ export function freemasonPaving() {
   // Follow the actual mitres, with a long channel against the curb
   // and shorter, darker granite blocks against the cobbled street.
   // A catch basin replaces a full stone, clear of the lowered ends.
-  function gutter({ stations }) {
+  function gutter({ stations }, { frameInlets = false } = {}) {
     for (let i = 1; i < stations.length; i++) {
       const a = stations[i - 1], b = stations[i];
       const [x, z] = a(0), [u, v] = b(0);
@@ -55,6 +55,15 @@ export function freemasonPaving() {
         if (Math.hypot(...at(j + 0.5, 0)) > 618) continue;
         if (count >= 8 && (j === 2 || (count >= 22 && j === count - 3))) {
           drains.push([...at(j + 0.5, 0.36), Math.atan2(z - v, u - x)]);
+          // Squared end stones return around the iron frame where
+          // the channel opens out onto the asphalt past the Mews.
+          if (frameInlets) {
+            for (const side of [-1, 1]) {
+              const outer = j + 0.5 + side * 0.5;
+              const inner = j + 0.5 + side * 0.58 * count / length;
+              flag([at(outer, 0), at(inner, 0), at(inner, 0.7), at(outer, 0.42)], 0.64);
+            }
+          }
         } else if (Math.max(x, u) >= CORE.minX) {
           // Retain the continuous single course on the Duke approach.
           flag([at(j, 0), at(j + 1, 0), at(j + 1, 0.42), at(j, 0.42)], 0.55 + 0.07 * Math.sin(j * 7 + x));
