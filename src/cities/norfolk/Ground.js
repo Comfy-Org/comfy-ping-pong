@@ -512,10 +512,9 @@ export class Ground {
     layTrack(tracks.bed, surface.granbyPavers(), 'Tide track paving', 1.92);
     layTrack(tracks.grooves, surface.asphalt(), 'Tide rail grooves');
     laySurface(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25);
-    // This layer spans the west and north walks and the Memorial court.
-    // Skip the gaps between visible stretches without changing paint order.
-    this._lay(west.clay, surface.promenadeBrick(), 'Historic brick walks', surface.PROMENADE_TILE, STREET,
-      { cullRanges: 'compact', rangeSize: 8 });
+    // Split at jumps between the west and north walks and the Memorial
+    // court, with a cap for closely spaced brick details.
+    layNearby(20, 24)(west.clay, surface.promenadeBrick(), 'Historic brick walks', surface.PROMENADE_TILE);
     // The paved paths radiate from the roundel. Skip hidden runs between
     // visible spokes while keeping the original order of the inlays.
     this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3, STREET,
