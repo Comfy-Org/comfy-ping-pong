@@ -33,7 +33,7 @@ function windowPier(mass, glass, f) {
 
 // Black mesh panels share one centre post. The post fixes to the slab
 // face below the rail, with a short exposed tail in the street view.
-function balconyGuard(mass, f, l, r, y, line) {
+export function balconyGuard(mass, f, l, r, y, line) {
   const { point, band } = f;
   const middle = (l + r) / 2;
   openRail(mass, point(l, line), point(r, line), y, y + 1.09, 2, t.tires);

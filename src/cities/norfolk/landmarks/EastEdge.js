@@ -126,8 +126,9 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
   const front = towerStorefront(mass, brick, glass, entry);
   const side = towerStorefront(mass, brick, glass, face(mass, ring[10], street.point(towerDepth)), balconyBay);
   const court = lincolnWing(mass, brick, formwork, glass, face(mass, ring[4], ring[5]));
-  const outline = [...ring.slice(0, 5), ...court, ...ring.slice(5, 8), ...terraceCut(terrace),
-    ring[8], ring[9], ...front, ring[10], ...side, ...churchCuts(street)];
+  const outline = [...ring.slice(0, 5), ...court, ...ring.slice(5, 8), ...terraceCut(terrace, 7),
+    ring[8], ...terraceCut(face(mass, ring[8], ring[9]), 8),
+    ring[9], ...front, ring[10], ...side, ...churchCuts(street)];
   mass.block(outline, { top: 13.87, tone: precast, roof: roofs[1], edges: false });
   roofSheets(decks, ring, 13.9, 10);
   churchTerrace(mass, terrace);
