@@ -535,6 +535,54 @@ export class GreenPaving extends Flat {
       start = axis + 0.48;
     }
     court(start, v);
+    return { left: x, pitch: width / cols, cols };
+  }
+
+  // Cut a band out of each granite apron. Both ends follow the court
+  // grid, even where the north-east corner clips the last stone.
+  terraceApron(flags, outline, { left, pitch, cols }, shadows) {
+    const [nw, start, end] = outline, sw = outline.at(-1);
+    const mid = (nw[1] + sw[1]) / 2;
+    const edge = d => mix(start, end, (mid + d - start[1]) / (end[1] - start[1]));
+    const west = d => [nw[0], mid + d];
+    flags.shape([nw, start, edge(-0.35), west(-0.35)]);
+    flags.shape([west(0.35), edge(0.35), ...outline.slice(2)]);
+
+    const at = x => d => [x, mid + d];
+    const strip = (a, b, lo, hi, color, light) =>
+      this.stone([a(lo), a(hi), b(hi), b(lo)], color, light, 0.009);
+    const cuts = [west, ...Array.from({ length: cols + 1 }, (_, i) => at(left + pitch * i)), edge];
+    for (let i = 1; i < cuts.length; i++) {
+      const a = cuts[i - 1], b = cuts[i];
+      for (const d of [-0.35, 0.29]) strip(a, b, d, d + 0.06, slate, 1.08);
+      for (const d of [-0.29, 0.22]) strip(a, b, d, d + 0.07, pale, 0.89);
+      if (i === 1 || i === cuts.length - 1) {
+        strip(a, b, -0.22, 0.22, coping, 1.06);
+        continue;
+      }
+      // Mirror the clay chevrons about each square key. Bring the
+      // bond back to a straight cut at the key and the bay joint.
+      const centre = (a(0)[0] + b(0)[0]) / 2;
+      const step = (pitch / 2 - 0.22) / 5;
+      for (const side of [-1, 1]) {
+        const joint = j => d => {
+          const inset = d === 0 && j > 0 && j < 5 ? 0.095 : 0;
+          return [centre + side * (0.22 + j * step - inset), mid + d];
+        };
+        for (let j = 0; j < 5; j++) {
+          const l = joint(side < 0 ? j + 1 : j), r = joint(side < 0 ? j : j + 1);
+          strip(l, r, -0.22, 0, clay[(i + j) % 3], 0.96);
+          strip(l, r, 0, 0.22, clay[(i + j + 1) % 3], 0.92);
+        }
+      }
+      const l = at(centre - 0.22), r = at(centre + 0.22);
+      strip(l, r, -0.22, -0.16, slate, 1.12);
+      strip(l, r, 0.16, 0.22, slate, 1.12);
+      strip(l, at(centre - 0.16), -0.16, 0.16, slate, 1.12);
+      strip(at(centre + 0.16), r, -0.16, 0.16, slate, 1.12);
+      strip(at(centre - 0.16), at(centre + 0.16), -0.16, 0.16, pale, 0.94);
+    }
+    for (const d of [-0.32, 0.32]) contact(shadows, west(d), edge(d), 0.045, 0.22);
   }
 
   // A framed square of paired clay pavers turns the two granite runs.

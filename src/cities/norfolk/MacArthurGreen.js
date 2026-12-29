@@ -209,9 +209,9 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   // strips out of this layer so it won't paint over the drain stones.
   const [nw, bevel, ne, se, sw] = paving.frame(floor);
   const startZ = field[0][1], endZ = field[2][1];
-  flags.shape([nw, bevel, ne, [ne[0], startZ], [nw[0], startZ]]);
-  flags.shape([[sw[0], endZ], [se[0], endZ], se, sw]);
-  paving.eventFloor(field, wells);
+  const bays = paving.eventFloor(field, wells);
+  paving.terraceApron(flags, [nw, bevel, ne, [ne[0], startZ], [nw[0], startZ]], bays, shadows);
+  paving.terraceApron(flags, [[sw[0], endZ], [se[0], endZ], se, sw], bays, shadows);
   for (const { at } of trees) {
     if (wells.some(z => Math.hypot(at[0] + 69.94, at[1] - z) < 0.4)) paving.treeWell(at, shadows);
   }
