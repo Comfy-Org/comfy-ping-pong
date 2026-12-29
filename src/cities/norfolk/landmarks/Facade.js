@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { aluminium, bronze, galleryMetal, foyerLight, entranceGlass, glazing, granite } from '../materials.js';
 import { Parts } from './parts.js';
-import { hallEntrance } from './HallEntrance.js';
+import { hallEntrance, hallWindowSill } from './HallEntrance.js';
 
 /** Shared curtain wall batches. Chrysler Hall uses straight runs facing
  * local +Z. The arena builds the same layers around a circular gallery. */
@@ -32,7 +32,7 @@ export class Facade {
 
   // Chrysler Hall's tall panes start at the gallery beam. The street
   // doors use clear glass and sit behind the fixed side lights.
-  run(x, base, z, turn, width, height, bays, gallery, opening, projection = 0) {
+  run(x, base, z, turn, width, height, bays, gallery, opening, projection = 0, sills) {
     const bay = width / bays, pane = bay / 3;
     const c = Math.cos(turn), s = Math.sin(turn);
     const box = (parts, u, y, offset, w, h, d) =>
@@ -47,7 +47,9 @@ export class Facade {
       const px = x + u * c + depth * s, pz = z - u * s + depth * c;
       const plate = new THREE.PlaneGeometry(length, top - bottom);
       glazing.add(plate, px, base + (top + bottom) / 2, pz, angle);
-      for (const [y, h, d] of rails) this.frames.box(length, h, d, px, base + y, pz, angle);
+      for (const [y, h, d, out = 0, batch = this.frames] of rails) {
+        batch.box(length, h, d, px + out * Math.sin(angle), base + y, pz + out * Math.cos(angle), angle);
+      }
       return plate;
     };
     const upper = height - gallery;
@@ -101,22 +103,29 @@ export class Facade {
         }
         upperBox(this.bands, mid, gallery, 0.08, 0.095, h, 0.18);
       }
-      const entry = opening(i);
+      const entry = opening(i), head = 2.62;
       // The box office occupies the central opening on two fronts.
       if (entry === 'counter') continue;
       if (entry === 'window') {
-        // Fold the flanking lights into the deep lower arcade. End
-        // the bronze sill and lintel on the same plane as the piers.
-        const recess = 0.82, head = gallery - 1.16, sill = 0.43;
-        const rise = head - sill;
-        box(this.bands, mid, head, -recess / 2, bay, gallery - head, recess + 0.3);
-        box(this.bands, mid, 0, -recess / 2, bay, sill, recess + 0.24);
-        const bars = [[head - 0.83, 0.1, 0.14]];
-        light(mid, pane, -recess, -recess, sill, head, bars);
+        // The sill sits on a recessed granite foot. Carry the door
+        // transom through the folds and return the head to the soffit.
+        const recess = 0.82, lintel = gallery - 1.26, sill = 0.43;
+        box(this.bands, mid, lintel, -recess / 2, bay, gallery - lintel, recess + 0.3);
+        box(this.bands, mid, 0, -recess / 2 - 0.055, bay, sill - 0.102, recess + 0.11);
+        hallWindowSill(sills, x + mid * c, base, z - mid * s, turn, pane, sill, recess);
+        const bars = [
+          [sill - 0.035, 0.136, 0.17], [sill + 0.101, 0.04, 0.024, 0.085, this.mullions],
+          [head, 0.088, 0.16], [head + 0.017, 0.036, 0.035, 0.09],
+          [lintel - 0.108, 0.112, 0.2],
+        ];
+        light(mid, pane, -recess, -recess, sill, lintel, bars);
         for (const side of [-1, 1]) {
           const edge = mid + side * pane / 2;
-          light(mid + side * pane, pane, side > 0 ? -recess : 0, side > 0 ? 0 : -recess, sill, head, bars);
-          box(this.bands, edge, sill, -recess, 0.14, rise, 0.23);
+          light(mid + side * pane, pane, side > 0 ? -recess : 0, side > 0 ? 0 : -recess, sill, lintel, bars);
+          // Sink the two jambs through the sloping surface at the joints.
+          const foot = sill - 0.016;
+          box(this.frames, edge, foot, -recess, 0.14, lintel - foot, 0.23);
+          box(this.mullions, edge, foot, 0.123 - recess, 0.072, lintel - foot, 0.046);
         }
         continue;
       }
@@ -125,7 +134,7 @@ export class Facade {
       // the fanlight, with one uninterrupted light over the threshold.
       const jamb = 1.24, door = jamb - 0.063, back = 1.74;
       const mouth = pane * 0.83, flank = bay / 2 - mouth;
-      const head = 2.62, soffit = gallery - 1.3;
+      const soffit = gallery - 1.3;
       const bars = [[head, 0.088, 0.16], [0, 0.16, 0.16]];
       // The lintel spans the fixed sidelights. Behind it the ceiling
       // follows the splayed glass and rises towards the fanlight.

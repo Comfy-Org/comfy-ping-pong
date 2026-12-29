@@ -989,6 +989,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   // Keep the stone just behind the inside faces of the two pier
   // rows. Each return takes up the projection of its neighbour.
   const poolAdvance = 1.56, sideAdvance = 1.24;
+  const sills = new Parts();
   for (const side of [-1, 1]) {
     // The leading edge covers the butt joint at each corner. Keep
     // the perpendicular slab ends behind it at both cladding depths.
@@ -1022,7 +1023,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
       const column = side > 0 ? i : lights.count - 1 - i;
       if (side > 0 && column === 3) return 'counter';
       return Math.abs(column - 3) === 1 ? 'entry' : 'window';
-    }, projection);
+    }, projection, sills);
     if (side > 0) ticketOffice(structure, facade, x, pz, turn, pitch);
   }
   const colliders = [];
@@ -1040,6 +1041,9 @@ export function buildChryslerHall(footprint, shadows, benches) {
     benches.push([x0 - 1.9, pz + side * 0.78, side]);
   }
 
+  // Append the side window stones last to preserve the cut and tint
+  // sequence of the existing travertine elevations.
+  panels.list.push(...sills.list);
   cladding(structure);
   // The roof screens supply their own sweep coordinates. Add them
   // after projecting the vertical cuts on the walls below.

@@ -1,4 +1,31 @@
 import * as THREE from 'three';
+import { casting } from './parts.js';
+
+// Each fixed light has two stones below it, on the same half-pane
+// grid as the paving. The ledge is deepest under the recessed centre
+// light. Fall the cap towards the arcade and ease the projecting nose.
+export function hallWindowSill(stones, x, base, z, turn, pane, sill, recess) {
+  const pitch = pane / 2, width = pitch - 0.014;
+  const back = -recess - 0.12, front = 0.12;
+  const depth = front - back, centre = (front + back) / 2;
+  for (let i = 0; i < 6; i++) {
+    const u = (i - 2.5) * pitch;
+    const place = (sections, tones) => stones.add(casting(sections, 0.006, tones),
+      x + u * Math.cos(turn), base, z - u * Math.sin(turn), turn);
+    place([
+      [0.078, width - 0.02, 0.14, 0, -0.014],
+      [0.097, width, 0.16, 0, -0.014],
+      [sill - 0.146, width, 0.16, 0, -0.014],
+      [sill - 0.128, width - 0.014, 0.144, 0, -0.014],
+    ], [0.36, 0.61, 0.68, 0.38]);
+    place([
+      [sill - 0.115, width, depth - 0.046, 0, centre - 0.023],
+      [sill - 0.096, width, depth, 0, centre],
+      [sill - 0.038, width, depth, 0, centre],
+      [sill - 0.014, width - 0.02, depth - 0.018, 0, centre - 0.009, -0.027],
+    ], [0.38, 0.72, 0.82, 0.92]);
+  }
+}
 
 // The doors sit at the narrow end of a pocket in the curtain wall.
 // Cut the soffit and the sill to the same pair of glass lines. Local
