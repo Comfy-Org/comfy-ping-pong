@@ -25,7 +25,7 @@ import { Shadows } from './Shadows.js';
 import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
 import { Parts } from './landmarks/parts.js';
-import { assemblyDrive, monticelloMedian, platformRise, warehouseDrive } from './MonticelloMedian.js';
+import { assemblyDrive, monticelloMedian, platformRise, stationAprons, warehouseDrive } from './MonticelloMedian.js';
 import { addMonticello } from './landmarks/Monticello.js';
 import { stationPlanting } from './landmarks/FireStation.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
@@ -434,6 +434,7 @@ export class Ground {
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, colliders: this.colliders });
     kindredStreet(avenues, kerbs, roadway, mass);
     const west = westWalks(plan, avenues, mass, shrubs, shadows);
+    stationAprons(west.tables, mass);
     greenCrossing(avenues, west, mass);
     const edgePlates = northWalks(plan, avenues, mass, west.clay);
     memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);

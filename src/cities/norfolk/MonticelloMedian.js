@@ -48,25 +48,40 @@ function boardingIsland(mass) {
   }
 }
 
-// The two brick track strips narrow beyond the ramp. Fill between
-// their inside edges through the junction, up to the far walk. Bed
-// the end courses between the two zebras, clear of the embedded rail.
-function crossingBed(bed, mass) {
-  const edge = (side, z) => stationAxis(side, z) - side * trackBedWidth / 2;
-  const stops = [last, ...tideAlignment.map(p => p[1]).filter(z => z > last && z < crossingEnd), crossingEnd];
-  const line = side => stops.map(z => [edge(side, z) + side * 0.02, z]);
-  bed.shape([...line(-1), ...line(1).reverse()]);
+const trackEdge = (side, z) => stationAxis(side, z) - side * trackBedWidth / 2;
 
-  // Match the header courses at both ends of the platform. On the
-  // straight approach start just beyond the paired track drains.
-  brickFrame(mass, edge, 197.84, first - 1.38);
-  brickFrame(mass, edge, 269.45, 276.72);
+// The two brick track strips narrow beyond the ramp. Fill between
+// their inside edges through the junction, up to the far walk.
+function crossingBed(bed) {
+  const stops = [last, ...tideAlignment.map(p => p[1]).filter(z => z > last && z < crossingEnd), crossingEnd];
+  const line = side => stops.map(z => [trackEdge(side, z) + side * 0.02, z]);
+  bed.shape([...line(-1), ...line(1).reverse()]);
 }
 
-function brickFrame(mass, edge, near, far) {
+// Carry the crossing's herringbone into the two framed aprons. Stop
+// beyond the paired drains at one end and between the zebras at the other.
+export function stationAprons(tables, mass) {
+  for (const [near, far] of [[197.84, first - 1.38], [269.45, 276.72]]) {
+    const outer = 0.238, inner = outer + 0.078;
+    brickFrame(mass, trackEdge, near, far, outer);
+    // The inner stone fillet mitres into the headers. Sample the
+    // track taper again at each inset, including the bevel cuts.
+    const rim = d => {
+      const corner = (s, z) => [trackEdge(s, z) - s * d, z];
+      return [corner(-1, near + d), corner(1, near + d), corner(1, far - d), corner(-1, far - d)];
+    };
+    tables.shape(rim(outer));
+    const [a, b, c, d] = [outer, outer + 0.006, inner - 0.006, inner].map(rim);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      mass.loft([a[i], a[j], d[j], d[i]], [b[i], b[j], c[j], c[i]], 0, 0.008, precast, { cap: true });
+    }
+  }
+}
+
+function brickFrame(mass, edge, near, far, depth) {
   // Follow the taper with two long soldier courses, then fit the
   // headers between them. Keep each brick square to its own run.
-  const depth = 0.238;
   const course = (length, at) => {
     const count = Math.round(length / 0.123);
     for (let k = 0; k < count; k++) {
@@ -728,7 +743,7 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   centre.push([-84.62, 201.98, 2.12]);
   tracks.bed.shape([...centre.map(([x, z, d]) => [x - d, z]),
     ...centre.reverse().map(([x, z, d]) => [x + d, z])]);
-  crossingBed(tracks.bed, mass);
+  crossingBed(tracks.bed);
   for (const side of [-1, 1]) {
     const track = d => [
       ...tideAlignment.map(([x, z, offset]) => [x + side * offset + d, z]),

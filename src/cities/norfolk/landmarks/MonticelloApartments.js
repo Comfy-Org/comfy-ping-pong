@@ -106,6 +106,10 @@ const shopGroups = [
   [9, 10, lobbyBay, FRONTAGE.tires, 4.22, 'entry'], [10, 13, 11, slate, 3.58], [13, stores, 14, bronze, 3.94],
 ];
 
+// The last stone of the walk meets the sill at the actual door plane.
+const screenInset = -0.77;
+const doorPlane = feature => feature === 'entry' ? -reveal : feature === 'screen' ? screenInset - 0.72 : -shopDoor;
+
 // One pitch per display bay. Draw the doorway a little farther out
 // than its neighbours. The louvred bay and main entry keep their
 // suspended metal roofs, clear of the adjacent stone piers.
@@ -137,7 +141,8 @@ export function stationEntries(ring) {
     const shades = stationShades(group, pitch).map(({ l, r, reach }) => ({
       at: point(corner + (l + r) / 2, reach * 0.37), width: r - l - 0.7, depth: reach * 0.86, turn,
     }));
-    return { at: point(corner + (door + 0.5) * pitch, -reveal), width: door === lobbyBay ? 3.62 : 2.44, shades };
+    const at = point(corner + (door + 0.5) * pitch, doorPlane(group[5]));
+    return { at, width: door === lobbyBay ? 3.62 : 2.44, shades };
   });
 }
 
@@ -186,6 +191,12 @@ function metalAwning(mass, { band, rect }, { l, r, reach, low }, trim, depth) {
   for (let i = 0; i < n; i++) {
     const x = l + i * (r - l) / n;
     band(x + 0.028, x + (r - l) / n - 0.028, low - 0.034, low, reach - 0.14, cornice, depth + 0.1);
+    // Centre a pair of linear lights on the underside panels.
+    if (i === 1 || i === n - 2) {
+      const centre = x + (r - l) / (2 * n);
+      band(centre - 0.096, centre + 0.096, low - 0.065, low - 0.034, reach - 0.32, trim, 0.24);
+      band(centre - 0.067, centre + 0.067, low - 0.07, low - 0.065, reach - 0.38, lintel, 0.3);
+    }
   }
   // Paired tie rods rise from the outer rail to shoes on the fins.
   for (const x of [l + 0.29, r - 0.29]) {
@@ -193,6 +204,46 @@ function metalAwning(mass, { band, rect }, { l, r, reach, low }, trim, depth) {
     band(x - 0.1, x + 0.1, y - 0.14, y + 0.14, 0.61, dark, 0.27);
     const joint = d => rect(x - 0.03, x + 0.03, d + 0.05, d - 0.05);
     mass.loft(joint(reach - 0.12), joint(0.57), low + 0.31, y, silver);
+  }
+}
+
+function stationSidelight({ band }, l, r, trim) {
+  band(l, r, 0, 0.24, 0.137, trim);
+  band(l, r, 0.24, 0.29, 0.166, silver);
+  band(l, r, 2.44, 2.55, 0.16, trim);
+}
+
+// Turn the timber fins around the inside corner, stopping at the
+// sidelight. The metal shoe wraps below the fins on both faces.
+function stationJamb({ band }, l, inset, head, left) {
+  const count = Math.round((0.054 - inset) / 0.073);
+  const pitch = (0.054 - inset) / count;
+  const x = left ? l + 0.66 : l - 0.061;
+  for (let i = 0; i < count; i++) {
+    const d = inset + i * pitch;
+    band(x, x + 0.061, 0.16, head, d + pitch - 0.017, FRONTAGE.masonry[1], d);
+  }
+  band(l - 0.066, l + 0.726, 0, 0.13, 0.124, slate, inset);
+  band(l - 0.07, l + 0.73, 0.13, 0.16, 0.128, silver, inset);
+}
+
+// Fit the door pair to the central lights. The wider opening has
+// two fixed sidelights, with the same low shoes as the folded returns.
+function stationDoor(doors, half, entry, trim) {
+  const { band } = doors;
+  const leaf = entry ? half / 2 : half;
+  exitPair(doors, half, leaf, 0.18, 2.55);
+  if (entry) {
+    for (const l of [0, half + leaf]) stationSidelight(doors, l, l + leaf, trim);
+  }
+  // A ribbed scraper between the stone threshold and the door sill.
+  // Keep it in the recess, short of the fluted cheeks on both sides.
+  const l = half - leaf + 0.13, r = half + leaf - 0.13;
+  band(l, r, 0, 0.016, 1.012, silver, 0.32);
+  band(l + 0.028, r - 0.028, 0.016, 0.019, 0.984, FRONTAGE.tires, 0.348);
+  for (let j = 0; j < 10; j++) {
+    const d = 0.4 + j * 0.063;
+    band(l + 0.043, r - 0.043, 0.019, 0.024, d, slate, d - 0.034);
   }
 }
 
@@ -222,11 +273,11 @@ function avenueShops(mass, glass, f, groups = shopGroups, limestone) {
     }
     // Recess the continuous window wall. Fold the sidelights back
     // to a pair of narrower doors under a separate deep canopy.
-    const inset = screen ? -0.77 : -0.36;
+    const inset = screen ? screenInset : -0.36;
     const mid = (door + 0.5) * pitch;
     const half = entry ? 1.67 : 1.13;
     const left = mid - half, right = mid + half;
-    const depth = entry ? -reveal : screen ? inset - 0.72 : -shopDoor;
+    const depth = doorPlane(feature);
     const frame = (l, r, front) => {
       band(l, r, 0, head, front, dark, -reveal - 0.045);
       band(l, r, head, soffit, 0.03, precast, front);
@@ -266,20 +317,30 @@ function avenueShops(mass, glass, f, groups = shopGroups, limestone) {
       }
     }
     frame(left, right, depth);
-    for (const [p, q] of [[point(left, inset), point(left, depth)], [point(right, depth), point(right, inset)]]) {
+    for (const [p, q, fromDoor] of [
+      [point(left, inset), point(left, depth), false], [point(right, depth), point(right, inset), true],
+    ]) {
       const side = face(mass, p, q);
       panes(glass, side, 0, side.length, 0.16, head, 1, door);
+      if (groups === shopGroups) {
+        const stop = entry ? 0.166 : 0.18;
+        stationSidelight(side, fromDoor ? stop : 0, side.length - (fromDoor ? 0 : stop), trim);
+      }
     }
     const doors = face(mass, point(left, depth), point(right, depth));
     panes(glass, doors, 0, half * 2, 0.045, head, entry ? 4 : 2, end);
-    doors.band(0, half * 2, 2.44, 2.55, 0.16, trim);
-    for (const t of [half - 0.14, half + 0.14]) doors.band(t - 0.028, t + 0.028, 0.86, 1.61, 0.23, silver, 0.09);
+    if (groups === shopGroups) stationDoor(doors, half, entry, trim);
+    else {
+      doors.band(0, half * 2, 2.44, 2.55, 0.16, trim);
+      for (const t of [half - 0.14, half + 0.14]) doors.band(t - 0.028, t + 0.028, 0.86, 1.61, 0.23, silver, 0.09);
+    }
 
     // The recessed shop opposite the platform has fluted returns
     // and a folded metal screen. Keep the fascia clear of lettering.
     if (screen || entry) {
       for (const t of [left - 0.66, right]) {
         band(t, t + 0.66, 0, head, 0.054, dark, inset);
+        if (groups === shopGroups) stationJamb(f, t, inset, head, t < mid);
         for (let i = 0; i < 9; i++) {
           const x = t + i * 0.073;
           band(x, x + 0.056, 0.16, head, 0.115, FRONTAGE.masonry[1], 0.05);
