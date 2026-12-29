@@ -161,37 +161,97 @@ function lobby(mass, glass, f, door) {
   band(first, door ? end : w, 4.86, 5.12, 0, precast, -1.84);
 }
 
-// Service rooms on the north end have high windows, a recessed
-// loading door and long, uninterrupted panels below the string course.
+// The shutter sits in a shallow pocket behind the brick sidewalk.
+// Turn the folded steel sections into the two guides. The bottom seal
+// lands on a sloping concrete threshold entirely inside the opening.
+function loadingBay(mass, { band, panel, rect }, l, r) {
+  const a = l + 0.13, b = r - 0.13;
+  const sill = depth => rect(l, r, depth, -0.37);
+  mass.loft(sill(0), sill(-0.21), 0, 0.046, cornice, { cap: true });
+  band(a, b, 0.046, 0.119, -0.216, tires, -0.353);
+  band(a, b, 0.119, 0.177, -0.207, slate, -0.353);
+  band(l, r, 3.77, 3.91, -0.082, recess, -0.38);
+  band(l, r, 3.854, 3.91, 0, silver, -0.17);
+  for (const x of [l, b]) {
+    band(x, x + 0.13, 0.046, 3.77, -0.127, slate, -0.37);
+    band(x + 0.025, x + 0.105, 0.046, 3.77, -0.11, paint[1], -0.145);
+    band(x, x + 0.13, 0.046, 0.82, -0.074, recess, -0.135);
+    band(x, x + 0.13, 0.82, 0.86, -0.072, silver, -0.135);
+  }
+  const fold = d => rect(a, b, d, -0.355);
+  band(a, b, 0.177, 3.77, -0.303, recess, -0.362);
+  for (let j = 0; j < 12; j++) {
+    const y = 0.177 + j * 0.3;
+    mass.loft(fold(-0.288), fold(-0.26), y, y + 0.014, roofs[1]);
+    panel(a, b, y + 0.014, y + 0.279, paint[1], -0.26, silver);
+    mass.loft(fold(-0.26), fold(-0.288), y + 0.279, y + 0.293, silver);
+    for (const v of [0.086, 0.187]) {
+      panel(a, b, y + v, y + v + 0.011, roofs[1], -0.256);
+      panel(a, b, y + v + 0.011, y + v + 0.02, paint[0], -0.256);
+    }
+  }
+}
+
+// Three deep-set lights share a sloped sill. Run the green frames
+// through the narrow upper panes and stop them at the stone returns.
+function highWindow(mass, glass, wall, l, r) {
+  const { point, band, rect } = wall;
+  const inset = face(mass, point(l, -0.34), point(r, -0.34));
+  lights(glass, inset, 0, r - l, 2.99, 4.17, 3, slate);
+  lights(glass, inset, 0, r - l, 4.17, 4.62, 3, recess, 2);
+  for (let j = 0; j <= 3; j++) {
+    const x = l + (r - l) * j / 3;
+    band(x - 0.046, x + 0.046, 2.99, 4.62, -0.199, slate, -0.335);
+    band(x - 0.027, x + 0.027, 3.05, 4.56, -0.18, wilsonSage, -0.206);
+  }
+  for (const y of [2.99, 4.137, 4.553]) band(l, r, y, y + 0.067, -0.185, wilsonSage, -0.319);
+  band(l - 0.073, r + 0.073, 2.844, 2.941, -0.012, cornice, -0.37);
+  mass.loft(rect(l - 0.073, r + 0.073, -0.012, -0.37), rect(l, r, -0.17, -0.37),
+    2.941, 2.996, lintel, { cap: true });
+  band(l - 0.073, r + 0.073, 4.62, 4.709, -0.083, precast, -0.36);
+}
+
 function service(mass, glass, wall, end) {
-  const { band, panel } = wall;
+  const { band, rect } = wall;
   band(0, end, 0, 5.12, -0.36, precast, -1.87);
-  band(6.72, end, 0, 0.48, -0.045, cornice, -0.44);
   band(0, 2.24, 0, 5.12, 0, precast, -0.44);
   band(2.24, 6.72, 3.91, 5.12, 0, precast, -0.44);
-  for (let i = 0; i < 13; i++) {
-    const y = i * 0.3;
-    panel(2.28, 6.68, y, y + 0.276, paint[1], -0.29);
-  }
+  loadingBay(mass, wall, 2.24, 6.72);
+
+  // Continue the bed joints around the two high openings. Each course
+  // eases back into the joint instead of drawing stripes over the wall.
   const pitch = (end - 6.72) / 6;
   for (let i = 0; i < 6; i++) {
-    const a = 6.72 + i * pitch, b = a + pitch;
+    const a = 6.72 + i * pitch, b = a + pitch, l = a + 0.32;
     const light = i === 1 || i === 4;
-    const jamb = 0.32;
-    band(a, a + jamb, 0, 5.12, 0, lintel, -0.45);
-    band(a + jamb, b, 0.48, light ? 2.99 : 5.12, -0.14, paint[5], -0.41);
-    if (light) {
-      const inset = face(mass, wall.point(a, -0.34), wall.point(b, -0.34));
-      lights(glass, inset, 0.9, pitch - 0.65, 2.99, 4.62, 3, slate);
-      band(a + jamb, a + 0.9, 2.99, 4.62, -0.14, paint[5], -0.41);
-      band(b - 0.65, b, 2.99, 4.62, -0.14, paint[5], -0.41);
-      band(a + jamb, b, 4.62, 5.12, -0.14, paint[5], -0.41);
-      band(a + 0.83, b - 0.58, 2.86, 2.99, 0, cornice, -0.41);
+    // Keep the foot and capital inside the original pilaster line.
+    const full = rect(a, l, 0, -0.45), shaft = rect(a + 0.026, l - 0.026, -0.034, -0.45);
+    band(a, l, 0, 0.48, 0, cornice, -0.45);
+    mass.loft(full, shaft, 0.48, 0.552, precast);
+    mass.loft(shaft, shaft, 0.552, 4.676, lintel);
+    mass.loft(shaft, full, 4.676, 4.76, cornice);
+    band(a, l, 4.76, 5.12, 0, lintel, -0.45);
+    band(l, b, 0, 0.093, -0.063, slate, -0.42);
+    band(l, b, 0.093, 0.431, -0.045, cornice, -0.42);
+    mass.loft(rect(l, b, -0.045, -0.42), rect(l, b, -0.116, -0.42),
+      0.431, 0.48, precast, { cap: true });
+    const stone = (left, right, y, h) => {
+      const plane = d => rect(left, right, d, -0.41);
+      mass.loft(plane(-0.174), plane(-0.14), y, y + 0.019, cornice);
+      band(left, right, y + 0.019, h - 0.019, -0.14, paint[5], -0.41);
+      mass.loft(plane(-0.14), plane(-0.174), h - 0.019, h, lintel);
+    };
+    for (let j = 0; j < 7; j++) {
+      const y = 0.48 + 0.66 * j, h = j === 6 ? 5.12 : y + 0.66;
+      if (!light || h <= 2.99 || y >= 4.62) stone(l, b, y, h);
+      else {
+        if (y < 2.99) stone(l, b, y, 2.99);
+        stone(l, a + 0.9, Math.max(y, 2.99), Math.min(h, 4.62));
+        stone(b - 0.65, b, Math.max(y, 2.99), Math.min(h, 4.62));
+        if (h > 4.62) stone(l, b, 4.62, h);
+      }
     }
-    for (let j = 1; j <= (light ? 3 : 6); j++) {
-      const y = 0.48 + 0.66 * j;
-      panel(a + jamb, b, y, y + 0.022, cornice, -0.12);
-    }
+    if (light) highWindow(mass, glass, wall, a + 0.9, b - 0.65);
   }
 }
 
