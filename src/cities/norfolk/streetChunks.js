@@ -170,9 +170,9 @@ export function streetChunks(street, shadows, benches, mass) {
         // Allow long recessed courses to span a facade. Split at jumps across
         // the hall and cap dense gallery and door runs at 22 boxes.
         [granite(), 74, 264],
-        // Split the window frames and caps between elevations. Keep shorter
-        // runs for the handrail grips and fittings around each stair.
-        [galleryMetal(), 32, 1024], [aluminium(), 18, 1024],
+        // Allow the long gallery rails to span two bays, but split the
+        // shorter curtain-wall caps and door fittings closer to each bay.
+        [galleryMetal(), 18, 1024], [aluminium(), 12, 1024],
         [satinMetal(), 18, 288],
         // Split between foyer pendants and cap dense runs of chandelier prisms.
         [foyerLight(), 4, 1024],
