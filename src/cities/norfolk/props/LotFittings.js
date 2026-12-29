@@ -35,14 +35,30 @@ function stopCasting() {
   return m.geometry();
 }
 
-// Short slotted trench drains straddle the centre stripe just
-// inside the throat, behind the arrowheads and the exit bar.
+// Two lift-out grates per channel. The concrete slopes down to the
+// steel edges from a narrow raised lip at the asphalt. Leave a seam
+// between castings and keep the assembly within the original 14 mm.
 function trenchCasting() {
   const m = new Massing();
-  slab(m, rect(0.112, 0.5), 0, 0.006, tone.roofs[1]);
-  slab(m, rect(0.086, 0.485), 0.006, 0.01, tone.tires);
-  for (let i = -8; i <= 8; i++) {
-    slab(m, rect(0.08, 0.012, 0, i / 18), 0.01, 0.014, tone.windows[1]);
+  m.loft(rect(0.218, 0.504), rect(0.194, 0.498), 0, 0.007, tone.roofs[1], { cap: true });
+  for (const s of [-1, 1]) {
+    const shoulder = (inner, outer) => rect((outer - inner) / 2, 0.496, s * (outer + inner) / 2);
+    const edge = shoulder(0.11, 0.19);
+    m.loft(shoulder(0.11, 0.194), edge, 0.007, 0.011, tone.cornice);
+    m.loft(edge, shoulder(0.176, 0.19), 0.011, 0.014, tone.precast, { cap: true });
+    slab(m, rect(0.012, 0.49, s * 0.098), 0.007, 0.011, tone.windows[1]);
+  }
+  slab(m, rect(0.086, 0.49), 0.007, 0.008, tone.tires);
+  for (const z of [-0.245, 0.245]) {
+    for (let i = -4; i <= 4; i++) {
+      const d = z + i * 0.054;
+      const half = Math.abs(i) === 4 ? 0.024 : 0.012;
+      m.loft(rect(0.086, half, 0, d), rect(0.086, half - 0.003, 0, d),
+        0.008, 0.011, tone.slate, { cap: true });
+    }
+    for (const side of [-1, 1]) {
+      slab(m, rect(0.012, 0.011, side * 0.051, z + side * 0.216), 0.011, 0.012, tone.silver);
+    }
   }
   return m.geometry();
 }
@@ -159,10 +175,14 @@ export function lotFittings(stops, gates, beds, lamps, shadows) {
   }
   for (const { at, half, yaw } of gates) {
     const count = Math.floor(half - 0.16);
+    // Leave the centre paint exposed and stop at the surveyed clear
+    // width on the narrower drives. Scale only across the entrance.
+    const gap = 0.14, pitch = Math.min(1.01, (half - 0.32 - gap) / count);
+    const pose = new Matrix4().makeRotationY(yaw).multiply(new Matrix4().makeScale(1, 1, pitch / 1.01));
     for (const side of [-1, 1]) {
       for (let i = 0; i < count; i++) {
-        const [x, z] = at(1.63, side * (0.64 + i * 1.01));
-        grates.push(new Matrix4().makeRotationY(yaw).setPosition(x, STREET, z));
+        const [x, z] = at(1.63, side * (gap + (i + 0.5) * pitch));
+        grates.push(pose.clone().setPosition(x, STREET, z));
       }
     }
   }
