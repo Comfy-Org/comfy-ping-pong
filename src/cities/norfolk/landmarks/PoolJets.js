@@ -1,40 +1,29 @@
 import * as THREE from 'three';
 import { ripples, spray } from '../materials.js';
 
-// Sample at equal time intervals so the tube gets most of its
-// sections through the tight turn at the top of the trajectory.
-class Flight extends THREE.QuadraticBezierCurve3 {
-  getUtoTmapping(t) { return t; }
-}
-
-// The round stream leaving the brass rim fans out at the crest. Pull
-// thin strands away on the descending side, into the impact patch.
-export function jetStream(streams, start, control, end, size, index) {
-  const curve = new Flight(start, control, end);
-  const phase = index * 2.4;
-  const core = new THREE.TubeGeometry(curve, 24, 0.045, 6);
-  const { position, normal } = core.attributes;
-  for (let row = 0; row <= 24; row++) {
-    const t = row / 24;
-    const fan = Math.sin(Math.PI * t) ** 4;
-    for (let i = 0; i <= 6; i++) {
-      const k = row * 7 + i;
-      const flute = Math.sin(phase + 2 * Math.PI * i / 3 + 8 * t);
-      const dr = (0.035 + 0.016 * flute) * fan + t * t * (0.013 * flute - 0.016);
-      position.setXYZ(k, position.getX(k) + normal.getX(k) * dr,
-        position.getY(k) + normal.getY(k) * dr, position.getZ(k) + normal.getZ(k) * dr);
+// Three intersecting fans share the droplets' flight. Feather their
+// edges and let the moving spray take over as the column falls apart.
+export function jetStream(streams, jet, level, index) {
+  const { cx, cz, dx, dz, rise, range, height, size } = jet;
+  const steps = 16;
+  for (let j = 0; j < 3; j++) {
+    const angle = index * 2.4 + j * Math.PI / 3;
+    const fan = new THREE.PlaneGeometry(1, 1, 6, steps);
+    const { position } = fan.attributes;
+    const colors = [];
+    for (let i = 0; i < position.count; i++) {
+      const t = position.getY(i) + 0.5;
+      const u = position.getX(i) * 2;
+      const spread = 0.043 + size * t * (0.77 + 0.75 * t);
+      const offset = u * spread;
+      const y = (rise + 4 * height * t) * (1 - t);
+      position.setXYZ(i, dx * range * t + offset * Math.cos(angle),
+        y * (1 - u * u * t * 0.24), dz * range * t + offset * Math.sin(angle));
+      const density = 0.49 * (1 - THREE.MathUtils.smoothstep(t, 0.06, 1));
+      colors.push(1, 1, 1, density * (1 - Math.abs(u)) ** 1.6);
     }
-  }
-  core.computeVertexNormals();
-  streams.add(core);
-  for (let i = 0; i < 3; i++) {
-    const a = phase + i * 2 * Math.PI / 3;
-    const drift = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(size * 0.37);
-    const landing = end.clone().add(drift);
-    const bend = control.clone().addScaledVector(drift, 0.25);
-    bend.y += size * 0.45 * Math.sin(a * 4);
-    const thread = new Flight(start, bend, landing);
-    streams.add(new THREE.TubeGeometry(thread, 16, 0.012, 3));
+    fan.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+    streams.add(fan, cx, level, cz);
   }
 }
 
@@ -63,7 +52,7 @@ export function jetSpray(group, jets, level) {
   const geom = new THREE.BufferGeometry();
   const pos = new THREE.BufferAttribute(new Float32Array(3 * count), 3).setUsage(THREE.DynamicDrawUsage);
   geom.setAttribute('position', pos);
-  const drops = new THREE.Points(geom, spray(0.113, 0.81));
+  const drops = new THREE.Points(geom, spray(0.265, 0.31));
   drops.name = 'Fountain spray';
   const rings = new THREE.InstancedMesh(wavefront(), ripples(), 2 * jets.length);
   rings.name = 'Expanding ripples';

@@ -1271,6 +1271,9 @@ export const inlay = () => ground('#a99d8d');
 export const planting = () => standard({ color: '#607747', roughness: 1 });
 /** Aerated water at the jets and where the streams land. */
 export const foam = () => standard({ color: '#d5f6fa', emissive: '#74939b', roughness: 0.24, transparent: true, opacity: 0.57, depthWrite: false });
+/** Feathered sheets of aerated water above the Scope pool. */
+export const poolPlume = () => basic({ color: '#efffff', vertexColors: true, transparent: true,
+  side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }, 'vertex alpha');
 /** Windblown drops over the pool. */
 let mist;
 export function spray(size = 0.37, opacity = 0.49) {

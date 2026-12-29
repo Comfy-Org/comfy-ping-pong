@@ -84,6 +84,7 @@ export function poolTerrace(x, z, w, d, { stone, rim, apron }, dark, shadows) {
     [0.077, POOL_STEP], [0.077, 0.417], [COPING_DEPTH - 0.025, 0.417],
     [COPING_DEPTH - 0.025, 0.312],
   ]);
+  return courses;
 }
 
 // Flush square iron frame with six openings between ribs.
