@@ -1509,6 +1509,36 @@ test('instance LOD keeps exact seams and holds both tiers on outward motion', ()
   assert.equal(original.index, null);
 });
 
+test('mid-only instance LOD holds both margins without searching adjacent faces', () => {
+  const source = panel(), row = new InstancedMesh(source, undefined, 1);
+  const lod = { midAt: 10, hysteresis: 2, returnHysteresis: 3 };
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('row', row, { instanceLOD: lod });
+  const uv = source.attributes.uv, values = uv.array;
+  let reads = 0;
+  Object.defineProperty(uv, 'array', { get() { reads++; return values; } });
+  chunks.update(at(-100));
+  const mid = row.geometry;
+  assert.deepEqual([...mid.index.array], [0, 1, 2, 6, 7, 8]);
+  for (const [distance, expected] of [[8, mid], [7, source], [12, source], [13, mid], [100, mid]]) {
+    chunks.update(at(-distance));
+    assert.equal(row.geometry, expected);
+  }
+  assert.equal(reads, 0);
+  assert.throws(() => new CityChunks(new Group(), [{
+    id: 'invalid', bounds, instanceLOD: { ...lod, distantAt: 30 },
+  }]), /Invalid instance LOD/);
+});
+
+test('mid-only batches stop measuring distance when no faces collapse', () => {
+  const source = new BoxGeometry(), row = new InstancedMesh(source, undefined, 1);
+  const update = staticInstances(row, { midAt: 10, hysteresis: 2 });
+  update(null, null, at(-100));
+  assert.equal(row.geometry, source);
+  update(null, null, { get z() { assert.fail('no distinct tier to select'); } });
+  assert.equal(row.geometry, source);
+});
+
 test('instance LOD defers the index scan through near draws and the outward margin', t => {
   const source = panel().setIndex([0, 1, 2, 2, 2, 6, 6, 7, 8]);
   const reads = t.mock.method(source.index, 'getX');

@@ -2,11 +2,26 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Group, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
+import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { Shadows } from '../src/cities/norfolk/Shadows.js';
 import { marketDetails } from '../src/cities/norfolk/props/MarketCourt.js';
 import { monticelloWells, stationPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/Signals.js';
 import { streetChunks } from '../src/cities/norfolk/streetChunks.js';
+
+test('both railing sections can stop at mid without losing any far-tier vertex reuse', async () => {
+  const chunks = streetChunks({ group: new Group(), colliders: [] }, new Shadows());
+  const ids = ['railings-granby', 'railings-quay'];
+  await chunks.preloadIds(ids);
+  for (const id of ids) {
+    const { instanceLOD } = chunks.chunks.get(id);
+    assert.equal(instanceLOD.farAt, undefined);
+    for (const mesh of chunks.get(id).group.children) {
+      const [, mid, far] = levelsThrough(mesh.geometry, 2);
+      assert.equal(mid, far, mesh.name);
+    }
+  }
+});
 
 test('nearby contact patches share a range without chaining down a whole street', () => {
   const shadows = new Shadows();
