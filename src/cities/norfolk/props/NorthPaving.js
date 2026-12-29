@@ -60,16 +60,13 @@ export function vergeFlags(trim, walk, bank) {
   }
 }
 
-function walkEdge([x, z], walk, side) {
-  const d = side * walk.half;
-  const [u, v] = walk.at(0, d), [p, q] = walk.at(1, d);
-  return walk.at((x - u) * (p - u) + (z - v) * (q - v), d);
+function projectToWalk([x, z], at, d = 0) {
+  const [u, v] = at(0, d), [p, q] = at(1, d);
+  return at((x - u) * (p - u) + (z - v) * (q - v), d);
 }
 
-// The green standard sits on the last full-width stone before the
-// alley. Turn the flared foot, slender shaft and opal globe in one batch.
-function shopLamp(mass, centre) {
-  const iron = t.awnings[1];
+// Turn the flared foot, slender shaft and opal globe in one batch.
+function globeLamp(mass, centre, iron, ribs) {
   const profile = [
     [0.19, 0.115], [0.19, 0.19], [0.16, 0.222], [0.14, 0.314],
     [0.192, 0.352], [0.192, 0.39], [0.112, 0.49], [0.091, 0.59],
@@ -87,7 +84,7 @@ function shopLamp(mass, centre) {
   // The narrow ribs follow the taper between the two collars.
   const foot = circle(centre, 0.069, 12), head = circle(centre, 0.055, 12);
   foot.forEach((p, i) => {
-    mass.loft(circle(p, 0.009, 5), circle(head[i], 0.007, 5), 0.64, 3.59, t.patina);
+    mass.loft(circle(p, 0.009, 5), circle(head[i], 0.007, 5), 0.64, 3.59, ribs);
   });
 }
 
@@ -98,7 +95,7 @@ export function shopPaving(mass, { stations }) {
   const { point } = edgeFrame(stations.at(-1)(0), stations.at(-2)(0));
   const block = stonework(mass, point);
   block(0.56, 1.08, 0.035, 0.514, 0, 0.115, t.precast, 0.015);
-  shopLamp(mass, point(0.82, 0.287));
+  globeLamp(mass, point(0.82, 0.287), t.awnings[1], t.patina);
 
   block(3.36, 8.44, 0.34, 1.96, 0, 0.012, t.roofs[2], 0.008);
   block(3.42, 8.38, 0.4, 1.9, 0.012, 0.016, t.tires);
@@ -129,7 +126,7 @@ export function deckLanding(mass, trim, ring, walk) {
   const wall = edgeFrame(ring[6], ring[7]);
   const x = (0.48 + 6.1) / 2; // same pair of jambs as deckExit
   const a = wall.point(x, 0.42);
-  const { point, length } = edgeFrame(a, walkEdge(a, walk, 1));
+  const { point, length } = edgeFrame(a, projectToWalk(a, walk.at, walk.half));
   trim.landing({ at: point, length, width: 3.18 });
   const block = stonework(mass, point);
   for (const side of [-1, 1]) {
@@ -143,17 +140,28 @@ export function deckLanding(mass, trim, ring, walk) {
   }
 }
 
-// Cut the apron between the angled sidewalk edge and the first riser.
-// Keep a full-width level strip along the foot of the stair.
-export function visitorLanding(trim, ring, walk) {
+// Carry the herringbone from the visitor centre steps to the curb.
+// Project both ends onto the through walk so the adjoining concrete
+// flags finish square, even though the wall and street diverge.
+export function visitorLanding(mass, clay, trim, ring, { stations, width }, walk) {
   const wall = edgeFrame(ring[13], ring[0]);
-  const toe = d => wall.point(wall.length / 2 + d, visitorToe);
-  const length = edgeFrame(walkEdge(toe(0), walk, -1), toe(0)).length;
-  const at = (t, d) => {
-    const end = toe(d);
-    return walkEdge(end, walk, -1).map((v, i) => v + (end[i] - v) * t / length);
-  };
+  const curb = edgeFrame(stations[1](0), stations[2](0));
+  const ends = [0, wall.length].map(u => projectToWalk(wall.point(u), walk.point));
+  clay.shape([wall.point(0), wall.point(wall.length), ends[1], stations[2](width),
+    stations[1](width), ends[0]]);
+
+  // A narrow course of flush stone follows the full width of the stair.
+  const length = 0.56;
+  const at = (t, d) => wall.point(wall.length / 2 + d, visitorToe + length - t);
   trim.landing({ at, length, width: 2 * visitorHalf, files: 6 });
+
+  // Both lamp shoes sit behind the curb face, outside the through walk.
+  const block = stonework(mass, curb.point);
+  for (const u of [0.15 * curb.length, 0.76 * curb.length]) {
+    block(u - 0.265, u + 0.265, -0.59, -0.06, 0, 0.115, t.precast, 0.015);
+    globeLamp(mass, curb.point(u, -0.325), t.tires, t.slate);
+  }
+  return ends;
 }
 
 // The flags narrow just past the doors. Fan the landing back from

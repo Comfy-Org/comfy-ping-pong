@@ -228,12 +228,16 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains }) {
   const memorial = road(47972859), m = memorial.pts, courtSt = road(1070288656);
   const hotel = road(1063536192), h = hotel.pts;
   brick.ribbon([...m.slice(1), ...courtSt.pts.slice(1), ...h.slice(1)], 21, false);
-  curb(memorial, [[108.58, 596.42], m[6]], -1);
-  curb(courtSt, [m[6], courtSt.pts[1], [133.25, 587.78]], -1);
+  // City Hall changes road records here, but the visitor centre curb
+  // continues uninterrupted between the crossing and the driveway.
+  const visitorBank = drained(courtSt, [[108.58, 596.42], m[6], courtSt.pts[1], [133.25, 587.78]], -1);
   const courtBank = drained(courtSt, [[144.27, 583.93], courtSt.pts[4], [173.24, 572.79]], -1);
-  const museum = path(611704393);
-  pave([[109.49, 602.09], museum[0]]);
-  visitorLanding(trim, plan.buildings.find(b => b.id === 407402097).ring, downtown.at(-1));
+  const crossingEnd = [109.49, 602.09], museumEnd = path(611704393)[0];
+  const visitor = plan.buildings.find(b => b.id === 407402097);
+  const axis = edgeFrame(crossingEnd, museumEnd);
+  const [brickStart, brickEnd] = visitorLanding(mass, clay, trim, visitor.ring, visitorBank, axis);
+  pave([crossingEnd, brickStart]);
+  pave([brickEnd, museumEnd]);
   drive(road(1216908588));
 
   // The grass strip sits between the two carriageways. Stop the
