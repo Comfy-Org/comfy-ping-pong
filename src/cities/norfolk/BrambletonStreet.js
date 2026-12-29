@@ -8,7 +8,7 @@ import { hagueId } from './landmarks/HagueCenter.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { northAxis, northStair } from './landmarks/NorthPlaza.js';
 import { westRim } from './landmarks/PlazaStone.js';
-import { serviceFront, terminalBend } from './landmarks/BusTerminal.js';
+import { serviceFront, terminalBend, terminalEntry } from './landmarks/BusTerminal.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { arenaGutter, medianIsland } from './Median.js';
 
@@ -542,7 +542,8 @@ export function terminalCourt(roads, { walks, brick, yellow, downtown, borders, 
   for (let i = 1; i < path.length; i++) pave(path[i - 1], path[i], 2.4);
   // Square the flags to each door. The opposite edge meets the
   // angled through walk exactly, then the sides splay into the jambs.
-  const service = serviceFront(building(407402449).ring);
+  const { ring } = building(407402449);
+  const service = serviceFront(ring);
   const walkEdge = edgeFrame(path[0], path[1]);
   const [x, z] = walkEdge.point(0, -1.2), [u, v] = walkEdge.point(1, -1.2);
   const [nx, nz] = service.point(0, 1);
@@ -610,10 +611,47 @@ export function terminalCourt(roads, { walks, brick, yellow, downtown, borders, 
   brick.shape([street(0, -gutter), street(63, -gutter), street(63, -11), street(0, -11)]);
   walks.shape([[-116.5, -126.4], [-116.6, -121.6], [-139.5, -113.9], [-146.1, -112.1],
     [-147.45, -116.48], [-124.84, -122.6], [-120.6, -126.4]]);
-  const lipLine = [5.28, frontage.length - flareWidth].map(t => d => street(t, -gutter + 0.16 - d));
+  // Ease the avenue shoulder out alongside the hall, then narrow it
+  // ahead of the drive. The stone and brick follow the asphalt edge.
+  const edgeWidth = avenue.width / 2;
+  const profile = [...flare(5.28, 12, 0, 0.56), ...flare(15, 21, 0.56, 0),
+    [frontage.length - flareWidth, 0]];
+  const lipLine = profile.map(([t, extra]) => d => street(t, -edgeWidth - extra - d));
+  asphalt.shape([...lipLine.map(at => at(0)), street(profile.at(-1)[0], -edgeWidth + 0.4),
+    street(profile[0][0], -edgeWidth + 0.4)]);
   kerbs.ribbon(lipLine.map(at => at(0.16)), 0.68, false);
   sidewalkCurb(mass, lipLine, 0.32, true, false);
   borders.push({ stations: lipLine, width: 0.32 });
+  terminalLanding(ring, landings);
+}
+
+// The path bends opposite the recessed Brambleton doors. Project its
+// back edges into the wall frame and split the apron at their meeting
+// point so neither file of flags overlaps the through walk.
+function terminalLanding(ring, landings) {
+  const { left, right, depth } = terminalEntry;
+  const { point } = edgeFrame(ring[8], ring[0]);
+  const { pts, width } = plan.paths.find(path => path.id === 1304315909);
+  const [x, z] = point(0), [u, v] = point(1);
+  const project = ([a, b]) => [(a - x) * (u - x) + (b - z) * (v - z),
+    (a - x) * (v - z) - (b - z) * (u - x)];
+  const edge = i => {
+    const run = edgeFrame(pts[i], pts[i + 1]);
+    const [a, b] = project(run.point(0, width / 2));
+    const [c, d] = project(run.point(run.length, width / 2));
+    const slope = (d - b) / (c - a);
+    return { slope, at: t => b + slope * (t - a) };
+  };
+  const west = edge(3), east = edge(4);
+  const split = (east.at(0) - west.at(0)) / (west.slope - east.slope);
+  for (const [a, b, bank] of [[left, split, east], [split, right, west]]) {
+    const span = b - a, mid = (a + b) / 2;
+    const length = depth + bank.at(mid);
+    landings.push({ length, width: span, files: 3, at(t, d) {
+      const along = mid + d;
+      return point(along, (1 - t / length) * (depth + bank.at(along)) - depth);
+    } });
+  }
 }
 
 export const hotelLoop = 407837850;
