@@ -1,4 +1,5 @@
 import { FRONTAGE } from '../materials.js';
+import { workshopBlock } from './BoulevardTrim.js';
 import { edgeFrame } from './Frontage.js';
 import { chapelGable, chapelNave, roundedEntry, workshopEntry, workshopYard } from './SouthShops.js';
 import { courtGutter, courtOutlet, rowRoof } from './SouthRows.js';
@@ -122,10 +123,12 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   if (id === 407402631) entry = workshopYard(mass, bricks, ring, top, tone);
   if (id === 407246519) entry = chapelNave(mass, bricks, glass, ring, top, tone);
   const walls = entry ? ring.flatMap((p, i) => i === entry.edge ? [p, ...entry.returns] : [p]) : ring;
-  mass.block(walls, { top, tone, roof: row ? slate : roofs[1] });
+  const factory = id === 407402639;
+  if (factory) workshopBlock(mass, bricks, glass, ring, top, tone);
+  else mass.block(walls, { top, tone, roof: row ? slate : roofs[1] });
   walls.forEach((a, i) => {
     const end = walls[(i + 1) % walls.length];
-    brickFace(bricks, a, end, top, tone);
+    if (!factory) brickFace(bricks, a, end, top, tone);
     mass.panel(a, end, 0, 0.38, bronze, 0.034, stone);
     mass.panel(a, end, top - (row ? 0.19 : 0.34), top, cornice, 0.034, row ? bronze : lintel);
   });

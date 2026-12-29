@@ -172,14 +172,11 @@ function storefront(mass, glass, f, top, id, main, inset) {
     if (j) band(l - 0.45, l - 0.07, 0, high + 0.12, 0.16, rounded ? precast : masonry[2]);
   }
   band(0, w, high + 0.02, high + 0.21, 0.23, cornice);
-  if (top > 7) {
+  // The tall workshop builds its upper casements with the masonry.
+  if (top > 7 && id !== 407402639) {
     const bays = Math.round(w / 3.14);
     for (let j = 0; j < bays; j++) {
       const x = (j + 0.5) * w / bays, width = w / bays * 0.69;
-      if (glazedWorkshops.has(id)) {
-        factoryLight(mass, glass, f, x, width, 4.74, top - 5.86, j);
-        continue;
-      }
       windowBay(f, x, width, 4.74, top - 5.86, j, 0, 3);
       if (southBay(f, x, width / 2 + 0.11)) steelSash(f, x, width, 4.74, top - 5.86);
     }

@@ -1,6 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
 import { bar } from './NorthTrim.js';
-import { lights } from './StreetFront.js';
+import { brickFace, face, lights } from './StreetFront.js';
 import { topLight } from './Yarmouth.js';
 
 // Both short ends of the workshop share a shallow pitch. The rake
@@ -75,7 +75,7 @@ export function shopJoinery(mass, f, l, r, high, frame, panes, entry) {
 // Three steel casements per masonry opening. The low roof monitors
 // have just a transom above the fixed lights. Tip out alternate centre
 // vents, keeping the lower ones above head height on the yard walls.
-export function factoryLight(mass, glass, f, x, width, sill, height, index, monitor = false) {
+function factorySash(mass, glass, f, x, width, sill, height, index, monitor) {
   const { band, panel } = f;
   const l = x - width / 2, r = x + width / 2, head = sill + height;
   const rail = sill + height * (monitor ? 0.55 : 0.65);
@@ -101,15 +101,75 @@ export function factoryLight(mass, glass, f, x, width, sill, height, index, moni
     const mid = (sill + rail) / 2;
     panel(l, r, mid, mid + 0.043, t.slate, 0.106);
   }
+}
+
+export function factoryLight(mass, glass, f, x, width, sill, height, index, monitor = false) {
+  const { band } = f;
+  const l = x - width / 2, r = x + width / 2, head = sill + height;
+  factorySash(mass, glass, f, x, width, sill, height, index, monitor);
   band(l - 0.118, r + 0.118, sill - 0.135, sill, 0.224, t.lintel);
   band(l - 0.076, r + 0.076, sill - 0.19, sill - 0.135, 0.166, t.cornice);
-  band(l - 0.1, r + 0.1, head, head + 0.154, 0.172, t.precast);
+  factoryHead(f, l, r, head, monitor);
+}
+
+function factoryHead({ band }, l, r, head, monitor, depth = 0) {
+  band(l - 0.1, r + 0.1, head, head + 0.154, 0.172, t.precast, -depth);
   if (monitor) {
     band(l, r, head + 0.154, head + 0.211, 0.195, t.bronze);
   } else {
     // Paired bearing blocks at the ends of each lintel.
     for (const u of [l, r]) band(u - 0.113, u + 0.113, head - 0.048, head + 0.211, 0.206, t.lintel);
   }
+}
+
+// Three bays over the entrance and seven along the shop windows.
+// Cut only the upper storey so the brick piers above the awnings
+// do not run down through the wider panes on the ground floor.
+export function workshopBlock(mass, bricks, glass, ring, top, tone) {
+  const sill = 4.74, foot = sill - 0.066, head = top - 1.12, depth = 0.49;
+  const walls = [];
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length];
+    walls.push(a);
+    if (i < 2) {
+      brickFace(bricks, a, b, top, tone);
+      return;
+    }
+    const wall = face(mass, a, b);
+    const { length, point, band, rect } = wall;
+    const count = Math.round(length / 3.14), pitch = length / count;
+    const width = pitch * 0.69;
+    const back = face(mass, point(0, -depth), point(length, -depth));
+    brickFace(bricks, a, b, foot, tone);
+    brickFace(bricks, a, b, top, tone, head, { rise: head });
+    // The bond runs from the right jamb. Continue its courses along
+    // the short returns until they meet the steel perimeter frame.
+    const pier = (l, r) => brickFace(bricks, point(l), point(r), head, tone, foot,
+      { offset: length - r, rise: foot });
+    let start = 0;
+    for (let j = 0; j < count; j++) {
+      const x = pitch * (j + 0.5), l = x - width / 2, r = x + width / 2;
+      const left = point(l, -depth), right = point(r, -depth);
+      walls.push(point(l), left, right, point(r));
+      pier(start, l);
+      start = r;
+      brickFace(bricks, point(l), left, head, tone, sill, { offset: length - l - depth, rise: sill });
+      brickFace(bricks, right, point(r), head, tone, sill, { offset: length - r, rise: sill });
+      factorySash(mass, glass, back, x, width, sill, head - sill, j, false);
+
+      // Slope the stone from the frame over the projecting drip edge.
+      const ledge = out => rect(l - 0.118, r + 0.118, out, -depth);
+      band(l - 0.076, r + 0.076, sill - 0.19, sill - 0.135, 0.166, t.cornice);
+      band(l - 0.118, r + 0.118, sill - 0.135, foot, 0.224, t.lintel);
+      mass.loft(ledge(0.224), ledge(-depth + 0.097), foot, sill, t.lintel, { cap: true });
+      back.band(l, r, sill - 0.012, sill + 0.067, 0.142, t.slate);
+      factoryHead(wall, l, r, head, false, depth);
+    }
+    pier(start, length);
+  });
+  mass.block(ring, { top: foot, tone, edges: false });
+  mass.block(walls, { base: foot, top: head, tone, edges: false });
+  mass.block(ring, { base: head, top, tone, roof: t.roofs[1] });
 }
 
 // Carry the stone belt between the yard piers at the height of the
