@@ -4,6 +4,7 @@ import { courtRim } from './MarketStreet.js';
 import { panels } from './props/WalkRuns.js';
 import { freemasonCourts } from './props/FreemasonCourts.js';
 import { facingFronts, museumFronts } from './landmarks/FreemasonBend.js';
+import { bankCourtDoors } from './landmarks/BankCourt.js';
 import { greenShopEntries } from './landmarks/MonticelloApartments.js';
 import { gutter, inletGrates } from './landmarks/NorfolkAcademy.js';
 import { face } from './landmarks/StreetFront.js';
@@ -54,14 +55,6 @@ function garageWalks(roads, paths, { landings, downtown, brambleton }, station) 
     const length = depth(0);
     landings.push({ width, length, at: (t, d) => [x + d, z + t * depth(d) / length] });
   }
-  // Connect the southern exit under the canopy to the brick margin
-  // of the existing through walk. Keep the drive sightline open.
-  const approach = path(407973518);
-  const join = section(approach.pts, 1);
-  const x = 68.5, z = 211.54, width = 2 * (approach.pts[1][1] - z);
-  const span = d => join(z - d, -approach.width / 2)[0] - x;
-  const length = span(0);
-  landings.push({ at: (t, d) => [x + t * span(d) / length, z - d], length, width });
 }
 
 // Fold the flags around the brick bay at the end of the service lane.
@@ -166,6 +159,31 @@ function garageGutter(mass, stations, south) {
   inletGrates(mass, drain);
 }
 
+function courtWalks(buildings, paths, landings) {
+  // Work from the edge of each through walk to the actual jambs.
+  // The granite end course belongs at the door on all three runs.
+  const wing = buildings.find(b => b.id === 6108879 && b.box.minX > 0);
+  const [north, south, street] = bankCourtDoors(wing.ring);
+  const fan = ({ cut }, width, flare, start) => {
+    const door = edgeFrame(cut[0], cut[3]);
+    const [x, z] = start(0), [cx, cz] = door.point(door.length / 2);
+    const length = Math.hypot(cx - x, cz - z);
+    landings.push({ width, length, at(t, d) {
+      const [a, b] = start(d);
+      const [endX, endZ] = door.point(door.length / 2 + d * flare);
+      return [a + (endX - a) * t / length, b + (endZ - b) * t / length];
+    } });
+  };
+  // Keep the brick borders inside the two clipped flower beds.
+  fan(north, 2.95, 1.31, d => [59.17 - d, 196 - 1.825]);
+  fan(south, 2.95, 1.31, d => [59.17 + d, 196 + 1.825]);
+  const approach = paths.find(p => p.id === 407973518);
+  const join = section(approach.pts, 1);
+  const z = (street.cut[0][1] + street.cut[3][1]) / 2;
+  const width = 2 * (approach.pts[1][1] - z);
+  fan(street, width, (street.half + 0.24) * 2 / width, d => join(z + d, -approach.width / 2));
+}
+
 export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt, mass, garden) {
   const { brick, grass, walks, yellow, white, landings, borders, downtown } = avenues;
   baylorCorner(roads, paths, avenues, kerbs, asphalt, mass);
@@ -190,14 +208,8 @@ export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt,
   for (const [x, z, length, width] of [[66.25, 175.87, 7.6, 3.62], [50.11, 196, 24.34, 3.65]]) {
     landings.push({ at: (t, d) => [x + t, z - d], length, width });
   }
+  courtWalks(buildings, paths, landings);
   for (const sign of [-1, 1]) {
-    // Splay the last flags under the two door hoods, stopping each
-    // run at the border of the main path through the garden.
-    const length = 4.175;
-    landings.push({ width: 2.95, length, at: (t, d) => [
-      59.17 + sign * (0.16 * t / length + d * (1 + 0.38 * t / length)),
-      196 + sign * (1.825 + t),
-    ] });
     const plot = [[62, 2.29], [71.6, 2.29], [72.4, 3.09], [72.4, 4.16],
       [71.6, 4.96], [62, 4.96], [61.26, 4.22], [61.26, 3.03]].map(([x, d]) => [x, 196 + sign * d]);
     grass.shape(plot);

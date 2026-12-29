@@ -25,13 +25,13 @@ export function exitPair({ band, panel }, centre, half, depth, head) {
 }
 
 // A folded fascia, separate underside trays and shielded lamps.
-export function canopyTrim({ band }, centre, width, y, depth) {
+export function canopyTrim({ band }, centre, width, y, depth, back = 0) {
   const l = centre - width / 2, r = centre + width / 2;
   band(l, r, y - 0.038, y + 0.047, depth + 0.029, silver, depth - 0.08);
   for (let i = 0; i < 5; i++) {
     const x = l + (i + 0.5) * width / 5;
     band(x - width / 10 + 0.016, x + width / 10 - 0.016, y - 0.03, y,
-      depth - 0.09, roofs[1], 0);
+      depth - 0.09, roofs[1], back);
     if (i % 2 === 0) continue;
     band(x - 0.2, x + 0.2, y - 0.089, y - 0.03, depth - 0.38, slate, depth - 0.62);
     band(x - 0.152, x + 0.152, y - 0.098, y - 0.089, depth - 0.427, lintel, depth - 0.573);

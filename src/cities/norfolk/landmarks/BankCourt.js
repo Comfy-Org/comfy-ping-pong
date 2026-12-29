@@ -1,0 +1,105 @@
+import { FRONTAGE } from '../materials.js';
+import { edgeFrame } from './Frontage.js';
+import { face } from './StreetFront.js';
+import { canopyTrim, exitPair } from './BankPortals.js';
+
+const { lintel, precast, cornice, slate, silver, windows, tires, roofs } = FRONTAGE;
+const depth = 1.18;
+
+// Two opposed entrances on the garden court and one facing Bank.
+// The second bay on each wall supplies both the cut in the ground
+// floor and the two ends of the flared landing on the public walk.
+export function bankCourtDoors(ring) {
+  return [3, 5, 6].map(i => {
+    const { point, length } = edgeFrame(ring[i], ring[i + 1]);
+    const pitch = length / Math.round(length / 5.7);
+    const mid = pitch * 1.5, half = (pitch - 1.14) / 4;
+    const left = mid - 2 * half, right = mid + 2 * half;
+    const cut = [point(left), point(mid - half, -depth), point(mid + half, -depth), point(right)];
+    return { mid, half, left, right, cut };
+  });
+}
+
+// The sidelights fold back to a pair of doors. Run each rail along
+// its own pane, with a low shoe following the glass to the threshold.
+export function courtPortal(mass, glass, f, { mid, half, left, right, cut }) {
+  const { band, rect } = f;
+  for (let i = 0; i < 3; i++) {
+    const side = face(mass, cut[i], cut[i + 1]);
+    const { length: w, point } = side;
+    const doors = i === 1;
+    side.panel(0, w, 0.04, 3.04, slate, 0.051);
+    for (const [a, b] of doors ? [[0, half], [half, w]] : [[0, w]]) {
+      glass.panel(point(a), point(b), doors ? 0.23 : 0.36, 2.67, windows[2], 0.086, FRONTAGE.officeGlass[1]);
+    }
+    glass.panel(point(0), point(w), 2.75, 3.04, windows[1], 0.086, FRONTAGE.sky);
+    side.band(0, w, 2.65, 2.76, 0.156, slate, 0.05);
+    if (doors) {
+      exitPair(side, w / 2, half, 0.181, 2.75);
+    } else {
+      side.band(0, w, 0, 0.31, 0.138, slate);
+      side.band(0, w, 0.31, 0.36, 0.173, silver);
+      side.band(0, w, 0.96, 1.043, 0.128, slate, 0.069);
+    }
+  }
+
+  // Fit the scraper tray between the sill and the stone apron.
+  // Separate the two apron flags on the axis of the door pair.
+  const mat = half - 0.075;
+  band(mid - mat, mid + mat, 0, 0.023, -0.11, silver, -0.858);
+  band(mid - mat + 0.032, mid + mat - 0.032, 0.023, 0.026, -0.143, tires, -0.85);
+  for (let i = 0; i < 10; i++) {
+    const d = -0.18 - i * 0.069;
+    band(mid - mat + 0.04, mid + mat - 0.04, 0.026, 0.031, d, slate, d - 0.029);
+  }
+  for (const sign of [-1, 1]) {
+    const p = (u, d) => f.point(mid + sign * u, d);
+    const flag = [p(0.008, 0.022), p(2 * half, 0.022), p(half, -depth), p(0.008, -depth)];
+    mass.block(sign > 0 ? flag : flag.reverse(), { top: 0.016, tone: cornice, roof: precast, edges: false });
+  }
+
+  // Fold the metal roof back to the fanlight. Both suspension rods
+  // land on the stone outside the opening, clear of the upper lights.
+  band(left, right, 3.31, 4.45, 0.086, slate, -depth);
+  for (let i = 0; i < 4; i++) {
+    const start = left + i * half;
+    glass.panel(f.point(start + 0.04), f.point(start + half - 0.04), 3.36, 4.12, windows[2], 0.11, FRONTAGE.sky);
+    band(start + 0.009, start + half - 0.009, 4.19, 4.45, 0.214, lintel);
+  }
+  band(left - 0.28, right + 0.28, 3.04, 3.31, 1.83, slate, -depth);
+  canopyTrim(f, mid, right - left + 0.56, 3.04, 1.83, -depth);
+  band(left - 0.31, right + 0.31, 3.31, 3.36, 1.864, silver);
+  // Turn the drip edge down at both ends and pick up the soffit grid.
+  const tray = (right - left + 0.56) / 5;
+  for (let i = 0; i < 5; i++) {
+    const u = left - 0.28 + i * tray;
+    band(u + 0.012, u + tray - 0.012, 3.103, 3.292, 1.848, FRONTAGE.bronze, 1.829);
+  }
+  for (const sign of [-1, 1]) {
+    const edge = mid + sign * half * 2, x = edge + sign * 0.14;
+    band(x - 0.149, x + 0.149, 3.274, 3.315, 1.84, silver, 0.08);
+    band(edge - 0.075, edge + 0.075, 0, 4.19, 0.178, slate);
+    band(x - 0.1, x + 0.1, 4.54, 4.83, 0.151, slate);
+    const lug = d => rect(x - 0.024, x + 0.024, d + 0.038, d - 0.038);
+    mass.loft(lug(1.61), lug(0.119), 3.36, 4.69, slate);
+    band(x - 0.069, x + 0.069, 3.36, 3.43, 1.7, silver, 1.52);
+    for (let j = 0; j < 4; j++) {
+      const y = 0.38 + j * 0.666;
+      band(x - 0.116, x + 0.116, y, y + 0.65, 0.208, lintel, 0.015);
+    }
+    band(x - 0.125, x + 0.125, 0, 0.38, 0.229, roofs[1]);
+  }
+}
+
+// Deep frames and a sloped stone sill on the court windows.
+export function courtWindow(mass, f, l, r) {
+  const { band } = f;
+  for (let k = 0; k <= 3; k++) {
+    const u = l + (r - l) * k / 3;
+    band(u - 0.038, u + 0.038, 0.76, 4.04, 0.169, slate, 0.078);
+    band(u - 0.018, u + 0.018, 0.76, 4.04, 0.183, silver, 0.163);
+  }
+  band(l - 0.084, r + 0.084, 4.04, 4.19, 0.207, lintel);
+  mass.loft(f.rect(l - 0.1, r + 0.1, 0.242, 0.017), f.rect(l - 0.1, r + 0.1, 0.132, 0.017),
+    0.73, 0.792, lintel, { cap: true, soffit: true });
+}

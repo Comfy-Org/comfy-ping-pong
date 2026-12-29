@@ -1,3 +1,4 @@
+import { bankCourtDoors, courtPortal, courtWindow } from './BankCourt.js';
 import { canopyTrim, exitPair, garagePortal } from './BankPortals.js';
 import { bar } from './NorthTrim.js';
 import { edgeFrame } from './Frontage.js';
@@ -807,7 +808,10 @@ export function bankWing(mass, bricks, { ring }, glass, decks, limestone) {
     0, { scale: 6, offset: a });
   const cuts = bankEntrance(mass, glass, front, drive, stone);
   const outline = [ring[0], ring[1], ...ring.slice(3)];
-  mass.block([ring[0], ring[1], ...cuts, ...ring.slice(3)], { top: soffit, tone: precast });
+  const [gardenNorth, gardenSouth, street] = bankCourtDoors(ring);
+  const entries = new Map([[2, gardenNorth], [4, gardenSouth], [5, street]]);
+  const plinth = outline.flatMap((p, i) => [p, ...(i === 1 ? cuts : entries.get(i)?.cut ?? [])]);
+  mass.block(plinth, { top: soffit, tone: precast });
   mass.block(outline, { base: soffit, top: base, tone: precast, soffit: true });
   // Set the top storey back a metre behind the brick piers.
   const north = face(mass, ring[3], ring[4]), south = face(mass, ring[5], ring[6]);
@@ -834,17 +838,21 @@ export function bankWing(mass, bricks, { ring }, glass, decks, limestone) {
       panes(glass, f, 0.48, drive - 3.03, 0.75, 4.02, 2, i);
       for (const a of [14.65, 20.25]) panes(glass, f, a, a + 5.07, 0.72, 4.06, 4, i);
     } else {
-      stone(f, 0, w);
+      const entry = entries.get(i);
+      if (entry) {
+        stone(f, 0, entry.left);
+        stone(f, entry.right, w);
+        brickFace(limestone, f.point(entry.left), f.point(entry.right), base - 0.34, lintel,
+          soffit, { scale: 6, offset: entry.left, rise: soffit });
+        courtPortal(mass, glass, f, entry);
+      } else stone(f, 0, w);
       const count = Math.round(w / 5.7);
       for (let j = 0; j < count; j++) {
+        if (entry && j === 1) continue;
         const l = w * j / count + 0.57, r = w * (j + 1) / count - 0.57;
-        const entry = (i === 2 || i === 4 || i === 5) && j === 1;
-        panes(glass, f, l, r, entry ? 0.08 : 0.76, 4.04, entry ? 4 : 3, j);
-        if (entry) {
-          band(l - 0.28, r + 0.28, 3.04, 3.31, 1.83, slate);
-          exitPair(f, (l + r) / 2, (r - l) / 4, 0.181, 2.75);
-          canopyTrim(f, (l + r) / 2, r - l + 0.56, 3.04, 1.83);
-        } else band(l - 0.08, r + 0.08, 0.59, 0.76, 0.17, cornice);
+        panes(glass, f, l, r, 0.76, 4.04, 3, j);
+        band(l - 0.08, r + 0.08, 0.59, 0.76, 0.17, cornice);
+        if (entry || i === 3) courtWindow(mass, f, l, r);
       }
     }
     band(-0.31, w + 0.31, base - 0.34, base - 0.09, 0.32, cornice);
