@@ -1,7 +1,7 @@
 import { IcosahedronGeometry } from 'three';
 import { STREET } from '../landmarks/Podium.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
-import { gutterPans } from './ChurchVerges.js';
+import { forkPans, gutterPans } from './ChurchVerges.js';
 import { inletSeat } from './SaintPaulsCrossings.js';
 import { inletApron, lotWalk } from './BoulevardFrontage.js';
 import { salterCorners, salterCourt } from './SalterCorners.js';
@@ -207,6 +207,57 @@ function forkApproach({ downtown, clay, crossingBed, drains, shadows }, mass, st
   }
 }
 
+// The crossings share a ramp head on each side of the boulevard.
+// Follow the two skewed lips round each corner, keeping the bevels
+// outside the full width of both ramps and the flags level between them.
+function forkReturns({ landings, borders, clay, brick, grass, crossingBed }, mass, lotEnd, shopBank) {
+  const lips = id => landings.filter(r => r.crossing === id).map(({ at, length, width }) => {
+    const lip = (side, clearance = 0.16) => at(length, side * (width / 2 + clearance));
+    // Extend the asphalt to the lip where the road and crossing diverge.
+    crossingBed.shape([lip(-1), lip(1), at(length + 1.3, width / 2), at(length + 1.3, -width / 2)]);
+    return { lip, head: at(0, 0) };
+  });
+  const [lane] = lips(1304305177), [lot, shop] = lips(1304305178), [side] = lips(1304305179);
+
+  // Cut the paving and the asphalt back to the same line of stones.
+  // Pour one gutter panel per tangent, mitred at the joints.
+  const corner = ({ lip: first, head }, { lip: last }, tip, count) => {
+    const a = first(1), b = last(-1);
+    const arc = Array.from({ length: count + 1 }, (_, i) => {
+      const t = i / count;
+      return a.map((v, k) => (1 - t) ** 2 * v + 2 * t * (1 - t) * tip[k] + t * t * b[k]);
+    });
+    banks(mass, borders, arc, 0, [1]);
+    const { stations } = borders.at(-1);
+    clay.shape([first(1, 0), ...arc, last(-1, 0), head]);
+    crossingBed.shape([...arc, ...stations.map(s => s(-2.12)).reverse()]);
+    for (let i = 1; i < stations.length; i++) {
+      forkPans(mass, stations[i - 1], stations[i], 1, []);
+    }
+  };
+  corner(lane, lot, [-517.74, -312.06], 6);
+  corner(shop, side, [-507.64, -301.07], 5);
+
+  // Close the short shoulders between the boulevard curbs and ramps.
+  // The service drive already has four gutter stones on the shop side.
+  const [start, end] = shopBank.map(s => s(0));
+  gutterPans(mass, [start, end], 1, 0, [], 4);
+  const west = [-524.37, -326.18], east = [-500.59, -285.76];
+  for (const [a, b] of [[west, lane.lip(-1)], [lot.lip(1), lotEnd], [end, shop.lip(-1)], [side.lip(1), east]]) {
+    banks(mass, borders, [a, b], 0, [1]);
+    gutterPans(mass, [a, b], 1, 0, []);
+  }
+
+  // Wrap the existing street trees in lawn behind the ramp heads.
+  // Leave a brick margin along the diagonal walks and the new curbs.
+  brick.shape([west, lane.lip(-1), lane.lip(-1, 0), lane.head, [-507.84, -323.16], [-514.87, -325.55], [-517.61, -329.43]]);
+  grass.shape([[-523.93, -326.49], [-520.39, -318.85], [-519.6, -318.49],
+    [-514.76, -320.2], [-514.06, -321.14], [-514.74, -322.15], [-518.54, -329.26], [-521.8, -328.13]]);
+  clay.shape([side.lip(1), east, [-497.49, -287.33], side.head, side.lip(1, 0)]);
+  grass.shape([[-499.52, -297.66], [-499.39, -296.1], [-495.16, -287.66],
+    [-490.74, -290.31], [-490.94, -295.8], [-495.45, -298.33]]);
+}
+
 // Measure along the successive OSM segments. The two ends of a cut
 // are independent: several drives approach the kerb on a diagonal.
 export function westBoulevard(roads, path, surfaces, mass) {
@@ -231,10 +282,11 @@ export function westBoulevard(roads, path, surfaces, mass) {
   pavedBank(-1, 4, 4.96, 5, 15.93, 2.06, 2.4);
   const approach = borders.at(-1).stations, through = downtown.at(-1);
   const fork = pavedBank(-1, 6, 3.19, 8, 14.74, 2.06, 2.4);
-  forkApproach(surfaces, mass, borders.at(-1).stations, path(1304306977));
+  const forkBank = borders.at(-1).stations;
+  forkApproach(surfaces, mass, forkBank, path(1304306977));
   // The lot is on the opposite bank. Read both runs back towards
   // the shops so the apron meets the same two lowered curb ends.
-  driveApron(surfaces, mass, roads.get(20589853), [...borders.at(-1).stations].reverse(),
+  driveApron(surfaces, mass, roads.get(20589853), [...forkBank].reverse(),
     [...approach].reverse(), true, lotVerge);
 
   // Mitre the branch into the back of the paired flags. Its transverse
@@ -281,7 +333,9 @@ export function westBoulevard(roads, path, surfaces, mass) {
   pavedBank(1, 7, 9.6, 7, 17.61, 2.04, 2.4);
   const lastWalk = borders.at(-1).stations;
   const turn = pavedBank(1, 8, 2.2, 8, 15.96, 2.04, 2.4);
-  skewApron(surfaces, mass, roads.get(649171763), lastWalk, borders.at(-1).stations);
+  const turnBank = borders.at(-1).stations;
+  skewApron(surfaces, mass, roads.get(649171763), lastWalk, turnBank);
+  forkReturns(surfaces, mass, forkBank.at(-1)(0), turnBank);
   verge(1, 1, 6.3, 42.9, 3.54, 5.45);
   verge(1, 2, 4.1, 18.12, 3.54, 5.45);
   verge(1, 6, 8.43, 15.34, 3.54, 5.45);
