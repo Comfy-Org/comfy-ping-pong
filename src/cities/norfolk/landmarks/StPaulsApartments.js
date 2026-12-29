@@ -1,4 +1,4 @@
-import { roofSheets } from './parts.js';
+import { brickPanel, roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face } from './StreetFront.js';
 import { edgeFrame } from './Frontage.js';
@@ -254,12 +254,88 @@ function porch({ band, panel }, x, w, y, supported) {
   }
 }
 
+// A low brick peak with two flat shoulders. Narrow the upper course
+// in both position and UV space so the bond continues up the rake.
+function gardenGable(mass, bricks, { point, band, rect, length: w }, y, tone) {
+  const x = w / 2, span = x - 0.39, rise = 0.86;
+  const section = r => rect(x - r, x + r, 0, -0.44);
+  mass.loft(section(span), section(0.04), y, y + rise, tone, { cap: true });
+  const skin = brickPanel(span * 2, rise, tone, { scale: 0.98, rise: y, offset: 0.39 });
+  const { position, uv } = skin.attributes;
+  const centre = (uv.getX(0) + uv.getX(1)) / 2;
+  for (const i of [0, 1]) {
+    position.setX(i, position.getX(i) * 0.04 / span);
+    uv.setX(i, centre + (uv.getX(i) - centre) * 0.04 / span);
+  }
+  const [a, b] = point(0), [u, v] = point(w), [px, pz] = point(x, 0.017);
+  bricks.add(skin, px, y + rise / 2, pz, Math.atan2(v - b, a - u));
+  for (const s of [-1, 1]) {
+    const shoulder = x + s * span;
+    band(Math.min(shoulder, x + s * x), Math.max(shoulder, x + s * x), y, y + 0.11, 0.1, lintel, -0.51);
+    const coping = t => rect(t - 0.13, t + 0.13, 0.1, -0.51);
+    mass.loft(coping(shoulder), coping(x), y, y + rise + 0.1, lintel, { cap: true, soffit: true });
+  }
+}
+
+// End station, setback and door centre along each garden wall. Recess
+// the sashes inside the survey line so every entry still meets its path.
+// The wider buff projections stop at a square parapet between red peaks.
+function gardenFront(mass, bricks, glass, { point }, bays, top) {
+  const outline = [];
+  let start = 0, depth = 0;
+  for (const [end, inset, door, buff] of bays) {
+    const a = point(start, -inset), b = point(end, -inset);
+    const f = face(mass, a, b);
+    const { band, length: w } = f;
+    const tone = buff ? masonry[3] : masonry[0];
+    const cap = top + (buff ? 0.68 : door ? 0.47 : 0);
+    if (depth !== inset) {
+      const corner = point(start, -depth);
+      outline.push(corner);
+      const side = face(mass, corner, a);
+      brickFace(bricks, corner, a, top - 0.12, masonry[1], 0, { scale: 0.98 });
+      side.band(0, side.length, top - 0.56, top, 0, masonry[1], -0.26);
+      side.band(0, side.length, top - 0.12, top, 0.1, lintel, -0.32);
+    }
+    outline.push(a);
+    brickFace(bricks, a, b, cap - 0.12, tone, 0, { scale: 0.98 });
+    band(0, w, top - 0.56, cap - 0.12, 0, tone, -0.44);
+    band(0, w, top - 0.77, top - 0.59, 0.085, precast);
+    if (door && !buff) gardenGable(mass, bricks, f, cap - 0.12, tone);
+    else band(0, w, cap - 0.12, cap, 0.1, lintel, -0.51);
+
+    if (!door) band(0, w, 0, 0.42, 0.07, masonry[2]);
+    if (door) {
+      const x = door - start;
+      band(0, x - 1.04, 0, 0.42, 0.07, masonry[2]);
+      band(x + 1.04, w, 0, 0.42, 0.07, masonry[2]);
+      for (let k = 0; k < 3; k++) {
+        const y = k * pitch + 0.11;
+        opening(glass, f, x, 1.97, y, 2.52, 2, k);
+        if (k) porch(f, x, Math.min(2.78, 2 * (w - x - 0.12)), y, k > 1);
+      }
+    } else if (w > 1.8) {
+      const n = Math.max(1, Math.round(w / 3.9)), span = w / n;
+      const width = Math.min(3.15, span - 0.84);
+      for (let j = 0; j < n; j++) {
+        for (let k = 0; k < 3; k++) {
+          opening(glass, f, span * (j + 0.5), width, k * pitch + 0.86, 1.77,
+            width > 2.9 ? 4 : width > 2.15 ? 3 : 2, j + k);
+        }
+      }
+    }
+    start = end;
+    depth = inset;
+  }
+  return outline;
+}
+
 // Distances along the surveyed walls at the ends of the short walks
 // off Bute and Wood. Keep the walks level right through the porches.
 const doors = {
-  893883326: { 9: [2.1], 13: [2.24], 17: [2.4], 19: [8.4], 21: [3.1] },
+  893883326: { 9: [2.1], 13: [2.24], 17: [2.4] },
   893883327: {},
-  893883328: { 25: [2.9, 10.6], 27: [6.6, 17.32] },
+  893883328: {},
 };
 
 export function stPaulsApartments(mass, bricks, glass, b, decks) {
@@ -289,9 +365,23 @@ export function stPaulsApartments(mass, bricks, glass, b, decks) {
       }));
       return;
     }
+    if (id === 893883326 && (i === 19 || i === 21)) {
+      const bays = i === 19
+        ? [[3.5, 0, null, true], [6.27, 0.6], [10.53, 0, 8.4], [w - 0.4, 0.5], [w, 0]]
+        : [[5.33, 0, 3.1, true], [8.63, 0.68], [w, 0]];
+      outline.push(...gardenFront(mass, bricks, glass, f, bays, top));
+      return;
+    }
+    if (id === 893883328 && (i === 25 || i === 27)) {
+      const bays = i === 25
+        ? [[5.04, 0, 2.9], [8.38, 0.66], [12.65, 0, 10.6, true], [w - 0.4, 0.48], [w, 0]]
+        : [[0.48, 0], [4.36, 0.58], [8.86, 0, 6.6], [11.84, 0.72], [15.26, 0.15, null, true], [w, 0, 17.32]];
+      outline.push(...gardenFront(mass, bricks, glass, f, bays, top));
+      return;
+    }
     outline.push(ring[i]);
     const entries = doors[id][i] || [];
-    const buff = (id === 893883326 && [13, 19, 33].includes(i)) || (id === 893883328 && i === 25);
+    const buff = id === 893883326 && (i === 13 || i === 33);
     const wall = masonry[buff ? 3 : 0];
     band(0, w, top - 0.61, top - 0.13, 0.016, wall, -0.42);
     band(-0.04, w + 0.04, top - 0.13, top, 0.15, cornice, -0.49);

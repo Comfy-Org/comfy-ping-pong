@@ -279,8 +279,17 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtow
   // from the narrow part of the sidewalk beside the eastern porches.
   const bute = [[164.5, -3.14], [189.2, -19.0], [201.4, -26.99], [209.96, -31.65],
     [215.38, -34.59], [223.8, -38.44], [230.4, -40.49], [240.2, -43.26], [253.4, -47.0]];
-  const wood = [[209.96, 70.87], [210.83, 69.72], [212.32, 68.46], [213.6, 67.4], [227.4, 55.2], [238.55, 45.71], [246.99, 39.45],
-    [253.08, 36.13], [258.76, 33.35], [264.8, 31.18]];
+  // Carry the Wood turn from the crossing into the mapped road.
+  // Use the lane normals on the bend so the gutter follows the arc.
+  const woodRoad = lotSegments.roads.find(s => s.road.id === 20608391).road;
+  const bend = woodRoad.pts.slice(4, 11).reverse();
+  const offset = (line, d) => line.map(([x, z], i) => {
+    const [a, b] = line[Math.max(0, i - 1)], [u, v] = line[Math.min(line.length - 1, i + 1)];
+    const scale = d / Math.hypot(u - a, v - b);
+    return [x + (v - b) * scale, z - (u - a) * scale];
+  });
+  const wood = [[209.96, 70.87], [210.83, 69.72], [212.32, 68.46], [213.6, 67.4],
+    ...offset(bend, woodRoad.width / 2).slice(1, -1), [264.8, 31.18]];
   for (const edge of [bute, wood]) {
     const sign = edge === bute ? 1 : -1;
     // Cut both gutters into jointed stones. Keep the bevel on the
@@ -293,10 +302,11 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtow
     }
     sidewalkKerb(stones, kerbs, mass, shadows);
     banks(mass, borders, edge, 0.32, [-sign], false);
-    if (edge === wood) {
-      walks.shape([...edge.map(([x, z]) => [x, z - 0.16]),
-        ...edge.map(([x, z]) => [x, z - 2.68]).reverse()]);
-    }
+    // Close the lane against the stone channel. Both streets run
+    // west to east here, with the gardens on opposite sides.
+    const centre = edge === wood ? bend : lotSegments.roads.find(s => s.road.id === 20599141).road.pts.slice(2, 8);
+    asphalt.shape([...offset(edge, sign * 0.36), ...centre.slice().reverse()]);
+    if (edge === wood) walks.shape([...offset(wood, 0.16), ...offset(wood, 2.36).reverse()]);
   }
 
   // The Bute walk peels away from the street at the boulevard.
@@ -309,14 +319,15 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtow
     const { point, length } = edgeFrame(...spur.pts);
     panels(downtown, [point(width / 2), point(length)], spur.width);
   }
-  // Fill the outside lane up to the stone channel through the bend.
-  const roadEdge = bute.map(([x, z], i) => {
-    const [a, b] = bute[Math.max(0, i - 1)], [u, v] = bute[Math.min(bute.length - 1, i + 1)];
-    const scale = 0.36 / Math.hypot(u - a, v - b);
-    return [x + (v - b) * scale, z - (u - a) * scale];
-  });
-  const centre = lotSegments.roads.find(s => s.road.id === 20599141).road.pts;
-  asphalt.shape([...roadEdge, ...centre.slice(2, 8).reverse()]);
+  // The Wood links stop in the lawn. Finish them at the door centres,
+  // leaving Posey Lane's through slabs uninterrupted at each junction.
+  for (const [id, end] of [[1324742418, [227.21, 43.35]], [1324742419, [236.78, 38.51]],
+    [1324742420, [246.13, 32.57]], [1324742421, [253.01, 29.11]]]) {
+    const spur = path(id);
+    const { point } = edgeFrame(spur.pts[0], end);
+    walks.ribbon([spur.pts[0], end], spur.width, false);
+    panels(downtown, [point(width / 2), end], spur.width);
+  }
   walks.shape([...bute.slice(1), ...pts.slice(6, 15), [189.9, -17.1]]);
 
   // Keep the direct walk off the crossing as well. Start the scored
