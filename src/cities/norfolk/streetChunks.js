@@ -146,9 +146,9 @@ export function streetChunks(street, shadows, benches, mass) {
         // Keep the granite reveals and door hoods within roughly one
         // bay so a neighboring bay can leave the camera or shadow pass.
         [granite(), 14],
-        // Follow the bearing pads, soffit and concourse beam in arcs.
-        // Cap dense runs of frames and stairs separately.
-        [concreteDeep(), 48, 384],
+        // Follow the soffit and concourse frames one gallery bay at a
+        // time so a stair flight can drop out with its own bay.
+        [concreteDeep(), 13.5, 384],
       ]),
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
       load: () => import('./landmarks/ScopeArena.js'),
