@@ -1853,53 +1853,39 @@ function marketGallery(mass, panes, f, top) {
 
 const displayDepth = 0.48;
 
-// The upper window rises through the metal shoulder. Set the glass
-// forward of the old brick line but deep inside the stone arch.
-function marketLantern(mass, panes, wall, top) {
-  const { length, band, rect, point } = wall;
-  const x = length / 2, light = 5.12, sill = 9.56, spring = 16.76;
-  const rise = 4.28, head = spring + rise, eave = top + 1.24;
-  const front = 1.36, rear = -7.82;
-  // Clear the 0.46 m projection of the metal skirt at the springing.
-  const inset = 0.55;
-  const glassLine = face(mass, point(0, inset), point(length, inset));
-  band(x - light, x + light, sill, head, inset, recess, -0.32);
-  const rails = [sill, 11.96, 14.36, spring, 18.9, head];
-  for (let i = 1; i < rails.length; i++) {
-    lights(panes, glassLine, x - light, x + light, rails[i - 1], rails[i], 8, slate, i);
+// The three upper lights sit in the brick setback below the continuous
+// eave. Recess the backing wall and lay the brick around the openings.
+const eastWindowEdge = 8, reveal = 0.38;
+function eastWindows(bricks, panes, wall, eave, head) {
+  const { length, point, band } = wall;
+  const sill = head - 3.28, mid = length / 2;
+  const field = (l, r, base, top) => {
+    band(l, r, base, top, reveal, masonry[1]);
+    brickFace(bricks, point(l, reveal), point(r, reveal), top, masonry[1], base,
+      { offset: l, rise: base });
+  };
+  field(0, length, 4.3, sill);
+  field(0, length, head, eave);
+  let start = 0;
+  for (let i = 0; i < 3; i++) {
+    const centre = mid + (i - 1) * 3.14;
+    const l = centre - 1.16, r = centre + 1.16;
+    field(start, l, sill, head);
+    start = r;
+    const transom = head - 0.94;
+    lights(panes, wall, l, r, sill, transom, 2, lintel, i);
+    lights(panes, wall, l, r, transom, head, 2, lintel, i + 1);
+    for (const x of [l, r]) band(x - 0.09, x + 0.09, sill, head, reveal + 0.04, precast);
+    band(l, r, transom - 0.07, transom + 0.07, 0.19, lintel);
   }
-  for (const d of [-light / 2, 0, light / 2]) {
-    band(x + d - 0.09, x + d + 0.09, sill, head, inset + 0.19, bronze, inset);
-  }
-  band(x - light, x + light, spring - 0.12, spring, inset + 0.21, bronze, inset);
-  band(0, length, 8.93, sill, front, precast, -0.16);
-  band(x - light - 0.78, x + light + 0.78, sill - 0.26, sill, front + 0.23, lintel, front);
-  arch(mass, wall, x, light, spring, rise, front, inset + 0.04, precast);
-  for (const side of [-1, 1]) {
-    const edge = x - 0.34;
-    const pier = (inner, y, h) => {
-      const a = x + side * inner, b = x + side * edge;
-      band(Math.min(a, b), Math.max(a, b), y, h, front, precast, -0.12);
-    };
-    pier(light, sill, spring);
-    pier(light + 0.24, spring, head + 0.32);
-    const t = x + side * (edge - 0.58);
-    band(t - 0.58, t + 0.58, sill, head + 0.32, front + 0.2, masonry[3], front);
-    band(t - 0.72, t + 0.72, spring - 0.34, spring, front + 0.34, lintel, front);
-  }
-  // Close the back over the main deck and return the cornice on all sides.
-  band(0.34, length - 0.34, top - 1.53, head + 0.32, inset - 0.08, precast, rear);
-  band(0.34, length - 0.34, head + 0.32, eave - 0.64, front, precast, rear);
-  band(0.16, length - 0.16, eave - 0.64, eave - 0.29, front + 0.21, cornice, rear - 0.18);
-  band(-0.12, length + 0.12, eave - 0.29, eave, front + 0.46, lintel, rear - 0.46);
-  const mid = (front + rear) / 2;
-  hipRoof(mass, rect(-0.12, length + 0.12, front + 0.46, rear - 0.46),
-    rect(x - 3, x + 3, mid + 0.12, mid - 0.12), eave, eave + 2.68, roofs[0]);
+  field(start, length, sill, head);
+  band(mid - 4.65, mid + 4.65, sill - 0.48, sill, reveal + 0.22, precast);
+  band(mid - 4.65, mid + 4.65, head - 0.17, head, reveal + 0.14, lintel);
 }
 
 // The two end pavilions step forward of the middle bay. All the columns
 // land behind the mapped line, leaving the entire crossing apron clear.
-function eastArcade(mass, bricks, panes, shadows, f, bays, top) {
+function eastArcade(mass, bricks, panes, shadows, f, bays) {
   for (const [i, [l, r, front, back]] of bays.entries()) {
     const mid = (l + r) / 2, centre = i === 1;
     const wall = face(mass, f.point(l, back), f.point(r, back));
@@ -1920,18 +1906,18 @@ function eastArcade(mass, bricks, panes, shadows, f, bays, top) {
     // The shallow connecting roof runs under the taller hips, which
     // each have a square lantern on the short ridge above the walk.
     if (centre) {
-      const section = d => f.rect(l - 1.8, r + 1.8, d, d - 0.18);
-      mass.loft(f.rect(l - 1.8, r + 1.8, front + 0.37, back - 0.23),
-        section(back), 7.46, 9.16, roofs[0], { cap: true });
-      for (let t = l - 1.5; t < r + 1.8; t += 0.61) {
+      const section = d => f.rect(l - 0.26, r + 0.26, d, d - 0.18);
+      mass.loft(f.rect(l - 0.26, r + 0.26, front + 0.37, back - 0.23),
+        section(back), 7.46, 9.62, silver, { cap: true });
+      for (let t = l; t < r + 0.26; t += 0.61) {
         const fold = d => f.rect(t - 0.023, t + 0.023, d + 0.08, d - 0.08);
-        mass.loft(fold(front + 0.37), fold(back), 7.46, 9.16, cornice);
+        mass.loft(fold(front + 0.37), fold(back), 7.46, 9.62, roofs[1]);
       }
     } else {
       const hip = f.rect(l - 0.24, r + 0.24, 0.37, back - 0.24);
       const depth = (back + 0.13) / 2;
       const ridge = f.rect(mid - 0.62, mid + 0.62, depth + 0.62, depth - 0.62);
-      hipRoof(mass, hip, ridge, 7.46, 9.94, roofs[0], cornice);
+      hipRoof(mass, hip, ridge, 7.46, 9.94, silver, roofs[1]);
       const cap = f.rect(mid - 0.59, mid + 0.59, depth + 0.59, depth - 0.59);
       mass.block(cap, { base: 9.9, top: 11.12, tone: precast });
       around(mass, cap, ({ band, panel }) => {
@@ -1972,12 +1958,8 @@ function eastArcade(mass, bricks, panes, shadows, f, bays, top) {
       wall.band(a - 0.18, b + 0.18, 4.3, 4.59, 0.23, lintel, -displayDepth);
     }
     jamb(start, wall.length);
-    if (centre) marketLantern(mass, panes, wall, top);
   }
 }
-
-// The recessed middle bay follows the first projecting porch and return.
-const eastWindowEdge = 8;
 
 // Mitre the metal skirt through every return in the street wall. Only
 // the public faces slope. The joints with the garages stay vertical.
@@ -1997,10 +1979,9 @@ function eastRoof(mass, decks, outline, top) {
     return [x + k * (a + u), z + k * (b + v)];
   });
   const lip = rim(0.46), crown = rim(-1.36);
-  mass.loft(lip, crown, eave, top, roofs[0]);
+  mass.loft(lip, crown, eave, top, silver);
   roofSheets(decks, crown, top, 0, 1.52);
   around(mass, crown, ({ length, band }, i) => {
-    if (i === eastWindowEdge) return; // Replaced by the high arched bay.
     const flank = i === 0 || i >= last;
     const height = flank ? 1.14 : 0.34;
     band(0, length, top - 0.06, top + height, 0.04, flank ? masonry[1] : cornice, -0.36);
@@ -2016,7 +1997,7 @@ function eastRoof(mass, decks, outline, top) {
     for (let j = 1; j < n; j++) {
       const t = start + (end - start) * j / n;
       const rib = d => edge.rect(t - 0.024, t + 0.024, d + 0.06, d - 0.06);
-      mass.loft(rib(0), rib(-1.82), eave, top, slate);
+      mass.loft(rib(0), rib(-1.82), eave, top, roofs[1]);
     }
   });
 }
@@ -2112,18 +2093,24 @@ export function marketFront(mass, bricks, { ring }, decks, panes, shadows) {
   const top = 21.72;
   const f = face(mass, ring[10], ring[15]);
   const bays = [[0, 10.7, 0, -5.1], [10.7, f.length - 10.6, -2.52, -6.6], [f.length - 10.6, f.length, 0, -5.1]];
-  const shell = depth => [ring[0], ...ring.slice(5, 10), ...bays.flatMap(([l, r, , back]) =>
-    [f.point(l, back - depth), f.point(r, back - depth)]), ...ring.slice(16, 20), ring[26]];
+  const shell = (depth, inset = 0) => [ring[0], ...ring.slice(5, 10), ...bays.flatMap(([l, r, , back], i) => {
+    const d = back - depth - (i === 1 ? inset : 0);
+    return [f.point(l, d), f.point(r, d)];
+  }), ...ring.slice(16, 20), ring[26]];
   const outline = shell(0);
-  const eave = top - 1.53;
+  const eave = top - 1.53, belt = top - 5.94;
   mass.block(shell(displayDepth), { top: 4.3, tone: masonry[1], edges: false });
-  mass.block(outline, { base: 4.3, top: eave, tone: masonry[1], edges: false, soffit: true });
+  mass.block(shell(0, reveal), { base: 4.3, top: eave, tone: masonry[1], edges: false, soffit: true });
   around(mass, outline, ({ length: w, band, point }, i) => {
     const flank = i === 0 || i >= outline.length - 2;
     const a = point(0), b = point(w);
     const arcade = i >= 6 && i < 11;
     const base = flank ? 18.5 : arcade ? 4.3 : 0;
-    brickFace(bricks, a, b, eave, masonry[1], base, { rise: base });
+    if (i === eastWindowEdge) {
+      eastWindows(bricks, panes, face(mass, point(0, -reveal), point(w, -reveal)), eave, belt);
+    } else {
+      brickFace(bricks, a, b, eave, masonry[1], base, { rise: base });
+    }
     if (flank) return;
     // Rusticated lower courses, a thin stone belt and a flared
     // cornice below the standing seam shoulder.
@@ -2132,24 +2119,7 @@ export function marketFront(mass, bricks, { ring }, decks, panes, shadows) {
       band(0, w, 0.46, 0.71, 0.095, lintel);
       for (let y = 1.38; y < 7.2; y += 0.69) band(0, w, y, y + 0.078, 0.05, masonry[2]);
     }
-    if (i === eastWindowEdge) return; // Leave the arch clear of the horizontal belts.
-    // Break up the two long blind wings with pale recessed fields.
-    // Keep the base in brick and stop the projections above the walk.
-    if (i === 4 || i === 12) {
-      const sill = 5.81, head = top - 4.85;
-      band(0, w, sill - 0.42, sill, 0.42, lintel);
-      for (let j = 0; j < 3; j++) {
-        const l = j * w / 3, r = (j + 1) * w / 3;
-        band(l, l + 0.58, sill, head, 0.38, precast);
-        band(r - 0.58, r, sill, head, 0.38, precast);
-        brickFace(bricks, point(l + 0.58, 0.095), point(r - 0.58, 0.095),
-          head, masonry[3], sill, { offset: l, rise: sill, scale: 1.6 });
-        band(l + 0.58, r - 0.58, sill, sill + 0.48, 0.24, cornice);
-        band(l + 0.58, r - 0.58, head - 0.56, head, 0.3, precast);
-      }
-      band(0, w, head, head + 0.33, 0.48, lintel, 0.085);
-    }
-    band(0, w, top - 4.85, top - 4.52, 0.085, precast);
+    band(0, w, belt, belt + 0.33, 0.085, precast);
     band(-0.12, w + 0.12, top - 2.95, top - 2.76, 0.2, lintel);
     mass.loft([point(-0.2, 0.2), point(w + 0.2, 0.2), b, a],
       [point(-0.46, 0.46), point(w + 0.46, 0.46), b, a], top - 2.76, top - 1.76, precast);
@@ -2168,6 +2138,6 @@ export function marketFront(mass, bricks, { ring }, decks, panes, shadows) {
     band(-0.16, length + 0.16, top + 0.32, top + 0.62, 0.16, lintel, -0.22);
   });
   roofSheets(decks, stair, top + 0.59, 0);
-  eastArcade(mass, bricks, panes, shadows, f, bays, top);
+  eastArcade(mass, bricks, panes, shadows, f, bays);
   eastPlant(mass, bricks, decks, f, top);
 }

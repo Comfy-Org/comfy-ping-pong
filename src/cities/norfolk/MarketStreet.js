@@ -161,12 +161,19 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
   const sill = ([x, z], d) => [x + rake * d, z - d];
   const cut = d => sill(westEnd, d);
   const opposite = d => sill(east, d);
-  const approach = bend(west(bank.length - 2.6), [278.61, 407.73], cut(opening));
+  // Pair two arcs at their common tangent. Both outside ends follow
+  // the straight kerb, so the gutter flares without a kink at the ramp.
+  const ease = (a, b, c, d) => {
+    const mid = [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2];
+    return [...bend(a, b, mid), ...bend(mid, c, d).slice(1)];
+  };
+  const startBank = bank.length - 6;
+  const approach = ease(west(startBank), west(startBank + 2), cut(opening + 1.9), cut(opening));
   // Bring the return off the forecourt tangent to the straight bank.
   // Carry the paved half of the turn all the way to the new curb.
   const turn = bend(outer.at(-1), west(-1.1), west(6));
   const street = [...outer, ...turn.slice(1), ...approach];
-  asphalt.shape([...turn, approach[0], bank.point(bank.length - 2.6),
+  asphalt.shape([...turn, approach[0], bank.point(startBank),
     ...cumberland.pts.slice(1, 5).reverse(), junction]);
   rim(street);
   // Set the grates off the long straight kerbs. These lines are
@@ -177,8 +184,9 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
   // Carry the Cumberland gutter out of the lowered crossing and land
   // on the same offset as the south deck walk. Fill to the centreline.
   const south = edgeFrame([273.27, 429.96], cumberland.pts[7]);
-  const tail = bend(cut(-opening), [272.89, 420.68], south.point(0, -cumberland.width / 2));
-  asphalt.shape([...approach, ...tail, south.point(0), cumberland.pts[6], centre, bank.point(bank.length - 2.6)]);
+  const returnAt = t => south.point(t, -cumberland.width / 2);
+  const tail = ease(cut(-opening), cut(-opening - 4), returnAt(-5), returnAt(0));
+  asphalt.shape([...approach, ...tail, south.point(0), cumberland.pts[6], centre, bank.point(startBank)]);
   // Taper the pale channel into the straight gutter at each end
   // of the bend. Keep it clear of the lowered crossing.
   const gutter = (line, side, entering) => {
@@ -205,24 +213,29 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
   walk(landings, [[264.15, 402.12], [264.15, 428.63]], 2.82);
   // The centre doors sit back from the two projecting porch roofs.
   // Join each sill to the through walk without a raised threshold.
-  landings.push({ length: 3.35, width: 6.76, files: 4, at: (t, d) => [259.39 + t, 411.74 - d] });
+  const axis = 411.74, doorWidth = 6.76, promenade = 265.56;
+  landings.push({ length: 3.35, width: doorWidth, files: 4, at: (t, d) => [259.39 + t, axis - d] });
   landings.push({ length: 0.82, width: 7.32, files: 4, at: (t, d) => [261.92 + t, 425.03 - d] });
   landings.push({ length: 10.61, width: 7.32, files: 4, at: (t, d) => [261.92 + t, 398.46 - d] });
-  // From the landing at the doors, fan the flags into the wider
-  // curb cut. A strip of clay separates the paths from the shops.
-  const length = westEnd[0] - 265.56;
+  // Carry the full door landing across the promenade and taper it
+  // to the skew curb cut. Terminate the north walk on the same seam.
+  const length = westEnd[0] - promenade;
   const apron = (t, d) => {
-    const [x, z] = cut(d * opening / 1.53);
+    const [x, z] = cut(d * opening / (doorWidth / 2));
     const u = t / length;
-    return [265.56 + (x - 265.56) * u, (411.74 - d) * (1 - u) + z * u];
+    return [promenade + (x - promenade) * u, (axis - d) * (1 - u) + z * u];
   };
-  landings.push({ length, width: 3.06, at: apron });
-  const [ax, az] = apron(length, 1.53);
-  const slope = (az - 410.21) / (ax - 265.56);
-  const join = x => 410.21 + slope * (x - 265.56);
-  for (const x of [267.09, 271]) {
-    walk(landings, [[x, 402.12], [x, join(x)]], 3.06, 0, slope);
-  }
+  landings.push({ length, width: doorWidth, files: 4, at: apron });
+  const [ax, az] = cut(opening);
+  const edge = axis - doorWidth / 2;
+  const slope = (az - edge) / (ax - promenade);
+  const join = x => edge + slope * (x - promenade);
+  const span = 272.53 - promenade, mid = promenade + span / 2;
+  const run = join(mid) - 402.12;
+  landings.push({ length: run, width: span, files: 4, at(t, d) {
+    const x = mid + d;
+    return [x, 402.12 + (join(x) - 402.12) * t / run];
+  } });
 
   // Keep the wide central allée and diagonal paths open. Root the
   // shade trees inside the grass, clear of the forecourt crossings.
