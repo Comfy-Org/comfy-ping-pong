@@ -56,6 +56,59 @@ function cycleLoops(mass, f) {
   }
 }
 
+// The long white brick bed at Duke Grace has a flush coping and a
+// low bank of red flowers in front of the clipped evergreen planting.
+function dukeBed(mass, court, hedge) {
+  const { band, rect } = court;
+  const bed = rect(-1.56, 3.72, 10.61, 8.91);
+  mass.block(bed, { top: 0.38, tone: t.cornice, edges: false });
+  bed.forEach((p, i) => {
+    const wall = face(mass, p, bed[(i + 1) % bed.length]);
+    const count = Math.round(wall.length / 0.22), pitch = wall.length / count;
+    for (let row = 0; row < 5; row++) {
+      const y = row * 0.076;
+      for (let j = 0; j < count + row % 2; j++) {
+        const x = (j - (row % 2) / 2) * pitch;
+        wall.panel(Math.max(0, x + 0.004), Math.min(wall.length, x + pitch - 0.004),
+          y + 0.004, y + 0.073, t.lintel, 0.006);
+      }
+    }
+  });
+  band(-1.58, 3.74, 0.38, 0.436, 10.63, t.lintel, 8.89);
+  band(-1.43, 3.59, 0.436, 0.448, 10.48, t.bronze, 9.04);
+  hedge(court.point(-0.94, 9.56), court.point(3.1, 9.56), 0.31, 0.448);
+  // Stagger two rows so the blooms read as a continuous border.
+  for (let i = 0; i < 54; i++) {
+    const x = -1.31 + i * 0.09, d = 10.09 + (i % 2) * 0.169 + 0.037 * Math.sin(i);
+    const h = 0.604 + 0.059 * Math.sin(i * 7);
+    const tuft = (u, r) => [court.point(u - r, d + r), court.point(u + r, d + r), court.point(u, d - r)];
+    mass.loft(tuft(x, 0.071), tuft(x, 0.13), 0.447, h, leafTints[i % 3], { cap: true });
+    const petal = i % 3 ? flagColors[3] : t.paint[3];
+    mass.loft(tuft(x, 0.102), tuft(x + 0.021, 0.058), h, h + 0.079, petal, { cap: true });
+  }
+}
+
+// The entrance axis misses the centre of the notch. Splay the final
+// granite course to the inner edge of the angled Grace Street walk.
+function dukeLanding({ point, length }, landings) {
+  // Measured in the court frame along the inner edge of the walk
+  // from the mapped bend to the driveway cut in SouthWalks.
+  const x = length * 0.75, width = 2.53, reach = 12.44, skew = 0.02384;
+  landings.push({ width, length: reach - 0.13, files: 3, at(t, d) {
+    return point(x - d, 0.13 + t - skew * d * t / (reach - 0.13));
+  } });
+  // Carry the smooth apron under the cycle stand. End the outer
+  // file before the sidewalk turns around the first white pier.
+  landings.push({ width: 10.36, length: 1.56, files: 7,
+    at: (t, d) => point(-4.72 - d, 7.1 + t) });
+  // Turn through the gap between the beds and return to the side
+  // door beside the cycle loops. All three runs are flush at grade.
+  landings.push({ width: 1.86, length: x - width / 2 - 0.46, files: 2,
+    at: (t, d) => point(0.46 + t, 7.6 + d) });
+  landings.push({ width: 1.37, length: 1.83, files: 1,
+    at: (t, d) => point(1.145 - d, 4.84 + t) });
+}
+
 // The boulevard angles away from the workshop. Square the first
 // flags to the doors, then splay the last course to the sidewalk.
 function shopCourt(shop, { mass, brick, grass, borders, landings, shopWalk }, planter, hedge) {
@@ -178,26 +231,13 @@ export function southCourts(plan, surfaces) {
   // Duke Grace has an offset door at the back of the notch. The court
   // narrows on the right. Leave the whole right side for the approach.
   cycleLoops(mass, frame(1180514588, 2));
-  const duke = frame(1180514588, 4), x = duke.length * 0.75;
+  const duke = frame(1180514588, 4);
   brick.shape(duke.rect(0, duke.length, 13.54, 0));
-  pave([duke.point(x, 0.13), duke.point(x, 8.1), duke.point(x, 13.74)], 2.53);
-  planter(duke, 0.68, 3.65, 2.26);
-  planter(duke, 0.68, 3.65, 5.74);
-
-  // A low flowering bed faces the street. Keep the stepped coping
-  // entirely on the brick apron, clear of the straight entry walk.
   brick.shape(duke.rect(-1.86, 0, 10.92, 8.6));
-  duke.band(-1.56, 3.72, 0, 0.36, 10.61, t.lintel, 8.91);
-  duke.band(-1.6, 3.76, 0.36, 0.43, 10.65, t.precast, 8.87);
-  duke.band(-1.43, 3.59, 0.43, 0.46, 10.48, t.bronze, 9.04);
-  hedge(duke.point(-0.94, 9.56), duke.point(3.1, 9.56), 0.31, 0.46);
-  for (let i = 0; i < 27; i++) {
-    const u = -1.28 + i * 0.18, d = 10.24 + 0.06 * Math.sin(i * 2);
-    const y = 0.61 + 0.058 * Math.sin(i * 7);
-    const bud = r => duke.rect(u - r, u + r, d + r, d - r);
-    mass.loft(bud(0.074), bud(0.025), 0.46, y, leafTints[i % 3]);
-    mass.loft(bud(0.077), bud(0.046), y, y + 0.098, flagColors[3], { cap: true });
-  }
+  dukeLanding(duke, surfaces.landings);
+  planter(duke, 0.68, 3.65, 2.26);
+  planter(duke, 1.94, 3.65, 5.74);
+  dukeBed(mass, duke, hedge);
 
   // The narrow foundation hedge follows the widening strip between
   // the white brick and the angled sidewalk. Leave gaps between clipped groups.

@@ -407,6 +407,38 @@ export function dukeCourt(glass, f, top) {
   }
 }
 
+// The long court return has five deep openings in warm stone. The
+// inner pier carries on above the white brick wing (Virginia Housing,
+// Tidewater Gardens B2, p. 119). Keep the glass on the building line.
+function courtReveals(glass, f, l, r, top) {
+  const { band } = f;
+  const x = (l + r) / 2, half = (r - l) * 0.307;
+  const a = x - half, b = x + half, dy = top / 5;
+  const crown = top + 1.26;
+  band(l, a, 0, top + 0.42, 0.34, t.stone);
+  band(b, r, 0, top + 0.42, 0.34, t.stone);
+  band(a, b, 0, 0.31, 0.34, t.stone);
+  for (let j = 0; j < 5; j++) {
+    const y = j * dy, sill = y + 0.31, head = y + dy - 0.59;
+    const high = j === 4 ? top + 0.42 : y + dy + 0.31;
+    band(a, b, head, high, 0.34, t.stone);
+    lights(glass, f, a, b, sill, head, 2, t.bronze, j);
+    for (const u of [a, x, b]) band(u - 0.044, u + 0.044, sill, head, 0.132, t.bronze);
+    band(a, b, sill + 0.64, sill + 0.72, 0.117, t.bronze);
+    band(a, b, head - 0.08, head, 0.19, t.bronze);
+    band(a, b, sill - 0.058, sill, 0.37, t.precast);
+    if (j) f.panel(l, r, y, y + 0.021, t.cornice, 0.347);
+  }
+  // The high stone return stops short of the white street wing.
+  // Turn the cap along its rear edge, behind the balcony blade.
+  band(l, r, top, top + 0.42, 0, t.stone, -0.34);
+  band(l, b, top + 0.42, crown, 0.34, t.stone, -0.34);
+  band(l, l + 0.42, top, crown, -0.34, t.stone, -2.86);
+  band(l - 0.04, b + 0.04, crown, crown + 0.082, 0.401, t.precast, -0.39);
+  band(l - 0.04, l + 0.46, crown, crown + 0.082, -0.39, t.precast, -2.91);
+  band(b, r, top + 0.42, top + 0.49, 0.39, t.precast, -0.38);
+}
+
 // The stone cheeks of the notch turn in front of the bronze balcony
 // rails. Stop the return at the outer blade, short of the public walk.
 export function dukeReturn(glass, f, edge, top) {
@@ -419,10 +451,10 @@ export function dukeReturn(glass, f, edge, top) {
   const end = left ? a - 0.23 : b;
   band(end, end + 0.23, dy - 0.23, top + 0.42, rail + 0.07, t.stone, 0.21);
   band(end, end + 0.23, top + 0.42, top + 0.49, rail + 0.11, t.precast, 0.339);
-  band(l, r, 0.05, top + 0.04, 0.21, t.stone);
   // The short stone return has a plain metal service door beside
   // the cycle stand. Keep the threshold behind the first planter.
   if (left) {
+    band(l, r, 0.05, top + 0.04, 0.21, t.stone);
     const x = (l + r) / 2 + 0.18;
     band(x - 0.58, x + 0.58, 0, 2.36, 0.258, t.bronze, 0.204);
     panel(x - 0.517, x + 0.517, 0.06, 2.293, t.recess, 0.27, t.bronze);
@@ -430,36 +462,18 @@ export function dukeReturn(glass, f, edge, top) {
     band(x - 0.628, x + 0.628, 2.36, 2.414, 0.367, t.cornice, 0.201);
     band(x - 0.076, x + 0.076, 3.03, 3.31, 0.34, t.tires, 0.208);
     band(x - 0.056, x + 0.056, 3.004, 3.03, 0.326, t.lintel, 0.232);
-  }
-  // Extend the solid cheek above the lower roof of the glazed notch.
-  const blade = left ? l : r - 0.39;
-  band(blade, blade + 0.39, 0.07, top + 0.42, 0.304, t.stone);
-  band(l, r, top + 0.04, top + 0.42, 0.23, t.stone, -0.26);
-  band(l, r, top + 0.42, top + 0.49, 0.339, t.precast, -0.31);
+    band(l, l + 0.39, 0.07, top + 0.42, 0.304, t.stone);
+    band(l, r, top + 0.04, top + 0.42, 0.23, t.stone, -0.26);
+    band(l, r, top + 0.42, top + 0.49, 0.339, t.precast, -0.31);
+  } else courtReveals(glass, f, l, r, top);
   band(a, b, top - 0.29, top + 0.09, rail + 0.07, t.stone, -0.18);
   band(a, b, top + 0.09, top + 0.16, rail + 0.11, t.slate, -0.19);
   for (let j = 0; j < 5; j++) {
     const y = dy * j;
     courtGlass(glass, f, a, b, y, dy, 4, j);
-    if (left) {
-      panel(l + 0.85, l + 0.873, y, y + dy, t.cornice, 0.222);
-    } else {
-      // A single wide bank of bronze-framed glass rises behind the
-      // outer white pier. Keep the shadow at its head on every floor.
-      const x = (l + r) / 2, half = (r - l) * 0.307;
-      const sill = y + 0.31, head = y + dy - 0.59;
-      band(x - half, x + half, sill, head, 0.25, t.bronze, 0.21);
-      for (const s of [-1, 1]) {
-        const u = x + s * half / 2;
-        glass.panel(f.point(u - half / 2 + 0.063), f.point(u + half / 2 - 0.063),
-          sill + 0.078, head - 0.074, t.windows[2], 0.264, t.sky);
-      }
-      band(x - half, x + half, sill + 0.64, sill + 0.72, 0.292, t.bronze, 0.24);
-      band(x - half - 0.07, x + half + 0.07, head, head + 0.093, 0.38, t.stone, 0.21);
-      band(x - half - 0.07, x + half + 0.07, sill - 0.09, sill, 0.36, t.precast, 0.21);
-    }
+    if (left) panel(l + 0.85, l + 0.873, y, y + dy, t.cornice, 0.222);
     if (!j) continue;
-    panel(l, r, y, y + 0.034, t.cornice, 0.222);
+    if (left) panel(l, r, y, y + 0.034, t.cornice, 0.222);
     courtDeck(glass, f, a, b, y, left ? a : a + rail, left ? b - rail : b, 4);
   }
 }
