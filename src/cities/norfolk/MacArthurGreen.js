@@ -204,7 +204,12 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   // Share the two tree axes between the floor keys and west landings.
   const wells = [344.8, 359.8];
   const field = [[-66.18, 335.38], [-51.96, 335.38], [-51.96, 368.35], [-66.18, 368.35]];
-  flags.shape(paving.frame(floor), [field]);
+  // Keep the broad flagstone aprons at the ends. Cut the two long
+  // strips out of this layer so it won't paint over the drain stones.
+  const [nw, bevel, ne, se, sw] = paving.frame(floor);
+  const startZ = field[0][1], endZ = field[2][1];
+  flags.shape([nw, bevel, ne, [ne[0], startZ], [nw[0], startZ]]);
+  flags.shape([[sw[0], endZ], [se[0], endZ], se, sw]);
   paving.eventFloor(field, wells);
   for (const { at } of trees) {
     if (wells.some(z => Math.hypot(at[0] + 69.94, at[1] - z) < 0.4)) paving.treeWell(at, shadows);
@@ -212,9 +217,14 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   // Fan the three stone landings out from the mapped sidewalk. The
   // clipped corners leave brick around both tree wells.
   const walkEdge = z => [-72.956 + (z - 335.78) * (z < 335.78 ? -0.01784 : 0.02825) + 1.2, z];
-  for (const [a, b] of [
+  const landings = [
     [333.08, wells[0] - 1.67], [wells[0] + 1.67, wells[1] - 1.67], [wells[1] + 1.67, 370.65],
-  ]) {
+  ];
+  const drains = landings.map(([a, b]) => (a + b) / 2);
+  for (const [left, right] of [[nw[0], field[0][0]], [field[1][0], ne[0]]]) {
+    paving.terraceDrain(left, right, startZ, endZ, wells, drains, shadows);
+  }
+  for (const [a, b] of landings) {
     const landing = [walkEdge(a + 1.3), [-69.94, a], [-67.69, a],
       [-67.69, b], [-69.94, b], walkEdge(b - 1.3)];
     paving.terraceLanding(landing, shadows);

@@ -446,6 +446,60 @@ export class GreenPaving extends Flat {
     this.basket((i, j) => point(0.92 + j * 0.08, HALF_FIELD * (1 - i / 7)), 14, 1);
   }
 
+  // A flush slot between two files of granite. Widen it into a
+  // framed iron grate on the centreline of each clipped landing.
+  terraceDrain(left, right, north, south, wells, drains, shadows) {
+    const mid = (left + right) / 2;
+    const slab = (x, u, a, b, color, light, bevel = 0.014) =>
+      this.stone([[x, a], [x, b], [u, b], [u, a]], color, light, bevel);
+    const run = (a, b) => {
+      const count = Math.round((b - a) / 0.92);
+      const step = (b - a) / count;
+      for (let i = 0; i < count; i++) {
+        const z = a + step * i;
+        const tone = 0.98 + 0.06 * Math.sin(2.3 * i + a);
+        slab(left, mid - 0.05, z, z + step, field, tone);
+        slab(mid + 0.05, right, z, z + step, field, 2 - tone);
+      }
+    };
+    // The metal lips continue through the clay keys at the wells.
+    const slot = (a, b) => {
+      slab(mid - 0.05, mid - 0.02, a, b, slate, 1.48, 0.004);
+      slab(mid - 0.02, mid + 0.02, a, b, slate, 0.28, 0.004);
+      slab(mid + 0.02, mid + 0.05, a, b, slate, 1.48, 0.004);
+      contact(shadows, [mid, a], [mid, b], 0.04, 0.18);
+    };
+    let start = north;
+    for (const axis of drains) {
+      const a = axis - 0.3, b = axis + 0.3;
+      slot(start, a);
+      slab(left, mid - 0.14, a, b, coping, 1.06);
+      slab(mid + 0.14, right, a, b, coping, 1.06);
+      for (const x of [mid - 0.14, mid + 0.11]) slab(x, x + 0.03, a, b, slate, 1.55, 0.004);
+      for (let j = 0; j < 25; j++) {
+        const z = a + 0.024 * j;
+        slab(mid - 0.11, mid + 0.11, z, z + 0.024, slate, j % 2 ? 0.28 : 1.55, 0.004);
+      }
+      contact(shadows, [mid, a], [mid, b], 0.24, 0.21);
+      start = b;
+    }
+    slot(start, south);
+
+    // Each landing lies between two keys or an end apron. Fit whole
+    // flags between its grate and the two neighbouring transverse cuts.
+    for (const [i, axis] of drains.entries()) {
+      run(i ? wells[i - 1] + 0.48 : north, axis - 0.3);
+      run(axis + 0.3, i < wells.length ? wells[i] - 0.48 : south);
+    }
+    for (const well of wells) {
+      for (const [x, u] of [[left, mid - 0.05], [mid + 0.05, right]]) {
+        slab(x, u, well - 0.48, well - 0.32, pale, 0.88);
+        this.basket((j, k) => [x + (u - x) * j / 2, well + 0.32 - k * 0.32], 2, 2);
+        slab(x, u, well + 0.32, well + 0.48, pale, 0.88);
+      }
+    }
+  }
+
   // Three courts correspond to the openings in the Monticello tree
   // row. Run the clay and limestone keys across the floor at the wells,
   // then stagger the aggregate flags between them. All cuts stay flush.
