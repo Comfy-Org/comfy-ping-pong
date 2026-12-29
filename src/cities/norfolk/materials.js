@@ -762,47 +762,52 @@ export function domeSkin() {
           g.restore();
         }
       }
-      // The broad, lighter recoated fields near the lantern step down
-      // the pitch in short runs. Stagger their limits and wrap the
-      // last field into the first so there is no straight radial seam.
-      for (let row = 0; row < 13; row++) {
-        const count = 18 + 6 * row, pitch = w / count;
-        const offset = 0.5 + 0.36 * Math.sin(4.6 * row);
-        for (let j = -1; j <= count; j++) {
-          const phase = (j + count) % count * 13.57 + row * 5.41;
-          const light = Math.sin(phase) * Math.cos(phase * 7.43);
-          if (Math.abs(light) < 0.24) continue;
-          const x = (j + offset) * pitch, y = row * 73 + 18 * Math.cos(phase);
-          const length = 43 + 34 * Math.sin(phase * 0.73);
-          const tint = light > 0 ? '#fff3df' : '#65594f';
-          const pass = g.createLinearGradient(x, y, x, y + length);
-          pass.addColorStop(0, tint + '00');
-          pass.addColorStop(0.14, tint);
-          pass.addColorStop(0.84, tint);
-          pass.addColorStop(1, tint + '00');
-          g.fillStyle = pass;
-          g.globalAlpha = (light > 0 ? 0.34 : 0.12) * Math.abs(light) * (1 - row / 16);
-          g.fillRect(x, y, pitch * (0.9 + 0.09 * Math.cos(phase)), length);
+      // Pale repairs below the lantern follow the pitch in small groups.
+      // Keep the strips roughly the same physical width as the shell
+      // flares. Carry any group crossing the longitude seam onto both ends.
+      for (let row = 0; row < 11; row++) {
+        const v = (row + 0.5) / 11;
+        const count = Math.round(7 + 32 * v), pitch = w / count;
+        for (let j = -1; j < count; j++) {
+          const phase = (j + count) % count * 17.47 + row * 2.87;
+          const level = Math.cos(phase) * Math.sin(phase * 3.17);
+          if (Math.abs(level) < 0.32 + v * 0.38) continue;
+          const start = (j + 0.45 + 0.26 * Math.cos(phase * 4)) * pitch;
+          const y = h * v + 28 * Math.sin(phase * 2);
+          const width = pitch * (0.14 + 0.047 * Math.sin(phase));
+          const tint = level > 0 ? '#fff3df' : '#65594f';
+          for (let k = 0; k < 3; k++) {
+            const x = start + k * width;
+            const top = y - 29 + 9 * Math.sin(phase + k);
+            const end = y + 27 + 16 * Math.cos(phase * 2.1 + k);
+            const coat = g.createLinearGradient(x, top, x, end);
+            coat.addColorStop(0, tint + '00');
+            coat.addColorStop(0.12, tint);
+            coat.addColorStop(0.88, tint);
+            coat.addColorStop(1, tint + '00');
+            g.fillStyle = coat;
+            g.globalAlpha = (level > 0 ? 0.46 : 0.13) * Math.abs(level) *
+              (1 - v * v) * (0.76 + 0.24 * Math.sin(phase * 5 + k * 3));
+            g.fillRect(x, top, width * 0.96, end - top);
+          }
         }
       }
-      // Narrower roller passes run down the pitch between successive
-      // bearings. Vary their ends, wrapping the last pass to the first
-      // longitude to avoid a seam on the plaza side.
-      const pitch = w / 96;
-      for (let j = -1; j < 96; j++) {
-        const i = (j + 96) % 96;
+      // Slim, interrupted laps run downslope above the concrete forks.
+      // Leave the rolled gutter and the lantern skirt clear.
+      const pitch = w / 24;
+      for (let j = 0; j < 24; j++) {
         const x = (j + 0.5) * pitch;
-        const light = Math.cos(i * 2.47) * Math.sin(i * 0.84);
-        const tint = light > 0 ? '#fff3df' : '#65594f';
-        const pass = g.createLinearGradient(x, 0, x + pitch, 0);
-        pass.addColorStop(0, tint + '00');
-        pass.addColorStop(0.13, tint);
-        pass.addColorStop(0.94, tint);
-        pass.addColorStop(1, tint + '00');
-        g.fillStyle = pass;
-        g.globalAlpha = 0.052 * Math.abs(light);
-        const start = h * (0.22 + 0.16 * Math.cos(i * 1.8));
-        g.fillRect(x, start, pitch, h - start - 24);
+        const lap = g.createLinearGradient(x - 7, 0, x + 7, 0);
+        lap.addColorStop(0, '#fff3df00');
+        lap.addColorStop(0.36, '#fff3df');
+        lap.addColorStop(0.63, '#65594f');
+        lap.addColorStop(1, '#65594f00');
+        g.fillStyle = lap;
+        for (let k = 0; k < 5; k++) {
+          const phase = j * 3.27 + k * 7.32;
+          g.globalAlpha = 0.058 + 0.046 * Math.cos(phase);
+          g.fillRect(x - 7, 85 + k * 182 + 15 * Math.sin(phase), 14, 165 + 18 * Math.cos(phase));
+        }
       }
       // Shallow concentric lifts show in raking light. Vary the gap
       // between sweeps, and fade the lap at the end of each spray run.
@@ -834,7 +839,7 @@ export function domeSkin() {
       // coating. Close each pass at its starting height across the
       // longitude seam and let it fade into the next one.
       for (let y = 9; y < h; y += 8 + 2 * Math.sin(y)) {
-        const strength = (0.047 + 0.074 * y / h) * (0.79 + 0.21 * Math.sin(y * 2.3));
+        const strength = (0.024 + 0.045 * y / h) * (0.68 + 0.32 * Math.sin(y * 2.3));
         for (const side of [-1, 1]) {
           g.beginPath();
           for (let j = 0; j <= 192; j++) {

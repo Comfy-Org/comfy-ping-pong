@@ -14,6 +14,7 @@ const VENT = 5.72;
 function coating(angle, distance, radius) {
   const drift = Math.sin(angle * 3 + distance * 0.19) + 0.46 * Math.sin(angle * 9 - distance * 0.34);
   const course = Math.sin(distance * 3.85 + 0.48 * drift + Math.sin(distance * 0.73));
+  const overlap = 0.55 + 0.45 * Math.sin(7 * angle + distance * 0.6);
   const sweep = Math.cos(11 * angle + drift) * Math.cos(0.19 * distance + 0.5 * drift);
   const spray = Math.sin(angle * 39 + 0.13 * distance) * Math.cos(0.4 * distance + drift);
   // Wide radial recoating passes break at different heights. Blend
@@ -21,7 +22,7 @@ function coating(angle, distance, radius) {
   const field = Math.tanh(3 * Math.sin(24 * angle + 0.18 * drift));
   const patch = Math.cos(0.34 * distance + 4 * Math.sin(7 * angle));
   return 1 + THREE.MathUtils.smoothstep(radius, VENT, 21) *
-    (0.016 * course + 0.024 * sweep + 0.012 * spray + 0.043 * field * patch);
+    (0.016 * course * overlap + 0.019 * sweep + 0.012 * spray + 0.031 * field * patch);
 }
 
 // Keep the spherical crown and flatten the haunch into the broad
@@ -77,7 +78,7 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
     // Low concentric ridges catch grazing light. Fade them out at
     // both flashings so the normals still meet the rolled edges.
     const slope = slopes[row - skirt.length];
-    const relief = opening ? 0.008 * Math.sin(3.85 * d + Math.sin(0.73 * d)) *
+    const relief = opening ? 0.003 * Math.sin(3.85 * d + Math.sin(0.73 * d)) *
       THREE.MathUtils.smoothstep(d, 1.4, 4) * THREE.MathUtils.smoothstep(r, VENT, 16) : 0;
     const radial = r ? Math.sin(slope + relief) / r : 0;
     normal.setXYZ(i, position.getX(i) * radial, Math.cos(slope + relief), position.getZ(i) * radial);
