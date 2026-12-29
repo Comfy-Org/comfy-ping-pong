@@ -683,7 +683,11 @@ export class Ground {
         church.name = 'Epworth granite';
         church.position.y = STREET;
         church.castShadow = church.receiveShadow = true;
-        this.chunks.addStatic('epworth-stone', church, { cullRanges: true });
+        // Split at jumps between the nave, tower and turrets while
+        // keeping the granite in one draw for each pass.
+        this.chunks.addStatic('epworth-stone', church, {
+          cullRanges: true, rangeSize: nearbyTriangleRanges(church.geometry.attributes.position.array, 6, 384),
+        });
         continue;
       }
       if (b.id === 722606829) {
