@@ -3,7 +3,7 @@ import { around, balcony, brickFace, face, lights, sash } from './StreetFront.js
 import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
 import {
-  baseWindow, brickHead, crownBrackets, dormerHead, dukeSteps, endBay, endOpenings, endPortal,
+  baseWindow, brickHead, crownBrackets, dormerHead, dukeSteps, endOpenings, endPortal,
   endWindows, mansardSeams, towerWindow, yarmouthHood, yorkCrowns,
 } from './BelmontTrim.js';
 import { westWall } from './WestFront.js';
@@ -33,24 +33,29 @@ function mansard(mass, glass, wall, start, end, base, top) {
   });
 }
 
+function mirrored(bays, width) {
+  return bays.reverse().map(bay => ({ ...bay, x: width - bay.x }));
+}
+
 // Both end elevations show two stacks each side of the entrance
 // recess. Reverse the order across the door so only the outer stacks
 // get Juliet rails. The same centres locate the windows in the plinth.
 function endBays(width, left) {
-  const outer = { x: left ? 2.1 : width - 2.1, side: left ? 1 : -1 };
-  const inner = { x: left ? width - 2.16 : 2.16, side: 0 };
-  return left ? [outer, inner] : [inner, outer];
+  const bays = [{ x: 2.1, rail: true }, { x: 3.73, vent: true }, { x: width - 2.16 }];
+  return left ? bays : mirrored(bays, width);
 }
 
+// Continue the paired windows around each mansard corner. The vents
+// line up beside the two rails, closer in here than on the wide ends.
 function pavilionBays(width, cornerAtStart) {
-  const pitch = width / 6;
-  return Array.from({ length: 6 }, (_, j) => {
-    const bay = cornerAtStart ? j : 5 - j;
-    const side = (cornerAtStart ? 1 : -1) * (bay === 0 ? 1 : bay === 4 ? -1 : 0);
-    // Leave a shared masonry pier between the perpendicular corner bays.
-    const x = (j + 0.5) * pitch + (bay === 0 ? side * 0.18 : 0);
-    return { x, side };
-  });
+  const pitch = width / 6, bays = [];
+  for (let i = 0; i < 6; i++) {
+    const x = (i + 0.5) * pitch + (i === 0 ? 0.18 : 0);
+    if (i === 4) bays.push({ x: x - 1.42, vent: true });
+    bays.push({ x, rail: i === 0 || i === 4 });
+    if (i === 0) bays.push({ x: x + 1.42, vent: true });
+  }
+  return cornerAtStart ? bays : mirrored(bays, width);
 }
 
 // Carry the shallow joints through the solid spandrels and around
@@ -66,33 +71,25 @@ function pavilion(mass, glass, f, dy, cornerAtStart, stations, short = false) {
   const { length, point, band, panel } = f;
   const base = 3 * dy, height = 7 * dy;
   const outline = [point(0)];
-  const finish = (a, b) => {
-    panel(a, b, base, height, buff, 0.02);
-    if (!short) floorJoints(f, dy, a, b);
-  };
   const depth = 0.61;
-  const cuts = stations.filter(bay => bay.side).map(({ x }) => [x - 1, x + 1, depth]);
-  if (short) cuts.push(...endOpenings(mass, glass, f, stations, dy));
+  const cuts = endOpenings(mass, glass, f, stations, dy, depth);
   let start = 0;
-  for (const [l, r, d] of cuts.sort(([a], [b]) => a - b)) {
-    finish(start, l);
+  for (const [l, r, d] of cuts) {
+    panel(start, l, base, height, buff, 0.02);
     outline.push(point(l), point(l, -d), point(r, -d), point(r));
     start = r;
   }
-  finish(start, length);
-  if (short) floorJoints(f, dy, 0, length);
-  for (const [j, { x, side }] of stations.entries()) {
-    if (short && !side) continue;
+  panel(start, length, base, height, buff, 0.02);
+  floorJoints(f, dy, 0, length);
+  const windows = stations.filter(bay => !bay.vent);
+  for (const [j, { x, rail }] of windows.entries()) {
+    if (!rail) continue;
     const l = x - 1, r = x + 1;
-    const inset = side && face(mass, point(l, -depth), point(r, -depth));
+    const inset = face(mass, point(l, -depth), point(r, -depth));
     for (let k = 3; k < 7; k++) {
       // Keep the upper lights below the continuous cornice bed.
       const y = k * dy, head = y + dy - (k === 6 ? 0.85 : 0.53);
-      if (!short) endBay(f, x, y, head, side);
-      if (!side) {
-        sash(glass, f, x, 1.69, y + 0.66, head, j + k, 0.02);
-        continue;
-      }
+      if (!short) band(l + 0.02, r - 0.02, head, head + 0.1, 0.23, precast);
       lights(glass, inset, 0.09, 1.91, y + 0.17, head, 2, bronze, j + k);
       inset.band(0.09, 1.91, y + 2.17, y + 2.25, 0.112, bronze);
       balcony(inset, 1, 1.88, y + 0.14, depth + 0.044);
@@ -154,7 +151,10 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
     }
     return outline;
   }
-  const plinth = [...ring.slice(0, 6), ...endBase(5, duke, stairs, stationBrick),
+  const bays = i => pavilionBays(wall(i).length, i === 0);
+  const wingBase = i => endWindows(mass, bricks, glass, wall(i), bays(i), dy, 0, stationBrick);
+  const plinth = [ring[0], ...wingBase(0), ...ring.slice(1, 5), ...wingBase(4),
+    ring[5], ...endBase(5, duke, stairs, stationBrick),
     ring[6], ring[7], ...endBase(7, yarmouth, yarmouth, masonry[0])];
   mass.block(plinth, { top: base, tone: precast, edges: false });
   mass.block([duke[1], duke[2], stairs[2], stairs[1]],
@@ -176,7 +176,7 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
   }
 
   around(mass, ring, (f, i) => {
-    if (i === 5 || i === 7) return;
+    if (i === 0 || i === 4 || i === 5 || i === 7) return;
     if (i === 6) {
       brickFace(bricks, ring[i], ring[i + 1], base, stationBrick, dy);
       westWall(mass, glass, f, id, i, height, true, false);
@@ -198,10 +198,7 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
     lowerBands(f);
   });
 
-  const end = i => {
-    const f = wall(i);
-    return pavilion(mass, glass, f, dy, i === 0, pavilionBays(f.length, i === 0));
-  };
+  const end = i => pavilion(mass, glass, wall(i), dy, i === 0, bays(i));
 
   // Carry the bay centres up from the stone base through the brick
   // floors to the paired balcony recesses in the roof outline.
