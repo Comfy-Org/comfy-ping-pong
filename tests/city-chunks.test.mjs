@@ -574,6 +574,15 @@ test('CPU slot tables use the smallest width that holds the last source ID', () 
   }
 });
 
+test('short boundary tables fit the exclusive draw end independently of slot count', () => {
+  for (const [end, bytes] of [[255, 1], [256, 2], [65535, 2], [65536, 4]]) {
+    const slots = slotArray(3, end);
+    slots.set([end - 6, end - 2, end]);
+    assert.equal(slots.byteLength, 3 * bytes);
+    assert.equal(slots[2], end);
+  }
+});
+
 for (const last of [255, 256, 65536]) test(`instance ID ${last} survives camera and shadow swaps`, () => {
   const row = new InstancedMesh(new BoxGeometry(), undefined, last + 1);
   row.setMatrixAt(last - 1, new Matrix4().makeTranslation(10, 0, 0));
@@ -3276,6 +3285,28 @@ test('triangle ranges count only new indexed and unindexed pieces at each bounda
   pieces.push(box);
   ranges.finish();
   assert.deepEqual(ranges.sizes, [24, 12]);
+});
+
+test('uneven draws keep a high-offset unlisted tail when trimming and compacting', () => {
+  for (const end of [256, 65536]) {
+    const geometry = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+      0, 0, 0, 1, 0, 0, 20, 0, 0, 21, 0, 0,
+    ], 3));
+    const indices = new Uint16Array(end);
+    indices.set([0, 1, 0, 1, 2, 3], end - 6);
+    geometry.setIndex(new Uint16BufferAttribute(indices, 1));
+    geometry.setDrawRange(end - 6, 6);
+    const chunks = new CityChunks(new Group(), []);
+    const normal = new LineSegments(geometry), compact = new LineSegments(geometry);
+    chunks.addStatic('normal', normal, { cullRanges: true, rangeSize: [2] });
+    chunks.addStatic('compact', compact, { cameraOnly: true, cullRanges: 'compact', rangeSize: [2] });
+    chunks.update(at(20), new Box3(new Vector3(19, -1, -1), new Vector3(22, 1, 1)));
+    assert.deepEqual(normal.geometry.drawRange, { start: end - 2, count: 2 });
+    assert.deepEqual(compact.geometry.drawRange, { start: end - 6, count: 2 });
+    assert.deepEqual([...compact.geometry.index.array.slice(end - 6, end - 4)], [2, 3]);
+    chunks.update(at(0));
+    assert.deepEqual(compact.geometry.index.array, indices);
+  }
 });
 
 test('uneven line ranges respect indexed slices, unlisted tails and per-pass restores', () => {

@@ -1,10 +1,10 @@
 import { BufferAttribute } from 'three';
 
-// The largest source ID is count - 1. Range offsets and XORs of two
-// IDs fit in the same bit width. CPU tables need no restart value.
-export function slotArray(count) {
-  if (count <= 256) return new Uint8Array(count);
-  return count <= 65536 ? new Uint16Array(count) : new Uint32Array(count);
+// Source IDs and their XORs fit in the width of count - 1. Tables of
+// draw boundaries instead need to hold the exclusive end of the draw.
+export function slotArray(count, max = count - 1) {
+  if (max < 256) return new Uint8Array(count);
+  return max < 65536 ? new Uint16Array(count) : new Uint32Array(count);
 }
 
 // Three clears updateRanges after partial uploads. Keep one mutable span for
