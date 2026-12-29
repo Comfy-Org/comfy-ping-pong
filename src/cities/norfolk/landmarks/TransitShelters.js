@@ -127,7 +127,7 @@ function streetShelter(ctx) {
 // the lip while the upper edge holds the existing canopy outline.
 const cornerCut = r => 4.45 * r ** 2.5;
 
-function vaults({ axis, mass, glass, shell, spans, center, height }) {
+function vaults({ axis, shell, spans, center, height }) {
   const { point, band } = axis;
   for (let i = 1; i < spans.length; i++) {
     const start = spans[i - 1], b = spans[i], last = i === spans.length - 1;
@@ -175,39 +175,6 @@ function vaults({ axis, mass, glass, shell, spans, center, height }) {
         return [x, height(s, d) + .54 * h, z];
       }, 'vault');
     }
-    if (i <= 3) {
-      // Set the clerestory back behind the broad silver leading edge.
-      const a = start + (i === 1 ? 3.75 : 0);
-      skin(shell, 11, 2, (u, v, h) => {
-        const s = a + u * (b - a), d = center(s) + 1.64 - v * 3.28;
-        const [x, z] = point(s, d);
-        return [x, height(s, d) + 1.07 + .105 * h, z];
-      });
-      if (i === 1 || i === 3) {
-        const s = i === 1 ? a : b;
-        const c = center(s), y = height(s, c);
-        const ends = [point(s, c + 1.54), point(s, c - 1.54)];
-        const cap = face(mass, ...(i === 1 ? ends.reverse() : ends));
-        cap.band(0, cap.length, y + .5, y + 1.1, .03, t.silver, -.06);
-        for (let j = 0; j < 3; j++) {
-          glass.panel(cap.point(j + .07), cap.point(j + 1), y + .56, y + 1.04, t.lancet, .06, t.sky);
-        }
-      }
-      for (const side of [-1, 1]) {
-        const at = u => {
-          const s = a + u * (b - a);
-          return point(s, center(s) + side * 1.54);
-        };
-        const f = side > 0 ? face(mass, at(0), at(1)) : face(mass, at(1), at(0));
-        for (let j = 0; j < 10; j++) {
-          const x = f.length * j / 10, next = f.length * (j + 1) / 10;
-          const s = a + (b - a) * (side > 0 ? j : 9 - j) / 10;
-          const y = height(s + (b - a) / 20, center(s));
-          f.band(x, next, y + .42, y + 1.15, .03, t.silver, -.08);
-          glass.panel(f.point(x + .055), f.point(next - .055), y + .56, y + 1.06, t.lancet, .052, t.sky);
-        }
-      }
-    }
     if (i > 3 && !last) {
       const s = (start + b) / 2, d = center(s), y = height(s, d);
       band(s - .095, s + .095, y + .22, y + .48, d + 1.51, t.silver, d - 1.51);
@@ -233,6 +200,61 @@ function vaults({ axis, mass, glass, shell, spans, center, height }) {
   }
 }
 
+// The clerestory follows the waiting hall around the bow. Its level
+// cap sits above the vaults, which mask the lower edge of each pane.
+// Keep the framing behind the silver spandrels below the canopy.
+function clerestory(mass, glass, shell, ring) {
+  const base = 5.03, head = 7.08;
+  mass.block(ring, { base, top: head - .072, tone: t.recess, edges: false });
+  // Span corresponding corners of the two flanks, from the rounded
+  // nose to the clipped ends. Fold a low crown into the silver cover.
+  const half = (ring.length - 1) / 2;
+  for (let i = 0; i < half; i++) {
+    const a = ring[i], b = ring[i + 1], c = ring.at(-i - 1), d = ring.at(-i);
+    const bays = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.56));
+    skin(shell, bays, 6, (u, v, h) => {
+      const along = k => (a[k] + u * (b[k] - a[k])) * (1 - v) + (d[k] + u * (c[k] - d[k])) * v;
+      const crown = Math.min(1, (i + u) / 3) * (1 - Math.abs(2 * v - 1));
+      return [along(0), head - .086 + h * (.104 + .147 * crown), along(1)];
+    });
+  }
+  around(mass, ring, (f, i) => {
+    const { band, length, point } = f;
+    const n = Math.max(1, Math.round(length / 1.56));
+    for (let j = 0; j < n; j++) {
+      const l = j * length / n, r = (j + 1) * length / n;
+      glass.panel(point(l + .029), point(r - .029), base, head - .14,
+        (i + j) % 3 ? t.lancet : t.windows[2], .034, t.windows[0]);
+      band(l - .027, l + .027, base, head - .11, .065, t.silver);
+    }
+    band(-.036, length + .036, head - .168, head - .105, .081, t.slate);
+    band(-.068, length + .068, head - .115, head + .042, .139, t.silver, -.12);
+  });
+}
+
+// Paired leaves set back between the silver jambs. The threshold and
+// sliding track stop at the returns, clear of the platform seating.
+function hallEntry(glass, { band, point }, left, pitch) {
+  const mid = left + pitch, right = mid + pitch;
+  band(left, right, .005, .029, .39, t.silver);
+  for (const d of [.163, .249, .335]) band(left, right, .029, .033, d, t.slate, d - .018);
+  band(left, right, 2.52, 2.79, .278, t.slate);
+  band(left, right, 2.62, 2.78, .29, t.silver, .26);
+  band(mid - .137, mid + .137, 2.55, 2.615, .316, t.tires, .26);
+  for (const side of [-1, 1]) {
+    const x = mid + side * pitch / 2;
+    const l = x - pitch / 2 + .014, r = x + pitch / 2 - .014;
+    const jamb = mid + side * (pitch - .069);
+    band(jamb - .054, jamb + .054, .03, 2.56, .197, t.silver);
+    band(l, r, .03, 2.53, .072, t.slate);
+    glass.panel(point(l + .078), point(r - .078), .178, 2.455, t.lancet, .089, t.sky);
+    for (const u of [l + .04, r - .04]) band(u - .027, u + .027, .147, 2.52, .109, t.silver, .06);
+    band(l, r, .042, .178, .12, t.silver);
+    band(l, r, 1.115, 1.19, .128, t.silver, .06);
+    band(l, r, 2.451, 2.516, .118, t.silver);
+  }
+}
+
 // Infill only the western waiting room. Its rounded end sits well inside
 // the boarding edge, leaving a continuous route around the glazed wall.
 function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, shadows }) {
@@ -243,6 +265,7 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
   const ring = wall.map(([s, d]) => axis.point(s, center(s) + d));
   const head = 3.74;
   block(ring, head, t.recess);
+  clerestory(mass, glass, shell, ring);
   around(mass, ring, (f, i) => {
     const { length, point, band } = f;
     const [a, l] = wall[i], [b, r] = wall[(i + 1) % wall.length];
@@ -277,18 +300,29 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
       mass.loft(ringAt(.079), ringAt(.104), y - .183, y - .162, t.slate, { soffit: true });
       mass.loft(ringAt(.066), ringAt(.066), y - .192, y - .18, t.lintel, { soffit: true });
     }
-    const doors = n > 8 ? [4, n - 6] : i === 5 ? [1] : [];
+    // Keep a full panel between each opening and the neighbouring
+    // column line. The pairs on opposite platforms share an axis.
+    const doors = n > 8 ? [3, n - 5] : i === 5 ? [1] : [];
+    for (const start of doors) hallEntry(glass, f, start * pitch, pitch);
     for (let j = 0; j < n; j++) {
       const left = j * pitch, right = left + pitch;
-      const leaf = doors.find(k => j === k || j === k + 1);
-      const entry = leaf !== undefined;
+      const entry = doors.includes(j) || doors.includes(j - 1);
+      const post = j % 4 === 0 && !doors.includes(j - 1);
       const tint = t.officeGlass[(j + i) % 4];
-      const pane = (lo, hi, base, top) => glass.panel(point(left + .04), point(right - .04), lo, hi, base, entry ? .044 : .12, top);
-      pane(.14, 1.13, t.lancet, tint);
-      pane(1.17, 2.56, tint, t.sky);
-      pane(2.65, head - .03, t.lancet, t.sky);
-      const post = j % 4 === 0;
-      band(left - .05, left + .05, 0, post ? ceiling(j / n) + .03 : head, .165, post ? t.lancet : t.slate);
+      const pane = (lo, hi, base, top) => glass.panel(point(left + .04), point(right - .04), lo, hi, base, .12, top);
+      // Reflected bands of sky and paving turn the corner with the
+      // curtain wall. Carry the transom across both leaves of a pair.
+      pane(entry ? 2.79 : 2.65, head - .03, t.lancet, t.sky);
+      if (!entry) {
+        pane(.14, 1.12, t.windows[2], tint);
+        pane(1.19, 2.56, t.patina, t.sky);
+        band(left, right, 0, .14, .16, t.slate);
+        band(left, right, .132, .161, .181, t.silver);
+        band(left, right, 1.12, 1.19, .183, t.silver);
+        band(left, right, 2.56, 2.65, .174, t.silver);
+      }
+      const sill = doors.includes(j - 1) ? 2.79 : 0;
+      band(left - .05, left + .05, sill, post ? ceiling(j / n) + .03 : head, .165, post ? t.lancet : t.slate);
       if (post) {
         const top = ceiling(j / n);
         band(left - .091, left + .091, top - .095, top + .05, .238, t.windows[2], -.04);
@@ -296,18 +330,7 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
         band(left - .025, left + .025, .16, head, .18, t.silver);
         band(left + .05, left + .115, .16, head, .145, t.studioPaint[0]);
       }
-      if (entry) {
-        const handle = j === leaf ? right - .14 : left + .14;
-        band(handle - .027, handle + .027, .86, 1.49, .19, t.silver, .13);
-        for (const y of [.86, 1.46]) band(handle - .03, handle + .03, y, y + .03, .18, t.silver);
-        band(left, right, 0, .14, .115, t.silver);
-        band(left, right, 2.56, 2.77, .29, t.lancet);
-      } else {
-        band(left, right, 0, .14, .16, t.slate);
-        band(left, right, 1.13, 1.17, .17, t.silver);
-      }
     }
-    band(0, length, 2.56, 2.65, .165, t.silver);
     band(0, length, head - .05, head, .2, t.slate);
   });
 }

@@ -57,6 +57,31 @@ function boardingKerbs(mass, kerbs, paths) {
   };
 }
 
+// A flush red band turns the west end between the two crossing
+// plates. Mitre both edges at the bend and leave the bollards inboard.
+function arrivalEdge(mass, kerbs, a, bend, b) {
+  const left = edgeFrame(a, bend), right = edgeFrame(bend, b);
+  kerbs.ribbon([a, bend, b], .62, false);
+  const [x, z] = left.point(left.length, -1), [u, v] = right.point(0, -1);
+  const dx = x + u - 2 * bend[0], dz = z + v - 2 * bend[1];
+  const scale = 2 / (dx * dx + dz * dz);
+  const corner = d => [bend[0] + d * dx * scale, bend[1] + d * dz * scale];
+  const run = (start, end, count) => {
+    const at = (i, d) => {
+      const [x, z] = start(d), [u, v] = end(d);
+      return [x + (u - x) * i / count, z + (v - z) * i / count];
+    };
+    for (let i = 0; i < count; i++) {
+      const strip = (l, r, cut) => [at(i + cut, l), at(i + 1 - cut, l),
+        at(i + 1 - cut, r), at(i + cut, r)];
+      mass.loft(strip(.01, .79, 0), strip(.018, .782, .009), 0, .021, FRONTAGE.precast, { cap: true });
+      mass.loft(strip(.139, .708, .012), strip(.147, .7, .021), .021, .031, FRONTAGE.paint[3], { cap: true });
+    }
+  };
+  run(d => left.point(1.95, -d), corner, 5);
+  run(corner, d => right.point(right.length - .09, -d), 8);
+}
+
 // Align the large joints with the loop. Slip this single concrete batch
 // between the asphalt and its markings, below all platform and ramp tops.
 function busPaving(loop, south) {
@@ -104,7 +129,9 @@ export function transitAprons({ brick, walks, grass, trees, white, bars },
     const k = 1.54 / Math.hypot(u, v);
     return [x + u * k, z + v * k];
   });
-  platform(island);
+  walks.shape(island);
+  edge([...island.slice(32), ...island.slice(0, 31)]);
+  arrivalEdge(mass, kerbs, island[30], island[31], island[32]);
   const south = roads.find(r => r.id === 624554691).pts;
   platform([[311, 146], [361, 129], [394.4, 117.7],
     [393.6, 121.8], [391.6, 124.9], [387, 127.4], [325, 149.7], [317, 149.12], [313, 148.51]]);
