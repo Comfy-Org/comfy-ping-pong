@@ -84,7 +84,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
     }
   }
   clockCorner(roads, avenues, kerbs, asphalt, mass);
-  studioStreet(avenues, kerbs, asphalt, mass);
+  studioStreet(avenues, kerbs, asphalt, mass, shadows);
   hotelApproach(avenues, kerbs, asphalt, mass, shadows);
   const garageBank = yorkBend(roads, { brick, grass, kerbs, asphalt, mass, borders: avenues.borders });
   garageAprons(avenues, kerbs, asphalt, mass, garageBank);
@@ -164,7 +164,7 @@ function clockCorner(roads, { brick, borders, white }, kerbs, asphalt, mass) {
 export const studioApproach = 1378300056;
 export const studioFront = 47972937;
 
-function studioStreet({ brick, walks, grass, white, yellow }, kerbs, asphalt, mass) {
+function studioStreet({ brick, walks, grass, white, yellow, landings }, kerbs, asphalt, mass, shadows) {
   const { ring } = building(407403094);
   const { point: p } = edgeFrame(ring[5], ring[6]);
   const section = t => {
@@ -195,8 +195,9 @@ function studioStreet({ brick, walks, grass, white, yellow }, kerbs, asphalt, ma
   // narrow granite edge appears as the taper clears the paving.
   walks.shape([p(-3.1, -2.3), p(11.8, -2.3), p(11.8, 1.7), p(-3.1, 1.7)]);
   brick.shape([p(-5.8, -0.69), p(76, -1.66), p(76, 3.08), p(-4.18, 2.41)]);
-  const gutter = t => p(t, section(t).east + 0.16 + 0.004 * (t - 13));
-  roundedCurb([gutter(13), gutter(16), gutter(72)], kerbs, mass);
+  const lip = t => section(t).east + 0.004 * (t - 13);
+  roundedCurb([13, 16, 72].map(t => p(t, lip(t) + 0.16)), kerbs, mass);
+  studioPaving(p, lip, landings, shadows);
   walks.shape([p(3.1, 16.36), p(19.52, 16.36), p(19.52, 20.33), p(3.1, 20.33)]);
   brick.shape([p(-31, 15.24), p(11, 14.6), p(42, 13.6), p(42, 19.84), p(-31, 19.12)]);
   for (const [a, b] of [[0.24, 16.64], [25.88, 31.83], [41.08, 58.84]]) {
@@ -234,6 +235,37 @@ function studioStreet({ brick, walks, grass, white, yellow }, kerbs, asphalt, ma
   }
   grass.shape([p(-24.36, -4.08), p(-12, -4.08), p(-12, -28.61), p(-25.41, -28.61)]);
   walks.ribbon([p(-27.4, -3.03), p(-3.13, -3.03)], 1.74, false);
+}
+
+// Fit the two files of flags to the changing width of the Boush walk.
+// Break the transverse headers at the door jambs and the curb bends.
+function studioPaving(p, lip, landings, shadows) {
+  const back = -0.26;
+  const cuts = [-3.1, 0, 8.18, 13, 16, 23, 30, 36.95, 43.5, 52.4, 59, 65.54, 72];
+  for (let i = 1; i < cuts.length; i++) {
+    const a = cuts[i - 1], b = cuts[i], length = b - a;
+    const start = lip(a), end = lip(b), width = (start + end) / 2 - back;
+    // Follow the straight granite units between stations.
+    landings.push({ length, width, at(t, d) {
+      const edge = start + (end - start) * t / length;
+      return p(a + t, back + (edge - back) * (0.5 + d / width));
+    } });
+
+    // Shade the trailing joint of each header. A wider falloff sits
+    // against the raised stone only, leaving the drive end flush.
+    const joint = r => [p(b - r, end), p(b + r, end), p(b + r, back), p(b - r, back)];
+    shadows.patch(0, STREET, 0, 0, [[joint(0.004), 0.26], [joint(0.038), 0]], 0.001);
+    if (a >= 13) {
+      const strip = r => [p(a, start + r), p(b, end + r), p(b, end - r), p(a, start - r)];
+      shadows.patch(0, STREET, 0, 0, [[strip(0.012), 0.38], [strip(0.066), 0.17], [strip(0.19), 0]], 0.001);
+    }
+  }
+
+  // Return the paving into both recesses without crossing the through flags.
+  for (const [a, b, sill] of [[0, 8.18, -2.13], [65.54, 68.09, -1.35]]) {
+    const width = back - sill;
+    landings.push({ length: b - a, width, files: 1, at: (t, d) => p(a + t, sill + width / 2 + d) });
+  }
 }
 
 // Follow the open bay under 403 Boush. Two short ways stop at opposite
