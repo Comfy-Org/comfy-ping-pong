@@ -35,7 +35,7 @@ function podium(glass, f, width, windows) {
 
 // A cross-street or elevated view sees the back of the far rail.
 // Give the pickets two faces without doubling the solid posts and bars.
-function openRail(mass, a, b, base, top, bays, tone) {
+export function openRail(mass, a, b, base, top, bays, tone) {
   const { band, point, length } = face(mass, a, b);
   const panel = (l, r, low, high, colour, d) => {
     const strip = [point(l, d), point(r, d)];

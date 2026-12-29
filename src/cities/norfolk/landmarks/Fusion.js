@@ -1,7 +1,8 @@
 import { FRONTAGE as t } from '../materials.js';
+import { openRail } from './FusionDuke.js';
 import { colourFrames, graceStack, stairGlass } from './FusionGrace.js';
 import { guard, terrace } from './FusionTerraces.js';
-import { lights } from './StreetFront.js';
+import { brickFace, lights } from './StreetFront.js';
 import { doors, roundel } from './NorthTrim.js';
 
 // Four residential storeys over a taller podium in the Virginia
@@ -14,10 +15,10 @@ export function fusionLevels(top) {
 // Virginia Housing annual report, p. 43, and the NEON district's
 // exterior views. Keep the dark podium continuous under the pale
 // balcony frames. No setback or projection at the foot of a door.
-function balconyStack(glass, f, a, b, y, head, seed) {
-  const { band, panel } = f;
+function balconyStack(glass, f, a, b, y, head, seed, railMass) {
+  const { band, panel, point } = f;
   const x = (a + b) / 2, l = a + 0.17, r = b - 0.17;
-  panel(a, b, y, head, t.precast, 0.054);
+  panel(a, b, y, head, railMass ? t.slate : t.precast, 0.054);
   const offset = seed % 2 ? 0.12 : -0.12;
   const left = a + 0.79 + offset, right = b - 0.79 + offset;
   lights(glass, f, left, right, y + 0.13, head - 0.54, 3, t.tires, seed);
@@ -32,6 +33,12 @@ function balconyStack(glass, f, a, b, y, head, seed) {
   band(l, r, y - 0.065, y + 0.16, 1.35, t.tires, 1.29);
   band(x - 0.099, x + 0.099, y - 0.084, y - 0.049, 0.78, t.shop, 0.58);
   guard(f, l, r, y + 0.14, y + 1.23, 1.25, 3, t.tires);
+  if (railMass) {
+    for (const u of [l, r]) {
+      openRail(railMass, point(u, 0.07), point(u, 1.25), y + 0.14, y + 1.23, 1, t.tires);
+      band(u - 0.035, u + 0.035, y - 0.065, y + 0.16, 1.31, t.tires, 0.05);
+    }
+  }
 }
 
 // Mitre both canopies around the actual corner. The planes meet
@@ -41,9 +48,9 @@ export function fusionCorner(mass, olney, side, top) {
   const a = olney.point(w, 1), b = side.point(0, 1);
   const bisector = a.map((v, i) => v + b[i] - 2 * origin[i]);
   const scale = 2 / (bisector[0] ** 2 + bisector[1] ** 2);
-  const ledge = (base, high, depth, tone, bays) => {
+  const ledge = (base, high, depth, tone, bays, olneyBays = bays) => {
     const tip = origin.map((v, i) => v + depth * scale * bisector[i]);
-    const l = w - bays * w / 20, r = side.length * bays / 9;
+    const l = w - olneyBays * w / 20, r = side.length * bays / 9;
     const ring = [olney.point(l, depth), tip, side.point(r, depth), side.point(r), origin, olney.point(l)];
     mass.block(ring, { base, top: high, tone, edges: false, soffit: true });
   };
@@ -52,8 +59,38 @@ export function fusionCorner(mass, olney, side, top) {
   ledge(podium - 0.16, podium - 0.08, 1.24, t.silver, 1);
   ledge(brow - 0.41, brow + 0.07, 1.74, t.slate, 1.34);
   ledge(brow + 0.07, brow + 0.19, 1.79, t.silver, 1.34);
-  ledge(top - 0.26, top + 0.17, 0.74, t.lintel, 2);
-  ledge(top + 0.17, top + 0.26, 0.78, t.slate, 2);
+  ledge(top - 0.26, top + 0.17, 0.74, t.lintel, 2, 1);
+  ledge(top + 0.17, top + 0.26, 0.78, t.slate, 2, 1);
+}
+
+// In the Olney exterior view the tall white surround steps above the
+// corner glazing. Its narrow paired lights sit behind the panel joints.
+// The dark brick jamb ends under the projecting canopy.
+function olneyPier(glass, bricks, f, a, b, levels) {
+  const { band, panel, point } = f;
+  const [, podium, brow] = levels, top = levels.at(-1);
+  const l = a + 1.18, r = l + 1.6, high = top + 1.28;
+  band(a, b, 0, podium, 0.23, t.cornice);
+  brickFace(bricks, point(a, 0.23), point(b, 0.23), podium, t.masonry[4], 0.14);
+  band(a, b, 0, 0.14, 0.27, t.roofs[1]);
+  band(a, b, podium - 0.12, podium, 0.31, t.stone);
+  band(r, b, podium, brow - 0.41, 0.28, t.tires);
+  brickFace(bricks, point(r, 0.28), point(b, 0.28), brow - 0.41, t.slate, podium, { scale: 0.82 });
+
+  for (const [u, v, base] of [[a, l, podium], [r, b, brow - 0.41]]) {
+    band(u, v, base, top, 0.63, t.lintel);
+    for (const y of levels.slice(2, -1)) panel(u, v, y, y + 0.028, t.cornice, 0.637);
+  }
+  band(a, b, top, high, 0.63, t.lintel, -0.41);
+  band(a - 0.036, b + 0.036, high, high + 0.083, 0.684, t.slate, -0.46);
+  for (const u of [l, r, b - 0.87]) panel(u, u + 0.024, u === l ? top : brow, high, t.cornice, 0.638);
+  for (let i = 1; i < levels.length - 1; i++) {
+    const low = levels[i], head = levels[i + 1] - 0.49;
+    lights(glass, f, l, r, low, head, 2, t.tires, i);
+    for (const y of [low + 0.42, head - 0.32]) panel(l, r, y, y + 0.057, t.tires, 0.108);
+    band(l, r, head, levels[i + 1], 0.172, t.tires);
+    for (const y of [head + 0.14, head + 0.31]) panel(l, r, y, y + 0.018, t.slate, 0.18);
+  }
 }
 
 // The white frame at the intersection turns over a taller glass bay.
@@ -77,7 +114,7 @@ function corner(glass, f, a, b, levels, seed, pier) {
   // A narrow vertical window separates the white corner blade from
   // the first balcony. The inner blade turns dark under the brow.
   if (pier) {
-    for (const [u, v, inner] of [[a, l, pier > 0], [r, b, pier < 0]]) {
+    for (const [u, v, inner] of [[a, l, true], [r, b, false]]) {
       const base = levels[inner ? 2 : 1];
       band(u, v, 0.06, base, 0.22, t.slate);
       band(u, v, base, top - 0.26, 0.54, t.lintel);
@@ -133,7 +170,7 @@ export function fusionFront(mass, glass, bricks, f, edge, top) {
   band(0, w, 0, podium, 0.043, t.tires);
   band(0, w, podium, top, 0.042, t.lintel);
   const start = edge === 6 ? 2 * pitch : edge === 7 ? 2.2 : 0;
-  const end = edge === 7 ? w : w - 2 * pitch;
+  const end = edge === 7 ? w : w - (edge === 5 ? 3 : 2) * pitch;
   band(start, end, top - 0.26, top + 0.17, 0.72, t.lintel, -0.27);
   band(start, end, top + 0.17, top + 0.26, 0.76, t.slate, -0.31);
   if (edge !== 5) {
@@ -159,8 +196,12 @@ export function fusionFront(mass, glass, bricks, f, edge, top) {
       }
       continue;
     }
-    if ((edge === 5 && j >= n - 2) || (edge === 6 && j < 2)) {
-      corner(glass, f, a, b, levels, j, j === n - 2 ? -1 : j === 1 ? 1 : 0);
+    if (edge === 5 && j === n - 2) {
+      olneyPier(glass, bricks, f, a, b, levels);
+      continue;
+    }
+    if ((edge === 5 && j === n - 1) || (edge === 6 && j < 2)) {
+      corner(glass, f, a, b, levels, j, j === 1);
       continue;
     }
     if (edge === 7 && j === 5) {
@@ -169,12 +210,13 @@ export function fusionFront(mass, glass, bricks, f, edge, top) {
     }
     const entry = edge === 7 && j === n / 2;
     const porch = j % 5 === 2 || j % 5 === 3 || (edge === 6 && j === 5);
+    const open = edge === 5 && j === n - 3;
     const mural = edge === 5 && j < 13;
     // Paired walk-ups under the balcony stacks. The central entrance
     // and glazed corner both retain their original level approaches.
     const raised = (edge !== 5 && (j === 2 || j === 3)) || (edge === 7 && (j === 12 || j === 13));
     const l = a + 0.21, r = b - 0.21;
-    const sill = edge === 5 ? 0.54 : 1.03;
+    const sill = edge === 5 && !open ? 0.54 : 1.03;
     if (!raised) lights(glass, f, l, r, entry ? 0.06 : mural ? 2.12 : sill, podium - 0.52, 4, t.tires, j);
     band(a, a + 0.19, 0.02, podium, 0.19, t.slate);
     band(a, b, podium - 0.22, podium, 0.46, t.slate);
@@ -230,7 +272,21 @@ export function fusionFront(mass, glass, bricks, f, edge, top) {
         band(l, r, podium - 0.52, podium - 0.445, 0.189, t.slate);
       }
     }
-    if (porch) {
+    // The last Olney balconies project past a recessed charcoal
+    // parapet. Their exposed ends have rail returns in place of walls.
+    if (open) {
+      band(a, b, 0, 0.14, 0.27, t.roofs[1]);
+      band(a, b, 0.14, 0.92, 0.23, t.cornice);
+      brickFace(bricks, f.point(a, 0.23), f.point(b, 0.23), 0.92, t.masonry[4], 0.14);
+      band(a, b, 0.92, sill, 0.31, t.stone);
+      // Two small scuppers recessed in the brick base.
+      for (const u of [a + 0.52, b - 0.52]) {
+        band(u - 0.14, u + 0.14, 0.57, 0.74, 0.273, t.precast, 0.227);
+        panel(u - 0.099, u + 0.099, 0.6, 0.71, t.recess, 0.28);
+      }
+      band(a, b, top - 0.12, top + 0.34, 0.084, t.slate, -0.29);
+      band(a, b, top + 0.34, top + 0.413, 0.13, t.tires, -0.33);
+    } else if (porch) {
       band(a, a + 0.15, podium, top, 1.31, t.lintel);
       // The paired white frames step down on alternate stacks.
       const base = levels[j % 5 === 2 ? 1 : 4];
@@ -241,7 +297,7 @@ export function fusionFront(mass, glass, bricks, f, edge, top) {
     }
     for (let i = 1; i < levels.length - 1; i++) {
       const y = levels[i], head = levels[i + 1];
-      if (porch) balconyStack(glass, f, a, b, y, head, j + i);
+      if (porch) balconyStack(glass, f, a, b, y, head, j + i, open ? mass : null);
       else {
         panel(a, b, y, y + 0.023, t.cornice, 0.052);
         for (const s of [-1, 1]) {

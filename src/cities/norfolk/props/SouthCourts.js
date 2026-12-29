@@ -229,10 +229,20 @@ export function southCourts(plan, surfaces) {
   const olney = frame(1367399195, 5);
   // Continuous path outside the art panels. Clip the planting at the
   // ends of each run so the return walks remain usable at both corners.
-  pave([olney.point(0.4, 3.44), olney.point(olney.length - 1.4, 3.44)], 2.21);
+  const walk = 3.44, width = 2.21;
+  pave([olney.point(0.4, walk), olney.point(olney.length - 1.4, walk)], width);
   for (const [a, b] of [[1, 13.6], [15.1, 32.55], [34.41, 47], [48.3, 61.63]]) {
     grass.shape(olney.rect(a, b, 1.95, 0.56));
     hedge(olney.point(a + 0.49, 1.23), olney.point(b - 0.49, 1.23), 0.285);
+  }
+  // From the last art panel to the white pier, line up the concrete
+  // joints with the shop bays. Turn the stone end course towards the
+  // plinth and meet the inner edge of the through walk at grade.
+  const olneyBay = olney.length / 20, inside = walk - width / 2;
+  for (let j = 13; j < 19; j++) {
+    const centre = (j + 0.5) * olneyBay;
+    const at = (t, d) => olney.point(centre + d, inside - t);
+    surfaces.landings.push({ at, length: inside - 0.14, width: olneyBay, files: 3 });
   }
   const side = frame(1367399195, 6);
   for (const [a, b] of [[22, 30], [33, 38.42]]) planter(side, a, b, 1.44);
