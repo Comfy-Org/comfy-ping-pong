@@ -1038,7 +1038,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   foyer(group, facade, shade, x, z, w - 2 * setback, d - 2 * setback, bearings.plazaPitch, lights);
   stairScreens(group, hallLobbyPlan({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 }));
   group.add(hallRailings(facade, shadows, {
-    x0, x1, z0, z1, inset, floor: FLOOR, gallery: GALLERY, rail, span, west: wing,
+    x0, x1, z0, z1, inset, floor: FLOOR, gallery: GALLERY, rail, span, west: wing, bearings,
   }, {
     offset: wallOffset, first: treads[0].edge, last: treads.at(-1).edge, slope: RISE / TREAD,
   }));
