@@ -3,6 +3,7 @@ import { factoryLight } from './BoulevardTrim.js';
 import { curvedBands } from './BoulevardShops.js';
 import { doors } from './NorthTrim.js';
 import { brickFace, canopy, face, lights } from './StreetFront.js';
+import { topLight } from './Yarmouth.js';
 
 // The six green hoods face the lawn. Align the seams to the window
 // divisions, with a shallow valance and a stay inside each end.
@@ -77,9 +78,8 @@ export function shopLight({ band, panel }, x, span, sill, head, front) {
 
 // Three steel casements below a soldier course. Sill ends project
 // past the jambs, stopping short of the pale piers between bays.
-export function shopSash(glass, f, x, width, dy, seed) {
+function casements(glass, f, x, width, sill, head, seed) {
   const { band, panel } = f, l = x - width / 2, r = x + width / 2;
-  const sill = dy + 0.73, head = 2 * dy - 0.73;
   lights(glass, f, l, r, sill, head, 3, t.slate, seed);
   for (let j = 0; j <= 3; j++) {
     const u = l + width * j / 3;
@@ -88,14 +88,74 @@ export function shopSash(glass, f, x, width, dy, seed) {
   const rail = sill + (head - sill) * 0.66;
   band(l, r, rail, rail + 0.084, 0.148, t.slate);
   panel(l, r, sill + 0.68, sill + 0.719, t.slate, 0.098);
-  band(l - 0.11, r + 0.11, sill - 0.13, sill, 0.18, t.lintel);
-  band(l - 0.146, r + 0.146, head, head + 0.213, 0.126, t.masonry[2]);
+  return rail;
+}
+
+function soldierCourse({ band, panel }, x, width, head, depth = 0) {
+  const l = x - width / 2, r = x + width / 2;
+  band(l - 0.146, r + 0.146, head, head + 0.213, 0.126, t.masonry[2], -depth);
   const count = Math.round((width + 0.292) / 0.186);
   for (let i = 1; i < count; i++) {
     const u = l - 0.146 + i * (width + 0.292) / count;
     panel(u - 0.009, u + 0.009, head, head + 0.213, t.cornice, 0.138);
   }
   band(l - 0.18, r + 0.18, head + 0.213, head + 0.288, 0.187, t.precast);
+}
+
+export function shopSash(glass, f, x, width, dy, seed) {
+  const sill = dy + 0.73, head = 2 * dy - 0.73;
+  const l = x - width / 2, r = x + width / 2;
+  casements(glass, f, x, width, sill, head, seed);
+  f.band(l - 0.11, r + 0.11, sill - 0.13, sill, 0.18, t.lintel);
+  soldierCourse(f, x, width, head);
+}
+
+// Cut only the storey above the Bute displays. The narrower openings
+// share their axes with the storefronts and leave the awning stays
+// on the solid strip of brick below the sills.
+function buteUpper(mass, bricks, glass, ring, f, { base, top, tone, count, width }) {
+  const { point, length, rect, band } = f;
+  const pitch = length / count, depth = 0.46;
+  const sill = top / 2 + 0.73, foot = sill - 0.064, head = top - 0.73;
+  const back = face(mass, point(0, -depth), point(length, -depth));
+  const outline = [ring[0]];
+  const pier = (l, r) => brickFace(bricks, point(l), point(r), head, tone, foot,
+    { rise: foot, offset: length - r });
+  let start = 0;
+  for (let j = 0; j < count; j++) {
+    const x = (j + 0.5) * pitch, l = x - width / 2, r = x + width / 2;
+    const a = point(l), b = back.point(l), c = back.point(r), d = point(r);
+    outline.push(a, b, c, d);
+    pier(start, l);
+    start = r;
+    brickFace(bricks, a, b, head, tone, sill, { rise: sill, offset: length - l - depth });
+    brickFace(bricks, c, d, head, tone, sill, { rise: sill, offset: length - r });
+    const rail = casements(glass, back, x, width, sill, head, j);
+    back.band(l, r, head - 0.067, head, 0.147, t.slate);
+    if (j % 2 === 0) {
+      const half = width / 6 - 0.056;
+      back.panel(x - half, x + half, rail, head, t.recess, 0.085);
+      topLight(mass, back, x, half, rail, head);
+    }
+    soldierCourse(f, x, width, head, depth);
+
+    // Each stone falls from the steel frame to a projecting drip.
+    // Keep the two joints directly under the vertical mullions.
+    for (let k = 0; k < 3; k++) {
+      const left = l + k * width / 3 + (k === 0 ? -0.11 : 0.009);
+      const right = l + (k + 1) * width / 3 + (k === 2 ? 0.11 : -0.009);
+      const slab = out => rect(left, right, out, -depth);
+      band(left, right, sill - 0.16, foot, 0.18, t.lintel);
+      mass.loft(slab(0.18), slab(0.1 - depth), foot, sill, t.lintel, { cap: true });
+    }
+    back.band(l, r, sill, sill + 0.07, 0.143, t.slate);
+  }
+  pier(start, length);
+  mass.block(ring, { base, top: foot, tone, soffit: true, edges: false });
+  mass.block([...outline, ...ring.slice(1)], { base: foot, top: head, tone, edges: false });
+  mass.block(ring, { base: head, top, tone, roof: t.roofs[1], edges: false });
+  brickFace(bricks, ring[0], ring[1], foot, tone, base, { rise: base });
+  brickFace(bricks, ring[0], ring[1], top, tone, head, { rise: head });
 }
 
 // Splay the two sidelights into the recess and hang the hood from
@@ -145,7 +205,7 @@ function recessedEntry(mass, glass, f, opening, x, half, head) {
 
 // Both brick fronts keep the upper windows over the original display
 // bays. The Duke workshop has wider piers and a centre entrance.
-function shopFront(mass, bricks, glass, ring, top, tone, { count, pier, upper }) {
+function shopFront(mass, bricks, glass, ring, top, tone, { count, pier, bute = false }) {
   const f = face(mass, ring[0], ring[1]);
   const { band, point, length: w } = f;
   const pitch = w / count, half = pitch / 2 - pier, dy = top / 2;
@@ -156,14 +216,17 @@ function shopFront(mass, bricks, glass, ring, top, tone, { count, pier, upper })
   const lower = [ring[0], point(0.24), point(0.24, -inset), ...opening,
     point(w - 0.24, -inset), point(w - 0.24), ...ring.slice(1)];
   mass.block(lower, { top: head, tone, edges: false });
-  mass.block(ring, { base: head, top, tone, roof: t.roofs[1], soffit: true, edges: false });
-  brickFace(bricks, ring[0], ring[1], top, tone, head, { rise: head });
+  if (bute) buteUpper(mass, bricks, glass, ring, f, { base: head, top, tone, count, width: half * 1.58 });
+  else {
+    mass.block(ring, { base: head, top, tone, roof: t.roofs[1], soffit: true, edges: false });
+    brickFace(bricks, ring[0], ring[1], top, tone, head, { rise: head });
+  }
   recessedEntry(mass, glass, f, opening, x, half, head);
 
   const display = face(mass, point(0, -inset), point(w, -inset));
   for (let j = 0; j < count; j++) {
     const mid = pitch * (j + 0.5), l = mid - half, r = mid + half;
-    upper(f, mid, half * 1.58, dy, j);
+    if (!bute) factoryLight(mass, glass, f, mid, half * 1.58, dy + 0.73, dy - 1.46, j);
     if (j === door) continue;
     lights(glass, display, l, r, 0.42, head, 4, t.slate, j);
     shopLight(display, mid, 2 * half, 0.42, head, true);
@@ -191,8 +254,7 @@ function shopFront(mass, bricks, glass, ring, top, tone, { count, pier, upper })
 
 export function buteShops(mass, bricks, glass, ring, top, tone) {
   const { point, length: w } = shopFront(mass, bricks, glass, ring, top, tone, {
-    count: 6, pier: 0.355,
-    upper: (f, x, width, dy, j) => shopSash(glass, f, x, width, dy, j),
+    count: 6, pier: 0.355, bute: true,
   });
   // The back wall is slightly skewed. Cut the two long sides of
   // the coping between the front and rear corners in one piece.
@@ -232,7 +294,6 @@ export function dukeShops(mass, bricks, glass, outline, top, tone) {
   const ring = [street.point(0, -setback), street.point(street.length, -setback), ...outline.slice(2)];
   const f = shopFront(mass, bricks, glass, ring, top, tone, {
     count: 5, pier: pitch / 2 - half,
-    upper: (wall, x, width, dy, j) => factoryLight(mass, glass, wall, x, width, dy + 0.73, dy - 1.46, j),
   });
 
   // A short stone landing joins the recessed pair to the old wall line.
