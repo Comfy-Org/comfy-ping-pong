@@ -668,24 +668,25 @@ function gardenBend({ downtown, borders }, edge, corner, kerbs, mass) {
   });
   // Share the exact final radial cut with the straight pan and flags.
   stations[0] = corner.at(-1);
-  charlotteCurb(mass, [...corner, stations[1]], true);
-  gutter(mass, stations[0], stations[1]);
+  charlotteCurb(mass, corner, true);
   kerbs.ribbon(edge, 0.68, false);
   borders.push({ stations, width: 0.3 });
   const run = (a, b) => {
     charlotteCurb(mass, [a, b]);
     gutter(mass, a, b, true);
   };
-  for (let i = 1; i < stations.length - 1; i++) {
+  for (let i = 0; i < stations.length - 1; i++) {
     const start = stations[i], end = stations[i + 1];
-    if (![1, 3, 7].includes(i)) {
+    if (![0, 1, 3, 7].includes(i)) {
       run(start, end);
       continue;
     }
     // Break the kerb and pan at the inlet. Square the cuts to the
     // casting, leaving the original mitres at both ends of the curve.
     const { point, length } = edgeFrame(start(0), end(0));
-    const cut = length - 2.6;
+    // Catch the studio frontage just beyond the Bank radius. Keep a
+    // full granite stone between the grate and the crossing ramp.
+    const cut = i === 0 ? 1.55 : length - 2.6;
     const frame = face(mass, point(cut), point(cut + 2));
     const { point: at } = frame;
     run(start, d => at(0, -d));

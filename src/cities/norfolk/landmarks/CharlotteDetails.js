@@ -538,23 +538,46 @@ export function festivalCorner(mass, formwork, north, bank, doors, stair, turn, 
     stair.band(stair.length + 0.036, stair.length + 0.131, low, high, 0.157, silver, 0.133);
     turn.band(-0.13, -0.03, low, high, 0.155, silver, 0.12);
   }
+  // The two glass faces meet slightly off square. Project both wings
+  // to the same bisector so the metal folds meet at every depth.
+  const [x, z] = stair.point(stair.length);
+  const [a, b] = stair.point(stair.length, 1), [c, d] = turn.point(0, 1);
+  const dx = a + c - 2 * x, dz = b + d - 2 * z;
+  const scale = 2 / (dx * dx + dz * dz);
+  const mitre = depth => [x + dx * scale * depth, z + dz * scale * depth];
   for (const [f, bays] of [[stair, 3], [turn, 4]]) {
     plinth(f, 0, f.length, bays, 0.416);
     const left = f === stair ? 0 : -0.17;
     const right = f.length + (f === stair ? 0.17 : 0);
     f.band(left, right, 2.51, 2.567, 0.189, silver, 0.163);
     f.band(left, right, 0.513, 0.544, 0.184, silver, 0.11);
-    for (let i = 2; i <= 7; i++) {
+    const strip = (front, back) => f === stair
+      ? [f.point(-0.12, front), mitre(front), mitre(back), f.point(-0.12, back)]
+      : [mitre(front), f.point(f.length, front), f.point(f.length, back), mitre(back)];
+    const pitch = f.length / bays;
+    for (let i = 1; i <= 7; i++) {
       const y = 0.48 + i * step;
-      // Return the nosing across the projecting corner. Split the
-      // underside trays on the bracket axes, with a small drip at the lip.
-      const a = f === stair ? -0.12 : -0.71;
-      const b = f.length + (f === stair ? 0.71 : 0);
-      f.band(a, b, y - 0.04, y + 0.038, 0.71, silver, 0.67);
-      f.band(a, b, y - 0.117, y - 0.09, 0.65, bronze, 0.61);
-      const pitch = f.length / bays;
+      const course = (ring, base, top, tone) =>
+        mass.block(ring, { base: y + base, top: y + top, tone, edges: false, soffit: true });
+      // Only the narrow transom projects over the walk at the first landing.
+      course(strip(i === 1 ? 0.12 : 0.68, 0), -0.09, 0.065, slate);
+      if (i === 1) continue;
+      // Pitch the silver cover out from the glass and fold the nose
+      // under it. The recessed drip and soffit trays follow the same turn.
+      mass.loft(strip(0.71, 0.15), strip(0.18, 0.15), y + 0.065, y + 0.108,
+        silver, { cap: true });
+      course(strip(0.71, 0.68), -0.04, 0.065, silver);
+      course(strip(0.65, 0.61), -0.117, -0.09, bronze);
       for (let j = 0; j < bays; j++) {
-        f.band(j * pitch + 0.04, (j + 1) * pitch - 0.04, y - 0.106, y - 0.09, 0.58, FRONTAGE.roofs[1], 0.16);
+        const tray = f.rect(j * pitch + 0.04, (j + 1) * pitch - 0.04, 0.58, 0.16);
+        if (f === stair && j === bays - 1) {
+          tray[1] = mitre(0.58);
+          tray[2] = mitre(0.16);
+        } else if (f === turn && j === 0) {
+          tray[0] = mitre(0.58);
+          tray[3] = mitre(0.16);
+        }
+        course(tray, -0.106, -0.09, FRONTAGE.roofs[1]);
       }
       for (let j = 1; j < bays; j++) {
         const x = f.length * j / bays;

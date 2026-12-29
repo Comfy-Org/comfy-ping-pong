@@ -259,12 +259,6 @@ export function artsCentre(mass, { ring }, surfaces) {
   festivalCorner(mass, formwork, north, bank, doors, stair, turn, rails);
   screen(glass, stair, 0, stair.length, 0.48, 14.89, 3, 7);
   screen(glass, turn, 0, turn.length, 0.48, 14.89, 4, 7);
-  for (let i = 1; i <= 7; i++) {
-    const y = 0.48 + i * (14.89 - 0.48) / 7;
-    const overhang = i === 1 ? 0.12 : 0.68;
-    stair.band(-0.12, stair.length + overhang, y - 0.09, y + 0.065, overhang, slate);
-    turn.band(0, turn.length, y - 0.09, y + 0.065, overhang, slate);
-  }
   // Carry the glazed corner into a folded metal crown, with a continuous
   // soffit over both faces instead of a separate box on top of the stair.
   stair.band(0, stair.length, 13.43, 14.82, -0.02, slate, -6.31);
