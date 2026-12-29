@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { tinted } from '../props/MonticelloPlanters.js';
-import { FRONTAGE, leafTints } from '../materials.js';
+import { tinted, tuft } from '../props/MonticelloPlanters.js';
+import { FRONTAGE, flagColors, leafTints } from '../materials.js';
 import { building, PLAZA, strips } from '../plan.js';
 import { edgeFrame } from './Frontage.js';
 import { casting } from './parts.js';
@@ -107,10 +107,46 @@ export function exhibitionSupports({ walls, trim, stone, cap }, street) {
   }
 }
 
+// Split the long stones at the centre of each pair of fluted panels.
+// The two end blocks close the trough over the clipped outer corners.
+function troughRim(cast, cap, width, head) {
+  const half = width / 2;
+  const block = (x, d, w, depth, cut) => {
+    const section = (y, inset) => [head + y, w - 2 * inset, depth - 2 * inset, x, -d];
+    cast(cap, [section(0.056, 0), section(0.175, 0), section(0.195, 0.019)], cut);
+  };
+  for (const side of [-1, 1]) {
+    block(side * (half - 0.12), 0.24, 0.24, 0.9, 0.11);
+    const span = half - 0.264;
+    for (const d of [-0.13, 0.61]) block(side * (span / 2 + 0.008), d, span, 0.16, 0.012);
+  }
+}
+
+// Stagger the leaf clusters behind the coping and tuck the taller
+// blades into the gaps along the walk.
+function troughPlanting({ border, hedges }, at, turn, width, root, step) {
+  const count = Math.round(width / 0.67), pitch = (width - 0.58) / count;
+  for (let j = 0; j < count; j++) {
+    const t = (j + 0.5 - count / 2) * pitch;
+    const [x, z] = at(t, 0.31);
+    const seed = x * 1.61 + z * 0.93;
+    const h = 0.24 + 0.063 * step + 0.087 * Math.sin(seed);
+    const crown = new THREE.IcosahedronGeometry(1, 1).rotateY(seed).scale(pitch * 0.69, h, 0.30);
+    hedges.add(crown, x, root + h * 0.55, z, turn);
+    const [u, v] = at(t + 0.09 * Math.sin(seed), 0.16);
+    const lobe = new THREE.IcosahedronGeometry(1, 1).scale(pitch * 0.4, h * 0.71, 0.21);
+    hedges.add(lobe, u, root + h * 0.31, v, turn);
+    const [a, b] = at(t + (j ? -0.26 : 0), 0.08);
+    const bloom = j % 3 === 1 ? flagColors[Math.cos(seed) > 0 ? 4 : 3] : null;
+    tuft(border, a, root, b, 0.255 + 0.04 * Math.sin(3 * seed), seed, bloom);
+  }
+}
+
 // The back stays on the parapet line. On the street face the fluted
 // panels fan out over the brick margin, rising in pairs away from the
 // stairs. Keep the square end bays clear of all four stair cheeks.
-export function exhibitionWall({ walls, cap, trim, stone, border }, point, first, length, turn, street, shadows) {
+export function exhibitionWall(parts, point, first, length, turn, street, shadows) {
+  const { walls, cap, trim, stone } = parts;
   const count = Math.round(length / 4.9), pitch = length / count;
   const [cx, cz] = point(first + length / 2);
   trim.box(length, 0.14, 0.42, cx, street, cz, turn);
@@ -153,20 +189,17 @@ export function exhibitionWall({ walls, cap, trim, stone, border }, point, first
       const [u, v] = point(t, 0.38);
       trim.box(width - 0.18, 0.08, 0.44, u, head - 0.08, v, turn);
     }
-    cast(cap, [course(head, width, lip - 0.04), course(head + 0.045, width, lip),
-      course(head + 0.17, width, lip), course(head + 0.195, width - 0.05, lip - 0.025)], step ? 0.18 : 0.04);
     const [px, pz] = point(t, 0.25);
     shadows.pad(px, street, pz, width, 0.36, turn, 0.58, 0.52);
-    if (!step) continue;
-    trim.box(width - 0.37, 0.014, 0.53, px, head + 0.195, pz, turn);
-    const n = Math.round(width / 0.73), spacing = (width - 0.46) / n;
-    for (let j = 0; j < n; j++) {
-      const u = t + (j + 0.5 - n / 2) * spacing;
-      const [sx, sz] = point(u, 0.26);
-      const h = 0.24 + 0.063 * step + 0.09 * Math.sin(3.2 * u);
-      const crown = new THREE.IcosahedronGeometry(1, 1).scale(spacing * 0.81, h, 0.35);
-      border.add(tinted(crown, leafTints[(i + j) % 3]), sx, head + 0.18 + h * 0.44, sz, turn);
+    if (!step) {
+      cast(cap, [course(head, width, lip - 0.04), course(head + 0.045, width, lip),
+        course(head + 0.17, width, lip), course(head + 0.195, width - 0.05, lip - 0.025)], 0.04);
+      continue;
     }
+    cast(cap, [course(head, width, lip - 0.04), course(head + 0.056, width, lip)], 0.11);
+    troughRim(cast, cap, width, head);
+    trim.box(width - 0.45, 0.014, 0.6, px, head + 0.056, pz, turn);
+    troughPlanting(parts, (s, d) => point(t + s, d), turn, width, head + 0.07, step);
   }
 }
 

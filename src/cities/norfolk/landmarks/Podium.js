@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { within, strips } from '../plan.js';
 import { Flat } from '../geometry.js';
-import { concrete, coping, granite, ribbed, bronze, landingBrick, landingStone, stairStone, planterFinish, PAVER } from '../materials.js';
+import { concrete, coping, granite, ribbed, bronze, landingBrick, landingStone, stairStone, planterFinish, galleryShrubs, PAVER } from '../materials.js';
 import { cheekStones, parapet } from './PlazaStone.js';
 import { westGarden, grandStair, entranceStep, footCourse, stoneLanding, stairSlab, entranceRails, charlotteWall } from './PlazaSteps.js';
 import { cornerStair, garageStair, exhibition, exhibitionSupports, exhibitionWall, stairGarden } from './ExhibitionCanopy.js';
@@ -153,7 +153,7 @@ export function buildPodium(plaza, paths, hall, shadows) {
   const flights = [], colliders = [];
   const rails = new Parts(), walls = new Parts(), cap = new Parts(), stair = new Parts();
   const brick = new Parts(), trim = new Parts(), stone = new Parts();
-  const parts = { rails, walls, cap, stair, brick, trim, stone, flags: new Parts(), border: new Parts() };
+  const parts = { rails, walls, cap, stair, brick, trim, stone, flags: new Parts(), border: new Parts(), hedges: new Parts() };
   exhibitionSupports(parts, STREET);
   const terraceWalk = paths.find(p => p.id === 400696218);
   const charlotteWidths = new Map([[400696221, 20], [400696222, 15], [400696223, 15]]);
@@ -299,6 +299,7 @@ export function buildPodium(plaza, paths, hall, shadows) {
       charlotteWall(parts, point, first, last - first, turn, STREET, shadows);
     }
   }
+  if (!parts.hedges.empty) group.add(parts.hedges.mesh(galleryShrubs(), 'Exhibition garden hedges'));
   group.add(parts.border.mesh(planterFinish(), 'Charlotte planting borders'),
     parts.flags.mesh(landingStone(), 'Plaza stair terraces'),
     stone.mesh(concrete(), 'Plaza cast piers and fascia'),

@@ -280,36 +280,67 @@ export function grovePaving({ brick, slabs, seams }, shadows, x, z) {
   shadows.disc(x, 0, z, 1.63, 1.76, 0.43, 20);
 }
 
+const groveAxis = (-44 - 35) / 2;
+
 // Stitch the flat sides of neighbouring octagons together in clay.
 // Stop at missing wells so the diagonal edge and open aisles survive.
-export function groveCourses({ brick, seams }, wells) {
+export function groveCourses(paving, wells, arena, exhibition, shadows) {
+  const { brick, seams } = paving;
   const inset = apronRadius * Math.cos(Math.PI / 8);
+  const inlets = new Set();
   for (const [x, z] of wells) {
-    for (const [dx, dz, pitch] of [[1, 0, 8], [0, 1, 9]]) {
-      if (!wells.some(([u, v]) => u === x + pitch * dx && v === z + pitch * dz)) continue;
+    const link = (dx, dz, end) => {
       const at = (t, d) => [x + dx * t - dz * d, z + dz * t + dx * d];
-      brick.ribbon([at(inset, 0), at(pitch - inset, 0)], 0.46, false);
-      for (const d of [-0.23, 0.23]) {
-        seams.ribbon([at(inset, d), at(pitch - inset, d)], 0.018, false);
-      }
+      brick.ribbon([at(inset, 0), at(end, 0)], 0.46, false);
+      for (const d of [-0.23, 0.23]) seams.ribbon([at(inset, d), at(end, d)], 0.018, false);
+    };
+    // Terminate the clay at the inlet even where the opposite well
+    // is missing. Only the upper row skips its forward connection.
+    if (arena && Math.abs(z - groveAxis) === 4.5) {
+      inlets.add(x);
+      link(0, Math.sign(groveAxis - z), 4.5 - SURROUND);
     }
+    if (wells.some(([u, v]) => u === x + 8 && v === z)) link(1, 0, 8 - inset);
+    if (arena && z + 4.5 === groveAxis) continue;
+    if (wells.some(([u, v]) => u === x && v === z + 9)) link(0, 1, 9 - inset);
   }
+  if (arena) groveAisle(paving, arena, exhibition, shadows, [...inlets].sort((a, b) => a - b));
 }
 
-// Centre the cross-aisle between the two inner rows. Start at the
-// outer arc of the arena band and divide each tree bay into six flags.
-export function groveAisle({ brick, slabs, seams }, centre, radius) {
-  const z = (-44 - 35) / 2;
-  const start = centre.x + Math.sqrt(radius * radius - (z - centre.z) ** 2);
-  const end = 93.1;
-  const line = [[start, z], [end, z]];
-  brick.ribbon(line, 0.76, false);
-  slabs.ribbon(line, 0.32, false);
-  for (let i = 0; i < 28; i++) {
-    const x = 56 + i * 8 / 6;
-    const half = i % 6 ? 0.16 : 0.38;
-    seams.ribbon([[x, z - half], [x, z + half]], i % 6 ? 0.016 : 0.032, false);
+// Fit the channel between the arena arc and the oblique inner face
+// of the retaining wall. Cut the two end flags to their own bearings.
+function groveAisle(paving, { centre, reach }, exhibition, shadows, inlets) {
+  const { brick, slabs, seams } = paving;
+  const radius = reach + 2.42;
+  const z = groveAxis;
+  const arc = d => [centre.x + Math.sqrt(radius ** 2 - (z + d - centre.z) ** 2), z + d];
+  const [x0, z0] = exhibition.point(0, -0.21), [x1, z1] = exhibition.point(1, -0.21);
+  const wall = d => [x0 + (z + d - z0) * (x1 - x0) / (z1 - z0), z + d];
+  const cut = x => d => [x, z + d];
+  const run = (a, b, count) => {
+    const band = half => [a(-half), b(-half), b(half), a(half)];
+    brick.shape(band(0.38));
+    slabs.shape(band(0.16));
+    const start = a(0)[0], length = b(0)[0] - start;
+    for (let i = 1; i < count; i++) {
+      const at = cut(start + i * length / count);
+      seams.ribbon([at(-0.16), at(0.16)], 0.016, false);
+    }
+    seams.ribbon([a(0), b(0)], 0.034, false);
+    shadows.pad(start + length / 2, 0, z, length, 0.034, 0, 0.055, 0.35);
+  };
+  let previous = arc;
+  for (const x of inlets) {
+    run(previous, cut(x - SURROUND), previous === arc ? 1 : 6);
+    inletSurround(x, z, paving, shadows);
+    for (const side of [-1, 1]) {
+      const edge = cut(x + side * SURROUND);
+      seams.ribbon([edge(-0.26), edge(0.26)], 0.018, false);
+      seams.ribbon([[x + side * 0.146, z], edge(0)], 0.034, false);
+    }
+    previous = cut(x + SURROUND);
   }
+  run(previous, wall, 3);
 }
 
 // The two seat walls along Charlotte are staggered. Give each its own

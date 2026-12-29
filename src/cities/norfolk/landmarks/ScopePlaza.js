@@ -9,7 +9,7 @@ import { jetStream, jetSpray } from './PoolJets.js';
 import { COPING_DEPTH, treeWell } from './PlazaStone.js';
 import { tuft } from '../props/MonticelloPlanters.js';
 import { Parts } from './parts.js';
-import { Terrace, exhibitionApron, podiumLights, poolTerrace, seatApron, flagWalk, groveAisle, groveBand, grovePaving, groveCourses, terracePaving, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
+import { Terrace, exhibitionApron, podiumLights, poolTerrace, seatApron, flagWalk, groveBand, grovePaving, groveCourses, terracePaving, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Flat } from '../geometry.js';
 
@@ -235,12 +235,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   const paving = terracePaving(x, z, w, d, flagsZ, shadows, point);
   exhibitionApron(paving, shadows, exhibition);
   garageVerge(paving, point, terrace, dark, shadows);
-  if (arena) {
-    const { centre, reach } = arena;
-    // Two stone joints run out between the rows of trees to St Paul's.
-    groveAisle(paving, centre, reach + 2.42);
-    paving.slabs.ribbon([point(-13, 2.42), [76.35, -78.9]], 0.32, false);
-  }
+  if (arena) paving.slabs.ribbon([point(-13, 2.42), [76.35, -78.9]], 0.32, false);
   const courses = poolTerrace(x, z, w, d, terrace, dark, shadows);
   barrier(x, z, w - 0.3, d - 0.3, 'pool');
   const groundAt = (px, pz) => {
@@ -332,7 +327,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     }
   }
 
-  groveCourses(paving, wells);
+  groveCourses(paving, wells, arena, exhibition, shadows);
   if (arena) {
     const innerRow = wells.filter(([x, z]) => Math.hypot(x - arena.centre.x, z - arena.centre.z) < arena.reach + 5);
     for (let i = 0; i < 144; i++) {
