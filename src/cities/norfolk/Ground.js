@@ -719,11 +719,10 @@ export class Ground {
     }
     // Split shared materials at jumps between blocks. Cap dense runs so
     // the camera and sun can still trim long stretches of a single facade.
+    const surfaceRanges = (mesh, radius) => nearbyTriangleRanges(mesh.geometry.attributes.position.array, radius, 96);
     const addSurface = (id, mesh, radius = 96) => {
       mesh.position.y = STREET;
-      this.chunks.addStatic(id, mesh, {
-        cullRanges: true, rangeSize: nearbyTriangleRanges(mesh.geometry.attributes.position.array, radius, 96),
-      });
+      this.chunks.addStatic(id, mesh, { cullRanges: true, rangeSize: surfaceRanges(mesh, radius) });
     };
     if (!roofDecks.empty) {
       addSurface('roof-decks', roofDecks.mesh(surface.roofDeck(), 'St Pauls and MacArthur roof decks'));
@@ -752,13 +751,13 @@ export class Ground {
     const shops = granby.build(STREET);
     this._shopGlass = shops.glass;
     // A pair of triangles can cover a whole storefront or roof slope.
-    // Keep separate blocks out of the same box, retaining longer runs
-    // for Granby's cast panels, arches and lamps.
+    // Keep those faces separate. Group Granby's denser cast panels,
+    // arches and marquee lamps by proximity across storefronts.
     const panelRanges = { cullRanges: true, rangeSize: 2 };
     this.chunks.addStatic('granby-fronts', shops.group, {
       cullRanges: true,
       rangeSize: mesh => mesh === shops.glass || mesh.material === brickMaterial
-        ? panelRanges.rangeSize : 36,
+        ? panelRanges.rangeSize : surfaceRanges(mesh, 64),
     });
     this.chunks.addStatic('brambleton-fronts', brambleton.build(STREET), panelRanges);
     const wheels = parkInLots(mass, this._parkingBays, shadows, this.colliders);
