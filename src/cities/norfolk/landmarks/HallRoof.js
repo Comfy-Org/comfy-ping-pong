@@ -10,7 +10,7 @@ const LAP = 0.84;
 
 // Keep a metre-wide roll on all three roofs. A single UV square on
 // each box stretched the joints to three different scales. Run the
-// sheets down the barrel slope, across the surrounding flat terrace.
+// sheets along the barrel and across the surrounding flat terrace.
 function membrane(decks, g, x, y, z, cross, tone) {
   const { position, uv } = g.attributes;
   const light = [];
@@ -86,11 +86,10 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
   const section = [
     [head, 0.19, 0.39], [head - 0.14, 0.19, 0.65], [head - 0.23, 0.16, 1],
   ];
-  // The tall stage box has a separate upper course. Step its
-  // lower wall back under the cap and flare the foot to the deck.
-  if (!bow) section.push([head - 0.42, 0.16, 1], [head - 0.94, 0.05, 0.94],
-    [head - 1.02, -0.17, 0.34], [head - 1.16, -0.17, 0.48], [head - 1.22, -0.09, 0.86]);
-  const face = bow ? 0.16 : -0.09;
+  // The loft is a straight limestone box with a narrow shadow bed
+  // at the head. Keep the overhang small above the long flat faces.
+  const face = bow ? 0.16 : 0.08;
+  if (!bow) section.push([head - 0.32, 0.04, 0.51], [head - 0.39, face, 0.91]);
   const courses = bow ? 3 : 4;
   for (let i = 1; i < courses; i++) {
     const y = THREE.MathUtils.lerp(head, TERRACE + 1.44, i / courses);
@@ -119,7 +118,7 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
       } else {
         // Keep the shadow joint at the back of each return. The
         // two close stations either side keep the stone faces flat.
-        const depth = street ? 0.94 : 0.31;
+        const depth = street ? 0.46 : 0.12;
         stations.push([t - 0.29, 0, 1], [t - 0.14, 0, 0.93], [t - 0.11, 0, 0.87],
           [t - 0.08, depth, 0.29], [t + 0.08, depth, 0.29],
           [t + 0.11, 0, 0.87], [t + 0.14, 0, 0.93], [t + 0.29, 0, 1]);
@@ -128,18 +127,21 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
     stations.push([half, 0, 1]);
     const g = new THREE.PlaneGeometry(1, 1, stations.length - 1, section.length - 1);
     const colors = [], { position: p, uv } = g.attributes;
-    for (const [row, [level, out, light]] of section.entries()) {
+    for (const [level, out, light] of section) {
       // The joints die into the continuous coping and splayed foot.
       const relief = bow ? 1 : THREE.MathUtils.smoothstep(level, TERRACE + 0.74, TERRACE + 1.44)
-        * THREE.MathUtils.smoothstep(head - level, 0.94, 1.16);
+        * THREE.MathUtils.smoothstep(head - level, 0.32, 0.52);
+      // Spread the camber over the upper courses so the top stones
+      // stay close to the depth of those below.
+      const camber = THREE.MathUtils.smoothstep(level, TERRACE + 1.44, head - 0.23);
       let run = 0, prev;
       for (const [t, recess, tone] of stations) {
         const offset = Math.abs(t) === half ? t + Math.sign(t) * out : t;
-        const reveal = street && Math.abs(t) < half / 3 - 0.09 ? 0.78 * relief : 0;
+        const reveal = street && Math.abs(t) < half / 3 - 0.09 ? 0.36 * relief : 0;
         const inset = recess * relief + reveal;
         const u = side * (end ? a + out - inset : offset);
         const v = side * (end ? -offset : b + out - inset);
-        const y = level + (row < 3 ? crownAt(v) : 0);
+        const y = level + camber * crownAt(v);
         // Bed the long cuts horizontally, measuring along the face
         // even where the reveal normals turn through a right angle.
         const index = colors.length / 3;
@@ -153,7 +155,7 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
         const foot = THREE.MathUtils.smoothstep(y, TERRACE, TERRACE + 1.85);
         const k = light * (1 - relief * (1 - tone)) * wash * (0.64 + 0.36 * foot) * (1 - reveal * 0.39);
         // The warm cut stone continues above the cooler concrete cornice.
-        colors.push(k, k * 0.96, k * 0.88);
+        colors.push(k * 0.83, k * 0.73, k * 0.63);
       }
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -168,8 +170,16 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
   // Turn down the inner face to meet the membrane on both falls.
   rim(shade, 0.32, -0.19, top - 0.36, head, true);
   rim(shade, 0.61, -0.055, head, top - 0.074, true);
-  // Fold the green metal flashing back across the stone head.
-  rim(panels, 0.63, -0.045, top - 0.074, top, true, FRONTAGE.patina);
+  // A thin dark coping outlines both masses from the pool. Turn
+  // the edge down the two exposed corners of the bowed screen.
+  rim(panels, 0.63, -0.045, top - 0.074, top, true, FRONTAGE.slate);
+  if (bow) {
+    for (const side of [-1, 1]) {
+      const v = side * (b - 0.34);
+      piece(panels, -a - 0.25, -a, v - 0.095, v + 0.095,
+        TERRACE + 0.32, top - 0.074, false, true, FRONTAGE.slate);
+    }
+  }
   rim(shade, 0.25, -0.43, top - 0.37, top - 0.12, true);
 
   // Lay the rolls on the curved surface itself. A graduated edge band
@@ -193,7 +203,7 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
     p.setXYZ(i, span(u, v), top - 0.31 + crownAt(v) + fall - 0.09 * trough, v);
   }
   surface.computeVertexNormals();
-  membrane(decks, surface, x, 0, z, !bow, (u, v) => {
+  membrane(decks, surface, x, 0, z, !!bow, (u, v) => {
     const edge = Math.min(b - Math.abs(v), a - u, u - span(-a, v));
     const light = THREE.MathUtils.smoothstep(edge, 0, 2.8);
     // The broad field falls into parallel drainage strips at the
@@ -201,10 +211,10 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
     const gutter = 1 - THREE.MathUtils.smoothstep(Math.abs(b - Math.abs(v) - 1.82), 0.11, 0.57);
     // Broad differences in the finish of the two falls, with a
     // lighter crown and darker runs where they meet the collectors.
-    const field = bow ? 0.88 + 0.43 * Math.cos(v * Math.PI / d) ** 4 : 1.41;
-    // Follow the rolls of the membrane. The seams cross the barrel
-    // from gutter to gutter and turn a quarter turn on the fly roof.
-    const across = bow ? u : v;
+    const field = bow ? 1.14 + 0.37 * Math.cos(v * Math.PI / d) ** 4 : 1.54;
+    // The long seams run from the bowed front to the stage.
+    // Keep their centre lines parallel even as the end sweeps out.
+    const across = bow ? v : u;
     const roll = 0.056 * Math.sin(across * 1.4) + 0.049 * Math.cos(across * 0.76)
       + 0.034 * Math.sin(0.19 * u - 0.28 * v);
     // Carry the shade from the taller stage across the sloping roof.
@@ -268,12 +278,13 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
 
 export function hallRoof(structure, { x, z, w, d }, shadows) {
   const { group, shade, trim, caps, decks } = structure;
-  // Scale the two upper roofs from the corners of the outer cornice
-  // in the plaza aerial. The barrel spans about two thirds of the
-  // building. The narrower fly loft leaves a terrace on all three sides.
-  const joint = x + w * 0.23, width = w * 0.505, depth = d * 0.67;
-  const crown = ROOF + 4.2, rise = 0.78, bow = w * 0.056;
-  const sw = w * 0.202, sd = d * 0.46, face = joint - LAP;
+  // The aerial gives the two setbacks independently. From the pool
+  // the shoulders still clear the cornice, with only a slight rise
+  // across the broad front. Most of the curvature is in plan.
+  const front = x - w * 0.28, joint = x + w * 0.255;
+  const width = joint - front, depth = d * 0.695;
+  const crown = ROOF + 5.13, rise = 0.46, bow = w * 0.064;
+  const sw = w * 0.196, sd = d * 0.47, face = joint - LAP;
   const sx = face + sw / 2, top = STAGE_TOP - 0.18;
 
   // The pale lower deck falls to collectors behind the outer cornice.
