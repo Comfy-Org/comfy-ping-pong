@@ -167,10 +167,10 @@ export function towerPorch(glass, f, depth, top) {
   }
 }
 
-// Applied only to the east wing along Wood and Church. Use the actual
-// bay divisions from Kindred, including the angled glazed corner.
+// Applied only to the east wing along Wood and Church. The angled
+// bay between these two runs is built separately in WoodCorner.
 export function woodBay(grade, high, x, pitch, width, type) {
-  const entry = type === 'entry', corner = type === 'corner';
+  const entry = type === 'entry';
   if (type === 'porch') {
     // The dark railings return into light jambs. Cap the stack below
     // the parapet and close the gap behind each balcony slab.
@@ -200,32 +200,30 @@ export function woodBay(grade, high, x, pitch, width, type) {
       }
     }
   }
-  if (entry || corner) {
-    grade.band(x - pitch / 2, x + pitch / 2, 3.51, 3.61, entry ? 2.18 : 1.14, t.silver);
+  if (entry) {
+    grade.band(x - pitch / 2, x + pitch / 2, 3.51, 3.61, 2.18, t.silver);
     grade.panel(x - pitch / 2 + 0.21, x + pitch / 2 - 0.21, 2.54, 2.64, t.tires, 0.13);
-    if (entry) {
-      const span = pitch / 2;
-      grade.band(x - span, x + span, 3.17, 3.28, 2.09, t.bronze);
-      for (let i = -2; i <= 2; i++) {
-        const u = x + i * pitch / 6;
-        grade.band(u - 0.05, u + 0.05, 3.12, 3.17, 2, t.stone, 0.27);
-      }
-      doors(grade, x, (pitch - 0.46) / 4, t.silver, 2.54);
-      for (const s of [-1, 1]) {
-        const u = x + s * (pitch / 2 - 0.18);
-        grade.band(u - 0.135, u + 0.135, 0, 3.29, 0.213, t.precast);
-        grade.band(u - 0.12, u + 0.12, 3.22, 3.3, 2.04, t.tires);
-      }
+    const span = pitch / 2;
+    grade.band(x - span, x + span, 3.17, 3.28, 2.09, t.bronze);
+    for (let i = -2; i <= 2; i++) {
+      const u = x + i * pitch / 6;
+      grade.band(u - 0.05, u + 0.05, 3.12, 3.17, 2, t.stone, 0.27);
+    }
+    doors(grade, x, (pitch - 0.46) / 4, t.silver, 2.54);
+    for (const s of [-1, 1]) {
+      const u = x + s * (pitch / 2 - 0.18);
+      grade.band(u - 0.135, u + 0.135, 0, 3.29, 0.213, t.precast);
+      grade.band(u - 0.12, u + 0.12, 3.22, 3.3, 2.04, t.tires);
     }
   } else {
     grade.band(x - width / 2 - 0.11, x + width / 2 + 0.11, 0.85, 0.98, 0.164, t.cornice);
   }
   for (const y of [3.73, 7.06, 10.39]) {
-    const sill = y + (entry || corner ? 0.16 : 0.7);
+    const sill = y + (entry ? 0.16 : 0.7);
     const w = width / 2;
     high.band(x - w - 0.12, x + w + 0.12, sill - 0.106, sill, 0.176, t.silver);
     high.band(x - w - 0.08, x + w + 0.08, y + 2.68, y + 2.83, 0.122, t.tires);
-    if (corner || entry) {
+    if (entry) {
       // Recessed charcoal spandrels and a projecting silver fin at
       // each jamb tie the three levels of glass together.
       high.panel(x - w, x + w, y + 2.84, y + 3.18, t.tires, 0.064);

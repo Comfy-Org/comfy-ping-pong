@@ -21,6 +21,7 @@ import {
 } from './PostalHall.js';
 import { roofSheets } from './parts.js';
 import { around, balcony, brickFace, face, lights, sash, storefront, windowBay } from './StreetFront.js';
+import { woodCorner } from './WoodCorner.js';
 import { chapelFront, chapelRoof, chapelWindows } from './WoodChapel.js';
 import { eastRow, rowLayout, youngTerrace } from './YoungTerrace.js';
 
@@ -210,7 +211,7 @@ function woodCourt(shops, { glass, decks }, wedge) {
   const side = (ring, i, groups) => kindredElevation(shops, glass, ring[i],
     ring[(i + 1) % ring.length], false, groups, ring === outer ? woodBay : null);
   side(outer, 0, [[14, 'buff', 3], [20, 'entry'], [33, 'brick', 3], [40, 'panel', 2], [0, 'brick', 3]]);
-  side(outer, 1, [[0, 'corner', 3]]);
+  woodCorner(shops, glass, outer);
   side(outer, 2, [[0, 'brick', 4]]);
   // Origin Circle, Virginia Housing Kindred study p. 143. Recessed
   // rail stacks separate the projecting brick bays and pale returns.
