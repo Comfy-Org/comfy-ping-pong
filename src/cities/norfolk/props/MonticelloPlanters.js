@@ -169,6 +169,33 @@ function stationFlowers(pieces, x, y, z, seed, bloom) {
   pieces.add(coloredGeometry(points, colors), x, y, z);
 }
 
+// Low bows echo the round tree guards up the avenue. Seat each socket
+// on a single coping stone, leaving the grilles across both ends open.
+function stationEdging(pieces, shadows, x, y, z, skew, centres) {
+  const pitch = centres[1] - centres[0];
+  const point = (v, h) => new THREE.Vector3(skew * v, h, v);
+  const arch = new THREE.CubicBezierCurve3(
+    point(0, 0.088), point(pitch * 0.15, 0.39),
+    point(pitch * 0.85, 0.39), point(pitch, 0.088),
+  );
+  const bow = tinted(new THREE.TubeGeometry(arch, 10, 0.012, 6), FRONTAGE.windows[2]);
+  const socket = tinted(new THREE.CylinderGeometry(0.021, 0.029, 0.112, 8, 1, true), slate);
+  const cap = tinted(new THREE.CylinderGeometry(0.019, 0.024, 0.012, 8), lampBrass().color);
+  // Stretch the shade along the stone and fade it before the bevel.
+  const oval = (a, b) => Array.from({ length: 8 }, (_, i) => {
+    const v = b * Math.sin(i * TAU / 8);
+    return [a * Math.cos(i * TAU / 8) + skew * v, v];
+  });
+  const shade = [[oval(0.027, 0.03), 0.76], [oval(0.03, 0.051), 0.32], [oval(0.032, 0.09), 0]];
+  for (const [i, v] of centres.entries()) {
+    const px = x + skew * v, pz = z + v;
+    pieces.add(socket.clone(), px, y + 0.056, pz);
+    pieces.add(cap.clone(), px, y + 0.118, pz);
+    if (i < centres.length - 1) pieces.add(bow.clone(), px, y, pz);
+    shadows.patch(px, y, pz, 0, shade, 0.002);
+  }
+}
+
 // Shallow planting pockets along the station walk. The trees sit off
 // centre, leaving a wider strip for taller foliage on the kerb side.
 export function stationPlanters(sites, groundAt, shadows) {
@@ -201,11 +228,12 @@ export function stationPlanters(sites, groundAt, shadows) {
     };
     quad([-w, 0.002, -l], [-w, 0.002, l], [w, 0.002, l], [w, 0.002, -l], joint);
     const rim = 0.078, span = w - rim, run = l - 0.22;
+    const count = 6, pitch = 2 * l / count;
+    const centres = Array.from({ length: count }, (_, i) => (i + 0.5) * pitch - l);
     for (const side of [-1, 1]) {
-      const pitch = 2 * l / 6;
-      for (let i = 0; i < 6; i++) {
-        block(side * (w - rim / 2), (i - 2.5) * pitch, rim, pitch - 0.005, stone, 0.007);
-      }
+      const edge = side * (w - rim / 2);
+      for (const v of centres) block(edge, v, rim, pitch - 0.005, stone, 0.007);
+      stationEdging(pieces, shadows, centre + edge, base + 0.012, z, skew, centres);
       // Paired drain grilles terminate each bed between the long kerbs.
       for (const offset of [0.015, 0.205]) {
         block(0, side * (l - offset), 2 * span, 0.03, iron, 0.004);
