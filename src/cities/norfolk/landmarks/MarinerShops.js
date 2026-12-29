@@ -1,6 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
 import { edgeFrame } from './Frontage.js';
-import { brickFace } from './StreetFront.js';
+import { brickFace, face } from './StreetFront.js';
 
 // Share the bay centres with the paths to the alternating pairs of doors.
 export const shopCount = width => Math.max(1, Math.round(width / 5.9));
@@ -98,41 +98,59 @@ export function pairedSills(f, x, pitch, sill, wood) {
   }
 }
 
-// The Fenchurch pair sits within a four-light bronze screen. Use
-// the same divisions for the sidelights and the double transom.
+// Turn the fixed glass and raised patina panels from the lamp piers
+// back to the door jambs. Use each return's true width for the sill.
+function sidelight(mass, glass, a, b) {
+  const { length: w, band, panel, point } = face(mass, a, b);
+  panel(0, w, 0.49, 2.34, t.bronze, 0.034);
+  glass.panel(point(0.035), point(w - 0.035), 0.548, 2.31, t.windows[2], 0.056, t.sky);
+  band(0, w, 1.9, 1.961, 0.093, t.bronze, 0.03);
+  band(0, w, 0, 0.49, 0.089, t.bronze);
+  panel(0.074, w - 0.074, 0.112, 0.389, t.patina, 0.098);
+  band(0, w, 0.467, 0.548, 0.106, t.precast);
+}
+
+// The Fenchurch doors stay on the mapped wall. The four-light transom
+// spans both angled returns in a single plane under the suspended hood.
 export function marinerEntry(mass, glass, f, x, width) {
   const { band, panel, point, rect } = f;
   const pane = width / 4, l = x - width / 2, r = x + width / 2;
-  panel(l, r, 0.035, 3.69, t.bronze, 0.064);
+  const reveal = 0.46;
+  band(l, r, 2.34, 2.431, reveal + 0.09, t.bronze);
+  band(x - pane, x + pane, 2.321, 2.34, reveal, t.cornice, 0.118);
+  band(l, r, 2.431, 3.1, reveal, t.bronze);
+  band(l, r, 2.75, 2.815, reveal + 0.067, t.bronze, reveal);
   for (let i = 0; i < 4; i++) {
     const a = l + i * pane, b = a + pane, centre = (a + b) / 2;
-    const leaf = i === 1 || i === 2;
-    const left = point(a + 0.051), right = point(b - 0.051);
-    glass.panel(left, right, leaf ? 0.383 : 0.548, 2.34, t.windows[2], 0.118, t.sky);
-    glass.panel(left, right, 2.431, 3.052, t.lancet, 0.119, t.sky);
-    panel(centre - 0.021, centre + 0.021, 2.426, 3.076, t.bronze, 0.151);
-    if (leaf) {
-      band(a + 0.04, b - 0.04, 0.059, 0.383, 0.153, t.bronze);
-      panel(a + 0.087, b - 0.087, 0.103, 0.314, t.silver, 0.164);
-      band(a, b, 0.91, 0.993, 0.162, t.bronze);
-      const pull = i === 1 ? b - 0.18 : a + 0.18;
-      for (const y of [0.954, 1.51]) {
-        band(pull - 0.052, pull + 0.052, y - 0.044, y + 0.044, 0.211, t.bronze, 0.104);
-      }
-      band(pull - 0.03, pull + 0.03, 0.89, 1.574, 0.244, t.silver, 0.195);
-    } else {
-      band(a, b, 0.04, 0.49, 0.15, t.bronze);
-      panel(a + 0.106, b - 0.106, 0.136, 0.372, t.patina, 0.171);
-      band(a, b, 0.467, 0.548, 0.203, t.precast);
-      panel(a, b, 1.9, 1.961, t.bronze, 0.136);
+    glass.panel(point(a + 0.051), point(b - 0.051), 2.431, 3.052, t.lancet, reveal + 0.019, t.sky);
+    band(centre - 0.021, centre + 0.021, 2.431, 3.076, reveal + 0.049, t.bronze, reveal);
+    if (i) band(a - 0.045, a + 0.045, 2.431, 3.1, reveal + 0.081, t.bronze, reveal);
+  }
+  panel(x - pane, x + pane, 0.016, 2.34, t.bronze, 0.046);
+  band(x - 0.045, x + 0.045, 0.016, 2.34, 0.127, t.bronze);
+  for (const s of [-1, 1]) {
+    const jamb = x + s * pane, outer = x + s * (width / 2 - 0.071);
+    // Keep the deep part of the fold outside the apron. The narrow
+    // return picks up a different reflection from the fixed front light.
+    const corner = outer - s * 0.11;
+    const inner = point(jamb, 0.012), fold = point(corner, 0.012), end = point(outer, reveal);
+    sidelight(mass, glass, s < 0 ? end : inner, fold);
+    sidelight(mass, glass, fold, s < 0 ? inner : end);
+    band(corner - 0.042, corner + 0.042, 0, 2.34, 0.123, t.bronze);
+    band(outer - 0.048, outer + 0.048, 0, 3.1, reveal + 0.083, t.bronze);
+    band(jamb - 0.049, jamb + 0.049, 0, 2.34, 0.122, t.bronze);
+    const a = Math.min(x, jamb), b = Math.max(x, jamb);
+    glass.panel(point(a + 0.051), point(b - 0.051), 0.383, 2.28, t.windows[2], 0.068, t.sky);
+    band(a + 0.04, b - 0.04, 0.016, 0.383, 0.11, t.bronze);
+    panel(a + 0.087, b - 0.087, 0.089, 0.314, t.silver, 0.121);
+    band(a + 0.04, b - 0.04, 0.91, 0.993, 0.116, t.bronze);
+    const pull = x + s * 0.143;
+    for (const y of [0.954, 1.51]) {
+      band(pull - 0.052, pull + 0.052, y - 0.044, y + 0.044, 0.121, t.bronze, 0.058);
     }
+    band(pull - 0.03, pull + 0.03, 0.89, 1.574, 0.144, t.silver, 0.112);
   }
-  for (const u of [x - pane, x, x + pane]) {
-    band(u - 0.045, u + 0.045, 0.048, 3.1, 0.183, t.bronze);
-  }
-  band(l, r, 2.34, 2.431, 0.191, t.bronze);
-  band(l, r, 2.75, 2.815, 0.168, t.bronze);
-  band(x - pane - 0.055, x + pane + 0.055, 0, 0.059, 0.275, t.precast);
+  band(x - pane, x + pane, 0, 0.016, 0.23, t.silver);
 
   // Fold the hood around the two lamp piers. Keep the ties and
   // recessed soffit lights between the door swing and the cornice.
@@ -151,11 +169,14 @@ export function marinerEntry(mass, glass, f, x, width) {
     band(light - 0.237, light + 0.237, 3.049, 3.1, 1.24, t.bronze, 0.794);
     band(light - 0.174, light + 0.174, 3.021, 3.049, 1.182, t.shop, 0.852);
     const pier = x + s * (width / 2 + 0.072);
-    band(pier - 0.137, pier + 0.137, 0.11, 3.09, 0.241, t.precast);
-    band(pier - 0.164, pier + 0.164, 0.03, 0.5, 0.273, t.cornice);
-    band(pier - 0.162, pier + 0.162, 2.93, 3.1, 0.308, t.cornice);
-    band(pier - 0.091, pier + 0.091, 1.53, 2.39, 0.309, t.bronze, 0.226);
-    panel(pier - 0.064, pier + 0.064, 1.62, 2.3, t.shop, 0.321, t.lintel);
+    band(pier - 0.137, pier + 0.137, 0.11, 3.09, reveal + 0.06, t.precast);
+    band(pier - 0.164, pier + 0.164, 0, 0.5, reveal + 0.092, t.cornice);
+    band(pier - 0.162, pier + 0.162, 2.93, 3.1, reveal + 0.113, t.cornice);
+    band(pier - 0.091, pier + 0.091, 1.53, 2.39, reveal + 0.134, t.bronze, reveal);
+    panel(pier - 0.064, pier + 0.064, 1.62, 2.3, t.shop, reveal + 0.146, t.lintel);
+    for (const y of [1.58, 2.3]) {
+      band(pier - 0.108, pier + 0.108, y, y + 0.04, reveal + 0.174, t.bronze, reveal + 0.06);
+    }
   }
 }
 
