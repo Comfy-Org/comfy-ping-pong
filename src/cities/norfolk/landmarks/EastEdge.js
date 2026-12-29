@@ -268,13 +268,9 @@ function chapel({ mass, brick }, { decks, glass }, ring) {
   around(mass, ring, (f, i) => {
     outline.push(ring[i]);
     if (f.length < 0.5) return;
-    shellTrim(f, top, true);
+    shellTrim(f, top, true, i !== 5);
     if (i === 5) {
-      brickFace(brick, ring[i], ring[i + 1], top, tone);
-      chapelFront(mass, f);
-      const x = f.length / 2;
-      lights(glass, f, x - 2.15, x + 2.15, 0.1, 3.32, 4, bronze);
-      f.band(x - 2.55, x + 2.55, 3.32, 3.6, 1.54, precast);
+      outline.push(...chapelFront(mass, brick, glass, f, top, tone));
     } else {
       outline.push(...chapelWindows(mass, brick, glass, f, i === 3, top, tone));
     }
