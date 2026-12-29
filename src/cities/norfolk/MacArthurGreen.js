@@ -7,6 +7,7 @@ import { placeEntries } from './landmarks/MonticelloArts.js';
 import { courtBays, courtDepth } from './landmarks/MonticelloCampus.js';
 import { theatrePortal } from './landmarks/NorVa.js';
 import { edgeFrame } from './landmarks/Frontage.js';
+import { face } from './landmarks/StreetFront.js';
 import { greenSill, liftGate, plazaBays, terraceOpenings } from './landmarks/MacArthur.js';
 import { GreenPaving, HALF_WALK, HALF_FIELD, RIM, SECTORS } from './props/GreenPaving.js';
 import { seatOffsets } from './props/GreenBenches.js';
@@ -535,8 +536,73 @@ function terraceChannel(walks, stations) {
   }
 }
 
-function arcadeDrive(avenues, kerbs, roadway, mass, [x, z]) {
+// The cinema terrace looks across the tree walk. Key the two light boxes
+// to the louvred bays, carrying their glass around the clipped corners.
+// The deeper, bowed roof below them shelters all three entrance arches.
+function cinemaFrontage(mass, ring) {
+  const { point, band, length } = face(mass, ring[25], ring[26]);
+  const { recess, silver, patina, lintel, precast, bronze, awnings } = FRONTAGE;
+  const bay = length / 6, mid = length / 2;
+  const slab = (outline, base, top, tone) =>
+    mass.block(outline, { base, top, tone, edges: false, soffit: true });
+  const brow = overhang => {
+    const span = 1.74 * bay + overhang;
+    const arc = Array.from({ length: 17 }, (_, i) => {
+      const t = i / 8 - 1;
+      return point(mid + t * span, 4.26 + overhang - 1.16 * t * t);
+    });
+    return [point(mid - span, 2.26), ...arc, point(mid + span, 2.26)];
+  };
+  slab(brow(0), 5.46, 5.65, precast);
+  mass.loft(brow(0), brow(0.22), 5.65, 5.88, patina);
+  slab(brow(0.22), 5.88, 6.23, recess);
+  slab(brow(0.28), 6.23, 6.32, silver);
+  mass.loft(brow(0.22), brow(0), 6.32, 6.48, patina, { cap: true });
+
+  for (const side of [-1, 1]) {
+    const x = mid + side * (2 * bay - 5.46);
+    const hood = d => [
+      point(x - 3.29 - d, 2.2), point(x - 3.29 - d, 2.84 + d),
+      point(x - 2.69, 3.44 + d), point(x + 2.69, 3.44 + d),
+      point(x + 3.29 + d, 2.84 + d), point(x + 3.29 + d, 2.2),
+    ];
+    const casing = hood(0);
+    slab(hood(0.12), 6.62, 6.84, patina);
+    slab(casing, 6.84, 10.08, recess);
+    for (let i = 1; i <= 3; i++) {
+      const f = face(mass, casing[i], casing[i + 1]);
+      for (let j = 0; j < 4; j++) {
+        const y = 6.98 + 0.75 * j;
+        f.panel(0.055, f.length - 0.055, y, y + 0.69, lintel, 0.024, precast);
+      }
+    }
+    slab(hood(0.16), 10.08, 10.21, silver);
+    mass.loft(hood(0.16), casing, 10.21, 10.44, patina, { cap: true });
+
+    // Centre a pair of vented canvas shades in the open loggia bays.
+    // Keep the skirts clear of the pier heads and behind the balcony edge.
+    for (const t of [0.25, 0.75]) {
+      const u = mid + side * (5.72 + t * (2 * bay - 5.72));
+      const shade = r => Array.from({ length: 8 }, (_, i) => {
+        const a = (i + 0.5) * Math.PI / 4;
+        return point(u + r * Math.cos(a), 0.5 - r * Math.sin(a));
+      });
+      slab(shade(0.38), 11.26, 11.42, recess);
+      band(u - 0.05, u + 0.05, 11.42, 14.42, 0.55, bronze, 0.45);
+      slab(shade(1.82), 13.49, 13.65, awnings[0]);
+      mass.loft(shade(1.82), shade(0.36), 13.65, 14.28, awnings[0], { cap: true });
+      slab(shade(0.31), 14.28, 14.37, bronze);
+      mass.loft(shade(0.51), shade(0.08), 14.37, 14.61, awnings[0], { cap: true, soffit: true });
+    }
+  }
+}
+
+function arcadeDrive(avenues, kerbs, roadway, mass, [x, z], ring) {
   const { white } = avenues;
+  const door = edgeFrame(ring[21], ring[23]);
+  const width = door.length - 2 * 0.78, depth = 1.46, half = width / 2;
+  const at = (t, d) => door.point(door.length / 2 - d, t);
+  const [startX, startZ] = at(depth, -half + 0.3);
   // The drive leaves the tangent beside the last tree. Continue the
   // avenue gutter through a circular return, then drop it at the walk.
   // Use the same stations for the asphalt, stone and white shoulder.
@@ -545,9 +611,7 @@ function arcadeDrive(avenues, kerbs, roadway, mass, [x, z]) {
     const a = angle * i / 9;
     return [x + radius - (radius - d) * Math.cos(a), z + (radius - d) * Math.sin(a)];
   });
-  const [u, v] = turnIn.at(-1)(0);
-  const end = (416.86 - v) / Math.cos(angle);
-  turnIn.push(d => [u + end * Math.sin(angle) + d * Math.cos(angle), 416.86 - d * Math.sin(angle)]);
+  turnIn.push(d => [startX + d * Math.cos(angle), startZ - d * Math.sin(angle)]);
   const entry = turnIn.map(at => at(0));
   kerbs.ribbon(entry, 0.56, false);
   sidewalkCurb(mass, turnIn, 0.3, false, true);
@@ -557,17 +621,26 @@ function arcadeDrive(avenues, kerbs, roadway, mass, [x, z]) {
 
   // Ease the opposite curb back around the narrow brick nose. Lower
   // both lips into the concrete apron at the diagonal service doors.
-  const nose = [[-74.34, 428], [-74.52, 420.4]];
+  const [endX, endZ] = at(depth, half - 0.31);
+  const r = 0.7, cx = -74.52 + r;
+  // Set the circle back from the sill so its tangent meets the jamb.
+  const cz = endZ + r * Math.sin(angle) - (endX - cx - r * Math.cos(angle)) / Math.tan(angle);
+  const nose = [[-74.34, 428], [cx - r, cz]];
   const exit = [...nose];
   for (let i = 1; i <= 12; i++) {
     const a = (Math.PI - angle) * i / 12;
-    exit.push([-73.53 - 0.99 * Math.cos(a), 420.4 - 0.99 * Math.sin(a)]);
+    exit.push([cx - r * Math.cos(a), cz - r * Math.sin(a)]);
   }
-  exit.push([-71.91, 421.4]);
+  exit.push([endX, endZ]);
   kerbs.ribbon(exit, 0.56, false);
   banks(mass, avenues.borders, exit, 0, [-1]);
-  roadway.shape([[-76, z], ...entry, [-67.64, 417.86], [-72.09, 422.66],
-    ...exit.slice().reverse(), [-76, 428]]);
+  roadway.shape([[-76, z], ...entry, ...exit.slice().reverse(), [-76, 428]]);
+  // Meet the recessed shutter with a flush concrete apron. Return
+  // the arcade paving around the short wall to the lowered curb.
+  avenues.walks.shape([at(0, -half), at(0, half), at(depth, half), at(depth, -half)]);
+  avenues.landings.push({ at, length: depth, width, files: 5 });
+  avenues.walks.shape([[-70.87, 409.81], ring[24], ring[23], at(0, -half),
+    at(depth, -half), [-70.62, 415.8]]);
   white.ribbon(nose.map(([x, z]) => [x - 0.36, z]), 0.14, false);
 }
 
@@ -765,7 +838,9 @@ export function greenStreets(avenues, kerbs, roadway, mass, turf = avenues.grass
   // service bay. Round both lips of the drive away from the track bed.
   walks.shape([[-68.34, 371.6], [-65.92, 371.6], [-65.76, 414.98], [-67.24, 415.12],
     [-70.87, 409.81], [-69.38, 408.12], [-68.08, 407.52]]);
-  arcadeDrive(avenues, kerbs, roadway, mass, driveStart);
+  const { ring } = building(407402658);
+  cinemaFrontage(mass, ring);
+  arcadeDrive(avenues, kerbs, roadway, mass, driveStart, ring);
 
   const bend = (x, z, r, side) => Array.from({ length: 13 }, (_, i) => {
     const a = Math.PI * i / 24;
