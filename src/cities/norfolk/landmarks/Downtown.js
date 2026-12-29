@@ -123,7 +123,7 @@ export function addDowntown(mass, b, bricks, surfaces) {
   else if (b.id === 407402910) seldenArcade(mass, b, surfaces);
   else if (b.id === 408470346) mainGarage(mass, b, surfaces);
   else if (b.id === 407403299) addFreemason(mass, bricks, b, shingles);
-  else if (b.id === 407401982) myersHouse(mass, bricks, glass, b);
+  else if (b.id === 407401982) myersHouse(mass, bricks, glass, shingles, b);
   else if (b.id === 407402042) rescueMuseum(mass, bricks, glass, b);
   else if (b.id === 407401743) gronerHouse(mass, bricks, b);
   else if (b.id === 408624595) collegeHall(mass, bricks, b);

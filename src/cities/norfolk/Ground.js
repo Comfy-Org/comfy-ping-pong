@@ -13,7 +13,8 @@ import { paveApproach } from './Median.js';
 import { arenaGardens, arenaRoad, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
   pressAisle, hotelAvenue, scopeAvenue, westboundApproach, scopeDrives, stationDrive } from './BrambletonStreet.js';
 import { hotelVerge, monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
-import { bankStreet } from './BankStreet.js';
+import { boushGardens } from './props/BoushGardens.js';
+import { bankStreet, bankGarageDrive } from './BankStreet.js';
 import { collegeLaneId, eastWilsonId, granbyStreet, granbyDrive, granbyMainId, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
 import { kindredStreet, poseyLane } from './KindredStreet.js';
 import { poseyCourts } from './PoseyLane.js';
@@ -25,14 +26,16 @@ import { Shadows } from './Shadows.js';
 import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
 import { Parts } from './landmarks/parts.js';
-import { assemblyDrive, monticelloMedian, platformRise, warehouseDrive } from './MonticelloMedian.js';
+import { assemblyDrive, monticelloMedian, platformRise, stationAprons, warehouseDrive } from './MonticelloMedian.js';
 import { addMonticello } from './landmarks/Monticello.js';
+import { stationPlanting } from './landmarks/FireStation.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
 import { streetChunks, streetProps, avenueProps } from './streetChunks.js';
 import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
 import { bendFootprint } from './landmarks/FreemasonBend.js';
+import { myersCourt } from './landmarks/FreemasonCorner.js';
 import { fountainId, fountainPark } from './landmarks/FountainPark.js';
 import { addDowntown } from './landmarks/Downtown.js';
 import { marketDrives, marketStreet } from './MarketStreet.js';
@@ -414,6 +417,7 @@ export class Ground {
         arenaRoad(r, kerbs, roadway, mass);
         continue;
       }
+      if (r.id === bankGarageDrive) continue; // The crossing and garage apron are laid together on Bank.
       if (marketDrives.has(r.id) || r.id === harbourDrive || r.id === granbyDrive || r.id === granbyMainId ||
           r.id === studioApproach || r.id === yorkAisle || r.id === yorkLoadingLane ||
           bankLanes.has(r.id) || exchangeLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) ||
@@ -431,10 +435,10 @@ export class Ground {
     const crossings = saintPaulsCrossings(plan.paths, avenues, crossingBed, mass, shadows);
     this.colliders.push(...crossings.colliders);
     brambletonGround(plan, avenues, shadows);
-    charlottePaving(avenues, plan.roads, kerbs, roadway, mass, shadows);
+    const turf = new Flat(), shrubs = new Parts();
+    charlottePaving(avenues, plan.roads, kerbs, roadway, mass, shadows, shrubs);
     const tracks = plazaApproach(avenues, kerbs, roadway, mass);
     greenPaving(avenues);
-    const turf = new Flat(), shrubs = new Parts();
     const market = marketStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, drains: crossings.drains });
     this.chunks.addStatic('market-court', market.details.mesh, { cullRanges: true, rangeSize: market.details.rangeSizes });
     const paths = greenPaths(plan.paths, avenues, shadows);
@@ -465,18 +469,21 @@ export class Ground {
     boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway, turf);
     const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows, turf);
     const cornerPaving = new Massing();
+    myersCourt(cornerPaving, plan.buildings);
     rotundaApproach(plan, avenues, roadway, kerbs, mass, turf, { paving: cornerPaving, shadows });
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, colliders: this.colliders });
     kindredStreet(avenues, kerbs, roadway, mass);
     const west = westWalks(plan, avenues, mass, shrubs, shadows);
+    stationAprons(west.tables, mass);
     greenCrossing(avenues, west, mass);
     const edgePlates = northWalks(plan, avenues, mass, west);
     memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
     edgePlates.push(...cornerPlates, ...market.plates, ...transit.plates, ...west.plates);
     edgePlates.push(...southWalks(plan, avenues, mass, shrubs, shadows, west.clay, crossings.drains));
     edgePlates.push(...eastWalks(plan, avenues, mass, shrubs, shadows, crossings.drains));
-    youngWalks(plan, avenues, mass, turf);
+    youngWalks(plan, avenues, mass, turf, shrubs, shadows);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows, turf);
+    edgePlates.push(...boushGardens(avenues, mass, turf, shrubs, shadows));
     granbyStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, tables: west.tables });
     const granby = granbyWalk(plan.roads, avenues, shadows);
     this.colliders.push(...granby.colliders);
@@ -515,6 +522,7 @@ export class Ground {
     const mosaic = hotelTerrace(avenues.walks, terrace, shrubs, shadows, STREET);
     garagePlanting(shrubs);
     academyGarden(shrubs, shadows, STREET);
+    stationPlanting(shrubs, shadows);
     poseyCourts(plan, avenues, kerbs, roadway, mass, turf, shrubs, shadows, STREET);
     laySurface(turf, surface.greenTurf(), 'Scope verge', 8);
     const planting = shrubs.mesh(surface.galleryShrubs(), 'Scope podium planting');
@@ -568,6 +576,7 @@ export class Ground {
     this.chunks.addStatic('benches-saint-pauls', boulevardSeats.group, avenueProps);
     this.colliders.push(...boulevardSeats.colliders);
     for (const border of avenues.borders) slabs.curbBorder(border);
+    transit.paveIsland(slabs);
     for (const landing of avenues.landings) slabs.landing(landing);
     for (const plate of granby.plates) slabs.threshold(...plate);
     for (const plate of edgePlates) slabs.threshold(...plate);

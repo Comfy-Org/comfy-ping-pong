@@ -61,6 +61,14 @@ function gable(frame, canvas, x, dir) {
     const mid = v.lerp(w, 0.5);
     frame.add(g, mid.x, mid.y, mid.z);
   };
+  // The two white rake sleeves meet under a low, folded peak cap.
+  // Its collar straddles the end of the projecting ridge tube.
+  const [tip, peak] = edge(0, 1);
+  frame.box(0.31, 0.09, 0.35, tip, peak - 0.18, CENTRE);
+  frame.pier(tip, CENTRE, 0, [
+    [peak - 0.09, 0.44, 0.58], [peak + 0.062, 0.44, 0.58],
+    [peak + 0.195, 0.31, 0.37], [peak + 0.214, 0.26, 0.31],
+  ]);
   for (const side of [-1, 1]) {
     const along = t => side === dir ? 1 - t : t;
     canvas(32, 6, (t, v) => {

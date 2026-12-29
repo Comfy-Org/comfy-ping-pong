@@ -1,7 +1,7 @@
-import { charlotteApartments } from './CharlotteApartments.js';
+import { charlotteApartments, lanePodium } from './CharlotteApartments.js';
 import { FRONTAGE } from '../materials.js';
 import { roofSheets } from './parts.js';
-import { around, balcony, brickFace, face, lights, storefront, windowBay } from './StreetFront.js';
+import { around, balcony, brickFace, face, lights, windowBay } from './StreetFront.js';
 import { curtain } from './BoushGateway.js';
 
 const { masonry, slate, roofs, lintel, cornice, tires, bronze, precast, windows, patina } = FRONTAGE;
@@ -156,26 +156,9 @@ function elevation(mass, bricks, glass, f, side, top) {
 // The Charlotte return overlooks the lane behind the Granby shops.
 // Project two brick stacks around the recessed gallery, carrying the
 // podium line around the corner above the walk and garage doors.
-function laneFront(f, bricks, top) {
-  const { length: w, point, band, panel } = f;
-  const pitch = w / 10;
-  band(0, w, 0, 0.47, 0.12, precast);
-  band(0, w, 3.84, 4.11, 0.28, slate);
-  band(0, w, podium - 0.38, podium, 0.41, precast);
-  for (let j = 0; j < 10; j++) {
-    const x = pitch * (j + 0.5);
-    if (j < 3) storefront(f, x, pitch - 0.48, j === 1, null);
-    if (j === 3 || j === 8 || j === 9) windowBay(f, x, 2.74, 0.93, 2.07, j, 0, 3);
-    if (j >= 4 && j < 8) {
-      const l = x - pitch / 2 + 0.25, r = x + pitch / 2 - 0.25;
-      band(l, r, 0, 3.58, 0.13, bronze);
-      for (let y = 0.16; y < 3.41; y += 0.34) panel(l + 0.09, r - 0.09, y, y + 0.28, tires, 0.16, windows[2]);
-    }
-    panel(x - 1.74, x + 1.74, 4.66, 7.02, tires, 0.07, windows[2]);
-    band(x - 1.8, x + 1.8, 4.48, 4.67, 0.22, cornice);
-  }
-  band(0, 3 * pitch, 3.67, 3.91, 1.18, slate);
-  band(4 * pitch, 8 * pitch, 3.41, 3.75, 1.36, precast);
+function laneFront(mass, f, bricks, glass, top) {
+  const { point, band, panel } = f;
+  const pitch = lanePodium(mass, bricks, glass, f, podium);
 
   const rise = (top - podium) / 4;
   for (let a = 0; a < 10; a += 2) {
@@ -223,9 +206,8 @@ export function edgeApartments(mass, bricks, glass, decks, { ring, top }) {
   }
   around(mass, ring, (f, i) => {
     if (i === 6) {
-      f.band(0, f.length, 0, roof, -0.01, masonry[0], -1.75);
-      brickFace(bricks, ring[i], ring[i + 1], roof, masonry[0]);
-      laneFront(f, bricks, top);
+      f.band(0, f.length, podium, roof, -0.01, masonry[0], -1.75);
+      laneFront(mass, f, bricks, glass, top);
       return;
     }
     if (i === 4 || i === 5) {

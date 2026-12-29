@@ -129,10 +129,10 @@ export function treeRow(sites, groundAt, shadows, name, draw) {
   const reach = shade.reduce((r, [x, z, tx, tz]) => Math.max(r,
     Math.hypot(x, z) + 0.54 + 1.37, Math.hypot(tx, tz) + 0.31 + 0.86), 4.6);
   const m = new THREE.Matrix4(), scale = new THREE.Vector3();
-  sites.forEach(({ at: [x, z], size, id, clearance = 0 }, i) => {
+  sites.forEach(({ at: [x, z], size, id, clearance = 0, branchTurn }, i) => {
     const y = groundAt(x, z);
     const k = (Math.imul(id, 2654435761) >>> 0) / 4294967296;
-    const turn = k * 2 * Math.PI;
+    const turn = branchTurn ?? k * 2 * Math.PI;
     // Tuck the last crown and its shade inside the east map edge.
     const margin = Math.min(x - CORE.minX, CORE.maxX - x, z - CORE.minZ, CORE.maxZ - z);
     const width = Math.min(size, margin / reach);

@@ -1,5 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { roofSheets } from './parts.js';
+import { bar } from './NorthTrim.js';
 import { MEWS } from '../plan.js';
 import { face, around, lights, brickFace, sash, balcony } from './StreetFront.js';
 
@@ -250,6 +251,85 @@ function arch(mass, f, a, b, spring, crown, back) {
   f.band(a, b, crown, podium, 0.13, precast, back);
 }
 
+// Five stone treads climb into the recess. The open side of each
+// small stoop gets a rake rail, the wider entrance has a pair.
+// Measure every post from the nosing so none lands on the walk.
+function flight(mass, { band, rect }, l, r, rails) {
+  const rise = 0.18, run = 0.27, foot = -0.055;
+  for (let i = 0; i < 5; i++) {
+    const d = foot - i * run, y = (i + 1) * rise;
+    band(l, r, i * rise, y, d, FRONTAGE.roofs[1], -setback);
+    band(l, r, y - 0.035, y, d + 0.022, FRONTAGE.silver, d);
+  }
+  for (const x of rails) {
+    const post = (d, w) => rect(x - w, x + w, d + w, d - w);
+    const start = foot - 0.06, end = start - 4 * run;
+    for (const h of [0.3, 1.05]) {
+      const w = h > 1 ? 0.032 : 0.019;
+      mass.loft(post(start, w), post(end, w), h, h + 4 * rise, FRONTAGE.tires, { cap: true, soffit: true });
+    }
+    for (let i = 0; i <= 8; i++) {
+      const d = start - i * run / 2, y = rise * i / 2;
+      const endPost = i === 0 || i === 8, w = endPost ? 0.03 : 0.013;
+      band(x - w, x + w, y + (endPost ? 0.16 : 0.3), y + 1.06, d + w, FRONTAGE.tires, d - w);
+    }
+  }
+}
+
+// The entry beside the corner drum has a white barrel soffit and a
+// warm half-round light above a separate rectangular transom. Seat
+// both in the existing recess, leaving the Mews drive independent.
+function vestibule(mass, bricks, glass, f, gate) {
+  const left = gate + 0.68, right = gate + 3.62;
+  const { point } = f;
+  const spring = 3.78, radius = (right - left) / 2;
+  arch(mass, f, left, right, spring, spring + radius, -setback);
+  for (const x of [gate, right]) {
+    f.band(x, x + 0.68, 0, podium, 0.13, masonry[3], -setback);
+    brickFace(bricks, point(x, 0.13), point(x + 0.68, 0.13), podium, masonry[3], 0, { offset: x });
+    const a = x === gate ? point(left, 0.13) : point(right, -setback);
+    const b = x === gate ? point(left, -setback) : point(right, 0.13);
+    brickFace(bricks, a, b, spring, masonry[3], 0, { scale: 1 });
+    for (const y of [0.57, 1.59, 2.61, 3.63]) {
+      f.band(x - 0.022, x + 0.702, y, y + 0.06, 0.158, stone, -setback);
+      if (x === gate) f.band(x - 0.5, x - 0.022, y, y + 0.06, 0.072, stone, -setback);
+    }
+  }
+  flight(mass, f, left, right, [left + 0.09, right - 0.09]);
+  const entry = face(mass, point(left, -setback), point(right, -setback));
+  const { band, panel, length: w } = entry;
+  band(0, w, 0.9, spring, 0.046, lintel);
+  panel(0.08, w - 0.08, 3.08, 3.43, FRONTAGE.shop, 0.067, precast);
+  for (const sign of [-1, 1]) {
+    const door = radius + sign * 0.49, side = radius + sign * 1.21;
+    band(door - 0.48, door + 0.48, 0.91, 3.03, 0.104, lintel);
+    glass.panel(entry.point(door - 0.316), entry.point(door + 0.316), 1.19, 2.88, recess, 0.13, FRONTAGE.shop);
+    panel(side - 0.17, side + 0.17, 1.11, 3.43, bronze, 0.07, FRONTAGE.shop);
+    for (const y of [1.69, 3.01]) band(side - 0.18, side + 0.18, y, y + 0.065, 0.098, lintel);
+    const pull = radius + sign * 0.116;
+    for (const y of [1.74, 2.04]) band(pull - 0.02, pull + 0.02, y, y + 0.04, 0.2, bronze, 0.1);
+    band(pull - 0.021, pull + 0.021, 1.74, 2.08, 0.225, bronze, 0.19);
+  }
+  // Nest the two arched glazing bars and warm panes on a common
+  // centre. Horizontal cuts keep the trim continuous at the crown.
+  for (const [r, depth, tone] of [[radius, 0.07, lintel], [radius - 0.08, 0.084, FRONTAGE.wainwrightBrick],
+    [1.01, 0.1, lintel], [0.93, 0.113, FRONTAGE.wainwrightBrick]]) {
+    const cut = angle => {
+      const half = Math.max(0.002, r * Math.cos(angle));
+      return entry.rect(radius - half, radius + half, depth, 0.01);
+    };
+    for (let i = 0; i < 14; i++) {
+      const a = i * Math.PI / 28, b = (i + 1) * Math.PI / 28;
+      mass.loft(cut(a), cut(b), spring + r * Math.sin(a), spring + r * Math.sin(b), tone);
+    }
+  }
+  band(0, w, spring - 0.07, spring + 0.045, 0.156, lintel);
+  for (let i = 1; i < 4; i++) {
+    const a = i * Math.PI / 4, r = radius - 0.04;
+    bar(mass, entry, radius, spring, radius + r * Math.cos(a), spring + r * Math.sin(a), 0.074, 0.15, lintel);
+  }
+}
+
 // Paired stoops share the same stone pier. All risers and landings
 // stay behind the building line, inside the depth of the arcade.
 function stoops(mass, bricks, glass, f, a, b) {
@@ -278,11 +358,13 @@ function stoops(mass, bricks, glass, f, a, b) {
     window.band(0, v - u, 0.53, 0.67, 0.23, precast);
     panel(door - 0.61, door + 0.61, 0.88, 3.41, bronze, -setback + 0.05);
     panel(door - 0.42, door + 0.42, 1.34, 3.12, recess, -setback + 0.08, cornice);
-    for (let s = 0; s < 5; s++) {
-      band(door - 0.73, door + 0.73, 0, 0.18 * (s + 1), -0.02 - s * 0.27, cornice, -setback);
-    }
+    flight(mass, f, door - 0.73, door + 0.73, [door + (left ? 0.64 : -0.64)]);
     mass.loft(rect(l, r, 0.33, -1.71), rect(l, r, -0.45, -1.71), 3.45, 3.71, awnings[0], { cap: true, soffit: true });
     band(l, r, 3.33, 3.45, 0.33, awnings[0], 0.21);
+    // Return the running bond from each pier into the shaded bay.
+    for (const [x, d, back] of [[l, 0.04, left ? -setback : -0.51], [r, left ? -0.51 : -setback, 0.04]]) {
+      brickFace(bricks, point(x, d), point(x, back), 4.87, masonry[3], 0, { offset: x });
+    }
   }
 }
 
@@ -307,11 +389,8 @@ export function condominiums(mass, bricks, { ring }, glass, decks) {
     band(l, r, 0, podium, 0.13, precast, -setback);
   }
   arch(mass, f, a, b, 3.87, 5.27, -14);
-  arch(mass, f, gate + 0.68, length - 0.68, 3.13, 4.58, -setback);
+  vestibule(mass, bricks, glass, f, gate);
   for (const d of [-1.6, -5.2, -8.8, -12.4]) band(a + 2.9, b - 2.9, 5.04, 5.31, d, lintel, d - 0.21);
-  const entry = face(mass, point(gate, -setback), point(length, -setback));
-  lights(glass, entry, 0.74, 3.56, 0.12, 3.87, 4, lintel);
-  entry.panel(0.74, 3.56, 2.82, 2.98, lintel, 0.11);
   band(0, length, podium, podium + 0.19, 0.39, precast, -0.12);
 
   // Tie the attic rooms together with the continuous court elevation.

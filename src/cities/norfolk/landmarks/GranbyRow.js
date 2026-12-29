@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { theatreArch, theatreDoors, theatrePier } from './GranbyTheatre.js';
 import { FRONTAGE } from '../materials.js';
 import { roofSheets } from './parts.js';
 import { around, lights, brickBlock, brickFace, canopy, face, shopWindows, windowBay } from './StreetFront.js';
@@ -605,9 +606,9 @@ function stageHouse({ mass, brick }, ring, f, top, decks) {
 // Granby Theater. The three bays sit behind the four stone piers.
 // Cut the centre right back to the doors under the projecting marquee.
 function theatre(granby, { ring, top }, panes, decks, limestone) {
-  const { mass, lamps, stone } = granby;
+  const { mass, lamps } = granby;
   const f = face(mass, ring[1], ring[2]);
-  const { point, band, panel, length: w } = f;
+  const { point, band, length: w } = f;
   const c = w / 2, half = 2.91, l = c - half, r = c + half;
   const turn = Math.atan2(ring[2][1] - ring[1][1], ring[1][0] - ring[2][0]);
   const put = (batch, g, x, y, depth) => {
@@ -621,21 +622,18 @@ function theatre(granby, { ring, top }, panes, decks, limestone) {
     point(r - reveal, back), point(r, inset), point(w, inset)];
   mass.block([ring[0], ...cut, ...ring.slice(3, 6)], { top, tone: precast, roof: roofs[1], edges: false });
   const entry = face(mass, cut[2], cut[3]);
-  const pitch = entry.length / 4;
   for (const i of [1, 3]) {
     const cheek = face(mass, cut[i], cut[i + 1]);
     brickFace(limestone, cut[i], cut[i + 1], 3.24, lintel, 0, { scale: 5 });
     cheek.band(0, cheek.length, 0, 0.36, 0.07, slate);
     cheek.band(0, cheek.length, 3.14, 3.29, 0.13, bronze);
+    // Empty bronze cases on the two returns, clear of the doors.
+    const mid = cheek.length / 2;
+    cheek.band(mid - 0.52, mid + 0.52, 0.76, 2.49, 0.113, bronze);
+    cheek.panel(mid - 0.481, mid + 0.481, 0.802, 2.45, shop, 0.121);
+    panes.panel(cheek.point(mid - 0.46), cheek.point(mid + 0.46), 0.824, 2.426, tires, 0.129, recess);
   }
-  entry.band(0, entry.length, 0, 3.45, 0.04, tires);
-  lights(panes, entry, 0, entry.length, 0.16, 2.58, 4, bronze);
-  lights(panes, entry, 0, entry.length, 2.58, 3.42, 4, bronze, 2);
-  for (let i = 0; i <= 4; i++) {
-    const x = i * pitch;
-    entry.band(x - 0.057, x + 0.057, 0, 3.42, 0.15, bronze);
-    if (i % 2) for (const t of [x - 0.18, x + 0.18]) entry.band(t - 0.025, t + 0.025, 0.81, 1.63, 0.24, silver);
-  }
+  theatreDoors(panes, entry);
   mass.block(cut.slice(1, 5).reverse(), { base: 3.42, top, tone: recess, soffit: true, edges: false });
   band(l, r, 3.23, 4.21, 0.09, lintel, inset);
   brickFace(limestone, point(l, 0.09), point(r, 0.09), 4.21, lintel, 3.23, { scale: 6 });
@@ -668,45 +666,33 @@ function theatre(granby, { ring, top }, panes, decks, limestone) {
       brickFace(limestone, point(start, -0.07), point(end, -0.07), head, lintel, base, { scale: 6 });
       band(start, end, head - 0.1, head, 0.08, precast, -0.1);
     }
+    for (const y of [7.2, 7.71]) band(start, end, y, y + 0.054, 0.02, lintel, -0.08);
+    for (const a of [start, end - 0.05]) band(a, a + 0.05, 7.25, 7.71, 0.02, lintel, -0.08);
   }
   for (const x of [0.39, l - 0.39, r + 0.39, w - 0.39]) {
     band(x - 0.39, x + 0.39, 0, 7.39, 0.12, cornice, inset);
     brickFace(limestone, point(x - 0.39, 0.12), point(x + 0.39, 0.12), 7.39, lintel, 0, { scale: 6 });
     band(x - 0.39, x + 0.39, 0, 0.52, 0.21, precast);
-    band(x - 0.43, x + 0.43, 7.27, 7.49, 0.38, cornice);
-    band(x - 0.51, x + 0.51, 7.49, 7.92, 0.48, precast);
+    theatrePier(granby, f, put, x, x < 1 || x > w - 1);
     for (const s of [-1, 1]) {
       band(x + s * 0.31 - 0.046, x + s * 0.31 + 0.046, 0.52, 7.27, 0.2, lintel);
-      put(stone, new THREE.TorusGeometry(0.145, 0.062, 6, 14), x + s * 0.26, 7.67, 0.5);
     }
   }
 
-  // Cut the arch out of the spandrel. Its curved soffit runs back
-  // to the recessed fanlight, visible over the wings of the canopy.
-  const spandrel = new THREE.Shape();
-  spandrel.moveTo(-half, 0);
-  spandrel.lineTo(-half, 2.7);
-  spandrel.lineTo(half, 2.7);
-  spandrel.lineTo(half, 0);
-  spandrel.absellipse(0, 0, 2.54, 2.07, 0, Math.PI, false);
-  spandrel.closePath();
-  const radius = 2.18;
-  for (const x of [-radius, radius]) {
-    const oculus = new THREE.Path();
-    oculus.absarc(x, 1.81, 0.34, 0, Math.PI * 2, false);
-    spandrel.holes.push(oculus);
-    put(stone, new THREE.TorusGeometry(0.38, 0.075, 6, 24), c + x, 7.03, 0.13);
-    panel(c + x - 0.36, c + x + 0.36, 6.67, 7.39, slate, -0.05);
-  }
   const fanlight = face(mass, point(l, inset), point(r, inset));
   lights(panes, fanlight, 0, fanlight.length, 4.22, 7.52, 7, bronze);
-  put(stone, new THREE.ExtrudeGeometry(spandrel, { depth: 0.45, bevelEnabled: false }), c, 5.22, inset);
-  put(stone, new THREE.TorusGeometry(2.54, 0.14, 8, 36, Math.PI).scale(1, 2.07 / 2.54, 1), c, 5.22, 0.1);
-  band(c - 0.17, c + 0.17, 7.1, 7.66, 0.31, precast, inset);
+  theatreArch(granby, f, put, c, half, inset);
   band(0, w, 7.92, 8.21, 0.44, lintel, inset);
   band(0, w, 8.21, 8.86, 0.19, cornice, inset);
   brickFace(limestone, point(0, 0.19), point(w, 0.19), 8.86, lintel, 8.21, { scale: 6 });
-  band(0, w, 8.86, 9.04, 0.52, precast, inset);
+  band(0, w, 8.86, 9.04, 0.43, slate, inset);
+  // Fine dentils below the deeper modillions, with a continuous lip
+  // casting a thin shadow over both orders.
+  for (let i = 0; i < 110; i++) {
+    const x = (i + 0.5) * w / 110;
+    band(x - 0.044, x + 0.044, 8.86, 9.02, 0.526, lintel, 0.419);
+  }
+  band(0, w, 8.997, 9.052, 0.57, precast, 0.4);
   band(0, w, 9.04, 9.39, 0.39, bronze, inset);
   for (let x = 0.19; x < w; x += 0.38) band(x - 0.095, x + 0.095, 9.04, 9.39, 0.79, lintel, 0.37);
   band(0, w, 9.39, 9.61, 0.94, lintel, inset);

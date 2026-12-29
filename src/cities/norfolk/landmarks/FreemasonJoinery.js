@@ -1,7 +1,61 @@
+import { PlaneGeometry } from 'three';
 import { brickPanel } from './parts.js';
 import { FRONTAGE } from '../materials.js';
 
 const { lintel, precast, cornice, bronze, recess, slate, tires, shop } = FRONTAGE;
+
+// Match the shingle gauge from the large pediments down to the door hoods.
+export function shingleRoof(shingles, f, centre, half, front, rear, base, high) {
+  for (const side of [-1, 1]) {
+    const roof = new PlaneGeometry();
+    const { position, uv } = roof.attributes;
+    const x = centre + side * half;
+    const [a, b] = side > 0 ? [front, rear] : [rear, front];
+    for (const [i, [u, v]] of [f.point(centre, a), f.point(centre, b), f.point(x, a), f.point(x, b)].entries()) {
+      position.setXYZ(i, u, i < 2 ? high : base, v);
+      uv.setXY(i, uv.getX(i) * (front - rear) / 4, uv.getY(i) * Math.hypot(half, high - base) / 2.6);
+    }
+    roof.setIndex([0, 1, 2, 2, 1, 3]);
+    roof.computeVertexNormals();
+    shingles.add(roof);
+  }
+}
+
+// Lay each hip from its own eave. Project the ridge onto that edge
+// so the shingle courses stay level through the triangular ends.
+export function shingleHip(shingles, foot, ridge, base, high) {
+  foot.forEach(([x, z], i) => {
+    const j = (i + 1) % foot.length;
+    const dx = foot[j][0] - x, dz = foot[j][1] - z, length = Math.hypot(dx, dz);
+    const roof = new PlaneGeometry();
+    const { position, uv } = roof.attributes;
+    [ridge[i], ridge[j], foot[i], foot[j]].forEach(([u, v], k) => {
+      const along = ((u - x) * dx + (v - z) * dz) / length;
+      const across = ((v - z) * dx - (u - x) * dz) / length;
+      position.setXYZ(k, u, (k < 2 ? high : base) + .014, v);
+      uv.setXY(k, along / 4, k < 2 ? Math.hypot(across, high - base) / 2.6 : 0);
+    });
+    roof.setIndex([2, 0, 1, 2, 1, 3]);
+    roof.computeVertexNormals();
+    shingles.add(roof);
+  });
+}
+
+// Each pair of rakes meets in one mitred crown. Stop the two
+// sloping strips at their intersection and fill the triangle once.
+export function gableRakes(mass, { rect }, x, radius, base, peak) {
+  const slope = (peak - base) / radius;
+  return function rake(low, high, out, back, tone) {
+    const w = (high - low) / slope;
+    for (const side of [-1, 1]) {
+      const section = r => rect(x + side * (r + w / 2) - w / 2,
+        x + side * (r + w / 2) + w / 2, out, back);
+      mass.loft(section(radius + low / slope), section(0), base, peak + low, tone, { soffit: true });
+    }
+    mass.loft(rect(x - w, x + w, out, back), rect(x - 0.004, x + 0.004, out, back),
+      peak + low, peak + high, tone, { cap: true });
+  };
+}
 
 // Clip the two upper corners and their UVs to the ridge so that the
 // brick courses stay horizontal all the way up to the raking cornice.
@@ -52,6 +106,7 @@ export function cellar({ band, panel }, x, half, tone = lintel) {
 // upper edge catches light even under a deep porch.
 export function panelDoor(mass, f, x, half, base, head, depth, tone = bronze) {
   const { band, rect } = f, h = head - base;
+  const painted = tone === lintel;
   band(x - half, x + half, base, head, depth, tone);
   for (const side of [-1, 1]) {
     const mid = x + side * half / 2, r = half * 0.36;
@@ -59,9 +114,10 @@ export function panelDoor(mass, f, x, half, base, head, depth, tone = bronze) {
       const a = base + h * lo, b = base + h * hi;
       const outer = rect(mid - r, mid + r, depth + 0.014, depth);
       const inner = rect(mid - r + 0.036, mid + r - 0.036, depth + 0.044, depth);
-      mass.loft(outer, inner, a, a + 0.035, recess);
+      if (painted) f.panel(mid - r - 0.021, mid + r + 0.021, a - 0.021, b + 0.021, cornice, depth + 0.008);
+      mass.loft(outer, inner, a, a + 0.035, painted ? cornice : recess);
       mass.loft(inner, inner, a + 0.035, b - 0.035, tone);
-      mass.loft(inner, outer, b - 0.035, b, slate);
+      mass.loft(inner, outer, b - 0.035, b, painted ? precast : slate);
     }
   }
   const pull = x + half - 0.095;

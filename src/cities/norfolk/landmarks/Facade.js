@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { aluminium, bronze, galleryMetal, foyerLight, entranceGlass, glazing, granite } from '../materials.js';
 import { Parts } from './parts.js';
+import { hallEntrance, hallWindowSill } from './HallEntrance.js';
 
 /** Shared curtain wall batches. Chrysler Hall uses straight runs facing
  * local +Z. The arena builds the same layers around a circular gallery. */
@@ -12,9 +13,26 @@ export class Facade {
   mullions = new Parts();
   light = new Parts();
 
+  // The same bowed tube returns through two round escutcheons on
+  // both levels of the Hall. The local X axis runs along the glass.
+  bowedPull(x, base, z, turn, side) {
+    const handle = (parts, shape, h) =>
+      parts.add(shape, x, base + h, z, turn);
+    const path = new THREE.CatmullRomCurve3([
+      [0, -0.55, 0.046], [0, -0.55, 0.129], [0.1, -0.418, 0.185],
+      [0.176, 0, 0.195], [0.1, 0.418, 0.185], [0, 0.55, 0.129], [0, 0.55, 0.046],
+    ].map(([u, h, d]) => new THREE.Vector3(side * u, h, d)));
+    handle(this.mullions, new THREE.TubeGeometry(path, 18, 0.027, 8), 1.32);
+    for (const h of [0.77, 1.87]) {
+      handle(this.frames, new THREE.CylinderGeometry(0.078, 0.078, 0.084, 12).rotateX(Math.PI / 2), h);
+      handle(this.mullions, new THREE.CylinderGeometry(0.055, 0.055, 0.028, 12)
+        .rotateX(Math.PI / 2).translate(0, 0, 0.048), h);
+    }
+  }
+
   // Chrysler Hall's tall panes start at the gallery beam. The street
   // doors use clear glass and sit behind the fixed side lights.
-  run(x, base, z, turn, width, height, bays, gallery, opening, projection = 0) {
+  run(x, base, z, turn, width, height, bays, gallery, opening, projection = 0, sills) {
     const bay = width / bays, pane = bay / 3;
     const c = Math.cos(turn), s = Math.sin(turn);
     const box = (parts, u, y, offset, w, h, d) =>
@@ -29,7 +47,9 @@ export class Facade {
       const px = x + u * c + depth * s, pz = z - u * s + depth * c;
       const plate = new THREE.PlaneGeometry(length, top - bottom);
       glazing.add(plate, px, base + (top + bottom) / 2, pz, angle);
-      for (const [y, h, d] of rails) this.frames.box(length, h, d, px, base + y, pz, angle);
+      for (const [y, h, d, out = 0, batch = this.frames] of rails) {
+        batch.box(length, h, d, px + out * Math.sin(angle), base + y, pz + out * Math.cos(angle), angle);
+      }
       return plate;
     };
     const upper = height - gallery;
@@ -87,24 +107,30 @@ export class Facade {
           upperBox(this.frames, mid + side * pane * 0.25, gallery, 0.08, pane / 2, 0.23, 0.16);
           upperBox(this.frames, mid + side * 0.14, gallery + 0.85, 0.154, 0.047, 0.7, 0.11);
         }
-        upperBox(this.bands, mid, gallery, 0.08, 0.095, h, 0.18);
       }
-      const entry = opening(i);
+      const entry = opening(i), head = 2.62;
       // The box office occupies the central opening on two fronts.
       if (entry === 'counter') continue;
       if (entry === 'window') {
-        // Fold the flanking lights into the deep lower arcade. End
-        // the bronze sill and lintel on the same plane as the piers.
-        const recess = 0.82, head = gallery - 1.16, sill = 0.43;
-        const rise = head - sill;
-        box(this.bands, mid, head, -recess / 2, bay, gallery - head, recess + 0.3);
-        box(this.bands, mid, 0, -recess / 2, bay, sill, recess + 0.24);
-        const bars = [[head - 0.83, 0.1, 0.14]];
-        light(mid, pane, -recess, -recess, sill, head, bars);
+        // The sill sits on a recessed granite foot. Carry the door
+        // transom through the folds and return the head to the soffit.
+        const recess = 0.82, lintel = gallery - 1.26, sill = 0.43;
+        box(this.bands, mid, lintel, -recess / 2, bay, gallery - lintel, recess + 0.3);
+        box(this.bands, mid, 0, -recess / 2 - 0.055, bay, sill - 0.102, recess + 0.11);
+        hallWindowSill(sills, x + mid * c, base, z - mid * s, turn, pane, sill, recess);
+        const bars = [
+          [sill - 0.035, 0.136, 0.17], [sill + 0.101, 0.04, 0.024, 0.085, this.mullions],
+          [head, 0.088, 0.16], [head + 0.017, 0.036, 0.035, 0.09],
+          [lintel - 0.108, 0.112, 0.2],
+        ];
+        light(mid, pane, -recess, -recess, sill, lintel, bars);
         for (const side of [-1, 1]) {
           const edge = mid + side * pane / 2;
-          light(mid + side * pane, pane, side > 0 ? -recess : 0, side > 0 ? 0 : -recess, sill, head, bars);
-          box(this.bands, edge, sill, -recess, 0.14, rise, 0.23);
+          light(mid + side * pane, pane, side > 0 ? -recess : 0, side > 0 ? 0 : -recess, sill, lintel, bars);
+          // Sink the two jambs through the sloping surface at the joints.
+          const foot = sill - 0.016;
+          box(this.frames, edge, foot, -recess, 0.14, lintel - foot, 0.23);
+          box(this.mullions, edge, foot, 0.123 - recess, 0.072, lintel - foot, 0.046);
         }
         continue;
       }
@@ -113,27 +139,37 @@ export class Facade {
       // the fanlight, with one uninterrupted light over the threshold.
       const jamb = 1.24, door = jamb - 0.063, back = 1.74;
       const mouth = pane * 0.83, flank = bay / 2 - mouth;
-      const head = 2.62, soffit = gallery - 1.3;
+      const soffit = gallery - 1.3;
       const bars = [[head, 0.088, 0.16], [0, 0.16, 0.16]];
-      box(this.frames, mid, soffit - 0.18, (0.66 - back) / 2, bay, 0.18, back + 0.84);
+      // The lintel spans the fixed sidelights. Behind it the ceiling
+      // follows the splayed glass and rises towards the fanlight.
+      const underside = soffit - 0.18, lift = 0.13;
+      hallEntrance(this, x + mid * c, base, z - mid * s, turn, { jamb, mouth, back, underside, lift, head });
+      box(this.frames, mid, underside, 0.1, bay, 0.26, 0.48);
+      box(this.frames, mid, underside + 0.035, 0.36, bay, 0.095, 0.09);
+      box(this.frames, mid, underside + lift - 0.09, -back, jamb * 2, 0.15, 0.19);
       box(this.frames, mid, head, -back, jamb * 2, 0.16, 0.27);
-      box(this.light, mid, soffit - 0.21, -0.48, mouth * 2, 0.045, 0.12);
       for (const side of [-1, 1]) {
         const edge = mid + side * jamb;
         const leaf = mid + side * door / 2;
         const outer = mid + side * mouth;
-        light(outer + side * flank / 2, flank, 0, 0, 0, soffit - 0.18, bars);
-        light((edge + outer) / 2, mouth - jamb, side > 0 ? -back : 0, side > 0 ? 0 : -back,
-          0, soffit - 0.18, bars);
+        light(outer + side * flank / 2, flank, 0, 0, 0, underside, bars);
+        const cheek = light((edge + outer) / 2, mouth - jamb, side > 0 ? -back : 0, side > 0 ? 0 : -back,
+          0, underside, bars);
+        // Raise only the top corner at the jamb, leaving the mouth level.
+        cheek.attributes.position.setY(side > 0 ? 0 : 1, base + underside + lift);
         box(this.frames, outer, 0, 0, 0.125, soffit, 0.22);
-        box(this.mullions, outer, 0, 0.13, 0.086, soffit - 0.18, 0.064);
-        box(this.frames, edge, 0, -back, 0.14, soffit, 0.19);
+        box(this.mullions, outer, 0, 0.13, 0.086, underside, 0.064);
+        box(this.frames, edge, 0, -back, 0.14, soffit + lift, 0.19);
         clear(leaf, -back, door, head);
         box(this.frames, leaf, 0.04, -back, door, 0.22, 0.15);
-        box(this.frames, mid + side * 0.17, 0.79, 0.13 - back, 0.053, 0.96, 0.115);
+        const pull = mid + side * 0.139;
+        this.bowedPull(x + pull * c - back * s, base, z - pull * s - back * c, turn, side);
+        // Fold the lower rail up over the foot of each glass leaf.
+        box(this.bands, leaf, 0.085, 0.087 - back, door - 0.085, 0.248, 0.03);
+        box(this.frames, leaf, 0.333, 0.078 - back, door - 0.06, 0.034, 0.061);
       }
-      clear(mid, -back, jamb * 2, soffit - head - 0.18, head);
-      box(this.frames, mid, 0, -back, 0.115, head, 0.19);
+      clear(mid, -back, jamb * 2, underside + lift - head, head);
       box(this.bands, mid, soffit, -0.38, bay, gallery - soffit - 0.35, 0.34);
     }
   }

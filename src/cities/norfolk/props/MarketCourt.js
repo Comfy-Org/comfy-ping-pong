@@ -1,11 +1,11 @@
-import { Shape, ShapeGeometry, Vector2 } from 'three';
+import { PlaneGeometry, Shape, ShapeGeometry, Vector2 } from 'three';
 import { triangleRanges } from '../../shared/StaticRange.js';
 import { FRONTAGE, flagColors, planterFinish } from '../materials.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { Parts } from '../landmarks/parts.js';
 import { tinted, tuft } from './MonticelloPlanters.js';
 
-const { bronze, cornice, lintel, precast, slate, silver, stone, tires } = FRONTAGE;
+const { bronze, cornice, precast, roofs, slate, silver, stone, tires } = FRONTAGE;
 
 // Keep the thin flush inlays in the same coloured batch as the
 // planting. The wall batch's polygon offset hides them at low angles.
@@ -20,19 +20,39 @@ function shopFan(pieces) {
   const at = (r, a) => [261.92 + r * Math.cos(a), 398.46 + r * Math.sin(a)];
   const half = Math.PI / 2;
   const arc = (r, a, b, n) => Array.from({ length: n + 1 }, (_, j) => at(r, a + (b - a) * j / n));
-  inset(pieces, arc(3.36, -half, half, 72), 0.004, slate);
-  for (const [inner, outer, count, tone] of [
-    [0.012, 0.77, 4, cornice], [0.79, 1.48, 8, precast], [1.5, 1.63, 8, bronze],
-    [1.65, 2.33, 12, precast], [2.35, 2.96, 16, cornice], [2.98, 3.34, 36, stone],
-  ]) {
-    const gap = 0.018 / (inner + outer);
+  inset(pieces, arc(3.59, -half, half, 96), 0.004, roofs[1]);
+  // Ease both circular edges and both radial cuts of each stone. The
+  // narrower clay joints keep a full soldier at each end of the arc.
+  const course = (inner, outer, count, tones) => {
+    const pitch = Math.PI / count, steps = Math.ceil(48 / count);
+    const gap = 0.012 / (inner + outer);
     for (let i = 0; i < count; i++) {
-      const a = i * Math.PI / count - half + gap, b = (i + 1) * Math.PI / count - half - gap;
-      const n = Math.ceil(36 / count);
-      const ring = [...arc(outer, a, b, n), ...arc(inner, b, a, n)];
-      inset(pieces, ring, 0.012, outer === 3.34 && i % 3 === 1 ? lintel : tone);
+      const a = i * pitch - half + gap, b = (i + 1) * pitch - half - gap;
+      const slab = new PlaneGeometry(1, 1, steps + 2, 3);
+      const pos = slab.attributes.position;
+      let k = 0;
+      for (const r of [outer, outer - 0.009, inner + 0.009, inner]) {
+        const bevel = Math.min(0.009 / r, pitch * 0.17);
+        for (let j = -1; j <= steps + 1; j++) {
+          const angle = j < 0 ? a : j > steps ? b : a + bevel + (b - a - 2 * bevel) * j / steps;
+          const [x, z] = at(r, angle);
+          const edge = r === inner || r === outer || j < 0 || j > steps;
+          pos.setXYZ(k++, x, edge ? 0.005 : 0.012, z);
+        }
+      }
+      const g = slab.toNonIndexed();
+      g.computeVertexNormals();
+      pieces.add(tinted(g, tones[i % tones.length]));
     }
-  }
+  };
+  const limestone = [cornice, roofs[2], cornice, precast];
+  course(0.018, 0.77, 4, limestone);
+  course(0.78, 1.5, 8, limestone);
+  course(1.51, 1.57, 8, [bronze]);
+  course(1.58, 2.33, 12, limestone);
+  course(2.34, 2.96, 16, limestone);
+  course(2.97, 3.34, 24, [precast, cornice, cornice]);
+  course(3.35, 3.585, 96, FRONTAGE.brick);
 
   // Twin ribbed scraper mats on the recessed sill, split at the
   // centre mullion. Leave the original door swing and jambs clear.

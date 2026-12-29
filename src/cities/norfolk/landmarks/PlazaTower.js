@@ -1,11 +1,11 @@
-import { arcadeBay, arcadePier, arcadePortal, loadingDoor } from './CharlotteDetails.js';
+import { arcadeBay, arcadePier, arcadePortal, garageEntry, garagePier, garageVent, loadingDoor, portalScreen } from './CharlotteDetails.js';
 import { FRONTAGE } from '../materials.js';
 import { edgeFrame } from './Frontage.js';
 import { roofSheets } from './parts.js';
 import { around, brickFace, face } from './StreetFront.js';
 
 const { recess, windows, slate, sky, silver, precast, cornice, officeGlass, lintel, roofs, bronze, shop } = FRONTAGE;
-const arcade = 5.85;
+const arcade = 5.85, jamb = 0.53;
 const west = 0.287, east = 0.402, pierWidth = 0.96;
 const bayPitch = (width, bays) => (width - pierWidth) / bays;
 
@@ -18,11 +18,10 @@ export function charlotteEntries(ring) {
     const pitch = bayPitch(length * (end - start), bays);
     for (const i of [1, 3]) {
       const x = length * start + i * pitch;
-      entries.push([point(x + pierWidth), point(x + pitch)]);
+      entries.push([point(x + pierWidth), point(x + pitch), 4]);
     }
   }
-  const mid = length * (west + east) / 2;
-  entries.push([point(length * west), point(mid)], [point(mid), point(length * east)]);
+  entries.push([point(length * west + jamb), point(length * east - jamb), 6]);
   return entries;
 }
 
@@ -50,7 +49,7 @@ function curtain(glass, f, base, top, rows, columns) {
 
 // Paired floors share a deep stone surround. Alternate the pale
 // spandrels with dark bronze panels and narrow transom lights.
-function offices(glass, stone, f, base, top, floors, bays) {
+function offices(glass, stone, f, base, top, floors, bays, charlotte = false) {
   const { length: w, band, panel, point } = f;
   const pier = 1.04, pitch = (w - pier) / bays, dy = (top - base) / floors;
   // A darker stone base spans three pairs of floors. Wrap the outside
@@ -64,6 +63,7 @@ function offices(glass, stone, f, base, top, floors, bays) {
       if (hi > lo) brickFace(stone, point(left, 0.65), point(right, 0.65), hi,
         tint, lo, { scale: 2.5, rise: lo, offset: left });
     }
+    if (charlotte) panel(x + pier / 2 - 0.014, x + pier / 2 + 0.014, base, top, cornice, 0.69);
     if (j === bays) break;
     const a = x + pier, b = x + pitch;
     for (let k = 0; k < floors; k++) {
@@ -110,35 +110,25 @@ function offices(glass, stone, f, base, top, floors, bays) {
 
 // Recess the shop fronts behind full-height piers. Keep the column
 // toes and the dark floor within the mapped walls at walking height.
-function colonnade(glass, stone, f, bays) {
-  const { length: w, band, point } = f;
-  const pitch = bayPitch(w, bays), pier = pierWidth;
-  band(0, w, 0, 0.043, 0.09, slate, -2.14);
+function colonnade(mass, glass, stone, f, bays, sharesGaragePier = false) {
+  const { length: w, band } = f;
+  // The garage starts with the closing pier of the east arcade. Counting
+  // it twice shortens every opening relative to the Charlotte landings.
+  const pitch = sharesGaragePier ? w / bays : bayPitch(w, bays);
+  band(0, w, 0, 0.043, 0.067, slate, -2.14);
   band(-0.2, w + 0.2, arcade - 0.52, arcade, 1.04, lintel, -2.13);
   band(-0.22, w + 0.22, arcade - 0.64, arcade - 0.52, 1.08, slate, -2.1);
-  for (let j = 0; j <= bays; j++) {
+  for (let j = 0; j < bays; j++) {
     const x = j * pitch;
-    band(x, x + pier, 0.04, 0.51, 0.16, slate, -1.98);
-    // Return the stone right to the glass. Stepped capitals carry
-    // the projecting lintel above the full depth of the arcade.
-    band(x, x + pier, 0.51, arcade - 0.64, 0.12, lintel, -1.98);
-    brickFace(stone, point(x, 0.12), point(x + pier, 0.12), 4.89,
-      FRONTAGE.exchangeStone, 0.51, { scale: 2.5 });
-    band(x - 0.12, x + pier + 0.12, 4.89, 5.21, 0.48, precast, -2.1);
-    arcadePier(f, x, x + pier, j % 2 === 1);
-    if (j === bays) break;
-    const a = x + pier, b = x + pitch;
+    arcadePier(mass, stone, f, x, x + pierWidth, j % 2 === 1);
+    const a = x + pierWidth, b = x + pitch;
     const entry = j === 1 || j === bays - 1;
-    arcadeBay(f, a, b, entry);
+    arcadeBay(mass, f, a, b, entry);
     for (let i = 0; i < 4; i++) {
       const l = a + i * (b - a) / 4, r = a + (i + 1) * (b - a) / 4;
       const door = entry && (i === 1 || i === 2);
       pane(glass, f, l, r, door ? 0.08 : 0.52, 3.26, recess, door ? shop : officeGlass[1], -1.85);
       if (!door) band(l, r, 0.04, 0.52, -1.62, slate, -2);
-      else {
-        const pull = i === 1 ? r - 0.15 : l + 0.15;
-        band(pull - 0.03, pull + 0.03, 0.78, 1.62, -1.64, silver, -1.84);
-      }
       pane(glass, f, l, r, 3.38, 5.16, windows[2], sky, -1.85);
       band(l, l + 0.067, 0.07, 5.19, -1.75, silver, -1.95);
     }
@@ -148,6 +138,7 @@ function colonnade(glass, stone, f, bays) {
       band(a, b, 3.49, 3.57, 0.71, silver, -1.81);
     }
   }
+  if (!sharesGaragePier) arcadePier(mass, stone, f, w - pierWidth, w, false);
 }
 
 // The avenue entrance sits in the blue slot between the tall stone
@@ -257,41 +248,33 @@ function avenueArcade(mass, stone, glass, f) {
 
 // The glazed slot ends in a two-storey lobby. The doors sit back
 // between stone cheeks, behind the projecting entrance roof.
-function lobby(glass, f) {
-  const { band, panel, length: w } = f;
-  band(0, w, 0, 0.055, 0.08, slate, -2.08);
-  for (const x of [0, w - 0.53]) {
-    band(x, x + 0.53, 0, arcade + 4.16, 0.18, lintel, -3.05);
-    for (let y = 0.6; y < 9.9; y += 1.15) panel(x, x + 0.53, y, y + 0.03, cornice, 0.2);
-  }
-  const pitch = (w - 1.06) / 6;
-  arcadePortal(f, pitch);
+function lobby(mass, glass, stone, f) {
+  const { band, length: w } = f;
+  const pitch = (w - 2 * jamb) / 6;
+  band(0, w, 0, 0.055, 0.067, slate, -2.08);
+  arcadePortal(mass, stone, f, jamb, pitch);
   for (let i = 0; i < 6; i++) {
-    const l = 0.53 + pitch * i, r = l + pitch;
+    const l = jamb + pitch * i, r = l + pitch;
     const door = i === 2 || i === 3;
     pane(glass, f, l, r, door ? 0.09 : 0.32, 2.98, recess, door ? shop : windows[1], -1.81);
     pane(glass, f, l, r, 3.06, 4.16, windows[0], silver, -1.81);
     pane(glass, f, l, r, 4.91, arcade - 0.03, windows[2], sky, -1.81);
-    band(l, l + 0.087, 0.06, 5.84, -1.67, bronze, -1.95);
-    if (door) {
-      const x = i === 2 ? r - 0.17 : l + 0.17;
-      panel(x - 0.036, x + 0.036, 0.74, 1.84, silver, -1.57);
-    }
   }
-  band(0.53, w - 0.53, 2.98, 3.06, -1.66, silver, -2);
-  band(-0.32, w + 0.32, 4.16, 4.59, 3.02, bronze, -2.54);
-  band(-0.39, w + 0.39, 4.59, 4.79, 3.13, silver, -2.54);
-  band(-0.56, w + 0.56, 4.79, 4.91, 3.3, lintel, -2.54);
-  // Deepen the transom to meet the set-back curtain wall. Continue
-  // the two portal cheeks to the back of the slot without hanging
-  // any mass below the canopy over the pavement.
-  band(0.53, w - 0.53, arcade, arcade + 0.14, 0.09, slate, -3.05);
+  // Centre the caps over the pane joints. Keep the meeting stile
+  // below the transom separate so the two door leaves remain equal.
+  for (let i = 0; i <= 6; i++) {
+    const x = jamb + pitch * i, foot = i === 3 ? 3.06 : 0.067;
+    band(x - 0.044, x + 0.044, foot, 5.84, -1.68, bronze, -1.95);
+    band(x - 0.022, x + 0.022, foot, 4.16, -1.655, slate, -1.69);
+  }
+  band(jamb, w - jamb, 2.98, 3.06, -1.64, silver, -2);
+  portalScreen(mass, f);
 }
 
 // Charlotte's service bays and three-lane garage mouth share a low
 // precast return. Fit the throat inside the last two structural bays,
 // preserving the entire festival lawn and the public crossing outside.
-function garage(f, pitch) {
+function garage(mass, stone, f, pitch) {
   const { band, panel, length: w } = f;
   const pier = pierWidth, gate = pitch * 2 + pier;
   // The outer wall follows the skewed east elevation. Narrow the
@@ -301,47 +284,36 @@ function garage(f, pitch) {
   // the transfer beam and the stone head of the vehicle openings.
   band(0, w, 4.21, 4.49, 0.21, lintel, -2.14);
   band(0, w, 4.49, arcade, -0.27, slate, -2.14);
-  for (let y = 4.56; y < 5.36; y += 0.16) band(0, w, y, y + 0.064, 0.045, silver, -0.31);
   for (let j = 0; j <= 4; j++) {
     const x = j * pitch;
-    band(x, x + pier, 4.49, 5.4, 0.11, precast, -0.31);
+    band(x, x + pier, 4.49, 5.37, 0.11, precast, -0.31);
+    if (j < 4) garageVent(mass, f, x + pier, x + pitch);
   }
   band(-0.16, w + 0.16, arcade - 0.48, arcade, 0.72, precast, -2.14);
   band(-0.26, w + 0.26, arcade - 0.19, arcade, 0.84, lintel, -2.14);
   for (const x of [0, pitch, pitch * 2, w - pier]) {
-    band(x, x + pier, 0, 4.21, 0.11, precast, x === pitch * 2 ? -14.6 : -2.18);
-    band(x, x + pier, 0, 0.54, 0.16, slate, -1.96);
-    for (let y = 1.21; y < 4; y += 0.82) panel(x, x + pier, y, y + 0.031, cornice, 0.13);
+    garagePier(mass, stone, f, x, x + pier);
+    band(x, x + pier, 0, 4.21, -1.98, precast, x === pitch * 2 ? -14.6 : -2.18);
   }
   for (const x of [0, pitch]) {
     const l = x + pier, r = x + pitch;
-    loadingDoor(f, l, r);
+    loadingDoor(mass, f, l, r);
     band(l, r, 0, 0.047, 0, slate, -2.11);
     band(l, r, 0.04, 4.21, -0.68, bronze, -2.1);
-    for (let j = 0; j < 10; j++) {
-      const y = 0.09 + 0.4 * j;
-      panel(l + 0.07, r - 0.07, y, y + 0.36, j === 6 ? windows[2] : roofs[1], -0.64, j === 6 ? sky : cornice);
-    }
   }
-  const end = w - pier, lane = (end - gate) / 3;
+  const end = w - pier;
   // The edge beams carry a shaded ceiling above three distinct
   // lanes. Darken the pavement in steps under the slab.
   for (const [near, far, tone] of [[0, 2.8, roofs[1]], [2.8, 6.4, slate], [6.4, 14.6, FRONTAGE.tires]]) {
     band(gate, end, 0, 0.04, -near, tone, -far);
   }
   for (const x of [gate, end - 0.18]) {
-    band(x, x + 0.18, 0.04, 0.38, -0.12, cornice, -14.5);
     band(x, x + 0.18, 0.38, 3.78, -2.67, slate, -14.5);
   }
   band(gate, end, 3.78, 4.21, 0.17, recess, -14.6);
   band(gate, end, 4.21, arcade, -2.14, slate, -14.6);
   panel(gate, end, 0.04, 3.78, windows[2], -14.5, FRONTAGE.tires);
-  for (let i = 1; i <= 2; i++) {
-    const x = gate + i * lane;
-    band(x - 0.32, x + 0.32, 0.04, 0.27, -1.66, cornice, -7.6);
-    band(x - 0.24, x + 0.24, 0.27, 1.25, -2.02, bronze, -2.74);
-    band(x - 0.19, x + 0.19, 0.27, 3.78, -6.35, roofs[1], -7.1);
-  }
+  garageEntry(mass, f, gate, end);
   for (const d of [2.8, 6.4, 10.2]) {
     band(gate, end, 3.51, 3.78, -d, windows[2], -d - 0.37);
     band(gate + 0.65, end - 0.65, 3.46, 3.52, -d - 0.08, lintel, -d - 0.19);
@@ -434,9 +406,9 @@ function stationBays(glass, stone, f, top, floors, bays) {
 
 // One storey per sheet of glass. The fins stand proud of a dark grid
 // with silver leading edges and slim horizontal rails at the floor line.
-function blueWall(glass, f, base, top, rows) {
+function blueWall(glass, f, base, top, rows, charlotte = false) {
   const { length: w, panel, band } = f;
-  const n = Math.round(w / 1.64), pitch = w / n, rise = (top - base) / rows;
+  const n = charlotte ? 5 : Math.round(w / 1.64), pitch = w / n, rise = (top - base) / rows;
   for (let j = 0; j < n; j++) {
     const a = j * pitch, b = a + pitch;
     for (let k = 0; k < rows; k++) {
@@ -445,15 +417,21 @@ function blueWall(glass, f, base, top, rows) {
       pane(glass, f, a, b, y + 0.07, y + rise - 0.07, officeGlass[seed < 4 ? 3 : 1],
         seed % 4 ? officeGlass[2] : sky, 0.09);
     }
-    const depth = j % 3 ? 0.23 : 0.49;
+    // Two silver fins frame the centre light directly over the blade
+    // on Charlotte. The other walls have a fin at every third joint.
+    const fin = charlotte ? j === 2 || j === 3 : j % 3 === 0;
+    const depth = fin ? 0.49 : 0.23;
     band(a - 0.052, a + 0.052, base, top, depth, slate);
-    panel(a - 0.041, a + 0.041, base, top, j % 3 ? windows[3] : lintel, depth + 0.015);
+    panel(a - 0.041, a + 0.041, base, top, fin ? lintel : windows[3], depth + 0.015);
   }
   band(w - 0.09, w + 0.11, base, top, 0.23, silver, -0.11);
   for (let k = 0; k < rows; k++) {
     const y = base + rise * k;
     band(0, w, y - 0.07, y + 0.075, 0.18, slate);
-    panel(0, w, y + 0.73, y + 0.82, slate, 0.14);
+    if (charlotte) {
+      panel(0, w, y + 0.02, y + 0.092, silver, 0.195);
+      panel(0, w, y + rise - 1.46, y + rise - 1.38, slate, 0.14);
+    } else panel(0, w, y + 0.73, y + 0.82, slate, 0.14);
   }
 }
 
@@ -582,10 +560,10 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
   const deep = split + 2 * pitch * (1 - east) / wing.length;
   mass.block([at(0.027, 0.053), at(deep, 0.053), at(deep, 0.41), at(0.974, 0.41),
     at(0.974, 1), at(0.027, 1)], { top: arcade, tone: recess, edges: false });
-  colonnade(glass, stone, front(0, west), 4);
-  lobby(glass, front(west, east));
-  colonnade(glass, stone, front(east, split), 4);
-  garage(serviceFront, pitch);
+  colonnade(mass, glass, stone, front(0, west), 4);
+  lobby(mass, glass, stone, front(west, east));
+  colonnade(mass, glass, stone, front(east, split), 4, true);
+  garage(mass, stone, serviceFront, pitch);
   avenueArcade(mass, stone, glass, side(1, 0));
   serviceWall(face(mass, ne, at(1, 0.41)));
   pavilionFront(mass, glass, stone, face(mass, ne, se));

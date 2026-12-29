@@ -561,6 +561,63 @@ function tiledHip(mass, eaves, ridge, base, rise) {
 
 const schoolPier = 0.68;
 
+// The two recesses have different widths. Keep the bronze door pair
+// the same size and take up the difference in the fixed sidelights.
+function schoolEntry(mass, bricks, glass, f, l, r) {
+  const { band, point, rect } = f;
+  const x = (l + r) / 2;
+  const back = -1.24;
+  const pane = (a, b, y, top, tone) => glass.panel(point(a), point(b), y, top, recess, back + 0.034, tone);
+  band(l, r, 0, 3.8, back, bronze, -1.32);
+  band(l, r, 3.8, 4.39, 0.24, stone, -1.27);
+  for (const side of [-1, 1]) {
+    const jamb = side < 0 ? l : r;
+    const u = jamb - side * 0.085;
+    const ends = [point(u, 0.31), point(u, back)];
+    if (side > 0) ends.reverse();
+    band(jamb - 0.085, jamb + 0.085, 0, 4.28, 0.35, precast, -1.3);
+    brickFace(bricks, ...ends, 3.37, masonry[4], 0.42, { rise: 0.42 });
+    const mid = x + side * 0.51;
+    const left = side < 0 ? l + 0.14 : x + 1.09;
+    const right = side < 0 ? x - 1.09 : r - 0.14;
+    pane(left, right, 0.45, 2.56, sky);
+    pane(left, right, 2.7, 3.32, officeGlass[2]);
+    band(left - 0.04, right + 0.04, 0, 0.4, back + 0.16, precast, back);
+    pane(mid - 0.42, mid + 0.42, 0.29, 2.43, officeGlass[1]);
+    pane(mid - 0.46, mid + 0.46, 2.7, 3.32, sky);
+    band(mid - 0.46, mid + 0.46, 0.05, 0.24, back + 0.06, silver, back);
+    band(mid - 0.46, mid + 0.46, 0.94, 1.05, back + 0.081, bronze, back);
+    const pull = x + side * 0.16;
+    for (const y of [0.87, 1.34]) band(pull - 0.02, pull + 0.02, y, y + 0.04, back + 0.17, silver, back);
+    band(pull - 0.02, pull + 0.02, 0.85, 1.4, back + 0.18, silver, back + 0.14);
+  }
+  band(l, r, 2.56, 2.7, back + 0.11, bronze, back);
+  band(x - 1.04, x + 1.04, 0, 0.036, back + 0.23, silver, back);
+
+  // Fold the green metal over a shallow hip. Suspend the outer
+  // corners from the brick piers, leaving the walk open below.
+  const a = l - 0.62, b = r + 0.62;
+  band(a, b, 3.39, 3.56, 2.35, bronze, -1.25);
+  band(l + 0.09, r - 0.09, 3.36, 3.4, 2.23, cornice, back);
+  for (let i = 1; i < 6; i++) {
+    const u = l + i * (r - l) / 6;
+    band(u - 0.023, u + 0.023, 3.34, 3.37, 2.23, bronze, back);
+  }
+  band(a - 0.05, b + 0.05, 3.56, 3.67, 2.43, patina, -0.14);
+  mass.loft(rect(a, b, 2.39, -0.1), rect(l + 0.36, r - 0.36, 0.17, -0.1),
+    3.67, 4.12, patina, { cap: true });
+  for (let i = 0; i <= 8; i++) {
+    const seam = (u, d) => rect(u - 0.017, u + 0.017, d + 0.04, d - 0.14);
+    mass.loft(seam(a + (b - a) * i / 8, 2.39), seam(l + 0.36 + (r - l - 0.72) * i / 8, 0.17),
+      3.68, 4.15, patina, { cap: true, soffit: true });
+  }
+  for (const u of [l - 0.35, r + 0.35]) {
+    band(u - 0.103, u + 0.103, 4.52, 4.84, 0.43, bronze, 0.28);
+    const tie = d => rect(u - 0.037, u + 0.037, d + 0.075, d - 0.075);
+    mass.loft(tie(2.28), tie(0.38), 3.64, 4.69, bronze);
+  }
+}
+
 // Tall classroom windows grouped behind projecting brick jambs.
 // The middle bay on Boush is folded back under the stair landing.
 function classrooms(mass, bricks, glass, a, b, count, height, entrance = -1) {
@@ -578,13 +635,7 @@ function classrooms(mass, bricks, glass, a, b, count, height, entrance = -1) {
     if (j === count) break;
     const l = x + pier, r = x + pitch;
     if (j === entrance) {
-      const deep = face(mass, point(l, -1.24), point(r, -1.24));
-      for (const t of [l, r]) band(t - 0.085, t + 0.085, 0, 4.28, 0.35, precast, -1.3);
-      lights(glass, deep, 0, r - l, 0.04, 3.8, 4, bronze, 2);
-      deep.band(0, r - l, 2.69, 2.83, 0.14, bronze);
-      band(l, r, 3.8, 4.39, 0.24, stone, -1.27);
-      band(l - 0.54, r + 0.54, 3.39, 3.61, 2.31, bronze, -1.25);
-      band(l - 0.62, r + 0.62, 3.61, 3.75, 2.39, patina, -1.25);
+      schoolEntry(mass, bricks, glass, f, l, r);
     } else {
       band(l, r, 0, 0.63, 0.11, cornice);
       wall(l, r, 0.63, 1.2, 0.14, masonry[3]);

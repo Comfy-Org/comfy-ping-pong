@@ -1,5 +1,7 @@
+import { gableBrick, gableRakes, shingleHip, shingleRoof } from './FreemasonJoinery.js';
 import { FRONTAGE } from '../materials.js';
 import { around, balcony, brickBlock, brickFace, face } from './StreetFront.js';
+import { roundel } from './NorthTrim.js';
 
 const { masonry, lintel, cornice, slate, windows, sky, bronze, roofs, awnings } = FRONTAGE;
 const floor = 3.19, first = 3.82, eaves = first + 3 * floor;
@@ -31,13 +33,47 @@ function guardReturns({ band }, x, width, y, d) {
   band(x - width / 2 - 0.09, x + width / 2 + 0.09, y - 0.074, y, d + 0.137, lintel, d + 0.08);
 }
 
+// A single double-hung window fills each face of the projecting bays.
+// The lower light is clear. Only the upper sash carries the small panes.
+function bayLight(glass, side, y, centre, seed, top) {
+  const { length: w, panel, point, band } = side;
+  const sill = y + 1.24, head = y + (top ? 2.71 : 2.96), rail = sill + 0.82;
+  const l = 0.098, r = w - l, n = centre ? 4 : 3;
+  const tint = windows[seed % windows.length];
+  glass.panel(point(l), point(r), sill, rail, tint, 0.061, windows[1]);
+  glass.panel(point(l), point(r), rail, head, tint, 0.045, sky);
+  for (let j = 1; j < n; j++) {
+    const x = l + (r - l) * j / n;
+    panel(x - 0.014, x + 0.014, rail, head, lintel, 0.062);
+  }
+  const middle = (rail + head) / 2;
+  panel(l, r, middle - 0.015, middle + 0.015, lintel, 0.067);
+  band(l, r, rail - 0.043, rail + 0.032, 0.096, lintel);
+  band(0, w, sill - 0.08, sill, 0.111, lintel);
+  // Stepped stiles and an inset field between successive windows.
+  panel(0.083, w - 0.083, y - 0.035, sill - 0.17, cornice, 0.022);
+  panel(0.125, w - 0.125, y + 0.008, sill - 0.21, lintel, 0.035);
+  for (const x of [0, w - 0.071]) band(x, x + 0.071, y - 0.2, head + 0.03, 0.076, lintel);
+}
+
 // Three storeys of continuous, canted oriels sit on the shop headers.
 // Glaze the angled returns as well as the wide central light.
-function oriel(mass, glass, { point, rect }, x, depth, harbour) {
+function oriel(mass, glass, { point, rect }, x, depth, harbour, levels = 3) {
   const bay = [point(x - 1.24, depth), point(x - 0.67, depth + 0.74),
     point(x + 0.67, depth + 0.74), point(x + 1.24, depth)];
-  mass.block(bay, { base: first - 0.29, top: eaves, tone: lintel, soffit: true, edges: false });
+  const top = first + levels * floor;
+  const head = harbour ? top - 0.4 : top;
+  mass.block(bay, { base: first - 0.29, top: head, tone: lintel, soffit: true, edges: false });
   if (harbour) {
+    // Shallow folded copper caps return to the brick below the cornice.
+    // The drip follows all three faces, clear of the top sash.
+    const rim = [point(x - 1.34, depth), point(x - 0.72, depth + 0.84),
+      point(x + 0.72, depth + 0.84), point(x + 1.34, depth)];
+    const fold = [point(x - 0.98, depth), point(x - 0.61, depth + 0.09),
+      point(x + 0.61, depth + 0.09), point(x + 0.98, depth)];
+    mass.block(rim, { base: head, top: head + 0.048, tone: FRONTAGE.awnings[1], soffit: true, edges: false });
+    mass.loft(rim, fold, head + 0.048, top - 0.15, FRONTAGE.patina, { cap: true });
+
     // The skirt tapers back to the brick header. Its two knees line
     // up with the arrises where the angled lights meet the centre.
     const foot = [point(x - 1.06, depth), point(x - 0.59, depth + 0.24),
@@ -51,14 +87,13 @@ function oriel(mass, glass, { point, rect }, x, depth, harbour) {
   for (let i = 0; i < 3; i++) {
     const side = face(mass, bay[i], bay[i + 1]);
     const w = side.length;
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < levels; k++) {
       const y = first + k * floor;
-      sash(glass, side, w / 2, w - 0.08, y + 0.88, 1.91, i === 1 ? 2 : 1, i + k);
       if (harbour) {
-        side.band(-0.034, w + 0.034, y + 0.765, y + 0.889, 0.134, lintel);
-        side.band(-0.025, w + 0.025, y - 0.245, y - 0.174, 0.093, cornice);
-        side.panel(0.1, w - 0.1, y + 2.385, y + 2.418, lintel, 0.115);
+        bayLight(glass, side, y, i === 1, i + k, k === levels - 1);
+        continue;
       }
+      sash(glass, side, w / 2, w - 0.08, y + 0.88, 1.91, i === 1 ? 2 : 1, i + k);
       side.panel(0.1, w - 0.1, y - 0.16, y + 0.77, cornice, 0.028);
       side.panel(0.15, w - 0.15, y - 0.1, y + 0.71, lintel, 0.052);
     }
@@ -80,6 +115,52 @@ function gable(mass, { rect, band, panel }, x, half, base, rise, depth) {
   band(x - half - 0.22, x + half + 0.22, base - 0.26, base, depth + 0.25, lintel, -0.64);
 }
 
+// The Harbour pediments have grey lap siding inside deep white rakes.
+// Clip both ends of each board to the pitch, leaving its lower edge
+// proud of the next course. Return the metal flashing into the hip.
+function harbourGable(mass, f, x, half, top = eaves, shingles, brickGable) {
+  const { rect, band } = f;
+  const base = top + .38, rise = shingles ? 2.23 : 2.76, depth = 1.28;
+  const rear = shingles ? -8.24 : -6.6;
+  const cut = (h, out, back) => {
+    const r = Math.max(0.025, half * (1 - h / rise));
+    return rect(x - r, x + r, out, back);
+  };
+  mass.loft(cut(0, depth, rear), cut(rise, depth, rear), base, base + rise, slate, { cap: true });
+  if (brickGable) {
+    gableBrick(brickGable, f, x, half, base, rise, brick, 1.31);
+  } else {
+    const step = rise / 12;
+    for (let i = 0; i < 12; i++) {
+      const a = step * i, b = a + step - .012;
+      mass.loft(cut(a, 1.352, 1.274), cut(b, 1.303, 1.274), base + a, base + b,
+        roofs[1], { soffit: true });
+    }
+  }
+  const radius = half + .21, peak = base + rise + .13;
+  const rake = gableRakes(mass, f, x, radius, base, peak);
+  rake(-0.218, -0.143, 1.402, 1.26, cornice);
+  rake(-0.143, 0, 1.458, 1.23, lintel);
+  rake(0, 0.056, 1.49, shingles ? rear : -3.2, slate);
+  if (shingles) shingleRoof(shingles, f, x, radius, 1.49, rear, base + .075, peak + .075);
+  band(x - half - 0.15, x + half + 0.15, base - 0.26, base - 0.07, 1.44, lintel, -0.64);
+  band(x - half - 0.22, x + half + 0.22, base - 0.07, base, 1.54, cornice, -0.64);
+  band(x - half - 0.18, x + half + 0.18, base, base + 0.048, 1.49, lintel, 1.28);
+}
+
+function gableVent(mass, f, x, top) {
+  // A rolled white rim stands clear of the clapboards. Stop the
+  // angled blades on the chord inside the ring at each height.
+  const y = top + 1.4;
+  roundel(mass, f, x, y, 0.668, 1.383, lintel, 24);
+  roundel(mass, f, x, y, 0.59, 1.397, slate, 24);
+  for (let j = -6; j <= 6; j++) {
+    const h = 0.084 * j, span = Math.sqrt(0.58 ** 2 - (Math.abs(h) + 0.03) ** 2);
+    const cut = d => f.rect(x - span, x + span, d, 1.39);
+    mass.loft(cut(1.449), cut(1.411), y + h - 0.029, y + h + 0.029, roofs[1], { cap: true });
+  }
+}
+
 // The two Boush pavilions step forward of the clapboard gallery.
 // Keep the whole ground floor behind the mapped line of the walk.
 const setback = 1.46;
@@ -91,6 +172,11 @@ function pediment(mass, bricks, glass, f, x, half, harbour) {
   for (const sign of [-1, 1]) oriel(mass, glass, f, x + sign * half / 2, 0.44, harbour);
   // The white eaves sit directly over the heads of the two bays.
   band(l - 0.12, r + 0.12, eaves - 0.16, eaves + 0.14, 1.32, lintel);
+  if (harbour) {
+    harbourGable(mass, f, x, half);
+    gableVent(mass, f, x, eaves);
+    return;
+  }
   gable(mass, f, x, half, eaves + 0.38, 2.76, 1.28);
   // The louvred roundel is cut in horizontal courses like the siding.
   for (let i = -7; i <= 7; i++) {
@@ -98,6 +184,25 @@ function pediment(mass, bricks, glass, f, x, half, harbour) {
     const radius = Math.sqrt(0.36 - (i * 0.08) ** 2);
     panel(x - radius, x + radius, y, y + 0.08, lintel, 1.33);
     if (radius > 0.33) panel(x - radius + 0.12, x + radius - 0.12, y, y + 0.065, slate, 1.35);
+  }
+}
+
+// The pairs of tall doors have a white casing inside a soldier
+// course. Keep the middle gallery doors on their clapboard backing.
+function balconyDoors(glass, f, x, w, y, seed, masonryWall) {
+  const l = x - w / 2, r = x + w / 2, head = y + 2.43;
+  sash(glass, f, x, w, y, 2.43, 2, seed);
+  for (const u of [l, r]) f.band(u - 0.063, u + 0.063, y, head, 0.139, lintel);
+  f.band(l - 0.063, r + 0.063, head, head + 0.064, 0.148, lintel);
+  f.band(x - 0.044, x + 0.044, y, head, 0.117, lintel);
+  for (const u of [x - 0.117, x + 0.117]) f.panel(u - 0.016, u + 0.016, y + 1.07, y + 1.29, bronze, 0.13);
+  if (masonryWall) {
+    const count = Math.round((w + 0.34) / 0.104), pitch = (w + 0.34) / count;
+    f.band(l - 0.17, r + 0.17, head + 0.064, head + 0.284, 0.059, cornice);
+    for (let i = 0; i < count; i++) {
+      const u = l - 0.17 + i * pitch;
+      f.panel(u + 0.005, u + pitch - 0.005, head + 0.075, head + 0.273, i % 5 ? brick : masonry[1], 0.067);
+    }
   }
 }
 
@@ -113,7 +218,8 @@ function endWall(mass, bricks, glass, f, harbour = false) {
     if (j === 1 || j === 2) continue;
     for (let k = 0; k < 3; k++) {
       const y = first + k * floor;
-      sash(glass, f, x, 1.94, y, 2.41, 2, k + j);
+      if (harbour) balconyDoors(glass, f, x, 1.94, y, k + j, true);
+      else sash(glass, f, x, 1.94, y, 2.41, 2, k + j);
       balcony(f, x, 2.62, y, 0.91);
       if (harbour) guardReturns(f, x, 2.62, y, 0.91);
     }
@@ -127,6 +233,16 @@ function harbourShop(mass, { band, panel, rect }, x, width, pitch, entry) {
   for (const t of [l, r]) band(t - 0.052, t + 0.052, entry ? 0.05 : 0.31, 3.14, 0.133, lintel);
   if (!entry) {
     band(l - 0.09, r + 0.09, 0.714, 0.793, 0.205, lintel);
+    // Tilt the slats behind the storefront mullions. Alternate open
+    // and shaded lights along the brick street wall.
+    for (let j = 0; j < 3; j++) {
+      const a = l + j * width / 3 + 0.084, b = l + (j + 1) * width / 3 - 0.084;
+      const stop = (Math.round(x / pitch) + j) % 3 ? 9 : 16;
+      for (let i = 0; i < stop; i++) {
+        const y = 2.975 - i * 0.114;
+        panel(a, b, y, y + 0.054, cornice, 0.089, lintel);
+      }
+    }
     for (const u of [x - width / 6, x + width / 6]) {
       band(u - 0.041, u + 0.041, 0.79, 3.14, 0.164, lintel);
     }
@@ -205,7 +321,8 @@ function streetFront(mass, bricks, glass, f, inset, harbour = false) {
     if (j === 1 || j === 2 || j === 7 || j === 8) continue;
     for (let k = 0; k < 3; k++) {
       const y = first + k * floor;
-      sash(glass, wall, x, 2.36, y, 2.43, 2, j + k);
+      if (harbour) balconyDoors(glass, wall, x, 2.36, y, j + k, j === 0 || j === 9);
+      else sash(glass, wall, x, 2.36, y, 2.43, 2, j + k);
       balcony(wall, x, 3.13, y, 1.06);
       if (harbour) guardReturns(wall, x, 3.13, y, 1.06);
     }
@@ -242,17 +359,100 @@ function gallery(glass, f, floors) {
   }
 }
 
-function hip(mass, f, run, width, top) {
+function hip(mass, f, run, width, top, shingles) {
   const half = width / 2;
   const foot = f.rect(-0.24, run + 0.24, 0.26, -width - 0.22);
   const ridge = f.rect(half, run - half, 0.09 - half, -half - 0.09);
   mass.loft(foot, ridge, top, top + 2.81, roofs[1], { cap: true });
+  if (shingles) shingleHip(shingles, foot, ridge, top, top + 2.81);
   f.band(half - 0.13, run - half + 0.13, top + 2.74, top + 2.91, 0.26 - half, slate, -half - 0.26);
+}
+
+// The upper lights are divided while the lower panes remain clear.
+function dukeWindow(glass, f, x, y, width, count) {
+  sash(glass, f, x, width, y, 2.04, count, 1);
+  const step = (width - .1) / count;
+  for (let i = 0; i < count; i++) {
+    const mid = x + (i + .5 - count / 2) * step;
+    for (const u of [mid - step / 6, mid + step / 6]) {
+      f.panel(u - .014, u + .014, y + 1.32, y + 1.96, lintel, .096);
+    }
+  }
+  f.band(x - width / 2 - .08, x + width / 2 + .08, y - .12, y, .15, lintel);
+}
+
+// The three-storey side on Duke has paired projecting windows, with
+// white colonnades between them. The middle pediment stays in brick.
+function dukePavilion(mass, bricks, glass, shingles, f, x, half, brickFront = false) {
+  const top = eaves - floor;
+  harbourGable(mass, f, x, half, top, shingles, brickFront ? bricks : null);
+  gableVent(mass, f, x, top);
+  for (const side of [-1, 1]) {
+    const u = x + side * half / 2;
+    oriel(mass, glass, f, u, .06, true, 2);
+    dukeWindow(glass, f, u, .84, 1.96, 2);
+  }
+}
+
+function dukePorches(mass, glass, f, l, r) {
+  const pitch = (r - l) / 2;
+  const { band, panel, point, rect } = f;
+  band(l, r, first - .3, eaves - floor - .23, .039, cornice);
+  for (let y = first; y < eaves - floor - .36; y += .22) {
+    panel(l, r, y, y + .036, lintel, .047);
+  }
+  for (let i = 0; i < 2; i++) {
+    const x = l + (i + .5) * pitch;
+    const width = pitch - .48;
+    dukeWindow(glass, f, x, .82, 1.87, 2);
+    for (const y of [first, first + floor]) {
+      balconyDoors(glass, f, x, 2.08, y, i, false);
+      balcony(f, x, width, y, 1.22);
+      guardReturns(f, x, width, y, 1.22);
+      band(x - width / 2 - .09, x + width / 2 + .09, y - .26, y - .074, 1.35, lintel, .05);
+      // A round shaft sits behind each end of the iron guard.
+      for (const u of [x - width / 2 + .14, x + width / 2 - .14]) {
+        const bottom = y === first ? 0 : first;
+        const ring = radius => Array.from({ length: 12 }, (_, j) => {
+          const a = Math.PI * j / 6;
+          return point(u + radius * Math.cos(a), 1.01 - radius * Math.sin(a));
+        });
+        const block = rect(u - .172, u + .172, 1.182, .838);
+        mass.loft(block, block, bottom, bottom + .15, lintel, { cap: true });
+        mass.loft(ring(.136), ring(.114), bottom + .15, y - .43, lintel);
+        mass.loft(ring(.114), ring(.165), y - .43, y - .35, cornice);
+        mass.loft(block, block, y - .35, y - .26, lintel, { soffit: true });
+      }
+    }
+  }
+}
+
+// A small attic window beneath a separate pyramidal cap turns the
+// corner. The lower porch cornice stops at the tower's brick return.
+function dukeTower(mass, bricks, glass, shingles, f, width) {
+  const base = eaves - floor, top = base + 1.48;
+  const tower = f.rect(0, width, .16, -width);
+  mass.block(tower, { base, top, tone: brick, edges: false });
+  f.band(0, width, 0, base, .16, brick);
+  const x = width / 2;
+  const front = face(mass, tower[0], tower[1]);
+  for (const y of [.84, first + .67, first + floor + .67]) {
+    dukeWindow(glass, front, x, y, 2.52, 3);
+  }
+  around(mass, tower, (wall, i) => {
+    brickFace(bricks, tower[i], tower[(i + 1) % 4], top, brick, i ? base : 0);
+    sash(glass, wall, wall.length / 2, 1.18, base + .27, .89, 2, 0);
+    wall.band(-.19, wall.length + .19, top - .21, top, .19, lintel);
+  });
+  const foot = f.rect(-.27, width + .27, .45, -width - .27);
+  const peak = f.rect(x - .04, x + .04, -x + .12, -x + .04);
+  mass.loft(foot, peak, top, top + 2.1, slate, { cap: true, soffit: true });
+  shingleHip(shingles, foot, peak, top, top + 2.1);
 }
 
 // Split the U at the inner corner. The Duke Street wing steps down a
 // storey while the two street elevations meet at the College Place turn.
-export function freemasonHarbour(mass, bricks, { ring }, glass) {
+export function freemasonHarbour(mass, bricks, { ring }, glass, shingles) {
   const west = [ring[0], ring[1], ...ring.slice(14)];
   const street = face(mass, ring[4], ring[5]);
   const l = street.length * 0.3, r = street.length * 0.7;
@@ -265,13 +465,31 @@ export function freemasonHarbour(mass, bricks, { ring }, glass) {
     const floors = i === 0 || i >= 14 ? 3 : 4;
     const top = first + (floors - 1) * floor;
     if (w < 1.5) return;
+    if (i === 15) {
+      const width = 5.26;
+      dukeTower(mass, bricks, glass, shingles, f, width);
+      dukePorches(mass, glass, f, width, w);
+      band(width, w, top - .23, top + .38, .56, lintel);
+      return;
+    }
     if (i === 4) {
       band(0, l, 0, 0.32, 0.12, masonry[2]);
       band(r, w, 0, 0.32, 0.12, masonry[2]);
     } else band(0, w, 0, 0.32, 0.12, masonry[2]);
     band(0, w, top - 0.23, top + 0.14, 0.49, lintel, i === 4 ? -setback : -0.42);
     band(-0.16, w + 0.16, top + 0.14, top + 0.38, 0.64, cornice, -0.57);
-    if (i === 4 || i === 12) {
+    // The short returns (16 and 20) only step the wall out. Centre
+    // the gables on the full faces between each pair of returns.
+    if (i === 17 || i === 21) {
+      dukePavilion(mass, bricks, glass, shingles, f, w / 2, w / 2);
+    } else if (i === 19) {
+      const half = 4.72;
+      dukePavilion(mass, bricks, glass, shingles, f, w / 2, half, true);
+      dukePorches(mass, glass, f, 0, w / 2 - half);
+      dukePorches(mass, glass, f, w / 2 + half, w);
+    } else if (i === 23) {
+      for (const y of [.84, first + .67, first + floor + .67]) dukeWindow(glass, f, w / 2, y, 2.08, 2);
+    } else if (i === 4 || i === 12) {
       streetFront(mass, bricks, glass, f, i === 4, true);
     } else if (i === 3 || i === 11) {
       endWall(mass, bricks, glass, f, true);
@@ -285,7 +503,7 @@ export function freemasonHarbour(mass, bricks, { ring }, glass) {
           sash(glass, f, x, 1.53, 1.08 + k * floor, 1.99, 2, k + j);
         }
       }
-      if (i === 16 || i === 20 || i === 24) {
+      if (i === 24) {
         gable(mass, f, w / 2, Math.min(4.45, w * 0.42), top + 0.38, 3.17, 0.29);
       }
     } else {
@@ -306,7 +524,7 @@ export function freemasonHarbour(mass, bricks, { ring }, glass) {
     mass.loft(foot, ridge, eaves + 0.13, eaves + 3.98, slate, { cap: true, soffit: true });
   }
   hip(mass, face(mass, ring[12], ring[13]), 52.34, 15.32, eaves);
-  hip(mass, face(mass, ring[15], ring[24]), 61.1, 15.31, eaves - floor);
+  hip(mass, face(mass, ring[15], ring[24]), 61.1, 15.31, eaves - floor, shingles);
 }
 
 // Across College Place the same brick and clapboard family encloses

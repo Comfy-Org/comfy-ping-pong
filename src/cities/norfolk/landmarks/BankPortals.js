@@ -1,4 +1,5 @@
 import { FRONTAGE } from '../materials.js';
+import { bar as strut, roundel } from './NorthTrim.js';
 
 const { cornice, lintel, recess, silver, slate, tires, theatreBlock: amber, windows, roofs } = FRONTAGE;
 
@@ -25,13 +26,13 @@ export function exitPair({ band, panel }, centre, half, depth, head) {
 }
 
 // A folded fascia, separate underside trays and shielded lamps.
-export function canopyTrim({ band }, centre, width, y, depth) {
+export function canopyTrim({ band }, centre, width, y, depth, back = 0) {
   const l = centre - width / 2, r = centre + width / 2;
   band(l, r, y - 0.038, y + 0.047, depth + 0.029, silver, depth - 0.08);
   for (let i = 0; i < 5; i++) {
     const x = l + (i + 0.5) * width / 5;
     band(x - width / 10 + 0.016, x + width / 10 - 0.016, y - 0.03, y,
-      depth - 0.09, roofs[1], 0);
+      depth - 0.09, roofs[1], back);
     if (i % 2 === 0) continue;
     band(x - 0.2, x + 0.2, y - 0.089, y - 0.03, depth - 0.38, slate, depth - 0.62);
     band(x - 0.152, x + 0.152, y - 0.098, y - 0.089, depth - 0.427, lintel, depth - 0.573);
@@ -51,7 +52,10 @@ function driveLining({ band }, centre, half, depth, bank) {
     };
     for (let i = 0; i < 5; i++) {
       const a = start + i * pitch, b = a + pitch;
-      trim(a + 0.015, b - 0.015, 1.24, 2.04, 0.047, cornice);
+      if (bank) {
+        trim(a + 0.01, b - 0.01, 0.44, 1.11, 0.047, FRONTAGE.precast);
+        trim(a, b, 1.11, 2.07, 0.047, FRONTAGE.studioPaint[5]);
+      } else trim(a + 0.015, b - 0.015, 1.24, 2.04, 0.047, cornice);
       trim(a + 0.015, b - 0.015, 2.07, 2.87, 0.047, FRONTAGE.precast);
       trim(a + 0.09, a + 0.24, 0.71, 1.13, 0.136, slate);
       trim(a + 0.12, a + 0.21, 0.86, 1.03, 0.148, amber);
@@ -62,30 +66,186 @@ function driveLining({ band }, centre, half, depth, bank) {
   }
 }
 
+// Joint the approach slab on the door axis. Keep the wearing surface
+// below the guide lines and end each run at the recessed drain frame.
+function portalFloor({ band }, l, r, floor, depth) {
+  const centre = (l + r) / 2;
+  const pitch = (depth - 0.8) / 4;
+  for (const [a, b] of [[l, centre], [centre, r]]) {
+    for (let i = 0; i < 4; i++) {
+      const start = 0.55 + i * pitch;
+      band(a + 0.012, b - 0.012, floor, floor + 0.006, -start - 0.012,
+        i % 2 ? roofs[3] : roofs[0], -start - pitch + 0.012);
+    }
+    band(a + 0.012, b - 0.012, floor, floor + 0.006, 0, cornice, -0.212);
+  }
+  // The two end rails pick up the removable castings. A dark break
+  // at each bearing separates adjacent sections across the opening.
+  band(l, r, floor, floor + 0.008, -0.212, tires, -0.55);
+  for (const d of [0.212, 0.514]) band(l, r, floor + 0.008, floor + 0.016, -d, silver, -d - 0.036);
+  const count = Math.round((r - l) / 1.1), span = (r - l) / count;
+  for (let i = 0; i < count; i++) {
+    const x = l + i * span;
+    for (const u of [x + 0.011, x + span - 0.046]) {
+      band(u, u + 0.035, floor + 0.008, floor + 0.016, -0.248, slate, -0.514);
+    }
+    for (let j = 1; j < 10; j++) {
+      const u = x + j * span / 10;
+      band(u - 0.022, u + 0.022, floor + 0.008, floor + 0.016, -0.261, roofs[1], -0.501);
+    }
+  }
+}
+
+// Two independent clearance tubes hang just inside the stone jambs.
+// Loft the round sections along the facade, leaving a gap on axis.
+function clearanceTubes(mass, { band, rect }, centre, span) {
+  for (const side of [-1, 1]) {
+    const x = centre + side * (span / 2 - 0.144);
+    const half = span / 2 - 0.243;
+    const section = angle => {
+      const r = Math.max(0.002, Math.cos(angle) * 0.073);
+      return rect(x - half, x + half, -0.94 + r, -0.94 - r);
+    };
+    for (let i = -3; i < 3; i++) {
+      const a = i * Math.PI / 6, b = (i + 1) * Math.PI / 6;
+      mass.loft(section(a), section(b), 3.136 + 0.073 * Math.sin(a), 3.136 + 0.073 * Math.sin(b), amber);
+    }
+    for (const s of [-1, 1]) {
+      const eye = x + s * (half - 0.135);
+      band(eye - 0.012, eye + 0.012, 3.2, 3.45, -0.928, slate, -0.952);
+      band(eye - 0.037, eye + 0.037, 3.192, 3.224, -0.908, silver, -0.972);
+    }
+  }
+}
+
+// The joints in the pale stone turn into the drive. On the shop
+// pier four notched stones meet around a single recessed square.
+function bankPier(mass, { band, rect }, a, b, inset) {
+  const centre = (a + b) / 2, mid = 4.54, half = .185;
+  const block = (low, high) => {
+    const edge = d => rect(a + d, b - d, .151 - d, .078);
+    const face = edge(.008), bevel = edge(.021);
+    mass.loft(bevel, face, low + .006, low + .019, FRONTAGE.precast, { soffit: true });
+    mass.loft(face, face, low + .019, high - .019, lintel);
+    mass.loft(face, bevel, high - .019, high - .006, lintel, { cap: true });
+  };
+  band(a, b, 0, 5.7, .099, cornice);
+  const beds = [0, .19, 1.12, 2.07, 3.45, 4.04, mid, 5.04, 5.7];
+  for (let j = 1; j < beds.length; j++) {
+    const y = beds[j - 1], h = beds[j];
+    if (!inset || y < 4.04 || h > 5.04) {
+      block(y, h);
+      continue;
+    }
+    const l = centre - half, r = centre + half;
+    band(a + .008, l, y + .01, h - .01, .143, lintel, .078);
+    band(r, b - .008, y + .01, h - .01, .143, lintel, .078);
+    const low = h === mid ? y + .01 : mid + half;
+    const high = h === mid ? mid - half : h - .01;
+    band(l, centre - .009, low, high, .143, lintel, .078);
+    band(centre + .009, r, low, high, .143, lintel, .078);
+  }
+  if (inset) {
+    band(centre - half, centre + half, mid - half, mid + half, .108, slate, .099);
+    band(centre - .168, centre + .168, mid - .168, mid + .168, .128, FRONTAGE.roofs[0], .108);
+  }
+}
+
+// Bank's shallow bow has a narrow metal cap. The verticals lean
+// away from the centre and meet a second curved rail on either side.
+export function bankFanlight(mass, glass, f, left, right) {
+  const { band, panel, point, rect } = f;
+  const mid = (left + right) / 2, half = (right - left) / 2;
+  bankPier(mass, f, left - 1.29, left, true);
+  bankPier(mass, f, right, right + 1.29, false);
+  clearanceTubes(mass, f, mid, half);
+  // Blank enamel between the two pairs of signal lenses.
+  band(left, right, 3.45, 3.81, 0.146, FRONTAGE.studioPaint[5], -0.34);
+  band(left, right, 3.45, 3.494, 0.153, FRONTAGE.awnings[1], 0.13);
+  for (const side of [-1, 1]) {
+    const x = mid + side * 1.37;
+    for (const d of [-0.091, 0.091]) {
+      roundel(mass, f, x + d, 3.646, 0.051, 0.164, tires, 10);
+      roundel(mass, f, x + d, 3.646, 0.034, 0.173, d < 0 ? silver : FRONTAGE.studioPaint[1], 10);
+    }
+  }
+
+  const spring = 4.174, rise = 0.296, head = 5.024;
+  const crown = t => spring + rise * (1 - t * t);
+  band(left, right, 3.81, spring, 0.142, lintel, -0.28);
+  panel(left, right, spring, head, recess, 0.072);
+  glass.panel(point(left), point(right), spring, head, FRONTAGE.windows[2], 0.086, FRONTAGE.officeGlass[0]);
+  const arch = t => rect(mid - half * t, mid + half * t, 0.142, -0.28);
+  const lip = 0.083;
+  const cuts = [];
+  for (let j = 0; j <= 12; j++) {
+    const t = 1 - j / 12;
+    cuts.push(crown(t), crown(t) + lip);
+    if (j) mass.loft(arch(t + 1 / 12), arch(t), crown(t + 1 / 12), crown(t), lintel);
+  }
+  cuts.sort((a, b) => a - b);
+  // Cut both halves of the projecting lip at the same heights. The
+  // outer parabola continues over the crown after the inner one ends.
+  const reach = y => half * Math.sqrt(Math.max(0, Math.min(1, (crown(0) - y) / rise)));
+  for (const side of [-1, 1]) {
+    const section = y => {
+      const a = mid + side * reach(y), b = mid + side * reach(y - lip);
+      return rect(Math.min(a, b) - 0.001, Math.max(a, b) + 0.001, 0.246, 0.104);
+    };
+    for (let i = 1; i < cuts.length; i++) {
+      const a = cuts[i - 1], b = cuts[i];
+      mass.loft(section(a), section(b), a, b, silver);
+    }
+  }
+  // Leave the middle panes full height between the two curved rails.
+  for (let j = -7; j <= 7; j++) {
+    const u = j / 7;
+    const x = mid + u * (half - 0.22), end = mid + u * (half - 0.032);
+    strut(mass, f, x, crown((x - mid) / half) + 0.043, end, head, j % 2 ? 0.06 : 0.037, 0.194, lintel);
+    if (j < -2 || (j >= 2 && j < 7)) {
+      const v = (j + 1) / 7;
+      strut(mass, f, mid + u * (half - 0.083), crown(u) + 0.435,
+        mid + v * (half - 0.083), crown(v) + 0.435, 0.032, 0.16, silver);
+    }
+  }
+  // Precast panels across the head, with splayed joints over the ribs.
+  band(left, right, head, 5.706, 0.207, lintel, -0.28);
+  band(left, right, head - 0.027, head, 0.214, cornice, -0.065);
+  for (const j of [-5, -2, 2, 5]) {
+    strut(mass, f, mid + j * half / 7, head, mid + j * (half + 0.158) / 7, 5.706, 0.016, 0.218, cornice);
+  }
+}
+
 // Bank has a narrow stone arch. The wider Freemason pair have a
 // suspended beam. All equipment stays inside the cut in the plinth.
 export function garagePortal(f, centre, half, depth, bank) {
   const { band, panel } = f;
   const clear = half - (bank ? 0.33 : 0.44), floor = bank ? 0.025 : 0.034;
   const l = centre - clear, r = centre + clear;
-  const bar = bank ? 3.22 : 3.472, ceiling = bank ? 3.45 : 3.68;
+  const bar = 3.472, ceiling = 3.68;
   driveLining(f, centre, half, depth, bank);
 
   // Keep the hanging bar clear of the jambs. Two small eyes pick it
   // up from the beam, with contrasting bands near either end.
-  band(l + 0.23, r - 0.23, bar, bar + 0.14, -0.91, amber, -1.047);
-  for (const s of [-1, 1]) {
-    const eye = centre + s * (clear - 0.65);
-    band(eye - 0.023, eye + 0.023, bar + 0.14, ceiling, -0.948, silver, -0.996);
-    if (!bank) band(eye - 0.045, eye + 0.045, 3.89, 4.45, -0.96, slate, -1.05);
-    for (const offset of [-0.234, 0, 0.234]) {
-      const a = eye + offset;
-      band(a - 0.058, a + 0.058, bar - 0.008, bar + 0.148, -0.9, tires, -1.057);
+  if (!bank) {
+    band(l + 0.23, r - 0.23, bar, bar + 0.14, -0.91, amber, -1.047);
+    for (const s of [-1, 1]) {
+      const eye = centre + s * (clear - 0.65);
+      band(eye - 0.023, eye + 0.023, bar + 0.14, ceiling, -0.948, silver, -0.996);
+      band(eye - 0.045, eye + 0.045, 3.89, 4.45, -0.96, slate, -1.05);
+      for (const offset of [-0.234, 0, 0.234]) {
+        const a = eye + offset;
+        band(a - 0.058, a + 0.058, bar - 0.008, bar + 0.148, -0.9, tires, -1.057);
+      }
     }
-    const pier = centre + s * half, face = bank ? 0.08 : 0.16;
-    for (let j = 1; j < 6; j++) {
-      const y = j * 0.684;
-      panel(pier - 0.319, pier + 0.319, y, y + 0.022, cornice, face + 0.014);
+  }
+  for (const s of [-1, 1]) {
+    const pier = centre + s * (half + (bank ? .32 : 0)), face = bank ? .143 : .16;
+    if (!bank) {
+      for (let j = 1; j < 6; j++) {
+        const y = j * 0.684;
+        panel(pier - 0.319, pier + 0.319, y, y + 0.022, cornice, face + 0.014);
+      }
     }
     // Hooded wall lights in the stone course above eye level.
     band(pier - 0.117, pier + 0.117, 2.17, 2.64, face + 0.064, slate, face);
@@ -100,14 +260,7 @@ export function garagePortal(f, centre, half, depth, bank) {
     band(guide - 0.048, guide + 0.048, floor, floor + 0.009, -0.683, lintel, -depth + 0.16);
   }
 
-  // A horizontal drain across the threshold, set behind the brick
-  // walk, then lamps and edge guards receding to the rolling grille.
-  band(l, r, floor, floor + 0.011, -0.25, tires, -0.509);
-  const slots = Math.round((r - l) / 0.104);
-  for (let j = 0; j < slots; j++) {
-    const x = l + (j + 0.5) * (r - l) / slots;
-    band(x - 0.022, x + 0.022, floor + 0.011, floor + 0.016, -0.269, roofs[1], -0.49);
-  }
+  portalFloor(f, l, r, floor, depth);
   for (const d of bank ? [1.52, 4.36, 7.15] : [2.7, 4.61, 6.53]) {
     const h = bank ? 3.51 : 3.95;
     band(centre - 1.24, centre + 1.24, h - 0.081, h, -d + 0.1, recess, -d - 0.1);

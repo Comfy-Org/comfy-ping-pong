@@ -155,7 +155,7 @@ export function parapet(parts, point, first, length, turn, base, lawn = false) {
 
 // The long sides run through the corners. Stop the two short returns
 // just inside them, leaving the granite bed visible between stones.
-export const COPING_DEPTH = 1.06;
+export const COPING_DEPTH = 0.83;
 export function poolCoping(batch, x, z, w, d, pitch) {
   const depth = COPING_DEPTH, courses = [];
   for (const end of [false, true]) {
@@ -164,56 +164,95 @@ export function poolCoping(batch, x, z, w, d, pitch) {
     const count = Math.round(length / pitch), span = length / count;
     courses.push({ length, span });
 
-    // A small undercut above the fascia and two eased edges round the
-    // sawn top. Confine the aggregate to the middle of the texture since
-    // the gaps between these blocks already form the mortar joints.
+    // The pool reads as a single deep ring on a narrow shadow joint.
+    // Recess the foot below the drip and ease just the two top arrises.
+    // Local +Z always faces the promenade, -Z the water.
     const unit = casting([
-      [0.283, span - 0.034, depth - 0.072, 0, 0],
-      [0.305, span - 0.02, depth - 0.026, 0, 0],
-      [0.315, span - 0.02, depth - 0.026, 0, 0],
-      [0.323, span - 0.016, depth, 0, 0],
-      [0.413, span - 0.016, depth, 0, 0],
-      [0.43, span - 0.028, depth - 0.018, 0, 0],
-      [0.438, span - 0.05, depth - 0.044, 0, 0],
-    ], 0.012);
-    const { position, normal, uv } = unit.attributes;
-    for (let i = 0; i < position.count; i++) {
-      const u = Math.abs(normal.getX(i)) > 0.7 ? position.getZ(i) / depth : position.getX(i) / span;
-      const v = Math.abs(normal.getY(i)) > 0.7 ? position.getZ(i) / depth : (position.getY(i) - 0.36) * 2;
-      uv.setXY(i, 0.5 + 0.92 * u, 0.5 + 0.92 * v);
-    }
+      [0.056, span - 0.036, depth - 0.115, 0, 0],
+      [0.069, span - 0.026, depth - 0.115, 0, 0],
+      [0.078, span - 0.014, depth - 0.018, 0, 0],
+      [0.089, span - 0.012, depth, 0, 0],
+      [0.355, span - 0.012, depth, 0, 0],
+      [0.424, span - 0.012, depth, 0, 0],
+      [0.434, span - 0.02, depth - 0.012, 0, 0],
+      [0.438, span - 0.032, depth - 0.024, 0, 0],
+    ], 0.007, [0.28, 0.39, 0.65, 0.92, 1, 1, 1, 1]);
     for (let i = 0; i < count; i++) {
       const u = (i + 0.5) * span - length / 2;
-      for (const v of [-offset, offset]) {
-        batch.add(unit.clone(), x + (end ? v : u), 0, z + (end ? u : v), end ? Math.PI / 2 : 0);
+      const slab = unit.clone();
+      const { position, normal, uv, color } = slab.attributes;
+      for (let k = 0; k < position.count; k++) {
+        const a = position.getX(k), b = position.getZ(k), h = position.getY(k);
+        const top = normal.getY(k) > 0.7;
+        // Keep the chip size in metres on both cut ends and long faces.
+        uv.setXY(k, u + (Math.abs(normal.getX(k)) > 0.7 ? b : a), top ? b : h);
+        const wet = normal.getZ(k) < -0.7 ? 1 - THREE.MathUtils.smoothstep(h, 0.355, 0.424) : 0;
+        const value = color.getX(k) * (1 - wet * 0.54);
+        color.setXYZ(k, value, value * (top ? 1 : 0.87), value * (top ? 1 : 0.65));
       }
+      const turn = end ? Math.PI / 2 : 0;
+      batch.add(slab.clone(), x + (end ? offset : u), 0, z + (end ? -u : offset), turn);
+      batch.add(slab, x - (end ? offset : u), 0, z - (end ? -u : offset), turn + Math.PI);
     }
   }
   return courses;
 }
 
-// Turn the profile of the tree wells around the trunk. The radial
-// joints in the coping fall between groups of flutes on the bowl.
+// Two tapered coping stones per side of the octagonal apron. Saw the
+// ends on radii and ease the top and bottom edges back from the joint.
+function wellCap() {
+  const profile = [[0.785, 1.51, 0.015], [0.808, 1.62, 0], [0.92, 1.62, 0], [0.943, 1.597, 0.012]];
+  const g = new THREE.BoxGeometry(1, 1, 1, 3, profile.length - 1, 1);
+  const { position: p, uv } = g.attributes;
+  for (let i = 0; i < p.count; i++) {
+    const [y, outer, bevel] = profile[Math.round((p.getY(i) + 0.5) * (profile.length - 1))];
+    const r = p.getZ(i) > 0 ? outer : 1.33 + bevel;
+    const a = p.getX(i) * (Math.PI / 8 - (0.012 + bevel * 2) / r);
+    p.setXYZ(i, r * Math.sin(a), y, r * Math.cos(a));
+    // Keep the texture's straight slab joint off the curved surface.
+    uv.setX(i, 0.04 + 0.92 * uv.getX(i));
+  }
+  const unit = g.toNonIndexed();
+  unit.computeVertexNormals();
+  return unit;
+}
+
+// Put the recess at the dark stroke of each flute. One turn spans
+// two repeats of the ribbed concrete, eight flutes per coping stone.
+function wellDrum() {
+  const g = new THREE.LatheGeometry([new THREE.Vector2(1.48, 0.135), new THREE.Vector2(1.56, 0.742)], 128 * 3);
+  const { position: p, uv } = g.attributes;
+  for (let i = 0; i < p.count; i++) {
+    const j = Math.floor(i / 2);
+    const t = Math.floor(j / 3) + [0.125, 0.32, 0.93][j % 3];
+    const a = t * Math.PI / 64;
+    const r = (i % 2 ? 1.56 : 1.48) - (j % 3 ? 0 : 0.014);
+    p.setXYZ(i, r * Math.sin(a), p.getY(i), r * Math.cos(a));
+    uv.setX(i, t / 64);
+  }
+  // Split the UV at each repeat so the clamped map never runs back
+  // through all the flutes on the last facet.
+  const drum = g.toNonIndexed();
+  const tex = drum.attributes.uv;
+  for (let i = 0; i < tex.count; i++) tex.setX(i, tex.getX(i) - Math.floor(i / (64 * 3 * 6)));
+  drum.computeVertexNormals();
+  return drum;
+}
+
 export function treeWell({ planters, dark, stone, green }, x, z) {
-  const lathe = (batch, section, repeats = 1) => {
-    const g = new THREE.LatheGeometry(section.map(([r, y]) => new THREE.Vector2(r, y)), 24);
-    const { uv } = g.attributes;
-    // The fluting texture clamps at its edges. Mirror the two halves
-    // around the drum, keeping the coping on its own repeating grid.
-    for (let i = 0; i < uv.count; i++) {
-      const u = uv.getX(i);
-      uv.setX(i, batch === planters ? Math.abs(2 * u - 1) : u * repeats);
-    }
-    const folded = g.toNonIndexed();
-    folded.computeVertexNormals();
-    batch.add(folded, x, 0, z);
+  const lathe = section => {
+    const points = section.map(([r, y]) => new THREE.Vector2(r, y));
+    const g = new THREE.LatheGeometry(points, 48).toNonIndexed();
+    g.computeVertexNormals();
+    dark.add(g, x, 0, z);
   };
-  // A broad foot meets the brick. Recess only the joint under the cap
-  // so the drums keep their weight when seen in a row across the walk.
-  lathe(dark, [[1.54, 0], [1.54, 0.072], [1.47, 0.11]]);
-  lathe(planters, [[1.47, 0.11], [1.49, 0.18], [1.56, 0.742]]);
-  lathe(dark, [[1.56, 0.742], [1.51, 0.752], [1.51, 0.785]]);
-  lathe(stone, [[1.51, 0.785], [1.62, 0.808], [1.62, 0.917],
-    [1.594, 0.943], [1.355, 0.943], [1.33, 0.819]], 12);
-  green.add(new THREE.CircleGeometry(1.36, 24).rotateX(-Math.PI / 2), x, 0.831, z);
+  // A recessed toe at the paving and a dark bed behind the cap joints.
+  lathe([[1.49, 0], [1.49, 0.04], [1.54, 0.053], [1.54, 0.099],
+    [1.505, 0.126], [1.505, 0.14], [1.45, 0.14]]);
+  lathe([[1.53, 0.73], [1.562, 0.742], [1.523, 0.756], [1.523, 0.785],
+    [1.586, 0.814], [1.586, 0.917], [1.343, 0.917]]);
+  planters.add(wellDrum(), x, 0, z);
+  const unit = wellCap();
+  for (let i = 0; i < 16; i++) stone.add(unit.clone(), x, 0, z, (i + 0.5) * Math.PI / 8);
+  green.add(new THREE.CircleGeometry(1.36, 48).rotateX(-Math.PI / 2), x, 0.831, z);
 }

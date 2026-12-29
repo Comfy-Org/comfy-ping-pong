@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FRONTAGE as t, transitAluminium } from '../materials.js';
+import { FRONTAGE as t, castStone, transitAluminium } from '../materials.js';
 import { strips } from '../plan.js';
 import { around, face } from './StreetFront.js';
 import { STREET } from './Podium.js';
@@ -326,13 +326,16 @@ export function transitCenter(mass, { id, ring }, glass, shadows, colliders) {
       const u = (s - spans[i - 1]) / (spans[i] - spans[i - 1]);
       return spring + (.76 + .52 * out) * 4 * u * (1 - u);
     };
-    const stationPlan = { ...ctx, spans, center, height };
+    const stone = new Parts();
+    const stationPlan = { ...ctx, spans, center, height, stone };
     endCanopy(stationPlan, true);
     endCanopy(stationPlan, false);
     clerestory(stationPlan);
     vaults(stationPlan);
     waitingRoom(stationPlan);
-    platformFittings(stationPlan, ring);
+    const ties = spans.slice(1, -1).map(s => ({ s, d: center(s), base: 4.31 }));
+    platformFittings(stationPlan, ring, ties);
+    group.add(stone.mesh(castStone(), 'Transit platform precast bases'));
   }
   group.add(shell.mesh(transitAluminium(), 'Silver canopy panels'));
   return group;

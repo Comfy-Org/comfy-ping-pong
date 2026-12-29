@@ -1,10 +1,11 @@
+import { brickFace } from './StreetFront.js';
 import { FRONTAGE } from '../materials.js';
 
 const { bronze, cornice, lintel, recess, shop, silver, slate, tires, windows } = FRONTAGE;
 
 // Fold the canopy skin over the edge. The recessed lamps sit in the
 // middle of alternate soffit trays, clear of the longitudinal seams.
-function soffit({ band }, l, r, front, back, y, count) {
+export function soffit({ band }, l, r, front, back, y, count) {
   const pitch = (r - l) / count;
   band(l, r, y - 0.075, y + 0.024, front + 0.035, slate, front - 0.075);
   band(l, r, y - 0.036, y + 0.013, front + 0.054, silver, front + 0.03);
@@ -21,7 +22,7 @@ function soffit({ band }, l, r, front, back, y, count) {
 
 // The centre pair swings separately from the fixed sidelights.
 // Keep the rail, closer and push plates behind the existing pulls.
-function doorPair({ band, panel }, centre, pitch, depth, head, floor) {
+export function doorPair({ band, panel }, centre, pitch, depth, head, floor) {
   // A ribbed mat sits in a thin metal tray within the recess.
   const left = centre - pitch, right = centre + pitch;
   band(left, right, floor, floor + 0.009, depth + 1.16, silver, depth);
@@ -43,26 +44,109 @@ function doorPair({ band, panel }, centre, pitch, depth, head, floor) {
   }
 }
 
-// Run the bed joints around the full reveal, including the returns
-// seen at walking height. Each light is fixed to a stone pier.
-export function arcadePier({ band, panel }, x, end, lamp) {
+const pierRise = (4.79 - 0.535) / 5;
+
+// Bond the stone through the reveal as far as the glass. At the
+// central portal only the inner return is exposed to the walk.
+function pierFacing(stone, { point }, left, right, front, lo, hi, rise, back, side = 0) {
+  const skin = (a, b, offset) => brickFace(stone, a, b, hi, FRONTAGE.exchangeStone,
+    lo, { scale: 2.5, rise, offset });
+  // brickFace projects 17 mm from its baseline.
+  skin(point(left, front - 0.011), point(right, front - 0.011), 0);
+  if (side >= 0) skin(point(left + 0.011, back), point(left + 0.011, front), back - front);
+  if (side <= 0) skin(point(right - 0.011, front), point(right - 0.011, back), right - left);
+}
+
+// Continue the arcade bond around the lower garage openings. The
+// short piers stop one course earlier, below the ventilation grille.
+function pierCourses(stone, f, x, end, count, base) {
+  const { band } = f;
+  band(x, end, base, 0.46, 0.16, slate, -1.98);
   band(x - 0.018, end + 0.018, 0.46, 0.535, 0.19, cornice, -1.98);
-  for (let i = 1; i < 5; i++) {
-    const y = 0.51 + 4.38 * i / 5;
-    panel(x, end, y, y + 0.021, cornice, 0.149);
-    for (const u of [x, end]) band(u - 0.008, u + 0.008, y, y + 0.021, 0.12, cornice, -1.98);
+  const head = 0.535 + count * pierRise;
+  band(x + 0.023, end - 0.023, 0.535, head, 0.095, recess, -1.98);
+  for (let i = 0; i < count; i++) {
+    const lo = 0.535 + i * pierRise, hi = lo + pierRise - 0.018;
+    band(x, end, lo, hi, 0.12, lintel, -1.98);
+    pierFacing(stone, f, x, end, 0.12, lo, hi, i * pierRise, -1.85);
   }
-  band(x - 0.065, end + 0.065, 4.79, 4.89, 0.3, cornice, -2.01);
-  if (!lamp) return;
-  const c = (x + end) / 2;
-  band(c - 0.115, c + 0.115, 2.25, 2.97, 0.19, bronze, 0.12);
+  return head;
+}
+
+export function garagePier(mass, stone, f, x, end) {
+  const head = pierCourses(stone, f, x, end, 4, 0);
+  const cap = out => f.rect(x, end, out, -1.98);
+  mass.loft(cap(0.12), cap(0.21), head, 4.12, FRONTAGE.precast);
+  f.band(x, end, 4.12, 4.21, 0.21, lintel, -1.98);
+  pierLight(f, (x + end) / 2, 0.12);
+}
+
+export function arcadePier(mass, stone, f, x, end, lamp) {
+  const { band, rect } = f;
+  pierCourses(stone, f, x, end, 5, 0.04);
+  band(x - 0.045, end + 0.045, 4.79, 4.86, 0.21, cornice, -2.01);
+  mass.loft(rect(x - 0.035, end + 0.035, 0.19, -2),
+    rect(x - 0.12, end + 0.12, 0.48, -2.1), 4.86, 5.11, FRONTAGE.precast);
+  band(x - 0.12, end + 0.12, 5.11, 5.21, 0.48, lintel, -2.1);
+  if (lamp) pierLight(f, (x + end) / 2, 0.12);
+}
+
+export function pierLight({ band, panel }, c, back) {
+  band(c - 0.115, c + 0.115, 2.25, 2.97, 0.19, bronze, back);
   band(c - 0.078, c + 0.078, 2.33, 2.89, 0.278, lintel, 0.19);
   panel(c - 0.051, c + 0.051, 2.34, 2.88, shop, 0.286, lintel);
   for (const y of [2.29, 2.89]) band(c - 0.102, c + 0.102, y, y + 0.05, 0.31, bronze, 0.19);
 }
 
-export function arcadeBay(f, a, b, entry) {
+// Continue the sidewalk joints through the recess. The centre flags
+// meet the mat tray, while the side runs stop at the window plinths.
+function arcadePaving({ band }, a, pitch, count, entry, floor, depth) {
+  const middle = count / 2;
+  for (let i = 0; i < count; i++) {
+    const l = a + i * pitch, r = l + pitch;
+    const door = entry && (i === middle - 1 || i === middle);
+    const field = door ? FRONTAGE.precast : FRONTAGE.roofs[0];
+    band(l + 0.008, r - 0.008, floor, floor + 0.012, 0.072, field, depth + 1.174);
+    if (!door) {
+      band(l + 0.008, r - 0.008, floor, floor + 0.012, depth + 1.158, field, -1.61);
+    }
+  }
+  if (entry) {
+    const mid = a + middle * pitch;
+    band(mid - pitch, mid + pitch, floor, floor + 0.012, depth + 1.16, slate, depth);
+  }
+}
+
+// The granite strip at the back of the sidewalk rises to the recess
+// in individual bevelled stones. Leave the through walk completely flat.
+function arcadeEntry(mass, f, left, pitch, count, depth, head, floor) {
+  const { rect, point, band } = f;
+  for (let i = 0; i < count; i++) {
+    const l = left + pitch * i, r = l + pitch;
+    mass.loft(rect(l + 0.006, r - 0.006, 0.3, 0.06),
+      rect(l + 0.01, r - 0.01, 0.088, 0.072), 0.003, floor, FRONTAGE.roofs[0], { cap: true });
+  }
+  // Two circular grips on short stand-offs. Return both ends to
+  // the glass, with a bronze escutcheon beneath each mounting foot.
+  const centre = left + pitch * count / 2;
+  doorPair(f, centre, pitch, depth, head, floor);
+  for (const side of [-1, 1]) {
+    const x = centre + side * 0.17;
+    const grip = Array.from({ length: 10 }, (_, i) => {
+      const a = i * Math.PI / 5;
+      return point(x + 0.029 * Math.sin(a), depth + 0.193 + 0.029 * Math.cos(a));
+    });
+    mass.block(grip, { base: 0.738, top: 1.836, tone: silver, edges: false, soffit: true });
+    for (const h of [0.802, 1.772]) {
+      band(x - 0.052, x + 0.052, h - 0.052, h + 0.052, depth + 0.037, bronze, depth);
+      band(x - 0.021, x + 0.021, h - 0.022, h + 0.022, depth + 0.192, silver, depth + 0.037);
+    }
+  }
+}
+
+export function arcadeBay(mass, f, a, b, entry) {
   const { band } = f, pitch = (b - a) / 4;
+  arcadePaving(f, a, pitch, 4, entry, 0.043, -1.85);
   for (let i = 0; i < 4; i++) {
     if (entry && (i === 1 || i === 2)) continue;
     const l = a + i * pitch, r = l + pitch;
@@ -71,43 +155,243 @@ export function arcadeBay(f, a, b, entry) {
   }
   if (entry) {
     soffit(f, a, b, 0.65, -1.74, 3.32, 5);
-    doorPair(f, (a + b) / 2, pitch, -1.85, 3.26, 0.043);
+    arcadeEntry(mass, f, a, pitch, 4, -1.85, 3.26, 0.055);
   }
 }
 
-export function arcadePortal(f, pitch) {
-  const w = f.length;
+// The folded silver screen sits between the stone returns. Four
+// slots on either side of the centre blade open into a dark reveal.
+// The blade projects over the canopy, clear of the glass behind it.
+export function portalScreen(mass, { length: w, point, band, panel }) {
+  const mid = w / 2, foot = 4.91, base = 6.33, pitch = 1.29;
+  const top = base + 4 * pitch;
+  band(-0.32, w + 0.32, 4.16, 4.84, 3.02, slate, -2.54);
+  band(-0.34, w + 0.34, 4.84, foot, 3.07, silver, -2.54);
+  const tray = (w + 0.64) / 8;
+  for (let i = 0; i < 8; i++) {
+    const t = -0.32 + i * tray;
+    band(t + 0.012, t + tray - 0.012, 4.21, 4.84, 3.046, silver, 3.02);
+  }
+  for (const edge of [-0.345, w + 0.32]) {
+    for (let i = 0; i < 3; i++) {
+      const d = 3.02 - i * 1.06;
+      band(edge, edge + 0.025, 4.21, 4.84, d, silver, d - 1.04);
+    }
+  }
+  band(0.54, w - 0.54, foot, top, -0.57, tires, -1.99);
+  band(0.54, w - 0.54, foot, base, -0.18, FRONTAGE.windows[3], -0.58);
+  for (const [l, r] of [[0.54, mid - 0.16], [mid + 0.16, w - 0.54]]) {
+    for (let i = 0; i < 4; i++) {
+      const y = base + i * pitch;
+      const left = l + 0.31, right = r - 0.31;
+      band(l, r, y + 0.41, y + pitch - 0.035, -0.12, silver, -0.61);
+      for (const a of [l, right]) band(a, a + 0.31, y, y + 0.41, -0.12, silver, -0.61);
+      // The throat is shallow enough to see its dark lining from
+      // the near sidewalk, even looking up at the highest slot.
+      panel(left, right, y + 0.095, y + 0.41, tires, -0.23);
+      band(left, right, y + 0.045, y + 0.11, -0.17, slate, -0.58);
+      band(l, r, y, y + 0.045, -0.07, silver, -0.61);
+    }
+  }
+  band(0.49, w - 0.49, top, top + 0.078, 0, silver, -2.81);
+  band(mid - 0.16, mid + 0.16, foot, top + 0.39, 1.04, slate, -0.64);
+  const step = (top + 0.39 - foot) / 6;
+  for (let i = 0; i < 6; i++) {
+    band(mid - 0.16, mid + 0.16, foot + i * step, foot + (i + 1) * step - 0.035, 1.07, silver, 1.04);
+  }
+  // Paired cylindrical uplights on the canopy deck. Their collars
+  // and bases share the facade mesh, with no lights in the render loop.
+  for (const x of [mid - 2.32, mid + 2.32]) {
+    const ring = r => Array.from({ length: 12 }, (_, i) =>
+      point(x + r * Math.sin(i * Math.PI / 6), 2.24 + r * Math.cos(i * Math.PI / 6)));
+    for (const [lo, hi, r, tone] of [[0, 0.13, 0.42, slate], [0.13, 0.45, 0.33, silver],
+      [0.45, 0.505, 0.36, slate], [0.505, 1.05, 0.33, silver], [1.05, 1.1, 0.35, lintel]]) {
+      mass.block(ring(r), { base: foot + lo, top: foot + hi, tone, edges: false });
+    }
+  }
+}
+
+export function arcadePortal(mass, stone, f, jamb, pitch) {
+  const { length: w, band } = f;
+  arcadePaving(f, jamb, pitch, 6, true, 0.055, -1.81);
+  arcadeEntry(mass, f, jamb, pitch, 6, -1.81, 2.98, 0.067);
   soffit(f, -0.32, w + 0.32, 3.02, -1.75, 4.16, 9);
-  doorPair(f, w / 2, pitch, -1.81, 2.98, 0.055);
-  for (let j = 0; j <= 6; j++) {
-    const x = 0.53 + j * pitch;
-    f.band(x - 0.023, x + 0.023, 4.16, 4.59, 3.044, slate, 3.01);
-  }
+
+  // Carry the arcade beds round both cheeks and up behind the hood.
+  // Recess the backing so the narrow open joints remain in shadow.
   for (const side of [-1, 1]) {
-    const x = w / 2 + side * 0.17;
-    for (const y of [0.77, 1.76]) f.band(x - 0.026, x + 0.026, y, y + 0.05, -1.58, silver, -1.81);
+    const l = side < 0 ? 0 : w - jamb, r = l + jamb;
+    band(l, r, 0, 0.46, 0.16, slate, -2.03);
+    band(l, r, 0.46, 0.535, 0.19, cornice, -2.03);
+    band(l + 0.024, r - 0.024, 0.535, 10.01, 0.125, recess, -3.05);
+    for (let i = 0; i < 11; i++) {
+      const lo = 0.535 + i * pierRise, hi = i === 10 ? 10.01 : lo + pierRise - 0.018;
+      band(l, r, lo, hi, 0.18, lintel, -3.05);
+      pierFacing(stone, f, l, r, 0.18, lo, hi, i * pierRise, -1.81, side);
+    }
+    const x = side < 0 ? jamb : w / 2 + pitch;
+    band(x, x + 2 * pitch, 0.055, 0.32, -1.64, slate, -1.98);
+    band(x, x + 2 * pitch, 0.32, 0.376, -1.59, silver, -1.83);
   }
-  for (const x of [0.53, w / 2 + pitch]) {
-    f.band(x, x + 2 * pitch, 0.055, 0.32, -1.64, slate, -1.98);
-    f.band(x, x + 2 * pitch, 0.32, 0.376, -1.59, silver, -1.83);
+}
+
+// The island begins behind the threshold. Round its concrete nose and
+// seat the reader and guard post on top, inside the original lane lines.
+function readerIsland(mass, { point, band, panel }, x) {
+  const nose = r => [
+    ...Array.from({ length: 11 }, (_, i) => {
+      const a = i * Math.PI / 10;
+      return point(x - r * Math.cos(a), -1.98 + r * Math.sin(a));
+    }),
+    point(x + r, -7.6), point(x - r, -7.6),
+  ];
+  mass.loft(nose(0.32), nose(0.32), 0.04, 0.228, cornice);
+  mass.loft(nose(0.32), nose(0.284), 0.228, 0.27, FRONTAGE.precast, { cap: true });
+  const post = r => Array.from({ length: 12 }, (_, i) =>
+    point(x + r * Math.sin(i * Math.PI / 6), -1.99 + r * Math.cos(i * Math.PI / 6)));
+  for (const [base, top, r, tone] of [
+    [0.27, 0.33, 0.144, slate], [0.33, 0.86, 0.09, FRONTAGE.theatreBlock],
+    [0.86, 0.94, 0.09, lintel], [0.94, 1.04, 0.09, FRONTAGE.theatreBlock],
+  ]) mass.block(post(r), { base, top, tone, roof: tone, edges: false });
+
+  band(x - 0.23, x + 0.23, 0.27, 0.39, -2.4, slate, -3.12);
+  band(x - 0.2, x + 0.2, 0.39, 1.38, -2.44, silver, -3.08);
+  band(x - 0.23, x + 0.23, 1.38, 1.45, -2.35, slate, -3.12);
+  panel(x - 0.166, x + 0.166, 0.46, 1.33, recess, -2.425);
+  panel(x - 0.125, x + 0.125, 1.08, 1.276, tires, -2.413, windows[1]);
+  band(x - 0.116, x + 0.116, 0.955, 0.997, -2.388, silver, -2.438);
+  for (const side of [-1, 1]) {
+    const t = x + side * 0.209;
+    band(t - 0.018, t + 0.018, 0.89, 1.3, -2.53, slate, -2.97);
+    band(t - 0.038, t + 0.038, 0.98, 1.046, -2.62, tires, -2.88);
+  }
+  band(x - 0.19, x + 0.19, 0.27, 3.78, -6.35, FRONTAGE.roofs[1], -7.1);
+  for (const y of [0.62, 1.06]) panel(x - 0.19, x + 0.19, y, y + 0.12, lintel, -6.33);
+}
+
+// Recess a narrow slot drain behind each sill. Short lengths of
+// stainless edging meet at the joints, clear of the door guides.
+export function slotDrain({ band }, l, r, floor) {
+  band(l, r, floor, floor + 0.009, -0.16, tires, -0.31);
+  const n = Math.ceil((r - l) / 0.96);
+  for (let i = 0; i < n; i++) {
+    const a = l + (r - l) * i / n, b = l + (r - l) * (i + 1) / n;
+    for (const d of [0.16, 0.256]) {
+      band(a + 0.009, b - 0.009, floor + 0.009, floor + 0.017, -d, silver, -d - 0.054);
+    }
+  }
+}
+
+// Ease the guide kerbs up from the sill and close the space below
+// the lining. The rubber returns stay behind the first drain.
+function laneKerb(mass, { band, rect }, edge, side) {
+  const span = (a, b) => side > 0 ? [edge + a, edge + b] : [edge - b, edge - a];
+  band(...span(0, 0.18), 0.04, 0.38, -2.67, cornice, -14.5);
+  for (let i = 0; i < 2; i++) {
+    const start = i ? 1.42 : 0.12, end = i ? 2.67 : 1.42;
+    const section = (rise, cut) => rect(...span(0, 0.18 - cut),
+      -start - (i ? 0 : 0.53 * rise) - cut, -end + cut);
+    mass.loft(section(0, 0), section(0.88, 0), 0.04, 0.338, cornice);
+    mass.loft(section(0.88, 0), section(1, 0.034), 0.338, 0.38, FRONTAGE.precast, { cap: true });
+  }
+  band(...span(0, 0.068), 0.38, 1.38, -0.69, tires, -1.21);
+  for (let j = 0; j < 5; j++) {
+    const y = 0.46 + j * 0.19;
+    band(...span(0.068, 0.098), y, y + 0.092, -0.7, slate, -1.2);
+  }
+}
+
+// Keep the three soffit trays and the wheel guides on the same pitch
+// as the opening. Everything below the head stays behind the jambs.
+export function garageEntry(mass, f, l, r) {
+  const { band, panel } = f;
+  const lane = (r - l) / 3;
+  laneKerb(mass, f, l, 1);
+  laneKerb(mass, f, r, -1);
+  for (let i = 0; i < 3; i++) {
+    const a = l + i * lane, b = a + lane, x = (a + b) / 2;
+    if (i) readerIsland(mass, f, a);
+    slotDrain(f, a + 0.2, b - 0.2, 0.04);
+    band(a + 0.027, b - 0.027, 3.69, 3.78, 0.13, slate, -2.72);
+    band(a + 0.027, b - 0.027, 3.74, 4.16, 0.19, FRONTAGE.roofs[1], 0.12);
+    band(a + 0.027, b - 0.027, 3.71, 3.76, 0.207, silver, 0.11);
+    panel(a + 0.115, b - 0.115, 3.84, 4.062, recess, 0.2);
+    for (const y of [3.871, 3.946, 4.021]) {
+      band(a + 0.115, b - 0.115, y, y + 0.022, 0.235, slate, 0.191);
+    }
+    for (const d of [0.46, 1.88]) {
+      band(x - 0.84, x + 0.84, 3.614, 3.69, -d, tires, -d - 0.26);
+      band(x - 0.76, x + 0.76, 3.589, 3.614, -d - 0.035, lintel, -d - 0.225);
+    }
+    for (const t of [a + 0.42, b - 0.42]) {
+      band(t - 0.048, t + 0.048, 0.04, 0.052, -0.48, lintel, -8.46);
+    }
+  }
+}
+
+// Separate the four recessed vents at the stone piers. A sloping
+// blade tucks under the one above it, behind the three frame uprights.
+export function garageVent(mass, { band, rect }, l, r) {
+  band(l, r, 4.49, 4.54, 0.085, silver, -0.27);
+  band(l, r, 5.325, 5.37, 0.06, slate, -0.27);
+  for (const x of [l, (l + r) / 2 - 0.029, r - 0.058]) {
+    band(x, x + 0.058, 4.54, 5.325, 0.055, slate, -0.27);
+  }
+  const blade = d => rect(l + 0.058, r - 0.058, d, d - 0.031);
+  for (let j = 0; j < 5; j++) {
+    const y = 4.558 + j * 0.155;
+    mass.loft(blade(0.03), blade(-0.124), y, y + 0.102, silver, { cap: true, soffit: true });
+    band(l + 0.058, r - 0.058, y - 0.014, y + 0.012, 0.033, FRONTAGE.roofs[1], -0.008);
   }
 }
 
 // Recess the sectional doors behind folded guides. Divide the vision
 // strip into individual rubber-gasketed lights and fit a bottom seal.
-export function loadingDoor({ band, panel }, l, r) {
+export function loadingDoor(mass, f, l, r) {
+  const { band, panel, rect } = f;
+  slotDrain(f, l + 0.21, r - 0.21, 0.047);
+  // Folded head flashing, rubber jamb seals and short ribbed guards.
+  band(l, r, 4.066, 4.21, -0.11, slate, -0.69);
+  band(l, r, 4.151, 4.212, 0.04, silver, -0.14);
+  for (const x of [l, r - 0.17]) {
+    band(x, x + 0.17, 0.048, 1.23, -0.095, tires, -0.46);
+    for (let i = 0; i < 6; i++) {
+      const y = 0.16 + i * 0.18;
+      band(x, x + 0.17, y, y + 0.083, -0.068, slate, -0.11);
+    }
+  }
   for (const x of [l, r - 0.11]) band(x, x + 0.11, 0.05, 4.21, -0.45, slate, -0.68);
   band(l, r, 0.048, 0.165, -0.55, tires, -0.68);
-  band(l + 0.11, r - 0.11, 2.47, 2.86, -0.59, tires, -0.68);
-  const dx = (r - l - 0.22) / 5;
-  for (let i = 0; i < 5; i++) {
-    const x = l + 0.11 + i * dx;
-    panel(x + 0.054, x + dx - 0.054, 2.523, 2.807, windows[2], -0.573, silver);
+  // Fold the sheet back into each horizontal joint. The bottom
+  // course sits on the rubber seal and the top runs into the hood.
+  const left = l + 0.11, right = r - 0.11;
+  const fold = d => rect(left, right, d, -0.68);
+  for (let j = 0; j < 10; j++) {
+    if (j === 6) continue; // glazed section
+    const lo = j ? 0.082 + j * 0.4 : 0.165, hi = j === 9 ? 4.066 : 0.458 + j * 0.4;
+    mass.loft(fold(-0.656), fold(-0.597), lo, lo + 0.034, slate);
+    panel(left, right, lo + 0.034, hi - 0.034, FRONTAGE.roofs[1], -0.597, cornice);
+    mass.loft(fold(-0.597), fold(-0.656), hi - 0.034, hi, silver);
+    const mid = (lo + hi) / 2;
+    panel(left, right, mid - 0.008, mid, slate, -0.594);
+    panel(left, right, mid, mid + 0.008, silver, -0.594);
   }
-  for (const x of [l + 0.32, r - 0.32]) {
+
+  // Let the glazing sit behind the rubber lips. The end stiles
+  // carry the hinge straps clear of both outside panes.
+  band(left, right, 2.47, 2.87, -0.655, tires, -0.68);
+  for (const y of [2.47, 2.816]) band(left, right, y, y + 0.054, -0.579, slate, -0.655);
+  const step = (right - left - 0.42) / 5;
+  for (let i = 0; i <= 5; i++) {
+    const x = left + 0.21 + i * step;
+    band(i ? x - 0.038 : left, i < 5 ? x + 0.038 : right, 2.524, 2.816, -0.579, slate, -0.655);
+    if (i < 5) panel(x + 0.052, x + step - 0.052, 2.538, 2.802, windows[2], -0.632, silver);
+  }
+  for (const x of [left + 0.124, right - 0.124]) {
     for (let j = 1; j < 10; j++) {
       const y = 0.07 + j * 0.4;
-      band(x - 0.047, x + 0.047, y - 0.064, y + 0.064, -0.555, cornice, -0.68);
+      band(x - 0.047, x + 0.047, y - 0.064, y + 0.064, -0.562, silver, -0.66);
+      band(x - 0.058, x + 0.058, y - 0.014, y + 0.014, -0.544, slate, -0.562);
     }
   }
 }

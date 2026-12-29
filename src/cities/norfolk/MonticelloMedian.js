@@ -4,8 +4,11 @@ import { macArthurSquare, squareRise, squareTracks } from './MacArthurSquare.js'
 import { towerEntries } from './landmarks/PlazaTower.js';
 import { warehouseBays } from './landmarks/MonticelloRow.js';
 import { stationEntries } from './landmarks/MonticelloApartments.js';
-import { stationTrack, stationGutter } from './landmarks/MonticelloTrack.js';
-import { boardingSurface, shelterTrim } from './landmarks/MonticelloStation.js';
+import { stationWindbreak } from './landmarks/MonticelloWindbreak.js';
+import { stationLamps } from './props/MonticelloLamps.js';
+import { stationSeats } from './props/MonticelloSeats.js';
+import { stationAxis, stationTrack, stationGutter } from './landmarks/MonticelloTrack.js';
+import { boardingSurface, shelterTrim, stationRoof } from './landmarks/MonticelloStation.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { banks, panels } from './props/WalkRuns.js';
@@ -24,6 +27,8 @@ const rect = (l, r, a, b) => [at(l, a), at(r, a), at(r, b), at(l, b)];
 
 // Keep the toe of the ramp back from the Freemason crosswalk.
 const first = 202, last = 264.9, run = 4.7, rise = 0.3, half = 2.04;
+// Keep the rail heads continuous through both Freemason ladders.
+const crossingEnd = 281.15;
 
 export function platformRise(x, z) {
   if (z > 640) return squareRise(x, z);
@@ -44,6 +49,65 @@ function boardingIsland(mass) {
   }
 }
 
+const trackEdge = (side, z) => stationAxis(side, z) - side * trackBedWidth / 2;
+
+// The two brick track strips narrow beyond the ramp. Fill between
+// their inside edges through the junction, up to the far walk.
+function crossingBed(bed) {
+  const stops = [last, ...tideAlignment.map(p => p[1]).filter(z => z > last && z < crossingEnd), crossingEnd];
+  const line = side => stops.map(z => [trackEdge(side, z) + side * 0.02, z]);
+  bed.shape([...line(-1), ...line(1).reverse()]);
+}
+
+// Carry the crossing's herringbone into the two framed aprons. Stop
+// beyond the paired drains at one end and between the zebras at the other.
+export function stationAprons(tables, mass) {
+  for (const [near, far] of [[197.84, first - 1.38], [269.45, 276.72]]) {
+    const outer = 0.238, inner = outer + 0.078;
+    brickFrame(mass, trackEdge, near, far, outer);
+    // The inner stone fillet mitres into the headers. Sample the
+    // track taper again at each inset, including the bevel cuts.
+    const rim = d => {
+      const corner = (s, z) => [trackEdge(s, z) - s * d, z];
+      return [corner(-1, near + d), corner(1, near + d), corner(1, far - d), corner(-1, far - d)];
+    };
+    tables.shape(rim(outer));
+    const [a, b, c, d] = [outer, outer + 0.006, inner - 0.006, inner].map(rim);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      mass.loft([a[i], a[j], d[j], d[i]], [b[i], b[j], c[j], c[i]], 0, 0.008, precast, { cap: true });
+    }
+  }
+}
+
+function brickFrame(mass, edge, near, far, depth) {
+  // Follow the taper with two long soldier courses, then fit the
+  // headers between them. Keep each brick square to its own run.
+  const course = (length, at) => {
+    const count = Math.round(length / 0.123);
+    for (let k = 0; k < count; k++) {
+      const brick = gap => {
+        const a = (k + gap) / count, b = (k + 1 - gap) / count;
+        return [at(a, 0), at(b, 0), at(b, depth), at(a, depth)];
+      };
+      const tone = FRONTAGE.masonry[k % 5 === 2 || k % 7 === 1 ? 2 : 0];
+      mass.loft(brick(0.014), brick(0.051), 0, 0.009, tone, { cap: true });
+    }
+  };
+  for (const side of [-1, 1]) {
+    course(far - near, (t, d) => {
+      const z = (side > 0 ? near : far) + side * t * (far - near);
+      return [edge(side, z) - side * d, z];
+    });
+    const end = side > 0 ? near : far;
+    course(edge(1, end) - edge(-1, end) - 2 * depth, (t, d) => {
+      const z = end + side * d;
+      const a = edge(-side, z) + side * depth, b = edge(side, z) - side * depth;
+      return [a + (b - a) * t, z];
+    });
+  }
+}
+
 // Keep the track crossing on brick. End each approach with a flush
 // sill, cutting the east flags to the radius of the lantern corner.
 function stationLandings({ landings, brambleton }) {
@@ -57,13 +121,15 @@ function stationLandings({ landings, brambleton }) {
     at: (t, d) => [start - 1.43 + d, 263.36 + t] });
   landings.push({ width: 3.14, length, at: (t, d) => [start + (edge(d) - start) * t / length, z + d] });
   brambleton.plates.push([-71.47, z, -Math.PI / 2], [-93.54, z, Math.PI / 2]);
-  // A narrow band of header stones at the foot of the platform
-  // keeps the end joint clear of the first stripe and both grooves.
+  // Face the flush sills out from the two ramp toes. The first
+  // meets the brick frame, the other stops at the first stripe.
+  landings.push({ width: 2 * half, length: 1.38, files: 4,
+    at: (t, d) => at(-d, first - t) });
   landings.push({ width: 2 * half, length: z - 1.55 - last, files: 4,
     at: (t, d) => at(d, last + t) });
 }
 
-function shelter(mass, shadows, { screens, colliders }, at, start, end, rise, turn, outside) {
+function shelter(mass, shadows, { screens, colliders, paving }, at, start, end, rise, turn, outside) {
   const rect = (l, r, a, b) => [at(l, a), at(r, a), at(r, b), at(l, b)];
   const box = (l, r, a, b, base, top, tone) =>
     mass.block(rect(l, r, a, b), { base: base + rise, top: top + rise, tone, soffit: true, edges: false });
@@ -74,8 +140,10 @@ function shelter(mass, shadows, { screens, colliders }, at, start, end, rise, tu
     for (let j = 0; j <= 4; j++) {
       const z = start + j * (end - start) / 4;
       const [px, pz] = at(x, z);
+      // The centre island has a jointed shoe built with its column jacket.
+      if (outside) box(x - 0.22, x + 0.22, z - 0.22, z + 0.22, 0, 0.16, cornice);
       for (const [d, base, top, tone] of [
-        [0.22, 0, 0.16, cornice], [0.186, 0.16, 0.32, lintel], [0.143, 0.32, 3.09, lintel],
+        [0.186, 0.16, 0.32, lintel], [0.143, 0.32, 3.09, lintel],
         [0.18, 3.09, 3.18, precast], [0.228, 3.18, 3.34, lintel],
       ]) box(x - d, x + d, z - d, z + d, base, top, tone);
       shadows.pad(px, STREET + rise, pz, 0.43, 0.43, turn, 0.43);
@@ -89,14 +157,18 @@ function shelter(mass, shadows, { screens, colliders }, at, start, end, rise, tu
     // leaving both ends open and an uninterrupted route down the middle.
     const pitch = (end - start) / 4;
     const a = start + (s < 0 ? 1 : 2) * pitch, b = a + pitch;
-    screens.block(rect(x - 0.017, x + 0.017, a, b), { base: rise + 0.31, top: rise + 3.11, tone: silver, edges: false });
-    for (const y of [0.27, 1.07, 2.49, 3.08]) box(x - 0.065, x + 0.065, a, b, y, y + 0.09, lintel);
-    for (let j = 1; j < 4; j++) {
-      const z = a + j * pitch / 4;
-      box(x - 0.057, x + 0.057, z - 0.043, z + 0.043, 0.27, 3.16, lintel);
+    if (outside) {
+      screens.block(rect(x - 0.017, x + 0.017, a, b), { base: rise + 0.31, top: rise + 3.11, tone: silver, edges: false });
+      for (const y of [0.27, 1.07, 2.49, 3.08]) box(x - 0.065, x + 0.065, a, b, y, y + 0.09, lintel);
+      for (let j = 1; j < 4; j++) {
+        const z = a + j * pitch / 4;
+        box(x - 0.057, x + 0.057, z - 0.043, z + 0.043, 0.27, 3.16, lintel);
+      }
+      colliders.push(...strips(rect(x - 0.07, x + 0.07, a, b), { step: 0.3, name: 'screen' }));
+    } else {
+      stationWindbreak(mass, screens, at, x, a, pitch, rise);
+      colliders.push({ name: 'screen', minX: at(x, a)[0] - 0.07, maxX: at(x, b)[0] + 0.07, minZ: a, maxZ: b });
     }
-    if (outside) colliders.push(...strips(rect(x - 0.07, x + 0.07, a, b), { step: 0.3, name: 'screen' }));
-    else colliders.push({ name: 'screen', minX: at(x, a)[0] - 0.07, maxX: at(x, b)[0] + 0.07, minZ: a, maxZ: b });
   }
   // The gable ends project beyond both rows of columns. The seams
   // climb the two pitches from the eaves to the capped ridge.
@@ -105,6 +177,11 @@ function shelter(mass, shadows, { screens, colliders }, at, start, end, rise, tu
   const gable = (w, a, b, y, tone) => mass.loft(rect(-w, w, a, b), rect(-0.06, 0.06, a, b),
     rise + 3.81, rise + y, tone, { cap: true });
   gable(1.83, start - 0.47, end + 0.47, 4.79, lintel);
+  // The centre island has folded metalwork over its projecting gutters.
+  if (!outside) {
+    paving.add(stationRoof(mass, at, start, end, rise));
+    return;
+  }
   for (const s of [-1, 1]) {
     const slope = (a, b, h, tone) => {
       const section = x => rect(s * x - 0.074, s * x + 0.074, a, b);
@@ -346,6 +423,33 @@ function plazaCorner(right, { downtown, brick, grass, borders, landings }, kerbs
       shadows.disc(px, STREET, pz, size * 0.67, size * 1.38, 0.58);
     }
   }
+  return bank.at(-1);
+}
+
+// Mitre each stone between the actual inner and outer chords.
+// A slender reveal stays visible even where the curb is at grade.
+function stationReturn(mass, outer, inner, side) {
+  // Continue the stone gutter around the dropped kerb. Reverse the
+  // shop bank to keep its street face on the same side as the run.
+  const run = outer.map(([x, z], i) => d => [x + (inner[i][0] - x) * d / 0.23,
+    z + (inner[i][1] - z) * d / 0.23]);
+  stationGutter(side > 0 ? run.reverse() : run, mass);
+  for (let i = 1; i < outer.length; i++) {
+    const section = (gap, bevel) => {
+      const point = (t, d) => outer[i - 1].map((v, k) => {
+        const a = v + (outer[i][k] - v) * t;
+        const b = inner[i - 1][k] + (inner[i][k] - inner[i - 1][k]) * t;
+        return a + (b - a) * d;
+      });
+      const ring = [point(gap, bevel), point(1 - gap, bevel),
+        point(1 - gap, 1 - bevel), point(gap, 1 - bevel)];
+      return side > 0 ? ring.reverse() : ring;
+    };
+    const bed = section(0, 0);
+    mass.loft(bed, bed, 0, 0.008, FRONTAGE.roofs[1], { cap: true });
+    mass.loft(section(0.007, 0), section(0.022, 0.05), 0.008, 0.018,
+      i % 3 ? cornice : FRONTAGE.paint[5], { cap: true });
+  }
 }
 
 // Use the same normals as the asphalt and edge paint. Interrupt the
@@ -354,13 +458,26 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
   const drive = roads.find(r => r.id === warehouseDrive);
   const turns = { north: driveTurn(drive, -1), south: driveTurn(drive, 1) };
   const { brick, walks, white, downtown, borders } = avenues;
+  const verge = [];
   for (const [id, runs] of [
     [794634701, [[146, 168], [179, 200], [209, 263]]],
     [1585467994, [[128, 263]]],
   ]) {
     const { right } = carriagewayEdges(roads.find(r => r.id === id));
+    // Continue the west walk across the drive opposite the ramp.
+    // Use the same bank samples as the raised runs at either end so
+    // the dropped granite and gutter pick up their exact end cuts.
+    if (id === 794634701) {
+      const a = right.findIndex(p => p(0)[1] >= 200) - 1;
+      const b = right.findIndex(p => p(0)[1] >= 209);
+      const mouth = right.slice(a, b + 1);
+      stationReturn(mass, mouth.map(p => p(0)), mouth.map(p => p(0.23)), -1);
+      const length = 207.55 - 198.2;
+      avenues.landings.push({ length, width: 1.54, files: 1,
+        at: (t, d) => [-94.39 + 0.13 * t / length + d, 198.2 + t] });
+    }
+    if (id === 794634701) plazaCorner(right, avenues, kerbs, mass, shrubs, shadows);
     if (id === 1585467994) stationSpaces(right, white);
-    else plazaCorner(right, avenues, kerbs, mass, shrubs, shadows);
     for (const [start, end] of runs) {
       const run = right.filter(p => p(0)[1] >= start && p(0)[1] <= end);
       if (start === 146) {
@@ -374,6 +491,13 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
         // raised lip before the two crossings, tapering it to grade.
         // Match the tangent of the Freemason return at the first sill.
         run.unshift(d => [-73.43 + d, 265.37]);
+        // Use the wide brick verges between the tree pits. The
+        // parking bay pinches out this strip beside the shelter.
+        for (const z of [192, 206, 263]) {
+          const distance = p => Math.abs(p(0)[1] - z);
+          const site = run.reduce((a, b) => distance(a) < distance(b) ? a : b);
+          verge.push(site(.95));
+        }
         stationGutter(run, mass, drains, [156, 181, 209, 223.7, 249.3, 261]);
         sidewalkCurb(mass, run, 0.29);
         borders.push({ stations: run, width: 0.29 });
@@ -418,6 +542,10 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
     });
     kerbs.shape([corner, ...arc(radius - (side === -1 ? 0.32 : 0.45))]);
     roadway.shape([corner, ...arc(radius)]);
+    // Continue the straight curb in flush cut stones through both
+    // ramps. Leave the warning plates on their own bed.
+    const outer = arc(radius), inner = arc(radius - 0.23);
+    stationReturn(mass, outer, inner, side);
     if (side === 1) {
       // Flush fan from the two crossing heads to the lantern entrance.
       walks.shape([...arc(radius - 0.32), [-66.41, 268.74], [-66.41, 265.2],
@@ -467,6 +595,7 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
     avenues.landings.push({ width, length, files: width > 3 ? 3 : 2,
       at: (t, d) => [x - length + t - slope * d * (1 - t / length), z - d] });
   }
+  return verge;
 }
 
 // Turn both tracks on concentric arcs into the City Hall median.
@@ -752,7 +881,7 @@ function civicTurn(roads, { walks, borders, yellow, white }, kerbs, roadway, mas
 export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, shadows, shrubs) {
   assemblyCourt(roads.find(r => r.id === assemblyDrive), avenues, kerbs, roadway, mass);
   const drains = [];
-  shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains);
+  const verge = shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains);
   boardingIsland(mass);
   stationLandings(avenues);
   southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows);
@@ -765,7 +894,7 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   centre.push([-84.62, 201.98, 2.12]);
   tracks.bed.shape([...centre.map(([x, z, d]) => [x - d, z]),
     ...centre.reverse().map(([x, z, d]) => [x + d, z])]);
-  tracks.bed.shape(rect(-2.12, 2.12, 264.9, 269.45));
+  crossingBed(tracks.bed);
   for (const side of [-1, 1]) {
     const track = d => [
       ...tideAlignment.map(([x, z, offset]) => [x + side * offset + d, z]),
@@ -778,13 +907,14 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
     }
 
   }
-  const platform = {
-    drains, colliders: [], screens: new Massing(),
-    paving: stationTrack(boardingSurface(at, first, last, run, rise, half), last),
-  };
+  const colliders = [];
   const start = 235.4, end = 248.6;
+  const { boarding, lights, joints } = boardingSurface(at, first, last, run, rise, half, colliders, start, end);
+  const platform = { drains, colliders, screens: new Massing(), paving: stationTrack(boarding, joints, crossingEnd) };
+  const pendants = shelterTrim(mass, at, start, end, rise);
+  stationLamps(platform, shadows, lights, verge, pendants);
   shelter(mass, shadows, platform, at, start, end, rise, 0.0126);
-  shelterTrim(mass, at, start, end, rise);
+  stationSeats(platform, shadows, at, start, end, rise);
   macArthurSquare(roads, avenues, kerbs, roadway, mass, platform.colliders,
     (...args) => shelter(mass, shadows, platform, ...args));
   return platform;

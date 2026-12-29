@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { concreteDeep, galleryMetal, satinMetal, bowlLining, entryTimber, entranceGlass } from '../materials.js';
 import { Flat } from '../geometry.js';
+import { arenaBanners } from './ArenaBanners.js';
 import { addEntrance } from './ArenaEntrance.js';
 import { Facade } from './Facade.js';
 import { Parts } from './parts.js';
@@ -250,6 +251,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
     addEntrance({ facade, fins, decks, metal, canopy, doors, apron, joints }, cx, cz, radius, turn, step, height, i === poolBay);
   }
 
+  arenaBanners(group, { fins, metal }, cx, cz, radius, poolBay * step, step, PANES, GALLERY, transom);
   const glass = doors.mesh(entranceGlass(), 'Arena vestibule glass');
   glass.castShadow = false;
   group.add(glass, decks.mesh(concreteDeep(), 'Concourse frames and stairs'), lining.mesh(bowlLining(), 'Bowl lining'),

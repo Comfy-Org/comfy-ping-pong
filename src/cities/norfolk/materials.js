@@ -167,6 +167,12 @@ export function avenuePaving() {
   return ground('#ffffff', { map: avenueSlab, vertexColors: true });
 }
 
+// Raised light rail platforms share the downtown walk atlas. Their
+// sloping flags use normal depth testing above the street layers.
+export const stationPaving = () => standard({
+  map: avenuePaving().map, vertexColors: true, roughness: 0.93,
+}, 'instanced');
+
 /** Light concrete units at the outside edge of the Brambleton walk. */
 export const avenueKerb = () => standard({ color: '#cfc9bb', roughness: 0.9 }, 'instanced');
 
@@ -237,8 +243,7 @@ export function poolMosaic() {
 }
 
 /** Deterministic aggregate and weathering for the local masonry textures. */
-function grain(g, w, h, amplitude) {
-  const pixels = g.getImageData(0, 0, w, h);
+function grain(g, w, h, amplitude, pixels = g.getImageData(0, 0, w, h)) {
   let seed = 1971;
   for (let i = 0; i < pixels.data.length; i += 4) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -416,55 +421,89 @@ export function greenFlags() {
 
 /** Long pitch of the interlocking clay pavers on the plaza and stair landings. */
 export const PAVER = 0.22;
+// Files across a repeat, courses along it and shoulder as a fraction of pitch.
+export const PLAZA_BOND = { files: 22, rows: 16, shoulder: 5 / 32 };
 const clay = ['#ad8166', '#bf9175', '#ae8069', '#b88b71', '#c4997d', '#b88d76'];
-const plazaClay = ['#ad8166', '#bf9175', '#a4836c', '#c4997d', '#b08c7c', '#b88d76'];
+// Dusty rose and buff pavers across the Scope terrace.
+const plazaClay = ['#a88172', '#b18c7d', '#a48376', '#b99481', '#aa887b', '#ae8677'];
 let paving;
 function plazaBrick() {
   if (!paving) {
-    paving = canvasMap(512, 512, (g, w, h) => {
-      g.fillStyle = '#775f56';
-      g.fillRect(0, 0, w, h);
+    paving = canvasMap(1024, 1024, (g, w, h) => {
+      // Work at twice the resolution of the setting-out grid. Preserve
+      // the pitch where the raised landings meet the flat brickwork.
+      const grid = 512;
+      g.scale(w / grid, h / grid);
+      g.fillStyle = '#594641';
+      g.fillRect(0, 0, grid, grid);
       // Half a course of stagger puts the projecting shoulders into
       // the next file's waist. Repeat the same cut units across each
       // tile edge, including the half bricks at the ends of odd files.
-      const files = 22, rows = 16, pitch = w / files, step = h / rows;
-      const waist = pitch - 5;
+      const { files, rows, shoulder } = PLAZA_BOND;
+      const pitch = grid / files, step = grid / rows, ear = step * shoulder;
+      const waist = pitch - ear;
       const tile = [[0, 0], [waist, 0], [waist, 5.5], [pitch, 10.5],
         [pitch, 21.5], [waist, 26.5], [waist, step], [0, step],
-        [0, 26.5], [-5, 21.5], [-5, 10.5], [0, 5.5]];
+        [0, 26.5], [-ear, 21.5], [-ear, 10.5], [0, 5.5]];
       g.lineJoin = 'round';
       let seed = 1971;
       for (let i = 0; i < files; i++) for (let j = 0; j < rows; j++) {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
         const x = i * pitch, y = (j + (i % 2) * 0.5) * step;
-        g.fillStyle = plazaClay[Math.floor(seed / 4294967296 * plazaClay.length)];
-        for (const u of i ? [x] : [x, w]) for (const v of y + step > h ? [y, y - h] : [y]) {
+        const clayTone = plazaClay[Math.floor(seed / 4294967296 * plazaClay.length)];
+        // Repeat the bevel too, including strokes straddling a tile edge.
+        const across = !i ? [x, grid] : i === files - 1 ? [x, x - grid] : [x];
+        const down = !y ? [y, grid] : j === rows - 1 ? [y, y - grid] : [y];
+        for (const u of across) for (const v of down) {
           g.beginPath();
           for (const [dx, dy] of tile) g.lineTo(u + dx, v + dy);
           g.closePath();
+          g.fillStyle = clayTone;
           g.fill();
-          g.lineWidth = 1.45;
-          g.strokeStyle = '#694e4580';
+          // Round the arrises into the packed joint. Keep the broad
+          // bevel lighter than the narrow recess down its centre.
+          g.lineWidth = 2.8;
+          g.strokeStyle = '#694e4559';
+          g.stroke();
+          g.lineWidth = 1.54;
+          g.strokeStyle = '#694e4599';
+          g.stroke();
+          g.lineWidth = 0.88;
+          g.strokeStyle = '#594641b0';
           g.stroke();
           g.beginPath();
           for (const [dx, dy] of tile.slice(6)) g.lineTo(u + dx + 0.9, v + dy);
           g.lineTo(u + 0.9, v + 0.9);
           g.lineTo(u + waist, v + 0.9);
-          g.lineWidth = 0.85;
-          g.strokeStyle = '#e3d3bb80';
+          g.lineWidth = 0.72;
+          g.strokeStyle = '#e3d3bb99';
           g.stroke();
+          // Small exposed grains in the worn centre, with the same
+          // flecks on the two halves of a brick split by the repeat.
+          let fleck = seed;
+          for (let k = 0; k < 27; k++) {
+            fleck = (Math.imul(fleck, 1664525) + 1013904223) >>> 0;
+            g.fillStyle = k % 3 ? '#694e4559' : '#e3d3bb77';
+            const dx = 1 + (fleck & 255) / 255 * (waist - 3);
+            const dy = 1 + ((fleck >>> 8) & 255) / 255 * (step - 3);
+            g.fillRect(u + dx, v + dy, 0.5 + (fleck >>> 24) / 330, 0.74);
+          }
         }
       }
-      grain(g, w, h, 27);
+      grain(g, w, h, 36);
     });
     paving.wrapS = paving.wrapT = THREE.RepeatWrapping;
     paving.anisotropy = 8;
   }
-  return paving;
+  // Use the same packed joints for relief on the terrace and on the
+  // raised paving so the bevels meet at the pool step and landings.
+  return { map: paving, bumpMap: paving, bumpScale: 0.005 };
 }
-export const plaza = () => ground('#ffffff', { map: plazaBrick() });
-/** Darker clay framing the pool, aligned with the plaza brick field. */
-export const terraceBrick = () => ground('#d6b9a4', { map: plazaBrick() });
+export const plaza = () => ground('#ffffff', plazaBrick());
+/** The clay border continues from the flat plaza onto the raised pool apron. */
+const poolClay = '#d6b9a4';
+export const terraceBrick = () => ground(poolClay, plazaBrick());
+export const poolApron = () => standard({ color: poolClay, ...plazaBrick(), roughness: 1 });
 /** Honed precast sections, with one recessed joint per slab. */
 let precast;
 function precastMap() {
@@ -482,12 +521,42 @@ function precastMap() {
   return precast;
 }
 export const terraceStone = () => standard({ map: precastMap(), roughness: 0.87 });
-/** Warm stone aggregate on the outside face of the reflecting pool. */
+/** Warm aggregate on the plaza seat walls. */
 export function poolFascia() {
   return standard({ color: FRONTAGE.stone, map: precastMap(), roughness: 0.87 });
 }
+/** Exposed chips on the deep pool rim. The geometry carries the warmer
+ * face tint and the damp band on the inside of the basin. */
+let rimAggregate;
+export function poolRim() {
+  if (!rimAggregate) {
+    rimAggregate = canvasMap(512, 512, (g, w, h) => {
+      g.fillStyle = '#e3d3bb';
+      g.fillRect(0, 0, w, h);
+      let seed = 1971;
+      const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+      for (const tone of ['#8a8175', '#b4aa9a', '#f1ede3']) {
+        g.fillStyle = tone;
+        g.beginPath();
+        for (let i = 0; i < 4600; i++) {
+          const x = random() * w, y = random() * h, r = 0.55 + random() * 1.55;
+          g.moveTo(x - r, y);
+          g.lineTo(x, y - r);
+          g.lineTo(x + r, y - 0.4 * r);
+          g.lineTo(x + random() * r, y + r);
+          g.closePath();
+        }
+        g.fill();
+      }
+      grain(g, w, h, 46);
+    });
+    rimAggregate.wrapS = rimAggregate.wrapT = THREE.RepeatWrapping;
+    rimAggregate.anisotropy = 8;
+  }
+  return standard({ map: rimAggregate, bumpMap: rimAggregate, bumpScale: 0.004, roughness: 0.87, vertexColors: true });
+}
 /** Raised stair landings share the plaza brick but take a normal depth test. */
-export const landingBrick = () => standard({ map: plazaBrick(), roughness: 1 });
+export const landingBrick = () => standard({ ...plazaBrick(), roughness: 1 });
 
 // Broad, pale concrete flags at the Monticello entrance. The same
 // warm aggregate runs through the landings and the nosings below.
@@ -813,6 +882,10 @@ export function bowlLining() {
 }
 /** Anodized champagne trim on Scope's exterior mullions and entrance pulls. */
 export const satinMetal = () => standard({ color: '#ceb993', roughness: 0.36, metalness: 0.24 });
+/** Crimson fabric lit from the foyer side of the pool entrance. */
+export const hallDrape = () => standard({
+  color: '#b91f3d', emissive: '#650919', roughness: 0.96, vertexColors: true, side: THREE.DoubleSide,
+});
 /** The warm light behind the foyer's transoms. */
 export const foyerLight = () => basic({ color: '#ffe8a6' });
 // Four adjacent vein cuts for the tall screens on the street sides
@@ -1152,6 +1225,9 @@ export const inlay = () => ground('#a99d8d');
 export const planting = () => standard({ color: '#607747', roughness: 1 });
 /** Aerated water at the jets and where the streams land. */
 export const foam = () => standard({ color: '#d5f6fa', emissive: '#74939b', roughness: 0.24, transparent: true, opacity: 0.57, depthWrite: false });
+/** Feathered sheets of aerated water above the Scope pool. */
+export const poolPlume = () => basic({ color: '#efffff', vertexColors: true, transparent: true,
+  side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }, 'vertex alpha');
 /** Windblown drops over the pool. */
 let mist;
 export function spray(size = 0.37, opacity = 0.49) {

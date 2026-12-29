@@ -1,6 +1,8 @@
 import { IcosahedronGeometry } from 'three';
+import { FRONTAGE } from './materials.js';
 import { sidewalkCurb } from './PlazaApproach.js';
 import { edgeFrame } from './landmarks/Frontage.js';
+import { shopAprons } from './landmarks/MarketShops.js';
 import { marketDetails } from './props/MarketCourt.js';
 import { eastGutter } from './props/EastCorners.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
@@ -28,6 +30,31 @@ export function courtRim(line, side, kerbs, mass, borders, closed = false) {
   kerbs.ribbon(stations.map(at => at(0.13)), 0.65, false);
   sidewalkCurb(mass, stations, 0.31, !closed, !closed);
   borders.push({ stations, width: 0.31 });
+  return stations;
+}
+
+// A shallow V between the median curb and the yellow edge. Use the
+// same normals for the two shoulders of the pan and the painted line,
+// including the short wedges where the two planting beds turn back.
+function medianPan(mass, stations, yellow) {
+  yellow.ribbon(stations.map(at => at(-0.29)), 0.11, false);
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i];
+    const { length } = edgeFrame(a(0), b(0));
+    const count = Math.max(1, Math.round(length / 1.55));
+    const at = (u, d) => {
+      const [x, z] = a(-d), [p, q] = b(-d);
+      return [x + u * (p - x), z + u * (q - z)];
+    };
+    for (let j = 0; j < count; j++) {
+      const gap = Math.min(0.009 / length, 0.032);
+      const l = j / count + gap, r = (j + 1) / count - gap;
+      const strip = (front, back) => [at(l, front), at(r, front), at(r, back), at(l, back)];
+      mass.loft(strip(0.208, 0), strip(0.202, 0), 0, 0.008, FRONTAGE.roofs[1], { cap: true });
+      mass.loft(strip(0.105, 0), strip(0.026, 0), 0.008, 0.024, FRONTAGE.roofs[3], { cap: true });
+      mass.loft(strip(0.202, 0.125), strip(0.202, 0.19), 0.008, 0.015, FRONTAGE.roofs[0], { cap: true });
+    }
+  }
 }
 
 // Mitre the two files of flags at a change of direction. Interpolate
@@ -208,8 +235,7 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
   // diagonal wall to the north pavilion.
   walk(landings, [[248.42, 339.1], [248.42, 365.92], [257.16, 375.08],
     [257.72, 387.55], [266.24, 393.26], [266.24, 394.8]], 2.84);
-  const shops = [342.1, 349.3, 357.56, 364.19];
-  for (const z of shops) walk(landings, [[243.5, z], [247, z]], 3.16);
+  for (const z of shopAprons) walk(landings, [[243.5, z], [247, z]], 3.16);
   walk(landings, [[264.15, 402.12], [264.15, 428.63]], 2.82);
   // The centre doors sit back from the two projecting porch roofs.
   // Join each sill to the through walk without a raised threshold.
@@ -239,8 +265,10 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
 
   // Keep the wide central allée and diagonal paths open. Root the
   // shade trees inside the grass, clear of the forecourt crossings.
+  // Set the first lawn back from the diagonal so the curved edging
+  // and its brick soldier course stay outside both files of flags.
   const gardens = [
-    [[251.7, 345.1], [261.1, 351.34], [268.57, 358.2], [262, 365.63], [252.13, 365.63]],
+    [[251.7, 345.1], [261.1, 351.34], [268.12, 357.79], [261.42, 365.1], [252.13, 365.63]],
     [[272.7, 361.1], [289.4, 377.07], [285.12, 385.56], [278.45, 382.03], [266.47, 368.33]],
     [[261.4, 375.17], [263.61, 371.85], [274.17, 384.15], [268.16, 391.54], [261.4, 386.45]],
     [[278.24, 386.67], [282.64, 389.53], [276.98, 402.38], [274.44, 402.65], [274.44, 398.43]],
@@ -282,15 +310,8 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
   asphalt.shape([...outer, junction, [309.1, 370.51], [310.61, 366.38],
     ...inner.slice().reverse()], [island]);
   garden.turf.shape(island);
-  courtRim(island, 1, kerbs, mass, borders, true);
-  // Set the painted margins outside the stone. Leave the low noses
-  // open to sight lines at both the ramp and the Cumberland turn.
-  const margin = island.map(([x, z], i) => {
-    const [a, b] = island[(i + island.length - 1) % island.length];
-    const [u, v] = island[(i + 1) % island.length];
-    return edgeFrame([x, z], [x + u - a, z + v - b]).point(0, 0.29);
-  });
-  yellow.ribbon([...margin, margin[0]], 0.11, false);
+  const median = courtRim(island, 1, kerbs, mass, borders, true);
+  medianPan(mass, median, yellow);
   planting(garden, [263.58, 334.93], [268.27, 337.91], 0.63);
   planting(garden, [270.01, 339.29], [279.24, 347.13], 0.69);
   planting(garden, [280.95, 348.72], [293.5, 360.92], 0.62);
@@ -362,5 +383,5 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
     [304.09, 421.79], [290.8, 417.86]]);
   grass.shape([[319.46, 398.16], [326.16, 401.17], [322.41, 412.87], [315.47, 412.05]]);
   marketCrossing(avenues, path, plates, mass, refuge);
-  return { plates, details: marketDetails(mass, shade, shops, garden) };
+  return { plates, details: marketDetails(mass, shade, shopAprons, garden) };
 }

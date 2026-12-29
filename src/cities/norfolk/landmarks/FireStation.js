@@ -1,4 +1,5 @@
-import { FRONTAGE, hedge, planting } from '../materials.js';
+import { IcosahedronGeometry } from 'three';
+import { FRONTAGE, hedge, leafTints, planting } from '../materials.js';
 import { building } from '../plan.js';
 import { curb, sidewalkCurb, terraceCurb } from '../PlazaApproach.js';
 import { edgeFrame } from './Frontage.js';
@@ -371,7 +372,7 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
   shape(paving, [[27.69, 20.24], [40.02, 20.19], [42.35, 31.35], [28.03, 32.49]]);
 
   const dark = planting().color, leaves = hedge().color;
-  for (const [a, d, count] of [[-19, -5, 7], [-18, 19.8, 8], [33.4, -3.4, 5], [46.9, -4, 3],
+  for (const [a, d, count] of [[33.4, -3.4, 5], [46.9, -4, 3],
     [46.8, 5, 3], [43, 20.66, 5]]) {
     for (let j = 0; j < count; j++) {
       const t = a + j * 1.55, h = 0.78 + 0.15 * Math.cos(t * 3);
@@ -381,9 +382,49 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
       });
       const [cx, cz] = p(t, d);
       shadows.pad(cx, STREET, cz, 1.19, 1.18, 0, 0.61, 0.55);
+      if (a > 32 && d < 0) {
+        // Stagger the clipped crowns on both sides of the public walk.
+        // Keep the low outer shoots inside the existing lawn beds.
+        const mound = (dx, dz, r, height, tint) => {
+          const row = scale => Array.from({ length: 9 }, (_, i) => {
+            const angle = i * 2 * Math.PI / 9 + t;
+            const w = r * scale * (1 + 0.07 * Math.sin(i * 4 + t));
+            return p(t + dx + w * Math.cos(angle), d + dz - w * Math.sin(angle));
+          });
+          mass.loft(row(0.76), row(1), 0.035, height * 0.44, leafTints[4]);
+          mass.loft(row(1), row(0.75), height * 0.44, height * 0.84, tint);
+          mass.loft(row(0.75), row(0.31), height * 0.84, height, tint, { cap: true });
+        };
+        mound(0, 0.16, 0.96, h + 0.22, leafTints[j % 3]);
+        for (const s of [-1, 1]) mound(s * 0.38, -0.59, 0.51, h * (0.64 + 0.09 * s), leafTints[(j + s + 2) % 3]);
+        continue;
+      }
       mass.loft(crown(0.89), crown(1), 0, h * 0.39, dark);
       mass.loft(crown(1), crown(0.8), h * 0.39, h * 0.79, leaves);
       mass.loft(crown(0.8), crown(0.43), h * 0.79, h, leaves, { cap: true });
+    }
+  }
+}
+
+// Two beds on the Wood lawn. Overlap clipped crowns above a lower
+// fringe, turning the last group away from the boulevard tree guard.
+export function stationPlanting(shrubs, shadows) {
+  const p = axes(building(stationId).ring);
+  const crown = (t, d, r, h) => {
+    const [x, z] = p(t, d);
+    const foliage = new IcosahedronGeometry(1, 1).rotateY(t).scale(r, h, r * 0.93);
+    shrubs.add(foliage, x, STREET + 0.43 * h, z);
+    shadows.disc(x, STREET, z, r * 0.82, 0.5, 0.52);
+  };
+  for (const [start, depth, count] of [[-19, -5, 7], [-18, 19.8, 8]]) {
+    for (let i = 0; i < count; i++) {
+      const t = start + i * 1.55, d = depth + 0.14 * Math.sin(i * 1.8);
+      const h = 0.71 + 0.12 * Math.cos(t * 3);
+      crown(t, d + 0.17, 1.04, h);
+      const atTree = depth < 0 && i === count - 1;
+      for (const s of [-1, 1]) {
+        crown(t + s * 0.42, d - (atTree ? 0.16 : 0.61), 0.53, h * (0.54 + s * 0.11));
+      }
     }
   }
 }

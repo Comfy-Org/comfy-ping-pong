@@ -1,3 +1,5 @@
+import { charlottePoint, charlotteShopCurb } from './landmarks/Charlotte.js';
+import { abbeyVerge } from './props/BoushGardens.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { galleryBays, galleryDoors, plumeReturn } from './landmarks/BoushPlume.js';
 import { courtEntries } from './landmarks/BoushCourt.js';
@@ -88,7 +90,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   hotelApproach(avenues, kerbs, asphalt, mass, shadows);
   const garageBank = yorkBend(roads, { brick, grass, kerbs, asphalt, mass, borders: avenues.borders });
   garageAprons(avenues, kerbs, asphalt, mass, garageBank);
-  buteFrontage(avenues, kerbs, asphalt, mass);
+  buteFrontage(avenues, kerbs, asphalt, mass, turf);
   exchangeGround(roads, avenues, kerbs, asphalt, mass);
   yorkCourt(roads, avenues, kerbs, asphalt, mass);
   yorkBlock(avenues, kerbs, asphalt, mass);
@@ -112,7 +114,8 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   bankCourt(roads.find(r => r.id === 1061019846), avenues, kerbs, asphalt, mass, shadows);
   freemasonAprons(avenues, kerbs, mass);
   epworthWalk(runs, avenues, turf, kerbs, asphalt, mass);
-  freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass });
+  abbeyFrontage(runs, avenues, kerbs, asphalt, mass, turf);
+  freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass, landings: avenues.landings });
   wainwrightCourt(roads, avenues, kerbs, asphalt, mass, turf, shadows);
 
   brick.shape([[-276.4, 278.7], [-235.7, 278.4], [-235.4, 281.3], [-276.4, 282.1]]);
@@ -520,7 +523,7 @@ function mewsApproach(roads, runs, { brick, grass, borders, landings, white }, k
 // The two narrow branches of Bute and Charlotte share a wider throat
 // at Boush. Carry a single gutter past the change of road width, with
 // a rounded return on the green between the branches.
-function buteFrontage({ brick, grass, walks, downtown, borders, landings, white }, kerbs, asphalt, mass) {
+function buteFrontage({ brick, walks, downtown, borders, landings, white }, kerbs, asphalt, mass, turf) {
   const shops = [[-293.4, 109.63], [-289.49, 108.32], [-285.16, 107.38],
     [-280.46, 106.66], [-275.01, 106.08], [-270.49, 105.76],
     ...curve([-265.88, 105.73], [-260.84, 105.68], [-255.34, 106.67]),
@@ -528,9 +531,13 @@ function buteFrontage({ brick, grass, walks, downtown, borders, landings, white 
   const opposite = [[-295.67, 102.11], [-291.58, 100.73], [-286.67, 99.62],
     [-281.48, 98.83], [-275.72, 98.21], [-270.73, 97.88],
     ...curve([-266.23, 97.84], [-262.48, 97.81], [-259.2, 94.43]), [-257.49, 92.7]];
-  const point = [...curve([-253.8, 96.57], [-257.37, 100.12], [-253.39, 100.92]),
+  // Continue the back of the Charlotte island to the tangent of
+  // the adjoining kerb, closing the unpaved wedge at the path.
+  const tip = [...curve([-253.92, 96.45], [-257.37, 100.12], [-253.39, 100.92]),
     [-238.23, 104.45], [-226, 104.51]];
-  for (const rim of [opposite, point]) roundedCurb(rim, kerbs, mass);
+  const point = [[-244.47, 90.33], [-248.15, 92.27], [-251.01, 94.07], [-252.57, 95.2], ...tip];
+  roundedCurb(opposite, kerbs, mass);
+  charlottePoint(mass, point, kerbs, borders);
   // Keep each section square to the gutter. Meet the first stone of
   // the Granby run on the same transverse cut at the service lane.
   const stations = shops.map(([x, z], i) => {
@@ -538,19 +545,23 @@ function buteFrontage({ brick, grass, walks, downtown, borders, landings, white 
     const slope = i === shops.length - 1 ? 0 : (v - b) / (u - a);
     return d => [x - slope * d, z + d];
   });
-  sidewalkCurb(mass, stations, 0.29, true, false);
   borders.push({ stations, width: 0.29 });
   kerbs.ribbon(stations.map(at => at(0.14)), 0.68, false);
   const shoulder = stations.filter(at => at(0)[0] >= -260.81).slice(0, -1);
+  charlotteShopCurb(mass, stations, shoulder);
   white.ribbon(shoulder.map(at => at(-0.32)), 0.14, false);
   asphalt.shape([...shops, [-226, 107.25], [-238, 107.16], [-260.8, 101.75],
     [-275.38, 102.15], [-285.96, 103.51], [-294.24, 105.75]]);
   asphalt.shape([...opposite, [-255.55, 94.59], [-260.81, 101.75],
     [-275.38, 102.15], [-285.96, 103.51], [-294.24, 105.75]]);
-  asphalt.shape([...point, [-226, 107.25], [-238, 107.16], [-260.81, 101.75], [-255.55, 94.59]]);
-  brick.shape([...point, [-226, 90], [-242.6, 92.4], [-250.5, 94]]);
-  grass.shape([...curve([-249.28, 95.34], [-254.81, 99.48], [-250.89, 100.36]),
-    [-238, 103.34], [-226, 103.38], [-226, 86.53], [-242.42, 92.53], [-244.91, 92.53]]);
+  asphalt.shape([...tip, [-226, 107.25], [-238, 107.16], [-260.81, 101.75], [-255.55, 94.59]]);
+  brick.shape([...point, [-226, 86.32], [-242.62, 90.12]]);
+  // Turn a flush brick header around the turf. Meet the grass on
+  // both sides of the path without carrying it over the inner verge.
+  const lawn = [[-244.91, 92.53], ...curve([-249.28, 95.34], [-254.81, 99.48], [-250.89, 100.36]),
+    [-237.6, 103.71], [-226, 103.79]];
+  banks(mass, borders, lawn, 0, [-1], false);
+  turf.shape([...lawn, [-226, 86.53], [-242.42, 92.53]]);
 
   // Flush landings link the inset shop doors to the walk. Wrap the
   // larger corner entrance around the clipped face below the tower.
@@ -877,7 +888,7 @@ function harbourWalk(roads, { brick, walks, grass, white, borders }, kerbs, asph
 // Ease the east gutter out through the school frontage. The painted
 // line still follows the through lane. Allow the edge of the verge to
 // turn into each landing, leaving the walk across the mouth flush.
-function schoolCourt(runs, { brick, grass, walks, kerbs, asphalt, mass }) {
+function schoolCourt(runs, { brick, grass, walks, kerbs, asphalt, mass, landings }) {
   const at = z => {
     const r = runs.find(run => z >= run.start && z < run.end && run.centre(z) > -306);
     const t = Math.min(1, (z - 198) / 9, (236 - z) / 9);
@@ -907,24 +918,43 @@ function schoolCourt(runs, { brick, grass, walks, kerbs, asphalt, mass }) {
   brick.shape([[-297.68, 198], [-289.55, 198], [-289.55, 205], [-282, 205],
     [-282, 221], [-259.27, 221], [-259.27, 232.1], [-273.85, 232.17],
     [-273.85, 234.34], [-289.8, 234.34], [-289.8, 236], [-297.68, 236]]);
-  const landing = [at(211), ...curve([-295.64, 211], [-294.84, 212.31], [-293.47, 212.31]),
-    [-286.02, 212.31], [-283.76, 211.42], [-280.7, 211.42], [-280.7, 216.81], [-283.76, 216.81],
-    [-286.02, 215.92], ...curve([-293.47, 215.92], [-294.84, 215.92], [-295.64, 217]), at(217)];
-  walks.shape(landing);
+  // Stop the two runs of stone flags at opposite sides of the
+  // through walk. Flare one to the lowered curb, one to the doors.
+  const { pts, width } = plan.paths.find(p => p.id === 400685158);
+  const [[x, z], [u, v]] = pts.slice(1);
+  const walk = t => x + (u - x) * (t - z) / (v - z);
+  const axis = 214.115, span = 3.61;
+  // Use the same flare for the distant concrete and the jointed
+  // paving. Tuck the concrete under the brick border at the turns.
+  const flags = (length, point) => {
+    const cut = span / 2 - 0.19;
+    const side = d => Array.from({ length: 9 }, (_, i) => point(length * i / 8, d));
+    walks.shape([...side(cut), ...side(-cut).reverse()]);
+    landings.push({ length, width: span, files: 3, at: point });
+  };
+  const lip = at(214)[0] - 0.17, outer = walk(axis) - width / 2 - lip;
+  flags(outer, (t, d) => {
+    const start = walk(axis + d) - width / 2;
+    const along = start + t * (lip - start) / outer;
+    const flare = Math.max(0, (along + 293.47) / (lip + 293.47));
+    const end = 214 + d * 6 / span;
+    return [along, axis + d + (end - axis - d) * flare * flare];
+  });
+  const sill = -281.05, inner = sill - walk(axis) - width / 2;
+  flags(inner, (t, d) => {
+    const start = walk(axis - d) + width / 2;
+    const along = start + t * (sill - start) / inner;
+    const flare = Math.max(0, Math.min(1, (along + 286.02) / 2.26));
+    return [along, axis - d * (1 + 0.38 * flare)];
+  });
   walks.ribbon([[-282.18, 221.58], [-259.22, 221.58]], 1.06, false);
   walks.ribbon([[-289.8, 233.68], [-274.55, 233.68], [-274.55, 231.52], [-259.28, 231.52]], 1.2, false);
-  // Low lawn panels stop short of the corner paths and both entrances.
-  for (const [left, right, near, far] of [[-288.9, -284.42, 218.15, 231.91],
-    [-277.46, -268.88, 223.1, 229.86], [-265.43, -260.95, 223.1, 229.86]]) {
-    grass.shape([...curve([left, near + 1.37], [left, near], [left + 1.37, near]),
-      [right, near], ...curve([right, far - 1.37], [right, far], [right - 1.37, far]), [left, far]]);
-  }
 }
 
 // A shallow widening along the Abbey tapers out between the Freemason
 // crossing and the service lane. Keep the stone flush at both ends and
 // leave the through walk on its surveyed line behind the turf panels.
-function abbeyFrontage(runs, { brick, walks, grass, kerbs, asphalt, mass }) {
+function abbeyFrontage(runs, { brick, walks, landings }, kerbs, asphalt, mass, turf) {
   const road = runs.find(r => r.start <= 281 && r.end >= 317.55 && r.centre(300) < -306);
   const edge = z => {
     const u = Math.min(1, (z - 281) / 7, (317.55 - z) / 7);
@@ -937,20 +967,30 @@ function abbeyFrontage(runs, { brick, walks, grass, kerbs, asphalt, mass }) {
   const line = d => stations.map(at => at(d));
   asphalt.shape([...line(0), ...line(-1.32).reverse()]);
   kerbs.shape([...line(0), ...line(0.49).reverse()]);
-  sidewalkCurb(mass, stations, 0.34);
-  for (const [a, b] of [[282.6, 301.96], [305.04, 315.8]]) {
-    const inner = z => edge(z) - 0.6, outer = -317.96;
-    const bank = stations.map(at => at(0.6)).filter(([, z]) => z > a + 0.56 && z < b - 0.56);
-    grass.shape([...curve([inner(a) - 0.52, a], [inner(a), a], [inner(a + 0.56), a + 0.56]),
-      ...bank, ...curve([inner(b - 0.56), b - 0.56], [inner(b), b], [inner(b) - 0.52, b]),
-      ...curve([outer + 0.52, b], [outer, b], [outer, b - 0.52]),
-      ...curve([outer, a + 0.52], [outer, a], [outer + 0.52, a])]);
+  // Drop the stone through the side path. Both flares finish on
+  // the same kerb line, leaving a level opening between the lawns.
+  const centre = 303.5, half = 1.4;
+  for (const [start, end] of [[281, centre - half], [centre + half, 317.55]]) {
+    const n = Math.ceil((end - start) / 1.5);
+    sidewalkCurb(mass, Array.from({ length: n + 1 }, (_, i) => {
+      const z = start + (end - start) * i / n;
+      return d => [edge(z) - d, z];
+    }), 0.34);
   }
+  abbeyVerge(mass, turf, edge, 282.6, 301.96);
+  abbeyVerge(mass, turf, edge, 305.04, 315.8);
+  const [, [x, z], [u, v]] = plan.paths.find(p => p.id === 1492978531).pts;
+  const back = s => x + (s - z) * (u - x) / (v - z) + 1.2;
+  const length = edge(centre) - back(centre);
+  const at = (t, d) => {
+    const k = t / length, a = centre - d * 1.15 / half, b = centre - d;
+    return [back(a) * (1 - k) + edge(b) * k, a * (1 - k) + b * k];
+  };
+  landings.push({ length, width: 2 * half, at });
+  walks.shape([at(0, half), at(length, half), at(length, -half), at(0, -half)]);
   // Carry the paving up to the tower and across the rear landing.
   brick.shape([[-323, 310], [-320, 310], [-320, 320.3], [-330, 320.3], [-330, 317], [-323, 317]]);
   walks.shape([[-326.1, 282.32], [-326.6, 279.2], [-321.26, 278.78], [-321.25, 280.2], [-322.76, 282.36]]);
-  walks.shape([[-321.08, 302.35], [-318.23, 302.35], [edge(302.1) - 0.34, 302.1],
-    [edge(304.9) - 0.34, 304.9], [-318.23, 304.65], [-321.08, 304.65]]);
   walks.shape([[-331.93, 313.18], [-330.34, 313.12], [-330.26, 317.94], [-327.1, 317.92],
     [-327.1, 317.16], [-323.21, 317.16], [-321.73, 317.99], [-319.59, 317.97],
     [-319.58, 319.71], [-331.83, 319.86]]);
@@ -959,7 +999,7 @@ function abbeyFrontage(runs, { brick, walks, grass, kerbs, asphalt, mass }) {
 // The church has two Boush entrances. Continue the school gutter to
 // the corner and ease the carriageway out between the two landings.
 // The curb stones stop on either side of each flush apron.
-function epworthWalk(runs, { brick, walks, downtown, borders }, turf, kerbs, asphalt, mass) {
+function epworthWalk(runs, { brick, walks, downtown, borders, landings }, turf, kerbs, asphalt, mass) {
   const at = z => {
     const lane = runs.find(r => z >= r.start && z < r.end && r.centre(z) > -306);
     const t = Math.max(0, Math.min(1, (z - 238) / 5, (254 - z) / 5));
@@ -977,6 +1017,16 @@ function epworthWalk(runs, { brick, walks, downtown, borders }, turf, kerbs, asp
   for (const [a, b] of [[237.72, 254.46], [258.34, 264.85]]) {
     const stations = line(a, b);
     sidewalkCurb(mass, stations, 0.34);
+    // Follow each granite cut with a shallow concrete pan. Keep its
+    // outer edge inside the paint and break it at the two flush sills.
+    for (let i = 1; i < stations.length; i++) {
+      const start = stations[i - 1], end = stations[i];
+      const joint = (p, inset, d) => [p(d)[0], p(d)[1] + inset];
+      const pan = (gap, d) => [joint(start, gap, d), joint(start, gap, 0),
+        joint(end, -gap, 0), joint(end, -gap, d)];
+      mass.loft(pan(0, -0.23), pan(0.009, -0.217), 0, 0.012, FRONTAGE.roofs[1], { cap: true });
+      mass.loft(pan(0.009, -0.17), pan(0.009, -0.035), 0.012, 0.028, FRONTAGE.roofs[3], { cap: true });
+    }
     borders.push({ stations, width: 0.34 });
     const first = at(a + 0.18), last = at(b - 0.18);
     const inner = line(a + 0.76, b - 0.76);
@@ -990,19 +1040,29 @@ function epworthWalk(runs, { brick, walks, downtown, borders }, turf, kerbs, asp
   // Carry the corner pavement through the tower to the other opening.
   const { pts, width } = plan.paths.find(p => p.id === 400685158);
   const [[x, z], [u, v]] = pts.slice(1);
-  for (const [axis, span, end] of [[236.32, 2.8, -288.54], [256.4, 3.88, -286.97]]) {
-    const centre = x + (u - x) * (axis - z) / (v - z);
-    const start = at(axis)(0.34)[0];
+  const centre = t => x + (u - x) * (t - z) / (v - z);
+  for (const [axis, span, end] of [[236.32, 2.8, -288.54], [256.4, 3.88, -284.18]]) {
+    const start = at(axis)(0)[0];
     walks.ribbon([[start, axis], [end, axis]], span, false);
-    panels(downtown, [[start, axis], [centre - width / 2, axis]], span);
-    panels(downtown, [[centre + width / 2, axis], [end, axis]], Math.min(span, 2.64));
+    const length = centre(axis) - width / 2 - start;
+    // Cut the outer files to the curb and the inner ones to the
+    // surveyed walk. The last course is the flush lip at the road.
+    landings.push({ width: span, length, files: 3, at: (t, d) => {
+      const walk = centre(axis + d) - width / 2;
+      return [walk + (at(axis + d)(0)[0] - walk) * t / length, axis + d];
+    } });
+    panels(downtown, [[centre(axis) + width / 2, axis], [end, axis]], 2.66);
   }
-  panels(downtown, [[-286.97, 257.72], [-286.97, 263.86]], 2.64);
+  // Meet the cross aisle at the two jambs, without overlapping
+  // the centre flags or carrying an edge course across a doorway.
+  for (const [a, b] of [[253.61, 255.07], [257.73, 263.86]]) {
+    panels(downtown, [[-286.97, a], [-286.97, b]], 2.66);
+  }
 }
 
 // Follow the outside lane through the turn pockets. Interrupt the raised
 // stone at every crosswalk and driveway, including the Abbey's rear lot.
-function freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass }) {
+function freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass, landings }) {
   function curb(side, start, end, verge) {
     const n = Math.ceil((end - start) / 1.5);
     const edge = Array.from({ length: n + 1 }, (_, i) => {
@@ -1018,13 +1078,7 @@ function freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass }) 
   }
   curb(-1, 162, 212, 3.75);
   curb(-1, 223.6, 264.9);
-  // Narrow grass panels leave a paved landing opposite the stair bay.
-  for (const [a, b] of [[227, 244.5], [253.8, 262.4]]) {
-    grass.shape([...curve([-318.84, a + 1.04], [-318.84, a], [-317.8, a]),
-      [-316.62, a], [-316.74, b], ...curve([-317.8, b], [-318.84, b], [-318.84, b - 1.04])]);
-  }
-  abbeyFrontage(runs, { brick, walks, grass, kerbs, asphalt, mass });
-  schoolCourt(runs, { brick, grass, walks, kerbs, asphalt, mass });
+  schoolCourt(runs, { brick, grass, walks, kerbs, asphalt, mass, landings });
 
   // Fill the aprons between the mapped walks and the four corner buildings.
   // Carry the two walks around the bend and into the striped crossings.

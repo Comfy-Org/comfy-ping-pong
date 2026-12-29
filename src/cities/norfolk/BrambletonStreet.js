@@ -1,3 +1,4 @@
+import { face } from './landmarks/StreetFront.js';
 import { IcosahedronGeometry } from 'three';
 import { FRONTAGE, hedge, planting } from './materials.js';
 import { Flat } from './geometry.js';
@@ -444,7 +445,7 @@ function terminalShelter(mass, walks, asphalt, { colliders, street, shadows }) {
   walks.shape([[-115.54, -121.31], ...arc, [-115.54, -118.69]]);
   asphalt.shape([[-112.4, -118.38], [-112.4, -121.31], ...arc, [-114.38, -118.38]]);
   sidewalkCurb(mass, bend, 0.27);
-  const { slate, silver, lintel, cornice, recess, sky, studioPaint } = FRONTAGE;
+  const { slate, silver, lintel, cornice, recess, tires } = FRONTAGE;
   const circle = (radius, cx = x, cz = z, count = 40) => Array.from({ length: count }, (_, i) => {
     const a = i * 2 * Math.PI / count;
     return [cx + radius * Math.cos(a), cz + radius * Math.sin(a)];
@@ -452,23 +453,38 @@ function terminalShelter(mass, walks, asphalt, { colliders, street, shadows }) {
   const section = (low, high, bottom, top, tone) => {
     mass.loft(circle(bottom), circle(top), low, high, tone, { cap: true, soffit: true });
   };
-  section(0, 0.21, 0.36, 0.33, cornice);
-  section(0.21, 3.09, 0.28, 0.26, lintel);
-  section(3.09, 3.39, 0.26, 0.74, lintel);
-  section(3.39, 3.53, 0.74, 2.17, lintel);
-  section(3.53, 3.67, 2.17, 2.17, lintel);
-  section(3.67, 3.73, 2.17, 2.12, silver);
-  section(3.73, 4.07, 0.47, 0.42, recess);
-  for (const [a, b] of circle(1.59, x, z, 8)) {
-    mass.block(circle(0.13, a, b, 12), { base: 3.48, top: 3.53, tone: slate, soffit: true, edges: false });
-    mass.loft(circle(0.094, a, b, 12), circle(0.094, a, b, 12), 3.47, 3.49, lintel, { soffit: true });
+  // The slender stem meets a shallow round collar under a flat disk.
+  // Keep the rolled edge and the six lamp cups inside its old radius.
+  section(0, 0.048, 0.325, 0.31, cornice);
+  section(0.048, 3.345, 0.204, 0.24, lintel);
+  section(3.345, 3.365, 0.59, 0.626, lintel);
+  section(3.365, 3.46, 0.626, 0.626, lintel);
+  section(3.46, 3.48, 0.626, 0.64, cornice);
+  const lamps = circle(1.39, x, z, 6);
+  const apertures = lamps.map(([u, v]) => circle(0.108, u, v, 16).reverse());
+  mass.block(circle(2.155), { base: 3.48, top: 3.566, tone: lintel, holes: apertures, soffit: true, edges: false });
+  for (const [u, v] of lamps) {
+    const rim = r => circle(r, u, v, 16);
+    mass.block(rim(0.146), { base: 3.463, top: 3.48, tone: silver, holes: [rim(0.108).reverse()], soffit: true, edges: false });
+    mass.loft(rim(0.108).reverse(), rim(0.084).reverse(), 3.463, 3.508, recess);
+    mass.loft(rim(0.071), rim(0.086), 3.49, 3.512, lintel, { soffit: true });
+    mass.block(rim(0.106), { base: 3.512, top: 3.53, tone: tires, soffit: true, edges: false });
   }
-  const cube = circle(1.55, x, z, 4);
-  mass.block(cube, { base: 4.07, top: 6.26, tone: slate, roof: silver });
+  section(3.566, 3.582, 2.155, 2.17, slate);
+  section(3.582, 3.661, 2.17, 2.17, silver);
+  section(3.661, 3.692, 2.17, 2.106, lintel);
+  section(3.692, 3.747, 2.106, 0.51, cornice);
+  section(3.747, 4.17, 0.338, 0.338, recess);
+  // Set the blank charcoal faces behind a thin metal reveal. The
+  // corner angles and pale perimeter are visible from either crossing.
+  const cube = circle(1.354, x, z, 4);
+  mass.block(cube, { base: 4.17, top: 6.18, tone: tires, roof: slate, soffit: true, edges: false });
   for (let i = 0; i < cube.length; i++) {
-    const { point, length } = edgeFrame(cube[i], cube[(i + 1) % 4]);
-    mass.panel(point(0.05), point(length - 0.05), 4.12, 6.21, studioPaint[1], 0.012, studioPaint[0]);
-    mass.panel(point(0.09), point(length - 0.09), 4.16, 6.17, recess, 0.025, sky);
+    const { length: w, band, panel } = face(mass, cube[i], cube[(i + 1) % 4]);
+    panel(0.055, w - 0.055, 4.225, 6.125, tires, 0.008, slate);
+    for (const t of [0, w - 0.046]) band(t, t + 0.046, 4.17, 6.18, 0.037, recess);
+    for (const t of [0.073, w - 0.092]) band(t, t + 0.019, 4.251, 6.099, 0.027, silver);
+    for (const y of [4.232, 6.099]) band(0.073, w - 0.073, y, y + 0.019, 0.027, silver);
   }
   shadows.disc(x, street, z, 0.34, 0.55, 0.74);
   colliders.push({ name: 'post', minX: x - 0.33, maxX: x + 0.33, minZ: z - 0.33, maxZ: z + 0.33 });
@@ -585,6 +601,10 @@ export function terminalCourt(roads, { walks, brick, yellow, downtown, borders, 
   // Concrete flares out across the stands. Keep a continuous asphalt
   // lane through the middle and align the bay paint with the gates.
   kerbs.shape([p(10, -lip), p(22.2, -9.51), ...platform, p(81.2, -lip)]);
+  // Follow the boarding curb around both returns with a safety stripe.
+  // Stop before the lowered ends where the walk joins the drive.
+  const stripe = stations.slice(1, -1);
+  yellow.shape([...stripe.map(at => at(-0.02)), ...stripe.map(at => at(-0.24)).reverse()]);
   for (let i = 0; i < 7; i++) {
     const t = 28.6 + i * 7.47;
     yellow.ribbon([p(t, -6.06 + i * 0.18), p(t - 2.85, -1.2)], 0.12, false);

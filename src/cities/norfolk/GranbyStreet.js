@@ -1,3 +1,5 @@
+import { artsAprons } from './landmarks/GranbyArts.js';
+import { workshopAprons } from './landmarks/GranbyWorkshops.js';
 import * as THREE from 'three';
 import { walkerDoor, roperDoor } from './landmarks/College.js';
 import { lampDoor, studioEntry, theatreEntry, westEntries } from './landmarks/GranbySouth.js';
@@ -2267,6 +2269,8 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   eastWilson(roads.find(r => r.id === eastWilsonId), avenues, kerbs, asphalt, mass);
   wilsonStreet(roads.find(r => r.id === wilsonId), avenues, kerbs, asphalt, mass);
   artsWalks(roads, paths, avenues, kerbs, asphalt, edge, mass);
+  artsAprons({ roads, paths, buildings }, avenues, mass);
+  workshopAprons({ roads, paths, buildings }, avenues, mass);
   westOlney(roads.find(r => r.id === 20598812), avenues, kerbs, mass, buildings.find(b => b.id === 407402879).ring);
   olneyCrossings(paths, roads, avenues);
   const granby = roads.find(r => r.id === 1217201552);
@@ -2389,8 +2393,9 @@ function westCharlotte(roads, paths, { brick, downtown, walks, borders }, kerbs,
 
   const loop = paths.find(p => p.id === 400685139);
   const [, bend, west, tip, turn] = loop.pts;
-  panels(downtown, [tip, west, bend, [-177.68, 70.95]], loop.width);
-  panels(downtown, [turn, [-179.05, 96.75]], loop.width);
+  // Follow the return through the Charlotte green as one walk. Both
+  // brick borders then share the mitres at the two short end flags.
+  panels(downtown, [[-177.68, 70.95], bend, west, tip, turn, [-179.05, 96.75]], loop.width);
   panels(downtown, [[-176.73, 97.98], [-177.1, 103.68]], 2.1);
   const lawn = [[-238.88, 94.17], [-216.32, 83.96], [-178.13, 72.75],
     [-178.26, 94.5], [-179.1, 95.24], [-238.65, 95.32]];
