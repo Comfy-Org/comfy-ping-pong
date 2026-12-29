@@ -4,7 +4,7 @@ import { edgeFrame } from './Frontage.js';
 import { boulevardDisplays, chapelGable, chapelOpenings, roundedEntry, workshopEntry, workshopYard } from './SouthShops.js';
 import { courtGutter, courtOutlet, rowRoof } from './SouthRows.js';
 import { interval, shopEntry, southFronts, upperLights } from './SouthFronts.js';
-import { salterShop } from './SalterShop.js';
+import { salterOpenings, salterShop } from './SalterShop.js';
 import { brickFace, face } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
@@ -122,6 +122,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   if (id === 407401767) entry = workshopEntry(mass, glass, bricks, shopEntry(b), top, tone);
   if (id === 407402634) entry = boulevardDisplays(mass, glass, bricks, shopEntry(b), top, tone);
   if (id === 407402631) entry = workshopYard(mass, bricks, ring, top, tone);
+  if (id === 407246516) entry = salterOpenings(mass, glass, bricks, ring, shopEntry(b), top, tone);
   if (id === 407246519) entry = chapelOpenings(mass, bricks, glass, ring, top, tone);
   const cuts = entry?.cuts ?? (entry ? { [entry.edge]: entry.returns } : null);
   const walls = cuts ? ring.flatMap((p, i) => cuts[i] ? [p, ...cuts[i]] : [p]) : ring;

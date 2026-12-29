@@ -1,8 +1,36 @@
 import { FRONTAGE as t } from '../materials.js';
 import { curvedBands } from './BoulevardShops.js';
 import { roofSheets } from './parts.js';
+import { boulevardDisplays } from './SouthShops.js';
 import { rainPipe } from './SouthRows.js';
 import { brickFace, face } from './StreetFront.js';
+
+// The two display walls share a narrow corner pier. Keep their backs
+// inside the 26 cm return on either side. Only the boulevard opening
+// has doors, centred on the existing approach through the brick apron.
+export function salterOpenings(mass, glass, bricks, ring, layout, top, tone) {
+  const front = face(mass, ring[0], ring[1]);
+  const side = face(mass, ring[3], ring[0]);
+  const lane = { edge: 3, point: side.point, start: 0, end: side.length, pitch: side.length / 2 };
+  const cuts = {}, displays = {};
+  for (const run of [layout, lane]) {
+    const opening = boulevardDisplays(mass, glass, bricks, run, top, tone, 0.22);
+    cuts[run.edge] = opening.returns;
+    displays[run.edge] = opening;
+  }
+
+  // Continue the width of the paving into the splayed doorway. A
+  // brass-edged slotted mat sits between the two existing slab joints.
+  const { x } = layout;
+  const lip = d => front.rect(x - 1.09, x + 1.09, d, 0);
+  mass.loft(lip(0.12), lip(0.08), 0, 0.023, t.precast, { cap: true });
+  front.band(x - 0.59, x + 0.59, 0.023, 0.03, -0.32, t.bronze, -1.04);
+  for (let j = 0; j < 10; j++) {
+    const d = -0.365 - j * 0.066;
+    front.band(x - 0.548, x + 0.548, 0.03, 0.034, d, t.silver, d - 0.036);
+  }
+  return { cuts, displays };
+}
 
 // The shop's two street walls meet at the first point of the outline.
 // Step the parapet up over the middle pier of each pair of windows.

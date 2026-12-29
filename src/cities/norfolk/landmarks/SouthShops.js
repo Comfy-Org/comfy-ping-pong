@@ -61,10 +61,10 @@ export function workshopEntry(mass, glass, bricks, layout, top, tone, frame = t.
 
 // The shallow display recesses stop at the same head as the deeper
 // doorway. Leave the transom and the awning stays on the brick line.
-export function boulevardDisplays(mass, glass, bricks, layout, top, tone) {
+export function boulevardDisplays(mass, glass, bricks, layout, top, tone, depth = 0.43) {
   const { point, start, end, pitch, edge } = layout;
   const count = Math.round((end - start) / pitch), half = pitch / 2 - 0.26;
-  const depth = 0.43, returns = [];
+  const returns = [];
   const front = face(mass, point(start), point(end));
   const back = face(mass, point(start, -depth), point(end, -depth));
   // Key the short piers to the uninterrupted courses over the glass.
@@ -74,7 +74,7 @@ export function boulevardDisplays(mass, glass, bricks, layout, top, tone) {
   }
   for (let j = 0; j < count; j++) {
     const x = (j + 0.5) * pitch, l = x - half, r = x + half;
-    if (j === Math.floor(count / 2)) {
+    if (layout.x != null && j === Math.floor(count / 2)) {
       const door = workshopEntry(mass, glass, bricks, layout, top, tone, t.bronze);
       returns.push(...door.returns);
       // A thin metal border on the flush landing meets the two
@@ -95,7 +95,7 @@ export function boulevardDisplays(mass, glass, bricks, layout, top, tone) {
       const a = l + k * (r - l) / 3, b = l + (k + 1) * (r - l) / 3;
       const slab = d => front.rect(a + 0.009, b - 0.009, d, -depth);
       front.band(a + 0.009, b - 0.009, 0.38, 0.536, 0.19, t.lintel, -depth);
-      mass.loft(slab(0.19), slab(-0.29), 0.536, 0.593, t.lintel, { cap: true });
+      mass.loft(slab(0.19), slab(0.14 - depth), 0.536, 0.593, t.lintel, { cap: true });
     }
     for (const u of [l, r]) back.band(u - 0.05, u + 0.05, 0.57, bay.head, 0.148, t.bronze);
     back.band(l, r, 2.28, 2.354, 0.131, t.bronze);

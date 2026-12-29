@@ -21,7 +21,6 @@ export function endGable(mass, f, top) {
 }
 
 // Stitch the canvas from the wall flashing down to the folded valance.
-// The two stays bear on the jambs above the clear opening.
 function awning(mass, { band, rect }, l, r, high) {
   const y = high - 0.29;
   band(l - 0.17, r + 0.17, high + 0.35, high + 0.407, 0.205, t.silver);
@@ -31,16 +30,11 @@ function awning(mass, { band, rect }, l, r, high) {
     const fold = d => rect(u - 0.012, u + 0.012, d, d - 0.04);
     mass.loft(fold(1.251), fold(0.161), y, high + 0.36, t.slate);
   }
-  for (const u of [l, r]) {
-    const arm = d => rect(u - 0.029, u + 0.029, d, d - 0.067);
-    mass.loft(arm(0.16), arm(1.136), y - 0.264, y - 0.054, t.bronze);
-    band(u - 0.05, u + 0.05, y - 0.071, y, 1.19, t.bronze, 0.082);
-  }
 }
 
 // The smaller shop doors have narrower kick plates and separately
 // glazed sidelights. Fit the rail heights to the low shop as well.
-export function shopJoinery(mass, f, l, r, high, frame, panes, entry) {
+export function shopJoinery(mass, f, l, r, high, frame, panes, entry, inset) {
   const { band, panel } = f, x = (l + r) / 2;
   const rail = high - 0.69;
   for (let j = 1; j < panes; j++) {
@@ -48,14 +42,26 @@ export function shopJoinery(mass, f, l, r, high, frame, panes, entry) {
     band(u - 0.033, u + 0.033, rail + 0.13, high, 0.143, frame);
   }
   if (!entry) {
-    panel(l, r, rail - 0.472, rail - 0.427, frame, 0.116);
+    // The transom stays at the brick line. Below it the short bars
+    // meet the recessed display rail, including on the Salter return.
+    const back = inset?.displayWall;
+    if (!back) panel(l, r, rail - 0.472, rail - 0.427, frame, 0.116);
     for (let j = 0; j < panes; j++) {
       const u = l + (j + 0.5) * (r - l) / panes;
-      panel(u - 0.02, u + 0.02, rail - 0.427, rail, frame, 0.124);
+      if (back) back.band(u - 0.02, u + 0.02, 2.354, rail, 0.124, frame);
+      else panel(u - 0.02, u + 0.02, rail - 0.427, rail, frame, 0.124);
     }
     return;
   }
   awning(mass, f, l, r, high);
+  // The splayed entrance already has stays on its outer jambs.
+  if (inset) return;
+  const y = high - 0.29;
+  for (const u of [l, r]) {
+    const arm = d => f.rect(u - 0.029, u + 0.029, d, d - 0.067);
+    mass.loft(arm(0.16), arm(1.136), y - 0.264, y - 0.054, t.bronze);
+    band(u - 0.05, u + 0.05, y - 0.071, y, 1.19, t.bronze, 0.082);
+  }
   for (const s of [-1, 1]) {
     const leaf = x + s * 0.485, jamb = x + s * 0.97;
     const a = s < 0 ? l : jamb, b = s < 0 ? jamb : r;

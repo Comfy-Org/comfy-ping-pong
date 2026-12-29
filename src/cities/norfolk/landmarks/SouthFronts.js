@@ -146,7 +146,7 @@ function storefront(mass, glass, f, top, id, main, inset) {
     if (southBay(f, x, pitch / 2)) {
       display(mass, f, id, l, r, high, frame, panes, entry, inset);
       if ((id === 407401767 && !entry) || [407403049, 407403058, 407402639, 407401841, 407246516].includes(id)) {
-        shopJoinery(mass, f, l, r, high, frame, panes, entry);
+        shopJoinery(mass, f, l, r, high, frame, panes, entry, inset);
       }
       if ([407401734, 407402631, 407402634, 407402789, 407401767, 407402639, 407401841].includes(id)) {
         shopHead(mass, f, x, pitch, top, id, entry);
@@ -244,8 +244,10 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
     const fronts = shopFronts.get(id);
     if (id === 407246519) {
       if (!entry.cuts[i]) chapelWindows(mass, f);
-    } else if (fronts?.includes(i)) storefront(mass, glass, f, top, id, fronts[0] === i, entry?.edge === i ? entry : null);
-    else workshop(mass, glass, f, top, loading.get(id)?.includes(i), id, entry?.edge === i ? entry.back : undefined);
+    } else if (fronts?.includes(i)) {
+      const inset = entry?.displays?.[i] ?? (entry?.edge === i ? entry : null);
+      storefront(mass, glass, f, top, id, fronts[0] === i, inset);
+    } else workshop(mass, glass, f, top, loading.get(id)?.includes(i), id, entry?.edge === i ? entry.back : undefined);
   });
   // Keep the distant treatment only on the outer portions of cut faces.
   if (runs.some(s => !s || s.start || s.end < s.length)) {
