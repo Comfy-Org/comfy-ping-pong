@@ -175,6 +175,48 @@ test('distant chunks follow both hysteresis margins, cached movement and camera 
   assert.equal(chunks.get('row').distant.userData.cityChunkRole, 'detail');
 });
 
+test('a longer distant return margin holds chunks and instance indices through zoom reversals', async () => {
+  const lod = { midAt: 10, farAt: 20, distantAt: 30, hysteresis: 2, returnHysteresis: 3, distantReturnHysteresis: 6 };
+  const parent = new Group();
+  const chunks = new CityChunks(parent, [{
+    id: 'block', bounds, ...lod, load: async () => ({}),
+    build: () => ({ group: group('near'), mid: group('mid'), far: group('far'), distant: group('distant') }),
+  }]);
+  await chunks.preload();
+  // Only the distant search joins the non-adjacent faces. Align the
+  // right edge of the instance with the chunk's right edge at zero.
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    -1, 0, 0, 0, 0, 0, -1, 1, 0,
+    -3, 0, 0, -2, 0, 0, -3, 1, 0,
+    -1, 0, 0, 0, 0, 0, -1, 1, 0,
+  ], 3));
+  const row = new InstancedMesh(source, undefined, 1);
+  chunks.addStatic('row', row, { instanceLOD: lod });
+  for (const [x, name] of [[31, 'distant'], [27, 'distant'], [33, 'distant'], [24.01, 'distant'],
+    [24, 'far'], [32, 'far'], [32.01, 'distant'], [17, 'mid'], [7, 'near']]) {
+    chunks.update(at(x));
+    assert.equal(chunks.chunks.get('block').shown.name, name, String(x));
+    assert.equal(row.geometry !== source, name === 'distant', String(x));
+  }
+});
+
+test('distant return margins keep the approach thresholds ordered for chunks and instances', () => {
+  const entry = { id: 'row', bounds };
+  const lod = { midAt: 10, farAt: 20, distantAt: 30, returnHysteresis: 3 };
+  for (const margin of [-1, 13.01, Infinity, NaN, null, '6', 13, 0]) {
+    const options = { ...lod, distantReturnHysteresis: margin };
+    for (const config of [options, { instanceLOD: options }]) {
+      const make = () => new CityChunks(new Group(), [{ ...entry, ...config }]);
+      if (margin === 13 || margin === 0) assert.doesNotThrow(make);
+      else assert.throws(make, /Invalid/);
+    }
+  }
+  const missing = { ...lod, distantAt: undefined, distantReturnHysteresis: 1 };
+  assert.throws(() => new CityChunks(new Group(), [{ ...entry, ...missing }]), /Invalid city chunk/);
+  assert.throws(() => new CityChunks(new Group(), [{ ...entry, instanceLOD: missing }]), /Invalid instance LOD/);
+  assert.equal(levelAt(30, 3, { ...lod, distantReturnHysteresis: 0 }), 2);
+});
+
 test('the distant threshold follows far and a missing distant group falls back to far', async () => {
   const parent = new Group();
   const entry = {

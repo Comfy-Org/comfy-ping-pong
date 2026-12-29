@@ -15,10 +15,11 @@ export const propLOD = {
 // while leaving offscreen casters out of the camera draw.
 export const streetProps = { ...propLOD, cullInstances: 'perPass' };
 
-// Avenue batches also reuse matching vertices across longer runs of faces.
+// Hold the wider vertex reuse through small zoom reversals. It changes
+// only the index buffer, so keeping it down to 296 m loses no detail.
 export const avenueProps = {
   ...streetProps,
-  instanceLOD: { ...propLOD.instanceLOD, distantAt: 320 },
+  instanceLOD: { ...propLOD.instanceLOD, distantAt: 320, distantReturnHysteresis: 24 },
 };
 
 // Small batches of steps, frames and glazing can span several entrances.

@@ -4,7 +4,16 @@ import { BufferAttribute, BufferGeometry } from 'three';
 // so a cut can cross several tiers without stepping through them.
 export function tierBoundary(at, tier, previous, lod) {
   if (previous === undefined) return at;
-  return previous < tier ? at + lod.hysteresis : at - (lod.returnHysteresis ?? 0);
+  if (previous < tier) return at + lod.hysteresis;
+  const margin = tier === 3 ? lod.distantReturnHysteresis ?? lod.returnHysteresis : lod.returnHysteresis;
+  return at - (margin ?? 0);
+}
+
+// On approach the distant tier must release no later than the far tier.
+// Both chunk selection and instance searches rely on that ordering.
+export function validDistantReturn({ distantAt, farAt, returnHysteresis = 0, distantReturnHysteresis: margin }) {
+  return margin === undefined || (Number.isFinite(distantAt) && Number.isFinite(margin) &&
+    margin >= 0 && distantAt - margin >= farAt - returnHysteresis);
 }
 
 // The outermost distance at which another instance could need a finer

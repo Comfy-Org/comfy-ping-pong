@@ -1,5 +1,5 @@
 import { Box3, Frustum, Matrix4, Vector3, VSMShadowMap } from 'three';
-import { chunkTierMargin, levelAt } from './DistanceLOD.js';
+import { chunkTierMargin, levelAt, validDistantReturn } from './DistanceLOD.js';
 import { rejectingPlane } from './RunBounds.js';
 import { staticInstances } from './StaticInstances.js';
 import { batchSizes, checkRangeSize, installedRanges, staticRange } from './StaticRange.js';
@@ -37,6 +37,9 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * tiers that many units inside each threshold on approach. The outward
  * margin is still hysteresis. Neither margin affects the first selection.
  * Set instanceLOD.distantAt >= farAt for wider vertex reuse on long views.
+ * For chunks and instanceLOD, distantReturnHysteresis optionally overrides
+ * returnHysteresis only when approaching from the distant tier. Its return
+ * distance must stay at or beyond farAt minus returnHysteresis.
  * A batch follows its nearest submitted instance to keep a single draw.
  * instanceLOD.includeHeight: true measures to the full world-space box when
  * the camera supplies Y. Loading and chunk visibility still use XZ.
@@ -67,13 +70,14 @@ export class CityChunks {
 
   _register({ id, bounds, proxy, load, build, cullInstances, instanceLOD, cullRanges, rangeSize, rangePadding = 0, cameraOnly = false,
     loadWithin = Infinity, visibleWithin = Infinity, midAt = Infinity, farAt = Infinity, distantAt,
-    hysteresis = 5, returnHysteresis = 0 }, measuredBox) {
+    hysteresis = 5, returnHysteresis = 0, distantReturnHysteresis }, measuredBox) {
     const { minX, maxX, minZ, maxZ, minY, maxY } = bounds;
     const height = minY != null || maxY != null;
     if (!id || this.chunks.has(id) || ![minX, maxX, minZ, maxZ].every(Number.isFinite) ||
         minX > maxX || minZ > maxZ || (height && !(minY <= maxY)) || (cullRanges === 'compact' && !cameraOnly) ||
         !Number.isFinite(rangePadding) || rangePadding < 0 ||
         !Number.isFinite(returnHysteresis) || returnHysteresis < 0 || returnHysteresis > Math.min(midAt, farAt) ||
+        !validDistantReturn({ distantAt, farAt, returnHysteresis, distantReturnHysteresis }) ||
         ![loadWithin, visibleWithin, midAt, farAt, hysteresis].every(n => n >= 0) ||
         (midAt !== Infinity && midAt > farAt) ||
         (distantAt !== undefined && (!Number.isFinite(distantAt) || !Number.isFinite(farAt) || distantAt < farAt))) {
@@ -84,7 +88,7 @@ export class CityChunks {
       instanceLOD = { hysteresis, ...instanceLOD };
       const { midAt, farAt, distantAt = farAt, returnHysteresis = 0 } = instanceLOD;
       if (![midAt, farAt, distantAt, instanceLOD.hysteresis, returnHysteresis].every(n => Number.isFinite(n) && n >= 0) ||
-          returnHysteresis > midAt || midAt > farAt || farAt > distantAt) {
+          returnHysteresis > midAt || midAt > farAt || farAt > distantAt || !validDistantReturn(instanceLOD)) {
         throw new Error(`Invalid instance LOD: ${id}`);
       }
     }
@@ -92,7 +96,7 @@ export class CityChunks {
     const box = measuredBox ?? (height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ)));
     const tiered = midAt !== Infinity || farAt !== Infinity;
     this.chunks.set(id, { id, bounds, proxy, load, build, box, cameraOnly, loadWithin, visibleWithin,
-      midAt, farAt, distantAt, hysteresis, returnHysteresis, tiered,
+      midAt, farAt, distantAt, hysteresis, returnHysteresis, distantReturnHysteresis, tiered,
       anchor: tiered || visibleWithin !== Infinity ? { x: 0, z: 0, margin: 0, distance: 0 } : null,
       instanceLOD, perPass: cullInstances === 'perPass', instances: cullInstances || instanceLOD ? new Map() : null,
       ranges: cullRanges ? new Map() : null, rangeSize, rangePadding, compact: cullRanges === 'compact',
