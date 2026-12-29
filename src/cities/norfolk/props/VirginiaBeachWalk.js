@@ -319,6 +319,7 @@ export function salterWalk(roads, path, surfaces, mass) {
 
   // Keep the narrow chapel walk clear of the brick piers, turning
   // the flags in at the last mapped door before the survey edge.
+  const firstFlag = downtown.length;
   flags(downtown, [...path(1303756588).slice(0, 2), [26, -606.66], [50, -612.91]], 1.92);
   const run = edgeFrame(chapel.pts.at(-1), chapel.pts.at(-2));
   const far = run.point(78, chapel.width / 2 + 2.72);
@@ -338,7 +339,7 @@ export function salterWalk(roads, path, surfaces, mass) {
   const { point } = edgeFrame(a, b);
   const plates = [];
   const ends = [5.53, 9.78];
-  salterCorners(surfaces, mass, point, ends, westBank, east.width);
+  salterCorners(surfaces, mass, point, ends, westBank, east.width, downtown.slice(firstFlag));
   for (const end of ends) {
     const f = edgeFrame(point(7.65), point(end));
     landings.push({ at: f.point, length: f.length, width: 3.2 });

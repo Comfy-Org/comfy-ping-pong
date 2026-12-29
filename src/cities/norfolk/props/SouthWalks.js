@@ -222,7 +222,6 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   curb(1057880852, [road(1057880852)[0], [-219.2, -533.35]], -1, false);
   curb(20599949, [[-171.44, -533.23], [-111, -548.88]], -1);
   curb(20599949, [[73, -598.22], east[3]], -1);
-  curb(47972535, [[63, -608.75], [-7, -590.01]], -1);
 
   // Both edges of the median drop before the Salter crossing.
   // Resume the stone on the far side, short of the next turn lane.
