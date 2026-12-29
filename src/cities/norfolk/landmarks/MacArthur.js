@@ -619,23 +619,50 @@ function roofLights(mass, panes, f, deck, l, r, front, rise) {
   band(l, r, deck, sill, front, slate, back);
   mass.loft(rect(l, r, front, back), rect(l, r, front - run, front - run - 0.34),
     sill, ridge, lancet, { cap: true });
-  // Stand the reflective skin just clear of the closed triangular ends.
-  const [px, pz] = point((l + r) / 2, front - run / 2 + 0.07);
-  panes.add(new PlaneGeometry(r - l, Math.hypot(run, rise)).rotateX(-pitch),
-    px, (sill + ridge) / 2, pz, turn);
+  // Leave a solid skirt at the foot of the glass. Sample just the cool
+  // reflection strip of the shared glass atlas, clear of the shop bays.
+  const foot = 0.12, head = 0.97, mid = (foot + head) / 2;
+  const [px, pz] = point((l + r) / 2, front - run * mid + 0.07);
+  const sheet = new PlaneGeometry(r - l, Math.hypot(run, rise) * (head - foot));
+  const uv = sheet.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, 0.04 + 0.265 * uv.getY(i));
+  panes.add(sheet.rotateX(-pitch), px, sill + rise * mid, pz, turn);
+
+  // The transverse rails and the folded apron follow the pitch, so
+  // both ends land on the same glazing bars even on the taller bays.
+  const cross = (a, b, out, tone) => {
+    const cut = t => rect(l, r, front - run * t + out, front - run * t - 0.032);
+    mass.loft(cut(a), cut(b), sill + rise * a, sill + rise * b, tone, { cap: true, soffit: true });
+  };
+  cross(0, foot, 0.104, patina);
+  for (const t of [foot, 0.405, 0.69, head]) {
+    cross(t - 0.016, t + 0.016, 0.12, FRONTAGE.tires);
+    cross(t - 0.009, t + 0.009, 0.164, silver);
+  }
   const n = Math.round((r - l) / 1.68);
   for (let j = 0; j <= n; j++) {
     const t = l + (r - l) * j / n;
     const edge = !j || j === n;
+    const rib = (d, w, out) => rect(t - w, t + w, d + out, d - 0.054);
     const width = edge ? 0.17 : 0.054;
-    const rib = d => rect(t - width, t + width, d + 0.22, d - 0.08);
-    mass.loft(rib(front), rib(front - run), sill, ridge, edge ? lintel : silver, { cap: true });
-    if (edge || j % 2 === 0) {
-      mass.loft(rib(back), rib(front - run - 0.43), sill, ridge, slate, { cap: true });
-    }
+    if (!edge) mass.loft(rib(front, 0.084, 0.122), rib(front - run, 0.084, 0.122), sill, ridge, FRONTAGE.tires);
+    mass.loft(rib(front, width, 0.22), rib(front - run, width, 0.22), sill, ridge,
+      edge ? lintel : silver, { cap: true });
+    // The short metal slope has its own steeper rake. Return the
+    // standing seams under the ridge cover and over the rear drip.
+    const seam = d => rect(t - width, t + width, d + 0.05, d - 0.115);
+    mass.loft(seam(back), seam(front - run - 0.34), sill, ridge, edge ? cornice : slate);
   }
-  band(l - 0.19, r + 0.19, ridge, ridge + 0.2, front - run + 0.32, silver, front - run - 0.64);
-  band(l - 0.19, r + 0.19, sill - 0.17, sill + 0.04, front + 0.29, cornice, front - 0.17);
+
+  const cap = w => rect(l - 0.19, r + 0.19, front - run - 0.17 + w, front - run - 0.17 - w);
+  mass.loft(cap(0.408), cap(0.408), ridge, ridge + 0.103, recess, { soffit: true });
+  mass.loft(cap(0.497), cap(0.497), ridge + 0.103, ridge + 0.162, silver, { soffit: true });
+  mass.loft(cap(0.497), cap(0.128), ridge + 0.162, ridge + 0.241, lintel, { cap: true });
+  band(l - 0.19, r + 0.19, sill - 0.115, sill + 0.025, back + 0.06, slate, back - 0.165);
+  // Recess the gutter between a folded outer lip and the metal skirt.
+  band(l - 0.19, r + 0.19, sill - 0.17, sill - 0.047, front + 0.29, slate, front - 0.17);
+  band(l - 0.19, r + 0.19, sill - 0.13, sill + 0.052, front + 0.31, cornice, front + 0.235);
+  for (const x of [l - 0.19, r + 0.14]) band(x, x + 0.05, sill - 0.047, sill + 0.052, front + 0.235, slate, front - 0.14);
 }
 
 // The dark blind end of the atrium stands directly above the porch.
