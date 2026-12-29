@@ -10,6 +10,7 @@ import { granbyTazewell } from './GranbyTazewell.js';
 import { northFronts, wellsTheatre } from './NorthFronts.js';
 import { stoneShell } from './TazewellEntry.js';
 import { paintedShell } from './TazewellPair.js';
+import { displayWall } from './TazewellDisplays.js';
 import { recessedShopEdge, shopShell } from './Tazewell.js';
 import { distantFront } from './Frontage.js';
 import { around, brickFace, face } from './StreetFront.js';
@@ -122,6 +123,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
   else if (id === 407402097) visitorShell(mass, glass, ring, eaves, tone);
   else if (id === 408624581) paintedShell(mass, bricks, ring, eaves, tone);
   else if (id === 408624582) stoneShell(mass, bricks, ring, eaves, brown);
+  else if (id === 408624577) displayWall(mass, bricks, glass, ring, eaves, tone);
   else mass.block(ring, { top: eaves, tone, roof: roofs[1] });
   ring.forEach((a, i) => {
     const next = ring[(i + 1) % ring.length];
@@ -131,6 +133,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
     if (id === 407402144 && i === 2) return; // Recessed frontage in civicShell.
     if (id === 408624581 && i === 2) return; // Arched openings in paintedShell.
     if (id === 408624582 && i === 3) return; // Recesses in stoneShell.
+    if (id === 408624577 && i === 3) return; // Recessed displays opposite the deck.
     if (masonryWall) brickFace(bricks, a, next, eaves, tone);
     const foot = masonryWall ? stone : brown;
     // The hotel's rusticated front runs down to a pale stone plinth.

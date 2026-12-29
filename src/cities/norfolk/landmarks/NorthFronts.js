@@ -314,6 +314,7 @@ export function northFronts(mass, glass, bricks, ring, id, top, base = 0, floors
     else if (shops) {
       if (id === 408624581 && i === 2) paintedFront(mass, glass, f, top);
       else if (id === 408624582 && i === 3) stoneFront(mass, glass, bricks, f, top);
+      else if (id === 408624577 && i === 3) coping(f, top, precast);
       else if (shops.includes(i)) street(mass, glass, f, id, top, shops[0] === i, i);
       else if (f.length > 4) {
         if (id === 408624583 && i === 1) shopReturn(mass, glass, f, top);
