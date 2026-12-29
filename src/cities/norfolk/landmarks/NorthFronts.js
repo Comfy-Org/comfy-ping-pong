@@ -4,7 +4,7 @@ import { paintedFront, stoneFront } from './TazewellPair.js';
 import { entranceLights, hotelPodium, visitorFront } from './CityHallDetails.js';
 import { civicBay, civicEntry, deckCount, deckFloors, garageBays, hotelTrim } from './CityHallFronts.js';
 import { hotelEntrance, hotelUpper } from './CityHallHotel.js';
-import { doors, fanlight } from './NorthTrim.js';
+import { doors } from './NorthTrim.js';
 import { bronzeScreen } from './WellsEntrance.js';
 import { wellsBlock, wellsFront } from './WellsTheatre.js';
 import { edgeFrame } from './Frontage.js';
@@ -146,15 +146,12 @@ function arch(mass, f, x, radius, spring, trim) {
 // the three-bay entrance tower (Virginia DHR Wells Theatre survey).
 export function wellsTheatre(mass, bricks, glass, decks, ring) {
   const { front: f, top, towerStart: left, corner } = wellsBlock(mass, bricks, decks, glass, ring);
-  const { length: w, band, panel } = f;
+  const { length: w, band } = f;
   const pitch = left / 11;
   band(0, w, 3.66, 4.01, 0.23, precast);
   for (let i = 0; i < 11; i++) {
     const x = (i + 0.5) * pitch;
     shop(glass, f, x, pitch - 0.31, i % 4 === 2, i);
-    panel(x - 0.93, x + 0.93, 4.14, 6.31, precast, 0.11);
-    panel(x - 0.77, x + 0.77, 4.14, 6.31, windows[i % 3], 0.15, sky);
-    arch(mass, f, x, 0.77, 6.31, precast);
     for (const s of [-1, 1]) band(x + s * 0.85 - 0.07, x + s * 0.85 + 0.07, 7.26, 7.86, 0.38, lintel);
   }
   band(0, left, 7.77, 8.02, 0.55, precast);
@@ -170,10 +167,6 @@ export function wellsTheatre(mass, bricks, glass, decks, ring) {
     const x = pitchSide * (i + 0.5);
     shop(glass, side, x, pitchSide - 0.44, !i, i);
     if (!i) doors(side, x, 0.96, bronze);
-    side.panel(x - 0.84, x + 0.84, 4.2, 6.31, bronze, 0.1, windows[2]);
-    arch(mass, side, x, 0.84, 6.31, precast);
-    fanlight(mass, side, x, 6.31, 0.84, precast);
-    side.band(x - 1, x + 1, 4.03, 4.22, 0.24, lintel);
   }
   side.band(0, end, 3.66, 4.01, 0.23, precast);
   side.band(0, end, 7.77, 8.02, 0.55, precast);
