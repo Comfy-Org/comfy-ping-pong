@@ -107,9 +107,52 @@ function sideWall(mass, f, glass) {
   }
 }
 
-// The deep red opening has two leaves folded against the wall on
-// either side. Recess the panels behind rails and stiles throughout.
-function entrance(mass, { length, band, point }) {
+// The folded shutters stand proud of the stucco, while the working pair
+// sits behind it. Turn the hardware in the local frame of each portico.
+function doorHardware(mass, f, c, side, stile, shutter) {
+  const { point, band, rect } = f;
+  const pull = c + side * 0.072, hinge = c + side * 1.215;
+  const oval = (x, d, w, r) => Array.from({ length: 10 }, (_, i) => {
+    const a = i * Math.PI / 5;
+    return point(x + w * Math.sin(a), d + r * Math.cos(a));
+  });
+  // A bevelled backplate bears on the meeting stile. Roll the ends
+  // of the brass grip back to the two bosses instead of a square bar.
+  const plate = w => rect(pull - w, pull + w, stile + 0.008, stile);
+  mass.loft(plate(0.022), plate(0.043), 1.901, 1.935, bronze, { soffit: true });
+  mass.loft(plate(0.043), plate(0.043), 1.935, 2.435, bronze);
+  mass.loft(plate(0.043), plate(0.022), 2.435, 2.469, bronze, { cap: true });
+  for (const y of [2.005, 2.365]) {
+    roundel(mass, f, pull, y, 0.035, stile + 0.017, FRONTAGE.stone, 12);
+    roundel(mass, f, pull, y, 0.027, stile + 0.027, bronze, 12);
+  }
+  const cuts = [[1.985, 0.053, 0.03], [2.003, 0.061, 0.039],
+    [2.025, 0.086, 0.021], [2.052, 0.095, 0.018], [2.185, 0.1, 0.018],
+    [2.318, 0.095, 0.018], [2.345, 0.086, 0.021], [2.367, 0.061, 0.039], [2.385, 0.053, 0.03]];
+  const grip = ([, d, r]) => oval(pull, stile + d, 0.018, r);
+  for (let i = 1; i < cuts.length; i++) {
+    mass.loft(grip(cuts[i - 1]), grip(cuts[i]), cuts[i - 1][0], cuts[i][0], FRONTAGE.shop,
+      { soffit: i === 1, cap: i === cuts.length - 1 });
+  }
+
+  // Offset straps reach from the jamb around the open shutter.
+  // The two leaves of each hinge alternate on the same vertical pin.
+  for (const y of [1.45, 2.65, 3.86]) {
+    const pin = oval(hinge, shutter + 0.014, 0.013, 0.013);
+    mass.block(pin, { base: y - 0.077, top: y + 0.077, tone: FRONTAGE.tires, edges: false, soffit: true });
+    for (const j of [-1, 0, 1]) {
+      const h = y + j * 0.048;
+      const sleeve = oval(hinge, shutter + 0.014, 0.021, 0.021);
+      mass.block(sleeve, { base: h - 0.022, top: h + 0.022, tone: bronze, edges: false, soffit: true });
+    }
+    band(hinge - 0.012, hinge + 0.012, y - 0.063, y + 0.063, shutter, bronze, 0.013);
+    const end = hinge + side * 0.117;
+    band(Math.min(hinge, end), Math.max(hinge, end), y - 0.02, y + 0.02, shutter + 0.017, bronze, shutter);
+  }
+}
+
+function entrance(mass, f) {
+  const { length, band, point } = f;
   const c = length / 2;
   // The return leaves fold against the stucco. Only the central pair
   // and the panels above them sit back in the full-height opening.
@@ -120,6 +163,7 @@ function entrance(mass, { length, band, point }) {
   band(c - 1.23, c + 1.23, floor, 7.03, back + 0.012, bronze, back);
   band(c - 1.23, c + 1.23, 6.97, 7.03, -0.016, red, back);
   band(c - 1.23, c + 1.23, 4.18, 4.28, -0.028, red, back);
+  const paint = new THREE.Color(red).lerp(new THREE.Color(FRONTAGE.awnings[0]), 0.42);
   const leaf = (x, y, h, depth) => {
     const l = x - 0.573, r = x + 0.573;
     band(l, r, y, h, depth, red, depth - 0.066);
@@ -127,33 +171,38 @@ function entrance(mass, { length, band, point }) {
     for (const a of [y, (y + h) / 2 - 0.06, h - 0.12]) {
       band(l + 0.106, r - 0.106, a, a + 0.12, depth + 0.043, red, depth);
     }
-    // Mitred bevels around each raised field catch the raking light
-    // between the columns. Keep a dark quirk inside the rails.
+    // Each horizontal cut retains the previous mouldings at its ends.
+    // Only the centre span slopes up to the next cut, so the narrow
+    // bead and the broad bevel meet in a mitre at all four corners.
+    const profile = [[0.009, 0.004], [0.024, 0.04], [0.037, 0.012], [0.089, 0.031]];
+    const section = (i, start = false) => {
+      const half = profile.slice(0, i + 1);
+      // Start just along the bevel to give the tip a nonzero normal.
+      if (start) half[i] = half[i - 1].map((v, k) => v + (half[i][k] - v) * 0.005);
+      return [...half.map(([u, v]) => point(l + 0.106 + u, depth + v)),
+        ...half.reverse().map(([u, v]) => point(r - 0.106 - u, depth + v))];
+    };
     for (const a of [y + 0.12, (y + h) / 2 + 0.06]) {
       const b = a + (h - y) / 2 - 0.18;
-      band(l + 0.106, r - 0.106, a, b, depth + 0.004, bronze, depth);
-      const ring = (inset, out) => [
-        point(l + 0.122, depth + 0.004), point(l + inset, depth + out),
-        point(r - inset, depth + out), point(r - 0.122, depth + 0.004),
-      ];
-      const rim = ring(0.123, 0.005), raised = ring(0.166, 0.035);
-      mass.loft(rim, raised, a + 0.016, a + 0.06, red);
-      mass.loft(raised, raised, a + 0.06, b - 0.06, red);
-      mass.loft(raised, rim, b - 0.06, b - 0.016, red);
+      band(l + 0.106, r - 0.106, a, b, depth + 0.004, FRONTAGE.tires, depth);
+      for (let i = 1; i < profile.length; i++) {
+        const j = profile[i - 1][0], k = profile[i][0];
+        const outer = section(i, true), inner = section(i);
+        mass.loft(outer, inner, a + j, a + k, paint);
+        mass.loft(inner, outer, b - k, b - j, paint);
+      }
+      const middle = section(profile.length - 1), inset = profile.at(-1)[0];
+      mass.loft(middle, middle, a + inset, b - inset, paint);
     }
   };
+  const closed = back + 0.068, folded = 0.065;
   for (const side of [-1, 1]) {
-    leaf(c + side * 0.59, floor + 0.025, 4.18, back + 0.068);
-    leaf(c + side * 0.59, 4.28, 6.97, back + 0.068);
-    leaf(c + side * 1.82, floor + 0.075, 4.22, 0.065);
+    leaf(c + side * 0.59, floor + 0.025, 4.18, closed);
+    leaf(c + side * 0.59, 4.28, 6.97, closed);
+    leaf(c + side * 1.82, floor + 0.075, 4.22, folded);
     const hinge = c + side * 1.215;
     band(hinge - 0.032, hinge + 0.032, floor, 7.03, 0.016, red, back);
-    const p = c + side * 0.112;
-    for (const y of [1.98, 2.34]) band(p - 0.028, p + 0.028, y, y + 0.05, 0.017, bronze, back + 0.08);
-    band(p - 0.022, p + 0.022, 1.98, 2.39, 0.043, cornice, 0.01);
-    for (const y of [1.42, 2.62, 3.83]) {
-      band(hinge - 0.055, hinge + 0.055, y, y + 0.058, 0.119, bronze, back + 0.09);
-    }
+    doorHardware(mass, f, c, side, closed + 0.044, folded + 0.044);
   }
   band(c - 1.23, c + 1.23, floor, floor + 0.021, 0.226, slate, back);
 }
