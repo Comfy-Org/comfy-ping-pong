@@ -837,7 +837,7 @@ export class Ground {
       const groupedSurfaces = new Set([
         surface.bronze(), surface.coping(), surface.concrete(), surface.ribbed(), surface.granite(),
       ]);
-      const border = surface.planterFinish(), hedge = surface.hedge();
+      const border = surface.planterFinish(), hedge = surface.hedge(), shell = surface.castStone();
       this.chunks.addStatic('plaza-podium', this.podium.group, {
         cullRanges: true,
         rangeSize({ material, geometry }) {
@@ -845,6 +845,9 @@ export class Ground {
           // Split planting at gaps between beds and cap dense runs within each bed.
           if (material === border) return nearbyTriangleRanges(xyz, 4, 240);
           if (material === hedge) return nearbyTriangleRanges(xyz, 4, 160);
+          // Take two radial sections per range and split at the gap
+          // between each exhibition column and the next canopy shell.
+          if (material === shell) return nearbyTriangleRanges(xyz, 10, 212);
           if (groupedSurfaces.has(material)) return nearbyTriangleRanges(xyz, 20);
           return stairRanges.get(material) ?? 128;
         },
