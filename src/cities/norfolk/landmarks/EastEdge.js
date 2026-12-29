@@ -2,8 +2,8 @@ import { FRONTAGE } from '../materials.js';
 import { building } from '../plan.js';
 import { buteCorner, buteCourt } from './ButeCourts.js';
 import { buteTower, sideEntry } from './ChurchBute.js';
-import { lincolnWing } from './ChurchLoggias.js';
-import { apartmentBay, streetFinish, towerPorch, woodBay } from './ChurchStreet.js';
+import { lincolnWing, towerPorch } from './ChurchLoggias.js';
+import { apartmentBay, streetFinish, woodBay } from './ChurchStreet.js';
 import { churchCuts, cornerBeds, panelCount, panelWing, terraceCut, towerFrame, towerWindows } from './ChurchPanels.js';
 import { churchTerrace, towerLanding } from './ChurchTerrace.js';
 import { airBank, apartmentCorner } from './EastRoofs.js';
@@ -118,12 +118,15 @@ function postalHall(shops, { glass, decks }, r) {
 function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
   const terrace = face(mass, ring[7], ring[8]);
   const street = face(mass, ring[10], ring[0]);
+  const towerDepth = 2 * street.length / panelCount(10);
+  const towerTop = 15.53, projection = 0.89;
+  const towerBay = face(mass, street.point(towerDepth / 2), street.point(towerDepth));
+  const recess = towerPorch(mass, brick, glass, towerBay, projection, towerTop);
   const court = lincolnWing(mass, brick, formwork, glass, face(mass, ring[4], ring[5]));
   const outline = [...ring.slice(0, 5), ...court, ...ring.slice(5, 8), ...terraceCut(terrace),
-    ...ring.slice(8), ...churchCuts(street)];
+    ...ring.slice(8), ...recess, ...churchCuts(street)];
   mass.block(outline, { top: 13.87, tone: precast, roof: roofs[1], edges: false });
   roofSheets(decks, ring, 13.9, 10);
-  const towerDepth = 2 * street.length / panelCount(10);
   churchTerrace(mass, terrace);
   const entry = face(mass, ring[9], ring[10]);
   towerLanding(mass, entry);
@@ -162,7 +165,7 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
       // below the charcoal frame around the two corner windows.
       const setback = i === 9 && j === 0;
       const [top, depth, tone] = setback ? [14.06, 0.28, FRONTAGE.paint[3]]
-        : corner ? [15.53, 0.89, FRONTAGE.paint[3]]
+        : corner ? [towerTop, projection, FRONTAGE.paint[3]]
         : porch ? [13.95, 0, slate]
         : clay ? [14.69, 0.62, masonry[0]] : [14.22, 0.39, lintel];
       const wall = face(mass, point(a, depth), point(b, depth));
@@ -182,7 +185,6 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
       apartmentBay(grade, wall, corner, porch, clay, top, entrance, inset);
       if (corner) {
         lights(glass, f, a + 0.24, b - 0.24, 0.09, 3.38, entrance ? 4 : 3, bronze, j);
-        if (inset) towerPorch(glass, grade, depth, top);
         continue;
       }
       sash(glass, f, x, 1.83, 0.88, 2.95, j);

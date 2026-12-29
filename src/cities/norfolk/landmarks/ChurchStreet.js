@@ -1,5 +1,4 @@
 import { FRONTAGE as t } from '../materials.js';
-import { balcony, lights } from './StreetFront.js';
 import { doors } from './NorthTrim.js';
 
 // On Church the light siding stops against dark metal reveals. Keep
@@ -138,36 +137,6 @@ export function apartmentBay(f, high, corner, porch, clay, top, entrance, inset)
       band(a - 0.102, b + 0.102, foot - 0.09, foot, 0.196, frame);
       band(a - 0.102, b + 0.102, head, head + 0.093, 0.129, frame);
       if (!clay) panel(0, w, y + 3.04, y + 3.088, t.cornice, 0.046);
-    }
-  }
-}
-
-// The balcony recess sits against the outside blade of the dark
-// frame. Red sheet returns continue down to the canopy beside the
-// brick storey. Keep the glazed door back behind the iron guard.
-export function towerPorch(glass, f, depth, top) {
-  const { band, panel, length: w } = f;
-  const a = 1.41, b = w - 0.49, red = t.paint[3];
-  band(a, b, 3.68, 13.55, 0.035, red);
-  band(0, a, 3.68, 13.55, depth, red);
-  band(b, w, 3.68, 13.55, depth, red);
-  band(0, w, 13.55, top - 0.71, depth, red);
-  for (const x of [0.51, a, b]) {
-    panel(x - 0.014, x + 0.014, 3.72, top - 0.71, t.silver, depth + 0.029);
-  }
-  panel(0, w, 13.55, 13.58, t.silver, depth + 0.03);
-  for (const y of [3.64, 7.02, 10.4]) {
-    lights(glass, f, a + 0.22, a + 1.34, y + 0.14, y + 2.62, 1, t.slate);
-    for (const u of [a + 0.22, a + 1.34]) band(u - 0.052, u + 0.052, y + 0.14, y + 2.62, 0.139, t.cornice);
-    band(a + 0.16, a + 1.4, y + 2.56, y + 2.66, 0.139, t.cornice);
-    band(a + 0.24, a + 1.32, y + 0.14, y + 0.42, 0.126, t.slate);
-    band(b - 0.65, b - 0.43, y + 2.03, y + 2.29, 0.193, t.slate);
-    panel(b - 0.607, b - 0.473, y + 2.065, y + 2.211, t.lintel, 0.201);
-    balcony(f, (a + b) / 2, b - a - 0.15, y + 0.14, depth - 0.17);
-    band(a, b, y - 0.19, y + 0.133, depth, red, depth - 0.14);
-    for (const h of [y + 0.6, y + 2.73]) {
-      panel(0, a, h, h + 0.028, t.silver, depth + 0.03);
-      panel(b, w, h, h + 0.028, t.silver, depth + 0.03);
     }
   }
 }

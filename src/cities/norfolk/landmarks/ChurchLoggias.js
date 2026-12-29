@@ -48,6 +48,56 @@ function balconyGuard(mass, f, l, r, y, line) {
   }
 }
 
+// The red corner has three balconies above an uninterrupted glazed
+// storefront. Step the shell behind the doors and close the cut below
+// the canopy so the street-level brick and glazing stay on their line.
+export function towerPorch(mass, brick, glass, f, depth, top) {
+  const { band, panel, point, length: w } = f;
+  const inset = 0.94, l = 0.97, r = w - 0.49, red = t.paint[3];
+  const back = face(mass, point(0, -inset), point(w, -inset));
+  // Leave the shell joints behind the two jambs. Exposing the shell
+  // at the reveal would put its concrete and the metal on one plane.
+  const start = l - 0.06, end = r + 0.06;
+  band(start, end, 0, 3.59, 0, t.masonry[4], -inset);
+  back.panel(l, r, 3.72, 13.55, red, 0.02);
+  band(0, w, 13.55, top - 0.71, depth, red, -inset);
+  band(r, w, 3.72, 13.55, depth, red, -inset);
+
+  // Carry the bottom storey's brick and stone course around the
+  // jamb. Above it the sheet joints line up with the adjacent sash.
+  band(0, l, 3.72, 6.89, depth, t.masonry[4], -inset);
+  brickFace(brick, point(0, depth), point(l, depth), 6.89, t.masonry[4], 3.72, { offset: w, rise: 0.13 });
+  brickFace(brick, point(l, depth), point(l, -inset), 6.89, t.masonry[4], 3.72, { offset: w + l, rise: 0.13 });
+  band(0, l, 6.89, 7.07, depth + 0.16, t.lintel, -inset);
+  band(0, l, 7.07, 13.55, depth, red, -inset);
+  for (const u of [l / 2, l, r]) {
+    panel(u - 0.014, u + 0.014, u === r ? 3.72 : 7.07, top - 0.71, t.silver, depth + 0.029);
+  }
+  panel(0, w, 13.55, 13.58, t.silver, depth + 0.03);
+
+  const door = l + 0.89, lamp = r - 0.47;
+  for (const [i, y] of decks.entries()) {
+    if (!i) continue;
+    band(l, r, i === 1 ? 3.59 : y - 0.38, y, depth, red, -inset);
+    band(l, r, y, y + 0.026, depth - 0.018, t.cornice, -inset);
+    if (i > 1) {
+      band(l, r, y - 0.41, y - 0.38, depth - 0.043, t.slate, -inset);
+      panel((l + r) / 2 - 0.014, (l + r) / 2 + 0.014, y - 0.38, y, t.silver, depth + 0.018);
+      for (const h of [y + 0.47, y + 2.6]) panel(0, l, h, h + 0.028, t.silver, depth + 0.03);
+    }
+    lights(glass, back, door - 0.51, door + 0.51, y + 0.08, y + 2.44, 1, t.slate);
+    for (const u of [door - 0.51, door + 0.51]) back.band(u - 0.044, u + 0.044, y + 0.06, y + 2.44, 0.14, t.cornice);
+    back.band(door - 0.57, door + 0.57, y + 2.44, y + 2.53, 0.17, t.cornice);
+    back.band(door - 0.55, door + 0.55, y + 0.026, y + 0.085, 0.21, t.silver);
+    back.band(door - 0.49, door + 0.49, y + 0.085, y + 0.36, 0.118, t.slate);
+    back.band(door + 0.37, door + 0.41, y + 0.91, y + 1.22, 0.17, t.silver);
+    back.band(lamp - 0.11, lamp + 0.11, y + 1.86, y + 2.12, 0.193, t.slate);
+    back.panel(lamp - 0.067, lamp + 0.067, y + 1.9, y + 2.04, t.lintel, 0.201);
+    balconyGuard(mass, f, l + 0.034, r - 0.034, y + 0.026, depth - 0.06);
+  }
+  return [point(start), point(start, -inset), point(end, -inset), point(end)];
+}
+
 // On the Lincoln return the balconies start above a continuous brick
 // storey. Cut only the three stacks into the shell and bridge each
 // opening at the roof, leaving the existing ground window in place.
