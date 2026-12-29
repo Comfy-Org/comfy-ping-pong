@@ -857,8 +857,11 @@ export class Ground {
       this._lay(this.gardens.lawns, surface.greenTurf(), 'Monticello lawns', 8);
       this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands', 1, 0, panels);
       const { brick, slabs, seams } = this.gardens.paving;
-      this._lay(brick, surface.terraceBrick(), 'Pool apron', surface.PAVER * 16, 0, panels);
-      this._lay(slabs, surface.entranceStone(), 'Plaza stone bands', 1, 0, panels);
+      // Group nearby paving around the pool and tree wells without
+      // spanning the gaps between aprons or changing the paint order.
+      const apronRanges = flat => ({ rangeSize: nearbyTriangleRanges(flat.at, 5) });
+      this._lay(brick, surface.terraceBrick(), 'Pool apron', surface.PAVER * 16, 0, apronRanges(brick));
+      this._lay(slabs, surface.entranceStone(), 'Plaza stone bands', 1, 0, apronRanges(slabs));
       layJoints(seams, 'Plaza control joints', 40);
       // Split at gaps between planting beds, tree wells and light standards.
       // Cap dense foliage runs at 288 triangles, also the size of one globe.
