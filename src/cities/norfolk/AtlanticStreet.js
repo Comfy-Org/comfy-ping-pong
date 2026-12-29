@@ -1,6 +1,10 @@
+import { arcadeEnds } from './landmarks/MonticelloArcade.js';
+import { arcadeMouth } from './landmarks/MainArcade.js';
+import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { plumeAprons, plumeDrives } from './landmarks/MainDecks.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { fountainFrame, fountainId } from './landmarks/FountainPark.js';
+import { towerEntry } from './landmarks/MainStreetTower.js';
 import { banks, panels } from './props/WalkRuns.js';
 
 const plume = 81975320, atlantic = 807445342, bankSouth = 20587030;
@@ -9,13 +13,14 @@ const bankWest = 4.55;
 // Keep the library forecourt and both junctions. The east gutter
 // of Atlantic eases in to clear the projecting bays of the tower.
 const south = [[-103.34, 741.84], [-96.22, 741.31], [-83.23, 740.4],
-  [-78.77, 740.04], [-62.4, 739.01], [-53.2, 737.36], [-44.17, 735.32],
-  [-34.96, 734.56], [-12.48, 732.94], [-9.1, 732.74]];
+  [-78.77, 740.04], [-65.27, 739.17], [-62.33, 738.87], [-59.44, 738.39],
+  [-48.17, 735.86], [-45.18, 735.28], [-42.14, 734.92], [-38.93, 734.65],
+  [-12.48, 732.78], [-9.1, 732.54]];
 const west = [[-4.52, 734.36], [-3.18, 738.5], [4.27, 761.34], [12.91, 788.01],
   [17.49, 802.06], [23.84, 822.63], [26.76, 831.31], [27.5, 833.96]];
 
 const east = [[2.62, 732.4], [4.5, 738.02], [14.46, 769], [18.38, 784.7],
-  [24.29, 803.6], [29.18, 815.4], [31.77, 821.78], [36.17, 835.2]];
+  [24.29, 803.6], [29.18, 815.4], [31.56, 821.14], [36.17, 835.2]];
 
 export function libraryRoad(r, kerbs, roadway) {
   if (plumeDrives.includes(r.id)) return true;
@@ -61,7 +66,49 @@ export function libraryRoad(r, kerbs, roadway) {
   return true;
 }
 
-export function libraryWalk(plan, { walks, downtown, borders, brick, landings, promenade }, mass, kerbs, asphalt) {
+function arcadeFlags(landings, a, b, length, width, files) {
+  landings.push({ width, length, files, at(t, d) {
+    const [x, z] = a(d), [u, v] = b(d);
+    return [x + (u - x) * t / length, z + (v - z) * t / length];
+  } });
+}
+
+// The two streets diverge. Fan the stone from each recessed door
+// to the break in its own gutter, then paint one uninterrupted ladder
+// between kerbs instead of restarting the bars at the road centre.
+function arcadeCrossing({ landings, crossingBed, bars }, door, lip, opposite, walk) {
+  const { half, recess } = arcadeMouth;
+  const width = 4.4;
+  const mouth = d => door.point(door.length / 2 - d);
+  arcadeFlags(landings, d => door.point(door.length / 2 - d, -recess), mouth, recess, half * 2, 6);
+  const kerb = d => lip.point(lip.length / 2 + d);
+  const axis = edgeFrame(kerb(0), opposite);
+  arcadeFlags(landings, d => mouth(d * 2 * half / width), kerb, edgeFrame(mouth(0), kerb(0)).length, width, 4);
+  paintLadder(crossingBed, bars, axis.point, 3.6, 0, axis.length);
+  if (walk) arcadeFlags(landings, d => axis.point(axis.length + walk, -d), d => axis.point(axis.length, -d), walk, width, 3);
+}
+
+// Fan the two Monticello thresholds to the offset ramp openings.
+// Keep each sill parallel to its gutter, including the one opposite
+// Selden Arcade, and the inner flags square to the recessed doors.
+function monticelloWalk({ landings, crossingBed, bars }, ring, plumeLip) {
+  const cityLip = [-85.01, 662.43];
+  const crossing = edgeFrame(cityLip, [-88.25, 642.97]);
+  paintLadder(crossingBed, bars, crossing.point, 3.6, 0, crossing.length);
+  landings.push({ width: 3.9, length: 2.4, at: (t, d) => crossing.point(crossing.length + 2.4 - t, -d) });
+
+  const ends = arcadeEnds(ring);
+  const gutters = [edgeFrame(cityLip, [-91.3, 663.41]), edgeFrame(plumeLip, [-75, 731.56])];
+  for (const [i, { half, mouth, door, recess }] of ends.entries()) {
+    const width = 2 * half, lip = gutters[i];
+    arcadeFlags(landings, door, mouth, recess, width, 4);
+    const length = edgeFrame(mouth(0), lip.point(0)).length;
+    arcadeFlags(landings, mouth, d => lip.point(d * 4.4 / width), length, width, 4);
+  }
+}
+
+export function libraryWalk(plan, avenues, mass, kerbs, asphalt) {
+  const { walks, downtown, borders, brick, landings, promenade } = avenues;
   const path = id => plan.paths.find(p => p.id === id).pts;
   const ring = plan.buildings.find(b => b.id === 407402672).ring;
   const pave = (pts, width) => {
@@ -83,13 +130,27 @@ export function libraryWalk(plan, { walks, downtown, borders, brick, landings, p
   curb(south.slice(3), -1);
   const front = path(611709207);
   pave([[-102.75, 743.63], ...front.slice(7, 10), ...front.slice(11)], 2.53);
-  const [gate, entrance] = path(611709208);
-  const axis = edgeFrame(gate, entrance);
-  const at = (s, d) => axis.point(s + 1.28, d * (1 + 0.54 * s / axis.length));
-  landings.push({ at, length: axis.length - 1.28, width: 4.16, files: 3 });
+  // Let the court widen in two stages. Its first break clears the
+  // projecting pavilion, the second is parallel to the glass screen.
+  // The east side follows the old stone wall back to the entrance.
+  const [gate] = path(611709208);
+  const forum = edgeFrame(ring[4], ring[7]);
+  const walk = edgeFrame(gate, front.at(-1));
+  const start = d => walk.point(1.75 + d, -1.28);
+  const bend = d => [-40.55 + d * 1.38, 747.72 - d * 0.14];
+  const sill = d => forum.point(forum.length / 2 + d * (forum.length - 0.64) / 8, 0.11);
+  arcadeFlags(landings, start, bend, edgeFrame(start(0), bend(0)).length, 8, 7);
+  arcadeFlags(landings, bend, sill, edgeFrame(bend(0), sill(0)).length, 8, 7);
+
+  // Return the pavers into the recess under all three lintels. Keep
+  // the longitudinal sidewalk continuous across both door aprons.
   const door = edgeFrame(ring[0], ring[1]);
-  pave([[-53.21, 739.22], door.point(door.length / 2)], 3.65);
-  pave([[-20.93, 735.33], [-20.82, 740.97]], 3.62);
+  const approach = edgeFrame(front[8], gate);
+  arcadeFlags(landings, d => approach.point(approach.length - 8.52 + d, -1.28),
+    d => door.point(door.length / 2 + d * 1.42, -0.87), 6.1, 8, 6);
+  const portico = edgeFrame(ring[10], ring[11]);
+  arcadeFlags(landings, d => walk.point(23.23 + d, -1.28),
+    d => portico.point(portico.length / 2 + d, 0.12), 4.03, 4.62, 4);
 
   // Atlantic. The garage entrance interrupts the raised edge, but
   // its paved apron carries the through walk over the driveway.
@@ -121,6 +182,14 @@ export function libraryWalk(plan, { walks, downtown, borders, brick, landings, p
   // facade steps across the straight survey chord.
   pave([[15.42, 830.84], [-23.6, 845.63], [-43.23, 853.08], [-52.46, 855.18],
     [-60.48, 855.1], [-74.34, 854.28], [-97, 854.6]], 2.62);
+
+  const arcade = plan.buildings.find(b => b.id === 407402910).ring;
+  // Close the brick court against the party wall behind the return.
+  brick.shape([arcade[1], arcade[2], [-107.42, 846.55], [-107.42, 852.1], [-97, 852.1]]);
+  arcadeCrossing(avenues, edgeFrame(arcade[0], arcade[1]), edgeFrame(main[1], main[2]), [-75.07, 866.7], 3.92);
+  const plumeLip = [-81.1, 732.03];
+  arcadeCrossing(avenues, edgeFrame(arcade[10], arcade[11]), edgeFrame(south[3], south[2]), plumeLip, 0);
+  monticelloWalk(avenues, plan.buildings.find(b => b.id === 407403026).ring, plumeLip);
 }
 
 // The walk around the tower and the lower Plume Street row.
@@ -140,9 +209,22 @@ export function financialWalk({ paths, roads, buildings }, avenues, mass, kerbs,
   flags([bend, [73.01, 799.1], [67.08, 778.7], loop[2], [50.02, 722.31], [47.73, 721.52], loop[5], loop[6],
     [14.65, 763.96], [20.32, 784.7], [26.21, 803.6], ...loop.slice(7),
     ...path(611704383).slice(1), bend]);
-  // The gallery entrance faces the skew of Main. Continue the
-  // granite path across the brick margin up to the recessed doors.
-  flags([[60.4, 815.18], [57.96, 807.4]], 5.8);
+  // Carry the entrance paving from the inner edge of the through walk
+  // to the line of the piers, then turn in to meet the door leaves.
+  const [a, b, c, d] = towerEntry(buildings.find(b => b.id === 407401928).ring);
+  const front = edgeFrame(a, d), doors = edgeFrame(b, c);
+  const [, start, end] = path(611704383);
+  const walk = edgeFrame(start, end);
+  const centre = front.point(front.length / 2);
+  const [u, v] = walk.point(1);
+  const t = (centre[0] - start[0]) * (u - start[0]) + (centre[1] - start[1]) * (v - start[1]);
+  const width = 8.4;
+  const fan = offset => walk.point(t - offset, 1.2);
+  const mouth = offset => front.point(front.length * (0.5 + offset / width));
+  const entry = offset => doors.point(doors.length * (0.5 + offset / width));
+  walks.shape([fan(width / 2), fan(-width / 2), a, b, c, d]);
+  arcadeFlags(avenues.landings, fan, mouth, edgeFrame(fan(0), centre).length, width, 7);
+  arcadeFlags(avenues.landings, mouth, entry, edgeFrame(centre, entry(0)).length, width, 7);
 
   const bank = roads.find(r => r.id === bankSouth);
   const axis = edgeFrame(bank.pts[2], bank.pts[3]);
@@ -158,12 +240,19 @@ export function financialWalk({ paths, roads, buildings }, avenues, mass, kerbs,
     kerbs.ribbon(arc, 0.69, false);
     asphalt.shape([...arc, centre]);
   }
-  turn([east[6], [33.28, 826.36], [34.07, 827.68], [35.28, 828.55],
-    [36.59, 828.76], [38.14, 828.23], [41.47, 826.77]], [32.13, 836.15]);
-  turn([[72.67, 815.98], [76.08, 814.65], [77.13, 813.92], [77.58, 812.62],
-    [77.79, 810.97], [75.75, 804.16]], bank.pts[0]);
-  banks(mass, borders, east.slice(1, 7), 0, [1]);
   const main = edgeFrame([45.48, 831.14], [72.56, 821.89]);
+  const lip = t => main.point(t, 5.425);
+  // Round the two corners into the same tangent as the tower frontage.
+  // Lower the stone on both sides of the two crossing axes.
+  const atlanticTurn = [east[6], [33.28, 826.36], [34.07, 827.68], [35.28, 828.55],
+    [36.59, 828.76], lip(-5.7), lip(0)];
+  const bankTurn = [lip(main.length), lip(main.length + 5.1), [76.48, 814.49],
+    [77.38, 813.47], [77.84, 812.26], [77.83, 811.55], [75.75, 804.16]];
+  turn(atlanticTurn, [32.13, 836.15]);
+  turn(bankTurn, bank.pts[0]);
+  banks(mass, borders, east.slice(1, 7), 0, [1]);
+  banks(mass, borders, atlanticTurn.slice(1, -1), 0, [1]);
+  banks(mass, borders, bankTurn.slice(1, -1), 0, [1]);
   banks(mass, borders, [main.point(0), main.point(main.length)], 10.85);
   for (const d of [-0.14, 0.14]) yellow.ribbon([main.point(0, d), main.point(main.length, d)], 0.115, false);
 }

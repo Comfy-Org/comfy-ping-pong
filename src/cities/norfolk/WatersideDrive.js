@@ -1,3 +1,5 @@
+import { plan } from './plan.js';
+import { garageId, stairCentres } from './landmarks/WatersideHall.js';
 import { medianIsland } from './Median.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
@@ -45,6 +47,39 @@ function marketMedian({ grass, yellow }, mass, kerbs, asphalt) {
   asphalt.shape([north.at(-1), [51.6, 953], [56.5, 952.6], [57.5, 964.2], [51.6, 965]]);
 }
 
+// Complete the southeast return at Main. The straight bank opposite
+// the arcade already runs between the first two crossings. Leave a
+// full drop either side of that bank and at the narrower eastern leg.
+function towerCourt({ promenade, walks, downtown, landings }, asphalt, curb, atlantic) {
+  const { ring } = plan.buildings.find(b => b.id === 407401712);
+  const loop = plan.paths.find(p => p.id === 611704382).pts;
+  const turn = [[39.26, 843.02], [38.96, 842.01], [38.95, 841.12],
+    [39.21, 840.25], [39.76, 839.52], [40.6, 838.94], [42.96, 838.05]];
+  const taper = [[47.24, 836.27], [74.31, 827.02], [79.18, 823.96], [86.34, 821.23]];
+  asphalt.shape([[32.13, 836.15], ...turn]);
+  asphalt.shape([taper[1], taper[2], [75.36, 820.84]]);
+  curb(turn, -1);
+  curb(taper.slice(2), -1);
+
+  // The floor stops partway along the facade. Connect the crossing
+  // to the western entrance pier and keep the whole fan on the walk.
+  const walk = edgeFrame(loop[1], loop[2]);
+  const east = walk.point(8);
+  const front = edgeFrame(ring[8], ring[9]);
+  const pier = front.length * 4 / 11;
+  const sill = d => front.point(pier + d);
+  panels(downtown, [loop.at(-2), loop[0], loop[1], east], 2.4);
+  const mouth = d => walk.point(3.4 + 1.36 * d, -1.2);
+  const length = edgeFrame(mouth(0), sill(0)).length, width = 4.92;
+  const half = width / 2;
+  promenade.shape([atlantic, ...turn, ...taper, east, sill(half), ring[8], ring[6], [62, 839]]);
+  walks.shape([mouth(-half), mouth(half), sill(half), sill(-half)]);
+  landings.push({ width, length, files: 4, at(t, d) {
+    const [x, z] = mouth(d), [a, b] = sill(d);
+    return [x + (a - x) * t / length, z + (b - z) * t / length];
+  } });
+}
+
 // The curved returns are split at the mapped crossings so the granite
 // drops before the full width of each walk, including the skew corners.
 export function watersideDrive(avenues, mass, kerbs, asphalt) {
@@ -88,6 +123,33 @@ export function watersideDrive(avenues, mass, kerbs, asphalt) {
   path([[-174.29, 869.59], [-157.51, 867.51], [-138.26, 867.98], [-97.97, 868.83]], 2.4);
   crossing([-109.22, 945.14], [-87.2, 947.1]);
   crossing([-97.97, 868.83], [-83, 869.6]);
+  // Hotel side of Martins Lane. Carry the walk past all three
+  // garage mouths at grade. Curve the two kerb ends away from it
+  // before the service apron and leave the crossing sills flush.
+  const hotel = [[-79, 866.7], [-84.66, 866.7], [-86.27, 867.05], [-87.53, 867.88]];
+  const upper = [[-88.56, 872.18], [-90.01, 889.8], [-91.51, 907.78],
+    [-91.35, 909.17], [-90.59, 910.34], [-89.18, 911.05], [-88.07, 911.28]];
+  const lower = [[-88.98, 929.34], [-90.28, 929.45], [-91.62, 930.04],
+    [-92.75, 931.28], [-93.3, 932.94], [-94.18, 944.42]];
+  const corner = [[-94.55, 948.47], [-95.14, 956.83]];
+  promenade.shape([...hotel, ...upper, ...lower, ...corner, [-92.17, 959.9],
+    [-75, 958.68], [-73.96, 945.13], [-77.9, 909.88], [-69.97, 909.32],
+    [-70.4, 904.9], [-80.6, 905.7], [-82.84, 880.56], [-79.1, 879.62]]);
+  curb(hotel, -1);
+  for (const edge of [upper, lower, corner]) curb(edge, 1);
+  asphalt.shape([[-97, 907.7], ...upper.slice(2), [-77.65, 911.84], [-76.29, 927.81],
+    ...lower.slice(0, 5), [-99.1, 932.94]]);
+  path([[-78.65, 869.48], [-83, 870.3], [-83.85, 881.69], [-85.52, 908.81],
+    [-86.05, 914.33], [-87.05, 925.24], [-87.44, 928.76], [-86.55, 946.57],
+    [-84.99, 952.42], [-78.9, 953.4]], 2.4);
+  // The stair pair sits opposite the wide public walk. Set each
+  // stone landing square to its door and finish at the brick course.
+  const { ring } = plan.buildings.find(b => b.id === garageId);
+  const deck = edgeFrame(ring[5], ring[7]);
+  for (const x of stairCentres(deck.length)) {
+    avenues.landings.push({ length: 5.34, width: 6.16, files: 5, at: (t, d) => deck.point(x - d, t) });
+  }
+
   // Square off the service aprons. The two through walks continue at
   // grade across the mouths, with curbs only on the uninterrupted runs.
   asphalt.shape([[-169, 947], [-163, 947], [-161.5, 956.52], [-169.6, 957.13]]);
@@ -168,6 +230,7 @@ export function watersideDrive(avenues, mass, kerbs, asphalt) {
   curb(east, 1);
   const tower = [[42.25, 850.65], [61.86, 901.03], [64.64, 908.24],
     [67.91, 916.77], [70.72, 924.04], [74.49, 933.38]];
+  towerCourt(avenues, asphalt, curb, tower[0]);
   curb(tower.slice(0, 3), 1);
   curb(tower.slice(3), 1);
   // A flush apron across the inner garage bay. The sidewalk continues

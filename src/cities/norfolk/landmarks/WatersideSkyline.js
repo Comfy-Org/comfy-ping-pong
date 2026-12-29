@@ -3,81 +3,118 @@
 import { FRONTAGE as t } from '../materials.js';
 import { face, around, brickFace, lights } from './StreetFront.js';
 import { roofSheets } from './parts.js';
+import { doors } from './NorthTrim.js';
 
 function slab(mass, ring, base, top, tone, holes = []) {
   mass.block(ring, { holes, base, top, tone, edges: false, soffit: base > 0, roof: tone });
 }
 
-// The concrete frame stands proud of the dark window wall. Each
-// spandrel flares from the head below and returns into the corner cut.
+// Main and Atlantic. The quartz frame stands six feet clear of the
+// bronze curtain wall. The long sides have eleven openings, the ends
+// six. Stop each run independently so the corners stay open between
+// the projecting ends of the precast beams.
+const projection = 1.83;
 function screen(mass, glass, f, base, head, bays) {
-  const floors = 21, rise = (head - base) / floors;
   const { length: w, band, rect, point } = f;
-  const pitch = w / bays;
-  for (let i = 1; i < bays; i++) {
-    const x = i * pitch;
-    band(x - 0.24, x + 0.24, base, head, 1.22, t.lintel, -0.03);
+  const floors = 20, rise = (head - base) / floors, pitch = w / bays;
+  const end = 0.46;
+  for (let j = 0; j <= bays; j++) {
+    const x = j * pitch;
+    band(x - 0.225, x + 0.225, base, head, projection, t.lintel, 0.94);
+    band(x - 0.11, x + 0.11, base, head, 0.94, t.precast, -0.02);
+  }
+  // Continuous mullions sit behind the structural grid. The opaque
+  // bronze upstand stays on the glass line, well back from the blades.
+  for (let j = 1; j < 3 * bays; j++) {
+    if (j % 3 === 0) continue;
+    const x = j * pitch / 3;
+    f.panel(x - 0.041, x + 0.041, base, head, t.bronze, 0.093);
   }
   for (let i = 0; i < floors; i++) {
     const y = base + rise * i;
-    const back = rect(0, w, 0.32, -0.04);
-    const nose = rect(0, w, 1.16, -0.04);
-    mass.loft(back, nose, y, y + 0.29, t.cornice, { soffit: true });
-    band(0, w, y + 0.29, y + 0.98, 1.16, t.precast, -0.04);
-    band(0, w, y + 0.98, y + 1.12, 1.19, t.lintel, -0.04);
+    f.panel(0, w, y, y + 0.71, t.bronze, 0.077, t.slate);
     for (let j = 0; j < bays; j++) {
-      const x = (j + 0.5) * pitch;
-      const l = j * pitch + 0.22, r = (j + 1) * pitch - 0.22;
-      const tint = t.officeGlass[(j + 3 * i) % 4];
-      glass.panel(point(l), point(r), y + 1.12, y + rise - 0.07, t.windows[(i + j) % 3], 0.04, tint);
-      f.panel(x - 0.043, x + 0.043, y + 1.12, y + rise, t.bronze, 0.07);
+      const x = j * pitch;
+      glass.panel(point(x + 0.08), point(x + pitch - 0.08), y + 0.69, y + rise,
+        t.hotelGlass[(i + j) % 3], 0.054, t.windows[2]);
+    }
+    // Flare the T beam into the outer face. Each pair of blades
+    // projects past the frame, with daylight between them and a
+    // deeper upper blade shading the window head.
+    band(-end, w + end, y, y + 0.58, projection, t.lintel, projection - 0.48);
+    mass.loft(rect(-end, w + end, projection - 0.46, -0.02),
+      rect(-end, w + end, projection - 0.46, projection - 0.58),
+      y + 0.19, y + 0.56, t.cornice, { cap: true, soffit: true });
+    for (const [drop, reach] of [[0.93, 0.46], [0.53, 0.61]]) {
+      const h = y + rise - drop;
+      const blade = d => rect(-end, w + end, projection + d, projection - 0.54);
+      mass.loft(blade(reach - 0.12), blade(reach), h, h + 0.138, t.lintel,
+        { cap: true, soffit: true });
     }
   }
 }
 
-export function watersideTower(mass, glass, formwork, decks, { ring, top }) {
-  const base = 6.4, head = top - 11.6, rim = top - 4.1;
-  // Set out from the long river elevation. Keep the square notches
-  // at the corners open all the way from the plinth to the crown.
-  const river = face(mass, ring[2], ring[3]);
-  const inset = d => river.rect(d, river.length - d, -d, d - 32.24);
-  const core = inset(1.24);
-  slab(mass, ring, 0, 0.46, t.cornice);
-  slab(mass, core, 0.46, head, t.recess);
-  around(mass, core, f => {
-    const w = f.length, bays = w > 35 ? 12 : 8;
-    lights(glass, f, 0, w, 0.46, base - 0.5, bays * 3, t.bronze);
-    for (let i = 1; i < bays; i++) {
-      const x = w * i / bays;
-      mass.loft(f.rect(x - 0.36, x + 0.36, 1.14, -0.08),
-        f.rect(x - 0.26, x + 0.26, 1.2, -0.08), 0.46, base, t.precast);
+// The entrance is a bank of three pairs of doors between sidelights.
+// Carry the columns uninterrupted up through the tall lower storeys.
+function colonnade(mass, glass, formwork, f, bays, main, base) {
+  const { length: w, point, band, rect } = f;
+  const pitch = w / bays, transom = 4.85;
+  const centre = w / 2;
+  for (let i = 0; i <= bays; i++) {
+    const x = pitch * i;
+    mass.loft(rect(x - 0.49, x + 0.49, projection, 0.42),
+      rect(x - 0.35, x + 0.35, projection, 0.73), 0, base, t.precast);
+    brickFace(formwork, point(x - 0.35, projection), point(x + 0.35, projection),
+      base, t.lintel, 0, { scale: 2.4 });
+  }
+  for (let j = 0; j < bays; j++) {
+    const l = j * pitch, r = l + pitch;
+    if (main && Math.abs((l + r) / 2 - centre) < 1.5 * pitch - 0.01) {
+      lights(glass, f, l, r, 0.06, transom, 4, t.bronze, j);
+      doors(f, (l + r) / 2, 1.09, t.bronze, 2.94);
+      band(l, r, 2.94, 3.09, 0.17, t.bronze);
+    } else {
+      band(l, r, 0, transom, 0.035, t.precast);
+      brickFace(formwork, point(l, 0.035), point(r, 0.035), transom, t.precast, 0, { scale: 2.4 });
     }
-    f.band(0, w, 3.91, 4.08, 0.18, t.bronze);
+    lights(glass, f, l, r, transom, base, 3, t.bronze, j);
+  }
+  band(0, w, transom - 0.22, transom + 0.19, 0.38, t.bronze);
+  band(0, w, base - 0.56, base, projection, t.lintel, -0.04);
+}
+
+export function watersideTower(mass, glass, formwork, decks, { ring, top }) {
+  const river = face(mass, ring[2], ring[3]);
+  const base = 11.36, head = top - 9.87;
+  // The short faces sit beyond the long ones on the mapped footprint.
+  // Inset each glass plane from its own outer beam, not the corner cut.
+  const core = river.rect(0.61, river.length - 0.31, -projection, -32.3 + projection);
+  slab(mass, ring, 0, 0.055, t.cornice);
+  slab(mass, core, 0.055, head, t.recess);
+  around(mass, core, (f, i) => {
+    const bays = i % 2 ? 6 : 11;
+    colonnade(mass, glass, formwork, f, bays, i === 2, base);
     screen(mass, glass, f, base, head, bays);
   });
-  slab(mass, ring, base - 0.54, base, t.lintel);
-  slab(mass, ring, head, head + 0.34, t.lintel);
-  slab(mass, ring, head + 0.34, rim, t.precast);
+  // A solid two-storey crown closes the grid. Keep the roof equipment
+  // below its parapet and follow all four re-entrant corners to the cap.
+  slab(mass, ring, head, head + 0.38, t.lintel);
+  slab(mass, ring, head + 0.38, top - 1.23, t.precast);
+  roofSheets(decks, ring, top - 1.21, 2);
   around(mass, ring, f => {
-    if (f.length < 3) return;
-    brickFace(formwork, f.point(0), f.point(f.length), rim, t.lintel, head + 0.34, { scale: 2.4 });
-    const count = Math.round(f.length / 3.6);
+    const w = f.length;
+    f.band(0, w, top - 1.23, top - 0.17, 0, t.precast, -0.4);
+    f.band(-0.06, w + 0.06, top - 0.17, top, 0.06, t.lintel, -0.47);
+    brickFace(formwork, f.point(0), f.point(w), top - 0.17, t.lintel, head + 0.38, { scale: 3 });
+    const count = Math.round(w / 4.5);
     for (let i = 1; i < count; i++) {
-      const x = i * f.length / count;
-      f.panel(x - 0.025, x + 0.025, head + 0.36, rim, t.cornice, 0.036);
+      const x = i * w / count;
+      f.panel(x - 0.023, x + 0.023, head + 0.38, top - 0.17, t.cornice, 0.036);
     }
   });
-  slab(mass, ring, rim, rim + 0.19, t.lintel);
-  roofSheets(decks, ring, rim + 0.21, 2);
-  // A low glazed pavilion, screened return and two offset roof planes
-  // break the silhouette without raising the surveyed high point.
-  const room = river.rect(9, 39, -6, -21);
-  slab(mass, room, rim + 0.19, top - 0.69, t.slate);
-  around(mass, room, f => lights(glass, f, 0.22, f.length - 0.22,
-    rim + 0.25, top - 0.71, Math.round(f.length / 1.6), t.bronze));
-  slab(mass, river.rect(8.1, 39.9, -5.1, -21.9), top - 0.69, top - 0.46, t.silver);
-  slab(mass, river.rect(21, 35, -11, -26), top - 0.46, top, t.slate);
-  slab(mass, river.rect(21.2, 34.8, -20, -25.8), rim + 0.19, top - 0.46, t.cornice);
+  const plant = river.rect(12, 38, -9, -23);
+  slab(mass, plant, top - 1.23, top - 0.48, t.slate);
+  roofSheets(decks, plant, top - 0.46, 0);
 }
 
 // Keep daylight through the deck slot and a deep reveal behind each

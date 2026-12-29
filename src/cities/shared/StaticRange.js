@@ -1,6 +1,6 @@
 import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Matrix4, Object3D, Vector3 } from 'three';
-import { queueUpload } from './BufferUpdates.js';
-import { ALL_PLANES, clipperFor, rejectingPlane, runBounds } from './RunBounds.js';
+import { queueUpload, slotArray } from './BufferUpdates.js';
+import { ALL_PLANES, clipMask, clipperFor, rejectingPlane, runBounds, transformedBounds } from './RunBounds.js';
 
 // A material batch often contains many consecutive triangles from the same
 // block. Trim only its two ends so even overlapping surfaces stay in order.
@@ -9,6 +9,8 @@ const PRIMITIVES = 512;
 const RANGES_PER_RUN = 16;
 const RUNS_PER_BLOCK = 16;
 const RANGES_PER_BLOCK = RANGES_PER_RUN * RUNS_PER_BLOCK;
+const identity = new Matrix4();
+const translation = new Matrix4();
 
 function nextBoundary(group, size, stop, direction) {
   return direction > 0 ? Math.min(stop, (group + 1) * size) : Math.max(stop, group * size - 1);
@@ -21,9 +23,101 @@ function setWindow(geometry, start, count) {
   if (range.start !== start || range.count !== count) geometry.setDrawRange(start, count);
 }
 
-export function checkRangeSize(size = PRIMITIVES) {
+function checkCount(size) {
   if (!Number.isSafeInteger(size) || size < 1) throw new RangeError('Invalid city chunk rangeSize');
+}
+
+export function checkRangeSize(size = PRIMITIVES) {
+  if (Array.isArray(size) && size.length) {
+    for (const n of size) checkCount(n);
+  } else checkCount(size);
   return size;
+}
+
+/**
+ * Record rangeSize counts for a mesh merged from an append-only list of
+ * whole triangle geometries. Call finish after each site or fitting, then
+ * pass sizes to CityChunks. Only the counts need to survive the merge.
+ */
+export function triangleRanges(geometries) {
+  const sizes = [];
+  let next = 0;
+  function finish() {
+    let triangles = 0;
+    while (next < geometries.length) {
+      const geometry = geometries[next++];
+      triangles += (geometry.index?.count ?? geometry.attributes.position.count) / 3;
+    }
+    if (triangles) sizes.push(triangles);
+  }
+  return { sizes, finish };
+}
+
+/** Record site boundaries as triangles are appended to a single unindexed XYZ list. */
+export function packedTriangleRanges(xyz) {
+  const sizes = [];
+  let start = 0;
+  function finish() {
+    const count = (xyz.length - start) / 9;
+    if (count === 0) return;
+    checkCount(count);
+    sizes.push(count);
+    start = xyz.length;
+  }
+  return { sizes, finish };
+}
+
+/**
+ * Group consecutive triangles from packed XYZ positions for rangeSize.
+ * Pass the optional index list in draw order for meshes with shared corners.
+ * Compare first corners to the start of the run so a chain of
+ * nearby faces can't stretch it indefinitely. Optionally cap dense runs
+ * with maxTriangles. The radius is in local units and only chooses
+ * boundaries. Culling still measures every vertex.
+ */
+export function nearbyTriangleRanges(xyz, radius, maxTriangles = Infinity, indices) {
+  return nearbyRanges(xyz, indices ? 3 : 9, radius, maxTriangles, indices);
+}
+
+/**
+ * Group whole, equal-sized parts in an unindexed triangle batch. Compare
+ * only the first corner of each part, then return triangle counts for
+ * CityChunks. As with nearbyTriangleRanges, bounds include every vertex.
+ */
+export function nearbyPartRanges(xyz, { trianglesPerPart, radius, maxParts = Infinity }) {
+  checkCount(trianglesPerPart);
+  const sizes = nearbyRanges(xyz, 9 * trianglesPerPart, radius, maxParts);
+  if (!sizes) return;
+  for (let i = 0; i < sizes.length; i++) sizes[i] *= trianglesPerPart;
+  return sizes;
+}
+
+/** As above for unindexed LineSegments, counting pairs of XYZ endpoints. */
+export function nearbySegmentRanges(xyz, radius, maxSegments = Infinity) {
+  return nearbyRanges(xyz, 6, radius, maxSegments);
+}
+
+function nearbyRanges(xyz, stride, radius, maxCount, indices) {
+  const length = indices ? indices.length : xyz.length;
+  if (!Number.isFinite(radius) || radius <= 0 || xyz.length % 3 !== 0 || length % stride !== 0) {
+    throw new RangeError('Expected complete XYZ primitives and a positive radius');
+  }
+  if (maxCount !== Infinity) checkCount(maxCount);
+  if (!length) return; // An empty batch needs no rangeSize override.
+  const sizes = [], limit = radius * radius, maxLength = maxCount * stride;
+  let start = 0, anchor = indices ? indices[0] * 3 : 0;
+  for (let i = stride; i < length; i += stride) {
+    const corner = indices ? indices[i] * 3 : i;
+    const dx = xyz[corner] - xyz[anchor];
+    const dy = xyz[corner + 1] - xyz[anchor + 1];
+    const dz = xyz[corner + 2] - xyz[anchor + 2];
+    if (i - start < maxLength && dx * dx + dy * dy + dz * dz <= limit) continue;
+    sizes.push((i - start) / stride);
+    start = i;
+    anchor = corner;
+  }
+  sizes.push((length - start) / stride);
+  return sizes;
 }
 
 function eligible(mesh) {
@@ -51,7 +145,7 @@ export function batchSizes(roots, select, size) {
  * Use fixed vertex positions. The draw window belongs to this object alone,
  * even if another object uses the original geometry or its vertex buffers.
  */
-export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padding = 0) {
+export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padding = 0, nested = false) {
   if (!eligible(mesh)) return;
   const source = mesh.geometry;
   const size = checkRangeSize(rangeSize);
@@ -59,17 +153,31 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   const position = attributes.position;
   const start = drawRange.start;
   const end = Math.min(start + drawRange.count, index ? index.count : position.count);
-  const step = size * (mesh.isLineSegments ? 2 : 3);
-  if (end - start <= step) return;
+  const stride = mesh.isLineSegments ? 2 : 3;
+  const offsets = Array.isArray(size) ? [start] : null;
+  const step = (offsets ? size[0] : size) * stride;
+  // A lone root already has a chunk box. For short children, respect
+  // explicit culling opt-outs and leave custom render hooks in control.
+  const single = end - start <= step;
+  if (single) {
+    if (!nested || end <= start || !mesh.frustumCulled ||
+        mesh.onBeforeRender !== Object3D.prototype.onBeforeRender ||
+        mesh.onAfterRender !== Object3D.prototype.onAfterRender ||
+        mesh.onBeforeShadow !== Object3D.prototype.onBeforeShadow ||
+        mesh.onAfterShadow !== Object3D.prototype.onAfterShadow) return;
+    // An LOD ancestor can own visibility even through intermediate groups.
+    for (let parent = mesh.parent; parent; parent = parent.parent) if (parent.isLOD) return;
+  }
 
-  // Accumulate the chunk bounds here to avoid scanning the whole buffer twice.
   if (parentMatrix) mesh.updateWorldMatrix(false, false);
-  const world = parentMatrix ? parentMatrix.clone().multiply(mesh.matrixWorld) : mesh.matrixWorld;
-  // Test the composed transform once. A translation preserves the two
-  // extrema, so these ranges can skip transforming all eight corners.
-  const offset = new Vector3().setFromMatrixPosition(world);
-  const translationOnly = world.equals(new Matrix4().makeTranslation(offset));
-  const moved = offset.x !== 0 || offset.y !== 0 || offset.z !== 0;
+  // Batches already in world space need neither composition nor an offset.
+  const world = parentMatrix && !parentMatrix.equals(identity)
+    ? parentMatrix.clone().multiply(mesh.matrixWorld) : mesh.matrixWorld;
+  // Only the comparison matrix is scratch. Keep the offset local across
+  // vertex reads, which may call back into range setup.
+  const moved = !world.equals(identity);
+  const translationOnly = !moved || world.equals(translation.copyPosition(world));
+  const offset = moved && translationOnly ? new Vector3().setFromMatrixPosition(world) : null;
   // Choose the scan outside the vertex loop. Both packed paths read XYZ
   // directly, but only ordinary single-component indices can bypass getX.
   const indices = index && index.itemSize === 1 && !index.normalized &&
@@ -77,9 +185,14 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   const packed = position.itemSize === 3 && !position.normalized &&
     position.getX === BufferAttribute.prototype.getX && position.getY === BufferAttribute.prototype.getY &&
     position.getZ === BufferAttribute.prototype.getZ && position.array;
-  const bounds = new Box3(), boxes = [];
-  for (let first = start; first < end; first += step) {
-    const box = new Box3(), stop = Math.min(first + step, end);
+  const boxes = [];
+  for (let first = start, stop; first < end; first = stop) {
+    const box = new Box3();
+    // Record exact draw boundaries only for uneven batches. Include any
+    // unlisted tail so a short list can never drop source primitives.
+    const length = offsets ? (size[boxes.length] ?? Infinity) * stride : step;
+    stop = Math.min(first + length, end);
+    if (offsets) offsets.push(stop);
     // Accumulate local extrema in scalars and write the box once per range.
     let minX = Infinity, minY = Infinity, minZ = Infinity;
     let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
@@ -118,30 +231,61 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     }
     box.min.set(minX, minY, minZ);
     box.max.set(maxX, maxY, maxZ);
-    if (!translationOnly) box.applyMatrix4(world);
-    else if (moved) box.translate(offset);
+    if (!translationOnly) transformedBounds(box, world, box);
+    else if (offset) box.translate(offset);
     if (padding) box.expandByScalar(padding);
     boxes.push(box);
-    bounds.union(box);
   }
 
+  if (single) {
+    // A flat child can miss the view even when its sphere and siblings
+    // intersect. Cull the whole draw without taking a private geometry.
+    const bounds = boxes[0];
+    let lastView, viewRevision, lightRevision, inView, inLight;
+    return {
+      bounds, geometry: source,
+      update(view, shadow, pass) {
+        if (!view) return true;
+        // A moving light leaves the camera test valid. Manual views and
+        // replacement watchers cannot share either result.
+        const revision = pass?.view === view ? pass.viewRevision : undefined;
+        if (revision === undefined || view !== lastView || revision !== viewRevision) {
+          lastView = revision === undefined ? undefined : view;
+          viewRevision = revision;
+          inView = clipMask(view, bounds, ALL_PLANES, true) >= 0;
+          lightRevision = undefined;
+        }
+        if (inView || !shadow || (pass?.castersOnly && !mesh.castShadow)) return inView;
+        if (lightRevision === undefined || lightRevision !== pass?.visibilityRevision) {
+          inLight = shadow.intersectsBox(bounds);
+          lightRevision = pass?.visibilityRevision;
+        }
+        return inLight;
+      },
+    };
+  }
   const geometry = new BufferGeometry();
   for (const [name, attr] of Object.entries(attributes)) geometry.setAttribute(name, attr);
   geometry.setIndex(index);
   geometry.boundingBox = source.boundingBox;
   geometry.boundingSphere = source.boundingSphere;
   setWindow(geometry, start, drawRange.count);
+  // Each level covers every range, including the short final run. Use
+  // the coarsest available boxes to get the same world-space extrema.
+  const groups = runBounds(boxes, compact ? COMPACT_RUN : RANGES_PER_RUN);
+  const blocks = runBounds(groups, compact ? COMPACT_RUNS_PER_BLOCK : RUNS_PER_BLOCK);
+  const bounds = new Box3();
+  for (const box of blocks.length ? blocks : groups.length ? groups : boxes) bounds.union(box);
   if (compact) {
-    return { bounds, geometry, update: compactDraw(geometry, bounds, boxes, start, end, step, indices) };
+    const update = compactDraw(geometry, { bounds, boxes, groups, blocks, offsets }, start, end, step, indices);
+    return { bounds, geometry, update };
   }
 
   // Narrow the union only during the matching camera or sun draw. Keep
   // the conservative range for other lights, passes and custom hooks.
-  const groups = runBounds(boxes, RANGES_PER_RUN);
-  const blocks = runBounds(groups, RUNS_PER_BLOCK);
   let watched, lo, hi, firstInView, lastInView;
   let preparedView, preparedRevision, hadShadow, cameraLo, cameraHi;
-  let sunLo, sunHi;
+  let sunLo, sunHi, sunRevision;
   // The camera and light often reject a row of boxes on different planes.
   // Keep their search hints separate from each other and the per-pass trim.
   let cameraHit, cameraPlane = 0, shadowPlane = 0, preferredPlane = 0;
@@ -183,19 +327,19 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     i += direction;
     let blockEnd = i;
     while (i !== stop) {
-      // For long batches, reject whole blocks of runs before descending.
-      // Test each block just once, even when starting partway through it.
+      const group = Math.floor(i / RANGES_PER_RUN);
+      const next = nextBoundary(group, RANGES_PER_RUN, stop, direction);
+      // A clipped window can leave just one run in a block or one range
+      // in a run. The parent test cannot save any work in either case.
       if (blocks.length && i === blockEnd) {
         const block = Math.floor(i / RANGES_PER_BLOCK);
         blockEnd = nextBoundary(block, RANGES_PER_BLOCK, stop, direction);
-        if (!hit(blocks[block], view, shadow)) {
+        if (blockEnd !== next && !hit(blocks[block], view, shadow)) {
           i = blockEnd;
           continue;
         }
       }
-      const group = Math.floor(i / RANGES_PER_RUN);
-      const next = nextBoundary(group, RANGES_PER_RUN, stop, direction);
-      if (groups.length && !hit(groups[group], view, shadow)) {
+      if (groups.length && next !== i + direction && !hit(groups[group], view, shadow)) {
         i = next;
         continue;
       }
@@ -206,14 +350,21 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     }
     return stop;
   }
+  // One frustum's saved span is already part of the union. Only the
+  // other frustum can extend it. An empty span leaves both ends open.
+  function extend(frustum, first, last) {
+    const empty = first === last;
+    lo = seek(0, empty ? boxes.length : first, 1, frustum, null);
+    hi = lo === boxes.length ? lo : seek(boxes.length - 1, empty ? lo : last - 1, -1, frustum, null) + 1;
+  }
   function trim(frustum, startHit, endHit) {
     if (startHit && endHit) return;
     // Three can move the light after the scene update. Only use a saved
     // shadow cut when the live planes still match the union's snapshot.
     const cacheCamera = preparedView && frustum === preparedView;
-    if (cacheCamera && cameraLo !== undefined) return draw(cameraLo, cameraHi);
+    if (cacheCamera && cameraLo !== undefined) return drawCut(cameraLo, cameraHi);
     const cacheSun = preparedView && !cacheCamera && watched.visibilityRevision === preparedRevision;
-    if (cacheSun && sunLo !== undefined && watched.matchesSun(frustum)) return draw(sunLo, sunHi);
+    if (cacheSun && sunLo !== undefined && watched.matchesSun(frustum)) return drawCut(sunLo, sunHi);
     const first = seek(lo, hi, 1, frustum, null, startHit);
     const last = first === hi ? hi : seek(hi - 1, first, -1, frustum, null, endHit) + 1;
     if (cacheCamera) {
@@ -223,10 +374,17 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
       // A full draw needs only its two endpoint tests on the next pass.
       sunLo = first;
       sunHi = last;
+      sunRevision = watched.sunRevision;
     }
     draw(first, last);
   }
+  function drawCut(first, last) {
+    // An empty cut starts at the end of the current union.
+    if (first === last) draw(hi, hi);
+    else draw(first, last);
+  }
   function draw(lo, hi) {
+    if (offsets) return setWindow(geometry, offsets[lo], offsets[hi] - offsets[lo]);
     const first = Math.min(end, start + lo * step);
     setWindow(geometry, first, Math.min(end, start + hi * step) - first);
   }
@@ -253,13 +411,43 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     // camera-only and union draws even when both frustums stay fixed.
     const revision = pass?.view === view ? (shadow ? pass.visibilityRevision : pass.viewRevision) : undefined;
     if (revision === undefined || view !== preparedView || revision !== preparedRevision || !!shadow !== hadShadow) {
-      cameraLo = sunLo = undefined;
-      lo = seek(0, boxes.length, 1, view, shadow);
-      firstInView = watched?.view === view ? cameraHit : undefined;
-      hi = lo === boxes.length ? lo : seek(boxes.length - 1, lo, -1, view, shadow) + 1;
-      lastInView = watched?.view === view ? cameraHit : undefined;
-      // A single surviving range isn't tested again by the reverse search.
-      if (hi === lo + 1) lastInView = firstInView;
+      // Each cut stays inside the new union when only the other view moves.
+      // Only shadow unions store visibilityRevision.
+      const sameCamera = hadShadow && view === preparedView && preparedRevision >= pass?.cameraChangedAt;
+      if (!sameCamera) cameraLo = undefined;
+      else if (cameraLo === undefined && (lo === hi || (firstInView && lastInView))) {
+        // No camera trim ran for an empty union or one whose endpoints
+        // both hit the camera. The previous union is the exact camera span.
+        cameraLo = lo;
+        cameraHi = hi;
+      }
+      if (sunRevision === undefined || sunRevision !== watched?.sunRevision || view !== preparedView) sunLo = undefined;
+      if (sunLo !== undefined) {
+        extend(view, sunLo, sunHi);
+        // Leave untested shadow endpoints for the camera draw.
+        firstInView = sunLo === sunHi || lo < sunLo ? true : undefined;
+        lastInView = sunLo === sunHi || hi > sunHi ? true : undefined;
+      } else if (shadow && cameraLo !== undefined) {
+        extend(shadow, cameraLo, cameraHi);
+        firstInView = cameraLo < cameraHi && lo === cameraLo;
+        lastInView = cameraLo < cameraHi && hi === cameraHi;
+      } else {
+        lo = seek(0, boxes.length, 1, view, shadow);
+        firstInView = watched?.view === view ? cameraHit : undefined;
+        hi = lo === boxes.length ? lo : seek(boxes.length - 1, lo, -1, view, shadow) + 1;
+        lastInView = watched?.view === view ? cameraHit : undefined;
+        // A single surviving range isn't tested again by the reverse search.
+        if (hi === lo + 1) lastInView = firstInView;
+      }
+      // An empty union also proves the light missed every range. No shadow
+      // draw will run to save that result. Otherwise the light owns the
+      // full span when the camera missed both ends.
+      const shadowEnds = hi > lo + 1 && firstInView === false && lastInView === false;
+      if ((lo === hi || shadowEnds) && watched?.sunRevision !== undefined) {
+        sunLo = lo;
+        sunHi = hi;
+        sunRevision = watched.sunRevision;
+      }
       preparedView = revision === undefined ? undefined : view;
       preparedRevision = revision;
       hadShadow = !!shadow;
@@ -282,16 +470,20 @@ export function installedRanges(root, select, rangeSize, compact, padding, world
       size = rangeSize.get(mesh);
       if (size === undefined) return;
     } else if (select && (!(mesh.isMesh || mesh.isLineSegments) || !select(mesh))) return;
-    const range = staticRange(mesh, undefined, size, compact, padding);
+    const range = staticRange(mesh, undefined, size, compact, padding, mesh !== root);
     if (!range) return;
     mesh.geometry = range.geometry;
     batches.push({ mesh, range });
   });
+  // Short roots and fully filtered groups need only chunk visibility.
+  if (!batches.length) return;
+  // Only leaves qualify for ranges. A root batch is always the sole
+  // batch, and the chunk manager applies its visibility directly.
+  if (batches[0].mesh === root) return batches[0].range.update;
   return (view, shadow, pass) => {
     for (const { mesh, range } of batches) {
       const visible = range.update(view, shadow, pass);
-      if (mesh === root) return visible; // a leaf tier has no other batches
-      mesh.visible = visible;
+      if (mesh.visible !== visible) mesh.visible = visible;
     }
     return true;
   };
@@ -305,7 +497,7 @@ const COMPACT_BLOCK = COMPACT_RUN * COMPACT_RUNS_PER_BLOCK;
 
 // Camera-only batches can also skip gaps between visible runs. Keep one
 // private index and reuse its unchanged slots, including after a short draw.
-function compactDraw(geometry, bounds, boxes, start, end, step, indices) {
+function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundaries }, start, end, step, indices) {
   const { index, attributes: { position }, drawRange: { count } } = geometry;
   const ArrayType = position.count > 65535 ? Uint32Array : Uint16Array;
   // Keep the original indices available for restoring displaced ranges.
@@ -314,11 +506,16 @@ function compactDraw(geometry, bounds, boxes, start, end, step, indices) {
   if (!source) for (let i = 0; i < data.length; i++) data[i] = i;
   const packed = new BufferAttribute(data, 1).setUsage(DynamicDrawUsage);
   geometry.setIndex(packed);
+  // For uniform sizes only the final source range can be short.
+  const tail = boxes.length - 1, tailLength = end - (start + tail * step);
+  // A run starting at the final range needs only the leaf test.
+  const groupLimit = groups.length ? tail : 0;
   // Until a range moves, every slot has zero skipped ranges before it.
   // Hidden batches and draws of an unchanged prefix need no tracking.
   let offsets, runs;
-  const groups = runBounds(boxes, COMPACT_RUN);
-  const blocks = runBounds(groups, COMPACT_RUNS_PER_BLOCK);
+  // With uneven ranges, changing an earlier slot can move a later one
+  // even when it still holds the same source ID.
+  let destinations, validSlots = boxes.length;
   // Static camera-only indices depend solely on the watched frustum.
   // A manual update or reset must invalidate the previous packed order.
   let packedView, packedRevision, packedCount;
@@ -332,7 +529,7 @@ function compactDraw(geometry, bounds, boxes, start, end, step, indices) {
     // A clipped run can end on a different edge than its neighboring
     // blocks. Keep each level's plane hint local to this traversal.
     let blockHint = 0, runHint = 0, rangeHint = 0;
-    let slot = 0, next = start, first = Infinity, last = 0;
+    let slot = 0, next = start, first, last;
     // On large batches, resolve common planes once using the bounds already
     // measured at installation. Small batches start at the block level.
     const batchMask = !view ? 0 : blocks.length > COMPACT_RUNS_PER_BLOCK
@@ -341,7 +538,10 @@ function compactDraw(geometry, bounds, boxes, start, end, step, indices) {
     let blockMask = batchMask;
     for (let base = 0, stop; base < limit; base = stop) {
       if (batchMask && blocks.length && base % COMPACT_BLOCK === 0) {
-        blockMask = clip(view, blocks[base / COMPACT_BLOCK], batchMask, false, blockHint);
+        // A final block with only one run has the same bounds as that
+        // run. Inherit the batch planes, never the previous block's mask.
+        blockMask = base + COMPACT_RUN < limit
+          ? clip(view, blocks[base / COMPACT_BLOCK], batchMask, false, blockHint) : batchMask;
         if (blockMask < 0) {
           blockHint = -blockMask;
           stop = base + COMPACT_BLOCK;
@@ -350,7 +550,7 @@ function compactDraw(geometry, bounds, boxes, start, end, step, indices) {
       }
       // A contained block can go straight to the ordered index copy.
       stop = Math.min(base + (blockMask ? COMPACT_RUN : COMPACT_BLOCK), boxes.length);
-      const mask = blockMask && groups.length
+      const mask = blockMask && base < groupLimit
         ? clip(view, groups[base / COMPACT_RUN], blockMask, false, runHint) : blockMask;
       if (mask < 0) {
         runHint = -mask;
@@ -364,14 +564,18 @@ function compactDraw(geometry, bounds, boxes, start, end, step, indices) {
             continue;
           }
         }
-        const from = start + i * step, length = Math.min(step, end - from);
+        const length = boundaries ? boundaries[i + 1] - boundaries[i] : i === tail ? tailLength : step;
         const skipped = i - slot;
-        if ((offsets?.[slot] ?? 0) !== skipped) {
+        if ((offsets?.[slot] ?? 0) !== skipped ||
+            (destinations && (slot >= validSlots || destinations[slot] !== next))) {
           if (!offsets) {
-            offsets = boxes.length <= 65536 ? new Uint16Array(boxes.length) : new Uint32Array(boxes.length);
+            offsets = slotArray(boxes.length);
             if (source) runs = new Array(boxes.length);
+            if (boundaries) destinations = new Uint32Array(boundaries);
           }
           offsets[slot] = skipped;
+          if (destinations) destinations[slot] = next;
+          const from = boundaries ? boundaries[i] : start + i * step;
           if (runs) {
             // Cache a view only on the first bulk copy of this source range.
             runs[i] ??= source.subarray(from, from + length);
@@ -379,14 +583,19 @@ function compactDraw(geometry, bounds, boxes, start, end, step, indices) {
           } else {
             for (let j = 0; j < length; j++) data[next + j] = from + j;
           }
-          first = Math.min(first, next);
+          // Destination slots increase even when there are source gaps.
+          first ??= next;
           last = next + length;
         }
         slot++;
         next += length;
       }
     }
-    if (first < last) queueUpload(packed, first, last);
+    if (first !== undefined) {
+      // A shorter list of wider ranges may overwrite the old tail.
+      if (destinations) validSlots = slot;
+      queueUpload(packed, first, last);
+    }
     packedView = revision === undefined ? undefined : view;
     packedRevision = revision;
     packedCount = view ? next - start : count;

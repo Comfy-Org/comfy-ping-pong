@@ -1,11 +1,11 @@
-import { IcosahedronGeometry, PlaneGeometry, Shape, ShapeGeometry, Vector2 } from 'three';
+import { PlaneGeometry, Shape, ShapeGeometry, Vector2 } from 'three';
+import { triangleRanges } from '../../shared/StaticRange.js';
 import { FRONTAGE, flagColors, planterFinish } from '../materials.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { Parts } from '../landmarks/parts.js';
 import { tinted, tuft } from './MonticelloPlanters.js';
-import { marketGardens } from './MarketGardens.js';
 
-const { bronze, cornice, lintel, precast, roofs, slate, silver, stone, tires } = FRONTAGE;
+const { bronze, cornice, precast, roofs, slate, silver, stone, tires } = FRONTAGE;
 
 // Keep the thin flush inlays in the same coloured batch as the
 // planting. The wall batch's polygon offset hides them at low angles.
@@ -83,85 +83,19 @@ function apronDrain(pieces, z) {
   }
 }
 
-// The two wall recesses flank the arched entrance. Keep the cut
-// corners and the spreading stems behind the line of the door piers,
-// clear of the diagonal paving and the approach from Cumberland.
-function wallBed(mass, pieces, { shrubs, shadows, street }, a, b) {
-  const { point, length } = edgeFrame(a, b);
-  const outline = inset => {
-    const d = 0.78 - inset, end = length - inset, cut = 0.32 - inset / 2;
-    return [point(inset, d - cut), point(inset + cut, d), point(end - cut, d), point(end, d - cut),
-      point(end, cut - d), point(end - cut, -d), point(inset + cut, -d), point(inset, cut - d)];
-  };
-  mass.block(outline(0.035), { top: 0.36, tone: bronze, roof: bronze, edges: false });
-  mass.block(outline(0), { base: 0.064, top: 0.331, tone: cornice, edges: false });
-  // Jointed coping follows the chamfers. Use the same mitres for
-  // the flush clay strip along the sidewalk and around the returns.
-  const outer = outline(-0.04), inner = outline(0.15), paving = outline(-0.24);
-  for (let i = 0; i < outer.length; i++) {
-    const j = (i + 1) % outer.length;
-    const span = edgeFrame(outer[i], outer[j]).length;
-    const along = (line, t) => line[i].map((v, k) => v + (line[j][k] - v) * t);
-    const course = (a, b, size, lay) => {
-      const count = Math.max(1, Math.round(span / size));
-      for (let k = 0; k < count; k++) {
-        const slab = gap => {
-          const l = k / count + gap / span, r = (k + 1) / count - gap / span;
-          return [along(a, l), along(a, r), along(b, r), along(b, l)];
-        };
-        lay(slab, k);
-      }
-    };
-    course(outer, inner, 1.18, slab => {
-      mass.loft(slab(0.006), slab(0.006), 0.358, 0.444, precast, { soffit: true });
-      mass.loft(slab(0.006), slab(0.016), 0.444, 0.46, lintel, { cap: true });
-    });
-    if (i === 5) continue; // rear edge against the wall
-    inset(pieces, [paving[i], paving[j], outer[j], outer[i]], 0.004, roofs[1]);
-    course(paving, outer, 0.112, (slab, k) => {
-      inset(pieces, slab(0.005), 0.009, FRONTAGE.brick[k % 3]);
-    });
-  }
-  const n = Math.ceil(length / 0.77);
-  for (let i = 0; i < n; i++) {
-    const t = 0.65 + (length - 1.3) * i / (n - 1);
-    const [x, z] = point(t, -0.12);
-    const h = 0.27 + 0.08 * Math.sin(z * 3);
-    shrubs.add(new IcosahedronGeometry(1, 1).scale(0.48, h, 0.56), x, street + 0.39 + h * 0.61, z, t);
-    const [u, v] = point(t, 0.37);
-    tuft(pieces, u, 0.38, v, 0.29, t);
-  }
-  // Multi-stem ornamentals above a continuous low hedge.
-  for (let i = 0; i < 3; i++) {
-    const t = length * (i + 0.5) / 3;
-    const section = (u, d, r) => [point(u - r, d + r), point(u + r, d + r),
-      point(u + r, d - r), point(u - r, d - r)];
-    const [x, z] = point(t);
-    for (let j = 0; j < 5; j++) {
-      const angle = 2.4 * j + i + x;
-      const u = 0.91 * Math.cos(angle), d = 0.39 * Math.sin(angle);
-      const high = 3.24 + 0.41 * Math.sin(t * 4 + j) + 0.43 * Math.cos(angle * 3);
-      const fork = section(t + u * 0.5, d * 0.45, 0.032);
-      mass.loft(section(t + u * 0.16, d * 0.17, 0.046), fork, 0.37, 1.82, bronze);
-      mass.loft(fork, section(t + u, d, 0.02), 1.82, high, bronze);
-      const [cx, cz] = point(t + u, d);
-      shrubs.add(new IcosahedronGeometry(1, 2).scale(0.83, 0.77, 0.95), cx, street + high, cz, angle);
-      const [tx, tz] = point(t + 1.53 * u, d * 1.44);
-      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.57, 0.51, 0.62), tx, street + high - 0.28, tz, angle);
-    }
-    shadows.disc(x, street, z, 1.08, 1.74, 0.48);
-  }
-}
-
 // Narrow planting pockets below the trees and at the two median
 // noses. Use the same folded leaves as the other downtown beds.
-export function marketDetails(mass, shade, shops, garden) {
-  const { street, shadows } = garden;
+export function marketDetails(mass, shade, shops, { street, shadows }) {
   const pieces = new Parts();
+  // Parts merges these geometries in order. Keep one camera and shadow
+  // range per site without splitting the material into separate draws.
+  const { sizes: rangeSizes, finish: finishSite } = triangleRanges(pieces.list);
   shopFan(pieces);
-  wallBed(mass, pieces, garden, [253.72, 376.35], [254.11, 392.14]);
-  wallBed(mass, pieces, garden, [260.79, 404.98], [260.85, 418.63]);
-  for (const z of shops) apronDrain(pieces, z);
+  finishSite();
+  for (const z of shops) {
+    apronDrain(pieces, z);
+    finishSite();
+  }
   const clump = ([x, z], phase, size, bloom) => {
     tuft(pieces, x, 0.024, z, size, phase, bloom);
     shadows.disc(x, street, z, size * 0.74, size * 1.16, 0.48);
@@ -176,36 +110,19 @@ export function marketDetails(mass, shade, shops, garden) {
         { top: 0.052, tone: stone, roof: stone, edges: false });
       if (j % 3 === 0) clump(at(0.53, a), i + j, 0.225, j % 6 ? flagColors[4] : null);
     }
+    finishSite();
   }
   for (const [a, b, radius] of [
-    [[260.82, 333.44], [263.14, 334.65], 0.52],
-    [[296.47, 363.72], [294.1, 361.46], 0.49],
+    [[260.48, 333.21], [263.14, 334.65], 0.57],
+    [[296.84, 364.04], [294.1, 361.46], 0.5],
     [[313.36, 376.71], [310.73, 376.12], 0.46],
   ]) {
     const { length, point } = edgeFrame(a, b);
-    // Turn the brick edging with the bed, dividing the two tangents
-    // independently from the fans. Stay behind the existing curb course.
-    const axis = [];
-    const count = Math.round(length / 0.226);
-    for (const sign of [1, -1]) {
-      const t = sign > 0 ? length : 0;
-      for (let i = 0; i < 9; i++) {
-        const angle = i * Math.PI / 8;
-        axis.push(r => point(t + sign * r * Math.sin(angle), sign * r * Math.cos(angle)));
-      }
-      for (let i = 1; i < count; i++) axis.push(r => point(t - sign * i * length / count, -sign * r));
-    }
-    inset(pieces, axis.map(at => at(radius)), 0.025, bronze);
-    for (let i = 0; i < axis.length; i++) {
-      const a = axis[i], b = axis[(i + 1) % axis.length];
-      const across = (r, t) => {
-        const [x, z] = a(r), [u, v] = b(r);
-        return [x + (u - x) * t, z + (v - z) * t];
-      };
-      const outline = d => [across(radius - 0.087 + d, 0.024 + d), across(radius - d, 0.024 + d),
-        across(radius - d, 0.976 - d), across(radius - 0.087 + d, 0.976 - d)];
-      mass.loft(outline(0), outline(0.009), 0.024, 0.042, FRONTAGE.brick[i % 3], { cap: true });
-    }
+    const end = (t, sign) => Array.from({ length: 9 }, (_, i) => {
+      const angle = i * Math.PI / 8;
+      return point(t + sign * radius * Math.sin(angle), sign * radius * Math.cos(angle));
+    });
+    inset(pieces, [...end(length, 1), ...end(0, -1)], 0.025, bronze);
     for (let j = 0; j <= 6; j++) {
       const t = j * length / 6;
       clump(point(t), j + length, 0.31, null);
@@ -213,9 +130,9 @@ export function marketDetails(mass, shade, shops, garden) {
         clump(point(t, s * radius * 0.56), j * 1.8 + s, 0.24, flagColors[j % 3 ? 3 : 4]);
       }
     }
+    finishSite();
   }
-  marketGardens(pieces, garden, inset);
   const mesh = pieces.mesh(planterFinish(), 'Market Street inlays and planting');
   mesh.position.y = street;
-  return mesh;
+  return { mesh, rangeSizes };
 }

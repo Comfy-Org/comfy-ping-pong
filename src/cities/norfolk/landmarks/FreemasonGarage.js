@@ -1,4 +1,5 @@
 import { FRONTAGE } from '../materials.js';
+import { roofSheets } from './parts.js';
 import { deckRows } from '../props/Parking.js';
 import { around, brickFace, face, lights, windowBay } from './StreetFront.js';
 
@@ -63,15 +64,11 @@ export function freemasonDeck(mass, bricks, f, ring) {
   });
   // The upper landing and the offset stair leave three banks of bays.
   deckRows(mass, f, deck, [[2.05, 13, 26], [21.83, 21, 18], [33.62, 27, 20]]);
-  // Close the rear of the copper mansard above the entrance.
-  f.band(18.1, 27.6, 13.05, 16.26, -3.09, masonry[0], -6.86);
-  f.band(0, 39.32, 16.27, 16.93, -6.36, precast, -6.85);
-  f.band(0, 39.32, 16.93, 17.04, -6.31, lintel, -6.9);
 }
 
 // On Madison Mews the stair stands one bay behind the apartments.
 // Carry three tall lights up between brick blades to a pale lantern.
-export function mewsTower(mass, bricks, glass, ring) {
+export function mewsTower(mass, bricks, glass, ring, decks) {
   const link = face(mass, ring[13], ring[14]);
   link.band(0, link.length, 0, deck + 0.66, 0, cornice, -4.6);
   brickFace(bricks, ring[13], ring[14], deck + 0.66, masonry[0]);
@@ -105,23 +102,30 @@ export function mewsTower(mass, bricks, glass, ring) {
     const x = 0.79 + (w - 1.58) * i / 3;
     band(x - 0.066, x + 0.066, 5.84, shoulder, 0.24, lintel, 0.09);
   }
-  const cap = (d, base, top, tone) => mass.block(rect(-d, w + d, d, -depth - d),
-    { base, top, tone, roof: roofs[1], soffit: true, edges: false });
-  cap(0.33, shoulder, shoulder + 0.23, lintel);
-  cap(0, shoulder + 0.23, crown, precast);
+  // The lantern stands on a flared sill. Set the four banks of
+  // glass behind the corner posts and carry the brackets out from
+  // the intervening piers to the underside of the projecting roof.
+  const rim = d => rect(-d, w + d, d, -depth - d);
+  mass.loft(rim(0.12), rim(0.42), shoulder, shoulder + 0.23, precast, { soffit: true });
+  mass.block(rim(0.42), { base: shoulder + 0.23, top: shoulder + 0.46, tone: lintel });
+  mass.block(rim(-0.46), { base: shoulder + 0.46, top: crown, tone: recess });
   around(mass, outline, (side, i) => {
-    const n = i % 2 ? 3 : 4;
-    for (let j = 0; j < n; j++) {
-      const x = (j + 0.5) * side.length / n;
-      lights(glass, side, x - 0.64, x + 0.64, shoulder + 0.51, crown - 0.32, 1, lintel, 2);
-      side.band(x - 0.64, x + 0.64, crown - 1.08, crown - 1, 0.12, silver);
-    }
+    const n = i % 2 ? 3 : 4, step = (side.length - 0.58) / n;
+    const inset = face(mass, side.point(0, -0.39), side.point(side.length, -0.39));
     for (let j = 0; j <= n; j++) {
-      const x = side.length * j / n;
-      mass.loft(side.rect(x - 0.1, x + 0.1, 0.19, 0), side.rect(x - 0.1, x + 0.1, 0.77, 0),
-        crown - 0.56, crown, lintel, { soffit: true });
+      const x = 0.29 + j * step;
+      const half = j === 0 || j === n ? 0.29 : 0.17;
+      side.band(x - half, x + half, shoulder + 0.46, crown, 0.08, precast, -0.49);
+      const brace = d => side.rect(x - 0.11, x + 0.11, d, 0.05);
+      mass.loft(brace(0.16), brace(0.88), crown - 0.82, crown, lintel, { soffit: true });
+      if (j === n) continue;
+      lights(glass, inset, x, x + step, shoulder + 0.46, crown - 0.23, 1, lintel, j);
+      inset.band(x, x + step, crown - 1.08, crown - 1, 0.14, silver, 0);
     }
+    side.band(0, side.length, crown - 0.23, crown, 0.19, lintel, -0.48);
   });
-  cap(0.84, crown, crown + 0.24, lintel);
-  cap(0.88, crown + 0.24, crown + 0.33, slate);
+  mass.block(rim(0.94), { base: crown, top: crown + 0.19, tone: lintel, soffit: true });
+  mass.block(rim(0.99), { base: crown + 0.19, top: crown + 0.36, tone: slate,
+    holes: [rim(0.67).reverse()], soffit: true, edges: false });
+  roofSheets(decks, rim(0.68), crown + 0.21, 0, 0.81);
 }

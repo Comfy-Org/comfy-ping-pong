@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { marquee, theatreArch, theatreDoors, theatrePier } from './GranbyTheatre.js';
+import { theatreArch, theatreDoors, theatrePier } from './GranbyTheatre.js';
 import { FRONTAGE } from '../materials.js';
 import { roofSheets } from './parts.js';
 import { around, lights, brickBlock, brickFace, canopy, face, shopWindows, windowBay } from './StreetFront.js';
@@ -72,7 +72,7 @@ function moderne({ mass, glass }, { ring, top }, panes, decks, limestone) {
   const f = face(mass, ring[5], ring[6]);
   const { band, point, length: w } = f;
   const lower = setback(f, ring, 5, 1.64);
-  const reveal = 0.46;
+  const reveal = 0.61;
   const upper = setback(f, ring, 5, reveal);
   // The diagonal footpath ends at the rear door. Pull the entire
   // ground floor wall behind the lot line here, including the jambs.
@@ -101,19 +101,24 @@ function moderne({ mass, glass }, { ring, top }, panes, decks, limestone) {
         display(glass, wall, wall.length / 2, wall.length, false);
       }
     }
+    // Continuous narrow side lights run down one edge of the
+    // vertical window strips. The metal pans hide the floor edges.
     const half = j === 0 || j === 4 ? 1.06 : 1.24;
     const l = x - half, r = x + half;
     slots.push([l, r]);
-    const split = x + (j % 2 ? 1 : -1) * half * 0.46;
-    band(l, r, 4.57, top - 0.61, -0.39, slate, -reveal);
-    band(split - 0.038, split + 0.038, 4.62, top - 0.73, -0.19, silver, -0.4);
+    const split = r - 0.53;
+    band(l, r, 4.57, top - 0.61, -0.53, slate, -reveal);
+    for (const t of [l + 0.05, split, r - 0.05]) {
+      band(t - 0.041, t + 0.041, 4.62, top - 0.73, -0.12, silver, -0.54);
+    }
     for (let k = 0; k < 5; k++) {
       const y = 4.62 + k * floor;
-      for (const [a, b] of [[l + 0.07, split - 0.036], [split + 0.036, r - 0.07]]) {
-        panes.panel(point(a), point(b), y + 0.09, y + floor - 0.29, windows[k % 3], -0.34, sky);
+      for (const [a, b] of [[l + 0.09, split - 0.04], [split + 0.04, r - 0.09]]) {
+        panes.panel(point(a), point(b), y + 0.07, y + floor - 0.41, windows[k % 3], -0.45, sky);
+        band(a, b, y + floor - 0.41, y + floor, -0.36, FRONTAGE.paint[2], -0.54);
       }
-      band(l, r, y, y + 0.085, -0.16, silver, -0.39);
-      band(l, r, y + floor - 0.34, y + floor - 0.26, -0.22, silver, -0.39);
+      band(l, r, y, y + 0.085, -0.13, silver, -0.54);
+      band(l, r, y + floor - 0.48, y + floor - 0.4, -0.16, silver, -0.54);
     }
   }
   // Use one coursing datum on the face, the deep reveals and the
@@ -124,7 +129,7 @@ function moderne({ mass, glass }, { ring, top }, panes, decks, limestone) {
     const outline = f.rect(l, r, 0.28, -reveal);
     for (const i of [3, 0, 1]) {
       brickFace(limestone, outline[i], outline[(i + 1) % 4], top, lintel, 4.31,
-        { offset: i === 3 ? l - 0.74 : i === 0 ? l : r, scale: 7, rise: 4.31 });
+        { offset: i === 3 ? l - reveal - 0.28 : i === 0 ? l : r, scale: 7, rise: 4.31 });
     }
   }
   for (const x of [0, w - 0.8]) band(x, x + 0.8, 0, 3.8, -0.28, cornice, -1.64);
@@ -215,33 +220,45 @@ function loftWalls(mass, limestone, panes, ring, lower, floor, top) {
 
 // The dark brick shop beside the theatre. Step the front back
 // twice, first into the doorway, then into the upper window reveals.
-function narrowFront({ mass, brick, glass, stone }, { ring, top }, panes, decks) {
+function narrowFront({ mass, brick, glass }, { ring, top }, panes, decks) {
   const north = face(mass, ring[1], ring[2]), south = face(mass, ring[4], ring[5]);
   const a = north.point(north.length - 18.4), b = south.point(17.53);
   const f = face(mass, ring[2], ring[3]);
-  const { band, panel, point, length: w } = f;
-  const low = 8.72, jamb = 0.39, back = 1.46;
+  const { band, point, length: w } = f;
+  // The tall street range stands above a much lower lane wing.
+  // Carry the glass-block mezzanine in front of the first floor.
+  const low = 8.72, jamb = 0.36, back = 1.78;
+  const brickTone = bronze;
+  const crown = top + 0.86;
   const front = [a, ...ring.slice(2, 5), b], rear = [ring[0], ring[1], a, b, ring[5]];
   const recessWall = (depth, l) => [a, ring[2], point(l), point(l, -depth),
     point(w - l, -depth), point(w - l), ring[3], ring[4], b];
-  mass.block(recessWall(back, jamb), { top: 3.85, tone: masonry[2], edges: false });
-  mass.block(recessWall(0.36, 0.54), { base: 3.85, top, tone: masonry[2], soffit: true });
-  brickFace(brick, a, ring[2], top, masonry[2]);
-  brickFace(brick, b, a, top, masonry[2]);
-  brickFace(brick, ring[4], b, top, masonry[2]);
+  mass.block(recessWall(back, jamb), { top: 3.85, tone: brickTone, edges: false });
+  // Step the masonry in behind the lower steel window and bring the
+  // stone triplet forward under the cornice. Return each brick cheek.
+  for (const [base, head, depth, pier] of [[3.85, 9.34, 0.67, 0.41], [9.34, crown, 0.39, 0.52]]) {
+    const outline = recessWall(depth, pier);
+    mass.block(outline, { base, top: head, tone: brickTone, edges: false, soffit: true });
+    for (const i of [1, 2, 4, 5]) {
+      brickFace(brick, outline[i], outline[i + 1], head, brickTone, base, { rise: base });
+    }
+  }
+  brickFace(brick, a, ring[2], crown, brickTone);
+  brickFace(brick, b, a, crown, brickTone);
+  brickFace(brick, ring[4], b, crown, brickTone);
   brickBlock(mass, brick, rear, low, masonry[1], 2);
-  roofSheets(decks, front, top + 0.02, 0);
+  roofSheets(decks, front, crown + 0.02, 0);
   roofSheets(decks, rear, low + 0.02, 0, 1.09);
-  for (const [start, end, height, n] of [[ring[0], a, low, 6], [a, ring[2], top, 4], [b, a, top, 1]]) {
+  for (const [start, end, height, n] of [[ring[0], a, low, 6], [a, ring[2], crown, 4], [b, a, crown, 1]]) {
     const side = face(mass, start, end);
     const pitch = side.length / n;
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * pitch;
-      if (n > 1) side.band(j * pitch, j * pitch + 0.38, 5.35, height, 0.25, masonry[2]);
-      if (height === top) windowBay(side, x, 2.18, 9.31, 2.38, j);
+      if (n > 1) side.band(j * pitch, j * pitch + 0.38, 5.35, height, 0.25, brickTone);
+      if (height === crown) windowBay(side, x, 2.18, 9.92, 2.56, j);
       if (n > 1) windowBay(side, x, 2.18, 6.39, 1.46, j);
     }
-    side.band(0, side.length, height, height + 0.31, 0.12, masonry[2], -0.22);
+    side.band(0, side.length, height, height + 0.31, 0.12, brickTone, -0.22);
     side.band(0, side.length, height + 0.31, height + 0.43, 0.21, lintel, -0.29);
   }
   const lane = face(mass, ring[5], ring[0]);
@@ -256,119 +273,62 @@ function narrowFront({ mass, brick, glass, stone }, { ring, top }, panes, decks)
     const end = side < 0 ? jamb : w - jamb;
     displayWing(mass, glass, f, end, centre + side * 1.04, back, 0.61);
     door.band(1.01 + side * 0.13, 1.07 + side * 0.13, 0.86, 1.67, 0.16, silver);
-    for (const [width, bottom, head] of [[jamb, 0, 3.85], [0.54, 3.85, top]]) {
-      const l = side < 0 ? 0 : w - width;
-      brickFace(brick, point(l), point(l + width), head, masonry[2], bottom, { rise: bottom, offset: l });
-    }
+    const l = side < 0 ? 0 : w - jamb;
+    brickFace(brick, point(l), point(l + jamb), 3.85, brickTone, 0, { offset: l });
   }
-  band(0, w, 3.55, 3.85, 0.43, bronze, -back);
-  band(0, w, 3.85, 4.03, 0.56, lintel, -0.36);
-
-  // The inset rectangles share the lines of the three transom grids.
-  const wall = face(mass, point(0.54, -0.36), point(w - 0.54, -0.36));
-  const pitch = wall.length / 3, row = (5.25 - 4.03) / 6;
-  wall.panel(0, wall.length, 4.03, 5.25, FRONTAGE.glass, 0.2, sky);
-  for (let i = 0; i < 3; i++) {
-    const l = i * pitch, cell = pitch / 8;
-    for (let j = 1; j < 8; j++) {
-      const x = l + j * cell;
-      wall.panel(x - 0.012, x + 0.012, 4.03, 5.25, slate, 0.225);
-    }
-    for (const y of [4.03 + 2 * row, 4.03 + 5 * row]) {
-      wall.panel(l + 2 * cell, l + 6 * cell, y, y + 0.035, tires, 0.242);
-    }
-  }
+  // The glass blocks run across the full storefront above the splayed
+  // displays. Keep their reveal separate from the steel sash behind it.
+  band(0, w, 3.55, 3.85, 0.14, bronze, -back);
+  band(0, w, 3.85, 4.03, 0.24, lintel, -0.67);
+  const blocks = face(mass, point(0.41, -0.23), point(w - 0.41, -0.23));
+  band(0.41, w - 0.41, 4.03, 5.57, -0.23, recess, -0.67);
+  lights(panes, blocks, 0, blocks.length, 4.03, 5.57, 24, silver);
   for (let i = 1; i < 6; i++) {
-    const y = 4.03 + i * row;
-    wall.panel(0, wall.length, y, y + 0.018, slate, 0.222);
+    const y = 4.03 + i * 1.54 / 6;
+    blocks.panel(0, blocks.length, y, y + 0.035, silver, 0.085);
   }
-  for (let i = 0; i <= 3; i++) wall.band(i * pitch - 0.042, i * pitch + 0.042, 4.03, 5.25, 0.29, bronze);
+  for (const x of [0.41, centre, w - 0.41]) band(x - 0.046, x + 0.046, 4.03, 5.57, 0.04, bronze, -0.24);
 
-  // The steel triplet has transoms. The upper sash has only a meeting
-  // rail and a deep white surround with dark slots between the lights.
-  for (const [y, head, cap, upper] of [[5.25, 6.02, 8.49, false], [8.49, 9.67, 11.71, true]]) {
-    band(0.34, w - 0.34, y, head, 0.02, masonry[2], -0.36);
-    brickFace(brick, point(0.34, 0.02), point(w - 0.34, 0.02), head, masonry[2], y, { rise: y });
-    band(0.31, w - 0.31, head - 0.18, head, 0.23, lintel, -0.36);
-    band(0.24, w - 0.24, head - 0.07, head, 0.31, lintel, 0.21);
-    if (upper) {
-      // Upright bricks span the head of the steel windows below.
-      const count = Math.round(wall.length / 0.077), step = wall.length / count;
-      band(0.54, w - 0.54, y, y + 0.26, 0.057, cornice, 0.02);
-      for (let j = 0; j < count; j++) {
-        const x = 0.54 + j * step;
-        panel(x + 0.004, x + step - 0.004, y + 0.008, y + 0.251, masonry[2], 0.062);
-      }
-    } else {
-      band(0.31, w - 0.31, y, y + 0.14, 0.16, lintel, -0.36);
-      for (const x of [0.34, w - 0.34]) {
-        band(x - 0.14, x + 0.14, y, head, 0.18, lintel);
-        for (const u of [-0.06, 0, 0.06]) panel(x + u - 0.014, x + u + 0.014, y + 0.08, head - 0.21, cornice, 0.19);
-      }
-    }
-    const halfPost = upper ? 0.24 : 0.068;
-    for (let i = 0; i < 3; i++) {
-      const l = pitch * i + halfPost, r = pitch * (i + 1) - halfPost;
-      lights(panes, wall, l, r, head, cap, 1, bronze, i);
-      for (const x of [l, r]) wall.band(x - 0.036, x + 0.036, head, cap, 0.17, FRONTAGE.patina);
-      for (const t of upper ? [0.5] : [0.36, 0.72]) {
-        const mid = head + (cap - head) * t;
-        wall.band(l, r, mid - 0.042, mid + 0.042, 0.18, FRONTAGE.patina);
-        wall.band(l, r, mid + 0.018, mid + 0.042, 0.196, silver, 0.17);
-      }
-    }
-    for (let i = 0; i <= 3; i++) {
-      const x = i * pitch;
-      wall.band(x - halfPost, x + halfPost, head, cap, upper ? 0.49 : 0.24, upper ? lintel : FRONTAGE.patina);
-      if (upper && i > 0 && i < 3) wall.panel(x - 0.044, x + 0.044, head + 0.21, cap - 0.21, bronze, 0.5);
-    }
-  }
-  band(0.32, w - 0.32, 11.71, 11.92, 0.22, lintel, -0.36);
-  band(0.44, w - 0.44, 11.92, top, 0.02, masonry[2], -0.36);
-  brickFace(brick, point(0.44, 0.02), point(w - 0.44, 0.02), top, masonry[2], 11.92, { rise: 11.92 });
-  // Three diamonds under the hood and a wider pair above the shop.
-  const turn = Math.atan2(ring[3][1] - ring[2][1], ring[2][0] - ring[3][0]);
-  for (const [y, offsets] of [[5.59, [-0.65, 0.65]], [12.23, [-1, 0, 1]]]) {
-    for (const u of offsets) {
-      const [x, z] = point(centre + u * pitch, 0.064);
-      stone.add(new THREE.BoxGeometry(0.232, 0.232, 0.082).rotateZ(Math.PI / 4), x, y, z, turn);
-    }
-  }
-  shopCornice(mass, f, top);
-  band(0, w, top + 0.18, top + 0.78, 0.08, masonry[2], -0.44);
-  brickFace(brick, point(0, 0.08), point(w, 0.08), top + 0.78, masonry[2], top + 0.18);
-  band(0, w, top + 0.78, top + 0.9, 0.23, lintel, -0.54);
-}
-
-// The pressed metal hood has a projecting drip, a recessed fascia
-// and paired curved brackets at its ends. Keep the return inside the lot.
-function shopCornice(mass, { band, rect, length: w }, top) {
-  const { patina } = FRONTAGE;
-  const bracket = (x, half, profile) => {
-    const section = d => rect(x - half, x + half, d, 0);
-    for (let i = 1; i < profile.length; i++) {
-      const [y, a] = profile[i - 1], [next, b] = profile[i];
-      mass.loft(section(a), section(b), top + y, top + next, patina, { soffit: i === 1 });
-    }
+  const spandrel = (base, head, depth) => {
+    band(0.41, w - 0.41, base, head, 0.02, brickTone, -depth);
+    brickFace(brick, point(0.41, 0.02), point(w - 0.41, 0.02), head, brickTone, base, { rise: base });
   };
-  band(0.07, w - 0.07, top - 0.47, top - 0.1, 0.12, slate);
-  for (const end of [0.43, w - 0.43]) {
-    band(end - 0.29, end + 0.29, top - 0.93, top - 0.13, 0.14, recess);
-    band(end - 0.31, end + 0.31, top - 0.94, top - 0.85, 0.36, patina);
-    for (const u of [-0.156, 0.156]) {
-      bracket(end + u, 0.078, [[-0.85, 0.28], [-0.61, 0.32], [-0.43, 0.43], [-0.27, 0.63], [-0.18, 0.86]]);
+  spandrel(5.57, 6.38, 0.67);
+  spandrel(8.99, 9.8, 0.67);
+  spandrel(12.52, crown, 0.39);
+  for (const y of [5.57, 6.29, 9.01, 9.74, 12.48]) {
+    band(0, w, y - 0.1, y + 0.09, 0.19, lintel, -0.69);
+  }
+  for (const [sill, head, inset, jamb, frame] of [
+    [6.38, 8.99, 0.61, 0.41, bronze], [9.8, 12.52, 0.34, 0.52, lintel],
+  ]) {
+    const bay = face(mass, point(jamb, -inset), point(w - jamb, -inset));
+    const pitch = bay.length / 3, half = frame === bronze ? 0.04 : 0.105;
+    lights(panes, bay, 0, bay.length, sill, head, 3, frame, 2);
+    for (let j = 0; j <= 3; j++) {
+      const t = j * pitch;
+      bay.band(t - half, t + half, sill, head, inset + 0.045, frame);
     }
-    band(end - 0.32, end + 0.32, top - 0.18, top - 0.1, 0.9, patina);
+    for (const fraction of [0.49, 0.77]) {
+      const y = sill + (head - sill) * fraction;
+      bay.band(0, bay.length, y, y + 0.061, 0.14, frame);
+    }
   }
-  for (let j = 1; j <= 9; j++) {
-    bracket(0.43 + j * (w - 0.86) / 10, 0.061, [[-0.37, 0.24], [-0.26, 0.62], [-0.1, 0.74]]);
+
+  // The deep metal hood wraps both corners above a corbel at
+  // either jamb. Fold its soffit up to the projecting drip edge.
+  band(0, w, crown - 0.68, crown - 0.31, 0.29, bronze);
+  for (const x of [0.28, w - 0.28]) {
+    mass.loft(f.rect(x - 0.16, x + 0.16, 0.26, -0.08),
+      f.rect(x - 0.16, x + 0.16, 1.08, -0.08), crown - 1.31, crown - 0.35, slate, { soffit: true });
   }
-  band(0.07, w - 0.07, top - 0.1, top - 0.02, 0.93, patina, -0.34);
-  band(0.1, w - 0.1, top - 0.02, top + 0.16, 0.85, slate, -0.34);
-  band(0.14, w - 0.14, top + 0.016, top + 0.126, 0.876, patina, 0.84);
-  mass.loft(rect(0.09, w - 0.09, 0.87, -0.34), rect(0, w, 1.02, -0.34),
-    top + 0.16, top + 0.29, patina, { cap: true, soffit: true });
-  band(0, w, top + 0.29, top + 0.34, 1.04, patina, -0.34);
+  mass.loft(f.rect(0, w, 0.47, -0.36), f.rect(-0.06, w + 0.06, 1.18, -0.42),
+    crown - 0.41, crown - 0.09, slate, { soffit: true });
+  band(-0.09, w + 0.09, crown - 0.09, crown + 0.17, 1.27, FRONTAGE.paint[2], -0.65);
+  band(-0.13, w + 0.13, crown + 0.17, crown + 0.24, 1.34, silver, -0.68);
+  band(0, w, crown + 0.24, crown + 0.82, 0.08, brickTone, -0.44);
+  brickFace(brick, point(0, 0.08), point(w, 0.08), crown + 0.82, brickTone, crown + 0.24);
+  band(0, w, crown + 0.82, crown + 0.96, 0.23, lintel, -0.54);
 }
 
 // The paired shops share one survey outline. The brick corner across
@@ -646,7 +606,7 @@ function stageHouse({ mass, brick }, ring, f, top, decks) {
 // Granby Theater. The three bays sit behind the four stone piers.
 // Cut the centre right back to the doors under the projecting marquee.
 function theatre(granby, { ring, top }, panes, decks, limestone) {
-  const { mass } = granby;
+  const { mass, lamps } = granby;
   const f = face(mass, ring[1], ring[2]);
   const { point, band, length: w } = f;
   const c = w / 2, half = 2.91, l = c - half, r = c + half;
@@ -657,7 +617,7 @@ function theatre(granby, { ring, top }, panes, decks, limestone) {
   };
   // Splay both stone cheeks inward to a bronze-framed entrance.
   // Close the notch above the transom so the roof covers the lobby.
-  const inset = -0.39, back = -3.14, reveal = 0.58;
+  const inset = -0.54, back = -3.14, reveal = 0.58;
   const cut = [point(0, inset), point(l, inset), point(l + reveal, back),
     point(r - reveal, back), point(r, inset), point(w, inset)];
   mass.block([ring[0], ...cut, ...ring.slice(3, 6)], { top, tone: precast, roof: roofs[1], edges: false });
@@ -683,18 +643,24 @@ function theatre(granby, { ring, top }, panes, decks, limestone) {
     const end = start + l - 1.56;
     const wall = face(mass, point(start, inset), point(end, inset));
     const pitch = wall.length / 3;
-    lights(panes, wall, 0, wall.length, 0.31, 2.56, 3, lintel, 2);
-    // A clear pane under each six-light transom. The upper sashes
-    // have twelve lights apiece, divided by a heavier meeting rail.
-    lights(panes, wall, 0, wall.length, 2.67, 3.36, 3, lintel, 1);
-    lights(panes, wall, 0, wall.length, 3.36, 4.19, 9, lintel, 1);
-    lights(panes, wall, 0, wall.length, 5.19, 7.13, 9, lintel, 1);
-    for (const h of [3.36, 3.775, 5.675, 6.16, 6.645]) {
-      const rail = h === 3.36 || h === 6.16 ? 0.043 : 0.018;
-      wall.band(0, wall.length, h - rail, h + rail, 0.12, lintel);
+    // Opaque lower panels and a deep steel sash above each one.
+    // Keep the broad outer frames proud of the small divided lights.
+    for (let i = 0; i < 3; i++) {
+      const a = i * pitch, b = a + pitch;
+      wall.band(a, b, 0.31, 2.56, 0.16, lintel);
+      wall.band(a + 0.11, b - 0.11, 0.42, 2.46, 0.18, FRONTAGE.paint[1], 0.15);
+      lights(panes, wall, a, b, 2.67, 3.26, 1, bronze, i);
     }
-    for (const x of [0, wall.length - 0.084]) wall.band(x, x + 0.084, 0.31, 7.13, 0.21, lintel);
-    for (const x of [pitch, 2 * pitch]) wall.band(x - 0.07, x + 0.07, 0.31, 7.13, 0.19, lintel);
+    for (const [y, head] of [[3.26, 4.19], [5.19, 7.13]]) {
+      lights(panes, wall, 0, wall.length, y, head, 9, lintel, 2);
+      const rows = y < 4 ? 2 : 4;
+      for (let k = 1; k < rows; k++) {
+        const h = y + (head - y) * k / rows;
+        wall.band(0, wall.length, h - 0.026, h + 0.026, 0.12, lintel);
+      }
+    }
+    wall.band(0, wall.length, 3.19, 3.31, 0.19, lintel);
+    for (const x of [pitch, 2 * pitch]) wall.band(x - 0.07, x + 0.07, 0.31, 7.13, 0.32, lintel);
     for (const [base, head] of [[0, 0.31], [2.56, 2.67], [4.19, 5.19], [7.13, 7.92]]) {
       band(start, end, base, head, -0.07, lintel, inset);
       brickFace(limestone, point(start, -0.07), point(end, -0.07), head, lintel, base, { scale: 6 });
@@ -738,5 +704,40 @@ function theatre(granby, { ring, top }, panes, decks, limestone) {
   band(0, w, top + 0.42, top + 0.56, 0.28, lintel, -0.64);
   stageHouse(granby, ring, f, top, decks);
 
-  marquee(granby, f, put, l, r, inset);
+  // The silver drum projects beyond the two reader boards. The
+  // folded wings leave a clear pocket beside the existing tree.
+  const rim = d => {
+    const outline = [point(l - 0.22 - d, 1.14 + d)];
+    for (let i = -6; i <= 6; i++) {
+      const a = i * Math.PI / 16;
+      outline.push(point(c + (0.71 + d) * Math.sin(a), 3.09 + (0.71 + d) * Math.cos(a)));
+    }
+    return [...outline, point(r + 0.22 + d, 1.14 + d), point(r + 0.22 + d, inset), point(l - 0.22 - d, inset)];
+  };
+  for (const [base, height, depth, tone] of [
+    [3.86, 4.04, 0.12, bronze], [4.04, 4.26, 0.18, silver],
+    [4.26, 6.02, 0, precast], [6.02, 6.14, 0.12, slate], [6.14, 6.29, 0.17, silver],
+  ]) mass.block(rim(depth), { base, top: height, tone, soffit: true, edges: false });
+  // Recess the two blank panels inside folded metal surrounds.
+  // The curved nose runs through both fascia bands as a single drum.
+  const outline = rim(0);
+  for (const i of [0, outline.length - 4]) {
+    const wing = face(mass, outline[i], outline[i + 1]);
+    wing.band(0, wing.length, 4.26, 6.02, 0.09, silver);
+    wing.panel(0.12, wing.length - 0.12, 4.37, 5.91, lintel, 0.1);
+    for (const h of [4.37, 5.91]) wing.band(0, wing.length, h - 0.045, h + 0.045, 0.15, slate);
+  }
+  mass.block(rim(0.13).slice(1, -3), { base: 4.12, top: 6.22, tone: silver, edges: false });
+  for (const side of [-1, 1]) {
+    for (const [offset, reach] of [[0.68, 3.05], [2.76, 1.18]]) {
+      const x = c + side * offset;
+      const hanger = d => f.rect(x - 0.036, x + 0.036, d + 0.036, d - 0.036);
+      mass.loft(hanger(reach), hanger(0.16), 6.26, 8.66, slate);
+    }
+  }
+  for (let j = -5; j <= 5; j++) {
+    for (const d of [-1.7, 0.1, 0.83, 2.63 - Math.abs(j) * 0.3]) {
+      put(lamps, new THREE.SphereGeometry(0.075, 8, 5), c + j * 0.46, d < 0 ? 3.4 : 3.84, d);
+    }
+  }
 }

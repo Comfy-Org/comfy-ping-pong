@@ -8,7 +8,8 @@
  * walker gets there: a mission's or an Easter egg's line as it was, and a place's own note.
  *
  * A race says how long it took, beside its name where its clock was. One that's run again has a
- * line each time (Engine.js: 'again'): its time, and whether that's a new best.
+ * line each time (Engine.js: 'again'): its time, and whether that's a new best. On the way round,
+ * each of its steps says how the run stands to the best one, there (pace(): the step's toast has it).
  *
  * A line has the tracker for a few seconds (Hud.js puts it there). Two things finished at once
  * take turns. A race that's under way wants its clock back, so what's showing is hurried along:
@@ -33,6 +34,11 @@ export const FINISHED = Object.freeze({ mission: 'Mission complete', egg: 'Easte
  * had one on record; or not as good. (`{best}` and `{was}` are times, put in as they're said.)
  */
 export const RERUN = Object.freeze({ better: 'A new best. It was {was}.', first: 'A time to beat.', slower: 'Not this time. Best is still {best}.' });
+/**
+ * What's said at a step of a race that's being run again: how it stands to the best run, there.
+ * (`{by}` is seconds, to the tenth, put in as they're said.)
+ */
+export const PACE = Object.freeze({ ahead: '{by} s ahead of your best', behind: '{by} s behind your best', level: 'Level with your best' });
 /** What's said of a place that's come back to, if its pack gave it no note. */
 export const AGAIN = 'Back again';
 /** How long a line stays (s), and how long when something else wants the tracker (s). */
@@ -57,6 +63,19 @@ export function finish(entry, took = null) {
   if (!entry || !(entry.kind in FINISHED)) return null;
   const line = { id: entry.id, kind: entry.kind, title: entry.title, note: entry.done || FINISHED[entry.kind], steps: entry.steps?.length ?? 0 };
   return took === null ? line : { ...line, time: took };
+}
+
+/**
+ * How a run stands to the best one at a step, from how far behind it is there (`gap`: seconds,
+ * less than nought for ahead; Engine.js: 'step'): which it is ('ahead', 'behind', 'level'), the
+ * words for it, and the same in short for the tracker's line. Null with nothing to go by.
+ */
+export function pace(gap) {
+  if (typeof gap !== 'number' || !Number.isFinite(gap)) return null;
+  const by = Math.round(Math.abs(gap) * 10) / 10;
+  const is = by === 0 ? 'level' : gap < 0 ? 'ahead' : 'behind';
+  // (`short`: the same in a few characters, for beside a clock: "+1.2 s" is behind, "−0.8 s" ahead.)
+  return { is, says: PACE[is].replace('{by}', by.toFixed(1)), short: is === 'level' ? 'level' : `${is === 'ahead' ? '−' : '+'}${by.toFixed(1)} s` };
 }
 
 /**

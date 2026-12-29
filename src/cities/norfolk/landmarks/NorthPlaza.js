@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { strips } from '../plan.js';
+import { plan, strips } from '../plan.js';
 import { edgeFrame } from './Frontage.js';
 import { casting } from './parts.js';
 import { flagColors } from '../materials.js';
@@ -7,32 +7,39 @@ import { tuft } from '../props/MonticelloPlanters.js';
 import { corners, gardenCourse } from './Terrace.js';
 import { parapet } from './PlazaStone.js';
 
+// The flight and the street apron share the surveyed centre line.
+export const northStair = { id: 400696225, width: 4.8, clearance: 1.57, landing: 1.45 };
+export function northAxis(plaza) {
+  const path = plan.paths.find(p => p.id === northStair.id);
+  return edgeFrame(plaza.ring[7], path.pts[0]);
+}
+
 // The long Brambleton elevation is part of the plaza structure. Set
 // the planting back into the two broad ends, keeping the narrow walk
 // around the two closest buttresses at its full width. The gaps are
 // open rail sections looking out over the two service aprons.
 const troughs = [
   // Start, end, depth behind the rim, coping height, small tree stations.
-  [0, 12.2, 2.84, 0.86, [5.1]],
+  [0, 12.2, 2.84, 1.08, [5.1]],
   [12.2, 25.6, 1.95, 0.68, [18.9]],
   [29.8, 42.2, 0.23, 0.89, []],
   [48.2, 60.6, 0.23, 0.89, []],
   [64.8, 77.4, 1.84, 0.69, [72.1]],
-  [77.4, 89.7, 2.88, 0.85, [83.4]],
-  [95.4, 111.2, 2.88, 0.85, [99.3, 108.4]],
-  [111.2, 126.8, 3.64, 0.7, [120.4]],
+  [77.4, 89.7, 2.88, 1.02, [83.4]],
+  [95.4, 111.2, 2.88, 1.02, [99.3, 108.4]],
+  [111.2, 126.8, 3.64, 0.76, [120.4]],
 ];
 
 // Concrete ribs carry an overhanging beam and a recessed, fluted
 // planter face. Split both coping runs at the same joints as the ribs.
 export function northWall(parts, point, length, turn, street, shadows, colliders, plaza) {
-  const { stone, walls, trim } = parts;
+  const { stone, cap, walls, trim } = parts;
   const box = (batch, a, b, d, depth, y, h) => {
     const [x, z] = point((a + b) / 2, d);
     batch.box(b - a, h, depth, x, y, z, turn);
   };
   let start = 0;
-  for (const [a, b, depth] of troughs) {
+  for (const [a, b, depth, h] of troughs) {
     if (a > start) parapet(parts, point, start, a - start, turn, street);
     start = b;
     const w = b - a, mid = (a + b) / 2, n = Math.round(w / 4);
@@ -43,29 +50,74 @@ export function northWall(parts, point, length, turn, street, shadows, colliders
         { step: 0.45, name: 'planter' }));
       shadows.pad(x, 0, z, w, thick, turn, 1.22, 0.52);
     }
-    box(trim, a, b, 0, 0.48, street, 0.22);
-    box(trim, a, b, 0, 0.29, street + 0.22, -street - 0.45);
-    box(trim, a, b, 0, 0.77, -0.18, 0.149);
+    // Step the retaining face under the deck, leaving the granite toe
+    // on the surveyed rim. Negative local Z faces the service apron.
+    box(trim, a, b, -0.27, 1.02, street, 0.19);
+    box(trim, a, b, -0.67, 0.28, street + 0.19, -street - 0.39);
+    box(trim, a, b, -0.34, 0.96, -0.24, 0.23);
+    const [bx, bz] = point(mid);
+    stone.add(casting([[-0.31, w - 0.05, 0.86, 0, 0.29],
+      [-0.12, w, 1.19, 0, 0.14], [-0.055, w, 1.19, 0, 0.14]], 0.055), bx, 0, bz, turn);
+    trim.add(casting([[-0.025, w - 0.04, thick - 0.52, 0, 0.12],
+      [h - 0.1, w - 0.04, thick - 0.2, 0, 0]], 0.09), x, 0, z, turn);
+
+    // Close both ends against the rail bays. The intermediate blades
+    // fan out at the soffit, carrying the joints of the planting beds.
+    const pitch = w / n;
     for (let i = 0; i <= n; i++) {
-      const t = a + w * i / n;
-      const [px, pz] = point(Math.max(a + 0.22, Math.min(b - 0.22, t)));
-      // The granite shoe follows the splay at the foot of each rib.
-      trim.add(casting([[street, 0.44, 0.58, 0, 0], [street + 0.15, 0.44, 0.58, 0, 0],
-        [street + 0.19, 0.42, 0.53, 0, 0]], 0.042), px, 0, pz, turn);
-      stone.add(casting([[street + 0.19, 0.42, 0.53, 0, 0], [-0.74, 0.36, 0.52, 0, 0],
-        [-0.12, i > 0 && i < n ? 1.06 : 0.43, 0.88, 0, 0]], 0.045), px, 0, pz, turn);
+      const t = a + pitch * i;
+      const jamb = i === 0 || i === n;
+      const [px, pz] = point(i === 0 ? a + 0.24 : i === n ? b - 0.24 : t);
+      stone.add(casting([
+        [street + 0.19, 0.46, 0.96, 0, 0.24],
+        [-0.91, jamb ? 0.46 : 0.32, 0.89, 0, 0.23],
+        [-0.52, jamb ? 0.46 : 0.74, 1.02, 0, 0.16],
+        [-0.15, jamb ? 0.46 : 1.54, 1.12, 0, 0.13],
+      ], 0.065), px, 0, pz, turn);
       if (i === n) break;
-      const end = a + w * (i + 1) / n;
-      const span = end - t - 0.018, [bx, bz] = point((t + end) / 2);
-      stone.add(casting([[-0.36, span - 0.045, 0.44, 0, 0], [-0.123, span, 0.94, 0, 0],
-        [-0.045, span, 0.94, 0, 0], [-0.025, span - 0.026, 0.9, 0, 0]], 0.02), bx, 0, bz, turn);
-      box(walls, t + 0.07, end - 0.07, 0, 0.36, street + 0.27, -street - 0.67);
+      const end = t + pitch;
+      const [cx, cz] = point(t + pitch / 2);
+      // Fold the fluted aggregate back into the reveal above the
+      // plinth. One board pattern spans each full structural bay.
+      walls.pier(cx, cz, turn, [
+        [street + 0.24, pitch - 0.08, 0.66, 0, 0.26],
+        [street + 0.41, pitch - 0.08, 0.66, 0, 0.26],
+        [-0.94, pitch - 0.08, 0.26, 0, 0.46],
+        [-0.37, pitch - 0.08, 0.26, 0, 0.46],
+      ]);
+      walls.pier(cx, cz, turn, [
+        [0.025, pitch - 0.13, 0.22, 0, -0.11],
+        [h - 0.34, pitch - 0.03, 0.42, 0, -0.21],
+        [h - 0.15, pitch - 0.03, 0.42, 0, -0.21],
+      ]);
+      box(walls, t + 0.014, end - 0.014, 0.12 - depth, 0.21, 0.005, h - 0.155);
+      for (const d of [0.32, 0.12 - depth]) {
+        const [sx, sz] = point(t + pitch / 2, d);
+        const span = end - t - 0.019;
+        cap.add(casting([[h - 0.155, span, 0.27, 0, 0], [h - 0.12, span, 0.33, 0, 0],
+          [h - 0.024, span, 0.33, 0, 0], [h, span - 0.04, 0.29, 0, 0]], 0.018), sx, 0, sz, turn);
+      }
+    }
+    if (depth > 1) {
+      for (const t of [a, b - 0.27]) {
+        box(walls, t, t + 0.27, (0.44 - depth) / 2, thick - 0.44, 0, h - 0.13);
+        box(cap, t, t + 0.27, (0.44 - depth) / 2, thick - 0.57, h - 0.13, 0.13);
+      }
     }
   }
   parapet(parts, point, start, length - start, turn, street);
   returns(plaza, (x, z, yaw, w, d, h, outline) => {
+    const y = street + h;
     shadows.pad(x, street, z, w, d, yaw, 1.08, 0.52);
     colliders.push(...strips(outline, { step: 0.32, name: 'planter' }));
+    const course = (batch, low, high, inset, lip) => {
+      const section = (level, cut) => [level, w - 2 * cut, d - 2 * cut, 0, 0];
+      batch.add(casting([section(low, inset), section(high, lip)], 0.43), x, 0, z, yaw);
+    };
+    course(trim, street, street + 0.16, 0.16, 0.16);
+    course(walls, street + 0.16, y - 0.25, 0.15, 0.06);
+    course(stone, y - 0.25, y - 0.16, 0.06, 0);
+    course(cap, y - 0.16, y, 0, 0.03);
   });
 }
 
@@ -223,10 +275,14 @@ export function northGarden(plaza, paving, parts, tree, street) {
     trough(parts, x, z, yaw, w, d, street, h);
   });
 
+  // Open the stair head into the diagonal walk. The northern band
+  // turns around the corner while the southern band follows the walk.
+  const axis = northAxis(plaza);
+  const head = side => axis.point(-northStair.landing, side * (northStair.width / 2 - 0.12));
   for (const path of [
-    [[-83.7, -80.04], [-77.9, -80.04], [-70.6, -86.8], point(27.6, -3.44), point(27.6, -0.19)],
+    [head(-1), [-74.3, -84.38], [-73.52, -85.17], [-73.77, -92.05], point(1.38, -3.12)],
+    [head(1), [-77.9, -80.04], [-70.6, -86.8], point(27.6, -3.44), point(27.6, -0.19)],
     [point(92.55, -0.18), point(92.55, -19.9), [4.15, -103.34]],
-    [[61.28, -115.81], [51.1, -111.9], [51.1, -95.5], [37.36, -81.49]],
   ]) {
     slabs.ribbon(path, 0.45, false);
     seams.ribbon(path, 0.027, false);

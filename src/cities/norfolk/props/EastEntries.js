@@ -1,13 +1,100 @@
+import { sidewalkCurb } from '../PlazaApproach.js';
+import { sideDoorStation } from '../landmarks/ChurchPanels.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { shopCount } from '../landmarks/MarinerShops.js';
+import { postalBays } from '../landmarks/PostalHall.js';
+import { gutterPans } from './ChurchVerges.js';
+import { eastGutter } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
+
+// Turn the brick apron around both ends of the Wood shops. Each
+// threshold stays square to its own wall while the last course of
+// flags follows the inside edge of the through walk.
+export function woodShopWalk({ brick, landings }, ring, wood, side) {
+  const landing = (start, width, a, b, inset) => {
+    const walk = edgeFrame(a, b);
+    const [x, z] = start(0);
+    const centre = ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / walk.length;
+    const [u, v] = walk.point(centre, inset);
+    const length = Math.hypot(u - x, v - z);
+    landings.push({ width, length, at(t, d) {
+      const [ax, az] = start(d), [bx, bz] = walk.point(centre + d, inset);
+      return [ax + (bx - ax) * t / length, az + (bz - az) * t / length];
+    } });
+  };
+  for (const i of [6, 8, 10]) {
+    const wall = edgeFrame(ring[i], ring[i + 1]);
+    const count = shopCount(wall.length), pitch = wall.length / count;
+    for (let j = 0; j < count; j += 2) {
+      const x = (j + 0.5) * pitch;
+      landing(d => wall.point(x - d, 0.08), pitch * 0.5 + 0.56, wood.at(-2), wood.at(-1), 0.99);
+    }
+  }
+  // The east entrance faces the bend. Leave a brick margin across
+  // the chord where the two sidewalk panels meet at an angle.
+  const east = edgeFrame(ring[5], ring[6]), west = edgeFrame(ring[11], ring[0]);
+  landing(d => east.point(east.length / 4 - d, 0.08), 2.9, side[4], side[6], 1.44);
+  landing(d => west.point(4.3, 1.55 - d), 2.8, wood.at(-3), wood.at(-2), 0.99);
+  brick.shape([...ring.slice(5), ring[0], west.point(west.length, 3.28),
+    [433, -10.1], wood.at(-2), wood.at(-1), ...side.slice(1, 7), east.point(0, 5.7)]);
+}
+
+// The chapel and its shorter wing face the same angled Wood walk.
+// Join the entrance aprons at its inside edge, leaving the continuous
+// run of sidewalk flags intact through both junctions.
+export function chapelWalk(avenues, mass, ring, footway, roadWidth, pave, shadows, drains) {
+  const { landings, brick, borders, downtown } = avenues;
+  const walk = edgeFrame(...footway);
+  const [ax, az] = walk.point(0, -1.2), [bx, bz] = walk.point(walk.length, -1.2);
+  const dx = bx - ax, dz = bz - az;
+  const entrance = (i, fraction, width, pad) => {
+    const wall = edgeFrame(ring[i], ring[i + 1]), x = wall.length * fraction;
+    const at = (t, d) => wall.point(x - d, t);
+    // Intersect each edge of the branch with the back of the walk.
+    // The same slope cuts the concrete flags and their brick border.
+    const [u, v] = at(0, 0), [p, q] = at(1, 0);
+    const span = (p - u) * dz - (q - v) * dx;
+    const depth = ((ax - u) * dz - (az - v) * dx) / span;
+    const skew = -((q - v) * dz + (p - u) * dx) / span;
+    const end = d => at(depth + d * skew, d);
+    const half = width / 2 + 0.18;
+    brick.shape([at(0, -pad / 2), at(0, pad / 2), at(1.93, pad / 2),
+      at(2.44, half), end(half), end(-half),
+      at(2.44, -half), at(1.93, -pad / 2)]);
+    landings.push({ at, width: pad, length: 1.93 });
+    pave([at(1.93, 0), end(0)], width);
+    downtown.at(-1).endCut = skew;
+  };
+  entrance(5, 0.5, 2.9, 3.96);
+  entrance(3, 0.25, 1.98, 2.78);
+
+  // Only a narrow strip separates the measured path and carriageway.
+  // Drop both ends of the slim curb and break the pan at the grate.
+  const bank = [[557.6, 13.55], [590.2, 29.91]];
+  banks(mass, borders, bank, roadWidth, [-1], false);
+  const curb = borders.at(-1);
+  curb.width = 0.15;
+  sidewalkCurb(mass, curb.stations, curb.width);
+  const start = drains.length;
+  eastGutter(avenues, mass, shadows, drains, ...bank, -1, roadWidth);
+  gutterPans(mass, bank, -1, roadWidth, drains.slice(start));
+}
 
 // Continue the two existing walks across the postal parking aisle.
 // Measure from the lobby wall so both dropped ends face the same
 // opening, clear of the parking stops and the tree island.
-export function postalWalk(mass, avenues, lobby, wall, pave) {
+export function postalWalk(mass, avenues, lobby, wall, pave, shadows, drains) {
   const { bars, borders, crossingBed } = avenues;
   const { point, length } = lobby;
   const aisle = [point(34.82, 12.68), point(34.68, 19.32)];
+  // Turn the two landings across the approach under the hood. Run
+  // from the shared pier out to the jambs so the clearance around
+  // each end stays inside the brick apron, clear of the parking aisle.
+  const { pitch, centre } = postalBays(length);
+  for (const side of [-1, 1]) {
+    const run = edgeFrame(point(centre, 2.59), point(centre + side * pitch, 2.59));
+    avenues.landings.push({ at: run.point, length: run.length, width: 4.52, files: 3 });
+  }
   crossingBed.ribbon(aisle, 2.7, false);
   bars.stripes(aisle, 2.7, 0.54, 0.61);
   const [a, b] = aisle;
@@ -29,18 +116,39 @@ export function postalWalk(mass, avenues, lobby, wall, pave) {
   // A single file of flags behind the service stalls, with both
   // ends open to the existing apron.
   pave([wall.point(0, 1.72), wall.point(wall.length + 2.1, 1.72)], 2.1);
-  banks(mass, borders, [wall.point(0.48, 3.14), wall.point(wall.length - 0.48, 3.14)], 0, [-1]);
+  const bank = [wall.point(0.48, 3.14), wall.point(wall.length - 0.48, 3.14)];
+  banks(mass, borders, bank, 0, [-1]);
+  const first = drains.length;
+  eastGutter(avenues, mass, shadows, drains, bank[0], bank[1], -1, 0);
+  gutterPans(mass, bank, -1, 0, drains.slice(first));
   return [[...point(34.8, 11.78), turn], [...point(34.65, 20.19), turn]];
 }
 
 // The entry faces the short side of the corner tower. Carry a full
 // width of flags from its centre doors to the angled public walk.
-export function apartmentWalk(mass, { brick, grass, borders }, ring, pave) {
+export function apartmentWalk(mass, { brick, grass, borders, landings }, ring, pave, walk) {
+  // The Bute-end doors meet the inside of the Church walk through a
+  // gap in the low hedge. Keep the flags flush beneath the canopy.
+  const church = edgeFrame(ring[10], ring[0]);
+  const door = sideDoorStation(church.length);
+  pave([church.point(door, 0.03), church.point(door, 3.66)], 3.36);
   const { point, length } = edgeFrame(ring[9], ring[10]);
   const x = length / 2;
   brick.shape([point(0), point(length), point(14.7, 1.2), point(14.7, 6.3),
     point(10.1, 10.9), point(0, 9.8)]);
-  pave([point(x, 0.08), point(x, 10.3)], 3.44);
+  // The forecourt opens out past the curved seats. Start at the
+  // back of the curb and brick edging, then skew the last course to
+  // the near edge of the sidewalk, short of the crossing ramp.
+  const foot = 7.26 + 0.31 + 0.22;
+  pave([point(x, 0.08), point(x, foot)], 3.44);
+  const street = edgeFrame(...walk.slice(-2));
+  const width = 10.36, span = street.length - 2.52;
+  const lip = d => street.point(street.length / 2 - d * span / width, -1.2);
+  const reach = edgeFrame(point(x, foot), lip(0)).length;
+  landings.push({ length: reach, width, files: 5, at(t, d) {
+    const [a, b] = point(x - d, foot), [c, e] = lip(d);
+    return [a + (c - a) * t / reach, b + (e - b) * t / reach];
+  } });
   for (const s of [-1, 1]) {
     const at = (t, d) => point(x + s * t, d);
     const bed = [at(5.27, 2.84), at(2.57, 2.84), at(2.17, 3.24),
@@ -55,7 +163,7 @@ export function apartmentWalk(mass, { brick, grass, borders }, ring, pave) {
 // A single walk turns the two public faces of the corner building.
 // Both door branches end at the centre of the glazed pair. The longer
 // leg ties into the service court behind the shops, clear of the drive.
-export function marinerWalk(mass, { borders }, ring, pave) {
+export function marinerWalk(mass, { borders, brick }, ring, pave) {
   const front = edgeFrame(ring[0], ring[1]), side = edgeFrame(ring[1], ring[2]);
   const bend = [front.point(front.length, 2.28), side.point(0, 2.28)];
   pave([[432.22, 320.72], [431.26, 330.58], [429.28, 332.42], bend[0],
@@ -65,6 +173,9 @@ export function marinerWalk(mass, { borders }, ring, pave) {
   }
   // Return the curb towards the service lane. Stop before the flush
   // apron on Mariner and leave the southern tip of the loop open.
-  banks(mass, borders, [[409.27, 308.14], [409.05, 315.89],
-    [409.99, 328.61], [411.82, 336.49]], 0, [1]);
+  const bank = [[409.27, 308.14], [409.05, 315.89], [409.99, 328.61], [411.82, 336.49]];
+  banks(mass, borders, bank, 0, [1]);
+  // Carry the brick to the back of the curved curb along the entire
+  // bend, including the wedge where the sidewalk turns away from it.
+  brick.shape([[410, 307], [444, 310], [434, 343], [414, 347], ...bank.slice().reverse()]);
 }

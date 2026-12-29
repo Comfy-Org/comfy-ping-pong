@@ -56,31 +56,6 @@ function crown(shrubs, x, y, z, w, h, d, angle) {
   shrubs.add(new IcosahedronGeometry(1, 1).rotateY(angle).scale(w, h, d), x, STREET + y, z);
 }
 
-function windowBed(mass, shrubs, shadows) {
-  const bed = d => [[-336.67 + d, 260.42 + d], [-323.64 - d, 260.42 + d],
-    [-323.64 - d, 263.86 - d], [-335.95 + d * 0.414, 263.86 - d], [-336.67 + d, 263.14 - d * 0.414]];
-  mass.block(bed(0.035), { top: 0.255, tone: t.roofs[1], roof: t.bronze, edges: false });
-  mass.block(bed(0), { base: 0.255, top: 0.32, tone: t.cornice, roof: t.slate, edges: false });
-  edging(mass, bed, 0.22, 0.87, 0.32, [t.precast, t.cornice, t.precast]);
-  mass.block(bed(0.22), { base: 0.32, top: 0.325, tone: t.bronze, roof: t.bronze, edges: false });
-  shadows.pad(-330, STREET, 262.14, 12.59, 3.39, 0, 0.49, 0.61);
-
-  // A dense clipped row below the glass, with smaller shoots along
-  // its toe. Return the taller evergreen behind it at the Boush end.
-  for (let i = 0; i <= 17; i++) {
-    const x = -335.56 + i * 0.645, z = 262.37 + 0.055 * Math.sin(i * 3.6);
-    const h = 0.56 + 0.041 * Math.cos(i * 2.6);
-    crown(shrubs, x, 0.75, z, 0.59, h, 0.73, i);
-    crown(shrubs, x - 0.07, 0.87, z - 0.42, 0.48, h * 0.74, 0.52, i + 1);
-    crown(shrubs, x + 0.12, 0.49, z + 0.69, 0.38, 0.26, 0.34, -i);
-    shadows.disc(x, STREET + 0.325, z, 0.42, 0.64, 0.58, 12, 0.004);
-  }
-  for (let i = 0; i < 4; i++) {
-    const r = 0.86 - 0.145 * i;
-    crown(shrubs, -324.89, 0.85 + i * 0.45, 261.49, r, 0.64, r * 0.95, i * 2.4);
-  }
-}
-
 // Two low turf strips flank the brick opening opposite the stair.
 function verge(mass, turf, shrubs, shadows, start, end) {
   const outline = d => {
@@ -173,7 +148,6 @@ function schoolGarden(mass, turf, shrubs, shadows) {
 
 export function boushGardens({ landings }, mass, turf, shrubs, shadows) {
   schoolGarden(mass, turf, shrubs, shadows);
-  windowBed(mass, shrubs, shadows);
   verge(mass, turf, shrubs, shadows, 227, 244.5);
   verge(mass, turf, shrubs, shadows, 253.8, 262.4);
 

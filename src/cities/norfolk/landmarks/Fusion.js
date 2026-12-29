@@ -1,45 +1,45 @@
 import { FRONTAGE as t } from '../materials.js';
-import { lights } from './StreetFront.js';
+import { openRail } from './FusionDuke.js';
+import { colourFrames, graceStack, stairGlass } from './FusionGrace.js';
+import { guard, terrace } from './FusionTerraces.js';
+import { walkupBays } from './GraceWalkups.js';
+import { brickFace, lights } from './StreetFront.js';
 import { doors, roundel } from './NorthTrim.js';
 
-// Open metal guards. Only the posts and rails need solid returns.
-// Align the pickets between posts, even on the shorter court balconies.
-function guard({ band, panel }, l, r, base, top, depth, bays, tone) {
-  const span = (r - l) / bays, n = Math.ceil(span / 0.135);
-  band(l, r, top - 0.068, top, depth + 0.04, tone, depth - 0.04);
-  band(l, r, base + 0.065, base + 0.11, depth + 0.026, tone, depth - 0.026);
-  for (let j = 0; j <= bays; j++) {
-    const u = l + span * j;
-    band(u - 0.028, u + 0.028, base, top - 0.05, depth + 0.031, tone, depth - 0.031);
-    if (j === bays) break;
-    for (let k = 1; k < n; k++) {
-      const x = u + span * k / n;
-      panel(x - 0.014, x + 0.014, base + 0.11, top - 0.068, tone, depth + 0.014);
-    }
-  }
+// Four residential storeys over a taller podium in the Virginia
+// Housing exterior view. Keep the mapped roof and entry heights.
+export function fusionLevels(top) {
+  const podium = top / 4, step = (top - podium) / 4;
+  return [0, podium, podium + step, podium + 2 * step, podium + 3 * step, top];
 }
 
 // Virginia Housing annual report, p. 43, and the NEON district's
 // exterior views. Keep the dark podium continuous under the pale
 // balcony frames. No setback or projection at the foot of a door.
-function balconyStack(glass, f, a, b, y, seed) {
-  const { band, panel } = f;
+function balconyStack(glass, f, a, b, y, head, seed, railMass) {
+  const { band, panel, point } = f;
   const x = (a + b) / 2, l = a + 0.17, r = b - 0.17;
-  panel(a, b, y, y + 3.82, t.precast, 0.054);
+  panel(a, b, y, head, railMass ? t.slate : t.precast, 0.054);
   const offset = seed % 2 ? 0.12 : -0.12;
   const left = a + 0.79 + offset, right = b - 0.79 + offset;
-  lights(glass, f, left, right, y + 0.13, y + 2.98, 3, t.tires, seed);
-  band(left - 0.07, right + 0.07, y + 2.94, y + 3.08, 0.166, t.tires);
+  lights(glass, f, left, right, y + 0.13, head - 0.54, 3, t.tires, seed);
+  band(left - 0.07, right + 0.07, head - 0.58, head - 0.45, 0.166, t.tires);
   for (let i = 0; i <= 3; i++) {
     const u = left + (right - left) * i / 3;
-    panel(u - 0.047, u + 0.047, y + 0.14, y + 2.96, t.tires, 0.095);
+    panel(u - 0.047, u + 0.047, y + 0.14, head - 0.54, t.tires, 0.095);
   }
-  panel(left, right, y + 2.36, y + 2.44, t.tires, 0.102);
+  panel(left, right, y + 2.02, y + 2.1, t.tires, 0.102);
   // Pale soffits with a thin dark fascia and a recessed light.
   band(l, r, y - 0.05, y + 0.14, 1.32, t.lintel);
   band(l, r, y - 0.065, y + 0.16, 1.35, t.tires, 1.29);
   band(x - 0.099, x + 0.099, y - 0.084, y - 0.049, 0.78, t.shop, 0.58);
   guard(f, l, r, y + 0.14, y + 1.23, 1.25, 3, t.tires);
+  if (railMass) {
+    for (const u of [l, r]) {
+      openRail(railMass, point(u, 0.07), point(u, 1.25), y + 0.14, y + 1.23, 1, t.tires);
+      band(u - 0.035, u + 0.035, y - 0.065, y + 0.16, 1.31, t.tires, 0.05);
+    }
+  }
 }
 
 // Mitre both canopies around the actual corner. The planes meet
@@ -49,45 +49,78 @@ export function fusionCorner(mass, olney, side, top) {
   const a = olney.point(w, 1), b = side.point(0, 1);
   const bisector = a.map((v, i) => v + b[i] - 2 * origin[i]);
   const scale = 2 / (bisector[0] ** 2 + bisector[1] ** 2);
-  const ledge = (base, high, depth, tone) => {
+  const ledge = (base, high, depth, tone, bays, olneyBays = bays) => {
     const tip = origin.map((v, i) => v + depth * scale * bisector[i]);
-    const l = w - w / 10, r = side.length * 2 / 9;
+    const l = w - olneyBays * w / 20, r = side.length * bays / 9;
     const ring = [olney.point(l, depth), tip, side.point(r, depth), side.point(r), origin, olney.point(l)];
     mass.block(ring, { base, top: high, tone, edges: false, soffit: true });
   };
-  const dy = top / 4;
-  ledge(dy - 0.39, dy - 0.16, 1.21, t.tires);
-  ledge(dy - 0.16, dy - 0.08, 1.24, t.silver);
-  ledge(2 * dy - 0.41, 2 * dy + 0.07, 1.74, t.slate);
-  ledge(2 * dy + 0.07, 2 * dy + 0.19, 1.79, t.silver);
-  ledge(top - 0.26, top + 0.17, 0.74, t.lintel);
-  ledge(top + 0.17, top + 0.26, 0.78, t.slate);
+  const [, podium, brow] = fusionLevels(top);
+  ledge(podium - 0.39, podium - 0.16, 1.21, t.tires, 1);
+  ledge(podium - 0.16, podium - 0.08, 1.24, t.silver, 1);
+  ledge(brow - 0.41, brow + 0.07, 1.74, t.slate, 1.34);
+  ledge(brow + 0.07, brow + 0.19, 1.79, t.silver, 1.34);
+  ledge(top - 0.26, top + 0.17, 0.74, t.lintel, 2, 1);
+  ledge(top + 0.17, top + 0.26, 0.78, t.slate, 2, 1);
+}
+
+// In the Olney exterior view the tall white surround steps above the
+// corner glazing. Its narrow paired lights sit behind the panel joints.
+// The dark brick jamb ends under the projecting canopy.
+function olneyPier(glass, bricks, f, a, b, levels) {
+  const { band, panel, point } = f;
+  const [, podium, brow] = levels, top = levels.at(-1);
+  const l = a + 1.18, r = l + 1.6, high = top + 1.28;
+  band(a, b, 0, podium, 0.23, t.cornice);
+  brickFace(bricks, point(a, 0.23), point(b, 0.23), podium, t.masonry[4], 0.14);
+  band(a, b, 0, 0.14, 0.27, t.roofs[1]);
+  band(a, b, podium - 0.12, podium, 0.31, t.stone);
+  band(r, b, podium, brow - 0.41, 0.28, t.tires);
+  brickFace(bricks, point(r, 0.28), point(b, 0.28), brow - 0.41, t.slate, podium, { scale: 0.82 });
+
+  for (const [u, v, base] of [[a, l, podium], [r, b, brow - 0.41]]) {
+    band(u, v, base, top, 0.63, t.lintel);
+    for (const y of levels.slice(2, -1)) panel(u, v, y, y + 0.028, t.cornice, 0.637);
+  }
+  band(a, b, top, high, 0.63, t.lintel, -0.41);
+  band(a - 0.036, b + 0.036, high, high + 0.083, 0.684, t.slate, -0.46);
+  for (const u of [l, r, b - 0.87]) panel(u, u + 0.024, u === l ? top : brow, high, t.cornice, 0.638);
+  for (let i = 1; i < levels.length - 1; i++) {
+    const low = levels[i], head = levels[i + 1] - 0.49;
+    lights(glass, f, l, r, low, head, 2, t.tires, i);
+    for (const y of [low + 0.42, head - 0.32]) panel(l, r, y, y + 0.057, t.tires, 0.108);
+    band(l, r, head, levels[i + 1], 0.172, t.tires);
+    for (const y of [head + 0.14, head + 0.31]) panel(l, r, y, y + 0.018, t.slate, 0.18);
+  }
 }
 
 // The white frame at the intersection turns over a taller glass bay.
 // Two continuous dark bands join the glazing across the corner.
-function corner(glass, f, a, b, floor, seed, pier) {
+function corner(glass, f, a, b, levels, seed, pier) {
   const { band, panel } = f;
-  const l = a + 0.105, r = b - 0.105;
-  panel(a, b, 0.18, floor * 4 - 0.15, t.tires, 0.047);
-  for (let i = 0; i < 4; i++) {
-    const y = floor * i, sill = y + (i ? 0.21 : 0.31);
-    lights(glass, f, l, r, sill, y + floor - 0.36, 3, t.tires, seed + i);
-    // Mullions and spandrels stand proud of the reflective batch.
-    band(a, b, y + floor - 0.38, y + floor - 0.09, 0.28, t.tires);
-    panel(l, r, sill + 0.74, sill + 0.84, t.slate, 0.115);
-    for (let k = 0; k <= 3; k++) {
-      const d = l + (r - l) * k / 3;
-      band(d - 0.042, d + 0.042, sill, y + floor - 0.36, 0.147, t.slate);
+  const top = levels.at(-1), reveal = pier ? (b - a) * 0.34 : 0.105;
+  const l = a + reveal, r = b - reveal, panes = pier ? 2 : 4;
+  panel(a, b, 0.18, top - 0.15, t.tires, 0.047);
+  for (let i = 0; i < levels.length - 1; i++) {
+    const y = levels[i], head = levels[i + 1] - 0.37, sill = y + (i ? 0.21 : 0.31);
+    lights(glass, f, l, r, sill, head, panes, t.tires, seed + i);
+    band(l, r, head, head + 0.55, 0.164, t.tires);
+    panel(l, r, head + 0.26, head + 0.29, t.slate, 0.172);
+    for (const h of [sill + 0.45, head - 0.38]) panel(l, r, h, h + 0.063, t.tires, 0.115);
+    for (let k = 0; k <= panes; k++) {
+      const d = l + (r - l) * k / panes;
+      band(d - 0.042, d + 0.042, sill, head, 0.147, t.tires);
     }
   }
-  // Tall pale blades flank the upper corner. Below the projecting
-  // brow only the shallow wall trim comes down to the pavement.
+  // A narrow vertical window separates the white corner blade from
+  // the first balcony. The inner blade turns dark under the brow.
   if (pier) {
-    const u = pier < 0 ? a : b - 1.16;
-    band(u, u + 1.16, 0.06, floor * 2 - 0.41, 0.22, t.slate);
-    band(u, u + 1.16, floor * 2 + 0.19, floor * 4 - 0.26, 0.54, t.lintel);
-    panel(u, u + 1.16, floor * 3, floor * 3 + 0.035, t.cornice, 0.548);
+    for (const [u, v, inner] of [[a, l, true], [r, b, false]]) {
+      const base = levels[inner ? 2 : 1];
+      band(u, v, 0.06, base, 0.22, t.slate);
+      band(u, v, base, top - 0.26, 0.54, t.lintel);
+      for (const y of levels.slice(inner ? 3 : 2, -1)) panel(u, v, y, y + 0.035, t.cornice, 0.548);
+    }
   }
 }
 
@@ -128,44 +161,101 @@ function artPanel(mass, f, x, seed) {
 }
 
 // Only the three exposed street faces of the mapped Olney wing.
-// The west building and the L2 court returns retain their own rhythms.
-export function fusionFront(mass, glass, f, edge, top) {
+export function fusionFront(mass, glass, bricks, f, edge, top) {
   const { length: w, panel, band } = f;
   const n = edge === 5 ? 20 : edge === 6 ? 9 : 16;
-  const pitch = w / n, dy = top / 4;
-  band(0, w, 0, dy, 0.043, t.tires);
-  band(0, w, dy, top, 0.042, t.lintel);
-  const start = edge === 6 ? 2 * pitch : 0, end = edge === 5 ? w - 2 * pitch : w;
+  const pitch = w / n, olney = fusionLevels(top), podium = olney[1];
+  // Three taller storeys of balconies face Grace. The five-storey
+  // corner on Olney retains its own mullion and spandrel heights.
+  const grace = [0, podium, podium + (top - podium) / 3, top - (top - podium) / 3, top];
+  band(0, w, 0, podium, 0.043, t.tires);
+  band(0, w, podium, top, 0.042, t.lintel);
+  const start = edge === 6 ? 2 * pitch : edge === 7 ? 2.2 : 0;
+  const end = edge === 7 ? 11 * pitch : w - (edge === 5 ? 3 : 2) * pitch;
   band(start, end, top - 0.26, top + 0.17, 0.72, t.lintel, -0.27);
   band(start, end, top + 0.17, top + 0.26, 0.76, t.slate, -0.31);
+  if (edge !== 5) {
+    stairGlass(mass, glass, f, edge, top);
+    colourFrames(f, edge, grace, pitch);
+  }
+  if (edge === 7) walkupBays(mass, glass, bricks, f, pitch, grace);
   for (let j = 0; j < n; j++) {
     const a = pitch * j, b = a + pitch, x = (a + b) / 2;
-    if ((edge === 5 && j >= n - 2) || (edge === 6 && j < 2)) {
-      corner(glass, f, a, b, dy, j, j === n - 2 ? -1 : j === 1 ? 1 : 0);
+    const levels = edge === 5 || (edge === 6 && j < 2) ? olney : grace;
+    if (edge === 6 && j >= n - 2) continue;
+    if (edge === 7 && j === 0) {
+      const mid = (1.32 + b) / 2;
+      band(1.32, 1.61, 0, podium, 0.29, t.slate);
+      band(b - 0.37, b, 0, podium, 0.29, t.slate);
+      lights(glass, f, 1.61, b - 0.37, 0.46, podium - 0.34, 3, t.tires);
+      band(1.61, b - 0.37, 0.34, 0.46, 0.22, t.slate);
+      band(1.61, b - 0.37, 2.56, 2.67, 0.21, t.tires);
+      band(1.32, 1.61, podium, top - 0.26, 0.39, t.lintel);
+      for (const y of levels.slice(1, -1)) {
+        lights(glass, f, mid - 0.56, mid + 0.56, y + 0.61, y + 3.03, 1, t.tires);
+        band(mid - 0.61, mid + 0.61, y + 0.54, y + 0.61, 0.134, t.slate);
+        panel(1.61, b, y, y + 0.034, t.cornice, 0.055);
+      }
+      continue;
+    }
+    if (edge === 5 && j === n - 2) {
+      olneyPier(glass, bricks, f, a, b, levels);
+      continue;
+    }
+    if ((edge === 5 && j === n - 1) || (edge === 6 && j < 2)) {
+      corner(glass, f, a, b, levels, j, j === 1);
+      continue;
+    }
+    if (edge === 7 && j === 5) {
+      graceStack(mass, glass, f, a, b, levels);
+      continue;
+    }
+    if (edge === 7 && j >= 11) {
+      // Keep the two stair flights aligned with the openings between
+      // the brick bays and the six balcony slabs above them.
+      if (j === 12 || j === 13) {
+        terrace(mass, glass, bricks, f, a, b, podium, j === 12, false);
+        for (let i = 1; i < levels.length - 1; i++) {
+          balconyStack(glass, f, a, b, levels[i], levels[i + 1], j + i);
+        }
+      }
       continue;
     }
     const entry = edge === 7 && j === n / 2;
-    const porch = j % 5 === 2 || j % 5 === 3;
+    const porch = j % 5 === 2 || j % 5 === 3 || (edge === 6 && j === 5);
+    const open = edge === 5 && j === n - 3;
     const mural = edge === 5 && j < 13;
+    // Paired walk-ups under the balcony stacks. The central entrance
+    // and glazed corner both retain their original level approaches.
+    const raised = edge !== 5 && (j === 2 || j === 3);
     const l = a + 0.21, r = b - 0.21;
-    lights(glass, f, l, r, entry ? 0.06 : mural ? 2.12 : 0.54, dy - 0.52, 4, t.tires, j);
-    band(a, a + 0.19, 0.02, dy, 0.19, t.slate);
-    band(a, b, dy - 0.22, dy, 0.46, t.slate);
-    if (mural) artPanel(mass, f, x, j);
+    const sill = edge === 5 && !open ? 0.54 : 1.03;
+    if (!raised) lights(glass, f, l, r, entry ? 0.06 : mural ? 2.12 : sill, podium - 0.52, 4, t.tires, j);
+    band(a, a + 0.19, 0.02, podium, 0.19, t.slate);
+    band(a, b, podium - 0.22, podium, 0.46, t.slate);
+    if (raised) terrace(mass, glass, bricks, f, a, b, podium, j % 2 === 0, edge === 6);
+    else if (mural) artPanel(mass, f, x, j);
     else if (entry) {
-      doors(f, x, (r - l) / 4, t.silver, 2.62);
-      band(l, r, 2.62, 2.71, 0.135, t.silver);
+      const pane = (r - l) / 4;
+      doors(f, x, pane, t.silver, 2.62);
+      band(l, r, 2.62, 2.71, 0.153, t.silver);
       for (const s of [-1, 1]) {
-        const u = x + s * (r - l) * 0.375;
-        const half = (r - l) / 8;
-        panel(u - half, u + half, 0.06, 0.32, t.slate, 0.103);
-        band(u - half, u + half, 0.94, 1.01, 0.124, t.silver);
+        const side = x + s * pane * 1.5, leaf = x + s * pane / 2;
+        const half = pane / 2;
+        panel(side - half, side + half, 0.06, 0.32, t.slate, 0.103);
+        band(side - half, side + half, 0.31, 0.387, 0.164, t.silver);
+        band(side - half, side + half, 0.94, 1.01, 0.124, t.silver);
+        band(leaf - half + 0.05, leaf + half - 0.05, 0.94, 1.01, 0.131, t.silver);
+        band(leaf - half + 0.05, leaf + half - 0.05, 0.28, 0.37, 0.146, t.silver);
+        const jamb = x + s * pane;
+        band(jamb - 0.043, jamb + 0.043, 2.71, 3.02, 0.158, t.silver);
       }
       band(l - 0.35, r + 0.35, 3.02, 3.27, 2.29, t.tires);
       band(l - 0.37, r + 0.37, 3.27, 3.35, 2.32, t.silver);
       for (const u of [l + 0.18, r - 0.18]) {
         band(u - 0.18, u + 0.18, 0.04, 3.02, 0.23, t.slate);
-        band(u - 0.077, u + 0.077, 1.51, 2.23, 0.275, t.shop, 0.22);
+        band(u - 0.103, u + 0.103, 1.41, 2.33, 0.281, t.tires, 0.22);
+        panel(u - 0.077, u + 0.077, 1.51, 2.23, t.shop, 0.293, t.lintel);
       }
       for (let k = -4; k <= 4; k++) {
         const u = x + k * 0.49;
@@ -175,43 +265,133 @@ export function fusionFront(mass, glass, f, edge, top) {
         band(u - 0.087, u + 0.087, 2.94, 2.98, 1.39, t.shop, 1.21);
       }
     } else {
-      band(l, r, 0.37, 0.54, 0.21, t.slate);
-      panel(l, r, 2.54, 2.64, t.tires, 0.117);
+      band(l, r, sill - 0.17, sill, 0.21, t.slate);
+      if (edge === 5) panel(l, r, 2.54, 2.64, t.tires, 0.117);
+      else {
+        // A low concrete base and deep charcoal jambs below the frames.
+        band(a, b, 0, 0.43, 0.23, t.cornice);
+        for (const u of [l, r]) band(u - 0.092, u + 0.092, 0.43, podium - 0.22, 0.208, t.tires);
+        for (const u of [l, (l + r) / 2, r]) panel(u - 0.012, u + 0.012, 0, 0.43, t.roofs[1], 0.238);
+        // Recessed spandrel panels below the four shop lights. A
+        // continuous flashing covers the joint with the concrete base.
+        const pane = (r - l) / 4;
+        for (let k = 0; k < 4; k++) {
+          const u = l + k * pane;
+          panel(u + 0.083, u + pane - 0.083, 0.497, sill - 0.212, t.slate, 0.118, t.roofs[1]);
+          if (k) band(u - 0.034, u + 0.034, 0.43, podium - 0.52, 0.139, t.tires);
+        }
+        band(l, r, 0.43, 0.481, 0.243, t.slate);
+        band(l, r, 2.54, 2.64, 0.151, t.tires, 0.109);
+        band(l, r, podium - 0.52, podium - 0.445, 0.189, t.slate);
+      }
     }
-    if (porch) {
-      band(a, a + 0.15, dy, top, 1.31, t.lintel);
+    // The last Olney balconies project past a recessed charcoal
+    // parapet. Their exposed ends have rail returns in place of walls.
+    if (open) {
+      band(a, b, 0, 0.14, 0.27, t.roofs[1]);
+      band(a, b, 0.14, 0.92, 0.23, t.cornice);
+      brickFace(bricks, f.point(a, 0.23), f.point(b, 0.23), 0.92, t.masonry[4], 0.14);
+      band(a, b, 0.92, sill, 0.31, t.stone);
+      // Two small scuppers recessed in the brick base.
+      for (const u of [a + 0.52, b - 0.52]) {
+        band(u - 0.14, u + 0.14, 0.57, 0.74, 0.273, t.precast, 0.227);
+        panel(u - 0.099, u + 0.099, 0.6, 0.71, t.recess, 0.28);
+      }
+      band(a, b, top - 0.12, top + 0.34, 0.084, t.slate, -0.29);
+      band(a, b, top + 0.34, top + 0.413, 0.13, t.tires, -0.33);
+    } else if (porch) {
+      band(a, a + 0.15, podium, top, 1.31, t.lintel);
       // The paired white frames step down on alternate stacks.
-      const base = dy * (j % 5 === 2 ? 1 : 3);
+      const base = levels[j % 5 === 2 ? 1 : 4];
       band(a, b, base - 0.24, base + 0.02, 1.43, t.lintel, 1.31);
-      band(b - 0.15, b, dy, top, 1.31, t.lintel);
+      band(b - 0.15, b, podium, top, 1.31, t.lintel);
       band(a, b, top - 0.29, top + 0.17, 1.48, t.lintel);
       band(a, b, top + 0.17, top + 0.26, 1.51, t.slate);
     }
-    for (let i = 1; i < 4; i++) {
-      const y = i * dy;
-      if (porch) balconyStack(glass, f, a, b, y, j + i);
+    for (let i = 1; i < levels.length - 1; i++) {
+      const y = levels[i], head = levels[i + 1];
+      if (porch) balconyStack(glass, f, a, b, y, head, j + i, open ? mass : null);
       else {
         panel(a, b, y, y + 0.023, t.cornice, 0.052);
         for (const s of [-1, 1]) {
           const u = x + s * pitch * 0.224;
-          panel(u - 0.59, u + 0.59, y + 0.51, y + 3.22, t.slate, 0.048);
-          lights(glass, f, u - 0.51, u + 0.51, y + 0.57, y + 3.17, 1, t.tires, i + j);
-          panel(u - 0.52, u + 0.52, y + 2.42, y + 2.5, t.tires, 0.097);
-          panel(u - 0.52, u + 0.52, y + 1.05, y + 1.12, t.tires, 0.097);
-          panel(u - 0.081, u + 0.081, y + 3.45, y + 3.56, t.slate, 0.077);
-          band(u - 0.61, u + 0.61, y + 0.45, y + 0.57, 0.19, t.slate);
+          panel(u - 0.53, u + 0.53, y + 0.32, head - 0.473, t.slate, 0.048);
+          lights(glass, f, u - 0.45, u + 0.45, y + 0.38, head - 0.53, 1, t.tires, i + j);
+          panel(u - 0.46, u + 0.46, head - 0.89, head - 0.83, t.tires, 0.097);
+          panel(u - 0.46, u + 0.46, y + 0.77, y + 0.84, t.tires, 0.097);
+          panel(u - 0.081, u + 0.081, head - 0.41, head - 0.3, t.slate, 0.077);
+          band(u - 0.54, u + 0.54, y + 0.28, y + 0.38, 0.19, t.slate);
         }
       }
     }
   }
 }
 
-// The return rails meet the back rail one handrail depth from the
-// wall. The slab and bronze fascia continue behind the corner posts.
-function courtDeck(f, a, b, y, left, right, bays) {
-  f.band(a, b, y - 0.19, y + 0.17, 0.51, t.stone);
-  f.band(a, b, y - 0.18, y - 0.09, 0.545, t.bronze, 0.49);
-  guard(f, left, right, y + 0.17, y + 1.13, 0.45, bays, t.bronze);
+// The Duke Grace balconies have continuous dark glass guards around
+// the two inside corners. Set each panel in a bronze shoe at the slab
+// edge and carry the handrail round to the stone cheeks on both wings.
+const rail = 0.97;
+function courtDeck(glass, f, a, b, y, left, right, bays) {
+  const { point, band } = f;
+  const pitch = (right - left) / bays;
+  band(a, b, y - 0.23, y + 0.18, rail + 0.07, t.stone);
+  band(a, b, y - 0.221, y - 0.164, rail + 0.088, t.bronze, rail);
+  band(left, right, y + 0.18, y + 0.26, rail + 0.04, t.bronze, rail - 0.04);
+  band(left, right, y + 1.14, y + 1.215, rail + 0.045, t.bronze, rail - 0.045);
+  for (let j = 0; j < bays; j++) {
+    const l = left + j * pitch, r = l + pitch;
+    glass.panel(point(l + 0.014), point(r - 0.014), y + 0.26, y + 1.14, t.recess, rail, t.windows[1]);
+    if (j) band(l - 0.017, l + 0.017, y + 0.26, y + 1.14, rail + 0.02, t.bronze, rail - 0.02);
+    if (j % 2 === 0) {
+      const x = l + pitch / 2;
+      band(x - 0.09, x + 0.09, y - 0.248, y - 0.23, 0.74, t.lintel, 0.56);
+    }
+  }
+}
+
+// The bronze frame returns under the canopy, leaving the centre of
+// the landing flush with the path. Keep the sidelights full height.
+function courtEntry(f, x, l, r) {
+  const { band, panel } = f;
+  doors(f, x, 0.9, t.bronze, 2.36);
+  band(l, r, 2.36, 2.45, 0.156, t.bronze);
+  band(l, r, 2.8, 2.91, 0.23, t.bronze);
+  // The pale concrete brow has a dark reveal under its leading
+  // edge. All of the trim stays above the existing level landing.
+  band(l - 0.32, r + 0.32, 2.91, 3.11, 1.75, t.precast);
+  band(l - 0.34, r + 0.34, 2.859, 2.927, 1.77, t.bronze, 1.656);
+  band(l - 0.32, r + 0.32, 3.11, 3.21, 1.79, t.silver);
+  band(l - 0.28, r + 0.28, 2.875, 2.91, 1.66, t.stone, 0.24);
+  for (const s of [-1, 1]) {
+    const edge = s < 0 ? l : r, u = edge + s * 0.14;
+    const leaf = x + s * 0.45, lamp = x + s * 0.83, jamb = x + s * 0.9;
+    band(leaf - 0.39, leaf + 0.39, 0.94, 1.016, 0.134, t.bronze);
+    band(jamb - 0.04, jamb + 0.04, 2.45, 2.81, 0.147, t.bronze);
+    const a = Math.min(edge, jamb), b = Math.max(edge, jamb);
+    band(a, b, 0.05, 0.32, 0.151, t.bronze);
+    panel(a + 0.083, b - 0.083, 0.11, 0.267, t.recess, 0.164);
+    band(a, b, 0.944, 1.006, 0.14, t.bronze);
+    band(leaf - 0.392, leaf + 0.392, 0.268, 0.352, 0.14, t.bronze);
+    band(edge - 0.061, edge + 0.061, 0.05, 2.8, 0.204, t.bronze);
+    band(u - 0.14, u + 0.14, 0.02, 2.91, 0.247, t.stone);
+    band(u - 0.083, u + 0.083, 1.57, 2.27, 0.312, t.bronze);
+    panel(u - 0.059, u + 0.059, 1.65, 2.19, t.shop, 0.323, t.lintel);
+    band(u - 0.067, u + 0.067, 2.79, 2.91, 1.72, t.bronze, 0.22);
+    band(lamp - 0.12, lamp + 0.12, 2.842, 2.877, 1.19, t.shop, 0.93);
+  }
+}
+
+// The tall dark window banks continue around both returns of the
+// Duke Grace court. Align the metal glazing bars with each pane so
+// the corner posts and the repeated slab edges meet in side views.
+function courtGlass(glass, f, a, b, y, dy, count, seed) {
+  lights(glass, f, a, b, y + 0.21, y + dy - 0.46, count, t.bronze, seed);
+  f.band(a, b, y + 2.49, y + 2.57, 0.141, t.bronze);
+  f.band(a, b, y + dy - 0.46, y + dy - 0.36, 0.154, t.bronze);
+  for (let i = 0; i <= count; i++) {
+    const x = a + (b - a) * i / count;
+    f.band(x - 0.038, x + 0.038, y + 0.21, y + dy - 0.46, 0.126, t.bronze);
+  }
 }
 
 // At Duke Grace, the entrance lies in the right-hand bay of the
@@ -227,30 +407,49 @@ export function dukeCourt(glass, f, top) {
   lights(glass, f, l, x - 0.9, 0.11, 2.84, 1, t.bronze);
   lights(glass, f, x - 0.9, x + 0.9, 0.07, 2.84, 2, t.bronze);
   lights(glass, f, x + 0.9, r, 0.11, 2.84, 1, t.bronze);
-  doors(f, x, 0.9, t.bronze, 2.36);
-  band(l, r, 2.36, 2.45, 0.136, t.bronze);
-  band(l, r, 2.8, 2.91, 0.23, t.bronze);
-  band(l - 0.32, w, 2.91, 3.11, 1.75, t.bronze);
-  band(l - 0.32, w, 3.11, 3.21, 1.79, t.silver);
-  for (const u of [x - 0.83, x + 0.83]) {
-    band(u - 0.11, u + 0.11, 2.87, 2.92, 1.17, t.shop, 0.95);
-  }
-  for (const u of [l - 0.14, r + 0.14]) {
-    band(u - 0.14, u + 0.14, 0.02, 2.91, 0.247, t.stone);
-    band(u - 0.083, u + 0.083, 1.72, 2.18, 0.312, t.bronze);
-    panel(u - 0.059, u + 0.059, 1.76, 2.13, t.shop, 0.32);
-  }
-  band(0, w, top - 0.09, top + 0.09, 0.43, t.precast, -0.18);
-  band(0, w, top + 0.09, top + 0.16, 0.47, t.slate, -0.19);
+  courtEntry(f, x, l, r);
+  band(0, w, top - 0.29, top + 0.09, rail + 0.07, t.stone, -0.18);
+  band(0, w, top + 0.09, top + 0.16, rail + 0.11, t.slate, -0.19);
   for (let i = 1; i < 5; i++) {
     const y = i * dy;
     for (const a of [0, w / 2]) {
       const b = a + w / 2;
-      lights(glass, f, a + 0.12, b - 0.12, y + 0.17, y + dy - 0.46, 3, t.bronze, i);
-      panel(a + 0.12, b - 0.12, y + 2.49, y + 2.57, t.bronze, 0.09);
+      courtGlass(glass, f, a + 0.12, b - 0.12, y, dy, 3, i);
     }
-    courtDeck(f, 0, w, y, 0.45, w - 0.45, 6);
+    courtDeck(glass, f, 0, w, y, rail, w - rail, 6);
   }
+}
+
+// The long court return has five deep openings in warm stone. The
+// inner pier carries on above the white brick wing (Virginia Housing,
+// Tidewater Gardens B2, p. 119). Keep the glass on the building line.
+function courtReveals(glass, f, l, r, top) {
+  const { band } = f;
+  const x = (l + r) / 2, half = (r - l) * 0.307;
+  const a = x - half, b = x + half, dy = top / 5;
+  const crown = top + 1.26;
+  band(l, a, 0, top + 0.42, 0.34, t.stone);
+  band(b, r, 0, top + 0.42, 0.34, t.stone);
+  band(a, b, 0, 0.31, 0.34, t.stone);
+  for (let j = 0; j < 5; j++) {
+    const y = j * dy, sill = y + 0.31, head = y + dy - 0.59;
+    const high = j === 4 ? top + 0.42 : y + dy + 0.31;
+    band(a, b, head, high, 0.34, t.stone);
+    lights(glass, f, a, b, sill, head, 2, t.bronze, j);
+    for (const u of [a, x, b]) band(u - 0.044, u + 0.044, sill, head, 0.132, t.bronze);
+    band(a, b, sill + 0.64, sill + 0.72, 0.117, t.bronze);
+    band(a, b, head - 0.08, head, 0.19, t.bronze);
+    band(a, b, sill - 0.058, sill, 0.37, t.precast);
+    if (j) f.panel(l, r, y, y + 0.021, t.cornice, 0.347);
+  }
+  // The high stone return stops short of the white street wing.
+  // Turn the cap along its rear edge, behind the balcony blade.
+  band(l, r, top, top + 0.42, 0, t.stone, -0.34);
+  band(l, b, top + 0.42, crown, 0.34, t.stone, -0.34);
+  band(l, l + 0.42, top, crown, -0.34, t.stone, -2.86);
+  band(l - 0.04, b + 0.04, crown, crown + 0.082, 0.401, t.precast, -0.39);
+  band(l - 0.04, l + 0.46, crown, crown + 0.082, -0.39, t.precast, -2.91);
+  band(b, r, top + 0.42, top + 0.49, 0.39, t.precast, -0.38);
 }
 
 // The stone cheeks of the notch turn in front of the bronze balcony
@@ -260,25 +459,34 @@ export function dukeReturn(glass, f, edge, top) {
   const dy = top / 5, left = edge === 3;
   const a = left ? w - 4.96 : 0, b = left ? w : 4.96;
   const l = left ? 0 : b, r = left ? a : w;
-  const bays = left ? 1 : 2, pitch = (r - l) / bays;
-  band(l, r, 0.05, top + 0.04, 0.21, t.stone);
-  band(0, w, top - 0.09, top + 0.09, 0.43, t.precast, -0.18);
-  band(0, w, top + 0.09, top + 0.16, 0.47, t.slate, -0.19);
+  // Close the ends of the glass guards from the first slab up.
+  // The walk and planters pass beneath these returns at grade.
+  const end = left ? a - 0.23 : b;
+  band(end, end + 0.23, dy - 0.23, top + 0.42, rail + 0.07, t.stone, 0.21);
+  band(end, end + 0.23, top + 0.42, top + 0.49, rail + 0.11, t.precast, 0.339);
+  // The short stone return has a plain metal service door beside
+  // the cycle stand. Keep the threshold behind the first planter.
+  if (left) {
+    band(l, r, 0.05, top + 0.04, 0.21, t.stone);
+    const x = (l + r) / 2 + 0.18;
+    band(x - 0.58, x + 0.58, 0, 2.36, 0.258, t.bronze, 0.204);
+    panel(x - 0.517, x + 0.517, 0.06, 2.293, t.recess, 0.27, t.bronze);
+    band(x + 0.396, x + 0.448, 0.91, 1.21, 0.339, t.silver, 0.258);
+    band(x - 0.628, x + 0.628, 2.36, 2.414, 0.367, t.cornice, 0.201);
+    band(x - 0.076, x + 0.076, 3.03, 3.31, 0.34, t.tires, 0.208);
+    band(x - 0.056, x + 0.056, 3.004, 3.03, 0.326, t.lintel, 0.232);
+    band(l, l + 0.39, 0.07, top + 0.42, 0.304, t.stone);
+    band(l, r, top + 0.04, top + 0.42, 0.23, t.stone, -0.26);
+    band(l, r, top + 0.42, top + 0.49, 0.339, t.precast, -0.31);
+  } else courtReveals(glass, f, l, r, top);
+  band(a, b, top - 0.29, top + 0.09, rail + 0.07, t.stone, -0.18);
+  band(a, b, top + 0.09, top + 0.16, rail + 0.11, t.slate, -0.19);
   for (let j = 0; j < 5; j++) {
     const y = dy * j;
-    lights(glass, f, a, b, y + 0.26, y + dy - 0.46, 4, t.bronze, j);
-    panel(a, b, y + 2.49, y + 2.57, t.bronze, 0.09);
-    if (!left) {
-      for (let k = 0; k < bays; k++) {
-        const x = l + (k + 0.5) * pitch;
-        panel(x - 0.82, x + 0.82, y + 0.42, y + dy - 0.48, t.bronze, 0.223);
-        panel(x - 0.73, x + 0.73, y + 0.51, y + dy - 0.57, t.windows[2], 0.235, t.sky);
-        panel(x - 0.73, x + 0.73, y + 2.53, y + 2.61, t.bronze, 0.245);
-        band(x - 0.87, x + 0.87, y + 0.32, y + 0.43, 0.29, t.precast);
-      }
-    }
+    courtGlass(glass, f, a, b, y, dy, 4, j);
+    if (left) panel(l + 0.85, l + 0.873, y, y + dy, t.cornice, 0.222);
     if (!j) continue;
-    panel(l, r, y, y + 0.034, t.cornice, 0.222);
-    courtDeck(f, a, b, y, left ? a : a + 0.45, left ? b - 0.45 : b, 4);
+    if (left) panel(l, r, y, y + 0.034, t.cornice, 0.222);
+    courtDeck(glass, f, a, b, y, left ? a : a + rail, left ? b - rail : b, 4);
   }
 }

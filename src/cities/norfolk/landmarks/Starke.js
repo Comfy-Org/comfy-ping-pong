@@ -26,20 +26,24 @@ function curtain(glass, { band, point }, l, r, base, top) {
 
 // Paired slot windows follow the pale vertical strips on the brick
 // returns. Their deep jambs sit behind the outer faces of the piers.
-function slots(glass, f, x, base, top) {
+function slots(glass, f, x, base, top, inset = 0) {
   const { band, point } = f, dy = (top - base) / 3;
-  band(x - 0.85, x + 0.85, base, top, 0.11, precast);
+  const half = inset ? 1 : 0.85, reveal = inset ? inset - 0.035 : 0.2;
+  band(x - half, x + half, base, top, 0.11, precast);
   for (let k = 0; k < 3; k++) {
     const y = base + k * dy;
-    band(x - 0.85, x + 0.85, y, y + 0.93, 0.2, precast);
-    band(x - 0.85, x + 0.85, y + dy - 0.65, y + dy, 0.2, precast);
+    band(x - half, x + half, y, y + 0.93, reveal, precast, 0.1);
+    band(x - half, x + half, y + dy - 0.65, y + dy, reveal, precast, 0.1);
     for (const sign of [-1, 1]) {
       const u = x + sign * 0.48;
       glass.panel(point(u - 0.31), point(u + 0.31), y + 0.93, y + dy - 0.65, tires, 0.14, windows[2]);
-      band(u - 0.33, u + 0.33, y + 0.93, y + 1.01, 0.24, bronze);
+      band(u - 0.33, u + 0.33, y + 0.93, y + 1.01, reveal + 0.04, bronze, 0.11);
     }
   }
-  band(x - 0.13, x + 0.13, base, top, 0.21, lintel);
+  band(x - 0.13, x + 0.13, base, top, reveal + 0.01, lintel, 0.11);
+  if (inset) {
+    for (const a of [x - half, x + 0.81]) band(a, a + 0.19, base, top, reveal, precast, 0.11);
+  }
 }
 
 function portal(f, glass, height) {
@@ -64,30 +68,62 @@ function portal(f, glass, height) {
   band(0, w, height - 0.18, height, 0.1, cornice, -2.93);
 }
 
-// Cut the Starke door back into the brick base. The canopy reaches
-// over the walk, but both cheeks and all four steps stay inside the lot.
-const jamb = 2.14, cut = jamb + 0.08;
-function starkeEntry(bricks, glass, f, x, base) {
-  const { band, point } = f;
-  for (const a of [x - jamb - 0.42, x + jamb]) {
-    band(a, a + 0.42, 0, base, 0.16, masonry[2], -2.61);
-    brickFace(bricks, point(a, 0.16), point(a + 0.42, 0.16), base, masonry[1], 0, {});
+// Cut both returns of the projecting avenue front into the floor
+// plate. The paired lights sit behind the pale stone, while the dark
+// end bays turn the corner behind a full-height brick pier.
+function returnWall(mass, bricks, glass, f, base, head) {
+  const { point, band, length: w } = f;
+  const outline = [];
+  let start = 0;
+  for (const [a, b, depth] of [[1.72, 7.88, 0.68], [w / 2 - 7, w / 2 - 5, 0.44],
+    [w / 2 + 5, w / 2 + 7, 0.44], [w - 7.88, w - 1.72, 0.68]]) {
+    const left = point(a, -depth), right = point(b, -depth);
+    outline.push(point(a), left, right, point(b));
+    brickFace(bricks, point(start), point(a), head, masonry[1], base, { offset: start, rise: base });
+    brickFace(bricks, point(a), left, head, masonry[1], base, { offset: a, rise: base });
+    brickFace(bricks, right, point(b), head, masonry[1], base, { offset: b - depth, rise: base });
+    const bay = face(mass, left, right);
+    if (bay.length > 3) {
+      curtain(glass, bay, 0, bay.length, base, head);
+      band(a, b, head - 0.14, head, -0.06, bronze, -depth);
+    } else {
+      slots(glass, bay, bay.length / 2, base, head, depth);
+    }
+    start = b;
   }
-  brickFace(bricks, point(x - jamb, 0.16), point(x - jamb, -2.6), base, masonry[1]);
-  brickFace(bricks, point(x + jamb, -2.6), point(x + jamb, 0.16), base, masonry[1]);
+  brickFace(bricks, point(start), point(w), head, masonry[1], base, { offset: start, rise: base });
+  return outline;
+}
+
+// The steps occupy the eastern half of the recessed entry. The other
+// half is a raised brick cheek with a pale cap below the canopy.
+const jamb = 2.78;
+const stairWidth = 2.64;
+export const starkeSteps = { offset: stairWidth / 2 - jamb, width: stairWidth };
+
+function starkeEntry(mass, bricks, glass, f, x, base) {
+  const { band, point } = f, l = x - jamb, r = x + jamb;
+  const split = l + starkeSteps.width;
+  for (const a of [l - 0.42, r]) {
+    band(a, a + 0.42, 0, base, 0.12, masonry[2], -2.84);
+    brickFace(bricks, point(a, 0.12), point(a + 0.42, 0.12), base, masonry[1], 0, {});
+  }
+  brickFace(bricks, point(l, 0.12), point(l, -2.8), base, masonry[1]);
+  brickFace(bricks, point(r, -2.8), point(r, 0.12), base, masonry[1]);
   for (let j = 0; j < 4; j++) {
     const y = 0.155 * (j + 1), d = -0.34 * j;
-    band(x - jamb, x + jamb, 0, y, d, cornice, d - 0.34);
-    band(x - jamb, x + jamb, y - 0.042, y, d + 0.025, lintel, d - 0.04);
+    band(l, split, 0, y, d, cornice, d - 0.34);
+    band(l, split, y - 0.042, y, d + 0.025, lintel, d - 0.04);
   }
-  band(x - jamb, x + jamb, 0, 0.62, -1.36, cornice, -2.65);
-  band(x - jamb, x + jamb, 0.62, base, -2.57, bronze, -2.63);
-  for (let j = 0; j < 4; j++) {
-    const a = x + (j - 2) * jamb / 2;
-    glass.panel(point(a + 0.06), point(a + jamb / 2 - 0.06), 0.76, 3.04, tires, -2.52, officeGlass[0]);
-  }
-  band(x - 2.8, x + 2.8, base - 0.29, base, 1.36, slate, -2.62);
-  band(x - 2.86, x + 2.86, base, base + 0.08, 1.44, cornice, -0.1);
+  band(split, r, 0, 0.98, 0, masonry[1], -1.36);
+  brickFace(bricks, point(split), point(r), 0.98, masonry[1]);
+  band(split, r, 0.98, 1.08, 0.05, lintel, -1.39);
+  band(l, r, 0, 0.62, -1.36, cornice, -2.81);
+  band(l, r, 0.62, base, -2.72, precast, -2.84);
+  const door = face(mass, point(0, -2.72), point(f.length, -2.72));
+  lights(glass, door, l + 0.12, split - 0.12, 0.62, 3.33, 2, bronze);
+  band(l, r, base - 0.22, base, 0.93, slate, -2.82);
+  band(l - 0.49, r + 0.49, base - 0.11, base, 1.02, bronze, -0.26);
 }
 
 export function humanServices(mass, bricks, { ring, top }, glass, decks) {
@@ -102,36 +138,49 @@ export function humanServices(mass, bricks, { ring, top }, glass, decks) {
     northWing.point(northWing.length, -inset)];
   const southEnd = [southWing.point(0, -inset), southWing.point(southWing.length - 2.3, -inset),
     southWing.point(southWing.length - 2.3), ring[5]];
+  const cut = jamb + 0.3;
   const lower = [...northEnd, entrance.point(0, -2.87),
     entrance.point(entrance.length, -2.87), ...southEnd,
-    south.point(door - cut), south.point(door - cut, -2.61),
-    south.point(door + cut, -2.61), south.point(door + cut), ...ring.slice(6)];
+    south.point(0.64), south.point(0.64, -0.48), south.point(door - cut, -0.48),
+    south.point(door - cut, -2.84), south.point(door + cut, -2.84),
+    south.point(door + cut, -0.48), south.point(south.length - 0.64, -0.48),
+    south.point(south.length - 0.64), ...ring.slice(6)];
   mass.block(lower, { top: base, tone: precast });
-  const upper = [...northEnd, ring[2], ring[3], ...southEnd, ...ring.slice(6)];
-  mass.block(upper, { base, top, tone: masonry[1], roof: roofs[1], soffit: true });
-  roofSheets(decks, upper, top + 0.023, 0);
+  const sill = base + 0.63, head = top - 0.19;
+  const upper = [...northEnd, ring[2], ring[3], ...southEnd,
+    ...returnWall(mass, bricks, glass, south, sill, head), ...ring.slice(6),
+    ...returnWall(mass, bricks, glass, face(mass, ring[7], ring[0]), sill, head)];
+  mass.block(upper, { base: sill, top: head, tone: masonry[1], edges: false });
+  // The spandrel and roof bridge all of the recessed lights. Keep
+  // the membrane inside the coping, with a shadow line above the glass.
+  mass.block(ring, { base, top: sill, tone: precast, soffit: true });
+  mass.block(ring, { base: head, top, tone: bronze, soffit: true });
+  roofSheets(decks, ring, top + 0.023, 0);
   // Close the raised head over the centre bay with a recessed flat
   // roof and turn the cap back to meet the two lower parapets.
   entrance.band(0, entrance.length, top, roof + 0.78, -0.12, roofs[1], -2.54);
   entrance.band(0, entrance.length, top, roof + 0.86, -2.31, masonry[1], -2.54);
   entrance.band(-0.18, entrance.length + 0.18, roof + 0.86, roof + 0.99, -2.2, bronze, -2.66);
   portal(entrance, glass, base);
-  starkeEntry(bricks, glass, south, door, base);
+  starkeEntry(mass, bricks, glass, south, door, base);
   around(mass, ring, (f, i) => {
     const { length: w, point, band } = f;
     const front = i === 0 || i === 4;
-    const depth = front ? -inset - 0.08 : -0.21;
+    const depth = front || i === 5 || i === 7 ? -0.78 : -0.21;
     band(0, w, base, base + 0.54, 0.28, precast, depth);
     band(0, w, base + 0.54, base + 0.63, 0.21, cornice, depth);
     const cap = i >= 1 && i <= 3 ? roof + 0.86 : roof;
-    band(0, w, top - 0.19, cap, 0.19, masonry[1], depth);
+    const curtainHead = front || i === 2;
+    band(0, w, head, cap, 0.19, curtainHead ? bronze : masonry[1], depth);
+    if (!curtainHead) brickFace(bricks, point(0, 0.19), point(w, 0.19), cap, masonry[1], head, { rise: head });
+    else band(0, w, cap - 0.29, cap, 0.23, slate, depth);
     band(-0.24, w + 0.24, cap, cap + 0.13, 0.26, bronze, depth);
     if (i === 2) {
-      curtain(glass, f, 0, w, base + 0.63, top - 0.19);
+      curtain(glass, f, 0, w, sill, head);
     } else if (front) {
       const a = i === 0 ? 2.3 : 0, b = i === 0 ? w : w - 2.3;
       const bay = face(mass, point(a, -inset), point(b, -inset));
-      curtain(glass, bay, 0, bay.length, base + 0.63, top - 0.19);
+      curtain(glass, bay, 0, bay.length, sill, head);
       const end = i === 0 ? 0 : w - 2.3;
       brickFace(bricks, point(end), point(end + 2.3), roof, masonry[1], 0, {});
       band(a, b, 0, 0.69, -0.13, cornice, depth);
@@ -143,18 +192,28 @@ export function humanServices(mass, bricks, { ring, top }, glass, decks) {
         lights(glass, bay, j * pitch + 0.38, (j + 1) * pitch, 1.03, base, 3, bronze, j);
         band(l + 0.38, r, 3.24, 3.34, -0.38, bronze, depth);
       }
-    } else {
-      if (i === 5) {
-        brickFace(bricks, point(0), point(w), roof, masonry[1], base, { rise: base });
-        for (const [a, b] of [[0, door - cut], [door + cut, w]]) {
-          brickFace(bricks, point(a), point(b), base, masonry[1], 0, { offset: a });
+    } else if (i === 5 || i === 7) {
+      if (i === 7) {
+        brickFace(bricks, point(0), point(w), base, masonry[1]);
+        return;
+      }
+      // Return the recessed brick base into the posts on either
+      // side of the doorway. Keep the bond aligned across all bays.
+      for (const [a, b] of [[0.64, door - cut], [door + cut, w - 0.64]]) {
+        brickFace(bricks, point(a, -0.48), point(b, -0.48), base, FRONTAGE.brick[1], 0, { offset: a });
+        band(a, b, 0, 0.39, -0.36, cornice, -0.5);
+        for (let k = 1; k < 4; k++) {
+          const x = a + k * (b - a) / 4;
+          band(x - 0.13, x + 0.13, 0, base, -0.12, precast, -0.51);
         }
-      } else brickFace(bricks, point(0), point(w), roof, masonry[1]);
+      }
+      for (const a of [0, w - 0.64]) brickFace(bricks, point(a), point(a + 0.64), base, masonry[1], 0, {});
+    } else {
+      brickFace(bricks, point(0), point(w), head, masonry[1], 0, {});
       if (w < 6) return;
       for (const t of [0.16, 0.39, 0.7, 0.9]) slots(glass, f, w * t, base + 0.63, top - 0.19);
       for (let k = 1; k < 9; k++) {
         const x = k * w / 9;
-        if (i === 5 && Math.abs(x - door) < 2.7) continue;
         band(x - 0.11, x + 0.11, 0, base, 0.15, precast);
       }
       if (i === 6) {
@@ -167,10 +226,14 @@ export function humanServices(mass, bricks, { ring, top }, glass, decks) {
   });
   // Set the louvred plant enclosure back from the perimeter. A lower
   // connecting roof runs to the stair over the rear service court.
-  const side = face(mass, ring[5], ring[6]);
-  for (const [a, b, front, back, h] of [[11, 25, -12, -21, 2.73], [24.8, 32, -13, -19, 1.54]]) {
-    const box = side.rect(a, b, front, back);
-    mass.block(box, { base: top, top: top + h, tone: cornice, roof: roofs[0] });
+  for (const [a, b, front, back, h] of [[11, 25, -12, -21, 2.73], [25, 32, -13, -19, 1.54]]) {
+    const box = south.rect(a, b, front, back);
+    const eave = top + h, pitch = h > 2 ? 0.71 : 0.38;
+    mass.block(box, { base: top, top: eave, tone: cornice, roof: roofs[0] });
+    const hip = south.rect(a + 1.42, b - 1.42, front - 1.42, back + 1.42);
+    mass.loft(south.rect(a - 0.15, b + 0.15, front + 0.15, back - 0.15), hip,
+      eave, eave + pitch, roofs[1], { cap: true });
+    roofSheets(decks, hip, eave + pitch + 0.018, 0);
     around(mass, box, ({ length: w, band, panel }) => {
       panel(0.53, w - 0.53, top + 0.24, top + h - 0.28, slate, 0.03);
       for (let y = top + 0.35; y < top + h - 0.32; y += 0.24) panel(0.53, w - 0.53, y, y + 0.074, roofs[1], 0.055);

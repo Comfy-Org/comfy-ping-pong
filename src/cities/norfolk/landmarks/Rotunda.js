@@ -4,37 +4,30 @@ import { STREET } from './Podium.js';
 import { FRONTAGE } from '../materials.js';
 import { brickFace, face } from './StreetFront.js';
 
-const { tires, recess, slate, windows, officeGlass, sky, silver, cornice, masonry, roofs, bronze } = FRONTAGE;
+const { tires, recess, slate, windows, officeGlass, sky, silver, cornice, masonry, roofs, bronze, paint } = FRONTAGE;
 
-// The painted shafts and the rolled edges are a warmer grey than
-// the infill panels. The latter sit back behind the column line.
-const concrete = roofs[1];
-
-// Split each tall opening into two sashes with narrow fixed sidelights.
-// Carry the meeting post through the vents and out to the reveal.
-function pairedWindows(glass, f, bottom, top, seed, terrace = false) {
+function windowGroup(glass, f, bottom, top, seed, count = 3, transoms = true) {
   const { length: w, point, panel, band } = f;
-  const mid = w / 2, jamb = w * 0.146;
-  const low = bottom + 0.095, high = top - 0.078;
-  const rail = top - 0.54;
+  const pitch = w / count;
   panel(0, w, bottom, top, tires, 0);
-  for (const [a, b] of [[0, jamb], [jamb, mid], [mid, w - jamb], [w - jamb, w]]) {
-    const tint = officeGlass[(seed + (a < mid ? 0 : 1)) % 4];
-    glass.panel(point(a + 0.026), point(b - 0.026), low, high, tint, 0.039, sky);
-  }
-  for (const x of [jamb, w - jamb]) panel(x - 0.029, x + 0.029, low, high, tires, 0.069);
-  for (const x of [0, w]) band(x - 0.051, x + 0.051, bottom, top, 0.135, tires);
-  band(mid - 0.086, mid + 0.086, bottom, top, 0.145, tires);
-  panel(mid - 0.058, mid + 0.058, bottom, top, slate, 0.152);
-  band(0, w, rail, rail + 0.078, 0.094, tires);
-  if (!terrace) {
-    const sill = bottom + 0.526;
-    band(0, w, sill, sill + 0.079, 0.105, tires);
-    for (const [a, b] of [[jamb, mid], [mid, w - jamb]]) {
-      for (const x of [a + 0.066, b - 0.066]) panel(x - 0.024, x + 0.024, sill + 0.078, rail, slate, 0.084);
-      panel(a, b, rail - 0.042, rail, slate, 0.084);
+  for (let i = 0; i < count; i++) {
+    const a = pitch * i;
+    // The sash sits proud of the glass. The outer lights have
+    // independent lower vents with a narrower inside rebate.
+    if (i) band(a - 0.045, a + 0.045, bottom + 0.03, top - 0.03, 0.114, tires);
+    if (transoms && i !== 1) {
+      const l = a + 0.097, r = a + pitch - 0.097;
+      for (const x of [l, r]) panel(x - 0.025, x + 0.025, bottom + 0.12, bottom + 0.54, slate, 0.066);
+      panel(l, r, bottom + 0.12, bottom + 0.165, slate, 0.066);
     }
+    const tint = officeGlass[(seed + i) % 4];
+    glass.panel(point(a + 0.057), point(a + pitch - 0.057), bottom + 0.1, top - 0.1,
+      windows[2], 0.036, (seed + i) % 5 ? tint : sky);
   }
+  if (transoms) {
+    for (const y of [bottom + 0.54, top - 0.57]) band(0, w, y, y + 0.085, 0.093, tires);
+  }
+  for (const u of [0, w]) band(u - 0.065, u + 0.065, bottom, top, 0.14, tires);
 }
 
 // Beam ends on either side of the tall centre light. Turn the cast
@@ -339,132 +332,114 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
   }
   course(0.04, 4.75, 4.86, masonry[2]);
   course(0.06, shoulder - 0.24, shoulder - 0.11, masonry[1]);
-  course(0.11, shoulder - 0.11, shoulder, slate);
-  course(0.235, shoulder, shoulder + 0.142, concrete);
+  // Graphite frame above the brick plinth. Keep the round shafts
+  // outboard of both the folded panels and the flat window chords.
+  const graphite = recess, edge = paint[1];
+  course(0.11, shoulder - 0.11, shoulder, masonry[1]);
+  course(0.19, shoulder, shoulder + 0.142, edge);
 
-  // The boulevard elevation has two distinct rings of columns. The
-  // heavy shafts finish under the flared terrace. Slender posts pick
-  // up the roof further in, in front of the penthouse glazing.
   function shaft(i, offset, r, base, high) {
     const [px, pz] = at(i - 0.5, offset);
     const column = Array.from({ length: 12 }, (_, k) => {
       const a = k * Math.PI / 6;
       return [px + r * Math.cos(a), pz + r * Math.sin(a)];
     });
-    mass.block(column, { base, top: high, tone: concrete, edges: false });
+    mass.block(column, { base, top: high, tone: graphite, edges: false });
   }
 
-  // Five equal tiers between the brick and the terrace. Set the
-  // concrete infill behind the shafts and alternate with deeper,
-  // paired window reveals. Keep the panel joints in register.
-  const tiers = 5, pitch = (rim - shoulder) / tiers;
-  course(-1.48, shoulder, rim, tires);
-  for (let i = 0; i < bays; i++) {
-    shaft(i, -0.45, 0.392, shoulder, rim - 0.61);
-    const solid = i % 2 === 1;
-    const f = chord(i, 1, solid ? -0.66 : -1.04);
-    const w = f.length;
-    if (solid) f.band(0, w, shoulder, rim, 0.025, slate, -1.02);
-    for (let j = 0; j < tiers; j++) {
-      const y = shoulder + j * pitch;
-      const head = y + pitch - (j === tiers - 1 ? 0.66 : 0.29);
-      if (solid) {
-        const low = y + 0.16, joint = low + 0.36 * (head - low);
-        // Three cool grey panels between shafts. The blue tint
-        // offsets the warm grain of the shared board-form surface.
-        const width = (w - 0.28) / 3;
-        for (let k = 0; k < 3; k++) {
-          const l = 0.14 + k * width + 0.011, r = l + width - 0.022;
-          f.band(l, r, low, head, 0.097, slate);
-          for (const [a, b] of [[low, joint - 0.018], [joint + 0.018, head]]) {
-            brickFace(formwork, f.point(l, 0.1), f.point(r, 0.1), b, FRONTAGE.wilsonBlue, a,
-              { scale: 1.86, offset: l, rise: a });
-          }
-        }
-      } else {
-        const inset = 0.22;
-        const frame = face(mass, f.point(inset), f.point(w - inset));
-        pairedWindows(glass, frame, y + 0.14, head, i + j * 3);
-        f.band(0, w, y + 0.12, y + 0.22, 0.72, recess, -0.56);
-        f.band(0, w, head - 0.09, head + 0.08, 0.57, tires, -0.56);
-        for (const t of [0, w - inset]) f.band(t, t + inset, y, head, 0.62, tires, -0.56);
+  // Bend each half of the blue-grey infill to its own chord. Fold
+  // the middle row forward, leaving a reveal at the column and dark
+  // joints running continuously through the three rows of panels.
+  function cladding(i, low, high) {
+    const h = high - low;
+    for (const side of [-1, 1]) {
+      const f = chord(i + side / 4, 0.5, -0.52);
+      const l = side < 0 ? 0.14 : 0.018, r = f.length - (side > 0 ? 0.14 : 0.018);
+      f.band(0, f.length, low, high, 0, recess, -0.48);
+      const cuts = [low, low + 0.21 * h, high - 0.21 * h, high];
+      for (let k = 0; k < 3; k++) {
+        const a = cuts[k] + 0.014, b = cuts[k + 1] - 0.014;
+        const d = k === 1 ? 0.126 : 0.083;
+        f.band(l, r, a, b, d, slate);
+        brickFace(formwork, f.point(l, d), f.point(r, d), b, FRONTAGE.rotundaPanel, a,
+          { scale: 1.86, offset: l, rise: a });
       }
     }
   }
-  for (let j = 1; j < tiers; j++) {
-    const y = shoulder + j * pitch;
-    course(0.074, y - 0.31, y - 0.214, slate);
-    mass.loft(circle(0.074), circle(0.224), y - 0.214, y - 0.124, concrete);
-    course(0.224, y - 0.124, y + 0.064, concrete);
-    course(0.276, y + 0.064, y + 0.14, concrete, FRONTAGE.paint[1]);
+
+  const tiers = 5, pitch = (rim - shoulder) / tiers;
+  course(-1.48, shoulder, rim, tires);
+  for (let i = 0; i < bays; i++) {
+    shaft(i, -0.23, 0.294, shoulder, rim - 0.68);
+    const f = chord(i, 1, -0.66);
+    const w = f.length, inset = 0.13;
+    const frame = face(mass, f.point(inset), f.point(w - inset));
+    for (let j = 0; j < tiers; j++) {
+      const y = shoulder + j * pitch;
+      const head = y + pitch - (j === tiers - 1 ? 0.69 : 0.24);
+      if (i % 2) cladding(i, y + 0.13, head);
+      else {
+        windowGroup(glass, frame, y + 0.13, head, i + j * 3);
+        f.band(0, w, y + 0.11, y + 0.19, 0.51, graphite, -0.88);
+        f.band(0, w, head - 0.07, head + 0.03, 0.46, tires, -0.88);
+        for (const t of [0, w - inset]) f.band(t, t + inset, y, head, 0.43, tires, -0.88);
+      }
+    }
   }
 
-  // Sweep the concave haunch out to the broad lip visible against
-  // the sky. The parapet above rolls back toward the roof membrane.
-  const profile = sections => {
+  // Thin projecting slab noses and a much wider, bell-shaped soffit
+  // below the open terraces. A light metal edge picks out each lip.
+  function profile(sections) {
     for (let j = 1; j < sections.length; j++) {
       const [r, y] = sections[j - 1], [s, h, tone] = sections[j];
       mass.loft(circle(r), circle(s), y, h, tone);
     }
-  };
-  course(0.08, rim - 0.69, rim - 0.57, slate);
-  profile([[0.08, rim - 0.57], [0.21, rim - 0.39, concrete],
-    [0.48, rim - 0.27, concrete], [1.32, rim - 0.14, concrete],
-    [1.39, rim + 0.055, FRONTAGE.paint[1]], [1.31, rim + 0.17, concrete]]);
-  course(1.31, rim + 0.17, rim + 0.22, concrete, slate);
+  }
+  for (let j = 1; j < tiers; j++) {
+    const y = shoulder + j * pitch;
+    course(0.09, y - 0.24, y - 0.19, tires);
+    profile([[0.09, y - 0.19], [0.34, y - 0.105, graphite], [0.37, y + 0.05, graphite]]);
+    course(0.37, y + 0.05, y + 0.13, edge);
+  }
+  course(0.1, rim - 0.69, rim - 0.63, tires);
+  profile([[0.1, rim - 0.63], [0.26, rim - 0.42, graphite], [0.68, rim - 0.25, graphite],
+    [1.46, rim - 0.12, graphite], [1.51, rim + 0.11, graphite]]);
+  course(1.51, rim + 0.11, rim + 0.22, edge, slate);
 
-  const sill = rim + 0.22, head = top - 1.09;
+  // A pair of recessed terraces flanks each broad glazed bow.
+  // Run the wall continuously around the returns, well behind the
+  // outer ring of posts. The guard follows the edge of the terrace.
+  const sill = rim + 0.22, head = top - 0.72;
   const penthouse = [];
+  const bow = -1.48, terrace = -4.52;
+  const depth = i => (i + 1) % 4 < 2 ? bow : terrace;
   for (let i = 0; i < bays; i++) {
-    const open = i % 4 === 0, depth = open ? -3.92 : -1.26;
-    shaft(i, -0.79, 0.185, sill, head);
-    const f = chord(i, 1, depth);
-    penthouse.push(at(i - 0.5, depth - 0.12));
-    if (open || (i + 1) % 4 === 0) penthouse.push(at(i + 0.5, depth - 0.12));
-    pairedWindows(glass, f, sill, head, 3 * i, true);
-    if (!open) continue;
-    for (const side of [-1, 1]) {
-      const j = i + side * 0.5;
-      const outside = at(j, -1.24), inside = at(j, depth);
-      const wall = side < 0 ? face(mass, outside, inside) : face(mass, inside, outside);
-      wall.panel(0, wall.length, sill, head, slate, 0.02, FRONTAGE.paint[1]);
-      wall.band(0, wall.length, sill, sill + 0.123, 0.073, recess);
-      wall.band(0, wall.length, head - 0.126, head, 0.104, slate);
-      const jamb = side < 0 ? 0.072 : wall.length - 0.072;
-      wall.band(jamb - 0.06, jamb + 0.06, sill, head, 0.077, concrete);
+    const d = depth(i);
+    const f = chord(i, 1, d);
+    shaft(i, -0.61, 0.143, sill, head);
+    penthouse.push(at(i - 0.5, d - 0.12));
+    if (d !== depth(i + 1)) {
+      penthouse.push(at(i + 0.5, d - 0.12));
+      const wall = face(mass, at(i + 0.5, d), at(i + 0.5, depth(i + 1)));
+      const frame = face(mass, wall.point(0, 0.04), wall.point(wall.length, 0.04));
+      windowGroup(glass, frame, sill, head, i, 2, false);
     }
-    const rail = chord(i, 1, -0.78);
-    // The roof terraces have an open slot below the glass, with a
-    // pale handrail and slim dark posts set just inside the columns.
-    const w = rail.length, mid = w / 2;
-    rail.band(0, w, sill, sill + 0.06, 0.116, slate, -0.183);
-    for (const u of [0.18, mid, w - 0.18]) {
-      rail.band(u - 0.034, u + 0.034, sill, sill + 1.08, 0.058, tires, -0.052);
-      rail.band(u - 0.083, u + 0.083, sill + 0.055, sill + 0.096, 0.09, silver, -0.083);
-    }
-    for (const [l, r] of [[0.22, mid - 0.04], [mid + 0.04, w - 0.22]]) {
-      glass.panel(rail.point(l), rail.point(r), sill + 0.19, sill + 1.04, windows[2], 0.015, officeGlass[1]);
-      rail.band(l, r, sill + 0.163, sill + 0.205, 0.048, slate, -0.041);
-    }
-    rail.band(0.14, w - 0.14, sill + 1.04, sill + 1.105, 0.086, silver, -0.069);
-    // Recessed soffit behind the curved eave. Stop its fascia inside
-    // the column heads, so the shadow line continues into both returns.
-    rail.band(0.18, w - 0.18, head - 0.112, head, -0.11, FRONTAGE.paint[1], -2.68);
-    rail.band(0.18, w - 0.18, head - 0.163, head - 0.11, -0.098, slate, -0.238);
-    for (const x of [mid - 0.79, mid + 0.79]) {
-      rail.band(x - 0.102, x + 0.102, head - 0.149, head - 0.112, -0.363, tires, -0.568);
-      rail.band(x - 0.067, x + 0.067, head - 0.154, head - 0.149, -0.4, FRONTAGE.lintel, -0.531);
+    windowGroup(glass, f, sill, head, 3 * i, 3, false);
+    f.band(0, f.length, head - 0.62, head - 0.54, 0.12, tires);
+    if (d === bow) continue;
+    const rail = chord(i, 1, -0.61);
+    rail.band(0, rail.length, sill, sill + 0.12, 0.08, graphite, -0.08);
+    for (const x of [0, rail.length / 2]) {
+      glass.panel(rail.point(x + 0.04), rail.point(x + rail.length / 2 - 0.04),
+        sill + 0.12, sill + 1, windows[2], 0.02, sky);
     }
   }
   mass.block(penthouse, { base: sill, top: head, tone: tires, edges: false });
-  course(-0.24, head, head + 0.16, slate);
-  profile([[-0.24, head + 0.16], [0.08, head + 0.29, concrete],
-    [0.12, head + 0.42, FRONTAGE.paint[1]], [-0.16, head + 0.5, concrete]]);
-  course(-0.16, head + 0.5, top - 0.31, concrete);
-  course(-0.194, top - 0.31, top - 0.25, recess);
-  course(-0.133, top - 0.25, top - 0.23, FRONTAGE.paint[1]);
-  mass.block(circle(-0.16), { holes: [circle(-0.57).reverse()], base: top - 0.23,
-    top, tone: concrete, roof: silver, edges: false });
+  course(0.14, head, head + 0.09, graphite);
+  profile([[0.14, head + 0.09], [0.74, head + 0.21, graphite], [0.79, head + 0.37, edge]]);
+  course(0.79, head + 0.37, top - 0.23, graphite);
+  mass.block(circle(0.79), { holes: [circle(-0.57).reverse()], base: top - 0.23,
+    top, tone: graphite, roof: silver, edges: false });
   roofSheets(decks, circle(-0.55), top - 0.21, 0, 0.31);
   rotundaRoof(mass, decks, at, circle, radius, top);
 }

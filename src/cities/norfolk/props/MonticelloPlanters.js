@@ -114,6 +114,187 @@ function coloredGeometry(points, colors) {
   return g;
 }
 
+// Low fans of broad leaves along the stone edging. In the deeper
+// pockets the same leaves climb a spray of flower spikes in pairs.
+function stationFlowers(pieces, x, y, z, seed, bloom) {
+  const points = [], colors = [];
+  const vertex = (p, tint, light) => {
+    points.push(...p);
+    colors.push(tint.r * light, tint.g * light, tint.b * light);
+  };
+  // Fold either side away from the ridge. A shorter fold and a
+  // turned-up lip give the little tubular blooms their cupped ends.
+  const fan = ([u, h, v], angle, length, width, rise, droop, tint) => {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const at = (r, w, dy) => [u + length * r * c - width * w * s, h + dy, v + length * r * s + width * w * c];
+    const root = [u, h, v], mid = at(.59, 0, rise), tip = at(1, 0, rise - droop);
+    for (const side of [-1, 1]) {
+      const edge = at(.58, side, rise - width * .56);
+      vertex(root, tint, .39); vertex(edge, tint, .94); vertex(mid, tint, 1.51);
+      vertex(mid, tint, 1.51); vertex(edge, tint, .94); vertex(tip, tint, 1.24);
+    }
+  };
+  for (let i = 0; i < 11; i++) {
+    const a = seed + i * 2.4;
+    fan([0, 0, 0], a, .125 + .017 * Math.sin(a * 3), .052, .072 + .009 * i, .044, greens[i % greens.length]);
+  }
+  if (bloom) {
+    const petal = new THREE.Color(bloom), gold = new THREE.Color(flagColors[2]);
+    for (let j = 0; j < 5; j++) {
+      const a = seed + j * TAU / 5;
+      const height = .63 + .113 * Math.sin(a * 2) + .035 * Math.cos(seed);
+      const lean = .135 - (height - .51) * .31;
+      const stalk = t => [lean * t * Math.cos(a), height * t, lean * t * Math.sin(a)];
+      for (const [du, dv] of [[.005, 0], [0, .005]]) {
+        const [u, h, v] = stalk(1);
+        vertex([0, 0, 0], greens[4], .44);
+        vertex([u - du, h, v - dv], greens[0], 1);
+        vertex([u + du, h, v + dv], greens[0], 1);
+      }
+      for (let i = 0; i < 4; i++) {
+        for (const side of [0, Math.PI]) {
+          fan(stalk(.19 + i * .133), a + i * Math.PI / 2 + side, .127 - i * .018,
+            .043 - i * .005, .085, .028, greens[(i + j) % greens.length]);
+        }
+      }
+      for (let i = 0; i < 7; i++) {
+        const size = 1 - .1 * i;
+        for (let k = 0; k < 3; k++) {
+          fan(stalk(.7 + .05 * i), a + i + k * TAU / 3, .049 * size, .02 * size,
+            .018, -.016, i === 6 ? gold : petal);
+        }
+      }
+    }
+  }
+  pieces.add(coloredGeometry(points, colors), x, y, z);
+}
+
+// Low bows echo the round tree guards up the avenue. Seat each socket
+// on a single coping stone, leaving the grilles across both ends open.
+function stationEdging(pieces, shadows, x, y, z, skew, centres) {
+  const pitch = centres[1] - centres[0];
+  const point = (v, h) => new THREE.Vector3(skew * v, h, v);
+  const arch = new THREE.CubicBezierCurve3(
+    point(0, 0.088), point(pitch * 0.15, 0.39),
+    point(pitch * 0.85, 0.39), point(pitch, 0.088),
+  );
+  const bow = tinted(new THREE.TubeGeometry(arch, 10, 0.012, 6), FRONTAGE.windows[2]);
+  const socket = tinted(new THREE.CylinderGeometry(0.021, 0.029, 0.112, 8, 1, true), slate);
+  const cap = tinted(new THREE.CylinderGeometry(0.019, 0.024, 0.012, 8), lampBrass().color);
+  // Stretch the shade along the stone and fade it before the bevel.
+  const oval = (a, b) => Array.from({ length: 8 }, (_, i) => {
+    const v = b * Math.sin(i * TAU / 8);
+    return [a * Math.cos(i * TAU / 8) + skew * v, v];
+  });
+  const shade = [[oval(0.027, 0.03), 0.76], [oval(0.03, 0.051), 0.32], [oval(0.032, 0.09), 0]];
+  for (const [i, v] of centres.entries()) {
+    const px = x + skew * v, pz = z + v;
+    pieces.add(socket.clone(), px, y + 0.056, pz);
+    pieces.add(cap.clone(), px, y + 0.118, pz);
+    if (i < centres.length - 1) pieces.add(bow.clone(), px, y, pz);
+    shadows.patch(px, y, pz, 0, shade, 0.002);
+  }
+}
+
+// Shallow planting pockets along the station walk. The trees sit off
+// centre, leaving a wider strip for taller foliage on the kerb side.
+export function stationPlanters(sites, groundAt, shadows) {
+  const pieces = new Parts();
+  const iron = new THREE.Color(slate), joint = new THREE.Color(bronze).multiplyScalar(0.4);
+  const stone = new THREE.Color(cornice);
+  const bark = new THREE.Color(bronze).lerp(new THREE.Color(FRONTAGE.brick[0]), 0.26);
+  for (const [index, { id, at: [x, z], stationBed }] of sites.entries()) {
+    const { centre, halfWidth: w, halfLength: l, skew } = stationBed;
+    const base = groundAt(x, z), points = [], colors = [];
+    const quad = (a, b, c, d, tone) => {
+      for (const [u, y, v] of [a, b, c, a, c, d]) {
+        points.push(u + skew * v, y, v);
+        colors.push(tone.r, tone.g, tone.b);
+      }
+    };
+    // Close each chamfer down to its bed. The short iron bars share
+    // the stone's top level so there is no projecting lip at the ends.
+    const block = (u, v, width, depth, tone, bevel) => {
+      const loop = (cut, y) => {
+        const a = width / 2 - cut, b = depth / 2 - cut;
+        return [[u - a, y, v - b], [u - a, y, v + b], [u + a, y, v + b], [u + a, y, v - b]];
+      };
+      const foot = loop(0, 0.002), top = loop(bevel, 0.012);
+      quad(...top, tone);
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        quad(foot[i], foot[j], top[j], top[i], tone);
+      }
+    };
+    quad([-w, 0.002, -l], [-w, 0.002, l], [w, 0.002, l], [w, 0.002, -l], joint);
+    const rim = 0.078, span = w - rim, run = l - 0.22;
+    const count = 6, pitch = 2 * l / count;
+    const centres = Array.from({ length: count }, (_, i) => (i + 0.5) * pitch - l);
+    for (const side of [-1, 1]) {
+      const edge = side * (w - rim / 2);
+      for (const v of centres) block(edge, v, rim, pitch - 0.005, stone, 0.007);
+      stationEdging(pieces, shadows, centre + edge, base + 0.012, z, skew, centres);
+      // Paired drain grilles terminate each bed between the long kerbs.
+      for (const offset of [0.015, 0.205]) {
+        block(0, side * (l - offset), 2 * span, 0.03, iron, 0.004);
+      }
+      for (let i = -10; i <= 10; i++) {
+        block(i * (span - 0.018) / 10, side * (l - 0.11), i % 5 ? 0.019 : 0.036, 0.16, iron, 0.003);
+      }
+    }
+    pieces.add(coloredGeometry(points, colors), centre, base, z);
+
+    // Alternate warm and light spikes along the kerb. Leave both
+    // drain grilles exposed and nest the shorter fans between tufts.
+    const pockets = [];
+    for (const side of [-1, 1]) {
+      const bloom = flagColors[3 + (index + (side > 0 ? 1 : 0)) % 2];
+      for (const [u, d, tint] of [[-.157, .53, bloom], [.30, .29], [.295, .756], [-.3, .245], [-.12, .921]]) {
+        const v = side * d;
+        pockets.push([u, v]);
+        stationFlowers(pieces, centre + u + skew * v, base + .003, z + v, id + 7 * u + 11 * v, tint);
+      }
+    }
+
+    // Bake the narrow shadows under the low fans into the mulch
+    // itself so they fade out before reaching the stone and grilles.
+    const mulch = tinted(new THREE.PlaneGeometry(2 * span, 2 * run, 22, 60).rotateX(-Math.PI / 2), bark);
+    const { position, color } = mulch.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const u = position.getX(i), v = position.getZ(i);
+      const grain = Math.sin(i * 73 + id);
+      let light = (1.4 + 0.55 * grain) * (0.4 + 0.6 * THREE.MathUtils.smoothstep(
+        Math.min(span - Math.abs(u), run - Math.abs(v)), 0, 0.13));
+      for (const [a, b] of pockets) {
+        const d2 = (u - a) ** 2 + (v - b) ** 2;
+        light *= .25 + .75 * THREE.MathUtils.smoothstep(d2, .002, .023);
+      }
+      position.setXYZ(i, u + skew * v, 0.006 + 0.002 * grain, v);
+      color.setXYZ(i, color.getX(i) * light, color.getY(i) * light, color.getZ(i) * light);
+    }
+    mulch.computeVertexNormals();
+    pieces.add(mulch, centre, base, z);
+    shadows.disc(x, base, z, 0.21, 0.18, 0.66, 16, 0.01);
+    const plant = (u, v, size, bloom) => {
+      const px = centre + u + skew * v, pz = z + v;
+      const phase = id + 13 * u + 5 * v;
+      const scale = size * (1 + 0.055 * Math.cos(phase));
+      tuft(pieces, px, base + 0.003, pz, scale, phase, bloom);
+      shadows.disc(px, base, pz, scale * 0.29, scale * 0.79, 0.62, 10, 0.01);
+    };
+    plant(-0.214, 0, 0.219);
+    for (const side of [-1, 1]) {
+      const bloom = flagColors[3 + (index + (side > 0 ? 1 : 0)) % 2];
+      plant(-0.17, side * 0.39, 0.26);
+      plant(0.206, side * 0.47, 0.191, bloom);
+      plant(-0.24, side * 0.767, 0.188, bloom);
+      plant(0.052, side * 0.752, 0.25);
+      for (const u of [-0.253, 0, 0.253]) plant(u, side * 1.047, 0.159, u ? null : bloom);
+    }
+  }
+  return pieces.mesh(planterFinish(), 'Monticello station planters');
+}
+
 // Clip a soldier course into the brick verge. The eight groups of
 // tapered pavers follow the cap joints, with narrow stone keys between
 // them. Only the bevel rises above the surrounding walk.

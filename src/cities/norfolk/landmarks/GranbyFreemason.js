@@ -123,7 +123,7 @@ function hotelShops({ mass, glass: shops, formwork }, glass, f, onGranby, base) 
 
 // Open flights run behind the outside rails. Landings align with the
 // narrow second window and the top gallery, clear of the corner stone.
-function escapeFlights(mass, f, x, base, floor) {
+export function escapeFlights(mass, f, x, base, floor) {
   const { rect, band } = f;
   for (let k = 0; k < 6; k++) {
     const y = base + floor * k + 0.24;
@@ -322,17 +322,65 @@ export function james(granby, { ring, top }, glass, decks) {
   hotelRoof(mass, brick, decks, east, top);
 }
 
+// Lay out the Granby display line and the two recessed entrances
+// once, so that the stone walks terminate at the actual door sills.
+const pier = 1.08, cornerPier = 1.9, bays = 6;
+export function metroShops({ length, point }) {
+  const pitch = (length - cornerPier) / bays;
+  return Array.from({ length: bays }, (_, j) => {
+    const l = pier + j * pitch, r = (j + 1) * pitch, x = (l + r) / 2;
+    const door = j === 1 || j === bays - 1;
+    const line = [point(l, -0.36)];
+    if (door) line.push(point(x - 1.4, -0.36), point(x - 1.06, -1.32),
+      point(x + 1.06, -1.32), point(x + 1.4, -0.36));
+    line.push(point(r, -0.36));
+    return { l, r, door, line };
+  });
+}
+
+function shopBase({ mass, glass: shops }, glass, front, ring) {
+  const outline = ring.slice(0, 13);
+  for (const { l, r, line, door } of metroShops(front)) {
+    outline.push(front.point(l), ...line, front.point(r));
+    for (let i = 1; i < line.length; i++) {
+      const wall = face(mass, line[i - 1], line[i]), w = wall.length;
+      if (door && i === 3) {
+        lights(glass, wall, 0, w, 0.03, 2.75, 2, bronze);
+        lights(glass, wall, 0, w, 2.75, 3.77, 2, bronze, 1);
+        for (const x of [w / 2 - 0.12, w / 2 + 0.12]) wall.band(x, x + 0.04, 0.89, 1.58, 0.16, FRONTAGE.silver);
+      } else display(shops, wall, w / 2, w, false);
+    }
+    front.band(l, r, 3.79, 4.12, 0, bronze, -1.33);
+  }
+  mass.block([...outline, ...ring.slice(13)], { top: 4.12, tone: masonry[0], edges: false });
+}
+
+// Shallower cantilevers on the lane use the same pale metal rail.
+function railBay({ band, panel }, l, r, y, back, lip) {
+  band(l, r, y - 0.23, y, lip - 0.02, precast, back);
+  band(l, r, y, y + 0.09, lip, lintel, back);
+  for (const h of [0.18, 1.1]) band(l, r, y + h, y + h + 0.064, lip - 0.09, lintel, lip - 0.17);
+  const n = Math.ceil((r - l) / 0.16);
+  for (let i = 0; i < n; i++) {
+    const t = l + (i + 0.5) * (r - l) / n;
+    panel(t - 0.021, t + 0.021, y + 0.22, y + 1.11, lintel, lip - 0.13);
+  }
+  for (const t of [l, r - 0.07]) {
+    band(t, t + 0.07, y + 0.09, y + 1.16, lip - 0.09, lintel, lip - 0.17);
+    band(t, t + 0.07, y + 1.1, y + 1.16, lip - 0.17, lintel);
+  }
+}
+
 // The two elevations share a brick corner pier. Keep glass well back
 // in the balcony bays, with shallower punched openings in the pale bays.
 const inset = 1.86;
 function apartmentFront({ mass, brick, formwork, glass: shops }, glass, f, count, base, top, onGranby) {
   const { length: w, band, point } = f;
-  const pier = 1.08, end = 1.9;
-  const start = onGranby ? pier : end;
-  const pitch = (w - end) / count;
+  const start = onGranby ? pier : cornerPier;
+  const pitch = (w - cornerPier) / count;
   const floor = (top - base) / 3;
-  brickFace(brick, point(0), point(w), base, masonry[0]);
-  band(0, w, 0, 0.49, 0.12, masonry[2]);
+  brickFace(brick, point(0), point(w), base, masonry[0], onGranby ? 4.12 : 0);
+  if (!onGranby) band(0, w, 0, 0.49, 0.12, masonry[2]);
   band(0, w, 4.22, 4.39, 0.17, masonry[2]);
   // Extend the Granby bands through the corner to meet Freemason.
   const wrap = (low, high, d, tone, back) => band(0, onGranby ? w + d : w, low, high, d, tone, back);
@@ -352,7 +400,7 @@ function apartmentFront({ mass, brick, formwork, glass: shops }, glass, f, count
     brickFace(brick, point(l, 0.16), point(l, -1.67), top, masonry[2], base, { rise: base });
 
     const r = l + pitch - pier, x = (l + r) / 2;
-    display(shops, f, x, r - l, j === 1 || j === count - 1);
+    if (!onGranby) display(shops, f, x, r - l, j === 1 || j === count - 1);
     const hood = d => f.rect(l - 0.1, r + 0.1, d, 0);
     mass.loft(hood(1.08), hood(0.13), 3.17, 3.99, slate, { cap: true, soffit: true });
     band(l - 0.1, r + 0.1, 3, 3.18, 1.08, slate, 0.94);
@@ -386,18 +434,7 @@ function apartmentFront({ mass, brick, formwork, glass: shops }, glass, f, count
           { scale: 2, offset: l, rise: low });
         band(l, r, high - 0.11, high, 0.19, precast, depth);
       } else if (door) {
-        band(l, r, y - 0.23, y, 0.68, precast, depth);
-        band(l, r, y, y + 0.09, 0.7, lintel, depth);
-        for (const h of [0.18, 1.1]) band(l, r, y + h, y + h + 0.064, 0.61, lintel, 0.53);
-        const n = Math.ceil((r - l) / 0.16);
-        for (let i = 0; i < n; i++) {
-          const t = l + (i + 0.5) * (r - l) / n;
-          f.panel(t - 0.021, t + 0.021, y + 0.22, y + 1.11, lintel, 0.57);
-        }
-        for (const t of [l, r - 0.07]) {
-          band(t, t + 0.07, y + 0.09, y + 1.16, 0.61, lintel, 0.53);
-          band(t, t + 0.07, y + 1.1, y + 1.16, 0.53, lintel);
-        }
+        railBay(f, l, r, y, depth, 0.7);
       }
     }
   }
@@ -417,11 +454,14 @@ function apartmentRoof(mass, decks, front, side, pitch, span, top) {
   function cap(outline) {
     const tier = (d, low, high, tone) => mass.block(outline(d),
       { base: top + low, top: top + high, tone, soffit: true, edges: false });
-    tier(0.83, 0, 0.34, cornice);
-    tier(0.68, 0.34, 1.23, precast);
-    tier(1.57, 1.23, 1.42, lintel);
-    tier(1.61, 1.42, 1.52, FRONTAGE.silver);
-    roofSheets(decks, outline(1.53), top + 1.54, 0);
+    // A thin flying edge over a dark, recessed fascia. The lower
+    // coping continues between these higher balcony roofs.
+    tier(0.12, 0, 0.66, precast);
+    tier(0.57, 0.66, 0.83, cornice);
+    tier(0.32, 0.83, 1.58, precast);
+    tier(1.52, 1.58, 1.69, bronze);
+    tier(1.58, 1.69, 1.86, lintel);
+    roofSheets(decks, outline(1.55), top + 1.88, 0);
   }
   cap(corner);
   cap(d => front.rect(2 * pitch - 0.26, 4 * pitch + 1.34, d, -3.3));
@@ -430,21 +470,84 @@ function apartmentRoof(mass, decks, front, side, pitch, span, top) {
   cap(d => side.rect(side.length - span - 1.28, side.length, d, -3.3));
 }
 
+// Fold the pale wall behind the brick ribs at the lane and light
+// court. Cut the recesses into the roof outline, so that the parapet
+// follows the bays even when viewed from the taller block next door.
+function courtBays({ mass, brick, formwork }, glass, f, base, top, index) {
+  const { length: w, point, band } = f;
+  const count = Math.max(1, Math.round(w / 4.65));
+  const floor = (top - base) / 3;
+  const outline = [];
+  for (let j = 0; j < count; j++) {
+    const a = j * w / count, b = (j + 1) * w / count;
+    // Leave a solid corner where the two deep balcony stacks meet.
+    const l = a + (j ? 0.49 : index === 7 ? 1.52 : 0.76);
+    const r = b - (j < count - 1 ? 0.49 : index === 6 ? 1.52 : 0.76);
+    const balcony = index === 2 || index === 6 || (index === 7 && !j);
+    const depth = balcony ? 1.22 : 0.38;
+    const inner = face(mass, point(l, -depth), point(r, -depth));
+    outline.push(point(l), point(l, -depth), point(r, -depth), point(r));
+    const bond = { offset: a, rise: base };
+    for (const [start, end] of [[point(a), point(l)], [point(l), point(l, -depth)],
+      [point(r, -depth), point(r)], [point(r), point(b)]]) {
+      brickFace(brick, start, end, top, masonry[1], base, bond);
+    }
+    band(a, b, base - 0.29, base + 0.07, 0.12, lintel, -depth);
+    const width = r - l;
+    for (let k = 0; k < 3; k++) {
+      const y = base + k * floor, door = balcony && k > 0;
+      const sill = y + (door ? 0.08 : 0.74), head = y + floor - 0.42;
+      const gap = Math.min(0.39, width * 0.12);
+      const stone = (x, u, low, high) => {
+        inner.band(x, u, low, high, 0.22, precast);
+        brickFace(formwork, inner.point(x, 0.22), inner.point(u, 0.22), high,
+          FRONTAGE.exchangeStone, low, { scale: 2, offset: x, rise: low - base });
+      };
+      stone(0, width, y, sill);
+      stone(0, gap, sill, head);
+      stone(width - gap, width, sill, head);
+      stone(0, width, head, y + floor);
+      lights(glass, inner, gap, width - gap, sill, head, width > 3 ? 3 : 2, lintel, index + k + j);
+      inner.band(gap, width - gap, head - 0.74, head - 0.67, 0.1, lintel);
+      if (door) {
+        railBay(f, l, r, y, -depth, 0.38);
+      } else inner.band(gap - 0.04, width - gap + 0.04, sill - 0.12, sill, 0.29, lintel);
+    }
+    const lip = balcony ? 1.22 : 0.46;
+    band(a, b, top - 0.23, top, 0.1, cornice, -depth);
+    band(a, b, top, top + lip, 0.06, balcony ? precast : lintel, -depth - 0.18);
+    band(a, b, top + lip, top + lip + 0.09, balcony ? 0.82 : 0.15, bronze, -depth - 0.21);
+    band(a, b, top + lip + 0.09, top + lip + 0.22, balcony ? 0.86 : 0.19, lintel, -depth - 0.25);
+  }
+  return outline;
+}
+
 export function metro(granby, { ring, top }, glass, decks) {
   const { mass, brick } = granby;
   const base = 7.97;
-  mass.block(ring, { top: base, tone: masonry[0], roof: roofs[0] });
   const front = face(mass, ring[12], ring[13]), side = face(mass, ring[13], ring[14]);
+  shopBase(granby, glass, front, ring);
+  mass.block(ring, { base: 4.12, top: base, tone: masonry[0], roof: roofs[0], soffit: true });
   // Follow the courtyard and every jog on the rear service lane.
   const upper = [...ring.slice(0, 12), front.point(0, -inset),
     front.point(front.length - inset, -inset), side.point(side.length, -inset)];
-  mass.block(upper, { base, top, tone: precast, roof: roofs[1] });
+  const roof = [];
   around(mass, upper, (f, i) => {
+    roof.push(upper[i]);
     if (i === 12 || i === 13) return;
     const { length: w, band } = f;
     brickFace(brick, ring[i], ring[(i + 1) % ring.length], base, masonry[0]);
-    band(0, w, top - 0.13, top + 0.34, 0.15, lintel, -0.28);
-    if (w < 3.8 || i === 11) return;
+    if (w < 3.45 || i === 11) {
+      band(0, w, top - 0.13, top + 0.34, 0.15, lintel, -0.28);
+      return;
+    }
+    if (i === 14) {
+      const end = face(mass, ring[14], ring[0]);
+      lights(glass, end, 0.94, end.length - 0.94, 0.54, 3.74, 3, bronze);
+      lights(glass, end, 0.94, end.length - 0.94, 4.96, base - 0.93, 3, lintel);
+      end.band(0, end.length, 4.22, 4.39, 0.17, masonry[2]);
+      end.band(0, end.length, base - 0.43, base - 0.27, 0.25, masonry[2]);
+    }
     if (i === 2 || i === 4 || i === 6) {
       // Deep brick plinth facing the lane, broken by the garage
       // gates and the glazed stair entrance at the turn.
@@ -460,18 +563,15 @@ export function metro(granby, { ring, top }, glass, decks) {
       windowBay(f, w / 2, b - a, 4.97, 2.13, i, 0, 4);
       band(0, w, base - 0.2, base, 0.27, precast);
     }
-    const n = Math.floor(w / 3.8);
-    for (let j = 0; j < n; j++) {
-      const x = (j + 0.5) * w / n;
-      for (let k = 0; k < 3; k++) windowBay(f, x, 2.13, base + 0.77 + k * 3.52, 2.19, j + k);
-    }
+    roof.push(...courtBays(granby, glass, f, base, top, i));
   });
-  roofSheets(decks, upper, top + 0.02, 12, 1.08);
+  mass.block(roof, { base, top, tone: precast, roof: roofs[1], edges: false });
+  roofSheets(decks, roof, top + 0.02, roof.indexOf(upper[12]), 1.08);
   // The two banks face one another across the courtyard.
   for (const [l, r, height] of [[4.45, 13.41, 1.52], [27.04, 36.18, 1.89]]) {
     plantScreen(mass, decks, side.rect(l, r, -10.6, -16.39), top, height);
   }
-  const pitch = apartmentFront(granby, glass, front, 6, base, top, true);
+  const pitch = apartmentFront(granby, glass, front, bays, base, top, true);
   const span = apartmentFront(granby, glass, side, 7, base, top, false);
   apartmentRoof(mass, decks, front, side, pitch, span, top);
 }

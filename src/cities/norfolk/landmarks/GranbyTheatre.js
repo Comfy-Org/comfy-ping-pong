@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { FRONTAGE } from '../materials.js';
 import { roundel } from './NorthTrim.js';
-import { face } from './StreetFront.js';
 
 const { bronze, cornice, lintel, paint, recess, shop, silver, slate, tires, windows } = FRONTAGE;
 
@@ -160,74 +159,4 @@ export function theatreArch({ mass, stone }, f, put, c, half, inset) {
   }
   band(c - 0.118, c + 0.118, 7.21, 7.27, 0.31, lintel);
   band(c - 0.205, c + 0.205, 7.83, 7.92, 0.427, lintel);
-}
-
-// Each pair of stays ties one folded wing to the frieze above the
-// arch. Match the anchor and clevis to the slope of the same rod.
-function stays(mass, { band, rect }, c) {
-  for (const s of [-1, 1]) {
-    for (const [span, depth] of [[1.12, 2.51], [2.49, 1.47]]) {
-      const x = c + s * span;
-      const pin = (d, r) => rect(x - r, x + r, d + r, d - r);
-      band(x - 0.073, x + 0.073, 8.42, 8.66, 0.314, slate, 0.18);
-      band(x - 0.096, x + 0.096, 6.19, 6.31, depth + 0.097, slate, depth - 0.097);
-      mass.loft(pin(depth, 0.024), pin(0.28, 0.024), 6.26, 8.54, silver);
-      mass.loft(pin(depth, 0.047), pin(depth + (0.28 - depth) * 0.1, 0.042), 6.26, 6.488, paint[1], { cap: true });
-    }
-  }
-}
-
-// The two blank panels turn into a rounded metal nose. Use the same
-// outline for the rolled edges, the soffit and the projecting seams.
-export function marquee({ mass, lamps }, f, put, l, r, inset) {
-  const { point, band } = f, c = (l + r) / 2;
-  const rim = d => {
-    const outline = [point(l - d, 1.36 + d)];
-    for (let i = -6; i <= 6; i++) {
-      const a = i * Math.PI / 16;
-      outline.push(point(c + (0.71 + d) * Math.sin(a), 2.76 + (0.71 + d) * Math.cos(a)));
-    }
-    return [...outline, point(r + d, 1.36 + d), point(r + d, inset), point(l - d, inset)];
-  };
-  for (const [base, top, d, tone] of [
-    [4.11, 4.17, 0.14, paint[1]], [4.17, 4.38, 0.13, silver], [4.38, 4.43, 0.15, paint[1]],
-    [4.43, 5.97, 0, lintel], [5.97, 6.01, 0.14, slate], [6.01, 6.18, 0.13, silver],
-    [6.18, 6.21, 0.17, paint[0]],
-  ]) mass.block(rim(d), { base, top, tone, soffit: true, edges: false });
-  const edge = rim(0);
-  for (const i of [0, 13, 14, 16]) {
-    const wing = face(mass, edge[i], edge[(i + 1) % edge.length]);
-    const w = wing.length;
-    for (const x of [0, w - 0.122]) wing.band(x, x + 0.122, 4.43, 5.97, 0.084, silver);
-    for (const y of [4.45, 4.94, 5.43, 5.92]) {
-      wing.band(0.104, w - 0.104, y, y + 0.042, 0.056, slate);
-      wing.band(0.104, w - 0.104, y + 0.027, y + 0.052, 0.064, silver, 0.048);
-    }
-  }
-  const nose = rim(0.093).slice(1, 14);
-  mass.block(nose, { base: 4.36, top: 6.06, tone: silver, edges: false });
-  for (let i = 0; i < nose.length - 1; i++) {
-    const strip = face(mass, nose[i], nose[i + 1]);
-    strip.panel(0, strip.length, 4.39, 6.03, [paint[1], silver, paint[0], silver][i % 4], 0.008);
-  }
-  stays(mass, f, c);
-
-  // Flush downlights in jointed metal trays under the projecting
-  // wings and in the deeper vestibule. Follow the taper of the nose.
-  const lamp = new THREE.CylinderGeometry(0.065, 0.065, 0.016, 10);
-  for (let j = -5; j <= 5; j++) {
-    const x = c + j * 0.49, end = 3.25 - Math.abs(j) * 0.35;
-    const tip = t => point(c + t, end + (Math.abs(j * 0.49) - Math.abs(t)) * 0.75);
-    mass.block([tip(j * 0.49 - 0.235), tip(j * 0.49 + 0.235), point(x + 0.235, inset), point(x - 0.235, inset)],
-      { base: 4.086, top: 4.11, tone: paint[5], edges: false, soffit: true });
-    for (const d of [0.12, end - 0.21]) {
-      band(x - 0.108, x + 0.108, 4.057, 4.086, d + 0.108, bronze, d - 0.108);
-      put(lamps, lamp.clone(), x, 4.052, d);
-    }
-  }
-  for (let j = -3; j <= 3; j++) {
-    const x = c + j * 0.658;
-    band(x - 0.32, x + 0.32, 3.374, 3.42, -0.41, cornice, -3.05);
-    put(lamps, lamp.clone(), x, 3.37, -1.7);
-  }
 }

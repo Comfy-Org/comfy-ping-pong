@@ -43,42 +43,9 @@ function fan(limb, cluster, underBranch, shoot) {
   }
 }
 
-// The round wells have room for a single trunk. Open it above the shrubs
-// and keep daylight between the lower boughs across the two walkways.
-function wellTree(limb, cluster, underBranch, shoot) {
-  limb(10, [[0, 0.55, 0, 0.21], [-0.06, 1.2, 0.04, 0.16],
-    [-0.04, 1.64, 0.02, 0.133], [0, 1.97, 0, 0.14], [0, 2.33, 0, 0.113],
-    [0.12, 2.78, -0.07, 0.089], [0.08, 3.26, -0.16, 0.064], [-0.21, 4.06, -0.23, 0.023]]);
-  cluster(-0.21, 4.06, -0.23, 1.14, 0.84, 0);
-
-  // Stagger the forks up the leader. A lighter spray hangs below each
-  // outer cluster, with the exposed tips turned out over the paving.
-  for (let i = 0; i < 5; i++) {
-    const turn = i * 2.4, side = i % 2 ? -1 : 1;
-    const h = 3.2 + i * 0.12, r = 1.77 - i * 0.09;
-    const elbow = [0.84, h - 0.54, 0.17 * side];
-    const tip = [r, h, -0.12 * side];
-    const spray = [r + 0.14, h - 0.38, 0.57 * side];
-    limb(7, [[0, 1.95 + 0.1 * i, 0, 0.092], [0.39, h - 0.86, 0.04 * side, 0.072],
-      [...elbow, 0.056], [r * 0.8, h - 0.26, 0.08 * side, 0.037], [...tip, 0.016]], turn);
-    limb(5, [[...elbow, 0.041], [1.24, h - 0.32, 0.42 * side, 0.026], [...spray, 0.012]], turn);
-    cluster(...tip, 0.87, 0.63, turn);
-    cluster(r * 0.59, h + 0.42, 0.12 * side, 1.02, 0.78, turn);
-    cluster(...spray, 0.48, 0.31, turn, true);
-    shoot(limb, turn, spray, [r + 0.58, h - 0.51, 0.93 * side]);
-    shoot(limb, turn, spray, [r + 0.68, h - 0.61, 0.36 * side]);
-    underBranch(turn, tip[0], tip[2], spray[0], spray[2]);
-  }
-}
-
 export function plazaGrove(sites, groundAt, shadows) {
-  const stems = [], wells = [];
-  for (const site of sites) {
-    if (site.grove === 'well') {
-      wells.push(site);
-      continue;
-    }
-    const { at: [x, z], id, size, clearance, lamp } = site;
+  const stems = [];
+  for (const { at: [x, z], id, size, clearance, lamp } of sites) {
     // At the pool ends open the fan away from the globe standards.
     const axis = lamp ? Math.atan2(lamp[1] - z, x - lamp[0]) : id;
     const cx = lamp ? x + 0.32 * Math.cos(axis) : x;
@@ -89,7 +56,5 @@ export function plazaGrove(sites, groundAt, shadows) {
         at: [cx + 0.88 * Math.cos(branchTurn), cz - 0.88 * Math.sin(branchTurn)] });
     }
   }
-  const meshes = stems.length ? treeRow(stems, groundAt, shadows, 'Scope Plaza grove', fan) : [];
-  if (wells.length) meshes.push(...treeRow(wells, groundAt, shadows, 'Scope Plaza wells', wellTree));
-  return meshes;
+  return treeRow(stems, groundAt, shadows, 'Scope Plaza grove', fan);
 }

@@ -44,10 +44,22 @@ export const RTMP_OPTIONS = {
 };
 const FILE_OPTIONS = { f: 'mp4', movflags: '+faststart', onfail: 'ignore', use_fifo: 0 };
 
+/** Local HLS copy of the same encode, for the Apple TV app. A failure here must not drop the live outputs. */
+const HLS_PATH = '/Users/mattmiller/var/live-hls/norfolk/stream.m3u8';
+const HLS_OPTIONS = {
+  f: 'hls',
+  hls_time: 2,
+  hls_list_size: 6,
+  hls_flags: 'delete_segments+append_list+independent_segments+temp_file',
+  onfail: 'ignore',
+  use_fifo: 0,
+};
+
 /** Every output as the one string the tee muxer takes. `record`: an mp4 to write as well. */
 export function teeString(targets, record = null) {
   const slaves = targets.map((t) => teeSlave(t.url, RTMP_OPTIONS));
   if (record) slaves.push(teeSlave(record, FILE_OPTIONS));
+  slaves.push(teeSlave(HLS_PATH, HLS_OPTIONS));
   return slaves.join('|');
 }
 

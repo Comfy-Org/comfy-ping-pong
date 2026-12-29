@@ -41,21 +41,115 @@ function hotelGlass(glass, f, l, r, base, top, cols, floors, depth) {
   }
 }
 
+// On Brambleton the two lights of each room sit behind the face brick.
+// Return the masonry into the reveals and line up the six floors with
+// the dark glazed strips between stacks.
+function roomStack(glass, bricks, f, l, r, base, sill, tone) {
+  const { point, band, panel } = f;
+  const lay = (a, b, y, h) => {
+    band(a, b, y, h, 0.69, tone, 0.18);
+    brickFace(bricks, point(a, 0.69), point(b, 0.69), h, tone, y, { offset: -b, rise: y - base });
+  };
+  const mid = (l + r) / 2, rise = (sill - base) / 6;
+  band(l, r, base, sill, 0.24, bronze, -0.2);
+  for (const [a, b] of [[l, l + 0.84], [mid - 0.26, mid + 0.26], [r - 0.84, r]]) lay(a, b, base, sill);
+  for (const [a, b] of [[l + 0.84, mid - 0.26], [mid + 0.26, r - 0.84]]) {
+    const x = (a + b) / 2;
+    for (let j = 0; j < 6; j++) {
+      const floor = base + j * rise, y = floor + 0.72, head = y + 1.93;
+      lay(a, b, floor, y);
+      lay(a, b, head, floor + rise);
+      for (const u of [a, x]) {
+        glass.panel(point(u + 0.055), point(u + (b - a) / 2 - 0.055),
+          y + 0.065, head - 0.065, recess, 0.31, j % 3 ? sky : FRONTAGE.hotelGlass[1]);
+      }
+      panel(a, b, y + 0.51, y + 0.59, bronze, 0.37);
+      band(a - 0.05, b + 0.05, y - 0.095, y, 0.78, cornice, 0.23);
+    }
+  }
+}
+
+// The stepped end on Duke has a projecting stair core between two
+// glazed returns. Keep the wall tight to the survey at the narrow walk.
+function dukeEnd(mass, glass, bricks, formwork, ring, lobby, sill, top) {
+  for (let i = 14; i < 23; i++) {
+    const f = face(mass, ring[i], ring[i + 1]);
+    const { length: w, point, band } = f;
+    const stair = i >= 19 && i <= 21;
+    const solid = stair || w < 3;
+    const shoulder = stair ? top + 1.52 : top;
+    band(0, w, 0, lobby, 0.04, bronze, -0.08);
+    band(-0.046, 0.045, 0, 4.12, 0.064, bronze, -0.09);
+    if (i === 21) {
+      lights(glass, f, 0.28, w - 0.28, 0.03, 3.48, 2, bronze);
+      band(0.28, w - 0.28, 2.46, 2.58, 0.12, silver);
+    } else if (i === 20) {
+      lights(glass, f, 0.59, w - 0.59, 0.19, 3.78, 6, bronze);
+      band(0.59, w - 0.59, 2.65, 2.8, 0.11, silver);
+    } else if (!solid) lights(glass, f, 0.28, w - 0.28, 0.47, 3.91, Math.ceil(w / 1.4), bronze);
+    band(0, w, 4.12, lobby, 0.48, precast, -0.14);
+    if (solid) {
+      const high = i === 20 ? sill : shoulder;
+      band(0, w, lobby, high, 0.24, stone, -0.13);
+      brickFace(formwork, point(0, 0.24), point(w, 0.24), high, lintel, lobby, { scale: 2.4 });
+      if (high < shoulder) hotelGlass(glass, f, 0, w, high, shoulder, 6, 2, 0.32);
+    } else {
+      const strip = i === 15 ? 2.67 : w;
+      hotelGlass(glass, f, 0, strip, lobby, sill, Math.ceil(strip / 1.41), 6, 0.14);
+      if (strip < w) roomStack(glass, bricks, f, strip, w, lobby, sill, masonry[0]);
+      hotelGlass(glass, f, 0, w, sill, top, Math.ceil(w / 1.33), 2, 0.56);
+    }
+    const overhang = stair ? 1.14 : 0.85;
+    band(-overhang, w + overhang, shoulder - 0.52, shoulder, overhang, lintel, -0.47);
+    if (!stair) band(-overhang, w + overhang, shoulder, shoulder + 0.14, overhang, slate, -0.47);
+  }
+  const core = face(mass, ring[20], ring[21]);
+  core.band(0, core.length, top, top + 1.43, 0, roofs[1], -3.32);
+  core.band(-1.14, core.length + 1.14, top + 1.43, top + 1.66, 1.14, slate, -3.54);
+}
+
+// A tall screened enclosure rises above the low roof housings at the
+// west end. Stagger the two banks and turn the louvres around the sides.
+function plantRoom(mass, decks, formwork, front, top) {
+  const high = top + 4.96;
+  const shell = front.rect(-15.6, 5.8, -6.9, -17.1);
+  mass.block(shell, { base: top, top: high, tone: slate, roof: roofs[1] });
+  roofSheets(decks, shell, high + 0.035, 0);
+  around(mass, shell, ({ point, band, length: w }, i) => {
+    const a = i % 2 ? 1.48 : 5.46;
+    const b = w - (i % 2 ? 2.18 : 3.23);
+    for (const [l, r] of [[0, a], [b, w]]) {
+      band(l, r, top, high, 0.41, lintel);
+      brickFace(formwork, point(l, 0.41), point(r, 0.41), high, lintel, top, { scale: 1.84 });
+    }
+    band(a, b, top, top + 2.39, 0.22, precast);
+    for (let j = 0; j < 8; j++) {
+      const y = top + 2.39 + j * 0.31;
+      band(a, b, y, y + 0.14, 0.24, bronze);
+    }
+    band(-0.49, w + 0.49, high, high + 0.15, 0.49, silver, -0.45);
+  });
+  front.band(-13.4, 2.6, high, high + 1.14, -8.28, slate, -15.5);
+}
+
 // The paired windows sit between projecting brick piers. Recess the
 // vertical glass slots at the two penthouse floors as well as below.
-export function residenceInn(mass, bricks, { ring, top }, { glass, formwork }) {
+export function residenceInn(mass, bricks, { ring, top }, { glass, formwork, decks }) {
   const front = face(mass, ring[0], ring[1]);
   const lobby = 5.24, sill = top - 7.1;
-  const wing = (f, from, to, entry) => {
+  const wing = (f, from, to, count, entry) => {
     const { point, band, panel } = f;
-    const pitch = (to - from) / 4;
-    band(from, to, 0, lobby, 0.012, slate);
-    for (let j = 0; j < 4; j++) {
+    const pitch = (to - from) / count;
+    band(from, to, 0, lobby, 0.012, slate, -0.2);
+    for (let j = 0; j < count; j++) {
       const l = from + j * pitch, r = l + pitch, bay = l + pitch * 0.31;
-      const brick = masonry[j % 2];
-      // The York walk draws tight to the last bay before the bow.
-      // Keep the glazing flush all the way to the recessed lobby.
-      if (f !== front && j === 3) {
+      const brick = f === front ? masonry[0] : masonry[j % 2];
+      if (f === front && j !== entry) {
+        lights(glass, f, l + 0.18, r - 0.18, 0.31, 3.86, 6, bronze, j);
+        band(l + 0.18, r - 0.18, 2.35, 2.48, 0.11, silver);
+        band(l, l + 0.36, 0, lobby, 0.16, stone);
+      } else if (f !== front && j === 3) {
+        // Keep the glazing flush where the York walk draws tight to the bow.
         for (let i = 0; i < 9; i++) {
           const a = l + i * pitch / 9;
           glass.panel(point(a + 0.07), point(a + pitch / 9 - 0.07), 0.45, 3.74, recess, 0.031, sky);
@@ -64,21 +158,40 @@ export function residenceInn(mass, bricks, { ring, top }, { glass, formwork }) {
         shopWindows(f, l + pitch / 2, pitch - 0.64, j === entry);
         band(l, l + 0.62, 0, lobby, 0.15, stone);
       }
-      hotelGlass(glass, f, l, bay, lobby, sill, 3, 6, 0.13);
-      band(bay, r, lobby, sill, 0.63, brick, -0.12);
-      brickFace(bricks, point(bay, 0.63), point(r, 0.63), sill, brick, lobby);
-      for (let k = 0; k < 6; k++) {
-        const y = lobby + (sill - lobby) * k / 6 + 0.73;
-        for (const t of [0.27, 0.73]) {
-          const x = bay + (r - bay) * t, half = (r - bay) * 0.192;
-          panel(x - half, x + half, y, y + 1.97, bronze, 0.67);
-          for (const side of [-1, 1]) {
-            const a = x + side * half * 0.5;
-            glass.panel(point(a - half * 0.44), point(a + half * 0.44), y + 0.085, y + 1.88,
-              recess, 0.697, (j + k + side) % 3 ? sky : FRONTAGE.hotelGlass[1]);
+      if (f === front) {
+        // Pale lintels across the narrow paired lights end at the
+        // continuous dark glass of the two upper floors.
+        const rise = (sill - lobby) / 6;
+        band(l, bay, lobby, sill, 0.12, bronze, -0.22);
+        for (let k = 0; k < 6; k++) {
+          const y = lobby + k * rise;
+          band(l, bay, y, y + 0.51, 0.33, precast, 0.09);
+          for (let i = 0; i < 2; i++) {
+            const half = (bay - l) / 2, a = l + i * half;
+            glass.panel(point(a + 0.064), point(a + half - 0.064), y + 0.59, y + rise - 0.08,
+              recess, 0.18, officeGlass[(k + i) % 4]);
           }
-          panel(x - half, x + half, y + 0.52, y + 0.6, bronze, 0.74);
-          band(x - half - 0.08, x + half + 0.08, y - 0.11, y, 0.92, precast, 0.61);
+          band(l, bay, y + 1.43, y + 1.52, 0.26, silver, 0.11);
+        }
+        band((l + bay) / 2 - 0.08, (l + bay) / 2 + 0.08, lobby, sill, 0.36, lintel, 0.1);
+        roomStack(glass, bricks, f, bay, r, lobby, sill, brick);
+      } else {
+        hotelGlass(glass, f, l, bay, lobby, sill, 3, 6, 0.13);
+        band(bay, r, lobby, sill, 0.63, brick, -0.12);
+        brickFace(bricks, point(bay, 0.63), point(r, 0.63), sill, brick, lobby);
+        for (let k = 0; k < 6; k++) {
+          const y = lobby + (sill - lobby) * k / 6 + 0.73;
+          for (const t of [0.27, 0.73]) {
+            const x = bay + (r - bay) * t, half = (r - bay) * 0.192;
+            panel(x - half, x + half, y, y + 1.97, bronze, 0.67);
+            for (const side of [-1, 1]) {
+              const a = x + side * half * 0.5;
+              glass.panel(point(a - half * 0.44), point(a + half * 0.44), y + 0.085, y + 1.88,
+                recess, 0.697, (j + k + side) % 3 ? sky : FRONTAGE.hotelGlass[1]);
+            }
+            panel(x - half, x + half, y + 0.52, y + 0.6, bronze, 0.74);
+            band(x - half - 0.08, x + half + 0.08, y - 0.11, y, 0.92, precast, 0.61);
+          }
         }
       }
       for (const a of [bay, r - 0.32]) {
@@ -96,9 +209,16 @@ export function residenceInn(mass, bricks, { ring, top }, { glass, formwork }) {
     band(from, to, top + 0.26, top + 0.41, 2.02, slate, -0.54);
   };
   const w = front.length;
-  wing(front, 4.6, w - 8.5, 3);
+  // The last surveyed edge continues the long front to Duke,
+  // falling back just thirteen centimetres at the corner.
+  const west = -face(mass, ring[23], ring[0]).length;
+  const rooms = 5, east = w - 8.5;
+  wing(front, west, east, rooms, rooms - 1);
+  dukeEnd(mass, glass, bricks, formwork, ring, lobby, sill, top);
+  roofSheets(decks, hotelFootprint(ring), top + 0.035, 0);
+  plantRoom(mass, decks, formwork, front, top);
   const york = face(mass, ring[8], ring[9]);
-  wing(york, 0, york.length, 2);
+  wing(york, 0, york.length, 4, 2);
 
   // The tall, warm stone frame bridges a recessed glazed slot. The
   // thin east return runs down to the lower canopy over the doors.
@@ -129,7 +249,7 @@ export function residenceInn(mass, bricks, { ring, top }, { glass, formwork }) {
     front.panel(a, a + 1.16, 0.78, 2.85, recess, 0.21, FRONTAGE.shop);
   }
   // Set the two door leaves in a deeper portal under the bowed fascia.
-  const centre = w - 8.5 - (w - 13.1) / 8;
+  const centre = east - (east - west) / (2 * rooms);
   for (const side of [-1, 1]) {
     const x = centre + side * 2.45;
     front.band(x - 0.16, x + 0.16, 0, 3.4, 0.22, silver);

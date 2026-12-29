@@ -1,5 +1,5 @@
 import { brickFace } from './StreetFront.js';
-import { FRONTAGE, flagColors } from '../materials.js';
+import { FRONTAGE } from '../materials.js';
 
 const { bronze, cornice, lintel, recess, shop, silver, slate, tires, windows } = FRONTAGE;
 
@@ -157,22 +157,6 @@ export function arcadeBay(mass, f, a, b, entry) {
     soffit(f, a, b, 0.65, -1.74, 3.32, 5);
     arcadeEntry(mass, f, a, pitch, 4, -1.85, 3.26, 0.055);
   }
-}
-
-// On the Charlotte face a short amber light sits under each fluted
-// bronze spandrel. Keep the reveals behind the stone and carry the
-// two vertical glazing bars through the coloured glass below.
-export function pairedSpandrel({ panel, band }, a, b, transom, sill, head) {
-  panel(a, b, transom, sill, FRONTAGE.theatreBlock, 0.12, flagColors[4]);
-  panel(a, b, transom - 0.045, transom + 0.045, slate, 0.24);
-  panel(a, b, sill, head, tires, 0.17);
-  const step = (head - sill) / 5;
-  for (let i = 0; i < 5; i++) {
-    const y = sill + i * step;
-    panel(a, b, y + 0.027, y + step, bronze, 0.22, FRONTAGE.hotelGlass[0]);
-  }
-  band(a, b, sill - 0.045, sill + 0.024, 0.31, bronze, 0.09);
-  band(a, b, head - 0.045, head + 0.024, 0.32, FRONTAGE.hotelGlass[0], 0.09);
 }
 
 // The folded silver screen sits between the stone returns. Four
@@ -412,105 +396,30 @@ export function loadingDoor(mass, f, l, r) {
   }
 }
 
-// Bed the plinth stones on a dark shoe. Line each joint up with
-// the mullion above it on both sides of the stair and studio.
-function plinth({ band }, l, r, count, top) {
-  band(l, r, 0.012, 0.114, 0.096, slate, 0.072);
-  band(l, r, 0.114, top, 0.097, recess, 0.072);
-  const pitch = (r - l) / count;
-  for (let i = 0; i < count; i++) {
-    band(l + i * pitch + 0.012, l + (i + 1) * pitch - 0.012, 0.114, top - 0.007, 0.118, FRONTAGE.paint[5], 0.086);
-  }
-}
-
-function plinthCorner({ band, length }, top) {
-  band(length, length + 0.096, 0.012, 0.114, 0.096, slate);
-  band(length, length + 0.118, 0.114, top - 0.007, 0.118, FRONTAGE.paint[5]);
-}
-
-// The studio turns from Bank onto Charlotte. Mitre the dark footing,
-// ashlar beds and folded sill at the corner post, all on one datum.
-function studioBase(mass, formwork, f, l, count, depth, head) {
-  const { band, point, rect, length: r } = f;
-  const corner = l === 0 ? 0 : r;
-  const end = (x, d) => x === corner ? x + (corner === 0 ? -d : d) : x;
-  const wrap = (a, b, front, back) => [
-    point(end(a, front), front), point(end(b, front), front),
-    point(end(b, back), back), point(end(a, back), back),
-  ];
-  const course = (base, top, foot, face, tone) => {
-    mass.loft(wrap(l, r, foot, 0), wrap(l, r, face, 0), base, top, tone, { cap: true, soffit: true });
-  };
-  course(0, 0.076, 0.159, 0.159, slate);
-  course(0.076, 0.116, 0.159, 0.115, bronze);
-  course(0.116, 0.771, 0.099, 0.099, recess);
-  course(0.771, 0.833, 0.155, 0.155, slate);
-  course(0.833, 0.855, 0.2, 0.2, silver);
-  course(0.855, 0.876, 0.2, 0.072, silver);
+// Under the studio's stone overhang, turn the sill and shadow line
+// continuously around the corner. Fit the vents between the jambs.
+function studioBase({ band, panel }, l, r, count, sill, depth, head) {
+  band(l, r, sill - 0.087, sill, 0.173, slate);
+  band(l, r, sill, sill + 0.036, 0.2, silver);
   band(l, r, 3.22, 3.33, 0.186, bronze);
-  const slab = (a, b, y, top) => {
-    const ring = wrap(a, b, 0.136, 0.099);
-    mass.block(ring, { base: y, top, tone: FRONTAGE.precast, edges: false, soffit: true });
-    brickFace(formwork, point(end(a, 0.136), 0.121), point(end(b, 0.136), 0.121),
-      top, FRONTAGE.exchangeStone, y, { scale: 1.8, offset: a, rise: y });
-  };
   const pitch = (r - l) / count;
   for (let i = 0; i < count; i++) {
     const x = l + pitch * i;
-    const a = i ? x + 0.009 : l, b = i === count - 1 ? r : x + pitch - 0.009;
-    slab(a, b, 0.116, 0.438);
-    band(x + 0.046, x + pitch - 0.046, 2.552, 2.608, 0.125, silver, 0.09);
+    panel(x + 0.052, x + pitch - 0.052, 1.29, 1.336, silver, 0.074);
     if (i % 3 === 1) {
-      // Set the blades back between stone jambs and pitch them out
-      // over the lower bed. The central support sits behind the lips.
-      const left = x + 0.128, right = x + pitch - 0.128, mid = (left + right) / 2;
-      slab(a, left, 0.455, 0.762);
-      slab(right, b, 0.455, 0.762);
-      for (const y of [0.455, 0.732]) band(left, right, y, y + 0.03, 0.132, slate, 0.099);
-      band(mid - 0.014, mid + 0.014, 0.485, 0.732, 0.117, slate, 0.099);
-      for (let j = 0; j < 4; j++) {
-        const y = 0.494 + j * 0.062;
-        mass.loft(rect(left, right, 0.136, 0.124), rect(left, right, 0.112, 0.1),
-          y, y + 0.038, silver, { cap: true, soffit: true });
+      panel(x + 0.14, x + pitch - 0.14, 0.49, sill - 0.134, recess, 0.039);
+      for (const y of [0.52, 0.577, 0.634]) {
+        band(x + 0.14, x + pitch - 0.14, y, y + 0.022, 0.08, cornice, 0.03);
       }
-    } else slab(a, b, 0.455, 0.762);
-    band(x + 0.013, x + pitch - 0.013, head - 0.034, head, depth - 0.046, cornice, 0.19);
-    if (i % 2 === 0) {
-      band(x + 0.1, x + pitch - 0.1, head - 0.071, head - 0.034, depth - 0.17, slate, depth - 0.31);
-      band(x + 0.14, x + pitch - 0.14, head - 0.082, head - 0.071, depth - 0.2, lintel, depth - 0.28);
     }
+    if (i % 2 === 0) band(x + 0.12, x + pitch - 0.12, head - 0.036, head, depth - 0.16, lintel, depth - 0.23);
   }
 }
 
-// Three slender fittings above the studio and three below, each
-// held clear of the stone on two short stand-offs. Turn the lenses
-// towards the opening so they read from opposite sides of the street.
-function studioLights({ band }, left, right) {
-  const pitch = (right - left) / 3;
-  for (let i = 0; i < 3; i++) {
-    const l = left + (i + 0.1) * pitch, r = left + (i + 0.9) * pitch;
-    for (const [y, sign] of [[3.98, 1], [13.49, -1]]) {
-      for (const x of [l + 0.19, r - 0.19]) {
-        band(x - 0.086, x + 0.086, y - 0.138, y + 0.138, 1.59, bronze, 1.5);
-        band(x - 0.041, x + 0.041, y - 0.044, y + 0.044, 1.84, slate, 1.58);
-      }
-      band(l, r, y - 0.072, y + 0.072, 1.94, slate, 1.79);
-      band(l + 0.045, r - 0.045, y - 0.043, y + 0.043, 1.958, silver, 1.937);
-      const lens = y + sign * 0.082;
-      band(l + 0.09, r - 0.09, lens - 0.012, lens + 0.012, 1.92, lintel, 1.81);
-    }
-  }
-}
-
-export function festivalCorner(mass, formwork, north, bank, doors, stair, turn, rails) {
-  const w = bank.length, end = w - 1.07;
-  studioBase(mass, formwork, bank, 23.18, 12, 1.52, 3.33);
-  studioBase(mass, formwork, north, 0, 11, 1.12, 3.43);
-  // Carry the underside of the stone frame across the change in depth.
-  bank.band(w, w + 0.14, 0.876, 3.33, 0.14, slate);
-  bank.band(w, w + 1.12, 3.296, 3.43, 1.474, cornice);
-  bank.band(w - 0.01, w + 1.14, 3.303, 3.425, 1.534, cornice, 1.47);
-  studioLights(bank, 24.25, end);
+export function festivalCorner(mass, north, bank, doors, stair, turn, studio) {
+  const end = bank.length - 1.07;
+  studioBase(bank, 23.18, bank.length, 12, 0.84, 1.52, 3.33);
+  studioBase(north, 0, north.length, 11, 0.8, 0.87, 3.43);
   soffit(bank, 13.38, 20.86, 0.77, -1.21, 3.19, 7);
   doorPair(doors, doors.length / 2, doors.length / 6, 0.055, 2.53, 0.035);
 
@@ -518,67 +427,19 @@ export function festivalCorner(mass, formwork, north, bank, doors, stair, turn, 
   // folded edge and separate pressure caps at the double mullions.
   for (const y of [4.48, 12.8]) bank.band(24.18, end + 0.07, y, y + 0.058, 1.56, bronze, 1.29);
   for (let i = 1; i < 5; i++) {
-    const x = 24.25 + (end - 24.25) * i / 5;
-    bank.band(x - 0.025, x + 0.025, 4.69, 12.65, 0.84, bronze, 0.79);
-    for (const y of rails) {
-      bank.band(x - 0.126, x + 0.126, y - 0.044, y + 0.044, 0.87, silver, 0.62);
+    const x = studio.length * i / 5;
+    studio.band(x - 0.025, x + 0.025, 4.69, 12.65, 0.282, bronze, 0.26);
+    for (let j = 1; j <= 3; j++) {
+      const y = 4.51 + (12.83 - 4.51) * j / 4;
+      studio.band(x - 0.126, x + 0.126, y - 0.044, y + 0.044, 0.29, silver, 0.15);
     }
   }
   // Metal sun shelves wrap the glazed stair. Taper their
   // brackets back to the vertical rails below each projecting nose.
-  plinthCorner(stair, 0.416);
-  stair.band(stair.length, stair.length + 0.169, 0.416, 0.513, 0.169, slate);
-  // Box the exposed corner between the two curtain walls. Carry each
-  // cover strip up to the underside of the next shade, clear of the fins.
-  const step = (14.89 - 0.48) / 7;
-  for (let i = 0; i < 7; i++) {
-    const low = i ? 0.48 + i * step + 0.065 : 0.513;
-    const high = 0.48 + (i + 1) * step - 0.09;
-    stair.band(stair.length, stair.length + 0.14, low, high, 0.14, slate);
-    stair.band(stair.length + 0.036, stair.length + 0.131, low, high, 0.157, silver, 0.133);
-    turn.band(-0.13, -0.03, low, high, 0.155, silver, 0.12);
-  }
-  // The two glass faces meet slightly off square. Project both wings
-  // to the same bisector so the metal folds meet at every depth.
-  const [x, z] = stair.point(stair.length);
-  const [a, b] = stair.point(stair.length, 1), [c, d] = turn.point(0, 1);
-  const dx = a + c - 2 * x, dz = b + d - 2 * z;
-  const scale = 2 / (dx * dx + dz * dz);
-  const mitre = depth => [x + dx * scale * depth, z + dz * scale * depth];
   for (const [f, bays] of [[stair, 3], [turn, 4]]) {
-    plinth(f, 0, f.length, bays, 0.416);
-    const left = f === stair ? 0 : -0.17;
-    const right = f.length + (f === stair ? 0.17 : 0);
-    f.band(left, right, 2.51, 2.567, 0.189, silver, 0.163);
-    f.band(left, right, 0.513, 0.544, 0.184, silver, 0.11);
-    const strip = (front, back) => f === stair
-      ? [f.point(-0.12, front), mitre(front), mitre(back), f.point(-0.12, back)]
-      : [mitre(front), f.point(f.length, front), f.point(f.length, back), mitre(back)];
-    const pitch = f.length / bays;
-    for (let i = 1; i <= 7; i++) {
-      const y = 0.48 + i * step;
-      const course = (ring, base, top, tone) =>
-        mass.block(ring, { base: y + base, top: y + top, tone, edges: false, soffit: true });
-      // Only the narrow transom projects over the walk at the first landing.
-      course(strip(i === 1 ? 0.12 : 0.68, 0), -0.09, 0.065, slate);
-      if (i === 1) continue;
-      // Pitch the silver cover out from the glass and fold the nose
-      // under it. The recessed drip and soffit trays follow the same turn.
-      mass.loft(strip(0.71, 0.15), strip(0.18, 0.15), y + 0.065, y + 0.108,
-        silver, { cap: true });
-      course(strip(0.71, 0.68), -0.04, 0.065, silver);
-      course(strip(0.65, 0.61), -0.117, -0.09, bronze);
-      for (let j = 0; j < bays; j++) {
-        const tray = f.rect(j * pitch + 0.04, (j + 1) * pitch - 0.04, 0.58, 0.16);
-        if (f === stair && j === bays - 1) {
-          tray[1] = mitre(0.58);
-          tray[2] = mitre(0.16);
-        } else if (f === turn && j === 0) {
-          tray[0] = mitre(0.58);
-          tray[3] = mitre(0.16);
-        }
-        course(tray, -0.106, -0.09, FRONTAGE.roofs[1]);
-      }
+    for (let i = 2; i <= 7; i++) {
+      const y = 0.48 + i * (14.89 - 0.48) / 7;
+      f.band(0, f.length + (f === stair ? 0.68 : 0), y - 0.04, y + 0.038, 0.702, silver, 0.67);
       for (let j = 1; j < bays; j++) {
         const x = f.length * j / bays;
         const rib = d => f.rect(x - 0.043, x + 0.043, d, 0.11);

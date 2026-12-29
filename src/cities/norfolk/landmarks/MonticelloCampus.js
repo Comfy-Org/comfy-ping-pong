@@ -3,6 +3,17 @@ import { brickFace, face, lights } from './StreetFront.js';
 
 const { bronze, slate, silver, cornice, lintel, precast, masonry, brick, recess } = FRONTAGE;
 
+// Use the same centres for the theatre shutters, aprons and curb cuts.
+export const courtDepth = 1.64;
+export function courtBays(length) {
+  const pitch = length / 5;
+  return Array.from({ length: 5 }, (_, i) => {
+    const dock = i > 0 && i < 4;
+    const x = (i + 0.5) * pitch, half = dock ? 2.32 : 1.74;
+    return { a: i * pitch, b: (i + 1) * pitch, l: x - half, r: x + half, dock };
+  });
+}
+
 // Both campus buildings present five bays to the tracks. Pull the
 // solid backing in from Monticello so the doors sit behind the piers.
 // The side walls still meet the surveyed corners at the outer reveals.
@@ -105,7 +116,7 @@ export function campusFront({ mass, brick: bricks, formwork }, glass, f, top, th
       const a = j * pitch, b = a + pitch;
       const end = j === 0 || j === 4;
       const d = end ? 0.12 : -0.32;
-      const high = top + (end ? 0.4 : 0.08);
+      const high = top + (end ? 1.22 : 0.08);
       const l = a + 1.36, r = b - 1.36;
       const panel = (u, v, y, h) => {
         band(u, v, y, h, d, lintel, -0.96);
@@ -124,8 +135,19 @@ export function campusFront({ mass, brick: bricks, formwork }, glass, f, top, th
       }
       upper.band(0, r - l, 12.61, 12.7, 0.12, silver);
       band(l - 0.13, r + 0.13, 10.8, 10.94, d + 0.13, precast, d - 0.44);
-      band(a, b, high - 0.19, high, d + 0.08, cornice, -0.96);
-      band(a, b, high, high + 0.24, d + 0.25, lintel, -1.2);
+      if (end) {
+        // Return each projecting pavilion above the main roof, with
+        // a recessed stone field between the two full-height piers.
+        for (const [u, v] of [[a, a + 0.66], [b - 0.66, b]]) {
+          band(u, v, 9.85, high, 0.34, precast, 0.09);
+          brickFace(formwork, point(u, 0.34), point(v, 0.34), high, FRONTAGE.exchangeStone,
+            9.85, { offset: u, rise: 9.85, scale: 2.6 });
+        }
+        band(a, b, 14.02, 14.31, 0.41, cornice, 0.09);
+        band(a, b, top + 0.43, high - 0.19, 0.31, lintel, 0.09);
+      }
+      band(a, b, high - 0.19, high, d + (end ? 0.36 : 0.08), cornice, -0.96);
+      band(a, b, high, high + 0.24, d + (end ? 0.52 : 0.25), lintel, -1.2);
     }
   } else {
     // Continue the terracotta belt around the Freemason corner.

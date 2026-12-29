@@ -1,12 +1,16 @@
 import { curvedBands, curvedDisplay, shopHead, shutter } from './BoulevardShops.js';
+import { endGable, factoryLight, shopJoinery, yardBay } from './BoulevardTrim.js';
 import { FRONTAGE } from '../materials.js';
 import { distantFront, edgeFrame } from './Frontage.js';
 import { canopy, face, lights, sash, windowBay } from './StreetFront.js';
-import { chapelEntry, chapelLight, curvedCourse, display, loadingBay, steelSash, workshopHood } from './SouthShops.js';
-import { attic, courtSash, rainPipe, rowEntry } from './SouthRows.js';
+import { chapelLight, curvedCourse, display, loadingBay, steelSash, workshopLayout } from './SouthShops.js';
+import {
+  boulevardRows, boulevardSash, courtGable, courtGutter, courtOutlet, courtSash, rainPipe, rowEntry, screenPair,
+} from './SouthRows.js';
 import { rowDoors } from './YoungTerrace.js';
 
 const { bronze, slate, stone, cornice, lintel, precast, masonry, recess, patina, windows, sky } = FRONTAGE;
+const courtPaint = [slate, patina, bronze, FRONTAGE.stationBrick];
 
 // Some retained OSM outlines extend past the survey circle. Fit the
 // bays between its intersections with each wall, allowing for the trim.
@@ -29,30 +33,40 @@ function span(mass, a, b) {
 
 // Both halves of each pair open onto the same branch off the court
 // walk. The hoods span the landing without columns in the walking line.
-function pair(mass, f, x, seed) {
-  const { panel, band, rect } = f;
-  rowEntry(mass, f, x, true);
+function pair(mass, glass, f, x, seed) {
+  const { panel, band, rect, point } = f;
+  const paint = courtPaint[seed % courtPaint.length];
+  rowEntry(mass, f, x, true, paint);
   band(x - 1.49, x + 1.49, 0, 0.065, 0.44, cornice);
+  band(x - 1.48, x + 1.48, 2.51, 2.66, 0.19, precast);
+  band(x - 0.11, x + 0.11, 0.07, 2.51, 0.12, lintel);
   for (const sign of [-1, 1]) {
     const t = x + sign * 0.69;
-    panel(t - 0.58, t + 0.58, 0.05, 2.55, lintel, 0.065);
-    panel(t - 0.5, t + 0.5, 0.06, 2.46, seed % 3 ? bronze : slate, 0.083);
-    panel(t - 0.38, t + 0.38, 1.06, 2.29, recess, 0.105, windows[1]);
-    panel(t - 0.38, t + 0.38, 1.65, 1.71, bronze, 0.12);
+    panel(t - 0.58, t + 0.58, 0.05, 2.51, lintel, 0.065);
+    panel(t - 0.5, t + 0.5, 0.06, 2.46, paint, 0.083);
+    panel(t - 0.42, t + 0.42, 1.02, 2.33, precast, 0.094);
+    glass.panel(point(t - 0.38), point(t + 0.38), 1.06, 2.29, windows[seed % 3], 0.105, sky);
   }
-  band(x - 1.65, x + 1.65, 2.66, 2.81, 1.13, lintel);
+  band(x - 1.65, x + 1.65, 2.66, 2.77, 1.13, lintel);
+  band(x - 1.69, x + 1.69, 2.77, 2.81, 1.17, slate);
   mass.loft(rect(x - 1.69, x + 1.69, 1.17, 0), rect(x - 0.83, x + 0.83, 0.14, 0),
     2.81, 3.38, slate, { cap: true });
+  // The folded seams run straight down the front slope between the hips.
+  for (const u of [x - 0.62, x, x + 0.62]) {
+    const fold = d => rect(u - 0.017, u + 0.017, d + 0.028, d - 0.012);
+    mass.loft(fold(1.17), fold(0.14), 2.81, 3.38, windows[1]);
+  }
 }
 
-function rowWall(mass, glass, detail, i, top, seed) {
+function rowWall(mass, glass, detail, i, top, seed, boulevard) {
   const { wall: f, start, end, length } = detail;
-  const { length: w, band, panel, rect } = f;
+  const { length: w, band, panel } = f;
   const light = (t, y, width, h) => {
     const x = t - start, half = width / 2;
     if (x < half + 0.15 || x > w - half - 0.15) return;
     sash(glass, f, x, width, y, y + h, seed + Math.floor(t));
     if (width > 1) courtSash(f, x, y, width, h);
+    if (boulevard) boulevardSash(f, x, y, width, h);
     panel(x - half - 0.1, x + half + 0.1, y + h + 0.07, y + h + 0.24, masonry[2], 0.085);
     band(x - half - 0.12, x + half + 0.12, y - 0.17, y - 0.045, 0.18, cornice);
   };
@@ -61,14 +75,18 @@ function rowWall(mass, glass, detail, i, top, seed) {
     band(0, w, top - 0.28, top - 0.1, 0.24, lintel);
     band(0, w, top - 0.1, top + 0.04, 0.33, bronze, -0.15);
     const doors = rowDoors(length), pitch = length / doors.length;
+    if (boulevard) courtGutter(mass, f, top);
     for (let i = 0; i <= doors.length; i++) {
       const a = 0.23 + i * (length - 0.46) / doors.length - start;
-      if (a > 0.13 && a < w - 0.13) rainPipe(f, a, top);
+      if (a <= 0.13 || a >= w - 0.13) continue;
+      if (boulevard) courtOutlet(mass, f, a, top);
+      else rainPipe(f, a, top);
     }
     for (const [j, t] of doors.entries()) {
       const x = t - start;
       if (x > 1.7 && x < w - 1.7 && [-1.7, 1.7].every(d => Math.hypot(...f.point(x + d, 1.2)) < 620)) {
-        pair(mass, f, x, seed + j);
+        pair(mass, glass, f, x, seed + j);
+        if (boulevard) screenPair(mass, f, x);
       }
       for (const side of [-1, 1]) {
         light(t + side * pitch * 0.32, 0.99, 1.88, 1.63);
@@ -81,13 +99,7 @@ function rowWall(mass, glass, detail, i, top, seed) {
       light(length * u, 1.03, 1.68, 1.56);
       light(length * u, 4.23, 1.68, 1.56);
     }
-    if (start || end < length) return;
-    const x = w / 2;
-    for (const side of [-1, 1]) {
-      const rake = t => rect(x + side * t - 0.16, x + side * t + 0.16, 0.26, -0.06);
-      mass.loft(rake(x), rake(0), top - 0.1, top + 1.82, cornice, { soffit: true, cap: true });
-    }
-    attic(f, top, 0.18);
+    if (!start && end === length) courtGable(mass, f, top);
   }
 }
 
@@ -104,14 +116,15 @@ const loading = new Map([
   [407403164, [1, 2]], [407401767, [2]], [407403049, [2, 3]],
 ]);
 
+const glazedWorkshops = new Set([407401734, 407401767, 407402639, 407403049]);
 const shopCount = width => Math.max(1, Math.round(width / 4.7));
 
 // Paving uses the same centre bay, including the cut return at Salter.
 export function shopEntry({ ring, id }) {
   const i = shopFronts.get(id)[0];
   const { point, start, end } = interval(ring[i], ring[(i + 1) % ring.length]);
-  const n = shopCount(end - start);
-  return { point, start, end, x: start + (Math.floor(n / 2) + 0.5) * (end - start) / n };
+  const n = shopCount(end - start), pitch = (end - start) / n;
+  return { edge: i, point, start, end, pitch, x: start + (Math.floor(n / 2) + 0.5) * pitch };
 }
 
 // One long shop crosses the southern cutoff. Test both ends of each
@@ -120,7 +133,7 @@ function southBay(f, x, half) {
   return Math.max(f.point(x - half)[1], f.point(x + half)[1]) < -355.45;
 }
 
-function storefront(mass, glass, f, top, id, main) {
+function storefront(mass, glass, f, top, id, main, inset) {
   const { length: w, band } = f;
   const n = shopCount(w), pitch = w / n;
   const frame = id % 2 ? slate : bronze;
@@ -131,12 +144,15 @@ function storefront(mass, glass, f, top, id, main) {
     const l = x - pitch / 2 + 0.26, r = x + pitch / 2 - 0.26;
     const panes = Math.max(2, Math.round((r - l) / 1.26));
     if (southBay(f, x, pitch / 2)) {
-      display(mass, f, id, l, r, high, frame, panes, entry);
+      display(mass, f, id, l, r, high, frame, panes, entry, inset);
+      if ((id === 407401767 && !entry) || [407403049, 407403058, 407402639, 407401841, 407246516].includes(id)) {
+        shopJoinery(mass, f, l, r, high, frame, panes, entry, inset);
+      }
       if ([407401734, 407402631, 407402634, 407402789, 407401767, 407402639, 407401841].includes(id)) {
         shopHead(mass, f, x, pitch, top, id, entry);
       }
     }
-    if (entry) {
+    if (entry && !inset) {
       const half = Math.min(0.97, (r - l) / 2);
       lights(glass, f, x - half, x + half, 0.055, high - 0.63, 2, frame, id);
       f.panel(x - 0.055, x + 0.055, 0.055, high - 0.63, frame, 0.105);
@@ -144,19 +160,20 @@ function storefront(mass, glass, f, top, id, main) {
         lights(glass, f, l, x - half, 0.48, high - 0.63, 1, frame, id + 1);
         lights(glass, f, x + half, r, 0.48, high - 0.63, 1, frame, id + 1);
       }
-    } else lights(glass, f, l, r, 0.52, high - 0.63, panes, frame, id + j);
+    } else if (!entry) lights(glass, inset?.displayWall ?? f, l, r, 0.52, high - 0.63, panes, frame, id + j);
     lights(glass, f, l, r, high - 0.63, high, panes, frame, id + j + 2);
     band(l, r, high - 0.69, high - 0.56, 0.13, frame);
-    if (entry) {
-      band(l, r, 0, 0.085, 0.22, precast);
-      if (!rounded && Math.hypot(...f.point(x, 0)) < 617) {
+    if (entry && !rounded) {
+      if (!inset) band(l, r, 0, 0.085, 0.22, precast);
+      if (Math.hypot(...f.point(x, 0)) < 617) {
         canopy(mass, f, l - 0.16, r + 0.16, high - 0.29, high + 0.36, 1.23, id % 3 ? patina : slate);
       }
-    } else band(l - 0.08, r + 0.08, 0.38, 0.54, 0.19, lintel);
+    } else if (!entry && !inset?.displayWall) band(l - 0.08, r + 0.08, 0.38, 0.54, 0.19, lintel);
     if (j) band(l - 0.45, l - 0.07, 0, high + 0.12, 0.16, rounded ? precast : masonry[2]);
   }
   band(0, w, high + 0.02, high + 0.21, 0.23, cornice);
-  if (top > 7) {
+  // The tall workshop builds its upper casements with the masonry.
+  if (top > 7 && id !== 407402639) {
     const bays = Math.round(w / 3.14);
     for (let j = 0; j < bays; j++) {
       const x = (j + 0.5) * w / bays, width = w / bays * 0.69;
@@ -166,17 +183,15 @@ function storefront(mass, glass, f, top, id, main) {
   }
 }
 
-function workshop(mass, f, top, doors, id) {
-  const { length: w, band, panel } = f;
-  const n = Math.max(1, Math.round(w / (doors ? 5.4 : 4.15))), pitch = w / n;
-  for (let j = 0; j < n; j++) {
+function workshop(mass, glass, wall, top, doors, id, f = wall) {
+  const { panel } = f;
+  const { count, pitch, half, head: h } = workshopLayout(wall.length, top, doors);
+  for (let j = 0; j < count; j++) {
     const x = (j + 0.5) * pitch;
     if (doors && pitch > 3.32) {
-      const h = Math.min(top - 0.63, 3.84), half = Math.min(1.96, pitch * 0.42);
       if (southBay(f, x, half + 0.18)) {
-        loadingBay(f, x, half, h);
-        if (id === 407402631) workshopHood(mass, f, x, half, h);
-        if (id === 407402631 || id === 407402634) shutter(f, x, half, h);
+        loadingBay(f, x, half, h, wall);
+        if ([407402631, 407402634, 407403049, 407401767].includes(id)) shutter(f, x, half, h);
       }
       panel(x - half, x + half, 0.03, h, bronze, 0.06);
       panel(x - half + 0.12, x + half - 0.12, 0.06, h - 0.12, cornice, 0.08);
@@ -185,7 +200,9 @@ function workshop(mass, f, top, doors, id) {
         const c = x + sign * half * 0.43;
         panel(c - half * 0.36, c + half * 0.36, 1.21, 1.57, recess, 0.11, windows[1]);
       }
-      band(x - half - 0.14, x + half + 0.14, h, h + 0.21, 0.2, precast);
+      wall.band(x - half - 0.14, x + half + 0.14, h, h + 0.21, 0.2, precast);
+    } else if (glazedWorkshops.has(id)) {
+      yardBay(mass, glass, f, x, pitch, top, j);
     } else {
       const y = Math.min(1.64, top * 0.38);
       const height = Math.min(1.76, top - y - 0.89);
@@ -193,53 +210,44 @@ function workshop(mass, f, top, doors, id) {
       if (southBay(f, x, pitch / 2)) steelSash(f, x, pitch * 0.68, y, height);
       if (top > 7) windowBay(f, x, pitch * 0.68, 4.78, top - 5.76, j + 1, 0, 3);
     }
-    if (j) band(j * pitch - 0.14, j * pitch + 0.14, 0.16, top - 0.35, 0.15, masonry[2]);
+    if (j) wall.band(j * pitch - 0.14, j * pitch + 0.14, 0.16, top - 0.35, 0.15, masonry[2]);
   }
 }
 
-function chapel(mass, f, i) {
-  const { length: w, band, panel } = f;
-  if (i === 8) {
-    chapelEntry(mass, f);
-    panel(0.58, w - 0.58, 0.04, 3.26, lintel, 0.085);
-    panel(0.75, w - 0.75, 0.05, 3.08, bronze, 0.11);
-    panel(w / 2 - 0.04, w / 2 + 0.04, 0.05, 3.08, cornice, 0.14);
-    band(0.28, w - 0.28, 3.23, 3.51, 0.48, precast);
-    return;
-  }
+function chapelWindows(mass, f) {
+  const w = f.length;
   const n = Math.max(1, Math.round(w / 3.42));
   for (let j = 0; j < n; j++) {
     const x = w / n * (j + 0.5), r = Math.min(w / n * 0.27, 0.81);
-    chapelLight(f, x, r);
-    panel(x - r, x + r, 0.88, 4.51, lintel, 0.07);
-    panel(x - r + 0.1, x + r - 0.1, 1.01, 4.37, recess, 0.1, sky);
-    for (const y of [2.01, 3.26]) panel(x - r, x + r, y, y + 0.065, lintel, 0.13);
-    panel(x - 0.038, x + 0.038, 1, 4.4, lintel, 0.15);
-    band(x - r - 0.1, x + r + 0.1, 0.73, 0.91, 0.21, precast);
+    chapelLight(mass, f, x, r);
   }
 }
 
-export function southFronts(mass, glass, ring, id, top, row) {
+export function southFronts(mass, glass, ring, id, top, row, entry) {
   const runs = ring.map((p, i) => span(mass, p, ring[(i + 1) % ring.length]));
   runs.forEach((detail, i) => {
     if (!detail) return;
-    if (row) return rowWall(mass, glass, detail, i, top, id + i);
-    const f = id === 407401734 ? { ...detail.wall, band: curvedBands(mass, runs, i) } : detail.wall;
+    if (row) return rowWall(mass, glass, detail, i, top, id + i, boulevardRows.includes(id));
+    const mitre = id === 407401734 || id === 407246516;
+    const f = mitre ? { ...detail.wall, band: curvedBands(mass, runs, i) } : detail.wall;
     const { length: w, band } = f;
+    if (id === 407403049 && (i === 0 || i === 2)) endGable(mass, f, top);
     if (id === 407401734) {
-      curvedCourse(f);
+      curvedCourse(f, entry?.edge === i ? entry : null);
       curvedDisplay(glass, f, i);
       // Continuous contrasting courses wrap the curved shop corners.
-      f.panel(0, w, 0.39, 0.54, precast, 0.044);
       band(0, w, 3.77, 4.04, 0.34, patina);
     }
     band(0, w, top - 0.44, top - 0.18, 0.18, cornice);
     band(0, w, top - 0.17, top + 0.09, 0.28, lintel, -0.21);
     if (w < 2.45) return;
     const fronts = shopFronts.get(id);
-    if (id === 407246519) chapel(mass, f, i);
-    else if (fronts?.includes(i)) storefront(mass, glass, f, top, id, fronts[0] === i);
-    else workshop(mass, f, top, loading.get(id)?.includes(i), id);
+    if (id === 407246519) {
+      if (!entry.cuts[i]) chapelWindows(mass, f);
+    } else if (fronts?.includes(i)) {
+      const inset = entry?.displays?.[i] ?? (entry?.edge === i ? entry : null);
+      storefront(mass, glass, f, top, id, fronts[0] === i, inset);
+    } else workshop(mass, glass, f, top, loading.get(id)?.includes(i), id, entry?.edge === i ? entry.back : undefined);
   });
   // Keep the distant treatment only on the outer portions of cut faces.
   if (runs.some(s => !s || s.start || s.end < s.length)) {
@@ -252,7 +260,7 @@ export function southFronts(mass, glass, ring, id, top, row) {
   }
 }
 
-export function upperLights(mass, ring, base, top) {
+export function upperLights(mass, glass, ring, base, top, id) {
   ring.forEach((p, i) => {
     const f = span(mass, p, ring[(i + 1) % ring.length])?.wall;
     if (!f) return;
@@ -263,6 +271,10 @@ export function upperLights(mass, ring, base, top) {
     const n = Math.max(1, Math.round(w / 3.89));
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * w / n, width = w / n - 0.56, h = top - base - 0.86;
+      if (glazedWorkshops.has(id)) {
+        factoryLight(mass, glass, f, x, width, base + 0.34, h, j, true);
+        continue;
+      }
       windowBay(f, x, width, base + 0.34, h, j, 0.02, 3);
       if (southBay(f, x, width / 2 + 0.11)) steelSash(f, x, width, base + 0.34, h);
     }

@@ -1,14 +1,46 @@
 import { Box3, Frustum, Vector3 } from 'three';
 
+// For affine transforms each input axis contributes independently to the
+// world extrema. Keep Three's XYZ addition order, even for shear or reflection.
+export function transformedBounds(box, matrix, bounds = new Box3()) {
+  const e = matrix.elements;
+  if (e[3] !== 0 || e[7] !== 0 || e[11] !== 0 || e[15] !== 1 || box.isEmpty()) {
+    return bounds.copy(box).applyMatrix4(matrix);
+  }
+  // Ranges transform in place. Read both corners before writing any axis.
+  const { x: minX, y: minY, z: minZ } = box.min;
+  const { x: maxX, y: maxY, z: maxZ } = box.max;
+  for (let i = 0; i < 3; i++) {
+    const x0 = e[i] * minX, x1 = e[i] * maxX;
+    const y0 = e[i + 4] * minY, y1 = e[i + 4] * maxY;
+    const z0 = e[i + 8] * minZ, z1 = e[i + 8] * maxZ;
+    bounds.min.setComponent(i, Math.min(x0, x1) + Math.min(y0, y1) + Math.min(z0, z1) + e[i + 12]);
+    bounds.max.setComponent(i, Math.max(x0, x1) + Math.max(y0, y1) + Math.max(z0, z1) + e[i + 12]);
+  }
+  return bounds;
+}
+
 // Nearby objects and faces are often authored together. One conservative
 // box per run lets us reject its members without sorting the source.
 export function runBounds(boxes, size) {
   const runs = [];
   if (boxes.length <= size) return runs;
   for (let start = 0; start < boxes.length; start += size) {
-    const bounds = new Box3(), end = Math.min(start + size, boxes.length);
-    for (let i = start; i < end; i++) bounds.union(boxes[i]);
-    runs.push(bounds);
+    // Seed from the first child and write the parent only once. Keep
+    // its corners independent even when the final run has one child.
+    const first = boxes[start], end = Math.min(start + size, boxes.length);
+    let { x: minX, y: minY, z: minZ } = first.min;
+    let { x: maxX, y: maxY, z: maxZ } = first.max;
+    for (let i = start + 1; i < end; i++) {
+      const { min, max } = boxes[i];
+      minX = Math.min(minX, min.x);
+      minY = Math.min(minY, min.y);
+      minZ = Math.min(minZ, min.z);
+      maxX = Math.max(maxX, max.x);
+      maxY = Math.max(maxY, max.y);
+      maxZ = Math.max(maxZ, max.z);
+    }
+    runs.push(new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ)));
   }
   return runs;
 }

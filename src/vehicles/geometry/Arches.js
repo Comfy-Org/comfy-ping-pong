@@ -23,6 +23,9 @@ export function sill(k, zs) {
 /** What a wheel arch is lined with. (Cars.js looks for it, to see how much room a tyre has.) */
 export const LINING = '#0b0b0c';
 
+/** How far out from the middle of the car the cheek is that closes an arch behind its tyre, where the liners are `w` wide. */
+export const cheekAt = (k, w) => w / 2 - k.tw - .02;
+
 /** Dark wheel-well liners: a half tube inside each arch, facing inwards. */
 export function archLiners(k, zs, w) {
   const R = k.r + ARCH_ROOM;
@@ -43,7 +46,7 @@ export function archLiners(k, zs, w) {
     const cheek = arc(R + .008);
     const flare = [...arc(R + .056), ...arc(R - .008).reverse()];
     for (const side of [-1, 1]) {
-      parts.push(tint(sidePanel(cheek, side * (w / 2 - k.tw - .02), side), '#171818'));
+      parts.push(tint(sidePanel(cheek, side * cheekAt(k, w), side), '#171818'));
       if (k.van || k.bus || k.lights === 'suv') {
         parts.push(tint(sidePanel(flare, side * (k.W / 2 + .012), side), '#343638'));
       }

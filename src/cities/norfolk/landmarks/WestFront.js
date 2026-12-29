@@ -1,10 +1,15 @@
 import { FRONTAGE } from '../materials.js';
-import { around, balcony, canopy, lights, sash, windowBay } from './StreetFront.js';
-import { yorkCanopy } from './BelmontTrim.js';
-import { dukeCourt, dukeReturn, fusionFront } from './Fusion.js';
-import { belmontBay, deckGuard, dukeBay, dukeRoof } from './WestApartments.js';
+import { around, balcony, lights, sash, windowBay } from './StreetFront.js';
+import { yorkBase, yorkCanopy, yorkWindow } from './BelmontTrim.js';
+import { llewellynBay } from './BoulevardShops.js';
+import { factoryLight } from './BoulevardTrim.js';
+import { parkAwning, shopDoor, shopLight, shopSash } from './FarragutShops.js';
+import { fusionReturn } from './FusionDuke.js';
+import { dukeCourt, dukeReturn, fusionLevels } from './Fusion.js';
+import { belmontDeck } from './BelmontDeck.js';
+import { belmontBay, dukeBay } from './WestApartments.js';
 import { hallPorch, hallWindow, studioBay, studioFrame, studioScreen } from './WestCivic.js';
-import { corniceDrops, rowLight, sillBox, yarmouthWall } from './Yarmouth.js';
+import { corniceDrops, mewsBay, rowLight, sillBox, workshopBay, yarmouthWall } from './Yarmouth.js';
 import { historicWindow, houseEntry } from './WestHouses.js';
 
 const { bronze, cornice, lintel, masonry, precast, recess, silver, slate,
@@ -42,7 +47,7 @@ function entry(glass, f, x, width, head, frame, hood) {
 // The Bute houses are narrow with an entrance to one side. Carry a
 // separate entrance and cornice along each unit of the two longer rows.
 function house(mass, glass, f, id, i, h, front) {
-  const { length: w, band, panel } = f;
+  const { length: w, band } = f;
   const floors = h > 8.6 ? 3 : 2, dy = h / floors;
   const units = front && w > 18 ? Math.round(w / 9) : 1;
   const unit = w / units;
@@ -52,6 +57,7 @@ function house(mass, glass, f, id, i, h, front) {
   const trim = id % 2 ? lintel : precast;
   const detailed = yarmouthWall(id, i);
   const row = detailed && (id === 407401933 || id === 407403176);
+  if (id === 407402941 && i >= 4 && i <= 6) mewsBay(f, h);
   if (detailed && w >= 5) corniceDrops(mass, f, h, units);
   if (front) {
     band(0, w, h - 0.46, h - 0.31, 0.16, trim);
@@ -74,16 +80,6 @@ function house(mass, glass, f, id, i, h, front) {
         // the straight terrace the doors repeat along a single face.
         const paint = row ? [bronze, patina, slate][(i + u) % 3] : id % 3 ? bronze : patina;
         const head = Math.min(2.63, dy - 0.52);
-        band(x - half, x + half, 0, head, 0.084, trim);
-        panel(x - half + 0.12, x + half - 0.12, 0.09, head - 0.11, paint, 0.106);
-        panel(x - half + 0.2, x + half - 0.2, 1.15, 2.03, recess, 0.125, windows[3]);
-        panel(x - half + 0.12, x + half - 0.12, 2.17, head - 0.07, slate, 0.13, silver);
-        if (id % 2) canopy(mass, f, x - half - 0.19, x + half + 0.19, head + 0.13, head + 0.42, 0.8, slate);
-        else {
-          for (const t of [x - half, x + half]) band(t - 0.09, t + 0.09, 0, head, 0.14, lintel);
-          band(x - half - 0.19, x + half + 0.19, head, head + 0.22, 0.67, trim);
-          band(x - half - 0.23, x + half + 0.23, head + 0.22, head + 0.31, 0.74, lintel);
-        }
         houseEntry(mass, f, id, x, half, head, trim, detailed, paint);
       }
       for (let k = door ? 1 : 0; k < floors; k++) {
@@ -106,17 +102,19 @@ function house(mass, glass, f, id, i, h, front) {
 // York has a three-storey podium under cream and tan upper bays.
 // Group the paired windows and dark Juliet rails vertically, including
 // the shorter companion wings across the street.
-function apartments(mass, glass, f, id, h, front, edge) {
+function apartments(mass, glass, f, id, h, front) {
   const { length: w, panel, band } = f;
   const york = id === 408753402, duke = id === 1180514588;
-  const dukeStreet = duke && (edge === 2 || edge === 6);
-  if (dukeStreet) dukeRoof(f, h);
   const belmont = york || id === 407403056 || id === 407401925;
-  const floors = york ? 7 : duke ? 5 : 4;
-  const dy = h / floors, split = york ? 3 : 1;
+  const levels = id === 1367399195 ? fusionLevels(h) : null;
+  const floors = levels ? levels.length - 1 : york ? 7 : duke ? 5 : 4;
+  const dy = levels ? levels[1] : h / floors, split = york ? 3 : 1;
   const n = Math.max(1, Math.round(w / (duke ? 3.26 : 4.35))), pitch = w / n;
   const door = front ? Math.floor(n / 2) : -1;
-  for (let j = 0; j < n; j++) {
+  if (york) yorkBase(f, dy, pitch, door);
+  const fusionEnd = id === 1390753088 && front;
+  if (fusionEnd) fusionReturn(mass, glass, f, pitch, h);
+  for (let j = fusionEnd ? 2 : 0; j < n; j++) {
     const a = j * pitch, b = a + pitch, x = (a + b) / 2;
     const tower = j < 2 || j >= n - 2 || j % 9 < 2;
     const rail = !duke && n > 3 && (j % 5 === 1 || j === n - 1);
@@ -138,15 +136,17 @@ function apartments(mass, glass, f, id, h, front, edge) {
       band(a, a + 0.22, dy, h - 0.19, 0.23, duke ? lintel : cornice);
     }
     const central = j === Math.floor(n / 2);
-    const width = dukeStreet && !central ? 0.848 : Math.min(duke ? 1.37 : 1.97, pitch * 0.62);
-    if (duke) dukeBay(f, a, b, dy, width / 2, central, dukeStreet);
+    const width = Math.min(duke ? 1.37 : 1.97, pitch * 0.62);
+    if (duke) dukeBay(f, a, b, dy, width / 2, central);
     if (belmont) belmontBay(f, a, b, dy, floors, split, tower, rail, doorBay);
+    if (york && !doorBay) yorkWindow(f, x, width / 2, dy - 0.55);
     if (doorBay) {
       entry(glass, f, x, Math.min(pitch - 0.61, 3.6), 2.97, slate, bronze);
       if (belmont) yorkCanopy(mass, f, x, pitch);
     }
     for (let k = doorBay ? 1 : 0; k < floors; k++) {
-      const bottom = k * dy, head = bottom + dy - 0.55;
+      const bottom = levels ? levels[k] : k * dy;
+      const head = (levels ? levels[k + 1] : bottom + dy) - 0.55;
       if (rail && k >= split) {
         const half = Math.min(1.14, pitch * 0.35);
         lights(glass, f, x - half, x + half, bottom + 0.14, head, 2, bronze, k);
@@ -164,63 +164,22 @@ function apartments(mass, glass, f, id, h, front, edge) {
   if (belmont) band(0, w, h - dy - 0.06, h - dy + 0.07, 0.16, precast);
 }
 
-// Exposed concrete decks between the two brick apartment wings.
-function parking(f, h) {
-  const { length: w, panel, band } = f;
-  const n = Math.round(w / 7.5), pitch = w / n;
-  for (let i = 0; i < n; i++) {
-    const a = i * pitch, b = a + pitch;
-    for (let k = 0; k < 4; k++) {
-      const y = k * h / 4;
-      panel(a + 0.38, b - 0.38, y + (k || i !== 1 ? 1.04 : 0.04), y + 2.75, recess, 0.07, slate);
-      if (k || i !== 1) deckGuard(f, a + 0.38, b - 0.38, y);
-      band(a, b, y + 2.78, y + 3.02, 0.19, cornice);
-    }
-    band(a, a + 0.34, 0, h - 0.21, 0.12, precast);
-  }
-}
-
-// The original brick studio has high industrial lights. On the addition
-// a pale frame wraps the dark walls, turning the corner above the entry.
+// A pale frame wraps the addition, turning the corner above the entry.
 function studio(mass, glass, f, i, w, front) {
-  const { panel, band } = f;
-  const a = i === 2 || i === 3 ? 0 : w * 0.15, b = w - a;
-  panel(0, w, 0.36, 7.16, slate, 0.03);
-  band(a, b, 3.28, 3.89, 0.49, lintel);
-  band(a, b, 6.64, 7.21, 0.49, lintel);
-  const l = a + (i === 3 ? 0.32 : 2.6), r = b - (i === 2 ? 0.32 : 2.6);
-  lights(glass, f, l, r, 3.89, 6.64, Math.round((r - l) / 1.48), slate, i);
-  if (i !== 3) band(a, l, 3.89, 6.64, 0.49, lintel);
-  if (i !== 2) band(r, b, 3.89, 6.64, 0.49, lintel);
-  studioFrame(mass, f, i, a, b);
+  studioFrame(mass, glass, f, i);
   const n = Math.round(w / 4.7);
   for (let j = 0; j < n; j++) {
     const x = (j + 0.5) * w / n;
-    if (i === 2 || i === 3) studioBay(glass, f, x, w / n, front && j === n - 2, j);
-    else if (j % 4 !== 1) lights(glass, f, x - 1.73, x + 1.73, 0.52, 3.12, 3, recess, j);
+    if (i === 2 && j === 1) continue; // Full brick pier on Duke.
+    const entrance = (front && j === n - 2) || (i === 3 && j === n - 1);
+    studioBay(glass, f, x, w / n, entrance, j);
   }
 }
 
 // The gabled porch fits in the return beside the pedestrian link to York.
 function recreation(mass, glass, f, front, edge) {
-  const { length: w, band, rect, panel } = f;
-  if (front) {
-    const x = w / 2;
-    entry(glass, f, x, 5.6, 3.58, bronze);
-    for (const side of [-1, 1]) {
-      const t = x + side * 3.11;
-      band(t - 0.22, t + 0.22, 0, 3.72, 0.14, stationBrick);
-    }
-    band(x - 3.72, x + 3.72, 3.59, 4.65, 1.13, lintel);
-    const ridge = (a, b, d) => rect(x + a, x + b, d, 0);
-    mass.loft(ridge(-3.72, 3.72, 1.13), ridge(-0.04, 0.04, 1.13), 4.65, 6.86, lintel);
-    for (const s of [-1, 1]) {
-      const strip = t => ridge(t - 0.15, t + 0.15, 1.2);
-      mass.loft(strip(s * 3.8), strip(0), 4.59, 6.97, stationBrick, { cap: true });
-    }
-    hallPorch(mass, f, x);
-    return;
-  }
+  const { length: w, band, panel } = f;
+  if (front) return hallPorch(mass, glass, f);
   const n = Math.max(1, Math.round(w / 6.3)), pitch = w / n;
   for (let j = 0; j < n; j++) {
     const l = j * pitch + 0.52, r = l + pitch - 1.04;
@@ -240,51 +199,47 @@ function recreation(mass, glass, f, front, edge) {
 }
 
 function workshop(mass, glass, f, h, front, id, i) {
-  const industrial = id === 407402585;
+  const steelBays = (id === 407401931 && (i === 6 || front)) || (id === 407402909 && i === 7);
+  const park = id === 407402823;
+  const shop = park || (id === 407401923 && i <= 1) || (id === 407402066 && front);
   const { length: w, panel, band } = f;
-  const floors = industrial ? 1 : Math.max(1, Math.round(h / 4.1));
-  const n = Math.max(1, Math.round(w / 4.8)), pitch = w / n;
+  const floors = Math.max(1, Math.round(h / 4.1));
+  // The diagonal walk grazes the end wall at Llewellyn. End the
+  // last sill on a broader brick pier before the walk turns.
+  const fork = id === 407403206 && (i === 0 || i >= 11);
+  const width = fork && i === 0 ? w - 1.32 : w;
+  const n = Math.max(1, Math.round(width / 4.8)), pitch = width / n;
   const dy = h / floors;
   for (let j = 0; j < n; j++) {
     const a = j * pitch, x = a + pitch / 2;
     const door = front && j === Math.floor(n / 2);
     const span = Math.min(3.96, pitch - 0.71);
-    if (door) entry(glass, f, x, span, Math.min(3.05, dy - 0.54), bronze, slate);
-    else {
-      const sill = industrial ? 1.58 : front ? 0.42 : 0.98;
+    if (door) {
+      const head = Math.min(3.05, dy - 0.54);
+      if (shop) shopDoor(mass, glass, f, x, span, head);
+      else entry(glass, f, x, span, head, bronze, slate);
+    } else {
+      const sill = front ? 0.42 : 0.98;
       const top = dy - 0.7;
       lights(glass, f, x - span / 2, x + span / 2, sill, top, Math.max(2, Math.round(span)), slate, j);
-      panel(x - span / 2, x + span / 2, top - 0.78, top - 0.69, slate, 0.108);
+      if (shop) shopLight(f, x, span, sill, top, front);
+      else panel(x - span / 2, x + span / 2, top - 0.78, top - 0.69, slate, 0.108);
+      if (fork) llewellynBay(f, x, span, top);
     }
-    for (let k = 1; k < floors; k++) windowBay(f, x, span * 0.79, dy * k + 0.73, dy - 1.46, j + k, 0, 3);
-    if (id === 407402823 && i === 2) {
-      // Sun hoods along the low building facing the park.
-      canopy(mass, f, a + 0.17, a + pitch - 0.17, 3.13, 3.58, 0.95, patina);
+    if (steelBays) workshopBay(mass, glass, f, x, span, dy, front, door, j);
+    else if (shop && floors === 2) shopSash(glass, f, x, span * 0.79, dy, j);
+    else {
+      for (let k = 1; k < floors; k++) windowBay(f, x, span * 0.79, dy * k + 0.73, dy - 1.46, j + k, 0, 3);
     }
-    if (industrial && door) {
-      // The older studio's pale entrance bay steps up to the rooflight.
-      band(x - 2.33, x + 2.33, 3.36, h + 0.19, 0.42, lintel);
-      band(x - 2.44, x + 2.44, 3.24, 3.42, 1.21, precast);
-      band(x - 2.36, x + 2.36, h + 0.19, h + 0.28, 0.47, silver);
-      for (const dx of [-0.62, 0, 0.62]) {
-        panel(x + dx - 0.092, x + dx + 0.092, 4.1, 5.68, recess, 0.43, windows[2]);
-      }
-    }
+    if (park && i === 2) parkAwning(mass, f, x, pitch, span);
     if (front && !door) {
       const l = x - span / 2, r = x + span / 2;
-      const y = industrial ? 1.58 : 0.42;
+      const y = 0.42;
       band(l - 0.087, r + 0.087, y - 0.096, y, 0.17, precast);
-      band(l - 0.087, r + 0.087, dy - 0.7, dy - 0.52, 0.17, industrial ? stationBrick : cornice);
+      band(l - 0.087, r + 0.087, dy - 0.7, dy - 0.52, 0.17, cornice);
       for (const d of [l, r]) band(d - 0.055, d + 0.055, y, dy - 0.7, 0.126, bronze);
-      if (industrial) {
-        for (let k = 1; k < 8; k++) {
-          const d = l + k * span / 8;
-          panel(d - 0.022, d + 0.022, y, dy - 0.7, bronze, 0.113);
-        }
-        panel(l, r, y + 1.08, y + 1.15, bronze, 0.109);
-      }
     }
-    if (j) band(a - 0.16, a + 0.16, 0.29, h - 0.34, 0.128, industrial ? red : cornice);
+    if (j) band(a - 0.16, a + 0.16, 0.29, h - 0.34, 0.128, cornice);
   }
   if (floors > 1) band(0, w, dy - 0.16, dy + 0.04, 0.25, precast);
 }
@@ -295,10 +250,9 @@ export function westWall(mass, glass, f, id, i, h, front, home) {
     if (front) return dukeCourt(glass, f, h);
     if (i === 3 || i === 5) return dukeReturn(glass, f, i, h);
   }
-  if (id === 1367399195 && i >= 5) return fusionFront(mass, glass, f, i, h);
   const { length: w, panel, band } = f;
   if (w < 0.24) return;
-  panel(0, w, 0, home ? 0.49 : 0.32, bronze, 0.042, cornice);
+  if (!(id === 407403176 && front)) panel(0, w, 0, home ? 0.49 : 0.32, bronze, 0.042, cornice);
   band(0, w, h - 0.23, h - 0.12, 0.19, home ? bronze : cornice);
   band(0, w, h - 0.12, h + 0.04, 0.26, home ? lintel : precast, -0.18);
   if (w < 2.36) {
@@ -311,11 +265,11 @@ export function westWall(mass, glass, f, id, i, h, front, home) {
     return;
   }
   if (home) house(mass, glass, f, id, i, h, front);
-  else if (id === 407401924) parking(f, h);
+  else if (id === 407401924) belmontDeck(glass, f, h, front);
   else if (id === 407401693) recreation(mass, glass, f, front, i);
   else if (id === 1180514589) studio(mass, glass, f, i, w, front);
   else if ([408753402, 407403056, 407401925, 1367399195, 1390753088, 1180514588].includes(id)) {
-    apartments(mass, glass, f, id, h, front, i);
+    apartments(mass, glass, f, id, h, front);
   } else workshop(mass, glass, f, h, front, id, i);
 }
 
@@ -341,9 +295,11 @@ export function westUpper(mass, glass, outline, id, base, top) {
         const half = pitch / 2 - 0.63;
         lights(glass, f, x - half, x + half, top - 2.61, top - 0.81, 4, bronze, i + j);
         band(x - half, x + half, top - 2.74, top - 2.61, 0.24, lintel);
+      } else if (id === 407402909) {
+        factoryLight(mass, glass, f, x, pitch - 0.89, base + 0.76, top - base - 1.51, i + j, true);
       } else sash(glass, f, x, 1.85, base + 0.69, top - 0.64, i + j);
     }
-    if (screen) studioScreen(f, base, top);
+    if (screen) studioScreen(mass, f, base, top);
     band(0, w, top - 0.42, top - 0.25, 0.18, screen ? bronze : cornice);
     band(0, w, top - 0.25, top + 0.08, 0.34, screen ? slate : lintel, -0.38);
   });

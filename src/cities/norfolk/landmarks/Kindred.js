@@ -63,7 +63,7 @@ export function kindredElevation({ mass, brick, formwork }, glass, a, b, reunion
     f.band(start, stop, top, top + 0.17, depth + eave, tires, -1.28);
     f.band(start, stop, top + 0.17, top + 0.24, depth + eave, roofs[2], -1.28);
     if (reunion && !porch) f.band(start, stop, 3.62, 3.81, depth + 0.08, panel ? tires : lintel);
-    if (!entry) f.band(start, stop, 0.02, 0.39, 0.078, recess);
+    if (!entry && !(porch && detailBay)) f.band(start, stop, 0.02, 0.39, 0.078, recess);
 
     const pitch = (stop - start) / count;
     if (corner && reunion) {
@@ -72,7 +72,7 @@ export function kindredElevation({ mass, brick, formwork }, glass, a, b, reunion
     for (let i = 0; i < count; i++) {
       const x = (i + 0.5) * pitch;
       const width = Math.min(pitch - 0.82, corner ? 3.55 : reunion ? 3.16 : 2.07);
-      detailBay?.(grade, high, x, pitch, width, entry, corner);
+      detailBay?.(grade, high, x, pitch, width, type);
       for (let storey = 0; storey < 4; storey++) {
         const y = storey ? 3.73 + (storey - 1) * 3.33 : 0;
         const facade = storey ? high : grade;

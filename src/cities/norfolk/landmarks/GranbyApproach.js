@@ -11,6 +11,14 @@ import { roofSheets } from './parts.js';
 
 const { masonry, lintel, precast, cornice, slate, silver, recess, roofs } = FRONTAGE;
 
+// Use the same pair of jambs for the garage reveal and the curb cut.
+const olneyBays = 5;
+const halfPier = 0.42;
+export function olneyGarage({ point, length }) {
+  const pitch = length / olneyBays;
+  return [point(pitch + halfPier), point(2 * pitch - halfPier)];
+}
+
 export function addGranbyApproach(granby, b, glass, decks) {
   if (b.id === 408721990 || b.id === 408721994) {
     granbySchool(granby, b, glass, decks);
@@ -27,7 +35,7 @@ export function addGranbyApproach(granby, b, glass, decks) {
   if (granbyBrooke(granby, b, glass, decks)) return true;
   if (granbyMain(granby, b, glass, decks)) return true;
   if (b.id === 407402935) {
-    wilsonCorner(granby, b.ring, glass);
+    wilsonCorner(granby, b.ring, glass, decks);
     return true;
   }
   if (b.id === 407402862) {
@@ -60,38 +68,50 @@ function olneyRow({ mass, brick }, p, glass, decks) {
   const motors = [p[1], split, p[5], p[6], p[7]];
   const end = [p[9], p[0], p[1], p[7], p[8]];
   const wings = [
-    { ring: corner, top: 13.54, tone: masonry[2], fronts: [2, 5], neighbours: { 4: 9.26 } },
-    { ring: motors, top: 9.26, tone: masonry[3], fronts: [2], neighbours: { 1: 13.54, 4: 5.18 } },
-    { ring: end, top: 5.18, tone: masonry[2], fronts: [1], neighbours: { 2: 9.26 } },
+    { ring: corner, top: 13.54, tone: masonry[2], fronts: [2, olneyBays], neighbours: { 4: 8.02 } },
+    { ring: motors, top: 8.02, tone: slate, fronts: [2], neighbours: { 1: 13.54, 4: 5.18 } },
+    { ring: end, top: 5.18, tone: masonry[2], fronts: [1], neighbours: { 2: 8.02 } },
   ];
   for (const wing of wings) {
     const { ring, top, tone, fronts, neighbours } = wing;
-    const shops = [], openings = [];
+    const base = [], upper = [];
+    const sill = ring === corner ? 6.33 : 4.14;
+    const head = ring === corner ? 11.94 : 7.36;
     around(mass, ring, (wall, i) => {
       const { length: w, band, point } = wall;
-      shops.push(ring[i]);
-      openings.push(ring[i]);
+      base.push(ring[i]);
+      upper.push(ring[i]);
       // Only the part above the adjacent roof is exposed.
       if (neighbours[i]) {
         const lower = neighbours[i];
         if (top <= lower) return;
         brickFace(brick, point(0), point(w), top, tone, lower, { rise: lower });
       } else if (fronts[i]) {
-        showroomBase(mass, brick, glass, wall, shops, fronts[i], tone, i === 1, ring === corner && i === 0);
-        if (ring === corner) galleryWindows(mass, brick, glass, wall, openings, tone, i === 1);
-        else brickFace(brick, point(0), point(w), top, tone, 4.14, { rise: 4.14 });
-        if (ring === motors) {
-          for (const x of [w / 4, w * 0.75]) {
-            lights(glass, wall, x - 2.88, x + 2.88, 4.53, 7.79, 6, slate, 1);
-            band(x - 2.94, x + 2.94, 6.8, 6.89, 0.13, slate);
-            band(x - 3, x + 3, 4.36, 4.53, 0.19, cornice);
-          }
-          for (const x of [0.38, w / 2, w - 0.38]) {
-            band(x - 0.28, x + 0.28, 4.14, top + 0.26, 0.15, precast, -0.31);
-            band(x - 0.36, x + 0.36, top + 0.26, top + 0.4, 0.23, lintel, -0.4);
-          }
-          band(0, w, 8.12, 8.37, 0.24, precast);
-        }
+        const count = fronts[i];
+        if (ring === corner && i === 0) galleryDoors(mass, brick, glass, wall, base, tone);
+        else showroomBase(mass, brick, glass, wall, base, count, tone, i === 1);
+        const skin = (bottom, y) => brickFace(brick, point(0), point(w), y, tone, bottom, { rise: bottom });
+        if (ring === corner) {
+          skin(4.14, sill);
+          upperSashes(mass, brick, glass, wall, upper, count, tone, sill, head);
+          skin(head, top + 0.38);
+        } else if (ring === motors) {
+          // The long factory light runs across both shop bays under a
+          // shallow, dark parapet. Only the steel centre post interrupts it.
+          const l = 0.39, r = w - l;
+          const a = point(l, -0.32), b = point(r, -0.32);
+          upper.push(point(l), a, b, point(r));
+          const light = face(mass, a, b);
+          lights(glass, light, 0, r - l, 4.32, head, 16, slate, 1);
+          for (const y of [5.36, 6.32]) light.band(0, r - l, y, y + 0.064, 0.11, slate);
+          band(w / 2 - 0.09, w / 2 + 0.09, sill, head, 0.04, slate, -0.32);
+          band(l, r, sill, 4.32, 0.09, slate, -0.32);
+          band(0, w, 3.24, 4.12, 0.04, precast, -0.34);
+          band(0, w, 3.19, 3.28, 0.1, slate, -0.34);
+          skin(head, top);
+          band(0, w, head, head + 0.19, 0.25, slate);
+          band(0, w, top - 0.15, top, 0.39, cornice);
+        } else skin(4.14, top);
       } else {
         brickFace(brick, point(0), point(w), top, tone);
         if (w > 8) {
@@ -102,41 +122,52 @@ function olneyRow({ mass, brick }, p, glass, decks) {
           }
         }
       }
-      band(0, w, top - 0.14, top + 0.38, 0.032, tone, -0.32);
-      band(-0.05, w + 0.05, top + 0.38, top + 0.51, 0.13, precast, -0.41);
+      band(0, w, top, top + 0.38, 0, tone, -0.32);
+      band(-0.05, w + 0.05, top + 0.38, top + 0.48, 0.08, ring === end ? precast : slate, -0.41);
     });
-    mass.block(shops, { top: 4.14, tone: recess, edges: false });
-    let base = 4.14;
-    if (ring === corner) {
-      // Both storeys share the same notched plan. Full-width masonry
-      // between them closes the heads and carries the brick spandrels.
-      for (const sill of gallerySills) {
-        mass.block(ring, { base, top: sill, tone, soffit: true, edges: false });
-        base = sill + sashHeight;
-        mass.block(openings, { base: sill, top: base, tone, edges: false });
-      }
+    mass.block(base, { top: 4.14, tone: recess, edges: false });
+    // Cut the window recesses only through the glazed storeys. The
+    // solid belt below and the projecting head above close each reveal.
+    if (ring !== end) {
+      if (sill > 4.14) mass.block(ring, { base: 4.14, top: sill, tone, soffit: true, edges: false });
+      mass.block(upper, { base: sill, top: head, tone, edges: false });
     }
-    mass.block(ring, { base, top, tone, roof: roofs[1], soffit: true, edges: false });
+    mass.block(ring, { base: ring === end ? 4.14 : head, top, tone, roof: roofs[1], soffit: true, edges: false });
     roofSheets(decks, ring, top + 0.03, 0);
   }
 
-  // Low stair enclosure and skylights sit behind the street parapets.
+  // Carry each course around the skew corner in one piece. Intersect
+  // the two offsets on the angle bisector so the projecting lip closes.
+  const front = face(mass, split, p[2]);
   const olney = face(mass, p[2], p[3]);
+  const [x, z] = p[2];
+  const [a, b] = front.point(front.length, 1), [u, v] = olney.point(0, 1);
+  const scale = 1 / (1 + (a - x) * (u - x) + (b - z) * (v - z));
+  for (const [low, high, out, tone] of [
+    [4.63, 4.83, 0.09, lintel], [5.86, 6.06, 0.09, lintel], [12.42, 12.62, 0.09, lintel],
+    [12.92, 13.08, 0.23, cornice], [13.08, 13.36, 0.45, lintel], [13.36, 13.43, 0.51, precast],
+  ]) {
+    const join = [x + (a + u - 2 * x) * scale * out, z + (b + v - 2 * z) * scale * out];
+    mass.block([front.point(0, out), join, olney.point(olney.length, out), p[3], p[2], split],
+      { base: low, top: high, tone, edges: false, soffit: true });
+  }
+
+  // Low stair enclosure and skylights sit behind the street parapets.
   const stair = olney.rect(19, 26, -7.1, -11.6);
   mass.block(stair, { base: 13.54, top: 15.67, tone: masonry[2] });
   around(mass, stair, ({ length: w, band }) => band(0, w, 15.57, 15.76, 0.12, slate, -0.24));
   const motor = face(mass, p[1], split);
   for (const x of [3.68, 11.02]) {
-    motor.band(x - 1.74, x + 1.74, 9.26, 9.64, -6.2, slate, -21.4);
+    motor.band(x - 1.74, x + 1.74, 8.02, 8.4, -6.2, slate, -21.4);
     const cap = r => motor.rect(x - r, x + r, -6.26, -21.34);
-    mass.loft(cap(1.68), cap(0.08), 9.64, 10.32, silver, { cap: true });
-    motor.band(x - 0.09, x + 0.09, 10.29, 10.39, -6.2, slate, -21.4);
+    mass.loft(cap(1.68), cap(0.08), 8.4, 9.08, silver, { cap: true });
+    motor.band(x - 0.09, x + 0.09, 9.05, 9.15, -6.2, slate, -21.4);
   }
 }
 
 // Recess the steel glazing inside the piers. On Olney the second
 // opening is a sectional garage door which comes down to the paving.
-function showroomBase(mass, brick, glass, wall, outline, count, tone, olney, gallery) {
+function showroomBase(mass, brick, glass, wall, outline, count, tone, olney) {
   const { point, length: w, band } = wall;
   const pitch = w / count;
   const pier = (l, r) => {
@@ -145,17 +176,13 @@ function showroomBase(mass, brick, glass, wall, outline, count, tone, olney, gal
   };
   let start = 0;
   for (let j = 0; j < count; j++) {
-    const l = pitch * j + (j ? 0.42 : 0.73);
-    const r = pitch * (j + 1) - (j === count - 1 ? 0.73 : 0.42);
+    const l = pitch * j + (j ? halfPier : 0.73);
+    const r = pitch * (j + 1) - (j === count - 1 ? 0.73 : halfPier);
     const garage = olney && j === 1;
     const door = !olney || j === 3;
     const inset = garage ? 0.54 : 0.34;
     pier(start, l);
     start = r;
-    if (gallery) {
-      galleryShop(mass, brick, glass, wall, outline, l, r, tone, j === 0);
-      continue;
-    }
     const a = point(l, -inset), b = point(r, -inset);
     outline.push(point(l), a, b, point(r));
     const bay = face(mass, a, b);
@@ -191,110 +218,72 @@ function showroomBase(mass, brick, glass, wall, outline, count, tone, olney, gal
   band(0, w, 4.27, 4.47, 0.08, lintel);
 }
 
-// The Granby entrances flank the two broad steel display windows.
-// Take the glass around the corner into each recess, with a single
-// leaf tucked behind the outer pier and a stone threshold below.
-function galleryShop(mass, brick, glass, { point, band }, outline, l, r, tone, left) {
-  const frame = FRONTAGE.tires, back = -0.91, front = -0.24;
-  const hinge = left ? l + 1.12 : r - 1.12;
-  const a = left ? hinge : l, b = left ? r : hinge;
-  const jamb = left ? l : hinge;
-  const deep = point(hinge, back), lip = point(hinge, front);
-  const reveal = left ? [point(l, back), deep, lip, point(r, front)]
-    : [point(l, front), lip, deep, point(r, back)];
-  outline.push(point(l), ...reveal, point(r));
-  const door = face(mass, point(jamb, back), point(jamb + 1.12, back));
-  lights(glass, door, 0, 1.12, 0.04, 2.56, 1, frame);
-  const fanlight = face(mass, point(jamb, front), point(jamb + 1.12, front));
-  lights(glass, fanlight, 0, 1.12, 2.56, 4.14, 1, frame, 1);
-  band(jamb, jamb + 1.12, 2.51, 2.61, front, frame, back);
-  const jambFace = left ? face(mass, point(l), point(l, back)) : face(mass, point(r, back), point(r));
-  brickFace(brick, jambFace.point(0), jambFace.point(jambFace.length), 4.14, tone, 0.45, { rise: 0.45 });
-  jambFace.band(0, jambFace.length, 0, 0.45, 0.02, cornice);
-  door.band(0, 1.12, 0, 0.2, 0.1, frame);
-  for (const x of [0, 1.04]) door.band(x, x + 0.08, 0.2, 2.51, 0.12, frame);
-  const pull = left ? 0.93 : 0.19;
-  door.band(pull - 0.024, pull + 0.024, 0.86, 1.47, 0.15, silver, 0.08);
-  band(jamb, jamb + 1.12, 0, 0.035, 0, cornice, back);
-  const turn = face(mass, reveal[1], reveal[2]);
-  lights(glass, turn, 0, turn.length, 0.04, 2.56, 1, frame);
-  const shop = face(mass, point(a, front), point(b, front));
-  lights(glass, shop, 0, b - a, 1.1, 4.14, 4, frame, 2);
-  for (const y of [2.51, 3.32]) band(l, r, y, y + 0.09, front + 0.12, frame, front);
-  band(a, b, 0, 0.45, 0.07, cornice, front);
-  band(a, b, 0.45, 1.06, 0, tone, front);
-  brickFace(brick, point(a), point(b), 1.06, tone, 0.45, { offset: a, rise: 0.45 });
-  band(a, b, 1.06, 1.13, 0.052, tone, front);
+// The paired display windows face Granby. Both doorways sit against
+// the outside piers, another step back from the display glass.
+function galleryDoors(mass, brick, glass, { point, band, length: w }, outline, tone) {
+  const pier = (l, r, top = 4.14) => {
+    brickFace(brick, point(l), point(r), top, tone, 0.42, { offset: l, rise: 0.42 });
+    band(l, r, 0, 0.42, 0.065, cornice);
+  };
+  const middle = w / 2;
+  pier(0, 1.18);
+  pier(middle - 0.71, middle + 0.71);
+  pier(w - 1.18, w);
+  for (const side of [-1, 1]) {
+    const l = side < 0 ? 1.18 : middle + 0.71;
+    const r = side < 0 ? middle - 0.71 : w - 1.18;
+    const split = side < 0 ? l + 1.53 : r - 1.53;
+    const jamb = side < 0 ? l : split;
+    const a = side < 0 ? split : l, b = side < 0 ? r : split;
+    const left = side < 0 ? -0.76 : -0.21, right = side < 0 ? -0.21 : -0.76;
+    outline.push(point(l), point(l, left), point(split, left), point(split, right), point(r, right), point(r));
+    const entry = face(mass, point(jamb, -0.76), point(jamb + 1.53, -0.76));
+    lights(glass, entry, 0, 1.53, 0.12, 4.14, 2, slate);
+    entry.band(0, 1.53, 2.48, 2.6, 0.13, lintel);
+    band(jamb, jamb + 1.53, 0, 0.045, 0, cornice, -0.76);
+    const display = face(mass, point(a, -0.21), point(b, -0.21));
+    lights(glass, display, 0, b - a, 1, 4.14, 2, slate, 1);
+    band(a, b, 0, 1, 0, tone, -0.21);
+    pier(a, b, 0.96);
+    band(a, b, 0.96, 1.05, 0.08, cornice, -0.21);
+    band(l, r, 3.35, 3.45, -0.05, slate, -0.76);
+    band(split - 0.067, split + 0.067, 0, 4.14, -0.04, slate, -0.76);
+  }
 }
 
-const gallerySills = [5.87, 9.54], sashHeight = 2.07;
-
-// Granby has two triplets. On Olney the narrower pairs alternate
-// with wider ones, with a single light at the stair. Keep the white
-// sash frames behind the brick reveals on both street elevations.
-function galleryWindows(mass, brick, glass, wall, openings, tone, olney) {
-  const { point, length: w, band, panel } = wall;
-  const spans = olney ? [2, 2, 2, 2, 1, 2, 2] : [3, 3];
-  const pitch = w / spans.length;
-  const bond = (l, r, y, h) => brickFace(brick, point(l), point(r), h, tone, y, { offset: l, rise: y });
-  const [lower, upper] = gallerySills;
-  bond(0, w, 4.14, lower);
-  bond(0, w, lower + sashHeight, upper);
-  bond(0, w, upper + sashHeight, 13.54);
-  const inset = face(mass, point(0, -0.26), point(w, -0.26));
+// Triplets of pale steel sashes sit behind the brick piers. Set the
+// spandrel forward of the glass but back from the masonry face.
+function upperSashes(mass, brick, glass, wall, outline, count, tone, sill, head) {
+  const { point, length: w, band } = wall;
+  const pitch = w / count;
+  const pier = (l, r, low = sill, high = head) =>
+    brickFace(brick, point(l), point(r), high, tone, low, { offset: l, rise: low });
   let start = 0;
-  spans.forEach((count, i) => {
-    const x = (i + 0.5) * pitch;
-    const spacing = olney ? (i % 2 ? 1.61 : 1.24) : 1.58;
-    const half = olney ? 0.51 : 0.56;
-    const first = x - (count - 1) * spacing / 2;
-    const a = first - half - 0.09, b = 2 * x - a;
-    band(a, b, upper - 0.13, upper, 0.12, lintel, -0.26);
-    // Thin pale inlays enclose a field of running bond between floors.
-    for (const y of [8.35, 9.12]) panel(a + 0.13, b - 0.13, y, y + 0.06, lintel, 0.052);
-    for (const edge of [a + 0.16, b - 0.16]) {
-      panel(edge - 0.03, edge + 0.03, 8.35, 9.18, lintel, 0.052);
-      for (const y of [8.38, 9.15]) panel(edge - 0.072, edge + 0.072, y - 0.07, y + 0.07, lintel, 0.07);
-    }
-    for (let j = 0; j < count; j++) {
-      const c = first + j * spacing, l = c - half, r = c + half;
-      openings.push(point(l), inset.point(l), inset.point(r), point(r));
-      for (const y of gallerySills) {
-        const head = y + sashHeight;
-        bond(start, l, y, head);
-        lights(glass, inset, l, r, y, head, 1, lintel, i + j);
-        for (const dir of [-1, 1]) {
-          const t = c + dir * half / 3;
-          inset.panel(t - 0.016, t + 0.016, y, head, lintel, 0.09);
+  for (let i = 0; i < count; i++) {
+    const l = (i + 0.18) * pitch, r = (i + 0.82) * pitch;
+    pier(start, l);
+    start = r;
+    const a = point(l, -0.29), b = point(r, -0.29);
+    outline.push(point(l), a, b, point(r));
+    const bay = face(mass, a, b);
+    const gap = pitch * 0.077, width = (r - l - gap * 2) / 3;
+    for (let j = 0; j < 3; j++) {
+      const x = j * (width + gap);
+      for (const [low, high] of [[sill, 8.31], [9.9, head]]) {
+        if (j) {
+          band(l + x - gap, l + x, low, high, 0, tone, -0.29);
+          pier(l + x - gap, l + x, low, high);
         }
-        for (let k = 1; k < 4; k++) {
-          const t = y + sashHeight * k / 4, h = k === 2 ? 0.038 : 0.016;
-          inset.panel(l, r, t - h, t + h, lintel, 0.1);
-        }
-        if (y === lower) band(l - 0.05, r + 0.05, y - 0.09, y, 0.08, lintel, -0.26);
-        panel(l - 0.09, r + 0.09, head, head + 0.08, cornice, 0.056);
+        lights(glass, bay, x, x + width, low, high, 3, precast, i + j);
+        bay.band(x, x + width, low + 0.94, low + 1.01, 0.1, lintel);
+        for (const t of [x, x + width - 0.075]) bay.band(t, t + 0.075, low, high, 0.17, lintel);
       }
-      start = r;
     }
-  });
-  for (const y of gallerySills) bond(start, w, y, y + sashHeight);
-  // Return the stone courses and the stepped cornice around the corner.
-  const course = (y, h, d, colour) => band(olney ? -d : 0, olney ? w : w + d, y, h, d, colour);
-  const bays = olney ? 5 : 2;
-  for (let i = 0; i <= bays; i++) {
-    const x = Math.max(0.36, Math.min(w - 0.36, i * w / bays));
-    band(x - 0.23, x + 0.23, 4.63, 5.09, 0.064, lintel);
-    panel(x - 0.16, x + 0.16, 4.7, 5.02, precast, 0.073);
+    band(l, r, 8.31, 9.9, -0.07, tone, -0.29);
+    brickFace(brick, point(l, -0.07), point(r, -0.07), 9.9, tone, 8.31, { offset: l, rise: 8.31 });
+    for (const y of [8.7, 9.41]) band(l + 0.19, r - 0.19, y, y + 0.073, 0.035, lintel, -0.07);
+    for (const t of [l + 0.19, r - 0.26]) band(t, t + 0.07, 8.773, 9.41, 0.035, lintel, -0.07);
+    for (const y of [sill, 9.9]) band(l - 0.06, r + 0.06, y - 0.13, y, 0.15, lintel, -0.29);
   }
-  course(5.26, 5.46, 0.11, lintel);
-  course(12.13, 12.28, 0.13, lintel);
-  course(12.66, 12.79, 0.19, cornice);
-  course(12.79, 12.93, 0.28, lintel);
-  course(12.93, 13.08, 0.39, lintel);
-  course(13.08, 13.14, 0.42, cornice);
-  const dentils = Math.floor(w / 0.24);
-  for (let j = 0; j < dentils; j++) {
-    const x = (j + 0.5) * w / dentils;
-    band(x - 0.067, x + 0.067, 12.62, 12.79, 0.24, lintel, 0.12);
-  }
+  pier(start, w);
 }

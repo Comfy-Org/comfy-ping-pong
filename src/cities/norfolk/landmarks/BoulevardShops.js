@@ -1,6 +1,44 @@
 import { FRONTAGE as t } from '../materials.js';
 import { lights } from './StreetFront.js';
 
+// Turn the steel sash around the short return at the Llewellyn fork.
+// Keep each cast sill within its bay of four divided hopper lights.
+export function llewellynBay({ band, panel }, x, span, head) {
+  const l = x - span / 2, r = x + span / 2;
+  band(l - 0.12, r + 0.12, 0.81, 0.983, 0.232, t.precast);
+  band(l - 0.067, r + 0.067, 0.75, 0.811, 0.159, t.masonry[2]);
+  band(l - 0.09, r + 0.09, head, head + 0.231, 0.123, t.masonry[0]);
+  for (let j = 1; j < 18; j++) {
+    const u = l - 0.09 + (span + 0.18) * j / 18;
+    panel(u - 0.009, u + 0.009, head, head + 0.231, t.stone, 0.133);
+  }
+  for (let j = 0; j <= 4; j++) {
+    const u = l + span * j / 4;
+    band(u - 0.038, u + 0.038, 0.98, head, 0.164, t.slate);
+    if (j === 4) break;
+    const mid = u + span / 8;
+    panel(mid - 0.021, mid + 0.021, head - 0.7, head, t.slate, 0.118);
+  }
+  band(l, r, head - 0.788, head - 0.68, 0.179, t.slate);
+  band(l, r, 1.68, 1.76, 0.151, t.slate);
+  panel(l, r, 2.862, 2.912, t.slate, 0.103);
+  // The central pair of hoppers have separate lower rails and catches.
+  // Fit the air bricks between the plinth and the cast sill.
+  for (const sign of [-1, 1]) {
+    const u = x + sign * span / 8, half = span / 8 - 0.047;
+    for (const h of [1.018, 1.596]) band(u - half, u + half, h, h + 0.061, 0.136, t.slate);
+    panel(u - 0.018, u + 0.018, 1.077, 1.596, t.slate, 0.119);
+    band(u - 0.078, u + 0.078, 1.632, 1.685, 0.176, t.silver, 0.112);
+    const vent = x + sign * span * 0.375;
+    panel(vent - 0.315, vent + 0.315, 0.401, 0.684, t.masonry[2], 0.047);
+    for (let j = -2; j <= 2; j++) {
+      const d = vent + j * 0.112;
+      panel(d - 0.033, d + 0.033, 0.446, 0.639, t.recess, 0.068);
+    }
+  }
+  band(l - 0.14, r + 0.14, head + 0.231, head + 0.302, 0.179, t.precast);
+}
+
 // A straight offset leaves a wedge open at every bend. Intersect the
 // adjacent offset lines once for each end of the full-width courses.
 export function curvedBands(mass, runs, i) {

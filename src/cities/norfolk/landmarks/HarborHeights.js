@@ -3,7 +3,12 @@ import { around, brickFace, canopy, face, lights } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
 const { awnings, bronze, cornice, lintel, masonry, precast, recess, roofs, slate } = FRONTAGE;
-const belt = 8.45, pitch = 3.18, crown = belt + 11 * pitch, roof = crown + 2 * pitch;
+// A tall market floor, three parking decks, two glazed levels and
+// nine residential floors. Carry the same slab lines into the court.
+const belt = 8.45, pitch = 3.18;
+const garage = 3, podium = garage + 2, floors = podium + 9;
+const floor = k => belt + k * pitch;
+const crown = floor(floors - 2), roof = floor(floors);
 
 // Keep the brick bond continuous across the piers and spandrels.
 // The glass sits inside the footprint, behind the exposed returns.
@@ -53,10 +58,13 @@ function shops(mass, bricks, glass, f, count, college) {
     const l = j * bay, r = l + bay;
     const solid = college && j >= 3;
     const a = l + (solid ? 0.59 : 0.35), b = r - (solid ? 0.59 : 0.35);
-    const tone = solid ? masonry[4] : masonry[2];
+    // Buff brick at the clipped entrance corners wraps the ends
+    // of the darker market row. Keep the pier bases flush along the walk.
+    const end = j === 0 || j === count - 1;
+    const tone = solid ? masonry[4] : end ? masonry[3] : masonry[1];
     for (const [u, v] of [[l, a], [b, r]]) {
       wall(bricks, f, u, v, 0.72, belt, tone, 0.055);
-      band(u, v, 0, 0.72, 0.11, slate, -1.02);
+      band(u, v, 0, 0.72, 0.11, end ? cornice : slate, -1.02);
       band(u, v, 0.69, 0.81, 0.16, cornice, -0.14);
     }
     wall(bricks, f, a, b, 3.26, 5.12, tone);
@@ -78,7 +86,7 @@ function shops(mass, bricks, glass, f, count, college) {
     back.band(0, b - a, 2.43, 2.52, 0.12, bronze);
     if (!door) band(a, b, 0, 0.43, -0.24, slate, -1.03);
     else back.band(0, b - a, 0, 0.18, 0.12, bronze);
-    canopy(mass, f, a, b, 2.86, 4.14, 1.72, awnings[0]);
+    canopy(mass, f, a, b, 2.86, 4.14, 1.72, awnings[2]);
     for (const side of [a + 0.38, b - 0.67]) {
       for (const start of [side, side + 0.18]) {
         const strip = d => rect(start, start + 0.095, d, d - 0.022);
@@ -94,8 +102,8 @@ function stack(mass, glass, outline) {
   mass.block(outline, { base: belt, top: roof + 0.46, tone: lintel, roof: roofs[0], soffit: true });
   for (let i = 1; i < outline.length; i++) {
     const f = face(mass, outline[i - 1], outline[i]);
-    for (let k = 0; k < 13; k++) {
-      const y = belt + pitch * k;
+    for (let k = 0; k < floors; k++) {
+      const y = floor(k);
       lights(glass, f, 0, f.length, y + 0.28, y + 2.58, Math.ceil(f.length / 1.22), bronze, k);
       f.panel(0, f.length, y + 2.58, y + 2.66, cornice, 0.06);
     }
@@ -118,8 +126,20 @@ function corner(mass, glass, { point, length: w, band }) {
   band(0, w, 3.02, 3.25, 0.46, cornice, -0.94);
   lights(glass, back, 0, w, 5.35, belt, 4, bronze);
   band(0, w, 5.16, 5.38, 0.72, lintel, -0.96);
-  band(0, w, 6.38, 6.46, 0.66, bronze, 0.58);
-  for (let u = 0; u < w; u += 0.17) band(u, u + 0.038, 5.38, 6.4, 0.65, bronze, 0.6);
+  // The diagonal doors sit back under a bow-fronted concrete hood.
+  // Wrap the pale lip around the dark soffit and return both into
+  // the side piers. The upper glazing continues behind the hood.
+  const bow = depth => {
+    const arc = Array.from({ length: 17 }, (_, i) => {
+      const a = (i - 8) * Math.PI / 16;
+      return point(w / 2 + Math.sin(a) * (w / 2 + depth), 0.19 + depth + 1.64 * Math.cos(a));
+    });
+    return [...arc, point(w + depth, -0.93), point(-depth, -0.93)];
+  };
+  const hood = bow(0.09);
+  mass.block(bow(0), { base: 7.27, top: 7.41, tone: slate, soffit: true, edges: false });
+  mass.block(hood, { base: 7.41, top: belt, tone: lintel, soffit: true, edges: false });
+  mass.block(bow(0.16), { base: belt - 0.15, top: belt + 0.04, tone: cornice, edges: false });
   for (const x of [0, w - 0.28]) band(x, x + 0.28, 0, belt, 0.14, lintel, -0.94);
   stack(mass, glass, [point(0), point(0.34, 0.55), point(w - 0.34, 0.55), point(w)]);
 }
@@ -147,8 +167,36 @@ function terrace(mass, f, x, y) {
   }
 }
 
-// Two tiers of dark screened openings run behind the base of the
-// tower. Above them the balcony stacks flank the canted window bays.
+// Recess the parking screens between brick piers. The windows on the
+// next two floors span nearly a whole bay, below the narrower stacks.
+function podiumBay(mass, bricks, glass, f, a, b, j) {
+  const { point, band } = f;
+  const l = a + 0.45, r = b - 0.45;
+  for (const [u, v] of [[a, l], [r, b]]) {
+    wall(bricks, f, u, v, belt, floor(garage), masonry[4], 0.09);
+    band(u, v, floor(garage), floor(podium), 0.14, precast, -0.56);
+  }
+  const back = face(mass, point(l, -0.39), point(r, -0.39));
+  for (let k = 0; k < podium; k++) {
+    const y = floor(k);
+    if (k < garage) {
+      wall(bricks, f, l, r, y, y + 0.84, masonry[4], 0.09);
+      wall(bricks, f, l, r, y + 2.47, floor(k + 1), masonry[4], 0.09);
+      back.panel(0, r - l, y + 0.84, y + 2.47, FRONTAGE.tires, 0);
+      for (let i = 1; i < 6; i++) {
+        const u = l + i * (r - l) / 6;
+        f.panel(u - 0.029, u + 0.029, y + 0.84, y + 2.47, bronze, -0.055);
+      }
+      band(l, r, y + 1.96, y + 2.04, -0.04, bronze, -0.43);
+    } else {
+      band(l, r, y, y + 0.61, 0.08, precast, -0.54);
+      band(l, r, y + 2.69, floor(k + 1), 0.08, precast, -0.54);
+      lights(glass, back, 0, r - l, y + 0.61, y + 2.69, 4, bronze, j + k);
+      back.panel(0, r - l, y + 2.04, y + 2.13, bronze, 0.094);
+    }
+  }
+}
+
 function elevation(mass, bricks, glass, f, bays, long) {
   const { length, point, band, panel } = f;
   const step = length / bays;
@@ -158,34 +206,21 @@ function elevation(mass, bricks, glass, f, bays, long) {
       stack(mass, glass, [point(a, -0.51), point(a + 0.52, 0.91), point(b - 0.52, 0.91), point(b, -0.51)]);
       continue;
     }
+    podiumBay(mass, bricks, glass, f, a, b, j);
     const centre = long && j > 4 && j < bays - 5;
     const tone = centre ? lintel : precast;
     const balconies = long ? [0, 3, 5, 10, 12, 15].includes(j) : j === 2 || j === bays - 2;
     const l = x - 1.46, r = x + 1.46;
     const back = face(mass, point(l, -0.36), point(r, -0.36));
-    const podium = belt + 2 * pitch;
     for (const [lo, hi] of [[a, l], [r, b]]) {
-      wall(bricks, f, lo, hi, belt, podium, masonry[4], 0.09);
-      band(lo, hi, podium, crown, 0.19, tone, -0.56);
+      band(lo, hi, floor(podium), crown, 0.19, tone, -0.56);
       band(lo, hi, crown, roof, 0.04, lintel, -0.56);
     }
-    for (let k = 0; k < 13; k++) {
-      const y = belt + k * pitch;
-      if (k < 2) {
-        wall(bricks, f, l, r, y, y + 0.88, masonry[4], 0.09);
-        wall(bricks, f, l, r, y + 2.51, y + pitch, masonry[4], 0.09);
-        panel(l, r, y + 0.88, y + 2.51, FRONTAGE.tires, -0.41);
-        for (let i = 1; i < 6; i++) {
-          const u = l + i * (r - l) / 6;
-          panel(u - 0.029, u + 0.029, y + 0.88, y + 2.51, bronze, -0.055);
-        }
-        band(l, r, y + 1.96, y + 2.04, -0.04, bronze, -0.43);
-        continue;
-      }
-      const finish = k < 11 ? tone : lintel;
-      const sill = balconies ? 0.08 : 0.73, depth = k < 11 ? 0.19 : 0.04;
+    for (let k = podium; k < floors; k++) {
+      const y = floor(k), finish = y < crown ? tone : lintel;
+      const sill = balconies ? 0.08 : 0.73, depth = y < crown ? 0.19 : 0.04;
       band(l, r, y, y + sill, depth, finish, -0.56);
-      band(l, r, y + 2.63, y + pitch, depth, finish, -0.56);
+      band(l, r, y + 2.63, floor(k + 1), depth, finish, -0.56);
       lights(glass, back, 0, r - l, y + sill, y + 2.63, balconies ? 3 : 4, bronze, k + j);
       back.panel(0, r - l, y + 2.04, y + 2.13, bronze, 0.092);
       panel(a, b, y + 2.98, y + 3.02, cornice, depth + 0.02);
@@ -197,7 +232,9 @@ function elevation(mass, bricks, glass, f, bays, long) {
       }
     }
   }
-  band(0, length, belt + 2 * pitch - 0.15, belt + 2 * pitch, 0.24, cornice, -0.57);
+  for (const level of [garage, podium]) {
+    band(0, length, floor(level) - 0.18, floor(level) + 0.04, 0.31, lintel, -0.57);
+  }
   band(0, length, crown - 0.16, crown + 0.08, 0.33, lintel, -0.54);
   band(0, length, roof, roof + 0.73, 0.22, lintel, -0.64);
   band(0, length, roof + 0.73, roof + 0.84, 0.28, cornice, -0.69);
@@ -218,8 +255,25 @@ export function harborHeights(mass, bricks, glass, decks, ring) {
   });
   const upper = shell(0.51);
   mass.block(shell(1.03), { top: belt, tone: recess });
-  mass.block(upper, { base: belt, top: roof, tone: precast, roof: roofs[1], soffit: true });
-  roofSheets(decks, upper, roof + 0.024, 7);
+  // The court side of the crown steps in behind the two end wings.
+  // Keep the street wall continuous and expose a low roof between them.
+  const court = face(mass, ring[1], ring[2]);
+  const step = 3.85;
+  const inset = [court.point(0, -step), court.point(court.length, -step)];
+  const penthouse = upper.slice();
+  penthouse.splice(1, 2, ...inset);
+  mass.block(upper, { base: belt, top: crown, tone: precast, roof: roofs[1], soffit: true, edges: false });
+  mass.block(penthouse, { base: crown, top: roof, tone: lintel, roof: roofs[1], edges: false });
+  roofSheets(decks, court.rect(0, court.length, 0, -step), crown + 0.024, 0);
+  roofSheets(decks, penthouse, roof + 0.024, 7);
+  const setBack = face(mass, ...inset);
+  const span = setBack.length / 6;
+  for (let j = 0; j < 6; j++) {
+    const x = (j + 0.5) * span;
+    lights(glass, setBack, x - 2.69, x + 2.69, crown + 0.66, roof - 0.62, 4, bronze, j);
+    setBack.band(x - 2.72, x + 2.72, crown + pitch - 0.1, crown + pitch + 0.25, 0.11, precast);
+  }
+  setBack.band(0, court.length, roof - 0.17, roof + 0.29, 0.16, lintel, -0.44);
   around(mass, ring, (f, i) => {
     const w = f.length;
     if (i === 6 || i === 8) {
@@ -233,19 +287,25 @@ export function harborHeights(mass, bricks, glass, decks, ring) {
     } else if (w > 4) {
       // The south return comes into view above the lower garage,
       // two levels before the walls around the inner court.
-      const first = i === 4 ? 2 : 4;
+      const first = i === 4 ? garage : podium;
       if (i === 4) f.band(0, w, 0, roof, 0.012, precast, -1.15);
       const bays = Math.round(w / 4.25);
+      const last = i === 1 ? floors - 2 : floors;
       for (let j = 0; j < bays; j++) {
         const x = (j + 0.5) * w / bays;
-        for (let k = first; k < 13; k++) {
-          const y = belt + pitch * k;
+        for (let k = first; k < last; k++) {
+          const y = floor(k);
           lights(glass, f, x - 1.31, x + 1.31, y + 0.7, y + 2.6, 3, bronze, j + k);
           f.band(x - 1.4, x + 1.4, y + 0.56, y + 0.7, 0.17, cornice);
           if (i === 4 && j === 1) terrace(mass, f, x, y + 0.06);
         }
       }
-      for (const y of [belt + pitch * first, crown, roof]) {
+      if (i === 1) {
+        f.band(0, w, crown - 0.29, crown + 0.81, 0.2, precast, -0.36);
+        f.band(0, w, crown + 0.81, crown + 0.94, 0.25, lintel, -0.41);
+        return;
+      }
+      for (const y of [floor(first), crown, roof]) {
         f.band(0, w, y - 0.2, y + 0.04, 0.28, lintel);
       }
       f.band(0, w, crown, roof, 0.026, lintel);
@@ -255,7 +315,7 @@ export function harborHeights(mass, bricks, glass, decks, ring) {
   });
   const street = face(mass, ring[7], ring[8]);
   for (const x of [17, street.length - 17]) {
-    const core = street.rect(x - 5.6, x + 5.6, -6.2, -13.1);
+    const core = street.rect(x - 4.9, x + 4.9, -5.1, -10.28);
     mass.block(core, { base: roof, top: roof + 2.92, tone: cornice });
     roofSheets(decks, core, roof + 2.95, 0);
     around(mass, core, f => {
@@ -265,38 +325,93 @@ export function harborHeights(mass, bricks, glass, decks, ring) {
   }
 }
 
+// The square lantern stands on the projecting corner of the low
+// wing. Set the hipped cap back above a recessed panel on each face.
+function courtLantern(mass, f, base) {
+  const plan = inset => f.rect(inset, f.length - inset, -inset, inset - f.length);
+  const curb = base + 0.92, eaves = base + 6.14;
+  mass.block(plan(0.19), { base, top: curb, tone: cornice });
+  mass.block(plan(0.61), { base: curb, top: eaves, tone: precast });
+  around(mass, plan(0.61), ({ length: w, band }) => {
+    for (const u of [0, w - 0.74]) band(u, u + 0.74, curb, eaves, 0.27, lintel);
+    band(0.74, w - 0.74, curb, curb + 0.54, 0.18, lintel);
+    band(0.74, w - 0.74, eaves - 0.54, eaves, 0.18, lintel);
+  });
+  mass.block(plan(0.21), { base: eaves, top: eaves + 0.42, tone: lintel, soffit: true });
+  mass.loft(plan(0.06), plan(f.length / 2 - 0.12), eaves + 0.42, eaves + 2.74, slate,
+    { cap: true, soffit: true });
+}
+
 export function harborCourt(mass, bricks, glass, decks, ring) {
-  const top = belt + pitch * 4;
-  // The low wing steps out from under the tower towards the lane.
-  // Its taller brick head closes the view down College Place.
-  mass.block(ring, { top, tone: masonry[1], roof: roofs[1] });
-  const head = [ring[10], ring[11], ...ring.slice(0, 4), ring[4], [-240.82, 449.02]];
-  mass.block(head, { base: top, top: top + 2.38, tone: precast });
-  roofSheets(decks, head, top + 2.41, 1);
-  roofSheets(decks, ring, top + 0.024, 4);
+  const top = floor(podium);
+  // Recess the deck faces behind the piers along the lane. The
+  // glazed bridge above them turns back into the south wing.
+  const lane = face(mass, ring[4], ring[5]);
+  const inset = ring.slice();
+  inset[4] = lane.point(0, -1.28);
+  inset[5] = lane.point(lane.length, -1.28);
+  mass.block(inset, { top, tone: precast, roof: roofs[1], edges: false });
+  roofSheets(decks, inset, top + 0.024, 4);
+  courtLantern(mass, face(mass, ring[1], ring[2]), top);
   around(mass, ring, (f, i) => {
     if (i >= 7 && i < 11) return;
-    const high = i >= 4 && i <= 6 ? top : top + 2.38;
-    const w = f.length;
-    brickFace(bricks, f.point(0), f.point(w), top - 0.18, masonry[1], 0, {});
-    f.band(0, w, 0, 0.63, 0.09, slate);
-    f.band(0, w, high - 0.34, high, 0.32, lintel, -0.52);
-    if (high > top) f.band(0, w, top, high - 0.34, 0.1, precast);
-    if (w < 3) return;
-    const n = Math.ceil(f.length / 5);
-    for (let j = 0; j <= n; j++) {
-      const x = j * w / n;
-      f.band(Math.max(0, x - 0.19), Math.min(w, x + 0.19), 0.63, high - 0.34, 0.16, precast);
+    const { length: w, point, band } = f;
+    band(0, w, top - 0.33, top + 0.35, 0.24, lintel, -1.36);
+    band(0, w, top + 0.35, top + 0.49, 0.32, cornice, -1.39);
+    if (i < 4) {
+      brickFace(bricks, point(0), point(w), top - 0.33, masonry[1], 0, {});
+      band(0, w, 0, 0.63, 0.09, slate);
+      if (w > 3) {
+        for (const l of [0, w - 0.61]) band(l, l + 0.61, 0.63, top - 0.33, 0.14, precast);
+        wall(bricks, f, 0.61, w - 0.61, 3.8, top - 2.1, masonry[4], 0.055);
+        band(0.61, w - 0.61, top - 2.1, top - 1.86, 0.19, cornice);
+      }
+      return;
     }
-    for (let k = 0; k < 6; k++) {
-      if (i >= 5 && k < 4) continue;
-      const y = k < 2 ? k * belt / 2 : belt + (k - 2) * pitch;
-      f.band(0, w, y + 0.59, y + 0.72, 0.21, cornice);
+    if (i === 4) {
+      band(0, w, 0, belt, 0, masonry[4], -1.34);
+      brickFace(bricks, point(0), point(w), belt, masonry[4]);
+      const n = 5;
       for (let j = 0; j < n; j++) {
-        lights(glass, f, j * f.length / n + 0.36, (j + 1) * f.length / n - 0.36,
-          y + 0.72, y + 2.84, 3, bronze, k + j);
+        const a = j * w / n, b = (j + 1) * w / n;
+        for (const l of [a, b - 0.32]) band(l, l + 0.32, belt, floor(garage), 0, precast, -1.33);
+        f.panel(a, b, belt, floor(garage), recess, -1.24);
+        for (let k = 0; k < garage; k++) {
+          band(a, b, floor(k), floor(k) + 0.91, 0.08, cornice, -1.3);
+        }
+      }
+      band(0, w, floor(garage), top - 0.33, -0.36, precast, -1.3);
+    } else {
+      // Close the short return at the end of the inset deck. Carry
+      // the brick over the blind wall below the upper window band.
+      if (i === 5) band(0, 1.37, 0, top - 0.34, 0, precast, -0.58);
+      brickFace(bricks, point(0), point(w), floor(garage), masonry[1]);
+      band(0, w, 0, 0.65, 0.07, slate);
+      // The long service walls stop at the bridge. Return buff
+      // end piers into the recesses below its projecting sill.
+      const piers = Math.ceil(w / 8);
+      for (let j = 0; j < piers; j++) {
+        const l = w * j / piers, r = w * (j + 1) / piers;
+        for (const x of [l, r - 0.36]) {
+          wall(bricks, f, x, x + 0.36, 0.65, floor(garage) - 0.4, masonry[4], 0.14);
+        }
+        for (const y of [belt, floor(garage) - 1.93]) {
+          band(l + 0.36, r - 0.36, y, y + 0.16, 0.1, cornice);
+        }
       }
     }
-    f.band(0, f.length, top - 0.22, top + 0.44, 0.26, lintel, -0.48);
+    band(0, w, floor(garage) - 0.4, floor(garage), 0.23, lintel, -1.33);
+    const n = Math.ceil(w / 4.9);
+    for (let j = 0; j < n; j++) {
+      const a = j * w / n, b = (j + 1) * w / n;
+      const back = i === 4 ? face(mass, point(a, -0.36), point(b, -0.36)) : face(mass, point(a), point(b));
+      for (let k = garage; k < podium; k++) {
+        const y = floor(k);
+        lights(glass, back, 0.43, b - a - 0.43, y + 0.63, y + 2.58, 3, bronze, k + j);
+        back.panel(0.43, b - a - 0.43, y + 1.99, y + 2.07, bronze, 0.09);
+        band(a, b, y + 0.43, y + 0.63, 0.11, cornice, -0.43);
+      }
+      if (i === 4) band(a, a + 0.38, floor(garage), top - 0.33, 0.04, precast, -0.43);
+    }
   });
 }

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { Flat } from '../geometry.js';
-import { flowerBed } from './GreenFlowers.js';
 import { STREET } from '../landmarks/Podium.js';
-import { FRONTAGE, GREEN_STONE } from '../materials.js';
+import { FRONTAGE, GREEN_STONE, flagColors, leafTints } from '../materials.js';
 
 export const HALF_FIELD = 1.37, HALF_WALK = 1.54;
-const RING = 6.08;
+export const RIM = 6.25, SECTORS = 96;
+const RING = RIM - (HALF_WALK - HALF_FIELD), PITCH = 2 * Math.PI / SECTORS;
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 // Keep the aggregate's grain continuous through the cut stones. Vertex
 // colours are linear multipliers over the same world-mapped stone.
@@ -15,6 +16,7 @@ const field = tint(GREEN_STONE), coping = tint(FRONTAGE.cornice);
 const band = tint(FRONTAGE.stone), reveal = tint(FRONTAGE.roofs[1]);
 const pale = tint(FRONTAGE.lintel), slate = tint(FRONTAGE.slate);
 const clay = FRONTAGE.masonry.slice(0, 3).map(tint);
+const seatHalf = 1.41; // Outer edge of the granite cheeks on each seat bay.
 
 function contact(shadows, [x, z], [u, v], width, strength) {
   shadows.pad((x + u) / 2, STREET, (z + v) / 2, Math.hypot(u - x, v - z), width,
@@ -24,7 +26,7 @@ function contact(shadows, [x, z], [u, v], width, strength) {
 export class GreenPaving extends Flat {
   tones = [];
   indices = [];
-  openings = [];
+  openings = new Set();
   banks = [];
 
   // Continuous bed below the cut stones.
@@ -124,31 +126,40 @@ export class GreenPaving extends Flat {
     if (!end) header(last * pitch);
   }
 
-  roundel(point) {
-    // Cut the coping between consecutive tangent points at the benches.
-    const openings = this.openings.sort(([a], [b]) => a - b);
-    for (let i = 0; i < openings.length; i++) {
-      const start = openings[i][1];
-      const end = i + 1 < openings.length ? openings[i + 1][0] : openings[0][0] + Math.PI * 2;
-      const n = Math.max(1, Math.round((end - start) * RING / 0.48));
-      const outer = RING + HALF_WALK - HALF_FIELD;
-      for (let j = 0; j < n; j++) {
-        const a = start + (end - start) * j / n, b = start + (end - start) * (j + 1) / n;
-        this.stone([point(RING - 0.02, a), point(RING - 0.02, b), point(outer, b), point(outer, a)],
-          coping, 1.1 + 0.05 * Math.cos(j * 3.1), 0.014);
+  roundel(point, shadows) {
+    // Four soldier bricks per half-chord across each approach, with
+    // pale keys at the ends. Leave granite against the lawn and seats.
+    const rim = i => {
+      const a = Math.floor(i / 2) * 2 * PITCH;
+      const p = point(RING, a), q = point(RING, a + 2 * PITCH);
+      return i % 2 ? mix(p, q, 0.5) : p;
+    };
+    for (let i = 0; i < SECTORS; i++) {
+      const p = rim(i), q = rim(i + 1);
+      const a = point(RIM, i * PITCH), b = point(RIM, (i + 1) * PITCH);
+      if (!this.openings.has(i)) {
+        this.stone([p, q, b, a], coping, 1.1 + 0.05 * Math.cos(i * 3.1), 0.014);
+        contact(shadows, a, b, 0.025, 0.25);
+      } else if (!this.openings.has((i + SECTORS - 1) % SECTORS) || !this.openings.has((i + 1) % SECTORS)) {
+        this.stone([p, q, b, a], pale, 1.12, 0.014);
+      } else {
+        const cut = (s, t, j) => mix(s, t, j / 4);
+        for (let j = 0; j < 4; j++) {
+          this.stone([cut(p, q, j), cut(p, q, j + 1), cut(a, b, j + 1), cut(a, b, j)],
+            clay[(i + j) % 3], 0.94, 0.009);
+        }
       }
     }
 
     // The planting sits in the centre of the mapped loop. Keep a
     // flush stone rim and the full walking width around it.
-    const radius = 2.72;
-    this.flowers = flowerBed(point(0, 0), STREET, radius);
+    this.flowerCarpet(point);
     for (let i = 0; i < 48; i++) {
       const a = i * Math.PI / 24, b = (i + 1) * Math.PI / 24;
       const course = (inner, outer, color, light, bevel) =>
         this.stone([point(inner, a), point(inner, b), point(outer, b), point(outer, a)],
           color, light * (1 + 0.055 * Math.cos(i * 2.4 + inner)), bevel);
-      course(radius, 2.81, slate, 0.88, 0.014);
+      course(2.72, 2.81, slate, 0.88, 0.014);
       course(2.81, 3.11, coping, 1.1);
       // Cross bars span the narrow drain between two continuous
       // metal lips. Cut the slots on the chord of the coping stone
@@ -183,66 +194,128 @@ export class GreenPaving extends Flat {
     }
   }
 
-  // Tangent fillets run from the straight walk to the outer ring.
-  // Measure each side independently because the paths miss the centre.
-  flare([[x, z], [u, v], next], cx, cz, tight, shadows) {
-    const len = Math.hypot(u - x, v - z);
-    const dx = (u - x) / len, dz = (v - z) / len;
-    const along = (cx - x) * dx + (cz - z) * dz;
-    const across = (cx - x) * dz - (cz - z) * dx;
-    // The mall walk bends before its first full slab. Follow the next
-    // segment past that bend so the last course meets the slab exactly.
-    const turn = next && Math.atan2(next[1] - v, next[0] - u);
-    const point = (t, d) => {
-      if (t <= len || !next) return [x + dx * t + dz * d, z + dz * t - dx * d];
-      const c = Math.cos(turn), s = Math.sin(turn);
-      return [u + (t - len) * c + s * d, v + (t - len) * s - c * d];
+  // Low, closely spaced annuals in concentric drifts. Draw the
+  // shaded leaf canopy first, then the cupped blooms. All vertices
+  // share the path buffer. Keep the stone surround at walk level.
+  flowerCarpet(point) {
+    const greens = leafTints.map(tint);
+    const [gold, red, cream] = flagColors.slice(2).map(tint);
+    const vertex = (x, z, h, color, light) => {
+      this.at.push(x, h, z);
+      this.tones.push(color[0] * light, color[1] * light, color[2] * light);
     };
-    const edges = [-1, 1].map(side => {
-      const radius = side === tight ? 1.65 : 2.82;
-      const d = side * (HALF_FIELD + radius);
-      const angle = Math.acos(side * (d - across) / (RING + radius));
-      const t = along + (RING + radius) * Math.sin(angle);
-      return { side, radius, d, angle, t };
-    });
-    const start = Math.max(...edges.map(edge => edge.t));
-    // Carry the coping around both curves. Each transverse course
-    // shares the ends of those stones, including on the skew approaches.
-    const rows = 10, cols = 6;
-    const section = (j) => {
-      const k = j / rows;
-      const ends = edges.map(({ side, radius, d, angle, t }) => {
-        const at = r => point(start + (t - start) * k - r * Math.sin(angle * k),
-          d - side * r * Math.cos(angle * k));
-        return [at(radius), at(radius - 0.042), at(radius - (HALF_WALK - HALF_FIELD))];
-      });
-      const [[left], [right]] = ends;
-      const cut = i => left.map((v, n) => v + (right[n] - v) * i / cols);
-      return { cut, ends };
-    };
-    let near = section(0);
-    for (let j = 0; j < rows; j++) {
-      const far = section(j + 1);
-      // Follow the tangent with a slate fillet inside the granite.
-      // Reverse the left bank so both bevels face up.
-      for (const side of [0, 1]) {
-        const p = near.ends[side], q = far.ends[side];
-        for (let k = 0; k < 2; k++) {
-          const strip = [q[k], p[k], p[k + 1], q[k + 1]];
-          this.stone(side ? strip : strip.reverse(), k ? coping : slate, 1.1, k ? 0.014 : 0.007);
+    let seed = 1971;
+    const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const bloom = [];
+    // Close the soil all the way to the chords of the slate rim.
+    const centre = this.at.length / 3;
+    vertex(...point(0, 0), 0, greens[4], 0.39);
+    for (let i = 0; i < 48; i++) {
+      vertex(...point(2.72, i * Math.PI / 24), 0, greens[4], 0.24);
+      this.indices.push(centre, centre + 1 + (i + 1) % 48, centre + 1 + i);
+    }
+    for (let row = 0; row < 15; row++) {
+      const count = Math.max(1, Math.round(2 * Math.PI * row));
+      for (let i = 0; i < count; i++) {
+        const angle = (i + random() * 0.48) * Math.PI * 2 / count;
+        const [x, z] = point(row * 0.18 + random() * 0.055, angle);
+        const start = this.at.length / 3;
+        const leaf = greens[Math.floor(random() * greens.length)];
+        vertex(x, z, 0.021, leaf, 1.25);
+        for (let k = 0; k < 8; k++) {
+          const a = angle + k * Math.PI / 4;
+          const r = k % 2 ? 0.088 : 0.144;
+          vertex(x + r * Math.cos(a), z + r * Math.sin(a), 0, leaf, k % 2 ? 0.35 : 0.83);
+          this.indices.push(start, start + 1 + (k + 1) % 8, start + 1 + k);
         }
-        contact(shadows, p[2], q[2], 0.018, 0.19);
+        if (row === 14 || row === 9 || random() < 0.13) continue;
+        const color = row >= 12 || row < 3 ? gold : row === 10 ? cream : red;
+        bloom.push([x, z, color, angle]);
       }
-      for (let i = j % 2 ? -0.5 : 0; i < cols; i++) {
-        const l = Math.max(0, i), r = Math.min(cols, i + 1);
-        this.stone([far.cut(l), near.cut(l), near.cut(r), far.cut(r)],
-          field, 1.09 + 0.09 * Math.cos(i * 4 + j * 2.2), 0.016);
+    }
+    for (const [x, z, color, angle] of bloom) {
+      const start = this.at.length / 3;
+      const radius = 0.074 + random() * 0.038;
+      vertex(x, z, 0.022, gold, 1.32);
+      for (let k = 0; k < 10; k++) {
+        const a = angle + k * Math.PI / 5;
+        const r = k % 2 ? radius * 0.67 : radius;
+        vertex(x + r * Math.cos(a), z + r * Math.sin(a), k % 2 ? 0.025 : 0.036,
+          color, k % 2 ? 0.91 : 1.57 + random() * 0.52);
+        this.indices.push(start, start + 1 + (k + 1) % 10, start + 1 + k);
+      }
+    }
+  }
+
+  // Leave the straight walk at a common radius, beyond the bend on the
+  // south spoke. Use that segment's tangent for both sides of the joint.
+  flare(pts, cx, cz, tight, shadows) {
+    const reach = RIM + 2.7;
+    let start = 0, i = 0;
+    while (Math.hypot(pts[i + 1][0] - cx, pts[i + 1][1] - cz) < reach) {
+      start += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+      i++;
+    }
+    const [x, z] = pts[i], [u, v] = pts[i + 1];
+    const angle = Math.atan2(v - z, u - x);
+    const dx = Math.cos(angle), dz = Math.sin(angle);
+    const across = (cx - x) * dz - (cz - z) * dx;
+    const length = (cx - x) * dx + (cz - z) * dz + Math.sqrt(reach ** 2 - across ** 2);
+
+    // Each file lands on a half-bay of the roundel. Splay by less on
+    // the two facing banks so the narrow crescent of lawn stays open.
+    const end = side => {
+      const bearing = angle - Math.asin((side * HALF_WALK - across) / RIM);
+      return Math.round(bearing / PITCH - side * (side === tight ? 1 : 1.65));
+    };
+    const left = end(-1), right = end(1), files = left - right;
+    for (let j = right; j < left; j++) this.openings.add((j + SECTORS) % SECTORS);
+
+    // Bend each joint from its straight offset into the matching radial
+    // cut. The middle control point keeps the tangent at the walk end.
+    const joint = (file, d) => {
+      const a = (left - file) * PITCH;
+      const p = x + dx * length + dz * d, q = z + dz * length - dx * d;
+      const ex = cx + RIM * Math.cos(a), ez = cz + RIM * Math.sin(a);
+      const run = (ex - p) * dx + (ez - q) * dz;
+      return t => [p + t * ((1 - t) * run * dx + t * (ex - p)),
+        q + t * ((1 - t) * run * dz + t * (ez - q))];
+    };
+    const inner = HALF_FIELD - 0.12;
+    const joints = [joint(0, -HALF_WALK)];
+    for (let j = 1; j < files; j++) {
+      joints.push(joint(j, inner * (2 * (j - 1) / (files - 2) - 1)));
+    }
+    joints.push(joint(files, HALF_WALK));
+
+    // Keep all the edges on the same chords. Split only the clay
+    // course into half lengths between successive transverse joints.
+    const rows = 7;
+    let near = joints.map(at => at(0));
+    for (let k = 0; k < rows; k++) {
+      const far = joints.map(at => at((k + 1) / rows));
+      for (let j = 1; j < files - 1; j++) {
+        this.stone([far[j], near[j], near[j + 1], far[j + 1]],
+          field, 1.09 + 0.09 * Math.cos(j * 4 + k * 2.2), 0.015);
+      }
+      for (const side of [-1, 1]) {
+        const edge = side < 0 ? 0 : files;
+        const cut = (points, t) => mix(points[edge], points[edge - side], t);
+        const block = (corners, color, light, bevel) =>
+          this.stone(side < 0 ? corners : corners.reverse(), color, light, bevel);
+        const p = cut(far, 0.44), q = cut(near, 0.44);
+        const a = cut(far, 0.59), b = cut(near, 0.59);
+        const c = near[edge - side], d = far[edge - side];
+        block([far[edge], near[edge], q, p], coping, 1.12, 0.012);
+        block([p, q, b, a], slate, 1.1, 0.006);
+        const l = mix(a, b, 0.5), r = mix(c, d, 0.5);
+        block([a, l, r, d], clay[k % 3], 0.96, 0.009);
+        block([l, b, c, r], clay[(k + 1) % 3], 0.93, 0.009);
+        contact(shadows, near[edge], far[edge], 0.024, 0.23);
       }
       near = far;
     }
-    const angle = ([px, pz]) => Math.atan2(pz - cz, px - cx);
-    this.openings.push([angle(near.cut(cols)), angle(near.cut(0))]);
-    return start;
+    return start + length;
   }
 
   // Mitre the granite border and thin slate inset together. Walk the
@@ -318,7 +391,6 @@ export class GreenPaving extends Flat {
     const [a, b, c, d, e, f] = this.frame(outline);
     const axis = (b[1] + e[1]) / 2;
     const rows = Math.round((axis - b[1] - 0.26) / 0.87);
-    const mix = (p, q, t) => p.map((v, i) => v + t * (q[i] - v));
     const joint = (p, q, z) => mix(p, q, (z - p[1]) / (q[1] - p[1]));
     for (const [lo, hi, nextLo, nextHi] of [[a, f, b, e], [b, e, c, d]]) {
       const across = z => [joint(lo, hi, z), joint(nextLo, nextHi, z)];
@@ -374,6 +446,60 @@ export class GreenPaving extends Flat {
     this.basket((i, j) => point(0.92 + j * 0.08, HALF_FIELD * (1 - i / 7)), 14, 1);
   }
 
+  // A flush slot between two files of granite. Widen it into a
+  // framed iron grate on the centreline of each clipped landing.
+  terraceDrain(left, right, north, south, wells, drains, shadows) {
+    const mid = (left + right) / 2;
+    const slab = (x, u, a, b, color, light, bevel = 0.014) =>
+      this.stone([[x, a], [x, b], [u, b], [u, a]], color, light, bevel);
+    const run = (a, b) => {
+      const count = Math.round((b - a) / 0.92);
+      const step = (b - a) / count;
+      for (let i = 0; i < count; i++) {
+        const z = a + step * i;
+        const tone = 0.98 + 0.06 * Math.sin(2.3 * i + a);
+        slab(left, mid - 0.05, z, z + step, field, tone);
+        slab(mid + 0.05, right, z, z + step, field, 2 - tone);
+      }
+    };
+    // The metal lips continue through the clay keys at the wells.
+    const slot = (a, b) => {
+      slab(mid - 0.05, mid - 0.02, a, b, slate, 1.48, 0.004);
+      slab(mid - 0.02, mid + 0.02, a, b, slate, 0.28, 0.004);
+      slab(mid + 0.02, mid + 0.05, a, b, slate, 1.48, 0.004);
+      contact(shadows, [mid, a], [mid, b], 0.04, 0.18);
+    };
+    let start = north;
+    for (const axis of drains) {
+      const a = axis - 0.3, b = axis + 0.3;
+      slot(start, a);
+      slab(left, mid - 0.14, a, b, coping, 1.06);
+      slab(mid + 0.14, right, a, b, coping, 1.06);
+      for (const x of [mid - 0.14, mid + 0.11]) slab(x, x + 0.03, a, b, slate, 1.55, 0.004);
+      for (let j = 0; j < 25; j++) {
+        const z = a + 0.024 * j;
+        slab(mid - 0.11, mid + 0.11, z, z + 0.024, slate, j % 2 ? 0.28 : 1.55, 0.004);
+      }
+      contact(shadows, [mid, a], [mid, b], 0.24, 0.21);
+      start = b;
+    }
+    slot(start, south);
+
+    // Each landing lies between two keys or an end apron. Fit whole
+    // flags between its grate and the two neighbouring transverse cuts.
+    for (const [i, axis] of drains.entries()) {
+      run(i ? wells[i - 1] + 0.48 : north, axis - 0.3);
+      run(axis + 0.3, i < wells.length ? wells[i] - 0.48 : south);
+    }
+    for (const well of wells) {
+      for (const [x, u] of [[left, mid - 0.05], [mid + 0.05, right]]) {
+        slab(x, u, well - 0.48, well - 0.32, pale, 0.88);
+        this.basket((j, k) => [x + (u - x) * j / 2, well + 0.32 - k * 0.32], 2, 2);
+        slab(x, u, well + 0.32, well + 0.48, pale, 0.88);
+      }
+    }
+  }
+
   // Three courts correspond to the openings in the Monticello tree
   // row. Run the clay and limestone keys across the floor at the wells,
   // then stagger the aggregate flags between them. All cuts stay flush.
@@ -409,6 +535,54 @@ export class GreenPaving extends Flat {
       start = axis + 0.48;
     }
     court(start, v);
+    return { left: x, pitch: width / cols, cols };
+  }
+
+  // Cut a band out of each granite apron. Both ends follow the court
+  // grid, even where the north-east corner clips the last stone.
+  terraceApron(flags, outline, { left, pitch, cols }, shadows) {
+    const [nw, start, end] = outline, sw = outline.at(-1);
+    const mid = (nw[1] + sw[1]) / 2;
+    const edge = d => mix(start, end, (mid + d - start[1]) / (end[1] - start[1]));
+    const west = d => [nw[0], mid + d];
+    flags.shape([nw, start, edge(-0.35), west(-0.35)]);
+    flags.shape([west(0.35), edge(0.35), ...outline.slice(2)]);
+
+    const at = x => d => [x, mid + d];
+    const strip = (a, b, lo, hi, color, light) =>
+      this.stone([a(lo), a(hi), b(hi), b(lo)], color, light, 0.009);
+    const cuts = [west, ...Array.from({ length: cols + 1 }, (_, i) => at(left + pitch * i)), edge];
+    for (let i = 1; i < cuts.length; i++) {
+      const a = cuts[i - 1], b = cuts[i];
+      for (const d of [-0.35, 0.29]) strip(a, b, d, d + 0.06, slate, 1.08);
+      for (const d of [-0.29, 0.22]) strip(a, b, d, d + 0.07, pale, 0.89);
+      if (i === 1 || i === cuts.length - 1) {
+        strip(a, b, -0.22, 0.22, coping, 1.06);
+        continue;
+      }
+      // Mirror the clay chevrons about each square key. Bring the
+      // bond back to a straight cut at the key and the bay joint.
+      const centre = (a(0)[0] + b(0)[0]) / 2;
+      const step = (pitch / 2 - 0.22) / 5;
+      for (const side of [-1, 1]) {
+        const joint = j => d => {
+          const inset = d === 0 && j > 0 && j < 5 ? 0.095 : 0;
+          return [centre + side * (0.22 + j * step - inset), mid + d];
+        };
+        for (let j = 0; j < 5; j++) {
+          const l = joint(side < 0 ? j + 1 : j), r = joint(side < 0 ? j : j + 1);
+          strip(l, r, -0.22, 0, clay[(i + j) % 3], 0.96);
+          strip(l, r, 0, 0.22, clay[(i + j + 1) % 3], 0.92);
+        }
+      }
+      const l = at(centre - 0.22), r = at(centre + 0.22);
+      strip(l, r, -0.22, -0.16, slate, 1.12);
+      strip(l, r, 0.16, 0.22, slate, 1.12);
+      strip(l, at(centre - 0.16), -0.16, 0.16, slate, 1.12);
+      strip(at(centre + 0.16), r, -0.16, 0.16, slate, 1.12);
+      strip(at(centre - 0.16), at(centre + 0.16), -0.16, 0.16, pale, 0.94);
+    }
+    for (const d of [-0.32, 0.32]) contact(shadows, west(d), edge(d), 0.045, 0.22);
   }
 
   // A framed square of paired clay pavers turns the two granite runs.
@@ -423,7 +597,6 @@ export class GreenPaving extends Flat {
   // where the walk narrows and the stones fan around the lift hall.
   gallery([a, b], [c, d], shadows) {
     const distance = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]);
-    const mix = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
     const length = distance(mix(a, b, 0.5), mix(c, d, 0.5));
     const width = (distance(a, b) + distance(c, d)) / 2;
     const point = (s, t) => mix(mix(a, c, s / length), mix(b, d, s / length), t);
@@ -535,9 +708,9 @@ export class GreenPaving extends Flat {
       contact(shadows, point(side * 1.18, -0.72), corner, 0.09, 0.31);
       contact(shadows, corner, point(side * 1.47, 0.73), 0.09, 0.26);
       const mitre = [point(1.16 * side, -0.66), point(1.16 * side, -0.35),
-        point(1.41 * side, -0.35), point(1.41 * side, -0.41)];
+        point(seatHalf * side, -0.35), point(seatHalf * side, -0.41)];
       this.stone(side > 0 ? mitre : mitre.reverse(), coping, 1.04, 0.014);
-      const l = side < 0 ? -1.41 : 1.16;
+      const l = side < 0 ? -seatHalf : 1.16;
       for (const v of [-0.35, 0.19]) block(l, l + 0.25, v, v + 0.54, coping, 1.08);
     }
     block(-1.16, 1.16, 0.43, 0.51, slate, 1.2);
@@ -550,7 +723,6 @@ export class GreenPaving extends Flat {
   // one mitred border to the other, including at the turn into the sill.
   landing(outline, shadows, { crossCourse = false } = {}) {
     const [a, b, c, d, e, f] = this.frame(outline);
-    const mix = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
     const distance = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
     const section = (l, r) => {
       const half = distance(l, r) / 2;
@@ -663,7 +835,36 @@ export class GreenPaving extends Flat {
     return [point(0, side * HALF_WALK), point(1, side * HALF_WALK)];
   }
 
-  walk(pts, start, shadows) {
+  // The mitred surround meets the clipped cheeks of the two bench
+  // bays. Set the bricks inside its slate fillet, all flush with the walk.
+  seatPanel(point, start, end, shadows) {
+    const outline = [point(start, HALF_WALK), point(end, HALF_WALK),
+      point(end, -HALF_WALK), point(start, -HALF_WALK)];
+    const [a, b, c, d] = this.frame(outline);
+    const cols = 16, rows = 18;
+    const at = (i, j) => mix(mix(d, c, i / cols), mix(a, b, i / cols), j / rows);
+    // In each diagonal repeat two cells run lengthwise and two
+    // across. Start one cell outside the frame to cut half bricks
+    // at the leading edges without disturbing the bond.
+    for (let j = -1; j < rows; j++) {
+      for (let i = -1; i < cols; i++) {
+        const phase = (i - j + 4 * rows) % 4;
+        if (phase !== 0 && phase !== 3) continue;
+        const l = Math.max(0, i), r = Math.min(cols, i + (phase === 0 ? 2 : 1));
+        const near = Math.max(0, j), far = Math.min(rows, j + (phase === 3 ? 2 : 1));
+        if (l === r || near === far) continue;
+        // Keep the colour variation independent of the diagonal repeat.
+        const key = 17 * l + 7 * near + start;
+        const shade = Math.sin(key * 2.3);
+        const color = shade > 0.88 ? clay[1] : shade < -0.88 ? clay[2] : clay[0];
+        this.stone([at(l, near), at(r, near), at(r, far), at(l, far)],
+          color, 0.96 + 0.065 * Math.cos(key), 0.009);
+      }
+    }
+    for (const [p, q] of [[a, b], [b, c], [c, d], [d, a]]) contact(shadows, p, q, 0.018, 0.17);
+  }
+
+  walk(pts, start, shadows, seatCentres) {
     // Start clear of both fillets. At bends, share the same mitre between
     // runs. Sharp returns are concealed by the granite terrace landings.
     const angles = pts.slice(1).map(([x, z], i) => Math.atan2(z - pts[i][1], x - pts[i][0]));
@@ -691,17 +892,30 @@ export class GreenPaving extends Flat {
         this.banks.push(bank);
         contact(shadows, ...bank, 0.025, 0.27);
       }
-      // One cross course every four flags, with a half bond down the centre.
-      const bays = Math.max(1, Math.round((length - begin) / 6));
-      const step = (length - begin) / bays;
-      for (let j = 0; j < bays; j++) {
-        const a = begin + j * step, b = a + step;
-        const count = Math.max(1, Math.round(step / 1.5));
-        // Several short chords make the south bend. Carry the bond
-        // across their mitres until there is room for another band.
-        const joint = sinceBand < 4 ? 0 : 0.32, inner = HALF_FIELD - 0.12;
-        sinceBand = joint ? step : sinceBand + step;
-        const run = step - joint;
+      const runs = [];
+      if (seatCentres && i === angles.length - 1) {
+        // Fit the two panels to the bench widths and centre the
+        // intervening cross course on the paired lanterns.
+        const [first, last] = seatCentres;
+        const middle = (first + last) / 2 - 0.16;
+        for (const centre of seatCentres) this.seatPanel(point, centre - seatHalf, centre + seatHalf, shadows);
+        runs.push([begin, first - seatHalf, 0], [first + seatHalf, middle, 0],
+          [middle, last - seatHalf, 0.32], [last + seatHalf, length, 0]);
+      } else {
+        // One cross course every four flags. Carry the bond through
+        // short chords of a bend until there is room for another band.
+        const bays = Math.max(1, Math.round((length - begin) / 6));
+        const step = (length - begin) / bays;
+        for (let j = 0; j < bays; j++) {
+          const joint = sinceBand < 4 ? 0 : 0.32;
+          runs.push([begin + j * step, begin + (j + 1) * step, joint]);
+          sinceBand = joint ? step : sinceBand + step;
+        }
+      }
+      for (const [j, [a, b, joint]] of runs.entries()) {
+        const count = Math.max(1, Math.round((b - a) / 1.5));
+        const inner = HALF_FIELD - 0.12;
+        const run = b - a - joint;
         const bricks = Math.max(1, Math.round(run / 0.24));
         // Carry the slate line out of the flares. The lighter granite
         // keys line up with the transverse brick bands on both sides.

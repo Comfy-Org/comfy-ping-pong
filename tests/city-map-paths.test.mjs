@@ -43,6 +43,49 @@ test('closed rings restore a fresh final point in joined paths and holes', () =>
   assert.notEqual(vertices[0], vertices.at(-1));
 });
 
+test('closed columns share one marker only when smaller, with or without split starts', () => {
+  for (const origin of [0, 1000]) {
+    const rings = Array.from({ length: 24 }, (_, i) => {
+      const x = origin + (i % 8) / 10;
+      return { id: i, kind: 'park', p: [[x, origin], [1, 2], [4, 5], [x, origin]] };
+    });
+    const source = JSON.stringify({ rings, short: rings.slice(0, 8) });
+    const packed = packIds(source);
+    assert.equal(packed.rings.closed, 1);
+    assert.equal(packed.rings.paths.includes('!'), false);
+    assert.equal(!!packed.rings.starts, origin !== 0);
+    assert.equal(packed.short.closed, undefined);
+    for (const key of ['rings', 'short']) assert.deepEqual(featureRows(packed[key]), pack(source)[key]);
+  }
+});
+
+test('smooth paths reset step changes across split starts, closed rings and holes', () => {
+  const roads = Array.from({ length: 16 }, (_, i) => {
+    const p = Array.from({ length: 8 }, (_, j) => [1000 + i + j * 10, -500 - j * 12 + j * j / 10]);
+    if (i % 2) p.push(p[0]);
+    return { id: i, kind: 'road', p };
+  });
+  const packed = packIds(JSON.stringify({ roads, holes: [roads[1].p] }));
+  assert.equal(typeof packed.roads.starts, 'string');
+  for (const [i, { p }] of featureRows(packed.roads).entries()) {
+    assert.ok(p.endsWith(i % 2 ? '~!' : '~'));
+    assert.deepEqual(projectPath(p, identity), roads[i].p);
+  }
+  const ring = projectPath(packed.holes[0], identity);
+  assert.deepEqual(ring, roads[1].p);
+  assert.notEqual(ring[0], ring.at(-1));
+});
+
+test('ordinary offsets win ties and survive step changes beyond signed 32 bits', () => {
+  const tie = [[0, 0], [10, 0], [20, 0]];
+  const wide = [[0, 0], [200000000, 0], [400000000, 0], [200000000, 0]];
+  for (const p of [tie, wide]) {
+    const packed = pack(JSON.stringify({ p })).p;
+    assert.ok(!packed.endsWith('~'));
+    assert.deepEqual(projectPath(packed, identity), p);
+  }
+});
+
 test('variable-length offsets preserve sign, digit boundaries and full-width sums', () => {
   const p = [[214748364.7, -214748364.8], [429496729.4, -429496729.6], [214748364.6, -214748364.9]];
   const short = [[0, 0], [1.5, -1.6], [3.1, -3.3], [3.1, -3.3]];
@@ -74,13 +117,15 @@ test('feature ID deltas are opt-in, reset per list and preserve repeated and dec
 });
 
 test('encoded paths share one string without losing feature boundaries', () => {
+  // Both start coordinates already fit in one digit, so splitting them costs more.
   const roads = Array.from({ length: 12 }, (_, i) => ({
-    id: 9000000000 + i, kind: 'residential', p: [[i, -i - 1], [i + 1, 2]],
+    id: 9000000000 + i, kind: 'residential', p: [[i / 10, -(i + 1) / 10], [i + 1, 2]],
   }));
   const source = JSON.stringify({ roads });
   const expected = pack(source).roads;
   const packed = packIds(source).roads;
   const paths = expected.map(row => row.p);
+  assert.equal(packed.starts, undefined);
   assert.equal(packed.paths, paths.join('.'));
   assert.ok(JSON.stringify(packed).length < JSON.stringify({ ...packed, paths }).length);
   assert.deepEqual(featureRows(packed), expected);
@@ -91,6 +136,52 @@ test('encoded paths share one string without losing feature boundaries', () => {
   const fallback = packIds(mixed).roads;
   assert.ok(Array.isArray(fallback.paths));
   assert.deepEqual(featureRows(fallback), pack(mixed).roads);
+});
+
+test('packed starts restore independent paths across lists, signed limits and closed rings', () => {
+  const roads = Array.from({ length: 32 }, (_, i) => {
+    const x = i < 16 ? 214748364.7 : -214748364.8;
+    const start = [x, -1234 + i];
+    return { id: i + 1, kind: 'street', p: [start, [x, 0], [x, 1], start] };
+  });
+  const source = JSON.stringify({ roads, reverse: roads.slice().reverse() });
+  const packed = packIds(source), expected = pack(source);
+  for (const key of ['roads', 'reverse']) {
+    assert.equal(typeof packed[key].starts, 'string');
+    const rows = featureRows(packed[key]);
+    assert.deepEqual(rows, expected[key]);
+    assert.deepEqual(featureRows(packed[key]), rows);
+    assert.deepEqual(projectPath(rows[16].p, identity), roads[key === 'roads' ? 16 : 15].p);
+  }
+});
+
+test('literal paths without a complete encoded start retain the joined column', () => {
+  const roads = Array.from({ length: 32 }, (_, i) => ({
+    id: i, kind: 'street', p: i === 12 ? 'A' : [[1234, 2345], [1235, 2346]],
+  }));
+  const source = JSON.stringify({ roads });
+  const packed = packIds(source).roads;
+  assert.equal(packed.starts, undefined);
+  assert.equal(typeof packed.paths, 'string');
+  assert.deepEqual(featureRows(packed), pack(source).roads);
+});
+
+test('mostly increasing IDs use shorter direct steps without losing signed jumps or wide totals', () => {
+  const steps = [2147483647, 2147483647, 0, -2147483648, -1, ...Array(32).fill(31)];
+  let id = 0;
+  const roads = steps.map(step => {
+    id += step;
+    return { id, kind: 'street', p: [[0, 0], [1, 1]] };
+  });
+  const reverse = roads.map((row, i) => ({ ...row, id: roads.length - i }));
+  const tie = roads.map((row, i) => ({ ...row, id: 16 + i })); // One digit saved pays only for the marker.
+  const source = JSON.stringify({ roads, reverse, tie });
+  const packed = packIds(source), expected = pack(source);
+  assert.ok(packed.roads.deltas.startsWith('+'));
+  assert.ok(!packed.reverse.deltas.startsWith('+'));
+  assert.ok(!packed.tie.deltas.startsWith('+'));
+  assert.deepEqual(featureRows(packed.roads), expected.roads);
+  assert.deepEqual(featureRows(packed.reverse), expected.reverse);
 });
 
 test('numeric path columns preserve signed ID steps and multi-digit tag references', () => {
@@ -117,6 +208,23 @@ test('numeric path columns preserve signed ID steps and multi-digit tag referenc
   assert.deepEqual(featureRows(fallback), pack(wide).streets);
   const refs = streets.map(row => fallback.tags.findIndex(tag => tag.name === row.name));
   assert.deepEqual(featureRows({ ...fallback, refs }), pack(wide).streets);
+});
+
+test('shared fields rebuild distinct tag sets in order, including empty sets and multi-digit codes', () => {
+  const roads = Array.from({ length: 72 }, (_, id) => ({
+    id, p: [[id, 0], [id, 1]], name: 'Road ' + (id % 36), lanes: id < 36 ? '2' : 2,
+  }));
+  for (const i of [0, 36]) roads[i].notes = ['survey'];
+  roads.push({ id: 72, p: [[72, 0], [72, 1]] });
+  const source = JSON.stringify({ roads });
+  const packed = packIds(source).roads;
+  assert.equal(packed.fields.length, 40);
+  assert.equal(typeof packed.tags, 'string');
+  const rows = featureRows(packed);
+  assert.deepEqual(rows, pack(source).roads);
+  assert.deepEqual(Object.keys(rows[0]), Object.keys(roads[0]));
+  assert.notEqual(rows[0].notes, rows[36].notes);
+  assert.deepEqual(featureRows(packed), rows);
 });
 
 test('path columns reuse scalar tags and keep row order, precise paths and nested data independent', () => {

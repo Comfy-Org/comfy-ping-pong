@@ -5,7 +5,8 @@ import * as THREE from 'three';
  *
  *   0  near    everything, a cabin under the glass and its driver included: nine draws or so, about 18,000
  *              triangles for a car, of which its four wheels are 7,500
- *   1  middle  a lighter body with its wheels and seats merged in: four draws, about 5,000
+ *   1  middle  a lighter body with its wheels and seats merged in: four draws, about 5,000 (and one more
+ *              for each part that stands off by the distance: `standsOff`, below)
  *   2  far     one mesh of about 1,500 triangles, paint and lamps in its vertex colours
  *
  * (And the contact shadow under it, one more draw at every level.)
@@ -69,4 +70,60 @@ export class VehicleDetail extends THREE.Object3D {
     while (level > 0 && distance < steps[level - 1] * (1 - DETAIL.hysteresis)) level--;
     this.show(level);
   }
+}
+
+const DEPTH_BITS = 24, AXES = ['x', 'y', 'z'];
+const place = new THREE.Vector3();
+
+/**
+ * How deep one step of the depth buffer is, `distance` in front of a camera, in metres. Two faces nearer each other
+ * than a few of these are not told apart, and flicker through each other. It goes by the square of the distance and
+ * by the camera's near plane: from the game's camera (0.05 m) a step is 0.8 mm at 26 m, 7.6 mm at 80 m and 27 mm at
+ * 150 m.
+ */
+export function depthStep(camera, distance) {
+  if (!camera.isPerspectiveCamera) return (camera.far - camera.near) / 2 ** DEPTH_BITS;
+  return distance * distance * (1 / camera.near - 1 / camera.far) / 2 ** DEPTH_BITS;
+}
+
+/**
+ * Makes `mesh` a part that stands off what it is on by `steps` of the depth buffer, at whatever distance it is drawn
+ * from. A part that lies close on another has two bad sizes to choose from: as it is close to, the two flicker
+ * through each other further off; and thick enough for the far end of a level's range, it jumps out by all of that
+ * where the level changes. So it is made as it is close to and drawn thicker by what the buffer needs where it
+ * stands: for five steps through the game's camera that is under a millimetre close to, a fifth of a pixel at 26 m
+ * and half of one at 80 m.
+ *
+ * The part is `deep` from its back to its face, with its back at `back` along `along` (its own 'x', 'y' or 'z'), and
+ * it is in its parent's own place, unturned. It grows from the back outwards: the back stays in what the part stands
+ * in. `sunk` is how far its face is under what it stands on where that is deepest, as it is made: it is thicker by
+ * that much besides, so that all of its face is the `steps` clear. `most` is the most it is ever thicker by. All of
+ * these are metres in the world, whatever size the parent is drawn at.
+ *
+ * The renderer asks just before it draws the mesh, so nothing has to remember to, and a second camera sees what suits
+ * where it stands. (The shadow the part casts is drawn before that, as the part was a frame ago: a hair's difference.)
+ */
+export function standsOff(mesh, { back, deep, steps, sunk = 0, along = 'z', most = 0.1 }) {
+  const column = AXES.indexOf(along) * 4;
+  mesh.onBeforeRender = (renderer, scene, camera) => {
+    const { geometry, parent } = mesh;
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+    place.copy(geometry.boundingSphere.center);
+    let size = 1;
+    if (parent) {
+      const e = parent.matrixWorld.elements;
+      place.applyMatrix4(parent.matrixWorld);
+      size = Math.hypot(e[column], e[column + 1], e[column + 2]);
+    }
+    place.applyMatrix4(camera.matrixWorldInverse);
+    const thicker = Math.min(most, sunk + steps * depthStep(camera, camera.isPerspectiveCamera ? -place.z : 0)), scale = 1 + thicker / (deep * size);
+    if (mesh.scale[along] !== scale) {
+      mesh.scale[along] = scale;
+      mesh.position[along] = back * (1 - scale);
+      mesh.updateMatrix();
+    }
+    if (parent) mesh.matrixWorld.multiplyMatrices(parent.matrixWorld, mesh.matrix);
+    else mesh.matrixWorld.copy(mesh.matrix);
+  };
+  return mesh;
 }

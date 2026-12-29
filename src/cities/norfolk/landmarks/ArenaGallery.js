@@ -9,25 +9,11 @@ import { Parts } from './parts.js';
 // The entrance level stays within the mapped drum. Only the
 // canopy lips and the upper frames project above the public walk.
 const GALLERY = 3.96;
-const PANES = 8; // panes between successive forks
-
-// Sweep a pressed cover from the top down, turning both sides
-// back into the dark pocket beside the fins.
-// Split normals at the bends so the raking light picks out each edge.
-function foldedCover(width, section, fold) {
-  const sheet = new THREE.PlaneGeometry(1, 1, 3, section.length - 1);
-  const p = sheet.attributes.position;
-  section.forEach(([y, out], row) => {
-    for (let col = 0; col < 4; col++) {
-      const end = col === 0 || col === 3;
-      const x = width / 2 - (end ? 0 : fold / 2);
-      p.setXYZ(row * 4 + col, col < 2 ? -x : x, y, out - (end ? fold : 0));
-    }
-  });
-  const g = sheet.toNonIndexed();
-  g.computeVertexNormals();
-  return g;
-}
+// A quarter bay spans two lights. The primary mullions line up with
+// the fork heads, the intermediate caps are much slimmer. The six
+// door pairs below have their own pitch inside the same opening.
+const SETBACKS = [0.72, 0.38, 0.19, 0.14, 0.12, 0.14, 0.19, 0.38];
+const PANES = SETBACKS.length;
 
 export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolBay) {
   const facade = new Facade();
@@ -45,69 +31,38 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
     parts.add(geo, cx, y + h / 2, cz);
   };
 
-  // Each light spans two real jamb positions. This also closes the
-  // oblique returns where the recessed lower ring meets a door bank.
-  function pane(a, left, right, bottom, top, tint) {
-    const [x, , z] = at(a, left, 0);
-    const [u, , v] = at(a + arc, right, 0);
-    const w = Math.hypot(x - u, z - v);
-    const yaw = Math.atan2(v - z, x - u);
-    const sheet = new THREE.PlaneGeometry(w, top - bottom, 1, 4);
+  const head = 3.14, sill = GALLERY - 0.29, lintel = height - 0.4;
+  const transom = sill + 0.61 * (lintel - sill);
+  const rakeDepth = 0.18;
+  // Both sheets terminate inside the same bronze rail. Rake the
+  // clerestory back under the collector, keeping the mitres closed
+  // at the changes of direction on either side of each bearing.
+  function pane(a, left, right, bottom, top, tint, inset = 0) {
+    const lower = top === head;
+    const rows = lower ? 3 : 4;
+    const sheet = new THREE.PlaneGeometry(1, 1, 1, rows);
+    const p = sheet.attributes.position;
     const colors = [];
-    for (const level of [0.76, 0.94, 1, 0.95, 0.84]) {
-      const value = tint * level;
-      colors.push(value, value, value, value, value, value);
+    for (let row = 0; row <= rows; row++) {
+      const t = 1 - row / rows;
+      const y = bottom + t * (top - bottom);
+      const h = lower ? t : (y - sill) / (lintel - sill);
+      // Bronze at the paving line, cooler at the head. Carry the
+      // shading across the rail and darken both sides of its rebate.
+      const rail = lower ? 1 : 0.68 + 0.32 * Math.min(1, Math.abs(y - transom));
+      const value = tint * rail * (0.56 + 0.62 * Math.sin(Math.PI * h));
+      const rgb = [value * (1.82 - 0.69 * h), value, value * (0.62 + 0.3 * h)];
+      colors.push(...rgb, ...rgb);
+      p.setXYZ(row * 2, ...at(a + arc, right + inset * t, y));
+      p.setXYZ(row * 2 + 1, ...at(a, left + inset * t, y));
     }
+    sheet.computeVertexNormals();
     sheet.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    const mx = (x + u) / 2, mz = (z + v) / 2;
-    panes.add(sheet, mx, (top + bottom) / 2, mz, yaw);
-    return { x: mx, z: mz, w, yaw };
-  }
-
-  // Keep the sill parallel to its own sheet, including the two angled
-  // lights at a vestibule. Local +X points towards the first post.
-  function fixedFrame({ x, z, w, yaw }, primary) {
-    const c = Math.cos(yaw), s = Math.sin(yaw);
-    const strip = (parts, u, y, out, width, h, d) =>
-      parts.box(width, h, d, x + c * u + s * out, y, z - s * u + c * out, yaw);
-    const offset = primary ? -0.021 : 0.021;
-    const span = w - 0.138;
-    reveals.box(w + 0.02, sill, 0.31, x, 0, z, yaw);
-    // A recessed shoe, sloped pan and folded drip. Stop the bright
-    // edge at each jamb and leave a pair of weeps below the gasket.
-    strip(fins, offset, 0.022, 0.16, span, 0.053, 0.034);
-    strip(fins, offset, sill - 0.038, 0.092, span, 0.094, 0.204);
-    const pan = new THREE.BoxGeometry(span, 0.028, 0.184).rotateX(0.17);
-    metal.add(pan, x + c * offset + s * 0.104, sill + 0.083, z - s * offset + c * 0.104, yaw);
-    strip(metal, offset, sill + 0.021, 0.196, span, 0.052, 0.024);
-    for (const side of [-1, 1]) {
-      strip(frames, offset + side * (span / 2 - 0.17), sill + 0.038, 0.21, 0.105, 0.018, 0.009);
-    }
-    strip(fins, offset, head - 0.112, 0.039, span, 0.112, 0.138);
-    strip(metal, offset, head - 0.099, 0.111, span, 0.026, 0.027);
-  }
-
-  // The soffit turns on the radial joints, independent of the glass
-  // chord. Taper the timber lining into the shallower door returns.
-  function soffit(a, left, right, j) {
-    const tray = new THREE.BoxGeometry(1, 0.042, 1);
-    const p = tray.attributes.position;
-    for (let k = 0; k < p.count; k++) {
-      const first = p.getX(k) > 0;
-      const angle = first ? a + 0.012 / radius : a + arc - 0.012 / radius;
-      const depth = p.getZ(k) > 0 ? 0.123 : (first ? left : right) - 0.094;
-      const [u, , v] = at(angle, depth, 0);
-      p.setXYZ(k, u, head - 0.018 + p.getY(k), v);
-    }
-    tray.computeVertexNormals();
-    canopy.add(tray);
-    // Match the recessed bronze bezels over the doors.
-    if (j === 1 || j === PANES - 2) {
-      const disc = (batch, r, y, h) => batch.add(new THREE.CylinderGeometry(r, r, h, 12),
-        ...at(a + arc / 2, 0.38, head - y));
-      disc(fins, 0.123, 0.048, 0.028);
-      disc(metal, 0.102, 0.065, 0.01);
-      disc(light, 0.077, 0.071, 0.005);
+    panes.add(sheet);
+    if (lower) {
+      const [x, , z] = at(a, left, 0), [u, , v] = at(a + arc, right, 0);
+      reveals.box(Math.hypot(x - u, z - v) + 0.02, bottom, 0.31,
+        (x + u) / 2, 0, (z + v) / 2, Math.atan2(v - z, x - u));
     }
   }
 
@@ -126,81 +81,65 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   // An annular edge beam spans the stairwells. The concrete floor
   // returns to the glazing only between the stair flights.
   course(decks, 4.58, GALLERY - 0.52, 0.52);
-  // The drum is glazed in pairs. Return the deep jambs to the
-  // bearing above, with the metal cover centred over each door post.
-  const recess = 0.26;
-  const transom = GALLERY + 0.54 * (height - GALLERY);
-  const profile = (parts, section) => {
+  // The glass between forks is a broad centre with two cheeks pulled
+  // back under the bearings. Set the sill, transom and head to the same
+  // eight chords, including the mitre shared by neighbouring bays.
+  const recess = j => SETBACKS[j % PANES];
+  const profile = (parts, section, folded = false) => {
     const outline = section.map(([depth, y]) => new THREE.Vector2(radius - depth, y));
-    parts.add(new THREE.LatheGeometry(outline, bays * PANES), cx, 0, cz);
+    const g = new THREE.LatheGeometry(outline, bays * PANES);
+    if (folded) {
+      // Lathe starts on +Z, halfway between the two pool-side forks.
+      const p = g.attributes.position;
+      for (let j = 0; j <= bays * PANES; j++) {
+        const depth = recess(j + PANES / 2);
+        for (let k = 0; k < section.length; k++) {
+          const i = j * section.length + k;
+          // The inside edge of the sill joins a circular floor.
+          const [inset, , follow = 1] = section[k];
+          const scale = 1 - depth * follow / (radius - inset);
+          p.setXYZ(i, p.getX(i) * scale, p.getY(i), p.getZ(i) * scale);
+        }
+      }
+      g.computeVertexNormals();
+    }
+    parts.add(g, cx, 0, cz);
   };
-  // Flared head beam and shadow gap under the concrete collector.
-  profile(fins, [[1.04, height - 0.46], [0.34, height - 0.46],
-    [-0.21, height - 0.27], [-0.45, height - 0.21],
-    [-0.45, height - 0.13], [-0.22, height], [1.04, height]]);
-  // Seat the glass in a recessed channel under the flare. The outer
-  // fold sheds water clear of the blades at the concrete roof edge.
-  profile(fins, [[0.32, height - 0.39], [0.32, height - 0.52],
-    [0.146, height - 0.52], [0.146, height - 0.364]]);
-  profile(metal, [[0.165, height - 0.507], [0.113, height - 0.494],
-    [0.113, height - 0.466], [0.16, height - 0.459]]);
-  profile(frames, [[-0.39, height - 0.237], [-0.474, height - 0.255],
-    [-0.49, height - 0.237], [-0.49, height - 0.183], [-0.442, height - 0.171]]);
-  // Keep the high rail in the glazing pocket. The projecting
-  // covers of the vertical mullions run unbroken past the joint.
-  profile(fins, [[0.43, transom - 0.055], [0.16, transom - 0.055],
-    [0.16, transom + 0.055], [0.43, transom + 0.055]]);
+  // A deep soffit meets the circular concrete collector. The recessed
+  // shadow line below it follows the folds of the glass instead.
+  profile(fins, [[1.12, height - 0.28], [-0.17, height - 0.28],
+    [-0.48, height - 0.15], [-0.48, height], [1.12, height]]);
+  profile(reveals, [[0.32, height - 0.43], [-0.12, height - 0.43],
+    [-0.22, height - 0.28], [0.32, height - 0.28]], true);
+  profile(fins, [[0.19, transom - 0.064], [-0.09, transom - 0.064],
+    [-0.09, transom + 0.064], [0.19, transom + 0.064]], true);
+  profile(metal, [[-0.08, transom - 0.03], [-0.135, transom - 0.022],
+    [-0.135, transom + 0.022], [-0.08, transom + 0.03]], true);
 
-  // A folded bronze fascia wraps the slab from door to door. The dark
-  // return beneath it bridges the setback of the lower curtain wall.
-  const sill = 0.2, head = 3.29;
-  profile(fins, [[1.68, head], [0.07, head], [0.07, head + 0.12],
-    [0.21, head + 0.12], [0.21, GALLERY - 0.1], [0.08, GALLERY - 0.1],
-    [0.08, GALLERY - 0.048], [0.31, GALLERY + 0.025], [1.68, GALLERY + 0.025]]);
-  // Measure from the glass chord, not the radius. The sill sheds
-  // water over the recessed spandrel, leaving a shadow line at its
-  // head and a separate downturned drip above the timber soffit.
-  const wide = 0.14, narrow = 0.09, gap = 0.016;
-  const clear = 2 * (radius - recess) * Math.sin(arc / 2) - (wide + narrow) / 2 - 2 * gap;
-  const sillCap = foldedCover(clear, [
-    [0.052, 0.002], [0.052, 0.054], [-0.025, 0.305], [-0.087, 0.305], [-0.102, 0.19],
-  ], 0.026);
-  const panel = foldedCover(clear, [
-    [-0.128, 0.037], [-0.15, 0.184], [-0.178, 0.216],
-    [-0.493, 0.238], [-0.528, 0.194], [-0.547, 0.048],
-  ], 0.042);
-  const drip = foldedCover(clear, [
-    [0.114, 0.152], [0.093, 0.269], [0.041, 0.269], [0.023, 0.157],
-  ], 0.023);
-  const highRail = foldedCover(clear, [
-    [0.051, 0.067], [0.031, 0.169], [-0.036, 0.169], [-0.049, 0.071],
-  ], 0.021);
+  // Keep the deck at the stair landing height. Outside it, drop the
+  // glass past the slab edge onto the narrow fascia over the doors.
+  profile(fins, [[1.68, head], [-0.12, head], [-0.12, head + 0.08],
+    [0.04, head + 0.14], [0.04, sill - 0.08], [-0.13, sill - 0.04],
+    [-0.13, sill], [1.68, sill], [1.68, GALLERY]]);
+  profile(reveals, [[0.05, head + 0.1], [-0.05, head + 0.13],
+    [-0.05, sill - 0.07], [0.05, sill - 0.05]]);
+  profile(fins, [[0.04, sill], [0.04, GALLERY], [1.68, GALLERY - 0.014, 0]], true);
   // Handrail, floor trim and indirect lighting behind the glazing.
   course(metal, 1.18, GALLERY + 1.07, 0.08, true);
   course(frames, 1.18, GALLERY + 0.18, 0.08, true);
   course(light, 1.63, GALLERY - 0.54, 0.075, true);
   course(light, 9.14, spring - 0.1, 0.09, true);
 
-  // The bronze fins stand forward of the fascia. The lighter caps
-  // carry all the way down to the folded drip above the entrances.
+  // The fins project well beyond the panes. A flat bronze nose and
+  // two splayed cheeks run past the transom to the gallery fascia.
   const bladeHead = height - 0.17;
-  function blade(width, reach, capWidth) {
-    const w = width / 2;
-    const section = [[-w, -0.54], [w, -0.54], [w, reach - 0.12],
-      [capWidth / 2, reach], [-capWidth / 2, reach], [-w, reach - 0.12]];
-    const outline = new THREE.Shape(section.map(([x, z]) => new THREE.Vector2(x, -z)));
-    const fin = new THREE.ExtrudeGeometry(outline, { depth: bladeHead - GALLERY, bevelEnabled: false })
-      .rotateX(-Math.PI / 2).translate(0, GALLERY, 0);
-    // Fold the face back under the post, ending inside the soffit
-    // shadow. The chamfer runs uninterrupted past the horizontal caps.
-    const cap = foldedCover(capWidth, [
-      [bladeHead, reach - 0.024], [bladeHead - 0.04, reach + 0.019],
-      [head + 0.046, reach + 0.019], [head - 0.009, reach - 0.028], [head - 0.009, -0.083],
-    ], 0.024);
-    return { fin, cap, reach, width };
-  }
-  const major = blade(wide, 0.21, 0.11);
-  const minor = blade(narrow, 0.09, 0.065);
+  const section = [[-0.088, -0.29], [0.088, -0.29], [0.088, 0.31],
+    [0.056, 0.47], [-0.056, 0.47], [-0.088, 0.31]];
+  const outline = new THREE.Shape(section.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const fin = new THREE.ExtrudeGeometry(outline, { depth: bladeHead - head, bevelEnabled: false })
+    .rotateX(-Math.PI / 2).translate(0, head, 0);
+
+  const intermediate = fin.clone().scale(0.62, 1, 0.74);
 
   // Two low horizontal rails return into the posts behind the lower
   // lights. Break them across the full width of each vestibule.
@@ -236,53 +175,21 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
     };
     for (let j = 0; j < PANES; j++) {
       const a = start + j * arc;
-      const tint = 0.94 + 0.052 * Math.cos(13 * i + 5 * j);
+      const left = recess(j), right = recess(j + 1);
+      const tint = 1.12 - 0.32 * (left + right);
+      pane(a, left, right, sill, transom, tint);
+      pane(a, left, right, transom, lintel, tint, rakeDepth);
+      const [x, , z] = at(a, left, 0);
       const primary = j % 2 === 0;
-      // Two flat lights meet at a narrow intermediate bar. Use the
-      // same endpoints on either side of the joint around the curve.
-      const left = primary ? recess : recess - 0.018;
-      const right = primary ? recess - 0.018 : recess;
-      const sheet = pane(a, left, right, GALLERY, transom, tint);
-      pane(a, left, right, transom, height - 0.4, tint);
-      // Local +X points to the first jamb. Account for the unequal
-      // widths of the alternating posts on both sides of the joint.
-      const offset = (primary ? narrow - wide : wide - narrow) / 4;
-      const u = sheet.x + offset * Math.cos(sheet.yaw), v = sheet.z - offset * Math.sin(sheet.yaw);
-      metal.add(sillCap.clone(), u, GALLERY, v, sheet.yaw);
-      metal.add(panel.clone(), u, GALLERY, v, sheet.yaw);
-      metal.add(drip.clone(), u, head, v, sheet.yaw);
-      metal.add(highRail.clone(), u, transom, v, sheet.yaw);
-      const [x, , z] = at(a, 0, 0);
-      const { fin, cap, reach, width } = primary ? major : minor;
-      fins.add(fin.clone(), x, 0, z, Math.PI / 2 - a);
-      box(fins, a, (0.4 - reach) / 2, head, width, GALLERY - head, 0.4 + reach);
-      metal.add(cap.clone(), x, 0, z, Math.PI / 2 - a);
-      if (primary) {
-        // A tapered shoe spreads each deep mullion into the head beam.
-        fins.pier(x, z, Math.PI / 2 - a, [
-          [height - 0.65, 0.156, 0.42, 0, 0.006],
-          [height - 0.55, 0.198, 0.45, 0, 0.014],
-          [height - 0.205, 0.265, 0.6, 0, 0.068],
-        ]);
-        box(frames, a, -0.235, height - 0.555, 0.194, 0.046, 0.042);
-      }
+      fins.add((primary ? fin : intermediate).clone(), x, 0, z, Math.PI / 2 - a);
+      box(metal, a, left - (primary ? 0.47 : 0.348), head,
+        primary ? 0.112 : 0.069, bladeHead - head, 0.032);
       box(frames, a, 1.18, GALLERY, 0.075, 1.07, 0.075);
       if (!entry) {
-        const startDepth = jamb(j), endDepth = jamb(j + 1);
-        fixedFrame(pane(a, startDepth, endDepth, sill, head, tint * 0.68), primary);
-        soffit(a, startDepth, endDepth, j);
-        const depth = primary ? 0.56 : 0.32, face = startDepth - depth / 2;
-        box(fins, a, startDepth, 0, primary ? 0.16 : 0.078, head, depth);
-        box(metal, a, face, 0.04, primary ? 0.116 : 0.064, head - 0.04, 0.046);
-        // Wrap the foot and head of the post without advancing the
-        // glazing line. Broad posts also anchor the two rails inside.
-        const cover = primary ? 0.19 : 0.107;
-        box(fins, a, face + 0.082, 0.016, cover, 0.286, 0.24);
-        box(metal, a, face + 0.078, 0.302, cover + 0.012, 0.037, 0.27);
-        box(fins, a, face + 0.091, head - 0.16, cover, 0.16, 0.256);
-        if (primary) {
-          for (const y of [0.86, 1.32]) box(metal, a, 0.94, y - 0.019, 0.128, 0.111, 0.218);
-        }
+        pane(a, jamb(j), jamb(j + 1), 0.2, head, tint * 0.68);
+        const depth = 0.56;
+        box(fins, a, jamb(j), 0, 0.13, head, depth);
+        box(metal, a, jamb(j) - depth / 2, 0.04, 0.068, head - 0.04, 0.046);
       }
     }
 

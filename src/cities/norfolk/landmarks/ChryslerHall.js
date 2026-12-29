@@ -253,45 +253,73 @@ function stoneScreen({ panels, trim, cuts }, x, z, turn, width, entrance, advanc
   const centre = extension / 2;
   box(trim, centre, advance / 2, span - 0.42, 0.48 + advance, GALLERY, PIER_H);
   box(panels, centre, 0.24 + advance / 2, span - 0.025, 0.55 + advance, GALLERY - 0.19, GALLERY + 0.02);
-  if (advance) {
-    const jamb = -Math.sign(extension) * (width / 2 - 0.1);
+  // At the stage the upper wall bridges two different ground-floor
+  // setbacks. Close both ends of each cantilever back to the lintel.
+  for (const end of extension ? [-Math.sign(extension)] : advance ? [-1, 1] : []) {
+    const jamb = end * (width / 2 - 0.1);
     box(panels, jamb, advance / 2 + 0.16, 0.2, advance + 0.32, GALLERY, PIER_H);
   }
   const levels = [[sill, PIER_H, 0.48 + advance, span, centre]];
   if (!entrance) levels.push([FLOOR + 0.19, head, 0.1, width, 0]);
   for (const [base, top, out, run, offset] of levels) {
+    const upper = base === sill, rows = upper ? 3 : 1;
     const columns = Math.ceil(run / 1.88), pitch = run / columns;
-    for (let i = 0; i < columns; i++) {
-      const u = offset + (i + 0.5) * pitch - run / 2;
-      const h = top - base;
-      // Return both edges of each vein-cut panel into the bed.
-      // Keep the seam narrow even when seen obliquely down the arcade.
-      const slab = new THREE.BoxGeometry(pitch - 0.014, h, 0.32, 4, Math.ceil(h), 1);
-      const p = slab.attributes.position;
-      for (let j = 0; j < p.count; j++) {
-        const t = p.getX(j) / (pitch - 0.014);
-        if (Math.abs(t) > 0.4) {
-          p.setZ(j, p.getZ(j) - 0.012);
-        } else if (t) p.setX(j, Math.sign(t) * (pitch / 2 - 0.044));
+    const rise = (top - base) / rows;
+    // Set the stone in separate courses over the continuous backing.
+    // The narrow beds step back at the head under the cantilever.
+    for (let row = 0; row < rows; row++) {
+      const h = rise - (upper ? 0.032 : 0);
+      const depth = upper ? 0.32 - 0.035 * row : 0.32;
+      const y = base + rise * (row + 0.5);
+      for (let i = 0; i < columns; i++) {
+        const u = offset + (i + 0.5) * pitch - run / 2;
+        const slab = new THREE.BoxGeometry(pitch - 0.018, h, depth, 4, 4, 1);
+        const { position: p, uv, normal } = slab.attributes;
+        const colors = [];
+        for (let j = 0; j < p.count; j++) {
+          // Fold the four arrises back into the mortar bed.
+          const a = p.getX(j), b = p.getY(j);
+          const edge = Math.abs(a) > pitch * 0.4 || Math.abs(b) > h * 0.4;
+          if (edge && p.getZ(j) > 0) p.setZ(j, p.getZ(j) - 0.018);
+          if (a && Math.abs(a) < pitch * 0.4) p.setX(j, Math.sign(a) * (pitch / 2 - 0.052));
+          if (b && Math.abs(b) < h * 0.4) p.setY(j, Math.sign(b) * (h / 2 - 0.046));
+          // Project the veins after folding the edges. Otherwise a
+          // quarter of the texture is compressed into each bevel.
+          if (upper && normal.getZ(j) > 0) {
+            uv.setXY(j, 0.5 + p.getX(j) / pitch, 0.5 + p.getY(j) / rise);
+          }
+          const tone = (edge ? 0.8 : 1) * (upper ? 0.86 : 0.66);
+          colors.push(tone, tone, tone);
+        }
+        slab.computeVertexNormals();
+        slab.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        if (upper) cuts.set(slab, { leaf: i, row, courses: 1 });
+        const v = out - 0.32 + depth / 2;
+        panels.add(slab, x + u * c + v * s, y, z - u * s + v * c, turn);
       }
-      slab.computeVertexNormals();
-      // Keep the veining continuous up each leaf. Shade the depth
-      // of the vertical joints without painting stripes on the face.
-      const colors = [];
-      for (let j = 0; j < p.count; j++) {
-        const margin = pitch / 2 - Math.abs(p.getX(j));
-        const reveal = THREE.MathUtils.smoothstep(margin, 0.006, 0.055);
-        const tone = (0.76 + 0.24 * reveal) * (base < GALLERY ? 0.66 : 0.9);
-        colors.push(tone, tone, tone);
-      }
-      slab.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      // Only the upper wings along the two side streets. Keep the
-      // pool elevation and the masonry below the gallery on their old cut.
-      if (base === sill && turn !== -Math.PI / 2) cuts.set(slab, { leaf: i, row: 0, courses: 3 });
-      const v = out - 0.16;
-      panels.add(slab, x + u * c + v * s, base + h / 2, z - u * s + v * c, turn);
     }
   }
+}
+
+// Both wings return from the projecting stone face to the front
+// of the recessed window jamb. Carry the same three stone courses
+// round the reveal, shading the inner edge under the gallery roof.
+function galleryReveal({ panels, cuts }, start, end) {
+  const turn = Math.atan2(start[1] - end[1], end[0] - start[0]);
+  const width = Math.hypot(end[0] - start[0], end[1] - start[1]);
+  const base = GALLERY + 0.14, height = PIER_H - base;
+  // Leave the cut edge just behind the face to avoid coplanar ends.
+  const slab = new THREE.BoxGeometry(width - 0.04, height, 0.18, 6, 10, 1);
+  const { position } = slab.attributes;
+  const colors = [];
+  for (let i = 0; i < position.count; i++) {
+    const t = position.getX(i) / width + 0.5;
+    const tone = 0.36 + 0.48 * THREE.MathUtils.smoothstep(t, 0, 1);
+    colors.push(tone, tone, tone);
+  }
+  slab.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  panels.add(slab, (start[0] + end[0]) / 2, base + height / 2, (start[1] + end[1]) / 2, turn);
+  cuts.set(slab, { leaf: 0, row: 0, courses: 3 });
 }
 
 // Use a uniform cut of stone across tall wings, the stage wall and
@@ -741,13 +769,33 @@ function northDock(structure, facade, x0, x1, z0, pitch) {
         [FLOOR - 0.72, 0.76, 0.86, 0, 0.56],
         [FLOOR - 0.3, 1.52, 0.94, 0, 0.52],
       ]);
-      // Deep joints at the head and foot expose the granite backing.
-      const n = Math.round(width / 2.5), slab = width / n;
-      for (let k = 0; k < n; k++) {
-        const axis = x + sign * (k + 0.5) * slab;
-        cap(axis, slab);
-        panels.box(slab - 0.045, height - 0.8, 0.29, axis, STREET + 0.31, z0 + 0.74);
-      }
+      // Cut the plinth into full-height recesses between the bearings.
+      // The end panels turn forward to meet the battered piers. Keep
+      // the middle panel deep in shade under the projecting slab.
+      const clear = width - 1.24;
+      const middle = clear * 0.48;
+      const wing = (clear - middle) / 2;
+      const axis = (x + next) / 2;
+      const bottom = STREET + 0.22, top = FLOOR - 0.33;
+      const panel = (u, span, left, right) => {
+        const g = new THREE.BoxGeometry(span - 0.035, top - bottom, 1, 1, 4, 1);
+        const { position } = g.attributes;
+        const tint = [];
+        for (let k = 0; k < position.count; k++) {
+          const face = position.getX(k) < 0 ? left : right;
+          position.setZ(k, position.getZ(k) < 0 ? face : 0.93);
+          const y = position.getY(k) / (top - bottom);
+          const light = (1 - 0.53 * face) * (1 - 1.52 * y * y);
+          tint.push(light, light, light);
+        }
+        g.computeVertexNormals();
+        g.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
+        panels.add(g, u, (bottom + top) / 2, z0);
+      };
+      const offset = (middle + wing) / 2;
+      panel(axis - offset, wing, 0.16, 0.71);
+      panel(axis, middle, 0.71, 0.71);
+      panel(axis + offset, wing, 0.71, 0.16);
     }
     panels.box(0.66, height - 0.3, 0.94, end - sign * 0.33, STREET, z0 + 0.51);
   }
@@ -953,6 +1001,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const bearings = colonnade(structure, shadows, plan, facade);
   // The long walls have nine bays. The foyer occupies the five
   // immediately after the west corner. The stage closes the last three.
+  const sills = new Parts();
   const lights = { start: x - 3.5 * pitch, pitch, count: 5 };
   const sideSpan = pitch * lights.count;
   const centre = lights.start + sideSpan / 2, end = lights.start + sideSpan;
@@ -961,34 +1010,43 @@ export function buildChryslerHall(footprint, shadows, benches) {
   // elevations. The central west bay has a ticket booth under the balcony.
   const west = x0 + setback, height = PIER_H - FLOOR;
   const span = 5 * bearings.plazaPitch;
-  // A common upper glazing line on three sides leaves a deep
-  // shadow at the outside piers. Recess the doors under the gallery.
+  // Measure both stone returns from the lower wall line.
   const projection = 0.62, shoulder = setback - projection;
   const endWidth = (d - 2 * shoulder - span) / 2;
   const stageInset = 4.14;
+  // Leave daylight between the paired corner columns. The wings
+  // tuck under the cornice, with a deeper reveal at the pool glass.
+  const poolFace = 4.02, sideFace = 3.58;
+  const poolAdvance = shoulder - 0.48 - poolFace;
+  const sideAdvance = shoulder - 0.48 - sideFace;
+  const poolGlass = setback - 0.26, sideGlass = setback - 0.62;
   eastFront(structure, facade, x1, x1 - stageInset, z, d - 2 * stageInset, entryWidth / 3);
   group.add(structure.concrete.mesh(castStone(), 'Chrysler Hall piers and beams'));
-  facade.run(west, FLOOR, z, -Math.PI / 2, span, height, 5, GALLERY - FLOOR, i => i === 2 ? 'counter' : 'entry', projection);
+  facade.run(west, FLOOR, z, -Math.PI / 2, span, height, 5, GALLERY - FLOOR, i => i === 2 ? 'counter' : 'entry', setback - poolGlass);
   ticketOffice(structure, facade, west, z, -Math.PI / 2, span / 5);
   const wing = x0 + shoulder;
   hallBalcony(facade, shadows, { rail, glass: wing, z, gallery: GALLERY, bay: bearings.plazaPitch });
   // Keep the stone just behind the inside faces of the two pier
   // rows. Each return takes up the projection of its neighbour.
-  const poolAdvance = 1.56, sideAdvance = 1.24;
-  const sills = new Parts();
   for (const side of [-1, 1]) {
-    // The leading edge covers the butt joint at each corner. Keep
-    // the perpendicular slab ends behind it at both cladding depths.
-    const wrap = endWidth + 0.5;
+    // Butt the end screen into the side screen at the outside
+    // arris. Extend only the upper storey past the ground wall.
+    const wrap = endWidth + 0.48;
     stoneScreen(structure, wing, z + side * (span + wrap) / 2, -Math.PI / 2, wrap, facade,
       poolAdvance, side * sideAdvance);
     panels.box(projection, height, 0.34, (west + wing) / 2, FLOOR, z + side * (span / 2 + 0.17));
     const pz = z + side * (d / 2 - setback);
     const outer = z + side * (d / 2 - shoulder);
     const turn = side < 0 ? Math.PI : 0;
-    const corner = wing - 0.41;
+    const corner = wing - 0.48;
     stoneScreen(structure, (corner + lights.start) / 2, outer, turn, lights.start - corner, null,
       sideAdvance, -side * poolAdvance);
+    const cheek = z + side * (span / 2 + 0.076);
+    galleryReveal(structure, [x0 + poolGlass + 0.32, cheek], [x0 + poolFace, cheek]);
+    for (const jamb of [lights.start - 0.076, end + 0.076]) {
+      galleryReveal(structure, [jamb, z + side * (d / 2 - sideGlass - 0.32)],
+        [jamb, z + side * (d / 2 - sideFace)]);
+    }
     for (const jamb of [lights.start - 0.17, end + 0.17]) {
       panels.box(0.34, height, projection, jamb, FLOOR, (pz + outer) / 2);
     }
@@ -997,11 +1055,12 @@ export function buildChryslerHall(footprint, shadows, benches) {
     // exit bay under the gallery. Close the step behind the pier.
     const step = end + pitch, back = x1 - stageInset + 0.36;
     const stage = z + side * (d / 2 - stageInset);
-    stoneScreen(structure, (end + step) / 2, outer, turn, pitch, facade);
+    stoneScreen(structure, (end + step) / 2, outer, turn, pitch, facade, sideAdvance);
     // The public side lobby ends at this pier. Back the recess
     // with a stone lining on the existing one-metre sill boundary.
     panels.box(pitch, GALLERY - FLOOR, 0.74, (end + step) / 2, FLOOR, pz - side * 0.63);
-    stoneScreen(structure, (step + back) / 2, stage, turn, back - step);
+    stoneScreen(structure, (step + back) / 2, stage, turn, back - step, null,
+      stageInset - sideFace - 0.48);
     panels.box(0.32, height, Math.abs(stage - pz), step + 0.14, FLOOR, (stage + pz) / 2);
 
     // Keep the doors on the stair axis even though the glass shifts west.
@@ -1009,7 +1068,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
       const column = side > 0 ? i : lights.count - 1 - i;
       if (side > 0 && column === 3) return 'counter';
       return Math.abs(column - 3) === 1 ? 'entry' : 'window';
-    }, projection, sills);
+    }, setback - sideGlass, sills);
     if (side > 0) ticketOffice(structure, facade, x, pz, turn, pitch);
   }
   const colliders = [];

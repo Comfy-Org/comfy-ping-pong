@@ -1,4 +1,6 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { sillStones } from './EastCorners.js';
+import { courtRefuge, cumberlandFork } from './NorthLandings.js';
 import { banks } from './WalkRuns.js';
 
 // Herringbone up to the shop thresholds. A darker course follows
@@ -24,13 +26,25 @@ function warning(plates, { at, length }, setback = 1.1, offset = 0) {
   plates.push([...at(length - setback, offset), Math.atan2(u - x, v - z)]);
 }
 
-export function northCorners({ path, pave, northCrossings, landings, borders, brick, grass }, mass) {
-  const plates = [];
+export function northCorners({ path, pave, northCrossings, landings, borders, brick, grass, crossingBed }, mass) {
+  const plates = [], framed = [];
   const crossings = new Set([...northCrossings, 611704396, 1493526846, 1493526847, 1493526848]);
   for (const ramp of landings) {
     const id = ramp.crossing;
     if (!crossings.has(id)) continue;
     const [x, z] = ramp.at(0, 0);
+    // Two perpendicular sills meet at the deck. Extend the short one
+    // across the concrete turn and butt the drive apron against it.
+    if (id === 1216905209) {
+      const { at } = ramp;
+      ramp.at = (t, d) => at(t - 1.48, d);
+      ramp.length += 1.48;
+    }
+    if (id === 1493526850 && ramp.at(ramp.length, 0)[1] > z) {
+      const { at } = ramp;
+      ramp.at = (t, d) => at(t + 1.6, d);
+      ramp.length -= 1.6;
+    }
     // At Court, end the north ramp on the actual through walk.
     // The mapped endpoint beyond it runs into the garage wall.
     if (id === 1493526846 && z < 561) {
@@ -48,6 +62,7 @@ export function northCorners({ path, pave, northCrossings, landings, borders, br
     if (id === 1492977165) warning(plates, ramp, 1.1, z < 523 ? -0.62 : 0.62);
     else if (id === 1492977166) warning(plates, ramp, 1.42);
     else if ((id === 613609609 && x > -167) || id === 1493526848) warning(plates, ramp, 1.1, 0.42);
+    else if (id === 1216905209 || id === 1493526850) warning(framed, ramp);
     else warning(plates, ramp);
   }
 
@@ -94,9 +109,7 @@ export function northCorners({ path, pave, northCrossings, landings, borders, br
   // The through path turns twice inside the Court Street median.
   // Keep the clear rectangle around each turn and round off the two
   // planting beds on either side of the stagger.
-  const [a, b, c, d] = path(611704397);
-  warning(plates, landing(b, a, 3.2));
-  warning(plates, landing(c, d, 3.2));
+  for (const ramp of courtRefuge(landings, path(611704397))) warning(framed, ramp, 0.93);
   lip([[129.36, 577.32], [131.55, 576.59], [132.44, 577.27],
     [131.31, 578.27], [130.82, 579.85], [131.53, 582.67], [128.58, 583.74]], -1);
   grass.shape([[126.81, 580.02], [130.94, 577.92], [130.08, 579.63],
@@ -106,9 +119,12 @@ export function northCorners({ path, pave, northCrossings, landings, borders, br
     [153.54, 574.82], [141.38, 578.99]], -1);
   grass.shape([[141.17, 574.23], [148.6, 571.68], [149.84, 571.91], [152.85, 573.7],
     [152.86, 574.29], [141.97, 578.02]]);
-  // Finish the grass verge on the rising side of the garage drive.
-  // Its sharp change of angle is outside the crossing bars.
-  lip([[153.35, 556.75], [155.01, 560.22], [156.3, 560.06]], 1);
+
+  const fork = cumberlandFork({ crossingBed, landings, borders }, mass, path(1216905209));
+  warning(framed, fork, 1.26);
+  // Use the same flush stone seats and slotted ends as Church Street.
+  sillStones(mass, framed);
+  plates.push(...framed);
 
   // Fill the setback between the two decks at the Cumberland bend.
   // A flush brick course follows the planted edge back to the walk.
