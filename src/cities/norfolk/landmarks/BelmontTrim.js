@@ -1,6 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
 import { bar, doors } from './NorthTrim.js';
-import { face, lights } from './StreetFront.js';
+import { brickFace, face, lights } from './StreetFront.js';
 
 // The York soldier courses turn onto the narrower end windows. Splay
 // the centre stone and leave the joints on either side of it exposed.
@@ -284,4 +284,76 @@ export function yarmouthGrille({ band, panel }, x, sill) {
     panel(x - 0.215, x + 0.215, y, y + 0.066, t.masonry[2], 0.073);
   }
   band(x - 0.29, x + 0.29, sill + 0.22, sill + 0.28, 0.11, t.stationBrick);
+}
+
+const reveal = 0.33;
+
+// The four-light casements sit behind a soldier course. The sill
+// slopes out from the frame to a narrow projecting stone drip.
+function yarmouthSash(mass, glass, f, back, l, r, sill, head, seed) {
+  const { band, panel, rect } = f, x = (l + r) / 2;
+  lights(glass, back, l, r, sill, head, 2, t.lintel, seed);
+  for (const u of [l + 0.033, x, r - 0.033]) {
+    back.band(u - 0.034, u + 0.034, sill, head, 0.124, t.lintel);
+  }
+  const middle = (sill + head) / 2;
+  back.band(l, r, middle - 0.034, middle + 0.034, 0.128, t.lintel);
+  back.band(l, r, head - 0.069, head, 0.122, t.lintel);
+  band(l - 0.048, r + 0.048, sill - 0.068, sill, 0.115, t.precast, -reveal);
+  mass.loft(rect(l, r, 0.115, -reveal), rect(l, r, 0.13 - reveal, -reveal),
+    sill, sill + 0.069, t.lintel, { cap: true });
+  band(l - 0.054, r + 0.054, head, head + 0.206, 0.043, t.masonry[2], -reveal);
+  for (let j = -8; j <= 8; j++) {
+    const u = x + j * 0.1;
+    panel(u - 0.006, u + 0.006, head, head + 0.206, t.stone, 0.051);
+  }
+}
+
+// Cut the paired windows and narrow vent out of each brick wing.
+// The bond follows the full run around the entry. Close the cuts
+// below the first sill to keep the rusticated street wall flush.
+export function yarmouthWindows(mass, bricks, glass, f, bays, dy, offset) {
+  const { length, point, band } = f;
+  const tone = t.masonry[0], cuts = [];
+  const skin = (l, r, base, top) => brickFace(bricks, point(l), point(r), top, tone, base,
+    { offset: offset + l, rise: base - dy });
+  if (!bays.length) {
+    skin(0, length, dy, 3 * dy);
+    return cuts;
+  }
+  const back = face(mass, point(0, -reveal), point(length, -reveal));
+  const outer = bays.find(bay => bay.side);
+  const centres = [bays[0].x, outer.x + outer.side * 1.63, bays[1].x];
+  let start = 0;
+  for (const [i, x] of centres.entries()) {
+    const vent = i === 1, half = vent ? 0.244 : 0.84;
+    const l = x - half, r = x + half;
+    skin(start, l, dy, 3 * dy);
+    cuts.push(point(l), point(l, -reveal), point(r, -reveal), point(r));
+    band(l, r, 0, dy, 0, t.precast, -reveal);
+    let base = dy;
+    for (const k of [1, 2]) {
+      const sill = k * dy + (vent ? 0.86 : 0.69);
+      const head = vent ? sill + 1.16 : (k + 1) * dy - 0.44;
+      band(l, r, base, sill, 0, tone, -reveal);
+      skin(l, r, base, sill);
+      const rise = sill - dy;
+      brickFace(bricks, point(l), point(l, -reveal), head, tone, sill, { offset: offset + l, rise });
+      brickFace(bricks, point(r, -reveal), point(r), head, tone, sill, { offset: offset + r - reveal, rise });
+      if (vent) {
+        band(l, r, sill, sill + 0.32, -0.028, t.masonry[2], -reveal);
+        band(l, r, sill + 0.32, head, -0.17, t.tires, -reveal);
+        for (let j = 0; j < 7; j++) {
+          const y = sill + 0.37 + j * 0.112;
+          band(l, r, y, y + 0.046, -0.077, t.bronze, -0.17);
+        }
+      } else yarmouthSash(mass, glass, f, back, l, r, sill, head, i + k);
+      base = head;
+    }
+    band(l, r, base, 3 * dy, 0, tone, -reveal);
+    skin(l, r, base, 3 * dy);
+    start = r;
+  }
+  skin(start, length, dy, 3 * dy);
+  return cuts;
 }

@@ -4,7 +4,7 @@ import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
 import {
   baseWindow, brickHead, crownBrackets, dormerHead, dukeSteps, endBay, endPortal, mansardSeams,
-  towerWindow, yarmouthGrille, yarmouthHood, yarmouthReturn,
+  towerWindow, yarmouthGrille, yarmouthHood, yarmouthReturn, yarmouthWindows,
 } from './BelmontTrim.js';
 import { westWall } from './WestFront.js';
 
@@ -126,16 +126,25 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
   const recessDepth = 0.78, stairDepth = 2.38;
   const duke = opening(wall(5), 0.56), stairs = opening(wall(5), stairDepth);
   const yarmouth = opening(wall(7), recessDepth);
-  const plinth = [...ring.slice(0, 6), ...stairs, ...ring.slice(6), ...yarmouth];
+  const plinth = [...ring.slice(0, 6), ...stairs, ...ring.slice(6)];
+  const run = [ring[7], ...yarmouth, ring[0]];
+  let offset = 0;
+  for (let j = 0; j < run.length - 1; j++) {
+    const f = face(mass, run[j], run[j + 1]);
+    const bays = j === 0 || j === run.length - 2 ? endBays(f.length, j === 0) : [];
+    if (j) plinth.push(run[j]);
+    plinth.push(...yarmouthWindows(mass, bricks, glass, f, bays, dy, offset));
+    offset += f.length;
+  }
   mass.block(plinth, { top: base, tone: precast, edges: false });
   mass.block([duke[1], duke[2], stairs[2], stairs[1]],
     { base: dy, top: base, tone: precast, edges: false, soffit: true });
 
-  function lowerWall(f, bays, door = false) {
+  function lowerWall(f, bays, { door = false, groundOnly = false } = {}) {
     const { point, length: w, band } = f;
-    brickFace(bricks, point(0), point(w), base, stationBrick, dy);
+    if (!groundOnly) brickFace(bricks, point(0), point(w), base, stationBrick, dy);
     for (const [j, { x, side }] of bays.entries()) {
-      for (let k = 0; k < 3; k++) {
+      for (let k = 0; k < (groundOnly ? 1 : 3); k++) {
         const sill = k * dy + 0.72, head = (k + 1) * dy - 0.53;
         sash(glass, f, x, 1.65, sill, head, j + k, 0.02);
         band(x - 0.925, x + 0.925, sill - 0.09, sill, 0.144, precast);
@@ -180,13 +189,13 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
   function shortEnd(i, cut) {
     const wing = (a, b, first) => {
       const f = face(mass, a, b), bays = endBays(f.length, first);
-      lowerWall(f, bays);
+      lowerWall(f, bays, { groundOnly: i === 7 });
       return pavilion(mass, glass, f, dy, first, bays);
     };
     for (let j = 1; j < cut.length; j++) {
       const f = face(mass, cut[j - 1], cut[j]);
       if (i === 7) {
-        lowerWall(f, [], j === 2);
+        lowerWall(f, [], { door: j === 2, groundOnly: true });
         if (j === 2) yarmouthEntry(mass, glass, f, recessDepth);
       } else {
         brickFace(bricks, cut[j - 1], cut[j], base, stationBrick, dy, { rise: 0 });
