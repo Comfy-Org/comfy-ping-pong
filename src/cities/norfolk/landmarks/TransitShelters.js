@@ -30,6 +30,47 @@ function skin(shell, bays, rows, warp, steel = false) {
   shell.add(g);
 }
 
+// The recessed web and both flanges follow the same bend up to the
+// bearing plate. Keep the anchors within a single stone cap.
+function shelterLeg(mass, { rect, point, band }, center, leg, head, spring) {
+  const plate = (x, w, d) => rect(x - w, x + w, center + d, center - d);
+  mass.loft(plate(leg, .416, .414), plate(leg, .392, .39), .67, .737, t.slate, { cap: true });
+  band(leg - .37, leg + .37, .737, .78, center + .37, t.windows[3], center - .37);
+  for (const dx of [-.309, .309]) for (const d of [-.302, .302]) {
+    const bolt = Array.from({ length: 6 }, (_, k) => {
+      const a = k * Math.PI / 3;
+      return point(leg + dx + .039 * Math.cos(a), center + d + .039 * Math.sin(a));
+    });
+    mass.block(bolt, { base: .78, top: .834, tone: t.silver, edges: false });
+  }
+  const knee = head - Math.sign(head - leg) * .19;
+  const member = (x, w, side) => side ? plate(x + side * w, .032, .232) : plate(x, w, .111);
+  for (const side of [-1, 0, 1]) {
+    const bend = member(knee, .236, side);
+    const tone = side ? t.slate : t.windows[2];
+    mass.loft(member(leg, .195, side), bend, .78, spring, tone);
+    mass.loft(bend, member(head, .565, side), spring, spring + .32, tone);
+  }
+  band(head - .62, head + .62, spring + .32, spring + .402, center + .269, t.slate, center - .269);
+}
+
+// Centre the lens on the underside of a tapered rib. Its incline
+// combines the pitch of the roof with the changing depth of the rib.
+function ribLight(mass, { rect }, s, center, side, reach, low) {
+  const slope = .174 + .19 / reach;
+  const strip = (start, end, width, drop, thickness, tone) => {
+    const cut = d => {
+      const z = center + side * d;
+      return rect(s - width, s + width, z + thickness / slope, z - thickness / slope);
+    };
+    mass.loft(cut(start), cut(end), low + start * slope - drop, low + end * slope - drop,
+      tone, { cap: true, soffit: true });
+  };
+  const end = Math.min(3.4, reach - .44);
+  strip(.82, end, .119, .026, .036, t.slate);
+  strip(.89, end - .07, .084, .073, .018, t.lintel);
+}
+
 // Set out the two leaves separately. The street end sweeps much
 // farther over the walk than the narrow end facing the boarding loop.
 // Each change of bearing lands directly above a transverse beam.
@@ -46,12 +87,15 @@ function streetShelter({ axis, mass, shell, block, shadow }) {
       const k = side > 0 ? 1 : 2;
       const fraction = v => side > 0 ? 1 - v : v;
       if (next) {
-        skin(shell, 3, 4, (u, v, h) => {
+        const leaf = (u, v, h, edge) => {
           const s = row[0] + (next[0] - row[0]) * u;
-          const d = side * fraction(v) * (row[k] + (next[k] - row[k]) * u);
+          const span = row[k] + (next[k] - row[k]) * u;
+          const d = side * (edge ? span - .105 + .097 * fraction(v) : fraction(v) * span);
           const [x, z] = point(s, center + d);
-          return [x, roof(s, d) + .21 * h, z];
-        });
+          return [x, roof(s, d) + (edge ? .066 * h - .056 : .21 * h), z];
+        };
+        skin(shell, 3, 4, (u, v, h) => leaf(u, v, h, false));
+        skin(shell, 1, 1, (u, v, h) => leaf(u, v, h, true), true);
       }
       skin(shell, 1, 1, (u, v, h) => {
         const d = side * fraction(v) * (row[k] - .09);
@@ -59,6 +103,7 @@ function streetShelter({ axis, mass, shell, block, shadow }) {
         const [x, z] = point(s, center + d);
         return [x, roof(s, d) + .025 - (1 - h) * (.39 - .19 * fraction(v)), z];
       }, true);
+      if (j === 2 || j === 4) ribLight(mass, axis, row[0], center, side, row[k] - .09, roof(row[0], 0) - .365);
     }
   }
   skin(shell, 1, 1, (u, v, h) => {
@@ -71,18 +116,19 @@ function streetShelter({ axis, mass, shell, block, shadow }) {
   // ends of the spine and flare their heads into the beam above.
   const foot = rect(mid - 4.4, mid + 4.4, center + .81, center - .81);
   block(foot, .56, t.roofs[1]);
-  band(mid - 4.44, mid + 4.44, .56, .67, center + .84, t.roofs[0], center - .84);
+  band(mid - 4.4, mid + 4.4, .56, .65, center + .79, t.slate, center - .79);
   for (let j = 0; j < 8; j++) {
     const a = mid - 4.4 + j * 1.1;
     band(a + .012, a + 1.088, .08, .55, center + .821, t.roofs[2], center - .821);
+    const l = j ? a + .007 : a - .04, r = j === 7 ? a + 1.14 : a + 1.093;
+    const slab = d => rect(l + d, r - d, center + .84 - d, center - .84 + d);
+    mass.loft(slab(0), slab(0), .578, .652, t.roofs[0], { soffit: true });
+    mass.loft(slab(0), slab(.018), .652, .67, t.cornice, { cap: true });
   }
   shadow(mid, center, 9, 1.68);
   for (const side of [-1, 1]) {
     const leg = mid + side * 2.68, head = mid + side * 3.86;
-    const joint = (s, r) => rect(s - r, s + r, center + .22, center - .22);
-    const spring = roof(head, 0) - .87;
-    mass.loft(joint(leg, .21), joint(head - side * .19, .25), .66, spring, t.slate);
-    mass.loft(joint(head - side * .19, .25), joint(head, .61), spring, spring + .46, t.slate, { cap: true });
+    shelterLeg(mass, axis, center, leg, head, roof(head, 0) - .87);
   }
 }
 
