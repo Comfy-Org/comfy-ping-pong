@@ -1,5 +1,5 @@
 import { banks, panels } from './props/WalkRuns.js';
-import { galleryBays, galleryDoors } from './landmarks/BoushPlume.js';
+import { galleryBays, galleryDoors, plumeReturn } from './landmarks/BoushPlume.js';
 import { charlotteDoors } from './landmarks/CharlotteApartments.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
@@ -1897,10 +1897,21 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
   const stone = [frontage.point(0), ...curbTurn];
   banks(mass, borders, stone, 0, [1]);
   kerbs.ribbon(stone, 0.68, false);
-  const plume = [[-290.65, 749], [-278.3, 747.96], [-263.25, 747.12], [-250.18, 745.98]];
-  brick.shape([...plume, [-250.18, 743.6], [-290.65, 743.6]]);
+  // Turn the gutter around the clipped end of the low wing. The
+  // surveyed route crosses the radius, so bed the granite flush from
+  // the end of the straight run up to the City Hall landing.
+  const plume = [[-290.65, 749], [-278.3, 747.96], [-263.25, 747.12], [-256.2, 746.62]];
+  const turnIn = curve(plume.at(-1), [-251.28, 746.26], [-251.37, 741.38]);
+  const channel = [...turnIn, [-251.79, 716.91], [-252.5, 686.82]];
+  const annex = building(613609602).ring;
+  const side = edgeFrame(annex[1], annex[2]);
+  const { chamfer, left, right, recess } = plumeReturn;
+  brick.shape([...plume, ...channel.slice(1), [-264, 689.02], [-264.62, 694.1],
+    annex[0], annex[1], side.point(side.length - chamfer), side.point(side.length, -chamfer),
+    annex[3], [-290.65, 743.6]]);
   banks(mass, borders, plume, 0, [1]);
-  kerbs.ribbon(plume, 0.68, false);
+  kerbs.ribbon([...plume, ...channel.slice(1)], 0.68, false);
+  asphalt.shape([...channel, [-247.8, 685.9], [-246.88, 744.77], [-247.12, 749.26], [-256.2, 749.92]]);
 
   // Split the paving at every landing and leave the garage apron flush.
   function flags(points, width) {
@@ -1934,7 +1945,12 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
   const paver = frontage.point;
   for (const d of [2.23, 4.76]) walks.ribbon([paver(0, d), paver(41.35, d)], 0.12, false);
   for (const t of [0, 18.75, 25.47, 41.35]) walks.ribbon([paver(t, 2.23), paver(t, 4.76)], 0.12, false);
-  flags([[-296.1, 739.8], [-292.6, 745], [-289.6, 747], [-258, 745.4]], 2.5);
+  // Keep the outer flags on the building side of the channel. The
+  // two mitres follow the glass corner and meet the long side walk.
+  flags([[-296.1, 739.8], [-292.6, 745], [-289.6, 747], [-258, 745.4],
+    [-255.36, 744.8], [-253.74, 742.84], [-253.96, 717], [-254.57, 691.1], [-253, 689.5]], 2.5);
+  walks.shape([side.point(left, -recess), side.point(right, -recess),
+    side.point(right, 2.2), side.point(left, 2.2)]);
   flags([[-292.6, 745], [-292.6, 749.1]], 3.2);
   flags([[-289.5, 696.7], [-253, 689.5]], 2.85);
   // Complete the two returns at City Hall. Keep the skew crossing on

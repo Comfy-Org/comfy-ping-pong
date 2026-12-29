@@ -57,42 +57,54 @@ function shopBays(glass, f, l, r, head, door = false) {
   }
 }
 
-// A long red folded roof stands between stepped stone end walls.
-// The two cut-back ends open onto terraces above the ribbon windows.
-function pavilion(mass, glass, decks, f, y) {
-  const { band, rect, length } = f;
-  const x = length / 2;
-  const plan = rect(x - 9.7, x + 9.7, -4.1, -14.1);
-  block(mass, plan, y, y + 3.29, bronze);
-  around(mass, plan, (wall, i) => {
-    const w = wall.length;
-    mirrors(glass, wall, 0.17, w - 0.17, y + 0.24, y + 2.86, 0.045, 5);
-    if (i % 2 === 0) return;
-    const gable = (half) => wall.rect(w / 2 - half, w / 2 + half, 0.21, -0.26);
-    for (const a of [0, w - 2.04]) wall.band(a, a + 2.04, y, y + 3.3, 0.2, stone, -0.3);
-    mass.loft(gable(5), gable(3.54), y + 3.29, y + 5.41, stone, { cap: true });
+// Above the bronze ribbons the red roof spans about half the frontage.
+// Pull the glass back under both rakes and wrap the pale terrace around
+// the ends. The lift and cooling plant stay behind the ridge.
+function pavilion(mass, glass, decks, { band, rect, length }, y) {
+  const x = length / 2, eave = y + 3.14, peak = eave + 2.04;
+  const terrace = rect(x - 16, x + 16, -1.84, -14.6);
+  block(mass, terrace, y, y + 0.2, stone);
+  roofSheets(decks, terrace, y + 0.22, 0, 1.34, 0, precast);
+  around(mass, terrace, ({ band, length: w }, i) => {
+    if (i === 2) return;
+    for (const h of [0.32, 1.26]) band(0, w, y + h, y + h + 0.08, 0, bronze, -0.1);
+    const n = Math.ceil(w / 1.36);
+    for (let j = 0; j <= n; j++) {
+      const t = w * j / n;
+      band(t - 0.04, t + 0.04, y + 0.2, y + 1.26, 0, bronze, -0.1);
+    }
   });
-  const roof = d => rect(x - 9.6, x + 9.6, -9.1 + d, -9.1 - d);
-  mass.loft(roof(5.08), roof(3.55), y + 3.28, y + 5.32, FRONTAGE.awnings[0], { cap: true, soffit: true });
-  for (let i = -16; i <= 16; i++) {
-    const t = x + i * 0.57;
-    const seam = d => rect(t - 0.024, t + 0.024, -9.1 + d, -9.1 - d);
-    mass.loft(seam(5.12), seam(3.59), y + 3.28, y + 5.32, FRONTAGE.stationBrick);
-  }
-  for (const sign of [-1, 1]) {
-    const a = x + 9.7 * sign, b = x + 13 * sign;
-    const deck = rect(Math.min(a, b), Math.max(a, b), -4.1, -14.1);
-    block(mass, deck, y, y + 0.18, stone, decks);
-    around(mass, deck, (wall, i) => {
-      if (i === (sign > 0 ? 3 : 1)) return;
-      wall.band(0, wall.length, y + 1.22, y + 1.31, 0, bronze, -0.08);
-      const count = Math.ceil(wall.length / 1.1);
-      for (let j = 0; j <= count; j++) {
-        const t = j * wall.length / count;
-        wall.band(t - 0.04, t + 0.04, y + 0.18, y + 1.22, 0, bronze, -0.08);
+
+  const plan = rect(x - 10.7, x + 10.7, -4.35, -13.65);
+  block(mass, plan, y + 0.2, eave, bronze);
+  around(mass, plan, (wall, i) => {
+    const { length: w, band } = wall;
+    mirrors(glass, wall, 0.15, w - 0.15, y + 0.33, eave - 0.23, 0.045, 5);
+    if (i % 2 === 0) {
+      for (let j = 0; j <= 5; j++) {
+        const t = w * j / 5;
+        band(t - 0.09, t + 0.09, y + 0.2, eave, 0.23, bronze, -0.15);
       }
-    });
+    } else {
+      for (const a of [0, w - 1.48]) band(a, a + 1.48, y + 0.2, eave, 0.98, hotelGlass[0], -0.16);
+    }
+  });
+  // Both slopes share one narrow ridge. Lay roof sheets up each pitch
+  // and run the standing seams right over the projecting eaves.
+  const section = (l, r, half) => rect(x + l, x + r, -9 + half, -9 - half);
+  const low = section(-11.9, 11.9, 5.36), high = section(-11.9, 11.9, 0.34);
+  block(mass, low, eave - 0.21, eave, bronze);
+  mass.loft(low, high, eave, peak, FRONTAGE.awnings[0], { cap: true });
+  for (const i of [0, 2]) {
+    roofSheets(decks, [low[i], low[i + 1], high[i + 1], high[i]], eave + 0.022, 0,
+      1.67, (peak - eave) / 5.02, FRONTAGE.awnings[0]);
   }
+  for (let j = -17; j <= 17; j++) {
+    const seam = half => section(j * 0.7 - 0.026, j * 0.7 + 0.026, half);
+    mass.loft(seam(5.45), seam(0.43), eave, peak, FRONTAGE.stationBrick);
+  }
+  mass.block(high, { base: peak, top: peak + 0.09, tone: FRONTAGE.stationBrick,
+    roof: FRONTAGE.awnings[0], edges: false });
   // Two banks of screened plant behind the high roof.
   for (const a of [x - 8.9, x + 0.8]) {
     band(a, a + 7.8, y, y + 2.36, -15.5, slate, -19.9);
@@ -186,22 +198,64 @@ export function townPoint(mass, formwork, glass, decks, { ring, top }) {
   pavilion(mass, glass, decks, west, roof + 0.03);
 }
 
-// Short return on Plume beside the tower.
+// The narrow return shares its back wall with the tower. Keep the two
+// surveyed ends, folding the wall in at the entrance and at Plume.
+// The exposed brick end walls continue above the recessed centre roof.
+export const plumeReturn = { chamfer: 1.87, left: 8.18, right: 16.47, recess: 1.1 };
+
 export function plumeAnnex(mass, bricks, glass, decks, { ring, top }) {
-  block(mass, ring, 0, top, masonry[2], decks);
-  around(mass, ring, (f, i) => {
-    if (i === 3) return;
-    const { length: w, point, band } = f;
-    brickFace(bricks, point(0), point(w), top, masonry[2]);
-    const n = Math.round(w / 3.6);
-    for (let j = 0; j < n; j++) {
-      const l = j * w / n, r = (j + 1) * w / n;
-      lights(glass, f, l + 0.31, r - 0.31, 0.41, 3.88, 2, bronze, j);
-      for (const y of [4.64, 7.69]) lights(glass, f, l + 0.51, r - 0.51, y, y + 2.11, 2, bronze, j);
-    }
-    band(0, w, 4.06, 4.32, 0.23, precast);
-    band(0, w, top - 0.57, top, 0.38, cornice);
-  });
+  const { point, length: w } = face(mass, ring[1], ring[2]);
+  const podium = 4.37;
+  const { left, right, chamfer } = plumeReturn;
+  const cuts = [0, left, right, w];
+  const back = t => ring[0].map((v, i) => v + (ring[3][i] - v) * t / w);
+  const heights = [top + 1.24, top - 0.21, top + 0.57];
+  for (let i = 0; i < 3; i++) {
+    const a = cuts[i], b = cuts[i + 1], cap = heights[i];
+    const inset = i === 1 ? -plumeReturn.recess : 0;
+    const front = i === 2
+      ? [point(a), point(w - chamfer), point(w, -chamfer)]
+      : [point(a, inset), point(b, inset)];
+    const shell = [back(a), ...front, back(b)];
+    block(mass, shell, podium, cap - 0.51, bronze, decks);
+    around(mass, shell, (wall, j) => {
+      if (j === shell.length - 1) return;
+      const { length, band, point: p } = wall;
+      const join = (j === 0 && i > 0) || (j === front.length && i < 2);
+      const tone = i === 1 ? bronze : masonry[2];
+      const corner = front.length === 3 && j === 2;
+      if (join) {
+        // Only the cheek and the high parapet stand clear of the link.
+        if (i === 1) return;
+        band(0, length, 0, cap - 0.15, 0, tone, -0.21);
+        brickFace(bricks, p(0), p(length), cap - 0.15, tone);
+      } else {
+        const pier = corner ? 0 : 0.53;
+        shopBays(glass, wall, pier, length - pier, podium, i === 1);
+        if (!corner) for (const t of [0, length - pier]) {
+          band(t, t + pier, 0, cap - 0.15, 0, tone, -1.14);
+          brickFace(bricks, p(t), p(t + pier), cap - 0.15, tone, 0, { scale: 1 });
+        }
+        // Deep brick spandrels stop at the diagonal glass. Keep the
+        // transoms in line across the change of plane.
+        for (let k = 0; k < 2; k++) {
+          const y = podium + k * 3.05;
+          const sill = y + (corner ? 0.07 : 0.72);
+          if (!corner) {
+            band(pier, length - pier, y, sill, 0.18, tone, -0.12);
+            brickFace(bricks, p(pier, 0.18), p(length - pier, 0.18), sill, tone, y, { rise: y });
+          }
+          mirrors(glass, wall, pier, length - pier, sill, y + 2.95, 0.045, k + 4);
+        }
+        band(0, length, podium - 0.3, podium, i === 1 ? 1.34 : 0.27, bronze, -1.17);
+        if (i === 1) band(0, length, podium - 0.36, podium - 0.3, 1.32, precast, -0.18);
+        const head = podium + 6;
+        band(0, length, head, cap - 0.15, 0.14, tone, -0.36);
+        brickFace(bricks, p(0, 0.14), p(length, 0.14), cap - 0.15, tone, head, { rise: head });
+      }
+      band(0, length, cap - 0.15, cap, 0.22, cornice, -0.41);
+    });
+  }
 }
 
 // Set the ramp between the turning aisles, parallel to Boush. The
