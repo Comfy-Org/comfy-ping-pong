@@ -68,6 +68,11 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   brickWalk([...paths.get(400685115).pts.slice(0, 2), [-565.7, 246.96]]);
   brickWalk(paths.get(400685124).pts);
   panels(downtown, [...park.pts.slice(0, 3), [-466, 182.75]], park.width);
+  // The Bute walk diverges from the shop wall by up to a quarter
+  // metre. Carry brick beneath the inside edge of the paving panels.
+  const [eastShop, westShop] = plan.buildings.find(building => building.id === 407402823).ring;
+  const shops = edgeFrame(eastShop, westShop);
+  clay.shape([eastShop, westShop, shops.point(shops.length, 0.31), shops.point(0, 0.31)]);
   brickWalk([[-522.2, 255.4], ...court.pts.slice(1)]);
   const yard = paths.get(400685114).pts;
   brickWalk([yard[0], yard[1], [-515.12, 293.87], [-517.15, 289.72], [-532.65, 258.94]], 2.14);

@@ -2,6 +2,7 @@ import { brambletonCourt } from './BrambletonCourt.js';
 import { dukeWing } from './WestApartments.js';
 import { belmont } from './Belmont.js';
 import { deckOutline } from './BelmontDeck.js';
+import { buteShops } from './FarragutShops.js';
 import { fusionCorner, fusionFront } from './Fusion.js';
 import { fusionEnd } from './FusionDuke.js';
 import { graceCorner } from './FusionGrace.js';
@@ -163,12 +164,15 @@ export function westEdge(mass, bricks, b, glass, decks) {
   const base = foot === tone ? 0 : top / Math.max(2, Math.round(top / 3.65));
   const deck = id === 407401924;
   const outline = deck ? deckOutline(ring, bricks, base, foot) : ring;
-  mass.block(outline, { holes, top, tone, roof: hip ? slate : roofs[1] });
+  const park = id === 407402823;
+  if (park) buteShops(mass, bricks, glass, ring, top, tone);
+  else mass.block(outline, { holes, top, tone, roof: hip ? slate : roofs[1] });
   const home = Boolean(hip) || b.kind === 'residential';
   const wall = i => face(mass, ring[i], ring[(i + 1) % ring.length]);
   const tower = id === 1180514589 && gardenTower(mass, bricks, glass, wall(3), wall(4), top);
   for (const loop of [ring, ...holes]) {
     around(mass, loop, (f, i) => {
+      if (park && i === entrance) return;
       if (id === 1390753088 && i === 2) return fusionEnd(mass, glass, bricks, decks, f, top);
       if (id === 407403206 && [3, 5, 6, 7].includes(i)) return;
       if (id === 407402585 && i >= 7 && i <= 11) return originalStudio(mass, glass, bricks, f, i, top);
@@ -205,6 +209,9 @@ export function westEdge(mass, bricks, b, glass, decks) {
     return outline;
   };
   switch (id) {
+    case 407402823:
+      plantScreen(mass, decks, wall(entrance).rect(9, 17, -12, -16), top, 1.28);
+      break;
     case 407401924: {
       // The deck sits between two taller wings. Return the parapet
       // along the free ends and keep a clear centre aisle on top.

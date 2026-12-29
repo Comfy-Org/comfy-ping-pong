@@ -1,6 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
 import { doors } from './NorthTrim.js';
-import { canopy, lights } from './StreetFront.js';
+import { brickFace, canopy, face, lights } from './StreetFront.js';
 
 // The six green hoods face the lawn. Align the seams to the window
 // divisions, with a shallow valance and a stay inside each end.
@@ -94,4 +94,102 @@ export function shopSash(glass, f, x, width, dy, seed) {
     panel(u - 0.009, u + 0.009, head, head + 0.213, t.cornice, 0.138);
   }
   band(l - 0.18, r + 0.18, head + 0.213, head + 0.288, 0.187, t.precast);
+}
+
+// The Bute walk runs tight against the shops opposite the park.
+// Splay the two sidelights into the recess and hang the hood from
+// the brickwork, leaving the full width of the sidewalk below it.
+function buteEntry(mass, glass, f, opening, x, half, head) {
+  const { band, rect } = f;
+  const [a, b, c, d] = opening;
+  const door = face(mass, b, c);
+  const leaf = door.length / 2;
+  lights(glass, door, 0, door.length, 0.055, head, 2, t.bronze);
+  doors(door, leaf, leaf, t.bronze);
+  door.band(0, door.length, 0.94, 1.025, 0.119, t.bronze);
+  door.band(0, door.length, 2.375, 2.43, 0.146, t.bronze);
+  for (const side of [face(mass, a, b), face(mass, c, d)]) {
+    const { length: w, band, panel } = side;
+    lights(glass, side, 0, w, 0.45, head, 1, t.bronze);
+    band(0, w, 0.025, 0.47, 0.103, t.bronze);
+    panel(0.095, w - 0.095, 0.1, 0.35, t.slate, 0.116);
+    band(0, w, 2.29, 2.43, 0.114, t.bronze);
+    for (const u of [0, w]) band(u - 0.044, u + 0.044, 0.04, head, 0.128, t.bronze);
+  }
+
+  // A flush stone fan fills the cut in the footprint. Keep the
+  // threshold grille behind the original building line.
+  mass.block([f.point(x - half, 0), f.point(x + half, 0), d, c, b, a],
+    { base: 0, top: 0.021, tone: t.precast, edges: false });
+  band(x - 0.93, x + 0.93, 0.021, 0.034, -0.31, t.slate, -1.06);
+  for (let j = 0; j < 8; j++) {
+    const z = -0.368 - j * 0.089;
+    band(x - 0.87, x + 0.87, 0.034, 0.04, z, t.silver, z - 0.027);
+  }
+  const l = x - half - 0.22, r = x + half + 0.22;
+  band(l, r, head - 0.08, head + 0.12, 1.24, t.patina, -1.22);
+  band(l - 0.04, r + 0.04, head + 0.12, head + 0.18, 1.29, t.bronze, -0.32);
+  band(l, r, head - 0.09, head - 0.04, 1.25, t.lintel, 1.16);
+  for (const u of [x - 0.83, x + 0.83]) {
+    band(u - 0.39, u + 0.39, head - 0.125, head - 0.08, 0.51, t.bronze, 0.18);
+    band(u - 0.33, u + 0.33, head - 0.139, head - 0.125, 0.46, t.shop, 0.23);
+  }
+  for (const u of [l + 0.22, r - 0.22]) {
+    const tie = z => rect(u - 0.029, u + 0.029, z, z - 0.061);
+    mass.loft(tie(1.17), tie(0.14), head + 0.18, head + 0.78, t.bronze);
+    band(u - 0.091, u + 0.091, head + 0.71, head + 0.86, 0.19, t.silver);
+    band(u - 0.043, u + 0.043, head - 0.14, head - 0.08, 1.18, t.bronze, -0.21);
+  }
+}
+
+// Keep the original six bays and the upper casements on their street
+// line. Only the display windows and the paired entrance step back.
+export function buteShops(mass, bricks, glass, ring, top, tone) {
+  const f = face(mass, ring[0], ring[1]);
+  const { band, point, length: w } = f;
+  const pitch = w / 6, half = pitch / 2 - 0.355, dy = top / 2;
+  const head = 3.14, inset = 0.32, x = 3.5 * pitch;
+  const opening = [point(x - half, -inset), point(x - 0.97, -1.2),
+    point(x + 0.97, -1.2), point(x + half, -inset)];
+  const lower = [ring[0], point(0.24), point(0.24, -inset), ...opening,
+    point(w - 0.24, -inset), point(w - 0.24), ...ring.slice(1)];
+  mass.block(lower, { top: head, tone, edges: false });
+  mass.block(ring, { base: head, top, tone, roof: t.roofs[1], soffit: true, edges: false });
+  brickFace(bricks, ring[0], ring[1], top, tone, head, { rise: head });
+  buteEntry(mass, glass, f, opening, x, half, head);
+
+  const display = face(mass, point(0, -inset), point(w, -inset));
+  for (let j = 0; j < 6; j++) {
+    const mid = pitch * (j + 0.5), l = mid - half, r = mid + half;
+    shopSash(glass, f, mid, half * 1.58, dy, j);
+    if (j === 3) continue;
+    lights(glass, display, l, r, 0.42, head, 4, t.slate, j);
+    shopLight(display, mid, 2 * half, 0.42, head, true);
+    // Close the strip of ground exposed by setting the glass back.
+    band(l, r, 0, 0.074, 0.024, t.cornice, -inset);
+    band(l, r, 0.32, 0.42, 0.035, t.precast, -inset);
+    band(l, r, head - 0.08, head, 0, t.bronze, -inset);
+  }
+  for (let j = 0; j <= 6; j++) {
+    const u = j * pitch, l = Math.max(0, u - 0.355), r = Math.min(w, u + 0.355);
+    band(l, r, 0, head, 0, tone, -inset);
+    brickFace(bricks, point(l), point(r), head, tone, 0, { offset: l });
+    band(l, r, 0, 0.39, 0.04, t.cornice, -inset);
+    if (j && j < 6) {
+      band(u - 0.16, u + 0.16, 0.39, 2.86, 0.038, t.precast);
+      band(u - 0.22, u + 0.22, 2.86, head, 0.143, t.cornice);
+      band(u - 0.16, u + 0.16, head, top - 0.23, 0.128, t.cornice);
+    }
+  }
+  band(0, w, dy - 0.16, dy + 0.04, 0.25, t.precast);
+  band(0, w, top - 0.23, top - 0.12, 0.19, t.cornice);
+  band(0, w, top - 0.12, top + 0.04, 0.26, t.precast, -0.18);
+
+  // The back wall is slightly skewed. Cut the two long sides of
+  // the coping between the front and rear corners in one piece.
+  const rear = face(mass, ring[2], ring[3]);
+  const rim = d => [point(-d, d), point(w + d, d), rear.point(-d, d), rear.point(rear.length + d, d)];
+  mass.block(rim(0.07), { holes: [rim(-0.18).reverse()], base: top + 0.04, top: top + 0.49, tone, edges: false });
+  mass.block(rim(0.13), { holes: [rim(-0.23).reverse()], base: top + 0.49, top: top + 0.59,
+    tone: t.slate, edges: false, soffit: true });
 }

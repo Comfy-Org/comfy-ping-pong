@@ -213,9 +213,6 @@ function workshop(mass, glass, f, h, front, id, i) {
   const yarmouth = id === 407401931 && (i === 6 || front);
   const park = id === 407402823;
   const shop = park || (id === 407401923 && i <= 1) || (id === 407402066 && front);
-  // The walk runs flush with the far side of the block opposite
-  // Farragut. Keep its original ground floor and dress only the upper row.
-  const shopBase = shop && !(park && front);
   const { length: w, panel, band } = f;
   const floors = industrial ? 1 : Math.max(1, Math.round(h / 4.1));
   // The diagonal walk grazes the end wall at Llewellyn. End the
@@ -230,14 +227,14 @@ function workshop(mass, glass, f, h, front, id, i) {
     const span = Math.min(3.96, pitch - 0.71);
     if (door) {
       const head = Math.min(3.05, dy - 0.54);
-      if (shopBase) shopDoor(mass, glass, f, x, span, head);
+      if (shop) shopDoor(mass, glass, f, x, span, head);
       else entry(glass, f, x, span, head, bronze, slate);
     } else {
       const sill = industrial ? 1.58 : front ? 0.42 : 0.98;
       const top = dy - 0.7;
       lights(glass, f, x - span / 2, x + span / 2, sill, top, Math.max(2, Math.round(span)), slate, j);
       if (industrial) kilnWindow(mass, f, x, span, sill, top, j);
-      else if (shopBase) shopLight(f, x, span, sill, top, front);
+      else if (shop) shopLight(f, x, span, sill, top, front);
       else panel(x - span / 2, x + span / 2, top - 0.78, top - 0.69, slate, 0.108);
       if (fork) llewellynBay(f, x, span, top);
     }
