@@ -7,7 +7,7 @@ import { casting } from './Casting.js';
 import { granbyLampRows } from './LampSites.js';
 
 const BAY = 1.96, FOOT = 0.092, GRIP = 1.035;
-const SHOE_WIDTH = 0.174, SHOE_DEPTH = 0.14, KNEE_X = 0.3;
+const SHOE_WIDTH = 0.236, SHOE_DEPTH = 0.14, KNEE_X = 0.3;
 const bowedPattern = { feet: [0], infill: bowedInfill };
 const wavePattern = { feet: [0], infill: quayInfill };
 const fanPattern = { feet: [-KNEE_X, KNEE_X], infill: fanInfill };
@@ -87,10 +87,30 @@ function scroll(parts, side, { iron, brass, edge }) {
   return crest;
 }
 
+// An open diamond in the narrow light between each scroll and post.
+// Both halves neck down into ferrules on the same upright.
+function diamondStile(parts, x, sill, head, { iron, edge, brass }) {
+  const mid = (sill + head) / 2, rise = 0.13, spread = 0.064;
+  const length = Math.hypot(rise, spread), angle = Math.atan2(spread, rise);
+  for (const sign of [-1, 1]) {
+    const h = mid + sign * rise;
+    for (const side of [-1, 1]) {
+      const strap = new THREE.BoxGeometry(0.018, length + 0.008, 0.026);
+      parts.push([strap.rotateZ(sign * side * angle)
+        .translate(x + side * spread / 2, mid + sign * rise / 2, 0), iron]);
+    }
+    const rail = sign > 0 ? head : sill;
+    parts.push([new THREE.BoxGeometry(0.023, Math.abs(rail - h), 0.03).translate(x, (rail + h) / 2, 0), edge],
+      [lathe([[0.015, -0.02], [0.03, -0.014], [0.03, 0.014], [0.015, 0.02]], 6)
+        .translate(x, h, 0), brass]);
+  }
+}
+
 function bowedInfill(parts, x, metal, sill, head) {
   const { iron, edge, brass } = metal;
   const mid = (head + sill) / 2, rise = (head - sill) / 2;
   const crest = scroll(parts, x, metal);
+  diamondStile(parts, x * 0.824, sill, head, metal);
   for (const y of [-1, 1]) {
     const point = (u, v) => new THREE.Vector3(x * u, mid + y * v, 0);
     // Spring two short, flared braces from the eye to each rail.
@@ -134,12 +154,14 @@ function quayInfill(parts, side, { iron, edge, brass }, sill, head) {
   }
   // A bent knee carries the eye to the sill. Terminate the first
   // picket on the knee, leaving the space above the foot open.
-  const knee = new THREE.QuadraticBezierCurve3(point(0.083, mid - 0.113),
-    point(0.148, 0.239), point(0.29, sill + 0.012));
+  const root = point(0.083, mid - 0.113), toe = point(0.29, sill + 0.012);
+  // Centre the control horizontally so x interpolates linearly and
+  // the first picket lands on the knee on either side of the eye.
+  const knee = new THREE.QuadraticBezierCurve3(root, new THREE.Vector3((root.x + toe.x) / 2, 0.239, 0), toe);
   parts.push([new THREE.TubeGeometry(knee, 8, 0.017, 6), iron]);
   for (let j = 1; j < 7; j++) {
     const { x, y } = swell.getPoint(j / 7);
-    const low = j === 1 ? knee.getPoint(0.7).y : sill;
+    const low = j === 1 ? knee.getPoint((x - root.x) / (toe.x - root.x)).y : sill;
     const h = (j === 6 ? head : y) - low;
     parts.push([new THREE.BoxGeometry(0.024, h, 0.03).translate(x, low + h / 2, 0), edge]);
     if (j === 4 || j === 6) {
@@ -185,14 +207,39 @@ function fanInfill(parts, side, { iron, edge, brass }, sill, head) {
     .translate(side * 0.72, mid, 0), brass]);
 }
 
-// The square casting flares out to a bevelled plate. All parts use
-// the panel's local coordinates, including on short corner spans.
+// Use the same clipped corners for the iron plate and the shadow.
+// The long flats leave a landing for an anchor either side of the stem.
+function shoeOutline(scale, pad) {
+  const a = (SHOE_WIDTH / 2 + pad) * scale, b = SHOE_DEPTH / 2 + pad;
+  const cut = 0.029 + pad * 0.55, k = cut * scale;
+  return [[-a + k, -b], [a - k, -b], [a, -b + cut], [a, b - cut],
+    [a - k, b], [-a + k, b], [-a, b - cut], [-a, -b + cut]];
+}
+
+function shoePlate() {
+  const ring = (pad, y) => shoeOutline(1, pad).map(([u, v]) => [u, y, v]);
+  const bottom = ring(0, 0), lip = ring(0, 0.017), top = ring(-0.009, 0.033);
+  const vertices = [];
+  for (let i = 0; i < top.length; i++) {
+    const j = (i + 1) % top.length;
+    for (const [a, b] of [[bottom, lip], [lip, top]]) {
+      vertices.push(...a[i], ...b[i], ...a[j], ...b[i], ...b[j], ...a[j]);
+    }
+    if (i && j) vertices.push(...top[0], ...top[j], ...top[i]);
+  }
+  const plate = new THREE.BufferGeometry();
+  plate.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  plate.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(vertices.length / 3 * 2), 2));
+  plate.computeVertexNormals();
+  return plate;
+}
+
 function sillFoot(parts, { iron, edge, brass }, sill, x) {
-  const plate = new THREE.CylinderGeometry(0.84, 1, 0.015, 4, 1, false, Math.PI / 4)
-    .scale(SHOE_WIDTH / Math.SQRT2, 1, SHOE_DEPTH / Math.SQRT2);
-  parts.push(
-    [new THREE.BoxGeometry(SHOE_WIDTH, 0.018, SHOE_DEPTH).translate(x, 0.009, 0), edge],
-    [plate.translate(x, 0.0255, 0), iron],
+  for (const side of [-1, 1]) {
+    const anchor = lathe([[0.017, 0.033], [0.017, 0.045], [0.013, 0.049], [0, 0.049]], 6);
+    parts.push([anchor.translate(x + side * 0.085, 0, 0), brass]);
+  }
+  parts.push([shoePlate().translate(x, 0, 0), edge],
     [lathe([[0.057, 0.032], [0.057, 0.042], [0.042, 0.065], [0.042, 0.108],
       [0.056, 0.136]], 8).translate(x, 0, 0), iron],
     [lathe([[0.042, 0.074], [0.047, 0.078], [0.047, 0.093], [0.042, 0.097]], 8).translate(x, 0, 0), brass],
@@ -281,10 +328,7 @@ function sillShade(shadows, x, z, turn, pattern, pitch = BAY) {
   // Stamp each contact at the same local offset and stretch as its
   // casting, including the paired shoes around the quay corners.
   const scale = pitch / BAY;
-  const plate = pad => {
-    const a = SHOE_WIDTH * scale / 2 + pad, b = SHOE_DEPTH / 2 + pad;
-    return [[-a, -b], [a, -b], [a, b], [-a, b]];
-  };
+  const plate = pad => shoeOutline(scale, pad);
   for (const offset of pattern.feet) {
     const d = offset * scale;
     shadows.patch(x + d * Math.cos(turn), STREET, z - d * Math.sin(turn), turn,
