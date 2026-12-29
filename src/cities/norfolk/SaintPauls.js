@@ -1,3 +1,4 @@
+import { galleryInset } from './landmarks/StPauls.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { inletPanels } from './props/BoulevardWalk.js';
@@ -1234,26 +1235,67 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
   const court = buildings.find(b => b.id === 407402136);
   const front = edgeFrame(court.ring[5], court.ring[6]);
   const entry = (t, d) => front.point(front.length / 2 - d, t);
-  const row = edgeFrame([178.7, 181.48], [219.63, 181.94]);
+  const row = edgeFrame([178.7, 181.48], [218.67, 181.94]);
   landings.push({ at: row.point, width: 2.16, length: row.length });
   walks.shape([entry(0, -2.08), entry(0, 2.08), entry(2.3, 2.08), entry(2.3, -2.08)]);
   walks.ribbon([entry(2, 0), [199.33, 176.1], [201.45, 173.52]], 2.52, false);
   landings.push({ at: (t, d) => entry(t + 3.18, d), width: 2.52, length: 4.29 });
 
-  // Enclose the parking head with two quarter turns. Run the curb
-  // back along the stalls, with a flush break to the public walk.
+  // Round the shoulders of the parking head back into the narrow
+  // drive. The curb drops on both sides of the transverse walk.
   const head = roads.find(r => r.id === 407837871).pts.at(-1);
-  const arc = (cx, cz, start) => Array.from({ length: 9 }, (_, i) => d => {
+  const arc = (cx, cz, start, radius) => Array.from({ length: 9 }, (_, i) => d => {
     const a = start + i * Math.PI / 16;
-    return [cx + (2.1 + d) * Math.cos(a), cz + (2.1 + d) * Math.sin(a)];
+    return [cx + (radius + d) * Math.cos(a), cz + (radius + d) * Math.sin(a)];
   });
   const north = head[1] - 3.75;
-  const stations = [d => [220.94 - d, 195.79], ...arc(223.04, north + 2.1, Math.PI),
-    ...arc(234.27, north + 2.1, 1.5 * Math.PI), d => [236.37 + d, 195.79]];
-  asphalt.shape(stations.map(at => at(0)));
-  kerbs.ribbon(stations.map(at => at(0)), 0.54, false);
+  const stations = [d => [225.96, 195.7 + d],
+    ...arc(223.04, 193.6, Math.PI / 2, 2.1),
+    ...arc(223.04, north + 2.1, Math.PI, 2.1),
+    ...arc(234.27, north + 2.1, 1.5 * Math.PI, 2.1),
+    ...arc(234.77, 194.1, 0, 1.6), d => [233.96, 195.7 + d]];
+  const lip = stations.map(at => at(0));
+  asphalt.shape([...lip, [234.04, 198.76], [226.44, 198.7]]);
+  kerbs.ribbon(lip, 0.54, false);
   sidewalkCurb(mass, stations, 0.29);
   borders.push({ stations, width: 0.29 });
+
+  // Link the branch walk to the rear court and the angled row.
+  // Run the paving straight through the dropped portion of the drive.
+  const passage = [[219.6, 177.67], [219.6, 197.25], [236.16, 197.25], [236.16, 200.59]];
+  brick.ribbon(passage, 2.52, false);
+  walks.ribbon(passage, 1.86, false);
+  panels(downtown, passage, 1.86);
+
+  // Shear the end of each landing to the actual edge of the walk.
+  function link(origin, width, edge, offset) {
+    const [ax, az] = edge.point(0, offset), [bx, bz] = edge.point(1, offset);
+    const distance = ([x, z]) => (x - ax) * (bz - az) - (z - az) * (bx - ax);
+    const lengthAt = d => {
+      const base = distance(origin(0, d));
+      return base / (base - distance(origin(1, d)));
+    };
+    const length = lengthAt(0);
+    const shear = lengthAt(1) - length;
+    landings.push({ at: (t, d) => origin(t + t / length * d * shear, d), width, length });
+    return length;
+  }
+
+  // Carry each patio up to the recessed doors. The shorter court
+  // meets the continuous walk along the frontage instead of the lawn.
+  function patio(ring, i, edge) {
+    const wall = edgeFrame(ring[i], ring[i + 1]);
+    const at = (t, d) => wall.point(wall.length / 2 - d, t - galleryInset);
+    const width = wall.length - 0.16;
+    if (!edge) {
+      link(at, width, row, -1.08);
+      return;
+    }
+    const length = 2.16 + galleryInset;
+    landings.push({ at, width, length });
+    link((t, d) => at(t + length, d), 1.74, edge, -1.2);
+  }
+  for (const i of [3, 7]) patio(court.ring, i);
 
   // Recessed front doors between the pairs of balcony stacks. Draw
   // each landing perpendicular to its own facade. Only the paving
@@ -1263,8 +1305,6 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
     const { point, length } = edgeFrame(ring[5], ring[6]);
     const x = length / 2;
     const at = (t, d) => point(x - d, t);
-    // Intersect each transverse joint with the inner edge of the
-    // mapped sidewalk. The two rows of buildings are slightly skewed.
     const j = id === 407402128 ? 1 : 2;
     const edge = edgeFrame(walk[j], walk[j + 1]);
     // Plant in the curb strip, clear of the full sidewalk and the
@@ -1274,28 +1314,10 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
       id: -78100 - j * 10 - i, at: edge.point(t, 1.81), size: i === 1 ? 1.04 : 0.97,
       clearance: i === 1 ? 5.15 : 4.65,
     }));
-    const [ax, az] = edge.point(0, -1.2), [bx, bz] = edge.point(1, -1.2);
-    const distance = ([x, z]) => (x - ax) * (bz - az) - (z - az) * (bx - ax);
-    function link(origin, width) {
-      const lengthAt = d => {
-        const base = distance(origin(0, d));
-        return base / (base - distance(origin(1, d)));
-      };
-      const length = lengthAt(0);
-      const shear = lengthAt(1) - length;
-      landings.push({ at: (t, d) => origin(t + t / length * d * shear, d), width, length });
-      return length;
-    }
-    const span = link(at, 4.16);
+    const span = link(at, 4.16, edge, -1.2);
     // Stone courts below the cantilevered decks with a narrower
     // central link to the public walk.
-    for (const i of [3, 7]) {
-      const wall = edgeFrame(ring[i], ring[i + 1]);
-      const centre = wall.length / 2, width = wall.length - 0.16;
-      const patio = (t, d) => wall.point(centre - d, t);
-      landings.push({ at: patio, width, length: 2.16 });
-      link((t, d) => patio(t + 2.16, d), 1.74);
-    }
+    for (const i of [3, 7]) patio(ring, i, edge);
     brick.shape([point(-11.5, -0.13), point(length + 11.5, -0.13),
       point(length + 11.5, 4.07), point(-11.5, 4.07)]);
     for (const side of [-1, 1]) {
