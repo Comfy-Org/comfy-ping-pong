@@ -146,13 +146,22 @@ function courtEntry(mass, bricks, glass, f, doors, depth) {
   brickFace(bricks, point(0, 0.01), point(length, 0.01), 2.68, masonry[1], 0.13);
   doors.band(glazed, glazed + 1.12, 0.13, 2.44, 0.086, tires);
   glass.panel(point(glazed + 0.093), point(glazed + 1.027), 0.29, 2.325, tires, 0.099, windows[2]);
-  doors.panel(glazed + 0.09, glazed + 1.03, 0.16, 0.29, slate, 0.104);
+  doors.band(glazed + 0.06, glazed + 1.06, 0.16, 0.29, 0.112, slate);
+  doors.band(glazed + 0.06, glazed + 1.06, 2.305, 2.37, 0.118, slate);
   doors.band(0.06, 1.18, 0.13, 2.44, 0.084, bronze);
   doors.band(0.11, 1.13, 0.165, 2.39, 0.098, masonry[0]);
-  for (const [u, sign] of [[glazed + 0.08, 1], [1.02, -1]]) {
+  // Keep the two lever sets handed. The hinge barrels sit in the
+  // outside rebates, opposite the latches on the centre jambs.
+  for (const [u, sign] of [[glazed + 0.08, 1], [1.1, -1]]) {
     doors.band(u - 0.033, u + 0.033, 0.96, 1.16, 0.136, slate, 0.084);
     const handle = u + sign * 0.051;
-    doors.band(handle - 0.073, handle + 0.073, 1.03, 1.055, 0.195, silver, 0.13);
+    doors.band(u - 0.021, u + 0.021, 1.025, 1.064, 0.18, silver, 0.136);
+    doors.band(handle - 0.073, handle + 0.073, 1.03, 1.06, 0.208, silver, 0.177);
+    const hinge = u + sign * 0.994;
+    for (const y of [0.34, 1.23, 2.12]) {
+      doors.band(hinge - 0.017, hinge + 0.017, y, y + 0.14, 0.154, recess, 0.08);
+      doors.band(hinge - 0.018, hinge + 0.018, y + 0.055, y + 0.083, 0.157, silver, 0.15);
+    }
   }
   for (const u of [0.06, glazed]) {
     const frame = u === glazed ? slate : masonry[2];
@@ -166,7 +175,15 @@ function courtEntry(mass, bricks, glass, f, doors, depth) {
     doors.band(mid + d - 0.036, mid + d + 0.036, 0.13, 0.69, 0.146, masonry[2], 0.03);
   }
   doors.band(mid - 0.41, mid + 0.41, 0.66, 1.87, 0.275, bronze);
-  for (const u of [mid - 0.4, mid + 0.01]) doors.band(u, u + 0.39, 0.68, 1.85, 0.31, masonry[0], 0.27);
+  doors.band(mid - 0.43, mid + 0.43, 1.87, 1.906, 0.348, masonry[2]);
+  for (const side of [-1, 1]) {
+    const x = mid + side * 0.205;
+    doors.band(x - 0.195, x + 0.195, 0.68, 1.85, 0.31, masonry[0], 0.27);
+    const pull = mid + side * 0.058;
+    doors.band(pull - 0.02, pull + 0.02, 1.19, 1.34, 0.319, bronze, 0.31);
+    doors.band(pull - 0.011, pull + 0.011, 1.212, 1.318, 0.338, masonry[2], 0.319);
+  }
+  for (const y of [0.27, 0.57]) doors.band(mid - 0.31, mid + 0.31, y, y + 0.031, 0.164, masonry[2], 0.128);
 
   // Two small lamps on the brick below the hood, over the glazed
   // leaf and the folded panels. The service leaf stays in shadow.
@@ -179,18 +196,27 @@ function courtEntry(mass, bricks, glass, f, doors, depth) {
   mass.loft(rect(l, r, 2.07, depth), rect(-0.08, w + 0.08, 0.15, depth),
     2.91, 4.87, FRONTAGE.paint[2], { cap: true, soffit: true });
   band(l, r, 2.69, 2.91, 2.07, tires, depth);
+  // Hem the two rakes and carry the standing seams over the eave.
+  // Centre each light within a tray so its trim clears both joints.
+  const pitch = (r - l - 0.12) / 8;
   for (let j = 0; j <= 8; j++) {
-    const a = l + 0.06 + (r - l - 0.12) * j / 8, b = -0.02 + (w + 0.04) * j / 8;
-    mass.loft(rect(a - 0.018, a + 0.018, 2.11, 2.048), rect(b - 0.018, b + 0.018, 0.19, 0.129),
+    const a = l + 0.06 + pitch * j, b = -0.02 + (w + 0.04) * j / 8;
+    const half = j === 0 || j === 8 ? 0.06 : 0.018;
+    mass.loft(rect(a - half, a + half, 2.11, 2.048), rect(b - half, b + half, 0.19, 0.129),
       2.91, 4.87, tires, { cap: true });
-    band(a - 0.018, a + 0.018, 2.69, 2.91, 2.102, slate, 2.063);
-    if (j < 8) band(a + 0.012, a + (r - l - 0.12) / 8 - 0.012, 2.661, 2.69, 2.03, recess, depth - 0.09);
-    if (j % 3 === 1) {
-      band(a - 0.14, a + 0.14, 2.654, 2.69, 0.59, slate, 0.31);
-      band(a - 0.1, a + 0.1, 2.646, 2.654, 0.55, FRONTAGE.lintel, 0.35);
+    band(a - half, a + half, 2.69, 2.91, 2.102, slate, 2.063);
+    if (j === 8) break;
+    const u = a + pitch / 2;
+    band(a + 0.012, a + pitch - 0.012, 2.661, 2.69, 2.03, recess, depth - 0.09);
+    if (j === 1 || j === 3 || j === 4 || j === 6) {
+      band(u - 0.14, u + 0.14, 2.637, 2.661, 0.59, tires, 0.31);
+      band(u - 0.115, u + 0.115, 2.632, 2.637, 0.565, silver, 0.335);
+      band(u - 0.093, u + 0.093, 2.626, 2.632, 0.543, FRONTAGE.lintel, 0.357);
     }
   }
   band(l, r, 2.66, 2.705, 2.12, tires, 2.03);
+  band(l, r, 2.867, 2.919, 2.12, slate, 2.056);
+  band(-0.11, w + 0.11, 4.87, 4.928, 0.202, tires, -0.33);
   doors.band(0, length, 2.445, 2.66, 0.105, masonry[2]);
 }
 
@@ -319,7 +345,10 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
       // The intake is flush with the curved brick pier beyond the hood.
       const vent = chord(i - 0.89, 0.16, -0.06);
       const width = vent.length;
-      vent.band(0, width, 0.41, 2.96, 0.042, bronze);
+      vent.band(0.012, width - 0.012, 0.42, 2.96, 0.042, tires);
+      for (const u of [0, width - 0.029]) vent.band(u, u + 0.029, 0.44, 2.918, 0.1, masonry[2]);
+      vent.band(0, width, 0.41, 0.44, 0.108, masonry[2]);
+      vent.band(-0.018, width + 0.018, 2.918, 2.974, 0.122, masonry[2]);
       for (let j = 0; j < 24; j++) {
         const y = 0.44 + j * 0.104;
         mass.loft(vent.rect(0.025, width - 0.025, 0.093, 0.05),
@@ -337,7 +366,7 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
     else if (i % 2 === 0) {
       const f = chord(i, 1.32, -0.48);
       brickWindows(glass, f, i, false);
-      drumSill(bricks, f, i);
+      drumSill(mass, bricks, f, i);
       const { length: w, band, point } = f;
       band(0, w, 4.54, 4.62, 0.41, tires, -0.55);
       // Turn the brick into each reveal. Seat the glazing bars in a

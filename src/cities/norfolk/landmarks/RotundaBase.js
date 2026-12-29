@@ -27,28 +27,67 @@ export function entryPaving(mass, bricks, doors, distance, radius, street) {
 
 // The court has small ribbed condensers at the ends of the deep window
 // recesses. Keep the front guards behind the outside line of the piers.
-function condenser({ band, panel }, mid) {
+function condenser(mass, { band, rect }, mid) {
   const l = mid - 0.37, r = mid + 0.37;
-  band(l - 0.025, r + 0.025, 0, 0.075, 0.534, roofs[1], 0.34);
-  band(l + 0.03, r - 0.03, 0.075, 0.407, 0.446, tires, 0.32);
-  band(l, r, 0.105, 1.114, 0.462, roofs[1], 0.15);
-  panel(l + 0.035, r - 0.035, 0.147, 1.087, recess, 0.469);
+  const pad = d => rect(l - 0.025 + d, r + 0.025 - d, 0.534 - d, 0.34);
+  mass.loft(pad(0), pad(0.014), 0, 0.075, roofs[1], { cap: true });
+  for (const x of [l + 0.083, r - 0.083]) {
+    band(x - 0.048, x + 0.048, 0.075, 0.126, 0.448, tires, 0.36);
+  }
+  // Recess the coil inside the case. The blades fall outwards under
+  // the vertical guard, leaving a dark gap between successive folds.
+  band(l + 0.004, r - 0.004, 0.126, 1.114, 0.398, tires, 0.15);
+  for (const x of [l, r - 0.036]) {
+    band(x, x + 0.036, 0.126, 1.114, 0.481, roofs[1], 0.39);
+    for (let j = 0; j < 5; j++) {
+      const d = 0.166 + j * 0.046;
+      band(x - 0.006, x + 0.042, 0.38, 1.114, d + 0.017, roofs[1], d);
+    }
+  }
+  for (const y of [0.126, 1.058]) band(l, r, y, y + 0.056, 0.484, silver, 0.396);
+  for (let j = 0; j < 16; j++) {
+    const y = 0.187 + j * 0.054;
+    mass.loft(rect(l + 0.036, r - 0.036, 0.454, 0.438),
+      rect(l + 0.036, r - 0.036, 0.416, 0.4), y, y + 0.036, slate, { cap: true });
+  }
   for (let j = -4; j <= 4; j++) {
     const u = mid + 0.074 * j;
-    band(u - 0.009, u + 0.009, 0.143, 1.095, 0.487, silver, 0.461);
+    band(u - 0.009, u + 0.009, 0.182, 1.058, 0.487, silver, 0.453);
   }
-  band(l - 0.012, r + 0.012, 1.114, 1.159, 0.488, silver, 0.144);
+  // The overhanging lid has two banks of slots above the coil.
+  band(l - 0.012, r + 0.012, 1.114, 1.143, 0.488, roofs[1], 0.144);
+  for (const x of [mid - 0.166, mid + 0.166]) {
+    band(x - 0.146, x + 0.146, 1.143, 1.146, 0.45, tires, 0.182);
+    for (let j = -3; j <= 3; j++) {
+      const d = 0.316 + j * 0.039;
+      band(x - 0.146, x + 0.146, 1.146, 1.159, d + 0.01, silver, d - 0.01);
+    }
+  }
 }
 
-export function drumSill(bricks, f, i) {
+export function drumSill(mass, bricks, f, i) {
   const { length: w, band, point } = f;
   band(0, w, 0, 0.29, 0.36, masonry[0], -0.56);
   brickFace(bricks, point(0, 0.36), point(w, 0.36), 0.29, masonry[1], 0, {});
-  band(0, w, 0.29, 0.356, 0.39, masonry[2], -0.19);
-  band(0.13, w - 0.13, 0.356, 0.382, 0.113, slate);
-  if (i === 12 || i === 16) {
-    condenser(f, 0.62);
-    condenser(f, w - 0.62);
+  // Pitch the rowlocks away from the glass. Split the course at
+  // the centre mullion and stop at the sides of the court units.
+  const court = i === 12 || i === 16;
+  const start = court ? 0.62 + 0.37 : 0.13;
+  const count = 2 * Math.round((w / 2 - start) / 0.115);
+  const pitch = (w - 2 * start) / count;
+  band(0, w, 0.29, 0.33, 0.37, masonry[2], -0.19);
+  band(0.13, w - 0.13, 0.33, 0.382, 0.113, slate);
+  for (let j = 0; j < count; j++) {
+    const x = start + j * pitch;
+    const row = (inset, front) => f.rect(x + inset, x + pitch - inset, front, 0.106);
+    const nose = row(0.004, 0.39);
+    const tone = (i + j) % 5 ? masonry[0] : masonry[1];
+    mass.loft(row(0.006, 0.382), nose, 0.296, 0.344, tone, { soffit: true });
+    mass.loft(nose, row(0.004, 0.114), 0.344, 0.37, tone, { cap: true });
+  }
+  if (court) {
+    condenser(mass, f, 0.62);
+    condenser(mass, f, w - 0.62);
   }
 }
 
