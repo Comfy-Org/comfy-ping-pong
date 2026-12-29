@@ -65,18 +65,87 @@ function hallGable(mass, { band, rect }, x) {
   band(x - 0.12, x + 0.12, 7.12, 7.21, 2.35, red);
 }
 
+// The sidelights turn back twice, once beside the paired doors and
+// again behind the columns. Run the tile joints and sill round both folds.
+function hallSidelight(mass, glass, { point, band }, x, side) {
+  // Use a single cut stone over each plinth. Bring the last tile on
+  // each face right up to the mitre, including the short end at the wall.
+  const outline = coords => {
+    const ring = coords.map(([u, d]) => point(x + side * u, d));
+    return side > 0 ? ring : ring.reverse();
+  };
+  const plinth = outline([[0.954, 0.127], [1.294, 0.464], [2.199, 0.464], [2.904, 0]]);
+  const sill = outline([[0.918, 0.163], [1.273, 0.515], [2.214, 0.515], [2.997, 0], [0.918, 0]]);
+  mass.block([...plinth, point(x + side * 0.954)], { top: 0.63, tone: t.cornice, edges: false });
+  mass.block(sill, { base: 0.63, top: 0.705, tone: t.precast, edges: false, soffit: true });
+  for (let i = 1; i < plinth.length; i++) {
+    const tile = face(mass, plinth[i - 1], plinth[i]);
+    const count = Math.round(tile.length / 0.288), pitch = tile.length / count;
+    for (let j = 0; j < count; j++) {
+      for (const y of [0.012, 0.32]) {
+        tile.panel(j * pitch + 0.006, (j + 1) * pitch - 0.006, y, y + 0.296, t.masonry[2], 0.009);
+      }
+    }
+  }
+  const nodes = [[1, 0.082], [1.32, 0.4], [2.18, 0.4], [2.75, 0.025]];
+  const corners = outline(nodes);
+  for (let i = 1; i < corners.length; i++) {
+    const pane = face(mass, corners[i - 1], corners[i]);
+    const w = pane.length;
+    const reveal = i === (side > 0 ? 1 : 3);
+    lights(glass, pane, 0, w, 0.705, reveal ? 2.38 : 3.22, 1, t.bronze, i);
+    if (reveal) continue;
+    pane.band(0, w, 2.38, 2.47, 0.104, t.bronze);
+    pane.band(0, w, 2.98, 3.035, 0.098, t.bronze);
+    pane.band(0, w, 3.17, 3.22, 0.112, t.bronze);
+  }
+  for (const [u, d] of nodes) {
+    const a = x + side * u;
+    band(a - 0.05, a + 0.05, 0.705, u === 1 ? 2.38 : 3.22, d + 0.11, t.bronze, d - 0.04);
+  }
+}
+
+// Bent metal pulls stand off the push rails. Keep the ends of each
+// mounting plate on the rail or stile, clear of the reflective panes.
+function hallDoor(mass, { band, point }, x, side) {
+  const centre = x + side * 0.47;
+  const rail = (bottom, top, depth, tone) =>
+    band(centre - 0.46, centre + 0.46, bottom, top, depth, tone, 0.05);
+  rail(0.025, 0.235, 0.13, t.bronze);
+  rail(1.025, 1.14, 0.127, t.bronze);
+  rail(2.26, 2.38, 0.13, t.bronze);
+  for (const u of [0.044, 0.9]) {
+    const a = x + side * u;
+    band(a - 0.036, a + 0.036, 0.025, 2.38, 0.139, t.bronze, 0.05);
+  }
+  band(centre - 0.36, centre + 0.36, 0.081, 0.188, 0.14, t.silver, 0.127);
+  const mount = x + side * 0.045;
+  const section = (u, d) => Array.from({ length: 8 }, (_, i) => {
+    const a = i * Math.PI / 4;
+    return point(mount + side * u + 0.019 * Math.cos(a), d - 0.019 * Math.sin(a));
+  });
+  for (const y of [0.84, 1.08]) {
+    band(mount - 0.029, mount + 0.029, y - 0.033, y + 0.033, 0.17, t.silver, 0.135);
+  }
+  band(centre - 0.4, centre + 0.4, 1.06, 1.1, 0.167, t.silver, 0.124);
+  const foot = section(0, 0.15), grip = section(0.068, 0.225);
+  mass.loft(foot, grip, 0.827, 0.881, t.silver);
+  mass.loft(grip, grip, 0.881, 1.043, t.silver);
+  mass.loft(grip, foot, 1.043, 1.097, t.silver);
+}
+
 export function hallPorch(mass, glass, f) {
-  const { band, point, panel, length } = f, x = length / 2;
+  const { band, point, length } = f, x = length / 2;
   hallGable(mass, f, x);
-  // The paired doors sit behind the sidelights. Run the transom
-  // across all three bays and fold the outer frame back to the brick.
-  const screen = face(mass, point(0, 0.18), point(length, 0.18));
+  // Bridge the angled reveals with a single wide transom and a
+  // continuous soffit over the recessed pair of leaves.
+  const screen = face(mass, point(x - 1.32, 0.4), point(x + 1.32, 0.4));
   lights(glass, f, x - 0.94, x + 0.94, 0.016, 2.38, 2, t.bronze);
-  lights(glass, screen, x - 0.94, x + 0.94, 2.49, 3.24, 1, t.bronze, 2);
-  band(x - 2.83, x + 2.83, 2.38, 2.49, 0.312, t.bronze);
-  band(x - 2.83, x + 2.83, 3.19, 3.24, 0.326, t.bronze);
-  band(x - 0.94, x + 0.94, 0, 0.016, 0.33, t.silver);
-  band(x - 0.038, x + 0.038, 0.016, 2.38, 0.126, t.bronze);
+  lights(glass, screen, 0, screen.length, 2.47, 3.22, 1, t.bronze, 2);
+  band(x - 1.32, x + 1.32, 2.38, 2.47, 0.504, t.bronze);
+  band(x - 1.32, x + 1.32, 3.17, 3.22, 0.512, t.bronze);
+  band(x - 0.95, x + 0.95, 0, 0.022, 0.33, t.silver);
+  for (const d of [0.18, 0.22, 0.26]) band(x - 0.94, x + 0.94, 0.022, 0.026, d, t.slate, d - 0.012);
   const column = (x, z, r) => Array.from({ length: 14 }, (_, i) => {
     const a = i * Math.PI / 7;
     return point(x + r * Math.cos(a), z - r * Math.sin(a));
@@ -92,29 +161,8 @@ export function hallPorch(mass, glass, f) {
         mass.block(column(a, out, r + 0.024), { base, top, tone: t.stationBrick, edges: false });
       }
     }
-    const side = x + s * 1.87;
-    lights(glass, screen, side - 0.93, side + 0.93, 0.68, 3.24, 2, t.bronze, 1);
-    band(side - 0.93, side + 0.93, 0, 0.63, 0.274, t.cornice);
-    for (let i = 0; i < 6; i++) {
-      const u = side + (i - 2.5) * 0.31;
-      for (const y of [0, 0.31]) panel(u - 0.146, u + 0.146, y, y + 0.292, t.masonry[2], 0.285);
-    }
-    band(side - 0.94, side + 0.94, 0.63, 0.71, 0.355, t.precast);
-    band(side - 0.93, side + 0.93, 2.98, 3.04, 0.285, t.bronze, 0.22);
-    for (const d of [1.87, 2.8]) {
-      const mullion = x + s * d;
-      band(mullion - 0.046, mullion + 0.046, 0.71, 3.19, 0.305, t.bronze);
-    }
-    const jamb = x + s * 0.94;
-    band(jamb - 0.062, jamb + 0.062, 0.016, 3.19, 0.324, t.bronze);
-    const door = x + s * 0.46;
-    band(door - 0.41, door + 0.41, 0.91, 0.983, 0.143, t.bronze);
-    band(door - 0.41, door + 0.41, 0.016, 0.2, 0.148, t.silver);
-    band(door - 0.41, door + 0.41, 2.27, 2.38, 0.142, t.bronze);
-    const pull = x + s * 0.094;
-    band(pull - 0.025, pull + 0.025, 0.81, 1.16, 0.212, t.silver, 0.16);
-    for (const y of [0.83, 1.1]) band(pull - 0.026, pull + 0.026, y, y + 0.04, 0.17, t.silver);
-    band(door - 0.34, door + 0.34, 1.06, 1.108, 0.162, t.silver, 0.065);
+    hallSidelight(mass, glass, f, x, s);
+    hallDoor(mass, f, x, s);
   }
 }
 
