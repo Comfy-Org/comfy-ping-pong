@@ -7,7 +7,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 
 // Short hedges separated by the doors, tree wells and drive cuts. Offsets
 // are to the centre of the bed, measured from the same faces as the walks.
-export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, church) {
+export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, church, [worksWall, worksWing]) {
   const row = (frame, start, end, offset, edging = true) => {
     const { point } = frame;
     const rim = (l, r, d) => [point(l, offset + d), point(r, offset + d),
@@ -26,6 +26,13 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, 
       shadows.disc(x, STREET, z, 0.35, 0.91, 0.72);
     }
   };
+  // Break the low foundation beds at the works piers. Keep the
+  // loading side open and stop short of the turn onto Church.
+  row(worksWall, 1.42, worksWall.length - 1.06, -1.37, false);
+  for (const [l, r] of [[1.03, 8.42], [10.14, 17.54], [19.26, 25.2]]) {
+    row(worksWing, l, r, -1.37, false);
+  }
+
   // Two low, unedged hedges on the Lincoln lawn, clear of both
   // the court turns and the full width of the end walk.
   row(gable, 0.5, gable.length / 2 - 1.55, 4.36, false);

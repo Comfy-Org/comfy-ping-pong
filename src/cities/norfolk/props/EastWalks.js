@@ -1,6 +1,7 @@
 import { curbReturn, driveSill, eastCorners, eastGutter, eastLadders, serviceApron, sillStones } from './EastCorners.js';
 import { apartmentWalk, chapelWalk, marinerWalk, postalWalk, woodShopWalk } from './EastEntries.js';
 import { churchFront, gutterPans, postalVerge, woodCorners, woodFront } from './ChurchVerges.js';
+import { inletApron } from './BoulevardFrontage.js';
 import { olneyCorners, tulipDrive } from './LincolnCorners.js';
 import { eastPlanting } from './EastPlanting.js';
 import { banks, panels } from './WalkRuns.js';
@@ -99,18 +100,26 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   const lincoln = road(310313898);
   // Drain both sides of Lincoln and the outside lanes of Church.
   // Use the same bank direction and tangents as the curb stones.
+  const churchApproach = new Set([673898456, 1050222349]);
   const twoWay = new Set([20602390, 310313898, 1055331188, 1478676475, 1478676476, 1223132194]);
   const curb = (id, pts, sides, raised = true) => {
     const width = roads.get(id).width, before = borders.length;
+    const church = churchApproach.has(id);
     banks(mass, borders, pts, width, sides, raised);
     for (const side of sides) {
-      if (!twoWay.has(id) && !(side === -1 && (id === 20604983 || id === 20604942))) continue;
+      const outer = side === -1 && (id === 20604983 || id === 20604942);
+      if (!church && !twoWay.has(id) && !outer) continue;
       for (let i = 1; i < pts.length; i++) {
         const first = drains.length;
         eastGutter(avenues, mass, shadows, drains, pts[i - 1], pts[i], side, width);
-        // The concrete pans along the terraces stop before Olney.
-        if (id === 310313898 && pts[0][1] > lincoln[4][1]) {
-          gutterPans(mass, [pts[i - 1], pts[i]], side, width, drains.slice(first));
+        // Stop the pans before Olney. On the two approaches to the
+        // works lawn, turn the apron lip towards the standing bank.
+        if (church || (id === 310313898 && pts[0][1] > lincoln[4][1])) {
+          const inlets = drains.slice(first);
+          gutterPans(mass, [pts[i - 1], pts[i]], side, width, inlets);
+          if (church || (i === 1 && pts[0][1] > lincoln[2][1])) {
+            for (const [x, z, turn] of inlets) inletApron(mass, [x, z, side > 0 ? turn : turn + Math.PI]);
+          }
         }
       }
     }
@@ -129,19 +138,30 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   // works. The opposite bank is continuous up to the Olney crossing.
   const west = path(1304466652), east = path(1304480168);
   grass.shape([[385, -420], [421, -416], [450, -266], [405, -258], [381, -326]]);
-  grass.shape([[446, -338], [510, -331], [511, -280], [461, -266]]);
   brick.shape([[436, -411], [473, -399], [489, -341], [447, -332]]);
   // Plain single concrete flags along the terraces. Keep the narrow
   // bank beside the works flush where it pinches against the walk.
   const worksStart = [441.35, -366.2], worksEnd = [442.28, -360.9];
   panels(downtown, [...west, ...path(1304480169).slice(1, 4), [412.3, -419.85]], 2.4);
-  panels(downtown, [...path(1304466649).slice(0, 2), [447.74, -332.2], worksEnd], 2.4);
+  const lincolnWalk = [path(1304466649)[1], [447.74, -332.2]];
+  pave([path(1304466649)[0], ...lincolnWalk]);
+  panels(downtown, [lincolnWalk[1], worksEnd], 2.4);
   panels(downtown, [worksStart, [437.14, -390.2], ...east.slice(3, 6), [441.1, -413.6]], 2.4);
   pave([path(1304466650)[0], [516.7, -278.6]]);
   pave([[381, -420.05], [412.3, -419.85]]);
-  curb(310313898, [[454.1, -269.1], lincoln[2], lincoln[3], [427.45, -413.21]], [1]);
+  const [rowBank] = curb(310313898, [[454.1, -269.1], lincoln[2], lincoln[3], [427.45, -413.21]], [1]);
   const [worksAfter] = curb(310313898, [[454.1, -269.1], [437.05, -360.27]], [-1], false);
   const [worksBefore] = curb(310313898, [[435.97, -366.05], lincoln[3], [428.02, -409.74]], [-1]);
+
+  // Close the short gutter gaps at Lincoln. Leave the landing and
+  // its tactile strip level across the entire width of the crossing.
+  const [rowRamp, worksRamp] = avenues.landings.filter(l => l.crossing === 1304466651);
+  const rowLip = rowRamp.at(rowRamp.length, rowRamp.width / 2);
+  const worksLip = worksRamp.at(worksRamp.length, -worksRamp.width / 2);
+  gutterPans(mass, [rowBank.start, rowLip], -1, 0, []);
+  gutterPans(mass, [worksAfter.start, worksLip], 1, 0, []);
+  brick.shape([worksLip, worksAfter.start, [456.97, -274.2], lincolnWalk[0], path(1304466649)[0]]);
+  brick.shape([rowLip, rowBank.start, west[1], west[0]]);
 
   // Take the Young Terrace gable walk across the lawn to Lincoln.
   // The plain bed meets the slight skew of the sidewalk beyond the sill.
@@ -280,14 +300,31 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   // Church changes width beyond the junction. Keep the two banks
   // independent, including the little grass strip between the lanes.
   const wide = road(673898456), narrow = road(1050222349);
-  grass.shape([[528, -316], [537, -305], [542, -270], [528, -271]]);
+  const worksBank = [[516.23, -332.5], [514.55, -283.62]];
   brick.ribbon([[515.23, -283.6], [516.48, -335]], 4.8, false);
-  pave([[516.48, -335], [516.23, -332.5], [514.55, -283.62], [515.13, -278.63]]);
+  pave([[516.48, -335], ...worksBank, [515.13, -278.63]]);
+  const frontage = worksWalk(avenues, pave, works, lincolnWalk, worksBank);
   pave([...path(1304480179).slice(1, 3), [549.37, -284.35]]);
   pave([[547.13, -239.4], [560.39, -239.27], [571, -237.54]]);
-  curb(673898456, [[526.18, -331], [524.51, -281.8]], [-1]);
-  curb(673898456, [[525.58, -313.6], [524.51, -281.8]], [1]);
-  curb(1050222349, [[543.23, -289.2], [543.01, -279.68]], [-1, 1]);
+  const [nearBank] = curb(673898456, [[526.18, -331], [524.51, -281.8]], [-1]);
+  // Follow both Church carriageways up to the survey rim. The outer
+  // curb ends sooner than the median bank on the narrow carriageway.
+  const [left] = curb(673898456, [[525.58, -313.6], [524.51, -281.8]], [1]);
+  const [right] = curb(1050222349, [[543.01, -279.68], [543.52, -301.9]], [1]);
+  const [farBank] = curb(1050222349, [[543.23, -289.2], [543.01, -279.68]], [1]);
+  grass.shape([left.start, right.end, right.start, [539.18, -271.36], [531.36, -272.19], left.end]);
+
+  // Finish each channel on the skew of its own ladder. No raised
+  // stone crosses either approach or the path through the refuge.
+  const paint = avenues.eastPaint.filter(p => p.id === 1272227375);
+  for (const [i, bank] of [nearBank.end, left.end, right.start, farBank.end].entries()) {
+    const { run, width } = paint[i];
+    const span = edgeFrame(...run);
+    const lip = span.point(i % 2 ? span.length : 0, width / 2);
+    gutterPans(mass, [bank, lip], i % 2 ? 1 : -1, 0, []);
+  }
+  brick.shape([[514, -284.12], [517.48, -284.16], nearBank.end, [517.23, -278.53], [513.58, -278.62]]);
+  brick.shape([farBank.end, [546.79, -275.6], [551.16, -276.9], [549.87, -283.17], [546.84, -283.12]]);
   // Trim just the near gutter where the old footway overlapped it.
   const gutter = edgeFrame(wide[1], wide[2]);
   crossingBed.shape([gutter.point(2, -7.1), gutter.point(gutter.length, -7.1),
@@ -441,6 +478,31 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   woodCorners(avenues, mass, shadows, drains, woodWest, woodEast);
   eastLadders(avenues);
   eastCorners(avenues, mass, shrubs, shadows);
-  eastPlanting(plan, mass, shrubs, shadows, lobby, chapelRing, gable, churchWall);
+  eastPlanting(plan, mass, shrubs, shadows, lobby, chapelRing, gable, churchWall, frontage);
   return crossingDetails(avenues, mass, plates);
+}
+
+// Join the two sidewalks behind the works lawn. The long window wall
+// turns at the middle pier, so the paving follows both wall bearings.
+// Cut the end flags against the inner edges of the existing walks.
+function worksWalk({ downtown, brick, grass }, pave, works, lincoln, church) {
+  const left = edgeFrame(...lincoln), right = edgeFrame(...church);
+  const wall = edgeFrame(works[10], works[9]);
+  const wing = edgeFrame(works[9], works[8]);
+  const start = left.point(left.length - 3.8, -1.2), end = right.point(3.8, -1.2);
+  const corner = wall.point(0, -6.42);
+  const pier = wall.point(wall.length, -6.42);
+  const first = downtown.length;
+  pave([start, corner, pier, end], 2.16);
+  const skew = (run, [a, b]) => Math.tan(run.turn - Math.atan2(a[1] - b[1], b[0] - a[0]) + Math.PI / 2);
+  downtown[first].startCut = skew(downtown[first], lincoln);
+  downtown.at(-1).endCut = skew(downtown.at(-1), church);
+
+  // Keep the paving under the scored walk, with turf up to the
+  // brick margins and the original service court open at the west.
+  brick.shape([lincoln[1], start, corner, pier, end, [518.62, -329.14],
+    [519.18, -337.24], wing.point(27), works[9], works[10], [463.4, -346.4], [446, -340]]);
+  grass.shape([start, corner, pier, end, [512.46, -283.42], [512.12, -279.07],
+    [462.82, -268.26], [459.53, -273.24]]);
+  return [wall, wing];
 }
