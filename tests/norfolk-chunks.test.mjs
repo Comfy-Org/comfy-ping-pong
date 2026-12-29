@@ -4,7 +4,32 @@ import { Box3, Group, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { marketDetails } from '../src/cities/norfolk/props/MarketCourt.js';
 import { monticelloWells, stationPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
+import { buildSignals } from '../src/cities/norfolk/props/Signals.js';
 import { streetChunks } from '../src/cities/norfolk/streetChunks.js';
+
+test('traffic signal steel skips gaps between junctions and keeps pole, arm and head ranges separate', () => {
+  const { group, spans, rangeSize } = buildSignals({ disc() {} });
+  const spanSizes = rangeSize(spans);
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('signals', group, { cullRanges: true, rangeSize });
+  assert.equal(spanSizes.reduce((sum, n) => sum + n, 0) * 3, spans.geometry.attributes.position.count);
+  const box = (x, y, z) => new Box3().setFromCenterAndSize(new Vector3(x, y, z), new Vector3(0.4, 0.4, 0.4));
+  const position = { x: 0, z: 0 };
+  const gap = box(0, 2, -140);
+  chunks.update(position, gap, box(0, 2, 100));
+  assert.equal(spans.visible, false);
+  const fittings = [box(-122, 2, -118.5), box(-121.5, 6.75, -116.75), box(-121.05, 5.8, -115.18)];
+  let start = 0;
+  for (const [i, fitting] of fittings.entries()) {
+    const count = spanSizes[i] * 3;
+    chunks.update(position, gap, fitting);
+    assert.equal(spans.visible, true);
+    assert.deepEqual(spans.geometry.drawRange, { start, count });
+    chunks.update(position, fitting, gap);
+    assert.deepEqual(spans.geometry.drawRange, { start, count });
+    start += count;
+  }
+});
 
 test('Market Street keeps the entrance, drains, tree beds and median pockets in separate ranges', () => {
   const drains = [342.1, 349.3], beds = [[256, 353.8], [256, 361.4]];

@@ -34,6 +34,25 @@ export function checkRangeSize(size = PRIMITIVES, compact = false) {
   return size;
 }
 
+/**
+ * Record rangeSize counts for a mesh merged from an append-only list of
+ * whole triangle geometries. Call finish after each site or fitting, then
+ * pass sizes to CityChunks. Only the counts need to survive the merge.
+ */
+export function triangleRanges(geometries) {
+  const sizes = [];
+  let next = 0;
+  function finish() {
+    let triangles = 0;
+    while (next < geometries.length) {
+      const geometry = geometries[next++];
+      triangles += (geometry.index?.count ?? geometry.attributes.position.count) / 3;
+    }
+    if (triangles) sizes.push(triangles);
+  }
+  return { sizes, finish };
+}
+
 function eligible(mesh) {
   const source = mesh.geometry;
   return (mesh.isMesh || mesh.isLineSegments) && !mesh.children.length && !mesh.isInstancedMesh &&

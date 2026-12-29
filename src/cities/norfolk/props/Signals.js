@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { triangleRanges } from '../../shared/StaticRange.js';
 import { Parts } from '../landmarks/parts.js';
 import { STREET } from '../landmarks/Podium.js';
 import { casting } from './Casting.js';
@@ -101,6 +102,9 @@ export function buildSignals(shadows) {
   const group = new THREE.Group(), colliders = [];
   const lights = new THREE.Group(), lensStep = 0.43;
   const steel = new Parts(), stop = new Parts(), go = new Parts();
+  // Mast bases and dark sockets vary by junction. Measure the pole, arm
+  // and each lane's head separately before merging the steel in order.
+  const { sizes: spanSizes, finish: finishRange } = triangleRanges(steel.list);
   const circuits = new Map();
   const walk = new Parts();
   const heads = new THREE.InstancedMesh(pedestrianHead(), walkMetal(), masts.filter(m => m[5]).length);
@@ -128,7 +132,9 @@ export function buildSignals(shadows) {
     const span = lanes * 3.45 + 1.25;
     steel.add(new THREE.CylinderGeometry(0.11, 0.19, 7.4, 8), x, 3.7, z);
     if (!target) steel.add(new THREE.CylinderGeometry(0.23, 0.35, 0.68, 8), x, 0.34, z);
+    finishRange();
     steel.add(new THREE.CylinderGeometry(0.07, 0.14, span, 8).rotateZ(Math.PI / 2), ...at(span / 2, 6.75), yaw);
+    finishRange();
     colliders.push({ name: 'post', minX: x - 0.28, maxX: x + 0.28, minZ: z - 0.28, maxZ: z + 0.28 });
     for (let i = 0; i < lanes; i++) {
       const t = 3.45 * (i + 1);
@@ -142,6 +148,7 @@ export function buildSignals(shadows) {
         const lens = !circuit && slot === (through ? -1 : 1) ? (through ? go : stop) : steel;
         lens.add(new THREE.CircleGeometry(0.152, 10), ...at(t, y, 0.17), yaw);
       }
+      finishRange();
     }
   }
   const pedestrian = walk.mesh(walkLens(), 'Pedestrian walk signals');
@@ -162,5 +169,7 @@ export function buildSignals(shadows) {
       mesh.position.y = light === 'r' ? lensStep : light === 'g' ? -lensStep : 0;
     }
   }
-  return { group, colliders, show, spans, lights, lensStep };
+  // The other fixed signals use the ten-triangle lens size.
+  const rangeSize = mesh => mesh === spans ? spanSizes : 10;
+  return { group, colliders, show, spans, rangeSize, lights, lensStep };
 }

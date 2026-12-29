@@ -1,4 +1,5 @@
 import { Shape, ShapeGeometry, Vector2 } from 'three';
+import { triangleRanges } from '../../shared/StaticRange.js';
 import { FRONTAGE, flagColors, planterFinish } from '../materials.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { Parts } from '../landmarks/parts.js';
@@ -68,16 +69,7 @@ export function marketDetails(mass, shade, shops, { street, shadows }) {
   const pieces = new Parts();
   // Parts merges these geometries in order. Keep one camera and shadow
   // range per site without splitting the material into separate draws.
-  const rangeSizes = [];
-  let next = 0;
-  function finishSite() {
-    let triangles = 0;
-    while (next < pieces.list.length) {
-      const geometry = pieces.list[next++];
-      triangles += (geometry.index?.count ?? geometry.attributes.position.count) / 3;
-    }
-    rangeSizes.push(triangles);
-  }
+  const { sizes: rangeSizes, finish: finishSite } = triangleRanges(pieces.list);
   shopFan(pieces);
   finishSite();
   for (const z of shops) {

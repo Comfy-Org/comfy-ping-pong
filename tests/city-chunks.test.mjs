@@ -11,6 +11,7 @@ import { queueUpload, slotArray } from '../src/cities/shared/BufferUpdates.js';
 import { chunkTierMargin, compactLevels, levelAt, levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { ALL_PLANES, clipMask, runBounds } from '../src/cities/shared/RunBounds.js';
 import { staticInstances } from '../src/cities/shared/StaticInstances.js';
+import { triangleRanges } from '../src/cities/shared/StaticRange.js';
 
 const bounds = { minX: -100, maxX: 0, minZ: -1, maxZ: 1 };
 const at = x => ({ x, z: 0 });
@@ -3095,6 +3096,17 @@ test('a bad per-mesh size leaves all tiers detached and allows a corrected retry
   await chunks.preload();
   chunks.addStatic('leaf', leaf, { cullRanges: true, rangeSize: () => 3 });
   assert.deepEqual(parent.children, [near, far, leaf]);
+});
+
+test('triangle ranges count only new indexed and unindexed pieces at each boundary', () => {
+  const pieces = [], ranges = triangleRanges(pieces);
+  const box = new BoxGeometry();
+  pieces.push(box, box.toNonIndexed());
+  ranges.finish();
+  ranges.finish();
+  pieces.push(box);
+  ranges.finish();
+  assert.deepEqual(ranges.sizes, [24, 12]);
 });
 
 test('uneven line ranges respect indexed slices, unlisted tails and per-pass restores', () => {
