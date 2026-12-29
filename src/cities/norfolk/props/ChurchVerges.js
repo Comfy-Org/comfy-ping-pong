@@ -1,8 +1,9 @@
+import { IcosahedronGeometry } from 'three';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { STREET } from '../landmarks/Podium.js';
 import { FRONTAGE } from '../materials.js';
 import { inletSeat } from './SaintPaulsCrossings.js';
-import { curbReturn } from './EastCorners.js';
+import { curbReturn, eastGutter } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
 
 // The young trees along the flats have much smaller mulch rings than
@@ -30,12 +31,56 @@ function valveBox(mass, at, t, d) {
   mass.loft(seat(0.205), seat(0.2), 0.03, 0.036, FRONTAGE.windows[0], { cap: true });
 }
 
+// At the red corner tower the walk turns inland before the crossing.
+// The Church Street photographs show turf either side of a mulched
+// strip, with low planting along its back edge and a staked sapling.
+function cornerVerge(avenues, mass, shrubs, shadows, at) {
+  const { grass, walks } = avenues;
+  grass.shape([at(-5.12, 0.29), at(25.6, 0.29), at(25.6, 1.84),
+    at(0.04, 3.46), at(-2.97, 6.61), at(-3.63, 6.61)]);
+  // Continue the pale concrete from the corner walk up to the glazing.
+  // Let the lawn widen again behind the long straight run of flags.
+  walks.shape([at(-4.86, 8.44), at(0.1, 4.12), at(7.96, 3.68),
+    at(9.84, 6.33), at(9.84, 8.68), at(3.05, 8.68), at(-2.23, 10.55)]);
+  grass.shape([at(7.94, 3.76), at(26.2, 2.61), at(26.2, 8.5),
+    at(9.84, 8.65), at(9.84, 6.33)]);
+
+  const bed = [at(-1.04, 0.39), at(7.36, 0.39), at(7.36, 2.78), at(-1.04, 3.32)];
+  mass.block(bed, { top: 0.012, tone: FRONTAGE.bronze, roof: FRONTAGE.masonry[2], edges: false });
+  for (let i = 0; i < 9; i++) {
+    const t = -0.54 + i * 0.736;
+    const [x, z] = at(t, 2.82 - t * 0.064 + 0.058 * Math.sin(i * 2.4));
+    const h = 0.23 + 0.046 * Math.sin(i * 3.8);
+    shrubs.add(new IcosahedronGeometry(1, 1).scale(0.34, h, 0.32), x, STREET + h * 0.66, z, i);
+    shadows.disc(x, STREET, z, 0.24, 0.53, 0.64);
+  }
+  treeWell(avenues, mass, shadows, 1324828291, at(6.3, 1.62), 0.32, 0.58);
+  // Twin stakes and a narrow tie stay inside the first mulch ring.
+  for (const t of [5.9, 6.7]) {
+    const stake = [at(t - 0.03, 1.59), at(t + 0.03, 1.59), at(t + 0.03, 1.65), at(t - 0.03, 1.65)];
+    mass.block(stake, { top: 1.41, tone: FRONTAGE.masonry[2], edges: false });
+  }
+  mass.block([at(5.87, 1.64), at(6.73, 1.64), at(6.73, 1.67), at(5.87, 1.67)],
+    { base: 1.2, top: 1.25, tone: FRONTAGE.tires, edges: false, soffit: true });
+  treeWell(avenues, mass, shadows, 1324828292, at(19.24, 1.16), 0.37, 0.51);
+  valveBox(mass, at, 11.4, 0.94);
+}
+
 // The west walk drifts away from the curb towards Bute. Carry the grass
 // under the scored flags and widen the planting cuts with the verge.
 // Stations are measured from the start of the existing curb run.
-export function churchFront(avenues, mass, shadows, bank, width, inlets) {
+export function churchFront(avenues, mass, shrubs, shadows, bank, width, drains) {
   const { point } = edgeFrame(...bank);
   const at = (t, d) => point(t, -width / 2 - d);
+  // Take only the outer bank back to the ramp. Keep the existing drain
+  // stations and end the new gutter pans at the first full curb joint.
+  const start = point(-5.18);
+  banks(mass, avenues.borders, [start, ...bank], width, [-1]);
+  const first = drains.length;
+  eastGutter(avenues, mass, shadows, drains, bank[0], bank[1], -1, width);
+  gutterPans(mass, [start, bank[0]], -1, width, []);
+  gutterPans(mass, bank, -1, width, drains.slice(first), 0, 3);
+  cornerVerge(avenues, mass, shrubs, shadows, at);
   avenues.grass.shape([at(23, 0.29), at(25, 1.76), at(25, 8.55),
     at(107, 8.29), at(107, 2.65), at(109, 0.29)]);
   for (const [i, station] of [45, 57, 71, 86, 100].entries()) {
@@ -45,8 +90,6 @@ export function churchFront(avenues, mass, shadows, bank, width, inlets) {
 
   valveBox(mass, at, 51, 0.98);
   valveBox(mass, at, 91, 1.38);
-
-  gutterPans(mass, bank, -1, width, inlets, 16, 3);
 }
 
 // The Church walk fans away from the Wood corner. Fit the last

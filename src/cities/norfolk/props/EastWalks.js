@@ -170,7 +170,15 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
     }
     for (const i of [0, 2]) {
       const { point, length } = edgeFrame(row[i], row[i + 1]);
-      pave([point(-offset, 1.5), point(length + offset, 1.5)], 1.4);
+      // Only the row facing Lincoln meets the public walk. Continue
+      // each gable path across the turf and fit its last flag to the
+      // inside edge of the two slightly different Lincoln tangents.
+      const toLincoln = id === 407247097;
+      const start = toLincoln && i === 0 ? -offset - 4.014 : -offset;
+      const stop = length + offset + (toLincoln && i === 2 ? 1.597 : 0);
+      pave([point(start, 1.5), point(stop, 1.5)], 1.4);
+      if (toLincoln && i === 0) downtown.at(-1).startCut = -0.0353;
+      if (toLincoln && i === 2) downtown.at(-1).endCut = -0.0393;
       const end = edgeFrame(walls[i], walls[i + 1]);
       pave([end.point(end.length / 2, -0.43), point(length / 2, 0.8)], 1.56);
       // Branch around the wall to the foot of the stair. Keep the
@@ -239,13 +247,12 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   grass.shape([[530, -184], [550, -174], [568, -224], [547, -231]]);
   grass.shape([[508, -108], [529, -104], [515, -62], [511, -60]]);
   brick.ribbon(westBank.slice(5), 5.5, false);
-  brick.ribbon(path(1324828291), 5.3, false);
   pave([[432.25, -106.24], [436.57, -107.36]]);
   pave([[443.75, -109.24], ...westBank.slice(6, -1)]);
   // Plain concrete through the planted stretches on both banks.
   panels(downtown, westBank.slice(-2), 2.4);
   drive(1418193021, road(1418193021).slice(-3));
-  pave(path(1324828291));
+  panels(downtown, path(1324828291), 2.4);
   panels(downtown, [[512, -118.3], [525.55, -171.3]], 2.4);
   pave([...path(1324828281).slice(0, 5), [529.64, -184.23], [530.14, -181.87]]);
   // Cross the parking aisle to the covered entry, stopping the
@@ -260,9 +267,8 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   apartmentWalk(mass, avenues, plan.buildings.find(b => b.id === 1390753087).ring, pave, path(400696231));
   drive(407555118, road(407555118).slice(0, 4));
   const bank = [[517.22, -231.5], [490.52, -124.25]];
-  const firstDrain = drains.length;
-  curb(20604983, bank, [-1, 1]);
-  churchFront(avenues, mass, shadows, bank, roads.get(20604983).width, drains.slice(firstDrain));
+  churchFront(avenues, mass, shrubs, shadows, bank, roads.get(20604983).width, drains);
+  curb(20604983, bank, [1]);
   postalVerge(avenues, mass, shadows, roads.get(407555119));
   curb(20604942, [[507.2, -122.92], [520.35, -173.33]], [-1, 1], false);
   curb(20604942, [[524.81, -190.65], [536.35, -236]], [-1, 1]);
