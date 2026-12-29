@@ -169,21 +169,22 @@ function divider(f, offset, { rails, trim, stone, cap }, shadows, colliders) {
     const len = b - a, slope = (y1 - y0) / len;
     const [x, z] = f.at((a + b) / 2, offset);
     const h = (y0 + y1) / 2;
-    const beam = (batch, width, bottom, top) => {
-      batch.add(casting([[h + bottom, width, len, 0, 0, slope], [h + top, width, len, 0, 0, slope]], 0.008),
-        x, 0, z, f.turn);
+    const beam = (batch, width, bottom, top, cut = 0) => {
+      const section = y => [h + y, width, len - Math.abs(cut), 0, cut / 2, slope];
+      batch.add(casting([section(bottom), section(top)], 0.008), x, 0, z, f.turn);
     };
     const n = Math.ceil(len / 1.84);
-    if (f.grand) {
-      // Set the dark plinth into the steps. Keep the projecting
-      // shoulder inside the footprint of the existing divider.
-      beam(trim, 0.17, -0.16, 0.21);
-      beam(stone, 0.2, 0.21, 0.26);
-    } else if (f.charlotte) {
-      // Sloping cast stringers carry the rail down the two side aisles.
-      // Cut the wedges down into the steps to close each sawtooth.
-      beam(stone, 0.29, -0.16, 0.16);
-      beam(trim, 0.27, 0.16, 0.19);
+    if (stringer) {
+      // Both stairs have a stepped joint bed. The west flight uses
+      // narrower stone so its eased shoulder stays inside the divider.
+      const width = f.grand ? 0.2 : 0.34;
+      if (f.grand) {
+        beam(trim, 0.17, -0.16, 0.19);
+        beam(trim, 0.154, 0.19, 0.244);
+      } else {
+        beam(stone, 0.29, -0.16, 0.16);
+        beam(trim, 0.27, 0.16, 0.19);
+      }
       // Centre a capstone under each socket. Close the two half stones
       // at the break in pitch, leaving the bed visible at the bay joints.
       const bay = len / n;
@@ -193,23 +194,46 @@ function divider(f, offset, { rails, trim, stone, cap }, shadows, colliders) {
         const station = (start + end) / 2, d = end - start;
         const [cx, cz] = f.at(a + station, offset);
         cap.add(casting([
-          [0.19, 0.296, d, 0, 0, slope], [0.207, 0.34, d, 0, 0, slope],
-          [0.246, 0.34, d, 0, 0, slope], [0.26, 0.312, d - 0.014, 0, 0, slope],
+          [0.19, width - 0.044, d, 0, 0, slope], [0.207, width, d, 0, 0, slope],
+          [0.246, width, d, 0, 0, slope], [0.26, width - 0.028, d - 0.014, 0, 0, slope],
         ], 0.008), cx, y0 + slope * station, cz, f.turn);
       }
     }
-    beam(trim, 0.15, 0.77, 0.94);
-    beam(rails, 0.175, 0.94, 1.005);
-    beam(rails, 0.163, 0.79, 0.85);
+    // Terminate all three profiles inside the bronze end fitting.
+    const capped = f.grand && (i === 1 || i === profile.length - 1);
+    const cut = capped ? (i === 1 ? 0.036 : -0.036) : 0;
+    beam(trim, 0.15, 0.77, 0.94, cut);
+    beam(rails, 0.175, 0.94, 1.005, cut);
+    beam(rails, 0.163, 0.79, 0.85, cut);
+    if (capped) {
+      const t = i === 1 ? a + 0.027 : b - 0.027;
+      const [px, pz] = f.at(t, offset);
+      rails.add(casting([
+        [0.772, 0.16, 0.054, 0, 0, slope], [0.79, 0.174, 0.054, 0, 0, slope],
+        [0.993, 0.178, 0.054, 0, 0, slope], [1.008, 0.166, 0.048, 0, 0, slope],
+      ], 0.006), px, y0 + slope * (t - a), pz, f.turn);
+    }
     for (let j = i === 1 ? 0 : 1; j <= n; j++) {
       // Set sockets back from the nosing so their whole base bears on stone.
-      const station = a + j * len / n;
+      const axis = a + j * len / n;
+      const station = f.grand ? Math.max(inset + 0.11, Math.min(f.end - inset - 0.11, axis)) : axis;
       const step = f.steps.find(s => station <= s.end);
       const t = stringer ? station : Math.min(step.end - 0.105, Math.max(step.start + 0.105, station));
       const [px, pz] = f.at(t, offset);
       const y = stringer ? y0 + slope * (t - a) + 0.26 : step.y;
       rails.box(0.079, y0 + slope * (t - a) + 0.8 - y, 0.087, px, y, pz, f.turn);
-      if (stringer) {
+      if (f.grand) {
+        // Sink the shoe through the pitch break and leave a level
+        // bearing for the flared bronze collar above each joint.
+        trim.add(casting([
+          [y - 0.037, 0.16, 0.188, 0, 0], [y + 0.042, 0.16, 0.188, 0, 0],
+          [y + 0.057, 0.134, 0.162, 0, 0],
+        ], 0.012), px, 0, pz, f.turn);
+        rails.add(casting([
+          [y + 0.054, 0.126, 0.126, 0, 0], [y + 0.068, 0.126, 0.126, 0, 0],
+          [y + 0.088, 0.09, 0.098, 0, 0],
+        ], 0.008), px, 0, pz, f.turn);
+      } else if (stringer) {
         trim.add(casting([[y - 0.014, 0.18, 0.18, 0, 0, slope], [y + 0.054, 0.18, 0.18, 0, 0, slope]], 0.01),
           px, 0, pz, f.turn);
       } else {

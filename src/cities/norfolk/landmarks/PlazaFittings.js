@@ -76,11 +76,16 @@ export function flagMount(poles, trim, dark, x, z) {
 // Each forks into a sloping arm and a short return to the centre light.
 export function globeStandard({ stone, trim, dark, lamps }, x, z, inBed) {
   const socket = (px, pz, base, y, radius) => {
-    const neck = y - radius, r = radius * 0.27;
-    spun(trim, px, pz, [[r, base - 0.012], [r, base + 0.025],
-      [0.053, base + 0.047], [0.053, neck - 0.034],
-      [r * 1.47, neck + 0.003], [r * 1.47, neck + 0.023]]);
-    dark.add(new THREE.CylinderGeometry(r * 1.43, r * 1.43, 0.029, 20), px, neck + 0.036, pz);
+    // The dark shallow cup meets the globe at the latitude of its
+    // rim. A slender nipple separates it from the cast arm ferrule.
+    const neck = y - radius, r = radius * 0.44;
+    const lip = y - Math.sqrt(radius ** 2 - r ** 2);
+    spun(dark, px, pz, [[0.134, base - 0.013], [0.134, base + 0.014],
+      [0.115, base + 0.033], [0.115, base + 0.073], [0.038, base + 0.073]]);
+    spun(trim, px, pz, [[0.12, base + 0.059], [0.12, base + 0.076],
+      [0.044, base + 0.083], [0.044, neck - 0.02]]);
+    spun(dark, px, pz, [[0.039, neck - 0.038], [0.08, neck - 0.034],
+      [r - 0.012, neck + 0.002], [r, lip - 0.014], [r, lip + 0.008]]);
     lamps.add(new THREE.SphereGeometry(radius, 20, 12), px, y, pz);
     // The two opal halves meet in a narrow rolled seam. Match the
     // sphere's meridians so the lip stays even around the equator.
@@ -108,23 +113,25 @@ export function globeStandard({ stone, trim, dark, lamps }, x, z, inBed) {
     spun(stone, x, z, [[0.42, 0.044, 0.64], [0.42, 0.094, 0.9],
       [0.398, 0.116, 1], [0.275, 0.235, 0.71], [0.263, 0.235, 0.52]], 12);
   }
-  spun(stone, x, z, [[0.273, 0.044, 0.49], [0.227, 4.05, 0.46], [0.16, 5.61, 0.63], [0.112, 5.61, 0.87]], 12);
+  spun(stone, x, z, [[0.273, 0.044, 0.49], [0.227, 4.05, 0.46], [0.16, 5.61, 0.63], [0.11, 5.61, 0.87]], 12);
   const rib = casting([
     [0.09, 0.194, 0.183, 0, 0.306], [0.28, 0.157, 0.164, 0, 0.267],
     [4.04, 0.144, 0.123, 0, 0.212], [5.61, 0.105, 0.093, 0, 0.153],
   ], 0.018, [0.6, 0.96, 0.95, 1]);
   // Cast along local Z. The arms deepen where they bear on the ribs
   // and terminate in a level pad below each slim metal stem.
+  const reach = 1.91, pad = 4.76;
   const arm = casting([
-    [0.18, 0.155, 0.46, 0, -4.18], [0.34, 0.179, 0.413, 0, -4.252],
-    [1.54, 0.256, 0.249, 0, -4.735], [1.8, 0.263, 0.182, 0, -4.7685],
+    [0.18, 0.155, 0.525, 0, -4.18], [0.34, 0.179, 0.494, 0, -4.222],
+    [reach - 0.15, 0.278, 0.228, 0, -pad + 0.114],
+    [reach + 0.15, 0.278, 0.164, 0, -pad + 0.082],
   ], 0.018, [0.48, 0.81, 1, 0.92]).rotateX(Math.PI / 2);
   socket(x, z, 5.61, 6.31, 0.5);
   for (let i = 0; i < 6; i++) {
     const a = i * Math.PI / 3;
     stone.add(rib.clone(), x, 0, z, a);
     stone.add(arm.clone(), x, 0, z, a);
-    socket(x + 1.66 * Math.sin(a), z + 1.66 * Math.cos(a), 4.8595, 5.56, 0.44);
+    socket(x + reach * Math.sin(a), z + reach * Math.cos(a), pad, 5.41, 0.415);
   }
 }
 
