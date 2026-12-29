@@ -861,12 +861,18 @@ export class Ground {
         surface.concrete(), surface.globe(), surface.bronze(),
         surface.ribbed(), surface.galleryShrubs(), surface.planting(), surface.planterFinish(),
       ]);
+      const terrace = surface.terraceStone(), fascia = surface.poolFascia();
       // The pool UVs and flag positions change every frame. CityChunks
       // already excludes the spray points and instanced ripples.
       this.chunks.addStatic('plaza-gardens', this.gardens.group, {
         cullRanges: mesh => Object.values(mesh.geometry.attributes).every(a => a.usage === THREE.StaticDrawUsage),
-        rangeSize: ({ material, geometry }) => groupedSurfaces.has(material) && !geometry.index
-          ? nearbyTriangleRanges(geometry.attributes.position.array, 6, 288) : 36,
+        rangeSize({ material, geometry }) {
+          if (geometry.index) return 36;
+          const xyz = geometry.attributes.position.array;
+          // Keep long stone courses together but split at gaps between seat walls.
+          if (material === terrace || material === fascia) return nearbyTriangleRanges(xyz, 26, 240);
+          return groupedSurfaces.has(material) ? nearbyTriangleRanges(xyz, 6, 288) : 36;
+        },
       });
     }
     if (this.arena) {
