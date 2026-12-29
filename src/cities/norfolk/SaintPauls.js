@@ -267,11 +267,26 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtow
   sidewalkKerb(run.map(at => at(0.15)), kerbs, mass, shadows, 0.16, 0.68, inletPanels(run));
   saintPauls.margins.push({ bank: run, start: 0.29, end: 2.15 });
 
-  // Join the narrow lane to the full-width turn. The lane offset
-  // resets at the road split, so ease the lip across that joint.
-  const end = run[0](0.15);
-  const lip = [end, bank[1](0.15), bank[0](0.15), [196.13, 63.33],
-    [197.24, 64.91], [198.35, 66.49], [199.46, 68.07], [200.32, 69.27]];
+  // The sidewalk separates from the lane at Bute. Follow the taper
+  // back to the crossing, stopping beside the flat landing rather than
+  // carrying a raised stone across it.
+  const taper = bank.filter(at => at(0.15)[1] <= 20 && at(0.15)[1] > 6);
+  const gutter = [run.at(-1), ...taper].map(at => at(0.15));
+  sidewalkKerb(gutter, kerbs, mass, shadows);
+  banks(mass, borders, gutter, 0.32, [-1], false);
+  walks.shape([...gutter, [162.92, 6.72], run.at(-1)(2.15)]);
+
+  // Ease the change in lane width into the Wood crossing. The stone,
+  // asphalt and paving follow the same curve between the last pair
+  // of lane samples and the dropped corner.
+  const start = run[0](0.15), end = [200.25, 69.15];
+  const tangent = edgeFrame(run[1](0.15), start);
+  const control = tangent.point(tangent.length + 3.8), approach = [197.24, 64.91];
+  const lip = Array.from({ length: 9 }, (_, i) => {
+    const t = i / 8, u = 1 - t;
+    return start.map((v, k) => u * u * u * v + 3 * u * u * t * control[k]
+      + 3 * u * t * t * approach[k] + t * t * t * end[k]);
+  });
   sidewalkKerb(lip, kerbs, mass, shadows);
   banks(mass, borders, lip, 0.32, [1], false);
   walks.shape([...lip, [202.2, 67.76], [196.9, 59.18], run[0](2.15)]);
@@ -289,10 +304,12 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtow
     const scale = d / Math.hypot(u - a, v - b);
     return [x + (v - b) * scale, z - (u - a) * scale];
   });
+  asphalt.shape([...offset(lip, -0.34), [196.32, 73.36], [190.46, 64.96], [188.55, 62.18]]);
   const wood = [[209.96, 70.87], [210.83, 69.72], [212.32, 68.46], [213.6, 67.4],
     ...offset(bend, woodRoad.width / 2).slice(1, -1), [264.8, 31.18]];
-  for (const edge of [bute, wood]) {
-    const sign = edge === bute ? 1 : -1;
+  const returnBute = [[160.08, -0.51], [161.5, -1.28], ...bute];
+  for (const edge of [returnBute, wood]) {
+    const sign = edge === wood ? -1 : 1;
     // Cut both gutters into jointed stones. Keep the bevel on the
     // road side of the paving, including the narrowest bend on Bute.
     const stones = [edge[0]];
