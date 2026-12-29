@@ -21,6 +21,42 @@ export function shingleRoof(shingles, f, centre, half, front, rear, base, high) 
   }
 }
 
+// Lay each hip from its own eave. Project the ridge onto that edge
+// so the shingle courses stay level through the triangular ends.
+export function shingleHip(shingles, foot, ridge, base, high) {
+  foot.forEach(([x, z], i) => {
+    const j = (i + 1) % foot.length;
+    const dx = foot[j][0] - x, dz = foot[j][1] - z, length = Math.hypot(dx, dz);
+    const roof = new PlaneGeometry();
+    const { position, uv } = roof.attributes;
+    [ridge[i], ridge[j], foot[i], foot[j]].forEach(([u, v], k) => {
+      const along = ((u - x) * dx + (v - z) * dz) / length;
+      const across = ((v - z) * dx - (u - x) * dz) / length;
+      position.setXYZ(k, u, (k < 2 ? high : base) + .014, v);
+      uv.setXY(k, along / 4, k < 2 ? Math.hypot(across, high - base) / 2.6 : 0);
+    });
+    roof.setIndex([2, 0, 1, 2, 1, 3]);
+    roof.computeVertexNormals();
+    shingles.add(roof);
+  });
+}
+
+// Each pair of rakes meets in one mitred crown. Stop the two
+// sloping strips at their intersection and fill the triangle once.
+export function gableRakes(mass, { rect }, x, radius, base, peak) {
+  const slope = (peak - base) / radius;
+  return function rake(low, high, out, back, tone) {
+    const w = (high - low) / slope;
+    for (const side of [-1, 1]) {
+      const section = r => rect(x + side * (r + w / 2) - w / 2,
+        x + side * (r + w / 2) + w / 2, out, back);
+      mass.loft(section(radius + low / slope), section(0), base, peak + low, tone, { soffit: true });
+    }
+    mass.loft(rect(x - w, x + w, out, back), rect(x - 0.004, x + 0.004, out, back),
+      peak + low, peak + high, tone, { cap: true });
+  };
+}
+
 // Clip the two upper corners and their UVs to the ridge so that the
 // brick courses stay horizontal all the way up to the raking cornice.
 export function gableBrick(bricks, f, x, half, eave, rise, tone, depth = 0.21) {

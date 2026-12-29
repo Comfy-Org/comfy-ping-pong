@@ -1,7 +1,7 @@
 import { museumSteps, myersGardenPorch } from './FreemasonSteps.js';
 import { bar } from './NorthTrim.js';
 import { fanBars, landingRail, vaultedHood } from './FreemasonPortico.js';
-import { cellar, dentils, flatArch, gableBrick, panelDoor, rainLeader, shingleRoof } from './FreemasonJoinery.js';
+import { cellar, dentils, flatArch, gableBrick, gableRakes, panelDoor, rainLeader, shingleHip, shingleRoof } from './FreemasonJoinery.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickBlock, brickFace, face } from './StreetFront.js';
 
@@ -40,23 +40,28 @@ function pediment(mass, bricks, f, x, half, eave, rise, run, tone, keyed = false
   const span = w => f.rect(x - w, x + w, 0.18, -run);
   mass.loft(span(half), span(0.04), eave, eave + rise, slate, { cap: true, soffit: true });
   gableBrick(bricks, f, x, half, eave, rise, tone);
+  const peak = eave + rise + .15, runout = half + .18;
+  const rake = gableRakes(mass, f, x, runout, eave, peak);
+  rake(-.207, -.153, .404, .18, cornice);
+  rake(-.153, -.064, .475, .18, lintel);
+  rake(-.064, -.038, .492, .18, FRONTAGE.precast);
+  rake(-.038, 0, .531, .18, lintel);
+  f.band(x - half - .23, x + half + .23, eave - .19, eave + .06, .53, lintel, -.26);
   for (const side of [-1, 1]) {
-    const edge = t => f.rect(x + t * side - 0.23, x + t * side + 0.23, 0.49, 0.1);
-    mass.loft(edge(half), edge(0), eave, eave + rise + 0.1, lintel, { cap: true, soffit: true });
-  }
-  f.band(x - half - 0.23, x + half + 0.23, eave - 0.19, eave + 0.06, 0.53, lintel, -0.26);
-  for (const s of [-1, 1]) {
-    const rake = t => f.rect(x + s * t - 0.078, x + s * t + 0.078, 0.54, 0.43);
-    mass.loft(rake(half), rake(0), eave + 0.049, eave + rise + 0.149, cornice, { cap: true });
     for (let i = 0; i < 28; i++) {
-      const t = half * (i + 0.5) / 28, u = x + s * t;
-      const y = eave + (rise + 0.1) * (1 - t / half) - 0.221;
-      if (y > eave + 0.06) f.band(u - 0.061, u + 0.061, y, y + 0.143, 0.417, lintel, 0.201);
+      const t = runout * (i + .5) / 28, u = x + side * t;
+      const y = peak - (peak - eave) * t / runout - .325;
+      if (y > eave + .06) f.band(u - .061, u + .061, y, y + .15, .387, lintel, .201);
     }
   }
-  const spring = eave + 0.38, radius = rise * 0.46;
+  const spring = eave + (keyed ? .49 : .38), radius = rise * (keyed ? .42 : .46);
   fanlight(mass, f, x, spring, radius, 0.33, keyed ? lintel : null);
   if (keyed) {
+    // A second curved glazing bar crosses the spokes of the attic
+    // light, below the scalloped leadwork at the rim.
+    const arc = i => [x + radius * .59 * Math.cos(i * Math.PI / 24),
+      spring + radius * .59 * Math.sin(i * Math.PI / 24)];
+    for (let i = 0; i < 24; i++) bar(mass, f, ...arc(i), ...arc(i + 1), .029, .4, lintel);
     // Project the keystone above the arch. The radial joints stop
     // at the inside of the stone ring, clear of the leadwork.
     const key = r => f.rect(x - r, x + r, 0.414, 0.19);
@@ -313,8 +318,9 @@ export function myersHouse(mass, bricks, glass, shingles, { ring: r }) {
   const hip = [east.point(-0.38, -15.41), east.point(7.73, -15.41), east.point(7.73, -20.88),
     east.point(5.35, -23.18), east.point(2.05, -23.18), east.point(-0.38, -20.91)];
   const peak = east.point(3.68, -16.48);
-  mass.loft(hip, hip.map(p => p.map((v, i) => peak[i] + 0.012 * (v - peak[i]))),
-    eave, 11.97, slate, { cap: true, soffit: true });
+  const crest = hip.map(p => p.map((v, i) => peak[i] + .012 * (v - peak[i])));
+  mass.loft(hip, crest, eave, 11.97, slate, { cap: true, soffit: true });
+  shingleHip(shingles, hip, crest, eave, 11.97);
   shingleRoof(shingles, east, mid, mid + 0.46, 0.54, -16.12, eave + 0.04, eave + 3.84);
   east.band(mid - 0.126, mid + 0.126, eave + 3.755, eave + 3.88, 0.56, slate, -16.15);
   for (const x of [2.37, 14.67]) stack(mass, bricks, north, x, eave, tone);
@@ -330,8 +336,9 @@ export function myersHouse(mass, bricks, glass, shingles, { ring: r }) {
     }
   });
   const k = face(mass, r[16], r[17]);
-  mass.loft(k.rect(-0.27, k.length + 0.27, 0.28, -11.67), k.rect(3.25, 3.37, -2.89, -8.81),
-    6.52, 8.92, slate, { cap: true, soffit: true });
+  const skirt = k.rect(-.27, k.length + .27, .28, -11.67), ridge = k.rect(3.25, 3.37, -2.89, -8.81);
+  mass.loft(skirt, ridge, 6.52, 8.92, slate, { cap: true, soffit: true });
+  shingleHip(shingles, skirt, ridge, 6.52, 8.92);
 }
 
 // The column pairs share a beam, with narrow round necks below
