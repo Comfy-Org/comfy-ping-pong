@@ -137,11 +137,6 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   const length = Math.hypot(u - x, v - z), half = road.width / 2;
   const c = (u - x) / length, s = (v - z) / length, sign = Math.sign(c);
   const at = (t, d) => [x + c * t - sign * s * d, z + s * t + sign * c * d];
-  const strip = (a, b, lo, hi) => {
-    const ring = [at(a, lo), at(b, lo), at(b, hi), at(a, hi)];
-    return sign > 0 ? ring : ring.reverse();
-  };
-
   // Ease away from the sidewalk before the raised kerbs begin. Leave
   // the approach and the entire concrete apron flush for pedestrians.
   // On the west side only 4.3 m separate the retaining wall and
@@ -167,18 +162,13 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
     ...Array.from({ length: 6 }, (_, i) => 16 + (nose - 32) * (i + 1) / 6),
     ...Array.from({ length: 3 }, (_, i) => nose - 14.5 + i * 1.5),
     ...Array.from({ length: 9 }, (_, i) => nose - 10 + 1.25 * i), end];
-  // Align the widening of the roadway, the dropped kerb and the
-  // concrete loading strip. Keep the through walk on its survey line.
-  // Separate the asphalt flare from the flush concrete shelf.
+  // Neither drive is quite parallel to the north podium wall.
+  // Project its surveyed ends into each drive frame, leaving room
+  // for the dropped sill, brick header and base of the wall.
+  const wall = ([a, b]) => [c * (a - x) + s * (b - z), sign * (c * (b - z) - s * (a - x))];
+  const [t0, d0] = wall(PLAZA.ring[10]), [t1, d1] = wall(PLAZA.ring[11]);
+  const wallAt = t => d0 + (t - t0) * (d1 - d0) / (t1 - t0);
   const widening = 0.4;
-  // On the east drive the retaining wall cuts across the bay at
-  // a shallow angle. Fit the outside edge of the loading flags to
-  // its rake, keeping the opposite gutter inside the through walk.
-  const bayFlare = (t, side) => {
-    if (west) return side > 0 ? 0.04 : 0;
-    if (side < 0) return -0.21;
-    return 0.24 - 0.008 * Math.min(10, Math.max(0, t - 16));
-  };
   const layBy = (t, delay = 0) => {
     const b = Math.max(0, Math.min(1, (Math.min(t, nose - t) - 10 - delay) / (6 - delay)));
     return b * b * (3 - 2 * b);
@@ -201,8 +191,11 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
       const outer = tangent + (mouth + half - shift - pinch) * (1 - q) ** 2;
       return t < start ? -half - lip + (mouth + half) * t / start : outer - lip;
     }
-    return (shift - side * pinch) * f * f * (3 - 2 * f) + side * (half + lip - taper) + flare +
-      bayFlare(t, side) * layBy(t);
+    const line = (shift - side * pinch) * f * f * (3 - 2 * f) + side * (half - taper) + flare;
+    // Open the podium bank out to the wall before the flush loading
+    // strip starts. Keep the opposite gutter clear of the public walk.
+    const delta = side > 0 ? wallAt(t) - 0.82 - line : west ? 0 : -0.21;
+    return line + delta * layBy(t) + side * lip;
   };
   const edge = (t, side, lip) => at(t, offset(t, side, lip));
 
@@ -274,7 +267,11 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   const channel = [...quadrant(-1), ...quadrant(1).reverse()];
   const joint = inset => channel.map(point => point(-inset));
   asphalt.shape([...bank(-1), ...joint(gutter), ...bank(1).reverse()]);
-  brick.shape(strip(2, length + 2, -1.55, 3.8));
+  // Carry the brick backing up to the wall behind both flares.
+  const cornerAt = Math.min(t0, t1);
+  const margin = [at(2, -1.55), at(length + 2, -1.55), at(length + 2, wallAt(length + 2)),
+    at(cornerAt, wallAt(cornerAt)), at(2, 3.8)];
+  brick.shape(west ? margin : margin.reverse());
   const curbStart = side => side > 0 ? start : west ? 6 : 8;
   for (const side of [-1, 1]) {
     // Stop the flat crossing pour where the raised kerb starts.

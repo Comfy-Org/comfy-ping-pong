@@ -195,7 +195,7 @@ export function buildScopeArena(footprint, shadows) {
     colliders.push({ minX: bx - rx, maxX: bx + rx, minZ: bz - rz, maxZ: bz + rz, name: 'wall' });
   }
 
-  const { mesh, top } = arenaDome(cx, cz, lip, RIM_Y, { sweep, trim, edges });
+  const { mesh, top } = arenaDome(cx, cz, { beam, lip, soffit: SOFFIT, rim: RIM_Y }, { sweep, trim, edges });
   group.add(beds.mesh(ribbed(), 'Gallery planting walls'), leaves.mesh(galleryShrubs(), 'Gallery gardens'),
     flowers.mesh(planterFinish(), 'Gallery border planting'),
     mesh, edges.mesh(coping(), 'Rim and gallery coping'),

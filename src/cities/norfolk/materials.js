@@ -605,75 +605,46 @@ export function castStone() {
 let shell;
 export function domeSkin() {
   if (!shell) {
-    shell = canvasMap(3072, 1024, (g, w, h) => {
-      const finish = g.createLinearGradient(0, 0, 0, h);
-      finish.addColorStop(0, '#d9c5ad');
-      finish.addColorStop(0.27, '#d2bda6');
-      finish.addColorStop(0.89, '#c3ac96');
-      finish.addColorStop(1, '#cbb69f');
+    // A square covers the unfolded shell and hood in the same
+    // texture budget as the former long strip around the equator.
+    shell = canvasMap(1728, 1728, (g, w, h) => {
+      const mid = w / 2;
+      const finish = g.createRadialGradient(mid, mid, 0, mid, mid, mid);
+      finish.addColorStop(0, '#e8e3dc');
+      finish.addColorStop(0.68, '#dfdad2');
+      finish.addColorStop(1, '#d4cec5');
       g.fillStyle = finish;
       g.fillRect(0, 0, w, h);
 
-      // Lapped runs of foam around the slope. Vary the reach of the
-      // spray and feather its edges. Wrap the last stroke of each run
-      // over the meridian and keep the lid clear at the top of the map.
+      // Soft overlapping fans of coating. Cross the slope in short
+      // sweeps rather than striping the entire dome at each height.
       let seed = 1971;
       const random = () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296;
-      for (let y = 0.16 * h; y < h;) {
-        const pitch = 9 + random() * 12;
-        const reach = 1 / (0.1 + 0.9 * (y / h - 0.16) / 0.84);
-        const offset = random() * w;
-        const tone = 0.8 * (random() - 0.5);
-        for (let x = offset; x < offset + w;) {
-          const length = (28 + 78 * random()) * reach;
-          const top = y + 3 * Math.sin(12 * Math.PI * x / w) - 3;
-          const strength = tone + random() - 0.5;
-          const tint = strength > 0 ? '#fff3df' : '#745f56';
-          const lap = g.createLinearGradient(0, top, 0, top + pitch + 6);
-          lap.addColorStop(0, tint + '00');
-          lap.addColorStop(0.22, tint);
-          lap.addColorStop(0.78, tint);
-          lap.addColorStop(1, tint + '00');
-          g.fillStyle = lap;
-          g.globalAlpha = Math.abs(strength) * 0.16;
-          const width = Math.min(length, offset + w - x) + 2;
-          g.fillRect(x % w, top, width, pitch + 6);
-          if (x % w + width > w) g.fillRect(x % w - w, top, width, pitch + 6);
-          x += length;
-        }
-        y += pitch;
-      }
-
-      // Soften the courses with wider patches of uneven coverage.
-      const passes = (count, size, strength) => {
+      function passes(count, size, opacity) {
         for (let i = 0; i < count; i++) {
           const x = random() * w, y = random() * h;
-          const height = size * (0.55 + random());
-          const width = size * (1.1 + random()) / (0.14 + 0.86 * y / h);
-          const tint = random() < 0.5 ? '#fff3df' : '#80695b';
-          g.globalAlpha = strength * (0.4 + 0.6 * random());
-          const patch = u => {
-            g.save();
-            g.translate(u, y);
-            g.scale(width, height);
-            const coat = g.createRadialGradient(0, 0, 0, 0, 0, 1);
-            coat.addColorStop(0, tint);
-            coat.addColorStop(1, tint + '00');
-            g.fillStyle = coat;
-            g.fillRect(-1, -1, 2, 2);
-            g.restore();
-          };
-          patch(x);
-          if (x < width) patch(x + w);
-          if (x + width > w) patch(x - w);
+          const tint = random() < 0.5 ? '#fffaf2' : '#897f78';
+          const a = Math.atan2(y - mid, x - mid) + (random() - 0.5) * 1.6;
+          const r = size * (0.6 + random());
+          g.save();
+          g.translate(x, y);
+          g.rotate(a);
+          g.scale(r, r * (1.2 + 1.7 * random()));
+          const spray = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+          spray.addColorStop(0, tint);
+          spray.addColorStop(0.54, tint + '88');
+          spray.addColorStop(1, tint + '00');
+          g.globalAlpha = opacity * (0.35 + 0.65 * random());
+          g.fillStyle = spray;
+          g.fillRect(-1, -1, 2, 2);
+          g.restore();
         }
-      };
-      passes(460, 42, 0.095);
-      passes(2300, 11, 0.088);
-      g.globalAlpha = 1;
-      grain(g, w, h, 14);
+      }
+      passes(320, 64, 0.09);
+      passes(1900, 17, 0.11);
+      passes(3600, 7, 0.13);
+      grain(g, w, h, 19);
     });
-    shell.wrapS = THREE.RepeatWrapping;
     shell.anisotropy = 8;
   }
   return standard({ map: shell, bumpMap: shell, bumpScale: 0.012, roughness: 0.86, vertexColors: true });

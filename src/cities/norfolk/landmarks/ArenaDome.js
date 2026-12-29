@@ -5,19 +5,26 @@ import { Parts } from './parts.js';
 // Segal & Adriaenssens, Table 2, measures both the crown and the
 // underside of the ring from the plaza. The upper surface starts at
 // the collector, above that datum. Allow for the outer coating here.
-const CROWN = 29.7 + 0.19;
+const COAT = 0.19;
+const CROWN = 29.7 + COAT;
 const VENT = 5.24;
 const SIDES = 240;
 
-// Set the sphere out from the crown and the spring of the coating.
-// Continue the same curvature down the shoulder to the short rolled
-// transition into the collector. Both skins use analytic normals.
-function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
+// Both domes meet a rolled apron. Stop the sphere on its tangent
+// above the gutter, then ease into the level bed without a crease.
+function cap(radius, rise, base, opening, rows, sides, bed, join) {
   const rho = (radius * radius + rise * rise) / (2 * rise);
-  const centre = rim + rise - rho;
-  const foot = Math.asin(radius / rho), head = Math.asin(opening / rho);
-  const slopes = [];
-  const profile = skirt.map(([r, y]) => new THREE.Vector2(r, y));
+  const centre = base + rise - rho;
+  const foot = Math.acos((join - centre) / rho), head = Math.asin(opening / rho);
+  const x = rho * Math.sin(foot);
+  const roll = new THREE.QuadraticBezierCurve(bed,
+    new THREE.Vector2(x + (join - bed.y) / Math.tan(foot), bed.y), new THREE.Vector2(x, join));
+  const profile = [], slopes = [];
+  for (let i = 0; i < 8; i++) {
+    const tangent = roll.getTangent(i / 8);
+    slopes.push(Math.atan2(tangent.y, -tangent.x));
+    profile.push(roll.getPoint(i / 8));
+  }
   for (let i = 0; i <= rows; i++) {
     const a = foot + (head - foot) * (i / rows);
     slopes.push(a);
@@ -46,12 +53,13 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
     const wash = opening ? 1 - THREE.MathUtils.smoothstep(d, 0.48, 1.18) : 0;
     tint.setXYZ(i, light * (1 + 0.12 * wash), light * (1 + 0.15 * wash),
       light * (1 + 0.2 * wash));
-    // Reserve the top of the map for the lid. Map that surface in
-    // plan so the shell's concentric spray runs don't cross the cap.
-    if (opening) uv.setY(i, 0.84 * d / distance.at(-1));
-    else uv.setXY(i, 0.5 + position.getX(i) / 92, 0.925 + position.getZ(i) / 92);
-    if (row < skirt.length) continue;
-    const slope = slopes[row - skirt.length];
+    // Unfold the surface along its meridians onto a disc. A metre
+    // along the arc always covers the same number of texels, even
+    // across the last meridian. Use an unused corner for the hood.
+    const origin = opening ? 0.5 : 0.09;
+    const scale = r ? (distance.at(-1) - d + rho * head) / (120 * r) : 0;
+    uv.setXY(i, origin + position.getX(i) * scale, origin + position.getZ(i) * scale);
+    const slope = slopes[row];
     const radial = r ? Math.sin(slope) / r : 0;
     normal.setXYZ(i, position.getX(i) * radial, Math.cos(slope), position.getZ(i) * radial);
   }
@@ -59,12 +67,11 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
   return { geometry: g, top: profile.at(-1).y };
 }
 
-export function arenaDome(cx, cz, lip, rim, { sweep, trim, edges }) {
+export function arenaDome(cx, cz, { beam, lip, soffit, rim }, { sweep, trim, edges }) {
   const shell = new Parts();
   // Carry the dome across the bearing to a narrow dished collector.
   // Use the same meridians on both banks, including the inner fold
   // of the coping, so the floor can't show daylight at a grazing angle.
-  const radius = lip - 1.9, rise = CROWN - rim;
   const bed = [lip - 1.07, rim - 0.27];
   const fold = [lip - 0.36, rim - 0.13];
   sweep(edges, [[lip - 0.16, rim - 0.14], [lip, rim - 0.1],
@@ -73,12 +80,11 @@ export function arenaDome(cx, cz, lip, rim, { sweep, trim, edges }) {
   sweep(trim, [fold, [lip - 0.45, rim - 0.29], [lip - 0.57, rim - 0.35],
     [lip - 0.92, rim - 0.35], bed], SIDES);
 
-  // Roll off the sphere on its tangent and end level on the bed.
-  const slope = 2 * radius * rise / (radius * radius - rise * rise);
-  const roll = new THREE.QuadraticBezierCurve(new THREE.Vector2(...bed),
-    new THREE.Vector2(radius + (rim - bed[1]) / slope, bed[1]), new THREE.Vector2(radius, rim));
-  const skirt = roll.getPoints(6).slice(0, -1).map(p => p.toArray());
-  const dome = cap(radius, rise, rim, VENT, 96, SIDES, skirt);
+  // Set out the main arc from the outer beam at the base datum,
+  // independently of the projecting gutter. The last part of that
+  // theoretical arc lies inside the beam and is replaced by the roll.
+  const base = soffit + COAT;
+  const dome = cap(beam, CROWN - base, base, VENT, 96, SIDES, new THREE.Vector2(...bed), rim + 0.94);
   shell.add(dome.geometry, cx, 0, cz);
 
   // Lift the shallow hood clear of the shell on a recessed ventilator.
@@ -94,12 +100,13 @@ export function arenaDome(cx, cz, lip, rim, { sweep, trim, edges }) {
     trim.box(0.075, 0.73, 0.28, cx + Math.sin(a) * (VENT + 0.1), curb + 0.09,
       cz + Math.cos(a) * (VENT + 0.1), a);
   }
-  collar(trim, [[0, 0.85], [0.4, 0.82], [0.95, 0.68], [1.23, 0.66], [1.32, 0.71]]);
-  const lid = cap(VENT, 0.34, curb + 1.08, 0, 10, 120, [
-    [VENT + 1.32, curb + 0.71], [VENT + 1.33, curb + 0.79],
-    [VENT + 1.29, curb + 0.86], [VENT + 1.18, curb + 0.9],
-    [VENT + 0.62, curb + 0.995],
-  ]);
+  // The broad hood has a shallow dish underneath, a dark rolled
+  // edge and a continuous convex top above the louvres.
+  const nose = VENT + 1.32;
+  collar(trim, [[0, 0.85], [0.4, 0.82], [0.95, 0.68], [1.23, 0.66],
+    [1.32, 0.71], [1.34, 0.79], [1.32, 0.87]]);
+  const lid = cap(VENT, 0.48, curb + 1.08, 0, 10, 120,
+    new THREE.Vector2(nose, curb + 0.87), curb + 1.1);
   shell.add(lid.geometry, cx, 0, cz);
   return { mesh: shell.mesh(domeSkin(), 'Scope shell'), top: lid.top };
 }
