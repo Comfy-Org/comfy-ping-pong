@@ -777,7 +777,11 @@ export class Ground {
     lines.renderOrder = 1;
     lines.frustumCulled = false;
     blocks.position.y = lines.position.y = STREET;
-    this.chunks.addStatic('buildings', blocks, { cullRanges: true });
+    // Split at jumps between blocks and cap dense facade runs. Keep the
+    // original vertex order so the camera and sun can trim independently.
+    this.chunks.addStatic('buildings', blocks, {
+      cullRanges: true, rangeSize: nearbyTriangleRanges(blocks.geometry.attributes.position.array, 80, 1024),
+    });
     // Keep roof and corner lines in source order across gaps between blocks.
     this.chunks.addStatic('outlines', lines, {
       cameraOnly: true, cullRanges: 'compact', rangeSize: nearbySegmentRanges(mass.lines, 64, 64),
