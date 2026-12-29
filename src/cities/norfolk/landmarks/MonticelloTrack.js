@@ -1,5 +1,5 @@
-import { BoxGeometry, CylinderGeometry, Group, InstancedMesh, Matrix4, PlaneGeometry, Quaternion, Vector3 } from 'three';
-import { FRONTAGE, aluminium, galleryMetal, walkMetal } from '../materials.js';
+import { BoxGeometry, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, PlaneGeometry, Quaternion, Vector3 } from 'three';
+import { FRONTAGE, aluminium, galleryMetal, stationPaving, walkMetal } from '../materials.js';
 import { stationBay, tideAlignment, trackBedWidth } from '../Median.js';
 import { casting } from '../props/Casting.js';
 import { Parts } from './parts.js';
@@ -142,41 +142,74 @@ function channel() {
   return casting(pieces);
 }
 
-export function stationTrack(boarding, platformEnd, crossingEnd) {
+// Rose concrete between the ramp toes. The two shoulders and centre
+// pour stop at the rubber boots, leaving the flangeways and drains open.
+function trackSlab() {
+  const pieces = [];
+  const rose = new Color(FRONTAGE.paint[3]).lerp(new Color(FRONTAGE.silver), .38).multiplyScalar(2.15);
+  const edge = trackBedWidth / 2 - .184;
+  const section = [[-.5, .001], [-.497, .001], [-.49, .004], [.49, .004], [.497, .001], [.5, .001]];
+  for (const [a, b] of [[-edge, -.83], [-.61, .61], [.83, edge]]) {
+    // Sample the broomed field of the walk atlas. Roll its two ends
+    // down to a narrow sealant joint across all three strips.
+    const slab = new PlaneGeometry(1, 1, 1, section.length - 1);
+    const { position, uv } = slab.attributes;
+    section.forEach(([z, y], i) => {
+      position.setXYZ(2 * i, a, y, z);
+      position.setXYZ(2 * i + 1, b, y, z);
+      uv.setXY(2 * i, z + .5, .5 - (b - a) * .25);
+      uv.setXY(2 * i + 1, z + .5, .5 + (b - a) * .25);
+    });
+    const top = slab.toNonIndexed();
+    top.computeVertexNormals();
+    pieces.push([top, rose]);
+  }
+  return casting(pieces);
+}
+
+export function stationTrack(boarding, joints, crossingEnd) {
   const group = new Group();
   group.name = 'Monticello rail corridor';
   suspension(group);
 
   // Carry the embedded heads past the ramp and across the ladder.
   // Split on the change of alignment just beyond the platform toe.
-  const rails = [], crossing = [], drains = [];
+  const rails = [], crossing = [], drains = [], slabs = [];
+  const platformEnd = joints.at(-1);
   const stops = tideAlignment.filter(([, z]) => z >= 143 && z < crossingEnd).map(([, z]) => z);
-  stops.push(crossingEnd);
+  // Continue the platform cuts through both beds and their edge keys.
+  stops.push(...joints, crossingEnd);
+  stops.sort((a, b) => a - b);
   for (const side of [-1, 1]) {
     for (let i = 1; i < stops.length; i++) {
       const a = stops[i - 1], b = stops[i];
-      const count = Math.round((b - a) / 1.55);
+      if (b === a) continue;
+      const platform = a >= joints[0] && b <= platformEnd;
+      const count = platform ? 1 : Math.max(1, Math.round((b - a) / 1.55));
       const x = stationAxis(side, a), dz = (b - a) / count, dx = (stationAxis(side, b) - x) / count;
       const sites = a >= platformEnd ? crossing : rails;
       for (let j = 0; j < count; j++) {
         const mid = j + 0.5;
-        sites.push(new Matrix4().set(
+        const site = new Matrix4().set(
           1, 0, dx, x + mid * dx,
           0, 1, 0, 0,
           0, 0, dz, a + mid * dz,
-          0, 0, 0, 1));
+          0, 0, 0, 1);
+        sites.push(site);
+        if (platform) slabs.push(site);
       }
     }
     for (const z of [150.2, 171.3, 197.6, 215.2, 233.5, 251.8, 263.1]) {
       drains.push(new Matrix4().makeTranslation(stationAxis(side, z), 0, z));
     }
   }
-  for (const [geometry, sites, name] of [
+  for (const [geometry, sites, name, material = walkMetal()] of [
+    [trackSlab(), slabs, 'Monticello jointed track concrete', stationPaving()],
     [railPanel(true), rails, 'Embedded rail heads and flangeways'],
     [railPanel(false), crossing, 'Flush rails across the Freemason walk'],
     [channel(), drains, 'Station track drains'],
   ]) {
-    const mesh = new InstancedMesh(geometry, walkMetal(), sites.length);
+    const mesh = new InstancedMesh(geometry, material, sites.length);
     mesh.name = name;
     mesh.receiveShadow = true;
     sites.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));

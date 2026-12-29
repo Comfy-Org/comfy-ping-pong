@@ -88,9 +88,15 @@ function boardingPanel(half, pitch, ramp, inlay) {
   for (const sign of [-1, 1]) {
     const course = (u, w, a, b, tone) => strip(sign * u - w / 2, sign * u + w / 2, a, b, 0.006, tone);
     if (!inlay) paver(sign * 0.58, 1.148, 0.005, pitch - 0.005, 0.012, sign > 0 ? .98 : .94);
-    for (let i = 0; i < 6; i++) {
-      paver(sign * 1.344, 0.358, i * pitch / 6 + 0.004, (i + 1) * pitch / 6 - 0.004,
-        0.007, .93, i + (sign > 0 ? 10 : 0));
+    // The ramp brickwork stops at the crest. On the level walk the
+    // concrete runs out under the column shoes to the warning strip.
+    if (ramp) {
+      for (let i = 0; i < 6; i++) {
+        paver(sign * 1.344, 0.358, i * pitch / 6 + 0.004, (i + 1) * pitch / 6 - 0.004,
+          0.007, .93, i + (sign > 0 ? 10 : 0));
+      }
+    } else {
+      paver(sign * 1.344, .358, .005, pitch - .005, .01, .89);
     }
     // The yellow lip and warning tiles stop where the guard takes
     // over. Continue the folded edge in stone down to the street.
@@ -118,11 +124,14 @@ function boardingPanel(half, pitch, ramp, inlay) {
       folded.computeVertexNormals();
       pieces.push([folded, tone]);
     };
-    riser([[0.002, 0.002], [0.002, -0.29]], 0, recess);
-    riser([[0.004, -0.098], [0.012, -0.107], [0.012, -0.263], [0.004, -0.274]], 0.012, roofs[2]);
+    // A projecting red tile return shades the pale concrete below.
+    // Keep a shallow reveal at its head and splay the foot into the bed.
+    riser([[0.002, 0.002], [0.002, -0.30]], 0, recess);
+    riser([[.004, -.086], [.012, -.093], [.012, -.265], [.02, -.28]], .009, precast);
+    riser([[.02, -.28], [.02, -.30]], .009, roofs[2]);
     riser([[0, 0.006], [0.016, -0.006]], 0, lip);
     riser([[0.016, -0.006], [0.022, -0.012], [0.022, -0.069],
-      [0.015, -0.077], [0.002, -0.077]], 0.012, precast);
+      [0.015, -0.077], [0.002, -0.077]], 0.012, ramp ? precast : rubber);
     const center = half - 0.26, edge = sign * center;
     if (ramp) {
       paver(edge, 0.366, 0.006, pitch - 0.006, 0.009, .69);
@@ -275,7 +284,7 @@ export function boardingSurface(at, first, last, run, rise, half, colliders, sta
   const deck = panels(false, counts[1]);
   const ramps = panels(true, counts[0] + counts[2] - 2);
   const inlays = panels(true, 2, true);
-  const inset = 0.27, lights = [];
+  const inset = 0.27, lights = [], joints = [];
   const grade = rise / run, offset = half - 0.26;
   const guards = new InstancedMesh(rampGuard(run, inset, grade, offset), walkMetal(), 2);
   const cheeks = new InstancedMesh(rampCheek(run, pitch, inset, grade), parkingConcrete(), 4);
@@ -309,6 +318,7 @@ export function boardingSurface(at, first, last, run, rise, half, colliders, sta
     }
     for (let j = 0; j < count; j++) {
       const z = dy ? stops[i] + j * dz : cuts[j], [x] = at(0, z);
+      joints.push(z);
       const scale = (dy ? dz : cuts[j + 1] - z) / pitch;
       matrix.set(1, 0, shear * scale, x,
         0, 1, dy / pitch, STREET + heights[i] + j * dy,
@@ -324,7 +334,8 @@ export function boardingSurface(at, first, last, run, rise, half, colliders, sta
   cheeks.name = 'Monticello ramp cheek stones';
   guards.castShadow = cheeks.castShadow = true;
   guards.receiveShadow = cheeks.receiveShadow = true;
-  return { boarding: group.add(...deck, ...ramps, ...inlays, cheeks, guards), lights };
+  joints.push(last);
+  return { boarding: group.add(...deck, ...ramps, ...inlays, cheeks, guards), lights, joints };
 }
 
 // Turn the casing back into the opening. Bake the three courses into
