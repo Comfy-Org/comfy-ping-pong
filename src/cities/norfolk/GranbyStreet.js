@@ -1607,23 +1607,52 @@ function metroCorner({ borders, promenade, downtown }, kerbs, asphalt, mass, pat
   panels(downtown, [[gx, gz], ...freemason], 2.4);
 }
 
+export const granbyMainId = 20608169;
+
 // Plume to Main. The western walk pinches between the garage and
 // the gutter. Follow that wall, then fan back out to the bank steps.
 // Stop both raised banks before the mapped crossing on each end.
 function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossingBed, bars }, kerbs, asphalt, mass) {
-  const granby = roads.find(r => r.id === 20608169);
+  const granby = roads.find(r => r.id === granbyMainId);
   const [south, north] = granby.pts.slice(1, 3);
   const at = z => [north[0] + (south[0] - north[0]) * (z - north[1]) / (south[1] - north[1]), z];
-  const line = [at(752.6), at(849.7)];
-  banks(mass, borders, line, granby.width);
+  // Keep the original ribbon through both junctions. Between them
+  // the garage projects toward the street, then the hotel does the
+  // same on the opposite side. Taper the two kerbs independently.
+  for (const pts of [granby.pts.slice(0, 2), granby.pts.slice(2)]) {
+    kerbs.ribbon(pts, granby.width + 0.56);
+    asphalt.ribbon(pts, granby.width);
+  }
+  const half = granby.width / 2;
+  const sections = [
+    [north[1], half, half], [752.6, half, half], [762, half, half],
+    [769, 3.39, half], [777, 3.07, half], [792.2, 3.01, half],
+    [811, 3.02, half], [828.4, 3.04, 3.58], [834, 3.48, 3.55],
+    [839, half, 3.55], [844, half, 3.64], [849.7, half, half], [south[1], half, half],
+  ];
+  const bank = side => sections.map(([z, left, right]) => {
+    const x = at(z)[0] + side * (side < 0 ? left : right);
+    return d => [x + side * d, z];
+  });
+  const left = bank(-1), right = bank(1);
+  for (const edge of [left, right]) {
+    const stations = edge.slice(1, -1);
+    sidewalkCurb(mass, stations, 0.28);
+    borders.push({ stations, width: 0.28 });
+  }
+  const outline = [...left, ...right.reverse()];
+  kerbs.shape(outline.map(p => p(0.28)));
+  asphalt.shape(outline.map(p => p(0)));
   promenade.ribbon([at(749), at(855)], 19, false);
   promenade.shape([[-246, 849], [-208, 846], [-97, 839], [-97, 858], [-246, 855]]);
   const pave = (pts, width) => {
     walks.ribbon(pts, width, false);
     panels(downtown, pts, width);
   };
-  pave([[-175, 751], [-175, 768], [-173.88, 777], [-174.36, 829], [-175.45, 837], [-175.52, 852]], 1.55);
-  pave([[-163.12, 749], [-163.48, 808], [-164.96, 829], [-165.26, 851.6]], 1.84);
+  pave([[-175, 751], [-175, 768], [-173.52, 777], [-173.56, 792.2],
+    [-174.07, 828.4], [-175.06, 836.5], [-175.21, 852]], 1.58);
+  pave([[-163.12, 749], [-163.71, 810], [-164.72, 829],
+    [-165.29, 840.4], [-165.04, 851.6]], 1.78);
   // Broad brick apron below the canopy, with concrete runs to both
   // street walks. The shorter one follows the angled face on Granby.
   pave([[-160, 854], [-138, 854.45], [-97, 855.12]], 2.4);
