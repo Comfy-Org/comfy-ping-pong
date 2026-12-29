@@ -7,6 +7,7 @@ import { annexEntry, pressEntry } from './landmarks/PilotPlace.js';
 import { hagueId } from './landmarks/HagueCenter.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { westRim } from './landmarks/PlazaStone.js';
+import { serviceFront, terminalBend } from './landmarks/BusTerminal.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { arenaGutter, medianIsland } from './Median.js';
 
@@ -467,7 +468,7 @@ function terminalShelter(mass, walks, asphalt, { colliders, street, shadows }) {
 // edges short of the sidewalk nodes at either end of the turn.
 export const stationDrive = 757256180;
 
-export function terminalCourt(roads, { walks, brick, yellow, downtown, borders }, kerbs, asphalt, mass) {
+export function terminalCourt(roads, { walks, brick, yellow, downtown, borders, landings }, kerbs, asphalt, mass) {
   const { pts, width } = roads.find(r => r.id === stationDrive);
   const [mouth, walk, corner, west, end] = pts;
   const inward = edgeFrame(walk, corner);
@@ -475,19 +476,11 @@ export function terminalCourt(roads, { walks, brick, yellow, downtown, borders }
   // Sample the quadratic once. Its derivative gives the normal for
   // both edges, keeping the drive a constant width around the turn.
   const a = inward.point(inward.length - 7), b = outward.point(7);
-  const cornerSections = Array.from({ length: 13 }, (_, i) => {
-    const t = i / 12;
-    const left = a.map((x, j) => x + (corner[j] - x) * t);
-    const right = b.map((x, j) => corner[j] + (x - corner[j]) * t);
-    const tangent = edgeFrame(left, right);
-    return d => tangent.point(t * tangent.length, d);
-  });
+  const cornerSections = terminalBend(a, corner, b, 12);
   const sections = gap => [d => inward.point(gap, d), ...cornerSections,
     d => outward.point(outward.length - gap, d)];
   const edge = d => sections(0).map(at => at(d));
   const half = width / 2;
-  asphalt.ribbon([mouth, walk], width, false);
-  asphalt.disc(...walk, half);
   asphalt.ribbon([west, end], width, false);
   asphalt.disc(...west, half);
   asphalt.shape([...edge(half), ...edge(-half).reverse()]);
@@ -500,9 +493,29 @@ export function terminalCourt(roads, { walks, brick, yellow, downtown, borders }
     borders.push({ stations, width: 0.32 });
   }
 
-  // Flared concrete throat and the walk along the terminal's west wall.
+  // Round both ends of the break in the avenue gutter. The control
+  // points lie on the extended drive edges. Use the front half of the
+  // curves for raised kerbs and carry the walk level across the rest.
+  const avenue = roads.find(r => r.id === 1070277178);
+  const frontage = edgeFrame(avenue.pts[1], avenue.pts[2]);
+  const street = frontage.point, gutter = avenue.width / 2 + 0.16;
+  const approach = edgeFrame(mouth, walk);
+  const flares = [];
+  const flareWidth = 6.05, flush = 7;
+  for (const sign of [-1, 1]) {
+    const start = street(frontage.length + sign * flareWidth, -avenue.width / 2);
+    const control = approach.point(avenue.width / 2, sign * half);
+    const end = inward.point(0, sign * half);
+    const flare = terminalBend(start, control, end, 10);
+    const stations = flare.slice(0, flush + 1).map(at => d => at(sign * d));
+    kerbs.ribbon(stations.map(at => at(0.16)), 0.68, false);
+    sidewalkCurb(mass, stations, 0.32, sign > 0);
+    borders.push({ stations, width: 0.32 });
+    flares.push(flare.map(at => at(0)));
+  }
+  asphalt.shape([...flares[0], ...flares[1].slice().reverse()]);
   const at = inward.point;
-  walks.shape([at(-3.42, -4.1), at(-3.42, 4.1), at(2.3, half), at(2.3, -half)]);
+  walks.shape([...flares[0].slice(flush), at(2.3, -half), at(2.3, half), ...flares[1].slice(flush).reverse()]);
   brick.shape([at(0, -half), at(0, -10), at(29, -11), at(29, -half), at(21, 1)]);
   // Bend the pedestrian route into the covered boarding strip. The
   // change of pitch follows the angled end wall, clear of the doors.
@@ -516,8 +529,24 @@ export function terminalCourt(roads, { walks, brick, yellow, downtown, borders }
     downtown.push({ at, length, half: width / 2, turn, promenade: true });
   };
   for (let i = 1; i < path.length; i++) pave(path[i - 1], path[i], 2.4);
-  for (const along of [7.42, 21.46]) {
-    walks.ribbon([at(along, -8), at(along, -10.62)], 3.51, false);
+  // Square the flags to each door. The opposite edge meets the
+  // angled through walk exactly, then the sides splay into the jambs.
+  const service = serviceFront(building(407402449).ring);
+  const walkEdge = edgeFrame(path[0], path[1]);
+  const [x, z] = walkEdge.point(0, -1.2), [u, v] = walkEdge.point(1, -1.2);
+  const [nx, nz] = service.point(0, 1);
+  const cos = (v - z) * (nx - service.west[0]) - (u - x) * (nz - service.west[1]);
+  const distance = t => {
+    const [a, b] = service.point(t);
+    return ((u - x) * (b - z) - (v - z) * (a - x)) / cos;
+  };
+  for (const { centre } of service.doors) {
+    const length = distance(centre) + service.depth;
+    landings.push({ length, width: service.width, at(t, d) {
+      const s = 1 - t / length;
+      const along = centre + d * (1 + 0.2 * s);
+      return service.point(along, (distance(along) + service.depth) * s - service.depth);
+    } });
   }
 
   // A broad paved boarding apron tapers into the through drive. The
@@ -567,15 +596,12 @@ export function terminalCourt(roads, { walks, brick, yellow, downtown, borders }
   walks.shape([[-114.32, -146.5], [-114.8, -136.7], [-118.8, -136.7], [-118.6, -146.5]]);
   // Run the full Brambleton landing under the curved marquee. Leave
   // the diagonal crossing and the driveway at the west end level.
-  const avenue = roads.find(r => r.id === 1070277178);
-  const frontage = edgeFrame(avenue.pts[1], avenue.pts[2]);
-  const street = frontage.point, gutter = avenue.width / 2 + 0.16;
   brick.shape([street(0, -gutter), street(63, -gutter), street(63, -11), street(0, -11)]);
   walks.shape([[-116.5, -126.4], [-116.6, -121.6], [-139.5, -113.9], [-146.1, -112.1],
     [-147.45, -116.48], [-124.84, -122.6], [-120.6, -126.4]]);
-  const lipLine = [5.28, 61.64].map(t => d => street(t, -gutter + 0.16 - d));
+  const lipLine = [5.28, frontage.length - flareWidth].map(t => d => street(t, -gutter + 0.16 - d));
   kerbs.ribbon(lipLine.map(at => at(0.16)), 0.68, false);
-  sidewalkCurb(mass, lipLine, 0.32);
+  sidewalkCurb(mass, lipLine, 0.32, true, false);
   borders.push({ stations: lipLine, width: 0.32 });
 }
 
