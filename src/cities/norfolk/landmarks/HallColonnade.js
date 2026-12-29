@@ -20,33 +20,38 @@ function shaft(floor, level, gallery, shoulder, head) {
     add(y + 0.011, section, 0.28, 0.014);
     add(y + 0.034, section, tone);
   };
-  // Carry the blade out from a short narrow foot. The bearing is
-  // widest at the balcony and tapers continuously above the guard.
-  const foot = [0.57, 0.77, 0.125];
-  add(floor, foot, 0.2, 0.029);
-  add(floor + 0.035, foot, 0.27, 0.029);
-  add(floor + 0.061, foot, 0.56);
-  add(floor + 0.18, foot, 0.64);
+  // A dark bedding joint separates the eased foot from the flags.
+  // Start the flare just above it, still inside the arcade footprint.
+  const foot = [0.57, 0.77, 0.125], bed = floor + 0.074;
+  add(floor, foot, 0.18, 0.025);
+  add(floor + 0.026, foot, 0.22, 0.025);
+  add(floor + 0.029, foot, 0.32, 0.009);
+  add(floor + 0.047, foot, 0.59);
+  add(bed, foot, 0.66);
   // Sample the shadow without changing the slope at the beam.
-  const fraction = 0.46 / (level - floor - 0.18);
+  const fraction = 0.46 / (level - bed);
   const taper = shoulder.map((v, i) => THREE.MathUtils.lerp(v, foot[i], fraction));
   add(level - 0.46, taper, 0.72);
   joint(level, shoulder, 0.63);
   add(level + 0.18, shoulder, 0.72);
   joint(gallery, shoulder, 0.75);
-  // Above the shoulder a short lower lift gives way to two taller
-  // pours. The head rounds out just below the soffit.
-  for (const t of [0.28, 0.64]) {
-    const y = gallery + t * (PIER_H - gallery);
-    const section = shoulder.map((v, j) => THREE.MathUtils.lerp(v, head[j], t));
-    joint(y, section, 0.76 - 0.09 * t);
-  }
-  // Only the last lift turns into a circular neck. Seat it in a
-  // shallow socket partly buried in the soffit.
-  add(PIER_H - 0.48, head, 0.55);
-  add(PIER_H - 0.16, head, 0.36);
-  add(PIER_H - 0.13, [0.89, 0.89, 0.16], 0.56);
-  add(PIER_H, [0.89, 0.89, 0.16], 0.43);
+  // The long facets carry through the first lift. Let their edges
+  // roll into the round neck on either side of the last pour joint.
+  const lift = t => gallery + t * (PIER_H - gallery);
+  const section = t => shoulder.map((v, j) => THREE.MathUtils.lerp(v, head[j], t));
+  joint(lift(0.265), section(0.265), 0.73);
+  add(lift(0.51), section(0.51), 0.74);
+  joint(lift(0.64), section(0.64), 0.7);
+  add(lift(0.78), section(0.78), 0.68);
+  add(lift(0.9), section(0.9), 0.64);
+  // The neck ends in a narrow shadow ring just under the roof bed.
+  add(PIER_H - 0.21, head, 0.48);
+  add(PIER_H - 0.145, head, 0.4);
+  add(PIER_H - 0.125, head, 0.26, 0.016);
+  add(PIER_H - 0.102, head, 0.19, 0.016);
+  const socket = [0.846, 0.846, 0.16];
+  add(PIER_H - 0.097, socket, 0.22);
+  add(PIER_H, socket, 0.31);
 
   const sides = 32;
   const g = new THREE.PlaneGeometry(1, 1, sides, rows.length - 1);
@@ -59,12 +64,17 @@ function shaft(floor, level, gallery, shoulder, head) {
     // Broad formwork faces on either side of the centre joint.
     // Pin both ends of each bevel so the normals turn at its edges.
     const r = radius;
-    const quarter = [[0, b - 0.006], [0.016, b], [a - r - 0.014, b],
+    const quarter = [[0, b], [0.019, b], [a - r - 0.014, b],
       [a - r, b - 0.002], [a - r / 2, b - r / 2], [a - 0.002, b - r],
-      [a, b - r - 0.014], [a, 0.016], [a - 0.006, 0]];
-    const round = THREE.MathUtils.smoothstep(y, gallery + (PIER_H - gallery) / 2, PIER_H - 0.48);
-    for (let i = 0; i < quarter.length; i++) {
-      const t = i * Math.PI / 16;
+      [a, b - r - 0.014], [a, 0.019], [a, 0]];
+    // Hold the seam between the two forms at a constant width
+    // even as the chamfer rolls into the round neck.
+    const round = THREE.MathUtils.smoothstep(y, lift(0.51), lift(0.9));
+    const seam = 1 - THREE.MathUtils.smoothstep(y, PIER_H - 0.21, PIER_H - 0.125);
+    quarter[0][1] -= 0.012 * seam;
+    quarter[8][0] -= 0.012 * seam;
+    for (let i = 1; i < 8; i++) {
+      const t = THREE.MathUtils.lerp(0.05, Math.PI / 2 - 0.05, (i - 1) / 6);
       const p = quarter[i];
       p[0] += (a * Math.sin(t) - p[0]) * round;
       p[1] += (b * Math.cos(t) - p[1]) * round;
@@ -83,9 +93,12 @@ function shaft(floor, level, gallery, shoulder, head) {
       const u = (i % 16 > 8 ? 2 * run[8] - run[index] : run[index]) + Math.floor(i / 16) * 2 * run[8];
       const k = colors.length / 3;
       position.setXYZ(k, x, y, z);
-      uv.setXY(k, u / (4 * run[8]), y / 8);
-      const tone = tint * (index === 0 || index === 8 ? 0.72 : 1);
-      colors.push(tone, tone * 1.025, tone * 1.065);
+      // Two wraps around the shaft keep the board marks finer
+      // than on the deep beams. Cool the two halves of each pour
+      // slightly against the warmer, horizontally cast fascia.
+      uv.setXY(k, u / (2 * run[8]), y / 6);
+      const tone = tint * (index === 0 || index === 8 ? 1 - 0.54 * seam : 1);
+      colors.push(tone * 0.905, tone * 0.98, tone * 1.135);
     }
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -139,7 +152,7 @@ function cornerMast({ frames, mullions }, x, z) {
 // short of the corner so both bearings show against the stone return.
 export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }, facade) {
   const level = gallery - 1.26;
-  const shoulder = [1.42, 1.56, 0.25], head = [0.76, 0.76, 0.16];
+  const shoulder = [1.27, 1.42, 0.205], head = [0.76, 0.76, 0.16];
   const column = shaft(floor, level, gallery, shoulder, head);
   const { frames, mullions: aluminium, light } = facade;
   // The dark baffles sit inside bored openings, with only the
