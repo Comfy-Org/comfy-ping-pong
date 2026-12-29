@@ -15,6 +15,7 @@ const field = new THREE.Color(stucco).lerp(new THREE.Color(FRONTAGE.silver), 0.5
 const shadow = field.clone().lerp(new THREE.Color(FRONTAGE.roofs[3]), 0.62);
 const steps = 7, rise = 0.15, tread = 0.32, floor = steps * rise;
 const deck = 15.75, foot = deck + steps * tread, span = 5.66;
+const columnPitch = 2.54;
 const wallEnd = 12.3, doorInset = 0.18;
 
 const rect = (x, z, a, b) => [[x - a, z - b], [x + a, z - b], [x + a, z + b], [x - a, z + b]];
@@ -157,43 +158,99 @@ function entrance(mass, { length, band, point }) {
   band(c - 1.23, c + 1.23, floor, floor + 0.021, 0.226, slate, back);
 }
 
-// Deep horizontal cornices and separate sloping rakes cast a shadow
-// back onto the inset triangular field at each end of the slate roof.
-function pediments(mass, x, z, ridge) {
-  for (const [a, b, base, top, tone] of [
-    [15.65, 7.04, 8.36, 8.97, stucco], [15.71, 7.1, 8.97, 9.02, cornice],
-    [15.78, 7.17, 9.02, 9.11, stucco], [15.68, 7.07, 9.11, 9.79, field],
-    [15.78, 7.17, 9.79, 9.84, precast], [15.86, 7.25, 9.84, 9.91, stucco],
-    [16.05, 7.44, 9.91, 10.06, lintel], [16.07, 7.46, 10.06, 10.1, FRONTAGE.roofs[1]],
-  ]) mass.block(rect(x, z, a, b), { base, top, tone, soffit: true, edges: false });
-  mass.loft(rect(x, z, 15.74, 7.4), rect(x, z, 15.74, 0.025), 10.1, ridge - 0.2, field, { cap: true });
-  for (const j of [-1, 1]) {
-    const slope = (a, b, h, tone) => {
-      // Trim all the nested mouldings to one eave line. Otherwise
-      // the deepest return sticks out past the slate at each corner.
-      const run = 7.57 - b, fall = (ridge - 10.1) / 7.42;
-      mass.loft(rect(x, z + j * run, a, b), rect(x, z, a, b),
-        ridge + h - 10.1 - run * fall, ridge + h - 10.1, tone, { cap: true, soffit: true });
-    };
-    slope(15.86, 0.53, 9.87, field);
-    slope(15.95, 0.46, 9.9, lintel);
-    slope(16.01, 0.39, 9.95, precast);
-    slope(16.06, 0.32, 10, lintel);
-    slope(16.09, 0.29, 10.065, stucco);
-    slope(16.11, 0.15, 10.12, slate);
-    // Fine seams follow the fall of each roof plane to the drip.
-    for (let i = -21; i <= 21; i++) {
-      const u = x + i * 0.742;
-      mass.loft(rect(u, z + j * 7.57, 0.018, 0.048), rect(u, z + j * 0.15, 0.018, 0.048),
-        10.13, ridge + 0.03, windows[3], { cap: true });
+// Recess the lights behind the capitals. The two small square grilles
+// and the round bezels share the same line across each portico.
+function porticoCeiling(mass, x, z) {
+  const holes = [];
+  for (const sign of [-1, 1]) {
+    const u = x + sign * 13.64;
+    for (let i = -2; i <= 2; i++) {
+      const v = z + i * columnPitch;
+      if (Math.abs(i) === 1) {
+        holes.push(rect(u, v, 0.247, 0.247).reverse());
+        mass.block(rect(u, v, 0.246, 0.246), { base: 8.385, top: 8.42, tone: recess, soffit: true, edges: false });
+        for (let j = -5; j <= 5; j++) {
+          mass.block(rect(u, v + j * 0.044, 0.245, 0.009),
+            { base: 8.367, top: 8.387, tone: shadow, soffit: true, edges: false });
+        }
+        continue;
+      }
+      const ring = r => Array.from({ length: 16 }, (_, j) => {
+        const a = j * Math.PI / 8;
+        return [u + r * Math.cos(a), v + r * Math.sin(a)];
+      });
+      holes.push(ring(0.125).reverse());
+      mass.block(ring(0.148), { holes: [ring(0.112).reverse()], base: 8.347, top: 8.36,
+        tone: field, soffit: true, edges: false });
+      mass.loft(ring(0.112).reverse(), ring(0.075).reverse(), 8.347, 8.436, recess);
+      mass.block(ring(0.076), { base: 8.436, top: 8.45, tone: lintel, soffit: true, edges: false });
     }
-    const stack = (a, b) => rect(x + j * 6.29, z - 3.57, a, b);
-    for (const [a, b, low, high, tone] of [
-      [0.63, 0.48, 10.98, 11.64, slate], [0.54, 0.39, 11.64, 12.81, stucco],
-      [0.58, 0.43, 12.81, 12.89, cornice], [0.63, 0.47, 12.89, 13.03, lintel],
-      [0.49, 0.34, 13.03, 13.06, recess],
-    ]) mass.block(stack(a, b), { base: low, top: high, tone, edges: false });
   }
+  mass.block(rect(x, z, 15.65, 7.04), { base: 8.36, top: 8.97, holes, tone: stucco, soffit: true, edges: false });
+}
+
+// The Virginia DHR side view shows the return at the eave. The deep
+// raking cornice dies into the horizontal one above the column heads.
+function pediments(mass, x, z, ridge) {
+  const sill = 9.98, eave = 7.57, fall = (ridge - 10.09) / eave;
+  const sheet = v => ridge - v * fall;
+  for (const [a, b, base, top, tone] of [
+    [15.71, 7.1, 8.97, 9.02, cornice],
+    [15.78, 7.17, 9.02, 9.11, stucco], [15.68, 7.07, 9.11, 9.65, field],
+    [15.76, 7.15, 9.65, 9.71, stucco], [15.78, 7.17, 9.71, 9.75, shadow],
+    [15.99, 7.38, 9.75, 9.9, lintel], [16.04, 7.43, 9.9, 9.947, stucco],
+    [16.05, 7.44, 9.947, sill, FRONTAGE.roofs[1]],
+  ]) mass.block(rect(x, z, a, b), { base, top, tone, soffit: true, edges: false });
+
+  // Cut a horizontal slice through each pair of sloping mouldings.
+  // Above the mitre the two halves share one triangular crown, so
+  // nothing projects through the opposite slope at the ridge.
+  const layers = [
+    [16.11, 0.042, slate], [16.09, 0.068, stucco], [16.04, 0.032, shadow],
+    [16.065, 0.043, field], [16.035, 0.167, lintel], [15.85, 0.038, shadow],
+    [15.81, 0.064, stucco],
+  ];
+  let peak = ridge;
+  for (const [a, thickness, tone] of layers) {
+    const width = thickness / fall;
+    const run = Math.min(eave, (peak - sill) / fall);
+    const strip = (sign, v) => rect(x, z + sign * (v - width / 2), a, width / 2);
+    for (const sign of [-1, 1]) {
+      mass.loft(strip(sign, run), strip(sign, width), peak - run * fall, peak - thickness,
+        tone, { soffit: true });
+    }
+    mass.loft(rect(x, z, a, width), rect(x, z, a, 0.001), peak - thickness, peak, tone, { cap: true });
+    peak -= thickness;
+  }
+  mass.loft(rect(x, z, 15.74, (peak - sill) / fall), rect(x, z, 15.74, 0.001), sill, peak, field);
+
+  for (const j of [-1, 1]) {
+    // Close the ends of the sloping strips with a flush fascia and
+    // fold the slate-coloured drip over its outer edge.
+    const edge = (a, d, w, base, top, tone) => mass.block(rect(x, z + j * d, a, w),
+      { base, top, tone, edges: false, soffit: true });
+    edge(16.09, 7.36, 0.2, sill, sheet(eave) - 0.042, stucco);
+    edge(16.11, eave - 0.02, 0.02, 10.017, sheet(eave), slate);
+    for (let i = -21; i <= 21; i++) {
+      const seam = v => rect(x + i * 0.742, z + j * v, 0.014, 0.066);
+      mass.loft(seam(eave - 0.066), seam(0.14), sheet(eave - 0.066) + 0.013,
+        sheet(0.14) + 0.013, windows[3], { cap: true, soffit: true });
+    }
+    // Step the flashing with the pitch instead of burying a flat
+    // block in the roof. The flue sits inside a raised stone lip.
+    const stack = (a, b) => rect(x + j * 6.29, z - 3.57, a, b);
+    const apron = v => rect(x + j * 6.29, z - v, 0.66, 0.095);
+    mass.loft(apron(4.06), apron(3.08), sheet(4.06) + 0.026, sheet(3.08) + 0.026,
+      slate, { cap: true });
+    for (const [a, b, low, high, tone] of [
+      [0.57, 0.42, sheet(4), 11.64, slate], [0.54, 0.39, 11.64, 12.81, stucco],
+      [0.58, 0.43, 12.81, 12.86, cornice], [0.63, 0.47, 12.86, 12.94, lintel],
+    ]) mass.block(stack(a, b), { base: low, top: high, tone, roof: recess, soffit: true, edges: false });
+    mass.block(stack(0.63, 0.47), { holes: [stack(0.47, 0.31).reverse()],
+      base: 12.94, top: 13.03, tone: lintel, edges: false });
+  }
+  mass.loft(rect(x, z, 16.12, 0.165), rect(x, z, 16.12, 0.095),
+    ridge - 0.054, ridge + 0.03, slate, { cap: true });
 }
 
 // Smooth Doric shafts with a slight swell below mid-height. Turn the
@@ -311,7 +368,7 @@ function portico(mass, { brick, formwork }, x, z, sign) {
   // field stops at the door sill and the narrow stone returns.
   const seam = 14.27;
   for (let j = 0; j < 6; j++) {
-    const l = j ? (j - 3) * 2.54 : -7.2, r = j < 5 ? (j - 2) * 2.54 : 7.2;
+    const l = j ? (j - 3) * columnPitch : -7.2, r = j < 5 ? (j - 2) * columnPitch : 7.2;
     block(seam, deck, l, r, floor - 0.164, floor, 0.72);
   }
   const paving = brickPanel(13.36, seam - wallEnd, FRONTAGE.masonry[0]).rotateX(-Math.PI / 2);
@@ -356,8 +413,8 @@ export function buildAcademy(mass, { box, top }, parts, glass, shadows, street) 
     if (i % 2) entrance(mass, f);
     else sideWall(mass, f, glass);
   });
+  porticoCeiling(mass, x, z);
   pediments(mass, x, z, top);
-  slab(x, z, 16.12, 0.165, top, top + 0.082, slate);
 
   // Low planted terraces step down from the plinth to the two lawns.
   // Stop at the ends of the cheek walls, clear of the axial walks.
@@ -374,7 +431,7 @@ export function buildAcademy(mass, { box, top }, parts, glass, shadows, street) 
     const u = x + sign * 15;
     portico(mass, parts, x, z, sign);
     for (let i = 0; i < 6; i++) {
-      const v = z + (i - 2.5) * 2.54;
+      const v = z + (i - 2.5) * columnPitch;
       parts.stone.add(column(), u, 0, v);
       mass.block(rect(u, v, 0.69, 0.69), { base: 8.14, top: 8.36, tone: stucco, edges: false, soffit: true });
       shadows.disc(u, street + floor, v, 0.56, 0.48, 0.47);
