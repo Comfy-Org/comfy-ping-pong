@@ -1,5 +1,37 @@
 import { FRONTAGE as t } from '../materials.js';
+import { edgeFrame } from './Frontage.js';
 import { brickFace } from './StreetFront.js';
+
+// Share the bay centres with the paths to the alternating pairs of doors.
+export const shopCount = width => Math.max(1, Math.round(width / 5.9));
+
+// Raise the parapet over the two projecting shops on Wood. Fold the
+// coping through both small jogs and return it onto the lower roof.
+export function woodParapet(mass, bricks, ring, top) {
+  const run = ring.slice(4, 12);
+  const angles = run.slice(1).map(([x, z], i) => Math.atan2(z - run[i][1], x - run[i][0]));
+  const joints = run.slice(1, -1).map(([x, z], i) => {
+    const a = angles[i], b = angles[i + 1];
+    const k = 1 / (1 + Math.cos(a - b));
+    return d => [x + d * k * (Math.sin(a) + Math.sin(b)), z - d * k * (Math.cos(a) + Math.cos(b))];
+  });
+  const back = edgeFrame(ring[5], ring[4]), front = edgeFrame(ring[10], ring[11]);
+  const line = d => [back.point(1.12, -d), ...joints.map(at => at(d)), front.point(1.12, d)];
+  const course = (low, high, out, tone, inside = out) => {
+    const loop = [...line(out), ...line(-inside).reverse()];
+    mass.block(loop, { base: top + low, top: top + high, tone, edges: false, soffit: true });
+  };
+  course(-0.83, -0.53, 0.25, t.cornice);
+  course(-0.53, 0.16, 0.18, t.precast, 0.29);
+  course(0.16, 0.31, 0.29, t.slate, 0.36);
+  course(0.31, 1.05, 0.16, t.masonry[2]);
+  course(1.05, 1.17, 0.24, t.precast);
+  course(1.17, 1.25, 0.28, t.slate);
+  const wall = line(0.16);
+  for (let i = 1; i < wall.length; i++) {
+    brickFace(bricks, wall[i - 1], wall[i], top + 1.05, t.masonry[2], top + 0.31);
+  }
+}
 
 // Deep transoms above the existing display glass. Carry the shade
 // on thin steel stays and keep both ends above a walker's head.

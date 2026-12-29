@@ -1,10 +1,43 @@
 import { sidewalkCurb } from '../PlazaApproach.js';
 import { sideDoorStation } from '../landmarks/ChurchPanels.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { shopCount } from '../landmarks/MarinerShops.js';
 import { postalBays } from '../landmarks/PostalHall.js';
 import { gutterPans } from './ChurchVerges.js';
 import { eastGutter } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
+
+// Turn the brick apron around both ends of the Wood shops. Each
+// threshold stays square to its own wall while the last course of
+// flags follows the inside edge of the through walk.
+export function woodShopWalk({ brick, landings }, ring, wood, side) {
+  const landing = (start, width, a, b, inset) => {
+    const walk = edgeFrame(a, b);
+    const [x, z] = start(0);
+    const centre = ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / walk.length;
+    const [u, v] = walk.point(centre, inset);
+    const length = Math.hypot(u - x, v - z);
+    landings.push({ width, length, at(t, d) {
+      const [ax, az] = start(d), [bx, bz] = walk.point(centre + d, inset);
+      return [ax + (bx - ax) * t / length, az + (bz - az) * t / length];
+    } });
+  };
+  for (const i of [6, 8, 10]) {
+    const wall = edgeFrame(ring[i], ring[i + 1]);
+    const count = shopCount(wall.length), pitch = wall.length / count;
+    for (let j = 0; j < count; j += 2) {
+      const x = (j + 0.5) * pitch;
+      landing(d => wall.point(x - d, 0.08), pitch * 0.5 + 0.56, wood.at(-2), wood.at(-1), 0.99);
+    }
+  }
+  // The east entrance faces the bend. Leave a brick margin across
+  // the chord where the two sidewalk panels meet at an angle.
+  const east = edgeFrame(ring[5], ring[6]), west = edgeFrame(ring[11], ring[0]);
+  landing(d => east.point(east.length / 4 - d, 0.08), 2.9, side[4], side[6], 1.44);
+  landing(d => west.point(4.3, 1.55 - d), 2.8, wood.at(-3), wood.at(-2), 0.99);
+  brick.shape([...ring.slice(5), ring[0], west.point(west.length, 3.28),
+    [433, -10.1], wood.at(-2), wood.at(-1), ...side.slice(1, 7), east.point(0, 5.7)]);
+}
 
 // The chapel and its shorter wing face the same angled Wood walk.
 // Join the entrance aprons at its inside edge, leaving the continuous

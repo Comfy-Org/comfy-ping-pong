@@ -13,7 +13,9 @@ import { edgeFrame } from './Frontage.js';
 import { kindredFootprint, kindredElevation } from './Kindred.js';
 import { lincolnRows } from './LincolnRows.js';
 import { displayFrame, marinerLight } from './MarinerCorner.js';
-import { displayBay, marinerBays, marinerEntry, pairedSills, returnBands } from './MarinerShops.js';
+import {
+  displayBay, marinerBays, marinerEntry, pairedSills, returnBands, shopCount, woodParapet,
+} from './MarinerShops.js';
 import {
   clerestory, dockFrame, postalBays, postalFront, postalPlinth, postalReturn, serviceCourt, shutter,
 } from './PostalHall.js';
@@ -37,7 +39,7 @@ function cut(a, b) {
   return point(lo);
 }
 
-function shell({ mass, brick }, decks, ring, top, tone, axis, draw) {
+function shell({ mass, brick }, decks, ring, top, tone, axis, draw, hasParapet) {
   mass.block(ring, { top, tone, roof: roofs[1], edges: false });
   roofSheets(decks, ring, top + 0.024, axis);
   around(mass, ring, (f, i) => {
@@ -45,8 +47,10 @@ function shell({ mass, brick }, decks, ring, top, tone, axis, draw) {
     if (w < 0.5) return;
     brickFace(brick, point(0), point(w), top, tone);
     band(0, w, 0, 0.38, 0.055, cornice);
-    band(0, w, top - 0.39, top + 0.18, 0.14, precast, -0.28);
-    band(0, w, top + 0.18, top + 0.29, 0.21, slate, -0.35);
+    if (!hasParapet?.(i)) {
+      band(0, w, top - 0.39, top + 0.18, 0.14, precast, -0.28);
+      band(0, w, top + 0.18, top + 0.29, 0.21, slate, -0.35);
+    }
     draw(f, i);
   });
 }
@@ -219,7 +223,9 @@ function woodCourt(shops, { glass, decks }, wedge) {
 // street elevation. The deeper Bute shops turn into the service court.
 function shopsAndFlats(shops, { glass, decks }, ring, wood) {
   const top = wood ? 10.87 : 8.14;
-  if (!wood) buteCorner(shops.mass, glass, ring);
+  const raised = i => wood && i >= 5 && i <= 9;
+  if (wood) woodParapet(shops.mass, shops.brick, ring, top);
+  else buteCorner(shops.mass, glass, ring);
   const wall = face(shops.mass, ring[wood ? 10 : 13], ring[wood ? 11 : 14]);
   for (const x of wood ? [6, 28] : [7, 15]) airBank(shops.mass, wall, x, wood ? 4.4 : 8, top + 0.024, wood ? 2 : 1);
   shell(shops, decks, ring, top, wood ? masonry[2] : masonry[0], wood ? 10 : 21, (f, i) => {
@@ -231,7 +237,7 @@ function shopsAndFlats(shops, { glass, decks }, ring, wood) {
     // rear wall and the three Wood returns face the service courts.
     const court = wood ? [0, 2, 4].includes(i) : i === 21;
     const detail = front && (wood || i !== 27);
-    const n = Math.max(1, Math.round(w / 5.9)), pitch = w / n;
+    const n = shopCount(w), pitch = w / n;
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * pitch;
       if (front) {
@@ -247,8 +253,8 @@ function shopsAndFlats(shops, { glass, decks }, ring, wood) {
       }
     }
     band(0, w, 3.99, 4.21, 0.23, lintel);
-    if (front) band(0, w, top - 0.81, top - 0.55, 0.21, cornice);
-  });
+    if (front && !raised(i)) band(0, w, top - 0.81, top - 0.55, 0.21, cornice);
+  }, raised);
 }
 
 function chapel(shops, { decks, glass }, ring) {

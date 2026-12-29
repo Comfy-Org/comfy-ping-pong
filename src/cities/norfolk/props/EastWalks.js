@@ -1,5 +1,5 @@
 import { curbReturn, driveSill, eastCorners, eastGutter, eastLadders, serviceApron, sillStones } from './EastCorners.js';
-import { apartmentWalk, chapelWalk, marinerWalk, postalWalk } from './EastEntries.js';
+import { apartmentWalk, chapelWalk, marinerWalk, postalWalk, woodShopWalk } from './EastEntries.js';
 import { churchFront, gutterPans, postalVerge, woodCorners, woodFront } from './ChurchVerges.js';
 import { olneyCorners } from './LincolnCorners.js';
 import { eastPlanting } from './EastPlanting.js';
@@ -313,8 +313,11 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   const shopWalk = [[430.5, -91], [382.7, -78.3]];
   buteApproaches(brick, pave, plan.buildings.find(b => b.id === 407247329).ring, shopWalk);
   pave(shopWalk, 2);
-  pave([...path(1324744799).slice().reverse()]);
-  pave([[387.3, -5.6], [396.4, -7.25], [406.7, -8.6], [418, -9.45], [428.3, -9.7], [438.15, -9.63], [483.5, -5.79]], 1.98);
+  const sideWalk = path(1324744799);
+  const woodWalk = [[387.3, -5.6], [396.4, -7.25], [406.7, -8.6], [418, -9.45], [428.3, -9.7], [438.15, -9.63], [483.5, -5.79]];
+  pave(sideWalk.slice().reverse());
+  pave(woodWalk, 1.98);
+  woodShopWalk(avenues, plan.buildings.find(b => b.id === 893883330).ring, woodWalk, sideWalk);
   pave([[430, 1.44], [460.8, 4.16], [489.24, 7.09], [492.4, 9.77], [493.8, 12.8]], 2);
   const churchWalk = path(1324828936);
   pave([[501.33, 79.38], ...churchWalk.slice(1)]);
