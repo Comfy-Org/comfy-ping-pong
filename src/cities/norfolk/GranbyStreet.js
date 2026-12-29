@@ -13,6 +13,7 @@ import { banks, panels } from './props/WalkRuns.js';
 import { Flat } from './geometry.js';
 import { FRONTAGE } from './materials.js';
 import { olneyGarage } from './landmarks/GranbyApproach.js';
+import { hotelDoorAxis } from './landmarks/GranbyMain.js';
 import { studioEntries, studioRecess } from './landmarks/GranbyStudios.js';
 
 // Align each pair of ramps to its own crossing, including the two
@@ -1672,7 +1673,7 @@ export const granbyMainId = 20608169;
 // Plume to Main. The western walk pinches between the garage and
 // the gutter. Follow that wall, then fan back out to the bank steps.
 // Stop both raised banks before the mapped crossing on each end.
-function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossingBed, bars }, kerbs, asphalt, mass) {
+function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossingBed, bars }, kerbs, asphalt, mass, hotel) {
   const granby = roads.find(r => r.id === granbyMainId);
   const [south, north] = granby.pts.slice(1, 3);
   const at = z => [north[0] + (south[0] - north[0]) * (z - north[1]) / (south[1] - north[1]), z];
@@ -1713,12 +1714,33 @@ function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossi
     [-174.07, 828.4], [-175.06, 836.5], [-175.21, 852]], 1.58);
   pave([[-163.12, 749], [-163.71, 810], [-164.72, 829],
     [-165.29, 840.4], [-165.04, 851.6]], 1.78);
-  // Broad brick apron below the canopy, with concrete runs to both
-  // street walks. The shorter one follows the angled face on Granby.
-  pave([[-160, 854], [-138, 854.45], [-97, 855.12]], 2.4);
-  pave([[-165.2, 845.8], [-160.4, 845.95], [-134, 846.7]], 2.8);
-  pave([[-142.4, 841.12], [-142.56, 845.31]], 5.2);
-  pave([[-142.66, 848.06], [-142.8, 853.14]], 5.2);
+  // Follow the two glass faces under the canopy. A straight strip
+  // of brick from Main leaves an unpaved wedge beside the corner.
+  const entry = edgeFrame(hotel[1], hotel[2]);
+  promenade.shape([hotel[3], hotel[2], hotel[1], hotel[0], [-130, 848], [-164, 847]]);
+  const streetWalk = [[-160.05, 854.06], [-138, 854.45], [-97, 855.12]];
+  const canopy = [[-165.2, 845.8], [-160.4, 845.95], [-134, 846.7]];
+  pave(streetWalk, 2.4);
+  pave(canopy, 2.8);
+  // Cut both ends of the entrance flags against the through walks.
+  // The upper run starts at the actual sill of the paired doors.
+  const axis = entry.point(hotelDoorAxis);
+  const across = (a, b, offset) => {
+    const walk = edgeFrame(a, b);
+    const t = (axis[0] - a[0]) * walk.length / (b[0] - a[0]);
+    return d => walk.point(t + d, offset);
+  };
+  const landing = (start, end) => {
+    const length = edgeFrame(start(0), end(0)).length;
+    const at = (t, d) => {
+      const a = start(d), b = end(d);
+      return a.map((v, k) => v + (b[k] - v) * t / length);
+    };
+    walks.shape([start(-3.3), start(3.3), end(3.3), end(-3.3)]);
+    landings.push({ at, length, width: 6.6, files: 4 });
+  };
+  landing(d => entry.point(hotelDoorAxis - d), across(canopy[1], canopy[2], 1.4));
+  landing(across(canopy[1], canopy[2], -1.4), across(streetWalk[0], streetWalk[1], 1.2));
   // Meet the Boush flags with one course. Narrow the field past the
   // garage return, then follow the bank wall up to the Granby ramp.
   promenade.shape([[-249, 844.41], [-245.8, 844.41], [-209.6, 849.8],
@@ -1749,7 +1771,7 @@ function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossi
   sidewalkCurb(mass, stations, 0.3, false, true);
   borders.push({ stations, width: 0.3 });
   banks(mass, borders, [[-232.52, 857.93], ...west, [-177.5, 859.29]], 8.5, [1]);
-  banks(mass, borders, east, 8.5, [1]);
+  banks(mass, borders, [[-157.95, 860.19], ...east], 8.5, [1]);
   banks(mass, borders, west, 8.5, [-1]);
   banks(mass, borders, east.slice(0, 2), 8.5, [-1]);
   banks(mass, borders, [[-134.4, 861.2], ...east.slice(3)], 8.5, [-1]);
@@ -2230,7 +2252,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   promenade.shape([[-165, 281], [-157, 281], [-157, 397.4], [-125.7, 397.56],
     [-125.7, 405.23], [-157, 405.3], [-157, 429.87], [-164.4, 429.87]]);
   avenues.promenade = promenade;
-  mainWalk(roads, avenues, kerbs, asphalt, mass);
+  mainWalk(roads, avenues, kerbs, asphalt, mass, buildings.find(b => b.id === 408470351).ring);
   cityHallWalk(paths, avenues, mass, kerbs, asphalt, buildings, garden.shadows, garden.street);
   plumeCorners(avenues, kerbs, mass, roads.find(r => r.id === 20608235), paths.find(p => p.id === 613609596),
     buildings.find(b => b.id === 613609601).ring, garden.shadows, garden.street, garden.tables);

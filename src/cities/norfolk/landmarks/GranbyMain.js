@@ -1,6 +1,7 @@
 // The south end of Granby, from Plume to Main. Keep the mapped walls
 // at grade. The hotel survey includes the much lower meeting halls,
 // the atrium and the accommodation tower in one outline.
+import { BoxGeometry, Color, Float32BufferAttribute } from 'three';
 import { FRONTAGE } from '../materials.js';
 import { doors, fanlight } from './NorthTrim.js';
 import { around, canopy, brickFace, face, lights, sash } from './StreetFront.js';
@@ -8,6 +9,7 @@ import { mainDecks } from './MainDecks.js';
 import { roofSheets } from './parts.js';
 
 const { slate, recess, bronze, silver, lintel, cornice, masonry, precast, roofs, sky, officeGlass } = FRONTAGE;
+export const hotelDoorAxis = 10.8;
 
 function volume(mass, ring, base, top, tone, decks) {
   mass.block(ring, { base, top, tone, roof: roofs[1], soffit: base > 0, edges: false });
@@ -40,12 +42,67 @@ function curtain(glass, f, base, top, rows, pitch, fins = false) {
   }
 }
 
+// The dark crown rises toward Granby. The high end sits directly
+// over the glazed prow, the low end stops short of the pale east wing.
+function crown(mass, glass, decks, front, base, top) {
+  const east = 14.6, west = 71.1, slope = 2.74 / (west - east);
+  const height = t => top - (west - t) * slope;
+  const l = east + 1.96, r = west - 2.26;
+  const at = (a, b) => front.rect(a, b, -19.81, -30.99);
+  const screen = at(l, r), low = height(l) - 0.58;
+  volume(mass, screen, base, low, slate);
+  mass.loft(screen, at(r - 0.01, r), low, height(r) - 0.58, slate);
+
+  // Dark projecting uprights divide each bank of gridded metal
+  // screens. Keep the bars level as the last row meets the eave.
+  around(mass, screen, (f, i) => {
+    const bays = i % 2 ? 3 : 14, pitch = f.length / bays;
+    const eave = u => height([l + u, r, r - u, l][i]) - 0.6;
+    for (let j = 0; j < bays; j++) {
+      const a = j * pitch, b = a + pitch;
+      const head = Math.min(eave(a), eave(b));
+      f.band(a, a + 0.38, base, eave(a), 0.49, slate);
+      glass.panel(f.point(a + 0.43), f.point(b - 0.05), base + 0.18, head, recess, 0.045, officeGlass[2]);
+      for (let k = 1; k < 4; k++) {
+        const t = a + 0.38 + (pitch - 0.38) * k / 4;
+        f.panel(t - 0.04, t + 0.04, base + 0.18, head, slate, 0.08);
+      }
+      for (let y = base + 1; y < head - 0.12; y += 0.92)
+        f.panel(a + 0.38, b, y, y + 0.075, slate, 0.09);
+    }
+    f.band(0, f.length, base, base + 0.2, 0.52, recess);
+  });
+
+  // Shear the roof section so the fascia stays plumb. The exposed
+  // soffit and folded edge share the same pitch as the membrane.
+  const [x, z] = front.point((west + east) / 2, -25.4);
+  const [ax, az] = front.point(0), [bx, bz] = front.point(1);
+  const turn = Math.atan2(az - bz, bx - ax);
+  const roof = (inset, y, thickness, tone) => {
+    const g = new BoxGeometry(west - east - inset * 2, thickness, 15.6 - inset * 2);
+    const { position, normal, uv } = g.attributes;
+    const tint = new Color(tone), colors = [];
+    for (let i = 0; i < position.count; i++) {
+      const u = position.getX(i);
+      uv.setXY(i, u / 32, (position.getZ(i) + position.getY(i)) / 32);
+      position.setY(i, position.getY(i) + slope * u);
+      if (normal.getY(i) > 0) colors.push(1, 1, 1);
+      else colors.push(tint.r, tint.g, tint.b);
+    }
+    g.computeVertexNormals();
+    g.setAttribute('color', new Float32BufferAttribute(colors, 3));
+    decks.add(g, x, height((east + west) / 2) - y - thickness / 2, z, turn);
+  };
+  roof(0.24, 0.39, 0.32, recess);
+  roof(0, 0, 0.39, slate);
+}
+
 // The two room wings stop short of the ends of the glass spine. Keep
 // the projecting western end visible all the way down to the atrium.
 function tower({ mass, formwork }, front, glass, decks, terrace, top) {
   const box = (l, r, near, far) => front.rect(l, r, -near, -far);
   const shoulder = top - 7.6, floors = 14, dy = (shoulder - terrace) / floors;
-  const southEnd = 36, northEnd = 47;
+  const southEnd = 39.5, northEnd = 47;
   // Turn the blue wall in narrow lights around the Granby end. Stop
   // the long elevations where the stone wings meet the glass.
   const spine = (d = 0) => [
@@ -70,7 +127,7 @@ function tower({ mass, formwork }, front, glass, decks, terrace, top) {
     around(mass, wing, (f, i) => {
       if (i === joint) return;
       const { point, band, length: w } = f;
-      const bays = Math.round(w / 4.12), pitch = w / bays;
+      const bays = i % 2 ? 4 : Math.round(w / 4.12), pitch = w / bays;
       for (let j = 0; j <= bays; j++) {
         const x = j * pitch;
         const a = x - (j === 0 ? 0.47 : 0.54), b = x + (j === bays ? 0.47 : 0.54);
@@ -79,8 +136,9 @@ function tower({ mass, formwork }, front, glass, decks, terrace, top) {
       }
       for (let k = 0; k < floors; k++) {
         const y = terrace + k * dy;
-        const sill = y + (k < 2 ? 0.54 : 0.92);
+        const sill = y + (k < 2 ? 0.54 : 0.88);
         band(0, w, y, sill, 0.38, lintel);
+        brickFace(formwork, point(0, 0.38), point(w, 0.38), sill - 0.09, lintel, y, { scale: 1.54 });
         band(0, w, sill - 0.09, sill, 0.5, cornice);
         band(0, w, y + dy - 0.22, y + dy, 0.4, lintel);
         for (let j = 0; j < bays; j++) {
@@ -89,42 +147,37 @@ function tower({ mass, formwork }, front, glass, decks, terrace, top) {
           f.panel(a, b, sill + 0.48, sill + 0.55, slate, 0.096);
         }
       }
-      band(-0.47, w + 0.47, terrace + 2 * dy - 0.26, terrace + 2 * dy, 0.63, cornice);
+      // A double-height limestone frame above the terrace gives
+      // way to the tighter grid of the upper floors.
+      const belt = terrace + 2 * dy;
+      band(-0.57, w + 0.57, belt - 0.37, belt - 0.19, 0.57, cornice);
+      band(-0.76, w + 0.76, belt - 0.19, belt + 0.19, 0.76, lintel);
+      for (let j = 0; j <= bays; j++) {
+        const t = pitch * j;
+        band(t - 0.56, t + 0.56, terrace, belt - 0.37, 0.64, lintel);
+      }
     });
     const rim = d => box(3.25 - d, end + d, near - d, far + d);
-    volume(mass, rim(0.55), shoulder - 0.38, shoulder + 0.14, lintel);
-    volume(mass, rim(0.78), shoulder + 0.14, shoulder + 0.32, silver, decks);
+    volume(mass, rim(0.56), shoulder - 0.24, shoulder + 0.17, cornice);
+    volume(mass, rim(0.82), shoulder + 0.17, shoulder + 1.19, lintel);
+    volume(mass, rim(1.06), shoulder + 1.19, shoulder + 1.36, silver, decks);
     // Offset plant courts behind the perimeter coping. Leave the centre
     // glazing higher and the west ends of both roofs open to the sky.
     const screen = box(8, end - 9, near + 4.1, far - 4.1);
-    volume(mass, screen, shoulder + 0.32, shoulder + 2.22, slate, decks);
+    volume(mass, screen, shoulder + 1.36, shoulder + 2.22, slate, decks);
     around(mass, screen, f => {
-      for (let k = 0; k < 6; k++) {
-        const y = shoulder + 0.5 + k * 0.29;
+      for (let k = 0; k < 3; k++) {
+        const y = shoulder + 1.42 + k * 0.29;
         f.band(0, f.length, y, y + 0.12, 0.09, silver);
       }
     });
   }
 
-  // The penthouse sits well back from a tall, open steel screen.
-  // Keep daylight under the flying roof at both ends of the spine.
-  volume(mass, spine(0.46), shoulder, shoulder + 0.72, slate, decks);
-  const core = box(5.4, 64.2, 21.48, 29.32);
-  volume(mass, core, shoulder + 0.72, top - 0.68, recess);
-  around(mass, core, f => curtain(glass, f, shoulder + 0.72, top - 0.68, 2, 2.08));
-  const frame = box(1.52, 68.88, 19.86, 30.94);
-  around(mass, frame, ({ length, band }, i) => {
-    const bays = i % 2 ? 3 : 16;
-    for (let j = 0; j < bays; j++) {
-      const u = length * j / bays;
-      band(u, u + 0.34, shoulder + 0.72, top - 0.68, 0, slate, -0.42);
-    }
-    band(0, length, shoulder + 1.04, shoulder + 1.29, 0.08, slate, -0.44);
-    band(0, length, top - 1.39, top - 0.68, 0.12, slate, -0.53);
-  });
-  mass.loft(box(0.94, 69.46, 19.16, 31.64), box(-0.62, 71.02, 17.6, 33.2),
-    top - 0.68, top - 0.19, slate, { soffit: true });
-  volume(mass, box(-0.62, 71.02, 17.6, 33.2), top - 0.19, top, slate, decks);
+  // The glass ends at a deep, stepped steel belt under the crown.
+  volume(mass, spine(0.45), shoulder, shoulder + 0.36, slate);
+  volume(mass, spine(0.3), shoulder + 0.36, shoulder + 0.51, recess);
+  volume(mass, spine(0.54), shoulder + 0.51, shoulder + 0.88, slate, decks);
+  crown(mass, glass, decks, front, shoulder + 0.88, top);
 }
 
 // Main Street's entrance wraps onto Granby. The upper floors
@@ -195,7 +248,7 @@ function atrium(mass, glass, ring, terrace) {
   // Suspended canopy over the approach, without supports in the walk.
   const entry = face(mass, ring[1], ring[2]);
   // Three paired doors face the broad concrete strip through the brick.
-  const centre = 10.8;
+  const centre = hotelDoorAxis;
   entry.panel(centre - 3.3, centre + 3.3, 0, 3.35, slate, 0.19);
   for (let k = -3; k < 3; k++) {
     const a = centre + 1.06 * k;
