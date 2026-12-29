@@ -670,6 +670,33 @@ export function castStone() {
   }
   return standard({ map: formwork, bumpMap: formwork, bumpScale: 0.01, roughness: 0.83, vertexColors: true });
 }
+// The inclined forks at Scope have deeper board impressions than
+// the rim. Pick up the same grain, with fine transverse butt joints.
+let forkBoards;
+export function arenaFormwork() {
+  if (!forkBoards) {
+    const boards = castStone().map.image;
+    forkBoards = canvasMap(boards.width, boards.height, (g, w, h) => {
+      g.drawImage(boards, 0, 0);
+      // Alternate the dark recesses with the paler raised edges
+      // left by adjacent boards, keeping the original aggregate.
+      for (let x = 0; x < w; x += 32) {
+        const raised = x % 64 !== 0;
+        g.fillStyle = raised ? '#e3d3bb88' : '#57534b68';
+        g.fillRect(x, 0, 1.5, h);
+        g.fillStyle = raised ? '#f1ede3d0' : '#f1ede380';
+        g.fillRect(x + 1.5, 0, 1.25, h);
+      }
+      g.fillStyle = '#57534b66';
+      g.fillRect(0, h / 2, w, 1.5);
+      g.fillStyle = '#f1ede3a0';
+      g.fillRect(0, h / 2 + 1.5, w, 1);
+    });
+    forkBoards.wrapS = forkBoards.wrapT = THREE.RepeatWrapping;
+    forkBoards.anisotropy = 8;
+  }
+  return standard({ map: forkBoards, bumpMap: forkBoards, bumpScale: 0.01, roughness: 0.86, vertexColors: true });
+}
 // The foam coating runs continuously over the shell. Break up the
 // sheen at the scale of a spray pass, without a grid of panel joints.
 let shell;

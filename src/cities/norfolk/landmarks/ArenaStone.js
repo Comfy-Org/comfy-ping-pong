@@ -11,7 +11,13 @@ function blade(side, radius, bearing, slope) {
   // the radial distance, so both edges seat on the same circle.
   const headAngle = Math.asin(tip / inner);
   const headZ = inner * Math.cos(headAngle);
-  const length = Math.hypot(top - bottom, outer - headZ, tip - root);
+  // Project the boards onto the inclined span. A common axis on
+  // both sides of the fold keeps the seams straight as it widens.
+  const pin = new THREE.Vector3(side * root, bottom, outer - radius);
+  const along = new THREE.Vector3(side * (tip - root), top - bottom, headZ - outer).normalize();
+  const depthAxis = new THREE.Vector3(0, -along.z, along.y).normalize();
+  const across = new THREE.Vector3().crossVectors(along, depthAxis);
+  const offset = new THREE.Vector3();
   const mix = THREE.MathUtils.lerp;
   const section = (t, ridge, depth) => {
     const w = mix(root, halfWidth, t) - bearing.waist * t * (1 - t);
@@ -48,18 +54,18 @@ function blade(side, radius, bearing, slope) {
   // Share normals along each ruled face, keeping a sharp crease where
   // adjacent faces meet. The foot matches the bevel on the pin.
   for (let i = 0; i < loops[0].length; i++) {
+    // Turn the form onto the cheeks without shifting the cross
+    // joints around the bevels. Sixteen narrow boards to a repeat.
+    const axis = i === 0 || i === 4 || i === 5 ? across : depthAxis;
     for (let row = 0; row < loops.length; row++) {
       const ring = loops[row], a = ring[i], b = ring[(i + 1) % ring.length];
       const k = vertices.length / 3;
       vertices.push(...a, ...b);
-      const [t, , , value] = stations[row];
-      const span = Math.hypot(...a.map((v, j) => v - b[j])) / 8;
-      // Keep the form boards aligned across the moving fold. A separate
-      // centred UV on each facet would fan the grain from both edges.
-      const centre = side * mix(root, tip, t);
-      if (i === 4 || i === 5) uv.push((a[0] - centre) / 4, length * t / 8,
-        (b[0] - centre) / 4, length * t / 8);
-      else uv.push(-span, length * t / 8, span, length * t / 8);
+      const value = stations[row][3];
+      for (const point of [a, b]) {
+        offset.fromArray(point).sub(pin);
+        uv.push(offset.dot(axis) / 2.24, offset.dot(along) / 4.8);
+      }
       const inside = side > 0 ? 5 : 4;
       const light = value * (i === 0 ? 0.46 : i === 2 || i === 7 ? 0.67 : i === inside ? 0.89 : 1);
       for (let j = 0; j < 2; j++) colors.push(light, light, 1.02 * light);
@@ -168,10 +174,8 @@ export function buttress(radius, seat, soffit, step) {
   const bearing = { bottom: neck[0], top: soffit + 0.52, inner: seat, outer: radius + neck[4],
     root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4),
     halfWidth: 1.71, waist: 0.39, step };
-  for (const side of [-1, 1]) {
-    stone.push(blade(side, radius, bearing, neck[5]));
-  }
-  return { stone, joints, bearing };
+  const blades = [-1, 1].map(side => blade(side, radius, bearing, neck[5]));
+  return { stone, blades, joints, bearing };
 }
 
 // Cut both ends on radial planes. The coping stones and the deeper

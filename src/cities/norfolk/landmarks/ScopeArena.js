@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { castStone, concreteDeep, granite, coping, galleryShrubs, ribbed, flagColors, planterFinish } from '../materials.js';
+import { arenaFormwork, castStone, concreteDeep, granite, coping, galleryShrubs, ribbed, flagColors, planterFinish } from '../materials.js';
 import { strips } from '../plan.js';
 import { tuft } from '../props/MonticelloPlanters.js';
 import { Parts } from './parts.js';
@@ -121,7 +121,7 @@ export function buildScopeArena(footprint, shadows) {
   const springR = beam - 0.36;
   const around = (r, a, y = 0) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   const step = Math.PI * 2 / BUTTRESSES;
-  const solid = new Parts(), shade = new Parts(), trim = new Parts();
+  const solid = new Parts(), forks = new Parts(), shade = new Parts(), trim = new Parts();
   const edges = new Parts(), beds = new Parts(), leaves = new Parts(), flowers = new Parts();
   const colliders = [], trees = [];
   shadows.disc(cx, 0, cz, R, 11, 0.73, 96);
@@ -180,6 +180,7 @@ export function buildScopeArena(footprint, shadows) {
     const turn = Math.PI / 2 - axis;
     const [fx, , fz] = around(FOOT_R, axis);
     for (const piece of support.stone) solid.add(piece.clone(), fx, 0, fz, turn);
+    for (const piece of support.blades) forks.add(piece.clone(), fx, 0, fz, turn);
     for (const piece of support.joints) trim.add(piece.clone(), fx, 0, fz, turn);
     const [bx, , bz] = around(FOOT_R - 0.95, axis);
     padStone(gallery, bx, bz, turn, shadows);
@@ -199,6 +200,7 @@ export function buildScopeArena(footprint, shadows) {
   group.add(beds.mesh(ribbed(), 'Gallery planting walls'), leaves.mesh(galleryShrubs(), 'Gallery gardens'),
     flowers.mesh(planterFinish(), 'Gallery border planting'),
     mesh, edges.mesh(coping(), 'Rim and gallery coping'),
+    forks.mesh(arenaFormwork(), 'Scope Arena concrete forks'),
     solid.mesh(castStone(), 'Scope Arena structure'), shade.mesh(concreteDeep(), 'Bearing pads and soffit'),
     trim.mesh(granite(), 'Reveals and lantern'));
   return { group, centre: { x: cx, z: cz }, radius: R, reach: FOOT_R, top, colliders, trees, ...gallery };
