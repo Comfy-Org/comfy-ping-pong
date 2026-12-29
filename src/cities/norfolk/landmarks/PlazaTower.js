@@ -1,4 +1,4 @@
-import { arcadeBay, arcadePier, arcadePortal, garageEntry, garagePier, garageVent, loadingDoor, portalScreen } from './CharlotteDetails.js';
+import { arcadeBay, arcadePier, arcadePortal, garageEntry, garagePier, garageVent, loadingDoor, pavilionEntry, portalScreen } from './CharlotteDetails.js';
 import { FRONTAGE } from '../materials.js';
 import { edgeFrame } from './Frontage.js';
 import { roofSheets } from './parts.js';
@@ -327,28 +327,28 @@ function pavilionFront(mass, glass, stone, wall) {
   const { point, length, band } = wall;
   const centre = (144 - point(0)[1]) * length / (point(length)[1] - point(0)[1]);
   const joint = centre - 2.1, end = centre + 2.1;
-  for (const [l, r, count] of [[length * 0.41, joint, 1], [joint, end, 1], [end, length, 3]]) {
-    const door = l === joint;
+  pavilionEntry(mass, glass, stone, wall, joint, end, arcade);
+  const depth = -0.67, pier = 0.46, sill = 0.57, head = 4.38;
+  for (const [l, r, count] of [[length * 0.41, joint, 1], [end, length, 3]]) {
     const pitch = (r - l) / count;
     for (let j = 0; j < count; j++) {
       const a = l + pitch * j, b = a + pitch;
-      const depth = door ? -1.64 : -0.67, pier = door ? 0.29 : 0.46;
-      const sill = door ? 0.05 : 0.57, head = door ? 4.96 : 4.38;
       for (const x of [a, b - pier]) {
         band(x, x + pier, 0, head, 0, precast, -2.07);
         band(x, x + pier, 0, 0.45, 0.06, slate, -0.12);
         brickFace(stone, point(x), point(x + pier), head, lintel, 0.45, { scale: 4, offset: x });
       }
       const left = a + pier, right = b - pier;
-      band(left, right, 0, sill, 0, door ? slate : cornice, -2.07);
-      band(a, b, head, arcade, 0, door ? slate : precast, -2.07);
-      if (!door) brickFace(stone, point(a), point(b), arcade, lintel, head, { scale: 4, offset: a });
+      band(left, right, 0, sill, 0, cornice, -2.07);
+      band(a, b, head, arcade, 0, precast, -2.07);
+      brickFace(stone, point(a), point(b), arcade, lintel, head, { scale: 4, offset: a });
+      // Continue the dressed stone around the adjacent window reveals.
+      for (const [x, d, e] of [[left, 0, depth], [right, depth, 0]]) {
+        brickFace(stone, point(x, d), point(x, e), head, lintel, sill, { scale: 4, offset: x + d, rise: sill - 0.45 });
+      }
       const inset = face(mass, point(left, depth), point(right, depth));
-      curtain(glass, inset, sill, head, door ? 2 : 1, door ? 4 : 3);
-      if (door) {
-        band(a, b, 3.55, 3.78, 1.61, bronze, depth);
-        band(a, b, 3.78, 3.86, 1.69, silver, depth);
-      } else band(left, right, 3.34, 3.45, depth + 0.24, slate, depth);
+      curtain(glass, inset, sill, head, 1, 3);
+      band(left, right, 3.34, 3.45, depth + 0.24, slate, depth);
     }
   }
 }

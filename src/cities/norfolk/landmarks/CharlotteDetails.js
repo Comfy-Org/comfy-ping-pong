@@ -159,6 +159,77 @@ export function arcadeBay(mass, f, a, b, entry) {
   }
 }
 
+// At the end of the pavilion aisle the two centre lights are doors.
+// Keep the stone returns, mat and door leaves behind the walk. Only
+// the bevel at the threshold runs out onto the existing apron.
+export function pavilionEntry(mass, glass, stone, f, a, b, top) {
+  const { point, band } = f;
+  const jamb = 0.29, left = a + jamb, right = b - jamb, pitch = (right - left) / 4;
+  const depth = -1.64, floor = 0.05, head = 2.72, hood = 3.55, lintelY = 4.96;
+  band(a, b, lintelY, top, 0, slate, -2.07);
+  band(left, right, 0, floor, 0.067, slate, -2.07);
+  arcadePaving(f, left, pitch, 4, true, floor, depth);
+  arcadeEntry(mass, f, left, pitch, 4, depth, head, floor + 0.012);
+
+  // Return the front bond down both cheeks to the fixed sidelights.
+  const facing = (u, v, offset) => brickFace(stone, u, v, lintelY, lintel, 0.45, { scale: 4, offset });
+  for (const x of [a, right]) {
+    band(x, x + jamb, 0.45, lintelY, 0, FRONTAGE.precast, -2.07);
+    band(x, x + jamb, 0, 0.45, 0.06, slate, -2.07);
+    facing(point(x), point(x + jamb), x);
+  }
+  facing(point(left), point(left, depth), left);
+  facing(point(right, depth), point(right), right + depth);
+  for (let i = 0; i < 4; i++) {
+    const l = left + i * pitch, r = l + pitch;
+    const fixed = i === 0 || i === 3;
+    if (fixed) {
+      band(l, r, floor, 0.37, depth + 0.126, slate, depth - 0.12);
+      band(l, r, 0.37, 0.414, depth + 0.154, silver, depth - 0.12);
+    }
+    const pane = (base, y, tint, high) => glass.panel(point(l), point(r), base, y, tint, depth, high);
+    pane(fixed ? 0.414 : 0.08, head, recess, fixed ? windows[3] : FRONTAGE.sky);
+    pane(head + 0.09, hood, windows[2], silver);
+    pane(3.86, lintelY, windows[1], FRONTAGE.sky);
+  }
+  band(left, right, head, head + 0.09, depth + 0.145, silver, depth - 0.12);
+  for (let i = 0; i <= 4; i++) {
+    const x = left + i * pitch;
+    const base = i === 2 ? head + 0.09 : floor;
+    band(x - 0.043, x + 0.043, base, lintelY, depth + 0.092, bronze, depth - 0.12);
+    band(x - 0.017, x + 0.017, base, lintelY, depth + 0.107, silver, depth + 0.092);
+  }
+
+  // The outer corners hang from the narrow stone piers. Fold the
+  // metal edge back to the wall above a row of recessed lights.
+  band(a + 0.052, b - 0.052, hood, 3.78, 1.61, bronze, depth);
+  band(a, b, 3.78, 3.86, 1.69, silver, depth);
+  soffit(f, a, b, 1.61, depth + 0.11, hood, 5);
+  const foot = 3.925, reach = 1.35, run = reach - 0.131, rise = 4.72 - foot;
+  const stretch = Math.hypot(run, rise) / rise;
+  for (const side of [-1, 1]) {
+    const end = side < 0 ? a : b, x = end - side * jamb / 2;
+    const l = side < 0 ? a : b - 0.052;
+    band(l, l + 0.052, hood - 0.07, 3.78, 1.63, slate, 0);
+    const rim = end + side * 0.01;
+    band(rim - 0.014, rim + 0.014, hood - 0.032, hood + 0.012, 1.644, silver, 0.02);
+    band(x - 0.107, x + 0.107, 4.56, 4.88, 0.068, bronze);
+    band(x - 0.046, x + 0.046, 4.64, 4.79, 0.184, silver, 0.068);
+    band(x - 0.093, x + 0.093, 3.86, 3.94, 1.47, slate, 1.23);
+    // Elliptical cuts keep the inclined rods round. Flare both
+    // sockets on the same axis as the span between their plates.
+    const cut = (u, r) => Array.from({ length: 8 }, (_, i) => {
+      const angle = i * Math.PI / 4;
+      return point(x + r * Math.sin(angle), reach - run * u + r * stretch * Math.cos(angle));
+    });
+    const tie = (u, v, r, s, tone) => mass.loft(cut(u, r), cut(v, s),
+      foot + rise * u, foot + rise * v, tone, { cap: true, soffit: true });
+    tie(0, 0.12, 0.054, 0.04, bronze);
+    tie(0.12, 0.9, 0.027, 0.027, silver);
+    tie(0.9, 1, 0.04, 0.054, bronze);
+  }
+}
+
 // The folded silver screen sits between the stone returns. Four
 // slots on either side of the centre blade open into a dark reveal.
 // The blade projects over the canopy, clear of the glass behind it.
