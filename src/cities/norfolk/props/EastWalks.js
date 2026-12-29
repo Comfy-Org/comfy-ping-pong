@@ -2,7 +2,7 @@ import { curbReturn, driveSill, eastCorners, eastGutter, eastLadders, serviceApr
 import { apartmentWalk, chapelWalk, marinerWalk, postalWalk, woodShopWalk } from './EastEntries.js';
 import { churchFront, churchLink, gutterPans, postalVerge, woodCorners, woodFront } from './ChurchVerges.js';
 import { inletApron } from './BoulevardFrontage.js';
-import { olneyCorners, tulipDrive } from './LincolnCorners.js';
+import { olneyCorners, olneyGutter, tulipDrive } from './LincolnCorners.js';
 import { eastPlanting } from './EastPlanting.js';
 import { banks, panels } from './WalkRuns.js';
 import { buteApproaches } from '../landmarks/ButeCourts.js';
@@ -137,7 +137,8 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   // Lincoln. Run the two walks separately past the entrance to the
   // works. The opposite bank is continuous up to the Olney crossing.
   const west = path(1304466652), east = path(1304480168);
-  grass.shape([[385, -420], [421, -416], [450, -266], [405, -258], [381, -326]]);
+  grass.shape([[385, -420], [411, -418.68], [417.52, -416.7], [421, -416],
+    [450, -266], [405, -258], [381, -326]]);
   brick.shape([[436, -411], [473, -399], [489, -341], [447, -332]]);
   // Plain single concrete flags along the terraces. Keep the narrow
   // bank beside the works flush where it pinches against the walk.
@@ -221,6 +222,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   pave([...path(1304480175).slice(0, 2), [454.02, -419.89]]);
   pave([[441.1, -413.6], [471.5, -400.54]]);
   curb(20613450, [[380.95, -425.53], olney[7], [412, -424.96], [413.92, -424.92]], [-1]);
+  olneyGutter(avenues, mass, shadows, drains, borders.at(-1).stations);
   curb(20613450, [[380.95, -425.53], olney[7], [412, -424.96], [412.35, -424.94]], [1]);
   curb(20613450, [[435.32, -420.98], ...olney.slice(12, 15), [466, -408.78]], [-1]);
   curb(20613450, [[431.59, -422.02], ...olney.slice(12, 14), [457.28, -412.28]], [1]);
