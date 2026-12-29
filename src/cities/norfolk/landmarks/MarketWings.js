@@ -70,21 +70,21 @@ export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
     brick(mass, bricks, rect(0, w, 0, -1.16), 0, 10.19, tone);
     return;
   }
-  // The deep east roof valley sits between two masonry wings. Expose
-  // the steel and glass across its full height, including the head.
+  // Continue the river cornice around the east return. The two
+  // entrance bays share a steel window wall below the level fascia.
   const cuts = east ? [0, 6.7, 13.4, 19.4, 25.5, 32, 38.5, 44.8, w]
     : west ? [0, 6, 11.8, 17.6, 24.4, 31.2, w] : [0, w / 2, w];
   const [x, z] = point(w / 2);
   shadows.pad(x, STREET, z, w, .36, Math.atan2(plan[i][1] - z, x - plan[i][0]), 1.42, .5);
   for (let k = 0; k < cuts.length; k++) {
     const a = cuts[k], b = cuts[k + 1];
-    const tower = east && k >= 2 && k <= 4;
-    const pier = tower && k === 3 ? .16 : tower ? .81 : .55;
+    const entrance = east && k >= 2 && k <= 4;
+    const pier = entrance && k === 3 ? .16 : entrance ? .81 : .55;
     const l = Math.max(0, a - pier), r = Math.min(w, a + pier);
     const terrace = (west && !k) || (east && k === cuts.length - 1);
-    if (tower && k === 3) band(l, r, 0, 11.82, 0, t.slate, -1.21);
+    if (entrance && k === 3) band(l, r, 0, 10.2, 0, t.slate, -1.21);
     else {
-      brick(mass, bricks, rect(l, r, 0, -1.23), terrace ? .96 : 0, tower ? 11.84 : 10.2, tone);
+      brick(mass, bricks, rect(l, r, 0, -1.23), terrace ? .96 : 0, 10.2, tone);
       const y = terrace ? .96 : 0;
       band(l, r, y, y + .61, .045, t.bronze, -1.24);
     }
@@ -98,7 +98,7 @@ export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
       const depth = hall ? .01 : high ? -.68 : -1.13;
       const wall = face(mass, point(left, depth), point(right, depth));
       const sill = high ? hall ? 4.97 : 5.39 : door ? .03 : .61;
-      const head = high ? hall ? 11.43 : 8.8 : 4.06;
+      const head = high ? hall ? 9.68 : east ? 9.32 : 8.8 : 4.06;
       const frame = high ? hall ? t.slate : t.silver : t.bronze;
       const width = wall.length;
       const n = hall ? 5 : high ? 3 : 4;
@@ -112,11 +112,14 @@ export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
           wall.band(u - .06, u + .06, .12, 2.92, .18, t.masonry[1]);
         }
       } else wall.band(0, width, sill - .19, sill, .19, frame);
-      if (high && !hall) brick(mass, bricks, rect(a, b, -.17, -.75), head, 10.19, tone);
+      if (high && !hall) {
+        if (east) band(a, b, head, 10.19, -.17, t.cornice, -.75);
+        else brick(mass, bricks, rect(a, b, -.17, -.75), head, 10.19, tone);
+      }
     }
     if (hall) {
       band(a, b, 4.03, 5, .12, t.slate, -.7);
-      band(a, b, 11.42, 11.87, 0, t.slate, -.74);
+      band(a, b, 9.67, 10.2, 0, t.slate, -.74);
     } else {
       band(a, b, 4.06, 4.46, -.16, t.bronze, -1.19);
       band(a, b, 4.93, 5.2, -.21, t.cornice, -.71);
@@ -126,6 +129,8 @@ export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
     westDeck(mass, shadows, f, lip[i]);
     trellis(mass, shadows, f, 17.77, w - .28, 3.83);
   } else if (east) {
+    band(0, w, 9.86, 10.23, .44, t.lintel, -.52);
+    band(0, w, 9.73, 9.86, .24, t.slate, -.21);
     trellis(mass, shadows, f, 13.15, 25.75, 3.1);
     for (const [a, b] of [[0, 13.4], [25.5, w]]) {
       band(a, b, 4.46, 4.93, 1.32, t.slate, -.25);
