@@ -44,14 +44,29 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   // The two Belmont entries face Duke and the short Yarmouth return.
   // Carry the flags up to the existing walks, leaving both ends flush.
   const belmont = plan.buildings.find(b => b.id === 408753402).ring;
-  for (const [i, depth] of [[5, 2.76], [7, 5.22]]) {
+  for (const i of [5, 7]) {
     const { point, length } = edgeFrame(belmont[i], belmont[(i + 1) % belmont.length]);
     const x = length / 2;
-    const start = point(x, 0.18), end = point(x, depth);
-    if (i === 7) {
-      const entry = edgeFrame(start, end);
+    if (i === 5) {
+      // The Duke walk skews away from the steps. Project its inner
+      // edge onto the entrance axis and taper the two lawns with it.
+      const walk = paths.get(1493522569);
+      const [a, b] = walk.pts.slice(-2);
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      const gap = ([u, v]) => ((u - a[0]) * dz - (v - a[1]) * dx) / Math.hypot(dx, dz) - walk.width / 2;
+      const rate = gap(point(0)) - gap(point(0, 1));
+      const reach = t => gap(point(t)) / rate;
+      const span = reach(x) - 0.18;
+      landings.push({ length: span, width: 2.45, at: (t, d) =>
+        point(x - d, 0.18 + (reach(x - d) - 0.18) * t / span) });
+      for (const [l, r] of [[0.55, x - 1.24], [x + 1.24, length - 0.55]]) {
+        grass.shape([point(l, 0.18), point(r, 0.18), point(r, reach(r) - 0.34),
+          point(l, reach(l) - 0.34)]);
+      }
+    } else {
+      const entry = edgeFrame(point(x, 0.18), point(x, 5.22));
       landings.push({ at: entry.point, length: entry.length, width: 2.45 });
-    } else panels(downtown, [start, end], 2.45);
+    }
     for (const s of [-1, 1]) gardens.bed(point(x + s * 1.91, 1.03), point(x + s * 8.52, 1.03));
   }
 

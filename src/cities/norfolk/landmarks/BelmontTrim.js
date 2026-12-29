@@ -1,6 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
-import { doors } from './NorthTrim.js';
-import { lights } from './StreetFront.js';
+import { bar, doors } from './NorthTrim.js';
+import { face, lights } from './StreetFront.js';
 
 // The York soldier courses turn onto the narrower end windows. Splay
 // the centre stone and leave the joints on either side of it exposed.
@@ -81,9 +81,53 @@ export function towerWindow({ band, panel }, x, sill, head, first) {
   panel(x - 0.818, x + 0.818, sill - 0.829, sill - 0.219, t.masonry[3], 0.056);
 }
 
-// The end elevations in Clancy & Theys' Belmont exterior views have
-// a small entrance between the middle pair of windows. Keep both
-// thresholds flush with the path and the canopy above the door lights.
+// The Duke end in the Clancy & Theys exterior view has a raised
+// doorway. Fit all four risers inside the recess so the approach
+// between the planted beds remains flush with the public walk.
+export function dukeSteps(mass, glass, f, depth, ceiling) {
+  const { point, band, length: w } = f, x = w / 2;
+  const rise = 0.14, run = 0.32, landing = depth - 3 * run, sill = 4 * rise;
+  for (let j = 0; j < 4; j++) {
+    const y = (j + 1) * rise, nose = depth - j * run;
+    band(0, w, y - rise, y - 0.046, nose - 0.028, t.cornice);
+    band(0, w, y - 0.046, y, nose, t.lintel);
+  }
+  band(x - 1.225, x + 1.225, 0, 0.015, depth + 0.18, t.precast, depth - 0.026);
+  lights(glass, f, x - 0.9, x + 0.9, sill, ceiling - 0.17, 2, t.bronze);
+  band(x - 0.91, x + 0.91, sill + 2.11, sill + 2.2, 0.14, t.bronze);
+  band(0, w, ceiling - 0.17, ceiling, 0.22, t.lintel);
+  band(0, w, ceiling - 0.09, ceiling, depth + 0.085, t.cornice, depth - 0.56);
+  band(x - 0.91, x + 0.91, sill, sill + 0.19, 0.109, t.bronze);
+  for (const u of [x - 0.88, x, x + 0.88]) {
+    band(u - 0.037, u + 0.037, sill, ceiling - 0.17, 0.127, t.bronze);
+  }
+  for (const side of [-1, 1]) {
+    const jamb = x + side * 0.99, pull = x + side * 0.13;
+    band(jamb - 0.097, jamb + 0.097, sill, ceiling - 0.17, 0.176, t.lintel);
+    band(pull - 0.026, pull + 0.026, sill + 0.84, sill + 1.44, 0.183, t.bronze, 0.064);
+    const cheek = side < 0 ? face(mass, point(0, depth), point(0))
+      : face(mass, point(w), point(w, depth));
+    for (let j = 1; j < 6; j++) {
+      const y = j * ceiling / 6;
+      cheek.panel(0, depth, y, y + 0.029, t.cornice, 0.011);
+    }
+    const lamp = x + side * 0.73;
+    band(lamp - 0.13, lamp + 0.13, ceiling - 0.024, ceiling, 1.12, t.lintel, 0.86);
+
+    // Returned bronze handrails follow the nosings, then run level
+    // on the upper landing. The posts stay tight to the cheeks.
+    const u = x + side * 1.18;
+    const rail = face(mass, point(u), point(u, depth));
+    const foot = depth - 0.08, head = landing - 0.08;
+    for (const [d, y] of [[foot, rise], [head, sill], [0.38, sill]]) {
+      band(u - 0.025, u + 0.025, y, y + 0.89, d + 0.025, t.bronze, d - 0.025);
+    }
+    bar(mass, rail, head, sill + 0.89, foot, rise + 0.89, 0.058, 0.029, t.bronze);
+    bar(mass, rail, 0.35, sill + 0.89, head, sill + 0.89, 0.058, 0.029, t.bronze);
+  }
+}
+
+// On Yarmouth the paired doors sit level with the deeper brick apron.
 export function endPortal(glass, f) {
   const { band, panel, length } = f, x = length / 2;
   lights(glass, f, x - 0.8, x + 0.8, 0.06, 2.84, 2, t.bronze);

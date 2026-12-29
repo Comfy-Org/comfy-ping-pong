@@ -3,7 +3,7 @@ import { around, balcony, brickFace, face, lights, sash } from './StreetFront.js
 import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
 import {
-  baseWindow, brickHead, crownBrackets, dormerHead, endBay, endPortal, mansardSeams,
+  baseWindow, brickHead, crownBrackets, dormerHead, dukeSteps, endBay, endPortal, mansardSeams,
   towerWindow, yarmouthGrille, yarmouthHood, yarmouthReturn,
 } from './BelmontTrim.js';
 import { westWall } from './WestFront.js';
@@ -33,10 +33,10 @@ function mansard(mass, glass, wall, start, end, base, top) {
   });
 }
 
-// The Yarmouth photograph shows two stacks each side of the entrance
+// Both end elevations show two stacks each side of the entrance
 // recess. Reverse the order across the door so only the outer stacks
 // get Juliet rails. The same centres locate the windows in the plinth.
-function yarmouthBays(width, left) {
+function endBays(width, left) {
   const outer = { x: left ? 2.1 : width - 2.1, side: left ? 1 : -1 };
   const inner = { x: left ? width - 2.16 : 2.16, side: 0 };
   return left ? [outer, inner] : [inner, outer];
@@ -117,32 +117,25 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
   const street = face(mass, ring[2], ring[3]);
   const pitch = street.length / 24;
   const wall = i => face(mass, ring[i], ring[(i + 1) % ring.length]);
-  const yarmouth = wall(7), mid = yarmouth.length / 2;
-  const recessDepth = 0.78, half = 1.44;
-  // Split the last face into wings (7 and 11), cheeks (8 and 10) and door (9).
-  const opening = [yarmouth.point(mid - half), yarmouth.point(mid - half, -recessDepth),
-    yarmouth.point(mid + half, -recessDepth), yarmouth.point(mid + half)];
-  const plinth = [...ring, ...opening];
+  // The two short ends have matching window stacks. At Duke the
+  // stairs run back under the shallower recess in the upper wall.
+  const opening = (f, depth) => {
+    const l = f.length / 2 - 1.44, r = l + 2.88;
+    return [f.point(l), f.point(l, -depth), f.point(r, -depth), f.point(r)];
+  };
+  const recessDepth = 0.78, stairDepth = 2.38;
+  const duke = opening(wall(5), 0.56), stairs = opening(wall(5), stairDepth);
+  const yarmouth = opening(wall(7), recessDepth);
+  const plinth = [...ring.slice(0, 6), ...stairs, ...ring.slice(6), ...yarmouth];
   mass.block(plinth, { top: base, tone: precast, edges: false });
+  mass.block([duke[1], duke[2], stairs[2], stairs[1]],
+    { base: dy, top: base, tone: precast, edges: false, soffit: true });
 
-  around(mass, plinth, (f, i) => {
+  function lowerWall(f, bays, door = false) {
     const { point, length: w, band } = f;
     brickFace(bricks, point(0), point(w), base, stationBrick, dy);
-    if (i === 6) {
-      westWall(mass, glass, f, id, i, height, true, false);
-      return;
-    }
-    if (w < 3 && i < 7) return;
-    if (i === 5) endPortal(glass, f);
-    if (i === 9) yarmouthEntry(mass, glass, f, recessDepth);
-    const count = i === 2 ? 24 : 6;
-    const bays = i < 7
-      ? Array.from({ length: count }, (_, j) => ({ x: (j + 0.5) * w / count, side: 0 }))
-      : i === 7 || i === 11 ? yarmouthBays(w, i === 7) : [];
-    for (const [j, { x: centre, side }] of bays.entries()) {
+    for (const [j, { x, side }] of bays.entries()) {
       for (let k = 0; k < 3; k++) {
-        const shift = i === 5 && !k && (j === 2 || j === 3) ? 0.53 : 0;
-        const x = centre + (j < 3 ? -shift : shift);
         const sill = k * dy + 0.72, head = (k + 1) * dy - 0.53;
         sash(glass, f, x, 1.65, sill, head, j + k, 0.02);
         band(x - 0.925, x + 0.925, sill - 0.09, sill, 0.144, precast);
@@ -153,7 +146,7 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
       }
     }
     // Rusticated base below the two storeys of dark brick.
-    if (i === 5 || i === 9) {
+    if (door) {
       band(0, w / 2 - 0.81, 0, 0.32, 0.105, cornice);
       band(w / 2 + 0.81, w, 0, 0.32, 0.105, cornice);
     } else band(0, w, 0, 0.32, 0.105, cornice);
@@ -163,16 +156,49 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
     }
     band(0, w, dy - 0.16, dy, 0.1, cornice);
     band(0, w, base - 0.18, base + 0.1, 0.23, lintel, -0.19);
+  }
+
+  around(mass, ring, (f, i) => {
+    if (i === 5 || i === 7) return;
+    if (i === 6) {
+      brickFace(bricks, ring[i], ring[i + 1], base, stationBrick, dy);
+      westWall(mass, glass, f, id, i, height, true, false);
+      return;
+    }
+    if (f.length < 3) return;
+    const count = i === 2 ? 24 : 6;
+    lowerWall(f, Array.from({ length: count }, (_, j) => ({ x: (j + 0.5) * f.length / count })));
   });
 
-  // Use the same station list for the actual roof outline and the faces
-  // of the loggias. A recessed pair shares one party pier at its centre.
   const end = i => {
-    const f = face(mass, plinth[i], plinth[(i + 1) % plinth.length]);
-    const atStart = i === 0 || i === 5 || i === 7;
-    const bays = i >= 7 ? yarmouthBays(f.length, atStart) : pavilionBays(f.length, atStart);
-    return pavilion(mass, glass, f, dy, atStart, bays);
+    const f = wall(i);
+    return pavilion(mass, glass, f, dy, i === 0, pavilionBays(f.length, i === 0));
   };
+
+  // Carry the bay centres up from the stone base through the brick
+  // floors to the paired balcony recesses in the roof outline.
+  function shortEnd(i, cut) {
+    const wing = (a, b, first) => {
+      const f = face(mass, a, b), bays = endBays(f.length, first);
+      lowerWall(f, bays);
+      return pavilion(mass, glass, f, dy, first, bays);
+    };
+    for (let j = 1; j < cut.length; j++) {
+      const f = face(mass, cut[j - 1], cut[j]);
+      if (i === 7) {
+        lowerWall(f, [], j === 2);
+        if (j === 2) yarmouthEntry(mass, glass, f, recessDepth);
+      } else {
+        brickFace(bricks, cut[j - 1], cut[j], base, stationBrick, dy, { rise: 0 });
+        f.band(0, f.length, base - 0.18, base + 0.1, 0.23, lintel, -0.19);
+      }
+      f.panel(0, f.length, base, height, buff, 0.02);
+      f.band(0, f.length, height - dy - 0.33, height - dy + 0.082, 0.17, lintel);
+    }
+    return [...wing(ring[i], cut[0], true), ...cut.slice(0, 3),
+      ...wing(cut[3], ring[(i + 1) % ring.length], false)];
+  }
+  dukeSteps(mass, glass, face(mass, stairs[1], stairs[2]), stairDepth, dy);
   const profile = [...end(0), ring[1]];
   let previousDepth;
   for (let j = 0; j < 24; j++) {
@@ -214,12 +240,7 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
       }
     }
   }
-  profile.push(...end(4), ...end(5), ring[6], ...end(7), ...opening.slice(0, 3), ...end(11));
-  for (let i = 1; i < opening.length; i++) {
-    const f = face(mass, opening[i - 1], opening[i]);
-    f.panel(0, f.length, base, height, buff, 0.02);
-    f.band(0, f.length, height - dy - 0.33, height - dy + 0.082, 0.17, lintel);
-  }
+  profile.push(...end(4), ...shortEnd(5, duke), ring[6], ...shortEnd(7, yarmouth));
   mass.block(profile, { base, top: height, tone: precast, roof: roofs[1], soffit: true, edges: false });
   roofSheets(decks, profile, height + 0.024, 0);
 
@@ -230,9 +251,10 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
     const atStart = i === 0 || i === 5;
     const [l, r] = atStart ? [11.7, f.length] : [0, f.length - 11.7];
     const a = atStart ? 0 : r, b = atStart ? l : f.length;
-    // Bridge both Yarmouth wings with a continuous cornice over the reveal.
-    f.band(-0.36, f.length + 0.36, height - 0.3, height + 0.12, 0.37, lintel, i === 7 ? -recessDepth : -0.38);
-    f.band(a - 0.27, b + 0.27, height - 0.74, height - 0.58, 0.27, lintel, i === 7 ? -recessDepth : 0);
+    // Bridge each short end with a continuous cornice over its reveal.
+    const recessed = i === 7 || i === 5;
+    f.band(-0.36, f.length + 0.36, height - 0.3, height + 0.12, 0.37, lintel, recessed ? -recessDepth : -0.38);
+    f.band(a - 0.27, b + 0.27, height - 0.74, height - 0.58, 0.27, lintel, recessed ? -recessDepth : 0);
     for (let x = a + 0.61; x < b; x += 1.19) {
       const bracket = (w, d) => f.rect(x - w, x + w, d, 0);
       mass.loft(bracket(0.089, 0.14), bracket(0.12, 0.36), height - 0.58, height - 0.3, lintel);
