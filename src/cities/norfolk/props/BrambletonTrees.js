@@ -1,5 +1,71 @@
 import { treeRow } from './TreeRow.js';
 
+// Short, arching branches below the main crown on the guarded row.
+// Split each one at the bend so daylight still comes through the fork.
+function lowerFans(limb, cluster, shade, shoot) {
+  for (let i = 0; i < 3; i++) {
+    const angle = 1.06 + i * 2.4;
+    const y = 2.68 + i * 0.19;
+    const side = i === 1 ? -1 : 1;
+    const reach = 1.54 + 0.22 * Math.cos(angle);
+    const knee = [0.65, y + 0.64, 0.11 * side];
+    const arm = [reach, y + 0.55, 0.39 * side];
+    const spur = [reach - 0.37, y + 0.48, -0.36 * side];
+    // The swelling at the trunk turns into a slender, almost
+    // horizontal branch. Both tips carry a short fall of leaves.
+    limb(7, [[0, y, 0, 0.089], [0.15, y + 0.13, 0, 0.081],
+      [0.26, y + 0.31, 0.04, 0.055], [...knee, 0.036],
+      [1.02, y + 0.68, 0.19 * side, 0.023], [...arm, 0.012]], angle);
+    limb(4, [[...knee, 0.026], [0.79, y + 0.57, -0.19 * side, 0.019],
+      [...spur, 0.01]], angle);
+    cluster(...arm, 0.34, 0.21, angle, true);
+    cluster(...spur, 0.28, 0.16, angle, true);
+    shoot(limb, angle, arm, [reach + 0.47, y + 0.29, 0.65 * side]);
+    shoot(limb, angle, arm, [reach + 0.34, y + 0.46, 0.04 * side]);
+    shoot(limb, angle, spur, [reach - 0.06, y + 0.32, -0.72 * side]);
+    shoot(limb, angle, spur, [reach - 0.51, y + 0.37, -0.85 * side]);
+    // A short spur turns back under the fork. Alternate the leaf
+    // fans across the gap without lowering the crown over the walk.
+    const bud = [0.81, y + 0.39, 0.44 * side];
+    const tip = [1.08, y + 0.27, 0.71 * side];
+    limb(5, [[0.26, y + 0.31, 0.04, 0.033], [0.52, y + 0.48, 0.21 * side, 0.023],
+      [...bud, 0.016], [...tip, 0.009]], angle);
+    shoot(limb, angle, bud, [0.62, y + 0.33, 0.76 * side]);
+    shoot(limb, angle, tip, [1.38, y + 0.21, 0.89 * side]);
+    shoot(limb, angle, tip, [1.04, y + 0.37, 1.09 * side]);
+    shade(angle, spur[0], spur[2], arm[0], arm[2]);
+    shade(angle, bud[0], bud[2], tip[0], tip[2]);
+
+    // Carry a raised bark ridge around the underside of each crotch.
+    // Both ends disappear into the wood rather than ending in a cut.
+    for (const s of [-1, 1]) {
+      limb(5, [[0.04, y - 0.29, 0, 0.018], [0.136, y - 0.05, s * 0.048, 0.027],
+        [0.186, y + 0.08, s * 0.054, 0.024], [0.249, y + 0.2, 0.014 + s * 0.04, 0.018],
+        [0.26, y + 0.31, 0.04, 0.01]], angle);
+    }
+    // Leave the middle fork light. The other two sweep out past
+    // the leaf clusters, one dropping and one turning back up.
+    if (i !== 1) {
+      const bend = [reach + 0.22, y + 0.46, 0.26];
+      const end = [reach + 0.68, y + (i ? 0.58 : 0.21), 0.36];
+      limb(5, [[...arm, 0.017], [...bend, 0.014], [...end, 0.008]], angle);
+      shoot(limb, angle, bend, [reach + 0.54, y + 0.24, 0.05]);
+      shoot(limb, angle, end, [end[0] + 0.37, end[1] + 0.02, 0.49]);
+      shoot(limb, angle, end, [end[0] + 0.14, end[1] - 0.08, 0.68]);
+      shade(angle, bend[0], bend[2], end[0], end[2]);
+
+      // A pendant fork turns back under the outer spray. Alternate
+      // its reach so the tips break the outline at different heights.
+      const joint = [reach + 0.45, y + 0.31, 0.11];
+      const tip = [reach + (i ? 0.49 : 0.73), y + (i ? 0.1 : 0.23), -0.17];
+      limb(4, [[...bend, 0.015], [...joint, 0.012], [...tip, 0.007]], angle);
+      shoot(limb, angle, joint, [reach + 0.87, y + 0.25, 0.04]);
+      shoot(limb, angle, tip, [tip[0] + 0.31, tip[1] + 0.07, -0.48]);
+      shoot(limb, angle, tip, [tip[0] - 0.25, tip[1] - 0.01, -0.55]);
+    }
+  }
+}
+
 // Five ascending scaffold limbs. The side shoots carry the smaller
 // clusters out into the gaps between the main ones. Model in metres
 // so the same fork positions can drive the wood, foliage and shade.
@@ -157,6 +223,7 @@ function avenueTree(limb, cluster, underBranch, shoot, central = false) {
     cluster(0.96, h, 0, 1.58, 1.42, angle);
     cluster(1.76, h + 0.76, -0.12, 0.81, 0.69, angle, true);
   }
+  if (central) lowerFans(limb, cluster, underBranch, shoot);
 }
 
 export function brambletonTrees(sites, groundAt, shadows) {

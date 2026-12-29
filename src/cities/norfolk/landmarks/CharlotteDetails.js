@@ -132,7 +132,7 @@ function studioBase({ band, panel }, l, r, count, sill, depth, head) {
   }
 }
 
-export function festivalCorner(mass, north, bank, doors, stair, turn) {
+export function festivalCorner(mass, north, bank, doors, stair, turn, studio) {
   const end = bank.length - 1.07;
   studioBase(bank, 23.18, bank.length, 12, 0.84, 1.52, 3.33);
   studioBase(north, 0, north.length, 11, 0.8, 0.87, 3.43);
@@ -143,11 +143,11 @@ export function festivalCorner(mass, north, bank, doors, stair, turn) {
   // folded edge and separate pressure caps at the double mullions.
   for (const y of [4.48, 12.8]) bank.band(24.18, end + 0.07, y, y + 0.058, 1.56, bronze, 1.29);
   for (let i = 1; i < 5; i++) {
-    const x = 24.25 + (end - 24.25) * i / 5;
-    bank.band(x - 0.025, x + 0.025, 4.69, 12.65, 0.84, bronze, 0.79);
+    const x = studio.length * i / 5;
+    studio.band(x - 0.025, x + 0.025, 4.69, 12.65, 0.282, bronze, 0.26);
     for (let j = 1; j <= 3; j++) {
       const y = 4.51 + (12.83 - 4.51) * j / 4;
-      bank.band(x - 0.126, x + 0.126, y - 0.044, y + 0.044, 0.87, silver, 0.62);
+      studio.band(x - 0.126, x + 0.126, y - 0.044, y + 0.044, 0.29, silver, 0.15);
     }
   }
   // Metal sun shelves wrap the glazed stair. Taper their

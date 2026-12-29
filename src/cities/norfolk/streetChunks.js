@@ -1,8 +1,13 @@
 import { Group } from 'three';
 import { CityChunks } from '../shared/CityChunks.js';
+import { nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { WALK } from './frame.js';
 import { STREET } from './landmarks/Podium.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
+import {
+  aluminium, bronze, castStone, concreteDeep, coping, entryTimber, foyerLight, galleryMetal, galleryShrubs,
+  granite, hallScreenStone, planterFinish, ribbed, roofDeck, satinMetal, stairStone, travertine,
+} from './materials.js';
 import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 
 // Count camera height so an aerial view can reuse vertices even on props
@@ -15,24 +20,32 @@ export const propLOD = {
 // while leaving offscreen casters out of the camera draw.
 export const streetProps = { ...propLOD, cullInstances: 'perPass' };
 
-// Avenue batches also reuse matching vertices across longer runs of faces.
+// Hold the wider vertex reuse through small zoom reversals. It changes
+// only the index buffer, so keeping it down to 296 m loses no detail.
 export const avenueProps = {
   ...streetProps,
-  instanceLOD: { ...propLOD.instanceLOD, distantAt: 320 },
+  instanceLOD: { ...propLOD.instanceLOD, distantAt: 320, distantReturnHysteresis: 24 },
 };
 
-// Small batches of steps, frames and glazing can span several entrances.
-// Keep coarser ranges on dense surfaces such as the dome and canopy.
-const plazaRanges = {
-  cullRanges: true,
-  rangeSize({ geometry, material, castShadow }) {
-    const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
-    // A single box across separate entrances can cover the gaps between them.
-    // Test flat glass a pane at a time and the curved gallery in short runs.
-    if (material.transparent && !castShadow) return triangles <= 512 ? 2 : 48;
-    return triangles <= 512 ? 12 : 192;
-  },
-};
+// Resolve each venue's materials only once its scene has loaded.
+function plazaRanges(surfaces) {
+  let ranges;
+  return {
+    cullRanges: true,
+    rangeSize({ geometry, material, castShadow }) {
+      ranges ??= new Map(surfaces());
+      const range = ranges.get(material);
+      const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
+      if (range && triangles >= (range.minTriangles ?? 0)) {
+        const { radius, maxTriangles } = range;
+        return nearbyTriangleRanges(geometry.attributes.position.array, radius, maxTriangles, geometry.index?.array);
+      }
+      // Test flat glass a pane at a time and the curved gallery in short runs.
+      if (material.transparent && !castShadow) return triangles <= 512 ? 2 : 48;
+      return triangles <= 512 ? 12 : 192;
+    },
+  };
+}
 
 // The plaza, lamps, railings and tree rows contribute to the initial reflection
 // captures, contact shadows and collision index. Keep their full geometry
@@ -83,19 +96,56 @@ export function streetChunks(street, shadows, benches, mass) {
       },
     },
     arena && {
-      id: 'arena', ...plazaRanges,
+      id: 'arena',
+      // Split planting at gaps between beds and keep each canopy together.
+      ...plazaRanges(() => [
+        [ribbed(), { radius: 6 }], [galleryShrubs(), { radius: 6 }],
+        [planterFinish(), { radius: 6 }], [entryTimber(), { radius: 16 }],
+        // Follow the gallery around the drum. Keep the bronze frames in
+        // shorter arcs and cap dense runs of fins, rail fittings and lights.
+        [bronze(), { radius: 23 }], [galleryMetal(), { radius: 40, maxTriangles: 192 }],
+        [satinMetal(), { radius: 40, maxTriangles: 204 }], [foyerLight(), { radius: 40, maxTriangles: 960 }],
+        // Group roughly two bays of rim at a time and keep each gallery
+        // planter's coping together, separate from the roof above.
+        [coping(), { radius: 30 }],
+        // Separate each buttress from its pair of rim panels. Allow longer
+        // runs for the granite hoods and reveals around the gallery.
+        [castStone(), { radius: 18 }], [granite(), { radius: 24 }],
+        // Split the concourse beam into four-bay arcs and cap the frames
+        // and stairs. Keep fixed ranges on the smaller soffit batch.
+        [concreteDeep(), { radius: 48, maxTriangles: 384, minTriangles: 2048 }],
+      ]),
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
       load: () => import('./landmarks/ScopeArena.js'),
       build: ({ buildScopeArena }) => buildScopeArena(arena.ring, shadows),
     },
     {
-      id: 'pavilion', ...plazaRanges,
+      id: 'pavilion', cullRanges: true,
+      // Split at jumps between trusses and rows of fabric on the 42 m
+      // roof. Retain the triangle cap for dense braces and pleats.
+      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 18, 192, geometry.index?.array),
       bounds: { minX: 15, maxX: 67, minZ: 130, maxZ: 158, minY: -2, maxY: 12 },
       load: () => import('./landmarks/PerryPavilion.js'),
       build: ({ buildPavilion }) => buildPavilion(shadows),
     },
     hall && {
-      id: 'hall', ...plazaRanges,
+      id: 'hall',
+      // Group adjoining piers and cladding, allowing for the longer stone
+      // returns. Split the two flights and cap each run at four full treads.
+      ...plazaRanges(() => [
+        [castStone(), { radius: 14 }], [hallScreenStone(), { radius: 14 }],
+        [travertine(), { radius: 40 }], [stairStone(), { radius: 44, maxTriangles: 120 }],
+        // Allow long recessed courses to span a facade. Split at jumps across
+        // the hall and cap dense gallery and door runs at 22 boxes.
+        [granite(), { radius: 74, maxTriangles: 264 }],
+        // Split the window frames and caps between elevations. Keep shorter
+        // runs for the handrail grips and fittings around each stair.
+        [galleryMetal(), { radius: 32, maxTriangles: 1024 }], [aluminium(), { radius: 18, maxTriangles: 1024 }],
+        [satinMetal(), { radius: 18, maxTriangles: 288 }],
+        // Split at the jump from the entrance roof to the main deck, then
+        // take four rows of 72 quads at a time. The stage can use larger runs.
+        [roofDeck(), { radius: 72, maxTriangles: 576 }], [concreteDeep(), { radius: 72, maxTriangles: 1024 }],
+      ]),
       bounds: { minX: 47, maxX: 131, minZ: 30, maxZ: 95, minY: -2, maxY: 30 },
       load: () => import('./landmarks/ChryslerHall.js'),
       build: ({ buildChryslerHall }) => buildChryslerHall(hall.ring, shadows, benches),
@@ -122,7 +172,10 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'trees-downtown',
       bounds: WALK,
       ...avenueProps,
+      // Split at gaps between Monticello planters. Cap dense runs within
+      // each bed so the camera and sun can trim mulch below tall flowers.
       cullRanges: true,
+      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 2, 2048),
       load: () => import('./props/Trees.js'),
       build: ({ buildTrees }) => {
         street.trees = buildTrees(street.treeSites(), street.podium?.groundAt, shadows);

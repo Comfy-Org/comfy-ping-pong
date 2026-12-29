@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { GREENHOUSE, KINDS, axles, doorHandles, doorLines, railed, sideMarkers, tailPlate, wagonDoors } from '../Kinds.js';
+import { ARCH_ROOM, GREENHOUSE, KINDS, axles, backDoors, doorHandles, doorLines, railed, sideMarkers, tailPlate, wagonDoors } from '../Kinds.js';
 import { vehicleShadowGeometry } from '../VehicleShadow.js';
 import { bar, block, cbox, clipZ, densify, extrudeProfile, flip, glassStrip, inset, lerp2, merge, prism, reveal, sidePanel, sink, tint, undertray } from './Parts.js';
-import { archLiners, archLips, sill } from './Arches.js';
+import { archLiners, archLips, cheekAt, sill } from './Arches.js';
 import { deform, passengerBody } from './Shell.js';
 import { AMBER, VAN_TAIL, headTop, headlamps, lampGeometry, tailTop, taillamps } from './Lamps.js';
 import { wingMirrors } from './Mirrors.js';
@@ -351,10 +351,42 @@ export function buildCar(k, curbSedan = false, level = 0) {
     const slip=cbox(.14,.002,.09,.21,dashboard+.052,cowl-.19,'#dfddcd');
     trim.push(slip,cbox(.068,.075,.002,-.32,dashboard+.087,cowl-.13,'#c1cbb9',-.21));
 
+    // The well its seats stand in: a floor, a wall up each side, and a ledge along the top of each wall.
     const wellLength=cowl-deckZ-.34, wellZ=(cowl+deckZ)/2-.02;
-    trim.push(cbox(gw*.96,.058,wellLength,0,.45,wellZ,'#424240'));
+    const wellB=wellZ-wellLength/2, wellF=wellZ+wellLength/2;
+    const floorTop=.479, wallFoot=.47, wallTop=.99, wall='#444648';
+    // A rear wheel's housing stands where the side of the well would be: the tube that lines its
+    // arch, and the cheek that closes the tube behind the tyre. The well keeps out of it. Along a
+    // housing the floor is no wider than the space between the two cheeks, and a wall starts above
+    // the tube; below that the cabin's side is a tub round the housing, drawn from the cabin's
+    // side only. (A wall went through the housing and the wheel in it. It showed in the arch over
+    // the tyre and through the holes of the wheel, and it lay in one plane with the wheel's disc.)
+    const tubReach=k.r+ARCH_ROOM+.012, tubTop=k.r+tubReach, tubB=zr-tubReach, tubF=zr+tubReach;
+    // (A centimetre inside the cheeks, which face the same way as the floor's edges do: nearer, and
+    // from across the street the two would be one depth.)
+    const tubX=cheekAt(k,W-.12)-.012;
+    // (The wide lengths of the floor run a centimetre on past the ends of the walls beside them,
+    // so that an end of the floor and an end of a wall are never one plane.)
+    for(const [from,to,half] of [[wellB,tubB+.01,gw*.48],[tubB+.01,tubF-.01,tubX+.002],[tubF-.01,wellF,gw*.48]])
+      trim.push(cbox(half*2,.058,to-from,0,.45,(from+to)/2,'#424240'));
+    // (And the walls stop a centimetre short of the ends of the floor and of the ledges, inside
+    // both: ending where those do, the three were two colours in one plane at each end of the well.)
+    const wallB=wellB+.01, wallF=wellF-.01;
+    const turned=(corners,to)=>{
+      const quad=patch(corners), n=quad.attributes.normal;
+      if(n.getX(0)*to[0]+n.getY(0)*to[1]+n.getZ(0)*to[2]<0) flip(quad);
+      return tint(quad,wall);
+    };
     for(const side of [-1,1]){
-      trim.push(cbox(.065,.52,wellLength,side*gw*.478,.73,wellZ,'#444648'));
+      const wallX=side*gw*.478, tub=side*tubX, into=wallX-side*.02;
+      for(const [from,to] of [[wallB,tubB],[tubF,wallF]])
+        trim.push(cbox(.065,wallTop-wallFoot,to-from,wallX,(wallFoot+wallTop)/2,(from+to)/2,wall));
+      trim.push(cbox(.065,wallTop-tubTop,tubF-tubB,wallX,(tubTop+wallTop)/2,zr,wall));
+      // The tub: its side, its top, and an end ahead of the housing and behind it. Each runs on into the wall.
+      trim.push(turned([[tub,floorTop,tubB],[tub,floorTop,tubF],[tub,tubTop,tubF],[tub,tubTop,tubB]],[-side,0,0]));
+      trim.push(turned([[tub,tubTop,tubB],[tub,tubTop,tubF],[into,tubTop,tubF],[into,tubTop,tubB]],[0,1,0]));
+      for(const [at,to] of [[tubB,-1],[tubF,1]])
+        trim.push(turned([[tub,floorTop,at],[into,floorTop,at],[into,tubTop,at],[tub,tubTop,at]],[0,0,to]));
       trim.push(cbox(.108,.065,wellLength,side*gw*.464,k.belt-.010,wellZ,'#36393a'));
     }
     // (Its seats were fitted to the photograph, and are for close to. Across the street they are their outlines.)
@@ -362,7 +394,8 @@ export function buildCar(k, curbSedan = false, level = 0) {
       const shape=new RoundedBoxGeometry(w,h,d,2,r);
       shape.rotateX(angle).translate(x,y,z);(near ? trim : sink()).push(tint(shape,color));
     };
-    for(const seatZ of [frontSeatZ,deckZ+.61])for(const x of [-gw*.24,gw*.24]){
+    // (The back row sits between the tubs: three and a half centimetres further in than the front.)
+    for(const [seatZ,seatX] of [[frontSeatZ,gw*.24],[deckZ+.61,gw*.24-.035]])for(const x of [-seatX,seatX]){
       seat(.46,.13,.44,.057,x,.61,seatZ+.16,-.06,'#545657');
       seat(.438,.506,.134,.061,x,.891,seatZ,-.14,'#505354');
       seat(.321,.323,.027,.013,x,.902,seatZ+.070,-.14,'#5d6060');
@@ -376,9 +409,12 @@ export function buildCar(k, curbSedan = false, level = 0) {
     fine.push(tint(steering, '#24282a'));
   } else {
     if (k.van) {
-      // Its cab's deck, and the partition between the cab and the load behind it.
-      trim.push(block(gw * 0.97, 0.012, cowl - deckZ - 0.06, 0, k.belt + 0.006, (cowl + deckZ) / 2, cabinTones(k).lining));
-      trim.push(block(gw * 0.97, H - 0.12 - k.belt, 0.02, 0, (k.belt + H - 0.12) / 2, deckZ + 0.045, '#34373a'));
+      // Its cab's deck, and the partition between the cab and the load behind it. (The partition
+      // stands on the deck. It stood where the deck does, through it, and the feet of the two
+      // were two colours in one plane.)
+      const deck = k.belt + 0.012;
+      trim.push(block(gw * 0.97, deck - k.belt, cowl - deckZ - 0.06, 0, (k.belt + deck) / 2, (cowl + deckZ) / 2, cabinTones(k).lining));
+      trim.push(block(gw * 0.97, H - 0.12 - deck, 0.02, 0, (deck + H - 0.12) / 2, deckZ + 0.045, '#34373a'));
     }
     furnish(k, { cowl, gw, belt: k.belt, floor: cabinFloor, rows, ceiling, mirror: edges[0].point(0, 0.85, 0.08) }, { trim, fine, rough });
   }
@@ -399,7 +435,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
     body.push(hood);
   }
 
-  wingMirrors(k, far ? sink() : body, trim, far ? sink() : glass, { plus: far ? sink() : plus, minus: far ? sink() : minus });
+  wingMirrors(k, far ? sink() : body, trim, far ? sink() : glass, { plus: far ? sink() : plus, minus: far ? sink() : minus }, level);
 
   const dark = '#141516', chrome = '#b8bcc0', seam = '#0e0f10';
 
@@ -409,7 +445,11 @@ export function buildCar(k, curbSedan = false, level = 0) {
   // pickup rides on a beam axle, which hangs below it.)
   const beam = k.pickup || k.van;
   const belly = beam ? k.clr : Math.max(0.11, k.clr - 0.1), roof = k.clr + (beam ? 0.1 : 0.07);
-  (far ? bulk : trim).push(tint(prism([[B + 0.26, roof], [B + 0.3, k.clr], [B + 0.8, belly], [F - 0.85, belly], [F - 0.3, k.clr], [F - 0.26, roof]], inner * 2), '#0d0d0e'));
+  // (A van's body is closed underneath, by a flat floor at that height. So what is drawn of its
+  // belly hangs two centimetres under the floor, from end to end: level with it, the two were
+  // two colours in one plane for the length of the van.)
+  const hang = k.van ? 0.02 : 0;
+  (far ? bulk : trim).push(tint(prism([[B + 0.26, roof], [B + 0.3, k.clr - hang], [B + 0.8, belly - hang], [F - 0.85, belly - hang], [F - 0.3, k.clr - hang], [F - 0.26, roof]], inner * 2), '#0d0d0e'));
   trim.push(...archLiners(k, [zf, zr], W - 0.12));
   // The trays that close the nose and the tail from below, behind each bumper.
   trim.push(undertray(W * 0.86, 0.6, k.clr + 0.006, F - 0.45, '#0d0d0e'), undertray(W * 0.86, 0.5, k.clr + 0.006, B + 0.4, '#0d0d0e'));
@@ -464,7 +504,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
     valance.setIndex(faces);valance.computeVertexNormals();trim.push(tint(valance,'#4c5050'));
   } else {
     // The valance under the boot and the rear plate, blank in its pocket.
-    tailOpenings(k, B, tailPlate(k), lamps, level, { pipe: !ev });
+    tailOpenings(k, B, tailPlate(k), lamps, level, { pipe: !ev, plate: backDoors(k)?.plate });
   }
 
   if (curbSedan) {
@@ -513,13 +553,16 @@ export function buildCar(k, curbSedan = false, level = 0) {
   }
   if (k.van) {
     for (const s of [-1, 1]) {
-      // Cargo box rub strip, C-pillar seam and upper clearance lamp.
+      // Cargo box rub strip and upper clearance lamp. (The edges of its load door, and the
+      // track that door slides back along, are the paint's: doorTop and slideTrack, in Kinds.js.)
       trim.push(cbox(.03, .115, k.wb - 1.1, s * (W / 2 + .008), .67, (zf + zr) / 2, dark));
-      fine.push(cbox(.018, H - k.belt - .21, .016, s * W / 2, (H + k.belt - .21) / 2, deckZ - 1.3, seam));
       lights.push(cbox(.05, .055, .12, s * W / 2, H - .18, B + .32, '#a8101a'));
-      fine.push(cbox(0.012, 0.04, 1.1, s * (W / 2 + 0.006), k.belt + 0.25, deckZ - 1.95, seam)); // sliding-door rail
     }
-    fine.push(cbox(0.02, H - k.clr - 0.4, 0.02, 0, (H + k.clr) / 2 + 0.05, B - 0.012, seam));
+    // Its back doors are a pair, and the paint draws their edges (backDoors, in Kinds.js). On
+    // them, close to: the hinges each is hung by, and the handle of the one that opens first.
+    const doors = backDoors(k);
+    for (const s of [-1, 1]) for (const y of doors.hinges) fine.push(cbox(0.1, 0.034, 0.018, s * doors.half, y, B - 0.007, '#1d1f22'));
+    fine.push(cbox(0.07, 0.2, 0.006, doors.handle[0], doors.handle[1], B - 0.002, '#2c2f33'), cbox(0.026, 0.15, 0.022, doors.handle[0], doors.handle[1], B - 0.012, seam));
   }
 
   // Rear-facing stamps use the same bumper sweep as their surrounding sheet metal.

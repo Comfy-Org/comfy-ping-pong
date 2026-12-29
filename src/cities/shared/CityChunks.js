@@ -1,5 +1,6 @@
 import { Box3, Frustum, Matrix4, Vector3, VSMShadowMap } from 'three';
-import { levelAt } from './DistanceLOD.js';
+import { chunkTierMargin, levelAt, validDistantReturn } from './DistanceLOD.js';
+import { rejectingPlane } from './RunBounds.js';
 import { staticInstances } from './StaticInstances.js';
 import { batchSizes, checkRangeSize, installedRanges, staticRange } from './StaticRange.js';
 
@@ -9,8 +10,8 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  *   const chunks = new CityChunks(parent, [{
  *     id: 'square', bounds: { minX: 0, maxX: 90, minZ: -50, maxZ: 10 },
  *     proxy: simpleBlock, load: () => import('./Square.js'),
- *     build: module => module.square(), // { group, mid?, far?, ...city data }
- *     loadWithin: 600, visibleWithin: 500, midAt: 100, farAt: 300, hysteresis: 10,
+ *     build: module => module.square(), // { group, mid?, far?, distant?, ...city data }
+ *     loadWithin: 600, visibleWithin: 500, midAt: 100, farAt: 300, distantAt: 420, hysteresis: 10,
  *   }]);
  *   await chunks.preload(start);   // also useful before a camera cut
  *   chunks.update(camera.position); // each frame
@@ -18,8 +19,10 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * Chunk distances use the closest point of the XZ rectangle. Allow time to load
  * before detail is needed. The proxy can extend beyond loadWithin. Defaults
  * are full detail, unlimited reach and 5 units of outward hysteresis.
+ * For a fourth tier, set a finite distantAt >= farAt and return a distant
+ * group. Missing groups fall back to the next finer detail available.
  * Optional returnHysteresis (default 0, at most the nearest tier distance)
- * holds a coarser chunk tier that many units inside midAt or farAt on approach.
+ * holds a coarser chunk tier that many units inside each threshold on approach.
  * It leaves first sight, loading, visibility and instanceLOD margins unchanged.
  * Loaded groups stay resident for backtracking. Keep collision data independent
  * of visibility. Supply minY/maxY too for optional camera + shadow frustum tests.
@@ -34,6 +37,9 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * tiers that many units inside each threshold on approach. The outward
  * margin is still hysteresis. Neither margin affects the first selection.
  * Set instanceLOD.distantAt >= farAt for wider vertex reuse on long views.
+ * For chunks and instanceLOD, distantReturnHysteresis optionally overrides
+ * returnHysteresis only when approaching from the distant tier. Its return
+ * distance must stay at or beyond farAt minus returnHysteresis.
  * A batch follows its nearest submitted instance to keep a single draw.
  * instanceLOD.includeHeight: true measures to the full world-space box when
  * the camera supplies Y. Loading and chunk visibility still use XZ.
@@ -43,7 +49,9 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * Keep picking independent of face indices, which can change with the view.
  * rangeSize sets the number of triangles or segments per box (default 512).
  * A rangeSize(mesh) callback runs once per selected batch at installation.
- * Return a positive integer or undefined for the default.
+ * Use a positive integer or undefined for the default. Both modes
+ * also accept an array of positive counts in source order, starting at
+ * drawRange.start. Any remaining primitives form one final range.
  * For mixed groups, cullRanges: mesh => ... selects fixed batches once at
  * installation. Selected meshes need fixed vertices and visibility. For
  * bounded translation, rangePadding expands each box by the maximum travel
@@ -54,19 +62,25 @@ export class CityChunks {
   constructor(parent, manifest) {
     this.parent = parent;
     this.chunks = new Map();
+    this._instanceScratch = {};
+    this._sunRevision = 0;
     for (const entry of manifest) this._register(entry);
+    this._manifestSize = this.chunks.size;
   }
 
   _register({ id, bounds, proxy, load, build, cullInstances, instanceLOD, cullRanges, rangeSize, rangePadding = 0, cameraOnly = false,
-    loadWithin = Infinity, visibleWithin = Infinity, midAt = Infinity, farAt = Infinity, hysteresis = 5, returnHysteresis = 0 }) {
+    loadWithin = Infinity, visibleWithin = Infinity, midAt = Infinity, farAt = Infinity, distantAt,
+    hysteresis = 5, returnHysteresis = 0, distantReturnHysteresis }, measuredBox) {
     const { minX, maxX, minZ, maxZ, minY, maxY } = bounds;
     const height = minY != null || maxY != null;
     if (!id || this.chunks.has(id) || ![minX, maxX, minZ, maxZ].every(Number.isFinite) ||
         minX > maxX || minZ > maxZ || (height && !(minY <= maxY)) || (cullRanges === 'compact' && !cameraOnly) ||
         !Number.isFinite(rangePadding) || rangePadding < 0 ||
         !Number.isFinite(returnHysteresis) || returnHysteresis < 0 || returnHysteresis > Math.min(midAt, farAt) ||
+        !validDistantReturn({ distantAt, farAt, returnHysteresis, distantReturnHysteresis }) ||
         ![loadWithin, visibleWithin, midAt, farAt, hysteresis].every(n => n >= 0) ||
-        (midAt !== Infinity && midAt > farAt)) {
+        (midAt !== Infinity && midAt > farAt) ||
+        (distantAt !== undefined && (!Number.isFinite(distantAt) || !Number.isFinite(farAt) || distantAt < farAt))) {
       throw new Error(`Invalid city chunk: ${id}`);
     }
     if (typeof rangeSize !== 'function') checkRangeSize(rangeSize);
@@ -74,16 +88,20 @@ export class CityChunks {
       instanceLOD = { hysteresis, ...instanceLOD };
       const { midAt, farAt, distantAt = farAt, returnHysteresis = 0 } = instanceLOD;
       if (![midAt, farAt, distantAt, instanceLOD.hysteresis, returnHysteresis].every(n => Number.isFinite(n) && n >= 0) ||
-          returnHysteresis > midAt || midAt > farAt || farAt > distantAt) {
+          returnHysteresis > midAt || midAt > farAt || farAt > distantAt || !validDistantReturn(instanceLOD)) {
         throw new Error(`Invalid instance LOD: ${id}`);
       }
     }
-    const box = height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ));
-    this.chunks.set(id, { id, bounds, proxy, load, build, box, cameraOnly, loadWithin, visibleWithin, midAt, farAt, hysteresis,
-      returnHysteresis, tiered: midAt !== Infinity || farAt !== Infinity,
+    // Static batches already own a world-space box. Only manifest bounds need converting.
+    const box = measuredBox ?? (height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ)));
+    const tiered = midAt !== Infinity || farAt !== Infinity;
+    this.chunks.set(id, { id, bounds, proxy, load, build, box, cameraOnly, loadWithin, visibleWithin,
+      midAt, farAt, distantAt, hysteresis, returnHysteresis, distantReturnHysteresis, tiered,
+      anchor: tiered || visibleWithin !== Infinity ? { x: 0, z: 0, margin: 0, distance: 0 } : null,
       instanceLOD, perPass: cullInstances === 'perPass', instances: cullInstances || instanceLOD ? new Map() : null,
       ranges: cullRanges ? new Map() : null, rangeSize, rangePadding, compact: cullRanges === 'compact',
       rangeFilter: typeof cullRanges === 'function' ? cullRanges : null,
+      cameraPlane: 0, inCamera: undefined, shadowPlane: 0, sunRevision: undefined, inSun: false,
       inRange: undefined, visible: true, shown: proxy });
     if (proxy) {
       proxy.userData.cityChunkRole = 'proxy';
@@ -105,9 +123,11 @@ export class CityChunks {
     // Leave callbacks to the normal installation path, including a lone mesh.
     const range = (cullRanges === true || cullRanges === 'compact') && typeof rangeSize !== 'function' &&
       staticRange(group, this.parent.matrixWorld, rangeSize, cullRanges === 'compact', rangePadding);
-    const { min, max } = range?.bounds ?? new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld).expandByScalar(rangePadding);
+    const box = range?.bounds ?? new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld).expandByScalar(rangePadding);
+    const { min, max } = box;
     const bounds = { minX: min.x, maxX: max.x, minY: min.y, maxY: max.y, minZ: min.z, maxZ: max.z };
-    const chunk = this._register({ id, bounds, cullInstances, instanceLOD, cullRanges, rangeSize, rangePadding, cameraOnly, build: () => ({ group }) });
+    const chunk = this._register({ id, bounds, cullInstances, instanceLOD, cullRanges, rangeSize, rangePadding, cameraOnly,
+      build: () => ({ group }) }, box);
     if (range) {
       group.geometry = range.geometry;
       chunk.ranges.set(group, range.update);
@@ -124,14 +144,26 @@ export class CityChunks {
     return this.chunks.get(id)?.result;
   }
 
+  // Map iteration starts in manifest order. Later addStatic entries are
+  // already built, so stop before checking them or copying the whole map.
+  _pending(select) {
+    const wanted = [];
+    let remaining = this._manifestSize;
+    for (const c of this.chunks.values()) {
+      if (remaining-- === 0) break;
+      if (!c.result && (!select || select(c))) wanted.push(c);
+    }
+    return wanted;
+  }
+
   /** Fetch code only, e.g. before starting a build that must succeed as a unit. */
   async prefetch() {
-    await Promise.all([...this.chunks.values()].filter(c => !c.result).map(request));
+    await Promise.all(this._pending().map(request));
   }
 
   /** Prepare a camera destination, or all remaining chunks if omitted. */
   preload(position) {
-    return this._prepare(c => !position || distance(c.bounds, position) <= c.loadWithin);
+    return this._prepare(c => !position || distance(c.bounds, position.x, position.z) <= c.loadWithin);
   }
 
   /** Build a particular set after prefetch, e.g. before baking a shared surface. */
@@ -142,7 +174,7 @@ export class CityChunks {
 
   // Fetch in parallel, then build in manifest order for shared batches and transparency.
   async _prepare(select) {
-    const wanted = [...this.chunks.values()].filter(c => !c.result && select(c));
+    const wanted = this._pending(select);
     const modules = await Promise.all(wanted.map(request));
     wanted.forEach((c, i) => this._install(c, modules[i]));
   }
@@ -151,25 +183,16 @@ export class CityChunks {
     if (c.result) return;
     const result = c.build(module);
     const { group, mid, far } = result;
+    const distant = c.distantAt === undefined ? undefined : result.distant;
     if (!group) throw new Error(`Missing group for city chunk: ${c.id}`);
-    const tiers = [group, mid, far];
+    // Only a size callback needs all tiers together for validation before attachment.
     const sizes = c.ranges && typeof c.rangeSize === 'function'
-      ? batchSizes(tiers, c.rangeFilter, c.rangeSize) : c.rangeSize;
-    for (const [tier, object] of tiers.entries()) {
-      if (!object) continue;
-      // Before the chunk hides or trims anything, remember what it was built with: the world
-      // stats count the full built city, not what's drawn from where the walker stands.
-      rememberBuilt(object, tier === 0 ? 'full' : 'detail');
-      object.visible = false;
-      this.parent.add(object);
-      c.instances?.set(object, staticInstances(object, c.instanceLOD, c.perPass));
-      // addStatic already measured single batches to derive their chunk bounds.
-      if (c.ranges && !c.ranges.has(object)) {
-        // staticInstances just updated this tier and all its descendants.
-        const worldReady = !!c.instances;
-        c.ranges.set(object, installedRanges(object, c.rangeFilter, sizes, c.compact, c.rangePadding, worldReady));
-      }
-    }
+      ? batchSizes([group, mid, far, distant], c.rangeFilter, c.rangeSize) : c.rangeSize;
+    installTier(this, c, group, 'full', sizes);
+    if (mid) installTier(this, c, mid, 'detail', sizes);
+    if (far) installTier(this, c, far, 'detail', sizes);
+    if (distant) installTier(this, c, distant, 'detail', sizes);
+    if (c.ranges?.size === 0) c.ranges = null;
     c.result = result;
     // Builders can close over large, temporary geometry batches.
     c.build = c.load = c.request = c.rangeFilter = null;
@@ -180,24 +203,50 @@ export class CityChunks {
   update(position, view, shadow, pass) {
     // Only watch() tracks both frustums. Manual updates and a new watcher
     // must retest the boxes even if the revision numbers happen to match.
-    const revision = view && pass?.view === view ? pass.visibilityRevision : undefined;
+    const watched = view && pass?.view === view;
+    const revision = watched ? pass.visibilityRevision : undefined;
+    const cameraRevision = watched ? pass.viewRevision : undefined;
+    const sunRevision = watched ? pass.sunRevision : undefined;
     const reuse = revision !== undefined && view === this._lastView && revision === this._lastRevision;
+    const sameCamera = watched && view === this._lastView && this._lastRevision >= pass.cameraChangedAt;
     for (const c of this.chunks.values()) {
       const sun = c.cameraOnly ? null : shadow;
-      // Once loaded, an unlimited single-tier chunk only needs frustum
-      // tests. Its instances still use the actual camera position below.
-      const d = !c.result || c.tiered || c.visibleWithin !== Infinity ? distance(c.bounds, position) : 0;
-      const h = c.hysteresis;
-      const inRange = d <= c.visibleWithin + (c.inRange ? h : 0);
+      const { anchor, hysteresis: h } = c;
+      let d = 0, inRange = true, level = 0;
+      if (!c.result || anchor) {
+        const { x, z } = position;
+        // Movement since the last measurement bounds the change in distance
+        // to the rectangle. Never advance the anchor on a cache hit.
+        if (anchor && Math.abs(x - anchor.x) + Math.abs(z - anchor.z) < anchor.margin) {
+          d = anchor.distance;
+          // Distance-only cells have no render work. Still service load
+          // requests and failed imports that may need to be rearmed.
+          if (!c.box && !c.ranges && !c.instances && (c.result || (d > c.loadWithin && !c.failed))) continue;
+          inRange = c.inRange;
+          level = c.level;
+        } else {
+          d = distance(c.bounds, x, z);
+          inRange = d <= c.visibleWithin + (c.inRange ? h : 0);
+          level = c.tiered ? levelAt(d, c.level, c) : 0;
+          if (anchor) rememberDistance(c, x, z, d, inRange, level);
+        }
+      }
+      // A light change cannot affect camera-only chunks without instances,
+      // even when none of their tiers needed a range update.
+      // Newly installed chunks and manual updates have no saved revision.
+      if (c.cameraOnly && !c.instances && c.result) {
+        if (cameraRevision !== undefined && view === this._lastView && cameraRevision === c.cameraRevision &&
+            level === c.level && inRange === c.inRange) continue;
+        c.cameraRevision = cameraRevision;
+      }
       const wasVisible = c.visible;
       // A newly registered chunk has no previous distance result.
       if (!reuse || inRange !== c.inRange) {
+        // Invalidate even when distance or a cached light hit skips the box.
+        if (!sameCamera) c.inCamera = undefined;
         c.inRange = inRange;
-        c.visible = inRange && (!view || !c.box || view.intersectsBox(c.box) || sun?.intersectsBox(c.box));
+        c.visible = inRange && (!view || !c.box || intersectsChunk(c, view, sun, sunRevision));
       }
-      // Track the tier even while hidden for hysteresis and pending loads.
-      // Installation selects the new group itself when a proxy is replaced.
-      const level = c.tiered ? levelAt(d, c.level, c) : 0;
       if (level !== c.level || wasVisible !== c.visible) {
         c.level = level;
         show(c);
@@ -208,7 +257,10 @@ export class CityChunks {
         // Three still issues a draw for a zero-length range. Keep the tier
         // selected so a turn can reveal it again without crossing its bounds.
         const range = c.ranges?.get(shown);
-        if (range) shown.visible = range(view, sun, pass);
+        if (range) {
+          const visible = range(view, sun, pass);
+          if (shown.visible !== visible) shown.visible = visible;
+        }
         c.instances?.get(shown)?.(view, sun, position, pass);
         continue;
       }
@@ -244,7 +296,7 @@ export class CityChunks {
     const shadow = light ? light.shadow : source;
     const sun = shadow?.isDirectionalLightShadow ? shadow : null;
     const pass = {
-      camera, view, sun, viewRevision: 0, visibilityRevision: 0,
+      camera, view, sun, viewRevision: 0, visibilityRevision: 0, cameraChangedAt: 0, positionChangedAt: 0,
       isSunDraw(current, lightCamera) {
         return this.sun && current === this.camera && lightCamera === this.sun.camera;
       },
@@ -278,13 +330,23 @@ export class CityChunks {
       // Custom intersection tests can change without exposing their state.
       position.setFromMatrixPosition(camera.matrixWorld);
       const standard = casters?.intersectsBox === Frustum.prototype.intersectsBox;
-      const sameCamera = !viewChanged && position.equals(previousPosition);
-      const sameSun = casters ? sameCamera && pass.matchesSun(casters) : previousSun === null;
+      const samePosition = position.equals(previousPosition);
+      const sameCamera = !viewChanged && samePosition;
+      const sameSun = casters ? pass.matchesSun(casters) : previousSun === null;
       if (!sameCamera || !sameSun) {
-        previousPosition.copy(position);
-        if (standard) (previousSun ??= new Frustum()).copy(casters);
-        else previousSun = casters ? undefined : null; // untracked or disabled
         pass.visibilityRevision++;
+        if (!samePosition) {
+          previousPosition.copy(position);
+          pass.positionChangedAt = pass.visibilityRevision;
+        }
+        if (!sameCamera) pass.cameraChangedAt = pass.visibilityRevision;
+        if (!sameSun) {
+          // The stamp belongs to this manager so replacement watchers cannot
+          // inherit a different light's box results. Custom tests stay live.
+          pass.sunRevision = standard ? ++this._sunRevision : undefined;
+          if (standard) (previousSun ??= new Frustum()).copy(casters);
+          else previousSun = casters ? undefined : null; // untracked or disabled
+        }
       }
       this.update(position, view, casters, pass);
     };
@@ -296,7 +358,45 @@ export class CityChunks {
   }
 }
 
-function distance(b, { x, z }) {
+// Either frustum can admit the chunk. A miss still needs the other
+// frustum, and a skipped camera test must stay unknown until needed.
+function intersectsChunk(chunk, view, sun, sunRevision) {
+  if (chunk.inCamera) return true;
+  if (sun && sunRevision !== undefined && chunk.sunRevision === sunRevision) {
+    if (chunk.inSun) return true;
+    sun = null;
+  }
+  if (chunk.inCamera === undefined) {
+    const cameraMiss = rejectingPlane(view, chunk.box, chunk.cameraPlane);
+    chunk.inCamera = cameraMiss < 0;
+    if (chunk.inCamera) return true;
+    chunk.cameraPlane = cameraMiss;
+  }
+  if (!sun) return false;
+  const shadowMiss = rejectingPlane(sun, chunk.box, chunk.shadowPlane);
+  if (shadowMiss >= 0) chunk.shadowPlane = shadowMiss;
+  chunk.sunRevision = sunRevision;
+  chunk.inSun = shadowMiss < 0;
+  return chunk.inSun;
+}
+
+// The new tier and range state set the next outward and return boundaries.
+// Pending loads also need exact entry and retry decisions, even while hidden.
+function rememberDistance(c, x, z, d, inRange, level) {
+  let gap = Math.abs(d - (c.visibleWithin + (inRange ? c.hysteresis : 0)));
+  if (c.tiered) gap = Math.min(gap, chunkTierMargin(d, level, c));
+  if (!c.result) {
+    gap = Math.min(gap, Math.abs(d - c.loadWithin), Math.abs(d - (c.loadWithin + c.hysteresis)));
+  }
+  const { anchor } = c;
+  anchor.x = x;
+  anchor.z = z;
+  anchor.distance = d;
+  // Recheck at the boundary, including within floating-point roundoff.
+  anchor.margin = gap - 8 * Number.EPSILON * Math.max(1, d);
+}
+
+function distance(b, x, z) {
   const dx = Math.max(b.minX - x, 0, x - b.maxX);
   const dz = Math.max(b.minZ - z, 0, z - b.maxZ);
   return Math.sqrt(dx * dx + dz * dz);
@@ -312,23 +412,32 @@ function request(c) {
 function show(c) {
   const r = c.result;
   const next = !c.visible ? null : !r ? c.proxy :
-    (c.level === 2 && r.far) || (c.level >= 1 && r.mid) || r.group;
+    (c.level === 3 && r.distant) || (c.level >= 2 && r.far) || (c.level >= 1 && r.mid) || r.group;
   if (next === c.shown) return;
-  if (c.shown) c.shown.visible = false;
+  // An empty draw window may already have hidden the outgoing tier.
+  if (c.shown?.visible) c.shown.visible = false;
   if (next) next.visible = true;
   c.shown = next;
 }
 
-/**
- * Tag a chunk's tier with what it is ('full' for the full-detail group, 'detail' for its mid and
- * far stand-ins) and record, for each mesh in it, whether it was visible when built and how many
- * instances it had. Chunk visibility, range culling and instance culling change visibility and
- * InstancedMesh.count as the camera moves; the built values don't change.
- */
-function rememberBuilt(root, role) {
+function installTier(manager, c, root, role, sizes) {
+  // World stats need the original visibility and instance counts before
+  // culling starts. Leaf meshes and empty tier markers have no tree to walk.
   root.userData.cityChunkRole = role;
-  root.traverse((o) => {
-    if (!o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh) return;
-    o.userData.built = { visible: o.visible !== false, instances: o.isInstancedMesh ? o.count : 1 };
-  });
+  if (root.children.length) root.traverse(rememberMesh);
+  else rememberMesh(root);
+  root.visible = false;
+  manager.parent.add(root);
+  c.instances?.set(root, staticInstances(root, c.instanceLOD, c.perPass, manager._instanceScratch));
+  // addStatic already measured single batches. For mixed groups,
+  // staticInstances just updated this tier's world matrices.
+  if (c.ranges && !c.ranges.has(root)) {
+    const update = installedRanges(root, c.rangeFilter, sizes, c.compact, c.rangePadding, !!c.instances);
+    if (update) c.ranges.set(root, update);
+  }
+}
+
+function rememberMesh(o) {
+  if (!o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh) return;
+  o.userData.built = { visible: o.visible !== false, instances: o.isInstancedMesh ? o.count : 1 };
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { concrete, foam, granite, planting, pool, galleryShrubs, globe, aluminium, ribbed, flagColors, flagCloth, aeration, bronze, FRONTAGE } from '../materials.js';
+import { stairLawn } from '../PlazaApproach.js';
 import { STREET } from './Podium.js';
 import { northGarden } from './NorthPlaza.js';
 import { exhibition } from './ExhibitionCanopy.js';
@@ -8,7 +9,7 @@ import { flagMount, globeSocket } from './PlazaFittings.js';
 import { jetStream, jetSpray } from './PoolJets.js';
 import { treeWell } from './PlazaStone.js';
 import { Parts } from './parts.js';
-import { Terrace, podiumLights, poolTerrace, seatApron, flagWalk, groveAisle, grovePaving, groveCourses, terracePaving, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
+import { Terrace, podiumLights, poolTerrace, seatApron, flagWalk, exhibitionGrove, terracePaving, westTerrace, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Flat } from '../geometry.js';
 
@@ -185,9 +186,27 @@ function exhibitionApron(paving) {
   const [first, last] = stairs;
   const a = first.t - first.width / 2 - border / 2, b = last.t + last.width / 2 + border / 2;
   paving.brick.shape([edge(a), edge(b), edge(b, back), edge(a, back)]);
-  const frame = [edge(a), edge(a, back), edge(b, back), edge(b)];
+  // Turn the stone band from each stair head into the grove. Pull
+  // both corners in before the first tree wells and close the frame
+  // on the line of the cross aisle between the octagonal aprons.
+  for (const [stair, side] of [[first, -1], [last, 1]]) {
+    const half = stair.width / 2 + border / 2;
+    const at = (u, d) => edge(stair.t + side * u, -d);
+    const path = [at(half, 0), at(half, landing), at(2.22, 4.9), at(2.22, 7.5),
+      at(-2.22, 7.5), at(-2.22, 4.9), at(-half, landing)];
+    paving.brick.shape([...path, at(-half, 0)]);
+    paving.slabs.ribbon(path, border, false);
+    paving.seams.ribbon(path, .026, false);
+    for (const sign of [-1, 1]) {
+      for (const d of [1.17, 2.34, 5.8, 6.65]) {
+        const x = sign * (d < landing ? half : 2.22);
+        paving.seams.ribbon([at(x - border / 2, d), at(x + border / 2, d)], .022, false);
+      }
+    }
+  }
+  const frame = [edge(start - border / 2, back), edge(end + border / 2, back)];
   paving.slabs.ribbon(frame, border, false);
-  paving.seams.ribbon(frame, 0.032, false);
+  paving.seams.ribbon(frame, .032, false);
   for (const t of [start - border / 2, end + border / 2]) {
     paving.slabs.ribbon([edge(t), edge(t, back)], border, false);
   }
@@ -222,18 +241,16 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   const barrier = (x, z, w, d, name) => colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, name });
   const terrace = new Terrace();
   const flagsZ = 84.4;
-  const paving = terracePaving(x, z, w, d, flagsZ, shadows);
-  exhibitionApron(paving);
   // Flush sawn stone follows the toes of the arena. Six stones to
   // each bay with a narrow aggregate border outside the last joint.
   const point = arena && ((i, d) => [arena.centre.x + (arena.reach + d) * Math.cos(i * TAU / 144),
     arena.centre.z + (arena.reach + d) * Math.sin(i * TAU / 144)]);
+  const trim = new Parts();
+  const paving = terracePaving(x, z, w, d, flagsZ, shadows, point, trim);
+  exhibitionApron(paving);
   garageVerge(paving, point);
   if (arena) {
-    const { centre, reach } = arena;
-    // Two stone joints run out between the rows of trees to St Paul's.
-    groveAisle(paving, centre, reach + 2.42);
-    paving.slabs.ribbon([point(-13, 2.42), [76.35, -78.9]], 0.32, false);
+    westTerrace(plaza.ring, point, paving);
     for (let i = 0; i < 144; i++) {
       const strip = (flat, a, b) => flat.shape([point(i, a), point(i + 1, a), point(i + 1, b), point(i, b)]);
       strip(bands, 1.84, 2.49);
@@ -247,7 +264,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     const outside = Math.max(Math.abs(px - x) - w / 2, Math.abs(pz - z) - d / 2);
     return outside <= POOL_APRON ? POOL_STEP : 0;
   };
-  const poles = new Parts(), lamps = new Parts(), trim = new Parts();
+  const poles = new Parts(), lamps = new Parts();
   const basin = fountain(group, x, z, w, d, trim);
   const wave = flags(group, { poles, trim, dark }, shadows, barrier, x, flagsZ);
   const update = (time) => {
@@ -260,16 +277,13 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   const tree = (px, pz, size = 1, clearance = 0, grove = false) => {
     trees.push({ id: -1 - trees.length, at: [px, pz], size, clearance, spreading: true, grove });
   };
-  const wells = [];
-  const planter = (px, pz) => {
-    wells.push([px, pz]);
-    grovePaving(paving, shadows, px, pz);
+  const planter = (px, pz, outer) => {
     treeWell({ planters, dark, stone: terrace.stone, green }, px, pz);
     barrier(px, pz, 3.25, 3.25, 'planter');
     // Small crowns above a continuous low skirt of foliage. Keep the
     // edge of the skirt inside the coping, clear of the cross aisles.
     const seed = px * 1.7 + pz * 0.86;
-    tree(px, pz, 0.43 + 0.09 * Math.sin(seed), 2.77 + 0.31 * Math.cos(seed));
+    tree(px, pz, (outer ? 0.72 : 0.53) + 0.085 * Math.sin(seed), 3.25 + 0.25 * Math.cos(seed));
     shrubs.add(new THREE.IcosahedronGeometry(1, 1).scale(1.23, 0.47, 1.23), px, 1.06, pz, seed);
     for (let i = 0; i < 9; i++) {
       const a = seed + i * TAU / 9;
@@ -312,26 +326,15 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     flagWalk(paving, shadows, px, pz - depth / 2, width, x, flagsZ);
   }
 
-  // Lawn beyond the Monticello stair. The arena-side beds follow
-  // the pavement and podium together in arenaGardens.
-  const lawns = new Flat()
-    .shape([[-82, 69], [-68, 66], [-62, 95], [-76, 95]]);
-  // The planters on the St. Paul's side are a grid cut on the diagonal
-  // by the street. Two cross aisles give access to the arena.
-  for (const [px, first, count] of [[56, -98, 9], [64, -89, 8], [72, -71, 7], [80, -53, 5], [88, -35, 3]]) {
-    for (let i = 0; i < count; i++) {
-      const pz = first + i * 9 + (i >= count / 2 ? 9 : 0);
-      planter(px, pz);
-    }
-  }
-
-  groveCourses(paving, wells);
+  const lawns = new Flat().shape(stairLawn);
+  exhibitionGrove(paving, shadows, arena, planter);
 
   // Shade trees stop at the ends of the stepped beds. Leave the
   // view across all three landings open from the Bute crossing.
   for (const [px, pz, size] of [[-81, 19, 1.46], [-79, 28, 1.68], [-77.5, 37, 1.56],
     [-71.5, 83, 1.62], [-70, 91, 1.48]]) {
     tree(px, pz, size, 4.96);
+    shadows.disc(px, STREET, pz, 0.34, 1.68, 0.62);
   }
 
   // The row beside the garage follows the diagonal retaining wall

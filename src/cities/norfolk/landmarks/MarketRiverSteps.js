@@ -1,0 +1,133 @@
+import { FRONTAGE as t } from '../materials.js';
+import { face, lights, brickFace } from './StreetFront.js';
+import { tube } from './NauticusSteel.js';
+
+// Local distance increases west along the long face of the east hip.
+// The lower stair turns beneath the deck. Only the high return projects
+// over the public walk. Keep the supporting wall behind the survey line.
+export function riverSteps(mass, bricks, glass, f, backA, backB, upper, eastLip, westLip, terrace, deck) {
+  const { length: w, point, band } = f;
+  const bay = w / 5;
+  const mid = w / 2, turn = mid + 4.2, landing = turn + 1.95;
+  const half = (deck + terrace) / 2;
+
+  // A wide lower flight fans into a shorter flight between two
+  // masonry cheeks. Both runs are cut into the raised brick platform.
+  const a = bay, b = 2 * bay;
+  for (const [l, r, left, right] of [[0, a, backA, point(a, -6)], [b, w, point(b, -6), backB]]) {
+    mass.block([point(l), point(r), right, left], { top: terrace, tone: t.precast, roof: t.stone, edges: false });
+    band(l, r, 0.04, 0.18, 0.025, t.cornice, -0.06);
+    band(l, r, terrace - 0.14, terrace, 0.045, t.lintel, -0.08);
+    for (let i = 1; i < (r - l) / 1.56; i++) {
+      const u = l + i * 1.56;
+      band(u - 0.012, u + 0.012, 0.18, terrace - 0.14, 0.008, t.cornice);
+    }
+  }
+  for (let j = 0; j < 6; j++) {
+    const y = terrace * (j + 1) / 6;
+    const d = -j * 0.36 - (j >= 3 ? 0.82 : 0);
+    const inset = j < 3 ? 0 : 0.78;
+    const back = j === 5 ? -6 : d - (j === 2 ? 1.18 : 0.36);
+    band(a + inset, b - inset, 0, y, d, t.cornice, back);
+    band(a + inset, b - inset, y - 0.046, y, d + 0.025, t.lintel, d);
+  }
+  for (const u of [a + 0.39, b - 0.39]) {
+    band(u - 0.39, u + 0.39, terrace / 2, terrace, -1.9, t.precast, -6);
+    band(u - 0.39, u + 0.39, terrace, terrace + 0.12, -1.86, t.lintel, -3.1);
+  }
+
+  // The dark glazed wall sits well back in the shade of the dining
+  // room. Warm brick returns frame the opening under the stairs.
+  const wall = face(mass, backA, backB);
+  const pitch = wall.length / 5;
+  brickFace(bricks, backA, backB, 4.45, t.masonry[4], terrace);
+  for (let i = 0; i < 5; i++) {
+    const l = i * pitch + 0.34, r = (i + 1) * pitch - 0.34;
+    lights(glass, wall, l, r, terrace + 0.08, 4.19, 4, t.slate, i);
+    wall.band(l, r, 3.48, 3.57, 0.13, t.bronze);
+  }
+  for (const u of [0.65, a - 0.54, b + 0.54]) {
+    band(u - 0.43, u + 0.43, terrace, 4.46, -0.43, t.precast, -1.23);
+    band(u - 0.51, u + 0.51, terrace, 1.42, -0.35, t.cornice, -1.31);
+  }
+
+  // Return the upper landing to the first pair of doors. A pair of
+  // channel stringers follows each flight from nosing to nosing.
+  const reach = 2.08;
+  mass.block([eastLip, point(0, reach), point(mid, reach), point(mid), point(0)],
+    { base: deck - 0.44, top: deck, tone: t.precast, edges: false, soffit: true });
+  band(0, mid, deck - 0.44, deck - 0.32, reach + 0.04, t.slate, reach - 0.18);
+  band(0, mid, deck, deck + 0.12, reach, t.lintel, reach - 0.17);
+  band(turn, landing, half - 0.26, half, reach, t.cornice, -2.08);
+  band(landing - 0.38, landing, terrace, 4.46, -0.16, t.bronze, -2.05);
+  brickFace(bricks, point(landing - 0.38, -0.16), point(landing, -0.16), 4.42, t.masonry[4], terrace, { rise: terrace });
+  const rise = (half - terrace) / 12;
+  const tread = (turn - mid) / 12;
+  for (const upper of [false, true]) {
+    const front = upper ? reach : -0.06, back = upper ? 0.06 : -reach;
+    const start = upper ? deck : terrace, end = half;
+    for (let i = 0; i < 12; i++) {
+      const u = mid + i * tread, y = upper ? deck - i * rise : terrace + (i + 1) * rise;
+      band(u, u + tread, y - rise - 0.07, y, front, t.cornice, back);
+      band(u, u + tread, y - 0.034, y, front + 0.008, t.lintel, back);
+    }
+    for (const d of [front - 0.07, back + 0.07]) {
+      const join = (h, radius, tone) => tube(mass, point(mid, d), start + h, point(turn, d), end + h, radius, tone);
+      join(-0.13, 0.116, t.slate);
+      join(0.98, 0.047, t.slate);
+      join(0.52, 0.026, t.slate);
+      for (let j = 0; j <= 4; j++) {
+        const p = point(mid + 3 * tread * j, d);
+        const y = start + (end - start) * j / 4;
+        tube(mass, p, y - 0.14, p, y + 0.98, 0.04, t.slate);
+      }
+    }
+  }
+  // The parapet stops at the flight. On the far side a continuous
+  // guard wraps the landing and leaves the turn open.
+  const guard = (p, q, y, n) => {
+    for (const h of [0.48, 0.98]) tube(mass, p, y + h, q, y + h, 0.043, t.slate);
+    for (let j = 0; j <= n; j++) {
+      const at = p.map((v, i) => v + (q[i] - v) * j / n);
+      tube(mass, at, y, at, y + 0.98, 0.038, t.slate);
+    }
+  };
+  guard(eastLip, point(0, reach - 0.07), deck, 1);
+  guard(point(0, reach - 0.07), point(mid, reach - 0.07), deck, 10);
+  guard(point(turn, reach - 0.07), point(landing - 0.07, reach - 0.07), half, 2);
+  guard(point(landing - 0.07, reach - 0.07), point(landing - 0.07, -0.22), half, 2);
+  guard(point(0, -0.17), point(a, -0.17), terrace, 4);
+  guard(point(b, -0.17), point(mid - 0.18, -0.17), terrace, 2);
+
+  // Close the cut end of the adjoining balcony over the timber bays.
+  guard(westLip, point(w), deck, 1);
+  band(landing, w, terrace, 4.45, -0.33, t.bronze, -1.1);
+  band(w - 0.36, w, terrace, 4.45, -1.1, t.bronze, -3.7);
+  for (let j = 0; j < 15; j++) {
+    const y = terrace + j * 0.23;
+    f.panel(landing, w, y, y + 0.217, t.awnings[3], -0.31, t.masonry[1]);
+  }
+
+  // Five double-height glazed bays sit behind the pale portal frame.
+  // Both pairs of doors open onto the wide end of the balcony.
+  const pitchHigh = upper.length / 5;
+  for (let i = 0; i < 5; i++) {
+    const l = i * pitchHigh + 0.3, r = (i + 1) * pitchHigh - 0.3;
+    lights(glass, upper, l, r, deck, 9.62, 6, t.slate, i);
+    upper.band(l, r, 8.12, 8.24, 0.21, t.silver);
+    if (i < 2) {
+      const u = (l + r) / 2;
+      for (const x of [u - 1, u, u + 1]) upper.band(x - 0.054, x + 0.054, deck, 8.12, 0.2, t.lintel);
+    } else upper.band(l, r, deck, deck + 0.72, 0.18, t.precast);
+  }
+  for (let j = 0; j <= 5; j++) {
+    const u = 0.31 + (w - 0.62) * j / 5;
+    band(u - 0.3, u + 0.3, deck, 9.61, 0.1, t.precast, -0.8);
+    band(u - 0.22, u + 0.22, deck, 9.61, 0.14, t.lintel, 0.1);
+  }
+  // Fold the soffit out to meet the standing seam hip.
+  band(0, w, 9.55, 9.74, 0.48, t.lintel, -0.74);
+  mass.loft(f.rect(0, w, 0.48, -0.72), f.rect(-0.46, w + 0.46, 1.56, -0.72),
+    9.74, 10.14, t.silver, { soffit: true });
+  band(-0.46, w + 0.46, 10.14, 10.24, 1.56, t.lintel, -0.06);
+}

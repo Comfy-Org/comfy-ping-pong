@@ -12,6 +12,12 @@
  *                            which of a group's parts are done. (A dwell's clock and a timed
  *                            sequence aren't: they start again.)
  *   node.rest()              forget everything
+ *   node.wait(ctx)           how long it has still to be held, if it's one that takes a while
+ *                            (`dwell`) and its clock is running now: seconds, or null. The clock
+ *                            runs only while everything it asks is so, so a number here means
+ *                            there's nothing to do but wait. A group answers for whichever of
+ *                            its parts is nearest to done; a `found` for the entries it names
+ *                            (`ctx`, as for where)
  *   node.where(at, ctx)      where on the ground it's to be done, for whoever points the way: the
  *                            nearest place to `at` that's still to do, as { x, z, r, facing } (a
  *                            box is the nearest point of itself, with no r), or null if it has
@@ -28,6 +34,9 @@
  *   node.pass(dt)            time that went by with nobody asking (the walker was off the street)
  *   node.took()              how long it took, once it's done (s, from leaving the first of them
  *                            to the last): until it's rested. Null before, and for one that isn't timed
+ *   node.marks()             what its clock said as each of them was reached, this run: [0, …], one
+ *                            for each that's done (the first is where the clock starts). The last
+ *                            of a run that's done is how long it took. Null for one that isn't timed
  *
  * Nothing here needs a browser, or anything of the game.
  */
@@ -76,10 +85,13 @@ function held(spec, inside) {
       return t >= spec.dwell;
     },
     rest: () => void (t = 0),
+    wait: () => (spec.dwell && t > 0 ? Math.max(0, spec.dwell - t) : null),
   };
 }
 
-const once = { count: () => [0, 1], waiting: () => [], keep: () => undefined, take() {}, rest() {}, where: () => null };
+const once = { count: () => [0, 1], waiting: () => [], keep: () => undefined, take() {}, rest() {}, where: () => null, wait: () => null };
+/** The least of some waits (any that are null aren't waiting), or null. */
+const least = (waits) => waits.reduce((a, b) => (b === null || b === undefined ? a : a === null ? b : Math.min(a, b)), null);
 
 /** How far `at` is from the edge of a place (less than nothing, inside it). */
 const short = (at, p) => Math.hypot(p.x - at.x, p.z - at.z) - p.r;
@@ -117,6 +129,8 @@ const LEAF = {
     test: (at, dt, has) => has(spec.ids ?? spec.kind),
     // (Every entry of a kind is no one place: only those it names are somewhere to go.)
     where: (at, ctx) => (spec.ids && ctx ? nearest(at, spec.ids.map((id) => (ctx.has(id) ? null : (ctx.of(id)?.where(at, ctx) ?? null)))) : null),
+    // (…and what's being held is whichever of those is.)
+    wait: (ctx) => (spec.ids && ctx ? least(spec.ids.map((id) => (ctx.has(id) ? null : (ctx.of(id)?.wait?.(ctx) ?? null)))) : null),
   }),
   /** F at a spot. `pressed` is set by whoever hears the key (Engine.press), and used up by the asking. */
   interact(spec, key) {
@@ -152,6 +166,7 @@ const GROUP = {
       count: () => [done.size, kids.length],
       has: (i) => done.has(i),
       where: (at, ctx) => nearest(at, kids.map((k, i) => (done.has(i) && !ctx?.all ? null : k.where(at, ctx)))),
+      wait: (ctx) => least(kids.map((k, i) => (done.has(i) ? null : k.wait(ctx)))),
       waiting: () => kids.flatMap((k, i) => (done.has(i) ? [] : k.waiting())),
       keep: () => (done.size ? [...done].sort((a, b) => a - b) : undefined),
       take(v) {
@@ -172,6 +187,7 @@ const GROUP = {
       // (Every one of them is asked each time: a press that was meant for one isn't left waiting.)
       test: (at, dt, has) => kids.map((k) => k.test(at, dt, has)).some(Boolean),
       where: (at, ctx) => nearest(at, kids.map((k) => k.where(at, ctx))),
+      wait: (ctx) => least(kids.map((k) => k.wait(ctx))),
       waiting: () => kids.flatMap((k) => k.waiting()),
       rest: () => kids.forEach((k) => k.rest()),
     };
@@ -187,6 +203,8 @@ const GROUP = {
     const timed = spec.within > 0;
     let i = 0;
     let t = 0;
+    /** What the clock said as each was reached, this run. */
+    let marks = [];
     const node = {
       kids,
       lapsed: false,
@@ -200,6 +218,7 @@ const GROUP = {
           if (back && !due) {
             i = 1;
             t = 0;
+            marks = [0];
             return false;
           }
           if ((t += dt) > spec.within) {
@@ -208,12 +227,18 @@ const GROUP = {
             return false;
           }
         }
-        if (due) i++;
+        if (due) {
+          i++;
+          if (timed) marks.push(t);
+        }
         return i >= kids.length;
       },
       left: () => (timed && i > 0 && i < kids.length ? Math.max(0, spec.within - t) : null),
       took: () => (timed && i >= kids.length ? t : null),
+      marks: () => (timed ? [...marks] : null),
       where: (at, ctx) => (ctx?.all ? kids[0].where(at, ctx) : i < kids.length ? kids[i].where(at, ctx) : null),
+      // (The one that's due. Back on the first of a race that's being run, that one's clock is no step's to wait for.)
+      wait: (ctx) => (i < kids.length ? kids[i].wait(ctx) : null),
       pass(dt) {
         if (timed && i > 0 && i < kids.length && dt > 0) t += dt;
       },
@@ -227,6 +252,7 @@ const GROUP = {
       rest() {
         i = 0;
         t = 0;
+        marks = [];
         kids.forEach((k) => k.rest());
       },
     };

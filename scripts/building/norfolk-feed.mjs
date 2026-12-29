@@ -117,6 +117,25 @@ async function passes(timelapse, repo, branch) {
   try {
     names = await fs.readdir(timelapse);
   } catch {}
+  // (Every commit on the branch, read once: each pass's commit is looked up here, rather than with three git
+  // calls of its own. With hundreds of passes those calls took longer than the feed is given, under load.)
+  let index = null;
+  try {
+    index = git(repo, 'log', branch, '--no-renames', '--name-only', '--format=%x1e%H%x1f%h%x1f%cI%x1f%s')
+      .split('\x1e')
+      .filter((record) => record.trim())
+      .map((record) => {
+        const [head, ...files] = record.split('\n');
+        const [full, id, time, text] = head.split('\x1f');
+        return { full, id, time, text: (text ?? '').trim(), files: files.map((f) => f.trim()).filter(Boolean) };
+      });
+  } catch {}
+  const lookup = (prefix) => {
+    const hits = index.filter((c) => c.full.startsWith(prefix));
+    if (hits.length !== 1) throw new Error('no such commit on ' + branch + ': ' + prefix);
+    const { id, time, text, files } = hits[0];
+    return { id, time, text, files };
+  };
   for (const name of names) {
     const m = /^day(\d+)-([0-9a-f]{6,40})$/.exec(name);
     if (!m) continue;
@@ -133,10 +152,11 @@ async function passes(timelapse, repo, branch) {
       .filter((m) => m && !/^\d+-/.test(m[1]) && files.includes(m[1] + '-after.png'))
       .map((m) => ({ stem: m[1], before: path.join(dir, m[0]), after: path.join(dir, m[1] + '-after.png') }));
     // (Composite before/after grids: <stem>-comparison.jpg, Before on the left, After on the right, 16:9 rows.)
+    // (From the morning of 25 Dec most passes save their grid as plain comparison.jpg, with no stem in front of it.)
     const comparisons = files
-      .map((f) => /^([\w-]+)-comparison\.(?:jpe?g|png)$/i.exec(f))
-      .filter((m) => m && !/^\d+-/.test(m[1]))
-      .map((m) => ({ stem: m[1], file: path.join(dir, m[0]) }));
+      .map((f) => /^(?:([\w-]+)-)?comparison\.(?:jpe?g|png)$/i.exec(f))
+      .filter((m) => m && !/^\d+-/.test(m[1] ?? ''))
+      .map((m) => ({ stem: m[1] ?? 'comparison', file: path.join(dir, m[0]) }));
     if (!shots.size && !closeups.length && !comparisons.length) continue;
     let meta = {};
     try {
@@ -144,10 +164,13 @@ async function passes(timelapse, repo, branch) {
     } catch {}
     let commit = null;
     try {
-      const [id, time, text] = git(repo, 'show', '-s', '--format=%h%x1f%cI%x1f%s', m[2]).trim().split('\x1f');
-      git(repo, 'merge-base', '--is-ancestor', m[2], branch);
-      const files = git(repo, 'show', '--no-renames', '--name-only', '--format=', m[2]).split('\n').map((s) => s.trim()).filter(Boolean);
-      commit = { id, time, text: (text ?? '').trim(), files };
+      if (index) commit = lookup(m[2]);
+      else {
+        const [id, time, text] = git(repo, 'show', '-s', '--format=%h%x1f%cI%x1f%s', m[2]).trim().split('\x1f');
+        git(repo, 'merge-base', '--is-ancestor', m[2], branch);
+        const files = git(repo, 'show', '--no-renames', '--name-only', '--format=', m[2]).split('\n').map((s) => s.trim()).filter(Boolean);
+        commit = { id, time, text: (text ?? '').trim(), files };
+      }
     } catch {}
     if (!commit) continue;
     const taken = Date.parse(meta.taken ?? '');
@@ -269,8 +292,10 @@ export async function norfolkFeed({ repo, branch = 'feat/norfolk-city', timelaps
       }
       const { view, words } = pick;
       const name = 'norfolk-day' + now.day + '-' + now.id + '-' + view + '-before.jpg';
-      const leftLabel = 'Before - ' + words + (pick.closeup ? '' : ', the pass before');
-      const said = leftLabel + ' and After - ' + words;
+      // (A grid saved as plain comparison.jpg has no name of its own: it's labelled just "Before" and "After".)
+      const leftLabel = view === 'comparison' ? 'Before' : 'Before - ' + words + (pick.closeup ? '' : ', the pass before');
+      const rightLabel = view === 'comparison' ? 'After' : 'After - ' + words;
+      const said = leftLabel + ' and ' + rightLabel;
       const line = streetLine(now.commit.text);
       const no = refused(now.commit, said, name, line);
       if (no) {
@@ -279,7 +304,7 @@ export async function norfolkFeed({ repo, branch = 'feat/norfolk-city', timelaps
         continue;
       }
       const picture = path.join(tmp, name);
-      execFileSync('python3', ['-c', LAY, pick.before, pick.after, picture, leftLabel, 'After - ' + words, '/System/Library/Fonts/Supplemental/Georgia.ttf'], { stdio: 'ignore' });
+      execFileSync('python3', ['-c', LAY, pick.before, pick.after, picture, leftLabel, rightLabel, '/System/Library/Fonts/Supplemental/Georgia.ttf'], { stdio: 'ignore' });
       const [vw, vh] = PAGE.view;
       const previous = was ?? now;
       entries.push({

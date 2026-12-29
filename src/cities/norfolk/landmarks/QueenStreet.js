@@ -269,18 +269,61 @@ function roof(mass, shingles, nave) {
   }
 }
 
-function steeple(mass, centre) {
-  const ring = (r, [x, z] = centre) => Array.from({ length: 8 }, (_, j) =>
-    [x + r * Math.cos(j * Math.PI / 4), z + r * Math.sin(j * Math.PI / 4)]);
-  mass.block(ring(0.92), { base: ridge - 0.7, top: 17.98, tone: cornice });
-  around(mass, ring(0.92), ({ panel, length: w }) => {
-    panel(0.06, w - 0.06, 15.66, 17.68, slate, 0.024);
-    for (let j = 0; j < 8; j++) panel(0.06, w - 0.06, 15.78 + j * 0.23, 15.86 + j * 0.23, silver, 0.046);
+// The octagonal lantern rises out of the ridge, behind the short
+// masonry pinnacle. Centre a louvred face on the avenue, with a
+// pointed hood over each opening and a smaller spire on each hip.
+function steeple(mass, line) {
+  const ring = (r, centre = line.point(line.length / 2, -5.69)) =>
+    Array.from({ length: 8 }, (_, i) => {
+      const a = (i + 0.5) * Math.PI / 4;
+      const [x, z] = line.point(r * Math.cos(a), -r * Math.sin(a));
+      const [u, v] = line.point(0);
+      return [centre[0] + x - u, centre[1] + z - v];
+    });
+  const drum = ring(1.17);
+  mass.block(drum, { base: ridge - 0.94, top: 18.16, tone: silver, edges: false });
+  mass.loft(ring(1.31), ring(1.22), 15.49, 15.81, lintel, { soffit: true });
+  around(mass, drum, (f) => {
+    const { length: w, band, rect } = f, x = w / 2;
+    f.panel(0.09, w - 0.09, 15.82, 17.7, slate, 0.024);
+    for (let j = 0; j < 8; j++) {
+      const y = 15.91 + j * 0.21;
+      band(0.09, w - 0.09, y, y + 0.087, 0.081, silver, 0.015);
+    }
+    const head = r => rect(x - r, x + r, 0.092, -0.58);
+    mass.loft(head(x), head(0.023), 17.63, 19.26, lintel, { soffit: true });
+    arch(mass, f, x, 0.171, 17.86, 18.23, 18.72, 0.103, 0.061, slate);
   });
-  mass.loft(ring(1.03), ring(0.78), 17.85, 18.68, lintel, { soffit: true });
-  mass.loft(ring(0.78), ring(0.036), 18.68, 22.62, silver, { cap: true });
-  for (const p of ring(0.87)) {
-    mass.loft(ring(0.18, p), ring(0.018, p), 17.46, 19.51, precast, { cap: true });
+  // Splay the base of the metal roof behind the gablets. The eight
+  // folds continue to a narrow collar under the tapered finial.
+  mass.loft(ring(1.16), ring(0.81), 18.12, 19.44, silver);
+  mass.loft(ring(0.81), ring(0.105), 19.44, 23.52, silver, { cap: true });
+  const fold = ring(0.81), collar = ring(0.105);
+  drum.forEach((foot, i) => {
+    mass.block(ring(0.115, foot), { base: 15.62, top: 18.11, tone: lintel, edges: false });
+    mass.loft(ring(0.173, foot), ring(0.038, foot), 18.11, 19.61, silver, { cap: true, soffit: true });
+    mass.loft(ring(0.047, fold[i]), ring(0.018, collar[i]), 19.44, 23.52, lintel);
+  });
+  mass.block(ring(0.16), { base: 23.36, top: 23.55, tone: slate, edges: false });
+  mass.loft(ring(0.094), ring(0.019), 23.55, 24.18, bronze, { cap: true });
+}
+
+// The stone cap sweeps up into each higher parapet. Share the same
+// quarter-circle cuts with the masonry beneath it on both sides.
+function shoulders(mass, f, half, y, radius, depth, tone) {
+  for (const sign of [-1, 1]) {
+    const x = f.length / 2 + sign * half;
+    const cut = (a, r, out) => {
+      const u = x + sign * (radius - r * Math.sin(a));
+      return f.rect(Math.min(u, x) - 0.008, Math.max(u, x) + 0.008, out, depth - 0.62);
+    };
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 16, b = (i + 1) * Math.PI / 16;
+      for (const [r, out, color] of [[radius, depth, tone], [radius - 0.16, depth + 0.1, cornice]]) {
+        mass.loft(cut(a, r, out), cut(b, r, out),
+          y + radius - r * Math.cos(a), y + radius - r * Math.cos(b), color, { cap: i === 7 });
+      }
+    }
   }
 }
 
@@ -344,9 +387,11 @@ function facade(mass, bricks, line) {
   }
   const finial = r => line.rect(mid - r, mid + r, -2.86, -3.48);
   mass.block(finial(0.45), { base: 12.98, top: 16.14, tone: cornice });
-  for (let i = 0; i < 7; i++) line.panel(mid - 0.34, mid + 0.34, 13.16 + i * 0.39, 13.47 + i * 0.39, slate, -2.83);
+  for (let i = 0; i < 7; i++) line.panel(mid - 0.34, mid + 0.34, 13.16 + i * 0.39, 13.47 + i * 0.39, precast, -2.83);
   mass.loft(finial(0.54), finial(0.025), 16.14, 17.29, lintel, { cap: true, soffit: true });
-  steeple(mass, point(mid, -4.83));
+  shoulders(mass, line, 4.61, 11.49, 0.59, -3.72, brick);
+  shoulders(mass, line, 1.48, 14.36, 0.5, -3.12, precast);
+  steeple(mass, line);
 }
 
 export function queenStreet(mass, bricks, shingles, ring, glass, decks) {

@@ -5,7 +5,6 @@ import { entranceLights, hotelPodium, visitorFront } from './CityHallDetails.js'
 import { civicBay, civicEntry, deckCount, deckFloors, garageBays, hotelTrim } from './CityHallFronts.js';
 import { hotelEntrance, hotelUpper } from './CityHallHotel.js';
 import { doors, fanlight } from './NorthTrim.js';
-import { parishDoor } from './SaintPaulsChurch.js';
 import { bronzeScreen } from './WellsEntrance.js';
 import { wellsBlock, wellsFront } from './WellsTheatre.js';
 import { edgeFrame } from './Frontage.js';
@@ -181,38 +180,6 @@ export function wellsTheatre(mass, bricks, glass, decks, ring) {
   canopy(mass, side, 0, end, 8.06, 8.88, 0.94, masonry[1]);
 }
 
-function church(mass, glass, f, i) {
-  const { length: w, band, panel } = f;
-  const entrance = i === 6 || i === 20;
-  const n = entrance ? 3 : Math.max(1, Math.round(w / 3.45));
-  if (entrance) {
-    band(0, w / 2 - 1.06, 0.59, 0.77, 0.14, stone);
-    band(w / 2 + 1.06, w, 0.59, 0.77, 0.14, stone);
-  } else band(0, w, 0.59, 0.77, 0.14, stone);
-  band(0, w, 6.93, 7.4, 0.29, lintel);
-  for (let j = 0; j < n; j++) {
-    const x = w / n * (j + 0.5), r = Math.min(0.86, w / n * 0.29);
-    if (entrance && j === 1) {
-      panel(x - 1.06, x + 1.06, 0.03, 3.56, lintel, 0.08);
-      panel(x - 0.89, x + 0.89, 0.04, 3.42, bronze, 0.13);
-      panel(x - 0.04, x + 0.04, 0.04, 3.42, recess, 0.15);
-      band(x - 1.06, x + 1.06, 0, 0.08, 0.26, precast);
-      band(x - 1.27, x + 1.27, 3.55, 3.82, 0.36, lintel);
-      parishDoor(mass, f, i === 6);
-    } else {
-      sash(glass, f, x, 2 * r, 1.35, 4.88, i + j);
-      arch(mass, f, x, r, 4.88, lintel);
-      fanlight(mass, f, x, 4.88, r, lintel);
-      for (const s of [-1, 1]) {
-        const a = x + s * r * 0.49;
-        panel(a - 0.019, a + 0.019, 1.37, 4.88, lintel, 0.137);
-      }
-      band(x - r - 0.11, x + r + 0.11, 1.21, 1.33, 0.21, stone);
-      for (const y of [2.15, 3.94]) panel(x - r, x + r, y, y + 0.06, lintel, 0.14);
-    }
-  }
-}
-
 // The hotel's pale vertical piers frame groups of paired dark sashes.
 // Only the top storey has fanlights. Keep the fascia above them blank.
 function hotelBays(mass, glass, f, base, top, floors) {
@@ -316,8 +283,7 @@ export function northFronts(mass, glass, bricks, ring, id, top, base = 0, floors
       }
     } else if (id === 408624594) {
       deck(mass, glass, bricks, f, top, i);
-    } else if (id === 407401875) church(mass, glass, f, i);
-    else podium(mass, glass, f, id, i, top);
+    } else podium(mass, glass, f, id, i, top);
   });
   return spans;
 }

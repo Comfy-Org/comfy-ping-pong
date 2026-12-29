@@ -33,33 +33,55 @@ export class Facade {
       return plate;
     };
     const upper = height - gallery;
+    const pool = turn === -Math.PI / 2;
     // A dark recessed head and continuous sill tie the tall lights
     // into the stone wings. The door pockets stay behind this line.
     const upperBox = (parts, u, y, depth, w, h, d) => box(parts, u, y, projection + depth, w, h, d);
     upperBox(this.bands, 0, gallery - 0.35, -projection / 2, width, 0.36, projection + 0.58);
-    upperBox(this.frames, 0, height - 0.22, 0, width, 0.22, 0.52);
-    upperBox(this.bands, 0, height - 1.36, -0.29, width, 1.14, 0.26);
-    // The outer two lights turn back slightly at each pier. The
-    // deep bronze uprights stand proud of the continuous transoms.
-    const fold = 0.038;
-    const rails = [0.254, 0.605, 0.875].map(t => [gallery + t * upper, 0.082, 0.16]);
+    // The tall plates sit below a dark strip set back under the roof.
+    // At the pool the outer lights turn into the stone jambs and the
+    // middle light catches the full reflection of the plaza.
+    const fold = pool ? 0.19 : 0.14;
+    const clerestory = height - (pool ? 1.14 : 1.46);
+    const transoms = [gallery + 0.254 * upper, gallery + 0.63 * upper];
+    const levels = [gallery, ...transoms, clerestory, height];
+    upperBox(this.frames, 0, gallery, 0, width, 0.12, 0.36);
+    upperBox(this.frames, 0, clerestory - 0.064, -0.14, width, 0.128, 0.56);
+    upperBox(this.bands, 0, clerestory, -0.52, width, height - clerestory, 0.18);
+    upperBox(this.frames, 0, height - 0.22, -0.21, width, 0.22, 0.58);
     for (let i = 0; i <= bays; i++) {
       const left = -width / 2 + i * bay, mid = left + bay / 2;
       box(this.bands, left, 0, 0.1, 0.18, gallery, 0.42);
-      upperBox(this.frames, left, gallery, -fold, 0.13, upper, 0.31);
+      upperBox(this.frames, left, gallery, -0.15, 0.21, upper, 0.64);
       if (i === bays) break;
       for (let j = 0; j < 3; j++) {
         const u = left + j * pane;
-        const plate = light(u + pane / 2, pane, projection - (j === 0 ? fold : 0),
-          projection - (j === 2 ? fold : 0), gallery, height, rails, this.glass);
-        const uv = plate.attributes.uv;
-        for (let k = 0; k < uv.count; k++) uv.setX(k, (3 * i + j + uv.getX(k)) / 8);
-        if (j) upperBox(this.frames, u, gallery, 0.055, 0.11, upper, 0.3);
+        const a = projection - (j === 0 ? fold : 0), b = projection - (j === 2 ? fold : 0);
+        // Individual panes share the sky gradient across both rails.
+        // Keep the dark top strip of the glass map in the recessed row.
+        for (let row = 0; row < levels.length - 1; row++) {
+          const top = row === 3;
+          const low = levels[row], high = levels[row + 1];
+          const rails = row < 2 ? [[high, pool ? 0.076 : 0.11, 0.19]] : [];
+          const plate = light(u + pane / 2, pane, top ? projection - 0.27 : a,
+            top ? projection - 0.27 : b, low, high, rails, this.glass);
+          const uv = plate.attributes.uv;
+          for (let k = 0; k < uv.count; k++) {
+            const y = uv.getY(k) ? high : low;
+            const v = top ? 0.88 + 0.12 * uv.getY(k) : 0.87 * (y - gallery) / (clerestory - gallery);
+            uv.setXY(k, (3 * i + j + uv.getX(k)) / (3 * bays), v);
+          }
+        }
+        // The aluminium caps stop at the recessed upper lights.
+        if (j) {
+          upperBox(this.frames, u, gallery, -0.104, 0.11, upper, 0.64);
+          upperBox(this.mullions, u, gallery, 0.218, 0.115, clerestory - gallery, 0.052);
+        }
       }
       // Doors onto the dress circle sit in the centre light of
       // each end bay on the five-bay elevation facing the pool.
-      if (turn === -Math.PI / 2 && (i === 0 || i === bays - 1)) {
-        const h = 0.254 * upper;
+      if (pool && (i === 0 || i === bays - 1)) {
+        const h = transoms[0] - gallery;
         upperBox(this.bands, mid, gallery + h - 0.08, 0.122, pane, 0.18, 0.27);
         for (const side of [-1, 1]) {
           upperBox(this.frames, mid + side * pane * 0.25, gallery, 0.08, pane / 2, 0.23, 0.16);

@@ -6,7 +6,7 @@ import { hotelShell } from './HotelArcade.js';
 import { visitorShell } from './VisitorEntry.js';
 import { collegeShops } from './CollegeShops.js';
 import { FRONTAGE } from '../materials.js';
-import { bellTower, churchRoof, churchyard } from './SaintPaulsChurch.js';
+import { saintPaulsChurch } from './SaintPaulsChurch.js';
 import { parishHall } from './ParishHall.js';
 import { granbyTazewell } from './GranbyTazewell.js';
 import { northFronts, wellsTheatre } from './NorthFronts.js';
@@ -66,7 +66,6 @@ const blocks = new Map([
   // City Hall Avenue, the low memorial buildings, towers and churchyard.
   [407402097, [8.9, ash]],
   [407402144, [null, clay, 28.8]], [407402202, [null, red, 21.8]],
-  [407401875, [7.4, brown]],
 ]);
 
 // Continue the existing windows on the distant portions of long walls.
@@ -96,6 +95,10 @@ function ribbons(mass, ring, base, top, floors, span, spans) {
 }
 
 export function northEdge(mass, bricks, decks, b, glass) {
+  if (b.id === 407401875) {
+    saintPaulsChurch(mass, bricks, glass, decks, b.ring);
+    return true;
+  }
   if (parishHall(mass, bricks, decks, b, glass)) return true;
   if (collegeShops(mass, bricks, decks, b, glass)) return true;
   if (b.id === 408624578) {
@@ -153,7 +156,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
     const pitch = detail.length / Math.round(detail.length / 5.5);
     return (j + 1) * pitch > detail.start && j * pitch < detail.end;
   });
-  if (b.area > 450 && !garage && id !== 407401875) {
+  if (b.area > 450 && !garage) {
     roofSheets(decks, ring, eaves + 0.035, 0, 0.92);
   }
 
@@ -165,8 +168,6 @@ export function northEdge(mass, bricks, decks, b, glass) {
     if (floors) {
       const spans = northFronts(mass, glass, bricks, outline, id, top, eaves, floors);
       ribbons(mass, outline, eaves, top, floors, span ?? Infinity, spans);
-    } else if (id === 407401875) {
-      bellTower(mass, bricks, outline, eaves, top);
     } else {
       // Brick stair core on the Tazewell deck.
       around(mass, outline, (f, side) => {
@@ -188,7 +189,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
         band(0, w, top - 0.3, top + 0.12, 0.23, lintel, -0.23);
       });
     }
-    if (id !== 407401875 && outline.every(p => Math.hypot(...p) < 620)) roofSheets(decks, outline, top + 0.035, 0);
+    if (outline.every(p => Math.hypot(...p) < 620)) roofSheets(decks, outline, top + 0.035, 0);
   };
   const hip = (i, a, b, near, far, high, base = eaves) => {
     const { rect } = wall(i);
@@ -225,12 +226,6 @@ export function northEdge(mass, bricks, decks, b, glass) {
       around(mass, tower, ({ length, panel }) => {
         panel(0, length, b.top - 0.72, b.top, cornice, 0.06, lintel);
       });
-      break;
-    }
-    case 407401875: {
-      churchyard(mass, wall(7));
-      churchRoof(mass, bricks, decks, wall(7), eaves);
-      step(wall(7).rect(36.8, 41.7, 8.3, -2.1), 13.2, red);
       break;
     }
   }

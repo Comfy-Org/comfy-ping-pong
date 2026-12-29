@@ -1,7 +1,7 @@
 import { olneyFork, olneyCrossings, starkeRoad, approachWidth, hotelMouth } from './MonticelloNorth.js';
 import { plazaJunction, crossesFork } from './PlazaApproach.js';
 import { arcadeAxis, CIRCLE } from './MacArthurGreen.js';
-import { boulevardSection, stationBay } from './Median.js';
+import { boulevardSection, stationBay, stationTree } from './Median.js';
 import { arenaHalfWidth, brambletonSection, dukeMedianRoads, hotelAvenue } from './BrambletonStreet.js';
 import { clockApproach, flare, hotelSetback, studioApproach, studioFront } from './BoushStreet.js';
 import { Flat } from './geometry.js';
@@ -112,9 +112,25 @@ function mark(seg, junctions, white, yellow) {
       ? (hotelMouth.south - edge(0)[1]) / seg.v : atDrive(seg.x) ? 3.8 : 0;
     let to = hotelEdge && road.id === 1215394623
       ? (hotelMouth.north - edge(0)[1]) / seg.v : atDrive(seg.x + length * seg.u) ? length - 3.8 : length;
+    // Break the white shoulder at the fire apron on Saint Pauls.
+    // Both lane widths meet inside the opening, between the returns.
+    if (!dash && left < 0) {
+      if (road.id === 1055886016) from = Math.max(from, (225 - edge(0)[0]) / seg.u);
+      if (road.id === 1477357010) to = Math.min(to, (250 - edge(0)[0]) / seg.u);
+    }
+    // Leave the two Charlotte garage crossings and the tapered
+    // ends of the pavilion gutter clear of shoulder paint.
+    if (road.id === 20613336 && left < 0 && !dash) {
+      if (seg.x < 0) to = Math.min(to, (-14.7 - edge(0)[0]) / seg.u);
+      else if (seg.x < 16) return;
+      else if (seg.x < 70) to = Math.min(to, (65.9 - edge(0)[0]) / seg.u);
+    }
     // Charlotte runs west. End the outer stripe at the two curb
     // tangents of the Hall drive, including the short link between.
     if (road.id === 20613338 && left < 0 && !dash) {
+      // Leave the short link from the Hall apron to the brick
+      // crossing clear of an isolated dash beside the curb ramp.
+      if (seg.x > 76.7 && seg.x < 85.14) return;
       const x = edge(0)[0];
       if (x > 151.7) to = Math.min(to, (151.7 - x) / seg.u);
       else from = Math.max(from, (139.99 - x) / seg.u);
@@ -399,9 +415,10 @@ function downtownWalks(paths) {
   // Meet the southern border of the through flags at the bay head.
   pave([[hall[35][0], hall[35][1] - 1.2], [hall[36][0], 73.93]]);
   pave([mapped.get(400696220).pts[0], [139.6, hall[22][1]]]);
-  // Carry the scored walk through the Hall loading bay at grade.
-  // The east return follows the plinth out to the boulevard footway.
-  pave([[58, 30.74], [88.6, 30.74], [103.7, 30.74], [119.8, 30.74], [133.46, 27.19]], 3.4);
+  // The dock apron in hallApproach spans the break between the
+  // straight runs. The east return bends towards the boulevard.
+  pave([[58, 30.74], [88.6, 30.74]], 3.4);
+  pave([[103.7, 30.74], [119.8, 30.74], [133.46, 27.19]], 3.4);
   // No raised edge or street furniture across the service drive.
   const crossing = mapped.get(400696226);
   pave(crossing.pts.slice(1, 4).reverse(), crossing.width);
@@ -508,6 +525,8 @@ export function boulevards(plan, plaza) {
     const boush = road.name === 'Boush Street';
     const westCharlotte = road.name === 'West Charlotte Street';
     if (!boush && !westCharlotte && !avenues.has(road.name)) continue;
+    // NorthWalks carries both stripes and the median past the churchyard.
+    if (road.id === 1493537471 || road.id === 690929536) continue;
     if (road.id === studioApproach || road.id === studioFront) continue; // marked with the taper on Boush
     if (boush) {
       const margin = road.width / 2;
@@ -570,8 +589,12 @@ export function boulevards(plan, plaza) {
   // The mapped sidewalk crosses the mouth of Posey Lane as one way.
   // End the paving and the soldier courses at the two curb ramps.
   const paved = plan.paths.flatMap(p => {
+    // The tower link spans Atlantic above the traffic lanes.
+    if (p.id === 408470350) return [];
     // YoungWalks follows the turn into Olney, clear of the gutter.
     if (p.id === 1304456983) return [];
+    // The last three legs turn onto the brick walk at Town Point Center.
+    if (p.id === 611709202) return [{ ...p, pts: p.pts.slice(0, -3) }];
     // GranbyStreet fits the narrow walks between the Plume shop
     // fronts and the gutter. Keep only the continuations beyond them.
     if (p.id === 611709199) return [{ ...p, pts: p.pts.slice(0, -1) }];
@@ -684,7 +707,6 @@ export function boulevards(plan, plaza) {
     1304456984, 1304456986, 1304456988, 1304456989, 1304456990, // Olney and Whitaker
     392769143, 1304309776, 1304309778, 1312125744, 1492961072, 1492961075, // York and Bute
     392769141, 392769221, 1492978517, 1492978519, 1492978520, // Boush
-    1304315911, 1304315915, // Starke and the entrance at 741 Monticello
     1324744806, 1324744816, // Posey Lane at the court and Bute
     ...granbyCrossings, ...outerCrossings,
   ]);
@@ -692,7 +714,7 @@ export function boulevards(plan, plaza) {
     ...crossingDrives.keys(),
     1304315908, // Granby at Starke
     392769156, 1454030440, 1454030438, 407973508, 625191248, // Freemason
-    1324737886, 1324738440, 1478676485, 1492972451, 1492972452, // Scope Plaza
+    1324737886, 1478676485, 1492972451, 1492972452, // Scope Plaza
     ...downtownCrossings,
   ]);
   for (const { road, at, length } of crossings) {
@@ -704,14 +726,17 @@ export function boulevards(plan, plaza) {
     // WatersideDrive splits the ladders at the two refuge islands.
     if (road.id === 408075476 || road.id === 612811015 || road.id === 408075475 || road.id === 1493619919) continue;
     if (road.id === 408624563 || road.id === 392769160) continue; // continuous ladders at the Tide bend in MonticelloMedian
-    if (road.id === 400665838) continue; // continuous Bute crossing in PlazaApproach
+    if (road.id === 400665838 || road.id === 1324738440) continue; // Bute and grand stair in PlazaApproach
     if (road.id === 392769157) continue; // four continuous crossings at the Baylor corner in BankStreet
+    if (road.id === 1304315911 || road.id === 1304315915) continue; // fitted to the Starke and Monticello gutters
     if (olneyCrossings.has(road.id)) continue; // fitted to the refuge islands in MonticelloNorth
     if (charlotte.has(road.id) || platformCrossings.has(road.id)) continue;
     if (road.id === 408624565 || road.id === 1492977175 || road.id === 1492977177) continue; // Brooke to City Hall in GranbyStreet
     if (road.id === 1492977176 || road.id === 392769208) continue; // tower corner in GranbyStreet
     if (road.id === 392769204) continue; // all three City Hall ladders follow the Boush returns
     if (road.id === 392769202 || road.id === 1413495035) continue; // Plume corners in GranbyStreet
+    if (road.id === 1492977170) continue; // full-width ladder to Monticello Arcade in AtlanticStreet
+    if (road.id === 611709185 || road.id === 611709209) continue; // both Selden approaches in AtlanticStreet
     if (road.id === 611709190) continue; // skew ladder between the Main Street kerbs in GranbyStreet
     if (road.id === 625191254 || road.id === 625191256) continue; // fitted to the campus gutters in GranbyStreet
     if (road.id === 1215394612) continue; // paired Yarmouth parking cuts in WestWalks
@@ -721,6 +746,7 @@ export function boulevards(plan, plaza) {
     // One continuous ladder over the Boush fork, laid with the hotel kerb.
     if (road.id === 1493522574 || road.id === 1493522576) continue;
     if (road.id >= 1272229008 && road.id <= 1272229011) continue; // four Olney ladders in GranbyStreet
+    if (road.id === 1493526851) continue; // skew Cumberland sills in MarketStreet
     if (road.id === 1140671179) continue; // fitted to the Magazine Lane return in BrambletonStreet
     if (road.id === 1215394591) continue; // fitted to the bank drive on Boush
     if (saintPaulsCuts.has(road.id) || crossesBrambleton(road.id)) continue;
@@ -772,7 +798,7 @@ export function boulevards(plan, plaza) {
             // and Bute ramps at different offsets from the survey nodes.
             const inset = start === 0 && road.id === 1304309778 ? 0.81
               : start === 0 && road.id === 392769143 ? -1.16 : 0;
-            const plazaApron = (road.id === 1324738440 && i === n) || road.id === 1492972451 ||
+            const plazaApron = road.id === 1492972451 ||
               (road.id === 1324737886 && run[1][1] < 105);
             if (!plazaApron) walks.ribbon([at(start + inset, 0), run[1]], road.width, false);
             const span = i * length / n - start;
@@ -782,10 +808,7 @@ export function boulevards(plan, plaza) {
               // intermediate median refuges in their own paving.
               const edge = start;
               const point = edge ? (t, d) => at(edge + span - t, -d) : at;
-              // At 741 both crossing nodes sit on the centre of the
-              // through walk. Butt the apron against its clay band.
-              const trim = road.id === 1304315915 ? 1.2 : inset;
-              landings.push({ at: (t, d) => point(t + trim, d), length: span - trim,
+              landings.push({ at: (t, d) => point(t + inset, d), length: span - inset,
                 width: road.width, crossing: road.id, granby: granbyCrossings.has(road.id) });
             }
           }
@@ -806,8 +829,14 @@ export function boulevards(plan, plaza) {
       tree.clearance = Math.hypot(x + 175, z - 198) < 4 ? 5.75 : 4.35;
     }
   }
+  // Move the well out of the Queen Street stair apron before sizing
+  // the grilles. Keep the tree on the same line behind the through walk.
+  const stairTree = planted.find(({ at: [x, z] }) => x > 216 && x < 226 && z > -179 && z < -173);
+  if (stairTree) stairTree.at = [212.55, -173.89];
   const brambleton = brambletonWalks(avenue, roads, paved, planted);
   for (const tree of planted) {
+    // The station walk has rectangular planting beds inset in the brick.
+    if (stationTree(tree)) continue;
     if (!tree.guardRadius && !tree.brambleton && !tree.boulevard && !tree.granby) grass.disc(...tree.at, 1.2);
   }
   return { white, yellow, grass, brick, stalls, borders: [], trees: planted, bars, walks, bays: [], lotSegments: { roads, paths }, brambleton, landings, eastRamps, eastPaint, crossingBed,

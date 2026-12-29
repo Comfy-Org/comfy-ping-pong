@@ -121,18 +121,22 @@ function pressedSteelFace(radius, halfWidth) {
 
 // ------------------------------------------------------------------ the two wheels matched to a photograph
 
-/** The curb sedan's nine-spoke alloy ('nine') and the curb wagon's pressed steel wheel ('steel'), as they were. */
+/**
+ * The curb sedan's nine-spoke alloy ('nine') and the curb wagon's pressed steel wheel ('steel'), as
+ * they were. Their tyres are the shape they were too, and are rubber like the rest.
+ */
 function photoWheel(r, tw, style) {
   const straightSpokes = style === 'nine', steel = style === 'steel';
   const ri = r * (straightSpokes ? .724 : .68), h = tw / 2;
   const parts = [];
-  const shoulder = [
-    [ri - 0.01, 0.80], [ri + 0.008, 0.86], [r*0.76, 0.98], [r*0.84, 1.02],
-    [r*0.91, 0.97], [r*0.96, 0.86], [r*0.989, 0.68], [r, 0.43],
-  ];
+  const shoulder = fittedFace(r, ri);
   const prof = [...shoulder.map(([rad, width]) => [rad, -width*h]),
     ...shoulder.slice().reverse().map(([rad, width]) => [rad, width*h])].map(([a, b]) => new THREE.Vector2(a, b));
-  parts.push(tint(new THREE.LatheGeometry(prof, 48), '#151515'));
+  // Its tyre is rubber like any other, and says so (assemble): the tread and the wall are drawn on it.
+  const rubber = [r, ri, h, 0];
+  const carcass = tint(new THREE.LatheGeometry(prof, 48), '#151515');
+  carcass.userData.tyre = rubber;
+  parts.push(carcass);
   parts.push(disc(ri, h * 0.1, '#1d1e20'));
   parts.push(disc(ri * 0.78, h * 0.25, steel ? '#212323' : '#444744', straightSpokes ? 32 : 12));
   parts.push(disc(ri * 0.3, h * 0.3, '#3b3d40', 10));
@@ -144,6 +148,7 @@ function photoWheel(r, tw, style) {
     parts.push(...curbWheelFace(ri,h));
     for(const [radius,offset] of [[r*.80,h*.997],[r*.88,h*1.00]]){
       const bead=new THREE.TorusGeometry(radius,.0012,5,64).rotateX(Math.PI/2);
+      bead.userData.tyre = rubber;
       // Offsetting the rim below also moves these sidewall ridges back.
       parts.push(tint(bead.translate(0,offset+.004,0),'#1c1c1b'));
     }
@@ -154,9 +159,7 @@ function photoWheel(r, tw, style) {
   // other models sit farther back from the shoulder.
   const setback=straightSpokes ? .004 : .023;
   for (const rim of parts.slice(1)) rim.translate(0,-setback,0);
-  const g = merge(parts);
-  g.rotateZ(-Math.PI / 2);
-  return g;
+  return assemble(parts);
 }
 
 function disc(rad, y, col, seg = 12) {
@@ -263,15 +266,78 @@ function castFace(ri, { count, root, tip, slot = 0, hub, dish }) {
 const lathe = (profile, segments, color) => tint(new THREE.LatheGeometry(profile.map(([rad, y]) => new THREE.Vector2(rad, y)), segments), color);
 
 /**
+ * What is moulded into a tyre besides its shape. None of it is a triangle: the rubber's finish
+ * draws it (Finishes.js), where the tyre says it is rubber (`tyre`, below). And none of it is
+ * writing: every mark is a ring round the wheel or one cut repeated evenly round it, and the
+ * band of the wall where a maker's name would be is left plain.
+ *
+ * Across the tread, stations are shares of half the tyre's width, from its middle. Up the wall
+ * they are shares of its height, from the edge of the rim to the shoulder (tyreWall).
+ */
+export const TYRE = {
+  groove: [0.14, 0.31], // the two grooves that are in the mesh: where each begins and ends
+  outer: [0.525, 0.585], // a narrower groove each side of them, where the tread turns down to the shoulder
+  blocks: 64, // cuts across each shoulder, this many round: from the outer groove out over the shoulder
+  cut: 0.17, // … each this share of the way from one to the next across
+  lean: 0.4, // … and leaning back, by this share of that at the tyre's edge
+  sipe: 0.055, // the ribs between the grooves are cut across too, in step with the shoulders: this fine
+  guard: [0.07, 0.25], // on the wall: a rib round the rim, which keeps a kerb off it
+  rings: [0.43, 0.75], // two fine raised rings, and nothing between them
+  ribbed: [0.8, 0.95], // a band of fine ribs under the shoulder …
+  ribs: 360, // … this many round
+};
+
+/** Where a tyre's wall is, as radii: from the edge of its rim to where its shoulder turns over. */
+export const tyreWall = (r, ri) => [ri + 0.008, r * 0.95];
+
+/** A tyre's outer face from its bead to the middle of its tread: [radius, share of half its width] at each turn of it. */
+export function tyreFace(r, ri) {
+  const [g0, g1] = TYRE.groove, [w0, w1] = tyreWall(r, ri);
+  return [[ri - 0.01, 0.8], [w0, 0.86], [r * 0.78, 0.99], [r * 0.87, 1.01], [w1, 0.9], [r * 0.989, 0.68],
+    [r, 0.46], [r, g1], [r - 0.009, (g0 + g1) / 2], [r, g0]];
+}
+
+/**
+ * The same for the tyre of a wheel matched to a photograph: a squarer shoulder, and a tread with
+ * no grooves in the mesh (the finish shades them where they would be).
+ */
+export function fittedFace(r, ri) {
+  return [
+    [ri - 0.01, 0.80], [ri + 0.008, 0.86], [r*0.76, 0.98], [r*0.84, 1.02],
+    [r*0.91, 0.97], [r*0.96, 0.86], [r*0.989, 0.68], [r, 0.43],
+  ];
+}
+
+/**
  * A tyre about the y axis: bead, a sidewall that bulges, a rounded shoulder and two grooves in the
  * tread. (Each groove is a V: from where a tyre is seen, its floor is under a pixel wide.)
+ * `userData.tyre` is its radius, its rim's and half its width, and where its middle is along the axle.
  */
-function tyre(r, ri, h, segments = 28) {
-  const tread = [[r, 0.46], [r, 0.31], [r - 0.009, 0.225], [r, 0.14]];
-  const face = [[ri - 0.01, 0.8], [ri + 0.008, 0.86], [r * 0.78, 0.99], [r * 0.87, 1.01], [r * 0.95, 0.9], [r * 0.989, 0.68], ...tread];
+function tyre(r, ri, h, segments = 28, at = 0) {
+  const face = tyreFace(r, ri);
   // The inner sidewall is only ever seen edge on, under the car.
-  const inner = [[ri - 0.01, 0.8], [r * 0.9, 0.97], ...tread];
-  return lathe([...inner.map(([rad, w]) => [rad, -w * h]), ...face.slice().reverse().map(([rad, w]) => [rad, w * h])], segments, '#151515');
+  const inner = [face[0], [r * 0.9, 0.97], ...face.slice(6)];
+  const g = lathe([...inner.map(([rad, w]) => [rad, -w * h]), ...face.slice().reverse().map(([rad, w]) => [rad, w * h])], segments, '#151515');
+  g.userData.tyre = [r, ri, h, at];
+  return at ? g.translate(0, at, 0) : g;
+}
+
+/**
+ * The parts of a wheel as one mesh, axis along x, which says which of itself is rubber: `tyre`
+ * is noughts on the metal, and on a tyre what tyre() said of it.
+ */
+function assemble(parts) {
+  const counts = parts.map((part) => (part.index ? part.index.count : part.attributes.position.count));
+  const g = merge(parts);
+  g.rotateZ(-Math.PI / 2);
+  const rubber = new Float32Array(g.attributes.position.count * 4);
+  let from = 0;
+  parts.forEach((part, i) => {
+    if (part.userData.tyre) for (let j = from; j < from + counts[i]; j++) rubber.set(part.userData.tyre, j * 4);
+    from += counts[i];
+  });
+  g.setAttribute('tyre', new THREE.BufferAttribute(rubber, 4));
+  return g;
 }
 
 /** A wheel nut: six flats and a cap. (Its foot is in its seat.) */
@@ -357,6 +423,9 @@ function truckDisc(ri, h, deep) {
  *          a truck's disc (truck), or one of the two matched to a photograph (steel, nine)
  *   tone   silver or graphite, for the alloys
  *   dual   a second tyre inboard of the first, and the deep face of a driven pair (truck only)
+ *
+ * Every wheel says which of itself is rubber (`tyre`: see assemble), so that its tread can be
+ * drawn on it.
  */
 export function wheelGeo(r, tw, style = 'twin', { tone = 'silver', dual = false } = {}) {
   if (style === 'nine' || style === 'steel') return photoWheel(r, tw, style);
@@ -367,10 +436,8 @@ export function wheelGeo(r, tw, style = 'twin', { tone = 'silver', dual = false 
   else if (style === 'cap') parts.push(...coveredSteel(ri, h));
   else parts.push(...alloy(ri, h, FACES[style] ? style : 'twin', TONES[tone] ?? TONES.silver));
   // The inboard tyre of a pair is seen past the outer one: its tread and the gap between them.
-  if (dual) parts.push(tyre(r, ri, h, 20).translate(0, -(tw + 0.035), 0), disc(ri, -(tw + 0.035) + h * 0.5, '#1a1b1c', 16));
-  const g = merge(parts);
-  g.rotateZ(-Math.PI / 2);
-  return g;
+  if (dual) parts.push(tyre(r, ri, h, 20, -(tw + 0.035)), disc(ri, -(tw + 0.035) + h * 0.5, '#1a1b1c', 16));
+  return assemble(parts);
 }
 
 /**

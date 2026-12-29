@@ -88,9 +88,22 @@ function ease(z, a, b) {
   return t * t * (3 - 2 * t);
 }
 
-// The parking lane ends at the brick build-outs on either side of
-// the station shops. Both tapers share the carriageway and curb samples.
-export const stationBay = z => 2.32 * ease(z, 214.8, 220.5) * (1 - ease(z, 252.5, 258.2));
+export function stationTree({ at: [x, z] }) {
+  return x > -73 && x < -70 && z > 165 && z < 263;
+}
+
+// Tight corners inside the station parking bay, broader shoulders
+// on the two projecting brick walks. The line between the circle
+// centres passes through their common tangent point.
+export function stationBay(z) {
+  const depth = 2.12, inner = 1.27, outer = 1.78;
+  const sum = inner + outer;
+  const length = Math.sqrt(depth * (2 * sum - depth));
+  const t = Math.max(220.3 - z, z - 252.8, 0);
+  if (t >= length) return 0;
+  if (t < length * inner / sum) return depth - inner + Math.sqrt(inner ** 2 - t ** 2);
+  return outer - Math.sqrt(outer ** 2 - (length - t) ** 2);
+}
 
 export function boulevardSection(road, z) {
   const half = road.width / 2;
@@ -142,6 +155,13 @@ export function boulevardSection(road, z) {
       const width = target => 5.425 + split * (target - 5.425 + release * (8.775 - target));
       return [width(outer), width(inner)];
     }
+    // At the churchyard the first extra lane opens on the median
+    // side. Only flare the outer lane once the walk turns into the yard.
+    case 1493537471:
+    case 690929536: {
+      const outer = 5.425 + 0.38 * ease(z, 466, 515) + 2.97 * ease(z, 531, 553);
+      return [outer, 5.425 + 3.35 * ease(z, 466, 499)];
+    }
     // Boush gains a pair of northbound lanes at York. Across the
     // divider, southbound traffic gains a turn lane approaching Bute.
     case 277422288: {
@@ -162,6 +182,8 @@ export function carriagewayEdges(road) {
   const { pts, width } = road;
   const left = [], right = [];
   const slope = (i) => {
+    if (i === 0 && road.id === 1493537471) return -0.086;
+    if ((i === 0 && road.id === 690929536) || (i === pts.length - 1 && road.id === 1493537471)) return -0.17;
     // Keep the normals common at the two way splits along the bend.
     if ((i === 0 && road.id === 690929588) || (i === pts.length - 1 && road.id === 1477357012)) return 0.69;
     if ((i === 0 && road.id === 1064331020) || (i === pts.length - 1 && road.id === 690929588)) return 0.32;
@@ -172,7 +194,7 @@ export function carriagewayEdges(road) {
   for (let j = 1; j < pts.length; j++) {
     const [a, b] = pts[j - 1], [x, z] = pts[j];
     const n = Math.ceil(Math.hypot(x - a, z - b) / 2);
-    // Add half-metre samples only on the two short parking tapers.
+    // Sample the tight station returns at most a quarter metre apart.
     // The long straight portions keep their usual spacing.
     const sample = t => {
       const station = b + t * (z - b);
@@ -186,9 +208,26 @@ export function carriagewayEdges(road) {
     if (j === 1) sample(0);
     for (let i = 1; i <= n; i++) {
       if (road.id === 1585467994 && stationBay(b + (i - 1) / n * (z - b)) !== stationBay(b + i / n * (z - b))) {
-        for (const step of [0.75, 0.5, 0.25]) sample((i - step) / n);
+        for (let step = 1; step < 8; step++) sample((i - 1 + step / 8) / n);
       }
       sample(i / n);
+    }
+  }
+  // At the parking returns the curb turns independently of the road
+  // axis. Bisect the adjoining segments so the gutter, granite and
+  // brick courses keep their true widths through both arcs.
+  if (road.id === 1585467994) {
+    const edge = right.map(at => at(0));
+    const normal = ([x, z], [u, v]) => {
+      const length = Math.hypot(u - x, v - z);
+      return [(z - v) / length, (u - x) / length];
+    };
+    for (let i = 1; i < edge.length - 1; i++) {
+      const [x, z] = edge[i];
+      if (z < 215 || z > 258 || (z > 221 && z < 252)) continue;
+      const [a, b] = normal(edge[i - 1], edge[i]), [c, d] = normal(edge[i], edge[i + 1]);
+      const scale = 1 / (1 + a * c + b * d);
+      right[i] = offset => [x + offset * scale * (a + c), z + offset * scale * (b + d)];
     }
   }
   return { left, right, sign };
@@ -201,6 +240,7 @@ export function paveApproach(road, kerbs, roadway) {
   for (const [layer, extra] of [[kerbs, 0.28], [roadway, 0]]) {
     const contour = (at) => at(extra);
     layer.shape([...left.map(contour), ...right.map(contour).reverse()]);
+    if (road.id === 690929536) layer.disc(...road.pts.at(-1), road.width / 2 + extra);
   }
   return true;
 }

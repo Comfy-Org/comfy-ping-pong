@@ -1,6 +1,6 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { sillStones } from './EastCorners.js';
-import { courtIsland, courtRefuge, cumberlandFork } from './NorthLandings.js';
+import { courtRefuge, cumberlandFork } from './NorthLandings.js';
 import { banks } from './WalkRuns.js';
 
 // Herringbone up to the shop thresholds. A darker course follows
@@ -114,10 +114,11 @@ export function northCorners({ path, pave, northCrossings, landings, borders, br
     [131.31, 578.27], [130.82, 579.85], [131.53, 582.67], [128.58, 583.74]], -1);
   grass.shape([[126.81, 580.02], [130.94, 577.92], [130.08, 579.63],
     [130.65, 582.13], [128.01, 583.15]]);
-  courtIsland({ crossingBed, borders, grass }, mass);
-  // Finish the grass verge on the rising side of the garage drive.
-  // Its sharp change of angle is outside the crossing bars.
-  lip([[153.35, 556.75], [155.01, 560.22], [156.3, 560.06]], 1);
+  lip([[141.38, 578.99], [140.32, 578.49], [139.41, 574.82], [140.02, 573.69],
+    [148.68, 570.81], [150.25, 571.03], [153.67, 573.17],
+    [153.54, 574.82], [141.38, 578.99]], -1);
+  grass.shape([[141.17, 574.23], [148.6, 571.68], [149.84, 571.91], [152.85, 573.7],
+    [152.86, 574.29], [141.97, 578.02]]);
 
   const fork = cumberlandFork({ crossingBed, landings, borders }, mass, path(1216905209));
   warning(framed, fork, 1.26);

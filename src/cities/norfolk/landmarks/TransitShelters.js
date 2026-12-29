@@ -30,61 +30,139 @@ function skin(shell, bays, rows, warp, steel = false) {
   shell.add(g);
 }
 
-// One open pavilion at the street. The offset legs spring from a low
-// stone plinth. Transverse ribs follow the two slopes of the folded roof.
+// Set out the two leaves separately. The street end sweeps much
+// farther over the walk than the narrow end facing the boarding loop.
+// Each change of bearing lands directly above a transverse beam.
 function streetShelter({ axis, mass, shell, block, shadow }) {
   const { point, length, rect, band } = axis;
   const mid = length / 2, center = -1.7;
-  const roof = (s, v) => 3.86 + .055 * Math.abs(s - mid) + .123 * Math.abs(v);
-  skin(shell, 12, 8, (u, v, h) => {
-    const d = 6.5 - v * 13;
-    const end = 1.8 * Math.pow(Math.abs(d) / 6.5, 3);
-    const s = -1 + end + (length + 2 - 2 * end) * u;
-    const [x, z] = point(s, center + d);
-    return [x, roof(s, d) + .23 * h, z];
-  });
-  const foot = rect(mid - 4.4, mid + 4.4, center + .81, center - .81);
-  block(foot, .56, t.cornice);
-  band(mid - 4.48, mid + 4.48, .56, .64, center + .87, t.lintel, center - .87);
-  shadow(mid, center, 9, 1.68);
-  for (const side of [-1, 1]) {
-    const leg = mid + side * 3.8;
-    const joint = (s, r) => rect(s - r, s + r, center + .22, center - .22);
-    mass.loft(joint(leg, .33), joint(leg - side * 1.23, .22), .62, 3.88, t.slate);
-    // Taper the spine over the inclined legs.
-    skin(shell, 1, 1, (u, v, h) => {
-      const s = mid + (side === 1 ? u : u - 1) * (mid + .87);
-      const [x, z] = point(s, center + .22 - .44 * v);
-      return [x, roof(s, 0) + .04 - (1 - h) * (.51 - .026 * Math.abs(s - mid)), z];
-    }, true);
-  }
-  for (let j = 0; j <= 8; j++) {
-    const s = .94 + (length - 1.88) * j / 8;
+  const roof = (s, d) => 3.94 + .032 * (s - mid) + .174 * Math.abs(d);
+  // Along the spine, then perpendicular distances to the two eaves.
+  const sections = [[-.28, 1.7, 1.38], [1.32, 3.24, 4.07], [4.97, 5.18, 5.78],
+    [8.57, 5.07, 4.58], [12.06, 4.54, 3.42], [15.73, 3.08, 1.73], [length + .27, 1.68, 1.06]];
+  for (let j = 0; j < sections.length; j++) {
+    const row = sections[j], next = sections[j + 1];
     for (const side of [-1, 1]) {
+      const k = side > 0 ? 1 : 2;
+      const fraction = v => side > 0 ? 1 - v : v;
+      if (next) {
+        skin(shell, 3, 4, (u, v, h) => {
+          const s = row[0] + (next[0] - row[0]) * u;
+          const d = side * fraction(v) * (row[k] + (next[k] - row[k]) * u);
+          const [x, z] = point(s, center + d);
+          return [x, roof(s, d) + .21 * h, z];
+        });
+      }
       skin(shell, 1, 1, (u, v, h) => {
-        const d = (side === 1 ? 1 - v : -v) * 6.32;
-        const along = s + .18 * (u - .5);
-        const [x, z] = point(along, center + d);
-        return [x, roof(along, d) + .025 - (1 - h) * (.33 - .024 * Math.abs(d)), z];
+        const d = side * fraction(v) * (row[k] - .09);
+        const s = row[0] + .16 * (u - .5);
+        const [x, z] = point(s, center + d);
+        return [x, roof(s, d) + .025 - (1 - h) * (.39 - .19 * fraction(v)), z];
       }, true);
     }
+  }
+  skin(shell, 1, 1, (u, v, h) => {
+    const s = -.61 + (length + 1.22) * u;
+    const [x, z] = point(s, center + .23 - .46 * v);
+    return [x, roof(s, 0) - .53 + .55 * h, z];
+  }, true);
+
+  // Keep the plinth's walking limit. Splay the two legs toward the
+  // ends of the spine and flare their heads into the beam above.
+  const foot = rect(mid - 4.4, mid + 4.4, center + .81, center - .81);
+  block(foot, .56, t.roofs[1]);
+  band(mid - 4.44, mid + 4.44, .56, .67, center + .84, t.roofs[0], center - .84);
+  for (let j = 0; j < 8; j++) {
+    const a = mid - 4.4 + j * 1.1;
+    band(a + .012, a + 1.088, .08, .55, center + .821, t.roofs[2], center - .821);
+  }
+  shadow(mid, center, 9, 1.68);
+  for (const side of [-1, 1]) {
+    const leg = mid + side * 2.68, head = mid + side * 3.86;
+    const joint = (s, r) => rect(s - r, s + r, center + .22, center - .22);
+    const spring = roof(head, 0) - .87;
+    mass.loft(joint(leg, .21), joint(head - side * .19, .25), .66, spring, t.slate);
+    mass.loft(joint(head - side * .19, .25), joint(head, .61), spring, spring + .46, t.slate, { cap: true });
+  }
+}
+
+// Each return wraps the open wings into a single canopy. Blend the
+// half ellipse into a straight cut at the rib, keeping the panel joints
+// in register with the next bay. Flare the fascia out above the soffit.
+const slot = 1.54, wing = 9.75, bow = 8.6;
+function endCanopy({ axis, shell, spans, center, height }, arrival) {
+  const [a, b] = arrival ? spans.slice(0, 2) : spans.slice(-2);
+  const panels = Math.round((b - a) / 1.6);
+  const nose = (u, q, h) => {
+    const t = arrival ? 1 - u : u;
+    const setback = bow * (1 - Math.sqrt(Math.max(0, 1 - q * q))) + .29 * (1 - h);
+    const s = a + (b - a) * u + (arrival ? t : -t) * setback;
+    const flare = .18 * h * Math.max(0, ((slot + wing) * Math.abs(q) - slot) / wing);
+    const d = center(s) + (slot + wing) * q + Math.sign(q) * flare;
+    const [x, z] = axis.point(s, d);
+    return [x, height(s, d) + .43 * h, z];
+  };
+  skin(shell, panels, 16, (u, v, h) => {
+    // At the tip use equal angles so the outside panels roll smoothly
+    // round the corners. At the join use the vault's two regular grids.
+    const row = 8 - 16 * v;
+    const line = Math.abs(row) <= 1 ? row * slot :
+      Math.sign(row) * (slot + wing * (Math.abs(row) - 1) / 7);
+    const t = arrival ? 1 - u : u;
+    const q = line / (slot + wing);
+    return nose(u, q + t * (Math.sin(row * Math.PI / 16) - q), h);
+  });
+}
+
+function clerestory({ axis, mass, shell, glass, spans, center, height }) {
+  const [a, b] = spans;
+  const at = (s, d) => axis.point(s, center(s) + d);
+  // A broad glazed clerestory tapers into the narrower slot. Wrap the
+  // silver coping, glazing and mullions around the same half ellipse.
+  const arc = Array.from({ length: 13 }, (_, i) => {
+    const theta = Math.PI * i / 12;
+    return [a + 6.2 - 4.82 * Math.sin(theta), -4.08 * Math.cos(theta)];
+  });
+  const rim = [[b, -slot], ...arc, [b, slot]];
+  const cap = s => 6.56 - .9 * Math.max(0, (s - a - 6.2) / (b - a - 6.2));
+  for (let i = 1; i < rim.length; i++) {
+    const [s, d] = rim[i - 1], [t1, d1] = rim[i];
+    const f = face(mass, at(s, d), at(t1, d1));
+    const n = Math.max(1, Math.round(f.length / 1.64));
+    for (let j = 0; j < n; j++) {
+      const l = j * f.length / n, r = (j + 1) * f.length / n;
+      const u = (j + .5) / n, along = s + (t1 - s) * u;
+      const y = cap(along), base = height(along, center(along) + d + (d1 - d) * u) + .12;
+      f.band(l, r, base, y - .04, 0, t.slate, -.14);
+      glass.panel(f.point(l + .048), f.point(r - .048), y - .92, y - .16, t.lancet, .025, t.sky);
+      f.band(l - .036, l + .036, base, y - .07, .068, t.silver);
+    }
+  }
+  const half = arc.slice(0, 7).reverse();
+  // A narrow chord at the tip avoids a collapsed row of panels.
+  const rows = [[half[0][0], .035], ...half.slice(1).map(([s, d]) => [s, -d]), [b, 1.64]];
+  for (let j = 1; j < rows.length; j++) {
+    const [s, width] = rows[j - 1], [end, span] = rows[j];
+    skin(shell, Math.max(1, Math.round((end - s) / 1.6)), 5, (u, v, h) => {
+      const x = s + (end - s) * u;
+      const [px, pz] = at(x, (width + (span - width) * u) * (1 - 2 * v));
+      return [px, cap(x) - .18 * (1 - h), pz];
+    });
   }
 }
 
 function vaults({ axis, mass, glass, shell, spans, center, height }) {
   const { point, band } = axis;
-  for (let i = 1; i < spans.length; i++) {
+  for (let i = 2; i < spans.length - 1; i++) {
     const a = spans[i - 1], b = spans[i];
+    // Both wings meet on the same cut above each pair of columns.
+    // The eave sweeps towards the berth and back within the bay.
     for (const side of [-1, 1]) {
       skin(shell, Math.round((b - a) / 1.6), 7, (u, v, h) => {
         const r = side > 0 ? 1 - v : v;
-        // Curl the two terminal corners back towards the island. The
-        // opposite eaves are staggered in plan with the actual bus bays.
-        const cut = 4.45 * r ** 3;
-        const left = a + (i === 1 ? cut : .012);
-        const right = b - (i === spans.length - 1 ? cut : .012);
-        const s = left + (right - left) * u;
-        const d = center(s) + side * (1.54 + 9.75 * r) + (.82 - 1.64 * u) * r;
+        const s = a + (b - a) * u;
+        const sweep = .82 * Math.sin(2 * Math.PI * u);
+        const d = center(s) + side * (slot + (wing + .18 * h) * r) + sweep * r;
         const [x, z] = point(s, d);
         return [x, height(s, d) + .43 * h, z];
       });
@@ -93,7 +171,7 @@ function vaults({ axis, mass, glass, shell, spans, center, height }) {
     // Beyond the hall the same slot opens to the sky between the wings.
     if (i <= 3) {
       skin(shell, 11, 2, (u, v, h) => {
-        const s = a + u * (b - a), d = center(s) + 1.54 - v * 3.08;
+        const s = a + u * (b - a), d = center(s) + slot * (1 - 2 * v);
         const [x, z] = point(s, d);
         return [x, height(s, d) + .35 * h, z];
       });
@@ -102,11 +180,11 @@ function vaults({ axis, mass, glass, shell, spans, center, height }) {
         const [x, z] = point(s, d);
         return [x, height(s, d) + .98 + .15 * h, z];
       });
-      if (i === 1 || i === 3) {
-        const s = i === 1 ? a : b;
+      if (i === 3) {
+        const s = b;
         const c = center(s), y = height(s, c);
-        const ends = [point(s, c + 1.54), point(s, c - 1.54)];
-        const cap = face(mass, ...(i === 1 ? ends.reverse() : ends));
+        const ends = [point(s, c + slot), point(s, c - slot)];
+        const cap = face(mass, ...ends);
         cap.band(0, cap.length, y + .34, y + 1.01, .03, t.silver, -.06);
         for (let j = 0; j < 3; j++) {
           glass.panel(cap.point(j + .07), cap.point(j + 1), y + .42, y + .94, t.lancet, .06, t.sky);
@@ -115,7 +193,7 @@ function vaults({ axis, mass, glass, shell, spans, center, height }) {
       for (const side of [-1, 1]) {
         const at = u => {
           const s = a + u * (b - a);
-          return point(s, center(s) + side * 1.54);
+          return point(s, center(s) + side * slot);
         };
         const f = side > 0 ? face(mass, at(0), at(1)) : face(mass, at(1), at(0));
         for (let j = 0; j < 10; j++) {
@@ -127,16 +205,18 @@ function vaults({ axis, mass, glass, shell, spans, center, height }) {
         }
       }
     }
-    if (i < spans.length - 1) {
-      const c = center(b);
-      band(b - .13, b + .13, 4.31, 4.64, c + 1.6, t.slate, c - 1.6);
-      for (const side of [-1, 1]) {
-        skin(shell, 1, 1, (u, v, h) => {
-          const d = c + side * (1.54 + 8.98 * (side > 0 ? 1 - v : v));
-          const [x, z] = point(b + (u - .5) * .28, d);
-          return [x, height(b, d) + .1 - (1 - h) * .37, z];
-        }, true);
-      }
+  }
+  // Carry the first and last returns on the same transverse ribs
+  // as the intermediate vaults. The open slot has a silver tie beam.
+  for (const s of spans.slice(1, -1)) {
+    const c = center(s);
+    band(s - .13, s + .13, 4.31, 4.64, c + 1.6, t.silver, c - 1.6);
+    for (const side of [-1, 1]) {
+      skin(shell, 1, 1, (u, v, h) => {
+        const d = c + side * (slot + 8.98 * (side > 0 ? 1 - v : v));
+        const [x, z] = point(s + (u - .5) * .28, d);
+        return [x, height(s, d) + .1 - (1 - h) * .37, z];
+      }, true);
     }
   }
 }
@@ -171,10 +251,12 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
       const leaf = doors.find(k => j === k || j === k + 1);
       const entry = leaf !== undefined;
       const tint = t.officeGlass[(j + i) % 4];
-      const pane = (lo, hi, base, top) => glass.panel(point(left + .04), point(right - .04), lo, hi, base, entry ? .044 : .12, top);
-      pane(.14, 1.13, t.lancet, tint);
+      const pane = (lo, hi, base, top) => glass.panel(point(left + .04), point(right - .04), lo, hi, base, entry && hi <= 2.56 ? .044 : .12, top);
+      // Reflect the pavement below the rail, the sky at eye level
+      // and the dark underside of the vault in the upper lights.
+      pane(.14, 1.13, t.recess, tint);
       pane(1.17, 2.56, tint, t.sky);
-      pane(2.65, head - .03, t.lancet, t.sky);
+      pane(2.65, head - .03, tint, t.lancet);
       const post = j % 4 === 0;
       band(left - .05, left + .05, 0, post ? ceiling(j / n) + .03 : head, .165, post ? t.lancet : t.slate);
       if (post) {
@@ -182,11 +264,18 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
         band(left + .05, left + .115, .16, head, .145, t.studioPaint[0]);
       }
       if (entry) {
+        // The two leaves share a recessed threshold inside a single
+        // deep blue surround, with the transom in the facade plane.
+        if (j === leaf) {
+          for (const x of [left, left + 2 * pitch]) {
+            band(x - .11, x + .11, 0, 2.56, .19, t.lancet);
+          }
+          band(left, left + 2 * pitch, 2.56, 2.77, .29, t.lancet);
+        }
         const handle = j === leaf ? right - .14 : left + .14;
         band(handle - .027, handle + .027, .86, 1.49, .19, t.silver, .13);
         for (const y of [.86, 1.46]) band(handle - .03, handle + .03, y, y + .03, .18, t.silver);
         band(left, right, 0, .14, .115, t.silver);
-        band(left, right, 2.56, 2.77, .29, t.lancet);
       } else {
         band(left, right, 0, .14, .16, t.slate);
         band(left, right, 1.13, 1.17, .17, t.silver);
@@ -220,12 +309,27 @@ export function transitCenter(mass, { id, ring }, glass, shadows, colliders) {
       .map(([i, j]) => (station(ring[i]) + station(ring[j])) / 2), axis.length + 1.9];
     const center = s => -1.93 + .021 * s;
     const height = (s, d) => {
-      const i = Math.max(1, spans.findIndex(end => end >= s - .0001));
+      const offset = Math.abs(d - center(s));
+      const out = Math.max(0, offset - slot) / wing;
+      const spring = 4.53 + out * .43;
+      if (s <= spans[1] || s >= spans.at(-2)) {
+        const arrival = s <= spans[1];
+        const rib = arrival ? spans[1] : spans.at(-2);
+        const end = arrival ? spans[0] : spans.at(-1);
+        const q = Math.min(1, offset / (slot + wing));
+        const run = Math.abs(end - rib) - bow * (1 - Math.sqrt(1 - q * q));
+        const u = Math.max(0, 1 - Math.abs(s - rib) / run);
+        const nose = 5.14 + .22 * q * q;
+        return nose + (spring - nose) * u * u;
+      }
+      const i = spans.findIndex(end => end >= s);
       const u = (s - spans[i - 1]) / (spans[i] - spans[i - 1]);
-      const out = Math.max(0, Math.abs(d - center(s)) - 1.54) / 9.75;
-      return 4.53 + out * .43 + (.76 + .52 * out) * 4 * u * (1 - u);
+      return spring + (.76 + .52 * out) * 4 * u * (1 - u);
     };
     const stationPlan = { ...ctx, spans, center, height };
+    endCanopy(stationPlan, true);
+    endCanopy(stationPlan, false);
+    clerestory(stationPlan);
     vaults(stationPlan);
     waitingRoom(stationPlan);
     platformFittings(stationPlan, ring);

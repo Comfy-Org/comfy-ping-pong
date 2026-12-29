@@ -1,6 +1,6 @@
 import { FRONTAGE, hedge, planting } from '../materials.js';
 import { building } from '../plan.js';
-import { curb } from '../PlazaApproach.js';
+import { curb, sidewalkCurb, terraceCurb } from '../PlazaApproach.js';
 import { edgeFrame } from './Frontage.js';
 import { STREET } from './Podium.js';
 import { around, brickFace, face } from './StreetFront.js';
@@ -16,23 +16,24 @@ function axes(ring) {
 }
 
 // Standing seams run up each slope and stop at the hips. The lower
-// roof runs back from the engines, the steeper one over the offices.
+// roof runs back from the engines, the steeper one over the public wing.
 function hip(mass, p, l, r, front, back, y, rise) {
   const outline = d => [p(l + d, back - d), p(r - d, back - d), p(r - d, front + d), p(l + d, front + d)];
   const run = Math.min(r - l, back - front) / 2 - 0.12;
   const eaves = outline(0);
-  mass.block(eaves, { base: y - 0.26, top: y, tone: silver, soffit: true, edges: false });
-  mass.loft(eaves, outline(run), y, y + rise, windows[3], { cap: true });
+  mass.block(eaves, { base: y - 0.26, top: y, tone: slate, soffit: true, edges: false });
+  mass.loft(eaves, outline(run), y, y + rise, silver, { cap: true });
   mass.block(outline(run - 0.07), { base: y + rise, top: y + rise + 0.13, tone: silver, edges: false });
   around(mass, eaves, ({ length, rect, band }) => {
-    band(0, length, y - 0.09, y + 0.07, 0.045, lintel, -0.05);
+    band(0, length, y - 0.17, y + 0.04, 0.045, silver, -0.05);
     const n = Math.ceil(length / 0.78);
     for (let j = 1; j < n; j++) {
       const x = length * j / n, d = Math.min(x, length - x, run);
       const seam = at => rect(x - 0.025, x + 0.025, 0.055 - at, -0.07 - at);
-      mass.loft(seam(0), seam(d), y + 0.045, y + 0.045 + rise * d / run, silver, { cap: true });
+      mass.loft(seam(0), seam(d), y + 0.045, y + 0.045 + rise * d / run, windows[3], { cap: true });
     }
   });
+  return rise / run;
 }
 
 // Reflect the same surroundings as the downtown glass. The garage
@@ -69,109 +70,158 @@ function plinth(f, l, r, back) {
   f.panel(l, r, 1.26, 1.285, silver, 0.069);
 }
 
+// The doors are full-height glazed sections behind the masonry. Return
+// the running bond down the jambs, with the stone base below it.
+function engineDoor(bricks, glass, f, l, r) {
+  const { band, point } = f;
+  const head = 4.93, depth = -0.6;
+  band(l, r, 0, head, depth - 0.08, recess, -0.96);
+  for (const x of [l, r]) {
+    const a = point(x), b = point(x, depth);
+    brickFace(bricks, x === l ? a : b, x === l ? b : a, head, brick, base,
+      { scale: 0.96, offset: f.length - x, rise: 0 });
+  }
+  glazing(glass, f, l + 0.07, r - 0.07, 0.09, head - 0.06, 4, 8, depth);
+  band(l, r, 0, 0.09, 0.05, cornice, depth - 0.12);
+  band(l - 0.14, r + 0.14, head - 0.03, head + 0.29, 0.81, silver, depth);
+}
+
 function bays(bricks, glass, f, count, eave) {
-  const { length: w, band } = f;
-  const span = w / count, half = Math.min(2.33, span / 2 - 0.74);
-  masonryPanel(bricks, f, 0, w, 4.93, eave);
+  const { length: w } = f;
+  const span = w / count, half = 2.04;
+  masonryPanel(bricks, f, 0, w, 4.93, eave, 0, -1);
   let last = 0;
   for (let i = 0; i <= count; i++) {
     const x = span * (i + 0.5), l = x - half, r = x + half;
     const end = i === count ? w : l;
-    plinth(f, last, end, -0.85);
-    masonryPanel(bricks, f, last, end, base, 4.93);
+    plinth(f, last, end, -1);
+    masonryPanel(bricks, f, last, end, base, 4.93, 0, -1);
     const mid = (last + end) / 2;
-    masonryPanel(bricks, f, mid - 0.28, mid + 0.28, 1.78, 2.34, 0.078, 0.04);
+    masonryPanel(bricks, f, mid - 0.33, mid + 0.33, 1.52, 2.21, 0.078, 0.04);
     if (i === count) break;
-    band(l, r, 0, 4.93, -0.47, recess, -0.84);
-    glazing(glass, f, l + 0.09, r - 0.09, 0.09, 4.85, 5, 7, -0.41);
-    band(l, r, 0, 0.07, 0.05, cornice, -0.55);
-    band(l - 0.21, r + 0.21, 4.93, 5.27, 0.49, lintel, -0.48);
+    engineDoor(bricks, glass, f, l, r);
     last = r;
   }
 }
 
-// Break the long Wood Street elevation at the actual side drive.
-// Paired lights sit between broad masonry piers on the two wings.
-function sideWall(bricks, glass, f, end, door, entrance) {
+// Two side portals straddle the drive. Build the returns and recessed
+// window banks around actual openings in the wall, including the door
+// at the end of the footpath from Wood.
+function sideWall(bricks, glass, f, end, first, entrance) {
   const { length: w, band } = f;
-  const a = door === 'first' ? 3.1 : 0;
-  const b = door === 'last' ? w - 3.1 : w;
-  if (door) {
-    const l = door === 'first' ? 0 : b;
-    glazing(glass, f, l, l + 3.1, 0.04, 4.63, 3, 6, 0.035);
-    band(l, l + 3.1, 4.63, 4.92, 0.72, lintel);
+  const a = first ? 3.1 : 0, b = first ? w : w - 3.1;
+  const start = first ? 0 : b, stop = start + 3.1;
+  engineDoor(bricks, glass, f, start + 0.24, stop - 0.24);
+  masonryPanel(bricks, f, start, stop, 4.93, end);
+  for (const l of [start, stop - 0.24]) {
+    plinth(f, l, l + 0.24, -0.86);
+    masonryPanel(bricks, f, l, l + 0.24, base, 4.93);
   }
-  plinth(f, a, b, 0);
-  brickFace(bricks, f.point(0), f.point(w), end, brick, base);
-  band(a, b, base - 0.12, base, 0.14, lintel);
   if (entrance) {
-    glazing(glass, f, 14.06, 16.72, 0.06, 2.43, 2, 1, 0.12);
-    band(13.64, 17.14, 2.59, 2.81, 1.87, silver);
+    plinth(f, a, 14.06, -0.86);
+    plinth(f, 16.72, b, -0.86);
+    glazing(glass, f, 14.06, 16.72, 0.06, base, 2, 1, -0.36);
+    band(14.06, 16.72, 0, 0.06, 0.06, cornice, -0.86);
+    band(13.64, 17.14, base, 2.81, 1.87, silver, -0.52);
+  } else {
+    plinth(f, a, b, -0.86);
   }
-  const n = Math.round((b - a) / 7);
+  const n = Math.round((b - a) / 7), span = (b - a) / n;
+  const half = Math.min(2.21, span / 2 - 0.74);
   for (let j = 0; j < n; j++) {
-    const x = a + (b - a) * (j + 0.5) / n;
-    const half = Math.min(2.21, (b - a) / (2 * n) - 0.74);
+    const x = a + span * (j + 0.5), l = x - half, r = x + half;
     if (!entrance || Math.abs(x - 15.4) > 4) {
       for (const s of [-1, 1]) {
         const t = x + s * 0.48;
         masonryPanel(bricks, f, t - 0.34, t + 0.34, 1.36, 2.06, 0.074, 0.04);
       }
     }
-    glazing(glass, f, x - half, x + half, 3.04, 5.12, 5, 2, 0.057);
-    for (const s of [-1, 1]) {
-      const t = x + s * half;
-      masonryPanel(bricks, f, t - 0.18, t + 0.18, base, end, 0.31, 0);
-    }
-    band(x - half, x + half, 2.9, 3.04, 0.28, lintel);
-    band(x - half, x + half, 5.12, 5.29, 0.47, silver);
+    masonryPanel(bricks, f, x - span / 2, l, base, end);
+    masonryPanel(bricks, f, r, x + span / 2, base, end);
+    masonryPanel(bricks, f, l, r, base, 2.96, -0.18);
+    masonryPanel(bricks, f, l, r, 5.31, end, -0.18);
+    glazing(glass, f, l, r, 3.04, 5.31, 5, 3, -0.41);
+    band(l, r, 2.94, 3.04, 0.09, lintel, -0.84);
+    band(l, r, 5.31, 5.48, 0.47, silver, -0.44);
   }
 }
 
-function offices(mass, bricks, glass, p) {
-  // Keep the base on the mapped return. The upper lobby projects over
-  // a shaded entrance, with tall stair windows in the corner towers.
-  const walls = [p(27.22, 20.43), p(39.87, 20.43), p(39.87, 0), p(31.85, 0), p(31.85, 1.06), p(27.22, 1.06)];
-  const upper = [p(27.08, 20.65), p(40.02, 20.65), p(40.02, -0.26), p(31.81, -0.26),
-    p(31.81, 1.02), p(27.08, 1.02)];
-  // Close the reveals at the recessed vestibule and the back of the
-  // office wing without putting a wall across the entry.
-  mass.block([p(31.77, 20.43), p(38.37, 20.43), p(38.37, 0), p(31.77, 0)],
-    { top: 3.25, tone: exchangeStone });
-  mass.block(upper, { base: 5.94, top: 8.53, tone: brick, soffit: true });
-  mass.block([p(31.81, 20.65), ...upper.slice(1, 4)], { base: 3.25, top: 5.94, tone: brick, soffit: true });
-  around(mass, walls, (f, i) => {
-    if (i > 2) return;
-    const { band, length: w } = f;
-    if (i === 1) {
-      band(0, 4.15, 0, 3.25, 0.08, exchangeStone, -1.65);
-      band(w - 4.15, w, 0, 3.25, 0.08, exchangeStone, -1.65);
-      band(4.15, w - 4.15, 0, 3.25, -1.28, recess, -1.67);
-      glazing(glass, f, 4.23, w - 4.23, 0.07, 3.1, 10, 1, -1.18);
-      for (const x of [4, w / 2, w - 4]) band(x - 0.28, x + 0.28, 0, 3.25, 0.12, exchangeStone, -1.37);
-      band(3.57, w - 3.57, 3.01, 3.25, 1.42, lintel, -1.32);
+// The public wing turns the corner towards the transit walk. Bring
+// the stair piers through both floors and set the lobby back a full
+// bay under the brick bridge. Keep the ground line on the survey.
+function publicWing(mass, bricks, glass, p) {
+  const end = 20.4, front = 39.65, head = 8.53;
+  const lobby = face(mass, p(front, end), p(front, 0));
+  const { band } = lobby;
+  const pier = 3.64, mid = end / 2, far = end - pier;
+  // Solid backing stops behind the entrance. Close the return over
+  // the last engine door up to the hip, clear of the lower roof.
+  band(0.39, end - 0.39, 0, head, -2.13, brick, -7.8);
+  band(0.39, end - 1.06, 5.94, head, -7.8, brick, -12.48);
+  const join = face(mass, p(31.87, 1.04), p(27.17, 1.04));
+  masonryPanel(bricks, join, 0, join.length, 5.94, head);
+  glazing(glass, join, 0.31, 3.14, 6.64, 8.19, 3, 2, 0.08);
+
+  // Stair slots interrupt the bond instead of sitting on top of it.
+  // A continuous stone datum wraps around to the boulevard.
+  for (const a of [0, far]) {
+    const b = a + pier, x = a + pier / 2;
+    if (a === far) {
+      band(a, b, 0, 1, 0.06, exchangeStone, -2.16);
+      band(a, b, 2.31, base, 0.06, exchangeStone, -2.16);
+      glazing(glass, lobby, a, b, 1, 2.31, 4, 2, 0.06);
+      const reveal = face(mass, p(front - 2, pier), p(front, pier));
+      glazing(glass, reveal, 0, 2, 1, 2.31, 2, 2, 0.08);
     } else {
-      band(0, w, 0, 3.25, 0.045, exchangeStone, -0.38);
-      glazing(glass, f, 0.83, w - 0.83, 1, 2.82, i ? 5 : 8, 2, 0.06);
+      plinth(lobby, a, b, -2.16);
+      for (const t of [x - 1.05, x + 1.05]) {
+        masonryPanel(bricks, lobby, t - 0.34, t + 0.34, 1.49, 2.17, 0.077, 0.05);
+      }
     }
-  });
-  around(mass, upper, (f, i) => {
-    if (i === 4) {
-      brickFace(bricks, f.point(0), f.point(f.length), 8.53, brick, 5.94);
-      glazing(glass, f, 0.47, f.length - 0.47, 6.42, 7.99, 4, 2, 0.08);
+    // Only the inner jambs reach back to the lobby. Stop the outside
+    // ones short of the recessed sash around the two corners.
+    masonryPanel(bricks, lobby, a, x - 0.39, base, head, 0.06, a === 0 ? -1.14 : -2.16);
+    masonryPanel(bricks, lobby, x + 0.39, b, base, head, 0.06, a === far ? -1.14 : -2.16);
+    glazing(glass, lobby, x - 0.39, x + 0.39, base, head, 1, 7, -0.09);
+  }
+  // Tall banks of sash sit back between the towers. The centre panel
+  // lines up with the single structural pier under the spandrel.
+  masonryPanel(bricks, lobby, pier, far, 3.2, 5.42, -0.76, -2.16);
+  band(pier, far, 5.42, head, -1.19, slate, -2.17);
+  band(mid - 0.66, mid + 0.66, 5.42, head, -0.81, exchangeStone, -1.26);
+  for (const [l, r] of [[pier, mid - 0.66], [mid + 0.66, far]]) {
+    glazing(glass, lobby, l, r, 5.46, 8.43, 6, 3, -1.06);
+    band(l, r, 5.39, 5.48, -0.69, silver, -1.22);
+  }
+  band(pier, far, 2.91, 3.2, -0.53, silver, -2.16);
+  band(mid - 0.5, mid + 0.5, 0, 2.91, -0.53, exchangeStone, -2.16);
+  masonryPanel(bricks, lobby, pier, 6.56, 0, 2.91, -1.91, -2.16);
+  for (const [l, r] of [[6.56, mid - 0.5], [mid + 0.5, far]]) {
+    glazing(glass, lobby, l, r, 0.07, 2.86, Math.round(r - l), 3, -1.99);
+    band(l, r, 0, 0.07, -1.52, cornice, -2.17);
+  }
+
+  // A glazed corner wraps from the appliance apron into the recessed
+  // entry. The other stair has a solid base facing the rear court.
+  const street = face(mass, p(front + 0.06, 0), p(31.85, 0));
+  const court = face(mass, p(27.17, end), p(front + 0.06, end));
+  for (const f of [street, court]) {
+    const w = f.length;
+    if (f === street) {
+      f.band(0, w, 0, 1, 0.06, exchangeStone, -0.3);
+      f.band(0, w, 2.31, base, 0.06, exchangeStone, -0.3);
+      glazing(glass, f, 0, w, 1, 2.31, 8, 2, 0.06);
+    } else {
+      plinth(f, 0, w, -0.31);
+      glazing(glass, f, 1.2, w - 1.2, 1, 2.31, 9, 2, 0.09);
     }
-    if (i > 2) return;
-    const { length: w, band } = f;
-    brickFace(bricks, f.point(0), f.point(w), 8.53, brick, 3.25);
-    const jamb = i === 1 ? 3.92 : 1.98;
-    glazing(glass, f, jamb, w - jamb, 5.17, 7.99, Math.round((w - 2 * jamb) / 1.14), 3, 0.08);
-    band(jamb, w - jamb, 5.04, 5.17, 0.27, lintel);
-    for (const x of [0, w - jamb]) {
-      masonryPanel(bricks, f, x, x + jamb, 3.25, 8.53, 0.33, 0);
-      const t = x + jamb / 2;
-      glazing(glass, f, t - 0.36, t + 0.36, 3.31, 8.45, 1, 6, 0.38);
-    }
-  });
+    const l = f === street ? 1.36 : 1.74, r = w - l;
+    masonryPanel(bricks, f, 0, l, base, head);
+    masonryPanel(bricks, f, r, w, base, head);
+    masonryPanel(bricks, f, l, r, base, 4.92, -0.07);
+    glazing(glass, f, l, r, 4.92, head, Math.round(r - l), 4, -0.21);
+    f.band(l, r, 4.82, 4.94, 0.13, silver, -0.42);
+  }
   hip(mass, p, 26.28, 41.14, -1.49, 21.74, 8.79, 2.72);
 }
 
@@ -179,25 +229,39 @@ export function fireStation(mass, bricks, glass, { ring }) {
   const p = axes(ring);
   // Inset the door backing, leaving solid returns between the five
   // openings on St Pauls and the four facing the parking court.
-  const wood = edgeFrame(ring[7], ring[8]), rear = edgeFrame(ring[8], ring[9]);
-  const east = edgeFrame(ring[10], ring[11]);
-  const core = [wood.point(0.77), ring[8], rear.point(rear.length - 0.77), east.point(0.77), ring[11], ring[0],
-    p(31.86, 20.31), p(31.86, 1.75), p(8, 2.02), p(8, 0.69)];
-  mass.block(core, { top: 5.94, tone: brick });
+  const eave = 5.94;
+  const core = [p(0.86, 0.87), p(1.32, 33.17), p(1.51, 50.59), p(26.68, 50.23),
+    p(26.31, 20.31), p(31.86, 20.31), p(31.86, 1.92), p(8, 2.16), p(8, 0.8)];
+  mass.block(core, { top: eave, tone: brick, edges: false });
   for (const [i, n] of [[6, 1], [4, 4], [9, 4]]) {
-    bays(bricks, glass, face(mass, ring[i], ring[i + 1]), n, 5.94);
+    bays(bricks, glass, face(mass, ring[i], ring[i + 1]), n, eave);
   }
   for (const i of [3, 5]) {
     const f = face(mass, ring[i], ring[i + 1]);
     f.band(0, f.length, 0, base, 0.04, exchangeStone, -0.32);
-    masonryPanel(bricks, f, 0, f.length, base, 5.94, 0.04, -0.32);
+    masonryPanel(bricks, f, 0, f.length, base, eave, 0.04, -0.32);
   }
   for (const i of [7, 8, 10, 11]) {
     const f = face(mass, ring[i], ring[(i + 1) % ring.length]);
-    sideWall(bricks, glass, f, 5.94, i === 8 || i === 11 ? 'first' : 'last', i === 7);
+    sideWall(bricks, glass, f, eave, i === 8 || i === 11, i === 7);
   }
-  hip(mass, p, -0.72, 28.46, -0.98, 52.22, 6.2, 3.08);
-  offices(mass, bricks, glass, p);
+  // Carry the low standing-seam plane all the way into the stair
+  // tower. The end bay sits outside the main hip, under a short
+  // pitched return that dies into the wall below the high window.
+  const front = -1.24, join = 1.04, y = eave + 0.26;
+  const right = 28.46;
+  const pitch = hip(mass, p, -1.16, right, front, 52.64, y, 2.64);
+  const roof = face(mass, p(31.85, front), p(right, front));
+  const depth = join - front;
+  roof.band(0, roof.length, eave, y, 0, slate, -depth);
+  roof.band(0, roof.length, y - 0.17, y + 0.04, 0.045, silver, -0.05);
+  mass.loft(roof.rect(0, roof.length, 0, -depth), roof.rect(0, roof.length + depth, -depth + 0.02, -depth),
+    y, y + depth * pitch, silver, { cap: true });
+  for (let x = 0.67; x < roof.length; x += 0.78) {
+    const seam = d => roof.rect(x - 0.025, x + 0.025, 0.055 - d, -0.07 - d);
+    mass.loft(seam(0), seam(depth), y + 0.045, y + 0.045 + depth * pitch, windows[3], { cap: true });
+  }
+  publicWing(mass, bricks, glass, p);
 }
 
 // The two public walks and their diagonal shortcut are painted over
@@ -227,18 +291,50 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
   shape(walks, [[-2.96, -11.99], [34.29, -11.62], [31.8, -7.43], [31.8, 2.26],
     [0, 1], [0, -7.34]]);
   shape(walks, [[-3.67, 14.14], [-1.78, 13.1], [0.4, 13.1], [0.4, 17.7], [-1.78, 17.7], [-3.67, 16.6]]);
-  rim([[-19.98, -12.22], [-6.12, -12.01], [-4.81, -11.99]]);
-  rim([[35.4, -11.5], [40, -11.46], [45, -11.45], [51.02, -11.6]]);
-  // Wood Street's splayed drive returns to a narrower service lane at
-  // the side bay. Lift the stone only beyond the crossing sidewalk.
-  rim([[-25.95, -6.45], [-26.76, 16.83], [-27.12, 27.9]]);
-  rim([[-27.05, 36.53], [-26.62, 41.29], [-26.14, 44.68]]);
+  const droppedCurb = bank => {
+    const edge = bank.map(([s, d]) => p(s, d));
+    kerbs.ribbon(edge, 0.68, false);
+    sidewalkCurb(mass, terraceCurb(edge), 0.3);
+  };
+  // Turn the granite into the verge and drop the last stones below
+  // the walk. Leave an uninterrupted concrete throat to the asphalt.
+  for (const bank of [
+    [[-19.98, -12.22], [-6.12, -12.01], [-4.14, -11.98], [-3.52, -11.86], [-3, -11.52], [-2.68, -10.97]],
+    [[34.34, -11.29], [34.86, -11.61], [35.46, -11.69], [40, -11.75], [45, -11.86], [51.02, -12.02]],
+  ]) droppedCurb(bank);
+
+  // Carry the apron to the recessed thresholds. The two fronts have
+  // slightly different bearings, with a step back at the second bay.
+  for (const [lo, hi, near, far, files] of [[-0.25, 8, 0.64, 0.53, 3], [8, 32.08, 1.89, 1.61, 8]]) {
+    const width = hi - lo, length = near + 8.4;
+    avenues.landings.push({ width, length, files, at(t, d) {
+      const s = (lo + hi) / 2 - d;
+      const walk = -8.71 + (s - 27.41) * (s < 27.41 ? -0.0176 : 0.0344);
+      const sill = near + (far - near) * (s - lo) / width;
+      return p(s, walk + t / length * (sill - walk));
+    } });
+  }
+
+  // The asphalt and the granite share a quarter-round at each side of
+  // the drive. Stop the raised returns before the through sidewalk and
+  // start them again on its far side, then flare out to the side doors.
   for (const sign of [-1, 1]) {
-    const lip = [[-27.35, 4.82], [-26.89, 3.41], [-25.76, 2.46], [-24.29, 2.2],
-      [-4.5, 2.77], [-3.31, 2.91], [-1.5, 3.89], [0.51, 4.03]];
-    const edge = lip.map(([a, d]) => [a, 32.21 + sign * d]);
-    shape(asphalt, [[-28.2, 32.21], ...edge, [0.51, 32.21]]);
-    rim([[-22.64, 32.21 + sign * 2.26], ...edge.slice(4)]);
+    const at = (x, width) => [x, 32.21 + sign * width];
+    const turn = Array.from({ length: 9 }, (_, i) => {
+      const t = i * Math.PI / 16;
+      return at(-24.29 - 2.93 * Math.cos(t), 4.82 - 2.62 * Math.sin(t));
+    });
+    const flare = Array.from({ length: 9 }, (_, i) => {
+      const t = i / 8;
+      return at(-4.5 + 5.01 * t, 2.77 + 1.26 * t * t * (3 - 2 * t));
+    });
+    shape(asphalt, [at(-28.2, 0), ...turn, ...flare, at(1.17, 4.03), at(1.17, 0)]);
+    const wood = sign < 0
+      ? [[-25.95, -6.45], [-26.76, 16.83]]
+      : [[-12.95, 82.2], [-22.26, 59.04], [-24.61, 53.27], [-26.02, 49.74], [-26.12, 48.98],
+        [-26.14, 44.68], [-26.62, 41.29]];
+    droppedCurb([...wood, ...turn.slice(0, 6)]);
+    droppedCurb([at(-22.64, 2.25), ...flare]);
   }
 
   // Set the public entrance into a lawn, with a paved return to the
@@ -249,15 +345,17 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
   shape(paving, [[39.56, 2.1], [44.72, 2.1], [47.15, 7.71], [54.68, 8.33],
     [54.18, 12.27], [46.36, 12.5], [44.51, 18.2], [39.56, 18.2]]);
   walks.ribbon([p(43.56, -9.54), p(43.56, 10.18), p(60.45, 10.18)], 2.55);
-  shape(walks, [[39.5, 3.87], [42.55, 3.87], [45.28, 8.94], [45.28, 11.38], [42.79, 16.56], [39.5, 16.56]]);
-  shape(walks, [[0.28, 51], [27.86, 50.64], [30.16, 54.58], [1.01, 55.07]]);
+  // Both approaches meet a full-width landing in front of the doors.
+  // Its last course runs under the recess, behind the centre pier.
+  avenues.landings.push({ width: 2.55, length: 11.79, at: (t, d) => p(43.56 - d, t - 8.15) });
+  avenues.landings.push({ width: 2.55, length: 14.5, at: (t, d) => p(59.6 - t, 10.18 - d) });
+  avenues.landings.push({ width: 13.12, length: 7.54, files: 8, at: (t, d) => p(45.1 - t, 10.2 - d) });
+  shape(walks, [[0.28, 50.84], [27.86, 50.47], [30.16, 54.58], [1.01, 55.07]]);
 
   // Return the grass along Wood to the parking aisle. Continue the
   // gutter around the bend without cutting across the mapped walk.
   shape(grass, [[-24, 53.67], [-2.25, 50.74], [2.34, 54.86], [2.34, 69.66],
     [4.4, 71.94], [9.88, 72.42], [10.33, 80.44], [7.66, 84.1], [-8.1, 90.8]]);
-  kerbs.ribbon([p(-26.14, 44.68), p(-25.5, 48.2), p(-24.03, 53.27),
-    p(-21.95, 59.04), p(-12.56, 82.2)], 0.58, false);
   shape(grass, [[28.45, 36.26], [34.58, 36.26], [36.51, 37.91], [48.1, 64.77],
     [47.26, 66.57], [19.71, 79.25], [17.52, 77.99], [17.4, 71.83],
     [26.16, 71.83], [29.34, 69.54], [29.34, 54.52], [28.47, 52]]);

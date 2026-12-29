@@ -1,3 +1,4 @@
+import { assembly } from './Assembly.js';
 import { southAnchor } from './MonticelloSouth.js';
 import { norva } from './NorVa.js';
 import { courthouse } from './Courthouse.js';
@@ -15,7 +16,7 @@ function station(mass, bricks, { ring }, glass, decks, limestone) {
     const { length: w, band } = f;
     const street = i >= 12;
     if (i >= 12 && i <= 15) {
-      stationFront(mass, glass, f, i, limestone);
+      stationFront(mass, glass, f, i, limestone, bricks);
       return;
     }
     band(0, w, 0, 4.46, 0.046, precast);
@@ -54,6 +55,7 @@ function station(mass, bricks, { ring }, glass, decks, limestone) {
 
 export function addMonticello(mass, building, bricks, glass, washed, decks, limestone) {
   switch (building.id) {
+    case 407401707: assembly(mass, bricks, building, glass, decks, limestone); break;
     case 722606830: southAnchor(mass, bricks, glass, decks, limestone, building); break;
     case 407402277: courthouse(mass, bricks, glass, building, decks, limestone); break;
     case 6108879:

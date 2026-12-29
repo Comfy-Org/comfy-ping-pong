@@ -7,10 +7,13 @@ export class Shadows {
   positions = [];
   colors = [];
   indices = [];
+  rangeSizes = [];
+  _anchor = 0;
 
   // A sequence of concentric contours, innermost first. Positive winding
   // in the city plan, so the strip faces the sky.
   patch(x, y, z, turn, contours, lift = 0.028) {
+    const first = this.indices.length, vertex = this.positions.length;
     const c = Math.cos(turn), s = Math.sin(turn);
     const n = contours[0][0].length;
     for (let row = 0; row < contours.length; row++) {
@@ -23,6 +26,18 @@ export class Shadows {
         if (row) this.indices.push(a - n, b, a, a - n, b - n, b);
         else if (i >= 2) this.indices.push(start, a, a - 1);
       }
+    }
+    const triangles = (this.indices.length - first) / 3;
+    if (!triangles) return;
+    // Nearby fittings share one box. Compare the first world vertex to
+    // the start of the run, since some contours use an absolute origin.
+    const dx = this.positions[vertex] - this.positions[this._anchor];
+    const dz = this.positions[vertex + 2] - this.positions[this._anchor + 2];
+    if (first && dx * dx + dz * dz <= 4 * 4) {
+      this.rangeSizes[this.rangeSizes.length - 1] += triangles;
+    } else {
+      this._anchor = vertex;
+      this.rangeSizes.push(triangles);
     }
   }
 

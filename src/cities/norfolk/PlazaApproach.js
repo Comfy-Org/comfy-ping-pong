@@ -1,4 +1,4 @@
-import { plan } from './plan.js';
+import { plan, PLAZA } from './plan.js';
 import { Flat } from './geometry.js';
 import { FRONTAGE } from './materials.js';
 import { edgeFrame } from './landmarks/Frontage.js';
@@ -71,12 +71,47 @@ export function sidewalkCurb(mass, stations, width, lowerStart = true, lowerEnd 
 }
 
 // Monticello side of the plaza, in order from the arena to Charlotte.
-function terraceCurb(edge) {
+export function terraceCurb(edge) {
   return edge.map(([x, z], i) => {
     const [a, b] = edge[Math.max(0, i - 1)], [u, v] = edge[Math.min(i + 1, edge.length - 1)];
     const length = Math.hypot(u - a, v - b);
     return d => [x + (b - v) * (0.15 - d) / length, z + (u - a) * (0.15 - d) / length];
   });
+}
+
+// Round the turf away from the diagonal walk at the foot of the stair.
+// The long side follows the stair cheek, the short return opens onto
+// Charlotte. Use the same rim for the lawn and its sawn stone border.
+export const stairLawn = [];
+for (const [a, b, c] of [
+  [[-79.45, 82.1], [-80.26, 78.5], [-76.8, 77.71]],
+  [[-68.43, 75.79], [-65.06, 75.02], [-64.28, 78.62]],
+  [[-61.37, 91.95], [-60.61, 95.47], [-64.33, 95.5]],
+  [[-70.46, 95.54], [-74.86, 94.5], [-76.75, 89.53]],
+]) {
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8;
+    stairLawn.push(a.map((v, j) => v * (1 - t) ** 2 + 2 * t * (1 - t) * b[j] + t * t * c[j]));
+  }
+}
+
+// Fan the corner apron around the lawn. Spread both ends along the
+// inside edges of the mapped walks so the diagonal courses meet the
+// straight sidewalk joints, leaving the tree by the stairs in clay.
+function gardenWalk(landings) {
+  const walk = plan.paths.find(p => p.id === 400696218);
+  const tie = (i, t, d) => {
+    const { point } = edgeFrame(walk.pts[i], walk.pts[i + 1]);
+    return point(t + d, walk.width / 2);
+  };
+  const length = 16;
+  landings.push({ length, width: 2.28, at(t, d) {
+    const u = t / length, v = 1 - u;
+    const [x, z] = tie(9, 3.5, -2.1 * d);
+    const [a, b] = tie(14, 5, 2.1 * d);
+    return [x * v * v + 2 * u * v * (-73.65 + 0.24 * d) + u * u * a,
+      z * v * v + 2 * u * v * (97.4 - 0.24 * d) + u * u * b];
+  } });
 }
 
 // Shared control points at the toe of the grand stair. Continue the
@@ -150,8 +185,9 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
     const depth = 104.32 - 0.05 * Math.min(0, lip + 73.37) ** 2;
     return [x + (lip - x) * u, z + (depth - z) * u];
   } });
-  brick.shape([[-94.39, 45.44], [-88.7, 42], [-83.2, 68], [-76.2, 95.9],
-    [-69.4, 95.9], [-69.4, 104.47], ...east.slice().reverse()]);
+  brick.shape([[-94.39, 45.44], [-88.7, 42], [-83.2, 68], [-64.23, 73.92],
+    [-59.25, 96], [-50.57, 96], [-50.57, 102.3], [-70, 102.3], ...east.slice().reverse()]);
+  gardenWalk(landings);
   // Follow the lane flare and the Charlotte gutter at the two
   // tangencies. Keep the bend outside the tree well between them.
   const corner = Array.from({ length: 25 }, (_, i) => {
@@ -197,16 +233,29 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
   white.ribbon([[-101.28, 95.6], [-94.69, 95.08]], 0.37, false);
   white.ribbon([[-82.65, 128.19], [-75.94, 127.78]], 0.37, false);
   white.ribbon([[-69.95, 104.96], [-68.38, 111.34]], 0.37, false);
-  // A narrow rounded splitter in the turning pocket. Carry the
-  // chamfer all the way round the darker aggregate field.
-  const nose = [[-96.12, 83.4], [-91.28, 93.73], [-91.26, 94], [-91.38, 94.24],
-    [-91.7, 94.35], [-93.51, 94.48], [-93.84, 94.39], [-94, 94.22]];
-  const inset = scale => nose.map(([x, z]) =>
-    [x + (-92.74 - x) * scale, z + (93.4 - z) * scale]);
-  const lip = inset(0.026);
-  mass.loft(nose, lip, 0, 0.108, FRONTAGE.cornice, { cap: true });
-  const field = inset(0.19);
-  mass.loft(field, field, 0.108, 0.115, FRONTAGE.roofs[1], { cap: true });
+  // Follow the two lane tapers with a bevel of constant width.
+  // Turn the broad end of the island short of the zebra crossing.
+  const taper = (z, inset) => {
+    const t = (z - 83.4) / 10.36;
+    return [[-96.12 + 4.83 * t - inset, z], [-96.12 + 2.06 * t + inset, z]];
+  };
+  const nose = inset => {
+    const r = 0.54 - inset;
+    const arc = (x, start) => Array.from({ length: 9 }, (_, i) => {
+      const a = (start + i / 8) * Math.PI / 2;
+      return [x + r * Math.cos(a), 93.76 + r * Math.sin(a)];
+    });
+    return [...arc(-91.83, 0), ...arc(-93.52, 1)];
+  };
+  const courses = [85.6, 87.44, 89.28, 91.12, 92.44, 93.76];
+  for (let i = 1; i <= courses.length; i++) {
+    const section = (d, gap) => {
+      if (i === courses.length) return nose(d);
+      return [...taper(courses[i - 1] + gap, d).reverse(), ...taper(courses[i] - gap, d)];
+    };
+    mass.loft(section(0, 0), section(0.033, 0.008), 0, 0.108, FRONTAGE.cornice, { cap: true });
+    mass.loft(section(0.18, 0.014), section(0.2, 0.02), 0.108, 0.123, FRONTAGE.roofs[1], { cap: true });
+  }
 }
 
 // Bute meets the grand stair obliquely. Follow the fan of the
@@ -214,13 +263,20 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
 function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, kerbs, road, mass) {
   // Ease the carriageway into the dropped stones at the crossing.
   // Cut the gutter and the asphalt from the same two shoulders.
-  const approach = [[-94.26, 45.43], [-93.8, 48], [-93.36, 50.6], [-92.94, 52.2],
-    [-92.53, 53.43], [-92.3, 54.75], [-91.42, 60.24], [-91.31, 61.24],
-    [-91.28, 62.6], [-91.08, 64], stairBend[0]];
+  const shoulder = (a, b, c, d, count) => Array.from({ length: count + 1 }, (_, i) => {
+    const t = i / count, s = 1 - t;
+    return a.map((v, j) => s ** 3 * v + 3 * s * t * (s * b[j] + t * c[j]) + t ** 3 * d[j]);
+  });
+  const entry = shoulder([-94.26, 45.43], [-93.86, 49.17], [-93.19, 51.83], [-92.72, 54.75], 8);
+  const exit = shoulder([-91.84, 60.24], [-91.52, 62.24], [-91.21, 63.86], stairBend[0], 5);
+  const approach = [...entry, ...exit];
   const bank = terraceCurb(approach);
+  // Finish on the same normal as the next length of gutter.
+  const turn = terraceCurb(stairBend);
+  bank[bank.length - 1] = turn[0];
   road.shape([[-96, 45.43], ...approach, [-96, 65.86]]);
   kerbs.ribbon(approach, 0.66, false);
-  const north = bank.slice(0, 6), south = bank.slice(6);
+  const north = bank.slice(0, entry.length), south = bank.slice(entry.length);
   sidewalkCurb(mass, north, 0.3, false, true);
   sidewalkCurb(mass, south, 0.3, true, false);
   for (const stations of [north, south]) borders.push({ stations, width: 0.3 });
@@ -230,6 +286,15 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
   // the bend. Only the middle one reaches over the lowered kerb.
   const walk = plan.paths.find(p => p.id === 400696218);
   const back = walk.pts.slice(5, 10);
+  const [toe, head] = plan.paths.find(p => p.id === 400696224).pts;
+  const rake = (head[1] - toe[1]) / (head[0] - toe[0]);
+  // Project each sidewalk segment onto the same axis as the forecourt
+  // joints. Intersect at the outer edge, including the normal offset.
+  const verge = back.slice(1).map(([c, e], i) => {
+    const [a, b] = back[i], slope = (c - a) / (e - b);
+    const intercept = a - slope * b - walk.width / 2 * Math.hypot(1, slope);
+    return { slope, intercept, end: e - rake * (intercept + slope * e) };
+  });
   function apron(stations, files, crossing = false) {
     const edge = stations.map(at => at(0.52));
     const width = edge.at(-1)[1] - edge[0][1], length = 3.4;
@@ -241,11 +306,10 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
       const lip = l + (r - l) * (target - m) / (n - m);
       // Rake the joints back from the gutter on the same bearing as
       // the stair cheeks. Fit the inner cut to each sidewalk segment.
-      const z = target - 0.74;
-      const j = back.findIndex(([, h]) => h > z);
-      const [a, b] = back[j - 1], [c, e] = back[j];
-      const slope = (c - a) / (e - b);
-      const x = a + slope * (z - b) - walk.width / 2 * Math.hypot(1, slope);
+      const line = target - rake * lip;
+      const { slope, intercept } = verge.find(segment => segment.end >= line);
+      const x = (intercept + slope * line) / (1 - slope * rake);
+      const z = line + rake * x;
       // Extend the last granite course through the missing curb.
       if (crossing && t > length - 0.3) {
         const u = (t - length + 0.3) / 0.3, v = (target - m) / (n - m);
@@ -256,9 +320,11 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
       return [x + (lip - x) * u, z + (target - z) * u];
     } });
   }
-  apron(north.slice(-3), 2);
+  // Open the north fan to the planting wing. On the south stop
+  // short of the tree well and let the brick continue around it.
+  apron(north.slice(-6), 5);
   apron([north.at(-1), south[0]], 4, true);
-  apron([...south, terraceCurb(stairBend)[1]], 11);
+  apron([...south, turn[1]], 11);
   // The mapped link splits mid-lane. Run a single ladder between
   // the Bute gutters with flags cut to the two sidewalk tangents.
   const axis = edgeFrame([-120.74, 43.91], [-119.06, 51.32]);
@@ -271,13 +337,52 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
     return [a + (x - a) * u, b + (z - b) * u];
   } });
   landings.push({ length: 4.1, width: 3.2, at: (t, d) => axis.point(axis.length + 4.1 - t, -d) });
-  // Match the far end of the grand stair crossing to the dropped kerb.
-  landings.push({ length: 4.1, width: 3.6, at: (t, d) => [-114.23 + t - 0.22 * d, 58.58 - d] });
-  kerbs.ribbon([[-109.53, 62.1], [-107.86, 69.42]], 0.66, false);
+  // Return the west gutter from the corner to the turning pocket.
+  // Fan the ramp to the dropped sill, keeping the through walk square.
+  const west = [[-109.53, 62.1], [-109.72, 61.22], [-110.62, 55.94], [-110.85, 54.38]];
+  const lip = terraceCurb(west);
+  road.shape([[-107.86, 69.42], ...west, [-106, 54.38], [-106, 69.42]]);
+  kerbs.ribbon([[-107.86, 69.42], ...west], 0.66, false);
+  sidewalkCurb(mass, lip.slice(0, 2), 0.3, false, true);
+  sidewalkCurb(mass, lip.slice(2), 0.3, true, false);
+  for (const stations of [lip.slice(0, 2), lip.slice(2)]) borders.push({ stations, width: 0.3 });
+  const westSill = edgeFrame(west[1], west[2]);
+  const ramp = (t, d) => {
+    const [x, z] = westSill.point(westSill.length * (0.5 + d / 3.6));
+    const u = t / 4.1;
+    return [-114.23 + (x + 114.23) * u, (58.58 - d) * (1 - u) + z * u];
+  };
+  // Turn the paving across the brick corner. The first and last
+  // rows share their cuts with the two perpendicular ramp heads.
+  landings.push({ length: 4.8, width: 3.6, files: 3, at(t, d) {
+    const a = axis.point(axis.length + 4.1, d * 3.2 / 3.6);
+    const b = ramp(0, d);
+    return a.map((v, i) => v + t / 4.8 * (b[i] - v));
+  } });
+  landings.push({ length: 4.1, width: 3.6, files: 3, at: ramp });
+  walks.shape([ramp(0, -1.8), ramp(0, 1.8), west[2], west[1]]);
+
+  // The survey splits the crossing in the road. Give the full span
+  // one rhythm and skew the end bars to the two different kerb angles.
+  const eastSill = edgeFrame(exit[0], entry.at(-1));
+  const stripe = (t, d) => {
+    const a = westSill.point(westSill.length / 2 + d);
+    const b = eastSill.point(eastSill.length / 2 + d);
+    return a.map((v, i) => v + t * (b[i] - v));
+  };
+  crossingBed.shape([stripe(0, -1.98), stripe(0, 1.98), stripe(1, 1.98), stripe(1, -1.98)]);
+  const count = 15;
+  for (let i = 0; i < count; i++) {
+    const a = (i + 0.26) / count, b = (i + 0.74) / count;
+    bars.shape([stripe(a, -1.6), stripe(a, 1.6), stripe(b, 1.6), stripe(b, -1.6)]);
+  }
+  // Stop the northbound lanes short of the walk and leave the
+  // turning pocket on the far side of the double yellow lines.
+  bars.ribbon([[-98.73, 61.57], [-92.32, 61.16]], 0.38, false);
   // Round the Bute turns. Use the same curve for asphalt and stone.
   const corners = [
     [[-115.86, 42.92], [-112.13, 42.37], [-112.44, 38.77]],
-    [[-115.3, 50.51], [-111.55, 49.93], [-110.85, 54.38]],
+    [[-115.3, 50.51], [-111.55, 49.93], west.at(-1)],
   ];
   for (const [a, b, c] of corners) {
     const bend = Array.from({ length: 11 }, (_, i) => {
@@ -373,44 +478,85 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
   const walk = plan.paths.find(p => p.id === 400696218);
   const frontage = walk.pts.slice(14, 20);
   const curbLine = x => level(north, x) - 3.9;
+  const back = x => level(frontage, x) + walk.width / 2;
   let bank = [[-70, 104.32]];
   function finish(lowerStart) {
     kerbs.ribbon(bank, 0.72, false);
     const stations = bank.map(([x, z]) => d => [x, z + 0.15 - d]);
     sidewalkCurb(mass, stations, 0.3, lowerStart, true);
     avenues.borders.push({ stations, width: 0.3 });
-    avenues.brick.shape([[bank[0][0], 102.2], [bank.at(-1)[0], 102.2], ...bank.slice().reverse()]);
   }
 
-  for (const [index, half] of [[1, 4.5], [3, 5.25]]) {
-    const [axis] = frontage[index];
+  // The mapped walk nodes are off the stair axes. Fan out from
+  // the sill to the full width between the cheeks on the walk side.
+  const half = 5.25, flare = 7.5 + 0.44;
+  for (const index of [25, 24]) {
+    const [axis] = PLAZA.ring[index];
     const lip = x => curbLine(x) - 0.38;
-    // Ease the gutter inward, with zero slope at both ends. The
-    // straight lower course meets the last stones of both returns.
-    const shoulder = sign => Array.from({ length: 7 }, (_, i) => {
-      const t = i / 6, x = axis + sign * (half + 6 * t);
+    const shoulder = sign => Array.from({ length: 9 }, (_, i) => {
+      const t = i / 8, x = axis + sign * (half + 7 * t);
       return [x, lip(x) + 0.38 * t * t * (3 - 2 * t)];
     });
     const west = shoulder(-1).reverse();
-    bank.push(...north.filter(([x]) => x > bank.at(-1)[0] && x < axis - half - 6)
+    bank.push(...north.filter(([x]) => x > bank.at(-1)[0] && x < west[0][0])
       .map(([x]) => [x, curbLine(x)]), ...west);
-    finish(index !== 1);
-    const left = bank.at(-1);
+    finish(index !== 25);
     bank = shoulder(1);
     const gutter = [...west, ...bank];
-    kerbs.ribbon([left, bank[0]], 0.72, false);
+    kerbs.ribbon([west.at(-1), bank[0]], 0.72, false);
+    // Cut asphalt to the eased edge and follow the centreline bends
+    // on its road side. Keep the full-width last course at grade.
+    const lane = [west[0], ...north.filter(([x]) => x > west[0][0] && x < bank.at(-1)[0]), bank.at(-1)];
     road.shape([...gutter.map(([x, z]) => [x, z + 0.15]),
-      [bank.at(-1)[0], curbLine(bank.at(-1)[0]) + 0.4], [west[0][0], curbLine(west[0][0]) + 0.4]]);
-    const back = x => level(frontage, x) + walk.width / 2;
+      ...lane.reverse().map(([x]) => [x, curbLine(x) + 0.4])]);
     const length = lip(axis) + 0.15 - back(axis);
     const at = (t, d) => {
-      const u = t / length, x = axis + d * (1 + 0.18 * (1 - u));
-      return [x, back(x) * (1 - u) + (lip(x) + 0.15) * u];
+      const s = Math.min(1, t / (length - 0.3));
+      const x = axis + d * (1 + (flare / half - 1) * (1 - s));
+      const heel = back(x);
+      return [x, heel + (lip(x) + 0.15 - heel) * t / length];
     };
-    avenues.landings.push({ at, width: 2 * half, length, files: 6 });
+    const fan = length - 0.3;
+    avenues.walks.shape([at(0, -half), at(0, half), at(fan, half),
+      at(length, half), at(length, -half), at(fan, -half)]);
+    avenues.landings.push({ at, width: 2 * half, length, files: 8 });
   }
   bank.push([71, curbLine(71)]);
   finish(true);
+}
+
+// Along the tower the gap between carriageways is too narrow for
+// twin raised curbs and a grass strip. Fit one crowned concrete island
+// between the mapped lanes, with a half-round end at each crossover.
+function towerIsland(mass, road, start, end, section) {
+  const ends = [start, end].map((x, i) => {
+    const sign = i ? 1 : -1;
+    const [[, a], [, b]] = section(x, 1);
+    const radius = (b - a) / 2;
+    const centre = x - sign * radius;
+    const nose = inset => Array.from({ length: 13 }, (_, j) => {
+      const angle = Math.PI * j / 12;
+      return [centre + sign * (radius - inset) * Math.sin(angle),
+        (a + b) / 2 - sign * (radius - inset) * Math.cos(angle)];
+    });
+    mass.loft(nose(-0.12), nose(0), 0, 0.063, FRONTAGE.cornice);
+    mass.loft(nose(0), nose(0.055), 0.063, 0.117, FRONTAGE.precast, { cap: true });
+    return { centre, radius, z: (a + b) / 2 };
+  });
+  const [l, r] = ends;
+  const length = r.centre - l.centre, count = Math.ceil(length / 2.25);
+  const point = (t, sign, inset) => {
+    const radius = l.radius + (r.radius - l.radius) * t;
+    return [l.centre + length * t, l.z + (r.z - l.z) * t + sign * (radius - inset)];
+  };
+  for (let i = 0; i < count; i++) {
+    const a = i / count, b = (i + 1) / count;
+    const strip = (inset, gap = 0) => [point(a + gap, -1, inset), point(b - gap, -1, inset),
+      point(b - gap, 1, inset), point(a + gap, 1, inset)];
+    mass.loft(strip(-0.12), strip(0), 0, 0.063, FRONTAGE.cornice, { cap: true });
+    mass.loft(strip(0), strip(0.055, 0.008 / length), 0.063, 0.117, FRONTAGE.precast, { cap: true });
+  }
+  road.ribbon([[start, l.z], [end, r.z]], 2.4, false);
 }
 
 export function plazaApproach(avenues, kerbs, road, mass) {
@@ -434,7 +580,9 @@ export function plazaApproach(avenues, kerbs, road, mass) {
     const mid = (a + b) / 2, half = (b - a - 7.5) / 2 * scale;
     return [[x, mid - half], [x, mid + half]];
   };
-  for (const [l, r] of [[-68, -15.6], [-8, 2.25], [9.5, 71], [89.8, 142.8]]) {
+  towerIsland(mass, road, -68, -15.6, section);
+  towerIsland(mass, road, -8, 2.25, section);
+  for (const [l, r] of [[9.5, 71], [89.8, 142.8]]) {
     const banks = medianIsland(l, r, section, avenues.grass, kerbs, mass);
     // The street surface stops at the straight gutter. Carry asphalt
     // into the wedges outside each rounded end. Stop at the tangents

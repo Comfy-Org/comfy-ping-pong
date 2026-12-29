@@ -1,7 +1,7 @@
 /**
  * Norfolk's pack: what there is to find round Scope Plaza, on the way down to the river, and in
  * the parts of town built out since (cities/norfolk/index.js names this file as the city's
- * `missions`). Twenty-four places, nine Easter eggs and six missions.
+ * `missions`). Twenty-four places, nine Easter eggs and eight missions.
  *
  * Everything is where the scene has it, in the scene's own frame (cities/norfolk/frame.js: +x
  * east-south-east, +z south-south-west, metres). Each point is on ground a walker can get to from
@@ -15,8 +15,16 @@
  * Each mission and each Easter egg has a line of its own for the tracker to say when it's finished
  * (`done`): short, and about the doing of it, where its `note` is about the thing.
  *
- * The lap of the dome is the one race that can be run again (`again`): its best time is kept, and
- * said in the list. The same lap the other way is an Easter egg, and is found once.
+ * Each Easter egg that has a place has a `clue`: given once, when the walker first comes near it
+ * without finding it, and its line in the list from then on. A clue says what sort of thing might
+ * be done there, and never where: by then the walker's standing beside it.
+ *
+ * The walk along the shore comes after the walk down to the river, as the dome's missions come one
+ * after another: the river's are a pair. Its steps are six of the places above, by their own points.
+ *
+ * The two races can be run again (`again`): the lap of the dome, and the length of the pool and
+ * back. Each has its best time kept, and said in the list. The lap the other way round is an
+ * Easter egg, and is found once.
  *
  * What it says is what's there, in plain words: "The Great Dome", not the building's name. No
  * business, no person, nothing lettered, no number (schema.js refuses a pack that has one).
@@ -43,6 +51,23 @@ const lap = (turn) => [
   ...[1, 2, 3].map((n) => ({ type: 'near', at: side(n * turn), r: 16 })),
   { type: 'near', at: side(0), r: 16 },
 ];
+/**
+ * The pool's long south rim, between the water and the row of flags: its two ends, a stride out
+ * past the corners. The west end is off the usual way (the plaza begins east of the pool, and the
+ * dome's doors are north of it), so that's where the standing start is.
+ */
+const RIM = { west: [-39, 80], east: [9, 80] };
+/**
+ * The length of that rim and back against the clock: from a standing start at the west end, round
+ * the east end, and home. About 80 m on foot: a sprint has five seconds to spare, and a jog hasn't
+ * (tests/missions-test.mjs measures it on the real ground, and says if that stops being so).
+ */
+const LENGTHS = 20;
+const lengths = [
+  { type: 'near', at: RIM.west, r: 4, dwell: 1, still: true },
+  { type: 'near', at: RIM.east, r: 6 },
+  { type: 'near', at: RIM.west, r: 8 },
+];
 /** The two ends of the concert hall's front, at the foot of its steps. */
 const FRONT = { north: [46, 38], south: [46, 88] };
 const end = (at) => ({ type: 'near', at, r: 5 });
@@ -66,6 +91,26 @@ const SECOND = {
 };
 
 /**
+ * The shore, from the marina in the east to the ship in the west: six places the pack has had since
+ * its first two sets. Each is said once here, and is both a place to find and a step of the walk
+ * along the water ("Along the Shore", below), as the second set's are of Crosstown.
+ */
+const SHORE = {
+  /** The basin's quay, behind its breakwater. */
+  marina: { type: 'near', at: [16, 1073], r: 16 },
+  /** The rail at the foot of the city, where the street down through town gives out. */
+  rail: { type: 'near', at: [-129, 1073], r: 16 },
+  /** On the lawn in front of the stage, which faces west down the park. */
+  roof: { type: 'near', at: [-268, 1024.6], r: 12 },
+  /** The middle of the park's great lawn. */
+  lawn: { type: 'near', at: [-373, 958], r: 22 },
+  /** The ring of jets at the park's north gate. */
+  fountain: { type: 'near', at: [-382, 898.6], r: 12 },
+  /** The pier beside the hull, where the river walk ends. */
+  ship: { type: 'near', at: [-427.5, 777], r: 16 },
+};
+
+/**
  * The third set: views. Each is a place to stand and a thing to look at from there, and is found by
  * standing still at the one with the eye turned toward the other for a moment (a trigger's
  * `facing`). Each was stood at and looked at; tests/missions-test.mjs --shots pictures them all, to
@@ -84,6 +129,8 @@ const SUNWARD = [-3236, 1445];
 export const pack = {
   city: 'norfolk',
   title: 'Downtown finds',
+  // (What's said when the last of them is found, whatever it is: the list's own first line from then on.)
+  done: 'From the dome to the water, and nothing left unturned.',
   /** The city's walk (frame.js: WALK). Every point is inside it. */
   bounds: { minX: -590, maxX: 430, minZ: -430, maxZ: 1100 },
   entries: [
@@ -158,25 +205,25 @@ export const pack = {
       id: 'riverfront', kind: 'discovery', title: 'The Riverfront',
       note: 'Open water at the foot of the city, and a rail to lean on.',
       hint: 'Where downtown runs out',
-      trigger: { type: 'near', at: [-129, 1073], r: 16 },
+      trigger: SHORE.rail,
     },
     {
       id: 'marina', kind: 'discovery', title: 'The Marina',
       note: 'A basin cut into the shore, behind its breakwater.',
       hint: 'East along the water',
-      trigger: { type: 'near', at: [16, 1073], r: 16 },
+      trigger: SHORE.marina,
     },
     {
       id: 'festival-lawn', kind: 'discovery', title: 'Festival Lawn',
       note: 'A great sweep of grass facing the river.',
       hint: 'Grass by the river, to the west',
-      trigger: { type: 'near', at: [-373, 958], r: 22 },
+      trigger: SHORE.lawn,
     },
     {
       id: 'battleship-pier', kind: 'discovery', title: 'Battleship Pier',
       note: 'A grey hull longer than the block it is moored beside.',
       hint: 'Past the lawn, where the river walk ends',
-      trigger: { type: 'near', at: [-427.5, 777], r: 16 },
+      trigger: SHORE.ship,
     },
 
     // ------------------------------------------------------------ the second set: built out since
@@ -214,17 +261,16 @@ export const pack = {
       trigger: SECOND.jets,
     },
     {
-      // On the lawn in front of the stage, which faces west down the park.
       id: 'sail-roof', kind: 'discovery', title: 'The Sail Roof',
       note: 'A stage under a white roof drawn up to two peaks, facing the lawn.',
       hint: 'A white roof by the river, like a tent',
-      trigger: { type: 'near', at: [-268, 1024.6], r: 12 },
+      trigger: SHORE.roof,
     },
     {
       id: 'tail-fountain', kind: 'discovery', title: 'The Tail Fountain',
       note: 'A split tail in weathered metal, rising out of a ring of jets.',
       hint: 'Water at the north gate of the riverside park',
-      trigger: { type: 'near', at: [-382, 898.6], r: 12 },
+      trigger: SHORE.fountain,
     },
 
     // ------------------------------------------------------------ the third set: views
@@ -267,6 +313,7 @@ export const pack = {
       id: 'wishing-pool', kind: 'egg', title: 'Wishing Pool',
       note: 'A wish made at the water, and ripples to carry it.',
       done: 'It won’t come true if it’s told.',
+      clue: 'Water this still is asking to be wished on.',
       trigger: { type: 'interact', at: [-15, 76.8], r: 1.6, label: 'Make a wish' },
       effect: 'ding',
     },
@@ -275,6 +322,7 @@ export const pack = {
       id: 'curtain-call', kind: 'egg', title: 'Curtain Call',
       note: 'A bow under the pavilion roof, to an empty plaza.',
       done: 'Not a soul clapped. A fine bow, all the same.',
+      clue: 'A roof with no walls is a stage, to the right sort of person.',
       trigger: { type: 'interact', at: [41, 144], r: 1.6, label: 'Take a bow' },
       chunk: 'pavilion',
       effect: ['ding', 'cheer', 'confetti'],
@@ -284,6 +332,7 @@ export const pack = {
       id: 'overture', kind: 'egg', title: 'Late for the Overture',
       note: 'The length of the colonnade at a dead run.',
       done: 'At the doors with a moment in hand.',
+      clue: 'The bell has gone, and the doors are the length of the front away.',
       trigger: { type: 'any', of: [
         { type: 'sequence', within: 10, of: [end(FRONT.north), end(FRONT.south)] },
         { type: 'sequence', within: 10, of: [end(FRONT.south), end(FRONT.north)] },
@@ -295,6 +344,7 @@ export const pack = {
       id: 'blue-tiles', kind: 'egg', title: 'Blue Tiles',
       note: 'Stood still on a court of blue tile that most people walk straight past.',
       done: 'Most people never look down.',
+      clue: 'There’s more underfoot here than most stop to look at.',
       trigger: { type: 'near', at: [-29, -208], r: 5, dwell: 3, still: true },
     },
     {
@@ -302,6 +352,7 @@ export const pack = {
       id: 'soaked', kind: 'egg', title: 'Soaked',
       note: 'Stood in the middle of the jets until there was no point in leaving.',
       done: 'Dry again by the far side of town, with luck.',
+      clue: 'There’s room to stand in the very middle, for anyone who dares.',
       trigger: { type: 'near', at: SECOND.jets.at, r: 1.6, dwell: 2, still: true },
       effect: ['ding', 'cheer'],
     },
@@ -310,6 +361,7 @@ export const pack = {
       id: 'missed-the-tram', kind: 'egg', title: 'Missed the Tram',
       note: 'Stood at the stop long enough to have missed two.',
       done: 'There’ll be another along. There always is.',
+      clue: 'Nothing’s due. A patient soul might wait all the same.',
       trigger: { type: 'near', at: SECOND.station.at, r: 12, dwell: 8, still: true },
     },
     {
@@ -317,6 +369,7 @@ export const pack = {
       id: 'widdershins', kind: 'egg', title: 'Widdershins',
       note: 'Round the dome the wrong way, from a standing start, and every bit as fast.',
       done: 'Against the grain, and none the slower for it.',
+      clue: 'A lap goes two ways round.',
       trigger: { type: 'sequence', within: LAP, of: lap(-1) },
       chunk: 'arena',
       effect: ['ding', 'cheer'],
@@ -326,6 +379,7 @@ export const pack = {
       id: 'golden-hour', kind: 'egg', title: 'Golden Hour',
       note: 'Stood on the river walk and looked straight into the low sun.',
       done: 'Worth the squint.',
+      clue: 'Low sun on the water rewards a long look.',
       trigger: { type: 'area', box: RIVER_WALK, facing: SUNWARD, arc: 12, dwell: 4, still: true },
       effect: ['ding', 'gull'],
     },
@@ -374,6 +428,19 @@ export const pack = {
       effect: ['fanfare', 'cheer', 'confetti'],
     },
     {
+      // The plaza's other race, and a short one: along the pool's south rim and back. It asks only for the plaza's
+      // first, so it's there to be run as soon as the pool's been found.
+      id: 'two-lengths', kind: 'mission', title: 'Two Lengths',
+      note: 'The length of the pool and back at a run, from a standing start.',
+      done: 'There and back, and not a toe wet.',
+      after: ['plaza-rounds'],
+      order: 'sequence',
+      within: LENGTHS,
+      again: true,
+      steps: ['On your marks: west end, standing', 'The east end', 'The west end again'].map((title, n) => ({ title, trigger: lengths[n] })),
+      effect: ['fanfare', 'cheer', 'confetti'],
+    },
+    {
       id: 'to-the-river', kind: 'mission', title: 'Down to the River',
       note: 'South through downtown until the street gives out.',
       done: 'Nothing further south but water.',
@@ -382,6 +449,24 @@ export const pack = {
         { title: 'Theatre Row', trigger: { type: 'near', at: [-168, 274], r: 16 } },
         { title: 'The old high street', trigger: { type: 'near', at: [-176, 852], r: 16 } },
         { title: 'The water’s edge', trigger: { type: 'near', at: [-129, 1073], r: 18 } },
+      ],
+      effect: ['fanfare', 'gull'],
+    },
+    {
+      // The river's second: it isn't asked for until the walk down to the water is done. West along the shore from the
+      // marina, past the rail that walk ended at, through the park, and north to the ship: about half a mile on foot.
+      id: 'along-the-shore', kind: 'mission', title: 'Along the Shore',
+      note: 'West along the water from the marina, as far as the ship.',
+      done: 'The river on the left hand, all the way to the ship.',
+      after: ['to-the-river'],
+      order: 'sequence',
+      steps: [
+        { title: 'The marina', trigger: SHORE.marina },
+        { title: 'The rail at the water', trigger: SHORE.rail },
+        { title: 'The white roof', trigger: SHORE.roof },
+        { title: 'The great lawn', trigger: SHORE.lawn },
+        { title: 'The fountain at the gate', trigger: SHORE.fountain },
+        { title: 'The ship', trigger: SHORE.ship },
       ],
       effect: ['fanfare', 'gull'],
     },

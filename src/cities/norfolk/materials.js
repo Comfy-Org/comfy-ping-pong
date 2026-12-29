@@ -605,156 +605,84 @@ export function castStone() {
 let shell;
 export function domeSkin() {
   if (!shell) {
-    shell = canvasMap(3072, 1024, (g, w, h) => {
-      const finish = g.createLinearGradient(0, 0, 0, h);
-      finish.addColorStop(0, '#c6b5a4');
-      finish.addColorStop(0.06, '#d2c0ac');
-      finish.addColorStop(0.57, '#bdaa96');
-      finish.addColorStop(0.96, '#b6a290');
-      finish.addColorStop(1, '#998776');
+    // A square covers the unfolded shell and hood in the same
+    // texture budget as the former long strip around the equator.
+    shell = canvasMap(1728, 1728, (g, w, h) => {
+      const mid = w / 2;
+      const finish = g.createRadialGradient(mid, mid, 0, mid, mid, mid);
+      finish.addColorStop(0, '#d7c7af');
+      finish.addColorStop(0.52, '#c5b39e');
+      finish.addColorStop(0.89, '#bba794');
+      finish.addColorStop(1, '#cebaa3');
       g.fillStyle = finish;
       g.fillRect(0, 0, w, h);
-      // Broad fields of coating run up the slope between the forks.
-      // Stagger the ends of successive lifts and feather the overlap
-      // so the shell reads as one surface even in grazing light.
-      for (let row = 0; row < 8; row++) {
-        const sectors = 12 + row * 6;
-        const pitch = w / sectors;
-        for (let j = -1; j <= sectors; j++) {
-          const i = (j + sectors) % sectors;
-          const phase = i * 31.07 + row * 11.26;
-          const u = (j + 0.5 + 0.29 * Math.sin(row * 3.7)) * pitch;
-          const y = h * (row + 0.5 + 0.15 * Math.cos(phase)) / 8;
-          const level = Math.sin(phase * 4.16) * Math.cos(i * 0.43 + row);
-          const tint = level < 0 ? '#65594f' : '#fff3df';
-          g.save();
-          g.translate(u, y);
-          g.scale(pitch * 0.86, h * 0.114);
-          const coat = g.createRadialGradient(0, 0, 0.26, 0, 0, 1);
-          coat.addColorStop(0, tint);
-          coat.addColorStop(1, tint + '00');
-          g.globalAlpha = 0.095 * Math.abs(level);
-          g.fillStyle = coat;
-          g.fillRect(-1, -1, 2, 2);
-          g.restore();
-        }
-      }
-      // Broken, overlapping swaths of foam, most visible around the
-      // crown. Follow the local circumference so the patches keep
-      // their scale as the radius falls. Blend across the UV seam.
-      for (let row = 0; row < 32; row++) {
-        const v = (row + 0.5) / 32;
-        const count = Math.round(95 * Math.sin(0.068 + 0.594 * v));
-        const pitch = w / count;
-        for (let j = -1; j <= count; j++) {
-          const i = (j + count) % count;
-          const phase = i * 3.76 + row * 5.83;
-          const x = (j + 0.5 + 0.37 * Math.sin(row * 6.7)) * pitch;
-          const y = v * h + 13 * Math.cos(phase);
-          const level = Math.sin(phase * 2.38) * Math.cos(phase + row);
-          const tint = level > 0 ? '#fff2db' : '#695b51';
+
+      // Soft overlapping fans of coating. Cross the slope in short
+      // sweeps rather than striping the entire dome at each height.
+      let seed = 1971;
+      const random = () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296;
+      function passes(count, size, opacity) {
+        for (let i = 0; i < count; i++) {
+          const x = random() * w, y = random() * h;
+          const tint = random() < 0.5 ? '#fffaf2' : '#897f78';
+          const a = Math.atan2(y - mid, x - mid) + (random() - 0.5) * 1.6;
+          const r = size * (0.6 + random());
           g.save();
           g.translate(x, y);
-          g.scale(pitch * (0.63 + 0.26 * Math.sin(phase)), 17 + 6 * Math.cos(phase));
-          const coat = g.createRadialGradient(0, 0, 0.48, 0, 0, 1);
-          coat.addColorStop(0, tint);
-          coat.addColorStop(1, tint + '00');
-          g.globalAlpha = Math.abs(level) * (level < 0 ? 0.062 : 0.09 + 0.13 * Math.exp(-9 * v));
-          g.fillStyle = coat;
+          g.rotate(a);
+          g.scale(r, r * (1.2 + 1.7 * random()));
+          const spray = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+          spray.addColorStop(0, tint);
+          spray.addColorStop(0.54, tint + '88');
+          spray.addColorStop(1, tint + '00');
+          g.globalAlpha = opacity * (0.35 + 0.65 * random());
+          g.fillStyle = spray;
           g.fillRect(-1, -1, 2, 2);
           g.restore();
         }
       }
-      // The broad, lighter recoated fields near the lantern step down
-      // the pitch in short runs. Stagger their limits and wrap the
-      // last field into the first so there is no straight radial seam.
-      for (let row = 0; row < 13; row++) {
-        const count = 18 + 6 * row, pitch = w / count;
-        const offset = 0.5 + 0.36 * Math.sin(4.6 * row);
-        for (let j = -1; j <= count; j++) {
-          const phase = (j + count) % count * 13.57 + row * 5.41;
-          const light = Math.sin(phase) * Math.cos(phase * 7.43);
-          if (Math.abs(light) < 0.24) continue;
-          const x = (j + offset) * pitch, y = row * 73 + 18 * Math.cos(phase);
-          const length = 43 + 34 * Math.sin(phase * 0.73);
-          const tint = light > 0 ? '#fff3df' : '#65594f';
-          const pass = g.createLinearGradient(x, y, x, y + length);
-          pass.addColorStop(0, tint + '00');
-          pass.addColorStop(0.14, tint);
-          pass.addColorStop(0.84, tint);
-          pass.addColorStop(1, tint + '00');
-          g.fillStyle = pass;
-          g.globalAlpha = (light > 0 ? 0.34 : 0.12) * Math.abs(light) * (1 - row / 16);
-          g.fillRect(x, y, pitch * (0.9 + 0.09 * Math.cos(phase)), length);
-        }
+      // Broad overlapping sweeps follow the fall of the roof. Break
+      // the finish at different meridians on each lift. Crop to the
+      // disc so the hood in the corner keeps its own even coating.
+      g.save();
+      g.beginPath();
+      g.arc(mid, mid, mid, 0, Math.PI * 2);
+      g.clip();
+      for (let r = 82; r < mid; r += 10 + random() * 6) {
+        const start = random() * Math.PI * 2;
+        const band = g.createRadialGradient(mid, mid, r - 7, mid, mid, r + 7);
+        band.addColorStop(0, '#897f7800');
+        band.addColorStop(0.38, '#897f7816');
+        band.addColorStop(0.75, '#fffaf20d');
+        band.addColorStop(1, '#fffaf200');
+        g.strokeStyle = band;
+        g.lineWidth = 14;
+        g.beginPath();
+        g.arc(mid, mid, r, start, start + 1.8 + random() * 3);
+        g.stroke();
       }
-      // Narrower roller passes run down the pitch between successive
-      // bearings. Vary their ends, wrapping the last pass to the first
-      // longitude to avoid a seam on the plaza side.
-      const pitch = w / 96;
-      for (let j = -1; j < 96; j++) {
-        const i = (j + 96) % 96;
-        const x = (j + 0.5) * pitch;
-        const light = Math.cos(i * 2.47) * Math.sin(i * 0.84);
-        const tint = light > 0 ? '#fff3df' : '#65594f';
-        const pass = g.createLinearGradient(x, 0, x + pitch, 0);
-        pass.addColorStop(0, tint + '00');
-        pass.addColorStop(0.13, tint);
-        pass.addColorStop(0.94, tint);
-        pass.addColorStop(1, tint + '00');
-        g.fillStyle = pass;
-        g.globalAlpha = 0.052 * Math.abs(light);
-        const start = h * (0.22 + 0.16 * Math.cos(i * 1.8));
-        g.fillRect(x, start, pitch, h - start - 24);
-      }
-      // Shallow concentric lifts show in raking light. Vary the gap
-      // between sweeps, and fade the lap at the end of each spray run.
-      // Shorter courses near the vent need fewer runs around the ring.
-      for (let y = 0; y < h; ) {
-        const height = 11 + 4 * Math.cos(0.34 * y);
-        const sectors = Math.round(16 + 110 * y / h);
-        const pitch = w / sectors;
-        const offset = 0.5 + 0.45 * Math.cos(y);
-        for (let j = -1; j < sectors; j++) {
-          const i = (j + sectors) % sectors;
-          const phase = i * 17.74 + y * 2.31;
-          const x = (j + offset) * pitch;
-          const value = Math.sin(phase) * Math.cos(phase * 0.41);
-          const swath = g.createLinearGradient(x, 0, x + pitch, 0);
-          const tint = value > 0 ? '#fff3df' : '#65594f';
-          swath.addColorStop(0, tint + '00');
-          swath.addColorStop(0.08, tint);
-          swath.addColorStop(0.87, tint);
-          swath.addColorStop(1, tint + '00');
-          g.fillStyle = swath;
-          g.globalAlpha = (0.15 - 0.068 * y / h) * Math.abs(value);
-          const drift = 3 * Math.sin(phase * 0.72);
-          g.fillRect(x, y - 2 + drift, pitch, height + 4 - drift);
-        }
-        y += height;
-      }
-      // Follow the circumference with uneven overlaps in the roof
-      // coating. Close each pass at its starting height across the
-      // longitude seam and let it fade into the next one.
-      for (let y = 9; y < h; y += 8 + 2 * Math.sin(y)) {
-        const strength = (0.047 + 0.074 * y / h) * (0.79 + 0.21 * Math.sin(y * 2.3));
-        for (const side of [-1, 1]) {
+      // Larger areas of fresh coating catch the light on the upper
+      // slopes. Feather each end across several adjacent spray runs.
+      for (let i = 0; i < 138; i++) {
+        const r = 112 + random() ** 1.4 * (mid - 164);
+        const a = random() * Math.PI * 2;
+        const width = (18 + random() * 48) / r;
+        const rows = 3 + Math.floor(random() * 6);
+        g.strokeStyle = i % 4 ? '#fffaf2' : '#897f78';
+        g.lineWidth = 7;
+        for (let j = 0; j < rows; j++) {
+          g.globalAlpha = (0.05 + random() * 0.08) * Math.sin(Math.PI * (j + 0.5) / rows);
           g.beginPath();
-          for (let j = 0; j <= 192; j++) {
-            const a = j * Math.PI / 96;
-            const drift = 2.4 * Math.sin(5 * a + y * 0.015) + 1.2 * Math.sin(19 * a + y);
-            g.lineTo(w * j / 192, y + drift + side * 1.21);
-          }
-          g.globalAlpha = strength;
-          g.strokeStyle = side > 0 ? '#ffefd5' : '#634c3e';
-          g.lineWidth = side > 0 ? 1.9 : 2.8;
+          g.arc(mid, mid, r + 6 * j, a + random() * 4 / r, a + width + random() * 4 / r);
           g.stroke();
         }
       }
-      g.globalAlpha = 1;
-      grain(g, w, h, 21);
+      g.restore();
+      passes(320, 64, 0.055);
+      passes(1900, 17, 0.075);
+      passes(3600, 7, 0.085);
+      grain(g, w, h, 19);
     });
-    shell.wrapS = THREE.RepeatWrapping;
     shell.anisotropy = 8;
   }
   return standard({ map: shell, bumpMap: shell, bumpScale: 0.012, roughness: 0.86, vertexColors: true });
@@ -976,19 +904,19 @@ function canvasMap(w, h, draw) {
 // The forks are too close to include in it. Intersect the reflected ray
 // with the cone through their end sections and unfold one sector to find
 // the two tapered blades. No additional cameras or per-frame updates.
-function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip, halfWidth, waist, step, lip }) {
+function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, depth, tip, halfWidth, waist, step, lip }) {
   const plate = surface.clone();
   plate.onBeforeCompile = shader => {
     shader.uniforms.drum = { value: new THREE.Vector3(cx, 0, cz) };
     shader.uniforms.cone = { value: new THREE.Vector4(bottom, top, inner, outer) };
-    shader.uniforms.forkWaist = { value: waist };
+    shader.uniforms.forkSection = { value: new THREE.Vector2(waist, depth) };
     shader.uniforms.rimRadius = { value: lip };
     shader.uniforms.fork = { value: new THREE.Vector4(root, tip, halfWidth, step) };
     shader.fragmentShader = `
       uniform vec3 drum;
       uniform vec4 cone;
       uniform vec4 fork;
-      uniform float forkWaist;
+      uniform vec2 forkSection;
       uniform float rimRadius;
     ` + shader.fragmentShader.replace('#include <envmap_fragment>', `
       #include <envmap_fragment>
@@ -1006,12 +934,19 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         vec3 hit = origin + ray * t;
         float h = clamp((hit.y - cone.x) / (cone.y - cone.x), 0.0, 1.0);
         float angle = fract(atan(hit.z, hit.x) / fork.w) - 0.5;
-        float offset = abs(angle) * fork.w * length(hit.xz);
-        float width = mix(fork.x, fork.z, h) - forkWaist * h * (1.0 - h);
-        float edge = abs(offset - mix(fork.x, fork.y, h)) - width;
+        float r = length(hit.xz);
+        float offset = abs(angle) * fork.w * r;
+        float width = mix(fork.x, fork.z, h) - forkSection.x * h * (1.0 - h);
+        // Project the thickness of the inclined blade onto the drum.
+        // An oblique ray sees one return beyond the broad back face.
+        float tangent = dot(ray.xz, vec2(-hit.z, hit.x));
+        float across = max(abs(dot(ray.xz, hit.xz) + dy * r), 1.0);
+        float drift = clamp(tangent / across, -1.5, 1.5) * forkSection.y;
+        float axis = offset - mix(fork.x, fork.y, h);
+        float edge = abs(axis) - width - abs(drift);
         // Continue the reflection over the splayed base below the pin.
         float shoe = clamp(1.0 - hit.y / cone.x, 0.0, 1.0);
-        edge -= 0.78 * shoe;
+        edge -= 0.63 * shoe;
         float blur = clamp(fwidth(edge), 0.04, 0.32);
         float mask = 1.0 - smoothstep(-blur, blur, edge);
         mask *= smoothstep(0.0, 0.12, hit.y) * step(hit.y, cone.y) * step(0.0, det);
@@ -1020,23 +955,24 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         // the centre probe in the shadow beneath the gallery slab.
         float grazing = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         float sky = smoothstep(-0.08, 0.29, ray.y);
-        float gallery = smoothstep(3.4, 4.0, origin.y);
-        // The deep ring casts a blue-grey shadow across the upper
-        // ribbon. Retain the warm plaza reflection below the fascia.
+        float gallery = smoothstep(3.14, 3.67, origin.y);
+        // Keep the warm brick reflection through the bronze plate.
+        // Only the high, oblique reflections pick up the cool sky.
         float shade = smoothstep(5.0, cone.y, origin.y);
-        float mirror = mix(0.24, 0.36, sky) + 0.19 * grazing + gallery * 0.07;
-        vec3 smoke = mix(vec3(0.94, 0.73, 0.54), vec3(0.76, 0.88, 0.97), sky);
+        float mirror = mix(0.19, 0.32, sky) + 0.19 * grazing + gallery * 0.04;
+        vec3 smoke = mix(vec3(0.94, 0.73, 0.54), vec3(0.74, 0.82, 0.91), sky);
         outgoingLight *= smoke * mirror * (1.0 - 0.32 * shade);
         // Cool sky above the warmer reflections from the brick apron.
         // Keep the stair glass below it clear in the shade of the deck.
-        outgoingLight += vec3(0.018, 0.034, 0.052) * sky * gallery;
-        diffuseColor.a = min(0.97, mix(0.73, 0.81, gallery) + 0.15 * grazing + 0.04 * shade);
+        outgoingLight += vec3(0.011, 0.016, 0.022) * sky * gallery;
+        diffuseColor.a = min(0.97, mix(0.79, 0.90, gallery) + 0.15 * grazing + 0.04 * shade);
         // A dark rear plane and a narrow lit return follow the taper
         // of each reflected blade all the way down to the bearing.
-        vec3 underside = vec3(0.022, 0.019, 0.016) * (1.0 - 0.32 * h);
-        float reveal = smoothstep(-min(0.44, width * 0.73), -0.065, edge);
+        vec3 underside = vec3(0.006, 0.011, 0.014) * (1.0 - 0.32 * h);
+        float side = axis * sign(angle * drift);
+        float reveal = smoothstep(width - abs(drift) - blur, width - abs(drift) + blur, side);
         underside += vec3(0.046, 0.038, 0.027) * reveal * (1.0 - h) * (1.0 - 0.64 * shoe);
-        outgoingLight = mix(outgoingLight, underside, (0.66 + 0.24 * grazing) * mask);
+        outgoingLight = mix(outgoingLight, underside, (0.86 + 0.1 * grazing) * mask);
         // The projecting soffit blocks the sky in the heads of the panes.
         float ceiling = (cone.y - origin.y) / max(ray.y, 0.001);
         float eave = length(origin.xz + ray.xz * ceiling);
@@ -1081,7 +1017,11 @@ function pierReflections(surface, { x, z, level, top, shoulder, head, west, side
         vec2 hit = vec2(west ? pane.z : pane.x, pane.y) + slope * (eave - row.y);
         float t = clamp((hit.y - hall.z) / (hall.w - hall.z), 0.0, 1.0);
         vec3 size = mix(shoulder, head, t);
-        float radius = 0.5 * (size.x + abs(slope.x) * size.y) - size.z * min(1.0, abs(slope.x));
+        // Match the bevelled lower pours and the round head of the
+        // pier, including its depth in views along the colonnade.
+        float bevel = 0.5 * (size.x + abs(slope.x) * size.y) - size.z * min(1.0, abs(slope.x));
+        float oval = 0.5 * length(vec2(size.x, slope.x * size.y));
+        float radius = mix(bevel, oval, smoothstep(1.0 / 3.0, 1.0, t));
         float offset = (fract(hit.x / row.z) - 0.5) * row.z;
         float edge = abs(offset) - radius;
         float blur = clamp(fwidth(hit.x), 0.045, 0.28);
@@ -1099,16 +1039,19 @@ function pierReflections(surface, { x, z, level, top, shoulder, head, west, side
         // Broad sky reflections on the upper glass, falling away at
         // the reflected roof edge. The gallery stays visible below.
         float grazing = 1.0 - clamp(forward, 0.0, 1.0);
-        outgoingLight *= mix(vec3(0.3, 0.37, 0.36), vec3(0.42, 0.63, 0.67), sky);
-        outgoingLight += vec3(0.012, 0.032, 0.046) * sky * (1.0 + grazing);
+        outgoingLight *= mix(vec3(0.26, 0.28, 0.32), vec3(0.39, 0.53, 0.72), sky);
+        outgoingLight += vec3(0.014, 0.027, 0.051) * sky * (1.0 + grazing);
+        // Smoked side lights pick up a warmer cast from the
+        // stone under the shallower eaves along the street.
+        if (!west) outgoingLight *= vec3(1.48, 0.84, 0.9);
         // The gallery shades the foot of every light. Keep the
         // reflected shafts distinct from the darker bronze glazing.
         float sill = smoothstep(hall.z + 0.55, hall.z + 2.7, pane.y);
         outgoingLight *= (1.0 - 0.81 * ceiling) * mix(0.34, 0.82, reveal) * mix(0.58, 1.0, sill);
         // The central panes pick up warm light from the curved wall.
         // The bronze reads almost opaque along the two side walks.
-        diffuseColor.a = mix(0.985, west ? 0.83 : 0.89, reveal * forward * forward);
-        vec3 stone = vec3(0.032, 0.029, 0.026) * (1.0 + 1.4 * smoothstep(-0.26, 0.0, edge));
+        diffuseColor.a = mix(0.985, west ? 0.885 : 0.91, reveal * forward * forward);
+        vec3 stone = vec3(0.014, 0.012, 0.01) * (1.0 + 2.4 * smoothstep(-0.26, 0.0, edge));
         outgoingLight = mix(outgoingLight, stone, mask * 0.8);
       #endif
     `);
@@ -1116,7 +1059,7 @@ function pierReflections(surface, { x, z, level, top, shoulder, head, west, side
   return plate;
 }
 
-// Eight lights per repeat, from the gallery sill up to the soffit.
+// Five bays of three lights, from the gallery sill up to the soffit.
 // The entrance level uses clear glass below this band.
 let windowMap;
 export function glazing(hall, envMap = null, bearing) {
@@ -1129,17 +1072,29 @@ export function glazing(hall, envMap = null, bearing) {
     return envMap && bearing ? forkReflections(plate, bearing) : plate;
   }
   if (!windowMap) {
-    const map = canvasMap(512, 512, (g, w, h) => {
-      const sky = g.createLinearGradient(0, 0, 0, h);
-      for (const [t, color] of [[0, '#112233'], [0.124, '#233341'], [0.125, '#50718a'], [0.49, '#8bb1bf'], [0.79, '#50718a'], [1, '#263b47']]) sky.addColorStop(t, color);
-      g.fillStyle = sky;
-      g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 8; i++) {
-        g.fillStyle = i % 3 ? '#aacfd51a' : '#11223333';
-        g.fillRect(i * 64, 0, 64, h);
+    const map = canvasMap(960, 512, (g, w, h) => {
+      // The raised bronze head shades the clerestory. Below it the
+      // broad sky reflection crosses all five bays without repeating.
+      const pitch = w / 15;
+      for (let i = 0; i < 15; i++) {
+        const x = pitch * i;
+        const sky = g.createLinearGradient(0, 0, 0, h);
+        const horizon = 0.48 + 0.043 * Math.cos(i * 0.41) + (i % 3 - 1) * 0.012;
+        for (const [t, color] of [[0, '#112233'], [0.124, '#233341'], [0.125, '#50718a'],
+          [horizon, '#aacfd5'], [0.79, '#50718a'], [1, '#263b47']]) sky.addColorStop(t, color);
+        g.fillStyle = sky;
+        g.fillRect(x, 0, pitch, h);
+        // Falloff into the deep jambs and the two intermediate fins.
+        const shade = g.createLinearGradient(x, 0, x + pitch, 0);
+        shade.addColorStop(0, '#112233cc');
+        shade.addColorStop(i === 0 ? 0.42 : 0.075, '#11223300');
+        shade.addColorStop(0.5, i % 3 === 1 ? '#aacfd51a' : '#11223322');
+        shade.addColorStop(i === 14 ? 0.58 : 0.925, '#11223300');
+        shade.addColorStop(1, '#112233cc');
+        g.fillStyle = shade;
+        g.fillRect(x, 0, pitch, h);
       }
     });
-    map.wrapS = THREE.RepeatWrapping;
     windowMap = map;
   }
   const map = windowMap;
@@ -1262,8 +1217,10 @@ export const FRONTAGE = {
   hotelGlass: ['#78584b', '#968273', '#968e86', '#818a8c'],
   // Weathered green metal on the dormers and corner roof at 388 Boush.
   patina: '#48776c',
-  // Pale green painted concrete on the Rotunda columns and slab edges.
+  // Pale green painted concrete and trim.
   rotundaGreen: '#82bcb0',
+  // Cool grey panels behind the Rotunda frame, over the warm cast texture.
+  rotundaPanel: '#96b6e2',
   // Bodywork, tires and windscreens in the lots and on the garage deck.
   paint: ['#e8e3db', '#a2acb4', '#384653', '#9d4840', '#597691', '#d2cebe', '#333a41'],
   tires: '#26282b',

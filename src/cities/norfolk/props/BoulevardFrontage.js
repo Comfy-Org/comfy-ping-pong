@@ -57,7 +57,7 @@ function shopApron({ ring }, { mass, shrubs, trees, shadows, clay }) {
   for (let j = 0; j < 4; j++) {
     const [a, b] = point(4.52 + Math.floor(j / 2) * 1.46 + j * 0.16, 1.72 + 0.03 * Math.sin(j * 2));
     const h = 0.11 + 0.042 * Math.sin(j * 2);
-    shrubs.add(new IcosahedronGeometry(1, 0).scale(0.17, h, 0.14), a, STREET + h * 0.71, b, j);
+    shrubs.add(new IcosahedronGeometry(1, 1).scale(0.17, h, 0.14), a, STREET + h * 0.71, b, j);
     shadows.disc(a, STREET, b, 0.11, 0.19, 0.62);
   }
   pit(length + 0.38, length + 2.48, 0.21, -1.23);

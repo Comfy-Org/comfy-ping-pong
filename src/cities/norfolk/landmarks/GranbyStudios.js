@@ -7,12 +7,87 @@ import { display } from './GranbyRow.js';
 
 const { lintel, masonry, silver, wilsonSage, wilsonBlue, precast, slate, roofs, cornice, awnings } = FRONTAGE;
 
+// Distances along the east frontage from Wilson. Each door is set
+// behind two splayed display cases. The same cuts set out the flags.
+export const studioEntries = [
+  { l: 17.82, r: 33.91, door: 32.12, depth: 1.48 },
+  { l: 34.94, r: 40.42, door: 38.42, depth: 1.14 },
+  { l: 40.88, r: 46.36, door: 42.88, depth: 1.14 },
+  { l: 47.18, r: 56.53, door: 51.85, depth: 1.66 },
+];
+
+export function studioRecess(point, { door, depth }) {
+  return [point(door - 1.29, -0.36), point(door - 0.92, -depth),
+    point(door + 0.92, -depth), point(door + 1.29, -0.36)];
+}
+
+// Cut the glass line into the actual ground floor. The tall showroom
+// has one uninterrupted display, with a narrow return beside the door.
+function shopFloor({ mass, glass }, f, ring, entries, tone) {
+  const { point, band } = f;
+  const base = [ring[0]];
+  for (const entry of entries) {
+    const { l, r, door, depth } = entry;
+    const bay = [point(l, -0.36), ...studioRecess(point, entry), point(r, -0.36)];
+    base.push(point(l), ...bay, point(r));
+    for (let i = 1; i < bay.length; i++) {
+      const wall = face(mass, bay[i - 1], bay[i]);
+      const w = wall.length;
+      if (i === 3) {
+        lights(mass, wall, 0, w, 0.045, 2.74, 2, slate);
+        lights(mass, wall, 0, w, 2.76, 3.89, 2, slate);
+        wall.band(0, w, 0, 0.2, 0.13, slate);
+        band(door - 0.92, door + 0.92, 0, 0.035, -depth + 0.23, cornice, -depth);
+      } else if (w < 0.76) {
+        lights(mass, wall, 0, w, 0.45, 3.84, 1, slate);
+        wall.band(0, w, 0, 0.45, 0.18, slate);
+      } else display(glass, wall, w / 2, w, false);
+      wall.band(-0.04, 0.04, 0, 3.94, 0.15, silver);
+    }
+    band(l, r, 3.77, 3.95, 0.065, tone, -depth);
+  }
+  mass.block([...base, ...ring.slice(1)], { top: 3.94, tone, edges: false });
+}
+
+// Full-depth masonry between openings, with separate sill and
+// spandrel courses. Keep the bond continuous across the reveals.
+function upperFront({ mass, brick }, glass, decks, f, ring, { top, tone, openings, sill, head, depth }) {
+  const { point, band } = f;
+  const [a, b, ...back] = ring;
+  const front = face(mass, a, b);
+  const start = openings[0][0], end = openings.at(-1)[1];
+  const core = [a, point(start), point(start, -depth), point(end, -depth), point(end), b, ...back];
+  mass.block(core, { base: 3.94, top, tone, soffit: true, roof: roofs[1] });
+  roofSheets(decks, ring, top + 0.032, 0, 1.06);
+  const course = (l, r, low, high) => {
+    band(l, r, low, high, 0, tone, -depth);
+    brickFace(brick, point(l), point(r), high, tone, low, { offset: l, rise: low });
+  };
+  const offset = start - face(mass, a, point(start)).length;
+  brickFace(brick, a, point(start), top, tone, 3.94, { rise: 3.94, offset });
+  brickFace(brick, point(end), b, top, tone, 3.94, { rise: 3.94, offset: end });
+  course(start, end, 3.94, sill);
+  course(start, end, head, top);
+  openings.forEach(([l, r, panes], i) => {
+    if (i) course(openings[i - 1][1], l, sill, head);
+    const inset = face(mass, point(l, -depth), point(r, -depth));
+    if (panes === 1) sash(glass, inset, (r - l) / 2, r - l - 0.06, sill, head, i);
+    else {
+      lights(glass, inset, 0, r - l, sill, head, panes, slate, i);
+      inset.band(0, r - l, sill + 1.38, sill + 1.47, 0.13, slate);
+    }
+    band(l - 0.07, r + 0.07, sill - 0.14, sill, 0.14, precast, -depth);
+  });
+  front.band(0, front.length, top, top + 0.18, 0.13, lintel, -0.46);
+}
+
 // Auto Row district 122-5797, inventory 37–47 and photograph 11.
 // The long east frontage is one mapped building. The party walls
 // follow the changes in depth along the back of the showrooms.
 export function granbyStudios(granby, ring, glass, decks, shadows) {
   const { mass, brick, formwork } = granby;
-  const { point: p, rect } = face(mass, ring[1], ring[2]);
+  const street = face(mass, ring[1], ring[2]);
+  const { point: p, rect } = street;
   const cut = a => {
     const z = WALK.minZ + 1;
     const [x, northZ] = ring[3];
@@ -94,46 +169,60 @@ export function granbyStudios(granby, ring, glass, decks, shadows) {
   // The lower workshop runs back into the deep dogleg on Moseley.
   const joint = ring[11].map((x, i) => x + 0.27 * (ring[10][i] - x));
   const split = p(34.6, -19), tail = p(46.7, -19);
-  const motor = lot([p(17.08), p(34.6), split, joint, ring[11]], 9.01, lintel, 0.84, 1.08);
-  const { band, length: w } = motor.front;
-  brickFace(formwork, p(17.08, 0.045), p(34.6, 0.045), 4.97, silver, 3.94);
-  for (let j = 0; j < 7; j++) {
-    const x = (j + 0.5) * w / 7;
-    sash(glass, motor.front, x, 1.09, 5.43, 7.93, j);
-    band(x - 0.69, x + 0.69, 5.26, 5.43, 0.25, precast);
-  }
-  band(0, w, 4.82, 5.03, 0.26, lintel);
-  band(0, w, 8.31, 8.51, 0.25, cornice);
-  band(0, w, 8.51, 8.75, 0.58, lintel);
-  band(0, w, 8.75, 9.28, 0.13, precast, -0.21);
-  for (let j = 0; j < 3; j++) {
-    const pitch = motor.shop.length / 3;
-    display(granby.glass, motor.shop, (j + 0.5) * pitch, pitch, j === 2);
-    band(j * pitch + 0.29, j * pitch + 0.55, 0, 4.75, 0.08, lintel, -0.84);
+  const motor = [p(17.08), p(34.6), split, joint, ring[11]];
+  const cream = FRONTAGE.wainwrightBrick;
+  shopFloor(granby, street, motor, [studioEntries[0]], silver);
+  const sashes = Array.from({ length: 7 }, (_, i) => {
+    const x = 18.28 + 2.52 * i;
+    return [x - 0.55, x + 0.55, 1];
+  });
+  upperFront(granby, glass, decks, street, motor, {
+    top: 9.32, tone: cream, openings: sashes, sill: 5.34, head: 7.97, depth: 0.37,
+  });
+  const { band } = street;
+  brickFace(formwork, p(17.08, 0.05), p(34.6, 0.05), 4.96, silver, 3.94);
+  band(17.08, 34.6, 4.94, 5.08, 0.19, cornice, -0.25);
+  // The pale metal cornice flares over the seven sashes. Its short
+  // returns leave the flat-roofed workshop visible behind the parapet.
+  const lip = d => rect(17.08, 34.6, d, -0.14);
+  mass.loft(lip(0.12), lip(0.84), 8.23, 8.54, cornice, { soffit: true });
+  band(17.05, 34.63, 8.54, 8.72, 0.89, lintel, -0.15);
+  for (let i = 0; i < 8; i++) {
+    const x = 17.28 + 2.44 * i;
+    band(x - 0.066, x + 0.066, 8.01, 8.54, 0.71, lintel, -0.04);
   }
 
-  // The two low units share a sloping fabric awning. Stop short of
-  // the taller end wall so the setback in the roof remains visible.
-  const stores = lot([p(34.6), p(46.7), tail, split], 4.68, precast, 0.61, 0.88);
-  for (let j = 0; j < 2; j++) {
-    const pitch = stores.shop.length / 2;
-    display(granby.glass, stores.shop, (j + 0.5) * pitch, pitch, true);
-    canopy(mass, stores.front, j * 6.05 + 0.04, j * 6.05 + 6.01, 3.11, 4.79, 1.41, awnings[1]);
+  // Two separate low shop roofs behind the continuous green awning.
+  for (let i = 0; i < 2; i++) {
+    const a = 34.6 + i * 6.05, b = a + 6.05, top = i ? 4.56 : 4.89;
+    const shop = rect(a, b, 0, -19);
+    shopFloor(granby, street, shop, [studioEntries[i + 1]], precast);
+    mass.block(shop, { base: 3.94, top, tone: precast, roof: roofs[1], soffit: true });
+    roofSheets(decks, shop, top + 0.03, 0, 0.88);
+    band(a, b, top, 5.08, 0.02, precast, -0.28);
+    band(a, b, 5.08, 5.21, 0.11, lintel, -0.34);
+    canopy(mass, street, a + 0.01, b - 0.01, 3.02, 4.88, 1.63, awnings[1]);
   }
-  const end = lot([p(46.7), ring[2], north, rear, ring[4], ring[5], tail], 10.24, masonry[3], 0.73, 1.02);
-  const width = end.shop.length;
-  for (const dir of [-1, 1]) {
-    display(granby.glass, end.shop, width * (0.5 + dir / 4), width / 2, dir > 0);
+
+  // The north end steps back to a lower service wing. Keep the high
+  // Art Deco frame on Granby and terminate the wing at the map cut.
+  const shoulder = face(mass, ring[2], north).point(18);
+  const end = [p(46.7), ring[2], shoulder, tail];
+  shopFloor(granby, street, end, [studioEntries[3]], masonry[3]);
+  upperFront(granby, glass, decks, street, end, {
+    top: 10.24, tone: masonry[3], sill: 5.17, head: 8.25, depth: 0.53,
+    openings: [[47.31, 49.31, 2], [49.94, 53.74, 4], [54.37, 56.39, 2]],
+  });
+  for (const t of [46.99, 49.63, 54.04, 56.71]) {
+    band(t - 0.21, t + 0.21, 3.94, 10.88, 0.14, lintel, -0.73);
+    band(t - 0.12, t + 0.12, 4.19, 10.72, 0.22, precast, 0.12);
   }
-  for (const t of [0.29, 2.93, 7.34, 10.01]) {
-    end.front.band(t - 0.21, t + 0.21, 0, 10.88, 0.14, lintel, -0.73);
-  }
-  for (const [l, r, n] of [[0.61, 2.61, 2], [3.24, 7.04, 4], [7.67, 9.69, 2]]) {
-    lights(glass, end.front, l, r, 5.17, 8.25, n, slate);
-    end.front.band(l, r, 4.92, 5.17, 0.31, lintel);
-  }
-  end.front.band(2.71, 7.56, 10.68, 11.34, 0.12, precast, -0.56);
-  end.front.band(2.58, 7.69, 11.34, 11.49, 0.29, lintel, -0.58);
+  band(49.41, 54.26, 10.24, 11.34, 0.12, precast, -0.56);
+  band(49.28, 54.39, 11.34, 11.49, 0.29, lintel, -0.58);
+  const rearWing = [tail, shoulder, north, rear, ring[4], ring[5]];
+  mass.block(rearWing, { top: 5.63, tone: masonry[2], roof: roofs[0] });
+  roofSheets(decks, rearWing, 5.66, 0);
+  brickFace(brick, shoulder, tail, 10.24, masonry[3], 5.63);
 
   const shed = [joint, tail, ring[5], ring[6], ring[7], ring[8], ring[9], ring[10]];
   mass.block(shed, { top: 5.63, tone: masonry[1], roof: roofs[0] });
@@ -158,18 +247,18 @@ export function granbyStudios(granby, ring, glass, decks, shadows) {
       else windowBay(f, x, 2.46, 1.72, 1.68, j, 0, 3);
     }
   }
-  yard(ring[2], north, 10.24, masonry[3]);
-  yard(rear, ring[4], 10.24, masonry[2]);
-  yard(ring[4], ring[5], 10.24, masonry[2]);
+  yard(ring[2], shoulder, 10.24, masonry[3]);
+  yard(shoulder, north, 5.63, masonry[2]);
+  yard(rear, ring[4], 5.63, masonry[2]);
+  yard(ring[4], ring[5], 5.63, masonry[2]);
   for (let i = 5; i < 10; i++) yard(ring[i], ring[i + 1], 5.63, masonry[1], i === 7);
   yard(ring[10], joint, 5.63, masonry[1]);
-  yard(joint, ring[11], 9.01, lintel);
+  yard(joint, ring[11], 9.32, cream);
   yard(ring[11], ring[12], 8.36, wilsonBlue);
   brickFace(brick, ring[13], yardEnd, 3.94, wilsonBlue);
   brickFace(brick, ring[13], ring[0], 8.36, wilsonBlue, 3.94);
   // The party walls emerge above the awning and the workshop roof.
-  brickFace(brick, p(34.6), split, 9.01, lintel, 4.69);
-  brickFace(brick, tail, p(46.7), 10.24, masonry[3], 4.69);
-  brickFace(brick, ring[5], tail, 10.24, masonry[2], 5.65);
-  brickFace(brick, split, joint, 9.01, masonry[3], 5.65);
+  brickFace(brick, p(34.6), split, 9.32, cream, 4.89);
+  brickFace(brick, tail, p(46.7), 10.24, masonry[3], 4.56);
+  brickFace(brick, split, joint, 9.32, cream, 5.65);
 }

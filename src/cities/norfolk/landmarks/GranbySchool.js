@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, lights, sash } from './StreetFront.js';
 import { doors } from './NorthTrim.js';
-import { artsEdge, artsFront } from './MonticelloArts.js';
+import { artsFront, monticelloPlace } from './MonticelloArts.js';
 import { roofSheets } from './parts.js';
 
 const { bronze, cornice, exchangeStone, lintel, masonry, precast, recess, roofs, silver, slate } = FRONTAGE;
@@ -20,20 +20,22 @@ export function granbySchool(site, { id, ring }, glass, decks) {
   const south = perry ? ring[6] : middle;
   const front = perry ? [ring[7], ring[0], north, south] : [ring[0], ring[1], north, south];
   const back = perry ? [north, ...ring.slice(1, 7)] : [south, north, ring[2], ring[3]];
-  const edge = artsEdge(id), eaves = perry ? 11.7 : 15.5;
-  const tone = perry ? masonry[3] : masonry[1];
+  if (!perry) {
+    monticelloPlace(site, glass, decks, back);
+    corner(site, glass, decks, front);
+    return;
+  }
+  const edge = 1, eaves = 11.7, tone = masonry[3];
   artsFront(mass, brick, glass, back, edge, eaves, tone);
   roofSheets(decks, back, eaves + 0.035, edge);
   around(mass, back, (f, i) => {
-    if (i === edge || i === (perry ? back.length - 1 : 0)) return;
+    if (i === edge || i === back.length - 1) return;
     const { point, length: w, band } = f;
     brickFace(brick, point(0), point(w), eaves, tone);
     band(0, w, eaves - 0.15, eaves + 0.31, 0.055, tone, -0.29);
     band(0, w, eaves + 0.31, eaves + 0.41, 0.12, cornice, -0.36);
-    if (!perry && i === 1) marketReturn(site, glass, f, eaves);
   });
-  if (perry) monroe(site, glass, decks, front);
-  else corner(site, glass, decks, front);
+  monroe(site, glass, decks, front);
 }
 
 // Bend the ground floor into the central door pocket. Each piece of

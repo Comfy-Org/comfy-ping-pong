@@ -24,78 +24,180 @@ function crown(mass, bricks, decks, outline, base, height) {
   roofSheets(decks, outline(-0.24), height - 0.27, 0, 0.88);
 }
 
-// A broad buff-brick drum turns the corner onto Freemason. Carry the
-// chamfered cap around the five window walls and back over the link.
-function lantern(mass, bricks, glass, ring, decks) {
-  const octagon = [...ring.slice(6, 12), [-278.1, 289.4], [-281.7, 292.9]];
-  const outline = d => octagon.map(([x, z]) => [x + d * (x + 284) / 6, z + d * (z - 287) / 6]);
-  mass.block(octagon, { top: 16.19, tone: masonry[3] });
-  crown(mass, bricks, decks, outline, 16.19, 18.21);
-  around(mass, octagon, (wall, i) => {
-    const { length: w, point, panel, band } = wall;
-    brickFace(bricks, point(0), point(w), 16.19, masonry[3]);
-    if (i > 4) return;
-    for (const [k, y] of [0.43, ...sills].entries()) {
-      const head = k ? y + 2.25 : 5.24;
-      lights(glass, wall, 0.45, w - 0.45, y, head, 4, lintel, i + k);
-      const rail = k ? y + 0.83 : 2.39;
-      panel(0.45, w - 0.45, rail, rail + 0.1, lintel, 0.094);
-      if (!k) {
-        band(0.45, w - 0.45, 3.34, 3.61, 0.16, lintel);
-        panel(0.45, w - 0.45, 1.32, 1.42, lintel, 0.094);
-      }
-      band(0.39, w - 0.39, y - 0.12, y, 0.16, precast);
+// The corner roof rises to a single peak over the survey's irregular
+// octagon. Run the standing seams square to each eave, cutting them
+// on the hips so they keep their spacing all the way up the pitch.
+function copperCap(mass, outline) {
+  const edge = outline(.38), peak = [-284, 286.9];
+  const rise = 2.12, base = 17.92;
+  mass.block(edge, { base: base - .18, top: base, tone: slate, edges: false, soffit: true });
+  const tip = edge.map(p => p.map((x, i) => peak[i] + .02 * (x - peak[i])));
+  mass.loft(edge, tip, base, base + rise, patina, { cap: true });
+  around(mass, edge, ({ point, rect, length }) => {
+    const [x, z] = point(0), [u, v] = point(1);
+    const mid = (peak[0] - x) * (u - x) + (peak[1] - z) * (v - z);
+    const run = (peak[1] - z) * (u - x) - (peak[0] - x) * (v - z);
+    const n = Math.ceil(length / .55);
+    for (let j = 1; j < n; j++) {
+      const t = j * length / n;
+      const h = Math.min(1, t / mid, (length - t) / (length - mid));
+      const rib = d => rect(t - .027, t + .027, .031 - d, -.035 - d);
+      mass.loft(rib(0), rib(.98 * run * h), base + .045, base + rise * h + .045, slate);
     }
+    const hip = t => rect(t * mid - .08, t * mid + .08, .09 - t * run, -.09 - t * run);
+    mass.loft(hip(0), hip(.98), base + .06, base + rise + .06, slate, { cap: true });
   });
 }
 
-// White oriels project from full-depth brick pavilions. Return the
-// glazing on the cheeks so the bays read from both street approaches.
-function pavilion(mass, bricks, glass, f, a, b, decks) {
+// Recess each bank of white sashes into the buff brick. The broad
+// spandrel at the foot turns the corner above the shop glazing.
+function lantern(mass, bricks, glass, ring) {
+  const octagon = [...ring.slice(6, 12), [-278.1, 289.4], [-281.7, 292.9]];
+  const outline = d => octagon.map(([x, z]) => [x + d * (x + 284) / 6, z + d * (z - 286.9) / 6]);
+  mass.block(outline(-.33), { top: 16.08, tone: masonry[3] });
+  mass.block(outline(.04), { base: 16.06, top: 17.46, tone: precast, edges: false });
+  mass.block(outline(.12), { base: 16.92, top: 17.02, tone: cornice, edges: false });
+  mass.loft(outline(.04), outline(.32), 17.46, 17.75, cornice);
+  copperCap(mass, outline);
+  around(mass, octagon, ({ length: w, point, band }, i) => {
+    const brick = (l, r, base, top) => {
+      band(l, r, base, top, 0, masonry[3], -.49);
+      brickFace(bricks, point(l), point(r), top, masonry[3], base, { rise: base, offset: l });
+    };
+    if (i > 4) return brick(0, w, 0, 16.06);
+    const l = .43, r = w - l, panes = w > 4.85 ? 4 : 3;
+    brick(0, l, 0, 16.06);
+    brick(r, w, 0, 16.06);
+    const inset = face(mass, point(l, -.19), point(r, -.19));
+    const bank = (y, head, seed) => {
+      band(l, r, y, head, -.2, lintel, -.49);
+      lights(glass, inset, 0, r - l, y, head, panes, lintel, seed);
+      band(l, r, y + .71, y + .81, -.045, lintel, -.19);
+    };
+    let base = 0;
+    for (const [k, y] of [.68, ...sills].entries()) {
+      brick(l, r, base, y);
+      const head = k ? y + 2.12 : 5.34;
+      if (k) bank(y, head, i + k);
+      else {
+        bank(y, 3.12, i);
+        band(l, r, 3.12, 3.76, -.02, lintel, -.49);
+        bank(3.76, head, i + 1);
+      }
+      band(l - .06, r + .06, y - .12, y, .11, precast, -.24);
+      base = head;
+    }
+    brick(l, r, base, 16.06);
+  });
+}
+
+// The long Boush elevation is mostly flat-roofed. Tall brick piers
+// separate the projecting white bays from open stacks of balconies.
+// Close the wall behind the reveals, keeping the running bond aligned
+// across the piers and the bands between floors.
+function residentialFront(mass, bricks, glass, f, a, b, decks, kind) {
   const { band, point, rect } = f;
-  const x = (a + b) / 2;
-  const outline = d => rect(a - d, b + d, 0.26 + d, -11.74 - d);
-  band(a, b, podium, eaves, 0.26, masonry[0], -0.32);
-  mass.block(outline(0), { base: eaves, top: 16.52, tone: masonry[0] });
-  brickFace(bricks, point(a, 0.26), point(b, 0.26), 16.06, masonry[0], podium);
-  band(a, b, 16.06, 16.52, 0.29, precast, 0.23);
-  for (const y of [9.15, 12.73]) band(a, b, y, y + 0.12, 0.31, stone, 0.25);
-  crown(mass, bricks, decks, outline, 16.52, 18.04);
+  const centre = (a + b) / 2;
+  const bridge = kind === 'bridge', projecting = kind === 'oriel';
+  const depth = projecting ? 0.31 : bridge ? 0.08 : -0.12;
+  const height = projecting ? 18.08 : bridge ? 17.96 : 17.68;
+  const outline = d => rect(a - d, b + d, depth + d, -11.74 - d);
+  mass.block(rect(a, b, -0.58, -11.74), { base: eaves, top: 16.52, tone: masonry[0] });
+  crown(mass, bricks, decks, outline, 16.52, height);
+
+  function pier(l, r, base = podium, top = 16.52) {
+    if (r <= l) return;
+    const tone = bridge ? precast : masonry[0];
+    band(l, r, base, top, depth, tone, -0.6);
+    if (!bridge) brickFace(bricks, point(l, depth), point(r, depth), top, tone, base, { offset: l, rise: base });
+  }
+  function pairedSashes(l, r) {
+    const step = (r - l) / 2;
+    const x = l + step / 2, y = x + step;
+    pier(l, x - 0.53);
+    opening(x - 0.53, x + 0.53, 1);
+    pier(x + 0.53, y - 0.53);
+    opening(y - 0.53, y + 0.53, 1);
+    pier(y + 0.53, r);
+  }
+  // Inset ribbons of painted panels below the sash. The balcony doors
+  // sit farther back, with the slab and its iron returns inside the piers.
+  function opening(l, r, panes, gallery = false) {
+    const back = gallery ? -0.52 : depth - 0.24;
+    const wall = face(mass, point(l, back), point(r, back));
+    const w = r - l;
+    band(l, r, podium, 16.52, back, gallery ? slate : lintel, -0.61);
+    for (const [k, y] of sills.entries()) {
+      const sill = gallery ? y - 0.47 : y;
+      lights(glass, wall, 0.06, w - 0.06, sill, y + 2.3, panes, lintel, k + panes);
+      wall.band(0.05, w - 0.05, y + (gallery ? 1.66 : 0.72), y + (gallery ? 1.76 : 0.82), 0.12, lintel);
+      if (gallery) {
+        balcony(wall, w / 2, w - 0.18, sill, 1.35);
+      } else {
+        wall.band(0, w, sill - 0.12, sill, 0.29, lintel);
+        if (!bridge) wall.panel(0, w, y - 0.63, y - 0.59, cornice, 0.04);
+      }
+    }
+  }
+  if (projecting) {
+    const bay = rect(centre - 2.28, centre + 2.28, 1.39, 0.25);
+    band(centre - 2.28, centre + 2.28, podium, 16.52, 0.26, lintel, -0.61);
+    mass.block(bay, { base: podium - 0.25, top: 17.53, tone: lintel, soffit: true, edges: false });
+    band(centre - 2.42, centre + 2.42, 17.53, 17.76, 1.56, precast, 0.22);
+    band(centre - 2.48, centre + 2.48, 17.76, 17.87, 1.62, slate, 0.22);
+    around(mass, bay, (side, i) => {
+      if (i === 2) return;
+      const end = side.length;
+      for (const [k, y] of sills.entries()) {
+        lights(glass, side, 0.15, end - 0.15, y - 0.24, y + 2.35, i ? 1 : 4, lintel, k + i);
+        side.band(0.15, end - 0.15, y + 0.55, y + 0.66, 0.13, lintel);
+        side.band(0, end, y - 0.4, y - 0.24, 0.14, precast);
+        side.band(0, end, y + 2.35, y + 2.51, 0.11, lintel);
+      }
+    });
+    pairedSashes(a, centre - 2.28);
+    pairedSashes(centre + 2.28, b);
+  } else {
+    const w = bridge ? 3.91 : 3.54;
+    const left = a + 0.53, right = b - 0.53;
+    pier(a, left);
+    opening(left, left + w, 3, !bridge);
+    if (bridge) pier(left + w, right - w);
+    else pairedSashes(left + w, right - w);
+    opening(right - w, right, 3, !bridge);
+    pier(right, b);
+    if (bridge) {
+      band(centre - 0.58, centre + 0.58, podium, 16.52, depth + 0.15, lintel, depth);
+    }
+  }
   // Turn the top floor around College Place above the lower arches.
   if (a === 0) {
-    const end = face(mass, point(a, -11.74), point(a, 0.26));
+    const end = face(mass, point(a, -11.74), point(a, depth));
     brickFace(bricks, end.point(0), end.point(end.length), 16.52, masonry[0], eaves, { rise: eaves });
     for (const t of [2.3, 6.18, 10.06]) sash(glass, end, t, 2.08, sills[2], 15.7, 2);
   }
-  const bay = rect(x - 2.28, x + 2.28, 1.22, 0.24);
-  mass.block(bay, { base: podium - 0.25, top: 17.53, tone: lintel, soffit: true, edges: false });
-  band(x - 2.42, x + 2.42, 17.53, 17.76, 1.41, precast, 0.22);
-  band(x - 2.48, x + 2.48, 17.76, 17.87, 1.47, slate, 0.22);
-  around(mass, bay, (side, i) => {
-    if (i === 2) return;
-    const end = side.length;
-    for (const [k, y] of sills.entries()) {
-      lights(glass, side, 0.15, end - 0.15, y - 0.24, y + 2.35, i ? 1 : 4, lintel, k + i);
-      side.panel(0.15, end - 0.15, y + 0.74, y + 0.83, lintel, 0.09);
-      side.band(0, end, y - 0.4, y - 0.24, 0.14, precast);
-      side.band(0, end, y + 2.35, y + 2.51, 0.11, lintel);
-    }
-  });
-  for (const side of [-1, 1]) {
-    const centre = x + side * ((b - a) / 4 + 1.14);
-    for (const [i, y] of sills.entries()) {
-      for (const d of [-0.67, 0.67]) sash(glass, f, centre + d, 1.09, y, y + 2.31, i + 2, 0.26);
-      band(centre - 1.33, centre + 1.33, y - 0.14, y, 0.44, precast, 0.25);
-    }
-  }
 }
 
-// Fold the copper back to a flat deck. Each projecting gable has two
-// roof pitches running into the slope and a recessed pair of lights.
-function mansard(mass, bricks, glass, f, a, b, decks, depth = 11.74) {
-  const { band, point, rect } = f;
-  const top = 16.55, pitch = 3.18, n = Math.round((b - a) / 5.4);
+function mansard(mass, bricks, glass, f, a, b, decks, { depth = 11.74, firstSill = sills[0] } = {}) {
+  const { band, point } = f;
+  const n = Math.round((b - a) / 5.4);
   brickFace(bricks, point(a), point(b), eaves, masonry[0], podium, { rise: podium });
+  for (let j = 0; j < n; j++) {
+    const x = a + (j + 0.5) * (b - a) / n;
+    for (const y of sills.slice(0, 2)) {
+      const sill = Math.max(y, firstSill);
+      sash(glass, f, x, 2.35, sill, y + 2.23, j + 2);
+      band(x - 1.31, x + 1.31, sill - 0.14, sill, 0.22, precast);
+    }
+  }
+  copperRoof(mass, glass, decks, f, a, b, depth, n);
+}
+
+// The copper roof turns from Boush onto the garage wing. Both slopes
+// share the same eave line and paired lights under projecting gables.
+export function copperRoof(mass, glass, decks, f, a, b, depth, n) {
+  const { band, point, rect } = f;
+  const top = 16.89, pitch = 1.83;
   mass.loft(rect(a, b, 0.48, -pitch), rect(a, b, -pitch + 0.1, -pitch), eaves, top, patina, { cap: true });
   const attic = rect(a, b, -pitch, -depth);
   mass.block(attic, { base: eaves, top, tone: masonry[0], roof: roofs[1] });
@@ -106,19 +208,15 @@ function mansard(mass, bricks, glass, f, a, b, decks, depth = 11.74) {
   const width = (b - a) / n;
   for (let j = 0; j < n; j++) {
     const x = a + (j + 0.5) * width;
-    for (const y of sills.slice(0, 2)) {
-      sash(glass, f, x, 2.35, y, y + 2.23, j + 2);
-      band(x - 1.31, x + 1.31, y - 0.14, y, 0.22, precast);
-    }
     for (const sign of [-1, 1]) {
       const count = Math.max(1, Math.round((width / 2 - 1.27) / 0.53));
       for (let k = 0; k < count; k++) {
         const t = x + sign * (width / 2 - (k + 0.5) * (width / 2 - 1.27) / count);
         const seam = d => rect(t - 0.025, t + 0.025, d + 0.081, d - 0.01);
-        mass.loft(seam(0.48), seam(-pitch + 0.1), eaves, top, FRONTAGE.silver);
+        mass.loft(seam(0.48), seam(-pitch + 0.1), eaves, top, slate);
       }
     }
-    band(x - 1.24, x + 1.24, eaves, 15.71, 0.39, patina, -2.44);
+    band(x - 1.24, x + 1.24, eaves, 15.71, 0.39, patina, -pitch);
     const window = face(mass, point(x - 1.08, 0.39), point(x + 1.08, 0.39));
     lights(glass, window, 0, 2.16, 13.22, 15.55, 2, lintel, j);
     window.band(0, 2.16, 14.06, 14.17, 0.16, lintel);
@@ -154,22 +252,30 @@ function arch(mass, f, a, b, spring, crown, back) {
 
 // Paired stoops share the same stone pier. All risers and landings
 // stay behind the building line, inside the depth of the arcade.
-function stoops(mass, glass, f, a, b) {
-  const { band, rect, panel } = f;
+function stoops(mass, bricks, glass, f, a, b) {
+  const { band, rect, panel, point } = f;
   const count = Math.round((b - a) / 6);
   const pitch = (b - a) / count;
-  band(a, b, 4.87, podium, 0.04, stone, -setback);
+  const buff = (l, r, base, top) => {
+    band(l, r, base, top, 0.04, stone, -setback);
+    brickFace(bricks, point(l, 0.04), point(r, 0.04), top, masonry[3], base, { offset: l, rise: base });
+  };
+  buff(a, b, 4.87, podium);
   for (let j = 0; j < count; j++) {
     const l = a + j * pitch + 0.49, r = a + (j + 1) * pitch - 0.49;
     const left = j % 2 === 0;
     const door = left ? l + 0.73 : r - 0.73;
     const u = left ? l + 1.46 : l, v = left ? r : r - 1.46;
     for (const [start, end] of [[l - 0.49, l], [r, r + 0.49]]) {
-      band(start, end, 0, 4.87, 0.04, stone, -setback);
+      buff(start, end, 0, 4.87);
     }
     band(u, v, 0, 4.87, -0.51, precast, -setback);
-    sash(glass, f, (u + v) / 2, v - u - 0.42, 1.21, 3.27, j + 1, -0.51);
-    sash(glass, f, (u + v) / 2, v - u - 0.42, 3.75, 4.79, j, -0.51);
+    const window = face(mass, point(u, -0.51), point(v, -0.51));
+    window.band(0.06, v - u - 0.06, 0.58, 4.87, 0.035, lintel);
+    lights(glass, window, 0.24, v - u - 0.24, 0.94, 3.29, 3, lintel, j + 1);
+    lights(glass, window, 0.24, v - u - 0.24, 3.75, 4.79, 3, lintel, j);
+    for (const y of [1.62, 2.77]) window.band(0.23, v - u - 0.23, y, y + 0.1, 0.12, lintel);
+    window.band(0, v - u, 0.53, 0.67, 0.23, precast);
     panel(door - 0.61, door + 0.61, 0.88, 3.41, bronze, -setback + 0.05);
     panel(door - 0.42, door + 0.42, 1.34, 3.12, recess, -setback + 0.08, cornice);
     for (let s = 0; s < 5; s++) {
@@ -190,13 +296,13 @@ export function condominiums(mass, bricks, { ring }, glass, decks) {
   const south = [ring[0], point(0, -setback), point(a, -setback), [-275.69, MEWS.south], ring[17]];
   const north = [point(b, -setback), point(length, -setback), ...ring.slice(5, 7), ...ring.slice(11, 16), [-276.31, MEWS.north]];
   for (const base of [north, south]) mass.block(base, { top: podium, tone: stone });
-  const upper = [...ring.slice(0, 7), ...ring.slice(11)];
+  const upper = [ring[0], point(0, -0.58), point(length, -0.58), ...ring.slice(5, 7), ...ring.slice(11)];
   mass.block(upper, { base: podium, top: eaves, tone: masonry[0], roof: roofs[1], soffit: true });
-  lantern(mass, bricks, glass, ring, decks);
+  lantern(mass, bricks, glass, ring);
 
   const gate = length - 4.3;
-  stoops(mass, glass, f, 0, a - 1);
-  stoops(mass, glass, f, b + 1, gate);
+  stoops(mass, bricks, glass, f, 0, a - 1);
+  stoops(mass, bricks, glass, f, b + 1, gate);
   for (const [l, r] of [[a - 1, a], [b, b + 1], [gate, gate + 0.68], [length - 0.68, length]]) {
     band(l, r, 0, podium, 0.13, precast, -setback);
   }
@@ -213,15 +319,31 @@ export function condominiums(mass, bricks, { ring }, glass, decks) {
   brickFace(bricks, court.point(0), court.point(court.length), 16.27, masonry[0], eaves);
   for (let x = 2.7; x < court.length - 1; x += 5.4) sash(glass, court, x, 1.94, 13.47, 15.7, 2);
   court.band(0, court.length, 16.28, 16.52, 0.24, precast, -0.43);
-  const ends = [0, 12.9, 25, a - 1, b + 1, 61, 75, 87, 99, 113, length];
-  for (let i = 1; i < ends.length; i++) {
-    const build = i % 2 ? pavilion : mansard;
-    build(mass, bricks, glass, f, ends[i - 1], ends[i], decks);
+  // Break the long roof at the paired dormers. The last copper
+  // slope sits over the recessed entrance and turns onto the link.
+  let start = 0;
+  for (const [end, kind] of [[12.9, 'oriel'], [25, 'gallery'], [a - 1, 'oriel'],
+    [b + 1, 'bridge'], [61, 'gallery'], [75, 'oriel'], [85, 'copper'],
+    [97.4, 'gallery'], [106.7, 'copper'], [gate, 'oriel'], [length, 'copper']]) {
+    if (kind === 'copper') {
+      band(start, end, podium, eaves, 0, masonry[0], -0.6);
+      mansard(mass, bricks, glass, f, start, end, decks, start === gate ? { firstSill: 6.8 } : {});
+    } else {
+      residentialFront(mass, bricks, glass, f, start, end, decks, kind);
+    }
+    start = end;
   }
+  // Carry the buff entrance surround above the arcade. Return the
+  // sill along the exposed cheek to the recessed copper-roofed link.
+  band(gate, length, podium, 6.52, .21, stone, -.16);
+  band(gate - .06, length + .06, 6.52, 6.69, .29, bronze, -.23);
+  const cheek = face(mass, ring[4], ring[5]);
+  cheek.band(0, cheek.length, podium, 6.52, .09, stone, -.37);
+  cheek.band(0, cheek.length, 6.52, 6.69, .16, bronze, -.39);
   // The shorter link over the lobby continues the copper roof to the tower.
   const link = face(mass, ring[5], ring[6]);
-  mansard(mass, bricks, glass, link, 0, link.length, decks, 5.85);
-  balcony(link, link.length / 2, 3.45, podium, 1.14);
+  mansard(mass, bricks, glass, link, 0, link.length, decks, { depth: 5.85 });
+  link.band(0, link.length, 5.01, podium, 0.18, precast, -.6);
   lights(glass, link, 0.46, link.length - 0.46, 0.28, 4.94, 4, lintel, 3);
   link.panel(0.46, link.length - 0.46, 3.24, 3.37, lintel, 0.09);
 

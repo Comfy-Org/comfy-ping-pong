@@ -41,7 +41,7 @@ export function freemasonGardens(mass, shrubs, shadows) {
       const mid = (a + b) / 2 + 0.061 * Math.cos(gate + j);
       const h = 0.17 + 0.045 * Math.sin(gate * 2 + j * 3);
       const [x, z] = point(mid, 3.02);
-      shrubs.add(new IcosahedronGeometry(1, 0).scale(0.26, h, 0.22), x, STREET + 0.085, z, mid);
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.26, h, 0.22), x, STREET + 0.085, z, mid);
       const color = j % 3 === 0 ? t.lintel : gate % 2 > 1 ? t.paint[3] : t.theatreBlock;
       for (const side of [-1, 1]) {
         const bloom = radius => Array.from({ length: 5 }, (_, k) => {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cycleStand, litterBasket, marginSites, sidewalkGrate } from './BoulevardWalk.js';
 import { treeGrate, planterBed, bollard } from './GranbyWalk.js';
+import { refugeRail } from './SaintPaulsCrossings.js';
 import { casting } from './Casting.js';
 import { Parts } from '../landmarks/parts.js';
 import { tuft } from './MonticelloPlanters.js';
@@ -13,6 +14,9 @@ import { STREET } from '../landmarks/Podium.js';
 // Side borders occupy the outer eighths of the paving texture.
 const bayCount = length => Math.round(length / 2.1);
 const BORDER = 1 / 8;
+const fanHalf = 0.68;
+const valveHalf = 0.36;
+const plateRim = { halfWidth: 1.38, halfDepth: 0.49, clip: 0.13 };
 const header = (i, n) => i > 0 && i % 4 === 0 && i < n - 1;
 
 // The stone socket and its iron lid must stay concentric. Use whole
@@ -22,7 +26,7 @@ function valveSites({ length, kerbs, half, side }, place) {
   for (let j = 6; j < n - 2; j += 16) {
     const t = (j + 0.5) * pitch;
     if (kerbs.some(([a, b]) => t > a + 2 && t < b - 2)) {
-      place(t, side * (half * (1 - 2 * BORDER) - 0.36), j);
+      place(t, side * (half * (1 - 2 * BORDER) - valveHalf), j);
     }
   }
 }
@@ -75,6 +79,11 @@ export class AvenueSlabs extends Flat {
     const matches = ([x, z], [u, v]) => Math.hypot(u - x, v - z) < 0.001;
     for (const run of runs) {
       const { at, half, length, turn, endCut, kerbs, promenade, driveStart, driveEnd } = run;
+      if (run.sill) {
+        this.crossingApron(run, shadows);
+        if (run.fan) this.landingFan(run, shadows);
+        continue;
+      }
       const boulevardSide = boulevard?.runs.includes(run) && run.side;
       const driveway = driveStart || driveEnd;
       const keyed = kerbs || promenade || boulevardSide || driveway;
@@ -97,16 +106,34 @@ export class AvenueSlabs extends Flat {
         this.cornerPaving(run, inner, cutA, cutB, startKey, !!next?.kerbs && !atRamp, shadows);
         continue;
       }
+      // On paired Saint Pauls ramps keep the sill square and spread
+      // the mitre over the remaining flags, even at the short corner.
+      const taper = run.crossingFlags && endCut ? length - run.crossingFlags.heel : step;
       const point = (t, offset, u, v, tone = 1, y = 0) => {
-        const cut = cutA * Math.max(0, 1 - t / step) + cutB * Math.max(0, 1 - (length - t) / step);
+        const cut = cutA * Math.max(0, 1 - t / step) + cutB * Math.max(0, 1 - (length - t) / taper);
         const [x, z] = at(t + offset * cut, offset);
         return [x, y, z, u, v, tone];
       };
+      const valves = kerbs && new Map();
+      if (kerbs) valveSites(run, (t, d, i) => valves.set(i, [t, d]));
+      // Set the two brick fans and the centre diamond from the same
+      // full bay. Keep the ends, driveway cuts and valve seats clear.
+      const inlays = kerbs && new Set();
+      if (kerbs) {
+        for (let i = 1; i < n - 1; i += 4) {
+          if ((driveStart && i === 1) || (driveEnd && i === n - 2) || valves.has(i)) continue;
+          const mid = (i + 0.5) * step;
+          if (kerbs.some(([a, b]) => mid > a + 1.6 && mid < b - 1.6)) inlays.add(i);
+        }
+      }
       // Turn the granite and clay together on the long walks.
       // Short bends and crossing ramps elsewhere keep a plain course.
       for (const side of [-1, 1]) {
         if (keyed) {
-          this.edging(point, inner, half, side, n, step);
+          const paired = i => side === run.side && kerbs && i % 4 === 2 && i < n - 1 &&
+            !valves.has(i) && !(driveEnd && i === n - 2) &&
+            kerbs.some(([a, b]) => i * step > a && (i + 1) * step < b);
+          this.edging(point, inner, half, side, n, step, inlays, shadows, paired);
           continue;
         }
         const a = side > 0 ? half : -inner, b = side > 0 ? inner : -half;
@@ -114,11 +141,26 @@ export class AvenueSlabs extends Flat {
         this.quad(point(0, a, 0, v), point(length, a, n, v),
           point(length, b, n, v + BORDER), point(0, b, 0, v + BORDER));
       }
+      // The same files line up across both approaches and the refuge.
+      // Leave the clay courses between spans free of underlying slabs.
+      if (run.crossingFlags) {
+        const { spans, joints } = run.crossingFlags;
+        for (const [a, b] of spans) {
+          const rows = Math.max(1, Math.round((b - a) / 1.16));
+          const pitch = (b - a) / rows;
+          for (let i = 1; i < joints.length; i++) {
+            const offset = (t, d, ...args) => point(t, d + joints[i - 1], ...args);
+            for (let j = 0; j < rows; j++) {
+              this.flag(offset, a + pitch * j, a + pitch * (j + 1), joints[i] - joints[i - 1],
+                1, (i + j) % 2 ? 0.99 : 0.94);
+            }
+          }
+        }
+        continue;
+      }
       // Carry the fourth joint across the field between the end stones.
       const band = (a, b) => this.quad(point(a, inner, 0, 0), point(b, inner, 0, BORDER),
         point(b, -inner, 1, BORDER), point(a, -inner, 1, 0));
-      const valves = kerbs && new Map();
-      if (kerbs) valveSites(run, (t, d, i) => valves.set(i, [t, d]));
       let stagger = 0;
       for (let i = 0; i < n; i++) {
         // The inlay occupies the end bay and part of its neighbour.
@@ -153,14 +195,12 @@ export class AvenueSlabs extends Flat {
           continue;
         }
         if (kerbs || driveway) {
-          // A small clay key between successive cross bands. Keep it
-          // on a full pour, away from the curb drops and valve bays.
-          const mid = (start + end) / 2;
-          if (kerbs && i % 4 === 1 && i < n - 1 && !valves.has(i) &&
-              kerbs.some(([a, b]) => mid > a + 1.6 && mid < b - 1.6)) {
+          if (inlays?.has(i)) {
             this.inlaidPanel(point, start, end, inner, i, at, shadows);
           } else {
-            this.brambletonPanel(point, start, end, inner, i, { valve: valves?.get(i) });
+            this.brambletonPanel(point, start, end, inner, i, {
+              valve: valves?.get(i), curb: kerbs && i < n - 1 && run.side, at, shadows,
+            });
           }
           continue;
         }
@@ -193,7 +233,6 @@ export class AvenueSlabs extends Flat {
         };
         this.bevel(loop(0, 0, 0.42, -0.006), loop(0.016, 0.007, tone, 0));
       }
-      if (run.fan) this.landingFan(run, shadows);
       if (run.hotelVerge) this.hotelPaving(run, shadows);
       if (kerbs) inletSites(run, (...site) => this.inletApron(...site));
     }
@@ -209,19 +248,105 @@ export class AvenueSlabs extends Flat {
     }
   }
 
-  // Two files of nearly square flags between the brick headers. Keep a
-  // full-length flag under each valve so no score runs through its seat.
-  brambletonPanel(point, start, end, inner, index, { valve, divisions = 2 }) {
+  // Fit the Brambleton landings around the clipped warning surround.
+  // All courses end at the rim. Only the iron plate fills its centre.
+  crossingApron({ at, length, half, sill }, shadows) {
+    const { depth: plateAt, joints } = sill;
+    const { halfWidth, halfDepth, clip } = plateRim;
+    const front = plateAt - halfDepth, back = plateAt + halfDepth;
+    const shoulder = halfWidth - clip;
+    const point = (t, d, u, v, tone, y) => {
+      const [x, z] = at(t, d);
+      return [x, y, z, u, v, tone];
+    };
+    // The five front flags pick up the joints in the sill and drains.
+    const cuts = [-half, ...joints, half];
+    for (let i = 1; i < cuts.length; i++) {
+      const offset = (t, d, ...args) => point(t, d + cuts[i - 1], ...args);
+      this.flag(offset, 0, front, cuts[i] - cuts[i - 1], 1, i % 2 ? 0.94 : 0.88);
+    }
+
+    // Cut each end stone to the diagonal of the rim. Return the two
+    // clay files across the heel between narrow granite strips.
+    const stone = (a, b, left, right, light) => {
+      // Offset the diagonal as well as the end cuts so the bevel
+      // keeps its width through both acute and obtuse corners.
+      const outline = s => {
+        const edge = ([l, r], sign) => {
+          const slope = (r - l) / (b - a), inset = sign * s * Math.hypot(1, slope);
+          return [[a + s, l + slope * s + inset], [b - s, r - slope * s + inset]];
+        };
+        return [...edge(left, -1), ...edge(right, 1).reverse()];
+      };
+      const face = (s, tone, y) => outline(s).map(([t, d]) =>
+        point(t, d, 0.5 + (t - plateAt) * 0.36, 0.5 + d * 0.21, tone, y));
+      this.bevel(face(0, 0.2, -0.006), face(0.007, light, 0));
+      if (shadows) {
+        const rim = s => outline(s).map(([t, d]) => at(t, d));
+        shadows.patch(0, STREET, 0, 0, [[rim(0.012), 0], [rim(0), 0.32], [rim(-0.027), 0]], 0.001);
+      }
+    };
+    const span = joints.at(-1), trim = 0.06;
     for (const side of [-1, 1]) {
-      const count = valve && valve[1] * side > 0 ? 1 : divisions;
-      const pitch = (end - start) / count;
-      for (let i = 0; i < count; i++) {
-        const a = start + i * pitch, b = a + pitch;
-        const light = 0.93 + 0.054 * Math.sin(3.7 * index + 1.9 * i + side);
-        this.flag(point, a, b, inner, side, light);
+      const key = (a, b, l, r) => {
+        if (side > 0) stone(a, b, [half, half], [l, r], 0.81);
+        else stone(a, b, [-l, -r], [-half, -half], 0.81);
+      };
+      key(front, front + clip, shoulder, halfWidth);
+      this.runningBond(point, front + clip, back - clip, halfWidth, half, side, 0);
+      key(back - clip, back, halfWidth, shoulder);
+      key(back, length, span, span);
+    }
+    stone(back, back + trim, [span, span], [-span, -span], 0.58);
+    stone(length - trim, length, [span, span], [-span, -span], 0.58);
+    const across = (t, d, ...args) => point(d, -t, ...args);
+    this.runningBond(across, -span, span, back + trim, length - trim, 1, 4);
+  }
+
+  // The curb file starts with a half stone after each fan. Return to
+  // aligned joints at the headers, bends and driveway aprons.
+  brambletonPanel(point, start, end, inner, index, { valve, curb, at, shadows, divisions = 2 }) {
+    for (const side of [-1, 1]) {
+      const light = i => 0.93 + 0.054 * Math.sin(3.7 * index + 1.9 * i + side);
+      if (valve && valve[1] * side > 0) {
+        const [t, d] = valve;
+        this.flag(point, start, t - valveHalf, inner, side, light(0));
+        this.valvePaving(point, t, d);
+        this.flag(point, t + valveHalf, end, inner, side, light(1));
+        continue;
+      }
+      const stagger = side === curb && index % 4 === 2;
+      const pitch = (end - start) / divisions;
+      let a = start;
+      for (let i = 0; i < divisions + (stagger ? 1 : 0); i++) {
+        const b = Math.min(end, start + (i + (stagger ? 0.5 : 1)) * pitch);
+        this.flag(point, a, b, inner, side, light(i));
+        if (stagger && i && shadows) {
+          const hi = Math.max(0, side * inner), lo = hi - inner;
+          const cut = r => [at(a - r, hi), at(a + r, hi), at(a + r, lo), at(a - r, lo)];
+          shadows.patch(0, STREET, 0, 0, [[cut(0.003), 0.22], [cut(0.033), 0]], 0.001);
+        }
+        a = b;
       }
     }
-    if (valve) this.socket(point, ...valve);
+  }
+
+  // Seat four quadrant stones directly between the cut flags. A short
+  // row of clay soldiers closes the gap to the centre joint on either walk.
+  valvePaving(point, t, d) {
+    this.socket(point, t, d, true);
+    const edge = d - Math.sign(d) * valveHalf;
+    const pitch = 2 * valveHalf / 8;
+    for (let i = 0; i < 8; i++) {
+      const a = t - valveHalf + i * pitch;
+      const brick = (s, light, y) => {
+        const p = (u, v) => point(a + s + u * (pitch - 2 * s),
+          Math.max(0, edge) - s - v * (Math.abs(edge) - 2 * s),
+          (i + 0.08 + 0.84 * u) / 20, (0.16 + 0.68 * v) * BORDER, light, y);
+        return [p(0, 0), p(1, 0), p(1, 1), p(0, 1)];
+      };
+      this.bevel(brick(0, 0.22, -0.005), brick(0.005, 1, 0));
+    }
   }
 
   // Flush herringbone between two files of granite. The paired half
@@ -573,12 +698,80 @@ export class AvenueSlabs extends Flat {
     }
   }
 
+  // A dark keystone opposite the clay diamond. Fan four full bricks
+  // out to either side and close the splay with two cut granite ends.
+  // Each pair gives the distance along the walk at the inner and outer
+  // edges. Adjoining stones share the same low edge, even on the rake.
+  brickFan(point, mid, inner, half, side, index, shadows) {
+    const span = half - inner;
+    const cuts = [[0.079, 0.126], [0.157, 0.241], [0.235, 0.356],
+      [0.313, 0.471], [0.391, 0.586], [fanHalf, fanHalf]];
+    const key = cuts[0];
+    const tile = (left, right, tone, clay) => {
+      const outline = (s, light, y) => {
+        const corner = ([a, b], sign, outer) => {
+          const v = outer ? 1 - s / span : s / span;
+          const t = a + (b - a) * v + sign * s;
+          const d = side * (inner + span * v);
+          // Sample only the clay face. The bevel provides the mortar.
+          const u = clay ? ((index * 3 + clay) % 20 + (sign > 0 ? 0.09 : 0.91)) / 20 : 0.5 + t * 0.6;
+          const tex = clay ? (outer ? 0.82 : 0.18) * BORDER : 0.36 + v * 0.28;
+          return point(mid + t, d, u, tex, light, y);
+        };
+        return [corner(left, 1, side > 0), corner(right, -1, side > 0),
+          corner(right, -1, side < 0), corner(left, 1, side < 0)];
+      };
+      this.bevel(outline(0, 0.18, -0.006), outline(clay ? 0.005 : 0.009, tone, 0));
+    };
+    tile(key.map(t => -t), key, 0.34);
+    for (let i = 1; i < cuts.length; i++) {
+      const a = cuts[i - 1], b = cuts[i];
+      const clay = i < cuts.length - 1;
+      tile(a, b, clay ? 1 : 0.84, clay && i);
+      tile(b.map(t => -t), a.map(t => -t), clay ? 1 : 0.84, clay && i + 4);
+    }
+    if (!shadows) return;
+    // Follow the two sloping seams of the keystone. Fade out before
+    // the next brick and leave the middle of the stone in full light.
+    const rim = pad => {
+      const edge = (sign, outer) => {
+        const d = outer ? span + pad : -pad;
+        const t = key[0] + (key[1] - key[0]) * d / span + pad;
+        const [x, , z] = point(mid + sign * t, side * (inner + d));
+        return [x, z];
+      };
+      return [edge(-1, side > 0), edge(1, side > 0), edge(1, side < 0), edge(-1, side < 0)];
+    };
+    shadows.patch(0, STREET, 0, 0, [[rim(-0.016), 0], [rim(0), 0.48], [rim(0.037), 0]], 0.001);
+  }
+
+  // Turn the soldiers lengthwise in two files between the granite
+  // ends. Cut the outer file on half bricks to stagger the mortar.
+  runningBond(point, start, end, inner, half, side, index) {
+    const count = Math.max(2, Math.round((end - start) / 0.21));
+    const pitch = (end - start) / count, width = (half - inner) / 2;
+    for (let row = 0; row < 2; row++) {
+      const d = side * (inner + (row + 0.5) * width);
+      for (let j = 0; j < count + row; j++) {
+        const origin = start + (j - row / 2) * pitch;
+        const l = Math.max(start, origin), r = Math.min(end, origin + pitch);
+        const tile = (s, tone, y) => {
+          const corner = (t, v) => point(t, d + (0.5 - v) * (width - 2 * s),
+            ((index + j + row * 7) % 20 + 0.09 + v * 0.82) / 20,
+            (0.16 + 0.68 * (t - origin) / pitch) * BORDER, tone, y);
+          return [corner(l + s, 0), corner(r - s, 0), corner(r - s, 1), corner(l + s, 1)];
+        };
+        this.bevel(tile(0, 0.22, -0.006), tile(0.005, 1, 0));
+      }
+    }
+  }
+
   // A narrow granite course between the concrete and the brick. Cut
   // the stone at each slab, then turn it out to the kerb at the headers.
   // The field and the groove share their low edge, six mm below grade.
-  edging(point, inner, half, side, n, step) {
+  edging(point, inner, half, side, n, step, inlays, shadows, paired) {
     const width = 0.074, stoneEdge = inner + width;
-    const stone = (a, b, lo, hi, tone) => {
+    const stone = (a, b, lo, hi, tone, shade = false) => {
       const centre = (a + b) / 2;
       const edge = (s, light, y) => {
         const vertex = (t, r) => point(t, r, 0.5 + (t - centre) * 0.34, 0.5 + r - side * inner, light, y);
@@ -586,16 +779,12 @@ export class AvenueSlabs extends Flat {
         return [vertex(a + s, l - s), vertex(b - s, l - s), vertex(b - s, r + s), vertex(a + s, r + s)];
       };
       this.bevel(edge(0, 0.19, -0.006), edge(0.009, tone, 0));
-    };
-    for (let i = 0; i < n; i++) {
-      let a = i * step;
-      const b = (i + 1) * step;
-      if (header(i, n)) {
-        stone(a, a + 0.072, inner, half, 0.4);
-        stone(a + 0.072, a + 0.288, inner, half, 0.92);
-        stone(a + 0.288, a + 0.36, inner, half, 0.4);
-        a += 0.36;
+      if (shade && shadows) {
+        const rim = inset => edge(inset).map(([x, , z]) => [x, z]);
+        shadows.patch(0, STREET, 0, 0, [[rim(0.014), 0], [rim(0), 0.43], [rim(-0.03), 0]], 0.001);
       }
+    };
+    const straight = (a, b, i) => {
       stone(a, b, inner, stoneEdge, i % 2 ? 0.59 : 0.52);
       // Keep whole bricks between returns. The texture contains twenty
       // soldiers, each just over a hand wide at the standard bay pitch.
@@ -608,6 +797,33 @@ export class AvenueSlabs extends Flat {
           vertex(b - s, r + s, v + BORDER), vertex(a + s, r + s, v + BORDER)];
       };
       this.bevel(brick(0, 0.46, -0.006), brick(0.008, 1, 0));
+    };
+    for (let i = 0; i < n; i++) {
+      let a = i * step;
+      const b = (i + 1) * step;
+      if (header(i, n)) {
+        stone(a, a + 0.072, inner, half, 0.4);
+        stone(a + 0.072, a + 0.288, inner, half, 0.92);
+        stone(a + 0.288, a + 0.36, inner, half, 0.4);
+        a += 0.36;
+      }
+      if (inlays?.has(i)) {
+        const mid = (a + b) / 2;
+        straight(a, mid - fanHalf, i);
+        this.brickFan(point, mid, inner, half, side, i, shadows);
+        straight(mid + fanHalf, b, i);
+      } else if (paired?.(i)) {
+        // Centre the two keys on the staggered flag joints. Their
+        // bedding shadow fades into the clay without tinting the tops.
+        const left = a + step / 4, right = b - step / 4, key = 0.06;
+        straight(a, left - key, i);
+        straight(right + key, b, i);
+        stone(left + key, right - key, inner, stoneEdge, 0.52);
+        this.runningBond(point, left + key, right - key, stoneEdge, half, side, i);
+        for (const x of [left, right]) {
+          stone(x - key, x + key, inner, half, 0.86, true);
+        }
+      } else straight(a, b, i);
     }
   }
 
@@ -692,23 +908,25 @@ export class AvenueSlabs extends Flat {
     });
   }
 
-  // Eight wedge-shaped stones turn a round iron seat into a clipped
-  // square. Recess the radial joints and ease both rims below the walk.
-  socket(point, t, offset) {
+  // Keep the diagonal samples at the exact corners of a square seat.
+  // The clipped surrounds on Saint Pauls also split at the diagonals.
+  socket(point, t, offset, square = false) {
+    const sector = square ? 8 : 4;
     const profile = (i, gap, tone) => {
       const angle = i * Math.PI / 16 + gap;
       const x = Math.sin(angle), z = Math.cos(angle);
-      const outer = Math.min(0.31 / Math.max(Math.abs(x), Math.abs(z)), 0.515 / (Math.abs(x) + Math.abs(z)));
+      const axis = Math.max(Math.abs(x), Math.abs(z));
+      const outer = square ? valveHalf / axis : Math.min(0.31 / axis, 0.515 / (Math.abs(x) + Math.abs(z)));
       const vertex = (r, light, y) => point(t + r * x, offset + r * z, 0.5 + r * x, 0.5 + r * z, light, y);
       return [vertex(outer, 0.2, -0.005), vertex(outer - 0.014, tone, 0),
         vertex(0.218, tone, 0), vertex(0.195, 0.19, -0.004)];
     };
     for (let i = 0; i < 32; i++) {
-      const tone = Math.floor(i / 4) % 2 ? 0.78 : 0.64;
-      const a = profile(i, i % 4 === 0 ? 0.016 : 0, tone);
-      const b = profile(i + 1, i % 4 === 3 ? -0.016 : 0, tone);
+      const tone = Math.floor(i / sector) % 2 ? 0.78 : 0.64;
+      const a = profile(i, i % sector === 0 ? 0.016 : 0, tone);
+      const b = profile(i + 1, (i + 1) % sector === 0 ? -0.016 : 0, tone);
       for (let k = 0; k < 3; k++) this.quad(a[k], b[k], b[k + 1], a[k + 1]);
-      if (i % 4 === 3) {
+      if ((i + 1) % sector === 0) {
         const c = profile(i + 1, 0.016, tone);
         this.quad(b[0], c[0], c[3], b[3]);
       }
@@ -824,7 +1042,7 @@ export class AvenueSlabs extends Flat {
     const vertex = (u, v, light, y = 0) =>
       [x + c * u + s * v, y, z - s * u + c * v, 0.5 + u * 0.29, 0.5 + v * 0.6, light];
     const surround = (w, d, cut, tone, y) => sill(w, d, cut).map(([u, v]) => vertex(u, v, tone, y));
-    const edge = surround(1.38, 0.49, 0.13, 0.21, -0.005);
+    const edge = surround(plateRim.halfWidth, plateRim.halfDepth, plateRim.clip, 0.21, -0.005);
     const lip = surround(1.356, 0.466, 0.12, 0.94, 0);
     const seat = surround(1.055, 0.345, 0.03, 0.72, 0);
     const joint = surround(1.015, 0.305, 0.02, 0.14, -0.003);
@@ -894,6 +1112,7 @@ function inlet() {
 }
 
 const fullRadius = 0.73, narrowRadius = 0.39, flushRadius = 0.48;
+const compactFoot = 0.319;
 const ironRadius = fullRadius - 0.105, openRim = flushRadius - 0.086;
 
 // A radial brick course between the cast stone and the turf on broad
@@ -942,6 +1161,58 @@ function wellBorder() {
     parts.push([header.rotateY(i * headerPitch), tone]);
   }
   return casting(parts);
+}
+
+// The full-size grille has eight cast panels. A pair of curved ribs
+// opens out from each shoe, with the two bevels sunk into the slot bed.
+// The straight spine carries the guard load out to the binding hoop.
+function grateRib(side, leaf = false) {
+  // Radius, angular offset and half width. Between shoes, two
+  // lighter ribs spring from the collar and meet again at the hoop.
+  const rows = leaf
+    ? [[0.297, 0.024, 0.012], [0.345, 0.106, 0.013], [0.39, 0.123, 0.011],
+      [0.438, 0.077, 0.012], [0.49, 0.014, 0.011]]
+    : [[0.297, 0.06, 0.024], [0.35, 0.116, 0.018],
+      [0.405, 0.145, 0.015], [0.455, 0.215, 0.016], [0.49, 0.325, 0.022]];
+  const rib = new THREE.PlaneGeometry(1, 1, 3, rows.length - 1);
+  const p = rib.attributes.position;
+  for (const [i, [r, offset, half]] of rows.entries()) {
+    const a = side * offset, s = Math.sin(a), c = Math.cos(a);
+    const w = side ? half : 0.028;
+    for (const [j, u] of [-w, 0.006 - w, w - 0.006, w].entries()) {
+      const y = j === 0 || j === 3 ? 0.009 : side ? 0.023 : 0.026;
+      p.setXYZ(i * 4 + j, s * r + c * u, y, c * r - s * u);
+    }
+  }
+  const faces = rib.toNonIndexed();
+  faces.computeVertexNormals();
+  return faces;
+}
+
+// On the narrow grates the braces rise from the sides of the shoe,
+// meeting the lower hoop midway between staves. Keep the clear space
+// behind each arch open to the trunk.
+function shoeBrace(side) {
+  // Height, radius, sweep from the bolt, half width and ridge depth.
+  const rows = [
+    [0.04, 0.303, 0.052, 0.019, 0.012],
+    [0.067, 0.302, 0.082, 0.022, 0.016],
+    [0.112, 0.289, 0.132, 0.013, 0.012],
+    [0.166, 0.275, 0.196, 0.011, 0.01],
+    [0.194, 0.272, 0.275, 0.014, 0.011],
+    [0.219, 0.27, Math.PI / 8, 0.029, 0.014],
+  ];
+  const brace = new THREE.CylinderGeometry(1, 1, 1, 4, rows.length - 1, true);
+  const p = brace.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const [y, r, sweep, w, d] = rows[Math.round((p.getY(i) + 0.5) * (rows.length - 1))];
+    const angle = side * sweep + p.getX(i) * w / r;
+    const radius = r + p.getZ(i) * d;
+    p.setXYZ(i, radius * Math.sin(angle), y, radius * Math.cos(angle));
+  }
+  const faces = brace.toNonIndexed();
+  faces.computeVertexNormals();
+  return faces;
 }
 
 function guard(radius, upright = true) {
@@ -1015,10 +1286,24 @@ function guard(radius, upright = true) {
     for (let i = 0; i < 8; i++) fastener((i + 0.5) * Math.PI / 4, 0.318, 0.029);
     return casting(parts);
   }
-  if (compact) spokes(0.3, lip, 24);
-  else {
-    spokes(0.3, 0.489, 24);
-    ring(0.483, 0.518, 0.027, slate);
+  if (compact) {
+    spokes(0.3, lip, 24);
+    const braces = [shoeBrace(-1), shoeBrace(1)];
+    for (let i = 0; i < 8; i++) {
+      for (const brace of braces) parts.push([brace.clone().rotateY(i * Math.PI / 4), windows[2]]);
+    }
+  } else {
+    const ribs = [-1, 0, 1].map(side => grateRib(side));
+    const leaves = [-1, 1].map(side => grateRib(side, true));
+    for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4;
+      for (const [j, rib] of ribs.entries()) {
+        parts.push([rib.clone().rotateY(angle), j === 1 ? windows[1] : windows[3]]);
+      }
+      for (const leaf of leaves) parts.push([leaf.clone().rotateY(angle + Math.PI / 8), windows[2]]);
+      fastener(angle, 0.5, 0.031);
+    }
+    collar([[0.518, 0.009], [0.512, 0.03], [0.488, 0.03], [0.482, 0.009]], slate, facets);
     spokes(0.513, lip, 48);
     ring(rim - 0.034, rim - 0.024, 0.024, windows[1]);
   }
@@ -1048,8 +1333,23 @@ function guard(radius, upright = true) {
       p.setZ(j, p.getZ(j) + [0.279, 0.256, 0.274, 0.294][k]);
     }
     stave.computeVertexNormals();
-    // Only the full grates have room for an external anchor pad.
-    if (!compact) {
+    if (compact) {
+      // A short gusset transfers the load into the wide spoke.
+      // Tuck the octagonal pad and its bolt inside the outer lip.
+      const pad = new THREE.CylinderGeometry(0.042, 0.051, 0.027, 8)
+        .scale(0.81, 1, 1).translate(0, 0.0345, compactFoot);
+      parts.push([pad.rotateY(angle), windows[1]]);
+      const rib = new THREE.CylinderGeometry(0.022, 0.042, 0.116, 4, 1, true)
+        .rotateY(Math.PI / 4);
+      const pos = rib.attributes.position;
+      for (let k = 0; k < pos.count; k++) {
+        const t = pos.getY(k) / 0.116 + 0.5;
+        pos.setZ(k, pos.getZ(k) + 0.297 - 0.03 * t);
+      }
+      rib.computeVertexNormals();
+      parts.push([rib.translate(0, 0.105, 0).rotateY(angle), slate]);
+      fastener(angle, 0.338, 0.049);
+    } else {
       const pad = new THREE.CylinderGeometry(0.058, 0.068, 0.03, 6)
         .scale(0.81, 1, 1.12).translate(0, 0.039, 0.312);
       parts.push([pad.rotateY(angle), windows[2]]);
@@ -1238,8 +1538,8 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
       const [x, z] = at(t, d);
       valves.push([x, z, turn]);
       shadows.disc(x, STREET, z, 0.193, 0.048, 0.61, 32, 0.001);
-      shadows.patch(x, STREET, z, turn, [[sill(0.293, 0.293, 0.094), 0],
-        [sill(0.31, 0.31, 0.105), 0.43], [sill(0.356, 0.356, 0.132), 0]], 0.001);
+      const rim = s => sill(valveHalf + s, valveHalf + s, 0.006 + Math.max(0, s));
+      shadows.patch(x, STREET, z, turn, [[rim(-0.02), 0], [rim(0), 0.36], [rim(0.038), 0]], 0.001);
     });
     for (const [a, b] of kerbs) {
       const n = kerbCount(b - a), step = (b - a) / n;
@@ -1298,27 +1598,48 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
     }
   }
   const rimShade = r => [[feet(r - 0.023, 0), 0], [feet(r, 0), 0.62], [feet(r + 0.053, 0), 0]];
-  const reveal = rimShade(ironRadius), openReveal = rimShade(openRim);
+  const reveal = rimShade(ironRadius), compactReveal = rimShade(narrowRadius), openReveal = rimShade(openRim);
   const flutes = [];
-  // Follow the hexagonal anchor pads with eight short, feathered
+  // Follow the anchor pads with eight short, feathered
   // shadows. The high points reach the rib tops but stay below the bolts.
   const shoe = [[sill(0.041, 0.054, 0.016), 0.58], [sill(0.059, 0.076, 0.024), 0.33],
     [sill(0.086, 0.115, 0.032), 0]];
+  // The wide grille drops back down between the iron shoes and
+  // the binding hoop. Feather both edges of the hoop onto the ribs.
+  const hoop = [[feet(0.453, 0), 0], [feet(0.482, 0), 0.51],
+    [feet(0.518, 0), 0.51], [feet(0.541, 0), 0]];
+  // Shade the recessed bed between the two leaves. Let the bevels
+  // rise through the falloff so the iron keeps its highlight.
+  const recess = (w, d) => [[0, -d], [w, -0.04], [w, 0.01], [0, d], [-w, 0.01], [-w, -0.04]];
+  const leafShade = [[recess(0.024, 0.077), 0.22], [recess(0.045, 0.09), 0.56],
+    [recess(0.074, 0.101), 0]];
+  // The twin braces start wider than the bolt pad. Let the shade
+  // spread sideways across the two short spokes but stop at the rim.
+  const shortShoe = [[sill(0.031, 0.04, 0.015), 0.64], [sill(0.053, 0.048, 0.021), 0.31],
+    [sill(0.089, 0.06, 0.038), 0]];
   for (const [sites, radius] of [[wells, fullRadius], [narrow, narrowRadius], [flush, flushRadius]]) {
     // Carry the shadow past the end of each bolted toe. The open
     // grilles have just the short reveal around their root ring.
-    const toe = sites === wells ? 0.084 : 0.018;
+    const toe = sites === wells ? 0.084 : 0.054;
     const shade = sites === flush
       ? [[feet(0.25, 0), 0], [feet(0.264, 0), 0.57], [feet(0.306, 0), 0]]
       : [[feet(0.294, toe), 0.68], [feet(0.317, toe), 0.33], [feet(0.368, toe), 0]];
     for (const [x, z, turn] of sites) {
       if (sites !== flush && Math.abs(x) < 300) flutes.push([x, z, turn]);
+      if (sites === wells) shadows.patch(x, STREET, z, turn, hoop, 0.027);
       if (sites === flush) shadows.patch(x, STREET, z, turn, openReveal, 0.025);
-      if (sites === wells) {
-        shadows.patch(x, STREET, z, turn, reveal, 0.025);
+      else {
+        const compact = sites === narrow, r = compact ? compactFoot : 0.322;
+        // The compact rim meets the paving directly. The full grate
+        // seats on a raised stone ring, so its crease sits higher.
+        shadows.patch(x, STREET, z, turn, compact ? compactReveal : reveal, compact ? 0.002 : 0.025);
         for (let i = 0; i < 8; i++) {
           const a = turn + i * Math.PI / 4;
-          shadows.patch(x + 0.322 * Math.sin(a), STREET, z + 0.322 * Math.cos(a), a, shoe, 0.028);
+          shadows.patch(x + r * Math.sin(a), STREET, z + r * Math.cos(a), a, compact ? shortShoe : shoe, 0.028);
+          if (!compact) {
+            const mid = a + Math.PI / 8;
+            shadows.patch(x + 0.39 * Math.sin(mid), STREET, z + 0.39 * Math.cos(mid), mid, leafShade, 0.011);
+          }
         }
       }
       shadows.patch(x, STREET, z, turn, shade, 0.03);
@@ -1351,6 +1672,7 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
     [granby.beds, planterBed(), walkMetal(), 'Granby planter cutouts'],
     [granby.posts, bollard(), walkMetal(), 'Granby bollards'],
     [thresholds, panel, walkMetal(), 'Tactile crossing plates'],
+    [crossings.rails, refugeRail(), walkMetal(), 'Saint Pauls refuge rails'],
     [crossings.plates, panel, walkMetal(), 'Saint Pauls warning panels'],
   ]) {
     const mesh = new THREE.InstancedMesh(geometry, material, sites.length);

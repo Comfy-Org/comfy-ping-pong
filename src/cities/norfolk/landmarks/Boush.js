@@ -2,91 +2,113 @@ import { boushDeck, harbourPlace, plumeAnnex, quayHouse, townPoint } from './Bou
 import { harborCourt, harborHeights } from './HarborHeights.js';
 import { mainTower, plumeDeck, tradeCenter } from './BoushMain.js';
 import { bankId, boushBank } from './BoushBank.js';
-import { condominiums } from './BoushCondominiums.js';
+import { condominiums, copperRoof } from './BoushCondominiums.js';
 import { boushLofts, greensCorner } from './GreensCourt.js';
 import { taylorWhittle, westOffices } from './WestFreemason.js';
 import { abbey, abbeyNeighbor } from './FreemasonAbbey.js';
 import { freemasonDeck, mewsTower } from './FreemasonGarage.js';
 import { lawBuilding, schoolWing } from './BoushGateway.js';
 import { yorkTower, yorkWing } from './YorkTower.js';
+import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
 import { wainwright } from './Wainwright.js';
 import { yorkGarage } from './YorkGarage.js';
 import { edgeApartments } from './EdgeApartments.js';
-import { face, brickFace, windowBay, storefront, balcony } from './StreetFront.js';
+import { face, brickFace, lights, storefront, balcony } from './StreetFront.js';
 import { freemasonHarbour, heritageCourt } from './FreemasonHarbour.js';
 
-const { lintel, precast, masonry, windows, sky, slate, patina } = FRONTAGE;
+const { lintel, precast, masonry, slate } = FRONTAGE;
 
-// A sloping metal skirt with projecting, individually capped dormers.
-// Fold the seams back with the slope behind the two pale gables.
-function dormers(mass, f, left, right, eaves, n, roof) {
-  const { band, rect } = f;
-  const top = eaves + 3.25;
-  mass.loft(rect(left, right, 0.48, -3.1), rect(left, right, -2.35, -3.1), eaves, top, roof, { cap: true, soffit: true });
-  for (let x = left + 0.24; x < right; x += 0.56) {
-    mass.loft(rect(x, x + 0.047, 0.54, 0.44), rect(x, x + 0.047, -2.29, -2.39), eaves, top, roof);
-  }
-  band(left, right, top, top + 0.11, -2.22, slate, -3.12);
-  band(left, right, eaves - 0.23, eaves, 0.55, lintel, -0.2);
-  for (let j = 0; j < n; j++) {
-    const x = left + (j + 0.5) * (right - left) / n;
-    band(x - 1.05, x + 1.05, eaves, top - 0.8, 0.29, lintel, -1.95);
-    windowBay(f, x, 1.68, eaves + 0.39, 1.84, j, 0.29, 3);
-    mass.loft(rect(x - 1.26, x + 1.26, 0.39, -2.1), rect(x - 0.04, x + 0.04, 0.39, -2.1),
-      top - 0.8, top - 0.11, roof, { cap: true, soffit: true });
-    mass.loft(rect(x - 1.18, x + 1.18, 0.43, 0.37), rect(x - 0.03, x + 0.03, 0.43, 0.37),
-      top - 0.8, top - 0.19, lintel, { cap: true });
-  }
+// A low membrane roof behind each brick shoulder. Return the raking
+// cornice on the ends and leave an open well inside the metal cap.
+function wingRoof(mass, decks, { rect }, l, r, front, back, height) {
+  const rim = d => rect(l - d, r + d, front + d, back - d);
+  const inner = rim(-0.38).reverse();
+  const base = height - 1.21;
+  roofSheets(decks, rim(-0.35), base + 0.025, 0, 0.84);
+  mass.block(rim(0.04), { base, top: height - 0.22, holes: [inner], tone: precast, edges: false });
+  mass.loft(rim(0.04), rim(0.36), height - 0.44, height - 0.22, lintel);
+  mass.block(rim(0.36), { base: height - 0.22, top: height - 0.08, holes: [inner], tone: lintel, edges: false });
+  mass.block(rim(0.42), { base: height - 0.08, top: height, holes: [inner], tone: slate, soffit: true, edges: false });
 }
 
-// The Freemason elevation continues 388 Boush's brick street wall
-// across the garage. Leave a dark recess behind the arched drive and
-// step the stair glazing back along Madison Mews.
-function freemasonGarage(mass, bricks, { ring }, glass) {
+// The street wing wraps the open decks. Carry the brick bond down
+// into the reveals around the three-storey oriel and balcony stacks.
+function freemasonGarage(mass, bricks, { ring }, glass, decks) {
   const f = face(mass, ring[10], ring[11]);
   const { band, rect, point, length: w } = f;
   const left = 18.1, right = 27.6;
   freemasonDeck(mass, bricks, f, ring);
-  mewsTower(mass, bricks, glass, ring);
+  mewsTower(mass, bricks, glass, ring, decks);
 
-  // Red brick end bays flank a buff centre with paired dormers.
-  for (const [l, r, tone, base] of [[0, 9, masonry[1], 0], [9, left, masonry[0], 0],
-    [left, right, masonry[1], 6.04], [right, 35.1, masonry[2], 0], [35.1, w, masonry[1], 0]]) {
-    const high = l === left ? 13.05 : l === 35.1 ? 16.56 : 16.27;
-    band(l, r, base, high, 0.035, tone, r === w ? -6.56 : -6.85);
-    brickFace(bricks, point(l, 0.04), point(r, 0.04), high, tone, base);
-    band(l, r, high - 0.55, high - 0.19, 0.38, precast);
-    band(l - 0.12, r + 0.12, high - 0.19, high + 0.14, 0.57, lintel, -0.66);
-    const x = (l + r) / 2;
-    if (l === left) {
-      dormers(mass, f, l, r, high, 2, patina);
-      for (let j = 0; j < 4; j++) {
-        const t = x + (j - 1.5) * 2.01;
-        band(t - 0.65, t + 0.65, 6.75, 12.5, 0.15, lintel);
-        for (const y of [7.06, 10.21]) f.panel(t - 0.51, t + 0.51, y, y + 1.86, windows[1], 0.18, sky);
-      }
+  const pier = (l, r, base, top, front, tone) => {
+    band(l, r, base, top, front, tone, -0.96);
+    const [a, b, c, d] = rect(l, r, front, -0.96);
+    for (const [p, q, offset] of [[a, b, l], [b, c, r], [d, a, l - front - 0.96]]) {
+      brickFace(bricks, p, q, top, tone, base, { offset, rise: base });
+    }
+  };
+  for (const [l, r, front, height, tone] of [
+    [0, 9, 0, 17.51, masonry[2]], [9, left, 0.13, 18.32, masonry[0]],
+    [right, 35.1, -0.34, 17.26, masonry[2]], [35.1, w, 0.04, 18.03, masonry[2]],
+  ]) {
+    const x = (l + r) / 2, oriel = l === 9, back = r === w ? -6.54 : -6.85;
+    const half = Math.min((r - l) / 2 - 0.91, oriel ? 2.86 : 2.19);
+    const a = x - half, b = x + half, head = height - 1.21;
+    band(l, r, 0, head, -0.92, masonry[0], back);
+    pier(l, a, 0, head, front, tone);
+    pier(b, r, 0, head, front, tone);
+    if (r <= left) {
+      storefront(face(mass, point(a, -0.68), point(b, -0.68)), half, 2 * half, true, FRONTAGE.awnings[0]);
+      pier(a, b, 3.86, 4.56, front, tone);
     } else {
-      if (r <= left) storefront(f, x, r - l - 1.4, true, FRONTAGE.awnings[0]);
-      else if (r === w) {
-        const side = face(mass, ring[11], ring[12]);
-        brickFace(bricks, side.point(0), side.point(side.length), high, tone);
-        for (let k = 0; k < 3; k++) {
-          const y = 5.19 + 3.62 * k;
-          side.band(1.26, 5.14, y - 0.32, y + 2.84, 0.055, lintel);
-          windowBay(side, 3.2, 3.6, y, 2.56, k, 0.06, 3);
-        }
-        side.band(-0.52, side.length, high - 0.46, high + 0.14, 0.52, lintel, -0.52);
-      } else for (let k = 1; k <= 4; k++) band(l, r, k * 0.9, k * 0.9 + 0.08, 0.11, masonry[2]);
-      const d = l === 9 ? 0.63 : 0.09;
-      if (l === 9) band(l + 0.83, r - 0.83, 4.25, 15.66, d, lintel);
+      pier(a, b, 0, 4.56, front, tone);
+      for (let k = 1; k <= 4; k++) band(l, r, k * 0.9, k * 0.9 + 0.08, front + 0.06, tone, front);
+    }
+    const depth = oriel ? 0.59 : front - 0.48;
+    const inset = face(mass, point(a, depth), point(b, depth));
+    if (oriel) band(a, b, 4.31, head, 0.55, lintel, -0.96);
+    let sill = 4.56;
+    for (let k = 0; k < 3; k++) {
+      const y = 5.17 + 3.62 * k;
+      if (!oriel) {
+        pier(a, b, sill, y, front, tone);
+        balcony(f, x, 2 * half, y, front + 0.39);
+        band(a, b, y - 0.16, y, front, lintel, -0.95);
+      }
+      lights(glass, inset, 0, 2 * half, y, y + 2.68, oriel ? 4 : 3, lintel, k);
+      inset.band(0, 2 * half, y + 1.88, y + 1.98, 0.13, lintel);
+      sill = y + 2.68;
+    }
+    if (!oriel) pier(a, b, sill, head, front, tone);
+    band(l, r, head - 0.23, head, front + (oriel ? 0.63 : 0.24), lintel, -0.96);
+    wingRoof(mass, decks, f, l, r, front, back, height);
+    if (r === w) {
+      const side = face(mass, ring[11], ring[12]);
+      brickFace(bricks, ring[11], ring[12], head, tone);
       for (let k = 0; k < 3; k++) {
-        const y = 5.19 + 3.62 * k;
-        windowBay(f, x, 4.65, y, 2.56, k, d, 3);
-        if (l !== 9) balcony(f, x, 4.64, y, 0.49);
+        const y = 5.17 + 3.62 * k;
+        side.band(1.26, 5.14, y - 0.32, y + 2.84, 0.055, lintel);
+        lights(glass, side, 1.4, 5, y, y + 2.68, 3, lintel, k);
       }
     }
   }
+
+  // Four pale window stacks sit back between narrow brick fins over
+  // the arch. The paired dormers straddle the same centre line.
+  band(left, right, 6.31, 12.95, -0.92, masonry[0], -6.85);
+  pier(left, right, 6.31, 6.86, 0, masonry[0]);
+  const pitch = (right - left - 0.56) / 4;
+  for (let i = 0; i <= 4; i++) {
+    const l = left + i * pitch;
+    pier(l, l + 0.56, 6.86, 12.95, 0, masonry[0]);
+    if (i === 4) break;
+    band(l + 0.56, l + pitch, 6.86, 12.95, -0.18, lintel, -0.95);
+    const window = face(mass, point(l + 0.56, -0.17), point(l + pitch, -0.17));
+    for (const y of [7.06, 10.21]) lights(glass, window, 0, window.length, y, y + 1.86, 1, lintel, i);
+  }
+  copperRoof(mass, glass, decks, f, left, right, 6.85, 2);
+
   // Cut the rising soffit into courses following a segmental arch.
   const centre = (left + right) / 2, radius = (right - left) / 2;
   for (const s of [-1, 1]) {
@@ -101,6 +123,7 @@ function freemasonGarage(mass, bricks, { ring }, glass) {
   }
   band(left, right, 6, 6.31, 0.2, lintel, -6.88);
   band(left, right, 3.68, 4.09, -0.46, slate, -6.92);
+  band(left, right, 4.09, 6, -0.64, FRONTAGE.recess, -6.87);
   band(left, right, 0, 5.97, -6.86, FRONTAGE.tires, -7.14);
   for (const d of [-1.2, -3.63, -5.91]) band(left + 0.92, right - 0.92, 3.6, 3.71, d, lintel, d - 0.14);
 }
@@ -114,14 +137,14 @@ export function addBoush(mass, b, bricks, { glass, decks, shingles, formwork }) 
     case 613609602: plumeAnnex(mass, bricks, glass, decks, b); break;
     case 407401890: harbourPlace(mass, bricks, glass, decks, b); break;
     case 407401872:
-    case 407402959: boushDeck(mass, formwork, glass, decks, b); break;
+    case 407402959: boushDeck(mass, formwork, glass, decks, b, bricks); break;
     case 408473923: mainTower(mass, formwork, glass, decks, b); break;
     case 408473924: plumeDeck(mass, formwork, glass, decks, b); break;
     case 407401717: tradeCenter(mass, glass, decks, b); break;
     case 408722031: yorkWing(mass, bricks, glass, decks, b); break;
     case 407403093: lawBuilding(mass, bricks, glass, b); break;
     case 408624617: schoolWing(mass, bricks, glass, decks, b); break;
-    case 408624601: freemasonGarage(mass, bricks, b, glass); break;
+    case 408624601: freemasonGarage(mass, bricks, b, glass, decks); break;
     case 408624605: condominiums(mass, bricks, b, glass, decks); break;
     case 408624623: edgeApartments(mass, bricks, glass, decks, b); break;
     case 408624616: boushLofts(mass, bricks, formwork, glass, decks, b); break;

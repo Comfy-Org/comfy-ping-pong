@@ -3,11 +3,12 @@ import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { plan } from '../plan.js';
 import { edgeFrame } from './Frontage.js';
 import { Flat } from '../geometry.js';
-import { COPING_DEPTH, poolCoping } from './PlazaStone.js';
+import { COPING_DEPTH, poolCoping, westRim } from './PlazaStone.js';
+import { exhibition, cornerStair, garageStair } from './ExhibitionCanopy.js';
 import { Parts } from './parts.js';
-import { seatSlats } from './PlazaFittings.js';
+import { plazaGrate, seatSlats } from './PlazaFittings.js';
 import { tuft } from '../props/MonticelloPlanters.js';
-import { terraceStone, poolFascia, flagColors, planterFinish } from '../materials.js';
+import { PAVER, terraceStone, poolFascia, flagColors, planterFinish } from '../materials.js';
 
 const SLAB = 1.55;
 // The poles stand on the centres of the stone panels.
@@ -156,9 +157,9 @@ const apronRadius = 2.26;
 
 // Two sawn stones per face. The eight mitres continue through the
 // clay to the round planter foot. Keep the original octagon footprint.
-export function grovePaving({ brick, slabs, seams }, shadows, x, z) {
+function grovePaving({ brick, slabs, seams }, shadows, x, z, turn) {
   const point = (i, r) => {
-    const a = (i + 0.5) * Math.PI / 4;
+    const a = turn + (i + 0.5) * Math.PI / 4;
     return [x + r * Math.cos(a), z + r * Math.sin(a)];
   };
   const ring = r => Array.from({ length: 8 }, (_, i) => point(i, r));
@@ -175,35 +176,66 @@ export function grovePaving({ brick, slabs, seams }, shadows, x, z) {
   shadows.disc(x, 0, z, 1.63, 1.76, 0.43, 20);
 }
 
-// Stitch the flat sides of neighbouring octagons together in clay.
-// Stop at missing wells so the diagonal edge and open aisles survive.
-export function groveCourses({ brick, seams }, wells) {
+// The aerial shows two rows parallel to the exhibition wall, with short
+// returns at the ends. Use the stair centres as the two missing bays.
+// All distances in this frame are measured inwards from the parapet.
+export function exhibitionGrove(paving, shadows, arena, planter) {
+  const { point, stairs: [north, south], landing } = exhibition;
+  const { brick, slabs, seams } = paving;
+  const pitch = (south.t - north.t) / 4;
+  const [x, z] = point(0), [u, v] = point(1);
+  const turn = Math.atan2(v - z, u - x);
   const inset = apronRadius * Math.cos(Math.PI / 8);
-  for (const [x, z] of wells) {
-    for (const [dx, dz, pitch] of [[1, 0, 8], [0, 1, 9]]) {
-      if (!wells.some(([u, v]) => u === x + pitch * dx && v === z + pitch * dz)) continue;
-      const at = (t, d) => [x + dx * t - dz * d, z + dz * t + dx * d];
-      brick.ribbon([at(inset, 0), at(pitch - inset, 0)], 0.46, false);
-      for (const d of [-0.23, 0.23]) {
-        seams.ribbon([at(inset, d), at(pitch - inset, d)], 0.018, false);
+  // A clay course joins adjacent octagons, stopping at each aisle.
+  const row = (depth, first, last) => {
+    for (let i = first; i <= last; i++) {
+      const t = north.t + i * pitch;
+      const [px, pz] = point(t, -depth);
+      grovePaving(paving, shadows, px, pz, turn);
+      planter(px, pz, depth === 7.5);
+      if (i === first) continue;
+      const tie = d => [point(t - pitch + inset, d - depth), point(t - inset, d - depth)];
+      brick.ribbon(tie(0), 0.46, false);
+      for (const d of [-0.23, 0.23]) seams.ribbon(tie(d), 0.018, false);
+    }
+  };
+  for (const depth of [7.5, 22.6]) {
+    row(depth, -5, -1);
+    row(depth, 1, 3);
+    row(depth, 5, 9);
+  }
+  row(31.3, -5, -3);
+  row(31.3, 7, 9);
+
+  if (!arena) return;
+  // Follow the four pale expansion courses into the arena ring. The
+  // end courses dogleg behind the last well to meet the ring radially.
+  const { centre, reach } = arena;
+  const radius = reach + 2.42;
+  const centreT = exhibition.along([centre.x, centre.z]);
+  const [cx, cz] = point(centreT);
+  const depth = Math.hypot(cx - centre.x, cz - centre.z);
+  const straight = t => {
+    const end = depth - Math.sqrt(radius ** 2 - (t - centreT) ** 2);
+    return [point(t, -landing - 0.42), point(t, -end)];
+  };
+  const dogleg = t => {
+    const [a, b] = point(t, -36);
+    const dx = a - centre.x, dz = b - centre.z;
+    const k = radius / Math.hypot(dx, dz);
+    return [point(t, -0.1), [a, b], [centre.x + dx * k, centre.z + dz * k]];
+  };
+  for (const line of [dogleg(cornerStair.t + 2.1), straight(north.t), straight(south.t), dogleg(garageStair.t - 1.25)]) {
+    brick.ribbon(line, 0.86, false);
+    slabs.ribbon(line, 0.44, false);
+    for (let i = 1; i < line.length; i++) {
+      const { length, point: at } = edgeFrame(line[i - 1], line[i]);
+      const n = Math.round(length / 1.44);
+      for (let j = 1; j < n; j++) {
+        const d = length * j / n, half = j % 5 ? 0.22 : 0.43;
+        seams.ribbon([at(d, -half), at(d, half)], j % 5 ? 0.016 : 0.032, false);
       }
     }
-  }
-}
-
-// Centre the cross-aisle between the two inner rows. Start at the
-// outer arc of the arena band and divide each tree bay into six flags.
-export function groveAisle({ brick, slabs, seams }, centre, radius) {
-  const z = (-44 - 35) / 2;
-  const start = centre.x + Math.sqrt(radius * radius - (z - centre.z) ** 2);
-  const end = 93.1;
-  const line = [[start, z], [end, z]];
-  brick.ribbon(line, 0.76, false);
-  slabs.ribbon(line, 0.32, false);
-  for (let i = 0; i < 28; i++) {
-    const x = 56 + i * 8 / 6;
-    const half = i % 6 ? 0.16 : 0.38;
-    seams.ribbon([[x, z - half], [x, z + half]], i % 6 ? 0.016 : 0.032, false);
   }
 }
 
@@ -243,6 +275,8 @@ export function flagWalk({ brick, slabs, seams }, shadows, x, edge, width, flags
   shadows.pad(x, 0, edge + 0.08, width - 1.72, 0.2, 0, 0.22, 0.47);
 }
 
+const drainCount = half => Math.round(2 * half / (4 * SLAB));
+
 // Flush slot drain in the stone edging. Each run owns its first corner,
 // so neither the grilles nor their contact shadows double up at a turn.
 function poolDrain(x, z, a, b, slabs, seams, shadows) {
@@ -254,7 +288,7 @@ function poolDrain(x, z, a, b, slabs, seams, shadows) {
     slabs.ribbon([at(-half - 0.19, 0), at(half - 0.19, 0)], 0.38, false);
     // Four slabs between inlets. Divide the full side into equal bays
     // so the short and long runs both meet a full square at the corner.
-    const bays = Math.round(2 * half / (4 * SLAB)), bay = 2 * half / bays;
+    const bays = drainCount(half), bay = 2 * half / bays;
     for (let i = 0; i < bays; i++) {
       const u = i * bay - half;
       if (i) seams.ribbon([at(u, 0.19), at(u, 0.59)], 0.023, false);
@@ -303,6 +337,12 @@ function upperLanding(brick, slabs, seams) {
   }
 }
 
+function octagon(x, z, r, cut) {
+  const h = r - cut;
+  return [[x - h, z - r], [x + h, z - r], [x + r, z - h], [x + r, z + h],
+    [x + h, z + r], [x - h, z + r], [x - r, z + h], [x - r, z - h]];
+}
+
 // Continue the paired seat dividers through the hall walk. Cut the
 // stone to fit each bay, leaving a full surround at every cross joint.
 const SURROUND = 0.46;
@@ -324,13 +364,8 @@ function aisleCourse(x, rows, { brick, slabs, seams }, shadows) {
     start = z + SURROUND;
     // Clip the corners like the seat aprons. The four mitres run
     // from the iron frame to the centres of the clipped faces.
-    const octagon = (r, cut) => {
-      const h = r - cut;
-      return [[x - h, z - r], [x + h, z - r], [x + r, z - h], [x + r, z + h],
-        [x + h, z + r], [x - h, z + r], [x - r, z + h], [x - r, z - h]];
-    };
-    brick.shape(octagon(SURROUND + 0.11, 0.265));
-    slabs.shape(octagon(SURROUND, 0.20));
+    brick.shape(octagon(x, z, SURROUND + 0.11, 0.265));
+    slabs.shape(octagon(x, z, SURROUND, 0.20));
     for (const dx of [-1, 1]) for (const dz of [-1, 1]) {
       const at = r => [x + dx * r, z + dz * r];
       seams.ribbon([at(0.14), at(SURROUND - 0.10)], 0.016, false);
@@ -340,10 +375,67 @@ function aisleCourse(x, rows, { brick, slabs, seams }, shadows) {
   run(start, 80.86);
 }
 
+// Follow the middle movement joint from end to end of the stair court.
+// Each clay cross course dies into a cut stone surround. The two granite
+// fillets between grates end on the flats, clear of the mitred corners.
+function stairCourt(west, rows, { brick, slabs, seams }, shadows, trim) {
+  const outer = -59, x = (outer + west) / 2, radius = 0.56;
+  const [[x0, z0], [x1, z1]] = podiumLights;
+  // The penultimate row meets the chamfer of the globe standard.
+  // Break the long clay joint there and resume at the opposite edge.
+  const joint = (a, b) => {
+    const run = [[outer, a], [outer, b]];
+    brick.ribbon(run, PAVER, false);
+    seams.ribbon(run, 0.027, false);
+  };
+  joint(rows[0], rows.at(-2));
+  joint(z1 + 0.89, rows.at(-1));
+  for (const [i, z] of rows.entries()) {
+    const onLanding = z > z0 && z < z1 - 1;
+    const start = onLanding ? x0 + (x1 - x0) * (z - z0) / (z1 - z0) + 0.48 : outer;
+    for (const [l, r] of [[start, x - radius], [x + radius, west]]) {
+      // A stone key marks alternate joints across the clay band.
+      const span = r - l, bays = Math.round(span / (2 * SLAB));
+      brick.ribbon([[l, z], [r, z]], 2 * PAVER, false);
+      seams.ribbon([[l, z], [r, z]], 0.024, false);
+      for (let j = 1; j < 2 * bays; j++) {
+        const u = l + span * j / (2 * bays);
+        if (j % 2 === 0) slabs.ribbon([[u, z - PAVER], [u, z + PAVER]], PAVER, false);
+        seams.ribbon([[u, z - PAVER], [u, z + PAVER]], 0.016, false);
+      }
+    }
+    const rim = octagon(x, z, radius, 0.28);
+    brick.shape(octagon(x, z, radius + PAVER, 0.41));
+    slabs.shape(rim);
+    seams.disc(x, z, 0.21, 32);
+    for (const [u, v] of rim) {
+      const scale = 0.21 / Math.hypot(u - x, v - z);
+      seams.ribbon([[x + (u - x) * scale, z + (v - z) * scale], [u, v]], 0.016, false);
+    }
+    plazaGrate(trim, shadows, x, z);
+    // Fade the edge into the clay without darkening the stone or grate.
+    const edge = d => octagon(0, 0, radius + d, 0.28 + d * (2 - Math.SQRT2));
+    shadows.patch(x, 0, z, 0, [[edge(-0.012), 0], [edge(0), 0.34], [edge(0.053), 0]], 0.002);
+
+    if (!i) continue;
+    const a = rows[i - 1] + radius, b = z - radius;
+    const run = [[x, a], [x, b]];
+    brick.ribbon(run, 0.76, false);
+    slabs.ribbon(run, 0.32, false);
+    seams.ribbon(run, 0.036, false);
+    const count = Math.round((b - a) / SLAB);
+    for (let j = 0; j <= count; j++) {
+      const v = a + (b - a) * j / count;
+      seams.ribbon([[x - 0.16, v], [x + 0.16, v]], 0.016, false);
+    }
+    shadows.pad(x, 0, (a + b) / 2, 0.036, b - a, 0, 0.055, 0.35);
+  }
+}
+
 // The broad clay field is laid in panels. Set the movement joints
 // out from the pool gutters and meet the seat bays at the hall. Keep
 // the banding flush so the promenade has no raised edges to catch on.
-function terraceFields(x, z, a, b, flagsZ, paving, shadows) {
+function terraceFields(x, z, a, b, flagsZ, paving, shadows, trim) {
   const { brick, seams } = paving;
   const line = (p, q) => {
     brick.ribbon([p, q], 0.22, false);
@@ -352,19 +444,13 @@ function terraceFields(x, z, a, b, flagsZ, paving, shadows) {
   const west = x - a - 0.19, east = x + a + 0.19;
   const north = z - b - 0.19, south = z + b + 0.19;
   const aisles = [32 - SEAT_PITCH / 2, 32 + SEAT_PITCH / 2];
-  const rows = [];
-  for (let i = 0; i <= 5; i++) {
-    const t = north + (south - north) * i / 5;
-    // Meet the slanting edge of the Monticello landing when it
-    // crosses the field. Stop the two outer rows at the box corners.
-    const [[x0, z0], [x1, z1]] = podiumLights;
-    const start = t > z0 && t < z1 ? x0 + (x1 - x0) * (t - z0) / (z1 - z0) + 0.48 : -59;
-    line([start, t], [west, t]);
+  const rows = Array.from({ length: 6 }, (_, i) => north + (south - north) * i / 5);
+  stairCourt(west, rows, paving, shadows, trim);
+  for (const [i, t] of rows.entries()) {
     if (i < 2) {
       line([east, t], [20, t]);
       continue;
     }
-    rows.push(t);
     let from = east;
     for (const u of aisles) {
       line([from, t], [u - SURROUND, t]);
@@ -372,8 +458,8 @@ function terraceFields(x, z, a, b, flagsZ, paving, shadows) {
     }
     line([from, t], [47.33, t]);
   }
-  for (const u of [-59, (west - 59) / 2, (east + 20) / 2, 20]) line([u, north], [u, south]);
-  for (const u of aisles) aisleCourse(u, rows, paving, shadows);
+  for (const u of [(east + 20) / 2, 20]) line([u, north], [u, south]);
+  for (const u of aisles) aisleCourse(u, rows.slice(2), paving, shadows);
   // Return the short panels into the line of flag sockets.
   for (let i = 0; i <= 7; i++) {
     const u = west + (east - west) * i / 7;
@@ -381,7 +467,100 @@ function terraceFields(x, z, a, b, flagsZ, paving, shadows) {
   }
 }
 
-export function terracePaving(x, z, w, d, flagsZ, shadows) {
+// Carry the joints from alternate stones on the arena curve to the
+// inlets on the straight pool gutter. Interpolate the two cross courses
+// so that the clay panels gradually square up as they reach the pool.
+function poolWalk({ brick, slabs, seams }, shadows, trim, point, x, north, half) {
+  const count = drainCount(half);
+  const rows = [[], []];
+  const course = (a, b, stone, start = 0, end = 0) => {
+    const { length, point: at } = edgeFrame(a, b);
+    brick.ribbon([a, b], stone ? 0.64 : 0.22, false);
+    if (stone) {
+      slabs.ribbon([a, b], 0.32, false);
+      const n = Math.round((length - start - end) / SLAB);
+      for (let j = 1; j < n; j++) {
+        const t = start + (length - start - end) * j / n;
+        seams.ribbon([at(t, -0.16), at(t, 0.16)], 0.018, false);
+      }
+    }
+    seams.ribbon([at(start), at(length - end)], stone ? 0.016 : 0.024, false);
+  };
+  for (let i = 0; i <= count; i++) {
+    const offset = 2 * i - count;
+    const a = point(36 - offset, 2.42);
+    const b = [x + half * offset / count, north];
+    const middle = Math.abs(offset) === 1;
+    const grate = middle || i === 1 || i === count - 1;
+    const gap = grate ? 0.21 : 0;
+    let last = a;
+    rows.forEach((row, j) => {
+      const p = a.map((v, k) => v + (b[k] - v) * (j + 1) / 3);
+      course(last, p, middle, j ? gap : 0, gap);
+      if (i) {
+        const previous = row.at(-1);
+        course(previous.p, p, false, previous.gap, gap);
+      }
+      if (grate) {
+        slabs.disc(...p, 0.39, 32);
+        seams.disc(...p, gap, 32);
+        plazaGrate(trim, shadows, ...p);
+      }
+      row.push({ p, gap });
+      last = p;
+    });
+    course(last, b, middle, gap);
+  }
+}
+
+// The west parapet almost touches the arena band halfway along the
+// walk. Fan the two broad ends separately, stopping before the pinch.
+// Each cross course starts at a joint in the circular stone surround.
+export function westTerrace(ring, point, { brick, slabs, seams }) {
+  const { rim, xAt } = westRim(ring);
+  const sill = z => [xAt(z) + 0.68, z];
+  const course = (a, b, width) => {
+    const frame = edgeFrame(a, b);
+    brick.ribbon([a, b], width + 0.26, false);
+    slabs.ribbon([a, b], width, false);
+    seams.ribbon([a, b], 0.024, false);
+    const n = Math.max(1, Math.round(frame.length / SLAB));
+    for (let j = 1; j < n; j++) {
+      const t = frame.length * j / n;
+      seams.ribbon([frame.point(t, -width / 2), frame.point(t, width / 2)], 0.018, false);
+    }
+  };
+  for (const [first, last] of [[48, 66], [78, 86]]) {
+    let previous, middle;
+    for (let i = first; i <= last; i += 2) {
+      const toe = point(i, 2.49), wall = sill(toe[1]);
+      // Follow every change of direction in the retaining wall, even
+      // where a single field of brick straddles two different skews.
+      if (previous) {
+        const path = [previous, ...rim.filter(([, z]) => z < previous[1] && z > wall[1])
+          .map(([, z]) => sill(z)), wall];
+        for (let j = 1; j < path.length; j++) course(path[j - 1], path[j], 0.58);
+      }
+      previous = wall;
+      if (i % 4 === 0 || i === first || i === last) course(wall, toe, 0.36);
+      else {
+        brick.ribbon([wall, toe], 0.24, false);
+        seams.ribbon([wall, toe], 0.026, false);
+      }
+      if (toe[0] - wall[0] < 5) continue;
+      const mid = [(toe[0] + wall[0]) / 2, wall[1]];
+      if (middle) {
+        brick.ribbon([middle, mid], 0.24, false);
+        seams.ribbon([middle, mid], 0.026, false);
+      }
+      middle = mid;
+    }
+    // Pick up the transverse band across the north stair head.
+    if (last === 86) course(previous, sill(-80.04), 0.58);
+  }
+}
+
+export function terracePaving(x, z, w, d, flagsZ, shadows, point, trim) {
   const brick = new Flat(), slabs = new Flat(), seams = new Flat();
   const rect = extra => {
     const a = w / 2 + extra, b = d / 2 + extra;
@@ -389,9 +568,10 @@ export function terracePaving(x, z, w, d, flagsZ, shadows) {
   };
   const apron = POOL_APRON + 0.59;
   brick.shape(rect(apron), [rect(POOL_APRON - 0.03)]);
-  terraceFields(x, z, w / 2 + apron, d / 2 + apron, flagsZ, { brick, slabs, seams }, shadows);
+  terraceFields(x, z, w / 2 + apron, d / 2 + apron, flagsZ, { brick, slabs, seams }, shadows, trim);
   poolDrain(x, z, w / 2 + apron, d / 2 + apron, slabs, seams, shadows);
   const line = (flat, a, b, width) => flat.ribbon([a, b], width, false);
+  if (point) poolWalk({ brick, slabs, seams }, shadows, trim, point, x, z - d / 2 - apron - 0.19, w / 2 + apron);
   upperLanding(brick, slabs, seams);
   hallDrain({ brick, slabs, seams }, shadows);
   const span = FLAG_COUNT * FLAG_SPACING;

@@ -1,6 +1,18 @@
 import * as THREE from 'three';
 import { casting } from './parts.js';
 
+// The upper terrace and the three landings below it share this edge.
+// Intersect the west run of the podium with an east-west paving course.
+export function westRim(ring) {
+  const rim = ring.slice(1, 8);
+  const xAt = z => {
+    const i = rim.findIndex(p => p[1] <= z);
+    const [x, a] = rim[i - 1], [u, b] = rim[i];
+    return x + (u - x) * (z - a) / (b - a);
+  };
+  return { rim, xAt };
+}
+
 // Stack rectangular sections [height, width, depth] with sharp arrises.
 // The sloping versions follow the stair cheeks, including their flat landings.
 function cast(batch, x, y, z, turn, sections, slope = 0) {

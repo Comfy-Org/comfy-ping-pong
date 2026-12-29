@@ -136,6 +136,26 @@ export function sensorCarFascia(k, trim, lights) {
   }
 }
 
+/** The carrier the sensor car's roof cameras look out of: an oval in plan, this wide and long, about a middle this far along the car. Its wall stands a lip's depth further out. */
+export const RACK = { w: 1.35, l: 1.59, lip: .018, center: -.16 };
+/** A roof camera: its face, its depth, how high over the roof its middle is, and how far its face stands off the rack's wall. */
+export const ROOF_CAMERA = { w: .14, h: .06, d: .024, up: .238, proud: .005 };
+
+/**
+ * Where the sensor car's eight roof cameras are, and which way each looks: round the rack's wall, each one square
+ * to the wall where it is, with its face standing off it. (They were set on an oval of their own inside the
+ * wall's, and turned as if the wall were round. Six of the eight had part of their faces in the wall, and
+ * the two that look back to either side lay in it there, two colours in one plane.)
+ */
+export function roofCameras(k) {
+  const a = RACK.w/2+RACK.lip, b = RACK.l/2+RACK.lip, off = ROOF_CAMERA.proud-ROOF_CAMERA.d/2;
+  return [-2.65,-1.70,-.57,0,.57,1.70,2.65,Math.PI].map((at) => {
+    // The way the wall looks there: on an oval that is not the way out from its middle.
+    const nx = Math.sin(at)/a, nz = Math.cos(at)/b, n = Math.hypot(nx,nz);
+    return { x: a*Math.sin(at)+off*nx/n, y: k.H+ROOF_CAMERA.up, z: RACK.center+b*Math.cos(at)+off*nz/n, yaw: Math.atan2(nx,nz) };
+  });
+}
+
 // Rack, roof cameras, lidar and corner modules are static pieces of the same
 // trim mesh. The dark gap under the carrier is visible at street level.
 export function roofSensors(k, coarse = false) {
@@ -149,13 +169,13 @@ export function roofSensors(k, coarse = false) {
   const drum = (x,y,z,base,top,h,color) => {
     parts.push(tint(new THREE.CylinderGeometry(top,base,h,coarse ? 14 : 40).translate(x,y+h/2,z),color));
   };
-  const roof = k.H, center = -.16;
+  const roof = k.H, center = RACK.center;
   const carrier = (width,length,y,height,color) => {
     // A broad oval in plan with a short bevel at each lip.
     const outline = new THREE.Shape();
     outline.absellipse(0,0,width/2,length/2,0,Math.PI*2,false,0);
     const shell = new THREE.ExtrudeGeometry(outline,{depth:height,bevelEnabled:!coarse,
-      bevelSegments:3,bevelSize:.018,bevelThickness:.015,curveSegments:coarse ? 8 : 32});
+      bevelSegments:3,bevelSize:RACK.lip,bevelThickness:.015,curveSegments:coarse ? 8 : 32});
     shell.rotateX(-Math.PI/2).translate(0,roof+y,center);
     parts.push(tint(shell,color));
   };
@@ -163,11 +183,12 @@ export function roofSensors(k, coarse = false) {
     box(.105,.15,.20,.042,x,roof+.068,z,black);
   }
   carrier(1.33,1.56,.13,.057,black);
-  carrier(1.35,1.59,.197,.072,black);
+  carrier(RACK.w,RACK.l,.197,.072,black);
   carrier(1.36,1.60,.279,.025,white);
-  for (const angle of [-2.65,-1.70,-.57,0,.57,1.70,2.65,Math.PI]) {
-    const cam = coarse ? new THREE.BoxGeometry(.14,.06,.024) : new RoundedBoxGeometry(.14,.06,.024,2,.01);
-    cam.rotateY(angle).translate(.685*Math.sin(angle),roof+.238,center+.80*Math.cos(angle));
+  for (const { x, y, z, yaw } of roofCameras(k)) {
+    const { w, h, d } = ROOF_CAMERA;
+    const cam = coarse ? new THREE.BoxGeometry(w,h,d) : new RoundedBoxGeometry(w,h,d,2,.01);
+    cam.rotateY(yaw).translate(x,y,z);
     parts.push(tint(cam,optical));
   }
   drum(0,roof+.30,center,.386,.345,.072,'#292e35');
@@ -183,8 +204,15 @@ export function roofSensors(k, coarse = false) {
     box(.197,.153,.033,.016,x,k.belt+.176,1.675,black);
     box(.071,.069,.020,.010,x+side*.035,k.belt+.176,1.695,optical);
     box(.044,.089,.12,.032,x+side*.145,k.belt+.176,1.53,optical);
-    box(.226,.176,.33,.064,side*(k.W/2-.015),k.deck-.17,-1.98,black);
-    box(.236,.075,.33,.036,side*(k.W/2-.015),k.deck-.065,-1.98,white);
+    // A module at each rear corner: a dark body under a white cap. Close to, the body's rounded
+    // top goes two centimetres up into the cap. From the middle distance the two are square, and
+    // there the body stops at the cap's underside. (Square, and as tall as it is close to, it
+    // ended in the cap's own ends and lay half a centimetre inside its sides: two colours in
+    // one plane at each end, and near enough to one down each side.)
+    const cap = k.deck-.065, capH = .075, foot = k.deck-.258;
+    const [bodyH, bodyY] = coarse ? [cap-capH/2-foot, (cap-capH/2+foot)/2] : [.176, k.deck-.17];
+    box(.226,bodyH,.33,.064,side*(k.W/2-.015),bodyY,-1.98,black);
+    box(.236,capH,.33,.036,side*(k.W/2-.015),cap,-1.98,white);
   }
   return merge(parts);
 }
