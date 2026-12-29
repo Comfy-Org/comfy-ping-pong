@@ -3,6 +3,7 @@ import { banks, panels } from './props/WalkRuns.js';
 import { courtRim } from './MarketStreet.js';
 import { building } from './plan.js';
 import { Flat } from './geometry.js';
+import { placeEntries } from './landmarks/MonticelloArts.js';
 import { theatrePortal } from './landmarks/NorVa.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { greenSill, liftGate, plazaBays, terraceOpenings } from './landmarks/MacArthur.js';
@@ -339,32 +340,58 @@ function theatreDrive(avenues, kerbs, roadway, mass) {
   }
 }
 
-// The frontage steps towards the tracks twice. Widen the walk
-// outside the shop doors and follow the narrowing clear strip
-// beneath the stage wall. Match the splay of the Tazewell ramp.
-function theatreWalk({ brick, walks, downtown, white, borders }, kerbs, roadway, mass) {
-  const west = [[-90.53, 446.8], [-90.33, 451.47], [-89.99, 455.62],
-    [-89.84, 460.1], [-89.72, 477.46], [-89.61, 481.52], [-89.42, 485.66],
-    [-89.31, 490.12], [-89.19, 510.1], [-89.25, 515.28]];
+// The brick corner at Monticello Place runs into a straight gutter
+// beside the tracks. Ease it back out where the school wall advances.
+function theatreWalk({ brick, walks, downtown, white, borders, landings }, kerbs, roadway, mass) {
+  const { ring } = building(408721994);
+  const wall = edgeFrame(ring[2], ring[3]);
+  const corner = Array.from({ length: 7 }, (_, i) => {
+    const a = i * Math.PI / 12;
+    return [-91.02 + 0.52 * Math.sin(a), 447.86 - 1.06 * Math.cos(a)];
+  });
+  const shoulder = Array.from({ length: 11 }, (_, i) => {
+    const u = i / 10;
+    return [-90.24 + 0.14 * u + 0.68 * u * u * (3 - 2 * u), ring[3][1] + 12.94 * u];
+  });
+  const west = [corner.at(-1), ...shoulder, [-89.31, 490.12], [-89.19, 510.1], [-89.25, 515.28]];
   const turn = Array.from({ length: 13 }, (_, i) => {
     const a = i * Math.PI / 24;
     return [-93.2 + 3.95 * Math.cos(a), 515.28 + 5.19 * Math.sin(a)];
   });
-  const gutter = [...west, ...turn.slice(1)];
+  const gutter = [...corner.slice(0, -1), ...west, ...turn.slice(1)];
   brick.shape([...gutter, [-99, 520.8], [-99, 446.8]]);
   // Fill to the straight road bed and keep the white line on the
   // tangent. Only flush stones turn through the crossing itself.
   roadway.shape([...gutter, [-87, 520.47], [-87.8, 446.8]]);
   kerbs.ribbon(gutter, 0.58, false);
+  banks(mass, borders, corner, 0, [-1], false);
   banks(mass, borders, west, 0, [-1]);
   banks(mass, borders, turn, 0, [-1], false);
   white.ribbon(west.map(([x, z]) => [x + 0.36, z]), 0.14, false);
-  const axis = [[-92.27, 446.8], [-91.77, 460.1], [-91.64, 477.46],
+  const axis = [[-92.41, 446.8], [-92.17, ring[3][1]], [-91.38, 485.66],
     [-91.27, 490.12], [-91.16, 510.1], [-90.84, 517.34]];
   walks.ribbon(axis, 2.64, false);
   const start = downtown.length;
   panels(downtown, axis, 2.62);
   for (let i = start; i < downtown.length; i++) downtown[i].promenade = true;
+
+  // End the paving at the bottom riser and both arched doors. Keep
+  // the scored walk intact between the thresholds and the curb.
+  const walkEdge = z => axis[0][0] - 1.32 +
+    (axis[1][0] - axis[0][0]) * (z - axis[0][1]) / (axis[1][1] - axis[0][1]);
+  const apron = (centre, width, depth, files) => {
+    const [x, z] = wall.point(centre, -depth);
+    const length = walkEdge(z) - x;
+    const at = (t, d) => {
+      const [u, v] = wall.point(centre - d, -depth);
+      return [u + (walkEdge(v) - u) * t / length, v];
+    };
+    const half = width / 2;
+    walks.shape([at(0, half), at(length, half), at(length, -half), at(0, -half)]);
+    landings.push({ at, length, width, files });
+  };
+  apron(placeEntries.porch / 2, placeEntries.porch - 0.4, 0.16, 5);
+  for (const x of placeEntries.arches) apron(x, 2 * placeEntries.radius, 0.42, 3);
 }
 
 // Continue the Green walk around the cinema drop-off. The short
