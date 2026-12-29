@@ -1,5 +1,5 @@
 import { FRONTAGE } from '../materials.js';
-import { around, balcony, canopy, lights, sash, windowBay } from './StreetFront.js';
+import { around, balcony, lights, sash, windowBay } from './StreetFront.js';
 import { yorkBase, yorkCanopy, yorkWindow } from './BelmontTrim.js';
 import { llewellynBay } from './BoulevardShops.js';
 import { factoryLight } from './BoulevardTrim.js';
@@ -47,7 +47,7 @@ function entry(glass, f, x, width, head, frame, hood) {
 // The Bute houses are narrow with an entrance to one side. Carry a
 // separate entrance and cornice along each unit of the two longer rows.
 function house(mass, glass, f, id, i, h, front) {
-  const { length: w, band, panel } = f;
+  const { length: w, band } = f;
   const floors = h > 8.6 ? 3 : 2, dy = h / floors;
   const units = front && w > 18 ? Math.round(w / 9) : 1;
   const unit = w / units;
@@ -80,16 +80,6 @@ function house(mass, glass, f, id, i, h, front) {
         // the straight terrace the doors repeat along a single face.
         const paint = row ? [bronze, patina, slate][(i + u) % 3] : id % 3 ? bronze : patina;
         const head = Math.min(2.63, dy - 0.52);
-        band(x - half, x + half, 0, head, 0.084, trim);
-        panel(x - half + 0.12, x + half - 0.12, 0.09, head - 0.11, paint, 0.106);
-        panel(x - half + 0.2, x + half - 0.2, 1.15, 2.03, recess, 0.125, windows[3]);
-        panel(x - half + 0.12, x + half - 0.12, 2.17, head - 0.07, slate, 0.13, silver);
-        if (id % 2) canopy(mass, f, x - half - 0.19, x + half + 0.19, head + 0.13, head + 0.42, 0.8, slate);
-        else {
-          for (const t of [x - half, x + half]) band(t - 0.09, t + 0.09, 0, head, 0.14, lintel);
-          band(x - half - 0.19, x + half + 0.19, head, head + 0.22, 0.67, trim);
-          band(x - half - 0.23, x + half + 0.23, head + 0.22, head + 0.31, 0.74, lintel);
-        }
         houseEntry(mass, f, id, x, half, head, trim, detailed, paint);
       }
       for (let k = door ? 1 : 0; k < floors; k++) {
@@ -262,7 +252,7 @@ export function westWall(mass, glass, f, id, i, h, front, home) {
   }
   const { length: w, panel, band } = f;
   if (w < 0.24) return;
-  panel(0, w, 0, home ? 0.49 : 0.32, bronze, 0.042, cornice);
+  if (!(id === 407403176 && front)) panel(0, w, 0, home ? 0.49 : 0.32, bronze, 0.042, cornice);
   band(0, w, h - 0.23, h - 0.12, 0.19, home ? bronze : cornice);
   band(0, w, h - 0.12, h + 0.04, 0.26, home ? lintel : precast, -0.18);
   if (w < 2.36) {

@@ -15,6 +15,7 @@ import { dormerCheeks, rowDormer, terraceHip, terraceStack, yarmouthWall } from 
 import { gardenTower, kilnOutline, originalStudio, studioPiers } from './GlassStudio.js';
 import { hallClerestory, studioCorner } from './WestCivic.js';
 import { westUpper, westWall } from './WestFront.js';
+import { terraceFront } from './WestHouses.js';
 
 const { masonry, brick, slate, roofs, precast, lintel, wilsonSage, bronze, officeGlass } = FRONTAGE;
 const [red, clay, brown, buff] = masonry;
@@ -166,7 +167,9 @@ export function westEdge(mass, bricks, b, glass, decks) {
   const duke = id === 407402909;
   const ring = duke ? dukeShops(mass, bricks, glass, b.ring, top, tone) : b.ring;
   const studio = id === 407402585;
+  const terrace = id === 407403176;
   const outline = deck ? deckOutline(ring, bricks, base, foot)
+    : terrace ? terraceFront(mass, bricks, ring, top, tone)
     : studio ? kilnOutline(mass, glass, bricks, ring, top, tone) : ring;
   const park = id === 407402823;
   if (park) buteShops(mass, bricks, glass, ring, top, tone);
@@ -192,7 +195,7 @@ export function westEdge(mass, bricks, b, glass, decks) {
       if (id === 1180514588 && (i === 2 || i === 6)) return dukeWing(bricks, glass, f, top);
       // The red brick continues past the porch roof on the entry wall.
       const porch = loop === ring && id === 407401693 && i === entrance;
-      if (!deck) brickFace(bricks, start, end, porch ? top : base || top, foot);
+      if (!deck && !(terrace && i === entrance)) brickFace(bricks, start, end, porch ? top : base || top, foot);
       if (base && (tone === red || (tone === brick[0] && yarmouthWall(id, i)))) {
         brickFace(bricks, start, end, top, tone, base);
       }

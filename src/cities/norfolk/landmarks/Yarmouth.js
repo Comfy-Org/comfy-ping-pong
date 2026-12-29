@@ -206,12 +206,12 @@ export function rowLight(mass, f, x, width, sill, head, front, trim) {
 
 // Fine joinery and a single tapered coach lantern on the latch side
 // of the stoop. Keep the fixture inside the existing hood projection.
-export function stoopTrim(mass, f, x, half, head, gabled, trim) {
-  const { band, panel, rect } = f;
+export function stoopTrim(mass, f, x, half, head, gabled, trim, door) {
+  const { band, rect } = f;
   for (const s of [-1, 1]) {
     const u = x + s * 0.23;
-    panel(u - 0.181, u + 0.181, 1.58, 1.62, trim, 0.16);
-    panel(u - 0.016, u + 0.016, 1.21, 2.01, trim, 0.161);
+    door.panel(u - 0.181, u + 0.181, 1.58, 1.62, trim, 0.16);
+    door.panel(u - 0.016, u + 0.016, 1.21, 2.01, trim, 0.161);
   }
   if (gabled) {
     const y = head + 0.32;
