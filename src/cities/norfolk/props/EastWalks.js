@@ -1,6 +1,6 @@
 import { curbReturn, driveSill, eastCorners, eastGutter, eastLadders, serviceApron, sillStones } from './EastCorners.js';
 import { apartmentWalk, chapelWalk, marinerWalk, postalWalk, woodShopWalk } from './EastEntries.js';
-import { churchFront, churchLink, gutterPans, postalVerge, woodCorners, woodFront } from './ChurchVerges.js';
+import { churchFront, churchLink, forkPans, gutterPans, postalVerge, woodCorners, woodFront } from './ChurchVerges.js';
 import { inletApron } from './BoulevardFrontage.js';
 import { olneyCorners, olneyGutter, tulipDrive } from './LincolnCorners.js';
 import { eastPlanting } from './EastPlanting.js';
@@ -105,8 +105,9 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   const curb = (id, pts, sides, raised = true) => {
     const width = roads.get(id).width, before = borders.length;
     const church = churchApproach.has(id);
+    const atFork = id === 1478676475 || id === 1478676476;
     banks(mass, borders, pts, width, sides, raised);
-    for (const side of sides) {
+    for (const [index, side] of sides.entries()) {
       const outer = side === -1 && (id === 20604983 || id === 20604942);
       if (!church && !twoWay.has(id) && !outer) continue;
       for (let i = 1; i < pts.length; i++) {
@@ -114,10 +115,12 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
         eastGutter(avenues, mass, shadows, drains, pts[i - 1], pts[i], side, width);
         // Stop the pans before Olney. On the two approaches to the
         // works lawn, turn the apron lip towards the standing bank.
-        if (church || (id === 310313898 && pts[0][1] > lincoln[4][1])) {
+        if (church || atFork || (id === 310313898 && pts[0][1] > lincoln[4][1])) {
           const inlets = drains.slice(first);
-          gutterPans(mass, [pts[i - 1], pts[i]], side, width, inlets);
-          if (church || (i === 1 && pts[0][1] > lincoln[2][1])) {
+          const { stations } = borders[before + index];
+          if (atFork) forkPans(mass, stations[i - 1], stations[i], side, inlets);
+          else gutterPans(mass, [pts[i - 1], pts[i]], side, width, inlets);
+          if (church || atFork || (i === 1 && pts[0][1] > lincoln[2][1])) {
             for (const [x, z, turn] of inlets) inletApron(mass, [x, z, side > 0 ? turn : turn + Math.PI]);
           }
         }
@@ -125,7 +128,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
     }
     // Keep both ends of each bank for abutting landings and drive cuts.
     return borders.slice(before).map(({ stations }) => ({
-      start: stations[0](0), end: stations.at(-1)(0),
+      start: stations[0](0), end: stations.at(-1)(0), stations,
     }));
   };
   const drive = (id, pts) => crossingBed.ribbon(pts, roads.get(id).width, false);
@@ -359,10 +362,11 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   woodShopWalk(avenues, plan.buildings.find(b => b.id === 893883330).ring, woodWalk, sideWalk);
   pave([[430, 1.44], [460.8, 4.16], [489.24, 7.09], [492.4, 9.77], [493.8, 12.8]], 2);
   const churchWalk = path(1324828936);
-  pave([[501.33, 79.38], ...churchWalk.slice(1)]);
+  const curbWalk = [[501.33, 79.38], [508.23, 78.04], [511.04, 75.27], [505.13, 39.34], [495.83, 21.04], [494.25, 17.06]];
+  pave([curbWalk[0], ...churchWalk.slice(1)]);
   const wing = plan.buildings.find(b => b.id === 1390753081).ring;
   const churchWall = edgeFrame(wing[0], wing[1]);
-  woodFront(avenues, mass, shadows, churchWall, churchWalk);
+  woodFront(avenues, mass, shadows, churchWall, churchWalk, curbWalk);
   pave([[545.6, 1.6], eastBank[1], [539, 0.6], [523, -1.3], ...eastBank.slice(5, 10), [514.25, -27.3], [511.75, -44.5], [510.15, -57.7],
     [508.52, -71.3], [507.97, -86.3], [508.49, -99.6], [509.77, -108.8]], 2);
   curb(20599141, [[385, -86.12], [427, -97.55]], [-1], false);
@@ -395,10 +399,10 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   const [flatsBank] = curb(1478676475, [[502.89, 17.56], fork[2], fork[3], church[1], [516.70, 73.9]], [-1]);
   const [chapelBank] = curb(1478676476, [[514.23, 15.7], other[1], church[0], church[1], [516.70, 73.9]], [1]);
   pave([[525.06, 37.09], [530.38, 73.38]]);
-  pave([[501.33, 79.38], [508.23, 78.04], [511.04, 75.27], [505.13, 39.34], [495.83, 21.04], [494.25, 17.06]]);
+  pave(curbWalk);
   // Continue the chapel walk across the wide grass return to the ramp.
   pave([[540.4, 73.57], [525.89, 75.04], [524.26, 74.03]]);
-  grass.shape([[502, 29], [509, 43], [515, 76], [508, 77]]);
+  grass.shape([...flatsBank.stations.map(at => at(0)), ...curbWalk.slice(2, 5)]);
   grass.shape([[511, 37], [518, 17.7], [524, 16.9], [530, 76], [516, 77]]);
   drive(1223132197, [[496, 85.1], ...road(1223132197).slice(-5)]);
 
@@ -416,7 +420,10 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   // One diagonal ramp on each return at Transit Center Drive.
   // Seat the flanks on the bank ends and leave the lanes unmarked.
   const ramp = (a, tip, b, length) => curbReturn(avenues, mass, a, tip, b, { length, plates });
-  ramp(driveWest[1].end, [513.69, 78.19], flatsBank.end, 2.42);
+  const rampTip = [513.69, 78.19];
+  brick.shape([driveWest[1].start, driveWest[1].end, rampTip, flatsBank.end,
+    curbWalk[2], curbWalk[1], [498.13, 77.2]]);
+  ramp(driveWest[1].end, rampTip, flatsBank.end, 2.42);
   ramp(chapelBank.end, [521.04, 77.18], driveEast[1].start, 3.78);
   ramp(driveWest[0].end, [515, 85.57], linkWest.start, 3.18);
   ramp(linkEast.start, [522.44, 84.58], driveEast[0].start, 3.42);

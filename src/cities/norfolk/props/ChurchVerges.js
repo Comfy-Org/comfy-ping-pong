@@ -94,17 +94,33 @@ export function churchFront(avenues, mass, shrubs, shadows, bank, width, drains)
 
 // The Church walk fans away from the Wood corner. Fit the last
 // course of flags to the inside of that walk without paving over it.
-export function woodFront(avenues, mass, shadows, { point, length }, walk) {
-  const bank = edgeFrame(walk[1], walk[2]);
-  const [x, z] = bank.point(0, 1.2), [u, v] = bank.point(bank.length, 1.2);
-  const dx = u - x, dz = v - z;
+export function woodFront(avenues, mass, shadows, { point, length }, walk, curbWalk) {
   const apron = (t, d) => point(29 - d, t);
   const [a, b] = apron(0, 0), [c, e] = apron(1, 0);
-  const span = (c - a) * dz - (e - b) * dx;
-  const reach = ((x - a) * dz - (z - b) * dx) / span;
-  const skew = -((e - b) * dz + (c - a) * dx) / span;
+  const cut = (bank, offset) => {
+    const [x, z] = bank.point(0, offset), [u, v] = bank.point(bank.length, offset);
+    const dx = u - x, dz = v - z;
+    const span = (c - a) * dz - (e - b) * dx;
+    const reach = ((x - a) * dz - (z - b) * dx) / span;
+    const skew = -((e - b) * dz + (c - a) * dx) / span;
+    return { reach, skew };
+  };
+  const bank = edgeFrame(walk[1], walk[2]);
+  const { reach, skew } = cut(bank, 1.2);
   const at = (t, d) => apron(t + t / reach * d * skew, d);
   avenues.landings.push({ at, width: 3.84, length: reach, files: 3 });
+
+  // Continue the entrance axis across the verge. Cut each end of
+  // the scored link against its own walk, leaving both runs intact.
+  const near = cut(bank, -1.2), far = cut(edgeFrame(curbWalk[2], curbWalk[3]), 1.2);
+  const link = (t, d) => apron(near.reach + t, d);
+  avenues.downtown.push({ at: link, length: far.reach - near.reach, half: 1.2,
+    turn: Math.atan2(b - e, c - a), startCut: near.skew, endCut: far.skew, promenade: true });
+  const margin = (edge, d) => apron(edge.reach + edge.skew * d, d);
+  const { grass, brick } = avenues;
+  brick.shape([...curbWalk, walk[2], walk[1]]);
+  grass.shape([walk[2], margin(near, 1.46), margin(far, 1.46), curbWalk[3], curbWalk[4], walk[3]]);
+  grass.shape([margin(near, -1.46), walk[1], curbWalk[0], curbWalk[1], curbWalk[2], margin(far, -1.46)]);
 
   // Short thresholds under the two balcony stacks sit flush in the lawn.
   for (const centre of [7.45, 34.15]) {
@@ -124,15 +140,31 @@ export function woodFront(avenues, mass, shadows, { point, length }, walk) {
 // Joint the light concrete gutter pan on alternate curb joints.
 // Clip individual pours against the inlet seats, including the mitres.
 export function gutterPans(mass, bank, side, width, inlets, start = 0, trim = 0) {
+  pourPans(mass, bank, side, width, inlets, start, trim);
+}
+
+// At the fork the two banks turn independently. Follow the actual
+// curb mitres on the end pours, keeping the inlet cuts square.
+export function forkPans(mass, a, b, side, inlets) {
+  pourPans(mass, [a(0), b(0)], side, 0, inlets, 0, 0, [a, b]);
+}
+
+function pourPans(mass, bank, side, width, inlets, start, trim, mitres) {
   const { length, point } = edgeFrame(...bank);
-  const at = (t, d) => point(t, side * (width / 2 + d));
   const pitch = length / Math.round(length / 1.55);
   const [[x, z], [u, v]] = bank;
+  const at = (t, d, inset) => {
+    if (mitres && (t === 0 || t === length)) {
+      const [px, pz] = mitres[t === 0 ? 0 : 1](d);
+      return [px + inset * (u - x) / length, pz + inset * (v - z) / length];
+    }
+    return point(t + inset, side * (width / 2 + d));
+  };
   const cuts = inlets.map(([a, b]) => ((a - x) * (u - x) + (b - z) * (v - z)) / length);
   const pour = (l, r) => {
     if (r - l < 0.08) return;
     const rim = d => {
-      const ring = [at(l + d, -0.42 + d), at(r - d, -0.42 + d), at(r - d, -d), at(l + d, -d)];
+      const ring = [at(l, -0.42 + d, d), at(r, -0.42 + d, -d), at(r, -d, -d), at(l, -d, d)];
       return side < 0 ? ring : ring.reverse();
     };
     mass.loft(rim(0.008), rim(0.016), 0, 0.016, FRONTAGE.roofs[2], { cap: true });
