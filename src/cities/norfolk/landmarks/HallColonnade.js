@@ -148,6 +148,54 @@ function cornerMast({ frames, mullions }, x, z) {
   }
 }
 
+// The pool elevation shows compact, nearly square flood heads. Build
+// one tilted casting in pivot space and repeat it over the roof fins.
+function roofFlood({ frames, mullions, light }, trim) {
+  const pieces = [], tilt = 0.94;
+  const plate = (batch, w, h, d, x, y, z, rake = 0) => {
+    const g = new THREE.BoxGeometry(w, h, d).rotateX(rake).translate(x, y, z);
+    pieces.push([batch, g.rotateX(tilt)]);
+  };
+  // Fold the back of the housing down to a shallower cooling plate.
+  const shell = casting([
+    [-0.095, 0.46, 0.51, 0, 0], [-0.045, 0.618, 0.678, 0, 0],
+    [0.028, 0.618, 0.678, 0, 0], [0.037, 0.60, 0.66, 0, 0],
+  ], 0.022).rotateX(Math.PI / 2 + tilt);
+  pieces.push([trim, shell]);
+  for (let j = -3; j <= 3; j++) plate(frames, 0.016, 0.45, 0.034, j * 0.062, 0, -0.11);
+  plate(frames, 0.56, 0.614, 0.016, 0, 0, 0.043);
+  for (const side of [-1, 1]) {
+    plate(frames, 0.029, 0.62, 0.061, side * 0.279, 0, 0.066);
+    plate(frames, 0.53, 0.038, 0.061, 0, side * 0.291, 0.066);
+  }
+  // Five bright strips sit inside folded silver reflectors. Keep the
+  // dark louvres ahead of the lenses so the light cuts off edge-on.
+  for (let j = -2; j <= 2; j++) {
+    const y = j * 0.108;
+    plate(light, 0.46, 0.028, 0.009, 0, y, 0.055);
+    for (const side of [-1, 1]) {
+      plate(mullions, 0.494, 0.035, 0.006, 0, y + side * 0.031, 0.062, side * 0.57);
+    }
+    if (j < 2) plate(frames, 0.53, 0.014, 0.057, 0, y + 0.054, 0.078);
+  }
+  // The yoke stands level on the cap. Its two cheeks narrow at the
+  // pivot and leave daylight between the back plate and the shoe.
+  const foot = 0.085, pivot = 0.55, shoe = foot + 0.036 - pivot;
+  pieces.push([frames, new THREE.BoxGeometry(0.42, 0.036, 0.26).translate(0, shoe - 0.018, 0)]);
+  for (const side of [-1, 1]) {
+    pieces.push([trim, casting([
+      [shoe, 0.044, 0.156, side * 0.17, 0],
+      [shoe + 0.14, 0.044, 0.108, side * 0.328, 0],
+      [0.041, 0.044, 0.096, side * 0.328, 0],
+    ], 0.009)]);
+    pieces.push([mullions, new THREE.CylinderGeometry(0.041, 0.041, 0.077, 8)
+      .rotateZ(Math.PI / 2).translate(side * 0.336, 0, 0)]);
+  }
+  return ([x, z], turn) => {
+    for (const [batch, g] of pieces) batch.add(g.clone(), x, ROOF + pivot, z, turn);
+  };
+}
+
 // On each elevation +Z points out of the building. Stop the two rows
 // short of the corner so both bearings show against the stone return.
 export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }, facade) {
@@ -158,12 +206,12 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
   // The dark baffles sit inside bored openings, with only the
   // rolled edge below the concrete. Match the holes to the bezel.
   const bore = 0.125, segments = 12;
-  const bezel = new THREE.LatheGeometry([
-    [0.075, 0.072], [0.108, 0.001], [0.125, -0.009], [0.151, 0.002],
-  ].map(([r, h]) => new THREE.Vector2(r, h)), segments);
-  const reflector = new THREE.CircleGeometry(0.077, segments).rotateX(Math.PI / 2);
-  // The long axis of each shallow flood pitches out over the coping.
-  const tilt = 0.98;
+  const spin = section => new THREE.LatheGeometry(
+    section.map(([r, h]) => new THREE.Vector2(r, h)), segments);
+  const bezel = spin([[0.086, 0.03], [0.108, 0.001], [bore, -0.009], [0.151, 0.002]]);
+  const reflector = spin([[0.047, 0.051], [0.064, 0.046], [0.089, 0.026]]);
+  const lens = new THREE.CircleGeometry(0.049, segments).rotateX(Math.PI / 2);
+  const flood = roofFlood(facade, trim);
   const railInset = rail - (x - w / 2);
   // The blades stand in front of the balcony edge. Keep their
   // spacing on the door axes, independent of the projecting faces.
@@ -180,37 +228,6 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       const [px, pz] = at(u, v);
       batch.box(width, h, thick, px, y, pz, turn);
     };
-
-    // The floods sit in short yokes on the projecting roof fins. Tilt
-    // the whole head about the two trunnions, leaving the feet level.
-    function flood(u) {
-      const pivot = ROOF + 0.465;
-      const [px, pz] = at(u, 0.51);
-      box(frames, u, 0.46, ROOF + 0.085, 0.67, 0.055, 0.36);
-      for (const sign of [-1, 1]) {
-        box(trim, u + sign * 0.293, 0.51, ROOF + 0.14, 0.038, 0.38, 0.105);
-        const [ax, az] = at(u + sign * 0.29, 0.51);
-        aluminium.add(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 8).rotateZ(Math.PI / 2), ax, pivot, az, turn);
-      }
-      const head = (batch, width, h, depth, offset, dx = 0, dy = 0) => {
-        const plate = new THREE.BoxGeometry(width, h, depth).translate(dx, dy, offset).rotateX(tilt);
-        batch.add(plate, px, pivot, pz, turn);
-      };
-      // The silver reflector shows through narrow horizontal slots.
-      // Recess the strips behind the blades so they disappear edge-on.
-      head(trim, 0.41, 0.71, 0.086, -0.083);
-      head(frames, 0.53, 0.96, 0.074, -0.006);
-      head(aluminium, 0.45, 0.88, 0.012, 0.037);
-      for (const sign of [-1, 1]) {
-        head(frames, 0.04, 0.96, 0.075, 0.068, sign * 0.245);
-        head(frames, 0.45, 0.04, 0.075, 0.068, 0, sign * 0.46);
-      }
-      for (let j = 0; j < 8; j++) {
-        const y = (j - 3.5) * 0.11;
-        head(light, 0.392, 0.027, 0.009, 0.048, 0, y);
-        if (j) head(frames, 0.45, 0.022, 0.059, 0.073, 0, y - 0.055);
-      }
-    }
 
     const west = turn === -Math.PI / 2;
     // Bring the plaza row forward to meet the gaps in the balcony guard.
@@ -238,7 +255,9 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
         const wing = i <= 1 || i >= bays;
         const row = outer ? 1.22 : wing ? (west ? 2.33 : 2.56) : 3.28;
         const span = right(row) - left(row);
-        const count = Math.max(1, Math.round(span / 1.85));
+        // On the long uninterrupted bays the paired rows have three
+        // fittings apiece. The middle pair aligns with the fascia joint.
+        const count = Math.max(1, Math.round(span / 2.36));
         const shape = new THREE.Shape([
           new THREE.Vector2(left(a) + 0.02, -a), new THREE.Vector2(right(a) - 0.02, -a),
           new THREE.Vector2(right(b) - 0.02, -b), new THREE.Vector2(left(b) + 0.02, -b),
@@ -250,7 +269,8 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
           shape.holes.push(hole);
           const [sx, sz] = at(t, -row);
           frames.add(bezel.clone(), sx, soffit, sz);
-          aluminium.add(reflector.clone(), sx, soffit + 0.071, sz);
+          aluminium.add(reflector.clone(), sx, soffit, sz);
+          light.add(lens.clone(), sx, soffit + 0.05, sz);
         }
         // The continuous roof bed closes the joints above the panels.
         // Only the underside needs drawing. Turn the formwork grain
@@ -336,12 +356,22 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
         [sill - 0.032, 0.704, 0.784, 0, -0.012],
         [sill + 0.024, 0.704, 0.784, 0, -0.012],
         [sill + 0.042, 0.67, 0.75, 0, -0.018],
+        [sill + 0.179, 0.67, 0.75, 0, -0.018],
+        [ROOF - 0.21, 0.67, 0.75, 0, -0.018],
         [ROOF - 0.058, 0.67, 0.75, 0, -0.018],
         [ROOF - 0.026, 0.65, 0.72, 0, -0.028],
-      ], 0.026, [0.24, 0.43, 0.61, 0.85, 0.8, 0.41]);
-      // Set out the formwork vertically from the centre of the fin.
-      const uv = rib.attributes.uv;
-      for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * 2 + 0.5, uv.getY(k));
+      ], 0.026, [0.24, 0.43, 0.61, 0.52, 0.85, 0.8, 0.56, 0.41]);
+      // Centre four vertical boards on the projecting face. Turn the
+      // grain down each return and darken it where it meets the fascia.
+      const { position, normal, uv, color } = rib.attributes;
+      for (let k = 0; k < uv.count; k++) {
+        const depth = position.getZ(k);
+        const across = Math.abs(normal.getX(k)) > 0.7 ? depth : position.getX(k);
+        uv.setXY(k, 0.5 + across / (4 * 0.67), (position.getY(k) - sill) / 6);
+        const shade = 0.54 + 0.46 * THREE.MathUtils.smoothstep(depth, -0.21, 0.21);
+        const tone = color.getX(k) * shade;
+        color.setXYZ(k, tone, tone, tone);
+      }
       concrete.add(rib, bx, 0, bz, turn);
       trim.add(casting([
         [ROOF - 0.026, 0.65, 0.72, 0, -0.028],
@@ -350,7 +380,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
         [ROOF + 0.068, 0.73, 0.8, 0, 0],
         [ROOF + 0.085, 0.696, 0.771, 0, -0.008],
       ], 0.012), bx, 0, bz, turn);
-      flood(u);
+      flood(at(u, 0.46), turn);
     }
 
     // Keep the outer arris of every shaft visible through the beam.
