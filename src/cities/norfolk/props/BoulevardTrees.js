@@ -61,6 +61,18 @@ function boulevardTree(limb, cluster, underBranch, shoot) {
       shoot(limb, a, low, [1.73, low[1] - 0.23, -1.57]);
       shoot(limb, a, outer, [3.11, outer[1] - 0.19, -1.08]);
       underBranch(a, low[0], low[2], outer[0], outer[2]);
+      underBranch(a, r, 0.18, tip[0], tip[2]);
+    } else {
+      // On the intervening boughs let a slender fork sweep under the
+      // leaves. Keep its tips above the low point of the existing crown.
+      const crook = [1.33, y + 1.12, 0.59];
+      const spray = [1.76, y + 1.27, 1.15];
+      limb(4, [[...elbow, 0.045], [...crook, 0.031], [...spray, 0.014]], a);
+      shoot(limb, a, crook, [1.39, y + 1.04, 1.29]);
+      shoot(limb, a, spray, [2.29, y + 1.21, 1.46]);
+      shoot(limb, a, spray, [1.63, y + 1.43, 1.79]);
+      cluster(...spray, 0.31, 0.22, a, true);
+      underBranch(a, spray[0], spray[2], tip[0], tip[2]);
     }
     // Let individual leaves hang below the outer clusters. The paired
     // tips open in opposite directions around a common branchlet.
@@ -77,7 +89,6 @@ function boulevardTree(limb, cluster, underBranch, shoot) {
     cluster(reach - 0.14, h + 0.2, 0.53, 0.79, 0.62, a, true);
     cluster(...tip, 0.38, 0.27, a, true);
     cluster(reach + 0.38, h + 0.54, -0.16, 0.62, 0.53, a, true);
-    underBranch(a, r, 0.18, tip[0], tip[2]);
   }
   for (let i = 0; i < 3; i++) cluster(0.72, 6.54 + i * 0.21, 0, 1.57, 1.49, 2.09 * i);
 }
@@ -88,31 +99,42 @@ const { slate, tires, bronze, windows, cornice, precast, patina } = FRONTAGE;
 // principal ribs. Stagger the leaf fans and put the pale blooms
 // in opposite bays. The outer run of drainage slots stays open.
 const bedY = 0.013, bayAngle = Math.PI / 4;
+// Alternate long and short fans around the guard. The same reach
+// locates the edge of their shade on the outer bank of slots.
+const fanReach = i => (i % 2 ? 0.206 : 0.294) + 0.018 * Math.sin(i * 2.4);
+const fanRoot = 0.405;
+
 // Long folded blades rise behind the low tufts, then arch sideways
 // over the spines. Vary the length and lean across each fan.
 function leafFan(plants, angle, seed) {
   for (let j = -3; j <= 3; j++) {
-    const lean = j * 0.42 + 0.12 * Math.sin(seed);
-    const reach = 0.14 + 0.052 * Math.abs(j) + 0.026 * Math.cos(seed + j);
-    const rise = 0.29 - 0.044 * Math.abs(j) + 0.044 * Math.sin(seed + 2 * j);
+    const broad = Math.abs(j) <= 1;
+    const lean = j * 0.48 + 0.12 * Math.sin(seed);
+    const reach = broad ? fanReach(seed) - 0.032 * Math.abs(j) : 0.19 + 0.028 * Math.cos(seed + j);
+    const rise = (broad ? 0.16 + 0.052 * Math.abs(j) : 0.43 - 0.062 * Math.abs(j))
+      + 0.029 * Math.sin(seed + 2 * j);
     const tint = new THREE.Color(leafTints[(seed + j + 3) % leafTints.length]);
     const blade = new THREE.PlaneGeometry(2, 1, 2, 4);
     const p = blade.attributes.position, colors = [];
     for (let k = 0; k < p.count; k++) {
       const t = p.getY(k) + 0.5, side = p.getX(k);
-      const w = 0.018 * (0.08 + Math.sin(t * Math.PI)) * side;
+      // The broad leaves fold over the cast lip, with rolled edges
+      // and a pale centre rib. Narrow upright blades frame the flowers.
+      const fold = Math.sin(t * Math.PI);
+      const w = (broad ? 0.044 : 0.018) * (0.04 + fold) * side;
       // Stagger the folds and twist each blade as it falls back
       // towards the grate. Keep the longest tips inside the rim.
-      const d = reach * t * (0.32 + 0.68 * t);
-      const twist = lean + 0.43 * t * Math.sin(seed + j);
-      const h = rise * t * (3.35 - 3 * t) + (side ? 0 : 0.011 * Math.sin(t * Math.PI));
+      const d = reach * t * (broad ? 0.68 + 0.32 * t : 0.32 + 0.68 * t);
+      const twist = lean + (broad ? 0.14 : 0.43) * t * Math.sin(seed + j);
+      const ridge = broad ? 0.022 : 0.011;
+      const h = rise * t * (3.35 - 3 * t) + fold * (side ? 0.24 * w : ridge);
       p.setXYZ(k, d * Math.sin(twist) + w * Math.cos(twist), h, d * Math.cos(twist) - w * Math.sin(twist));
       const light = (side ? 1 : 1.42) * (0.23 + 1.08 * Math.sin(2.4 * t));
       colors.push(tint.r * light, tint.g * light, tint.b * light);
     }
     blade.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     blade.computeVertexNormals();
-    plants.add(blade.toNonIndexed().translate(0, 0, 0.405), 0, 0, 0, angle);
+    plants.add(blade.toNonIndexed().translate(0, 0, fanRoot), 0, 0, 0, angle);
   }
 }
 
@@ -396,17 +418,29 @@ function contour(r, flare) {
   });
 }
 const crossingShade = [
-  [contour(0.205, 0), 0.72], [contour(0.226, 0.023), 0.51], [contour(0.267, 0.033), 0],
+  [contour(0.214, 0), 0.72], [contour(0.229, 0.006), 0.55],
+  [contour(0.244, 0.026), 0.24], [contour(0.267, 0.033), 0],
 ];
 const guardShade = [
-  [contour(0.309, 0), 0.69], [contour(0.348, 0.047), 0.32], [contour(0.425, 0.064), 0],
+  [contour(0.309, 0), 0.69], [contour(0.327, 0.008), 0.53],
+  [contour(0.348, 0.047), 0.28], [contour(0.425, 0.064), 0],
 ];
 
-// Extend the guard shadow under the leaves. Offset the lobes by
-// half a bay to keep the brass highlights visible along the ribs.
+// Follow each fan out over the slots. Start between the spines,
+// winding back towards the previous bay to face the paving upward.
+function fanContour(reach, fade = 0) {
+  return Array.from({ length: 32 }, (_, i) => {
+    const bay = 8 - i / 4;
+    const angle = (bay + 0.5) * bayAngle;
+    const lobe = Math.cos(Math.PI * bay) ** 2;
+    const length = THREE.MathUtils.lerp(0.1, fanReach(Math.round(bay) % 8), lobe);
+    const r = fanRoot + reach * length + fade;
+    return [r * Math.sin(angle), r * Math.cos(angle)];
+  });
+}
 const bedShade = [
-  guardShade[0], [contour(0.371, 0), 0.36],
-  [contour(0.47, 0.062), 0.45], [contour(0.54, 0.075), 0.24], [contour(0.61, 0.1), 0],
+  [fanContour(0, -0.096), 0.69], [fanContour(0), 0.39],
+  [fanContour(0.53), 0.48], [fanContour(0.91), 0.26], [fanContour(1, 0.065), 0],
 ];
 
 // The outer edge of the casting throws a tight shadow onto the
@@ -498,8 +532,10 @@ export function boulevardTrees(sites, groundAt, shadows) {
     shadows.patch(x, y, z, turn, seam, 0.025);
     shadows.disc(x, y, z, radius - 0.014, 0.095, 0.46, 32, apron ? 0.015 : 0.01);
     if (radius > 0.34) {
-      if (radius > 0.6) shadows.patch(x, y, z, turn + bayAngle / 2, bedShade, 0.038);
-      else shadows.patch(x, y, z, turn, guardShade, 0.038);
+      // Match the whole-bay rotation of this planting instance.
+      const planted = radius > 0.6;
+      const rotation = planted ? (matrices.length - 1) * bayAngle : 0;
+      shadows.patch(x, y, z, turn + rotation, planted ? bedShade : guardShade, 0.038);
       // A soft elliptical footprint trails the sockets across the
       // spokes. Keep the darkest part inside the stone on small wells.
       const reach = radius > 0.6 ? 0.34 : 0.19;
