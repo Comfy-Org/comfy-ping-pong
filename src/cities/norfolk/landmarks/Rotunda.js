@@ -37,6 +37,18 @@ function pairedWindows(glass, f, bottom, top, seed, terrace = false) {
   }
 }
 
+// Beam ends on either side of the tall centre light. Turn the cast
+// stone around the reveal and slope the lower arris back to a drip.
+function beamEnd(mass, { rect, band }, l, r, front, back) {
+  const trim = rect(l, r, front, back);
+  mass.loft(rect(l + 0.031, r - 0.031, front - 0.046, back), trim,
+    4.08, 4.139, FRONTAGE.stone, { soffit: true });
+  band(l, r, 4.139, 4.495, front, FRONTAGE.precast, back);
+  band(l, r, 4.495, 4.52, front - 0.023, cornice, back);
+  band(l, r, 4.52, 4.62, front + 0.015, FRONTAGE.precast, back);
+  band(l + 0.032, r - 0.032, 4.061, 4.08, front - 0.049, cornice, front - 0.094);
+}
+
 // The boulevard lobby has a single tall screen behind the brick
 // returns. Split the fanlight above the doors, leaving the sides fixed.
 function boulevardEntry(mass, glass, f, doors, depth) {
@@ -81,11 +93,12 @@ function boulevardEntry(mass, glass, f, doors, depth) {
 
   // Paired pale beam ends bound the higher ceiling over the centre.
   band(0, w, 4.08, 4.62, depth + 0.03, FRONTAGE.stone, -2.48);
-  band(0, w, 4.51, 4.62, 0.12, FRONTAGE.precast, depth);
-  for (const a of [0.18, w - 1.19]) {
-    band(a, a + 1.01, 4.09, 4.52, 0.135, FRONTAGE.precast, depth);
-    band(a, a + 1.01, 4.07, 4.09, 0.14, cornice, depth);
-  }
+  band(1.19, w - 1.19, 4.52, 4.62, 0.15, FRONTAGE.precast, depth);
+  for (const a of [0.18, w - 1.19]) beamEnd(mass, f, a, a + 1.01, 0.135, depth + 0.032);
+  // The raised centre soffit lines up with the two door leaves.
+  doors.band(leaf, length - leaf, 4.01, 4.093, 0.165, tires);
+  for (const a of [leaf, mid]) doors.band(a + 0.014, a + leaf - 0.014, 4.479, 4.52,
+    0.11 - depth, cornice, 0.035);
   for (const wall of [
     face(mass, f.point(0.18, 0), f.point(0.18, depth)),
     face(mass, f.point(w - 0.18, depth), f.point(w - 0.18, 0)),
@@ -95,25 +108,38 @@ function boulevardEntry(mass, glass, f, doors, depth) {
     wall.band(u - 0.071, u + 0.071, 1.825, 2.07, 0.2, FRONTAGE.lintel, 0.071);
     for (const y of [1.81, 1.93, 2.035]) wall.band(u - 0.094, u + 0.094, y, y + 0.045, 0.23, tires, 0.06);
   }
-  // The dark blade bows out across the recess and lands on both
-  // piers. Sweep the folded hems concentrically with the face.
-  const arc = d => Array.from({ length: 17 }, (_, j) => {
+  entranceBlade(mass, f);
+}
+
+// Fold the dark blade back into the brick piers. Lay out the metal
+// trays from the same chords as the curved front so the seams meet.
+function entranceBlade(mass, { point, length: w, band }) {
+  const bow = (j, d) => {
     const u = j / 8 - 1;
-    return f.point(w / 2 + u * (w / 2 + 0.46), 0.21 + 0.58 * (1 - u * u) + d);
-  });
-  // Box the ends back into the brick and close the underside of
-  // the blade. The two downlights stay over the recessed landing.
-  mass.block([...arc(-0.074), f.point(w + 0.46, -0.24), f.point(-0.46, -0.24)],
-    { base: 3.018, top: 3.345, tone: tires, roof: slate, soffit: true, edges: false });
-  for (const u of [w * 0.3, w * 0.7]) {
-    band(u - 0.126, u + 0.126, 2.983, 3.02, 0.41, tires, 0.183);
-    band(u - 0.086, u + 0.086, 2.978, 2.983, 0.38, FRONTAGE.lintel, 0.213);
+    return point(w / 2 + u * (w / 2 + 0.46), 0.21 + 0.58 * (1 - u * u) + d);
+  };
+  const arc = d => Array.from({ length: 17 }, (_, j) => bow(j, d));
+  const back = j => point(-0.46 + (w + 0.92) * j / 16, -0.24);
+  const shell = (ring, base, top, tone) =>
+    mass.block(ring, { base, top, tone, soffit: true, edges: false });
+  shell([...arc(-0.056), back(16), back(0)], 3.028, 3.343, tires);
+  // Eight separate soffit panels within the hem, with a dark gap
+  // between panels. Set the two recessed lights on the wider trays.
+  for (let i = 0; i < 16; i += 2) {
+    const l = i + 0.021, r = i + 2 - 0.021;
+    shell([bow(l, -0.13), bow(i + 1, -0.13), bow(r, -0.13), back(r), back(l)],
+      3.008, 3.028, slate);
+    if (i === 4 || i === 10) {
+      const u = w / 2 + (i - 7) * (w + 0.92) / 16;
+      band(u - 0.147, u + 0.147, 2.982, 3.008, 0.367, tires, 0.073);
+      band(u - 0.113, u + 0.113, 2.977, 2.982, 0.333, silver, 0.107);
+      band(u - 0.088, u + 0.088, 2.971, 2.977, 0.308, FRONTAGE.lintel, 0.132);
+    }
   }
   for (const [base, top, lip, tone] of [
-    [2.99, 3.025, 0.015, tires], [3.025, 3.355, 0, slate], [3.355, 3.39, 0.015, tires],
-  ]) {
-    mass.block([...arc(lip), ...arc(-0.18).reverse()], { base, top, tone, soffit: true, edges: false });
-  }
+    [2.99, 3.034, 0.015, tires], [3.034, 3.066, -0.022, recess],
+    [3.066, 3.326, 0, slate], [3.326, 3.355, -0.022, recess], [3.355, 3.39, 0.015, tires],
+  ]) shell([...arc(lip), ...arc(-0.156).reverse()], base, top, tone);
 }
 
 // The court side has an offset glazed leaf, a pair of shallow enamel
@@ -196,10 +222,6 @@ function brickWindows(glass, f, seed, upper) {
     panel(0.027, w - 0.027, high + 0.026, 7.74, FRONTAGE.stone, 0.26);
   } else {
     for (const y of [0.75, 2.16, 2.55]) band(0, w, y, y + 0.071, 0.119, tires);
-    for (const x of [0, 0.74 * w]) {
-      band(x, x + 0.26 * w, 4.08, 4.62, 0.42, masonry[2], -0.45);
-      band(x, x + 0.26 * w, 4.12, 4.61, 0.446, FRONTAGE.stone, 0.417);
-    }
   }
 }
 
@@ -283,8 +305,21 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
       const f = chord(i, 1.32, -0.48);
       brickWindows(glass, f, i, false);
       drumSill(bricks, f, i);
-      f.band(0, f.length, 4.54, 4.62, 0.41, tires, -0.55);
-      for (const u of [0, f.length]) f.band(u - 0.13, u + 0.13, 0.12, 4.62, 0.34, masonry[2], -0.42);
+      const { length: w, band, point } = f;
+      band(0, w, 4.54, 4.62, 0.41, tires, -0.55);
+      // Turn the brick into each reveal. Seat the glazing bars in a
+      // continuous dark frame from the sill up to the stepped head.
+      for (const side of [1, -1]) {
+        const u = side > 0 ? 0 : w, a = side > 0 ? 0 : 0.74 * w;
+        beamEnd(mass, f, a, a + 0.26 * w, 0.446, -0.45);
+        band(u - 0.13, u + 0.13, 0.12, 4.08, 0.34, masonry[2], -0.42);
+        const jamb = u + side * 0.13;
+        brickFace(bricks, point(jamb, side > 0 ? 0.34 : 0.09), point(jamb, side > 0 ? 0.09 : 0.34),
+          4.08, masonry[1], 0.356, { rise: 0.356 });
+        const post = u + side * 0.184;
+        band(post - 0.044, post + 0.044, 0.356, 4.08, 0.168, tires);
+        band(a, a + 0.26 * w, 4.014, 4.08, 0.151, tires);
+      }
     }
     brickArc(i - 0.5, i + 0.5, 4.62, 5.16);
     brickArc(i + 0.33, i + 0.67, 5.16, 7.74);
