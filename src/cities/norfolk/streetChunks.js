@@ -5,7 +5,7 @@ import { WALK } from './frame.js';
 import { STREET } from './landmarks/Podium.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
 import {
-  aluminium, castStone, concreteDeep, entryTimber, galleryMetal, galleryShrubs, hallScreenStone,
+  aluminium, castStone, concreteDeep, entryTimber, galleryMetal, galleryShrubs, granite, hallScreenStone,
   planterFinish, ribbed, roofDeck, satinMetal, stairStone, travertine,
 } from './materials.js';
 import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
@@ -122,6 +122,9 @@ export function streetChunks(street, shadows, benches, mass) {
       ...plazaRanges(() => [
         [castStone(), { radius: 14 }], [hallScreenStone(), { radius: 14 }],
         [travertine(), { radius: 40 }], [stairStone(), { radius: 44, maxTriangles: 120 }],
+        // Allow long recessed courses to span a facade. Split at jumps across
+        // the hall and cap dense gallery and door runs at 22 boxes.
+        [granite(), { radius: 74, maxTriangles: 264 }],
         // Split the window frames and caps between elevations. Keep shorter
         // runs for the handrail grips and fittings around each stair.
         [galleryMetal(), { radius: 32, maxTriangles: 1024 }], [aluminium(), { radius: 18, maxTriangles: 1024 }],
