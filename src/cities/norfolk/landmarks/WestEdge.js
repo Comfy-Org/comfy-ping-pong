@@ -2,7 +2,7 @@ import { brambletonCourt } from './BrambletonCourt.js';
 import { dukeWing } from './WestApartments.js';
 import { belmont } from './Belmont.js';
 import { deckOutline } from './BelmontDeck.js';
-import { buteShops } from './FarragutShops.js';
+import { buteShops, dukeShops } from './FarragutShops.js';
 import { fusionCorner, fusionFront } from './Fusion.js';
 import { fusionEnd } from './FusionDuke.js';
 import { graceCorner } from './FusionGrace.js';
@@ -157,22 +157,24 @@ export function westEdge(mass, bricks, b, glass, decks) {
   }
   const finish = blocks.get(b.id);
   if (!finish) return false;
-  const { ring, holes, id } = b;
+  const { holes, id } = b;
   const [entrance, height, tone, foot = tone] = finish;
   const top = height ?? b.top;
   const hip = houses.get(id);
   const base = foot === tone ? 0 : top / Math.max(2, Math.round(top / 3.65));
   const deck = id === 407401924;
+  const duke = id === 407402909;
+  const ring = duke ? dukeShops(mass, bricks, glass, b.ring, top, tone) : b.ring;
   const outline = deck ? deckOutline(ring, bricks, base, foot) : ring;
   const park = id === 407402823;
   if (park) buteShops(mass, bricks, glass, ring, top, tone);
-  else mass.block(outline, { holes, top, tone, roof: hip ? slate : roofs[1] });
+  else if (!duke) mass.block(outline, { holes, top, tone, roof: hip ? slate : roofs[1] });
   const home = Boolean(hip) || b.kind === 'residential';
   const wall = i => face(mass, ring[i], ring[(i + 1) % ring.length]);
   const tower = id === 1180514589 && gardenTower(mass, bricks, glass, wall(3), wall(4), top);
   for (const loop of [ring, ...holes]) {
     around(mass, loop, (f, i) => {
-      if (park && i === entrance) return;
+      if ((park || duke) && i === entrance) return;
       if (id === 1390753088 && i === 2) return fusionEnd(mass, glass, bricks, decks, f, top);
       if (id === 407403206 && [3, 5, 6, 7].includes(i)) return;
       if (id === 407402585 && i >= 7 && i <= 11) return originalStudio(mass, glass, bricks, f, i, top);
@@ -264,7 +266,11 @@ export function westEdge(mass, bricks, b, glass, decks) {
     case 407401925:
       for (const x of [8, 37]) plantScreen(mass, decks, wall(entrance).rect(x, x + 6, -4, -7.7), top, 1.21);
       break;
-    case 407402909: upper(7, 1, 11.7, 1, 35, 11.2, brown); break;
+    case 407402909: {
+      const wing = upper(7, 1, 11.7, 1, 35, 11.2, brown);
+      wing.forEach((a, i) => brickFace(bricks, a, wing[(i + 1) % wing.length], 11.2, brown, top));
+      break;
+    }
   }
   return true;
 }

@@ -2,6 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { around, balcony, canopy, lights, sash, windowBay } from './StreetFront.js';
 import { yorkBase, yorkCanopy, yorkWindow } from './BelmontTrim.js';
 import { llewellynBay } from './BoulevardShops.js';
+import { factoryLight } from './BoulevardTrim.js';
 import { parkAwning, shopDoor, shopLight, shopSash } from './FarragutShops.js';
 import { kilnWindow } from './GlassStudio.js';
 import { fusionReturn } from './FusionDuke.js';
@@ -210,7 +211,7 @@ function recreation(mass, glass, f, front, edge) {
 
 function workshop(mass, glass, f, h, front, id, i) {
   const industrial = id === 407402585;
-  const yarmouth = id === 407401931 && (i === 6 || front);
+  const steelBays = (id === 407401931 && (i === 6 || front)) || (id === 407402909 && i === 7);
   const park = id === 407402823;
   const shop = park || (id === 407401923 && i <= 1) || (id === 407402066 && front);
   const { length: w, panel, band } = f;
@@ -238,7 +239,7 @@ function workshop(mass, glass, f, h, front, id, i) {
       else panel(x - span / 2, x + span / 2, top - 0.78, top - 0.69, slate, 0.108);
       if (fork) llewellynBay(f, x, span, top);
     }
-    if (yarmouth) workshopBay(mass, glass, f, x, span, dy, front, door, j);
+    if (steelBays) workshopBay(mass, glass, f, x, span, dy, front, door, j);
     else if (shop && floors === 2) shopSash(glass, f, x, span * 0.79, dy, j);
     else {
       for (let k = 1; k < floors; k++) windowBay(f, x, span * 0.79, dy * k + 0.73, dy - 1.46, j + k, 0, 3);
@@ -307,6 +308,8 @@ export function westUpper(mass, glass, outline, id, base, top) {
         const half = pitch / 2 - 0.63;
         lights(glass, f, x - half, x + half, top - 2.61, top - 0.81, 4, bronze, i + j);
         band(x - half, x + half, top - 2.74, top - 2.61, 0.24, lintel);
+      } else if (id === 407402909) {
+        factoryLight(mass, glass, f, x, pitch - 0.89, base + 0.76, top - base - 1.51, i + j, true);
       } else sash(glass, f, x, 1.85, base + 0.69, top - 0.64, i + j);
     }
     if (screen) studioScreen(mass, f, base, top);
