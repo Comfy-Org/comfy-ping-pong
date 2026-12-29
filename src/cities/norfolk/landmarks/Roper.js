@@ -1,45 +1,99 @@
 import { campusDisplay, roperDoor } from './College.js';
-import { campusCore, campusFront } from './MonticelloCampus.js';
+import { campusCore, campusFront, courtBays, courtDepth } from './MonticelloCampus.js';
 import * as THREE from 'three';
 import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
-import { around, brickFace, face, lights, windowBay } from './StreetFront.js';
+import { around, brickFace, face, lights } from './StreetFront.js';
 
 const { lintel, precast, cornice, brick, roofs, slate, silver, recess, bronze } = FRONTAGE;
 
-// Return the stone base and lighter upper floor down the loading court.
-// The service doors sit behind a continuous lintel below the fly tower.
-function loadingCourt(mass, bricks, glass, a, b, top) {
-  const f = face(mass, a, b);
-  const { band, length: w, point, panel } = f;
-  band(0, w, 0, 0.51, 0.08, cornice);
-  band(0, w, 0.51, 5.05, 0.04, precast);
-  band(0, w, 5.05, 5.42, 0.42, lintel);
-  brickFace(bricks, point(0), point(w), top, brick[1], 5.42);
-  band(0, 6.7, 9.51, 9.85, 0.34, cornice);
-  band(0, 6.7, 9.85, top + 0.4, 0.12, lintel, -0.48);
-  band(0, 6.7, top + 0.4, top + 0.64, 0.37, cornice, -0.71);
-  windowBay(f, 3.35, 4.21, 10.94, 2.55, 7, 0.12, 4);
-  for (let j = 0; j < 5; j++) {
-    const x = (j + 0.5) * w / 5;
-    band(x - 3.05, x - 2.61, 0, 5.05, 0.24, lintel);
-    if (j === 0 || j === 4) {
-      lights(glass, f, x - 1.74, x + 1.74, 0.08, 3.68, 4, bronze, j);
-      band(x - 1.79, x + 1.79, 2.73, 2.89, 0.19, bronze);
-      windowBay(f, x, 4.42, 6.29, 2.42, j, 0, 4);
+// The avenue cornice returns one bay into the court. Behind it the
+// brick range steps up to the fly house over three deep loading bays.
+function loadingCourt({ mass, brick: bricks, formwork }, glass, ring, top) {
+  const { point, band, rect, length: w } = face(mass, ring[4], ring[5]);
+  const back = -courtDepth;
+  const stone = (a, b, y, h, d) => {
+    band(a, b, y, h, d, precast, back);
+    brickFace(formwork, point(a, d), point(b, d), h, FRONTAGE.exchangeStone, y,
+      { scale: 2.6, offset: a, rise: y });
+  };
+  const clay = (a, b, y, h, d) => {
+    const tone = d < 0 ? FRONTAGE.masonry[1] : brick[1];
+    band(a, b, y, h, d, tone, back);
+    brickFace(bricks, point(a, d), point(b, d), h, tone, y, { offset: a, rise: y });
+  };
+  const inset = (l, r, d) => face(mass, point(l, d), point(r, d));
+  band(0, w, 4.92, 5.42, 0.28, lintel, back);
+  band(0, w, 4.8, 4.92, 0.12, cornice, back);
+  for (const { a, b, l, r, dock } of courtBays(w)) {
+    for (const [u, v] of [[a, l], [r, b]]) {
+      band(u, v, 0, 0.54, 0.15, cornice, back);
+      stone(u, v, 0.54, 4.8, 0.09);
+    }
+    const d = dock ? back + 0.06 : -0.84;
+    const opening = inset(l, r, d);
+    band(l, r, 0, 0.035, d + 0.18, slate, back);
+    if (dock) {
+      // Fold the metal doors behind a deep head and two shadowed
+      // guides. The inclined apron roof spans the three openings.
+      band(l, r, 4.12, 4.8, -0.13, slate, back);
+      for (let i = 0; i < 9; i++) {
+        const y = 0.06 + i * 0.45;
+        opening.panel(0.12, r - l - 0.12, y, y + 0.42, silver, 0.04, cornice);
+      }
+      for (const t of [l, r - 0.12]) band(t, t + 0.12, 0, 4.12, d + 0.18, bronze, back);
     } else {
-      band(x - 2.32, x + 2.32, 0, 4.41, 0.08, recess);
-      panel(x - 2.14, x + 2.14, 0, 4.19, silver, 0.11, cornice);
-      for (let i = 1; i < 9; i++) panel(x - 2.14, x + 2.14, i * 0.47, i * 0.47 + 0.05, recess, 0.14);
-      band(x - 2.43, x + 2.43, 4.38, 4.62, 0.74, slate);
-      band(x - 2.81, x - 2.27, 5.42, top, 0.22, brick[0]);
+      lights(glass, opening, 0, r - l, 0.06, 4.8, 4, bronze);
+      for (const y of [2.67, 3.77]) opening.band(0, r - l, y, y + 0.11, 0.13, bronze);
+      band(l, r, 0, 0.19, d + 0.11, bronze, back);
+    }
+
+    const corner = a === 0, high = corner ? 9.51 : top;
+    const u = a + 0.66, v = b - 0.66;
+    clay(a, u, 5.42, high, 0.045);
+    clay(v, b, 5.42, high, 0.045);
+    if (dock) {
+      clay(u, v, 5.42, high - 0.56, -0.43);
+      clay(u, v, high - 0.56, high, 0.045);
+      band(u, v, 5.42, 5.64, 0.12, cornice, -0.47);
+    } else {
+      clay(u, v, 5.42, 6.23, 0.045);
+      clay(u, v, 8.81, high, 0.045);
+      const f = inset(u, v, -0.36);
+      lights(glass, f, 0, v - u, 6.23, 8.81, 5, bronze);
+      f.band(0, v - u, 7.98, 8.07, 0.14, bronze);
+      band(u - 0.08, v + 0.08, 6.08, 6.23, 0.14, cornice, -0.38);
+    }
+    if (corner) {
+      band(a, b, high, 9.85, 0.34, cornice, back);
+      stone(a, u, 9.85, top, 0.12);
+      stone(v, b, 9.85, top, 0.12);
+      stone(u, v, 9.85, 10.94, 0.12);
+      stone(u, v, 13.51, top, 0.12);
+      const f = inset(u, v, -0.35);
+      lights(glass, f, 0, v - u, 10.94, 13.51, 3, bronze);
+      for (const x of [u + (v - u) / 3, v - (v - u) / 3]) {
+        band(x - 0.1, x + 0.1, 10.94, 13.51, 0.15, lintel, -0.36);
+      }
+      band(a, b, top, top + 1.22, 0.12, lintel, back);
+      band(a, b, 14.02, 14.31, 0.41, cornice);
+      band(a, b, top + 0.43, top + 1.03, 0.31, lintel);
+      band(a, b, top + 1.03, top + 1.22, 0.48, cornice);
+      band(a, b, top + 1.22, top + 1.46, 0.64, lintel, back);
+    } else {
+      const h = top + (a >= w * 2 / 5 ? 1.31 : 0.71);
+      clay(a, b, top, h, 0.045);
+      band(a, b, h, h + 0.18, 0.19, cornice, back);
     }
   }
+  const hood = d => rect(w / 5, w * 4 / 5, d, d - 0.36);
+  mass.loft(hood(1.52), hood(0.14), 4.34, 4.76, slate, { cap: true, soffit: true });
+  band(w / 5, w * 4 / 5, 4.22, 4.39, 1.58, bronze, 1.36);
 }
 
 function monticello(granby, { ring, top }, glass, decks) {
-  const { mass, brick: bricks, formwork } = granby;
-  loadingCourt(mass, bricks, glass, ring[4], ring[5], top);
+  const { mass, formwork } = granby;
+  loadingCourt(granby, glass, ring, top);
   const f = face(mass, ring[3], ring[4]);
   const { length: w, rect } = f;
   campusFront(granby, glass, f, top, true);
@@ -69,6 +123,7 @@ function monticello(granby, { ring, top }, glass, decks) {
   const shed = (a, b) => rect(1.1, w - 1.1, a, b);
   mass.loft(shed(-4.4, front), shed(front + 0.08, front), top + 0.08, top + 2.24,
     roofs[1], { cap: true });
+  roofSheets(decks, shed(-4.4, front + 0.08), top + 0.11, 0, 0.86, 2.16 / (-front - 4.48), silver);
   for (let i = 0; i <= 10; i++) {
     const t = 1.1 + (w - 2.2) * i / 10;
     const seam = d => rect(t - 0.05, t + 0.05, d, d - 0.13);
@@ -276,6 +331,8 @@ export function roper(granby, building, glass, decks) {
   const { point, length: w, rect } = f;
   const x = w / 2;
   const core = campusCore(mass, ring, 3);
+  const loading = face(mass, ring[4], ring[5]);
+  core.splice(4, 1, loading.point(0.93, -courtDepth), loading.point(loading.length, -courtDepth));
   const { half, inset } = roperDoor;
   const ground = [point(0, -0.64), point(x - 2.81, -0.64), point(x - half, -inset),
     point(x + half, -inset), point(x + 2.81, -0.64), point(w, -0.64), ...core.slice(3)];
@@ -292,7 +349,8 @@ export function roper(granby, building, glass, decks) {
     wall.band(a, b, top, top + 0.31, 0.04, brick[1], -0.44);
     wall.band(a, b, top + 0.31, top + 0.46, 0.14, cornice, -0.52);
   }
-  roofSheets(decks, [core[0], ...core.slice(2)], top + 0.035, 1);
+  // The roof bridges the recessed court wall up to the parapet.
+  roofSheets(decks, [core[0], core[2], ring[3], ring[4], ring[5]], top + 0.035, 1);
   // Lift the front range above the auditorium. A short pitched span
   // steps down between the street cornice and the rear fly house.
   const crown = 17.28;

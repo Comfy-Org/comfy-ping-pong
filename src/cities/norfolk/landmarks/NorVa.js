@@ -40,14 +40,18 @@ function entrance(mass, bricks, glass, f) {
       wall.panel(t - 0.27, t + 0.27, 1.04, 1.13, silver, 0.19);
     }
   }
-  // Carry the centre pier back to the door frame. Split the opening
-  // inside the surveyed wall, clear of the public walk under the hood.
-  const pier = f.rect(x - 0.4, x + 0.4, -0.06, -2.96);
+  // Keep the narrow centre pier behind the surveyed wall line.
+  // Leave the landing open across the entire bank of doors.
+  const pier = f.rect(x - 0.22, x + 0.22, -0.06, -0.71);
   mass.block(pier, { top: 3.35, tone: masonry[2], edges: false });
   around(mass, pier, (p, i) => {
     if (i !== 2) brickFace(bricks, p.point(0), p.point(p.length), 3.35, brick[2], 0, { offset: i * 0.8 });
   });
   band(x - 5.36, x + 5.36, 3.26, 3.52, 0, bronze, -3.04);
+  for (const side of [-1, 1]) {
+    const t = x + side * 2.65;
+    band(t - 2.3, t + 2.3, 3.24, 3.26, -0.14, masonry[1], -2.93);
+  }
   for (const s of [-1, 1]) {
     const t = x + s * 10;
     const start = s < 0 ? 0 : x + 5.36, end = s < 0 ? x - 5.36 : w;
@@ -142,33 +146,47 @@ function facade(bricks, { length: w, point, band }) {
   band(-0.08, w + 0.08, coping, coping + 0.16, 0.28, lintel, -0.56);
 }
 
-// The long auditorium wall is exposed across the loading alley.
+// The service passage shows the full change in roof height from
+// the tall front to the auditorium and back up to the stage house.
 function alley(mass, bricks, glass, a, b) {
   const wall = face(mass, a, b);
-  const { length: w, point, band, panel } = wall;
-  brickFace(bricks, a, b, 13.75, masonry[2]);
-  band(0, w, 0, 0.56, 0.12, bronze);
-  // Step back up to the street wall at the last two bays. The
-  // opposite end is capped with the stage house below.
-  for (const [l, r, h] of [[7.88, w - 6.48, 14.32], [w - 6.48, w - 3.12, 15.46], [w - 3.12, w, 17.08]]) {
-    band(l, r, 13.75, h, 0.15, masonry[2], -0.36);
-    brickFace(bricks, point(l, 0.15), point(r, 0.15), h, brick[2], 13.75, { offset: l, rise: 13.75 });
-    band(l, r, h, h + 0.18, 0.31, cornice, -0.47);
-  }
+  const { length: w, point, band } = wall;
   const pitch = (w - 0.84) / 5;
+  const back = -0.84, roof = 13.75;
+  const walling = (l, r, base, high, out) => {
+    band(l, r, base, high, out, masonry[2], back);
+    brickFace(bricks, point(l, out), point(r, out), high, brick[2], base, { offset: l, rise: base });
+  };
+  const bay = (x, half, depth) => face(mass, point(x - half, depth), point(x + half, depth));
   for (let i = 0; i <= 5; i++) {
-    const t = 0.42 + i * pitch;
-    band(t - 0.42, t + 0.42, 0, 13.75, 0.28, masonry[0]);
-    brickFace(bricks, point(t - 0.42, 0.28), point(t + 0.42, 0.28), 13.75, brick[2], 0, { offset: t - 0.42 });
-  }
-  for (let i = 0; i < 5; i++) {
-    const u = 0.42 + (i + 0.5) * pitch;
-    if (i === 1 || i === 4) {
-      panel(u - 1.39, u + 1.39, 0, 3.05, bronze, 0.05);
-      for (const d of [-1.24, 0.05]) panel(u + d, u + d + 1.19, 0.06, 2.86, slate, 0.09, recess);
-      canopy(mass, wall, u - 1.62, u + 1.62, 3.25, 3.84, 1.06, slate);
+    const start = i * pitch;
+    walling(start, start + 0.84, 0, roof, 0.09);
+    if (i === 5) break;
+    const l = start + 0.84, r = start + pitch, x = (l + r) / 2;
+    const door = i === 1 || i === 4;
+    const light = i >= 3;
+    if (door) {
+      const entry = bay(x, 1.39, -0.78);
+      walling(l, x - 1.39, 0, 3.05, -0.19);
+      walling(x + 1.39, r, 0, 3.05, -0.19);
+      entry.panel(0, 2.78, 0, 3.05, bronze, 0.05);
+      for (const d of [0.09, 1.44]) entry.panel(d, d + 1.25, 0.06, 2.92, slate, 0.09, recess);
+      band(x - 1.39, x + 1.39, 0, 0.04, -0.62, slate, back);
+      canopy(mass, wall, x - 1.62, x + 1.62, 3.25, 3.84, 1.06, slate);
     }
-    if (i >= 3) lights(glass, wall, u - 0.49, u + 0.49, 8.62, 11.64, 2, bronze, i);
+    walling(l, r, door ? 3.05 : 0, light ? 8.62 : roof, -0.19);
+    if (light) {
+      const f = bay(x, 0.56, -0.54);
+      walling(l, x - 0.56, 8.62, 11.64, -0.19);
+      walling(x + 0.56, r, 8.62, 11.64, -0.19);
+      walling(l, r, 11.64, roof, -0.19);
+      lights(glass, f, 0, f.length, 8.62, 11.64, 2, bronze, i);
+      band(x - 0.68, x + 0.68, 8.47, 8.62, -0.05, cornice, back);
+    }
+  }
+  for (const [l, r, h] of [[7.88, w - 6.48, 14.32], [w - 6.48, w - 3.12, 15.46], [w - 3.12, w, 17.08]]) {
+    walling(l, r, roof, h, 0.09);
+    band(l, r, h, h + 0.18, 0.21, cornice, back);
   }
 }
 
@@ -212,6 +230,16 @@ export function norva(mass, bricks, { ring }, glass, decks) {
     if (!i) return;
     const { point, length, band } = f;
     brickFace(bricks, point(0), point(length), deck, masonry[2], i === 2 ? 13.75 : 0);
+    // The narrow slot in the stair wall is visible above the drive.
+    if (i === 3) {
+      const x = length * 0.39;
+      lights(glass, f, x - 0.34, x + 0.34, 9.04, 12.17, 2, bronze);
+      for (const t of [0.14, length - 0.92]) {
+        band(t, t + 0.78, 0, deck, 0.09, masonry[2]);
+        brickFace(bricks, point(t, 0.09), point(t + 0.78, 0.09), deck, brick[2], 0, { offset: t });
+      }
+      band(0, length, deck - 0.37, deck, 0.15, masonry[2]);
+    }
     if (i === 2) {
       band(0, length, deck, deck + 0.17, 0.11, cornice, -0.4);
       return;
@@ -227,7 +255,9 @@ export function norva(mass, bricks, { ring }, glass, decks) {
   // Step down from the street wall to the lower span between the two
   // end blocks. Follow the survey at the party walls on Granby.
   const body = [ring[1], point(0, -6), point(w, -6), ...ring.slice(4), ring[0]];
-  mass.block(body, { top: 13.75, tone: masonry[2], roof: roofs[0] });
+  const side = face(mass, body[0], body[1]);
+  const backing = [body[0], side.point(0, -0.82), side.point(side.length, -0.82), ...body.slice(1)];
+  mass.block(backing, { top: 13.75, tone: masonry[2], roof: roofs[0] });
   roofSheets(decks, body, 13.79, 1, 0.83);
   alley(mass, bricks, glass, body[0], body[1]);
   brickFace(bricks, body[2], body[3], 13.75, masonry[2]);

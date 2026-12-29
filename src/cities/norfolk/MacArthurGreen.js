@@ -4,6 +4,7 @@ import { courtRim } from './MarketStreet.js';
 import { building } from './plan.js';
 import { Flat } from './geometry.js';
 import { placeEntries } from './landmarks/MonticelloArts.js';
+import { courtBays, courtDepth } from './landmarks/MonticelloCampus.js';
 import { theatrePortal } from './landmarks/NorVa.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { greenSill, liftGate, plazaBays, terraceOpenings } from './landmarks/MacArthur.js';
@@ -307,12 +308,11 @@ function theatreDrive(avenues, kerbs, roadway, mass) {
   const { brick, walks } = avenues;
   // Remove the automatically planted verge tree from the loading lane.
   avenues.trees = avenues.trees.filter(({ at: [x, z] }) => !(x > -100 && x < -95 && z > 343 && z < 352));
-  // Sweep the two lips into the drive, using the same arc for the
-  // asphalt and stone. Taper to grade on either side of the walk.
-  function turn(x, z, side) {
-    const radius = 1.23;
-    const stations = Array.from({ length: 11 }, (_, i) => d => {
-      const a = i * Math.PI / 20;
+  // Roll both lips to grade before they reach the mapped path. The
+  // walk changes bearing in the drive so the two radii differ.
+  function turn(x, z, side, radius) {
+    const stations = Array.from({ length: 9 }, (_, i) => d => {
+      const a = i * Math.PI / 16;
       return [x - radius + (radius - d) * Math.cos(a), z + side * (radius - d) * Math.sin(a)];
     });
     sidewalkCurb(mass, stations, 0.3);
@@ -320,24 +320,50 @@ function theatreDrive(avenues, kerbs, roadway, mass) {
     kerbs.ribbon(line, 0.57, false);
     return line;
   }
-  const north = turn(-91.88, 342.94, 1);
-  const south = turn(-91.26, 352.83, -1);
-  brick.shape([[-127, 342.36], [-95.9, 342.48], [-95.9, 352.12], [-127, 352.31]]);
-  roadway.shape([[-126.9, 344.06], [-96.38, 344.2], ...north.reverse(),
-    [-90.56, 342.94], [-90.56, 352.83], ...south, [-96.38, 350.48], [-126.9, 350.76]]);
-  walks.shape([[-96.38, 342.49], [-93.24, 344.17], [-93.16, 348.47], [-92.49, 351.6], [-96.38, 352]]);
-  // Two narrow rows of concrete flags run to the service doors.
-  // Keep the apron across the three loading bays flush.
-  for (const [x, z, end, side] of [[-126.88, 343.24, 343.4, -1], [-126.88, 351.49, 351.27, 1]]) {
-    const length = 30.5, slope = (end - z) / length;
-    const at = (t, d) => [x + t, z + slope * t - d];
-    avenues.downtown.push({ at, length, half: 0.59, turn: -Math.atan(slope) });
-    for (const [a, b] of side < 0 ? [[0, 6.43], [24.01, 30.5]] : [[0, 30.5]]) {
-      const run = [a, b].map(t => d => at(t, side * (0.78 - d)));
-      kerbs.ribbon(run.map(p => p(0)), 0.38, false);
-      sidewalkCurb(mass, run, 0.19);
-    }
+  const north = turn(-91.88, 342.94, 1, 0.71);
+  const south = turn(-91.26, 352.83, -1, 0.79);
+  const { ring } = building(408722003);
+  const { length, point } = edgeFrame(ring[4], ring[5]);
+  const bays = courtBays(length);
+  const gutter = 1.68;
+  const lower = [[-96.38, 350.48], [-126.9, 350.76]];
+  const lip = [point(length, gutter), point(0, gutter)];
+  brick.shape([ring[5], ring[4], [-96.38, 352], [-126.9, 352.31]]);
+  roadway.shape([...lip, ...north.slice().reverse(), [-90.56, 342.94], [-90.56, 352.83], ...south, ...lower]);
+  // Widen the concrete through the skew crossing. Both ends meet
+  // the alley walks, with a clay strip at the street corners.
+  walks.shape([ring[4], north.at(-1), [-92.25, 348.44], south.at(-1), [-96.38, 352]]);
+  const [first, last] = [bays[1], bays[3]];
+  // The apron fans out from the outer jambs to the two dropped
+  // stones. Score each shutter's panel in the same frame as its sill.
+  for (const { a, b, l, r, dock } of bays) {
+    const lo = dock ? Math.max(first.l, a) : l;
+    const hi = dock ? Math.min(last.r, b) : r;
+    const width = hi - lo;
+    const depth = dock ? courtDepth : 0.84;
+    const run = depth + (dock ? gutter + 0.21 : gutter - 0.21);
+    const at = (t, d) => {
+      const flare = Math.max(0, t - depth) / (run - depth) * 0.64;
+      const left = lo === first.l ? lo - flare : lo;
+      const right = hi === last.r ? hi + flare : hi;
+      return point((left + right) / 2 - d * (right - left) / width, t - depth);
+    };
+    walks.shape([at(0, -width / 2), at(0, width / 2), at(depth, width / 2),
+      at(run, width / 2), at(run, -width / 2), at(depth, -width / 2)]);
+    avenues.landings.push({ at, length: run, width, files: dock ? 4 : 3 });
   }
+  for (const [a, b] of [[0, first.l - 0.64], [last.r + 0.64, length]]) {
+    const run = [a, b].map(t => d => point(t, gutter - d));
+    kerbs.ribbon(run.map(p => p(0)), 0.38, false);
+    sidewalkCurb(mass, run, 0.19);
+    walks.shape([point(a, 0.27), point(b, 0.27), point(b, 1.46), point(a, 1.46)]);
+  }
+  // Follow the opposite wall back to the stage doors.
+  const edge = edgeFrame(...lower);
+  const run = [0, edge.length].map(t => d => edge.point(t, d));
+  kerbs.ribbon(lower, 0.38, false);
+  sidewalkCurb(mass, run, 0.19);
+  panels(avenues.downtown, [edge.point(0, 0.78), edge.point(edge.length, 0.78)], 1.18);
 }
 
 // The brick corner at Monticello Place runs into a straight gutter
