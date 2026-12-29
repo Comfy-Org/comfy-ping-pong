@@ -5,8 +5,8 @@ import { WALK } from './frame.js';
 import { STREET } from './landmarks/Podium.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
 import {
-  aluminium, bronze, castStone, concreteDeep, coping, domeSkin, entryTimber, flagCloth, foyerLight, galleryMetal, galleryShrubs,
-  granite, hallScreenStone, planterFinish, ribbed, roofDeck, satinMetal, stairStone, travertine,
+  aluminium, bowlLining, bronze, castStone, concreteDeep, coping, domeSkin, entryTimber, flagCloth, foyerLight,
+  galleryMetal, galleryShrubs, granite, hallScreenStone, planterFinish, ribbed, roofDeck, satinMetal, stairStone, travertine,
 } from './materials.js';
 import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 
@@ -107,6 +107,9 @@ export function streetChunks(street, shadows, benches, mass) {
         // Take each 208-triangle dome strip in thirds and split at the
         // jump from the crown back to the rim of the next strip.
         [domeSkin(), { radius: 20, maxTriangles: 72 }],
+        // Group the lower bowl roughly one bay at a time. Cap the denser
+        // sloping lining at four panels (half a bay) per range.
+        [bowlLining(), { radius: 13, maxTriangles: 40 }],
         // Follow the gallery around the drum. Keep the bronze frames in
         // shorter arcs and cap dense runs of fins, rail fittings and lights.
         [bronze(), { radius: 23 }], [galleryMetal(), { radius: 40, maxTriangles: 192 }],
