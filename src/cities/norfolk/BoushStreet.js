@@ -126,7 +126,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
 // across the nominal road width. Use its edge for the granite lip,
 // then swing away from the last slab before the diagonal landing.
 export const clockApproach = 1378300055;
-function clockCorner(roads, { brick, borders, white }, kerbs, asphalt, mass) {
+function clockCorner(roads, { brick, borders, white, walks, landings }, kerbs, asphalt, mass) {
   const { pts, width } = plan.paths.find(path => path.id === 400665837);
   const { point, length } = edgeFrame(pts[0], pts[1]);
   const rim = (stations) => {
@@ -135,16 +135,27 @@ function clockCorner(roads, { brick, borders, white }, kerbs, asphalt, mass) {
     borders.push({ stations, width: 0.31 });
   };
   const edge = (t, d) => point(t, d - width / 2 - 0.52);
-  const east = [3.12, length - 2, length, length + 1.7, length + 3.36].map(t =>
-    d => edge(t, d + 0.041 * Math.max(0, t - length) ** 2));
+  // Stop the raised gutter a shoulder short of the diagonal crossing.
+  // The paint and the asphalt flare follow the very same curve.
+  const corner = pts.at(-1);
+  const cross = plan.paths.find(path => path.id === 1493522575);
+  const across = edgeFrame(corner, cross.pts.at(-2)).point;
+  const apron = 2.54;
+  const turn = curve(edge(length - 2, 0), edge(length + 2, 0), across(apron, -cross.width / 2 - 0.21));
+  const east = [d => edge(3.12, d), ...turn.map(([x, z]) => d => {
+    const [u, v] = point(0, d);
+    return [x + u - pts[0][0], z + v - pts[0][1]];
+  })];
   rim(east);
   white.ribbon(east.map(at => at(-0.31)), 0.14, false);
+  asphalt.shape([...east.map(at => at(0)), ...east.map(at => at(-2.1)).reverse()]);
+  walks.shape([...east.map(at => at(0.31)), pts[2], pts[1], point(3.12)]);
+  landings.push({ length: apron, width: cross.width, files: 3, at: across });
+  const lip = [turn.at(-1), across(apron, cross.width / 2)];
+  kerbs.ribbon(lip, 0.52, false);
+  asphalt.shape([...lip, across(apron + 2.1, cross.width / 2), east.at(-1)(-2.1)]);
 
-  // Behind the scored concrete a brick apron widens around the bowed
-  // walls and meets the portico steps. End it at the Voss sidewalk.
-  const { ring } = building(407403093);
-  brick.shape([point(2.52), ...pts.slice(1), [-330.4, -38.2], ring[10],
-    ring[0], ring[2], ring[5], ring[7], ring[8], point(2.52, 4.84)]);
+  clockApron(pts, width, brick, walks, landings);
 
   // The opposing edge opens out towards the crossing. Round out
   // the asphalt with the same stations, leaving the landing flush.
@@ -160,6 +171,39 @@ function clockCorner(roads, { brick, borders, white }, kerbs, asphalt, mass) {
   asphalt.shape([...shoulder, ...west.map(at => at(-1.35)).reverse()]);
   rim(west);
   white.ribbon(west.map(at => at(-0.31)), 0.14, false);
+}
+
+function clockApron(pts, width, brick, walks, landings) {
+  // Follow the actual step face, including the projection in front of
+  // the bowed brickwork. Cut two fans of flags to the inside edges of
+  // the paths so neither overlaps the bend in the through sidewalk.
+  const { point } = edgeFrame(pts[0], pts[1]);
+  const corner = pts.at(-1);
+  const { ring } = building(407403093);
+  brick.shape([point(2.52), ...pts.slice(1), [-330.4, -38.2], ring[10],
+    ring[0], ring[2], ring[3], ring[4], ring[5], ring[7], ring[8], point(2.52, 4.84)]);
+  const step = edgeFrame(ring[3], ring[4]);
+  const [x0, z0] = ring[3], [x1, z1] = ring[4];
+  const u = (x1 - x0) / step.length, v = (z1 - z0) / step.length;
+  const local = ([x, z]) => [(x - x0) * u + (z - z0) * v, (x - x0) * v - (z - z0) * u];
+  const side = plan.paths.find(path => path.id === 400665836);
+  const cut = (end, offset) => {
+    const frame = edgeFrame(corner, end);
+    const [a, b] = local(frame.point(0, offset)), [c, d] = local(frame.point(frame.length, offset));
+    const slope = (d - b) / (c - a);
+    return { slope, depth: x => b + slope * (x - a) };
+  };
+  const leftCut = cut(side.pts[1], side.width / 2), rightCut = cut(pts[2], -width / 2);
+  const split = (rightCut.depth(0) - leftCut.depth(0)) / (leftCut.slope - rightCut.slope);
+  const reach = leftCut.depth(split);
+  for (const [a, b, cut] of [[1.72, split, leftCut], [split, step.length, rightCut]]) {
+    const at = (t, d) => {
+      const x = (a + b) / 2 - d;
+      return step.point(x, t * cut.depth(x) / reach);
+    };
+    landings.push({ at, length: reach, width: b - a, files: Math.round((b - a) / 1.3) });
+    walks.shape([step.point(a), step.point(b), step.point(b, cut.depth(b)), step.point(a, cut.depth(a))]);
+  }
 }
 
 // Boush loses a lane in front of the broadcast studios. The default
