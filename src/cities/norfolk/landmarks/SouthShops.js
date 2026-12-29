@@ -14,18 +14,57 @@ export function curvedCourse({ length: w, band, panel }, entry) {
   }
 }
 
-// Splay the display glass towards the paired doors on the same axis
-// as the concrete walk. Keep the stepped crown and leaded transom
-// out at the street face, with a continuous soffit beneath them.
-export function roundedEntry(mass, glass, bricks, { edge, point, x }, top, tone) {
-  const l = x - 1.48, r = x + 1.48, depth = 1.32, head = 2.85;
-  const a = point(l), b = point(x - 1.09, -depth);
-  const c = point(x + 1.09, -depth), d = point(r);
-  const mouth = face(mass, a, d), back = face(mass, b, c);
+// The transom stays in the street plane above the angled sidelights.
+// Close the cut in the brickwork at the head and the landing only.
+function shopRecess(mass, bricks, { edge, point, x }, top, tone, half, jamb, depth) {
+  const l = x - half, r = x + half, head = 2.85;
+  const a = point(l), b = point(x - jamb, -depth);
+  const c = point(x + jamb, -depth), d = point(r);
   const cut = [a, d, c, b];
   mass.block(cut, { base: head, top, tone, edges: false, soffit: true });
   brickFace(bricks, a, d, top, tone, head, { offset: l, rise: head });
   mass.block(cut, { base: 0, top: 0.023, tone: t.precast, roof: t.precast, edges: false });
+  return { edge, l, r, head, cut, returns: [a, b, c, d] };
+}
+
+// Centre the paired doors on the concrete landing. Wrap the display
+// plinths, rails and glazing around both angled returns.
+export function workshopEntry(mass, glass, bricks, layout, top, tone) {
+  const frame = t.slate, depth = 1.36, jamb = 1.06;
+  const opening = shopRecess(mass, bricks, layout, top, tone, layout.pitch / 2 - 0.26, jamb, depth);
+  const { head, cut, returns: [a, b, c, d] } = opening;
+  const mouth = face(mass, a, d), back = face(mass, b, c);
+  mass.block(cut, { base: head - 0.08, top: head, tone: frame, edges: false, soffit: true });
+  for (const [p, q] of [[a, b], [c, d]]) {
+    const f = face(mass, p, q), w = f.length;
+    f.band(0, w, 0.023, 0.46, 0.11, frame);
+    f.panel(0.09, w - 0.09, 0.1, 0.39, t.recess, 0.126);
+    f.band(0, w, 0.46, 0.53, 0.16, t.precast);
+    lights(glass, f, 0, w, 0.53, head - 0.08, 1, frame, layout.edge);
+    for (const x of [0.045, w - 0.045]) f.band(x - 0.045, x + 0.045, 0.53, head - 0.08, 0.137, frame);
+    for (const y of [0.962, 2.29]) f.band(0, w, y, y + 0.085, 0.131, frame);
+  }
+  lights(glass, back, 0, 2 * jamb, 0.055, head - 0.08, 2, frame, layout.edge);
+  doors(back, jamb, 0.97, frame, 2.29);
+  back.band(0, 2 * jamb, 0.023, 0.055, 0.213, t.silver);
+  for (const s of [-1, 1]) {
+    hoodBracket(mass, mouth, s < 0 ? 0 : mouth.length, frame);
+    const x = jamb + s * 0.485;
+    doorTrim(back, x, frame);
+    back.band(x - 0.27, x + 0.27, head - 0.103, head - 0.08, 0.86, t.shop, 0.68);
+    // Continue the two joints in the forecourt’s three paving slabs.
+    const joint = jamb + s * 3.86 / 6;
+    back.band(joint - 0.009, joint + 0.009, 0.023, 0.026, depth, t.cornice, 0.213);
+  }
+  return opening;
+}
+
+// Keep the rounded shop's stepped crown and leaded transom above
+// the fluted jambs and terrazzo inlay.
+export function roundedEntry(mass, glass, bricks, layout, top, tone) {
+  const opening = shopRecess(mass, bricks, layout, top, tone, 1.48, 1.09, 1.32);
+  const { edge, head, cut, returns: [a, b, c, d] } = opening;
+  const mouth = face(mass, a, d), back = face(mass, b, c);
   mass.block(cut, { base: head - 0.06, top: head, tone: t.patina, edges: false, soffit: true });
 
   // Carry the bronze border down the two angled display plinths.
@@ -71,7 +110,7 @@ export function roundedEntry(mass, glass, bricks, { edge, point, x }, top, tone)
     for (const dx of [-0.146, 0.146]) mouth.band(u + dx - 0.018, u + dx + 0.018, 0.42, head, 0.151, t.patina);
     mouth.band(u - 0.19, u + 0.19, 0.04, 0.42, 0.172, t.stone);
   }
-  return { edge, l, r, returns: [a, b, c, d] };
+  return opening;
 }
 
 // Set the stay ends in the wall above the transom. The two suspended
@@ -89,23 +128,31 @@ function shade(mass, f, l, r, y, out, tone) {
 // Glazed pairs on the boulevard. Return the metal around the side
 // lights and support the fabric hood above the door swings.
 function shopEntry(mass, f, x, half, frame) {
-  const { band, panel, rect } = f;
+  const { band, panel } = f;
   band(x - half, x + half, 2.61, 2.7, 0.165, frame);
   for (const s of [-1, 1]) {
-    const leaf = x + s * 0.485, edge = x + s * half;
+    const leaf = x + s * 0.485;
     const side = x + s * (half + 0.97) / 2, width = (half - 0.97) / 2;
-    band(leaf - 0.435, leaf + 0.435, 0.962, 1.047, 0.137, frame);
-    panel(leaf - 0.429, leaf + 0.429, 0.101, 0.223, t.silver, 0.132);
+    doorTrim(f, leaf, frame);
     band(side - width, side + width, 0.087, 0.483, 0.162, frame);
     panel(side - width + 0.086, side + width - 0.086, 0.148, 0.402, t.recess, 0.175);
     band(side - width, side + width, 0.46, 0.53, 0.213, t.precast);
     band(side - width, side + width, 0.964, 1.045, 0.151, frame);
-    const arm = d => rect(edge - 0.034, edge + 0.034, d, d - 0.08);
-    mass.loft(arm(0.161), arm(1.083), 2.66, 3.077, frame);
-    band(edge - 0.059, edge + 0.059, 3.022, 3.091, 1.21, frame);
-    band(edge - 0.064, edge + 0.064, 1.57, 2.38, 0.223, frame);
-    panel(edge - 0.044, edge + 0.044, 1.65, 2.29, t.shop, 0.234, t.lintel);
+    hoodBracket(mass, f, x + s * half, frame);
   }
+}
+
+function doorTrim({ band, panel }, leaf, frame) {
+  band(leaf - 0.435, leaf + 0.435, 0.962, 1.047, 0.137, frame);
+  panel(leaf - 0.429, leaf + 0.429, 0.101, 0.223, t.silver, 0.132);
+}
+
+function hoodBracket(mass, { band, panel, rect }, edge, frame) {
+  const arm = d => rect(edge - 0.034, edge + 0.034, d, d - 0.08);
+  mass.loft(arm(0.161), arm(1.083), 2.66, 3.077, frame);
+  band(edge - 0.059, edge + 0.059, 3.022, 3.091, 1.21, frame);
+  band(edge - 0.064, edge + 0.064, 1.57, 2.38, 0.223, frame);
+  panel(edge - 0.044, edge + 0.044, 1.65, 2.29, t.shop, 0.234, t.lintel);
 }
 
 export function display(mass, f, id, l, r, high, frame, panes, entry) {
@@ -113,8 +160,8 @@ export function display(mass, f, id, l, r, high, frame, panes, entry) {
   const w = r - l, x = (l + r) / 2;
   const rounded = id === 407401734;
   if (entry) {
-    if (!rounded) doors(f, x, Math.min(0.97, w / 2), frame, high - 0.91);
-    if ([407402631, 407401767, 407402634].includes(id)) shopEntry(mass, f, x, w / 2, frame);
+    if (!rounded && id !== 407401767) doors(f, x, Math.min(0.97, w / 2), frame, high - 0.91);
+    if (id === 407402631 || id === 407402634) shopEntry(mass, f, x, w / 2, frame);
     if (rounded) shade(mass, f, l - 0.19, r + 0.19, 2.94, 1.82, t.patina);
   }
   if (rounded) {

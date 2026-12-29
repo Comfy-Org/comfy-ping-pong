@@ -123,8 +123,8 @@ const shopCount = width => Math.max(1, Math.round(width / 4.7));
 export function shopEntry({ ring, id }) {
   const i = shopFronts.get(id)[0];
   const { point, start, end } = interval(ring[i], ring[(i + 1) % ring.length]);
-  const n = shopCount(end - start);
-  return { edge: i, point, start, end, x: start + (Math.floor(n / 2) + 0.5) * (end - start) / n };
+  const n = shopCount(end - start), pitch = (end - start) / n;
+  return { edge: i, point, start, end, pitch, x: start + (Math.floor(n / 2) + 0.5) * pitch };
 }
 
 // One long shop crosses the southern cutoff. Test both ends of each
@@ -133,7 +133,7 @@ function southBay(f, x, half) {
   return Math.max(f.point(x - half)[1], f.point(x + half)[1]) < -355.45;
 }
 
-function storefront(mass, glass, f, top, id, main) {
+function storefront(mass, glass, f, top, id, main, inset) {
   const { length: w, band } = f;
   const n = shopCount(w), pitch = w / n;
   const frame = id % 2 ? slate : bronze;
@@ -152,7 +152,7 @@ function storefront(mass, glass, f, top, id, main) {
         shopHead(mass, f, x, pitch, top, id, entry);
       }
     }
-    if (entry && !rounded) {
+    if (entry && !inset) {
       const half = Math.min(0.97, (r - l) / 2);
       lights(glass, f, x - half, x + half, 0.055, high - 0.63, 2, frame, id);
       f.panel(x - 0.055, x + 0.055, 0.055, high - 0.63, frame, 0.105);
@@ -164,7 +164,7 @@ function storefront(mass, glass, f, top, id, main) {
     lights(glass, f, l, r, high - 0.63, high, panes, frame, id + j + 2);
     band(l, r, high - 0.69, high - 0.56, 0.13, frame);
     if (entry && !rounded) {
-      band(l, r, 0, 0.085, 0.22, precast);
+      if (!inset) band(l, r, 0, 0.085, 0.22, precast);
       if (Math.hypot(...f.point(x, 0)) < 617) {
         canopy(mass, f, l - 0.16, r + 0.16, high - 0.29, high + 0.36, 1.23, id % 3 ? patina : slate);
       }
@@ -255,7 +255,7 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
     const fronts = shopFronts.get(id);
     if (id === 407246519) {
       if (i !== entry.edge) chapel(mass, f, i);
-    } else if (fronts?.includes(i)) storefront(mass, glass, f, top, id, fronts[0] === i);
+    } else if (fronts?.includes(i)) storefront(mass, glass, f, top, id, fronts[0] === i, entry?.edge === i);
     else workshop(mass, glass, f, top, loading.get(id)?.includes(i), id, entry?.edge === i ? entry.back : undefined);
   });
   // Keep the distant treatment only on the outer portions of cut faces.

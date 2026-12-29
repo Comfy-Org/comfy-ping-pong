@@ -1,6 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { edgeFrame } from './Frontage.js';
-import { chapelGable, chapelNave, roundedEntry, workshopYard } from './SouthShops.js';
+import { chapelGable, chapelNave, roundedEntry, workshopEntry, workshopYard } from './SouthShops.js';
 import { courtGutter, courtOutlet, rowRoof } from './SouthRows.js';
 import { interval, shopEntry, southFronts, upperLights } from './SouthFronts.js';
 import { salterShop } from './SalterShop.js';
@@ -118,6 +118,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   // crown still follow the original mapped frontage.
   let entry;
   if (id === 407401734) entry = roundedEntry(mass, glass, bricks, shopEntry(b), top, tone);
+  if (id === 407401767) entry = workshopEntry(mass, glass, bricks, shopEntry(b), top, tone);
   if (id === 407402631) entry = workshopYard(mass, bricks, ring, top, tone);
   if (id === 407246519) entry = chapelNave(mass, bricks, glass, ring, top, tone);
   const walls = entry ? ring.flatMap((p, i) => i === entry.edge ? [p, ...entry.returns] : [p]) : ring;
