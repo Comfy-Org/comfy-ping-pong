@@ -2,6 +2,7 @@ import { IcosahedronGeometry } from 'three';
 import { FRONTAGE } from './materials.js';
 import { sidewalkCurb } from './PlazaApproach.js';
 import { edgeFrame } from './landmarks/Frontage.js';
+import { shopAprons } from './landmarks/MarketShops.js';
 import { marketDetails } from './props/MarketCourt.js';
 import { eastGutter } from './props/EastCorners.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
@@ -209,8 +210,7 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
   // diagonal wall to the arched entrance.
   walk(landings, [[248.42, 339.11], [248.42, 365.92], [257.16, 375.08],
     [257.72, 387.55], [266.24, 393.26], [266.24, 394.8]], 2.84, 8.59 / 11.98);
-  const shops = [342.1, 349.3, 357.56, 364.19];
-  for (const z of shops) walk(landings, [[243.5, z], [247, z]], 3.16);
+  for (const z of shopAprons) walk(landings, [[243.5, z], [247, z]], 3.16);
   walk(landings, [[264.15, 402.12], [264.15, 428.63]], 2.82);
   // Let the red brick run around the semicircular stone apron and
   // up to the recessed entrance, between the two sidewalk returns.
@@ -333,5 +333,5 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
     [304.09, 421.79], [290.8, 417.86]]);
   grass.shape([[319.46, 398.16], [326.16, 401.17], [322.41, 412.87], [315.47, 412.05]]);
   marketCrossing(avenues, path, plates, mass, refuge);
-  return { plates, details: marketDetails(mass, shade, shops, garden) };
+  return { plates, details: marketDetails(mass, shade, shopAprons, garden) };
 }

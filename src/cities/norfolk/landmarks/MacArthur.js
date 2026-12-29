@@ -2,11 +2,12 @@ import { PlaneGeometry } from 'three';
 import { STREET } from './Podium.js';
 import { northDeck } from '../props/Parking.js';
 import { brickPanel, casting, roofSheets } from './parts.js';
+import { marketShop, shopAprons } from './MarketShops.js';
 import { marketPortal } from './MarketPortal.js';
 import { plantScreen } from './GranbyRow.js';
 import { edgeFrame } from './Frontage.js';
 import { FRONTAGE } from '../materials.js';
-import { around, brickFace, face, lights, shopWindows } from './StreetFront.js';
+import { around, brickFace, face, shopWindows } from './StreetFront.js';
 
 const { slate, bronze, brick, masonry, lintel, precast, cornice, recess, windows, roofs, sky, patina, lancet, silver } = FRONTAGE;
 
@@ -1428,19 +1429,15 @@ export function greenPaving({ brick, walks }) {
 // overhead, leaving the full width of the brick walk at grade.
 function marketGallery(mass, panes, f, top) {
   const { band, panel, length: w } = f;
-  const pitch = (w - 1.12) / 4;
-  for (let i = 0; i <= 4; i++) {
+  const count = shopAprons.length, pitch = (w - 1.12) / count;
+  for (let i = 0; i <= count; i++) {
     const x = pitch * i;
     band(x, x + 1.12, 0, top + 0.72, 0.29, lintel);
     band(x, x + 1.12, 0, 0.67, 0.34, cornice);
     band(x - 0.14, x + 1.26, top - 1.04, top - 0.46, 0.52, precast);
-    if (i === 4) break;
+    if (i === count) break;
     const l = x + 1.12, r = x + pitch;
-    lights(panes, f, l, r, 0.44, 4.31, 5, slate, i);
-    band(l, r, 0, 0.44, 0.16, cornice);
-    band(l, r, 3.18, 3.29, 0.15, silver);
-    mass.loft(f.rect(l, r, 1.75, 0), f.rect(l, r, 0.16, 0), 3.79, 4.74, patina, { soffit: true });
-    band(l, r, 3.56, 3.8, 1.75, patina, 1.64);
+    marketShop(mass, panes, f, l, r, i);
     band(l, r, 4.33, top, 0.12, precast);
     for (const y of [5.26, 9.42, 13.58, 17.74]) {
       band(l, r, y, y + 0.29, 0.26, lintel);
