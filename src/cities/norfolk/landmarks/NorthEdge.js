@@ -10,6 +10,7 @@ import { granbyTazewell } from './GranbyTazewell.js';
 import { northFronts, wellsTheatre } from './NorthFronts.js';
 import { stoneShell } from './TazewellEntry.js';
 import { paintedShell } from './TazewellPair.js';
+import { recessedShopEdge, shopShell } from './Tazewell.js';
 import { distantFront } from './Frontage.js';
 import { around, brickFace, face } from './StreetFront.js';
 import { roofSheets } from './parts.js';
@@ -114,8 +115,10 @@ export function northEdge(mass, bricks, decks, b, glass) {
   const eaves = height ?? b.top - rise;
   const garage = b.use === 'parking';
   const masonryWall = [red, clay, brown, buff, ...brick].includes(tone);
+  const shopEdge = recessedShopEdge(id);
 
-  if (id === 407402144) civicShell(mass, bricks, ring, eaves, tone);
+  if (shopEdge >= 0) shopShell(mass, bricks, glass, b, shopEdge, eaves, tone);
+  else if (id === 407402144) civicShell(mass, bricks, ring, eaves, tone);
   else if (id === 407402097) visitorShell(mass, glass, ring, eaves, tone);
   else if (id === 408624581) paintedShell(mass, bricks, ring, eaves, tone);
   else if (id === 408624582) stoneShell(mass, bricks, ring, eaves, brown);
@@ -123,6 +126,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
   ring.forEach((a, i) => {
     const next = ring[(i + 1) % ring.length];
     if (Math.hypot(next[0] - a[0], next[1] - a[1]) < 0.1) return;
+    if (i === shopEdge) return; // Splayed shop entrance below the transom.
     if (id === 407402097 && i === 13) return; // Recessed visitor centre entrance.
     if (id === 407402144 && i === 2) return; // Recessed frontage in civicShell.
     if (id === 408624581 && i === 2) return; // Arched openings in paintedShell.

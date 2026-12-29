@@ -1,5 +1,5 @@
 import { FRONTAGE } from '../materials.js';
-import { deckExit, shopReturn, tazewellTrim } from './Tazewell.js';
+import { deckExit, recessedShopEdge, shopLayout, shopReturn, tazewellTrim } from './Tazewell.js';
 import { paintedFront, stoneFront } from './TazewellPair.js';
 import { entranceLights, hotelPodium, visitorFront } from './CityHallDetails.js';
 import { civicBay, civicEntry, garageBays, hotelTrim } from './CityHallFronts.js';
@@ -41,15 +41,15 @@ function coping({ band, length: w }, top, trim) {
   band(0, w, top + 0.16, top + 0.24, 0.46, slate, -0.38);
 }
 
-function shop(glass, f, x, width, entry, seed) {
+function shop(glass, f, x, width, entry, seed, inset = false) {
   const a = x - width / 2, b = x + width / 2;
   const panes = entry ? 2 : Math.max(2, Math.round(width / 1.42));
   const frame = seed % 2 ? bronze : slate;
-  lights(glass, f, a, b, entry ? 0.04 : 0.47, 2.77, panes, frame, seed);
+  if (!inset) lights(glass, f, a, b, entry ? 0.04 : 0.47, 2.77, panes, frame, seed);
   lights(glass, f, a, b, 2.77, 3.47, panes, frame, seed + 2);
   f.band(a, b, 2.7, 2.82, 0.16, frame);
   if (!entry) f.band(a, b, 0.32, 0.48, 0.14, cornice);
-  else {
+  else if (!inset) {
     f.panel(x - 0.055, x + 0.055, 0.04, 2.72, frame, 0.094);
     f.band(a, b, 0, 0.09, 0.19, precast);
   }
@@ -58,11 +58,11 @@ function shop(glass, f, x, width, entry, seed) {
 function street(mass, glass, f, id, top, entry, edge) {
   const { length: w, band } = f;
   const trim = id % 3 ? precast : stone;
-  const count = Math.max(1, Math.round(w / 5.36)), bay = w / count;
-  const door = Math.floor(count / 2);
+  const { count, bay, door } = shopLayout(w);
+  const inset = edge === recessedShopEdge(id);
   for (let i = 0; i < count; i++) {
     const x = (i + 0.5) * bay, main = entry && i === door;
-    shop(glass, f, x, bay - 0.58, main, id + i);
+    shop(glass, f, x, bay - 0.58, main, id + i, main && inset);
     if (main && id % 3) canopy(mass, f, x - bay * 0.46, x + bay * 0.46, 2.99, 3.52, 1.13, id % 2 ? patina : slate);
     if (i) band(i * bay - 0.17, i * bay + 0.17, 0.1, 3.65, 0.15, trim);
   }
