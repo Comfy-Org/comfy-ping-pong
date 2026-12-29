@@ -101,7 +101,7 @@ test('Market Street keeps the entrance, drains, tree beds and median pockets in 
 
 test('Monticello tree wells leave both gaps clear for the camera and sun', () => {
   const sites = [0, 15, 30].map((z, id) => ({ id, at: [0, z], guardRadius: 0.94 }));
-  const mesh = monticelloWells(sites, () => 0, { disc() {}, patch() {} });
+  const mesh = monticelloWells(sites, () => 0, new Shadows());
   checkPlanterRanges(mesh, sites);
 });
 
@@ -109,7 +109,7 @@ test('each Monticello station bed has its own camera and shadow range', () => {
   const sites = [0, 15, 30, 45, 90].map((z, id) => ({
     id, at: [0, z], stationBed: { centre: -0.19, halfWidth: 0.53, halfLength: 1.44, skew: 0.013 },
   }));
-  const mesh = stationPlanters(sites, () => 0, { disc() {} });
+  const mesh = stationPlanters(sites, () => 0, new Shadows());
   checkPlanterRanges(mesh, sites);
 });
 
@@ -126,7 +126,7 @@ function checkPlanterRanges(mesh, sites) {
   }
 
   let end = 0;
-  for (const { at: [, z] } of sites) {
+  for (const { at: [, z], stationBed } of sites) {
     chunks.update(position, gaps[0], view(z));
     assert.equal(mesh.visible, true);
     const { start, count } = mesh.geometry.drawRange;
@@ -135,10 +135,9 @@ function checkPlanterRanges(mesh, sites) {
     chunks.update(position, view(z), gaps[1]);
     assert.equal(mesh.visible, true);
     assert.deepEqual(mesh.geometry.drawRange, { start, count });
-    // A view above the edging still sees the foliage. Both passes can
-    // skip the low stonework at the start of this planter's batch.
+    // Clear the station's raised iron bows as well as the low stonework.
     const raised = view(z);
-    raised.min.y = 0.1;
+    raised.min.y = stationBed ? 0.36 : 0.1;
     chunks.update(position, raised, gaps[1]);
     const foliage = { ...mesh.geometry.drawRange };
     assert.ok(mesh.visible && foliage.start > start && foliage.count > 0);
@@ -146,6 +145,19 @@ function checkPlanterRanges(mesh, sites) {
     chunks.update(position, gaps[0], raised);
     assert.equal(mesh.visible, true);
     assert.deepEqual(mesh.geometry.drawRange, foliage);
+    if (stationBed) {
+      // Only the flower spikes reach this high. Both passes can also
+      // trim the trailing mulch and low tufts from the same bed.
+      const tips = view(z);
+      tips.min.y = 0.55;
+      chunks.update(position, tips, gaps[1]);
+      const flowers = { ...mesh.geometry.drawRange };
+      assert.ok(mesh.visible && flowers.count > 0 && flowers.count < foliage.count);
+      assert.equal(flowers.start, foliage.start);
+      chunks.update(position, gaps[0], tips);
+      assert.equal(mesh.visible, true);
+      assert.deepEqual(mesh.geometry.drawRange, flowers);
+    }
     end += count;
   }
   assert.equal(end, mesh.geometry.attributes.position.count);
