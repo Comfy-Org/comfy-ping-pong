@@ -53,6 +53,29 @@ export function triangleRanges(geometries) {
   return { sizes, finish };
 }
 
+/**
+ * Group consecutive triangles from a packed, unindexed XYZ list for
+ * rangeSize. Compare first corners to the start of the run so a chain of
+ * nearby faces can't stretch it indefinitely. The radius is in local units
+ * and only chooses boundaries. Culling still measures every vertex.
+ */
+export function nearbyTriangleRanges(xyz, radius) {
+  if (!Number.isFinite(radius) || radius <= 0 || xyz.length % 9 !== 0) {
+    throw new RangeError('Expected complete XYZ triangles and a positive radius');
+  }
+  if (!xyz.length) return; // An empty batch needs no rangeSize override.
+  const sizes = [], limit = radius * radius;
+  let start = 0;
+  for (let i = 9; i < xyz.length; i += 9) {
+    const dx = xyz[i] - xyz[start], dy = xyz[i + 1] - xyz[start + 1], dz = xyz[i + 2] - xyz[start + 2];
+    if (dx * dx + dy * dy + dz * dz <= limit) continue;
+    sizes.push((i - start) / 9);
+    start = i;
+  }
+  sizes.push((xyz.length - start) / 9);
+  return sizes;
+}
+
 function eligible(mesh) {
   const source = mesh.geometry;
   return (mesh.isMesh || mesh.isLineSegments) && !mesh.children.length && !mesh.isInstancedMesh &&

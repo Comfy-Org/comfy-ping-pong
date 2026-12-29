@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { breathe } from '../../render/Backstage.js'; // (the build stops for breath between its steps)
 import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
+import { nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { Traffic } from '../../vehicles/Traffic.js';
 import { makeCar } from '../../vehicles/Cars.js';
 import { junctionPhase, norfolkRoutes } from './Traffic.js';
@@ -447,9 +448,7 @@ export class Ground {
     const granby = granbyWalk(plan.roads, avenues, shadows);
     this.colliders.push(...granby.colliders);
     const lots = surfaceLots(plan, avenues, { mass, turf, shrubs, shadows, colliders: this.colliders, kerbs, roadway });
-    // Skip offscreen lots within each layer without reordering the asphalt and paint.
-    const parking = { cullRanges: 'compact', rangeSize: 32 };
-    this._lay(lots.paving, surface.bayAsphalt(), 'Parking asphalt', 1, STREET, parking);
+    this._lay(lots.paving, surface.bayAsphalt(), 'Parking asphalt', 1, STREET, { cullRanges: 'compact', rangeSize: 32 });
     // Use the avenue distance tiers without a shadow pass for these small fittings.
     this.chunks.addStatic('parking-fittings', lots.fittings, { instanceLOD: avenueProps.instanceLOD, cameraOnly: true });
     hotelVerge(plan, avenues, kerbs, roadway, mass);
@@ -461,7 +460,12 @@ export class Ground {
     financialWalk(plan, avenues, mass, kerbs, roadway);
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
-    this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays', 1, STREET, parking);
+    // Paint density varies from solid lines to rows of crossing bars.
+    // Start a new range 48 m from the first mark, keeping paint order.
+    const layMarkings = (flat, material, name) => this._lay(flat, material, name, 1, STREET, {
+      cullRanges: 'compact', rangeSize: nearbyTriangleRanges(flat.at, 48),
+    });
+    layMarkings(avenues.stalls, surface.parkingStripe(), 'Parking bays');
     // Both walk surfaces span scattered blocks. Skip gaps within each
     // layer while keeping the brick and concrete in their original order.
     const walkRanges = { cullRanges: 'compact', rangeSize: 64 };
@@ -494,10 +498,8 @@ export class Ground {
     this.chunks.addStatic('transit-boarding', transit.concrete, { cameraOnly: true, cullRanges: 'compact', rangeSize: 4 });
     this._lay(ramp.slab, surface.garageConcrete(), 'Scope garage ramp');
     this._lay(ramp.paint, surface.yellow(), 'Scope garage divider');
-    // Road markings from distant blocks share the same ordered paint layers.
-    const markings = { cullRanges: 'compact', rangeSize: 64 };
-    this._lay(avenues.yellow, surface.yellow(), 'Dividing lines', 1, STREET, markings);
-    this._lay(avenues.white, surface.paint(), 'Lane lines', 1, STREET, markings);
+    layMarkings(avenues.yellow, surface.yellow(), 'Dividing lines');
+    layMarkings(avenues.white, surface.paint(), 'Lane lines');
     // Each parallel strip follows the corridor separately. Skip the hidden
     // stretches between visible runs without changing their paint order.
     const trackRanges = { cullRanges: 'compact', rangeSize: 32 };
@@ -544,7 +546,7 @@ export class Ground {
       ...avenueProps, cullRanges: mesh => mesh === flags, rangeSize: 397,
     });
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
-    this._lay(crossingBed, surface.asphalt(), 'Downtown crossing beds', 1, STREET, markings);
+    layMarkings(crossingBed, surface.asphalt(), 'Downtown crossing beds');
     // A single pair of triangles can span a crossing. Trim these small
     // batches in place and compact only the denser gutter and header runs.
     const crossingRanges = { rangeSize: 2 };
@@ -552,7 +554,7 @@ export class Ground {
     this._lay(west.tables, surface.promenadeBrick(), 'Brick crossings', surface.PROMENADE_TILE, STREET, crossingRanges);
     this._lay(west.trim, surface.avenuePaving(), 'Freemason gutters and brick headers', 1, STREET,
       { cullRanges: 'compact', rangeSize: 32 });
-    this._lay(avenues.bars, surface.paint(), 'crossings', 1, STREET, markings);
+    layMarkings(avenues.bars, surface.paint(), 'crossings');
     const signals = buildSignals(shadows);
     this.showSignals = signals.show;
     this.trafficTime = 0;

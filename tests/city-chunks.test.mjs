@@ -11,7 +11,7 @@ import { queueUpload, slotArray } from '../src/cities/shared/BufferUpdates.js';
 import { chunkTierMargin, compactLevels, levelAt, levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { ALL_PLANES, clipMask, runBounds } from '../src/cities/shared/RunBounds.js';
 import { staticInstances } from '../src/cities/shared/StaticInstances.js';
-import { triangleRanges } from '../src/cities/shared/StaticRange.js';
+import { nearbyTriangleRanges, triangleRanges } from '../src/cities/shared/StaticRange.js';
 
 const bounds = { minX: -100, maxX: 0, minZ: -1, maxZ: 1 };
 const at = x => ({ x, z: 0 });
@@ -3096,6 +3096,27 @@ test('a bad per-mesh size leaves all tiers detached and allows a corrected retry
   await chunks.preload();
   chunks.addStatic('leaf', leaf, { cullRanges: true, rangeSize: () => 3 });
   assert.deepEqual(parent.children, [near, far, leaf]);
+});
+
+test('nearby triangles stay anchored to the first corner and retain full culling bounds', () => {
+  const points = new Float32Array([
+    0, 0, 0, 1, 0, 0, 0, 0, 1,
+    3, 0, 4, 4, 0, 4, 3, 0, 5,
+    6, 0, 8, 7, 0, 8, 6, 0, 9,
+    6, 6, 8, 20, 6, 8, 6, 6, 9,
+  ]);
+  const rangeSize = nearbyTriangleRanges(points, 5);
+  assert.deepEqual(rangeSize, [2, 1, 1]);
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(points, 3)));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('paint', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize });
+  chunks.update(at(12), new Box3(new Vector3(11, -1, 7), new Vector3(13, 7, 10)));
+  assert.equal(mesh.visible, true);
+  assert.equal(mesh.geometry.drawRange.count, 3);
+  assert.deepEqual([...mesh.geometry.index.array.slice(0, 3)], [9, 10, 11]);
+  assert.equal(nearbyTriangleRanges([], 5), undefined);
+  assert.throws(() => nearbyTriangleRanges(points.subarray(1), 5), RangeError);
+  assert.throws(() => nearbyTriangleRanges(points, 0), RangeError);
 });
 
 test('triangle ranges count only new indexed and unindexed pieces at each boundary', () => {
