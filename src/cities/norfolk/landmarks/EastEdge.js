@@ -8,7 +8,7 @@ import { churchCuts, cornerBeds, panelCount, panelWing, terraceCut, towerFrame, 
 import { churchTerrace, towerLanding } from './ChurchTerrace.js';
 import { airBank, apartmentCorner } from './EastRoofs.js';
 import {
-  courtWindow, monitorLights, workshopEntry, workshopHead, workshopOutlet, workshopWindow,
+  courtWindow, monitorLights, workshopCourt, workshopHead, workshopWindow,
 } from './EastWorkshop.js';
 import { edgeFrame } from './Frontage.js';
 import { kindredFootprint, kindredElevation } from './Kindred.js';
@@ -49,16 +49,16 @@ function shellTrim({ length: w, band }, top, parapet, plinth = true) {
   }
 }
 
-function shell({ mass, brick }, decks, ring, top, tone, axis, draw, { hasParapet, inset } = {}) {
+function shell({ mass, brick }, decks, ring, top, tone, axis, draw, { hasParapet, insets = {} } = {}) {
   // A recessed frontage supplies its own brick piers. The roof and
   // coping still span the original wall, including the openings.
-  const walls = inset ? ring.flatMap((p, i) => i === inset.edge ? [p, ...inset.returns] : [p]) : ring;
+  const walls = ring.flatMap((p, i) => insets[i] ? [p, ...insets[i]] : [p]);
   mass.block(walls, { top, tone, roof: roofs[1], edges: false });
   roofSheets(decks, ring, top + 0.024, axis);
   around(mass, ring, (f, i) => {
     const { length: w, point } = f;
     if (w < 0.5) return;
-    if (i === inset?.edge) return shellTrim(f, top, true, false);
+    if (insets[i]) return shellTrim(f, top, true, false);
     brickFace(brick, point(0), point(w), top, tone);
     shellTrim(f, top, !hasParapet?.(i));
     draw(f, i);
@@ -98,7 +98,7 @@ function postalHall(shops, { glass, decks }, r) {
       if (i === 6) postalPlinth(shops.mass, f);
       if (i === 0 || i === 3) serviceCourt(shops.mass, f, i === 3);
     }
-  }, { inset: { edge: 1, returns } });
+  }, { insets: { 1: returns } });
   const front = face(shops.mass, r[16], r[17]);
   const upper = front.rect(6, 57, -8, -36);
   shops.mass.block(upper, { base: 6.28, top: 7.91, tone: cornice, roof: roofs[0] });
@@ -288,7 +288,12 @@ function chapel({ mass, brick }, { decks, glass }, ring) {
 
 function works(shops, { glass, decks }, r) {
   const ring = [cut(r[9], r[8]), ...r.slice(9), cut(r[24], r[0])];
-  shell(shops, decks, ring, 5.42, masonry[3], 1, (f, i) => {
+  const top = 5.42, tone = masonry[3], insets = {};
+  for (const i of [2, 4]) {
+    const wall = face(shops.mass, ring[i], ring[i + 1]);
+    insets[i] = workshopCourt(shops, glass, wall, top, tone);
+  }
+  shell(shops, decks, ring, top, tone, 1, (f, i) => {
     if (i === ring.length - 1 || f.length < 4) return;
     const n = Math.max(1, Math.round(f.length / 6.2)), pitch = f.length / n;
     for (let j = 0; j < n; j++) {
@@ -297,18 +302,12 @@ function works(shops, { glass, decks }, r) {
         storefront(f, x, pitch - 0.64, j === 1, slate);
         displayBay(shops.mass, f, x, pitch - 0.64, j === 1, slate);
         workshopHead(glass, f, x, pitch - 0.64, j === 1);
-      } else if (i === 4 || i === 2) {
-        // The two paths in EastWalks end at the final bay of each
-        // run (three quarters and seven eighths of the wall).
-        if (j % 2) workshopOutlet(shops.mass, f, j * pitch);
-        if (j === n - 1) workshopEntry(shops.mass, glass, f, x, pitch * 0.35);
-        else loadingDoor(glass, f, x, pitch * 0.35);
       } else workshopWindow(shops.mass, glass, f, x, pitch, j);
     }
-  });
+  }, { insets });
   const end = face(shops.mass, r[9], r[10]);
   const monitor = end.rect(-9.6, 6.9, -4, -21);
-  shops.mass.block(monitor, { base: 5.42, top: 8.58, tone: masonry[2] });
+  shops.mass.block(monitor, { base: top, top: 8.58, tone: masonry[2] });
   roofSheets(decks, monitor, 8.6, 0);
   around(shops.mass, monitor, f => monitorLights(glass, f));
 }

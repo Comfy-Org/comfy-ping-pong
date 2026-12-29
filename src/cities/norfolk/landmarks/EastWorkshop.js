@@ -1,6 +1,7 @@
 import { FRONTAGE as t } from '../materials.js';
 import { doors } from './NorthTrim.js';
-import { lights, windowBay } from './StreetFront.js';
+import { loadingDoor } from './PostalHall.js';
+import { brickFace, face, lights, windowBay } from './StreetFront.js';
 
 // Three steel-framed lights in each opening. Divide only the smaller
 // opening lights above the rail.
@@ -88,12 +89,32 @@ export function workshopWindow(mass, glass, f, x, pitch, seed) {
   }
 }
 
-// Keep the head at the height of the adjacent freight openings. Below
-// it a bank of factory lights spans the paired leaves and sidelights.
-export function workshopEntry(mass, glass, f, x, half) {
-  const { band, panel, rect } = f;
-  const l = x - half, r = x + half, frame = t.awnings[2];
-  const leaf = 0.97;
+// Each paved branch on Lincoln ends at the last bay of a different
+// wall. Leave the freight doors on the wall line and fold the last
+// pair of sidelights back to the entrance beneath the factory lights.
+export function workshopCourt({ mass, brick }, glass, f, top, tone) {
+  const { length, point, band, panel, rect } = f;
+  const n = Math.round(length / 6.2), pitch = length / n, half = pitch * 0.35;
+  for (let j = 0; j < n; j++) {
+    if (j % 2) workshopOutlet(mass, f, j * pitch);
+    if (j < n - 1) loadingDoor(glass, f, (j + 0.5) * pitch, half);
+  }
+  const x = length - pitch / 2, l = x - half, r = x + half;
+  const leaf = 0.97, depth = 0.86, frame = t.awnings[2];
+  const a = point(l), b = point(x - leaf, -depth), c = point(x + leaf, -depth), d = point(r);
+  const opening = [a, d, c, b];
+  const back = face(mass, point(0, -depth), point(length, -depth));
+
+  // Keep the bond continuous across the lintel and the short end pier.
+  for (const [start, end] of [[0, l], [r, length]]) {
+    brickFace(brick, point(start), point(end), top, tone, 0, { offset: length - end });
+    band(start, end, 0, 0.38, 0.055, t.cornice);
+  }
+  mass.block(opening, { base: 2.55, top, tone, edges: false });
+  brickFace(brick, a, d, top, tone, 2.55, { offset: length - r, rise: 2.55 });
+  mass.block(opening, { base: 2.43, top: 2.55, tone: frame, edges: false, soffit: true });
+  mass.block(opening, { top: 0.018, tone: t.precast, roof: t.precast, edges: false });
+
   band(l - 0.18, r + 0.18, 3.97, 4.23, 0.31, t.lintel);
   band(l - 0.21, r + 0.21, 4.19, 4.29, 0.37, t.silver);
   lights(glass, f, l, r, 2.72, 3.97, 4, t.slate, 2);
@@ -104,28 +125,23 @@ export function workshopEntry(mass, glass, f, x, half) {
     if (j) band(u - half / 4 - 0.042, u - half / 4 + 0.042, 2.72, 3.97, 0.144, t.slate);
   }
 
-  lights(glass, f, x - leaf, x + leaf, 0.049, 2.43, 2, frame, 3);
-  doors(f, x, leaf, frame, 2.43);
-  // The narrow end of each paved branch finishes in a recessed mat
-  // frame. Keep the ribs below the outer edge of the metal sill.
-  band(x - leaf, x + leaf, 0, 0.034, 0.171, t.silver);
-  band(x - 0.89, x + 0.89, 0, 0.021, 0.892, t.slate, 0.171);
-  for (let j = 0; j < 9; j++) {
-    const out = 0.247 + j * 0.075;
-    band(x - 0.844, x + 0.844, 0.021, 0.028, out, t.roofs[1], out - 0.036);
+  lights(glass, back, x - leaf, x + leaf, 0.049, 2.43, 2, frame, 3);
+  doors(back, x, leaf, frame, 2.43);
+  // Carry the mat to the end of the concrete walk. Its ribs sit
+  // below the metal threshold and its sides stay inside the leaves.
+  back.band(x - leaf, x + leaf, 0, 0.034, 0.171, t.silver);
+  back.band(x - 0.89, x + 0.89, 0, 0.021, depth + 0.14, t.slate, 0.171);
+  for (let j = 0; j < 10; j++) {
+    const out = 0.252 + j * 0.078;
+    back.band(x - 0.844, x + 0.844, 0.021, 0.028, out, t.roofs[1], out - 0.036);
   }
-  band(l, r, 2.429, 2.55, 0.169, frame);
+  band(l, r, 2.43, 2.55, 0.169, frame);
   for (const s of [-1, 1]) {
-    const jamb = x + s * half, u = x + s * (half + leaf) / 2;
-    const a = u - (half - leaf) / 2, b = u + (half - leaf) / 2;
-    lights(glass, f, a, b, 0.62, 2.43, 2, t.slate, 1);
-    band(a, b, 0.04, 0.57, 0.121, frame);
-    panel(a + 0.104, b - 0.104, 0.142, 0.466, t.recess, 0.137);
-    band(a, b, 0.57, 0.65, 0.192, t.precast);
-    band(a, b, 0.96, 1.042, 0.144, t.slate);
-    const door = x + s * leaf / 2;
-    band(door - 0.43, door + 0.43, 0.96, 1.042, 0.121, frame);
-    panel(door - 0.417, door + 0.417, 0.106, 0.267, t.silver, 0.13);
+    const jamb = x + s * half, door = x + s * leaf / 2;
+    const side = s < 0 ? face(mass, a, b) : face(mass, c, d);
+    workshopSidelight(glass, side, frame);
+    back.band(door - 0.43, door + 0.43, 0.96, 1.042, 0.121, frame);
+    back.panel(door - 0.417, door + 0.417, 0.106, 0.267, t.silver, 0.13);
     band(jamb - 0.083, jamb + 0.083, 0.039, 3.97, 0.211, t.slate);
     band(jamb - 0.118, jamb + 0.118, 0, 0.62, 0.232, t.cornice);
     const lamp = jamb + s * 0.31;
@@ -145,11 +161,23 @@ export function workshopEntry(mass, glass, f, x, half) {
   }
   band(l - 0.21, r + 0.21, 2.689, 2.765, 1.677, t.silver, 1.582);
   band(x - 0.63, x + 0.63, 2.51, 2.55, 1.12, t.lintel, 0.91);
+  return [a, b, c, d];
+}
+
+// The sill, rail and infill turn with the glass at both jambs.
+function workshopSidelight(glass, side, frame) {
+  const w = side.length;
+  lights(glass, side, 0, w, 0.62, 2.43, 2, t.slate, 1);
+  side.band(0, w, 0.018, 0.57, 0.121, frame);
+  side.panel(0.104, w - 0.104, 0.142, 0.466, t.recess, 0.137);
+  side.band(0, w, 0.57, 0.65, 0.192, t.precast);
+  side.band(0, w, 0.96, 1.042, 0.144, t.slate);
+  side.band(w / 2 - 0.035, w / 2 + 0.035, 0.65, 2.43, 0.112, t.slate);
 }
 
 // Collect the roof runoff on the brick piers between paired bays.
 // Set the leader and its iron shoe back from the shutter bumpers.
-export function workshopOutlet(mass, { band, rect }, x) {
+function workshopOutlet(mass, { band, rect }, x) {
   const box = (r, out) => rect(x - r, x + r, out, 0.071);
   band(x - 0.184, x + 0.184, 5.19, 5.48, 0.343, t.slate, -0.38);
   mass.loft(box(0.081, 0.196), box(0.244, 0.417), 4.81, 5.246, t.roofs[1]);
