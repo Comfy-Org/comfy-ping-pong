@@ -140,7 +140,39 @@ function corner(landings, walk, mass) {
   return plates;
 }
 
+function schoolGarden(mass, turf, shrubs, shadows) {
+  // Turn the stone headers around the two rounded corners of each
+  // lawn. Leave the brick cross aisles through the court clear.
+  for (const [left, right, near, far] of [[-288.9, -284.42, 218.15, 231.91],
+    [-277.46, -268.88, 223.1, 229.86], [-265.43, -260.95, 223.1, 229.86]]) {
+    const outline = inset => {
+      const radius = 1.37 - inset;
+      const turn = (x, z, sign) => Array.from({ length: 9 }, (_, j) => {
+        const a = j * Math.PI / 16;
+        return [x + sign * radius * Math.cos(a), z + sign * radius * Math.sin(a)];
+      });
+      return [...turn(left + 1.37, near + 1.37, -1), [right - inset, near + inset],
+        ...turn(right - 1.37, far - 1.37, 1), [left + inset, far - inset]];
+    };
+    turf.shape(outline(0.08));
+    edging(mass, outline, 0.176, 0.61, 0, [t.precast, t.cornice, t.precast]);
+    // Low planting follows the long side facing the classroom wing.
+    const vertical = left < -280;
+    const start = vertical ? near : left, end = vertical ? far : right;
+    const count = Math.ceil((end - start - 2.4) / 0.82);
+    for (let i = 0; i <= count; i++) {
+      const along = start + 1.2 + (end - start - 2.4) * i / count;
+      const depth = 0.99 + 0.08 * Math.sin(i * 2.37);
+      const [a, b] = vertical ? [right - depth, along] : [along, near + depth];
+      const h = 0.41 + 0.08 * Math.cos(i * 2.1);
+      crown(shrubs, a, h * 0.76, b, 0.62, h, 0.6, i);
+      shadows.disc(a, STREET, b, 0.72, 0.58, 0.59);
+    }
+  }
+}
+
 export function boushGardens({ landings }, mass, turf, shrubs, shadows) {
+  schoolGarden(mass, turf, shrubs, shadows);
   windowBed(mass, shrubs, shadows);
   verge(mass, turf, shrubs, shadows, 227, 244.5);
   verge(mass, turf, shrubs, shadows, 253.8, 262.4);
