@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { walkerDoor, roperDoor } from './landmarks/College.js';
-import { studioEntry, westEntries } from './landmarks/GranbySouth.js';
+import { studioEntry, theatreEntry, westEntries } from './landmarks/GranbySouth.js';
 import { metroShops } from './landmarks/GranbyFreemason.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
@@ -1141,13 +1141,18 @@ function theatreWalk({ brick, walks, borders, landings }, kerbs, asphalt, mass, 
     ...curve([-164.1, 347.1], [-164.16, 348.5], south)];
   brick.shape([[-164.92, 281], [-157, 281], [-157, 352], [-164.63, 352]]);
   asphalt.shape([[-166, 284], ...edge, [-166, 351]]);
-  // Ease the gutter back out between the lanterns below the old
-  // NorVa entrance. Return to the mapped kerb before the campus walk.
-  const flare = (z, sign) => Array.from({ length: 15 }, (_, i) => {
-    const t = z + i;
-    return [south[0] + (t - south[1]) * 0.00461 + 0.27 * (1 - sign * Math.cos(Math.PI * i / 14)), t];
+  // Keep a broad brick landing opposite the entrance. Taper the
+  // shoulder into the road between the two lamp wells, then ease it
+  // back to the College approach without pinching the through walk.
+  const { ring } = buildings.find(b => b.id === 408721997);
+  const fold = theatreEntry(edgeFrame(ring[2], ring[3]));
+  const centre = (fold[1][1] + fold[2][1]) / 2;
+  const shoulder = Array.from({ length: 37 }, (_, i) => {
+    const z = south[1] + i;
+    const taper = Math.min(1, Math.max(0, (Math.abs(z - centre) - 3.5) / 14));
+    const offset = -0.22 * (1 + Math.cos(Math.PI * taper)) / 2;
+    return [south[0] + i * 0.00461 + offset, z];
   });
-  const shoulder = [...flare(351, 1), ...flare(373, -1)];
   // Use the same tangent at the return for the road bed, gutter and
   // granite. Carry all three to the diagonal College landing.
   const lip = [...curve(shoulder.at(-1), [-163.95, 394.4], [-164.22, 404.34]).slice(1), [-164.22, 406.12]];
@@ -1158,18 +1163,8 @@ function theatreWalk({ brick, walks, borders, landings }, kerbs, asphalt, mass, 
   kerbs.shape([...line(0), ...line(0.45).reverse()]);
   sidewalkCurb(mass, stations, 0.32);
   borders.push({ stations, width: 0.32 });
-  stoneGutter(walks, edge, -1);
+  stoneGutter(walks, [...edge, ...shoulder.slice(1)], -1);
   brick.shape([[-164.47, 351], [-157, 351], [-157, 390], [-164.3, 390]]);
-  // Splay the granite from the surveyed east edge of the scored
-  // walk to the narrower recessed Granby doors. Leave the clay
-  // uninterrupted along the trees and lamp row.
-  const length = 0.77;
-  landings.push({ length, width: 5.24, at(t, d) {
-    const u = t / length, z = 368.93 - d * (1.25 - 0.25 * u);
-    const walk = -158.368 + (381.72 - z) * 0.00547;
-    const door = -157.703 + (z - 358) * 0.01304;
-    return [walk + (door - walk) * u, z];
-  } });
   // Stop each pier band under the through-walk, without leaving
   // loose ends in the brick between the railings and the tree wells.
   for (const z of [342.45, 350.44, 358, 379.86]) {
@@ -1184,6 +1179,23 @@ function theatreWalk({ brick, walks, borders, landings }, kerbs, asphalt, mass, 
     const [x, a] = pts[i], [u, b] = pts[i - 1];
     return x + (u - x) * (z - a) / (b - a) + width / 2;
   };
+  // The outer apron reaches the jambs from the mapped walk. The
+  // inner fan follows the folded glass at the same walking height.
+  const apron = (a, b, c, d) => {
+    const distance = ([x, z], [u, v]) => Math.hypot(u - x, v - z);
+    const length = (distance(a, c) + distance(b, d)) / 2;
+    const width = distance(a, b);
+    const mix = (p, q, t) => p.map((v, i) => v + t * (q[i] - v));
+    const at = (t, x) => mix(mix(a, b, 0.5 + x / width), mix(c, d, 0.5 + x / width), t / length);
+    walks.shape([a, b, d, c]);
+    landings.push({ length, width, at, files: 4 });
+  };
+  const mouth = ([, z]) => {
+    const edgeZ = centre + (z - centre) * 1.29;
+    return [margin(edgeZ), edgeZ];
+  };
+  apron(mouth(fold[0]), mouth(fold[3]), fold[0], fold[3]);
+  apron(fold[0], fold[3], fold[1], fold[2]);
   for (const { id, end, inset, half } of [walkerDoor, roperDoor]) {
     const { ring } = buildings.find(b => b.id === id);
     const wall = edgeFrame(ring[0], ring[end]);
