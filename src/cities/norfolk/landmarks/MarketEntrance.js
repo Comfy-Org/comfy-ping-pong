@@ -46,6 +46,19 @@ export function driveFront(mass, bricks, glass, shadows, plan, lower, upper, i) 
   const entry = i === 3, bays = entry ? 6 : i === 6 ? 5 : 2;
   const tone = entry ? t.masonry[4] : t.masonry[0];
   const pitch = f.length / bays;
+  // The upper brick wall carries past the lintels into a broad,
+  // projecting eave over the drive. The clipped cheeks step back
+  // to the hip and the bridge fills the last bay.
+  if (i === 6) {
+    const end = (bays - 1) * pitch;
+    f.band(-0.94, end, 9.84, 10.14, 2.46, t.slate, -0.48);
+    f.band(-0.94, end, 10.13, 10.27, 2.54, t.silver, -0.48);
+    for (let k = 0; k < bays - 1; k++) {
+      const x = k * pitch;
+      mass.loft(f.rect(x - 0.13, x + 0.13, 0.21, -0.14),
+        f.rect(x - 0.13, x + 0.13, 2.28, 1.82), 8.41, 9.85, t.bronze);
+    }
+  }
   const [px, pz] = f.point(f.length / 2);
   shadows.pad(px, STREET, pz, f.length, 0.28, Math.atan2(plan[i][1] - plan[j][1],
     plan[j][0] - plan[i][0]), 1.26, 0.48);
@@ -80,12 +93,14 @@ export function driveFront(mass, bricks, glass, shadows, plan, lower, upper, i) 
       }
     }
     f.band(x, x + pitch, 4.34, 5.03, 0.08, t.slate, -1.2);
-    if (entry) {
-      f.band(x, x + pitch, 8.92, 10.16, 0.04, t.silver, -0.72);
+    // Recess a metal spandrel on either side of the gate, with
+    // pale masonry returning down to the industrial sash.
+    if (entry && (k === 1 || k === 4)) {
+      f.band(x + 0.54, x + pitch - 0.54, 8.92, 10.16, -0.15, t.silver, -0.72);
     } else {
       masonry(mass, bricks, f.rect(x, x + pitch, 0.04, -0.73), 8.92, 10.16, tone);
-      f.band(x, x + pitch, 4.51, 4.79, 1.86, t.bronze, -0.05);
     }
+    if (!entry) f.band(x, x + pitch, 4.51, 4.79, 1.86, t.bronze, -0.05);
   }
   if (entry) portal(mass, bricks, shadows, f);
 }
