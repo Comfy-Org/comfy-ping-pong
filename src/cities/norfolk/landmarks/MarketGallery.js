@@ -135,6 +135,61 @@ function shades(mass, f, count) {
   }
 }
 
+// Broad windows run nearly from the deck to the roof on the west
+// hip. The brick jambs turn across each clipped corner. A single
+// transom follows the glass at the same height around all four faces.
+function westBay(mass, bricks, glass, f, doors) {
+  const { length: w, rect, band } = f;
+  const jamb = Math.min(1.06, w * 0.12);
+  for (const l of [0, w - jamb]) {
+    const pier = rect(l, l + jamb, 0.34, -0.28);
+    mass.block(pier, { base: deck, top: 9.94, tone: t.masonry[0], edges: false });
+    around(mass, pier, p => brickFace(bricks, p.point(0), p.point(p.length),
+      9.88, t.masonry[0], deck, { rise: deck }));
+  }
+  const count = 2 * Math.round((w - jamb * 2) / 3.16);
+  const pitch = (w - jamb * 2) / count;
+  const l = jamb, r = w - jamb;
+  band(l, r, deck, 9.94, 0.04, t.slate, -0.18);
+  lights(glass, f, l, r, deck, 9.68, count, t.slate);
+  for (let j = 0; j <= count; j++) {
+    const x = l + j * pitch;
+    band(x - 0.054, x + 0.054, deck, 9.68, 0.21, t.slate, 0.04);
+  }
+  band(l, r, 7.43, 7.56, 0.23, t.slate, 0.04);
+  if (doors) {
+    const mid = w / 2;
+    band(mid - pitch, mid + pitch, deck, deck + 0.17, 0.22, t.bronze, 0.04);
+    band(mid - pitch, mid + pitch, 5.92, 6.01, 0.22, t.silver, 0.04);
+  }
+  // The soffit flares out from the window head to the hip fascia.
+  band(0, w, 9.65, 9.82, 0.42, t.bronze, -0.52);
+  mass.loft(rect(0, w, 0.42, -0.52), rect(0, w, 1.31, -0.52),
+    9.82, 10.22, t.slate, { soffit: true });
+}
+
+// Carry each transverse beam from a recessed pier to the
+// steel fascia. At the stair the two inner piers straddle
+// the opening, leaving the central pair of doors in view.
+function westArcade(mass, bricks, shadows, f, front, n, opening) {
+  const { length: w, point, band } = f;
+  front.band(0, front.length, 4.21, 4.48, -0.03, t.slate, -0.32);
+  for (let j = 0; j < n; j++) {
+    let u = j ? j * w / n : 0.54;
+    if (j && opening) u = w / 2 + (j === 1 ? -1 : 1) * (opening / 2 + 0.61);
+    const pier = f.rect(u - 0.42, u + 0.42, -0.47, -1.37);
+    mass.block(pier, { base: terrace, top: 4.46, tone: t.masonry[0], edges: false });
+    around(mass, pier, p => brickFace(bricks, p.point(0), p.point(p.length),
+      4.42, t.masonry[0], terrace, { rise: terrace }));
+    band(u - 0.48, u + 0.48, terrace, 1.42, -0.41, t.stone, -1.43);
+    const beam = face(mass, front.point(front.length * u / w, -0.17), point(u, -1.31));
+    beam.band(0, beam.length, 4.12, 4.48, 0.15, t.bronze, -0.15);
+  }
+  const shade = d => [front.point(-d, d), front.point(front.length + d, d),
+    point(w + d, -0.14 - d), point(-d, -0.14 - d)];
+  shadows.patch(0, STREET, 0, 0, [[shade(0), 0.32], [shade(0.81), 0.14], [shade(1.57), 0]]);
+}
+
 export function riverGallery(mass, bricks, glass, shadows, plan, lower, upper, lip, i) {
   const f = face(mass, plan[i], plan[i + 1]);
   const { point, band, length: w } = f;
@@ -155,11 +210,17 @@ export function riverGallery(mass, bricks, glass, shadows, plan, lower, upper, l
 
   // The continuous upper gallery is carried on widely spaced piers.
   // Leave the short cheeks and stair mouths free of intermediate posts.
-  const n = Math.max(1, Math.round(w / 5.3));
+  const n = i === 16 ? 3 : Math.max(1, Math.round(w / 5.3));
+  const west = i >= 15;
   if (w > 3.5) {
-    for (const [wall, high] of [[lower, false], [upper, true]]) {
-      galleryWall(bricks, glass, face(mass, wall[i], wall[i + 1]), high, n, central);
+    galleryWall(bricks, glass, face(mass, lower[i], lower[i + 1]), false, n, central);
+    const wall = face(mass, upper[i], upper[i + 1]);
+    if (west) {
+      westBay(mass, bricks, glass, wall, i === 16);
+      westArcade(mass, bricks, shadows, f, face(mass, lip[i], lip[i + 1]), n, opening);
+      return;
     }
+    galleryWall(bricks, glass, wall, true, n, central);
   }
   for (let j = 0; j < n; j++) {
     if (central && j) continue; // shared pier pairs in riverTerrace
@@ -181,7 +242,7 @@ export function riverGallery(mass, bricks, glass, shadows, plan, lower, upper, l
   band(0, w, 9.34, 9.55, 0.19, t.patina, -0.74);
   // Timber screens on the angled returns break up the glass wall.
   // Set the slats behind the balcony rail and open the middle bay.
-  if (i === 9 || i === 11 || i === 15 || i === 17) {
+  if (i === 9 || i === 11) {
     const wall = face(mass, upper[i], upper[i + 1]);
     const width = Math.min(2.22, wall.length * 0.26);
     for (const l of [0.16, wall.length - width - 0.16]) {
@@ -192,13 +253,4 @@ export function riverGallery(mass, bricks, glass, shadows, plan, lower, upper, l
     }
   }
   if (central) shades(mass, f, n);
-  if (opening && !central) {
-    const l = (w - opening) / 2 - 0.76, r = w - l;
-    band(l, r, 4.15, 4.46, 3.65, t.slate, -0.88);
-    band(l, r, 4.46, 4.59, 3.7, t.lintel, -0.88);
-    for (const u of [l + 0.35, r - 0.35]) {
-      band(u - 0.1, u + 0.1, deck, 9.36, 0.07, t.slate, -0.76);
-      tube(mass, point(u, 3.42), 4.57, point(u, 0), 6.76, 0.061, t.slate);
-    }
-  }
 }
