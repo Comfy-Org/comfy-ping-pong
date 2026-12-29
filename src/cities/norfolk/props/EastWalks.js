@@ -1,6 +1,6 @@
 import { curbReturn, driveSill, eastCorners, eastGutter, eastLadders, serviceApron, sillStones } from './EastCorners.js';
 import { apartmentWalk, chapelWalk, marinerWalk, postalWalk, woodShopWalk } from './EastEntries.js';
-import { churchFront, gutterPans, postalVerge, woodCorners, woodFront } from './ChurchVerges.js';
+import { churchFront, churchLink, gutterPans, postalVerge, woodCorners, woodFront } from './ChurchVerges.js';
 import { inletApron } from './BoulevardFrontage.js';
 import { olneyCorners, tulipDrive } from './LincolnCorners.js';
 import { eastPlanting } from './EastPlanting.js';
@@ -100,8 +100,8 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   const lincoln = road(310313898);
   // Drain both sides of Lincoln and the outside lanes of Church.
   // Use the same bank direction and tangents as the curb stones.
-  const churchApproach = new Set([673898456, 1050222349]);
-  const twoWay = new Set([20602390, 310313898, 1055331188, 1478676475, 1478676476, 1223132194]);
+  const churchApproach = new Set([673898456, 1050222349, 1223132194, 20609629]);
+  const twoWay = new Set([20602390, 310313898, 1055331188, 1478676475, 1478676476]);
   const curb = (id, pts, sides, raised = true) => {
     const width = roads.get(id).width, before = borders.length;
     const church = churchApproach.has(id);
@@ -402,14 +402,13 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
 
   // Continue the two verges to the Freemason turn. Return the west
   // side into each side street, leaving the T junction unobstructed.
-  const link = road(1223132194);
-  grass.ribbon(link, 13.6, false);
+  const link = roads.get(1223132194);
   pave([[499.2, 90.16], [509.81, 88.42], [512.27, 90.26], [527.54, 156.56], [525.61, 160.47], [502, 163.95]]);
   pave([[541.49, 84.69], [528.35, 86.02], [526.35, 88.8], [545.69, 173.81]]);
   pave([[506.65, 179.48], [529.65, 176.14], [532.32, 178.22]]);
   drive(1223132183, [[540.64, 181.68], ...road(1223132183).slice(-2)]);
-  const [linkWest] = curb(1223132194, [[519.56, 88.84], [535.05, 156.74]], [-1]);
-  const [linkEast] = curb(1223132194, [[519.56, 88.84], link[1], [538.87, 173.64]], [1]);
+  const [linkWest] = curb(link.id, [[519.56, 88.84], [535.05, 156.74]], [-1]);
+  const [linkEast] = curb(link.id, [[519.56, 88.84], link.pts[1], [538.87, 173.64]], [1]);
   const driveWest = curb(1223132197, [[499.15, 84.53], [510.11, 82.62]], [-1, 1]);
   const driveEast = curb(1223132197, [[525.55, 80.51], [540.92, 78.99]], [-1, 1]);
   // One diagonal ramp on each return at Transit Center Drive.
@@ -419,7 +418,8 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   ramp(chapelBank.end, [521.04, 77.18], driveEast[1].start, 3.78);
   ramp(driveWest[0].end, [515, 85.57], linkWest.start, 3.18);
   ramp(linkEast.start, [522.44, 84.58], driveEast[0].start, 3.42);
-  curb(20609629, [[529.01, 166.2], [502.2, 169.95]], [-1, 1]);
+  const freemason = curb(20609629, [[529.01, 166.2], [502.2, 169.95]], [-1, 1]);
+  churchLink(avenues, mass, shadows, link, linkWest.end, freemason, plates);
 
   // Fenchurch and Mariner border the open blocks. Carry the walk
   // round the bend without filling the crossing or the service mouth.

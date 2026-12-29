@@ -148,6 +148,39 @@ export function gutterPans(mass, bank, side, width, inlets, start = 0, trim = 0)
   }
 }
 
+// Church between the drive and East Freemason. The west walk is
+// farther from the road, with space for tree pits inside the verge.
+// Across the street the trees sit behind the flags, short of the pond.
+export function churchLink(avenues, mass, shadows, { id, pts, width }, westEnd, [lower, upper], plates) {
+  const { grass, walks } = avenues;
+  const { point, length } = edgeFrame(...pts);
+  const lip = width / 2 + 0.31;
+  grass.shape([point(10, -lip), point(74, -lip), point(74, -10.8),
+    point(69, -13.6), point(15, -13.6), point(10, -11)]);
+  grass.shape([point(10, lip), point(length + 8, lip), point(length + 8, 10.1),
+    point(length + 3, 13.6), point(16, 13.6), point(10, 10.4)]);
+  for (const [i, t] of [17, 32, 48, 64].entries()) {
+    treeWell(avenues, mass, shadows, id * 10 + i, point(t, -5.17), 0.64, 0.72);
+    treeWell(avenues, mass, shadows, id * 10 + i + 4, point(t + 6, 9.62), 0.81, 0.86);
+  }
+  valveBox(mass, point, 24, -5.18);
+  valveBox(mass, point, 57, 4.78);
+
+  // Only the west bank turns into Freemason. Use the same tangents
+  // for the concrete and the dropped curbs. End the second return
+  // before the diagonal footway and leave the junction unmarked.
+  const near = [lower.start, [532.4, 161.94], westEnd];
+  const far = [upper.start, [534.06, 169.28], [534.97, 173.32]];
+  curbReturn(avenues, mass, ...near, { length: 3.96, plates });
+  curbReturn(avenues, mass, ...far, { length: 5.55, plates });
+  walks.shape([...near, point(74, -lip), point(74, -8.52), [521.53, 159.9], [522, 163.4]]);
+  walks.shape([...far, [535.37, 176.8], [532.4, 179.8], [525.62, 178.04], [525, 170.55]]);
+
+  // Widen the turf as the two sidewalks diverge from the carriageway.
+  grass.shape([lower.end, lower.start, [522.1, 158.89], [502, 161.22]]);
+  grass.shape([upper.end, upper.start, [526.02, 177.88], [506.65, 180.68]]);
+}
+
 // On the opposite bank the drive diverges from the sidewalk. Turn its
 // curb in towards the walk at each end, stopping short of the two ramps.
 export function postalVerge(avenues, mass, shadows, drive) {
