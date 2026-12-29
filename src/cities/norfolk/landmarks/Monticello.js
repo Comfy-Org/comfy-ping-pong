@@ -16,7 +16,7 @@ function station(mass, bricks, { ring }, glass, decks, limestone) {
     const { length: w, band } = f;
     const street = i >= 12;
     if (i >= 12 && i <= 15) {
-      stationFront(mass, glass, f, i, limestone);
+      stationFront(mass, glass, f, i, limestone, bricks);
       return;
     }
     band(0, w, 0, 4.46, 0.046, precast);

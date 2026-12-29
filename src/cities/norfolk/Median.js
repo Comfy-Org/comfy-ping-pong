@@ -92,17 +92,17 @@ export function stationTree({ at: [x, z] }) {
   return x > -73 && x < -70 && z > 165 && z < 263;
 }
 
-// Reverse curves at the ends of the station parking lane. Join
-// equal radii at their common tangent, leaving the straight run
-// clear for all five spaces and a brick margin beside the walk.
+// Tight corners inside the station parking bay, broader shoulders
+// on the two projecting brick walks. The line between the circle
+// centres passes through their common tangent point.
 export function stationBay(z) {
-  const depth = 2.12, radius = 2.15;
-  const half = Math.sqrt(radius * depth - depth * depth / 4);
+  const depth = 2.12, inner = 1.27, outer = 1.78;
+  const sum = inner + outer;
+  const length = Math.sqrt(depth * (2 * sum - depth));
   const t = Math.max(220.3 - z, z - 252.8, 0);
-  if (t >= 2 * half) return 0;
-  const run = Math.min(t, 2 * half - t);
-  const inset = radius - Math.sqrt(radius * radius - run * run);
-  return t < half ? depth - inset : inset;
+  if (t >= length) return 0;
+  if (t < length * inner / sum) return depth - inner + Math.sqrt(inner ** 2 - t ** 2);
+  return outer - Math.sqrt(outer ** 2 - (length - t) ** 2);
 }
 
 export function boulevardSection(road, z) {
@@ -185,7 +185,7 @@ export function carriagewayEdges(road) {
   for (let j = 1; j < pts.length; j++) {
     const [a, b] = pts[j - 1], [x, z] = pts[j];
     const n = Math.ceil(Math.hypot(x - a, z - b) / 2);
-    // Add half-metre samples only on the two short parking tapers.
+    // Sample the tight station returns at most a quarter metre apart.
     // The long straight portions keep their usual spacing.
     const sample = t => {
       const station = b + t * (z - b);
@@ -199,7 +199,7 @@ export function carriagewayEdges(road) {
     if (j === 1) sample(0);
     for (let i = 1; i <= n; i++) {
       if (road.id === 1585467994 && stationBay(b + (i - 1) / n * (z - b)) !== stationBay(b + i / n * (z - b))) {
-        for (const step of [0.75, 0.5, 0.25]) sample((i - step) / n);
+        for (let step = 1; step < 8; step++) sample((i - 1 + step / 8) / n);
       }
       sample(i / n);
     }

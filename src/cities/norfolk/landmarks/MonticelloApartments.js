@@ -24,43 +24,64 @@ function panes(glass, f, l, r, sill, head, cols, seed) {
 // strips terminate below a separate square bay and a glazed lantern.
 function lantern(mass, glass, f, limestone) {
   const footprint = d => f.rect(-d, corner + d, d, -corner - d);
-  const tower = footprint(0.47);
-  const collar = eaves + 0.52, neck = collar + 3.42, roof = neck + 2.5;
+  const tower = footprint(0.59);
+  const collar = eaves + 0.52, neck = collar + 3.12, roof = neck + 3.04;
   mass.block(tower, { base: base - 0.58, top: neck, tone: lintel, soffit: true });
   around(mass, tower, (wall, i) => {
     const { band, panel, point, length: w } = wall;
     const street = i === 0 || i === 3;
     if (street) {
-      const a = i === 0 ? 1.34 : 0.91, b = w - (i === 0 ? 0.91 : 1.34);
-      brickFace(limestone, point(0), point(w), neck, lintel, base - 0.58, { scale: 6 });
-      band(a, b, base, collar, 0.09, slate);
+      // The broad corner pier runs past the floor bands. Recess the
+      // two curtain walls between its arms and the narrower end jambs.
+      const a = i === 0 ? 1.28 : 0.69, b = w - (i === 0 ? 0.69 : 1.28);
+      for (const [l, r] of [[0, a], [b, w]]) {
+        band(l, r, base - 0.58, collar, 0.39, precast);
+        brickFace(limestone, point(l, 0.39), point(r, 0.39), collar, lintel, base - 0.58, { scale: 6 });
+      }
+      band(a, b, base - 0.58, collar, 0.04, slate);
       for (let k = 0; k < 4; k++) {
         const y = base + k * (shoulder - base) / 3;
-        const high = k === 3 ? collar : base + (k + 1) * (shoulder - base) / 3;
-        glass.panel(point(a), point(b), y + 0.11, high - 0.94, windows[2], 0.14, sky);
-        panel(a, b, high - 0.84, high - 0.08, officeGlass[1], 0.17, silver);
-        band(a, b, high - 0.94, high - 0.85, 0.24, slate, 0.1);
+        const high = k === 3 ? collar : y + (shoulder - base) / 3;
+        const head = high - 1.07;
+        glass.panel(point(a), point(b), y + 0.07, head, windows[2], 0.09, sky);
+        panel(a, b, head, high, silver, 0.1, lintel);
+        for (const h of [y, head, head + 0.77]) band(a, b, h, h + 0.084, 0.19, slate, 0.05);
       }
       for (let j = 0; j <= 3; j++) {
         const x = a + (b - a) * j / 3;
-        band(x - 0.045, x + 0.045, base, collar, 0.27, slate, 0.08);
+        band(x - 0.045, x + 0.045, base - 0.58, collar, 0.21, slate, 0.04);
       }
     }
-    band(-0.08, w + 0.08, collar - 0.13, collar + 0.13, 0.24, precast, -0.21);
-    panes(glass, wall, 0.63, w - 0.63, collar + 0.38, neck - 0.32, 3, i);
-    band(-0.1, w + 0.1, neck - 0.21, neck, 0.21, lintel, -0.18);
+    // A solid square storey separates the long strips from the
+    // glazed crown. Carry its stone frame around all four faces.
+    const sill = collar + 0.51, head = neck - 0.34;
+    for (const [l, r, y, h] of [[0, w, collar, sill], [0, w, head, neck],
+      [0, 0.86, sill, head], [w - 0.86, w, sill, head]]) {
+      band(l, r, y, h, 0.39, precast);
+      brickFace(limestone, point(l, 0.39), point(r, 0.39), h, lintel, y, { scale: 6, offset: l, rise: y });
+    }
+    panes(glass, wall, 0.86, w - 0.86, sill, head, 3, i);
+    band(-0.39, w + 0.39, neck - 0.14, neck, 0.43, lintel, -0.18);
   });
+  // Close the corner between the two projecting stone faces. The
+  // other three returns begin above the apartment roof.
+  for (const [l, r] of [[-0.98, -0.59], [corner + 0.59, corner + 0.98]]) {
+    f.band(l, r, l < 0 ? base - 0.58 : collar, neck - 0.14, 0.98, lintel, 0.59);
+    f.band(l, r, collar, neck - 0.14, -corner - 0.59, lintel, -corner - 0.98);
+  }
   // Glass wraps the four faces above the solid window surrounds.
-  const crown = footprint(0.21);
+  const crown = footprint(0.66);
   mass.block(crown, { base: neck, top: roof, tone: slate });
   around(mass, crown, ({ point, length: w, band }) => {
+    band(0, w, roof - 0.72, roof - 0.63, 0.15, bronze);
     for (let i = 0; i < 4; i++) {
       const x = i * w / 4;
       glass.panel(point(x), point(x + w / 4), neck + 0.07, roof, windows[2], 0.06, sky);
       band(x - 0.055, x + 0.055, neck, roof, 0.18, bronze, -0.08);
     }
   });
-  mass.loft(footprint(0.48), footprint(1.35), roof, roof + 0.36, precast, { soffit: true });
+  mass.block(footprint(0.94), { base: roof, top: roof + 0.12, tone: bronze, soffit: true });
+  mass.loft(footprint(0.94), footprint(1.35), roof + 0.12, roof + 0.36, precast, { soffit: true });
   mass.block(footprint(1.35), { base: roof + 0.36, top: roof + 0.61, tone: lintel });
   mass.block(footprint(1.51), { base: roof + 0.61, top: roof + 0.76, tone: lintel, roof: roofs[1], soffit: true });
 }
@@ -486,13 +507,13 @@ function avenueBays(w) {
   add(25.4, 0, 1);
   add(30.8, -setback, 0, 1);
   add(35.5, 0, 1);
-  add(46.8, -4.32, 3, 0, true);
+  add(46.8, -2.84, 3, 0, true);
   add(51.6, 0, 1);
   add(axis - 2.76, -setback, 0, 2);
   add(axis + 2.76, 0.82, 0);
   add(73.8, -setback, 0, 1);
   add(78.5, 0, 1);
-  add(85.2, -3.66, 2, 0, true);
+  add(85.2, -2.48, 2, 0, true);
   add(90, 0, 1);
   add(w - 4.1, -setback, 0, 1);
   add(w, 0, 1);
@@ -524,7 +545,40 @@ function stairWindow(glass, f, stone) {
   }
 }
 
-function avenueFront(mass, glass, f, limestone) {
+// The brick wings stand forward of the glass. Build the wall between
+// openings and return it to the backing plane at each jamb. Continue
+// the same grid through the pale upper storey and around the courts.
+function avenueWindows(bricks, limestone, glass, wall, count, half) {
+  const { band, point, length } = wall;
+  const pitch = length / count, storey = (shoulder - base) / 3;
+  const faceDepth = 0.37;
+  for (let k = 0; k < 4; k++) {
+    const y = base + k * storey, top = k === 3 ? eaves : y + storey;
+    const sill = y + 0.54, head = sill + (k === 3 ? 2.82 : 2.34);
+    const tone = k === 3 ? lintel : FRONTAGE.stationBrick;
+    const course = (l, r, low, high) => {
+      band(l, r, low, high, faceDepth, tone);
+      brickFace(k === 3 ? limestone : bricks, point(l, faceDepth), point(r, faceDepth),
+        high, tone, low, { scale: k === 3 ? 6 : 1, offset: l, rise: low });
+    };
+    course(0, length, y, sill);
+    course(0, length, head, top);
+    let jamb = 0;
+    for (let j = 0; j < count; j++) {
+      const x = (j + 0.5) * pitch, l = x - half, r = x + half;
+      course(jamb, l, sill, head);
+      jamb = r;
+      panes(glass, wall, l, r, sill, head, 2, k);
+      for (const t of [l, x, r]) band(t - 0.047, t + 0.047, sill, head, 0.2, precast);
+      band(l, r, head - 0.78, head - 0.69, 0.2, precast);
+      band(l - 0.065, r + 0.065, sill - 0.084, sill, 0.46, cornice);
+    }
+    course(jamb, length, sill, head);
+  }
+  band(0, length, shoulder - 0.08, shoulder + 0.1, 0.45, lintel);
+}
+
+function avenueFront(mass, glass, f, limestone, bricks) {
   lantern(mass, glass, f, limestone);
   cornerShop(mass, glass, f);
   const { length: w, point, band } = f;
@@ -540,9 +594,9 @@ function avenueFront(mass, glass, f, limestone) {
       continue;
     }
     const attic = galleries ? face(mass, point(left), point(right)) : wall;
-    stone(attic, 0, span, shoulder, eaves, 0);
-    attic.band(0, span, shoulder - 0.08, shoulder + 0.1, 0.16, lintel);
     if (galleries) {
+      stone(attic, 0, span, shoulder, eaves, 0);
+      attic.band(0, span, shoulder - 0.08, shoulder + 0.1, 0.16, lintel);
       // The stone piers and the deep cornice return all the way to
       // the recessed doors. Keep the roof terrace open above them.
       wall.band(0, span, base, shoulder, 0.04, precast);
@@ -563,39 +617,26 @@ function avenueFront(mass, glass, f, limestone) {
         }
       }
     } else {
-      // Continue the glazing around the returns of each open court.
-      const sash = (plane, x, half, level) => {
-        const y = base + level * (shoulder - base) / 3 + 0.58;
-        panes(glass, plane, x - half, x + half, y, y + 2.31, 2, level);
-        for (const t of [x - half, x, x + half]) plane.band(t - 0.05, t + 0.05, y, y + 2.31, 0.17, precast);
-        plane.band(x - half, x + half, y + 1.53, y + 1.62, 0.17, lintel);
-        plane.band(x - half - 0.09, x + half + 0.09, y - 0.11, y, 0.24, lintel);
-      };
-      for (let j = 0; j < count; j++) {
-        for (let k = 0; k < 4; k++) sash(wall, (j + 0.5) * span / count, 1.03, k);
-      }
+      avenueWindows(bricks, limestone, glass, wall, count, 1.06);
       if (court) {
         for (const [x, start, end] of [[left, 0, depth], [right, depth, 0]]) {
           const side = face(mass, point(x, start), point(x, end));
-          stone(side, 0, side.length, shoulder, eaves, 0);
-          for (let k = 0; k < 4; k++) sash(side, side.length / 2, 0.81, k);
-          side.band(0, side.length, shoulder - 0.08, shoulder + 0.1, 0.16, lintel);
+          avenueWindows(bricks, limestone, glass, side, 1, 0.67);
         }
         band(left, right, base, base + 0.62, 0.08, precast, -0.32);
         band(left, right, base + 0.62, base + 0.74, 0.15, lintel, -0.4);
       }
     }
-    const cap = eaves + (court ? 0 : 0.52);
-    if (!court) {
-      attic.band(0, span, eaves, cap, 0, precast, -5.1);
-      attic.band(0, span, cap, cap + 0.09, -0.39, roofs[0], -5.1);
-    }
+    // Keep the head level through both setbacks. Fold the entire
+    // parapet into the courts so no exposed cap hangs over a void.
+    const cap = eaves + 0.52;
     for (const [y, h, d, tone] of [
-      [-0.38, -0.1, 0.4, precast], [-0.1, 0.16, 0.68, lintel], [0.16, 0.34, 0.35, cornice],
+      [-0.52, -0.38, 0.37, precast], [-0.38, -0.1, 0.55, precast], [-0.1, 0.16, 0.84, lintel], [0.16, 0.34, 0.54, cornice],
     ]) {
       attic.band(0, span, cap + y, cap + h, d, tone, -0.54);
       if (court) {
-        for (const x of [left, right]) band(x - d, x + d, cap + y + 0.52, cap + h + 0.52, d, tone, depth);
+        band(left - 0.54, left + d, cap + y, cap + h, d, tone, depth);
+        band(right - d, right + 0.54, cap + y, cap + h, d, tone, depth);
       }
     }
   }
@@ -688,8 +729,8 @@ export function stationBase(mass, bricks, ring, decks) {
   upper.forEach((a, i) => brickFace(bricks, a, upper[(i + 1) % upper.length], shoulder, tone, base, { scale: 1 }));
 }
 
-export function stationFront(mass, glass, f, edge, limestone) {
-  if (edge === 15) return avenueFront(mass, glass, f, limestone);
+export function stationFront(mass, glass, f, edge, limestone, bricks) {
+  if (edge === 15) return avenueFront(mass, glass, f, limestone, bricks);
   const { band, length: w, point } = f;
   const [start, end] = shopSpan(edge, w);
   avenueShops(mass, glass, face(mass, point(start), point(end)), greenShops[edge], limestone);
