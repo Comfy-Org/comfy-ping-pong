@@ -79,7 +79,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const park = paths.get(400602388), court = paths.get(400685126);
   const bute = paths.get(400685127);
   brickWalk(bute.pts.slice(0, 7));
-  brickWalk(paths.get(400685130).pts);
+  const shopWalk = paths.get(400685130);
+  brickWalk(shopWalk.pts);
   brickWalk([[-570.5, 234.95], ...paths.get(400602385).pts.slice(1)], 2.2);
   brickWalk([...paths.get(400685115).pts.slice(0, 2), [-565.7, 246.96]]);
   brickWalk(paths.get(400685124).pts);
@@ -359,17 +360,13 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
 
   // Granite blocks end independently at each alley and crossing.
   const street = road(159589315), b = street.pts, york = road(116528464);
-  const bank = (r, side, links) => {
-    for (const link of links) run(r, link, [side]);
-  };
-  bank(street, 1, [
-    [[-431, 173.12], b[0], [-494.12, 204.15]], [[-502.17, 208.12], [-519.07, 216.5]],
-    [[-527.44, 220.64], [-536.5, 225.1]], [[-550.31, 231.99], [-566.7, 240.09]],
-  ]);
+  run(street, [[-431, 173.12], b[0], [-494.12, 204.15]], [1]);
+  run(street, [[-527.44, 220.64], [-536.5, 225.1]], [1]);
+  run(street, [[-550.31, 231.99], [-566.7, 240.09]], [1]);
   run(street, [[-430.53, 172.89], b[0], [-462.46, 188.53]], [-1]);
   // The last section faces the link. Fit the channel to the actual
   // mitre and stop at the dropped curb beside the Yarmouth crossing.
-  const [linkBank] = run(street, [[-481.24, 197.81], b[3], b[4], [-543.46, 228.53]], [-1]);
+  const linkBank = buteAprons({ mass, borders, clay, paving, crossingBed, landings }, street, shopWalk);
   const [westBank] = run(street, [[-551, 232.14], [-567, 240.24]], [-1]);
   const [a, end] = linkBank.stations.slice(-2), start = westBank.stations[0];
   const ramp = landings.find(l => l.crossing === 1324742539 && l.at(0, 0)[1] < y[11][1]);
@@ -394,6 +391,55 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   farragutPark(plan, mass, trees, { clay, gardens, paving });
   const { trim, drains, plates } = paving;
   return { clay, setts, tables, trim, drains, plates, gutter: paving.gutter };
+}
+
+// Between the Bute drives the two brick walks diverge from the street.
+// Tuck the verge under their headers, sharing the curb's mitred cuts.
+function buteAprons({ mass, borders, clay, paving, crossingBed, landings }, street, walk) {
+  const runs = [], b = street.pts;
+  banks(mass, runs, [[-481.24, 197.81], b[3], b[4], [-543.46, 228.53]], street.width, [-1], false);
+  banks(mass, runs, [[-502.17, 208.12], [-519.07, 216.5]], street.width, [1], false);
+  const [link, shops] = runs;
+  for (const stations of [link.stations.slice(0, -1), shops.stations]) {
+    paving.gutter({ stations }, { frameInlets: true });
+    for (let i = 1; i < stations.length; i++) {
+      const a = stations[i - 1], b = stations[i];
+      clay.shape([a(0), b(0), b(2.6), a(2.6)]);
+    }
+  }
+
+  // Turn the channel into each drive. Project the crossing lip onto
+  // the curb tangent so the granite and asphalt share the same curve.
+  function corner(curb, lip, back) {
+    const [x, z] = curb(0), [u, v] = curb(1);
+    const depth = (lip[0] - x) * (u - x) + (lip[1] - z) * (v - z);
+    const tip = [lip[0] - depth * (u - x), lip[1] - depth * (v - z)];
+    const arc = paving.returnGutter(curb(0), tip, lip);
+    // Overlap both asphalt beds beneath the channel at the skew cut.
+    const overlap = tip.map((c, i) => c + (c - curb(0)[i]) / 2);
+    crossingBed.shape([...arc, overlap, curb(-0.6)]);
+    clay.shape([...arc, back, curb(2.6)]);
+    return arc.slice(1);
+  }
+
+  // Build the curb and its header in one run, dropping only at the
+  // crossing lips. Both drives meet the block at their west landing.
+  function fromRamp({ stations }, crossing, side) {
+    const { at, length, width } = landings.find(l =>
+      l.crossing === crossing && l.at(0, 0)[0] < l.at(l.length, 0)[0]);
+    const arc = corner(stations[0], at(length, side * width / 2), at(0, side * width / 2));
+    return [...arc.reverse(), ...stations.map(s => s(0))];
+  }
+
+  // At the short end the zebra reaches the walk itself. Set a flush
+  // granite sill across the brick instead of narrowing the crossing.
+  const { point } = edgeFrame(...walk.pts);
+  const lip = point(0, walk.width / 2);
+  const turn = corner(shops.stations.at(-1), lip, point(1.6, walk.width / 2));
+  paving.sill(lip, point(0, -walk.width / 2));
+  banks(mass, borders, [...fromRamp(shops, 1215394596, 1), ...turn], 0, [1]);
+  banks(mass, borders, fromRamp(link, 1215394598, -1), 0, [-1]);
+  return borders.at(-1);
 }
 
 // The mapped path runs from Bute to York. Measure back from York to
