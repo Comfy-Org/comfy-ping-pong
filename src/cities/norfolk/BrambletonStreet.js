@@ -6,6 +6,7 @@ import { curb, sidewalkCurb, stairLawn } from './PlazaApproach.js';
 import { annexEntry, pressEntry } from './landmarks/PilotPlace.js';
 import { hagueId } from './landmarks/HagueCenter.js';
 import { edgeFrame } from './landmarks/Frontage.js';
+import { northAxis, northStair } from './landmarks/NorthPlaza.js';
 import { westRim } from './landmarks/PlazaStone.js';
 import { serviceFront, terminalBend } from './landmarks/BusTerminal.js';
 import { banks, panels } from './props/WalkRuns.js';
@@ -1665,17 +1666,26 @@ function arenaVerge({ walks, landings, downtown }, north, south) {
   downtown[first].startCut = start.cut;
   downtown.at(-1).endCut = end.cut;
 
-  // Widen the flush apron where the through walk crosses it, then
-  // draw both brick edges back in to meet the foot of the stair.
-  const depth = -84.02 - north[0], width = south[1] - north[1];
-  // Lay from the stair outwards so the flush granite sill meets
-  // the channel. The brick headers stay inside the two curb returns.
-  landings.push({ length: depth, width, files: 3, at: (t, d) => {
-    const flare = Math.sin(Math.PI * Math.max(0, depth - t - 1) / (depth - 1));
-    return [-84.02 - t, (north[1] + south[1]) / 2 + d * (1 + 0.16 * flare)];
-  } });
-  walks.shape([north, [-93.12, north[1]], [-91.92, -86.12], [-89.98, -86.37], [-83.93, -85.2],
-    [-84.02, -79.81], [-89.38, -80.27], [-91.97, -80.09], [-93.12, south[1]], south]);
+  // Cut the first course square to the last riser. Rotate the joints
+  // through the walk, straightening them before the flush granite sill.
+  const { width, clearance } = northStair;
+  const { point, length } = northAxis(PLAZA);
+  const toe = d => point(length - clearance, d);
+  const [startX] = toe(0);
+  const run = startX - north[0], throat = south[1] - north[1];
+  const at = (t, d) => {
+    const [x, z] = toe(d);
+    const v = Math.min(1, t / (run - 1.25));
+    const blend = v * v * (3 - 2 * v);
+    const sill = (north[1] + south[1]) / 2 + throat * d / width;
+    // Flare the two wings into the through walk, then hold the
+    // curb width for the full depth of the rounded returns.
+    const flare = d * 0.22 * Math.sin(Math.PI * v) ** 2;
+    return [x - t + (startX - x) * blend, z + blend * (sill - z) + flare];
+  };
+  landings.push({ length: run, width, files: 3, at });
+  const wing = side => Array.from({ length: 13 }, (_, i) => at(run * i / 12, side * width / 2));
+  walks.shape([...wing(-1), ...wing(1).reverse()]);
 }
 
 // Across from Scope the sidewalk and the building are slightly skewed.
@@ -1739,9 +1749,9 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass, turf) {
   // Form a continuous, flush concrete fan from the stair to the
   // gutter. Both wings share the actual inside edge of the granite.
   // Keep the asphalt on the through line, outside the two curves.
-  const cornerReturn = ([x, z], sign) => Array.from({ length: 9 }, (_, i) => {
-    const a = Math.PI * i / 16;
-    return [x + 1 - Math.cos(a), z + sign * 1.33 * (1 - Math.sin(a))];
+  const cornerReturn = ([x, z], sign) => Array.from({ length: 13 }, (_, i) => {
+    const a = Math.PI * i / 24;
+    return [x + 1.25 * (1 - Math.cos(a)), z + sign * 1.68 * (1 - Math.sin(a))];
   });
   const left = cornerReturn(north, -1), right = cornerReturn(south, 1).reverse();
   const before = [[-95.18, -90.6], ...left];

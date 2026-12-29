@@ -131,21 +131,22 @@ export function entranceStep(f, parts, back, front, end, level, y, rise, onTerra
   // Keep the pale flights and dark rail beds continuous across the
   // stair. Return the plaza clay between the beds on the long flats.
   const rail = railAxis(f), bed = f.grand ? 0.2 : f.charlotte ? 0.24 : 0.18;
-  // Along Saint Pauls the granite follows the outer cheeks instead of
+  // At the north and east stairs the granite follows the outer cheeks instead of
   // an interior rail. Keep the rest level and carry brick over the head.
   const half = f.width / 2;
-  const cuts = onTerrace ? [-half, -half + 0.24, half - 0.24, half]
+  const outerBeds = onTerrace || f.north;
+  const cuts = outerBeds ? [-half, -half + 0.24, half - 0.24, half]
     : f.corner ? [-half, -bed, bed, half]
     : [-half, -rail - bed, -rail + bed, rail - bed, rail + bed, half];
   for (let i = 1; i < cuts.length; i++) {
     const width = cuts[i] - cuts[i - 1], axis = cuts[i] - width / 2;
-    const granite = i % 2 === (onTerrace ? 1 : 0);
+    const granite = i % 2 === (outerBeds ? 1 : 0);
     const [x, z] = f.at(0, axis);
     const slab = stairSlab(front, end, level, y, rise, width);
     (granite ? parts.trim : parts.stair).add(slab, x, 0, z, f.turn);
     if (front <= back) continue;
     if (f.grand && !granite && back > 0) stairCourt(f, parts, back, front, level, width, axis);
-    else if ((f.grand || f.charlotte) && !granite) clayLanding(f, parts, back, front, level, width, axis);
+    else if ((f.grand || f.charlotte || f.north) && !granite) clayLanding(f, parts, back, front, level, width, axis);
     else if ((f.corner || (onTerrace && y === 0)) && !granite) tier(f, parts, back, front, level, width, axis);
     else stoneLanding(f, granite ? parts.trim : parts.flags, back, front, level, width, axis);
   }
