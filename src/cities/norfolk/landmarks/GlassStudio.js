@@ -6,24 +6,73 @@ import { topLight } from './Yarmouth.js';
 
 const darkBrick = t.windows[3];
 
-// The brick workshop wraps around the back of the original studio.
-// Fit each steel grid to its existing panes, including the narrow bays
-// at the angled corners. Only the high centre vents tip out.
-export function kilnWindow(mass, f, x, span, sill, head, index) {
+// Keep the steel grids on their original centres around the angled
+// workshop. Only the walls step back, leaving the roof edge continuous.
+export function kilnOutline(mass, glass, bricks, ring, top, tone) {
+  const outline = [], sill = 1.58, head = top - 0.7, depth = 0.34;
+  for (let i = 0; i < 7; i++) {
+    const f = face(mass, ring[i], ring[i + 1]);
+    const { length: w, point, band } = f;
+    const back = face(mass, point(0, -depth), point(w, -depth));
+    const count = Math.max(1, Math.round(w / 4.8)), pitch = w / count;
+    const span = Math.min(3.96, pitch - 0.71);
+    outline.push(ring[i]);
+    f.panel(0, w, 0, 0.32, t.bronze, 0.042, t.cornice);
+    band(0, w, top - 0.23, top - 0.12, 0.19, t.cornice);
+    band(0, w, top - 0.12, top + 0.04, 0.26, t.precast, -0.18);
+    // The brick texture runs from the right corner. Keep the courses
+    // aligned over the heads and below the sills, including short piers.
+    const pier = (l, r) => brickFace(bricks, point(l), point(r), top, tone, 0, { offset: w - r });
+    let start = 0;
+    for (let j = 0; j < count; j++) {
+      const x = (j + 0.5) * pitch, l = x - span / 2, r = x + span / 2;
+      const a = point(l), b = point(l, -depth), c = point(r, -depth), d = point(r);
+      outline.push(a, b, c, d);
+      pier(start, l);
+      start = r;
+      if (j) band(j * pitch - 0.16, j * pitch + 0.16, 0.29, top - 0.34, 0.128, tone);
+      band(l, r, 0, sill - 0.15, 0, tone, -depth);
+      band(l, r, head, top, 0, tone, -depth);
+      brickFace(bricks, a, d, sill - 0.15, tone, 0, { offset: w - r });
+      brickFace(bricks, a, d, top, tone, head, { offset: w - r, rise: head });
+      for (const [p, q] of [[a, b], [c, d]]) {
+        brickFace(bricks, p, q, head, tone, sill, { rise: sill });
+      }
+      // A sloped stone cap drains over the projecting drip edge.
+      const cap = z => f.rect(l - 0.14, r + 0.14, z, -depth);
+      band(l - 0.14, r + 0.14, sill - 0.15, sill - 0.052, 0.235, t.precast, -depth);
+      mass.loft(cap(0.235), cap(-0.21), sill - 0.052, sill, t.precast, { cap: true });
+      band(l - 0.1, r + 0.1, sill - 0.21, sill - 0.15, 0.14, t.masonry[2]);
+      band(l - 0.17, r + 0.17, head, head + 0.22, 0.142, t.stationBrick);
+      band(l - 0.21, r + 0.21, head + 0.22, head + 0.294, 0.208, t.cornice);
+      kilnWindow(mass, glass, back, x, span, sill, head, j);
+    }
+    pier(start, w);
+  }
+  return outline.concat(ring.slice(7));
+}
+
+// The high vents pivot at the head. A pair of short steel stays
+// reaches from the fixed jambs to the bottom of each tipped sash.
+function kilnWindow(mass, glass, f, x, span, sill, head, index) {
   const { band, panel } = f;
   const l = x - span / 2, r = x + span / 2, rail = head - 0.78;
   const panes = Math.round(span), pitch = span / panes;
-  band(l - 0.14, r + 0.14, sill - 0.15, sill, 0.235, t.precast);
-  band(l - 0.1, r + 0.1, sill - 0.21, sill - 0.15, 0.14, t.masonry[2]);
-  band(l - 0.17, r + 0.17, head, head + 0.22, 0.142, t.stationBrick);
-  band(l - 0.21, r + 0.21, head + 0.22, head + 0.294, 0.208, t.cornice);
+  lights(glass, f, l, r, sill, head, panes, t.slate, index);
   for (let j = 0; j <= panes; j++) {
     const u = l + j * pitch;
     band(u - 0.042, u + 0.042, sill, head, 0.149, t.slate);
     if (j === panes) continue;
     const mid = u + pitch / 2;
     if (j === Math.floor((panes - 1) / 2) && index % 2 === 0) {
-      topLight(mass, f, mid, pitch / 2 - 0.052, rail, head);
+      panel(u + 0.038, u + pitch - 0.038, rail, head - 0.05, t.tires, 0.083);
+      const half = pitch / 2 - 0.052;
+      topLight(mass, f, mid, half, rail, head);
+      for (const side of [-1, 1]) {
+        const hinge = mid + side * half;
+        const stay = d => f.rect(hinge - 0.015, hinge + 0.015, d, d - 0.036);
+        mass.loft(stay(0.329), stay(0.129), rail + 0.11, rail + 0.36, t.silver);
+      }
     } else panel(mid - 0.018, mid + 0.018, rail, head, t.slate, 0.109);
   }
   band(l, r, rail, rail + 0.085, 0.169, t.slate);

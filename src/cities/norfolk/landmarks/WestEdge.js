@@ -12,7 +12,7 @@ import { around, brickFace, face, sash } from './StreetFront.js';
 import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
 import { dormerCheeks, rowDormer, terraceHip, terraceStack, yarmouthWall } from './Yarmouth.js';
-import { gardenTower, originalStudio, studioPiers } from './GlassStudio.js';
+import { gardenTower, kilnOutline, originalStudio, studioPiers } from './GlassStudio.js';
 import { hallClerestory, studioCorner } from './WestCivic.js';
 import { westUpper, westWall } from './WestFront.js';
 
@@ -165,7 +165,9 @@ export function westEdge(mass, bricks, b, glass, decks) {
   const deck = id === 407401924;
   const duke = id === 407402909;
   const ring = duke ? dukeShops(mass, bricks, glass, b.ring, top, tone) : b.ring;
-  const outline = deck ? deckOutline(ring, bricks, base, foot) : ring;
+  const studio = id === 407402585;
+  const outline = deck ? deckOutline(ring, bricks, base, foot)
+    : studio ? kilnOutline(mass, glass, bricks, ring, top, tone) : ring;
   const park = id === 407402823;
   if (park) buteShops(mass, bricks, glass, ring, top, tone);
   else if (!duke) mass.block(outline, { holes, top, tone, roof: hip ? slate : roofs[1] });
@@ -177,7 +179,8 @@ export function westEdge(mass, bricks, b, glass, decks) {
       if ((park || duke) && i === entrance) return;
       if (id === 1390753088 && i === 2) return fusionEnd(mass, glass, bricks, decks, f, top);
       if (id === 407403206 && [3, 5, 6, 7].includes(i)) return;
-      if (id === 407402585 && i >= 7 && i <= 11) return originalStudio(mass, glass, bricks, f, i, top);
+      if (studio && i < 7) return;
+      if (studio && i <= 11) return originalStudio(mass, glass, bricks, f, i, top);
       let start = loop[i], end = loop[(i + 1) % loop.length];
       if (tower && (i === 3 || i === 4)) {
         if (i === 3) end = tower.garden;

@@ -4,7 +4,6 @@ import { yorkBase, yorkCanopy, yorkWindow } from './BelmontTrim.js';
 import { llewellynBay } from './BoulevardShops.js';
 import { factoryLight } from './BoulevardTrim.js';
 import { parkAwning, shopDoor, shopLight, shopSash } from './FarragutShops.js';
-import { kilnWindow } from './GlassStudio.js';
 import { fusionReturn } from './FusionDuke.js';
 import { dukeCourt, dukeReturn, fusionLevels } from './Fusion.js';
 import { belmontDeck } from './BelmontDeck.js';
@@ -210,12 +209,11 @@ function recreation(mass, glass, f, front, edge) {
 }
 
 function workshop(mass, glass, f, h, front, id, i) {
-  const industrial = id === 407402585;
   const steelBays = (id === 407401931 && (i === 6 || front)) || (id === 407402909 && i === 7);
   const park = id === 407402823;
   const shop = park || (id === 407401923 && i <= 1) || (id === 407402066 && front);
   const { length: w, panel, band } = f;
-  const floors = industrial ? 1 : Math.max(1, Math.round(h / 4.1));
+  const floors = Math.max(1, Math.round(h / 4.1));
   // The diagonal walk grazes the end wall at Llewellyn. End the
   // last sill on a broader brick pier before the walk turns.
   const fork = id === 407403206 && (i === 0 || i >= 11);
@@ -231,11 +229,10 @@ function workshop(mass, glass, f, h, front, id, i) {
       if (shop) shopDoor(mass, glass, f, x, span, head);
       else entry(glass, f, x, span, head, bronze, slate);
     } else {
-      const sill = industrial ? 1.58 : front ? 0.42 : 0.98;
+      const sill = front ? 0.42 : 0.98;
       const top = dy - 0.7;
       lights(glass, f, x - span / 2, x + span / 2, sill, top, Math.max(2, Math.round(span)), slate, j);
-      if (industrial) kilnWindow(mass, f, x, span, sill, top, j);
-      else if (shop) shopLight(f, x, span, sill, top, front);
+      if (shop) shopLight(f, x, span, sill, top, front);
       else panel(x - span / 2, x + span / 2, top - 0.78, top - 0.69, slate, 0.108);
       if (fork) llewellynBay(f, x, span, top);
     }
@@ -252,7 +249,7 @@ function workshop(mass, glass, f, h, front, id, i) {
       band(l - 0.087, r + 0.087, dy - 0.7, dy - 0.52, 0.17, cornice);
       for (const d of [l, r]) band(d - 0.055, d + 0.055, y, dy - 0.7, 0.126, bronze);
     }
-    if (j) band(a - 0.16, a + 0.16, 0.29, h - 0.34, 0.128, industrial ? red : cornice);
+    if (j) band(a - 0.16, a + 0.16, 0.29, h - 0.34, 0.128, cornice);
   }
   if (floors > 1) band(0, w, dy - 0.16, dy + 0.04, 0.25, precast);
 }
