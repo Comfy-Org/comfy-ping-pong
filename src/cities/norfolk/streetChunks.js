@@ -136,9 +136,9 @@ export function streetChunks(street, shadows, benches, mass) {
         // Group roughly two bays of rim at a time and keep each gallery
         // planter's coping together, separate from the roof above.
         [coping(), 30],
-        // Separate each buttress from its pair of rim panels. Allow longer
-        // runs for the granite hoods and reveals around the gallery.
-        [castStone(), 18], [granite(), 24],
+        // Split at the jump from each buttress to the rim panels. Cap
+        // runs at one 112-triangle shoe so it can drop out below the fork.
+        [castStone(), 18, 112], [granite(), 24],
         // Follow the bearing pads, soffit and concourse beam in arcs.
         // Cap dense runs of frames and stairs separately.
         [concreteDeep(), 48, 384],
