@@ -717,29 +717,26 @@ export class Ground {
         greenFront(granby, streetBrick, b, roofDecks, shadows);
       } else if (nearby) addFrontage(mass, b, granby);
     }
-    // Fronts and roofs from separate blocks share materials. Runs of three
-    // boxes (36 triangles) let the camera and sun trim each batch separately.
-    const buildingRanges = { cullRanges: true, rangeSize: 36 };
+    // Split shared materials at jumps between blocks. Cap dense runs so
+    // the camera and sun can still trim long stretches of a single facade.
+    const addSurface = (id, mesh, radius = 96) => {
+      mesh.position.y = STREET;
+      this.chunks.addStatic(id, mesh, {
+        cullRanges: true, rangeSize: nearbyTriangleRanges(mesh.geometry.attributes.position.array, radius, 96),
+      });
+    };
     if (!roofDecks.empty) {
-      const decks = roofDecks.mesh(surface.roofDeck(), 'St Pauls and MacArthur roof decks');
-      decks.position.y = STREET;
-      this.chunks.addStatic('roof-decks', decks, buildingRanges);
+      addSurface('roof-decks', roofDecks.mesh(surface.roofDeck(), 'St Pauls and MacArthur roof decks'));
     }
     const brickMaterial = surface.streetBrick();
     if (!streetBrick.empty) {
-      const brick = streetBrick.mesh(brickMaterial, 'Downtown street masonry');
-      brick.position.y = STREET;
-      this.chunks.addStatic('downtown-masonry', brick, buildingRanges);
+      addSurface('downtown-masonry', streetBrick.mesh(brickMaterial, 'Downtown street masonry'));
     }
     if (!limestone.empty) {
-      const stone = limestone.mesh(surface.courtLimestone(), 'Monticello limestone');
-      stone.position.y = STREET;
-      this.chunks.addStatic('monticello-limestone', stone, buildingRanges);
+      addSurface('monticello-limestone', limestone.mesh(surface.courtLimestone(), 'Monticello limestone'));
     }
     if (!washedBrick.empty) {
-      const warehouse = washedBrick.mesh(surface.limewash(), 'Monticello warehouse masonry');
-      warehouse.position.y = STREET;
-      this.chunks.addStatic('warehouse-masonry', warehouse, buildingRanges);
+      addSurface('warehouse-masonry', washedBrick.mesh(surface.limewash(), 'Monticello warehouse masonry'), 32);
     }
     if (!towerPanes.empty) {
       const panes = new THREE.Mesh(towerPanes.geometry(), surface.towerGlass());
@@ -761,7 +758,7 @@ export class Ground {
     this.chunks.addStatic('granby-fronts', shops.group, {
       cullRanges: true,
       rangeSize: mesh => mesh === shops.glass || mesh.material === brickMaterial
-        ? panelRanges.rangeSize : buildingRanges.rangeSize,
+        ? panelRanges.rangeSize : 36,
     });
     this.chunks.addStatic('brambleton-fronts', brambleton.build(STREET), panelRanges);
     const wheels = parkInLots(mass, this._parkingBays, shadows, this.colliders);
