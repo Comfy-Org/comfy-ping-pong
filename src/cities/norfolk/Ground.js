@@ -878,7 +878,7 @@ export class Ground {
         surface.ribbed(), surface.galleryShrubs(), surface.planting(), surface.planterFinish(),
       ]);
       const terrace = surface.terraceStone(), fascia = surface.poolFascia(), granite = surface.granite();
-      const froth = surface.aeration();
+      const froth = surface.aeration(), flagpoles = surface.aluminium();
       // The pool UVs and flag positions change every frame. CityChunks
       // already excludes the spray points and instanced ripples.
       this.chunks.addStatic('plaza-gardens', this.gardens.group, {
@@ -892,6 +892,9 @@ export class Ground {
           if (material === granite) return nearbyTriangleRanges(xyz, 26, 96);
           // Split the white water at gaps between jets without reordering transparent faces.
           if (material === froth) return nearbyTriangleRanges(xyz, 15);
+          // Three runs cover the mount and cleats. Keep the shaft and finial
+          // together, then split at the jump down to the next pole's base.
+          if (material === flagpoles) return nearbyTriangleRanges(xyz, 10.8, 104);
           return groupedSurfaces.has(material) ? nearbyTriangleRanges(xyz, 6, 288) : 36;
         },
       });
