@@ -162,8 +162,9 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
     };
     landings.push({ at, width, length, files });
   };
+  const splay = 1.1;
   for (const { t, width } of stairs) {
-    approach(t, width, run, 1.1);
+    approach(t, width, run, splay);
   }
   // Fan the last slab clear of the tree grate. The inner sidewalk
   // changes bearing here, so fit the two ends to their own segments.
@@ -224,19 +225,33 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
   };
   approach(cornerStair.t - aisle / 2, aisle, cornerStair.run, 0, northEdge);
 
-  // A single six-file walk serves both door bays. Return the two
-  // side courts to the stair flares, leaving a brick strip under each
-  // pier. The last course in all three runs follows the same sidewalk.
-  const mid = (start + end) / 2;
-  const half = (end - start) / 2;
-  const inside = half / 2 - 1.18, outside = half / 2 + 1.18;
-  approach(mid, 2 * inside, 0.18, 0, join, 6);
+  // A continuous scored forecourt between the stair fans. Keep a
+  // square clay bed around each pier and run the door aisle through
+  // to the walk. Align the two cross aisles with the plinth faces.
+  const mid = (start + end) / 2, pitch = (end - start) / 4;
+  const bed = 1.18, behind = 2.58, front = behind + 2 * bed;
+  approach(mid, 2 * (pitch - bed), .18, 0, join, 6);
   for (const side of [-1, 1]) {
-    const wing = half - 0.85;
-    approach(mid + side * (wing + outside) / 2, wing - outside, 0.18);
-    const a = mid + side * inside, b = mid + side * outside;
-    walks.shape([point(a, 0.18), point(b, 0.18), point(b, 2.58), point(a, 2.58)]);
-    walks.shape([point(a, 4.96), point(b, 4.96), join(b), join(a)]);
+    const axis = mid + side * pitch;
+    approach(axis, 2 * bed, .18, 0, t => point(t, behind));
+    approach(axis, 2 * bed, front);
+
+    // Follow the inner cheek up to the toe, then share the actual
+    // diagonal edge of the adjoining stair ramp out to the sidewalk.
+    const inside = axis + side * bed;
+    const stair = stairs[side < 0 ? 0 : 1];
+    const cheek = stair.t - side * stair.width / 2;
+    const lip = cheek - side * splay;
+    const width = Math.abs(inside - cheek);
+    const from = point(inside, run), to = join(inside);
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const across = d => .5 - side * d / width;
+    const wall = side < 0 ? start : end;
+    approach((inside + wall) / 2, Math.abs(wall - inside), .18, 0, t => point(t, run), 3);
+    landings.push({ width, length, files: 3, at(t, d) {
+      const u = across(d);
+      return mix(point(inside + (cheek - inside) * u, run), join(inside + (lip - inside) * u), t / length);
+    } });
   }
 }
 

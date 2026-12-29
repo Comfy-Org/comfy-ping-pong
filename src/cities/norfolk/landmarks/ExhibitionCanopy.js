@@ -16,7 +16,7 @@ const canopy = building(canopyId);
 const [innerSouth, innerNorth, outerNorth, outerSouth] = canopy.ring;
 // The shallow folded roof springs from a broad circular capital.
 // https://homepages.bluffton.edu/~sullivanm/virginia/norfolk/scope/scope.html
-const bearing = 3.84, roofHeight = 5.39;
+const bearing = 3.76, roofHeight = 5.39;
 const eave = roofHeight - .23;
 const bearings = [0.25, 0.75];
 const mix = (p, q, t) => p.map((n, i) => n + t * (q[i] - n));
@@ -70,17 +70,16 @@ export function exhibitionSupports({ walls, trim, cap }, shells, street) {
     shell(shells, trim, u, street);
     // Clipped granite base, full-height ribbed plinth and thin projecting
     // cap. Leave the entire load path within the original pier boxes.
-    trim.box(1.54, .14, 1.54, x, street, z, turn);
-    walls.add(fluted([[.14, 1.66, 1.66, 0, 0], [1.64, 1.66, 1.66, 0, 0]], .08), x, street, z, turn);
-    cap.add(casting([[1.64, 1.68, 1.68, 0, 0], [1.69, 1.76, 1.76, 0, 0],
-      [1.89, 1.76, 1.76, 0, 0]], .045), x, street, z, turn);
-    // Ease the four arrises into the round bearing at the spring line.
+    trim.box(1.74, .095, 1.74, x, street, z, turn);
+    walls.add(fluted([[.095, 1.82, 1.82, 0, 0], [1.77, 1.82, 1.82, 0, 0]], .1), x, street, z, turn);
+    cap.add(casting([[1.77, 1.82, 1.82, 0, 0], [1.8, 1.86, 1.86, 0, 0],
+      [1.98, 1.86, 1.86, 0, 0]], .17), x, street, z, turn);
+    // Keep four broad, unbroken planes from the coping to the neck.
+    // The deepening corner cuts meet the circular fan above.
     const column = casting([
-      [1.89, 1.62, 1.62, 0, 0, 0, .065],
-      [2.09, 1.56, 1.56, 0, 0, 0, .115],
-      [bearing - .24, 1.19, 1.19, 0, 0, 0, .29],
-      [bearing, 1.16, 1.16, 0, 0, 0, .34],
-    ], 0, [.87, 1.07, .95, .69]);
+      [1.98, 1.72, 1.72, 0, 0, 0, .08],
+      [bearing, 1.04, 1.04, 0, 0, 0, .305],
+    ], 0, [1.03, .72]);
     const { uv } = column.attributes;
     for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 3);
     shells.add(column, x, street, z, turn);
@@ -100,6 +99,19 @@ export function exhibitionSupports({ walls, trim, cap }, shells, street) {
     const width = pitch - .36;
     walls.add(fluted([[.17, width, .17, 0, 0], [.84, width, .17, 0, 0],
       [1.1, width + .21, .33, 0, -.045], [1.19, width + .21, .33, 0, -.045]], .04), x, 0, z, angle);
+    // Continue the plinths' rough aggregate across the two solid
+    // wings, with deep vertical joints and a projecting precast sill.
+    // The central pair stays open for the full-height bronze screens.
+    if (i === 0 || i === 3) {
+      const bay = (pitch - .8) / 3;
+      for (let j = 0; j < 3; j++) {
+        const [u, v] = point(t + .4 + (j + .5) * bay, .113);
+        walls.add(fluted([[.125, bay - .055, .15, 0, 0],
+          [1.59, bay - .055, .15, 0, 0], [1.73, bay - .025, .2, 0, -.025]], .032), u, street, v, angle);
+        cap.add(casting([[1.73, bay - .015, .21, 0, -.025],
+          [1.88, bay - .015, .21, 0, -.025], [1.91, bay - .04, .17, 0, -.025]], .018), u, street, v, angle);
+      }
+    }
     for (const side of [-1, 1]) {
       const [u, v] = point(t + pitch * (.5 + side * .25), -.055);
       cap.add(casting([[1.19, pitch / 2 - .022, .59, 0, 0],
@@ -233,25 +245,14 @@ function lowerHall(mass, glass) {
   for (let j = 0; j < 4; j++) {
     const left = j * pitch, right = left + pitch;
     const doors = j === 1 || j === 2;
-    const sill = doors ? 0.065 : 1.74;
-    const depth = doors ? 0.072 : 0.139;
+    const sill = doors ? 0.065 : 1.91;
+    const depth = 0.072;
     const side = 0.4, pane = (pitch - 2 * side) / 4;
     const [gx, gz] = f.point(left + pitch / 2, depth);
     glass.add(new THREE.PlaneGeometry(pitch - 2 * side, 2.56 - sill), gx, (sill + 2.56) / 2, gz, turn);
-    band(left + 0.22, right - 0.22, 0, sill, 0.18, doors ? cornice : precast);
-    if (!doors) {
-      // Return the ribbed base into the two stair cheeks. A recessed
-      // bronze grille sits beneath each bank of high lights.
-      const l = left + side, r = right - side;
-      band(l, r, .16, sill - .17, .186, slate, .14);
-      for (let j = 0; j < 32; j++) {
-        const p = l + (j + .5) * (r - l) / 32;
-        band(p - .031, p + .031, .16, sill - .17, .232, bronze, .18);
-      }
-      band(l, r, sill - .17, sill, .235, lintel, .12);
-    }
+    band(left + .22, right - .22, 0, doors ? sill : .125, .18, doors ? cornice : precast);
     const frame = (l, r, y, top, projection = 0.058) => band(l, r, y, top, depth + projection, bronze, depth - 0.019);
-    frame(left + side, right - side, 2.12, 2.23);
+    if (doors) frame(left + side, right - side, 2.12, 2.23);
     for (let i = 0; i <= 4; i++) {
       const a = left + side + i * pane;
       const half = doors && i % 2 === 0 ? 0.062 : 0.036;
@@ -277,17 +278,23 @@ function lowerHall(mass, glass) {
   }
 }
 
-// Fan the coffers out from a circular bearing to the four straight
-// eaves. Cut the recesses into the sloping soffit, so adjacent ribs
-// share a lower edge even across the curved part of the shell.
+// The ribs fan out from each pier, then straighten into an orthogonal
+// grid. A full corner panel closes the gap where two outer rows meet.
 function shell(stone, trim, u, street) {
   const hub = at(u, 0.4);
-  const rim = [];
-  for (let j = 0; j < 8; j++) rim.push(at(u - 0.25 + j / 16, 0));
-  for (let j = 0; j < 8; j++) rim.push(at(u + 0.25, j / 8));
-  for (let j = 0; j < 8; j++) rim.push(at(u + 0.25 - j / 16, 1));
-  for (let j = 0; j < 8; j++) rim.push(at(u - 0.25, 1 - j / 8));
-
+  const axis = Math.atan2(innerNorth[1] - innerSouth[1], innerNorth[0] - innerSouth[0]);
+  const circle = (radius, i, height) => {
+    const angle = axis + (i - 12) * Math.PI / 16;
+    return [hub[0] + radius * Math.cos(angle), height, hub[1] + radius * Math.sin(angle)];
+  };
+  // The bearings sit closer to the plaza than the street. Give the
+  // street row the longer cantilever, keeping the inner ring concentric.
+  const corners = [[-.25, 0], [.25, 0], [.25, 1], [-.25, 1]];
+  const inset = [[-.17, .12], [.17, .12], [.17, .73], [-.17, .73]];
+  const vertex = ([s, t], y) => {
+    const [x, z] = at(u + s, t);
+    return [x, y, z];
+  };
   const positions = [], uv = [], colors = [];
   const quad = (a, b, c, d, light = 1) => {
     for (const p of [a, b, d, b, c, d]) {
@@ -296,48 +303,54 @@ function shell(stone, trim, u, street) {
       colors.push(light, light, light);
     }
   };
-  // The inner ring has equal angles. Blend to equal rectangular bays
-  // towards the fascia so the corner coffers keep their full width.
-  const axis = Math.atan2(innerNorth[1] - innerSouth[1], innerNorth[0] - innerSouth[0]);
-  const perimeter = (radius, t, height) => rim.map(([x, z], i) => {
-    const angle = axis + (i - 12) * Math.PI / 16;
-    return [THREE.MathUtils.lerp(hub[0] + radius * Math.cos(angle), x, t), height,
-      THREE.MathUtils.lerp(hub[1] + radius * Math.sin(angle), z, t)];
-  });
-  const throat = perimeter(.54, 0, bearing - .034);
-  const collar = perimeter(1.53, 0, bearing + .21);
-  const courses = [collar, perimeter(2.52, .02, bearing + .49),
-    perimeter(2.92, .27, bearing + .75), perimeter(3.06, .61, bearing + 1.02),
-    perimeter(0, 1, eave)];
-  for (let i = 0; i < rim.length; i++) {
-    const j = (i + 1) % rim.length;
-    quad(throat[i], collar[i], collar[j], throat[j], 0.78);
-    for (let k = 1; k < courses.length; k++) {
-      const lo = courses[k - 1], hi = courses[k];
-      const cell = (w, d, h) => {
-        const corner = (s, t) => {
-          const p = mix(mix(lo[i], lo[j], s), mix(hi[i], hi[j], s), t);
-          p[1] += h;
-          return p;
-        };
-        return [corner(w, d), corner(w, 1 - d), corner(1 - w, 1 - d), corner(1 - w, d)];
+  // Offset along each edge in metres. Narrow ends of the fan need
+  // the same rib thickness as the wide ends. Stop below the roof deck.
+  const coffer = (points, depth, lamp = false) => {
+    const cell = (inset, lift) => points.map((p, i) => {
+      const step = q => {
+        const d = Math.hypot(q[0] - p[0], q[2] - p[2]);
+        return p.map((v, k) => (q[k] - v) * inset / d);
       };
-      const width = 0.048 / Math.hypot(hi[i][0] - hi[j][0], hi[i][2] - hi[j][2]);
-      const depth = 0.045 / Math.hypot(hi[i][0] - lo[i][0], hi[i][2] - lo[i][2]);
-      const edges = [cell(0, 0, 0), cell(width, depth, 0),
-        cell(width * 1.47, depth * 1.47, 0.033), cell(width * 1.72, depth * 1.72, 0.44 - 0.07 * k)];
-      for (let m = 1; m < edges.length; m++) {
-        const a = edges[m - 1], b = edges[m];
-        for (let n = 0; n < 4; n++) {
-          const next = (n + 1) % 4;
-          quad(a[n], a[next], b[next], b[n], m === 3 ? 0.76 : 1);
-        }
+      const a = step(points[(i + 1) % 4]), b = step(points[(i + 3) % 4]);
+      return [p[0] + a[0] + b[0], Math.min(roofHeight - .17, p[1] + a[1] + b[1] + lift),
+        p[2] + a[2] + b[2]];
+    });
+    const lip = cell(.049, 0), reveal = cell(.074, .036), back = cell(.092, depth);
+    for (const [a, b, light] of [[points, lip, 1], [lip, reveal, .9], [reveal, back, .66]]) {
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        quad(a[i], a[j], b[j], b[i], light);
       }
-      const recess = edges.at(-1);
-      quad(...recess, 0.36 + k * 0.068);
-      if (k === 3 || (k === 2 && i % 2 === 0)) {
-        const [x, y, z] = mix(recess[0], recess[2], 0.5);
-        trim.add(new THREE.CylinderGeometry(0.094, 0.094, 0.42, 10), x, street + y - 0.18, z);
+    }
+    quad(...back, .53);
+    if (lamp) {
+      const [x, y, z] = mix(back[0], back[2], .5);
+      trim.add(new THREE.CylinderGeometry(.094, .094, .42, 10), x, street + y - .18, z);
+    }
+  };
+
+  // Project a joint on the inner rectangle straight out to the eave.
+  const outer = (edge, t) => {
+    const p = mix(inset[edge], inset[(edge + 1) % 4], t);
+    const normal = 1 - edge % 2;
+    p[normal] = corners[edge][normal];
+    return vertex(p, eave);
+  };
+  for (let side = 0; side < 4; side++) {
+    const prev = (side + 3) % 4, next = (side + 1) % 4;
+    const square = t => vertex(mix(inset[side], inset[next], t), 4.81);
+    const ray = i => {
+      const n = side * 8 + i;
+      return [circle(.512, n, bearing - .012), circle(1.35, n, bearing + .19),
+        circle(2.32, n, 4.31), square(i / 8), outer(side, i / 8)];
+    };
+    coffer([square(0), outer(prev, 1), vertex(corners[side], eave), outer(side, 0)], .14);
+    for (let j = 0; j < 8; j++) {
+      const a = ray(j), b = ray(j + 1);
+      quad(a[0], a[1], b[1], b[0], .82);
+      for (let k = 1; k <= 3; k++) {
+        coffer([a[k], a[k + 1], b[k + 1], b[k]], .46 - k * .075,
+          k === 2 || (k === 3 && j > 0 && j < 7));
       }
     }
   }
@@ -385,9 +398,9 @@ export function exhibitionCanopy(mass, { ring }, shadows, glass, street, decks) 
   // Leave the soffit open so the square coffers read from the walk.
   mass.block(ring, { base: top - 0.15, top: top - 0.14, tone: cornice, roof: roofs[1], edges: false });
   around(mass, ring, ({ length, band }) => {
-    band(0, length, eave - .01, eave + .035, 0.024, bronze, -0.14);
+    band(0, length, eave - .01, eave + .035, 0.024, cornice, -0.14);
     band(0, length, eave + .035, top + 0.03, 0.038, precast, -0.17);
-    band(-0.046, length + 0.046, top + 0.03, top + 0.076, 0.054, lintel, -0.21);
+    band(-0.046, length + 0.046, top + 0.03, top + 0.048, 0.054, lintel, -0.21);
   });
   // Soft shade on the forecourt between the two flanking flights.
   const shade = d => [at(.03 - d, .06 - d), at(.97 + d, .06 - d),
@@ -401,7 +414,7 @@ export function exhibitionCanopy(mass, { ring }, shadows, glass, street, decks) 
     ];
     canopyRoof(decks, roof(1), roof(0.052), top);
 
-    shadows.pad(x, street, z, 1.79, 1.79, Math.atan2(a[1] - b[1], b[0] - a[0]), 0.9);
+    shadows.pad(x, street, z, 1.86, 1.86, Math.atan2(a[1] - b[1], b[0] - a[0]), 0.9);
     const half = 1.16;
     piers.push({ minX: x - half, maxX: x + half, minZ: z - half, maxZ: z + half, name: 'wall' });
   }
