@@ -1,7 +1,7 @@
 import { FRONTAGE as t, leafTints } from '../materials.js';
 import { openRail } from './FusionDuke.js';
-import { slidingDoor } from './ChurchStreet.js';
-import { brickFace, face, lights } from './StreetFront.js';
+import { slidingDoor, streetFinish } from './ChurchStreet.js';
+import { brickFace, face, lights, sash } from './StreetFront.js';
 
 // The gold section midway along Church has a full-height window pier
 // between two stacks of deep balconies. The bottom ones sit behind
@@ -46,6 +46,88 @@ function balconyGuard(mass, f, l, r, y, line) {
   for (const x of [l, middle, r]) {
     band(x - 0.067, x + 0.067, y, y + 0.046, line + 0.064, t.slate, line - 0.12);
   }
+}
+
+// On the Lincoln return the balconies start above a continuous brick
+// storey. Cut only the three stacks into the shell and bridge each
+// opening at the roof, leaving the existing ground window in place.
+const courtFloors = [3.64, 7.02, 10.4];
+function courtStack(mass, glass, f, seed) {
+  const { point, length: w, band } = f;
+  const inset = 0.91, l = 0.21, r = w - l;
+  const back = face(mass, point(0, -inset), point(w, -inset));
+  const left = w * 0.26, right = w - left;
+  band(0, w, 0, 3.46, 0, t.masonry[4], -inset);
+  back.panel(l, r, 3.46, 13.56, t.slate, 0.024);
+  for (const a of [0, r]) {
+    band(a, a + l, 3.46, 13.56, 0.98, t.precast, -inset);
+    band(a, a + l, 3.46, 13.56, 1.038, t.lintel, 0.98);
+  }
+  for (const y of courtFloors) {
+    band(l, r, y - 0.21, y, 0.99, t.cornice, -inset);
+    band(l, r, y - 0.17, y - 0.04, 1.026, t.slate, 0.98);
+    lights(glass, back, left, right, y + 0.09, y + 2.68, 2, t.silver, seed);
+    slidingDoor(back, y);
+    for (const x of [left, right]) back.band(x - 0.047, x + 0.047, y + 0.07, y + 2.68, 0.136, t.silver);
+    back.band(left, right, y + 2, y + 2.067, 0.112, t.silver);
+    balconyGuard(mass, f, l + 0.025, r - 0.025, y, 0.87);
+  }
+  band(0, w, 13.56, 13.91, 1.074, t.lintel, -1.19);
+  band(0, w, 13.91, 14.14, 1.18, t.slate, -1.21);
+  band(0, w, 14.14, 14.2, 1.21, t.silver, -1.23);
+  for (const x of [w / 3, 2 * w / 3]) band(x - 0.018, x + 0.018, 14.2, 14.237, 1.2, t.slate, -1.21);
+  return [point(0), point(0, -inset), point(w, -inset), point(w)];
+}
+
+// Keep the running bond aligned across the piers and the short bands
+// between window pairs. The sills project past the face of the siding.
+export function lincolnWing(mass, brick, formwork, glass, { length, point }) {
+  const count = Math.round(length / 4.36), pitch = length / count, cuts = [];
+  for (let j = 0; j < count; j++) {
+    const f = face(mass, point(j * pitch), point((j + 1) * pitch));
+    const x = pitch / 2;
+    brickFace(brick, f.point(0), f.point(pitch), 3.46, t.masonry[4]);
+    sash(glass, f, x, 1.83, 0.88, 2.95, j);
+    f.band(x - 1.04, x + 1.04, 0.72, 0.87, 0.189, t.precast);
+    f.band(x - 1.07, x + 1.07, 2.99, 3.16, 0.126, t.masonry[3]);
+    if (j % 5 === 2) {
+      cuts.push(...courtStack(mass, glass, f, j + 4));
+      continue;
+    }
+    const clay = j % 10 >= 8;
+    const [depth, top, tone] = clay ? [0.62, 14.69, t.masonry[0]] : [0.39, 14.22, t.lintel];
+    const plane = d => face(mass, f.point(0, d), f.point(pitch, d));
+    const wall = plane(depth), back = plane(depth - 0.26);
+    const l = pitch * 0.26, r = pitch - l;
+    const fill = (a, b, low, high) => {
+      f.band(a, b, low, high, depth, tone);
+      brickFace(clay ? brick : formwork, wall.point(a), wall.point(b), high, tone, low,
+        { offset: a, rise: low - 3.59 });
+    };
+    f.band(0, pitch, 3.44, 3.66, depth + 0.27, t.lintel);
+    fill(0, l, 3.66, top);
+    fill(r, pitch, 3.66, top);
+    if (!clay) {
+      for (const u of [0.068, pitch - 0.068]) wall.band(u - 0.04, u + 0.04, 3.66, top, 0.078, t.precast);
+    }
+    let base = 3.66;
+    for (const y of courtFloors) {
+      const sill = y + 0.65, head = y + 2.68;
+      fill(l, r, base, sill);
+      base = head;
+      lights(glass, back, l, r, sill, head, 2, t.slate, j + 4);
+      back.panel(l, r, head - 0.68, head - 0.614, t.slate, 0.113);
+      back.panel(x - 0.042, x + 0.042, sill, head, t.slate, 0.13);
+      for (const u of [l, r]) back.band(u - 0.042, u + 0.042, sill, head, 0.13, t.slate);
+      wall.band(l - 0.102, r + 0.102, sill - 0.09, sill, 0.159, t.slate, -0.26);
+      wall.band(l - 0.102, r + 0.102, head, head + 0.093, 0.112, t.slate, -0.26);
+      streetFinish(wall, y, clay);
+    }
+    fill(l, r, base, top);
+    f.band(0, pitch, 13.82, top, 0, tone, -1.19);
+    f.band(0, pitch, top, top + 0.26, depth + 0.22, t.slate, -1.21);
+  }
+  return cuts;
 }
 
 function loggias(mass, glass, f, grey = false) {

@@ -2,6 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { building } from '../plan.js';
 import { buteCorner, buteCourt } from './ButeCourts.js';
 import { buteTower, sideEntry } from './ChurchBute.js';
+import { lincolnWing } from './ChurchLoggias.js';
 import { apartmentBay, streetFinish, towerPorch, woodBay } from './ChurchStreet.js';
 import { churchCuts, cornerBeds, panelCount, panelWing, terraceCut, towerFrame, towerWindows } from './ChurchPanels.js';
 import { churchTerrace, towerLanding } from './ChurchTerrace.js';
@@ -117,7 +118,9 @@ function postalHall(shops, { glass, decks }, r) {
 function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
   const terrace = face(mass, ring[7], ring[8]);
   const street = face(mass, ring[10], ring[0]);
-  const outline = [...ring.slice(0, 8), ...terraceCut(terrace), ...ring.slice(8), ...churchCuts(street)];
+  const court = lincolnWing(mass, brick, formwork, glass, face(mass, ring[4], ring[5]));
+  const outline = [...ring.slice(0, 5), ...court, ...ring.slice(5, 8), ...terraceCut(terrace),
+    ...ring.slice(8), ...churchCuts(street)];
   mass.block(outline, { top: 13.87, tone: precast, roof: roofs[1], edges: false });
   roofSheets(decks, ring, 13.9, 10);
   const towerDepth = 2 * street.length / panelCount(10);
@@ -129,6 +132,7 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
   apartmentCorner(mass, decks, entry, towerDepth, entry.length / entryBays);
   for (const x of [18, 46, 73, 94]) airBank(mass, street, x, 10, 13.9, 2);
   around(mass, ring, (f, i) => {
+    if (i === 4) return;
     const { length: w, point, band } = f;
     const n = i === 9 ? entryBays : [7, 8, 10].includes(i) ? panelCount(i) : Math.round(w / 4.36);
     const pitch = w / n;
@@ -152,7 +156,7 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
       brickFace(brick, point(a), point(b), 3.59, masonry[4]);
       const corner = i === 10 || i === 9;
       const inset = i === 10 && j === 1;
-      const porch = j % 5 === 2 && (i === 4 || i === 0);
+      const porch = j % 5 === 2 && i === 0;
       const clay = corner || (!porch && j % 10 >= 8);
       // The single red bay beside the siding steps back and finishes
       // below the charcoal frame around the two corner windows.
