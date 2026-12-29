@@ -223,7 +223,14 @@ export class Ground {
         geometry.boundingBox = geometry.boundingSphere.getBoundingBox(new THREE.Box3());
       }
     });
-    this.chunks.addStatic('town-point-festival', festival, { cullRanges: true, rangeSize: 36 });
+    // Split the static foam at jumps between jets without reordering
+    // translucent faces. Keep the pool and stage on their existing ranges.
+    const foam = surface.foam();
+    this.chunks.addStatic('town-point-festival', festival, {
+      cullRanges: true,
+      rangeSize: ({ material, geometry }) => material === foam
+        ? nearbyTriangleRanges(geometry.attributes.position.array, 0.75) : 36,
+    });
     await breathe();
     this._buildings(shadows, mass);
     await breathe();
