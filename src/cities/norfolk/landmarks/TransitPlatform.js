@@ -178,14 +178,44 @@ function berth({ group, colliders, mass }, ring, i) {
   colliders.push(...strips([at(-1, 1), at(1, 1), at(1, -1), at(-1, -1)], { step: .4 }));
 }
 
-export function platformFittings(ctx, ring, ties) {
-  const { axis, mass, spans, height, center, shadows, colliders } = ctx;
-  const { rect, band, point } = axis;
-  const frame = benchFrame();
-  const round = (x, z, radius) => Array.from({ length: 10 }, (_, j) => {
+function round(x, z, radius) {
+  return Array.from({ length: 10 }, (_, j) => {
     const a = j * Math.PI / 5;
     return [x + radius * Math.cos(a), z + radius * Math.sin(a)];
   });
+}
+
+// The island standards and the smaller posts around the waiting hall
+// carry the same folded reflector. Face it away from the glazing.
+function canopyUplight(mass, { point, rect, band }, s, d, side, radius = .138) {
+  const [x, z] = point(s, d);
+  const sleeve = round(x, z, radius + .033);
+  mass.loft(round(x, z, radius + .003), sleeve, 2.81, 2.93, t.windows[2]);
+  mass.loft(sleeve, sleeve, 2.93, 3.23, t.silver, { cap: true });
+  const plate = (v, w, depth) => rect(s - w, s + w, d + side * v + depth, d + side * v - depth);
+  const throat = plate(.32, .105, .097), rim = plate(.42, .242, .309);
+  mass.loft(throat, rim, 2.94, 3.13, t.silver, { soffit: true });
+  mass.loft(rim, rim, 3.13, 3.156, t.slate);
+  mass.loft(rim, plate(.42, .23, .3), 3.156, 3.2, t.lintel, { cap: true });
+  band(s - .068, s + .068, 2.985, 3.18, d + side * .165 + .075, t.windows[2], d + side * .165 - .075);
+}
+
+// At the bowed end keep each shoe inside the wall clearance. The
+// straight sides already have free-standing standards at the tangent.
+export function hallPost(mass, frame, top) {
+  const offset = .13, radius = .093;
+  const [x, z] = frame.point(0, offset);
+  const shaft = round(x, z, radius), shoe = round(x, z, .117);
+  mass.loft(shaft, shaft, .12, top, t.windows[2]);
+  mass.loft(shoe, shoe, 0, .12, t.slate, { cap: true });
+  mass.loft(shaft, round(x, z, .143), top - .13, top + .04, t.silver);
+  canopyUplight(mass, frame, 0, offset, 1, radius);
+}
+
+export function platformFittings(ctx, ring, ties) {
+  const { axis, mass, spans, height, center, shadows, colliders } = ctx;
+  const { band, point } = axis;
+  const frame = benchFrame();
   const column = (s, d, r, y, tone) => {
     const [x, z] = point(s, d);
     mass.block(round(x, z, r), { top: y, tone, edges: false });
@@ -207,18 +237,7 @@ export function platformFittings(ctx, ring, ties) {
       const d = center(s) + side * 4.81;
       const y = height(s, d);
       column(s, d, .138, y + .07, t.windows[3]);
-      // A steel sleeve wraps the post at each uplight. The folded
-      // reflector flares towards the bus lane beneath a flat silver rim.
-      const [x, z] = point(s, d);
-      const sleeve = round(x, z, .171);
-      mass.loft(round(x, z, .141), sleeve, 2.81, 2.93, t.windows[2]);
-      mass.loft(sleeve, sleeve, 2.93, 3.23, t.silver, { cap: true });
-      const plate = (v, w, depth) => rect(s - w, s + w, d + side * v + depth, d + side * v - depth);
-      const throat = plate(.32, .105, .097), rim = plate(.42, .242, .309);
-      mass.loft(throat, rim, 2.94, 3.13, t.silver, { soffit: true });
-      mass.loft(rim, rim, 3.13, 3.156, t.slate);
-      mass.loft(rim, plate(.42, .23, .3), 3.156, 3.2, t.lintel, { cap: true });
-      band(s - .068, s + .068, 2.985, 3.18, d + side * .165 + .075, t.windows[2], d + side * .165 - .075);
+      canopyUplight(mass, axis, s, d, side);
       band(s - .19, s + .19, y - .21, y + .01, d + .19, t.silver, d - .19);
     }
     const bench = (s, depth) => {
