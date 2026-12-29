@@ -112,6 +112,17 @@ function checkPlanterRanges(mesh, sites) {
     chunks.update(position, view(z), gaps[1]);
     assert.equal(mesh.visible, true);
     assert.deepEqual(mesh.geometry.drawRange, { start, count });
+    // A view above the edging still sees the foliage. Both passes can
+    // skip the low stonework at the start of this planter's batch.
+    const raised = view(z);
+    raised.min.y = 0.1;
+    chunks.update(position, raised, gaps[1]);
+    const foliage = { ...mesh.geometry.drawRange };
+    assert.ok(mesh.visible && foliage.start > start && foliage.count > 0);
+    assert.equal(foliage.start + foliage.count, start + count);
+    chunks.update(position, gaps[0], raised);
+    assert.equal(mesh.visible, true);
+    assert.deepEqual(mesh.geometry.drawRange, foliage);
     end += count;
   }
   assert.equal(end, mesh.geometry.attributes.position.count);

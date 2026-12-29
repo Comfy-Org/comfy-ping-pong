@@ -127,10 +127,10 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'trees-downtown',
       bounds: WALK,
       ...avenueProps,
-      // One range per Monticello planter. The station beds have fewer
-      // triangles than the tree wells, whose last vine run is shorter.
+      // Split at gaps between Monticello planters and let the camera and
+      // sun trim low edging independently of the taller planting.
       cullRanges: true,
-      rangeSize: mesh => mesh.name === 'Monticello station planters' ? 6894 : 19324,
+      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 2),
       load: () => import('./props/Trees.js'),
       build: ({ buildTrees }) => {
         street.trees = buildTrees(street.treeSites(), street.podium?.groundAt, shadows);
