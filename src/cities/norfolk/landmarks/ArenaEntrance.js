@@ -46,13 +46,23 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
   const edge = turn - opening / 2;
   const point = (a, d) => [cx + (radius + d) * Math.sin(a), cz + (radius + d) * Math.cos(a)];
 
-  // Bend the slab in plan, closing the ends of the projecting fascia.
+  // Let the entrance roof sweep out from the gallery and die back
+  // into the circular spandrel over both jambs. The door chords and
+  // thresholds below it stay on their own concentric radii.
+  const projection = a => {
+    const t = 2 * (a - turn) / span;
+    return (pool ? 1.56 : 1.14) * (1 - t * t) ** 2;
+  };
+  const nose = offset => a => projection(a) + offset;
   function sweep(batch, back, front, y, h, angle = turn, width = span) {
-    const g = new THREE.BoxGeometry(1, h, front - back, Math.ceil(width * radius));
+    const curved = typeof front === 'function';
+    const sections = curved ? Math.max(1, Math.round(18 * width / span)) : Math.ceil(width * radius);
+    const g = new THREE.BoxGeometry(1, h, 1, sections);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const a = angle + p.getX(i) * width;
-      const [x, z] = point(a, p.getZ(i) + (front + back) / 2);
+      const offset = p.getZ(i) > 0 ? front : back;
+      const [x, z] = point(a, typeof offset === 'function' ? offset(a) : offset);
       p.setXYZ(i, x, y + h / 2 + p.getY(i), z);
     }
     g.computeVertexNormals();
@@ -61,13 +71,15 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
 
   // Line the canopy in separate timber trays. The joints break over
   // the jambs and the end trays follow the two angled pool returns.
-  sweep(fins, -inset - 0.6, 0.24, 3.19, 0.13);
-  sweep(frames, 0.18, 0.26, 3.22, 0.075);
+  sweep(fins, -inset - 0.6, nose(0.24), 3.19, 0.29);
+  sweep(frames, nose(0.18), nose(0.26), 3.22, 0.23);
+  sweep(metal, nose(0.16), nose(0.29), 3.45, 0.048);
+  sweep(fins, -0.09, nose(0.16), 3.48, 0.055);
   sweep(canopy, -inset - 3.94, -inset - 0.3, 3.12, 0.08);
-  sweep(fins, -inset - 0.31, 0.23, 3.153, 0.049);
-  sweep(frames, 0.169, 0.232, 3.105, 0.093);
-  sweep(metal, 0.222, 0.247, 3.114, 0.027);
-  const tray = (a, width) => sweep(canopy, -inset - 0.3, 0.17, 3.12, 0.04, a, width - 0.022 / radius);
+  sweep(fins, -inset - 0.31, nose(0.23), 3.153, 0.049);
+  sweep(frames, nose(0.169), nose(0.232), 3.105, 0.093);
+  sweep(metal, nose(0.222), nose(0.247), 3.114, 0.027);
+  const tray = (a, width) => sweep(canopy, -inset - 0.3, nose(0.17), 3.12, 0.04, a, width - 0.022 / radius);
   for (let i = 0; i < pairs; i++) {
     const a = edge + (i + 0.5) * pitch;
     tray(a, pitch);
@@ -79,7 +91,7 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
   sweep(light, -2.34, -2.1, 3.095, 0.03);
 
   // A pair of compact angled lights on the centre fascia post.
-  const [fx, fz] = point(turn, 0.27);
+  const [fx, fz] = point(turn, projection(turn) + 0.27);
   fins.box(0.194, 0.32, 0.16, fx, 3.46, fz, turn);
   for (const sign of [-1, 1]) {
     const yaw = turn + sign * 0.56;
