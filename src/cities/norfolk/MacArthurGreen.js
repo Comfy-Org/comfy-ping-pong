@@ -737,9 +737,6 @@ export function greenStreets(avenues, kerbs, roadway, mass, turf = avenues.grass
 // flare. The footway across the mouth and the path beside the lawn
 // stay flush where they meet the two lanes.
 function garageApproach({ brick, walks, white, yellow, downtown, borders }, kerbs, roadway, mass, turf) {
-  // The east gutter opens out first. On the Green side hold the
-  // narrow throat until the end of the through sidewalk, then turn
-  // into the west jamb. Compute the striping from those same stations.
   const ease = (z, a, b) => {
     const t = Math.min(1, Math.max(0, (z - a) / (b - a)));
     return t * t * (3 - 2 * t);
@@ -749,47 +746,47 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders }, kerb
   const { ring } = building(407402259);
   const gate = edgeFrame(ring[23], ring[0]);
   const [axis, end] = gate.point(9.45);
-  const turn = 317.81;
-  const sections = [274.96, 283.61, 296, ...Array.from({ length: 15 }, (_, i) => 303 + i),
+  const turn = 316.4, nose = 309, radius = 0.4;
+  const sections = [274.96, 283.61, 288, 292, 296, 300, 302,
+    ...Array.from({ length: 14 }, (_, i) => 303 + i),
     ...Array.from({ length: 11 }, (_, i) => turn + i * (end - turn) / 10)];
-  // Hold the west lip outside the full-width walk until the drop.
-  // End each lane on its own jamb, including the skew of the opening.
+  // Follow the skew of the lawn walk, then fan out in two stages.
+  // The east lane clears the rounded planting bed before it widens.
+  // The west lane swings out only once the raised curb has ended.
   const edge = (side, d) => sections.map(z => {
-    const throat = side < 0 ? 13.25 + 0.08 * ease(z, 304, 316) :
-      21.95 + 1.38 * ease(z, 303, turn);
-    const lip = throat + (axis + side * 5.99 - throat) * ease(z, turn, end);
-    return z === end ? gate.point(9.45 + side * (5.99 + d)) : [lip + side * d, z];
+    if (z === end) return gate.point(9.45 + side * (5.99 + d));
+    const west = 13.25 + 0.42 * ease(z, 283.61, 300) - 0.31 * ease(z, 300, turn);
+    const lip = side < 0 ? west + (axis - 5.99 - west) * ease(z, turn, end) :
+      21.95 + (axis + 5.99 - 21.95) * ease(z, 304, end);
+    return [lip + side * d, z];
   });
   const drive = d => [...edge(1, d), ...edge(-1, d).reverse()];
   kerbs.shape(drive(0.36));
   roadway.shape(drive(0));
-  // Start flush at the approach, then lift the divider to the
-  // island under the arch. Keep both painted lines outside its toe.
+  // Separate the centre stripes before the rounded nose. Both
+  // shoulders then taper to the width of the island inside the arch.
   const split = (side, run) => run.map(z => {
-    const t = ease(z, 306, 318);
     if (z === end) return gate.point(9.45 + side * 0.7);
-    return [17.6 + (axis - 17.6) * t + side * (0.14 + 0.56 * t), z];
+    const t = ease(z, nose, turn);
+    const half = 0.14 + (radius - 0.14) * ease(z, 300, nose) + (0.7 - radius) * t;
+    return [17.6 + (axis - 17.6) * t + side * half, z];
   });
-  // The island straightens before the tight turn into the jambs.
-  const island = [...sections.filter(z => z >= 306 && z <= turn), end];
+  const island = [...sections.filter(z => z >= nose && z <= turn), end];
   const right = split(1, island), left = split(-1, island);
-  walks.shape([...right, ...left.slice().reverse()]);
-  // Follow the taper all the way to the arch. A bevel on each
-  // shoulder meets the level top of the island inside the tunnel.
+  const toe = inset => Array.from({ length: 13 }, (_, i) => {
+    const a = Math.PI * i / 12, r = radius - inset;
+    return [17.6 - r * Math.cos(a), nose - r * Math.sin(a)];
+  });
+  walks.shape([...toe(0), ...right.slice(1), ...left.slice(1).reverse()]);
+  const stone = section => {
+    const bed = section(0.02);
+    mass.loft(bed, bed, 0, 0.15, FRONTAGE.cornice);
+    mass.loft(bed, section(0.05), 0.15, 0.19, FRONTAGE.lintel, { cap: true });
+  };
+  stone(toe);
   const lip = (i, inset) => [[left[i][0] + inset, left[i][1]], [right[i][0] - inset, right[i][1]]];
-  const nose = island.indexOf(308);
-  for (let i = nose; i < left.length - 1; i++) {
-    const section = d => [...lip(i, d), ...lip(i + 1, d).reverse()];
-    const bed = section(0.02), cap = section(0.05);
-    if (i === nose) {
-      // Set the first cap back so the stone rises out of the paint.
-      for (const p of cap.slice(0, 2)) p[1] += 0.84;
-      mass.loft(bed, cap, 0, 0.19, FRONTAGE.cornice, { cap: true });
-    } else {
-      mass.loft(bed, bed, 0, 0.15, FRONTAGE.cornice);
-      mass.loft(bed, cap, 0.15, 0.19, FRONTAGE.lintel, { cap: true });
-    }
-  }
+  for (let i = 0; i < island.length - 1; i++)
+    stone(d => [...lip(i, d), ...lip(i + 1, d).reverse()]);
   for (const side of [-1, 1]) {
     // Use concentric stations for the asphalt, lowered stone and
     // channel. Stop short of the crossing on the north tangent.
@@ -829,7 +826,7 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders }, kerb
   // painting an extension of the path out into the flared lane.
   const bend = quarter(7.15, 318.91, 2.77, 2);
   brick.shape([[3.1, 323.8], [4.38, 322.52], ...bend, [9, 316.14], [9, 325.2], [3.1, 325.2]]);
-  walks.shape([[10.44, 316.4], [12.92, 316.4], ...edge(-1, 0.2).filter(([, z]) => z >= turn), [9.93, end]]);
+  walks.shape([[10.44, turn], ...edge(-1, 0.2).filter(([, z]) => z >= turn), [9.93, end]]);
   walks.ribbon([[10.44, 317.46], ...quarter(7.15, 318.91, 1.45, 2).reverse(), [5.7, 325.2]], 2.13, false);
   // Turn behind the house and join the diagonal ramp at Bank. The
   // short return meets the side of the walk at the garage entrance.
