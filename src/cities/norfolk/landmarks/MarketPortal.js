@@ -4,9 +4,37 @@ import { face, lights } from './StreetFront.js';
 
 const { bronze, cornice, lintel, precast, recess, slate, tires } = FRONTAGE;
 
+// Wrap the dark stone courses into the entrance. The joint bed is
+// continuous behind the eased edges, even at the return to the doors.
+function surround(mass, f, back) {
+  const { band, rect, length: w } = f;
+  const slab = (a, b, bottom, top, depth, tone) => {
+    const inner = rect(a + 0.016, b - 0.016, 0.162, depth);
+    const outer = rect(a, b, 0.19, depth);
+    mass.loft(inner, outer, bottom, bottom + 0.024, tone, { soffit: true });
+    mass.loft(outer, outer, bottom + 0.024, top - 0.024, tone);
+    mass.loft(outer, inner, top - 0.024, top, tone, { cap: true });
+  };
+  const pitch = (w - 3.08) / 3;
+  band(0, w, 3.16, 3.68, 0.118, tires, back);
+  for (let j = 0; j < 3; j++) {
+    const a = 1.54 + j * pitch;
+    slab(a + 0.009, a + pitch - 0.009, 3.165, 3.668, -0.11, j === 1 ? recess : slate);
+    band(a + 0.012, a + pitch - 0.012, 3.122, 3.16, 0.196, bronze, back);
+  }
+  for (const l of [0, w - 1.54]) {
+    band(l + 0.035, l + 1.505, 0, 3.68, 0.118, tires, back);
+    for (let j = 0; j < 4; j++) {
+      slab(l, l + 1.54, j * 0.79, (j + 1) * 0.79 - 0.016, back, j % 2 ? slate : recess);
+    }
+    slab(l, l + 1.54, 3.165, 3.668, back, slate);
+  }
+}
+
 // The six leaves meet in pairs above the two existing ribbed mats.
 // Keep the pull plates behind the mapped sill, even at the ends.
-function doors(mass, panes, { point, band, length: w }, back) {
+function doors(mass, panes, wall, back) {
+  const { point, band, length: w } = wall;
   const f = face(mass, point(1.54, back), point(w - 1.54, back));
   const pitch = f.length / 6;
   lights(panes, f, 0, f.length, 0.08, 2.56, 6, tires);
@@ -18,21 +46,24 @@ function doors(mass, panes, { point, band, length: w }, back) {
     f.band(l, l + 0.06, 0.06, 3.16, 0.13, tires);
     f.band(r - 0.06, r, 0.06, 3.16, 0.13, tires);
     f.band(l + 0.06, r - 0.06, 0.06, 0.32, 0.12, slate);
+    // The threshold and closer are split at the meeting stiles.
+    f.band(l + 0.036, r - 0.036, 0.055, 0.078, 0.235, FRONTAGE.silver);
+    f.panel(l + 0.073, r - 0.073, 0.097, 0.283, FRONTAGE.paint[6], 0.126);
+    const hinge = j % 2 ? r - 0.22 : l + 0.22;
+    f.band(hinge - 0.151, hinge + 0.151, 2.398, 2.494, 0.171, bronze, 0.061);
     f.band(pull - 0.09, pull + 0.09, 0.91, 1.59, 0.14, flagColors[4], 0.06);
     for (const y of [1.02, 1.44]) f.band(pull - 0.025, pull + 0.025, y, y + 0.04, 0.21, bronze, 0.14);
     f.band(pull - 0.023, pull + 0.023, 1.02, 1.48, 0.24, bronze, 0.2);
   }
   band(0, w, 0, 0.055, 0, slate, back);
-  // Dark stone slabs wrap the return into the recess. Leave the
-  // shadow joints open against a continuous dark backing.
-  for (const l of [0, w - 1.54]) {
-    band(l + 0.035, l + 1.505, 0, 3.16, 0.1, tires, back);
-    for (let j = 0; j < 4; j++) {
-      band(l, l + 1.54, j * 0.79, j * 0.79 + 0.74, 0.17, j % 2 ? slate : recess, back);
-    }
+  // The two mats finish on a raised stone sill. Run the fall down
+  // to the fan paving in six pieces aligned with the door leaves.
+  for (let j = 0; j < 6; j++) {
+    const l = 1.54 + j * pitch, r = l + pitch;
+    const tread = d => wall.rect(l + 0.007, r - 0.007, d, -0.17);
+    mass.loft(tread(0.54), tread(0.018), 0.012, 0.057, j % 2 ? slate : recess, { cap: true });
   }
-  band(0, w, 3.16, 3.68, 0.18, slate, back);
-  band(1.54, w - 1.54, 3.12, 3.16, 0.18, bronze, back);
+  surround(mass, wall, back);
 }
 
 // The straight mullions spring into two nested arches. Cut each
@@ -89,6 +120,25 @@ function canopy(mass, { point }, x, radius, inset) {
   }
   rim(radius + 0.04, 3.54, 3.59, precast);
   rim(radius - 0.09, 3.5, 3.54, cornice);
+  // Radial seams in the enamel face stop at the two rolled lips.
+  const edge = bow(radius + 0.19);
+  for (let j = 4; j < 32; j += 4) {
+    const cut = i => edge[i].map((p, k) => p * 0.034 + edge[j][k] * 0.966);
+    mass.panel(cut(j - 1), cut(j + 1), 3.78, 4.62, cornice, 0.006);
+  }
+  // The inner ceiling is recessed inside a double half-round rim.
+  // Both ends die into the straight lintel, clear of the downlights.
+  const halfRing = (outer, inner, base, top, tone) => {
+    const arc = r => Array.from({ length: 25 }, (_, i) => {
+      const a = i * Math.PI / 24;
+      return point(x - r * Math.cos(a), 0.146 + 0.59 * r * Math.sin(a));
+    });
+    mass.block([...arc(outer), ...arc(inner).reverse()], { base, top, tone, soffit: true, edges: false });
+  };
+  halfRing(1.926, 1.564, 3.442, 3.501, precast);
+  halfRing(1.952, 1.896, 3.424, 3.5, bronze);
+  halfRing(1.613, 1.548, 3.402, 3.485, cornice);
+  halfRing(1.548, 1.496, 3.432, 3.501, bronze);
   const opal = new Color(lintel).multiplyScalar(2.8);
   function downlight(u, d, y) {
     const disc = r => Array.from({ length: 10 }, (_, j) =>
@@ -99,9 +149,12 @@ function canopy(mass, { point }, x, radius, inset) {
   // Clear the projecting stone lintel at both ends of the arc.
   for (const i of [-2, -1, 0, 1, 2]) {
     const angle = i * Math.PI / 7;
-    downlight(x + 3.04 * Math.sin(angle), inset + 2.54 * Math.cos(angle), 3.5);
+    downlight(x + 3.04 * Math.sin(angle), inset + 2.72 * Math.cos(angle), 3.5);
   }
-  for (const i of [-1, 0, 1]) downlight(x + i * 2.52, -1.25, 3.12);
+  for (const i of [-1, 0, 1]) {
+    downlight(x + i * 2.52, -1.25, 3.12);
+    downlight(x + i * 0.47, i ? 0.53 : 0.69, 3.5);
+  }
 }
 
 export function marketPortal(mass, panes, f, top, vestibule) {
@@ -134,5 +187,12 @@ export function marketPortal(mass, panes, f, top, vestibule) {
   }
   band(0, w, spring + radius, top + 1.2, 0.34, precast, inset);
   band(0, w, top - 0.29, top + 0.24, 0.47, cornice, -0.83);
+  // The projecting arch has a stepped crown. The apron at the
+  // bottom of the projection pitches back into the stone wall.
+  band(-0.14, w + 0.14, top + 0.81, top + 1.16, 0.48, lintel, -0.48);
+  mass.loft(rect(-0.14, w + 0.14, 0.48, -0.48), rect(-0.31, w + 0.31, 0.68, -0.64),
+    top + 1.16, top + 1.34, cornice, { soffit: true });
+  band(-0.34, w + 0.34, top + 1.34, top + 1.43, 0.714, lintel, -0.66);
+  band(-0.36, w + 0.36, top + 1.43, top + 1.48, 0.739, slate, -0.68);
   canopy(mass, f, x, radius, inset);
 }

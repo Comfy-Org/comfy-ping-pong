@@ -1,4 +1,5 @@
 import { IcosahedronGeometry } from 'three';
+import { FRONTAGE } from './materials.js';
 import { sidewalkCurb } from './PlazaApproach.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { marketDetails } from './props/MarketCourt.js';
@@ -28,6 +29,31 @@ export function courtRim(line, side, kerbs, mass, borders, closed = false) {
   kerbs.ribbon(stations.map(at => at(0.13)), 0.65, false);
   sidewalkCurb(mass, stations, 0.31, !closed, !closed);
   borders.push({ stations, width: 0.31 });
+  return stations;
+}
+
+// A shallow V between the median curb and the yellow edge. Use the
+// same normals for the two shoulders of the pan and the painted line,
+// including the short wedges where the two planting beds turn back.
+function medianPan(mass, stations, yellow) {
+  yellow.ribbon(stations.map(at => at(-0.29)), 0.11, false);
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i];
+    const { length } = edgeFrame(a(0), b(0));
+    const count = Math.max(1, Math.round(length / 1.55));
+    const at = (u, d) => {
+      const [x, z] = a(-d), [p, q] = b(-d);
+      return [x + u * (p - x), z + u * (q - z)];
+    };
+    for (let j = 0; j < count; j++) {
+      const gap = Math.min(0.009 / length, 0.032);
+      const l = j / count + gap, r = (j + 1) / count - gap;
+      const strip = (front, back) => [at(l, front), at(r, front), at(r, back), at(l, back)];
+      mass.loft(strip(0.208, 0), strip(0.202, 0), 0, 0.008, FRONTAGE.roofs[1], { cap: true });
+      mass.loft(strip(0.105, 0), strip(0.026, 0), 0.008, 0.024, FRONTAGE.roofs[3], { cap: true });
+      mass.loft(strip(0.202, 0.125), strip(0.202, 0.19), 0.008, 0.015, FRONTAGE.roofs[0], { cap: true });
+    }
+  }
 }
 
 // Mitre the two files of flags at a change of direction. Interpolate
@@ -242,15 +268,8 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
   asphalt.shape([...outer, junction, [309.1, 370.51], [310.61, 366.38],
     ...inner.slice().reverse()], [island]);
   garden.turf.shape(island);
-  courtRim(island, 1, kerbs, mass, borders, true);
-  // Set the painted margins outside the stone. Leave the low noses
-  // open to sight lines at both the ramp and the Cumberland turn.
-  const margin = island.map(([x, z], i) => {
-    const [a, b] = island[(i + island.length - 1) % island.length];
-    const [u, v] = island[(i + 1) % island.length];
-    return edgeFrame([x, z], [x + u - a, z + v - b]).point(0, 0.29);
-  });
-  yellow.ribbon([...margin, margin[0]], 0.11, false);
+  const median = courtRim(island, 1, kerbs, mass, borders, true);
+  medianPan(mass, median, yellow);
   planting(garden, [263.58, 334.93], [268.27, 337.91], 0.63);
   planting(garden, [270.01, 339.29], [279.24, 347.13], 0.69);
   planting(garden, [280.95, 348.72], [293.5, 360.92], 0.62);

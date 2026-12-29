@@ -93,9 +93,35 @@ function wallBed(mass, pieces, { shrubs, shadows, street }, a, b) {
     return [point(inset, d - cut), point(inset + cut, d), point(end - cut, d), point(end, d - cut),
       point(end, cut - d), point(end - cut, -d), point(inset + cut, -d), point(inset, cut - d)];
   };
-  mass.block(outline(0), { top: 0.37, tone: cornice, roof: bronze, edges: false });
-  mass.block(outline(-0.04), { base: 0.37, top: 0.46, tone: precast, roof: lintel,
-    holes: [outline(0.15).reverse()], edges: false });
+  mass.block(outline(0.035), { top: 0.36, tone: bronze, roof: bronze, edges: false });
+  mass.block(outline(0), { base: 0.064, top: 0.331, tone: cornice, edges: false });
+  // Jointed coping follows the chamfers. Use the same mitres for
+  // the flush clay strip along the sidewalk and around the returns.
+  const outer = outline(-0.04), inner = outline(0.15), paving = outline(-0.24);
+  for (let i = 0; i < outer.length; i++) {
+    const j = (i + 1) % outer.length;
+    const span = edgeFrame(outer[i], outer[j]).length;
+    const along = (line, t) => line[i].map((v, k) => v + (line[j][k] - v) * t);
+    const course = (a, b, size, lay) => {
+      const count = Math.max(1, Math.round(span / size));
+      for (let k = 0; k < count; k++) {
+        const slab = gap => {
+          const l = k / count + gap / span, r = (k + 1) / count - gap / span;
+          return [along(a, l), along(a, r), along(b, r), along(b, l)];
+        };
+        lay(slab, k);
+      }
+    };
+    course(outer, inner, 1.18, slab => {
+      mass.loft(slab(0.006), slab(0.006), 0.358, 0.444, precast, { soffit: true });
+      mass.loft(slab(0.006), slab(0.016), 0.444, 0.46, lintel, { cap: true });
+    });
+    if (i === 5) continue; // rear edge against the wall
+    inset(pieces, [paving[i], paving[j], outer[j], outer[i]], 0.004, roofs[1]);
+    course(paving, outer, 0.112, (slab, k) => {
+      inset(pieces, slab(0.005), 0.009, FRONTAGE.brick[k % 3]);
+    });
+  }
   const n = Math.ceil(length / 0.77);
   for (let i = 0; i < n; i++) {
     const t = 0.65 + (length - 1.3) * i / (n - 1);
