@@ -1542,9 +1542,10 @@ export function marketFront(mass, bricks, { ring, top }, decks, panes) {
   const roof = [...ring.slice(0, 15), edge, west];
   mass.block(marketFootprint(roof), { base: top, top: high, tone: brick[0] });
   roofSheets(decks, roof, high + 0.025, 5);
+  let portalStone;
   for (let i = 5; i <= 14; i++) {
     const f = face(mass, ring[i], i === 14 ? edge : ring[i + 1]);
-    if (i === 10) marketPortal(mass, panes, f, high, vestibule);
+    if (i === 10) portalStone = marketPortal(mass, panes, f, high, vestibule);
     else storeWall(mass, bricks, f, high);
   }
   const joint = face(mass, edge, west);
@@ -1575,4 +1576,5 @@ export function marketFront(mass, bricks, { ring, top }, decks, panes) {
     }
     axis.band(u + 2.75, u + 4.9, high, high + 0.91, 9.08, cornice, 4.37);
   }
+  return portalStone;
 }

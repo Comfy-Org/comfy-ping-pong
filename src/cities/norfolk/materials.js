@@ -243,8 +243,7 @@ export function poolMosaic() {
 }
 
 /** Deterministic aggregate and weathering for the local masonry textures. */
-function grain(g, w, h, amplitude) {
-  const pixels = g.getImageData(0, 0, w, h);
+function grain(g, w, h, amplitude, pixels = g.getImageData(0, 0, w, h)) {
   let seed = 1971;
   for (let i = 0; i < pixels.data.length; i += 4) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -953,6 +952,46 @@ export const avenueLeafTips = () => standard({ vertexColors: true, roughness: 1,
 export const lampIron = () => standard({ color: '#384653', roughness: 0.46, metalness: 0.18 }, 'instanced');
 export const lampBrass = () => standard({ color: '#ceb993', roughness: 0.36, metalness: 0.24 }, 'instanced');
 export const lampGlass = () => standard({ color: '#fffaf0', emissive: '#f2bb68', roughness: 0.47 }, 'instanced');
+
+// Polished, clouded blue-grey granite around the Market Street fanlight
+// and doors. Wrap each octave before scaling it to keep the grain seamless.
+let marketSlab;
+export function marketGranite() {
+  if (!marketSlab) {
+    marketSlab = canvasMap(512, 512, (g, w, h) => {
+      g.fillStyle = '#808080';
+      g.fillRect(0, 0, w, h);
+      for (let n = 4; n <= 128; n *= 2) {
+        const tile = document.createElement('canvas');
+        tile.width = tile.height = n;
+        const layer = tile.getContext('2d');
+        layer.fillStyle = '#808080';
+        layer.fillRect(0, 0, n, n);
+        grain(layer, n, n, 255);
+        g.globalAlpha = 0.32;
+        g.fillStyle = g.createPattern(tile, 'repeat');
+        g.save();
+        g.scale(w / n, h / n);
+        g.fillRect(0, 0, n, n);
+        g.restore();
+      }
+      g.globalAlpha = 1;
+      const pixels = g.getImageData(0, 0, w, h);
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        const shade = pixels.data[i] - 128;
+        const vein = Math.max(0, 1 - Math.abs(shade - 12) / 6);
+        const tone = 184 + shade * 0.86 + vein * 36;
+        pixels.data[i] = tone;
+        pixels.data[i + 1] = tone;
+        pixels.data[i + 2] = tone + 6;
+      }
+      grain(g, w, h, 34, pixels);
+    });
+    marketSlab.wrapS = marketSlab.wrapT = THREE.RepeatWrapping;
+    marketSlab.anisotropy = 4;
+  }
+  return standard({ map: marketSlab, vertexColors: true, roughness: 0.62 });
+}
 
 /** Recesses between the roof slabs, dark granite at the waterline and the feet of piers. */
 export const granite = () => standard({ color: '#555657', roughness: 0.78 });

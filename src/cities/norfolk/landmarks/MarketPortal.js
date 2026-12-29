@@ -1,33 +1,39 @@
-import { Color } from 'three';
+import { BufferAttribute, Color } from 'three';
+import { Massing } from '../geometry.js';
 import { FRONTAGE, flagColors } from '../materials.js';
 import { face, lights } from './StreetFront.js';
 
 const { bronze, cornice, lintel, precast, recess, slate, tires } = FRONTAGE;
+const darkSlab = new Color(slate).lerp(new Color(FRONTAGE.silver), 0.13);
+const lightSlab = new Color(recess).lerp(new Color(FRONTAGE.silver), 0.23);
+const archStone = new Color(slate).lerp(new Color(FRONTAGE.silver), 0.32);
 
 // Wrap the dark stone courses into the entrance. The joint bed is
 // continuous behind the eased edges, even at the return to the doors.
-function surround(mass, f, back) {
+function surround(mass, stone, f, back) {
   const { band, rect, length: w } = f;
   const slab = (a, b, bottom, top, depth, tone) => {
     const inner = rect(a + 0.016, b - 0.016, 0.162, depth);
     const outer = rect(a, b, 0.19, depth);
-    mass.loft(inner, outer, bottom, bottom + 0.024, tone, { soffit: true });
-    mass.loft(outer, outer, bottom + 0.024, top - 0.024, tone);
-    mass.loft(outer, inner, top - 0.024, top, tone, { cap: true });
+    stone.loft(inner, outer, bottom, bottom + 0.024, tone, { soffit: true });
+    stone.loft(outer, outer, bottom + 0.024, top - 0.024, tone);
+    stone.loft(outer, inner, top - 0.024, top, tone, { cap: true });
   };
   const pitch = (w - 3.08) / 3;
   band(0, w, 3.16, 3.68, 0.118, tires, back);
   for (let j = 0; j < 3; j++) {
     const a = 1.54 + j * pitch;
-    slab(a + 0.009, a + pitch - 0.009, 3.165, 3.668, -0.11, j === 1 ? recess : slate);
+    slab(a + 0.009, a + pitch - 0.009, 3.165, 3.668, -0.11, j === 1 ? lightSlab : darkSlab);
     band(a + 0.012, a + pitch - 0.012, 3.122, 3.16, 0.196, bronze, back);
   }
   for (const l of [0, w - 1.54]) {
-    band(l + 0.035, l + 1.505, 0, 3.68, 0.118, tires, back);
+    // Bring the backing just inside the eased edges. Close the joints
+    // at the jamb so the bright back wall never shows through them.
+    band(l + 0.003, l + 1.537, 0, 3.68, 0.151, tires, back);
     for (let j = 0; j < 4; j++) {
-      slab(l, l + 1.54, j * 0.79, (j + 1) * 0.79 - 0.016, back, j % 2 ? slate : recess);
+      slab(l, l + 1.54, j * 0.79, (j + 1) * 0.79 - 0.016, back, j % 2 ? darkSlab : lightSlab);
     }
-    slab(l, l + 1.54, 3.165, 3.668, back, slate);
+    slab(l, l + 1.54, 3.165, 3.668, back, darkSlab);
   }
 }
 
@@ -63,26 +69,30 @@ function doors(mass, panes, wall, back) {
     const tread = d => wall.rect(l + 0.007, r - 0.007, d, -0.17);
     mass.loft(tread(0.54), tread(0.018), 0.012, 0.057, j % 2 ? slate : recess, { cap: true });
   }
-  surround(mass, wall, back);
 }
 
 // The straight mullions spring into two nested arches. Cut each
 // horizontal slice at both radii so the bars keep their width at
 // the crown. The dark surround follows the same centre as the stone.
-function fanlight(mass, panes, wall, x, radius, spring, inset) {
+function fanlight(mass, stone, panes, wall, x, radius, spring, inset) {
   const f = face(mass, wall.point(0, inset), wall.point(x * 2, inset));
-  const r = radius - 0.42;
+  const trim = face(stone, wall.point(0, inset), wall.point(x * 2, inset));
+  const r = radius - 0.55;
   panes.panel(f.point(x - r), f.point(x + r), 4.58, spring + r, FRONTAGE.lancet, 0.06, FRONTAGE.officeGlass[1]);
   for (let i = -5; i <= 5; i += 2) {
     const u = x + r * i / 5;
     f.band(u - 0.044, u + 0.044, 4.59, spring, 0.14, slate);
   }
-  for (let i = 1; i <= 4; i++) {
+  for (let i = 1; i < 4; i++) {
     const y = 4.59 + (spring - 4.59) * i / 4;
     f.band(x - r, x + r, y - 0.044, y + 0.044, 0.13, slate);
   }
   for (const side of [-1, 1]) {
-    const arc = (inner, outer, depth, tone) => {
+    // Leave the tall centre light uninterrupted up to its curved head.
+    const extent = (a, b) => side < 0 ? [x - b, x - a] : [x + a, x + b];
+    f.band(...extent(r / 5, r), spring - 0.04, spring + 0.04, 0.13, slate);
+    trim.band(...extent(r, radius + 0.06), 4.58, spring, 0.105, archStone, 0.025);
+    const arc = (batch, inner, outer, depth, tone) => {
       const span = (r, y) => Math.sqrt(Math.max(0, r * r - y * y));
       const section = y => {
         const l = x + side * span(inner, y), h = x + side * span(outer, y);
@@ -92,11 +102,11 @@ function fanlight(mass, panes, wall, x, radius, spring, inset) {
       heights.push((inner + outer) / 2, outer);
       for (let i = 1; i < heights.length; i++) {
         const a = heights[i - 1], b = heights[i];
-        mass.loft(section(a), section(b), spring + a, spring + b, tone);
+        batch.loft(section(a), section(b), spring + a, spring + b, tone);
       }
     };
-    arc(r, radius + 0.06, 0.09, recess);
-    for (const u of [r / 5, 3 * r / 5, r]) arc(u - 0.045, u + 0.045, 0.145, slate);
+    arc(stone, r, radius + 0.06, 0.105, archStone);
+    for (const u of [r / 5, 3 * r / 5, r]) arc(mass, u - 0.045, u + 0.045, 0.145, slate);
     const spoke = d => f.rect(x + side * d - 0.058, x + side * d + 0.058, 0.13, 0.04);
     const a = r / Math.sqrt(2);
     mass.loft(spoke(a / 5), spoke(a), spring + a / 5, spring + a, slate);
@@ -157,34 +167,77 @@ function canopy(mass, { point }, x, radius, inset) {
   }
 }
 
+// Continue the radial cuts through the soffit, then turn them into
+// horizontal bed joints on the face. The top pair runs to the cornice.
+function archJoints(mass, { rect, band, length }, radius, spring, head, inset) {
+  const c = length / 2;
+  const shadowJoint = new Color(cornice).lerp(new Color(slate), 0.54);
+  for (const side of [-1, 1]) {
+    for (const angle of [Math.PI / 12, Math.PI / 4, 5 * Math.PI / 12]) {
+      const u = Math.cos(angle) * side, v = Math.sin(angle);
+      const start = radius - 0.012;
+      const end = angle > Math.PI / 3 ? (head - spring) / v : radius + 0.73;
+      const edge = c + end * u;
+      const y = spring + end * v;
+      // A narrow strip on the inside of the arch meets the face cut
+      // on the same radius, all the way back to the granite liner.
+      const joint = a => {
+        const t = c + side * radius * Math.cos(a);
+        return rect(t - 0.012, t + 0.012, 0.346, inset);
+      };
+      const a = angle - 0.006, b = angle + 0.006;
+      mass.loft(joint(a), joint(b), spring + radius * Math.sin(a), spring + radius * Math.sin(b), shadowJoint);
+      const cut = r => rect(c + r * u - 0.014 / v, c + r * u + 0.014 / v, 0.348, 0.32);
+      mass.loft(cut(start), cut(end), spring + start * v, y, shadowJoint);
+      if (y < head - 0.01) {
+        band(side < 0 ? 0 : edge, side < 0 ? edge : length, y - 0.014, y + 0.014, 0.348, shadowJoint, 0.32);
+      }
+    }
+  }
+}
+
+// The portal faces east. Project the vertical grain around the returns
+// and across the arch without compressing it at the crown.
+function stoneGeometry(stone) {
+  const geometry = stone.geometry();
+  const { position, normal } = geometry.attributes;
+  const uv = new BufferAttribute(new Float32Array(position.count * 2), 2);
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    const run = z + x, rise = Math.abs(normal.getY(i)) > 0.9 ? x : y;
+    uv.setXY(i, run / 3.6, (rise + 0.37 * run) / 2.4);
+  }
+  geometry.setAttribute('uv', uv);
+  return geometry;
+}
+
 export function marketPortal(mass, panes, f, top, vestibule) {
   const { band, rect, length: w } = f;
   const x = w / 2, radius = x - 1.54, spring = top - 6.32;
   const back = -vestibule + 0.04, inset = -1.12;
+  const stone = new Massing();
   doors(mass, panes, f, back);
+  surround(mass, stone, f, back);
   band(1, w - 1, 3.68, top, inset, recess, back);
-  fanlight(mass, panes, f, x, radius, spring, inset);
+  fanlight(mass, stone, panes, f, x, radius, spring, inset);
   for (const side of [-1, 1]) {
     const l = side < 0 ? 0 : w - 1.54;
     band(l, l + 1.54, 3.68, spring, 0.34, precast, back);
-    for (let y = 4.8; y < spring; y += 1.73) band(l, l + 1.54, y, y + 0.045, 0.36, cornice, inset);
-    // Dress the underside of the stone arch with radial joints.
-    const section = (i, front, depth) => {
-      const u = x + side * radius * Math.cos(i * Math.PI / 32);
-      return rect(side < 0 ? 0 : u, side < 0 ? u : w, front, depth);
+    for (let j = 0; j < 5; j++) {
+      const y = 4.8 + j * (spring - 4.8) / 5;
+      band(l, l + 1.54, y, y + 0.03, 0.348, cornice, inset);
+    }
+    // Split the curve at every joint in the arch lining.
+    const section = i => {
+      const u = x + side * radius * Math.cos(i * Math.PI / 36);
+      return rect(side < 0 ? 0 : u, side < 0 ? u : w, 0.34, inset);
     };
-    const y = i => spring + radius * Math.sin(i * Math.PI / 32);
-    for (let j = 0; j < 16; j++) {
-      mass.loft(section(j, 0.34, inset), section(j + 1, 0.34, inset), y(j), y(j + 1), precast);
-      if (j % 4 === 0) {
-        const joint = i => {
-          const u = x + side * (radius - 0.014) * Math.cos(i * Math.PI / 32);
-          return rect(u - 0.02, u + 0.02, 0.35, inset);
-        };
-        mass.loft(joint(j), joint(j + 0.11), y(j), y(j + 0.11), bronze);
-      }
+    const y = i => spring + radius * Math.sin(i * Math.PI / 36);
+    for (let j = 0; j < 18; j++) {
+      mass.loft(section(j), section(j + 1), y(j), y(j + 1), precast);
     }
   }
+  archJoints(mass, f, radius, spring, top - 0.29, inset);
   band(0, w, spring + radius, top + 1.2, 0.34, precast, inset);
   band(0, w, top - 0.29, top + 0.24, 0.47, cornice, -0.83);
   // The projecting arch has a stepped crown. The apron at the
@@ -195,4 +248,5 @@ export function marketPortal(mass, panes, f, top, vestibule) {
   band(-0.34, w + 0.34, top + 1.34, top + 1.43, 0.714, lintel, -0.66);
   band(-0.36, w + 0.36, top + 1.43, top + 1.48, 0.739, slate, -0.68);
   canopy(mass, f, x, radius, inset);
+  return stoneGeometry(stone);
 }

@@ -700,7 +700,11 @@ export class Ground {
         distantFront(mass, b, b.id === 722606829 ? 15 : 0, covered);
       }
       if (b.id === 722606829) {
-        marketFront(mass, streetBrick, b, roofDecks, towerPanes);
+        const portal = new THREE.Mesh(marketFront(mass, streetBrick, b, roofDecks, towerPanes), surface.marketGranite());
+        portal.name = 'Market Street portal stone';
+        portal.position.y = STREET;
+        portal.castShadow = portal.receiveShadow = true;
+        this.chunks.addStatic('market-portal', portal);
         addFrontage(mass, b, granby, b.ring.length, 15);
       } else if (b.id === 407402930) {
         residenceInn(mass, streetBrick, b, eastSurfaces);
