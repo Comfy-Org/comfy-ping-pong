@@ -134,6 +134,45 @@ function apronStones(mass, arc, sign, height = 0.008) {
   }
 }
 
+// A low planting pocket beneath the narrow shop window, set back
+// against the plinth and clear of the curved granite and through walk.
+function shopBed(mass, { shrubs, shadows, street }, x, z) {
+  const bed = face(mass, [x, z - 5.71], [x, z - 3.13]);
+  const rim = d => bed.rect(d, bed.length - d, .54 - d, .024);
+  mass.loft(rim(0), rim(.019), 0, .036, FRONTAGE.cornice, { cap: true });
+  mass.block(rim(.064), { base: .036, top: .039, tone: FRONTAGE.bronze, roof: FRONTAGE.bronze, edges: false });
+  for (let i = 0; i < 4; i++) {
+    const [u, v] = bed.point(.4 + i * .59, .29);
+    const h = .27 + .044 * Math.sin(i * 2.3);
+    shrubs.add(new IcosahedronGeometry(1, 1).scale(.27, h, .41), u, street + .04 + h * .64, v);
+    shadows.disc(u, street + .04, v, .24, .38, .6);
+  }
+}
+
+// A shallow pan ends the brick apron just short of the painted
+// crossing. Cut the two outer stones against the unequal flares.
+function apronPan(mass, nose, returns) {
+  const [north, south] = returns;
+  const at = (d, t) => {
+    const x = nose - d;
+    const a = north(x), b = south(x);
+    return [x, a + (b - a) * t];
+  };
+  const course = (a, b, l, r) => [at(b, l), at(a, l), at(a, r), at(b, r)];
+  const bed = course(0, .34, 0, 1);
+  mass.loft(bed, bed, 0, .005, FRONTAGE.slate, { cap: true });
+  const count = 6;
+  for (let i = 0; i < count; i++) {
+    const l = i / count + .0015, r = (i + 1) / count - .0015;
+    // Fall from the brick header to the channel, then ease the
+    // narrow lip back down to the asphalt on the crossing side.
+    mass.loft(course(.104, .34, l, r), course(.306, .332, l, r),
+      .005, .021, FRONTAGE.roofs[3], { cap: true });
+    mass.loft(course(0, .08, l, r), course(.014, .052, l, r),
+      .005, .012, FRONTAGE.cornice, { cap: true });
+  }
+}
+
 // Flush iron casting in the brick apron. Clip both sets of raised
 // ribs to the inner disc, leaving a smooth bearing ring.
 function apronCover(mass, x, z) {
@@ -266,17 +305,22 @@ export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt,
   // shop window bends more sharply than the one at the lobby doors.
   brick.shape([[gateX - 0.02, gateZ - 2.55], [68, gateZ - 2.55],
     [68, gateZ + 2.55], [gateX - 0.02, gateZ + 2.55]]);
+  shopBed(mass, garden, gateX, gateZ);
   apronCover(mass, nose - 1.55, walkZ + 0.7);
+  const returns = [];
   for (const side of [-1, 1]) {
     // Meet the skew edge of the actual walk at each corner.
     const { point } = edgeFrame(walk.pts[1], walk.pts[side < 0 ? 2 : 0]);
-    apronStones(mass, (i, d) => {
+    const flare = side < 0 ? 0.83 : 0.32;
+    const arc = (i, d) => {
       const t = i / 8;
-      const flare = side < 0 ? 0.83 : 0.32;
       const [x, z] = point(throat + flare + d, -side * walk.width / 2);
       const start = gateZ + side * (2.16 + d);
       return [gateX + (x - gateX) * t, start + (z - start) * t + side * flare * (t ** 4 - t)];
-    }, -side, 0.029);
+    };
+    apronStones(mass, arc, -side, 0.029);
+    const [walkEdge] = arc(8, 0);
+    returns.push(x => arc(8 * (x - gateX) / (walkEdge - gateX), 0)[1]);
     const z = streetEnd[1] + side * throat;
     const local = (u, v) => street(z + side * v, -half - u);
     turn(local, radius);
@@ -291,6 +335,8 @@ export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt,
     garageGutter(mass, stations, side > 0);
     borders.push({ stations, width: 0.29 });
   }
+
+  apronPan(mass, nose, returns);
 
   // The two service mouths are staggered. Round the asphalt into each
   // opening and stop the raised kerb before the pedestrian crossing.

@@ -92,10 +92,10 @@ export function courtPortal(mass, glass, f, { mid, half, left, right, cut }) {
 }
 
 // Deep frames and a sloped stone sill on the court windows.
-export function courtWindow(mass, f, l, r) {
+export function courtWindow(mass, f, l, r, count = 3) {
   const { band } = f;
-  for (let k = 0; k <= 3; k++) {
-    const u = l + (r - l) * k / 3;
+  for (let k = 0; k <= count; k++) {
+    const u = l + (r - l) * k / count;
     band(u - 0.038, u + 0.038, 0.76, 4.04, 0.169, slate, 0.078);
     band(u - 0.018, u + 0.018, 0.76, 4.04, 0.183, silver, 0.163);
   }

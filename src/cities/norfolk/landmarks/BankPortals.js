@@ -118,11 +118,46 @@ function clearanceTubes(mass, { band, rect }, centre, span) {
   }
 }
 
+// The joints in the pale stone turn into the drive. On the shop
+// pier four notched stones meet around a single recessed square.
+function bankPier(mass, { band, rect }, a, b, inset) {
+  const centre = (a + b) / 2, mid = 4.54, half = .185;
+  const block = (low, high) => {
+    const edge = d => rect(a + d, b - d, .151 - d, .078);
+    const face = edge(.008), bevel = edge(.021);
+    mass.loft(bevel, face, low + .006, low + .019, FRONTAGE.precast, { soffit: true });
+    mass.loft(face, face, low + .019, high - .019, lintel);
+    mass.loft(face, bevel, high - .019, high - .006, lintel, { cap: true });
+  };
+  band(a, b, 0, 5.7, .099, cornice);
+  const beds = [0, .19, 1.12, 2.07, 3.45, 4.04, mid, 5.04, 5.7];
+  for (let j = 1; j < beds.length; j++) {
+    const y = beds[j - 1], h = beds[j];
+    if (!inset || y < 4.04 || h > 5.04) {
+      block(y, h);
+      continue;
+    }
+    const l = centre - half, r = centre + half;
+    band(a + .008, l, y + .01, h - .01, .143, lintel, .078);
+    band(r, b - .008, y + .01, h - .01, .143, lintel, .078);
+    const low = h === mid ? y + .01 : mid + half;
+    const high = h === mid ? mid - half : h - .01;
+    band(l, centre - .009, low, high, .143, lintel, .078);
+    band(centre + .009, r, low, high, .143, lintel, .078);
+  }
+  if (inset) {
+    band(centre - half, centre + half, mid - half, mid + half, .108, slate, .099);
+    band(centre - .168, centre + .168, mid - .168, mid + .168, .128, FRONTAGE.roofs[0], .108);
+  }
+}
+
 // Bank's shallow bow has a narrow metal cap. The verticals lean
 // away from the centre and meet a second curved rail on either side.
 export function bankFanlight(mass, glass, f, left, right) {
   const { band, panel, point, rect } = f;
   const mid = (left + right) / 2, half = (right - left) / 2;
+  bankPier(mass, f, left - 1.29, left, true);
+  bankPier(mass, f, right, right + 1.29, false);
   clearanceTubes(mass, f, mid, half);
   // Blank enamel between the two pairs of signal lenses.
   band(left, right, 3.45, 3.81, 0.146, FRONTAGE.studioPaint[5], -0.34);
@@ -205,10 +240,12 @@ export function garagePortal(f, centre, half, depth, bank) {
     }
   }
   for (const s of [-1, 1]) {
-    const pier = centre + s * half, face = bank ? 0.08 : 0.16;
-    for (let j = 1; j < 6; j++) {
-      const y = j * 0.684;
-      panel(pier - 0.319, pier + 0.319, y, y + 0.022, cornice, face + 0.014);
+    const pier = centre + s * (half + (bank ? .32 : 0)), face = bank ? .143 : .16;
+    if (!bank) {
+      for (let j = 1; j < 6; j++) {
+        const y = j * 0.684;
+        panel(pier - 0.319, pier + 0.319, y, y + 0.022, cornice, face + 0.014);
+      }
     }
     // Hooded wall lights in the stone course above eye level.
     band(pier - 0.117, pier + 0.117, 2.17, 2.64, face + 0.064, slate, face);

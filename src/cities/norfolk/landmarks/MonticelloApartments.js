@@ -682,10 +682,23 @@ function bankEntrance(mass, glass, f, centre, stone) {
   }
   for (const d of [-1.4, -4.2, -7]) band(left, right, 3.51, soffit, d, bronze, d - 0.4);
   band(left, right, 3.45, soffit, -0.24, FRONTAGE.lancet, -1.41);
-  bankFanlight(mass, glass, f, left, right);
+  bankFanlight(mass, glass, f, left + .32, right - .32);
 
   const lobby = face(mass, point(door, -1.48), point(end, -1.48));
-  panes(glass, lobby, 0, end - door, 0.08, 4.19, 4, 2);
+  // Two pairs of transom lights sit below a deep, louvred head.
+  // Keep the door rails clear of the frame reflected in the glass.
+  const w = lobby.length;
+  panes(glass, lobby, 0, w, .08, 3.43, 4, 2);
+  for (let i = 0; i <= 4; i++) {
+    const x = i * w / 4;
+    lobby.band(x - .043, x + .043, 2.83, 3.43, .169, slate, .08);
+  }
+  lobby.band(0, w, 3.43, 3.79, .096, FRONTAGE.tires);
+  for (let j = 0; j < 5; j++) {
+    const y = 3.448 + j * .066;
+    mass.loft(lobby.rect(0, w, .201, .163), lobby.rect(0, w, .134, .096),
+      y, y + .05, slate, { soffit: true });
+  }
   exitPair(lobby, lobby.length / 2, lobby.length / 4, 0.184, 2.71);
   canopyTrim(f, (door + end) / 2, end - door + 1.4, 3.79, 2.26);
   lobby.band(0, end - door, 2.71, 2.83, 0.17, bronze);
@@ -701,6 +714,10 @@ function bankEntrance(mass, glass, f, centre, stone) {
     band(x - 0.069, x + 0.069, 4.17, 4.247, 2.13, bronze, 1.95);
   }
   for (const x of [door + 0.14, end - 0.14]) {
+    // Return the stone courses into the recess above the low shoe.
+    for (const [y, h] of [[.58, 1.12], [1.12, 2.07], [2.07, 3.45], [3.45, 3.79]]) {
+      band(x - .03, x + .03, y + .009, h - .009, -.028, lintel, -1.48);
+    }
     band(x - 0.032, x + 0.032, 0, 0.52, -0.035, cornice, -1.48);
     band(x - 0.038, x + 0.038, 0.52, 0.58, -0.035, lintel, -1.48);
   }
@@ -853,8 +870,12 @@ export function bankWing(mass, bricks, { ring }, glass, decks, limestone) {
     if (i === 7) return; // shared wall with the parking decks
     const { length: w, band } = f;
     if (i === 1) {
-      panes(glass, f, 0.48, drive - 3.03, 0.75, 4.02, 2, i);
-      for (const a of [14.65, 20.25]) panes(glass, f, a, a + 5.07, 0.72, 4.06, 4, i);
+      // The narrow shop light stops at the inset pier. Continue the
+      // court's folded frames and pitched sills along the Bank walk.
+      for (const [l, r, count] of [[.48, drive - 3.57, 2], [14.65, 19.72, 4], [20.25, 25.32, 4]]) {
+        panes(glass, f, l, r, .76, 4.04, count, i);
+        courtWindow(mass, f, l, r, count);
+      }
     } else {
       const entry = entries.get(i);
       if (entry) {
