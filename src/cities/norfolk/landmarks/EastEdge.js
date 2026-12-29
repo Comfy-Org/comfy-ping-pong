@@ -17,7 +17,7 @@ import {
   displayBay, marinerBays, marinerEntry, pairedSills, returnBands, shopCount, woodParapet,
 } from './MarinerShops.js';
 import {
-  clerestory, dockFrame, postalBays, postalFront, postalPlinth, postalReturn, serviceCourt, shutter,
+  clerestory, loadingDoor, postalBays, postalDocks, postalFront, postalPlinth, postalReturn, serviceCourt,
 } from './PostalHall.js';
 import { roofSheets } from './parts.js';
 import { around, balcony, brickFace, face, lights, sash, storefront, windowBay } from './StreetFront.js';
@@ -25,7 +25,7 @@ import { woodCorner } from './WoodCorner.js';
 import { chapelFront, chapelRoof, chapelWindows } from './WoodChapel.js';
 import { eastRow, rowLayout, youngTerrace } from './YoungTerrace.js';
 
-const { masonry, cornice, lintel, roofs, slate, silver, precast, patina, recess, bronze, windows } = FRONTAGE;
+const { masonry, cornice, lintel, roofs, slate, precast, patina, bronze } = FRONTAGE;
 
 // The survey keeps whole outlines when only the street side is in the
 // extract. End the two deep halls on a chord, leaving room for copings.
@@ -40,33 +40,28 @@ function cut(a, b) {
   return point(lo);
 }
 
-function shellTrim({ length: w, band }, top, parapet) {
-  band(0, w, 0, 0.38, 0.055, cornice);
+function shellTrim({ length: w, band }, top, parapet, plinth = true) {
+  if (plinth) band(0, w, 0, 0.38, 0.055, cornice);
   if (parapet) {
     band(0, w, top - 0.39, top + 0.18, 0.14, precast, -0.28);
     band(0, w, top + 0.18, top + 0.29, 0.21, slate, -0.35);
   }
 }
 
-function shell({ mass, brick }, decks, ring, top, tone, axis, draw, hasParapet) {
-  mass.block(ring, { top, tone, roof: roofs[1], edges: false });
+function shell({ mass, brick }, decks, ring, top, tone, axis, draw, { hasParapet, inset } = {}) {
+  // A recessed frontage supplies its own brick piers. The roof and
+  // coping still span the original wall, including the openings.
+  const walls = inset ? ring.flatMap((p, i) => i === inset.edge ? [p, ...inset.returns] : [p]) : ring;
+  mass.block(walls, { top, tone, roof: roofs[1], edges: false });
   roofSheets(decks, ring, top + 0.024, axis);
   around(mass, ring, (f, i) => {
     const { length: w, point } = f;
     if (w < 0.5) return;
+    if (i === inset?.edge) return shellTrim(f, top, true, false);
     brickFace(brick, point(0), point(w), top, tone);
     shellTrim(f, top, !hasParapet?.(i));
     draw(f, i);
   });
-}
-
-function loadingDoor(f, x, half) {
-  const { panel, band } = f;
-  panel(x - half, x + half, 0.05, 3.96, recess, 0.084);
-  panel(x - half + 0.21, x + half - 0.21, 0.17, 3.78, cornice, 0.097, silver);
-  panel(x - half + 0.31, x + half - 0.31, 2.22, 2.67, windows[2], 0.12);
-  band(x - half - 0.18, x + half + 0.18, 3.97, 4.23, 0.58, lintel);
-  shutter(f, x, half);
 }
 
 // Virginia Housing's Aspire market study, pp. 17 and 22. A continuous
@@ -86,21 +81,23 @@ function postalHall(shops, { glass, decks }, r) {
   lobby.band(a, b, 2.74, 6.51, 0, slate, -1);
   lobby.band(a, b, 6.51, 6.62, -0.45, lintel, -1.02);
   postalFront(shops.mass, glass, lobby, bays);
-  shell(shops, decks, ring, 6.28, masonry[2], 6, (f, i) => {
+  const top = 6.28, tone = masonry[2];
+  const courtWall = face(shops.mass, ring[1], ring[2]);
+  const returns = postalDocks(shops.mass, shops.brick, glass, courtWall, top, tone);
+  shell(shops, decks, ring, top, tone, 6, (f, i) => {
     const { length: w } = f;
-    if (i === ring.length - 1 || i === 1) {
+    if (i === ring.length - 1) {
       const n = Math.round(w / 6.4);
       for (let j = 0; j < n; j++) {
         const x = (j + 0.5) * w / n;
-        loadingDoor(f, x, 1.88);
-        dockFrame(glass, f, x, 1.88);
+        loadingDoor(glass, f, x, 1.88);
       }
     } else if (i <= 6) {
       postalReturn(shops.mass, f);
       if (i === 6) postalPlinth(shops.mass, f);
       if (i === 0 || i === 3) serviceCourt(shops.mass, f, i === 3);
     }
-  });
+  }, { inset: { edge: 1, returns } });
   const front = face(shops.mass, r[16], r[17]);
   const upper = front.rect(6, 57, -8, -36);
   shops.mass.block(upper, { base: 6.28, top: 7.91, tone: cornice, roof: roofs[0] });
@@ -261,7 +258,7 @@ function shopsAndFlats(shops, { glass, decks }, ring, wood) {
     }
     band(0, w, 3.99, 4.21, 0.23, lintel);
     if (front && !raised(i)) band(0, w, top - 0.81, top - 0.55, 0.21, cornice);
-  }, raised);
+  }, { hasParapet: raised });
 }
 
 function chapel({ mass, brick }, { decks, glass }, ring) {
@@ -303,10 +300,7 @@ function works(shops, { glass, decks }, r) {
         // run (three quarters and seven eighths of the wall).
         if (j % 2) workshopOutlet(shops.mass, f, j * pitch);
         if (j === n - 1) workshopEntry(shops.mass, glass, f, x, pitch * 0.35);
-        else {
-          loadingDoor(f, x, pitch * 0.35);
-          dockFrame(glass, f, x, pitch * 0.35);
-        }
+        else loadingDoor(glass, f, x, pitch * 0.35);
       } else workshopWindow(shops.mass, glass, f, x, pitch, j);
     }
   });

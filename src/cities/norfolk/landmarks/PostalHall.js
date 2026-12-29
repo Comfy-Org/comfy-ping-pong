@@ -1,5 +1,5 @@
 import { FRONTAGE as t } from '../materials.js';
-import { face, lights } from './StreetFront.js';
+import { brickFace, face, lights } from './StreetFront.js';
 
 // A narrower light fills the gap from the brick return to the first
 // full bay. Keep the two exterior landings centred on the same posts.
@@ -206,11 +206,69 @@ export function postalFront(mass, glass, f, bays) {
   }
 }
 
+// The short service court has four doors. Recess the sectional
+// leaves and bumpers, leaving the lamps and hoods on the brick face.
+export function postalDocks(mass, brick, glass, wall, top, tone) {
+  const { length, point, band } = wall;
+  const count = Math.round(length / 6.4), pitch = length / count;
+  const half = 1.88, jamb = half + 0.16, head = 3.97, depth = 0.92;
+  const back = face(mass, point(0, -depth), point(length, -depth));
+  const returns = [];
+  const pier = (l, r) => {
+    brickFace(brick, point(l), point(r), top, tone, 0, { offset: length - r });
+    band(l, r, 0, 0.38, 0.055, t.cornice);
+  };
+  let start = 0;
+  for (let i = 0; i < count; i++) {
+    const x = (i + 0.5) * pitch, l = x - jamb, r = x + jamb;
+    const a = point(l), b = point(l, -depth), c = point(r, -depth), d = point(r);
+    returns.push(a, b, c, d);
+    pier(start, l);
+    start = r;
+    mass.block([a, d, c, b], { base: head, top, tone, edges: false, soffit: true });
+    brickFace(brick, a, d, top, tone, head, { offset: length - r, rise: head });
+    for (const [p, q] of [[a, b], [c, d]]) {
+      brickFace(brick, p, q, head, tone, 0, { offset: 0 });
+    }
+    band(l, r, head - 0.06, head, 0.03, t.slate, -depth);
+    loadingDoor(glass, back, x, half, wall);
+
+    // Wrap the steel corner guards into the opening. Drain each
+    // concrete sill across the mouth, clear of the rubber door seal.
+    for (const s of [-1, 1]) {
+      const u = x + s * jamb;
+      band(u - 0.06, u + 0.06, 0.025, 1.09, 0.095, t.slate, -0.46);
+      band(u - 0.089, u + 0.089, 0.025, 0.42, 0.131, t.tires, -0.34);
+    }
+    band(l, r, 0, 0.024, 0.22, t.roofs[2], -depth);
+    back.band(x - half, x + half, 0.024, 0.068, 0.21, t.tires);
+    band(x - half, x + half, 0.024, 0.028, 0.131, t.slate, -0.058);
+    for (let j = 0; j < 4; j++) {
+      const u = x - half + j * half / 2;
+      for (const z of [0, 0.076]) {
+        band(u + 0.04, u + half / 2 - 0.04, 0.028, 0.031, z + 0.025, t.silver, z - 0.025);
+      }
+    }
+  }
+  pier(start, length);
+  return returns;
+}
+
+export function loadingDoor(glass, f, x, half, wall = f) {
+  const { panel } = f;
+  panel(x - half, x + half, 0.05, 3.96, t.recess, 0.084);
+  panel(x - half + 0.21, x + half - 0.21, 0.17, 3.78, t.cornice, 0.097, t.silver);
+  panel(x - half + 0.31, x + half - 0.31, 2.22, 2.67, t.windows[2], 0.12);
+  wall.band(x - half - 0.18, x + half + 0.18, 3.97, 4.23, 0.58, t.lintel);
+  shutter(f, x, half, wall);
+  dockFrame(glass, f, x, half, wall);
+}
+
 // Sectional doors at both service courts. Narrow vision lights between
 // the rails, side tracks, dock pads, and a folded drip edge at the head.
 const shutterRail = i => 0.17 + i * 0.409;
 
-export function shutter(f, x, half) {
+function shutter(f, x, half, wall) {
   const { band, panel } = f;
   const w = half - 0.21;
   for (let i = 1; i <= 8; i++) {
@@ -226,13 +284,13 @@ export function shutter(f, x, half) {
     band(a - 0.066, a + 0.066, 0.06, 3.91, 0.181, t.slate);
     band(a - 0.124, a + 0.124, 0.16, 0.88, 0.26, t.tires);
   }
-  band(x - half - 0.21, x + half + 0.21, 4.19, 4.29, 0.64, t.silver);
-  band(x - 0.51, x + 0.51, 3.91, 3.98, 0.49, t.shop, 0.24);
+  wall.band(x - half - 0.21, x + half + 0.21, 4.19, 4.29, 0.64, t.silver);
+  wall.band(x - 0.51, x + 0.51, 3.91, 3.98, 0.49, t.shop, 0.24);
 }
 
 // The postal and workshop doors each have four separate vision lights.
 // Seat their gaskets ahead of the sectional joints.
-export function dockFrame(glass, f, x, half) {
+function dockFrame(glass, f, x, half, wall) {
   const { band, panel } = f;
   const w = half - 0.21, pitch = (w - 0.1) / 2;
   for (let j = -2; j < 2; j++) {
@@ -256,12 +314,12 @@ export function dockFrame(glass, f, x, half) {
     for (const y of [0.27, 0.49, 0.71]) band(pad - 0.105, pad + 0.105, y, y + 0.113, 0.294, t.tires, 0.221);
     band(u - 0.116, u + 0.116, 3.78, 3.976, 0.48, t.slate, 0.154);
     const lamp = u + s * 0.35;
-    band(lamp - 0.106, lamp + 0.106, 2.8, 3.34, 0.179, t.slate);
-    panel(lamp - 0.068, lamp + 0.068, 2.887, 3.254, t.lintel, 0.193, t.shop);
+    wall.band(lamp - 0.106, lamp + 0.106, 2.8, 3.34, 0.179, t.slate);
+    wall.panel(lamp - 0.068, lamp + 0.068, 2.887, 3.254, t.lintel, 0.193, t.shop);
   }
   band(x - w, x + w, 0.068, 0.176, 0.213, t.tires);
   band(x - half, x + half, 3.73, 3.89, 0.343, t.tires, 0.12);
-  band(x - half - 0.22, x + half + 0.22, 4.067, 4.189, 0.662, t.awnings[2], 0.572);
+  wall.band(x - half - 0.22, x + half + 0.22, 4.067, 4.189, 0.662, t.awnings[2], 0.572);
 }
 
 // Fold the blades out from a dark backing. The centre post and side
