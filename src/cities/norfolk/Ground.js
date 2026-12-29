@@ -821,11 +821,15 @@ export class Ground {
       this._lay(brick, surface.terraceBrick(), 'Pool apron', surface.PAVER * 16, 0, panels);
       this._lay(slabs, surface.entranceStone(), 'Plaza stone bands', 1, 0, panels);
       layJoints(seams, 'Plaza control joints', 40);
+      // Split at gaps between light standards and bronze fittings. A
+      // 288-triangle cap keeps each globe in its own range.
+      const fittings = new Set([surface.concrete(), surface.globe(), surface.bronze()]);
       // The pool UVs and flag positions change every frame. CityChunks
       // already excludes the spray points and instanced ripples.
       this.chunks.addStatic('plaza-gardens', this.gardens.group, {
         cullRanges: mesh => Object.values(mesh.geometry.attributes).every(a => a.usage === THREE.StaticDrawUsage),
-        rangeSize: 36,
+        rangeSize: ({ material, geometry }) => fittings.has(material) && !geometry.index
+          ? nearbyTriangleRanges(geometry.attributes.position.array, 6, 288) : 36,
       });
     }
     if (this.arena) {
