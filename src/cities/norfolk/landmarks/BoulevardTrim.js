@@ -128,16 +128,19 @@ function factoryHead({ band }, l, r, head, monitor, depth = 0) {
   }
 }
 
-// Three bays over the entrance and seven along the shop windows.
-// Cut only the upper storey so the brick piers above the awnings
-// do not run down through the wider panes on the ground floor.
-export function workshopBlock(mass, bricks, glass, ring, top, tone) {
-  const sill = 4.74, foot = sill - 0.066, head = top - 1.12, depth = 0.49;
+// The upper casements have a different rhythm from the shop below.
+// Finish the displays at the underside of the sloping stone, then
+// start a separate run of brick piers above the awnings.
+const workshopSill = 4.74;
+export const workshopFoot = workshopSill - 0.066;
+
+export function workshopBlock(mass, bricks, glass, ring, top, tone, shop) {
+  const sill = workshopSill, foot = workshopFoot, head = top - 1.12, depth = 0.49;
   const walls = [];
   ring.forEach((a, i) => {
     const b = ring[(i + 1) % ring.length];
     walls.push(a);
-    if (i < 2) {
+    if (shop ? i !== shop.edge : i < 2) {
       brickFace(bricks, a, b, top, tone);
       return;
     }
@@ -146,7 +149,7 @@ export function workshopBlock(mass, bricks, glass, ring, top, tone) {
     const count = Math.round(length / 3.14), pitch = length / count;
     const width = pitch * 0.69;
     const back = face(mass, point(0, -depth), point(length, -depth));
-    brickFace(bricks, a, b, foot, tone);
+    if (!shop) brickFace(bricks, a, b, foot, tone);
     brickFace(bricks, a, b, top, tone, head, { rise: head });
     // The bond runs from the right jamb. Continue its courses along
     // the short returns until they meet the steel perimeter frame.
@@ -173,7 +176,7 @@ export function workshopBlock(mass, bricks, glass, ring, top, tone) {
     }
     pier(start, length);
   });
-  mass.block(ring, { top: foot, tone, edges: false });
+  mass.block(shop ? shop.walls : ring, { top: foot, tone, edges: false });
   mass.block(walls, { base: foot, top: head, tone, edges: false });
   mass.block(ring, { base: head, top, tone, roof: t.roofs[1] });
 }

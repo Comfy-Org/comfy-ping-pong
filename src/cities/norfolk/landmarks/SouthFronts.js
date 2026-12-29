@@ -172,8 +172,8 @@ function storefront(mass, glass, f, top, id, main, inset) {
     if (j) band(l - 0.45, l - 0.07, 0, high + 0.12, 0.16, rounded ? precast : masonry[2]);
   }
   band(0, w, high + 0.02, high + 0.21, 0.23, cornice);
-  // The tall workshop builds its upper casements with the masonry.
-  if (top > 7 && id !== 407402639) {
+  // The workshop and the inset corner shop build these with the masonry.
+  if (top > 7 && id !== 407402639 && !inset) {
     const bays = Math.round(w / 3.14);
     for (let j = 0; j < bays; j++) {
       const x = (j + 0.5) * w / bays, width = w / bays * 0.69;
