@@ -731,14 +731,22 @@ export class GreenPaving extends Flat {
     const slab = (near, far, l, r, color, tone, bevel = 0.018) =>
       this.stone([near.at(l), far.at(l), far.at(r), near.at(r)], color, tone, bevel);
 
+    // Split the paving at both lips of the canopy drain. Measure back
+    // from the sill so the flags meet the grate even on the skewed fan.
+    const run = distance(mix(a, f, 0.5), mix(b, e, 0.5));
+    const line = m => [mix(a, b, m / run), mix(f, e, m / run)];
+    const lip = line(1.66), heel = line(1.36);
+    const cuts = [[c, d], [b, e], lip, heel, [a, f]];
     let near = section(c, d), row = 0;
-    for (const [left, right, endLeft, endRight] of [[c, d, b, e], [b, e, a, f]]) {
+    for (let i = 1; i < cuts.length; i++) {
+      const [left, right] = cuts[i - 1], [endLeft, endRight] = cuts[i];
+      const drain = cuts[i] === heel;
+      const bend = left === b;
+      const first = near;
       const depth = distance(mix(left, right, 0.5), mix(endLeft, endRight, 0.5));
-      const rows = Math.round(depth / 0.78);
+      const rows = Math.max(1, Math.round(depth / 0.78));
       for (let j = 1; j <= rows; j++, row++) {
-        // A dark transverse course marks the edge of the cinema bay.
-        // Stop it against the slate borders of the two gallery walks.
-        const finish = crossCourse && left === b && j === 1 ? slate : coping;
+        const finish = crossCourse && bend && j === 1 ? slate : coping;
         const far = section(mix(left, endLeft, j / rows), mix(right, endRight, j / rows));
         // Stagger the transverse joints in the wings. Interpolate both
         // ends independently so the last wedge lands on the angled edge.
@@ -751,35 +759,54 @@ export class GreenPaving extends Flat {
             const stone = [cut(near, l), cut(far, l), cut(far, r), cut(near, r)];
             this.stone(side > 0 ? stone : stone.reverse(), finish, 0.91 + 0.08 * Math.sin(k * 3 + row * 2));
           }
-          const x = side < 0 ? -rail : HALF_WALK;
-          slab(near, far, x, x + 0.21, band, 0.91);
+          const x = side < 0 ? -rail : HALF_WALK, r = x + 0.21;
+          if (drain) {
+            slab(near, far, x, r, pale, 0.94);
+            continue;
+          }
+          // Fit whole clay soldiers between the flag joints. A pale
+          // key turns the border at the bend and every third course.
+          const count = Math.max(1, Math.round(distance(near.at(x), far.at(x)) / 0.11));
+          const edge = (u, k) => mix(near.at(u), far.at(u), k / count);
+          for (let k = 0; k < count; k++) {
+            const key = k === 0 && (row % 3 === 0 || (bend && j === 1));
+            this.stone([edge(x, k), edge(x, k + 1), edge(r, k + 1), edge(r, k)],
+              key ? pale : clay[(row + k) % 3], key ? 0.94 : 0.93 + 0.07 * Math.sin(k * 2.3 + row), 0.009);
+          }
           const y = side < 0 ? -HALF_WALK : HALF_FIELD;
           slab(near, far, y, y + HALF_WALK - HALF_FIELD, slate, 1.28, 0.014);
         }
-        for (let i = 0; i < 3; i++) {
-          const x = HALF_FIELD * (2 * i / 3 - 1);
-          slab(near, far, x, x + HALF_FIELD * 2 / 3, finish, 1.1 + 0.07 * Math.cos(i * 4 + row));
+        if (!drain) {
+          for (let k = 0; k < 3; k++) {
+            const x = HALF_FIELD * (2 * k / 3 - 1);
+            slab(near, far, x, x + HALF_FIELD * 2 / 3, finish, 1.1 + 0.07 * Math.cos(k * 4 + row));
+          }
         }
         near = far;
       }
-    }
-
-    // A flush trench drain below the canopy drip line. Recess the
-    // slotted bed under short runs of ribs with dark expansion joints.
-    const run = distance(mix(a, f, 0.5), mix(b, e, 0.5));
-    const line = m => section(mix(a, b, m / run), mix(f, e, m / run));
-    const start = line(1.61), end = line(1.41);
-    const axis = line(1.51);
-    const [x, z] = axis.at(0), [u, v] = axis.at(1);
-    shadows.pad(x, STREET, z, 2 * HALF_WALK, 0.3, Math.atan2(z - v, u - x), 0.12, 0.24);
-    slab(line(1.66), line(1.36), -HALF_WALK, HALF_WALK, slate, 0.52, 0.034);
-    for (let i = -3; i < 3; i++) {
-      const offset = i * 0.5;
-      for (let j = 0; j < 8; j++) {
-        const l = offset + j * 0.06 + 0.021;
-        slab(start, end, l, l + 0.038, reveal, 1.06, 0.008);
+      // One continuous contact strip per straight run, stopping at the grate.
+      if (!drain) {
+        for (const x of [-HALF_WALK, HALF_WALK]) contact(shadows, first.at(x), near.at(x), 0.018, 0.16);
       }
     }
+
+    // Two grate panels per flag. The bars, slots and frame share edges
+    // and finish against the slate borders on both sides of the walk.
+    const start = section(...lip), end = section(...heel);
+    const front = section(...line(1.61)), back = section(...line(1.41));
+    slab(start, end, -HALF_WALK, -HALF_FIELD, slate, 1.52, 0.01);
+    slab(start, end, HALF_FIELD, HALF_WALK, slate, 1.52, 0.01);
+    const pitch = HALF_FIELD / 3, step = pitch / 17;
+    for (let i = -3; i < 3; i++) {
+      const x = i * pitch;
+      slab(start, front, x, x + pitch, slate, 1.52, 0.006);
+      slab(back, end, x, x + pitch, slate, 1.52, 0.006);
+      for (let j = 0; j < 17; j++) {
+        const l = x + j * step;
+        slab(front, back, l, l + step, j % 2 ? slate : reveal, j % 2 ? 0.2 : 0.95, 0.005);
+      }
+    }
+    for (const edge of [start, end]) contact(shadows, edge.at(-HALF_WALK), edge.at(HALF_WALK), 0.036, 0.26);
   }
 
   // Rotate the last course from the diagonal walk into the straight
