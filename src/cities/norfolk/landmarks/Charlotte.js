@@ -506,7 +506,7 @@ export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows, s
   stationGround(avenues, kerbs, asphalt, mass, shadows);
   serviceCourts(avenues, kerbs, asphalt, mass);
   const corner = bankJunction(roads, avenues, kerbs, asphalt, mass, shrubs, shadows);
-  academyGround(avenues, kerbs, asphalt, mass, corner, scupper);
+  academyGround(avenues, kerbs, asphalt, mass, corner);
   festivalDrive(roads, avenues, mass, kerbs, asphalt);
   // The stair aprons are cut to the actual flight widths in Podium.
   // Brick fills the spaces between them, including the verge beside

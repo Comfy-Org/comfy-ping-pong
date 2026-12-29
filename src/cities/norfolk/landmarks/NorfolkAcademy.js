@@ -16,7 +16,7 @@ const shadow = field.clone().lerp(new THREE.Color(FRONTAGE.roofs[3]), 0.62);
 const steps = 7, rise = 0.15, tread = 0.32, floor = steps * rise;
 const deck = 15.75, foot = deck + steps * tread, span = 5.66;
 const columnPitch = 2.54;
-const wallEnd = 12.3, doorInset = 0.18;
+const wallEnd = 12.3, doorInset = 0.18, pier = .54;
 
 const rect = (x, z, a, b) => [[x - a, z - b], [x + a, z - b], [x + a, z + b], [x - a, z + b]];
 
@@ -46,19 +46,39 @@ function academySash(mass, { panel, band, point, rect }, glass, x, sill, head, l
   for (const u of [l - 0.025, r - 0.018]) band(u, u + 0.043, sill, head, 0.151, red, 0.012);
   band(l, r, mid - 0.039, mid + 0.01, 0.146, red, 0.121);
   // Pitch the stone out past the stucco, with a drip below the nose.
-  const nose = lower ? 0.288 : 0.213;
+  const nose = lower ? 0.288 : 0.251;
   const cut = d => rect(l - 0.083, r + 0.083, d, 0.01);
   band(l - 0.056, r + 0.056, sill - 0.136, sill - 0.112, nose - 0.03, cornice);
   mass.loft(cut(nose), cut(nose), sill - 0.112, sill - 0.049, stucco, { soffit: true });
   mass.loft(cut(nose), cut(0.14), sill - 0.049, sill, stucco, { cap: true });
 }
 
+// A shallow blind panel separates each pair of red sashes. Pitch the
+// wash out to the wall and turn the reveals in under the upper sill.
+function blindPanel(mass, { point, rect, panel }, a, b) {
+  const bottom = 4.88, top = 5.92;
+  const section = depth => rect(a, b, depth, 0);
+  mass.loft(section(.19), section(.045), bottom, bottom + .035, field, { cap: true });
+  mass.panel(point(a, .19), point(a + .034, .045), bottom, top, field, 0, shadow);
+  mass.panel(point(b - .034, .045), point(b, .19), bottom, top, field, 0, shadow);
+  panel(a, b, bottom + .035, top - .11, field, .045, shadow);
+  panel(a, b, top - .11, top, shadow, .045, FRONTAGE.roofs[1]);
+  mass.loft(section(.045), section(.19), top - .036, top, shadow);
+}
+
 function sideWall(mass, f, glass) {
   const { band, panel, length, rect } = f;
-  const pier = 0.54, pitch = (length - 2 * pier) / 8;
+  const pitch = (length - 2 * pier) / 8;
   for (let i = 0; i <= 8; i++) {
     const p = pier + i * pitch;
-    band(p - pier, p + pier, floor, 7.98, 0.36, stucco);
+    // The pilasters finish flush with the architrave. Ease the two
+    // leading arrises and shade the returns beside the recessed bays.
+    const l = p - pier, r = p + pier;
+    const shaft = [f.point(l, .335), f.point(l + .025, .36), f.point(r - .025, .36),
+      f.point(r, .335), f.point(r, 0), f.point(l, 0)];
+    mass.block(shaft, { base: floor, top: 7.98, tone: stucco, edges: false });
+    if (i) mass.panel(f.point(l, .19), f.point(l, .335), floor, 7.98, field, .004, shadow);
+    if (i < 8) mass.panel(f.point(r, .335), f.point(r, .19), floor, 7.98, field, .004, shadow);
     for (const [y, h, w, d, tone] of [
       [7.98, 8.04, 0.57, 0.39, cornice], [8.04, 8.12, 0.6, 0.42, lintel],
       [8.12, 8.22, 0.57, 0.39, stucco], [8.22, 8.3, 0.64, 0.46, lintel],
@@ -69,27 +89,23 @@ function sideWall(mass, f, glass) {
     // One continuous reveal, with two short spandrels defining the
     // blind panel. The upper light sits tight to the architrave.
     const a = u - 0.675, b = u + 0.675;
-    band(p + pier, a, floor, 8.36, 0.19, field);
-    band(b, p + pitch - pier, floor, 8.36, 0.19, field);
-    const lower = [2.11, 4.56], upper = [6.19, 7.77];
+    const lower = [2.11, 4.56], upper = [6.19, 7.94], head = upper[1] + .024;
+    band(p + pier, a, floor, head, 0.19, field);
+    band(b, p + pitch - pier, floor, head, 0.19, field);
     for (const [lo, hi] of [[floor, lower[0] - 0.036], [lower[1] + 0.024, 4.88],
-      [5.92, upper[0] - 0.036], [upper[1] + 0.024, 8.36]]) {
+      [5.92, upper[0] - 0.036]]) {
       band(a, b, lo, hi, 0.19, field);
     }
-    // Splay the sides of the blind panel back to the recessed field.
-    // Its head sits in the shadow of the projecting upper sill.
-    band(a, b, 4.88, 5.92, 0.035, cornice);
-    panel(a, b, 4.88, 5.92, field, 0.039, shadow);
-    for (const side of [-1, 1]) {
-      const edge = side < 0 ? a : b;
-      const jamb = [f.point(edge, 0.19), f.point(edge + side * 0.03, 0.164),
-        f.point(edge + side * 0.03, 0.033), f.point(edge - side * 0.044, 0.033)];
-      mass.block(side < 0 ? jamb.reverse() : jamb, { base: 4.88, top: 5.92, tone: field, edges: false });
-    }
+    blindPanel(mass, f, a, b);
+    // Carry the shadow of the architrave down to the upper frame.
+    panel(p + pier, p + pitch - pier, head, 8.36, field, .19, shadow);
+    band(a, b, head, head + .018, .186, shadow);
     academySash(mass, f, glass, u, ...lower, true);
     academySash(mass, f, glass, u, ...upper, false);
     // Jointed water table and a narrow drip over the basement.
-    band(p + 0.008, p + pitch - 0.008, floor - 0.155, floor, 0.55, stucco, 0.5);
+    const course = d => rect(p + .008, p + pitch - .008, d, .18);
+    mass.loft(course(.55), course(.55), floor - .155, floor - .035, stucco);
+    mass.loft(course(.55), course(.46), floor - .035, floor, lintel, { cap: true });
     band(p, p + pitch, floor - 0.19, floor - 0.155, 0.531, cornice, 0.445);
     // Recess the basement lights behind the face of the plinth. The
     // jambs carry the water table, with a pitched sill below each grille.
@@ -327,7 +343,15 @@ export function academyGarden(shrubs, shadows, street) {
       shadows.disc(x + u, street + 0.355, bed + v, b * 0.56, b * 0.65, 0.57);
     };
     for (let i = -14; i <= 14; i++) {
-      tuft(0.7 * i, sign * 0.8, 0.44, 0.118 + 0.038 * Math.cos(i * 2), 0.32);
+      tuft(.7 * i, sign * .64, .53, .16 + .022 * Math.cos(i * 2), .46);
+    }
+    // Break up the clipped border with taller planting against the
+    // pilasters, keeping the red basement grilles visible in between.
+    const pitch = (2 * wallEnd - 2 * pier) / 8;
+    for (let i = -3; i <= 3; i++) {
+      const u = i * pitch;
+      tuft(u - .18, -sign * .48, .52, .36 + .07 * Math.sin(i * 3.7), .45);
+      tuft(u + .24, -sign * .28, .44, .24, .37);
     }
     for (const s of [-1, 1]) {
       tuft(s * 13.21, 0, 1.15, 1.32, 0.94);
@@ -580,10 +604,34 @@ function gardenCurb(mass, stations, dropStart = false) {
   }
 }
 
+// The iron frame follows the granite crown, with the covers bedded
+// flush in it. Align both mouths with the grates and the centre rib.
+function gardenInlet(mass, { band, rect }) {
+  const { tires, roofs } = FRONTAGE;
+  band(.066, 1.674, .013, .079, -.026, tires, -.04);
+  for (const [a, b] of [[.066, .205], [.815, .925], [1.535, 1.674]]) {
+    mass.loft(rect(a, b, .095, -.026), rect(a + .012, b - .012, .043, -.026),
+      .013, .079, slate);
+  }
+  band(.078, 1.662, .082, .092, .057, roofs[3], .04);
+  const frame = d => rect(.067 + d, 1.673 - d, .057 - d, -.294 + d);
+  mass.loft(frame(0), frame(.01), .079, .098, slate, { cap: true, soffit: true });
+  for (const a of [.091, .877]) {
+    const b = a + .772;
+    const lid = d => rect(a + d, b - d, .023 - d, -.266 + d);
+    mass.loft(lid(0), lid(.008), .098, .105, roofs[0]);
+    const slots = [a + .09, b - .09].map(x => rect(x - .043, x + .043, -.094, -.135));
+    for (const slot of slots) mass.block(slot, { base: .098, top: .105, tone: tires, roof: tires, edges: false });
+    mass.block(lid(.008), {
+      base: .105, top: .108, holes: slots.map(loop => loop.reverse()), tone: slate, roof: roofs[1], edges: false,
+    });
+  }
+}
+
 // Joint both banks of the flags at the same points as the granite.
 // Offset each station along the bisector so the joints stay closed
 // as Charlotte curves away from the garden towards the boulevard.
-function gardenBend({ downtown, borders }, edge, corner, kerbs, mass, scupper) {
+function gardenBend({ downtown, borders }, edge, corner, kerbs, mass) {
   const angles = edge.slice(1).map(([x, z], i) => Math.atan2(z - edge[i][1], x - edge[i][0]));
   const stations = edge.map(([x, z], i) => {
     const before = angles[i - 1] ?? angles[0], after = angles[i] ?? before;
@@ -620,7 +668,7 @@ function gardenBend({ downtown, borders }, edge, corner, kerbs, mass, scupper) {
     // around the iron frame. A shared centre rib seats both grates.
     const pan = d => rect(d, 1.74 - d, 0.437 - d, -0.3);
     mass.loft(pan(0), pan(0.009), 0.005, 0.013, FRONTAGE.roofs[1], { cap: true });
-    band(0, 1.74, 0.012, 0.092, -0.04, slate, -0.3);
+    band(0, 1.74, 0.012, 0.079, -0.04, slate, -0.3);
     for (const left of [true, false]) {
       const part = (a, b, d, back) => left ? rect(a, b, d, back) : rect(1.74 - b, 1.74 - a, d, back);
       mass.loft(part(0.009, 0.17, 0.428, 0), part(0.017, 0.158, 0.409, 0.014),
@@ -634,7 +682,7 @@ function gardenBend({ downtown, borders }, edge, corner, kerbs, mass, scupper) {
         0.017, 0.034, slate, { cap: true });
     }
     band(0.17, 1.57, 0.017, 0.031, 0.407, slate, 0.386);
-    scupper(mass, at(0), at(2));
+    gardenInlet(mass, frame);
     inletGrates(mass, frame);
   }
   // Start at the last joint of the arts centre walk. Bow the flags
@@ -649,13 +697,13 @@ function gardenBend({ downtown, borders }, edge, corner, kerbs, mass, scupper) {
 
 // Turn the south gutter of East Charlotte towards St Paul's. Leave the
 // crossing at Bank and the diagonal across the boulevard at grade.
-export function academyGround(avenues, kerbs, asphalt, mass, corner, scupper) {
+export function academyGround(avenues, kerbs, asphalt, mass, corner) {
   const { brick, walks, grass, landings, downtown } = avenues;
   // Bow the gutter outward at the glazed stair to leave the full
   // width of the Charlotte flags clear on the way to the garden.
   const edge = [corner.at(-1)(0.15), [115, 120.05], [141, 120.44], [150, 120.05],
     [156, 119.4], [162.6, 118.17], [167, 116.83], [171.2, 115.42], [177, 112.76], [182.4, 109.96]];
-  const stations = gardenBend(avenues, edge, corner, kerbs, mass, scupper);
+  const stations = gardenBend(avenues, edge, corner, kerbs, mass);
   asphalt.shape([...edge, [181.3, 108.1], [169.1, 114.51], [162, 116.76], [150, 118.5], [90.14, 118.6]]);
   walks.shape([...stations.map(at => at(0.29)), [184.15, 111.08], [185.82, 112.48],
     [183.16, 114.66], [180.41, 115.08], ...stations.slice(2, -1).reverse().map(at => at(3.08)),
