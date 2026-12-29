@@ -172,10 +172,10 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'trees-downtown',
       bounds: WALK,
       ...avenueProps,
-      // Split at gaps between Monticello planters and let the camera and
-      // sun trim low edging independently of the taller planting.
+      // Split at gaps between Monticello planters. Cap dense runs within
+      // each bed so the camera and sun can trim mulch below tall flowers.
       cullRanges: true,
-      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 2),
+      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 2, 2048),
       load: () => import('./props/Trees.js'),
       build: ({ buildTrees }) => {
         street.trees = buildTrees(street.treeSites(), street.podium?.groundAt, shadows);
