@@ -108,6 +108,9 @@ export function streetChunks(street, shadows, benches, mass) {
         // Group roughly two bays of rim at a time and keep each gallery
         // planter's coping together, separate from the roof above.
         [coping(), { radius: 30 }],
+        // Separate each buttress from its pair of rim panels. Allow longer
+        // runs for the granite hoods and reveals around the gallery.
+        [castStone(), { radius: 18 }], [granite(), { radius: 24 }],
       ]),
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
       load: () => import('./landmarks/ScopeArena.js'),
