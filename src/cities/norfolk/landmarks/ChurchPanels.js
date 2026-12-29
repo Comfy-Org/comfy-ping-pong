@@ -52,7 +52,7 @@ export function towerWindows(glass, f, top, seed) {
 }
 
 // A continuous metal surround crosses the roof and drops down both
-// exposed edges of the red tower. The canopy below turns with the glass.
+// exposed edges of the red tower.
 export function towerFrame(f, edge, j, top) {
   const { length: w, band } = f;
   const outer = j === 1;
@@ -64,21 +64,6 @@ export function towerFrame(f, edge, j, top) {
   if (edge !== 9 || j !== 0) {
     band(0, w, top - 0.66, top, 1.42, t.slate);
     band(0, w, top - 0.71, top - 0.66, 1.45, t.tires);
-  }
-  band(0, w, 3.45, 3.64, 2.367, t.slate, 2.3);
-  // Narrow, frosted wall lights on the corner brick piers.
-  if (j === 0) {
-    const u = edge === 9 ? 0.147 : w - 0.147;
-    band(u - 0.077, u + 0.077, 1.56, 2.38, 0.276, t.slate);
-    f.panel(u - 0.054, u + 0.054, 1.62, 2.32, t.silver, 0.287, t.lintel);
-  }
-  if (edge !== 9 || j !== 1) {
-    for (const u of [0.24, w - 0.24]) band(u - 0.047, u + 0.047, 0.41, 3.33, 0.224, t.lintel);
-    for (let k = 1; k <= 2; k++) {
-      const u = 0.24 + (w - 0.48) * k / 3;
-      band(u - 0.031, u + 0.031, 0.41, 3.33, 0.124, t.silver);
-    }
-    band(0.18, w - 0.18, 0.37, 0.46, 0.22, t.precast);
   }
 }
 

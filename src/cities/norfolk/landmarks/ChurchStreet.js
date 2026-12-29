@@ -1,4 +1,5 @@
 import { FRONTAGE as t } from '../materials.js';
+import { brickFace, face, lights } from './StreetFront.js';
 import { doors } from './NorthTrim.js';
 
 // On Church the light siding stops against dark metal reveals. Keep
@@ -31,30 +32,80 @@ export function streetFinish(f, y, clay) {
   band(a - 0.113, b + 0.113, foot - 0.138, foot - 0.09, 0.149, t.cornice);
 }
 
-// A folded metal frame around the glazed entrance. The broad head
-// tucks into the underside of the white wraparound canopy.
-function towerEntry({ band, panel }, x, w) {
-  const r = (w - 0.48) / 4;
-  band(x - r - 0.159, x + r + 0.159, 2.626, 2.74, 0.303, t.silver);
-  for (const s of [-1, 1]) {
-    const u = x + s * (r + 0.072);
-    band(u - 0.063, u + 0.063, 0.024, 2.631, 0.232, t.slate);
-    band(u - 0.025, u + 0.025, 0.07, 2.631, 0.255, t.silver, 0.18);
-    const d = x + s * r / 2;
-    band(d - r * 0.46, d + r * 0.46, 0.929, 1.004, 0.136, t.silver);
-    // A shallow transom and the two outer glazing stops frame
-    // the entrance separately from the adjacent display lights.
-    band(d - r * 0.46, d + r * 0.46, 2.26, 2.348, 0.151, t.silver);
-    band(d - r * 0.46, d + r * 0.46, 0.31, 0.391, 0.158, t.slate);
-    const stop = x + s * (2 * r - 0.036);
-    band(stop - 0.041, stop + 0.041, 0.39, 3.32, 0.207, t.silver);
-    const side = x + s * r * 1.5;
-    band(side - r * 0.442, side + r * 0.442, 0.929, 1.004, 0.137, t.silver);
-    band(side - r * 0.442, side + r * 0.442, 2.26, 2.348, 0.144, t.silver);
-    panel(side - r * 0.414, side + r * 0.414, 0.086, 0.44, t.slate, 0.1);
-    band(side - r * 0.425, side + r * 0.425, 0.426, 0.48, 0.15, t.silver);
-    for (const v of [u, side]) band(v - 0.031, v + 0.031, 2.88, 3.39, 0.136, t.bronze);
+// The brick piers below the red tower don't line up with the upper
+// sashes. The broad corner light has four panes on the entry side,
+// three on Church. The smaller windows at either end have two each.
+export const displayInset = 0.26;
+export function towerStorefront(mass, brick, glass, f, porch) {
+  const { point, length: w, band, panel } = f;
+  const mid = w / 2, clay = t.masonry[4];
+  const cuts = [];
+  let start = 0;
+  function opening(l, r, panes, { entry = false, cut } = {}) {
+    const depth = entry ? 0.78 : displayInset;
+    const back = face(mass, point(l, -depth), point(r, -depth));
+    const a = l - 0.06, b = r + 0.06;
+    const span = r - l;
+    // Run the bond round both cheeks. Bury the shell edges just
+    // inside the piers to leave a single surface at the reveals.
+    brickFace(brick, point(start), point(l), 3.39, clay, 0, { offset: start });
+    brickFace(brick, point(l), point(l, -depth), 3.39, clay, 0, { offset: l });
+    brickFace(brick, point(r, -depth), point(r), 3.39, clay, 0, { offset: r - depth });
+    start = r;
+    band(a, l, 0, 3.39, 0, clay, -depth);
+    band(r, b, 0, 3.39, 0, clay, -depth);
+    band(l, r, 3.32, 3.39, 0, t.slate, -depth);
+    if (entry) {
+      // Carry the level landing through the recess to the door track.
+      band(l, r, 0, 0.028, 0.04, t.precast, -depth);
+      back.band(0, span, 0.028, 0.054, 0.24, t.silver);
+      doors(back, span / 2, span / 2 - 0.08, t.silver, 2.46);
+    } else {
+      band(l, r, 0, 0.31, 0, clay, -depth);
+      brickFace(brick, point(l), point(r), 0.31, clay, 0, { offset: l });
+      band(l - 0.045, r + 0.045, 0.31, 0.4, 0.105, t.lintel, -depth);
+    }
+    const sill = entry ? 0.054 : 0.4;
+    lights(glass, back, 0, span, sill, 3.32, panes, t.silver, panes);
+    for (let i = 0; i <= panes; i++) {
+      const u = span * i / panes;
+      const foot = entry && i === 1 ? 2.545 : sill;
+      back.band(u - 0.034, u + 0.034, foot, 3.25, 0.128, t.silver);
+    }
+    back.band(0, span, 3.25, 3.32, 0.13, t.silver);
+    if (!entry) back.band(0, span, 2.48, 2.55, 0.14, t.silver);
+    // The last opening on Church shares the deeper balcony cut.
+    cuts.push(...(cut ?? [point(a), point(a, -depth), point(b, -depth), point(b)]));
   }
+  if (porch) {
+    opening(0.49, mid - 0.18, 3);
+    opening(mid + porch.left, mid + porch.right, 2, { cut: porch.cut });
+  } else {
+    opening(0.44, mid - 2.12, 2);
+    opening(mid - 1.04, mid + 1.04, 2, { entry: true });
+    opening(mid + 1.54, w - 0.49, 4);
+    // The dark trim from the roof continues down beside the doors.
+    band(mid + 1.1, mid + 1.47, 0, 3.39, 0.072, t.slate);
+    band(mid + 1.1, mid + 1.47, 0, 0.38, 0.094, t.cornice);
+  }
+  brickFace(brick, point(start), point(w), 3.39, clay, 0, { offset: start });
+  const lamps = porch ? [0.23, mid + 0.36] : [mid - 1.58, w - 0.23];
+  for (const x of lamps) {
+    band(x - 0.08, x + 0.08, 1.49, 2.36, 0.128, t.slate);
+    panel(x - 0.056, x + 0.056, 1.56, 2.29, t.silver, 0.14, t.lintel);
+  }
+  // Bridge the openings with one uninterrupted soffit and folded lip.
+  band(0, w, 3.39, 3.47, 2.35, t.slate, -0.81);
+  band(0, w, 3.47, 3.64, 2.367, t.slate, -0.81);
+  band(0, w, 3.64, 3.72, 2.38, t.lintel);
+  band(0, w, 3.33, 3.39, 2.21, t.cornice, 2.06);
+  const count = porch ? 4 : 6;
+  for (let i = 0; i < count; i++) {
+    const x = (i + 0.5) * w / count;
+    band(x - 0.13, x + 0.13, 3.35, 3.39, 1.65, t.silver, 1.16);
+    band(x - 0.09, x + 0.09, 3.33, 3.35, 1.6, t.shop, 1.21);
+  }
+  return cuts;
 }
 
 // The light panel returns frame the dark balcony stacks in the Aspire
@@ -87,44 +138,15 @@ export function balconyDoor(f, y) {
   band(0.16, w - 0.16, y + 1.093, y + 1.132, 1.089, t.silver, 0.965);
 }
 
-// The first residential storey retains pale brick below the red panels.
-// Keep the canopy piers on the wall behind the sidewalk.
-export function apartmentBay(f, high, corner, porch, clay, top, entrance, inset) {
+export function apartmentBay(f, high, porch, clay, top) {
   const { length: w, band, panel } = high;
   const x = w / 2, a = w * 0.26, b = w - a;
-  if (corner) {
-    f.band(0, w, 3.39, 3.47, 2.35, t.slate);
-    f.band(0, w, 3.64, 3.72, 2.38, t.lintel);
-    f.band(0.12, w - 0.12, 3.33, 3.4, 2.21, t.cornice, 2.06);
-    for (const u of [x * 0.5, x * 1.5]) {
-      f.band(u - 0.13, u + 0.13, 3.35, 3.4, 1.65, t.silver, 1.16);
-      f.band(u - 0.09, u + 0.09, 3.33, 3.35, 1.6, t.shop, 1.21);
-    }
-    f.band(0.11, 0.28, 0, 3.42, 0.21, t.precast);
-    f.band(w - 0.28, w - 0.11, 0, 3.42, 0.21, t.precast);
-    f.band(0.24, w - 0.24, 2.61, 2.74, 0.17, t.bronze);
-    if (entrance) {
-      doors(f, x, (w - 0.48) / 4, t.silver, 2.56);
-      towerEntry(f, x, w);
-      for (const u of [0.19, w - 0.19]) {
-        f.band(u - 0.087, u + 0.087, 1.37, 2.29, 0.272, t.slate);
-        f.panel(u - 0.051, u + 0.051, 1.48, 2.2, t.lintel, 0.281, t.shop);
-      }
-      f.band(0.24, w - 0.24, 2.75, 2.88, 0.205, t.slate);
-    } else f.band(0.24, w - 0.24, 0.03, 0.4, 0.145, t.cornice);
-    for (const u of [0.08, w - 0.08]) {
-      f.band(u - 0.039, u + 0.039, 3.3, 3.39, 2.29, t.slate);
-    }
-    if (!inset) band(0, w, 6.89, 7.07, 0.16, t.lintel);
-    return;
-  } else {
-    f.band(x - 1.04, x + 1.04, 0.72, 0.87, 0.189, t.precast);
-    f.band(x - 1.07, x + 1.07, 2.99, 3.16, 0.126, t.masonry[3]);
-    if (porch) {
-      balconyStack(high);
-    } else if (!clay) {
-      for (const d of [0.09, w - 0.09]) band(d - 0.042, d + 0.042, 3.71, top, 0.093, t.precast);
-    }
+  f.band(x - 1.04, x + 1.04, 0.72, 0.87, 0.189, t.precast);
+  f.band(x - 1.07, x + 1.07, 2.99, 3.16, 0.126, t.masonry[3]);
+  if (porch) {
+    balconyStack(high);
+  } else if (!clay) {
+    for (const d of [0.09, w - 0.09]) band(d - 0.042, d + 0.042, 3.71, top, 0.093, t.precast);
   }
   for (const y of [3.64, 7.02, 10.4]) {
     const foot = y + (porch ? 0.09 : 0.65), head = y + 2.68;

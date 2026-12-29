@@ -1,6 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
 import { roofSheets } from './parts.js';
-import { around } from './StreetFront.js';
+import { around, brickFace } from './StreetFront.js';
 
 // Low screened plant behind the parapets. The roof curbs, louvre
 // blades and fan rings share the local axes of the membrane sheets.
@@ -36,13 +36,19 @@ export function airBank(mass, face, x, depth, y, count) {
 // The charcoal frame on Church Street wraps the entire
 // entrance bay. Close the open mitre from the canopy to the roof and
 // give the taller portion its own recessed deck and perimeter flashing.
-export function apartmentCorner(mass, decks, f, depth, start) {
-  const { length: w, band, rect } = f;
-  const wrap = (d, lo, hi, tone) => band(w, w + d, lo, hi, d, tone, -0.02);
+export function apartmentCorner(mass, brick, decks, f, street, depth, start) {
+  const { length: w, band, rect, point } = f;
+  // The two mapped walls meet slightly off square. Join their actual
+  // endpoints so the underside and the brick courses turn without a gap.
+  const corner = d => [point(w, d), point(w + d, d), street.point(0, d), point(w)];
+  const wrap = (d, base, top, tone) => mass.block(corner(d), { base, top, tone, edges: false, soffit: true });
   wrap(2.35, 3.39, 3.47, t.slate);
   wrap(2.367, 3.47, 3.64, t.slate);
   wrap(2.38, 3.64, 3.72, t.lintel);
+  const [a, elbow, b] = corner(0.89);
   wrap(0.89, 3.72, 6.89, t.masonry[4]);
+  brickFace(brick, a, elbow, 6.89, t.masonry[4], 3.72, { offset: start, rise: 0.13 });
+  brickFace(brick, elbow, b, 6.89, t.masonry[4], 3.72, { offset: -0.89, rise: 0.13 });
   wrap(1.05, 6.89, 7.07, t.lintel);
   wrap(0.89, 7.07, 14.82, t.paint[3]);
   for (const y of [7.62, 9.75, 11, 13.13]) wrap(0.92, y, y + 0.028, t.silver);

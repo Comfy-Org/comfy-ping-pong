@@ -1,6 +1,6 @@
 import { FRONTAGE as t, leafTints } from '../materials.js';
 import { openRail } from './FusionDuke.js';
-import { slidingDoor, streetFinish } from './ChurchStreet.js';
+import { displayInset, slidingDoor, streetFinish } from './ChurchStreet.js';
 import { brickFace, face, lights, sash } from './StreetFront.js';
 
 // The gold section midway along Church has a full-height window pier
@@ -58,7 +58,7 @@ export function towerPorch(mass, brick, glass, f, depth, top) {
   // Leave the shell joints behind the two jambs. Exposing the shell
   // at the reveal would put its concrete and the metal on one plane.
   const start = l - 0.06, end = r + 0.06;
-  band(start, end, 0, 3.59, 0, t.masonry[4], -inset);
+  band(start, end, 0, 3.59, -displayInset, t.masonry[4], -inset);
   back.panel(l, r, 3.72, 13.55, red, 0.02);
   band(0, w, 13.55, top - 0.71, depth, red, -inset);
   band(r, w, 3.72, 13.55, depth, red, -inset);
@@ -95,7 +95,8 @@ export function towerPorch(mass, brick, glass, f, depth, top) {
     back.panel(lamp - 0.067, lamp + 0.067, y + 1.9, y + 2.04, t.lintel, 0.201);
     balconyGuard(mass, f, l + 0.034, r - 0.034, y + 0.026, depth - 0.06);
   }
-  return [point(start), point(start, -inset), point(end, -inset), point(end)];
+  const cut = [point(start), point(start, -inset), point(end, -inset), point(end)];
+  return { left: l, right: r, cut };
 }
 
 // On the Lincoln return the balconies start above a continuous brick
