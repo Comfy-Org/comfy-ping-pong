@@ -4,7 +4,9 @@ import { nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { WALK } from './frame.js';
 import { STREET } from './landmarks/Podium.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
-import { entryTimber, galleryShrubs, planterFinish, ribbed } from './materials.js';
+import {
+  castStone, entryTimber, galleryShrubs, hallScreenStone, planterFinish, ribbed, stairStone, travertine,
+} from './materials.js';
 import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 
 // Count camera height so an aerial view can reuse vertices even on props
@@ -24,18 +26,25 @@ export const avenueProps = {
   instanceLOD: { ...propLOD.instanceLOD, distantAt: 320, distantReturnHysteresis: 24 },
 };
 
-// Small batches of steps, frames and glazing can span several entrances.
-// Keep coarser ranges on dense surfaces such as the dome and canopy.
-const plazaRanges = {
-  cullRanges: true,
-  rangeSize({ geometry, material, castShadow }) {
-    const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
-    // A single box across separate entrances can cover the gaps between them.
-    // Test flat glass a pane at a time and the curved gallery in short runs.
-    if (material.transparent && !castShadow) return triangles <= 512 ? 2 : 48;
-    return triangles <= 512 ? 12 : 192;
-  },
-};
+// Resolve each venue's materials only once its scene has loaded.
+function plazaRanges(surfaces) {
+  let ranges;
+  return {
+    cullRanges: true,
+    rangeSize({ geometry, material, castShadow }) {
+      ranges ??= new Map(surfaces());
+      const range = ranges.get(material);
+      if (range) {
+        const { radius, maxTriangles } = range;
+        return nearbyTriangleRanges(geometry.attributes.position.array, radius, maxTriangles, geometry.index?.array);
+      }
+      const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
+      // Test flat glass a pane at a time and the curved gallery in short runs.
+      if (material.transparent && !castShadow) return triangles <= 512 ? 2 : 48;
+      return triangles <= 512 ? 12 : 192;
+    },
+  };
+}
 
 // The plaza, lamps, railings and tree rows contribute to the initial reflection
 // captures, contact shadows and collision index. Keep their full geometry
@@ -43,7 +52,6 @@ const plazaRanges = {
 export function streetChunks(street, shadows, benches, mass) {
   const arena = building(SCOPE_ARENA);
   const hall = building(CHRYSLER_HALL);
-  let galleryRadii;
   // The street and quay share post castings. Keep each run in its original
   // batches so intersecting panels and posts retain their draw order.
   let castings;
@@ -87,17 +95,12 @@ export function streetChunks(street, shadows, benches, mass) {
       },
     },
     arena && {
-      id: 'arena', cullRanges: true,
-      // Resolve materials after the arena loads. Split planting at gaps
-      // between beds and keep each entrance canopy together across its doors.
-      rangeSize(mesh) {
-        galleryRadii ??= new Map([
-          [ribbed(), 6], [galleryShrubs(), 6], [planterFinish(), 6], [entryTimber(), 16],
-        ]);
-        const radius = galleryRadii.get(mesh.material);
-        if (!radius) return plazaRanges.rangeSize(mesh);
-        return nearbyTriangleRanges(mesh.geometry.attributes.position.array, radius);
-      },
+      id: 'arena',
+      // Split planting at gaps between beds and keep each canopy together.
+      ...plazaRanges(() => [
+        [ribbed(), { radius: 6 }], [galleryShrubs(), { radius: 6 }],
+        [planterFinish(), { radius: 6 }], [entryTimber(), { radius: 16 }],
+      ]),
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
       load: () => import('./landmarks/ScopeArena.js'),
       build: ({ buildScopeArena }) => buildScopeArena(arena.ring, shadows),
@@ -112,7 +115,13 @@ export function streetChunks(street, shadows, benches, mass) {
       build: ({ buildPavilion }) => buildPavilion(shadows),
     },
     hall && {
-      id: 'hall', ...plazaRanges,
+      id: 'hall',
+      // Group adjoining piers and cladding, allowing for the longer stone
+      // returns. Split the two flights and cap each run at four full treads.
+      ...plazaRanges(() => [
+        [castStone(), { radius: 14 }], [hallScreenStone(), { radius: 14 }],
+        [travertine(), { radius: 40 }], [stairStone(), { radius: 44, maxTriangles: 120 }],
+      ]),
       bounds: { minX: 47, maxX: 131, minZ: 30, maxZ: 95, minY: -2, maxY: 30 },
       load: () => import('./landmarks/ChryslerHall.js'),
       build: ({ buildChryslerHall }) => buildChryslerHall(hall.ring, shadows, benches),
