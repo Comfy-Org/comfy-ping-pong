@@ -5,7 +5,7 @@ import { WALK } from './frame.js';
 import { STREET } from './landmarks/Podium.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
 import {
-  castStone, entryTimber, galleryShrubs, hallScreenStone, planterFinish, ribbed, stairStone, travertine,
+  castStone, concreteDeep, entryTimber, galleryShrubs, hallScreenStone, planterFinish, ribbed, roofDeck, stairStone, travertine,
 } from './materials.js';
 import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 
@@ -121,6 +121,9 @@ export function streetChunks(street, shadows, benches, mass) {
       ...plazaRanges(() => [
         [castStone(), { radius: 14 }], [hallScreenStone(), { radius: 14 }],
         [travertine(), { radius: 40 }], [stairStone(), { radius: 44, maxTriangles: 120 }],
+        // Split at the jump from the entrance roof to the main deck, then
+        // take four rows of 72 quads at a time. The stage can use larger runs.
+        [roofDeck(), { radius: 72, maxTriangles: 576 }], [concreteDeep(), { radius: 72, maxTriangles: 1024 }],
       ]),
       bounds: { minX: 47, maxX: 131, minZ: 30, maxZ: 95, minY: -2, maxY: 30 },
       load: () => import('./landmarks/ChryslerHall.js'),
