@@ -1,4 +1,4 @@
-import { BoxGeometry, CircleGeometry, Color, CylinderGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, PlaneGeometry, Shape, ShapeGeometry, TorusGeometry, Vector2 } from 'three';
+import { BoxGeometry, CircleGeometry, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, LatheGeometry, Matrix4, PlaneGeometry, Shape, ShapeGeometry, TorusGeometry, Vector2 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FRONTAGE, flagColors, parkingConcrete, stationPaving, walkMetal } from '../materials.js';
 import { casting } from '../props/Casting.js';
@@ -71,7 +71,7 @@ function boardingPanel(half, pitch, ramp, inlay) {
     stone.computeVertexNormals();
     paving.push([stone, new Color(light, light, light)]);
   };
-  const tactile = flagColors[3], rubber = FRONTAGE.paint[3];
+  const tactile = FRONTAGE.studioPaint[3], rubber = flagColors[3];
   const boss = new CylinderGeometry(0.016, 0.026, 0.007, 6, 1, true);
   const cap = new CircleGeometry(0.016, 6, Math.PI / 2).rotateX(-Math.PI / 2);
   cap.setIndex([1, 2, 3, 1, 3, 4, 1, 4, 5, 1, 5, 6]);
@@ -243,10 +243,21 @@ function rampGuard(run, inset, grade, edge) {
 
 // End the last panel precisely at each change of grade. Follow the
 // same track skew on the flags, the cheek blocks and the guard shoes.
-export function boardingSurface(at, first, last, run, rise, half, colliders) {
+export function boardingSurface(at, first, last, run, rise, half, colliders, start, end) {
   const stops = [first, first + run, last - run, last];
   const heights = [0, rise, rise, 0];
-  const counts = [3, 34, 3], pitch = run / counts[0];
+  // Centre alternate flags on the five pairs of columns. Distribute
+  // the remaining cuts evenly from each end of the roof to its ramp.
+  const pitch = run / 3, step = (end - start) / 8;
+  const cuts = [first + run];
+  function course(to, count = Math.max(1, Math.round((to - cuts.at(-1)) / pitch))) {
+    const from = cuts.at(-1);
+    for (let j = 1; j <= count; j++) cuts.push(from + (to - from) * j / count);
+  }
+  course(start - step / 2);
+  course(end + step / 2, 9);
+  course(last - run);
+  const counts = [3, cuts.length - 1, 3];
   // Keep warning domes, rail nosings and fasteners off the paving
   // atlas. Both batches use the same instance transforms at each joint.
   const panels = (ramp, count, inlay = false) => {
@@ -297,10 +308,11 @@ export function boardingSurface(at, first, last, run, rise, half, colliders) {
       guardIndex++;
     }
     for (let j = 0; j < count; j++) {
-      const z = stops[i] + j * dz, [x] = at(0, z);
-      matrix.set(1, 0, shear * dz / pitch, x,
+      const z = dy ? stops[i] + j * dz : cuts[j], [x] = at(0, z);
+      const scale = (dy ? dz : cuts[j + 1] - z) / pitch;
+      matrix.set(1, 0, shear * scale, x,
         0, 1, dy / pitch, STREET + heights[i] + j * dy,
-        0, 0, dz / pitch, z,
+        0, 0, scale, z,
         0, 0, 0, 1);
       const inlay = dy && j === 1;
       const batch = !dy ? deck : inlay ? inlays : ramps;
@@ -345,13 +357,51 @@ function gableVent(mass, f, y) {
   }
 }
 
+const roofHeight = x => 4.9 - x * 0.55;
+
+// The sheet between two seams has a shallow raised field with a
+// narrow folded edge. Keep the cooler sky tint on the high faces
+// and the darker green finish in the two channels under the folds.
+function roofPans(at, a, b, rise, count) {
+  const pitch = (b - a) / count;
+  const ribs = [[0, 0, slate], [0.034, 0.002, patina], [0.052, 0.012, FRONTAGE.sky],
+    [pitch - 0.052, 0.012, FRONTAGE.sky], [pitch - 0.034, 0.002, patina], [pitch, 0, slate]];
+  const slope = [[0.178, 0.83], [0.39, 0.35], [1.63, 0.46], [1.908, 0.75]];
+  const green = new Color(patina);
+  const pan = new PlaneGeometry(1, 1, slope.length - 1, ribs.length - 1);
+  const colors = [];
+  for (const [i, [z, lift, tint]] of ribs.entries()) {
+    for (const [j, [x, shade]] of slope.entries()) {
+      pan.attributes.position.setXYZ(i * slope.length + j, x, roofHeight(x) + 0.004 + lift, z - pitch / 2);
+      const color = new Color(tint).lerp(green, shade);
+      colors.push(color.r, color.g, color.b);
+    }
+  }
+  pan.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  pan.computeVertexNormals();
+  const sheets = new InstancedMesh(pan, walkMetal(), count * 2);
+  sheets.name = 'Monticello folded roof pans';
+  sheets.receiveShadow = true;
+  const shear = (at(0, b)[0] - at(0, a)[0]) / (b - a);
+  const matrix = new Matrix4();
+  for (let i = 0; i < count; i++) {
+    const [x, z] = at(0, a + (i + 0.5) * pitch);
+    for (const side of [-1, 1]) {
+      // Rotate the opposite pitch half a turn to keep its normals up.
+      matrix.set(side, 0, side * shear, x, 0, 1, 0, STREET + rise, 0, 0, side, z, 0, 0, 0, 1);
+      sheets.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), matrix);
+    }
+  }
+  return sheets;
+}
+
 // Carry the station's skew through the pitched sheets, standing
 // seams and ridge folds. The drip edge turns down inside the gutter.
 export function stationRoof(mass, at, start, end, rise) {
-  const a = start - 0.59, b = end + 0.59;
+  const a = start - 0.59, b = end + 0.59, count = 32;
   const strip = (l, r, from, to) => [at(l, from), at(r, from), at(r, to), at(l, to)];
   const closed = { cap: true, soffit: true };
-  const height = x => rise + 4.9 - x * 0.55;
+  const height = x => rise + roofHeight(x);
   for (const side of [-1, 1]) {
     const fold = (from, to, outer, inner, width, lift, tone) => {
       const section = x => strip(side * x - width / 2, side * x + width / 2, from, to);
@@ -362,9 +412,9 @@ export function stationRoof(mass, at, start, end, rise) {
     mass.loft(drip, drip, rise + 3.789, rise + 3.829, patina, closed);
     // Fold each seam over a narrow web. Stop it under the ridge
     // flashing and finish the two rake edges over the gable trim.
-    for (let i = 0; i <= 32; i++) {
-      const z = a + i * (b - a) / 32;
-      const rake = i === 0 || i === 32;
+    for (let i = 0; i <= count; i++) {
+      const z = a + i * (b - a) / count;
+      const rake = i === 0 || i === count;
       fold(z - 0.013, z + 0.013, 1.913, 0.158, 0.082, 0, slate);
       fold(z - 0.022, z + 0.022, 1.912, 0.159, 0.032, 0.029, rake ? silver : patina);
     }
@@ -388,10 +438,46 @@ export function stationRoof(mass, at, start, end, rise) {
     const z = a - 0.02 + i * (b - a + 0.04) / 4;
     ridge(z - 0.024, z + 0.024, 0.012);
   }
+  return roofPans(at, a, b, rise, count);
+}
+
+// Slim enamel blades hang under the gable rails. Return the metal
+// case around both ends. A train pictogram replaces the lettering.
+function directionBlade(mass, f, h) {
+  const y = h + 3.266;
+  for (const x of [-0.81, 0.81]) f.band(x - 0.044, x + 0.044, y + 0.12, h + 3.46, 0.063, slate, -0.023);
+  const shell = (r, front, back, tone) => {
+    const section = angle => {
+      const half = 1.026 + r * Math.cos(angle);
+      return f.rect(-half, half, front, back);
+    };
+    for (let i = -5; i < 5; i++) {
+      const a = i * Math.PI / 10, b = (i + 1) * Math.PI / 10;
+      mass.loft(section(a), section(b), y + r * Math.sin(a), y + r * Math.sin(b), tone,
+        { soffit: i === -5, cap: i === 4 });
+    }
+  };
+  shell(0.139, 0.067, -0.026, silver);
+  const enamel = FRONTAGE.studioPaint[5];
+  shell(0.127, 0.078, 0.067, enamel);
+  f.panel(-0.069, 0.069, y - 0.05, y + 0.083, lintel, 0.083);
+  f.panel(-0.054, 0.054, y + 0.004, y + 0.061, enamel, 0.087);
+  f.panel(-0.007, 0.007, y, y + 0.065, lintel, 0.091);
+  for (const s of [-1, 1]) {
+    const x = s * 1.072;
+    const lamp = s * 0.044;
+    f.panel(lamp - 0.011, lamp + 0.011, y - 0.036, y - 0.014, enamel, 0.087);
+    bar(mass, f, s * 0.068, y - 0.088, s * 0.036, y - 0.047, 0.015, 0.084, lintel);
+    f.panel(Math.min(s * 0.16, s * 0.73), Math.max(s * 0.16, s * 0.73),
+      y - 0.007, y + 0.007, FRONTAGE.wilsonBlue, 0.083);
+    bar(mass, f, s * 0.826, y, x, y, 0.03, 0.084, lintel);
+    for (const d of [-1, 1]) bar(mass, f, x, y, x - s * 0.074, y + d * 0.072, 0.029, 0.086, lintel);
+  }
 }
 
 // The projecting bands follow the standing seams to the folded eaves.
 function pediment(mass, f, h) {
+  directionBlade(mass, f, h);
   const { band } = f;
   band(-1.91, 1.91, h + 3.716, h + 3.785, 0.21, silver, 0.14);
   band(-1.77, 1.77, h + 3.81, h + 3.889, 0.153, lintel);
@@ -435,6 +521,11 @@ function pendant(mass, at, x, z, rise) {
 function jacket(mass, at, box, x, z, rise) {
   const square = r => [at(x - r, z - r), at(x + r, z - r), at(x + r, z + r), at(x - r, z + r)];
   const bevel = (a, b, y, top) => mass.loft(square(a), square(b), rise + y, rise + top, lintel);
+  // The shoe straddles the middle two clay pavers. Keep its stone
+  // border inside the first tactile dome and below the base moulding.
+  const bed = (w, d) => [at(x - w, z - d), at(x + w, z - d), at(x + w, z + d), at(x - w, z + d)];
+  mass.loft(bed(0.234, 0.275), bed(0.23, 0.271), rise + 0.005, rise + 0.011, slate, { cap: true });
+  mass.loft(bed(0.229, 0.267), bed(0.224, 0.258), rise + 0.011, rise + 0.018, cornice, { cap: true });
   bevel(0.218, 0.186, 0.16, 0.207);
   box(x, z, 0.386, 0.386, 0.285, 0.047, lintel);
   box(x, z, 0.346, 0.346, 0.332, 0.105, FRONTAGE.paint[5]);
