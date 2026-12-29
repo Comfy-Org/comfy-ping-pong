@@ -1352,7 +1352,7 @@ export function rotundaApproach(plan, avenues, asphalt, kerbs, mass, turf, corne
     [300.59, 297.41], [300.34, 305.41], [302.09, 313.56], [304.28, 319.37],
     ...rim.slice(16, 41).map(p => p(6.44)).reverse()]);
   kerbs.ribbon(rim.slice(15, 60).map(p => p(1.79)), 0.54, false);
-  courtCurb(mass, rim);
+  courtCurb(mass, rim, avenues.yellow);
   // Widen the service spur to a squared paved court behind the houses.
   asphalt.shape([[301, 297], [304, 292], [323, 279.4], [326.5, 284.8],
     [324.4, 287], [314, 290], [305, 298]]);

@@ -73,7 +73,11 @@ export function pierLights(mass, f, street) {
 
 // Yellow curb faces follow the service court. The two tapered returns
 // leave the centre of the landing flush, with a jointed concrete gutter.
-export function courtCurb(mass, rim) {
+export function courtCurb(mass, rim, yellow) {
+  // The painted clear zone follows the service lane in front of the
+  // hood. Bring the short returns up to the outer edge of the gutter.
+  const line = rim.slice(39, 46).map(at => at(3.12));
+  yellow.ribbon([rim[39](2.16), ...line, rim[45](2.16)], 0.093, false);
   for (let i = 15; i < 59; i++) {
     const left = i === 44 || i === 15, right = i === 39 || i === 58;
     const section = (inner, outer, rise = 0) => {
