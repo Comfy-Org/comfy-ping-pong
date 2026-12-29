@@ -182,8 +182,6 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     // precast fascia around each corner over a narrower lower course.
     const half = length / 2;
     const capLength = bays === 7 ? length + 0.76 : length - 1.32;
-    // Butt each long run against the inner face of the end panel.
-    const corner = bays === 7 ? 0.26 : -0.375;
     // Fold the dark coping over the face. Its underside is visible
     // above the pale sloping top of each precast section.
     box(frames, 0, -0.14, ROOF - 0.115, capLength, 0.16, 1.04);
@@ -195,8 +193,8 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     box(trim, 0, -0.28, PIER_H + 0.22, length - 0.94, LINTEL, 0.37);
     box(trim, 0, -0.32, PIER_H + 0.22 + LINTEL, length - 0.94, ROOF - PIER_H - LINTEL - 0.325, 0.29);
     for (let i = 0; i <= bays + 1; i++) {
-      const lo = i ? bearing(i - 1) : -half - corner;
-      const hi = i > bays ? half + corner : bearing(i);
+      const lo = i ? bearing(i - 1) : -half;
+      const hi = i > bays ? half : bearing(i);
       const mid = (lo + hi) / 2, width = hi - lo;
       const panel = width - 0.046;
       // The fascia splits at midspan above each continuous lintel.
@@ -204,14 +202,29 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       const leaves = width > 6 ? 2 : 1;
       const leaf = width / leaves;
       for (let j = 0; j < leaves; j++) {
-        const [px, pz] = at(lo + leaf * (j + 0.5), -0.105);
+        const [px, pz] = at(lo + leaf * (j + 0.5), 0);
         const bottom = PIER_H + LINTEL;
+        // Spring the eave out over the lintel, then turn the upper
+        // face back under the metal coping. Keep the rear edge plumb.
+        const section = (y, front) => [y, leaf - 0.028, front + 0.375, 0, (front - 0.375) / 2];
         const face = casting([
-          [bottom + 0.04, leaf - 0.092, 0.45, 0, -0.045],
-          [bottom + 0.15, leaf - 0.028, 0.65, 0, 0.055],
-          [ROOF - 0.19, leaf - 0.028, 0.65, 0, 0.055],
-          [ROOF - 0.105, leaf - 0.042, 0.6, 0, 0.03],
-        ], 0.023, [0.22, 0.59, 0.78, 0.48]);
+          section(bottom + 0.04, -0.12),
+          section(bottom + 0.29, 0.19),
+          section(bottom + 0.36, 0.275),
+          section(ROOF - 0.54, 0.275),
+          section(ROOF - 0.19, 0.14),
+          section(ROOF - 0.105, 0.12),
+        ], 0.023, [0.19, 0.32, 0.64, 0.79, 0.61, 0.42]);
+        // Mitre the returns through the entire rake. Each end panel
+        // meets its neighbour at the same depth on both elevations.
+        if (i === 0 || i > bays) {
+          const side = i === 0 ? -1 : 1;
+          const p = face.attributes.position;
+          for (let k = 0; k < p.count; k++) {
+            if (side * p.getX(k) > 0) p.setX(k, p.getX(k) + side * p.getZ(k));
+          }
+          face.computeVertexNormals();
+        }
         // Horizontal board courses return across the bevelled ends.
         const uv = face.attributes.uv;
         for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getY(k) * 3.2, uv.getX(k) / 2 + j * 0.5);
@@ -221,7 +234,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       // returns at the outer and inner faces of the adjoining lintel.
       const endBay = i === 0 || i > bays;
       const lintelEnd = flank ? -0.555 : -0.022;
-      const setback = endBay ? corner - lintelEnd : 0;
+      const setback = endBay ? -lintelEnd : 0;
       const lintelWidth = panel - setback;
       const axis = mid + (i === 0 ? 1 : -1) * setback / 2;
       const lintel = casting([

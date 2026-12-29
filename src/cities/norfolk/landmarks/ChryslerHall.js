@@ -194,10 +194,38 @@ function pairedExit({ frames, mullions, bands, light }, box, place, top) {
   }
 }
 
+// Between the colonnade and the stage the stone returns in deep folds.
+// Keep a flat arris against each glazed jamb and at the paired corner
+// columns. The two eastern bays share a shoulder on the last full pier.
+function screenLeaves(span, recess, split, extension) {
+  const leaves = [];
+  const breaks = split ? [0, split, span] : [0, span];
+  for (let i = 1; i < breaks.length; i++) {
+    const lo = breaks[i - 1], hi = breaks[i];
+    // Hold the corner solid past the full depth of the other screen.
+    const leftEdge = lo + (extension < 0 ? 1.44 : 0.68);
+    const rightEdge = hi - (extension > 0 ? 1.44 : 0.68);
+    const start = leftEdge + 0.94, stop = rightEdge - 0.94;
+    const n = Math.ceil((stop - start) / 1.88);
+    const add = (a, b, left, right) => leaves.push({
+      centre: (a + b - span) / 2, width: b - a, left, right,
+    });
+    add(lo, leftEdge, 0, 0);
+    add(leftEdge, start, 0, recess);
+    const step = (stop - start) / n;
+    for (let j = 0; j < n; j++) {
+      add(start + j * step, start + (j + 1) * step, recess, recess);
+    }
+    add(stop, rightEdge, recess, 0);
+    add(rightEdge, hi, 0, 0);
+  }
+  return leaves;
+}
+
 // Vein-cut stone turns the corners behind the two outermost piers.
 // Carry the vertical joints straight past the gallery. The back of the
 // recessed panel bed meets the solid return at the edge of the glass.
-function stoneScreen({ panels, trim, cuts }, x, z, turn, width, entrance, advance = 0, extension = 0) {
+function stoneScreen({ panels, trim, cuts }, x, z, turn, width, entrance, advance, { extension = 0, split = 0 } = {}) {
   const c = Math.cos(turn), s = Math.sin(turn);
   // Draw the ground floor back beneath the gallery. The upper
   // leaves sit on a continuous stone sill over a deep shadow joint.
@@ -251,7 +279,23 @@ function stoneScreen({ panels, trim, cuts }, x, z, turn, width, entrance, advanc
   // extension wraps the outer edge while the glass jamb stays put.
   const span = width + Math.abs(extension);
   const centre = extension / 2;
-  box(trim, centre, advance / 2, span - 0.42, 0.48 + advance, GALLERY, PIER_H);
+  // Hold the dark backing behind the deepest cut. Cap the exposed
+  // ledge with a sloping sill from the gallery up to the first bed.
+  const face = 0.48 + advance;
+  // The east pair meets the transverse stage wall. Leave clearance
+  // for the stepped head course in front of that wall.
+  const recess = split ? face - 0.16 : Math.min(0.84, face + 0.12);
+  const leaves = screenLeaves(span, recess, split, extension);
+  const back = face - recess - 0.24;
+  // Stop the bed inside the corner. Its end would otherwise show
+  // through the stepped courses on the perpendicular elevation.
+  const corner = Math.sign(extension);
+  const cutback = corner ? 0.46 : 0;
+  box(trim, centre - corner * cutback / 2, back - 0.16, span - cutback - 0.04, 0.32, GALLERY, PIER_H);
+  panels.pier(x + centre * c, z - centre * s, turn, [
+    [GALLERY, span - 0.04, face - back, 0, (back + face) / 2],
+    [sill, span - 0.04, 0.24, 0, back + 0.12],
+  ]);
   box(panels, centre, 0.24 + advance / 2, span - 0.025, 0.55 + advance, GALLERY - 0.19, GALLERY + 0.02);
   // At the stage the upper wall bridges two different ground-floor
   // setbacks. Close both ends of each cantilever back to the lintel.
@@ -259,11 +303,11 @@ function stoneScreen({ panels, trim, cuts }, x, z, turn, width, entrance, advanc
     const jamb = end * (width / 2 - 0.1);
     box(panels, jamb, advance / 2 + 0.16, 0.2, advance + 0.32, GALLERY, PIER_H);
   }
-  const levels = [[sill, PIER_H, 0.48 + advance, span, centre]];
+  const levels = [[sill, PIER_H, face, span, centre]];
   if (!entrance) levels.push([FLOOR + 0.19, head, 0.1, width, 0]);
   for (const [base, top, out, run, offset] of levels) {
     const upper = base === sill, rows = upper ? 3 : 1;
-    const columns = Math.ceil(run / 1.88), pitch = run / columns;
+    const columns = upper ? leaves.length : Math.ceil(run / 1.88);
     const rise = (top - base) / rows;
     // Set the stone in separate courses over the continuous backing.
     // The narrow beds step back at the head under the cantilever.
@@ -272,7 +316,10 @@ function stoneScreen({ panels, trim, cuts }, x, z, turn, width, entrance, advanc
       const depth = upper ? 0.32 - 0.035 * row : 0.32;
       const y = base + rise * (row + 0.5);
       for (let i = 0; i < columns; i++) {
-        const u = offset + (i + 0.5) * pitch - run / 2;
+        const leaf = upper ? leaves[i] : null;
+        const pitch = leaf ? leaf.width : run / columns;
+        const u = offset + (leaf ? leaf.centre : (i + 0.5) * pitch - run / 2);
+        const mitre = upper && ((corner < 0 && i === 0) || (corner > 0 && i === columns - 1));
         const slab = new THREE.BoxGeometry(pitch - 0.018, h, depth, 4, 4, 1);
         const { position: p, uv, normal } = slab.attributes;
         const colors = [];
@@ -288,7 +335,20 @@ function stoneScreen({ panels, trim, cuts }, x, z, turn, width, entrance, advanc
           if (upper && normal.getZ(j) > 0) {
             uv.setXY(j, 0.5 + p.getX(j) / pitch, 0.5 + p.getY(j) / rise);
           }
-          const tone = (edge ? 0.8 : 1) * (upper ? 0.86 : 0.66);
+          // Shear the entire leaf, including its returns. Matching
+          // offsets on neighbouring cuts keep the mortar bed open.
+          let light = 0.66;
+          if (leaf) {
+            const inset = THREE.MathUtils.lerp(leaf.left, leaf.right, p.getX(j) / pitch + 0.5);
+            p.setZ(j, p.getZ(j) - inset);
+            // Cut both meeting stones on the same diagonal, including
+            // the bevel and the setback of each successive course.
+            if (mitre && corner * a > 0) {
+              p.setX(j, p.getX(j) - corner * (0.32 - depth / 2 - p.getZ(j)));
+            }
+            light = 0.92 - 0.31 * inset / recess;
+          }
+          const tone = (edge ? 0.8 : 1) * light;
           colors.push(tone, tone, tone);
         }
         slab.computeVertexNormals();
@@ -1033,14 +1093,14 @@ export function buildChryslerHall(footprint, shadows, benches) {
     // arris. Extend only the upper storey past the ground wall.
     const wrap = endWidth + 0.48;
     stoneScreen(structure, wing, z + side * (span + wrap) / 2, -Math.PI / 2, wrap, facade,
-      poolAdvance, side * sideAdvance);
+      poolAdvance, { extension: side * sideAdvance });
     panels.box(projection, height, 0.34, (west + wing) / 2, FLOOR, z + side * (span / 2 + 0.17));
     const pz = z + side * (d / 2 - setback);
     const outer = z + side * (d / 2 - shoulder);
     const turn = side < 0 ? Math.PI : 0;
     const corner = wing - 0.48;
     stoneScreen(structure, (corner + lights.start) / 2, outer, turn, lights.start - corner, null,
-      sideAdvance, -side * poolAdvance);
+      sideAdvance, { extension: -side * poolAdvance });
     const cheek = z + side * (span / 2 + 0.076);
     galleryReveal(structure, [x0 + poolGlass + 0.32, cheek], [x0 + poolFace, cheek]);
     for (const jamb of [lights.start - 0.076, end + 0.076]) {
@@ -1060,7 +1120,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
     // with a stone lining on the existing one-metre sill boundary.
     panels.box(pitch, GALLERY - FLOOR, 0.74, (end + step) / 2, FLOOR, pz - side * 0.63);
     stoneScreen(structure, (step + back) / 2, stage, turn, back - step, null,
-      stageInset - sideFace - 0.48);
+      stageInset - sideFace - 0.48, { split: side > 0 ? pitch : back - step - pitch });
     panels.box(0.32, height, Math.abs(stage - pz), step + 0.14, FLOOR, (stage + pz) / 2);
 
     // Keep the doors on the stair axis even though the glass shifts west.
