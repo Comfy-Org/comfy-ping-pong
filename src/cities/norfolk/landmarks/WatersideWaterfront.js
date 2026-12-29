@@ -157,8 +157,9 @@ export function watersideWaterfront(mass, lay) {
   const waterfrontRanges = { radius: 32 };
   lay(river, surface.water(), 'Elizabeth River');
   lay(fill(stone), surface.kerb(), 'Market apron');
-  lay(new Flat().shape(waterfront.forecourt), surface.greenFlags(), 'Museum forecourt', 4.8);
-  lay(new Flat().shape(museumApron(museum)), surface.promenadeBrick(), 'Museum entrance', surface.PROMENADE_TILE);
+  lay(new Flat().shape(waterfront.forecourt), surface.greenFlags(), 'Museum forecourt', 4.8, undefined, waterfrontRanges);
+  lay(new Flat().shape(museumApron(museum)), surface.promenadeBrick(), 'Museum entrance', surface.PROMENADE_TILE,
+    undefined, waterfrontRanges);
   // The first segment leads into the turning loop. Leave the asphalt
   // and the through walk above its grass island.
   const turf = fill(lawns).shape(waterfront.dropOff.pts.slice(1, -1));
