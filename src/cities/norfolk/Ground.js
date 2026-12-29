@@ -555,7 +555,7 @@ export class Ground {
     // The small flagstone batch also includes the Brambleton hotel court.
     // A range crossing the join would span both districts.
     this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8, STREET, courtRanges(terrace));
-    this._lay(mosaic, surface.poolMosaic(), 'Brambleton court mosaic', 2.4);
+    this._lay(mosaic, surface.poolMosaic(), 'Brambleton court mosaic', 2.4, STREET, courtRanges(mosaic));
     const { brambleton, saintPauls } = avenues;
     const slabs = new AvenueSlabs([...brambleton.runs, ...brambleton.corners, ...brambleton.aprons,
       ...saintPauls.runs, ...crossings.aprons, ...avenues.downtown], saintPauls.margins, brambleton.plates,
