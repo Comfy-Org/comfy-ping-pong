@@ -138,7 +138,10 @@ export function streetChunks(street, shadows, benches, mass) {
         [coping(), 30],
         // Split at the jump from each buttress to the rim panels. Cap
         // runs at one 112-triangle shoe so it can drop out below the fork.
-        [castStone(), 18, 112], [granite(), 24],
+        [castStone(), 18, 112],
+        // Keep the granite reveals and door hoods within roughly one
+        // bay so a neighboring bay can leave the camera or shadow pass.
+        [granite(), 14],
         // Follow the bearing pads, soffit and concourse beam in arcs.
         // Cap dense runs of frames and stairs separately.
         [concreteDeep(), 48, 384],
