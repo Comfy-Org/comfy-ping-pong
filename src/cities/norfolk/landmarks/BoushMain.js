@@ -10,6 +10,12 @@ function block(mass, ring, base, top, tone, roof = roofs[1]) {
   mass.block(ring, { base, top, tone, roof, edges: false, soffit: base > 0 });
 }
 
+// The garage continues under the tower. Use the same slab levels
+// on Plume and behind the glazed screens on Boush and Main.
+const firstDeck = 4.2, deckPitch = 2.74, deckRises = 9;
+const deckRoof = firstDeck + deckRises * deckPitch;
+export const plumePortals = [[0.68, 8.48], [16.01, 24.11]];
+
 // The glass wraps the chamfered corners. Align spandrels across the
 // change in plan and carry the pale bands around the corner lights.
 function curtain(glass, f, base, pitch, floors, corner) {
@@ -18,14 +24,18 @@ function curtain(glass, f, base, pitch, floors, corner) {
   for (let i = 0; i < floors; i++) {
     const y = base + pitch * i;
     const cap = i === floors - 1, belt = i === floors - 2;
-    const height = cap ? pitch : corner || belt ? 0.98 : 0.23;
+    const height = cap ? pitch : corner || belt ? 1.14 : 0.69;
     panel(0, w, y, y + height, corner || belt || cap ? silver : windows[2], 0.035);
+    if (!cap) {
+      const lip = corner || belt ? 0.23 : 0.14;
+      f.band(0, w, y + height - 0.13, y + height, lip, silver, 0.02);
+    }
     for (let j = 0; j < n; j++) {
       const a = j * bay, b = a + bay;
       const tint = officeGlass[(j + Math.floor(i / 3)) % 4];
       if (!cap) {
         glass.panel(point(a + 0.044), point(b - 0.044), y + height, y + pitch - 0.07,
-          officeGlass[i > 7 ? 1 : 0], 0.065, i > 11 ? sky : tint);
+          i < 4 ? FRONTAGE.lancet : officeGlass[0], 0.065, i >= floors - 3 ? sky : tint);
       } else {
         // Flush metal cassettes surrounding the recessed louvre strip.
         panel(a + 0.035, b - 0.035, y + 0.06, y + pitch - 0.08, silver, 0.072, lintel);
@@ -38,13 +48,14 @@ function curtain(glass, f, base, pitch, floors, corner) {
 // The podium has paired window walls on Main and Boush. The heavy end
 // piers stand on the building line, with the glass set back behind them.
 function stoneFrame(mass, formwork, glass, f, height, depth, entry) {
-  const { point, band, rect, length: w } = f;
-  const mid = w / 2, sill = 5.48, head = height - 2.54;
+  const { point, band, panel, rect, length: w } = f;
+  const mid = w / 2, sill = firstDeck + 1.1, head = deckRoof - 0.57;
   const end = entry ? 2.12 : 3.15;
   const pier = (l, r, base) => {
     band(l, r, base, head, depth, lintel);
     brickFace(formwork, point(l, depth), point(r, depth), head, exchangeStone, base,
       { offset: l, rise: base, scale: 1.5 });
+    if (!base) band(l, r, 0, 0.52, depth + 0.04, cornice, depth - 0.06);
     mass.loft(rect(l, r, depth, 0), rect(l, r, depth + 0.94, 0),
       head, height - 0.53, lintel);
   };
@@ -65,16 +76,35 @@ function stoneFrame(mass, formwork, glass, f, height, depth, entry) {
     band(mid + door, mid + jamb, 0, 4.8, depth, lintel);
     lights(glass, f, mid - door, mid + door, 0.03, 3.2, 6, slate);
     lights(glass, f, mid - door, mid + door, 3.2, 4.8, 6, silver);
-    band(mid - 5, mid + 5, 4.33, 4.61, depth + 1.72, slate);
-    band(mid - 5, mid + 5, 4.61, 4.8, depth + 1.78, silver);
+    for (const u of [mid - door / 3, mid + door / 3]) {
+      band(u - 0.08, u + 0.08, 0, 3.2, 0.24, silver);
+    }
+    band(mid - door, mid + door, 3.11, 3.28, 0.35, silver);
+    // A folded canopy with chamfered ends leaves the walk open.
+    const hood = d => [
+      point(mid - 5 - d, depth + 1.78), point(mid - 4.06 - d, depth + 2.72 + d),
+      point(mid + 4.06 + d, depth + 2.72 + d), point(mid + 5 + d, depth + 1.78),
+      point(mid + 5 + d, 0), point(mid - 5 - d, 0),
+    ];
+    block(mass, hood(0), 4.05, 4.32, slate);
+    block(mass, hood(0.12), 4.32, 4.48, silver);
   }
   band(end, w - end, 4.8, sill, depth, lintel);
   for (const [l, r] of [[end, mid - 0.52], [mid + 0.52, w - end]]) {
     const n = Math.round((r - l) / 1.46);
-    const step = (head - sill) / 5;
-    for (let j = 0; j < 5; j++) {
-      const y = sill + j * step;
-      lights(glass, f, l, r, y, y + step, n, silver, j);
+    // Split each broad opening into three recessed screens. Carry
+    // the dark ventilation slot across the slab behind the fins.
+    const split = Math.round(n / 3);
+    for (let j = 1; j < deckRises; j++) {
+      const y = firstDeck + j * deckPitch;
+      const last = j === deckRises - 1;
+      lights(glass, f, l, r, y - deckPitch + 1.1, y - 0.26, n, slate, j);
+      band(l, r, y - 0.26, y + 0.06, depth * 0.49, silver);
+      panel(l, r, y + 0.06, y + 0.69, recess, 0.04);
+      band(l, r, y + 0.69, last ? head : y + 1.1, depth * 0.49, windows[1]);
+    }
+    for (const x of [l + split * (r - l) / n, r - split * (r - l) / n]) {
+      band(x - 0.11, x + 0.11, sill, head, depth * 0.81, silver);
     }
     // A dark, sloping soffit connects the inset glazing to the brow.
     mass.loft(rect(l, r, 0.11, 0), rect(l, r, depth + 0.94, 0), head, height - 0.53, slate);
@@ -82,11 +112,17 @@ function stoneFrame(mass, formwork, glass, f, height, depth, entry) {
   band(0, w, height - 0.53, height, depth + 0.98, silver);
 }
 
-export function mainTower(mass, formwork, glass, decks, { ring, top }) {
+export function mainTower(mass, formwork, glass, decks, { ring }) {
+  // Skyscraper Center architectural height, including the stepped
+  // mechanical head. The survey footprint remains the ground datum.
+  const top = 89;
   const { point } = face(mass, ring[7], ring[8]);
   const p = (x, d) => point(x, -d);
   const square = (l, r, a, b) => [p(l, a), p(r, a), p(r, b), p(l, b)];
-  const podium = 19.2, crown = top - 3.55, floors = 14, pitch = (crown - podium) / floors;
+  // Stanton Partners describes eleven glazed floors over ten parking
+  // levels. The last curtain-wall course is the metal screen.
+  const podium = deckRoof + 1.24, crown = top - 4.32, floors = 12;
+  const pitch = (crown - podium) / floors;
   const head = [[4.1, 0.14], [37.3, 0.14], [40.94, 3.78], [40.94, 30.4],
     [37.7, 33.64], [3.9, 33.64], [0.66, 30.4], [0.66, 3.58]].map(([x, d]) => p(x, d));
   const shoulder = square(2.15, 39.45, 33.64, 59.6);
@@ -105,12 +141,12 @@ export function mainTower(mass, formwork, glass, decks, { ring, top }) {
     const { length: w, band } = f;
     band(0, w, 0, 0.4, 0.1, cornice);
     lights(glass, f, 0, w, 0.4, 4.8, 3, silver);
-    const step = (podium - 4.8) / 4;
-    for (let j = 0; j < 4; j++) {
-      const y = 4.8 + j * step;
-      band(0, w, y, y + 0.98, 0.13, silver);
-      lights(glass, f, 0, w, y + 0.98, y + step, 3, silver, j);
+    for (let j = 0; j < deckRises; j++) {
+      const y = firstDeck + j * deckPitch;
+      band(0, w, j ? y - 0.26 : 4.8, y + 1.1, 0.13, silver);
+      lights(glass, f, 0, w, y + 1.1, y + deckPitch - 0.26, 3, silver, j);
     }
+    band(0, w, deckRoof - 0.26, podium, 0.23, silver);
   });
 
   function shaft(plan, floors, front) {
@@ -160,16 +196,21 @@ export function mainTower(mass, formwork, glass, decks, { ring, top }) {
   shaft(head, floors, true);
   // The raised metal head sits over the front half only. The
   // chamfered side returns step down to the recessed roof plant.
-  const penthouse = square(8.9, 32.5, 5.4, 27.2);
-  block(mass, penthouse, crown, top, silver);
+  const penthouse = [[9.2, 2.6], [32.2, 2.6], [35.5, 5.9], [35.5, 22.6],
+    [31.9, 26.2], [9.5, 26.2], [5.9, 22.6], [5.9, 5.9]].map(([x, d]) => p(x, d));
+  block(mass, penthouse, crown, top - 0.48, slate);
+  const [u, v] = p(20.7, 14.4);
+  const rim = penthouse.map(([x, z]) => [x + (x - u) * 0.04, z + (z - v) * 0.04]);
+  mass.loft(penthouse, rim, top - 0.48, top - 0.22, silver);
+  block(mass, rim, top - 0.22, top, lintel);
   around(mass, penthouse, ({ band, panel, length }) => {
-    band(0, length, top - 0.21, top, 0.25, lintel);
+    band(0, length, crown + 0.33, crown + 0.49, 0.23, silver);
     const n = Math.ceil(length / 2.2);
     for (let i = 0; i < n; i++) {
-      panel(i * length / n + 0.03, (i + 1) * length / n - 0.03, crown, top - 0.23, silver, 0.06, lintel);
+      panel(i * length / n + 0.03, (i + 1) * length / n - 0.03, crown + 0.49, top - 0.48, silver, 0.06, lintel);
     }
   });
-  roofSheets(decks, penthouse, top + 0.02, 0);
+  roofSheets(decks, rim, top + 0.02, 0);
   const plant = square(9.7, 31.5, 34.4, 43.8);
   const shoulderRoof = crown - 2 * pitch;
   block(mass, plant, shoulderRoof, shoulderRoof + 4.1, slate);
@@ -187,7 +228,6 @@ export function mainTower(mass, formwork, glass, decks, { ring, top }) {
 // Main tower. Follow the step in the west wall, including the short
 // return where the wider bay meets the one against the tower.
 export function plumeDeck(mass, formwork, glass, decks, { ring }) {
-  const first = 4.2, pitch = 2.74, roof = first + 8 * pitch;
   const north = face(mass, ring[6], ring[9]);
   const stair = face(mass, ring[4], ring[5]);
   const cast = (f, l, r, base, top, out, back) => {
@@ -198,23 +238,23 @@ export function plumeDeck(mass, formwork, glass, decks, { ring }) {
 
   // Recess the shaded interior well behind the open sides. Slabs turn
   // the corners continuously, with a deeper beam under the first floor.
-  block(mass, north.rect(-1.6, 27, -7, -22), 0, roof - 0.34, recess);
-  for (let i = 0; i <= 8; i++) {
-    const y = first + i * pitch;
+  block(mass, north.rect(-1.6, 27, -7, -22), 0, deckRoof - 0.34, recess);
+  for (let i = 0; i <= deckRises; i++) {
+    const y = firstDeck + i * deckPitch;
     block(mass, ring, y - 0.34, y, cornice);
   }
   function gallery(f, piers) {
     const w = f.length;
-    for (let i = 0; i <= 8; i++) {
-      const y = first + pitch * i;
-      const h = y + (i === 8 ? 1.14 : 0.93);
+    for (let i = 0; i <= deckRises; i++) {
+      const y = firstDeck + deckPitch * i;
+      const h = y + (i === deckRises ? 1.14 : 0.93);
       cast(f, 0, w, y - (i ? 0.29 : 0.72), h, 0.055, -0.37);
       f.band(0, w, h, h + 0.086, 0.09, silver, -0.4);
       // The recessed downstand gives the slots a dark upper reveal.
       f.band(0, w, y - 0.61, y - 0.34, -0.92, recess, -1.24);
     }
     for (const [l, r] of piers) {
-      cast(f, l, r, 0, roof + 1.24, 0.115, -1.02);
+      cast(f, l, r, 0, deckRoof + 1.24, 0.115, -1.02);
       f.band(l, r, 0, 0.38, 0.14, cornice, -0.05);
     }
   }
@@ -223,7 +263,8 @@ export function plumeDeck(mass, formwork, glass, decks, { ring }) {
   gallery(inner, [[0, 0.72]]);
   gallery(face(mass, ring[2], ring[3]), [[0, 0.98]]);
   gallery(west, [[0, 0.58], [8.48, 9.14]]);
-  gallery(north, [[0, 0.68], [8.48, 9.14], [15.35, 16.01], [24.11, 24.77], [27.58, north.length]]);
+  const [[westStart, westEnd], [eastStart, eastEnd]] = plumePortals;
+  gallery(north, [[0, westStart], [westEnd, 9.14], [15.35, eastStart], [eastEnd, 24.77], [27.58, north.length]]);
   gallery(face(mass, ring[5], ring[6]), []);
   gallery(face(mass, ring[9], ring[10]), [[0, 0.62]]);
   gallery(face(mass, ring[10], ring[11]), [[4.31, 4.98]]);
@@ -231,7 +272,7 @@ export function plumeDeck(mass, formwork, glass, decks, { ring }) {
 
   // Two independent drive portals on either side of a glazed bay.
   // Their axes are the two service ways on the surveyed frontage.
-  for (const [a, b] of [[0.68, 8.48], [16.01, 24.11]]) {
+  for (const [a, b] of plumePortals) {
     const f = face(mass, north.point(a, -0.35), north.point(b, -0.35));
     for (const x of [0, f.length - 0.24]) {
       f.band(x, x + 0.24, 0, 3.48, 0.06, slate, -6.85);
@@ -249,30 +290,30 @@ export function plumeDeck(mass, formwork, glass, decks, { ring }) {
   }
   // Screen alternating bays on Plume. Leave the deck slots visible
   // behind the blades instead of sealing the return with a back wall.
-  for (const [l, r] of [[0.68, 8.48], [16.01, 24.11]]) {
+  for (const [l, r] of plumePortals) {
     for (let j = 1; j < 15; j++) {
       const x = l + j * (r - l) / 15;
-      north.band(x - 0.055, x + 0.055, first - 0.36, roof + 0.95, 0.23, silver, 0.05);
+      north.band(x - 0.055, x + 0.055, firstDeck - 0.36, deckRoof + 0.95, 0.23, silver, 0.05);
     }
   }
-  roofSheets(decks, ring, roof + 0.02, 6);
+  roofSheets(decks, ring, deckRoof + 0.02, 6);
   // Tall corner stair with paired piers on both streets. The solid
   // side returns close off the formerly exposed ends of the plates.
   const core = stair.rect(0, stair.length, 0.16, -4.67);
-  const cap = roof + 2.68;
+  const cap = deckRoof + 2.68;
   block(mass, core, 0, cap, slate);
   around(mass, core, (f, i) => {
     const w = f.length;
     if (i === 0 || i === 3) {
       const jamb = (w - 1.96) / 2;
       for (const x of [0, w - jamb]) cast(f, x, x + jamb, 0, cap, 0.125, -0.22);
-      for (let j = 0; j <= 9; j++) {
-        const y = j ? first + (j - 1) * pitch : 0;
-        const end = j ? y + pitch : first;
+      for (let j = 0; j <= deckRises + 1; j++) {
+        const y = j ? firstDeck + (j - 1) * deckPitch : 0;
+        const end = j ? y + deckPitch : firstDeck;
         lights(glass, f, jamb, w - jamb, y + 0.18, end - 0.47, 2, silver, j);
         cast(f, jamb, w - jamb, end - 0.47, end, 0.08, -0.04);
       }
-    } else cast(f, 0, w, roof, cap, 0.06, -0.1);
+    } else cast(f, 0, w, deckRoof, cap, 0.06, -0.1);
     f.band(0, w, cap - 0.18, cap + 0.14, 0.25, silver, -0.12);
   });
   roofSheets(decks, core, cap + 0.02, 0);

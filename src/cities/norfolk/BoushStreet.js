@@ -1,6 +1,7 @@
 import { charlottePoint, charlotteShopCurb } from './landmarks/Charlotte.js';
 import { abbeyVerge } from './props/BoushGardens.js';
 import { banks, panels } from './props/WalkRuns.js';
+import { plumePortals } from './landmarks/BoushMain.js';
 import { galleryBays, galleryDoors, plumeReturn } from './landmarks/BoushPlume.js';
 import { courtEntries } from './landmarks/BoushCourt.js';
 import { charlotteDoors } from './landmarks/CharlotteApartments.js';
@@ -1800,29 +1801,44 @@ function mainBlock({ brick, walks, downtown, borders, white, yellow, crossingBed
     panels(downtown, [a, b], 9.12);
   }
   // Round the island of paving between the two ladder landings.
-  // Plume loses a half metre on its south side at the first drive.
   const corner = curve([-296.63, 759.56], [-296.55, 758.03], [-294.55, 757.86]);
-  const gutter = [[-290.65, 757.51], [-282.64, 756.82], [-273.86, 755.62],
-    [-267.7, 755.08], [-259.04, 754.34], [-249.1, 753.42]];
-  brick.shape([east[0], ...corner, ...gutter, [-249.1, 767], [-289.12, 767], [-289.12, 764]]);
-  asphalt.shape([...corner, ...gutter, [-249.1, 749.46], [-301, 754], [-301, 759.56]]);
-  for (const line of [corner, gutter.slice(0, 2), gutter.slice(2, 4), gutter.slice(4)]) {
+  const { ring } = building(408473924);
+  const portal = edgeFrame(ring[6], ring[9]);
+  const gutter = edgeFrame([-290.65, 757.51], [-249.1, 753.42]);
+  const bank = line => {
     banks(mass, borders, line, 0, [-1]);
     kerbs.ribbon(line, 0.68, false);
+  };
+  bank(corner);
+  // Cut the driveways square to the facade. Project each jamb onto
+  // the skew gutter and turn the curb back before the through walk.
+  // Both flares and the asphalt use the same curve at each corner.
+  const dx = (ring[9][0] - ring[6][0]) / portal.length;
+  const dz = (ring[9][1] - ring[6][1]) / portal.length;
+  const station = ([x, z]) => (x - ring[6][0]) * dx + (z - ring[6][1]) * dz;
+  const start = station(gutter.point(0)), end = station(gutter.point(gutter.length));
+  const splay = (u, side) => {
+    const along = gutter.length * (u - start) / (end - start);
+    const mouth = gutter.point(along);
+    const reach = edgeFrame(portal.point(u), mouth).length;
+    return curve(gutter.point(along + side * 1.34), mouth, portal.point(u, reach - 0.86));
+  };
+  let edge = [gutter.point(0)];
+  for (const [a, b] of plumePortals) {
+    const l = a + 0.36, r = b - 0.36;
+    const left = splay(l, -1), right = splay(r, 1).reverse();
+    bank([...edge, ...left]);
+    edge = right;
+    const apron = [...left, portal.point(l, -0.32), portal.point(r, -0.32), ...right];
+    walks.shape(apron);
+    asphalt.shape([...left, portal.point(l, -7.2), portal.point(r, -7.2), ...right]);
+    const [x, z] = portal.point((l + r) / 2, -3.75);
+    shadows.pad(x, STREET, z, r - l, 6.9, Math.atan2(-dz, dx), 1.2, 0.73);
   }
-  // Splay the two mouths out from the jambs. Run the scored path
-  // through both aprons at grade, with no kerb across either drive.
-  const { ring } = building(408473924);
-  for (const [i, left, right] of [[7, 1, 2], [8, 3, 4]]) {
-    const [x, z] = ring[i];
-    const a = gutter[left], b = gutter[right];
-    // Carry the service lanes past their round map ends to the back
-    // wall. Keep the concrete apron flush across the mouth.
-    asphalt.shape([[x - 4, z - 0.08], [x + 4, z - 0.08], [x + 4, z + 7.3], [x - 4, z + 7.3]]);
-    shadows.pad(x, STREET, z + 3.85, 7.18, 6.75, 0, 1.2, 0.73);
-    walks.shape([a, b, [x + 3.25, b[1] + 1.52], [x + 3.25, z + 0.2],
-      [x - 3.25, z + 0.2], [x - 3.25, a[1] + 1.52]]);
-  }
+  bank([...edge, gutter.point(gutter.length)]);
+  const lip = [...corner, gutter.point(0), gutter.point(gutter.length)];
+  brick.shape([east[0], ...lip, [-249.1, 767], [-289.12, 767], [-289.12, 764]]);
+  asphalt.shape([...lip, [-249.1, 749.46], [-301, 754], [-301, 759.56]]);
   const path = [[-292.5, 764.1], [-292, 762], [-291, 760.38], [-288.9, 759.97], [-278.3, 759.41],
     [-263.39, 758.52], [-251.9, 757.42]];
   walks.ribbon(path, 2.64, false);
