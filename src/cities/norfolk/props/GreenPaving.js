@@ -785,7 +785,7 @@ export class GreenPaving extends Flat {
   // Rotate the last course from the diagonal walk into the straight
   // Freemason sidewalk. Interpolate the two ends independently so the
   // stones share edges on the short and long sides of the fan.
-  entrance(pts, mouth, shadows, side) {
+  entrance(pts, mouth, shadows) {
     const [x, z] = pts.at(-1), [u, v] = pts.at(-2);
     const length = Math.hypot(x - u, z - v);
     const sill = 0.54, span = HALF_FIELD - 0.065;
@@ -832,7 +832,20 @@ export class GreenPaving extends Flat {
         rib(r, r + pitch * 0.54 / 9, reveal, 0.95, 0.006);
       }
     }
-    return [point(0, side * HALF_WALK), point(1, side * HALF_WALK)];
+    return [-HALF_WALK, HALF_WALK].map(d => [point(0, d), point(1, d)]);
+  }
+
+  // Fan the crossing flags into the outside of the turn. Each joint
+  // lands on a radial cut, keeping the walk clear right to the curb.
+  crossingFan(turn, sill) {
+    const rows = [0, 0.45, 1];
+    for (let i = 1; i < turn.length; i++) {
+      const edge = (j, t) => mix(sill[j], turn[j], t);
+      for (let k = 1; k < rows.length; k++) {
+        const a = rows[k - 1], b = rows[k];
+        this.stone([edge(i - 1, a), edge(i - 1, b), edge(i, b), edge(i, a)], coping, k === 1 ? 0.95 : 1);
+      }
+    }
   }
 
   // The mitred surround meets the clipped cheeks of the two bench

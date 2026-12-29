@@ -91,14 +91,48 @@ function theatreAprons(avenues, walkEdge) {
   avenues.landings.push({ at: run.point, length: run.length, width: 1.86 });
 }
 
-export function greenPaths(paths, avenues, shadows) {
-  monticelloAprons(paths, avenues);
-  // Carry the scored path down the east side of the Green. Trim both
-  // ends to the transverse stone landings, including the skew at the drive.
+// Turn the diagonal entrance into the long walk beside the garage.
+// Start on the fan itself and finish square to the skewed walk. The
+// two radii share every cross joint, including the cut at the last slab.
+function eastWalk(paths, avenues, paving, shadows, [toe, head]) {
   const { pts: [garage, bend], width: clear } = paths.find(p => p.id === 407973527);
   const link = edgeFrame(bend, garage);
-  panels(avenues.downtown, [link.point(clear / 2), link.point(link.length - 0.93)], clear);
+  const start = 3.6;
+  panels(avenues.downtown, [link.point(start), link.point(link.length - 0.93)], clear);
   avenues.downtown.at(-1).endCut = (garage[0] - bend[0]) / (garage[1] - bend[1]);
+  // Open four courses of the diagonal fan onto the approach.
+  const joint = toe.map((v, i) => v + (head[i] - v) * 4 / 7);
+  const approach = [[7.3, 284.05], [7.6, 286.96]];
+  paving.gallery([joint, toe], approach, shadows);
+  const { pts: [east, middle, west], width } = paths.find(p => p.id === 625191248);
+  const cuts = [approach[0][0], west[0], 9.65, 10.62, 11.55, 12.44];
+  const turn = [];
+  let last = approach;
+  for (let i = 1; i <= cuts.length; i++) {
+    turn.push(last[0]);
+    const t = i / cuts.length, u = 1 - t;
+    const next = approach.map(([x, z], k) => {
+      const d = (0.5 - k) * clear;
+      const control = link.point(k ? 1.55 : -1.68, d), end = link.point(start, d);
+      return [x, z].map((v, j) => u * u * v + 2 * u * t * control[j] + t * t * end[j]);
+    });
+    paving.gallery(last, next, shadows);
+    last = next;
+  }
+  // Follow the two surveyed legs independently. The crossing slopes
+  // towards the lawn on the east and meets the through walk on the west.
+  for (const outer of [west, east]) {
+    const frame = edgeFrame(outer, middle);
+    const lip = outer === west ? 13.25 : 21.95;
+    const length = frame.length * (lip - outer[0]) / (middle[0] - outer[0]);
+    avenues.landings.push({ at: frame.point, length, width });
+  }
+  const sill = edgeFrame(west, middle);
+  paving.crossingFan(turn, cuts.map(x => sill.point(x - west[0], -width / 2)));
+}
+
+export function greenPaths(paths, avenues, shadows) {
+  monticelloAprons(paths, avenues);
   // Measure the two openings along the inside edge of the same
   // sidewalk. Positive distance runs west, toward Monticello.
   const { pts: [east, west], width } = paths.find(p => p.id === 834254656);
@@ -172,9 +206,14 @@ export function greenPaths(paths, avenues, shadows) {
       const [x, z] = approach.at(-1), [u, v] = approach.at(-2);
       const t = 7.4 / Math.hypot(u - x, v - z);
       approach[approach.length - 1] = [x + (u - x) * t, z + (v - z) * t];
-      ends[1] = cut(paving.entrance(approach, mouth(length - 2.18), shadows, -1));
+      const [inner] = paving.entrance(approach, mouth(length - 2.18), shadows);
+      ends[1] = cut(inner);
     }
-    if (id === 407973525) ends[0] = cut(paving.entrance(approach, mouth(5.14), shadows, 1));
+    if (id === 407973525) {
+      const [outer, inner] = paving.entrance(approach, mouth(5.14), shadows);
+      ends[0] = cut(inner);
+      eastWalk(paths, avenues, paving, shadows, outer);
+    }
     walks.ribbon(approach, 2 * HALF_WALK, false);
     paving.ribbon(approach, 2 * HALF_FIELD, false);
     // The two eastern approaches almost touch. Tighten the facing
@@ -666,7 +705,6 @@ export function greenStreets(avenues, kerbs, roadway, mass, turf = avenues.grass
     [-66, 415], [-72.5, 423.2], [-74.7, 428], [-75, 405], [-95.9, 405], [-96.5, 281]]);
   brick.shape([[-73, 277], [13, 278], [13, 318], [9, 318], [8.3, 288], [-3, 289.4],
     lawnEast, lawnWest, [-71, 289]]);
-  walks.shape([[-3.03, 289.28], [-0.5, 285.34], [11.49, 284.06], [11.51, 289.26], [-3.03, 290.48]]);
   const driveStart = terraceCurb(avenues, kerbs, roadway, mass);
   // From Freemason the mapped lane flares away from the track.
   // Close the wedge between that lane and the narrower paved edge.
@@ -762,7 +800,7 @@ export function greenStreets(avenues, kerbs, roadway, mass, turf = avenues.grass
 // Bring the drive into the centre of the arched bay with a gradual
 // flare. The footway across the mouth and the path beside the lawn
 // stay flush where they meet the two lanes.
-function garageApproach({ brick, walks, white, yellow, downtown, borders }, kerbs, roadway, mass, turf) {
+function garageApproach({ brick, walks, white, yellow, downtown, borders, crossingBed }, kerbs, roadway, mass, turf) {
   const ease = (z, a, b) => {
     const t = Math.min(1, Math.max(0, (z - a) / (b - a)));
     return t * t * (3 - 2 * t);
@@ -813,16 +851,20 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders }, kerb
   const lip = (i, inset) => [[left[i][0] + inset, left[i][1]], [right[i][0] - inset, right[i][1]]];
   for (let i = 0; i < island.length - 1; i++)
     stone(d => [...lip(i, d), ...lip(i + 1, d).reverse()]);
+  const crossing = [];
   for (const side of [-1, 1]) {
-    // Use concentric stations for the asphalt, lowered stone and
-    // channel. Stop short of the crossing on the north tangent.
+    // Meet the fall of Freemason on the west, then turn into the
+    // straight drive. Keep the entire crossing on lowered stone.
+    const rise = side < 0 ? 5.06 : 4.86, span = side < 0 ? 5.15 : 5.89;
     const bend = Array.from({ length: 13 }, (_, i) => d => {
-      const t = i * Math.PI / 24, r = 4.86 - d;
-      return [17.6 + side * (9.21 - r * Math.cos(t)), 283.61 - r * Math.sin(t)];
+      const t = i * Math.PI / 24;
+      return [17.6 + side * (4.35 + span - (span - d) * Math.cos(t)), 283.61 - (rise - d) * Math.sin(t)];
     });
-    for (const [layer, d] of [[kerbs, 0.36], [roadway, 0]]) {
-      layer.shape([[17.6 + side * 4.1, 278.72], ...bend.map(at => at(d))]);
-    }
+    // The mapped square-ended sidewalks cover the asphalt here.
+    // Cut them back to the same arc before the crossing bars go on.
+    const sill = side < 0 ? bend.slice(2).reverse() : bend.slice(2);
+    crossing.push(...sill);
+    flushCurb(mass, sill);
     const run = edge(side, 0).filter(([, z]) => z > 283.61 && z <= 316);
     const stations = [...bend.slice(0, 3).reverse(), ...run.map(([x, z]) => d => [x + side * d, z])];
     sidewalkCurb(mass, stations, 0.31);
@@ -832,6 +874,9 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders }, kerb
     white.ribbon(stripe, 0.13, false);
     yellow.ribbon(split(side, sections.slice(1)).map(([x, z]) => [x + side * 0.07, z]), 0.13, false);
   }
+  kerbs.shape(crossing.map(at => at(0.36)));
+  const asphalt = crossing.map(at => at(0));
+  crossingBed.shape([[asphalt[0][0], 278.42], ...asphalt, [asphalt.at(-1)[0], 278.42]]);
   white.ribbon([[13.7, 282.95], [17.4, 282.95]], 0.43, false);
   // Brick at the garage entry and a lawn between the approach and
   // the stepped Bank Street frontage. Paths remain on the top layer.
