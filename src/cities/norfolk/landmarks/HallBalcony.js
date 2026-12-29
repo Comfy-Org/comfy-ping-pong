@@ -16,10 +16,12 @@ function chairFrame() {
     const x = side * 0.194;
     frame.push(tube([[side * 0.21, 0, 0.205], [x, 0.36, 0.175],
       [x, 0.412, 0.127], [x, 0.412, -0.163]], 9, 0.017));
-  }
-  for (const h of [0.65, 0.745]) {
-    const z = -0.21 - (h - 0.65) * 0.24;
-    frame.push(tube([[-0.207, h, z], [0, h, z - 0.046], [0.207, h, z]], 6, 0.013));
+    // The back has two inward scrolls. Bend them back with the
+    // hoop and land each stem on the rear slat of the seat.
+    const scroll = [[0.079, 0.44], [0.014, 0.59], [0.053, 0.676],
+      [0.181, 0.811], [0.105, 0.856], [0.035, 0.803],
+      [0.065, 0.74], [0.124, 0.757], [0.106, 0.79]];
+    frame.push(tube(scroll.map(([u, h]) => [side * u, h, -0.155 - 0.286 * (h - 0.44)]), 20, 0.012));
   }
   for (let i = -2; i <= 2; i++) {
     frame.push(new THREE.BoxGeometry(0.434, 0.024, 0.069).translate(0, 0.44, i * 0.078));
@@ -35,21 +37,16 @@ export function hallBalcony({ mullions: metal, frames, bands }, shadows, { rail,
     [0.054, 0.091], [0.046, 0.66], [0.115, 0.705], [0.33, 0.716],
     [0.381, 0.727], [0.381, 0.75], [0.374, 0.759], [0, 0.759],
   ].map(([r, y]) => new THREE.Vector2(r, y)), 20);
-  // Pick up the curtain wall grid with flush cuts across the balcony.
-  // The narrow strip under the mullions returns into both thresholds.
+  // Stop the cuts at the bronze sill of the curtain wall. Its outer
+  // edge already runs the length of the balcony beneath the doors.
   const pane = bay / 3, depth = glass - rail;
-  bands.box(0.15, 0.009, 5 * bay, glass - 0.227, gallery, z);
+  const run = depth - 0.29;
   for (let j = 1; j < 30; j++) {
     const width = j % 2 ? 0.012 : 0.02;
-    bands.box(depth - 0.31, 0.006, width, rail + (depth - 0.31) / 2, gallery, z + (j - 15) * pane / 2);
+    bands.box(run, 0.006, width, rail + run / 2, gallery, z + (j - 15) * pane / 2);
   }
   for (let i = -2; i <= 2; i++) {
     const end = Math.abs(i) === 2;
-    if (end) {
-      const mid = z + i * bay;
-      metal.box(0.34, 0.019, pane, glass - 0.32, gallery, mid);
-      for (const d of [0.31, 0.36, 0.41]) frames.box(0.012, 0.004, pane, glass - d, gallery + 0.019, mid);
-    }
     for (const side of [-1, 1]) {
       // The end bays have a single set against the inner pier. Keep
       // the centre light of each end bay clear for the double doors.

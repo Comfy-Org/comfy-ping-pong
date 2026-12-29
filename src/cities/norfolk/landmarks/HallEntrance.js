@@ -1,6 +1,54 @@
 import * as THREE from 'three';
 import { casting } from './parts.js';
 
+// The west balcony has a pair of doors in each end bay. Work out
+// from the glass towards the pool (-X), between the fixed mullions.
+export function balconyDoors(facade, x, base, z, pane, height) {
+  const { frames, bands, mullions, doors } = facade;
+  const bar = (batch, u, y, d, w, h, depth) =>
+    batch.box(depth, h, w, x - d, base + y, z + u);
+  const jamb = pane / 2 - 0.075, head = height - 0.107;
+  bar(frames, 0, head, 0.07, 2 * jamb, 0.148, 0.29);
+  bar(bands, 0, head + 0.018, 0.219, 2 * jamb, 0.1, 0.022);
+  bar(frames, 0, head + 0.118, 0.234, 2 * jamb, 0.024, 0.048);
+
+  // One rebate at the jamb and two meeting stiles. The pulls use
+  // the same sockets as the entrance doors on the arcade below.
+  const edge = jamb - 0.038, leaf = edge - 0.006;
+  const glass = x - 0.072;
+  bar(frames, 0, 0.02, 0.048, 0.028, head - 0.02, 0.024);
+  for (const side of [-1, 1]) {
+    const mid = side * (edge - leaf / 2);
+    bar(frames, side * (jamb - 0.019), 0.018, 0.072, 0.038, head - 0.018, 0.222);
+    doors.add(new THREE.PlaneGeometry(leaf, head - 0.22),
+      glass, base + (head + 0.22) / 2, z + mid, -Math.PI / 2);
+    for (const u of [0.036, edge - 0.03]) {
+      bar(frames, side * u, 0.024, 0.072, 0.06, head - 0.024, 0.096);
+      bar(bands, side * u, 0.024, 0.124, 0.033, head - 0.024, 0.014);
+    }
+    bar(frames, mid, head - 0.078, 0.072, leaf, 0.074, 0.105);
+    bar(frames, mid, 0.024, 0.072, leaf, 0.224, 0.106);
+    bar(bands, mid, 0.044, 0.131, leaf - 0.122, 0.167, 0.016);
+    bar(mullions, mid, 0.215, 0.13, leaf - 0.12, 0.014, 0.022);
+    facade.bowedPull(glass, base, z + side * 0.139, -Math.PI / 2, side);
+    for (const h of [0.33, head - 0.48]) {
+      frames.add(new THREE.CylinderGeometry(0.023, 0.023, 0.15, 10),
+        x - 0.136, base + h, z + side * edge);
+    }
+  }
+
+  // Carry the sill under both kicks and bevel its outer edge into
+  // the flags. Keep the three ribs beyond the projecting jambs.
+  const sill = new THREE.BoxGeometry(0.47, 0.02, 2 * jamb);
+  const p = sill.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    if (p.getX(i) < 0 && p.getY(i) > 0) p.setX(i, p.getX(i) + 0.063);
+  }
+  sill.computeVertexNormals();
+  mullions.add(sill, x - 0.255, base + 0.01, z);
+  for (const d of [0.29, 0.34, 0.39]) bar(frames, 0, 0.02, d, 2 * jamb - 0.03, 0.004, 0.012);
+}
+
 // Each fixed light has two stones below it, on the same half-pane
 // grid as the paving. The ledge is deepest under the recessed centre
 // light. Fall the cap towards the arcade and ease the projecting nose.

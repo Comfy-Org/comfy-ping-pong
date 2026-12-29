@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { aluminium, bronze, galleryMetal, foyerLight, entranceGlass, glazing, granite } from '../materials.js';
 import { Parts } from './parts.js';
-import { hallEntrance, hallWindowSill } from './HallEntrance.js';
+import { balconyDoors, hallEntrance, hallWindowSill } from './HallEntrance.js';
 
 /** Shared curtain wall batches. Chrysler Hall uses straight runs facing
  * local +Z. The arena builds the same layers around a circular gallery. */
@@ -66,7 +66,8 @@ export class Facade {
     upperBox(this.frames, 0, height - 0.21, -0.08, width, 0.21, 0.56);
     upperBox(this.frames, 0, height - 0.27, 0.16, width, 0.075, 0.12);
     upperBox(this.frames, 0, spring - 0.055, -0.12, width, 0.11, 0.42);
-    const rails = [0.254, 0.605].map(t => [gallery + t * upper, 0.082, 0.16]);
+    const transom = 0.254;
+    const rails = [transom, 0.605].map(t => [gallery + t * upper, 0.082, 0.16]);
     const panes = [[0, split, 0, rails], [split, 1, headInset, []]];
     // A narrow blade stands out from each wider glazing channel.
     const upright = (u, depth, w) => {
@@ -78,11 +79,15 @@ export class Facade {
       box(this.bands, left, 0, 0.1, 0.18, gallery, 0.42);
       upright(left, -fold, 0.18);
       if (i === bays) break;
+      // On the pool elevation the two end bays open onto the dress
+      // circle. Stop the tinted pane at the first rail over each pair.
+      const balcony = turn === -Math.PI / 2 && (i === 0 || i === bays - 1);
       for (let j = 0; j < 3; j++) {
         const u = left + j * pane;
         const a = projection - (j === 0 ? fold : 0), b = projection - (j === 2 ? fold : 0);
         // Keep one continuous sky gradient across the two depths.
-        for (const [lo, hi, inset, bars] of panes) {
+        for (const [bottom, hi, inset, bars] of panes) {
+          const lo = balcony && j === 1 && bottom === 0 ? transom : bottom;
           const plate = light(u + pane / 2, pane, a - inset, b - inset,
             gallery + lo * upper, gallery + hi * upper, bars, this.glass);
           const uv = plate.attributes.uv;
@@ -92,17 +97,7 @@ export class Facade {
         }
         if (j) upright(u, 0, 0.15);
       }
-      // Doors onto the dress circle sit in the centre light of
-      // each end bay on the five-bay elevation facing the pool.
-      if (turn === -Math.PI / 2 && (i === 0 || i === bays - 1)) {
-        const h = 0.254 * upper;
-        upperBox(this.bands, mid, gallery + h - 0.08, 0.122, pane, 0.18, 0.27);
-        for (const side of [-1, 1]) {
-          upperBox(this.frames, mid + side * pane * 0.25, gallery, 0.08, pane / 2, 0.23, 0.16);
-          upperBox(this.frames, mid + side * 0.14, gallery + 0.85, 0.154, 0.047, 0.7, 0.11);
-        }
-        upperBox(this.bands, mid, gallery, 0.08, 0.095, h, 0.18);
-      }
+      if (balcony) balconyDoors(this, x - projection, base + gallery, z + mid, pane, transom * upper);
       const entry = opening(i), head = 2.62;
       // The box office occupies the central opening on two fronts.
       if (entry === 'counter') continue;
