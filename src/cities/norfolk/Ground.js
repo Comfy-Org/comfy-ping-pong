@@ -499,9 +499,12 @@ export class Ground {
     laySurface(kerbs, surface.kerb(), 'kerbs');
     const streets = laySurface(roadway, surface.asphalt(), 'streets');
     transit.concrete.renderOrder = streets.renderOrder + .5;
-    // The loop and south apron share one draw. Skip hidden stretches
-    // between the visible bays without changing their paving order.
-    this.chunks.addStatic('transit-boarding', transit.concrete, { cameraOnly: true, cullRanges: 'compact', rangeSize: 4 });
+    // Split at jumps between bays and the south apron. Keep each rounded
+    // ribbon joint's 12 triangles together without reordering the paving.
+    this.chunks.addStatic('transit-boarding', transit.concrete, {
+      cameraOnly: true, cullRanges: 'compact',
+      rangeSize: nearbyTriangleRanges(transit.concrete.geometry.attributes.position.array, 11, 12),
+    });
     this._lay(ramp.slab, surface.garageConcrete(), 'Scope garage ramp');
     this._lay(ramp.paint, surface.yellow(), 'Scope garage divider');
     layMarkings(avenues.yellow, surface.yellow(), 'Dividing lines');
