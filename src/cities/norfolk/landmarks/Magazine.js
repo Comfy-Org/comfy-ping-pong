@@ -77,11 +77,11 @@ export function museumApartments({ mass }, { ring }, glass) {
 
 // Painted masonry and translucent block lights above the old dairy
 // garage. Keep the splayed shop entrance inside the boulevard wall.
-function clerestory({ panel }, a, b) {
-  for (const y of [4.63, 5.29]) {
+function clerestory({ panel }, a, b, sill = 4.63, pitch = 0.32) {
+  for (const y of [sill, sill + 0.66]) {
     panel(a, b, y, y + 0.47, officeGlass[0], 0.034, officeGlass[2]);
     panel(a, b, y + 0.21, y + 0.24, silver, 0.051);
-    const n = Math.round((b - a) / 0.32);
+    const n = Math.round((b - a) / pitch);
     for (let j = 1; j < n; j++) {
       const x = a + j * (b - a) / n;
       panel(x - 0.012, x + 0.012, y, y + 0.47, silver, 0.054);
@@ -89,31 +89,89 @@ function clerestory({ panel }, a, b) {
   }
 }
 
-// West Virginia Beach Boulevard. Three tall glass-block lights flank
-// each side of the buff entrance surround. The finer white mortar grid
-// sits behind the projecting sill and the painted brick reveals.
-function blockLight({ panel, band }, x, width) {
-  const l = x - width / 2, r = x + width / 2;
-  panel(l - 0.052, r + 0.052, 1.05, 3.87, recess, 0.049);
-  const count = Math.round(width / 0.234);
-  for (let i = 0; i < count; i++) {
-    const a = l + i * width / count;
-    panel(a, a + width / count, 1.09, 3.83, officeGlass[i % 2 ? 0 : 3], 0.069, officeGlass[2]);
-    panel(a - 0.009, a + 0.009, 1.09, 3.83, silver, 0.083);
+// The boulevard elevation has two banks of three narrow lights on
+// each side. Recess the glass into the wall, keeping the cast sills
+// within the old projection over the brick walk.
+const reveal = 0.24, portalHalf = 4.45, wing = 5.64;
+function blockLight(mass, { panel, band, rect }, l, r) {
+  const back = -reveal + 0.026;
+  panel(l, r, 1.05, 3.87, recess, back);
+  const pitch = (r - l - 0.06) / 5;
+  for (let i = 0; i < 5; i++) {
+    const a = l + 0.03 + i * pitch;
+    panel(a, a + pitch, 1.09, 3.83, i % 2 ? FRONTAGE.glass : slate, back + 0.02, officeGlass[0]);
+    if (i) panel(a - 0.008, a + 0.008, 1.09, 3.83, silver, back + 0.034);
   }
-  for (let i = 0; i <= 12; i++) {
-    const y = 1.09 + i * 2.74 / 12;
-    panel(l, r, y - 0.009, y + 0.009, silver, 0.087);
+  for (let i = 1; i < 13; i++) {
+    const y = 1.09 + i * 2.74 / 13;
+    panel(l, r, y - 0.008, y + 0.008, silver, back + 0.038);
   }
-  for (const u of [l, r]) band(u - 0.037, u + 0.037, 1.05, 3.87, 0.112, lintel);
-  band(l - 0.107, r + 0.107, 0.936, 1.063, 0.183, lintel);
-  band(l - 0.075, r + 0.075, 3.86, 3.967, 0.12, lintel);
+  for (const u of [l, r]) band(u - 0.034, u + 0.034, 1.05, 3.87, back + 0.052, lintel, -reveal);
+  band(l - 0.084, r + 0.084, 0.96, 1.04, 0.148, lintel, -reveal);
+  const seat = out => rect(l - 0.084, r + 0.084, out, -reveal);
+  mass.loft(seat(0.148), seat(back + 0.054), 1.04, 1.09, lintel, { cap: true });
+  band(l - 0.064, r + 0.064, 3.86, 3.94, 0.062, lintel, -reveal);
+}
+
+function windowBank(mass, brick, f, a, b) {
+  const { point, band, panel } = f;
+  const pitch = (b - a) / 3, half = pitch * 0.31;
+  const masonryStrip = (l, r, base, top) => {
+    band(l, r, base, top, 0, paint[0], -reveal);
+    brickFace(brick, point(l), point(r), top, lintel, base, { offset: l, rise: base });
+  };
+  masonryStrip(a, b, 0, 1.05);
+  masonryStrip(a, b, 3.87, 4.51);
+  let last = a;
+  for (let i = 0; i <= 3; i++) {
+    const x = a + (i + 0.5) * pitch, end = i === 3 ? b : x - half;
+    masonryStrip(last, end, 1.05, 3.87);
+    // Shallow horizontal joints across the painted piers.
+    for (let j = 1; j <= 5; j++) {
+      const y = 1.05 + j * 0.46;
+      panel(last + 0.048, end - 0.048, y, y + 0.021, FRONTAGE.cornice, 0.027);
+    }
+    if (i < 3) blockLight(mass, f, end, x + half);
+    last = x + half;
+  }
+}
+
+// The double row of high lights stops at the taller centre parapet.
+// The two wider bays line up over the entrance. Low wings finish
+// against capped piers at the change of roof height.
+function dairyParapet(mass, brick, f) {
+  const { length: w, band, point, rect } = f;
+  const mid = w / 2, right = w - wing;
+  brickFace(brick, point(0), point(w), 5.99, silver, 4.51, { rise: 4.51 });
+  for (const [l, r] of [[0, wing], [right, w]]) {
+    band(l, r, 5.99, 6.12, 0.04, silver, -0.45);
+    band(l - 0.07, r + 0.07, 6.12, 6.26, 0.14, paint[5], -0.52);
+  }
+  band(wing, right, 5.99, 7.34, 0, silver, -0.45);
+  brickFace(brick, point(wing), point(right), 7.34, silver, 5.99, { offset: wing, rise: 5.99 });
+  band(wing - 0.05, right + 0.05, 7.29, 7.38, 0.081, silver, -0.48);
+  band(wing - 0.09, right + 0.09, 7.38, 7.48, 0.14, paint[5], -0.52);
+  for (const u of [wing, right]) {
+    band(u - 0.14, u + 0.14, 0, 4.51, 0.174, silver);
+    const cap = d => rect(u - d, u + d, d + 0.04, 0);
+    mass.loft(cap(0.14), cap(0.244), 4.51, 4.83, silver, { soffit: true });
+    band(u - 0.244, u + 0.244, 4.83, 5.13, 0.284, silver);
+    band(u - 0.27, u + 0.27, 5.13, 5.21, 0.31, paint[5]);
+  }
+  const wide = 2.46, pitch = (mid - wing - wide - 0.53) / 4;
+  for (const s of [-1, 1]) {
+    for (let j = 0; j < 5; j++) {
+      const x = mid + s * (j ? wide + (j - 0.5) * pitch : wide / 2);
+      const half = (j ? pitch : wide) / 2 - 0.19;
+      clerestory(f, x - half, x + half, 5.54, 0.23);
+    }
+  }
 }
 
 // Octagonal dark insets along the line of the projecting transom.
 function octagon(mass, { rect }, x) {
-  for (const [r, depth, colour] of [[0.526, 0.147, slate], [0.451, 0.162, recess]]) {
-    const cut = h => rect(x - h, x + h, depth, 0.064);
+  for (const [r, depth, colour] of [[0.486, 0.091, slate], [0.444, 0.106, FRONTAGE.lancet]]) {
+    const cut = h => rect(x - h, x + h, depth, 0.046);
     const k = r * (Math.SQRT2 - 1), y = 3.49;
     mass.loft(cut(k), cut(r), y - r, y - k, colour, { soffit: true });
     mass.loft(cut(r), cut(r), y - k, y + k, colour);
@@ -121,22 +179,24 @@ function octagon(mass, { rect }, x) {
   }
 }
 
-function boulevardWindows(mass, f) {
+function boulevardWindows(mass, brick, f) {
   const { length: w, band, panel } = f, mid = w / 2;
-  const pitch = (mid - 5.68) / 3;
-  for (const s of [-1, 1]) {
-    const u = mid + s * 4;
-    octagon(mass, f, u);
-    panel(u - 0.69, u + 0.69, 0, 2.43, slate, 0.08);
-    panel(u - 0.59, u + 0.59, 0, 2.32, paint[5], 0.1);
-    band(u - 0.62, u + 0.62, 0.025, 0.18, 0.124, silver);
-    band(u - 0.74, u + 0.74, 2.43, 2.51, 0.154, precast);
-    const latch = u + s * 0.467;
-    band(latch - 0.046, latch + 0.046, 0.96, 1.14, 0.172, slate);
-    for (let j = 0; j < 3; j++) {
-      blockLight(f, mid + s * (5.34 + (j + 0.5) * pitch), pitch * 0.65);
-    }
+  dairyParapet(mass, brick, f);
+  for (const [a, b] of [[0, wing], [wing, mid - portalHalf], [mid + portalHalf, w - wing], [w - wing, w]]) {
+    windowBank(mass, brick, f, a, b);
   }
+  // The service door is under the right-hand inset as seen from
+  // the street. The opposite side is a solid rendered panel.
+  const u = mid - 3.53;
+  octagon(mass, f, u);
+  octagon(mass, f, mid + 3.53);
+  panel(u - 0.6, u + 0.6, 0, 2.4, slate, 0.08);
+  panel(u - 0.55, u + 0.55, 0.04, 2.34, paint[1], 0.092);
+  for (const x of [u - 0.59, u + 0.59]) band(x - 0.04, x + 0.04, 0, 2.4, 0.129, silver);
+  band(u - 0.61, u + 0.61, 0.025, 0.13, 0.134, silver);
+  band(u - 0.65, u + 0.65, 2.4, 2.47, 0.154, silver);
+  band(u + 0.41, u + 0.47, 0.94, 1.09, 0.113, slate);
+  band(u + 0.32, u + 0.46, 1.01, 1.047, 0.168, silver, 0.108);
 }
 
 export function renova({ mass, brick }, { ring }, glass) {
@@ -145,7 +205,12 @@ export function renova({ mass, brick }, { ring }, glass) {
   const x = w / 2, wall = masonry[3], surround = masonry[4];
   const outline = [ring[2], point(x - 2.6), point(x - 1.33, -1.61),
     point(x + 1.33, -1.61), point(x + 2.6), ring[3], ring[0], ring[1]];
-  mass.block(outline, { top: 5.99, tone: wall, roof: roofs[1], edges: false });
+  // Set the backing behind the window banks, preserving the mapped
+  // corners, the splayed entry and the returns along the side streets.
+  const shell = [ring[2], point(0.18), point(0.18, -reveal), point(x - portalHalf, -reveal), point(x - portalHalf),
+    ...outline.slice(1, 5), point(x + portalHalf), point(x + portalHalf, -reveal),
+    point(w - 0.18, -reveal), point(w - 0.18), ...outline.slice(5)];
+  mass.block(shell, { top: 5.99, tone: wall, roof: roofs[1], edges: false });
   around(mass, outline, (f, i) => {
     const l = f.length;
     if (i >= 1 && i <= 3) {
@@ -162,12 +227,10 @@ export function renova({ mass, brick }, { ring }, glass) {
       return;
     }
     if (i === 0 || i === 4) {
-      // Break the painted brick at the jambs of the recessed entry.
-      const cut = i === 0 ? l - 2.74 : 2.74;
-      brickFace(brick, f.point(0), f.point(cut), 4.51, i === 0 ? paint[0] : surround);
-      brickFace(brick, f.point(cut), f.point(l), 4.51, i === 0 ? surround : paint[0], 0, { offset: cut });
-      brickFace(brick, f.point(0), f.point(l), 5.99, paint[5], 4.51, { rise: 4.51 });
-      f.band(0, l, 0, 0.37, 0.07, precast);
+      const jamb = portalHalf - 2.6, a = i === 0 ? l - jamb : 0;
+      f.band(a, a + jamb, 0, 4.51, 0.052, surround);
+      f.band(0, l, 4.51, 5.99, 0, silver, -reveal);
+      f.band(0, l, 0, 0.18, 0.07, paint[5]);
       return;
     }
     brickFace(brick, f.point(0), f.point(l), 5.99, wall);
@@ -185,13 +248,9 @@ export function renova({ mass, brick }, { ring }, glass) {
     }
   });
   band(x - 2.6, x + 2.6, 4.16, 5.99, 0, wall, -1.63);
-  brickFace(brick, point(x - 2.6), point(x + 2.6), 4.51, surround, 4.16, { rise: 4.16 });
-  brickFace(brick, point(x - 2.6), point(x + 2.6), 5.99, paint[5], 4.51, { rise: 4.51 });
-  band(x - 2.89, x + 2.89, 2.92, 3.16, 0.58, lintel, -1.6);
-  band(0, w, 5.99, 6.53, 0.04, paint[5], -0.45);
-  band(-0.08, w + 0.08, 6.53, 6.71, 0.18, lintel, -0.56);
-  for (let j = 0; j < 10; j++) clerestory(front, j * w / 10 + 0.36, (j + 1) * w / 10 - 0.36);
-  boulevardWindows(mass, front);
+  band(x - 2.6, x + 2.6, 4.16, 4.51, 0.052, surround);
+  band(x - 2.73, x + 2.73, 2.92, 3.16, 0.58, silver, -1.6);
+  boulevardWindows(mass, brick, front);
   // Long raised daylight monitors set back behind the coping.
   for (const a of [5, w - 9]) {
     band(a, a + 4, 5.99, 6.77, -8, slate, -39);
