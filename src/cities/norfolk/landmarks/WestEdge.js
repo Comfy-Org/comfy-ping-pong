@@ -1,5 +1,5 @@
 import { brambletonCourt } from './BrambletonCourt.js';
-import { dukeWing } from './WestApartments.js';
+import { dukeOutline, dukeWing } from './WestApartments.js';
 import { belmont } from './Belmont.js';
 import { deckOutline } from './BelmontDeck.js';
 import { buteShops, dukeShops } from './FarragutShops.js';
@@ -168,7 +168,8 @@ export function westEdge(mass, bricks, b, glass, decks) {
   const ring = duke ? dukeShops(mass, bricks, glass, b.ring, top, tone) : b.ring;
   const studio = id === 407402585;
   const terrace = id === 407403176;
-  const outline = deck ? deckOutline(ring, bricks, base, foot)
+  const outline = id === 1180514588 ? dukeOutline(ring)
+    : deck ? deckOutline(ring, bricks, base, foot)
     : terrace ? terraceFront(mass, bricks, ring, top, tone)
     : studio ? kilnOutline(mass, glass, bricks, ring, top, tone) : ring;
   const park = id === 407402823;
@@ -192,7 +193,7 @@ export function westEdge(mass, bricks, b, glass, decks) {
       }
       // The white brick wings have their own base, including the
       // corner where the sidewalk cuts back the first pier.
-      if (id === 1180514588 && (i === 2 || i === 6)) return dukeWing(bricks, glass, f, top);
+      if (id === 1180514588 && (i === 2 || i === 6)) return dukeWing(mass, bricks, glass, f, top);
       // The red brick continues past the porch roof on the entry wall.
       const porch = loop === ring && id === 407401693 && i === entrance;
       if (!deck && !(terrace && i === entrance)) brickFace(bricks, start, end, porch ? top : base || top, foot);

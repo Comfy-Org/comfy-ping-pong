@@ -1,5 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
-import { brickFace, lights } from './StreetFront.js';
+import { edgeFrame } from './Frontage.js';
+import { brickFace, face, lights } from './StreetFront.js';
 
 // The Duke/Grace wings have pale masonry blades in front of continuous
 // narrow strips of dark glazing. Inside the notch the spandrels wrap
@@ -29,39 +30,68 @@ export function dukeBay(f, a, b, dy, half, central) {
 // Duke Grace street wings, Virginia Housing Tidewater Gardens B2, p. 119.
 // Broad white brick piers frame a paired centre light. The single slots
 // flanking it sit closer together, with their spandrels deep in the wall.
-export function dukeWing(bricks, glass, f, top) {
+const reveal = -0.28;
+function dukeSlots(w) {
+  const offsets = w > 13 ? [-5.05, -2.92, 0, 2.92, 5.05] : [-2.92, 0, 2.92];
+  return offsets.map(offset => {
+    const x = w / 2 + offset, half = offset ? 0.31 : 0.92;
+    return { x, l: x - half, r: x + half, paired: offset === 0 };
+  });
+}
+
+// Cut only the visible shell. The roof deck and sidewalk still follow
+// the surveyed outline, including the tight turn at the short wing.
+export function dukeOutline(ring) {
+  return ring.flatMap((a, i) => {
+    if (i !== 2 && i !== 6) return [a];
+    const { length, point } = edgeFrame(a, ring[i + 1]);
+    return [a, ...dukeSlots(length).flatMap(({ l, r }) =>
+      [point(l), point(l, reveal), point(r, reveal), point(r)])];
+  });
+}
+
+export function dukeWing(mass, bricks, glass, f, top) {
   const { point, band, panel, length: w } = f;
-  const dy = top / 5, mid = w / 2;
-  const slots = w > 13 ? [-5.05, -2.92, 0, 2.92, 5.05] : [-2.92, 0, 2.92];
+  const dy = top / 5, inset = face(mass, point(0, reveal), point(w, reveal));
   const pier = (a, b) => {
-    band(a, b, 0, top + 0.13, 0.264, t.lintel);
-    brickFace(bricks, point(a, 0.264), point(b, 0.264), top + 0.13, t.lintel, 0.09, { offset: a });
+    band(a, b, 0, top + 0.13, 0.264, t.exchangeStone);
+    brickFace(bricks, point(a, 0.264), point(b, 0.264), top + 0.13, t.exchangeStone, 0.09, { offset: a });
     band(a, b, 0, 0.09, 0.288, t.cornice);
   };
   // The path turns tightly around the short wing. Return the first
   // blade behind the walk at grade and carry it across above the turn.
   let start = w < 13 ? 0.48 : 0;
   if (start) {
-    band(0, start, 2.74, top + 0.13, 0.264, t.lintel);
-    brickFace(bricks, point(0, 0.264), point(start, 0.264), top + 0.13, t.lintel, 2.74, { rise: 2.65 });
+    band(0, start, 2.74, top + 0.13, 0.264, t.exchangeStone);
+    brickFace(bricks, point(0, 0.264), point(start, 0.264), top + 0.13, t.exchangeStone, 2.74, { rise: 2.65 });
   }
-  for (const offset of slots) {
-    const x = mid + offset, half = offset ? 0.31 : 0.92;
-    const l = x - half, r = x + half;
+  for (const { x, l, r, paired } of dukeSlots(w)) {
     pier(start, l);
     start = r;
-    for (const edge of [l, r]) band(edge - 0.033, edge + 0.033, 0.08, top, 0.158, t.bronze);
+    // Turn the running bond into the opening, stopping at the bronze
+    // jambs. Keep the courses level with the face above the plinth.
+    const jamb = reveal + 0.13, outer = 0.264 + 0.017;
+    brickFace(bricks, point(l, outer), point(l, jamb), top + 0.13, t.cornice, 0.09, { offset: l });
+    brickFace(bricks, point(r, jamb), point(r, outer), top + 0.13, t.cornice, 0.09, { offset: r + jamb - outer });
+    for (const edge of [l, r]) inset.band(edge - 0.033, edge + 0.033, 0.08, top, 0.158, t.bronze);
+    band(l, r, 0, 0.09, 0.264, t.cornice, reveal);
+    const bed = d => f.rect(l, r, d, reveal);
+    const depth = paired ? 0.335 : 0.052;
+    const sillAt = k => k * dy + (k ? 0.39 : 0.135);
     for (let k = 0; k < 5; k++) {
-      const sill = k * dy + (k ? 0.39 : 0.135), head = (k + 1) * dy - 0.5;
-      lights(glass, f, l, r, sill, head, offset ? 1 : 2, t.bronze, k);
-      panel(l, r, sill + 0.74, sill + 0.81, t.bronze, 0.111);
-      band(l, r, sill - 0.09, sill, 0.204, t.bronze);
-      const depth = offset ? 0.14 : 0.335;
-      band(l, r, head, k === 4 ? top + 0.13 : head + 0.8, depth, t.stone);
-      band(l, r, head, head + 0.075, depth + 0.018, t.bronze);
-      if (!offset) {
-        band(x - 0.047, x + 0.047, sill, head, 0.149, t.bronze);
-        panel(x - 0.015, x + 0.015, head + 0.075, head + 0.6, t.cornice, depth + 0.01);
+      const sill = sillAt(k), head = (k + 1) * dy - 0.5;
+      lights(glass, inset, l, r, sill, head, paired ? 2 : 1, t.bronze, k);
+      inset.band(l, r, sill + 0.74, sill + 0.81, 0.111, t.bronze, 0.06);
+      // The paired bay has projecting stone panels. Keep the narrow
+      // panels back in the slots, with a sloping sill above each.
+      const high = k === 4 ? top + 0.13 : sillAt(k + 1) - 0.045;
+      const lip = k ? depth + 0.024 : 0.276;
+      mass.loft(bed(lip), bed(reveal + 0.134), sill - 0.045, sill, t.bronze, { cap: true });
+      band(l, r, head, high, depth, t.cornice, reveal);
+      band(l, r, head, head + 0.075, depth + 0.018, t.bronze, depth);
+      if (paired) {
+        inset.band(x - 0.047, x + 0.047, sill, head, 0.149, t.bronze);
+        panel(x - 0.015, x + 0.015, head + 0.075, high, t.stone, depth + 0.01);
       }
     }
   }
