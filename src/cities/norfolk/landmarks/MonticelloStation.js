@@ -511,12 +511,22 @@ function pediment(mass, f, h) {
 function jacket(mass, at, box, x, z, rise) {
   const square = r => [at(x - r, z - r), at(x + r, z - r), at(x + r, z + r), at(x - r, z + r)];
   const bevel = (a, b, y, top) => mass.loft(square(a), square(b), rise + y, rise + top, lintel);
-  // The shoe straddles the middle two clay pavers. Keep its stone
-  // border inside the first tactile dome and below the base moulding.
-  const bed = (w, d) => [at(x - w, z - d), at(x + w, z - d), at(x + w, z + d), at(x - w, z + d)];
+  // Bed the plinth on the concrete margin. The exposed stone strips
+  // flank the post above the joint, clear of the warning domes.
+  const bed = (w, d, mid = z) => [at(x - w, mid - d), at(x + w, mid - d),
+    at(x + w, mid + d), at(x - w, mid + d)];
   mass.loft(bed(0.234, 0.275), bed(0.23, 0.271), rise + 0.005, rise + 0.011, slate, { cap: true });
-  mass.loft(bed(0.229, 0.267), bed(0.224, 0.258), rise + 0.011, rise + 0.018, cornice, { cap: true });
-  bevel(0.218, 0.186, 0.16, 0.207);
+  for (const side of [-1, 1]) {
+    const mid = z + side * 0.138;
+    mass.loft(bed(0.23, 0.133, mid), bed(0.223, 0.126, mid),
+      rise + 0.011, rise + 0.019, precast, { cap: true });
+  }
+  // Recess the grey foot below the painted skirt, then slope the
+  // shoulder back to the square column above it.
+  mass.loft(square(0.206), square(0.206), rise + 0.011, rise + 0.044, cornice);
+  mass.loft(square(0.22), square(0.22), rise + 0.044, rise + 0.16, lintel, { soffit: true });
+  bevel(0.22, 0.192, 0.16, 0.194);
+  bevel(0.192, 0.186, 0.194, 0.207);
   box(x, z, 0.386, 0.386, 0.285, 0.047, lintel);
   box(x, z, 0.346, 0.346, 0.332, 0.105, FRONTAGE.paint[5]);
   bevel(0.173, 0.144, 0.437, 0.482);
@@ -527,6 +537,9 @@ function jacket(mass, at, box, x, z, rise) {
   box(x, z, 0.338, 0.338, 2.679, 0.089, FRONTAGE.paint[5]);
   box(x, z, 0.366, 0.366, 2.768, 0.044, lintel);
   bevel(0.144, 0.18, 3.01, 3.09);
+  // Turn the neck moulding out to the square beam seat.
+  mass.loft(square(0.182), square(0.208), rise + 3.116, rise + 3.158, lintel, { soffit: true });
+  mass.loft(square(0.208), square(0.208), rise + 3.158, rise + 3.18, cornice);
 }
 
 // A folded gutter follows the skew of the island. Carry the lower
@@ -537,21 +550,41 @@ function drainage(mass, at, box, start, end, rise, sign) {
     const a = sign * x - w / 2, b = a + w;
     return [at(a, z - d / 2), at(b, z - d / 2), at(b, z + d / 2), at(a, z + d / 2)];
   };
+  // The white fascia runs across all four bays below the green
+  // standing seams. Carry the bevels around the ends to the gable
+  // trim and leave the two hopper heads proud of the lower band.
+  const course = (a, b, lower, upper, y, h, tone) => {
+    const cut = (outer, extra) => section((1.5 + outer) / 2, (a + b) / 2,
+      outer - 1.5, b - a + 2 * extra);
+    mass.loft(cut(lower, 0), cut(upper, upper - lower), rise + y, rise + h, tone,
+      { cap: true, soffit: true });
+  };
+  course(start - 0.36, end + 0.36, 1.581, 1.63, 3.32, 3.369, lintel);
+  course(start - 0.409, end + 0.409, 1.63, 1.63, 3.369, 3.398, cornice);
+  const pitch = (end - start) / 4;
+  for (let j = 0; j < 4; j++) {
+    const a = j ? start + j * pitch + 0.007 : start - 0.409;
+    const b = j < 3 ? start + (j + 1) * pitch - 0.007 : end + 0.409;
+    course(a, b, 1.635, 1.635, 3.398, 3.511, lintel);
+  }
+  course(start - 0.43, end + 0.43, 1.657, 1.77, 3.511, 3.573, lintel);
+  course(start - 0.548, end + 0.548, 1.814, 1.847, 3.564, 3.636, lintel);
+
   mass.loft(section(1.85, mid, 0.144, length), section(1.87, mid, 0.222, length),
-    rise + 3.635, rise + 3.765, patina, { cap: true, soffit: true });
+    rise + 3.635, rise + 3.765, lintel, { cap: true, soffit: true });
   // The long lip needs the shear at both ends, just like the trough.
   const lip = section(1.971, mid, 0.044, length);
   mass.loft(lip, lip, rise + 3.749, rise + 3.801, silver, { cap: true, soffit: true });
   for (let i = 0; i <= 8; i++) {
     const z = start + i * (end - start) / 8;
-    box(sign * 1.875, z, 0.2, 0.048, 3.614, 0.025, slate);
+    box(sign * 1.875, z, 0.2, 0.048, 3.614, 0.025, silver);
     mass.loft(section(1.924, z, 0.028, 0.048), section(1.984, z, 0.028, 0.048),
-      rise + 3.632, rise + 3.768, slate);
+      rise + 3.632, rise + 3.768, silver);
   }
   for (const z of [start, end]) {
     const cap = z + (z === start ? -0.66 : 0.66);
     mass.loft(section(1.85, cap, 0.151, 0.025), section(1.876, cap, 0.239, 0.025),
-      rise + 3.632, rise + 3.805, patina, { cap: true, soffit: true });
+      rise + 3.632, rise + 3.805, lintel, { cap: true, soffit: true });
     mass.loft(section(1.851, z, 0.114, 0.122), section(1.855, z, 0.21, 0.248),
       rise + 3.48, rise + 3.647, patina, { soffit: true });
     box(sign * 1.855, z, 0.215, 0.253, 3.584, 0.036, silver);

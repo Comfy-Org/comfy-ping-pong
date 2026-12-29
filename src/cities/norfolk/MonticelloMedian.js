@@ -139,8 +139,10 @@ function shelter(mass, shadows, { screens, colliders, paving }, at, start, end, 
     for (let j = 0; j <= 4; j++) {
       const z = start + j * (end - start) / 4;
       const [px, pz] = at(x, z);
+      // The centre island has a jointed shoe built with its column jacket.
+      if (outside) box(x - 0.22, x + 0.22, z - 0.22, z + 0.22, 0, 0.16, cornice);
       for (const [d, base, top, tone] of [
-        [0.22, 0, 0.16, cornice], [0.186, 0.16, 0.32, lintel], [0.143, 0.32, 3.09, lintel],
+        [0.186, 0.16, 0.32, lintel], [0.143, 0.32, 3.09, lintel],
         [0.18, 3.09, 3.18, precast], [0.228, 3.18, 3.34, lintel],
       ]) box(x - d, x + d, z - d, z + d, base, top, tone);
       shadows.pad(px, STREET + rise, pz, 0.43, 0.43, turn, 0.43);
