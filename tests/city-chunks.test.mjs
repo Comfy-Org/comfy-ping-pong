@@ -2910,6 +2910,47 @@ test('large compact batches resolve shared planes once and restore the full inde
   stop();
 });
 
+test('a shorter compact draw can displace the middle of an otherwise intact run', () => {
+  const positions = Array.from({ length: 17 }, (_, i) => {
+    const x = i === 0 || i === 3 ? 0 : 10;
+    return [x, 0, 0, x, 1, 0, x, 0, 1];
+  }).flat();
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('row', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 1 });
+  const view = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 2, 2));
+  chunks.update(at(0), view);
+  const { index, drawRange } = mesh.geometry;
+  assert.deepEqual([...index.array.slice(0, drawRange.count)], [0, 1, 2, 9, 10, 11]);
+  // The first and eighth slots still match, but the second needs restoring.
+  view.max.x = 11;
+  chunks.update(at(0), view);
+  assert.deepEqual([...index.array], Array.from({ length: 51 }, (_, i) => i));
+});
+
+test('contained compact runs move when a different-width range precedes the same source IDs', () => {
+  const sizes = [1, 3, ...Array(17).fill(1)];
+  const positions = sizes.flatMap((n, i) => {
+    const x = i === 0 ? -10 : i === 1 ? 10 : i < 8 ? 40 : 0;
+    return Array(n).fill([x, 0, 0, x, 1, 0, x, 0, 1]).flat();
+  });
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('row', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: sizes });
+  const { index, drawRange } = mesh.geometry;
+  let previous;
+  for (const x of [-10, 0, 0, -10]) {
+    index.clearUpdateRanges();
+    const view = new Box3(new Vector3(x, -1, -1), new Vector3(x + 10, 2, 2));
+    chunks.update(at(x), view);
+    const expected = Array.from({ length: positions.length / 3 }, (_, i) => i)
+      .filter(i => positions[3 * i] >= x && positions[3 * i] <= x + 10);
+    assert.deepEqual([...index.array.slice(0, drawRange.count)], expected);
+    if (x === previous) assert.deepEqual(index.updateRanges, []);
+    previous = x;
+  }
+});
+
 test('compact batches accept a whole visible block between a hidden block and a clipped tail', () => {
   const positions = [];
   for (let i = 0; i < 133; i++) positions.push(i, 0, 0, i, 1, 0, i, 0, 1);

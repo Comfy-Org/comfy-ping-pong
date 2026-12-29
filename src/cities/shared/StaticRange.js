@@ -562,6 +562,19 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
         runHint = -mask;
         continue;
       }
+      if (!mask) {
+        // Within the last packed prefix, skipped counts never decrease.
+        // Equal skips at both ends prove the whole run is still in order.
+        // Uneven predecessors can also move its destination without changing IDs.
+        const after = slot + (stop - base), skipped = base - slot;
+        if (after <= validSlots && (offsets?.[slot] ?? 0) === skipped &&
+            (offsets?.[after - 1] ?? 0) === skipped && (!destinations || destinations[slot] === next)) {
+          next += boundaries ? boundaries[stop] - boundaries[base]
+            : Math.min(end - start, stop * step) - base * step;
+          slot = after;
+          continue;
+        }
+      }
       for (let i = base; i < stop; i++) {
         if (mask) {
           const hit = clip(view, boxes[i], mask, true, rangeHint);
@@ -598,8 +611,8 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
       }
     }
     if (first !== undefined) {
-      // A shorter list of wider ranges may overwrite the old tail.
-      if (destinations) validSlots = slot;
+      // A shorter draw can leave stale, out-of-order IDs beyond its prefix.
+      validSlots = slot;
       queueUpload(packed, first, last);
     }
     packedView = revision === undefined ? undefined : view;
