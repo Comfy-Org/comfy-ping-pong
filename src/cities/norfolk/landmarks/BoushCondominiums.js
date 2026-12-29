@@ -178,12 +178,26 @@ function residentialFront(mass, bricks, glass, f, a, b, decks, kind) {
   }
 }
 
-// Fold the copper back to a flat deck. Each projecting gable has two
-// roof pitches running into the slope and a recessed pair of lights.
 function mansard(mass, bricks, glass, f, a, b, decks, { depth = 11.74, firstSill = sills[0] } = {}) {
-  const { band, point, rect } = f;
-  const top = 16.89, pitch = 1.83, n = Math.round((b - a) / 5.4);
+  const { band, point } = f;
+  const n = Math.round((b - a) / 5.4);
   brickFace(bricks, point(a), point(b), eaves, masonry[0], podium, { rise: podium });
+  for (let j = 0; j < n; j++) {
+    const x = a + (j + 0.5) * (b - a) / n;
+    for (const y of sills.slice(0, 2)) {
+      const sill = Math.max(y, firstSill);
+      sash(glass, f, x, 2.35, sill, y + 2.23, j + 2);
+      band(x - 1.31, x + 1.31, sill - 0.14, sill, 0.22, precast);
+    }
+  }
+  copperRoof(mass, glass, decks, f, a, b, depth, n);
+}
+
+// The copper roof turns from Boush onto the garage wing. Both slopes
+// share the same eave line and paired lights under projecting gables.
+export function copperRoof(mass, glass, decks, f, a, b, depth, n) {
+  const { band, point, rect } = f;
+  const top = 16.89, pitch = 1.83;
   mass.loft(rect(a, b, 0.48, -pitch), rect(a, b, -pitch + 0.1, -pitch), eaves, top, patina, { cap: true });
   const attic = rect(a, b, -pitch, -depth);
   mass.block(attic, { base: eaves, top, tone: masonry[0], roof: roofs[1] });
@@ -194,11 +208,6 @@ function mansard(mass, bricks, glass, f, a, b, decks, { depth = 11.74, firstSill
   const width = (b - a) / n;
   for (let j = 0; j < n; j++) {
     const x = a + (j + 0.5) * width;
-    for (const y of sills.slice(0, 2)) {
-      const sill = Math.max(y, firstSill);
-      sash(glass, f, x, 2.35, sill, y + 2.23, j + 2);
-      band(x - 1.31, x + 1.31, sill - 0.14, sill, 0.22, precast);
-    }
     for (const sign of [-1, 1]) {
       const count = Math.max(1, Math.round((width / 2 - 1.27) / 0.53));
       for (let k = 0; k < count; k++) {

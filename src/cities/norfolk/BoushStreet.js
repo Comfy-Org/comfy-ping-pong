@@ -440,6 +440,40 @@ function mewsApproach(roads, runs, { brick, grass, borders, landings, white }, k
   });
   asphalt.shape([...edges[0], ...edges[1].reverse()]);
 
+  // Swing from the start of the parking taper onto the surveyed
+  // cross street. Keep the entire radius flush with the crossing.
+  const toe = gutter(apron.start), radius = 4.84, lip = 276.74;
+  const corner = Array.from({ length: 17 }, (_, i) => {
+    const angle = i * Math.PI / 32;
+    return d => [toe + radius - (radius - d) * Math.cos(angle),
+      apron.start - (apron.start - lip - d) * Math.sin(angle)];
+  });
+  const endX = -260.3;
+  const channel = [...corner, d => [endX, lip + d]];
+  kerbs.shape([...channel.map(at => at(0.45)), ...channel.map(at => at(-0.21)).reverse()]);
+  asphalt.shape([[toe - 0.52, lip - 0.34], [toe - 0.52, apron.start],
+    ...corner.map(at => at(0)), [endX, lip], [endX, lip - 0.34]]);
+  // Raise the granite beyond the diagonal link and lower it before
+  // the drive. The narrow strip behind it stays paved to the walk.
+  const edge = [toe + radius + 1.88, endX].map(x => d => [x, lip + d]);
+  sidewalkCurb(mass, edge, 0.32);
+  brick.shape([[toe + radius, lip], [endX, lip], [endX, 279.32], [toe + radius, 279.32]]);
+
+  // Splay the two shop thresholds from the recessed glazing onto
+  // the through walk. The wing runs at a slight angle to the paving.
+  const { ring } = building(408624601);
+  const wing = edgeFrame(ring[10], ring[11]);
+  const footway = edgeFrame(path.pts[2], path.pts[1]);
+  for (const [x, width] of [[4.5, 4.38], [13.55, 5.72]]) {
+    const door = d => wing.point(x + d, -0.62);
+    const tie = d => footway.point(door(d)[0] - path.pts[2][0], -path.width / 2);
+    const length = door(0)[1] - tie(0)[1];
+    landings.push({ length, width, files: 3, at(t, d) {
+      const u = t / length, [x, z] = tie(d * 1.18), [a, b] = door(d);
+      return [x + u * (a - x), z + u * (b - z)];
+    } });
+  }
+
   // Stone fans across the two legs of the recessed lobby, stopping
   // at the entrance arch and the glass beside the lantern.
   for (const [centre, x, width] of [[295.3, -286.45, 3.48], [299.91, -290.56, 2.84]]) {
@@ -970,10 +1004,10 @@ function freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass }) 
   walks.ribbon([[-319.8, 278.5], [-319.9, 276.6]], 2.4, false);
   walks.ribbon([[-320.7, 265.5], [-320.1, 267.6], [-318, 267.6]], 2.4, false);
 
-  // Quarter-circle returns between the straight kerbs. Crossings stay
-  // flush, with a narrow gutter beyond the painted lane edges.
+  // The southeast return follows the parking taper in mewsApproach.
+  // Keep the three other corners flush with the crossings.
   for (const [x, z, sx, sz] of [[-316.1, 269.2, -1, -1], [-314.7, 276.7, -1, 1],
-    [-297.8, 269.2, 1, -1], [-296.37, 276.7, 1, 1]]) {
+    [-297.8, 269.2, 1, -1]]) {
     const r = 4.35, corner = [x - sx * 0.35, z - sz * 0.35];
     const arc = d => Array.from({ length: 13 }, (_, i) => {
       const a = i * Math.PI / 24;
