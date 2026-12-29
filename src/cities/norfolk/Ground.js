@@ -498,10 +498,11 @@ export class Ground {
     const layMarkings = layNearby(48);
     layMarkings(avenues.stalls, surface.parkingStripe(), 'Parking bays');
     laySurface(avenues.brick, surface.granbyPavers(), 'Brick walks and shop aprons', 1.92);
-    // Adjacent triangles can belong to separate blocks along Granby.
-    // Test them individually so a view between courts can skip the draw.
+    // Group tight paving corners but keep separate courts out of the
+    // same box. Trim these sparse layers in place without index uploads.
+    const courtRanges = flat => ({ rangeSize: nearbyTriangleRanges(flat.at, 1.5) });
     this._lay(avenues.promenade, surface.promenadeBrick(), 'Waterside walk herringbone', surface.PROMENADE_TILE,
-      STREET, { rangeSize: 1 });
+      STREET, courtRanges(avenues.promenade));
     laySurface(avenues.grass, surface.lawn(), 'Medians and verges');
     arenaGardens(turf, shrubs, mass, shadows, STREET);
     const mosaic = hotelTerrace(avenues.walks, terrace, shrubs, shadows, STREET);
@@ -541,7 +542,7 @@ export class Ground {
       { cullRanges: 'compact', rangeSize: nearbyTriangleRanges(paths.at, 8, 128, paths.indices) });
     // The small flagstone batch also includes the Brambleton hotel court.
     // A range crossing the join would span both districts.
-    this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8, STREET, { rangeSize: 1 });
+    this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8, STREET, courtRanges(terrace));
     this._lay(mosaic, surface.poolMosaic(), 'Brambleton court mosaic', 2.4);
     const { brambleton, saintPauls } = avenues;
     const slabs = new AvenueSlabs([...brambleton.runs, ...brambleton.corners, ...brambleton.aprons,
