@@ -1,5 +1,6 @@
 import { banks, panels } from './props/WalkRuns.js';
 import { galleryBays, galleryDoors, plumeReturn } from './landmarks/BoushPlume.js';
+import { courtEntries } from './landmarks/BoushCourt.js';
 import { charlotteDoors } from './landmarks/CharlotteApartments.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
@@ -1814,7 +1815,10 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
   // Carry the asphalt up to the tip of the Tazewell median. The
   // east lane drops in width as it approaches the Brooke turning.
   const approach = [[-294.11, 543], [-293.48, 559.5], [-293.12, 579], [-292.34, 597]];
-  const court = [[-312.04, 526.65], [-311.54, 530.31], [-311.12, 539.52], [-308.57, 601.9]];
+  // Follow the taper past the two entrance aprons, easing parallel
+  // to the crossing at Brooke. The asphalt and the curb share the arc.
+  const court = [[-312.04, 526.65], [-311.54, 530.31],
+    ...curve([-311.12, 539.52], [-308.98, 578.4], [-308.57, 601.9])];
   asphalt.shape([...court.slice(2), west[0], east[0], ...approach.slice().reverse(), [-294.27, 539.52]]);
   asphalt.shape([...court.slice(0, 3), [-306.03, 539.52], [-307, 526.65]]);
   // Turn the east gutter into Brooke on both sides of the crossing.
@@ -1851,15 +1855,36 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
     banks(mass, borders, line, 0, [side]);
     kerbs.ribbon(line, 0.72, false);
   }
+  // Leave the ramp at each end flush. Only the arc between them
+  // rises to meet the brick at the corner.
+  banks(mass, borders, turn.slice(1), 0, [-1]);
   kerbs.ribbon(turn, 0.72, false);
   flags([[-377.8, 602.1], [-369.82, 602.92], [-314.14, 604.72]], 2.86);
-  flags([[-317.24, 526], [-311.95, 603]], 3);
+  const walkStart = [-317.24, 526], walkEnd = [-311.95, 603];
+  flags([walkStart, walkEnd], 3);
   // Planting runs along the wall, on the far side of both clear walks.
   // Leave full brick aprons at the entrance, breaks in the bays and corners.
   const { ring } = building(407401877);
   const { point: p } = edgeFrame(ring[18], ring[19]);
   const angle = Math.atan2(ring[19][0] - ring[18][0], ring[19][1] - ring[18][1]);
-  for (const [a, b] of [[0.6, 7.9], [10.1, 17.2], [19.6, 31], [34.3, 45.6], [48.4, 54.6]]) {
+  const { centres, doorHalf, doorDepth } = courtEntries(ring);
+  const [first, second] = centres;
+  // Cut the ends of the flags on the skew of the through walk.
+  const [x0, z0] = edgeFrame(walkStart, walkEnd).point(0, -1.5);
+  const slope = (walkEnd[0] - walkStart[0]) / (walkEnd[1] - walkStart[1]);
+  const distance = station => {
+    const [x, z] = p(station), [u, v] = p(station, 1);
+    return (x0 + slope * (z - z0) - x) / (u - x - slope * (v - z));
+  };
+  for (const centre of centres) {
+    const length = distance(centre) + doorDepth;
+    const skew = distance(centre - 1) - distance(centre);
+    const at = (t, d) => p(centre - d, t * (1 + d * skew / length) - doorDepth);
+    landings.push({ length, width: 2 * doorHalf, at });
+    walks.shape([at(0, doorHalf), at(length, doorHalf), at(length, -doorHalf), at(0, -doorHalf)]);
+  }
+  for (const [a, b] of [[0.6, 7.9], [10.1, 17.2], [19.6, first - 1.65],
+    [first + 1.65, second - 1.65], [second + 1.65, 54.6]]) {
     turf.shape([p(a, 0), p(a, 1.5), p(a + 0.47, 1.97), p(b - 0.47, 1.97), p(b, 1.5), p(b, 0)]);
     const [x, z] = p((a + b) / 2, 0.16);
     shadows.pad(x, STREET, z, 0.42, b - a, angle, 0.78, 0.55);
