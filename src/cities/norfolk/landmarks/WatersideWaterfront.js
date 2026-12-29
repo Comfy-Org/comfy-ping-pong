@@ -177,7 +177,8 @@ export function watersideWaterfront(mass, lay) {
   for (const { ring, top } of pavilions) parkPavilion(mass, ring, top);
   marinaPavilion(mass, waterfront.cafe);
   const { pts, width } = waterfront.pier;
-  lay(new Flat().ribbon(pts, width - .72), surface.greenFlags(), 'Boarding pier', 3.6);
+  // Use a shorter radius to separate each pier span, bend and end cap.
+  lay(new Flat().ribbon(pts, width - .72), surface.greenFlags(), 'Boarding pier', 3.6, undefined, { radius: 12 });
   battleship(mass, ship, shore);
   maritimeMuseum(mass, museum);
 }
