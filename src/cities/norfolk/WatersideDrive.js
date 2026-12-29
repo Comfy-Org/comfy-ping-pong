@@ -47,6 +47,39 @@ function marketMedian({ grass, yellow }, mass, kerbs, asphalt) {
   asphalt.shape([north.at(-1), [51.6, 953], [56.5, 952.6], [57.5, 964.2], [51.6, 965]]);
 }
 
+// Complete the southeast return at Main. The straight bank opposite
+// the arcade already runs between the first two crossings. Leave a
+// full drop either side of that bank and at the narrower eastern leg.
+function towerCourt({ promenade, walks, downtown, landings }, asphalt, curb, atlantic) {
+  const { ring } = plan.buildings.find(b => b.id === 407401712);
+  const loop = plan.paths.find(p => p.id === 611704382).pts;
+  const turn = [[39.26, 843.02], [38.96, 842.01], [38.95, 841.12],
+    [39.21, 840.25], [39.76, 839.52], [40.6, 838.94], [42.96, 838.05]];
+  const taper = [[47.24, 836.27], [74.31, 827.02], [79.18, 823.96], [86.34, 821.23]];
+  asphalt.shape([[32.13, 836.15], ...turn]);
+  asphalt.shape([taper[1], taper[2], [75.36, 820.84]]);
+  curb(turn, -1);
+  curb(taper.slice(2), -1);
+
+  // The floor stops partway along the facade. Connect the crossing
+  // to the western entrance pier and keep the whole fan on the walk.
+  const walk = edgeFrame(loop[1], loop[2]);
+  const east = walk.point(8);
+  const front = edgeFrame(ring[8], ring[9]);
+  const pier = front.length * 4 / 11;
+  const sill = d => front.point(pier + d);
+  panels(downtown, [loop.at(-2), loop[0], loop[1], east], 2.4);
+  const mouth = d => walk.point(3.4 + 1.36 * d, -1.2);
+  const length = edgeFrame(mouth(0), sill(0)).length, width = 4.92;
+  const half = width / 2;
+  promenade.shape([atlantic, ...turn, ...taper, east, sill(half), ring[8], ring[6], [62, 839]]);
+  walks.shape([mouth(-half), mouth(half), sill(half), sill(-half)]);
+  landings.push({ width, length, files: 4, at(t, d) {
+    const [x, z] = mouth(d), [a, b] = sill(d);
+    return [x + (a - x) * t / length, z + (b - z) * t / length];
+  } });
+}
+
 // The curved returns are split at the mapped crossings so the granite
 // drops before the full width of each walk, including the skew corners.
 export function watersideDrive(avenues, mass, kerbs, asphalt) {
@@ -197,6 +230,7 @@ export function watersideDrive(avenues, mass, kerbs, asphalt) {
   curb(east, 1);
   const tower = [[42.25, 850.65], [61.86, 901.03], [64.64, 908.24],
     [67.91, 916.77], [70.72, 924.04], [74.49, 933.38]];
+  towerCourt(avenues, asphalt, curb, tower[0]);
   curb(tower.slice(0, 3), 1);
   curb(tower.slice(3), 1);
   // A flush apron across the inner garage bay. The sidewalk continues
