@@ -6,6 +6,7 @@ import { curb, sidewalkCurb } from '../PlazaApproach.js';
 import { edgeFrame } from './Frontage.js';
 import { banks, panels } from '../props/WalkRuns.js';
 import { building, plan } from '../plan.js';
+import { laneGrid } from './CharlotteApartments.js';
 import { charlotteEntries } from './PlazaTower.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickBlock, face, storefront, windowBay } from './StreetFront.js';
@@ -286,15 +287,48 @@ function serviceCourts({ brick, walks, grass, landings }, kerbs, asphalt, mass) 
   walks.ribbon([[-202.1, 111.54], [-202.1, 129.93], [-210.69, 129.92], [-210.69, 146.1]], 2.43);
   grass.shape([[-212.7, 115.4], [-204.48, 115.4], [-204.48, 127.95], [-212.7, 127.95]]);
   walks.ribbon([[-223.95, 157.36], [-223.95, 161.32], [-211.36, 161.32]], 2.55);
-  // Span all four podium doors, which take bays five to eight on
-  // the 44 m east wall. Leave a continuous walk across the apron.
-  const from = 131.35, to = 150.3;
-  walks.shape([[-226.1, from], [-221.12, from], [-221.12, to], [-226.1, to]]);
+  // Splay the four aprons between the skewed jambs and the straight
+  // lane. Stop the raised curb just outside the end piers.
+  const { ring } = building(408624623);
+  const wall = edgeFrame(ring[6], ring[7]);
+  const grid = laneGrid(wall.length);
+  const lip = x - half, sill = lip - 0.34;
+  const from = wall.point(grid.start)[1] - 0.55, to = wall.point(grid.end)[1] + 0.55;
+  const files = 3;
+  function landing(centre, edge, width) {
+    const length = edge - wall.point(centre)[0];
+    landings.push({ length, width, files, at(t, d) {
+      const [a, z] = wall.point(centre + d);
+      return [edge + (a - edge) * t / length, z];
+    } });
+  }
+  for (let i = 0; i < grid.doors; i++) landing(grid.start + (i + 0.5) * grid.pitch, sill, grid.pitch);
+  // Connect the recessed entrance to the through walk across the brick verge.
+  landing(1.5 * grid.pitch, -225.26, grid.pitch - 0.54);
+
+  // Follow the same radial cuts around the two returns, then carry
+  // the dished gutter across the lowered granite at the garage.
   for (const sign of [-1, 1]) {
-    flushReturn(mass, turn(sign, 0).slice(0, 11), turn(sign, 0.34).slice(0, 11));
-    const a = x + sign * (half + 0.17);
-    curb([...turn(sign, 0.17).slice(10), [a, sign < 0 ? from : 145.36]], kerbs, mass);
-    if (sign < 0) curb([[a, to], [a, 157.54]], kerbs, mass);
+    const street = turn(sign, 0), back = turn(sign, 0.34);
+    flushReturn(mass, street.slice(0, 11), back.slice(0, 11));
+    const straight = z => d => [x + sign * (half + d), z];
+    const arc = street.map(([a, b], i) => d => [
+      a + (back[i][0] - a) * d / 0.34, b + (back[i][1] - b) * d / 0.34,
+    ]);
+    const first = [...arc.slice(10), straight(sign < 0 ? from : 145.36)];
+    sidewalkCurb(mass, first, 0.34);
+    // Start the trough beyond the through walk across the lane mouth.
+    const runs = [...arc.slice(9), first.at(-1)];
+    if (sign < 0) {
+      const tail = [straight(to), straight(157.54)];
+      sidewalkCurb(mass, tail, 0.34);
+      const cuts = [from, ...Array.from({ length: grid.doors * files + 1 }, (_, i) =>
+        wall.point(grid.start + i * grid.pitch / files)[1]), to];
+      flushReturn(mass, cuts.map(z => [lip, z]), cuts.map(z => [sill, z]));
+      runs.push(...cuts.slice(1, -1).map(straight), ...tail);
+    }
+    if (sign > 0) runs.reverse();
+    for (let i = 1; i < runs.length; i++) gutter(mass, runs[i - 1], runs[i], true);
   }
   // The lawn opposite follows the tapered road edge. Stop the raised
   // gutter before the flush Granby crossing at the tip of the green.

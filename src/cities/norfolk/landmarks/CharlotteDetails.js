@@ -272,7 +272,7 @@ function readerIsland(mass, { point, band, panel }, x) {
 
 // Recess a narrow slot drain behind each sill. Short lengths of
 // stainless edging meet at the joints, clear of the door guides.
-function slotDrain({ band }, l, r, floor) {
+export function slotDrain({ band }, l, r, floor) {
   band(l, r, floor, floor + 0.009, -0.16, tires, -0.31);
   const n = Math.ceil((r - l) / 0.96);
   for (let i = 0; i < n; i++) {
