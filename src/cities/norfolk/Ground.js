@@ -449,10 +449,13 @@ export class Ground {
     screens.name = 'Monticello platform windbreaks';
     screens.position.y = STREET;
     this.chunks.addStatic('monticello-windbreaks', screens, SCREEN_RANGES);
-    // Each overhead rod or fitting is 12 triangles. Trim hidden spans in
-    // both passes while the boarding panels, rails and drains keep their LOD.
+    // Pair nearby suspension fittings, keeping distant anchors separate.
+    // Long overhead wires still trim one 12-triangle rod at a time.
+    const suspension = surface.aluminium();
     this.chunks.addStatic('monticello-platform', platform.paving, {
-      ...avenueProps, cullRanges: true, rangeSize: 12,
+      ...avenueProps, cullRanges: true,
+      rangeSize: ({ material, geometry }) => material === suspension
+        ? nearbyTriangleRanges(geometry.attributes.position.array, 1.5, 24) : 12,
     });
     monticelloNorth(plan, avenues, kerbs, roadway, mass, shrubs, shadows);
     boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway, turf);
