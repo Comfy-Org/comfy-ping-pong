@@ -87,14 +87,14 @@ export function lincolnFlight(mass, f, at, rise, landing, edge) {
 
 // Trim the stacked entries in the same frame as the cast landing
 // and open steel flight. Leave the lower stair-side wall unglazed.
-function gable(mass, glass, f, direction) {
+export function stairGable(mass, f, direction, { glass = mass, low = false }) {
   const { length: w, band, panel } = f;
   const x = w / 2;
   // Fold the drip edge down over the bargeboards and return the
   // eave trim above the two corner windows.
   for (const s of [-1, 1]) {
     const tip = x + s * (x + 0.36);
-    bar(mass, f, tip, 5.824, x, 7.439, 0.076, 0.412, t.cornice);
+    bar(mass, f, tip, 5.824, x, low ? 6.889 : 7.439, 0.076, 0.412, t.cornice);
     const centre = tip - s * 0.405;
     band(centre - 0.405, centre + 0.405, 5.722, 5.82, 0.386, t.precast);
     const u = x + s * 0.809;
@@ -118,9 +118,10 @@ function gable(mass, glass, f, direction) {
     band(lamp - 0.064, lamp + 0.064, y + 1.74, y + 2.13, -0.19, t.bronze, -0.4);
     panel(lamp - 0.046, lamp + 0.046, y + 1.8, y + 2.07, t.shop, -0.179);
   }
-  band(x - 0.46, x + 0.46, 6.18, 7.03, 0.107, t.lintel);
-  panel(x - 0.38, x + 0.38, 6.25, 6.96, t.recess, 0.116);
-  for (let j = 0; j < 6; j++) {
+  // The shallow avenue pitch only clears two louvers above the hood.
+  band(x - 0.46, x + 0.46, 6.18, low ? 6.55 : 7.03, 0.107, t.lintel);
+  panel(x - 0.38, x + 0.38, 6.25, low ? 6.48 : 6.96, t.recess, 0.116);
+  for (let j = 0; j < (low ? 2 : 6); j++) {
     const y = 6.26 + 0.12 * j;
     band(x - 0.374, x + 0.374, y, y + 0.059, 0.16, t.precast, 0.109);
   }
@@ -209,7 +210,7 @@ function serviceBox({ band, panel }, x) {
 export function lincolnRows(mass, glass, { walls: ring, lincoln, direction }) {
   ring.forEach((p, i) => {
     const f = face(mass, p, ring[(i + 1) % 4]);
-    if (i % 2 === 0) return gable(mass, glass, f, direction);
+    if (i % 2 === 0) return stairGable(mass, f, direction, { glass });
     const { length: w, band, rect, panel } = f;
     const pairs = rowDoors(w, lincoln.pairs), pitch = w / pairs.length;
     rainwater(mass, f, pairs.length);
@@ -273,9 +274,11 @@ function courtPath(mass, { rect }, door) {
 // room for the sleeve where a unit occupies the lower opening.
 function courtWindow({ panel, band }, x, sill, w, h, light, unit = 0) {
   const a = x - w / 2, b = x + w / 2, head = sill + h, mid = sill + h / 2;
+  const paired = w > 1.2;
   panel(a, b, sill, head, t.paint[0], -0.154);
-  for (const side of [-1, 1]) {
-    const l = (side < 0 ? a : x) + 0.054, r = (side < 0 ? x : b) - 0.054;
+  const frames = paired ? [[a, x, -1], [x, b, 1]] : [[a, b, 0]];
+  for (const [left, right, side] of frames) {
+    const l = left + 0.054, r = right - 0.054;
     const sash = (y, top, out, tint, reflection) => {
       panel(l, r, y, top, tint, out, reflection);
       for (const k of [1, 2]) {
@@ -285,12 +288,12 @@ function courtWindow({ panel, band }, x, sill, w, h, light, unit = 0) {
       const rail = (y + top) / 2;
       panel(l, r, rail - 0.013, rail + 0.013, t.paint[0], out + 0.014);
     };
-    if (side === unit) band(l, r, sill, mid - 0.034, -0.096, t.silver, -0.16);
+    if (unit && side === unit) band(l, r, sill, mid - 0.034, -0.096, t.silver, -0.16);
     else sash(sill + 0.064, mid - 0.034, -0.139, t.recess, t.windows[2]);
     sash(mid + 0.034, head - 0.064, -0.114, t.windows[2], light);
   }
   band(a, b, mid - 0.034, mid + 0.034, -0.084, t.lintel, -0.156);
-  band(x - 0.045, x + 0.045, sill, head, -0.058, t.paint[0], -0.16);
+  if (paired) band(x - 0.045, x + 0.045, sill, head, -0.058, t.paint[0], -0.16);
   band(a - 0.055, b + 0.055, sill - 0.092, sill + 0.012, 0.105, t.cornice, -0.16);
   band(a, b, head - 0.058, head, -0.048, t.lintel, -0.16);
   return { l: a, r: b, sill, head };
@@ -339,9 +342,10 @@ export function courtTrim(mass, f, pairs, seed, wall) {
   rainwater(mass, f, pairs.length);
   for (const [j, x] of pairs.entries()) {
     serviceBox(f, x);
-    if (wall) f.band(x - 0.055, x + 0.055, 0.29, wall.eaves - 0.21, 0.087, t.masonry[2]);
+    if (wall) f.band(x - 0.055, x + 0.055, 0.29, wall.panelHalf ? 3.74 : wall.eaves - 0.21, 0.087, t.masonry[2]);
     for (const s of [-1, 1]) {
       const door = x + s * half * 0.36;
+      const upperCentre = wall?.panelHalf ? x + s * (wall.panelHalf + 0.89) : door;
       const light = x + s * half * 0.72;
       const unit = (j * 2 + seed + s) % 3 === 0;
       courtPath(mass, f, door);
@@ -349,7 +353,8 @@ export function courtTrim(mass, f, pairs, seed, wall) {
         const tint = (j + seed) % 3 ? t.sky : t.windows[3];
         lower.push({ l: door - 0.76, r: door + 0.76, sill: 0, head: 2.61 });
         lower.push(courtWindow(f, light, 0.91, 1.91, 1.43, tint));
-        upper.push(courtWindow(f, door, 3.96, 1.78, 1.57, tint, unit ? s : 0));
+        upper.push(courtWindow(f, upperCentre, 3.96, 1.78, 1.57, tint, unit ? s : 0));
+        if (wall.panelHalf) upper.push(courtWindow(f, x + s * half * 0.82, 4.08, 0.87, 1.45, t.windows[1]));
         f.panel(door - 0.76, door + 0.76, 0.035, 2.61, t.recess, 0.02 - depth);
         f.panel(door - 0.61, door + 0.61, 0.035, 2.43, t.lintel, 0.05 - depth);
         courtEntry(mass, f, door, depth, -s);
@@ -357,7 +362,7 @@ export function courtTrim(mass, f, pairs, seed, wall) {
         muntins(f, light, 0.91, 1.91, 1.43);
         muntins(f, door, 3.96, 1.78, 1.57);
       }
-      if (unit) windowUnit(mass, f, door + s * 0.445, wall ? -0.16 : 0);
+      if (unit) windowUnit(mass, f, upperCentre + s * 0.445, wall ? -0.16 : 0);
     }
   }
   if (wall) courtMasonry(f, wall, lower, upper, depth);

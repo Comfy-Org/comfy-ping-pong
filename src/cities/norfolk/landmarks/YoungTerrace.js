@@ -1,6 +1,6 @@
 import { PlaneGeometry } from 'three';
 import { FRONTAGE } from '../materials.js';
-import { courtEntry, courtGable, courtTrim, lincolnFlight, rowDoors } from './LincolnRows.js';
+import { courtEntry, courtGable, courtTrim, lincolnFlight, rowDoors, stairGable } from './LincolnRows.js';
 import { brickFace, face } from './StreetFront.js';
 import { brickPanel } from './parts.js';
 import { edgeFrame } from './Frontage.js';
@@ -37,6 +37,14 @@ function sash({ panel, band }, x, y, w, h, tone) {
   band(l - 0.07, r + 0.07, y - 0.105, y, 0.18, cornice);
 }
 
+// Keep the darker bond between the upper double lights on the same
+// courses as the brick beside it, including on the recessed east row.
+function terracePanel(bricks, { point, band }, x, span) {
+  brickFace(bricks, point(x - span, 0.028), point(x + span, 0.028), eaves - 0.12,
+    FRONTAGE.stationBrick, 3.83, { offset: x - span, rise: 3.83 });
+  band(x - span, x + span, 3.74, 3.83, 0.09, masonry[2]);
+}
+
 // Cut the paired entries back into the footprint. Keep the sill flush
 // and the full width of the court path clear under each existing hood.
 function courtWall(mass, bricks, f, tone, seed, outline, { avenue, boulevard, terrace, lincoln, court }) {
@@ -54,12 +62,7 @@ function courtWall(mass, bricks, f, tone, seed, outline, { avenue, boulevard, te
     // A darker panel of running bond spans the space between paired
     // upper windows. The centre party wall separates the two entrances.
     if (terrace) {
-      // The darker bond runs between the two double lights over a
-      // pair of doors. Align its beds with the main wall on both sides.
-      const span = half * 0.39;
-      brickFace(bricks, point(x - span, 0.028), point(x + span, 0.028), eaves - 0.12,
-        FRONTAGE.stationBrick, 3.83, { offset: x - span, rise: 3.83 });
-      band(x - span, x + span, 3.74, 3.83, 0.09, masonry[2]);
+      terracePanel(bricks, f, x, half * 0.39);
       const drain = x - half + 0.12;
       band(drain - 0.06, drain + 0.06, 0.17, eaves - 0.09, 0.15, bronze);
     } else if (court) {
@@ -267,7 +270,7 @@ export function rowLayout({ ring, id }) {
 // A straight flight stands clear of the brick at the avenue end.
 // Cut both doors into the shell and carry the upper landing back to
 // the jambs. Everything stays within the original stair setback.
-function avenueEnd(mass, bricks, f, tone, dir, outline, lincoln) {
+function avenueEnd(mass, bricks, f, tone, dir, outline, detailedFlight) {
   const { length: w, point, band, rect, panel } = f;
   const x = w / 2, l = x - 0.71, r = x + 0.71, back = -0.43;
   outline.push(point(l), point(l, back), point(r, back), point(r));
@@ -311,9 +314,9 @@ function avenueEnd(mass, bricks, f, tone, dir, outline, lincoln) {
   slope(0.1, 0.09, -0.13, 0.19);
   slope(1.11, 0.09, -0.13, 0.19);
   slope(1.14, 0.07, 1.01, 0.11);
-  // Keep the wall rail on the two northern rows parallel to the
-  // outer guard. Tie the brackets to every fourth tread.
-  if (lincoln) {
+  // Keep the wall rail parallel to the outer guard. Tie the brackets
+  // to every fourth tread.
+  if (detailedFlight) {
     lincolnFlight(mass, f, at, rise, landing, edge);
     slope(0.136, 0.058, 0.912, 0.081);
     for (let i = 0; i <= 16; i += 4) {
@@ -391,21 +394,27 @@ export function youngTerrace(mass, bricks, shingles, building, layout = rowLayou
   const outline = [];
   const boulevard = boulevardRows.has(id), terrace = avenueRows.includes(id);
   const court = lincolnCourts.has(id);
+  const eastTerrace = id === 407247076;
   const profile = { avenue: stairEnds.length > 0 && !lincoln, boulevard, terrace, lincoln, court };
   const stairs = [];
   for (const [i, f] of sides.entries()) {
     outline.push(loop[i]);
     if (stairEnds.some(end => loop[i] === ring[end])) {
       stairs.push(f);
-      if (terrace || lincoln) avenueEnd(mass, bricks, f, tone, direction, outline, lincoln);
+      if (terrace || lincoln) avenueEnd(mass, bricks, f, tone, direction, outline, lincoln || eastTerrace);
       else stairEnd(mass, bricks, f, tone, direction);
+      if (eastTerrace) stairGable(mass, f, direction, { low: true });
     } else if (i % 2) {
       const x = f.length / 2;
       outline.push(f.point(x - bay), f.point(x - bay, -inset), f.point(x + bay, -inset), f.point(x + bay));
       endWall(mass, bricks, f, tone, court);
-    } else if (id === 407246967 || id === 407247063) {
-      // Only the two Lincoln courts wholly inside the east perimeter.
-      courtTrim(mass, f, rowDoors(f.length), id + i, { bricks, tone, outline, eaves });
+    } else if (id === 407246967 || id === 407247063 || eastTerrace) {
+      // The last avenue row shares the Lincoln reveals but has an
+      // extra single sash and a brick spandrel between the pairs.
+      const pairs = rowDoors(f.length);
+      const panelHalf = eastTerrace ? f.length / pairs.length / 2 * 0.39 : 0;
+      if (panelHalf) for (const x of pairs) terracePanel(bricks, f, x, panelHalf);
+      courtTrim(mass, f, pairs, id + i, { bricks, tone, outline, eaves, panelHalf });
     } else courtWall(mass, bricks, f, tone, id + i, outline, profile);
   }
   mass.block(outline, { top: eaves, tone, edges: false });
