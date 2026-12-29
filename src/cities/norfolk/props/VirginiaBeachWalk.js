@@ -3,7 +3,7 @@ import { STREET } from '../landmarks/Podium.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { forkPans, gutterPans } from './ChurchVerges.js';
 import { inletSeat } from './SaintPaulsCrossings.js';
-import { inletApron, lotWalk } from './BoulevardFrontage.js';
+import { inletApron, lotWalk, shopPaving } from './BoulevardFrontage.js';
 import { salterCorners, salterCourt } from './SalterCorners.js';
 import { banks, panels } from './WalkRuns.js';
 
@@ -126,15 +126,19 @@ function driveGutter({ crossingBed, drains, shadows }, mass, before, after, mitr
     const edge = edgeFrame(start, stop);
     const count = Math.round(edge.length / 1.55);
     const pitch = edge.length / count;
-    const inlets = [];
+    const end = edge.point(4 * pitch);
     if (side === 1) {
+      // The frame nearly touches the second joint. End the pour at
+      // the frame itself instead of leaving a sliver of asphalt there.
+      const centre = 2.5 * pitch;
       const turn = Math.atan2(start[1] - stop[1], stop[0] - start[0]);
-      const inlet = [...edge.point(2.5 * pitch, -0.47), turn];
+      const inlet = [...edge.point(centre, -0.47), turn];
       inletSeat(inlet, crossingBed, mass, shadows);
+      inletApron(mass, inlet);
       drains.push(inlet);
-      inlets.push(inlet);
-    }
-    gutterPans(mass, [start, edge.point(4 * pitch)], side, 0, inlets);
+      gutterPans(mass, [start, edge.point(centre - 0.72)], side, 0, []);
+      gutterPans(mass, [edge.point(centre + 0.72), end], side, 0, []);
+    } else gutterPans(mass, [start, end], side, 0, []);
   }
 }
 
@@ -319,9 +323,15 @@ export function westBoulevard(roads, path, surfaces, mass) {
   // The shop has a continuous brick apron. Keep the concrete on
   // either side and the uninterrupted line of stones along the street.
   banks(mass, borders, [edge(3).point(3.43), pts[4], edge(4).point(45)], width, [1]);
-  driveApron(surfaces, mass, roads.get(753861669), eastWalk, borders.at(-1).stations, true);
-  flags(downtown, [offset(3, 3.43, 1, 1.3), offset(3, 30.3, 1, 1.3)], 1.64);
-  flags(downtown, [offset(4, 33.2, 1, 1.3), offset(4, 45, 1, 1.3)], 1.64);
+  const shopBank = borders.at(-1).stations;
+  driveApron(surfaces, mass, roads.get(753861669), eastWalk, shopBank, true);
+  // The driveway already has four stones of gutter past its dropped lip.
+  const [shopStart, bend, shopEnd] = shopBank;
+  gutterPans(mass, [shopStart(0), bend(0)], 1, 0, [], 4);
+  const eastCut = d => offset(3, 30.3, 1, d), westCut = d => offset(4, 33.2, 1, d);
+  flags(downtown, [shopStart(1.3), eastCut(1.3)], 1.64);
+  flags(downtown, [westCut(1.3), shopEnd(1.3)], 1.64);
+  shopPaving(mass, surfaces.clay, eastCut, bend, westCut);
   pavedBank(1, 4, 45, 4, 51.68, 1.3, 1.64, false);
   const westWalk = borders.at(-1).stations;
   pavedBank(1, 5, 4.01, 5, 18.72, 1.96, 2.4);
