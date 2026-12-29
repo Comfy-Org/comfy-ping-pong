@@ -640,12 +640,15 @@ function anchorCurb() {
   taper(-73.24, 539, -0.64);
   line.push([-73.69, 558.4]);
   taper(-73.69, 558.4, 0.64);
-  line.push([-72.56, 613]);
-  const radius = 15.8, sweep = Math.acos(1 - (72.56 - 66.94) / radius);
+  // Hold the outside lane parallel to the verge until the through
+  // walk turns. Keep the granite off the inside of the mapped bend.
+  const tangent = -73.04;
+  line.push([tangent, 613]);
+  const radius = 14.6, sweep = Math.acos(1 - (Math.abs(tangent) - 66.94) / radius);
   const start = 632.84 - radius * Math.sin(sweep);
   for (let i = 0; i <= 10; i++) {
     const a = sweep * i / 10;
-    line.push([-72.56 + radius * (1 - Math.cos(a)), start + radius * Math.sin(a)]);
+    line.push([tangent + radius * (1 - Math.cos(a)), start + radius * Math.sin(a)]);
   }
   return line;
 }
@@ -653,7 +656,7 @@ function anchorCurb() {
 // The door sill is slightly skewed to the street. Splay the full
 // landing between it and the curbside border instead of overlapping
 // the long walk with a second set of slabs under the canopy.
-function anchorWalk(downtown, landings) {
+function anchorWalk(downtown, landings, door) {
   const z = 551.89, half = 5.36;
   const start = downtown.length;
   panels(downtown, [[-68.73, 517.4], [-69.11, z - half]], 3.82);
@@ -663,16 +666,20 @@ function anchorWalk(downtown, landings) {
   landings.push({ length, width: half * 2, files: 6, at(t, d) {
     return [-65.27 - t + 0.018 * d * (1 - t / length), z + d];
   } });
-  // The curb extension stays flush with the broad brick entrance.
-  panels(downtown, [[-69.18, 613.92], [-70.05, 620], [-69.52, 623.46],
-    [-68.27, 626.09], [-64.68, 629.54], [-61.63, 633.83]], 3.45);
+  // Turn the scored walk around the brick court, then split the
+  // diagonal walk at the stone apron. Both files meet the door grid.
+  panels(downtown, [[-69.18, 613.92], [-70.44, 620.35], [-70.3, 622.82],
+    [-69.11, 625.44], [-64.68, 629.54], [-61.63, 633.83]], 3.45);
+  const axis = 7.96, width = 3.08;
+  panels(downtown, [[-55.84, 631.11], door(axis, -half)], width);
+  panels(downtown, [door(axis, half), [10, 609.43]], width);
+  landings.push({ width: 2 * half, length: axis + width / 2, files: 6, at: door });
 }
 
 // Clipped planting courts follow the stone base on both sides of
 // each entrance. Work from the building line, not the avenue gutter,
 // so the full tiled walk and both door aprons stay clear.
-function anchorGardens({ grass, walks }, mass, shrubs, shadows) {
-  const { ring } = plan.buildings.find(b => b.id === 722606830);
+function anchorGardens({ grass, walks }, mass, shrubs, shadows, ring) {
   for (const [i, start, end] of [[11, 1.5, 11.8], [7, 1.8, 1.5], [5, 1.5, 1.6], [1, 1.8, 1.5]]) {
     const { point, length } = edgeFrame(ring[i], ring[i + 1]);
     const last = length - end;
@@ -704,14 +711,23 @@ function anchorGardens({ grass, walks }, mass, shrubs, shadows) {
 // before the diagonal crossing. Leave both cross-street ramps open.
 function southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows) {
   const { brick, downtown, white, landings, borders, trees, grass, walks, bars } = avenues;
-  anchorGardens(avenues, mass, shrubs, shadows);
+  const { ring } = building(722606830);
+  anchorGardens(avenues, mass, shrubs, shadows, ring);
   const east = anchorCurb();
   const west = [[-89.59, 528.76], [-88.78, 581.2], [-88, 634.2], [-87.66, 637.4]];
   // Continue the inside turn to the diagonal carriageway. Split
   // the raised edge at both crossings, keeping the end fans flush.
   const nose = [[-59.73, 635.46], [-58.31, 635.15], [-55.47, 634.36]];
-  const diagonal = [[-48.87, 632.47], [-42.93, 630.87], [-32.52, 627.64],
-    [-21.47, 624.03], [-11.28, 620.62], [-3.18, 617.83]];
+  const portal = edgeFrame(ring[3], ring[4]);
+  const door = (t, d) => portal.point(portal.length / 2 - d, t);
+  // Ease the skew carriageway into a straight run parallel to the
+  // entrance. Carry the same edge through the kerb and shoulder stripe.
+  const diagonal = [[-48.87, 632.47], [-42.93, 630.87]];
+  for (let i = 1; i <= 8; i++) {
+    const t = i / 8;
+    diagonal.push(door(11.46 - 0.43 * (1 - t) ** 2, -22 + t * 15));
+  }
+  diagonal.push(door(11.46, 7), door(11.5, 13), [-3.18, 617.83]);
   const lip = [...east, [-65.11, 634.33], [-62.97, 635.36], [-61.48, 635.57], ...nose, ...diagonal];
   brick.shape([...lip, [2, 616.5],
     [-17.32, 608.2], [-34.78, 616.31], [-49.28, 619.66], [-62.91, 609.1], [-64.24, 517.4]]);
@@ -726,9 +742,9 @@ function southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows) {
       const length = Math.hypot(c - a, d - b);
       return h => [x + side * h * (d - b) / length, z - side * h * (c - a) / length];
     });
-    if (line === east) {
+    if (line === east || line === diagonal) {
       // Use the same winding as the inbound station gutter.
-      stationGutter(stations.slice().reverse(), mass, drains, [528, 568, 617]);
+      stationGutter(stations.slice().reverse(), mass, drains, line === east ? [528, 568, 617] : []);
     }
     sidewalkCurb(mass, stations, 0.31);
     borders.push({ stations, width: 0.31 });
@@ -747,16 +763,12 @@ function southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows) {
   }
   panels(downtown, [[-65.04, 634.8], [-61.63, 633.83]], 3.2);
   cornerPaving(walks);
-  anchorWalk(downtown, landings);
+  anchorWalk(downtown, landings, door);
   panels(downtown, [[-90.52, 528.68], [-91.56, 532.44], [-90.85, 581.2],
     [-90.12, 634.12], [-88.49, 641.39]], 2.8);
-  panels(downtown, [[-55.84, 631.11], [-30.91, 623.6], [-8.25, 615.8], [10, 609.43]], 3.08);
   // Bridge the corner paving to the foot of the second crossing.
   walks.shape([[-63.2, 633.1], [-56.28, 629.54], [-53.21, 630.3],
     [-51.78, 633.4], [-55.2, 634.12], [-61.37, 635.21]]);
-  // The second entrance faces the angled walk beyond the bend.
-  const u = Math.cos(-1.901), v = Math.sin(-1.901);
-  landings.push({ width: 7.8, length: 9.9, at: (t, d) => [-25.65 - u * t - v * d, 613.36 - v * t + u * d] });
   // Put the canopy on the verge. Keep the full paved width between
   // the roots and the doors, including the turn into the brick court.
   for (const [x, z, end] of [[-71.98, 521, 539], [-71.72, 565, 605], [-96.17, 537, 581], [-96, 595, 631]]) {

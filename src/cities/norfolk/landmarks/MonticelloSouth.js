@@ -36,11 +36,23 @@ function plinth({ length, band, point }, limestone) {
   band(0, length, 4.69, 4.94, 0.79, lintel);
 }
 
+// The metal screens turn the corner with the blind openings.
+function lattice(mass, { band, rect }, l, r, sill, count) {
+  const pitch = (r - l) / count;
+  band(l, r, sill + 0.94, sill + 1.04, 0.48, patina, 0.35);
+  const strut = u => rect(u - 0.047, u + 0.047, 0.43, 0.36);
+  for (let i = 0; i < count; i++) {
+    const a = strut(l + i * pitch), b = strut(l + (i + 1) * pitch);
+    mass.loft(a, b, sill, sill + 0.94, patina);
+    mass.loft(b, a, sill, sill + 0.94, patina);
+  }
+}
+
 // Leave the brick at the back of the niches on the original wall plane.
 // Build the outer skin around the openings so the piers, sills and vaults
 // cast across the setbacks, including at grazing angles along the tracks.
 function wing(mass, bricks, limestone, f, count) {
-  const { length, point, band, rect } = f;
+  const { length, point, band } = f;
   const pitch = length / count, depth = 0.66;
   plinth(f, limestone);
   const panel = (a, b, low, high) => {
@@ -73,14 +85,7 @@ function wing(mass, bricks, limestone, f, count) {
         band(u - 0.19, u + 0.19, head - rise - 0.16, head - rise + 0.07, 0.81, brick[1], 0.58);
       }
       vault(mass, f, x, head - rise, half, rise, depth - 0.008, 0, masonry[1], 8);
-      // Dark metal lattice recessed behind the lip of the opening.
-      band(l, r, sill + 0.94, sill + 1.04, 0.48, patina, 0.35);
-      for (const a of [l, x]) {
-        const strut = u => rect(u - 0.047, u + 0.047, 0.43, 0.36);
-        for (const side of [0, 1]) {
-          mass.loft(strut(a + half * side), strut(a + half * (1 - side)), sill, sill + 0.94, patina);
-        }
-      }
+      lattice(mass, f, l, r, sill, 2);
     }
     panel(start, length, sill, head);
   }
@@ -127,6 +132,56 @@ function coping({ length, band }, top) {
   band(-0.33, length + 0.33, top - 0.91, top - 0.32, 1.08, precast, -0.45);
   band(-0.58, length + 0.58, top - 0.32, top, 1.21, lintel, -1.26);
   band(-0.59, length + 0.59, top, top + 0.11, 1.23, patina, -1.28);
+}
+
+// The broad terra-cotta return faces the bend in the tracks. Carry the
+// wings' stone base around it, then rise to a separate parapet above
+// the blind arcade. The roof steps back behind the two end piers.
+function trackCorner(mass, bricks, limestone, decks, f) {
+  const { length, band, point, rect } = f;
+  const spring = 11.06, sill = 6.12, top = PORTAL_TOP - 0.48;
+  const shoulder = 1.48, pitch = (length - 2 * shoulder) / 3;
+  const radius = (pitch - 1.04) / 2, front = 0.86;
+  plinth(f, limestone);
+  const clay = (l, r, base, head, out) => {
+    band(l, r, base, head, out, masonry[0]);
+    brickFace(bricks, point(l, out), point(r, out), head, masonry[0], base, { offset: l, rise: base });
+  };
+  clay(0, length, 4.94, sill, front);
+  let start = 0;
+  for (let i = 0; i < 3; i++) {
+    const x = shoulder + pitch * (i + 0.5);
+    const l = x - radius, r = x + radius;
+    clay(start, l, sill, spring + radius, front);
+    brickFace(bricks, point(l), point(r), spring + radius, masonry[2], sill, { offset: l, rise: sill });
+    vault(mass, f, x, spring, radius, radius, front - 0.01, 0, masonry[0], 12);
+    band(l - 0.18, r + 0.18, sill - 0.21, sill, 1.01, cornice);
+    lattice(mass, f, l, r, sill, 3);
+    for (const jamb of [l, r]) {
+      band(jamb - 0.19, jamb + 0.19, spring - 0.26, spring, 1.02, precast, 0.52);
+    }
+    start = r;
+  }
+  clay(start, length, sill, spring + radius, front);
+  clay(0, length, spring + radius, 13.73, front);
+  band(0, length, 13.73, 14.03, 1.07, cornice);
+  // Recess the wide brick field above the arches between the returns.
+  const inset = shoulder + 0.82;
+  clay(0, length, 14.03, 14.62, front);
+  clay(0, inset, 14.62, 18.62, front);
+  clay(inset, length - inset, 14.62, 18.62, 0.32);
+  clay(length - inset, length, 14.62, 18.62, front);
+  clay(0, length, 18.62, top - 1.13, front);
+  for (const l of [0, length - shoulder]) {
+    const r = l + shoulder;
+    band(l, r, 4.94, top - 1.13, 1.08, precast, -0.25);
+    brickFace(limestone, point(l, 1.08), point(r, 1.08), top - 1.13, lintel, 4.94, { scale: 11 });
+    band(l - 0.06, r + 0.06, 13.73, 14.03, 1.18, lintel, 0.98);
+  }
+  // Return the crown onto the flat deck, including its hidden back.
+  band(0, length, EAVE - 0.42, top - 0.22, 0, brick[0], -4.36);
+  roofSheets(decks, rect(0, length, -1.23, -4.36), top - 0.2, 0);
+  coping(f, top);
 }
 
 // Follow the same chords as the vaulted reveal. The dark rim and
@@ -245,9 +300,10 @@ export function southAnchor(mass, bricks, glass, decks, limestone, { ring }) {
     band(0, length, EAVE - 0.42, EAVE + 0.94, 0, precast, -0.48);
     band(0, length, EAVE + 0.94, EAVE + 1.06, 0.06, patina, -0.57);
   }
-  for (const [i, count] of [[1, 3], [5, 1], [6, 1], [7, 4], [11, 3]]) {
+  for (const [i, count] of [[1, 3], [5, 1], [7, 4], [11, 3]]) {
     wing(mass, bricks, limestone, wall(i), count);
   }
+  trackCorner(mass, bricks, limestone, decks, wall(6));
   for (const i of [6, 7]) corner(mass, wall(i - 1), wall(i));
   for (const i of [2, 4, 8, 10]) {
     const f = wall(i);
