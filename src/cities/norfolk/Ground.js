@@ -594,10 +594,12 @@ export class Ground {
       n++;
       if (isTransitCenter(b.id)) {
         const shelter = transitCenter(mass, b, towerPanes, shadows, this.colliders);
-        // Trim the canopy panels in short runs on each side of the vaults.
+        // Split at jumps between canopy vaults and cap dense panel runs.
         // Nested bus meshes keep the default range size.
         this.chunks.addStatic(`transit-shelter-${b.id}`, shelter, {
-          cullRanges: true, rangeSize: mesh => mesh.parent === shelter ? 64 : undefined,
+          cullRanges: true,
+          rangeSize: mesh => mesh.parent === shelter
+            ? nearbyTriangleRanges(mesh.geometry.attributes.position.array, 6, 64) : undefined,
         });
         continue;
       }
