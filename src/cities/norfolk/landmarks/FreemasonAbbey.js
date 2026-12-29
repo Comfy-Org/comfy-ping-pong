@@ -1,14 +1,15 @@
 import { PlaneGeometry } from 'three';
+import { abbeyEntrance, blindRose } from './AbbeyEntrance.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickBlock, brickFace, face, lights, windowBay } from './StreetFront.js';
 import { brickPanel, roofSheets } from './parts.js';
 
-const { bronze, masonry, brick, slate, cornice, lintel, recess, windows, shop, awnings, roofs } = FRONTAGE;
+const { bronze, masonry, brick, slate, cornice, lintel, recess, windows, shop, roofs } = FRONTAGE;
 const granite = masonry[4], trim = masonry[2], courses = { scale: 4.1 };
 
 // Two curved sides meeting in a point. Keep the glass behind the stone
 // surround and the whole opening within the wall clearance at grade.
-function lancet(mass, f, x, r, base, spring, door = false, head = shop) {
+function lancet(mass, f, x, r, base, spring, head = shop) {
   const { band, panel, rect } = f;
   const rise = r * 1.51;
   for (const [half, out, tone] of [[r + 0.14, 0.09, trim], [r, 0.12, bronze]]) {
@@ -23,35 +24,14 @@ function lancet(mass, f, x, r, base, spring, door = false, head = shop) {
     }
   }
   const w = r - 0.055;
-  panel(x - w, x + w, base + 0.04, spring, door ? trim : windows[2], 0.14, door ? awnings[0] : shop);
-  if (!door) {
-    const light = half => rect(x - half, x + half, 0.14, 0.12);
-    mass.loft(light(w), light(0.01), spring, spring + rise * 0.92, head);
-  }
-  band(x - 0.034, x + 0.034, base, spring + rise * 0.83, 0.166, door ? bronze : cornice);
-  for (let y = spring; y > base + 0.4; y -= door ? 2.18 : 0.94) {
+  panel(x - w, x + w, base + 0.04, spring, windows[2], 0.14, shop);
+  const light = half => rect(x - half, x + half, 0.14, 0.12);
+  mass.loft(light(w), light(0.01), spring, spring + rise * 0.92, head);
+  band(x - 0.034, x + 0.034, base, spring + rise * 0.83, 0.166, cornice);
+  for (let y = spring; y > base + 0.4; y -= 0.94) {
     band(x - w, x + w, y - 0.041, y + 0.041, 0.17, bronze);
   }
-  if (!door) band(x - r - 0.2, x + r + 0.2, base - 0.13, base, 0.2, trim);
-}
-
-// The blind rose straddles the eaves. Cut its two concentric discs in
-// courses so it shares the massing mesh with the surrounding gable.
-function rose(mass, f, x, y) {
-  for (const [r, depth, tone] of [[1.91, 0.085, trim], [1.62, 0.11, FRONTAGE.stone]]) {
-    const slice = a => {
-      const w = Math.max(0.005, r * Math.cos(a));
-      return f.rect(x - w, x + w, depth, 0);
-    };
-    for (let i = -12; i < 12; i++) {
-      const a = i * Math.PI / 24, b = (i + 1) * Math.PI / 24;
-      mass.loft(slice(a), slice(b), y + r * Math.sin(a), y + r * Math.sin(b), tone);
-    }
-  }
-  for (let i = 0; i < 8; i++) {
-    const a = i * Math.PI / 4, t = x + 1.89 * Math.cos(a), h = y + 1.89 * Math.sin(a);
-    f.band(t - 0.2, t + 0.2, h - 0.2, h + 0.2, 0.098, trim);
-  }
+  band(x - r - 0.2, x + r + 0.2, base - 0.13, base, 0.2, trim);
 }
 
 // The pointed arches sit below a continuous battlement. Leave the
@@ -136,7 +116,7 @@ function naveBays(mass, bricks, glass, wall, start, count) {
   for (let i = 0; i < count; i++) {
     const t = start + i * step, x = t + step / 2;
     const l = x - 0.82, r = x + 0.82;
-    lancet(mass, wall, x, 0.88, 1.41, 5.55, false, FRONTAGE.lancet);
+    lancet(mass, wall, x, 0.88, 1.41, 5.55, FRONTAGE.lancet);
     panel(l, r, 1.46, 5.56, brick[1], 0.178);
     for (let j = 0; j < 3; j++) {
       const a = l + j * (r - l) / 3;
@@ -250,16 +230,24 @@ export function abbey(mass, bricks, { ring }, glass, decks, shingles) {
     mass.loft(cap(x + (mid - x) * t), cap(mid), eaves + (peak + 0.19 - eaves) * t,
       peak + 0.19, slate, { cap: true, soffit: true });
   }
-  band(0, w, 0, 0.52, 0.08, roofs[1]);
-  for (const x of [1.48, 3.96, 4.98, 6]) lancet(mass, f, x, 0.37, 1.47, 3.85);
-  rose(mass, f, mid - 0.62, 8.05);
-  lancet(mass, f, mid, 0.16, 11.33, 12.12);
-  const entry = w - 1.54;
-  lancet(mass, f, entry, 1.04, 0.02, 3.26, true);
-  for (const side of [-1, 1]) {
-    const rake = t => rect(t - 0.14, t + 0.14, 0.56, -0.04);
-    mass.loft(rake(entry + side * 1.64), rake(entry), 3.56, 6.17, trim, { cap: true, soffit: true });
+  band(0, w - 2.53, 0, 0.52, 0.08, roofs[1]);
+  // The three grouped lights share a stone sill. A narrower pane
+  // sits behind the stepped reveals, with short keys at the jambs.
+  for (const x of [1.48, 3.96, 4.98, 6]) {
+    lancet(mass, f, x, 0.37, 1.76, 3.57, FRONTAGE.lancet);
+    glass.panel(point(x - 0.23), point(x + 0.23), 1.78, 3.59, windows[2], 0.184, FRONTAGE.lancet);
+    for (const side of [-1, 1]) {
+      const u = x + side * 0.295;
+      band(u - 0.063, u + 0.063, 1.76, 3.59, 0.202, trim);
+      const key = x + side * 0.438;
+      for (const y of [2.12, 2.96]) band(key - 0.072, key + 0.072, y, y + 0.28, 0.17, trim);
+    }
   }
+  band(3.39, 6.57, 1.54, 1.76, 0.222, trim);
+  band(0.91, 2.05, 1.54, 1.76, 0.222, trim);
+  blindRose(mass, bricks, f, mid - 0.62, 8.05);
+  lancet(mass, f, mid, 0.16, 11.33, 12.12);
+  abbeyEntrance(mass, bricks, f);
   tower(mass, bricks, f);
   for (const [a, b, start] of [[ring[7], ring[8], 3.05], [split, ring[6], 0]]) {
     const side = face(mass, a, b);

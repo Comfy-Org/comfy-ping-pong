@@ -26,6 +26,30 @@ function edging(mass, outline, width, pitch, y, tones) {
   }
 }
 
+// The walk stays straight while the curb tapers around the turn
+// pocket. Offset the two brick courses from the same rounded ends.
+export function abbeyVerge(mass, turf, edge, start, end) {
+  const outline = d => {
+    const points = [], radius = 0.48, left = -317.96;
+    const corner = (cx, z, quadrant) => {
+      for (let j = 0; j <= 5; j++) {
+        const a = (quadrant + j / 5) * Math.PI / 2;
+        const y = z + (radius - d) * Math.sin(a);
+        points.push([cx(y) + (radius - d) * Math.cos(a), y]);
+      }
+    };
+    const walk = () => left + radius, curb = z => edge(z) - 0.6 - radius;
+    corner(walk, start + radius, 2);
+    corner(curb, start + radius, 3);
+    for (let z = start + 1; z < end - 0.7; z++) points.push([edge(z) - 0.6 - d, z]);
+    corner(curb, end - radius, 0);
+    corner(walk, end - radius, 1);
+    return points;
+  };
+  turf.shape(outline(0.08));
+  edging(mass, outline, 0.156, 0.181, 0, t.brick);
+}
+
 // Scale upright after turning, so the clipped faces stay parallel to
 // the walk even as the leaf pattern varies along the row.
 function crown(shrubs, x, y, z, w, h, d, angle) {

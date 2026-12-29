@@ -1,3 +1,4 @@
+import { abbeyVerge } from './props/BoushGardens.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { charlottePoint, charlotteShopCurb } from './landmarks/Charlotte.js';
 import { charlotteDoors } from './landmarks/CharlotteApartments.js';
@@ -112,6 +113,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   bankCourt(roads.find(r => r.id === 1061019846), avenues, kerbs, asphalt, mass);
   freemasonAprons(avenues, kerbs, mass);
   epworthWalk(runs, avenues, turf, kerbs, asphalt, mass);
+  abbeyFrontage(runs, avenues, kerbs, asphalt, mass, turf);
   freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass });
 
   brick.shape([[-276.4, 278.7], [-235.7, 278.4], [-235.4, 281.3], [-276.4, 282.1]]);
@@ -786,7 +788,7 @@ function schoolCourt(runs, { brick, grass, walks, kerbs, asphalt, mass }) {
 // A shallow widening along the Abbey tapers out between the Freemason
 // crossing and the service lane. Keep the stone flush at both ends and
 // leave the through walk on its surveyed line behind the turf panels.
-function abbeyFrontage(runs, { brick, walks, grass, kerbs, asphalt, mass }) {
+function abbeyFrontage(runs, { brick, walks, landings }, kerbs, asphalt, mass, turf) {
   const road = runs.find(r => r.start <= 281 && r.end >= 317.55 && r.centre(300) < -306);
   const edge = z => {
     const u = Math.min(1, (z - 281) / 7, (317.55 - z) / 7);
@@ -799,20 +801,30 @@ function abbeyFrontage(runs, { brick, walks, grass, kerbs, asphalt, mass }) {
   const line = d => stations.map(at => at(d));
   asphalt.shape([...line(0), ...line(-1.32).reverse()]);
   kerbs.shape([...line(0), ...line(0.49).reverse()]);
-  sidewalkCurb(mass, stations, 0.34);
-  for (const [a, b] of [[282.6, 301.96], [305.04, 315.8]]) {
-    const inner = z => edge(z) - 0.6, outer = -317.96;
-    const bank = stations.map(at => at(0.6)).filter(([, z]) => z > a + 0.56 && z < b - 0.56);
-    grass.shape([...curve([inner(a) - 0.52, a], [inner(a), a], [inner(a + 0.56), a + 0.56]),
-      ...bank, ...curve([inner(b - 0.56), b - 0.56], [inner(b), b], [inner(b) - 0.52, b]),
-      ...curve([outer + 0.52, b], [outer, b], [outer, b - 0.52]),
-      ...curve([outer, a + 0.52], [outer, a], [outer + 0.52, a])]);
+  // Drop the stone through the side path. Both flares finish on
+  // the same kerb line, leaving a level opening between the lawns.
+  const centre = 303.5, half = 1.4;
+  for (const [start, end] of [[281, centre - half], [centre + half, 317.55]]) {
+    const n = Math.ceil((end - start) / 1.5);
+    sidewalkCurb(mass, Array.from({ length: n + 1 }, (_, i) => {
+      const z = start + (end - start) * i / n;
+      return d => [edge(z) - d, z];
+    }), 0.34);
   }
+  abbeyVerge(mass, turf, edge, 282.6, 301.96);
+  abbeyVerge(mass, turf, edge, 305.04, 315.8);
+  const [, [x, z], [u, v]] = plan.paths.find(p => p.id === 1492978531).pts;
+  const back = s => x + (s - z) * (u - x) / (v - z) + 1.2;
+  const length = edge(centre) - back(centre);
+  const at = (t, d) => {
+    const k = t / length, a = centre - d * 1.15 / half, b = centre - d;
+    return [back(a) * (1 - k) + edge(b) * k, a * (1 - k) + b * k];
+  };
+  landings.push({ length, width: 2 * half, at });
+  walks.shape([at(0, half), at(length, half), at(length, -half), at(0, -half)]);
   // Carry the paving up to the tower and across the rear landing.
   brick.shape([[-323, 310], [-320, 310], [-320, 320.3], [-330, 320.3], [-330, 317], [-323, 317]]);
   walks.shape([[-326.1, 282.32], [-326.6, 279.2], [-321.26, 278.78], [-321.25, 280.2], [-322.76, 282.36]]);
-  walks.shape([[-321.08, 302.35], [-318.23, 302.35], [edge(302.1) - 0.34, 302.1],
-    [edge(304.9) - 0.34, 304.9], [-318.23, 304.65], [-321.08, 304.65]]);
   walks.shape([[-331.93, 313.18], [-330.34, 313.12], [-330.26, 317.94], [-327.1, 317.92],
     [-327.1, 317.16], [-323.21, 317.16], [-321.73, 317.99], [-319.59, 317.97],
     [-319.58, 319.71], [-331.83, 319.86]]);
@@ -900,7 +912,6 @@ function freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass }) 
   }
   curb(-1, 162, 212, 3.75);
   curb(-1, 223.6, 264.9);
-  abbeyFrontage(runs, { brick, walks, grass, kerbs, asphalt, mass });
   schoolCourt(runs, { brick, grass, walks, kerbs, asphalt, mass });
 
   // Fill the aprons between the mapped walks and the four corner buildings.
