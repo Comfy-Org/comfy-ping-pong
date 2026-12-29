@@ -586,13 +586,16 @@ function greensCourt(kerbs, asphalt, mass) {
 // Between College Place and Tazewell the extra lane switches sides.
 // Interpolate the two gutters independently. The wider approach starts
 // before its mapped node, avoiding a square shoulder across the lane.
-function collegeBlock({ brick, white, walks, borders, trees }, kerbs, asphalt, mass, turf, shadows) {
+function collegeBlock({ brick, white, walks, borders, trees, downtown }, kerbs, asphalt, mass, turf, shadows) {
   const ease = t => {
     const u = Math.max(0, Math.min(1, t));
     return u * u * (3 - 2 * u);
   };
   const west = z => -314.38 - 1.29 * ease((z - 451) / 20);
-  const east = z => -296.14 - 1.08 * ease((z - 479) / 10);
+  // Ease the gutter in at the market landing, then open it back
+  // out before the lane tapers. Leave the through walk on its line.
+  const east = z => -296.14 - 1.08 * ease((z - 479) / 10)
+    + 0.61 * ease((5.5 - Math.abs(z - 465.5)) / 4);
   const [left, right] = medianIsland(436.55, 509.12, (z, scale) => {
     const l = -309.19 + 1.88 * ease((z - 451) / 23);
     const r = -303.83 + 1.27 * ease((z - 475) / 20);
@@ -626,12 +629,18 @@ function collegeBlock({ brick, white, walks, borders, trees }, kerbs, asphalt, m
   for (const side of [-1, 1]) {
     const outer = side < 0 ? west : east;
     const bank = side < 0 ? left : right;
-    const edge = bank.map(([, z]) => [outer(z), z]);
+    const stations = bank.map(([, z]) => z);
+    stations.push(464, 467);
+    if (side > 0) stations.push(460, 461, 462, 463, 468, 469, 470, 471);
+    const edge = stations.sort((a, b) => a - b).map(z => [outer(z), z]);
     asphalt.shape([...edge, ...bank.slice().reverse()]);
     const stop = side < 0 ? 487 : 489;
     const start = [outer(stop), stop];
     const curb = [...edge.filter(([, z]) => z < stop), start];
-    lip(curb, side);
+    // Drop the granite at both ends of the public link. The scored
+    // apron meets the asphalt between the two lowered stones.
+    lip(curb.filter(([, z]) => z <= 464), side);
+    lip(curb.filter(([, z]) => z >= 467), side);
     const wall = side < 0 ? -323.1 : -288.97;
     brick.shape([[wall, 431.75], [outer(436), 431.75], ...curb, [wall, stop]]);
     // The narrow planted verge leaves the corner landings and the
@@ -641,7 +650,11 @@ function collegeBlock({ brick, white, walks, borders, trees }, kerbs, asphalt, m
       const line = d => row.map(z => [outer(z) + side * d, z]);
       turf.shape([...line(0.62), ...line(1.68).reverse()]);
     }
-    walks.ribbon([[wall, 465.5], [outer(465) + side * 0.63, 465.5]], 2.6, false);
+    const landing = [outer(465.5), 465.5];
+    walks.ribbon([[wall, 465.5], landing], 2.6, false);
+    kerbs.shape([[outer(464), 464], [outer(467), 467],
+      [outer(467) + side * 0.34, 467], [outer(464) + side * 0.34, 464]]);
+    if (side > 0) panels(downtown, [landing, [-293.65, 465.5]], 2.6);
     // Carry the white skips up to the pockets on the wider ends.
     for (let z = side < 0 ? 476 : 441; z < (side < 0 ? 505 : 472); z += 7.2) {
       const x = outer(z) - side * 3.74;
