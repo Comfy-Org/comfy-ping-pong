@@ -402,7 +402,7 @@ function poolDrain(x, z, a, b, slabs, seams, shadows) {
   }
 }
 
-// Fan the stone bands from the three aisles to the podium lights.
+// Fan the landing joints from the three aisles to the podium lights.
 // Cut each band across its own axis where the two bearings differ.
 export const podiumLights = [[-64.7, 48.6], [-59.6, 71.8]];
 
@@ -415,32 +415,31 @@ function upperLanding(brick, slabs, seams) {
   const axis = direction(...podiumLights), corner = 0.54;
   const start = i => stair.point(-0.24, (i - 2) * 5);
   const end = i => lamps.point(i * span / 4);
-  brick.shape([start(0), start(4), end(4), end(0)]);
-  // Keep the outer beds continuous with the two stone cheeks.
-  for (const i of [0, 1, 3, 4]) {
-    const outer = i === 0 || i === 4;
-    const width = outer ? 0.84 : 0.54;
+  // Continue the plaza bond through the landing. Only the outside
+  // cheeks are stone. The two handrail lines pick up darker clay
+  // courses that finish flush against the skew transverse joint.
+  for (const i of [1, 3]) {
     const run = edgeFrame(start(i), end(i));
-    slabs.ribbon([start(i), end(i)], width, false);
-    // Cut the fan square to its own axis. Stop the longitudinal joints
-    // at the octagonal sockets, including the skewed south cheek.
+    const fan = direction(start(i), end(i));
+    const cut = offset => run.point(run.length - (PAVER + offset * fan.dot(axis)) / fan.cross(axis), offset);
+    brick.shape([run.point(0, -PAVER), run.point(0, PAVER), cut(PAVER), cut(-PAVER)]);
+    seams.ribbon([start(i), end(i)], 0.018, false);
+  }
+  brick.ribbon(podiumLights, 2 * PAVER, false);
+  seams.ribbon([lamps.point(1), lamps.point(span - 1)], 0.022, false);
+  for (const i of [0, 4]) {
+    const run = edgeFrame(start(i), end(i));
+    slabs.ribbon([start(i), end(i)], 0.84, false);
+    // Stop each longitudinal joint at the actual octagon face.
     const fan = direction(start(i), end(i));
     const u = Math.abs(fan.dot(axis)), v = Math.abs(fan.cross(axis));
-    const cut = outer ? 1 / Math.max(u, v, (u + v) / (1 + corner)) : 0.47 / v;
-    const length = run.length - cut;
-    seams.ribbon([start(i), run.point(length)], 0.03, false);
-    for (let j = 1; j < 4; j++) {
-      const t = length * j / 4;
-      seams.ribbon([run.point(t, -width / 2), run.point(t, width / 2)], 0.018, false);
+    const length = run.length - 1 / Math.max(u, v, (u + v) / (1 + corner));
+    seams.ribbon([start(i), run.point(length)], 0.023, false);
+    const count = Math.round(length / SLAB);
+    for (let j = 1; j < count; j++) {
+      const t = length * j / count;
+      seams.ribbon([run.point(t, -0.42), run.point(t, 0.42)], 0.015, false);
     }
-  }
-  slabs.ribbon([lamps.point(-0.88), lamps.point(span + 0.88)], 0.94, false);
-  for (const v of [-0.47, 0, 0.47]) {
-    seams.ribbon([lamps.point(1, v), lamps.point(span - 1, v)], v ? 0.014 : 0.03, false);
-  }
-  for (let i = 1; i < 16; i++) {
-    const x = span * i / 16;
-    seams.ribbon([lamps.point(x, -0.47), lamps.point(x, 0.47)], 0.021, false);
   }
   for (const x of [0, span]) {
     // Eight mitred stones around a continuous socket and sealant ring.
@@ -553,12 +552,13 @@ function terraceFields(x, z, a, b, flagsZ, paving, shadows) {
   const north = z - b - 0.19, south = z + b + 0.19;
   const aisles = [32 - SEAT_PITCH / 2, 32 + SEAT_PITCH / 2];
   const rows = [];
+  // Leave a full metre of clay clear of the southern light's stone
+  // surround. Only carry rows between the sockets out to the fan.
+  const [[x0, z0], [x1, z1]] = podiumLights;
+  const returnX = x1 + 2;
   for (let i = 0; i <= 5; i++) {
     const t = north + (south - north) * i / 5;
-    // Meet the slanting edge of the Monticello landing when it
-    // crosses the field. Stop the two outer rows at the box corners.
-    const [[x0, z0], [x1, z1]] = podiumLights;
-    const start = t > z0 && t < z1 ? x0 + (x1 - x0) * (t - z0) / (z1 - z0) + 0.48 : -59;
+    const start = t > z0 + 1 && t < z1 - 1 ? x0 + (x1 - x0) * (t - z0) / (z1 - z0) : returnX;
     line([start, t], [west, t]);
     if (i < 2) {
       line([east, t], [20, t]);
@@ -572,7 +572,7 @@ function terraceFields(x, z, a, b, flagsZ, paving, shadows) {
     }
     line([from, t], [47.33, t]);
   }
-  for (const u of [-59, (west - 59) / 2, (east + 20) / 2, 20]) line([u, north], [u, south]);
+  for (const u of [returnX, (west + returnX) / 2, (east + 20) / 2, 20]) line([u, north], [u, south]);
   for (const u of aisles) aisleCourse(u, rows, paving, shadows);
   // Return the short panels to the movement joint on the pool side.
   const joint = flagsZ - FLAG_JOINT;

@@ -82,6 +82,10 @@ export function globeStandard({ stone, trim, dark, lamps }, x, z, inBed) {
       [r * 1.47, neck + 0.003], [r * 1.47, neck + 0.023]]);
     dark.add(new THREE.CylinderGeometry(r * 1.43, r * 1.43, 0.029, 20), px, neck + 0.036, pz);
     lamps.add(new THREE.SphereGeometry(radius, 20, 12), px, y, pz);
+    // The two opal halves meet in a narrow rolled seam. Match the
+    // sphere's meridians so the lip stays even around the equator.
+    spun(trim, px, pz, [[radius - 0.002, y - 0.006], [radius + 0.002, y - 0.004],
+      [radius + 0.002, y + 0.004], [radius - 0.002, y + 0.006]]);
   };
   // Keep the entire foot within the existing square post clearance.
   spun(dark, x, z, [[0.42, 0], [0.42, 0.045], [0.39, 0.06]], 12);
@@ -98,11 +102,15 @@ export function globeStandard({ stone, trim, dark, lamps }, x, z, inBed) {
       dark.add(new THREE.CylinderGeometry(0.024, 0.026, 0.018, 6),
         x + 0.37 * Math.sin(a), 0.976, z + 0.37 * Math.cos(a));
     }
+  } else {
+    // A shallow battered shoe bridges the flutes at the landing.
+    // Keep the shoulder below the ribs and the toe inside the seal.
+    spun(stone, x, z, [[0.42, 0.044, 0.64], [0.42, 0.094, 0.9],
+      [0.398, 0.116, 1], [0.275, 0.235, 0.71], [0.263, 0.235, 0.52]], 12);
   }
-  spun(stone, x, z, [[0.417, 0.044, 0.55], [0.417, 0.092, 0.83], [0.385, 0.131, 1],
-    [0.292, 0.181, 0.49], [0.227, 4.05, 0.46], [0.16, 5.61, 0.63], [0.112, 5.61, 0.87]], 12);
+  spun(stone, x, z, [[0.273, 0.044, 0.49], [0.227, 4.05, 0.46], [0.16, 5.61, 0.63], [0.112, 5.61, 0.87]], 12);
   const rib = casting([
-    [0.09, 0.19, 0.18, 0, 0.303], [0.22, 0.18, 0.175, 0, 0.295],
+    [0.09, 0.194, 0.183, 0, 0.306], [0.28, 0.157, 0.164, 0, 0.267],
     [4.04, 0.144, 0.123, 0, 0.212], [5.61, 0.105, 0.093, 0, 0.153],
   ], 0.018, [0.6, 0.96, 0.95, 1]);
   // Cast along local Z. The arms deepen where they bear on the ribs
