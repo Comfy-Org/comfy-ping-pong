@@ -142,6 +142,8 @@ export function streetChunks(street, shadows, benches, mass) {
         // runs for the handrail grips and fittings around each stair.
         [galleryMetal(), { radius: 32, maxTriangles: 1024 }], [aluminium(), { radius: 18, maxTriangles: 1024 }],
         [satinMetal(), { radius: 18, maxTriangles: 288 }],
+        // Split between foyer pendants and cap dense runs of chandelier prisms.
+        [foyerLight(), { radius: 4, maxTriangles: 1024 }],
         // Split at the jump from the entrance roof to the main deck, then
         // take four rows of 72 quads at a time. The stage can use larger runs.
         [roofDeck(), { radius: 72, maxTriangles: 576 }], [concreteDeep(), { radius: 72, maxTriangles: 1024 }],
