@@ -74,6 +74,71 @@ export function garageLane({ mass, borders, gardens, grass, clay, paving, crossi
   }
 }
 
+// Yarmouth's shared aisle leaves a gap between the two shop walls
+// and the parking court. Fit a stone apron in that gap, keeping the
+// end of the zebra and the route beside the short shop front flush.
+export function yarmouthCourt({ mass, borders, clay, grass, gardens, paving, setts, trees },
+  drive, lot, shop, works, rear) {
+  const [, bend, end] = drive.pts;
+  const { point } = edgeFrame(bend, end);
+  const half = drive.width / 2;
+  // Measure the back edge on the surveyed lot, which is slightly
+  // skew to the aisle. The two gutters end on the same stone sill.
+  const back = edgeFrame(lot[2], lot[3]);
+  const station = ([x, z], [u, v], [a, b]) =>
+    ((x - u) * (a - u) + (z - v) * (b - v)) / Math.hypot(a - u, b - v);
+  const along = p => station(p, bend, end);
+  const start = along(lot[2]), scale = back.length / (along(lot[3]) - start);
+  const atLot = t => back.point((t - start) * scale);
+  const radius = 1.44, left = radius, right = 6.9, shoulder = half + radius;
+  const near = paving.returnGutter(point(0, -half), point(left, -half), point(left, -shoulder));
+  const far = paving.returnGutter(point(right, -shoulder), point(right, -half), point(right + radius, -half));
+  setts.shape([...near, atLot(left), atLot(right), ...far]);
+  paving.sill(lot[2], lot[3]);
+
+  // Follow the rounded asphalt end back to the landing. Return the
+  // soldier course along the cut, outside the two rows of channel stones.
+  const arc = Array.from({ length: 7 }, (_, i) => {
+    const angle = (6 - i) * Math.PI / 18;
+    return point(-half * Math.sin(angle), -half * Math.cos(angle));
+  });
+  const edge = (line, side, raised) => {
+    banks(mass, borders, line, 0, [side], raised);
+    return borders.at(-1).stations;
+  };
+  const short = edge([...arc.slice(0, -1), ...near, atLot(left)], -1, false);
+  paving.gutter({ stations: short.slice(0, arc.length) });
+  paving.gutter({ stations: short.slice(-2) });
+  clay.shape([shop[1], ...arc.slice(0, -1), ...near, atLot(left), lot[2], shop[3], shop[2]]);
+  paving.sill(shop[1], shop[2]);
+
+  // Drop the curb at both ends of the longer bank. A herringbone
+  // strip connects the workshop windows to the parking spaces.
+  const long = edge([atLot(right), ...far, point(along(works[6]) - 0.12, -half)], -1, true);
+  paving.gutter({ stations: long.slice(0, 2) });
+  paving.gutter({ stations: long.slice(-2) });
+  const garden = [point(7.69, -9.98), point(7.69, -6.88), point(8.45, -6.12),
+    point(12.12, -6.12), point(12.88, -6.88), point(12.88, -9.98)];
+  // Turn the brick between the two rear walls. Finish across the
+  // passage on a square cut from the end of the shorter wall.
+  const project = (p, a, b) => edgeFrame(a, b).point(station(p, a, b));
+  const turn = project(rear[5], lot[3], lot[4]);
+  const finish = project(rear[6], works[3], works[2]);
+  clay.shape([atLot(right), ...far, works[6], works[5], works[4], works[3],
+    finish, rear[6], rear[5], turn, lot[3]], [garden]);
+  paving.sill(works[5], works[6]);
+  paving.sill(lot[3], turn);
+  paving.sill(turn, rear[5]);
+  paving.sill(rear[5], rear[6]);
+  paving.sill(rear[6], finish);
+  edge([works[3], finish], -1, false);
+  grass.shape(garden);
+  edge([...garden, garden[0]], 1, false);
+  gardens.bed(point(8.63, -7.04), point(11.94, -7.04));
+  gardens.bed(point(8.63, -9.16), point(11.94, -9.16));
+  trees.push({ id: 4006851230, at: point(10.28, -8.1), clearance: 4.3, spreading: true, size: 0.94 });
+}
+
 // Carry the brick returns and the granite channel beyond each table
 // to the first pair of standing curb stones. Keep the cut level.
 function laneEdges({ paving, clay }, { pts, width }, start, end) {

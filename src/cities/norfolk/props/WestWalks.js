@@ -4,7 +4,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 import { freemasonGardens } from './FreemasonGardens.js';
 import { freemasonPaving } from './FreemasonPaving.js';
 import { sillStones } from './EastCorners.js';
-import { freemasonLane, garageLane, garageWalk, laneMouths, mewsLane } from './WestLanes.js';
+import { freemasonLane, garageLane, garageWalk, laneMouths, mewsLane, yarmouthCourt } from './WestLanes.js';
 import { freemasonDrive, freemasonFronts, mewsBays, parkingCuts, yarmouthBend } from './WestThresholds.js';
 import { mewsWall } from './MewsWall.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
@@ -341,6 +341,9 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   garageLane({ mass, borders, gardens, grass, clay, paving, crossingBed }, drive, road(1180051128),
     plan.buildings.find(b => b.id === 407401909).ring, plan.buildings.find(b => b.id === 407401921).ring);
   parkingCuts(surfaces, paths.get(1215394612).pts, paths.get(1215394594).pts, sharedBank);
+  yarmouthCourt({ mass, borders, clay, grass, gardens, paving, setts, trees }, road(400685122),
+    plan.areas.find(a => a.id === 400685123).ring, plan.buildings.find(b => b.id === 407402066).ring,
+    workshop.ring, plan.buildings.find(b => b.id === 407401947).ring);
   sillStones(mass, paving.plates);
 
   // Granite blocks end independently at each alley and crossing.
