@@ -2,7 +2,7 @@ import { FRONTAGE as t } from '../materials.js';
 import { circle } from './MemorialDome.js';
 import { fanlight, roundel } from './NorthTrim.js';
 import { lights } from './StreetFront.js';
-import { hotelArcade, hotelAxis } from './HotelArcade.js';
+import { endBay, hotelArcade, hotelAxis, pierOffset } from './HotelArcade.js';
 
 export { hotelAxis };
 
@@ -39,15 +39,6 @@ function archLayers(mass, rect, x, y, layers, back) {
   }
 }
 
-function windowPair(glass, f, x, seed) {
-  for (const s of [-1, 1]) {
-    const u = x + s * 0.609;
-    lights(glass, f, u - 0.54, u + 0.54, 5.02, 6.84, 1, t.bronze, seed);
-    f.band(u - 0.54, u + 0.54, 5.89, 5.96, 0.124, t.bronze);
-    f.band(u - 0.58, u + 0.58, 4.926, 5.024, 0.174, t.precast);
-  }
-}
-
 // The lamps stand out from the stone on short upturned brackets.
 // Keep the angled flagstaffs bare, above the walking clearance.
 function pierFittings(mass, f, pier, side) {
@@ -69,23 +60,14 @@ function pierFittings(mass, f, pier, side) {
   mass.loft(pole(2.42, 0.086), pole(2.46, 0.033), 6.478, 6.614, t.shop, { cap: true, soffit: true });
 }
 
-const pierOffset = 6.36;
-const endBay = axis => (axis - pierOffset - 0.59) / 2;
-
 // Keep the entrance on the original apron centreline. Three arched
 // bays fit between the broad piers, with a shorter return at the end.
 export function hotelEntrance(mass, glass, f, top) {
   const { length: w, band } = f;
   const x = hotelAxis(w);
   hotelArcade(mass, glass, f, top);
-  const end = endBay(x);
-  windowPair(glass, f, end, 1);
-  lights(glass, f, end - 1.26, end + 1.26, 0.65, 3.37, 3, t.tires, 3);
-  band(end - 1.34, end + 1.34, 0.51, 0.658, 0.194, t.precast);
-  band(end - 1.26, end + 1.26, 2.61, 2.69, 0.137, t.tires);
   for (const s of [-1, 1]) {
-    const u = x + s * 4.14, pier = x + s * pierOffset;
-    windowPair(glass, f, u, 2);
+    const pier = x + s * pierOffset;
     band(pier - 0.53, pier + 0.53, 0.07, top, 0.221, t.paint[0]);
     band(pier - 0.61, pier + 0.61, 0.07, 0.64, 0.283, t.precast);
     for (const y of [4.53, 4.68, 7.08]) band(pier - 0.61, pier + 0.61, y, y + 0.1, 0.301, t.lintel);

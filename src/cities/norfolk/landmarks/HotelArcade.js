@@ -4,14 +4,17 @@ import { face, lights } from './StreetFront.js';
 
 // Centre of the third of the four bays, shared with the walk below.
 export const hotelAxis = width => width * 5 / 8;
+export const pierOffset = 6.36;
+export const endBay = axis => (axis - pierOffset - 0.59) / 2;
 const recess = 0.92, side = 4.14, radius = 1.16, portal = 1.91;
-const halfWidth = side + radius + 0.18;
+const margin = radius + 0.18;
+const arcadeBounds = x => [endBay(x) - margin, x + side + margin];
 
-// Set back only the part of the podium behind the three arches. The
+// Set back only the part of the podium behind the four arches. The
 // original footprint still locates the tower, landing and walking bounds.
 export function hotelShell(mass, ring, top, tone) {
   const { point, length } = face(mass, ring[3], ring[4]);
-  const x = hotelAxis(length), l = x - halfWidth, r = x + halfWidth;
+  const [l, r] = arcadeBounds(hotelAxis(length));
   const cut = [point(l), point(l, -recess), point(r, -recess), point(r)];
   mass.block([...ring.slice(0, 4), ...cut, ...ring.slice(4)], { top, tone, roof: t.roofs[1] });
 }
@@ -128,19 +131,39 @@ export function hotelArcade(mass, glass, f, top) {
       if (y >= base && y + 0.035 <= high) panel(l, r, y, y + 0.035, t.cornice, 0.044);
     }
   }
+  // The second-storey sash pairs share a continuous stone sill.
+  // Carry the horizontal joints across the narrow pier between them.
+  const inset = -0.26;
+  const sash = face(mass, point(0, inset), point(w, inset));
+  function windowPair(u, l, r, base, seed) {
+    const sill = 5.02, head = 6.84;
+    stone(l, r, base, sill);
+    stone(l, r, head, top);
+    stone(u - 0.12, u + 0.12, sill, head);
+    for (const [a, b] of [[l, u - 0.12], [u + 0.12, r]]) {
+      lights(glass, sash, a, b, sill, head, 1, t.bronze, seed);
+      sash.band(a, b, 5.89, 5.96, 0.124, t.bronze);
+      sash.band(a, b, head - 0.07, head, 0.112, t.tires);
+    }
+    band(l - 0.07, r + 0.07, sill - 0.098, sill + 0.008, 0.174, t.precast, inset);
+  }
+
+  const [wallStart, wallEnd] = arcadeBounds(x);
   // Retain the thin end panels and plinth along the tapered sidewalk.
-  for (const [l, r] of [[0, x - halfWidth], [x + halfWidth, w]]) {
+  for (const [l, r] of [[0, wallStart], [wallEnd, w]]) {
     stone(l, r, 0.01, top, false);
     panel(l, r, 0, 0.58, t.precast, 0.056, t.lintel);
   }
-  let start = x - halfWidth;
-  for (const shift of [-side, 0, side]) {
-    const u = x + shift, entrance = shift === 0;
+  let start = wallStart;
+  const end = endBay(x);
+  for (const u of [end, x - side, x, x + side]) {
+    const entrance = u === x;
     const r = entrance ? portal : radius, spring = entrance ? 5.14 : 2.54;
     const depth = entrance ? -recess : -0.29;
     const l = u - r, right = u + r;
     stone(start, l, 0, top);
-    stone(l, right, spring + r, top);
+    if (entrance) stone(l, right, spring + r, top);
+    else windowPair(u, l, right, spring + r, u === end ? 1 : 2);
     start = right;
     arch(mass, glass, f, u, r, spring, depth, entrance);
     const back = face(mass, point(0, depth), point(w, depth));
@@ -166,9 +189,7 @@ export function hotelArcade(mass, glass, f, top) {
       band(l - 0.09, right + 0.09, 0.48, 0.614, 0.218, t.precast, depth);
     }
   }
-  stone(start, x + halfWidth, 0, top);
-  for (const s of [-1, 1]) {
-    const u = x + s * halfWidth;
-    panel(Math.min(u, x + s * portal), Math.max(u, x + s * portal), 0, 0.58, t.precast, 0.056, t.lintel);
-  }
+  stone(start, wallEnd, 0, top);
+  panel(wallStart, x - portal, 0, 0.58, t.precast, 0.056, t.lintel);
+  panel(x + portal, wallEnd, 0, 0.58, t.precast, 0.056, t.lintel);
 }
