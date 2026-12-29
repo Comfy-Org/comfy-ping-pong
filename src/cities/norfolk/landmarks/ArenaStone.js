@@ -5,7 +5,7 @@ import { casting } from './parts.js';
 // of both blades. Keep the sloping fascia clear across the bearings.
 // Both blade heads meet one continuous bearing band. Set the
 // narrow shadow course back behind its outside edge.
-const headWidth = 1.52;
+const headWidth = 1.72;
 function blade(side, radius, bearing, slope) {
   const { root, tip, inner, outer, bottom, top, halfWidth } = bearing;
   const vertices = [], uv = [], colors = [], triangles = [];
@@ -31,23 +31,25 @@ function blade(side, radius, bearing, slope) {
     // Fan a wide face out from the pin. On the reverse, two deep
     // arrises draw together into a narrow keel, leaving a sharp
     // triangular return visible against the glass from the plaza.
-    const back = mix(bearing.depth, 0.64, t) + 0.45 * fold;
+    const back = mix(bearing.depth, 0.64, t) + 0.73 * fold;
     const front = mix(bearing.depth, 0.68, t);
-    const keel = (w - cut) * (1 - 0.94 * fold);
-    const cheek = back * (1 - 0.86 * fold);
-    const inside = front - 0.23 * fold, outside = front - 0.025 * fold;
+    const keel = (w - cut) * (1 - 0.86 * fold);
+    const cheek = back * (1 - 0.8 * fold);
+    // A projecting spine divides the sunlit outer plane from the steep
+    // inner return. Flatten both folds into the pin and the bearing.
+    const inside = front - 0.48 * fold, outside = front - 0.11 * fold;
     const left = side > 0 ? inside : outside, right = side > 0 ? outside : inside;
     return [point(-keel, -back), point(keel, -back),
       point(w, cut - cheek), point(w, right - cut), point(w - cut, right),
-      point(side * ridge * (w - cut), front + 0.06 * fold), point(cut - w, left),
+      point(side * ridge * (w - cut), front + 0.34 * fold), point(cut - w, left),
       point(-w, left - cut), point(-w, cut - cheek)];
   };
   // The inner arris opens sharply from the pin. Carry the broad
   // face almost to the ring before spreading the keel into the head.
-  const stations = [[0, 0, -0.72, 0.76], [0.035, 0.25, -0.74, 1.07],
-    [0.2, 0.8, -0.73, 1.15], [0.42, 1, -0.69, 1.2],
-    [0.66, 1, -0.63, 1.22], [0.84, 0.93, -0.56, 1.16],
-    [0.94, 0.73, -0.51, 1.1], [0.982, 0.22, -0.49, 0.93], [1, 0, -0.48, 0.51]];
+  const stations = [[0, 0, -0.54, 0.76], [0.035, 0.16, -0.53, 1.07],
+    [0.2, 0.68, -0.47, 1.15], [0.42, 0.95, -0.39, 1.2],
+    [0.66, 1, -0.29, 1.22], [0.84, 0.83, -0.2, 1.16],
+    [0.94, 0.47, -0.16, 1.1], [0.982, 0.15, -0.14, 0.93], [1, 0, -0.13, 0.51]];
   const loops = stations.map(args => section(...args));
   // Share normals along each ruled face, keeping a sharp crease where
   // adjacent faces meet. The foot matches the bevel on the pin.
@@ -145,7 +147,7 @@ export function buttress(radius, seat, soffit, step) {
   // Share the pin and head dimensions with the gallery reflections.
   const bearing = { bottom: neck[0], top: soffit + 0.04, inner: seat, outer: radius + neck[4],
     root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4),
-    halfWidth: headWidth, waist: 0.46, step };
+    halfWidth: headWidth, waist: -0.26, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
   }

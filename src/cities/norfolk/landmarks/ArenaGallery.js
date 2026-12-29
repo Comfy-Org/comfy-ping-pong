@@ -12,7 +12,9 @@ const GALLERY = 3.96;
 // A quarter bay spans two lights. The primary mullions line up with
 // the fork heads, the intermediate caps are much slimmer. The six
 // door pairs below have their own pitch inside the same opening.
-const SETBACKS = [0.72, 0.38, 0.19, 0.14, 0.12, 0.14, 0.19, 0.38];
+// Splay the two outer lights under each fork. Keep the central four
+// close to the drum so the reflected supports break at the primary fins.
+const SETBACKS = [0.84, 0.55, 0.16, 0.14, 0.12, 0.14, 0.16, 0.55];
 const PANES = SETBACKS.length;
 
 export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolBay) {
@@ -33,7 +35,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
 
   const head = 3.14, sill = GALLERY - 0.29, lintel = height - 0.4;
   const transom = sill + 0.61 * (lintel - sill);
-  const rakeDepth = 0.18;
+  const rakeDepth = 0.27;
   // Both sheets terminate inside the same bronze rail. Rake the
   // clerestory back under the collector, keeping the mitres closed
   // at the changes of direction on either side of each bearing.
@@ -51,7 +53,11 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
       // shading across the rail and darken both sides of its rebate.
       const rail = lower ? 1 : 0.68 + 0.32 * Math.min(1, Math.abs(y - transom));
       const value = tint * rail * (0.56 + 0.62 * Math.sin(Math.PI * h));
-      const rgb = [value * (1.82 - 0.69 * h), value, value * (0.62 + 0.3 * h)];
+      // Match the warm lower lights at the sill. The outward-facing
+      // glass picks up a broad band of sky below the shaded clerestory.
+      const sky = lower ? 0 : THREE.MathUtils.smoothstep(h, 0, 0.54);
+      const rgb = [value * (1.82 - 0.69 * h), value * (1 + 0.43 * sky),
+        value * (0.62 + 0.3 * h + 0.56 * sky)];
       colors.push(...rgb, ...rgb);
       p.setXYZ(row * 2, ...at(a + arc, right + inset * t, y));
       p.setXYZ(row * 2 + 1, ...at(a, left + inset * t, y));
@@ -177,8 +183,9 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
       const a = start + j * arc;
       const left = recess(j), right = recess(j + 1);
       const tint = 1.12 - 0.32 * (left + right);
-      pane(a, left, right, sill, transom, tint);
-      pane(a, left, right, transom, lintel, tint, rakeDepth);
+      const exposure = 1.42 - 0.46 * (left + right);
+      pane(a, left, right, sill, transom, exposure);
+      pane(a, left, right, transom, lintel, exposure, rakeDepth);
       const [x, , z] = at(a, left, 0);
       const primary = j % 2 === 0;
       fins.add((primary ? fin : intermediate).clone(), x, 0, z, Math.PI / 2 - a);

@@ -3,27 +3,28 @@ import { domeSkin } from '../materials.js';
 import { Parts } from './parts.js';
 
 // Segal & Adriaenssens, Table 2, measures both the crown and the
-// underside of the ring from the plaza. The upper surface starts at
-// the collector, above that datum. Allow for the outer coating here.
+// underside of the ring from the plaza. Offset the structural sphere
+// along its normal to get the outside face of the roof.
 const COAT = 0.19;
-const CROWN = 29.7 + COAT;
+const CROWN = 29.7;
 const VENT = 5.24;
 const SIDES = 240;
 
 // Both domes meet a rolled apron. Stop the sphere on its tangent
 // above the gutter, then ease into the level bed without a crease.
-function cap(radius, rise, base, opening, rows, sides, bed, join) {
-  const rho = (radius * radius + rise * rise) / (2 * rise);
-  const centre = base + rise - rho;
+function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
+  const sphere = (radius * radius + rise * rise) / (2 * rise);
+  const centre = base + rise - sphere, rho = sphere + coating;
   const foot = Math.acos((join - centre) / rho), head = Math.asin(opening / rho);
   const x = rho * Math.sin(foot);
   const roll = new THREE.QuadraticBezierCurve(bed,
     new THREE.Vector2(x + (join - bed.y) / Math.tan(foot), bed.y), new THREE.Vector2(x, join));
   const profile = [], slopes = [];
-  for (let i = 0; i < 8; i++) {
-    const tangent = roll.getTangent(i / 8);
+  const shoulder = opening ? 24 : 8;
+  for (let i = 0; i < shoulder; i++) {
+    const tangent = roll.getTangent(i / shoulder);
     slopes.push(Math.atan2(tangent.y, -tangent.x));
-    profile.push(roll.getPoint(i / 8));
+    profile.push(roll.getPoint(i / shoulder));
   }
   for (let i = 0; i <= rows; i++) {
     const a = foot + (head - foot) * (i / rows);
@@ -46,10 +47,13 @@ function cap(radius, rise, base, opening, rows, sides, bed, join) {
     const r = profile[row].x, d = distance[row];
     // The hood shades the shell well beyond the louvres. Only the
     // outer roll picks up reflected light from the pale coping.
-    const light = opening ? Math.min(
+    const contact = opening ? Math.min(
       0.25 + 0.75 * THREE.MathUtils.smoothstep(r - opening, 0.82, 2.13),
       0.46 + 0.54 * THREE.MathUtils.smoothstep(d, 0, 0.65),
     ) : 1.02;
+    // Carry the pale crown finish across the hood and down to the
+    // warmer, shaded shoulder. Leave the gutter reveal darker.
+    const light = contact * (1.21 - 0.23 * THREE.MathUtils.smoothstep(r, 17, 52));
     const wash = opening ? 1 - THREE.MathUtils.smoothstep(d, 0.48, 1.18) : 0;
     tint.setXYZ(i, light * (1 + 0.12 * wash), light * (1 + 0.15 * wash),
       light * (1 + 0.2 * wash));
@@ -67,7 +71,7 @@ function cap(radius, rise, base, opening, rows, sides, bed, join) {
   return { geometry: g, top: profile.at(-1).y };
 }
 
-export function arenaDome(cx, cz, { beam, lip, rim }, { sweep, trim, edges }) {
+export function arenaDome(cx, cz, { intrados, soffit, lip, rim }, { sweep, trim, edges }) {
   const shell = new Parts();
   // Carry the dome across the bearing to a narrow dished collector.
   // Use the same meridians on both banks, including the inner fold
@@ -81,10 +85,10 @@ export function arenaDome(cx, cz, { beam, lip, rim }, { sweep, trim, edges }) {
   sweep(edges, [fold, toe], SIDES);
   sweep(trim, [toe, [lip - 0.89, rim - 0.82], [lip - 1.06, rim - 0.82], bed], SIDES);
 
-  // The crown and the spring line are independent of the raised
-  // parapet. Roll the shell into the collector at the beam shoulder.
-  const spring = bed[1] + 0.16;
-  const dome = cap(beam, CROWN - spring, spring, VENT, 96, SIDES, new THREE.Vector2(...bed), spring + 1.38);
+  // The clear span fixes the curvature. Flatten the last four metres
+  // of rise over the edge beam, tangent to the level collector bed.
+  const dome = cap(intrados, CROWN - soffit, soffit, VENT, 80, SIDES,
+    new THREE.Vector2(...bed), bed[1] + 4, COAT);
   shell.add(dome.geometry, cx, 0, cz);
 
   // Lift the shallow hood clear of the shell on a recessed ventilator.
