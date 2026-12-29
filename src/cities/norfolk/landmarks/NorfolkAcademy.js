@@ -374,54 +374,113 @@ function column() {
   return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 28);
 }
 
-// Keep the hedge low across the basement lights and group the taller
-// evergreen crowns at the ends, behind the stone cheeks of the stairs.
+// Twenty arching blades per clump. Wind both sides of the bend so
+// the grass reads from the steps and the walk. Each clump occupies
+// exactly one 80-triangle part in the existing planting batch.
+function borderGrass(seed) {
+  const xyz = [], uv = [];
+  for (let i = 0; i < 20; i++) {
+    const angle = seed + i * 2.4, u = Math.cos(angle), v = Math.sin(angle);
+    const reach = .095 + .007 * i, h = .29 - .005 * i + .041 * Math.cos(angle * 3);
+    const at = (d, w, y) => [u * d - v * w, y, v * d + u * w];
+    const root = at(.034, 0, 0), tip = at(reach, 0, h * (1.23 - i * .03));
+    const l = at(reach * .48, -.017, h * .88), r = at(reach * .48, .017, h * .88);
+    xyz.push(...root, ...l, ...r, ...tip, ...r, ...l, ...root, ...r, ...l, ...tip, ...l, ...r);
+    uv.push(.5, 0, 0, .6, 1, .6, .5, 1, 1, .6, 0, .6,
+      .5, 0, 1, .6, 0, .6, .5, 1, 0, .6, 1, .6);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+// The DHR side view has a low grassy edge below the basement lights
+// and a taller evergreen at each end, behind the stone stair cheeks.
 export function academyGarden(shrubs, shadows, street) {
   const { box } = building(academyId);
   const x = (box.minX + box.maxX) / 2, z = (box.minZ + box.maxZ) / 2;
   for (const sign of [-1, 1]) {
     const bed = z + sign * 8.47;
     const tuft = (u, v, a, h, b) => {
-      const crown = new THREE.IcosahedronGeometry(1, 1).scale(a, h, b);
-      shrubs.add(crown, x + u, street + 0.37 + h * 0.61, bed + v, u * 2.7);
-      shadows.disc(x + u, street + 0.355, bed + v, b * 0.56, b * 0.65, 0.57);
+      const crown = new THREE.IcosahedronGeometry(1, 1);
+      const p = crown.attributes.position;
+      // Break up the silhouette without splitting coincident vertices.
+      for (let i = 0; i < p.count; i++) {
+        const dx = p.getX(i), dy = p.getY(i), dz = p.getZ(i);
+        const k = 1 + .085 * Math.sin(8 * dx + u) * Math.cos(7 * dz + dy);
+        p.setXYZ(i, dx * k, dy * k, dz * k);
+      }
+      shrubs.add(crown.scale(a, h, b), x + u, street + .378 + h * .62, bed + sign * v, u * 2.7);
+      shadows.disc(x + u, street + .38, bed + sign * v, b * .56, b * .65, .57);
     };
-    for (let i = -14; i <= 14; i++) {
-      tuft(.7 * i, sign * .64, .53, .16 + .022 * Math.cos(i * 2), .46);
-    }
-    // Break up the clipped border with taller planting against the
-    // pilasters, keeping the red basement grilles visible in between.
-    const pitch = (2 * wallEnd - 2 * pier) / 8;
+    // Keep the taller clusters on the pilaster axes so the low
+    // basement grilles remain visible between them.
+    const pitch = (wallEnd - pier) / 4;
     for (let i = -3; i <= 3; i++) {
-      const u = i * pitch;
-      tuft(u - .18, -sign * .48, .52, .36 + .07 * Math.sin(i * 3.7), .45);
-      tuft(u + .24, -sign * .28, .44, .24, .37);
+      const u = pitch * i;
+      tuft(u - .22, -.39, .49, .31 + .09 * Math.sin(i * 3.7), .45);
+      tuft(u + .21, -.26, .42, .21, .4);
+    }
+    for (let i = -23; i <= 23; i++) {
+      const u = i * .72;
+      tuft(u, .466 + .045 * Math.sin(i * 4), .56, .102 + .025 * Math.cos(i * 2), .48);
+      if (Math.abs(u) > 11.7) continue; // The end shrubs cover the full bed.
+      for (let j = -1; j <= 1; j++) {
+        const seed = (i * 3 + j) * 1.79 + sign;
+        shrubs.add(borderGrass(seed), x + u + .24 * j, street + .37, bed + sign * (.77 + .094 * Math.cos(seed)));
+      }
     }
     for (const s of [-1, 1]) {
-      tuft(s * 13.21, 0, 1.15, 1.32, 0.94);
-      tuft(s * 13.57, 0.16, 0.79, 1.58, 0.74);
-      tuft(s * 14.84, -sign * 0.28, 0.91, 0.61, 0.68);
-      tuft(s * 16.43, 0, 1.04, 0.76, 0.91);
-      // Turn the low border around the last shrub, inside the end cap.
-      tuft(s * 16.94, sign * 0.68, 0.51, 0.23, 0.4);
-      tuft(s * 17.35, sign * 0.19, 0.39, 0.17, 0.49);
-      tuft(s * 17.21, -sign * 0.54, 0.49, 0.28, 0.52);
-      for (let i = 0; i < 6; i++) tuft(s * (10.37 + i * 0.97), sign * 0.59, 0.61, 0.28 + i * 0.031, 0.42);
+      const centre = s * 13.17;
+      tuft(centre, -.11, .82, 1.41, .79);
+      for (let j = 0; j < 8; j++) {
+        const a = j * 2.4 + sign;
+        tuft(centre + .61 * Math.cos(a), -.1 + .57 * Math.sin(a), .43, 1.07 + .29 * Math.sin(j * 4), .45);
+      }
+      for (const [u, v, w, h] of [[11.7, .19, .77, .44], [12.1, -.43, .59, .65],
+        [14.45, -.36, .79, .46], [15.18, .08, .68, .31], [16.3, -.34, .81, .64],
+        [16.86, .36, .61, .49], [17.26, -.44, .43, .38]]) tuft(s * u, v, w, h, w * .86);
     }
   }
 }
 
 // Carry both courses and the coping around the ends of the beds.
 // The short returns stop square against the stone stair cheeks.
-function gardenWall(mass, x, bed, sign) {
+function gardenWall(mass, stone, x, bed, sign) {
   const p = (u, v) => [x - sign * u, bed + sign * v];
   const a = p(-foot, 1.32), b = p(foot, 1.32);
-  gardenRun(mass, face(mass, p(-foot, -1.32), a), 2, false, true);
-  gardenRun(mass, face(mass, a, b), 24, true, true);
-  gardenRun(mass, face(mass, b, p(foot, -1.32)), 2, true, false);
+  gardenRun(mass, stone, face(mass, p(-foot, -1.32), a), 2, false, true);
+  gardenRun(mass, stone, face(mass, a, b), 24, true, true);
+  gardenRun(mass, stone, face(mass, b, p(foot, -1.32)), 2, true, false);
 }
 
-function gardenRun(mass, f, caps, turnStart, turnEnd) {
+// Split stone below the smooth coping. Leave the margins on the
+// joint plane, and keep relief behind the lips of the screened weeps.
+function stoneFace(stone, [a, b], y, tone, seed, weep) {
+  const g = new THREE.PlaneGeometry(1, 1, 6, 3);
+  const { position, uv } = g.attributes;
+  const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
+  const colors = [];
+  const tint = new THREE.Color(FRONTAGE.exchangeStone).lerp(tone, .14);
+  for (let i = 0; i < position.count; i++) {
+    const u = 1 - uv.getX(i), v = uv.getY(i);
+    const rough = Math.sin(seed * 13 + i * 3.8) * Math.cos(seed + i * .97);
+    const edge = u === 0 || u === 1 || v === 0 || v === 1;
+    const d = edge ? 0 : (.57 + .43 * rough) * (weep ? .006 : .023);
+    position.setXYZ(i, a[0] + dx * u + dz * d / length, y + v * .119, a[1] + dz * u - dx * d / length);
+    // Keep the grain within one strip of the same cast stone as the steps.
+    uv.setXY(i, (seed + .5) / 16 + (v - .5) * .05, seed * .37 + u * length * .4);
+    const light = 1.14 + v * .27 + rough * .155;
+    colors.push(tint.r * light, tint.g * light, tint.b * light);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.computeVertexNormals();
+  stone.add(g);
+}
+
+function gardenRun(mass, stone, f, caps, turnStart, turnEnd) {
   const pitch = f.length / caps, unit = pitch / 3;
   // Cut both ends on the same diagonal through the corner, including
   // the bevel. Measure the joint width perpendicular to that cut.
@@ -440,10 +499,13 @@ function gardenRun(mass, f, caps, turnStart, turnEnd) {
       const depth = corner ? 0.028 : 0.024 + 0.008 * Math.cos(j * 3.7 + row);
       const course = d => cut(a, b, depth - d, -0.004, d);
       const front = course(0.004), tone = tones[(j + row * 3) % tones.length];
-      mass.loft(front, front, y, y + 0.119, tone);
+      const weep = !row && j % 12 === 3;
+      stoneFace(stone, front, y, tone, j + row * 19, weep);
+      mass.panel(front[3], front[0], y, y + .119, tone, 0);
+      mass.panel(front[1], front[2], y, y + .119, tone, 0);
       mass.loft(front, course(0.012), y + 0.119, y + 0.132, tone, { cap: true });
       // Set each screened weep in a single lower stone, below the bevel.
-      if (!row && j % 12 === 3) {
+      if (weep) {
         const mid = a + unit / 2;
         roundel(mass, f, mid, 0.071, 0.047, depth + 0.004, slate, 8);
         roundel(mass, f, mid, 0.071, 0.036, depth + 0.007, FRONTAGE.tires, 8);
@@ -567,7 +629,7 @@ export function buildAcademy(mass, { box, top }, parts, glass, shadows, street) 
     slab(x, bed, foot, 1.32, 0, 0.29, cornice);
     slab(x, bed, foot, 1.31, 0.29, 0.37, lintel);
     slab(x, bed, foot - 0.21, 1.13, 0.37, 0.378, green);
-    gardenWall(mass, x, bed, sign);
+    gardenWall(mass, parts.formwork, x, bed, sign);
     wall(x, bed, foot, 1.32);
     shadows.pad(x, street, bed, 2 * foot, 2.64, 0, 1.12, 0.4);
 
