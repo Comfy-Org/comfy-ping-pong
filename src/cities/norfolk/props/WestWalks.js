@@ -192,9 +192,12 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   clay.shape([[-477.46, 363.08], [-472, 363.37], [-474.95, 367.24], [-477.57, 367.12]]);
   banks(mass, borders, [[-486.14, 364.6], [-489.69, 364.23]], 0, [1], false);
   const alley = road(927005854), lane = road(20597647);
-  mewsLane({ mass, borders, paving, gardens, clay, crossingBed }, lane, south[5], laneWalk);
+  const footprint = id => plan.buildings.find(b => b.id === id).ring;
+  mewsLane({ mass, borders, paving, gardens, clay, grass, crossingBed }, lane, south[5], laneWalk, {
+    workshop: footprint(407403262), block: footprint(407401977), houses: footprint(407401933),
+  });
   const alleyCurbs = run(alley, [[-483.52, 323], ...alley.pts.slice(2, 7), [-417, 303.14]]);
-  const courtWall = plan.buildings.find(b => b.id === 407401911).ring;
+  const courtWall = footprint(407401911);
   freemasonLane({ paving, gardens, clay, grass }, alleyCurbs, courtWall);
 
   // OSM footways run across the mouths. Restore the asphalt between

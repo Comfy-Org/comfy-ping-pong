@@ -262,7 +262,8 @@ export function freemasonLane({ paving, gardens, clay, grass }, [court, houses],
 
 // The short lane facing the Mews has a round asphalt end. Follow its
 // actual radius with both curb runs and leave a level opening at the tip.
-export function mewsLane({ mass, borders, paving, gardens, clay, crossingBed }, lane, walkStart, walkEnd) {
+export function mewsLane(surfaces, lane, walkStart, walkEnd, walls) {
+  const { mass, borders, paving, gardens, clay, crossingBed } = surfaces;
   const [, bend, end] = lane.pts;
   const { point, length } = edgeFrame(bend, end);
   // Resume at the last flat channel stone beyond the crossing.
@@ -275,7 +276,7 @@ export function mewsLane({ mass, borders, paving, gardens, clay, crossingBed }, 
   for (const side of [-1, 1]) {
     const curve = Array.from({ length: 5 }, (_, i) => arc(side > 0 ? i : 12 - i));
     banks(mass, borders, [point(start, side * half), ...curve], 0, [side]);
-    paving.gutter(borders.at(-1));
+    paving.gutter(borders.at(-1), { frameInlets: true });
   }
   const stations = [4, 5, 6, 7, 8].map(i => d => arc(i, d));
   paving.gutter({ stations });
@@ -290,7 +291,11 @@ export function mewsLane({ mass, borders, paving, gardens, clay, crossingBed }, 
   rim.push(d => point(17.6, -3.76 - d), d => point(start, -3.76 - d));
   clay.shape([point(start, half), verge(start - 1.3), verge(length + 1.36),
     point(length + 2.12, 4.82), ...rim.slice(2).map(at => at(0.22)), point(3.1, -4.36)]);
-  paving.trim.curbBorder({ width: 0, stations: rim });
+  // Break the outer header opposite the dropped stones at the tip.
+  for (const stations of [rim.slice(0, 6), rim.slice(7)]) {
+    paving.trim.curbBorder({ width: 0, stations });
+  }
+  mewsPassage(surfaces, walk, walls, rim);
 
   // The verge widens away from Yarmouth. Step the beds back and
   // pair the soldier courses across the gaps between them.
@@ -303,4 +308,53 @@ export function mewsLane({ mass, borders, paving, gardens, clay, crossingBed }, 
       ] });
     }
   }
+}
+
+// The workshop door is in the second of two bays. Follow that wall
+// down the narrow passage, meeting the skew through walk at its edge.
+function mewsPassage({ clay, grass, paving, gardens }, walk, { workshop, block, houses }, rim) {
+  const { point, length } = edgeFrame(workshop[5], workshop[6]);
+  const door = length * 0.75, landing = 4.32, width = 2.26;
+  const [x, z] = walk.point(0, -1), [u, v] = walk.point(walk.length, -1);
+  const offset = ([a, b]) => (a - x) * (v - z) - (b - z) * (u - x);
+  const rate = offset(point(1)) - offset(point(0));
+  const head = d => point(-offset(point(0, d)) / rate, d);
+  const atWalk = ([a, b]) => ((a - x) * (u - x) + (b - z) * (v - z)) / walk.length;
+
+  // The opposite wall jogs out halfway along. Carry brick into the
+  // offset but keep the soldier course straight past the doorway.
+  const corner = walk.point(atWalk(block[2]), -1);
+  clay.shape([head(0), corner, block[2], block[1], block[0], block[11], workshop[6], workshop[5]]);
+  clay.shape([corner, block[2], block[3], walk.point(atWalk(block[3]), -1)]);
+  const header = (a, b) => paving.trim.curbBorder({ width: 0, stations: [a, b] });
+  header(d => head(width - d), d => point(length, width - d));
+  paving.sill(head(width), head(0));
+  paving.sill(point(length), point(length, width));
+  paving.trim.landing({ at: (t, d) => point(door + d, width - 0.22 - t),
+    length: width - 0.35, width: landing, files: 3 });
+
+  // Two radial joints on the outer brick course set the width of
+  // the flush link. Square its last joint to the workshop walk.
+  const lip = i => rim[i](0.22);
+  const [a, b] = lip(6), [c, e] = workshop[5], [p, q] = workshop[6];
+  const centre = ((a - c) * (p - c) + (b - e) * (q - e)) / length;
+  const half = 1.11, near = centre - half, far = centre + half;
+  clay.shape([lip(5), lip(6), lip(7), point(far), point(near)]);
+  header(d => head(d), d => point(near, d));
+  header(d => point(far, d), d => point(door - landing / 2, d));
+  for (const sign of [-1, 1]) {
+    const [x, z] = lip(6 + sign), span = Math.hypot(a - x, b - z);
+    header(d => [x + (a - x) * d / span, z + (b - z) * d / span],
+      d => point(centre + sign * (half - d)));
+  }
+  paving.sill(point(near), point(far));
+
+  // Close the two lawn wedges behind the circular brick margin.
+  // Keep the straight grass edge parallel with the long walk.
+  grass.shape([walk.point(0), walk.point(walk.length), walk.point(walk.length, 4), walk.point(0, 4)]);
+  grass.shape([walk.point(atWalk(lip(0))), head(0), point(near), lip(5), lip(4), lip(3), lip(2), lip(1), lip(0)]);
+  grass.shape([lip(7), point(far), ...workshop.slice(0, 6).reverse(), ...houses.slice(0, 7).reverse(),
+    houses.at(-1), rim.at(-1)(0), rim.at(-2)(0), lip(12), lip(11), lip(10), lip(9), lip(8)]);
+  gardens.bed(point(near - 1.12, -4.6), point(near - 1.12, -0.97));
+  gardens.bed(point(far + 1.12, -3.96), point(far + 1.12, -0.97));
 }
