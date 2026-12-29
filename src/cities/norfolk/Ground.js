@@ -448,7 +448,12 @@ export class Ground {
     const granby = granbyWalk(plan.roads, avenues, shadows);
     this.colliders.push(...granby.colliders);
     const lots = surfaceLots(plan, avenues, { mass, turf, shrubs, shadows, colliders: this.colliders, kerbs, roadway });
-    this._lay(lots.paving, surface.bayAsphalt(), 'Parking asphalt', 1, STREET, { cullRanges: 'compact', rangeSize: 32 });
+    // Separate distant blocks even on sparse layers. Dense kerb bends
+    // and sidewalk returns also need a cap on triangles per range.
+    const laySurface = (flat, material, name, tile = 1) => this._lay(flat, material, name, tile, STREET, {
+      cullRanges: 'compact', rangeSize: nearbyTriangleRanges(flat.at, 96, 128),
+    });
+    laySurface(lots.paving, surface.bayAsphalt(), 'Parking asphalt');
     // Use the avenue distance tiers without a shadow pass for these small fittings.
     this.chunks.addStatic('parking-fittings', lots.fittings, { instanceLOD: avenueProps.instanceLOD, cameraOnly: true });
     hotelVerge(plan, avenues, kerbs, roadway, mass);
@@ -466,32 +471,24 @@ export class Ground {
       cullRanges: 'compact', rangeSize: nearbyTriangleRanges(flat.at, 48),
     });
     layMarkings(avenues.stalls, surface.parkingStripe(), 'Parking bays');
-    // Both walk surfaces span scattered blocks. Skip gaps within each
-    // layer while keeping the brick and concrete in their original order.
-    const walkRanges = { cullRanges: 'compact', rangeSize: 64 };
-    this._lay(avenues.brick, surface.granbyPavers(), 'Brick walks and shop aprons', 1.92, STREET, walkRanges);
+    laySurface(avenues.brick, surface.granbyPavers(), 'Brick walks and shop aprons', 1.92);
     // Adjacent triangles can belong to separate blocks along Granby.
     // Test them individually so a view between courts can skip the draw.
     this._lay(avenues.promenade, surface.promenadeBrick(), 'Waterside walk herringbone', surface.PROMENADE_TILE,
       STREET, { rangeSize: 1 });
-    // Small grass patches on distant blocks share each layer. Short runs
-    // let the camera skip the blocks between visible patches.
-    const vergeRanges = { cullRanges: 'compact', rangeSize: 16 };
-    this._lay(avenues.grass, surface.lawn(), 'Medians and verges', 1, STREET, vergeRanges);
+    laySurface(avenues.grass, surface.lawn(), 'Medians and verges');
     arenaGardens(turf, shrubs, mass, shadows, STREET);
     const mosaic = hotelTerrace(avenues.walks, terrace, shrubs, shadows, STREET);
     garagePlanting(shrubs);
     academyGarden(shrubs, shadows, STREET);
     poseyCourts(plan, avenues, kerbs, roadway, mass, turf, shrubs, shadows, STREET);
-    this._lay(turf, surface.greenTurf(), 'Scope verge', 8, STREET, vergeRanges);
+    laySurface(turf, surface.greenTurf(), 'Scope verge', 8);
     const planting = shrubs.mesh(surface.galleryShrubs(), 'Scope podium planting');
     // Each shrub or trailing vine is an 80-triangle icosphere. Keep the
     // camera and shadow ranges from straddling gaps between planting beds.
     this.chunks.addStatic('street-planting', planting, { cullRanges: true, rangeSize: 80 });
-    // Kerbs and detailed paving pack more triangles along each stretch
-    // of road. Use coarser runs than the underlying sidewalk layer.
-    this._lay(kerbs, surface.kerb(), 'kerbs', 1, STREET, PAVING_RANGES);
-    const streets = this._lay(roadway, surface.asphalt(), 'streets', 1, STREET, { cullRanges: 'compact', rangeSize: 32 });
+    laySurface(kerbs, surface.kerb(), 'kerbs');
+    const streets = laySurface(roadway, surface.asphalt(), 'streets');
     transit.concrete.renderOrder = streets.renderOrder + .5;
     // The loop and south apron share one draw. Skip hidden stretches
     // between the visible bays without changing their paving order.
@@ -505,7 +502,7 @@ export class Ground {
     const trackRanges = { cullRanges: 'compact', rangeSize: 32 };
     this._lay(tracks.bed, surface.granbyPavers(), 'Tide track paving', 1.92, STREET, trackRanges);
     this._lay(tracks.grooves, surface.asphalt(), 'Tide rail grooves', 1, STREET, trackRanges);
-    this._lay(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25, STREET, walkRanges);
+    laySurface(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25);
     // This layer spans the west and north walks and the Memorial court.
     // Skip the gaps between visible stretches without changing paint order.
     this._lay(west.clay, surface.promenadeBrick(), 'Historic brick walks', surface.PROMENADE_TILE, STREET,

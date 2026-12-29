@@ -3098,6 +3098,13 @@ test('a bad per-mesh size leaves all tiers detached and allows a corrected retry
   assert.deepEqual(parent.children, [near, far, leaf]);
 });
 
+test('nearby triangle ranges restart the count and distance anchor at either limit', () => {
+  const xyz = [0, 1, 2, 6, 7, 20, 21, 22].flatMap(x => [x, 0, 0, x + 1, 0, 0, x, 0, 1]);
+  assert.deepEqual(nearbyTriangleRanges(xyz, 5), [3, 2, 3]);
+  assert.deepEqual(nearbyTriangleRanges(xyz, 5, 2), [2, 2, 1, 2, 1]);
+  for (const cap of [0, -1, 1.5, NaN]) assert.throws(() => nearbyTriangleRanges(xyz, 5, cap), RangeError);
+});
+
 test('nearby triangles stay anchored to the first corner and retain full culling bounds', () => {
   const points = new Float32Array([
     0, 0, 0, 1, 0, 0, 0, 0, 1,
