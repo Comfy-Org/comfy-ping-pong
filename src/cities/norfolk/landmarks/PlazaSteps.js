@@ -537,42 +537,71 @@ export function westGarden(parts, point, first, last, turn, street, shadows) {
   trim.box(length, 0.21, 0.46, cx, street, cz, turn);
   stone.box(length, 0.13, 0.4, cx, street + 0.21, cz, turn);
   trim.box(length, -street + 0.04, 0.26, cx, street + 0.34, cz, turn);
-  // The rear sill and rail stay continuous at the same height as
-  // the adjoining parapets, including across the recessed joints.
-  cap.box(length, 0.13, 0.36, cx, 0.38, cz, turn);
-  for (const y of [0.78, 1.013]) rails.box(length, 0.065, 0.085, cx, y, cz, turn);
+  // Map both faces of each folded panel across the full flute pattern.
+  // The casting's default UVs are centred on zero for repeating grain.
+  const panel = (x, z, width, section, cut) => {
+    const shell = casting(section, cut);
+    const { uv } = shell.attributes;
+    for (let j = 0; j < uv.count; j++) uv.setX(j, 0.5 + uv.getX(j) * 4 / width);
+    walls.add(shell, x, 0, z, turn);
+  };
+  // The rail stays level across the stepped garden. Set it back from
+  // the foliage, keeping even the widest shoulders on the wall strip.
+  const [rx, rz] = point((first + last) / 2, -0.1);
+  for (const y of [0.78, 1.013]) rails.box(length, 0.065, 0.085, rx, y, rz, turn);
 
   for (let i = 0; i <= count; i++) {
     const s = first + i * pitch;
     const end = !i || i === count;
     const [x, z] = point(s + (i === 0 ? 0.16 : i === count ? -0.16 : 0));
-    const top = end ? 0.32 : 0.86;
+    const top = end ? 0.32 : 0.85;
     stone.add(casting([
       [street + 0.16, 0.32, 0.49, 0, -0.02],
-      [-0.86, 0.32, 0.51, 0, -0.03],
-      [-0.33, top, 0.89, 0, -0.23],
-      [-0.22, top, 0.89, 0, -0.23],
+      [-1.04, 0.32, 0.56, 0, -0.06],
+      [-0.63, top, 0.91, 0, -0.235],
+      [-0.51, top, 0.91, 0, -0.235],
     ], 0.04), x, 0, z, turn);
-    stone.box(0.22, 0.51, 0.24, x, 0.51, z, turn);
+    stone.add(casting([
+      [0, 0.32, 0.32, 0, 0.07], [0.49, 0.32, 0.32, 0, 0.07],
+      [0.96, 0.17, 0.19, 0, 0.1], [1.025, 0.17, 0.19, 0, 0.1],
+    ], 0.03), x, 0, z, turn);
     if (i === count) break;
     const mid = s + pitch / 2;
     const [u, v] = point(mid);
-    rails.box(0.075, 0.51, 0.075, u, 0.51, v, turn);
+    const [postX, postZ] = point(mid, -0.1);
+    rails.box(0.075, 0.55, 0.075, postX, 0.49, postZ, turn);
     const step = Math.min(i, count - i - 1, 2);
-    const w = pitch - 0.068, depth = 1.29 + step * 0.21, rim = 0.34 + step * 0.105;
-    const toe = -0.74;
-    walls.box(w - 0.32, toe - street - 0.29, 0.35, u, street + 0.32, v, turn);
+    const w = pitch - 0.068, depth = 1.29 + step * 0.21, rim = 0.42 + step * 0.28;
+    // Recess the lower panels behind the flared brackets. Turn the
+    // same ribbed surface up the plaza side beneath a bevelled sill.
+    const toe = -0.82;
+    panel(u, v, w, [[street + 0.37, w - 0.32, 0.17, 0, -0.12],
+      [toe, w - 0.52, 0.21, 0, -0.14]], 0.04);
+    panel(u, v, w, [[0.065, w - 0.31, 0.08, 0, 0.136],
+      [0.28, w - 0.31, 0.08, 0, 0.136], [0.35, w - 0.24, 0.13, 0, 0.16]], 0.02);
+    cap.add(casting([[0.38, w, 0.34, 0, 0.01], [0.41, w, 0.43, 0, 0.02],
+      [0.49, w, 0.43, 0, 0.02], [0.51, w - 0.04, 0.39, 0, 0.02]], 0.035), u, 0, v, turn);
+    shadows.pad(postX, 0, postZ, pitch - 0.38, 0.18, turn, 0.52, 0.48);
     // Local -Z is the street side. The splays on both ends expose
     // the bearing between bays even from an oblique street view.
-    const shell = casting([
-      [toe, w - 0.76, 0.44, 0, -0.15, 0, 0.12],
-      [toe + 0.12, w - 0.67, 0.55, 0, -0.21, 0, 0.19],
+    panel(u, v, w, [
+      [toe, w - 0.86, 0.44, 0, -0.23, 0, 0.12],
+      [toe + 0.12, w - 0.76, 0.55, 0, -0.28, 0, 0.19],
       [rim - 0.31, w, depth, 0, -depth / 2, 0, 0.44],
       [rim - 0.16, w, depth, 0, -depth / 2, 0, 0.44],
     ]);
-    const { uv } = shell.attributes;
-    for (let j = 0; j < uv.count; j++) uv.setX(j, 0.5 + uv.getX(j) * 4 / w);
-    walls.add(shell, u, 0, v, turn);
+    // Fork each bracket across the joint to carry the two adjacent
+    // troughs. The ribs die into the flat lip below the granite drip.
+    for (const side of [-1, 1]) {
+      const root = side * (pitch / 2 - 0.23);
+      const shoulder = side * (w / 2 - 0.88);
+      stone.add(casting([
+        [-0.61, 0.24, 0.34, root, -0.51],
+        [-0.5, 0.24, 0.34, root, -0.59],
+        [rim - 0.31, 0.38, 0.32, shoulder, -depth + 0.1],
+        [rim - 0.16, 0.38, 0.32, shoulder, -depth + 0.1],
+      ], 0.035), u, 0, v, turn);
+    }
     const ledge = (h, lip) => [rim + h, w + 2 * lip, depth + 2 * lip, 0, -depth / 2];
     trim.add(casting([ledge(-0.16, -0.04), ledge(-0.11, -0.04)], 0.42), u, 0, v, turn);
     cap.add(casting([ledge(-0.11, 0), ledge(-0.08, 0.03), ledge(0, 0.03), ledge(0.025, 0)], 0.44), u, 0, v, turn);

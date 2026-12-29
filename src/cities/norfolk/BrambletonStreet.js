@@ -1,11 +1,12 @@
 import { IcosahedronGeometry } from 'three';
 import { FRONTAGE, hedge, planting } from './materials.js';
 import { Flat } from './geometry.js';
-import { building, plan } from './plan.js';
+import { building, plan, PLAZA } from './plan.js';
 import { curb, sidewalkCurb, stairLawn } from './PlazaApproach.js';
 import { annexEntry, pressEntry } from './landmarks/PilotPlace.js';
 import { hagueId } from './landmarks/HagueCenter.js';
 import { edgeFrame } from './landmarks/Frontage.js';
+import { westRim } from './landmarks/PlazaStone.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { arenaGutter, medianIsland } from './Median.js';
 
@@ -1589,14 +1590,18 @@ function arenaVerge({ walks, landings, downtown }, north, south) {
     const [[x, a], [u, b]] = z < pts[2][1] ? inside[0] : inside[1];
     return x + (u - x) * (z - a) / (b - a);
   };
-  for (const [z, wall] of [[-66, -84.32], [-39.4, -84.74], [-20, -84.48]]) {
-    const length = wall - walkEdge(z);
+  // Fit the last flags to the granite plinth, including the slight
+  // changes of direction within the middle and southern landings.
+  const { xAt } = westRim(PLAZA.ring);
+  const plinth = z => xAt(z) - 0.225;
+  for (const z of [-66, -39.4, -20]) {
+    const length = plinth(z) - walkEdge(z);
     // Fan the first two courses around the lawn corners. The brick
     // margin stays the same width right up to the through sidewalk.
     const at = (t, d) => {
       const station = z - d * (1 + 0.84 * Math.max(0, 1 - t / 2.84) ** 2);
       const x = walkEdge(station);
-      return [x + (wall - x) * t / length, station];
+      return [x + (plinth(station) - x) * t / length, station];
     };
     landings.push({ length, width: 2.12, at });
   }

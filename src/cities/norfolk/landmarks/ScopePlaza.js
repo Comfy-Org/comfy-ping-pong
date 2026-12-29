@@ -9,7 +9,7 @@ import { flagMount, globeSocket } from './PlazaFittings.js';
 import { jetStream, jetSpray } from './PoolJets.js';
 import { treeWell } from './PlazaStone.js';
 import { Parts } from './parts.js';
-import { Terrace, podiumLights, poolTerrace, seatApron, flagWalk, exhibitionGrove, terracePaving, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
+import { Terrace, podiumLights, poolTerrace, seatApron, flagWalk, exhibitionGrove, terracePaving, westTerrace, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Flat } from '../geometry.js';
 
@@ -250,6 +250,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   exhibitionApron(paving);
   garageVerge(paving, point);
   if (arena) {
+    westTerrace(plaza.ring, point, paving);
     for (let i = 0; i < 144; i++) {
       const strip = (flat, a, b) => flat.shape([point(i, a), point(i + 1, a), point(i + 1, b), point(i, b)]);
       strip(bands, 1.84, 2.49);

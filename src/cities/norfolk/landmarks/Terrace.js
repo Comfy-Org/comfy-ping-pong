@@ -3,7 +3,7 @@ import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { plan } from '../plan.js';
 import { edgeFrame } from './Frontage.js';
 import { Flat } from '../geometry.js';
-import { COPING_DEPTH, poolCoping } from './PlazaStone.js';
+import { COPING_DEPTH, poolCoping, westRim } from './PlazaStone.js';
 import { exhibition, cornerStair, garageStair } from './ExhibitionCanopy.js';
 import { Parts } from './parts.js';
 import { plazaGrate, seatSlats } from './PlazaFittings.js';
@@ -510,6 +510,53 @@ function poolWalk({ brick, slabs, seams }, shadows, trim, point, x, north, half)
       last = p;
     });
     course(last, b, middle, gap);
+  }
+}
+
+// The west parapet almost touches the arena band halfway along the
+// walk. Fan the two broad ends separately, stopping before the pinch.
+// Each cross course starts at a joint in the circular stone surround.
+export function westTerrace(ring, point, { brick, slabs, seams }) {
+  const { rim, xAt } = westRim(ring);
+  const sill = z => [xAt(z) + 0.68, z];
+  const course = (a, b, width) => {
+    const frame = edgeFrame(a, b);
+    brick.ribbon([a, b], width + 0.26, false);
+    slabs.ribbon([a, b], width, false);
+    seams.ribbon([a, b], 0.024, false);
+    const n = Math.max(1, Math.round(frame.length / SLAB));
+    for (let j = 1; j < n; j++) {
+      const t = frame.length * j / n;
+      seams.ribbon([frame.point(t, -width / 2), frame.point(t, width / 2)], 0.018, false);
+    }
+  };
+  for (const [first, last] of [[48, 66], [78, 86]]) {
+    let previous, middle;
+    for (let i = first; i <= last; i += 2) {
+      const toe = point(i, 2.49), wall = sill(toe[1]);
+      // Follow every change of direction in the retaining wall, even
+      // where a single field of brick straddles two different skews.
+      if (previous) {
+        const path = [previous, ...rim.filter(([, z]) => z < previous[1] && z > wall[1])
+          .map(([, z]) => sill(z)), wall];
+        for (let j = 1; j < path.length; j++) course(path[j - 1], path[j], 0.58);
+      }
+      previous = wall;
+      if (i % 4 === 0 || i === first || i === last) course(wall, toe, 0.36);
+      else {
+        brick.ribbon([wall, toe], 0.24, false);
+        seams.ribbon([wall, toe], 0.026, false);
+      }
+      if (toe[0] - wall[0] < 5) continue;
+      const mid = [(toe[0] + wall[0]) / 2, wall[1]];
+      if (middle) {
+        brick.ribbon([middle, mid], 0.24, false);
+        seams.ribbon([middle, mid], 0.026, false);
+      }
+      middle = mid;
+    }
+    // Pick up the transverse band across the north stair head.
+    if (last === 86) course(previous, sill(-80.04), 0.58);
   }
 }
 
