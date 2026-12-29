@@ -4,7 +4,7 @@ import { strips } from '../plan.js';
 import { around, face } from './StreetFront.js';
 import { STREET } from './Podium.js';
 import { Parts } from './parts.js';
-import { platformFittings } from './TransitPlatform.js';
+import { hallPost, platformFittings } from './TransitPlatform.js';
 
 export const isTransitCenter = id => id === 624555760 || id === 624555761;
 
@@ -267,15 +267,56 @@ function vaults({ axis, mass, glass, shell, spans, center, height }) {
   }
 }
 
+const hallRadius = 4.52, tangent = 6.5;
+
+// Split each chord of the rounded entrance into two lights. Set the
+// centre joint out by the sagitta of the curve, keeping the glazing,
+// spandrel and rails on the same fold within the wall clearance.
+function arrivalBay(mass, glass, shell, f, ceiling, head) {
+  const half = f.length / 2;
+  const rise = hallRadius - Math.sqrt(hallRadius * hallRadius - half * half);
+  const at = (u, d) => f.point(f.length * u, d + rise * (1 - Math.abs(2 * u - 1)));
+  skin(shell, 2, 1, (u, v, h) => {
+    const [x, z] = at(u, .055 - .24 * v);
+    return [x, head + h * (ceiling(u) - head + .13), z];
+  });
+  for (const u of [0, .5]) {
+    // Offset from the chord so both halves share an exact mitre.
+    const v = u + .5;
+    const trim = (base, top, front, back, tone) => mass.block(
+      [at(u, front), at(v, front), at(v, back), at(u, back)],
+      { base, top, tone, edges: false, soffit: true });
+    const pane = (bottom, top, lo, hi) =>
+      glass.panel(at(u, .049), at(v, .049), bottom, top, lo, 0, hi);
+    pane(.14, 1.13, t.lancet, t.windows[1]);
+    pane(1.17, 2.56, t.windows[1], t.officeGlass[1]);
+    pane(2.65, head - .03, t.officeGlass[1], t.lancet);
+    trim(0, .115, .088, -.17, t.slate);
+    trim(.115, .14, .099, -.17, t.silver);
+    for (const [lo, hi] of [[1.13, 1.17], [2.56, 2.65], [head - .05, head]]) {
+      trim(lo, hi, .087, -.02, t.silver);
+    }
+  }
+  f.band(half - .019, half + .019, .14, head, rise + .067, t.slate, rise - .02);
+  // Recessed round downlight beneath the leading edge of the canopy.
+  const rim = r => Array.from({ length: 12 }, (_, j) => {
+    const a = j * Math.PI / 6;
+    return f.point(half + r * Math.cos(a), .47 - r * Math.sin(a));
+  });
+  const y = ceiling(.5);
+  mass.loft(rim(.11), rim(.14), y - .09, y + .09, t.silver, { soffit: true });
+  mass.loft(rim(.078), rim(.088), y - .107, y - .09, t.lintel, { soffit: true });
+}
+
 // Infill only the western waiting room. Its rounded end sits well inside
 // the boarding edge, leaving a continuous route around the glazed wall.
 function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, shadows }) {
   const end = spans[3] - 1;
-  const wall = [[2.2, 0], [2.7, 2.23], [4.25, 3.91], [6.5, 4.52],
-    [end - 1.4, 4.52], [end, 3.12], [end, -3.12], [end - 1.4, -4.52],
-    [6.5, -4.52], [4.25, -3.91], [2.7, -2.23]];
+  const wall = [[2.2, 0], [2.7, 2.23], [4.25, 3.91], [tangent, hallRadius],
+    [end - 1.4, hallRadius], [end, 3.12], [end, -3.12], [end - 1.4, -hallRadius],
+    [tangent, -hallRadius], [4.25, -3.91], [2.7, -2.23]];
   const ring = wall.map(([s, d]) => axis.point(s, center(s) + d));
-  const head = 3.74;
+  const head = 3.95;
   block(ring, head, t.recess);
   around(mass, ring, (f, i) => {
     const { length, point, band } = f;
@@ -286,6 +327,15 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
     };
     const [x, z] = point(length / 2), [u, v] = point(0);
     shadows.pad(x, STREET, z, length, .24, Math.atan2(v - z, x - u), 1.18, .6);
+    if (a <= tangent && b <= tangent) {
+      arrivalBay(mass, glass, shell, f, ceiling, head);
+      if (a < tangent) {
+        // Bisect the corner so the lamp points out across the crossing.
+        const prev = ring.at(i - 1), next = ring[(i + 1) % ring.length];
+        hallPost(mass, face(mass, ring[i], [u + next[0] - prev[0], v + next[1] - prev[1]]), ceiling(0));
+      } else band(-.05, .05, 0, ceiling(0), .165, t.slate);
+      return;
+    }
     const n = Math.max(1, Math.round(length / 1.56)), pitch = length / n;
     skin(shell, n, 1, (s, d, h) => {
       const [px, pz] = point(s * length, .08 - .22 * d);
