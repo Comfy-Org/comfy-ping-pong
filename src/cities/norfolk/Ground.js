@@ -873,7 +873,10 @@ export class Ground {
       cullRanges: 'compact', rangeSize: nearbyTriangleRanges(flat.at, radius, 96),
     });
     if (this.gardens) {
-      this._lay(this.gardens.lawns, surface.greenTurf(), 'Monticello lawns', 8);
+      // Keep nearby triangles on each rounded corner of the stair lawn together.
+      const { lawns } = this.gardens;
+      this._lay(lawns, surface.greenTurf(), 'Monticello lawns', 8, STREET,
+        { rangeSize: nearbyTriangleRanges(lawns.at, 2) });
       this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands', 1, 0, panels);
       const { brick, slabs, seams } = this.gardens.paving;
       // Group nearby paving around the pool and tree wells without
