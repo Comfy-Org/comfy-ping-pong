@@ -56,6 +56,78 @@ function shopDoors(mass, panes, f, mid, seed) {
   }
 }
 
+// The three shared piers carry half-round lanterns between the hoods.
+// Turn the copper caps over the lens and seat the cage on a bronze plate.
+function pierLantern(mass, { point, band }, x) {
+  const back = 0.382;
+  const shell = r => Array.from({ length: 13 }, (_, i) => {
+    const a = i * Math.PI / 12;
+    return point(x - r * Math.cos(a), back + r * Math.sin(a));
+  });
+  band(x - 0.188, x + 0.188, 2.17, 3.19, back, bronze, 0.314);
+  const rim = shell(0.171), lens = shell(0.135), neck = shell(0.083);
+  mass.loft(neck, rim, 2.21, 2.32, patina, { soffit: true });
+  mass.loft(rim, rim, 2.32, 2.363, bronze, { cap: true });
+  mass.loft(lens, lens, 2.363, 2.997, lintel);
+  for (const y of [2.389, 2.953]) {
+    const collar = shell(0.145);
+    mass.loft(collar, collar, y, y + 0.018, FRONTAGE.shop, { cap: true, soffit: true });
+  }
+  mass.loft(rim, rim, 2.997, 3.04, bronze, { soffit: true });
+  mass.loft(rim, neck, 3.04, 3.15, patina, { cap: true });
+  for (const u of [x - 0.102, x + 0.102]) {
+    band(u - 0.012, u + 0.012, 2.363, 2.997, back + 0.117, bronze, back);
+  }
+}
+
+// Pick up the width of the existing stone piers from the clear gap
+// between shops. Let the backing show through the narrow bed joints.
+function shopPier(mass, f, a, b, lamp) {
+  const { band, point, rect } = f;
+  const base = d => rect(a, b, d, 0.28);
+  band(a, b, 0, 0.115, 0.353, slate, 0.32);
+  mass.loft(base(0.362), base(0.328), 0.67, 0.745, precast, { soffit: true });
+  const course = [point(a + 0.026, 0.328), point(b - 0.026, 0.328),
+    point(b, 0.302), point(b, 0.284), point(a, 0.284), point(a, 0.302)];
+  band(a, b, 0.745, 5.94, 0.299, cornice, 0.28);
+  for (let j = 0; j < 7; j++) {
+    const y = 0.745 + j * 0.74;
+    mass.loft(course, course, y, y + 0.724, lintel, { cap: true, soffit: true });
+  }
+  if (lamp) pierLantern(mass, f, (a + b) / 2);
+  mass.loft(base(0.327), base(0.438), 5.925, 6.078, precast);
+  band(a, b, 6.078, 6.18, 0.438, lintel, 0.28);
+}
+
+// Close both ends of the soffit trays. The braces bear on the pier
+// edges, above the display heads and clear of the glazed door leaves.
+function hoodReturns(mass, { band, rect }, l, r) {
+  for (const side of [-1, 1]) {
+    const end = side < 0 ? l : r;
+    const x = end + side * 0.028, foot = end + side * 0.104;
+    // Fold the roof down over the side fascia. The upstand dies
+    // into the pier where the sloping edge crosses the stone face.
+    const rake = d => rect(x - 0.039, x + 0.039, d + 0.014, d - 0.114);
+    const rise = (4.74 - 3.79) / (1.75 - 0.16);
+    mass.loft(rake(1.75), rake(0.31), 3.79, 3.79 + (1.75 - 0.31) * rise, patina, { cap: true });
+    band(x - 0.041, x + 0.041, 3.558, 3.79, 1.751, patina, 0.29);
+    band(x - 0.046, x + 0.046, 3.546, 3.594, 1.78, slate, 0.29);
+    band(foot - 0.068, foot + 0.068, 2.81, 3.546, 0.389, bronze, 0.314);
+    for (const y of [2.841, 3.413]) band(foot - 0.021, foot + 0.021, y, y + 0.042, 0.408, silver, 0.389);
+    const brace = (u, d) => rect(u - 0.032, u + 0.032, d + 0.066, d - 0.066);
+    mass.loft(brace(foot, 0.385), brace(x, 1.389), 2.933, 3.534, patina, { soffit: true });
+    band(x - 0.043, x + 0.043, 3.497, 3.546, 1.504, bronze, 1.231);
+  }
+  // Flash the top of the standing seams into the panelled spandrel.
+  band(l, r, 4.736, 4.834, 0.227, patina, 0.087);
+  band(l, r, 4.834, 4.867, 0.244, slate, 0.087);
+  const pitch = (r - l) / 4;
+  for (let i = 0; i < 4; i++) {
+    const a = l + i * pitch;
+    band(a + 0.012, a + pitch - 0.012, 4.867, 5.912, 0.129, lintel, 0.085);
+  }
+}
+
 // Keep the original pitch and projection. Turn the standing seams
 // over the folded eave and line the underside with inset panels.
 function copperHood(mass, { rect, band }, l, r) {
@@ -86,5 +158,13 @@ export function marketShop(mass, panes, f, l, r, i) {
   display(mass, panes, f, l, mid - 1.04, i);
   display(mass, panes, f, mid + 1.04, r, i + 1);
   shopDoors(mass, panes, f, mid, i);
+  // On the first bay l is the pier width and r is the bay pitch.
+  // Draw the shared piers just once on that grid.
+  if (i === 0) {
+    for (let j = 0; j <= shopAprons.length; j++) {
+      shopPier(mass, f, j * r, j * r + l, j > 0 && j < shopAprons.length);
+    }
+  }
   copperHood(mass, f, l, r);
+  hoodReturns(mass, f, l, r);
 }
