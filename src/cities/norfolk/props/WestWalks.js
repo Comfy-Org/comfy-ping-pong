@@ -393,16 +393,22 @@ function hallWalk({ pts, width }, hall, clay, paving, gardens) {
   clay.shape([point(1.12, -4.45), hall[38], hall[39], ...hall.slice(0, 16),
     point(length, -17.37), point(length, 6.46), point(51.1, 6.46),
     point(51.1, 4.54), point(1.12, 4.65)]);
-  for (const [t, d, span] of [[31.19, -4.68, 2.74], [39.97, 4.57, 3.48]]) {
-    const approach = edgeFrame(point(t, d), point(t, Math.sign(d) * width / 2));
-    paving.trim.landing({ at: approach.point, length: approach.length, width: span });
-  }
-  // Flank the porch just outside its inner columns. Keep the longer
-  // beds against the window bays, away from the walking line.
+  const deck = edgeFrame(point(39.97, 4.57), point(39.97, width / 2));
+  paving.trim.landing({ at: deck.point, length: deck.length, width: 3.48 });
+
+  // Leave a brick apron beneath the red columns. Square the sill to
+  // the doors, then taper the flag joints to the skewed promenade.
   const porch = edgeFrame(hall[2], hall[3]);
+  const mid = porch.length / 2, reach = 4.68 - 1.32 - width / 2;
+  paving.sill(porch.point(mid - 1.27, 0.33), porch.point(mid + 1.27, 0.33));
+  paving.trim.landing({ width: 2.74, length: reach, at(t, d) {
+    const start = porch.point(mid - d, 1.32), end = point(31.19 - d, -width / 2);
+    return start.map((v, i) => v + (end[i] - v) * t / reach);
+  } });
   for (const side of [-1, 1]) {
-    const x = porch.length / 2 + side * 2.54;
-    gardens.bed(porch.point(x, 1.31), porch.point(x, 3.13));
+    const x = mid + side * 2.08;
+    gardens.bed(porch.point(x, 1.68), porch.point(x, 3.32));
+    gardens.bed(porch.point(mid + side * 2.83, 2.34), porch.point(mid + side * 5.94, 2.34));
   }
   for (const [start, end, d] of [[5, 12, 3.57], [16, 23, -4.03], [22, 30, 3.46],
     [38.7, 43.6, -3.88], [45.1, 49.9, 3.49], [48, 56, -9.55], [53, 60, 5.22]]) {

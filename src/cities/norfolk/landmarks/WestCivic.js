@@ -1,15 +1,15 @@
 import { gardenGallery, gardenWalk } from './StudioGarden.js';
 import { topLight } from './Yarmouth.js';
 import { doors } from './NorthTrim.js';
-import { lights } from './StreetFront.js';
+import { face, lights } from './StreetFront.js';
 import { FRONTAGE as t, leafTints } from '../materials.js';
 
 // The entry roof stands proud of the flat side wings. Cut the inner
 // gable all the way back to the transom, leaving a plain recessed face.
 function hallGable(mass, { band, rect }, x) {
   const red = t.paint[3];
-  const back = r => rect(x - r, x + r, 0.43, 0);
-  band(x - 1.5, x + 1.5, 3.33, 4.46, 0.43, t.precast);
+  const back = r => rect(x - r, x + r, 1.36, 0);
+  band(x - 1.5, x + 1.5, 3.33, 4.46, 1.36, t.precast);
   mass.loft(back(1.5), back(0.01), 4.46, 5.51, t.precast);
   for (const s of [-1, 1]) {
     const section = (inner, outer, depth, tail = 0) => s < 0
@@ -26,17 +26,28 @@ function hallGable(mass, { band, rect }, x) {
     mass.block(section(3, 4.49, 1.42), { base: 4.92, top: 5, tone: red, edges: false });
     const light = x + s * 3.72;
     band(light - 0.19, light + 0.19, 4.49, 4.66, 1.48, t.stationBrick, 1.38);
-    band(light - 0.14, light + 0.14, 4.47, 4.5, 1.47, t.shop, 1.4);
+    band(light - 0.14, light + 0.14, 4.54, 4.61, 1.49, t.lintel, 1.46);
     const wing = (inner, outer) => section(inner, outer, 2.28);
     mass.block(wing(1.5, 3), { base: 4.125, top: 4.46, tone: t.lintel, edges: false });
     mass.loft(wing(1.5, 3), wing(0.7, 3), 4.46, 5.02, t.lintel);
     mass.loft(wing(0.7, 3), wing(0, 2.3), 5.02, 5.51, t.lintel);
     mass.loft(wing(0, 2.3), wing(0, 0.01), 5.51, 7.12, t.lintel);
 
-    const trim = u => section(u - 0.025, u + 0.025, 0.47, 0.4);
+    const trim = u => section(u - 0.025, u + 0.025, 1.4, 1.34);
     mass.loft(trim(1.48), trim(0), 4.45, 5.49, t.bronze);
     const reveal = x + s * 1.48;
-    band(reveal - 0.025, reveal + 0.025, 3.33, 4.47, 0.47, t.bronze, 0.4);
+    band(reveal - 0.025, reveal + 0.025, 3.33, 4.47, 1.4, t.bronze, 1.34);
+
+    // The two downlights sit flush with the sloping soffit. Follow
+    // the same pitch as the reveal all the way across each bezel.
+    const lamp = (r, drop, tone) => {
+      const cut = u => section(u - 0.04, u + 0.04, 1.78 + r, 1.78 - r);
+      const y = u => 5.51 - u * 0.7 - drop;
+      mass.loft(cut(0.76 + r), cut(0.76 - r), y(0.76 + r), y(0.76 - r), tone,
+        { cap: true, soffit: true });
+    };
+    lamp(0.105, 0.014, t.bronze);
+    lamp(0.071, 0.026, t.lintel);
 
     // Fold the red metal over the rake and carry the raised seams
     // down to the side eaves. The inner returns stay pale underneath.
@@ -47,64 +58,63 @@ function hallGable(mass, { band, rect }, x) {
       mass.loft(roof(3.055, d, d - 0.042), roof(0.055, d, d - 0.042), 5.02, 7.12, t.stationBrick);
     }
   }
-  // Fit the recessed vent inside the rake. The horizontal blades
-  // shorten as they approach the ridge of the porch.
-  const vent = w => rect(x - w, x + w, 0.452, 0.421);
-  band(x - 1.31, x + 1.31, 3.57, 4.36, 0.452, t.recess, 0.421);
-  mass.loft(vent(1.31), vent(0.012), 4.36, 5.27, t.recess);
-  for (let j = 0; j < 12; j++) {
-    const y = 3.59 + j * 0.135;
-    const w = Math.min(1.29, (5.27 - y - 0.088) / 0.7);
-    band(x - w, x + w, y, y + 0.088, 0.514, t.cornice, 0.448);
-  }
-  band(x - 1.38, x + 1.38, 3.49, 3.58, 0.594, t.precast, 0.42);
-  band(x - 1.5, x + 1.5, 3.24, 3.34, 0.46, t.bronze, 0.19);
+  // A narrow drip below the plain inset face, with a pale soffit
+  // returning to the transom at the back of the porch.
+  band(x - 1.5, x + 1.5, 3.24, 3.33, 1.36, t.lintel);
+  band(x - 1.5, x + 1.5, 3.23, 3.29, 1.39, t.bronze, 1.32);
   band(x - 0.12, x + 0.12, 7.12, 7.21, 2.35, red);
 }
 
 export function hallPorch(mass, glass, f) {
   const { band, point, panel, length } = f, x = length / 2;
   hallGable(mass, f, x);
-  // Brick returns flank one continuous glazed screen. The sidelights
-  // land on glazed tile below the rail, clear of both door leaves.
-  lights(glass, f, x - 0.94, x + 0.94, 0.05, 3.33, 2, t.bronze);
-  band(x - 2.83, x + 2.83, 2.39, 2.51, 0.163, t.bronze);
-  band(x - 2.83, x + 2.83, 3.25, 3.34, 0.19, t.bronze);
-  band(x - 0.038, x + 0.038, 0.05, 2.39, 0.126, t.bronze);
+  // The paired doors sit behind the sidelights. Run the transom
+  // across all three bays and fold the outer frame back to the brick.
+  const screen = face(mass, point(0, 0.18), point(length, 0.18));
+  lights(glass, f, x - 0.94, x + 0.94, 0.016, 2.38, 2, t.bronze);
+  lights(glass, screen, x - 0.94, x + 0.94, 2.49, 3.24, 1, t.bronze, 2);
+  band(x - 2.83, x + 2.83, 2.38, 2.49, 0.312, t.bronze);
+  band(x - 2.83, x + 2.83, 3.19, 3.24, 0.326, t.bronze);
+  band(x - 0.94, x + 0.94, 0, 0.016, 0.33, t.silver);
+  band(x - 0.038, x + 0.038, 0.016, 2.38, 0.126, t.bronze);
   const column = (x, z, r) => Array.from({ length: 14 }, (_, i) => {
     const a = i * Math.PI / 7;
     return point(x + r * Math.cos(a), z - r * Math.sin(a));
   });
   const red = t.paint[3];
   for (const s of [-1, 1]) {
-    for (const [d, r] of [[1.75, 0.32], [3.96, 0.23]]) {
+    // Straight painted shafts under the outer wing and the deeper
+    // gable. Keep the foot rings inside the brick apron.
+    for (const [d, out, r] of [[2.29, 1.28, 0.27], [3.96, 0.93, 0.21]]) {
       const a = x + s * d;
-      mass.block(column(a, 0.93, r), { top: 3.22, tone: red, edges: false });
-      mass.loft(column(a, 0.93, r), column(a, 0.93, r + 0.081), 3.03, 3.17, t.stationBrick);
-      band(a - r - 0.09, a + r + 0.09, 3.17, 3.23, 1.35, t.precast, 0.51);
-      mass.block(column(a, 0.93, r + 0.024), { top: 0.12, tone: t.stationBrick, edges: false });
+      mass.block(column(a, out, r), { base: 0.09, top: 3.17, tone: red, edges: false });
+      for (const [base, top] of [[0, 0.09], [3.17, 3.22]]) {
+        mass.block(column(a, out, r + 0.024), { base, top, tone: t.stationBrick, edges: false });
+      }
     }
     const side = x + s * 1.87;
-    lights(glass, f, side - 0.93, side + 0.93, 0.68, 3.33, 2, t.bronze, 1);
-    band(side - 0.95, side + 0.95, 0, 0.63, 0.125, t.cornice);
+    lights(glass, screen, side - 0.93, side + 0.93, 0.68, 3.24, 2, t.bronze, 1);
+    band(side - 0.93, side + 0.93, 0, 0.63, 0.274, t.cornice);
     for (let i = 0; i < 6; i++) {
       const u = side + (i - 2.5) * 0.31;
-      for (const y of [0, 0.31]) panel(u - 0.146, u + 0.146, y, y + 0.292, t.masonry[2], 0.135);
+      for (const y of [0, 0.31]) panel(u - 0.146, u + 0.146, y, y + 0.292, t.masonry[2], 0.285);
     }
-    band(side - 0.96, side + 0.96, 0.63, 0.71, 0.21, t.precast);
-    band(side - 0.94, side + 0.94, 2.98, 3.04, 0.105, t.bronze);
+    band(side - 0.94, side + 0.94, 0.63, 0.71, 0.355, t.precast);
+    band(side - 0.93, side + 0.93, 2.98, 3.04, 0.285, t.bronze, 0.22);
     for (const d of [1.87, 2.8]) {
       const mullion = x + s * d;
-      band(mullion - 0.046, mullion + 0.046, 0.71, 3.25, 0.141, t.bronze);
+      band(mullion - 0.046, mullion + 0.046, 0.71, 3.19, 0.305, t.bronze);
     }
-    const pull = x + s * 0.13;
-    band(pull - 0.025, pull + 0.025, 0.89, 1.53, 0.207, t.silver, 0.151);
-    for (const y of [0.91, 1.47]) band(pull - 0.026, pull + 0.026, y, y + 0.04, 0.153, t.silver);
     const jamb = x + s * 0.94;
-    band(jamb - 0.062, jamb + 0.062, 0.04, 3.32, 0.156, t.bronze);
-    const door = x + s * 0.451;
-    band(door - 0.395, door + 0.395, 0.91, 0.983, 0.143, t.bronze);
-    band(door - 0.395, door + 0.395, 0.057, 0.246, 0.148, t.silver);
+    band(jamb - 0.062, jamb + 0.062, 0.016, 3.19, 0.324, t.bronze);
+    const door = x + s * 0.46;
+    band(door - 0.41, door + 0.41, 0.91, 0.983, 0.143, t.bronze);
+    band(door - 0.41, door + 0.41, 0.016, 0.2, 0.148, t.silver);
+    band(door - 0.41, door + 0.41, 2.27, 2.38, 0.142, t.bronze);
+    const pull = x + s * 0.094;
+    band(pull - 0.025, pull + 0.025, 0.81, 1.16, 0.212, t.silver, 0.16);
+    for (const y of [0.83, 1.1]) band(pull - 0.026, pull + 0.026, y, y + 0.04, 0.17, t.silver);
+    band(door - 0.34, door + 0.34, 1.06, 1.108, 0.162, t.silver, 0.065);
   }
 }
 
