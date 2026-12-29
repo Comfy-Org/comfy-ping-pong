@@ -16,6 +16,7 @@ const bayCount = length => Math.round(length / 2.1);
 const BORDER = 1 / 8;
 const fanHalf = 0.68;
 const valveHalf = 0.36;
+const plateRim = { halfWidth: 1.38, halfDepth: 0.49, clip: 0.13 };
 const header = (i, n) => i > 0 && i % 4 === 0 && i < n - 1;
 
 // The stone socket and its iron lid must stay concentric. Use whole
@@ -78,6 +79,11 @@ export class AvenueSlabs extends Flat {
     const matches = ([x, z], [u, v]) => Math.hypot(u - x, v - z) < 0.001;
     for (const run of runs) {
       const { at, half, length, turn, endCut, kerbs, promenade, driveStart, driveEnd } = run;
+      if (run.sill) {
+        this.crossingApron(run, shadows);
+        if (run.fan) this.landingFan(run, shadows);
+        continue;
+      }
       const boulevardSide = boulevard?.runs.includes(run) && run.side;
       const driveway = driveStart || driveEnd;
       const keyed = kerbs || promenade || boulevardSide || driveway;
@@ -227,7 +233,6 @@ export class AvenueSlabs extends Flat {
         };
         this.bevel(loop(0, 0, 0.42, -0.006), loop(0.016, 0.007, tone, 0));
       }
-      if (run.fan) this.landingFan(run, shadows);
       if (run.hotelVerge) this.hotelPaving(run, shadows);
       if (kerbs) inletSites(run, (...site) => this.inletApron(...site));
     }
@@ -241,6 +246,61 @@ export class AvenueSlabs extends Flat {
       const k = (j + 1) % 4;
       this.quad(seam[j], seam[k], face[k], face[j]);
     }
+  }
+
+  // Fit the Brambleton landings around the clipped warning surround.
+  // All courses end at the rim. Only the iron plate fills its centre.
+  crossingApron({ at, length, half, sill }, shadows) {
+    const { depth: plateAt, joints } = sill;
+    const { halfWidth, halfDepth, clip } = plateRim;
+    const front = plateAt - halfDepth, back = plateAt + halfDepth;
+    const shoulder = halfWidth - clip;
+    const point = (t, d, u, v, tone, y) => {
+      const [x, z] = at(t, d);
+      return [x, y, z, u, v, tone];
+    };
+    // The five front flags pick up the joints in the sill and drains.
+    const cuts = [-half, ...joints, half];
+    for (let i = 1; i < cuts.length; i++) {
+      const offset = (t, d, ...args) => point(t, d + cuts[i - 1], ...args);
+      this.flag(offset, 0, front, cuts[i] - cuts[i - 1], 1, i % 2 ? 0.94 : 0.88);
+    }
+
+    // Cut each end stone to the diagonal of the rim. Return the two
+    // clay files across the heel between narrow granite strips.
+    const stone = (a, b, left, right, light) => {
+      // Offset the diagonal as well as the end cuts so the bevel
+      // keeps its width through both acute and obtuse corners.
+      const outline = s => {
+        const edge = ([l, r], sign) => {
+          const slope = (r - l) / (b - a), inset = sign * s * Math.hypot(1, slope);
+          return [[a + s, l + slope * s + inset], [b - s, r - slope * s + inset]];
+        };
+        return [...edge(left, -1), ...edge(right, 1).reverse()];
+      };
+      const face = (s, tone, y) => outline(s).map(([t, d]) =>
+        point(t, d, 0.5 + (t - plateAt) * 0.36, 0.5 + d * 0.21, tone, y));
+      this.bevel(face(0, 0.2, -0.006), face(0.007, light, 0));
+      if (shadows) {
+        const rim = s => outline(s).map(([t, d]) => at(t, d));
+        shadows.patch(0, STREET, 0, 0, [[rim(0.012), 0], [rim(0), 0.32], [rim(-0.027), 0]], 0.001);
+      }
+    };
+    const span = joints.at(-1), trim = 0.06;
+    for (const side of [-1, 1]) {
+      const key = (a, b, l, r) => {
+        if (side > 0) stone(a, b, [half, half], [l, r], 0.81);
+        else stone(a, b, [-l, -r], [-half, -half], 0.81);
+      };
+      key(front, front + clip, shoulder, halfWidth);
+      this.runningBond(point, front + clip, back - clip, halfWidth, half, side, 0);
+      key(back - clip, back, halfWidth, shoulder);
+      key(back, length, span, span);
+    }
+    stone(back, back + trim, [span, span], [-span, -span], 0.58);
+    stone(length - trim, length, [span, span], [-span, -span], 0.58);
+    const across = (t, d, ...args) => point(d, -t, ...args);
+    this.runningBond(across, -span, span, back + trim, length - trim, 1, 4);
   }
 
   // The curb file starts with a half stone after each fan. Return to
@@ -982,7 +1042,7 @@ export class AvenueSlabs extends Flat {
     const vertex = (u, v, light, y = 0) =>
       [x + c * u + s * v, y, z - s * u + c * v, 0.5 + u * 0.29, 0.5 + v * 0.6, light];
     const surround = (w, d, cut, tone, y) => sill(w, d, cut).map(([u, v]) => vertex(u, v, tone, y));
-    const edge = surround(1.38, 0.49, 0.13, 0.21, -0.005);
+    const edge = surround(plateRim.halfWidth, plateRim.halfDepth, plateRim.clip, 0.21, -0.005);
     const lip = surround(1.356, 0.466, 0.12, 0.94, 0);
     const seat = surround(1.055, 0.345, 0.03, 0.72, 0);
     const joint = surround(1.015, 0.305, 0.02, 0.14, -0.003);

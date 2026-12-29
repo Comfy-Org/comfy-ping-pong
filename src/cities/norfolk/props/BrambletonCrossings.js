@@ -35,6 +35,7 @@ export function crossesBrambleton(id) {
 }
 
 const half = 1.6;
+const sillJoints = [-1.02, -0.3385, 0.3385, 1.02];
 
 // Keep the contact shadow below the chamfer, even where the
 // headers sit only a few millimetres above the paving.
@@ -52,7 +53,7 @@ function threshold(at, setback, plates, mass, shadows) {
   plates.push([x, z, Math.atan2(z - v, u - x)]);
   const rect = (a, b, l, r) => [at(a, l), at(a, r), at(b, r), at(b, l)];
   const front = 0.026, back = setback - 0.51;
-  const joints = [-1.56, -1.02, -0.3385, 0.3385, 1.02, 1.56];
+  const joints = [-1.56, ...sillJoints, 1.56];
   for (let i = 1; i < joints.length; i++) {
     const l = joints[i - 1] + 0.008, r = joints[i] - 0.008;
     const outline = d => rect(front + d, back - d, l + d, r - d);
@@ -115,7 +116,8 @@ function landing(point, { plates, aprons }, mass, shadows, fan) {
   const [x, z] = point(0), [u, v] = point(1);
   const turn = Math.atan2(u - x, v - z);
   threshold(point, depth, plates, mass, shadows);
-  aprons.push({ at: point, length: depth + 0.83, half, turn: turn - Math.PI / 2, fan });
+  aprons.push({ at: point, length: depth + 0.83, half, turn: turn - Math.PI / 2, fan,
+    sill: { depth, joints: sillJoints } });
   for (const side of [-1, 1]) {
     stone(mass, shadows, d => {
       const edge = half + 0.01 + d;
