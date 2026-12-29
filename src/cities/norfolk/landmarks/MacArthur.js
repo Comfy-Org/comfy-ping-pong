@@ -454,10 +454,41 @@ function gallery({ mass, glass: panes }, bricks, f, top, shadows) {
   ]) band(w - 0.68, w + depth, base, high, 1.01, tone, -1.18);
 }
 
-// Keep the two broad brick courses continuous to either side of the porch.
-// Above them the blank cinema wall is a bank of tall, chamfered cast slabs.
-function lawnWall({ mass, formwork }, bricks, a, b, top, west) {
-  const { length: w, point, band } = face(mass, a, b);
+// The clerestory stands over the little entrance pediment, on the
+// axis of the pitched roof. Recess the screen behind the arch so its
+// mullions terminate against the soffit.
+function lawnClerestory(mass, panes, f, top) {
+  const { band, rect } = f;
+  const half = 5.43, light = 4.21, front = 1.81;
+  const sill = 16.88, spring = 20.14, rise = 3.36;
+  band(-half, half, 12.23, sill, 1.13, precast, -0.18);
+  band(-half, half, sill - 0.38, sill, front + 0.14, lintel, -0.18);
+  band(-light, light, sill, spring + rise, 0.36, recess, -0.18);
+  arcadeScreen(panes, f)(-light, light, sill, spring + rise, 0.42, 6, spring);
+  arch(mass, f, 0, light, spring, rise, front, 0.47);
+  for (const side of [-1, 1]) {
+    const pier = (a, b, y, h, d, tone) => {
+      const x = side * a, u = side * b;
+      band(Math.min(x, u), Math.max(x, u), y, h, d, tone, -0.18);
+    };
+    pier(light, half, sill, spring, front, lintel);
+    pier(light + 0.24, half, spring, spring + rise + 0.32, front, lintel);
+    pier(light + 0.34, half, 13.64, top, front + 0.16, precast);
+    pier(light - 0.06, half + 0.12, spring - 0.33, spring, front + 0.31, cornice);
+  }
+  band(-half, half, spring + rise + 0.32, top, front, lintel, -0.18);
+  // Close the raised parapet back to the first gable.
+  band(-5.58, 5.58, top, top + 0.69, 2.07, cornice, -1.86);
+  band(-5.76, 5.76, top + 0.69, top + 0.97, 2.24, lintel, -1.86);
+  mass.loft(rect(-5.78, 5.78, 2.26, -1.86), rect(-5.49, 5.49, 1.94, -1.86),
+    top + 0.97, top + 1.23, slate, { cap: true });
+}
+
+// The auditorium is blind between the glass returns. Break the long
+// exposed side into deep cast bays above the continuous brick base.
+function lawnWall({ mass, formwork, glass: panes }, bricks, a, b, top, west) {
+  const f = face(mass, a, b);
+  const { length: w, point, band, rect } = f;
   const l = west ? 0 : 5.43, r = west ? w - 5.43 : w;
   const turn = Math.atan2(b[1] - a[1], a[0] - b[0]);
   // The cast wall is continuous between the brick bands. Bed the
@@ -476,8 +507,8 @@ function lawnWall({ mass, formwork }, bricks, a, b, top, west) {
       const section = (y, d) => [y, pitch - 0.036, d, 0, d / 2];
       const light = [1.12, 1.04, 1.08, 1.14][i % 4];
       const leaf = upper
-        ? [section(base, 0.36), section(base + 0.57, out), section(high - 0.48, out),
-          section(high - 0.035, out - 0.14)]
+        ? [section(base, out - 0.12), section(base + 0.57, out), section(high - 0.48, out),
+          section(high - 0.035, out - 0.09)]
         : [section(base, out - 0.045), section(base + 0.08, out),
           section(high - 0.15, out), section(high - 0.035, out - 0.018)];
       formwork.add(casting(leaf, 0.06, [0.56, light, light, 0.72]), x, 0, z, turn);
@@ -519,19 +550,56 @@ function lawnWall({ mass, formwork }, bricks, a, b, top, west) {
       band(c, c + 0.74, 12.23, top, 0.89, lintel, 0.38);
       band(c - 0.09, c + 0.83, 17.65, 18.12, 1.02, precast, 0.46);
     }
-    // A blind panel below the roof return, aligned to the gallery arch.
-    brickFace(formwork, point(-0.06, 0.5), point(span - 0.72, 0.5), 17.68, precast, 12.23, { scale: 2 });
+    // Turn the gallery glazing onto the lawn beneath the corner arch.
+    arcadeScreen(panes, f)(0, span - 0.76, 12.23, 17.68, 0.54, 5, 15.88);
+    band(-0.12, span - 0.62, 12.12, 12.42, 1.01, lintel);
     band(-0.94, span + 0.13, 17.68, 18.28, 1.11, cornice, -0.32);
     band(-0.98, span + 0.17, 18.28, 18.64, 1.24, lintel, -0.35);
     const centre = (span - 0.8) / 2;
-    arch(mass, face(mass, a, b), centre, 2.86, 19.52, 2.73, 0.92, 0.46);
+    arch(mass, f, centre, 2.86, 19.52, 2.73, 0.92, 0.46);
     band(-0.82, span, 22.57, top + 0.18, 0.93, lintel, -0.35);
     band(-1.12, span + 0.3, top + 0.18, top + 0.42, 1.13, slate, -0.68);
   }
-  slabs(span, w, 12.23, top - 0.68, 0.83, true);
-  band(span, w, top - 0.68, top - 0.46, 0.72, cornice);
-  band(span, w, top - 0.46, top + 0.27, 0.92, lintel, -0.61);
-  band(span, w, top + 0.27, top + 0.42, 1.01, slate, -0.68);
+  // Align the panel joints with the change in depth at each pier.
+  // The wider brick spandrels turn in behind the stone on both sides.
+  const start = west ? span : l, bays = west ? 3 : 4;
+  const bayWidth = (r - start) / bays;
+  for (let i = 0; i < bays; i++) {
+    const left = start + i * bayWidth, right = left + bayWidth;
+    const a = left + 0.59, b = right - 0.59;
+    const depth = i % 2 === 0 ? 0.63 : 0.35;
+    band(a, b, 12.23, 14.31, depth, masonry[2], -0.12);
+    brickFace(bricks, point(a, depth), point(b, depth), 14.31, masonry[1], 12.23, { offset: a });
+    band(a, b, 14.31, 14.61, 0.61, lintel);
+    slabs(a, b, 14.61, top - 1.18, depth, true);
+    mass.loft(rect(a, b, depth, -0.12), rect(a, b, 1.26, -0.12),
+      top - 1.18, top - 0.68, cornice, { soffit: true });
+    band(a, b, top - 0.68, top - 0.46, 1.29, slate, -0.24);
+  }
+  for (let i = 0; i <= bays; i++) {
+    const x = start + i * bayWidth;
+    const a = Math.max(start, x - 0.59), b = Math.min(r, x + 0.59);
+    const section = depth => rect(a, b, depth, -0.09);
+    mass.loft(section(0.24), section(1.06), 4.86, 6.01, cornice, { soffit: true });
+    band(a, b, 6.01, 7.18, 1.06, lintel);
+    band(a, b, 7.18, 11.42, 0.86, masonry[0]);
+    brickFace(bricks, point(a, 0.86), point(b, 0.86), 11.42, masonry[0], 7.18, { offset: a });
+    band(a, b, 11.42, 12.23, 1.12, lintel);
+    mass.loft(section(1.12), section(1.43), 12.23, 14.61, precast);
+    band(a, b, 14.61, top - 0.46, 1.43, lintel);
+    band(a - 0.07, b + 0.07, top - 0.88, top - 0.46, 1.56, precast);
+  }
+  band(start, r, top - 0.46, top + 0.27, 1.62, lintel, -0.61);
+  band(start, r, top + 0.27, top + 0.42, 1.75, slate, -0.68);
+  if (west) {
+    // Carry the corner roof back over the last bay of the gallery.
+    band(-0.87, span, top + 0.18, top + 0.86, 0.82, precast, -6.47);
+    band(-1.12, span + 0.21, top + 0.86, top + 1.16, 1.11, lintel, -6.76);
+    hipRoof(mass, rect(-1.12, span + 0.21, 1.11, -6.76), rect(2.21, 3.26, -2.38, -3.27),
+      top + 1.16, top + 3.04, patina);
+  } else {
+    lawnClerestory(mass, panes, f, top);
+  }
 }
 
 // Carry the fan paving into the same splayed jambs as the door screen.

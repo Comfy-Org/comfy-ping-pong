@@ -576,14 +576,25 @@ function terraceCurb({ walks, borders, landings, white }, kerbs, roadway, mass) 
   // Keep the inner edge on the skew of the mapped through walk.
   const apronZ = 352.3, half = 2.28, flare = 2.4, depth = 0.78;
   const walk = z => -72.956 + (z - 335.78) * 0.02825 - 1.2;
+  // Join the two surveyed tangents with a parabola, keeping the
+  // granite outside the asphalt at the end of the lawn.
+  const bendZ = 329.38, bendX = -75.38, radius = 7, grade = 0.00628;
+  const approachSlope = (bendX + 73.7) / (bendZ - 284.3);
+  const tangent = z => {
+    const dz = z - bendZ;
+    if (dz <= -radius) return bendX + approachSlope * dz;
+    if (dz >= radius) return bendX + grade * dz;
+    return bendX + approachSlope * dz + (grade - approachSlope) * (dz + radius) ** 2 / (4 * radius);
+  };
   const verge = z => {
     const t = Math.min(1, Math.max(0, (z - 328) / 16), Math.max(0, (392 - z) / 16));
     const bow = Math.min(1, Math.max(0, (Math.abs(z - apronZ) - half - flare) / 7.6));
-    return -75.38 + (z - 329.38) * 0.00628 + 0.32 * (1 - Math.cos(Math.PI * t))
+    return tangent(z) + 0.32 * (1 - Math.cos(Math.PI * t))
       - 0.21 * (1 + Math.cos(Math.PI * bow));
   };
   const sill = z => walk(z) - depth;
   const curb = z => {
+    if (z < 284.3) return -73.7;
     const t = Math.min(1, Math.max(0, (Math.abs(z - apronZ) - half) / flare));
     return sill(z) + (verge(z) - sill(z)) * t * t * (3 - 2 * t);
   };
@@ -595,7 +606,7 @@ function terraceCurb({ walks, borders, landings, white }, kerbs, roadway, mass) 
   };
   const turn = side => Array.from({ length: 9 }, (_, i) => station(apronZ + side * (half + flare * i / 8)));
   const taper = start => Array.from({ length: 9 }, (_, i) => station(start + 2 * i));
-  const upper = [d => [-73.7 + d, 282.36], d => [-73.7 + d, 284.3],
+  const upper = [station(282.36), station(284.3), station(bendZ - radius), station(324), station(326),
     ...taper(328), ...turn(-1).reverse()];
   const lower = [...turn(1), station(359), station(361), station(363),
     ...taper(376), station(404.3), station(408.16)];
@@ -603,7 +614,7 @@ function terraceCurb({ walks, borders, landings, white }, kerbs, roadway, mass) 
   const lip = gutter.map(at => at(0));
   const lane = lip.map(([x, z]) => [(Math.abs(z - apronZ) <= half + flare ? verge(z) : x) - 1.15, z]);
   roadway.shape([...lip, ...lane.reverse()]);
-  terraceChannel(walks, gutter.slice(2));
+  terraceChannel(walks, gutter);
   kerbs.ribbon(lip, 0.54, false);
   // The two end stones drop before the flags. Carry the channel
   // across the opening but leave out the curb, brick edge and paint.
