@@ -249,11 +249,13 @@ function serviceCourts({ brick, walks, grass, landings }, kerbs, asphalt, mass) 
   // mapped through walk crosses both drives above the flush returns.
   kerbs.ribbon([[-1.04, 120.72], [-1.04, 125]], 0.93, false);
   // Span the strip between the back of the through walk and the
-  // recessed shop doors. The central pair share one straight seam.
+  // recessed doors. One continuous landing spans the central portal.
   const back = x => 123.38 - 0.003 * (x + 21.37);
-  for (const [[l, z], [r, v]] of charlotteEntries(building(833942976).ring)) {
+  for (const [[l, z], [r, v], files] of charlotteEntries(building(833942976).ring)) {
     const width = r - l, length = z - back(l);
-    landings.push({ width, length, at(t, d) {
+    // Put the two brick borders outside the clear opening. The flags
+    // then follow the mullions all the way out to the through walk.
+    landings.push({ width: width + 2 * 0.24, length, files, at(t, d) {
       const f = d / width + 0.5, x = l + width * f;
       const start = back(x);
       return [x, start + (z + (v - z) * f - start) * t / length];

@@ -44,23 +44,30 @@ export function doorPair({ band, panel }, centre, pitch, depth, head, floor) {
   }
 }
 
+const pierRise = (4.79 - 0.535) / 5;
+
+// Bond the stone through the reveal as far as the glass. At the
+// central portal only the inner return is exposed to the walk.
+function pierFacing(stone, { point }, left, right, front, lo, hi, rise, back, side = 0) {
+  const skin = (a, b, offset) => brickFace(stone, a, b, hi, FRONTAGE.exchangeStone,
+    lo, { scale: 2.5, rise, offset });
+  // brickFace projects 17 mm from its baseline.
+  skin(point(left, front - 0.011), point(right, front - 0.011), 0);
+  if (side >= 0) skin(point(left + 0.011, back), point(left + 0.011, front), back - front);
+  if (side <= 0) skin(point(right - 0.011, front), point(right - 0.011, back), right - left);
+}
+
 // The bed joints are cut back around both reveals. Carry the same
 // formwork around the corner and flare the last course under the beam.
 export function arcadePier(mass, stone, f, x, end, lamp) {
-  const { band, point, rect } = f;
+  const { band, rect } = f;
   band(x, end, 0.04, 0.46, 0.16, slate, -1.98);
   band(x - 0.018, end + 0.018, 0.46, 0.535, 0.19, cornice, -1.98);
   band(x + 0.023, end - 0.023, 0.535, 4.79, 0.095, recess, -1.98);
-  const pitch = (4.79 - 0.535) / 5;
   for (let i = 0; i < 5; i++) {
-    const lo = 0.535 + i * pitch, hi = lo + pitch - 0.018;
+    const lo = 0.535 + i * pierRise, hi = lo + pierRise - 0.018;
     band(x, end, lo, hi, 0.12, lintel, -1.98);
-    const skin = (a, b, offset) => brickFace(stone, a, b, hi, FRONTAGE.exchangeStone,
-      lo, { scale: 2.5, rise: i * pitch, offset });
-    // brickFace projects 17 mm from its baseline.
-    skin(point(x, 0.109), point(end, 0.109), 0);
-    skin(point(x + 0.011, -1.85), point(x + 0.011, 0.12), -1.97);
-    skin(point(end - 0.011, 0.12), point(end - 0.011, -1.85), end - x);
+    pierFacing(stone, f, x, end, 0.12, lo, hi, i * pierRise, -1.85);
   }
   band(x - 0.045, end + 0.045, 4.79, 4.86, 0.21, cornice, -2.01);
   mass.loft(rect(x - 0.035, end + 0.035, 0.19, -2),
@@ -95,7 +102,34 @@ function arcadePaving({ band }, a, pitch, count, entry, floor, depth) {
   }
 }
 
-export function arcadeBay(f, a, b, entry) {
+// The granite strip at the back of the sidewalk rises to the recess
+// in individual bevelled stones. Leave the through walk completely flat.
+function arcadeEntry(mass, f, left, pitch, count, depth, head, floor) {
+  const { rect, point, band } = f;
+  for (let i = 0; i < count; i++) {
+    const l = left + pitch * i, r = l + pitch;
+    mass.loft(rect(l + 0.006, r - 0.006, 0.3, 0.06),
+      rect(l + 0.01, r - 0.01, 0.088, 0.072), 0.003, floor, FRONTAGE.roofs[0], { cap: true });
+  }
+  // Two circular grips on short stand-offs. Return both ends to
+  // the glass, with a bronze escutcheon beneath each mounting foot.
+  const centre = left + pitch * count / 2;
+  doorPair(f, centre, pitch, depth, head, floor);
+  for (const side of [-1, 1]) {
+    const x = centre + side * 0.17;
+    const grip = Array.from({ length: 10 }, (_, i) => {
+      const a = i * Math.PI / 5;
+      return point(x + 0.029 * Math.sin(a), depth + 0.193 + 0.029 * Math.cos(a));
+    });
+    mass.block(grip, { base: 0.738, top: 1.836, tone: silver, edges: false, soffit: true });
+    for (const h of [0.802, 1.772]) {
+      band(x - 0.052, x + 0.052, h - 0.052, h + 0.052, depth + 0.037, bronze, depth);
+      band(x - 0.021, x + 0.021, h - 0.022, h + 0.022, depth + 0.192, silver, depth + 0.037);
+    }
+  }
+}
+
+export function arcadeBay(mass, f, a, b, entry) {
   const { band } = f, pitch = (b - a) / 4;
   arcadePaving(f, a, pitch, 4, entry, 0.043, -1.85);
   for (let i = 0; i < 4; i++) {
@@ -106,7 +140,7 @@ export function arcadeBay(f, a, b, entry) {
   }
   if (entry) {
     soffit(f, a, b, 0.65, -1.74, 3.32, 5);
-    doorPair(f, (a + b) / 2, pitch, -1.85, 3.26, 0.055);
+    arcadeEntry(mass, f, a, pitch, 4, -1.85, 3.26, 0.055);
   }
 }
 
@@ -178,18 +212,27 @@ export function portalScreen(mass, { length: w, point, band, panel }) {
   }
 }
 
-export function arcadePortal(f, pitch) {
-  const w = f.length;
-  arcadePaving(f, 0.53, pitch, 6, true, 0.055, -1.81);
-  doorPair(f, w / 2, pitch, -1.81, 2.98, 0.067);
+export function arcadePortal(mass, stone, f, jamb, pitch) {
+  const { length: w, band } = f;
+  arcadePaving(f, jamb, pitch, 6, true, 0.055, -1.81);
+  arcadeEntry(mass, f, jamb, pitch, 6, -1.81, 2.98, 0.067);
   soffit(f, -0.32, w + 0.32, 3.02, -1.75, 4.16, 9);
+
+  // Carry the arcade beds round both cheeks and up behind the hood.
+  // Recess the backing so the narrow open joints remain in shadow.
   for (const side of [-1, 1]) {
-    const x = w / 2 + side * 0.17;
-    for (const y of [0.77, 1.76]) f.band(x - 0.026, x + 0.026, y, y + 0.05, -1.58, silver, -1.81);
-  }
-  for (const x of [0.53, w / 2 + pitch]) {
-    f.band(x, x + 2 * pitch, 0.055, 0.32, -1.64, slate, -1.98);
-    f.band(x, x + 2 * pitch, 0.32, 0.376, -1.59, silver, -1.83);
+    const l = side < 0 ? 0 : w - jamb, r = l + jamb;
+    band(l, r, 0, 0.46, 0.16, slate, -2.03);
+    band(l, r, 0.46, 0.535, 0.19, cornice, -2.03);
+    band(l + 0.024, r - 0.024, 0.535, 10.01, 0.125, recess, -3.05);
+    for (let i = 0; i < 11; i++) {
+      const lo = 0.535 + i * pierRise, hi = i === 10 ? 10.01 : lo + pierRise - 0.018;
+      band(l, r, lo, hi, 0.18, lintel, -3.05);
+      pierFacing(stone, f, l, r, 0.18, lo, hi, i * pierRise, -1.81, side);
+    }
+    const x = side < 0 ? jamb : w / 2 + pitch;
+    band(x, x + 2 * pitch, 0.055, 0.32, -1.64, slate, -1.98);
+    band(x, x + 2 * pitch, 0.32, 0.376, -1.59, silver, -1.83);
   }
 }
 

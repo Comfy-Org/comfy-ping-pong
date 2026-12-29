@@ -5,7 +5,7 @@ import { roofSheets } from './parts.js';
 import { around, brickFace, face } from './StreetFront.js';
 
 const { recess, windows, slate, sky, silver, precast, cornice, officeGlass, lintel, roofs, bronze, shop } = FRONTAGE;
-const arcade = 5.85;
+const arcade = 5.85, jamb = 0.53;
 const west = 0.287, east = 0.402, pierWidth = 0.96;
 const bayPitch = (width, bays) => (width - pierWidth) / bays;
 
@@ -18,11 +18,10 @@ export function charlotteEntries(ring) {
     const pitch = bayPitch(length * (end - start), bays);
     for (const i of [1, 3]) {
       const x = length * start + i * pitch;
-      entries.push([point(x + pierWidth), point(x + pitch)]);
+      entries.push([point(x + pierWidth), point(x + pitch), 4]);
     }
   }
-  const mid = length * (west + east) / 2;
-  entries.push([point(length * west), point(mid)], [point(mid), point(length * east)]);
+  entries.push([point(length * west + jamb), point(length * east - jamb), 6]);
   return entries;
 }
 
@@ -116,7 +115,7 @@ function colonnade(mass, glass, stone, f, bays, sharesGaragePier = false) {
   // The garage starts with the closing pier of the east arcade. Counting
   // it twice shortens every opening relative to the Charlotte landings.
   const pitch = sharesGaragePier ? w / bays : bayPitch(w, bays);
-  band(0, w, 0, 0.043, 0.09, slate, -2.14);
+  band(0, w, 0, 0.043, 0.067, slate, -2.14);
   band(-0.2, w + 0.2, arcade - 0.52, arcade, 1.04, lintel, -2.13);
   band(-0.22, w + 0.22, arcade - 0.64, arcade - 0.52, 1.08, slate, -2.1);
   for (let j = 0; j < bays; j++) {
@@ -124,16 +123,12 @@ function colonnade(mass, glass, stone, f, bays, sharesGaragePier = false) {
     arcadePier(mass, stone, f, x, x + pierWidth, j % 2 === 1);
     const a = x + pierWidth, b = x + pitch;
     const entry = j === 1 || j === bays - 1;
-    arcadeBay(f, a, b, entry);
+    arcadeBay(mass, f, a, b, entry);
     for (let i = 0; i < 4; i++) {
       const l = a + i * (b - a) / 4, r = a + (i + 1) * (b - a) / 4;
       const door = entry && (i === 1 || i === 2);
       pane(glass, f, l, r, door ? 0.08 : 0.52, 3.26, recess, door ? shop : officeGlass[1], -1.85);
       if (!door) band(l, r, 0.04, 0.52, -1.62, slate, -2);
-      else {
-        const pull = i === 1 ? r - 0.15 : l + 0.15;
-        band(pull - 0.03, pull + 0.03, 0.78, 1.62, -1.64, silver, -1.84);
-      }
       pane(glass, f, l, r, 3.38, 5.16, windows[2], sky, -1.85);
       band(l, l + 0.067, 0.07, 5.19, -1.75, silver, -1.95);
     }
@@ -253,28 +248,26 @@ function avenueArcade(mass, stone, glass, f) {
 
 // The glazed slot ends in a two-storey lobby. The doors sit back
 // between stone cheeks, behind the projecting entrance roof.
-function lobby(mass, glass, f) {
-  const { band, panel, length: w } = f;
-  band(0, w, 0, 0.055, 0.08, slate, -2.08);
-  for (const x of [0, w - 0.53]) {
-    band(x, x + 0.53, 0, arcade + 4.16, 0.18, lintel, -3.05);
-    for (let y = 0.6; y < 9.9; y += 1.15) panel(x, x + 0.53, y, y + 0.03, cornice, 0.2);
-  }
-  const pitch = (w - 1.06) / 6;
-  arcadePortal(f, pitch);
+function lobby(mass, glass, stone, f) {
+  const { band, length: w } = f;
+  const pitch = (w - 2 * jamb) / 6;
+  band(0, w, 0, 0.055, 0.067, slate, -2.08);
+  arcadePortal(mass, stone, f, jamb, pitch);
   for (let i = 0; i < 6; i++) {
-    const l = 0.53 + pitch * i, r = l + pitch;
+    const l = jamb + pitch * i, r = l + pitch;
     const door = i === 2 || i === 3;
     pane(glass, f, l, r, door ? 0.09 : 0.32, 2.98, recess, door ? shop : windows[1], -1.81);
     pane(glass, f, l, r, 3.06, 4.16, windows[0], silver, -1.81);
     pane(glass, f, l, r, 4.91, arcade - 0.03, windows[2], sky, -1.81);
-    band(l, l + 0.087, 0.06, 5.84, -1.67, bronze, -1.95);
-    if (door) {
-      const x = i === 2 ? r - 0.17 : l + 0.17;
-      panel(x - 0.036, x + 0.036, 0.74, 1.84, silver, -1.57);
-    }
   }
-  band(0.53, w - 0.53, 2.98, 3.06, -1.66, silver, -2);
+  // Centre the caps over the pane joints. Keep the meeting stile
+  // below the transom separate so the two door leaves remain equal.
+  for (let i = 0; i <= 6; i++) {
+    const x = jamb + pitch * i, foot = i === 3 ? 3.06 : 0.067;
+    band(x - 0.044, x + 0.044, foot, 5.84, -1.68, bronze, -1.95);
+    band(x - 0.022, x + 0.022, foot, 4.16, -1.655, slate, -1.69);
+  }
+  band(jamb, w - jamb, 2.98, 3.06, -1.64, silver, -2);
   portalScreen(mass, f);
 }
 
@@ -518,7 +511,7 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
   mass.block([at(0.027, 0.053), at(deep, 0.053), at(deep, 0.41), at(1, 0.41),
     at(1, 1), at(0.027, 1)], { top: arcade, tone: recess, edges: false });
   colonnade(mass, glass, stone, front(0, west), 4);
-  lobby(mass, glass, front(west, east));
+  lobby(mass, glass, stone, front(west, east));
   colonnade(mass, glass, stone, front(east, split), 4, true);
   garage(mass, serviceFront, pitch);
   avenueArcade(mass, stone, glass, side(1, 0));
