@@ -1,7 +1,10 @@
-import { Group, InstancedMesh, Matrix4 } from 'three';
+import { Color, Float32BufferAttribute, Group, InstancedMesh, Matrix4, PlaneGeometry } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Massing } from '../geometry.js';
-import { FRONTAGE as tone, leafTints, parkingConcrete, walkMetal } from '../materials.js';
+import { FRONTAGE as tone, flagColors, parkingConcrete, walkMetal } from '../materials.js';
+import { Parts } from '../landmarks/parts.js';
 import { STREET } from '../landmarks/Podium.js';
+import { tuft } from './MonticelloPlanters.js';
 
 function rect(w, d, x = 0, z = 0) {
   return [[x - w, z - d], [x + w, z - d], [x + w, z + d], [x - w, z + d]];
@@ -29,7 +32,7 @@ function stopCasting() {
     m.loft(rect(0.12, 0.006, s * 0.32, -0.097), rect(0.12, 0.006, s * 0.32, -0.075),
       0.087, 0.136, tone.theatreBlock, { cap: true });
   }
-  return m;
+  return m.geometry();
 }
 
 // Short slotted trench drains straddle the centre stripe just
@@ -41,13 +44,37 @@ function trenchCasting() {
   for (let i = -8; i <= 8; i++) {
     slab(m, rect(0.08, 0.012, 0, i / 18), 0.01, 0.014, tone.windows[1]);
   }
-  return m;
+  return m.geometry();
 }
 
 export function islandRim(inset) {
   const w = 1.21 - inset, d = 2.34 - inset, r = 0.53 - inset * 0.56;
   return [[-w + r, -d], [w - r, -d], [w, -d + r], [w, d - r],
     [w - r, d], [-w + r, d], [-w, d - r], [-w, -d + r]];
+}
+
+// Run the soil right up to the inner kerb, with a row of vertices at
+// each mitre. Darken the mulch under the two shrubs and the central stem.
+function mulch(inner) {
+  const [width, corner] = inner[3], [shoulder, end] = inner[4];
+  const bed = new PlaneGeometry(2, 2, 10, 20).rotateX(-Math.PI / 2).toNonIndexed();
+  const p = bed.attributes.position, rgb = [];
+  const bark = new Color(tone.hotelGlass[0]);
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i), v = p.getZ(i);
+    const edge = Math.max(0, (Math.abs(v) - 0.8) * 5);
+    const x = u * (width - edge * (width - shoulder));
+    const z = Math.sign(v) * (corner * Math.min(1, Math.abs(v) / 0.8) + edge * (end - corner));
+    const grain = Math.sin(x * 74 + z * 37) * Math.cos(z * 51 - x * 17);
+    const lip = Math.max(Math.abs(u), Math.abs(v)) ** 9;
+    const bush = Math.hypot(Math.abs(x) - 0.34, Math.abs(z) - 1.17) / 0.76;
+    const stem = Math.hypot(x, z) / 0.62;
+    const light = (0.95 + 0.21 * grain - 0.45 * lip) * Math.min(1, 0.32 + Math.min(bush, stem));
+    rgb.push(bark.r * light, bark.g * light, bark.b * light);
+    p.setXYZ(i, x, 0.063 - lip * 0.034 + grain * 0.012, z);
+  }
+  bed.computeVertexNormals();
+  return bed.setAttribute('color', new Float32BufferAttribute(rgb, 3));
 }
 
 // The perimeter is the original octagon. Split long sides into
@@ -67,31 +94,38 @@ function islandCap() {
       m.loft(cut(0), cut(0.015), 0.128, 0.16, (i + k) % 3 ? tone.precast : tone.roofs[2], { cap: true });
     }
   }
-  // Bark under the hedge and low fans of sedge, set back from the stone.
-  slab(m, islandRim(0.28), 0, 0.02, tone.bronze);
+  // Cluster the folded blades around the two noses and the sides of
+  // the post. The tree islands share this same open centre.
+  const plants = new Parts().add(mulch(inside));
   for (const side of [-1, 1]) {
-    for (const x of [-0.62, 0, 0.62]) {
-      const z = side * (x ? 0.53 : 1.77);
-      for (let i = 0; i < 9; i++) {
-        const a = i * 2.4 + x, h = 0.18 + 0.19 * (i % 4) / 3;
-        const reach = 0.32 - h * 0.4;
-        const foot = rect(0.032, 0.027, x, z);
-        const tip = rect(0.004, 0.003, x + Math.cos(a) * reach, z + Math.sin(a) * reach);
-        m.loft(foot, tip, 0.02, h, leafTints[i % 2 ? 1 : 3]);
-      }
-    }
+    tuft(plants, side * 0.59, 0.036, -side * 0.28, 0.34, side * 1.8);
+    tuft(plants, side * 0.65, 0.036, side * 0.24, 0.29, side * 3.7, flagColors[4]);
+    tuft(plants, -0.29, 0.036, side * 1.81, 0.27, side * 5.2, flagColors[2]);
+    tuft(plants, 0.21, 0.036, side * 1.84, 0.25, side * 0.38);
   }
-  return m;
+  // The curb and planting share the same instance list and draw.
+  for (const g of plants.list) g.deleteAttribute('uv');
+  return mergeGeometries([m.geometry(), ...plants.list]);
 }
 
 function lampTrim() {
   const m = new Massing();
-  slab(m, rect(0.25, 0.25), 0.68, 0.718, tone.recess);
+  slab(m, rect(0.238, 0.238), 0.68, 0.699, tone.tires);
+  slab(m, rect(0.25, 0.25), 0.699, 0.731, tone.slate);
+  m.loft(rect(0.168, 0.168), rect(0.122, 0.122), 0.731, 0.83, tone.recess, { cap: true });
   for (const s of [-1, 1]) {
     for (const t of [-1, 1]) {
-      slab(m, rect(0.021, 0.021, s * 0.217, t * 0.217), 0.718, 0.762, tone.silver);
+      const bolt = r => Array.from({ length: 6 }, (_, i) => {
+        const a = i * Math.PI / 3;
+        return [s * 0.203 + r * Math.cos(a), t * 0.203 + r * Math.sin(a)];
+      });
+      slab(m, bolt(0.038), 0.731, 0.74, tone.windows[1]);
+      slab(m, bolt(0.027), 0.74, 0.768, tone.silver);
+      slab(m, bolt(0.015), 0.768, 0.783, tone.slate);
     }
-    slab(m, rect(0.064, 0.009, 0, s * 0.11), 1.01, 1.32, tone.windows[1]);
+    slab(m, rect(0.075, 0.012, 0, s * 0.115), 1, 1.33, tone.tires);
+    slab(m, rect(0.064, 0.009, 0, s * 0.125), 1.01, 1.32, tone.windows[1]);
+    for (const y of [1.03, 1.29]) slab(m, rect(0.008, 0.004, 0, s * 0.136), y, y + 0.016, tone.silver);
     // Ribbed heat sink above, lens banks recessed within a dark bezel below.
     const head = s * 0.97;
     for (const u of [-0.23, -0.115, 0, 0.115, 0.23]) {
@@ -104,11 +138,11 @@ function lampTrim() {
         tone.lintel, { soffit: true });
     }
   }
-  return m;
+  return m.geometry();
 }
 
-function batch(name, model, material, matrices) {
-  const mesh = new InstancedMesh(model.geometry(), material, matrices.length);
+function batch(name, geometry, material, matrices) {
+  const mesh = new InstancedMesh(geometry, material, matrices.length);
   mesh.name = name;
   mesh.receiveShadow = true;
   matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
