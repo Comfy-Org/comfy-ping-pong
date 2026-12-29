@@ -142,15 +142,21 @@ export function charlotteShopCurb(mass, stations, shoulder) {
 // Lay the flush granite at the road edge, up to the brick header.
 // The end courses splay out towards the tangent of each curb return.
 // The walk bends towards the road just beyond the last garage lane.
-function driveSill(mass, gutter, left, right, bays, west, east) {
-  const back = x => 121.04 + (x + 14.7) * 0.16 / 24.8 - Math.max(0, x - 10.1) * 0.185;
+function driveSill(mass, curbLine, bend, left, right, bays, west, east) {
+  const back = x => 121.04 + (x + 14.7) * 0.16 / 24.8 - Math.max(0, x - bend) * 0.185;
+  const station = x => d => [x, curbLine(x) + d];
   const stone = (l, r, tone, rearL = l, rearR = r) => {
-    const slab = inset => {
-      const front = x => [x, gutter(x) + inset];
-      const rear = x => [x, Math.max(gutter(x) + 0.19, back(x) - 0.012) - inset];
+    // Carry each radial joint through the dished pan. Roll the lip
+    // back towards the paving, leaving the brick header exposed.
+    gutter(mass, station(l), station(r), true);
+    const slab = (inset, roll) => {
+      const front = x => [x, curbLine(x) + roll];
+      const rear = x => [x, Math.max(curbLine(x) + 0.19, back(x) - 0.012) - inset];
       return [front(l + inset), front(r - inset), rear(rearR - inset), rear(rearL + inset)];
     };
-    mass.loft(slab(0), slab(0.014), 0, 0.026, tone, { cap: true });
+    const lip = slab(0.005, 0);
+    mass.loft(slab(0, 0), lip, 0, 0.027, cornice);
+    mass.loft(lip, slab(0.014, 0.072), 0.027, 0.04, tone, { cap: true });
   };
   const n = bays * 3, pitch = (right - left) / n;
   for (let i = 0; i < n; i++) {
@@ -163,9 +169,29 @@ function driveSill(mass, gutter, left, right, bays, west, east) {
     const rear = i => cut(i) - side * 0.21 * Math.sin(Math.PI * i / count);
     for (let i = 0; i < count; i++) {
       const a = side < 0 ? i + 1 : i, b = side < 0 ? i : i + 1;
-      stone(cut(a), cut(b), precast, rear(a), rear(b));
+      if (cut(a) < bend && bend < cut(b)) {
+        stone(cut(a), bend, precast, rear(a), bend);
+        stone(bend, cut(b), precast, bend, rear(b));
+      } else stone(cut(a), cut(b), precast, rear(a), rear(b));
     }
   }
+}
+
+// A single bullnose sits on the two short sill stones opposite
+// the shared jamb. Keep its heel entirely ahead of the through walk.
+function apronNose(mass, curbLine, centre, width) {
+  const ring = inset => {
+    const r = width / 2 - 0.018 - inset;
+    const at = (x, d) => [centre + x, curbLine(centre + x) + d];
+    const arc = Array.from({ length: 13 }, (_, i) => {
+      const a = Math.PI * i / 12;
+      return at(-r * Math.cos(a), 0.32 - (0.284 - inset) * Math.sin(a));
+    });
+    return [...arc, at(r, 0.39 - inset), at(-r, 0.39 - inset)];
+  };
+  const shoulder = ring(0.026);
+  mass.loft(ring(0), shoulder, 0.026, 0.084, cornice);
+  mass.loft(shoulder, ring(0.05), 0.084, 0.108, lintel, { cap: true });
 }
 
 // Charlotte ends of the two service courts. Keep the entire sidewalk
@@ -179,9 +205,9 @@ function serviceCourts({ brick, walks, grass, landings }, kerbs, asphalt, mass) 
   const lane = x => 120.59 + (x + 11.89) * (x < -11.89 ? 0.5 / 59.42 : 0.16 / 17.38);
   const slope = (walkEdge - 0.32 - lane(bend[0])) / (tip - bend[0]);
   const curbLine = x => x <= bend[0] ? lane(x) : lane(bend[0]) + (x - bend[0]) * slope;
-  // Continue the pan across the three inlet aprons. Use the same
-  // joint spacing and break points as the raised kerb on this block.
-  const cuts = [-67, -32, -14.7, -1.04, bend[0], 12.63].map(x => d => [x, curbLine(x) + d]);
+  // Follow the raised kerb to the first apron. The lowered stones
+  // take over the joint spacing across the two drives.
+  const cuts = [-67, -32, -14.7].map(x => d => [x, curbLine(x) + d]);
   for (let i = 1; i < cuts.length; i++) gutter(mass, cuts[i - 1], cuts[i]);
   for (const x of [-60, -37, -18]) {
     const a = [x, curbLine(x)], b = [x + 2, curbLine(x + 2)];
@@ -190,7 +216,7 @@ function serviceCourts({ brick, walks, grass, landings }, kerbs, asphalt, mass) 
   }
   const drives = [[-11.96, -1.52, 2, 2.74, 0.48], [-0.56, 9.89, 3, 0.48, 2.74]];
   for (const [left, right, bays, west, east] of drives) {
-    driveSill(mass, curbLine, left, right, bays, west, east);
+    driveSill(mass, curbLine, bend[0], left, right, bays, west, east);
     // Turn the flares into the through walk. Carry the
     // narrowed cheeks straight across to the shared centre pier.
     const arc = (x, side, radius) => {
@@ -248,7 +274,9 @@ function serviceCourts({ brick, walks, grass, landings }, kerbs, asphalt, mass) 
 
   // Continue the stone across the narrow point of the island. The
   // mapped through walk crosses both drives above the flush returns.
-  kerbs.ribbon([[-1.04, 120.72], [-1.04, 125]], 0.93, false);
+  const centre = (drives[0][1] + drives[1][0]) / 2;
+  apronNose(mass, curbLine, centre, drives[1][0] - drives[0][1]);
+  kerbs.ribbon([[centre, curbLine(centre)], [centre, 125]], 0.93, false);
   // Span the strip between the back of the through walk and the
   // recessed doors. One continuous landing spans the central portal.
   const back = x => 123.38 - 0.003 * (x + 21.37);

@@ -57,18 +57,33 @@ function pierFacing(stone, { point }, left, right, front, lo, hi, rise, back, si
   if (side <= 0) skin(point(right - 0.011, front), point(right - 0.011, back), right - left);
 }
 
-// The bed joints are cut back around both reveals. Carry the same
-// formwork around the corner and flare the last course under the beam.
-export function arcadePier(mass, stone, f, x, end, lamp) {
-  const { band, rect } = f;
-  band(x, end, 0.04, 0.46, 0.16, slate, -1.98);
+// Continue the arcade bond around the lower garage openings. The
+// short piers stop one course earlier, below the ventilation grille.
+function pierCourses(stone, f, x, end, count, base) {
+  const { band } = f;
+  band(x, end, base, 0.46, 0.16, slate, -1.98);
   band(x - 0.018, end + 0.018, 0.46, 0.535, 0.19, cornice, -1.98);
-  band(x + 0.023, end - 0.023, 0.535, 4.79, 0.095, recess, -1.98);
-  for (let i = 0; i < 5; i++) {
+  const head = 0.535 + count * pierRise;
+  band(x + 0.023, end - 0.023, 0.535, head, 0.095, recess, -1.98);
+  for (let i = 0; i < count; i++) {
     const lo = 0.535 + i * pierRise, hi = lo + pierRise - 0.018;
     band(x, end, lo, hi, 0.12, lintel, -1.98);
     pierFacing(stone, f, x, end, 0.12, lo, hi, i * pierRise, -1.85);
   }
+  return head;
+}
+
+export function garagePier(mass, stone, f, x, end) {
+  const head = pierCourses(stone, f, x, end, 4, 0);
+  const cap = out => f.rect(x, end, out, -1.98);
+  mass.loft(cap(0.12), cap(0.21), head, 4.12, FRONTAGE.precast);
+  f.band(x, end, 4.12, 4.21, 0.21, lintel, -1.98);
+  pierLight(f, (x + end) / 2, 0.12);
+}
+
+export function arcadePier(mass, stone, f, x, end, lamp) {
+  const { band, rect } = f;
+  pierCourses(stone, f, x, end, 5, 0.04);
   band(x - 0.045, end + 0.045, 4.79, 4.86, 0.21, cornice, -2.01);
   mass.loft(rect(x - 0.035, end + 0.035, 0.19, -2),
     rect(x - 0.12, end + 0.12, 0.48, -2.1), 4.86, 5.11, FRONTAGE.precast);
@@ -283,11 +298,32 @@ export function slotDrain({ band }, l, r, floor) {
   }
 }
 
+// Ease the guide kerbs up from the sill and close the space below
+// the lining. The rubber returns stay behind the first drain.
+function laneKerb(mass, { band, rect }, edge, side) {
+  const span = (a, b) => side > 0 ? [edge + a, edge + b] : [edge - b, edge - a];
+  band(...span(0, 0.18), 0.04, 0.38, -2.67, cornice, -14.5);
+  for (let i = 0; i < 2; i++) {
+    const start = i ? 1.42 : 0.12, end = i ? 2.67 : 1.42;
+    const section = (rise, cut) => rect(...span(0, 0.18 - cut),
+      -start - (i ? 0 : 0.53 * rise) - cut, -end + cut);
+    mass.loft(section(0, 0), section(0.88, 0), 0.04, 0.338, cornice);
+    mass.loft(section(0.88, 0), section(1, 0.034), 0.338, 0.38, FRONTAGE.precast, { cap: true });
+  }
+  band(...span(0, 0.068), 0.38, 1.38, -0.69, tires, -1.21);
+  for (let j = 0; j < 5; j++) {
+    const y = 0.46 + j * 0.19;
+    band(...span(0.068, 0.098), y, y + 0.092, -0.7, slate, -1.2);
+  }
+}
+
 // Keep the three soffit trays and the wheel guides on the same pitch
 // as the opening. Everything below the head stays behind the jambs.
 export function garageEntry(mass, f, l, r) {
   const { band, panel } = f;
   const lane = (r - l) / 3;
+  laneKerb(mass, f, l, 1);
+  laneKerb(mass, f, r, -1);
   for (let i = 0; i < 3; i++) {
     const a = l + i * lane, b = a + lane, x = (a + b) / 2;
     if (i) readerIsland(mass, f, a);
