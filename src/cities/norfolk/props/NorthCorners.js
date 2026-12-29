@@ -1,6 +1,7 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { sillStones } from './EastCorners.js';
 import { courtRefuge, cumberlandFork } from './NorthLandings.js';
+import { forkPans, gutterPans } from './ChurchVerges.js';
 import { banks } from './WalkRuns.js';
 
 // Herringbone up to the shop thresholds. A darker course follows
@@ -26,7 +27,7 @@ function warning(plates, { at, length }, setback = 1.1, offset = 0) {
   plates.push([...at(length - setback, offset), Math.atan2(u - x, v - z)]);
 }
 
-export function northCorners({ path, pave, northCrossings, landings, borders, brick, grass, crossingBed }, mass) {
+export function northCorners({ path, pave, northCrossings, landings, borders, brick, grass, crossingBed, courtWalk, clay }, mass) {
   const plates = [], framed = [];
   const crossings = new Set([...northCrossings, 611704396, 1493526846, 1493526847, 1493526848]);
   for (const ramp of landings) {
@@ -136,11 +137,7 @@ export function northCorners({ path, pave, northCrossings, landings, borders, br
   grass.shape(bed);
   banks(mass, borders, [...bed, bed[0]], 0, [1], false);
 
-  // Cumberland bends past the parking court. Carry a stone return
-  // around the broad outer bank and drop it before the diagonal path.
-  lip([[278.16, 466.03], [279.83, 490.99], [281.18, 512.17],
-    [281.91, 514.94], [283.22, 517.41], [285.41, 519.68], [287.83, 520.78],
-    [290.95, 521.37], [294.2, 521.31]], -1);
+  cumberlandCourt(mass, borders, landings, clay, courtWalk);
   grass.shape([[273.76, 502.56], [279.97, 500.5], [280.83, 513.74],
     [282.31, 517.48], [285.41, 520.7], [292.48, 522.35],
     [284.77, 526.91], [276.16, 521.36], [273.4, 514.54]]);
@@ -151,4 +148,44 @@ export function northCorners({ path, pave, northCrossings, landings, borders, br
   lip([[306.18, 522.06], [306.73, 529.89]], 1);
   lip([[302.14, 535.1], [302.48, 540.06]], -1);
   return plates;
+}
+
+// Fit one short link between each pair of Cumberland tree wells.
+// Each starts on a complete sidewalk flag and widens to a dropped
+// stone sill on the skew parking aisle. Keep the through walk intact.
+function cumberlandCourt(mass, borders, landings, clay, walk) {
+  const start = [278.16, 466.03], bend = [279.83, 490.99], end = [281.18, 512.17];
+  const pitch = walk.length / Math.round(walk.length / 2.1);
+  const sill = 2.76, border = 0.22;
+  const opening = (index, a, b) => {
+    const bank = edgeFrame(a, b);
+    const station = (index + 0.5) * pitch;
+    const head = d => walk.at(station - d, walk.half);
+    const [x, z] = head(0);
+    const centre = ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / bank.length;
+    const reach = edgeFrame([x, z], bank.point(centre)).length;
+    const lip = d => bank.point(centre - d);
+    const at = (t, d) => {
+      const from = head(d), to = lip(d * sill / pitch);
+      return from.map((v, i) => v + (to[i] - v) * t / reach);
+    };
+    landings.push({ at, length: reach, width: pitch });
+    const inner = pitch / 2 + border, outer = sill / 2 + border;
+    clay.shape([head(inner), lip(outer), lip(-outer), head(-inner)]);
+    const gap = [lip(sill / 2), lip(-sill / 2)];
+    gutterPans(mass, gap, -1, 0, []);
+    return gap;
+  };
+  const [a, b] = opening(3, start, bend);
+  const [c, d] = opening(10, start, bend);
+  const [e, f] = opening(17, bend, end);
+
+  // Keep the channel continuous under the three sills and carry its
+  // mitres around the return, stopping before the diagonal crossing.
+  for (const line of [[start, a], [b, c], [d, bend, e], [f, end, [281.91, 514.94],
+    [283.22, 517.41], [285.41, 519.68], [287.83, 520.78], [290.95, 521.37], [294.2, 521.31]]]) {
+    banks(mass, borders, line, 0, [-1]);
+    const { stations } = borders.at(-1);
+    for (let i = 1; i < stations.length; i++) forkPans(mass, stations[i - 1], stations[i], -1, []);
+  }
 }
