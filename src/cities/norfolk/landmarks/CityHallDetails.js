@@ -149,6 +149,46 @@ function clerestoryPortal({ band, panel }, x, top) {
   }
 }
 
+// The tall cases project individually from the pale wall. Set the
+// unlettered glass into dark gaskets between the folded metal returns.
+function displayCase(glass, { band, point }, l, r, tint) {
+  band(l, r, 0.58, 0.92, 0.282, t.precast);
+  band(l - 0.034, r + 0.034, 0.58, 0.65, 0.337, t.lintel);
+  band(l, r, 4.13, 4.53, 0.291, t.paint[0]);
+  band(l - 0.018, r + 0.018, 4.53, 4.586, 0.347, t.silver);
+  band(l, r, 4.085, 4.13, 0.338, t.silver, 0.179);
+  band(l + 0.092, r - 0.092, 4.069, 4.085, 0.313, t.shop, 0.261);
+  for (const x of [l, r - 0.047]) {
+    band(x, x + 0.047, 0.92, 4.13, 0.263, t.silver, 0.052);
+  }
+  band(l + 0.047, r - 0.047, 0.92, 4.13, 0.21, t.slate, 0.08);
+  glass.panel(point(l + 0.072), point(r - 0.072), 0.954, 4.057,
+    t.windows[2], 0.226, t.officeGlass[tint]);
+}
+
+function displayWing(glass, f, end) {
+  const { band, panel } = f;
+  const pitch = end / 3, split = 2 * pitch;
+  band(0, end, 0.04, 0.48, 0.119, t.recess);
+  band(0, split, 0.48, 4.89, 0.086, t.paint[0]);
+  for (let i = 0; i < 2; i++) {
+    const mid = (i + 0.5) * pitch;
+    displayCase(glass, f, mid - 0.59, mid + 0.59, i);
+  }
+  panel(pitch - 0.012, pitch + 0.012, 0.48, 4.89, t.cornice, 0.093);
+
+  // The bay beside the stair is continuous with the glazed return.
+  // Carry its transom and sill round the corner, behind the stair rail.
+  band(split, end, 0.48, 0.96, 0.194, t.precast);
+  band(split, end, 0.86, 0.96, 0.268, t.lintel);
+  lights(glass, f, split, end, 0.96, 4.76, 2, t.silver, 2);
+  for (const u of [split + 0.035, (split + end) / 2, end - 0.035]) {
+    band(u - 0.035, u + 0.035, 0.96, 4.76, 0.151, t.paint[0]);
+  }
+  band(split, end, 3.52, 3.62, 0.14, t.paint[0]);
+  band(split, end, 4.76, 4.89, 0.183, t.silver);
+}
+
 // From the forecourt the solid panelled wing is on the viewer's left
 // (the high end of the wall). Keep the pale field free of lettering.
 // Opposite it the tall display cases stand off the recessed plinth.
@@ -176,23 +216,7 @@ function forecourtWings(glass, f, left, right, w, top) {
     const u = right + (w - right) * i / 4;
     panel(u - 0.012, u + 0.012, 0.28, 4.89, t.cornice, 0.19);
   }
-  band(0, left, 0.04, 0.48, 0.119, t.recess);
-  band(0, left, 0.48, 0.64, 0.277, t.lintel);
-  const pitch = left / 3;
-  for (let i = 0; i < 3; i++) {
-    const l = i * pitch + 0.16, r = (i + 1) * pitch - 0.16;
-    lights(glass, f, l, r, 0.64, 4.43, 1, t.silver, i);
-    for (const u of [l, r]) band(u - 0.044, u + 0.044, 0.64, 4.43, 0.157, t.lintel);
-    band(l - 0.08, r + 0.08, 0.61, 0.78, 0.304, t.paint[0]);
-    band(l - 0.08, r + 0.08, 4.37, 4.58, 0.248, t.paint[0]);
-    // Folded aluminium case edges and a recessed light below each hood.
-    for (const d of [l + 0.058, r - 0.058]) {
-      band(d - 0.021, d + 0.021, 0.78, 4.37, 0.135, t.silver, 0.052);
-    }
-    band(l, r, 0.781, 0.836, 0.248, t.silver, 0.056);
-    band(l - 0.079, r + 0.079, 4.551, 4.607, 0.365, t.silver, 0.081);
-    band(l + 0.082, r - 0.082, 4.524, 4.552, 0.324, t.shop, 0.261);
-  }
+  displayWing(glass, f, left);
 }
 
 // The upper portal bridges the recessed stairs. The display cases
