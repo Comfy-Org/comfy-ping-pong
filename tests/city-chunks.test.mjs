@@ -1509,6 +1509,37 @@ test('instance LOD keeps exact seams and holds both tiers on outward motion', ()
   assert.equal(original.index, null);
 });
 
+test('a one-time LOD filter leaves camera and shadow culling active on excluded batches', t => {
+  const chunks = new CityChunks(new Group(), []);
+  const source = panel().setIndex([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  const reads = t.mock.method(source.index, 'getX');
+  const fixed = new InstancedMesh(source, undefined, 2);
+  fixed.setMatrixAt(1, new Matrix4().makeTranslation(100, 0, 0));
+  const compact = new InstancedMesh(panel(), undefined, 1);
+  const near = compact.geometry;
+  const filter = t.mock.fn(mesh => mesh !== fixed);
+  const instanceLOD = { midAt: 10, farAt: 20, hysteresis: 2, returnHysteresis: 3, filter };
+  chunks.addStatic('mixed', new Group().add(fixed, compact), { instanceLOD });
+  const view = new Box3(new Vector3(-1, -1, -1), new Vector3(2, 2, 1));
+  const sun = view.clone().translate(new Vector3(100, 0, 0));
+  assert.equal(filter.mock.callCount(), 2);
+  chunks.update(at(-30), view);
+  assert.equal(fixed.count, 1);
+  assert.equal(fixed.geometry, source);
+  const far = compact.geometry;
+  assert.deepEqual([...far.index.array], [0, 1, 2, 1, 7, 8]);
+  chunks.update(at(-18), view, sun);
+  assert.equal(fixed.count, 2);
+  assert.equal(compact.geometry, far);
+  chunks.update(at(-7), view);
+  assert.equal(compact.geometry, near);
+  assert.equal(filter.mock.callCount(), 2);
+  assert.equal(reads.mock.callCount(), 0);
+  assert.throws(() => new CityChunks(new Group(), [{
+    id: 'bad', bounds, instanceLOD: { ...instanceLOD, filter: true },
+  }]), /Invalid instance LOD/);
+});
+
 test('mid-only instance LOD holds both margins without searching adjacent faces', () => {
   const source = panel(), row = new InstancedMesh(source, undefined, 1);
   const lod = { midAt: 10, hysteresis: 2, returnHysteresis: 3 };

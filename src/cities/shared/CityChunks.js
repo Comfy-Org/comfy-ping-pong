@@ -34,6 +34,8 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * instanceLOD: { midAt: 80, farAt: 220, hysteresis: 12 } enables that filter
  * and lossless index tiers per batch (see DistanceLOD.js for constraints).
  * Omit farAt to remove only collapsed faces, skipping vertex reuse searches.
+ * Optional instanceLOD.filter(mesh) selects batches once at installation.
+ * Excluded meshes still use instance culling, with their original geometry.
  * instanceLOD.returnHysteresis (default 0, at most midAt) holds compact
  * tiers that many units inside each threshold on approach. The outward
  * margin is still hysteresis. Neither margin affects the first selection.
@@ -89,7 +91,8 @@ export class CityChunks {
       instanceLOD = { hysteresis, ...instanceLOD };
       const { midAt, farAt, distantAt = farAt, returnHysteresis = 0 } = instanceLOD;
       const hasFar = 'farAt' in instanceLOD || distantAt !== undefined;
-      if (![midAt, instanceLOD.hysteresis, returnHysteresis].every(n => Number.isFinite(n) && n >= 0) ||
+      if ((instanceLOD.filter !== undefined && typeof instanceLOD.filter !== 'function') ||
+          ![midAt, instanceLOD.hysteresis, returnHysteresis].every(n => Number.isFinite(n) && n >= 0) ||
           (hasFar && (!Number.isFinite(farAt) || !Number.isFinite(distantAt) || midAt > farAt || farAt > distantAt)) ||
           returnHysteresis > midAt || !validDistantReturn(instanceLOD)) {
         throw new Error(`Invalid instance LOD: ${id}`);
