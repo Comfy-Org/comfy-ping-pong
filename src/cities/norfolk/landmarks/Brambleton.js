@@ -197,7 +197,7 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
     band(-0.03, w + 0.03, crown, crown + 0.15, 0.28, slate, -0.24);
   }
   // The lower spandrel aligns with the belt on the stone returns.
-  function glass({ band, point, w }, n) {
+  function glass({ band, point, w }, n, doorWidth = 0) {
     band(0, w, 0.21, lobby, 0.05, bronze);
     for (let j = 0; j < n; j++) {
       const x = j * w / n, a = point(x + 0.06), b = point((j + 1) * w / n - 0.06);
@@ -206,7 +206,35 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
       }
       mass.panel(a, b, 5.6, 6.84, hotelGlass[1], 0.09, precast);
       mass.panel(a, b, lobby - 0.96, lobby - 0.12, hotelGlass[1], 0.09, precast);
-      band(x - 0.065, x + 0.065, Math.abs(x - w / 2) < 3.3 ? 3.56 : 0.21, lobby, 0.24, bronze);
+      band(x - 0.065, x + 0.065, Math.abs(x - w / 2) < doorWidth / 2 ? 3.56 : 0.21, lobby, 0.24, bronze);
+    }
+  }
+  // The two banks of doors turn with the drop-off. Seat the glazing
+  // behind bronze stops, with a low stone base under the fixed lights.
+  function arrival({ band, point, w }, width) {
+    const x = w / 2, left = x - width / 2, right = x + width / 2;
+    band(left, right, 0, 3.28, 0.13, darkBronze);
+    band(left, right, 2.55, 2.69, 0.29, bronze);
+    band(left - 0.09, right + 0.09, 3.21, 3.48, 0.43, bronze);
+    band(left - 0.12, right + 0.12, 3.48, 3.56, 0.49, precast);
+    band(x - 1.12, x + 1.12, 0, 0.045, 0.29, silver);
+    for (const sign of [-1, 1]) {
+      const at = t => x + sign * t;
+      const rail = (t, width, y, top, depth, tone, back = 0.13) =>
+        band(at(t) - width / 2, at(t) + width / 2, y, top, depth, tone, back);
+      for (const [t, half, bottom] of [[0.56, 0.505, 0.2], [1.65, 0.415, 0.37]]) {
+        const a = point(at(t) - half), b = point(at(t) + half);
+        panes.panel(a, b, bottom, 2.55, FRONTAGE.lancet, 0.16, shop);
+        panes.panel(a, b, 2.69, 3.21, windows[2], 0.16, silver);
+      }
+      rail(2.12, 0.12, 0, 3.21, 0.33, bronze);
+      rail(1.15, 0.13, 0, 3.21, 0.26, bronze);
+      rail(1.65, 0.89, 0, 0.3, 0.24, cornice);
+      rail(1.65, 0.9, 0.3, 0.37, 0.29, lintel);
+      rail(0.56, 1.05, 0.045, 0.2, 0.2, hotelGlass[1]);
+      rail(0.055, 0.075, 0.045, 2.55, 0.215, bronze);
+      for (const y of [0.82, 1.54]) rail(0.18, 0.042, y, y + 0.042, 0.31, silver);
+      rail(0.18, 0.045, 0.78, 1.62, 0.34, silver, 0.30);
     }
   }
   for (const [a, b] of [[ring[9], right], [left, ring[11]]]) {
@@ -398,8 +426,10 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
       return;
     }
     if (i === 0 || i === 1 || i === 6) {
-      glass(f, Math.round(w / 1.8));
-      entry(f, w / 2, i < 2 ? 4.36 : 6.6);
+      const width = i < 2 ? 4.36 : 6.6;
+      glass(f, Math.round(w / 1.8), width);
+      if (i < 2) arrival(f, width);
+      else entry(f, w / 2, width);
     } else if (i === 2 || i === 15) {
       // Carry the two-storey glazing out to the canopy ends. Step
       // the solid wings forward, framing the recessed arrival hall.
@@ -484,18 +514,39 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
 
   // A cantilever follows the inside of the arrival loop. Both glazed
   // entrance bays remain clear below the fascia, including the drive.
-  const canopy = Array.from({ length: 17 }, (_, i) => {
-    const a = 1.04 - i * 0.128;
+  const bays = 16;
+  const rim = Array.from({ length: bays + 1 }, (_, i) => {
+    const a = 1.04 - (bays - i) * 0.128;
     return [-48.39 + 9.64 * Math.sin(a), -290.82 + 9.64 * Math.cos(a)];
   });
-  canopy.push([-59, -274.1], [-39, -274.1]);
-  canopy.reverse();
+  // Run the back edge into the glazing at the deepest point of the lobby.
+  const back = ring[0][1] + 0.12;
+  const canopy = [[-39, back], [-59, back], ...rim];
   mass.block(canopy, { base: 4.28, top: 5.14, tone: bronze, roof: roofs[1], soffit: true });
   roofSheets(decks, canopy, 5.16, 0, 0.78);
   around(mass, canopy, ({ w, band }) => {
     band(-0.04, w + 0.04, 4.43, 4.98, 0.11, cornice);
     band(-0.05, w + 0.05, 4.98, 5.22, 0.28, lintel, -0.24);
   });
+
+  // Fan the soffit panels from the curved fascia to the straight ledger.
+  // Leave a narrow bronze reveal between trays and set the downlights
+  // into alternate bays, clear of the seams.
+  const seam = (i, v) => mix(rim[i], mix(canopy[1], canopy[0], i / bays), v);
+  for (let i = 0; i < bays; i++) {
+    const at = (u, v) => mix(seam(i, v), seam(i + 1, v), u);
+    for (let row = 0; row < 5; row++) {
+      const a = row / 5 + 0.003, b = (row + 1) / 5 - 0.003;
+      const tray = [at(0.02, a), at(0.98, a), at(0.98, b), at(0.02, b)];
+      mass.loft(tray, tray, 4.25, 4.28, precast, { soffit: true });
+      if (i % 2 !== row % 2 || row === 4) continue;
+      const [x, z] = at(0.5, (a + b) / 2);
+      const disc = r => Array.from({ length: 12 }, (_, j) =>
+        [x + r * Math.cos(j * Math.PI / 6), z + r * Math.sin(j * Math.PI / 6)]);
+      mass.loft(disc(0.135), disc(0.15), 4.23, 4.25, darkBronze, { soffit: true });
+      mass.loft(disc(0.105), disc(0.105), 4.22, 4.23, lintel, { soffit: true });
+    }
+  }
 
   // The room wings sit just behind the folded face of the concrete
   // core. Measure every setback normal to the same pair of facades.
