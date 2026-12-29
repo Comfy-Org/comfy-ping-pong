@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { monticelloWells } from './MonticelloPlanters.js';
+import { plazaGrove } from './PlazaGrove.js';
 import { bark, leaf } from '../materials.js';
 
 // A forked trunk and an uneven, shaded crown. The instances share both
@@ -44,34 +45,28 @@ export function buildTrees(sites, groundAt, shadows) {
   const colliders = [];
   // Keep the trunk colliders in site order even for rows drawn separately
   // by streetChunks.js. The rows add their contact shade after the pots.
-  const avenue = [], boulevard = [], trees = [];
+  const avenue = [], boulevard = [], grove = [], trees = [];
   if (!sites.length) return { group, colliders, avenue, boulevard };
   for (const site of sites) {
     const { at: [x, z], guardRadius: r = 0.22 } = site;
     colliders.push({ minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r, name: 'tree' });
     if (site.boulevard) boulevard.push(site);
     else if (site.brambleton) avenue.push(site);
-    else if (site.grove) {
-      // Three forks emerge from each planting pocket. Fan them across
-      // the bed and share the trunk and crown batches with the street.
-      for (let j = 0; j < 3; j++) {
-        const angle = j * 2 * Math.PI / 3 + site.id;
-        trees.push({ ...site, id: site.id * 3 - j,
-          at: [x + 1.27 * Math.cos(angle), z + 0.96 * Math.sin(angle)] });
-      }
-    } else trees.push(site);
+    else if (site.grove) grove.push(site);
+    else trees.push(site);
   }
+  const garden = grove.length ? plazaGrove(grove, groundAt, shadows) : [];
   const trunks = new THREE.InstancedMesh(wood(), bark(), trees.length);
   const crowns = new THREE.InstancedMesh(foliage(1), leaf(), trees.length);
   const lobes = new THREE.InstancedMesh(foliage(0), leaf(), 4 * trees.length);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
-  trees.forEach(({ id, at: [x, z], size = 1, spreading = false, clearance = 0, grove = false }, i) => {
+  trees.forEach(({ id, at: [x, z], size = 1, spreading = false, clearance = 0 }, i) => {
     const k = (Math.imul(id ^ (id >>> 13), 2246822519) >>> 0) / 4294967296;
     const base = groundAt(x, z);
-    const trunk = grove ? clearance + 0.35 * k : Math.max(clearance, (2.8 + 1.2 * k) * size);
-    const crown = grove ? 3.28 + 0.47 * k : (2.6 + 1.2 * k) * size * (spreading ? 1.14 : 1);
+    const trunk = Math.max(clearance, (2.8 + 1.2 * k) * size);
+    const crown = (2.6 + 1.2 * k) * size * (spreading ? 1.14 : 1);
     shadows.disc(x, base, z, 0.32 * size, 3.4 * size, 0.54);
     q.setFromAxisAngle(up, k * Math.PI * 2);
     trunks.setMatrixAt(i, m.compose(new THREE.Vector3(x, base + trunk / 2, z), q, new THREE.Vector3(size, trunk, size)));
@@ -87,7 +82,7 @@ export function buildTrees(sites, groundAt, shadows) {
       mesh.setColorAt(index, new THREE.Color(0.65 + k * 0.52, 0.84 + k * 0.32, 1.06 - k * 0.36).multiplyScalar(j ? 0.86 : 1.16));
     }
   });
-  const meshes = [trunks, crowns, lobes];
+  const meshes = [trunks, crowns, lobes, ...garden];
   const pots = trees.filter(t => t.planter);
   if (pots.length) group.add(monticelloWells(pots, groundAt, shadows));
   for (const mesh of meshes) {

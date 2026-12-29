@@ -257,8 +257,8 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   update(0);
 
   const planters = new Parts();
-  const tree = (px, pz, size = 1, clearance = 0, grove = false) => {
-    trees.push({ id: -1 - trees.length, at: [px, pz], size, clearance, spreading: true, grove });
+  const tree = (px, pz, size = 1, clearance = 0, options) => {
+    trees.push({ id: -1 - trees.length, at: [px, pz], size, clearance, spreading: true, ...options });
   };
   const wells = [];
   const planter = (px, pz) => {
@@ -289,6 +289,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     terrace.bed(px, pz, width, depth, { dark, green, shrubs, shadows });
     barrier(px, pz, width, depth, 'planter');
   };
+  const gardenLights = [[22.5, 49, true], [22.5, 84, true]];
   // Paired groves flank the walk to the hall, leaving the axis clear.
   for (const side of [-1, 1]) {
     const pz = side < 0 ? 47 : 86;
@@ -303,7 +304,8 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     // Low spreading, multi-stem trees make a single canopy over each
     // seat wall. Keep the stems inside the bed and the centre aisle open.
     for (const px of [32 - SEAT_PITCH, 32, 32 + SEAT_PITCH]) {
-      tree(px, pz, 0.87, 3.52, true);
+      const lamp = px < 32 ? gardenLights[side < 0 ? 0 : 1] : null;
+      tree(px, pz, 0.87, 3.52, { grove: true, lamp });
       for (const face of faces) {
         for (const dx of [-1.38, 1.38]) benches.push([px + dx, pz + face * 3.6, face]);
       }
@@ -361,7 +363,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
 
   // Repeat the Monticello globe standards in the two planters framing
   // the approach to Chrysler Hall. Their bases sit inside the seat walls.
-  for (const [px, pz, inBed] of [...podiumLights, [22.5, 49, true], [22.5, 84, true]]) {
+  for (const [px, pz, inBed] of [...podiumLights, ...gardenLights]) {
     shadows.disc(px, 0, pz, 0.44, 1.54, 0.65);
     globeStandard({ stone, trim, dark, lamps }, px, pz, inBed);
     if (!inBed) barrier(px, pz, 0.85, 0.85, 'post');
