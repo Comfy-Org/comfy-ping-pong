@@ -1,6 +1,6 @@
 import { IcosahedronGeometry } from 'three';
 import { edgeFrame } from '../landmarks/Frontage.js';
-import { centerEntry, schoolBays, schoolEntry } from '../landmarks/YoungSchool.js';
+import { centerEntry, schoolBays, schoolEntry, wingOpening } from '../landmarks/YoungSchool.js';
 import { FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { paintLadder } from './SaintPaulsCrossings.js';
@@ -16,10 +16,6 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
   const pave = (pts, width = 2.4) => panels(downtown, pts, width);
   const curb = (id, pts, side, raised = true) =>
     banks(mass, borders, pts, roads.get(id).width, [side], raised);
-  const step = (f, x, d, width) => {
-    const { point, length } = edgeFrame(f.point(x, 0.1), f.point(x, d));
-    landings.push({ at: point, length, width });
-  };
 
   olneyCourts(plan.buildings, roads, path, avenues, mass, turf, pave);
 
@@ -27,11 +23,11 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
   // crossings. Split the curbs independently at the two diagonal drives.
   const service = roads.get(407836640).pts, drive = roads.get(20588064).pts;
   const loop = roads.get(20588152).pts;
-  const yard = path(407836649), gym = path(407836641);
+  const yard = path(407836649), gym = path(407836641), diagonal = path(407836651);
   grass.shape([[148, -383], [231, -398], [245, -386], [160, -354]]);
   grass.shape([[163, -376], [214, -386], [242, -370], [219, -340], [159, -332]]);
   brick.ribbon(yard.slice(-3), 4.6, false);
-  brick.ribbon(path(407836651), 4.4, false);
+  brick.ribbon(diagonal, 4.4, false);
   pave([[63, -377.53], ...path(1272231938)]);
   pave([[66, -366.47], [102.94, -373.28]], 1.86);
   pave([[113.04, -375.29], [135.29, -379.53]], 1.94);
@@ -39,7 +35,6 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
   pave([[145.5, -384.15], yard.at(-1)]);
   pave(yard.slice(22));
   pave(path(407836650));
-  pave(path(407836651));
   const gymTurn = [216, -407.01];
   pave([gym[1], gymTurn, [223.4, -409.08], [224.11, -422.4]], 1.95);
   const olney = [[64, -371.18], [74, -372.8], [102.44, -378.31]];
@@ -63,18 +58,35 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
   schoolCourt(school, path(1304466642), roads.get(407836648), avenues, mass, shrubs, shadows);
   centerApron(center, 16, gym[0], gym[1], 2.4, avenues, mass, shrubs, shadows);
   centerApron(center, 14, gym[1], gymTurn, 1.95, avenues, mass, shrubs, shadows);
-  const exit = (i, d, width) => {
+  // Fit each landing to its own through walk. The return by the
+  // parking court continues under the windows to the paved verge.
+  const exit = (i, depth) => {
     const f = edgeFrame(school[i], school[(i + 1) % school.length]);
-    const bays = schoolBays(f.length);
-    step(f, bays.center(bays.n - 1), d, width);
+    const bays = schoolBays(f.length), x = bays.center(bays.n - 1);
+    const at = (t, d) => f.point(x - d, 0.12 + t);
+    landings.push({ at, length: depth - 0.12, width: wingOpening, files: 4 });
+    return (d, t) => f.point(x - d, t);
   };
-  exit(6, 2.7, 2.9);
-  exit(34, 2, 3.7);
-  exit(37, 3.56, 2.9);
+  const half = wingOpening / 2;
+  const west = exit(37, 2.39);
+  pave([west(half, 1.36), west(9.6, 1.36)], 2.06);
+  const offset = 1.86, width = 2.24;
+  const front = exit(34, offset - width / 2);
+
+  // Splay the first flags from the square landing to a cut normal
+  // to the diagonal sidewalk, keeping its original line beyond it.
+  const north = exit(6, 5.08);
+  const approach = edgeFrame(diagonal[0], diagonal[1]);
+  const cut = 4.6, length = edgeFrame(north(half, 3.73), approach.point(cut)).length;
+  landings.push({ length, width: 2.4, at(t, d) {
+    const a = north(half, 3.73 - d * 1.35 / 1.2), b = approach.point(cut, d);
+    return a.map((u, j) => u + (b[j] - u) * t / length);
+  } });
+  pave([approach.point(cut), ...diagonal.slice(1)]);
   const wing = edgeFrame(school[34], school[35]);
   const drop = path(1304466642);
   pave(drop);
-  pave([wing.point(wing.length, 1.86), wing.point(5.8, 1.86), [273, -307]], 2.24);
+  pave([wing.point(wing.length, offset), wing.point(5.8, offset), [273, -307]], width);
   pave([drop.at(-1), ...yard.slice(1, 7)]);
   pave(path(1304466643).slice(0, 4), 2);
   // The open courtyard between the classroom wings meets the walk
@@ -90,7 +102,15 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
   const bend = [[111.9, -374.17], [117.74, -343.28], [125.61, -298.11], [128.3, -285.82],
     [130.18, -281.91], [133.48, -277.52], [136.97, -274.35], [140.85, -271.95],
     [146.42, -269.82], [152.8, -268.93], [159.43, -268.93], [166.3, -269.86]];
-  pave([...bend, [266.36, -298.45]], 1.85);
+  pave([...bend, drop[0]], 1.85);
+  // Pick up the short stub opposite the classroom exit. Run it
+  // across the lawn, trimming both sides to the loop's brick edge.
+  const depth = walkDepth(front, bend.at(-1), drop[0], 1.85);
+  const start = offset + width / 2, run = depth(0) - start;
+  landings.push({ length: run, width: 3.36, files: 3, at(t, d) {
+    const side = d * (1 + 0.69 * Math.max(0, 1 - t / 2.5));
+    return front(side, start + t * (depth(side) - start) / run);
+  } });
   curb(20588152, [[107.94, -371.27], ...loop.slice(2, 13), [265.1, -291.35]], 1);
   curb(20588152, [[107.94, -371.27], ...loop.slice(2, 13), [265.1, -291.35]], -1, false);
   curb(20588152, [[276.9, -294.5], [307.5, -302.63]], 1);
@@ -116,19 +136,25 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
     [234, -257], [259, -270], [288, -292.5], [315, -300], [337.1, -305.5], [365, -314]]);
 }
 
+// Intersect perpendiculars from a wall with the near edge of an
+// oblique sidewalk. Use the same cut for each joint and its bevel.
+function walkDepth(point, start, end, width) {
+  const path = edgeFrame(start, end);
+  const a = path.point(0, width / 2), b = path.point(path.length, width / 2);
+  return t => {
+    const [u, v] = point(t, 0);
+    const [p, q] = point(t, 1);
+    return ((a[0] - u) * (b[1] - a[1]) - (a[1] - v) * (b[0] - a[0])) /
+      ((p - u) * (b[1] - a[1]) - (q - v) * (b[0] - a[0]));
+  };
+}
+
 // Meet the inside edge of each walk, which runs at a slight angle
 // to the hall. Splay the joints from the sill to that shared cut.
 function centerApron(ring, i, start, end, width, { landings, walks }, mass, shrubs, shadows) {
   const f = edgeFrame(ring[i], ring[i + 1]);
   const { x, half, span, main } = centerEntry(i, f.length);
-  const path = edgeFrame(start, end);
-  const a = path.point(0, width / 2), b = path.point(path.length, width / 2);
-  const depth = t => {
-    const [u, v] = f.point(t);
-    const [p, q] = f.point(t, 1);
-    return ((a[0] - u) * (b[1] - a[1]) - (a[1] - v) * (b[0] - a[0])) /
-      ((p - u) * (b[1] - a[1]) - (q - v) * (b[0] - a[0]));
-  };
+  const depth = walkDepth(f.point, start, end, width);
   const length = depth(x) - 0.12;
   const at = (t, d) => {
     const k = t / length, u = x - d * (1 + 0.14 * k);

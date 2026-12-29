@@ -1,5 +1,5 @@
 import { FRONTAGE } from '../materials.js';
-import { around, brickBlock, brickFace, face, lights, shopWindows } from './StreetFront.js';
+import { around, brickBlock, brickFace, face, lights } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
 const { masonry, lintel, cornice, slate, roofs, windows, silver, bronze, precast, patina } = FRONTAGE;
@@ -49,16 +49,18 @@ function hall(mass, bricks, glass, decks, loop, height, base = parapet, entryHal
   });
 }
 
-// The school doors occupy only one end of the hall. Recess the bank
-// of transoms behind a folded metal fascia and a panelled soffit.
-function schoolDoors(glass, { band, point, panel }) {
-  const { center: x, width, depth } = schoolEntry;
+// The wing exits have a single sidelight on each side of the same
+// paired doors as the main hall. Carry the frame spacing up through
+// the transoms and into the underside of the folded metal canopy.
+const doorPitch = 1.12;
+export const wingOpening = 4 * doorPitch;
+function schoolDoors(glass, { band, point, panel }, { center: x, width, depth }, files) {
   const l = x - width / 2, r = x + width / 2;
-  const pitch = 1.12;
-  band(x - 3 * pitch, x + 3 * pitch, 0.03, 3.26, 0.105, bronze);
+  const pitch = doorPitch, half = files / 2;
+  band(x - half * pitch, x + half * pitch, 0.03, 3.26, 0.105, bronze);
   const pane = (a, b, y, top) => glass.panel(point(a + 0.042), point(b - 0.042),
     y, top, FRONTAGE.recess, 0.126, windows[1]);
-  for (let j = -3; j < 3; j++) {
+  for (let j = -half; j < half; j++) {
     const a = x + pitch * j, b = a + pitch;
     const door = j === -1 || j === 0;
     pane(a, b, 2.48, 3.19);
@@ -72,19 +74,21 @@ function schoolDoors(glass, { band, point, panel }) {
       band(t - 0.024, t + 0.024, 0.9, 1.414, 0.272, lintel, 0.223);
     }
   }
-  for (let j = -3; j <= 3; j++) {
+  for (let j = -half; j <= half; j++) {
     const t = x + pitch * j;
     band(t - 0.041, t + 0.041, 0.035, 3.27, 0.187, bronze, 0.098);
   }
-  band(x - 3 * pitch, x + 3 * pitch, 2.35, 2.48, 0.193, bronze, 0.104);
+  band(x - half * pitch, x + half * pitch, 2.35, 2.48, 0.193, bronze, 0.104);
   band(x - 1.15, x + 1.15, 0, 0.048, 0.33, silver);
   band(l, r, 3.28, 3.58, depth, cornice);
   band(l - 0.045, r + 0.045, 3.44, 3.74, depth + 0.068, silver);
   band(l - 0.07, r + 0.07, 3.71, 3.78, depth + 0.095, lintel);
-  for (let i = 0; i < 6; i++) {
-    const a = l + i * width / 6;
-    band(a + 0.018, a + width / 6 - 0.018, 3.249, 3.283, depth - 0.086, lintel, 0.13);
+  for (let i = 0; i < files; i++) {
+    const a = l + i * width / files;
+    band(a + 0.018, a + width / files - 0.018, 3.249, 3.283, depth - 0.086, lintel, 0.13);
   }
+  // Brick jambs replace the thin metal posts on the classroom wings.
+  if (files === 4) return;
   for (const t of [l + 0.35, r - 0.35]) {
     band(t - 0.062, t + 0.062, 0.08, 3.28, 0.22, bronze);
     panel(t - 0.044, t + 0.044, 0.09, 3.26, slate, 0.226);
@@ -130,20 +134,38 @@ export function youngSchool(mass, bricks, glass, decks, { ring }) {
   roofSheets(decks, ring, parapet + 0.025, 6);
   around(mass, ring, (f, i) => {
     const { length: w, band } = f;
-    if (i === 30) return schoolDoors(glass, f);
+    if (i === 30) return schoolDoors(glass, f, schoolEntry, 6);
     if (i === 32) return schoolReturn(glass, f);
-    band(0, w, 0, 0.42, 0.08, cornice);
+    const exit = i === 37 || i === 6 || i === 34;
+    const { n, pitch, center } = schoolBays(w);
+    const last = center(n - 1);
+    if (exit) {
+      band(0, last - wingOpening / 2, 0, 0.42, 0.08, cornice);
+      band(last + wingOpening / 2, w, 0, 0.42, 0.08, cornice);
+    } else band(0, w, 0, 0.42, 0.08, cornice);
     band(0, w, parapet - 0.21, parapet + 0.05, 0.22, lintel, -0.35);
     if (w < 1) return;
     band(0, w, parapet - 0.48, parapet - 0.31, 0.12, bronze);
     if (w < 6 || i === 8 || i === 24) return;
-    const { n, pitch, center } = schoolBays(w);
     band(0.34, w - 0.34, 3.76, 3.98, 0.58, cornice);
     for (let j = 0; j < n; j++) {
       const x = center(j);
-      if ((i === 37 || i === 6 || i === 34) && j === n - 1) {
-        shopWindows(f, x, pitch - 1.4, true);
-        band(x - pitch / 2, x + pitch / 2, 3.46, 3.76, 2.25, slate);
+      if (exit && j === n - 1) {
+        schoolDoors(glass, f, { center: x, width: wingOpening + 1.4, depth: 2.25 }, 4);
+        // Return the brick bond around each projecting jamb. Keep
+        // the plinth and both piers outside the clear landing width.
+        for (const side of [-1, 1]) {
+          const sill = x + side * doorPitch * 1.5;
+          band(sill - doorPitch / 2, sill + doorPitch / 2, 0, 0.094, 0.196, bronze);
+          const t = x + side * (wingOpening / 2 + 0.34);
+          const l = t - 0.26, r = t + 0.26;
+          band(l, r, 0, 0.42, 0.37, cornice);
+          band(l, r, 0.42, 3.25, 0.34, masonry[0]);
+          const pier = f.rect(l, r, 0.34, 0);
+          for (const k of [3, 0, 1]) {
+            brickFace(bricks, pier[k], pier[(k + 1) % 4], 3.25, masonry[0], 0.42, { rise: 0.42 });
+          }
+        }
       } else {
         classroom(glass, f, x, pitch - 1.12, i + j);
       }
