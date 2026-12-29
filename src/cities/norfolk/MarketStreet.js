@@ -162,7 +162,12 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
   const cut = d => sill(westEnd, d);
   const opposite = d => sill(east, d);
   const approach = bend(west(bank.length - 2.6), [278.61, 407.73], cut(opening));
-  const street = [...outer, [287, 389.87], west(6), ...approach];
+  // Bring the return off the forecourt tangent to the straight bank.
+  // Carry the paved half of the turn all the way to the new curb.
+  const turn = bend(outer.at(-1), west(-1.1), west(6));
+  const street = [...outer, ...turn.slice(1), ...approach];
+  asphalt.shape([...turn, approach[0], bank.point(bank.length - 2.6),
+    ...cumberland.pts.slice(1, 5).reverse(), junction]);
   rim(street);
   // Set the grates off the long straight kerbs. These lines are
   // already on the gutter itself so no road half-width is needed.
@@ -185,7 +190,7 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
     });
     walks.shape([...line, ...edge.reverse()]);
   };
-  gutter(approach, 1, true);
+  gutter([...turn, ...approach], 1, true);
   gutter(tail, 1, false);
   rim(tail);
   brick.shape([[243.14, 333.15], ...street, ...tail, [260, 428.55],
