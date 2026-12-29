@@ -155,7 +155,8 @@ export function watersideWaterfront(mass, lay) {
   const { stone, lawns, meadow, drives, walks, decks } = waterfront;
   // Split at gaps between park and waterfront surfaces without changing paint order.
   const waterfrontRanges = { radius: 32 };
-  lay(river, surface.water(), 'Elizabeth River');
+  // Group longer stretches of shoreline so the river can be culled from inland views.
+  lay(river, surface.water(), 'Elizabeth River', 1, undefined, { radius: 256 });
   lay(fill(stone), surface.kerb(), 'Market apron');
   lay(new Flat().shape(waterfront.forecourt), surface.greenFlags(), 'Museum forecourt', 4.8, undefined, waterfrontRanges);
   lay(new Flat().shape(museumApron(museum)), surface.promenadeBrick(), 'Museum entrance', surface.PROMENADE_TILE,
