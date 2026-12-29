@@ -390,9 +390,10 @@ export class Ground {
     // Group nearby faces along park edges, with shorter runs for narrow lawns.
     // Keep the gaps between Farragut Park and the other parks out of each box.
     patch('grass', surface.lawn(), 'lawns', { radius: 12 });
-    patch('park', surface.park(), 'parks', { radius: 20 });
+    const parkRanges = { radius: 20 };
+    patch('park', surface.park(), 'parks', parkRanges);
     const green = plan.areas.find(a => a.id === GREEN);
-    this._lay(new Flat().shape(green.ring, green.holes), surface.plazaTurf(), 'MacArthur Green', 96);
+    this._lay(new Flat().shape(green.ring, green.holes), surface.plazaTurf(), 'MacArthur Green', 96, STREET, parkRanges);
     // Consecutive lots can be blocks apart. Keep each triangulated footprint together.
     patch('parking', surface.lot(), 'car parks', { compactByArea: true });
   }
