@@ -1863,7 +1863,7 @@ function plumeFrontage({ borders, walks, landings }, kerbs, mass, road, path, wi
 // flush through the paired ramps, then lift the two straight banks
 // past the ends of the ladders. Fit the concrete walks into the narrow
 // space between the south gutter and the two historic shop corners.
-function plumeCorners(avenues, kerbs, mass, road, path, wing, shadows, street) {
+function plumeCorners(avenues, kerbs, mass, road, path, wing, shadows, street, tables) {
   const { promenade, walks, downtown, borders, crossingBed } = avenues;
   promenade.shape([[-236, 749], [-168, 745], [-103, 738], [-103, 748],
     [-149, 751], [-149, 755], [-178, 756], [-206, 755], [-236, 758]]);
@@ -1872,20 +1872,43 @@ function plumeCorners(avenues, kerbs, mass, road, path, wing, shadows, street) {
     panels(downtown, line, width);
   };
   pave([[-235.9, 756.2], [-207.4, 752.77], [-191.1, 751.52], [-175, 750.77]], 2.05);
-  pave([[-163.05, 749.43], [-146, 747.32], [-122, 745.12], [-102.75, 743.63]], 2.18);
+  pave([[-163.05, 749.64], [-156.4, 748.99], [-149.8, 747.86],
+    [-146, 747.32], [-122, 745.12], [-102.75, 743.63]], 2.18);
   pave([[-162.1, 730.84], [-162.64, 737.7]], 2.4);
   plumeFrontage(avenues, kerbs, mass, road, path, wing, shadows, street);
-  banks(mass, borders, [[-160.29, 743.63], [-146.5, 741.6]], 8.5, [-1]);
+
+  // Start beyond the lowered Plume ramp. Ease the edge out to the
+  // shop gutter, then meet the first garage stone at its actual joint.
+  const gutter = [[-160.61, 747.97], [-158.7, 747.77], [-156.4, 747.49],
+    [-153.7, 747.04], [-149.8, 746.37], [-146.5, 745.85]];
+  const stations = gutter.map(([x, z]) => d => [x, z + d]);
+  kerbs.ribbon(gutter, 0.74, false);
+  crossingBed.shape([...gutter, [-146.5, 745], [-160.61, 747.12]]);
+  sidewalkCurb(mass, stations, 0.31);
+  borders.push({ stations, width: 0.31 });
 
   const turn = (...args) => granbyReturn(mass, borders, kerbs, crossingBed, ...args);
   turn(-172.57, 741.08, -1, -1, 0.062, 2.33);
   turn(-165.08, 740.03, 1, -1, 0.147, 2.11);
   turn(-172.66, 748.74, -1, 1, 0.06, 1.88);
-  turn(-165.16, 748.64, 1, 1, -0.147, 1.91);
+  turn(-165.16, 748.64, 1, 1, -0.147, 2.26);
   granbyCrossing(avenues, [-172.49, 732.08], [-164.98, 731.17], 2.53, 2.91);
   granbyCrossing(avenues, [-175.32, 741.26], [-175.32, 748.77], 3.22, 2.62);
-  granbyCrossing(avenues, [-162.64, 739.68], [-162.64, 748.27], 3.21, 2.13);
-  granbyCrossing(avenues, [-172.69, 751.12], [-165.19, 751.12], 2.47, 2.01);
+
+  // Brick crossings on the two Albemarle approaches. Cut both ends
+  // and the ramp flags to the same skew while keeping the warning
+  // plates centred on the mapped pedestrian axes.
+  function table(a, b, slope, near, far) {
+    const { point, length } = edgeFrame(a, b);
+    const at = (t, d) => point(t + slope * d, d);
+    tables.shape([at(0, -1.6), at(length, -1.6), at(length, 1.6), at(0, 1.6)]);
+    for (const d of [-1.51, 1.51]) avenues.bars.ribbon([at(0, d), at(length, d)], 0.18, false);
+    const ramp = { width: 3.2, files: 3, granby: true };
+    avenues.landings.push({ ...ramp, length: near, at: (t, d) => at(t - near, d) },
+      { ...ramp, length: far, at: (t, d) => at(length + far - t, -d) });
+  }
+  table([-162.64, 739.68], [-162.64, 748.27], -0.147, 3.21, 2.13);
+  table([-172.69, 751.12], [-165.19, 751.12], 0.013, 2.47, 2.01);
 }
 
 // Fit the radius to the skew of the side street. Only raise the
@@ -2130,7 +2153,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   cityHallWalk(paths, avenues, mass, kerbs, asphalt, buildings.find(b => b.id === 407401854).ring,
     garden.shadows, garden.street);
   plumeCorners(avenues, kerbs, mass, roads.find(r => r.id === 20608235), paths.find(p => p.id === 613609596),
-    buildings.find(b => b.id === 613609601).ring, garden.shadows, garden.street);
+    buildings.find(b => b.id === 613609601).ring, garden.shadows, garden.street, garden.tables);
   civicWalk(avenues, kerbs, asphalt, mass, garden, buildings);
   brookeWalk(paths, avenues, kerbs, asphalt, mass, buildings.find(b => b.id === 408624572).ring);
   eastCourts({ buildings, roads }, avenues, kerbs, asphalt, mass);
