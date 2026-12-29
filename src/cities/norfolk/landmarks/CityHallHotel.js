@@ -6,23 +6,59 @@ import { endBay, hotelArcade, hotelAxis, pierOffset } from './HotelArcade.js';
 
 export { hotelAxis };
 
-// The downtown hotel's entrance photograph shows a bowed dark fascia
-// and a light soffit. The elliptical plan fits the existing pavement
-// depth and leaves the paired doors and both sidelights unobstructed.
+// The lens sits above the pale soffit, inside a tapered dark reflector.
+// Return the cutout for the panel that carries it.
+function downlight(mass, centre) {
+  const ring = r => circle(centre, r, 12);
+  mass.block(ring(0.123), { holes: [ring(0.09).reverse()], base: 3.872, top: 3.887,
+    tone: t.slate, edges: false, soffit: true });
+  mass.loft(ring(0.09).reverse(), ring(0.065).reverse(), 3.887, 3.93, t.tires);
+  mass.block(ring(0.066), { base: 3.93, top: 3.95, tone: t.shop, edges: false, soffit: true });
+  return ring(0.101).reverse();
+}
+
+// The bowed fascia folds over the roof and under the soffit. Leave
+// open joints between the metal sheets, backed by the dark inner skin.
 function canopy(mass, { point, band }, x) {
-  const rim = (i, d) => {
-    const a = Math.PI * i / 24;
-    return point(x - (3.94 + d) * Math.cos(a), 0.21 + (2.29 + d) * Math.sin(a));
+  const at = (u, d) => point(x + u, d);
+  const angle = i => Math.PI * i / 32;
+  const along = (i, d) => -(3.94 + d) * Math.cos(angle(i));
+  const rim = (i, d) => at(along(i, d), 0.21 + (2.29 + d) * Math.sin(angle(i)));
+  const arc = (d, l = 0, r = 32, gap = 0) => {
+    const row = [rim(l + gap, d)];
+    for (let i = l + 1; i < r; i++) row.push(rim(i, d));
+    row.push(rim(r - gap, d));
+    return row;
   };
-  const arc = d => Array.from({ length: 25 }, (_, i) => rim(i, d));
-  band(x - 3.94, x + 3.94, 3.91, 4.58, 0.215, t.slate);
-  mass.block(arc(0), { base: 3.91, top: 4.58, tone: t.slate, soffit: true, edges: false });
-  mass.block(arc(-0.107), { base: 3.884, top: 3.92, tone: t.precast, soffit: true, edges: false });
-  mass.block(arc(0.033), { base: 4.58, top: 4.656, tone: t.silver, edges: false });
-  for (let i = 0; i < 7; i++) {
-    const a = Math.PI * (i + 1) / 8, u = x + 3.31 * Math.cos(a), d = 0.21 + 1.76 * Math.sin(a);
-    band(u - 0.105, u + 0.105, 3.85, 3.889, d + 0.105, t.slate, d - 0.105);
-    band(u - 0.066, u + 0.066, 3.837, 3.852, d + 0.066, t.shop, d - 0.066);
+  const strip = (outside, inside, ...cut) => [...arc(outside, ...cut), ...arc(inside, ...cut).reverse()];
+  // Return the roof between the stone jambs. Step the back flashing
+  // over the two metal circles in the recessed entrance glazing.
+  const back = [at(3.91, 0), at(1.91, 0), at(1.91, -0.74), at(-1.91, -0.74), at(-1.91, 0), at(-3.91, 0)];
+  mass.block([...arc(-0.03), ...back], { base: 3.957, top: 4.578,
+    tone: t.tires, roof: t.roofs[1], soffit: true, edges: false });
+  band(x - 1.91, x + 1.91, 4.045, 4.635, -0.686, t.slate, -0.87);
+  band(x - 3.91, x + 3.91, 4.578, 4.635, 0.104, t.recess);
+  mass.block(strip(0.033, -0.13), { base: 4.57, top: 4.63, tone: t.silver, soffit: true, edges: false });
+  mass.block(strip(0.018, -0.128), { base: 3.854, top: 3.914, tone: t.tires, soffit: true, edges: false });
+
+  // Five panels follow the curve. The wide centre panel has a second
+  // pair of lights over the doors, behind the row at the leading edge.
+  const joints = [0, 6, 11, 21, 26, 32], inset = -0.114, gap = 0.032;
+  for (let i = 1; i < joints.length; i++) {
+    const l = joints[i - 1], r = joints[i];
+    mass.block(strip(0, -0.052, l, r, 0.044), { base: 3.91, top: 4.574, tone: t.windows[0], edges: false });
+    const panel = arc(inset, l, r, gap);
+    // On the tight bends keep the whole bezel outboard of the joint.
+    const outer = l === 0 || r === 32;
+    const holes = [downlight(mass, rim((l + r) / 2, outer ? -0.36 : -0.54))];
+    const left = along(l + gap, inset), right = along(r - gap, inset);
+    const centre = i === 3;
+    if (centre) {
+      for (const side of [-1, 1]) holes.push(downlight(mass, at(side * 1.16, 0.34)));
+    }
+    const backEdge = centre ? -0.74 : 0;
+    panel.push(at(right, backEdge), at(left, backEdge));
+    mass.block(panel, { holes, base: 3.884, top: 3.952, tone: t.paint[5], soffit: true, edges: false });
   }
 }
 
