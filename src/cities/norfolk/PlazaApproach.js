@@ -487,15 +487,18 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
     avenues.borders.push({ stations, width: 0.3 });
   }
 
-  // The mapped walk nodes are off the stair axes. Fan out from
-  // the sill to the full width between the cheeks on the walk side.
-  const half = 5.25, flare = 7.5 + 0.44;
+  // Fit the three aisles to the stair cheeks and bronze dividers.
+  // Keep the central approach broad and take most of the splay in
+  // the two side bays. All three end on the same flush gutter line.
+  const half = 5.25, flare = 7.5 + 0.44, divider = 5.18, middle = 3.85;
   for (const index of [25, 24]) {
-    const [axis] = PLAZA.ring[index];
-    const lip = x => curbLine(x) - 0.38;
-    const shoulder = sign => Array.from({ length: 9 }, (_, i) => {
-      const t = i / 8, x = axis + sign * (half + 7 * t);
-      return [x, lip(x) + 0.38 * t * t * (3 - 2 * t)];
+    const [head, z] = PLAZA.ring[index];
+    const axis = head + (99.72 - z) * 0.006;
+    const setback = 0.46;
+    const lip = x => curbLine(x) + 0.15 - setback;
+    const shoulder = sign => Array.from({ length: 11 }, (_, i) => {
+      const t = i / 10, x = axis + sign * (half + 6.4 * t);
+      return [x, curbLine(x) - setback * (1 - t * t * (3 - 2 * t))];
     });
     const west = shoulder(-1).reverse();
     bank.push(...north.filter(([x]) => x > bank.at(-1)[0] && x < west[0][0])
@@ -504,22 +507,28 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
     bank = shoulder(1);
     const gutter = [...west, ...bank];
     kerbs.ribbon([west.at(-1), bank[0]], 0.72, false);
-    // Cut asphalt to the eased edge and follow the centreline bends
-    // on its road side. Keep the full-width last course at grade.
-    const lane = [west[0], ...north.filter(([x]) => x > west[0][0] && x < bank.at(-1)[0]), bank.at(-1)];
-    road.shape([...gutter.map(([x, z]) => [x, z + 0.15]),
-      ...lane.reverse().map(([x]) => [x, curbLine(x) + 0.4])]);
-    const length = lip(axis) + 0.15 - back(axis);
-    const at = (t, d) => {
-      const s = Math.min(1, t / (length - 0.3));
-      const x = axis + d * (1 + (flare / half - 1) * (1 - s));
-      const heel = back(x);
-      return [x, heel + (lip(x) + 0.15 - heel) * t / length];
-    };
-    const fan = length - 0.3;
-    avenues.walks.shape([at(0, -half), at(0, half), at(fan, half),
-      at(length, half), at(length, -half), at(fan, -half)]);
-    avenues.landings.push({ at, width: 2 * half, length, files: 8 });
+    // Carry a concrete pan along the eased curb. Fade it into the
+    // tangent on both sides, clear of the painted shoulder line.
+    const toe = gutter.map(([x, z]) => [x, z + 0.15]);
+    const pan = toe.map(([x, z], i) => [x, z + 0.32 * Math.min(1, i / 4, (toe.length - 1 - i) / 4)]);
+    avenues.walks.shape([...toe, ...pan.slice(1, -1).reverse()]);
+    road.shape([...pan, ...pan.map(([x]) => [x, curbLine(x) + 0.4]).reverse()]);
+
+    const length = lip(axis) - back(axis), fan = length - 0.3;
+    const cuts = [[-flare, -half], [-divider, -middle], [divider, middle], [flare, half]];
+    for (let i = 1; i < cuts.length; i++) {
+      const [a, l] = cuts[i - 1], [b, r] = cuts[i], width = r - l;
+      const at = (t, d) => {
+        const u = 0.5 + d / width, v = Math.min(1, t / fan);
+        const outer = axis + l + width * u;
+        const x = (axis + a + (b - a) * u) * (1 - v) + outer * v;
+        return [x, back(x) * (1 - v) + (lip(outer) - 0.3) * v + Math.max(0, t - fan)];
+      };
+      const h = width / 2;
+      avenues.walks.shape([at(0, -h), at(0, h), at(fan, h),
+        at(length, h), at(length, -h), at(fan, -h)]);
+      avenues.landings.push({ at, width, length, files: i === 2 ? 6 : 1 });
+    }
   }
   bank.push([71, curbLine(71)]);
   finish(true);

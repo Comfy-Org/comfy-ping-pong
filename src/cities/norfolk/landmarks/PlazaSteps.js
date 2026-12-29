@@ -71,6 +71,13 @@ function railAxis(f) {
   return f.charlotte ? 5.18 : f.width / 4;
 }
 
+// Set out the sills on the same joints as the treads and rail beds.
+function aisleCuts(f, half) {
+  const rail = railAxis(f), bed = f.grand ? 0.2 : f.charlotte ? 0.24 : 0.18;
+  return f.corner ? [-half, -bed, bed, half]
+    : [-half, -rail - bed, -rail + bed, rail - bed, rail + bed, half];
+}
+
 // Where the plaza brick continues onto a landing, frame the field
 // with limestone margins and a recessed joint against the clay.
 export function tier(f, parts, back, front, level, width, axis) {
@@ -143,14 +150,12 @@ function stairCourt(f, parts, back, front, level, width, axis) {
 export function entranceStep(f, parts, back, front, end, level, y, rise, onTerrace) {
   // Keep the pale flights and dark rail beds continuous across the
   // stair. Return the plaza clay between the beds on the long flats.
-  const rail = railAxis(f), bed = f.grand ? 0.2 : f.charlotte ? 0.24 : 0.18;
   // At the north and east stairs the granite follows the outer cheeks instead of
   // an interior rail. Keep the rest level and carry brick over the head.
   const half = f.width / 2;
   const outerBeds = onTerrace || f.north;
   const cuts = outerBeds ? [-half, -half + 0.24, half - 0.24, half]
-    : f.corner ? [-half, -bed, bed, half]
-    : [-half, -rail - bed, -rail + bed, rail - bed, rail + bed, half];
+    : aisleCuts(f, half);
   for (let i = 1; i < cuts.length; i++) {
     const width = cuts[i] - cuts[i - 1], axis = cuts[i] - width / 2;
     const granite = i % 2 === (outerBeds ? 1 : 0);
@@ -159,8 +164,8 @@ export function entranceStep(f, parts, back, front, end, level, y, rise, onTerra
     (granite ? parts.trim : parts.stair).add(slab, x, 0, z, f.turn);
     if (front <= back) continue;
     if (f.grand && !granite && back > 0) stairCourt(f, parts, back, front, level, width, axis);
-    else if ((f.grand || f.charlotte || f.north) && !granite) clayLanding(f, parts, back, front, level, width, axis);
-    else if ((f.corner || (onTerrace && y === 0)) && !granite) tier(f, parts, back, front, level, width, axis);
+    else if ((f.grand || f.north) && !granite) clayLanding(f, parts, back, front, level, width, axis);
+    else if ((f.charlotte || f.corner || (onTerrace && y === 0)) && !granite) tier(f, parts, back, front, level, width, axis);
     else stoneLanding(f, granite ? parts.trim : parts.flags, back, front, level, width, axis);
   }
 }
@@ -175,7 +180,7 @@ export function footCourse(f, walk, flags, street) {
     const dx = x - f.top[0], dz = z - f.top[1];
     return [dx * f.v - dz * f.u, dx * f.u + dz * f.v];
   });
-  const width = f.width + 0.88, n = Math.round(width / 1.25);
+  const width = f.width + 0.88;
   // Return the paving under both planting wings, with the change
   // in depth at the outside face of each cheek. Keep the walk flush.
   const course = (span, axis, files, start) => {
@@ -194,7 +199,11 @@ export function footCourse(f, walk, flags, street) {
     }
     flags.add(field, f.top[0], street + 0.004, f.top[1], f.turn);
   };
-  course(width, 0, n, f.end - 0.024);
+  const cuts = f.charlotte ? aisleCuts(f, width / 2) : [-width / 2, width / 2];
+  for (let i = 1; i < cuts.length; i++) {
+    const span = cuts[i] - cuts[i - 1];
+    course(span, cuts[i] - span / 2, Math.max(1, Math.round(span / 1.25)), f.end - 0.024);
+  }
   if (f.grand) {
     for (const side of [-1, 1]) course(wingWidth, side * (width + wingWidth) / 2, 3, f.end - wingInset);
   }
@@ -473,41 +482,63 @@ export function charlotteWall(parts, point, first, length, turn, street, shadows
     box(trim, t, 0.14, -0.08, 0.14, 0.56, 0.6);
     box(rails, t, 0.065, -0.08, 0.065, 0.6, 1.05);
   }
+  // Each bed spans several recessed panels. The two end webs
+  // spread out from the foot of the wall to pick up the trough.
+  // Pull them back as the planting steps down beside each flight.
   const cuts = [0, 2, 4, count - 4, count - 2, count];
   for (let i = 0; i < cuts.length - 1; i++) {
     const left = cuts[i], right = cuts[i + 1];
     const tier = Math.min(i, cuts.length - 2 - i);
     const rim = -0.14 + tier * 0.275, reach = 0.62 + tier * 0.13;
-    const seat = rim - 0.18;
+    const seat = rim - 0.18, throat = seat - 0.42;
     const width = (right - left) * pitch, centre = (left + right) * pitch / 2;
     for (let j = left; j < right; j++) {
       const t = (j + 0.5) * pitch;
       const [x, z] = point(first + t);
-      const w = pitch - 0.025;
-      // Batter the foot, then rake the head out to the underside
-      // of the coping. The vertical flutes continue across the fold.
+      const w = pitch - 0.035;
+      // Slope the field back from the granite base. The soffit
+      // breaks sharply under the cantilever, above a recessed joint.
       const panel = casting([
-        [street + 0.32, w - 0.11, 0.27, 0, -0.07, 0, 0.04],
-        [street + 0.52, w, 0.33, 0, -0.1, 0, 0.06],
-        [seat - 0.59, w, 0.37, 0, -0.12, 0, 0.06],
-        [seat - 0.18, w, reach - 0.04, 0, -reach / 2, 0, 0.09],
-        [seat, w, reach - 0.04, 0, -reach / 2, 0, 0.09],
-      ]);
-      const { position, uv } = panel.attributes;
-      for (let k = 0; k < uv.count; k++) {
-        uv.setXY(k, position.getX(k) / 4, (position.getY(k) - street) / 2);
+        [street + 0.31, w, 0.31, 0, -0.055],
+        [throat - 0.045, w, 0.23, 0, -0.025],
+      ], 0.035);
+      const fascia = casting([
+        [throat, w - 0.12, 0.23, 0, -0.055],
+        [seat - 0.2, w, reach - 0.085, 0, -reach / 2],
+        [seat, w, reach - 0.085, 0, -reach / 2],
+      ], 0.065);
+      for (const face of [panel, fascia]) {
+        const { position, uv } = face.attributes;
+        for (let k = 0; k < uv.count; k++) {
+          uv.setXY(k, 0.5 + position.getX(k) / 4, (position.getY(k) - street) / 2);
+        }
+        walls.add(face, x, 0, z, turn);
       }
-      walls.add(panel, x, 0, z, turn);
-      box(cap, t, pitch - 0.015, reach - 0.07, 0.19, seat + 0.06, rim);
+      // Pair the supports on either side of the long bays. At a
+      // step in the planting each side carries its own change of rake.
+      for (const sign of [-1, 1]) {
+        const end = sign < 0 ? j === left : j === right - 1;
+        if (!end && (j - left + (sign > 0 ? 1 : 0)) % 2) continue;
+        const web = (y, span, depth) => [y, span, depth, sign * (w - span) / 2, -depth / 2];
+        stone.add(casting([
+          web(street + 0.19, 0.15, 0.23),
+          web(throat - 0.12, 0.19, 0.27),
+          web(seat - 0.21, end ? 0.56 : 0.37, reach - 0.012),
+          web(seat, end ? 0.56 : 0.37, reach - 0.012),
+        ], 0.028), x, 0, z, turn);
+      }
+      const lip = (y, cut) => [y, pitch - 0.016 - 2 * cut, 0.21 - 2 * cut, 0, 0.095 - reach];
+      cap.add(casting([lip(seat + 0.06, 0.022), lip(seat + 0.088, 0),
+        lip(rim - 0.018, 0), lip(rim, 0.018)], 0.014), x, 0, z, turn);
     }
-    // A dark bedding course under the projecting lip and a recessed
-    // soil plane between the two solid end returns.
-    box(trim, centre, width - 0.02, reach / 2, reach - 0.07, seat, seat + 0.06);
+    // Return the coping down the ends of the pocket. Set the soil
+    // between the inner edge of the cap and the rear parapet.
+    box(trim, centre, width - 0.02, reach / 2, reach - 0.085, seat, seat + 0.06);
     for (const t of [left * pitch + 0.1, right * pitch - 0.1]) {
-      box(cap, t, 0.18, reach / 2 - 0.02, reach - 0.29, seat + 0.06, rim);
+      box(cap, t, 0.18, reach / 2 - 0.04, reach - 0.31, seat + 0.06, rim);
     }
-    const bed = new THREE.BoxGeometry(width - 0.38, 0.03, reach - 0.29);
-    const [bx, bz] = point(first + centre, reach / 2 - 0.02);
+    const bed = new THREE.BoxGeometry(width - 0.38, 0.03, reach - 0.31);
+    const [bx, bz] = point(first + centre, reach / 2 - 0.04);
     border.add(tinted(bed, FRONTAGE.bronze), bx, rim - 0.075, bz, turn);
     const plants = (right - left) * 3;
     for (let j = 0; j < plants; j++) {
