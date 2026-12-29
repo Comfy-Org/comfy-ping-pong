@@ -1276,6 +1276,8 @@ export const FRONTAGE = {
   wilsonSage: '#a4bbae',
   // Turquoise painted render below the white cornice on upper Granby.
   neonHouse: '#56a7b9',
+  // Straw-coloured cladding on the recessed Church Street balconies.
+  churchGold: '#e0d79a',
   // Granby storefront fascias and the projecting theatre marquee.
   awnings: ['#8d4141', '#296561', '#3c4f61', '#ac6339'],
   // Pale buff brick on the two wings facing the Boush approach.

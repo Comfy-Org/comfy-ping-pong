@@ -3,7 +3,7 @@ import { building } from '../plan.js';
 import { buteCorner, buteCourt } from './ButeCourts.js';
 import { buteTower, sideEntry } from './ChurchBute.js';
 import { apartmentBay, streetFinish, towerPorch, woodBay } from './ChurchStreet.js';
-import { cornerBeds, panelCount, panelWing, terraceCut, towerFrame, towerWindows } from './ChurchPanels.js';
+import { churchCuts, cornerBeds, panelCount, panelWing, terraceCut, towerFrame, towerWindows } from './ChurchPanels.js';
 import { churchTerrace, towerLanding } from './ChurchTerrace.js';
 import { airBank, apartmentCorner } from './EastRoofs.js';
 import {
@@ -119,10 +119,10 @@ function postalHall(shops, { glass, decks }, r) {
 // The rear court retains the quieter brick and siding behind them.
 function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
   const terrace = face(mass, ring[7], ring[8]);
-  const outline = [...ring.slice(0, 8), ...terraceCut(terrace), ...ring.slice(8)];
+  const street = face(mass, ring[10], ring[0]);
+  const outline = [...ring.slice(0, 8), ...terraceCut(terrace), ...ring.slice(8), ...churchCuts(street)];
   mass.block(outline, { top: 13.87, tone: precast, roof: roofs[1], edges: false });
   roofSheets(decks, ring, 13.9, 10);
-  const street = face(mass, ring[10], ring[0]);
   const towerDepth = 2 * street.length / panelCount(10);
   churchTerrace(mass, terrace);
   const entry = face(mass, ring[9], ring[10]);

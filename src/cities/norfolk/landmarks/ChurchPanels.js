@@ -3,6 +3,7 @@ import { balcony, brickFace, face, lights, sash } from './StreetFront.js';
 import { openRail } from './FusionDuke.js';
 import { doors } from './NorthTrim.js';
 import { balconyDoor, slidingDoor } from './ChurchStreet.js';
+import { goldBay, loggiaInset } from './ChurchLoggias.js';
 
 // The completed Church Street building has coloured sheet panels around
 // the window pairs and recessed balconies, with pale lap siding between
@@ -84,7 +85,7 @@ export function towerFrame(f, edge, j, top) {
 // The shorter frontage centres paired balconies between blue panels.
 // On Church, alternate those groups with balconies flanking a gold bay.
 const blueGroup = ['blue', 'bluePorch', 'bluePorch', 'blue'];
-const goldGroup = ['goldPorch', 'gold', 'goldPorch'];
+const goldGroup = ['loggia', 'gold', 'loggia'];
 const repeat = ['siding', ...blueGroup, 'siding', 'siding', ...goldGroup, 'siding'];
 const groups = {
   7: ['siding', ...blueGroup, 'siding'],
@@ -99,6 +100,17 @@ const inset = 0.74;
 export function terraceCut({ length, point }) {
   const pitch = length / panelCount(7);
   return [point(2 * pitch), point(2 * pitch, -inset), point(4 * pitch, -inset), point(4 * pitch)];
+}
+
+// Only the two four-storey stacks cut into the long wall. The single
+// balcony beside the Bute entry retains its brick ground floor.
+export function churchCuts({ length, point }) {
+  const pitch = length / panelCount(10);
+  return groups[10].flatMap((type, i) => {
+    if (type !== 'loggia') return [];
+    const a = (i + 2) * pitch, b = a + pitch;
+    return [point(a), point(a, -loggiaInset), point(b, -loggiaInset), point(b)];
+  });
 }
 
 // On the terrace wing, brick returns surround a full-height pair
@@ -202,8 +214,9 @@ export function sideDoorStation(length) {
 export function panelWing(mass, brick, glass, grade, edge, j) {
   const { length: w, band, point } = grade;
   const type = groups[edge][edge === 10 ? j - 2 : j];
+  if (type === 'loggia' || type === 'gold') return goldBay(mass, brick, glass, grade, type === 'loggia');
   const porch = type === 'bluePorch' || type === 'goldPorch';
-  const pale = type === 'siding', yellow = type === 'gold' || type === 'goldPorch';
+  const pale = type === 'siding', yellow = type === 'goldPorch';
   const blue = edge === 7 ? t.neonHouse : t.rotundaGreen;
   const tone = type === 'grey' ? t.paint[1] : pale ? t.lintel : yellow ? t.masonry[3] : blue;
   const d = pale ? 0.42 : 0.79;
