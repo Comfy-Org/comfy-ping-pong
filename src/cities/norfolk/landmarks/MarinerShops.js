@@ -110,14 +110,45 @@ function sidelight(mass, glass, a, b) {
   band(0, w, 0.467, 0.548, 0.106, t.precast);
 }
 
-// The Fenchurch doors stay on the mapped wall. The four-light transom
-// spans both angled returns in a single plane under the suspended hood.
-export function marinerEntry(mass, glass, f, x, width) {
+// The third bay faces the Fenchurch crossing. Only the rendered shell
+// steps back here. The surveyed ring still defines the clear sidewalk.
+export function marinerOpening({ length }) {
+  const bay = 2, pitch = length / 4, x = (bay + 0.5) * pitch, width = pitch - 0.51;
+  return { bay, x, width, l: x - width / 2, r: x + width / 2, back: -0.94 };
+}
+
+export function marinerFootprint(ring) {
+  const side = edgeFrame(ring[2], ring[3]), { point } = side;
+  const { l, r, back } = marinerOpening(side);
+  return [ring[0], ring[1], ring[2], point(l), point(l, back), point(r, back), point(r), ring[3]];
+}
+
+// A flush stone border and a dark inset run from the door saddle
+// to the brick apron. Keep the entire pattern inside the lamp piers.
+function entryPaving(mass, { band, point }, { x, l, r, back }) {
+  band(l, r, 0, 0.012, 0.49, t.precast, back);
+  band(l + 0.14, r - 0.14, 0.012, 0.016, 0.36, t.slate, back + 0.23);
+  const d = (back + 0.23 + 0.36) / 2, step = (r - l) / 8;
+  for (let i = -2; i <= 2; i++) {
+    const u = x + i * step;
+    const tile = [point(u, d + step), point(u + step * 0.46, d),
+      point(u, d - step), point(u - step * 0.46, d)];
+    mass.block(tile, { base: 0.016, top: 0.019, tone: i % 2 ? t.cornice : t.patina, edges: false });
+  }
+}
+
+export function marinerEntry(mass, glass, f, entry) {
   const { band, panel, point, rect } = f;
-  const pane = width / 4, l = x - width / 2, r = x + width / 2;
-  const reveal = 0.46;
+  const { x, width, l, r, back } = entry;
+  const pane = width / 4, reveal = 0.46;
   band(l, r, 2.34, 2.431, reveal + 0.09, t.bronze);
-  band(x - pane, x + pane, 2.321, 2.34, reveal, t.cornice, 0.118);
+  band(l, r, 2.321, 2.34, reveal, t.cornice, back);
+  // Line up the two inset soffit lights with the door leaves.
+  for (const u of [x - pane / 2, x + pane / 2]) {
+    band(u - 0.22, u + 0.22, 2.292, 2.321, -0.06, t.bronze, -0.51);
+    band(u - 0.171, u + 0.171, 2.284, 2.292, -0.11, t.shop, -0.46);
+  }
+  entryPaving(mass, f, entry);
   band(l, r, 2.431, 3.1, reveal, t.bronze);
   band(l, r, 2.75, 2.815, reveal + 0.067, t.bronze, reveal);
   for (let i = 0; i < 4; i++) {
@@ -126,31 +157,27 @@ export function marinerEntry(mass, glass, f, x, width) {
     band(centre - 0.021, centre + 0.021, 2.431, 3.076, reveal + 0.049, t.bronze, reveal);
     if (i) band(a - 0.045, a + 0.045, 2.431, 3.1, reveal + 0.081, t.bronze, reveal);
   }
-  panel(x - pane, x + pane, 0.016, 2.34, t.bronze, 0.046);
-  band(x - 0.045, x + 0.045, 0.016, 2.34, 0.127, t.bronze);
+  const door = face(mass, point(0, back), point(f.length, back));
+  door.panel(x - pane, x + pane, 0.016, 2.34, t.bronze, 0.046);
+  door.band(x - 0.045, x + 0.045, 0.016, 2.34, 0.127, t.bronze);
   for (const s of [-1, 1]) {
     const jamb = x + s * pane, outer = x + s * (width / 2 - 0.071);
-    // Keep the deep part of the fold outside the apron. The narrow
-    // return picks up a different reflection from the fixed front light.
-    const corner = outer - s * 0.11;
-    const inner = point(jamb, 0.012), fold = point(corner, 0.012), end = point(outer, reveal);
-    sidelight(mass, glass, s < 0 ? end : inner, fold);
-    sidelight(mass, glass, fold, s < 0 ? inner : end);
-    band(corner - 0.042, corner + 0.042, 0, 2.34, 0.123, t.bronze);
+    const inner = point(jamb, back), end = point(outer, reveal);
+    sidelight(mass, glass, s < 0 ? end : inner, s < 0 ? inner : end);
     band(outer - 0.048, outer + 0.048, 0, 3.1, reveal + 0.083, t.bronze);
-    band(jamb - 0.049, jamb + 0.049, 0, 2.34, 0.122, t.bronze);
+    door.band(jamb - 0.049, jamb + 0.049, 0, 2.34, 0.122, t.bronze);
     const a = Math.min(x, jamb), b = Math.max(x, jamb);
-    glass.panel(point(a + 0.051), point(b - 0.051), 0.383, 2.28, t.windows[2], 0.068, t.sky);
-    band(a + 0.04, b - 0.04, 0.016, 0.383, 0.11, t.bronze);
-    panel(a + 0.087, b - 0.087, 0.089, 0.314, t.silver, 0.121);
-    band(a + 0.04, b - 0.04, 0.91, 0.993, 0.116, t.bronze);
+    glass.panel(door.point(a + 0.051), door.point(b - 0.051), 0.383, 2.28, t.windows[2], 0.068, t.sky);
+    door.band(a + 0.04, b - 0.04, 0.016, 0.383, 0.11, t.bronze);
+    door.panel(a + 0.087, b - 0.087, 0.089, 0.314, t.silver, 0.121);
+    door.band(a + 0.04, b - 0.04, 0.91, 0.993, 0.116, t.bronze);
     const pull = x + s * 0.143;
     for (const y of [0.954, 1.51]) {
-      band(pull - 0.052, pull + 0.052, y - 0.044, y + 0.044, 0.121, t.bronze, 0.058);
+      door.band(pull - 0.052, pull + 0.052, y - 0.044, y + 0.044, 0.121, t.bronze, 0.058);
     }
-    band(pull - 0.03, pull + 0.03, 0.89, 1.574, 0.144, t.silver, 0.112);
+    door.band(pull - 0.03, pull + 0.03, 0.89, 1.574, 0.144, t.silver, 0.112);
   }
-  band(x - pane, x + pane, 0, 0.016, 0.23, t.silver);
+  door.band(x - pane, x + pane, 0, 0.021, 0.23, t.silver);
 
   // Fold the hood around the two lamp piers. Keep the ties and
   // recessed soffit lights between the door swing and the cornice.
@@ -182,24 +209,34 @@ export function marinerEntry(mass, glass, f, x, width) {
 
 // A single mitre joins the two court elevations. Offset both faces
 // by the same perpendicular distance, including behind the parapet.
-export function returnBands(mass, side, court, top) {
+export function returnBands(mass, brick, side, court, top, entry) {
   const w = side.length, end = court.length;
+  const { l, r, back } = entry, { point, band } = side;
+  brickFace(brick, court.point(0), court.point(end), top, t.masonry[0]);
+  // Continue the bond across the head, leaving the splayed glass
+  // clear all the way to the recessed pair of doors.
+  for (const [a, b] of [[0, l], [r, w]]) {
+    brickFace(brick, point(a), point(b), top, t.masonry[0], 0, { offset: a });
+  }
+  brickFace(brick, point(l), point(r), top, t.masonry[0], 2.34, { offset: l, rise: 2.34 });
+  band(l, r, 2.34, top, 0, t.masonry[0], back);
+
   const corner = court.point(0), p = side.point(w, 1), q = court.point(0, 1);
   const dx = p[0] + q[0] - 2 * corner[0], dz = p[1] + q[1] - 2 * corner[1];
   const scale = 2 / (dx * dx + dz * dz);
   const joint = d => [corner[0] + dx * scale * d, corner[1] + dz * scale * d];
-  const fold = (base, high, depth, tone, back = 0, reach) => {
-    const l = reach === undefined ? 0 : w - reach, r = reach ?? end;
-    const strip = [side.point(l, depth), joint(depth), court.point(r, depth),
-      court.point(r, back), joint(back), side.point(l, back)];
+  const fold = (base, high, depth, tone, back = 0, start = 0, finish = end) => {
+    const strip = [side.point(start, depth), joint(depth), court.point(finish, depth),
+      court.point(finish, back), joint(back), side.point(start, back)];
     mass.block(strip, { base, top: high, tone, soffit: true, edges: false });
   };
   // Close the seam between the two brick skins with a narrow pier.
   // Its foot stops short of both display sills.
-  fold(0, 0.54, 0.235, t.cornice, 0, 0.21);
-  fold(0.54, top - 1.13, 0.205, t.masonry[2], 0, 0.147);
-  fold(top - 1.13, top - 0.72, 0.268, t.precast, 0, 0.22);
-  fold(0, 0.44, 0.1, t.cornice);
+  fold(0, 0.54, 0.235, t.cornice, 0, w - 0.21, 0.21);
+  fold(0.54, top - 1.13, 0.205, t.masonry[2], 0, w - 0.147, 0.147);
+  fold(top - 1.13, top - 0.72, 0.268, t.precast, 0, w - 0.22, 0.22);
+  band(0, l, 0, 0.44, 0.1, t.cornice);
+  fold(0, 0.44, 0.1, t.cornice, 0, r);
   fold(3.632, 3.68, 0.581, t.patina, 0.49);
   fold(3.68, 4.02, 0.55, t.slate);
   fold(4.02, 4.13, 0.59, t.precast);

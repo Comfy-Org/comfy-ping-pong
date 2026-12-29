@@ -15,7 +15,7 @@ import { kindredFootprint, kindredElevation } from './Kindred.js';
 import { lincolnRows } from './LincolnRows.js';
 import { displayFrame, marinerLight } from './MarinerCorner.js';
 import {
-  displayBay, marinerBays, marinerEntry, pairedSills, returnBands, shopCount, woodParapet,
+  displayBay, marinerBays, marinerEntry, marinerOpening, pairedSills, returnBands, shopCount, woodParapet,
 } from './MarinerShops.js';
 import {
   clerestory, loadingDoor, postalBays, postalDocks, postalFront, postalPlinth, postalReturn, serviceCourt,
@@ -316,17 +316,17 @@ function works(shops, { glass, decks }, r) {
 export function marinerReturn(mass, brick, decks, { ring, top }, glass) {
   roofSheets(decks, ring, top + 0.025, 0);
   const side = face(mass, ring[2], ring[3]), court = face(mass, ring[3], ring[0]);
-  returnBands(mass, side, court, top);
+  const entry = marinerOpening(side);
+  returnBands(mass, brick, side, court, top, entry);
   for (const f of [side, court]) {
     const w = f.length;
-    brickFace(brick, f.point(0), f.point(w), top, masonry[0]);
     const pitch = w / 4;
     if (f === side) airBank(mass, f, w * 0.64, 6.4, top + 0.025, 2);
     marinerBays(brick, f, top, pitch);
     for (let j = 0; j < 4; j++) {
       const x = pitch * (j + 0.5);
-      if (f === side && j === 2) {
-        marinerEntry(mass, glass, f, x, pitch - 0.51);
+      if (f === side && j === entry.bay) {
+        marinerEntry(mass, glass, f, entry);
       } else {
         displayFrame(f, x, pitch - 0.59, 3, 0.74);
         marinerLight(glass, f, x, pitch - 0.59, 0.74, 3.3, 3, j);
