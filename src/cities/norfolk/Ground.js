@@ -455,11 +455,13 @@ export class Ground {
     const granby = granbyWalk(plan.roads, avenues, shadows);
     this.colliders.push(...granby.colliders);
     const lots = surfaceLots(plan, avenues, { mass, turf, shrubs, shadows, colliders: this.colliders, kerbs, roadway });
+    const layNearby = (radius, maxTriangles) => (flat, material, name, tile = 1) =>
+      this._lay(flat, material, name, tile, STREET, {
+        cullRanges: 'compact', rangeSize: nearbyTriangleRanges(flat.at, radius, maxTriangles),
+      });
     // Separate distant blocks even on sparse layers. Dense kerb bends
     // and sidewalk returns also need a cap on triangles per range.
-    const laySurface = (flat, material, name, tile = 1) => this._lay(flat, material, name, tile, STREET, {
-      cullRanges: 'compact', rangeSize: nearbyTriangleRanges(flat.at, 96, 128),
-    });
+    const laySurface = layNearby(96, 128);
     laySurface(lots.paving, surface.bayAsphalt(), 'Parking asphalt');
     // Use the avenue distance tiers without a shadow pass for these small fittings.
     this.chunks.addStatic('parking-fittings', lots.fittings, { instanceLOD: avenueProps.instanceLOD, cameraOnly: true });
@@ -474,9 +476,7 @@ export class Ground {
     this._parkingBays = avenues.bays;
     // Paint density varies from solid lines to rows of crossing bars.
     // Start a new range 48 m from the first mark, keeping paint order.
-    const layMarkings = (flat, material, name) => this._lay(flat, material, name, 1, STREET, {
-      cullRanges: 'compact', rangeSize: nearbyTriangleRanges(flat.at, 48),
-    });
+    const layMarkings = layNearby(48);
     layMarkings(avenues.stalls, surface.parkingStripe(), 'Parking bays');
     laySurface(avenues.brick, surface.granbyPavers(), 'Brick walks and shop aprons', 1.92);
     // Adjacent triangles can belong to separate blocks along Granby.
@@ -504,11 +504,11 @@ export class Ground {
     this._lay(ramp.paint, surface.yellow(), 'Scope garage divider');
     layMarkings(avenues.yellow, surface.yellow(), 'Dividing lines');
     layMarkings(avenues.white, surface.paint(), 'Lane lines');
-    // Each parallel strip follows the corridor separately. Skip the hidden
-    // stretches between visible runs without changing their paint order.
-    const trackRanges = { cullRanges: 'compact', rangeSize: 32 };
-    this._lay(tracks.bed, surface.granbyPavers(), 'Tide track paving', 1.92, STREET, trackRanges);
-    this._lay(tracks.grooves, surface.asphalt(), 'Tide rail grooves', 1, STREET, trackRanges);
+    // Each parallel strip restarts at the other end of the corridor.
+    // Split at those jumps and cap dense curves without reordering the paint.
+    const layTrack = layNearby(16, 80);
+    layTrack(tracks.bed, surface.granbyPavers(), 'Tide track paving', 1.92);
+    layTrack(tracks.grooves, surface.asphalt(), 'Tide rail grooves');
     laySurface(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25);
     // This layer spans the west and north walks and the Memorial court.
     // Skip the gaps between visible stretches without changing paint order.
