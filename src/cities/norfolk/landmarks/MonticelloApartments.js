@@ -1,6 +1,5 @@
 import { bankCourtDoors, courtPortal, courtWindow } from './BankCourt.js';
-import { canopyTrim, exitPair, garagePortal } from './BankPortals.js';
-import { bar } from './NorthTrim.js';
+import { bankFanlight, canopyTrim, exitPair, garagePortal } from './BankPortals.js';
 import { edgeFrame } from './Frontage.js';
 import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
@@ -683,49 +682,7 @@ function bankEntrance(mass, glass, f, centre, stone) {
   }
   for (const d of [-1.4, -4.2, -7]) band(left, right, 3.51, soffit, d, bronze, d - 0.4);
   band(left, right, 3.45, soffit, -0.24, FRONTAGE.lancet, -1.41);
-  // The transom fans out above a shallow curved sill. Keep the
-  // fascia blank, with a thin enamel return below the blue header.
-  const span = right - centre;
-  const rise = t => 4.24 + 0.65 * t * (2 - t);
-  const arch = t => rect(left + span * t, right - span * t, 0.26, -0.3);
-  const cap = t => rect(left + span * t, right - span * t, 0.225, 0.125);
-  band(left, right, 3.45, 4.24, 0.21, precast, -0.31);
-  band(left, right, 3.45, 3.87, 0.29, FRONTAGE.awnings[2], -0.34);
-  band(left, right, 3.45, 3.512, 0.308, patina, -0.36);
-  for (const x of [centre - 1.38, centre + 1.38]) {
-    band(x - 0.156, x + 0.156, 3.602, 3.76, 0.323, slate, 0.26);
-    for (const dx of [-0.068, 0.068]) {
-      panel(x + dx - 0.036, x + dx + 0.036, 3.646, 3.718, dx < 0 ? FRONTAGE.tires : patina, 0.334);
-    }
-  }
-  panel(left, right, 4.24, 5.56, recess, 0.09);
-  glass.panel(point(left), point(right), 4.24, 5.56, windows[2], 0.12, officeGlass[1]);
-  band(left, right, 5.31, 5.36, 0.18, silver, 0.11);
-  for (let j = -6; j <= 6; j++) {
-    const lower = centre + j * (span - 0.26) / 6, upper = centre + j * (span - 0.046) / 6;
-    bar(mass, f, lower, rise(1 - Math.abs(lower - centre) / span) - 0.04, upper, 5.56, 0.072, 0.216, lintel);
-  }
-  for (let j = 0; j < 10; j++) {
-    const t = j / 10, u = (j + 1) / 10;
-    mass.loft(arch(t), arch(u), rise(t), rise(u), precast);
-    mass.loft(cap(t), cap(u), rise(t) + 0.096, rise(u) + 0.096, lintel);
-  }
-  // Raked joints run up from the lower bed to the curved sill.
-  for (const side of [-1, 1]) {
-    const joint = x => rect(x - 0.014, x + 0.014, 0.273, 0.25);
-    for (let j = 1; j <= 5; j++) {
-      const t = j / 6, end = centre + side * (right - centre) * (1 - t);
-      mass.loft(joint(end - side * (1 - t) * 0.21), joint(end), 4.24, rise(t), cornice);
-    }
-    const x = centre + side * (right - centre);
-    band(x - 0.379, x + 0.379, 3.86, 4.24, 0.284, lintel, -0.38);
-    band(x - 0.403, x + 0.403, 4.24, 4.329, 0.327, cornice, -0.41);
-  }
-  band(left, right, 3.96, 4.24, 0.26, lintel, 0.18);
-  const key = half => rect(centre - half, centre + half, 0.317, 0.23);
-  mass.loft(key(0.156), key(0.223), 4.18, 4.96, lintel, { cap: true, soffit: true });
-  band(left, right, 3.963, 4.027, 0.308, cornice, 0.24);
-  band(left, right, 5.56, 5.73, 0.27, lintel);
+  bankFanlight(mass, glass, f, left, right);
 
   const lobby = face(mass, point(door, -1.48), point(end, -1.48));
   panes(glass, lobby, 0, end - door, 0.08, 4.19, 4, 2);

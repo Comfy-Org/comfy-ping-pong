@@ -12,7 +12,7 @@ import { paveApproach } from './Median.js';
 import { arenaGardens, arenaRoad, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
   pressAisle, hotelAvenue, scopeAvenue, westboundApproach, scopeDrives, stationDrive } from './BrambletonStreet.js';
 import { hotelVerge, monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
-import { bankStreet } from './BankStreet.js';
+import { bankStreet, bankGarageDrive } from './BankStreet.js';
 import { collegeLaneId, eastWilsonId, granbyStreet, granbyDrive, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
 import { kindredStreet, poseyLane } from './KindredStreet.js';
 import { poseyCourts } from './PoseyLane.js';
@@ -382,6 +382,7 @@ export class Ground {
         arenaRoad(r, kerbs, roadway, mass);
         continue;
       }
+      if (r.id === bankGarageDrive) continue; // brick apron and asphalt crossing laid together on Bank
       if (marketDrives.has(r.id) || r.id === harbourDrive || r.id === granbyDrive || r.id === studioApproach || r.id === yorkAisle || r.id === yorkLoadingLane ||
           bankLanes.has(r.id) || exchangeLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) ||
           r.id === madisonId || r.id === wilsonId || r.id === eastWilsonId ||

@@ -11,6 +11,8 @@ import { face } from './landmarks/StreetFront.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 
+export const bankGarageDrive = 407973493;
+
 // Interpolate only on the short downtown reaches where the way is
 // monotone. Offsets are across Bank and along the fall of Freemason.
 function section(pts, axis) {
@@ -28,7 +30,7 @@ function section(pts, axis) {
 // aim each warning plate along its own half of the surveyed crossing.
 function garageWalks(roads, paths, { landings, downtown, brambleton }, station) {
   const path = id => paths.find(p => p.id === id);
-  for (const [id, drive] of [[1215394584, 407973493], [1215394585, 20593380]]) {
+  for (const [id, drive] of [[1215394584, bankGarageDrive], [1215394585, 20593380]]) {
     const { pts: [a, centre, b], width } = path(id);
     const half = roads.find(r => r.id === drive).width / 2;
     for (const end of [a, b]) {
@@ -121,14 +123,32 @@ function stationBed(mass, plot, sign, { shrubs, shadows, street }) {
 
 // The sidewalk cuts across the radius before the driveway straightens.
 // Continue the jointed granite flush through this part of the turn.
-function apronStones(mass, arc, sign) {
+function apronStones(mass, arc, sign, height = 0.008) {
   for (let i = 0; i < 8; i++) {
     const piece = bevel => {
       const a = i + 0.014 + bevel, b = i + 0.986 - bevel;
       const plan = [arc(a, bevel), arc(b, bevel), arc(b, 0.34 - bevel), arc(a, 0.34 - bevel)];
       return sign < 0 ? plan : plan.reverse();
     };
-    mass.loft(piece(0), piece(0.019), 0, 0.008, i % 3 ? FRONTAGE.precast : FRONTAGE.cornice, { cap: true });
+    mass.loft(piece(0), piece(0.019), 0, height, i % 3 ? FRONTAGE.precast : FRONTAGE.cornice, { cap: true });
+  }
+}
+
+// Flush iron casting in the brick apron. Clip both sets of raised
+// ribs to the inner disc, leaving a smooth bearing ring.
+function apronCover(mass, x, z) {
+  const ring = r => Array.from({ length: 24 }, (_, i) =>
+    [x + r * Math.cos(i * Math.PI / 12), z + r * Math.sin(i * Math.PI / 12)]);
+  for (const [r, y, tone] of [[0.343, 0.006, FRONTAGE.tires], [0.324, 0.009, FRONTAGE.slate],
+    [0.287, 0.012, FRONTAGE.tires]]) {
+    mass.block(ring(r), { top: y, tone, roof: tone, edges: false });
+  }
+  for (const sign of [-1, 1]) {
+    const { band } = face(mass, [x, z], [x + 1, z + sign]);
+    for (let i = -4; i <= 4; i++) {
+      const d = i * 0.055, w = Math.sqrt(0.27 ** 2 - d ** 2);
+      band(-w, w, 0.012, 0.016, d + 0.007, FRONTAGE.slate, d - 0.007);
+    }
   }
 }
 
@@ -236,31 +256,28 @@ export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt,
 
   // Flare the garage drive at both ends. The outer returns stop in
   // the brick margin, leaving the crossing and portal apron level.
-  const garage = roads.find(r => r.id === 407973493);
-  const [, [walkX, walkZ], [gateX, gateZ]] = garage.pts;
+  const garage = roads.find(r => r.id === bankGarageDrive);
+  const [streetEnd, [walkX, walkZ], [gateX, gateZ]] = garage.pts;
   const radius = 2.53, throat = garage.width / 2;
-  const apron = (side, pad) => [[gateX - 0.1, gateZ + side * (2.35 + pad)],
-    [walkX - 2.3, walkZ + side * (throat + pad)]];
-  for (const [layer, pad] of [[kerbs, 0.32], [asphalt, 0]]) {
-    layer.shape([...apron(-1, pad), ...apron(1, pad).reverse()]);
-  }
-  // Splay the two files of concrete flags from the portal to the
-  // narrower asphalt drive. Leave the entire painted crossing clear.
-  const nose = walkX - 2.3, gate = gateX - 0.015;
-  const apronPoint = (t, side) => [gate + (nose - gate) * t,
-    gateZ + (walkZ - gateZ) * t + side * (2.35 + (throat - 2.35) * t)];
-  landings.push({ length: nose - gate, width: garage.width,
-    at: (t, d) => apronPoint(t / (nose - gate), -d / throat) });
+  const walk = paths.find(p => p.id === 1215394584);
+  const nose = walkX - walk.width / 2 - 0.08;
+  asphalt.ribbon([streetEnd, [walkX, walkZ], [nose, walkZ]], garage.width, false);
+  // The brick paving runs through to the sill. The return beside the
+  // shop window bends more sharply than the one at the lobby doors.
+  brick.shape([[gateX - 0.02, gateZ - 2.55], [68, gateZ - 2.55],
+    [68, gateZ + 2.55], [gateX - 0.02, gateZ + 2.55]]);
+  apronCover(mass, nose - 1.55, walkZ + 0.7);
   for (const side of [-1, 1]) {
-    const curb = (t, d) => {
-      const [x, z] = apronPoint(t, side);
-      return [x, z + side * d];
-    };
-    // End the raised stones in the brick margin. The last course
-    // slopes down before the tactile plates on the through walk.
-    const run = Array.from({ length: 4 }, (_, i) => d => curb(i / 3, d));
-    sidewalkCurb(mass, run, 0.29, false, true);
-    const z = garage.pts[0][1] + side * throat;
+    // Meet the skew edge of the actual walk at each corner.
+    const { point } = edgeFrame(walk.pts[1], walk.pts[side < 0 ? 2 : 0]);
+    apronStones(mass, (i, d) => {
+      const t = i / 8;
+      const flare = side < 0 ? 0.83 : 0.32;
+      const [x, z] = point(throat + flare + d, -side * walk.width / 2);
+      const start = gateZ + side * (2.16 + d);
+      return [gateX + (x - gateX) * t, start + (z - start) * t + side * flare * (t ** 4 - t)];
+    }, -side, 0.029);
+    const z = streetEnd[1] + side * throat;
     const local = (u, v) => street(z + side * v, -half - u);
     turn(local, radius);
     const curve = Array.from({ length: 9 }, (_, i) => {
