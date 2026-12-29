@@ -856,7 +856,11 @@ export class Ground {
           return stairRanges.get(material) ?? 128;
         },
       });
-      this._plaza = this._lay(new Flat().shape(PLAZA.ring, PLAZA.holes), surface.plaza(), 'Scope Plaza', surface.PAVER * 16, 0);
+      // Split where triangulation jumps across the plaza and cap dense
+      // runs along the perimeter without reordering the paving.
+      const paving = new Flat().shape(PLAZA.ring, PLAZA.holes);
+      this._plaza = this._lay(paving, surface.plaza(), 'Scope Plaza', surface.PAVER * 16, 0,
+        { rangeSize: nearbyTriangleRanges(paving.at, 176, 32) });
     }
     this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena, shadows, benches);
     if (benches.length) {
