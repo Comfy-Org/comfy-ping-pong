@@ -123,7 +123,10 @@ export class AvenueSlabs extends Flat {
       // Short bends and crossing ramps elsewhere keep a plain course.
       for (const side of [-1, 1]) {
         if (keyed) {
-          this.edging(point, inner, half, side, n, step, inlays, shadows);
+          const paired = i => side === run.side && kerbs && i % 4 === 2 && i < n - 1 &&
+            !valves.has(i) && !(driveEnd && i === n - 2) &&
+            kerbs.some(([a, b]) => i * step > a && (i + 1) * step < b);
+          this.edging(point, inner, half, side, n, step, inlays, shadows, paired);
           continue;
         }
         const a = side > 0 ? half : -inner, b = side > 0 ? inner : -half;
@@ -681,12 +684,33 @@ export class AvenueSlabs extends Flat {
     shadows.patch(0, STREET, 0, 0, [[rim(-0.016), 0], [rim(0), 0.48], [rim(0.037), 0]], 0.001);
   }
 
+  // Turn the soldiers lengthwise in two files between the granite
+  // ends. Cut the outer file on half bricks to stagger the mortar.
+  runningBond(point, start, end, inner, half, side, index) {
+    const count = Math.max(2, Math.round((end - start) / 0.21));
+    const pitch = (end - start) / count, width = (half - inner) / 2;
+    for (let row = 0; row < 2; row++) {
+      const d = side * (inner + (row + 0.5) * width);
+      for (let j = 0; j < count + row; j++) {
+        const origin = start + (j - row / 2) * pitch;
+        const l = Math.max(start, origin), r = Math.min(end, origin + pitch);
+        const tile = (s, tone, y) => {
+          const corner = (t, v) => point(t, d + (0.5 - v) * (width - 2 * s),
+            ((index + j + row * 7) % 20 + 0.09 + v * 0.82) / 20,
+            (0.16 + 0.68 * (t - origin) / pitch) * BORDER, tone, y);
+          return [corner(l + s, 0), corner(r - s, 0), corner(r - s, 1), corner(l + s, 1)];
+        };
+        this.bevel(tile(0, 0.22, -0.006), tile(0.005, 1, 0));
+      }
+    }
+  }
+
   // A narrow granite course between the concrete and the brick. Cut
   // the stone at each slab, then turn it out to the kerb at the headers.
   // The field and the groove share their low edge, six mm below grade.
-  edging(point, inner, half, side, n, step, inlays, shadows) {
+  edging(point, inner, half, side, n, step, inlays, shadows, paired) {
     const width = 0.074, stoneEdge = inner + width;
-    const stone = (a, b, lo, hi, tone) => {
+    const stone = (a, b, lo, hi, tone, shade = false) => {
       const centre = (a + b) / 2;
       const edge = (s, light, y) => {
         const vertex = (t, r) => point(t, r, 0.5 + (t - centre) * 0.34, 0.5 + r - side * inner, light, y);
@@ -694,6 +718,10 @@ export class AvenueSlabs extends Flat {
         return [vertex(a + s, l - s), vertex(b - s, l - s), vertex(b - s, r + s), vertex(a + s, r + s)];
       };
       this.bevel(edge(0, 0.19, -0.006), edge(0.009, tone, 0));
+      if (shade && shadows) {
+        const rim = inset => edge(inset).map(([x, , z]) => [x, z]);
+        shadows.patch(0, STREET, 0, 0, [[rim(0.014), 0], [rim(0), 0.43], [rim(-0.03), 0]], 0.001);
+      }
     };
     const straight = (a, b, i) => {
       stone(a, b, inner, stoneEdge, i % 2 ? 0.59 : 0.52);
@@ -723,6 +751,17 @@ export class AvenueSlabs extends Flat {
         straight(a, mid - fanHalf, i);
         this.brickFan(point, mid, inner, half, side, i, shadows);
         straight(mid + fanHalf, b, i);
+      } else if (paired?.(i)) {
+        // Centre the two keys on the staggered flag joints. Their
+        // bedding shadow fades into the clay without tinting the tops.
+        const left = a + step / 4, right = b - step / 4, key = 0.06;
+        straight(a, left - key, i);
+        straight(right + key, b, i);
+        stone(left + key, right - key, inner, stoneEdge, 0.52);
+        this.runningBond(point, left + key, right - key, stoneEdge, half, side, i);
+        for (const x of [left, right]) {
+          stone(x - key, x + key, inner, half, 0.86, true);
+        }
       } else straight(a, b, i);
     }
   }
