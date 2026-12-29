@@ -164,10 +164,6 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   curb(narrow, [[132.49, 572.18], [100.46, 583.03]], -1);
   const eastLip = [[156.65, 563.98], d[10]];
   curb(deck, [[279.92, 547.46], ...d.slice(1, 11), eastLip[0]], -1);
-  pave([...path(1493526845).slice(0, 3), [25.71, 595.94]]);
-  const garage = path(392769170);
-  pave([[30.06, 594.51], garage[1], [116, 565.57], [131.6, 561.83],
-    [139.37, 558.67], path(1216906646)[1]]);
   pave([...path(1216906648), path(1216906649)[1], ...path(1216906650).slice(1)]);
   // The roof follows the City Hall diagonal. Continue the same brick
   // bond to the display cases and square off the walk under both lifts.
@@ -193,22 +189,8 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
     banks(mass, borders, [point(sill, edge), ...arc], 0, [side]);
     crossingBed.shape([point(start), ...arc, point(bend + 0.6)]);
   };
-  // Taper the four concrete files from the Bank arch across the
-  // through walk. Asphalt starts at the far joint.
-  const garageDrive = road(834863889);
-  const exit = edgeFrame(garageDrive.pts[2], garageDrive.pts[0]).point;
-  const fan = (t, d) => {
-    const p = at(shopsFront.length - d), q = exit(4.36, d * 1.9 / 3.8);
-    return p.map((v, i) => v + (q[i] - v) * t / 4.36);
-  };
-  landings.push({ at: fan, length: 4.36, width: 7.6, files: 4 });
-  drive(garageDrive, [exit(4.36), garageDrive.pts[0]]);
-  // The carriageway drops a lane here. Carry the brick around
-  // the longer return up to the opening for the Bank crosswalk.
-  const corner = edgeFrame(returnRoad.pts[0], returnRoad.pts[1]).point(12.1, -returnRoad.width / 2);
-  brick.shape([corner, [16, 601], exit(6), exit(13)]);
-  flare(exit, -1, 4.36, 7.3, 12.5, corner);
-  flare(exit, 1, 4.36, 5.4, 8.46, edgeFrame(...bankLip).point(0, wide.width / 2));
+  bankApproach({ road, path, pave, shopsFront, bankLip, wide, returnRoad },
+    { downtown, landings, borders, brick, crossingBed }, mass);
 
   // The Talbot driveway joins City Hall at a skew. Ease both banks
   // into the avenue, holding the narrower throat across the ladder.
@@ -395,4 +377,57 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   ];
   grove.forEach((at, i) => plant(at, i < 9 ? 0.81 : 1.03, i + 17));
   return northCorners({ path, pave, northCrossings, landings, borders, brick, grass }, mass);
+}
+
+function bankApproach({ road, path, pave, shopsFront, bankLip, wide, returnRoad },
+  { downtown, landings, borders, brick, crossingBed }, mass) {
+  // At Bank the drive leaves the arch at a skew. Cut the ends of
+  // both through walks to the taper so the four paving files share
+  // their outer joints with the last slabs on either side.
+  const at = shopsFront.point;
+  const garageDrive = road(834863889);
+  const exit = edgeFrame(garageDrive.pts[2], garageDrive.pts[0]).point;
+  const sill = 4.6, throat = 2.32, half = 3.8;
+  const fan = (t, offset) => {
+    const p = at(shopsFront.length - offset), q = exit(sill, offset * throat / half);
+    return p.map((v, i) => v + (q[i] - v) * t / sill);
+  };
+  landings.push({ at: fan, length: sill, width: half * 2, files: 4 });
+  const join = (side, a, b) => {
+    const walk = edgeFrame(a, b);
+    const [x, z] = fan(0, side * half), [u, v] = fan(sill, side * half);
+    const [dx, dz] = [u - x, v - z];
+    const project = ([p, q]) => (p - x) * dz - (q - z) * dx;
+    const scale = project(a) - project(walk.point(1));
+    const station = project(a) / scale;
+    return { end: walk.point(station), cut: project(walk.point(station, 1)) / scale };
+  };
+  const bankWalk = path(1493526845), garage = path(392769170);
+  const west = join(-1, bankWalk[2], bankWalk[3]);
+  const east = join(1, garage[0], garage[1]);
+  pave([...bankWalk.slice(0, 3), west.end]);
+  downtown.at(-1).endCut = west.cut;
+  const first = downtown.length;
+  pave([east.end, garage[1], [116, 565.57], [131.6, 561.83],
+    [139.37, 558.67], path(1216906646)[1]]);
+  downtown[first].startCut = east.cut;
+
+  // The avenue loses a lane here. Sweep each curb tangent to its
+  // own gutter and fill the entire space between them with asphalt.
+  const turn = edgeFrame(returnRoad.pts[0], returnRoad.pts[1]);
+  const lip = edgeFrame(...bankLip);
+  const bend = (side, start, control, end) => {
+    const a = exit(sill, side * throat), b = exit(start, side * throat);
+    const line = Array.from({ length: 13 }, (_, i) => {
+      const t = i / 12, s = 1 - t;
+      return a.map((p, k) => s ** 3 * p + 3 * t * s * s * b[k]
+        + 3 * t * t * s * control[k] + t ** 3 * end[k]);
+    });
+    banks(mass, borders, line, 0, [side]);
+    return line;
+  };
+  const outer = bend(-1, 10.3, turn.point(6.5, -returnRoad.width / 2), turn.point(12.1, -returnRoad.width / 2));
+  const inner = bend(1, 7.3, lip.point(-2.18, wide.width / 2), lip.point(0, wide.width / 2));
+  brick.shape([outer.at(-1), [16, 601], exit(6), exit(13)]);
+  crossingBed.shape([...outer, turn.point(12.1), garageDrive.pts[0], bankLip[0], ...inner.reverse()]);
 }
