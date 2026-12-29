@@ -1271,6 +1271,8 @@ export const FRONTAGE = {
   // Yellow block at the Wilson theatre and painted planes on West Olney.
   theatreBlock: '#e4b855',
   studioPaint: ['#267dba', '#1d9e81', '#f2ba39', '#dd4752', '#ec8345', '#5063a7'],
+  // Folded lime lining under the planted corner canopy on Grace.
+  fusionLime: '#b7d947',
   // Painted brick and sage shop surrounds on the east corner of Granby and Wilson.
   wilsonBlue: '#aac8f3',
   wilsonSage: '#a4bbae',

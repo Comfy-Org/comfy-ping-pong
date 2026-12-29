@@ -21,26 +21,43 @@ export function graceCorner(mass, side, grace, top) {
   }
   const width = 2 * w / 9;
   slab(width, 2.2, 0.13, top, top + 1.28, t.glass);
+  slab(width + 0.48, 3.13, 1.45, top + 1.24, top + 1.28, t.cornice);
   slab(width + 0.54, 3.19, 1.51, top + 1.28, top + 1.46, t.slate);
   slab(width + 0.57, 3.22, 1.55, top + 1.46, top + 1.74, indigo);
   slab(width + 0.59, 3.24, 1.57, top + 1.74, top + 1.81, t.tires);
   const brow = top / 4 + 0.28;
-  slab(width + 0.45, 2.15, 1.89, brow, brow + 0.082, leafTints[3]);
+  slab(width + 0.45, 2.15, 1.89, brow, brow + 0.082, t.fusionLime);
   slab(width + 0.45, 2.15, 1.92, brow + 0.082, brow + 0.53, t.slate);
   slab(width + 0.48, 2.18, 1.95, brow + 0.53, brow + 0.59, t.silver);
-  slab(w / 9, 1.32, 0.23, 0.04, top + 1.28, t.tires);
+  // Leave the front open below the transom for the inset door pair.
+  slab(0.08, 1.32, 0.23, 0.04, 2.56, t.tires);
+  slab(w / 9, 1.32, 0.23, 2.56, top + 1.24, t.tires);
+  // One mitred post closes the gap between the two glazing planes.
+  slab(0.068, 0.068, 0.35, 0.06, top + 1.24, t.tires);
 }
 
 // The broad green panel and its two narrow companions sit behind
 // folded returns. Stagger the foliage in the existing vertex colour batch.
 function planting(mass, { band, panel, point }, a, b, top) {
-  const head = top - 0.67;
+  const brow = top / 4 + 0.28, head = top - 0.67;
+  // The upper blue box projects over the planting. The pale parapet
+  // steps back from its folded metal cap below the flying roof.
+  band(a, b, top, top + 0.075, 1.12, t.slate);
+  band(a + 0.09, b - 0.09, top + 0.075, top + 0.68, 0.89, t.lintel);
+  band(a + 0.06, b - 0.06, top + 0.68, top + 0.74, 0.93, t.silver);
+  const pier = (l, r) => {
+    band(l, r, 0.08, brow, 0.58, indigo);
+    band(l, r, brow + 0.59, head, 1.08, indigo);
+  };
   band(a, b, 0.08, top, 0.26, t.recess);
   let start = a;
   for (const [l, r] of [[a + 0.47, a + 2.56], [b - 1.72, b - 1.29], [b - 0.91, b - 0.48]]) {
-    band(start, l, 0.08, head, 0.58, indigo);
+    pier(start, l);
     band(l, r, 0.08, 0.51, 0.49, t.slate);
-    panel(l, r, 0.51, head, leafTints[4], 0.28);
+    // Carry the trays forward with the box so the narrow green slots
+    // remain visible on the diagonal approach from Grace.
+    panel(l, r, 0.51, brow, leafTints[4], 0.28);
+    band(l, r, brow + 0.59, head, 0.78, leafTints[4], 0.25);
     // Short tapered sprays break up the face of each planting tray.
     // Vary their tips and inclination without changing between loads.
     const cols = Math.ceil((r - l) / 0.19);
@@ -51,17 +68,47 @@ function planting(mass, { band, panel, point }, a, b, top) {
         const y = 0.52 + (head - 0.82) * (j + 0.43 * Math.sin(phase)) / 49;
         const x = l + pitch * (i + 0.5);
         const tip = x + 0.085 * Math.cos(phase);
-        const d = 0.41 + 0.068 * Math.sin(phase * 0.47);
-        const base = [point(x - pitch * 0.64, 0.295), point(x + pitch * 0.64, 0.295)];
+        const tray = y < brow ? 0.295 : 0.795;
+        const d = tray + 0.115 + 0.068 * Math.sin(phase * 0.47);
+        const base = [point(x - pitch * 0.64, tray), point(x + pitch * 0.64, tray)];
         const high = [point(tip - 0.054, d), point(tip + 0.054, d)];
         mass.loft(base, high, y, y + 0.32 + 0.064 * Math.sin(phase), leafTints[(i + j * 3) % 5]);
       }
     }
     start = r;
   }
-  band(start, b, 0.08, head, 0.58, indigo);
-  band(a, b, head, top, 0.58, indigo);
-  band(a, a + 0.17, 0.09, top / 4 + 0.28, 0.6, leafTints[3], 0.55);
+  pier(start, b);
+  band(a, b, head, top, 1.08, indigo);
+  band(a - 0.45, a, 0, brow, 0.58, t.slate);
+  band(a - 0.45, a + 0.06, 0, 0.47, 0.6, t.precast);
+  band(a - 0.23, a + 0.06, 0.47, brow, 0.61, t.fusionLime, 0.58);
+}
+
+// Two fixed sidelights flank each leaf. Return the jambs from the
+// projecting corner glass to a second plane of glass behind the hood.
+function cornerEntry(mass, glass, f, l, r, brow) {
+  const { point, band } = f, x = (l + r) / 2;
+  const inset = face(mass, point(l, 0.04), point(r, 0.04));
+  const mid = inset.length / 2;
+  lights(glass, inset, mid - 1, mid + 1, 0.04, 2.47, 2, t.tires);
+  doors(inset, mid, 1, t.tires, 2.47);
+  for (const s of [-1, 1]) {
+    const jamb = x + s, end = s < 0 ? l : r;
+    const a = Math.min(jamb, end), b = Math.max(jamb, end);
+    const fixed = face(mass, point(a, 0.175), point(b, 0.175));
+    lights(glass, fixed, 0, fixed.length, 0.16, 2.56, 2, t.tires, 2);
+    band(a, b, 0, 0.16, 0.31, t.slate);
+    band(jamb - 0.062, jamb + 0.062, 0.04, 2.56, 0.34, t.tires, 0.04);
+    const post = (a + b) / 2;
+    band(post - 0.035, post + 0.035, 0.16, 2.56, 0.31, t.tires, 0.22);
+    band(a, b, 2.03, 2.11, 0.29, t.tires, 0.22);
+    const light = x + s * 1.52;
+    band(light - 0.11, light + 0.11, brow - 0.023, brow, 1.42, t.lintel, 1.2);
+    band(jamb - 0.09, jamb + 0.09, 2.53, 2.56, 0.81, t.lintel, 0.63);
+  }
+  band(x - 1, x + 1, 0, 0.04, 0.28, t.silver);
+  band(l - 0.12, r + 0.34, 2.56, 2.83, 1.08, t.slate);
+  band(l - 0.15, r + 0.37, 2.83, 2.88, 1.11, t.silver);
 }
 
 export function stairGlass(mass, glass, f, edge, top) {
@@ -70,37 +117,29 @@ export function stairGlass(mass, glass, f, edge, top) {
   const l = entry ? w - w / 9 : 0, r = entry ? w : 1.32;
   const brow = top / 4 + 0.28;
   if (entry) planting(mass, f, w - 2 * w / 9, l, top);
-  const panes = entry ? 5 : 2, step = (top + 1.28 - brow) / 4;
+  const panes = entry ? 5 : 2, roof = top + 1.24, step = (roof - brow) / 4;
   // Keep the curtain wall just outside the corner post.
   const pane = (x, u, y, v, seed) => glass.panel(f.point(x), f.point(u), y, v,
     t.windows[seed % 3], 0.243, t.officeGlass[seed % 4]);
   for (let j = 0; j < panes; j++) {
     const a = l + j * (r - l) / panes, b = a + (r - l) / panes;
-    pane(a, b, 0.07, brow, j);
+    pane(a, b, entry ? 2.88 : 0.07, brow, j);
     for (let i = 0; i < 4; i++) {
       const y = brow + step * i;
       pane(a, b, y, y + step, j + i);
     }
-    band(a, a + 0.068, entry && j ? 2.72 : 0.06, top + 1.28, 0.31, t.tires, 0.22);
+    if (entry || j) band(a, a + 0.068, entry && j ? 2.88 : 0.06, roof, 0.35, t.tires, 0.22);
   }
-  band(r - 0.068, r, 0.06, top + 1.28, 0.31, t.tires, 0.22);
+  if (!entry) band(r - 0.068, r, 0.06, roof, 0.35, t.tires, 0.22);
   for (let i = 0; i < 4; i++) {
     const y = brow + step * i;
-    for (const h of [y + 0.44, y + 0.83, y + 2.72]) panel(l, r, h, h + 0.063, t.tires, 0.269);
-  }
-  band(l, r, 2.56, 2.72, 0.49, t.slate, 0.21);
-  if (entry) {
-    const x = (l + r) / 2;
-    const front = face(mass, f.point(0, 0.23), f.point(w, 0.23));
-    for (const s of [-1, 1]) {
-      const u = x + s * 1.52;
-      band(u - 0.034, u + 0.034, 0.06, 2.56, 0.314, t.tires, 0.22);
-      band(u - 0.11, u + 0.11, brow - 0.023, brow, 1.42, t.lintel, 1.2);
+    if (i === 1 || i === 3) panel(l, r, y - 0.36, y + 0.44, indigo, 0.25);
+    for (const h of [y - 0.38, y + 0.44, y + 0.83]) {
+      if (h > brow + 0.59) band(l, r, h, h + 0.063, 0.302, t.tires, 0.22);
     }
-    doors(front, x, 1.02, t.tires, 2.47);
-    band(x - 0.045, x + 0.045, 0.06, 2.48, 0.37, t.slate, 0.22);
-    band(l, r, 2.68, 2.79, 1.05, t.silver, 0.21);
   }
+  if (entry) cornerEntry(mass, glass, f, l, r, brow);
+  else band(l, r, 2.56, 2.72, 0.32, t.slate, 0.21);
 }
 
 // Grace Street exterior. The grille sits behind the two guide channels,

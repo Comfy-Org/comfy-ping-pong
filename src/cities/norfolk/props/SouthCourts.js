@@ -292,9 +292,20 @@ export function southCourts(plan, surfaces) {
     surfaces.landings.push({ at, length: inside - 0.14, width: olneyBay, files: 3 });
   }
   const side = frame(1367399195, 6);
-  for (const [a, b] of [[22, 30], [33, 38.42]]) planter(side, a, b, 1.44);
+  const sideBay = side.length / 9, entry = side.length - sideBay / 2;
+  planter(side, 22, 30, 1.44);
+  planter(side, side.length - 2 * sideBay + 0.16, side.length - sideBay - 0.1, 1.44);
+  const startWalk = side.point(2.46, 3.47), endWalk = side.point(side.length, 3.51);
   pave([olney.point(olney.length - 1.4, 3.44), [-472.32, -204.82],
-    side.point(2.46, 3.47), side.point(side.length, 3.51), grace.point(1.6, 4.28)], 2.08);
+    startWalk, endWalk, grace.point(1.6, 4.28)], 2.08);
+  // Fan the final course onto the slightly skewed walk, keeping the
+  // threshold joint square to the door and clear of the planter coping.
+  const through = edgeFrame(startWalk, endWalk), reach = 3.51 - 1.04 - 0.28;
+  surfaces.landings.push({ width: 3.88, files: 3, length: reach, at(t, d) {
+    const sill = side.point(entry - d, 0.28);
+    const toe = through.point(entry - d - 2.46, -1.04);
+    return sill.map((v, i) => v + (toe[i] - v) * t / reach);
+  } });
 
   // Low planting at the fork. Stop before the downpipe shoes and
   // leave both air bricks visible at the foot of each window.
