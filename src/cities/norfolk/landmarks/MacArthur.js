@@ -1,5 +1,6 @@
 import { PlaneGeometry } from 'three';
 import { STREET } from './Podium.js';
+import { pierBase, porchLights, doorSills } from './GreenPorch.js';
 import { northDeck } from '../props/Parking.js';
 import { brickPanel, casting, roofSheets } from './parts.js';
 import { marketShop, shopAprons } from './MarketShops.js';
@@ -546,12 +547,14 @@ function greenGable(mass, { band, rect }, front) {
 
 // On the Green the two brick piers carry a shallow projecting bay.
 // Corbel the masonry above the through walk, without moving the jambs.
-function greenEntry({ mass, glass: panes, formwork }, bricks, f, top) {
+function greenEntry({ mass, glass: panes, formwork, lamps }, bricks, f, top) {
   const { band, point, rect } = f;
   const [x, z] = point(0), [u, v] = point(1);
   const turn = Math.atan2(v - z, x - u);
   const front = 2.38;
   greenDoors(panes, f, turn);
+  doorSills(mass, f, PORCH);
+  porchLights(mass, lamps, f, front, JAMB);
   // Stay behind the continuous stone backing above the pediment so
   // the vertical panel joints stay the same colour across the bay.
   band(-JAMB, JAMB, 4.02, top, -0.04, recess, -PORCH);
@@ -559,10 +562,10 @@ function greenEntry({ mass, glass: panes, formwork }, bricks, f, top) {
     const c = s * 4.6;
     const pier = [point(s * JAMB, 0.22), point(s * 5.44, 0.22),
       point(s * 5.44, -PORCH), point(s * 3.39, -PORCH)];
-    mass.block(s > 0 ? pier : pier.slice().reverse(), { top: 4.02, tone: masonry[2], edges: false });
+    mass.block(s > 0 ? pier : pier.slice().reverse(), { base: 0.56, top: 4.02, tone: masonry[2], edges: false });
     brickFace(bricks, point(c - 0.84, 0.22), point(c + 0.84, 0.22), 3.01, masonry[0], 0.56, {});
     brickFace(bricks, s > 0 ? pier[3] : pier[0], s > 0 ? pier[0] : pier[3], 3.94, masonry[0], 0.56, {});
-    band(c - 0.84, c + 0.84, 0, 0.56, 0.25, cornice);
+    pierBase(mass, f, s, JAMB, PORCH);
     // Two sloping stone courses turn the brick pier out over the walk.
     const knee = (d, half) => rect(c - half, c + half, d, -0.12);
     mass.loft(knee(0.24, 0.74), knee(1.02, 0.76), 3, 3.57, precast);
