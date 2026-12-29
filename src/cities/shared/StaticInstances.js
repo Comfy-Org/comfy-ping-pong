@@ -30,9 +30,12 @@ function sourceAt(slots, slot) {
   return slots ? (slots[slot] ^ slot) >>> 0 : slot;
 }
 
-function boundMask(clip, view, bounds, parentMask, hint, masks, slot, leaf = false) {
+function boundMask(clip, view, bounds, parentMask, hint, masks, slot, reuse, leaf = false) {
   if (parentMask <= 0 || !bounds) return parentMask;
-  if (masks && masks[slot] !== UNTESTED) return masks[slot];
+  if (reuse && masks) {
+    const cached = masks[slot];
+    if (cached !== UNTESTED) return cached;
+  }
   const mask = clip(view, bounds, parentMask, leaf, hint);
   if (masks) masks[slot] = mask;
   return mask;
@@ -65,29 +68,42 @@ function distanceToBox(box, position, y, radius) {
 
 // Without a shadow-only tail, packed slots follow source order but may
 // have gaps. Test a run once if at least half its members remain together.
-function shadowPrefix(shadow, count, slots, boxes, runs) {
+function shadowPrefix(shadow, count, batch) {
+  const { slots, boxes, runs } = batch;
   const grouped = runs.length && shadow.intersectsBox === Frustum.prototype.intersectsBox;
   const minimum = RUN / 2;
-  // Neighboring runs and loose tail instances often miss the same light
-  // plane. Reorder tests only within this draw, using the live frustum.
-  let first = Infinity, hint = 0;
+  // Start with the plane that rejected the previous tail. The light and
+  // packed slots can move between draws, so only reuse the test order.
+  let first = Infinity, hint = batch.tailPlane ?? 0;
   while (count) {
     const source = sourceAt(slots, count - 1);
     if (grouped && source < first && count >= minimum) {
       const run = Math.floor(source / RUN);
       first = run * RUN;
-      if (sourceAt(slots, count - minimum) >= first) {
+      // Strictly increasing IDs put an upper bound on the probe's ID.
+      // It's exact for an intact prefix. If even that bound falls before
+      // the run, there can't be enough packed members to test it as a group.
+      const original = source === count - 1;
+      const latestHead = source - minimum + 1;
+      const head = original || latestHead < first ? latestHead : sourceAt(slots, count - minimum);
+      if (head >= first) {
         const miss = rejectingPlane(shadow, runs[run], hint);
         if (miss >= 0) {
           hint = miss;
+          if (count === batch.totalCount) batch.tailPlane = hint;
           count -= minimum;
-          while (count && sourceAt(slots, count - 1) >= first) count--;
+          // Ordered IDs leave at most head - first earlier members. If
+          // the first ID is in its expected slot, none of them are missing.
+          const start = count - (head - first);
+          if (original || start === count || (start >= 0 && sourceAt(slots, start) === first)) count = start;
+          else while (count && sourceAt(slots, count - 1) >= first) count--;
           continue;
         }
       }
     }
     hint = rejectingPlane(shadow, boxes[source], hint);
     if (hint < 0) break;
+    if (count === batch.totalCount) batch.tailPlane = hint;
     count--;
   }
   return count;
@@ -188,7 +204,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
             mesh.count = batch.shadowCount;
             return;
           }
-          const count = shadowPrefix(shadow, current, batch.slots, boxes, runs);
+          const count = shadowPrefix(shadow, current, batch);
           if (count === current) return;
           mesh.count = count;
           // For short tails, scanning again can cost less than comparing six planes.
@@ -234,15 +250,23 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
       // A camera move with shadows off invalidates the old masks too.
       const batchSlot = runs.length + blocks.length;
       const maskCount = batchSlot + (batch.bounds ? 1 : 0);
-      const reusePrefix = reuseCamera && useShadow && batch.hadShadow && batch.perPass && clip !== clipMask;
+      const reuseMasks = reuseCamera && useShadow && batch.hadShadow && clip !== clipMask;
+      const reusePrefix = reuseMasks && batch.perPass;
+      const reuseSunMasks = watched && sunRevision !== undefined && batch.sunRevision === sunRevision;
+      const sameCasters = reuseSunMasks && useShadow && batch.hadShadow && batch.totalCount > 0;
       let cameraMasks;
       if (useShadow && runs.length && revision !== undefined && clip !== clipMask) {
+        // A new camera overwrites every reachable mask. Skipped children
+        // inherit a resolved parent until the camera changes again.
         cameraMasks = batch.cameraMasks ??= new Int8Array(maskCount);
-        if (!reuseCamera || !batch.hadShadow) cameraMasks.fill(UNTESTED);
       }
       batch.hadShadow = useShadow;
       batch.pass = batch.perPass && useShadow ? pass : null;
       batch.shadowCount = undefined;
+      // A moving light cannot add to a full camera list. Invalidate the
+      // shadow trim above, but leave the packed slots and LOD untouched.
+      if (reusePrefix && batch.plainLeaf && batch.cameraCount === boxes.length &&
+          mesh.count === batch.totalCount) continue;
       batch.end = 0;
       // Only the last instance to narrow the search matters. If it was
       // camera-visible, losing other casters cannot make the tier coarser.
@@ -252,8 +276,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
       // After translation, one box inside the outward near radius proves
       // the finest tier is still needed. A miss leaves the full search intact.
       let shadowLODBox = null;
-      if (batch.shadowLODBox && watched && useShadow && sunRevision !== undefined &&
-          batch.sunRevision === sunRevision && batch.totalCount > 0) {
+      if (sameCasters && batch.shadowLODBox) {
         if (samePosition) shadowLODBox = batch.shadowLODBox;
         else if (position && batch.level === 0 && batch.coarsest) {
           // A shared mid mesh keeps near geometry through the far boundary.
@@ -263,27 +286,33 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
           if (distanceToBox(batch.shadowLODBox, position, y, near) <= near) shadowLODBox = batch.shadowLODBox;
         }
       }
+      // At a fixed position those casters cannot beat their own tier or
+      // improve on a previous coarsest draw. A camera-selected finer tier
+      // can disappear on a turn, so then we must measure the casters again.
+      const reuseShadowLOD = sameCasters && samePosition && (shadowLODBox || batch.level === batch.coarsest);
       let level = position ? batch.coarsest : 0;
       if (level && (reuseLOD || shadowLODBox)) level = batch.level;
       let radius;
       let block, blockDistance = 0;
-      let count = 0, casters = 0;
+      let count = 0, casters = 0, nextCameraId = -1;
       // Keep the camera and light independent. A rejected batch still
       // needs the normal empty-count and visibility update below.
-      const batchMask = view ? boundMask(clip, view, batch.bounds, ALL_PLANES, 0, cameraMasks, batchSlot) : 0;
+      const batchMask = view ? boundMask(clip, view, batch.bounds, ALL_PLANES, 0, cameraMasks, batchSlot, reuseMasks) : 0;
       // Keep one byte per source instance after the group masks. Draw slots
       // can move as the camera turns. Camera-visible instances stay untested
       // until they first need a shadow check for this light pose.
       let masks;
       if (batchMask !== 0 && useShadow && sunRevision !== undefined) {
         masks = batch.sunMasks ??= new Int8Array(maskCount + boxes.length);
-        if (!watched || batch.sunRevision !== sunRevision) {
+        if (!reuseSunMasks) {
+          // Each slot is visited at most once per traversal. Only later
+          // camera views need to read the masks written for this light.
           masks.fill(UNTESTED);
           batch.sunRevision = sunRevision;
         }
       }
       const sunBatchMask = batchMask !== 0 && useShadow
-        ? boundMask(clipSun, shadow, batch.bounds, ALL_PLANES, 0, masks, batchSlot) : -1;
+        ? boundMask(clipSun, shadow, batch.bounds, ALL_PLANES, 0, masks, batchSlot, reuseSunMasks) : -1;
       const limit = batchMask < 0 && sunBatchMask < 0 ? 0 : boxes.length;
       let blockMask = batchMask, sunBlockMask = sunBatchMask;
       // Neighboring objects often miss the camera and the light on different
@@ -293,9 +322,16 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
         if (blocks.length && start % BLOCK === 0) {
           block = blocks[start / BLOCK];
           const blockSlot = runs.length + start / BLOCK;
-          blockMask = boundMask(clip, view, block, batchMask, cameraHint, cameraMasks, blockSlot);
+          blockMask = boundMask(clip, view, block, batchMask, cameraHint, cameraMasks, blockSlot, reuseMasks);
+          // Every member is already in the camera prefix. A moving light
+          // cannot add casters here, so advance past all runs at once.
+          if (blockMask === 0 && reuseLOD) {
+            end = Math.min(start + BLOCK, limit);
+            count += end - start;
+            continue;
+          }
           sunBlockMask = blockMask !== 0
-            ? boundMask(clipSun, shadow, block, sunBatchMask, sunHint, masks, blockSlot) : -1;
+            ? boundMask(clipSun, shadow, block, sunBatchMask, sunHint, masks, blockSlot, reuseSunMasks) : -1;
           if (blockMask < 0) cameraHint = -blockMask;
           if (sunBlockMask < 0 && blockMask !== 0) sunHint = -sunBlockMask;
           if (blockMask < 0 && sunBlockMask < 0) {
@@ -306,29 +342,39 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
         }
         end = Math.min(start + RUN, boxes.length);
         const bounds = runs[start / RUN];
-        const mask = boundMask(clip, view, bounds, blockMask, cameraHint, cameraMasks, start / RUN);
+        const mask = boundMask(clip, view, bounds, blockMask, cameraHint, cameraMasks, start / RUN, reuseMasks);
         if (mask === 0 && reuseLOD) {
           count += end - start;
           continue;
         }
         const sunMask = mask !== 0
-          ? boundMask(clipSun, shadow, bounds, sunBlockMask, sunHint, masks, start / RUN) : -1;
+          ? boundMask(clipSun, shadow, bounds, sunBlockMask, sunHint, masks, start / RUN, reuseSunMasks) : -1;
         if (mask < 0) cameraHint = -mask;
         if (sunMask < 0 && mask !== 0) sunHint = -sunMask;
         if (mask < 0 && sunMask < 0) continue;
+        // A clipped run outside the light only advances the fixed camera
+        // prefix. A lone trailing instance inherits plane bits, not a count.
+        if (reuseLOD && sunMask < 0 && bounds) {
+          count += mask;
+          continue;
+        }
+        const before = count, beforeCasters = casters;
         let runDistance = null;
         for (let i = start; i < end; i++) {
           const box = boxes[i];
           let hit = mask;
           if (mask > 0) {
-            // The camera prefix stays in source order. Only its next slot can match i.
-            if (reusePrefix) hit = count < batch.cameraCount && sourceAt(batch.slots, count) === i ? 0 : -1;
-            else hit = clip(view, box, mask, true, cameraHint);
+            if (reusePrefix) {
+              // Both lists are in source order. Keep the next camera ID
+              // across gaps, and refresh it after passing a whole visible run.
+              if (i > nextCameraId) nextCameraId = count < batch.cameraCount ? sourceAt(batch.slots, count) : limit;
+              hit = i === nextCameraId ? 0 : -1;
+            } else hit = clip(view, box, mask, true, cameraHint);
           }
           if (hit < 0) {
             cameraHint = -hit;
             if (sunMask < 0) continue;
-            const caster = sunMask && boundMask(clipSun, shadow, box, sunMask, sunHint, masks, maskCount + i, true);
+            const caster = sunMask && boundMask(clipSun, shadow, box, sunMask, sunHint, masks, maskCount + i, reuseSunMasks, true);
             if (caster < 0) {
               sunHint = -caster;
               continue;
@@ -339,14 +385,15 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
           }
           // Wait for the first submitted member. A new parent distance
           // can only save work if another run or instance could reuse it.
-          if (level && runDistance === null) {
+          const measure = level && (hit >= 0 || !reuseShadowLOD);
+          if (measure && runDistance === null) {
             radius ??= detailRadius(level, batch.level, lod);
             blockDistance ??= end === limit || end % BLOCK === 0 ? 0 : distanceToBox(block, position, y, radius);
             runDistance = bounds && i + 1 < end && blockDistance <= radius
               ? distanceToBox(bounds, position, y, radius) : blockDistance;
           }
           // A nearer instance can narrow the radius partway through a run.
-          if (level && runDistance <= radius) {
+          if (measure && runDistance <= radius) {
             const distance = distanceToBox(box, position, y, radius);
             while (level && distance <= radius) {
               shadowLODBox = hit < 0 ? box : null;
@@ -377,6 +424,20 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
             shadowOnly[casters++] = i;
           } else if (reusePrefix) count++;
           else place(batch, count++, i);
+        }
+        // Camera hits can bypass light tests. With none, a clipped run
+        // can resolve to all misses (keep the last plane hint) or all
+        // shadow-only hits. Mixed runs still need their individual masks.
+        if (sunMask > 0 && masks && count === before && bounds) {
+          if (casters === beforeCasters) masks[start / RUN] = -sunHint;
+          else if (casters - beforeCasters === end - start) masks[start / RUN] = 0;
+        }
+        // Per-pass replay uses the packed IDs instead of camera planes for
+        // leaves. Keep the full/empty signs and use positive run slots for
+        // the exact camera count, excluding the shadow-only tail.
+        if (mask > 0 && batch.pass && cameraMasks && !reuseMasks && bounds) {
+          const visible = count - before;
+          cameraMasks[start / RUN] = visible === end - start ? 0 : visible || -1;
         }
       }
       batch.cameraCount = count;

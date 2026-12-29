@@ -2,31 +2,151 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Group, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
-import { monticelloWells } from '../src/cities/norfolk/props/MonticelloPlanters.js';
+import { Shadows } from '../src/cities/norfolk/Shadows.js';
+import { marketDetails } from '../src/cities/norfolk/props/MarketCourt.js';
+import { monticelloWells, stationPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
+import { buildSignals } from '../src/cities/norfolk/props/Signals.js';
 import { streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
-test('Monticello planters leave both gaps clear for the camera and sun', () => {
+test('nearby contact patches share a range without chaining down a whole street', () => {
+  const shadows = new Shadows();
+  for (const x of [0, 3, 6]) shadows.disc(x, 0, 0, 1, 1, 0.5);
+  assert.deepEqual(shadows.rangeSizes, [96, 48]);
+});
+
+test('contact shade skips a distant pad between overlapping discs without reordering them', () => {
+  const shadows = new Shadows();
+  shadows.disc(0, 0, 0, 1, 1, 0.5);
+  shadows.pad(20, 0, 0, 2, 2);
+  shadows.disc(1, 0, 0, 1, 1, 0.5, 16);
+  const mesh = shadows.mesh(), chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('shade', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: shadows.rangeSizes });
+  const slice = x => new Box3(new Vector3(x - 1, -1, -1), new Vector3(x + 1, 1, 1));
+  chunks.update({ x: 0, z: 0 }, slice(0), slice(20));
+  const { index, drawRange } = mesh.geometry;
+  const expected = [...shadows.indices.slice(0, 48 * 3), ...shadows.indices.slice((48 + 38) * 3)];
+  assert.deepEqual([...index.array.slice(0, drawRange.count)], expected);
+  chunks.update({ x: 10, z: 0 }, slice(10));
+  assert.equal(mesh.visible, false);
+});
+
+test('traffic signal steel skips gaps between junctions and keeps pole, arm and head ranges separate', () => {
+  const { group, spans, rangeSize } = buildSignals({ disc() {} });
+  const spanSizes = rangeSize(spans);
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('signals', group, { cullRanges: true, rangeSize });
+  assert.equal(spanSizes.reduce((sum, n) => sum + n, 0) * 3, spans.geometry.attributes.position.count);
+  const box = (x, y, z) => new Box3().setFromCenterAndSize(new Vector3(x, y, z), new Vector3(0.4, 0.4, 0.4));
+  const position = { x: 0, z: 0 };
+  const gap = box(0, 2, -140);
+  chunks.update(position, gap, box(0, 2, 100));
+  assert.equal(spans.visible, false);
+  const fittings = [box(-122, 2, -118.5), box(-121.5, 6.75, -116.75), box(-121.05, 5.8, -115.18)];
+  let start = 0;
+  for (const [i, fitting] of fittings.entries()) {
+    const count = spanSizes[i] * 3;
+    chunks.update(position, gap, fitting);
+    assert.equal(spans.visible, true);
+    assert.deepEqual(spans.geometry.drawRange, { start, count });
+    chunks.update(position, fitting, gap);
+    assert.deepEqual(spans.geometry.drawRange, { start, count });
+    start += count;
+  }
+});
+
+test('fixed signals skip gaps between pedestrian symbols and red lenses for camera and sun', () => {
+  const { group, rangeSize } = buildSignals({ disc() {} });
+  const walk = group.getObjectByName('Pedestrian walk signals');
+  const stop = group.getObjectByName('Stop signals');
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('signals', group, { cullRanges: true, rangeSize });
+  const box = (x, y, z) => new Box3().setFromCenterAndSize(new Vector3(x, y, z), new Vector3(1, 1, 1));
+  const position = { x: 200, z: 90 };
+  chunks.update(position, box(200, 2.7, 95), box(195, 6.5, 82));
+  assert.equal(walk.visible, false);
+  assert.equal(stop.visible, false);
+
+  // One walk symbol including its head, and one red lens after a stop hand.
+  const symbol = box(215.7, 2.7, 81.6), lens = box(174, 6.5, 85);
+  for (const [view, sun] of [[symbol, lens], [lens, symbol]]) {
+    chunks.update(position, view, sun);
+    assert.equal(walk.visible, true);
+    assert.equal(stop.visible, true);
+    assert.deepEqual(walk.geometry.drawRange, { start: 0, count: walk.geometry.attributes.position.count / 2 });
+    assert.equal(stop.geometry.drawRange.count, 10 * 3);
+  }
+});
+
+test('Market Street keeps the entrance, drains, tree beds and median pockets in separate ranges', () => {
+  const drains = [342.1, 349.3], beds = [[256, 353.8], [256, 361.4]];
+  const { mesh, rangeSizes } = marketDetails({ block() {} }, beds, drains, { street: 0, shadows: { disc() {} } });
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('court', mesh, { cullRanges: true, rangeSize: rangeSizes });
+  const view = (x, z) => new Box3(new Vector3(x - 1, -1, z - 1), new Vector3(x + 1, 2, z + 1));
+  const position = { x: 0, z: 0 };
+  chunks.update(position, view(247, 345.7), view(256, 357.6));
+  assert.equal(mesh.visible, false);
+  const sites = [[262, 398], ...drains.map(z => [247, z]), ...beds, [262, 334], [295, 363], [312, 376]];
+  assert.equal(rangeSizes.length, sites.length);
+  let start = 0;
+  for (const [i, [x, z]] of sites.entries()) {
+    chunks.update(position, view(x, z));
+    assert.equal(mesh.visible, true);
+    const count = rangeSizes[i] * 3;
+    assert.deepEqual(mesh.geometry.drawRange, { start, count });
+    start += count;
+  }
+  assert.equal(start, mesh.geometry.attributes.position.count);
+});
+
+test('Monticello tree wells leave both gaps clear for the camera and sun', () => {
   const sites = [0, 15, 30].map((z, id) => ({ id, at: [0, z], guardRadius: 0.94 }));
   const mesh = monticelloWells(sites, () => 0, { disc() {}, patch() {} });
+  checkPlanterRanges(mesh, sites);
+});
+
+test('each Monticello station bed has its own camera and shadow range', () => {
+  const sites = [0, 15, 30, 45, 90].map((z, id) => ({
+    id, at: [0, z], stationBed: { centre: -0.19, halfWidth: 0.53, halfLength: 1.44, skew: 0.013 },
+  }));
+  const mesh = stationPlanters(sites, () => 0, { disc() {} });
+  checkPlanterRanges(mesh, sites);
+});
+
+function checkPlanterRanges(mesh, sites) {
   const { rangeSize } = streetChunks({ group: new Group() }).chunks.get('trees-downtown');
   const chunks = new CityChunks(new Group(), []);
   chunks.addStatic('row', new Group().add(mesh), { cullRanges: true, rangeSize });
   const view = z => new Box3(new Vector3(-2, -1, z - 2), new Vector3(2, 3, z + 2));
   const position = { x: 0, z: 0 };
-  chunks.update(position, view(7.5), view(22.5));
-  assert.equal(mesh.visible, false);
+  const gaps = sites.slice(1).map(({ at: [, z] }, i) => view((sites[i].at[1] + z) / 2));
+  for (const [i, gap] of gaps.entries()) {
+    chunks.update(position, gap, gaps[(i + 1) % gaps.length]);
+    assert.equal(mesh.visible, false);
+  }
 
   let end = 0;
   for (const { at: [, z] } of sites) {
-    chunks.update(position, view(7.5), view(z));
+    chunks.update(position, gaps[0], view(z));
     assert.equal(mesh.visible, true);
     const { start, count } = mesh.geometry.drawRange;
     assert.equal(start, end);
     assert.ok(count > 0);
-    chunks.update(position, view(z), view(22.5));
+    chunks.update(position, view(z), gaps[1]);
     assert.equal(mesh.visible, true);
     assert.deepEqual(mesh.geometry.drawRange, { start, count });
+    // A view above the edging still sees the foliage. Both passes can
+    // skip the low stonework at the start of this planter's batch.
+    const raised = view(z);
+    raised.min.y = 0.1;
+    chunks.update(position, raised, gaps[1]);
+    const foliage = { ...mesh.geometry.drawRange };
+    assert.ok(mesh.visible && foliage.start > start && foliage.count > 0);
+    assert.equal(foliage.start + foliage.count, start + count);
+    chunks.update(position, gaps[0], raised);
+    assert.equal(mesh.visible, true);
+    assert.deepEqual(mesh.geometry.drawRange, foliage);
     end += count;
   }
   assert.equal(end, mesh.geometry.attributes.position.count);
-});
+}

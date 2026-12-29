@@ -113,6 +113,33 @@ function packIdSteps(deltas) {
   return direct.length < zigzag.length ? direct : zigzag;
 }
 
+// Distinct tag sets can still repeat most of their fields. Only trade
+// objects for [key, value] pairs when the dictionary has fewer entries
+// and the serialized column shrinks. Nested values stay private.
+function packTags(tags) {
+  const byName = new Map();
+  for (const tag of tags) {
+    for (const [name, value] of Object.entries(tag)) {
+      if (!byName.has(name)) byName.set(name, new Map());
+      byName.get(name).set(value, null);
+    }
+  }
+  // Keep like keys together for compression, preserving each tag's own
+  // field order in the reference string.
+  const fields = [];
+  for (const name of [...byName.keys()].sort()) {
+    const codes = byName.get(name);
+    for (const value of codes.keys()) {
+      codes.set(value, encodeUnsigned(fields.length));
+      fields.push([name, value]);
+    }
+  }
+  if (fields.length >= tags.length) return { tags };
+  const sets = tags.map(tag => Object.entries(tag).map(([key, value]) => byName.get(key).get(value)).join(''));
+  const packed = { fields, tags: sets.join('.') };
+  return JSON.stringify(packed).length < JSON.stringify({ tags }).length ? packed : { tags };
+}
+
 // Split path features into parallel lists so repeated tags (e.g. a street
 // name and lane count) only appear once. Keep nested data such as holes
 // private to its feature, even when two features have identical rings.
@@ -137,7 +164,7 @@ function pathColumns(rows) {
   return {
     deltas: packIdSteps(deltas),
     ...packPaths(paths),
-    tags: entries.map(entry => entry.fields),
+    ...packTags(entries.map(entry => entry.fields)),
     refs: refs.map(entry => entry.code).join(''),
   };
 }
@@ -167,7 +194,12 @@ export function featureRows(rows) {
   if (Array.isArray(rows)) return rows;
   let id = 0;
   if (rows.paths !== undefined) {
-    const { deltas, tags, refs, starts, closed } = rows;
+    const { deltas, fields, refs, starts, closed } = rows;
+    const tags = fields ? rows.tags.split('.').map(set => {
+      const pairs = [], cursor = { i: 0 };
+      while (cursor.i < set.length) pairs.push(fields[readUnsigned(set, cursor)]);
+      return Object.fromEntries(pairs);
+    }) : rows.tags;
     const direct = deltas[0] === '+';
     const readStep = direct ? readUnsigned : readOffset;
     const ids = { i: direct ? 1 : 0 }, links = { i: 0 }, origin = { i: 0 };

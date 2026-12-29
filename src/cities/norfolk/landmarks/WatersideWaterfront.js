@@ -153,28 +153,33 @@ export function watersideWaterfront(mass, lay) {
   const fill = rings => rings.reduce((layer, ring) => layer.shape(ring), new Flat());
   const bands = runs => runs.reduce((layer, { pts, width }) => layer.ribbon(pts, width), new Flat());
   const { stone, lawns, meadow, drives, walks, decks } = waterfront;
-  lay(river, surface.water(), 'Elizabeth River');
+  // Split at gaps between park and waterfront surfaces without changing paint order.
+  const waterfrontRanges = { radius: 32 };
+  // Group longer stretches of shoreline so the river can be culled from inland views.
+  lay(river, surface.water(), 'Elizabeth River', 1, undefined, { radius: 256 });
   lay(fill(stone), surface.kerb(), 'Market apron');
-  lay(new Flat().shape(waterfront.forecourt), surface.greenFlags(), 'Museum forecourt', 4.8);
-  lay(new Flat().shape(museumApron(museum)), surface.promenadeBrick(), 'Museum entrance', surface.PROMENADE_TILE);
+  lay(new Flat().shape(waterfront.forecourt), surface.greenFlags(), 'Museum forecourt', 4.8, undefined, waterfrontRanges);
+  lay(new Flat().shape(museumApron(museum)), surface.promenadeBrick(), 'Museum entrance', surface.PROMENADE_TILE,
+    undefined, waterfrontRanges);
   // The first segment leads into the turning loop. Leave the asphalt
   // and the through walk above its grass island.
   const turf = fill(lawns).shape(waterfront.dropOff.pts.slice(1, -1));
-  lay(turf, surface.riverTurf(), 'Town Point Park', 22);
-  lay(fill(meadow), surface.festivalTurf(), 'Festival lawn', 120);
-  lay(fill(waterfront.terraces), surface.greenFlags(), 'Town Point pavilion aprons', 4.8);
+  lay(turf, surface.riverTurf(), 'Town Point Park', 22, undefined, waterfrontRanges);
+  lay(fill(meadow), surface.festivalTurf(), 'Festival lawn', 120, undefined, waterfrontRanges);
+  lay(fill(waterfront.terraces), surface.greenFlags(), 'Town Point pavilion aprons', 4.8, undefined, waterfrontRanges);
   const asphalt = bands(drives), paving = new Flat(), flags = new Flat();
   marketCourt(mass, market, paving, flags, asphalt);
-  lay(paving, surface.promenadeBrick(), 'Waterside market courts', surface.PROMENADE_TILE);
-  lay(asphalt, surface.asphalt(), 'Waterfront drives');
-  lay(bands(walks), surface.granbyPavers(), 'River walk', 1.92);
+  lay(paving, surface.promenadeBrick(), 'Waterside market courts', surface.PROMENADE_TILE, undefined, waterfrontRanges);
+  lay(asphalt, surface.asphalt(), 'Waterfront drives', 1, undefined, waterfrontRanges);
+  lay(bands(walks), surface.granbyPavers(), 'River walk', 1.92, undefined, waterfrontRanges);
   lay(parkWalks(waterfront.park.paths), surface.avenuePaving(), 'Town Point garden walks');
   for (const { pts, width } of decks) flags.ribbon(pts, width);
-  lay(flags, surface.sidewalk(), 'Quays and piers', 3.6);
+  lay(flags, surface.sidewalk(), 'Quays and piers', 3.6, undefined, waterfrontRanges);
   for (const { ring, top } of pavilions) parkPavilion(mass, ring, top);
   marinaPavilion(mass, waterfront.cafe);
   const { pts, width } = waterfront.pier;
-  lay(new Flat().ribbon(pts, width - .72), surface.greenFlags(), 'Boarding pier', 3.6);
+  // Use a shorter radius to separate each pier span, bend and end cap.
+  lay(new Flat().ribbon(pts, width - .72), surface.greenFlags(), 'Boarding pier', 3.6, undefined, { radius: 12 });
   battleship(mass, ship, shore);
   maritimeMuseum(mass, museum);
 }

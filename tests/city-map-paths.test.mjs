@@ -210,6 +210,23 @@ test('numeric path columns preserve signed ID steps and multi-digit tag referenc
   assert.deepEqual(featureRows({ ...fallback, refs }), pack(wide).streets);
 });
 
+test('shared fields rebuild distinct tag sets in order, including empty sets and multi-digit codes', () => {
+  const roads = Array.from({ length: 72 }, (_, id) => ({
+    id, p: [[id, 0], [id, 1]], name: 'Road ' + (id % 36), lanes: id < 36 ? '2' : 2,
+  }));
+  for (const i of [0, 36]) roads[i].notes = ['survey'];
+  roads.push({ id: 72, p: [[72, 0], [72, 1]] });
+  const source = JSON.stringify({ roads });
+  const packed = packIds(source).roads;
+  assert.equal(packed.fields.length, 40);
+  assert.equal(typeof packed.tags, 'string');
+  const rows = featureRows(packed);
+  assert.deepEqual(rows, pack(source).roads);
+  assert.deepEqual(Object.keys(rows[0]), Object.keys(roads[0]));
+  assert.notEqual(rows[0].notes, rows[36].notes);
+  assert.deepEqual(featureRows(packed), rows);
+});
+
 test('path columns reuse scalar tags and keep row order, precise paths and nested data independent', () => {
   const streets = Array.from({ length: 12 }, (_, i) => ({
     id: 9000000000 - Math.floor(i / 2), p: [[i, 1], [i + 1, 2]],
