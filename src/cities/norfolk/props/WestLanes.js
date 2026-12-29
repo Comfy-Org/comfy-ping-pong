@@ -29,6 +29,51 @@ export function garageWalk({ landings, crossingBed, clay, paving }, { id, pts })
     [-449.41, 277.18], [-451.8, 280.53], [-459.15, 282.16]]);
 }
 
+// Beyond the skew garage crossing the lane turns behind the houses.
+// The two banks resume at different distances from the painted bars.
+export function garageLane({ mass, borders, gardens, grass, clay, paving, crossingBed }, drive, rear, house, shop) {
+  const [, crossing, bend] = drive.pts;
+  const { point, length } = edgeFrame(crossing, bend);
+  const back = edgeFrame(bend, rear.pts.at(-2)).point;
+  const half = drive.width / 2;
+
+  // Fit the narrow brick strip to the stepped wall. Drop the curb
+  // before the projecting corner where the walk runs out of space.
+  const inner = paving.returnGutter(point(length - 4.8, half), back(half - 0.06, half), back(4.8, half));
+  const end = back(6.96, half);
+  banks(mass, borders, [point(2.35, half), ...inner], 0, [1]);
+  paving.gutter({ stations: borders.at(-1).stations.slice(0, 2) }, { frameInlets: true });
+  paving.gutter({ stations: [4.8, 6.96].map(t => d => back(t, half + d)) });
+  crossingBed.shape([...inner, end, back(6.96), bend, point(length - 4.8)]);
+  clay.shape([point(2.02, half), ...inner, end, ...house.slice(8, 12)]);
+  for (let i = 8; i < 11; i++) paving.sill(house[i], house[i + 1]);
+
+  // Follow the full asphalt radius on the open side. Wrap the walk
+  // behind the turn to the recessed frontage on the other bank.
+  const outer = Array.from({ length: 9 }, (_, i) => {
+    const angle = i * Math.PI / 16;
+    return point(length + half * Math.sin(angle), -half * Math.cos(angle));
+  });
+  banks(mass, borders, [point(1.71, -half), ...outer, back(3.56, -half)], 0, [-1]);
+  paving.gutter(borders.at(-1), { frameInlets: true });
+  crossingBed.shape([bend, ...outer, back(3.56, -half), back(3.56)]);
+
+  // A clipped lawn leaves the tree at the street end and a clear
+  // herringbone path between the planting and the channel stones.
+  const edge = [point(2.02, -7.05), point(3.39, -5.68), point(24.6, -5.68), point(25.4, -6.48)];
+  clay.shape([point(0.96, -half), ...outer, back(3.56, -half), point(36.59, 3.5),
+    point(36.59, 1.71), shop[1], shop[0], point(25.4, -10.34),
+    ...edge.slice().reverse(), point(1.25, -10.17), point(-3.51, -10.17)]);
+  paving.sill(shop[0], shop[1]);
+  paving.sill(shop[1], point(36.59, 1.71));
+  grass.shape([...edge, point(25.4, -18.13), point(10.76, -20.8), point(-2.95, -13.92),
+    point(-2.91, -9.68), point(1.25, -9.68)]);
+  banks(mass, borders, edge, 0, [-1], false);
+  for (const [a, b] of [[3.82, 9.36], [11.76, 17.31], [19.71, 24.36]]) {
+    gardens.bed(point(a, -6.87), point(b, -6.87));
+  }
+}
+
 // Carry the brick returns and the granite channel beyond each table
 // to the first pair of standing curb stones. Keep the cut level.
 function laneEdges({ paving, clay }, { pts, width }, start, end) {

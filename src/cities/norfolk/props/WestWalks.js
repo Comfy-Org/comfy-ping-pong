@@ -4,7 +4,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 import { freemasonGardens } from './FreemasonGardens.js';
 import { freemasonPaving } from './FreemasonPaving.js';
 import { sillStones } from './EastCorners.js';
-import { freemasonLane, garageWalk, laneMouths, mewsLane } from './WestLanes.js';
+import { freemasonLane, garageLane, garageWalk, laneMouths, mewsLane } from './WestLanes.js';
 import { freemasonDrive, freemasonFronts, mewsBays, parkingCuts, yarmouthBend } from './WestThresholds.js';
 import { mewsWall } from './MewsWall.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
@@ -306,7 +306,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   freemasonDrive(surfaces, mass, service, paths.get(1215394610).pts);
   const workshop = plan.buildings.find(b => b.id === 407401931);
   freemasonFronts({ ...surfaces, mass, borders, grass, gardens }, westBlock, service, workshop);
-  laneMouths(surfaces, { drive: road(400685133), alley, lane, y, m });
+  const drive = road(400685133);
+  laneMouths(surfaces, { drive, alley, lane, y, m });
   for (const along of [f[4], f[6]]) {
     for (const across of [y[6], y[8]]) paving.corner(f[5], along, across);
   }
@@ -337,6 +338,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   cross(alley.pts[0], alley.pts[1], 7.27, 5.7, 2.3);
 
   garageWalk({ landings, crossingBed, clay, paving }, paths.get(1215394611));
+  garageLane({ mass, borders, gardens, grass, clay, paving, crossingBed }, drive, road(1180051128),
+    plan.buildings.find(b => b.id === 407401909).ring, plan.buildings.find(b => b.id === 407401921).ring);
   parkingCuts(surfaces, paths.get(1215394612).pts, paths.get(1215394594).pts, sharedBank);
   sillStones(mass, paving.plates);
 
