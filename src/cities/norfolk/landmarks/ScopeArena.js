@@ -12,7 +12,7 @@ const BUTTRESSES = 24;
 // Keep the outer collector above the bearing and the upper lights.
 // The mapped glass line is outside the clear span of the shell.
 const SOFFIT = 12.6;
-const RIM_Y = SOFFIT + 1.18;
+const RIM_Y = SOFFIT + 1.8;
 const FOOT_R = 67;
 
 /** The middle of a ring of points, and how far out they are. */
@@ -116,7 +116,7 @@ export function buildScopeArena(footprint, shadows) {
   // of the structural spring. The gutter projects beyond the beam.
   const intrados = 99.5 / 2;
   const beam = intrados + 4.5;
-  const seatR = beam - 0.28;
+  const seatR = beam - 0.72;
   const lip = beam + 1.62;
   const around = (r, a, y = 0) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   const step = Math.PI * 2 / BUTTRESSES;
@@ -144,8 +144,8 @@ export function buildScopeArena(footprint, shadows) {
   // inside the panel profile so it only shows in the radial joints.
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
   // Back the panel joints below the collector.
-  sweep(trim, [[R + 0.19, SOFFIT], [beam - 0.15, SOFFIT],
-    [lip - 0.65, RIM_Y - 0.46]]);
+  sweep(trim, [[R + 0.19, SOFFIT + 0.04], [beam - 0.08, SOFFIT + 0.04],
+    [lip - 0.69, RIM_Y - 0.77], [lip - 0.24, RIM_Y - 0.12]], 240);
   const width = 2 * R * Math.sin(step / 2);
 
   const support = buttress(FOOT_R, seatR, SOFFIT, step);

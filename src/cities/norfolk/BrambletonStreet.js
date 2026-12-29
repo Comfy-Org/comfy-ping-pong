@@ -144,10 +144,11 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   // the through walk. Narrow both banks beyond the crossing fan.
   const shift = west ? 0.75 : 0.82;
   const pinch = west ? 0.15 : 0;
-  const end = length - 8.25, taperWidth = 0.22;
-  // Leave a straight loading sill between the two returns. The
-  // channel, kerb and apron follow concentric quarter circles.
-  const run = half - pinch - taperWidth, straight = west ? 0.82 : 0.95;
+  // Ease the blacktop into a round end inside the two loading
+  // aprons. Keep the short flat between the returns square to
+  // the direction of travel, with a full flag on either side.
+  const end = length - 7.12, taperWidth = 0.12;
+  const run = half - pinch - taperWidth, straight = run * 0.24;
   const corner = run - straight, nose = end - corner;
   // Ease the loading lane away from the through walk and flare the
   // podium side into the junction. Keep both ends flush at the walks.
@@ -319,18 +320,20 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
     } });
   }
 
-  // Return both shoulders into a broad flush landing. Leave its
-  // corners inside the old oval and a straight edge facing the walk.
-  const span = length - 1.42 - end;
+  // Hold the crown of the apron at the pre-existing end of the
+  // loading bay as the corners open out to the public walk.
+  const capWidth = half - pinch + (west ? 0.06 : 0.29);
+  const radius = capWidth * 0.68, sill = capWidth - radius;
+  const crown = length - 1.42 + 0.56 * capWidth;
+  const span = crown - radius - end;
   const flare = t => {
     const u = Math.min(1, Math.max(0, t / span));
-    return run + (taperWidth + (west ? 0.06 : 0.29)) * u * u * (3 - 2 * u);
+    return run + (capWidth - run) * u * u * (3 - 2 * u);
   };
   const shoulder = side => Array.from({ length: 13 }, (_, i) => {
     const t = span * i / 12;
     return lip => at(end + t, shift + side * (flare(t) + lip));
   });
-  const sill = flare(span) * 0.44, radius = flare(span) - sill;
   const tip = Array.from({ length: 17 }, (_, i) => d => {
     const j = Math.min(i, 16 - i), side = i < 8 ? 1 : -1;
     const a = Math.min(j, 6) * Math.PI / 12, r = radius + d;

@@ -610,10 +610,10 @@ export function domeSkin() {
     shell = canvasMap(1728, 1728, (g, w, h) => {
       const mid = w / 2;
       const finish = g.createRadialGradient(mid, mid, 0, mid, mid, mid);
-      finish.addColorStop(0, '#ddd1bd');
-      finish.addColorStop(0.68, '#cbbba6');
-      finish.addColorStop(0.95, '#d4c3ad');
-      finish.addColorStop(1, '#e3d3bb');
+      finish.addColorStop(0, '#d7c7af');
+      finish.addColorStop(0.52, '#c5b39e');
+      finish.addColorStop(0.89, '#bba794');
+      finish.addColorStop(1, '#cebaa3');
       g.fillStyle = finish;
       g.fillRect(0, 0, w, h);
 
@@ -641,22 +641,41 @@ export function domeSkin() {
           g.restore();
         }
       }
-      // The coating follows the shell in broad lifts. Stagger the
-      // ends of the passes around the unfolded disc so no seam runs
-      // around the whole roof. The hood occupies a separate UV island.
+      // Broad overlapping sweeps follow the fall of the roof. Break
+      // the finish at different meridians on each lift. Crop to the
+      // disc so the hood in the corner keeps its own even coating.
       g.save();
-      for (let r = 94; r < mid; r += 18 + random() * 14) {
-        const band = g.createRadialGradient(mid, mid, r - 9, mid, mid, r + 9);
+      g.beginPath();
+      g.arc(mid, mid, mid, 0, Math.PI * 2);
+      g.clip();
+      for (let r = 82; r < mid; r += 10 + random() * 6) {
+        const start = random() * Math.PI * 2;
+        const band = g.createRadialGradient(mid, mid, r - 7, mid, mid, r + 7);
         band.addColorStop(0, '#897f7800');
-        band.addColorStop(0.36, '#897f7814');
-        band.addColorStop(0.7, '#fffaf210');
+        band.addColorStop(0.38, '#897f7816');
+        band.addColorStop(0.75, '#fffaf20d');
         band.addColorStop(1, '#fffaf200');
         g.strokeStyle = band;
-        g.lineWidth = 18;
-        const a = random() * Math.PI * 2;
+        g.lineWidth = 14;
         g.beginPath();
-        g.arc(mid, mid, r, a, a + 2 + random() * 4);
+        g.arc(mid, mid, r, start, start + 1.8 + random() * 3);
         g.stroke();
+      }
+      // Larger areas of fresh coating catch the light on the upper
+      // slopes. Feather each end across several adjacent spray runs.
+      for (let i = 0; i < 138; i++) {
+        const r = 112 + random() ** 1.4 * (mid - 164);
+        const a = random() * Math.PI * 2;
+        const width = (18 + random() * 48) / r;
+        const rows = 3 + Math.floor(random() * 6);
+        g.strokeStyle = i % 4 ? '#fffaf2' : '#897f78';
+        g.lineWidth = 7;
+        for (let j = 0; j < rows; j++) {
+          g.globalAlpha = (0.05 + random() * 0.08) * Math.sin(Math.PI * (j + 0.5) / rows);
+          g.beginPath();
+          g.arc(mid, mid, r + 6 * j, a + random() * 4 / r, a + width + random() * 4 / r);
+          g.stroke();
+        }
       }
       g.restore();
       passes(320, 64, 0.055);

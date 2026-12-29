@@ -5,8 +5,7 @@ import { casting } from './parts.js';
 // of both blades. Keep the sloping fascia clear across the bearings.
 // Both blade heads meet one continuous bearing band. Set the
 // narrow shadow course back behind its outside edge.
-const seatDrop = 0.24;
-const headWidth = 1.61;
+const headWidth = 1.52;
 function blade(side, radius, bearing, slope) {
   const { root, tip, inner, outer, bottom, top, halfWidth } = bearing;
   const vertices = [], uv = [], colors = [], triangles = [];
@@ -32,8 +31,8 @@ function blade(side, radius, bearing, slope) {
     // Fan a wide face out from the pin. On the reverse, two deep
     // arrises draw together into a narrow keel, leaving a sharp
     // triangular return visible against the glass from the plaza.
-    const back = mix(bearing.depth, 0.74, t) + 0.43 * fold;
-    const front = mix(bearing.depth, 0.79, t);
+    const back = mix(bearing.depth, 0.64, t) + 0.45 * fold;
+    const front = mix(bearing.depth, 0.68, t);
     const keel = (w - cut) * (1 - 0.94 * fold);
     const cheek = back * (1 - 0.86 * fold);
     const inside = front - 0.23 * fold, outside = front - 0.025 * fold;
@@ -103,8 +102,8 @@ function shoe(pin) {
   const along = (i, t) => toe[i].map((v, k) => THREE.MathUtils.lerp(v, neck[i][k], t));
   // The outside toe climbs in one plane. Fold the two shoulders
   // back independently to carry the inside edges of the fork.
-  const knee = mirror([along(0, 0.5), [1.02, 1.23, -2.74],
-    [1.12, 1.37, -2.04], [1.04, 1.46, -1.48], [0.84, 1.57, -0.84],
+  const knee = mirror([along(0, 0.5), [0.93, 1.23, -2.74],
+    [1.04, 1.37, -2.04], [0.92, 1.46, -1.48], [0.73, 1.57, -0.84],
     along(5, 0.45), along(6, 0.45)]);
   const courses = [[level(0, 0.96), 0.21], [level(0.055, 1), 0.43],
     [toe, 0.7], [toe, 1.04], [knee, 1.16], [neck, 0.92]];
@@ -134,7 +133,7 @@ function shoe(pin) {
 export function buttress(radius, seat, soffit, step) {
   // The pin sits above the splayed knee. Offset the upper plate
   // along the joint normal, keeping the toe on its original pad.
-  const heel = [2.39, 1.16, 1.48, 0, -1.88, 0.74, 0.035];
+  const heel = [2.32, 1.02, 1.48, 0, -1.88, 0.86, 0.035];
   const neck = heel.slice();
   const rise = 0.06;
   neck[0] += rise;
@@ -144,9 +143,9 @@ export function buttress(radius, seat, soffit, step) {
   // Centre the two seats at the quarter points. Leave
   // visible soffit between the heads over each entrance.
   // Share the pin and head dimensions with the gallery reflections.
-  const bearing = { bottom: neck[0], top: soffit - seatDrop + 0.04, inner: seat, outer: radius + neck[4],
+  const bearing = { bottom: neck[0], top: soffit + 0.04, inner: seat, outer: radius + neck[4],
     root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4),
-    halfWidth: headWidth, waist: 0.34, step };
+    halfWidth: headWidth, waist: 0.46, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
   }
@@ -163,11 +162,14 @@ export function rimPanel(radius, beam, lip, soffit, rim, span) {
   // entire overhang with a horizontal soffit.
   const edge = lip - radius;
   const seat = beam - radius;
-  const outline = [[0, 0], [seat - 1.25, 0], [seat - 1.13, -seatDrop],
-    [seat + 0.53, -seatDrop], [seat + 0.62, -0.17], [seat + 0.62, -0.05],
-    [seat + 0.69, -0.05], [seat + 0.73, -0.14], [seat + 0.82, -0.14],
-    [edge - 0.22, h - 0.25], [edge - 0.065, h - 0.105],
-    [edge - 0.41, h - 0.105], [edge - 0.62, h - 0.41], [edge - 2.36, h - 0.41], [0, 0.67]];
+  // Turn the ring up into a deep V gutter. The inner bank meets
+  // the dome below the raised nose, leaving the trough open to sky.
+  const outline = [[0, 0.055], [seat - 1.46, 0.055], [seat - 1.41, 0],
+    [seat + 0.05, 0], [seat + 0.13, 0.075], [seat + 0.13, 0.15],
+    [seat + 0.21, 0.15], [seat + 0.26, 0.11],
+    [edge - 0.16, h - 0.25], [edge - 0.04, h - 0.1],
+    [edge - 0.35, h - 0.1], [edge - 0.87, h - 0.96],
+    [seat - 0.28, h - 0.96], [0, 0.67]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (lip - 0.3) * span - 0.025;
   const g = new THREE.ExtrudeGeometry(face, { depth: length, steps: 10, bevelEnabled: false });
@@ -184,9 +186,9 @@ export function rimPanel(radius, beam, lip, soffit, rim, span) {
     const radial = normal.getX(i), along = normal.getZ(i);
     normal.setXYZ(i, radial * sin - along * cos, normal.getY(i), radial * cos + along * sin);
     const contact = 1 - THREE.MathUtils.smoothstep(Math.abs(u), headWidth, headWidth + 0.69);
-    const rise = THREE.MathUtils.smoothstep(y, -0.18, h - 0.18);
-    const light = Math.abs(along) > 0.9 ? 0.42 : r >= beam + 0.82 ? 0.67 + 0.45 * rise
-      : y < -0.19 ? 0.67 - 0.34 * contact : 0.43;
+    const rise = THREE.MathUtils.smoothstep(y, 0.1, h - 0.18);
+    const light = Math.abs(along) > 0.9 ? 0.42 : r >= beam + 0.2 ? 0.53 + 0.59 * rise
+      : y < 0.04 ? 0.65 - 0.38 * contact : 0.43;
     uv.setXY(i, u / 4, (y + r - radius) / 8);
     tone.push(light, light * (1 - 0.05 * rise), light * (1 - 0.15 * rise));
   }

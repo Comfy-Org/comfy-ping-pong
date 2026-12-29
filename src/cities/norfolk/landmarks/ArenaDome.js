@@ -72,40 +72,42 @@ export function arenaDome(cx, cz, { beam, lip, rim }, { sweep, trim, edges }) {
   // Carry the dome across the bearing to a narrow dished collector.
   // Use the same meridians on both banks, including the inner fold
   // of the coping, so the floor can't show daylight at a grazing angle.
-  const bed = [lip - 0.94, rim - 0.19];
-  const fold = [lip - 0.36, rim - 0.13];
+  const bed = [lip - 1.17, rim - 0.76];
+  const fold = [lip - 0.36, rim - 0.1];
   sweep(edges, [[lip - 0.16, rim - 0.14], [lip, rim - 0.1],
     [lip, rim + 0.025], [lip - 0.06, rim + 0.08],
     [lip - 0.28, rim + 0.08], [lip - 0.34, rim + 0.02], fold], SIDES);
-  sweep(trim, [fold, [lip - 0.45, rim - 0.29], [lip - 0.57, rim - 0.35],
-    [lip - 0.81, rim - 0.35], bed], SIDES);
+  const toe = [lip - 0.79, rim - 0.69];
+  sweep(edges, [fold, toe], SIDES);
+  sweep(trim, [toe, [lip - 0.89, rim - 0.82], [lip - 1.06, rim - 0.82], bed], SIDES);
 
-  // Spring the visible shell from the top of the ring.
-  // Carry that fuller shoulder almost to the lip before rolling down
-  // into the drain. The surveyed crown stays at the same height.
-  const dome = cap(beam, CROWN - rim, rim, VENT, 96, SIDES, new THREE.Vector2(...bed), rim + 0.94);
+  // The crown and the spring line are independent of the raised
+  // parapet. Roll the shell into the collector at the beam shoulder.
+  const spring = bed[1] + 0.16;
+  const dome = cap(beam, CROWN - spring, spring, VENT, 96, SIDES, new THREE.Vector2(...bed), spring + 1.38);
   shell.add(dome.geometry, cx, 0, cz);
 
   // Lift the shallow hood clear of the shell on a recessed ventilator.
   // Sweep the underside out to the rolled nose, then back across the lid.
   const curb = dome.top;
   const collar = (parts, profile) => sweep(parts, profile.map(([r, y]) => [VENT + r, curb + y]), 120);
-  collar(trim, [[0.65, -0.06], [0.43, 0.005], [0.14, 0.065], [0, 0.16], [0, 0.85]]);
-  for (const h of [0.23, 0.4, 0.57, 0.74]) {
-    collar(trim, [[-0.01, h], [0.24, h - 0.08], [0.24, h - 0.045], [-0.01, h + 0.04]]);
+  // The ventilator is a broad dark cylinder in elevation. Let
+  // the foot follow the falling roof out to the base of the blades.
+  collar(trim, [[0.98, -0.075], [0.9, 0.005], [0.53, 0.074], [0.53, 0.86]]);
+  for (const h of [0.18, 0.36, 0.54, 0.72]) {
+    collar(trim, [[0.52, h], [0.81, h - 0.11], [0.81, h - 0.066], [0.52, h + 0.04]]);
   }
-  for (let i = 0; i < 40; i++) {
-    const a = i * Math.PI / 20;
-    trim.box(0.075, 0.73, 0.28, cx + Math.sin(a) * (VENT + 0.1), curb + 0.09,
-      cz + Math.cos(a) * (VENT + 0.1), a);
+  for (let i = 0; i < 48; i++) {
+    const a = i * Math.PI / 24;
+    trim.box(0.072, 0.77, 0.33, cx + Math.sin(a) * (VENT + 0.68), curb + 0.04,
+      cz + Math.cos(a) * (VENT + 0.68), a);
   }
-  // The broad hood has a shallow dish underneath, a dark rolled
-  // edge and a continuous convex top above the louvres.
-  const nose = VENT + 1.32;
-  collar(trim, [[0, 0.85], [0.4, 0.82], [0.95, 0.68], [1.23, 0.66],
-    [1.32, 0.71], [1.34, 0.79], [1.32, 0.87]]);
-  const lid = cap(VENT, 0.48, curb + 1.08, 0, 10, 120,
-    new THREE.Vector2(nose, curb + 0.87), curb + 1.1);
+  // A narrow projecting fascia closes the hood. Its upper surface
+  // continues the rounded silhouette right to the edge of the drum.
+  const nose = VENT + 1.17;
+  collar(trim, [[0.53, 0.86], [0.91, 0.8], [1.12, 0.8], [1.18, 0.84], [1.17, 0.9]]);
+  const lid = cap(VENT + 0.43, 0.64, curb + 0.92, 0, 12, 120,
+    new THREE.Vector2(nose, curb + 0.9), curb + 1.08);
   shell.add(lid.geometry, cx, 0, cz);
   return { mesh: shell.mesh(domeSkin(), 'Scope shell'), top: lid.top };
 }
