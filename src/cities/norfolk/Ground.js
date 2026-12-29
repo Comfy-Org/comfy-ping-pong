@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { breathe } from '../../render/Backstage.js'; // (the build stops for breath between its steps)
 import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
-import { nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
+import { nearbySegmentRanges, nearbyTriangleRanges, packedTriangleRanges } from '../shared/StaticRange.js';
 import { Traffic } from '../../vehicles/Traffic.js';
 import { makeCar } from '../../vehicles/Cars.js';
 import { junctionPhase, norfolkRoutes } from './Traffic.js';
@@ -357,9 +357,15 @@ export class Ground {
   _land() {
     const far = 3000;
     this._lay(new Flat().shape([[-far, -far], [far, -far], [far, far], [-far, far]]), surface.land(), 'land');
-    const patch = (kind, material, name, ranges) => {
+    const patch = (kind, material, name, { rangeSize, compactByArea } = {}) => {
       const flat = new Flat();
-      for (const a of plan.areas) if (a.kind === kind && a.id !== GREEN) flat.shape(a.ring, a.holes);
+      const areas = compactByArea ? packedTriangleRanges(flat.at) : null;
+      for (const a of plan.areas) {
+        if (a.kind !== kind || a.id === GREEN) continue;
+        flat.shape(a.ring, a.holes);
+        areas?.finish();
+      }
+      const ranges = areas ? { cullRanges: 'compact', rangeSize: areas.sizes } : { rangeSize };
       this._lay(flat, material, name, 1, STREET, ranges);
     };
     patch('water', surface.water(), 'water');
@@ -368,7 +374,8 @@ export class Ground {
     patch('park', surface.park(), 'parks', { rangeSize: 1 });
     const green = plan.areas.find(a => a.id === GREEN);
     this._lay(new Flat().shape(green.ring, green.holes), surface.plazaTurf(), 'MacArthur Green', 96);
-    patch('parking', surface.lot(), 'car parks', { cullRanges: 'compact', rangeSize: 4 });
+    // Consecutive lots can be blocks apart. Keep each triangulated footprint together.
+    patch('parking', surface.lot(), 'car parks', { compactByArea: true });
   }
 
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */

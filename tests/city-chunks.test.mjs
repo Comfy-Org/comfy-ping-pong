@@ -11,7 +11,7 @@ import { queueUpload, slotArray } from '../src/cities/shared/BufferUpdates.js';
 import { chunkTierMargin, compactLevels, levelAt, levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { ALL_PLANES, clipMask, runBounds } from '../src/cities/shared/RunBounds.js';
 import { staticInstances } from '../src/cities/shared/StaticInstances.js';
-import { nearbySegmentRanges, nearbyTriangleRanges, triangleRanges } from '../src/cities/shared/StaticRange.js';
+import { nearbySegmentRanges, nearbyTriangleRanges, packedTriangleRanges, triangleRanges } from '../src/cities/shared/StaticRange.js';
 
 const bounds = { minX: -100, maxX: 0, minZ: -1, maxZ: 1 };
 const at = x => ({ x, z: 0 });
@@ -3190,6 +3190,36 @@ test('nearby line ranges count complete segments and cull against both endpoints
   assert.deepEqual([...lines.geometry.index.array.slice(0, 2)], [4, 5]);
   chunks.update(at(25), view.translate(new Vector3(5, 0, 0)));
   assert.equal(lines.visible, false);
+});
+
+test('packed site ranges skip empty sites and keep distant footprints out of the same box', () => {
+  const xyz = [], ranges = packedTriangleRanges(xyz);
+  const triangle = x => xyz.push(x, 0, 0, x + 1, 0, 0, x, 0, 1);
+  triangle(0);
+  triangle(1);
+  ranges.finish();
+  ranges.finish();
+  triangle(20);
+  ranges.finish();
+  assert.deepEqual(ranges.sizes, [2, 1]);
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(xyz, 3)));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('sites', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: ranges.sizes });
+  const view = new Box3(new Vector3(9, -1, -1), new Vector3(11, 1, 1));
+  chunks.update(at(10), view);
+  assert.equal(mesh.visible, false);
+  chunks.update(at(20), view.translate(new Vector3(10, 0, 0)));
+  assert.equal(mesh.visible, true);
+  assert.equal(mesh.geometry.drawRange.count, 3);
+  assert.deepEqual([...mesh.geometry.index.array.slice(0, 3)], [6, 7, 8]);
+});
+
+test('a partial packed triangle cannot advance the site boundary', () => {
+  const xyz = [0, 0, 0], ranges = packedTriangleRanges(xyz);
+  assert.throws(ranges.finish, RangeError);
+  xyz.push(1, 0, 0, 0, 0, 1);
+  ranges.finish();
+  assert.deepEqual(ranges.sizes, [1]);
 });
 
 test('triangle ranges count only new indexed and unindexed pieces at each boundary', () => {

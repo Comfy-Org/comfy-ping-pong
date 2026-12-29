@@ -53,6 +53,20 @@ export function triangleRanges(geometries) {
   return { sizes, finish };
 }
 
+/** Record site boundaries as triangles are appended to a single unindexed XYZ list. */
+export function packedTriangleRanges(xyz) {
+  const sizes = [];
+  let start = 0;
+  function finish() {
+    const count = (xyz.length - start) / 9;
+    if (count === 0) return;
+    checkCount(count);
+    sizes.push(count);
+    start = xyz.length;
+  }
+  return { sizes, finish };
+}
+
 /**
  * Group consecutive triangles from a packed, unindexed XYZ list for
  * rangeSize. Compare first corners to the start of the run so a chain of
