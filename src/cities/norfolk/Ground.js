@@ -373,7 +373,7 @@ export class Ground {
   _land() {
     const far = 3000;
     this._lay(new Flat().shape([[-far, -far], [far, -far], [far, far], [-far, far]]), surface.land(), 'land');
-    const patch = (kind, material, name, { rangeSize, compactByArea } = {}) => {
+    const patch = (kind, material, name, { radius, compactByArea } = {}) => {
       const flat = new Flat();
       const areas = compactByArea ? packedTriangleRanges(flat.at) : null;
       for (const a of plan.areas) {
@@ -381,13 +381,16 @@ export class Ground {
         flat.shape(a.ring, a.holes);
         areas?.finish();
       }
-      const ranges = areas ? { cullRanges: 'compact', rangeSize: areas.sizes } : { rangeSize };
+      const ranges = areas
+        ? { cullRanges: 'compact', rangeSize: areas.sizes }
+        : { rangeSize: radius && nearbyTriangleRanges(flat.at, radius) };
       this._lay(flat, material, name, 1, STREET, ranges);
     };
     patch('water', surface.water(), 'water');
-    // A few dozen triangles cover disconnected patches several blocks apart.
-    patch('grass', surface.lawn(), 'lawns', { rangeSize: 1 });
-    patch('park', surface.park(), 'parks', { rangeSize: 1 });
+    // Group nearby faces along park edges, with shorter runs for narrow lawns.
+    // Keep the gaps between Farragut Park and the other parks out of each box.
+    patch('grass', surface.lawn(), 'lawns', { radius: 12 });
+    patch('park', surface.park(), 'parks', { radius: 20 });
     const green = plan.areas.find(a => a.id === GREEN);
     this._lay(new Flat().shape(green.ring, green.holes), surface.plazaTurf(), 'MacArthur Green', 96);
     // Consecutive lots can be blocks apart. Keep each triangulated footprint together.
