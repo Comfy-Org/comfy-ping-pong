@@ -151,7 +151,6 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   const run = half - pinch - taperWidth, corner = west ? 1.28 : run - 0.24;
   const turnLength = west ? 1.58 : corner, nose = end - turnLength;
   const straight = run - corner;
-  asphalt.ribbon(points.slice(0, -1), road.width, false);
   // Ease the loading lane away from the through walk and flare the
   // podium side into the junction. Keep both ends flush at the walks.
   const start = west ? 4 : 6;
@@ -179,7 +178,8 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   const shelfWidth = t => widening * layBy(t, 1.5);
   const offset = (t, side, lip = 0) => {
     const f = Math.min(t / 10, 1);
-    const flare = side > 0 ? 1.56 * Math.max(0, 1 - t / start) ** 3 : 0;
+    const spread = Math.max(0, 1 - t / start);
+    const flare = side > 0 ? 1.56 * spread * spread * (3 - 2 * spread) : 0;
     const u = Math.min(1, Math.max(0, 1 - (nose - t) / 10));
     const taper = taperWidth * u * u * (3 - 2 * u);
     // Meet the diagonal sill at the outside walk. Sweep the gutter
@@ -199,6 +199,25 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   };
   const edge = (t, side, lip) => at(t, offset(t, side, lip));
 
+  // Tie the approach to the actual width of the crossing. The old
+  // square end left a step in the asphalt beside the podium. Blend
+  // from the street tangent to the dropped sill on both banks.
+  const approach = edgeFrame(points[0], points[1]);
+  const throat = side => {
+    const start = approach.point(approach.length - 4, -sign * side * half);
+    const finish = edge(0, side);
+    const reach = Math.hypot(finish[0] - start[0], finish[1] - start[1]) / 3;
+    const a = approach.point(approach.length - 4 + reach, -sign * side * half);
+    const b = at(-reach, offset(0, side));
+    const curve = Array.from({ length: 11 }, (_, i) => {
+      const u = i / 10, v = 1 - u;
+      return start.map((p, k) => v ** 3 * p + 3 * v * u * (v * a[k] + u * b[k]) + u ** 3 * finish[k]);
+    });
+    kerbs.ribbon(curve, 0.58, false);
+    return [approach.point(0, -sign * side * half), ...curve];
+  };
+  asphalt.shape([...throat(-1), ...throat(1).reverse()]);
+
   // A flush concrete fan bridges each diagonal walk and the drive.
   // Skew the sill towards the street on the podium side so the
   // outside corner of the walk clears the asphalt. Both files of
@@ -210,7 +229,10 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
     : [[0.89, 0.81], [2.42, -0.42], [4.3, -1.31], [5.7, -1.52]];
   // Continue the concrete under the clipped corner between the
   // first flag and the return, leaving the brick edging on top.
-  walks.shape([at(-0.6, 1.66), at(...walkEdge[0]), edge(0, 1)]);
+  // Overlap the bend all the way to the centreline. Stopping at
+  // the tangent leaves a triangle of asphalt inside the crossing.
+  const approachWalk = west ? at(-1.77, 2.21) : at(-1.82, 2.65);
+  walks.shape([approachWalk, at(0, 0), at(...walkEdge[0]), edge(0, 1)]);
   const mouth = (t, d) => {
     const across = 0.5 - sign * d / road.width;
     const u = Math.min(1, t / (start - 0.3)) * (walkEdge.length - 1);
