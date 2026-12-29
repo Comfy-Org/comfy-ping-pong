@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FRONTAGE } from '../materials.js';
+import { roundel } from './NorthTrim.js';
 import { face } from './StreetFront.js';
 
 const { bronze, cornice, lintel, paint, recess, shop, silver, slate, tires, windows } = FRONTAGE;
@@ -80,6 +81,85 @@ export function theatrePier({ mass, stone, lamps }, f, put, x, outer) {
   band(x - 0.54, x + 0.54, 7.913, 7.973, 0.56, silver);
   band(x - 0.248, x + 0.248, 8.292, 8.78, 0.237, lintel, 0.19);
   panel(x - 0.048, x + 0.048, 8.49, 8.586, slate, 0.245);
+}
+
+// Sweep the stepped stone section around the opening. Local +Z faces
+// the street. Split the normals at the fillets to keep the ledges crisp.
+function moulding(profile, angle, segments) {
+  const section = profile.map(([r, depth]) => new THREE.Vector2(r, -depth));
+  const g = new THREE.LatheGeometry(section, segments, -Math.PI / 2, angle)
+    .rotateX(-Math.PI / 2).toNonIndexed();
+  g.computeVertexNormals();
+  return g;
+}
+
+// Two round lights sit in curved triangular frames above the fanlight.
+// Cut the openings in the same slab so the stone returns to the glass.
+export function theatreArch({ mass, stone }, f, put, c, half, inset) {
+  const { band, rect, panel } = f;
+  const spring = 5.22, rx = 2.54, ry = 2.07;
+  const slab = new THREE.Shape();
+  slab.moveTo(-half, 0);
+  slab.lineTo(-half, 2.7);
+  slab.lineTo(half, 2.7);
+  slab.lineTo(half, 0);
+  slab.absellipse(0, 0, rx, ry, 0, Math.PI, false);
+  slab.closePath();
+  const arch = moulding([
+    [2.47, 0], [2.47, 0.14], [2.51, 0.18], [2.55, 0.18], [2.55, 0.12],
+    [2.6, 0.12], [2.64, 0.215], [2.72, 0.215], [2.74, 0.19], [2.74, 0.04],
+  ], Math.PI, 48);
+  put(stone, arch.scale(1, ry / rx, 1), c, spring, 0);
+
+  for (const sign of [-1, 1]) {
+    const dx = sign * 2.23, x = c + dx, y = 7.13;
+    const eye = new THREE.Path();
+    eye.absarc(dx, y - spring, 0.33, 0, 2 * Math.PI, false);
+    slab.holes.push(eye);
+    panel(x - 0.34, x + 0.34, y - 0.34, y + 0.34, slate, -0.05, windows[0]);
+    put(stone, moulding([
+      [0.31, 0], [0.31, 0.14], [0.34, 0.17], [0.36, 0.17], [0.39, 0.11], [0.39, 0.04],
+    ], 2 * Math.PI, 32), x, y, 0);
+
+    const frame = new THREE.Shape();
+    frame.moveTo(sign * 0.59, 7.63);
+    frame.lineTo(sign * 2.69, 7.63);
+    frame.lineTo(sign * 2.69, 6.02);
+    frame.quadraticCurveTo(sign * 1.97, 7.1, sign * 0.59, 7.63);
+    const field = new THREE.Path();
+    field.moveTo(sign * 0.87, 7.574);
+    field.quadraticCurveTo(sign * 1.97, 7.09, sign * 2.634, 6.2);
+    field.lineTo(sign * 2.634, 7.574);
+    field.closePath();
+    frame.holes.push(field);
+    put(stone, new THREE.ExtrudeGeometry(frame, {
+      depth: 0.072, bevelThickness: 0.012, bevelSize: 0.008, bevelSegments: 1,
+    }), c, 0, 0.05);
+
+    // Small dark bosses follow the outer border and the curve of the arch.
+    const boss = (u, v) => roundel(mass, f, c + sign * u, v, 0.022, 0.082, bronze, 5);
+    for (let j = 0; j < 6; j++) boss(0.34 + j * 0.44, 7.754);
+    for (let j = 0; j < 4; j++) boss(2.785, 7.42 - j * 0.36);
+    // The gap narrows where the frame meets the arch.
+    boss(0.34, 7.55);
+    boss(0.79, 7.45);
+    boss(1.23, 7.275);
+    boss(1.61, 7.065);
+    boss(1.94, 6.823);
+  }
+  put(stone, new THREE.ExtrudeGeometry(slab, { depth: 0.45, bevelEnabled: false }), c, spring, inset);
+
+  band(c - half, c + half, 7.862, 7.92, 0.118, bronze);
+
+  // Flared key under the cornice with three ribs running into its cap.
+  const key = (r, d) => rect(c - r, c + r, d, 0);
+  mass.loft(key(0.105, 0.27), key(0.177, 0.36), 7.22, 7.83, cornice, { soffit: true });
+  for (const i of [-1, 0, 1]) {
+    const rib = (pitch, w, depth) => rect(c + i * pitch - w, c + i * pitch + w, depth, depth - 0.09);
+    mass.loft(rib(0.065, 0.019, 0.285), rib(0.107, 0.037, 0.41), 7.25, 7.83, lintel);
+  }
+  band(c - 0.118, c + 0.118, 7.21, 7.27, 0.31, lintel);
+  band(c - 0.205, c + 0.205, 7.83, 7.92, 0.427, lintel);
 }
 
 // Each pair of stays ties one folded wing to the frieze above the

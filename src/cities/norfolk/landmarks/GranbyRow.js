@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { marquee, theatreDoors, theatrePier } from './GranbyTheatre.js';
+import { marquee, theatreArch, theatreDoors, theatrePier } from './GranbyTheatre.js';
 import { FRONTAGE } from '../materials.js';
 import { roofSheets } from './parts.js';
 import { around, lights, brickBlock, brickFace, canopy, face, shopWindows, windowBay } from './StreetFront.js';
@@ -646,9 +646,9 @@ function stageHouse({ mass, brick }, ring, f, top, decks) {
 // Granby Theater. The three bays sit behind the four stone piers.
 // Cut the centre right back to the doors under the projecting marquee.
 function theatre(granby, { ring, top }, panes, decks, limestone) {
-  const { mass, stone } = granby;
+  const { mass } = granby;
   const f = face(mass, ring[1], ring[2]);
-  const { point, band, panel, length: w } = f;
+  const { point, band, length: w } = f;
   const c = w / 2, half = 2.91, l = c - half, r = c + half;
   const turn = Math.atan2(ring[2][1] - ring[1][1], ring[1][0] - ring[2][0]);
   const put = (batch, g, x, y, depth) => {
@@ -713,28 +713,9 @@ function theatre(granby, { ring, top }, panes, decks, limestone) {
     }
   }
 
-  // Cut the arch out of the spandrel. Its curved soffit runs back
-  // to the recessed fanlight, visible over the wings of the canopy.
-  const spandrel = new THREE.Shape();
-  spandrel.moveTo(-half, 0);
-  spandrel.lineTo(-half, 2.7);
-  spandrel.lineTo(half, 2.7);
-  spandrel.lineTo(half, 0);
-  spandrel.absellipse(0, 0, 2.54, 2.07, 0, Math.PI, false);
-  spandrel.closePath();
-  const radius = 2.18;
-  for (const x of [-radius, radius]) {
-    const oculus = new THREE.Path();
-    oculus.absarc(x, 1.81, 0.34, 0, Math.PI * 2, false);
-    spandrel.holes.push(oculus);
-    put(stone, new THREE.TorusGeometry(0.38, 0.075, 6, 24), c + x, 7.03, 0.13);
-    panel(c + x - 0.36, c + x + 0.36, 6.67, 7.39, slate, -0.05);
-  }
   const fanlight = face(mass, point(l, inset), point(r, inset));
   lights(panes, fanlight, 0, fanlight.length, 4.22, 7.52, 7, bronze);
-  put(stone, new THREE.ExtrudeGeometry(spandrel, { depth: 0.45, bevelEnabled: false }), c, 5.22, inset);
-  put(stone, new THREE.TorusGeometry(2.54, 0.14, 8, 36, Math.PI).scale(1, 2.07 / 2.54, 1), c, 5.22, 0.1);
-  band(c - 0.17, c + 0.17, 7.1, 7.66, 0.31, precast, inset);
+  theatreArch(granby, f, put, c, half, inset);
   band(0, w, 7.92, 8.21, 0.44, lintel, inset);
   band(0, w, 8.21, 8.86, 0.19, cornice, inset);
   brickFace(limestone, point(0, 0.19), point(w, 0.19), 8.86, lintel, 8.21, { scale: 6 });
