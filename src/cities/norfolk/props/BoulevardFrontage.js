@@ -67,7 +67,7 @@ function shopApron({ ring }, { mass, shrubs, trees, shadows, clay }) {
 
 // Fill the gutter cut around the existing grate. The pan flares out
 // to the street-side corners of the frame, leaving the ironwork clear.
-function inletApron(mass, [x, z, turn]) {
+export function inletApron(mass, [x, z, turn]) {
   const c = Math.cos(turn), s = Math.sin(turn);
   const at = (u, d) => [x + u * c - d * s, z - u * s - d * c];
   const lip = d => [at(-0.72 + d, 0.47 - d), at(0.72 - d, 0.47 - d),

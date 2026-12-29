@@ -1,6 +1,51 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { FRONTAGE } from '../materials.js';
+import { inletApron } from './BoulevardFrontage.js';
+import { gutterPans } from './ChurchVerges.js';
 import { curbReturn, eastGutter } from './EastCorners.js';
 import { banks, panels } from './WalkRuns.js';
+
+// Follow the two garden walks across the lawn. A single narrower run
+// opens onto the back of the boulevard flags, clear of the street tree.
+export function salterCourt({ grass, walks, salterEnds }, mass, { point }) {
+  const { west, east } = salterEnds;
+  if (!west || !east) return;
+  grass.shape([point(5, -4.95), point(32, -4.95), east.corner, east.lawn, west.lawn, west.corner]);
+  const cross = edgeFrame(west.end, east.end);
+  const mid = cross.length / 2, half = 1.45 / 2;
+  const foot = d => point(18.32 + d, -1.2);
+  const head = d => cross.point(mid + d, half);
+  const { length } = edgeFrame(foot(0), head(0));
+  walks.ribbon([west.end, east.end], 2 * half);
+  walks.ribbon([foot(0), cross.point(mid)], 2 * half, false);
+
+  // Strike the control joints through both pale trowelled margins.
+  // Leave the near margin open at the tee and flare the last flag
+  // to the promenade. Cut the other end to meet the angled garden walk.
+  function pour(at, start, end, open = false) {
+    const count = Math.max(1, Math.round((end - start) / 1.6));
+    const pitch = (end - start) / count;
+    for (let i = 0; i < count; i++) {
+      const l = start + i * pitch, r = l + pitch;
+      function strip(near, far, tone) {
+        const rim = d => [at(l + d, near), at(r - d, near), at(r - d, far), at(l + d, far)];
+        mass.loft(rim(0.005), rim(0.012), 0, 0.016, tone, { cap: true });
+      }
+      const field = half - 0.14;
+      if (!open) strip(half, field, FRONTAGE.lintel);
+      strip(open ? half : field, -field, FRONTAGE.precast);
+      strip(-field, -half, FRONTAGE.lintel);
+    }
+  }
+  pour(cross.point, 0, mid - half);
+  pour(cross.point, mid - half, mid + half, true);
+  pour(cross.point, mid + half, cross.length);
+  pour((t, d) => {
+    const flare = Math.sign(d) * Math.max(0, 1 - t / 1.6) * 0.48;
+    const far = head(d);
+    return foot(d + flare).map((v, i) => v + (far[i] - v) * t / length);
+  }, 0, length);
+}
 
 // Cap the exposed ends of the two medians. Strike the granite and
 // the asphalt cut from the same arc to hide the square road shoulders.
@@ -19,7 +64,7 @@ function medianEnd({ borders, clay, crossingBed }, mass, a, b, reach) {
     point(-1.32, side * 5), point(-1.32)]);
 }
 
-export function salterCorners(surfaces, mass, across, [start, end]) {
+export function salterCorners(surfaces, mass, across, [start, end], westBank, width) {
   const { borders, clay, crossingBed, downtown, drains, grass, landings, shadows } = surfaces;
   const curb = (line, side) => banks(mass, borders, line, 0, [side]);
 
@@ -80,10 +125,14 @@ export function salterCorners(surfaces, mass, across, [start, end]) {
 
   // Seat the inlets in the four outer gutters, on the long straight
   // sections where the grates stay out of the ramps and zebra bars.
-  for (const [from, to, width] of [
-    [[-111, -548.88], [-25.11, -571.1], 7.5],
+  const first = drains.length;
+  eastGutter({ crossingBed }, mass, shadows, drains, ...westBank, -1, width);
+  const inlets = drains.slice(first);
+  gutterPans(mass, westBank, -1, width, inlets);
+  for (const inlet of inlets) inletApron(mass, inlet);
+  for (const [from, to, span] of [
     [[-4, -576.84], [73, -598.22], 7.5],
     [[-28.56, -589.78], [-91.23, -573.07], 0],
     [[62.03, -612.37], [-7.97, -593.63], 0],
-  ]) eastGutter({ crossingBed }, mass, shadows, drains, from, to, -1, width);
+  ]) eastGutter({ crossingBed }, mass, shadows, drains, from, to, -1, span);
 }

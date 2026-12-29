@@ -4,7 +4,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 import { gutterPans } from './ChurchVerges.js';
 import { inletSeat } from './SaintPaulsCrossings.js';
 import { lotWalk } from './BoulevardFrontage.js';
-import { salterCorners } from './SalterCorners.js';
+import { salterCorners, salterCourt } from './SalterCorners.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Pair the concrete flags down each long walk. Short returns still use
@@ -305,10 +305,13 @@ export function salterWalk(roads, path, surfaces, mass) {
   const { downtown, grass, brick, borders, landings } = surfaces;
   const east = roads.get(20599949), chapel = roads.get(47972535);
   const westWalk = path(1303756590);
-  flags(downtown, [westWalk[2], [-111, -543.14], [-68, -554.23], [-29, -564.42], [-24.96, -565.49], westWalk[0]]);
+  const frontage = [[-111, -543.14], [-68, -554.23]];
+  flags(downtown, [westWalk[2], ...frontage, [-29, -564.42], [-24.96, -565.49], westWalk[0]]);
   flags(downtown, [path(1303756592).at(-1), [0.38, -571.98], [24, -578.9],
     path(1304456993)[1], ...path(1304464028).slice(1, 3)]);
-  banks(mass, borders, [[-111, -548.88], [-25.11, -571.1]], east.width, [-1]);
+  const westBank = [[-111, -548.88], [-25.11, -571.1]];
+  banks(mass, borders, westBank, east.width, [-1]);
+  salterCourt(surfaces, mass, edgeFrame(...frontage));
   const bank = edgeFrame(east.pts[2], east.pts[3]);
   banks(mass, borders, [[-4, -576.84], bank.point(31)], east.width, [-1]);
   banks(mass, borders, [bank.point(31), bank.point(48)], east.width, [-1], false);
@@ -335,7 +338,7 @@ export function salterWalk(roads, path, surfaces, mass) {
   const { point } = edgeFrame(a, b);
   const plates = [];
   const ends = [5.53, 9.78];
-  salterCorners(surfaces, mass, point, ends);
+  salterCorners(surfaces, mass, point, ends, westBank, east.width);
   for (const end of ends) {
     const f = edgeFrame(point(7.65), point(end));
     landings.push({ at: f.point, length: f.length, width: 3.2 });
