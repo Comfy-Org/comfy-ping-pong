@@ -82,7 +82,7 @@ function vitrine(f, width) {
 // The deep tile and brick entries open straight onto the brick verge.
 // Keep both the stone apron and the narrow metal sill flush and end the
 // last row short of the scored through walk, which bends at this block.
-function entry(mass, glass, f, l, r, depth, head, light) {
+function entry(mass, glass, f, l, r, depth, head, light, end = 0.68) {
   const { point, rect, band } = f;
   const door = face(mass, point(l, -depth), point(r, -depth));
   const width = r - l, frame = light ? bronze : tires;
@@ -90,7 +90,7 @@ function entry(mass, glass, f, l, r, depth, head, light) {
   lights(glass, door, 0, width, 2.41, head, 1, frame, 2);
   doors(door, width / 2, width / 2 - 0.055, frame, 2.39);
   door.band(0, width, 0.01, 0.07, 0.18, silver);
-  const end = 0.68, pitch = (end + depth) / 3;
+  const pitch = (end + depth) / 3;
   band(l, r, 0, 0.003, end, recess, -depth);
   for (let j = 0; j < 3; j++) {
     const back = j * pitch - depth, front = back + pitch;
@@ -102,11 +102,78 @@ function entry(mass, glass, f, l, r, depth, head, light) {
   }
 }
 
+// The joint along the south end of the sill continues into the walk.
+export function displayJamb(width, pale) {
+  const pier = pale ? 0.54 : 0.49;
+  const right = width - pier;
+  return { pier, right, corner: right - (pale ? 2.28 : 1.71) };
+}
+
+// The brick shop and the pale shop next door have continuous display
+// cases. Turn the window and its base into the south door pocket, with
+// a single metal corner post instead of a masonry divider.
+function cornerDisplay({ mass, brick }, glass, ring, f, head, tone, pale) {
+  const { point, band, length: w } = f;
+  const { pier: l, right: r, corner: turn } = displayJamb(w, pale);
+  const sill = pale ? 0.47 : 1.12, depth = pale ? 1.68 : 1.32;
+  const lip = pale ? 0.17 : 0.23;
+  const start = point(l, -lip), corner = point(turn, -lip);
+  const a = point(turn, -depth), b = point(r, -depth);
+  mass.block([ring[0], ring[1], point(0), point(l), start, corner, a, b, point(r), point(w)],
+    { top: head, tone, edges: false });
+  const skin = (p, q, y) => brickFace(brick, p, q, y, tone, 0, { scale: 0.9 });
+  if (!pale) {
+    skin(point(0), point(l), head);
+    skin(point(r), point(w), head);
+    skin(b, point(r), head);
+  }
+  const panes = pale ? 3 : 4;
+  for (const [p, q, count] of [[start, corner, panes], [corner, a, 1]]) {
+    const wall = face(mass, p, q), width = wall.length;
+    lights(glass, wall, 0, width, sill, head, count, tires, 2);
+    if (!pale) skin(p, q, sill);
+    else {
+      for (let j = 0; j < count; j++) {
+        wall.band(j * width / count + 0.009, (j + 1) * width / count - 0.009,
+          0.049, sill - 0.07, 0.089, lintel);
+      }
+      wall.band(0, width, 0, 0.049, 0.058, slate);
+    }
+    wall.band(0, width, sill - 0.071, sill, 0.145, lintel);
+    wall.band(0, width, sill, sill + 0.053, 0.119, tires);
+    wall.band(0, width, head - 0.092, head, 0.12, tires);
+  }
+  for (let j = 0; j < panes; j++) {
+    const x = l + j * (turn - l) / panes;
+    band(x - 0.034, x + 0.034, sill, head, 0.113 - lip, tires, -lip);
+  }
+  band(turn - 0.04, turn + 0.113, sill, head, 0.113 - lip, tires, -lip - 0.04);
+  band(turn, turn + 0.145, sill - 0.071, sill, 0.145 - lip, lintel, -lip);
+  if (pale) band(turn, turn + 0.089, 0.049, sill - 0.071, 0.089 - lip, lintel, -lip);
+  // Keep the door stiles clear of the returning sill. The dark
+  // jamb continues past the glass corner to the transom above.
+  const jamb = turn + 0.16;
+  band(turn, jamb, 0, head, 0.156 - depth, tires, -depth);
+  band(r - 0.063, r, 0, head, 0.156 - depth, tires, -depth);
+  band(jamb, r, head - 0.148, head, 0.132 - depth, tires, -depth);
+  entry(mass, glass, f, jamb, r, depth, head, false, 0);
+  band(turn, jamb, 0, 0.008, 0, cornice, -depth);
+  band(turn, r, head - 0.065, head, 0, recess, -depth);
+  for (let j = 0; j < 3; j++) {
+    band(turn + 0.04, r - 0.04, head - 0.077, head - 0.065,
+      -j * depth / 3 - 0.012, pale ? lintel : bronze, -(j + 1) * depth / 3 + 0.012);
+  }
+}
+
 // Read from north to south along the west facade. Each shop has its
 // own pattern of masonry returns, plate glass and recessed entrances.
-export function displays({ mass, brick, formwork }, glass, ring, f, style, head, tone) {
+export function displays(site, glass, ring, f, style, head, tone) {
+  if (style === 'ribbon' || style === 'brick') {
+    return cornerDisplay(site, glass, ring, f, head, tone, style === 'ribbon');
+  }
+  const { mass, brick, formwork } = site;
   const { length: w, band, point } = f;
-  const mid = w / 2, pale = style === 'frame' || style === 'ribbon';
+  const mid = w / 2, pale = style === 'frame';
   const skin = pale ? formwork : brick;
   const lower = [ring[0], ring[1], point(0)];
   let last = 0;
@@ -159,9 +226,6 @@ export function displays({ mass, brick, formwork }, glass, ring, f, style, head,
     const pitch = (w - 2.72) / 3;
     for (let i = 0; i < 3; i++) opening(2.72 + pitch * i, 2.42 + pitch * (i + 1), 0.23, 0.46);
     band(2.61, w - 0.18, 0.03, 0.16, 0.089, FRONTAGE.stationBrick);
-  } else {
-    opening(0.49, w - 2.44, 0.28, style === 'brick' ? 0.94 : 0.52, 4);
-    opening(w - 2.22, w - 0.48, 1.13);
   }
   pier(w);
   mass.block(lower, { top: head, tone, edges: false });

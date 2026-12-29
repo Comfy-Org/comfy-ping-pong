@@ -1,7 +1,7 @@
 import { FRONTAGE } from '../materials.js';
 import { brickFace, face, lights, sash, windowBay } from './StreetFront.js';
 import { roofSheets } from './parts.js';
-import { blade, displays, paintedFront, showroomFront } from './GranbyDisplays.js';
+import { blade, displayJamb, displays, paintedFront, showroomFront } from './GranbyDisplays.js';
 import { display } from './GranbyRow.js';
 import { edgeFrame } from './Frontage.js';
 
@@ -62,7 +62,13 @@ export function artsAprons({ roads, paths, buildings }, { landings }, mass) {
       }
     }
     const span = width / 2;
-    apron(false, -span, span);
+    if (style === 'brick' || style === 'ribbon') {
+      // The scored flags turn at the glazed corner. Keep the brick
+      // borders on the through walk and the curb in their original runs.
+      const cut = displayJamb(width, style === 'ribbon').corner - span;
+      apron(false, -span, cut);
+      apron(false, cut, span);
+    } else apron(false, -span, span);
     if (showroom) {
       // The street tree sits two metres south of the facade centre.
       // Retain its brick surround between the two outer flag runs.
@@ -252,7 +258,11 @@ function shopHouse(site, glass, decks, ring, f, style, top, tone, bays) {
   const stone = style === 'ribbon' || style === 'frame';
   const skin = stone ? formwork : brick;
   const pier = style === 'brick' ? 0.94 : stone ? 0.52 : 0.36;
-  const head = 3.52, recessed = (x, d) => point(x, -d);
+  const ribbon = style === 'ribbon';
+  const head = ribbon ? 3.09 : style === 'brick' ? 3.29 : 3.52;
+  const sill = style === 'tile' ? 3.76 : style === 'brick' ? 4.62 : 4.18;
+  const lintelY = Math.min(sill + 1.82, top - 0.38);
+  const recessed = (x, d) => point(x, -d);
   const showroom = style === 'showroom';
   if (!showroom) displays(site, glass, ring, f, style, head, tone);
 
@@ -294,8 +304,6 @@ function shopHouse(site, glass, decks, ring, f, style, top, tone, bays) {
   } else {
     // Set the clerestory back behind the parapet. Carry brick or cast
     // panels right around the jambs so the oblique approach has depth.
-    const sill = style === 'tile' ? 3.76 : style === 'brick' ? 4.83 : 4.18;
-    const lintelY = Math.min(sill + 1.82, top - 0.38);
     const pitch = (w - pier * 2) / bays;
     const gap = style === 'brick' ? 0.32 : 0.09;
     const upper = [ring[0], ring[1], point(0)];
@@ -304,12 +312,19 @@ function shopHouse(site, glass, decks, ring, f, style, top, tone, bays) {
       upper.push(point(left), recessed(left, 0.29), recessed(right, 0.29), point(right));
       const reveal = face(mass, recessed(left, 0.29), recessed(right, 0.29));
       const trim = style === 'tile' ? lintel : bronze;
-      const panes = style === 'ribbon' ? 6 : 1;
+      const panes = ribbon ? 6 : 1;
       lights(glass, reveal, 0, reveal.length, sill, lintelY, panes, trim, j);
+      if (ribbon) {
+        for (let k = 0; k <= panes; k++) {
+          const t = left + k * (right - left) / panes;
+          band(t - 0.048, t + 0.048, sill, lintelY, -0.122, FRONTAGE.tires, -0.29);
+        }
+      }
       for (const [a, b] of [[point(left), recessed(left, 0.29)], [recessed(right, 0.29), point(right)]]) {
         brickFace(skin, a, b, lintelY, tone, sill, { scale: 0.9, rise: sill });
       }
-      band(left - 0.05, right + 0.05, sill - 0.1, sill, 0.11, stone ? slate : precast, -0.29);
+      if (ribbon) band(left, right, sill - 0.1, sill, 0, lintel, -0.29);
+      else band(left - 0.05, right + 0.05, sill - 0.1, sill, 0.11, precast, -0.29);
       const start = j ? x - gap : 0;
       brickFace(skin, point(start), point(left), lintelY, tone, sill, { scale: 0.9, rise: sill });
     }
@@ -333,20 +348,46 @@ function shopHouse(site, glass, decks, ring, f, style, top, tone, bays) {
   roofSheets(decks, ring, top + 0.022, 2);
   if (style === 'tile') {
     paintedFront(mass, f, 5.58, crown);
+  } else if (ribbon) {
+    // The pale frame turns back to a single dark ribbon of glass.
+    // The deep head spans the full lot, the lower band stops at the piers.
+    const panelRun = (l, r, low, high, depth, n) => {
+      const step = (r - l) / n;
+      band(l, r, low, high, 0.027, cornice);
+      for (let j = 0; j < n; j++) {
+        band(l + j * step + 0.008, l + (j + 1) * step - 0.008,
+          low, high, depth, lintel, 0.027);
+      }
+    };
+    const { pier, right } = displayJamb(w, true);
+    for (const x of [0, right]) {
+      band(x, x + pier, 0, 0.085, 0.047, cornice);
+      band(x, x + pier, 0.085, lintelY, 0.082, lintel);
+    }
+    panelRun(pier, right, head, sill, 0.112, 3);
+    panelRun(0, w, lintelY, crown, 0.149, 4);
+    band(pier, right, head - 0.047, head, 0.105, slate, -0.19);
+    band(0.61, w - 0.61, lintelY - 0.048, lintelY, 0.118, bronze, -0.29);
   } else if (style === 'brick') {
     for (const x of [0, w - 0.45]) {
       band(x, x + 0.45, 0, crown + 0.21, 0.13, tone, -0.38);
       brickFace(brick, point(x, 0.13), point(x + 0.45, 0.13), crown + 0.21, tone, 0, { scale: 0.9 });
     }
-    // Flecks of pale glazed brick in the spandrels above and below the three windows.
-    for (const y of [4.15, 4.55, 6.61, 6.93]) {
-      for (let i = 0; i < 9; i++) {
-        const x = 0.91 + 0.71 * i + 0.18 * Math.sin(i * 7 + y);
-        f.panel(x, x + 0.18, y, y + 0.087, i % 3 ? precast : lintel, 0.039);
+    // Upright glazed headers pick out the spandrels. The two pale
+    // inset courses are nearly flush with the running bond.
+    for (const [y, count] of [[4.08, 5], [6.61, 9]]) {
+      for (let i = 0; i < count; i++) {
+        const x = 0.45 + (i + 0.5) * (w - 0.9) / count;
+        band(x - 0.062, x + 0.062, y, y + 0.198, 0.039, lintel);
       }
     }
-    band(0.45, w - 0.45, 7.16, crown, 0.07, lintel);
-    band(0, w, 3.53, 3.81, 0.46, precast, -0.12);
+    for (const [y, high, n] of [[3.53, 3.91, 12], [6.96, crown, 6]]) {
+      const dx = (w - 0.9) / n;
+      for (let i = 0; i < n; i++) {
+        const x = 0.45 + i * dx;
+        band(x + 0.007, x + dx - 0.007, y, high, 0.054, lintel);
+      }
+    }
   }
 }
 
