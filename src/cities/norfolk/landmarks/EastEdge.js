@@ -21,7 +21,7 @@ import {
 } from './PostalHall.js';
 import { roofSheets } from './parts.js';
 import { around, balcony, brickFace, face, lights, sash, storefront, windowBay } from './StreetFront.js';
-import { chapelFront, chapelLight, chapelRoof, chapelWing } from './WoodChapel.js';
+import { chapelFront, chapelRoof, chapelWindows } from './WoodChapel.js';
 import { eastRow, rowLayout, youngTerrace } from './YoungTerrace.js';
 
 const { masonry, cornice, lintel, roofs, slate, silver, precast, patina, recess, bronze, windows } = FRONTAGE;
@@ -39,18 +39,22 @@ function cut(a, b) {
   return point(lo);
 }
 
+function shellTrim({ length: w, band }, top, parapet) {
+  band(0, w, 0, 0.38, 0.055, cornice);
+  if (parapet) {
+    band(0, w, top - 0.39, top + 0.18, 0.14, precast, -0.28);
+    band(0, w, top + 0.18, top + 0.29, 0.21, slate, -0.35);
+  }
+}
+
 function shell({ mass, brick }, decks, ring, top, tone, axis, draw, hasParapet) {
   mass.block(ring, { top, tone, roof: roofs[1], edges: false });
   roofSheets(decks, ring, top + 0.024, axis);
   around(mass, ring, (f, i) => {
-    const { length: w, band, point } = f;
+    const { length: w, point } = f;
     if (w < 0.5) return;
     brickFace(brick, point(0), point(w), top, tone);
-    band(0, w, 0, 0.38, 0.055, cornice);
-    if (!hasParapet?.(i)) {
-      band(0, w, top - 0.39, top + 0.18, 0.14, precast, -0.28);
-      band(0, w, top + 0.18, top + 0.29, 0.21, slate, -0.35);
-    }
+    shellTrim(f, top, !hasParapet?.(i));
     draw(f, i);
   });
 }
@@ -257,27 +261,26 @@ function shopsAndFlats(shops, { glass, decks }, ring, wood) {
   }, raised);
 }
 
-function chapel(shops, { decks, glass }, ring) {
-  const { mass } = shops;
-  shell(shops, decks, ring, 6.02, masonry[0], 5, (f, i) => {
+function chapel({ mass, brick }, { decks, glass }, ring) {
+  const outline = [], top = 6.02, tone = masonry[0];
+  // Only the walls step in. Carry the base, eaves and deck across
+  // the window openings on the original building line.
+  around(mass, ring, (f, i) => {
+    outline.push(ring[i]);
+    if (f.length < 0.5) return;
+    shellTrim(f, top, true);
     if (i === 5) {
+      brickFace(brick, ring[i], ring[i + 1], top, tone);
       chapelFront(mass, f);
       const x = f.length / 2;
       lights(glass, f, x - 2.15, x + 2.15, 0.1, 3.32, 4, bronze);
       f.band(x - 2.55, x + 2.55, 3.32, 3.6, 1.54, precast);
-    } else if (f.length > 4) {
-      const n = Math.round(f.length / 3.3);
-      for (let j = 0; j < n; j++) {
-        const x = f.length * (j + 0.5) / n;
-        if (i === 3 && !j) {
-          chapelWing(mass, glass, f, x);
-          continue;
-        }
-        windowBay(f, x, 1.33, 1.27, 3.48, j);
-        chapelLight(f, x, 0.665, 1.27, 4.75);
-      }
+    } else {
+      outline.push(...chapelWindows(mass, brick, glass, f, i === 3, top, tone));
     }
   });
+  mass.block(outline, { top, tone, roof: roofs[1], edges: false });
+  roofSheets(decks, ring, top + 0.024, 5);
   chapelRoof(mass, decks, face(mass, ring[5], ring[6]));
 }
 

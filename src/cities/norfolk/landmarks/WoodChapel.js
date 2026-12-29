@@ -1,7 +1,7 @@
 import { FRONTAGE as t } from '../materials.js';
 import { bar, doors, roundel } from './NorthTrim.js';
 import { roofSheets } from './parts.js';
-import { face, lights } from './StreetFront.js';
+import { brickFace, face, lights } from './StreetFront.js';
 
 // Keep the rake above the side wing on the axis of the nave. The
 // rear wall steps out to one side beyond the ridge line.
@@ -17,6 +17,15 @@ export function chapelRoof(mass, decks, front) {
     roofSheets(decks, pitch, 6.309, side < 0 ? 3 : 1, 0.81, slope);
     band(eave - 0.084, eave + 0.084, 6.113, 6.27, 0.46, t.lintel, back);
     band(eave - 0.107, eave + 0.107, 6.266, 6.34, 0.46, t.slate, back);
+
+    // Fold the gutter below the drip edge, with a short return to
+    // the hopper on the front wall. Stop it over the flat wing.
+    const end = side < 0 ? -8.93 : back;
+    const trough = r => rect(eave - r, eave + r, 0.395, end);
+    mass.loft(trough(0.086), trough(0.164), 5.94, 6.105, t.bronze, { soffit: true });
+    band(eave - 0.18, eave + 0.18, 6.105, 6.15, 0.422, t.slate, end);
+    const pipe = x + side * (x - 0.36);
+    band(Math.min(pipe, eave), Math.max(pipe, eave), 5.955, 6.102, 0.403, t.bronze, 0.251);
   }
   mass.loft(gable(0.23), gable(0.044), 10.115, 10.285, t.slate, { cap: true });
 
@@ -40,29 +49,83 @@ export function chapelRoof(mass, decks, front) {
 
 // A narrow leaded border follows the panes around the bronze centre
 // bar. Set the coloured glass behind the projecting stone.
-export function chapelLight({ band, panel }, x, half, sill, head) {
+function chapelLight(f, x, half, sill, head, depth = 0) {
+  const { band } = f;
+  const pane = (l, r, low, high, tone, d, upper) => f.panel(l, r, low, high, tone, d - depth, upper);
   const h = (head - sill) / 6;
-  band(x - half - 0.129, x + half + 0.129, sill - 0.17, sill - 0.031, 0.259, t.precast);
-  band(x - half - 0.084, x + half + 0.084, head, head + 0.107, 0.201, t.lintel);
+  band(x - half - 0.129, x + half + 0.129, sill - 0.17, sill - 0.031, 0.259, t.precast, -depth);
+  band(x - half - 0.084, x + half + 0.084, head, head + 0.107, 0.201, t.lintel, -depth);
   band(x - 0.118, x + 0.118, head - 0.031, head + 0.19, 0.23, t.precast);
   for (const s of [-1, 1]) {
     const u = x + s * half;
-    band(u - 0.046, u + 0.046, sill - 0.034, head, 0.187, t.cornice);
+    band(u - 0.046, u + 0.046, sill - 0.034, head, 0.187, t.cornice, -depth);
     const lead = u - s * 0.145, edge = u - s * 0.087;
-    panel(lead - 0.017, lead + 0.017, sill, head, t.bronze, 0.174);
+    pane(lead - 0.017, lead + 0.017, sill, head, t.bronze, 0.174);
     for (let j = 0; j < 6; j++) {
       const y = sill + j * h;
-      panel(edge - 0.038, edge + 0.038, y + 0.056, y + h - 0.014,
+      pane(edge - 0.038, edge + 0.038, y + 0.056, y + h - 0.014,
         j % 2 ? t.patina : t.lancet, 0.165, t.sky);
     }
   }
-  for (let j = 1; j < 6; j++) panel(x - half, x + half, sill + h * j, sill + h * j + 0.046, t.bronze, 0.175);
+  for (let j = 1; j < 6; j++) pane(x - half, x + half, sill + h * j, sill + h * j + 0.046, t.bronze, 0.175);
+}
+
+// Match the diamonds on the Wood elevation. The bronze frame and
+// the inset coloured pieces are both behind the stone reveal.
+function leadedPane(mass, glass, f, x, half, sill, head) {
+  f.panel(x - half, x + half, sill, head, t.bronze, 0.116);
+  glass.panel(f.point(x - half + 0.062), f.point(x + half - 0.062), sill + 0.06, head - 0.06,
+    t.lancet, 0.147, t.sky);
+  f.band(x - 0.033, x + 0.033, sill, head, 0.18, t.bronze, 0.119);
+  // Thin two-sided panes share the existing glass and trim batches.
+  const piece = (batch, y, radius, height, d, tone) => {
+    const slice = r => [f.point(x - r, d), f.point(x + r, d)];
+    batch.loft(slice(0.014), slice(radius), y - height, y, tone);
+    batch.loft(slice(radius), slice(0.014), y, y + height, tone);
+  };
+  for (const y of [sill + 1.16, head - 1.16]) {
+    piece(mass, y, 0.449, 0.524, 0.188, t.bronze);
+    piece(glass, y, 0.396, 0.46, 0.197, t.patina);
+    piece(mass, y, 0.193, 0.264, 0.206, t.bronze);
+    piece(glass, y, 0.151, 0.209, 0.215, t.shop);
+  }
+}
+
+// Keep the same window centres on each return, including the short
+// wing where the first bay is a door. Run the brick bond continuously
+// across the piers, spandrels and the courses above the lintels.
+export function chapelWindows(mass, bricks, glass, f, wing, top, tone) {
+  const { point, band, length } = f;
+  const count = Math.round(length / 3.3), pitch = length / count;
+  const half = 0.665, depth = 0.39, sill = 1.27, head = 4.75;
+  const pane = face(mass, point(0, -depth), point(length, -depth));
+  const skin = (l, r, low, high) => brickFace(bricks, point(l), point(r), high, tone, low,
+    { offset: l, rise: low });
+  const cuts = [];
+  if (wing) chapelWing(mass, glass, f, pitch / 2);
+  let start = 0;
+  for (let j = wing ? 1 : 0; j < count; j++) {
+    const x = pitch * (j + 0.5), l = x - half, r = x + half;
+    cuts.push(point(l), point(l, -depth), point(r, -depth), point(r));
+    skin(start, l, 0, top);
+    skin(l, r, 0, sill);
+    skin(l, r, head, top);
+    start = r;
+    band(l, r, 0, sill, 0, tone, -depth);
+    band(l, r, head, top, 0, tone, -depth);
+    band(l, r, sill - 0.068, sill, 0.24, t.lintel, -depth);
+    band(l, r, head - 0.046, head, 0.19, t.cornice, -depth);
+    chapelLight(f, x, half, sill, head, depth);
+    leadedPane(mass, glass, pane, x, half, sill, head);
+  }
+  skin(start, length, 0, top);
+  return cuts;
 }
 
 // The shorter Wood-facing wing uses the first of its two bays for
 // a side entrance. Keep the transom level with the adjacent window
 // head and the stay rods above the landing.
-export function chapelWing(mass, glass, f, x) {
+function chapelWing(mass, glass, f, x) {
   const { band, rect } = f;
   lights(glass, f, x - 0.92, x + 0.92, 0.08, 2.97, 2, t.bronze);
   doors(f, x, 0.92, t.bronze, 2.39);
