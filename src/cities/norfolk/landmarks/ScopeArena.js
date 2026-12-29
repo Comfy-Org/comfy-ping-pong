@@ -29,7 +29,7 @@ function circle(ring) {
 
 // Bow the south beds to follow the glass. The ends draw in under the
 // forks so the whole section fits inside the old rectangular seat wall.
-function galleryBed({ trim, beds, edges, leaves, flowers }, point, turn, radius, length) {
+function galleryBed({ trim, beds, edges, leaves, flowers }, point, turn, radius, length, { apron, joints }, shadows) {
   const [x, z] = point(0, 0);
   const half = length / 2;
   const bow = u => 0.16 - u * u / (2 * radius);
@@ -63,6 +63,41 @@ function galleryBed({ trim, beds, edges, leaves, flowers }, point, turn, radius,
   // Recess a dark backing behind the vertical precast panel joints.
   slab(trim, -half + 0.04, half - 0.04, -1.39, 1.39, 0.11, 0.34, 32);
   const pitch = (length - 1.16) / 8;
+  // Set a flush course of sawn flags around the seat. Narrow the returns
+  // at the ends where the adjacent door fans spread across the walk.
+  const edge = (u, side, offset) => bow(u) + side * (1.35 * taper(u) + offset);
+  function outline(offset) {
+    const run = side => Array.from({ length: 33 }, (_, i) => {
+      // Splay the end cuts towards the wider gap on the glass side.
+      const end = half + offset * (side < 0 ? 0.32 : -0.12);
+      const u = end * (i / 16 - 1);
+      return [u, edge(u, side, offset)];
+    });
+    const tip = half + offset * 0.16;
+    return [...run(-1), [tip, bow(tip)], ...run(1).reverse(), [-tip, bow(tip)]];
+  }
+  const world = ([u, v]) => point(u, v);
+  const border = outline(0.68).map(world);
+  apron.shape(border);
+  joints.shape(border, [outline(0.656).map(world)]);
+  // Project the coping joints to the walk. Two slim drainage slots stop
+  // short of each cross joint, leaving solid bridges at the stone ends.
+  for (const side of [-1, 1]) {
+    const at = (u, offset) => point(u, edge(u, side, offset));
+    for (let j = 0; j <= 8; j++) {
+      const u = (j - 4) * pitch;
+      joints.ribbon([at(u, 0), at(u, 0.68)], 0.021, false);
+      if (j === 8) continue;
+      for (const d of [0.43, 0.5]) {
+        const slot = [u + 0.07, u + pitch / 2, u + pitch - 0.07];
+        joints.shape([...slot.map(t => at(t, d)), ...slot.reverse().map(t => at(t, d + 0.024))]);
+      }
+    }
+  }
+  // Follow the recessed foot and let the overhanging cap shade the
+  // inner edge of the flags, including the tapered end stones.
+  shadows.patch(x, 0, z, turn, [[outline(-0.06), 0], [outline(0), 0.8],
+    [outline(0.14), 0.42], [outline(0.38), 0.14], [outline(0.84), 0]], 0.004);
   for (let j = 0; j < 4; j++) {
     const start = j === 0 ? -half : (2 * j - 4) * pitch + 0.012;
     const end = j === 3 ? half : (2 * j - 2) * pitch - 0.012;
@@ -166,8 +201,7 @@ export function buildScopeArena(footprint, shadows) {
       const [gx, , gz] = around(r, a);
       const point = (u, v) => [gx + u * Math.cos(radial) + v * Math.sin(radial), gz - u * Math.sin(radial) + v * Math.cos(radial)];
       const length = width - 1.25;
-      galleryBed({ trim, beds, edges, leaves, flowers }, point, radial, r, length);
-      shadows.pad(gx, 0, gz, length, 3.2, radial);
+      galleryBed({ trim, beds, edges, leaves, flowers }, point, radial, r, length, gallery, shadows);
       const ends = length / 2;
       colliders.push(...strips([point(-ends, -1.6), point(ends, -1.6), point(ends, 1.6), point(-ends, 1.6)], { name: 'planter', step: 0.64 }));
       // Preserve the tree seeds on both sides of the open bay.
