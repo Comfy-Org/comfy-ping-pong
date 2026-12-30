@@ -2,7 +2,7 @@ import { curvedBands, curvedDisplay, shopHead, shutter } from './BoulevardShops.
 import { endGable, factoryLight, shopJoinery, yardBay } from './BoulevardTrim.js';
 import { FRONTAGE } from '../materials.js';
 import { distantFront, edgeFrame } from './Frontage.js';
-import { canopy, face, lights, sash, windowBay } from './StreetFront.js';
+import { brickFace, canopy, face, lights, sash, windowBay } from './StreetFront.js';
 import { chapelLight, curvedCourse, display, loadingBay, steelSash, workshopLayout } from './SouthShops.js';
 import {
   boulevardRows, boulevardSash, courtGable, courtGutter, courtOutlet, courtSash, rainPipe, rowEntry, screenPair,
@@ -136,7 +136,8 @@ function southBay(f, x, half) {
 function storefront(mass, glass, f, top, id, main, inset) {
   const { length: w, band } = f;
   const n = shopCount(w), pitch = w / n;
-  const frame = id % 2 ? slate : bronze;
+  const loopFront = id === 407402789 && main;
+  const frame = loopFront || id % 2 === 0 ? bronze : slate;
   const high = Math.min(3.54, top - 0.86);
   const rounded = id === 407401734;
   for (let j = 0; j < n; j++) {
@@ -145,7 +146,8 @@ function storefront(mass, glass, f, top, id, main, inset) {
     const panes = Math.max(2, Math.round((r - l) / 1.26));
     if (southBay(f, x, pitch / 2)) {
       display(mass, f, id, l, r, high, frame, panes, entry, inset);
-      if ((id === 407401767 && !entry) || [407403049, 407403058, 407402639, 407401841, 407246516].includes(id)) {
+      if ((id === 407401767 && !entry) || loopFront ||
+        [407403049, 407403058, 407402639, 407401841, 407246516].includes(id)) {
         shopJoinery(mass, f, l, r, high, frame, panes, entry, inset);
       }
       if ([407401734, 407402631, 407402634, 407402789, 407401767, 407402639, 407401841].includes(id)) {
@@ -260,7 +262,25 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
   }
 }
 
-export function upperLights(mass, glass, ring, base, top, id) {
+// The five steel lights above the four shop bays sit between projecting
+// piers. Carry the running bond around the cheeks below the coping.
+function shopMonitor(mass, glass, bricks, f, base, top, tone, count) {
+  const { point, band, length } = f;
+  const pitch = length / count, depth = 0.21;
+  for (let j = 0; j <= count; j++) {
+    const u = j * pitch, l = Math.max(0, u - 0.24), r = Math.min(length, u + 0.24);
+    const a = point(l, depth), b = point(r, depth);
+    band(l, r, base, top - 0.26, depth, tone);
+    brickFace(bricks, point(l), a, top - 0.26, tone, base, { offset: length - l });
+    brickFace(bricks, a, b, top - 0.26, tone, base, { offset: length - r });
+    brickFace(bricks, b, point(r), top - 0.26, tone, base, { offset: length - r - depth });
+    band(l, r, base + 0.03, base + 0.18, 0.245, lintel);
+    if (j < count) factoryLight(mass, glass, f, u + pitch / 2, pitch - 0.76,
+      base + 0.34, top - base - 0.86, j, true);
+  }
+}
+
+export function upperLights(mass, glass, ring, base, top, id, bricks, tone) {
   ring.forEach((p, i) => {
     const f = span(mass, p, ring[(i + 1) % ring.length])?.wall;
     if (!f) return;
@@ -269,6 +289,7 @@ export function upperLights(mass, glass, ring, base, top, id) {
     band(0, w, top, top + 0.15, 0.28, slate, -0.18);
     if (w < 2.4) return;
     const n = Math.max(1, Math.round(w / 3.89));
+    if (id === 407402789 && i === 0) return shopMonitor(mass, glass, bricks, f, base, top, tone, n);
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * w / n, width = w / n - 0.56, h = top - base - 0.86;
       if (glazedWorkshops.has(id)) {
