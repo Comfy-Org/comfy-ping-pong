@@ -1,5 +1,5 @@
 import { FRONTAGE } from '../materials.js';
-import { boulevardRamps, salterWalk, slipIsland, westBoulevard } from './VirginiaBeachWalk.js';
+import { boulevardRamps, boulevardRefuge, salterWalk, slipIsland, westBoulevard } from './VirginiaBeachWalk.js';
 import { rowDoors } from '../landmarks/YoungTerrace.js';
 import { boulevardFrontage } from './BoulevardFrontage.js';
 import { southCourts } from './SouthCourts.js';
@@ -206,10 +206,8 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   apron(20599949, [east[2], [88, -602.39]], 5.4);
   brick.shape([[85, -611], [101, -611], [112, -599.4], [90, -593]]);
   apron(47972535, [[59, -607.68], road(47972535).at(-1)], 5.4);
-  const refuge = path(1303748459);
-  grass.shape([refuge[1], refuge[0], [-190.79, -511.31]]);
-  landing([-199.32, -519.51], [-192.48, -521.2], 2.4);
-  curb(690929312, [[-202, -525.48], [-192, -528.02]], -1, false);
+  const islandPlates = boulevardRefuge({ downtown, borders, landings, grass, clay, crossingBed, walks },
+    mass, path(1303748458), path(1303748460), path(1303748470));
   pave([[-222.89, -543.29], [-179.2, -554.75], path(1303756586)[1]]);
   pave(path(1303748461));
   curb(1057880852, [road(1057880852)[0], [-219.2, -533.35]], -1, false);
@@ -257,7 +255,7 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   const refugePlates = salterWalk(roads, path, {
     downtown, grass, brick, borders, landings, clay, crossingBed, drains, shadows, salterEnds, walks,
   }, mass);
-  const plates = [...forkPlates, ...refugePlates, ...boulevardRamps({ landings })];
+  const plates = [...forkPlates, ...islandPlates, ...refugePlates, ...boulevardRamps({ landings })];
   sillStones(mass, plates);
   return plates;
 }
