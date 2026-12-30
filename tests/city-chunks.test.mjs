@@ -1540,6 +1540,35 @@ test('a one-time LOD filter leaves camera and shadow culling active on excluded 
   }]), /Invalid instance LOD/);
 });
 
+test('per-batch LOD caps retain both margins and never enable a missing tier', () => {
+  const chunks = new CityChunks(new Group(), []);
+  // A collapsed face, an adjacent match and a separated repeat make
+  // all four tiers distinct, even when batches share their source.
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+    0, 0, 0, 0, 0, 0, 1, 0, 0,
+    1, 0, 0, 1, 1, 0, 0, 1, 0,
+    2, 0, 0, 3, 0, 0, 2, 1, 0,
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+  ], 3));
+  const mid = new InstancedMesh(source, undefined, 1), far = new InstancedMesh(source, undefined, 1);
+  const lod = { midAt: 10, farAt: 20, distantAt: 30, hysteresis: 2, returnHysteresis: 3 };
+  chunks.addStatic('mixed', new Group().add(mid, far), {
+    instanceLOD: { ...lod, filter: mesh => mesh === mid ? 'mid' : 'far' },
+  });
+  const onlyMid = new InstancedMesh(source, undefined, 1);
+  chunks.addStatic('short', onlyMid, { instanceLOD: { midAt: 10, hysteresis: 2, returnHysteresis: 3, filter: () => 'far' } });
+  const levels = levelsThrough(source, 3);
+  assert.equal(new Set(levels).size, 4);
+  for (const [distance, a, b] of [[0, 0, 0], [12, 0, 0], [13, 1, 1], [22, 1, 1],
+    [40, 1, 2], [18, 1, 2], [17, 1, 1], [8, 1, 1], [7, 0, 0]]) {
+    chunks.update(at(-distance));
+    assert.equal(mid.geometry, levels[a]);
+    assert.equal(onlyMid.geometry, levels[a]);
+    assert.equal(far.geometry, levels[b]);
+  }
+});
+
 test('mid-only instance LOD holds both margins without searching adjacent faces', () => {
   const source = panel(), row = new InstancedMesh(source, undefined, 1);
   const lod = { midAt: 10, hysteresis: 2, returnHysteresis: 3 };
@@ -3646,6 +3675,42 @@ test('range padding covers bounded motion in world units for single meshes and n
     chunks.update(at(10), slice(10, -0.6));
     assert.equal(root.visible, false);
   }
+});
+
+test('transparent instance bounds cull a whole moving batch without packing its buffers', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const rings = new InstancedMesh(new BoxGeometry(), undefined, 2);
+  rings.material.transparent = true;
+  rings.boundingBox = new Box3(new Vector3(-2, -1, -1), new Vector3(2, 1, 1));
+  rings.instanceMatrix.setUsage(DynamicDrawUsage);
+  rings.setColorAt(0, new Color('red'));
+  const { instanceMatrix, instanceColor, geometry } = rings;
+  const other = rings.clone(), anchor = new Mesh(new BoxGeometry());
+  anchor.position.x = 20;
+  const row = new Group().add(rings, other, anchor);
+  row.position.x = 100;
+  row.scale.x = 2;
+  chunks.addStatic('pool', row, {
+    cullInstances: 'perPass', cullRanges: mesh => mesh === rings ? 'bounds' : true,
+    rangeSize: mesh => { assert.equal(mesh, anchor); return 12; },
+  });
+  const slice = x => new Box3(new Vector3(x - 0.1, -1, -1), new Vector3(x + 0.1, 1, 1));
+  chunks.update(at(0), slice(140));
+  assert.equal(rings.visible, false);
+  assert.equal(other.visible, true);
+  rings.setMatrixAt(1, new Matrix4().makeTranslation(1.5, 0, 0));
+  chunks.update(at(0), slice(104));
+  assert.ok(rings.visible && !anchor.visible);
+  chunks.update(at(0), slice(140), slice(96));
+  assert.equal(rings.visible, true);
+  chunks.update(at(0), slice(105));
+  assert.equal(rings.visible, false);
+  chunks.update(at(0));
+  assert.equal(rings.visible, true);
+  assert.equal(rings.count, 2);
+  assert.equal(rings.instanceMatrix, instanceMatrix);
+  assert.equal(rings.instanceColor, instanceColor);
+  assert.equal(rings.geometry, geometry);
 });
 
 test('opted-in point ranges keep animated positions and trim in whole padded runs', () => {

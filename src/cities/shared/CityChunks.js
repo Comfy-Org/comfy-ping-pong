@@ -36,6 +36,8 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * Omit farAt to remove only collapsed faces, skipping vertex reuse searches.
  * Optional instanceLOD.filter(mesh) selects batches once at installation.
  * Excluded meshes still use instance culling, with their original geometry.
+ * Return 'mid' or 'far' to stop at that tier for just this batch. This
+ * never enables a missing tier or changes the remaining hysteresis margins.
  * instanceLOD.returnHysteresis (default 0, at most midAt) holds compact
  * tiers that many units inside each threshold on approach. The outward
  * margin is still hysteresis. Neither margin affects the first selection.
@@ -58,9 +60,13 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * For mixed groups, cullRanges: mesh => ... selects batches once at
  * installation. Only this explicit selector can opt Points into trimming,
  * with rangeSize counted in points. Keep visibility fixed. For bounded
- * motion, rangePadding expands each range's initial box in world units. A rangePadding(mesh)
- * callback runs once per selected batch. Include the full motion in
+ * motion, rangePadding expands each range's initial box in world units.
+ * A rangePadding(mesh) callback runs once per selected batch. Include the full motion in
  * manifest bounds. addStatic expands its measured bounds automatically.
+ * For a transparent InstancedMesh child, return 'bounds' from cullRanges
+ * to test its whole draw without packing or changing instance order.
+ * Supply a local mesh.boundingBox covering all motion before installation.
+ * These batches skip rangeSize and rangePadding.
  */
 export class CityChunks {
   constructor(parent, manifest) {

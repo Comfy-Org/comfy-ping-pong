@@ -30,6 +30,22 @@ test('lamp globes and Town Point mesh seats skip only identical LOD tiers', asyn
   }
 });
 
+test('downtown standards stop at mid while the adjacent lantern bands still gain a far tier', async () => {
+  const chunks = streetChunks({ group: new Group(), colliders: [] }, new Shadows());
+  await chunks.preloadIds(['lamps-downtown']);
+  const { filter } = chunks.chunks.get('lamps-downtown').instanceLOD;
+  const group = chunks.get('lamps-downtown').group;
+  const iron = group.getObjectByName('Fluted iron standards');
+  const brass = group.getObjectByName('Lantern bands and anchors');
+  assert.equal(filter(iron), 'mid');
+  assert.equal(filter(brass), true);
+  const [, mid, far] = levelsThrough(iron.geometry, 2);
+  assert.notEqual(mid, iron.geometry);
+  assert.equal(mid, far);
+  const [, bands, compact] = levelsThrough(brass.geometry, 2);
+  assert.notEqual(bands, compact);
+});
+
 test('Monticello roof pans skip remapping while retaining the station culling and LOD settings', () => {
   const pans = stationRoof(new Massing(), (x, z) => [x, z], 0, 40, 0.3);
   assert.equal(stationProps.cullInstances, 'perPass');
