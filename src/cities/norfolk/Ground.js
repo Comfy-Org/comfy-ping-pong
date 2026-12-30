@@ -87,7 +87,6 @@ import { garagePlanting } from './landmarks/ScopeGarage.js';
 import { buildScopePlaza } from './landmarks/ScopePlaza.js';
 import { FLAG_COUNT, SEAT_PITCH } from './landmarks/Terrace.js';
 import { parkInLots } from './props/Parking.js';
-import { buildSignals } from './props/Signals.js';
 import { brambletonCrossings } from './props/BrambletonCrossings.js';
 import { inletSeat, saintPaulsCrossings } from './props/SaintPaulsCrossings.js';
 import { boulevardWalk } from './props/BoulevardWalk.js';
@@ -616,15 +615,11 @@ export class Ground {
       { rangeSize: nearbyTriangleRanges(west.tables.at, 12) });
     this._lay(west.trim, surface.avenuePaving(), 'Freemason gutters and brick headers');
     layMarkings(avenues.bars, surface.paint(), 'crossings');
-    const signals = buildSignals(shadows);
+    const signals = await this.chunks.preloadId('traffic-signals');
     this.showSignals = signals.show;
     this.trafficTime = 0;
     this.trafficSignals = junctionPhase(0);
-    signals.group.position.y = signals.lights.position.y = STREET;
-    // The indexed pedestrian heads reuse all matching corners by the far tier.
-    this.chunks.addStatic('traffic-signals', signals.group, {
-      ...streetProps, cullRanges: true, rangeSize: signals.rangeSize,
-    });
+    signals.lights.position.y = STREET;
     // Measure each moving disc at amber before setting the initial phase.
     // Red and green sit one socket above and below that position.
     this.chunks.addStatic('signal-lenses', signals.lights, {

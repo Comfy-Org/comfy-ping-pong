@@ -16,7 +16,7 @@ import { stationLamps } from '../src/cities/norfolk/props/MonticelloLamps.js';
 import { stationSeats } from '../src/cities/norfolk/props/MonticelloSeats.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
 import { monticelloWells, stationPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
-import { buildSignals } from '../src/cities/norfolk/props/Signals.js';
+import { buildSignals } from '../src/cities/norfolk/props/SignalFittings.js';
 import { goLens, stopLens, WALK_LENS } from '../src/cities/norfolk/materials.js';
 import { sidewalkProps, stationProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
@@ -524,12 +524,49 @@ test('contact shade skips a distant pad between overlapping discs without reorde
   assert.equal(mesh.visible, false);
 });
 
+test('staged traffic signals keep pedestrian LOD margins and all three indexed lens positions', async t => {
+  const shadows = new Shadows(), discs = t.mock.method(shadows, 'disc');
+  const chunks = streetChunks({ group: new Group() }, shadows);
+  const id = 'traffic-signals', result = await chunks.preloadId(id);
+  assert.equal(await chunks.preloadId(id), result);
+  assert.equal(discs.mock.callCount(), 16);
+  assert.equal(result.colliders.length, 22);
+  const { group, lights, lensStep, show } = result;
+  const { box, perPass } = isolateChunk(chunks, id);
+  assert.ok(box.containsBox(new Box3().setFromObject(group)));
+  assert.equal(perPass, true);
+  const heads = group.getObjectByName('Saint Pauls pedestrian signals');
+  const [near, , far] = levelsThrough(heads.geometry, 2);
+  const view = new Box3(new Vector3(171, -2, 81), new Vector3(173, 2, 83));
+  for (const [offset, expected] of [[0, near], [230, near], [235, far], [210, far], [206, near]]) {
+    chunks.update({ x: 172 + offset, z: 82 }, view);
+    assert.equal(heads.count, 1);
+    assert.equal(heads.geometry, expected);
+  }
+
+  lights.position.y = group.position.y;
+  chunks.addStatic('signal-lenses', lights, { cullRanges: true, rangeSize: 12, rangePadding: lensStep });
+  for (const phase of ['r', 'y', 'g']) {
+    show({ brambleton: phase, saintPauls: phase });
+    for (const lens of lights.children) {
+      const { index, attributes, drawRange } = lens.geometry;
+      assert.ok(index.count > attributes.position.count);
+      const center = new Vector3().fromBufferAttribute(attributes.position, 0);
+      center.y += lights.position.y + lens.position.y;
+      chunks.update(center, view.setFromCenterAndSize(center, new Vector3(0.04, 0.04, 0.04)));
+      assert.equal(lens.visible, true);
+      assert.deepEqual(drawRange, { start: 0, count: 36 });
+    }
+  }
+});
+
 test('traffic signal steel skips gaps between junctions and keeps pole, arm and head ranges separate', () => {
   const { group, spans, rangeSize } = buildSignals({ disc() {} });
   const spanSizes = rangeSize(spans);
   const chunks = new CityChunks(new Group(), []);
   chunks.addStatic('signals', group, { cullRanges: true, rangeSize });
-  assert.equal(spanSizes.reduce((sum, n) => sum + n, 0) * 3, spans.geometry.attributes.position.count);
+  assert.equal(spanSizes.reduce((sum, n) => sum + n, 0) * 3, spans.geometry.index.count);
+  assert.ok(spans.geometry.index.count > spans.geometry.attributes.position.count);
   const box = (x, y, z) => new Box3().setFromCenterAndSize(new Vector3(x, y, z), new Vector3(0.4, 0.4, 0.4));
   const position = { x: 0, z: 0 };
   const gap = box(0, 2, -140);

@@ -131,11 +131,11 @@ function eligible(mesh, allowPoints) {
 
 // Resolve callbacks before attaching any tier. An invalid size must not
 // leave half a district installed or rewrite a sibling's geometry.
-export function batchSizes(roots, select, size) {
+export function batchSizes(roots, select, size, result) {
   const sizes = new Map();
   for (const root of roots) root?.traverse(mesh => {
     if ((mesh !== root && !mesh.visible) || !eligible(mesh, select) || (select && !select(mesh))) return;
-    sizes.set(mesh, checkRangeSize(size(mesh)));
+    sizes.set(mesh, checkRangeSize(size(mesh, result)));
   });
   return sizes;
 }

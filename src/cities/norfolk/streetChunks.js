@@ -163,6 +163,21 @@ export function streetChunks(street, shadows, benches, mass) {
         return { group: fittings };
       },
     },
+    // The pedestrian heads reuse every matching corner by the far tier.
+    // Keep the animated circuits in their own padded draw ranges.
+    {
+      id: 'traffic-signals',
+      bounds: { minX: -180, maxX: 218, minZ: -179, maxZ: 125, minY: STREET - 0.1, maxY: STREET + 7.5 },
+      ...streetProps,
+      cullRanges: true,
+      rangeSize: (mesh, signals) => signals.rangeSize(mesh),
+      load: fittings.load,
+      build: ({ buildSignals }) => {
+        const signals = buildSignals(shadows);
+        signals.group.position.y = STREET;
+        return signals;
+      },
+    },
     // Covers, grates and warning plates extend beyond the walkable grid.
     {
       id: 'downtown-sidewalks',
