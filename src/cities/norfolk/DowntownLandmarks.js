@@ -16,6 +16,14 @@ export { addAutoRow } from './landmarks/AutoRow.js';
 export { Brambleton, brambletonGround } from './landmarks/Brambleton.js';
 export { addEastBrambleton, eastCorner } from './landmarks/EastBrambleton.js';
 
+// The southern paths and facades use the same row plan. All four
+// edges contribute to the street's material batches in footprint order.
+export { southWalks } from './props/SouthWalks.js';
+export { northEdge } from './landmarks/NorthEdge.js';
+export { southEdge } from './landmarks/SouthEdge.js';
+export { westEdge } from './landmarks/WestEdge.js';
+export { eastEdge, marinerReturn } from './landmarks/EastEdge.js';
+
 export function buildEpworth(mass, site, shadows) {
   shadows.pad(-286.97, STREET, 256.4, 5.58, 5.58, 0, 0.55);
   const group = new Mesh(epworth(mass, site), epworthStone());

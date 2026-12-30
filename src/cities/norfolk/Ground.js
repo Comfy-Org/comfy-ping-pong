@@ -53,11 +53,7 @@ import { hotelWalk } from './landmarks/MainHotel.js';
 import { financialWalk, libraryRoad, libraryWalk } from './AtlanticStreet.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
 import { hagueCenter, hagueId } from './landmarks/HagueCenter.js';
-import { westEdge } from './landmarks/WestEdge.js';
 import { parishFootprint, parishId } from './landmarks/ParishHall.js';
-import { northEdge } from './landmarks/NorthEdge.js';
-import { southEdge } from './landmarks/SouthEdge.js';
-import { eastEdge, marinerReturn } from './landmarks/EastEdge.js';
 import { marinerFootprint } from './landmarks/MarinerShops.js';
 import { macArthurMemorial, memorialWalls } from './landmarks/MacArthurMemorial.js';
 import { westWalks } from './props/WestWalks.js';
@@ -65,7 +61,6 @@ import { memorialCourt } from './props/MemorialCourt.js';
 import { northWalks } from './props/NorthWalks.js';
 import { youngWalks } from './props/YoungWalks.js';
 import { eastWalks } from './props/EastWalks.js';
-import { southWalks } from './props/SouthWalks.js';
 import { customHouse, customHouseId } from './landmarks/CustomHouse.js';
 import { martinsLane } from './landmarks/MartinsLane.js';
 import { academyId, academyGarden, buildAcademy } from './landmarks/NorfolkAcademy.js';
@@ -452,6 +447,7 @@ export class Ground {
     const edgePlates = northWalks(plan, avenues, mass, west);
     memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
     edgePlates.push(...cornerPlates, ...market.plates, ...transit.plates, ...west.plates);
+    const { southWalks } = await this.chunks.prefetchId('downtown-masonry');
     edgePlates.push(...southWalks(plan, avenues, mass, shrubs, shadows, west.clay, crossings.drains));
     edgePlates.push(...eastWalks(plan, avenues, mass, shrubs, shadows, crossings.drains, cornerPaving));
     youngWalks(plan, avenues, mass, turf, shrubs, shadows);
@@ -599,6 +595,8 @@ export class Ground {
   async _buildings(shadows, mass, parkingBays) {
     const { Granby, granbyCorners, addAutoRow } = await this.chunks.prefetchId('granby-fronts');
     const { Brambleton, addEastBrambleton, eastCorner } = await this.chunks.prefetchId('brambleton-fronts');
+    const { northEdge, southEdge, westEdge } = await this.chunks.prefetchId('downtown-masonry');
+    const { eastEdge, marinerReturn } = await this.chunks.prefetchId('roof-decks');
     const granby = new Granby(mass);
     const streetBrick = new Parts(), washedBrick = new Parts(), limestone = new Parts();
     const roofDecks = new Parts();
@@ -727,20 +725,14 @@ export class Ground {
         greenFront(granby, streetBrick, b, roofDecks, shadows);
       } else if (nearby) addFrontage(mass, b, granby);
     }
-    // Split shared materials at jumps between blocks. Cap dense runs so
-    // the camera and sun can still trim long stretches of a single facade.
-    const surfaceRanges = (mesh, radius) => nearbyTriangleRanges(mesh.geometry.attributes.position.array, radius, 96);
+    // Finish the shared surfaces in paint order after the last block.
+    await this.chunks.preloadId('roof-decks', roofDecks);
+    await this.chunks.preloadId('downtown-masonry', streetBrick);
     const addSurface = (id, mesh, radius = 96) => {
       mesh.position.y = STREET;
-      this.chunks.addStatic(id, mesh, { cullRanges: true, rangeSize: surfaceRanges(mesh, radius) });
+      const rangeSize = nearbyTriangleRanges(mesh.geometry.attributes.position.array, radius, 96);
+      this.chunks.addStatic(id, mesh, { cullRanges: true, rangeSize });
     };
-    if (!roofDecks.empty) {
-      addSurface('roof-decks', roofDecks.mesh(surface.roofDeck(), 'St Pauls and MacArthur roof decks'));
-    }
-    const brickMaterial = surface.streetBrick();
-    if (!streetBrick.empty) {
-      addSurface('downtown-masonry', streetBrick.mesh(brickMaterial, 'Downtown street masonry'));
-    }
     if (!limestone.empty) {
       addSurface('monticello-limestone', limestone.mesh(surface.courtLimestone(), 'Monticello limestone'));
     }
