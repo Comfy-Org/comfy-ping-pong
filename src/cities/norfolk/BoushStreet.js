@@ -1452,34 +1452,40 @@ function garageAprons({ brick, walks, white, borders, landings }, kerbs, asphalt
     return front(s, 3.28 + (outer - 3.28) * (0.5 + d / width));
   } });
 
-  // A flared apron with quarter-round returns into the running curb.
-  // Use the same arc for asphalt, stone and its brick header course.
-  function apron(at, centre, depth, start, end, road) {
-    const edges = [-1, 1].map(sign => {
+  // Carry each flared apron into the sloping street edge. Keep the
+  // gutter, brick header and stripe parallel through the lane change.
+  function apron(at, centre, depth, sides, road) {
+    const edges = sides.map((run, i) => {
+      const sign = i ? 1 : -1;
       const p = (x, d) => at(centre + sign * x, d);
-      const lip = Math.abs((sign < 0 ? start : end) - centre);
       const turns = Array.from({ length: 9 }, (_, j) => {
         const angle = Math.PI * j / 16;
         return d => p(4.48 - (1.38 - d) * Math.cos(angle), depth - 1.38 + (1.38 - d) * Math.sin(angle));
       });
-      const stations = [...turns, d => p(lip, depth - d)];
+      const curb = [turns.at(-1), ...run.map(([x, h]) => d => at(x, h - d))];
+      const stations = [...turns.slice(0, -1), ...curb];
       kerbs.ribbon(stations.map(at => at(0.16)), 0.64, false);
       sidewalkCurb(mass, stations, 0.32);
       borders.push({ stations, width: 0.32 });
-      white.ribbon([p(4.9, depth + 0.46), p(lip - 0.25, depth + 0.46)], 0.12, false);
-      return [p(3.1, -0.2), ...turns.map(at => at(0))];
+      white.ribbon(curb.map(at => at(-0.46)), 0.12, false);
+      return [p(3.1, -0.2), ...stations.map(at => at(0))];
     });
-    asphalt.shape([...edges[0], ...edges[1].reverse()]);
-    asphalt.shape([at(start, depth), at(end, depth), at(end, road), at(start, road)]);
+    const left = sides[0].at(-1)[0], right = sides[1].at(-1)[0];
+    asphalt.shape([...edges[0], at(left, road), at(right, road), ...edges[1].reverse()]);
     walks.shape([at(centre - 3.1), at(centre + 3.1), at(centre + 3.1, depth - 1.38), at(centre - 3.1, depth - 1.38)]);
   }
 
   const { point: bute, length: w } = edgeFrame(ring[2], ring[3]);
   brick.shape([bute(0), bute(w), bute(w, 5.28), bute(0, 5.28)]);
-  apron(bute, 44.05, 5.23, 3.46, w - 0.7, 8.98);
+  apron(bute, 44.05, 5.23, [[[23.37, 5.16], [7.63, 5.14], [3.46, 5.23]], [[w - 0.7, 5.23]]], 8.98);
+
+  // The York carriageway narrows before the crossing. Keep a full
+  // width walk across the drive and bend it out to the Boush landing.
   const { point: york } = edgeFrame(ring[0], ring[1]);
-  brick.shape([york(0), york(0, 5.12), york(w + 1.8, 5.12), york(w + 1.8)]);
-  apron(york, 12.19, 4.88, 0.32, w - 1.35, 8.39);
+  brick.shape([york(0), york(0, 5.36), york(w + 1.8, 5.36), york(w + 1.8)]);
+  apron(york, 12.19, 5.06, [[[0.32, 5.18]],
+    [[35.5, 4.82], [38.78, 4.79], [41, 4.88], [45, 5.2], [47, 5.26], [w - 1.35, 5.16]]], 8.54);
+  walks.ribbon([york(0, 2.42), york(38.78, 2.42), york(47, 2.99), york(w - 0.16, 3.42)], 2.4, false);
 }
 
 // Use the alley between York and Brambleton as the local axis. The

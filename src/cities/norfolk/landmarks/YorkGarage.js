@@ -46,9 +46,11 @@ function lift(mass, bricks, glass, formwork, decks, ring, side, slots) {
     band(a, a + 0.66, 0, h - 0.62, 0.18, lintel, -0.54);
     brickFace(formwork, point(a, 0.18), point(a + 0.66, 0.18), h - 0.62, exchangeStone, 0, { scale: 0.84 });
   }
-  mass.block(rect(0, w, 0, -depth), { base: h - 0.62, top: h - 0.24, tone: lintel,
-    roof: roofs[1], edges: false, soffit: true });
-  roofSheets(decks, rect(0.34, w - 0.34, -0.16, 0.34 - depth), h - 0.21, 0);
+  // The light stone surround turns the corner above the brick. The
+  // Bute tower has a low metal hip, the York end a flat recessed lid.
+  const buteEnd = slots === 2;
+  const rim = d => rect(-d, w + d, d, -depth - d);
+  mass.block(rim(0.18), { base: h - 0.62, top: h, tone: lintel, roof: roofs[1], edges: false, soffit: true });
   around(mass, ring, ({ length, band, point }, i) => {
     if (i !== side) brickFace(bricks, point(0), point(length), h - 0.62, masonry[0]);
     if (i === 1) {
@@ -56,10 +58,31 @@ function lift(mass, bricks, glass, formwork, decks, ring, side, slots) {
       band(x, x + 0.68, 0, h - 0.62, 0.1, lintel, -0.18);
       band(0, length, 0, 0.3, 0.075, cornice);
     }
-    const lip = i === side ? 0.18 : 0.1;
-    band(-0.1, length + 0.1, h - 0.62, h, lip, lintel, -0.34);
-    band(-0.14, length + 0.14, h, h + 0.1, lip + 0.04, slate, -0.38);
+    if (!buteEnd) band(-0.18, length + 0.18, h, h + 0.16, 0.18, slate, -0.24);
   });
+  if (buteEnd) {
+    const eave = rim(0.31), crest = rim(-2.66);
+    mass.block(eave, { base: h, top: h + 0.17, tone: slate, edges: false, soffit: true });
+    mass.loft(eave, crest, h + 0.17, h + 0.96, slate, { cap: true });
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      roofSheets(decks, [eave[i], eave[j], crest[j], crest[i]], h + 0.19, 0, 1.72, 0.79 / 2.97, slate);
+    }
+    roofSheets(decks, crest, h + 0.98, 0, 1.72, 0, slate);
+  } else {
+    roofSheets(decks, rim(-0.21), h + 0.02, 0);
+  }
+
+  // Two low windows overlook the top parking aisle from the landing.
+  const landing = face(mass, ring[3], ring[0]);
+  const mid = depth / 2;
+  landing.band(0, depth, deck, h - 0.62, 0.06, lintel, -0.12);
+  brickFace(formwork, landing.point(0, 0.06), landing.point(depth, 0.06), h - 0.62, lintel, deck, { scale: 0.84 });
+  for (const x of [mid - 1.47, mid + 1.47]) {
+    landing.band(x - 1.04, x + 1.04, deck + 0.41, deck + 2.34, 0.16, masonry[0]);
+    glass.panel(landing.point(x - 0.91), landing.point(x + 0.91),
+      deck + 0.55, deck + 2.21, tires, 0.18, officeGlass[0]);
+  }
 }
 
 // Recess the grilles behind a pair of segmental brick arches in each
@@ -129,13 +152,33 @@ function arcade(mass, bricks, { band, point, rect }, l, r, vestibule) {
   }
 }
 
-// Five elevated slabs and an open ramp well. The last flight climbs
-// from the penultimate floor to the turning aisle at the Bute end.
+// Fit the ramp between the two inner rows of stalls. The side walls
+// end below the guard rails, exposing the drop from the York bridge.
+function ramp(mass, decks, { rect, band }, l, r, start, end) {
+  const lower = deck - rise;
+  mass.loft(rect(l, r, -start, -start - 0.28), rect(l, r, -end, -end - 0.28),
+    lower, deck, roofs[1], { cap: true });
+  roofSheets(decks, rect(l, r, -start, -end), lower + 0.016, 0, 1.12, rise / (end - start));
+  band(l - 0.32, r + 0.32, deck - 0.59, deck + 0.74, -start + 0.32, cornice, -start);
+  band(l - 0.36, r + 0.36, deck + 0.74, deck + 0.87, -start + 0.36, lintel, -start - 0.04);
+  for (const x of [l - 0.16, r + 0.16]) {
+    band(x - 0.16, x + 0.16, lower, deck + 0.19, -start, roofs[1], -end);
+    for (let j = 0; j <= 8; j++) {
+      const t = start + (end - start) * j / 8;
+      band(x - 0.21, x + 0.21, deck, deck + 1.16, -t + 0.21, lintel, -t - 0.21);
+    }
+    for (const h of [0.33, 0.59, 0.85, 1.07]) {
+      band(x - 0.055, x + 0.055, deck + h, deck + h + 0.065, -start, cornice, -end);
+    }
+  }
+}
+
 export function yorkGarage(mass, bricks, glass, { ring }, formwork, decks) {
   const f = face(mass, ring[0], ring[1]);
   const depth = face(mass, ring[1], ring[2]).length;
   const { length: w, rect } = f;
-  const well = rect(23, 30.5, -11, 11 - depth);
+  const l = w / 2 - 4.94, r = w / 2 + 4.94, start = 10.5, end = depth - 10.5;
+  const well = rect(l, r, -start, -end);
   const slab = rect(0, w - 0.57, -0.52, 0.52 - depth);
   mass.block(rect(8, w - 10, -8, 8 - depth), { top: deck - rise, tone: tires, edges: false });
   for (let k = 1; k <= 5; k++) {
@@ -143,13 +186,12 @@ export function yorkGarage(mass, bricks, glass, { ring }, formwork, decks) {
     mass.block(slab, { base: y - 0.35, top: y, tone: recess, roof: k === 5 ? roofs[0] : slate,
       holes: k === 5 ? [well.slice().reverse()] : [], soffit: true, edges: false });
   }
-  mass.loft(rect(23, 30.5, -11, -11.2), rect(23, 30.5, 11.2 - depth, 11 - depth),
-    deck - rise, deck, roofs[1], { cap: true });
-  for (const x of [22.64, 30.5]) {
-    f.band(x, x + 0.36, deck - rise, deck + 0.89, -10.68, cornice, 10.68 - depth);
-    f.band(x - 0.04, x + 0.4, deck + 0.89, deck + 1.05, -10.6, lintel, 10.6 - depth);
+  ramp(mass, decks, f, l, r, start, end);
+  // The casting joints follow the ramp, stopping at the turning aisles.
+  for (const [a, b, near, far] of [[0, w - 0.57, 0.52, start], [0, l, start, end],
+    [r, w - 0.57, start, end], [0, w - 0.57, end, depth - 0.52]]) {
+    roofSheets(decks, rect(a, b, -near, -far), deck + 0.012, 0, 1.34, 0, lintel);
   }
-  f.band(22.64, 30.86, deck, deck + 1.05, -10.68, cornice, -11);
 
   around(mass, ring, (wall, i) => {
     const { length, band, point } = wall;
@@ -174,7 +216,14 @@ export function yorkGarage(mass, bricks, glass, { ring }, formwork, decks) {
         band(a, a + width, first, deck - 0.4, -0.58, masonry[2], -1.46);
         band(a + 0.23, a + width - 0.23, deck + 0.72, deck + 1.22, 0.14, lintel, -0.3);
       }
-      if (concrete) band(a, a + width, first - 0.36, deck - 0.35, -0.65, roofs[1], -1.45);
+      if (concrete) {
+        // The posts come forward through the top beam to frame the
+        // brick parapet panels, but sit behind the open floors below.
+        band(a, a + width, first - 0.36, deck - 0.35, -0.28, cornice, -1.45);
+        band(a, a + width, deck - 0.39, deck + 1.12, 0.15, lintel, -0.65);
+        brickFace(formwork, point(a, 0.15), point(a + width, 0.15), deck + 1.12,
+          exchangeStone, deck - 0.39, { scale: 0.84, offset: a });
+      }
       if (j > 0 && j < n) band(a, a + width, 0, deck - 0.35, -4.7, roofs[1], -5.42);
       if (j === n) break;
       const b = a + width, c = j === n - 1 ? r - width : a + pitch;
@@ -198,7 +247,10 @@ export function yorkGarage(mass, bricks, glass, { ring }, formwork, decks) {
         brick(b, c, 0, 0.82, 0.04);
         band(b, c, 0.82, 0.96, 0.09, cornice, -0.61);
       }
-      if (concrete) continue;
+      if (concrete) {
+        brick(b, c, deck + 0.18, deck + 1.12, 0.025);
+        continue;
+      }
       for (let k = 0; k <= 4; k++) {
         const y = first + k * rise;
         if (street) band(b, c, y - 0.55, y - 0.35, -0.32, recess, -1.46);
@@ -218,8 +270,8 @@ export function yorkGarage(mass, bricks, glass, { ring }, formwork, decks) {
         mass.loft(wall.rect(l, r, 0.08, -0.62), wall.rect(l, r, 0.02, -0.62),
           y + 0.92, y + 1.02, cornice, { cap: true });
       }
-      band(l, r, deck - 0.39, deck + 0.06, 0.13, lintel, -0.61);
-      brick(l, r, deck + 0.06, deck + 1.12, 0.055);
+      band(l, r, deck - 0.39, deck + 0.18, 0.13, lintel, -0.61);
+      brickFace(formwork, point(l, 0.13), point(r, 0.13), deck + 0.18, exchangeStone, deck - 0.39, { scale: 0.84 });
     }
     band(l, r, deck + 1.12, deck + 1.26, 0.18, cornice, -0.68);
   });
