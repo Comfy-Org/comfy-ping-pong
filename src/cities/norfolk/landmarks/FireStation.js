@@ -232,13 +232,61 @@ function cornerWindows(glass, f, l, r, count, back) {
   }
 }
 
+// The two upper banks have paired opening lights at each end of
+// the bottom row. Set their stiles proud of the fixed silver grid.
+function lobbySash(glass, f, l, r, head) {
+  const { band } = f;
+  const sill = 5.46, pitch = (r - l) / 7, rise = (head - sill) / 3;
+  glazing(glass, f, l, r, sill, head, 7, 3, -1.06);
+  band(l, r, 5.39, 5.48, -0.69, silver, -1.22);
+  for (let i = 1; i < 7; i++) {
+    const x = l + i * pitch;
+    band(x - 0.034, x + 0.034, 5.48, head, -0.95, silver, -1.07);
+  }
+  for (const i of [1, 2]) {
+    const y = sill + i * rise;
+    band(l, r, y - 0.037, y + 0.037, -0.98, silver, -1.07);
+  }
+  for (const i of [0, 1, 5, 6]) {
+    const a = l + i * pitch + 0.036, b = l + (i + 1) * pitch - 0.036;
+    const y = sill + 0.04, top = sill + rise - 0.04;
+    for (const x of [a, b - 0.057]) band(x, x + 0.057, y, top, -0.97, silver, -1.05);
+    for (const h of [y, top - 0.065]) band(a + 0.057, b - 0.057, h, h + 0.065, -0.97, silver, -1.05);
+  }
+}
+
+// Return the lining around the hip, leaving a dark reveal at the
+// fascia. Two downlights sit over the upper sash, clear of the joints.
+function lobbyRoof(mass, p, head) {
+  const rear = 26.28, eave = 41.14, street = -1.49, court = 21.74;
+  hip(mass, p, rear, eave, street, court, head + 0.26, 2.72);
+  const { band, point, length } = face(mass, p(eave, court), p(eave, street));
+  const pitch = (length - 0.2) / 9;
+  band(0.1, length - 0.1, head - 0.055, head, -2.61, silver, rear - eave + 0.1);
+  for (let i = 0; i < 9; i++) {
+    const a = 0.1 + i * pitch;
+    band(a + 0.014, a + pitch - 0.014, head - 0.055, head, -0.1, silver, -2.58);
+    if (i !== 3 && i !== 5) continue;
+    const [x, z] = point(a + pitch / 2, -1.06);
+    const disc = (radius, drop, tone) => {
+      const rim = Array.from({ length: 12 }, (_, j) => {
+        const angle = j * Math.PI / 6;
+        return [x + radius * Math.cos(angle), z + radius * Math.sin(angle)];
+      });
+      mass.block(rim, { base: head - drop, top: head, tone, soffit: true, edges: false });
+    };
+    disc(0.16, 0.08, recess);
+    disc(0.115, 0.085, lintel);
+  }
+}
+
 // The public wing turns the corner towards the transit walk. Bring
 // the stair piers through both floors and set the lobby back a full
 // bay under the brick bridge. Keep the ground line on the survey.
 function publicWing(mass, bricks, glass, p) {
   const end = 20.4, front = 39.65, head = 8.53;
   const lobby = face(mass, p(front, end), p(front, 0));
-  const { band } = lobby;
+  const { band, panel } = lobby;
   const pier = 3.64, mid = end / 2, far = end - pier;
   // Solid backing stops behind the entrance. Close the return over
   // the last engine door up to the hip, clear of the lower roof.
@@ -273,13 +321,24 @@ function publicWing(mass, bricks, glass, p) {
   masonryPanel(bricks, lobby, pier, far, 3.2, 5.42, -0.76, -2.16);
   band(pier, far, 5.42, head, -1.19, slate, -2.17);
   band(mid - 0.66, mid + 0.66, 5.42, head, -0.81, exchangeStone, -1.26);
-  for (const [l, r] of [[pier, mid - 0.66], [mid + 0.66, far]]) {
-    glazing(glass, lobby, l, r, 5.46, 8.43, 6, 3, -1.06);
-    band(l, r, 5.39, 5.48, -0.69, silver, -1.22);
-  }
+  for (const y of [6.48, 7.5]) panel(mid - 0.66, mid + 0.66, y - 0.012, y + 0.012, silver, -0.8);
+  lobbySash(glass, lobby, pier, mid - 0.66, head);
+  lobbySash(glass, lobby, mid + 0.66, far, head);
   const doorStart = 6.56, doorEnd = mid - 0.5;
   hood(lobby, pier, far, 2.91, 3.2, -0.5, -2.16, (doorStart + doorEnd) / 2);
-  band(mid - 0.5, mid + 0.5, 0, 2.91, -0.53, exchangeStone, -2.16);
+  // Pale facing wraps from the canopy down both returns of the
+  // centre pier. Keep the shadow joints continuous around its corners.
+  band(pier, far, 2.87, 3.2, -0.47, exchangeStone, -0.6);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const x = mid + side * (0.5 + i * (mid - pier - 0.5) / 3);
+      panel(x - 0.012, x + 0.012, 2.87, 3.2, silver, -0.46);
+    }
+  }
+  band(mid - 0.48, mid + 0.48, 0, 2.91, -0.5, silver, -2.16);
+  for (let i = 0; i < 4; i++) {
+    band(mid - 0.5, mid + 0.5, i * 0.72, i * 0.72 + 0.7, -0.47, exchangeStone, -2.16);
+  }
   masonryPanel(bricks, lobby, pier, doorStart, 0, 2.91, -1.91, -2.16);
   entryDoors(glass, lobby, doorStart, doorEnd, -1.99, 2.91);
   glazing(glass, lobby, mid + 0.5, far, 0.07, 2.86, 6, 3, -1.99);
@@ -310,7 +369,7 @@ function publicWing(mass, bricks, glass, p) {
       f.band(x - 0.038, x + 0.038, 4.94, head, -0.068, silver, -0.21);
     }
   }
-  hip(mass, p, 26.28, 41.14, -1.49, 21.74, 8.79, 2.72);
+  lobbyRoof(mass, p, head);
 }
 
 export function fireStation(mass, bricks, glass, { ring }) {
