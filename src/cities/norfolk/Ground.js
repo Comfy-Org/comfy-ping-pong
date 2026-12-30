@@ -909,9 +909,11 @@ export class Ground {
       const lightStandard = surface.castStone(), globe = surface.globe();
       const terrace = surface.terraceStone(), fascia = surface.poolFascia(), granite = surface.granite();
       const froth = surface.aeration(), plume = surface.poolPlume(), flagpoles = surface.aluminium();
-      // The pool UVs and flag positions change every frame. CityChunks
-      // already excludes the spray points and instanced ripples.
       this.chunks.addStatic('plaza-gardens', this.gardens.group, {
+        // Cull the seat slats, straps, pins and armrests independently for
+        // camera and shadow draws. Transparent ripples keep their live buffers.
+        cullInstances: 'perPass',
+        // The pool UVs and flag positions change every frame.
         cullRanges: mesh => Object.values(mesh.geometry.attributes).every(a => a.usage === THREE.StaticDrawUsage),
         rangeSize({ material, geometry }) {
           if (geometry.index) return 36;
