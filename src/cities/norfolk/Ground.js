@@ -908,14 +908,20 @@ export class Ground {
       ]);
       const lightStandard = surface.castStone(), globe = surface.globe();
       const terrace = surface.terraceStone(), fascia = surface.poolFascia(), granite = surface.granite();
+      const pool = this.gardens.surface, apron = surface.poolApron();
       const froth = surface.aeration(), plume = surface.poolPlume(), flagpoles = surface.aluminium();
       this.chunks.addStatic('plaza-gardens', this.gardens.group, {
         // Cull the seat slats, straps, pins and armrests independently for
         // camera and shadow draws. Transparent ripples keep their live buffers.
         cullInstances: 'perPass',
-        // The pool UVs and flag positions change every frame.
-        cullRanges: mesh => Object.values(mesh.geometry.attributes).every(a => a.usage === THREE.StaticDrawUsage),
+        // Only the pool's UVs move. The flags change position and need their full draw.
+        cullRanges: ({ geometry }) => geometry.attributes.position.usage === THREE.StaticDrawUsage &&
+          (!geometry.index || geometry.index.usage === THREE.StaticDrawUsage),
         rangeSize({ material, geometry }) {
+          // Take a quarter of each 52-quad water row. Each brick course
+          // wraps all four sides, so stop at each corner of the apron.
+          if (geometry === pool.geometry) return 26;
+          if (material === apron) return 2;
           if (geometry.index) return 36;
           const xyz = geometry.attributes.position.array;
           // Keep each globe intact. Its 20 sectors have 22 triangles each.
