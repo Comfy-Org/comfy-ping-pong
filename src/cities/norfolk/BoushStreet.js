@@ -3,6 +3,7 @@ import { abbeyVerge } from './props/BoushGardens.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { plumePortals } from './landmarks/BoushMain.js';
 import { galleryBays, galleryDoors, plumeReturn } from './landmarks/BoushPlume.js';
+import { courtBays, courtInset, greensEntry } from './landmarks/GreensCourt.js';
 import { courtEntries } from './landmarks/BoushCourt.js';
 import { charlotteDoors } from './landmarks/CharlotteApartments.js';
 import { edgeFrame } from './landmarks/Frontage.js';
@@ -98,7 +99,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   harbourCourt(avenues, kerbs, asphalt);
   harbourWalk(roads, avenues, kerbs, asphalt, mass);
   loftWalk(runs, avenues, kerbs, asphalt, mass, turf, shadows);
-  greensCourt(kerbs, asphalt, mass);
+  greensCourt(kerbs, asphalt, mass, avenues);
   mewsApproach(roads, runs, avenues, kerbs, asphalt, mass);
   island(129, 155);
   island(166, 264);
@@ -655,7 +656,7 @@ export const greensLanes = new Set([408624615, 408624621]);
 // Ease the lip out of Greens Court, following the taper of the turn
 // lane. The loft entrance breaks both the verge and the raised stone.
 // The shop apron sits just beyond the curve, clear of the service lane.
-function loftWalk(runs, { brick, downtown, borders }, kerbs, asphalt, mass, turf, shadows) {
+function loftWalk(runs, { brick, downtown, borders, walks, landings }, kerbs, asphalt, mass, turf, shadows) {
   const at = z => {
     const lane = runs.find(r => z >= r.start && z < r.end && r.centre(z) > -306);
     const t = Math.min(1, (z - 165.18) / 10, (198 - z) / 8);
@@ -687,25 +688,59 @@ function loftWalk(runs, { brick, downtown, borders }, kerbs, asphalt, mass, turf
   // Meet the two edges of the through walk without crossing its joints.
   const [x0, z0] = plan.paths.find(p => p.id === 400685159).pts[0];
   const [x1, z1] = plan.paths.find(p => p.id === 400685158).pts[2];
-  for (const [z, width] of [[167.24, 2.42], [188.44, 3.28]]) {
-    const [x] = at(z)(0.34);
-    const centre = x0 + (x1 - x0) * (z - z0) / (z1 - z0);
-    panels(downtown, [[x, z], [centre - 1.2, z]], width);
-    panels(downtown, [[centre + 1.2, z], [-287.78, z]], width);
-    shadows.pad(-288.79, STREET, z, 1.38, width, 0, 0.78, 0.48);
+  const walk = z => x0 + (x1 - x0) * (z - z0) / (z1 - z0);
+  const { ring } = building(408624612);
+  const shop = edgeFrame(ring[3], ring[0]);
+  const { depth, half } = greensEntry;
+  const [sx, sz] = shop.point(shop.length / 2, -depth);
+  // Stop the apron at each edge of the through walk. The sill follows
+  // the skew of the shop, the street end follows the turning lane.
+  for (const door of [false, true]) {
+    const span = door ? half - 0.08 : 1.21;
+    const length = door ? sx - walk(sz) - 1.2 : walk(sz) - 1.2 - at(sz)(0.34)[0];
+    const apron = (t, d) => {
+      const [x, z] = shop.point(shop.length / 2 + d, -depth);
+      const edge = walk(z) + (door ? 1.2 : -1.2);
+      const end = door ? x : at(z)(0.34)[0];
+      return [edge + (end - edge) * t / length, z];
+    };
+    landings.push({ at: apron, width: span * 2, length, files: 2 });
+    walks.shape([apron(0, span), apron(length, span), apron(length, -span), apron(0, -span)]);
   }
+  shadows.pad(sx - depth / 2, STREET, sz, depth, half * 2, 0, 0.78, 0.48);
+  const z = 188.44, width = 3.28;
+  panels(downtown, [at(z)(0.34), [walk(z) - 1.2, z]], width);
+  panels(downtown, [[walk(z) + 1.2, z], [-287.78, z]], width);
+  shadows.pad(-288.79, STREET, z, 1.38, width, 0, 0.78, 0.48);
 }
 
-function greensCourt(kerbs, asphalt, mass) {
-  // The passage tapers from 4.9 to 3.8 m. Keep the kerbs flush along
-  // the walls and across the mapped diagonal walk behind the apartments.
-  const north = [[-293.7, 157.86], [-289.4, 157.87], [-241.1, 158.76],
-    [-236, 158.89], [-234.86, 159.14], [-233.91, 159.86], [-233.33, 160.95],
-    [-233.07, 162.38], [-233.12, 183.18],
+function greensCourt(kerbs, asphalt, mass, { walks, landings }) {
+  // Return the inner gutter around the surveyed brick corner. Use
+  // the two wall normals so the last segment follows the rear lane.
+  const { ring } = building(408624612);
+  const wall = edgeFrame(ring[0], ring[1]), rear = edgeFrame(ring[1], ring[2]);
+  const radius = 0.36;
+  const north = [[-293.7, 157.86], [-289.4, 157.87],
+    ...curve([-239.58, 158.76], [-233.06, 158.88], [-233.08, 164.42]), [-233.12, 183.18],
     [-234.74, 190.95], [-234.79, 197.94], [-234.63, 198.44], [-232.97, 201.01], [-232.59, 226.93]];
-  const south = [[-293.7, 162.04], [-289.4, 162.04], [-239.28, 161.88],
-    [-238.77, 162.03], [-238.49, 162.49], [-238.73, 183.18], [-238.68, 205],
+  const corner = Array.from({ length: 9 }, (_, i) => {
+    const angle = Math.PI * i / 16;
+    const u = wall.point(wall.length, radius * Math.cos(angle));
+    const v = rear.point(0, radius * Math.sin(angle));
+    return [u[0] + v[0] - ring[1][0], u[1] + v[1] - ring[1][1]];
+  });
+  const south = [[-293.7, 162.04], wall.point(0, radius), ...corner,
+    rear.point(rear.length, radius), [-238.73, 183.18], [-238.68, 205],
     [-238.04, 207.74], [-238.07, 226.93]];
+  // Flare the loading aprons across the flush gutter. The doorway
+  // recess and the start of the asphalt use the same wall datum.
+  for (const { l, r, loading } of courtBays(wall.length)) {
+    if (!loading) continue;
+    const length = courtInset + radius, half = (r - l) / 2;
+    const at = (t, d) => wall.point(l + half + d * (1 + 0.28 * t / length), t - courtInset);
+    walks.shape([at(0, half), at(length, half), at(length, -half), at(0, -half)]);
+    landings.push({ at, width: half * 2, length, files: 3 });
+  }
   for (const [points, sign, x, z] of [[north, -1, -296.67, 154.89], [south, 1, -296.84, 165.18]]) {
     const turn = radius => Array.from({ length: 11 }, (_, i) => {
       const a = i * Math.PI / 20;

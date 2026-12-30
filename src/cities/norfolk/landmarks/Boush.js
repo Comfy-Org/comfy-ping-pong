@@ -157,7 +157,7 @@ export function addBoush(mass, b, bricks, { glass, decks, shingles, formwork }) 
     case 407401900: taylorWhittle(mass, bricks, b); break;
     case 407401887: abbey(mass, bricks, b, glass, decks, shingles); break;
     case 407401888: abbeyNeighbor(mass, bricks, b, glass, decks); break;
-    case 408624612: greensCorner(mass, bricks, glass, b); break;
+    case 408624612: greensCorner(mass, bricks, formwork, glass, decks, b); break;
     case bankId: boushBank(mass, bricks, glass, decks, b); break;
     default: return false;
   }
