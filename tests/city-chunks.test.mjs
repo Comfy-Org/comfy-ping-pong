@@ -397,6 +397,32 @@ test('leaf tiers keep build metadata and attachment order without a tree walk', 
   assert.deepEqual(hidden.userData.built, { visible: false, instances: 1 });
 });
 
+test('a layout pass can borrow one pending module without installing its chunk', async () => {
+  const parent = new Group(), code = { layout: () => ({ name: 'facade' }) };
+  let attempts = 0;
+  const chunks = new CityChunks(parent, [{
+    id: 'row', bounds,
+    load: async () => {
+      if (++attempts === 1) throw new Error('offline');
+      return code;
+    },
+    build: (module, input) => {
+      assert.equal(module, code);
+      return { group: group(input.name) };
+    },
+  }]);
+  await assert.rejects(chunks.prefetchId('missing'), /Unknown city chunk/);
+  await assert.rejects(chunks.prefetchId('row'), /offline/);
+  const [, module] = await Promise.all([chunks.prefetch(), chunks.prefetchId('row')]);
+  assert.equal(await chunks.prefetchId('row'), module);
+  assert.equal(parent.children.length, 0);
+  assert.equal(chunks.get('row'), undefined);
+  const result = await chunks.preloadId('row', module.layout());
+  assert.equal(result.group.name, 'facade');
+  await assert.rejects(chunks.prefetchId('row'), /already installed/);
+  assert.equal(attempts, 2);
+});
+
 test('a single staged chunk reuses its prefetch and consumes layout input only once', async t => {
   const loads = [], built = [];
   const chunks = new CityChunks(new Group(), ['a', 'b'].map(id => ({

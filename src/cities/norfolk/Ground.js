@@ -71,14 +71,9 @@ import { martinsLane } from './landmarks/MartinsLane.js';
 import { academyId, academyGarden, buildAcademy } from './landmarks/NorfolkAcademy.js';
 import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
 import { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
-import { addEastBrambleton, eastCorner } from './landmarks/EastBrambleton.js';
-import { Brambleton, brambletonGround } from './landmarks/Brambleton.js';
 import { addGranbyApproach } from './landmarks/GranbyApproach.js';
-import { addAutoRow } from './landmarks/AutoRow.js';
 import { southRow } from './landmarks/GranbySouth.js';
-import { granbyCorners } from './landmarks/GranbyCorners.js';
 import { addGranbyRow } from './landmarks/GranbyRow.js';
-import { Granby } from './landmarks/Granby.js';
 import { buildPodium, STREET } from './landmarks/Podium.js';
 import { garagePlanting } from './landmarks/ScopeGarage.js';
 import { brambletonCrossings } from './props/BrambletonCrossings.js';
@@ -410,6 +405,9 @@ export class Ground {
     const { crossingBed } = avenues;
     const crossings = saintPaulsCrossings(plan.paths, avenues, crossingBed, mass, shadows);
     this.colliders.push(...crossings.colliders);
+    // Lay the courts now. Their frontage batches stay open until the
+    // last building has contributed its masonry and roof panels.
+    const { brambletonGround } = await this.chunks.prefetchId('brambleton-fronts');
     brambletonGround(plan, avenues, shadows);
     const turf = new Flat(), shrubs = new Parts();
     charlottePaving(avenues, plan.roads, kerbs, roadway, mass, shadows, shrubs);
@@ -599,6 +597,8 @@ export class Ground {
 
   /** Every footprint but the two landmarks', drawn up to its height: one mesh, and its outlines over it. */
   async _buildings(shadows, mass, parkingBays) {
+    const { Granby, granbyCorners, addAutoRow } = await this.chunks.prefetchId('granby-fronts');
+    const { Brambleton, addEastBrambleton, eastCorner } = await this.chunks.prefetchId('brambleton-fronts');
     const granby = new Granby(mass);
     const streetBrick = new Parts(), washedBrick = new Parts(), limestone = new Parts();
     const roofDecks = new Parts();
@@ -758,18 +758,9 @@ export class Ground {
         cameraOnly: true, cullRanges: 'compact', rangeSize: nearbyTriangleRanges(towerPanes.at, 64, 192),
       });
     }
-    const shops = granby.build(STREET);
+    const shops = await this.chunks.preloadId('granby-fronts', granby);
     this._shopGlass = shops.glass;
-    // A pair of triangles can cover a whole storefront or roof slope.
-    // Keep those faces separate. Group Granby's denser cast panels,
-    // arches and marquee lamps by proximity across storefronts.
-    const panelRanges = { cullRanges: true, rangeSize: 2 };
-    this.chunks.addStatic('granby-fronts', shops.group, {
-      cullRanges: true,
-      rangeSize: mesh => mesh === shops.glass || mesh.material === brickMaterial
-        ? panelRanges.rangeSize : surfaceRanges(mesh, 64),
-    });
-    this.chunks.addStatic('brambleton-fronts', brambleton.build(STREET), panelRanges);
+    await this.chunks.preloadId('brambleton-fronts', brambleton);
     // Finish the parked bodies in the shared massing before sealing it.
     await this.chunks.preloadId('parking-wheels', parkingBays);
     this._massed = n;

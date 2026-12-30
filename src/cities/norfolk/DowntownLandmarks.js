@@ -8,6 +8,14 @@ import { andrews } from './landmarks/Andrews.js';
 // while the street's masonry, glazing and shadow batches are still open.
 export { buildPavilion } from './landmarks/PerryPavilion.js';
 
+// These builders also contribute to the street and shared building
+// batches before their own textured panels are ready for installation.
+export { Granby } from './landmarks/Granby.js';
+export { granbyCorners } from './landmarks/GranbyCorners.js';
+export { addAutoRow } from './landmarks/AutoRow.js';
+export { Brambleton, brambletonGround } from './landmarks/Brambleton.js';
+export { addEastBrambleton, eastCorner } from './landmarks/EastBrambleton.js';
+
 export function buildEpworth(mass, site, shadows) {
   shadows.pad(-286.97, STREET, 256.4, 5.58, 5.58, 0, 0.55);
   const group = new Mesh(epworth(mass, site), epworthStone());

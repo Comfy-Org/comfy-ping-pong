@@ -177,6 +177,18 @@ export class CityChunks {
     await Promise.all(this._pending().map(request));
   }
 
+  /**
+   * Get one module before installation, e.g. to collect sites while laying
+   * a street. Reuse the same request for prefetch() and preloadId(). The
+   * installed chunk retains only the build result, available through get().
+   */
+  async prefetchId(id) {
+    const c = this.chunks.get(id);
+    if (!c) throw new Error(`Unknown city chunk: ${id}`);
+    if (c.result) throw new Error(`City chunk already installed: ${id}`);
+    return request(c);
+  }
+
   /** Prepare a camera destination, or all remaining chunks if omitted. */
   preload(position) {
     return this._prepare(c => !position || distance(c.bounds, position.x, position.z) <= c.loadWithin);
