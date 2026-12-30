@@ -123,33 +123,90 @@ function pot(mass, { point }, x, tone) {
   }
 }
 
-// Fluted terracotta tubs by the door and smaller pots under the two
-// displays. Flatten the backs against the wall to clear the brick walk.
-function entryPlant(mass, { point }, x, small) {
-  const w = small ? 0.31 : 0.47, h = small ? 0.32 : 0.54;
-  const section = (a, r) => point(x + w * r * Math.cos(a), 0.235 - 0.187 * r * Math.sin(a));
-  const ring = r => Array.from({ length: 16 }, (_, j) => section(Math.PI * j / 8, r));
-  const clay = small ? t.stone : t.masonry[0];
-  mass.loft(ring(0.67), ring(0.94), 0, h - 0.08, clay);
-  mass.block(ring(1), { base: h - 0.08, top: h, tone: clay, roof: t.bronze, edges: false });
-  for (let j = 0; j < 9; j++) {
-    const a = -Math.PI * (j + 0.5) / 9;
-    const rib = r => [section(a - 0.048, r), section(a + 0.048, r)];
-    mass.loft(rib(0.71), rib(0.97), 0.02, h - 0.08, small ? t.cornice : t.masonry[1]);
+// One curved light above each display rail. Carry the steel divisions
+// up to the arch without a second horizontal frame at the spring line.
+const crossbar = 2.66;
+function transom(glass, f, x, { half, spring, rise }, division) {
+  const { point, band } = f;
+  glass.panel(point(x - half), point(x + half), crossbar, spring - 0.041, t.glass, 0.076);
+  band(x - half, x + half, crossbar - 0.038, crossbar + 0.038, 0.139, t.paint[2], 0.05);
+  const head = spring + rise * (1 - (division / half) ** 2);
+  for (const u of [x - division, x + division]) {
+    band(u - 0.029, u + 0.029, crossbar + 0.038, head - 0.018, 0.121, t.tires, 0.049);
   }
-  // Fold the leaves forward over the rim, clear of the projecting sill.
-  for (let i = 0; i < 17; i++) {
-    const a = i * 2.4, r = i % 2 ? 0.87 : 1.19;
+}
+
+// The tall tubs carry open, branching stems in front of the brick
+// piers. Keep the tips back from the path and clear of the doorway.
+function sapling(mass, f, x, base, side) {
+  const stem = (a, y, b, top, r) => {
+    const section = (u, w) => f.rect(x + side * u - w, x + side * u + w, 0.23 + w, 0.23 - w);
+    mass.loft(section(a, r), section(b, r * 0.65), y, top, t.bronze);
+  };
+  const lean = -0.07 * side;
+  stem(0, base, lean, 1.14, 0.032);
+  let root = lean, y = 1.14;
+  for (let i = 0; i < 7; i++) {
+    const sign = i % 2 ? -1 : 1;
+    const next = 0.083 * Math.sin(x + i * 0.72);
+    const step = 0.15 + 0.033 * Math.sin(x + i * 3);
+    stem(root, y, next, y + step, 0.023 - 0.002 * i);
+    const fork = root + sign * (0.24 - i * 0.019 + Math.sin(i + x) * 0.068);
+    stem(root, y, fork, y + 0.23, 0.013);
+    for (const d of [-1, 1]) {
+      const tip = fork + sign * (d < 0 ? 0.021 : 0.19);
+      const high = y + (d < 0 ? 0.47 : 0.33) + 0.053 * Math.sin(i + x);
+      stem(fork, y + 0.23, tip, high, 0.009);
+      // Fan the last leaves out at different angles along each twig.
+      for (let k = 0; k < 5; k++) {
+        const angle = k * 2.4 + x + i + d;
+        const a = 0.134 * Math.cos(angle), b = 0.119 * Math.sin(angle);
+        const cut = (r, w) => {
+          const u = x + side * tip + a * r, z = 0.23 + b * r;
+          return [f.point(u - w, z), f.point(u + w, z)];
+        };
+        const tone = leafTints[(i + k) % leafTints.length];
+        const mid = cut(0.56, 0.029), h = high + 0.023 * k;
+        mass.loft(cut(0, 0.004), mid, high - 0.041, h, tone);
+        mass.loft(mid, cut(1, 0.002), h, h + 0.024 + 0.019 * Math.sin(angle), tone);
+      }
+    }
+    root = next;
+    y += step;
+  }
+}
+
+// Two sizes on the brick paving and a smaller pair tucked onto the
+// recessed threshold. The flutes taper into the lip below the soil.
+function entryPlant(mass, f, x, w, h, { side = 0, base = 0 } = {}) {
+  const { point } = f;
+  const depth = base ? 0.02 : 0.235, radius = base ? 0.135 : 0.187;
+  const section = (a, r) => point(x + w * r * Math.cos(a), depth - radius * r * Math.sin(a));
+  const ring = r => Array.from({ length: 16 }, (_, j) => section(Math.PI * j / 8, r));
+  const clay = side ? t.masonry[0] : t.stone, rim = base + h;
+  mass.loft(ring(0.67), ring(0.92), base, rim - 0.069, clay);
+  mass.loft(ring(0.94), ring(1), rim - 0.069, rim - 0.043, clay);
+  mass.block(ring(1), { base: rim - 0.043, top: rim, tone: clay, roof: t.bronze, edges: false });
+  for (let j = 0; j < 12; j++) {
+    const a = -Math.PI * (j + 0.5) / 12;
+    const rib = r => [section(a - 0.047, r), section(a + 0.047, r)];
+    mass.loft(rib(0.7), rib(0.94), base + 0.014, rim - 0.069, side ? t.masonry[1] : t.cornice);
+  }
+  // Fold foliage over the lip with narrower, upright sprays beside the door.
+  for (let i = 0; i < 23; i++) {
+    const a = i * 2.4 + x, r = base ? 0.83 : 1.19 - 0.41 * (i % 3) / 2;
     const leaf = (d, s) => {
-      const u = x + w * d * Math.cos(a), z = 0.33 + 0.081 * d * Math.sin(a);
+      const u = x + w * d * Math.cos(a), z = depth + radius * d * Math.sin(a);
       return [point(u - s, z), point(u + s, z)];
     };
-    const y = h + (small ? 0.48 : 0.23) + 0.095 * Math.sin(i * 5);
+    const y = rim + (base ? 0.29 : side ? 0.21 : 0.15) + 0.078 * Math.sin(i * 5 + x);
     const tone = leafTints[i % leafTints.length];
-    const crest = leaf(r * 0.76, 0.082);
-    mass.loft(leaf(0.26, 0.025), crest, h, y, tone);
-    mass.loft(leaf(r, 0.008), crest, y - 0.11, y, tone);
+    const crest = leaf(r * 0.73, w * 0.14);
+    mass.loft(leaf(0.16, 0.015), crest, rim, y, tone);
+    if (base) mass.loft(crest, leaf(r, 0.004), y, y + 0.096, tone);
+    else mass.loft(leaf(r, 0.004), crest, y - 0.13, y, tone);
   }
+  if (side) sapling(mass, f, x, rim, side);
 }
 
 export function paintedFront(mass, glass, wall, top) {
@@ -165,11 +222,11 @@ export function paintedFront(mass, glass, wall, top) {
       arch(mass, glass, wall, f, x, opening);
     }
     const l = x - display.half, r = x + display.half;
-    if (j) lights(glass, f, l, r, display.sill, display.spring, 3, t.tires, j + 1);
+    if (j) lights(glass, f, l, r, display.sill, crossbar + 0.07, 3, t.tires, j + 1);
     else {
       // The single glazed door has narrower sidelights than the display bays.
       for (const [a, b] of [[l, x - 0.532], [x - 0.532, x + 0.532], [x + 0.532, r]]) {
-        lights(glass, f, a, b, display.sill, display.spring, 1, t.tires, 1);
+        lights(glass, f, a, b, display.sill, crossbar + 0.07, 1, t.tires, 1);
       }
       for (const u of [l, x + 0.532]) panel(u, u + 0.508, 1.57, 1.632, t.tires, 0.119);
       band(x - 0.53, x + 0.53, 0.064, 0.167, 0.158, t.tires);
@@ -181,9 +238,9 @@ export function paintedFront(mass, glass, wall, top) {
     }
     arch(mass, glass, wall, f, x, display);
     for (const u of [l, r]) band(u - 0.055, u + 0.055, display.sill, display.spring, 0.125, t.tires);
-    panel(l, r, 2.62, 2.697, t.tires, 0.117);
+    transom(glass, f, x, display, j ? display.half / 3 : 0.532);
     if (j) {
-      wall.band(l - 0.11, r + 0.11, 0.554, display.sill, 0.218, t.precast, -inset);
+      wall.band(l - 0.11, r + 0.11, 0.554, display.sill + 0.012, 0.218, t.precast, -inset);
       panel(l, r, 1.57, 1.632, t.tires, 0.119);
       // Low slatted openings between the brick returns below the displays.
       wall.panel(x - 0.61, x + 0.61, 0.06, 0.55, t.tires, 0.106);
@@ -196,8 +253,9 @@ export function paintedFront(mass, glass, wall, top) {
       for (const s of [-1, 1]) {
         const u = x + s * 0.532;
         band(u - 0.047, u + 0.047, 0.06, 2.13, 0.156, t.tires);
-        entryPlant(mass, wall, x + s * 1.78, false);
-        entryPlant(mass, wall, x + s * 2.74, true);
+        entryPlant(mass, wall, x + s * 0.79, 0.158, 0.27, { base: 0.064 });
+        entryPlant(mass, wall, x + s * 1.78, 0.47, 0.54, { side: s });
+        entryPlant(mass, wall, x + s * 2.74, 0.31, 0.32);
       }
       band(x - 0.46, x - 0.423, 0.88, 1.36, 0.191, t.shop, 0.065);
     }
