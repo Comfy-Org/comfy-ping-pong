@@ -1,7 +1,8 @@
 import { FRONTAGE as t } from '../materials.js';
 import { doors } from './NorthTrim.js';
 import { loadingDoor } from './PostalHall.js';
-import { brickFace, face, lights, windowBay } from './StreetFront.js';
+import { around, brickFace, face, lights, windowBay } from './StreetFront.js';
+import { topLight } from './Yarmouth.js';
 
 // Three steel-framed lights in each opening. Divide only the smaller
 // opening lights above the rail.
@@ -323,20 +324,54 @@ function workshopOutlet(mass, { band, rect }, x) {
   band(x - 0.104, x + 0.104, 0, 0.634, 0.231, t.slate);
 }
 
-// The raised roof monitor keeps its eight bays on each side. The
-// bronze uprights bridge the sill flashing and the parapet above.
-export function monitorLights(glass, f) {
-  const { length: w, band, panel } = f, pitch = (w - 2) / 8;
-  lights(glass, f, 1, w - 1, 6.11, 7.65, 8, t.bronze);
-  band(0.89, w - 0.89, 5.98, 6.11, 0.18, t.lintel);
-  band(1, w - 1, 7.126, 7.216, 0.141, t.bronze);
-  band(0.87, w - 0.87, 7.65, 7.75, 0.243, t.slate);
+// The eight bays on each side sit behind the brick corners. Mitre the
+// coping and base flashing so they turn without gaps at the four ends.
+export function workshopMonitor({ mass, brick }, glass, ring, base) {
+  const tone = t.masonry[2], top = 8.58, outline = [];
+  around(mass, ring, (f, i) => {
+    const { point, length: w, band } = f;
+    const course = (out, back, low, high, colour) => {
+      const plan = [point(-out, out), point(w + out, out), point(w - back, -back), point(back, -back)];
+      mass.block(plan, { base: low, top: high, tone: colour, edges: false, soffit: true });
+    };
+    course(0.234, 0.093, 5.46, 5.61, t.slate);
+    course(0.22, 0.29, 8.21, 8.69, t.lintel);
+    course(0.274, 0.331, 8.69, 8.771, t.silver);
+
+    const l = 1, r = w - 1, depth = 0.34;
+    const back = face(mass, point(0, -depth), point(w, -depth));
+    outline.push(ring[i], point(l), back.point(l), back.point(r), point(r));
+    band(l, r, base, 6.02, 0, tone, -depth);
+    band(l, r, 7.65, top, 0, tone, -depth);
+    for (const [a, b, low, high] of [[0, l, 5.61, 8.21], [r, w, 5.61, 8.21],
+      [l, r, 5.61, 6.02], [l, r, 7.65, 8.21]]) {
+      brickFace(brick, point(a), point(b), high, tone, low, { offset: w - b, rise: low - base });
+    }
+    monitorLights(mass, glass, f, back, l, r, depth);
+  });
+  mass.block(outline, { base, top, tone, edges: false });
+}
+
+// The centre pair of top-hung vents tips out above the fixed lights.
+// Each flashing slopes from the recessed frame to a folded drip edge.
+function monitorLights(mass, glass, f, back, l, r, depth) {
+  const pitch = (r - l) / 8, rail = 7.126, head = 7.65;
+  lights(glass, back, l, r, 6.11, head, 8, t.bronze);
+  back.band(l, r, rail, rail + 0.09, 0.141, t.bronze);
+  f.band(l - 0.13, r + 0.13, head, head + 0.1, 0.243, t.slate, -depth);
+  f.band(l - 0.11, r + 0.11, 5.98, 6.04, 0.18, t.lintel, -depth);
   for (let j = 0; j <= 8; j++) {
-    const u = 1 + j * pitch;
-    band(u - 0.056, u + 0.056, 5.61, 8.22, 0.209, t.bronze);
-    if (j < 8) panel(u + pitch / 2 - 0.023, u + pitch / 2 + 0.023, 6.11, 7.65, t.bronze, 0.127);
+    const u = l + j * pitch;
+    f.band(u - 0.056, u + 0.056, 5.61, 8.22, 0.209, t.bronze, -depth);
+    if (j === 8) break;
+    const x = u + pitch / 2, vent = j === 3 || j === 4;
+    const sill = out => f.rect(u + 0.052, u + pitch - 0.052, out, -depth);
+    mass.loft(sill(0.18), sill(0.08 - depth), 6.04, 6.13, t.lintel, { cap: true });
+    back.band(x - 0.023, x + 0.023, 6.11, vent ? rail : head, 0.127, t.bronze);
+    if (vent) {
+      const half = pitch / 2 - 0.079;
+      back.panel(x - half, x + half, rail + 0.09, head, t.recess, 0.085);
+      topLight(mass, back, x, half, rail, head);
+    }
   }
-  band(0, w, 5.46, 5.61, 0.234, t.slate, -0.093);
-  band(0, w, 8.21, 8.69, 0.22, t.lintel, -0.29);
-  band(0, w, 8.69, 8.771, 0.274, t.silver, -0.331);
 }
