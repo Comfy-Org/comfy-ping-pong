@@ -161,17 +161,18 @@ export function marinerCorner(mass, glass, ring, top) {
 
 // Turn the recessed metal stall risers and the short outriggers
 // beneath the window shades onto the Fenchurch side.
-export function displayFrame({ band, panel }, x, width, panes, sill) {
+export function displayFrame(f, x, width, panes, sill, inset = f) {
+  const { band, panel } = f;
   const l = x - width / 2, r = x + width / 2;
   const pitch = width / panes;
   for (let i = 0; i < panes; i++) {
     const a = l + pitch * i, b = a + pitch;
     panel(a + 0.029, b - 0.029, 0.088, sill - 0.139, t.bronze, 0.118);
     panel(a + 0.11, b - 0.11, 0.171, sill - 0.224, t.slate, 0.136);
-    if (i) band(a - 0.045, a + 0.045, sill, 3.297, 0.139, t.slate);
+    if (i) inset.band(a - 0.045, a + 0.045, sill, 3.297, 0.139, t.slate);
   }
   for (const u of [l + 0.109, r - 0.109]) {
-    band(u - 0.036, u + 0.036, sill, 3.341, 0.129, t.slate);
+    inset.band(u - 0.036, u + 0.036, sill, 3.341, 0.129, t.slate);
     band(u - 0.061, u + 0.061, 3.571, 3.693, 0.512, t.bronze);
   }
   band(l, r, 3.319, 3.418, 0.174, t.slate);
@@ -184,7 +185,6 @@ export function marinerLight(glass, f, x, width, sill, head, panes, seed) {
   const rail = sill + (head - sill) * 0.66;
   lights(glass, f, a, b, sill, head, panes, t.slate, seed);
   f.band(a, b, rail, rail + 0.09, 0.128, t.slate);
-  f.band(a - 0.11, b + 0.11, sill - 0.13, sill, 0.18, t.lintel);
   for (let k = 0; k < panes; k++) {
     const u = a + (k + 0.5) * width / panes;
     f.panel(u - 0.022, u + 0.022, rail + 0.09, head, t.slate, 0.124);
@@ -206,6 +206,7 @@ export function marinerFront(glass, f, x, pitch, top, seed) {
     band(u - 0.082, u + 0.082, 0.02, 0.55, 0.216, t.precast);
     band(u - 0.081, u + 0.081, top - 1.04, top - 0.64, 0.25, t.cornice);
   }
+  for (const sill of [0.69, 5.12]) band(a - 0.11, b + 0.11, sill - 0.13, sill, 0.18, t.lintel);
   marinerLight(glass, f, x, width, 0.69, 3.42, 2, seed);
   marinerLight(glass, f, x, width, 5.12, 7.18, 2, seed);
   band(x - 0.055, x + 0.055, 5.12, 7.18, 0.146, t.slate);
