@@ -4,7 +4,7 @@ import { sidewalkCurb } from './PlazaApproach.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { marketGate } from './landmarks/MacArthur.js';
 import { shopAprons } from './landmarks/MarketShops.js';
-import { marketDetails } from './props/MarketCourt.js';
+import { marketDetails, marketFork } from './props/MarketCourt.js';
 import { eastGutter } from './props/EastCorners.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
 
@@ -38,8 +38,7 @@ export function courtRim(line, side, kerbs, mass, borders, closed = false) {
 // A shallow V between the median curb and the yellow edge. Use the
 // same normals for the two shoulders of the pan and the painted line,
 // including the short wedges where the two planting beds turn back.
-function medianPan(mass, stations, yellow) {
-  yellow.ribbon(stations.map(at => at(-0.29)), 0.11, false);
+function medianPan(mass, stations) {
   for (let i = 1; i < stations.length; i++) {
     const a = stations[i - 1], b = stations[i];
     const { length } = edgeFrame(a(0), b(0));
@@ -368,7 +367,8 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
     ...inner.slice().reverse()], [island]);
   garden.turf.shape(island);
   const median = courtRim(island, 1, kerbs, mass, borders, true);
-  medianPan(mass, median, yellow);
+  yellow.ribbon(median.map(at => at(-0.29)), 0.11, false);
+  medianPan(mass, median);
   // Share the bends with the mulch bed. Set the hedge back at each
   // bend for a low drift of flowers, and taper it towards the noses.
   // Each centre carries the half-width clear of the brick edging.
@@ -383,12 +383,19 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   arrow(white, [291.14, 350.89], [278.17, 338.38]);
   arrow(white, [273.93, 334.42], [266.97, 329.63]);
   // Keep the central fork paved up to the existing pedestrian refuge.
-  const refuge = [...bend([308.41, 376.32], [306.86, 375.49], [308.71, 375.45]),
-    [315.41, 374.85], [313.17, 379.49]];
+  const [tipA, tipB, left, right] = marketFork;
+  const refuge = [...bend(tipA, [306.86, 375.49], tipB), left, right];
   asphalt.shape([junction, [301.31, 370.11], [307.77, 369.63], [315.06, 372.48],
     [319.7, 371.5], [314.2, 384.8], [307.1, 380.7]], [refuge]);
-  grass.shape(refuge);
-  courtRim(refuge, 1, kerbs, mass, borders, true);
+  garden.turf.shape(refuge);
+  const rimStations = courtRim(refuge, 1, kerbs, mass, borders, true);
+  // Wrap the gutter around the two traffic faces only. Taper each
+  // end against the curb before it reaches the mitred paving.
+  const stop = (corner, tip, sign) => {
+    const { point } = edgeFrame(corner, tip);
+    return [d => point(0.15, sign * d * 0.12), d => point(0.86, sign * d)];
+  };
+  medianPan(mass, [...stop(right, tipA, -1), ...rimStations.slice(0, -3), ...stop(left, tipB, 1).reverse()]);
   // Fit the opposing walk between Cumberland and the parking court.
   // The gap at its lower end accepts the full width of the crossing.
   const far = [[309.73, 387.17], ...bend([305.42, 384.18], [301.27, 381.29], [298.52, 385.64]),
