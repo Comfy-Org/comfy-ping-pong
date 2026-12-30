@@ -8,7 +8,7 @@ import { freemasonLane, garageLane, garageWalk, laneMouths, mewsLane, yarmouthCo
 import { freemasonBend, freemasonDrive, freemasonFronts, mewsBays, parkingCuts, yarmouthBend } from './WestThresholds.js';
 import { mewsWall } from './MewsWall.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
-import { yorkWalk } from './YorkWalk.js';
+import { belmontReturn, yorkWalk } from './YorkWalk.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Cut the ladders at the actual service lane, including drives
@@ -111,19 +111,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
     }
     return curbs;
   }
-  const yorkEnd = road(20587631);
-  const [belmontCurb] = run(yorkEnd, [yorkEnd.pts[3], yorkEnd.pts[4]]);
-  // Only the Belmont bank lies inside the western limit. Fill the
-  // tapered verge up to the curb, stopping at the two crossing ramps.
-  const [near, far] = belmontCurb.stations;
-  clay.shape([belmont[7], belmont[0], far(0), near(0)]);
-  paving.gutter(belmontCurb);
-  // The mapped walk turns away from the wall towards York. Mitre the
-  // two files of flags around the bend and meet the entry sill flush.
-  const belmontWalk = paths.get(400602404);
-  const first = downtown.length;
-  panels(downtown, belmontWalk.pts.slice(-7), belmontWalk.width);
-  for (const run of downtown.slice(first)) run.promenade = true;
+  belmontReturn({ mass, borders, paving, downtown, clay, crossingBed, landings }, road(20587631),
+    belmont, paths.get(400602404));
   // The garage cuts only the opposite bank. Keep the row-house
   // side at full height through both turns, down to the Yarmouth ramp.
   const straight = [[-415, 272.78], f[2], f[3]];

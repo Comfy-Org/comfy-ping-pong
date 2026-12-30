@@ -1,5 +1,61 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
-import { banks } from './WalkRuns.js';
+import { sidewalkCurb } from '../PlazaApproach.js';
+import { banks, panels } from './WalkRuns.js';
+
+// Yarmouth turns into York at the end of Belmont. The two zebras
+// are skewed independently, so each curb needs its own end cuts.
+export function belmontReturn({ mass, borders, paving, downtown, clay, crossingBed, landings }, street, wall, walk) {
+  const [inner, outer] = landings.filter(l => l.crossing === 400602403);
+  const [near, far] = landings.filter(l => l.crossing === 1492961056);
+  const { point, length } = edgeFrame(street.pts[3], street.pts[4]);
+  const lip = (ramp, sign, d = 0) => ramp.at(ramp.length - d, sign * (ramp.width / 2 + 0.04));
+  function bank(side, start, points, end) {
+    const line = [lip(start, side), ...points];
+    if (end) line.push(lip(end, -side));
+    banks(mass, borders, line, 0, [side], false);
+    const curb = borders.at(-1);
+    // Cut the full depth of each dropped stone parallel to its ramp.
+    curb.stations[0] = d => lip(start, side, d);
+    if (end) curb.stations[line.length - 1] = d => lip(end, -side, d);
+    curb.width = 0.31;
+    sidewalkCurb(mass, curb.stations, curb.width);
+    paving.gutter(curb, { frameInlets: true });
+    // Trim the old straight kerb to the outside of the curved stones.
+    crossingBed.shape([...line, ...curb.stations.map(s => s(-0.92)).reverse()]);
+    return line;
+  }
+  const half = street.width / 2;
+  const front = bank(-1, inner, [point(-1.4, -half - 0.18), point(0, -half),
+    point(length, -half), point(length + 1.56, -half - 0.08)], near);
+  const opposite = bank(1, outer, [point(-3.46, half - 0.43), point(-2.12, half - 0.1),
+    point(0, half), point(length, half), point(length + 0.98, half - 0.09)], far);
+
+  // Continue the paired flags from the last panel beside the lawn.
+  // Lay brick beneath the turn and out to the opposing sidewalk.
+  const first = downtown.length;
+  panels(downtown, walk.pts.slice(8), walk.width);
+  for (const run of downtown.slice(first)) run.promenade = true;
+  const turn = walk.pts.slice(8, 13);
+  clay.shape([...front, near.at(near.length, near.width / 2), ...turn.slice().reverse(),
+    wall[0], wall[7], inner.at(0, inner.width / 2)]);
+  clay.shape([...opposite, far.at(0, 0), point(-7.92, half + 3.62), outer.at(0, 0)]);
+
+  // Round the exposed end of the brick walk beyond the second ramp.
+  // Keep the stone channel outside the through flags at the tight turn.
+  const { point: at } = edgeFrame(wall[7], wall[0]);
+  const corner = bank(-1, near, [at(24.5, 8.92), at(25.12, 8.08),
+    at(25.68, 6.87), at(26.46, 4.46), at(26.92, 2.7), at(27.38, -1)]);
+  clay.shape([...corner, ...turn]);
+  const lawn = at(20.23, -2.29);
+  clay.shape([wall[0], lawn, turn[0]]);
+  paving.sill(lawn, at(24.52, -1.44));
+
+  // The asphalt cuts diagonally across both final flags. Draw them
+  // with the channel stones, still below the zebra paint.
+  crossingBed.shape([lip(near, 1), lip(near, -1), lip(far, 1), lip(far, -1)]);
+  paving.trim.landing(inner);
+  paving.trim.landing(near);
+}
 
 // West York at Belmont. The drives both come in from the tree side.
 // The opposite bank runs unbroken up to the Yarmouth zebra.
