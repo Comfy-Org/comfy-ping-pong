@@ -3,7 +3,7 @@ import { FRONTAGE as tone } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { lotPlan } from './LotPlan.js';
 import { LotPaving, accessPairs } from './LotPaving.js';
-import { lotFittings, islandRim, stopBase, lampCrown } from './LotFittings.js';
+import { lotFittings, islandRim, islandKerbs, stopBase, lampCrown } from './LotFittings.js';
 
 // The Market Street court keeps its own approach and original bays.
 const marketCourt = 1195338300;
@@ -69,14 +69,12 @@ function islandShrub(shrubs, bay, side, direction) {
 
 function island(bay, lamp, turf, shrubs, mass, shadows, colliders, trees) {
   const { at, x, z, seed, yaw } = bay;
-  const rim = inset => islandRim(inset).map(([u, v]) => at(u, v));
+  const place = ([u, v]) => at(u, v);
   // The concrete rises around a recessed bed. Build the rim in
   // sections so the turf can share the existing ground layer.
-  const outside = rim(0), inside = rim(0.22);
-  turf.shape(outside);
-  for (let i = 0; i < outside.length; i++) {
-    const j = (i + 1) % outside.length;
-    const stone = [outside[i], outside[j], inside[j], inside[i]];
+  turf.shape(islandRim(0).map(place));
+  for (const [i, block] of islandKerbs(bay.lot !== marketCourt).entries()) {
+    const stone = block.map(place);
     if (bay.lot === marketCourt) mass.loft(stone, stone, 0, 0.16, i % 2 ? tone.cornice : tone.precast, { cap: true });
     else mass.loft(stone, stone, 0, 0.128, tone.cornice);
   }
