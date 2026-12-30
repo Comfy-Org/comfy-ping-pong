@@ -81,7 +81,7 @@ function crossingDetails({ eastRamps, landings, borders, crossingBed }, mass, pl
   return plates;
 }
 
-export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
+export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving = mass) {
   const { downtown, borders, grass, brick, trees, crossingBed, yellow } = avenues;
   const paths = new Map(plan.paths.map(p => [p.id, p.pts]));
   const roads = new Map(plan.roads.map(r => [r.id, r]));
@@ -105,23 +105,29 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   const curb = (id, pts, sides, raised = true) => {
     const width = roads.get(id).width, before = borders.length;
     const church = churchApproach.has(id);
-    const atFork = id === 1478676475 || id === 1478676476;
+    // Both the Church fork and the Lincoln bend need the curb's mitres
+    // at each change of direction, including the split at the Tulip drive.
+    const tulip = id === 1055331188;
+    const mitred = id === 1478676475 || id === 1478676476 || tulip;
+    // The shallow lip and inlet surrounds disappear under the asphalt
+    // at walking height with the building batch's depth offset.
+    const gutter = tulip ? paving : mass;
     banks(mass, borders, pts, width, sides, raised);
     for (const [index, side] of sides.entries()) {
       const outer = side === -1 && (id === 20604983 || id === 20604942);
       if (!church && !twoWay.has(id) && !outer) continue;
       for (let i = 1; i < pts.length; i++) {
         const first = drains.length;
-        eastGutter(avenues, mass, shadows, drains, pts[i - 1], pts[i], side, width);
+        eastGutter(avenues, gutter, shadows, drains, pts[i - 1], pts[i], side, width);
         // Stop the pans before Olney. On the two approaches to the
         // works lawn, turn the apron lip towards the standing bank.
-        if (church || atFork || (id === 310313898 && pts[0][1] > lincoln[4][1])) {
+        if (church || mitred || (id === 310313898 && pts[0][1] > lincoln[4][1])) {
           const inlets = drains.slice(first);
           const { stations } = borders[before + index];
-          if (atFork) forkPans(mass, stations[i - 1], stations[i], side, inlets);
-          else gutterPans(mass, [pts[i - 1], pts[i]], side, width, inlets);
-          if (church || atFork || (i === 1 && pts[0][1] > lincoln[2][1])) {
-            for (const [x, z, turn] of inlets) inletApron(mass, [x, z, side > 0 ? turn : turn + Math.PI]);
+          if (mitred) forkPans(gutter, stations[i - 1], stations[i], side, inlets);
+          else gutterPans(gutter, [pts[i - 1], pts[i]], side, width, inlets);
+          if (church || mitred || (i === 1 && pts[0][1] > lincoln[2][1])) {
+            for (const [x, z, turn] of inlets) inletApron(gutter, [x, z, side > 0 ? turn : turn + Math.PI]);
           }
         }
       }
@@ -260,8 +266,11 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   const [tulipBefore] = curb(1055331188, [[455.36, -210.25], bend[4], [455.77, -235.25]], [-1]);
   drive(1055331188, bend.slice(0, 6));
   drive(20600934, road(20600934).slice(-2));
-  tulipDrive(avenues, mass, shrubs, shadows, roads.get(1418193021), tulipStart, tulipEnd);
-  driveSill(avenues, mass, tulipStart, tulipEnd, tulipBefore.start, tulipAfter.end);
+  tulipDrive(avenues, paving, shrubs, shadows, roads.get(1418193021), tulipStart, tulipEnd);
+  driveSill(avenues, paving, tulipStart, tulipEnd, tulipBefore.start, tulipAfter.end);
+  // Across the dropped sill the gutter follows the chord of the bend.
+  // Traverse it in walk order, opposite the direction of the road.
+  forkPans(paving, tulipBefore.stations[0], tulipAfter.stations.at(-1), 1, []);
 
   // The divided carriageways on Church have different bends and
   // access cuts. Keep the raised runs short of each refuge landing.

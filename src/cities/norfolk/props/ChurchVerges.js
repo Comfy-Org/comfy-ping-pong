@@ -151,7 +151,7 @@ export function forkPans(mass, a, b, side, inlets) {
 
 function pourPans(mass, bank, side, width, inlets, start, trim, mitres) {
   const { length, point } = edgeFrame(...bank);
-  const pitch = length / Math.round(length / 1.55);
+  const pitch = length / Math.max(1, Math.round(length / 1.55));
   const [[x, z], [u, v]] = bank;
   const at = (t, d, inset) => {
     if (mitres && (t === 0 || t === length)) {
