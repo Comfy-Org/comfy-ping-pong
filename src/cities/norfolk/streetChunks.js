@@ -1,6 +1,7 @@
 import { BoxGeometry, Group, PlaneGeometry } from 'three';
 import { CityChunks } from '../shared/CityChunks.js';
 import { nearbyPartRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
+import { streetShelterId, transitIslandId } from './TransitLayout.js';
 import { WALK } from './frame.js';
 import { STREET } from './landmarks/Podium.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
@@ -112,6 +113,17 @@ export function streetChunks(street, shadows, benches, mass) {
     return { group };
   }
   const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
+  const shelter = (id, bounds) => ({
+    id: `transit-shelter-${id}`, bounds,
+    load: fittings.load,
+    cullRanges: true,
+    // Split canopy vaults at gaps and cap dense panel runs. The nested
+    // buses keep their own distance tiers and hysteresis.
+    rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, 6, 64),
+    build: ({ transitCenter }, glass) => ({
+      group: transitCenter(mass, building(id), glass, shadows, street.colliders),
+    }),
+  });
   return new CityChunks(street.group, [
     // Market adds curb returns and drains before the Green paths are laid.
     // Each inlay, trench and planting bed keeps its own camera and shadow range.
@@ -127,6 +139,21 @@ export function streetChunks(street, shadows, benches, mass) {
         return { group: details.mesh, rangeSizes: details.rangeSizes, plates };
       },
     },
+    // Separate the bus lanes from the two shelters. Preserve each rounded
+    // ribbon joint when skipping gaps between bays and the south apron.
+    {
+      id: 'transit-boarding',
+      bounds: { minX: 287, maxX: 423, minZ: 76, maxZ: 156, minY: STREET, maxY: STREET },
+      cameraOnly: true, cullRanges: 'compact',
+      rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, 11, 12),
+      load: fittings.load,
+      build: ({ transitAprons }, { avenues, roadway, kerbs, shrubs }) => {
+        const { concrete, plates, paveIsland } = transitAprons(avenues, plan, roadway, kerbs, mass, shrubs, shadows);
+        return { group: concrete, plates, paveIsland };
+      },
+    },
+    shelter(transitIslandId, { minX: 293, maxX: 411, minZ: 84, maxZ: 141, minY: -2, maxY: 5.1 }),
+    shelter(streetShelterId, { minX: 265, maxX: 285, minZ: 135, maxZ: 146, minY: 1.4, maxY: 3.5 }),
     // Install while the paths and slabs are open so the bays join the paving
     // and the colliders enter the street in their original order.
     {

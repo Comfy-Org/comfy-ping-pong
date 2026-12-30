@@ -5,8 +5,7 @@ import { around, face } from './StreetFront.js';
 import { STREET } from './Podium.js';
 import { Parts } from './parts.js';
 import { hallPost, platformFittings } from './TransitPlatform.js';
-
-export const isTransitCenter = id => id === 624555760 || id === 624555761;
+import { streetShelterId } from '../TransitLayout.js';
 
 // The architect's public project views show the silver panel grid wrapping
 // over each lip and continuing across the underside. Keep the material in
@@ -458,7 +457,7 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
 }
 
 export function transitCenter(mass, { id, ring }, glass, shadows, colliders) {
-  const kiosk = id === 624555761;
+  const kiosk = id === streetShelterId;
   const axis = kiosk ? face(mass, ring[1], ring[6]) : face(mass, ring[32], ring[16]);
   const shell = new Parts(), group = new THREE.Group();
   group.name = kiosk ? 'Street shelter' : 'Transit island';

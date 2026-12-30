@@ -5,14 +5,7 @@ import { carriagewayEdges } from '../Median.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
 import { edgeFrame } from './Frontage.js';
 import { FRONTAGE, garageConcrete } from '../materials.js';
-
-// First and last metres of asphalt on each mapped crossing. Paint a
-// single ladder across both halves, even where the path kinks mid-lane.
-export const platformCrossings = new Map([
-  [1324740274, [2.9, 9.3]], [1324740277, [0.8, 7.7]], [1324740279, [0.6, 10.14]],
-  [1324830711, [0.95, 7.18]], [1324830712, [1.75, 8.68]], [1324830713, [0.48, 7.59]],
-  [1324830714, [1, 7.14]], [1324830715, [0.7, 9.38]],
-]);
+import { platformCrossings, transitIslandId } from '../TransitLayout.js';
 
 // Intersect the two inset lines at each sawtooth so the curb, paint
 // and paver courses turn together, including on the short returns.
@@ -224,7 +217,7 @@ export function transitAprons(avenues,
   { buildings, roads, paths }, asphalt, kerbs, mass, shrubs, shadows) {
   const { brick, walks, grass, trees, white, bars } = avenues;
   const plates = [];
-  const { ring } = buildings.find(b => b.id === 624555760);
+  const { ring } = buildings.find(b => b.id === transitIslandId);
   const stops = paths.filter(p => p.pts.some(([x, z]) => x > 278 && x < 420 && z > 72 && z < 163));
   const edge = boardingKerbs(mass, kerbs, stops);
   const platform = outline => {

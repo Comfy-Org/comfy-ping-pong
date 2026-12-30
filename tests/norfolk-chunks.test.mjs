@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, BoxGeometry, Color, Group, Matrix4, PlaneGeometry, Vector3 } from 'three';
+import { Box3, BoxGeometry, Color, Group, Matrix4, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { plan, PLAZA } from '../src/cities/norfolk/plan.js';
 import { boulevards } from '../src/cities/norfolk/Boulevards.js';
 import { plazaApproach } from '../src/cities/norfolk/PlazaApproach.js';
+import { streetShelterId, transitIslandId } from '../src/cities/norfolk/TransitLayout.js';
 import { platformRise } from '../src/cities/norfolk/MonticelloLayout.js';
 import { Parts } from '../src/cities/norfolk/landmarks/parts.js';
 import { Flat, Massing } from '../src/cities/norfolk/geometry.js';
@@ -184,7 +185,7 @@ test('Granby fittings cull independently and retain hysteresis through their las
 });
 
 function stubStreetCanvas(t) {
-  // The slats and platform paving use canvas grain textures in the browser.
+  // Slats, paving, the transit canopy and bus shadows use canvas textures.
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
   t.after(() => {
     if (previous) Object.defineProperty(globalThis, 'document', previous);
@@ -193,6 +194,8 @@ function stubStreetCanvas(t) {
   const ctx = {
     fillRect() {}, beginPath() {}, moveTo() {}, bezierCurveTo() {}, stroke() {}, strokeRect() {},
     getImageData: () => ({ data: new Uint8ClampedArray(4) }), putImageData() {},
+    roundRect() {}, fill() {}, createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
   };
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
 }
@@ -683,6 +686,53 @@ test('fixed signals share a draw but trim each light and pedestrian symbol for c
     // The two endpoints enclose one intervening ten-triangle red lens.
     assert.equal(drawRange.count, (10 + 10 + 29) * 3);
   }
+});
+
+test('transit lanes compact independently of the two shelters and parked buses keep their LOD', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group(), colliders: [] };
+  const chunks = streetChunks(street, new Shadows(), [], new Massing());
+  const id = 'transit-boarding';
+  const lanes = await chunks.preloadId(id, {
+    avenues: boulevards(plan, PLAZA), roadway: new Flat(), kerbs: new Flat(), shrubs: new Parts(),
+  });
+  assert.equal(await chunks.preloadId(id), lanes);
+  assert.equal(lanes.plates.length, 16);
+  assert.equal(street.colliders.length, 0);
+  const { box, cameraOnly, compact } = chunks.chunks.get(id);
+  assert.ok(box.containsBox(new Box3().setFromObject(lanes.group)));
+  assert.ok(cameraOnly && compact);
+  const glass = new Massing(), island = 'transit-shelter-' + transitIslandId;
+  const kiosk = 'transit-shelter-' + streetShelterId;
+  for (const key of [island, kiosk]) {
+    const result = await chunks.preloadId(key, glass);
+    const count = street.colliders.length;
+    assert.ok(count > 0);
+    assert.equal(await chunks.preloadId(key), result);
+    assert.equal(street.colliders.length, count);
+    assert.ok(chunks.chunks.get(key).box.containsBox(new Box3().setFromObject(result.group)));
+  }
+  const buses = chunks.get(island).group.children.filter(child => child.isLOD);
+  assert.equal(buses.length, 2);
+  for (const key of chunks.chunks.keys()) if (![id, island, kiosk].includes(key)) chunks.chunks.delete(key);
+  const camera = new PerspectiveCamera(50), bus = buses[0], at = bus.getWorldPosition(new Vector3());
+  for (const [offset, level] of [[5, 0], [30, 1], [85, 2], [75, 2], [65, 1], [25, 1], [20, 0]]) {
+    camera.position.copy(at).x += offset;
+    camera.updateMatrixWorld();
+    bus.update(camera);
+    chunks.update(camera.position, box);
+    assert.equal(bus.level, level);
+    bus.levels.forEach((parts, i) => {
+      for (const part of parts) assert.equal(part.visible, i === level, part.name);
+    });
+  }
+  const view = new Box3(new Vector3(267, 0, 137), new Vector3(280, 4, 145));
+  chunks.update(camera.position, view, box);
+  assert.equal(lanes.group.visible, false);
+  assert.equal(chunks.get(kiosk).group.visible, true);
+  assert.equal(chunks.get(island).group.visible, true);
+  chunks.update(camera.position, view);
+  assert.equal(chunks.get(island).group.visible, false);
 });
 
 test('Market court installs once before sidewalk fittings and trims real sites for camera and sun', async () => {
