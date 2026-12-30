@@ -214,31 +214,62 @@ export function crownBrackets(mass, { rect, band }, l, r, h) {
   }
 }
 
-// Rolled caps over tall paired casements. The arch flattens at the
-// crown and continues back into the pitch to close the dormer cheeks.
-export function dormerHead(mass, glass, f, y) {
-  const { band, rect } = f;
-  lights(glass, f, 0.18, 1.28, y + 0.69, y + 2.46, 2, t.lintel);
-  band(0.03, 1.43, y + 0.6, y + 0.7, 0.18, t.precast);
-  for (const a of [0.095, 1.365]) band(a - 0.054, a + 0.054, y + 0.62, y + 2.53, 0.13, t.lintel);
-  band(-0.045, 1.505, y + 2.49, y + 2.57, 0.16, t.precast);
-  const section = (w, d) => rect(0.73 - w, 0.73 + w, d, -1.56);
-  for (const [r, h, d, tone] of [[0.76, 2.55, 0.13, t.lintel], [0.82, 2.62, 0.17, t.bronze]]) {
-    mass.loft(section(r, d), section(0.46, d), y + h, y + h + 0.11, tone, { soffit: true });
-    mass.loft(section(0.46, d), section(0.13, d), y + h + 0.11, y + h + 0.15, tone, { cap: true });
+// The Duke and Yarmouth views show narrow paired lights with pale
+// arched heads. Run the dark cheeks and flashing into the roof pitch.
+export function mansardDormer(mass, glass, { band, rect, point }, x, base, slope) {
+  const sill = base + 0.76, head = base + 2.43, foot = sill - 0.13;
+  const pitch = y => -(y - base) * slope;
+  const l = x - 0.47, r = x + 0.47;
+  const back = face(mass, point(l, -0.47), point(r, -0.47));
+  lights(glass, back, 0, back.length, sill, head, 2, t.lintel);
+  for (const u of [l, x, r]) band(u - 0.033, u + 0.033, sill, head, -0.357, t.lintel, -0.47);
+
+  for (const side of [-1, 1]) {
+    const u = x + side * 0.54;
+    const cheek = y => rect(u - 0.062, u + 0.062, -0.33, pitch(y) - 0.04);
+    mass.loft(cheek(foot), cheek(head), foot, head, t.slate);
+    const fold = y => rect(u - 0.12, u + 0.12, pitch(y) + 0.074, pitch(y) - 0.03);
+    mass.loft(fold(foot), fold(head), foot, head, t.tires);
+    band(u - 0.071, u + 0.071, sill, head, -0.264, t.lintel, -0.46);
   }
+  // Flash the foot of the opening over the standing seams and pitch
+  // the sill out from the inset frame to the projecting drip.
+  const section = (half, front, rear) => rect(x - half, x + half, front, rear);
+  mass.loft(section(0.65, -0.19, -0.32), section(0.65, -0.29, -0.5),
+    base + 0.42, sill - 0.08, t.slate, { soffit: true });
+  band(x - 0.64, x + 0.64, sill - 0.08, sill, -0.182, t.precast, -0.5);
+  mass.loft(section(0.62, -0.182, -0.47), section(0.62, -0.353, -0.47),
+    sill, sill + 0.054, t.lintel, { cap: true });
+
+  // A shallow barrel returns to the slate behind the pale arch.
+  // Leave a narrow flat at the crown so the last face has width.
+  const spring = head + 0.087;
+  band(x - 0.635, x + 0.635, head, spring, -0.224, t.lintel, pitch(spring) - 0.02);
+  const arch = (half, rise, front, rear, tone) => {
+    const curve = p => section(half * p, front, rear);
+    const height = p => spring + rise * (1 - p * p);
+    const steps = [1, 0.75, 0.5, 0.25, 0.035];
+    for (let i = 1; i < steps.length; i++) {
+      const p = steps[i - 1], q = steps[i];
+      mass.loft(curve(p), curve(q), height(p), height(q), tone, { soffit: i === 1, cap: i === steps.length - 1 });
+    }
+  };
+  arch(0.64, 0.166, -0.224, -0.244, t.lintel);
+  arch(0.68, 0.202, -0.244, pitch(spring + 0.202) - 0.05, t.slate);
 }
 
 // Standing seams run up the slope, ending against the diagonal
 // hip where the available width narrows before the ridge.
-export function mansardSeams(mass, { length, rect, band }, base, top) {
+export function mansardSeams(mass, { length, rect, band }, base, top, inset) {
   const n = Math.round(length / 0.54);
   band(0, length, base, base + 0.09, 0.11, t.tires, -0.13);
   for (let i = 1; i < n; i++) {
-    const x = i * length / n, run = Math.min(x, length - x, 2.35);
+    const x = i * length / n, run = Math.min(x, length - x, inset);
     const fold = d => rect(x - 0.023, x + 0.023, 0.042 - d, -0.018 - d);
-    mass.loft(fold(0), fold(run), base, base + (top - base) * run / 2.35, t.tires);
+    mass.loft(fold(0), fold(run), base, base + (top - base) * run / inset, t.tires);
   }
+  const hip = d => rect(d - 0.072, d + 0.072, 0.072 - d, -0.072 - d);
+  mass.loft(hip(0), hip(inset), base, top, t.slate, { cap: true });
 }
 
 // The York walk runs tight to the doors. Hang the deeper canopy from
