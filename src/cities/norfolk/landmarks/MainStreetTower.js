@@ -1,6 +1,7 @@
+import * as THREE from 'three';
 import { plan } from '../plan.js';
 import { edgeFrame } from './Frontage.js';
-import { FRONTAGE as t } from '../materials.js';
+import { FRONTAGE as t, leafTints } from '../materials.js';
 import { around, brickFace, face, lights } from './StreetFront.js';
 import { doors } from './NorthTrim.js';
 import { roofSheets } from './parts.js';
@@ -158,20 +159,168 @@ export function mainStreetTower(mass, glass, decks, { ring, top }) {
   });
 }
 
+// The Atlantic storefront turns in on both sides of the double doors.
+// The same four corners set the cuts in the paving outside.
+export function atlanticEntry(ring) {
+  const { point, length } = edgeFrame(ring[2], ring[3]);
+  const half = (length - 0.84) / 10 - 0.26;
+  const at = (d, depth) => point(length / 2 + d, depth);
+  return [at(-half, -0.43), at(-1.04, -1.64), at(1.04, -1.64), at(half, -0.43)];
+}
+
+// Run the cornice around the skewed plan. The uppermost courses
+// wrap an open parapet, leaving the planted roof down in the well.
+function atlanticRoof(mass, bricks, decks, ring) {
+  const centre = ring.reduce(([x, z], [u, v]) => [x + u / 4, z + v / 4], [0, 0]);
+  const rim = k => ring.map(p => p.map((v, i) => centre[i] + k * (v - centre[i])));
+  const course = (k, base, top, tone, open = false) => mass.block(rim(k), {
+    base, top, tone, edges: false, soffit: true, holes: open ? [rim(0.935).reverse()] : [],
+  });
+  course(1.025, 14.66, 14.86, t.precast);
+  course(1, 14.86, 15.39, t.stationBrick);
+  around(mass, ring, ({ length, point, band }, i) => {
+    brickFace(bricks, point(0), point(length), 15.39, t.stationBrick, 14.86);
+    const count = i % 2 ? 14 : 10;
+    for (let j = 0; j <= count; j++) {
+      const x = 0.25 + (length - 0.5) * j / count;
+      band(x - 0.12, x + 0.12, 14.86, 15.39, 0.24, t.precast);
+      band(x - 0.17, x + 0.17, 15.15, 15.39, 0.37, t.lintel);
+    }
+  });
+  mass.loft(ring, rim(1.055), 15.33, 15.56, t.cornice);
+  course(1.064, 15.56, 15.78, t.lintel);
+  course(1.01, 15.78, 16.28, t.stationBrick, true);
+  course(1.026, 16.28, 16.43, t.precast, true);
+  roofSheets(decks, rim(0.94), 15.81, 0);
+  plantedDeck(mass, decks, ring);
+}
+
+function plantedDeck(mass, decks, ring) {
+  // Sedum mats cover the deck except for the gravel margin and the
+  // service strip. Interpolate the beds between the two end walls.
+  const front = edgeFrame(ring[2], ring[3]), rear = edgeFrame(ring[1], ring[0]);
+  const at = (s, d) => {
+    const [x, z] = front.point(front.length * s), [u, v] = rear.point(rear.length * s);
+    return [x + d * (u - x), z + d * (v - z)];
+  };
+  const green = new THREE.Color(leafTints[1]), gold = new THREE.Color(leafTints[3]);
+  for (const [l, r, limit] of [[0.067, 0.6, 0.95], [0.655, 0.934, 0.64]]) {
+    const field = [at(l, 0.05), at(r, 0.05), at(r, limit), at(l, limit)];
+    mass.block(field, { base: 15.79, top: 15.95, tone: t.slate, edges: false });
+    // Vary the growth across the metre-wide mats. Keep the perimeter
+    // down at the tray lip and reuse the grain of the roof batch.
+    const mat = new THREE.PlaneGeometry(1, 1, Math.ceil((r - l) * 16), Math.ceil(limit * 23));
+    const { position, uv } = mat.attributes;
+    const colors = [];
+    for (let j = 0; j < uv.count; j++) {
+      const u = uv.getX(j), v = 1 - uv.getY(j);
+      const [x, z] = at(l + (r - l) * u, 0.05 + (limit - 0.05) * v);
+      const growth = 0.5 + 0.25 * Math.cos(x + 1.6 * z) + 0.25 * Math.sin(3.7 * x - z);
+      const edge = u === 0 || v === 0 || u === 1 || v === 1;
+      position.setXYZ(j, x, 15.963 + (edge ? 0 : growth * 0.09), z);
+      uv.setXY(j, x / 13, z / 13);
+      const tone = gold.clone().lerp(green, growth).multiplyScalar(1.94 - growth * 0.47);
+      colors.push(tone.r, tone.g, tone.b);
+    }
+    mat.computeVertexNormals();
+    mat.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    decks.add(mat);
+  }
+  const f = face(mass, ring[3], ring[0]);
+  for (const [a, b, top] of [[15.75, 18.58, 17.05], [19.07, 21.9, 17.59]]) {
+    f.band(a, b, 15.8, top, -1.52, t.silver, -4.78);
+    f.band(a - 0.09, b + 0.09, top, top + 0.14, -1.43, t.slate, -4.87);
+    for (const side of [face(mass, f.point(a, -1.52), f.point(b, -1.52)),
+      face(mass, f.point(b, -4.78), f.point(a, -4.78))]) {
+      side.panel(0.18, side.length - 0.18, 16.17, top - 0.16, t.recess, 0.02);
+      for (let y = 16.25; y < top - 0.2; y += 0.18) side.panel(0.18, side.length - 0.18, y, y + 0.07, t.silver, 0.04);
+    }
+    f.band(a + 0.18, b - 0.18, top + 0.14, top + 0.19, -1.74, t.recess, -4.56);
+  }
+}
+
+// Continuous masonry piers between the tall windows, with running
+// bond on the reveals. The shared wall is blind up to the lower roof.
+function atlanticBuilding(mass, glass, bricks, decks, ring) {
+  const shops = [], walls = [];
+  around(mass, ring, (f, i) => {
+    const { length: w, point, band } = f;
+    shops.push(ring[i]);
+    walls.push(ring[i]);
+    const count = i % 2 ? 7 : 5, pitch = (w - 0.84) / count;
+    const first = i === 3 ? 8.05 : 4.22;
+    const brick = (a, b, base, top, offset) => brickFace(bricks, a, b, top, t.stationBrick, base,
+      { offset, rise: base });
+    if (i === 3) {
+      band(0, w, 4.22, first, 0, t.stationBrick, -0.51);
+      brick(point(0), point(w), 0, first, 0);
+    }
+    for (let j = 0; j < count; j++) {
+      const x = 0.42 + pitch * (j + 0.5);
+      const l = x - pitch / 2 + 0.26, r = x + pitch / 2 - 0.26;
+      if (i !== 3) {
+        const door = i === 2 && j === 2;
+        const opening = door ? atlanticEntry(ring) : [point(l, -0.43), point(r, -0.43)];
+        shops.push(point(l), ...opening, point(r));
+        for (let k = 1; k < opening.length; k++) {
+          const pane = face(mass, opening[k - 1], opening[k]);
+          lights(glass, pane, 0, pane.length, door ? 0.04 : 0.52, 3.84, door && k !== 2 ? 1 : 2, t.bronze, j);
+          pane.band(0, pane.length, 2.82, 2.98, 0.12, t.bronze);
+          if (door && k === 2) doors(pane, pane.length / 2, 0.95, t.bronze, 2.82);
+        }
+        if (!door) band(l, r, 0, 0.52, -0.12, t.slate, -0.46);
+        const a = j ? l - 0.52 : 0;
+        band(a, l, 0, 0.57, 0.045, t.cornice, -0.5);
+        band(a, l, 3.47, 3.86, 0.09, t.lintel, -0.46);
+      }
+
+      const a = x - 1.04, b = x + 1.04;
+      const left = j ? x - pitch + 1.04 : 0;
+      walls.push(point(a), point(a, -0.48), point(b, -0.48), point(b));
+      brick(point(left), point(a), first, 14.66, left);
+      brick(point(a), point(a, -0.48), first, 14.66, a);
+      brick(point(b, -0.48), point(b), first, 14.66, b - 0.48);
+      if (j === count - 1) brick(point(b), point(w), first, 14.66, b);
+      const sash = face(mass, point(a, -0.47), point(b, -0.47));
+      let low = first;
+      for (let k = i === 3 ? 1 : 0; k < 3; k++) {
+        const sill = 4.77 + 3.52 * k, head = sill + 2.49;
+        band(a, b, low, sill, -0.14, t.stationBrick, -0.5);
+        brick(point(a, -0.14), point(b, -0.14), low, sill, a);
+        lights(glass, sash, 0, b - a, sill, head, 2, t.bronze, j + k);
+        sash.band(0, b - a, sill + 1.54, sill + 1.63, 0.11, t.bronze);
+        band(a - 0.09, b + 0.09, sill - 0.15, sill, 0.12, t.precast, -0.5);
+        band(a - 0.13, b + 0.13, head, k === 2 ? 14.66 : head + 0.29, 0.09, t.precast, -0.5);
+        band(x - 0.2, x + 0.2, head - 0.05, head + 0.39, 0.17, t.lintel, -0.14);
+        low = head + 0.29;
+      }
+    }
+    if (i !== 3) {
+      band(w - 0.68, w, 0, 0.57, 0.045, t.cornice, -0.5);
+      band(w - 0.68, w, 3.47, 3.86, 0.09, t.lintel, -0.46);
+    }
+  });
+  mass.block(shops, { top: 3.86, tone: t.precast, edges: false });
+  mass.block(ring, { base: 3.86, top: 4.22, tone: t.cornice, soffit: true, edges: false });
+  mass.block(walls, { base: 4.22, top: 14.66, tone: t.stationBrick, edges: false });
+  atlanticRoof(mass, bricks, decks, ring);
+}
+
 // Plume steps down from the red brick Atlantic building to the low
 // postal hall, then back up to the pale paired windows at Bank.
 export function plumeRow(mass, glass, bricks, decks, { id, ring }) {
-  const atlantic = id === 833942974, post = id === 833942973;
-  const top = atlantic ? 16.6 : post ? 7.92 : 12.42;
-  const tone = atlantic ? t.stationBrick : post ? t.masonry[1] : t.masonry[4];
+  if (id === 833942974) return atlanticBuilding(mass, glass, bricks, decks, ring);
+  const post = id === 833942973;
+  const top = post ? 7.92 : 12.42;
+  const tone = post ? t.masonry[1] : t.masonry[4];
   mass.block(ring, { top, tone, roof: t.roofs[1], edges: false });
   roofSheets(decks, ring, top + 0.034, 1);
   around(mass, ring, (f, i) => {
     const { length: w, band, point, panel } = f;
     if (w < 2) return;
     brickFace(bricks, point(0), point(w), top, tone);
-    const front = atlantic || post ? i === 2 : i === 4 || i === 5;
-    const count = post ? (front ? 5 : 4) : atlantic ? Math.round(w / 3.15) : Math.max(2, Math.round(w / 4));
+    const front = post ? i === 2 : i === 4 || i === 5;
+    const count = post ? (front ? 5 : 4) : Math.max(2, Math.round(w / 4));
     const pitch = (w - (post ? 1.6 : 0.88)) / count;
     const entrance = front ? Math.floor(count / 2) : -1;
     if (front) {
@@ -200,43 +349,32 @@ export function plumeRow(mass, glass, bricks, decks, { id, ring }) {
       band(-0.49, w + 0.49, 7.09, 7.38, 0.5, t.lintel);
       return;
     }
-    const lintel = atlantic ? t.lintel : t.precast;
-    const floors = atlantic ? 3 : 2;
-    const sharedWall = atlantic && i === 3;
     for (let j = 0; j < count; j++) {
       const x = 0.44 + pitch * (j + 0.5);
       const door = j === entrance;
-      const half = pitch / 2 - (atlantic ? 0.46 : 0.3);
-      if (!sharedWall) {
-        lights(glass, f, x - half, x + half, door ? 0.03 : 0.48, 3.76, atlantic ? 2 : 3, t.bronze, j);
-        if (door) doors(f, x, Math.min(half, 1.04), t.bronze, 2.8);
-        band(x - half, x + half, 2.81, 2.95, 0.15, t.bronze);
-      }
-      if (front && !atlantic) {
+      const half = pitch / 2 - 0.3;
+      lights(glass, f, x - half, x + half, door ? 0.03 : 0.48, 3.76, 3, t.bronze, j);
+      if (door) doors(f, x, Math.min(half, 1.04), t.bronze, 2.8);
+      band(x - half, x + half, 2.81, 2.95, 0.15, t.bronze);
+      if (front) {
         const pier = x - pitch / 2;
         band(pier - 0.3, pier + 0.3, 0, top - 0.66, 0.17, tone);
         for (let k = 1; k <= 5; k++) panel(pier - 0.3, pier + 0.3, k * 0.62, k * 0.62 + 0.045, t.cornice, 0.19);
       }
-      // Single wide sash with a stepped stone head on Atlantic,
-      // slender pairs separated by a brick mullion on Bank.
-      for (let k = sharedWall ? 1 : 0; k < floors; k++) {
+      // Slender pairs separated by a brick mullion on Bank.
+      for (let k = 0; k < 2; k++) {
         const y = 4.91 + 3.65 * k;
-        const h = atlantic ? 0.78 : 0.47;
-        for (const u of atlantic ? [x] : [x - 0.64, x + 0.64]) {
+        const h = 0.47;
+        for (const u of [x - 0.64, x + 0.64]) {
           lights(glass, f, u - h, u + h, y, y + 2.43, 1, t.bronze, k + j);
           panel(u - h, u + h, y + 1.32, y + 1.41, t.slate, 0.083);
-          band(u - h - 0.1, u + h + 0.1, y - 0.13, y, 0.19, lintel);
-          if (atlantic) {
-            band(u - 0.92, u + 0.92, y + 2.43, y + 2.69, 0.16, t.precast);
-            band(u - 0.42, u + 0.42, y + 2.69, y + 2.91, 0.2, lintel);
-          }
+          band(u - h - 0.1, u + h + 0.1, y - 0.13, y, 0.19, t.precast);
         }
       }
     }
     band(-0.14, w + 0.14, 3.87, 4.18, 0.16, t.cornice);
-    if (atlantic) band(-0.23, w + 0.23, 11.67, 11.89, 0.26, lintel);
     band(-0.18, w + 0.18, top - 1.21, top - 0.84, 0.19, t.precast);
-    band(-0.38, w + 0.38, top - 0.84, top - 0.59, 0.4, lintel);
+    band(-0.38, w + 0.38, top - 0.84, top - 0.59, 0.4, t.precast);
     if (front) {
       for (const x of [0.43, w - 0.43]) {
         band(x - 0.39, x + 0.39, top - 0.59, top + 0.81, 0.2, tone, -0.43);
