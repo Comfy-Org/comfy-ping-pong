@@ -1,4 +1,4 @@
-import { Group } from 'three';
+import { BoxGeometry, Group } from 'three';
 import { CityChunks } from '../shared/CityChunks.js';
 import { nearbyPartRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { WALK } from './frame.js';
@@ -34,6 +34,10 @@ function filteredProps(props, filter) {
 // existing tiers and hysteresis, and cull both parts in each pass.
 const lampHardware = mesh => mesh.material !== lampGlass();
 export const avenueLamps = filteredProps(avenueProps, lampHardware);
+
+// The garden seat straps are single indexed boxes. Their face normals
+// prevent any further corner reuse. Keep culling them in both passes.
+export const gardenSeats = filteredProps(avenueProps, mesh => !(mesh.geometry instanceof BoxGeometry));
 
 // The trunks and leafy shoots already share indexed corners. Keep all
 // tiers for the unindexed crowns, tree wells and underplanting.

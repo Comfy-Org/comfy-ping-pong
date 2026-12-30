@@ -30,7 +30,7 @@ import { assemblyDrive, monticelloMedian, platformRise, stationAprons, warehouse
 import { addMonticello } from './landmarks/Monticello.js';
 import { stationPlanting } from './landmarks/FireStation.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { streetChunks, streetProps, avenueProps, avenueLamps } from './streetChunks.js';
+import { streetChunks, streetProps, avenueProps, avenueLamps, gardenSeats } from './streetChunks.js';
 import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
@@ -85,7 +85,7 @@ import { Granby } from './landmarks/Granby.js';
 import { buildPodium, STREET } from './landmarks/Podium.js';
 import { garagePlanting } from './landmarks/ScopeGarage.js';
 import { buildScopePlaza } from './landmarks/ScopePlaza.js';
-import { FLAG_COUNT } from './landmarks/Terrace.js';
+import { FLAG_COUNT, SEAT_PITCH } from './landmarks/Terrace.js';
 import { surfaceLots } from './props/SurfaceLots.js';
 import { parkInLots } from './props/Parking.js';
 import { buildSignals } from './props/Signals.js';
@@ -913,9 +913,9 @@ export class Ground {
       const cloth = surface.flagCloth();
       const froth = surface.aeration(), plume = surface.poolPlume(), flagpoles = surface.aluminium();
       this.chunks.addStatic('plaza-gardens', this.gardens.group, {
-        // Cull the seat slats, straps, pins and armrests independently for
-        // camera and shadow draws. Transparent ripples keep their live buffers.
-        cullInstances: 'perPass',
+        // Use the street furniture tiers for the seat walls' opaque fittings.
+        // Transparent ripples keep their live buffers.
+        ...gardenSeats,
         // A whole flag includes its fixed hoist. Its 1.94 m of cloth can
         // never reach farther than 2 m from that edge, even at full gust.
         cullRanges: ({ geometry, material }) =>
@@ -937,8 +937,12 @@ export class Ground {
           if (material === lightStandard) return nearbyPartRanges(xyz, {
             trianglesPerPart: 12, radius: 4, maxParts: 10,
           });
-          // Keep long stone courses together but split at gaps between seat walls.
-          if (material === terrace || material === fascia) return nearbyTriangleRanges(xyz, 26, 240);
+          // Each facing stone spans four quads per profile row, including
+          // the bevels. Split after two bays and cap short corner runs.
+          if (material === fascia) return nearbyPartRanges(xyz, {
+            trianglesPerPart: 8, radius: 2 * SEAT_PITCH, maxParts: 12,
+          });
+          if (material === terrace) return nearbyTriangleRanges(xyz, 26, 240);
           // Cap granite basin and wall runs at 96 triangles, the size of one pool nozzle.
           if (material === granite) return nearbyTriangleRanges(xyz, 26, 96);
           // Split the white water at gaps between jets without reordering transparent faces.
