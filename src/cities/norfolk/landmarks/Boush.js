@@ -132,7 +132,7 @@ export function addBoush(mass, b, bricks, { glass, decks, shingles, formwork }) 
   switch (b.id) {
     case 408624593: harborHeights(mass, bricks, glass, decks, b.ring); break;
     case 408624592: harborCourt(mass, bricks, glass, decks, b.ring); break;
-    case 407401867: quayHouse(mass, bricks, decks, b); break;
+    case 407401867: quayHouse(mass, bricks, formwork, decks, b); break;
     case 407402905: townPoint(mass, formwork, glass, decks, b); break;
     case 613609602: plumeAnnex(mass, bricks, glass, decks, b); break;
     case 407401890: harbourPlace(mass, bricks, glass, decks, b); break;

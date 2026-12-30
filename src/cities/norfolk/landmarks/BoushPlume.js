@@ -774,25 +774,124 @@ export function harbourPlace(mass, bricks, glass, decks, { ring, top }) {
   harbourRoof(mass, bricks, glass, decks, ring, cap, top);
 }
 
-// Compact utility house on the quay. Recess the louvres and roof
-// lantern inside the shore outline, including the two clipped corners.
-export function quayHouse(mass, bricks, decks, { ring }) {
-  const sill = 1.36, eaves = 6.1;
-  block(mass, ring, 0, sill, cornice);
-  const inset = ring.map(([x, z]) => [x - (x + 324) * 0.06, z - (z - 700) * 0.08]);
-  block(mass, inset, sill, eaves, masonry[2], decks);
-  around(mass, inset, ({ length: w, point, band, panel }) => {
-    if (w < 3) return;
-    brickFace(bricks, point(0), point(w), eaves, masonry[2], sill);
-    const n = Math.round(w / 3.3);
-    for (let j = 0; j < n; j++) {
-      const l = j * w / n + 0.42, r = (j + 1) * w / n - 0.42;
-      panel(l, r, 2.31, 5.38, recess, 0.04);
-      for (let k = 0; k < 8; k++) panel(l, r, 2.45 + 0.36 * k, 2.62 + 0.36 * k, slate, 0.08, silver);
+// Slope the blades back into the opening, leaving a dark air gap
+// behind the bottom lip. The wider vents have a central stiffener.
+function louvres(mass, { rect, panel, band }, l, r, sill, head, depth) {
+  panel(l, r, sill, head, FRONTAGE.tires, -depth + 0.015);
+  const rows = Math.round((head - sill) / 0.26), pitch = (head - sill) / rows;
+  for (let j = 0; j < rows; j++) {
+    const y = sill + j * pitch;
+    mass.loft(rect(l, r, -0.09, -0.13), rect(l, r, 0.07 - depth, 0.03 - depth),
+      y + 0.02, y + pitch * 0.83, slate, { soffit: true, cap: true });
+  }
+  if (r - l > 2) {
+    const x = (l + r) / 2;
+    band(x - 0.046, x + 0.046, sill, head, -0.055, bronze, -depth);
+  }
+}
+
+// The ventilated monitor sits between two pitches. Scale each hip
+// about the same centre so the sheet courses meet at all four ridges
+// even where the north and south walls aren't quite parallel.
+function pumpRoof(mass, decks, scale) {
+  function hip(lower, upper, base, top) {
+    mass.loft(lower, upper, base, top, FRONTAGE.patina, { cap: true });
+    around(mass, lower, ({ point, length }, i) => {
+      const [x, z] = point(0), [u, v] = point(0, -1);
+      const [a, b] = upper[i], run = (a - x) * (u - x) + (b - z) * (v - z);
+      const plane = [lower[i], point(length), upper[(i + 1) % 4], upper[i]];
+      roofSheets(decks, plane, base + 0.025, 0, 1.65, (top - base) / run, FRONTAGE.patina);
+    });
+  }
+  const rim = scale(1);
+  block(mass, rim, 5.82, 6.01, slate);
+  const monitor = scale(0.53);
+  hip(rim, scale(0.51), 6.01, 7.15);
+  block(mass, monitor, 7.07, 8.17, bronze);
+  around(mass, monitor, ({ band, panel, length: w }) => {
+    panel(0.1, w - 0.1, 7.19, 8.1, FRONTAGE.tires, 0.03);
+    for (const y of [7.26, 7.48, 7.7, 7.92]) band(0.08, w - 0.08, y, y + 0.09, 0.11, slate);
+    const count = Math.round(w / 1.72);
+    for (let j = 0; j <= count; j++) {
+      const t = 0.09 + (w - 0.18) * j / count;
+      band(t - 0.086, t + 0.086, 7.13, 8.17, 0.15, bronze);
     }
-    band(0, w, eaves - 0.33, eaves, 0.12, precast);
   });
-  const f = face(mass, ring[0], ring[1]);
-  block(mass, f.rect(2, 11, -2.4, -7.4), eaves, 7.1, slate);
-  mass.loft(f.rect(1.8, 11.2, -2.2, -7.6), f.rect(2.4, 10.6, -4.6, -5.2), 7.1, 8.45, FRONTAGE.patina, { cap: true, soffit: true });
+
+  const ridge = face(mass, monitor[0], monitor[1]);
+  const mid = ridge.length / 2;
+  const eaves = ridge.rect(-0.45, ridge.length + 0.45, 0.43, -5.7);
+  block(mass, eaves, 8.15, 8.31, slate);
+  const cap = ridge.rect(mid - 1.13, mid + 1.13, -2.55, -2.72);
+  hip(eaves, cap, 8.31, 9.54);
+  block(mass, cap, 9.54, 9.63, bronze);
+}
+
+// The mapped bump on Boush is a lower service bay. Fold the wall
+// around the door recess and turn the cast surround into both jambs.
+function pumpEntrance(mass, bricks, decks, f) {
+  const { length: w, band, point } = f;
+  const l = 0.74, r = w - l, mid = w / 2;
+  const back = -2.14;
+  const wall = [point(0, back), point(0), point(l), point(l, -0.54), point(r, -0.54), point(r), point(w), point(w, back)];
+  block(mass, wall, 0, 3.26, masonry[2]);
+  around(mass, wall, ({ length, point }, i) => {
+    if (i !== 3 && i !== 7) brickFace(bricks, point(0), point(length), 3.26, masonry[2], 0, {});
+  });
+  for (const x of [l, r]) band(x - 0.12, x + 0.12, 0, 3.26, 0.06, precast, -0.55);
+  for (const x of [l, mid]) {
+    band(x, x + mid - l, 0, 3.25, -0.44, slate, -0.55);
+    band(x + 0.08, x + mid - l - 0.08, 0.12, 3.13, -0.407, FRONTAGE.patina, -0.46);
+  }
+  band(0, w, 3.26, 3.57, 0.11, precast, back);
+  band(0, w, 3.57, 4.58, -0.41, bronze, back);
+  for (const x of [0, w - 0.43]) band(x, x + 0.43, 3.57, 4.58, 0, precast, -0.42);
+  louvres(mass, f, 0.43, w - 0.43, 3.57, 4.58, 0.41);
+  block(mass, f.rect(-0.12, w + 0.12, 0.21, back), 4.58, 4.79, slate, decks);
+}
+
+export function quayHouse(mass, bricks, formwork, decks, { ring }) {
+  const base = ring.slice(0, 4);
+  const centre = base.reduce(([x, z], [u, v]) => [x + u / 4, z + v / 4], [0, 0]);
+  const scale = k => base.map(p => p.map((v, i) => centre[i] + k * (v - centre[i])));
+  const rim = scale(0.925);
+  const sill = 1.94, head = 5.03;
+  block(mass, base, 0, 1.16, cornice);
+  around(mass, base, ({ point, length }) => {
+    brickFace(formwork, point(0), point(length), 1.16, cornice, 0, { scale: 1.72 });
+  });
+  mass.loft(base, rim, 1.16, 1.39, precast);
+  // Trace one continuous recessed shell. Omit the middle opening
+  // on the street side where the lower bay joins the main volume.
+  const wall = [];
+  around(mass, rim, (f, i) => {
+    const { point, length: w, band } = f;
+    wall.push(rim[i]);
+    for (const [low, high] of [[1.39, sill], [head, 5.61]]) {
+      brickFace(bricks, point(0), point(w), high, masonry[2], low, { rise: low });
+    }
+    let start = 0;
+    const pitch = (w - 0.76) / 3;
+    const vents = i === 3 ? [[0.76, 2.71], [w - 2.07, w - 0.76]]
+      : [0, 1, 2].map(j => [0.76 + pitch * j, pitch * (j + 1)]);
+    for (const [l, r] of vents) {
+      const depth = 0.48;
+      wall.push(point(l), point(l, -depth), point(r, -depth), point(r));
+      for (const [a, b, offset] of [[point(start), point(l), start],
+        [point(l), point(l, -depth), l], [point(r, -depth), point(r), r - depth]]) {
+        brickFace(bricks, a, b, head, masonry[2], sill, { offset, rise: sill });
+      }
+      louvres(mass, f, l, r, sill, head, depth);
+      band(l - 0.12, r + 0.12, sill - 0.17, sill, 0.115, precast);
+      band(l - 0.16, r + 0.16, head, head + 0.22, 0.085, cornice);
+      start = r;
+    }
+    brickFace(bricks, point(start), point(w), head, masonry[2], sill, { offset: start, rise: sill });
+  });
+  block(mass, rim, 1.39, sill, masonry[2]);
+  block(mass, wall, sill, head, masonry[2]);
+  block(mass, rim, head, 5.61, masonry[2]);
+  mass.loft(rim, base, 5.61, 5.82, precast);
+  pumpRoof(mass, decks, scale);
+  pumpEntrance(mass, bricks, decks, face(mass, ring[5], ring[6]));
 }

@@ -2012,7 +2012,13 @@ function garageWalk({ downtown, walks, landings, brick }, ring) {
 // turn pocket out on the tower side, where the footway pinches.
 export const townPointLane = 1059794169;
 function plumeApproach({ brick, walks, downtown, borders, trees, landings, white, yellow, bars, crossingBed }, kerbs, asphalt, mass, turf, shadows) {
-  const west = [[-308.46, 603], [-308.24, 627.6], [-308.9, 677], [-309.86, 700], [-314.98, 751.2]];
+  // Ease the west lane out below the pump station. Take the curb
+  // ends and the two dropped crossings from the same asphalt edge.
+  const northRamp = [-308.95, 679.45], southRamp = [-309.8, 700.41];
+  const between = curve([-309.02, 681.45], [-309.17, 692.4], [-309.67, 698.22]);
+  const widening = [...curve([-309.96, 702.6], [-310.51, 710.66], [-311.47, 718.73]), [-314.63, 747.6]];
+  const west = [[-308.46, 603], [-308.24, 627.6], [-308.9, 677], northRamp,
+    ...between, southRamp, ...widening, [-314.98, 751.2]];
   // The brick pavement holds its width past the mirrored bays. Turn
   // the gutter back into Plume before the two crossing landings.
   const frontage = edgeFrame([-293.49, 699.4], [-300.01, 743.93]);
@@ -2105,16 +2111,16 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
   flags([[-312.76, 614.1], [-310.19, 617.2]], 2.46);
   // The brick field extends to the walls. The scored slabs on the
   // west side continue to the museum quay.
-  brick.shape([...west, [-323, 751.2], [-319, 704], [-314, 695], [-316, 676], [-325, 676], [-325, 617], [-312, 617]]);
+  const pump = building(407401867).ring;
+  brick.shape([...west, [-323, 751.2], [-319, 707.8], [-321.5, 706.4], [-321.5, 705],
+    pump[0], pump[7], pump[6], pump[5], pump[4], pump[3], [-316, 676], [-325, 676], [-325, 617], [-312, 617]]);
   brick.shape([...east, [-254, 748], [-254, 744], [-289, 742], [-281, 694],
     [-258, 687], [-258, 669], [-276, 655], [-278, 602]]);
   asphalt.shape([...curbTurn, [-290.65, 749], [-290.65, 753.8], [-302.1, 753.8], [-302.1, 743.93]]);
   brick.shape([...curbTurn, [-290.65, 749], [-281, 744], [-289, 740], [-296, 738]]);
-  function gutter(points, side) {
-    const stations = points.map(([x, z]) => d => [x + d * side, z]);
-    sidewalkCurb(mass, stations, 0.31);
-    kerbs.ribbon(points, 0.72, false);
-    borders.push({ stations, width: 0.31 });
+  for (const bank of [between, widening]) {
+    banks(mass, borders, bank, 0, [-1]);
+    kerbs.ribbon(bank, 0.72, false);
   }
   // Follow the skew of the Harbour Place drive until the edge of
   // the through walk. Flare the kerbs away from the full drive width
@@ -2136,7 +2142,6 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
   landings.push({ length: apron.length, width: 2.4, files: 2, at: apron.point });
   walks.ribbon([westWalk, eastWalk], 2.4, false);
   flags([eastWalk, [-314.23, 614.94]], 2.4);
-  gutter([[-310.18, 703.2], [-314.63, 747.6]], -1);
   banks(mass, borders, gallery, 0, [1]);
   kerbs.ribbon(gallery, 0.72, false);
   const stone = [frontage.point(0), ...curbTurn];
@@ -2225,8 +2230,25 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
     ...southBank.slice().reverse(), ...bendOut, [-296, 699.4], [-296, 675.5]]);
   walks.shape([drive[0], ...wall, drive[1]]);
   // Join each ladder to the through walk on both sides of the road.
+  // The service doors face the walk at a skew. Fan the flags out
+  // from the recessed threshold to the inside edge of the through slabs.
+  const walkNorth = [-311.8, 679.7], walkSouth = [-312.7, 701.3];
+  const walk = edgeFrame(walkNorth, walkSouth), doorFrame = edgeFrame(pump[5], pump[6]);
+  const middle = doorFrame.length / 2;
+  const [cx, cz] = doorFrame.point(middle);
+  const [ux, uz] = walk.point(1);
+  const station = (cx - walkNorth[0]) * (ux - walkNorth[0]) + (cz - walkNorth[1]) * (uz - walkNorth[1]);
+  const span = edgeFrame(doorFrame.point(middle, -0.44), walk.point(station, -1.43)).length;
+  const at = (t, d) => {
+    const [x, z] = doorFrame.point(middle - d, -0.44);
+    const [u, v] = walk.point(station - d, -1.43);
+    return [x + (u - x) * t / span, z + (v - z) * t / span];
+  };
+  landings.push({ length: span, width: 2.56, at });
+  walks.shape([at(0, 1.28), at(span, 1.28), at(span, -1.28), at(0, -1.28)]);
+  shadows.pad(cx, STREET, cz, 4.06, 0.88, Math.atan2(pump[6][1] - pump[5][1], pump[5][0] - pump[6][0]), 0.77, 0.54);
   for (const landing of [
-    [[-311.8, 679.7], [-308.95, 679.45]], [[-312.7, 701.3], [-309.8, 700.41]],
+    [walkNorth, northRamp], [walkSouth, southRamp],
     [[-293, 677.98], [-286.3, 677.4], [-287.04, 682.35]],
     [[-293.34, 695.7], [-289.1, 694.5], [-289.02, 693.84]],
   ]) walks.ribbon(landing, 3.2, false);
@@ -2234,8 +2256,8 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
   paintLadder(crossingBed, bars, crosswalk.point, 3.2, 0, crosswalk.length);
   // Carry the opposite walk around the full length of the smaller
   // deck. The top and bottom of this run meet the two ladder landings.
-  flags([[-312.8, 614.9], [-312.19, 623], [-312.31, 669.92], [-311.8, 679.7],
-    [-312.7, 701.3], [-314.42, 706.35], [-318.8, 707.8], [-321.5, 708]], 2.86);
+  flags([[-312.8, 614.9], [-312.19, 623], [-312.31, 669.92], walkNorth,
+    walkSouth, [-314.42, 706.35], [-318.8, 707.8], [-321.5, 708]], 2.86);
   // Turn off the through walk into the two inset stair courts.
   const quay = building(407401872).ring;
   for (const i of [7, 11]) {
@@ -2253,9 +2275,8 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
     const [x, z] = p((a + b) / 2, 0.15);
     shadows.pad(x, STREET, z, 0.78, b - a, 0, 0.72, 0.56);
   }
-  gutter([[-309.02, 681.45], [-309.68, 698.22]], -1);
   for (const [a, b] of [[[-308.47, 604.59], [-292.32, 603.4]],
-    [[-308.95, 679.45], [-293, 677.98]], [[-309.8, 700.41], [-293.34, 695.7]],
+    [northRamp, [-293, 677.98]], [southRamp, [-293.34, 695.7]],
     [[-312.94, 608.1], [-312.83, 613.1]]]) {
     const { point, length } = edgeFrame(a, b);
     paintLadder(crossingBed, bars, point, 3.2, 0, length);
