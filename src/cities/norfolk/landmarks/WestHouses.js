@@ -73,9 +73,9 @@ export function terraceCuts(mass, bricks, { point, length, band, panel }, { id, 
   return outline;
 }
 
-// Six over six, with the upper sash running outside the lower one.
-// Both sit behind the brick face. The stone sill falls to a projecting lip.
-export function terraceSash(mass, glass, f, l, r, sill, head, seed) {
+// Six over six on the brick walls, four over four in the dormers.
+// The upper sash runs outside the lower one above a sloping sill.
+export function terraceSash(mass, glass, f, l, r, sill, head, seed, columns = 3) {
   const { band, point, rect } = f, mid = (sill + head) / 2;
   const left = l + 0.071, right = r - 0.071;
   band(l, r, head, head + 0.07, -0.104, t.precast, -sashBack);
@@ -83,8 +83,8 @@ export function terraceSash(mass, glass, f, l, r, sill, head, seed) {
     band(l, r, a, b, d, t.lintel, -sashBack);
     glass.panel(point(left), point(right), a + 0.052, b - 0.052,
       t.windows[seed % 3], d + 0.012, seed % 7 ? t.sky : t.shop);
-    for (const i of [1, 2]) {
-      const x = left + (right - left) * i / 3;
+    for (let i = 1; i < columns; i++) {
+      const x = left + (right - left) * i / columns;
       f.panel(x - 0.014, x + 0.014, a, b, t.lintel, d + 0.034);
     }
     const y = (a + b) / 2;
@@ -101,6 +101,27 @@ export function terraceSash(mass, glass, f, l, r, sill, head, seed) {
   const slab = d => rect(l - 0.12, r + 0.12, d, -sashBack);
   band(l - 0.12, r + 0.12, sill - 0.11, sill - 0.036, 0.14, t.precast, -sashBack);
   mass.loft(slab(0.14), slab(-0.209), sill - 0.036, sill, t.precast, { cap: true });
+}
+
+// Return the cheek boards into the opening. Keep the lower rail above
+// the standing seams where the main roof rises behind the flashing.
+export function terraceDormer(mass, glass, f, box, base, top, seed) {
+  const { point, length, band, rect } = f;
+  const l = 0.21, r = length - l, sill = base + 0.32, head = top - 0.15;
+  const outline = [box[0], point(l), point(l, -sashBack), point(r, -sashBack), point(r), ...box.slice(1)];
+  mass.block(outline, { base, top, tone: t.lintel, edges: false });
+  band(l, r, base, sill - 0.11, 0, t.lintel, -sashBack);
+  band(l, r, head + 0.07, top, 0, t.cornice, -sashBack);
+  terraceSash(mass, glass, f, l, r, sill, head, seed, 2);
+
+  // Stepped louvres follow the pitch inside the triangular moulding.
+  const mid = length / 2;
+  const vent = (half, out) => rect(mid - half, mid + half, out, 0.09);
+  mass.loft(vent(0.435, 0.112), vent(0.045, 0.112), top + 0.073, top + 0.378, t.recess);
+  for (let i = 0; i < 4; i++) {
+    const y = top + 0.078 + i * 0.076, half = 0.432 - i * 0.097;
+    mass.loft(vent(half, 0.157), vent(half - 0.061, 0.117), y, y + 0.048, t.precast, { soffit: true });
+  }
 }
 
 // The three short faces beside the Bute stoop form one timber bay.

@@ -15,7 +15,7 @@ import { dormerCheeks, rowDormer, terraceHip, terraceStack, workshopEntry, yarmo
 import { gardenTower, kilnOutline, originalStudio, studioPiers } from './GlassStudio.js';
 import { hallClerestory, hallCourt, hallOutline, studioCorner } from './WestCivic.js';
 import { westUpper, westWall } from './WestFront.js';
-import { buteHouseBay, terraceCuts, terraceWalls } from './WestHouses.js';
+import { buteHouseBay, terraceCuts, terraceDormer, terraceWalls } from './WestHouses.js';
 
 const { masonry, brick, slate, roofs, precast, lintel, wilsonSage, bronze, officeGlass } = FRONTAGE;
 const [red, clay, brown, buff] = masonry;
@@ -128,14 +128,18 @@ function houseRoof(mass, bricks, glass, wall, hip, id, eaves) {
   for (let j = 0; j < n; j++) {
     const x = (j + 1) * slope.length / (n + 1);
     const box = slope.rect(x - 0.82, x + 0.82, -run * 0.24, -run * 0.7);
-    mass.block(box, { base: sill, top: head, tone: lintel, edges: false });
+    if (!terrace) mass.block(box, { base: sill, top: head, tone: lintel, edges: false });
     const gable = face(mass, box[0], box[1]);
     // Count in from the outer hip on the clipped Yarmouth row.
     const detailed = id === 407401933 ? j >= 4 : yarmouthWall(id, side);
-    if (detailed) rowDormer(mass, gable, sill, head);
-    if (terrace) dormerCheeks(mass, gable, run, eaves, rise, head);
-    sash(glass, gable, 0.82, 1.22, sill + 0.28, head - 0.15, j);
-    gable.band(0.09, 1.55, sill + 0.18, sill + 0.28, 0.148, precast);
+    if (detailed) rowDormer(mass, gable, sill, head, terrace);
+    if (terrace) {
+      dormerCheeks(mass, gable, run, eaves, rise, head);
+      terraceDormer(mass, glass, gable, box, sill, head, j);
+    } else {
+      sash(glass, gable, 0.82, 1.22, sill + 0.28, head - 0.15, j);
+      gable.band(0.09, 1.55, sill + 0.18, sill + 0.28, 0.148, precast);
+    }
     for (const a of [0.115, 1.525]) gable.band(a - 0.06, a + 0.06, sill, head, 0.104, lintel);
     gable.band(-0.09, 1.73, head - 0.1, head, 0.145, lintel);
     const section = (l, r) => gable.rect(l, r, 0.1, -run * 0.65);

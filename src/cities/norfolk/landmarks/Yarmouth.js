@@ -296,10 +296,12 @@ export function stoopTrim(mass, f, x, half, head, gabled, trim, door) {
 
 // White bargeboards and a shadow moulding below the two slate rakes.
 // The flashing under each divided sash folds back into the main hip.
-export function rowDormer(mass, gable, sill, head) {
+export function rowDormer(mass, gable, sill, head, inset) {
   const { panel, rect, band } = gable;
-  const y = sill + 0.28, h = head - 0.15 - y;
-  for (const p of [0.28, 0.78]) panel(0.22, 1.42, y + h * p, y + h * p + 0.032, t.lintel, 0.138);
+  if (!inset) {
+    const y = sill + 0.28, h = head - 0.15 - y;
+    for (const p of [0.28, 0.78]) panel(0.22, 1.42, y + h * p, y + h * p + 0.032, t.lintel, 0.138);
+  }
   for (const s of [-1, 1]) {
     bar(mass, gable, 0.82 + s * 0.87, head, 0.82, head + 0.706, 0.105, 0.179, t.lintel);
     bar(mass, gable, 0.82 + s * 0.58, head + 0.036, 0.82, head + 0.49, 0.054, 0.143, t.cornice);
