@@ -1,32 +1,38 @@
+import { Color, Path } from 'three';
 import { FRONTAGE as t } from '../materials.js';
+import { circle } from './MemorialDome.js';
 import { bar } from './NorthTrim.js';
 import { face, lights } from './StreetFront.js';
 
 // Dimensions in the frame of the visitor centre's City Hall frontage.
 // The stairs rise into the footprint, behind the existing through walk.
 export const visitorHalf = 3.21, visitorToe = 0.22, visitorPost = 2.408;
-const recess = 3.06, rise = 0.16, run = 0.32, floor = 6 * rise;
+const recess = 3.06, rise = 0.16, run = 0.32, floor = 6 * rise, door = 1.1;
 const landing = visitorToe - 5 * run;
 
-// The paired leaves sit below a deep transom, flanked by full-height
-// sidelights. The narrow centre mullions line up with the posts above.
+// One transom spans both leaves. The narrow sidelights line up
+// with the door jambs, the outer panes with the posts above.
 function screen(glass, f) {
   const { band, panel } = f;
-  const x = visitorHalf, door = 1.1, head = floor + 2.56;
-  for (const [l, r] of [[0, x - door], [x - door, x + door], [x + door, 2 * x]]) {
-    lights(glass, f, l, r, floor + 0.04, head, 2, t.silver);
-    lights(glass, f, l, r, head + 0.1, 4.84, 2, t.silver, 2);
-    band(l, r, floor, floor + 0.082, 0.153, t.silver);
-    band(l, r, head, head + 0.1, 0.164, t.paint[0]);
-    band(l, r, 4.19, 4.26, 0.128, t.silver);
+  const x = visitorHalf, head = floor + 2.56, jamb = door + 0.36;
+  const cuts = [0, x - visitorPost, x - jamb, x - door, x + door, x + jamb, x + visitorPost, 2 * x];
+  for (let i = 1; i < cuts.length; i++) {
+    const l = cuts[i - 1], r = cuts[i];
+    lights(glass, f, l, r, floor + 0.04, head, l < x && r > x ? 2 : 1, t.silver);
+    lights(glass, f, l, r, head + 0.1, 4.84, 1, t.silver, 2);
   }
+  band(0, 2 * x, floor, floor + 0.082, 0.153, t.silver);
+  band(0, 2 * x, head, head + 0.1, 0.164, t.paint[0]);
   band(x - door - 0.14, x + door + 0.14, head + 0.04, head + 0.23, 0.28, t.lintel);
   for (const s of [-1, 1]) {
-    const jamb = x + s * door, leaf = x + s * door / 2;
-    band(jamb - 0.078, jamb + 0.078, floor, 4.89, 0.205, t.paint[0]);
+    const leaf = x + s * door / 2;
+    for (const d of [door, jamb]) {
+      const u = x + s * d;
+      band(u - 0.057, u + 0.057, floor, 4.89, 0.205, t.paint[0]);
+    }
     const post = x + s * visitorPost;
     band(post - 0.094, post + 0.094, floor, 4.89, 0.241, t.lintel);
-    band(leaf - 0.49, leaf + 0.49, floor + 0.22, floor + 0.32, 0.145, t.silver);
+    band(leaf - 0.49, leaf + 0.49, floor + 0.062, floor + 0.32, 0.145, t.silver);
     band(leaf - 0.49, leaf + 0.49, floor + 0.94, floor + 1.02, 0.132, t.silver);
     const pull = x + s * 0.14;
     for (const h of [floor + 0.96, floor + 1.46]) {
@@ -34,24 +40,52 @@ function screen(glass, f) {
     }
     band(pull - 0.024, pull + 0.024, floor + 0.91, floor + 1.54, 0.232, t.shop, 0.189);
   }
-  panel(x - 0.039, x + 0.039, floor, head, t.silver, 0.154);
+  panel(x - 0.06, x + 0.06, floor, head, t.paint[0], 0.154);
 }
 
-// A level return at each end of the raked rail. Each shoe bears on
-// a tread, with the middle post a full three runs up the flight.
+// Follow the bent pipe from the first tread to the landing. Sample
+// only the bends, keeping the straight rake a single span. Both ends
+// turn down into sockets, entirely behind the first nosing.
 function handrail(mass, f, u) {
-  const rail = face(mass, f.point(u, visitorToe), f.point(u, landing));
-  const low = rise + 0.91, high = floor + 0.91;
-  for (const i of [0, 3, 5]) {
-    const x = i * run + 0.085, y = (i + 1) * rise;
-    rail.band(x - 0.061, x + 0.061, y, y + 0.041, 0.062, t.silver, -0.062);
-    rail.band(x - 0.023, x + 0.023, y, y + 0.91, 0.023, t.paint[0], -0.023);
+  const at = d => f.point(u, visitorToe - d);
+  const top = visitorToe - landing, high = floor + 0.91;
+  const foot = 0.21, heel = top + run, low = high - (floor - rise);
+  const path = new Path();
+  path.moveTo(foot, rise);
+  path.lineTo(foot, 0.39);
+  path.quadraticCurveTo(foot, 0.48, 0.12, 0.48);
+  path.quadraticCurveTo(0.035, 0.48, 0.035, 0.57);
+  path.lineTo(0.035, 0.9);
+  path.quadraticCurveTo(0.035, low - 0.055, 0.145, low);
+  path.lineTo(top + 0.145, high);
+  path.quadraticCurveTo(heel, high + (run - 0.145) * rise / run, heel, high - 0.13);
+  path.lineTo(heel, floor);
+
+  // Sweep round sections normal to the grip in the existing wall batch.
+  const points = path.getPoints(4), paint = new Color(t.paint[0]);
+  const [x, z] = at(0), [a, b] = at(1), dx = a - x, dz = b - z;
+  const section = circle([0, 0], 1, 8);
+  let last;
+  for (const [i, p] of points.entries()) {
+    const dir = (points[i + 1] ?? p).clone().sub(points[i - 1] ?? p).normalize();
+    const [cx, cz] = at(p.x);
+    const ring = section.map(([side, up]) => {
+      const nx = side * dz - up * dir.y * dx, nz = -side * dx - up * dir.y * dz;
+      const ny = up * dir.x, r = 0.027;
+      return [cx + r * nx, p.y + r * ny, cz + r * nz, nx, ny, nz, paint];
+    });
+    if (last) for (let j = 0; j < ring.length; j++) {
+      const k = (j + 1) % ring.length;
+      for (const v of [last[j], last[k], ring[k], last[j], ring[k], ring[j]]) mass._corner(...v);
+    }
+    last = ring;
   }
-  bar(mass, rail, 0.085, low, rail.length + 0.085, high, 0.053, 0.027, t.paint[0]);
-  rail.band(-0.21, 0.092, low - 0.026, low + 0.026, 0.027, t.paint[0], -0.027);
-  rail.band(-0.21, -0.158, 0.24, low, 0.027, t.paint[0], -0.027);
-  rail.band(-0.21, 0.085, 0.21, 0.262, 0.027, t.paint[0], -0.027);
-  rail.band(rail.length + 0.074, rail.length + 0.41, high - 0.026, high + 0.026, 0.027, t.paint[0], -0.027);
+
+  const mid = 3 * run + 0.145;
+  for (const [d, base] of [[foot, rise], [mid, 4 * rise], [heel, floor]]) {
+    mass.block(circle(at(d), 0.066, 8), { base, top: base + 0.036, tone: t.silver, edges: false });
+  }
+  mass.block(circle(at(mid), 0.022, 8), { base: 4 * rise, top: low + 3 * rise, tone: t.paint[0], edges: false });
 }
 
 // The display-side screen follows the rake, then turns level at the
@@ -98,7 +132,10 @@ export function visitorShell(mass, glass, ring, top, tone) {
     band(l + 0.11, r - 0.11, 0, h, d, t.cornice, back);
     band(l + 0.11, r - 0.11, h - 0.036, h, d + 0.021, t.lintel, d);
   }
-  for (const u of [x - 2.58, x, x + 2.58]) handrail(mass, f, u);
+  for (const side of [-1, 1]) {
+    handrail(mass, f, x + side * door);
+    handrail(mass, f, x + side * 2.65);
+  }
 
   displayReturn(mass, glass, f, l);
   const cut = d => rect(r - 0.367, r - 0.11, d, landing - 0.16);
