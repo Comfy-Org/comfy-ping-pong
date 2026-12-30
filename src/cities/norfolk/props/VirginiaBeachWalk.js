@@ -419,6 +419,86 @@ export function splitDrive(surfaces, mass, roads, shops) {
   downtown[first].startCut = cut(downtown[first], -width / 2);
 }
 
+// The parking aisle meets the slip lane just opposite the island.
+// Stop the asphalt at both sides of a level, four-file apron and
+// cut each approach to the brick course along its own side.
+export function slipDrive({ downtown, borders, landings, clay, crossingBed }, mass, roads, loop, west, east) {
+  const drive = roads.get(398987465);
+  const [, start, end] = drive.pts;
+  const { point, length } = edgeFrame(start, end);
+  const half = drive.width / 2, rear = -1.36, toe = 1.76;
+  landings.push({ at: (t, d) => point(rear + t, d), length: toe - rear, width: drive.width, files: 4 });
+  const aisle = edgeFrame([-303, -537.23], start);
+  crossingBed.shape([aisle.point(0, half), point(rear, half), point(rear, -half), aisle.point(0, -half)]);
+  crossingBed.ribbon([point(toe), end], drive.width, false);
+  const turn = Math.atan2(start[1] - end[1], end[0] - start[0]);
+  const offset = ([x, z]) => ((x - start[0]) * (end[1] - start[1]) - (z - start[1]) * (end[0] - start[0])) / length;
+
+  // The ramp beside the shop is oblique to the walk. Taper the
+  // last two rows of flags to its side, clear of the crossing bars.
+  const ramp = landings.find(l => l.crossing === 1303746796 && l.at(0, 0)[0] < -260);
+  const head = point(2.6, 33.5);
+  const link = edgeFrame(head, ramp.at(ramp.length / 2, -ramp.width / 2));
+  landings.push({ width: 2.4, length: link.length, at(t, d) {
+    const a = point(2.6 - d, 33.5);
+    const b = ramp.at(ramp.length * (0.5 - d / 2.4), -ramp.width / 2);
+    return a.map((v, i) => v + (b[i] - v) * t / link.length);
+  } });
+
+  // Both shop branches stop at the back of the through flags.
+  const branch = (shop, walk) => {
+    const door = shop.point(shop.x, 0.08);
+    const [u, v] = walk.at(0, 0);
+    const along = (door[0] - u) * Math.cos(walk.turn) - (door[1] - v) * Math.sin(walk.turn);
+    panels(downtown, [door, walk.at(along, -walk.half)], 2.18);
+    downtown.at(-1).endCut = 1 / Math.tan(walk.turn - downtown.at(-1).turn);
+  };
+  const first = downtown.length, mid = (rear + toe) / 2;
+  flags(downtown, [head, point(2.6, 20.6), [-282.6, -538.15], point(mid, half)]);
+  const approach = downtown.at(-1);
+  approach.endCut = Math.tan(approach.turn - turn + Math.PI / 2);
+  branch(east, downtown[first]);
+  flags(downtown, [point(mid, -half), loop[2]]);
+  const through = downtown.at(-1);
+  through.startCut = Math.tan(through.turn - turn + Math.PI / 2);
+  branch(west, through);
+
+  for (const side of [1, -1]) {
+    // The slip lane changes direction just inside the western turn.
+    // Intersect each gutter with its own drive edge, then swing the
+    // return between the two tangents, keeping the sill unobstructed.
+    const road = roads.get(side > 0 ? 20590475 : 1217201564);
+    const [a, b] = side > 0 ? road.pts.slice(-2).reverse() : road.pts.slice(1, 3);
+    const edge = edgeFrame(a, b);
+    const bank = t => edge.point(t, side * road.width / 2);
+    const corner = (side * half - offset(bank(0))) * edge.length / (offset(b) - offset(a));
+    const tip = bank(corner), radius = 2.12;
+    const arc = Array.from({ length: 9 }, (_, i) => {
+      const angle = i * Math.PI / 16;
+      const along = bank(corner + radius * (1 - Math.cos(angle)));
+      const back = point(-radius * (1 - Math.sin(angle)));
+      return along.map((v, k) => v + back[k] - start[k]);
+    });
+    const tail = bank(edge.length);
+    const curb = [point(toe, side * half), ...arc, tail];
+    if (side > 0) curb.push(point(5.91, 34.34), ramp.at(ramp.length, -ramp.width / 2 - 0.36));
+    else curb.push(point(9.08, -29.02));
+    banks(mass, borders, curb, 0, [side]);
+    const { stations } = borders.at(-1);
+    for (let i = 1; i < stations.length; i++) {
+      forkPans(mass, stations[i - 1], stations[i], side, []);
+    }
+    crossingBed.shape([...arc, tip]);
+    // Cover the old triangular strip of concrete where the slip lane
+    // joins the wider carriageway. Fit the opposite bed to the ramp.
+    const shoulder = side > 0
+      ? [ramp.at(ramp.length, -ramp.width / 2), ramp.at(0, -ramp.width / 2),
+        point(1.35, 33.5), point(1.35, 20.6)]
+      : [point(8.82, -30.6), point(2.36, -30.6)];
+    clay.shape([...curb, ...shoulder, point(1.34, side * half)]);
+  }
+}
+
 // The footway loops around a triangular lawn between the slip lane
 // and the divided boulevard. Both shoulders turn about the same nose.
 export function slipIsland(surfaces, mass, corner, crossing) {

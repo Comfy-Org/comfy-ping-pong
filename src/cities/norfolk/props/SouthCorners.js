@@ -16,7 +16,7 @@ export const southCrossings = [
   1304456997, 1304464025, ...southDrives.keys(), // residential courts
 ];
 
-function shopApron(plan, brick, id) {
+export function shopApron(plan, brick, id) {
   const entry = shopEntry(plan.buildings.find(b => b.id === id));
   const { point, start, end } = entry;
   const l = start + 0.24, r = end - 0.24;
@@ -65,7 +65,7 @@ export function southCorners(plan, { trees, grass, brick, roads, path, pave, cur
   // The three-step workshop, rounded shop and low halls all face
   // different bearings. Start each apron at its actual doorway.
   const entries = [
-    [407401734, 5.9], [407402631, 1.76], [407402634, 9.8], [407402789, 4.7],
+    [407401734, 5.9], [407402631, 1.76],
     [407402639, 4.44], [407247287, 5.6], [407246516, 3.6],
   ];
   for (const [id, depth] of entries) {
