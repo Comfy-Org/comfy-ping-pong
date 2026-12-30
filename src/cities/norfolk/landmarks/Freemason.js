@@ -1,4 +1,5 @@
 import { PlaneGeometry } from 'three';
+import { bar } from './NorthTrim.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, windowBay } from './StreetFront.js';
 
@@ -267,6 +268,81 @@ function buttress(mass, f, x, height, depth) {
   mass.loft(section(0.43, depth + 0.06), section(0.31, 0.18), height - 0.51, height, precast, { cap: true });
 }
 
+// Open steelwork under the parish drop-off. The side trusses spring
+// from the masonry piers and meet the straight lintel across the front.
+function canopyTruss(mass, f, front) {
+  const { length: w, band } = f;
+  const iron = FRONTAGE.tires;
+  const run = w * 0.76, rise = 1.18;
+  const height = x => front ? 4.76 : 4.76 - rise * Math.max(0, 1 - x / run) ** 2;
+  // Cut both edges of the parabolic bracket at the same elevations.
+  // The last cut is tangent to a horizontal length under the eaves.
+  for (const [top, r] of [[4.76, 0.044], [4.99, 0.026]]) {
+    if (front) {
+      band(0, w, top - r, top + r, r, iron, -r);
+      continue;
+    }
+    const reach = y => run * (1 - Math.sqrt(Math.min(1, Math.max(0, (top - y) / rise))));
+    const slice = y => f.rect(reach(y - r), reach(y + r), r, -r);
+    let y = top - rise;
+    for (let i = 1; i <= 10; i++) {
+      const next = top - r - (rise - r) * (1 - i / 10) ** 2;
+      mass.loft(slice(y), slice(next), y, next, iron);
+      y = next;
+    }
+    mass.loft(slice(y), f.rect(run - 0.001, run, r, -r), y, top + r, iron);
+    band(run, w, top - r, top + r, r, iron, -r);
+  }
+  const bays = 10;
+  band(0, w, 5.33, 5.43, 0.075, iron, -0.075);
+  for (let i = 0; i <= bays; i++) {
+    const x = w * i / bays, y = height(x);
+    const end = i === 0 || i === bays, r = end ? 0.054 : 0.021;
+    band(x - r, x + r, y, 5.33, r, iron, -r);
+    if (i === bays) break;
+    // Pierced diamonds in the deeper panels at each end.
+    if (i >= (front ? 2 : 3) && i < bays - 2) continue;
+    const next = w * (i + 1) / bays, mid = (x + next) / 2;
+    const low = height(mid) + 0.23;
+    for (const u of [x, next]) {
+      const centre = (height(u) + 0.23 + 5.33) / 2;
+      bar(mass, f, mid, low, u, centre, 0.037, 0.0185, iron);
+      bar(mass, f, u, centre, mid, 5.33, 0.037, 0.0185, iron);
+    }
+  }
+}
+
+function dropOff(mass, { length: w, point, band, rect, panel }) {
+  const iron = FRONTAGE.tires, left = 0.58, right = w - left, tip = 5.56;
+  // Divided overlight between the two wall anchors.
+  const l = 1.57, r = w - l;
+  band(l - 0.14, r + 0.14, 5.78, 7.58, 0.12, cornice);
+  panel(l, r, 5.93, 7.4, lancet, 0.14, windows[2]);
+  for (let j = 0; j <= 6; j++) {
+    const x = l + (r - l) * j / 6;
+    band(x - 0.038, x + 0.038, 5.9, 7.43, 0.21, stone, 0.1);
+  }
+  band(l - 0.23, r + 0.23, 7.51, 7.64, 0.28, stone);
+  band(l - 0.16, r + 0.16, 5.77, 5.93, 0.31, precast);
+
+  // Thin folded roof, raised seams and exposed cross members.
+  band(0.35, w - 0.35, 5.43, 5.53, 5.72, slate);
+  band(0.29, w - 0.29, 5.53, 5.59, 5.78, FRONTAGE.paint[1]);
+  for (let i = 0; i <= 8; i++) {
+    const x = 0.37 + i * (w - 0.74) / 8;
+    band(x - 0.017, x + 0.017, 5.59, 5.63, 5.74, slate);
+  }
+  for (const d of [1.48, 2.86, 4.24]) band(left, right, 5.31, 5.43, d, slate, d - 0.085);
+  for (const u of [left, right]) {
+    canopyTruss(mass, face(mass, point(u, 0.46), point(u, tip)), false);
+    band(u - 0.138, u + 0.138, 3.41, 3.98, 0.56, iron, 0.45);
+    band(u - 0.114, u + 0.114, 7.26, 7.66, 0.55, iron, 0.45);
+    const tie = d => rect(u - 0.032, u + 0.032, d + 0.081, d - 0.081);
+    mass.loft(tie(4.94), tie(0.5), 5.57, 7.46, iron);
+  }
+  canopyTruss(mass, face(mass, point(left, tip), point(right, tip)), true);
+}
+
 function parish(mass, bricks, ring, shingles) {
   for (const [end, outside, peak] of [[50, 49, 15.53], [64, 67, 15.16]]) {
     const north = end === 50;
@@ -312,17 +388,7 @@ function parish(mass, bricks, ring, shingles) {
   }
   const entry = face(mass, ring[47], ring[48]);
   opening(mass, entry, entry.length / 2, 1.28, 0.05, 3.35, true);
-  // A bracketed steel canopy reaches over the drop-off. No columns
-  // on the through walk or in the drive.
-  const w = entry.length;
-  entry.band(0.28, w - 0.28, 5.34, 5.57, 5.67, slate);
-  entry.band(0.18, w - 0.18, 5.57, 5.67, 5.78, recess);
-  for (const u of [0.52, w - 0.52]) {
-    const beam = d => entry.rect(u - 0.11, u + 0.11, d, d - 0.34);
-    mass.loft(beam(0.27), beam(2.68), 3.27, 5.06, bronze);
-    entry.band(u - 0.13, u + 0.13, 5.04, 5.34, 5.64, bronze);
-    mass.loft(beam(4.89), beam(0.26), 5.66, 7.6, slate);
-  }
+  dropOff(mass, entry);
   for (const [a, b] of [[51, 60], [61, 62]]) {
     const wall = face(mass, ring[a], ring[b]);
     for (let j = 0; j < 4; j++) {
