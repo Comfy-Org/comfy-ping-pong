@@ -12,7 +12,8 @@ export const isTransitCenter = id => id === 624555760 || id === 624555761;
 // over each lip and continuing across the underside. Keep the material in
 // metres on the returns and the panel count integral on the curved faces.
 // https://www.tmarchitects.com/projects/hrt-downtown-transit-station/
-function skin(shell, bays, rows, warp, steel = false) {
+function skin(shell, bays, rows, warp, finish) {
+  const steel = finish === 'steel';
   const g = new THREE.BoxGeometry(1, 1, 1, steel ? 1 : bays * 2, 1, steel ? 1 : rows * 2);
   const { position, normal, uv } = g.attributes;
   const colours = [];
@@ -20,7 +21,11 @@ function skin(shell, bays, rows, warp, steel = false) {
     const u = position.getX(i) + .5, v = position.getZ(i) + .5, h = position.getY(i) + .5;
     position.setXYZ(i, ...warp(u, v, h));
     const vertical = Math.abs(normal.getY(i)) < .5;
-    uv.setXY(i, Math.abs(normal.getX(i)) > .5 ? v * rows : u * bays, vertical ? h : v * rows);
+    if (finish === 'folded' && normal.getY(i) < -.5) {
+      // Turn the underside seams on the diagonal. Whole panel counts
+      // bring the two folds back into register at every transverse rib.
+      uv.setXY(i, u * bays + v * rows, u * bays - v * rows);
+    } else uv.setXY(i, Math.abs(normal.getX(i)) > .5 ? v * rows : u * bays, vertical ? h : v * rows);
     const light = vertical ? 1.04 : normal.getY(i) < 0 ? 1.26 : .94;
     if (steel) colours.push(.085, .103, .13);
     else colours.push(light, light, light);
@@ -95,14 +100,14 @@ function streetShelter({ axis, mass, shell, block, shadow }) {
           return [x, roof(s, d) + (edge ? .066 * h - .056 : .21 * h), z];
         };
         skin(shell, 3, 4, (u, v, h) => leaf(u, v, h, false));
-        skin(shell, 1, 1, (u, v, h) => leaf(u, v, h, true), true);
+        skin(shell, 1, 1, (u, v, h) => leaf(u, v, h, true), 'steel');
       }
       skin(shell, 1, 1, (u, v, h) => {
         const d = side * fraction(v) * (row[k] - .09);
         const s = row[0] + .16 * (u - .5);
         const [x, z] = point(s, center + d);
         return [x, roof(s, d) + .025 - (1 - h) * (.39 - .19 * fraction(v)), z];
-      }, true);
+      }, 'steel');
       if (j === 2 || j === 4) ribLight(mass, axis, row[0], center, side, row[k] - .09, roof(row[0], 0) - .365);
     }
   }
@@ -110,7 +115,7 @@ function streetShelter({ axis, mass, shell, block, shadow }) {
     const s = -.61 + (length + 1.22) * u;
     const [x, z] = point(s, center + .23 - .46 * v);
     return [x, roof(s, 0) - .53 + .55 * h, z];
-  }, true);
+  }, 'steel');
 
   // Keep the plinth's walking limit. Splay the two legs toward the
   // ends of the spine and flare their heads into the beam above.
@@ -197,25 +202,59 @@ function clerestory({ axis, mass, shell, glass, spans, center, height }) {
   }
 }
 
-function vaults({ axis, mass, glass, shell, spans, center, height }) {
+// Beyond the waiting room the silver girders deepen at the bearings.
+// Trace the same arch as the roof panels, returning the lower flange
+// to the cross ties at the two ends of each open span.
+function openSlot({ axis, shell, center, height }, a, b, panels) {
+  const { point, band } = axis;
+  const bottom = u => -.04 - .18 * (2 * u - 1) ** 2;
+  for (const side of [-1, 1]) {
+    const strip = (width, low, high) => skin(shell, panels, 1, (u, v, h) => {
+      const s = a + u * (b - a), d = center(s) + side * slot;
+      const [x, z] = point(s, d - side * .072 + (.5 - v) * width);
+      return [x, height(s, d) + (h ? high(u) : low(u)), z];
+    });
+    strip(.192, bottom, () => .43);
+    strip(.254, u => bottom(u) - .045, u => bottom(u) + .016);
+    strip(.246, () => .408, () => .462);
+  }
+
+  // The intermediate ties sit high in the opening. Fold the bottom
+  // edge under the web and seat both ends on short bearing plates.
+  for (const u of [1 / 3, 2 / 3]) {
+    const s = a + (b - a) * u, c = center(s), y = height(s, c);
+    const reach = slot - .16;
+    band(s - .074, s + .074, y + .081, y + .341, c + reach, t.silver, c - reach);
+    band(s - .096, s + .096, y + .042, y + .081, c + reach, t.windows[3], c - reach);
+    for (const side of [-1, 1]) {
+      const d = c + side * (reach - .019);
+      band(s - .136, s + .136, y + .01, y + .374, d + .032, t.slate, d - .032);
+    }
+  }
+}
+
+function vaults(ctx) {
+  const { axis, mass, glass, shell, spans, center, height } = ctx;
   const { point, band } = axis;
   for (let i = 2; i < spans.length - 1; i++) {
     const a = spans[i - 1], b = spans[i];
+    const panels = Math.round((b - a) / 1.6);
     // Both wings meet on the same cut above each pair of columns.
     // The eave sweeps towards the berth and back within the bay.
     for (const side of [-1, 1]) {
-      skin(shell, Math.round((b - a) / 1.6), 7, (u, v, h) => {
+      skin(shell, panels, 7, (u, v, h) => {
         const r = side > 0 ? 1 - v : v;
         const s = a + (b - a) * u;
         const sweep = .82 * Math.sin(2 * Math.PI * u);
         const d = center(s) + side * (slot + (wing + .18 * h) * r) + sweep * r;
         const [x, z] = point(s, d);
         return [x, height(s, d) + .43 * h, z];
-      });
+      }, 'folded');
     }
     // The roof monitor gives the waiting hall a band of high glass.
     // Beyond the hall the same slot opens to the sky between the wings.
-    if (i <= 3) {
+    if (i > 3) openSlot(ctx, a, b, panels);
+    else {
       skin(shell, 11, 2, (u, v, h) => {
         const s = a + u * (b - a), d = center(s) + slot * (1 - 2 * v);
         const [x, z] = point(s, d);
@@ -262,7 +301,7 @@ function vaults({ axis, mass, glass, shell, spans, center, height }) {
         const d = c + side * (slot + 8.98 * (side > 0 ? 1 - v : v));
         const [x, z] = point(s + (u - .5) * .28, d);
         return [x, height(s, d) + .1 - (1 - h) * .37, z];
-      }, true);
+      }, 'steel');
     }
   }
 }
