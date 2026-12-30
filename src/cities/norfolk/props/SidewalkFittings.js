@@ -10,6 +10,7 @@ export { buildGreenBenches } from './GreenBenches.js';
 export { buildChryslerBenches } from './ChryslerFittings.js';
 export { buildStationLamps } from './MonticelloLampFittings.js';
 export { buildStationSeats } from './MonticelloFittings.js';
+export { surfaceLots } from './SurfaceLots.js';
 export { boulevardBenches } from './BoulevardBenches.js';
 export { brambletonFittings } from './BrambletonFittings.js';
 export { granbyFittings } from './GranbyFittings.js';

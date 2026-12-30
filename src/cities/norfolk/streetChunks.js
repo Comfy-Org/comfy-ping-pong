@@ -44,9 +44,9 @@ export const gardenSeats = filteredProps(avenueProps, mesh => !(mesh.geometry in
 // can stop searching once no further corners can be reused.
 export const sidewalkProps = filteredProps(avenueProps, mesh => mesh.userData.lodLimit ?? true);
 
-// The trunks and leafy shoots already share indexed corners. Keep all
-// tiers for the unindexed crowns, tree wells and underplanting.
-const treeProps = filteredProps(avenueProps, mesh => !mesh.geometry.index);
+// Fully indexed parking hardware, trunks and shoots need no remapping.
+// Keep all avenue tiers for the unindexed planting batches.
+const unindexedProps = filteredProps(avenueProps, mesh => !mesh.geometry.index);
 
 // Resolve each venue's materials only once its scene has loaded.
 // Each row gives the material, grouping radius and optional triangle cap.
@@ -148,6 +148,20 @@ export function streetChunks(street, shadows, benches, mass) {
       bounds: { minX: -86, maxX: -82, minZ: 238, maxZ: 246, minY: STREET, maxY: STREET + 3 },
       ...fittings,
       build: ({ buildStationSeats }, sites) => ({ group: buildStationSeats(sites) }),
+    },
+    // Gates and bays reach beyond the walking grid. Lay their asphalt
+    // before installing the camera-only fittings, in street paint order.
+    {
+      id: 'parking-fittings',
+      bounds: { minX: -620, maxX: 620, minZ: -620, maxZ: 620, minY: STREET - 0.1, maxY: STREET + 7.5 },
+      cameraOnly: true,
+      instanceLOD: unindexedProps.instanceLOD,
+      load: fittings.load,
+      build: ({ surfaceLots }, { avenues, layPaving, ...surfaces }) => {
+        const { paving, fittings } = surfaceLots(plan, avenues, { ...surfaces, mass, shadows, colliders: street.colliders });
+        layPaving(paving);
+        return { group: fittings };
+      },
     },
     // Covers, grates and warning plates extend beyond the walkable grid.
     {
@@ -300,7 +314,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'trees-downtown',
       bounds: WALK,
-      ...treeProps,
+      ...unindexedProps,
       // Split at gaps between Monticello planters. Cap dense runs within
       // each bed so the camera and sun can trim mulch below tall flowers.
       cullRanges: true,
@@ -314,14 +328,14 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'trees-brambleton',
       bounds: { minX: -440, maxX: 440, minZ: -280, maxZ: 50, minY: -4, maxY: 16 },
-      ...treeProps,
+      ...unindexedProps,
       load: () => import('./props/BrambletonTrees.js'),
       build: ({ brambletonTrees }) => treeRow('Brambleton trees', street.trees.avenue, brambletonTrees),
     },
     {
       id: 'trees-saint-pauls',
       bounds: { minX: -100, maxX: 440, minZ: -440, maxZ: 440, minY: -4, maxY: 16 },
-      ...treeProps,
+      ...unindexedProps,
       load: () => import('./props/BoulevardTrees.js'),
       build: ({ boulevardTrees }) => treeRow('Saint Pauls trees', street.trees.boulevard, boulevardTrees),
     },

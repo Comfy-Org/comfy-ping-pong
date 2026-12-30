@@ -3,6 +3,9 @@ import test from 'node:test';
 import { Box3, BoxGeometry, Color, Group, Matrix4, PlaneGeometry, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
+import { plan, PLAZA } from '../src/cities/norfolk/plan.js';
+import { boulevards } from '../src/cities/norfolk/Boulevards.js';
+import { Parts } from '../src/cities/norfolk/landmarks/parts.js';
 import { Flat, Massing } from '../src/cities/norfolk/geometry.js';
 import { Shadows } from '../src/cities/norfolk/Shadows.js';
 import { sidewalkSites } from '../src/cities/norfolk/props/BrambletonWalk.js';
@@ -17,6 +20,15 @@ import { buildSignals } from '../src/cities/norfolk/props/Signals.js';
 import { goLens, stopLens, WALK_LENS } from '../src/cities/norfolk/materials.js';
 import { sidewalkProps, stationProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
+// These camera tests supply layout data for one chunk. After testing the
+// preload, keep update() from auto-loading the rest of the city without it.
+function isolateChunk(chunks, id) {
+  for (const key of chunks.chunks.keys()) {
+    if (key !== id) chunks.chunks.delete(key);
+  }
+  return chunks.chunks.get(id);
+}
+
 test('downtown crossing plates share one batch with independently culled camera and shadow sites', async () => {
   const id = 'downtown-sidewalks';
   const sites = sidewalkSites(
@@ -28,7 +40,7 @@ test('downtown crossing plates share one batch with independently culled camera 
   await chunks.preloadIds([id]);
   assert.equal(chunks.get('brambleton-fittings'), undefined);
   const { group } = chunks.get(id);
-  const { instanceLOD, perPass } = chunks.chunks.get(id);
+  const { instanceLOD, perPass } = isolateChunk(chunks, id);
   assert.equal(perPass, true);
   const { filter } = instanceLOD;
   const valves = group.getObjectByName('Avenue valve covers');
@@ -94,7 +106,7 @@ test('Brambleton kerbs and tree fittings cull by site and keep the distant retur
   const chunks = streetChunks({ group: new Group(), _sidewalkSites: sites });
   await chunks.preloadIds([id]);
   const { group } = chunks.get(id);
-  const { instanceLOD, perPass } = chunks.chunks.get(id);
+  const { instanceLOD, perPass } = isolateChunk(chunks, id);
   assert.equal(perPass, true);
   const [stones, ramps, borders, plants, guards, compact, flutes, open] = group.children;
   for (const mesh of group.children) {
@@ -141,7 +153,7 @@ test('Granby fittings cull independently and retain hysteresis through their las
   await chunks.preloadIds([id]);
   assert.equal(chunks.get('saint-pauls-fittings'), undefined);
   const { group } = chunks.get(id);
-  const { instanceLOD, perPass } = chunks.chunks.get(id);
+  const { instanceLOD, perPass } = isolateChunk(chunks, id);
   assert.equal(perPass, true);
   const [grates, beds, posts] = group.children;
   for (const [mesh, limit, last] of [[grates, 'far', 2], [beds, false, 0], [posts, 'mid', 1]]) {
@@ -220,7 +232,7 @@ test('Saint Pauls bench bays build once with the paving and keep indexed brass t
   assert.ok(brass.geometry.index.count > brass.geometry.attributes.position.count);
   const [near, , far, distant] = levelsThrough(brass.geometry, 3);
   assert.notEqual(far, distant);
-  const { box } = chunks.chunks.get(id);
+  const { box } = isolateChunk(chunks, id);
   for (const mesh of result.group.children) {
     mesh.computeBoundingBox();
     assert.ok(box.containsBox(mesh.boundingBox), mesh.name);
@@ -249,7 +261,7 @@ test('Chrysler benches share one staged chunk and only the brass needs distance 
   assert.equal(await chunks.preloadId(id), result);
   assert.equal(pads.mock.callCount(), 10);
   assert.equal(chunks.get('benches-green'), undefined);
-  const { box, perPass, instanceLOD } = chunks.chunks.get(id);
+  const { box, perPass, instanceLOD } = isolateChunk(chunks, id);
   assert.equal(perPass, true);
   const brass = result.group.getObjectByName('Brass fittings');
   for (const mesh of result.group.children) {
@@ -270,6 +282,53 @@ test('Chrysler benches share one staged chunk and only the brass needs distance 
   }
 });
 
+test('parking lots lay asphalt once and only planted islands need distance tiers', async t => {
+  const id = 'parking-fittings';
+  const street = { group: new Group(), colliders: [] };
+  const chunks = streetChunks(street, new Shadows(), [], new Massing());
+  const layPaving = t.mock.fn(paving => {
+    assert.equal(paving.empty, false);
+    assert.equal(chunks.get(id), undefined);
+  });
+  const result = await chunks.preloadId(id, {
+    avenues: boulevards(plan, PLAZA), turf: new Flat(), shrubs: new Parts(),
+    kerbs: new Flat(), roadway: new Flat(), layPaving,
+  });
+  assert.equal(await chunks.preloadId(id), result);
+  assert.equal(layPaving.mock.callCount(), 1);
+  const { box, cameraOnly, instanceLOD } = isolateChunk(chunks, id);
+  assert.equal(cameraOnly, true);
+  const [stops, channels, islands, lamps] = result.group.children;
+  assert.equal(stops.instanceColor.count, stops.count);
+  // Market Street has its own light fixtures. Every instanced lamp
+  // should still have a pedestal blocking the matching site.
+  const matrix = new Matrix4();
+  for (let i = 0; i < lamps.count; i++) {
+    lamps.getMatrixAt(i, matrix);
+    const { x, z } = new Vector3().setFromMatrixPosition(matrix);
+    assert.ok(street.colliders.some(c => c.name === 'lamp' &&
+      x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ));
+  }
+  for (const mesh of [stops, channels, islands, lamps]) {
+    mesh.computeBoundingBox();
+    assert.ok(box.containsBox(mesh.boundingBox), mesh.name);
+    assert.equal(instanceLOD.filter(mesh), mesh === islands, mesh.name);
+    if (mesh === islands) continue;
+    assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count, mesh.name);
+    assert.ok(levelsThrough(mesh.geometry, 3).every(g => g === mesh.geometry), mesh.name);
+  }
+  const [near, , far, distant] = levelsThrough(islands.geometry, 3);
+  assert.notEqual(far, distant);
+  islands.getMatrixAt(0, matrix);
+  const { x, z } = new Vector3().setFromMatrixPosition(matrix);
+  const view = new Box3(new Vector3(x - 1, -2, z - 1), new Vector3(x + 1, 1, z + 1));
+  for (const [offset, expected] of [[0, near], [240, far], [330, far], [336, distant], [300, distant], [294, far]]) {
+    chunks.update({ x: x + offset, z }, view, box);
+    assert.equal(islands.count, 1);
+    assert.equal(islands.geometry, expected);
+  }
+});
+
 test('Saint Pauls fittings load as a separate sidewalk chunk and only skip duplicate tiers', async () => {
   const id = 'saint-pauls-fittings';
   const saintPauls = {
@@ -280,7 +339,7 @@ test('Saint Pauls fittings load as a separate sidewalk chunk and only skip dupli
   assert.equal(chunks.get(id), undefined);
   await chunks.preloadIds([id]);
   const { group } = chunks.get(id);
-  const { instanceLOD, perPass } = chunks.chunks.get(id);
+  const { instanceLOD, perPass } = isolateChunk(chunks, id);
   assert.equal(perPass, true);
   assert.deepEqual(instanceLOD, sidewalkProps.instanceLOD);
   const [racks, baskets, grates, rails] = group.children;
@@ -352,7 +411,7 @@ test('Monticello lights preserve verge footprints and stop only at identical LOD
   const { group } = await chunks.preloadId(id, platform.lamps);
   assert.equal((await chunks.preloadId(id)).group, group);
   assert.equal(discs.mock.callCount(), 1);
-  const { box, perPass, instanceLOD } = chunks.chunks.get(id);
+  const { box, perPass, instanceLOD } = isolateChunk(chunks, id);
   assert.equal(perPass, true);
   const [twins, verge, pendants, globes] = group.children;
   assert.equal(globes.count, 6);
@@ -392,7 +451,7 @@ test('Monticello seats keep platform layout and cull the two etched bays indepen
   const { group: seats } = await chunks.preloadId(id, platform.seats);
   assert.equal((await chunks.preloadId(id)).group, seats);
   assert.equal(pads.mock.callCount(), 2);
-  const { box, perPass } = chunks.chunks.get(id);
+  const { box, perPass } = isolateChunk(chunks, id);
   assert.equal(perPass, true);
   seats.computeBoundingBox();
   assert.ok(box.containsBox(seats.boundingBox));
