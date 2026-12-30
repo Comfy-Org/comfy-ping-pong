@@ -1,35 +1,65 @@
 import { FRONTAGE as t } from '../materials.js';
-import { balconyDoor } from './ChurchStreet.js';
+import { balconyGuard } from './ChurchLoggias.js';
+import { slidingDoor } from './ChurchStreet.js';
 import { doors } from './NorthTrim.js';
 import { roofSheets } from './parts.js';
-import { balcony, brickFace, face, lights } from './StreetFront.js';
+import { brickFace, face, lights } from './StreetFront.js';
 
-// The Bute end has a single recessed balcony stack over the side door.
-// Leave the approach level and hang the canopy from the two wall piers.
-export function sideEntry(glass, f) {
-  const { length: w, panel, band } = f;
-  panel(0, w, 0, 13.63, t.recess, 0.031);
-  lights(glass, f, w / 2 - 1, w / 2 + 1, 0.05, 2.91, 2, t.silver);
-  doors(f, w / 2, 1, t.silver);
-  for (const x of [0, w - 0.52]) {
-    band(x, x + 0.52, 0, 3.19, 0.21, t.slate);
+// Carry the Church walk between the lamp piers to the Bute-end doors.
+// Hide the shell cut inside the jambs, with the sliders above set back
+// on the same line as the doors.
+export function sideEntry(mass, glass, f) {
+  const { length: w, panel, band, point } = f;
+  const depth = 0.78, l = 0.52, r = w - l, mid = w / 2;
+  const back = face(mass, point(0, -depth), point(w, -depth));
+  back.panel(l, r, 0, 13.63, t.recess, 0.031);
+  band(l, r, 0, 0.028, 0.03, t.precast, -depth);
+  back.band(mid - 1, mid + 1, 0.028, 0.054, 0.24, t.silver);
+  lights(glass, back, mid - 1, mid + 1, 0.054, 2.91, 2, t.silver);
+  doors(back, mid, 1, t.silver);
+  for (const [a, b] of [[l, mid - 1], [mid + 1, r]]) {
+    lights(glass, back, a, b, 0.32, 2.91, 1, t.silver, 1);
+    back.band(a, b, 0.028, 0.32, 0.12, t.slate);
+    back.band(a, b, 0.29, 0.36, 0.16, t.silver);
+    back.band(a, b, 2.42, 2.505, 0.141, t.silver);
+  }
+  for (const x of [mid - 1, mid, mid + 1]) {
+    back.band(x - 0.036, x + 0.036, 2.505, 2.91, 0.12, t.silver);
+  }
+  back.band(l, r, 2.91, 3.15, 0.14, t.slate);
+  for (const x of [0, r]) {
+    band(x, x + l, 0, 3.15, 0.21, t.slate, -depth);
     band(x + 0.16, x + 0.36, 1.49, 2.44, 0.279, t.tires);
     panel(x + 0.19, x + 0.33, 1.55, 2.38, t.silver, 0.29, t.lintel);
-    band(x, x + 0.52, 3.71, 13.63, 1.23, t.windows[1]);
+    band(x, x + l, 3.71, 13.63, 1.23, t.windows[1], -depth);
+    const jamb = x === 0 ? face(mass, point(l, 1.23), point(l, -depth))
+      : face(mass, point(r, -depth), point(r, 1.23));
     for (const y of [5.74, 7.03, 9.12, 10.41, 12.5]) {
-      panel(x, x + 0.52, y, y + 0.029, t.slate, 1.24);
+      panel(x, x + l, y, y + 0.029, t.slate, 1.24);
+      jamb.panel(0, jamb.length, y, y + 0.029, t.slate, 0.01);
     }
   }
-  band(-0.14, w + 0.14, 3.15, 3.63, 1.98, t.slate);
-  band(-0.18, w + 0.18, 3.63, 3.71, 2.02, t.tires);
-  for (const y of [3.77, 7.15, 10.53]) {
-    lights(glass, f, w * 0.26, w * 0.74, y + 0.09, y + 2.65, 2, t.silver);
-    panel(w * 0.26, w * 0.74, y + 1.93, y + 2, t.silver, 0.102);
-    balconyDoor(f, y);
-    balcony(f, w / 2, w - 1.23, y, 1.09);
+  // Repeat the folded lip and paired soffit lights of the corner canopy.
+  band(-0.14, w + 0.14, 3.15, 3.63, 1.98, t.slate, -depth);
+  band(-0.18, w + 0.18, 3.63, 3.71, 2.02, t.tires, -depth);
+  band(-0.14, w + 0.14, 3.09, 3.15, 1.84, t.cornice, 1.69);
+  for (const x of [mid - 1, mid + 1]) {
+    band(x - 0.13, x + 0.13, 3.11, 3.15, 1.28, t.silver, 0.79);
+    band(x - 0.09, x + 0.09, 3.09, 3.11, 1.23, t.shop, 0.84);
+  }
+  // The first slab rests on the canopy. Match the black mesh and
+  // exposed centre posts on the other Church Street balconies.
+  for (const [i, y] of [3.77, 7.15, 10.53].entries()) {
+    band(l, r, i ? y - 0.21 : 3.71, y, 1.2, t.cornice, -depth);
+    if (i) band(l, r, y - 0.155, y - 0.035, 1.21, t.slate, 1.16);
+    lights(glass, back, w * 0.26, w * 0.74, y + 0.09, y + 2.65, 2, t.silver);
+    back.panel(w * 0.26, w * 0.74, y + 1.93, y + 2, t.silver, 0.102);
+    slidingDoor(back, y);
+    balconyGuard(mass, f, l + 0.05, r - 0.05, y, 1.09);
   }
   band(0, w, 13.63, 14.84, 1.23, t.windows[1], -1.18);
   band(0, w, 14.84, 14.96, 1.3, t.slate, -1.24);
+  return [point(l - 0.06), point(l - 0.06, -depth), point(r + 0.06, -depth), point(r + 0.06)];
 }
 
 // Pale brick continues through the second storey. The single lights
