@@ -397,6 +397,27 @@ test('leaf tiers keep build metadata and attachment order without a tree walk', 
   assert.deepEqual(hidden.userData.built, { visible: false, instances: 1 });
 });
 
+test('a single staged chunk reuses its prefetch and consumes layout input only once', async t => {
+  const loads = [], built = [];
+  const chunks = new CityChunks(new Group(), ['a', 'b'].map(id => ({
+    id, bounds,
+    load: async () => { loads.push(id); return id; },
+    build: (name, layout) => { built.push([name, layout]); return { group: group(name) }; },
+  })));
+  await chunks.prefetch();
+  const scan = t.mock.method(chunks.chunks, 'values');
+  const layout = {};
+  const [first, second] = await Promise.all([chunks.preloadId('b', layout), chunks.preloadId('b')]);
+  assert.equal(first, chunks.get('b'));
+  assert.equal(second, first);
+  assert.equal(await chunks.preloadId('b'), first);
+  assert.equal(chunks.get('a'), undefined);
+  await assert.rejects(chunks.preloadId('missing'), /Unknown city chunk/);
+  assert.equal(scan.mock.callCount(), 0);
+  assert.deepEqual(built, [['b', layout]]);
+  assert.deepEqual(loads, ['a', 'b']);
+});
+
 test('staged preloads build only the named chunks, in manifest order, before the rest', async () => {
   const parent = new Group(), loaded = [], built = [];
   const chunks = new CityChunks(parent, ['a', 'b', 'c'].map(id => ({

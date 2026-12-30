@@ -93,7 +93,6 @@ import { buildChryslerBenches } from './props/ChryslerBenches.js';
 import { buildGreenBenches } from './props/GreenBenches.js';
 import { brambletonCrossings } from './props/BrambletonCrossings.js';
 import { inletSeat, saintPaulsCrossings } from './props/SaintPaulsCrossings.js';
-import { boulevardBenches } from './props/BoulevardBenches.js';
 import { boulevardWalk } from './props/BoulevardWalk.js';
 import { granbyWalk } from './props/GranbyWalk.js';
 import { AvenueSlabs, sidewalkSites } from './props/BrambletonWalk.js';
@@ -579,8 +578,7 @@ export class Ground {
     const slabs = new AvenueSlabs([...brambleton.runs, ...brambleton.corners, ...brambleton.aprons,
       ...saintPauls.runs, ...crossings.aprons, ...avenues.downtown], saintPauls.margins, brambleton.plates,
       { corners: brambleton.corners, shadows, boulevard: saintPauls });
-    const boulevardSeats = boulevardBenches(plan.paths, slabs, shadows);
-    this.chunks.addStatic('benches-saint-pauls', boulevardSeats.group, avenueProps);
+    const boulevardSeats = await this.chunks.preloadId('benches-saint-pauls', slabs);
     this.colliders.push(...boulevardSeats.colliders);
     for (const border of avenues.borders) slabs.curbBorder(border);
     transit.paveIsland(slabs);
@@ -598,7 +596,7 @@ export class Ground {
     this._sidewalkSites = sidewalkSites(brambleton, crossings, shadows, boulevard, granby);
     // Install the prefetched fittings before the crossing stones and
     // signal heads to preserve material and shadow draw order.
-    await this.chunks.preloadIds(['downtown-sidewalks']);
+    await this.chunks.preloadId('downtown-sidewalks');
     // The building depth bias hides flush stonework at walking height.
     const flags = new THREE.Mesh(cornerPaving.geometry(), surface.planterFinish());
     flags.name = 'Saint Pauls crossing flags';

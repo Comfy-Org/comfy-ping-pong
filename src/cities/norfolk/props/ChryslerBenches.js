@@ -6,7 +6,7 @@ const LEG = 0.91, LENGTH = 2.36, FEET = [-0.175, 0.214];
 
 function hardware() {
   const iron = [], brass = [];
-  const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).toNonIndexed().translate(x, y, z);
+  const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
   // A single bent strap returns into the seat at the nose. The open
   // sides leave a clear view through to the stonework behind the bench.
   const arm = new THREE.Shape();

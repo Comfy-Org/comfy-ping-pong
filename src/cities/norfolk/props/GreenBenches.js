@@ -73,13 +73,13 @@ function castings() {
 
   for (const x of [-LEG, LEG]) {
     iron.push(section(end, 0.087).translate(x, 0, 0), section(arm, 0.073).translate(x, 0, 0));
-    const roll = (r, w) => new THREE.CylinderGeometry(r, r, w, 16).toNonIndexed()
+    const roll = (r, w) => new THREE.CylinderGeometry(r, r, w, 16)
       .rotateZ(Math.PI / 2).translate(x, 0.62, 0.193);
     iron.push(roll(0.061, 0.091));
     brass.push(roll(0.032, 0.101));
-    brass.push(new THREE.SphereGeometry(0.047, 10, 6).toNonIndexed().translate(x, 0.9, -0.32));
+    brass.push(new THREE.SphereGeometry(0.047, 10, 6).translate(x, 0.9, -0.32));
   }
-  iron.push(new THREE.CylinderGeometry(0.033, 0.033, 2 * LEG, 10).toNonIndexed()
+  iron.push(new THREE.CylinderGeometry(0.033, 0.033, 2 * LEG, 10)
     .rotateZ(Math.PI / 2).translate(0, 0.349, 0.024));
   return { iron, brass };
 }

@@ -180,6 +180,18 @@ export class CityChunks {
     return this._prepare(c => !position || distance(c.bounds, position.x, position.z) <= c.loadWithin);
   }
 
+  /**
+   * Install one chunk in place during a staged build, without scanning the
+   * manifest. Pass temporary layout data to build(module, input) only for
+   * this installation. If required, call before preload() or camera updates.
+   */
+  async preloadId(id, input) {
+    const c = this.chunks.get(id);
+    if (!c) throw new Error(`Unknown city chunk: ${id}`);
+    if (!c.result) this._install(c, await request(c), undefined, input);
+    return c.result;
+  }
+
   /** Build a particular set after prefetch, e.g. before baking a shared surface. */
   preloadIds(ids) {
     const selected = new Set(ids);
@@ -193,9 +205,9 @@ export class CityChunks {
     wanted.forEach((c, i) => this._install(c, modules[i]));
   }
 
-  _install(c, module, measuredBox) {
+  _install(c, module, measuredBox, input) {
     if (c.result) return;
-    const result = c.build(module);
+    const result = c.build(module, input);
     const { group, mid, far } = result;
     const distant = c.distantAt === undefined ? undefined : result.distant;
     if (!group) throw new Error(`Missing group for city chunk: ${c.id}`);

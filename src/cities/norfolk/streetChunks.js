@@ -8,7 +8,7 @@ import {
   aluminium, bowlLining, bronze, castStone, concreteDeep, coping, domeSkin, entryTimber, flagCloth, foyerLight,
   galleryMetal, galleryShrubs, glazing, granite, hallScreenStone, lampGlass, lampIron, planterFinish, ribbed, roofDeck, satinMetal, stairStone, travertine,
 } from './materials.js';
-import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
+import { building, plan, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 
 // Count camera height so an aerial view can reuse vertices even on props
 // directly below it. Hold each tier for 12 m on either side of a cut.
@@ -113,6 +113,14 @@ export function streetChunks(street, shadows, benches, mass) {
   }
   const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
   return new CityChunks(street.group, [
+    // Install while the avenue slabs are open so the bays join the paving
+    // and the colliders enter the street in their original order.
+    {
+      id: 'benches-saint-pauls',
+      bounds: { minX: 109, maxX: 132, minZ: -121, maxZ: -60, minY: STREET - 0.1, maxY: STREET + 1 },
+      ...fittings,
+      build: ({ boulevardBenches }, slabs) => boulevardBenches(plan.paths, slabs, shadows),
+    },
     // Covers, grates and warning plates extend beyond the walkable grid.
     {
       id: 'downtown-sidewalks',

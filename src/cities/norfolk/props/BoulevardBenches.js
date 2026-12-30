@@ -31,7 +31,7 @@ function frames() {
   rest.lineTo(0.158, 0.574);
   rest.bezierCurveTo(0.192, 0.678, -0.1, 0.624, -0.245, 0.626);
   rest.closePath();
-  const pin = (r, width, x) => new THREE.CylinderGeometry(r, r, width, 12).toNonIndexed()
+  const pin = (r, width, x) => new THREE.CylinderGeometry(r, r, width, 12)
     .rotateZ(Math.PI / 2).translate(x, 0.346, 0);
   iron.push(pin(0.031, 2 * leg, 0));
   for (const x of [-leg, leg]) {

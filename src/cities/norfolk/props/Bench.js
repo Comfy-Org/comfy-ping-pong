@@ -16,9 +16,11 @@ function boards(length) {
     [-a + c, -b], [a - c, -b], [a, c - b], [a, b - c],
     [a - c, b], [c - a, b], [-a, b - c], [-a, c - b],
   ].map(([z, y]) => new THREE.Vector2(z, y)));
+  // Extrude once per bench style. Each copy gets its own grain and pose.
+  const board = section(profile, length);
   const slats = [];
   function slat(y, z, angle) {
-    const g = section(profile, length);
+    const g = new THREE.BufferGeometry().copy(board);
     const { position, uv } = g.attributes;
     for (let i = 0; i < position.count; i++) {
       const v = 0.5 + (position.getZ(i) - position.getY(i)) / 0.12;
@@ -43,22 +45,25 @@ export function buildBenches(label, sites, shadows, { length, leg, feet }, { iro
   for (const x of [-leg, leg]) {
     // Flush pins pick up the light along the top and bottom back rails.
     for (const y of [0.551, 0.845]) {
-      brass.push(new THREE.CylinderGeometry(0.012, 0.012, 0.007, 8).toNonIndexed()
+      brass.push(new THREE.CylinderGeometry(0.012, 0.012, 0.007, 8)
         .rotateX(Math.PI / 2 - 0.178).translate(x, y, -0.183 - (y - 0.551) * 0.18));
     }
     for (const z of feet) {
-      iron.push(new THREE.BoxGeometry(0.16, 0.035, 0.13).toNonIndexed().translate(x, 0.0175, z));
+      iron.push(new THREE.BoxGeometry(0.16, 0.035, 0.13).translate(x, 0.0175, z));
       for (const sign of [-1, 1]) {
-        brass.push(new THREE.CylinderGeometry(0.012, 0.012, 0.012, 6).toNonIndexed()
+        brass.push(new THREE.CylinderGeometry(0.012, 0.012, 0.012, 6)
           .translate(x + sign * 0.061, 0.041, z));
       }
     }
   }
   const group = new THREE.Group();
   group.name = label;
+  // Only the iron mixes extruded profiles with indexed primitives.
+  // Keep the native indices on the brass pins and bosses at every tier.
+  const frames = mergeGeometries(iron.map(part => part.index ? part.toNonIndexed() : part));
   const meshes = [
     [boards(length), benchTimber(), 'Oiled timber slats'],
-    [mergeGeometries(iron), lampIron(), 'Cast bench frames'],
+    [frames, lampIron(), 'Cast bench frames'],
     [mergeGeometries(brass), lampBrass(), 'Brass fittings'],
   ].map(([geometry, material, name]) => {
     const mesh = new THREE.InstancedMesh(geometry, material, sites.length);
