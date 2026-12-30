@@ -173,8 +173,8 @@ export function rimPanel(radius, beam, lip, soffit, rim, span) {
   const outline = [[0, 0.055], [seat - 1.46, 0.055], [seat - 1.41, 0],
     [seat + 0.05, 0], [seat + 0.13, 0.075], [seat + 0.13, 0.15],
     [seat + 0.21, 0.15], [seat + 0.26, 0.11],
-    [edge - 0.19, h - 0.53], [edge - 0.04, h - 0.53],
-    [edge, h - 0.49], [edge, h - 0.1],
+    [edge - 0.34, h - 0.84], [edge - 0.3, h - 0.72],
+    [edge - 0.06, h - 0.72], [edge, h - 0.66], [edge, h - 0.1],
     [edge - 0.35, h - 0.1], [edge - 0.87, h - 0.96],
     [seat - 0.28, h - 0.96], [0, 0.67]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
@@ -197,9 +197,9 @@ export function rimPanel(radius, beam, lip, soffit, rim, span) {
     // The rim projects over the inclined bank. Keep the underside
     // in shade all the way around, including above the fork heads.
     const fascia = radial > 0.96 && r > lip - 0.1;
-    const light = Math.abs(along) > 0.9 ? 0.42 : fascia ? 1.12
+    const light = Math.abs(along) > 0.9 ? 0.42 : fascia ? 1.22
       : y < 0.04 ? 0.65 - 0.38 * contact
-        : normal.getY(i) < -0.9 ? 0.33 : 0.44 + 0.43 * rise;
+        : normal.getY(i) < -0.9 ? 0.33 : 0.41 + 0.34 * rise;
     uv.setXY(i, u / 4, (y + r - radius) / 8);
     tone.push(light, light, light * (1 - 0.06 * rise));
   }

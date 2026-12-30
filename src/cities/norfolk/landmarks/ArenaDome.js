@@ -17,20 +17,32 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
   const centre = base + rise - sphere, rho = sphere + coating;
   const foot = Math.acos((join - centre) / rho), head = Math.asin(opening / rho);
   const x = rho * Math.sin(foot);
-  // Over the ring beam the coating turns up just inside the collector.
-  // Control the short level run and the longer spherical tangent
-  // independently so the shoulder doesn't flatten into a wide shelf.
+  const profile = [], slopes = [];
   const seam = new THREE.Vector2(x, join);
   const tangent = run => new THREE.Vector2(x + run, join - run * Math.tan(foot));
-  const roll = opening
-    ? new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x - 0.92, bed.y), tangent(4.2), seam)
-    : new THREE.QuadraticBezierCurve(bed, tangent((join - bed.y) / Math.tan(foot)), seam);
-  const profile = [], slopes = [];
-  const shoulder = opening ? 24 : 8;
-  for (let i = 0; i < shoulder; i++) {
-    const tangent = roll.getTangent(i / shoulder);
-    slopes.push(Math.atan2(tangent.y, -tangent.x));
-    profile.push(roll.getPoint(i / shoulder));
+  function arc(start, control, end, count) {
+    const curve = new THREE.QuadraticBezierCurve(start, control, end);
+    for (let i = 0; i < count; i++) {
+      const t = i / count;
+      const direction = curve.getTangent(t);
+      slopes.push(Math.atan2(direction.y, -direction.x));
+      profile.push(curve.getPoint(t));
+    }
+  }
+  if (opening) {
+    // The structural sphere springs inside the glass. Carry the outer
+    // surface over the ring beam on a shallower arc, keeping the fall
+    // right up to the cove at the gutter. The two controls and the
+    // junction lie on one line, so both arcs share a tangent there.
+    const cove = 0.72;
+    const run = bed.x - x - cove;
+    const inner = tangent(run / 2);
+    const outer = new THREE.Vector2(bed.x - cove / 2, bed.y);
+    const junction = outer.clone().lerp(inner, cove / (run + cove));
+    arc(bed, outer, junction, 8);
+    arc(junction, inner, seam, 60);
+  } else {
+    arc(bed, tangent((join - bed.y) / Math.tan(foot)), seam, 8);
   }
   for (let i = 0; i <= rows; i++) {
     const a = foot + (head - foot) * (i / rows);
@@ -57,13 +69,18 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
       0.25 + 0.75 * THREE.MathUtils.smoothstep(r - opening, 0.82, 2.13),
       0.46 + 0.54 * THREE.MathUtils.smoothstep(d, 0, 0.65),
     ) : 1.02;
-    // Neutralise the warm substrate under the white sprayed finish.
-    // Keep the stipple, with cooler sky light down the shoulder.
-    const shoulderShade = THREE.MathUtils.smoothstep(r, 17, 52);
-    const light = contact * (1.22 - 0.09 * shoulderShade);
-    const wash = opening ? 1 - THREE.MathUtils.smoothstep(d, 0.48, 1.18) : 0;
-    tint.setXYZ(i, light * (1 + 0.12 * wash), light * (1.16 + 0.15 * wash),
-      light * (1.43 + 0.08 * shoulderShade + 0.2 * wash));
+    // Buff coating fades towards the crown. Broad overlapping runs
+    // follow the slope, with lighter patches between the radial laps.
+    // Sample the same azimuth at both sides of the lathe seam.
+    const angle = (Math.floor(i / profile.length) % sides) * 2 * Math.PI / sides;
+    const shoulder = THREE.MathUtils.smoothstep(r, 16, 49);
+    const sweep = Math.sin(d * 1.8 + 0.35 * Math.cos(5 * angle));
+    const lap = Math.cos(24 * angle + 0.08 * Math.sin(d));
+    const patch = Math.sin(13 * angle + d * 0.42) * Math.cos(7 * angle - d * 0.8);
+    const finish = opening ? 1.02 - 0.13 * shoulder + 0.026 * sweep
+      - 0.065 * Math.max(0, lap) ** 8 + 0.12 * Math.max(0, patch) ** 2 : 1.08;
+    const light = contact * finish;
+    tint.setXYZ(i, light, light * 1.025, light * (1.07 + 0.08 * shoulder));
     // Unfold the surface along its meridians onto a disc. A metre
     // along the arc always covers the same number of texels, even
     // across the last meridian. Use an unused corner for the hood.
@@ -92,10 +109,10 @@ export function arenaDome(cx, cz, { intrados, soffit, lip, rim }, { sweep, trim,
   sweep(edges, [fold, toe], SIDES);
   sweep(trim, [toe, [lip - 0.89, rim - 0.82], [lip - 1.06, rim - 0.82], bed], SIDES);
 
-  // The clear span fixes the curvature. Ease the last five metres
-  // of rise over the edge beam, tangent to the level collector bed.
-  const dome = cap(intrados, CROWN - soffit, soffit, VENT, 80, SIDES,
-    new THREE.Vector2(...bed), bed[1] + 5, COAT);
+  // Keep the measured spherical crown above the shoulder. Redistribute
+  // the profile rows towards the broader outer slope.
+  const dome = cap(intrados, CROWN - soffit, soffit, VENT, 36, SIDES,
+    new THREE.Vector2(...bed), CROWN - 3.5, COAT);
   shell.add(dome.geometry, cx, 0, cz);
 
   // Lift the shallow hood clear of the shell on a recessed ventilator.
