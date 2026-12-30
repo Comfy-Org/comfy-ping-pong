@@ -187,6 +187,16 @@ function pediment(mass, bricks, glass, f, x, half, harbour) {
   }
 }
 
+// Fit whole upright bricks over the casing, with a narrow mortar bed.
+function soldierCourse({ band, panel }, l, r, base, top) {
+  const count = Math.round((r - l) / 0.104), pitch = (r - l) / count;
+  band(l, r, base, top, 0.059, cornice);
+  for (let i = 0; i < count; i++) {
+    const u = l + i * pitch;
+    panel(u + 0.005, u + pitch - 0.005, base + 0.011, top - 0.011, i % 5 ? brick : masonry[1], 0.067);
+  }
+}
+
 // The pairs of tall doors have a white casing inside a soldier
 // course. Keep the middle gallery doors on their clapboard backing.
 function balconyDoors(glass, f, x, w, y, seed, masonryWall) {
@@ -196,14 +206,7 @@ function balconyDoors(glass, f, x, w, y, seed, masonryWall) {
   f.band(l - 0.063, r + 0.063, head, head + 0.064, 0.148, lintel);
   f.band(x - 0.044, x + 0.044, y, head, 0.117, lintel);
   for (const u of [x - 0.117, x + 0.117]) f.panel(u - 0.016, u + 0.016, y + 1.07, y + 1.29, bronze, 0.13);
-  if (masonryWall) {
-    const count = Math.round((w + 0.34) / 0.104), pitch = (w + 0.34) / count;
-    f.band(l - 0.17, r + 0.17, head + 0.064, head + 0.284, 0.059, cornice);
-    for (let i = 0; i < count; i++) {
-      const u = l - 0.17 + i * pitch;
-      f.panel(u + 0.005, u + pitch - 0.005, head + 0.075, head + 0.273, i % 5 ? brick : masonry[1], 0.067);
-    }
-  }
+  if (masonryWall) soldierCourse(f, l - 0.17, r + 0.17, head + 0.064, head + 0.284);
 }
 
 // The street ends have a pair of full height bays flanked by narrow
@@ -368,17 +371,51 @@ function hip(mass, f, run, width, top, shingles) {
   f.band(half - 0.13, run - half + 0.13, top + 2.74, top + 2.91, 0.26 - half, slate, -half - 0.26);
 }
 
-// The upper lights are divided while the lower panes remain clear.
-function dukeWindow(glass, f, x, y, width, count) {
-  sash(glass, f, x, width, y, 2.04, count, 1);
-  const step = (width - .1) / count;
+// Continue the bond across the foot of the gables and porches. Keep
+// the brick skin and the sloping cap within the original plinth depth.
+function dukePlinth(mass, bricks, f, l, r) {
+  const foot = f.rect(l, r, 0.12, 0);
+  f.band(l, r, 0, 0.24, 0.103, masonry[2]);
+  brickFace(bricks, f.point(l, 0.103), f.point(r, 0.103), 0.24, masonry[2], 0, { offset: l });
+  mass.loft(foot, foot, 0.24, 0.28, FRONTAGE.stone);
+  mass.loft(foot, f.rect(l, r, 0.038, 0), 0.28, 0.32, cornice, { cap: true });
+}
+
+// The Duke Street pairs and tower triples share a three-over-one sash.
+// Keep the short brick head below the knees of the projecting bays.
+function dukeWindow(mass, glass, f, x, y, width, count) {
+  const { band, point, rect } = f;
+  const l = x - width / 2, r = x + width / 2, head = y + 2.04;
+  const rail = y + 1.3, pitch = (width - 0.1) / count;
+  soldierCourse(f, l - 0.08, r + 0.08, head, head + 0.16);
+  band(l, r, y, head, 0.033, slate);
+  band(l, r, head - 0.09, head, 0.116, lintel);
+  band(l - 0.028, r + 0.028, head - 0.026, head, 0.137, cornice, 0.116);
+  band(l, r, y, y + 0.088, 0.109, lintel);
+  for (let i = 0; i <= count; i++) {
+    const u = l + 0.05 + i * pitch;
+    band(u - 0.05, u + 0.05, y + 0.088, head - 0.09, 0.097, cornice);
+    band(u - 0.031, u + 0.031, y + 0.088, head - 0.09, 0.122, lintel, 0.097);
+  }
+  // The lower sash sits behind the divided upper lights. Return the
+  // meeting rail and glazing bars into the stepped frame at both ends.
   for (let i = 0; i < count; i++) {
-    const mid = x + (i + .5 - count / 2) * step;
-    for (const u of [mid - step / 6, mid + step / 6]) {
-      f.panel(u - .014, u + .014, y + 1.32, y + 1.96, lintel, .096);
+    const a = l + 0.1 + i * pitch, b = a + pitch - 0.1;
+    glass.panel(point(a), point(b), y + 0.088, rail - 0.04, windows[(i + 3) % windows.length], 0.056, windows[1]);
+    glass.panel(point(a), point(b), rail + 0.034, head - 0.09, windows[1], 0.079, sky);
+    band(a, b, rail - 0.04, rail + 0.034, 0.115, lintel, 0.032);
+    for (const t of [1 / 3, 2 / 3]) {
+      const u = a + (b - a) * t;
+      band(u - 0.014, u + 0.014, rail + 0.034, head - 0.09, 0.103, lintel, 0.074);
     }
   }
-  f.band(x - width / 2 - .08, x + width / 2 + .08, y - .12, y, .15, lintel);
+
+  // Pitch the sill out to a bevelled drip within the old projection.
+  const sill = d => rect(l - 0.08, r + 0.08, d, 0);
+  const nose = sill(0.15);
+  mass.loft(sill(0.128), nose, y - 0.12, y - 0.098, cornice, { soffit: true });
+  mass.loft(nose, nose, y - 0.098, y - 0.025, lintel);
+  mass.loft(nose, sill(0.087), y - 0.025, y, lintel, { cap: true });
 }
 
 // The three-storey side on Duke has paired projecting windows, with
@@ -390,7 +427,7 @@ function dukePavilion(mass, bricks, glass, shingles, f, x, half, brickFront = fa
   for (const side of [-1, 1]) {
     const u = x + side * half / 2;
     oriel(mass, glass, f, u, .06, true, 2);
-    dukeWindow(glass, f, u, .84, 1.96, 2);
+    dukeWindow(mass, glass, f, u, .84, 1.96, 2);
   }
 }
 
@@ -404,7 +441,7 @@ function dukePorches(mass, glass, f, l, r) {
   for (let i = 0; i < 2; i++) {
     const x = l + (i + .5) * pitch;
     const width = pitch - .48;
-    dukeWindow(glass, f, x, .82, 1.87, 2);
+    dukeWindow(mass, glass, f, x, .82, 1.87, 2);
     for (const y of [first, first + floor]) {
       balconyDoors(glass, f, x, 2.08, y, i, false);
       balcony(f, x, width, y, 1.22);
@@ -437,7 +474,7 @@ function dukeTower(mass, bricks, glass, shingles, f, width) {
   const x = width / 2;
   const front = face(mass, tower[0], tower[1]);
   for (const y of [.84, first + .67, first + floor + .67]) {
-    dukeWindow(glass, front, x, y, 2.52, 3);
+    dukeWindow(mass, glass, front, x, y, 2.52, 3);
   }
   around(mass, tower, (wall, i) => {
     brickFace(bricks, tower[i], tower[(i + 1) % 4], top, brick, i ? base : 0);
@@ -468,11 +505,14 @@ export function freemasonHarbour(mass, bricks, { ring }, glass, shingles) {
     if (i === 15) {
       const width = 5.26;
       dukeTower(mass, bricks, glass, shingles, f, width);
+      dukePlinth(mass, bricks, f, width, w);
       dukePorches(mass, glass, f, width, w);
       band(width, w, top - .23, top + .38, .56, lintel);
       return;
     }
-    if (i === 4) {
+    if (i === 17 || i === 19 || i === 21 || i === 23) {
+      dukePlinth(mass, bricks, f, 0, w);
+    } else if (i === 4) {
       band(0, l, 0, 0.32, 0.12, masonry[2]);
       band(r, w, 0, 0.32, 0.12, masonry[2]);
     } else band(0, w, 0, 0.32, 0.12, masonry[2]);
@@ -488,7 +528,7 @@ export function freemasonHarbour(mass, bricks, { ring }, glass, shingles) {
       dukePorches(mass, glass, f, 0, w / 2 - half);
       dukePorches(mass, glass, f, w / 2 + half, w);
     } else if (i === 23) {
-      for (const y of [.84, first + .67, first + floor + .67]) dukeWindow(glass, f, w / 2, y, 2.08, 2);
+      for (const y of [.84, first + .67, first + floor + .67]) dukeWindow(mass, glass, f, w / 2, y, 2.08, 2);
     } else if (i === 4 || i === 12) {
       streetFront(mass, bricks, glass, f, i === 4, true);
     } else if (i === 3 || i === 11) {
