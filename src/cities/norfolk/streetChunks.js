@@ -10,7 +10,7 @@ import {
   aluminium, bowlLining, bronze, castStone, concreteDeep, coping, domeSkin, entryTimber, flagCloth, foyerLight,
   galleryMetal, galleryShrubs, glazing, granite, hallScreenStone, lampGlass, lampIron, planterFinish, ribbed, roofDeck, satinMetal, stairStone, travertine,
 } from './materials.js';
-import { building, plan, PLAZA, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
+import { building, plan, PLAZA, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
 
 // Count camera height so an aerial view can reuse vertices even on props
 // directly below it. Hold each tier for 12 m on either side of a cut.
@@ -71,6 +71,7 @@ function venueRanges(surfaces) {
   };
 }
 
+const loadDowntown = () => import('./DowntownLandmarks.js');
 const loadTownPoint = () => import('./TownPointDistrict.js');
 const loadScope = () => import('./ScopeDistrict.js');
 
@@ -100,6 +101,8 @@ function plazaGardens(shadows, benches) {
 export function streetChunks(street, shadows, benches, mass) {
   const arena = building(SCOPE_ARENA);
   const hall = building(CHRYSLER_HALL);
+  const church = building(EPWORTH);
+  const school = building(ANDREWS);
   let parkHardware;
   const parkSite = () => ({ mass, group: new Group(), colliders: street.colliders, shadows, street: STREET });
   // Each fountain's moving drops stay inside its eight-metre spray sphere.
@@ -389,6 +392,21 @@ export function streetChunks(street, shadows, benches, mass) {
       load: loadScope,
       build: ({ buildScopeArena }) => buildScopeArena(arena.ring, shadows),
     },
+    church?.ring.length === 9 && {
+      id: 'epworth-stone', load: loadDowntown,
+      bounds: { minX: -291, maxX: -254, minZ: 232, maxZ: 264, minY: STREET, maxY: 32 },
+      // Split at gaps between the nave, tower and turrets, in a single draw per pass.
+      cullRanges: true,
+      rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, 6, 384),
+      build: ({ buildEpworth }) => buildEpworth(mass, church, shadows),
+    },
+    school && {
+      id: 'andrews-glazing', load: loadDowntown,
+      bounds: { minX: -217, maxX: -176, minZ: 363, maxZ: 394, minY: STREET, maxY: 7 },
+      // A view across a corner can miss entire rows between visible panes.
+      cameraOnly: true, cullRanges: 'compact', rangeSize: 2,
+      build: ({ buildAndrews }, surfaces) => buildAndrews(mass, school, shadows, surfaces),
+    },
     {
       id: 'pavilion', cullRanges: true,
       // Check proximity once per four triangles (two fabric quads).
@@ -401,7 +419,7 @@ export function streetChunks(street, shadows, benches, mass) {
         return nearbyPartRanges(position.array, { trianglesPerPart: 4, radius: 10, maxParts: 96 });
       },
       bounds: { minX: 15, maxX: 67, minZ: 130, maxZ: 158, minY: -2, maxY: 12 },
-      load: () => import('./landmarks/PerryPavilion.js'),
+      load: loadDowntown,
       build: ({ buildPavilion }) => buildPavilion(shadows),
     },
     hall && {
