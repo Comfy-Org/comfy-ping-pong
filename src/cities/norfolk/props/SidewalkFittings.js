@@ -4,8 +4,9 @@ import { sill } from './BrambletonWalk.js';
 import { walkMetal, FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 
-// The districts are ready after paving. Fetch their castings together
-// while retaining separate bounds and instance lists in CityChunks.
+// Fetch the castings together. Install each bench row while its paving
+// is open, then build the remaining fittings from the finished layout.
+export { buildGreenBenches } from './GreenBenches.js';
 export { boulevardBenches } from './BoulevardBenches.js';
 export { brambletonFittings } from './BrambletonFittings.js';
 export { granbyFittings } from './GranbyFittings.js';

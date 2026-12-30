@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { benchTimber, lampIron, lampBrass } from '../materials.js';
 
 // Side elevation in metres. Local +Z faces the walk.
@@ -16,11 +16,12 @@ function boards(length) {
     [-a + c, -b], [a - c, -b], [a, c - b], [a, b - c],
     [a - c, b], [c - a, b], [-a, b - c], [-a, c - b],
   ].map(([z, y]) => new THREE.Vector2(z, y)));
-  // Extrude once per bench style. Each copy gets its own grain and pose.
-  const board = section(profile, length);
+  // Index the profile once, keeping the normal seams along the bevels.
+  // Clone plain buffers so each grain strip and pose needs no extrusion.
+  const board = mergeVertices(new THREE.BufferGeometry().copy(section(profile, length)));
   const slats = [];
   function slat(y, z, angle) {
-    const g = new THREE.BufferGeometry().copy(board);
+    const g = board.clone();
     const { position, uv } = g.attributes;
     for (let i = 0; i < position.count; i++) {
       const v = 0.5 + (position.getZ(i) - position.getY(i)) / 0.12;
@@ -61,13 +62,16 @@ export function buildBenches(label, sites, shadows, { length, leg, feet }, { iro
   // Only the iron mixes extruded profiles with indexed primitives.
   // Keep the native indices on the brass pins and bosses at every tier.
   const frames = mergeGeometries(iron.map(part => part.index ? part.toNonIndexed() : part));
+  const timber = boards(length);
   const meshes = [
-    [boards(length), benchTimber(), 'Oiled timber slats'],
+    [timber, benchTimber(), 'Oiled timber slats'],
     [frames, lampIron(), 'Cast bench frames'],
     [mergeGeometries(brass), lampBrass(), 'Brass fittings'],
   ].map(([geometry, material, name]) => {
     const mesh = new THREE.InstancedMesh(geometry, material, sites.length);
     mesh.name = name;
+    // The indexed slats share all reusable corners even at the closest tier.
+    if (geometry === timber) mesh.userData.lodLimit = false;
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
     return mesh;

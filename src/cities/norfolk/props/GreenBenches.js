@@ -2,10 +2,7 @@ import * as THREE from 'three';
 import { STREET } from '../landmarks/Podium.js';
 import { strips } from '../plan.js';
 import { buildBenches, section } from './Bench.js';
-
-// Distances from the cinema end of the straight walk. The inset
-// brick panels share these centres with both rows of seats.
-export const seatOffsets = [10.6, 21.1];
+import { seatOffsets } from './GreenPaving.js';
 
 const LENGTH = 2.04, LEG = 0.87, FEET = [-0.21, 0.224];
 

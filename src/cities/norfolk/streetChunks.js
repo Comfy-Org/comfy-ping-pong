@@ -113,8 +113,14 @@ export function streetChunks(street, shadows, benches, mass) {
   }
   const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
   return new CityChunks(street.group, [
-    // Install while the avenue slabs are open so the bays join the paving
+    // Install while the paths and slabs are open so the bays join the paving
     // and the colliders enter the street in their original order.
+    {
+      id: 'benches-green',
+      bounds: { minX: -58, maxX: -4, minZ: 290, maxZ: 357, minY: STREET - 0.1, maxY: STREET + 1 },
+      ...fittings,
+      build: ({ buildGreenBenches }, { avenues, paving }) => buildGreenBenches(plan.paths, avenues, shadows, paving),
+    },
     {
       id: 'benches-saint-pauls',
       bounds: { minX: 109, maxX: 132, minZ: -121, maxZ: -60, minY: STREET - 0.1, maxY: STREET + 1 },
