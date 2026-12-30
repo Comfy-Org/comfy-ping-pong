@@ -142,7 +142,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const bendCurbs = run(yarmouth, [[-495.13, 324.67], [-503.45, 307.14]]);
   const [aisleCurb] = run(yarmouth, [[-511.16, 291.36], [-521.2, 271.41]], [-1]);
   const [courtCurb] = run(yarmouth, [[-532.6, 248.65], [-539.18, 235.44]], [-1]);
-  run(mews, [[-506.97, 358.92], m[7], [-490.72, 359.82]], [1]);
+  const [mewsCurb] = run(mews, [[-506.97, 358.92], m[7], [-490.72, 359.82]], [1],
+    { frameInlets: true, fitEnds: true });
   // The west gutter doubles as the edge of a parallel parking aisle.
   banks(mass, borders, [[-511.16, 291.36], [-524.3, 265.25]], yarmouth.width, [1], false);
   const sharedBank = borders.at(-1);
@@ -170,9 +171,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   brickWalk([[-411.78, 305.46], [-409.01, 352.94], laneWalk, south[5]], 2);
   brickWalk([[-408.95, 353.55], [-410.25, 398], [-412.42, 420.65]], 2.1);
 
-  // Follow the curved Mews curb to its first stoop. On the opposite
-  // bank the bays project to the gutter, leaving room only for a sill.
-  brickWalk([[-488.9, 353.9], [-502.2, 352.9], [-507.12, 353.09]]);
+  // Turn the Yarmouth walk onto the brick approaches to the Mews.
   clay.shape([[-491, 352.98], [-489.44, 350.47], [-486.2, 353.12],
     [-485.84, 356.43], [-489.65, 356.04], [-491.43, 354.04]]);
   clay.shape([[-477.84, 353.97], [-475.16, 353.52], [-472.51, 355.95],
@@ -305,7 +304,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   paving.sill(bay[6], bay[7]);
   paving.sill(bay[7], bay[8]);
   const surfaces = { paving, setts, tables, clay, crossingBed, bars };
-  mewsBays(surfaces, mouth, mews.width, bay);
+  mewsBays({ ...surfaces, mass, borders }, mouth, mews.width, bay, mewsCurb);
   const service = road(20587798);
   freemasonDrive(surfaces, mass, service, paths.get(1215394610).pts);
   const workshop = plan.buildings.find(b => b.id === 407401931);

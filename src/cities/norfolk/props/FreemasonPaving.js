@@ -39,7 +39,7 @@ export function freemasonPaving() {
   // Follow the actual mitres, with a long channel against the curb
   // and shorter, darker granite blocks against the cobbled street.
   // A catch basin replaces a full stone, clear of the lowered ends.
-  function gutter({ stations }, { frameInlets = false } = {}) {
+  function gutter({ stations }, { frameInlets = false, fitEnds = false } = {}) {
     for (let i = 1; i < stations.length; i++) {
       const a = stations[i - 1], b = stations[i];
       const [x, z] = a(0), [u, v] = b(0);
@@ -51,9 +51,15 @@ export function freemasonPaving() {
         return [x + (u - x) * j / count, z + (v - z) * j / count];
       };
       for (let j = 0; j < count; j++) {
-        // The outer end of Yarmouth continues past the retained blocks.
-        if (Math.hypot(...at(j + 0.5, 0)) > 618) continue;
-        if (count >= 8 && (j === 2 || (count >= 22 && j === count - 3))) {
+        // Keep the clearance for inlet frames. At the edge of the
+        // Mews a whole stone can still fit beyond the last inlet.
+        const inlet = count >= 8 && (j === 2 || (count >= 22 && j === count - 3));
+        if (Math.hypot(...at(j + 0.5, 0)) > 618) {
+          if (!fitEnds || inlet) continue;
+          const outside = k => Math.hypot(...at(k, 0)) >= 620 || Math.hypot(...at(k, 0.42)) >= 620;
+          if (outside(j) || outside(j + 1)) continue;
+        }
+        if (inlet) {
           drains.push([...at(j + 0.5, 0.36), Math.atan2(z - v, u - x)]);
           // Squared end stones return around the iron frame where
           // the channel opens out onto the asphalt past the Mews.
