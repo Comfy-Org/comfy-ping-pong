@@ -113,6 +113,13 @@ export function streetChunks(street, shadows, benches, mass) {
   }
   const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
   return new CityChunks(street.group, [
+    // Covers, grates and warning plates extend beyond the walkable grid.
+    {
+      id: 'downtown-sidewalks',
+      bounds: { minX: -610, maxX: 610, minZ: -630, maxZ: 900, minY: STREET - 0.1, maxY: STREET + 0.1 },
+      ...fittings,
+      build: ({ downtownFittings }) => downtownFittings(street._sidewalkSites.downtown),
+    },
     // Cull the Brambleton kerbs and tree wells together, independently
     // of the citywide crossing plates and drains.
     {

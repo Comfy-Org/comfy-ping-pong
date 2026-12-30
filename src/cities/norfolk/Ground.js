@@ -30,7 +30,7 @@ import { assemblyDrive, monticelloMedian, platformRise, stationAprons, warehouse
 import { addMonticello } from './landmarks/Monticello.js';
 import { stationPlanting } from './landmarks/FireStation.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { streetChunks, streetProps, avenueProps, stationProps, gardenSeats, sidewalkProps } from './streetChunks.js';
+import { streetChunks, streetProps, avenueProps, stationProps, gardenSeats } from './streetChunks.js';
 import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
@@ -96,7 +96,7 @@ import { inletSeat, saintPaulsCrossings } from './props/SaintPaulsCrossings.js';
 import { boulevardBenches } from './props/BoulevardBenches.js';
 import { boulevardWalk } from './props/BoulevardWalk.js';
 import { granbyWalk } from './props/GranbyWalk.js';
-import { AvenueSlabs, buildSidewalkDetails } from './props/BrambletonWalk.js';
+import { AvenueSlabs, sidewalkSites } from './props/BrambletonWalk.js';
 import { promenade, waterfrontFloor, waterfrontZone } from './Promenade.js';
 import { townPointFestival } from './landmarks/TownPointDetails.js';
 import { marketApproach } from './props/MarketApproach.js';
@@ -217,7 +217,7 @@ export class Ground {
     this._land();
     await breathe();
     watersideWaterfront(mass, this._lay.bind(this));
-    this._streets(shadows, mass);
+    await this._streets(shadows, mass);
     await this.chunks.preloadIds(['brambleton-fittings', 'granby-fittings', 'saint-pauls-fittings', 'town-point-furniture']);
     this._sidewalkSites = null;
     const festival = new THREE.Group();
@@ -410,7 +410,7 @@ export class Ground {
   }
 
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
-  _streets(shadows, mass) {
+  async _streets(shadows, mass) {
     const kerbs = new Flat();
     const roadway = new Flat();
     for (const r of plan.roads) {
@@ -595,17 +595,19 @@ export class Ground {
     this.colliders.push(...boulevard.colliders);
     // The sidewalk build places the pads and colliders in street order.
     // Only the render meshes move to the separate district chunks.
-    const { group: fittings, sites } = buildSidewalkDetails(brambleton, crossings, shadows, boulevard, granby);
-    this._sidewalkSites = sites;
+    this._sidewalkSites = sidewalkSites(brambleton, crossings, shadows, boulevard, granby);
+    // Install the prefetched fittings before the crossing stones and
+    // signal heads to preserve material and shadow draw order.
+    await this.chunks.preloadIds(['downtown-sidewalks']);
     // The building depth bias hides flush stonework at walking height.
     const flags = new THREE.Mesh(cornerPaving.geometry(), surface.planterFinish());
     flags.name = 'Saint Pauls crossing flags';
     flags.receiveShadow = true;
-    fittings.add(flags);
-    // Split the paving at the gap between corners and cap dense runs
-    // around the slotted drains. The other fittings keep their instance LOD.
-    this.chunks.addStatic('downtown-sidewalks', fittings, {
-      ...sidewalkProps, cullRanges: mesh => mesh === flags,
+    flags.position.y = STREET;
+    // Only the camera draws these stones. Skip gaps between visible
+    // corners without submitting the intervening paving.
+    this.chunks.addStatic('crossing-flags', flags, {
+      cameraOnly: true, cullRanges: 'compact',
       rangeSize: nearbyTriangleRanges(cornerPaving.at, 3, 256),
     });
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
