@@ -195,6 +195,60 @@ function medianBed(pieces, hedge, finishSite) {
   }
 }
 
+// The two tangencies at the rounded tip, then the ends of the straight
+// curb along the crossing. The paving and garden share this outline.
+export const marketFork = [[308.41, 376.32], [308.71, 375.45], [315.41, 374.85], [313.17, 379.49]];
+
+// Measure the usable width parallel to the crossing. The two kerbs
+// converge at different angles, so offset each independently to leave
+// turf between the mulch and the brick soldier course.
+function refugeGarden(pieces, { street, shadows }) {
+  const [tipA, tipB, left, right] = marketFork;
+  const { length, point } = edgeFrame(left, right);
+  const ux = (right[0] - left[0]) / length, uz = (right[1] - left[1]) / length;
+  const bound = (tip, start, sign) => {
+    const [x, z] = point(start);
+    const dx = tip[0] - x, dz = tip[1] - z;
+    const slope = (dx * ux + dz * uz) / (dz * ux - dx * uz);
+    const inset = sign * 0.81 * Math.hypot(1, slope);
+    return depth => start + depth * slope + inset;
+  };
+  const a = bound(tipB, 0, 1), b = bound(tipA, length, -1);
+  const bed = (t, d) => {
+    const depth = 0.85 + 3.36 * t;
+    const half = (b(depth) - a(depth)) / 2;
+    const round = 0.32 * Math.max(0, 1 - t * 7) ** 2 + 0.09 * Math.max(0, 9 * t - 8) ** 2;
+    const [x, z] = point(a(depth) + half + d * (half - round), -depth);
+    const rise = (1 - d * d) * Math.min(1, t * 7, (1 - t) * 6);
+    return [x, 0.008 + 0.098 * rise, z];
+  };
+  const soil = tinted(new PlaneGeometry(1, 1, 22, 12), FRONTAGE.hotelGlass[0]);
+  const { position, color } = soil.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const [x, y, z] = bed(position.getX(i) + 0.5, position.getY(i) * 2);
+    const grain = Math.sin(31 * x + 12 * z) * Math.cos(27 * z - 13 * x);
+    const light = 0.84 - y * 3 + 0.14 * grain;
+    position.setXYZ(i, x, y * (1 + 0.09 * grain), z);
+    color.setXYZ(i, color.getX(i) * light, color.getY(i) * light, color.getZ(i) * light);
+  }
+  soil.computeVertexNormals();
+  pieces.add(soil);
+
+  // Step the planting down towards the waiting area. Stagger the
+  // outer flowers around the taller spine, stopping before the tip.
+  for (const [row, count] of [6, 5, 5, 4, 4, 3, 2, 1].entries()) {
+    for (let i = 0; i < count; i++) {
+      const phase = row * 2.4 + i * 1.7;
+      const d = ((i + 0.5) / count - 0.5) * 2;
+      const [x, y, z] = bed(0.082 + row * 0.116 + 0.016 * Math.sin(phase), d);
+      const size = 0.21 + 0.11 * (1 - Math.abs(d)) * Math.sin(row * Math.PI / 7) + 0.02 * Math.cos(phase);
+      const flower = Math.abs(d) > 0.45 ? flagColors[4] : row % 3 ? flagColors[3] : null;
+      tuft(pieces, x, y - 0.012, z, size, phase, flower);
+      shadows.disc(x, street, z, size * 0.74, size * 1.16, 0.48);
+    }
+  }
+}
+
 // Narrow planting pockets below the trees and at the two median
 // noses. Use the same folded leaves as the other downtown beds.
 export function marketDetails(mass, shade, shops, garden, frontage, hedge = []) {
@@ -239,7 +293,6 @@ export function marketDetails(mass, shade, shops, garden, frontage, hedge = []) 
   for (const [a, b, radius] of [
     [[260.48, 333.21], [263.14, 334.65], 0.57],
     [[296.84, 364.04], [294.1, 361.46], 0.5],
-    [[313.36, 376.71], [310.73, 376.12], 0.46],
   ]) {
     const { length, point } = edgeFrame(a, b);
     const end = (t, sign) => Array.from({ length: 9 }, (_, i) => {
@@ -256,6 +309,8 @@ export function marketDetails(mass, shade, shops, garden, frontage, hedge = []) 
     }
     finishSite();
   }
+  refugeGarden(pieces, garden);
+  finishSite();
   medianBed(pieces, hedge, finishSite);
   const mesh = pieces.mesh(planterFinish(), 'Market Street inlays and planting');
   mesh.position.y = street;
