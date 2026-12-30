@@ -272,20 +272,59 @@ function courtEntry(mass, bricks, glass, f, doors, depth) {
   doors.band(0, length, 2.445, 2.66, 0.105, masonry[2]);
 }
 
+// Each street bay has two opening transoms between fixed sidelights.
+// Set the low panes behind the main glass and stop the outer lights
+// below the cast beam ends. The taller pair continues up to the soffit.
+function streetPane(mass, glass, { point, rect, band }, l, r, tint, centre) {
+  const a = point(l), b = point(r);
+  glass.panel(a, b, 0.395, 0.75, tires, 0.029, windows[2]);
+  glass.panel(a, b, 0.821, 2.16, windows[2], 0.064, tint);
+  glass.panel(a, b, 2.621, centre ? 4.54 : 4.014, tint, 0.064, sky);
+  if (!centre) {
+    glass.panel(a, b, 2.231, 2.55, tint, 0.064, windows[3]);
+    return;
+  }
+
+  // Rebate the sash into the two horizontal rails. The folded sill
+  // clears the front of the frame and sheds water over the fixed light.
+  glass.panel(point(l + 0.036), point(r - 0.036), 2.267, 2.514, windows[1], 0.094, sky);
+  for (const x of [l, r - 0.036]) band(x, x + 0.036, 2.231, 2.55, 0.146, recess, 0.018);
+  for (const y of [2.231, 2.514]) band(l + 0.036, r - 0.036, y, y + 0.036, 0.146, recess, 0.018);
+  mass.loft(rect(l, r, 0.184, 0.103), rect(l, r, 0.142, 0.103), 2.213, 2.237, slate,
+    { cap: true, soffit: true });
+  for (const x of [l + 0.125, r - 0.125]) {
+    band(x - 0.059, x + 0.059, 2.517, 2.568, 0.161, tires, 0.115);
+    band(x - 0.047, x + 0.047, 2.539, 2.561, 0.175, roofs[1], 0.16);
+  }
+}
+
 // Narrow side panes flank the broad centre panes on both levels
 // of the brick drum. The lintel steps back between the end blocks.
-function brickWindows(glass, f, seed, upper) {
+function brickWindows(mass, glass, f, seed, upper) {
   const { length: w, band, panel, point } = f;
   const low = upper ? 5.16 : 0.31, high = upper ? 7.38 : 4.62;
   const divisions = upper ? [0, 0.14, 0.5, 0.86, 1] : [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1];
   const centre = upper ? 0.138 : 0.081;
   panel(0, w, low, high, tires, 0);
+  // The brick jambs hide the outermost part of each street sidelight.
+  // Fit the glass between the projecting posts.
+  const jamb = 0.228;
+  let left = jamb;
   for (const [j, t] of divisions.entries()) {
     const x = t * w;
     const half = t === 0.5 ? centre : t === 0 || t === 1 ? 0.058 : 0.027;
     band(x - half, x + half, low, high, t === 0.5 ? 0.146 : 0.102, tires);
-    if (j) glass.panel(point(w * divisions[j - 1] + 0.021), point(x - 0.021),
-      low + 0.066, high - 0.058, windows[2], 0.036, officeGlass[(seed + j) % 4]);
+    if (!j) continue;
+    const tint = officeGlass[(seed + j) % 4];
+    if (upper) {
+      glass.panel(point(w * divisions[j - 1] + 0.021), point(x - 0.021),
+        low + 0.066, high - 0.058, windows[2], 0.036, tint);
+    } else {
+      const right = t === 1 ? w - jamb : x - half;
+      streetPane(mass, glass, f, left, right, tint, j === 3 || j === 4);
+      left = x + half;
+      if (t !== 0.5 && t !== 1) band(x - 0.022, x + 0.022, 0.395, 4.014, 0.134, recess, 0.096);
+    }
   }
   if (upper) {
     // Two opening lights sit inside the fixed sidelights. The bottom
@@ -300,7 +339,16 @@ function brickWindows(glass, f, seed, upper) {
     band(0, w, high + 0.03, 7.74, 0.18, roofs[1], -0.38);
     band(0, w, high + 0.03, high + 0.062, 0.2, bronze, 0.13);
   } else {
-    for (const y of [0.75, 2.16, 2.55]) band(0, w, y, y + 0.071, 0.119, tires);
+    // Keep the narrow pressure caps in front of the rail ends. The
+    // deeper centre post has a recessed joint between its two covers.
+    for (const y of [0.75, 2.16, 2.55]) {
+      band(0, w, y, y + 0.071, 0.119, tires);
+      panel(jamb, w - jamb, y + 0.018, y + 0.053, recess, 0.124);
+    }
+    for (const x of [w / 2 - 0.074, w / 2 + 0.008]) {
+      band(x, x + 0.066, 0.395, 4.54, 0.164, slate, 0.142);
+    }
+    band(0.13, w - 0.13, 0.37, 0.395, 0.122, tires);
   }
 }
 
@@ -309,7 +357,7 @@ function brickWindows(glass, f, seed, upper) {
 function mezzanineWindow(mass, bricks, glass, opening, i) {
   const { point, length: w } = opening;
   const frame = face(mass, point(0, -0.26), point(w, -0.26));
-  brickWindows(glass, frame, i, true);
+  brickWindows(mass, glass, frame, i, true);
   for (const u of [0, w]) {
     const front = point(u), back = point(u, -0.23);
     brickFace(bricks, u ? back : front, u ? front : back, 7.74, masonry[1], 5.16, { rise: 5.16 });
@@ -440,7 +488,7 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
     if (i === 14 || i === 30) entrance(i, i === 30);
     else if (i % 2 === 0) {
       const f = chord(i, 1.32, -0.48);
-      brickWindows(glass, f, i, false);
+      brickWindows(mass, glass, f, i, false);
       drumSill(mass, bricks, f, i);
       const { length: w, band, point } = f;
       band(0, w, 4.54, 4.62, 0.41, tires, -0.55);
