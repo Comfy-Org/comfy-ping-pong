@@ -153,7 +153,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   // alignment at Duke, but bend with the road outside the row houses.
   const north = paths.get(400685125).pts, south = paths.get(1317014266).pts;
   brickWalk([north[0], north[1], north[2]]);
-  brickWalk([south[0], [-451.87, 279.62], south[2]]);
+  const terraceWalk = [south[0], [-451.87, 279.62]];
+  brickWalk([...terraceWalk, south[2]]);
   brickWalk([south[5], south[6], [-485.4, 327.5]]);
   brickWalk([[-488.5, 321.65], south[0]]);
   // Fill the tapered strips left between the straight mapped walks
@@ -207,7 +208,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   grass.shape([[-513, 312], [-543, 328], [-528, 354], [-493, 350]]);
 
   // Short paths through the front gardens, perpendicular to each
-  // door bay. The five portals in the long row share one pitch.
+  // door bay. Fit the long terrace separately below.
   const stoops = [
     [407401913, 0, 1.31, 3.85], [407401914, 3, 6.86, 3.05], [407401917, 4, 1.29, 2.23],
     [407401919, 2, 1.35, 3.75], [407401920, 2, 6.1, 2.62], [407401921, 2, 7.64, 1.98],
@@ -217,13 +218,11 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
     [407401933, 10, 1.21, 3.22], [407401933, 12, 1.23, 3.54], [407401933, 14, 1.52, 4.85],
     [407401933, 16, 1.22, 4.21], [407401933, 18, 1.26, 5.26],
   ];
-  for (let i = 0; i < 5; i++) stoops.push([407403176, 3, (i + 5 / 6) * 8.9, 4.09]);
   for (const [id, edge, station, depth] of stoops) {
     const { ring } = plan.buildings.find(b => b.id === id);
     const { point } = edgeFrame(ring[edge], ring[(edge + 1) % ring.length]);
     brickWalk([point(station, 0.13), point(station, depth)], 1.62);
-    if (id === 407403176) gardens.frontGarden(point, station);
-    if (id === 407403176 || id === 407401941 || (id === 407401933 && edge >= 16)) {
+    if (id === 407401941 || (id === 407401933 && edge >= 16)) {
       banks(mass, borders, [point(station - 0.8, depth - 0.22), point(station + 0.8, depth - 0.22)], 0, [1], false);
     }
   }
@@ -236,14 +235,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
     front.point(front.length, 4.71), front.point(-0.38, 5.13)]);
   const flats = plan.buildings.find(b => b.id === 407403217).ring;
   freemasonBend({ clay, gardens, paving }, rowBank, front, edgeFrame(flats[1], flats[2]));
-  // The gap narrows towards Duke. Set the trunks out from the actual
-  // curb face on the wider portion only, between the stoop approaches.
-  const curb = edgeFrame(...terrace);
-  for (const [i, t] of [19.6, 28.6, 37.5].entries()) {
-    const at = curb.point(t, freemason.width / 2 + 0.78);
-    gardens.well(at, 0.46);
-    trees.push({ id: 4074031760 + i, at, clearance: 4.3, spreading: true, size: 1.09 });
-  }
+  terracePaths({ clay, gardens, paving, trees }, terraceWalk, front, edgeFrame(...terrace), freemason.width / 2);
 
   mewsWall(mass, shadows);
   // Close the exposed corners of the brick walk either side of the
@@ -431,6 +423,44 @@ function buteAprons({ mass, borders, clay, paving, crossingBed, landings }, stre
   banks(mass, borders, [...fromRamp(shops, 1215394596, 1), ...turn], 0, [1]);
   banks(mass, borders, fromRamp(link, 1215394598, -1), 0, [-1]);
   return borders.at(-1);
+}
+
+// The street, brick walk and terrace converge towards Duke. Intersect
+// both sets of returns with the outside of the walk's soldier courses.
+function terracePaths({ clay, gardens, paving, trees }, [a, b], front, curb, roadEdge) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
+  const offset = ([x, z]) => ((x - a[0]) * dz - (z - a[1]) * dx) / length;
+  const reach = (point, edge) => {
+    const rate = offset(point(0, 1)) - offset(point(0, 0));
+    return t => (edge - offset(point(t, 0))) / rate;
+  };
+
+  // A pair of flush stone keys at the foot of each stair. Splay the
+  // brick margins out to the through walk without crossing its border.
+  const { point } = front, inner = reach(point, -1.2);
+  for (let i = 0; i < 5; i++) {
+    const gate = (i + 5 / 6) * front.length / 5;
+    gardens.frontGarden(point, gate);
+    const step = 1.41; // tuck the sill under the bottom riser
+    const foot = x => point(gate + x, step);
+    const mouth = x => point(gate + x, inner(gate + x));
+    clay.shape([foot(-0.91), foot(0.91), mouth(1.07), mouth(-1.07)]);
+    paving.sill(foot(-0.91), foot(0.91));
+    for (const side of [-1, 1]) {
+      paving.trim.curbBorder({ width: 0, stations: [
+        d => point(gate + side * (0.91 - d), step + 0.32),
+        d => mouth(side * (1.07 - d)),
+      ] });
+    }
+  }
+
+  const verge = (t, d) => curb.point(t, roadEdge + d);
+  const outer = reach(verge, 1.2);
+  for (const [i, t] of [19.6, 28.6, 37.5].entries()) {
+    const at = verge(t, 0.78);
+    gardens.treeStrip(verge, t, outer);
+    trees.push({ id: 4074031760 + i, at, clearance: 4.3, spreading: true, size: 1.09 });
+  }
 }
 
 // The mapped path runs from Bute to York. Measure back from York to

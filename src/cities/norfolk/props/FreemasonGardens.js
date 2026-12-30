@@ -94,11 +94,35 @@ export function freemasonGardens(mass, shrubs, shadows) {
   bed([-481.07, 332.56], [-479.25, 337.42]);
   bed([-475.78, 346.45], [-473.79, 352.35]);
 
+  // Flush planting pockets between the granite and the brick walk.
+  // Turn a file of short clay headers across each end of the mulch.
+  function treeStrip(point, center, outer) {
+    const near = 0.34, l = center - 1.18, r = center + 1.18;
+    mass.block([point(l, outer(l)), point(r, outer(r)), point(r, near), point(l, near)],
+      { top: 0.012, tone: t.bronze, roof: t.bronze, edges: false });
+    for (const [side, end] of [[-1, l], [1, r]]) {
+      const n = Math.round((outer(end) - near) / 0.12);
+      const at = (s, i) => point(s, near + (outer(s) - near) * i / n);
+      const a = side < 0 ? end - 0.21 : end, b = a + 0.21;
+      for (let i = 0; i < n; i++) {
+        const key = (cut, joint) => [at(a + cut, i + 1 - joint), at(b - cut, i + 1 - joint),
+          at(b - cut, i + joint), at(a + cut, i + joint)];
+        mass.loft(key(0, 0), key(0.008, 0.05), 0, 0.03, t.masonry[i % 3], { cap: true });
+      }
+      for (const [d, f] of [[0.94, 0.24], [0.72, 0.42], [0.49, 0.25]]) {
+        const s = center + side * d;
+        const [x, z] = point(s, near + (outer(s) - near) * f);
+        const h = 0.14 + 0.05 * Math.cos(s * 7);
+        shrubs.add(new IcosahedronGeometry(1, 1).scale(0.24, h, 0.23), x, STREET + 0.5 * h, z, x);
+        shadows.disc(x, STREET, z, 0.15, 0.47, 0.62, 16, 0.014);
+      }
+    }
+  }
+
   // Radial brick headers around the existing street trees. The root
   // openings sit flush with the brick field on the narrow verges.
-  function well([x, z], radius = 0.76) {
-    const small = radius < 0.6;
-    const n = small ? 12 : 16, inner = small ? 0.33 : 0.54;
+  function well([x, z]) {
+    const radius = 0.76, n = 16, inner = 0.54;
     const at = (i, r) => [x + r * Math.cos(i * 2 * Math.PI / n), z + r * Math.sin(i * 2 * Math.PI / n)];
     mass.block(Array.from({ length: n }, (_, i) => at(i, radius)),
       { top: 0.009, tone: t.bronze, roof: t.bronze, edges: false });
@@ -107,7 +131,7 @@ export function freemasonGardens(mass, shrubs, shadows) {
         at(i + 1 - cut, radius - cut), at(i + 1 - cut, inner + cut)];
       mass.loft(header(0), header(0.02), 0.009, 0.029, i % 4 ? t.masonry[2] : t.stone, { cap: true });
     }
-    shadows.disc(x, STREET, z, small ? 0.22 : 0.47, 0.43, 0.74, 24, 0.011);
+    shadows.disc(x, STREET, z, 0.47, 0.43, 0.74, 24, 0.011);
   }
-  return { bed, frontGarden, well };
+  return { bed, frontGarden, treeStrip, well };
 }
