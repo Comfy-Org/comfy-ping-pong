@@ -218,7 +218,8 @@ export class Ground {
     await breathe();
     watersideWaterfront(mass, this._lay.bind(this));
     this._streets(shadows, mass);
-    await this.chunks.preloadIds(['town-point-furniture']);
+    await this.chunks.preloadIds(['saint-pauls-fittings', 'town-point-furniture']);
+    this._saintPaulsSites = null;
     const festival = new THREE.Group();
     this.parkSpray = townPointFestival({ mass, group: festival, colliders: this.colliders, shadows, street: STREET });
     // Use each fountain's full spray envelope when CityChunks measures the group.
@@ -592,7 +593,10 @@ export class Ground {
     boulevard.drains.push(...west.drains, ...platform.drains);
     for (const drain of boulevard.drains) inletSeat(drain, crossingBed, mass, shadows);
     this.colliders.push(...boulevard.colliders);
-    const fittings = buildSidewalkDetails(brambleton, crossings, shadows, boulevard, granby);
+    // The sidewalk build places the pads and colliders in street order.
+    // Only the render meshes move to the separate boulevard chunk.
+    const { group: fittings, saintPauls: sites } = buildSidewalkDetails(brambleton, crossings, shadows, boulevard, granby);
+    this._saintPaulsSites = sites;
     // The building depth bias hides flush stonework at walking height.
     const flags = new THREE.Mesh(cornerPaving.geometry(), surface.planterFinish());
     flags.name = 'Saint Pauls crossing flags';

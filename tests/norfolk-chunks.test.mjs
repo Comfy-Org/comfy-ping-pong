@@ -15,7 +15,7 @@ import { goLens, stopLens, WALK_LENS } from '../src/cities/norfolk/materials.js'
 import { sidewalkProps, stationProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
 test('downtown crossing plates share one batch with independently culled camera and shadow sites', () => {
-  const group = buildSidewalkDetails(
+  const { group } = buildSidewalkDetails(
     { runs: [], wells: [], narrow: [], flush: [], wellBorders: [], plates: [[0, 0, 0]] },
     { drains: [], plates: [[80, 0, 0]], rails: [] }, new Shadows(),
     { runs: [], drains: [], racks: [], baskets: [] },
@@ -51,6 +51,45 @@ test('downtown crossing plates share one batch with independently culled camera 
   assert.equal(plates.visible, false);
   chunks.update({ x: 0, z: 0 });
   assert.equal(plates.count, 3);
+});
+
+test('Saint Pauls fittings load as a separate sidewalk chunk and only skip duplicate tiers', async () => {
+  const id = 'saint-pauls-fittings';
+  const street = { group: new Group(), _saintPaulsSites: {
+    racks: [[110, -100, 0]], baskets: [[115, -91, 0]],
+    grates: [[75, -120, 0], [250, 130, 0]], rails: [[330, 250, 0, 0.8]],
+  } };
+  const chunks = streetChunks(street);
+  assert.equal(chunks.get(id), undefined);
+  await chunks.preloadIds([id]);
+  const { group } = chunks.get(id);
+  const { instanceLOD, perPass } = chunks.chunks.get(id);
+  assert.equal(perPass, true);
+  assert.deepEqual(instanceLOD, sidewalkProps.instanceLOD);
+  const [racks, baskets, grates, rails] = group.children;
+  for (const mesh of group.children) {
+    assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count);
+    const levels = levelsThrough(mesh.geometry, 3);
+    assert.equal(levels[2] === levels[3], mesh === baskets);
+    assert.equal(instanceLOD.filter(mesh), mesh === baskets ? 'far' : true);
+  }
+  const slice = (x, z) => new Box3(new Vector3(x - 2, -2, z - 2), new Vector3(x + 2, 0, z + 2));
+  const position = { x: 250, z: 130 };
+  chunks.update(position, slice(250, 130), slice(330, 250));
+  assert.equal(grates.count, 1);
+  const matrix = new Matrix4();
+  grates.getMatrixAt(0, matrix);
+  assert.equal(matrix.elements[12], 250);
+  assert.equal(rails.visible, true);
+  rails.getMatrixAt(0, matrix);
+  assert.equal(matrix.elements[0], Math.fround(0.8));
+  assert.equal(racks.visible, false);
+  assert.equal(baskets.visible, false);
+  chunks.update(position, slice(0, 0));
+  assert.equal(group.visible, false);
+  chunks.update(position, slice(0, 0), slice(110, -100));
+  assert.equal(group.visible, true);
+  assert.equal(racks.visible, true);
 });
 
 test('lamp globes and Town Point mesh seats skip only identical LOD tiers', async () => {

@@ -1,5 +1,3 @@
-import * as THREE from 'three';
-import { casting } from './Casting.js';
 import { FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { banks } from './WalkRuns.js';
@@ -240,45 +238,8 @@ function refugeWalk(mass, shadows, run) {
   }
 }
 
-// Short double rails sit on the fan paving behind the straight kerb.
-// The posts straddle the marker collar even on the narrow Bute island.
-const railFoot = 0.9, flagTop = 0.089;
-export function refugeRail() {
-  const { slate, silver, tires, theatreBlock } = FRONTAGE;
-  const parts = [];
-  const bend = 0.115, shoulder = 0.91;
-  const bar = (half, y, radius) => parts.push([
-    new THREE.CylinderGeometry(radius, radius, half * 2, 10, 1, true)
-      .rotateZ(Math.PI / 2).translate(0, y, 0), slate,
-  ]);
-  bar(railFoot - bend, shoulder + bend, 0.036);
-  bar(railFoot, 0.32, 0.024);
-  bar(railFoot, 0.81, 0.024);
-  for (const side of [-1, 1]) {
-    const x = side * railFoot;
-    const elbow = new THREE.TorusGeometry(bend, 0.036, 10, 6, Math.PI / 2);
-    if (side < 0) elbow.rotateY(Math.PI);
-    parts.push([elbow.translate(x - side * bend, shoulder, 0), slate]);
-    // A flared shoe beds into the flags. Reflective cuffs sit just
-    // below the swept return, clear of the top tie.
-    const sleeve = (profile, tone) => parts.push([new THREE.LatheGeometry(
-      profile.map(([r, h]) => new THREE.Vector2(r, h)), 12).translate(x, 0, 0), tone]);
-    sleeve([[0.11, -0.006], [0.11, 0.018], [0.098, 0.029], [0.062, 0.029],
-      [0.049, 0.056], [0.049, 0.102], [0.036, 0.114], [0.036, shoulder]], slate);
-    sleeve([[0.05, 0.075], [0.05, 0.093]], silver);
-    sleeve([[0.037, 0.846], [0.037, 0.899]], theatreBlock);
-    for (const sign of [-1, 1]) {
-      parts.push([new THREE.CylinderGeometry(0.013, 0.015, 0.012, 6)
-        .translate(x + sign * 0.08, 0.035, 0), silver]);
-    }
-    // Pair the narrow pickets in each half of the frame.
-    for (const centre of [0.21, 0.63]) for (const offset of [-0.045, 0.045]) {
-      parts.push([new THREE.BoxGeometry(0.019, 0.49, 0.026)
-        .translate(side * (centre + offset), 0.565, 0), tires]);
-    }
-  }
-  return casting(parts).translate(0, flagTop, 0);
-}
+// The rail casting and its mounting positions use the same flag height and span.
+export const railFoot = 0.9, flagTop = 0.089;
 
 function railSite({ rails, colliders }, shadows, point, fill) {
   // Centre each shoe on a whole flag. Cap the spread on the wide
