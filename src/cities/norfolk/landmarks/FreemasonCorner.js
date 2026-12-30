@@ -1,4 +1,4 @@
-import { museumSteps, myersGardenPorch } from './FreemasonSteps.js';
+import { museumSteps, myersGardenPorch, myersSteps } from './FreemasonSteps.js';
 import { bar } from './NorthTrim.js';
 import { fanBars, landingRail, vaultedHood } from './FreemasonPortico.js';
 import { cellar, dentils, flatArch, gableBrick, gableRakes, panelDoor, rainLeader, shingleHip, shingleRoof } from './FreemasonJoinery.js';
@@ -93,27 +93,6 @@ function bay(glass, f, x, sill, h, seed) {
   }
 }
 
-// The two flights climb parallel to the facade. Fit the ironwork
-// to each tread and turn it across the landing between the columns.
-function stairIron(mass, f, x) {
-  const { band, rect } = f, iron = FRONTAGE.tires;
-  for (const side of [-1, 1]) {
-    const rail = t => rect(x + side * t - 0.036, x + side * t + 0.036, 1.244, 1.176);
-    mass.loft(rail(2.39), rail(1.33), 1.04, 1.74, iron, { cap: true, soffit: true });
-    for (let j = 0; j < 9; j++) {
-      const t = x + side * (2.39 - j * 0.1325), r = j % 8 ? 0.016 : 0.036;
-      band(t - r, t + r, 0.18 * (1 + Math.floor(j / 2)), 1.08 + j * 0.0875, 1.21 + r, iron, 1.21 - r);
-    }
-    const t = x + side * 1.33;
-    band(t - 0.035, t + 0.035, 1.72, 1.78, 1.245, iron, 0.05);
-    for (let i = 0; i < 7; i++) {
-      const d = 0.08 + i * 0.158;
-      band(t - 0.018, t + 0.018, 0.9, 1.73, d + 0.036, iron, d);
-    }
-  }
-  landingRail(mass, f, x);
-}
-
 // Eight cut stones surround a dark, unlettered casting in the
 // brick court. Fit the whole inset between the paired stair walks.
 export function myersCourt(mass, buildings) {
@@ -158,30 +137,12 @@ function portico(mass, bricks, shingles, f, x, paint) {
     f.panel(x + dx - 0.087, x + dx + 0.087, y, y + 0.076, FRONTAGE.tires, 1.34);
   }
   panelDoor(mass, f, x, 0.77, 0.9, 3.46, 0.202, paint);
-  stairIron(mass, f, x);
+  myersSteps(mass, bricks, f, x);
+  landingRail(mass, f, x);
   fanlight(mass, f, x, 3.56, 0.91, 0.21, FRONTAGE.shop);
   vaultedHood(mass, f, x);
   shingleRoof(shingles, f, x, 1.775, 1.646, 0, 4.835, 5.642);
   f.band(x - 0.075, x + 0.075, 5.585, 5.667, 1.659, slate);
-  for (const side of [-1, 1]) {
-    const step = t => x + side * (1.34 + t);
-    for (let i = 0; i < 4; i++) {
-      const a = step(0), b = step(1.12 - 0.28 * i);
-      // Each pale tread projects beyond its darker riser. Ease both
-      // exposed edges without widening the flight into the walk.
-      const y = i * 0.18;
-      const tread = (out, d) => {
-        const end = b + side * out;
-        return f.rect(Math.min(a, end), Math.max(a, end), d, 0);
-      };
-      mass.block(tread(-0.041, 1.217), { base: y, top: y + 0.125, tone: cornice, edges: false });
-      mass.block(tread(0, 1.27), { base: y + 0.125, top: y + 0.163, tone: FRONTAGE.precast,
-        edges: false, soffit: true });
-      mass.loft(tread(0, 1.27), tread(-0.016, 1.254), y + 0.163, y + 0.18, lintel, { cap: true });
-      const foot = step(1.05 - i * 0.265);
-      f.band(foot - 0.052, foot + 0.052, y + 0.18, y + 0.226, 1.26, FRONTAGE.tires, 1.16);
-    }
-  }
 }
 
 // The kitchen shutters have two banks of louvres hung on a common

@@ -21,14 +21,15 @@ export function fanBars(mass, f, x, y, radius, depth, tone) {
 // Double diamonds with opposed scrolls, centred on the three longer
 // balusters of the landing. Keep all the iron behind the stone nosing.
 export function landingRail(mass, f, x) {
-  f.band(x - 1.17, x + 1.17, 1.736, 1.783, 1.224, tires, 1.146);
-  for (let i = -4; i <= 4; i++) {
-    const u = x + i * 0.248;
-    f.band(u - 0.014, u + 0.014, 0.9, 1.74, 1.233, tires, 1.204);
-    if (i % 2) continue;
-    f.band(u - 0.031, u + 0.031, 0.9, 0.954, 1.248, tires, 1.19);
-    if (Math.abs(i) === 4) continue;
-    const rod = (a, b) => bar(mass, f, ...a, ...b, 0.019, 1.234, tires);
+  // Turn the cap into both side rails. Stop the outer pickets
+  // short of the raised column plinths.
+  f.band(x - 1.334, x + 1.334, 1.736, 1.783, 1.225, tires, 1.175);
+  for (let i = -5; i <= 5; i++) {
+    const u = x + i * .18;
+    f.band(u - .012, u + .012, .9, 1.74, 1.212, tires, 1.188);
+    if (i % 3) continue;
+    f.band(u - .028, u + .028, .9, .948, 1.228, tires, 1.172);
+    const rod = (a, b) => bar(mass, f, ...a, ...b, .014, 1.209, tires);
     for (const y of [1.135, 1.528]) for (const side of [-1, 1]) {
       for (const dir of [-1, 1]) {
         const curl = t => {
@@ -40,6 +41,49 @@ export function landingRail(mass, f, x) {
       }
     }
   }
+}
+
+// Square plinth and abacus, with turned mouldings either side of
+// the tapered flutes. The neck rings close the ends of the grooves.
+function porchColumn(mass, f, u) {
+  const center = 1.055;
+  const square = (r, a, b, tone) => f.band(u - r, u + r, a, b, center + r, tone, center - r);
+  square(.208, .9, 1.068, precast);
+  square(.216, 1.068, 1.097, lintel);
+  const ring = (r, fluted = false) => Array.from({ length: 48 }, (_, i) => {
+    const angle = i * Math.PI / 24;
+    const radius = fluted && i % 3 ? r - .009 : r;
+    return f.point(u + radius * Math.cos(angle), center - radius * Math.sin(angle));
+  });
+  for (const [base, top, a, b, tone] of [
+    [1.097, 1.127, .179, .2, lintel], [1.127, 1.162, .2, .17, lintel],
+    [1.162, 1.188, .17, .164, cornice], [1.188, 1.214, .164, .176, lintel],
+    [1.214, 1.25, .176, .159, lintel], [3.45, 3.48, .134, .151, lintel],
+    [3.48, 3.516, .151, .141, cornice], [3.516, 3.57, .141, .19, lintel],
+    [3.57, 3.61, .19, .205, lintel],
+  ]) mass.loft(ring(a), ring(b), base, top, tone, { cap: top === 1.25, soffit: base === 3.45 });
+  mass.loft(ring(.159, true), ring(.134, true), 1.25, 3.45, lintel);
+  square(.222, 3.61, 3.65, precast);
+  square(.246, 3.65, 3.695, lintel);
+}
+
+// Continue the dentils under the side eaves. The trim steps out
+// from the spring of the vault to the underside of the shingles.
+function hoodReturn({ band }, x, side) {
+  const course = (inner, outer, y, h, tone, front = 1.478, back = 0) => {
+    const a = x + side * inner, b = x + side * outer;
+    band(Math.min(a, b), Math.max(a, b), y, h, front, tone, back);
+  };
+  course(1.02, 1.515, 3.758, 3.821, precast);
+  course(1.01, 1.537, 3.821, 3.862, lintel, 1.495);
+  course(1.464, 1.527, 4.59, 4.63, precast, 1.438);
+  for (let j = 0; j < 10; j++) {
+    const d = .074 + j * .151;
+    course(1.474, 1.614, 4.63, 4.753, lintel, d + .042, d - .042);
+  }
+  course(1.44, 1.651, 4.753, 4.793, precast, 1.532);
+  course(1.44, 1.709, 4.793, 4.833, lintel, 1.568);
+  course(1.44, 1.724, 4.833, 4.85, slate, 1.628);
 }
 
 // The small gable shelters a barrel vault. Cut the two spandrels
@@ -58,16 +102,8 @@ export function vaultedHood(mass, f, x) {
   }
   for (const s of [-1, 1]) {
     const u = x + s * 1.17;
-    const shaft = r => Array.from({ length: 32 }, (_, i) => {
-      const a = i * Math.PI / 16, flute = r - (i % 2 ? 0.014 : 0);
-      return f.point(u + flute * Math.cos(a), 1.055 - flute * Math.sin(a));
-    });
-    mass.loft(shaft(0.159), shaft(0.128), 1.16, 3.48, lintel);
-    for (const [a, b, r, tone] of [[0.9, 1.07, 0.208, precast], [1.07, 1.13, 0.19, lintel],
-      [1.13, 1.18, 0.171, cornice], [3.46, 3.51, 0.16, cornice], [3.51, 3.62, 0.199, lintel],
-      [3.62, spring, 0.254, precast]]) {
-      band(u - r, u + r, a, b, 1.055 + r, tone, 1.055 - r);
-    }
+    porchColumn(mass, f, u);
+    hoodReturn(f, x, s);
     // Recessed panels on the returns and a narrow back pilaster.
     band(u - 0.137, u + 0.137, 0.91, spring, 0.19, lintel);
     const jamb = x + s * 0.909;
