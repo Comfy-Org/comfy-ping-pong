@@ -1,6 +1,6 @@
 import { Group } from 'three';
 import { CityChunks } from '../shared/CityChunks.js';
-import { nearbyTriangleRanges } from '../shared/StaticRange.js';
+import { nearbyPartRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { WALK } from './frame.js';
 import { STREET } from './landmarks/Podium.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
@@ -156,9 +156,15 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     {
       id: 'pavilion', cullRanges: true,
-      // Split at jumps between trusses and rows of fabric on the 42 m
-      // roof. Retain the triangle cap for dense braces and pleats.
-      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 18, 192, geometry.index?.array),
+      // Check proximity once per four triangles (two fabric quads).
+      // Keep shorter runs across the roof and bound dense pleats separately.
+      rangeSize({ geometry }) {
+        const { position } = geometry.attributes;
+        if (geometry.index || position.count % 12) {
+          return nearbyTriangleRanges(position.array, 10, 384, geometry.index?.array);
+        }
+        return nearbyPartRanges(position.array, { trianglesPerPart: 4, radius: 10, maxParts: 96 });
+      },
       bounds: { minX: 15, maxX: 67, minZ: 130, maxZ: 158, minY: -2, maxY: 12 },
       load: () => import('./landmarks/PerryPavilion.js'),
       build: ({ buildPavilion }) => buildPavilion(shadows),
