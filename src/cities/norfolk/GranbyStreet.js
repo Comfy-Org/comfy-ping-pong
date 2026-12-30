@@ -15,6 +15,7 @@ import { Flat } from './geometry.js';
 import { FRONTAGE } from './materials.js';
 import { olneyGarage } from './landmarks/GranbyApproach.js';
 import { shulmanShops } from './landmarks/GranbyCivic.js';
+import { brookeEntry } from './landmarks/GranbyBrooke.js';
 import { hotelDoorAxis } from './landmarks/GranbyMain.js';
 import { studioEntries, studioRecess } from './landmarks/GranbyStudios.js';
 
@@ -2241,7 +2242,7 @@ function civicWalk({ promenade, walks, downtown, borders, yellow, white, crossin
 
 // Turn the shop aprons into Brooke and City Hall. Keep the scored
 // through path inside the brick and the two diagonal landings flush.
-function brookeWalk(paths, avenues, kerbs, asphalt, mass, tower) {
+function brookeWalk(paths, avenues, kerbs, asphalt, mass, buildings) {
   const { promenade, downtown, borders } = avenues;
   promenade.shape([[-214.4, 592.8], [-171, 593.2], [-171.6, 664.1], [-214, 671.6]]);
   promenade.shape([[-163.5, 593], [-155.8, 593], [-155.8, 661.9], [-164.2, 663]]);
@@ -2249,7 +2250,22 @@ function brookeWalk(paths, avenues, kerbs, asphalt, mass, tower) {
     const { pts, width } = paths.find(p => p.id === id);
     panels(downtown, pts, width);
   }
-  panels(downtown, [[-174.25, 596.37], [-174.25, 614], [-174.74, 620], [-174.74, 661.61]], 2.4);
+  const walk = [[-174.25, 596.37], [-174.25, 614], [-174.74, 620], [-174.74, 661.61]];
+  const halfWalk = 1.2;
+  panels(downtown, walk, 2 * halfWalk);
+  // Follow the splayed glass from the recessed doors out to the
+  // shop line. Finish each apron at the through walk, not the gutter.
+  for (const [id, steel] of [[408624569, true], [408624571, false]]) {
+    const [a, b] = buildings.find(b => b.id === id).ring;
+    const { length, point } = edgeFrame(a, b);
+    const { centre, half, splay, depth } = brookeEntry(length, steel);
+    const width = 2 * (half - splay);
+    shopLanding(avenues.landings, d => point(centre - d, -depth), width, 3, walk[2], walk[3], halfWalk);
+    const { at, length: run } = avenues.landings.at(-1);
+    avenues.walks.shape([point(centre - half, 0), at(0, width / 2), at(0, -width / 2),
+      point(centre + half, 0), at(run, -width / 2), at(run, width / 2)]);
+  }
+  const tower = buildings.find(b => b.id === 408624572).ring;
   // Carry the three tower bays out to the west edge of the through
   // walk. The wall and the walk diverge slightly toward City Hall.
   const front = edgeFrame(tower[2], tower[3]);
@@ -2271,18 +2287,25 @@ function brookeWalk(paths, avenues, kerbs, asphalt, mass, tower) {
   const north = [-167.26, 596.83], south = [-167.71, 651.33];
   const lane = edgeFrame(north, south);
   const west = (s, extra = 0) => lane.point(s, -3.75 - extra);
-  const shoulder = (s, sign) => Array.from({ length: 9 }, (_, i) => {
-    const t = i / 8;
-    return west(s + sign * 5.4 * t, 1.78 * t * t * (3 - 2 * t));
+  // The parking edge follows the footway, not the skew of the
+  // carriageway. Keep a continuous brick margin behind the granite.
+  const lip = walk[2][0] + halfWalk + 0.31 + 0.19;
+  const start = 23.4, stall = 6.4, end = start + 3 * stall;
+  const shoulder = (s, run) => Array.from({ length: 13 }, (_, i) => {
+    const t = i / 12, u = s + run * t;
+    const [x, z] = west(u);
+    return [THREE.MathUtils.lerp(x, lip, THREE.MathUtils.smootherstep(t, 0, 1)), z];
   });
-  const edge = [west(0), ...shoulder(18, 1), ...shoulder(48, -1).reverse(), west(lane.length)];
+  const edge = [west(0), ...shoulder(16.8, start - 16.8),
+    ...shoulder(48.8, end - 48.8).reverse(), west(lane.length)];
   asphalt.shape([west(0, -0.42), ...edge, west(lane.length, -0.42)]);
   kerbs.ribbon(edge, 0.53, false);
   banks(mass, borders, edge, 0, [-1]);
   banks(mass, borders, [north, south], 7.5, [1]);
   for (let j = 0; j <= 3; j++) {
-    const s = 23.4 + j * 6.4;
-    avenues.white.ribbon([west(s, 0.06), west(s, 1.56)], 0.095, false);
+    const s = start + j * stall;
+    const mark = west(s, 0.06);
+    avenues.white.ribbon([mark, [lip + 0.22, mark[1]]], 0.095, false);
   }
   banks(mass, borders, [[-167.77, 656.02], [-167.86, 660.55]], 7.5, [-1]);
   banks(mass, borders, [[-167.77, 656.02], [-167.84, 658.2]], 7.5, [1]);
@@ -2313,7 +2336,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   plumeCorners(avenues, kerbs, mass, roads.find(r => r.id === 20608235), paths.find(p => p.id === 613609596),
     buildings.find(b => b.id === 613609601).ring, garden.shadows, garden.street, garden.tables);
   civicWalk(avenues, kerbs, asphalt, mass, garden, buildings);
-  brookeWalk(paths, avenues, kerbs, asphalt, mass, buildings.find(b => b.id === 408624572).ring);
+  brookeWalk(paths, avenues, kerbs, asphalt, mass, buildings);
   eastCourts({ buildings, roads, paths }, avenues, kerbs, asphalt, mass);
   olneyCourt(roads.find(r => r.id === granbyDrive), avenues, kerbs, asphalt, mass);
   campusWalk(avenues, kerbs, asphalt, mass, paths, garden);
