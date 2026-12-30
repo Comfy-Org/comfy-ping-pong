@@ -135,6 +135,57 @@ export function baylorFence(mass, bricks, f, start) {
   }
 }
 
+// At both Myers entrances the lower treads face the court or the
+// street. Turn on the broad third stone, then climb inwards beside
+// the column. Keep the feet inside the original stair nosing.
+export function myersSteps(mass, bricks, f, x) {
+  const { band, point, rect } = f;
+  const inside = 1.6, outside = 2.46, toe = 1.265, run = .26;
+  const turn = toe - 2 * run, half = (outside - inside) / 2;
+  for (const side of [-1, 1]) {
+    const at = d => x + side * d;
+    const span = (a, b) => side < 0 ? [at(b), at(a)] : [at(a), at(b)];
+    flight(mass, f, at(inside + half), half, toe, run, 2, .18, [cornice, precast, lintel]);
+
+    // Close the back of the two lower treads beneath the overhang.
+    band(...span(inside, outside), 0, .36, turn, masonry[2], turn - .047);
+    // Return the brickwork under the turning slab and the higher
+    // side step. Both nosings overhang the exposed riser.
+    for (const [l, r, d, top] of [[inside, outside, turn, .54], [1.36, inside, turn + .04, .72]]) {
+      const [a, b] = span(l, r);
+      band(a, b, 0, top - .066, d - .047, masonry[2]);
+      brickFace(bricks, point(a, d - .047), point(b, d - .047), top - .066, masonry[2]);
+      band(a, b, top - .066, top - .012, d, precast);
+      mass.loft(rect(a, b, d, 0), rect(a + .012, b - .012, d - .012, 0),
+        top - .012, top, lintel, { cap: true });
+    }
+
+    // The outer guard returns to the wall. On the inside the rail
+    // climbs across the short riser and meets the landing at the post,
+    // leaving the passage behind the column open.
+    const outer = at(outside - .083), inner = at(inside + .083), post = at(1.36);
+    const joint = turn - .052;
+    band(outer - .03, outer + .03, 1.273, 1.317, turn + .055, tires, .018);
+    band(inner - .03, inner + .03, 1.273, 1.317, turn + .055, tires, joint - .025);
+    for (let j = 0; j <= 5; j++) {
+      const d = .045 + j * (joint - .045) / 5;
+      band(outer - .013, outer + .013, .54, 1.29, d + .013, tires, d - .013);
+    }
+    const rail = u => rect(u - .032, u + .032, joint + .026, joint - .026);
+    mass.loft(rail(inner), rail(post), 1.295, 1.76, tires, { cap: true, soffit: true });
+    for (let j = 0; j <= 3; j++) {
+      const u = inner + j * (post - inner) / 3;
+      const foot = j === 0 ? .54 : j === 3 ? .9 : .72;
+      band(u - .017, u + .017, foot, 1.317 + j * .155, joint + .017, tires, joint - .017);
+      if (j === 0 || j === 3) band(u - .035, u + .035, foot, foot + .04, joint + .035, slate, joint - .035);
+    }
+    band(post - .026, post + .026, 1.736, 1.783, 1.225, tires, joint - .025);
+    for (const d of [.86, 1.2]) {
+      band(post - .014, post + .014, 1.097, 1.736, d + .014, tires, d - .014);
+    }
+  }
+}
+
 // The small garden porch at Myers House has a lower roof than the
 // vaulted entrances. Keep both railings inside the existing flight.
 export function myersGardenPorch(mass, bricks, f) {
