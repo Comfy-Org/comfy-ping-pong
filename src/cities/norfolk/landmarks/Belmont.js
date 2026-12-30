@@ -3,8 +3,8 @@ import { around, balcony, brickFace, face, lights, sash } from './StreetFront.js
 import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
 import {
-  baseWindow, brickHead, crownBrackets, dormerHead, dukeSteps, endOpenings, endPortal,
-  endWindows, mansardSeams, towerWindow, yarmouthHood, yorkCrowns,
+  baseWindow, brickHead, crownBrackets, dukeSteps, endOpenings, endPortal,
+  endWindows, mansardDormer, mansardSeams, towerWindow, yarmouthHood, yorkCrowns,
 } from './BelmontTrim.js';
 import { westWall } from './WestFront.js';
 
@@ -15,20 +15,18 @@ const buff = masonry[3];
 // on the slope, short of the ridge and behind the eave line.
 function mansard(mass, glass, wall, start, end, base, top) {
   const lower = wall.rect(start, end, -0.28, -11.3);
-  const upper = wall.rect(start + 2.35, end - 2.35, -2.63, -8.95);
+  const inset = 2.35;
+  const upper = wall.rect(start + inset, end - inset, -0.28 - inset, -11.3 + inset);
   mass.loft(lower, upper, base, top, slate, { cap: true });
   around(mass, upper, ({ length, band }) => {
     band(-0.09, length + 0.09, top - 0.08, top + 0.16, 0.13, bronze, -0.15);
   });
   around(mass, lower, (f, side) => {
-    mansardSeams(mass, f, base, top);
+    mansardSeams(mass, f, base, top, inset);
     // Keep a full cheek depth clear of the neighbouring slope.
     const centres = side % 2 ? [0.29, 0.71] : [0.25, 0.5, 0.75];
     for (const centre of centres) {
-      const x = centre * f.length;
-      const box = f.rect(x - 0.73, x + 0.73, -0.39, -1.93);
-      mass.block(box, { base: base + 0.46, top: base + 2.55, tone: lintel, edges: false });
-      dormerHead(mass, glass, face(mass, box[0], box[1]), base);
+      mansardDormer(mass, glass, f, centre * f.length, base, inset / (top - base));
     }
   });
 }
