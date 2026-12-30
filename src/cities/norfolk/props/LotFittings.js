@@ -91,6 +91,60 @@ export function islandRim(inset) {
     [w - r, d], [-w + r, d], [-w, d - r], [-w, -d + r]];
 }
 
+// Use the same cut lines for the shadow-casting kerb and its separate
+// instanced coping. At each nose the opening flares towards the aisle.
+const outside = islandRim(0), inside = islandRim(0.22);
+const mouth = 0.35, throat = 0.26;
+
+export function islandKerbs(inlets) {
+  const blocks = [];
+  for (let i = 0; i < outside.length; i++) {
+    const j = (i + 1) % outside.length;
+    const a = outside[i], b = outside[j], c = inside[j], d = inside[i];
+    if (inlets && i % 4 === 0) {
+      const side = Math.sign(a[0]);
+      blocks.push([a, [side * mouth, a[1]], [side * throat, d[1]], d],
+        [[-side * mouth, b[1]], b, c, [-side * throat, c[1]]]);
+    } else blocks.push([a, b, c, d]);
+  }
+  return blocks;
+}
+
+// A shallow cast sill between the two kerb ends. The splayed wings
+// rise away from the grate, leaving its bars just above the asphalt.
+function islandInlet(m, side) {
+  const front = outside[0][1], rear = inside[0][1];
+  const at = (x, z) => [side * x, side * z];
+  const mid = side * (front + rear) / 2;
+  slab(m, rect(0.206, (rear - front) / 2, 0, mid), 0, 0.012, tone.tires);
+  for (const s of [-1, 1]) {
+    const wing = width => {
+      const ring = [at(s * width, front), at(s * mouth, front),
+        at(s * throat, rear), at(s * width, rear)];
+      return s > 0 ? ring : ring.reverse();
+    };
+    m.loft(wing(0.199), wing(0.248), 0, 0.084, tone.cornice, { cap: true });
+  }
+  // Retain the mulch behind the slots. The chamfer turns back into
+  // the bed, leaving the full width of the steel frame exposed.
+  const lip = inset => [
+    at(-throat + inset, rear + inset), at(throat - inset, rear + inset),
+    at(throat - 0.045 - inset, rear + 0.086 - inset), at(-throat + 0.045 + inset, rear + 0.086 - inset),
+  ];
+  const foot = lip(0);
+  m.loft(foot, foot, 0, 0.071, tone.roofs[1]);
+  m.loft(foot, lip(0.013), 0.071, 0.084, tone.cornice, { cap: true });
+  for (const s of [-1, 1]) {
+    slab(m, rect(0.014, 0.108, s * 0.192, mid), 0.012, 0.031, tone.windows[1]);
+    slab(m, rect(0.178, 0.013, 0, mid + s * 0.095), 0.012, 0.031, tone.slate);
+  }
+  for (let i = -3; i <= 3; i++) {
+    const x = i * 0.049;
+    m.loft(rect(0.013, 0.082, x, mid), rect(0.009, 0.082, x, mid),
+      0.012, 0.03, tone.windows[1], { cap: true });
+  }
+}
+
 // Run the soil right up to the inner kerb, with a row of vertices at
 // each mitre. Darken the mulch under the two shrubs and the central stem.
 function mulch(inner) {
@@ -119,14 +173,11 @@ function mulch(inner) {
 // individual lengths, then draw the arris back from every joint.
 function islandCap() {
   const m = new Massing();
-  const outside = islandRim(0), inside = islandRim(0.22);
   const mix = (a, b, t) => a.map((v, k) => v + t * (b[k] - v));
-  for (let i = 0; i < 8; i++) {
-    const j = (i + 1) % 8;
-    const n = i % 4 === 2 ? 3 : 1;
+  for (const [i, [a, b, c, d]] of islandKerbs(true).entries()) {
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.4);
     for (let k = 0; k < n; k++) {
-      const point = (u, d) => mix(mix(outside[i], outside[j], (k + u) / n),
-        mix(inside[i], inside[j], (k + u) / n), d);
+      const point = (u, v) => mix(mix(a, b, (k + u) / n), mix(d, c, (k + u) / n), v);
       const cut = t => [point(t, t * 5), point(1 - t, t * 5),
         point(1 - t, 1 - t * 5), point(t, 1 - t * 5)];
       m.loft(cut(0), cut(0.015), 0.128, 0.16, (i + k) % 3 ? tone.precast : tone.roofs[2], { cap: true });
@@ -136,6 +187,7 @@ function islandCap() {
   // the post. The tree islands share this same open centre.
   const plants = new Parts().add(mulch(inside));
   for (const side of [-1, 1]) {
+    islandInlet(m, side);
     tuft(plants, side * 0.59, 0.036, -side * 0.28, 0.34, side * 1.8);
     tuft(plants, side * 0.65, 0.036, side * 0.24, 0.29, side * 3.7, flagColors[4]);
     tuft(plants, -0.29, 0.036, side * 1.81, 0.27, side * 5.2, flagColors[2]);
