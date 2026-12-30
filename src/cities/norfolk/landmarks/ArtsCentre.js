@@ -96,6 +96,47 @@ function attic(mass, decks, ring, top, base = 13.34) {
   });
 }
 
+// The sidewalk fan and the six lights share a grid, measured along
+// the slightly skewed Bank wall.
+export const artsEntry = { left: 13.38, right: 20.86, bays: 6, toe: 0.146 };
+
+function vestibule(mass, formwork, { band, point, rect }) {
+  const { left, right, bays, toe } = artsEntry;
+  const pitch = (right - left) / bays;
+  // Rise to the mat tray in the centre and continue level along the
+  // sidelights. Leave a dark bed visible in the joints between flags.
+  const lip = -0.175;
+  band(left, right, 0, 0.009, toe, slate, -1.56);
+  band(left, right, 0.009, 0.029, lip, slate, -1.56);
+  for (let i = 0; i < bays; i++) {
+    const l = left + i * pitch, r = l + pitch;
+    mass.loft(rect(l + 0.006, r - 0.006, toe, -1.39),
+      rect(l + 0.012, r - 0.012, lip, -1.39), 0.009, 0.035, cornice, { cap: true });
+  }
+
+  // Match the different courses on the gallery and stair walls.
+  // Fold each stone around the corner to a bronze stop at the glass.
+  for (const [x, side, rows, depth] of [[left, 1, 3, 0.11], [right, -1, 2, 0.13]]) {
+    const inner = x + side * 0.3;
+    const l = Math.min(x, inner), r = Math.max(x, inner);
+    band(l, r, 0, 0.45, 0.084, cornice, -1.56);
+    band(l, r, 0.45, 3.19, depth - 0.06, recess, -1.56);
+    band(l - 0.025, r + 0.025, 0.04, 3.19, -1.21, bronze, -1.39);
+    const rise = (3.43 - 0.45) / rows;
+    for (let i = 0; i < rows; i++) {
+      const base = 0.45 + i * rise + 0.021, top = Math.min(3.19, base + rise - 0.042);
+      const edge = inner + side * 0.045;
+      const a = Math.min(x, edge), b = Math.max(x, edge);
+      band(a, b, base, top, depth, precast, -1.225);
+      const bond = { scale: 1.8, offset: a, rise: base - 0.021 };
+      brickFace(formwork, point(a, depth), point(b, depth), top, exchangeStone, base, bond);
+      const front = point(edge, depth), rear = point(edge, -1.225);
+      brickFace(formwork, side > 0 ? front : rear, side > 0 ? rear : front,
+        top, exchangeStone, base, bond);
+    }
+  }
+}
+
 export function artsCentre(mass, { ring }, surfaces) {
   const { glass, formwork, decks } = surfaces;
   const bank = face(mass, ring[0], ring[1]);
@@ -153,12 +194,17 @@ export function artsCentre(mass, { ring }, surfaces) {
   stone(formwork, bank, 13.76, 20.86, 3.43, 4.52, 1.34, 2, 1, inset);
   // A recessed door bank sits beneath the tall glazed cut. Fold
   // both cheeks into the opening, keeping the threshold at grade.
-  const doors = face(mass, point(13.38, -1.39), point(20.86, -1.39));
-  screen(glass, doors, 0, doors.length, 0.04, 3.34, 6, 1);
+  vestibule(mass, formwork, bank);
+  const doors = face(mass, point(artsEntry.left, -1.39), point(artsEntry.right, -1.39));
+  screen(glass, doors, 0, doors.length, 0.04, 3.34, artsEntry.bays, 1);
   doors.band(0, doors.length, 2.53, 2.68, 0.2, silver);
-  for (const x of [3.6, 3.88]) doors.band(x - 0.034, x + 0.034, 0.88, 1.69, 0.27, silver, 0.05);
-  for (const x of [13.38, 20.56]) band(x, x + 0.3, 0, 3.32, 0.06, precast, -1.56);
-  band(13.38, 20.86, 0, 0.035, 0.04, slate, -1.56);
+  for (const x of [3.6, 3.88]) {
+    doors.band(x - 0.025, x + 0.025, 0.88, 1.69, 0.27, silver, 0.224);
+    for (const y of [0.96, 1.61]) {
+      doors.band(x - 0.036, x + 0.036, y - 0.045, y + 0.045, 0.09, bronze, 0.05);
+      doors.band(x - 0.018, x + 0.018, y - 0.019, y + 0.019, 0.23, silver, 0.09);
+    }
+  }
   band(13.38, 20.86, 3.19, 3.43, 0.77, bronze, -1.77);
   band(13.38, 20.86, 3.39, 3.47, 0.84, silver, -1.77);
 
