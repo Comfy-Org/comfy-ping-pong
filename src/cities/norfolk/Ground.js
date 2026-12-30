@@ -30,7 +30,7 @@ import { assemblyDrive, monticelloMedian, platformRise, stationAprons, warehouse
 import { addMonticello } from './landmarks/Monticello.js';
 import { stationPlanting } from './landmarks/FireStation.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { streetChunks, streetProps, avenueProps, stationProps, gardenSeats } from './streetChunks.js';
+import { streetChunks, streetProps, stationProps, gardenSeats } from './streetChunks.js';
 import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
@@ -86,7 +86,6 @@ import { buildPodium, STREET } from './landmarks/Podium.js';
 import { garagePlanting } from './landmarks/ScopeGarage.js';
 import { buildScopePlaza } from './landmarks/ScopePlaza.js';
 import { FLAG_COUNT, SEAT_PITCH } from './landmarks/Terrace.js';
-import { surfaceLots } from './props/SurfaceLots.js';
 import { parkInLots } from './props/Parking.js';
 import { buildSignals } from './props/Signals.js';
 import { brambletonCrossings } from './props/BrambletonCrossings.js';
@@ -492,7 +491,6 @@ export class Ground {
     granbyStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, tables: west.tables });
     const granby = granbyWalk(plan.roads, avenues, shadows);
     this.colliders.push(...granby.colliders);
-    const lots = surfaceLots(plan, avenues, { mass, turf, shrubs, shadows, colliders: this.colliders, kerbs, roadway });
     const layNearby = (radius, maxTriangles) => (flat, material, name, tile = 1) =>
       this._lay(flat, material, name, tile, STREET, {
         cullRanges: 'compact', rangeSize: nearbyTriangleRanges(flat.at, radius, maxTriangles),
@@ -500,9 +498,10 @@ export class Ground {
     // Separate distant blocks even on sparse layers. Dense kerb bends
     // and sidewalk returns also need a cap on triangles per range.
     const laySurface = layNearby(96, 128);
-    laySurface(lots.paving, surface.bayAsphalt(), 'Parking asphalt');
-    // Use the avenue distance tiers without a shadow pass for these small fittings.
-    this.chunks.addStatic('parking-fittings', lots.fittings, { instanceLOD: avenueProps.instanceLOD, cameraOnly: true });
+    await this.chunks.preloadId('parking-fittings', {
+      avenues, turf, shrubs, kerbs, roadway,
+      layPaving: paving => laySurface(paving, surface.bayAsphalt(), 'Parking asphalt'),
+    });
     hotelVerge(plan, avenues, kerbs, roadway, mass);
     marketApproach(plan.roads, avenues, mass, kerbs, roadway, turf);
     promenade(avenues, { mass, shrubs, shadows, street: STREET });
