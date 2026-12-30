@@ -125,10 +125,12 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
   const entry = face(mass, ring[9], ring[10]);
   const front = towerStorefront(mass, brick, glass, entry);
   const side = towerStorefront(mass, brick, glass, face(mass, ring[10], street.point(towerDepth)), balconyBay);
+  const buteEntry = sideEntry(mass, glass, face(mass, street.point(street.length - towerDepth),
+    street.point(street.length - towerDepth / 2)));
   const court = lincolnWing(mass, brick, formwork, glass, face(mass, ring[4], ring[5]));
   const outline = [...ring.slice(0, 5), ...court, ...ring.slice(5, 8), ...terraceCut(terrace, 7),
     ring[8], ...terraceCut(face(mass, ring[8], ring[9]), 8),
-    ring[9], ...front, ring[10], ...side, ...churchCuts(street)];
+    ring[9], ...front, ring[10], ...side, ...churchCuts(street), ...buteEntry];
   mass.block(outline, { top: 13.87, tone: precast, roof: roofs[1], edges: false });
   roofSheets(decks, ring, 13.9, 10);
   churchTerrace(mass, terrace);
@@ -143,16 +145,12 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
     const n = i === 9 ? entryBays : [7, 8, 10].includes(i) ? panelCount(i) : Math.round(w / 4.36);
     const pitch = w / n;
     for (let j = 0; j < n; j++) {
-      if (i === 10 && j === n - 1) continue; // Built with the adjoining Bute bay.
+      if (i === 10 && j >= n - 2) continue; // Side entry and adjoining Bute tower.
       const a = j * pitch, b = a + pitch, x = (a + b) / 2;
       const grade = face(mass, point(a), point(b));
       if (i === 0 && j === 0) {
         const start = street.point(street.length - towerDepth / 2);
         buteTower(mass, brick, glass, decks, face(mass, start, ring[0]), grade);
-        continue;
-      }
-      if (i === 10 && j === n - 2) {
-        sideEntry(glass, grade);
         continue;
       }
       if (i === 7 || i === 8 || (i === 10 && j >= 2)) {
