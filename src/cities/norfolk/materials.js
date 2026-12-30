@@ -183,6 +183,9 @@ export const walkMetal = () => standard({ vertexColors: true, roughness: 0.51, m
 export const stopLens = () => basic({ color: '#ff4938' });
 export const amberLens = () => basic({ color: '#ffb33b' });
 export const goLens = () => basic({ color: '#42efae' });
+/** Fixed lenses and pedestrian symbols share a draw with the light baked into each vertex. */
+export const fixedSignals = () => basic({ vertexColors: true });
+export const WALK_LENS = '#fffaf0';
 
 // Satin composite sheets on the transit vaults. Each UV cell is a panel,
 // with a recessed gasket and a narrow rolled lip catching the light.
@@ -213,8 +216,6 @@ export function trafficFinishes(envMap) {
   const busGlass = phong({ color: '#26343d', envMap, combine: THREE.MixOperation, reflectivity: 0.38 });
   return { envMap, paints: new Map(), glass, tintedGlass: glass, busGlass };
 }
-/** White pedestrian silhouette in the hooded signal head. */
-export const walkLens = () => basic({ color: '#fffaf0' });
 /** The bars of a crossing. */
 const marking = '#efeee8';
 export const paint = () => ground(marking);

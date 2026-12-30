@@ -619,8 +619,9 @@ export class Ground {
     this.trafficTime = 0;
     this.trafficSignals = junctionPhase(0);
     signals.group.position.y = signals.lights.position.y = STREET;
+    // The indexed pedestrian heads reuse all matching corners by the far tier.
     this.chunks.addStatic('traffic-signals', signals.group, {
-      ...avenueProps, cullRanges: true, rangeSize: signals.rangeSize,
+      ...streetProps, cullRanges: true, rangeSize: signals.rangeSize,
     });
     // Measure each moving disc at amber before setting the initial phase.
     // Red and green sit one socket above and below that position.
