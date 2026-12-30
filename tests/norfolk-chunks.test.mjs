@@ -5,7 +5,7 @@ import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { Massing } from '../src/cities/norfolk/geometry.js';
 import { Shadows } from '../src/cities/norfolk/Shadows.js';
-import { buildSidewalkDetails } from '../src/cities/norfolk/props/BrambletonWalk.js';
+import { sidewalkSites } from '../src/cities/norfolk/props/BrambletonWalk.js';
 import { casting, indexedCasting } from '../src/cities/norfolk/props/Casting.js';
 import { marketDetails } from '../src/cities/norfolk/props/MarketCourt.js';
 import { stationLamps } from '../src/cities/norfolk/props/MonticelloLamps.js';
@@ -15,13 +15,20 @@ import { buildSignals } from '../src/cities/norfolk/props/Signals.js';
 import { goLens, stopLens, WALK_LENS } from '../src/cities/norfolk/materials.js';
 import { sidewalkProps, stationProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
-test('downtown crossing plates share one batch with independently culled camera and shadow sites', () => {
-  const { group } = buildSidewalkDetails(
+test('downtown crossing plates share one batch with independently culled camera and shadow sites', async () => {
+  const id = 'downtown-sidewalks';
+  const sites = sidewalkSites(
     { runs: [], wells: [], narrow: [], flush: [], wellBorders: [], plates: [[0, 0, 0]] },
     { drains: [], plates: [[80, 0, 0]], rails: [] }, new Shadows(),
     { runs: [], drains: [], racks: [], baskets: [] },
     { runs: [], plates: [[40, 0, 0]], wells: [], beds: [], posts: [] });
-  const { filter } = sidewalkProps.instanceLOD;
+  const chunks = streetChunks({ group: new Group(), _sidewalkSites: sites });
+  await chunks.preloadIds([id]);
+  assert.equal(chunks.get('brambleton-fittings'), undefined);
+  const { group } = chunks.get(id);
+  const { instanceLOD, perPass } = chunks.chunks.get(id);
+  assert.equal(perPass, true);
+  const { filter } = instanceLOD;
   const valves = group.getObjectByName('Avenue valve covers');
   assert.ok(valves);
   for (const mesh of group.children) {
@@ -32,9 +39,14 @@ test('downtown crossing plates share one batch with independently culled camera 
   }
   const plates = group.getObjectByName('Tactile crossing plates');
   assert.equal(plates.count, 3);
-  const chunks = new CityChunks(new Group(), []);
-  chunks.addStatic('sidewalks', group, sidewalkProps);
+  assert.equal(new Set(plates.geometry.index.array).size, plates.geometry.attributes.position.count);
   const slice = x => new Box3(new Vector3(x - 1, -4, -2), new Vector3(x + 1, 2, 2));
+  const near = plates.geometry, [, , far, distant] = levelsThrough(near, 3);
+  assert.notEqual(far, distant);
+  for (const [x, expected] of [[0, near], [234, far], [332, far], [334, distant], [298, distant], [296, far]]) {
+    chunks.update({ x, z: 0 }, slice(0));
+    assert.equal(plates.geometry, expected);
+  }
   const matrix = new Matrix4();
   function checkSite(x) {
     assert.equal(plates.count, 1);
@@ -70,7 +82,7 @@ test('mixed castings retain shared corners and the original flat faces in order'
 
 test('Brambleton kerbs and tree fittings cull by site and keep the distant return margin on open grates', async () => {
   const id = 'brambleton-fittings';
-  const { sites } = buildSidewalkDetails(
+  const sites = sidewalkSites(
     { runs: [{ length: 9, kerbs: [[0, 9]], at: (t, d) => [t, -200 + d], half: 1, side: 1, turn: 0 }],
       wells: [[10, -150, 0]], narrow: [[40, -160, 0]], flush: [[-425, 36, 0], [425, -262, 0]],
       wellBorders: [[10, -150, 0]], plates: [] },
