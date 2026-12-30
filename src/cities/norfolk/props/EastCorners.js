@@ -70,6 +70,8 @@ export function serviceApron({ landings, crossingBed }, { pts, width }, a, b, en
   for (const [t, edge] of [[0, -1.2], [span, 1.2]]) {
     crossingBed.shape([l(edge), along(t, width / 2), along(t, -width / 2), r(edge)]);
   }
+  // The court banks start on the same skew cut as the asphalt.
+  return side => cut(side)(1.2);
 }
 
 // A dropped concrete lip flares from the walk to the actual cut in
