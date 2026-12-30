@@ -167,15 +167,40 @@ export function yarmouthBend({ clay, paving }, [row, corner], { point }, bay) {
   }
 }
 
-// The Mews narrows at each projecting bay. Follow the recessed
-// fronts with a flush brick threshold and a stepped granite edge.
-export function mewsBays({ paving, setts, tables }, mouth, width, bay) {
-  const at = mouth.point;
-  const start = 9.05, end = 19.84;
-  const edge = [at(start, 1.72), at(11.8, 1.72), at(14.65, 1.15), at(15.21, 2.96), at(end, 2.05)];
+// Fit the herringbone between the hedge beds and the back of the
+// Mews curb. The walk widens as it turns towards the Yarmouth ramp.
+function mewsGarden({ clay, paving, mass, borders }, [end, bend, lip], crossing) {
+  const hedge = [[-507.12, 351.65], [-500.18, 351.55], [-492.35, 352.08], [-490.71, 352.34]];
+  clay.shape([hedge[0], hedge[1], [-492.64, 351.77], [-492.45, 351.1],
+    [-490.7, 351.41], [-488.9, 355.8], crossing(0), lip(0), bend(0), end(0)]);
+  banks(mass, borders, hedge, 0, [-1], false);
+  // Close the clipped bed ends at the wall pier and return the stone
+  // course across the far end of the walk, short of the gutter.
+  clay.shape([[-500.84, 349.92], [-499.54, 349.97], [-499.54, 351.76], [-500.84, 351.76]]);
+  paving.sill([-500.02, 351.54], [-500.02, 349.94]);
+  paving.sill(hedge[0], end(0.53));
+  paving.gutter({ stations: [lip, crossing] });
+}
+
+// Keep the projecting bays on a flush apron. Turn both granite courses
+// at the same mitres, including the joint across the end of the setts.
+export function mewsBays(surfaces, mouth, width, bay, { stations }) {
+  const { paving, setts, tables, mass, borders } = surfaces;
+  const at = mouth.point, start = 9.05;
+  const crossing = d => at(start, -width / 2 - d);
+  mewsGarden(surfaces, stations, crossing);
+  const front = edgeFrame(bay[3], bay[4]);
+  const edge = [at(start, 1.72), at(11.8, 1.72), at(14.65, 1.15),
+    front.point(front.length - 0.84, 1.54), front.point(0.24, 1.54)];
+  const joint = stations[1];
   setts.ribbon([at(0), at(start)], width, false);
-  setts.shape([at(start, -width / 2), at(end, -width / 2), ...edge.slice().reverse()]);
-  tables.shape([...edge, at(end, 3.54), bay[4], bay[5], bay[6]]);
-  for (let i = 1; i < edge.length; i++) paving.sill(edge[i], edge[i - 1]);
-  paving.sill(at(end, -width / 2), edge.at(-1));
+  setts.shape([crossing(0), joint(0), ...edge.slice().reverse()]);
+  tables.shape([...edge, front.point(0.24), bay[4], bay[5], bay[6], at(start, 3.12)]);
+  banks(mass, borders, [...edge, joint(-0.42)], 0, [1], false);
+  paving.gutter(borders.at(-1), { fitEnds: true });
+
+  // The entrance is centred on the first of three bays. Stop the
+  // landing at the brick header so the full channel remains visible.
+  const door = front.length / 6;
+  paving.trim.landing({ length: 1.16, width: 1.96, at: (t, d) => front.point(door - d, 0.16 + t) });
 }
