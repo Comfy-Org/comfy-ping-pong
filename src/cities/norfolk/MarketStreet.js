@@ -234,7 +234,10 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   const street = [...outer, ...turn.slice(1), ...approach];
   asphalt.shape([...turn, approach[0], bank.point(startBank),
     ...cumberland.pts.slice(1, 5).reverse(), junction]);
-  rim(street);
+  // Drop the curb across the promenade, with the two sloped ends
+  // outside the flush part of the garage apron.
+  rim(outer.slice(0, 3));
+  rim(street.slice(4));
   // Set the grates off the long straight kerbs. These lines are
   // already on the gutter itself so no road half-width is needed.
   const drain = (a, b, side) => eastGutter(avenues, mass, garden.shadows, garden.drains, a, b, side, 0);
@@ -261,13 +264,32 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   gutter(tail, 1, false);
   rim(tail);
   brick.shape([...street, ...tail, [260, 428.55],
-    [257.9, 404], [251.84, 392.4], [247.32, 375.47], [243.33, 370.61]]);
-  // Fan a stone apron across the shop doors, with four openings
-  // onto the long promenade. Return the inner border along the
-  // diagonal wall to the north pavilion.
-  walk(landings, [[248.42, 339.1], [248.42, 365.92], [257.16, 375.08],
-    [257.72, 387.55], [266.24, 393.26], [266.24, 394.8]], 2.84);
-  for (const z of shopAprons) walk(landings, [[243.5, z], [247, z]], 3.16);
+    [257.9, 404], [251.84, 392.4], [247.32, 375.47], gate.shops[1], gate.shops[0]]);
+  // Fan the promenade out to the curved edge of the garage drive.
+  // The two halves share a joint on the middle station of the flare.
+  const walkStart = 339.1, shopEdge = 247, width = 2.84;
+  const centreX = shopEdge + width / 2;
+  const flareLength = walkStart - outer[3][1];
+  landings.push({ length: flareLength, width, at(t, d) {
+    const x = centreX + d;
+    const [u, v] = outer[3], [endX, endZ] = outer[d < 0 ? 2 : 4];
+    const a = Math.abs(d) / (width / 2), b = 1 - t / flareLength;
+    return [x + (u + (endX - u) * a - x) * b, walkStart + (v + (endZ - v) * a - walkStart) * b];
+  } });
+  walk(landings, [[centreX, walkStart], [centreX, 365.92], [257.16, 375.08],
+    [257.72, 387.55], [266.24, 393.26], [266.24, 394.8]], width);
+  // The shop wall is skew to the walk. Cut the first course parallel
+  // to each threshold and finish square at the existing trench drains.
+  const [a, b] = gate.shops;
+  const slopeX = (b[0] - a[0]) / (b[1] - a[1]);
+  const wallX = z => a[0] + slopeX * (z - a[1]);
+  for (const z of shopAprons) {
+    const length = shopEdge - wallX(z);
+    landings.push({ length, width: 3.16, at(t, d) {
+      const x = wallX(z - d);
+      return [x + (shopEdge - x) * t / length, z - d];
+    } });
+  }
   walk(landings, [[264.15, 402.12], [264.15, 428.63]], 2.82);
   // The centre doors sit back from the two projecting porch roofs.
   // Join each sill to the through walk without a raised threshold.
@@ -315,9 +337,12 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   // Cut the last diagonal course parallel to the landing.
   const dx = 276.02 - 278.23, dz = join(276.02) - 404.68;
   const skew = (dx + slope * dz) / (dz - slope * dx);
-  walk(landings, [[249.14, 338.1], [261.12, 346.69], [272.16, 355.78],
+  // Butt the diagonal against the straight promenade beyond the flare.
+  const branch = shopEdge + width;
+  const mitre = (346.69 - 340.72) / (261.12 - branch);
+  walk(landings, [[branch, 340.72], [261.12, 346.69], [272.16, 355.78],
     [289.26, 372.63], [290.72, 376.2], [289.08, 381.5], [285.49, 388.08],
-    [278.23, 404.68], [276.02, join(276.02)]], 2.48, 0, skew);
+    [278.23, 404.68], [276.02, join(276.02)]], 2.48, -mitre, skew);
   const shade = [[256, 353.8], [256, 361.4], [273.32, 368.22], [282.02, 376.82],
     [265.81, 380.41], [268.67, 386.2], [277.78, 394.18], [269.52, 419.08]];
   shade.forEach((at, i) => trees.push({ id: -69110 - i, at, size: 0.86 + 0.08 * (i % 3), clearance: 3.28 }));
