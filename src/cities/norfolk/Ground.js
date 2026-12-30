@@ -898,14 +898,15 @@ export class Ground {
       this._lay(brick, surface.terraceBrick(), 'Pool apron', surface.PAVER * 16, 0, apronRanges(brick));
       this._lay(slabs, surface.entranceStone(), 'Plaza stone bands', 1, 0, apronRanges(slabs));
       layJoints(seams, 'Plaza control joints', 40);
-      // Split at gaps between planting beds, tree wells and light standards.
-      // Cap dense foliage runs at 288 triangles, also the size of one globe.
+      // Split at gaps between planting beds and tree wells. Cap dense
+      // foliage runs at 288 triangles.
       const groupedSurfaces = new Set([
-        surface.concrete(), surface.globe(), surface.bronze(),
+        surface.concrete(), surface.bronze(),
         surface.ribbed(), surface.galleryShrubs(), surface.planting(), surface.planterFinish(),
         // Successive coping stones alternate between opposite sides of the pool.
         surface.poolRim(),
       ]);
+      const lightStandard = surface.castStone(), globe = surface.globe();
       const terrace = surface.terraceStone(), fascia = surface.poolFascia(), granite = surface.granite();
       const froth = surface.aeration(), plume = surface.poolPlume(), flagpoles = surface.aluminium();
       // The pool UVs and flag positions change every frame. CityChunks
@@ -915,6 +916,13 @@ export class Ground {
         rangeSize({ material, geometry }) {
           if (geometry.index) return 36;
           const xyz = geometry.attributes.position.array;
+          // Keep each globe intact. Its 20 sectors have 22 triangles each.
+          if (material === globe) return 440;
+          // The foot, shaft and arms share a 12-triangle stride. Split at
+          // gaps between posts and cap runs at the size of a rib and arm.
+          if (material === lightStandard) return nearbyPartRanges(xyz, {
+            trianglesPerPart: 12, radius: 4, maxParts: 10,
+          });
           // Keep long stone courses together but split at gaps between seat walls.
           if (material === terrace || material === fascia) return nearbyTriangleRanges(xyz, 26, 240);
           // Cap granite basin and wall runs at 96 triangles, the size of one pool nozzle.
