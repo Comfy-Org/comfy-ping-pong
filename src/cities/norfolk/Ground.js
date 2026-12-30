@@ -42,9 +42,7 @@ import { broadcastBlock, westOffice } from './landmarks/BroadcastBlock.js';
 import { hotelFootprint, residenceInn } from './landmarks/BoushGateway.js';
 import { granbyStudios } from './landmarks/GranbyStudios.js';
 import { martin } from './landmarks/Martin.js';
-import { addBoush } from './landmarks/Boush.js';
 import { bankFootprint, bankId } from './landmarks/BoushBank.js';
-import { addExchangeBlock } from './landmarks/Exchange.js';
 import { watersideDrive } from './WatersideDrive.js';
 import { garageId as watersideDeckId, garageWalls } from './landmarks/WatersideHall.js';
 import { hotelWalk } from './landmarks/MainHotel.js';
@@ -596,6 +594,7 @@ export class Ground {
     const { eastEdge, marinerReturn } = await this.chunks.prefetchId('roof-decks');
     const { addMonticello } = await this.chunks.prefetchId('warehouse-masonry');
     const { addSkyline, customHouse, customHouseId } = await this.chunks.prefetchId('monticello-limestone');
+    const { addBoush, addExchangeBlock } = await this.chunks.prefetchId('tower-glass');
     const granby = new Granby(mass);
     const streetBrick = new Parts(), washedBrick = new Parts(), limestone = new Parts();
     const roofDecks = new Parts();
@@ -729,17 +728,8 @@ export class Ground {
     await this.chunks.preloadId('downtown-masonry', streetBrick);
     await this.chunks.preloadId('monticello-limestone', limestone);
     await this.chunks.preloadId('warehouse-masonry', washedBrick);
-    if (!towerPanes.empty) {
-      const panes = new THREE.Mesh(towerPanes.geometry(), surface.towerGlass());
-      panes.name = 'Monticello, Granby and Rotunda glazing';
-      panes.receiveShadow = true;
-      panes.position.y = STREET;
-      this._towerGlass = panes;
-      // Split at gaps between towers, keeping dense rows of panes together.
-      this.chunks.addStatic('tower-glass', panes, {
-        cameraOnly: true, cullRanges: 'compact', rangeSize: nearbyTriangleRanges(towerPanes.at, 64, 192),
-      });
-    }
+    const towers = await this.chunks.preloadId('tower-glass', towerPanes);
+    this._towerGlass = towers.glass;
     const shops = await this.chunks.preloadId('granby-fronts', granby);
     this._shopGlass = shops.glass;
     await this.chunks.preloadId('brambleton-fronts', brambleton);

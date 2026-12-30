@@ -278,6 +278,43 @@ test('Monticello stages warehouse and limestone batches and trims them by facade
   assert.equal(walls.geometry.drawRange.count, walls.geometry.attributes.position.count);
 });
 
+test('tower glazing keeps one reflection mesh and skips intervening off-camera blocks', async () => {
+  const street = { group: new Group() }, mass = new Massing(), id = 'tower-glass';
+  const chunks = streetChunks(street, new Shadows(), [], mass);
+  const builders = await chunks.prefetchId(id);
+  assert.equal(builders, await chunks.prefetchId('downtown-masonry'));
+  const glass = new Massing(), bricks = new Parts(), formwork = new Parts(), decks = new Parts();
+  // Collect two Bute facades on either side of a distant waterfront entry.
+  const exchange = site => builders.addExchangeBlock(mass, building(site), glass, bricks, formwork, decks);
+  assert.ok(exchange(408722029));
+  const first = glass.at.length / 3;
+  assert.ok(builders.addBoush(mass, building(407401717), bricks, { glass, decks, formwork }));
+  const last = glass.at.length / 3;
+  assert.ok(exchange(408722026));
+  const total = glass.at.length / 3;
+  assert.ok(0 < first && first < last && last < total);
+  assert.equal(street.group.children.length, 0);
+
+  const result = await chunks.preloadId(id, glass);
+  assert.equal(result.glass, result.group);
+  assert.equal((await chunks.preloadId(id)).glass, result.glass);
+  assert.equal(street.group.children.length, 1);
+  const { box } = isolateChunk(chunks, id);
+  assert.ok(box.containsBox(new Box3().setFromObject(result.glass)));
+  const bute = new Box3(new Vector3(-340, -3, 10), new Vector3(-210, 100, 110));
+  const waterfront = new Box3(new Vector3(-300, -3, 850), new Vector3(-160, 100, 970));
+  const position = { x: -255, z: 60 };
+  const geometry = result.glass.geometry;
+  const drawn = () => Array.from(geometry.index.array.subarray(0, geometry.drawRange.count));
+  const indices = Array.from({ length: total }, (_, i) => i);
+  chunks.update(position, bute, waterfront);
+  assert.deepEqual(drawn(), indices.slice(0, first).concat(indices.slice(last)));
+  chunks.update(position, waterfront, bute);
+  assert.deepEqual(drawn(), indices.slice(first, last));
+  chunks.update(position, box);
+  assert.deepEqual(drawn(), indices);
+});
+
 test('Granby and Brambleton collect frontage panels before installation and trim by site', async t => {
   stubStreetCanvas(t);
   const mass = new Massing(), shadows = new Shadows();
