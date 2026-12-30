@@ -139,6 +139,21 @@ test('Monticello tree wells leave both gaps clear for the camera and sun', () =>
   checkPlanterRanges(mesh, sites);
 });
 
+test('Perry Pavilion skips the canopy below the roof and restores it for the sun', async () => {
+  const { load, build, rangeSize } = streetChunks({ group: new Group() }, new Shadows()).chunks.get('pavilion');
+  const { group } = build(await load());
+  const canopy = group.getObjectByName('Perry Pavilion canopy');
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('pavilion', group, { cullRanges: true, rangeSize });
+  const aisle = new Box3(new Vector3(40, 0, 143), new Vector3(42, 3, 145));
+  const position = { x: 41, z: 144 };
+  chunks.update(position, aisle);
+  assert.equal(canopy.visible, false);
+  chunks.update(position, aisle, new Box3().setFromObject(group));
+  assert.equal(canopy.visible, true);
+  assert.equal(canopy.geometry.drawRange.count, canopy.geometry.attributes.position.count);
+});
+
 test('each Monticello station bed has its own camera and shadow range', () => {
   const sites = [0, 15, 30, 45, 90].map((z, id) => ({
     id, at: [0, z], stationBed: { centre: -0.19, halfWidth: 0.53, halfLength: 1.44, skew: 0.013 },
