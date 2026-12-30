@@ -1,5 +1,5 @@
 import { Group, LineSegments, Mesh } from 'three';
-import { massing, outline } from './materials.js';
+import { massing, outline, planterFinish, towerGlass } from './materials.js';
 import { STREET } from './landmarks/Podium.js';
 
 // Collect these facades in footprint order before sealing the two citywide draws.
@@ -7,6 +7,23 @@ export { addDowntown } from './landmarks/Downtown.js';
 export { broadcastBlock, westOffice } from './landmarks/BroadcastBlock.js';
 export { martin } from './landmarks/Martin.js';
 export { martinsLane } from './landmarks/MartinsLane.js';
+
+// Boush and the Exchange block contribute to the same reflection batch.
+export { addBoush } from './landmarks/Boush.js';
+export { addExchangeBlock } from './landmarks/Exchange.js';
+
+// The Myers courtyard shares its layout with the facade, but its stones
+// need a separate draw without the building material's depth bias.
+export { myersCourt } from './landmarks/FreemasonCorner.js';
+
+export function buildCrossingFlags(paving) {
+  if (paving.empty) return { group: new Group() };
+  const group = new Mesh(paving.geometry(), planterFinish());
+  group.name = 'Saint Pauls crossing flags';
+  group.receiveShadow = true;
+  group.position.y = STREET;
+  return { group };
+}
 
 export function buildBlocks(mass) {
   if (mass.empty) return { group: new Group() };
@@ -26,4 +43,13 @@ export function buildOutlines(mass) {
   group.frustumCulled = false;
   group.position.y = STREET;
   return { group };
+}
+
+export function buildTowerGlass(panes) {
+  if (panes.empty) return { group: new Group() };
+  const glass = new Mesh(panes.geometry(), towerGlass());
+  glass.name = 'Monticello, Granby and Rotunda glazing';
+  glass.receiveShadow = true;
+  glass.position.y = STREET;
+  return { group: glass, glass };
 }

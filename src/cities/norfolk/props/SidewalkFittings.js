@@ -21,6 +21,9 @@ export { surfaceLots } from './SurfaceLots.js';
 export { parkInLots } from './SurfaceCars.js';
 export { boulevardBenches } from './BoulevardBenches.js';
 export { brambletonFittings } from './BrambletonFittings.js';
+export { memorialCourt } from './MemorialCourt.js';
+export { poseyCourts } from '../PoseyLane.js';
+export { granbyWalk } from './GranbyWalk.js';
 export { granbyFittings } from './GranbyFittings.js';
 export { saintPaulsFittings } from './SaintPaulsFittings.js';
 

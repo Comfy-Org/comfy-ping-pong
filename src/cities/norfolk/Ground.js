@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { breathe } from '../../render/Backstage.js'; // (the build stops for breath between its steps)
 import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
-import { nearbyPartRanges, nearbyTriangleRanges, packedTriangleRanges } from '../shared/StaticRange.js';
+import { nearbyTriangleRanges, packedTriangleRanges } from '../shared/StaticRange.js';
 import { Traffic } from '../../vehicles/Traffic.js';
 import { makeCar } from '../../vehicles/Cars.js';
 import { junctionPhase, norfolkRoutes } from './Traffic.js';
@@ -17,7 +17,6 @@ import { boushGardens } from './props/BoushGardens.js';
 import { bankStreet, bankGarageDrive } from './BankStreet.js';
 import { collegeLaneId, eastWilsonId, granbyStreet, granbyDrive, granbyMainId, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
 import { kindredStreet, poseyLane } from './KindredStreet.js';
-import { poseyCourts } from './PoseyLane.js';
 import { boushStreet, townPointLane, harbourDrive, bankLanes, exchangeLanes, greensLanes, mewsLanes, studioApproach, yorkAisle, yorkLoadingLane } from './BoushStreet.js';
 import { GREEN, garageLane, greenCrossing, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
 import { plazaApproach, plazaFork } from './PlazaApproach.js';
@@ -32,7 +31,6 @@ import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
 import { streetChunks } from './streetChunks.js';
 import { isTransitCenter } from './TransitLayout.js';
 import { bendFootprint } from './landmarks/FreemasonBend.js';
-import { myersCourt } from './landmarks/FreemasonCorner.js';
 import { fountainId, fountainPark } from './landmarks/FountainPark.js';
 import { marketDrives } from './MarketLayout.js';
 import { cinemaFootprint, greenFront, greenPaving, marketFront } from './landmarks/MacArthur.js';
@@ -50,9 +48,7 @@ import { parishFootprint, parishId } from './landmarks/ParishHall.js';
 import { marinerFootprint } from './landmarks/MarinerShops.js';
 import { macArthurMemorial, memorialWalls } from './landmarks/MacArthurMemorial.js';
 import { westWalks } from './props/WestWalks.js';
-import { memorialCourt } from './props/MemorialCourt.js';
 import { northWalks } from './props/NorthWalks.js';
-import { youngWalks } from './props/YoungWalks.js';
 import { eastWalks } from './props/EastWalks.js';
 import { academyId, academyGarden, buildAcademy } from './landmarks/NorfolkAcademy.js';
 import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
@@ -65,7 +61,6 @@ import { garagePlanting } from './landmarks/ScopeGarage.js';
 import { brambletonCrossings } from './props/BrambletonCrossings.js';
 import { inletSeat, saintPaulsCrossings } from './props/SaintPaulsCrossings.js';
 import { boulevardWalk } from './props/BoulevardWalk.js';
-import { granbyWalk } from './props/GranbyWalk.js';
 import { AvenueSlabs, sidewalkSites } from './props/BrambletonWalk.js';
 import { promenade, waterfrontFloor, waterfrontZone } from './Promenade.js';
 import { marketApproach } from './props/MarketApproach.js';
@@ -393,7 +388,7 @@ export class Ground {
     this.colliders.push(...crossings.colliders);
     // Lay the courts now. Their frontage batches stay open until the
     // last building has contributed its masonry and roof panels.
-    const { brambletonGround } = await this.chunks.prefetchId('brambleton-fronts');
+    const { brambletonGround, youngWalks } = await this.chunks.prefetchId('brambleton-fronts');
     brambletonGround(plan, avenues, shadows);
     const turf = new Flat(), shrubs = new Parts();
     charlottePaving(avenues, plan.roads, kerbs, roadway, mass, shadows, shrubs);
@@ -427,6 +422,7 @@ export class Ground {
     monticelloNorth(plan, avenues, kerbs, roadway, mass, shrubs, shadows);
     boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway, turf);
     const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows, turf);
+    const { myersCourt } = await this.chunks.prefetchId('crossing-flags');
     const cornerPaving = new Massing();
     myersCourt(cornerPaving, plan.buildings);
     rotundaApproach(plan, avenues, roadway, kerbs, mass, turf, { paving: cornerPaving, shadows });
@@ -436,6 +432,7 @@ export class Ground {
     platform.stationAprons(west.tables, mass);
     greenCrossing(avenues, west, mass);
     const edgePlates = northWalks(plan, avenues, mass, west);
+    const { memorialCourt, poseyCourts } = await this.chunks.prefetchId('street-planting');
     memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
     edgePlates.push(...cornerPlates, ...market.plates, ...transit.plates, ...west.plates);
     const { southWalks } = await this.chunks.prefetchId('downtown-masonry');
@@ -445,6 +442,7 @@ export class Ground {
     boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows, turf);
     edgePlates.push(...boushGardens(avenues, mass, turf, shrubs, shadows));
     granbyStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, tables: west.tables });
+    const { granbyWalk } = await this.chunks.prefetchId('granby-fittings');
     const granby = granbyWalk(plan.roads, avenues, shadows);
     this.colliders.push(...granby.colliders);
     const layNearby = (radius, maxTriangles) => (flat, material, name, tile = 1) =>
@@ -484,15 +482,7 @@ export class Ground {
     stationPlanting(shrubs, shadows);
     poseyCourts(plan, avenues, kerbs, roadway, mass, turf, shrubs, shadows, STREET);
     laySurface(turf, surface.greenTurf(), 'Scope verge', 8);
-    const planting = shrubs.mesh(surface.galleryShrubs(), 'Scope podium planting');
-    // Keep each shrub or trailing vine intact. Group short rows within
-    // a bed but start a fresh range across gaps between plantings.
-    this.chunks.addStatic('street-planting', planting, {
-      cullRanges: true,
-      rangeSize: nearbyPartRanges(planting.geometry.attributes.position.array, {
-        trianglesPerPart: 80, radius: 5, maxParts: 6,
-      }),
-    });
+    await this.chunks.preloadId('street-planting', shrubs);
     laySurface(kerbs, surface.kerb(), 'kerbs');
     const streets = laySurface(roadway, surface.asphalt(), 'streets');
     // Paint the boarding lanes just above the asphalt, below its markings.
@@ -546,17 +536,7 @@ export class Ground {
     // Install the prefetched fittings before the crossing stones and
     // signal heads to preserve material and shadow draw order.
     await this.chunks.preloadId('downtown-sidewalks');
-    // The building depth bias hides flush stonework at walking height.
-    const flags = new THREE.Mesh(cornerPaving.geometry(), surface.planterFinish());
-    flags.name = 'Saint Pauls crossing flags';
-    flags.receiveShadow = true;
-    flags.position.y = STREET;
-    // Only the camera draws these stones. Skip gaps between visible
-    // corners without submitting the intervening paving.
-    this.chunks.addStatic('crossing-flags', flags, {
-      cameraOnly: true, cullRanges: 'compact',
-      rangeSize: nearbyTriangleRanges(cornerPaving.at, 3, 256),
-    });
+    await this.chunks.preloadId('crossing-flags', cornerPaving);
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
     layMarkings(crossingBed, surface.asphalt(), 'Downtown crossing beds');
     // Keep the long stone strips separate and test each rounded joint in
