@@ -4,6 +4,7 @@ import { roofSheets } from './parts.js';
 
 const { masonry, lintel, cornice, slate, roofs, windows, silver, bronze, precast, patina } = FRONTAGE;
 const parapet = 5.1;
+const longWings = [6, 16, 34, 37];
 
 // Measured from the east corner of the brick hall, shared with the
 // landing and the lowered section of the school drive.
@@ -129,12 +130,67 @@ function classroom(glass, f, x, width, seed) {
   }
 }
 
+// Cut the long window banks into the shell. Return the wall to the
+// survey line below the sill and above the sunshade, so only the glass
+// and its dark metal frame sit back from the brickwork.
+function wingWindow(mass, glass, wall, shell, left, right, seed) {
+  const { point, rect, band } = wall;
+  const back = -0.32;
+  const a = point(left, back), b = point(right, back);
+  shell.push(point(left), a, b, point(right));
+  band(left, right, 0, 0.78, 0, masonry[2], back);
+  band(left, right, 3.76, parapet, 0, masonry[2], back);
+  for (const x of [left, right]) {
+    band(x - 0.068, x + 0.068, 0.91, 3.76, 0.065, cornice, back);
+  }
+  // The fall starts under the sash and runs out to a projecting drip.
+  const sill = d => rect(left - 0.13, right + 0.13, d, back);
+  mass.loft(sill(0.24), sill(0.24), 0.78, 0.88, cornice);
+  mass.loft(sill(0.27), sill(-0.2), 0.88, 0.96, lintel, { cap: true, soffit: true });
+  band(left, right, 3.65, 3.76, 0.045, cornice, back);
+
+  const frame = face(mass, a, b);
+  const count = Math.round(frame.length / 1.18), pitch = frame.length / count;
+  // Separate transoms catch the shade under the projecting head.
+  lights(glass, frame, 0, frame.length, 0.94, 2.94, count, slate, seed);
+  lights(glass, frame, 0, frame.length, 2.94, 3.67, count, slate, seed + 1);
+  for (let i = 1; i < count; i++) {
+    const x = i * pitch;
+    frame.band(x - 0.034, x + 0.034, 0.96, 3.65, 0.138, bronze, 0.046);
+  }
+  frame.band(0, frame.length, 2.89, 2.99, 0.15, bronze, 0.046);
+  frame.band(0, frame.length, 0.96, 1.03, 0.16, slate, 0.046);
+  // A smaller operable light at each end, with a stepped lower rail.
+  for (const x of [0, frame.length - pitch]) {
+    frame.band(x, x + pitch, 1.57, 1.66, 0.16, bronze, 0.046);
+    for (const t of [x + 0.072, x + pitch - 0.072]) {
+      frame.band(t - 0.022, t + 0.022, 1.03, 1.57, 0.128, slate, 0.06);
+    }
+    frame.band(x + 0.05, x + pitch - 0.05, 1.03, 1.084, 0.18, silver, 0.06);
+  }
+}
+
+// Wrap three exposed sides in one run of brick, keeping the courses
+// on the same datum as the wall behind both doors and windows.
+function wingPier(bricks, f, l, r, head, depth) {
+  f.band(l, r, 0.42, head, depth, masonry[0]);
+  const pier = f.rect(l, r, depth, 0);
+  let offset = 0;
+  for (const k of [3, 0, 1]) {
+    brickFace(bricks, pier[k], pier[(k + 1) % 4], head, masonry[0], 0.42, { rise: 0.42, offset });
+    offset += k === 0 ? r - l : depth;
+  }
+}
+
 export function youngSchool(mass, bricks, glass, decks, { ring }) {
-  brickBlock(mass, bricks, ring, parapet, masonry[2], 30);
+  const shell = [];
   roofSheets(decks, ring, parapet + 0.025, 6);
   around(mass, ring, (f, i) => {
-    const { length: w, band } = f;
+    const { length: w, band, point } = f;
+    shell.push(ring[i]);
     if (i === 30) return schoolDoors(glass, f, schoolEntry, 6);
+    const recessed = longWings.includes(i);
+    if (!recessed) brickFace(bricks, ring[i], ring[(i + 1) % ring.length], parapet, masonry[2]);
     if (i === 32) return schoolReturn(glass, f);
     const exit = i === 37 || i === 6 || i === 34;
     const { n, pitch, center } = schoolBays(w);
@@ -148,6 +204,13 @@ export function youngSchool(mass, bricks, glass, decks, { ring }) {
     band(0, w, parapet - 0.48, parapet - 0.31, 0.12, bronze);
     if (w < 6 || i === 8 || i === 24) return;
     band(0.34, w - 0.34, 3.76, 3.98, 0.58, cornice);
+    // Maintain the bond across every opening, including the solid
+    // last bay at an exit. Only the middle courses break at the jambs.
+    if (recessed) {
+      brickFace(bricks, point(0), point(w), 0.78, masonry[2]);
+      brickFace(bricks, point(0), point(w), parapet, masonry[2], 3.76, { rise: 3.76 });
+    }
+    let start = 0;
     for (let j = 0; j < n; j++) {
       const x = center(j);
       if (exit && j === n - 1) {
@@ -160,21 +223,25 @@ export function youngSchool(mass, bricks, glass, decks, { ring }) {
           const t = x + side * (wingOpening / 2 + 0.34);
           const l = t - 0.26, r = t + 0.26;
           band(l, r, 0, 0.42, 0.37, cornice);
-          band(l, r, 0.42, 3.25, 0.34, masonry[0]);
-          const pier = f.rect(l, r, 0.34, 0);
-          for (const k of [3, 0, 1]) {
-            brickFace(bricks, pier[k], pier[(k + 1) % 4], 3.25, masonry[0], 0.42, { rise: 0.42 });
-          }
+          wingPier(bricks, f, l, r, 3.25, 0.34);
         }
+      } else if (recessed) {
+        const half = (pitch - 1.12) / 2;
+        brickFace(bricks, point(start), point(x - half), 3.76, masonry[2], 0.78, { offset: start, rise: 0.78 });
+        wingWindow(mass, glass, f, shell, x - half, x + half, i + j);
+        start = x + half;
       } else {
         classroom(glass, f, x, pitch - 1.12, i + j);
       }
       if (j) {
         const t = 0.6 + pitch * j;
-        band(t - 0.24, t + 0.24, 0.42, 3.76, 0.2, masonry[0]);
+        if (recessed) wingPier(bricks, f, t - 0.24, t + 0.24, 3.76, 0.2);
+        else band(t - 0.24, t + 0.24, 0.42, 3.76, 0.2, masonry[0]);
       }
     }
+    if (recessed) brickFace(bricks, point(start), point(w), 3.76, masonry[2], 0.78, { offset: start, rise: 0.78 });
   });
+  mass.block(shell, { top: parapet, tone: masonry[2], roof: roofs[1] });
 
   const wing = i => face(mass, ring[i], ring[(i + 1) % ring.length]);
   const north = wing(8), entry = wing(30);
@@ -183,7 +250,7 @@ export function youngSchool(mass, bricks, glass, decks, { ring }) {
 
   // Low banks of roof lights parallel the classroom runs. Keep the
   // equipment screens on the deeper portion of each wing.
-  for (const i of [6, 16, 34, 37]) {
+  for (const i of longWings) {
     const { rect, length: w } = wing(i);
     for (let x = 3; x < w - 16; x += 7) {
       mass.block(rect(x, x + 4.7, -5, -8), { base: parapet, top: parapet + 0.47, tone: slate });
