@@ -49,18 +49,18 @@ function platform(mass, bricks, f, backA, backB, opening) {
   }
 }
 
-function galleryWall(bricks, glass, f, high, n, central) {
+function galleryWall(bricks, glass, f, high, n) {
   const { length: w, point, band } = f;
   const bottom = high ? deck : terrace, top = high ? 9.94 : 4.45;
   const pitch = w / n;
   brickFace(bricks, point(0), point(w), top, t.masonry[1], bottom);
   for (let i = 0; i < n; i++) {
     const a = i * pitch, b = a + pitch, mid = (a + b) / 2;
-    const entry = central || (!high && i === Math.floor(n / 2));
+    const entry = !high && i === Math.floor(n / 2);
     const sill = entry ? bottom + 0.03 : bottom + (high ? 0.53 : 0.62);
-    const panes = high && !central ? Math.max(2, Math.round(pitch / 1.6)) : pitch > 4.5 ? 4 : 2;
+    const panes = high ? Math.max(2, Math.round(pitch / 1.6)) : pitch > 4.5 ? 4 : 2;
     lights(glass, f, a + 0.3, b - 0.3, sill, top - 0.39, panes, t.slate, i);
-    const transom = high ? (central ? 7.15 : 8.55) : terrace + 2.54;
+    const transom = high ? 8.55 : terrace + 2.54;
     band(a + 0.3, b - 0.3, transom, transom + 0.105, 0.17, t.slate);
     if (entry) {
       const half = (pitch - 0.6) / panes;
@@ -73,14 +73,43 @@ function galleryWall(bricks, glass, f, high, n, central) {
   band(0, w, top - 0.32, top - 0.16, 0.28, high ? t.silver : t.slate);
 }
 
+// Project the pale brick piers from the two recessed window lines.
+// The lower doors are at the back of the arcade. The upper ones open
+// directly onto the balcony, on the same axes as the hanging frames.
+function courtWall(mass, bricks, glass, f, high, count) {
+  const { length, point, rect, band } = f;
+  const pitch = length / count, base = high ? deck : terrace;
+  const top = high ? 9.94 : 4.45, head = high ? 8.98 : 4.12;
+  const transom = base + 2.43, depth = high ? 0.62 : 0.48;
+  band(0, length, head, top, depth - 0.06, high ? t.lintel : t.slate, -0.04);
+  for (let i = 0; i <= count; i++) {
+    const x = i * pitch;
+    const pier = rect(Math.max(0, x - 0.43), Math.min(length, x + 0.43), depth, -0.06);
+    mass.block(pier, { base, top, tone: t.masonry[4], edges: false });
+    around(mass, pier, (wall, side) => {
+      if (side !== 2) brickFace(bricks, wall.point(0), wall.point(wall.length), top,
+        t.masonry[4], base, { rise: base, offset: x });
+    });
+    if (i === count) break;
+    const l = x + 0.43, r = x + pitch - 0.43, mid = (l + r) / 2;
+    lights(glass, f, l, r, base + 0.04, head, 4, t.slate, i);
+    band(l, r, transom, transom + 0.14, 0.17, t.slate);
+    for (const u of [mid - (r - l) / 4, mid, mid + (r - l) / 4]) {
+      band(u - 0.056, u + 0.056, base, head, 0.17, t.slate);
+    }
+    band(l, r, base, base + 0.16, 0.16, t.bronze);
+    band(mid - (r - l) / 4, mid + (r - l) / 4, base + 0.94, base + 1.03, 0.21, t.silver);
+  }
+}
+
 // The river terrace steps forward over the centre stair. The long
 // sides splay into the two hips, with a deeper, square-ended landing
 // above the doors. All the bearing piers sit back on the raised court.
 export function riverTerrace(mass, bricks, shadows, plan, lip) {
   const { point, band, rect, length } = face(mass, plan[13], plan[14]);
   const x = length / 2;
-  const edge = [lip[12], point(x - 11, 4.1), point(x - 7.3, 4.1),
-    point(x - 5.6, 6.7), point(x + 5.6, 6.7), point(x + 7.3, 4.1), point(x + 11, 4.1), lip[15]];
+  const edge = [lip[12], point(x - 12.7, 5.28), point(x - 7.3, 5.28),
+    point(x - 5.6, 6.7), point(x + 5.6, 6.7), point(x + 7.3, 5.28), point(x + 12.7, 5.28), lip[15]];
   const outline = [...edge, ...plan.slice(12, 16).reverse()];
   mass.block(outline, { base: 4.42, top: deck, tone: t.lintel, roof: t.stone, edges: false, soffit: true });
   for (let i = 1; i < edge.length; i++) {
@@ -99,7 +128,7 @@ export function riverTerrace(mass, bricks, shadows, plan, lip) {
   // back to the steel lintel, leaving the whole stair clear below.
   for (const side of [-1, 1]) {
     for (const d of [5.33, 10.67]) {
-      const u = x + side * d, reach = d < 6 ? 6.48 : 3.93;
+      const u = x + side * d, reach = d < 6 ? 6.48 : 5.1;
       const pier = rect(u - 0.48, u + 0.48, -0.32, -1.36);
       mass.block(pier, { base: terrace, top: 4.45, tone: t.stone, edges: false });
       around(mass, pier, f => brickFace(bricks, f.point(0), f.point(f.length),
@@ -115,7 +144,9 @@ export function riverTerrace(mass, bricks, shadows, plan, lip) {
   for (let j = -5; j <= 5; j++) {
     band(x + j - 0.065, x + j + 0.065, 4.24, 4.43, 6.25, t.bronze, -0.12);
   }
-  const shade = d => rect(x - 5.25 - d, x + 5.25 + d, 5.22 + d, -0.1 - d);
+  const shade = d => [point(x - 12.25 - d, 4.46 + d), point(x - 5.26, 5.93 + d),
+    point(x + 5.26, 5.93 + d), point(x + 12.25 + d, 4.46 + d),
+    point(x + 12.25 + d, -0.1 - d), point(x - 12.25 - d, -0.1 - d)];
   shadows.patch(0, STREET, 0, 0, [[shade(0), 0.34], [shade(1.18), 0.17], [shade(2.7), 0]]);
 }
 
@@ -201,7 +232,10 @@ export function riverGallery(mass, bricks, glass, shadows, plan, lower, upper, l
   if (i === 10) {
     const wall = face(mass, upper[i], upper[i + 1]);
     riverSteps(mass, bricks, glass, f, lower[i], lower[i + 1], wall, lip[i], lip[i + 1], terrace, deck);
-    const shade = d => f.rect(-d, w / 2 + 6.2 + d, 1.53 + d, -0.24 - d);
+    const end = w / 2 + 6.15;
+    const shade = d => [point(-d, 2.36 + d), point(w / 5 + 1.4, 3.28 + d),
+      point(2 * w / 5, 3.28 + d), point(end + d, 1.62 + d),
+      point(end + d, -0.24 - d), point(-d, -0.24 - d)];
     shadows.patch(0, STREET, 0, 0, [[shade(0), 0.32], [shade(0.82), 0.12], [shade(1.72), 0]]);
     return;
   }
@@ -213,14 +247,20 @@ export function riverGallery(mass, bricks, glass, shadows, plan, lower, upper, l
   const n = i === 16 ? 3 : Math.max(1, Math.round(w / 5.3));
   const west = i >= 15;
   if (w > 3.5) {
-    galleryWall(bricks, glass, face(mass, lower[i], lower[i + 1]), false, n, central);
+    const arcade = face(mass, lower[i], lower[i + 1]);
     const wall = face(mass, upper[i], upper[i + 1]);
+    if (central) {
+      courtWall(mass, bricks, glass, arcade, false, n);
+      courtWall(mass, bricks, glass, wall, true, n);
+    } else {
+      galleryWall(bricks, glass, arcade, false, n);
+      if (!west) galleryWall(bricks, glass, wall, true, n);
+    }
     if (west) {
       westBay(mass, bricks, glass, wall, i === 16);
       westArcade(mass, bricks, shadows, f, face(mass, lip[i], lip[i + 1]), n, opening);
       return;
     }
-    galleryWall(bricks, glass, wall, true, n, central);
   }
   for (let j = 0; j < n; j++) {
     if (central && j) continue; // shared pier pairs in riverTerrace

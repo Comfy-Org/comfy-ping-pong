@@ -46,18 +46,35 @@ export function riverSteps(mass, bricks, glass, f, backA, backB, upper, eastLip,
     lights(glass, wall, l, r, terrace + 0.08, 4.19, 4, t.slate, i);
     wall.band(l, r, 3.48, 3.57, 0.13, t.bronze);
   }
+
+  // The pale balcony flares over the entry and returns to the
+  // stringer at the top of the stair. Keep its piers on the platform.
+  const reach = 2.08;
+  const rim = [eastLip, point(0, 2.78), point(a, 2.78), point(a + 1.4, 3.74),
+    point(b, 3.74), point(mid, reach)];
+  mass.block([...rim, point(mid), point(0)],
+    { base: deck - 0.44, top: deck, tone: t.precast, edges: false, soffit: true });
+  const guard = (p, q, y, n) => {
+    for (const h of [0.48, 0.98]) tube(mass, p, y + h, q, y + h, 0.043, t.slate);
+    for (let j = 0; j <= n; j++) {
+      const at = p.map((v, i) => v + (q[i] - v) * j / n);
+      tube(mass, at, y, at, y + 0.98, 0.038, t.slate);
+    }
+  };
+  for (let i = 1; i < rim.length; i++) {
+    const edge = face(mass, rim[i - 1], rim[i]);
+    edge.band(0, edge.length, deck - 0.44, deck - 0.32, 0.04, t.slate, -0.18);
+    guard(rim[i - 1], rim[i], deck, Math.ceil(edge.length / 1.56));
+    edge.band(0, edge.length, deck, deck + 0.12, 0, t.lintel, -0.17);
+  }
   for (const u of [0.65, a - 0.54, b + 0.54]) {
     band(u - 0.43, u + 0.43, terrace, 4.46, -0.43, t.precast, -1.23);
     band(u - 0.51, u + 0.51, terrace, 1.42, -0.35, t.cornice, -1.31);
+    const end = u < a ? 2.65 : 3.31;
+    band(u - 0.22, u + 0.22, deck - 0.74, deck - 0.43, end, t.cornice, -1.23);
   }
 
-  // Return the upper landing to the first pair of doors. A pair of
-  // channel stringers follows each flight from nosing to nosing.
-  const reach = 2.08;
-  mass.block([eastLip, point(0, reach), point(mid, reach), point(mid), point(0)],
-    { base: deck - 0.44, top: deck, tone: t.precast, edges: false, soffit: true });
-  band(0, mid, deck - 0.44, deck - 0.32, reach + 0.04, t.slate, reach - 0.18);
-  band(0, mid, deck, deck + 0.12, reach, t.lintel, reach - 0.17);
+  // A pair of channel stringers follows each flight from nosing to nosing.
   band(turn, landing, half - 0.26, half, reach, t.cornice, -2.08);
   band(landing - 0.38, landing, terrace, 4.46, -0.16, t.bronze, -2.05);
   brickFace(bricks, point(landing - 0.38, -0.16), point(landing, -0.16), 4.42, t.masonry[4], terrace, { rise: terrace });
@@ -85,15 +102,6 @@ export function riverSteps(mass, bricks, glass, f, backA, backB, upper, eastLip,
   }
   // The parapet stops at the flight. On the far side a continuous
   // guard wraps the landing and leaves the turn open.
-  const guard = (p, q, y, n) => {
-    for (const h of [0.48, 0.98]) tube(mass, p, y + h, q, y + h, 0.043, t.slate);
-    for (let j = 0; j <= n; j++) {
-      const at = p.map((v, i) => v + (q[i] - v) * j / n);
-      tube(mass, at, y, at, y + 0.98, 0.038, t.slate);
-    }
-  };
-  guard(eastLip, point(0, reach - 0.07), deck, 1);
-  guard(point(0, reach - 0.07), point(mid, reach - 0.07), deck, 10);
   guard(point(turn, reach - 0.07), point(landing - 0.07, reach - 0.07), half, 2);
   guard(point(landing - 0.07, reach - 0.07), point(landing - 0.07, -0.22), half, 2);
   guard(point(0, -0.17), point(a, -0.17), terrace, 4);
@@ -101,11 +109,18 @@ export function riverSteps(mass, bricks, glass, f, backA, backB, upper, eastLip,
 
   // Close the cut end of the adjoining balcony over the timber bays.
   guard(westLip, point(w), deck, 1);
-  band(landing, w, terrace, 4.45, -0.33, t.bronze, -1.1);
-  band(w - 0.36, w, terrace, 4.45, -1.1, t.bronze, -3.7);
-  for (let j = 0; j < 15; j++) {
-    const y = terrace + j * 0.23;
-    f.panel(landing, w, y, y + 0.217, t.awnings[3], -0.31, t.masonry[1]);
+  // Fold the solid end around a recessed brick bay. The returns
+  // turn back under the projecting floor without entering the walk.
+  const returnWall = [point(landing, -0.18), point(landing + 1.42, -0.18),
+    point(landing + 2.84, -1.54), point(w - 2.84, -1.54), point(w - 1.42, -0.18), point(w, -0.18)];
+  mass.block([...returnWall, point(w, -3.7), point(landing, -3.7)],
+    { base: terrace, top: 4.45, tone: t.bronze, edges: false });
+  for (let i = 1; i < returnWall.length; i++) {
+    const bay = face(mass, returnWall[i - 1], returnWall[i]);
+    const tone = i === 3 ? t.masonry[2] : t.masonry[0];
+    brickFace(bricks, bay.point(0), bay.point(bay.length), 4.45, tone, terrace, { rise: terrace });
+    bay.band(0, bay.length, terrace, terrace + 0.44, 0.08, t.cornice, -0.1);
+    bay.band(0, bay.length, 4.09, 4.45, 0.12, t.bronze, -0.14);
   }
 
   // Five double-height glazed bays sit behind the pale portal frame.

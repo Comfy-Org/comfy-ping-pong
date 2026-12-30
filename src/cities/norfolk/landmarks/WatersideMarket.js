@@ -119,25 +119,26 @@ function hallRoofs(mass, glass, { ring, rect }) {
   // The central gallery sits low between the two projecting wings.
   // Its short river pitch backs onto a flat roof with a strip of
   // glazing along the far side of the plant enclosure.
-  slab(mass, rect(26, 66, 6, 35), 10.22, 11.58, t.roofs[1]);
-  metalRoof(mass, rect(26, 66, 28, 41.9), rect(26.5, 65.5, 30.4, 31.2),
-    10.55, 12.63);
+  const crest = 11.91;
+  slab(mass, rect(26, 66, 6, 36), 10.22, 11.58, t.roofs[1]);
+  metalRoof(mass, rect(26, 66, 33.4, 41.9), rect(26.5, 65.5, 35.6, 36.6),
+    10.55, crest);
   roofLight(mass, glass, ring([[34, 11.6], [60, 11.6]]), 2.12, 11.58, 12.62, 13.89);
-  // The exposed steel rack over the river has no facing panels.
-  // Seat it on the ridge, with the diagonal legs bearing on the flat
-  // deck between the roof pitch and the plant screens.
-  const rack = face(mass, ...ring([[60, 30.84], [34, 30.84]]));
-  for (let i = 0; i <= 10; i++) {
-    const x = i * rack.length / 10;
-    rack.band(x - 0.08, x + 0.08, 12.56, 16.97, 0.08, t.slate, -0.1);
+
+  // The open steel frame sits on the low ridge directly above the
+  // awnings. Tie it back to the flat deck, clear of the plant screens.
+  const rack = face(mass, ...ring([[61, 36.1], [33, 36.1]]));
+  rack.band(0, rack.length, crest, crest + 0.17, 0.45, t.slate, -0.45);
+  for (let i = 0; i <= 12; i++) {
+    const x = i * rack.length / 12;
+    rack.band(x - 0.075, x + 0.075, crest, crest + 3.56, 0.08, t.slate, -0.1);
     if (i % 2 === 0) {
       const foot = d => rack.rect(x - 0.09, x + 0.09, d + 0.12, d - 0.12);
-      mass.loft(foot(-4.42), foot(-0.08), 11.58, 16.82, t.slate);
+      mass.loft(foot(-3.85), foot(-0.08), 11.58, crest + 3.42, t.slate);
     }
   }
-  for (let i = 0; i <= 4; i++) {
-    const y = 12.81 + i;
-    rack.band(0, rack.length, y, y + 0.12, 0.16, t.slate, 0.04);
+  for (const h of [0.62, 1.58, 2.54, 3.45]) {
+    rack.band(0, rack.length, crest + h, crest + h + 0.11, 0.16, t.slate, 0.04);
   }
 
   // The flanks project either side of a lower, recessed span.
@@ -329,8 +330,10 @@ export function marketCourt(mass, { plan }, paving, flags, asphalt) {
   const intervals = 56;
   // Past the island, merge onto the next surveyed leg. Turn tangent
   // to both kerbs and carry the full lane width past the refuge nose.
-  const exit = edgeFrame([39.1, 966.8], [57.5, 964.2]);
-  const merge = 47, finish = intervals + 5;
+  // Meet the existing Atlantic crossing curb at its west end. Its
+  // first stones used to run through the last part of the turn.
+  const exit = edgeFrame([39.7, 970.5], [55.58, 968.26]);
+  const merge = 48, finish = intervals + 5;
   const entrance = edgeFrame(plan[3], plan[4]);
   const mid = entrance.length / 2;
   const [gx, gz] = entrance.point(mid), [x0, z0] = point(0), [x1, z1] = point(1);
@@ -339,8 +342,8 @@ export function marketCourt(mass, { plan }, paving, flags, asphalt) {
   const ramp = ((gx - x0) * (x1 - x0) + (gz - z0) * (z1 - z0)) * intervals / length;
   const half = 2.62 * intervals / length;
   const roadHalf = 3.75, pullIn = 10.7, turnStart = merge * length / intervals;
-  const startTurn = point(turnStart, -roadHalf - pullIn), endTurn = exit.point(10, -roadHalf);
-  const lead = point(turnStart + 11, -roadHalf - pullIn), tail = exit.point(0, -roadHalf);
+  const startTurn = point(turnStart, -roadHalf - pullIn), endTurn = exit.point(0);
+  const lead = point(turnStart + 8, -roadHalf - pullIn), tail = exit.point(-7.8);
   // Begin the turn farther west and finish it before the crossing
   // so the outside gutter clears the curved end of the refuge.
   const mouth = -3.05, start = mouth * length / intervals;
@@ -383,7 +386,7 @@ export function marketCourt(mass, { plan }, paving, flags, asphalt) {
   const cheek = d => [-77.83 + 0.09 * d, 981.23 + d];
   paving.shape([cheek(0), ...run(mouth, 4, 0.5).map(at => at(0)), [-67, 997], [-77.83, 995]]);
   sidewalkCurb(mass, [cheek, station(mouth)], 0.32, true, false);
-  asphalt.shape([...stops.map(at => at(0)), exit.point(10, -3), point(length, -3), point(start, -3)]);
+  asphalt.shape([...stops.map(at => at(0)), exit.point(0, 0.82), point(start, -3)]);
   // The refuge sits at a slight angle to the lane. Follow the two
   // ends of the mapped walk and ease both noses around its end caps.
   const refuge = edgeFrame(...marketRefuge);
@@ -501,20 +504,25 @@ export function marketCourt(mass, { plan }, paving, flags, asphalt) {
     flags.ribbon([...corner, wall.point(wall.length / 2, 5.2)], 0.42, false);
   }
 
-  // Spread the stone landing into a brick carpet edged in flush
-  // flags. Stop at the quay so the through walk stays continuous.
+  // Flare the stair apron into the two angled legs of the quay.
+  // Stop the stone at the inland edge of the through paving. The
+  // clipped west return follows the front of the raised dining court.
   const { point: step, length: wing } = edgeFrame(plan[10], plan[11]);
   const bay = wing / 5;
-  flags.shape([step(bay), step(2 * bay), step(2 * bay + 0.6, 2.4), step(bay - 0.6, 2.4)]);
-  for (const side of [-1, 1]) {
-    const edge = (d, flare) => step(1.5 * bay + side * (bay / 2 + flare), d);
-    flags.ribbon([edge(2.2, 0.44), edge(6.5, 1.6), edge(11.8, 1.6)], 0.38, false);
-  }
-
+  const foot = [step(bay, 0), step(bay - 0.6, 2.4), step(bay - 1.7, 6.5), step(bay - 1.7, 13.12)];
+  const returnEdge = [step(2 * bay, 0), step(2 * bay + 0.6, 2.4),
+    step(2 * bay + 1.7, 6.5), step(2 * bay + 1.7, 14.02)];
+  flags.shape([foot[0], returnEdge[0], returnEdge[1], foot[1]]);
+  flags.shape([foot[3], returnEdge[3], step(2 * bay + 1.7, 11.96), step(bay - 1.7, 11.44)]);
+  for (const edge of [foot, returnEdge]) flags.ribbon(edge.slice(1), 0.42, false);
   // Lay a fan of brick bays between the central stairs and the bend
   // in the river walk. The radial stone courses are flush throughout.
   const { point: quay, length: span } = edgeFrame(plan[13], plan[14]);
+  flags.shape([quay(span / 2 - 4.4), quay(span / 2 + 4.4),
+    quay(span / 2 + 4.4, 4.34), quay(span / 2, 3.7), quay(span / 2 - 4.4, 4.34)]);
   const fan = (r, angle) => quay(span / 2 + r * Math.sin(angle), 17.9 - r * Math.cos(angle));
+  flags.ribbon([returnEdge[2], step(17.8, 9.68), step(28.4, 9.68),
+    step(wing + 7.8, 4.1), fan(14.2, -Math.PI / 3.5)], 0.46, false);
   for (const radius of [4.3, 7.6, 10.9, 14.2]) {
     const arc = Array.from({ length: 25 }, (_, j) => fan(radius, (j - 12) * Math.PI / 42));
     flags.ribbon(arc, radius === 14.2 ? 0.45 : 0.19);
