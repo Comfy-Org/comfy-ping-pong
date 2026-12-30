@@ -202,6 +202,45 @@ function stubStreetCanvas(t) {
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
 }
 
+test('garage approach shares the block download and culls the divider separately in paint order', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group(), _laid: 12 };
+  const mass = new Massing(), shadows = new Shadows();
+  const chunks = streetChunks(street, shadows, [], mass);
+  const ramp = 'scope-garage-ramp', divider = 'scope-garage-divider';
+  const layout = await chunks.prefetchId('buildings');
+  assert.equal(await chunks.prefetchId(ramp), layout);
+  assert.equal(await chunks.prefetchId(divider), layout);
+  const { slab, paint } = layout.hallApproach(plan.roads, boulevards(plan, PLAZA),
+    new Flat(), new Flat(), mass, shadows, new Flat());
+  assert.equal(street.group.children.length, 0);
+  const { group: concrete } = await chunks.preloadId(ramp, slab);
+  const { group: stripe } = await chunks.preloadId(divider, paint);
+  assert.equal((await chunks.preloadId(ramp)).group, concrete);
+  assert.equal(street._laid, 14);
+  assert.equal(concrete.renderOrder, -77);
+  assert.equal(stripe.renderOrder, -76);
+  for (const id of chunks.chunks.keys()) {
+    if (id !== ramp && id !== divider) chunks.chunks.delete(id);
+  }
+  for (const [id, mesh] of [[ramp, concrete], [divider, stripe]]) {
+    assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(mesh)));
+    assert.ok(mesh.receiveShadow && !mesh.castShadow);
+  }
+  const position = { x: 80, z: 15 };
+  const portal = new Box3(new Vector3(36, -4, 4), new Vector3(50, 0, 30));
+  const drive = new Box3(new Vector3(80, -4, 4), new Vector3(90, 0, 30));
+  chunks.update(position, portal, drive);
+  assert.ok(concrete.visible && !stripe.visible);
+  assert.ok(concrete.geometry.drawRange.count < slab.at.length / 3);
+  chunks.update(position, drive, portal);
+  assert.ok(concrete.visible && stripe.visible);
+  assert.ok(stripe.geometry.drawRange.count < paint.at.length / 3);
+  chunks.update(position, chunks.chunks.get(ramp).box);
+  assert.equal(concrete.geometry.drawRange.count, slab.at.length / 3);
+  assert.equal(stripe.geometry.drawRange.count, paint.at.length / 3);
+});
+
 test('edge blocks share one roof and one masonry draw while culling each block separately', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group() }, mass = new Massing();
@@ -211,7 +250,8 @@ test('edge blocks share one roof and one masonry draw while culling each block s
   assert.equal(await chunks.prefetchId(roof), builders);
   const bricks = new Parts(), decks = new Parts(), panes = new Massing();
   const church = building(407401875), belmont = building(408753402);
-  assert.ok(builders.northEdge(mass, bricks, decks, church, panes));
+  const { northEdge } = await chunks.prefetchId('buildings');
+  assert.ok(northEdge(mass, bricks, decks, church, panes));
   assert.ok(builders.westEdge(mass, bricks, belmont, panes, decks));
   assert.equal(street.group.children.length, 0);
 

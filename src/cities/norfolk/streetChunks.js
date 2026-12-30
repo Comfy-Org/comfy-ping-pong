@@ -1,4 +1,4 @@
-import { CircleGeometry, Group, PlaneGeometry } from 'three';
+import { CircleGeometry, Group, Mesh, PlaneGeometry } from 'three';
 import { CityChunks } from '../shared/CityChunks.js';
 import { nearbyPartRanges, nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { streetShelterId, transitIslandId } from './TransitLayout.js';
@@ -7,8 +7,8 @@ import { STREET } from './landmarks/Podium.js';
 import { gate, landing } from './landmarks/TownPointPaving.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
 import {
-  aluminium, bowlLining, bronze, castStone, concreteDeep, coping, courtLimestone, domeSkin, entryTimber, flagCloth, foyerLight,
-  galleryMetal, galleryShrubs, glazing, granite, hallScreenStone, lampGlass, lampIron, limewash, planterFinish, ribbed, roofDeck, satinMetal, stairStone, streetBrick, travertine,
+  aluminium, bowlLining, bronze, castStone, concreteDeep, coping, courtLimestone, domeSkin, entryTimber, flagCloth, foyerLight, garageConcrete,
+  galleryMetal, galleryShrubs, glazing, granite, hallScreenStone, lampGlass, lampIron, limewash, planterFinish, ribbed, roofDeck, satinMetal, stairStone, streetBrick, travertine, yellow,
 } from './materials.js';
 import { building, plan, PLAZA, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
 
@@ -75,6 +75,21 @@ const loadDowntown = () => import('./DowntownLandmarks.js');
 const loadBlocks = () => import('./DowntownBlocks.js');
 const loadTownPoint = () => import('./TownPointDistrict.js');
 const loadScope = () => import('./ScopeDistrict.js');
+
+// Static and staged ground layers share one paint order. CityChunks
+// tests their world bounds instead of the often city-wide mesh sphere.
+export function groundMesh(street, flat, material, name, tile = 1, y = STREET) {
+  if (flat.empty) return new Group();
+  const mesh = new Mesh(flat.geometry(tile), material);
+  mesh.name = name;
+  mesh.position.y = y;
+  mesh.receiveShadow = true;
+  // All ordered ground paint must follow the sky (-100) and finish
+  // before contact shade (-1). Layer 50 is already the arena inlay.
+  mesh.renderOrder = -90 + (street._laid = (street._laid ?? 0) + 1);
+  mesh.frustumCulled = false;
+  return mesh;
+}
 
 // Collect in footprint order across all districts. Split at gaps between
 // blocks and cap dense runs without adding a draw per facade.
@@ -238,6 +253,21 @@ export function streetChunks(street, shadows, benches, mass) {
       build: ({ buildChryslerBenches }) => ({
         group: benches?.length ? buildChryslerBenches(benches, shadows) : new Group(),
       }),
+    },
+    // The ramp and the narrower double stripe follow the same grade.
+    // Compact the concrete pours and trim each pair of stripes separately.
+    {
+      id: 'scope-garage-ramp', load: loadBlocks,
+      bounds: { minX: 37, maxX: 123, minZ: 3, maxZ: 30, minY: -3.1, maxY: STREET },
+      cameraOnly: true, cullRanges: 'compact',
+      rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, 5, 20),
+      build: (_, slab) => ({ group: groundMesh(street, slab, garageConcrete(), 'Scope garage ramp') }),
+    },
+    {
+      id: 'scope-garage-divider', load: loadBlocks,
+      bounds: { minX: 53, maxX: 122, minZ: 9, maxZ: 24, minY: -3.1, maxY: STREET },
+      cameraOnly: true, cullRanges: true, rangeSize: 4,
+      build: (_, paint) => ({ group: groundMesh(street, paint, yellow(), 'Scope garage divider') }),
     },
     // Install the station while the shared paving and rail beds are open.
     // The long overhead wires trim one rod at a time. Pair nearby fittings.

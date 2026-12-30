@@ -11,20 +11,17 @@ export { buildPavilion } from './landmarks/PerryPavilion.js';
 // These builders also contribute to the street and shared building
 // batches before their own textured panels are ready for installation.
 export { Granby } from './landmarks/Granby.js';
-export { granbyCorners } from './landmarks/GranbyCorners.js';
 export { addAutoRow } from './landmarks/AutoRow.js';
 export { youngWalks } from './props/YoungWalks.js';
 export { Brambleton, brambletonGround } from './landmarks/Brambleton.js';
 export { addEastBrambleton, eastCorner } from './landmarks/EastBrambleton.js';
 
 // The limestone batch extends from the courthouse to the Custom House.
-export { addSkyline } from './landmarks/Skyline.js';
 export { customHouse, customHouseId } from './landmarks/CustomHouse.js';
 
-// The southern paths and facades use the same row plan. All four
-// edges contribute to the street's material batches in footprint order.
+// The southern paths and facades use the same row plan. The remaining
+// edges also contribute to the street's material batches in footprint order.
 export { southWalks } from './props/SouthWalks.js';
-export { northEdge } from './landmarks/NorthEdge.js';
 export { southEdge } from './landmarks/SouthEdge.js';
 export { westEdge } from './landmarks/WestEdge.js';
 export { eastEdge, marinerReturn } from './landmarks/EastEdge.js';
