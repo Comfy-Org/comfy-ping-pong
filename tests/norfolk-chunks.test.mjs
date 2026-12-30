@@ -202,6 +202,47 @@ function stubStreetCanvas(t) {
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
 }
 
+test('Granby and Brambleton collect frontage panels before installation and trim by site', async t => {
+  stubStreetCanvas(t);
+  const mass = new Massing(), shadows = new Shadows();
+  const street = { group: new Group() };
+  const chunks = streetChunks(street, shadows, [], mass);
+  const shops = 'granby-fronts', avenue = 'brambleton-fronts';
+  const { Granby } = await chunks.prefetchId(shops);
+  const { Brambleton, brambletonGround } = await chunks.prefetchId(avenue);
+  const avenues = boulevards(plan, PLAZA);
+  const trees = avenues.trees.length;
+  brambletonGround(plan, avenues, shadows);
+  assert.ok(avenues.trees.length > trees);
+  assert.equal(street.group.children.length, 0);
+
+  const granby = new Granby(mass), brambleton = new Brambleton(mass, new Parts());
+  for (const parts of [granby.brick, granby.formwork, granby.glass, granby.stone, granby.lamps]) {
+    for (const z of [180, 186, 300]) parts.add(new PlaneGeometry(2, 2), -170, 3, z);
+  }
+  for (const parts of [brambleton.brickwork, brambleton.shingles]) {
+    for (const x of [-225, -217]) parts.add(new PlaneGeometry(2, 2), x, 4, -150);
+  }
+  const { group, glass } = await chunks.preloadId(shops, granby);
+  assert.equal(glass, group.getObjectByName('Display windows'));
+  assert.equal(chunks.get(avenue), undefined);
+  const { group: fronts } = await chunks.preloadId(avenue, brambleton);
+  for (const key of chunks.chunks.keys()) {
+    if (key !== shops && key !== avenue) chunks.chunks.delete(key);
+  }
+  const position = { x: -170, z: 180 };
+  const view = new Box3(new Vector3(-172, -2, 178), new Vector3(-168, 6, 182));
+  const shadow = new Box3(new Vector3(-227, -2, -152), new Vector3(-223, 6, -148));
+  chunks.update(position, view);
+  assert.ok(fronts.children.every(mesh => !mesh.visible));
+  assert.equal(glass.geometry.drawRange.count, 6);
+  assert.equal(group.getObjectByName('Granby running bond').geometry.drawRange.count, 6);
+  assert.equal(group.getObjectByName('Granby cast panels').geometry.drawRange.count, 12);
+  chunks.update(position, view, shadow);
+  assert.ok(fronts.visible && fronts.children.every(mesh => mesh.visible));
+  for (const mesh of fronts.children) assert.equal(mesh.geometry.drawRange.count, 6);
+});
+
 test('downtown landmarks share one download and keep separate glazing and granite draws', async t => {
   stubStreetCanvas(t);
   const chunks = streetChunks({ group: new Group() }, new Shadows(), [], new Massing());

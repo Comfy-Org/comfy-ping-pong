@@ -8,7 +8,7 @@ import { gate, landing } from './landmarks/TownPointPaving.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
 import {
   aluminium, bowlLining, bronze, castStone, concreteDeep, coping, domeSkin, entryTimber, flagCloth, foyerLight,
-  galleryMetal, galleryShrubs, glazing, granite, hallScreenStone, lampGlass, lampIron, planterFinish, ribbed, roofDeck, satinMetal, stairStone, travertine,
+  galleryMetal, galleryShrubs, glazing, granite, hallScreenStone, lampGlass, lampIron, planterFinish, ribbed, roofDeck, satinMetal, stairStone, streetBrick, travertine,
 } from './materials.js';
 import { building, plan, PLAZA, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
 
@@ -391,6 +391,24 @@ export function streetChunks(street, shadows, benches, mass) {
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
       load: loadScope,
       build: ({ buildScopeArena }) => buildScopeArena(arena.ring, shadows),
+    },
+    // The frontage collectors also receive panels from adjoining blocks.
+    // Keep the shop windows available for the street reflection capture.
+    {
+      id: 'granby-fronts', load: loadDowntown,
+      bounds: { minX: -460, maxX: 620, minZ: -470, maxZ: 960, minY: -2, maxY: 100 },
+      cullRanges: true,
+      // Keep individual storefronts separate. Split the denser cast
+      // panels, arches and marquee lamps at gaps and every 96 triangles.
+      rangeSize: (mesh, shops) => mesh === shops.glass || mesh.material === streetBrick()
+        ? 2 : nearbyTriangleRanges(mesh.geometry.attributes.position.array, 64, 96),
+      build: (_, fronts) => fronts.build(STREET),
+    },
+    {
+      id: 'brambleton-fronts', load: loadDowntown,
+      bounds: { minX: -400, maxX: 450, minZ: -625, maxZ: 420, minY: -2, maxY: 24 },
+      cullRanges: true, rangeSize: 2,
+      build: (_, fronts) => ({ group: fronts.build(STREET) }),
     },
     church?.ring.length === 9 && {
       id: 'epworth-stone', load: loadDowntown,
