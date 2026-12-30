@@ -371,6 +371,61 @@ export function westBoulevard(roads, path, surfaces, mass) {
   landings.push({ at: (t, d) => point(t, d - 4.65), length, width: 9.3, files: 5 });
 }
 
+// The footway loops around a triangular lawn between the slip lane
+// and the divided boulevard. Both shoulders turn about the same nose.
+export function slipIsland(surfaces, mass, corner, crossing) {
+  const { downtown, borders, landings, grass, walks, clay, brick, crossingBed } = surfaces;
+  const lip = edgeFrame(crossing[0], crossing[1]).point;
+  const toe = (d, inset = 0) => lip(1.02 - inset, d);
+  // Tangents to the two road edges, with a full stone of clearance
+  // inside the radius for the brick edging.
+  const nose = Array.from({ length: 13 }, (_, i) => {
+    const angle = -2.316 - 2.704 * i / 12;
+    return [-281.317 + 1.1 * Math.cos(angle), -521.079 + 1.1 * Math.sin(angle)];
+  });
+  const bank = [toe(1.78), [-260.6, -543.88], [-264.52, -538.09], ...nose,
+    [-269.18, -523.78], [-247.08, -529.12]];
+  banks(mass, borders, bank, 0, [1]);
+  const { stations } = borders.at(-1);
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i];
+    walks.shape([a(0), b(0), b(-0.42), a(-0.42)]);
+    forkPans(mass, a, b, 1, []);
+  }
+  // Trim the two projecting tips of the flat road ribbons back to
+  // the outer edge of the pan, leaving the walk across the end open.
+  const cap = stations.slice(3, 3 + nose.length);
+  crossingBed.shape([...cap.map(at => at(-0.42)), [-285, -517], [-293, -512.7],
+    [-293, -517.5], [-286, -521.4], [-283, -523.2]]);
+
+  // Centre both runs behind the curb and its brick course. The
+  // short transverse flags close the loop before the verge narrows.
+  const loop = [corner[0], [-255.95, -546.64], [-257.82, -545.45], stations[1](1.93),
+    stations[2](1.93), [-274.66, -526.09], [-274, -524.27], stations.at(-2)(1.93)];
+  grass.shape(loop);
+  brick.ribbon([...loop, corner[0]], 4.8, false);
+  // Turn the herringbone with both shoulders, right up to the
+  // brick border around the transverse flags.
+  clay.shape([...bank, corner[0], ...loop.slice(1).reverse(), [-254.62, -547.66],
+    toe(-2.14, 0.54), toe(-2.14)]);
+  const first = downtown.length;
+  flags(downtown, [...loop, corner[0]]);
+
+  // Flare the short link from the mitred outer edge of the walk to
+  // the full width of the crossing. Keep the sill square to the paint.
+  const [before, end, after] = downtown.slice(first, first + 3);
+  const cut = turn => Math.tan((end.turn - turn) / 2) * end.half;
+  const back = edgeFrame(end.at(-cut(before.turn), -end.half),
+    end.at(end.length - cut(after.turn), -end.half));
+  const length = edgeFrame(back.point(back.length / 2), toe(0)).length;
+  landings.push({ length, width: 3.2, at(t, d) {
+    const head = back.point((0.5 + d / 3.2) * back.length);
+    if (t >= length - 0.3) return toe(d, length - t);
+    const sill = toe(d, 0.3);
+    return head.map((v, i) => v + (sill[i] - v) * t / (length - 0.3));
+  } });
+}
+
 // Only the boulevard crossings at the west fork, the shop corners
 // and Salter. The intervening approach has its own street treatment.
 const ramps = new Set([
