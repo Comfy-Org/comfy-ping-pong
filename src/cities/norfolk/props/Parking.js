@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { casting } from './Casting.js';
+import { indexedCasting } from './Casting.js';
 import { FRONTAGE as tones, walkMetal } from '../materials.js';
 import { strips } from '../plan.js';
 import { STREET } from '../landmarks/Podium.js';
@@ -49,13 +49,58 @@ const profiles = [
   [0.88, 2.11, 0.85, 1.32, -1.75, 1.17, -0.94, 0.51], // fastback
 ];
 
-// One instanced wheel casting for all the ground-level cars.
+// The wheel openings follow the two axles. The end pieces retain the
+// bumper chamfers and the sill changes length with the parked profile.
+function wheelWells(mass, rect, base, w, axle, shoulder, paint) {
+  const liner = rect(w - 0.24, axle + 0.36);
+  mass.loft(liner, liner, 0.24, 0.68, tones.tires, { soffit: true });
+  const sill = rect(w - 0.025, axle - 0.37);
+  mass.loft(sill, sill, 0.207, 0.26, tones.recess, { soffit: true });
+
+  // Each horizontal cut gives the half opening at that height.
+  // Even the lowest fastback has room for the crown below its belt.
+  const cut = gap => {
+    const [a, b, c, d] = rect(w, axle + gap);
+    return [
+      [base[0], base[1], base[2], b, a, base[7]],
+      rect(w, axle - gap),
+      [d, c, base[3], base[4], base[5], base[6]],
+    ];
+  };
+  let low = 0.26, lower = cut(0.37);
+  for (const [high, gap] of [[0.46, 0.342], [0.605, 0.235], [0.68, 0.107]]) {
+    const upper = cut(gap);
+    for (let i = 0; i < lower.length; i++) {
+      mass.loft(lower[i], upper[i], low, high, paint, { soffit: low === 0.26 });
+    }
+    lower = upper;
+    low = high;
+  }
+  mass.loft(base, base, low, shoulder, paint, { soffit: true });
+}
+
+// Turn the rubber shoulder and rim lip around the axle. The recessed
+// brake face, spokes and blank centre cap share the same indexed draw.
 function wheels(count) {
-  const tire = new THREE.CylinderGeometry(0.32, 0.32, 0.21, 12).rotateZ(-Math.PI / 2);
-  const face = (r, x) => new THREE.CircleGeometry(r, 12).rotateY(Math.PI / 2).translate(x, 0, 0);
-  const mesh = new THREE.InstancedMesh(casting([
-    [tire, tones.tires], [face(0.188, 0.107), tones.silver], [face(0.093, 0.109), tones.slate],
-  ]), walkMetal(), count * 4);
+  const segments = 12;
+  const turn = profile => new THREE.LatheGeometry(
+    profile.map(([r, x]) => new THREE.Vector2(r, x)), segments,
+  ).rotateZ(-Math.PI / 2);
+  const face = (r, x, n = segments) => new THREE.CircleGeometry(r, n)
+    .rotateY(Math.sign(x) * Math.PI / 2).translate(x, 0, 0);
+  const parts = [
+    [face(0.32, -0.105), tones.tires],
+    [turn([[0.32, -0.105], [0.32, 0.077], [0.293, 0.105], [0.195, 0.105]]), tones.tires],
+    [turn([[0.195, 0.105], [0.169, 0.112], [0.159, 0.077]]), tones.silver],
+    [face(0.16, 0.078), tones.recess],
+  ];
+  for (let i = 0; i < 5; i++) {
+    const spoke = new THREE.PlaneGeometry(0.046, 0.145).rotateY(Math.PI / 2)
+      .translate(0.101, 0.096, 0).rotateX(i * Math.PI * 2 / 5);
+    parts.push([spoke, tones.silver]);
+  }
+  parts.push([face(0.057, 0.106, 8), tones.silver], [face(0.035, 0.11, 8), tones.slate]);
+  const mesh = new THREE.InstancedMesh(indexedCasting(parts), walkMetal(), count * 4);
   mesh.name = 'Surface lot wheels';
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
@@ -75,8 +120,8 @@ export function parkInLots(mass, bays, shadows, colliders) {
       const [f, g, h, i] = rect(width, depth - 0.16);
       return [a, b, g, h, c, e, i, f];
     };
-    const base = body(w, d);
-    mass.loft(base, base, 0.26, belt - 0.16, paint);
+    const base = body(w, d), axle = d * 0.64;
+    wheelWells(mass, rect, base, w, axle, belt - 0.16, paint);
     mass.loft(base, body(w - 0.04, d - 0.12), belt - 0.16, belt, paint, { cap: true });
     const cabin = rect(w - 0.065, (front - rear) / 2, (rear + front) / 2);
     const lid = rect(w - 0.17, (nose - back) / 2, (back + nose) / 2);
@@ -98,7 +143,7 @@ export function parkInLots(mass, bays, shadows, colliders) {
     lights(base[4], base[5], tones.lintel);
     const grille = rect(w * 0.4, d);
     mass.panel(grille[2], grille[3], belt - 0.46, belt - 0.2, tones.tires, 0.009);
-    const hubs = rect(w - 0.069, d * 0.64);
+    const hubs = rect(w - 0.115, axle);
     for (const side of [-1, 1]) {
       matrix.makeRotationY(yaw + (side < 0 ? Math.PI : 0));
       for (const i of side < 0 ? [0, 3] : [1, 2]) {
