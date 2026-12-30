@@ -1,3 +1,4 @@
+import { Color, Vector3 } from 'three';
 import { strips } from '../plan.js';
 import { edgeFrame } from './Frontage.js';
 import { FRONTAGE, TONES } from '../materials.js';
@@ -232,32 +233,59 @@ function corniceCourses(mass, outline) {
   course(12.17, 12.92, 0, stone);
   course(12.92, 12.987, 0.035, roofs[1]);
   course(12.987, 13.048, 0.075, cornice);
-  course(13.048, eaves - 0.36, 0.12, stone);
+  mass.loft(outline(0.075), outline(0.12), 13.048, eaves - 0.36, stone);
+
+  // Stagger the frieze joints over the architrave by half a stone.
+  around(mass, outline(0), ({ length, panel }) => {
+    const count = Math.round(length / 1.72), pitch = length / count;
+    for (let j = 1; j < count * 2; j++) {
+      const x = pitch * j / 2;
+      if (j % 2) panel(x - 0.01, x + 0.01, 11.53, 11.94, cornice, 0.009);
+      else panel(x - 0.01, x + 0.01, 12.17, 12.92, cornice, 0.009);
+    }
+  });
 }
 
-// Recess the pale triangular gable wall behind two sloping roof
-// slabs. The same section runs across the hall and over the porch.
-function gable(mass, section, half, peak) {
-  const lip = 0.95;
-  const shoulder = peak - (peak - eaves) * lip / half;
-  mass.loft(section(-half + lip, half - lip, 0.32), section(-0.03, 0.03, 0.32),
-    eaves, shoulder, stucco, { cap: true });
-  for (const side of [-1, 1]) {
-    // Parallel rakes under the metal roof edge cast two narrow
-    // shadows across each pediment. Step them back into the gable.
-    const rake = (inset, width, depth, tone) => {
-      const strip = x => section(x - width / 2, x + width / 2, depth);
-      const rise = (peak - eaves) / half;
-      mass.loft(strip(side * (half - inset - width / 2)), strip(side * width / 2),
-        eaves, peak - (inset + width) * rise, tone, { cap: true, soffit: true });
+// Each course is a pair of rakes with one shared apex. Join the two
+// profiles at the ridge so the roof and its reveals meet without steps.
+function gable(mass, [a, b, c, d], peak) {
+  const front = edgeFrame(a, b), back = edgeFrame(c, d);
+  const half = front.length / 2, pitch = (peak - eaves) / half;
+  const triangle = (f, inset, depth) => {
+    const at = (u, y) => {
+      const [x, z] = f.point(u, -depth);
+      return new Vector3(x, y, z);
     };
-    rake(0, lip, 0, silver);
-    rake(0.43, 0.34, -0.028, roofs[1]);
-    rake(0.77, 0.47, 0.065, lintel);
-    rake(1.24, 0.27, 0.13, cornice);
-    rake(1.51, 0.41, 0.205, stone);
+    return [at(inset, eaves), at(half, peak - pitch * inset), at(f.length - inset, eaves)];
+  };
+  const surface = (tone, p, q, r, s) => {
+    const n = q.clone().sub(p).cross(r.clone().sub(p)).normalize();
+    const colour = new Color(tone);
+    for (const v of s ? [p, q, r, p, r, s] : [p, q, r]) {
+      mass._corner(v.x, v.y, v.z, n.x, n.y, n.z, colour);
+    }
+  };
+  const [left, ridge, right] = triangle(front, 0, 0);
+  const [farRight, farRidge, farLeft] = triangle(back, 0, 0);
+  surface(silver, left, farLeft, farRidge, ridge);
+  surface(silver, ridge, farRidge, farRight, right);
+
+  for (const f of [front, back]) {
+    let outer = triangle(f, 0, 0);
+    // Fold the metal lip under the roof, then step the stone mouldings
+    // back to the plain, recessed tympanum.
+    for (const [inset, depth, tone] of [
+      [0.32, 0, silver], [0.32, 0.073, roofs[1]], [0.51, 0.073, cornice],
+      [0.66, 0.034, lintel], [1.02, 0.034, stone], [1.02, 0.151, roofs[1]],
+      [1.19, 0.151, granite], [1.36, 0.213, cornice], [1.61, 0.213, lintel],
+      [1.61, 0.37, granite],
+    ]) {
+      const inner = triangle(f, inset, depth);
+      for (let j = 0; j < 2; j++) surface(tone, inner[j], outer[j], outer[j + 1], inner[j + 1]);
+      outer = inner;
+    }
+    surface(stucco, ...outer);
   }
-  mass.loft(section(-lip, lip, 0), section(-0.03, 0.03, 0), shoulder, peak, silver, { cap: true });
 }
 
 // Set a stone on each column axis and one in each opening. This
@@ -300,7 +328,6 @@ function porticoSteps(mass, f, columnPitch) {
 // the eight retained OSM corners, including the two small returns.
 function portico(mass, f, columnPitch) {
   const { length: w, rect } = f;
-  const middle = w / 2;
   porticoSteps(mass, f, columnPitch);
   for (let i = 0; i < 6; i++) {
     const x = 1.3 + i * columnPitch;
@@ -312,8 +339,7 @@ function portico(mass, f, columnPitch) {
     base: eaves - 0.36, top: eaves, tone: lintel, soffit: true,
   });
   // Cross gable above the open porch. Its ridge dies into the drum.
-  gable(mass, (l, r, inset) => rect(middle + l, middle + r, -0.08 - inset, -13.4),
-    middle - 0.08, 16.55);
+  gable(mass, rect(0.08, w - 0.08, -0.08, -13.4), 16.55);
 }
 
 // The garden ramp turns onto the portico. Keep the outer wall, the
@@ -416,8 +442,9 @@ export function macArthurMemorial(mass, ring, shadows, glass) {
   corniceCourses(mass, d => rect(-3.43 - d, end - 0.13 + d, -3.44 + d, -23.57 - d));
   const edge = rect(-3.51, end - 0.04, -3.4, -23.67);
   mass.block(edge, { base: eaves - 0.36, top: eaves, tone: lintel, soffit: true });
-  gable(mass, (l, r, inset) => rect(-3.51 + inset, end - 0.04 - inset, -13.52 - l, -13.52 - r),
-    10.1, 16.5);
+  // Turn the main ridge across the portico, from the avenue to the garden.
+  const [gardenFront, avenueFront, avenueRear, gardenRear] = rect(-3.51, end - 0.04, -3.42, -23.62);
+  gable(mass, [avenueFront, avenueRear, gardenRear, gardenFront], 16.5);
   portico(mass, front, columnPitch);
   gardenRamp(mass, front);
   cupola(mass, point(w / 2, -13.52), eaves);
