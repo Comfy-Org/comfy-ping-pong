@@ -984,11 +984,37 @@ function northDock(structure, facade, x0, x1, z0, pitch) {
   return depth;
 }
 
-/** A continuous arcade on the mapped rectangle. Its west front faces the pool. */
+// Low bronze guide lights set into the toe of the two raised walks.
+// The hood and the tilted blades stop inside the coping's drip edge.
+function guideLight({ frames, mullions, light }, shadows, x, z, turn) {
+  const c = Math.cos(turn), s = Math.sin(turn);
+  const strip = (batch, width, height, y, out, depth) =>
+    batch.box(width, height, depth, x + s * out, y, z + c * out, turn);
+  frames.pier(x, z, turn, [
+    [0, 0.42, 0.057, 0, 0.061],
+    [0.068, 0.42, 0.057, 0, 0.061],
+    [0.11, 0.38, 0.042, 0, 0.054],
+    [0.412, 0.38, 0.042, 0, 0.054],
+  ]);
+  strip(mullions, 0.33, 0.215, 0.148, 0.076, 0.004);
+  strip(light, 0.296, 0.185, 0.163, 0.079, 0.006);
+  for (let j = 0; j < 3; j++) {
+    const y = 0.22 + 0.064 * j;
+    const blade = new THREE.BoxGeometry(0.33, 0.013, 0.021).rotateX(0.44);
+    frames.add(blade, x + s * 0.082, y, z + c * 0.082, turn);
+  }
+  frames.pier(x, z, turn, [
+    [0.363, 0.395, 0.033, 0, 0.077],
+    [0.4, 0.395, 0.033, 0, 0.077],
+    [0.427, 0.367, 0.016, 0, 0.069],
+  ]);
+  shadows.pad(x + s * 0.064, 0, z + c * 0.064, 0.42, 0.054, turn, 0.17, 0.56);
+}
+
 // Return the arcade stone down to the clay on the two raised fronts.
 // Keep the upper cut flush with the paving and draw the foot back behind
 // the vein-cut leaves. The coping and facing share the same joints.
-function arcadeEdge({ panels, trim, caps }, x, z, turn, span, bays) {
+function arcadeEdge({ panels, trim, caps }, facade, shadows, x, z, turn, span, bays, side) {
   const pitch = span / bays, c = Math.cos(turn), s = Math.sin(turn);
   trim.box(span, FLOOR - 0.095, 0.041, x + s * 0.019, 0, z + c * 0.019, turn);
   // Cut all the vertical joints into one piece so the mineral grain
@@ -999,6 +1025,12 @@ function arcadeEdge({ panels, trim, caps }, x, z, turn, span, bays) {
     cuts.push([a + 0.021, 0.067, 0.96], [b - 0.021, 0.067, 0.96], [b - 0.008, 0.054, 0.68]);
     if (i + 1 < bays) cuts.push([b - 0.006, 0.043, 0.32], [b + 0.006, 0.043, 0.32], [b + 0.008, 0.054, 0.68]);
     const u = (a + b - span) / 2;
+    // Count from the outside corner to mirror the lights about each
+    // flight. Leave the last stones clear of the steps and seat walls.
+    const index = side < 0 ? i : bays - 1 - i;
+    if (index % 2 && index < (turn === 0 ? 8 : 4)) {
+      guideLight(facade, shadows, x + u * c, z - u * s, turn);
+    }
     const w = pitch - 0.014;
     caps.add(casting([
       [FLOOR - 0.12, w, 0.072, 0, 0.036],
@@ -1126,7 +1158,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
     // Carry the south course across the end of the pool-side coping.
     const overlap = side < 0 ? 0.095 : 0;
     const mid = x + side * (w - plinthWidth + overlap) / 2;
-    arcadeEdge(structure, mid, z1, 0, plinthWidth + overlap, 10);
+    arcadeEdge(structure, facade, shadows, mid, z1, 0, plinthWidth + overlap, 10, side);
   }
   const groundAt = (px, pz) => {
     if (pz >= z1 && pz <= southSteps[0].end) {
@@ -1226,7 +1258,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
     const wallZ = z + side * wallOffset;
     shadows.pad(x0 - 1.85, 0, wallZ, 3.7, 1.4 - BENCH_DEPTH, 0, 0.56, 0.52);
     const length = d / 2 - poolHalf;
-    arcadeEdge(structure, x0, z + side * (poolHalf + length / 2), -Math.PI / 2, length, 8);
+    arcadeEdge(structure, facade, shadows, x0, z + side * (poolHalf + length / 2), -Math.PI / 2, length, 8, side);
     seatWall(structure, x0, wallZ, treads[0].edge + 0.26, treads.at(-1).edge);
     benches.push([x0 - 1.9, pz + side * 0.78, side]);
   }

@@ -107,6 +107,13 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
   const shoulder = [1.54, 1.62, 0.34], head = [0.94, 0.94, 0.19];
   const column = shaft(floor, level, gallery, shoulder, head);
   const { frames, mullions: aluminium, light } = facade;
+  // A shallow spun housing under the gallery. Run the section
+  // from the recessed lens over the rolled rim up to the ceiling.
+  const spun = profile => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 16);
+  const drum = spun([[0.16, -0.146], [0.19, -0.146], [0.2, -0.128],
+    [0.2, -0.051], [0.168, -0.031], [0.168, 0]]);
+  const baffle = spun([[0.117, -0.106], [0.157, -0.146], [0.16, -0.146]]);
+  const diffuser = new THREE.CircleGeometry(0.117, 16).rotateX(Math.PI / 2);
   // Turn the bezel back into a recessed reflector under each slab.
   const bezel = new THREE.LatheGeometry([
     new THREE.Vector2(0.113, -0.029), new THREE.Vector2(0.159, -0.029), new THREE.Vector2(0.175, 0.001),
@@ -356,6 +363,15 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       for (let k = 0; k < n; k++) {
         const centre = u + 0.29 + (k + 0.5) * step;
         box(shade, centre, (lip + inner) / 2, level - 0.018, step - 0.038, 0.11, lip - inner);
+        // Pair the lights on the end panels of each public bay,
+        // keeping the central door axis and cross beams clear.
+        if ((west || turn === 0) && (k === 0 || k === n - 1)) {
+          const [px, pz] = at(centre, lip - 0.85);
+          const ceiling = level - 0.018;
+          frames.add(drum.clone(), px, ceiling, pz);
+          aluminium.add(baffle.clone(), px, ceiling, pz);
+          light.add(diffuser.clone(), px, ceiling - 0.106, pz);
+        }
       }
     }
     // Close the four outside corners beneath the wraparound gallery.
