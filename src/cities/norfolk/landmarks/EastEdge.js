@@ -8,7 +8,7 @@ import { churchCuts, cornerBeds, panelCount, panelWing, terraceCut, towerFrame, 
 import { churchTerrace, towerLanding } from './ChurchTerrace.js';
 import { airBank, apartmentCorner } from './EastRoofs.js';
 import {
-  courtWindow, monitorLights, workshopCourt, workshopHead, workshopWindow,
+  courtWindow, monitorLights, workshopCourt, workshopFront, workshopWindow,
 } from './EastWorkshop.js';
 import { edgeFrame } from './Frontage.js';
 import { kindredFootprint, kindredElevation } from './Kindred.js';
@@ -293,16 +293,14 @@ function works(shops, { glass, decks }, r) {
     const wall = face(shops.mass, ring[i], ring[i + 1]);
     insets[i] = workshopCourt(shops, glass, wall, top, tone);
   }
+  const olney = face(shops.mass, ring[16], ring[17]);
+  insets[16] = workshopFront(shops, glass, olney, top, tone);
   shell(shops, decks, ring, top, tone, 1, (f, i) => {
     if (i === ring.length - 1 || f.length < 4) return;
     const n = Math.max(1, Math.round(f.length / 6.2)), pitch = f.length / n;
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * pitch;
-      if (i === 16) {
-        storefront(f, x, pitch - 0.64, j === 1, slate);
-        displayBay(shops.mass, f, x, pitch - 0.64, j === 1, slate);
-        workshopHead(glass, f, x, pitch - 0.64, j === 1);
-      } else workshopWindow(shops.mass, glass, f, x, pitch, j);
+      workshopWindow(shops.mass, glass, f, x, pitch, j);
     }
   }, { insets });
   const end = face(shops.mass, r[9], r[10]);

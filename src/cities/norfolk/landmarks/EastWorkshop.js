@@ -45,22 +45,115 @@ export function courtWindow(glass, f, x, pitch, seed, wood) {
   band(x - r - 0.049, x + r + 0.049, 3.423, 3.502, 0.186, t.precast);
 }
 
-// The front of the hall sits against the walk. Seat the short canopy
-// stays in the frieze and fit reflective glass only above the door rail.
-export function workshopHead(glass, f, x, width, door) {
-  const { band, panel, point } = f;
-  const l = x - width / 2, r = x + width / 2;
-  const n = door ? 4 : Math.round(width / 1.4);
-  for (let j = 0; j < n; j++) {
-    const a = l + j * width / n, b = l + (j + 1) * width / n;
-    glass.panel(point(a + 0.067), point(b - 0.067), 2.86, 3.72, t.lancet, 0.116, t.sky);
+// The Olney walk in EastWalks ends 9.45 m along this wall. Centre
+// the paired doors on it and divide the remaining frontage between
+// the single display to the west and three on the clipped east end.
+export function workshopFront({ mass, brick }, glass, f, top, tone) {
+  const { length, point, band } = f;
+  const axis = 9.45, first = axis - 2.9, last = axis + 2.9;
+  const pitch = (length - last) / 3;
+  const joints = [0, first, last, last + pitch, last + 2 * pitch, length];
+  const returns = [];
+  const pier = (l, r) => {
+    brickFace(brick, point(l), point(r), top, tone, 0, { offset: length - r });
+    band(l, r, 0, 0.38, 0.055, t.cornice);
+  };
+  let start = 0;
+  for (let j = 0; j < joints.length - 1; j++) {
+    const l = joints[j] + 0.32, r = joints[j + 1] - 0.32;
+    const door = j === 1, depth = door ? 1.36 : 0.44;
+    const left = door ? axis - 1.06 : l, right = door ? axis + 1.06 : r;
+    const back = face(mass, point(0, -depth), point(length, -depth));
+    const a = point(l), b = back.point(left), c = back.point(right), d = point(r);
+    pier(start, l);
+    start = r;
+    returns.push(a, b, c, d);
+
+    // Keep the transoms in the street plane. Fold the dark soffit
+    // back to the glazing and continue the bond above each opening.
+    const cut = [a, d, c, b];
+    mass.block(cut, { base: 2.84, top, tone, edges: false });
+    brickFace(brick, a, d, top, tone, 2.84, { offset: length - r, rise: 2.84 });
+    mass.block(cut, { base: 2.75, top: 2.84, tone: t.slate, edges: false, soffit: true });
+    workshopHead(mass, glass, f, l, r, door);
+    if (door) {
+      olneyEntry(mass, glass, f, back, cut, left, right, depth);
+    } else {
+      brickFace(brick, a, b, 2.75, tone, 0.48, { offset: length - l - depth, rise: 0.48 });
+      brickFace(brick, c, d, 2.75, tone, 0.48, { offset: length - r, rise: 0.48 });
+      lights(glass, back, l, r, 0.48, 2.75, 4, t.slate, j);
+      back.band(l, r, 2.31, 2.398, 0.132, t.slate);
+      band(l, r, 0, 0.43, 0.06, t.slate, -depth);
+      // Align each sloping sill joint with the mullion above it.
+      for (let k = 0; k < 4; k++) {
+        const u = l + k * (r - l) / 4, v = l + (k + 1) * (r - l) / 4;
+        const sill = out => f.rect(u + 0.008, v - 0.008, out, -depth);
+        mass.loft(sill(0.164), sill(0.09 - depth), 0.43, 0.503, t.precast, { cap: true });
+        f.panel(u + 0.092, v - 0.092, 0.096, 0.352, t.recess, 0.073);
+        if (k) back.band(u - 0.043, u + 0.043, 0.48, 2.75, 0.147, t.slate);
+      }
+    }
   }
-  band(l - 0.12, r + 0.12, 3.857, 3.999, 0.201, t.precast);
+  pier(start, length);
+  return returns;
+}
+
+// Match the steel rails on the Lincoln doors. The two glazed
+// sidelights turn back from the brick piers to the narrower pair.
+function olneyEntry(mass, glass, { band }, back, cut, left, right, depth) {
+  const [a, d, c, b] = cut;
+  const axis = (left + right) / 2;
+  mass.block(cut, { top: 0.018, tone: t.precast, roof: t.precast, edges: false });
+  for (const side of [face(mass, a, b), face(mass, c, d)]) {
+    workshopSidelight(glass, side, t.slate);
+    for (const u of [0.04, side.length - 0.04]) side.band(u - 0.04, u + 0.04, 0.04, 2.75, 0.158, t.slate);
+    lights(glass, side, 0, side.length, 2.43, 2.75, 2, t.slate);
+  }
+  lights(glass, back, left, right, 0.04, 2.75, 2, t.slate);
+  doors(back, axis, 1.01, t.slate);
+  for (const side of [-1, 1]) {
+    const x = axis + side * 0.51;
+    back.band(x - 0.455, x + 0.455, 0.96, 1.042, 0.121, t.slate);
+    back.panel(x - 0.436, x + 0.436, 0.106, 0.267, t.silver, 0.13);
+  }
+  back.band(left, right, 0.018, 0.036, 0.19, t.silver);
+  // The three apron stones meet the existing brick-edged walk.
+  for (const k of [-1, 0, 1]) {
+    const x = axis + k * 2.8 / 3;
+    band(x - 0.46, x + 0.46, 0, 0.018, 0.32, t.precast);
+  }
+  back.band(left, right, 0.018, 0.022, depth, t.slate, 0.19);
+  for (let k = 0; k < 12; k++) {
+    const out = 0.27 + k * 0.093;
+    back.band(left + 0.06, right - 0.06, 0.022, 0.026, out, t.roofs[1], out - 0.039);
+  }
+}
+
+// Hang the folded steel shades from the original frieze, clear of
+// the walkway. A deeper hood covers the full entrance landing.
+function workshopHead(mass, glass, f, l, r, door) {
+  const { band, panel, rect } = f;
+  const depth = door ? 1.64 : 0.89;
+  lights(glass, f, l, r, 2.84, 3.86, 8, t.slate);
+  for (let j = 1; j < 8; j++) {
+    const u = l + j * (r - l) / 8;
+    band(u - 0.027, u + 0.027, 2.84, 3.86, j % 2 ? 0.107 : 0.144, t.slate);
+  }
+  band(l, r, 2.75, 2.84, 0.175, t.slate);
+  band(l - 0.15, r + 0.15, 3.1, 3.32, depth - 0.02, t.slate);
+  band(l - 0.15, r + 0.15, 3.32, 3.39, depth, t.cornice);
   for (const u of [l + 0.18, r - 0.18]) {
+    const stay = d => rect(u - 0.031, u + 0.031, d, d - 0.075);
+    mass.loft(stay(depth - 0.07), stay(0.128), 3.36, 3.97, t.slate);
+    band(u - 0.09, u + 0.09, 3.03, 3.11, depth - 0.1, t.bronze);
+
     band(u - 0.091, u + 0.091, 3.794, 4.049, 0.246, t.bronze);
     band(u - 0.14, u + 0.14, 4.049, 4.774, 0.153, t.masonry[1]);
     band(u - 0.19, u + 0.19, 4.774, 5.043, 0.219, t.precast);
   }
+  const x = (l + r) / 2;
+  if (door) band(x - 0.44, x + 0.44, 3.057, 3.11, 1.21, t.lintel, 0.97);
+  band(l - 0.12, r + 0.12, 3.857, 3.999, 0.201, t.precast);
   panel(l + 0.429, r - 0.429, 4.146, 4.776, t.cornice, 0.052);
   panel(l + 0.511, r - 0.511, 4.223, 4.694, t.masonry[3], 0.068);
 }
