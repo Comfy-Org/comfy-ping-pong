@@ -3,6 +3,7 @@ import { openRail } from './FusionDuke.js';
 import { colourFrames, graceStack, stairGlass } from './FusionGrace.js';
 import { guard, terrace } from './FusionTerraces.js';
 import { walkupBays } from './GraceWalkups.js';
+import { circle } from './MemorialDome.js';
 import { brickFace, lights } from './StreetFront.js';
 import { doors, roundel } from './NorthTrim.js';
 
@@ -16,10 +17,10 @@ export function fusionLevels(top) {
 // Virginia Housing annual report, p. 43, and the NEON district's
 // exterior views. Keep the dark podium continuous under the pale
 // balcony frames. No setback or projection at the foot of a door.
-function balconyStack(glass, f, a, b, y, head, seed, railMass) {
-  const { band, panel, point } = f;
+function balconyStack(glass, f, a, b, y, head, seed) {
+  const { band, panel } = f;
   const x = (a + b) / 2, l = a + 0.17, r = b - 0.17;
-  panel(a, b, y, head, railMass ? t.slate : t.precast, 0.054);
+  panel(a, b, y, head, t.precast, 0.054);
   const offset = seed % 2 ? 0.12 : -0.12;
   const left = a + 0.79 + offset, right = b - 0.79 + offset;
   lights(glass, f, left, right, y + 0.13, head - 0.54, 3, t.tires, seed);
@@ -34,11 +35,53 @@ function balconyStack(glass, f, a, b, y, head, seed, railMass) {
   band(l, r, y - 0.065, y + 0.16, 1.35, t.tires, 1.29);
   band(x - 0.099, x + 0.099, y - 0.084, y - 0.049, 0.78, t.shop, 0.58);
   guard(f, l, r, y + 0.14, y + 1.23, 1.25, 3, t.tires);
-  if (railMass) {
-    for (const u of [l, r]) {
-      openRail(railMass, point(u, 0.07), point(u, 1.25), y + 0.14, y + 1.23, 1, t.tires);
-      band(u - 0.035, u + 0.035, y - 0.065, y + 0.16, 1.31, t.tires, 0.05);
-    }
+}
+
+// The exposed Olney stack in the corner view has a wider, aligned
+// run of glass set back between charcoal cheeks on all four floors.
+function olneyBalcony(mass, glass, f, a, b, y, head, seed) {
+  const { band, point, rect } = f;
+  const left = a + 0.55, right = b - 0.55, floor = y + 0.14, lintel = head - 0.41;
+  band(a, left, y, head, 0.18, t.slate);
+  band(right, b, y, head, 0.18, t.slate);
+  band(left, right, lintel, head, 0.18, t.slate);
+  lights(glass, f, left, right, floor, lintel, 4, t.tires, seed);
+  for (let i = 0; i <= 4; i++) {
+    const u = left + (right - left) * i / 4;
+    band(u - 0.038, u + 0.038, floor, lintel, 0.129, t.tires);
+  }
+  band(left, right, lintel - 0.42, lintel - 0.35, 0.136, t.tires, 0.065);
+  band(left, right, floor, floor + 0.072, 0.19, t.tires);
+
+  // Cut the round downlight into the pale soffit and close the
+  // recess from above with the continuous walking surface.
+  const l = a + 0.17, r = b - 0.17, depth = 1.48;
+  const centre = point((l + r) / 2, 0.84);
+  const rim = circle(centre, 0.118, 12).reverse(), lens = circle(centre, 0.085, 12);
+  mass.block(rect(l, r, depth, 0), {
+    base: y - 0.05, top: y + 0.08, holes: [rim], tone: t.lintel, soffit: true, edges: false,
+  });
+  mass.loft(rim, [...lens].reverse(), y - 0.05, y - 0.018, t.slate);
+  mass.block(lens, {
+    base: y - 0.018, top: y + 0.04, tone: t.shop, soffit: true, edges: false,
+  });
+  band(l, r, y + 0.08, floor, depth, t.precast);
+
+  // Fold the fascia and its projecting cap around both ends.
+  const fascia = (lip, base, top, tone) => {
+    const outline = [
+      point(l - lip, depth + lip), point(r + lip, depth + lip),
+      point(r + lip, 0.12), point(r, 0.12), point(r, depth),
+      point(l, depth), point(l, 0.12), point(l - lip, 0.12),
+    ];
+    mass.block(outline, { base, top, tone, roof: tone, soffit: true, edges: false });
+  };
+  fascia(0.045, y - 0.07, floor - 0.035, t.slate);
+  fascia(0.078, floor - 0.035, floor + 0.024, t.tires);
+  const front = depth - 0.09;
+  openRail(mass, point(l, front), point(r, front), floor, floor + 1.09, 3, t.tires);
+  for (const u of [l, r]) {
+    openRail(mass, point(u, 0.18), point(u, front - 0.04), floor, floor + 1.09, 1, t.tires);
   }
 }
 
@@ -345,7 +388,8 @@ export function fusionFront(mass, glass, bricks, f, edge, top) {
     }
     for (let i = 1; i < levels.length - 1; i++) {
       const y = levels[i], head = levels[i + 1];
-      if (porch) balconyStack(glass, f, a, b, y, head, j + i, open ? mass : null);
+      if (open) olneyBalcony(mass, glass, f, a, b, y, head, j + i);
+      else if (porch) balconyStack(glass, f, a, b, y, head, j + i);
       else {
         panel(a, b, y, y + 0.023, t.cornice, 0.052);
         for (const s of [-1, 1]) {
