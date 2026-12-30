@@ -7,7 +7,7 @@ import { roofSheets } from './parts.js';
 // Monticello Arcade terminates the view down the avenue. The two
 // seven-bay elevations are different widths and aren't quite parallel.
 // Pull the backing wall inside the survey line to seat the Ionic order.
-const recess = 3.1, beam = 8.87, roof = 13.68;
+const recess = 3.1, beam = 8.87, roof = 13.68, backingDepth = -0.56;
 
 export function arcadeEnds(ring) {
   const corner = i => edgeFrame(ring[i], ring[3 - i]).point(0.48);
@@ -70,48 +70,85 @@ function pediment(mass, f, mid, span) {
   }
 }
 
+// Paired one-over-one sashes set behind the terra-cotta mullion.
+// The sill, reveals and meeting rails return to the recessed frame.
+function sashPair(mass, glass, f, l, r, bottom, top, seed) {
+  const { point, band } = f;
+  const mid = (l + r) / 2, rail = (bottom + top) / 2;
+  const back = face(mass, point(l, -0.47), point(r, -0.47));
+  lights(glass, back, 0, r - l, bottom, top, 2, t.bronze, seed);
+  band(l, r, rail - 0.057, rail + 0.057, -0.29, t.bronze, -0.47);
+  band(mid - 0.13, mid + 0.13, bottom, top, -0.035, t.precast, -0.49);
+  band(mid - 0.075, mid + 0.075, bottom, top, 0.035, t.lintel, -0.04);
+  band(l, r, bottom - 0.18, bottom, 0.19, t.lintel, backingDepth);
+  band(l, r, top - 0.11, top, 0.04, t.cornice, backingDepth);
+}
+
+// Fit the display glazing between the columns. Set the end doors
+// further back and carry the pale spandrels behind the awning heads.
+function shop(mass, glass, stone, f, l, r, j) {
+  const { point, band } = f;
+  const entry = j === 0 || j === 6;
+  const back = face(mass, point(l, entry ? -0.54 : -0.32), point(r, entry ? -0.54 : -0.32));
+  const w = r - l;
+  lights(glass, back, 0, w, entry ? 0.04 : 0.38, 3.02, 4, t.bronze, j);
+  if (entry) doors(back, w / 2, w / 4, t.bronze, 2.7);
+  else band(l, r, 0, 0.38, 0.09, t.cornice, backingDepth);
+  back.band(0, w, 3.02, 3.17, 0.18, t.bronze);
+  lights(glass, back, 0, w, 3.17, 4.31, 8, t.bronze, j);
+  if (!entry) {
+    canopy(mass, back, 0.04, w - 0.04, 3.16, 4.26, 1.97, t.patina);
+    back.band(0, w, 4.22, 4.31, 0.17, t.bronze);
+  }
+  band(l, r, 4.31, 5.08, -0.07, t.precast, backingDepth);
+  brickFace(stone, point(l, -0.07), point(r, -0.07), 5.08, t.paint[0], 4.31, { offset: l });
+  band(l, r, 4.31, 4.46, 0.19, t.lintel, -0.09);
+  for (const x of [l, r - 0.22]) band(x, x + 0.22, 4.46, 5.08, 0.12, t.lintel, -0.09);
+}
+
 function elevation(mass, glass, stone, end) {
   const { a, b, mid, half, door } = end;
   const f = face(mass, a, b);
-  const { band, length: w } = f;
+  const { band, length: w, point, rect } = f;
   const pitch = w / 7;
   const inner = face(mass, door(half), door(-half));
   lights(glass, inner, 0, 2 * half, 0.02, beam, 4, t.bronze);
   doors(inner, half, half / 2, t.bronze, 2.85);
   for (const y of [3.73, 5.06, 7.76]) inner.band(0, 2 * half, y, y + 0.12, 0.16, t.bronze);
-  for (const [l, r] of [[0, mid - half], [mid + half, w]]) {
-    brickFace(stone, f.point(l), f.point(r), beam, t.precast);
-    band(l, r, 0, 0.35, 0.19, t.cornice);
+
+  // Move the end shafts inboard. Spread the central pair just enough
+  // to clear the full width of the stone approach between their feet.
+  const axes = [0.69, pitch, 2 * pitch, mid - half - 0.52,
+    mid + half + 0.52, 5 * pitch, 6 * pitch, w - 0.69];
+  for (const [i, x] of axes.entries()) {
+    const l = i === 0 ? 0 : x - 0.52, r = i === 7 ? w : x + 0.52;
+    const portal = i === 3 || i === 4;
+    const depth = portal ? -recess : backingDepth;
+    band(l, r, 0, beam, -0.12, t.precast, depth);
+    brickFace(stone, point(l, -0.12), point(r, -0.12), beam, t.lintel, 0, { offset: l });
+    column(mass, f, x);
+    band(l, r, 10.12, 13.88, 0.38, t.lintel, backingDepth);
+    f.panel(x - 0.2, x + 0.2, 10.45, 13.19, t.rotundaGreen, 0.405);
+    // Project the order through the main cornice to the coping.
+    const size = portal ? 0.91 : 0.64;
+    band(x - size, x + size, beam, 9.71, 0.9, t.lintel);
+    band(x - size, x + size, 13.66, 14.32, 0.79, t.precast, -0.52);
+    if (!i) continue;
+    const start = axes[i - 1] + 0.52;
+    sashPair(mass, glass, f, start, l, 10.34, 13.25, i + 1);
+    if (i !== 4) {
+      shop(mass, glass, stone, f, start, l, i - 1);
+      sashPair(mass, glass, f, start, l, 5.26, beam, i);
+    }
   }
-  brickFace(stone, a, b, roof, t.lintel, beam);
-  for (let j = 0; j < 7; j++) {
-    const l = pitch * j + 0.45, r = pitch * (j + 1) - 0.45;
-    lights(glass, f, l, r, 10.24, 13.26, 3, t.bronze, j + 2);
-    f.panel(l, r, 12.64, 12.73, t.bronze, 0.104);
-    if (j === 3) continue;
-    lights(glass, f, l, r, 0.34, 4.31, 4, t.bronze, j);
-    lights(glass, f, l, r, 5.26, 8.85, 3, t.bronze, j + 1);
-    for (const y of [3.06, 7.76]) f.panel(l, r, y, y + 0.105, t.bronze, 0.11);
-    band(l, r, 4.31, 5.26, 0.23, t.lintel);
-    f.panel(l + 0.16, r - 0.16, 4.48, 5.09, t.precast, 0.25, t.paint[0]);
-    if (j !== 0 && j !== 6) canopy(mass, f, l + 0.06, r - 0.06, 3.16, 4.26, 1.65, t.patina);
-  }
-  for (let j = 0; j <= 7; j++) {
-    const x = j * pitch;
-    if (j && j < 7) column(mass, f, x);
-    else band(j ? w - 0.44 : 0, j ? w : 0.44, 0, beam, 0.52, t.precast);
-    const c = Math.max(0.4, Math.min(w - 0.4, x));
-    band(c - 0.4, c + 0.4, 10.12, 13.88, 0.48, t.lintel);
-    f.panel(c - 0.2, c + 0.2, 10.45, 13.19, t.rotundaGreen, 0.505);
-    band(c - 0.52, c + 0.52, 13.66, 14.32, 0.79, t.precast);
-  }
-  band(0, w, beam, 9.71, 0.81, t.precast);
-  f.panel(0, w, 9.15, 9.54, t.rotundaGreen, 0.83);
-  band(0, w, 9.71, 9.92, 0.9, t.cornice);
-  band(0, w, 9.92, 10.16, 1.08, t.lintel);
+  band(0, w, beam, 9.71, 0.69, t.precast, backingDepth);
+  f.panel(0, w, 9.15, 9.54, t.rotundaGreen, 0.71);
+  mass.loft(rect(0, w, 0.91, backingDepth), rect(0, w, 1.22, backingDepth), 9.71, 9.98,
+    t.cornice, { soffit: true });
+  band(0, w, 9.98, 10.16, 1.26, t.lintel, backingDepth);
   pediment(mass, f, mid, pitch * 0.68);
-  band(0, w, 13.25, 13.6, 0.53, t.cornice);
-  band(0, w, 13.6, 13.84, 0.72, t.lintel);
+  band(0, w, 13.25, 13.6, 0.53, t.cornice, backingDepth);
+  band(0, w, 13.6, 13.84, 0.72, t.lintel, backingDepth);
   band(0, w, 13.84, 14.1, 0.38, t.precast, -0.4);
 }
 
@@ -144,11 +181,19 @@ function lantern(mass, ends) {
 
 export function monticelloArcade(mass, bricks, glass, decks, stone, { ring }) {
   const ends = arcadeEnds(ring);
-  const lower = ends.flatMap(({ a, b, mouth, door, half }) =>
-    [a, mouth(half), door(half), door(-half), mouth(-half), b]);
+  // Pull both storeys behind the glazing. The deep centre openings
+  // still line up with the two surveyed landing fans.
+  const lower = [], backing = [];
+  for (const { a, b, door, half, mid } of ends) {
+    const { point, length } = edgeFrame(a, b);
+    const start = point(0.28, backingDepth), end = point(length - 0.28, backingDepth);
+    lower.push(a, start, point(mid - half, backingDepth), door(half), door(-half),
+      point(mid + half, backingDepth), end, b);
+    backing.push(a, start, end, b);
+  }
   const upper = ends.flatMap(({ a, b }) => [a, b]);
   mass.block(lower, { top: beam, tone: t.cornice, edges: false });
-  mass.block(upper, { base: beam, top: roof, tone: t.precast, roof: t.roofs[1], edges: false, soffit: true });
+  mass.block(backing, { base: beam, top: roof, tone: t.precast, roof: t.roofs[1], edges: false, soffit: true });
   roofSheets(decks, upper, roof + 0.025, 0);
   for (const end of ends) elevation(mass, glass, stone, end);
   lantern(mass, ends);

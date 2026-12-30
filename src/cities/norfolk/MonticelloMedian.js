@@ -747,6 +747,23 @@ function anchorGardens({ grass, walks }, mass, shrubs, shadows, ring) {
   }
 }
 
+// Keep the west gutter parallel to the two long track tangents.
+// Divide the pan into short slabs and ease the last stones away from
+// the rails as the sidewalk turns into the two crossing approaches.
+function civicBank() {
+  const bank = [[-89.59, 528.76]];
+  for (const [x, z] of [[-88.78, 581.2], [-88.05, 631]]) {
+    const [a, b] = bank.at(-1);
+    const n = Math.round((z - b) / 3);
+    for (let j = 1; j <= n; j++) bank.push([a + (x - a) * j / n, b + (z - b) * j / n]);
+  }
+  for (let j = 1; j <= 5; j++) {
+    const t = j / 5;
+    bank.push([-88.05 + 0.094 * t + 0.296 * t * t, 631 + 6.4 * t]);
+  }
+  return bank;
+}
+
 // South of the theatre the walk passes the two anchor entrances.
 // Carry the brick apron around the clipped corner and drop the curb
 // before the diagonal crossing. Leave both cross-street ramps open.
@@ -755,7 +772,7 @@ function southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows) {
   const { ring } = building(722606830);
   anchorGardens(avenues, mass, shrubs, shadows, ring);
   const east = anchorCurb();
-  const west = [[-89.59, 528.76], [-88.78, 581.2], [-88, 634.2], [-87.66, 637.4]];
+  const west = civicBank();
   // Continue the inside turn to the diagonal carriageway. Split
   // the raised edge at both crossings, keeping the end fans flush.
   const nose = [[-59.73, 635.46], [-58.31, 635.15], [-55.47, 634.36]];
@@ -783,6 +800,7 @@ function southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows) {
       const length = Math.hypot(c - a, d - b);
       return h => [x + side * h * (d - b) / length, z - side * h * (c - a) / length];
     });
+    if (line === west) stationGutter(stations, mass);
     if (line === east || line === diagonal) {
       // Use the same winding as the inbound station gutter.
       stationGutter(stations.slice().reverse(), mass, drains, line === east ? [528, 568, 617] : []);
@@ -824,6 +842,7 @@ function southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows) {
     grass.disc(...at, 1.35, 24);
     trees.push({ id: -62680 - i, at, size: 1.12 });
   }
+  return west;
 }
 
 // The deep portico faces the outside of the Tide turn. Return the
@@ -879,7 +898,7 @@ function civicCourt({ brick, downtown, landings, walks, grass }, shrubs, shadows
 // Short westbound turn pocket at the end of the tracks. Fit the
 // taper to the two different carriageway slopes. Stop the nose
 // before the continuous north-south crossing.
-function civicTurn(roads, { walks, borders, yellow, white }, kerbs, roadway, mass) {
+function civicTurn(roads, { walks, borders, yellow, white }, kerbs, roadway, mass, west) {
   const road = id => roads.find(r => r.id === id).pts;
   const near = [...road(1492977180), road(1492977179)[1]].reverse();
   const far = [...road(1492977173), ...road(1492977174).slice(1)];
@@ -919,11 +938,32 @@ function civicTurn(roads, { walks, borders, yellow, white }, kerbs, roadway, mas
   }
   // Carry the diagonal channel to the lowered landing. Keep both
   // zebra crossings and the rail bed clear of raised granite.
-  const bank = strip(near, -3.84);
-  const stations = bank.slice(0, -1).map(([x, z]) => d => [x, z - d]);
+  const bank = strip(near, -3.84).slice(0, -1);
+  const stations = bank.map(([x, z]) => d => [x, z - d]);
   sidewalkCurb(mass, stations, 0.31);
   borders.push({ stations, width: 0.31 });
+  stationGutter(stations.slice().reverse(), mass);
   kerbs.ribbon(bank, 0.61, false);
+
+  // Wrap the dropped stones around the outside of both landing fans.
+  // The curve is tangent to the diagonal ladder at one end and the
+  // arcade crossing at the other. Leave the track bed on the road side.
+  const arc = Array.from({ length: 9 }, (_, i) => {
+    const t = i / 8, s = 1 - t;
+    return [-87.18 * s * s - 2 * 86.7 * s * t - 88.25 * t * t,
+      641.03 * s * s + 2 * 642.71 * s * t + 642.97 * t * t];
+  });
+  const bend = [west.at(-1), [-87.61, 639.49], ...arc, [-90.17, 643.28], bank.at(-1)];
+  const inside = bend.map(([x, z], i) => {
+    const [l, p] = bend[i - 1] ?? west.at(-2), [r, q] = bend[i + 1] ?? bank.at(-2);
+    const k = 0.23 / Math.hypot(r - l, q - p);
+    return [x - k * (q - p), z + k * (r - l)];
+  });
+  stationReturn(mass, bend, inside, -1);
+  kerbs.ribbon(bend, 0.56, false);
+  walks.shape([...bend, [-91.4, 641.3], [-89.6, 640.9], [-89.6, 637.4]]);
+  roadway.shape([...bend, [-91.4, 645.6], [-84, 645.6], [-84, 637.4]]);
+
   white.ribbon(stations.map(at => at(-0.41)), 0.14, false);
   white.ribbon(strip(far, 5.08).slice(0, -1), 0.14, false);
   // Cap the short divider beyond the crossing where the through
@@ -937,9 +977,9 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   const verge = shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains);
   boardingIsland(mass);
   stationLandings(avenues);
-  southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows);
+  const west = southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows);
   civicCourt(avenues, shrubs, shadows);
-  civicTurn(roads, avenues, kerbs, roadway, mass);
+  civicTurn(roads, avenues, kerbs, roadway, mass, west);
   const { bars } = avenues;
   // Fill between the rails up to each end of the island. Stop
   // before the yellow edge strips so the brick cannot bury them.
