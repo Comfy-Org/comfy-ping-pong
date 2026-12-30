@@ -134,13 +134,13 @@ function factoryHead({ band }, l, r, head, monitor, depth = 0) {
 const workshopSill = 4.74;
 export const workshopFoot = workshopSill - 0.066;
 
-export function workshopBlock(mass, bricks, glass, ring, top, tone, shop) {
+export function workshopBlock(mass, bricks, glass, ring, top, tone, cuts, groundWalls) {
   const sill = workshopSill, foot = workshopFoot, head = top - 1.12, depth = 0.49;
   const walls = [];
   ring.forEach((a, i) => {
     const b = ring[(i + 1) % ring.length];
     walls.push(a);
-    if (shop ? i !== shop.edge : i < 2) {
+    if (!cuts[i]) {
       brickFace(bricks, a, b, top, tone);
       return;
     }
@@ -149,7 +149,6 @@ export function workshopBlock(mass, bricks, glass, ring, top, tone, shop) {
     const count = Math.round(length / 3.14), pitch = length / count;
     const width = pitch * 0.69;
     const back = face(mass, point(0, -depth), point(length, -depth));
-    if (!shop) brickFace(bricks, a, b, foot, tone);
     brickFace(bricks, a, b, top, tone, head, { rise: head });
     // The bond runs from the right jamb. Continue its courses along
     // the short returns until they meet the steel perimeter frame.
@@ -176,7 +175,7 @@ export function workshopBlock(mass, bricks, glass, ring, top, tone, shop) {
     }
     pier(start, length);
   });
-  mass.block(shop ? shop.walls : ring, { top: foot, tone, edges: false });
+  mass.block(groundWalls, { top: foot, tone, edges: false });
   mass.block(walls, { base: foot, top: head, tone, edges: false });
   mass.block(ring, { base: head, top, tone, roof: t.roofs[1] });
 }

@@ -120,11 +120,13 @@ const glazedWorkshops = new Set([407401734, 407401767, 407402639, 407403049]);
 const shopCount = width => Math.max(1, Math.round(width / 4.7));
 
 // Paving uses the same centre bay, including the cut return at Salter.
-export function shopEntry({ ring, id }) {
-  const i = shopFronts.get(id)[0];
+// Only the first face has a door. The return keeps a full run of glass.
+export function shopEntry({ ring, id }, side = 0) {
+  const i = shopFronts.get(id)[side];
   const { point, start, end } = interval(ring[i], ring[(i + 1) % ring.length]);
   const n = shopCount(end - start), pitch = (end - start) / n;
-  return { edge: i, point, start, end, pitch, x: start + (Math.floor(n / 2) + 0.5) * pitch };
+  const x = side === 0 ? start + (Math.floor(n / 2) + 0.5) * pitch : null;
+  return { edge: i, point, start, end, pitch, x };
 }
 
 // One long shop crosses the southern cutoff. Test both ends of each
@@ -230,7 +232,7 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
   runs.forEach((detail, i) => {
     if (!detail) return;
     if (row) return rowWall(mass, glass, detail, i, top, id + i, boulevardRows.includes(id));
-    const mitre = id === 407401734 || id === 407246516 || id === 407403058;
+    const mitre = id === 407401734 || id === 407246516 || id === 407403058 || id === 407402639;
     const f = mitre ? { ...detail.wall, band: curvedBands(mass, runs, i) } : detail.wall;
     const { length: w, band } = f;
     if (id === 407403049 && (i === 0 || i === 2)) endGable(mass, f, top);
