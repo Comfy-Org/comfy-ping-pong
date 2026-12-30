@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, Color, Group, Matrix4, Vector3 } from 'three';
+import { Box3, BoxGeometry, Color, Group, Matrix4, PlaneGeometry, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { Massing } from '../src/cities/norfolk/geometry.js';
 import { Shadows } from '../src/cities/norfolk/Shadows.js';
 import { buildSidewalkDetails } from '../src/cities/norfolk/props/BrambletonWalk.js';
+import { casting } from '../src/cities/norfolk/props/Casting.js';
 import { marketDetails } from '../src/cities/norfolk/props/MarketCourt.js';
 import { stationLamps } from '../src/cities/norfolk/props/MonticelloLamps.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
@@ -22,7 +23,7 @@ test('downtown crossing plates share one batch with independently culled camera 
     { runs: [], plates: [[40, 0, 0]], wells: [], beds: [], posts: [] });
   const { filter } = sidewalkProps.instanceLOD;
   const capped = group.children.filter(mesh => filter(mesh) !== true);
-  assert.equal(capped.length, 4);
+  assert.equal(capped.length, 1);
   for (const mesh of capped) {
     const levels = levelsThrough(mesh.geometry, 3);
     const last = filter(mesh) === 'far' ? 2 : 0;
@@ -51,6 +52,60 @@ test('downtown crossing plates share one batch with independently culled camera 
   assert.equal(plates.visible, false);
   chunks.update({ x: 0, z: 0 });
   assert.equal(plates.count, 3);
+});
+
+test('mixed castings retain shared corners and the original flat faces in order', () => {
+  const parts = () => [
+    [new PlaneGeometry().toNonIndexed(), 0x233445],
+    [new BoxGeometry(), 0x56789a],
+    [new PlaneGeometry().rotateY(1).toNonIndexed(), 0xabcdef],
+  ];
+  const original = casting(parts());
+  const indexed = casting(parts(), { keepIndex: true });
+  assert.ok(indexed.attributes.position.count < original.attributes.position.count);
+  const expanded = indexed.toNonIndexed();
+  for (const [name, attribute] of Object.entries(original.attributes)) {
+    assert.deepEqual(expanded.attributes[name].array, attribute.array, name);
+  }
+});
+
+test('Brambleton tree fittings cull by site and keep the distant return margin on open grates', async () => {
+  const id = 'brambleton-fittings';
+  const { sites } = buildSidewalkDetails(
+    { runs: [], wells: [[10, -150, 0]], narrow: [[40, -160, 0]], flush: [[-425, 36, 0], [425, -262, 0]],
+      wellBorders: [[10, -150, 0]], plates: [] },
+    { drains: [], plates: [], rails: [] }, new Shadows(),
+    { runs: [], drains: [], racks: [], baskets: [] },
+    { runs: [], plates: [], wells: [], beds: [], posts: [] });
+  const chunks = streetChunks({ group: new Group(), _sidewalkSites: sites });
+  await chunks.preloadIds([id]);
+  const { group } = chunks.get(id);
+  const { instanceLOD, perPass } = chunks.chunks.get(id);
+  assert.equal(perPass, true);
+  const [borders, plants, guards, compact, flutes, open] = group.children;
+  for (const mesh of group.children) {
+    const levels = levelsThrough(mesh.geometry, 3);
+    const skip = [borders, plants, flutes].includes(mesh);
+    assert.equal(instanceLOD.filter(mesh), !skip, mesh.name);
+    assert.equal(levels.every(g => g === levels[0]), skip, mesh.name);
+  }
+  const slice = (x, z) => new Box3(new Vector3(x - 2, -2, z - 2), new Vector3(x + 2, 0, z + 2));
+  const west = slice(-425, 36), near = open.geometry, distant = levelsThrough(near, 3)[3];
+  assert.notEqual(near, distant);
+  for (const [distance, expected] of [[0, near], [330, near], [334, distant], [298, distant], [294, near]]) {
+    chunks.update({ x: -425 + distance, z: 36 }, west);
+    assert.equal(open.count, 1);
+    assert.equal(open.geometry, expected);
+  }
+  chunks.update({ x: 10, z: -150 }, slice(10, -150), slice(425, -262));
+  assert.equal(guards.visible, true);
+  assert.equal(compact.visible, false);
+  assert.equal(flutes.count, 1);
+  const matrix = new Matrix4();
+  open.getMatrixAt(0, matrix);
+  assert.equal(matrix.elements[12], 425);
+  chunks.update({ x: 0, z: 400 }, slice(0, 400));
+  assert.equal(group.visible, false);
 });
 
 test('Granby fittings cull independently and retain hysteresis through their last distinct tier', async () => {
