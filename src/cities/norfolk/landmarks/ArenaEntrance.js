@@ -51,19 +51,27 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
   // thresholds below it stay on their own concentric radii.
   const projection = a => {
     const t = 2 * (a - turn) / span;
-    return (pool ? 1.56 : 1.14) * (1 - t * t) ** 2;
+    // Shelter the outer pairs too, rolling the lip back at the returns.
+    return (pool ? 1.95 : 1.48) * (1 - t ** 4) ** 2;
   };
   const nose = offset => a => projection(a) + offset;
+  // The outer edge rises with the cantilever. Pitch the whole section,
+  // including the timber lining, from a level seat above the door heads.
+  const rise = d => Math.max(0, d) * 0.084;
   function sweep(batch, back, front, y, h, angle = turn, width = span) {
     const curved = typeof front === 'function';
     const sections = curved ? Math.max(1, Math.round(18 * width / span)) : Math.ceil(width * radius);
-    const g = new THREE.BoxGeometry(1, h, 1, sections);
+    // Split the lining at the spring line so the lights under the
+    // recessed part still sit flush, even in the deep central trays.
+    const split = curved && back < 0;
+    const g = new THREE.BoxGeometry(1, h, 1, sections, 1, split ? 2 : 1);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const a = angle + p.getX(i) * width;
-      const offset = p.getZ(i) > 0 ? front : back;
-      const [x, z] = point(a, typeof offset === 'function' ? offset(a) : offset);
-      p.setXYZ(i, x, y + h / 2 + p.getY(i), z);
+      const offset = p.getZ(i) > 0 ? front : p.getZ(i) < 0 ? back : 0;
+      const d = typeof offset === 'function' ? offset(a) : offset;
+      const [x, z] = point(a, d);
+      p.setXYZ(i, x, y + h / 2 + p.getY(i) + (curved ? rise(d) : 0), z);
     }
     g.computeVertexNormals();
     batch.add(g);
@@ -91,13 +99,14 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
   sweep(light, -2.34, -2.1, 3.095, 0.03);
 
   // A pair of compact angled lights on the centre fascia post.
-  const [fx, fz] = point(turn, projection(turn) + 0.27);
-  fins.box(0.194, 0.32, 0.16, fx, 3.46, fz, turn);
+  const mountDepth = projection(turn) + 0.27;
+  const [fx, fz] = point(turn, mountDepth);
+  fins.box(0.194, 0.32, 0.16, fx, 3.46 + rise(mountDepth), fz, turn);
   for (const sign of [-1, 1]) {
     const yaw = turn + sign * 0.56;
     const mount = (batch, w, h, d, out) => batch.add(
       new THREE.BoxGeometry(w, h, d).rotateX(0.52),
-      fx + out * Math.sin(yaw), 3.61 - out * 0.57, fz + out * Math.cos(yaw), yaw);
+      fx + out * Math.sin(yaw), 3.61 + rise(mountDepth) - out * 0.57, fz + out * Math.cos(yaw), yaw);
     mount(frames, 0.162, 0.146, 0.222, 0.177);
     mount(metal, 0.183, 0.164, 0.045, 0.267);
     mount(light, 0.135, 0.104, 0.014, 0.29);
