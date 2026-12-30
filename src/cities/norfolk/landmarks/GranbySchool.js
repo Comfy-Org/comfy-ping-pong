@@ -40,7 +40,7 @@ export function granbySchool(site, { id, ring }, glass, decks) {
 
 // Bend the ground floor into the central door pocket. Each piece of
 // display glass follows the actual backing wall, including the splays.
-function storefront(site, ring, f, count, height) {
+function storefront(site, ring, f, count, height, trim = lintel, fascia = bronze) {
   const { point, length: w, band } = f;
   const pitch = w / count, base = [ring[0]];
   const door = Math.floor(count / 2);
@@ -66,11 +66,11 @@ function storefront(site, ring, f, count, height) {
         pane.band(t, t + 0.072, main ? 2.96 : sill, height, 0.11, bronze);
       }
     }
-    band(a - (i ? 0.51 : 0.25), a + 0.01, 0, height, 0.04, lintel, -0.365);
+    band(a - (i ? 0.51 : 0.25), a + 0.01, 0, height, 0.04, trim, -0.365);
   }
-  band(w - 0.26, w, 0, height, 0.04, lintel, -0.365);
-  site.mass.block([...base, ...ring.slice(1)], { top: height, tone: bronze, edges: false });
-  band(0, w, height - 0.12, height + 0.04, 0.44, bronze, -1.6);
+  band(w - 0.26, w, 0, height, 0.04, trim, -0.365);
+  band(0, w, height - 0.12, height + 0.04, 0.44, fascia, -1.6);
+  return base;
 }
 
 // The school's Granby elevation has five tiers of three broad steel
@@ -81,7 +81,8 @@ function monroe(site, glass, decks, ring) {
   const f = face(mass, ring[0], ring[1]);
   const { point, length: w, band } = f;
   const belt = 5.43, rise = 3.22, top = belt + 5 * rise + 1.33;
-  storefront(site, ring, f, 3, 4.4);
+  const base = storefront(site, ring, f, 3, 4.4);
+  mass.block([...base, ...ring.slice(1)], { top: 4.4, tone: bronze, edges: false });
   const core = [point(0, -0.28), point(w, -0.28), ...ring.slice(2)];
   mass.block(core, { base: 4.4, top, tone: masonry[2], roof: roofs[1], soffit: true });
   roofSheets(decks, core, top + 0.035, 0);
@@ -146,70 +147,135 @@ function monroe(site, glass, decks, ring) {
   roofSheets(decks, head, top + 2.48, 0);
 }
 
-// Low horizontal lights on the pale corner return contrast with
-// the deep square grid on Monroe. Keep the roof back from Granby.
-function corner(site, glass, decks, ring) {
-  const { mass, formwork } = site;
-  const f = face(mass, ring[0], ring[1]);
-  const { point, length: w, band } = f;
-  const top = 15.5;
-  storefront(site, ring, f, 5, 3.85);
-  mass.block(ring, { base: 3.85, top, tone: precast, roof: roofs[1], soffit: true });
-  roofSheets(decks, ring, top + 0.035, 0);
-  // Recess the ribbon lights between full-depth piers and spandrels.
-  const render = (a, b, y, head) => {
-    band(a, b, y, head, 0.29, precast, -0.05);
-    brickFace(formwork, point(a, 0.29), point(b, 0.29), head, exchangeStone, y,
-      { scale: 3.4, offset: a, rise: y });
-  };
-  band(0, w, 3.85, 4.14, 0.88, lintel, -0.41);
-  const pitch = w / 2;
-  render(0, 1.09, 4.14, top);
-  render(pitch - 1.09, pitch + 1.09, 4.14, top);
-  render(w - 1.09, w, 4.14, top);
-  for (let i = 0; i < 2; i++) {
-    const a = i * pitch + 1.09, b = (i + 1) * pitch - 1.09;
-    for (let k = 0; k < 3; k++) {
-      const y = 5.32 + 3.14 * k;
-      lights(glass, f, a, b, y, y + 1.31, 5, slate, i + k);
-      render(a, b, k ? y - 1.83 : 4.14, y - 0.14);
-      band(a, b, y - 0.14, y, 0.35, cornice);
-      if (k === 2) render(a, b, y + 1.31, top);
-    }
+// Recess the long display wall on the side street. The first jamb
+// clears the last Granby window where the two streets meet off square.
+function shopReturn(mass, glass, side, base, height) {
+  const { length, point, band } = side;
+  const count = 5, pitch = length / count, depth = 0.54;
+  let start = 0;
+  base.push(point(0));
+  for (let i = 0; i < count; i++) {
+    const a = i * pitch + (i ? 0.32 : 0.94), b = (i + 1) * pitch - 0.32;
+    const left = point(a, -depth), right = point(b, -depth);
+    base.push(point(a), left, right, point(b));
+    const bay = face(mass, left, right);
+    lights(glass, bay, 0, bay.length, 0.54, height, 3, slate, i);
+    bay.band(0, bay.length, 2.8, 2.96, 0.13, bronze);
+    band(a, b, 0, 0.54, -0.16, slate, -depth);
+    band(start, a, 0, height, 0.04, FRONTAGE.paint[6], -0.18);
+    start = b;
   }
-  const flank = face(mass, ring[1], ring[2]);
-  brickFace(formwork, ring[1], ring[2], top, lintel, 3.85, { scale: 3.4 });
-  marketReturn(site, glass, flank, top);
-  around(mass, ring, ({ band, length }, i) => {
-    if (i > 1) return;
-    const lip = i ? 0.11 : 0.33;
-    band(0, length, top - 0.46, top + 0.33, lip, precast, -0.39);
-    band(0, length, top + 0.33, top + 0.47, lip + 0.16, lintel, -0.51);
-  });
-  const attic = f.rect(2.1, w - 3.6, -7.5, -23.5);
-  mass.block(attic, { base: top, top: top + 2.45, tone: slate });
-  roofSheets(decks, attic, top + 2.48, 0);
-  around(mass, attic, ({ length, band }) => {
-    for (let i = 0; i < 7; i++) band(0, length, top + 0.4 + i * 0.26, top + 0.49 + i * 0.26, 0.12, cornice);
-    band(0, length, top + 2.41, top + 2.56, 0.21, silver, -0.2);
-  });
+  band(start, length, 0, height, 0.04, FRONTAGE.paint[6], -0.18);
 }
 
-function marketReturn({ mass }, glass, wall, top) {
-  const { length: w, band } = wall;
-  const n = Math.round(w / 5.3), pitch = w / n;
-  for (let j = 0; j < n; j++) {
-    const a = j * pitch + 0.48, b = (j + 1) * pitch - 0.48;
-    lights(glass, wall, a, b, 0.52, 3.72, 3, bronze, j);
-    band(a, b, 0, 0.52, 0.14, slate);
-    band(a, b, 2.77, 2.91, 0.16, bronze);
-    for (let k = 0; k < 3; k++) {
-      const y = 5.32 + 3.14 * k;
-      lights(glass, wall, a, b, y, y + 1.31, 3, slate, k + j);
-      band(a - 0.08, b + 0.08, y - 0.13, y, 0.2, cornice);
+// The two ribbon windows on Granby turn into longer runs on the
+// return. Cut the actual window storey back, leaving broad brick
+// jambs at the ends and one intermediate pier on each elevation.
+function ribbonBays({ mass, brick }, glass, f, outline, sill, head, panes) {
+  const { length: w, point, band } = f;
+  const depth = 0.49, pitch = w / 2;
+  outline.push(point(0));
+  let start = 0;
+  for (let i = 0; i < 2; i++) {
+    const a = i * pitch + (i ? 0.82 : 1.09), b = (i + 1) * pitch - (i ? 1.09 : 0.82);
+    const left = point(a, -depth), right = point(b, -depth);
+    outline.push(point(a), left, right, point(b));
+    for (const [p, q, offset] of [[point(start), point(a), start], [point(a), left, a], [right, point(b), b - depth]]) {
+      brickFace(brick, p, q, head, masonry[4], sill, { offset, rise: sill });
     }
-    const bay = wall.rect(a - 0.36, a - 0.09, 0.14, -0.04);
-    mass.loft(bay, bay, 0, top - 0.46, precast);
+    const bay = face(mass, left, right);
+    lights(glass, bay, 0, bay.length, sill, head, panes, slate, i);
+    for (let j = 1; j < panes; j++) {
+      const x = j * bay.length / panes;
+      bay.band(x - 0.035, x + 0.035, sill, head, 0.116, slate);
+    }
+    band(a - 0.06, b + 0.06, sill - 0.12, sill, 0.12, cornice, -depth);
+    band(a, b, head - 0.08, head, -0.04, recess, -depth);
+    start = b;
   }
-  band(0, w, 3.85, 4.14, 0.48, lintel, -0.23);
+  brickFace(brick, point(start), point(w), head, masonry[4], sill, { offset: start, rise: sill });
+}
+
+// Keep the high stair enclosure behind the street parapet. The two
+// shorter banks of vents sit on a common curb with an open aisle
+// between them. Their pitched blades are inset behind the end walls.
+function cornerRoof({ mass, brick }, decks, front, top) {
+  const { rect, length: w } = front;
+  const stair = rect(2.1, 7.24, -15.6, -23.5);
+  mass.block(stair, { base: top, top: top + 2.45, tone: masonry[4], edges: false });
+  around(mass, stair, ({ point, length, band }) => {
+    brickFace(brick, point(0), point(length), top + 2.45, masonry[4], top);
+    band(0, length, top + 2.22, top + 2.4, 0.12, cornice);
+    band(-0.18, length + 0.18, top + 2.4, top + 2.56, 0.18, slate, -0.29);
+  });
+  const head = rect(2.62, 6.72, -16.12, -22.98);
+  mass.loft(stair, head, top + 2.45, top + 2.83, slate, { cap: true });
+  roofSheets(decks, head, top + 2.85, 0);
+  const pad = rect(3.1, w - 3.6, -7.5, -14.5);
+  mass.block(pad, { base: top, top: top + 0.31, tone: slate, edges: false });
+  roofSheets(decks, pad, top + 0.33, 0);
+  for (const [a, b, height] of [[3.42, 8.24, 1.66], [10.05, w - 3.92, 2.08]]) {
+    const bank = rect(a, b, -8.17, -13.83);
+    const cap = top + height;
+    mass.block(bank, { base: top + 0.31, top: cap, tone: recess, edges: false });
+    around(mass, bank, f => {
+      const { length, band, rect } = f;
+      band(-0.17, 0.17, top + 0.31, cap, 0.17, cornice, -0.17);
+      const rise = (height - 0.4) / 5;
+      for (let k = 0; k < 5; k++) {
+        const y = top + 0.39 + k * rise;
+        mass.loft(rect(0.17, length - 0.17, 0.14, 0.09), rect(0.17, length - 0.17, 0.05, 0),
+          y, y + rise * 0.46, silver, { cap: true, soffit: true });
+      }
+    });
+    const lid = rect(a - 0.24, b + 0.24, -7.93, -14.07);
+    const ridge = rect(a + 0.84, b - 0.84, -10.86, -11.14);
+    mass.loft(lid, ridge, cap, cap + 0.43, slate, { cap: true, soffit: true });
+  }
+}
+
+function corner(site, glass, decks, ring) {
+  const { mass, brick } = site;
+  const front = face(mass, ring[0], ring[1]), side = face(mass, ring[1], ring[2]);
+  const top = 15.5, height = 3.85, trim = FRONTAGE.paint[6];
+  const base = storefront(site, ring, front, 5, height, trim, trim);
+  shopReturn(mass, glass, side, base, height);
+  mass.block([...base, ...ring.slice(2)], { top: height, tone: trim, edges: false });
+
+  // Mitre the charcoal fascia and the pale cap around the skew corner.
+  const [x, z] = ring[1], [a, b] = front.point(front.length, 1), [u, v] = side.point(0, 1);
+  const scale = 1 / (1 + (a - x) * (u - x) + (b - z) * (v - z));
+  const turn = d => [x + (a + u - 2 * x) * scale * d, z + (b + v - 2 * z) * scale * d];
+  const wrap = (low, high, out, tone) => {
+    const edge = [front.point(0, out), turn(out), side.point(side.length, out),
+      side.point(side.length, -0.3), turn(-0.3), front.point(0, -0.3)];
+    mass.block(edge, { base: low, top: high, tone, edges: false, soffit: true });
+  };
+  wrap(height, 4.84, 0.19, trim);
+  wrap(4.63, 4.72, 0.23, FRONTAGE.patina);
+  wrap(4.84, 5.04, 0.47, precast);
+
+  // Match the storey lines of the adjoining wing. Leave the brick
+  // bands solid above and below each recessed run of glass.
+  const belt = (bottom, head) => {
+    mass.block(ring, { base: bottom, top: head, tone: precast, roof: roofs[1], soffit: true, edges: false });
+    const rise = Math.max(bottom, 5.04);
+    for (const f of [front, side]) {
+      brickFace(brick, f.point(0), f.point(f.length), head, masonry[4], rise, { rise });
+    }
+  };
+  let bottom = height;
+  for (const sill of [6.87, 10.01, 13.15]) {
+    belt(bottom, sill);
+    const outline = [], head = sill + 1.28;
+    ribbonBays(site, glass, front, outline, sill, head, 5);
+    ribbonBays(site, glass, side, outline, sill, head, 7);
+    mass.block([...outline, ...ring.slice(2)], { base: sill, top: head, tone: precast, edges: false });
+    bottom = head;
+  }
+  belt(bottom, top);
+  wrap(top - 0.19, top + 0.32, 0.11, precast);
+  wrap(top + 0.32, top + 0.47, 0.23, lintel);
+  roofSheets(decks, ring, top + 0.035, 0);
+  cornerRoof(site, decks, front, top);
 }

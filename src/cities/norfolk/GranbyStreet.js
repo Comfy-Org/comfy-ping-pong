@@ -2085,18 +2085,22 @@ function schoolWalk({ roads, buildings, paths }, { promenade, borders, landings,
   const corner = buildings.find(b => b.id === 408721992).ring;
   const front = edgeFrame(corner[2], corner[3]);
   const doors = shulmanShops(front.length, true).filter(shop => shop.door);
+  const shops = buildings.find(b => b.id === 408721994).ring;
+  const display = edgeFrame(shops[0], shops[1]);
   // Leave the full verge beside each entrance. Project both doorway
   // centres onto the road before cutting the intervening parking bay.
   const [x0, z0] = point(0), [x1, z1] = point(1);
-  const along = ({ a, b }) => {
-    const [x, z] = front.point((a + b) / 2);
-    return (x - x0) * (x1 - x0) + (z - z0) * (z1 - z0);
-  };
-  const startBay = along(doors[1]) + 2.5, endBay = along(doors[0]) - 2.5;
-  const stations = [point(4.29, edge)];
+  const along = ([x, z]) => (x - x0) * (x1 - x0) + (z - z0) * (z1 - z0);
+  const doorAxis = ({ a, b }) => along(front.point((a + b) / 2));
+  const startBay = doorAxis(doors[1]) + 2.5, endBay = doorAxis(doors[0]) - 2.5;
+  // Align the break between the northern spaces with the recessed
+  // door. Carry the straight lip back to the Market corner tangent.
+  const entry = along(display.point(display.length / 2));
+  const tangent = [-164.05, 452];
+  const stations = [tangent];
   // The walk converges on the southern shoulder. Keep a strip of
   // brick between its scored slabs and the back of the granite.
-  for (const [start, end, depth] of [[7.4, 27.6, 1.78], [startBay, endBay, 1.45]]) {
+  for (const [start, end, depth] of [[entry - 10.1, entry + 10.1, 1.78], [startBay, endBay, 1.45]]) {
     for (const side of [1, -1]) {
       for (let i = 0; i <= 8; i++) {
         const u = i / 8, t = side > 0 ? u : 1 - u;
@@ -2116,7 +2120,7 @@ function schoolWalk({ roads, buildings, paths }, { promenade, borders, landings,
   const centre = length + near[1] + fraction * (middle[1] - near[1]) - point(length, edge)[1];
   const stop = centre - crossing.width / 2 - 0.08;
   stations.push(point(stop, edge));
-  asphalt.shape([point(4.29, edge - 0.4), ...stations, point(stop, edge - 0.4)]);
+  asphalt.shape([point(along(tangent), edge - 0.4), ...stations, point(stop, edge - 0.4)]);
   kerbs.ribbon(stations, 0.65, false);
   banks(mass, borders, stations, 0, [1]);
   const lip = [point(centre + crossing.width / 2 + 0.08, edge), [-163.41, 521.9 - 1.37]];
@@ -2127,7 +2131,7 @@ function schoolWalk({ roads, buildings, paths }, { promenade, borders, landings,
   const walk = paths.find(p => p.id === 613609610).pts;
   const [x, z] = walk[2], [u, v] = walk[1];
   const axis = h => x + (u - x) * (h - z) / (v - z);
-  promenade.shape([point(4.29, edge), point(4.29, 10.8),
+  promenade.shape([tangent, [shops[1][0] + 0.5, tangent[1]],
     [corner[2][0] + 1.3, lip[1][1]], lip[1]]);
   for (const { a, b, depth } of doors) {
     const width = b - a, mid = (a + b) / 2;
@@ -2139,19 +2143,19 @@ function schoolWalk({ roads, buildings, paths }, { promenade, borders, landings,
       return [start + (px - start) * t / reach, pz];
     } });
   }
-  for (const [id, side, bays] of [[408721990, 7, 3], [408721994, 0, 5]]) {
-    const { ring } = buildings.find(b => b.id === id);
-    const wall = edgeFrame(ring[side], ring[(side + 1) % ring.length]);
+  const school = buildings.find(b => b.id === 408721990).ring;
+  for (const [wall, bays] of [[edgeFrame(school[7], school[0]), 3], [display, 5]]) {
     const half = wall.length / 2, width = wall.length / bays;
-    const [, centre] = wall.point(half);
-    landings.push({ length: 2.6, width, files: 3, at(t, d) {
-      const f = t / 2.6, h = centre - d * 1.44;
-      const [a, b] = wall.point(half + d * (width - 1.46) / width, -1.51);
+    const [door, centre] = wall.point(half, -1.54);
+    const reach = door - axis(centre) - 1.2;
+    landings.push({ length: reach, width, files: 3, at(t, d) {
+      const f = t / reach, h = centre - d;
+      const [a, b] = wall.point(half + d * (width - 1.44) / width, -1.54);
       return [axis(h) + 1.2 + (a - axis(h) - 1.2) * f, h + (b - h) * f];
     } });
     // Only the main entrance opens onto the full-width curb.
     // The other fan stops at the through walk beside the lay-by.
-    if (id !== 408721990) continue;
+    if (wall === display) continue;
     landings.push({ length: 1.78, width: 8.28, files: 4, at(t, d) {
       const h = centre - d, start = point(h - road.pts[7][1], edge + 0.53)[0];
       return [start + (axis(h) - 1.2 - start) * t / 1.78, h];
