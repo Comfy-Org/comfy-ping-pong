@@ -1,10 +1,10 @@
 import { FRONTAGE } from '../materials.js';
-import { boulevardRamps, boulevardRefuge, salterWalk, slipIsland, splitDrive, westBoulevard } from './VirginiaBeachWalk.js';
+import { boulevardRamps, boulevardRefuge, salterWalk, slipDrive, slipIsland, splitDrive, westBoulevard } from './VirginiaBeachWalk.js';
 import { rowDoors } from '../landmarks/YoungTerrace.js';
 import { boulevardFrontage } from './BoulevardFrontage.js';
 import { southCourts } from './SouthCourts.js';
 import { sillStones } from './EastCorners.js';
-import { southCorners } from './SouthCorners.js';
+import { shopApron, southCorners } from './SouthCorners.js';
 import { banks, panels } from './WalkRuns.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { rowPlan, southRows } from '../landmarks/SouthEdge.js';
@@ -173,8 +173,8 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   const shopWalk = [[-263.4, -502.4], [-249.1, -505.84]];
   splitDrive({ downtown, borders, landings, crossingBed, drains, shadows, grass, brick, shrubs }, mass, roads,
     [[-290.08, -497.02], [-280.7, -499.8], ...shopWalk, [-231.7, -510.62], split[8], [-207.22, -492.28]]);
-  pave([[-282.6, -538.15], [-292.67, -529.65]]);
-  pave([[-297.45, -525.42], loop[2]]);
+  slipDrive({ downtown, borders, landings, clay, crossingBed }, mass, roads, loop,
+    shopApron(plan, brick, 407402634), shopApron(plan, brick, 407402789));
   // Follow the loop behind the slip lane. Keep the tip of the
   // triangular verge open for the two diagonal crossing approaches.
   const turn = path(1303746797);
@@ -187,7 +187,6 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   curb(47972534, [[-245.1, -525.74], road(47972534)[3], [-280.94, -516.11]], 1);
   curb(1064295009, [[-288.9, -504.85], [-285.52, -505.25]], -1);
   curb(690905438, [[-262, -510.03], [-237.82, -516.32]], -1);
-  drive(398987465, [[-303, -537.23], ...road(398987465).slice(1)]);
 
   // Salter and the long Virginia Beach frontages. Keep the far ends
   // inside the retained map even where the highway continues beyond it.
