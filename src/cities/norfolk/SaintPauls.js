@@ -383,11 +383,80 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtow
     [205.04, 64.65], [206.21, 68.34]]);
 }
 
+// Use the curb mitres for both ends of the exhibition median. The
+// first straight joint on each bank closes the fan short of the turf.
+function medianFan(mass, walks, joints, tip) {
+  const { roofs, cornice, masonry, precast } = FRONTAGE;
+  const mix = (a, b, t) => a.map((v, i) => v + t * (b[i] - v));
+  const joint = offset => joints[(tip + offset + joints.length) % joints.length];
+  const rim = Array.from({ length: 15 }, (_, i) => joint(7 - i));
+  const bed = rim.map(at => at(0.15));
+  // Round the turf into the last two metres of paving. Follow the
+  // straight curb joints on both sides, even where the lanes diverge.
+  const back = t => mix(bed.at(-1), bed[0], t);
+  const lawn = Array.from({ length: 13 }, (_, i) => {
+    const angle = Math.PI * i / 12, t = (1 - Math.cos(angle)) / 2;
+    const edge = mix(joint(-8)(0.15), joint(8)(0.15), t);
+    return mix(edge, back(t), 0.74 * Math.sin(angle));
+  });
+  const outline = [...bed, ...lawn];
+  walks.shape(outline);
+  mass.block(outline, { top: 0.043, tone: roofs[1], roof: roofs[1], edges: false });
+
+  // Fit the clay soldiers to each chord, leaving the joint over
+  // the curb cut. Each stone draws back again at its top arris.
+  const course = (a, b, c, d, count, color) => {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const depth = Math.hypot(d[0] - a[0], d[1] - a[1]);
+    const at = (u, v) => mix(mix(a, b, u), mix(d, c, u), v);
+    for (let j = 0; j < count; j++) {
+      const tile = gap => {
+        const l = j / count + gap / length, r = (j + 1) / count - gap / length;
+        const s = gap / depth;
+        return [at(l, s), at(r, s), at(r, 1 - s), at(l, 1 - s)];
+      };
+      mass.loft(tile(0.004), tile(0.01), 0.043, 0.061, color(j), { cap: true });
+    }
+  };
+  const field = rim.map(at => at(0.36));
+  // Square off the last two soldiers against the back course. A
+  // normal offset here would leave a wedge of exposed bedding.
+  const inset = 0.21 / Math.hypot(bed[0][0] - bed.at(-1)[0], bed[0][1] - bed.at(-1)[1]);
+  field[0] = back(1 - inset);
+  field[field.length - 1] = back(inset);
+  for (let i = 1; i < rim.length; i++) {
+    const [x, z] = mix(bed[i - 1], field[i - 1], 0.5);
+    const [u, v] = mix(bed[i], field[i], 0.5);
+    const n = Math.round(Math.hypot(u - x, v - z) / 0.116);
+    course(bed[i - 1], bed[i], field[i], field[i - 1], n, j => masonry[(i + j) % 3]);
+  }
+
+  // Carry the radial joints into a single half-round centre stone.
+  // The four straight flags behind it follow the skew of the drive.
+  const arc = field.slice(1, -1);
+  const centre = mix(arc[0], arc.at(-1), 0.5);
+  const key = arc.map(p => mix(centre, p, 0.36));
+  for (let i = 1; i < arc.length; i++) {
+    course(arc[i - 1], arc[i], key[i], key[i - 1], 1, () => i % 3 ? cornice : roofs[2]);
+  }
+  mass.block(key.map(p => mix(centre, p, 0.984)), {
+    base: 0.043, top: 0.061, tone: cornice, roof: precast, edges: false,
+  });
+  course(field.at(-1), field[0], arc[0], arc.at(-1), 4, j => j % 2 ? roofs[2] : cornice);
+  for (let i = 1; i < lawn.length; i++) {
+    course(lawn[i - 1], lawn[i], back(i / 12), back((i - 1) / 12), 1, () => roofs[2]);
+  }
+}
+
 // Match the channel on Brambleton, reversing the normals because
 // this island runs north to south along its west edge. Carry the
 // asphalt around the noses to close the gap between carriageways.
 function exhibitionMedian(section, turf, walks, kerbs, mass, asphalt) {
-  const channel = (batch, a, b) => arenaGutter(batch, d => b(-d), d => a(-d));
+  const joints = [];
+  const channel = (batch, a, b) => {
+    joints.push(a);
+    arenaGutter(batch, d => b(-d), d => a(-d));
+  };
   const [west, east] = medianIsland(-124, -19, section, turf, kerbs, mass, channel);
   for (const south of [false, true]) {
     const cut = bank => south ? bank.slice(-9) : bank.slice(0, 9).reverse();
@@ -397,15 +466,7 @@ function exhibitionMedian(section, turf, walks, kerbs, mass, asphalt) {
       const [u, v] = edge[0];
       asphalt.shape([...edge, [x + sign * 3, z], [u + sign * 3, v]]);
     }
-    // Round each end of the turf into a concrete bullnose. Sample
-    // the actual skew and width of the median at every cut.
-    const arc = [];
-    for (let j = 1; j < 12; j++) {
-      const a = Math.PI * j / 12;
-      const [, q] = section(left[0][1] + (south ? 1 : -1) * 1.48 * Math.sin(a), Math.cos(a));
-      arc.push(q);
-    }
-    walks.shape([...left, ...right.slice(0, -1).reverse(), ...arc]);
+    medianFan(mass, walks, joints, south ? west.length - 1 : 0);
   }
 }
 
