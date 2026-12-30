@@ -1,8 +1,8 @@
 import { FRONTAGE } from '../materials.js';
 import { workshopBlock, workshopFoot } from './BoulevardTrim.js';
 import { edgeFrame } from './Frontage.js';
-import { boulevardDisplays, chapelGable, chapelOpenings, roundedEntry, workshopEntry, workshopYard } from './SouthShops.js';
-import { courtGutter, courtOutlet, rowRoof } from './SouthRows.js';
+import { boulevardDisplays, brickGable, chapelGable, chapelOpenings, roundedEntry, workshopEntry, workshopYard } from './SouthShops.js';
+import { attic, courtGutter, courtOutlet, rowRoof } from './SouthRows.js';
 import { interval, shopEntry, southFronts, upperLights } from './SouthFronts.js';
 import { salterOpenings, salterShop } from './SalterShop.js';
 import { brickFace, face } from './StreetFront.js';
@@ -48,6 +48,30 @@ function gable(mass, ring, base, rise, tone) {
     mass.loft(rect(0, length, 0.017, -0.04), rect(length / 2 - 0.04, length / 2 + 0.04, 0.017, -0.04),
       base, base + rise - 0.06, tone);
   }
+}
+
+// The small shop beside Salter has a complete ridge but only one
+// eave inside the survey. Centre the vents on the actual ridge line,
+// independently of the offset entrance and the clipped shopfront.
+function salterGables(mass, bricks, shingles, ring, top, tone) {
+  const rise = 1.92;
+  gable(mass, ring, top, rise, tone);
+  rowRoof(shingles, ring, top, interval, rise, { clipRafters: true });
+  const ridge = [];
+  for (const i of [0, 2]) {
+    const a = ring[i], b = ring[i + 1], f = face(mass, a, b);
+    const { start, end } = interval(a, b);
+    brickGable(mass, bricks, f, top, rise, start, end, tone);
+    attic(f, top + 0.49, 0.18);
+    const x = f.length / 2;
+    f.band(x - 0.704, x + 0.704, top + 0.17, top + 0.27, 0.29, lintel);
+    ridge.push(f.point(x));
+  }
+  const cap = face(mass, ...ridge);
+  cap.band(0, cap.length, top + rise - 0.047, top + rise + 0.101, 0.145, slate, -0.145);
+  const eave = face(mass, ring[1], ring[2]);
+  courtGutter(mass, eave, top);
+  for (const u of [0.28, eave.length - 0.28]) courtOutlet(mass, eave, u, top);
 }
 
 // Two banks of pitched lights over the deep boulevard shop. Keep
@@ -214,6 +238,11 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   if (id === 407402634) entry = boulevardDisplays(mass, glass, bricks, shopEntry(b), top, tone);
   if (id === 407402631) entry = workshopYard(mass, bricks, ring, top, tone);
   if (id === 407403049) entry = moseleyFront(mass, glass, bricks, b, top, tone);
+  if (id === 407247287) {
+    const layout = shopEntry(b);
+    entry = workshopEntry(mass, glass, bricks, layout, top, tone);
+    shopThreshold(mass, face(mass, ring[1], ring[2]), layout.x);
+  }
   if (id === 407246516) entry = salterOpenings(mass, glass, bricks, ring, shopEntry(b), top, tone);
   if (id === 407246519) entry = chapelOpenings(mass, bricks, glass, ring, top, tone);
   const cuts = entry?.cuts ?? (entry ? { [entry.edge]: entry.returns } : null);
@@ -223,7 +252,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   else mass.block(walls, { top, tone, roof: row ? slate : roofs[1] });
   // The shops close up above their awnings. The coping follows the
   // original street line while the plinth turns into the doorway.
-  const crown = cornerShop || loopShop || laneShop ? ring : walls;
+  const crown = cornerShop || loopShop || laneShop || id === 407247287 ? ring : walls;
   walls.forEach((a, i) => {
     const end = walls[(i + 1) % walls.length];
     if (!factory) brickFace(bricks, a, end, top, tone);
@@ -269,7 +298,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
       break;
     case 407402639: step(bay(3, 1.4, 14.7, 1.2, 8.3), 9.46, brown); break;
     case 407403049: moseleyRoof(mass, bricks, rowPlan(ring), top, tone); break;
-    case 407247287: gable(mass, rowPlan(ring), top, 1.92, clay); break;
+    case 407247287: salterGables(mass, bricks, shingles, rowPlan(ring), top, tone); break;
     case 407246516: salterShop(mass, bricks, decks, ring, top, tone); break;
     case 407246519: { // A long lower wing behind the sanctuary.
       const nave = rowPlan(bay(11, 0.2, 26.5, 0.2, 17.35));

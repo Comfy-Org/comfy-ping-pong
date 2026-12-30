@@ -147,7 +147,7 @@ function storefront(mass, glass, f, top, id, main, inset) {
     if (southBay(f, x, pitch / 2)) {
       display(mass, f, id, l, r, high, frame, panes, entry, inset);
       if ((id === 407401767 && !entry) || loopFront ||
-        [407403049, 407403058, 407402639, 407401841, 407246516].includes(id)) {
+        [407403049, 407403058, 407402639, 407401841, 407246516, 407247287].includes(id)) {
         shopJoinery(mass, f, l, r, high, frame, panes, entry, inset);
       }
       if ([407401734, 407402631, 407402634, 407402789, 407401767, 407402639, 407401841].includes(id)) {

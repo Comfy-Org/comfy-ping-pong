@@ -10,24 +10,32 @@ export const boulevardRows = [407246884, 407246864, 407247416, 407246889];
 // Trim the shingle courses to the surveyed portions of both lines.
 // Stations remain in metres, so the pattern stays continuous and does
 // not stretch on the last few metres of a row at the edge of the map.
-export function rowRoof(shingles, ring, top, interval, rise = 1.78) {
+export function rowRoof(shingles, ring, top, interval, rise = 1.78, { clipRafters = false } = {}) {
   for (const i of [1, 3]) {
     const a = ring[i], b = ring[(i + 1) % 4];
     const ridge = (p, q) => p.map((v, j) => v * 0.506 + q[j] * 0.494);
     const c = ridge(a, ring[i - 1]), d = ridge(b, ring[(i + 2) % 4]);
     const eave = interval(a, b), peak = interval(c, d);
-    if (!eave || !peak) continue;
-    const start = Math.max(eave.start / eave.length, peak.start / peak.length);
-    const end = Math.min(eave.end / eave.length, peak.end / peak.length);
+    if (!peak || (!eave && !clipRafters)) continue;
+    // At the Salter shop the far eave lies entirely outside the
+    // circle. Cut both rafters at the border and keep the courses
+    // level by measuring the remaining slope back from the ridge.
+    const cuts = eave ? null : [interval(a, c), interval(b, d)];
+    if (cuts && (peak.start || peak.end < peak.length || cuts.some(cut => !cut))) continue;
+    const lower = eave ?? edgeFrame(a, b);
+    const start = eave ? Math.max(eave.start / eave.length, peak.start / peak.length) : 0;
+    const end = eave ? Math.min(eave.end / eave.length, peak.end / peak.length) : 1;
     if (end <= start) continue;
     const sheet = new PlaneGeometry();
     const { position, uv } = sheet.attributes;
-    for (const [j, run] of [eave, peak].entries()) {
+    for (const [j, run] of [lower, peak].entries()) {
       for (const [k, fraction] of [start, end].entries()) {
-        const [x, z] = run.point(run.length * fraction);
-        position.setXYZ(2 * j + k, x, top + 0.028 + j * rise, z);
+        const cut = j === 0 && cuts?.[k];
+        const height = cut ? cut.start / cut.length : j;
+        const [x, z] = cut ? cut.point(cut.start) : run.point(run.length * fraction);
+        position.setXYZ(2 * j + k, x, top + 0.028 + height * rise, z);
         const slope = Math.hypot(edgeFrame(k ? b : a, k ? d : c).length, rise);
-        uv.setXY(2 * j + k, fraction * eave.length / 4, j * slope / 2);
+        uv.setXY(2 * j + k, fraction * lower.length / 4, height * slope / 2);
       }
     }
     sheet.setIndex([0, 2, 1, 1, 2, 3]);
