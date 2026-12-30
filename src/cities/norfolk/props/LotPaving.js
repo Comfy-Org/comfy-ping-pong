@@ -27,6 +27,33 @@ function accessMark(g, palette) {
   g.stroke();
 }
 
+// Larger patches of exposed aggregate sit underneath the fine grain
+// and paint. Bake once into the sheet, leaving the gutters untouched.
+function weatherBay(g, palette, cell) {
+  let seed = 1971 + cell;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let k = 0; k < 90; k++) {
+    const x = random() * 2.8 - 1.4, y = random() * 4.74 - 2.37;
+    const r = 0.08 + 0.56 * random() ** 2;
+    const wash = g.createRadialGradient(x, y, 0, x, y, r);
+    wash.addColorStop(0, k % 3 ? palette.seam : palette.white);
+    wash.addColorStop(1, 'transparent');
+    g.globalAlpha = k % 3 ? 0.09 : 0.045;
+    g.fillStyle = wash;
+    g.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  // Darken the turn-in where the wheel paths meet the drive aisle.
+  const edge = g.createLinearGradient(0, 1.42, 0, 2.37);
+  edge.addColorStop(0, 'transparent');
+  edge.addColorStop(1, palette.seam);
+  g.globalAlpha = 0.43;
+  g.fillStyle = edge;
+  g.fillRect(-1.41, 1.42, 2.82, 0.97);
+}
+
 // Coordinates in metres. Wheel tracks feather out before the drive,
 // with a darker aggregate strip where the paving machine doubled back.
 export function paintBays(g, w, h, palette) {
@@ -40,6 +67,7 @@ export function paintBays(g, w, h, palette) {
     g.beginPath();
     g.rect(-1.41, -2.39, 2.82, 4.78);
     g.clip();
+    weatherBay(g, palette, i);
     g.fillStyle = palette.seam;
     g.globalAlpha = 0.15;
     g.fillRect(-1.41, -2.39, 2.82, 0.75);
@@ -49,9 +77,9 @@ export function paintBays(g, w, h, palette) {
       g.strokeStyle = palette.white;
       g.lineWidth = 0.105;
       g.beginPath();
-      for (let t = -4; t < 4; t += 0.91) {
-        g.moveTo(-1.4, t);
-        g.lineTo(1.4, t + 2.8);
+      for (let k = -3; k <= 3; k++) {
+        g.moveTo(-1.4, k * 0.95 - 1.4);
+        g.lineTo(1.4, k * 0.95 + 1.4);
       }
       g.stroke();
       g.fillStyle = palette.blue;
@@ -70,7 +98,7 @@ export function paintBays(g, w, h, palette) {
       g.strokeStyle = wear;
       for (const side of [-1, 1]) {
         for (let k = 0; k < 5; k++) {
-          g.globalAlpha = 0.01 + 0.006 * i;
+          g.globalAlpha = 0.03 + 0.009 * i;
           g.lineWidth = 0.12 + k * 0.075;
           g.beginPath();
           g.moveTo(side * 0.77, -1.43 + 0.09 * i);

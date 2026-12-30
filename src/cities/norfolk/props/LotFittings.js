@@ -20,19 +20,41 @@ export function stopBase(m, footprint) {
   m.loft(shoulder, footprint(0.8, 0.064), 0.075, 0.15, tone.precast, { cap: true });
 }
 
-// Pin sockets in the bevelled casting, with two amber inserts on
-// the sloping face turned towards the driver.
+// Two drainage gaps under the casting. The end feet bear directly
+// below the pins, whose heads sit down inside the top face.
 function stopCasting() {
   const m = new Massing();
-  stopBase(m, rect);
+  for (const x of [-0.63, 0, 0.63]) {
+    const half = x ? 0.21 : 0.14;
+    const inset = x - Math.sign(x) * 0.03;
+    m.loft(rect(half, 0.105, x), rect(half + 0.03, 0.102, inset), 0, 0.035, tone.cornice);
+  }
+  const shoulder = rect(0.84, 0.098), crown = rect(0.8, 0.064);
+  m.loft(rect(0.84, 0.102), shoulder, 0.035, 0.075, tone.cornice, { soffit: true });
+  m.loft(shoulder, crown, 0.075, 0.14, tone.precast);
+  const holes = [], sockets = new Massing(), reflectors = new Massing();
   for (const s of [-1, 1]) {
     const x = s * 0.59;
-    slab(m, rect(0.039, 0.034, x), 0.15, 0.154, tone.recess);
-    slab(m, rect(0.02, 0.018, x), 0.154, 0.16, tone.roofs[1]);
-    m.loft(rect(0.12, 0.006, s * 0.32, -0.097), rect(0.12, 0.006, s * 0.32, -0.075),
-      0.087, 0.136, tone.theatreBlock, { cap: true });
+    const hex = r => Array.from({ length: 6 }, (_, i) => {
+      const a = i * Math.PI / 3;
+      return [x + r * Math.cos(a), r * Math.sin(a)];
+    });
+    holes.push(hex(0.041).reverse());
+    sockets.panel([x - 0.045, 0], [x + 0.045, 0], -0.045, 0.045, tone.tires, 0);
+    slab(m, hex(0.021), 0.14, 0.146, tone.roofs[1]);
+
+    const u = s * 0.32;
+    reflectors.panel([u - 0.132, 0], [u + 0.132, 0], 0.006, 0.067, tone.recess, 0.003);
+    reflectors.panel([u - 0.12, 0], [u + 0.12, 0], 0.014, 0.059, tone.theatreBlock, 0.006);
   }
-  return m.geometry();
+  m.block(crown, { holes, base: 0.14, top: 0.15, tone: tone.cornice, roof: tone.precast, edges: false });
+  // Tip both lenses onto the driver-facing bevel, pivoting at the shoulder.
+  const pitch = Math.atan2(crown[0][1] - shoulder[0][1], 0.14 - 0.075);
+  return mergeGeometries([
+    m.geometry(),
+    sockets.geometry().rotateX(Math.PI / 2).translate(0, 0.14, 0),
+    reflectors.geometry().rotateX(pitch).translate(0, 0.075, shoulder[0][1]),
+  ]);
 }
 
 // Two lift-out grates per channel. The concrete slopes down to the
@@ -186,7 +208,15 @@ export function lotFittings(stops, gates, beds, lamps, shadows) {
       }
     }
   }
-  if (blocks.length) group.add(batch('Reflector stops', stopCasting(), parkingConcrete(), blocks));
+  if (blocks.length) {
+    // Keep the finish consistent across a lot and both finishes in one draw.
+    const mesh = batch('Reflector stops', stopCasting(), parkingConcrete(), blocks);
+    const stone = new Color(tone.precast), paint = new Color(tone.studioPaint[2]);
+    const yellow = new Color(paint.r / stone.r, paint.g / stone.g, paint.b / stone.b);
+    const plain = new Color();
+    stops.forEach(({ lot }, i) => mesh.setColorAt(i, lot % 5 === 1 ? yellow : plain));
+    group.add(mesh);
+  }
   if (grates.length) group.add(batch('Entrance channels', trenchCasting(), walkMetal(), grates));
   const pose = ({ yaw, x, z }) => new Matrix4().makeRotationY(yaw).setPosition(x, STREET, z);
   if (beds.length) group.add(batch('Island coping and sedges', islandCap(), parkingConcrete(), beds.map(pose)));
