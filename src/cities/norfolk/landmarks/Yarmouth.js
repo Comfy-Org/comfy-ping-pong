@@ -195,7 +195,10 @@ export function rowLight(mass, f, x, width, sill, head, front, trim) {
       panel(u - 0.039, u + 0.039, sill, head + 0.07, trim, 0.126);
     }
   }
-  if (sill > 1) return;
+  if (sill <= 1) basementGrille(f, x);
+}
+
+export function basementGrille({ panel }, x) {
   panel(x - 0.39, x + 0.39, 0.115, 0.432, t.cornice, 0.095);
   panel(x - 0.34, x + 0.34, 0.156, 0.393, t.tires, 0.106);
   for (let j = -3; j <= 3; j++) {

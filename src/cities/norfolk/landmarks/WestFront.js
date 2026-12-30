@@ -9,8 +9,8 @@ import { dukeCourt, dukeReturn, fusionLevels } from './Fusion.js';
 import { belmontDeck } from './BelmontDeck.js';
 import { belmontBay, dukeBay } from './WestApartments.js';
 import { recreation, studioBay, studioFrame, studioScreen } from './WestCivic.js';
-import { corniceDrops, mewsBay, rowLight, sillBox, workshopBay, yarmouthWall } from './Yarmouth.js';
-import { historicWindow, houseEntry } from './WestHouses.js';
+import { basementGrille, corniceDrops, mewsBay, rowLight, sillBox, workshopBay, yarmouthWall } from './Yarmouth.js';
+import { historicWindow, houseEntry, houseGrid, terraceSash } from './WestHouses.js';
 
 const { bronze, cornice, lintel, masonry, precast, recess, silver, slate,
   patina, windows } = FRONTAGE;
@@ -48,12 +48,7 @@ function entry(glass, f, x, width, head, frame, hood) {
 // separate entrance and cornice along each unit of the two longer rows.
 function house(mass, glass, f, id, i, h, front) {
   const { length: w, band } = f;
-  const floors = h > 8.6 ? 3 : 2, dy = h / floors;
-  const units = front && w > 18 ? Math.round(w / 9) : 1;
-  const unit = w / units;
-  const bays = Math.max(1, Math.round(unit / (front ? 2.72 : 3.54)));
-  const pitch = unit / bays;
-  const width = Math.min(pitch * 0.59, front && bays <= 2 ? 1.64 : 1.32);
+  const { floors, units, unit, bays, pitch, width, dy, opening } = houseGrid(w, h, front);
   const trim = id % 2 ? lintel : precast;
   const detailed = yarmouthWall(id, i);
   const row = detailed && (id === 407401933 || id === 407403176);
@@ -83,11 +78,16 @@ function house(mass, glass, f, id, i, h, front) {
         houseEntry(mass, f, id, x, half, head, trim, detailed, paint);
       }
       for (let k = door ? 1 : 0; k < floors; k++) {
-        const sill = k * dy + (k ? 0.65 : 0.79), head = (k + 1) * dy - 0.68;
+        const { sill, head } = opening(k);
         const l = x - width / 2, r = x + width / 2;
-        sash(glass, f, x, width, sill, head, id + i + j + k);
-        band(l - 0.12, r + 0.12, sill - 0.11, sill, 0.14, trim);
-        if (detailed) rowLight(mass, f, x, width, sill, head, front, trim);
+        if (front && id === 407403176) {
+          terraceSash(mass, glass, f, l, r, sill, head, id + i + j + k);
+          if (k === 0) basementGrille(f, x);
+        } else {
+          sash(glass, f, x, width, sill, head, id + i + j + k);
+          band(l - 0.12, r + 0.12, sill - 0.11, sill, 0.14, trim);
+          if (detailed) rowLight(mass, f, x, width, sill, head, front, trim);
+        }
         if (!front) continue;
         band(l - 0.12, r + 0.12, head + 0.07, head + 0.21, 0.14, trim);
         historicWindow(mass, f, id, l, r, sill, head, pitch, trim, row);
