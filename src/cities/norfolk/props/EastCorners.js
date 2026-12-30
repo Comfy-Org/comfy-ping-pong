@@ -108,8 +108,6 @@ export function curbReturn({ crossingBed, borders, landings }, mass, a, tip, b, 
     const { length, plates } = ramp;
     const width = 3.04, chord = edgeFrame(a, b);
     const stop = 0.5 - width / (2 * chord.length);
-    banks(mass, borders, [a, curve(stop / 2), curve(stop)], 0, [side]);
-    banks(mass, borders, [curve(1 - stop), curve(1 - stop / 2), b], 0, [side]);
     const mid = curve(0.5);
     const offset = side * length / chord.length;
     const back = [mid[0] + (b[1] - a[1]) * offset, mid[1] - (b[0] - a[0]) * offset];
@@ -123,6 +121,11 @@ export function curbReturn({ crossingBed, borders, landings }, mass, a, tip, b, 
     plates.push([...axis.point(length - 1.12), Math.atan2(mid[0] - back[0], mid[1] - back[1])]);
     const sill = Array.from({ length: 5 }, (_, i) => lip(side * (i - 2) * width / 4));
     arc = [a, curve(stop / 2), ...sill, curve(1 - stop / 2), b];
+    if (ramp.channel) ramp.channel(arc, side);
+    else {
+      banks(mass, borders, arc.slice(0, 3), 0, [side]);
+      banks(mass, borders, arc.slice(-3), 0, [side]);
+    }
   }
   // Continue the outer face into the carriageway far enough to
   // bury the previous rectangular gutter, including its pale lip.

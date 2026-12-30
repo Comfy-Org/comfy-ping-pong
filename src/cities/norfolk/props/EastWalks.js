@@ -5,6 +5,8 @@ import { inletApron } from './BoulevardFrontage.js';
 import { olneyCorners, olneyGutter, tulipDrive } from './LincolnCorners.js';
 import { eastPlanting } from './EastPlanting.js';
 import { banks, panels } from './WalkRuns.js';
+import { sidewalkCurb } from '../PlazaApproach.js';
+import { inletSeat } from './SaintPaulsCrossings.js';
 import { buteApproaches } from '../landmarks/ButeCourts.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { eastRow, rowDoors, rowLayout } from '../landmarks/YoungTerrace.js';
@@ -407,12 +409,20 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   drive(1478676481, road(1478676481).slice(-2));
   curb(293377164, [[525.13, 3.96], [528.56, 4.25], [536.32, 5.48], [540.23, 6.53]], [-1, 1]);
   const fork = road(1478676475), other = road(1478676476), church = road(690831575);
-  const [flatsBank] = curb(1478676475, [[502.89, 17.56], fork[2], fork[3], church[1], [516.70, 73.9]], [-1]);
-  const [chapelBank] = curb(1478676476, [[514.23, 15.7], other[1], church[0], church[1], [516.70, 73.9]], [1]);
-  pave([[525.06, 37.09], [530.38, 73.38]]);
+  // Keep the last straight stone at full height where it meets a
+  // curved shoulder. Only the free end of each approach drops.
+  const approach = (id, pts, sides, fromDrive) => {
+    const first = borders.length;
+    const runs = curb(id, pts, sides, false);
+    for (const bank of borders.slice(first)) {
+      bank.width = 0.31;
+      sidewalkCurb(mass, bank.stations, bank.width, !fromDrive, fromDrive);
+    }
+    return runs;
+  };
+  const [flatsBank] = approach(1478676475, [[502.89, 17.56], fork[2], fork[3], church[1], [516.70, 73.9]], [-1], false);
+  const [chapelBank] = approach(1478676476, [[514.23, 15.7], other[1], church[0], church[1], [516.70, 73.9]], [1], false);
   pave(curbWalk);
-  // Continue the chapel walk across the wide grass return to the ramp.
-  pave([[540.4, 73.57], [525.89, 75.04], [524.26, 74.03]]);
   grass.shape([...flatsBank.stations.map(at => at(0)), ...curbWalk.slice(2, 5)]);
   grass.shape([[511, 37], [518, 17.7], [524, 16.9], [530, 76], [516, 77]]);
   drive(1223132197, [[496, 85.1], ...road(1223132197).slice(-5)]);
@@ -424,20 +434,72 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   pave([[541.49, 84.69], [528.35, 86.02], [526.35, 88.8], [545.69, 173.81]]);
   pave([[506.65, 179.48], [529.65, 176.14], [532.32, 178.22]]);
   drive(1223132183, [[540.64, 181.68], ...road(1223132183).slice(-2)]);
-  const [linkWest] = curb(link.id, [[519.56, 88.84], [535.05, 156.74]], [-1]);
-  const [linkEast] = curb(link.id, [[519.56, 88.84], link.pts[1], [538.87, 173.64]], [1]);
-  const driveWest = curb(1223132197, [[499.15, 84.53], [510.11, 82.62]], [-1, 1]);
-  const driveEast = curb(1223132197, [[525.55, 80.51], [540.92, 78.99]], [-1, 1]);
+  const [linkWest] = approach(link.id, [[519.56, 88.84], [535.05, 156.74]], [-1], true);
+  const [linkEast] = approach(link.id, [[519.56, 88.84], link.pts[1], [538.87, 173.64]], [1], true);
+  const driveWest = approach(1223132197, [[499.15, 84.53], [510.11, 82.62]], [-1, 1], false);
+  const driveEast = approach(1223132197, [[525.55, 80.51], [540.92, 78.99]], [-1, 1], true);
+  for (const pair of [driveWest, driveEast]) {
+    for (const [i, { start, end }] of pair.entries()) {
+      const { point, length } = edgeFrame(start, end);
+      const side = i ? 1 : -1;
+      const turn = Math.atan2(start[1] - end[1], end[0] - start[0]);
+      const drain = [...point(length / 2, -side * 0.47), turn];
+      inletSeat(drain, crossingBed, paving, shadows);
+      drains.push(drain);
+      inletApron(paving, [drain[0], drain[1], side > 0 ? turn : turn + Math.PI]);
+      gutterPans(paving, [start, end], side, 0, [drain]);
+    }
+  }
   // One diagonal ramp on each return at Transit Center Drive.
-  // Seat the flanks on the bank ends and leave the lanes unmarked.
-  const ramp = (a, tip, b, length) => curbReturn(avenues, mass, a, tip, b, { length, plates });
+  // Carry the pan across the sill, but drop the curb on either side.
+  // Share the straight banks' end cuts, including the brick border.
+  const ramp = (a, tip, b, length) => {
+    const channel = (arc, side) => {
+      const runs = [];
+      banks(mass, runs, arc, 0, [side], false);
+      const { stations } = runs[0];
+      stations[0] = a;
+      stations[stations.length - 1] = b;
+      for (let i = 1; i < stations.length; i++) {
+        forkPans(paving, stations[i - 1], stations[i], side, []);
+      }
+      for (const start of [true, false]) {
+        const flank = start ? stations.slice(0, 3) : stations.slice(-3);
+        sidewalkCurb(mass, flank, 0.31, !start, start);
+        borders.push({ stations: flank, width: 0.31 });
+      }
+    };
+    curbReturn(avenues, mass, a(0), tip, b(0), { length, plates, channel });
+    return avenues.landings.at(-1);
+  };
   const rampTip = [513.69, 78.19];
   brick.shape([driveWest[1].start, driveWest[1].end, rampTip, flatsBank.end,
     curbWalk[2], curbWalk[1], [498.13, 77.2]]);
-  ramp(driveWest[1].end, rampTip, flatsBank.end, 2.42);
-  ramp(chapelBank.end, [521.04, 77.18], driveEast[1].start, 3.78);
-  ramp(driveWest[0].end, [515, 85.57], linkWest.start, 3.18);
-  ramp(linkEast.start, [522.44, 84.58], driveEast[0].start, 3.42);
+  ramp(driveWest[1].stations.at(-1), rampTip, flatsBank.stations.at(-1), 2.42);
+  const landing = ramp(chapelBank.stations.at(-1), [521.04, 77.18], driveEast[1].stations[0], 3.78);
+  ramp(driveWest[0].stations.at(-1), [515, 85.57], linkWest.stations[0], 3.18);
+  ramp(linkEast.stations[0], [522.44, 84.58], driveEast[0].stations[0], 3.42);
+
+  // Fit the chapel-side flags to the ramp flank instead of carrying
+  // their transverse brick course across the four files of concrete.
+  const flank = [0, landing.length].map(t => landing.at(t, landing.width / 2));
+  const walk = [[540.4, 73.57], [526.62, 75.15]];
+  pave([[525.06, 37.09], [530.38, 73.511]]);
+  downtown.at(-1).endCut = skew(downtown.at(-1), walk);
+  pave([...walk, edgeFrame(...flank).point(1.44)]);
+  downtown.at(-1).endCut = skew(downtown.at(-1), flank);
+  avenues.walks.shape([flank[1], driveEast[1].start, [527.3, 76.49], walk[1], flank[0]]);
+
+  // Bring the two grass verges up to the brick aprons on the far bank.
+  const verge = edgeFrame(...link.pts).point, lip = link.width / 2 + 0.31;
+  grass.shape([linkWest.start, verge(10, -lip), verge(10, -11), [508.5, 88.69],
+    [509.81, 88.42], [512.27, 90.26]]);
+  grass.shape([linkEast.start, verge(10, lip), verge(10, 10.4), [529.6, 85.94],
+    [528.35, 86.02], [526.35, 88.8]]);
+  brick.shape([driveWest[0].start, driveWest[0].end, [515, 85.57], linkWest.start,
+    [512.27, 90.26], [509.81, 88.42], [499.2, 90.16]]);
+  brick.shape([linkEast.start, [522.44, 84.58], driveEast[0].start, driveEast[0].end,
+    [541.49, 84.69], [528.35, 86.02], [526.35, 88.8]]);
   const freemason = curb(20609629, [[529.01, 166.2], [502.2, 169.95]], [-1, 1]);
   churchLink(avenues, mass, shadows, link, linkWest.end, freemason, plates);
 
@@ -491,6 +553,11 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   return crossingDetails(avenues, mass, plates);
 }
 
+// Cut the end flag of a branch parallel to the walk it meets.
+function skew(run, [a, b]) {
+  return Math.tan(run.turn - Math.atan2(a[1] - b[1], b[0] - a[0]) + Math.PI / 2);
+}
+
 // Join the two sidewalks behind the works lawn. The long window wall
 // turns at the middle pier, so the paving follows both wall bearings.
 // Cut the end flags against the inner edges of the existing walks.
@@ -503,7 +570,6 @@ function worksWalk({ downtown, brick, grass }, pave, works, lincoln, church) {
   const pier = wall.point(wall.length, -6.42);
   const first = downtown.length;
   pave([start, corner, pier, end], 2.16);
-  const skew = (run, [a, b]) => Math.tan(run.turn - Math.atan2(a[1] - b[1], b[0] - a[0]) + Math.PI / 2);
   downtown[first].startCut = skew(downtown[first], lincoln);
   downtown.at(-1).endCut = skew(downtown.at(-1), church);
 
