@@ -15,7 +15,7 @@ import { dormerCheeks, rowDormer, terraceHip, terraceStack, yarmouthWall } from 
 import { gardenTower, kilnOutline, originalStudio, studioPiers } from './GlassStudio.js';
 import { hallClerestory, hallCourt, hallOutline, studioCorner } from './WestCivic.js';
 import { westUpper, westWall } from './WestFront.js';
-import { terraceCuts, terraceWalls } from './WestHouses.js';
+import { buteHouseBay, terraceCuts, terraceWalls } from './WestHouses.js';
 
 const { masonry, brick, slate, roofs, precast, lintel, wilsonSage, bronze, officeGlass } = FRONTAGE;
 const [red, clay, brown, buff] = masonry;
@@ -170,7 +170,9 @@ export function westEdge(mass, bricks, b, glass, decks) {
   const studio = id === 407402585;
   const wall = i => face(mass, ring[i], ring[(i + 1) % ring.length]);
   const terrace = terraceWalls.get(id);
+  const bay = id === 407401919;
   const outline = id === 1180514588 ? dukeOutline(ring)
+    : bay ? buteHouseBay(mass, glass, ring, top)
     : hall ? hallOutline(mass, bricks, ring, base, top, foot, tone)
     : deck ? deckOutline(ring, bricks, base, foot)
     : terrace ? ring.flatMap((p, i) => terrace.includes(i)
@@ -183,6 +185,7 @@ export function westEdge(mass, bricks, b, glass, decks) {
   const tower = id === 1180514589 && gardenTower(mass, bricks, glass, wall(3), wall(4), top);
   for (const loop of [ring, ...holes]) {
     around(mass, loop, (f, i) => {
+      if (bay && i >= 3 && i <= 5) return;
       if ((park || duke) && i === entrance) return;
       if (id === 1390753088 && i === 2) return fusionEnd(mass, glass, bricks, decks, f, top);
       if (id === 407403206 && [3, 5, 6, 7].includes(i)) return;
@@ -201,7 +204,9 @@ export function westEdge(mass, bricks, b, glass, decks) {
       const porch = loop === ring && hall && i === entrance;
       const inset = loop === ring && terrace?.includes(i);
       if (!deck && !inset && !(hall && hallCourt(i))) {
-        brickFace(bricks, start, end, porch ? top : base || top, foot);
+        // Continue the bond across the narrow strip beyond the bay.
+        const bond = bay && i === 6 ? { offset: -f.length } : undefined;
+        brickFace(bricks, start, end, porch ? top : base || top, foot, 0, bond);
       }
       if (!inset && base && (tone === red || (tone === brick[0] && yarmouthWall(id, i)))) {
         brickFace(bricks, start, end, top, tone, base);
