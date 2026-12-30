@@ -19,6 +19,27 @@ export const northCrossings = [
   611704395, // Bank Street into the memorial forecourt
 ];
 
+// Taper the paired flags and both brick courses to the hotel pier.
+// Share the narrow mitre and pick up the full-width walks on their cuts.
+function hotelBend(entry, [first, last], exit) {
+  const cut = (a, b) => Math.tan((a.turn - b.turn) / 2);
+  const start = d => entry.at(entry.length + d * cut(entry, first), d);
+  const end = d => exit.at(d * cut(exit, last), d);
+  const at = first.at;
+  const corner = offset => {
+    const d = offset * 0.87 / first.half;
+    return at(first.length + d * cut(first, last), d);
+  };
+  for (const [run, a, b] of [[first, start, corner], [last, corner, end]]) {
+    run.startCut = run.endCut = 0;
+    run.promenade = true;
+    run.at = (t, d) => {
+      const p = a(d), q = b(d);
+      return p.map((v, i) => v + (q[i] - v) * t / run.length);
+    };
+  }
+}
+
 // The downtown slab batch keeps the concrete flush. Only the short
 // runs of kerbstones rise above grade, dropping at every open end.
 export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) {
@@ -36,6 +57,7 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
       if (width < 2.2 || run.length < 6) continue;
       if ([0, run.length].every(t => Math.hypot(...run.at(t, 0)) + run.half < 620)) run.promenade = true;
     }
+    return downtown.slice(start);
   };
   const shop = (points, width) => shopWalk(clay, borders, mass, points, width);
   const curb = (r, points, side) => banks(mass, borders, points, r.width, side ? [side] : undefined);
@@ -300,20 +322,21 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   northGutter(mass, drains, hotelBank.stations.slice(0, 3), -1);
   const westIn = [177.66, 578.41], westOut = [182.58, 577];
   const eastIn = [218.46, 571.59], eastOut = [222.75, 571.36];
-  pave([towers[9], westIn]);
-  pave([westOut, towers[6], [198.34, 573.5]]);
-  hotelLanding(mass, trim, trees, plan.buildings.find(b => b.id === 407402202), downtown.at(-1));
-  pave([[198.34, 573.5], [205, 572.15], [208.9, 572.02]], 1.74);
-  pave([[208.9, 572.02], eastIn]);
-  pave([eastOut, towers[3], towers[2], [291.16, 576.05]]);
+  const [westApproach] = pave([towers[9], westIn]);
+  const [towerWalk, entryWalk] = pave([westOut, towers[6], [198.34, 573.5]]);
+  hotelLanding(mass, trim, trees, plan.buildings.find(b => b.id === 407402202), entryWalk);
+  const bendWalks = pave([[198.34, 573.5], [205, 571.9], [208.9, 572.02]]);
+  const [hotelWalk] = pave([[208.9, 572.02], eastIn]);
+  hotelBend(entryWalk, bendWalks, hotelWalk);
+  const [eastWalk] = pave([eastOut, towers[3], towers[2], [291.16, 576.05]]);
   const eastDrive = road(611925121);
   drive(eastDrive);
   const towerDrive = road(611925123);
   drive(towerDrive, [[180.83, 579.71], ...towerDrive.pts.slice(1)]);
 
-  const aprons = { trim, crossingBed, borders, brick };
-  towerApron(aprons, mass, towerDrive, westOut, westIn, courtBank, towerBank);
-  towerApron(aprons, mass, eastDrive, eastOut, eastIn, towerBank, hotelBank);
+  const aprons = { trim, crossingBed, borders, brick, gutter };
+  towerApron(aprons, mass, towerDrive, towerWalk, westApproach, courtBank, towerBank);
+  towerApron(aprons, mass, eastDrive, eastWalk, hotelWalk, towerBank, hotelBank);
 
   // Join the staggered Tazewell corners. Stop each raised run short
   // of the diagonal ramps and keep the brick flush across the joins.
