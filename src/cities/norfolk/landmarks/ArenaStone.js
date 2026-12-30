@@ -1,11 +1,8 @@
 import * as THREE from 'three';
 import { casting } from './parts.js';
 
-// The ledge below the flared collector is also the termination plane
-// of both blades. Keep the sloping fascia clear across the bearings.
-// Both blade heads meet one continuous bearing band. Set the
-// narrow shadow course back behind its outside edge.
-const headWidth = 1.91;
+// Half the width of the fan where it bears on the ring beam.
+const headWidth = 2.02;
 function blade(side, radius, bearing, slope) {
   const { root, tip, inner, outer, bottom, top, halfWidth } = bearing;
   const vertices = [], uv = [], colors = [], triangles = [];
@@ -13,67 +10,64 @@ function blade(side, radius, bearing, slope) {
   // the radial distance, so both edges seat on the same circle.
   const headAngle = Math.asin(tip / inner);
   const headZ = inner * Math.cos(headAngle);
-  const length = Math.hypot(top - bottom, outer - headZ, tip - root);
-  const mix = THREE.MathUtils.lerp;
-  // The lower joint is inclined. Roll it out to a horizontal cut
-  // at the ring, with a thin embedment in the underside of the ledge.
-  const section = (t, fold, ridge) => {
-    const w = mix(root, halfWidth, t) - bearing.waist * t * (1 - t);
-    const angle = side * t * headAngle;
-    const cos = Math.cos(angle), sin = Math.sin(angle);
-    const x = side * mix(root, tip, t);
-    const z = mix(outer, headZ, t) - radius;
-    const cut = mix(0.035, 0.055, t);
-    const point = (u, v) => {
-      return [x + u * cos + v * sin, mix(bottom + slope * v, top, t), z + v * cos - u * sin];
-    };
-
-    // Fan a wide face out from the pin. On the reverse, two deep
-    // arrises draw together into a narrow keel, leaving a sharp
-    // triangular return visible against the glass from the plaza.
-    const back = mix(bearing.depth, 0.64, t) + 0.96 * fold;
-    const front = mix(bearing.depth, 0.68, t);
-    const keel = (w - cut) * (1 - 0.93 * fold);
-    const cheek = back * (1 - 0.88 * fold);
-    // A projecting spine divides the sunlit outer plane from the steep
-    // inner return. Flatten both folds into the pin and the bearing.
-    const inside = front - 0.54 * fold, outside = front - 0.2 * fold;
-    const left = side > 0 ? inside : outside, right = side > 0 ? outside : inside;
-    return [point(-keel, -back), point(keel, -back),
-      point(w, cut - cheek), point(w, right - cut), point(w - cut, right),
-      point(side * ridge * (w - cut), front + 0.65 * fold), point(cut - w, left),
-      point(-w, left - cut), point(-w, cut - cheek)];
+  // The sunlit fan runs straight from half of the shared pin to the
+  // full bearing. Set out the two end cuts in their own planes, then
+  // rule between them. Only the folded web on the glass side deepens.
+  const cut = (w, d, bevel, inside, project) => {
+    const profile = [[inside - w, -d], [w - bevel, -d],
+      [w, bevel - d], [w, d - bevel], [w - bevel, d],
+      [inside - w, d], [-w, d - inside], [-w, inside - d]];
+    return profile.map(([u, v]) => project(side * u, v));
   };
-  // Sweep the crest from the inner edge of the pin across the
-  // blade as the deep waist flattens into the broad bearing.
-  // Height fraction, fold depth, lateral crest fraction, exposure.
-  const stations = [[0, 0, -0.54, 0.76], [0.035, 0.16, -0.51, 1.07],
-    [0.2, 0.62, -0.38, 1.15], [0.42, 0.94, -0.18, 1.2],
-    [0.66, 1, 0.04, 1.22], [0.84, 0.78, 0.19, 1.16],
-    [0.94, 0.39, 0.26, 1.1], [0.982, 0.12, 0.29, 0.93], [1, 0, 0.3, 0.51]];
-  const loops = stations.map(args => section(...args));
-  // Share normals along each ruled face, keeping a sharp crease where
-  // adjacent faces meet. The foot matches the bevel on the pin.
-  for (let i = 0; i < loops[0].length; i++) {
+  const pin = cut(root, bearing.depth, bearing.bevel, 0, (u, v) =>
+    [side * root + u, bottom + slope * v, outer + v - radius]);
+  const angle = side * headAngle;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const head = cut(halfWidth, 0.64, 0.055, 0.055, (u, v) =>
+    [side * tip + u * cos + v * sin, top, headZ + v * cos - u * sin - radius]);
+  const section = (t, fold) => {
+    const ring = pin.map((p, i) => p.map((v, j) => THREE.MathUtils.lerp(v, head[i][j], t)));
+    // Gather the back face into a narrow keel underneath the fan.
+    // The two edges at the centre of the V start on the same line.
+    const centre = side * THREE.MathUtils.lerp(root, tip, t);
+    for (const i of [0, 1]) {
+      ring[i][0] += (centre - ring[i][0]) * 0.84 * fold;
+      ring[i][2] -= 0.91 * fold;
+    }
+    for (const i of [2, 7]) ring[i][2] += 0.68 * fold;
+    return ring;
+  };
+  // Fraction along the rake, depth of fold, exposure under the eave.
+  const stations = [[0, 0, 0.66], [0.045, 0.1, 1.01], [0.3, 0.63, 1.13],
+    [0.61, 1, 1.17], [0.83, 0.82, 1.12], [0.95, 0.39, 0.98],
+    [0.985, 0.13, 0.74], [1, 0, 0.42]];
+  const loops = stations.map(([t, fold]) => section(t, fold));
+  // Keep the formwork continuous along each rake, with a hard normal
+  // break between the wide face, chamfers and shaded returns.
+  const exposure = [0.42, 0.62, 0.78, 0.94, 1, 0.86, 0.63, 0.52];
+  for (let i = 0; i < pin.length; i++) {
+    const j = (i + 1) % pin.length;
+    const along = Math.hypot(...pin[i].map((v, k) => head[i][k] - v)) / 8;
     for (let row = 0; row < loops.length; row++) {
-      const ring = loops[row], a = ring[i], b = ring[(i + 1) % ring.length];
+      const ring = loops[row], a = ring[i], b = ring[j];
       const k = vertices.length / 3;
       vertices.push(...a, ...b);
-      const [t, , , value] = stations[row];
-      const span = Math.hypot(...a.map((v, j) => v - b[j])) / 8;
-      // Keep the form boards aligned across the moving fold. A separate
-      // centred UV on each facet would fan the grain from both edges.
-      const centre = side * mix(root, tip, t);
-      if (i === 4 || i === 5) uv.push((a[0] - centre) / 4, length * t / 8,
-        (b[0] - centre) / 4, length * t / 8);
-      else uv.push(-span, length * t / 8, span, length * t / 8);
-      const inside = side > 0 ? 5 : 4;
-      const shade = i === 0 ? 0.4 : i === 1 || i === 8 ? 0.67 : i === 2 || i === 7 ? 0.54
-        : i === inside ? 0.63 : 1;
-      const light = value * shade;
-      const blue = light * (0.97 + 0.22 * (1 - shade));
-      for (let j = 0; j < 2; j++) colors.push(light, light, blue);
-      if (row) triangles.push(k - 2, k, k + 1, k - 2, k + 1, k - 1);
+      const [t, , value] = stations[row];
+      const span = Math.hypot(...a.map((v, k) => v - b[k])) / 8;
+      uv.push(-span, along * t, span, along * t);
+      const light = value * exposure[i];
+      const blue = light * (0.98 + 0.2 * (1 - exposure[i]));
+      colors.push(light, light, blue, light, light, blue);
+      if (!row) continue;
+      // The inner chamfers vanish at the common pin.
+      const taper = row === 1 && (i === 5 || i === 7);
+      if (side > 0) {
+        triangles.push(k - 2, k, k + 1);
+        if (!taper) triangles.push(k - 2, k + 1, k - 1);
+      } else {
+        triangles.push(k - 2, k + 1, k);
+        if (!taper) triangles.push(k - 2, k - 1, k + 1);
+      }
     }
   }
   const g = new THREE.BufferGeometry();
@@ -86,8 +80,8 @@ function blade(side, radius, bearing, slope) {
 }
 
 // One half in plan, from the gallery out to the plaza.
-const foot = [[0.65, -3.42], [1.19, -2.81], [1.34, -1.84],
-  [1.29, -0.96], [1.05, -0.21], [0.76, 1.39], [0.68, 1.55]];
+const foot = [[0.51, -3.42], [1.02, -2.81], [1.19, -1.84],
+  [1.03, -0.96], [0.79, -0.21], [0.46, 1.39], [0.38, 1.55]];
 const mirror = half => [...half, ...half.slice().reverse().map(([x, ...rest]) => [-x, ...rest])];
 const pad = mirror(foot);
 
@@ -104,12 +98,15 @@ function shoe(pin) {
   const vertices = [], uv = [], colors = [];
   // Follow each corner up the rake so the board grain continues
   // through the folds. Keep the long, front face planar up to the pin.
-  const toe = level(0.38, 1);
+  // The long outer ramp lands almost flush with the plaza. Keep the
+  // raised plinth on the inward side of the support only.
+  const toe = level(0.13, 1).map(([x, y, z]) =>
+    [x, y + 0.29 * THREE.MathUtils.smoothstep(-z, 0, 2.81), z]);
   const along = (i, t) => toe[i].map((v, k) => THREE.MathUtils.lerp(v, neck[i][k], t));
   // The outside toe climbs in one plane. Fold the two shoulders
   // back independently to carry the inside edges of the fork.
-  const knee = mirror([along(0, 0.5), [0.93, 1.23, -2.74],
-    [1.04, 1.37, -2.04], [0.92, 1.46, -1.48], [0.73, 1.57, -0.84],
+  const knee = mirror([along(0, 0.5), [0.75, 1.12, -2.74],
+    [0.89, 1.32, -2.04], [0.78, 1.44, -1.48], [0.61, 1.55, -0.84],
     along(5, 0.45), along(6, 0.45)]);
   const courses = [[level(0, 0.96), 0.21], [level(0.055, 1), 0.43],
     [toe, 0.7], [toe, 1.04], [knee, 1.16], [neck, 0.92]];
@@ -139,7 +136,7 @@ function shoe(pin) {
 export function buttress(radius, seat, soffit, step) {
   // The pin sits above the splayed knee. Offset the upper plate
   // along the joint normal, keeping the toe on its original pad.
-  const heel = [2.32, 1.02, 1.48, 0, -1.88, 0.86, 0.035];
+  const heel = [2.24, 0.92, 1.36, 0, -1.88, 0.86, 0.035];
   const neck = heel.slice();
   const rise = 0.06;
   neck[0] += rise;
@@ -151,7 +148,7 @@ export function buttress(radius, seat, soffit, step) {
   // Share the pin and head dimensions with the gallery reflections.
   const bearing = { bottom: neck[0], top: soffit + 0.04, inner: seat, outer: radius + neck[4],
     root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4),
-    halfWidth: headWidth, waist: 0.84, step };
+    halfWidth: headWidth, bevel: neck[6], waist: 0, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
   }
@@ -218,19 +215,27 @@ export function padStone({ apron, joints }, x, z, turn, shadows) {
   shadows.pad(x, 0, z, 1.64, 3.95, turn, 1.65, 0.4);
   const c = Math.cos(turn), s = Math.sin(turn);
   const at = ([u, v]) => [x + c * u + s * v, z - s * u + c * v];
-  const outline = mirror([[1.05, -2.7], [1.58, -2.17], [1.58, 2.17], [1.05, 2.7]]).map(at);
-  apron.shape(outline);
-  joints.ribbon([...outline, outline[0]], 0.024, false);
+  // Extend the point of the paving to the inner chord of the plaza
+  // band. It has six straight stones per bay, with a joint on axis.
+  const nose = u => 0.95 + 1.84 - u * Math.tan(Math.PI / 144);
+  const rim = [[0.68, -2.76], [1.37, -2.03], [1.58, -0.89],
+    [1.41, 0.06], [1.17, 0.88], [0.81, 2.44], [0.57, nose(0.57)]];
+  const outline = mirror(rim);
+  outline.splice(rim.length, 0, [0, nose(0)]);
+  const stones = outline.map(at);
+  apron.shape(stones);
+  joints.ribbon([...stones, stones[0]], 0.024, false);
   // A narrow mitred border surrounds the cut flags. Carry the cuts
   // from the creases of the splayed shoe to the inside of the border.
-  const border = mirror([[0.99, -2.56], [1.44, -2.11], [1.44, 2.11], [0.99, 2.56]]).map(at);
+  const cuts = [[0.61, -2.63], [1.24, -1.97], [1.44, -0.89],
+    [1.28, 0.03], [1.04, 0.84], [0.68, 2.39], [0.5, 2.64]];
+  const border = mirror(cuts).map(at);
   joints.ribbon([...border, border[0]], 0.018, false);
   const seal = edge(0.026).map(at);
   joints.ribbon([...seal, seal[0]], 0.035, false);
   for (const side of [-1, 1]) {
-    for (const [index, u, v] of [[0, 0.99, -2.56], [1, 1.44, -1.76],
-      [3, 1.44, -0.01], [4, 1.44, 1.05], [5, 1.44, 2.11]]) {
-      const [a, b] = foot[index];
+    for (const [i, [u, v]] of cuts.entries()) {
+      const [a, b] = foot[i];
       joints.ribbon([at([side * a, b + 0.95]), at([side * u, v])], 0.016, false);
     }
   }
