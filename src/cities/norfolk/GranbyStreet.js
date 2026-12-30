@@ -17,6 +17,7 @@ import { Flat } from './geometry.js';
 import { FRONTAGE } from './materials.js';
 import { olneyGarage } from './landmarks/GranbyApproach.js';
 import { shulmanShops } from './landmarks/GranbyCivic.js';
+import { adamsShop, paintedShop, displayInset, shopCuts } from './landmarks/GranbyCollege.js';
 import { brookeEntry } from './landmarks/GranbyBrooke.js';
 import { hotelDoorAxis } from './landmarks/GranbyMain.js';
 import { studioEntries, studioRecess } from './landmarks/GranbyStudios.js';
@@ -2094,40 +2095,68 @@ function granbyReturn(mass, borders, kerbs, surface, x, z, sx, sz, slope, radius
   borders.push({ stations: arc, width: raised ? 0.31 : 0 });
 }
 
-// The shop-side pull-in starts below the College landing. Ease the
-// gutter back out before the hotel and keep the brick clear of both
-// tapers. The white tees stop inside the lip of the granite.
-function shopBank({ point, length }, edge, { promenade, white, borders }, kerbs, asphalt, mass) {
+// Carry the granite into each doorway, flaring it between the display
+// windows. Interrupt the brick border wherever a landing crosses it.
+function collegeEntries(buildings, { landings, borders }, mass) {
+  let previous = [-175.01, 440.15];
+  for (const shop of [adamsShop, paintedShop]) {
+    const { ring } = buildings.find(b => b.id === shop.id);
+    const f = edgeFrame(ring[shop.front], ring[(shop.front + 1) % ring.length]);
+    const seam = t => f.point(t, 0.43);
+    const { depth } = shop;
+    for (const { x, half, splay } of shopCuts(f, shop)) {
+      const width = 2 * (half + splay);
+      const length = depth + 0.65;
+      banks(mass, borders, [previous, seam(x - width / 2)], 0, [1], false);
+      landings.push({ length, width, files: 3, at(t, d) {
+        const flare = Math.min(1, t / (depth - displayInset));
+        return f.point(x - d * (half + splay * flare) * 2 / width, t - depth);
+      } });
+      previous = seam(x + width / 2);
+    }
+    banks(mass, borders, [previous, seam(f.length)], 0, [1], false);
+    previous = seam(f.length);
+  }
+  banks(mass, borders, [previous, [-174.55, 488.77], [-174.56, 496.57]], 0, [1], false);
+}
+
+// Ease the first parking space away from the narrow shop. Use the
+// same offsets for the paving, granite gutter and ends of the tees.
+function shopBank({ point, length }, edge, { promenade, white, borders, walks }, kerbs, asphalt, mass) {
   const at = (t, d = 0) => point(t, -edge - d);
-  const turn = (t, sign) => Array.from({ length: 9 }, (_, i) => {
-    const u = i / 8;
-    return at(t + sign * 4 * u, 1.29 * u * u * (3 - 2 * u));
+  const ease = t => t * t * (3 - 2 * t);
+  // The first space begins opposite the painted shop. Return to
+  // full width by the next space, keeping all five stalls.
+  const depth = t => 1.01 + 0.28 * ease(THREE.MathUtils.clamp((t - 10.3) / 6.2, 0, 1));
+  const taper = (a, b, from, to) => Array.from({ length: 9 }, (_, i) => {
+    const u = i / 8, t = a + (b - a) * u;
+    return at(t, from + (to - from) * ease(u));
   });
-  const lip = [at(4.29), ...turn(6.3, 1), ...turn(45.3, -1).reverse(), at(length - 3.04)];
+  const lip = [[-171.55, 452], ...taper(6.3, 10.3, 0, depth(10.3)),
+    ...taper(10.3, 16.5, depth(10.3), depth(16.5)).slice(1),
+    ...taper(41.3, 45.3, depth(41.3), 0), at(length - 3.04)];
   asphalt.shape([at(4.29, -0.36), ...lip, at(length - 3.04, -0.36)]);
   kerbs.ribbon(lip, 0.62, false);
   banks(mass, borders, lip, 0, [-1]);
+  stoneGutter(walks, lip, 1);
   for (let j = 0; j <= 5; j++) {
     const t = 10.3 + j * 6.2;
-    white.ribbon([at(t, -0.55), at(t, 1.09)], 0.095, false);
+    white.ribbon([at(t, -0.55), at(t, depth(t) - 0.36)], 0.095, false);
   }
-  // Run the herringbone from the crossing to the last narrow shop.
-  // The longitudinal soldier course follows the mapped party walls.
-  promenade.shape([at(4.29), at(48.9), [-176, 496.57], [-176, 452]]);
-  const seam = [[-175.01, 440.15], [-175.01, 455.51], [-174.74, 463.73],
-    [-174.55, 488.77], [-174.56, 496.57]];
-  banks(mass, borders, seam, 0, [1], false);
+  promenade.shape([lip[0], at(48.9), [-176, 496.57], [-176, 452]]);
 }
 
 // Granby between Market and Tazewell. Keep the through lane straight
 // and open two pockets on the east, with a full apron in front of the
 // school. All distances run south from the mapped Market junction.
-function schoolWalk({ roads, buildings, paths }, { promenade, borders, landings, white }, kerbs, asphalt, mass) {
+function schoolWalk({ roads, buildings, paths }, avenues, kerbs, asphalt, mass) {
+  const { promenade, borders, landings, white } = avenues;
   const road = roads.find(r => r.id === 1217201552);
   const block = edgeFrame(road.pts[7], road.pts[6]);
   const { length, point } = block;
   const edge = road.width / 2;
-  shopBank(block, edge, { promenade, white, borders }, kerbs, asphalt, mass);
+  shopBank(block, edge, avenues, kerbs, asphalt, mass);
+  collegeEntries(buildings, avenues, mass);
   const corner = buildings.find(b => b.id === 408721992).ring;
   const front = edgeFrame(corner[2], corner[3]);
   const doors = shulmanShops(front.length, true).filter(shop => shop.door);

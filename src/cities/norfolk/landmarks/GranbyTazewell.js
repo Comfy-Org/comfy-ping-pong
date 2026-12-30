@@ -1,4 +1,5 @@
 import { FRONTAGE } from '../materials.js';
+import { adamsShop, paintedShop, displayInset, shopCuts } from './GranbyCollege.js';
 import { roofSheets } from './parts.js';
 import { around, face, brickFace, lights, sash, canopy, windowBay } from './StreetFront.js';
 import { bar, doors, fanlight } from './NorthTrim.js';
@@ -150,8 +151,8 @@ function loraine(mass, bricks, decks, ring, glass) {
 // parapet, so each step exposes the brick return of the next building.
 const row = new Map([
   [408624588, { front: 3, deck: 12.36, tone: clay, draw: collegeCorner }],
-  [408624586, { front: 3, deck: 13.43, tone: red, draw: adams }],
-  [408624587, { front: 1, deck: 12.66, tone: red, draw: paintedFront }],
+  [adamsShop.id, { shop: adamsShop, front: adamsShop.front, deck: 13.43, tone: red, draw: adams }],
+  [paintedShop.id, { shop: paintedShop, front: paintedShop.front, deck: 12.66, tone: red, draw: paintedFront }],
   [408624589, { front: 0, deck: 13.22, tone: red, draw: brickEmporium }],
 ]);
 
@@ -214,38 +215,68 @@ function collegeCorner(mass, bricks, glass, f, ring) {
   side.band(0, start, 12.56, 12.73, 0.46, lintel, -0.27);
 }
 
-// Two broad ribbons of glass divided by a fluted stone pier. The
-// suspended canopy spans both display bays and the side entrances.
-function adams(mass, bricks, glass, f) {
-  const w = f.length;
-  f.band(0, w, 4.6, 14.33, 0.02, precast, -0.36);
-  for (const x of [0.54, w / 2, w - 0.54]) {
-    f.band(x - 0.51, x + 0.51, 4.55, 12.35, 0.29, precast);
-    for (let i = -2; i <= 2; i++) {
-      f.band(x + i * 0.17 - 0.05, x + i * 0.17 + 0.05, 4.9, 12.31, 0.332, lintel, 0.28);
+// Cut the two lower fronts back to the thresholds. Turn the display
+// glass into the centre door and keep the side doors under solid jambs.
+function shopRecess(mass, glass, f, shop, trim) {
+  const { length: w, point, band } = f;
+  const { depth, head, jamb } = shop;
+  const cuts = shopCuts(f, shop);
+  for (const { x, half } of cuts) {
+    const door = face(mass, point(x - half, -depth), point(x + half, -depth));
+    lights(glass, door, 0, 2 * half, 0, head, 2, trim);
+    doors(door, half, half - 0.09, trim);
+  }
+  const { x, half, splay } = cuts.find(cut => cut.splay);
+  const end = shop.sideDoors ? jamb + 2 : jamb;
+  for (const side of [-1, 1]) {
+    const shoulder = x + side * (half + splay);
+    const limit = side < 0 ? end : w - end;
+    const outline = [point(limit, -displayInset), point(shoulder, -displayInset),
+      point(x + side * half, -depth), point(limit, -depth)];
+    if (side > 0) outline.reverse();
+    mass.block(outline, { top: head, tone: trim, edges: false });
+    for (const i of side < 0 ? [0, 1] : [1, 2]) {
+      const pane = face(mass, outline[i], outline[i + 1]);
+      display(glass, pane, 0, pane.length, trim, false);
+      lights(glass, pane, 0, pane.length, 2.8, head, Math.ceil(pane.length / 1.6), trim);
     }
+    band(shoulder - 0.064, shoulder + 0.064, 0, head, -0.048, trim, -0.23);
+    if (shop.sideDoors) band(limit - 0.075, limit + 0.075, 0, head, 0.024, trim, -depth);
+  }
+}
+
+// Return the fluted piers and buff brick spandrels to the steel
+// windows. The upper parapet steps back behind the three pier caps.
+function adams(mass, bricks, glass, f) {
+  const { length: w, point, band } = f;
+  shopRecess(mass, glass, f, adamsShop, recess);
+  const { jamb, head, depth } = adamsShop;
+  for (const x of [0, w - jamb]) band(x, x + jamb, 0, head, 0.12, precast, -depth);
+  band(0, w, head, 4.78, 0.33, cornice, -depth);
+  for (const x of [0.54, w / 2, w - 0.54]) {
+    band(x - 0.51, x + 0.51, 4.55, 14.33, 0.29, precast, -0.56);
+    for (let i = -2; i <= 2; i++) {
+      band(x + i * 0.17 - 0.05, x + i * 0.17 + 0.05, 4.9, 12.31, 0.36, lintel, 0.28);
+    }
+    band(x - 0.54, x + 0.54, 14.33, 14.57, 0.39, lintel, -0.82);
   }
   for (const [l, r] of [[1.05, w / 2 - 0.51], [w / 2 + 0.51, w - 1.05]]) {
+    const bay = face(mass, point(l, -0.49), point(r, -0.49));
     for (const y of [6.35, 10.16]) {
-      lights(glass, f, l, r, y, y + 2.19, 3, slate, 1);
-      f.band(l, r, y - 0.12, y, 0.25, slate);
-      f.band(l, r, y + 2.19, y + 2.33, 0.26, cornice);
+      lights(glass, bay, 0, bay.length, y, y + 2.19, 3, slate, 1);
+      bay.panel(0, bay.length, y + 1.62, y + 1.71, slate, 0.091);
+      band(l, r, y - 0.12, y, 0.25, slate, -0.56);
+      band(l, r, y + 2.19, y + 2.33, 0.26, cornice, -0.56);
     }
-    f.band(l, r, 4.78, 6.23, 0.16, buff);
-    f.band(l, r, 8.68, 10.04, 0.16, buff);
+    for (const [base, top] of [[4.78, 6.23], [8.68, 10.04]]) {
+      band(l, r, base, top, 0.08, buff, -0.56);
+      brickFace(bricks, point(l, 0.08), point(r, 0.08), top, buff, base);
+    }
+    band(l, r, 12.49, 14.13, 0.12, precast, -0.75);
+    band(l, r, 14.13, 14.28, 0.23, lintel, -0.82);
   }
-  f.band(0, w, 12.35, 14.33, 0.28, precast);
-  f.band(0, w, 14.33, 14.46, 0.33, lintel, -0.4);
-  f.band(0, w, 4.32, 4.78, 0.33, cornice);
-  for (const x of [0, w - 1.02]) f.band(x, x + 1.02, 0, 4.32, 0.17, precast);
-  for (const x of [2.03, w - 2.03]) {
-    lights(glass, f, x - 1, x + 1, 0, 4.32, 2, recess);
-    doors(f, x, 0.91, recess);
-  }
-  display(glass, f, 3.03, w - 3.03, recess, true);
-  lights(glass, f, 3.03, w - 3.03, 2.8, 4.32, 6, recess);
-  f.band(0.28, w - 0.28, 4.27, 4.33, 1.92, FRONTAGE.glass);
-  f.band(0.22, w - 0.22, 4.12, 4.38, 1.98, FRONTAGE.silver, 1.89);
+  band(0.28, w - 0.28, 4.27, 4.33, 1.92, FRONTAGE.glass);
+  band(0.22, w - 0.22, 4.12, 4.38, 1.98, FRONTAGE.silver, 1.89);
   for (let j = 0; j < 7; j++) {
     const x = 0.44 + j * (w - 0.88) / 6;
     f.band(x - 0.05, x + 0.05, 4.14, 4.29, 1.91, slate);
@@ -256,19 +287,23 @@ function adams(mass, bricks, glass, f) {
 
 function paintedFront(mass, bricks, glass, f) {
   const w = f.length, trim = FRONTAGE.stationBrick;
-  f.band(0, w, 0, 13.22, 0.021, lintel, -0.38);
-  display(glass, f, 0.31, w - 0.31, trim, true);
-  for (const [y, top] of [[2.8, 3.54], [4.49, 5.66], [6.86, 9.05], [9.92, 12.08]]) {
-    lights(glass, f, 0.31, w - 0.31, y, top, 5, trim, 2);
-    if (y > 6) f.panel(0.31, w - 0.31, top - 0.64, top - 0.56, trim, 0.11);
+  shopRecess(mass, glass, f, paintedShop, trim);
+  const { jamb } = paintedShop;
+  const bay = face(mass, f.point(jamb, -0.33), f.point(w - jamb, -0.33));
+  for (const [y, top] of [[4.49, 5.66], [6.86, 9.05], [9.92, 12.08]]) {
+    lights(glass, bay, 0, bay.length, y, top, 5, trim, 2);
+    if (y > 6) bay.panel(0, bay.length, top - 0.64, top - 0.56, trim, 0.11);
+    f.band(jamb, w - jamb, y - 0.13, y, 0.19, lintel, -0.56);
   }
-  for (const y of [5.85, 9.21]) {
-    f.panel(0.32, w - 0.32, y, y + 0.58, trim, 0.07);
-    f.panel(0.4, w - 0.4, y + 0.06, y + 0.52, lintel, 0.084);
+  for (const [base, top] of [[paintedShop.head, 4.36], [5.66, 6.73], [9.05, 9.79], [12.08, 13]]) {
+    f.band(jamb, w - jamb, base, top, 0.012, precast, base === paintedShop.head ? -paintedShop.depth : -0.56);
+    brickFace(bricks, f.point(jamb, 0.012), f.point(w - jamb, 0.012), top, lintel, base);
   }
-  for (const x of [0, w - 0.28]) f.band(x, x + 0.28, 0, 13.25, 0.18, precast);
+  for (const x of [0, w - jamb]) f.band(x, x + jamb, 0, 13, 0.18, precast, -paintedShop.depth);
   f.band(0, w, 12.22, 12.41, 0.32, trim);
-  f.band(0, w, 13, 13.34, 0.51, lintel, -0.38);
+  mass.loft(f.rect(0, w, 0.19, -0.61), f.rect(0, w, 0.51, -0.61),
+    12.74, 13.14, lintel, { soffit: true });
+  f.band(0, w, 13.14, 13.34, 0.54, lintel, -0.66);
 }
 
 // Paired fields of patterned brick above four groups of lights. The
@@ -318,9 +353,21 @@ function brickEmporium(mass, bricks, glass, f) {
   f.band(0, w, 14.58, 14.72, 0.23, precast, -0.52);
 }
 
-function collegeRow(mass, bricks, decks, glass, ring, { front, deck, tone, draw }) {
+function collegeRow(mass, bricks, decks, glass, ring, { front, deck, tone, draw, shop }) {
   const corner = draw === collegeCorner;
-  mass.block(ring, { top: deck, tone, roof: roofs[1] });
+  const f = face(mass, ring[front], ring[corner ? 5 : (front + 1) % ring.length]);
+  if (shop) {
+    // The upper wall overhangs the entrances. Keep the mapped party
+    // walls and close the underside of the projection over the doors.
+    const shell = depth => {
+      const outline = ring.slice();
+      outline.splice(front + 1, 0, f.point(0.22), f.point(0.22, -depth),
+        f.point(f.length - 0.22, -depth), f.point(f.length - 0.22));
+      return outline;
+    };
+    mass.block(shell(shop.depth), { top: shop.head, tone: recess, edges: false });
+    mass.block(shell(0.56), { base: shop.head, top: deck, tone, roof: roofs[1], soffit: true });
+  } else mass.block(ring, { top: deck, tone, roof: roofs[1] });
   roofSheets(decks, ring, deck + 0.034, front);
   around(mass, ring, (w, i) => {
     if (i === front || (corner && i >= 1 && i <= 4)) return;
@@ -332,7 +379,7 @@ function collegeRow(mass, bricks, decks, glass, ring, { front, deck, tone, draw 
       for (const y of [1.08, 5.48, 9.18]) windowBay(w, (j + 0.5) * w.length / n, 1.34, y, 2.12, j);
     }
   });
-  draw(mass, bricks, glass, face(mass, ring[front], ring[corner ? 5 : (front + 1) % ring.length]), ring);
+  draw(mass, bricks, glass, f, ring);
 }
 
 function shop(mass, glass, f, x, span, trim, shade) {
