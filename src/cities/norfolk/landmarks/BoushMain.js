@@ -1,6 +1,7 @@
 // Boush between Plume and Waterside. The three buildings share a
 // street wall, but have very different profiles when seen from the quay.
 import { FRONTAGE, leafTints } from '../materials.js';
+import { edgeFrame } from './Frontage.js';
 import { around, brickFace, face, lights } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
@@ -15,6 +16,16 @@ function block(mass, ring, base, top, tone, roof = roofs[1]) {
 const firstDeck = 4.2, deckPitch = 2.74, deckRises = 9;
 const deckRoof = firstDeck + deckRises * deckPitch;
 export const plumePortals = [[0.68, 8.48], [16.01, 24.11]];
+
+// Share the recessed thresholds with the paving on the Boush walk.
+export function plumeBays(ring) {
+  const inner = edgeFrame(ring[0], ring[2]);
+  return [[inner, 0.64, inner.length], [edgeFrame(ring[3], ring[4]), 0.68, 8.48]]
+    .map(([f, l, r]) => ({
+      f, l, r, panes: [f.point(l, -0.18), f.point(l + 1.06, -1.25),
+        f.point(r - 1.06, -1.25), f.point(r, -0.18)],
+    }));
+}
 
 // The glass wraps the chamfered corners. Align spandrels across the
 // change in plan and carry the pale bands around the corner lights.
@@ -224,12 +235,41 @@ export function mainTower(mass, formwork, glass, decks, { ring }) {
   roofSheets(decks, plant, shoulderRoof + 4.16, 0);
 }
 
+// The upper parking level is open to the sky. Run the last incline
+// parallel to Plume, leaving turning space at both ends and a clear
+// aisle between the ramp and the row of spaces along the parapet.
+function openDeck(mass, decks, north, outline, split) {
+  const { rect, band } = north;
+  const low = deckRoof - deckPitch, start = 1.24, end = 23.6;
+  const front = -11.54, back = -17.48;
+  const ramp = rect(start, end, front, back);
+  mass.block(outline, {
+    holes: [ramp.slice().reverse()], base: deckRoof - 0.34, top: deckRoof,
+    tone: slate, roof: roofs[0], edges: false, soffit: true,
+  });
+  // Two pours meet at opposite corners of the opening. Leave both
+  // clear of the incline so its low end remains visible from above.
+  roofSheets(decks, [...outline.slice(split), ramp[2], ramp[1], ramp[0]], deckRoof + 0.02, 0, 1.16);
+  roofSheets(decks, [ramp[3], ramp[2], outline.at(-1), ...outline.slice(0, split + 1), ramp[0]],
+    deckRoof + 0.02, 0, 1.16);
+  roofSheets(decks, ramp, low + 0.02, 3, 0.74, deckPitch / (end - start));
+  for (const d of [front + 0.24, back]) {
+    band(start, end, low, deckRoof + 0.85, d, cornice, d - 0.24);
+    band(start, end, deckRoof + 0.85, deckRoof + 0.94, d + 0.03, lintel, d - 0.27);
+  }
+  band(start - 0.24, start, deckRoof - 0.34, deckRoof + 0.94, front + 0.24, lintel, back - 0.24);
+  for (let i = 0; i <= 10; i++) {
+    const x = 1.22 + 2.52 * i;
+    band(x, x + 0.09, deckRoof, deckRoof + 0.046, -1.12, lintel, -5.38);
+  }
+}
+
 // The open decks at Plume tuck against the mirrored shoulder of the
 // Main tower. Follow the step in the west wall, including the short
 // return where the wider bay meets the one against the tower.
 export function plumeDeck(mass, formwork, glass, decks, { ring }) {
   const north = face(mass, ring[6], ring[9]);
-  const stair = face(mass, ring[4], ring[5]);
+  const stair = face(mass, ring[4], ring[5]), stairDepth = 4.67;
   const cast = (f, l, r, base, top, out, back) => {
     f.band(l, r, base, top, out, lintel, back);
     brickFace(formwork, f.point(l, out), f.point(r, out), top, exchangeStone, base,
@@ -238,11 +278,18 @@ export function plumeDeck(mass, formwork, glass, decks, { ring }) {
 
   // Recess the shaded interior well behind the open sides. Slabs turn
   // the corners continuously, with a deeper beam under the first floor.
-  block(mass, north.rect(-1.6, 27, -7, -22), 0, deckRoof - 0.34, recess);
-  for (let i = 0; i <= deckRises; i++) {
+  const bays = plumeBays(ring);
+  const [{ f: inner }, { f: west }] = bays;
+  // Pull the plate edges back on Boush so the two recessed spans
+  // step around the projecting pier, including at the stair slot.
+  const outline = [inner.point(0, -0.5), inner.point(inner.length, -0.5),
+    west.point(0, -0.5), stair.point(0.58, -0.5), stair.point(stair.length, -0.5), ...ring.slice(6)];
+  block(mass, north.rect(-1.6, 27, -7, -22), 0, deckRoof - deckPitch - 0.34, recess);
+  for (let i = 0; i < deckRises; i++) {
     const y = firstDeck + i * deckPitch;
-    block(mass, ring, y - 0.34, y, cornice);
+    block(mass, outline, y - 0.34, y, slate, recess);
   }
+  openDeck(mass, decks, north, outline, outline.indexOf(ring[6]));
   function gallery(f, piers) {
     const w = f.length;
     for (let i = 0; i <= deckRises; i++) {
@@ -258,11 +305,33 @@ export function plumeDeck(mass, formwork, glass, decks, { ring }) {
       f.band(l, r, 0, 0.38, 0.14, cornice, -0.05);
     }
   }
-  const west = face(mass, ring[3], ring[4]);
-  const inner = face(mass, ring[0], ring[2]);
-  gallery(inner, [[0, 0.72]]);
-  gallery(face(mass, ring[2], ring[3]), [[0, 0.98]]);
-  gallery(west, [[0, 0.58], [8.48, 9.14]]);
+  // The two long Boush openings share a folded concrete pier.
+  // Splay the lower reveals into deep window walls at pavement level.
+  for (const { f: frame, l, r, panes } of bays) {
+    const f = face(mass, frame.point(0), frame.point(frame.length));
+    const bay = face(mass, f.point(l, -0.38), f.point(r, -0.38));
+    gallery(bay, []);
+    const stop = frame === west ? west.length - stairDepth + 0.07 : inner.length;
+    for (const [a, b] of [[0, l], [r, stop]]) {
+      if (b <= a) continue;
+      cast(f, a, b, 0, deckRoof + 1.26, 0.12, -1.38);
+      f.band(a, b, 0, 0.38, 0.15, cornice, -0.04);
+    }
+    for (let j = 1; j < panes.length; j++) {
+      const wall = face(mass, panes[j - 1], panes[j]);
+      const w = wall.length;
+      wall.band(0, w, 0, 3.55, 0, slate, -0.32);
+      const count = j === 2 ? 4 : 1;
+      lights(glass, wall, 0, w, 0.38, 2.72, count, silver);
+      lights(glass, wall, 0, w, 2.72, 3.34, count, slate, 2);
+      wall.band(0, w, 0, 0.38, 0.14, cornice, -0.12);
+    }
+    // Taper the broad transfer beam up into the first open level.
+    mass.loft(f.rect(l, r, 0.13, -1.56), f.rect(l, r, -0.29, -1.56),
+      3.48, firstDeck + 0.49, lintel, { soffit: true });
+    f.band(l, r, 3.34, 3.48, 0.14, slate, -1.56);
+  }
+  cast(face(mass, ring[2], ring[3]), -0.52, 0.98, 0, deckRoof + 1.26, 0.06, -0.6);
   const [[westStart, westEnd], [eastStart, eastEnd]] = plumePortals;
   gallery(north, [[0, westStart], [westEnd, 9.14], [15.35, eastStart], [eastEnd, 24.77], [27.58, north.length]]);
   gallery(face(mass, ring[5], ring[6]), []);
@@ -281,12 +350,11 @@ export function plumeDeck(mass, formwork, glass, decks, { ring }) {
     f.band(0, f.length, 3.02, 3.5, 0.12, slate, -6.85);
     f.band(0, f.length, 3.03, 3.18, 0.63, silver, 0.11);
   }
-  for (const [f, l, r] of [[north, 9.14, 15.35], [north, 24.77, 27.58],
-    [west, 0.58, 8.48], [inner, 0.72, inner.length]]) {
-    const reveal = face(mass, f.point(l, -0.48), f.point(r, -0.48));
+  for (const [l, r] of [[9.14, 15.35], [24.77, 27.58]]) {
+    const reveal = face(mass, north.point(l, -0.48), north.point(r, -0.48));
     reveal.band(0, r - l, 0, 3.5, 0, slate, -0.35);
     lights(glass, reveal, 0, r - l, 0.32, 3.36, Math.round((r - l) / 1.35), silver);
-    cast(f, l, r, 0, 0.32, 0.03, -0.54);
+    cast(north, l, r, 0, 0.32, 0.03, -0.54);
   }
   // Screen alternating bays on Plume. Leave the deck slots visible
   // behind the blades instead of sealing the return with a back wall.
@@ -296,22 +364,24 @@ export function plumeDeck(mass, formwork, glass, decks, { ring }) {
       north.band(x - 0.055, x + 0.055, firstDeck - 0.36, deckRoof + 0.95, 0.23, silver, 0.05);
     }
   }
-  roofSheets(decks, ring, deckRoof + 0.02, 6);
   // Tall corner stair with paired piers on both streets. The solid
   // side returns close off the formerly exposed ends of the plates.
-  const core = stair.rect(0, stair.length, 0.16, -4.67);
+  const core = stair.rect(0, stair.length, 0.16, -stairDepth);
   const cap = deckRoof + 2.68;
-  block(mass, core, 0, cap, slate);
+  block(mass, stair.rect(0.56, stair.length, -0.48, -stairDepth), 0, cap, slate);
+  block(mass, core, cap - 0.52, cap, lintel);
   around(mass, core, (f, i) => {
     const w = f.length;
     if (i === 0 || i === 3) {
-      const jamb = (w - 1.96) / 2;
-      for (const x of [0, w - jamb]) cast(f, x, x + jamb, 0, cap, 0.125, -0.22);
+      const jamb = (w - 2.16) / 2;
+      for (const x of [0, w - jamb]) cast(f, x, x + jamb, 0, cap, 0.125, -0.7);
+      const slot = face(mass, f.point(jamb, -0.46), f.point(w - jamb, -0.46));
+      slot.band(0, slot.length, 0, cap - 0.52, 0, slate, -0.23);
       for (let j = 0; j <= deckRises + 1; j++) {
         const y = j ? firstDeck + (j - 1) * deckPitch : 0;
         const end = j ? y + deckPitch : firstDeck;
-        lights(glass, f, jamb, w - jamb, y + 0.18, end - 0.47, 2, silver, j);
-        cast(f, jamb, w - jamb, end - 0.47, end, 0.08, -0.04);
+        lights(glass, slot, 0, slot.length, y, end - 0.52, 2, silver, j);
+        slot.band(0, slot.length, end - 0.52, end, 0.19, windows[1]);
       }
     } else cast(f, 0, w, deckRoof, cap, 0.06, -0.1);
     f.band(0, w, cap - 0.18, cap + 0.14, 0.25, silver, -0.12);

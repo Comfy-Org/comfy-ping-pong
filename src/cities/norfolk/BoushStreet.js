@@ -1,7 +1,7 @@
 import { charlottePoint, charlotteShopCurb } from './landmarks/Charlotte.js';
 import { abbeyVerge } from './props/BoushGardens.js';
 import { banks, panels } from './props/WalkRuns.js';
-import { plumePortals } from './landmarks/BoushMain.js';
+import { plumeBays, plumePortals } from './landmarks/BoushMain.js';
 import { galleryBays, galleryDoors, plumeReturn } from './landmarks/BoushPlume.js';
 import { courtBays, courtInset, greensEntry } from './landmarks/GreensCourt.js';
 import { courtEntries } from './landmarks/BoushCourt.js';
@@ -1889,15 +1889,16 @@ function yorkBlock({ brick, walks, white }, kerbs, asphalt, mass) {
 
 // Plume to Main. The two carriageways taper independently. Carry
 // the approaches around the planted island to flush crossing beds.
-function mainBlock({ brick, walks, downtown, borders, white, yellow, crossingBed, bars }, kerbs, asphalt, mass, shadows) {
+function mainBlock({ brick, walks, downtown, borders, landings, white, yellow, crossingBed, bars }, kerbs, asphalt, mass, shadows) {
   // Fill the turn pockets between the two approaches up to the noses.
   asphalt.shape([[-315, 753], [-297, 753], [-297, 764], [-315, 764]]);
   // Ease the gutter out beside the tower. Use the same taper for the
   // asphalt, edge line and stone so the old straight shoulder disappears.
-  const east = [[-296.7, 764], [-297.62, 801], [-297.71, 808], [-297.6, 820],
+  const flare = curve([-295.72, 763.58], [-296.69, 763.58], [-296.72, 764.84]);
+  const east = [flare.at(-1), [-297.62, 801], [-297.71, 808], [-297.6, 820],
     [-297.65, 827], [-298.04, 845]];
   const west = [[-315.65, 764], [-316.72, 844.3]];
-  asphalt.shape([...east, [-301.3, 845], [-299.2, 764]]);
+  asphalt.shape([...flare, ...east.slice(1), [-301.3, 845], [-299.2, 763.58]]);
   white.ribbon(east.map(([x, z]) => [x - 0.32, z]), 0.13, false);
 
   // Cut both ramp mouths out of one radius. The short stone nose
@@ -1909,7 +1910,7 @@ function mainBlock({ brick, walks, downtown, borders, white, yellow, crossingBed
   const onTurn = (i, t) => turn[i].map((v, j) => v + (turn[i + 1][j] - v) * t);
   const nose = [onTurn(4, 0.36), onTurn(4, 0.91)];
   const main = [onTurn(7, 0.36), turn.at(-1), [-249, 853.6]];
-  for (const run of [[...east, turn[1]], nose, main]) {
+  for (const run of [[...flare, ...east.slice(1), turn[1]], nose, main]) {
     banks(mass, borders, run, 0, [1]);
     kerbs.ribbon(run, 0.68, false);
   }
@@ -1926,6 +1927,24 @@ function mainBlock({ brick, walks, downtown, borders, white, yellow, crossingBed
   // Round the island of paving between the two ladder landings.
   const corner = curve([-296.63, 759.56], [-296.55, 758.03], [-294.55, 757.86]);
   const { ring } = building(408473924);
+  // Fit the flags to the different bearings of the two window walls.
+  // Keep their outer joints on the same continuous pedestrian line.
+  const walkEdge = (a, b, half) => {
+    const [x, z] = edgeFrame(a, b).point(0, half);
+    return station => x + (station - z) * (b[0] - a[0]) / (b[1] - a[1]);
+  };
+  const edgeX = walkEdge(spine[0], spine[1], 1.9);
+  for (const { panes } of plumeBays(ring)) {
+    const sill = edgeFrame(panes[1], panes[2]);
+    const width = sill.length, mid = sill.point(width / 2);
+    const length = mid[0] - edgeX(mid[1]);
+    const at = (t, d) => {
+      const [x, z] = sill.point(width / 2 - d);
+      return [x + (edgeX(z) - x) * t / length, z];
+    };
+    walks.shape([panes[1], panes[2], at(length, -width / 2), at(length, width / 2)]);
+    landings.push({ width, length, files: 4, at });
+  }
   const portal = edgeFrame(ring[6], ring[9]);
   const gutter = edgeFrame([-290.65, 757.51], [-249.1, 753.42]);
   const bank = line => {
@@ -1960,10 +1979,18 @@ function mainBlock({ brick, walks, downtown, borders, white, yellow, crossingBed
   }
   bank([...edge, gutter.point(gutter.length)]);
   const lip = [...corner, gutter.point(0), gutter.point(gutter.length)];
-  brick.shape([east[0], ...lip, [-249.1, 767], [-289.12, 767], [-289.12, 764]]);
+  brick.shape([...flare.slice().reverse(), ...lip, [-249.1, 767], [-289.12, 767], [-289.12, 764]]);
   asphalt.shape([...lip, [-249.1, 749.46], [-301, 754], [-301, 759.56]]);
-  const path = [[-292.5, 764.1], [-292, 762], [-291, 760.38], [-288.9, 759.97], [-278.3, 759.41],
+  // Carry the crossing through to the bend, leaving the full ladder
+  // width flush between the granite nose and the curved south return.
+  const path = [spine[0], [-292, 762], [-291, 760.38], [-288.9, 759.97], [-278.3, 759.41],
     [-263.39, 758.52], [-251.9, 757.42]];
+  const south = walkEdge(path[0], path[1], 1.32);
+  const north = walkEdge(path[1], path[2], 1.32);
+  const reach = z => Math.max(south(z), north(z)) + 296.6;
+  const length = reach(761.6);
+  landings.push({ length, width: 3.6, files: 4,
+    at: (t, d) => [-296.6 + t * reach(761.6 - d) / length, 761.6 - d] });
   walks.ribbon(path, 2.64, false);
   panels(downtown, path, 2.64);
   panels(downtown, [[-291, 865.4], [-240, 865.1]], 3.3);
