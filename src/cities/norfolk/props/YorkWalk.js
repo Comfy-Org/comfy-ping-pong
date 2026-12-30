@@ -57,9 +57,62 @@ export function belmontReturn({ mass, borders, paving, downtown, clay, crossingB
   paving.trim.landing(near);
 }
 
+// The two York walks end at different points on the skew crossing.
+// Bring the narrower park-side flags back to the path around the lawn.
+function parkApproach({ mass, clay, paving, crossingBed, landings }, { point }, half, link, wall, lawn) {
+  const ramp = landings.find(l => l.crossing === 400602401);
+  const depth = 2.44, lip = half + 0.31, back = half + depth;
+  const park = { width: ramp.width, length: depth, at: (t, d) => point(0.34 + d, back - t) };
+  // Trim the skew path ribbons to the two sills before the bars go on.
+  const corner = ({ at, length, width }, sign) => at(length, sign * width / 2);
+  crossingBed.shape([corner(ramp, -1), corner(ramp, 1), corner(park, -1), corner(park, 1)]);
+  const turn = landings.find(l => l.crossing === 400602406);
+  crossingBed.shape([corner(ramp, 1), corner(turn, -1), point(-4.32, -1.14), point(-1.14, -1.3)]);
+  paving.trim.landing(park);
+  for (const landing of [ramp, park]) {
+    const { at, length } = landing;
+    const [x, z] = at(0, 0), [u, v] = at(length, 0);
+    paving.plates.push([...at(length - 0.85, 0), Math.atan2(u - x, v - z)]);
+  }
+
+  // Carry the standing curb up to the Belmont ramp. On the park
+  // side the mapped path shares the lip, so use flush stones there.
+  const front = d => ramp.at(ramp.length - d, -ramp.width / 2);
+  const verge = d => park.at(park.length - d, park.width / 2);
+  const stations = [front, wall];
+  sidewalkCurb(mass, stations, 0.31);
+  paving.trim.curbBorder({ stations, width: 0.31 });
+  paving.gutter({ stations }, { frameInlets: true });
+  paving.gutter({ stations: [verge, lawn] }, { frameInlets: true });
+  paving.sill(verge(0), lawn(0));
+  clay.shape([front(0), wall(0), wall(5.44), point(3.08, -7.74), point(3.08, -5.3)]);
+
+  // Draw the park flags between the back of the curb and the tree well.
+  const start = verge(depth);
+  const { point: along, length } = edgeFrame(start, lawn(depth));
+  clay.shape([verge(0), lawn(0), lawn(depth), start]);
+  paving.trim.landing({ width: back - lip, length, at: (t, d) => along(t, d - (back - lip) / 2) });
+
+  // Project each joint of the diagonal path onto the lawn edge of
+  // the flags. The opposite end butts against the park's curved walk.
+  const { point: across } = edgeFrame(link.pts[0], link.pts.at(-1));
+  const [x, z] = start, [u, v] = along(1);
+  const gap = ([a, b]) => (a - x) * (v - z) - (b - z) * (u - x);
+  const rate = gap(across(0)) - gap(across(1));
+  const reach = d => gap(across(0, d)) / rate;
+  const span = reach(0) - 1.1;
+  const at = (t, d) => across(1.1 + (reach(d) - 1.1) * t / span, d);
+  // The mapped ribbon bows slightly between the two ends. Keep
+  // both bends under the brick and lap the backing under the sill.
+  const side = link.width / 2 + 0.16;
+  clay.shape([at(0, side), at(span + 0.42, side), at(span + 0.42, -side), at(0, -side)]);
+  paving.trim.landing({ at, length: span, width: 2.4 });
+}
+
 // West York at Belmont. The drives both come in from the tree side.
 // The opposite bank runs unbroken up to the Yarmouth zebra.
-export function yorkWalk({ mass, borders, paving, grass, clay, tables, crossingBed, landings }, york, park, garage, walk) {
+export function yorkWalk(surfaces, york, park, garage, walk, link) {
+  const { mass, borders, paving, grass, clay, tables, crossingBed, landings } = surfaces;
   const [, , a, b, c, end] = york.pts;
   const { point, length: block } = edgeFrame(a, b);
   const half = york.width / 2;
@@ -72,6 +125,7 @@ export function yorkWalk({ mass, borders, paving, grass, clay, tables, crossingB
   const start = [-474.5, 100.28];
   const wall = bank([start, a, b, c, end], -1);
   const parkBank = bank([start, [-495.99, 110.96]], 1);
+  parkApproach(surfaces, edgeFrame(york.pts[1], a), half, link, wall[0], parkBank[0]);
   const middle = bank([[-503.39, 114.64], [-528.57, 127.17]], 1);
   const west = bank([[-536.01, 130.84], c, end], 1);
 
