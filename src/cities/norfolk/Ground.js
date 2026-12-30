@@ -218,7 +218,7 @@ export class Ground {
     await breathe();
     watersideWaterfront(mass, this._lay.bind(this));
     this._streets(shadows, mass);
-    await this.chunks.preloadIds(['granby-fittings', 'saint-pauls-fittings', 'town-point-furniture']);
+    await this.chunks.preloadIds(['brambleton-fittings', 'granby-fittings', 'saint-pauls-fittings', 'town-point-furniture']);
     this._sidewalkSites = null;
     const festival = new THREE.Group();
     this.parkSpray = townPointFestival({ mass, group: festival, colliders: this.colliders, shadows, street: STREET });

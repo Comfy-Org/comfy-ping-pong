@@ -113,6 +113,15 @@ export function streetChunks(street, shadows, benches, mass) {
   }
   const loadFittings = () => import('./props/SidewalkFittings.js');
   return new CityChunks(street.group, [
+    // Keep the tree wells along Brambleton separate from the citywide
+    // crossing plates and drains, including the open grates at both ends.
+    {
+      id: 'brambleton-fittings',
+      bounds: { minX: -435, maxX: 435, minZ: -270, maxZ: 42, minY: STREET - 0.1, maxY: STREET + 1.2 },
+      ...sidewalkProps,
+      load: loadFittings,
+      build: ({ brambletonFittings }) => brambletonFittings(street._sidewalkSites.brambleton),
+    },
     // A narrow strip from the first bollards to the last tree grate.
     {
       id: 'granby-fittings',

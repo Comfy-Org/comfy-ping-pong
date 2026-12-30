@@ -2,12 +2,24 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Bake the contrasting faces into each casting before instancing it.
-// Fresh indexed parts can retain their shared corners. Mixed layouts
-// still need a common, unindexed stream for mergeGeometries.
+// For mixed castings give flat faces sequential indices. This preserves
+// their individual normals without expanding the other indexed parts.
 export function casting(pieces, { keepIndex = false } = {}) {
-  const indexed = keepIndex && pieces.every(([g]) => g.index);
+  const indexed = keepIndex && pieces.some(([g]) => g.index);
+  let sequential;
   return mergeGeometries(pieces.map(([geometry, color]) => {
     const g = geometry.index && !indexed ? geometry.toNonIndexed() : geometry;
+    if (indexed && !g.index) {
+      const count = g.attributes.position.count;
+      // Repeated ribs and braces can use the same local indices until merged.
+      sequential ??= new Map();
+      if (!sequential.has(count)) {
+        const array = count <= 65535 ? new Uint16Array(count) : new Uint32Array(count);
+        for (let i = 0; i < count; i++) array[i] = i;
+        sequential.set(count, new THREE.BufferAttribute(array, 1));
+      }
+      g.setIndex(sequential.get(count));
+    }
     const tint = new THREE.Color(color);
     const rgb = new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3);
     for (let i = 0; i < rgb.count; i++) rgb.setXYZ(i, tint.r, tint.g, tint.b);
