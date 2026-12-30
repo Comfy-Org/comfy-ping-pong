@@ -14,6 +14,7 @@ import { banks, panels } from './props/WalkRuns.js';
 import { Flat } from './geometry.js';
 import { FRONTAGE } from './materials.js';
 import { olneyGarage } from './landmarks/GranbyApproach.js';
+import { shulmanShops } from './landmarks/GranbyCivic.js';
 import { hotelDoorAxis } from './landmarks/GranbyMain.js';
 import { studioEntries, studioRecess } from './landmarks/GranbyStudios.js';
 
@@ -2081,30 +2082,63 @@ function schoolWalk({ roads, buildings, paths }, { promenade, borders, landings,
   const { length, point } = block;
   const edge = road.width / 2;
   shopBank(block, edge, { promenade, white, borders }, kerbs, asphalt, mass);
+  const corner = buildings.find(b => b.id === 408721992).ring;
+  const front = edgeFrame(corner[2], corner[3]);
+  const doors = shulmanShops(front.length, true).filter(shop => shop.door);
+  // Leave the full verge beside each entrance. Project both doorway
+  // centres onto the road before cutting the intervening parking bay.
+  const [x0, z0] = point(0), [x1, z1] = point(1);
+  const along = ({ a, b }) => {
+    const [x, z] = front.point((a + b) / 2);
+    return (x - x0) * (x1 - x0) + (z - z0) * (z1 - z0);
+  };
+  const startBay = along(doors[1]) + 2.5, endBay = along(doors[0]) - 2.5;
   const stations = [point(4.29, edge)];
-  for (const [start, depth] of [[7.4, 1.78], [42.2, 1.55]]) {
+  // The walk converges on the southern shoulder. Keep a strip of
+  // brick between its scored slabs and the back of the granite.
+  for (const [start, end, depth] of [[7.4, 27.6, 1.78], [startBay, endBay, 1.45]]) {
     for (const side of [1, -1]) {
       for (let i = 0; i <= 8; i++) {
         const u = i / 8, t = side > 0 ? u : 1 - u;
-        const along = start + (side > 0 ? 0 : 16.2) + u * 4;
-        stations.push(point(along, edge + depth * t * t * (3 - 2 * t)));
+        const s = (side > 0 ? start : end - 4) + u * 4;
+        stations.push(point(s, edge + depth * t * t * (3 - 2 * t)));
       }
     }
-    for (const t of [start + 4, start + 10.1, start + 16.2]) {
+    for (const t of [start + 4, (start + end) / 2, end - 4]) {
       white.ribbon([point(t, edge + 0.1), point(t, edge + depth - 0.18)], 0.09, false);
     }
   }
-  stations.push(point(length - 3.04, edge));
-  asphalt.shape([point(4.29, edge - 0.4), ...stations, point(length - 3.04, edge - 0.4)]);
+  // Drop the lip at the near edge of the skew zebra, then resume at
+  // grade on its far side up to the tangent of the Tazewell return.
+  const crossing = paths.find(p => p.id === 1492977167);
+  const [near, middle] = crossing.pts;
+  const fraction = (near[0] - point(length, edge)[0]) / (near[0] - middle[0]);
+  const centre = length + near[1] + fraction * (middle[1] - near[1]) - point(length, edge)[1];
+  const stop = centre - crossing.width / 2 - 0.08;
+  stations.push(point(stop, edge));
+  asphalt.shape([point(4.29, edge - 0.4), ...stations, point(stop, edge - 0.4)]);
   kerbs.ribbon(stations, 0.65, false);
   banks(mass, borders, stations, 0, [1]);
+  const lip = [point(centre + crossing.width / 2 + 0.08, edge), [-163.41, 521.9 - 1.37]];
+  kerbs.ribbon(lip, 0.65, false);
+  banks(mass, borders, lip, 0, [1], false);
   // The brick bed extends under the scored through walk. Split the
   // entrance fans at that walk, following its slight skew to Granby.
   const walk = paths.find(p => p.id === 613609610).pts;
   const [x, z] = walk[2], [u, v] = walk[1];
   const axis = h => x + (u - x) * (h - z) / (v - z);
   promenade.shape([point(4.29, edge), point(4.29, 10.8),
-    point(length - 3.04, 10.8), point(length - 3.04, edge)]);
+    [corner[2][0] + 1.3, lip[1][1]], lip[1]]);
+  for (const { a, b, depth } of doors) {
+    const width = b - a, mid = (a + b) / 2;
+    const [sx, sz] = front.point(mid, -depth);
+    const reach = sx - axis(sz) - 1.2;
+    landings.push({ length: reach, width, files: 3, at(t, d) {
+      const [px, pz] = front.point(mid + d, -depth);
+      const start = axis(pz) + 1.2;
+      return [start + (px - start) * t / reach, pz];
+    } });
+  }
   for (const [id, side, bays] of [[408721990, 7, 3], [408721994, 0, 5]]) {
     const { ring } = buildings.find(b => b.id === id);
     const wall = edgeFrame(ring[side], ring[(side + 1) % ring.length]);
