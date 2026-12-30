@@ -18,7 +18,7 @@ export const westDrives = new Map([
   [1215394597, 400602399], [1215394598, 553772607], [1215394600, 400602389],
   [1215394611, 400685133], [1492961058, 400602389],
 ]);
-export const westCrossings = [...westDrives.keys(), 400602387, 400602392, 400602403, 1324742539, 1492961056];
+export const westCrossings = [...westDrives.keys(), 400602387, 400602392, 400602401, 400602403, 400602406, 1324742539, 1492961056];
 
 export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, bars, trees, landings }, mass, shrubs, shadows) {
   const paving = freemasonPaving();
@@ -266,6 +266,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   }
   const linkTree = [-537.93, 215.77];
   gardens.well(linkTree);
+  const parkTree = [-463.05, 101.07];
+  gardens.well(parkTree);
   const yorkTrees = [
     [-503.65, 120.75], [-513.29, 126.05], [-523.34, 130.54],
     [-544.37, 140.87], [-554.25, 145.7], [-564.13, 150.53],
@@ -274,7 +276,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const sites = [
     ...pavedSites,
     [-497.42, 218.61], ...driveTrees, linkTree,
-    [-463.05, 101.07], [-474, 106.01], [-483.65, 111.31], ...yorkTrees,
+    parkTree, [-474, 106.01], [-483.65, 111.31], ...yorkTrees,
   ];
   sites.forEach((at, i) => {
     grass.disc(...at, 1.04);
@@ -353,10 +355,14 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   yarmouthCourt({ mass, borders, clay, grass, gardens, paving, setts, trees }, road(400685122),
     plan.areas.find(a => a.id === 400685123).ring, plan.buildings.find(b => b.id === 407402066).ring,
     workshop.ring, plan.buildings.find(b => b.id === 407401947).ring);
+
+  const york = road(116528464);
+  yorkWalk({ mass, borders, paving, grass, clay, tables, crossingBed, landings },
+    york, road(400602389), road(400602399), paths.get(400602402), paths.get(400602392));
   sillStones(mass, paving.plates);
 
   // Granite blocks end independently at each alley and crossing.
-  const street = road(159589315), b = street.pts, york = road(116528464);
+  const street = road(159589315), b = street.pts;
   run(street, [[-431, 173.12], b[0], [-494.12, 204.15]], [1]);
   run(street, [[-527.44, 220.64], [-536.5, 225.1]], [1]);
   run(street, [[-550.31, 231.99], [-566.7, 240.09]], [1]);
@@ -376,8 +382,6 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   paving.sill(start(0), left(0));
   clay.shape([a(0), end(0), right(0), right(2.38), a(2.38)]);
   clay.shape([left(0), start(0), start(2.38), left(2.38)]);
-  yorkWalk({ mass, borders, paving, grass, clay, tables, crossingBed, landings },
-    york, road(400602389), road(400602399), paths.get(400602402));
   for (const id of new Set(westDrives.values())) {
     const r = road(id);
     // York's walk ends at the apartment wall.
