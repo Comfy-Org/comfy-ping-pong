@@ -1,6 +1,6 @@
 import { Color } from 'three';
 import { FRONTAGE } from '../materials.js';
-import { face, brickFace, lights, shopWindows } from './StreetFront.js';
+import { face, brickFace, lights } from './StreetFront.js';
 import { edgeFrame } from './Frontage.js';
 import { roofSheets } from './parts.js';
 
@@ -116,6 +116,16 @@ function entrance(mass, wall, left, right, panes) {
   }
 }
 
+// Cut the light into the lining and turn the bevel towards the lens.
+// The same fitting runs around the bow and under the west canopies.
+function soffitLight(mass, { rect }, x, d, y) {
+  const slot = (w, h) => rect(x - w, x + w, d + h, d - h);
+  const opening = slot(0.35, 0.11).reverse();
+  mass.loft(opening, slot(0.31, 0.075).reverse(), y, y + 0.032, slate);
+  mass.block(slot(0.312, 0.077), { base: y + 0.032, top: y + 0.04, tone: diffuser, soffit: true, edges: false });
+  return opening;
+}
+
 // The marquee turns back against the wings on two smaller radii.
 // Hold their centres fixed as the brushed edge steps in to the lining.
 function marquee(mass, q, p, decks) {
@@ -153,12 +163,8 @@ function marquee(mass, q, p, decks) {
       const panel = bayPanel(outer, inner, i, j, count);
       const holes = [];
       if (!entry && bay++ % 3 === 1) {
-        const { rect, length } = face(mass, panel[0], panel[1]);
-        const slot = (w, h) => rect(length / 2 - w, length / 2 + w, -1.16 + h, -1.16 - h);
-        const opening = slot(0.35, 0.11).reverse();
-        holes.push(opening);
-        mass.loft(opening, slot(0.31, 0.075).reverse(), 3.36, 3.392, slate);
-        mass.block(slot(0.312, 0.077), { base: 3.392, top: 3.4, tone: diffuser, soffit: true, edges: false });
+        const bay = face(mass, panel[0], panel[1]);
+        holes.push(soffitLight(mass, bay, bay.length / 2, -1.16, 3.36));
       }
       mass.block(panel, { base: 3.36, top: 3.4, tone: lintel, holes, soffit: true, edges: false });
     }
@@ -392,6 +398,54 @@ function serviceBow({ mass, brick }, start, corner, end, panes) {
   return arc.map(at => at(0, 0));
 }
 
+// The west doors share the main hall's hardware and ribbed walk-off
+// mats. The narrower opening has one pair of leaves between sidelights.
+function westEntry(mass, doors, panes) {
+  const { band, length: w } = doors;
+  const leaf = w / 4;
+  lights(panes, doors, 0, w, 0.04, 3.07, 4, slate);
+  doorLanding(mass, doors, w / 2, leaf);
+  for (const x of [0, w - leaf]) {
+    band(x, x + leaf, 0, 0.32, 0.14, slate);
+    band(x + 0.048, x + leaf - 0.048, 0.32, 0.37, 0.19, silver);
+  }
+  for (const x of [0, leaf, w - leaf, w]) {
+    band(Math.max(0, x - 0.048), Math.min(w, x + 0.048), 0, 2.62, 0.154, silver);
+  }
+  band(0, w, 2.62, 2.71, 0.18, silver);
+  band(0, w, 3, 3.07, 0.15, slate);
+}
+
+function westCanopy(mass, f, l, r, depth) {
+  const { rect, band } = f;
+  const pitch = (r - l) / 4;
+  mass.loft(rect(l, r, 2.04, -0.12), rect(l, r, 0.27, -0.12),
+    3.23, 3.86, slate, { cap: true, soffit: true });
+  // Fold the standing seams over the eave and tuck their high ends
+  // under a continuous flashing below the clerestory.
+  for (let i = 0; i <= 8; i++) {
+    const x = l + i * pitch / 2;
+    const seam = d => rect(x - 0.018, x + 0.018, d + 0.071, d - 0.018);
+    mass.loft(seam(2.04), seam(0.27), 3.23, 3.86, roofs[1], { cap: true });
+  }
+  band(l - 0.032, r + 0.032, 3.84, 3.91, 0.405, silver, 0.19);
+  band(l - 0.08, r + 0.08, 3.17, 3.23, 2.12, silver, -depth);
+  band(l - 0.065, r + 0.065, 3.11, 3.17, 2.09, recess, -depth);
+  band(l - 0.08, r + 0.08, 3.05, 3.17, 2.12, silver, 2.015);
+  for (const x of [l - 0.08, r]) band(x, x + 0.08, 3.05, 3.17, 2.015, silver, 0.18);
+
+  // Continue the lining through the brick reveal to the door head.
+  // Keep both rows of lights on the same axes as the roof seams.
+  for (let i = 0; i < 4; i++) {
+    const a = l + i * pitch, x = a + pitch / 2;
+    for (const [back, front] of [[-depth, 0.53], [0.55, 1.99]]) {
+      const holes = i === 1 || i === 2 ? [soffitLight(mass, f, x, (back + front) / 2, 3.07)] : [];
+      mass.block(rect(a + 0.01, a + pitch - 0.01, front, back),
+        { base: 3.07, top: 3.11, tone: lintel, holes, soffit: true, edges: false });
+    }
+  }
+}
+
 // Keep the two banks of doors behind deep, splayed masonry returns.
 // The upper ribbon bridges both recesses under one continuous fascia.
 function westWall({ mass, brick }, service, start, panes) {
@@ -412,15 +466,13 @@ function westWall({ mass, brick }, service, start, panes) {
       const a = door.centre - width / 2, b = door.centre + width / 2;
       const bay = [point(a - 0.25), point(a, -depth), point(b, -depth), point(b + 0.25)];
       shell.push(...bay);
-      shopWindows(face(mass, bay[1], bay[2]), width / 2, width, true);
+      westEntry(mass, face(mass, bay[1], bay[2]), panes);
       for (const j of [0, 2]) brickFace(brick, bay[j], bay[j + 1], 3.86, lintel, 0, { scale: 1.12 });
       masonry(l, a - 0.25, 0, 4);
       masonry(b + 0.25, r, 0, 4);
       band(a - 0.25, b + 0.25, 3.86, 5.64, 0, recess, -depth);
       band(l, r, 3.86, 4, 0.28, lintel);
-      mass.loft(f.rect(l, r, 2.04, -0.12), f.rect(l, r, 0.27, -0.12),
-        3.23, 3.86, slate, { cap: true, soffit: true });
-      band(l - 0.08, r + 0.08, 3.11, 3.23, 2.12, silver, -depth);
+      westCanopy(mass, f, l, r, depth);
     } else {
       band(l, r, 0, 0.35, 0.25, cornice);
       if (i === 2 || i === 3) {
