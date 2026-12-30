@@ -1,23 +1,37 @@
+import { Color, Float32BufferAttribute, Path, Shape, ShapeGeometry, Vector2 } from 'three';
 import { FRONTAGE } from '../materials.js';
-import { brickPanel } from './parts.js';
 import { arch, deckLevel, rampCuts } from './MacArthur.js';
 import { around, brickFace, canopy, face, lights } from './StreetFront.js';
 import { doors } from './NorthTrim.js';
 
 const { masonry, roofs, precast, lintel, cornice, bronze, slate, silver, recess, tires, patina } = FRONTAGE;
 
-// The west aisle follows City Hall, the east aisle follows the mall.
-// Leave the two ends of each ramp clear and turn the formed panels
-// and parking stripes with the aisle rather than the world axes.
-function stalls(f, formwork, top, start, count, depths) {
-  const pitch = 2.72, length = pitch * count;
-  const [a, b] = f.point(0), [c, e] = f.point(1);
+// Cast each level right out to the stepped fascia, cutting the actual
+// ramp void out of the wearing surface. Keep the pour lines parallel
+// to the traffic lanes as the two halves change bearing.
+function deckSurface(formwork, outline, holes, aisle, y) {
+  const loop = points => points.map(([x, z]) => new Vector2(x, -z));
+  const shape = new Shape(loop(outline));
+  shape.holes = holes.map(hole => new Path(loop(hole)));
+  const slab = new ShapeGeometry(shape).rotateX(-Math.PI / 2);
+  const { position, uv } = slab.attributes;
+  const [x, z] = aisle.point(0), [u, v] = aisle.point(1);
+  const tone = new Color(silver).lerp(new Color(lintel), 0.22);
+  const colors = new Float32BufferAttribute(new Float32Array(position.count * 3), 3);
+  for (let i = 0; i < position.count; i++) {
+    colors.setXYZ(i, tone.r, tone.g, tone.b);
+    const a = position.getX(i) - x, b = position.getZ(i) - z;
+    uv.setXY(i, (a * (u - x) + b * (v - z)) / 32, (a * (v - z) - b * (u - x)) / 16);
+  }
+  slab.setAttribute('color', colors);
+  formwork.add(slab, 0, y + 0.016, 0);
+}
+
+// Keep the cross aisles open at both ends of each ramp.
+function stalls(f, top, start, count, depths) {
   for (const d of depths) {
-    const [x, z] = f.point(start + length / 2, -d - 2.52);
-    const mat = brickPanel(length, 5.04, silver, { scale: 6.2, offset: start, rise: d });
-    formwork.add(mat.rotateX(-Math.PI / 2), x, top + 0.025, z, Math.atan2(b - e, c - a));
     for (let i = 0; i <= count; i++) {
-      const t = start + pitch * i;
+      const t = start + 2.72 * i;
       f.band(t, t + 0.12, top, top + 0.052, -d, lintel, -d - 4.94);
     }
   }
@@ -52,7 +66,17 @@ function towerRoof(mass, { rect, band }, x, half, depth, top, hip) {
   band(x - half - 0.26, x + half + 0.26, top - 0.68, top, 0.75, precast, -depth - 0.26);
   band(x - eave, x + eave, top, y, 0.98, lintel, -depth - 0.46);
   const section = t => rect(x - t, x + t, 0.44, -depth - 0.46 + hip * (1 - t / eave));
-  mass.loft(section(eave), section(0.06), y, y + rise, slate, { cap: true });
+  mass.loft(section(eave), section(0.06), y, y + rise, patina, { cap: true });
+  // Carry the seams up to the ridge, shortening the last runs over
+  // the hip. Each one ends on the diagonal fold of the roof.
+  const run = depth + 0.9, count = Math.ceil(run / 1.35);
+  for (let i = 1; i < count; i++) {
+    const d = i * run / count, t = hip ? Math.min(1, (run - d) / hip) : 1;
+    for (const sign of [-1, 1]) {
+      const seam = r => rect(x + sign * r - 0.054, x + sign * r + 0.054, 0.49 - d, 0.39 - d);
+      mass.loft(seam(eave), seam(eave + (0.06 - eave) * t), y + 0.024, y + rise * t + 0.024, slate, { cap: true });
+    }
+  }
   band(x - 0.12, x + 0.12, y + rise, y + rise + 0.13, 0.51, silver, -depth - 0.46 + hip);
   const stone = d => rect(x - d, x + d, 0.57, 0.38);
   mass.loft(stone(eave), stone(0.06), y, y + rise, precast, { cap: true });
@@ -234,9 +258,12 @@ function openBays(f, formwork, top, first, last, entry = false) {
   const { length: w, point, band, panel } = f;
   const n = Math.max(1, Math.round(w / 8.6)), dx = w / n;
   for (let i = 0; i <= n; i++) {
-    const a = Math.max(0, Math.min(w - 0.79, i * dx - 0.395));
-    band(a, a + 0.79, base, parapet + 1.15, 0.16, lintel, -0.87);
-    band(a - 0.06, a + 0.85, parapet + 1.15, parapet + 1.39, 0.35, cornice, -0.93);
+    // Adjacent chords of the curved upper wall each carry half a pier.
+    const margin = first === 3 ? 0 : 0.395;
+    const centre = Math.max(margin, Math.min(w - margin, i * dx));
+    const l = Math.max(0, centre - 0.395), r = Math.min(w, centre + 0.395);
+    band(l, r, base, parapet + 1.15, 0.16, lintel, -0.87);
+    band(l - 0.06, r + 0.06, parapet + 1.15, parapet + 1.39, 0.35, cornice, -0.93);
     if (i === n) break;
     const x = (i + 0.5) * dx;
     band(x - 0.44, x + 0.44, entry ? 4.64 : base, parapet - 0.36, -4.7, cornice, -5.56);
@@ -299,8 +326,11 @@ export function southGarage(mass, bricks, glass, { ring, top }, formwork) {
   const drive = wall(26).length;
   const cut = t => axis.point(drive + t);
   const length = drive - 7.6;
-  const edge = depth => [axis.point(0, -depth), axis.point(length, -depth)];
-  const westLine = edge(9.6), westBack = edge(17);
+  // The upper floor closes against the two gabled towers but
+  // pulls back over the centre of the gallery, leaving a light well.
+  const setbacks = [[0, 4.1], [12, 4.1], [18, 9.6], [length - 22, 9.6], [length - 16, 3.2], [length, 3.2]];
+  const westLine = setbacks.map(([t, depth]) => axis.point(t, -depth));
+  const westBack = setbacks.map(([t]) => axis.point(t, -17));
   // Cut the street end of the tower out of both the core and the
   // upper slab so neither runs through its recessed glass or doors.
   const tower = wall(24);
@@ -314,24 +344,28 @@ export function southGarage(mass, bricks, glass, { ring, top }, formwork) {
   const returns = [...ring.slice(10, 13), corner, ...ring.slice(14, 22), left, right, ring[23]];
   const westCore = [joint, ...court, ...westBack, axis.point(length, -10),
     axis.point(axis.length - 3.48, -10), ...ring.slice(29), ring[0]];
-  // Follow the long curve above the lower, sawtoothed perimeter.
-  const recessed = [[248.2, 462], [249.1, 523.9], [218, 524.4], [194, 526.2],
-    [170, 530.2], [150, 535.3], [138.06, 539.4]];
-  const back = [[241, 462], [241, 516.4], [216, 517], [193, 519],
-    [169, 523.1], [150, 528.4], [138.06, 532.3]];
+  // A common set of piers describes both the outside rail and
+  // shaded wall behind it. Turn progressively towards the tower.
+  const sweep = (x, z, end) => Array.from({ length: 14 }, (_, i) => {
+    const t = i / 13;
+    return [x + (joint[0] - x) * t, z + 1.3 * t + (end - z - 1.3) * t * t];
+  });
+  const recessed = [[248.2, 462], ...sweep(249.1, 523.9, 539.4)];
+  const back = [[241, 462], ...sweep(241, 516.4, 532.3)];
   const east = [joint, ...ring.slice(1, 7), ...recessed];
   const eastCore = [joint, ...ring.slice(1, 7), ...back];
   const plate = (outline, core, y, ramp) => {
     const cuts = rampCuts(mass, y, deckLevel(4, y), [ramp]);
     mass.block(core, { holes: cuts.core, top: y - 0.38, tone: recess, edges: false });
     mass.block(outline, { holes: cuts.slab, base: y - 0.38, top: y, tone: cornice, roof: roofs[3], soffit: true });
+    deckSurface(formwork, outline, cuts.slab, ramp, y);
   };
   plate(west, westCore, lower, face(mass, axis.point(19, -40), axis.point(76, -40)));
   plate(east, eastCore, top, face(mass, [161, 489], [221, 489]));
-  stalls(axis, formwork, lower, 13, 27, [12, 23.6, 28.8, 54, 65.6, 70.8]);
-  stalls(axis, formwork, lower, 4, 26, [82.4, 87.6]);
+  stalls(axis, lower, 13, 27, [12, 23.6, 28.8, 54, 65.6, 70.8]);
+  stalls(axis, lower, 4, 26, [82.4, 87.6]);
   const straight = face(mass, [138, 454], [246, 454]);
-  stalls(straight, formwork, top, 11, 32, [9.3, 21, 26.2, 49, 59.6]);
+  stalls(straight, top, 11, 32, [9.3, 21, 26.2, 49, 59.6]);
   // Lighting spines between the double rows leave both ramps clear.
   for (const [aisle, y, depths] of [[axis, lower, [28.72, 70.72]], [straight, top, [26.12, 54.2]]]) {
     for (const d of depths) for (const x of [16, 35, 54, 73, 92]) {
@@ -357,6 +391,8 @@ export function southGarage(mass, bricks, glass, { ring, top }, formwork) {
   arcade.band(0, length, 0, terrace - 0.36, -0.46, recess, -17);
   mass.block(arcade.rect(0, length, 0, -17), { base: terrace - 0.36, top: terrace,
     tone: cornice, roof: roofs[0], edges: false });
+  const well = [axis.point(0, -0.46), axis.point(length, -0.46), ...westLine.slice().reverse()];
+  deckSurface(formwork, well, [], axis, terrace);
   gallery(mass, glass, formwork, arcade, lower, true);
   upperDeck(mass, formwork, westLine, westBack, lower);
   bankGate(mass, bricks, glass, gate, lower, formwork);
@@ -379,7 +415,14 @@ export function southGarage(mass, bricks, glass, { ring, top }, formwork) {
   bays(face(mass, ring[21], left));
   bays(face(mass, right, ring[23]));
   for (const i of [14, 15, 16, 17, 19, 20]) bays(wall(i));
+  // The uncovered strip outside the curved top storeys is a
+  // lower parking terrace. Only stripe the wider parts, leaving
+  // the taper and both driveway heads clear for circulation.
   const low = deckLevel(3, top);
+  const apron = [...ring.slice(6, 10), ...returns, ...recessed.slice().reverse()];
+  deckSurface(formwork, apron, [], straight, low);
+  stalls(wall(14), low, 2.1, 8, [1.14]);
+  stalls(wall(18), low, 1.2, 5, [1.14]);
   gallery(mass, glass, formwork, wall(18), low);
   bays(wall(10));
   const jamb = wall(11);

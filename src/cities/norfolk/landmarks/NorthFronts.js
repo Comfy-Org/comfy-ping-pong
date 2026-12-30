@@ -2,7 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { deckExit, recessedShopEdge, shopLayout, shopReturn, tazewellTrim } from './Tazewell.js';
 import { paintedFront, stoneFront } from './TazewellPair.js';
 import { entranceLights, visitorFront } from './CityHallDetails.js';
-import { civicBay, civicEntry, deckCount, deckFloors, deckStair, garageBays, hotelTrim } from './CityHallFronts.js';
+import { civicBay, civicEntry, deckCount, deckDepth, deckFloors, deckStair, garageBays, hotelTrim } from './CityHallFronts.js';
 import { hotelPodium } from './HotelArcade.js';
 import { hotelEntrance, hotelUpper } from './CityHallHotel.js';
 import { doors } from './NorthTrim.js';
@@ -91,11 +91,11 @@ function deck(mass, glass, bricks, f, top, edge) {
   const { length: w, panel, band } = f;
   const stair = edge === 6, floors = deckFloors;
   const count = deckCount(w), pitch = w / count, dy = top / floors;
-  // Only the stair keeps a backing panel on the Tazewell elevation.
-  const backing = stair ? pitch : w;
+  // Leave the open deck bays clear behind the guards.
+  const backing = stair ? pitch : deckDepth(edge) ? 0 : w;
   for (let j = 0; j < floors; j++) {
     const y = j * dy;
-    if (!stair || j) {
+    if (backing && (!stair || j)) {
       panel(0, backing, y + 0.92, y + dy - 0.31, recess, 0.04, slate);
       panel(0, backing, y + 1.16, y + 1.23, silver, 0.11);
     }

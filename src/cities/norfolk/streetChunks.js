@@ -264,6 +264,18 @@ export function streetChunks(street, shadows, benches, mass) {
         return { group: fittings };
       },
     },
+    // Load with the lot fittings, but build after the facades so parked
+    // bodies and contact shadows stay in order. The indexed wheel still
+    // shares more corners at far. Distant would repeat the same indices.
+    {
+      id: 'parking-wheels',
+      bounds: { minX: -620, maxX: 620, minZ: -620, maxZ: 620, minY: STREET - 0.01, maxY: STREET + 0.65 },
+      ...streetProps,
+      load: fittings.load,
+      build: ({ parkInLots }, bays) => ({
+        group: bays.length ? parkInLots(mass, bays, shadows, street.colliders) : new Group(),
+      }),
+    },
     // The pedestrian heads reuse every matching corner by the far tier.
     // Keep the animated circuits in their own padded draw ranges.
     {
