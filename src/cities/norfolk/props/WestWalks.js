@@ -35,7 +35,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   for (const id of [
     400602397, 400602398, 400602402, 400602386, // York and Belmont
     1304304269, 1492961057, // short Yarmouth return at York
-    400602391, 1215394599, // park arc and Bute
+    400602391, // park arc
   ]) {
     const { pts, width } = paths.get(id);
     panels(downtown, pts, width);
@@ -84,7 +84,6 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   brickWalk([[-570.5, 234.95], ...paths.get(400602385).pts.slice(1)], 2.2);
   brickWalk([...paths.get(400685115).pts.slice(0, 2), [-565.7, 246.96]]);
   brickWalk(paths.get(400685124).pts);
-  panels(downtown, [...park.pts.slice(0, 3), [-466, 182.75]], park.width);
   // The Bute walk diverges from the shop wall by up to a quarter
   // metre. Carry brick beneath the inside edge of the paving panels.
   const [eastShop, westShop] = plan.buildings.find(building => building.id === 407402823).ring;
@@ -250,6 +249,21 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
     [-446.51, 281.62], [-511.39, 311.89], [-495.53, 343.46], [-473.08, 369.57],
   ];
   pavedSites.forEach(at => gardens.well(at));
+  const driveTrees = [[-464.24, 178.48], [-475.33, 183.96]];
+  // Turn the brick around the two tree wells behind the drive ramps.
+  // Keep both rounded ends inside the gap between the parking aisles.
+  const axis = edgeFrame(...driveTrees);
+  for (const center of [0, axis.length]) {
+    const point = (t, d) => axis.point(center + t, d);
+    gardens.well(point(0));
+    const rim = Array.from({ length: 13 }, (_, i) => {
+      const angle = Math.PI * i / 12;
+      return point(1.14 * Math.cos(angle), -1.14 * Math.sin(angle));
+    });
+    const apron = [point(1.14, 2.08), ...rim, point(-1.14, 2.08)];
+    clay.shape(apron);
+    banks(mass, borders, apron, 0, [-1], false);
+  }
   const linkTree = [-537.93, 215.77];
   gardens.well(linkTree);
   const yorkTrees = [
@@ -259,7 +273,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   yorkTrees.forEach(at => gardens.well(at));
   const sites = [
     ...pavedSites,
-    [-497.42, 218.61], [-464.24, 178.48], [-475.33, 183.96], linkTree,
+    [-497.42, 218.61], ...driveTrees, linkTree,
     [-463.05, 101.07], [-474, 106.01], [-483.65, 111.31], ...yorkTrees,
   ];
   sites.forEach((at, i) => {
@@ -346,7 +360,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   run(street, [[-431, 173.12], b[0], [-494.12, 204.15]], [1]);
   run(street, [[-527.44, 220.64], [-536.5, 225.1]], [1]);
   run(street, [[-550.31, 231.99], [-566.7, 240.09]], [1]);
-  run(street, [[-430.53, 172.89], b[0], [-462.46, 188.53]], [-1]);
+  buteIsland({ mass, borders, clay, paving, crossingBed, downtown, landings },
+    street, road(400602389), park, paths);
   // The last section faces the link. Fit the channel to the actual
   // mitre and stop at the dropped curb beside the Yarmouth crossing.
   const linkBank = buteAprons({ mass, borders, clay, paving, crossingBed, landings }, street, shopWalk);
@@ -374,6 +389,58 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   farragutPark(plan, mass, trees, { clay, gardens, paving });
   const { trim, drains, plates } = paving;
   return { clay, setts, tables, trim, drains, plates, gutter: paving.gutter };
+}
+
+// The short zebra at the park drive stops inside the asphalt on both
+// sides. Take the two ramp lips from the drive width, then cut the
+// intervening flags back to the landing at the next driveway.
+function buteIsland({ mass, borders, clay, paving, crossingBed, downtown, landings }, street, drive, park, paths) {
+  const crossing = paths.get(1215394600);
+  const [bend, east, west] = street.pts;
+  const { point } = edgeFrame(east, west);
+  const { point: lane, length: depth } = edgeFrame(east, crossing.pts[1]);
+  const half = street.width / 2;
+  const ramp = side => {
+    const length = 1.62;
+    const at = (t, d) => lane(depth + side * d, side * (drive.width / 2 + length - t));
+    const landing = { at, length, width: crossing.width };
+    paving.trim.landing(landing);
+    return landing;
+  };
+  const approach = ramp(-1), island = ramp(1);
+  const other = landings.find(l => l.crossing === 1215394598 && l.at(0, 0)[0] > l.at(l.length, 0)[0]);
+  panels(downtown, [...park.pts.slice(0, -1), approach.at(0, 0)], park.width);
+  panels(downtown, [other.at(0, 0), island.at(0, 0)], paths.get(1215394599).width);
+
+  // Round the three exposed corners. Trim the square asphalt and
+  // brick fields to the same curve as the two stone gutter courses.
+  function turn(start, landing, side) {
+    const lip = landing.at(landing.length, side * (landing.width / 2 + 0.06));
+    const [x, z] = point(0, -half), [u, v] = point(1, -half);
+    const tip = point((lip[0] - x) * (u - x) + (lip[1] - z) * (v - z), -half);
+    const arc = paving.returnGutter(start, tip, lip);
+    crossingBed.shape([...arc, lip.map((v, i) => v + (tip[i] - start[i]) * 0.7),
+      start.map((v, i) => v + (tip[i] - v) * 1.7)]);
+    return arc;
+  }
+  const approachBank = [];
+  banks(mass, approachBank, [[-430.53, 172.89], bend, [-462.46, 188.53]], street.width, [-1], false);
+  const [{ stations }] = approachBank;
+  const parkTurn = turn(stations.at(-1)(0), approach, 1);
+  banks(mass, borders, [...stations.slice(0, -1).map(s => s(0)), ...parkTurn], 0, [-1]);
+  const straight = borders.at(-1).stations.slice(0, stations.length);
+  paving.gutter({ stations: straight }, { frameInlets: true });
+  for (let i = 1; i < straight.length; i++) {
+    const a = straight[i - 1], b = straight[i];
+    clay.shape([a(0), b(0), b(2.6), a(2.6)]);
+  }
+  clay.shape([...parkTurn, approach.at(0, 0), straight.at(-1)(2.6)]);
+
+  const a = turn(point(4.38, -half), island, -1).reverse();
+  const b = turn(point(7.68, -half), other, 1);
+  banks(mass, borders, [...a, ...b], 0, [-1]);
+  paving.gutter({ stations: borders.at(-1).stations.slice(a.length - 1, a.length + 1) });
+  clay.shape([...a, ...b, other.at(0, 0), island.at(0, 0)]);
 }
 
 // Between the Bute drives the two brick walks diverge from the street.
