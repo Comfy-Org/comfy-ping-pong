@@ -415,5 +415,6 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
     [304.09, 421.79], [290.8, 417.86]]);
   grass.shape([[319.46, 398.16], [326.16, 401.17], [322.41, 412.87], [315.47, 412.05]]);
   marketCrossing(avenues, path, plates, mass, refuge);
-  return { plates, details: marketDetails(mass, shade, shopAprons, garden) };
+  const arcade = buildings.find(b => b.id === 722606829);
+  return { plates, details: marketDetails(mass, shade, shopAprons, garden, arcade) };
 }

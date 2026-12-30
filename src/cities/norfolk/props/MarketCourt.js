@@ -1,7 +1,8 @@
-import { PlaneGeometry, Shape, ShapeGeometry, Vector2 } from 'three';
+import { IcosahedronGeometry, PlaneGeometry, Shape, ShapeGeometry, Vector2 } from 'three';
 import { triangleRanges } from '../../shared/StaticRange.js';
 import { FRONTAGE, flagColors, planterFinish } from '../materials.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { face } from '../landmarks/StreetFront.js';
 import { Parts } from '../landmarks/parts.js';
 import { tinted, tuft } from './MonticelloPlanters.js';
 
@@ -14,8 +15,8 @@ function inset(pieces, ring, top, tone) {
   pieces.add(tinted(new ShapeGeometry(face).rotateX(-Math.PI / 2), tone), 0, top, 0);
 }
 
-// Pick up the bow of the overhead canopy in the paving. Each radial
-// course has its own joint spacing, with clay headers at the perimeter.
+// The fan marks the junction of the diagonal walk and promenade.
+// Each radial course has its own joint spacing, with clay headers at the perimeter.
 function shopFan(pieces) {
   const at = (r, a) => [261.92 + r * Math.cos(a), 398.46 + r * Math.sin(a)];
   const half = Math.PI / 2;
@@ -53,16 +54,75 @@ function shopFan(pieces) {
   course(2.34, 2.96, 16, limestone);
   course(2.97, 3.34, 24, [precast, cornice, cornice]);
   course(3.35, 3.585, 96, FRONTAGE.brick);
+}
 
-  // Twin ribbed scraper mats on the recessed sill, split at the
-  // centre mullion. Leave the original door swing and jambs clear.
-  for (const z of [396.64, 400.28]) {
-    const mat = (l, r, w) => [[l, z - w], [r, z - w], [r, z + w], [l, z + w]];
-    inset(pieces, mat(259.65, 261.68, 1.74), 0.061, bronze);
-    inset(pieces, mat(259.72, 261.61, 1.67), 0.063, tires);
-    for (let j = 0; j < 17; j++) {
-      const x = 259.79 + 0.11 * j;
-      inset(pieces, mat(x, x + 0.033, 1.66), 0.068, slate);
+// The middle porch is set back between the two projecting pavilions.
+// Measure out from the glass here so the paired mats and four leaves
+// stay on the same module as the sidelights in eastArcade.
+function doorLanding(pieces, mass, arcade, mid) {
+  const glass = -6.6 - 0.48; // back wall and display recess
+  const { band, rect } = face(mass, arcade.point(mid, glass), arcade.point(mid + 1, glass));
+  const leaf = 0.9, joints = [-2.94, -1.69, 0, 1.69, 2.94];
+  const paving = (l, r, back, front, y, tone) => inset(pieces, rect(l, r, front, back), y, tone);
+  // Scored limestone runs from the sill to the four files of flags
+  // outside. Stop the outer two courses at the column plinths.
+  paving(-2.94, 2.94, 0.62, 4.55, 0.048, roofs[1]);
+  for (let row = 0; row < 4; row++) {
+    const d = 0.62 + row * 0.98;
+    for (let col = 0; col < joints.length - 1; col++) {
+      const tone = col === 0 || col === 3 ? roofs[2] : cornice;
+      paving(joints[col] + 0.009, joints[col + 1] - 0.009, d + 0.009, d + 0.971, 0.052, tone);
+    }
+  }
+  // A pale stone door head with a deep shadow line underneath it.
+  band(-2.56, 2.56, 2.85, 3.98, 0.6, precast, 0.15);
+  band(-2.56, 2.56, 2.85, 2.94, 0.64, cornice, 0.51);
+  band(-2.56, 2.56, 3.96, 4.08, 0.66, FRONTAGE.lintel, 0.14);
+  band(-2.56, 2.56, 4.08, 4.3, 0.36, cornice, 0.15);
+  for (const s of [-1, 1]) {
+    const centre = s * leaf;
+    const mat = (w, back, front, y, tone) => paving(centre - w, centre + w, back, front, y, tone);
+    mat(0.87, 0.26, 2.57, 0.055, bronze);
+    mat(0.824, 0.31, 2.52, 0.057, tires);
+    for (let j = 0; j < 22; j++) {
+      const d = 0.34 + j * 0.1;
+      mat(0.81, d, d + 0.046, 0.06, slate);
+    }
+    for (const side of [-1, 1]) {
+      const x = centre + side * 0.14;
+      const a = centre + side * leaf / 2;
+      band(a - 0.39, a + 0.39, 0.19, 0.35, 0.12, bronze, 0.07);
+      for (const h of [0.86, 1.38]) band(x - 0.027, x + 0.027, h, h + 0.05, 0.23, bronze, 0.06);
+      band(x - 0.023, x + 0.023, 0.84, 1.46, 0.26, silver, 0.216);
+    }
+  }
+}
+
+// Low beds fit between the square bases of the display bays. Keep
+// the coping and leaves behind the front edge of the arcade slab.
+function porchBeds(pieces, { band, rect, point }, left, right, { shrubs, street }) {
+  const mid = (left + right) / 2;
+  for (const [l, r] of [[left + 1.08, mid - 0.5], [mid + 0.5, right - 1.08]]) {
+    const step = (r - l) / 4;
+    band(l, r, 0.045, 0.2, -0.14, stone, -1.36);
+    inset(pieces, rect(l + 0.08, r - 0.08, -0.22, -1.28), 0.205, bronze);
+    for (const d of [-0.12, -1.22]) {
+      for (let i = 0; i < 4; i++) {
+        band(l + i * step, l + (i + 1) * step - 0.012, 0.2, 0.255, d, cornice, d - 0.16);
+      }
+    }
+    for (const a of [l, r - 0.16]) band(a, a + 0.16, 0.2, 0.255, -0.29, cornice, -1.21);
+    // Clip the evergreen row below the window sills, behind the flowers.
+    for (let i = 0; i < 5; i++) {
+      const t = l + 0.51 + (r - l - 1.02) * i / 4;
+      const [x, z] = point(t, -0.94);
+      const bush = new IcosahedronGeometry(1, 1).scale(0.44, 0.21 + 0.035 * Math.cos(t * 4), 0.33);
+      shrubs.add(bush, x, street + 0.34, z, t);
+    }
+    for (let i = 0; i < 8; i++) {
+      const t = l + 0.45 + (r - l - 0.9) * i / 7;
+      const [x, z] = point(t, i % 2 ? -0.63 : -0.53);
+      tuft(pieces, x, 0.21, z, 0.32 + 0.045 * Math.sin(t * 7), t, i % 3 ? null : flagColors[4]);
     }
   }
 }
@@ -85,13 +145,25 @@ function apronDrain(pieces, z) {
 
 // Narrow planting pockets below the trees and at the two median
 // noses. Use the same folded leaves as the other downtown beds.
-export function marketDetails(mass, shade, shops, { street, shadows }) {
+export function marketDetails(mass, shade, shops, garden, frontage) {
+  const { street, shadows } = garden;
   const pieces = new Parts();
   // Parts merges these geometries in order. Keep one camera and shadow
   // range per site without splitting the material into separate draws.
   const { sizes: rangeSizes, finish: finishSite } = triangleRanges(pieces.list);
   shopFan(pieces);
   finishSite();
+  if (frontage) {
+    const { ring } = frontage;
+    const arcade = face(mass, ring[10], ring[15]);
+    const north = 10.7, south = arcade.length - 10.6;
+    doorLanding(pieces, mass, arcade, (north + south) / 2);
+    finishSite();
+    for (const [a, b] of [[0, north], [south, arcade.length]]) {
+      porchBeds(pieces, arcade, a, b, garden);
+      finishSite();
+    }
+  }
   for (const z of shops) {
     apronDrain(pieces, z);
     finishSite();
