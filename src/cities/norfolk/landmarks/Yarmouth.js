@@ -120,12 +120,12 @@ export function sillBox(mass, { band, rect, point }, x, width, sill, seed) {
 
 // A low elliptical fan fits between the door rail and the existing hood.
 // Cut the glazing at equal angles so the outer panes stay narrow at the crown.
-export function transom(mass, f, x, half, head, trim, hood) {
-  const { band, panel, rect } = f;
+export function transom(mass, f, x, half, head, trim, porch) {
+  const { band, panel } = f;
   const spring = 2.175, rise = head - spring - 0.062, radius = half - 0.131;
   const section = a => {
     const r = Math.max(0.005, radius * Math.cos(a));
-    return rect(x - r, x + r, 0.178, 0.145);
+    return f.rect(x - r, x + r, 0.178, 0.145);
   };
   band(x - half, x + half, 2.12, head, 0.158, trim, 0.12);
   for (let i = 0; i < 6; i++) {
@@ -145,13 +145,13 @@ export function transom(mass, f, x, half, head, trim, hood) {
     }
     band(u - 0.106, u + 0.106, 0.665, 0.717, 0.207, trim);
   }
-  if (hood) {
+  if (porch) {
     // Fold the slate over a painted fascia and carry the standing seams
     // up to the flashing. The braces meet the back of the fascia.
-    band(x - half - 0.16, x + half + 0.16, head - 0.084, head + 0.009, 0.815, trim, 0.67);
+    porch.band(x - half - 0.16, x + half + 0.16, head - 0.084, head + 0.009, 0.815, trim, 0.67);
     for (let k = -2; k <= 2; k++) {
       const a = x + k * (half + 0.19) / 2.5;
-      const seam = d => rect(a - 0.014, a + 0.014, d + 0.04, d - 0.025);
+      const seam = d => porch.rect(a - 0.014, a + 0.014, d + 0.04, d - 0.025);
       mass.loft(seam(0.8), seam(0.14), head + 0.13, head + 0.42, t.tires, { cap: true });
     }
   }
