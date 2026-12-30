@@ -314,10 +314,6 @@ function garage(mass, stone, f, pitch) {
   band(gate, end, 4.21, arcade, -2.14, slate, -14.6);
   panel(gate, end, 0.04, 3.78, windows[2], -14.5, FRONTAGE.tires);
   garageEntry(mass, f, gate, end);
-  for (const d of [2.8, 6.4, 10.2]) {
-    band(gate, end, 3.51, 3.78, -d, windows[2], -d - 0.37);
-    band(gate + 0.65, end - 0.65, 3.46, 3.52, -d - 0.08, lintel, -d - 0.19);
-  }
 }
 
 // The pavilion aisle meets the east return below the two stone

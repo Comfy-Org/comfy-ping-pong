@@ -1,4 +1,4 @@
-import { brickFace } from './StreetFront.js';
+import { brickFace, face } from './StreetFront.js';
 import { FRONTAGE } from '../materials.js';
 
 const { bronze, cornice, lintel, recess, shop, silver, slate, tires, windows } = FRONTAGE;
@@ -336,8 +336,66 @@ function readerIsland(mass, { point, band, panel }, x) {
     band(t - 0.018, t + 0.018, 0.89, 1.3, -2.53, slate, -2.97);
     band(t - 0.038, t + 0.038, 0.98, 1.046, -2.62, tires, -2.88);
   }
-  band(x - 0.19, x + 0.19, 0.27, 3.78, -6.35, FRONTAGE.roofs[1], -7.1);
-  for (const y of [0.62, 1.06]) panel(x - 0.19, x + 0.19, y, y + 0.12, lintel, -6.33);
+}
+
+// The second beam lands on the two reader islands. Keep the impact
+// sleeves on the concrete and flare the capitals up under the beam.
+function lanePier(mass, { rect, band }, x, depth, rear) {
+  const base = rear ? 0.04 : 0.27;
+  const section = (w, d) => rect(x - w, x + w, -depth + d, -depth - d);
+  const concrete = rear ? windows[2] : FRONTAGE.roofs[1];
+  const foot = section(0.251, 0.37), shaft = section(0.19, 0.286);
+  mass.loft(foot, foot, base, 1.13, slate);
+  mass.loft(foot, shaft, 1.13, 1.25, concrete);
+  mass.loft(shaft, shaft, 1.25, 3.12, concrete);
+  mass.loft(shaft, section(0.46, 0.286), 3.12, 3.46, concrete, { cap: true });
+  band(x - 0.46, x + 0.46, 3.46, 3.51, -depth + 0.18, tires, -depth - 0.18);
+  for (const y of [0.54, 0.94]) {
+    const stripe = section(0.256, 0.375);
+    mass.loft(stripe, stripe, y, y + 0.102, rear ? windows[3] : lintel, { cap: true, soffit: true });
+  }
+}
+
+// Form the lining in pours between the overhead beams. The rub rail
+// and its reflectors stay behind the white edge line on each side.
+function laneWall(mass, { point }, edge, side, cuts) {
+  const at = d => point(edge + side * 0.18, -d);
+  const end = at(cuts.at(-1));
+  const wall = side > 0 ? face(mass, at(0), end) : face(mass, end, at(0));
+  const span = (a, b) => side > 0 ? [a, b] : [wall.length - b, wall.length - a];
+  for (let i = 1; i < cuts.length; i++) {
+    const a = cuts[i - 1], b = cuts[i], tone = [cornice, windows[3], windows[2]][i - 1];
+    for (let j = 0; j < 2; j++) {
+      const start = a + j * (b - a) / 2;
+      const panel = span(start + 0.018, start + (b - a) / 2 - 0.018);
+      wall.panel(...panel, 0.38, 1.19, tone, 0.024);
+      wall.panel(...panel, 1.22, 3.75, tone, 0.024, tires);
+    }
+    wall.band(...span(a, b), 0.76, 1.02, 0.092, tires);
+    wall.band(...span(a, b), 1.02, 1.066, 0.103, tone);
+    wall.band(...span(a, a + 0.34), 1.19, 3.51, 0.127, tone);
+    wall.band(...span(a + 0.09, a + 0.25), 0.814, 0.965, 0.108, FRONTAGE.theatreBlock, 0.09);
+  }
+}
+
+// Line up the recessed light housings with the three driving lanes.
+// The rear pair of columns leaves the cross aisle beyond the readers open.
+function garageAisle(mass, f, l, r, lane) {
+  const cuts = [2.8, 6.4, 10.2, 14.5];
+  laneWall(mass, f, l, 1, cuts);
+  laneWall(mass, f, r, -1, cuts);
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const d = cuts[i];
+    f.band(l, r, 3.51, 3.78, -d, windows[2], -d - 0.37);
+    if (i) {
+      for (const x of [l + lane, r - lane]) lanePier(mass, f, x, d + 0.185, i === 2);
+    }
+    for (let j = 0; j < 3; j++) {
+      const x = l + (j + 0.5) * lane;
+      f.band(x - 0.91, x + 0.91, 3.446, 3.51, -d + 0.012, tires, -d - 0.38);
+      f.band(x - 0.84, x + 0.84, 3.418, 3.446, -d - 0.054, i === 2 ? silver : lintel, -d - 0.316);
+    }
+  }
 }
 
 // Recess a narrow slot drain behind each sill. Short lengths of
@@ -377,6 +435,7 @@ function laneKerb(mass, { band, rect }, edge, side) {
 export function garageEntry(mass, f, l, r) {
   const { band, panel } = f;
   const lane = (r - l) / 3;
+  garageAisle(mass, f, l, r, lane);
   laneKerb(mass, f, l, 1);
   laneKerb(mass, f, r, -1);
   for (let i = 0; i < 3; i++) {
