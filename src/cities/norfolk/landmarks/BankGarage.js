@@ -143,9 +143,62 @@ function bayScreens(mass, { band, rect, panel }, left, right) {
   band(left, right, 0.14, 0.208, -0.192, precast, -0.26);
 }
 
+// Carry the joints of the ground aisle up the recessed wall. Stop
+// the lighter concrete below the beam shadow and return the ribs
+// from the face beam to the back wall on the two panel axes.
+function upperAisle(mass, { band, panel, rect }, left, right, floor, soffit) {
+  const pitch = (right - left) / 4;
+  for (let j = 0; j < 4; j++) {
+    const a = left + j * pitch;
+    panel(a + 0.017, a + pitch - 0.017, floor + 0.25, soffit, FRONTAGE.windows[3], -4.66, tires);
+  }
+  band(left, right, floor, floor + 0.25, -4.49, slate, -4.72);
+  band(left, right, floor + 1.2, floor + 1.29, -4.61, roofs[1], -4.7);
+  const beam = soffit - 0.263;
+  band(left, right, beam, soffit, -1.43, slate, -1.82);
+  for (const x of [left + pitch, right - pitch]) {
+    const rib = half => rect(x - half, x + half, -0.62, -4.69);
+    mass.loft(rib(0.085), rib(0.15), beam + 0.012, soffit, roofs[1], { soffit: true });
+  }
+  const mid = (left + right) / 2;
+  const cap = half => rect(mid - half, mid + half, -2.82 + half, -2.82 - half);
+  mass.loft(cap(0.24), cap(0.43), soffit - 0.48, soffit - 0.13, roofs[1], { soffit: true });
+  band(mid - 0.43, mid + 0.43, soffit - 0.13, soffit, -2.39, cornice, -3.25);
+  for (const h of [1.39, 1.55]) {
+    band(mid - 0.255, mid + 0.255, floor + h, floor + h + 0.073, -2.545, silver, -3.095);
+  }
+
+  // Fold the tray under the crossbeam. Leave a strip of housing
+  // visible between the two bevelled diffusers and around their ends.
+  const tray = inset => rect(mid - 1.39 + inset, mid + 1.39 - inset, -1.45 - inset, -1.8 + inset);
+  mass.loft(tray(0.025), tray(0), beam - 0.082, beam, recess, { soffit: true });
+  for (const x of [mid - 0.67, mid + 0.67]) {
+    const lens = inset => rect(x - 0.638 + inset, x + 0.638 - inset, -1.5 - inset, -1.75 + inset);
+    mass.loft(lens(0.03), lens(0), beam - 0.123, beam - 0.082, lintel, { soffit: true });
+  }
+}
+
+// Fit each round riser between the coping and the underside of the
+// next beam. Both sockets sit behind the continuous steel guard.
+function deckRiser(mass, { point, band }, x, bottom, top) {
+  const ring = radius => Array.from({ length: 8 }, (_, i) => {
+    const angle = i * Math.PI / 4;
+    return point(x + radius * Math.cos(angle), -0.47 - radius * Math.sin(angle));
+  });
+  const shaft = ring(0.067), collar = ring(0.096);
+  band(x - 0.126, x + 0.126, bottom, bottom + 0.037, -0.344, roofs[1], -0.596);
+  mass.loft(collar, collar, bottom + 0.037, bottom + 0.129, slate);
+  mass.loft(collar, shaft, bottom + 0.129, bottom + 0.165, silver);
+  mass.loft(shaft, shaft, bottom + 0.165, top - 0.154, silver);
+  mass.loft(shaft, collar, top - 0.154, top - 0.119, roofs[1]);
+  mass.loft(collar, collar, top - 0.119, top, slate);
+}
+
 // Split the precast spandrels at their bearings. The framing and
 // lights sit behind the outer guard so the openings keep their depth.
-function deckBay(mass, { band, rect, panel }, left, right, top, rise) {
+function deckBay(mass, f, start, end, top, rise) {
+  const { band, rect, panel } = f;
+  const left = start + 0.51, right = end - 0.51;
   const mid = (left + right) / 2;
   for (let k = 0; k <= 7; k++) {
     const y = top - (7 - k) * rise;
@@ -186,9 +239,8 @@ function deckBay(mass, { band, rect, panel }, left, right, top, rise) {
       mass.loft(pad, pad, soffit - 0.066, soffit, tires);
     }
     if (!k) continue; // The taller ground aisle has its own beam and paired lights.
-    band(left, right, soffit - 0.263, soffit, -1.43, slate, -1.82);
-    band(mid - 1.39, mid + 1.39, soffit - 0.345, soffit - 0.263, -1.463, recess, -1.787);
-    band(mid - 1.29, mid + 1.29, soffit - 0.378, soffit - 0.345, -1.487, lintel, -1.749);
+    upperAisle(mass, f, start, end, y, soffit);
+    deckRiser(mass, f, mid, y + 0.759, soffit - 0.15);
   }
 }
 
@@ -231,12 +283,11 @@ function bays(mass, f, count, top, rise) {
     }
     if (i < count) {
       const right = Math.min(w - 0.51, (i + 1) * pitch);
-      deckBay(mass, f, x + 0.51, right - 0.51, top, rise);
+      deckBay(mass, f, x, right, top, rise);
       lowerAisle(mass, f, x, right);
       bayScreens(mass, f, x + 0.51, right - 0.51);
       const mid = (x + right) / 2;
       band(mid - 0.24, mid + 0.24, 0, top - 0.4, -2.56, slate, -3.08);
-      band(mid - 0.06, mid + 0.06, 4.36, top, -0.39, silver, -0.51);
     }
   }
 }
