@@ -202,6 +202,55 @@ function stubStreetCanvas(t) {
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
 }
 
+test('downtown landmarks share one download and keep separate glazing and granite draws', async t => {
+  stubStreetCanvas(t);
+  const chunks = streetChunks({ group: new Group() }, new Shadows(), [], new Massing());
+  const glass = 'andrews-glazing', stone = 'epworth-stone';
+  const loader = chunks.chunks.get('pavilion').load;
+  for (const id of [glass, stone]) assert.equal(chunks.chunks.get(id).load, loader);
+  const school = await chunks.preloadId(glass, {
+    streetBrick: new Parts(), towerPanes: new Massing(), roofDecks: new Parts(),
+  });
+  assert.equal(chunks.get(stone), undefined);
+  const church = await chunks.preloadId(stone);
+  assert.ok(await chunks.preloadId(glass) === school);
+  assert.ok(await chunks.preloadId(stone) === church);
+  for (const id of chunks.chunks.keys()) {
+    if (id !== glass && id !== stone) chunks.chunks.delete(id);
+  }
+  for (const id of [glass, stone]) {
+    assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(chunks.get(id).group)));
+  }
+
+  // Keep the entrance steps and the passage between the church piers.
+  assert.equal(school.groundAt(-182, 395), -1.2);
+  const blocked = (x, z) => church.colliders.some(c =>
+    x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ);
+  assert.equal(blocked(-289, 258), true);
+  assert.equal(blocked(-287, 258), false);
+
+  // At the corner the first and last panes can be visible together.
+  // Compare the packed draw to a direct per-pane test in source order.
+  const corner = new Box3(new Vector3(-189, -2, 388), new Vector3(-179, 10, 398));
+  const tower = chunks.chunks.get(stone).box;
+  const position = { x: -182, z: 395 };
+  chunks.update(position, corner, tower);
+  assert.ok(church.group.visible && school.group.visible);
+  const { geometry } = school.group;
+  const xyz = geometry.attributes.position.array, expected = [];
+  for (let i = 0; i < xyz.length; i += 18) {
+    const box = new Box3().setFromArray(xyz.subarray(i, i + 18)).translate(school.group.position);
+    if (corner.intersectsBox(box)) for (let j = 0; j < 6; j++) expected.push(i / 3 + j);
+  }
+  assert.ok(expected.length < expected.at(-1) - expected[0] + 1);
+  assert.deepEqual(Array.from(geometry.index.array.subarray(0, geometry.drawRange.count)), expected);
+  chunks.update(position, tower, corner);
+  assert.equal(school.group.visible, false);
+  chunks.update(position, corner);
+  assert.equal(church.group.visible, false);
+  assert.equal(school.group.visible, true);
+});
+
 test('Scope gardens share the arena download and preserve animated bounds and seat tiers', async t => {
   stubStreetCanvas(t);
   const benches = [], chunks = streetChunks({ group: new Group() }, new Shadows(), benches);

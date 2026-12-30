@@ -7,7 +7,7 @@ import { Traffic } from '../../vehicles/Traffic.js';
 import { makeCar } from '../../vehicles/Cars.js';
 import { junctionPhase, norfolkRoutes } from './Traffic.js';
 import { BEARING, WALK, toward } from './frame.js';
-import { plan, MEWS, PLAZA, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
+import { plan, MEWS, PLAZA, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
 import { boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach } from './SaintPauls.js';
 import { paveApproach } from './Median.js';
 import { arenaGardens, arenaRoad, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
@@ -32,7 +32,6 @@ import { stationPlanting } from './landmarks/FireStation.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
 import { streetChunks } from './streetChunks.js';
 import { isTransitCenter } from './TransitLayout.js';
-import { andrews } from './landmarks/Andrews.js';
 import { bendFootprint } from './landmarks/FreemasonBend.js';
 import { myersCourt } from './landmarks/FreemasonCorner.js';
 import { fountainId, fountainPark } from './landmarks/FountainPark.js';
@@ -46,7 +45,6 @@ import { granbyStudios } from './landmarks/GranbyStudios.js';
 import { martin } from './landmarks/Martin.js';
 import { addBoush } from './landmarks/Boush.js';
 import { bankFootprint, bankId } from './landmarks/BoushBank.js';
-import { epworth, epworthId, epworthWalls } from './landmarks/Epworth.js';
 import { addExchangeBlock } from './landmarks/Exchange.js';
 import { addSkyline } from './landmarks/Skyline.js';
 import { watersideDrive } from './WatersideDrive.js';
@@ -628,9 +626,8 @@ export class Ground {
         this.colliders.push(...this.academy.colliders);
         continue;
       }
-      if (b.id === 408624596) {
-        this.andrews = andrews(mass, streetBrick, towerPanes, roofDecks, b, shadows);
-        this.chunks.addStatic('andrews-glazing', this.andrews.screens, SCREEN_RANGES);
+      if (b.id === ANDREWS) {
+        this.andrews = await this.chunks.preloadId('andrews-glazing', { streetBrick, towerPanes, roofDecks });
         continue;
       }
       if (b.id === canopyId) {
@@ -695,17 +692,8 @@ export class Ground {
           if (length > 4) shadows.pad((x + u) / 2, STREET, (z + v) / 2, length, 0.16, Math.atan2(z - v, u - x), 2.5);
         }
       }
-      if (b.id === epworthId && b.ring.length === 9) {
-        shadows.pad(-286.97, STREET, 256.4, 5.58, 5.58, 0, 0.55);
-        const church = new THREE.Mesh(epworth(mass, b), surface.epworthStone());
-        church.name = 'Epworth granite';
-        church.position.y = STREET;
-        church.castShadow = church.receiveShadow = true;
-        // Split at jumps between the nave, tower and turrets while
-        // keeping the granite in one draw for each pass.
-        this.chunks.addStatic('epworth-stone', church, {
-          cullRanges: true, rangeSize: nearbyTriangleRanges(church.geometry.attributes.position.array, 6, 384),
-        });
+      if (b.id === EPWORTH && b.ring.length === 9) {
+        await this.chunks.preloadId('epworth-stone');
         continue;
       }
       if (b.id === 722606829) {
@@ -882,8 +870,8 @@ export class Ground {
     for (const b of plan.buildings) {
       // Canopies and the academy's open porticoes have their own supports.
       if (b.id === academyId || isTransitCenter(b.id) || b.kind === 'roof' || !inSquare(b.box)) continue;
-      if (b.id === epworthId && b.ring.length === 9) {
-        this.colliders.push(...epworthWalls(b.ring));
+      if (b.id === EPWORTH && b.ring.length === 9) {
+        this.colliders.push(...this.chunks.get('epworth-stone').colliders);
         continue;
       }
       if (b.id === 407402659) {

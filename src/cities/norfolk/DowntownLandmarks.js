@@ -1,0 +1,23 @@
+import { Mesh } from 'three';
+import { epworthStone } from './materials.js';
+import { STREET } from './landmarks/Podium.js';
+import { epworth, epworthWalls } from './landmarks/Epworth.js';
+import { andrews } from './landmarks/Andrews.js';
+
+// Share the pavilion download, but build each facade in footprint order
+// while the street's masonry, glazing and shadow batches are still open.
+export { buildPavilion } from './landmarks/PerryPavilion.js';
+
+export function buildEpworth(mass, site, shadows) {
+  shadows.pad(-286.97, STREET, 256.4, 5.58, 5.58, 0, 0.55);
+  const group = new Mesh(epworth(mass, site), epworthStone());
+  group.name = 'Epworth granite';
+  group.position.y = STREET;
+  group.castShadow = group.receiveShadow = true;
+  return { group, colliders: epworthWalls(site.ring) };
+}
+
+export function buildAndrews(mass, site, shadows, { streetBrick, towerPanes, roofDecks }) {
+  const entry = andrews(mass, streetBrick, towerPanes, roofDecks, site, shadows);
+  return { group: entry.screens, ...entry };
+}

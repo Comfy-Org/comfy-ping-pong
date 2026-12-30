@@ -5,7 +5,7 @@ import { Massing } from '../geometry.js';
 import { around, face } from './StreetFront.js';
 import { bar, fanlight } from './NorthTrim.js';
 
-export const epworthId = 408624618;
+export { EPWORTH as epworthId } from '../plan.js';
 const { stone, cornice, slate, masonry, windows, bronze, lancet, recess, tires, silver, patina } = FRONTAGE;
 const granite = silver, trim = masonry[3], tile = masonry[0];
 const rect = (x, z, w, d) => [[x - w, z - d], [x + w, z - d], [x + w, z + d], [x - w, z + d]];

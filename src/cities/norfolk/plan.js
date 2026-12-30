@@ -28,6 +28,9 @@ import { toGame, WALK } from './frame.js';
 /** The two the scene is for: Norfolk Scope's arena and Chrysler Hall, by OpenStreetMap's ids. (They're built by hand: landmarks/.) */
 export const SCOPE_ARENA = 407402676;
 export const CHRYSLER_HALL = 407401696;
+// The street needs these footprint IDs before the downtown builders load.
+export const EPWORTH = 408624618;
+export const ANDREWS = 408624596;
 export const SOURCE = data.source;
 
 const area2 = (ring) => {
