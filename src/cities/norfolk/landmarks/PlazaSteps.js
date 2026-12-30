@@ -584,9 +584,12 @@ export function stairFront(parts, point, first, last, turn, street, shadows, sou
       for (let j = 0; j < uv.count; j++) uv.setX(j, 0.5 + uv.getX(j) * 4 / pitch);
       walls.add(panel, x, 0, z, turn);
     };
-    const seat = -0.42;
-    const reach = 0.38 + (depth - 0.38) * 0.43;
-    const spread = pitch * 0.315;
+    // Step the bearing with the upper garden. The two halves of
+    // the retaining panel fold back to the joint behind each fork.
+    // Keep the outside edge of the foot on the survey line.
+    const seat = -0.46 + rise * 0.29;
+    const reach = 0.38 + (depth - 0.38) * 0.54;
+    const spread = pitch * 0.34;
     // Hold the concrete foot on the wall strip. Above it, two tapered
     // arms turn out over the lawn to carry the edges of the trough.
     stone.add(casting([
@@ -596,11 +599,14 @@ export function stairFront(parts, point, first, last, turn, street, shadows, sou
     ], 0.047), x, 0, z, turn);
     for (const side of [-1, 1]) {
       const cheek = side * pitch / 4;
+      const panel = (y, gap, out) => [y, width / 2 - gap, out + 0.07, cheek, (0.07 - out) / 2];
       fluted([
-        [street + 0.26, width / 2 - 0.09, 0.34, cheek, -0.021],
-        [street + 0.45, width / 2 - 0.15, 0.32, cheek, -0.021],
-        [seat, width / 2 - 0.46, 0.22, cheek, -0.016],
-      ], 0.045);
+        panel(street + 0.26, 0.06, 0.19),
+        panel(street + 0.43, 0.06, 0.21),
+        panel(seat - 0.39, 0.18, 0.17),
+        panel(seat - 0.08, 0.28, reach * 0.68),
+        panel(seat, 0.28, reach * 0.68),
+      ], 0.06);
       const arm = (h, offset, w, out) => [h, w, out + 0.12, side * offset, (0.12 - out) / 2];
       stone.add(casting([
         arm(street + 0.32, 0.17, 0.32, 0.21),
@@ -615,7 +621,7 @@ export function stairFront(parts, point, first, last, turn, street, shadows, sou
     // Fan the soffit out from the two bearings. Keep the ribbed face
     // upright above the fold and draw its ends back to the joint.
     const bed = (y, span, out, cut) => [y, span, out, 0, -out / 2, 0, cut];
-    const fold = seat + (rim - 0.19 - seat) * 0.55;
+    const fold = seat + (rim - 0.19 - seat) * 0.46;
     const cut = Math.min(0.48, depth * 0.38);
     stone.add(casting([
       bed(seat, width - 0.74, reach, 0.12),
@@ -638,15 +644,28 @@ export function stairFront(parts, point, first, last, turn, street, shadows, sou
       const crown = new THREE.IcosahedronGeometry(1, 1).rotateY(seed).scale(stride * 0.87, h, depth * 0.42);
       border.add(tinted(crown, leafTints[(i + j) % 4]), u, rim + 0.56 * h, v, turn);
     }
-    // Only the wide lawn has room for a lower planting shelf. Stop
-    // inside the cantilever and leave the paved return at each end.
+    // On the wide lawn a second, lower terrace steps up towards
+    // the grand stair. Keep the battered foot under the original
+    // hedge and return both ends under the cantilever above.
     if (south) {
-      const reach = depth * 0.79;
+      const lip = street + 0.32 + 0.19 * rise;
+      const front = depth * 0.86, back = 0.24;
+      const centre = -(front + back) / 2;
+      const course = (y, inset) => [y, width - 0.16 - 2 * inset,
+        front - back - 2 * inset, 0, centre];
+      trim.add(casting([course(street, 0.16), course(street + 0.09, 0.16)], 0.16), x, 0, z, turn);
+      fluted([course(street + 0.09, 0.12), course(lip - 0.17, 0.04),
+        course(lip - 0.11, 0.04)], 0.22);
+      cap.add(casting([course(lip - 0.11, 0.02), course(lip - 0.08, 0),
+        course(lip - 0.02, 0), course(lip, 0.025)], 0.24), x, 0, z, turn);
+      const soil = casting([course(lip, 0.16), course(lip + 0.01, 0.16)], 0.14);
+      border.add(tinted(soil, FRONTAGE.bronze), x, 0, z, turn);
       for (let j = 0; j < n; j++) {
-        const [u, v] = point(t + (j + 0.5 - n / 2) * stride, reach * 0.65);
-        const h = 0.26 + 0.06 * Math.cos(t + j * 1.3);
-        const shrub = new THREE.IcosahedronGeometry(1, 1).rotateY(j).scale(stride, h, reach * 0.48);
-        border.add(tinted(shrub, leafTints[(i + j) % 3]), u, street + h * 0.72, v, turn);
+        const [u, v] = point(t + (j + 0.5 - n / 2) * stride, -centre);
+        const h = 0.21 + 0.06 * Math.cos(t + j * 1.3);
+        const shrub = new THREE.IcosahedronGeometry(1, 1).rotateY(j)
+          .scale(stride * 0.81, h, (front - back) * 0.42);
+        border.add(tinted(shrub, leafTints[(i + j) % 3]), u, lip + h * 0.58, v, turn);
       }
     }
     const [sx, sz] = point(t, depth * 0.42);

@@ -139,9 +139,23 @@ function stairGutter(mass, bank) {
   }
 }
 
+// Lay the flags between two cuts. Each end can take the bearing
+// of a different sidewalk or dropped kerb.
+function landingFlags(landings, start, end, width) {
+  const [a, b] = start, [c, e] = end;
+  const length = Math.hypot(c[0] - a[0], c[1] - a[1]);
+  landings.push({ length, width, at(t, d) {
+    const u = t / length, v = 0.5 + d / width;
+    return a.map((x, j) => (x + (c[j] - x) * u) * (1 - v) + (b[j] + (e[j] - b[j]) * u) * v);
+  } });
+}
+
 function monticello({ brick, white, yellow, borders, walks, landings, bars }, kerbs, road, mass) {
-  const west = [[-107.86, 69.42], [-105.2, 78], [-102.6, 90], [-101.55, 99],
-    [-101.72, 101.3], [-102.5, 103.3], [-104.1, 105.1], [-106.94, 106.2]];
+  // The west corner sits north of both tracks. Turn the gutter
+  // between the two dropped sills, leaving the whole track bed flush.
+  const approach = shoulder([-107.86, 69.42], [-104.8, 79.3], [-102.86, 87.8], [-101.95, 95.6], 14);
+  const radius = shoulder([-101.48, 99.92], [-101.38, 100.86], [-103.12, 100.98], [-104.7, 100.98], 10);
+  const west = [...approach, ...radius, [-108.32, 100.98], [-110.22, 101.01]];
   // Turn the terrace-side gutter gradually into Charlotte. Fit the
   // curve to the last straight on Monticello and the first lane on
   // Charlotte, keeping both crosswalk heads on the low part of the fan.
@@ -160,7 +174,7 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
   });
   const turn = [[-117.8, 110.68], ...inside, [-97.71, 124.42]];
   const gutter = terraceCurb(turn.slice().reverse());
-  road.shape([...west, [-107, 108.6], [-117.8, 108.6], ...turn, [-97.47, 126.37],
+  road.shape([...west, [-110.22, 108.6], [-117.8, 108.6], ...turn, [-97.47, 126.37],
     [-76, 125.25], [-75.6, 123.31],
     [-74.2, 121.42], [-71.1, 120.02], [-68, 120], [-68, 104.32], ...east.slice().reverse()]);
   kerbs.ribbon(turn, 0.7, false);
@@ -171,18 +185,35 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
   const north = [-106.49, 100.98], south = [-107.04, 110.94];
   const track = edgeFrame(north, south);
   bars.stripes([track.point(0.28), track.point(track.length - 0.44)], 3.2, 0.56, 0.61);
-  for (const [lip, foot] of [[north, [-106.41, 99.17]], [south, [-107.14, 112.15]]]) {
-    const { length, point } = edgeFrame(foot, lip);
-    landings.push({ length, at: point, width: 3.2 });
-  }
+  const far = edgeFrame([-107.14, 112.15], south);
+  landings.push({ length: far.length, at: far.point, width: 3.2 });
+  // Close the break in the mapped walk at the turn. The two
+  // perpendicular ramps share one level landing at the survey node.
+  const walk = plan.paths.find(p => p.id === 1324738438);
+  const [, previous, joint, next, last] = walk.pts;
+  const near = edgeFrame(previous, joint), across = edgeFrame(next, last);
+  const half = walk.width / 2;
+  const left = near.point(near.length, -half), right = near.point(near.length, half);
+  const westSill = track.point(0, -1.6), eastSill = track.point(0, 1.6);
+  landingFlags(landings, [across.point(0, half), across.point(0, -half)], [westSill, left], walk.width);
+  landingFlags(landings, [left, right], [westSill, eastSill], 3.2);
+  const dropped = edgeFrame(approach.at(-1), radius[0]);
+  const end = d => dropped.point(dropped.length / 2 + d);
+  landingFlags(landings, [right, near.point(near.length - walk.width, half)], [end(1.6), end(-1.6)], 3.2);
+  brick.shape([next, [-105, 93], ...west.slice(approach.length - 1)]);
   sidewalkCurb(mass, gutter.filter(at => at(0)[0] > -105.22), 0.3);
   sidewalkCurb(mass, gutter.slice(-2), 0.3);
   borders.push({ stations: gutter, width: 0.3 });
   kerbs.ribbon(west, 0.66, false);
   kerbs.ribbon(east, 0.66, false);
   // Reverse the west bank so its clay margin faces the through walk.
-  const outside = terraceCurb([[-109.53, 62.1], ...west.slice(0, 3), [-101.95, 95.6]].reverse());
-  sidewalkCurb(mass, outside, 0.3);
+  const outside = terraceCurb([[-109.53, 62.1], ...west].reverse());
+  const rounded = outside.slice(2, 2 + radius.length);
+  const straight = outside.slice(2 + radius.length);
+  sidewalkCurb(mass, rounded, 0.3);
+  sidewalkCurb(mass, straight, 0.3, true, false);
+  stairGutter(mass, rounded);
+  stairGutter(mass, straight);
   borders.push({ stations: outside, width: 0.3 });
   const bank = terraceCurb(east);
   const cornerStart = stairBend.length;
@@ -242,7 +273,7 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
   landings.push({ length: 4.2, width: 3.2, at: landing });
 
   // The turning pocket tapers out before the zebra crossing.
-  white.ribbon([[-107.55, 69.35], [-104.88, 78], [-102.26, 90], [-101.7, 95]], 0.14, false);
+  white.ribbon(straight.slice(0, -1).map(at => at(-0.36)), 0.14, false);
   white.ribbon(bank.slice(0, cornerStart).map(at => at(-0.36)), 0.14, false);
   for (const [x, z, end] of [[-104.42, 68.71, -98.44], [-94.11, 66.57, -86.58]]) {
     for (let t = 1; t < 26; t += 9) {
@@ -461,16 +492,8 @@ function arcadeWalk(brick, borders, landings, kerbs, road, mass) {
   road.shape([...lane, [-120.18, 77.02], [-121.15, 72.05], [-123.9, 60.84]]);
   road.shape([...edge.slice(2), [-127.17, 96.88], [-130.76, 82.15], [-120.04, 81.98], [-120.18, 77.02]]);
 
-  // Set out the flags between pairs of cross sections. Mitre the
-  // joints into the inside corner and leave clay around the outer arc.
-  function flags(start, end, width) {
-    const [a, b] = start, [c, e] = end;
-    const length = Math.hypot(c[0] - a[0], c[1] - a[1]);
-    landings.push({ length, width, at(t, d) {
-      const u = t / length, v = 0.5 + d / width;
-      return a.map((x, j) => (x + (c[j] - x) * u) * (1 - v) + (b[j] + (e[j] - b[j]) * u) * v);
-    } });
-  }
+  // Mitre the joints into the inside corner and leave clay around the outer arc.
+  const flags = (start, end, width) => landingFlags(landings, start, end, width);
   const joint = [[-126.41, 70.8], [-123.61, 70.8]];
   flags([[-126.8, 63.77], [-124.53, 63.77]], joint, 2.5);
   flags(joint, [[-125.93, 79.42], [-123.09, 79.42]], 2.72);
