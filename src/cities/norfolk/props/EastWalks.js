@@ -158,6 +158,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   const lincolnWalk = [path(1304466649)[1], [447.74, -332.2]];
   pave([path(1304466649)[0], ...lincolnWalk]);
   panels(downtown, [lincolnWalk[1], worksEnd], 2.4);
+  const northRun = downtown.at(-1), afterDrive = downtown.length;
   panels(downtown, [worksStart, [437.14, -390.2], ...east.slice(3, 6), [441.1, -413.6]], 2.4);
   pave([path(1304466650)[0], [516.7, -278.6]]);
   pave([[381, -420.05], [412.3, -419.85]]);
@@ -243,14 +244,9 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   brick.ribbon([[430.99, -430.18], [428, -445.8]], 4.2, false);
   // The two sides of the service court end on different loading bays.
   const works = plan.buildings.find(b => b.id === 407246897).ring;
-  const front = edgeFrame(works[10], works[11]), back = edgeFrame(works[12], works[13]);
-  pave([[442.28, -360.18], [463.72, -362.4], [467.74, -359.45],
-    front.point(front.length * 0.75, 3.2), front.point(front.length * 0.75, 0.14)], 1.8);
-  pave([[441.25, -367.12], [462.67, -369.34], back.point(back.length * 0.875, 3.2),
-    back.point(back.length * 0.875, 0.14)], 1.8);
+  worksCourt(avenues, { mass, paving, shadows, drains }, works, roads.get(778818462),
+    northRun, downtown[afterDrive], worksBefore.stations[0], worksAfter.stations.at(-1));
   pave([[452.71, -409.12], [451.87, -407.30]], 2.8);
-  serviceApron(avenues, roads.get(778818462), worksStart, worksEnd);
-  driveSill(avenues, mass, worksStart, worksEnd, worksBefore.start, worksAfter.end);
 
   // The retained line on the Tulip bend drifts into Lincoln. Follow
   // the gutter around the bend and cut the old flat path off at it.
@@ -556,6 +552,53 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
 // Cut the end flag of a branch parallel to the walk it meets.
 function skew(run, [a, b]) {
   return Math.tan(run.turn - Math.atan2(a[1] - b[1], b[0] - a[0]) + Math.PI / 2);
+}
+
+// Keep Lincoln's through walk level across the drive. Both end flags
+// finish square to the apron, even though the two walks change bearing.
+function worksCourt(avenues, { mass, paving, shadows, drains }, works, drive, north, south, left, right) {
+  const { downtown, borders } = avenues;
+  const start = south.at(0, 0), end = north.at(north.length, 0);
+  const apron = edgeFrame(start, end);
+  const edge = [apron.point(0, -1.2), apron.point(0, 1.2)];
+  north.endCut = skew(north, edge);
+  south.startCut = skew(south, edge);
+  const mouth = serviceApron(avenues, drive, start, end);
+  driveSill(avenues, paving, start, end, left(0), right(0));
+  forkPans(paving, left, right, 1, []);
+
+  const front = edgeFrame(works[10], works[11]), back = edgeFrame(works[12], works[13]);
+  const lane = edgeFrame(drive.pts[0], drive.pts.at(-1));
+  const half = drive.width / 2;
+  // Trim each branch to the back of the through walk. Leave space
+  // for a curb and a brick course between the flags and the lane.
+  const branch = (side, walk, ends) => {
+    const t = side < 0 ? walk.length - 1.2 : 1.2;
+    const join = walk.at(t, -walk.half);
+    const bend = lane.point(lane.length - 4.2, side * (half + 1.48));
+    const first = downtown.length;
+    panels(downtown, [join, bend, ...ends], 1.8);
+    downtown[first].startCut = skew(downtown[first], [walk.at(0, 0), walk.at(walk.length, 0)]);
+  };
+  branch(-1, north, [[467.74, -359.45],
+    front.point(front.length * 0.75, 3.2), front.point(front.length * 0.75, 0.14)]);
+  branch(1, south, [back.point(back.length * 0.875, 3.2),
+    back.point(back.length * 0.875, 0.14)]);
+
+  // Drop the stones at the apron and again before the loading court.
+  // The inlet frames share their end joints with the gutter pours.
+  for (const side of [-1, 1]) {
+    const toe = d => mouth(side * (half + d));
+    const tail = d => lane.point(lane.length - 4.8, side * (half + d));
+    const stations = [toe, tail];
+    sidewalkCurb(mass, stations, 0.31);
+    borders.push({ stations, width: 0.31 });
+    const first = drains.length;
+    eastGutter(avenues, paving, shadows, drains, toe(0), tail(0), side, 0);
+    const inlets = drains.slice(first);
+    forkPans(paving, toe, tail, side, inlets);
+    for (const [x, z, turn] of inlets) inletApron(paving, [x, z, side > 0 ? turn : turn + Math.PI]);
+  }
 }
 
 // Join the two sidewalks behind the works lawn. The long window wall
