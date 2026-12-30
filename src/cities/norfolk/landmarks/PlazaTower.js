@@ -129,11 +129,8 @@ function colonnade(mass, glass, stone, f, bays, sharesGaragePier = false) {
       const l = a + i * (b - a) / 4, r = a + (i + 1) * (b - a) / 4;
       const door = entry && (i === 1 || i === 2);
       pane(glass, f, l, r, door ? 0.08 : 0.52, 3.26, recess, door ? shop : officeGlass[1], -1.85);
-      if (!door) band(l, r, 0.04, 0.52, -1.62, slate, -2);
       pane(glass, f, l, r, 3.38, 5.16, windows[2], sky, -1.85);
-      band(l, l + 0.067, 0.07, 5.19, -1.75, silver, -1.95);
     }
-    band(a, b, 3.26, 3.38, -1.77, silver, -1.98);
     if (entry) {
       band(a, b, 3.32, 3.49, 0.65, bronze, -1.8);
       band(a, b, 3.49, 3.57, 0.71, silver, -1.81);
