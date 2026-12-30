@@ -1,15 +1,34 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { casting, sidewalkFittings } from './Casting.js';
+import { indexedCasting, sidewalkFittings } from './Casting.js';
 import { Parts } from '../landmarks/parts.js';
 import { tuft } from './MonticelloPlanters.js';
-import { walkMetal, lampBrass, avenueLeafTips, FRONTAGE } from '../materials.js';
+import { avenueKerb, walkMetal, lampBrass, avenueLeafTips, FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import {
   fullRadius, narrowRadius, flushRadius, compactFoot, ironRadius, openRim, borderRadius, headerPitch, pockets,
 } from './BrambletonWalk.js';
 
 const { slate, windows, tires } = FRONTAGE;
+
+// Unit length, with the two long edges eased and a narrow joint between
+// adjacent castings. Nothing projects onto the 2.4 m walking strip.
+function kerb(ramp = false) {
+  const section = [[-0.106, 0], [0.106, 0], [0.106, 0.054], [0.085, 0.075], [-0.085, 0.075], [-0.106, 0.054]];
+  const profile = new THREE.Shape(section.map(([z, y]) => new THREE.Vector2(z, y)));
+  const unit = new THREE.ExtrudeGeometry(profile, { depth: 1, steps: ramp ? 2 : 1, bevelEnabled: false })
+    .translate(0, 0, -0.5).rotateY(-Math.PI / 2);
+  if (ramp) {
+    // The left half of the end stone slopes down to the landing.
+    // Rotate the same unit half a turn at the other end of the run.
+    const p = unit.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      if (p.getX(i) < -0.49) p.setY(i, 0);
+    }
+    unit.computeVertexNormals();
+  }
+  return unit;
+}
 
 function vergePlanting() {
   const plants = new Parts();
@@ -36,7 +55,7 @@ function wellBorder() {
     const tone = i % 6 === 0 ? FRONTAGE.precast : FRONTAGE.masonry[[0, 1, 0, 2, 1][i % 5]];
     parts.push([header.rotateY(i * headerPitch), tone]);
   }
-  return casting(parts, { keepIndex: true });
+  return indexedCasting(parts);
 }
 
 // The full-size grille has eight cast panels. A pair of curved ribs
@@ -160,7 +179,7 @@ function guard(radius, upright = true) {
     collar([[0.347, 0.01], [0.341, 0.028], [0.296, 0.028], [0.29, 0.01]], windows[1], facets);
     ring(0.365, 0.374, 0.024, windows[1]);
     for (let i = 0; i < 8; i++) fastener((i + 0.5) * Math.PI / 4, 0.318, 0.029);
-    return casting(parts, { keepIndex: true });
+    return indexedCasting(parts);
   }
   if (compact) {
     spokes(0.3, lip, 24);
@@ -255,7 +274,7 @@ function guard(radius, upright = true) {
   collar([[0.266, 0.965], [0.308, 0.965], [0.319, 1.023]], slate);
   collar([[0.319, 1.023], [0.309, 1.054], [0.27, 1.054]], brass);
   collar([[0.27, 1.054], [0.266, 0.965]], slate);
-  return casting(parts, { keepIndex: true });
+  return indexedCasting(parts);
 }
 
 // A fluted casting on the street-facing side of each stave. The rib
@@ -286,13 +305,15 @@ function guardFlutes() {
     parts.push([folded.clone().rotateY(angle), windows[1]]);
     parts.push([bead.clone().rotateY(angle), brass]);
   }
-  return casting(parts, { keepIndex: true });
+  return indexedCasting(parts);
 }
 
-export function brambletonFittings({ wellBorders, wells, narrow, flutes, flush }) {
+export function brambletonFittings({ stones, ramps, wellBorders, wells, narrow, flutes, flush }) {
   // The borders, leaves and flutes already share every reusable corner.
   // Keep the distant tier for all three grates, including the open rings.
-  const group = sidewalkFittings('Brambleton tree fittings', STREET, [
+  const group = sidewalkFittings('Brambleton sidewalk fittings', STREET, [
+    [stones, kerb(), avenueKerb(), 'Jointed kerbs'],
+    [ramps, kerb(true), avenueKerb(), 'Brambleton dropped kerbs'],
     [wellBorders, wellBorder(), walkMetal(), 'Brambleton radial brick tree borders', false],
     [wellBorders, vergePlanting(), avenueLeafTips(), 'Brambleton tree well planting', false],
     [wells, guard(fullRadius), walkMetal(), 'Tree grates and guards'],

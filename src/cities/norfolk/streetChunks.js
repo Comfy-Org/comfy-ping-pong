@@ -111,23 +111,21 @@ export function streetChunks(street, shadows, benches, mass) {
     }
     return { group };
   }
-  const loadFittings = () => import('./props/SidewalkFittings.js');
+  const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
   return new CityChunks(street.group, [
-    // Keep the tree wells along Brambleton separate from the citywide
-    // crossing plates and drains, including the open grates at both ends.
+    // Cull the Brambleton kerbs and tree wells together, independently
+    // of the citywide crossing plates and drains.
     {
       id: 'brambleton-fittings',
       bounds: { minX: -435, maxX: 435, minZ: -270, maxZ: 42, minY: STREET - 0.1, maxY: STREET + 1.2 },
-      ...sidewalkProps,
-      load: loadFittings,
+      ...fittings,
       build: ({ brambletonFittings }) => brambletonFittings(street._sidewalkSites.brambleton),
     },
     // A narrow strip from the first bollards to the last tree grate.
     {
       id: 'granby-fittings',
       bounds: { minX: -185, maxX: -155, minZ: 68, maxZ: 695, minY: STREET - 0.1, maxY: STREET + 1 },
-      ...sidewalkProps,
-      load: loadFittings,
+      ...fittings,
       build: ({ granbyFittings }) => granbyFittings(street._sidewalkSites.granby),
     },
     // From the Brambleton corner to the southernmost refuge island.
@@ -135,8 +133,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'saint-pauls-fittings',
       bounds: { minX: 68, maxX: 342, minZ: -130, maxZ: 260, minY: STREET - 0.1, maxY: STREET + 1.3 },
-      ...sidewalkProps,
-      load: loadFittings,
+      ...fittings,
       build: ({ saintPaulsFittings }) => saintPaulsFittings(street._sidewalkSites.saintPauls),
     },
     // The seating pads join the shared massing before the festival stage.

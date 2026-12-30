@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { casting, sidewalkFittings } from './Casting.js';
+import { indexedCasting, sidewalkFittings } from './Casting.js';
 import { grateHalf as half, bedHalf as long } from './GranbyWalk.js';
 import { FRONTAGE, lampIron, lampBrass, leafTints, walkMetal } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
@@ -42,7 +42,7 @@ function treeGrate() {
     [ring(0.297, 0.383, 0.008), FRONTAGE.slate],
     [ring(0.302, 0.317, 0.01), FRONTAGE.roofs[1]],
     [ring(0.366, 0.377, 0.01), FRONTAGE.windows[1]]);
-  return casting(parts, { keepIndex: true });
+  return indexedCasting(parts);
 }
 
 function planterBed() {
@@ -59,7 +59,7 @@ function planterBed() {
       parts.push([plant, leafTints[i % leafTints.length]]);
     }
   }
-  return casting(parts, { keepIndex: true });
+  return indexedCasting(parts);
 }
 
 function bollard() {
@@ -69,10 +69,10 @@ function bollard() {
     [0.084, 0.748], [0.084, 0.79], [0.121, 0.808], [0.121, 0.836], [0.107, 0.85],
     [0.096, 0.882], [0.066, 0.911], [0.031, 0.925], [0, 0.928],
   ];
-  return casting([
+  return indexedCasting([
     [new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 16), lampIron().color],
     [new THREE.CylinderGeometry(0.087, 0.087, 0.018, 16, 1, true).translate(0, 0.769, 0), lampBrass().color],
-  ], { keepIndex: true });
+  ]);
 }
 
 export function granbyFittings({ wells, beds, posts }) {

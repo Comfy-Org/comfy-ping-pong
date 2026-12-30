@@ -6,7 +6,7 @@ import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { Massing } from '../src/cities/norfolk/geometry.js';
 import { Shadows } from '../src/cities/norfolk/Shadows.js';
 import { buildSidewalkDetails } from '../src/cities/norfolk/props/BrambletonWalk.js';
-import { casting } from '../src/cities/norfolk/props/Casting.js';
+import { casting, indexedCasting } from '../src/cities/norfolk/props/Casting.js';
 import { marketDetails } from '../src/cities/norfolk/props/MarketCourt.js';
 import { stationLamps } from '../src/cities/norfolk/props/MonticelloLamps.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
@@ -22,17 +22,16 @@ test('downtown crossing plates share one batch with independently culled camera 
     { runs: [], drains: [], racks: [], baskets: [] },
     { runs: [], plates: [[40, 0, 0]], wells: [], beds: [], posts: [] });
   const { filter } = sidewalkProps.instanceLOD;
-  const capped = group.children.filter(mesh => filter(mesh) !== true);
-  assert.equal(capped.length, 1);
-  for (const mesh of capped) {
+  const valves = group.getObjectByName('Avenue valve covers');
+  assert.ok(valves);
+  for (const mesh of group.children) {
+    assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count, mesh.name);
     const levels = levelsThrough(mesh.geometry, 3);
-    const last = filter(mesh) === 'far' ? 2 : 0;
-    assert.ok(levels.slice(last).every(g => g === levels[last]), mesh.name);
+    assert.equal(filter(mesh), mesh !== valves, mesh.name);
+    assert.equal(levels.every(g => g === levels[0]), mesh === valves, mesh.name);
   }
   const plates = group.getObjectByName('Tactile crossing plates');
   assert.equal(plates.count, 3);
-  assert.ok(plates.geometry.index.count > plates.geometry.attributes.position.count);
-  assert.equal(filter(plates), true);
   const chunks = new CityChunks(new Group(), []);
   chunks.addStatic('sidewalks', group, sidewalkProps);
   const slice = x => new Box3(new Vector3(x - 1, -4, -2), new Vector3(x + 1, 2, 2));
@@ -61,7 +60,7 @@ test('mixed castings retain shared corners and the original flat faces in order'
     [new PlaneGeometry().rotateY(1).toNonIndexed(), 0xabcdef],
   ];
   const original = casting(parts());
-  const indexed = casting(parts(), { keepIndex: true });
+  const indexed = indexedCasting(parts());
   assert.ok(indexed.attributes.position.count < original.attributes.position.count);
   const expanded = indexed.toNonIndexed();
   for (const [name, attribute] of Object.entries(original.attributes)) {
@@ -69,10 +68,11 @@ test('mixed castings retain shared corners and the original flat faces in order'
   }
 });
 
-test('Brambleton tree fittings cull by site and keep the distant return margin on open grates', async () => {
+test('Brambleton kerbs and tree fittings cull by site and keep the distant return margin on open grates', async () => {
   const id = 'brambleton-fittings';
   const { sites } = buildSidewalkDetails(
-    { runs: [], wells: [[10, -150, 0]], narrow: [[40, -160, 0]], flush: [[-425, 36, 0], [425, -262, 0]],
+    { runs: [{ length: 9, kerbs: [[0, 9]], at: (t, d) => [t, -200 + d], half: 1, side: 1, turn: 0 }],
+      wells: [[10, -150, 0]], narrow: [[40, -160, 0]], flush: [[-425, 36, 0], [425, -262, 0]],
       wellBorders: [[10, -150, 0]], plates: [] },
     { drains: [], plates: [], rails: [] }, new Shadows(),
     { runs: [], drains: [], racks: [], baskets: [] },
@@ -82,7 +82,7 @@ test('Brambleton tree fittings cull by site and keep the distant return margin o
   const { group } = chunks.get(id);
   const { instanceLOD, perPass } = chunks.chunks.get(id);
   assert.equal(perPass, true);
-  const [borders, plants, guards, compact, flutes, open] = group.children;
+  const [stones, ramps, borders, plants, guards, compact, flutes, open] = group.children;
   for (const mesh of group.children) {
     const levels = levelsThrough(mesh.geometry, 3);
     const skip = [borders, plants, flutes].includes(mesh);
@@ -90,6 +90,17 @@ test('Brambleton tree fittings cull by site and keep the distant return margin o
     assert.equal(levels.every(g => g === levels[0]), skip, mesh.name);
   }
   const slice = (x, z) => new Box3(new Vector3(x - 2, -2, z - 2), new Vector3(x + 2, 0, z + 2));
+  assert.equal(stones.count, 4);
+  assert.equal(ramps.count, 2);
+  chunks.update({ x: 4.5, z: -199 }, slice(4.5, -199));
+  assert.equal(stones.visible, true);
+  assert.equal(ramps.visible, false);
+  chunks.update({ x: 4.5, z: -199 }, slice(4.5, -199), slice(9, -199));
+  assert.equal(ramps.count, 1);
+  const matrix = new Matrix4();
+  ramps.getMatrixAt(0, matrix);
+  assert.equal(matrix.elements[12], 8.25);
+  assert.ok(Math.abs(matrix.elements[0] + 1.481) < 1e-6);
   const west = slice(-425, 36), near = open.geometry, distant = levelsThrough(near, 3)[3];
   assert.notEqual(near, distant);
   for (const [distance, expected] of [[0, near], [330, near], [334, distant], [298, distant], [294, near]]) {
@@ -101,7 +112,6 @@ test('Brambleton tree fittings cull by site and keep the distant return margin o
   assert.equal(guards.visible, true);
   assert.equal(compact.visible, false);
   assert.equal(flutes.count, 1);
-  const matrix = new Matrix4();
   open.getMatrixAt(0, matrix);
   assert.equal(matrix.elements[12], 425);
   chunks.update({ x: 0, z: 400 }, slice(0, 400));
