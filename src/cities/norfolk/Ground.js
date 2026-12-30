@@ -8,14 +8,12 @@ import { makeCar } from '../../vehicles/Cars.js';
 import { junctionPhase, norfolkRoutes } from './Traffic.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, MEWS, PLAZA, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
-import { boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach } from './SaintPauls.js';
 import { paveApproach } from './Median.js';
 import { arenaGardens, arenaRoad, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
   pressAisle, hotelAvenue, scopeAvenue, westboundApproach, scopeDrives, stationDrive } from './BrambletonStreet.js';
 import { hotelVerge, monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { boushGardens } from './props/BoushGardens.js';
 import { bankStreet, bankGarageDrive } from './BankStreet.js';
-import { collegeLaneId, eastWilsonId, granbyStreet, granbyDrive, granbyMainId, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
 import { kindredStreet, poseyLane } from './KindredStreet.js';
 import { boushStreet, townPointLane, harbourDrive, bankLanes, exchangeLanes, greensLanes, mewsLanes, studioApproach, yorkAisle, yorkLoadingLane } from './BoushStreet.js';
 import { GREEN, garageLane, greenCrossing, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
@@ -28,7 +26,7 @@ import { Parts } from './landmarks/parts.js';
 import { assemblyDrive, platformRise, warehouseDrive } from './MonticelloLayout.js';
 import { stationPlanting } from './landmarks/FireStation.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { streetChunks } from './streetChunks.js';
+import { groundMesh, streetChunks } from './streetChunks.js';
 import { isTransitCenter } from './TransitLayout.js';
 import { bendFootprint } from './landmarks/FreemasonBend.js';
 import { fountainId, fountainPark } from './landmarks/FountainPark.js';
@@ -304,23 +302,10 @@ export class Ground {
     this.group.add(sky);
   }
 
-  /**
-   * One flat thing of one surface. They're drawn in the order they're laid, each over the last and
-   * before anything that stands up (materials.js says why): `_laid` counts them.
-   */
   _lay(flat, material, name, tile = 1, y = STREET, ranges = flat instanceof AvenueSlabs ? slabRanges(flat) : {}) {
     if (flat.empty) return null;
     const { radius, rangeSize = radius && nearbyTriangleRanges(flat.at, radius), cullRanges = true } = ranges;
-    const mesh = new THREE.Mesh(flat.geometry(tile), material);
-    mesh.name = name;
-    mesh.position.y = y;
-    mesh.receiveShadow = true;
-    // All ordered ground paint must follow the sky (-100) and finish
-    // before contact shade (-1). Layer 50 is already the arena inlay.
-    mesh.renderOrder = -90 + (this._laid = (this._laid ?? 0) + 1);
-    // Test the flat layer's world box instead of its often city-wide
-    // sphere. Keep its paint order even when other layers are offscreen.
-    mesh.frustumCulled = false;
+    const mesh = groundMesh(this, flat, material, name, tile, y);
     this.chunks.addStatic(`surface-${this._laid}`, mesh, { cameraOnly: true, cullRanges, rangeSize });
     return mesh;
   }
@@ -356,6 +341,12 @@ export class Ground {
 
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
   async _streets(shadows, mass) {
+    // The street approaches share their doorway and curb layouts with
+    // the blocks. Read the road IDs before painting any generic asphalt.
+    const {
+      boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach,
+      collegeLaneId, eastWilsonId, granbyStreet, granbyDrive, granbyMainId, hotelLaneId, madisonId, wilsonId,
+    } = await this.chunks.prefetchId('buildings');
     const kerbs = new Flat();
     const roadway = new Flat();
     for (const r of plan.roads) {
@@ -487,12 +478,9 @@ export class Ground {
     const streets = laySurface(roadway, surface.asphalt(), 'streets');
     // Paint the boarding lanes just above the asphalt, below its markings.
     transit.group.renderOrder = streets.renderOrder + .5;
-    // Cap dense concrete pours and limit how far a run spans the approach.
-    // The narrow divider can follow the bend in shorter runs.
-    this._lay(ramp.slab, surface.garageConcrete(), 'Scope garage ramp', 1, STREET,
-      { rangeSize: nearbyTriangleRanges(ramp.slab.at, 38, 96) });
-    this._lay(ramp.paint, surface.yellow(), 'Scope garage divider', 1, STREET,
-      { rangeSize: nearbyTriangleRanges(ramp.paint.at, 8) });
+    // Install the two sloping layers between the boarding lanes and road paint.
+    await this.chunks.preloadId('scope-garage-ramp', ramp.slab);
+    await this.chunks.preloadId('scope-garage-divider', ramp.paint);
     layMarkings(avenues.yellow, surface.yellow(), 'Dividing lines');
     layMarkings(avenues.white, surface.paint(), 'Lane lines');
     // Each parallel strip restarts at the other end of the corridor.
@@ -564,14 +552,15 @@ export class Ground {
 
   /** Every footprint but the two landmarks', drawn up to its height: one mesh, and its outlines over it. */
   async _buildings(shadows, mass, parkingBays) {
-    const { Granby, granbyCorners, addAutoRow } = await this.chunks.prefetchId('granby-fronts');
+    const { Granby, addAutoRow } = await this.chunks.prefetchId('granby-fronts');
     const { Brambleton, addEastBrambleton, eastCorner } = await this.chunks.prefetchId('brambleton-fronts');
-    const { northEdge, southEdge, westEdge } = await this.chunks.prefetchId('downtown-masonry');
+    const { southEdge, westEdge } = await this.chunks.prefetchId('downtown-masonry');
     const { eastEdge, marinerReturn } = await this.chunks.prefetchId('roof-decks');
     const { addMonticello } = await this.chunks.prefetchId('warehouse-masonry');
-    const { addSkyline, customHouse, customHouseId } = await this.chunks.prefetchId('monticello-limestone');
+    const { customHouse, customHouseId } = await this.chunks.prefetchId('monticello-limestone');
     const { addBoush, addExchangeBlock } = await this.chunks.prefetchId('tower-glass');
-    const { addDowntown, broadcastBlock, westOffice, martin, martinsLane } = await this.chunks.prefetchId('buildings');
+    const { addDowntown, broadcastBlock, westOffice, martin, martinsLane, addSkyline, granbyCorners, northEdge } =
+      await this.chunks.prefetchId('buildings');
     const granby = new Granby(mass);
     const streetBrick = new Parts(), washedBrick = new Parts(), limestone = new Parts();
     const roofDecks = new Parts();

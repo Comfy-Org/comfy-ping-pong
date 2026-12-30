@@ -2,6 +2,16 @@ import { Group, LineSegments, Mesh } from 'three';
 import { massing, outline, planterFinish, towerGlass } from './materials.js';
 import { STREET } from './landmarks/Podium.js';
 
+// Saint Pauls and Granby share their curb and door layouts with the Rotunda,
+// Savoy, Freemason and Tazewell facades. Fetch those dependencies together.
+export { boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach } from './SaintPauls.js';
+export {
+  collegeLaneId, eastWilsonId, granbyStreet, granbyDrive, granbyMainId, hotelLaneId, madisonId, wilsonId,
+} from './GranbyStreet.js';
+export { granbyCorners } from './landmarks/GranbyCorners.js';
+export { addSkyline } from './landmarks/Skyline.js';
+export { northEdge } from './landmarks/NorthEdge.js';
+
 // Collect these facades in footprint order before sealing the two citywide draws.
 export { addDowntown } from './landmarks/Downtown.js';
 export { broadcastBlock, westOffice } from './landmarks/BroadcastBlock.js';
