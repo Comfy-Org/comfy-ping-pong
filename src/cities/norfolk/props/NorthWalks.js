@@ -140,11 +140,11 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   pave([...path(1492978539), [-218, 514.62], [-212, 515.25], [-183, 515.29]]);
   arcadeBand(clay, trim, downtown.slice(firstFlag, firstFlag + 2), arcade);
   deckLanding(mass, trim, plan.buildings.find(b => b.id === 408624594).ring, downtown[firstFlag + 1]);
-  pave([path(408624567).at(-1), [-259.2, 523.67]]);
+  const shopStart = [-259.2, 523.67];
+  pave([path(408624567).at(-1), shopStart]);
   const laneWest = [-217.46, 523.79], laneEast = [-212.62, 523.39];
-  shop([[-259.2, 523.67], laneWest], 1.82);
+  shopPaving(mass, clay, trim, shopBank, shopStart, laneWest);
   shopApron(clay, mass, laneWest, laneEast, shopBank, laneBank);
-  shopPaving(mass, shopBank);
   shop([laneEast, [-183, 523.48]], 1.14);
   grass.shape([[-287.8, 526], [-259, 526], [-259, 543], [-287.8, 543]]);
 
