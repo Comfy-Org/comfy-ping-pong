@@ -6,16 +6,17 @@ import { humanServices, starkeOffices, cornerShop } from './Starke.js';
 import { warehouse, officeRow } from './MonticelloRow.js';
 import { stationFront, stationBase, bankWing } from './MonticelloApartments.js';
 import { FRONTAGE } from '../materials.js';
-import { around, windowBay, storefront, balcony } from './StreetFront.js';
+import { around, windowBay } from './StreetFront.js';
 
-const { lintel, cornice, precast, slate } = FRONTAGE;
+const { lintel, cornice, precast } = FRONTAGE;
 
 function station(mass, bricks, { ring }, glass, decks, limestone) {
   stationBase(mass, bricks, ring, decks);
   around(mass, ring, (f, i) => {
     const { length: w, band } = f;
-    const street = i >= 12;
-    if (i >= 12 && i <= 15) {
+    // Only the party wall and coping fit in the gap to the tower.
+    if (i === 16) return;
+    if (i >= 12) {
       stationFront(mass, glass, f, i, limestone, bricks);
       return;
     }
@@ -27,27 +28,14 @@ function station(mass, bricks, { ring }, glass, decks, limestone) {
     const n = Math.max(1, Math.round(w / 6.4));
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * w / n;
-      if (street) storefront(f, x, w / n - 0.64, j % 3 === 1 || j === 0, j % 2 ? slate : null);
-      else windowBay(f, x, w / n * 0.67, 0.8, 2.95, i + j, 0.044, 3);
+      windowBay(f, x, w / n * 0.67, 0.8, 2.95, i + j, 0.044, 3);
     }
     const bays = Math.max(1, Math.round(w / 5.2)), dx = w / bays;
     for (let j = 0; j < bays; j++) {
       const x = (j + 0.5) * dx;
-      const loggia = street && j % 4 === 1;
-      if (loggia) {
-        for (const s of [-1, 1]) {
-          const a = x + s * (dx / 2 - 0.24);
-          band(a - 0.24, a + 0.24, 4.6, 17.7, 1.52, precast);
-        }
-        band(x - dx / 2, x + dx / 2, 4.51, 4.83, 1.59, lintel);
-        band(x - dx / 2 - 0.2, x + dx / 2 + 0.2, 17.36, 17.74, 1.79, lintel);
-        balcony(f, x, dx - 0.43, 17.88, 1.47);
-      }
       for (let k = 0; k < 4; k++) {
         const y = 4.93 + k * 4.09;
-        const open = loggia && k < 3;
-        windowBay(f, x, dx * (open ? 0.77 : 0.56), y + (open ? 0.14 : 0.69), open ? 3 : 2.5, j + k, 0, open ? 3 : 2);
-        if (open) balcony(f, x, dx - 0.88, y, 1.34);
+        windowBay(f, x, dx * 0.56, y + 0.69, 2.5, j + k, 0, 2);
       }
     }
   });

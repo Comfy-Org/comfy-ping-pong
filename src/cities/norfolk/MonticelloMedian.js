@@ -437,33 +437,60 @@ function stationReturn(mass, outer, inner, side) {
   }
 }
 
+function curbAt(run, z) {
+  const i = run.findIndex(at => at(0)[1] <= z);
+  const a = run[i - 1], b = run[i];
+  const t = (z - a(0)[1]) / (b(0)[1] - a(0)[1]);
+  return d => {
+    const [x, y] = a(d), [u, v] = b(d);
+    return [x + (u - x) * t, y + (v - y) * t];
+  };
+}
+
+// The last two tree beds frame a short pull-in by the tower. Ease
+// the gutter off the through lane, then back onto the same tangent.
+// Sample the curb and the asphalt together, keeping the stone normal
+// to the curve even where the ends turn most sharply.
+function stationPullIn(run, roadway) {
+  const south = 181.8, north = 171.04;
+  const { point, length } = edgeFrame(curbAt(run, south)(0), curbAt(run, north)(0));
+  const straight = 6.4, taper = (length - straight) / 2, depth = 1.92;
+  const bank = [];
+  for (const side of [1, -1]) {
+    if (side < 0) {
+      for (let i = 1; i < 4; i++) bank.push(d => point(taper + straight * i / 4, -depth - d));
+    }
+    for (let i = 0; i <= 10; i++) {
+      const u = side > 0 ? i / 10 : 1 - i / 10;
+      const t = side > 0 ? taper * u : length - taper * u;
+      const offset = depth * u * u * (3 - 2 * u);
+      const slope = side * 6 * depth * u * (1 - u) / taper;
+      const scale = 1 / Math.hypot(1, slope);
+      bank.push(d => point(t - d * slope * scale, -offset - d * scale));
+    }
+  }
+  roadway.shape([point(0, 0.42), ...bank.map(at => at(0)), point(length, 0.42)]);
+  return [...run.filter(at => at(0)[1] > south), ...bank, ...run.filter(at => at(0)[1] < north)];
+}
+
 // Carry the two clear shop axes between tree beds out to the lane.
 // Split the existing asphalt edge at the ramp shoulders so the gutter,
 // lowered sill and brick header meet without a raised strip across them.
 function stationShopCurb(run, entries, walkAt, avenues, mass, drains) {
-  const inlets = [156, 181, 209, 223.7, 249.3, 261];
+  const inlets = [156, 178.8, 209, 223.7, 249.3, 261];
   const raised = stations => {
     stationGutter(stations, mass, drains, inlets);
     sidewalkCurb(mass, stations, 0.29);
     avenues.borders.push({ stations, width: 0.29 });
   };
-  const cut = z => {
-    const i = run.findIndex(at => at(0)[1] <= z);
-    const a = run[i - 1], b = run[i];
-    const t = (z - a(0)[1]) / (b(0)[1] - a(0)[1]);
-    return d => {
-      const [x, y] = a(d), [u, v] = b(d);
-      return [x + (u - x) * t, y + (v - y) * t];
-    };
-  };
   // The bank and the door grid both run south to north.
   let remaining = run;
   for (const { at: [, z], width, curbAccess } of entries) {
     if (!curbAccess) continue;
-    const half = width / 2, south = cut(z + half), north = cut(z - half);
+    const half = width / 2, south = curbAt(run, z + half), north = curbAt(run, z - half);
     raised([...remaining.filter(at => at(0)[1] > z + half), south]);
     remaining = [north, ...remaining.filter(at => at(0)[1] < z - half)];
-    const sill = [south, cut(z), north];
+    const sill = [south, curbAt(run, z), north];
     stationReturn(mass, sill.map(at => at(0)), sill.map(at => at(0.23)), -1);
     const [x0, z0] = south(0.23), [x1, z1] = north(0.23);
     const length = walkAt(z) - 1.2 - (x0 + x1) / 2;
@@ -510,12 +537,13 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
     if (id === 794634701) plazaCorner(right, avenues, kerbs, mass, shrubs, shadows);
     if (id === 1585467994) stationSpaces(right, white);
     for (const [start, end] of runs) {
-      const run = right.filter(p => p(0)[1] >= start && p(0)[1] <= end);
+      let run = right.filter(p => p(0)[1] >= start && p(0)[1] <= end);
       if (start === 146) {
         run.unshift(right[right.indexOf(run[0]) - 1]);
         run.push(turns.north.at(-1));
       }
       if (start === 179) run.unshift(turns.south.at(-1));
+      if (id === 1585467994) run = stationPullIn(run, roadway);
       kerbs.ribbon(run.map(p => p(0)), 0.81, false);
       if (id === 1585467994) {
         // Follow both parking tapers with jointed stone. End the
