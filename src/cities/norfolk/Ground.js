@@ -30,7 +30,7 @@ import { assemblyDrive, monticelloMedian, platformRise, stationAprons, warehouse
 import { addMonticello } from './landmarks/Monticello.js';
 import { stationPlanting } from './landmarks/FireStation.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { streetChunks, streetProps, avenueProps, avenueLamps, gardenSeats } from './streetChunks.js';
+import { streetChunks, streetProps, avenueProps, stationProps, gardenSeats } from './streetChunks.js';
 import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
@@ -467,7 +467,7 @@ export class Ground {
     // Long overhead wires still trim one 12-triangle rod at a time.
     const suspension = surface.aluminium();
     this.chunks.addStatic('monticello-platform', platform.paving, {
-      ...avenueLamps, cullRanges: true,
+      ...stationProps, cullRanges: true,
       rangeSize: ({ material, geometry }) => material === suspension
         ? nearbyTriangleRanges(geometry.attributes.position.array, 1.5, 24) : 12,
     });
@@ -923,11 +923,14 @@ export class Ground {
         ...gardenSeats,
         // A whole flag includes its fixed hoist. Its 1.94 m of cloth can
         // never reach farther than 2 m from that edge, even at full gust.
-        cullRanges: ({ geometry, material }) =>
+        cullRanges: ({ geometry, material, isPoints, userData }) => isPoints ? !!userData.airborneCount :
           (material === cloth || geometry.attributes.position.usage === THREE.StaticDrawUsage) &&
           (!geometry.index || geometry.index.usage === THREE.StaticDrawUsage),
-        rangePadding: mesh => mesh.material === cloth ? 2 : 0,
-        rangeSize({ material, geometry }) {
+        // The initial high arcs span the nozzles and crest to within
+        // 1 cm. Low drops can travel up to 0.78 m from their landing.
+        rangePadding: mesh => mesh.isPoints ? 0.8 : mesh.material === cloth ? 2 : 0,
+        rangeSize({ material, geometry, isPoints, userData }) {
+          if (isPoints) return userData.airborneCount;
           if (material === cloth) return geometry.index.count / (3 * FLAG_COUNT);
           // Take a quarter of each 52-quad water row. Each brick course
           // wraps all four sides, so stop at each corner of the apron.

@@ -1,4 +1,4 @@
-import { BoxGeometry, Group } from 'three';
+import { BoxGeometry, Group, PlaneGeometry } from 'three';
 import { CityChunks } from '../shared/CityChunks.js';
 import { nearbyPartRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { WALK } from './frame.js';
@@ -33,7 +33,9 @@ function filteredProps(props, filter) {
 // The opal globes already share all reusable corners. Keep the hardware's
 // existing tiers and hysteresis, and cull both parts in each pass.
 const lampHardware = mesh => mesh.material !== lampGlass();
-export const avenueLamps = filteredProps(avenueProps, lampHardware);
+// The station's folded roof pans also share all corners on their indexed grid.
+export const stationProps = filteredProps(avenueProps,
+  mesh => lampHardware(mesh) && !(mesh.geometry instanceof PlaneGeometry));
 
 // The garden seat straps are single indexed boxes. Their face normals
 // prevent any further corner reuse. Keep culling them in both passes.

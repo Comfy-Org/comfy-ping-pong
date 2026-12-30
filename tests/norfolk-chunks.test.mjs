@@ -7,9 +7,10 @@ import { Massing } from '../src/cities/norfolk/geometry.js';
 import { Shadows } from '../src/cities/norfolk/Shadows.js';
 import { marketDetails } from '../src/cities/norfolk/props/MarketCourt.js';
 import { stationLamps } from '../src/cities/norfolk/props/MonticelloLamps.js';
+import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
 import { monticelloWells, stationPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/Signals.js';
-import { avenueLamps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
+import { stationProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
 test('lamp globes and Town Point mesh seats skip only identical LOD tiers', async () => {
   const shadows = new Shadows();
@@ -19,7 +20,7 @@ test('lamp globes and Town Point mesh seats skip only identical LOD tiers', asyn
   const platform = { paving: new Group(), colliders: [] };
   stationLamps(platform, shadows, [[0, 0, 0]], [[5, 0, 0]], [[10, 0, 4]]);
   const groups = ids.map(id => [chunks.get(id).group, chunks.chunks.get(id).instanceLOD]);
-  groups.push([platform.paving, avenueLamps.instanceLOD]);
+  groups.push([platform.paving, stationProps.instanceLOD]);
   for (const [group, lod] of groups) {
     const skipped = group.children.filter(mesh => !lod.filter(mesh));
     assert.equal(skipped.length, group === chunks.get('town-point-furniture').group ? 2 : 1);
@@ -27,6 +28,13 @@ test('lamp globes and Town Point mesh seats skip only identical LOD tiers', asyn
       assert.ok(levelsThrough(mesh.geometry, lod.distantAt ? 3 : 2).every(g => g === mesh.geometry), mesh.name);
     }
   }
+});
+
+test('Monticello roof pans skip remapping while retaining the station culling and LOD settings', () => {
+  const pans = stationRoof(new Massing(), (x, z) => [x, z], 0, 40, 0.3);
+  assert.equal(stationProps.cullInstances, 'perPass');
+  assert.equal(stationProps.instanceLOD.filter(pans), false);
+  assert.ok(levelsThrough(pans.geometry, 3).every(g => g === pans.geometry));
 });
 
 test('both railing sections can stop at mid without losing any far-tier vertex reuse', async () => {

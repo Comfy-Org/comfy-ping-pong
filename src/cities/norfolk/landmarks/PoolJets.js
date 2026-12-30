@@ -48,12 +48,16 @@ function wavefront() {
 
 export function jetSpray(group, jets, level) {
   const air = 68, rebound = 16;
+  const airborneCount = air * jets.length;
   const count = (air + rebound) * jets.length;
   const geom = new THREE.BufferGeometry();
   const pos = new THREE.BufferAttribute(new Float32Array(3 * count), 3).setUsage(THREE.DynamicDrawUsage);
   geom.setAttribute('position', pos);
   const drops = new THREE.Points(geom, spray(0.265, 0.31));
   drops.name = 'Fountain spray';
+  // Jets interleave within each layer. Expose the one contiguous cut
+  // between the high arcs and the low splashes without reordering drops.
+  drops.userData.airborneCount = airborneCount;
   const rings = new THREE.InstancedMesh(wavefront(), ripples(), 2 * jets.length);
   rings.name = 'Expanding ripples';
   rings.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -67,7 +71,7 @@ export function jetSpray(group, jets, level) {
   // The low second arc kicks droplets back out from each landing.
   const seeds = Array.from({ length: count }, (_, i) => {
     const jet = jets[i % jets.length];
-    const splash = i >= air * jets.length;
+    const splash = i >= airborneCount;
     const angle = i * 2.4, k = (i * 0.371) % 1;
     const spread = splash ? jet.size * (0.44 + 0.8 * k) : (0.26 + 0.09 * jet.height) * Math.sqrt(k);
     const height = splash ? 0.045 + 0.19 * k : jet.height * (1 + 0.106 * Math.cos(7.8 * i));
