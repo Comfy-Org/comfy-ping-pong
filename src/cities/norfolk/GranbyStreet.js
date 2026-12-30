@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { walkerDoor, roperDoor } from './landmarks/College.js';
 import { lampDoor, studioEntry, theatreEntry, westEntries } from './landmarks/GranbySouth.js';
 import { savoyEntrance } from './landmarks/GranbySavoy.js';
+import { loftBays } from './landmarks/GranbyRow.js';
 import { metroShops } from './landmarks/GranbyFreemason.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
@@ -1520,7 +1521,7 @@ function diningLane({ pts, width }, { walks, brick, borders, landings }, kerbs, 
 
 // Granby runs north in the data. Join the kerb in walking order so
 // it never doubles back at a bend or crosses the brick tree verge.
-function theatreBlock(granby, { walks, brick, borders, landings, trees }, kerbs, asphalt, mass) {
+function theatreBlock(granby, { walks, brick, borders, landings, trees }, kerbs, asphalt, mass, buildings) {
   // Shift the tree and its grille together, up the brick verge to
   // the first pier. Leave the entire projecting marquee clear.
   const tree = trees.find(({ granby, at: [x, z] }) => granby && x > -175 && x < -174 && z > 196 && z < 199);
@@ -1533,13 +1534,16 @@ function theatreBlock(granby, { walks, brick, borders, landings, trees }, kerbs,
   const bank = [];
   const ease = t => 0.5 - 0.5 * Math.cos(Math.PI * THREE.MathUtils.clamp(t, 0, 1));
   const breaks = [185, 187, 189, 191, 193, 197.1, 197.9, 198.7, 199.4,
-    ...mouth, 207, 208, 209, 210, 211, 228, 230, 232, 234];
+    ...mouth, 207, 208, 209, 210, 211, 214, 215, 216, 217, 218,
+    222, 223, 224, 225, 226, 228, 230, 232, 234];
   curbRuns(granby, [[start, end]], -1, (a, b, side, half) => {
     const add = z => {
       const flare = 0.76 * ease(Math.min(z - 185, end - z) / 8);
       const bay = 0.72 * ease(Math.min((z - 197.1) / 2.9, (211 - z) / 4));
       const x = a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]);
-      bank.push([x + side * (half + flare + bay), z]);
+      // A shallow parking recess between the two loft tree grilles.
+      const parking = 0.54 * ease(Math.min(z - 214, 226 - z) / 4);
+      bank.push([x + side * (half + flare + bay + parking), z]);
     };
     if (a[1] <= mouth[0] || a[1] >= mouth[1]) add(a[1]);
     for (const z of breaks) if (z > a[1] && z < b[1]) add(z);
@@ -1589,14 +1593,17 @@ function theatreBlock(granby, { walks, brick, borders, landings, trees }, kerbs,
   };
   landings.push({ at: lobby, width: 5, length: 4.2, files: 4 });
   for (const z of [196.15, 202.6]) walks.ribbon([[-178.5, z], [-173.98, z]], 0.33, false);
-  // The tall block turns slightly away from the street. Its three
-  // entrance fans follow that angle, ending at the same paving seam.
-  for (const z of [210.39, 219.25, 228.1]) {
-    const x = -179.3 + (z - 207.37) * 0.41 / 23.75;
+  // Splay each apron from the actual door leaves to the west seam
+  // of the through walk. The lot line and sidewalk diverge here.
+  const { ring } = buildings.find(b => b.id === 408624607);
+  for (const { sill } of loftBays(edgeFrame(ring[5], ring[6]))) {
+    const door = edgeFrame(...sill);
+    const [x, z] = door.point(door.length / 2);
     const length = walk(z) - x;
-    landings.push({ length, width: 3.6, files: 3, at: (t, d) => {
-      const p = t / length, v = z - d * (0.82 + 0.18 * p);
-      return [x + p * (walk(v) - x), v];
+    landings.push({ length, width: door.length, files: 2, at(t, d) {
+      const [a, b] = door.point(door.length / 2 - d);
+      const p = t / length, h = b - 0.54 * d * p;
+      return [a + (walk(h) - a) * p, h];
     } });
   }
 
@@ -2408,7 +2415,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
       kerbs.ribbon([at(5.41, dir * width / 2), at(9, dir * width / 2)], 0.72, false);
     }
   }
-  theatreBlock(granby, avenues, kerbs, asphalt, mass);
+  theatreBlock(granby, avenues, kerbs, asphalt, mass, buildings);
   metroWalk(avenues, kerbs, asphalt, mass, granby, paths.find(p => p.id === 400685163),
     buildings.find(b => b.id === 408624606).ring);
   for (const side of [-1, 1]) {
