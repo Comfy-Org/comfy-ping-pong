@@ -34,7 +34,8 @@ function filteredProps(props, filter) {
 // existing tiers and hysteresis, and cull both parts in each pass.
 const lampHardware = mesh => mesh.material !== lampGlass();
 // The station's folded roof pans also share all corners on their indexed grid.
-export const stationProps = filteredProps(avenueProps, mesh => !(mesh.geometry instanceof PlaneGeometry));
+export const stationProps = filteredProps(avenueProps, mesh =>
+  mesh.geometry instanceof PlaneGeometry ? false : mesh.userData.lodLimit ?? true);
 
 // The garden seat straps are single indexed boxes. Their face normals
 // prevent any further corner reuse. Keep culling them in both passes.
@@ -134,6 +135,23 @@ export function streetChunks(street, shadows, benches, mass) {
       build: ({ buildChryslerBenches }) => ({
         group: benches?.length ? buildChryslerBenches(benches, shadows) : new Group(),
       }),
+    },
+    // Install the station while the shared paving and rail beds are open.
+    // The long overhead wires trim one rod at a time. Pair nearby fittings.
+    {
+      id: 'monticello-platform',
+      bounds: { minX: -98, maxX: -65, minZ: 142, maxZ: 282, minY: -2, maxY: 9 },
+      ...stationProps,
+      cullRanges: true,
+      rangeSize: ({ material, geometry }) => material === aluminium()
+        ? nearbyTriangleRanges(geometry.attributes.position.array, 1.5, 24) : 12,
+      load: fittings.load,
+      build: ({ monticelloMedian, stationAprons }, { avenues, tracks, kerbs, roadway, shrubs, addWindbreaks }) => {
+        const { paving, screens, colliders, drains, lamps, seats } =
+          monticelloMedian(plan.roads, avenues, tracks, kerbs, roadway, mass, shadows, shrubs);
+        addWindbreaks(screens);
+        return { group: paving, colliders, drains, lamps, seats, stationAprons };
+      },
     },
     // The verge and platform share one globe batch along the station block.
     {

@@ -5,6 +5,8 @@ import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { plan, PLAZA } from '../src/cities/norfolk/plan.js';
 import { boulevards } from '../src/cities/norfolk/Boulevards.js';
+import { plazaApproach } from '../src/cities/norfolk/PlazaApproach.js';
+import { platformRise } from '../src/cities/norfolk/MonticelloLayout.js';
 import { Parts } from '../src/cities/norfolk/landmarks/parts.js';
 import { Flat, Massing } from '../src/cities/norfolk/geometry.js';
 import { Shadows } from '../src/cities/norfolk/Shadows.js';
@@ -181,19 +183,22 @@ test('Granby fittings cull independently and retain hysteresis through their las
   assert.equal(group.visible, false);
 });
 
-function stubBenchCanvas(t) {
-  // The slats use a canvas grain texture in the browser.
+function stubStreetCanvas(t) {
+  // The slats and platform paving use canvas grain textures in the browser.
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
   t.after(() => {
     if (previous) Object.defineProperty(globalThis, 'document', previous);
     else delete globalThis.document;
   });
-  const ctx = { fillRect() {}, beginPath() {}, moveTo() {}, bezierCurveTo() {}, stroke() {} };
+  const ctx = {
+    fillRect() {}, beginPath() {}, moveTo() {}, bezierCurveTo() {}, stroke() {}, strokeRect() {},
+    getImageData: () => ({ data: new Uint8ClampedArray(4) }), putImageData() {},
+  };
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
 }
 
 test('MacArthur Green builds each bench bay once and skips only the fully indexed timber tiers', async t => {
-  stubBenchCanvas(t);
+  stubStreetCanvas(t);
   const id = 'benches-green';
   const chunks = streetChunks({ group: new Group() }, new Shadows());
   const avenues = { brick: new Flat(), walks: new Flat() };
@@ -219,7 +224,7 @@ test('MacArthur Green builds each bench bay once and skips only the fully indexe
 });
 
 test('Saint Pauls bench bays build once with the paving and keep indexed brass through distant LOD', async t => {
-  stubBenchCanvas(t);
+  stubStreetCanvas(t);
   const id = 'benches-saint-pauls';
   const chunks = streetChunks({ group: new Group() }, new Shadows());
   const slabs = { flag: t.mock.fn(), edging: t.mock.fn() };
@@ -249,7 +254,7 @@ test('Saint Pauls bench bays build once with the paving and keep indexed brass t
 });
 
 test('Chrysler benches share one staged chunk and only the brass needs distance tiers', async t => {
-  stubBenchCanvas(t);
+  stubStreetCanvas(t);
   const id = 'benches-chrysler';
   const sites = [[24, 41, 1]];
   const shadows = new Shadows();
@@ -478,6 +483,49 @@ test('Monticello seats keep platform layout and cull the two etched bays indepen
   for (const [offset, expected] of [[240, far], [330, far], [336, distant], [300, distant], [294, far]]) {
     chunks.update({ x: -83 + offset, z: 244 }, slice(-83));
     assert.equal(seats.geometry, expected);
+  }
+});
+
+test('Monticello stages the platform once and preserves distant reuse only where it helps', async t => {
+  stubStreetCanvas(t);
+  const id = 'monticello-platform', mass = new Massing();
+  const chunks = streetChunks({ group: new Group() }, new Shadows(), [], mass);
+  const avenues = boulevards(plan, PLAZA), kerbs = new Flat(), roadway = new Flat();
+  const tracks = plazaApproach(avenues, kerbs, roadway, mass);
+  avenues.brambleton.plates = [];
+  // Walking heights must be available before the rendering module loads.
+  assert.equal(platformRise(-84, 240), 0.3);
+  assert.equal(platformRise(-80, 240), 0);
+  const addWindbreaks = t.mock.fn(panes => {
+    assert.ok(panes.geometry().attributes.position.count > 0);
+    assert.equal(chunks.get(id), undefined);
+  });
+  const result = await chunks.preloadId(id, { avenues, tracks, kerbs, roadway, shrubs: new Parts(), addWindbreaks });
+  assert.equal(await chunks.preloadId(id), result);
+  assert.equal(addWindbreaks.mock.callCount(), 1);
+  assert.equal(result.colliders.filter(c => c.name === 'bench').length, result.seats.matrices.length);
+  const { box, perPass, instanceLOD } = isolateChunk(chunks, id);
+  assert.equal(perPass, true);
+  assert.ok(box.containsBox(new Box3().setFromObject(result.group)));
+  const rails = result.group.getObjectByName('Monticello rail corridor');
+  const batches = rails.children.filter(mesh => mesh.isInstancedMesh);
+  assert.equal(batches.length, 4);
+  for (const mesh of batches) {
+    const [near, , far, distant] = levelsThrough(mesh.geometry, 3);
+    assert.equal(instanceLOD.filter(mesh), 'far', mesh.name);
+    assert.notEqual(near, far, mesh.name);
+    assert.equal(far, distant, mesh.name);
+  }
+
+  const flags = result.group.getObjectByName('Monticello boarding flags');
+  const [near, , far, distant] = levelsThrough(flags.geometry, 3);
+  assert.notEqual(far, distant);
+  const view = new Box3().setFromObject(flags);
+  for (const [offset, expected] of [[0, near], [230, near], [235, far], [330, far], [336, distant],
+    [300, distant], [294, far], [210, far], [206, near]]) {
+    chunks.update({ x: view.max.x + offset, z: 235 }, view);
+    assert.equal(flags.visible, true);
+    assert.equal(flags.geometry, expected);
   }
 });
 

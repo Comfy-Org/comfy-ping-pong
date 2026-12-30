@@ -26,11 +26,11 @@ import { Shadows } from './Shadows.js';
 import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
 import { Parts } from './landmarks/parts.js';
-import { assemblyDrive, monticelloMedian, platformRise, stationAprons, warehouseDrive } from './MonticelloMedian.js';
+import { assemblyDrive, platformRise, warehouseDrive } from './MonticelloLayout.js';
 import { addMonticello } from './landmarks/Monticello.js';
 import { stationPlanting } from './landmarks/FireStation.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { streetChunks, streetProps, stationProps, gardenSeats } from './streetChunks.js';
+import { streetChunks, streetProps, gardenSeats } from './streetChunks.js';
 import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
@@ -452,20 +452,17 @@ export class Ground {
     const transit = transitAprons(avenues, plan, roadway, kerbs, mass, shrubs, shadows);
     const seats = await this.chunks.preloadId('benches-green', { avenues, paving: paths });
     this.colliders.push(...seats.colliders);
-    const platform = monticelloMedian(plan.roads, avenues, tracks, kerbs, roadway, mass, shadows, shrubs);
-    this.colliders.push(...platform.colliders);
-    const screens = new THREE.Mesh(platform.screens.geometry(), surface.entranceGlass());
-    screens.name = 'Monticello platform windbreaks';
-    screens.position.y = STREET;
-    this.chunks.addStatic('monticello-windbreaks', screens, SCREEN_RANGES);
-    // Pair nearby suspension fittings, keeping distant anchors separate.
-    // Long overhead wires still trim one 12-triangle rod at a time.
-    const suspension = surface.aluminium();
-    this.chunks.addStatic('monticello-platform', platform.paving, {
-      ...stationProps, cullRanges: true,
-      rangeSize: ({ material, geometry }) => material === suspension
-        ? nearbyTriangleRanges(geometry.attributes.position.array, 1.5, 24) : 12,
+    const platform = await this.chunks.preloadId('monticello-platform', {
+      avenues, tracks, kerbs, roadway, shrubs,
+      // Install the glass first, in its own camera-only draw order.
+      addWindbreaks: panes => {
+        const screens = new THREE.Mesh(panes.geometry(), surface.entranceGlass());
+        screens.name = 'Monticello platform windbreaks';
+        screens.position.y = STREET;
+        this.chunks.addStatic('monticello-windbreaks', screens, SCREEN_RANGES);
+      },
     });
+    this.colliders.push(...platform.colliders);
     await this.chunks.preloadId('lamps-monticello', platform.lamps);
     await this.chunks.preloadId('benches-monticello', platform.seats);
     monticelloNorth(plan, avenues, kerbs, roadway, mass, shrubs, shadows);
@@ -477,7 +474,7 @@ export class Ground {
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, colliders: this.colliders });
     kindredStreet(avenues, kerbs, roadway, mass);
     const west = westWalks(plan, avenues, mass, shrubs, shadows);
-    stationAprons(west.tables, mass);
+    platform.stationAprons(west.tables, mass);
     greenCrossing(avenues, west, mass);
     const edgePlates = northWalks(plan, avenues, mass, west);
     memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
