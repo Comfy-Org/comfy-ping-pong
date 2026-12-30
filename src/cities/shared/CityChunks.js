@@ -49,6 +49,7 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * instanceLOD.includeHeight: true measures to the full world-space box when
  * the camera supplies Y. Loading and chunk visibility still use XZ.
  * cullRanges: true trims fixed Mesh and LineSegments batches in each tier.
+ * Nested LOD objects retain control of their own levels and draw windows.
  * For scattered cameraOnly layers, cullRanges: 'compact' skips interior
  * gaps too. It trades a dynamic index buffer for fewer submitted primitives.
  * Keep picking independent of face indices, which can change with the view.

@@ -129,11 +129,19 @@ function eligible(mesh, allowPoints) {
     !source.morphAttributes.position && !!source.attributes.position;
 }
 
+// An LOD owns the visibility of its entire subtree. Even a long batch
+// with its own draw window must not re-enable a level on camera turns.
+function visitStatic(root, visit) {
+  if (root.isLOD) return;
+  visit(root);
+  for (const child of root.children) visitStatic(child, visit);
+}
+
 // Resolve callbacks before attaching any tier. An invalid size must not
 // leave half a district installed or rewrite a sibling's geometry.
 export function batchSizes(roots, select, size, result) {
   const sizes = new Map();
-  for (const root of roots) root?.traverse(mesh => {
+  for (const root of roots) if (root) visitStatic(root, mesh => {
     if ((mesh !== root && !mesh.visible) || !eligible(mesh, select) || (select && !select(mesh))) return;
     sizes.set(mesh, checkRangeSize(size(mesh, result)));
   });
@@ -474,7 +482,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
 export function installedRanges(root, select, rangeSize, compact, padding, worldReady = false) {
   if (!worldReady) root.updateWorldMatrix(true, true);
   const batches = [];
-  root.traverse(mesh => {
+  visitStatic(root, mesh => {
     if (mesh !== root && !mesh.visible) return;
     // Transparent instances cannot be repacked. A caller-supplied local
     // box can enclose the full animation without touching any live buffer.

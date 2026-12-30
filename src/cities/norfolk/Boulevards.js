@@ -7,7 +7,7 @@ import { clockApproach, flare, hotelSetback, studioApproach, studioFront } from 
 import { Flat } from './geometry.js';
 import { CORE, WALK } from './frame.js';
 import { within } from './plan.js';
-import { platformCrossings } from './landmarks/TransitCenter.js';
+import { platformCrossings } from './TransitLayout.js';
 import { crossesBrambleton } from './props/BrambletonCrossings.js';
 import { saintPaulsCuts } from './props/SaintPaulsCrossings.js';
 import { westCrossings, westDrives } from './props/WestWalks.js';

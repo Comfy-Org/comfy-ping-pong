@@ -3915,6 +3915,31 @@ test('short child batches leave LOD visibility, custom hooks and culling opt-out
   assert.deepEqual([detail.visible, hooked.visible, always.visible], [true, true, true]);
 });
 
+test('long range batches leave nested LOD levels and their return margins in control', () => {
+  for (const compact of [false, true]) {
+    const source = new BoxGeometry(), near = new Mesh(source), far = new Mesh(source);
+    const lod = new LOD().addLevel(near, 0).addLevel(far, 10, 0.2);
+    const sibling = new Mesh(source), camera = new PerspectiveCamera();
+    const root = new Group().add(new Group().add(lod), sibling);
+    const chunks = new CityChunks(new Group(), []);
+    chunks.addStatic('row', root, {
+      cameraOnly: compact, cullRanges: compact ? 'compact' : true,
+      rangeSize: compact ? mesh => { assert.equal(mesh, sibling); return 1; } : 1,
+    });
+    assert.equal(near.geometry, source);
+    assert.equal(far.geometry, source);
+    assert.notEqual(sibling.geometry, source);
+    for (const [x, coarse] of [[0, false], [11, true], [9, true], [7, false]]) {
+      camera.position.x = x;
+      camera.updateMatrixWorld();
+      lod.update(camera);
+      chunks.update(camera.position, new Box3().setFromObject(root));
+      assert.equal(near.visible, !coarse);
+      assert.equal(far.visible, coarse);
+    }
+  }
+});
+
 test('nested static ranges cull independently, preserving order, shared buffers and hidden children', () => {
   const parent = new Group(), chunks = new CityChunks(parent, []);
   parent.position.x = 100;

@@ -31,8 +31,7 @@ import { addMonticello } from './landmarks/Monticello.js';
 import { stationPlanting } from './landmarks/FireStation.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
 import { streetChunks, streetProps, gardenSeats } from './streetChunks.js';
-import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
-import { transitAprons } from './landmarks/TransitCenter.js';
+import { isTransitCenter } from './TransitLayout.js';
 import { andrews } from './landmarks/Andrews.js';
 import { bendFootprint } from './landmarks/FreemasonBend.js';
 import { myersCourt } from './landmarks/FreemasonCorner.js';
@@ -245,7 +244,7 @@ export class Ground {
       },
     });
     await breathe();
-    this._buildings(shadows, mass);
+    await this._buildings(shadows, mass);
     await breathe();
     await this.chunks.preloadIds(['arena', 'pavilion', 'hall']);
     await this._landmarks(shadows, benches);
@@ -450,7 +449,7 @@ export class Ground {
     greenStreets(avenues, kerbs, roadway, mass, turf);
     bankStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET });
     terraceLawns(plan.buildings, avenues);
-    const transit = transitAprons(avenues, plan, roadway, kerbs, mass, shrubs, shadows);
+    const transit = await this.chunks.preloadId('transit-boarding', { avenues, roadway, kerbs, shrubs });
     const seats = await this.chunks.preloadId('benches-green', { avenues, paving: paths });
     this.colliders.push(...seats.colliders);
     const platform = await this.chunks.preloadId('monticello-platform', {
@@ -537,13 +536,8 @@ export class Ground {
     });
     laySurface(kerbs, surface.kerb(), 'kerbs');
     const streets = laySurface(roadway, surface.asphalt(), 'streets');
-    transit.concrete.renderOrder = streets.renderOrder + .5;
-    // Split at jumps between bays and the south apron. Keep each rounded
-    // ribbon joint's 12 triangles together without reordering the paving.
-    this.chunks.addStatic('transit-boarding', transit.concrete, {
-      cameraOnly: true, cullRanges: 'compact',
-      rangeSize: nearbyTriangleRanges(transit.concrete.geometry.attributes.position.array, 11, 12),
-    });
+    // Paint the boarding lanes just above the asphalt, below its markings.
+    transit.group.renderOrder = streets.renderOrder + .5;
     // Cap dense concrete pours and limit how far a run spans the approach.
     // The narrow divider can follow the bend in shorter runs.
     this._lay(ramp.slab, surface.garageConcrete(), 'Scope garage ramp', 1, STREET,
@@ -577,6 +571,7 @@ export class Ground {
     this.colliders.push(...boulevardSeats.colliders);
     for (const border of avenues.borders) slabs.curbBorder(border);
     transit.paveIsland(slabs);
+    transit.paveIsland = null; // Release the temporary paving courses after the pour.
     for (const landing of avenues.landings) slabs.landing(landing);
     for (const plate of granby.plates) slabs.threshold(...plate);
     for (const plate of edgePlates) slabs.threshold(...plate);
@@ -628,7 +623,7 @@ export class Ground {
   }
 
   /** Every footprint but the two landmarks', drawn up to its height: one mesh, and its outlines over it. */
-  _buildings(shadows, mass) {
+  async _buildings(shadows, mass) {
     const granby = new Granby(mass);
     const streetBrick = new Parts(), washedBrick = new Parts(), limestone = new Parts();
     const roofDecks = new Parts();
@@ -643,14 +638,8 @@ export class Ground {
       if (b.id === SCOPE_ARENA || b.id === CHRYSLER_HALL) continue;
       n++;
       if (isTransitCenter(b.id)) {
-        const shelter = transitCenter(mass, b, towerPanes, shadows, this.colliders);
-        // Split at jumps between canopy vaults and cap dense panel runs.
-        // Nested bus meshes keep the default range size.
-        this.chunks.addStatic(`transit-shelter-${b.id}`, shelter, {
-          cullRanges: true,
-          rangeSize: mesh => mesh.parent === shelter
-            ? nearbyTriangleRanges(mesh.geometry.attributes.position.array, 6, 64) : undefined,
-        });
+        // Preserve the order of shared masonry, glazing and collider writes.
+        await this.chunks.preloadId(`transit-shelter-${b.id}`, towerPanes);
         continue;
       }
       if (b.id === customHouseId) {
