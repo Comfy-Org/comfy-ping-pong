@@ -523,6 +523,27 @@ export function boulevardRamps({ landings }) {
   return plates;
 }
 
+// East of Salter the garden paths meet three different tangents.
+// Cut each last flag to the back of the brick edging, leaving the
+// boulevard's paired files and centre score intact through the tees.
+function courtFlags({ downtown, salterEnds }, runs) {
+  for (const [from, toe] of salterEnds.branches) {
+    const axis = edgeFrame(from, toe);
+    const at = (t, d) => axis.point(axis.length + t, d);
+    const turn = Math.atan2(from[1] - toe[1], toe[0] - from[0]);
+    for (const run of runs) {
+      const [x, z] = run.at(0, -run.half);
+      const dx = toe[0] - x, dz = toe[1] - z;
+      const skew = turn - run.turn;
+      const length = (dx * Math.sin(run.turn) + dz * Math.cos(run.turn)) / Math.sin(skew);
+      const along = dx * Math.cos(run.turn) - dz * Math.sin(run.turn) + length * Math.cos(skew);
+      if (!(length > 0 && along >= 0 && along <= run.length)) continue;
+      downtown.push({ at, length, half: 1.45 / 2, turn, endCut: -1 / Math.tan(skew) });
+      break;
+    }
+  }
+}
+
 // The median changes width on either side of Salter. Return the kerbs
 // around its two noses, leaving the pedestrian cut level with the road.
 export function salterWalk(roads, path, surfaces, mass) {
@@ -531,15 +552,15 @@ export function salterWalk(roads, path, surfaces, mass) {
   const westWalk = path(1303756590);
   const frontage = [[-111, -543.14], [-68, -554.23]];
   flags(downtown, [westWalk[2], ...frontage, [-29, -564.42], [-24.96, -565.49], westWalk[0]]);
+  const firstRow = downtown.length;
   flags(downtown, [path(1303756592).at(-1), [0.38, -571.98], [24, -578.9],
     path(1304456993)[1], ...path(1304464028).slice(1, 3)]);
+  courtFlags(surfaces, downtown.slice(firstRow));
   const westBank = [[-111, -548.88], [-25.11, -571.1]];
   banks(mass, borders, westBank, east.width, [-1]);
   salterCourt(surfaces, mass, edgeFrame(...frontage));
   const bank = edgeFrame(east.pts[2], east.pts[3]);
-  banks(mass, borders, [[-4, -576.84], bank.point(31)], east.width, [-1]);
-  banks(mass, borders, [bank.point(31), bank.point(48)], east.width, [-1], false);
-  banks(mass, borders, [bank.point(48), [73, -598.22]], east.width, [-1]);
+  const rowBank = [bank.point(9.42, -east.width / 2), bank.point(bank.length, -east.width / 2)];
 
   // Keep the narrow chapel walk clear of the brick piers, turning
   // the flags in at the last mapped door before the survey edge.
@@ -563,7 +584,7 @@ export function salterWalk(roads, path, surfaces, mass) {
   const { point } = edgeFrame(a, b);
   const plates = [];
   const ends = [5.53, 9.78];
-  salterCorners(surfaces, mass, point, ends, westBank, east.width, downtown.slice(firstFlag));
+  salterCorners(surfaces, mass, point, ends, { westBank, width: east.width, rowBank }, downtown.slice(firstFlag));
   for (const end of ends) {
     const f = edgeFrame(point(7.65), point(end));
     landings.push({ at: f.point, length: f.length, width: 3.2 });
