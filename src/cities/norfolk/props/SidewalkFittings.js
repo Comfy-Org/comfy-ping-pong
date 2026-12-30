@@ -11,7 +11,9 @@ export { transitCenter } from '../landmarks/TransitShelters.js';
 export { marketStreet } from '../MarketStreet.js';
 export { buildGreenBenches } from './GreenBenches.js';
 export { buildChryslerBenches } from './ChryslerFittings.js';
+// The median and facades share the warehouse bay and station entry layouts.
 export { monticelloMedian, stationAprons } from '../MonticelloMedian.js';
+export { addMonticello } from '../landmarks/Monticello.js';
 export { buildStationLamps } from './MonticelloLampFittings.js';
 export { buildStationSeats } from './MonticelloFittings.js';
 export { buildSignals } from './SignalFittings.js';

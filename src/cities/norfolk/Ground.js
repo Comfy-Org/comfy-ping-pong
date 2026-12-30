@@ -27,7 +27,6 @@ import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
 import { Parts } from './landmarks/parts.js';
 import { assemblyDrive, platformRise, warehouseDrive } from './MonticelloLayout.js';
-import { addMonticello } from './landmarks/Monticello.js';
 import { stationPlanting } from './landmarks/FireStation.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
 import { streetChunks } from './streetChunks.js';
@@ -46,7 +45,6 @@ import { martin } from './landmarks/Martin.js';
 import { addBoush } from './landmarks/Boush.js';
 import { bankFootprint, bankId } from './landmarks/BoushBank.js';
 import { addExchangeBlock } from './landmarks/Exchange.js';
-import { addSkyline } from './landmarks/Skyline.js';
 import { watersideDrive } from './WatersideDrive.js';
 import { garageId as watersideDeckId, garageWalls } from './landmarks/WatersideHall.js';
 import { hotelWalk } from './landmarks/MainHotel.js';
@@ -61,7 +59,6 @@ import { memorialCourt } from './props/MemorialCourt.js';
 import { northWalks } from './props/NorthWalks.js';
 import { youngWalks } from './props/YoungWalks.js';
 import { eastWalks } from './props/EastWalks.js';
-import { customHouse, customHouseId } from './landmarks/CustomHouse.js';
 import { martinsLane } from './landmarks/MartinsLane.js';
 import { academyId, academyGarden, buildAcademy } from './landmarks/NorfolkAcademy.js';
 import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
@@ -597,6 +594,8 @@ export class Ground {
     const { Brambleton, addEastBrambleton, eastCorner } = await this.chunks.prefetchId('brambleton-fronts');
     const { northEdge, southEdge, westEdge } = await this.chunks.prefetchId('downtown-masonry');
     const { eastEdge, marinerReturn } = await this.chunks.prefetchId('roof-decks');
+    const { addMonticello } = await this.chunks.prefetchId('warehouse-masonry');
+    const { addSkyline, customHouse, customHouseId } = await this.chunks.prefetchId('monticello-limestone');
     const granby = new Granby(mass);
     const streetBrick = new Parts(), washedBrick = new Parts(), limestone = new Parts();
     const roofDecks = new Parts();
@@ -728,17 +727,8 @@ export class Ground {
     // Finish the shared surfaces in paint order after the last block.
     await this.chunks.preloadId('roof-decks', roofDecks);
     await this.chunks.preloadId('downtown-masonry', streetBrick);
-    const addSurface = (id, mesh, radius = 96) => {
-      mesh.position.y = STREET;
-      const rangeSize = nearbyTriangleRanges(mesh.geometry.attributes.position.array, radius, 96);
-      this.chunks.addStatic(id, mesh, { cullRanges: true, rangeSize });
-    };
-    if (!limestone.empty) {
-      addSurface('monticello-limestone', limestone.mesh(surface.courtLimestone(), 'Monticello limestone'));
-    }
-    if (!washedBrick.empty) {
-      addSurface('warehouse-masonry', washedBrick.mesh(surface.limewash(), 'Monticello warehouse masonry'), 32);
-    }
+    await this.chunks.preloadId('monticello-limestone', limestone);
+    await this.chunks.preloadId('warehouse-masonry', washedBrick);
     if (!towerPanes.empty) {
       const panes = new THREE.Mesh(towerPanes.geometry(), surface.towerGlass());
       panes.name = 'Monticello, Granby and Rotunda glazing';

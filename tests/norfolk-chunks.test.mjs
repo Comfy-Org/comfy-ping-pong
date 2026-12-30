@@ -192,7 +192,7 @@ function stubStreetCanvas(t) {
     else delete globalThis.document;
   });
   const ctx = {
-    fillRect() {}, beginPath() {}, moveTo() {}, bezierCurveTo() {}, stroke() {}, strokeRect() {},
+    drawImage() {}, fillRect() {}, beginPath() {}, moveTo() {}, bezierCurveTo() {}, stroke() {}, strokeRect() {},
     getImageData: () => ({ data: new Uint8ClampedArray(4) }), putImageData() {},
     save() {}, restore() {}, translate() {}, rotate() {}, scale() {},
     arc() {}, ellipse() {}, clip() {}, lineTo() {}, closePath() {},
@@ -238,6 +238,44 @@ test('edge blocks share one roof and one masonry draw while culling each block s
     assert.equal(drawRange.start, 0);
     assert.equal(drawRange.count, attributes.position.count);
   }
+});
+
+test('Monticello stages warehouse and limestone batches and trims them by facade and site', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group() }, mass = new Massing();
+  const chunks = streetChunks(street, new Shadows(), [], mass);
+  const warehouse = 'warehouse-masonry', stone = 'monticello-limestone';
+  const row = await chunks.prefetchId(warehouse), downtown = await chunks.prefetchId(stone);
+  assert.equal(row, await chunks.prefetchId('monticello-platform'));
+  assert.equal(downtown, await chunks.prefetchId('downtown-masonry'));
+  const bricks = new Parts(), decks = new Parts(), panes = new Massing();
+  const washed = new Parts(), limestone = new Parts();
+  for (const id of [407402130, 407402277]) {
+    assert.ok(row.addMonticello(mass, building(id), bricks, panes, washed, decks, limestone));
+  }
+  downtown.customHouse(mass, building(downtown.customHouseId).ring, limestone, panes);
+  assert.equal(street.group.children.length, 0);
+  const walls = (await chunks.preloadId(stone, limestone)).group;
+  const wash = (await chunks.preloadId(warehouse, washed)).group;
+  assert.deepEqual(street.group.children, [walls, wash]);
+  for (const id of chunks.chunks.keys()) {
+    if (id !== warehouse && id !== stone) chunks.chunks.delete(id);
+  }
+  for (const [id, mesh] of [[warehouse, wash], [stone, walls]]) {
+    assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(mesh)));
+  }
+  const position = { x: -100, z: 150 };
+  const corner = new Box3(new Vector3(-101, -2, 144), new Vector3(-96, 25, 150));
+  const court = new Box3(new Vector3(-200, -2, -90), new Vector3(-100, 90, 50));
+  chunks.update(position, corner, court);
+  for (const mesh of [wash, walls]) {
+    const { drawRange, attributes } = mesh.geometry;
+    assert.ok(mesh.visible && drawRange.count > 0 && drawRange.count < attributes.position.count);
+  }
+  const port = new Box3(new Vector3(-180, -2, 860), new Vector3(-130, 90, 940));
+  chunks.update(position, court, port);
+  assert.equal(wash.visible, false);
+  assert.equal(walls.geometry.drawRange.count, walls.geometry.attributes.position.count);
 });
 
 test('Granby and Brambleton collect frontage panels before installation and trim by site', async t => {

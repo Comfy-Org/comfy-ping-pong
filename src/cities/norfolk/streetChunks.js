@@ -7,8 +7,8 @@ import { STREET } from './landmarks/Podium.js';
 import { gate, landing } from './landmarks/TownPointPaving.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
 import {
-  aluminium, bowlLining, bronze, castStone, concreteDeep, coping, domeSkin, entryTimber, flagCloth, foyerLight,
-  galleryMetal, galleryShrubs, glazing, granite, hallScreenStone, lampGlass, lampIron, planterFinish, ribbed, roofDeck, satinMetal, stairStone, streetBrick, travertine,
+  aluminium, bowlLining, bronze, castStone, concreteDeep, coping, courtLimestone, domeSkin, entryTimber, flagCloth, foyerLight,
+  galleryMetal, galleryShrubs, glazing, granite, hallScreenStone, lampGlass, lampIron, limewash, planterFinish, ribbed, roofDeck, satinMetal, stairStone, streetBrick, travertine,
 } from './materials.js';
 import { building, plan, PLAZA, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
 
@@ -77,11 +77,11 @@ const loadScope = () => import('./ScopeDistrict.js');
 
 // Collect in footprint order across all districts. Split at gaps between
 // blocks and cap dense runs without adding a draw per facade.
-function buildingSurface(id, name, material, bounds) {
+function buildingSurface(id, name, material, bounds, radius = 48, load = loadDowntown) {
   return {
-    id, bounds, load: loadDowntown,
+    id, bounds, load,
     cullRanges: true,
-    rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, 48, 96),
+    rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, radius, 96),
     build: (_, parts) => {
       if (parts.empty) return { group: new Group() };
       const group = parts.mesh(material(), name);
@@ -413,6 +413,10 @@ export function streetChunks(street, shadows, benches, mass) {
       { minX: -660, maxX: 620, minZ: -640, maxZ: 960, minY: -2, maxY: 100 }),
     buildingSurface('downtown-masonry', 'Downtown street masonry', streetBrick,
       { minX: -660, maxX: 450, minZ: -640, maxZ: 1080, minY: -2, maxY: 45 }),
+    buildingSurface('monticello-limestone', 'Monticello limestone', courtLimestone,
+      { minX: -340, maxX: 80, minZ: -90, maxZ: 940, minY: -2, maxY: 90 }, 24),
+    buildingSurface('warehouse-masonry', 'Monticello warehouse masonry', limewash,
+      { minX: -125, maxX: -95, minZ: 140, maxZ: 175, minY: -2, maxY: 25 }, 12, fittings.load),
     // The frontage collectors also receive panels from adjoining blocks.
     // Keep the shop windows available for the street reflection capture.
     {
