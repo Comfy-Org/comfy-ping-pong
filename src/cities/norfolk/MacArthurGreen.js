@@ -19,6 +19,14 @@ export const CIRCLE = 407973521;
 // and the drive. Only the paving shifts, the mapped path stays put.
 export const arcadeAxis = [[-71.97, 370.65], [-72.4, 374.8], [-72.26, 391.4], [-71.11, 402]];
 
+// Both the gallery aprons and the street verge follow the bent walk.
+function arcadeCentre(z) {
+  const i = arcadeAxis.findLastIndex(([, start]) => start <= z);
+  const [x, a] = arcadeAxis[i];
+  const [u, b] = arcadeAxis[i + 1] ?? plan.paths.find(p => p.id === 392769217).pts[3];
+  return x + (u - x) * (z - a) / (b - a);
+}
+
 const CX = -33.1, CZ = 326.17;
 const lawnEast = [-2, 284.2], lawnWest = [-67, 284];
 const spokes = new Set([407973523, 407973525, 407973528, 407973530, 1055784497]);
@@ -301,11 +309,7 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
     walks.shape([a[0], a[1], b[1], b[0]]);
     gallery(a, b);
   }
-  const landingEdge = z => {
-    const i = arcadeAxis.findIndex(([, end]) => end >= z);
-    const [x, a] = arcadeAxis[i - 1], [u, b] = arcadeAxis[i];
-    return [x + (u - x) * (z - a) / (b - a) + 1.39, z];
-  };
+  const landingEdge = z => [arcadeCentre(z) + 1.39, z];
   for (const [a, b] of [[376.34, 388.26], [391.34, 401.98]]) {
     const key = z => [0.5 * (landingEdge(z)[0] + course(z)[1][0]), z];
     paving.terraceLanding([landingEdge(a + 0.86), key(a), course(a)[1],
@@ -625,65 +629,80 @@ function terraceElevation(mass, { ring, top }) {
   }
 }
 
-// The cinema terrace looks across the tree walk. Key the two light boxes
-// to the louvred bays, carrying their glass around the clipped corners.
-// The deeper, bowed roof below them shelters all three entrance arches.
+// The terrace bears on three shallow arches. Carry the stone courses
+// directly around their heads, leaving daylight under the balcony.
 function cinemaFrontage(mass, ring) {
-  const { point, band, length } = face(mass, ring[25], ring[26]);
-  const { recess, silver, patina, lintel, precast, bronze, awnings } = FRONTAGE;
+  const f = face(mass, ring[25], ring[26]);
+  const { band, rect, panel, length } = f;
+  const { recess, silver, patina, lintel, precast, bronze, cornice, slate } = FRONTAGE;
   const bay = length / 6, mid = length / 2;
-  const slab = (outline, base, top, tone) =>
-    mass.block(outline, { base, top, tone, edges: false, soffit: true });
-  const brow = overhang => {
-    const span = 1.74 * bay + overhang;
-    const arc = Array.from({ length: 17 }, (_, i) => {
-      const t = i / 8 - 1;
-      return point(mid + t * span, 4.26 + overhang - 1.16 * t * t);
-    });
-    return [point(mid - span, 2.26), ...arc, point(mid + span, 2.26)];
-  };
-  slab(brow(0), 5.46, 5.65, precast);
-  mass.loft(brow(0), brow(0.22), 5.65, 5.88, patina);
-  slab(brow(0.22), 5.88, 6.23, recess);
-  slab(brow(0.28), 6.23, 6.32, silver);
-  mass.loft(brow(0.22), brow(0), 6.32, 6.48, patina, { cap: true });
+  const openings = terraceOpenings(bay);
+  for (const { l, r } of openings) {
+    const x = (l + r) / 2, half = (r - l) / 2;
+    // Set each moulding back from the one above, following the
+    // spring line of the arcade behind the facing.
+    arch(mass, f, x, half - 0.46, 3.94, 0.77, 2.31, 2.18, cornice, 12);
+    arch(mass, f, x, half - 0.36, 4.03, 0.81, 2.38, 2.18, precast, 12);
+    arch(mass, f, x, half - 0.26, 4.12, 0.84, 2.45, 2.18, lintel, 12);
+  }
+  for (const x of [openings[0].l, ...openings.map(o => o.r)]) {
+    mass.loft(rect(x - 0.41, x + 0.41, 2.19, 1.44), rect(x - 0.49, x + 0.49, 2.48, 1.44),
+      3.72, 3.94, cornice, { soffit: true });
+    band(x - 0.47, x + 0.47, 3.94, 4.12, 2.51, precast, 2.2);
+    band(x - 0.055, x + 0.055, 4.12, 5.62, 2.46, lintel, 2.22);
+  }
 
   for (const side of [-1, 1]) {
+    // Shallow bronze surrounds sit just outside the louvres, with
+    // continuous brick visible across both chamfered returns.
     const x = mid + side * (2 * bay - 5.46);
-    const hood = d => [
-      point(x - 3.29 - d, 2.2), point(x - 3.29 - d, 2.84 + d),
-      point(x - 2.69, 3.44 + d), point(x + 2.69, 3.44 + d),
-      point(x + 3.29 + d, 2.84 + d), point(x + 3.29 + d, 2.2),
-    ];
-    const casing = hood(0);
-    slab(hood(0.12), 6.62, 6.84, patina);
-    slab(casing, 6.84, 10.08, recess);
-    for (let i = 1; i <= 3; i++) {
-      const f = face(mass, casing[i], casing[i + 1]);
-      for (let j = 0; j < 4; j++) {
-        const y = 6.98 + 0.75 * j;
-        f.panel(0.055, f.length - 0.055, y, y + 0.69, lintel, 0.024, precast);
-      }
+    band(x - 3.19, x + 3.19, 6.78, 10.18, 2.69, bronze, 2.32);
+    for (let i = 0; i < 4; i++) {
+      const y = 6.93 + 0.78 * i;
+      panel(x - 3.05, x + 3.05, y, y + 0.7, precast, 2.706, lintel);
     }
-    slab(hood(0.16), 10.08, 10.21, silver);
-    mass.loft(hood(0.16), casing, 10.21, 10.44, patina, { cap: true });
 
-    // Centre a pair of vented canvas shades in the open loggia bays.
-    // Keep the skirts clear of the pier heads and behind the balcony edge.
-    for (const t of [0.25, 0.75]) {
-      const u = mid + side * (5.72 + t * (2 * bay - 5.72));
-      const shade = r => Array.from({ length: 8 }, (_, i) => {
-        const a = (i + 0.5) * Math.PI / 4;
-        return point(u + r * Math.cos(a), 0.5 - r * Math.sin(a));
-      });
-      slab(shade(0.38), 11.26, 11.42, recess);
-      band(u - 0.05, u + 0.05, 11.42, 14.42, 0.55, bronze, 0.45);
-      slab(shade(1.82), 13.49, 13.65, awnings[0]);
-      mass.loft(shade(1.82), shade(0.36), 13.65, 14.28, awnings[0], { cap: true });
-      slab(shade(0.31), 14.28, 14.37, bronze);
-      mass.loft(shade(0.51), shade(0.08), 14.37, 14.61, awnings[0], { cap: true, soffit: true });
+    // Deep glazed bays behind the balustrade. Align each pair with
+    // the three existing stone supports and return the sills into them.
+    const a = mid + side * 5.72, b = mid + side * 2 * bay;
+    const l = Math.min(a, b), r = Math.max(a, b), pitch = (r - l) / 2;
+    for (let j = 0; j < 2; j++) {
+      const left = l + j * pitch + (j ? 0.28 : 0.62);
+      const right = l + (j + 1) * pitch - (j ? 0.62 : 0.28);
+      band(left, right, 11.26, 12.04, -0.77, cornice, -3.47);
+      band(left, right, 12.04, 12.25, -0.58, lintel, -3.47);
+      band(left, right, 12.25, 16.63, -1.27, patina, -3.47);
+      const width = (right - left) / 3;
+      for (let k = 0; k < 3; k++) {
+        const u = left + k * width;
+        panel(u + 0.06, u + width - 0.06, 12.34, 15.56, slate, -1.24, FRONTAGE.windows[3]);
+        panel(u + 0.06, u + width - 0.06, 15.74, 16.56, FRONTAGE.windows[1], -1.24, recess);
+      }
+      band(left, right, 16.63, 17.03, -0.87, precast, -3.47);
+    }
+    // Raised stone end piers tie the stepped attic into the loggia.
+    for (const u of [l + 0.42, r - 0.42]) {
+      band(u - 0.42, u + 0.42, 17.97, 20.5, -0.13, precast, -1.52);
+      band(u - 0.51, u + 0.51, 20.5, 20.68, 0, lintel, -1.63);
     }
   }
+
+  // Lift the clerestory above the ridge. Keep its four glazed faces
+  // within the bearing of the square drum, clear of the roof lights.
+  const hip = r => rect(mid - r, mid + r, -6.14 + r, -6.14 - r);
+  const drum = hip(1.86);
+  mass.loft(drum, drum, 25.92, 27.24, slate);
+  for (let i = 0; i < drum.length; i++) {
+    const wall = face(mass, drum[i], drum[(i + 1) % drum.length]);
+    for (let j = 0; j < 3; j++) {
+      const u = j * wall.length / 3;
+      wall.band(u, u + 0.13, 25.92, 27.24, 0.06, lintel, -0.08);
+      wall.panel(u + 0.14, u + wall.length / 3 - 0.04, 25.97, 27.18, FRONTAGE.windows[1], 0.015, recess);
+    }
+  }
+  mass.loft(drum, hip(1.97), 27.24, 27.52, lintel, { soffit: true });
+  mass.loft(hip(2.04), hip(2.04), 27.52, 27.64, silver, { soffit: true });
+  mass.loft(hip(2.04), hip(0.13), 27.64, 28.53, patina, { cap: true });
 }
 
 function arcadeDrive(avenues, kerbs, roadway, mass, [x, z], ring) {
@@ -802,7 +821,7 @@ export function greenCrossing({ crossingBed, walks, landings, bars }, { tables, 
   bars.ribbon([[-65.81, 269.5], [-65.81, 272.37]], 0.36, false);
 }
 
-function terraceCurb({ walks, borders, landings, white }, kerbs, roadway, mass) {
+function terraceCurb({ walks, borders, landings, white }, kerbs, roadway, mass, turf) {
   // Bow the verge out slightly between the tree wells. A pair of
   // reverse curves brings the gutter back to a flush loading sill.
   // Keep the inner edge on the skew of the mapped through walk.
@@ -818,12 +837,18 @@ function terraceCurb({ walks, borders, landings, white }, kerbs, roadway, mass) 
     if (dz >= radius) return bendX + grade * dz;
     return bendX + approachSlope * dz + (grade - approachSlope) * (dz + radius) ** 2 / (4 * radius);
   };
+  const { ring } = building(407402658);
+  const entryZ = (ring[25][1] + ring[26][1]) / 2;
   const verge = z => {
     // Widen the footway where the arcade bends around the trees.
     // Bring the curb back to the lane tangent at the service return.
     const t = Math.min(1, Math.max(0, (z - 328) / 16), Math.max(0, (379 - z) / 14));
     const bow = Math.min(1, Math.max(0, (Math.abs(z - apronZ) - half - flare) / 7.6));
-    return tangent(z) + 0.32 * (1 - Math.cos(Math.PI * t))
+    // Widen the carriageway at the centre arch, returning to the
+    // original tangent on either side of the two planted strips.
+    const lane = Math.min(1, Math.max(0, (Math.abs(z - entryZ) - 3) / 6));
+    return tangent(z) + 0.23 * (1 + Math.cos(Math.PI * lane))
+      + 0.32 * (1 - Math.cos(Math.PI * t))
       - 0.21 * (1 + Math.cos(Math.PI * bow));
   };
   const sill = z => walk(z) - depth;
@@ -843,7 +868,8 @@ function terraceCurb({ walks, borders, landings, white }, kerbs, roadway, mass) 
   const upper = [station(282.36), station(284.3), station(bendZ - radius), station(324), station(326),
     ...taper(328), ...turn(-1).reverse()];
   const lower = [...turn(1), station(359), station(361), station(363),
-    ...taper(365), station(391.4), station(404.3), station(408.16)];
+    ...taper(365), ...Array.from({ length: 13 }, (_, i) => station(entryZ - 9 + 1.5 * i)),
+    station(404.3), station(408.16)];
   const gutter = [...upper, ...lower];
   const lip = gutter.map(at => at(0));
   const lane = lip.map(([x, z]) => [(Math.abs(z - apronZ) <= half + flare ? verge(z) : x) - 1.15, z]);
@@ -860,7 +886,41 @@ function terraceCurb({ walks, borders, landings, white }, kerbs, roadway, mass) 
   const apron = (t, d) => [walk(apronZ + d) - t, apronZ + d];
   walks.shape([apron(0, -half), apron(depth, -half), apron(depth, half), apron(0, half)]);
   landings.push({ length: depth, width: 2 * half, files: 4, at: apron });
+  cinemaVerge({ walks, landings }, turf, curb, entryZ);
   return lip.at(-1);
+}
+
+function cinemaVerge({ walks, landings }, turf, curb, entryZ) {
+  // A flush fan between the granite border and the through walk.
+  // Split where the walk changes direction so the last file cannot
+  // overlap the walking surface on the way to the service entrance.
+  const split = arcadeAxis[2][1];
+  for (const [a, b] of [[entryZ - 3, split], [split, entryZ + 3]]) {
+    const length = b - a, mid = (a + b) / 2;
+    const width = arcadeCentre(mid) - 1.2 - curb(mid) - 0.52;
+    const at = (t, d) => {
+      const z = a + t, l = curb(z) + 0.52, r = arcadeCentre(z) - 1.2;
+      return [l + (r - l) * (d / width + 0.5), z];
+    };
+    landings.push({ at, length, width, files: 1 });
+    walks.shape([at(0, -width / 2), at(0, width / 2), at(length, width / 2), at(length, -width / 2)]);
+  }
+  // Round the ends of the grass strips within the leftover brick,
+  // leaving a clear approach from the curb opposite the centre doors.
+  for (const [a, b] of [[376, entryZ - 4], [entryZ + 4, 406.5]]) {
+    const section = (z, trim) => {
+      const l = curb(z) + 0.61, r = arcadeCentre(z) - 1.36;
+      return [[l + trim, z], [r - trim, z]];
+    };
+    const end = (z, dir) => Array.from({ length: 5 }, (_, i) => {
+      const angle = i * Math.PI / 8;
+      return section(z + dir * 0.32 * (1 - Math.cos(angle)), 0.23 * (1 - Math.sin(angle)));
+    });
+    const rows = end(a, 1);
+    for (let z = a + 1; z < b - 0.5; z++) rows.push(section(z, 0));
+    rows.push(...end(b, -1).reverse());
+    turf.shape([...rows.map(row => row[0]), ...rows.map(row => row[1]).reverse()]);
+  }
 }
 
 // Rounded returns at Freemason, with brick bordering the mapped sidewalks.
@@ -874,7 +934,7 @@ export function greenStreets(avenues, kerbs, roadway, mass, turf = avenues.grass
     [-66, 415], [-72.5, 423.2], [-74.7, 428], [-75, 405], [-95.9, 405], [-96.5, 281]]);
   brick.shape([[-73, 277], [13, 278], [13, 318], [9, 318], [8.3, 288], [-3, 289.4],
     lawnEast, lawnWest, [-71, 289]]);
-  const driveStart = terraceCurb(avenues, kerbs, roadway, mass);
+  const driveStart = terraceCurb(avenues, kerbs, roadway, mass, turf);
   // From Freemason the mapped lane flares away from the track.
   // Close the wedge between that lane and the narrower paved edge.
   const north = [[-93.91, 281], [-93.71, 282.74], [-93.06, 284.12],
