@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { breathe } from '../../render/Backstage.js'; // (the build stops for breath between its steps)
 import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
-import { nearbyPartRanges, nearbySegmentRanges, nearbyTriangleRanges, packedTriangleRanges } from '../shared/StaticRange.js';
+import { nearbyPartRanges, nearbyTriangleRanges, packedTriangleRanges } from '../shared/StaticRange.js';
 import { Traffic } from '../../vehicles/Traffic.js';
 import { makeCar } from '../../vehicles/Cars.js';
 import { junctionPhase, norfolkRoutes } from './Traffic.js';
@@ -34,14 +34,11 @@ import { isTransitCenter } from './TransitLayout.js';
 import { bendFootprint } from './landmarks/FreemasonBend.js';
 import { myersCourt } from './landmarks/FreemasonCorner.js';
 import { fountainId, fountainPark } from './landmarks/FountainPark.js';
-import { addDowntown } from './landmarks/Downtown.js';
 import { marketDrives } from './MarketLayout.js';
 import { cinemaFootprint, greenFront, greenPaving, marketFront } from './landmarks/MacArthur.js';
 import { isKindred, kindred, kindredFootprint } from './landmarks/Kindred.js';
-import { broadcastBlock, westOffice } from './landmarks/BroadcastBlock.js';
 import { hotelFootprint, residenceInn } from './landmarks/BoushGateway.js';
 import { granbyStudios } from './landmarks/GranbyStudios.js';
-import { martin } from './landmarks/Martin.js';
 import { bankFootprint, bankId } from './landmarks/BoushBank.js';
 import { watersideDrive } from './WatersideDrive.js';
 import { garageId as watersideDeckId, garageWalls } from './landmarks/WatersideHall.js';
@@ -57,7 +54,6 @@ import { memorialCourt } from './props/MemorialCourt.js';
 import { northWalks } from './props/NorthWalks.js';
 import { youngWalks } from './props/YoungWalks.js';
 import { eastWalks } from './props/EastWalks.js';
-import { martinsLane } from './landmarks/MartinsLane.js';
 import { academyId, academyGarden, buildAcademy } from './landmarks/NorfolkAcademy.js';
 import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
 import { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
@@ -595,6 +591,7 @@ export class Ground {
     const { addMonticello } = await this.chunks.prefetchId('warehouse-masonry');
     const { addSkyline, customHouse, customHouseId } = await this.chunks.prefetchId('monticello-limestone');
     const { addBoush, addExchangeBlock } = await this.chunks.prefetchId('tower-glass');
+    const { addDowntown, broadcastBlock, westOffice, martin, martinsLane } = await this.chunks.prefetchId('buildings');
     const granby = new Granby(mass);
     const streetBrick = new Parts(), washedBrick = new Parts(), limestone = new Parts();
     const roofDecks = new Parts();
@@ -736,25 +733,9 @@ export class Ground {
     // Finish the parked bodies in the shared massing before sealing it.
     await this.chunks.preloadId('parking-wheels', parkingBays);
     this._massed = n;
-    if (mass.empty) return;
-    const blocks = (this.massing = new THREE.Mesh(mass.geometry(), surface.massing()));
-    blocks.name = 'buildings';
-    blocks.castShadow = blocks.receiveShadow = true;
-    blocks.frustumCulled = false;
-    const lines = new THREE.LineSegments(mass.edges(), surface.outline());
-    lines.name = 'building outlines';
-    lines.renderOrder = 1;
-    lines.frustumCulled = false;
-    blocks.position.y = lines.position.y = STREET;
-    // Split at jumps between blocks and cap dense facade runs. Keep the
-    // original vertex order so the camera and sun can trim independently.
-    this.chunks.addStatic('buildings', blocks, {
-      cullRanges: true, rangeSize: nearbyTriangleRanges(blocks.geometry.attributes.position.array, 80, 1024),
-    });
-    // Keep roof and corner lines in source order across gaps between blocks.
-    this.chunks.addStatic('outlines', lines, {
-      cameraOnly: true, cullRanges: 'compact', rangeSize: nearbySegmentRanges(mass.lines, 64, 64),
-    });
+    const blocks = await this.chunks.preloadId('buildings', mass);
+    this.massing = blocks.group;
+    await this.chunks.preloadId('outlines', mass);
   }
 
   async _landmarks(shadows) {
