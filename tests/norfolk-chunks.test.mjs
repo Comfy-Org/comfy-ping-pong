@@ -3,7 +3,7 @@ import test from 'node:test';
 import { Box3, BoxGeometry, Color, Group, Matrix4, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
-import { plan, PLAZA } from '../src/cities/norfolk/plan.js';
+import { building, plan, PLAZA } from '../src/cities/norfolk/plan.js';
 import { boulevards } from '../src/cities/norfolk/Boulevards.js';
 import { plazaApproach } from '../src/cities/norfolk/PlazaApproach.js';
 import { streetShelterId, transitIslandId } from '../src/cities/norfolk/TransitLayout.js';
@@ -201,6 +201,44 @@ function stubStreetCanvas(t) {
   };
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
 }
+
+test('edge blocks share one roof and one masonry draw while culling each block separately', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group() }, mass = new Massing();
+  const chunks = streetChunks(street, new Shadows(), [], mass);
+  const roof = 'roof-decks', masonry = 'downtown-masonry';
+  const builders = await chunks.prefetchId(masonry);
+  assert.equal(await chunks.prefetchId(roof), builders);
+  const bricks = new Parts(), decks = new Parts(), panes = new Massing();
+  const church = building(407401875), belmont = building(408753402);
+  assert.ok(builders.northEdge(mass, bricks, decks, church, panes));
+  assert.ok(builders.westEdge(mass, bricks, belmont, panes, decks));
+  assert.equal(street.group.children.length, 0);
+
+  const roofs = await chunks.preloadId(roof, decks);
+  const walls = await chunks.preloadId(masonry, bricks);
+  assert.ok(await chunks.preloadId(roof) === roofs);
+  assert.equal(street.group.children.length, 2);
+  for (const key of chunks.chunks.keys()) {
+    if (key !== roof && key !== masonry) chunks.chunks.delete(key);
+  }
+  const view = ({ box }) => new Box3(new Vector3(box.minX, -3, box.minZ), new Vector3(box.maxX, 100, box.maxZ));
+  const position = { x: church.box.minX, z: church.box.minZ };
+  const first = view(church), last = view(belmont);
+  for (const [id, mesh] of [[roof, roofs.group], [masonry, walls.group]]) {
+    assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(mesh)));
+    const { drawRange, attributes } = mesh.geometry;
+    chunks.update(position, first);
+    assert.ok(mesh.visible && drawRange.start === 0);
+    const count = drawRange.count;
+    assert.ok(count > 0 && count < attributes.position.count);
+    chunks.update(position, last);
+    assert.ok(mesh.visible && drawRange.start >= count);
+    chunks.update(position, first, last);
+    assert.equal(drawRange.start, 0);
+    assert.equal(drawRange.count, attributes.position.count);
+  }
+});
 
 test('Granby and Brambleton collect frontage panels before installation and trim by site', async t => {
   stubStreetCanvas(t);

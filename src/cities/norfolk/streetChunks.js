@@ -75,6 +75,22 @@ const loadDowntown = () => import('./DowntownLandmarks.js');
 const loadTownPoint = () => import('./TownPointDistrict.js');
 const loadScope = () => import('./ScopeDistrict.js');
 
+// Collect in footprint order across all districts. Split at gaps between
+// blocks and cap dense runs without adding a draw per facade.
+function buildingSurface(id, name, material, bounds) {
+  return {
+    id, bounds, load: loadDowntown,
+    cullRanges: true,
+    rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, 48, 96),
+    build: (_, parts) => {
+      if (parts.empty) return { group: new Group() };
+      const group = parts.mesh(material(), name);
+      group.position.y = STREET;
+      return { group };
+    },
+  };
+}
+
 // Include the two-metre flag sweep and the full fountain spray envelope.
 // Keep the material lookups local to installation and the arena download.
 function plazaGardens(shadows, benches) {
@@ -392,6 +408,11 @@ export function streetChunks(street, shadows, benches, mass) {
       load: loadScope,
       build: ({ buildScopeArena }) => buildScopeArena(arena.ring, shadows),
     },
+    // Include the blocks beyond the walking grid and the waterfront returns.
+    buildingSurface('roof-decks', 'St Pauls and MacArthur roof decks', roofDeck,
+      { minX: -660, maxX: 620, minZ: -640, maxZ: 960, minY: -2, maxY: 100 }),
+    buildingSurface('downtown-masonry', 'Downtown street masonry', streetBrick,
+      { minX: -660, maxX: 450, minZ: -640, maxZ: 1080, minY: -2, maxY: 45 }),
     // The frontage collectors also receive panels from adjoining blocks.
     // Keep the shop windows available for the street reflection capture.
     {
