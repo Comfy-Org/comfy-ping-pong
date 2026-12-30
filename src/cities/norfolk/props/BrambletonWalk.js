@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { cycleStand, litterBasket, marginSites, sidewalkGrate } from './BoulevardWalk.js';
+import { marginSites } from './BoulevardWalk.js';
 import { treeGrate, planterBed, bollard } from './GranbyWalk.js';
-import { refugeRail } from './SaintPaulsCrossings.js';
-import { casting } from './Casting.js';
+import { casting, sidewalkFittings } from './Casting.js';
 import { Parts } from '../landmarks/parts.js';
 import { tuft } from './MonticelloPlanters.js';
 import { Flat } from '../geometry.js';
@@ -1502,9 +1501,6 @@ function accessCover() {
 }
 
 export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, plates }, crossings, shadows, boulevard, granby) {
-  const group = new THREE.Group();
-  group.name = 'Downtown sidewalk fittings';
-  group.position.y = STREET;
   const stones = [], ramps = [], valves = [], covers = [], drains = [];
   function lids(walk, framed) {
     lidSites(walk, framed, (x, z, turn, wide) => {
@@ -1653,8 +1649,7 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
   }
   // CityChunks culls each plate separately, so both avenues can use
   // one draw. Cap only castings whose later tiers repeat the same indices.
-  const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
-  for (const [sites, geometry, material, name, lodLimit] of [
+  const group = sidewalkFittings('Downtown sidewalk fittings', STREET, [
     [stones, kerb(), avenueKerb(), 'Jointed kerbs'],
     [ramps, kerb(true), avenueKerb(), 'Brambleton dropped kerbs'],
     [valves, valveCover(), walkMetal(), 'Avenue valve covers', 'far'],
@@ -1666,24 +1661,10 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
     [narrow, guard(narrowRadius), walkMetal(), 'Compact tree guards'],
     [flutes, guardFlutes(), walkMetal(), 'Central Brambleton guard flutes', 'far'],
     [flush, guard(flushRadius, false), walkMetal(), 'Brambleton open tree grates'],
-    [boulevard.racks, cycleStand(), walkMetal(), 'Saint Pauls bicycle stands'],
-    [boulevard.baskets, litterBasket(), walkMetal(), 'Saint Pauls litter baskets'],
-    [grates, sidewalkGrate(), walkMetal(), 'Saint Pauls sidewalk drains'],
     [granby.wells, treeGrate(), walkMetal(), 'Granby tree grates', 'far'],
     [granby.beds, planterBed(), walkMetal(), 'Granby planter cutouts'],
     [granby.posts, bollard(), walkMetal(), 'Granby bollards', 'far'],
     [panels, tactilePlate(), walkMetal(), 'Tactile crossing plates'],
-    [crossings.rails, refugeRail(), walkMetal(), 'Saint Pauls refuge rails'],
-  ]) {
-    const mesh = new THREE.InstancedMesh(geometry, material, sites.length);
-    sites.forEach(([x, z, turn, width = 1], i) => {
-      matrix.makeRotationY(turn).scale(scale.set(width, 1, 1)).setPosition(x, 0, z);
-      mesh.setMatrixAt(i, matrix);
-    });
-    mesh.name = name;
-    if (lodLimit !== undefined) mesh.userData.lodLimit = lodLimit;
-    mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
-  }
-  return group;
+  ]);
+  return { group, saintPauls: { racks: boulevard.racks, baskets: boulevard.baskets, grates, rails: crossings.rails } };
 }

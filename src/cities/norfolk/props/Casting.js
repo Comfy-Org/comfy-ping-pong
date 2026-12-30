@@ -15,3 +15,24 @@ export function casting(pieces, { keepIndex = false } = {}) {
     return g;
   }));
 }
+
+// Each sidewalk chunk keeps its own instance lists, with the same site
+// coordinates and optional width scale used to lay out the pavement.
+export function sidewalkFittings(label, height, batches) {
+  const group = new THREE.Group();
+  group.name = label;
+  group.position.y = height;
+  const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
+  for (const [sites, geometry, material, name, lodLimit] of batches) {
+    const mesh = new THREE.InstancedMesh(geometry, material, sites.length);
+    sites.forEach(([x, z, turn, width = 1], i) => {
+      matrix.makeRotationY(turn).scale(scale.set(width, 1, 1)).setPosition(x, 0, z);
+      mesh.setMatrixAt(i, matrix);
+    });
+    mesh.name = name;
+    if (lodLimit !== undefined) mesh.userData.lodLimit = lodLimit;
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  return group;
+}
