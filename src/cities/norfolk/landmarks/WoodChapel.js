@@ -49,10 +49,16 @@ export function chapelRoof(mass, decks, front) {
 
 // A narrow leaded border follows the panes around the bronze centre
 // bar. Set the coloured glass behind the projecting stone.
-function chapelLight(f, x, half, sill, head, depth = 0) {
+function chapelLight(mass, glass, f, x, half, sill, head, depth) {
   const { band } = f;
+  const back = face(mass, f.point(0, -depth), f.point(f.length, -depth));
+  const l = x - half, r = x + half;
+  band(l, r, sill - 0.068, sill, 0.24, t.lintel, -depth);
+  band(l, r, head - 0.046, head, 0.19, t.cornice, -depth);
+  leadedPane(mass, glass, back, x, half, sill, head);
   const pane = (l, r, low, high, tone, d, upper) => f.panel(l, r, low, high, tone, d - depth, upper);
-  const h = (head - sill) / 6;
+  const rows = head - sill < 2 ? 3 : 6;
+  const h = (head - sill) / rows;
   band(x - half - 0.129, x + half + 0.129, sill - 0.17, sill - 0.031, 0.259, t.precast, -depth);
   band(x - half - 0.084, x + half + 0.084, head, head + 0.107, 0.201, t.lintel, -depth);
   band(x - 0.118, x + 0.118, head - 0.031, head + 0.19, 0.23, t.precast);
@@ -61,13 +67,13 @@ function chapelLight(f, x, half, sill, head, depth = 0) {
     band(u - 0.046, u + 0.046, sill - 0.034, head, 0.187, t.cornice, -depth);
     const lead = u - s * 0.145, edge = u - s * 0.087;
     pane(lead - 0.017, lead + 0.017, sill, head, t.bronze, 0.174);
-    for (let j = 0; j < 6; j++) {
+    for (let j = 0; j < rows; j++) {
       const y = sill + j * h;
       pane(edge - 0.038, edge + 0.038, y + 0.056, y + h - 0.014,
         j % 2 ? t.patina : t.lancet, 0.165, t.sky);
     }
   }
-  for (let j = 1; j < 6; j++) pane(x - half, x + half, sill + h * j, sill + h * j + 0.046, t.bronze, 0.175);
+  for (let j = 1; j < rows; j++) pane(x - half, x + half, sill + h * j, sill + h * j + 0.046, t.bronze, 0.175);
 }
 
 // Match the diamonds on the Wood elevation. The bronze frame and
@@ -84,7 +90,8 @@ function leadedPane(mass, glass, f, x, half, sill, head) {
     batch.loft(slice(0.014), slice(radius), y - height, y, tone);
     batch.loft(slice(radius), slice(0.014), y, y + height, tone);
   };
-  for (const y of [sill + 1.16, head - 1.16]) {
+  const centres = head - sill < 2 ? [(sill + head) / 2] : [sill + 1.16, head - 1.16];
+  for (const y of centres) {
     piece(mass, y, 0.449, 0.524, 0.188, t.bronze);
     piece(glass, y, 0.396, 0.46, 0.197, t.patina);
     piece(mass, y, 0.193, 0.264, 0.206, t.bronze);
@@ -100,24 +107,29 @@ function chapelWall(mass, bricks, glass, f, openings, top, tone) {
     { offset: length - r, rise: low });
   const cuts = [];
   let start = 0;
-  for (const { x, half, depth, sill, head } of openings) {
+  for (const { x, half, depth, sill, head, wing } of openings) {
     const l = x - half, r = x + half;
     cuts.push(point(l), point(l, -depth), point(r, -depth), point(r));
     skin(start, l, 0, top);
     skin(l, r, head, top);
     band(l, r, head, top, 0, tone, -depth);
     start = r;
-    const pane = face(mass, point(0, -depth), point(length, -depth));
     if (sill === 0) {
-      portal(glass, f, pane, x, half, depth, head);
+      const pane = face(mass, point(0, -depth), point(length, -depth));
+      // Break the plinth at both entrances. The mat and threshold
+      // stop at the original building line where the walk begins.
+      band(0, l, 0, 0.38, 0.055, t.cornice);
+      band(r, length, 0, 0.38, 0.055, t.cornice);
+      band(l, r, 0, 0.036, 0, t.precast, -depth);
+      const mat = wing ? half - 0.11 : half / 2;
+      band(x - mat, x + mat, 0.036, 0.042, -0.12, t.slate, -depth + 0.18);
+      if (wing) chapelWing(mass, glass, f, pane, x, half, depth, head);
+      else portal(glass, f, pane, x, half, depth, head);
       continue;
     }
     skin(l, r, 0, sill);
     band(l, r, 0, sill, 0, tone, -depth);
-    band(l, r, sill - 0.068, sill, 0.24, t.lintel, -depth);
-    band(l, r, head - 0.046, head, 0.19, t.cornice, -depth);
-    chapelLight(f, x, half, sill, head, depth);
-    leadedPane(mass, glass, pane, x, half, sill, head);
+    chapelLight(mass, glass, f, x, half, sill, head, depth);
   }
   skin(start, length, 0, top);
   return cuts;
@@ -126,29 +138,42 @@ function chapelWall(mass, bricks, glass, f, openings, top, tone) {
 export function chapelWindows(mass, bricks, glass, f, wing, top, tone) {
   const count = Math.round(f.length / 3.3), pitch = f.length / count;
   const openings = [];
-  if (wing) chapelWing(mass, glass, f, pitch / 2);
+  if (wing) openings.push({ x: pitch / 2, half: 0.96, depth: 0.78, sill: 0, head: 4.75, wing });
   for (let j = wing ? 1 : 0; j < count; j++) {
     openings.push({ x: pitch * (j + 0.5), half: 0.665, depth: 0.39, sill: 1.27, head: 4.75 });
   }
   return chapelWall(mass, bricks, glass, f, openings, top, tone);
 }
 
-// The shorter Wood-facing wing uses the first of its two bays for
-// a side entrance. Keep the transom level with the adjacent window
-// head and the stay rods above the landing.
-function chapelWing(mass, glass, f, x) {
+// The upper light shares the adjacent window's reveal. Step the doors
+// farther back below the suspended hood, on the axis of the side walk.
+function chapelWing(mass, glass, f, back, x, half, depth, head) {
   const { band, rect } = f;
-  lights(glass, f, x - 0.92, x + 0.92, 0.08, 2.97, 2, t.bronze);
-  doors(f, x, 0.92, t.bronze, 2.39);
-  lights(glass, f, x - 0.665, x + 0.665, 3.34, 4.75, 2, t.bronze);
-  chapelLight(f, x, 0.665, 3.34, 4.75);
-  band(x - 1.29, x + 1.29, 2.93, 3.09, 1.26, t.slate);
+  const l = x - half, r = x + half, reveal = 0.39, sill = 3.34, light = 0.665;
+  band(l, r, 3.09, head, -reveal, t.bronze, -depth);
+  band(l, r, 3.09, sill, 0, t.precast, -reveal);
+  band(l, x - light, sill, head, 0.045, t.precast, -reveal);
+  band(x + light, r, sill, head, 0.045, t.precast, -reveal);
+  chapelLight(mass, glass, f, x, light, sill, head, reveal);
+
+  lights(glass, back, x - 0.92, x + 0.92, 0.06, 2.93, 2, t.bronze);
+  doors(back, x, 0.92, t.bronze, 2.39);
+  back.band(l, r, 0.036, 0.123, 0.153, t.bronze);
+  back.band(l, r, 2.85, 2.93, 0.143, t.bronze);
+  band(x - 1.29, x + 1.29, 2.93, 3.09, 1.26, t.slate, -depth);
   band(x - 1.33, x + 1.33, 3.09, 3.16, 1.31, t.cornice);
+  band(x - 1.31, x + 1.31, 3.045, 3.09, 1.299, t.lintel, 1.25);
   band(x - 0.14, x + 0.14, 2.89, 2.93, 0.87, t.lintel, 0.62);
   for (const side of [-1, 1]) {
-    const u = x + side * 1.044;
-    band(u - 0.085, u + 0.085, 0, 2.93, 0.21, t.lintel);
-    band(u - 0.139, u + 0.139, 0, 0.41, 0.26, t.precast);
+    const u = x + side * 1.024;
+    const leaf = x + side * 0.46;
+    const edge = x + side * 0.92;
+    back.band(edge - 0.044, edge + 0.044, 2.39, 2.93, 0.128, t.bronze);
+    back.band(leaf - 0.419, leaf + 0.419, 0.83, 0.918, 0.132, t.bronze);
+    back.band(leaf - 0.022, leaf + 0.022, 2.475, 2.85, 0.104, t.bronze);
+    band(u - 0.085, u + 0.085, 0, 2.93, 0.21, t.lintel, -depth);
+    band(u - 0.139, u + 0.139, 0, 0.41, 0.26, t.precast, -depth);
+    band(u - 0.086, u + 0.086, 3.16, 3.205, 1.19, t.bronze, 1.018);
     const stay = d => rect(u - 0.027, u + 0.027, d, d - 0.063);
     mass.loft(stay(1.14), stay(0.088), 3.16, 4.18, t.bronze);
     band(u - 0.082, u + 0.082, 4.06, 4.26, 0.103, t.bronze);
@@ -160,11 +185,6 @@ function chapelWing(mass, glass, f, x) {
 function portal(glass, f, back, x, half, depth, canopyTop) {
   const head = canopyTop - 0.28;
   const l = x - half, r = x + half;
-  f.band(0, l, 0, 0.38, 0.055, t.cornice);
-  f.band(r, f.length, 0, 0.38, 0.055, t.cornice);
-  f.band(l, r, 0, 0.036, 0, t.precast, -depth);
-  // A flush inset mat spans just the centre pair of doors.
-  f.band(x - half / 2, x + half / 2, 0.036, 0.042, -0.12, t.slate, -depth + 0.18);
   f.band(x - 2.55, x + 2.55, head, canopyTop, 1.54, t.precast, -depth);
   lights(glass, back, l, r, 0.06, head, 4, t.bronze);
   doors(back, x, half / 2, t.bronze, 2.67);

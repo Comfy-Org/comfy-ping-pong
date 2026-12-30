@@ -274,7 +274,7 @@ function chapel({ mass, brick }, { decks, glass }, ring) {
   around(mass, ring, (f, i) => {
     outline.push(ring[i]);
     if (f.length < 0.5) return;
-    shellTrim(f, top, true, i !== 5);
+    shellTrim(f, top, true, i !== 5 && i !== 3);
     if (i === 5) {
       outline.push(...chapelFront(mass, brick, glass, f, top, tone));
     } else {
