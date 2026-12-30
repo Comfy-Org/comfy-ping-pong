@@ -44,10 +44,10 @@ function crossingDetails({ eastRamps, landings, borders, crossingBed }, mass, pl
       }
     }
     // The Mariner crossing ends just inside the far gutter. Continue
-    // the ramp into the turning walk to seat the full warning panel.
+    // the ramp into the turn and face its granite sill toward the bars.
     if (id === 1368404383 && last) {
       const end = point(2.4);
-      landings.push({ at: point, length: 2.4, width });
+      landings.push({ at: (t, d) => point(2.4 - t, -d), length: 2.4, width });
       plates.push([...point(1.35), Math.atan2(run[0][0] - end[0], run[0][1] - end[1])]);
       continue;
     }
@@ -101,7 +101,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   // Drain both sides of Lincoln and the outside lanes of Church.
   // Use the same bank direction and tangents as the curb stones.
   const churchApproach = new Set([673898456, 1050222349, 1223132194, 20609629]);
-  const twoWay = new Set([20602390, 310313898, 1055331188, 1478676475, 1478676476]);
+  const twoWay = new Set([310313898, 1055331188, 1478676475, 1478676476]);
   const curb = (id, pts, sides, raised = true) => {
     const width = roads.get(id).width, before = borders.length;
     const church = churchApproach.has(id);
@@ -443,7 +443,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
 
   // Fenchurch and Mariner border the open blocks. Carry the walk
   // round the bend without filling the crossing or the service mouth.
-  const fen = road(20602390), turn = path(1324831933);
+  const turn = path(1324831933);
   grass.shape([[465, 189], [487, 185], [475, 305], [457, 303]]);
   grass.shape([[477, 306], [506, 310], [490, 374], [450, 366]]);
   pave([[425.58, 310.52], [425.98, 306.1]], 2.75);
@@ -458,24 +458,15 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   // The two parts of the shop walk meet the service drive on
   // opposite banks. Keep the full mouth flush, with no curb across it.
   pave([[431.81, 309.11], [444.46, 309.48]], 2.12);
-  pave([[451.08, 309.86], [468.6, 310.2]], 2.12);
+  pave([[451.08, 309.86], [468.32, 310.32]], 2.12);
   brick.shape([[431.7, 305.74], [444.86, 306.96], [444.12, 312.35], [431.6, 311.92]]);
   brick.shape([[451.52, 307.22], [470.82, 308.16], [469.12, 312.87], [450.83, 311.81]]);
-  curb(20593724, [[452.59, 304.92], [454.99, 305.11], [467.83, 305.59]], [-1]);
-  // Bend the stone returns away from both ends of the Mariner zebra.
-  banks(mass, borders, [[467.91, 307.97], [469.45, 308.29], [469.98, 309.14],
-    [469.91, 310.23]], 0, [-1]);
-  banks(mass, borders, [[471.79, 300.9], [471.35, 302.19], [470.58, 302.92],
-    [469.27, 303.27], [462.42, 303.03]], 0, [-1]);
-  banks(mass, borders, [[479.34, 301.46], [479.63, 302.04], [480.22, 302.38],
-    [481.14, 302.57]], 0, [1]);
-  pave([[468.6, 310.2], [464.9, 321.6], [459.2, 337.4], [437.1, 375.35]]);
-  pave(path(1324740285));
-  pave([[470.2, 290.7], [469.3, 301.8]]);
+  pave([[468.32, 310.32], [464.9, 321.6], [459.2, 337.4], [437.1, 375.35]]);
+  pave([...path(1324740285), [469.42, 299.37]]);
   // Turn into the end of the parking aisle clear of the tree on the bend.
   const aisle = road(1285433578)[5];
-  pave([[469.3, 301.8], [467.35, 300.58], [455.28, 300.12], [453.68, 298.49],
-    [aisle[0], aisle[1] + 2.3]], 2.13);
+  pave([[469.42, 299.37], [467.58, 300.58], [455.28, 300.12], [453.68, 298.49],
+    [aisle[0], aisle[1] + 2.3]]);
   pave(path(1324831936));
   // Pick up the next mapped sidewalk across the service drive.
   // Run the scored apron through the mouth, with both curbs dropped.
@@ -488,9 +479,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   pave([far, continuation.point(23.3, -0.59)]);
   curb(20601560, [[509.42, 308.58], [528.94, 310.18]], [-1, 1], false);
   pave([[455.06, 370.7], path(1324826938)[1]]);
-  curb(20602390, [[486.8, 192], [475.55, 301.3]], [-1, 1]);
-  curb(20602390, [[473.48, 311.2], fen[2], fen[3], [451.54, 366.2]], [-1, 1], false);
-  curb(20601560, [[486.16, 306.73], [503.19, 308.1]], [-1, 1], false);
+  marinerCorners(avenues, paving, shadows, drains, roads);
   plant(20602390, [[468, 198], [466, 216], [465, 232], [464, 255], [461, 272], [462, 291],
     [483, 325], [477, 340], [469, 358], [491, 320]]);
 
@@ -525,4 +514,53 @@ function worksWalk({ downtown, brick, grass }, pave, works, lincoln, church) {
   grass.shape([start, corner, pier, end, [512.46, -283.42], [512.12, -279.07],
     [462.82, -268.26], [459.53, -273.24]]);
   return [wall, wing];
+}
+
+// Follow the Fenchurch stones around the corners without dropping
+// them at each tangent. The two ramps turn slightly relative to one
+// another, so take the ends of each sill from its own crossing cut.
+function marinerCorners(avenues, paving, shadows, drains, roads) {
+  const fen = roads.get(20602390);
+  const { eastRamps, borders, crossingBed } = avenues;
+  const [near, far] = eastRamps.filter(r => r.id === 1368404383);
+  const sill = ({ run, width, first }, side) => {
+    const { point, length } = edgeFrame(...run);
+    return point(first ? length : 0, side * width / 2);
+  };
+  // Offset both banks before extending the ends round the junction.
+  const edges = (pts, width) => {
+    const runs = [];
+    banks(paving, runs, pts, width, [-1, 1], false);
+    return runs.map(({ stations }) => stations.map(at => at(0)));
+  };
+  const [inner, outer] = edges([[486.8, 192], [475.55, 301.3]], fen.width);
+  const [tight, lawn] = edges([[473.48, 311.2], fen.pts[2], fen.pts[3], [451.54, 366.2]], fen.width);
+  const [green, shops] = edges([[486.16, 306.73], [503.19, 308.1]], roads.get(20601560).width);
+  const [court] = edges([[452.59, 304.92], [454.99, 305.11], [467.83, 305.59]], roads.get(20593724).width);
+
+  const channel = (points, side, raised = true) => {
+    banks(paving, borders, points, 0, [side], raised);
+    const { stations } = borders.at(-1);
+    for (let i = 1; i < stations.length; i++) {
+      const a = stations[i - 1], b = stations[i], inlets = [];
+      // Trim the square road ends and the old rounded path cap
+      // inside the bend to the face of the jointed gutter.
+      crossingBed.shape([a(0), b(0), b(-1.8), a(-1.8)]);
+      eastGutter(avenues, paving, shadows, inlets, a(0), b(0), side, 0);
+      forkPans(paving, a, b, side, inlets);
+      for (const [x, z, turn] of inlets) inletApron(paving, [x, z, side > 0 ? turn : turn + Math.PI]);
+      drains.push(...inlets);
+    }
+  };
+  channel([...inner, [471.35, 302.19], [470.58, 302.92], [469.27, 303.27], [462.42, 303.03]], -1);
+  channel([...outer, [479.63, 302.04], [480.22, 302.38], sill(near, -1)], 1);
+  channel([...lawn.reverse(), [477.53, 311.03], [478.15, 310.29], [479.04, 309.95], sill(far, -1)], -1);
+
+  channel([...court, [469.45, 308.29], [469.98, 309.14], tight[0]], -1);
+
+  // The pavement pinches against the inside of the bend and the
+  // service drive. Keep these sections flush with the brick edging.
+  channel(tight, -1, false);
+  channel([sill(near, 1), shops[1]], 1, false);
+  channel([sill(far, 1), green[1]], -1, false);
 }
