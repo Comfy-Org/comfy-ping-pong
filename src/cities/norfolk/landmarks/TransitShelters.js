@@ -347,6 +347,54 @@ function arrivalBay(mass, glass, shell, f, ceiling, head) {
   mass.loft(rim(.078), rim(.088), y - .107, y - .09, t.lintel, { soffit: true });
 }
 
+// The paired doors sit one glazing pocket behind the platform wall.
+// Keep the silver header in line with the transom and tuck the threshold
+// inside the jambs, short of the adjacent canopy posts.
+function hallEntrance(mass, glass, { band, point, rect, panel }, left, pitch) {
+  const mid = left + pitch, right = left + 2 * pitch;
+  const threshold = d => rect(left + .07, right - .07, d, 0);
+  mass.loft(threshold(.187), threshold(.124), 0, .028, t.silver, { cap: true });
+  for (const x of [left, right]) {
+    band(x - .09, x + .09, 0, 2.56, .188, t.slate);
+    band(x - .068, x + .068, 0, 2.56, .199, t.silver, .141);
+    band(x - .076, x + .076, 0, .206, .205, t.windows[3], .136);
+  }
+  band(left - .09, right + .09, 2.413, 2.56, .192, t.slate);
+  band(left - .09, right + .09, 2.443, 2.65, .258, t.silver, .17);
+  // A small hood shades the centre sensor under the folded lip.
+  const hood = (r, d) => rect(mid - r, mid + r, d, .252);
+  mass.loft(hood(.118, .266), hood(.157, .29), 2.465, 2.544, t.tires, { soffit: true });
+  band(mid - .071, mid + .071, 2.497, 2.531, .292, t.windows[2], .27);
+  band(mid - .171, mid + .171, 2.544, 2.576, .301, t.slate, .248);
+
+  for (const side of [-1, 1]) {
+    const l = side < 0 ? left + .103 : mid + .009;
+    const r = side < 0 ? mid - .009 : right - .103;
+    // Carry a single reflection up each leaf, with a narrow dark
+    // gasket separating the glass from the brushed metal stops.
+    panel(l, r, .028, 2.413, t.tires, .032);
+    glass.panel(point(l + .102), point(r - .102), .226, 2.304, t.windows[2], .059, t.sky);
+    for (const x of [l, r - .082]) band(x, x + .082, .028, 2.413, .117, t.silver, .018);
+    band(l + .082, r - .082, 2.324, 2.413, .117, t.silver, .018);
+    band(l + .082, r - .082, .028, .205, .117, t.silver, .018);
+    band(l, r, .046, .084, .124, t.windows[3], .102);
+
+    // The round pulls turn back to mounting plates on the meeting stiles.
+    const x = mid + side * .051, grip = mid + side * .147;
+    const shaft = Array.from({ length: 8 }, (_, j) => {
+      const a = j * Math.PI / 4;
+      return point(grip + .021 * Math.cos(a), .206 - .021 * Math.sin(a));
+    });
+    mass.block(shaft, { base: .897, top: 1.435, tone: t.silver, edges: false, soffit: true });
+    const elbow = [point(grip - .019, .205), point(grip + .019, .205),
+      point(x + .019, .139), point(x - .019, .139)];
+    for (const y of [.902, 1.392]) {
+      band(x - .027, x + .027, y - .01, y + .048, .153, t.slate, .115);
+      mass.block(elbow, { base: y, top: y + .038, tone: t.windows[3], edges: false, soffit: true });
+    }
+  }
+}
+
 // Infill only the western waiting room. Its rounded end sits well inside
 // the boarding edge, leaving a continuous route around the glazed wall.
 function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, shadows }) {
@@ -383,38 +431,26 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
     const doors = n > 8 ? [4, n - 6] : i === 5 ? [1] : [];
     for (let j = 0; j < n; j++) {
       const left = j * pitch, right = left + pitch;
-      const leaf = doors.find(k => j === k || j === k + 1);
-      const entry = leaf !== undefined;
+      const first = doors.includes(j), entry = first || doors.includes(j - 1);
+      const jamb = entry || doors.includes(j - 2);
       const tint = t.officeGlass[(j + i) % 4];
-      const pane = (lo, hi, base, top) => glass.panel(point(left + .04), point(right - .04), lo, hi, base, entry && hi <= 2.56 ? .044 : .12, top);
-      // Reflect the pavement below the rail, the sky at eye level
-      // and the dark underside of the vault in the upper lights.
+      const pane = (lo, hi, base, top) =>
+        glass.panel(point(left + .04), point(right - .04), lo, hi, base, .12, top);
+      pane(2.65, head - .03, tint, t.lancet);
+      // Stop the curtain wall mullions at the door head so the two
+      // meeting stiles have a clear recess below the centre light.
+      const post = j % 4 === 0, foot = jamb ? 2.65 : 0;
+      band(left - .05, left + .05, foot, post ? ceiling(j / n) + .03 : head, .165, post ? t.lancet : t.slate);
+      if (post) {
+        band(left - .025, left + .025, Math.max(foot, .16), head, .18, t.silver);
+        band(left + .05, left + .115, Math.max(foot, .16), head, .145, t.studioPaint[0]);
+      }
+      if (first) hallEntrance(mass, glass, f, left, pitch);
+      if (entry) continue;
       pane(.14, 1.13, t.recess, tint);
       pane(1.17, 2.56, tint, t.sky);
-      pane(2.65, head - .03, tint, t.lancet);
-      const post = j % 4 === 0;
-      band(left - .05, left + .05, 0, post ? ceiling(j / n) + .03 : head, .165, post ? t.lancet : t.slate);
-      if (post) {
-        band(left - .025, left + .025, .16, head, .18, t.silver);
-        band(left + .05, left + .115, .16, head, .145, t.studioPaint[0]);
-      }
-      if (entry) {
-        // The two leaves share a recessed threshold inside a single
-        // deep blue surround, with the transom in the facade plane.
-        if (j === leaf) {
-          for (const x of [left, left + 2 * pitch]) {
-            band(x - .11, x + .11, 0, 2.56, .19, t.lancet);
-          }
-          band(left, left + 2 * pitch, 2.56, 2.77, .29, t.lancet);
-        }
-        const handle = j === leaf ? right - .14 : left + .14;
-        band(handle - .027, handle + .027, .86, 1.49, .19, t.silver, .13);
-        for (const y of [.86, 1.46]) band(handle - .03, handle + .03, y, y + .03, .18, t.silver);
-        band(left, right, 0, .14, .115, t.silver);
-      } else {
-        band(left, right, 0, .14, .16, t.slate);
-        band(left, right, 1.13, 1.17, .17, t.silver);
-      }
+      band(left, right, 0, .14, .16, t.slate);
+      band(left, right, 1.13, 1.17, .17, t.silver);
     }
     band(0, length, 2.56, 2.65, .165, t.silver);
     band(0, length, head - .05, head, .2, t.slate);
