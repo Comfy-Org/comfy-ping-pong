@@ -30,10 +30,17 @@ export function northGutter(mass, drains, stations, side) {
 // Both tower drives cut across the City Hall walk at a skew. Use the
 // paving layer above the asphalt to keep the whole crossing flush.
 // Face the street from the tower, working from east to west.
-export function towerApron({ trim, crossingBed, borders, brick }, mass, drive, east, west, before, after) {
+export function towerApron({ trim, crossingBed, borders, brick, gutter }, mass, drive, eastWalk, westWalk, before, after) {
+  const east = eastWalk.at(0, 0), west = westWalk.at(westWalk.length, 0);
   const right = after.stations[0](0), left = before.stations.at(-1)(0);
   const { point, length } = edgeFrame(east, west);
-  trim.landing({ at: point, length, width: 2.4 });
+  // The walk changes direction at both ends of the drive. Cut the
+  // outside panels to the adjoining flags.
+  const across = (t, d) => {
+    const p = eastWalk.at(0, -d), q = westWalk.at(westWalk.length, -d);
+    return p.map((v, i) => v + (q[i] - v) * t / length);
+  };
+  trim.landing({ at: across, length, width: 2.4 });
   driveSill({ crossingBed }, mass, east, west, right, left);
   gutterPans(mass, [right, left], 1, 0, []);
 
@@ -47,8 +54,8 @@ export function towerApron({ trim, crossingBed, borders, brick }, mass, drive, e
   };
   const [t, d] = project(a), [u, v] = project(b);
   const skew = (u - t) / (v - d);
-  // Allow for the angled joint where the through walk meets the apron.
-  const back = 1.32, radius = 1.3;
+  // Leave room behind the flags for the flush granite channel.
+  const back = 1.78, radius = 1.3;
   for (const side of [-1, 1]) {
     const edge = t + side * drive.width / 2 * Math.hypot(1, skew);
     const at = (depth, offset = 0) => point(edge + (depth - d) * skew + side * offset, depth);
@@ -58,9 +65,16 @@ export function towerApron({ trim, crossingBed, borders, brick }, mass, drive, e
     });
     lip.push(at(4.24));
     banks(mass, borders, lip, 0, [-side]);
-    crossingBed.shape([...lip, point(length / 2, 4.24), point(length / 2, back)]);
-    const edgeBand = [at(4.24, 1.46), at(3.22, 2.24), at(back, 2.24)];
+    const bank = borders.at(-1);
+    gutter(bank);
+    // Fan the asphalt out to the rear corners of the crossing. Turn
+    // the brick header back along the clipped edge of each shoulder.
+    crossingBed.shape([...lip, point(length / 2, 4.24),
+      across(length / 2, 1.2), across(side < 0 ? 0 : length, 1.2)]);
+    const tail = bank.stations.at(-1);
+    const edgeBand = [tail(1.46), at(2.15, 3.55), at(back, 3.55)];
     brick.shape([...lip, ...edgeBand]);
+    banks(mass, borders, [tail(bank.width), edgeBand[0], edgeBand[1]], 0, [-side], false);
   }
 }
 
