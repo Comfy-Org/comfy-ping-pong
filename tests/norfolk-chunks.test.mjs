@@ -167,6 +167,43 @@ test('Granby fittings cull independently and retain hysteresis through their las
   assert.equal(group.visible, false);
 });
 
+test('Saint Pauls bench bays build once with the paving and keep indexed brass through distant LOD', async t => {
+  // The slats use a canvas grain texture in the browser.
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'document', previous);
+    else delete globalThis.document;
+  });
+  const ctx = { fillRect() {}, beginPath() {}, moveTo() {}, bezierCurveTo() {}, stroke() {} };
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  const id = 'benches-saint-pauls';
+  const chunks = streetChunks({ group: new Group() }, new Shadows());
+  const slabs = { flag: t.mock.fn(), edging: t.mock.fn() };
+  const result = await chunks.preloadId(id, slabs);
+  assert.equal(await chunks.preloadId(id), result);
+  assert.equal(slabs.flag.mock.callCount(), 36);
+  assert.ok(result.colliders.length > 0);
+  const brass = result.group.getObjectByName('Brass fittings');
+  assert.equal(brass.count, 3);
+  assert.ok(brass.geometry.index.count > brass.geometry.attributes.position.count);
+  const [near, , far, distant] = levelsThrough(brass.geometry, 3);
+  assert.notEqual(far, distant);
+  const { box } = chunks.chunks.get(id);
+  for (const mesh of result.group.children) {
+    mesh.computeBoundingBox();
+    assert.ok(box.containsBox(mesh.boundingBox), mesh.name);
+  }
+  const matrix = new Matrix4();
+  brass.getMatrixAt(0, matrix);
+  const { x, z } = new Vector3().setFromMatrixPosition(matrix);
+  const view = new Box3(new Vector3(x - 2, -2, z - 2), new Vector3(x + 2, 0, z + 2));
+  for (const [offset, expected] of [[0, near], [240, far], [330, far], [336, distant], [300, distant], [294, far]]) {
+    chunks.update({ x: x + offset, z }, view);
+    assert.equal(brass.count, 1);
+    assert.equal(brass.geometry, expected);
+  }
+});
+
 test('Saint Pauls fittings load as a separate sidewalk chunk and only skip duplicate tiers', async () => {
   const id = 'saint-pauls-fittings';
   const saintPauls = {
