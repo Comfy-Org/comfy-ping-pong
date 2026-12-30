@@ -2,7 +2,7 @@ import { IcosahedronGeometry } from 'three';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { STREET } from '../landmarks/Podium.js';
 import { FRONTAGE } from '../materials.js';
-import { gutterPans } from './ChurchVerges.js';
+import { forkPans, gutterPans } from './ChurchVerges.js';
 import { inletApron } from './BoulevardFrontage.js';
 import { curbReturn, eastGutter, serviceApron } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
@@ -23,16 +23,21 @@ export function tulipDrive(avenues, mass, shrubs, shadows, drive, start, end) {
   });
   const turn = [at(-5.64, -3.59), at(-5.02, -3.34), at(-4.47, -2.89),
     mouth.point(mouth.length - 3.48, half), ...arc];
-  // Ease both edges out onto the paved court. End the gutter pours
-  // at the tangents so they don't cut across the rounded stonework.
+  // Carry the pan around both flares and the tight inside radius.
+  // Share the curb's radial joints so the wedge pours meet the straight run.
+  const bank = (points, side) => {
+    banks(mass, borders, points, 0, [side]);
+    const { stations } = borders.at(-1);
+    for (let i = 1; i < stations.length; i++) {
+      forkPans(mass, stations[i - 1], stations[i], side, []);
+    }
+  };
   const tail = side => Array.from({ length: 6 }, (_, i) => {
     const theta = i * Math.PI / 10;
     return at(30 + 1.35 * Math.sin(theta), side * (half + 1.35 * (1 - Math.cos(theta))));
   });
   const outside = [...turn, ...tail(1)];
-  banks(mass, borders, outside, 0, [1]);
-  gutterPans(mass, [b, at(30, 0)], 1, drive.width, []);
-  crossingBed.shape([...turn, b, at(-1.06, -3.59)]);
+  bank(outside, 1);
 
   // Round the lawn into the corner behind the sidewalk. The narrow
   // opposite verge widens as Lincoln curves away from the service lane.
@@ -40,9 +45,12 @@ export function tulipDrive(avenues, mass, shrubs, shadows, drive, start, end) {
     at(-20.58, -3.84), at(-19.93, -4.49), at(-16.22, -5.37), at(-6.34, -3.69)]);
   const inside = [at(2.39, -3.57), at(2.68, -3.28), at(3.08, -3.08),
     at(3.52, -half), ...tail(-1)];
-  banks(mass, borders, inside, 0, [-1]);
-  gutterPans(mass, [at(3.52, 0), at(30, 0)], -1, drive.width, []);
-  crossingBed.shape([...inside.slice(0, 4), at(3.52, 0), b, at(0, -3.57)]);
+  bank(inside, -1);
+  // Close the skew mouth against the back of the scored walk. The
+  // rectangular lane alone leaves brick teeth beside both dropped tips.
+  const walk = edgeFrame(start, end);
+  crossingBed.shape([walk.point(0, 1.2), ...turn, b, at(3.52, 0),
+    ...inside.slice(0, 4).reverse(), walk.point(walk.length, 1.2)]);
   grass.shape([...inside, at(31.35, -6.15), at(30.7, -6.8), at(22.05, -5.38),
     at(12.05, -4.02), at(2.65, -3.78)]);
   brick.shape([at(-21.68, -6.85), at(-6, -4.09), at(2.26, -4.09),
