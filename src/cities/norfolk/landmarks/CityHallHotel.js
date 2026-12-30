@@ -129,8 +129,10 @@ export function hotelEntrance(mass, glass, f, top) {
   for (const s of [-1, 1]) {
     const end = x + s * 5.38, d = x + s * 2.04;
     band(end - 0.03, end + 0.03, 7.645, 7.93, 0.469, t.lintel, 0.43);
-    roundel(mass, f, d, 7.79, 0.236, 0.476, t.lintel, 12);
-    roundel(mass, f, d, 7.79, 0.164, 0.509, t.cornice, 12);
+    // The raised stone discs interrupt both rails of the frieze.
+    roundel(mass, f, d, 7.79, 0.236, 0.481, t.lintel);
+    roundel(mass, f, d, 7.79, 0.198, 0.495, t.cornice);
+    roundel(mass, f, d, 7.79, 0.167, 0.537, t.lintel);
   }
 }
 
