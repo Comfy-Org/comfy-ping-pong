@@ -211,6 +211,8 @@ export function stationTrack(boarding, joints, crossingEnd) {
   ]) {
     const mesh = new InstancedMesh(geometry, material, sites.length);
     mesh.name = name;
+    // Each rail, slab and drain already shares all matching corners at far.
+    mesh.userData.lodLimit = 'far';
     mesh.receiveShadow = true;
     sites.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
     group.add(mesh);

@@ -1,6 +1,7 @@
 import { IcosahedronGeometry } from 'three';
 import { building, plan, strips } from './plan.js';
-import { macArthurSquare, squareRise, squareTracks } from './MacArthurSquare.js';
+import { macArthurSquare, squareTracks } from './MacArthurSquare.js';
+import { assemblyDrive, at, first, half, last, rise, run, warehouseDrive, websterReturn } from './MonticelloLayout.js';
 import { towerEntries } from './landmarks/PlazaTower.js';
 import { warehouseBays } from './landmarks/MonticelloRow.js';
 import { lanternEntry, stationEntries } from './landmarks/MonticelloApartments.js';
@@ -20,21 +21,9 @@ import { STREET } from './landmarks/Podium.js';
 
 const { lintel, cornice, precast, patina, slate, silver } = FRONTAGE;
 
-// One local frame for the white colonnade, standing-seam roof and
-// boarding strips. Keep the aisle open all the way to the crossing.
-const at = (x, z) => [-84.8 + (z - 187) * 0.98 / 78 + x, z];
 const rect = (l, r, a, b) => [at(l, a), at(r, a), at(r, b), at(l, b)];
-
-// Keep the toe of the ramp back from the Freemason crosswalk.
-const first = 202, last = 264.9, run = 4.7, rise = 0.3, half = 2.04;
 // Keep the rail heads continuous through both Freemason ladders.
 const crossingEnd = 281.15;
-
-export function platformRise(x, z) {
-  if (z > 640) return squareRise(x, z);
-  if (z <= first || z >= last || Math.abs(x - at(0, z)[0]) > half) return 0;
-  return rise * Math.min(1, (z - first) / run, (last - z) / run);
-}
 
 function boardingIsland(mass) {
   // Longitudinal courses climb the same two ramps as the walking surface.
@@ -201,8 +190,6 @@ function shelter(mass, shadows, { screens, colliders, paving }, at, start, end, 
   box(-0.12, 0.12, start - 0.64, end + 0.64, 4.82, 4.97, patina);
 }
 
-export const assemblyDrive = 408722016;
-
 // The mapped parking aisle makes two right angles in the last eight
 // metres. A full-width ribbon there crosses the north wall of 401.
 // Sweep the single exit between the parking bays and the loading door,
@@ -278,13 +265,6 @@ export function assemblyCourt({ pts, width }, { brick, walks, stalls, downtown, 
   walks.shape([[-95.06, 260.54], [-93.23, 260.54], [-93.17, 267.71],
     [-93.66, 268.83], [-94.79, 269.42], [-97.43, 269.64], [-97.43, 266.71], [-95.06, 266.71]]);
 }
-
-// The straight mapped centreline puts the edge of a full-width
-// carriageway inside the south stair of 435. Shift both banks together
-// around the projection, then splay the mouth into southbound Monticello.
-export const warehouseDrive = 408722013;
-// Shared tangent on the far side of Webster's 7.5 m turning head.
-export const websterReturn = ([x, z]) => [x, z + 3.96];
 
 // The two banks of the drive are tangent to the avenue gutter.
 // Sample the same arc for asphalt, flush crossing and border stones.
