@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, Frustum, Group,
+import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, DynamicDrawUsage, Float32BufferAttribute, Frustum, Group,
   InstancedBufferGeometry, InstancedMesh, InterleavedBuffer, InterleavedBufferAttribute, LineSegments,
   LOD, Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera,
   Scene, Uint16BufferAttribute, Vector3, VSMShadowMap } from 'three';
@@ -3208,6 +3208,8 @@ test('mixed groups size fixed batches once and leave animated and instanced sibl
   const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
     0, 0, 0, 1, 0, 0, 0, 0, 1, 20, 0, 0, 21, 0, 0, 20, 0, 1,
   ], 3)).setIndex([0, 1, 2, 3, 4, 5, 3, 4, 5]);
+  const uv = new Float32BufferAttribute(new Float32Array(12), 2).setUsage(DynamicDrawUsage);
+  source.setAttribute('uv', uv);
   const small = new Mesh(source), large = new Mesh(source), moving = new Mesh(source);
   const ordinary = new Mesh(source), instances = new InstancedMesh(source, undefined, 1);
   const sized = [], chunks = new CityChunks(new Group(), []);
@@ -3223,6 +3225,9 @@ test('mixed groups size fixed batches once and leave animated and instanced sibl
   chunks.update(at(0), view);
   assert.deepEqual(small.geometry.drawRange, { start: 0, count: 3 });
   assert.deepEqual(large.geometry.drawRange, { start: 0, count: 6 });
+  // Independent draw windows must retain the animator's live UV buffer.
+  assert.equal(small.geometry.attributes.uv, uv);
+  assert.equal(large.geometry.attributes.uv, uv);
   chunks.update(at(10), view.translate(new Vector3(10, 0, 0)));
   assert.equal(small.visible, false);
   assert.equal(large.visible, true);
