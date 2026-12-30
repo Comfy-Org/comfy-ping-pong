@@ -149,14 +149,46 @@ function arcadeEntry(mass, f, left, pitch, count, depth, head, floor) {
   }
 }
 
+// Each fixed light stands on a separate plinth panel. Recess the foot
+// above the paving and return the sill across the top of the panel,
+// leaving a narrow joint between the folded ends.
+function arcadeSill(mass, { band, panel, rect }, l, r) {
+  band(l, r, 0.04, 0.066, -1.61, recess, -2);
+  band(l, r, 0.066, 0.535, -1.652, tires, -2);
+  const a = l + 0.009, b = r - 0.009;
+  const slab = d => rect(a, b, d, -1.66);
+  mass.loft(slab(-1.635), slab(-1.62), 0.101, 0.122, recess, { soffit: true });
+  mass.loft(slab(-1.62), slab(-1.62), 0.122, 0.458, slate);
+  mass.loft(slab(-1.62), slab(-1.635), 0.458, 0.47, recess, { cap: true });
+  const sill = d => rect(a, b, d, -1.88);
+  mass.loft(sill(-1.58), sill(-1.58), 0.47, 0.508, silver, { soffit: true });
+  mass.loft(sill(-1.58), sill(-1.761), 0.508, 0.553, silver, { cap: true });
+  band(a, b, 0.553, 0.606, -1.766, slate, -1.876);
+  for (const x of [a + 0.137, b - 0.137]) {
+    panel(x - 0.039, x + 0.039, 0.565, 0.58, tires, -1.762);
+  }
+}
+
 export function arcadeBay(mass, f, a, b, entry) {
-  const { band } = f, pitch = (b - a) / 4;
+  const { band, panel } = f, pitch = (b - a) / 4;
   arcadePaving(f, a, pitch, 4, entry, 0.043, -1.85);
+  // Centre the caps on the glass joints, with a full jamb at both
+  // stone returns. Keep the two door leaves free below the header.
+  for (let i = 0; i <= 4; i++) {
+    const x = Math.max(a + 0.039, Math.min(b - 0.039, a + i * pitch));
+    const l = x - 0.039, r = x + 0.039;
+    const jamb = entry && (i === 1 || i === 3);
+    const base = entry && i === 2 ? 3.38 : jamb ? 0.065 : 0.553;
+    band(l, r, base, 5.19, -1.75, slate, -1.95);
+    band(l + 0.008, r - 0.008, base, 5.19, -1.728, silver, -1.75);
+  }
+  band(a, b, 3.26, 3.38, -1.77, silver, -1.98);
   for (let i = 0; i < 4; i++) {
     if (entry && (i === 1 || i === 2)) continue;
     const l = a + i * pitch, r = l + pitch;
-    band(l, r, 0.475, 0.553, -1.58, silver, -1.85);
-    band(l + 0.064, r, 2.53, 2.586, -1.735, slate, -1.85);
+    arcadeSill(mass, f, l, r);
+    band(l + 0.039, r - 0.039, 2.53, 2.586, -1.747, slate, -1.86);
+    panel(l + 0.039, r - 0.039, 2.548, 2.578, silver, -1.739);
   }
   if (entry) {
     soffit(f, a, b, 0.65, -1.74, 3.32, 5);
