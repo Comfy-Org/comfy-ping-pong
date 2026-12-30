@@ -30,7 +30,7 @@ import { assemblyDrive, platformRise, warehouseDrive } from './MonticelloLayout.
 import { addMonticello } from './landmarks/Monticello.js';
 import { stationPlanting } from './landmarks/FireStation.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { streetChunks, streetProps } from './streetChunks.js';
+import { streetChunks } from './streetChunks.js';
 import { isTransitCenter } from './TransitLayout.js';
 import { andrews } from './landmarks/Andrews.js';
 import { bendFootprint } from './landmarks/FreemasonBend.js';
@@ -83,7 +83,6 @@ import { addGranbyRow } from './landmarks/GranbyRow.js';
 import { Granby } from './landmarks/Granby.js';
 import { buildPodium, STREET } from './landmarks/Podium.js';
 import { garagePlanting } from './landmarks/ScopeGarage.js';
-import { parkInLots } from './props/Parking.js';
 import { brambletonCrossings } from './props/BrambletonCrossings.js';
 import { inletSeat, saintPaulsCrossings } from './props/SaintPaulsCrossings.js';
 import { boulevardWalk } from './props/BoulevardWalk.js';
@@ -208,7 +207,7 @@ export class Ground {
     this._land();
     await breathe();
     watersideWaterfront(mass, this._lay.bind(this));
-    await this._streets(shadows, mass);
+    const parkingBays = await this._streets(shadows, mass);
     // Build the park in paint order before finishing the shared massing.
     await this.chunks.preloadIds([
       'brambleton-fittings', 'granby-fittings', 'saint-pauls-fittings', 'town-point-furniture',
@@ -222,7 +221,7 @@ export class Ground {
       landing(time, camera);
     };
     await breathe();
-    await this._buildings(shadows, mass);
+    await this._buildings(shadows, mass, parkingBays);
     await breathe();
     await this.chunks.preloadIds(['arena', 'pavilion', 'hall']);
     await this._landmarks(shadows);
@@ -484,7 +483,6 @@ export class Ground {
     libraryWalk(plan, avenues, mass, kerbs, roadway);
     financialWalk(plan, avenues, mass, kerbs, roadway);
     this._streetTrees = avenues.trees;
-    this._parkingBays = avenues.bays;
     // Paint density varies from solid lines to rows of crossing bars.
     // Start a new range 48 m from the first mark, keeping paint order.
     const layMarkings = layNearby(48);
@@ -598,10 +596,11 @@ export class Ground {
     });
     this.showSignals(this.trafficSignals);
     this.colliders.push(...signals.colliders);
+    return avenues.bays;
   }
 
   /** Every footprint but the two landmarks', drawn up to its height: one mesh, and its outlines over it. */
-  async _buildings(shadows, mass) {
+  async _buildings(shadows, mass, parkingBays) {
     const granby = new Granby(mass);
     const streetBrick = new Parts(), washedBrick = new Parts(), limestone = new Parts();
     const roofDecks = new Parts();
@@ -783,8 +782,8 @@ export class Ground {
         ? panelRanges.rangeSize : surfaceRanges(mesh, 64),
     });
     this.chunks.addStatic('brambleton-fronts', brambleton.build(STREET), panelRanges);
-    const wheels = parkInLots(mass, this._parkingBays, shadows, this.colliders);
-    if (wheels.count) this.chunks.addStatic('parking-wheels', wheels, streetProps);
+    // Finish the parked bodies in the shared massing before sealing it.
+    await this.chunks.preloadId('parking-wheels', parkingBays);
     this._massed = n;
     if (mass.empty) return;
     const blocks = (this.massing = new THREE.Mesh(mass.geometry(), surface.massing()));
