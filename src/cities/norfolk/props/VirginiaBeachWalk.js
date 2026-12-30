@@ -39,7 +39,8 @@ function driveApron(surfaces, mass, drive, before, after, reverse = false, verge
     const toe = sill.point(d + sill.length / 2);
     return start.map((v, i) => v + (toe[i] - v) * t / depth);
   };
-  landings.push({ at, length: depth, width: sill.length, files: Math.round(sill.length / 1.5) });
+  const apron = { at, length: depth, width: sill.length, files: Math.round(sill.length / 1.5) };
+  landings.push(apron);
   crossingBed.ribbon([rear(0, 0), end], drive.width, false);
   for (const side of [-1, 1]) {
     const arc = Array.from({ length: 6 }, (_, i) => {
@@ -53,6 +54,7 @@ function driveApron(surfaces, mass, drive, before, after, reverse = false, verge
   }
 
   driveGutter(surfaces, mass, before, after);
+  return apron;
 }
 
 // The boulevard changes bearing in each cut. Put a paving joint at
@@ -369,6 +371,52 @@ export function westBoulevard(roads, path, surfaces, mass) {
   // The opposite lot has a separate flared toe and grass islands.
   const { point, length } = edgeFrame(offset(4, -2.6, -1, 3.66), offset(4, -2.6, -1, 0.35));
   landings.push({ at: (t, d) => point(t, d - 4.65), length, width: 9.3, files: 5 });
+}
+
+// At the split the workshop drive cuts between a narrow sidewalk and
+// the wider shop walk. Keep the turn on the garage side short of the
+// loading apron. Opposite, turn the lawn back around the existing tree.
+function workshopVerge({ grass, brick, shrubs, shadows }, rear, side, half, arc) {
+  const at = (x, d) => rear(side * (half + x), d);
+  if (side > 0) {
+    arc.push(at(0, 2.46), at(0.12, 2.88), at(0.43, 3.19), at(0.85, 3.31), at(2.28, 3.31));
+    brick.shape([...arc, at(2.61, 3.31), at(2.68, 0)]);
+    return;
+  }
+  arc.push(at(0, 5.28), at(0.14, 5.81), at(0.53, 6.2), at(1.06, 6.34),
+    at(9.74, 6.34), at(10.27, 6.2), at(10.66, 5.81), at(10.8, 5.28));
+  grass.shape([...arc, at(10.8, 1.66)]);
+  // Keep the hedge on the back edge, clear of the turning radius.
+  for (let i = 0; i < 10; i++) {
+    const [x, z] = at(1.74 + i * 0.81, 5.19 + 0.08 * Math.sin(i * 2));
+    const h = 0.32 + 0.05 * Math.sin(i * 4.3);
+    shrubs.add(new IcosahedronGeometry(1, 1).scale(0.52, h, 0.47), x, STREET + h * 0.62, z, i);
+    shadows.disc(x, STREET, z, 0.36, 0.71, 0.64);
+  }
+}
+
+export function splitDrive(surfaces, mass, roads, shops) {
+  const { borders, downtown } = surfaces;
+  banks(mass, borders, [[-318.73, -484.7], [-309.68, -493.23]], roads.get(20599914).width, [1, -1], false);
+  banks(mass, borders, [[-304.06, -498.14], [-297.12, -503.28]], roads.get(1217201562).width, [-1], false);
+  const [west, east] = borders.slice(-2).map(bank => bank.stations);
+  const { at, length, width } = driveApron(surfaces, mass, roads.get(1456900071),
+    [...east].reverse(), [...west].reverse(), false, workshopVerge);
+  // The apron includes four stones of gutter on each side.
+  gutterPans(mass, [west[1](0), west[0](0)], 1, 0, [], 4);
+  gutterPans(mass, [east[0](0), east[1](0)], -1, 0, [], 4);
+
+  // Each side of the flared apron has its own bearing. Cut the last
+  // concrete flags to the brick margins without crossing the header.
+  const cut = (run, d) => {
+    const [x, z] = at(0, d), [u, v] = at(length, d);
+    return Math.tan(run.turn - Math.atan2(z - v, u - x) + Math.PI / 2);
+  };
+  panels(downtown, [[-309.05, -482.13], at(2.21, width / 2)], 1.78);
+  downtown.at(-1).endCut = cut(downtown.at(-1), width / 2);
+  const first = downtown.length;
+  panels(downtown, [at(2.02, -width / 2), ...shops], 2.4);
+  downtown[first].startCut = cut(downtown[first], -width / 2);
 }
 
 // The footway loops around a triangular lawn between the slip lane
