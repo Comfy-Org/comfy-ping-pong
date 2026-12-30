@@ -1,9 +1,10 @@
-import { Group, PlaneGeometry } from 'three';
+import { CircleGeometry, Group, PlaneGeometry } from 'three';
 import { CityChunks } from '../shared/CityChunks.js';
 import { nearbyPartRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { streetShelterId, transitIslandId } from './TransitLayout.js';
 import { WALK } from './frame.js';
 import { STREET } from './landmarks/Podium.js';
+import { gate, landing } from './landmarks/TownPointPaving.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
 import {
   aluminium, bowlLining, bronze, castStone, concreteDeep, coping, domeSkin, entryTimber, flagCloth, foyerLight,
@@ -48,7 +49,7 @@ const unindexedProps = filteredProps(avenueProps, mesh => !mesh.geometry.index);
 
 // Resolve each venue's materials only once its scene has loaded.
 // Each row gives the material, grouping radius and optional triangle cap.
-function plazaRanges(surfaces) {
+function venueRanges(surfaces) {
   let ranges;
   return {
     cullRanges: true,
@@ -70,6 +71,7 @@ function plazaRanges(surfaces) {
   };
 }
 
+const loadTownPoint = () => import('./TownPointDistrict.js');
 const loadScope = () => import('./ScopeDistrict.js');
 
 // Include the two-metre flag sweep and the full fountain spray envelope.
@@ -99,6 +101,28 @@ export function streetChunks(street, shadows, benches, mass) {
   const arena = building(SCOPE_ARENA);
   const hall = building(CHRYSLER_HALL);
   let parkHardware;
+  const parkSite = () => ({ mass, group: new Group(), colliders: street.colliders, shadows, street: STREET });
+  // Each fountain's moving drops stay inside its eight-metre spray sphere.
+  // Neither the water nor the spray casts a shadow.
+  const fountain = (id, [x, z], builder) => ({
+    id, load: loadTownPoint,
+    bounds: { minX: x - 8, maxX: x + 8, minZ: z - 8, maxZ: z + 8, minY: STREET - 8, maxY: STREET + 9 },
+    cameraOnly: true,
+    cullRanges: mesh => mesh.isMesh || mesh.isPoints,
+    // Each jet starts with 34 drops spanning at least half its nominal height.
+    // Allow (1.08 - 0.5) × 3.48 m of extra rise on the tallest jet.
+    rangePadding: mesh => mesh.isPoints ? 2.1 : 0,
+    rangeSize({ geometry, isPoints }) {
+      if (isPoints) return 34;
+      if (geometry instanceof CircleGeometry) return 8; // North Gate pool sectors
+      return nearbyTriangleRanges(geometry.attributes.position.array, 0.75);
+    },
+    build: module => {
+      const site = parkSite();
+      return { group: site.group, update: builder(module, site) };
+    },
+  });
+
   // The street and quay share post castings. Keep each run in its original
   // batches so intersecting panels and posts retain their draw order.
   let castings;
@@ -292,18 +316,31 @@ export function streetChunks(street, shadows, benches, mass) {
       // Only the pendants benefit from remapping. Seats and globes
       // already share all reusable vertices at every distance.
       ...filteredProps(avenueProps, mesh => mesh === parkHardware),
-      load: () => import('./props/TownPointFurniture.js'),
+      load: loadTownPoint,
       build: ({ parkFurniture }) => {
-        const group = new Group();
-        parkHardware = parkFurniture({ mass, group, colliders: street.colliders, shadows, street: STREET }, waterfront);
-        return { group };
+        const site = parkSite();
+        parkHardware = parkFurniture(site, waterfront);
+        return { group: site.group };
       },
     },
+    {
+      id: 'town-point-stage', load: loadTownPoint,
+      bounds: { minX: -259, maxX: -236, minZ: 1012, maxZ: 1037, minY: STREET, maxY: 12 },
+      // Split the rigging between towers and the fabric at half-row intervals.
+      ...venueRanges(() => [[aluminium(), 6, 192], [flagCloth(), 11, 60]]),
+      build: ({ bandShell }) => {
+        const site = parkSite();
+        bandShell(site);
+        return { group: site.group };
+      },
+    },
+    fountain('north-gate-fountain', gate, ({ northGate }, site) => northGate(site)),
+    fountain('waterside-landing-fountain', landing, ({ watersideLanding }, site) => watersideLanding(site)),
     PLAZA && plazaGardens(shadows, benches),
     arena && {
       id: 'arena',
       // Split planting at gaps between beds and keep each canopy together.
-      ...plazaRanges(() => [
+      ...venueRanges(() => [
         [ribbed(), 6], [galleryShrubs(), 6],
         [planterFinish(), 6], [entryTimber(), 16],
         // Separate each banner's sleeves, then take half the cloth at a time
@@ -359,7 +396,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'hall',
       // Group adjoining piers and cladding, allowing for the longer stone
       // returns. Split the two flights and cap each run at four full treads.
-      ...plazaRanges(() => [
+      ...venueRanges(() => [
         // Cap dense pours within a pier so a run can end below the beam.
         [castStone(), 14, 192], [hallScreenStone(), 14],
         [travertine(), 40], [stairStone(), 44, 120],

@@ -90,7 +90,6 @@ import { boulevardWalk } from './props/BoulevardWalk.js';
 import { granbyWalk } from './props/GranbyWalk.js';
 import { AvenueSlabs, sidewalkSites } from './props/BrambletonWalk.js';
 import { promenade, waterfrontFloor, waterfrontZone } from './Promenade.js';
-import { townPointFestival } from './landmarks/TownPointDetails.js';
 import { marketApproach } from './props/MarketApproach.js';
 import { waterfront, watersideWaterfront, watersideBuildings } from './landmarks/WatersideWaterfront.js';
 import { greenLampSites } from './props/LampSites.js';
@@ -210,37 +209,18 @@ export class Ground {
     await breathe();
     watersideWaterfront(mass, this._lay.bind(this));
     await this._streets(shadows, mass);
-    await this.chunks.preloadIds(['brambleton-fittings', 'granby-fittings', 'saint-pauls-fittings', 'town-point-furniture']);
+    // Build the park in paint order before finishing the shared massing.
+    await this.chunks.preloadIds([
+      'brambleton-fittings', 'granby-fittings', 'saint-pauls-fittings', 'town-point-furniture',
+      'town-point-stage', 'north-gate-fountain', 'waterside-landing-fountain',
+    ]);
     this._sidewalkSites = null;
-    const festival = new THREE.Group();
-    this.parkSpray = townPointFestival({ mass, group: festival, colliders: this.colliders, shadows, street: STREET });
-    // Use each fountain's full spray envelope when CityChunks measures the group.
-    festival.traverse(({ isPoints, geometry }) => {
-      if (isPoints && geometry.boundingSphere) {
-        geometry.boundingBox = geometry.boundingSphere.getBoundingBox(new THREE.Box3());
-      }
-    });
-    // Keep translucent jets in draw order. Split the stage rigging at gaps
-    // between towers and cap dense runs along the canopy cables.
-    const foam = surface.foam(), rigging = surface.aluminium(), canopy = surface.flagCloth(), mist = surface.spray();
-    this.chunks.addStatic('town-point-festival', festival, {
-      cullRanges: mesh => mesh.isMesh || mesh.material === mist,
-      // Each jet starts with 34 drops spanning the nozzle and at least
-      // half its nominal height. Allow (1.08 - 0.5) × 3.48 m of extra
-      // rise on the tallest jet. Lateral drift adds less than a metre.
-      rangePadding: mesh => mesh.isPoints ? 2.1 : 0,
-      rangeSize({ material, geometry, isPoints }) {
-        if (isPoints) return 34;
-        if (geometry instanceof THREE.CircleGeometry) return 8; // North Gate pool sectors
-        const xyz = geometry.attributes.position.array;
-        if (material === foam) return nearbyTriangleRanges(xyz, 0.75);
-        if (material === rigging) return nearbyTriangleRanges(xyz, 6, 192);
-        // Follow the fabric indices so a range ends when the next row
-        // starts across the canopy. Cap each run at half a row.
-        if (material === canopy) return nearbyTriangleRanges(xyz, 11, 60, geometry.index?.array);
-        return 36;
-      },
-    });
+    const north = this.chunks.get('north-gate-fountain').update;
+    const landing = this.chunks.get('waterside-landing-fountain').update;
+    this.parkSpray = (time, camera) => {
+      north(time, camera);
+      landing(time, camera);
+    };
     await breathe();
     await this._buildings(shadows, mass);
     await breathe();

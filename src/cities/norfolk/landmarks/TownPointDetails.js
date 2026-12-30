@@ -4,13 +4,7 @@ import { within } from '../plan.js';
 import { AvenueSlabs } from '../props/BrambletonWalk.js';
 import { banks, panels } from '../props/WalkRuns.js';
 import { edge, edgeFrame } from './Frontage.js';
-import { bandShell } from './TownPointStage.js';
-import { fountains, parkCircles } from './TownPointFountains.js';
-
-export function townPointFestival(park) {
-  bandShell(park);
-  return fountains(park);
-}
+import { parkCircles } from './TownPointPaving.js';
 
 // The slab includes its own brick soldiers. Leave a narrow margin of the
 // underlying herringbone and mitre only along the same path at forks.
