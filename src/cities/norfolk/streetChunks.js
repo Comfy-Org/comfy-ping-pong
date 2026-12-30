@@ -8,7 +8,8 @@ import { gate, landing } from './landmarks/TownPointPaving.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
 import {
   aluminium, bowlLining, bronze, castStone, concreteDeep, coping, courtLimestone, domeSkin, entryTimber, flagCloth, foyerLight, garageConcrete,
-  galleryMetal, galleryShrubs, glazing, granite, hallScreenStone, lampGlass, lampIron, limewash, planterFinish, ribbed, roofDeck, satinMetal, stairStone, streetBrick, travertine, yellow,
+  galleryMetal, galleryShrubs, glazing, granite, greenAggregate, greenFlags, plazaTurf, poolMosaic,
+  hallScreenStone, lampGlass, lampIron, limewash, planterFinish, ribbed, roofDeck, satinMetal, stairStone, streetBrick, travertine, yellow,
 } from './materials.js';
 import { building, plan, PLAZA, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
 
@@ -190,6 +191,13 @@ export function streetChunks(street, shadows, benches, mass) {
     return { group };
   }
   const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
+  const courtLayer = (id, name, material, tile, bounds, { radius, cap, compact }) => ({
+    id, load: loadDowntown, bounds: { minY: STREET, maxY: STREET, ...bounds },
+    cameraOnly: true, cullRanges: compact ? 'compact' : true,
+    rangeSize: ({ geometry }) => nearbyTriangleRanges(
+      geometry.attributes.position.array, radius, cap, geometry.index?.array),
+    build: (_, flat) => ({ group: groundMesh(street, flat, material(), name, tile) }),
+  });
   const shelter = (id, bounds) => ({
     id: `transit-shelter-${id}`, bounds,
     load: fittings.load,
@@ -254,6 +262,17 @@ export function streetChunks(street, shadows, benches, mass) {
         group: benches?.length ? buildChryslerBenches(benches, shadows) : new Group(),
       }),
     },
+    courtLayer('green-turf', 'MacArthur Green', plazaTurf, 96,
+      { minX: -71, maxX: 11, minZ: 283, maxZ: 372 }, { radius: 6 }),
+    // Follow the indexed stones in paint order, capping dense runs around the roundel.
+    courtLayer('green-paths', 'MacArthur Green paths', greenAggregate, 3,
+      { minX: -73, maxX: 13, minZ: 280, maxZ: 415, minY: -1.66, maxY: -1.61 },
+      { radius: 3, cap: 48, compact: true }),
+    // These flagstones share one draw across the Green and the distant hotel court.
+    courtLayer('green-terraces', 'MacArthur Green terraces', greenFlags, 4.8,
+      { minX: -68, maxX: -8, minZ: -235, maxZ: 371 }, { radius: 0.75, cap: 12, compact: true }),
+    courtLayer('brambleton-mosaic', 'Brambleton court mosaic', poolMosaic, 2.4,
+      { minX: -43, maxX: -15, minZ: -222, maxZ: -195 }, { radius: 0.5 }),
     // The ramp and the narrower double stripe follow the same grade.
     // Compact the concrete pours and trim each pair of stripes separately.
     {

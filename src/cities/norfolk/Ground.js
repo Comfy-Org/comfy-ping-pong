@@ -9,16 +9,11 @@ import { junctionPhase, norfolkRoutes } from './Traffic.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, MEWS, PLAZA, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
 import { paveApproach } from './Median.js';
-import { arenaGardens, arenaRoad, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
-  pressAisle, hotelAvenue, scopeAvenue, westboundApproach, scopeDrives, stationDrive } from './BrambletonStreet.js';
-import { hotelVerge, monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { boushGardens } from './props/BoushGardens.js';
 import { bankStreet, bankGarageDrive } from './BankStreet.js';
 import { kindredStreet, poseyLane } from './KindredStreet.js';
 import { boushStreet, townPointLane, harbourDrive, bankLanes, exchangeLanes, greensLanes, mewsLanes, studioApproach, yorkAisle, yorkLoadingLane } from './BoushStreet.js';
-import { GREEN, garageLane, greenCrossing, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
 import { plazaApproach, plazaFork } from './PlazaApproach.js';
-import { boulevards } from './Boulevards.js';
 import { Shadows } from './Shadows.js';
 import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
@@ -176,7 +171,7 @@ export class Ground {
     this._lights();
     this._sky();
     await breathe();
-    this._land();
+    await this._land();
     await breathe();
     watersideWaterfront(mass, this._lay.bind(this));
     const parkingBays = await this._streets(shadows, mass);
@@ -311,7 +306,8 @@ export class Ground {
   }
 
   /** The land, and what the map says lies on it in patches: water, grass, car parks, the plaza. */
-  _land() {
+  async _land() {
+    const { GREEN } = await this.chunks.prefetchId('green-turf');
     const far = 3000;
     this._lay(new Flat().shape([[-far, -far], [far, -far], [far, far], [-far, far]]), surface.land(), 'land');
     const patch = (kind, material, name, { radius, compactByArea } = {}) => {
@@ -331,10 +327,9 @@ export class Ground {
     // Group nearby faces along park edges, with shorter runs for narrow lawns.
     // Keep the gaps between Farragut Park and the other parks out of each box.
     patch('grass', surface.lawn(), 'lawns', { radius: 12 });
-    const parkRanges = { radius: 20 };
-    patch('park', surface.park(), 'parks', parkRanges);
+    patch('park', surface.park(), 'parks', { radius: 20 });
     const green = plan.areas.find(a => a.id === GREEN);
-    this._lay(new Flat().shape(green.ring, green.holes), surface.plazaTurf(), 'MacArthur Green', 96, STREET, parkRanges);
+    await this.chunks.preloadId('green-turf', new Flat().shape(green.ring, green.holes));
     // Consecutive lots can be blocks apart. Keep each triangulated footprint together.
     patch('parking', surface.lot(), 'car parks', { compactByArea: true });
   }
@@ -347,6 +342,12 @@ export class Ground {
       boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach,
       collegeLaneId, eastWilsonId, granbyStreet, granbyDrive, granbyMainId, hotelLaneId, madisonId, wilsonId,
     } = await this.chunks.prefetchId('buildings');
+    const {
+      arenaGardens, arenaRoad, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
+      pressAisle, hotelAvenue, scopeAvenue, westboundApproach, scopeDrives, stationDrive,
+      hotelVerge, monticelloNorth, olneyFork, starkeRoad, boulevards,
+      garageLane, greenCrossing, greenPaths, greenStreets, greenTerrace,
+    } = await this.chunks.prefetchId('green-paths');
     const kerbs = new Flat();
     const roadway = new Flat();
     for (const r of plan.roads) {
@@ -460,11 +461,8 @@ export class Ground {
     const layMarkings = layNearby(48);
     layMarkings(avenues.stalls, surface.parkingStripe(), 'Parking bays');
     laySurface(avenues.brick, surface.granbyPavers(), 'Brick walks and shop aprons', 1.92);
-    // Group tight paving corners but keep separate courts out of the
-    // same box. Trim these sparse layers in place without index uploads.
-    const courtRanges = flat => ({ rangeSize: nearbyTriangleRanges(flat.at, 1.5) });
     this._lay(avenues.promenade, surface.promenadeBrick(), 'Waterside walk herringbone', surface.PROMENADE_TILE,
-      STREET, courtRanges(avenues.promenade));
+      STREET, { radius: 1.5 });
     laySurface(avenues.grass, surface.lawn(), 'Medians and verges');
     arenaGardens(turf, shrubs, mass, shadows, STREET);
     const mosaic = hotelTerrace(avenues.walks, terrace, shrubs, shadows, STREET);
@@ -492,14 +490,10 @@ export class Ground {
     // Split at jumps between the west and north walks and the Memorial
     // court, with a cap for closely spaced brick details.
     layNearby(20, 24)(west.clay, surface.promenadeBrick(), 'Historic brick walks', surface.PROMENADE_TILE);
-    // Follow the shared stone corners in draw order. Split at jumps between
-    // spokes and keep the cap for dense inlays around the roundel.
-    this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3, STREET,
-      { cullRanges: 'compact', rangeSize: nearbyTriangleRanges(paths.at, 8, 128, paths.indices) });
-    // The small flagstone batch also includes the Brambleton hotel court.
-    // A range crossing the join would span both districts.
-    this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8, STREET, courtRanges(terrace));
-    this._lay(mosaic, surface.poolMosaic(), 'Brambleton court mosaic', 2.4, STREET, courtRanges(mosaic));
+    // Finish the lamp and bench collars and both courts before installing the paving.
+    await this.chunks.preloadId('green-paths', paths);
+    await this.chunks.preloadId('green-terraces', terrace);
+    await this.chunks.preloadId('brambleton-mosaic', mosaic);
     const { brambleton, saintPauls } = avenues;
     const slabs = new AvenueSlabs([...brambleton.runs, ...brambleton.corners, ...brambleton.aprons,
       ...saintPauls.runs, ...crossings.aprons, ...avenues.downtown], saintPauls.margins, brambleton.plates,
