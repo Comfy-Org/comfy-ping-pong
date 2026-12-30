@@ -423,6 +423,45 @@ test('Saint Pauls fittings load as a separate sidewalk chunk and only skip dupli
   assert.equal(racks.visible, true);
 });
 
+test('Town Point shares one download but culls the stage and each fountain independently', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group(), colliders: [] };
+  const chunks = streetChunks(street, new Shadows(), [], new Massing());
+  const ids = ['town-point-furniture', 'town-point-stage', 'north-gate-fountain', 'waterside-landing-fountain'];
+  for (const key of chunks.chunks.keys()) {
+    if (!ids.includes(key)) chunks.chunks.delete(key);
+  }
+  assert.equal(new Set(ids.map(id => chunks.chunks.get(id).load)).size, 1);
+  await chunks.preloadIds(ids);
+  const [, stage, north, landing] = ids.map(id => chunks.get(id));
+  assert.ok(stage.group.getObjectByName('Town Point tensile canopy'));
+  const [, stageBox, northBox, landingBox] = ids.map(id => chunks.chunks.get(id).box);
+  assert.ok(stageBox.containsBox(new Box3().setFromObject(stage.group)));
+  for (const [site, box] of [[north, northBox], [landing, landingBox]]) {
+    const mist = site.group.getObjectByName('Town Point spray');
+    const envelope = mist.geometry.boundingSphere.getBoundingBox(new Box3()).translate(mist.position);
+    assert.ok(box.containsBox(envelope));
+    assert.ok(site.group.children.every(mesh => !mesh.castShadow));
+    const positions = mist.geometry.attributes.position;
+    const version = positions.version;
+    site.update(2.1, mist.position);
+    assert.ok(positions.version > version);
+    assert.ok(box.containsBox(new Box3().setFromObject(site.group, true)));
+  }
+
+  const position = new Vector3(-382, 0, 899);
+  const visible = () => [stage, north, landing].map(site => site.group.visible);
+  chunks.update(position, northBox, landingBox);
+  assert.deepEqual(visible(), [false, true, false]);
+  chunks.update(position, landingBox, stageBox);
+  assert.deepEqual(visible(), [true, false, true]);
+  chunks.update(position, stageBox, northBox);
+  assert.deepEqual(visible(), [true, false, false]);
+  // The old festival box reached across this empty stretch of park.
+  chunks.update(position, new Box3(new Vector3(-310, -2, 960), new Vector3(-300, 5, 970)));
+  assert.deepEqual(visible(), [false, false, false]);
+});
+
 test('lamp globes and Town Point mesh seats skip only identical LOD tiers', async () => {
   const shadows = new Shadows();
   const chunks = streetChunks({ group: new Group(), colliders: [] }, shadows, [], new Massing());
@@ -436,6 +475,23 @@ test('lamp globes and Town Point mesh seats skip only identical LOD tiers', asyn
     for (const mesh of skipped) {
       assert.ok(levelsThrough(mesh.geometry, lod.distantAt ? 3 : 2).every(g => g === mesh.geometry), mesh.name);
     }
+  }
+
+  const furniture = chunks.get('town-point-furniture');
+  const iron = furniture.group.getObjectByName('Town Point twin pendants');
+  const [near, mid, far, distant] = levelsThrough(iron.geometry, 3);
+  assert.equal(new Set([near, mid, far, distant]).size, 4);
+  isolateChunk(chunks, 'town-point-furniture');
+  const view = new Box3().setFromObject(iron);
+  const pole = new Matrix4();
+  iron.getMatrixAt(0, pole);
+  const { x, z } = new Vector3().setFromMatrixPosition(pole);
+  for (const [offset, tier] of [
+    [0, near], [90, near], [94, mid], [230, mid], [235, far], [330, far], [335, distant],
+    [300, distant], [294, far], [210, far], [205, mid], [70, mid], [65, near],
+  ]) {
+    chunks.update({ x, y: view.max.y + offset, z }, view);
+    assert.ok(iron.geometry === tier, `lamp tier at ${offset} m`);
   }
 });
 
