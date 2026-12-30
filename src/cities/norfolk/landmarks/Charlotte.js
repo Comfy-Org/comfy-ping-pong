@@ -1,5 +1,5 @@
 import { festivalBeds } from './FestivalEntrance.js';
-import { artsCentre } from './ArtsCentre.js';
+import { artsCentre, artsEntry } from './ArtsCentre.js';
 import { fireStation, stationGround, stationId } from './FireStation.js';
 import { academyGround, charlotteCurb, gutter, inletGrates, pairedInlet } from './NorfolkAcademy.js';
 import { curb, sidewalkCurb } from '../PlazaApproach.js';
@@ -729,20 +729,20 @@ function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings,
     [115.9, 123.04], [89.9, 123.04]]);
   // Pick up the skew of the shopfront and the through walk on Bank.
   // The two short wings of the entrance fan sit outside the scored path.
-  // Meet the toe of the sloping flag, 0.146 m beyond the facade.
+  // Carry the joints to the toe of each sloping entrance flag.
   const [base, finish] = building(407402134).ring;
   const wall = edgeFrame(base, finish);
-  const [toeX, toeZ] = wall.point(0, 0.146);
-  const skew = (finish[0] - base[0]) / (finish[1] - base[1]);
+  const { left, right, bays, toe } = artsEntry;
   for (const side of [-1, 1]) {
     const length = side < 0 ? 1.26 : 0.89;
-    landings.push({ length, width: 7.48, files: 6, at(t, d) {
+    landings.push({ length, width: right - left, files: bays, at(t, d) {
       const f = t / length;
       const station = 146.7 - side * d * (1.08 - 0.08 * f);
       const start = walkX(station) + side * 1.2;
-      const end = side < 0 ? x + (u - x) * (station - z) / (v - z) + bank.width / 2 - 0.04
-        : toeX + (station - toeZ) * skew;
-      return [start + (end - start) * f, station];
+      const [end, endZ] = side < 0
+        ? [x + (u - x) * (station - z) / (v - z) + bank.width / 2 - 0.04, station]
+        : wall.point((left + right) / 2 + d, toe);
+      return [start + (end - start) * f, station + (endZ - station) * f];
     } });
   }
   brick.shape([[86, 120.25], [145, 120.3], [145, 132], [111, 132], [111, 123.7], [86, 124.5]]);
