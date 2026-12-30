@@ -136,6 +136,13 @@ export function streetChunks(street, shadows, benches, mass) {
         group: benches?.length ? buildChryslerBenches(benches, shadows) : new Group(),
       }),
     },
+    // The two etched screens occupy just the central bays of the platform.
+    {
+      id: 'benches-monticello',
+      bounds: { minX: -86, maxX: -82, minZ: 238, maxZ: 246, minY: STREET, maxY: STREET + 3 },
+      ...fittings,
+      build: ({ buildStationSeats }, sites) => ({ group: buildStationSeats(sites) }),
+    },
     // Covers, grates and warning plates extend beyond the walkable grid.
     {
       id: 'downtown-sidewalks',

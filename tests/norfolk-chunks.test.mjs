@@ -10,6 +10,7 @@ import { casting, indexedCasting } from '../src/cities/norfolk/props/Casting.js'
 import { GreenPaving } from '../src/cities/norfolk/props/GreenPaving.js';
 import { marketDetails } from '../src/cities/norfolk/props/MarketCourt.js';
 import { stationLamps } from '../src/cities/norfolk/props/MonticelloLamps.js';
+import { stationSeats } from '../src/cities/norfolk/props/MonticelloSeats.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
 import { monticelloWells, stationPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/Signals.js';
@@ -340,6 +341,48 @@ test('downtown standards stop at mid while the adjacent lantern bands still gain
   assert.equal(mid, far);
   const [, bands, compact] = levelsThrough(brass.geometry, 2);
   assert.notEqual(bands, compact);
+});
+
+test('Monticello seats keep platform layout and cull the two etched bays independently', async t => {
+  const id = 'benches-monticello';
+  const shadows = new Shadows(), platform = { colliders: [] };
+  const pads = t.mock.method(shadows, 'pad');
+  const chunks = streetChunks({ group: new Group() }, shadows);
+  const at = (x, z) => [-84.8 + (z - 187) * 0.98 / 78 + x, z];
+  stationSeats(platform, shadows, at, 235.4, 248.6, 0.3);
+  assert.equal(platform.colliders.length, 2);
+  assert.equal(chunks.get(id), undefined);
+  const { group: seats } = await chunks.preloadId(id, platform.seats);
+  assert.equal((await chunks.preloadId(id)).group, seats);
+  assert.equal(pads.mock.callCount(), 2);
+  const { box, perPass } = chunks.chunks.get(id);
+  assert.equal(perPass, true);
+  seats.computeBoundingBox();
+  assert.ok(box.containsBox(seats.boundingBox));
+  const [near, , far, distant] = levelsThrough(seats.geometry, 3);
+  assert.ok(near.index.count > 2 * near.attributes.position.count);
+  assert.notEqual(near, far);
+  assert.notEqual(far, distant);
+  const slice = x => new Box3(new Vector3(x - 0.4, -2, 238), new Vector3(x + 0.4, 2, 246));
+  const matrix = new Matrix4();
+  for (const [i, x] of [-85, -83].entries()) {
+    chunks.update({ x, z: 242 }, slice(x));
+    assert.equal(seats.count, 1);
+    seats.getMatrixAt(0, matrix);
+    assert.deepEqual(matrix.elements, platform.seats.matrices[i].elements.map(Math.fround));
+  }
+  const position = { x: -83, z: 244 };
+  chunks.update(position, slice(-85), slice(-83));
+  assert.equal(seats.count, 2);
+  chunks.update(position, slice(-90));
+  assert.equal(seats.visible, false);
+  chunks.update(position, slice(-90), slice(-83));
+  assert.equal(seats.visible, true);
+  assert.equal(seats.count, 1);
+  for (const [offset, expected] of [[240, far], [330, far], [336, distant], [300, distant], [294, far]]) {
+    chunks.update({ x: -83 + offset, z: 244 }, slice(-83));
+    assert.equal(seats.geometry, expected);
+  }
 });
 
 test('Monticello roof pans skip remapping while retaining the station culling and LOD settings', () => {

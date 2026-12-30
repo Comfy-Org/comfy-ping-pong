@@ -468,6 +468,7 @@ export class Ground {
       rangeSize: ({ material, geometry }) => material === suspension
         ? nearbyTriangleRanges(geometry.attributes.position.array, 1.5, 24) : 12,
     });
+    await this.chunks.preloadId('benches-monticello', platform.seats);
     monticelloNorth(plan, avenues, kerbs, roadway, mass, shrubs, shadows);
     boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway, turf);
     const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows, turf);
