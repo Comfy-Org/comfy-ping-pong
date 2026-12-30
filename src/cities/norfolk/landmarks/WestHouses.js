@@ -10,28 +10,89 @@ const stoops = new Set([407401913, 407401914, 407401917, 407401919, 407401920,
 const shutters = new Set([407401913, 407401917, 407401920, 407401918, 407401937,
   407401941, 407401953, 407403066, 407403176, 407401933]);
 
-// The straight West Freemason row has five three-bay fronts. The last
-// bay of each unit lines up with its brick path. Keep the bond running
-// over the openings, with the stone base stopping at each landing.
-const setback = 0.56, reveal = 0.87;
+// Use the same spacing for the cuts in the brickwork and the joinery.
+export function houseGrid(w, h, front) {
+  const floors = h > 8.6 ? 3 : 2, dy = h / floors;
+  const units = front && w > 18 ? Math.round(w / 9) : 1;
+  const unit = w / units;
+  const bays = Math.max(1, Math.round(unit / (front ? 2.72 : 3.54)));
+  const pitch = unit / bays;
+  const width = Math.min(pitch * 0.59, front && bays <= 2 ? 1.64 : 1.32);
+  const opening = k => ({ sill: k * dy + (k ? 0.65 : 0.79), head: (k + 1) * dy - 0.68 });
+  return { floors, dy, units, unit, bays, pitch, width, opening };
+}
+
+// The straight terrace has five three-bay fronts. Cut a vertical slot
+// for each stack of windows, going deeper at the five entrance bays.
+// Rebuild the brickwork between floors and turn the bond into each jamb.
+const setback = 0.56, reveal = 0.87, sashBack = 0.29;
 export function terraceFront(mass, bricks, ring, top, tone) {
   const { point, length, band, panel } = face(mass, ring[3], ring[0]);
+  const { floors, units, bays, pitch, width, opening } = houseGrid(length, top, true);
   const outline = [...ring];
-  const pier = (a, b) => {
-    brickFace(bricks, point(a), point(b), top, tone, 0, { offset: a });
-    panel(a, b, 0, 0.49, t.bronze, 0.042, t.cornice);
+  const wall = (a, b, low, high, depth = 0) => {
+    if (depth) band(a, b, low, high, 0, tone, -depth);
+    brickFace(bricks, point(a), point(b), high, tone, low, { offset: -b, rise: low });
+    if (low === 0) panel(a, b, 0, 0.49, t.bronze, 0.042, t.cornice);
   };
   let start = 0;
-  for (let i = 0; i < 5; i++) {
-    const x = (i + 5 / 6) * length / 5, l = x - reveal, r = x + reveal;
-    pier(start, l);
-    outline.push(point(l), point(l, -setback), point(r, -setback), point(r));
-    band(l, r, 2.63, top, 0, tone, -setback);
-    brickFace(bricks, point(l), point(r), top, tone, 2.63, { offset: l, rise: 2.63 });
-    start = r;
+  for (let i = 0; i < units * bays; i++) {
+    const door = i % bays === bays - 1, x = (i + 0.5) * pitch;
+    const l = x - width / 2, r = x + width / 2;
+    const a = door ? x - reveal : l, b = door ? x + reveal : r;
+    const depth = door ? setback : sashBack;
+    wall(start, a, 0, top);
+    outline.push(point(a), point(a, -depth), point(b, -depth), point(b));
+    let low = door ? 2.63 : 0;
+    if (door) {
+      wall(a, l, low, top, depth);
+      wall(r, b, low, top, depth);
+      band(l, r, low, top, -sashBack, tone, -depth);
+    }
+    for (let k = door ? 1 : 0; k < floors; k++) {
+      const { sill, head } = opening(k);
+      wall(l, r, low, sill - 0.08, sashBack);
+      low = head + 0.07;
+      brickFace(bricks, point(l), point(l, -sashBack), low, tone, sill,
+        { offset: -l - sashBack, rise: sill });
+      brickFace(bricks, point(r, -sashBack), point(r), low, tone, sill,
+        { offset: -r, rise: sill });
+    }
+    wall(l, r, low, top, sashBack);
+    start = b;
   }
-  pier(start, length);
+  wall(start, length, 0, top);
   return outline;
+}
+
+// Six over six, with the upper sash running outside the lower one.
+// Both sit behind the brick face. The stone sill falls to a projecting lip.
+export function terraceSash(mass, glass, f, l, r, sill, head, seed) {
+  const { band, point, rect } = f, mid = (sill + head) / 2;
+  const left = l + 0.071, right = r - 0.071;
+  band(l, r, head, head + 0.07, -0.104, t.precast, -sashBack);
+  for (const [a, b, d] of [[sill, mid, -0.213], [mid, head, -0.17]]) {
+    band(l, r, a, b, d, t.lintel, -sashBack);
+    glass.panel(point(left), point(right), a + 0.052, b - 0.052,
+      t.windows[seed % 3], d + 0.012, seed % 7 ? t.sky : t.shop);
+    for (const i of [1, 2]) {
+      const x = left + (right - left) * i / 3;
+      f.panel(x - 0.014, x + 0.014, a, b, t.lintel, d + 0.034);
+    }
+    const y = (a + b) / 2;
+    f.panel(left, right, y - 0.014, y + 0.014, t.lintel, d + 0.035);
+  }
+  band(l, r, mid - 0.04, mid + 0.04, -0.122, t.precast, -0.22);
+  // The sash stops sit inside the reveal. Back the projecting trim
+  // beside the shutters with a separate casing at the face of the wall.
+  for (const [u, side] of [[l, -1], [r, 1]]) {
+    band(u - 0.034, u + 0.034, sill, head + 0.07, -0.095, t.precast, -0.245);
+    const edge = u + side * 0.036;
+    band(edge - 0.038, edge + 0.038, sill - 0.035, head + 0.07, 0.122, t.precast);
+  }
+  const slab = d => rect(l - 0.12, r + 0.12, d, -sashBack);
+  band(l - 0.12, r + 0.12, sill - 0.11, sill - 0.036, 0.14, t.precast, -sashBack);
+  mass.loft(slab(0.14), slab(-0.209), sill - 0.036, sill, t.precast, { cap: true });
 }
 
 // Leave the pediment, columns and iron rails at the garden edge.
@@ -161,7 +222,7 @@ function frontSteps(mass, { band, rect }, id, x, half, head, trim) {
 export function historicWindow(mass, f, id, l, r, sill, head, pitch, trim, row) {
   const { band, rect, panel } = f;
   const x = (l + r) / 2;
-  for (const t of [0.2, 0.38, 0.78]) {
+  if (id !== 407403176) for (const t of [0.2, 0.38, 0.78]) {
     const y = sill + (head - sill) * t;
     panel(l + 0.05, r - 0.05, y, y + 0.029, trim, 0.114);
   }
