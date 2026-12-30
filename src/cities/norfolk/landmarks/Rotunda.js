@@ -1,4 +1,5 @@
 import { roofSheets } from './parts.js';
+import { tube } from './NauticusSteel.js';
 import { drumSill, entryPaving, pierLights } from './RotundaBase.js';
 import { STREET } from './Podium.js';
 import { FRONTAGE } from '../materials.js';
@@ -61,47 +62,79 @@ function beamEnd(mass, { rect, band }, l, r, front, back) {
   band(l + 0.032, r - 0.032, 4.061, 4.08, front - 0.049, cornice, front - 0.094);
 }
 
+// Set the swinging pair behind the fixed lights. Return the jambs
+// to the pivots and keep a narrow shadow between the meeting stiles.
+function lobbyDoors(mass, glass, { length, point, band, panel, rect }, run) {
+  const mid = length / 2, leaf = length / 4;
+  band(leaf, length - leaf, 0.13, 2.47, -0.096, tires, -0.47);
+  band(leaf, length - leaf, 2.36, 2.47, 0.189, recess, -0.112);
+  for (const side of [-1, 1]) {
+    const jamb = mid + side * leaf;
+    const pivot = jamb - side * 0.094, stile = mid + side * 0.055;
+    const a = Math.min(pivot, stile), b = Math.max(pivot, stile);
+    band(jamb - 0.053, jamb + 0.053, 0.15, 2.39, 0.163, tires, -0.112);
+    panel(jamb - 0.014, jamb + 0.014, 0.15, 2.39, slate, 0.17);
+    band(pivot - 0.034, pivot + 0.034, 0.158, 2.36, 0.055, recess, -0.096);
+    band(stile - 0.047, stile + 0.047, 0.158, 2.36, 0.062, recess, -0.096);
+    glass.panel(point(a), point(b), 0.32, 2.25, windows[2], -0.048, windows[1]);
+    band(a, b, 2.25, 2.36, 0.046, slate, -0.096);
+    band(a, b, 0.158, 0.32, 0.042, slate, -0.096);
+    panel(a + 0.05, b - 0.05, 0.177, 0.278, silver, 0.049);
+    for (const y of [0.31, 1.19, 2.12]) {
+      const hinge = point(jamb - side * 0.057, 0.079);
+      tube(mass, hinge, y, hinge, y + 0.132, 0.026, slate);
+    }
+    // Paired offset pulls with round mounting bosses on the stiles.
+    const grip = point(mid + side * 0.176, 0.19);
+    tube(mass, grip, 0.946, grip, 1.394, 0.021, silver);
+    for (const sign of [-1, 1]) {
+      const y = 1.17 + sign * 0.235;
+      const foot = point(stile, 0.092);
+      tube(mass, point(stile, 0.061), y, foot, y, 0.036, bronze);
+      tube(mass, foot, y, grip, y - sign * 0.029, 0.017, silver);
+    }
+  }
+  band(leaf, length - leaf, 0.13, 0.158, 0.31, silver, -0.11);
+  for (const d of [0.135, 0.21]) band(leaf, length - leaf, 0.158, 0.163, d, slate, d - 0.024);
+
+  // Follow the centre panels of entryPaving down from the saddle.
+  // Ease the leading edge of the tray into the concrete and seat
+  // each rib in the rubber at its own distance down the slope.
+  const height = d => 0.131 * (run - d) / (run - 0.27);
+  const sheet = (inset, front, back, lift, tone) => {
+    const section = d => rect(leaf + inset, length - leaf - inset, d, back - 0.006);
+    const lip = section(front);
+    mass.loft(section(front + 0.012), lip, height(front), height(front) + lift, tone);
+    mass.loft(lip, section(back), height(front) + lift, height(back) + lift, tone, { cap: true });
+  };
+  sheet(0.063, 1.52, 0.31, 0.008, silver);
+  sheet(0.092, 1.49, 0.34, 0.013, tires);
+  for (let i = 0; i < 14; i++) {
+    const d = 0.39 + 0.081 * i, y = height(d);
+    band(leaf + 0.107, length - leaf - 0.107, y + 0.009, y + 0.019, d + 0.027, slate, d);
+  }
+}
+
 // The boulevard lobby has a single tall screen behind the brick
 // returns. Split the fanlight above the doors, leaving the sides fixed.
-function boulevardEntry(mass, glass, f, doors, depth) {
+function boulevardEntry(mass, glass, f, doors, depth, run) {
   const { band, length: w } = f;
-  const { length, rect } = doors;
+  const { length } = doors;
   const mid = length / 2, leaf = length / 4;
-  doors.panel(0, length, 0.05, 4.08, tires, 0);
   for (let i = 0; i < 4; i++) {
     const a = i * leaf, b = a + leaf;
-    glass.panel(doors.point(a + 0.057), doors.point(b - 0.057), 0.15, 3.98,
+    const base = i === 1 || i === 2 ? 2.36 : 0.05;
+    doors.panel(a, b, base, 4.08, tires, 0);
+    glass.panel(doors.point(a + 0.057), doors.point(b - 0.057), base + 0.1, 3.98,
       windows[2], 0.036, i ? officeGlass[(i + 2) % 4] : sky);
-    if (i % 2) doors.band(a - 0.045, a + 0.045, 0.08, 4.05, 0.114, tires);
-  }
-  // Set the two leaves inside the taller fixed panes. The header
-  // projects just beyond their meeting stiles below the transom.
-  doors.band(leaf, length - leaf, 2.36, 2.47, 0.189, recess, 0.074);
-  for (const u of [leaf, length - leaf]) {
-    doors.band(u - 0.053, u + 0.053, 0.15, 2.39, 0.163, tires);
-    doors.panel(u - 0.014, u + 0.014, 0.15, 2.39, slate, 0.17);
+    if (i % 2) doors.band(a - 0.045, a + 0.045, 2.39, 4.05, 0.114, tires);
   }
   for (const u of [0, length]) doors.band(u - 0.065, u + 0.065, 0.05, 4.08, 0.14, tires);
   doors.band(0, length, 2.41, 2.51, 0.128, tires);
   doors.band(0, length, 2.77, 2.816, 0.11, recess);
-  doors.band(mid - 0.093, mid + 0.093, 0.15, 4.08, 0.136, tires);
-  doors.panel(mid - 0.012, mid + 0.012, 0.15, 4.08, slate, 0.14);
-  doors.band(mid - leaf, mid + leaf, 0.13, 0.158, 0.31, silver);
-  for (const side of [-1, 1]) {
-    const x = mid + side * leaf / 2, u = mid + side * 0.196;
-    const a = x - leaf / 2 + 0.058, b = x + leaf / 2 - 0.058;
-    doors.band(a, b, 0.15, 0.32, 0.094, slate);
-    doors.panel(a, b, 0.16, 0.28, silver, 0.106);
-    // Short bent pulls return into the wide meeting stiles.
-    const grip = (v, d) => rect(v - 0.018, v + 0.018, d + 0.019, d - 0.019);
-    for (const sign of [-1, 1]) {
-      const y = 1.17 + sign * 0.162;
-      const ends = [grip(u, 0.23), grip(u - side * 0.096, 0.123)];
-      if (sign < 0) ends.reverse();
-      mass.loft(...ends, y - 0.026, y + 0.026, silver, { cap: true, soffit: true });
-    }
-    doors.band(u - 0.018, u + 0.018, 1.034, 1.306, 0.249, silver, 0.211);
-  }
+  doors.band(mid - 0.093, mid + 0.093, 2.47, 4.08, 0.136, tires);
+  doors.panel(mid - 0.012, mid + 0.012, 2.47, 4.08, slate, 0.14);
+  lobbyDoors(mass, glass, doors, run);
 
   // Paired pale beam ends bound the higher ceiling over the centre.
   band(0, w, 4.08, 4.62, depth + 0.03, FRONTAGE.stone, -2.48);
@@ -381,7 +414,7 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
       band(a, b, 0, 4.62, 0.16, masonry[2], -2.46);
       brickFace(bricks, point(a, 0.16), point(b, 0.16), 4.62, masonry[1], 0, {});
     }
-    if (street) boulevardEntry(mass, glass, f, doors, depth);
+    if (street) boulevardEntry(mass, glass, f, doors, depth, radius - distance);
     else {
       courtEntry(mass, bricks, glass, f, doors, depth);
       // The intake is flush with the curved brick pier beyond the hood.
