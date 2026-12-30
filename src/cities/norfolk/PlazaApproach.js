@@ -114,9 +114,30 @@ function gardenWalk(landings) {
   } });
 }
 
-// Shared control points at the toe of the grand stair. Continue the
-// apron past the turn without introducing a seam at the road join.
-const stairBend = [[-90.68, 65.86], [-88.52, 74], [-84.51, 87]];
+function shoulder(a, b, c, d, count) {
+  return Array.from({ length: count + 1 }, (_, i) => {
+    const t = i / count, s = 1 - t;
+    return a.map((v, j) => s ** 3 * v + 3 * s * t * (s * b[j] + t * c[j]) + t ** 3 * d[j]);
+  });
+}
+
+// Carry the tangent at the south end of the crossing into the turn
+// towards Charlotte. The first five stones run past the stair apron.
+const stairBend = shoulder([-90.68, 65.86], [-88.56, 73.86], [-84.85, 85.8], [-82.54, 93.8], 17);
+
+// Fold a shallow concrete channel against the curb face. Taper the
+// channel to a narrow end before each granite sill, leaving the ladder flush.
+function stairGutter(mass, bank) {
+  const taper = j => Math.max(0.05, Math.min(1, j / 2, (bank.length - 1 - j) / 2));
+  for (let i = 1; i < bank.length; i++) {
+    const a = d => bank[i - 1](-d * taper(i - 1)), b = d => bank[i](-d * taper(i));
+    const channel = (inner, outer) => [a(inner), b(inner), b(outer), a(outer)];
+    const bed = channel(0, 0.26);
+    mass.loft(bed, bed, 0, 0.008, FRONTAGE.roofs[1], { cap: true });
+    mass.loft(channel(0, 0.16), channel(0, 0.04), 0.008, 0.026, FRONTAGE.cornice, { cap: true });
+    mass.loft(channel(0.17, 0.26), channel(0.24, 0.26), 0.008, 0.016, FRONTAGE.roofs[0], { cap: true });
+  }
+}
 
 function monticello({ brick, white, yellow, borders, walks, landings, bars }, kerbs, road, mass) {
   const west = [[-107.86, 69.42], [-105.2, 78], [-102.6, 90], [-101.55, 99],
@@ -128,7 +149,7 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
     const t = i / 16, s = 1 - t;
     return [-81.22 * s * s - 2 * 79.51 * s * t - 73.37 * t * t, 104.32 - 5.92 * s * s];
   });
-  const east = [...stairBend, [-82.54, 93.8], ...bend, [-70, 104.32]];
+  const east = [...stairBend, ...bend, [-70, 104.32]];
   // The inside of the Tide bend opens onto two separate crossings.
   // Swing the lane out from Charlotte on a tangent and meet the
   // surveyed west bank of Monticello before the second landing.
@@ -164,10 +185,11 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
   sidewalkCurb(mass, outside, 0.3);
   borders.push({ stations: outside, width: 0.3 });
   const bank = terraceCurb(east);
-  sidewalkCurb(mass, bank.slice(0, 4), 0.3, false, true);
+  const cornerStart = stairBend.length;
+  sidewalkCurb(mass, bank.slice(0, cornerStart), 0.3, false, true);
   // Keep the clay border continuous around the fan, but lift only the
   // nose between the two zebra heads. Splay each apron to its own curb.
-  sidewalkCurb(mass, bank.slice(5, 17), 0.3);
+  sidewalkCurb(mass, bank.slice(cornerStart + 1, cornerStart + 13), 0.3);
   borders.push({ stations: bank, width: 0.3 });
   // Start on the outside mitres of the mapped walk. The west apron
   // straddles a turn, the south one fills a single diagonal panel.
@@ -221,7 +243,7 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
 
   // The turning pocket tapers out before the zebra crossing.
   white.ribbon([[-107.55, 69.35], [-104.88, 78], [-102.26, 90], [-101.7, 95]], 0.14, false);
-  white.ribbon([[-90.99, 65.93], [-88.84, 74], [-84.83, 87], [-82.73, 94.5]], 0.14, false);
+  white.ribbon(bank.slice(0, cornerStart).map(at => at(-0.36)), 0.14, false);
   for (const [x, z, end] of [[-104.42, 68.71, -98.44], [-94.11, 66.57, -86.58]]) {
     for (let t = 1; t < 26; t += 9) {
       const at = d => [x + (end - x) * d / 27, z + d];
@@ -263,10 +285,6 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
 function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, kerbs, road, mass) {
   // Ease the carriageway into the dropped stones at the crossing.
   // Cut the gutter and the asphalt from the same two shoulders.
-  const shoulder = (a, b, c, d, count) => Array.from({ length: count + 1 }, (_, i) => {
-    const t = i / count, s = 1 - t;
-    return a.map((v, j) => s ** 3 * v + 3 * s * t * (s * b[j] + t * c[j]) + t ** 3 * d[j]);
-  });
   const entry = shoulder([-94.26, 45.43], [-93.86, 49.17], [-93.19, 51.83], [-92.72, 54.75], 8);
   const exit = shoulder([-91.84, 60.24], [-91.52, 62.24], [-91.21, 63.86], stairBend[0], 5);
   const approach = [...entry, ...exit];
@@ -280,6 +298,9 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
   sidewalkCurb(mass, north, 0.3, false, true);
   sidewalkCurb(mass, south, 0.3, true, false);
   for (const stations of [north, south]) borders.push({ stations, width: 0.3 });
+
+  stairGutter(mass, north);
+  stairGutter(mass, [...south, ...turn.slice(1)]);
 
   // Cut a full-width stone forecourt between the mapped sidewalk
   // and the clay margin. The three bays splay independently around
@@ -324,7 +345,7 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
   // short of the tree well and let the brick continue around it.
   apron(north.slice(-6), 5);
   apron([north.at(-1), south[0]], 4, true);
-  apron([...south, turn[1]], 11);
+  apron([...south, ...turn.slice(1, 6)], 11);
   // The mapped link splits mid-lane. Run a single ladder between
   // the Bute gutters with flags cut to the two sidewalk tangents.
   const axis = edgeFrame([-120.74, 43.91], [-119.06, 51.32]);

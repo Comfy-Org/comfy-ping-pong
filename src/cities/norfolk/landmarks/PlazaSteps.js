@@ -4,6 +4,7 @@ import { PAVER, hedge, planterFinish, FRONTAGE, flagColors, leafTints } from '..
 import { tinted, tuft } from '../props/MonticelloPlanters.js';
 import { strips } from '../plan.js';
 import { Parts, casting } from './parts.js';
+import { corners, gardenCourse } from './Terrace.js';
 
 // Fold a single profile over the tread, bevel and recessed riser.
 // At the hall the same section turns around both ends. The width
@@ -308,24 +309,6 @@ function divider(f, offset, { rails, trim, stone, cap }, shadows, colliders) {
   }
 }
 
-// Cut individual capstones over a dark joint bed. Full-width end
-// pieces close the sides and the dressed edges slope into the soil.
-function coping(batch, f, t, offset, w, d, rim) {
-  const course = (across, along, span, depth) => {
-    const [x, z] = f.at(t + along, offset + across);
-    const block = (y, inset) => [rim + y, span - inset, depth - inset, 0, 0];
-    batch.add(casting([block(-0.13, 0.05), block(-0.106, 0), block(-0.019, 0), block(0, 0.039)], 0.018),
-      x, 0, z, f.turn);
-  };
-  const lip = 0.29, n = Math.round((d - 2 * lip) / 1.23), pitch = (d - 2 * lip) / n;
-  for (const side of [-1, 1]) {
-    for (let i = -1; i <= 1; i++) course(i * w / 3, side * (d - lip) / 2, w / 3 - 0.015, lip - 0.014);
-    for (let i = 0; i < n; i++) {
-      course(side * (w - lip) / 2, (i + 0.5 - n / 2) * pitch, lip - 0.014, pitch - 0.015);
-    }
-  }
-}
-
 // Two staggered evergreen rows, with low flowering clumps between
 // the shrubs and the coping. Keep the stair side below the handrail.
 function planting(f, side, offset, a, b, rim, { garden, shrubs }, shadows) {
@@ -362,53 +345,58 @@ function planting(f, side, offset, a, b, rim, { garden, shrubs }, shadows) {
   }
 }
 
-// In elevation the wall follows the planting terraces. A sloping end
-// panel carries each level down to the next. Cut the coping, reveals
-// and ribbed infill at the same stations so the joints stay vertical.
-function gardenWall(f, edge, levels, start, last, { trim, walls, stone, cap }, street, shadows) {
+// Carry the podium's split concrete bearings down both sides of the
+// stair. The cap follows the rail profile, with a level course at each
+// landing and a single raking span above each group of risers.
+function gardenWall(f, edge, start, last, { trim, walls, stone, cap }, street, shadows) {
   const [mx, mz] = f.at((start + last) / 2, edge);
-  shadows.pad(mx, street, mz, 0.56, last - start, f.turn, 0.53, 0.5);
-  trim.box(0.6, 0.14, last - start, mx, street, mz, f.turn);
-  const joints = [[start, levels[0].y + 0.54]];
-  for (let i = 0; i < levels.length; i++) {
-    const [a, y] = joints.at(-1), next = levels[i + 1];
-    const b = next?.start ?? last;
-    const n = Math.max(2, Math.round((b - a) / 2.45));
-    for (let j = 1; j < n; j++) joints.push([a + (b - a) * j / n, y]);
-    joints.push([b, next ? next.y + 0.54 : street + 0.84]);
-  }
-
-  for (let i = 1; i < joints.length; i++) {
-    const [a, y0] = joints[i - 1], [b, y1] = joints[i];
-    const length = b - a, slope = (y1 - y0) / length;
-    const h = (y0 + y1) / 2, [x, z] = f.at((a + b) / 2, edge);
-    const course = (batch, rows) => batch.add(casting(rows, 0.018), x, 0, z, f.turn);
-    // Recess the heel and flare the head over a continuous shadow gap.
-    course(trim, [[street + 0.12, 0.42, length, 0, 0],
-      [h - 0.1, 0.44, length, 0, 0, slope]]);
-    // Turn a solid end block across the open cut at the sidewalk.
-    if (i === joints.length - 1) {
-      const [px, pz] = f.at(b - 0.14, edge);
-      stone.add(casting([[street, 0.68, 0.28, 0, 0],
-        [y1 - 0.15 - slope * 0.14, 0.7, 0.28, 0, 0, slope]], 0.03), px, 0, pz, f.turn);
+  shadows.pad(mx, street, mz, 0.68, last - start, f.turn, 0.53, 0.5);
+  trim.box(0.52, 0.14, last - start, mx, street, mz, f.turn);
+  for (let i = 1; i < f.profile.length; i++) {
+    const [t, y] = f.profile[i - 1], [end, high] = f.profile[i];
+    const a = Math.max(start, t), b = Math.min(last, end);
+    if (b <= a) continue;
+    const slope = (high - y) / (end - t);
+    const n = Math.max(1, Math.round((b - a) / 2.32));
+    const length = (b - a) / n;
+    for (let j = 0; j < n; j++) {
+      const mid = a + (j + 0.5) * length;
+      const [x, z] = f.at(mid, edge);
+      const h = y + 0.54 + (mid - t) * slope;
+      const course = (batch, rows) => batch.add(casting(rows, 0.018), x, 0, z, f.turn);
+      // Recess the fluted panels behind the two arms. A narrow return
+      // closes the end against the foot paving without crossing it.
+      course(trim, [[street + 0.12, 0.22, length, 0, 0],
+        [h - 0.1, 0.24, length, 0, 0, slope]]);
+      const panel = casting([
+        [street + 0.14, 0.3, length - 0.08, 0, 0],
+        [h - 0.36, 0.37, length - 0.08, 0, 0, slope],
+        [h - 0.21, 0.61, length - 0.04, 0, 0, slope],
+      ], 0.02);
+      const { position, uv } = panel.attributes;
+      for (let k = 0; k < uv.count; k++) {
+        uv.setXY(k, position.getZ(k) / 4, (position.getY(k) - street) / 2);
+      }
+      walls.add(panel, x, 0, z, f.turn);
+      const fork = street + (h - street) * 0.26;
+      course(stone, [[street, 0.58, 0.48, 0, 0], [fork, 0.52, 0.38, 0, 0]]);
+      for (const side of [-1, 1]) {
+        const at = side * length * 0.32;
+        course(stone, [[fork, 0.52, 0.19, 0, side * 0.095],
+          [h - 0.21 + slope * at, 0.68, length * 0.29, 0, at, slope]]);
+      }
+      if (mid + length / 2 >= last - 0.001) {
+        const toe = length / 2 - 0.1;
+        course(stone, [[street, 0.66, 0.2, 0, toe],
+          [h - 0.21 + slope * toe, 0.68, 0.2, 0, toe, slope]]);
+      }
+      course(stone, [[h - 0.21, 0.68, length, 0, 0, slope],
+        [h - 0.15, 0.7, length, 0, 0, slope]]);
+      course(cap, [[h - 0.105, 0.65, length - 0.014, 0, 0, slope],
+        [h - 0.078, 0.72, length - 0.014, 0, 0, slope],
+        [h - 0.024, 0.72, length - 0.014, 0, 0, slope],
+        [h, 0.67, length - 0.014, 0, 0, slope]]);
     }
-    const panel = casting([
-      [street + 0.14, 0.54, length - 0.1, 0, 0],
-      [street + 0.24, 0.54, length - 0.1, 0, 0],
-      [h - 0.36, 0.62, length - 0.16, 0, 0, slope],
-      [h - 0.21, 0.68, length - 0.05, 0, 0, slope],
-    ], 0.02);
-    const { position, uv } = panel.attributes;
-    for (let j = 0; j < uv.count; j++) {
-      uv.setXY(j, position.getZ(j) / 4, (position.getY(j) - street) / 2);
-    }
-    walls.add(panel, x, 0, z, f.turn);
-    course(stone, [[h - 0.21, 0.68, length, 0, 0, slope],
-      [h - 0.15, 0.7, length, 0, 0, slope]]);
-    course(cap, [[h - 0.105, 0.65, length - 0.014, 0, 0, slope],
-      [h - 0.078, 0.72, length - 0.014, 0, 0, slope],
-      [h - 0.024, 0.72, length - 0.014, 0, 0, slope],
-      [h, 0.67, length - 0.014, 0, 0, slope]]);
   }
 }
 
@@ -422,37 +410,41 @@ function wing(f, side, parts, colliders, shadows, street) {
   const levels = f.steps.filter(s => s.landing);
   const first = 0.5, last = f.end - wingInset;
   barrier(f, colliders, 'planter', first, last, centre, span / 2);
-  gardenWall(f, centre + side * seat / 2, levels, first, last, parts, street, shadows);
+  gardenWall(f, centre + side * seat / 2, first, last, parts, street, shadows);
   levels.forEach(({ start, y }, i) => {
     const a = i ? start : first, b = levels[i + 1]?.start ?? last;
     const [x, z] = f.at((a + b) / 2, offset);
     // Fan each bed out from a battered stone footing. Keep the
     // street face low and pull its base back under the overhang.
     const len = b - a, rim = y + 0.38, sill = rim - 0.53;
-    const width = seat - 0.04;
-    const block = (batch, rows) => batch.add(casting(rows, 0.13), x, 0, z, f.turn);
-    block(trim, [[street, seat - 0.6, len - 0.7, 0, -0.12],
-      [street + 0.1, seat - 0.6, len - 0.7, 0, -0.12]]);
-    block(stone, [[street + 0.1, seat - 0.56, len - 0.66, 0, -0.12],
-      [sill - 0.15, seat - 0.39, len - 0.46, 0, -0.09],
-      [sill - 0.08, seat - 0.26, len - 0.32, 0, -0.06]]);
-    block(trim, [[sill - 0.08, seat - 0.36, len - 0.4, 0, -0.06],
-      [sill, seat - 0.36, len - 0.4, 0, -0.06]]);
+    const width = seat - 0.04, cut = 0.62;
+    // Set the plinth back below a broad folded soffit. Clip all four
+    // corners through the full depth of the trough and its stone rim.
+    const block = (batch, rows) => batch.add(casting(rows, cut), x, 0, z, f.turn);
+    block(trim, [[street, width - 1.08, len - 1.04, 0, 0],
+      [street + 0.12, width - 1.08, len - 1.04, 0, 0]]);
+    block(stone, [[street + 0.12, width - 1.04, len - 1, 0, 0],
+      [sill - 0.13, width - 0.92, len - 0.88, 0, 0],
+      [sill, width - 0.62, len - 0.62, 0, 0]]);
+    block(trim, [[sill, width - 0.62, len - 0.62, 0, 0],
+      [sill + 0.075, width - 0.44, len - 0.44, 0, 0]]);
     const fascia = casting([
-      [sill, width - 0.34, len - 0.38, 0, -0.06, 0, 0.38],
-      [rim - 0.26, width - 0.1, len - 0.1, 0, 0, 0, 0.18],
-      [rim - 0.19, width - 0.1, len - 0.1, 0, 0, 0, 0.08],
-    ]);
-    // Fit the full board grain to the longest side of each casting.
-    const uv = fascia.attributes.uv;
-    for (let j = 0; j < uv.count; j++) uv.setX(j, 0.5 + uv.getX(j) * 4 / len);
+      [sill + 0.075, width - 0.44, len - 0.44, 0, 0],
+      [rim - 0.32, width - 0.08, len - 0.08, 0, 0],
+      [rim - 0.17, width - 0.08, len - 0.08, 0, 0],
+    ], cut);
     walls.add(fascia, x, 0, z, f.turn);
-    block(trim, [[rim - 0.19, width - 0.16, len - 0.16, 0, 0],
-      [rim - 0.068, width - 0.1, len - 0.1, 0, 0]]);
-    coping(cap, f, (a + b) / 2, offset, width, len, rim);
-    const soil = new THREE.BoxGeometry(width - 0.56, 0.029, len - 0.56);
-    garden.add(tinted(soil, FRONTAGE.bronze), x, rim - 0.0765, z, f.turn);
-    shadows.pad(x, street, z, seat - 0.51, len - 0.48, f.turn, 0.24, 0.84);
+    block(trim, [[rim - 0.17, width - 0.18, len - 0.18, 0, 0],
+      [rim - 0.085, width - 0.18, len - 0.18, 0, 0]]);
+    const span = len - 2 * cut, count = Math.round(span / 1.24);
+    const joints = Array.from({ length: count - 1 }, (_, j) => span * ((j + 1) / count - 0.5));
+    gardenCourse(cap, x, z, width, len, cut, [
+      [0.09, rim - 0.14], [0, rim - 0.11], [0, rim - 0.02], [0.02, rim],
+      [0.27, rim], [0.29, rim - 0.02], [0.29, rim - 0.09],
+    ], [[0], joints], f.turn);
+    const soil = new Flat().shape(corners(width, len, cut, 0.28)).geometry();
+    garden.add(tinted(soil, FRONTAGE.bronze), x, rim - 0.062, z, f.turn);
+    shadows.pad(x, street, z, width - 1.04, len - 1, f.turn, 0.24, 0.84);
     shadows.pad(x, street, z, seat - 0.09, len, f.turn, 0.72, 0.37);
     planting(f, side, offset, a, b, rim, parts, shadows);
   });
