@@ -30,10 +30,20 @@ function slab(mass, ring, base, top, tone) {
 // Each facet runs to a parallel ridge or a single hip point. Standing
 // seams run square to the fascia and stop at the diagonal, never fanning
 // into a bundle at the peak.
-function metalRoof(mass, skirt, ridge, eave, peak, color = t.silver, open = false) {
+function metalRoof(mass, skirt, ridge, eave, peak, color = t.windows[3], { open = false, hips = false } = {}) {
   slab(mass, skirt, eave - 0.32, eave - 0.11, t.slate);
   slab(mass, skirt, eave - 0.11, eave, t.lintel);
   mass.loft(skirt, ridge, eave, peak, color, { cap: !open });
+  if (hips) {
+    // The wide hip folds start in the fascia and overlap both slopes.
+    // Size the lap along the run for the same upstand on every corner.
+    skirt.forEach((corner, i) => {
+      const { length, rect } = face(mass, corner, ridge[i]);
+      const lap = 0.09 * length / (peak - eave);
+      const cap = u => rect(u - lap, u + 0.06, 0.14, -0.14);
+      mass.loft(cap(0), cap(length), eave, peak, t.silver, { cap: true });
+    });
+  }
   for (let i = 0; i < skirt.length; i++) {
     const j = (i + 1) % skirt.length;
     const { point, length } = edgeFrame(skirt[i], skirt[j]);
@@ -42,12 +52,15 @@ function metalRoof(mass, skirt, ridge, eave, peak, color = t.silver, open = fals
     const l = station(ridge[i]), r = station(ridge[j]);
     const run = ((ridge[i][1] - z) * (a - x) - (ridge[i][0] - x) * (b - z)) / length;
     if (run < 0.1) continue; // vertical gable or buried return
+    // Sink the back of each fold into its pitch, even on the shallow
+    // slopes over the river. Keep the outer edge just above the sheet.
+    const depth = Math.min(0.32, 0.06 * run / (peak - eave));
     const n = Math.ceil(length / 0.86);
     for (let k = 1; k < n; k++) {
       const u = k * length / n;
       const h = u < l ? u / l : u > r ? (length - u) / (length - r) : 1;
-      const fold = d => [point(u - 0.027, 0.04 - d), point(u + 0.027, 0.04 - d),
-        point(u + 0.027, -0.05 - d), point(u - 0.027, -0.05 - d)];
+      const fold = d => [point(u - 0.036, -d), point(u + 0.036, -d),
+        point(u + 0.036, -d - depth), point(u - 0.036, -d - depth)];
       mass.loft(fold(0), fold(run * h), eave + 0.04, eave + (peak - eave) * h + 0.04,
         color === t.silver ? t.windows[3] : t.silver);
     }
@@ -75,20 +88,18 @@ function roofLight(mass, glass, ends, width, base, eave, peak) {
 }
 
 function hallRoofs(mass, glass, { ring, rect }) {
-  // The west hipped roof wraps a sunken flat deck. Follow both
-  // changes of direction above the clipped river glass, with a
-  // deeper overhang than on the drive. The high edge hides the
-  // low roof light from the public walk.
-  const west = ring([[-2.15, .83], [9.4, -8.6], [22.6, -8.6], [32.6, 1.4],
-    [32.6, 42.66], [21.66, 53.6], [7.62, 53.6], [0.4, 50], [-2.15, 39.8]]);
-  const well = ring([[9.6, 7.2], [11, 6.06], [19.3, 6.06], [21, 7.76],
-    [21, 32.3], [18.3, 35], [12.2, 35], [10, 33.9], [9.6, 32.3]]);
-  metalRoof(mass, west, well, 10.54, 14.22, t.silver, true);
-  slab(mass, well, 10.22, 12.36, t.roofs[2]);
-  const inner = setback(well, 0.27);
-  mass.block(well, { holes: [inner.slice().reverse()], base: 12.36, top: 14.26,
-    tone: t.slate, roof: t.silver, edges: false });
-  roofLight(mass, glass, ring([[15.3, 8.1], [15.3, 23.3]]), 3.26, 12.36, 13.05, 14.07);
+  // The narrow west wing rises to a continuous glazed spine. Shrink
+  // the clipped ends about the two ends of the ridge so the facets
+  // keep their eave bearings all the way to the narrow ridge cap.
+  const outline = [[-2.15, .83], [9.4, -8.6], [22.6, -8.6], [32.6, 1.4],
+    [32.6, 42.66], [21.66, 53.6], [7.62, 53.6], [0.4, 50], [-2.15, 39.8]];
+  const west = ring(outline);
+  const spine = ring(outline.map(([u, v]) => {
+    const end = v < 6.5 ? 6.5 : 36.1;
+    return [15.22 + (u - 15.22) * 0.006, end + (v - end) * 0.006];
+  }));
+  metalRoof(mass, west, spine, 10.54, 15.02, t.windows[3], { hips: true });
+  roofLight(mass, glass, ring([[15.22, 7.4], [15.22, 35.2]]), 4.12, 13.76, 14.18, 15.45);
 
   // Run a single hip from the bridge around the long east wall.
   // The south pitch is deeper than the flanks. Its clipped corners
@@ -97,12 +108,13 @@ function hallRoofs(mass, glass, { ring, rect }) {
     [114.6, 43.7], [104.7, 53.6], [71.4, 53.6], [61.5, 43.7]]);
   const court = ring([[72.5, -5], [76.5, -9], [101, -9], [105, -5],
     [105, 32.4], [101, 36.4], [76.5, 36.4], [72.5, 32.4]]);
-  metalRoof(mass, east, court, 10.54, 14.69, t.silver, true);
+  metalRoof(mass, east, court, 10.54, 14.69, t.windows[3], { hips: true, open: true });
   slab(mass, court, 10.22, 12.44, t.roofs[1]);
   slab(mass, setback(court, 0.93), 12.44, 12.46, t.lintel);
   mass.block(court, { holes: [setback(court, 0.34).reverse()], base: 12.46, top: 14.73,
     tone: t.roofs[0], roof: t.lintel, edges: false });
-  roofLight(mass, glass, ring([[89, -2], [89, 27.5]]), 3.75, 12.46, 13.24, 14.48);
+  // The east monitor stands proud of the parapet on a deeper curb.
+  roofLight(mass, glass, ring([[86, -3], [86, 29.5]]), 3.85, 12.46, 13.92, 15.41);
 
   // The central gallery sits low between the two projecting wings.
   // Its short river pitch backs onto a flat roof with a strip of
@@ -110,7 +122,7 @@ function hallRoofs(mass, glass, { ring, rect }) {
   slab(mass, rect(26, 66, 6, 35), 10.22, 11.58, t.roofs[1]);
   metalRoof(mass, rect(26, 66, 28, 41.9), rect(26.5, 65.5, 30.4, 31.2),
     10.55, 12.63);
-  roofLight(mass, glass, ring([[34, 11.6], [60, 11.6]]), 1.94, 11.58, 12.17, 13.31);
+  roofLight(mass, glass, ring([[34, 11.6], [60, 11.6]]), 2.12, 11.58, 12.62, 13.89);
   // The exposed steel rack over the river has no facing panels.
   // Seat it on the ridge, with the diagonal legs bearing on the flat
   // deck between the roof pitch and the plant screens.
@@ -144,13 +156,15 @@ function hallRoofs(mass, glass, { ring, rect }) {
       slab(mass, rect(a - .09, b + .09, l - .09, r + .09), y, y + .11, t.roofs[1]);
     }
     mass.loft(rect(a - .12, b + .12, l - .12, r + .12), rect(a + .48, b - .48, l + .48, r - .48),
-      base + h, base + h + .35, t.slate, { cap: true });
+      base + h, base + h + .35, t.paint[1], { cap: true });
   };
   screen(34, 42, 16, 22, 11.58, 1.44);
   screen(42.5, 55, 16, 24, 11.58, 1.82);
   screen(56, 60, 16, 20.5, 11.58, 1.12);
-  screen(95, 101, 4, 16, 12.46, 1.52);
-  screen(95, 100, 16.6, 22, 12.46, 1.18);
+  screen(93, 99, 2, 14, 12.46, 1.52);
+  screen(93, 98, 14.6, 20, 12.46, 1.18);
+  screen(75, 79, 19, 27, 12.46, 1.34);
+  screen(75, 79, 27.6, 31, 12.46, 0.94);
 }
 
 // Continuous gallery slab with an open metal balustrade. Both follow
@@ -339,10 +353,10 @@ export function marketCourt(mass, { plan }, paving, flags, asphalt) {
     }
     const u = i * length / intervals;
     const t = Math.min(1, (u - start) / (11.5 - start));
-    // Hold a straight boarding edge through the centre of the
-    // pull-in. Ease both shoulders to zero slope before the ramps.
-    const shoulder = Math.max(0, Math.min(1, (i - 9) / 8, (ramp - half - 0.5 - i) / 9));
-    const bay = 2.22 * shoulder * shoulder * (3 - 2 * shoulder);
+    // Bow the full boarding apron between the two ramp landings.
+    // Both ends return tangent to the straight crossing kerbs.
+    const span = Math.max(0, Math.min(1, (i - 9) / (ramp - half - 9)));
+    const bay = 2.6 * Math.sin(Math.PI * span) ** 2;
     return point(u, -roadHalf - pullIn * t * t * (3 - 2 * t) - bay);
   };
   const station = i => {
@@ -357,7 +371,7 @@ export function marketCourt(mass, { plan }, paving, flags, asphalt) {
     const n = Math.ceil((b - a) / step);
     return Array.from({ length: n + 1 }, (_, j) => station(a + (b - a) * j / n));
   };
-  const approach = run(mouth, 7, 0.5), boarding = run(9, ramp - half);
+  const approach = run(mouth, 7, 0.5), boarding = run(9, ramp - half, 0.5);
   const departure = [...run(ramp + half, merge).slice(0, -1), ...run(merge, finish, 0.5)];
   const stops = [...approach, ...boarding, ...departure];
   sidewalkCurb(mass, approach, 0.32, false);
@@ -402,13 +416,15 @@ export function marketCourt(mass, { plan }, paving, flags, asphalt) {
   sidewalkCurb(mass, [cuts[0][0], ...west, ...east, cuts[1][1]], 0.28);
   sidewalkCurb(mass, [cuts[1][0], cuts[0][1]], 0.28);
   flags.ribbon([...rim, west[0]].map(f => f(0)), 0.47, false);
-  // A flush concrete gutter takes up the rounded paving at the end
-  // of the diagonal walk. Taper back to asphalt before the crossing.
-  const gutter = approach.map((at, i) => {
-    const u = i / (approach.length - 1);
-    return at(-1.13 * Math.min(1, u * 3, (1 - u) * 3));
-  });
-  flags.shape([...approach.map(at => at(0.04)), ...gutter.reverse()]);
+  // Keep the wide concrete pan at the diagonal walk, then narrow
+  // the gutter along the bay. Taper to asphalt at each crossing.
+  for (const [kerb, width] of [[approach, 1.13], [boarding, 0.48], [departure, 0.42]]) {
+    const gutter = kerb.map((at, i) => {
+      const u = i / (kerb.length - 1);
+      return at(-width * Math.min(1, u * 6, (1 - u) * 6));
+    });
+    flags.shape([...kerb.map(at => at(0.04)), ...gutter.reverse()]);
+  }
   flags.ribbon(stops.map(at => at(0.5)), 0.43, false);
   flags.ribbon([station(7), ...boarding, ...run(ramp + half, merge)].map(at => at(4.71)), 0.32, false);
   // Flush thresholds turn with the clipped bays. Carry the same
