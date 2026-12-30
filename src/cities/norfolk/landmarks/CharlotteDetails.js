@@ -59,22 +59,27 @@ function pierFacing(stone, { point }, left, right, front, lo, hi, rise, back, si
 
 // Continue the arcade bond around the lower garage openings. The
 // short piers stop one course earlier, below the ventilation grille.
-function pierCourses(stone, f, x, end, count, base) {
+function pierCourses(stone, f, x, end, count, front, back) {
   const { band } = f;
-  band(x, end, base, 0.46, 0.16, slate, -1.98);
-  band(x - 0.018, end + 0.018, 0.46, 0.535, 0.19, cornice, -1.98);
   const head = 0.535 + count * pierRise;
-  band(x + 0.023, end - 0.023, 0.535, head, 0.095, recess, -1.98);
+  band(x + 0.023, end - 0.023, 0.535, head, front - 0.025, recess, back);
   for (let i = 0; i < count; i++) {
     const lo = 0.535 + i * pierRise, hi = lo + pierRise - 0.018;
-    band(x, end, lo, hi, 0.12, lintel, -1.98);
-    pierFacing(stone, f, x, end, 0.12, lo, hi, i * pierRise, -1.85);
+    band(x, end, lo, hi, front, lintel, back);
+    pierFacing(stone, f, x, end, front, lo, hi, i * pierRise, back + 0.13);
   }
   return head;
 }
 
+function arcadeCourses(stone, f, x, end, count, base) {
+  const { band } = f;
+  band(x, end, base, 0.46, 0.16, slate, -1.98);
+  band(x - 0.018, end + 0.018, 0.46, 0.535, 0.19, cornice, -1.98);
+  return pierCourses(stone, f, x, end, count, 0.12, -1.98);
+}
+
 export function garagePier(mass, stone, f, x, end) {
-  const head = pierCourses(stone, f, x, end, 4, 0);
+  const head = arcadeCourses(stone, f, x, end, 4, 0);
   const cap = out => f.rect(x, end, out, -1.98);
   mass.loft(cap(0.12), cap(0.21), head, 4.12, FRONTAGE.precast);
   f.band(x, end, 4.12, 4.21, 0.21, lintel, -1.98);
@@ -83,7 +88,7 @@ export function garagePier(mass, stone, f, x, end) {
 
 export function arcadePier(mass, stone, f, x, end, lamp) {
   const { band, rect } = f;
-  pierCourses(stone, f, x, end, 5, 0.04);
+  arcadeCourses(stone, f, x, end, 5, 0.04);
   band(x - 0.045, end + 0.045, 4.79, 4.86, 0.21, cornice, -2.01);
   mass.loft(rect(x - 0.035, end + 0.035, 0.19, -2),
     rect(x - 0.12, end + 0.12, 0.48, -2.1), 4.86, 5.11, FRONTAGE.precast);
@@ -459,20 +464,32 @@ export function garageEntry(mass, f, l, r) {
   }
 }
 
-// Separate the four recessed vents at the stone piers. A sloping
-// blade tucks under the one above it, behind the three frame uprights.
-export function garageVent(mass, { band, rect }, l, r) {
-  band(l, r, 4.49, 4.54, 0.085, silver, -0.27);
-  band(l, r, 5.325, 5.37, 0.06, slate, -0.27);
+// Use the same folded blades above the garage and in the taller
+// screens facing the lawn. Keep the lips behind the frame uprights.
+export function garageVent(mass, { band, rect }, l, r, base = 4.49, head = 5.37) {
+  const low = base + 0.05, high = head - 0.045;
+  band(l, r, base, low, 0.085, silver, -0.27);
+  band(l, r, high, head, 0.06, slate, -0.27);
   for (const x of [l, (l + r) / 2 - 0.029, r - 0.058]) {
-    band(x, x + 0.058, 4.54, 5.325, 0.055, slate, -0.27);
+    band(x, x + 0.058, low, high, 0.055, slate, -0.27);
   }
   const blade = d => rect(l + 0.058, r - 0.058, d, d - 0.031);
-  for (let j = 0; j < 5; j++) {
-    const y = 4.558 + j * 0.155;
+  const count = Math.round((high - low) / 0.155);
+  for (let j = 0; j < count; j++) {
+    const y = low + 0.018 + j * (high - low - 0.01) / count;
     mass.loft(blade(0.03), blade(-0.124), y, y + 0.102, silver, { cap: true, soffit: true });
     band(l + 0.058, r - 0.058, y - 0.014, y + 0.012, 0.033, FRONTAGE.roofs[1], -0.008);
   }
+}
+
+// The shallow return shares the garage's stone coursing, but its
+// piers must stop at the lane lining just behind the screens.
+export function screenPier(mass, stone, f, l, r) {
+  const head = pierCourses(stone, f, l, r, 4, 0.084, -0.51);
+  const cap = d => f.rect(l, r, d, -0.51);
+  mass.loft(cap(0.084), cap(0.19), head, 4.12, FRONTAGE.precast);
+  f.band(l, r, 4.12, 4.21, 0.19, lintel, -0.51);
+  f.band(l, r, 4.49, 5.37, 0.09, FRONTAGE.precast, -0.51);
 }
 
 // Recess the sectional doors behind folded guides. Divide the vision
