@@ -866,15 +866,44 @@ export class GreenPaving extends Flat {
     return [-HALF_WALK, HALF_WALK].map(d => [point(0, d), point(1, d)]);
   }
 
-  // Fan the crossing flags into the outside of the turn. Each joint
-  // lands on a radial cut, keeping the walk clear right to the curb.
-  crossingFan(turn, sill) {
-    const rows = [0, 0.45, 1];
-    for (let i = 1; i < turn.length; i++) {
-      const edge = (j, t) => mix(sill[j], turn[j], t);
-      for (let k = 1; k < rows.length; k++) {
-        const a = rows[k - 1], b = rows[k];
-        this.stone([edge(i - 1, a), edge(i - 1, b), edge(i, b), edge(i, a)], coping, k === 1 ? 0.95 : 1);
+  // Return the granite to the narrower sidewalk, then carry a clay
+  // basket course around the bend against the gallery's slate edge.
+  crossingFan(turn, sill, walk, shadows) {
+    this.stone([walk[0], sill[0], sill[1], walk[1]], band, 1.06);
+    const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    // Measure the border across each local chord, not along the
+    // oblique joints. Both neighbouring bays share the same end cut.
+    const inset = (edge, opposite, i) => {
+      const a = edge[Math.max(0, i - 1)], b = edge[Math.min(edge.length - 1, i + 1)];
+      const [x, z] = edge[i], [u, v] = opposite[i];
+      const depth = Math.abs((b[0] - a[0]) * (v - z) - (b[1] - a[1]) * (u - x)) / distance(a, b);
+      return d => mix(edge[i], opposite[i], d / depth);
+    };
+    const rays = turn.map((p, i) => {
+      const outer = inset(sill, turn, i), inner = inset(turn, sill, i);
+      return [sill[i], outer(0.26), outer(0.32), inner(0.36), inner(0.30), inner(0.06), p];
+    });
+    for (let i = 1; i < rays.length; i++) {
+      const a = rays[i - 1], b = rays[i];
+      const strip = (k, color, light, bevel) =>
+        this.stone([a[k], a[k + 1], b[k + 1], b[k]], color, light, bevel);
+      strip(0, pale, 0.92);
+      strip(1, slate, 1.12, 0.008);
+      strip(3, pale, 0.95, 0.008);
+      strip(5, pale, 0.95, 0.008);
+      // Whole two-square repeats keep the weave turning across joints.
+      const pairs = 2 * Math.round(distance(a[5], b[5]) / 0.48);
+      this.basket((j, k) => mix(mix(a[5], a[4], k), mix(b[5], b[4], k), j / pairs), pairs, 1);
+      contact(shadows, a[3], b[3], 0.018, 0.17);
+      contact(shadows, a[1], b[1], 0.022, 0.21);
+
+      // Insert extra courses as the fan opens towards the crossing.
+      const depth = (distance(a[2], a[3]) + distance(b[2], b[3])) / 2;
+      const rows = Math.max(2, Math.round(depth / 0.73));
+      const cut = (ray, j) => mix(ray[2], ray[3], j / rows);
+      for (let j = 0; j < rows; j++) {
+        this.stone([cut(a, j), cut(a, j + 1), cut(b, j + 1), cut(b, j)],
+          coping, 1 + 0.065 * Math.cos(i * 3.7 + j * 2.3));
       }
     }
   }

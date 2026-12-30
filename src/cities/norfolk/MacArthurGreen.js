@@ -94,7 +94,7 @@ function theatreAprons(avenues, walkEdge) {
 // Turn the diagonal entrance into the long walk beside the garage.
 // Start on the fan itself and finish square to the skewed walk. The
 // two radii share every cross joint, including the cut at the last slab.
-function eastWalk(paths, avenues, paving, shadows, [toe, head]) {
+function eastWalk(paths, avenues, paving, shadows, [toe, head], verge) {
   const { pts: [garage, bend], width: clear } = paths.find(p => p.id === 407973527);
   const link = edgeFrame(bend, garage);
   const start = 3.6;
@@ -128,7 +128,11 @@ function eastWalk(paths, avenues, paving, shadows, [toe, head]) {
     avenues.landings.push({ at: frame.point, length, width });
   }
   const sill = edgeFrame(west, middle);
-  paving.crossingFan(turn, cuts.map(x => sill.point(x - west[0], -width / 2)));
+  // The crossing is wider than the through walk. Return the first
+  // bay to the sidewalk edge where the two paving widths meet.
+  const edge = cuts.map(x => sill.point(x - west[0], -width / 2));
+  const walk = [verge(west[0] - cuts[0], 0), verge(0, 0)];
+  paving.crossingFan(turn, edge, walk, shadows);
 }
 
 export function greenPaths(paths, avenues, shadows) {
@@ -212,7 +216,7 @@ export function greenPaths(paths, avenues, shadows) {
     if (id === 407973525) {
       const [outer, inner] = paving.entrance(approach, mouth(5.14), shadows);
       ends[0] = cut(inner);
-      eastWalk(paths, avenues, paving, shadows, outer);
+      eastWalk(paths, avenues, paving, shadows, outer, verge);
     }
     walks.ribbon(approach, 2 * HALF_WALK, false);
     paving.ribbon(approach, 2 * HALF_FIELD, false);
