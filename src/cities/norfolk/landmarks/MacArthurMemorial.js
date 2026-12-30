@@ -316,32 +316,72 @@ function portico(mass, f, columnPitch) {
     middle - 0.08, 16.55);
 }
 
-// A pale retaining wall turns around the garden end of the steps.
-// The return drops to grade just short of the red door. Measure both
-// iron rails and their pickets from the slope of that same wedge.
-function gardenRamp(mass, { rect, band }) {
-  const start = -11.7, turn = -3.29;
-  mass.block(rect(-5.8, 0.12, -1.14, turn), { top: landing, tone: stone, roof: granite });
-  band(-5.84, 0, landing - 0.12, landing, -1.09, lintel, -1.21);
+// The garden ramp turns onto the portico. Keep the outer wall, the
+// stone flags and both runs of ironwork on the same six-bay pitch.
+function gardenRamp(mass, { rect, band, point }) {
+  const start = -11.7, turn = -3.29, front = -1.24;
+  const outside = -5.7, inside = -3.73, last = -0.1;
+  const returnPitch = (last - outside) / 4, first = start + 0.071;
+  const pitch = (turn - start) / 6, grade = landing / (turn - start);
+  const at = i => start + pitch * i;
+  const level = d => (d - start) * grade;
+
+  // A horizontal slice through a sloping bar is longer than its
+  // thickness. Clip the two ends vertically at the posts so the
+  // handrail doesn't project into the path at the foot of the ramp.
+  function rake(l, r, a, b, lift, thickness, tone) {
+    const run = thickness / grade, low = level(a) + lift, high = level(b) + lift;
+    const foot = rect(l, r, a + run, a), head = rect(l, r, b, b - run);
+    mass.loft(rect(l, r, a + 0.001, a), foot, low, low + thickness, tone, { soffit: true });
+    mass.loft(foot, head, low + thickness, high, tone);
+    mass.loft(head, rect(l, r, b, b - 0.001), high, high + thickness, tone, { cap: true });
+  }
+
+  // Expose the bedding between flags. Carry the joints down the
+  // retaining wall on the same axes as the uprights above.
   const section = d => rect(-5.8, -3.62, turn, d);
   mass.loft(section(start), section(turn - 0.01), 0, landing, stone, { cap: true });
-  const post = (x, d, base, width) => {
-    const r = width / 2;
-    band(x - r, x + r, base, base + 0.98, d + r, slate, d - r);
-  };
-  for (let i = 0; i <= 35; i++) post(-5.7 + i * 0.16, -1.24, landing, i % 7 ? 0.025 : 0.056);
-  for (const y of [0.11, 0.95]) band(-5.73, -0.07, landing + y, landing + y + 0.054, -1.2, slate, -1.28);
-  for (let i = 1; i < 13; i++) post(-5.7, -1.24 - i * 0.16, landing, 0.025);
-  for (const x of [-5.7, -3.73]) {
+  mass.block(rect(-5.8, 0.12, -1.14, turn), { top: landing, tone: stone, roof: granite });
+  for (let i = 0; i < 6; i++) {
+    const a = at(i) + 0.009, b = at(i + 1) - 0.009;
+    rake(-5.61, -3.82, a, b, 0, 0.014, i % 3 ? granite : stone);
+    if (i) mass.panel(point(-5.8, a - 0.018), point(-5.8, a), 0, level(at(i)), cornice, 0.005);
+  }
+  for (let i = 0; i < 4; i++) {
+    const x = outside + i * returnPitch;
+    band(x + 0.009, x + returnPitch - 0.009, landing, landing + 0.014, front - 0.09, stone, turn);
+    if (i) band(x - 0.009, x + 0.009, 0, landing, -1.135, cornice, -1.15);
+  }
+  band(-5.84, 0, landing - 0.12, landing, -1.09, lintel, -1.21);
+  band(-5.84, -5.77, landing - 0.12, landing, -1.21, lintel, turn);
+  for (const [y, h, width, tone] of [[0, 0.054, 0.082, granite], [0.054, 0.036, 0.094, lintel]]) {
+    for (const x of [outside, inside]) rake(x - width, x + width, start, turn, y, h, tone);
+    band(outside - width, outside + width, landing + y, landing + y + h, front - width, tone, turn);
+    band(outside - width, 0, landing + y, landing + y + h, front + width, tone, front - width);
+  }
+
+  // Seat the uprights in stepped shoes and stop the slender pickets
+  // at the lower rail. The corner post serves both legs of the return.
+  function post(x, d, base, upright) {
+    const bar = (r, low, high, tone) => band(x - r, x + r, base + low, base + high, d + r, tone, d - r);
+    if (!upright) return bar(0.0125, 0.172, 0.967, slate);
+    bar(0.064, 0.078, 0.12, slate);
+    bar(0.045, 0.12, 0.162, bronze);
+    bar(0.033, 0.162, 1.015, slate);
+    bar(0.048, 1.015, 1.038, bronze);
+  }
+  for (let i = 0; i <= 36; i++) post(outside + i * returnPitch / 9, front, landing, i % 9 === 0);
+  for (let i = 1; i < 13; i++) post(outside, front + (turn - front) * i / 13, landing, false);
+  for (const x of [outside, inside]) {
     for (let i = 0; i <= 54; i++) {
-      const t = i / 54;
-      post(x, start + t * (turn - start), landing * t, i % 9 ? 0.025 : 0.056);
+      const d = i ? at(i / 9) : first;
+      post(x, d, level(d), i % 9 === 0);
     }
-    for (const y of [0.11, 0.95]) {
-      const rail = d => rect(x - 0.033, x + 0.033, d + 0.19, d - 0.19);
-      mass.loft(rail(start), rail(turn), y, landing + y, slate, { cap: true, soffit: true });
-      if (x === -5.7) band(x - 0.033, x + 0.033, landing + y, landing + y + 0.054, -1.24, slate, turn);
-    }
+  }
+  for (const [y, h, r] of [[0.152, 0.04, 0.022], [0.95, 0.054, 0.034]]) {
+    for (const x of [outside, inside]) rake(x - r, x + r, first, turn, y, h, slate);
+    band(outside - r, outside + r, landing + y, landing + y + h, front - r, slate, turn);
+    band(outside - r, last, landing + y, landing + y + h, front + r, slate, front - r);
   }
 }
 
