@@ -42,6 +42,10 @@ function balconyStack(glass, f, a, b, y, head, seed, railMass) {
   }
 }
 
+// The pale cladding wraps the corner above the two-storey shopfront.
+// Measure its returns in bays so the glass stops at each inside edge.
+const cornerReturn = 0.215, canopyReturn = 0.34;
+
 // Mitre both canopies around the actual corner. The planes meet
 // along the bisector of the two wall normals, even on the acute turn.
 export function fusionCorner(mass, olney, side, top) {
@@ -55,13 +59,21 @@ export function fusionCorner(mass, olney, side, top) {
     const ring = [olney.point(l, depth), tip, side.point(r, depth), side.point(r), origin, olney.point(l)];
     mass.block(ring, { base, top: high, tone, edges: false, soffit: true });
   };
-  const [, podium, brow] = fusionLevels(top);
+  const levels = fusionLevels(top), [, podium, brow] = levels;
+  // A narrow folded post closes the gap between the shop windows.
+  ledge(0.02, brow - 0.41, 0.152, t.tires, 0.028);
   ledge(podium - 0.39, podium - 0.16, 1.21, t.tires, 1);
   ledge(podium - 0.16, podium - 0.08, 1.24, t.silver, 1);
-  ledge(brow - 0.41, brow + 0.07, 1.74, t.slate, 1.34);
-  ledge(brow + 0.07, brow + 0.19, 1.79, t.silver, 1.34);
-  ledge(top - 0.26, top + 0.17, 0.74, t.lintel, 2, 1);
-  ledge(top + 0.17, top + 0.26, 0.78, t.slate, 2, 1);
+  ledge(brow - 0.41, brow + 0.07, 1.74, t.slate, 1 + canopyReturn);
+  ledge(brow + 0.07, brow + 0.19, 1.79, t.silver, 1 + canopyReturn);
+  ledge(brow + 0.19, top - 0.26, 0.59, t.lintel, cornerReturn);
+  for (const y of levels.slice(3, -1)) {
+    ledge(y, y + 0.026, 0.598, t.cornice, cornerReturn - 0.001);
+  }
+  // The centre parapet sits below the taller Olney pier and above
+  // the balcony wing. A thin dark coping follows the step.
+  ledge(top - 0.26, top + 0.66, 0.59, t.lintel, 2, 1);
+  ledge(top + 0.66, top + 0.74, 0.644, t.slate, 2, 1);
 }
 
 // In the Olney exterior view the tall white surround steps above the
@@ -77,6 +89,13 @@ function olneyPier(glass, bricks, f, a, b, levels) {
   band(a, b, podium - 0.12, podium, 0.31, t.stone);
   band(r, b, podium, brow - 0.41, 0.28, t.tires);
   brickFace(bricks, point(r, 0.28), point(b, 0.28), brow - 0.41, t.slate, podium, { scale: 0.82 });
+
+  // The end of the canopy folds down against the brick jamb. Keep
+  // the metal return above the stone cap of the street-level plinth.
+  const fold = b - (b - a) * canopyReturn;
+  band(fold, fold + 0.22, podium, brow - 0.41, 1.74, t.slate, 0.28);
+  band(fold + 0.22, fold + 0.278, podium, brow - 0.41, 1.74, t.tires, 1.61);
+  band(fold - 0.065, fold, podium, brow + 0.07, 1.76, t.silver, 0.28);
 
   for (const [u, v, base] of [[a, l, podium], [r, b, brow - 0.41]]) {
     band(u, v, base, top, 0.63, t.lintel);
@@ -94,16 +113,32 @@ function olneyPier(glass, bricks, f, a, b, levels) {
   }
 }
 
-// The white frame at the intersection turns over a taller glass bay.
-// Two continuous dark bands join the glazing across the corner.
-function corner(glass, f, a, b, levels, seed, pier) {
+// The lower glass turns the corner under the canopy. Above it, each
+// three-light bank sits between the folded corner and a pale jamb.
+function corner(glass, f, a, b, levels, edge, bay) {
   const { band, panel } = f;
-  const top = levels.at(-1), reveal = pier ? (b - a) * 0.34 : 0.105;
-  const l = a + reveal, r = b - reveal, panes = pier ? 2 : 4;
+  const olney = edge === 5, pier = bay === 1;
+  const top = levels.at(-1), width = b - a;
+  const reveal = pier ? width * canopyReturn : 0.105;
+  const end = width * cornerReturn, jamb = width * 0.11;
+  const upperLeft = a + (olney ? jamb : end), upperRight = b - (olney ? end : jamb);
   panel(a, b, 0.18, top - 0.15, t.tires, 0.047);
+  if (!pier) {
+    const u = olney ? a : upperRight, v = olney ? upperLeft : b;
+    band(u, v, levels[2] + 0.19, top - 0.26, 0.59, t.lintel);
+    for (const y of levels.slice(3, -1)) panel(u, v, y, y + 0.026, t.cornice, 0.598);
+  }
   for (let i = 0; i < levels.length - 1; i++) {
+    const inset = !pier && i >= 2;
+    const l = inset ? upperLeft : a + reveal, r = inset ? upperRight : b - reveal;
+    const panes = pier ? 2 : inset ? 3 : 4;
     const y = levels[i], head = levels[i + 1] - 0.37, sill = y + (i ? 0.21 : 0.31);
-    lights(glass, f, l, r, sill, head, panes, t.tires, seed + i);
+    lights(glass, f, l, r, sill, head, panes, t.tires, bay + i);
+    if (inset) {
+      // Fold the sill out over the dark spandrel, with a narrow drip.
+      band(l, r, sill - 0.075, sill, 0.268, t.slate);
+      band(l, r, sill - 0.096, sill - 0.075, 0.272, t.tires, 0.243);
+    }
     band(l, r, head, head + 0.55, 0.164, t.tires);
     panel(l, r, head + 0.26, head + 0.29, t.slate, 0.172);
     for (const h of [sill + 0.45, head - 0.38]) panel(l, r, h, h + 0.063, t.tires, 0.115);
@@ -115,7 +150,7 @@ function corner(glass, f, a, b, levels, seed, pier) {
   // A narrow vertical window separates the white corner blade from
   // the first balcony. The inner blade turns dark under the brow.
   if (pier) {
-    for (const [u, v, inner] of [[a, l, true], [r, b, false]]) {
+    for (const [u, v, inner] of [[a, a + reveal, true], [b - reveal, b, false]]) {
       const base = levels[inner ? 2 : 1];
       band(u, v, 0.06, base, 0.22, t.slate);
       band(u, v, base, top - 0.26, 0.54, t.lintel);
@@ -203,7 +238,7 @@ export function fusionFront(mass, glass, bricks, f, edge, top) {
       continue;
     }
     if ((edge === 5 && j === n - 1) || (edge === 6 && j < 2)) {
-      corner(glass, f, a, b, levels, j, j === 1);
+      corner(glass, f, a, b, levels, edge, j);
       continue;
     }
     if (edge === 7 && j === 5) {
