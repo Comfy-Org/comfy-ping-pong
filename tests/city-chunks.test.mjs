@@ -3648,6 +3648,46 @@ test('range padding covers bounded motion in world units for single meshes and n
   }
 });
 
+test('per-mesh padding covers moving vertices without expanding fixed sibling ranges', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const moving = new Mesh(wallRuns()), fixed = new Mesh(wallRuns());
+  const position = moving.geometry.attributes.position.setUsage(DynamicDrawUsage);
+  const row = new Group().add(moving, fixed);
+  const measured = [];
+  chunks.addStatic('row', row, {
+    cullRanges: true,
+    rangePadding(mesh) {
+      measured.push(mesh);
+      return mesh === moving ? 2 : 0;
+    },
+  });
+  assert.equal(chunks.chunks.get('row').bounds.maxX, 13);
+  assert.equal(moving.geometry.attributes.position, position);
+  position.setX(4, 13);
+  const edge = new Box3(new Vector3(12.9, 0, -1), new Vector3(13, 1, 1));
+  const gap = edge.clone().translate(new Vector3(-8, 0, 0));
+  for (const [camera, light] of [[edge, gap], [gap, edge]]) {
+    chunks.update(at(5), camera, light);
+    assert.ok(row.visible && moving.visible);
+    assert.equal(fixed.visible, false);
+    assert.deepEqual(moving.geometry.drawRange, { start: 512 * 3, count: 3 });
+  }
+  assert.deepEqual(measured, [moving, fixed]);
+});
+
+test('invalid per-mesh padding fails before attaching or modifying any lazy tier', async () => {
+  const parent = new Group(), near = new Mesh(wallRuns()), far = new Mesh(wallRuns());
+  const original = near.geometry;
+  const chunks = new CityChunks(parent, [{
+    id: 'row', bounds, cullRanges: true, rangeSize: () => 512,
+    rangePadding: mesh => mesh === far ? -1 : 0,
+    load: async () => ({}), build: () => ({ group: near, far }),
+  }]);
+  await assert.rejects(chunks.preload(), /rangePadding/);
+  assert.equal(parent.children.length, 0);
+  assert.equal(near.geometry, original);
+});
+
 test('invalid range padding cannot shrink or invalidate culling bounds', () => {
   for (const rangePadding of [-1, NaN, Infinity]) {
     const parent = new Group(), chunks = new CityChunks(parent, []);

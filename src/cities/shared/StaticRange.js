@@ -142,7 +142,7 @@ export function batchSizes(roots, select, size) {
 /**
  * One static mesh or line-segment batch. Before attachment supply the
  * future parent matrix. Attached meshes use the installed world transform.
- * Use fixed vertex positions. The draw window belongs to this object alone,
+ * Keep vertices within the padded range boxes. The draw window belongs to this object alone,
  * even if another object uses the original geometry or its vertex buffers.
  */
 export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padding = 0, nested = false) {
@@ -476,7 +476,8 @@ export function installedRanges(root, select, rangeSize, compact, padding, world
       size = rangeSize.get(mesh);
       if (size === undefined) return;
     } else if (select && (!(mesh.isMesh || mesh.isLineSegments) || !select(mesh))) return;
-    const range = staticRange(mesh, undefined, size, compact, padding, mesh !== root);
+    const margin = padding instanceof Map ? padding.get(mesh) : padding;
+    const range = staticRange(mesh, undefined, size, compact, margin, mesh !== root);
     if (!range) return;
     mesh.geometry = range.geometry;
     batches.push({ mesh, range });

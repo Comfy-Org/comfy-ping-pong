@@ -56,9 +56,9 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * also accept an array of positive counts in source order, starting at
  * drawRange.start. Any remaining primitives form one final range.
  * For mixed groups, cullRanges: mesh => ... selects fixed batches once at
- * installation. Selected meshes need fixed vertices and visibility. For
- * bounded translation, rangePadding expands each box by the maximum travel
- * from the installation pose in world units. Include the full motion in
+ * installation. Keep visibility fixed. For bounded motion, rangePadding
+ * expands each range's initial box in world units. A rangePadding(mesh)
+ * callback runs once per selected batch. Include the full motion in
  * manifest bounds. addStatic expands its measured bounds automatically.
  */
 export class CityChunks {
@@ -78,7 +78,7 @@ export class CityChunks {
     const height = minY != null || maxY != null;
     if (!id || this.chunks.has(id) || ![minX, maxX, minZ, maxZ].every(Number.isFinite) ||
         minX > maxX || minZ > maxZ || (height && !(minY <= maxY)) || (cullRanges === 'compact' && !cameraOnly) ||
-        !Number.isFinite(rangePadding) || rangePadding < 0 ||
+        (typeof rangePadding !== 'function' && (!Number.isFinite(rangePadding) || rangePadding < 0)) ||
         !Number.isFinite(returnHysteresis) || returnHysteresis < 0 || returnHysteresis > Math.min(midAt, farAt) ||
         !validDistantReturn({ distantAt, farAt, returnHysteresis, distantReturnHysteresis }) ||
         ![loadWithin, visibleWithin, midAt, farAt, hysteresis].every(n => n >= 0) ||
@@ -127,11 +127,12 @@ export class CityChunks {
     if (group.parent) throw new Error(`City chunk already attached: ${id}`);
     this.parent.updateWorldMatrix(true, false);
     // Leave callbacks to the normal installation path, including a lone mesh.
-    const range = (cullRanges === true || cullRanges === 'compact') && typeof rangeSize !== 'function' &&
+    const perMesh = typeof rangePadding === 'function';
+    const range = !perMesh && (cullRanges === true || cullRanges === 'compact') && typeof rangeSize !== 'function' &&
       staticRange(group, this.parent.matrixWorld, rangeSize, cullRanges === 'compact', rangePadding);
-    const box = range?.bounds ?? new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld).expandByScalar(rangePadding);
-    const { min, max } = box;
-    const bounds = { minX: min.x, maxX: max.x, minY: min.y, maxY: max.y, minZ: min.z, maxZ: max.z };
+    const box = range?.bounds ?? new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld);
+    if (!range && !perMesh) box.expandByScalar(rangePadding);
+    const bounds = boxBounds(box);
     const chunk = this._register({ id, bounds, cullInstances, instanceLOD, cullRanges, rangeSize, rangePadding, cameraOnly,
       build: () => ({ group }) }, box);
     if (range) {
@@ -139,7 +140,7 @@ export class CityChunks {
       chunk.ranges.set(group, range.update);
     }
     try {
-      this._install(chunk);
+      this._install(chunk, undefined, box);
     } catch (error) {
       this.chunks.delete(id);
       throw error;
@@ -185,24 +186,39 @@ export class CityChunks {
     wanted.forEach((c, i) => this._install(c, modules[i]));
   }
 
-  _install(c, module) {
+  _install(c, module, measuredBox) {
     if (c.result) return;
     const result = c.build(module);
     const { group, mid, far } = result;
     const distant = c.distantAt === undefined ? undefined : result.distant;
     if (!group) throw new Error(`Missing group for city chunk: ${c.id}`);
-    // Only a size callback needs all tiers together for validation before attachment.
-    const sizes = c.ranges && typeof c.rangeSize === 'function'
-      ? batchSizes([group, mid, far, distant], c.rangeFilter, c.rangeSize) : c.rangeSize;
-    installTier(this, c, group, 'full', sizes);
-    if (mid) installTier(this, c, mid, 'detail', sizes);
-    if (far) installTier(this, c, far, 'detail', sizes);
-    if (distant) installTier(this, c, distant, 'detail', sizes);
+    // Validate both callbacks before attaching any tier. Only measured
+    // chunks need their outer box expanded here, once by the largest margin.
+    let sizes = c.rangeSize, padding = c.rangePadding;
+    if (c.ranges && typeof c.rangePadding === 'function') {
+      padding = new Map();
+      let margin = 0;
+      sizes = batchSizes([group, mid, far, distant], c.rangeFilter, mesh => {
+        const value = c.rangePadding(mesh);
+        if (!Number.isFinite(value) || value < 0) throw new RangeError('Invalid city chunk rangePadding');
+        margin = Math.max(margin, value);
+        padding.set(mesh, value);
+        return typeof c.rangeSize === 'function' ? c.rangeSize(mesh) : c.rangeSize;
+      });
+      if (measuredBox && margin) c.bounds = boxBounds(measuredBox.expandByScalar(margin));
+    } else if (c.ranges && typeof sizes === 'function') {
+      sizes = batchSizes([group, mid, far, distant], c.rangeFilter, sizes);
+    }
+    installTier(this, c, group, 'full', sizes, padding);
+    if (mid) installTier(this, c, mid, 'detail', sizes, padding);
+    if (far) installTier(this, c, far, 'detail', sizes, padding);
+    if (distant) installTier(this, c, distant, 'detail', sizes, padding);
     if (c.ranges?.size === 0) c.ranges = null;
     c.result = result;
     // Builders can close over large, temporary geometry batches.
     c.build = c.load = c.request = c.rangeFilter = null;
     if (typeof c.rangeSize === 'function') c.rangeSize = null;
+    if (typeof c.rangePadding === 'function') c.rangePadding = null;
     show(c); // use the latest camera state, even if the request took several frames
   }
 
@@ -364,6 +380,10 @@ export class CityChunks {
   }
 }
 
+function boxBounds({ min, max }) {
+  return { minX: min.x, maxX: max.x, minY: min.y, maxY: max.y, minZ: min.z, maxZ: max.z };
+}
+
 // Either frustum can admit the chunk. A miss still needs the other
 // frustum, and a skipped camera test must stay unknown until needed.
 function intersectsChunk(chunk, view, sun, sunRevision) {
@@ -426,7 +446,7 @@ function show(c) {
   c.shown = next;
 }
 
-function installTier(manager, c, root, role, sizes) {
+function installTier(manager, c, root, role, sizes, padding) {
   // World stats need the original visibility and instance counts before
   // culling starts. Leaf meshes and empty tier markers have no tree to walk.
   root.userData.cityChunkRole = role;
@@ -438,7 +458,7 @@ function installTier(manager, c, root, role, sizes) {
   // addStatic already measured single batches. For mixed groups,
   // staticInstances just updated this tier's world matrices.
   if (c.ranges && !c.ranges.has(root)) {
-    const update = installedRanges(root, c.rangeFilter, sizes, c.compact, c.rangePadding, !!c.instances);
+    const update = installedRanges(root, c.rangeFilter, sizes, c.compact, padding, !!c.instances);
     if (update) c.ranges.set(root, update);
   }
 }
