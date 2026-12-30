@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, BoxGeometry, Color, Group, Matrix4, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
+import { Box3, BoxGeometry, Color, Group, IcosahedronGeometry, Matrix4, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { building, plan, PLAZA } from '../src/cities/norfolk/plan.js';
@@ -278,11 +278,52 @@ test('Monticello stages warehouse and limestone batches and trims them by facade
   assert.equal(walls.geometry.drawRange.count, walls.geometry.attributes.position.count);
 });
 
+test('street planting holds whole crowns for shadows while crossing flags follow only the camera', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group() };
+  const chunks = streetChunks(street, new Shadows(), [], new Massing());
+  const plants = 'street-planting', flags = 'crossing-flags';
+  assert.equal(await chunks.prefetchId(plants), await chunks.prefetchId('granby-fittings'));
+  assert.equal(await chunks.prefetchId(flags), await chunks.prefetchId('tower-glass'));
+  const shrubs = new Parts(), stones = new Massing();
+  for (const x of [100, 101, 102, 103]) shrubs.add(new IcosahedronGeometry(0.3, 1), x, -1.4, 0);
+  // Two near stones separated in the source by a stone across the path.
+  for (const x of [100, 102, 100.25]) {
+    stones.block([[x, 0], [x + 0.2, 0], [x + 0.2, 0.2], [x, 0.2]], {
+      top: 0.05, tone: TONES.plain[0], edges: false,
+    });
+  }
+  assert.equal(street.group.children.length, 0);
+  const { group: hedge } = await chunks.preloadId(plants, shrubs);
+  const { group: paving } = await chunks.preloadId(flags, stones);
+  for (const id of chunks.chunks.keys()) {
+    if (id !== plants && id !== flags) chunks.chunks.delete(id);
+  }
+  const near = new Box3(new Vector3(99, -2, -1), new Vector3(100.5, -1, 1));
+  const across = new Box3(new Vector3(101.8, -2, -1), new Vector3(104, -1, 1));
+  const position = { x: 100, z: 0 };
+  // A view between crowns and stones should submit neither batch.
+  chunks.update(position, new Box3(new Vector3(101.4, -2, -1), new Vector3(101.6, -1, 1)));
+  assert.equal(hedge.visible, false);
+  assert.equal(paving.visible, false);
+  chunks.update(position, near);
+  assert.equal(hedge.geometry.drawRange.count, 80 * 3);
+  chunks.update(position, near, across);
+  assert.equal(hedge.geometry.drawRange.count, 4 * 80 * 3);
+  const { index, drawRange, attributes } = paving.geometry;
+  const indices = Array.from({ length: attributes.position.count }, (_, i) => i);
+  const size = indices.length / 3;
+  const drawn = () => Array.from(index.array.subarray(0, drawRange.count));
+  assert.deepEqual(drawn(), indices.slice(0, size).concat(indices.slice(2 * size)));
+  chunks.update(position, across, near);
+  assert.deepEqual(drawn(), indices.slice(size, 2 * size));
+});
+
 test('tower glazing keeps one reflection mesh and skips intervening off-camera blocks', async () => {
   const street = { group: new Group() }, mass = new Massing(), id = 'tower-glass';
   const chunks = streetChunks(street, new Shadows(), [], mass);
   const builders = await chunks.prefetchId(id);
-  assert.equal(builders, await chunks.prefetchId('downtown-masonry'));
+  assert.equal(builders, await chunks.prefetchId('buildings'));
   const glass = new Massing(), bricks = new Parts(), formwork = new Parts(), decks = new Parts();
   // Collect two Bute facades on either side of a distant waterfront entry.
   const exchange = site => builders.addExchangeBlock(mass, building(site), glass, bricks, formwork, decks);

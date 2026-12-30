@@ -311,6 +311,26 @@ export function streetChunks(street, shadows, benches, mass) {
         return signals;
       },
     },
+    // Each shrub and vine is one 80-triangle crown at its final height.
+    // A fixed stride trims individual plants without scanning for gaps.
+    {
+      id: 'street-planting', load: fittings.load,
+      bounds: { minX: -620, maxX: 630, minZ: -620, maxZ: 1060, minY: -3, maxY: 4 },
+      cullRanges: true,
+      rangeSize: 80,
+      build: (_, shrubs) => ({
+        group: shrubs.empty ? new Group() : shrubs.mesh(galleryShrubs(), 'Scope podium planting'),
+      }),
+    },
+    // Skip unseen corners between the Myers courtyard and the eastern
+    // approaches while retaining the original order of overlapping stones.
+    {
+      id: 'crossing-flags', load: loadBlocks,
+      bounds: { minX: 65, maxX: 580, minZ: -380, maxZ: 380, minY: STREET - 0.1, maxY: STREET + 0.2 },
+      cameraOnly: true, cullRanges: 'compact',
+      rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, 1, 64),
+      build: ({ buildCrossingFlags }, paving) => buildCrossingFlags(paving),
+    },
     // Covers, grates and warning plates extend beyond the walkable grid.
     {
       id: 'downtown-sidewalks',
@@ -420,7 +440,7 @@ export function streetChunks(street, shadows, benches, mass) {
       { minX: -125, maxX: -95, minZ: 140, maxZ: 175, minY: -2, maxY: 25 }, 12, fittings.load),
     // Keep one reflective mesh, skipping unseen rows of panes between towers.
     {
-      id: 'tower-glass', load: loadDowntown,
+      id: 'tower-glass', load: loadBlocks,
       bounds: { minX: -660, maxX: 620, minZ: -640, maxZ: 1080, minY: -2, maxY: 100 },
       cameraOnly: true, cullRanges: 'compact',
       rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, 32, 128),
