@@ -6,7 +6,7 @@ import { STREET } from './landmarks/Podium.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
 import {
   aluminium, bowlLining, bronze, castStone, concreteDeep, coping, domeSkin, entryTimber, flagCloth, foyerLight,
-  galleryMetal, galleryShrubs, glazing, granite, hallScreenStone, lampGlass, planterFinish, ribbed, roofDeck, satinMetal, stairStone, travertine,
+  galleryMetal, galleryShrubs, glazing, granite, hallScreenStone, lampGlass, lampIron, planterFinish, ribbed, roofDeck, satinMetal, stairStone, travertine,
 } from './materials.js';
 import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 
@@ -212,7 +212,8 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'lamps-downtown',
       bounds: { minX: -175, maxX: -5, minZ: 285, maxZ: 405, minY: -2, maxY: 3 },
-      ...filteredProps(streetProps, lampHardware),
+      // Only the brass bands gain vertex reuse beyond the mid tier.
+      ...filteredProps(streetProps, mesh => mesh.material === lampIron() ? 'mid' : lampHardware(mesh)),
       load: () => import('./props/WatersideLamps.js'),
       build: ({ buildWatersideLamps }) => {
         const result = buildWatersideLamps(shadows);

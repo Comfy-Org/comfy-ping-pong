@@ -915,7 +915,7 @@ export class Ground {
       const lightStandard = surface.castStone(), globe = surface.globe();
       const terrace = surface.terraceStone(), fascia = surface.poolFascia(), granite = surface.granite();
       const pool = this.gardens.surface, apron = surface.poolApron();
-      const cloth = surface.flagCloth();
+      const cloth = surface.flagCloth(), ripples = surface.ripples();
       const froth = surface.aeration(), plume = surface.poolPlume(), flagpoles = surface.aluminium();
       this.chunks.addStatic('plaza-gardens', this.gardens.group, {
         // Use the street furniture tiers for the seat walls' opaque fittings.
@@ -923,9 +923,12 @@ export class Ground {
         ...gardenSeats,
         // A whole flag includes its fixed hoist. Its 1.94 m of cloth can
         // never reach farther than 2 m from that edge, even at full gust.
-        cullRanges: ({ geometry, material, isPoints, userData }) => isPoints ? !!userData.airborneCount :
-          (material === cloth || geometry.attributes.position.usage === THREE.StaticDrawUsage) &&
-          (!geometry.index || geometry.index.usage === THREE.StaticDrawUsage),
+        cullRanges({ geometry, material, isPoints, userData }) {
+          if (material === ripples) return 'bounds';
+          if (isPoints) return !!userData.airborneCount;
+          return (material === cloth || geometry.attributes.position.usage === THREE.StaticDrawUsage) &&
+            (!geometry.index || geometry.index.usage === THREE.StaticDrawUsage);
+        },
         // The initial high arcs span the nozzles and crest to within
         // 1 cm. Low drops can travel up to 0.78 m from their landing.
         rangePadding: mesh => mesh.isPoints ? 0.8 : mesh.material === cloth ? 2 : 0,

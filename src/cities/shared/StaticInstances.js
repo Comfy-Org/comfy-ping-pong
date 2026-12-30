@@ -172,8 +172,9 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
     if (colors) mesh.instanceColor = colors.clone().setUsage(DynamicDrawUsage);
     // Until a submitted instance needs a compact tier, search the configured
     // boundaries without scanning the source triangles or building indices.
-    const pending = lod && !mesh.material.wireframe && (!lod.filter || lod.filter(mesh)) ? geometry : null;
-    const coarsest = pending ? maxTier : 0;
+    const choice = lod && !mesh.material.wireframe && (!lod.filter || lod.filter(mesh));
+    const pending = choice ? geometry : null;
+    const coarsest = !pending ? 0 : choice === 'mid' ? 1 : choice === 'far' ? Math.min(2, maxTier) : maxTier;
     const plainRender = mesh.onBeforeRender === Object3D.prototype.onBeforeRender &&
       mesh.onAfterRender === Object3D.prototype.onAfterRender;
     const plainShadow = mesh.onBeforeShadow === Object3D.prototype.onBeforeShadow &&
@@ -410,7 +411,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
               levels = batch.levels = levelsThrough(pending, 1);
               batch.pending = null;
               // This prefix can only preserve the current radius or end the search at tier zero.
-              if (!levels || (maxTier === 1 && levels[1] === levels[0])) level = batch.coarsest = 0;
+              if (!levels || (batch.coarsest === 1 && levels[1] === levels[0])) level = batch.coarsest = 0;
               else level = firstTier(levels, level);
             }
             pending = null; // Later instances can only narrow this frame's search.

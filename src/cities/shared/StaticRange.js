@@ -140,6 +140,44 @@ export function batchSizes(roots, select, size) {
   return sizes;
 }
 
+function canCullChild(mesh) {
+  if (!mesh.frustumCulled || mesh.children.length ||
+      mesh.onBeforeRender !== Object3D.prototype.onBeforeRender ||
+      mesh.onAfterRender !== Object3D.prototype.onAfterRender ||
+      mesh.onBeforeShadow !== Object3D.prototype.onBeforeShadow ||
+      mesh.onAfterShadow !== Object3D.prototype.onAfterShadow) return false;
+  // An LOD ancestor can own visibility even through intermediate groups.
+  for (let parent = mesh.parent; parent; parent = parent.parent) if (parent.isLOD) return false;
+  return true;
+}
+
+// A flat child can miss the view even when its sphere and siblings
+// intersect. Cull the whole draw without taking a private geometry.
+function wholeDraw(mesh, bounds) {
+  let lastView, viewRevision, lightRevision, inView, inLight;
+  return {
+    bounds, geometry: mesh.geometry,
+    update(view, shadow, pass) {
+      if (!view) return true;
+      // A moving light leaves the camera test valid. Manual views and
+      // replacement watchers cannot share either result.
+      const revision = pass?.view === view ? pass.viewRevision : undefined;
+      if (revision === undefined || view !== lastView || revision !== viewRevision) {
+        lastView = revision === undefined ? undefined : view;
+        viewRevision = revision;
+        inView = clipMask(view, bounds, ALL_PLANES, true) >= 0;
+        lightRevision = undefined;
+      }
+      if (inView || !shadow || (pass?.castersOnly && !mesh.castShadow)) return inView;
+      if (lightRevision === undefined || lightRevision !== pass?.visibilityRevision) {
+        inLight = shadow.intersectsBox(bounds);
+        lightRevision = pass?.visibilityRevision;
+      }
+      return inLight;
+    },
+  };
+}
+
 /**
  * One mesh, line-segment or point batch. Before attachment supply the
  * future parent matrix. Attached meshes use the installed world transform.
@@ -160,15 +198,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   // A lone root already has a chunk box. For short children, respect
   // explicit culling opt-outs and leave custom render hooks in control.
   const single = end - start <= step;
-  if (single) {
-    if (!nested || end <= start || !mesh.frustumCulled ||
-        mesh.onBeforeRender !== Object3D.prototype.onBeforeRender ||
-        mesh.onAfterRender !== Object3D.prototype.onAfterRender ||
-        mesh.onBeforeShadow !== Object3D.prototype.onBeforeShadow ||
-        mesh.onAfterShadow !== Object3D.prototype.onAfterShadow) return;
-    // An LOD ancestor can own visibility even through intermediate groups.
-    for (let parent = mesh.parent; parent; parent = parent.parent) if (parent.isLOD) return;
-  }
+  if (single && (!nested || end <= start || !canCullChild(mesh))) return;
 
   // Reserve the start, one end per listed range and a possible unlisted
   // tail. A clipped draw cannot need more ranges than it has primitives.
@@ -244,33 +274,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     boxes.push(box);
   }
 
-  if (single) {
-    // A flat child can miss the view even when its sphere and siblings
-    // intersect. Cull the whole draw without taking a private geometry.
-    const bounds = boxes[0];
-    let lastView, viewRevision, lightRevision, inView, inLight;
-    return {
-      bounds, geometry: source,
-      update(view, shadow, pass) {
-        if (!view) return true;
-        // A moving light leaves the camera test valid. Manual views and
-        // replacement watchers cannot share either result.
-        const revision = pass?.view === view ? pass.viewRevision : undefined;
-        if (revision === undefined || view !== lastView || revision !== viewRevision) {
-          lastView = revision === undefined ? undefined : view;
-          viewRevision = revision;
-          inView = clipMask(view, bounds, ALL_PLANES, true) >= 0;
-          lightRevision = undefined;
-        }
-        if (inView || !shadow || (pass?.castersOnly && !mesh.castShadow)) return inView;
-        if (lightRevision === undefined || lightRevision !== pass?.visibilityRevision) {
-          inLight = shadow.intersectsBox(bounds);
-          lightRevision = pass?.visibilityRevision;
-        }
-        return inLight;
-      },
-    };
-  }
+  if (single) return wholeDraw(mesh, boxes[0]);
   const geometry = new BufferGeometry();
   for (const [name, attr] of Object.entries(attributes)) geometry.setAttribute(name, attr);
   geometry.setIndex(index);
@@ -472,6 +476,16 @@ export function installedRanges(root, select, rangeSize, compact, padding, world
   const batches = [];
   root.traverse(mesh => {
     if (mesh !== root && !mesh.visible) return;
+    // Transparent instances cannot be repacked. A caller-supplied local
+    // box can enclose the full animation without touching any live buffer.
+    if (mesh.isInstancedMesh) {
+      if (mesh !== root && select && mesh.material.transparent && mesh.boundingBox &&
+          canCullChild(mesh) && select(mesh) === 'bounds') {
+        const box = transformedBounds(mesh.boundingBox, mesh.matrixWorld);
+        batches.push({ mesh, range: wholeDraw(mesh, box) });
+      }
+      return;
+    }
     let size = rangeSize;
     if (rangeSize instanceof Map) {
       size = rangeSize.get(mesh);

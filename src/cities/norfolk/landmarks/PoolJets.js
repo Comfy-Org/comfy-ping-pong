@@ -85,6 +85,15 @@ export function jetSpray(group, jets, level) {
     };
   });
   const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
+  // Both rings share a landing. At full expansion the largest radius is
+  // 2.28 times the jet size, with another 7.6% for the broken crest.
+  rings.boundingBox = new THREE.Box3();
+  for (const j of jets) {
+    const x = j.cx + j.dx * j.range, z = j.cz + j.dz * j.range;
+    const radius = 2.46 * j.size;
+    rings.boundingBox.expandByPoint(scale.set(x - radius, level + 0.015, z - radius));
+    rings.boundingBox.expandByPoint(scale.set(x + radius, level + 0.017, z + radius));
+  }
   return time => {
     for (let i = 0; i < count; i++) {
       const s = seeds[i], t = (time / s.duration + s.phase) % 1;
