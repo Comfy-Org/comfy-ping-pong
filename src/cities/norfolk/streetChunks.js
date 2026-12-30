@@ -171,9 +171,9 @@ export function streetChunks(street, shadows, benches, mass) {
         // Cap dense pours within a pier so a run can end below the beam.
         [castStone(), 14, 192], [hallScreenStone(), 14],
         [travertine(), 40], [stairStone(), 44, 120],
-        // Allow long recessed courses to span a facade. Split at jumps across
-        // the hall and cap dense gallery and door runs at 22 boxes.
-        [granite(), 74, 264],
+        // Split recessed courses and door hoods along each elevation,
+        // keeping the 22-box cap for denser runs around the entrances.
+        [granite(), 26, 264],
         // Allow the long gallery rails to span two bays, but split the
         // shorter curtain-wall caps and door fittings closer to each bay.
         [galleryMetal(), 18, 1024], [aluminium(), 12, 1024],
