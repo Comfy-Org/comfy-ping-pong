@@ -3,7 +3,7 @@ import { building, plan, strips } from './plan.js';
 import { macArthurSquare, squareRise, squareTracks } from './MacArthurSquare.js';
 import { towerEntries } from './landmarks/PlazaTower.js';
 import { warehouseBays } from './landmarks/MonticelloRow.js';
-import { stationEntries } from './landmarks/MonticelloApartments.js';
+import { lanternEntry, stationEntries } from './landmarks/MonticelloApartments.js';
 import { stationWindbreak } from './landmarks/MonticelloWindbreak.js';
 import { stationLamps } from './props/MonticelloLamps.js';
 import { stationSeats } from './props/MonticelloSeats.js';
@@ -108,12 +108,17 @@ function brickFrame(mass, edge, near, far, depth) {
   }
 }
 
+// The east curb sweeps farther along the cross street than the
+// avenue. Keep the landing, asphalt and gutter on the same ellipse.
+const lanternBend = { x: -73.43, z: 265.37, across: 4.88, along: 3.74 };
+
 // Keep the track crossing on brick. End each approach with a flush
 // sill, cutting the east flags to the radius of the lantern corner.
 function stationLandings({ landings, brambleton }) {
   const [crossing] = plan.paths.find(p => p.id === 1454030440).pts;
   const z = crossing[1];
-  const edge = d => -73.43 + 3.74 - Math.sqrt(3.74 ** 2 - (z + d - 265.37) ** 2);
+  const { x, z: tangent, across, along } = lanternBend;
+  const edge = d => x + across * (1 - Math.sqrt(1 - ((z + d - tangent) / along) ** 2));
   const start = -70.12, length = start - edge(0);
   // The short return fills the space between the through walk and
   // the last straight curb stone, just before the radius starts.
@@ -536,7 +541,7 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
         // Follow both parking tapers with jointed stone. End the
         // raised lip before the two crossings, tapering it to grade.
         // Match the tangent of the Freemason return at the first sill.
-        run.unshift(d => [-73.43 + d, 265.37]);
+        run.unshift(d => [lanternBend.x + d, lanternBend.z]);
         // Use the wide brick verges between the tree pits. The
         // parking bay pinches out this strip beside the shelter.
         for (const z of [192, 206, 263]) {
@@ -578,22 +583,32 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
   warehouseCourt(drive, turns, avenues, kerbs, roadway, mass);
   // Ease the two outside turns into Freemason, keeping the returning
   // curb flush at the pedestrian ramps. Inside the bend the rails stay straight.
-  for (const [x, z, side, radius] of [[-92.76, 269.8, -1, 2.03], [-73.43, 269.11, 1, 3.74]]) {
-    const corner = [x - 0.45 * side, z + 0.44];
-    const arc = r => Array.from({ length: 13 }, (_, i) => {
-      const t = i * Math.PI / 24;
-      return [x + side * (radius - r * Math.cos(t)), z - radius + r * Math.sin(t)];
+  const west = { x: -92.76, z: 267.77, across: 2.03, along: 2.03 };
+  for (const [side, { x, z, across, along }] of [[-1, west], [1, lanternBend]]) {
+    const corner = [x - 0.45 * side, z + along + 0.44];
+    const arc = inset => Array.from({ length: 17 }, (_, i) => {
+      const t = i * Math.PI / 32, c = Math.cos(t), s = Math.sin(t);
+      // Offset along the normal so the stone width stays constant.
+      const k = inset / Math.hypot(along * c, across * s);
+      return [x + side * (across * (1 - c) + k * along * c), z + (along - k * across) * s];
     });
-    kerbs.shape([corner, ...arc(radius - (side === -1 ? 0.32 : 0.45))]);
-    roadway.shape([corner, ...arc(radius)]);
-    // Continue the straight curb in flush cut stones through both
-    // ramps. Leave the warning plates on their own bed.
-    const outer = arc(radius), inner = arc(radius - 0.23);
-    stationReturn(mass, outer, inner, side);
+    kerbs.shape([corner, ...arc(side < 0 ? 0.32 : 0.45)]);
+    roadway.shape([corner, ...arc(0)]);
+    stationReturn(mass, arc(0), arc(0.23), side);
     if (side === 1) {
-      // Flush fan from the two crossing heads to the lantern entrance.
-      walks.shape([...arc(radius - 0.32), [-66.41, 268.74], [-66.41, 265.2],
-        [-68.24, 263.36], [-72.91, 263.36]]);
+      // Splay the door flags out to the diagonal edge of the fan.
+      // Stop before the through walk and leave both ramps flush.
+      const a = [-66.41, 265.2], b = [-68.24, 263.36];
+      walks.shape([...arc(0.32), [-66.41, 268.74], a, b, [-72.91, 263.36]]);
+      const door = lanternEntry(station.ring), edge = edgeFrame(a, b);
+      const [u, v] = door.point(door.length / 2), [p, q] = edge.point(edge.length / 2);
+      const length = Math.hypot(u - p, v - q);
+      avenues.landings.push({ width: edge.length, length, at: (t, d) => {
+        const fraction = 0.5 + d / edge.length;
+        const [x0, z0] = edge.point(fraction * edge.length);
+        const [x1, z1] = door.point(fraction * door.length);
+        return [x0 + (x1 - x0) * t / length, z0 + (z1 - z0) * t / length];
+      } });
     }
   }
   // The west walk narrows against the long warehouse. On the east
