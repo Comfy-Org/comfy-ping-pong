@@ -4,8 +4,8 @@ import { benchTimber, lampIron, lampBrass } from '../materials.js';
 import { section } from './Bench.js';
 
 // Index one profile before placing its matching copies at both ends.
-export function indexedSection(outline, width) {
-  return mergeVertices(new THREE.BufferGeometry().copy(section(outline, width)));
+export function indexedSection(outline, width, curveSegments) {
+  return mergeVertices(new THREE.BufferGeometry().copy(section(outline, width, curveSegments)));
 }
 
 // Ease the four long edges. Each slat takes a different strip of the

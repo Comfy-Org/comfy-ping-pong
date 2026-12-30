@@ -314,11 +314,9 @@ test('lamp globes and Town Point mesh seats skip only identical LOD tiers', asyn
   const chunks = streetChunks({ group: new Group(), colliders: [] }, shadows, [], new Massing());
   const ids = ['town-point-furniture', 'lamps-downtown'];
   await chunks.preloadIds(ids);
-  const platform = { paving: new Group(), colliders: [] };
-  stationLamps(platform, shadows, [[0, 0, 0]], [[5, 0, 0]], [[10, 0, 4]]);
-  const groups = ids.map(id => [chunks.get(id).group, chunks.chunks.get(id).instanceLOD]);
-  groups.push([platform.paving, stationProps.instanceLOD]);
-  for (const [group, lod] of groups) {
+  for (const id of ids) {
+    const { group } = chunks.get(id);
+    const { instanceLOD: lod } = chunks.chunks.get(id);
     const skipped = group.children.filter(mesh => !lod.filter(mesh));
     assert.equal(skipped.length, group === chunks.get('town-point-furniture').group ? 2 : 1);
     for (const mesh of skipped) {
@@ -341,6 +339,45 @@ test('downtown standards stop at mid while the adjacent lantern bands still gain
   assert.equal(mid, far);
   const [, bands, compact] = levelsThrough(brass.geometry, 2);
   assert.notEqual(bands, compact);
+});
+
+test('Monticello lights preserve verge footprints and stop only at identical LOD tiers', async t => {
+  const id = 'lamps-monticello';
+  const shadows = new Shadows(), platform = { colliders: [] };
+  const discs = t.mock.method(shadows, 'disc');
+  const chunks = streetChunks({ group: new Group() }, shadows);
+  stationLamps(platform, shadows, [[-86, 206, 0.33], [-82.5, 260, 0.33]], [[-73, 192]], [[-84, 241, 0.3]]);
+  assert.deepEqual(platform.colliders, [{ name: 'lamp', minX: -73.2, maxX: -72.8, minZ: 191.8, maxZ: 192.2 }]);
+  assert.equal(chunks.get(id), undefined);
+  const { group } = await chunks.preloadId(id, platform.lamps);
+  assert.equal((await chunks.preloadId(id)).group, group);
+  assert.equal(discs.mock.callCount(), 1);
+  const { box, perPass, instanceLOD } = chunks.chunks.get(id);
+  assert.equal(perPass, true);
+  const [twins, verge, pendants, globes] = group.children;
+  assert.equal(globes.count, 6);
+  for (const [mesh, limit] of [[twins, 'far'], [verge, 'mid'], [pendants, 'mid'], [globes, false]]) {
+    mesh.computeBoundingBox();
+    assert.ok(box.containsBox(mesh.boundingBox), mesh.name);
+    assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count, mesh.name);
+    assert.equal(instanceLOD.filter(mesh), limit);
+    const [near, mid, far, distant] = levelsThrough(mesh.geometry, 3);
+    assert.equal(near === mid, limit === false);
+    assert.equal(mid === far, limit !== 'far');
+    assert.equal(far, distant);
+  }
+  const [near, mid, far] = levelsThrough(twins.geometry, 2);
+  const slice = z => new Box3(new Vector3(-87, -2, z - 1), new Vector3(-82, 4, z + 1));
+  for (const [offset, tier] of [[0, near], [90, near], [94, mid], [230, mid], [235, far],
+    [340, far], [210, far], [206, mid], [70, mid], [66, near]]) {
+    chunks.update({ x: -86 + offset, z: 206 }, slice(206));
+    assert.equal(twins.count, 1);
+    assert.equal(twins.geometry, tier);
+  }
+  chunks.update({ x: -86, z: 206 }, slice(206), slice(260));
+  assert.equal(twins.count, 2);
+  assert.equal(verge.visible, false);
+  assert.equal(pendants.visible, false);
 });
 
 test('Monticello seats keep platform layout and cull the two etched bays independently', async t => {

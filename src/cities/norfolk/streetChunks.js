@@ -34,8 +34,7 @@ function filteredProps(props, filter) {
 // existing tiers and hysteresis, and cull both parts in each pass.
 const lampHardware = mesh => mesh.material !== lampGlass();
 // The station's folded roof pans also share all corners on their indexed grid.
-export const stationProps = filteredProps(avenueProps,
-  mesh => lampHardware(mesh) && !(mesh.geometry instanceof PlaneGeometry));
+export const stationProps = filteredProps(avenueProps, mesh => !(mesh.geometry instanceof PlaneGeometry));
 
 // The garden seat straps are single indexed boxes. Their face normals
 // prevent any further corner reuse. Keep culling them in both passes.
@@ -135,6 +134,13 @@ export function streetChunks(street, shadows, benches, mass) {
       build: ({ buildChryslerBenches }) => ({
         group: benches?.length ? buildChryslerBenches(benches, shadows) : new Group(),
       }),
+    },
+    // The verge and platform share one globe batch along the station block.
+    {
+      id: 'lamps-monticello',
+      bounds: { minX: -87, maxX: -72, minZ: 191, maxZ: 262, minY: STREET - 0.1, maxY: STREET + 5.1 },
+      ...fittings,
+      build: ({ buildStationLamps }, sites) => ({ group: buildStationLamps(sites) }),
     },
     // The two etched screens occupy just the central bays of the platform.
     {
