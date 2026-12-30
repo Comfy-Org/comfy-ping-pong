@@ -383,7 +383,7 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtow
     [205.04, 64.65], [206.21, 68.34]]);
 }
 
-// Use the curb mitres for both ends of the exhibition median. The
+// Use the curb mitres for both ends of each planted median. The
 // first straight joint on each bank closes the fan short of the turf.
 function medianFan(mass, walks, joints, tip) {
   const { roofs, cornice, masonry, precast } = FRONTAGE;
@@ -394,12 +394,16 @@ function medianFan(mass, walks, joints, tip) {
   // Round the turf into the last two metres of paving. Follow the
   // straight curb joints on both sides, even where the lanes diverge.
   const back = t => mix(bed.at(-1), bed[0], t);
-  const lawn = Array.from({ length: 13 }, (_, i) => {
+  const curve = (inset, rise) => Array.from({ length: 13 }, (_, i) => {
     const angle = Math.PI * i / 12, t = (1 - Math.cos(angle)) / 2;
-    const edge = mix(joint(-8)(0.15), joint(8)(0.15), t);
-    return mix(edge, back(t), 0.74 * Math.sin(angle));
+    const edge = mix(joint(-8)(inset), joint(8)(inset), t);
+    return mix(edge, back(t), rise * Math.sin(angle));
   });
-  const outline = [...bed, ...lawn];
+  const lawn = curve(0.15, 0.74);
+  // Turn a second clay course round the turf. Narrow the chord at
+  // the shoulders and draw the crown back one brick into the lawn.
+  const edging = curve(0.36, 0.64);
+  const outline = [...bed, lawn[0], ...edging, lawn.at(-1)];
   walks.shape(outline);
   mass.block(outline, { top: 0.043, tone: roofs[1], roof: roofs[1], edges: false });
 
@@ -424,12 +428,16 @@ function medianFan(mass, walks, joints, tip) {
   const inset = 0.21 / Math.hypot(bed[0][0] - bed.at(-1)[0], bed[0][1] - bed.at(-1)[1]);
   field[0] = back(1 - inset);
   field[field.length - 1] = back(inset);
-  for (let i = 1; i < rim.length; i++) {
-    const [x, z] = mix(bed[i - 1], field[i - 1], 0.5);
-    const [u, v] = mix(bed[i], field[i], 0.5);
-    const n = Math.round(Math.hypot(u - x, v - z) / 0.116);
-    course(bed[i - 1], bed[i], field[i], field[i - 1], n, j => masonry[(i + j) % 3]);
-  }
+  const soldiers = (outer, inner) => {
+    for (let i = 1; i < outer.length; i++) {
+      const [x, z] = mix(outer[i - 1], inner[i - 1], 0.5);
+      const [u, v] = mix(outer[i], inner[i], 0.5);
+      const n = Math.round(Math.hypot(u - x, v - z) / 0.116);
+      course(outer[i - 1], outer[i], inner[i], inner[i - 1], n, j => masonry[(i + j) % 3]);
+    }
+  };
+  soldiers(bed, field);
+  soldiers(edging, lawn);
 
   // Carry the radial joints into a single half-round centre stone.
   // The four straight flags behind it follow the skew of the drive.
@@ -451,13 +459,13 @@ function medianFan(mass, walks, joints, tip) {
 // Match the channel on Brambleton, reversing the normals because
 // this island runs north to south along its west edge. Carry the
 // asphalt around the noses to close the gap between carriageways.
-function exhibitionMedian(section, turf, walks, kerbs, mass, asphalt) {
+function plantedMedian(from, to, section, turf, walks, kerbs, mass, asphalt) {
   const joints = [];
   const channel = (batch, a, b) => {
     joints.push(a);
     arenaGutter(batch, d => b(-d), d => a(-d));
   };
-  const [west, east] = medianIsland(-124, -19, section, turf, kerbs, mass, channel);
+  const [west, east] = medianIsland(from, to, section, turf, kerbs, mass, channel);
   for (const south of [false, true]) {
     const cut = bank => south ? bank.slice(-9) : bank.slice(0, 9).reverse();
     const left = cut(west), right = cut(east);
@@ -509,33 +517,27 @@ export function boulevardIslands(roads, avenues, kerbs, mass, shadows, asphalt, 
     for (const at of left) bank.push(at(0.17));
   }
   const section = medianSection(west, east);
-  // Carry the asphalt through the gap between the two carriageways
-  // at the terrace drive and Freemason. The Bute crossing has its
-  // own raised refuge. Keep the turning lane flush on either side.
-  for (const [from, to] of [[-19, 14], [217, 264]]) {
+  // Carry asphalt between the carriageways at Bute, Wood and Freemason.
+  // At Wood the eastern carriageway loses a lane on the diagonal.
+  // Overlap the narrower link by half a lane plus the normal margin
+  // so the square end of the wider approach leaves no exposed wedge.
+  for (const [from, to, overlap = 0.5] of [[-19, 14], [66, 87, 2.6], [217, 264]]) {
     const left = [], right = [];
     for (let z = from; z <= to; z++) {
       const pair = section(z, 1);
       if (!pair) continue;
       left.push([pair[0][0] - 0.5, z]);
-      right.push([pair[1][0] + 0.5, z]);
+      right.push([pair[1][0] + overlap, z]);
     }
     asphalt.shape([...left, ...right.reverse()]);
   }
   // Leave the crossings, the garage turn and the mouths of Bute,
   // Charlotte, Freemason and Market flush with the roadway.
-  exhibitionMedian(section, turf, avenues.walks, kerbs, mass, asphalt);
-  for (const [from, to] of [[-263, -180], [14, 66], [106, 217], [264, 375]]) {
-    const [l, r] = medianIsland(from, to, section, grass, kerbs, mass);
-    if (from === 14) {
-      // Curve the two lane edges round the actual coping at the
-      // south end of the turn. Do not paint over the planted nose.
-      for (const [bank, side] of [[l, -1], [r, 1]]) {
-        const arc = bank.slice(0, 7);
-        const [x, z] = arc[0], [u, v] = arc.at(-1);
-        asphalt.shape([...arc, [u + side * 3, v], [x + side * 3.3, z]]);
-      }
-    }
+  for (const [from, to] of [[-124, -19], [14, 66]]) {
+    plantedMedian(from, to, section, turf, avenues.walks, kerbs, mass, asphalt);
+  }
+  for (const [from, to] of [[-263, -180], [106, 217], [264, 375]]) {
+    medianIsland(from, to, section, grass, kerbs, mass);
   }
 }
 
