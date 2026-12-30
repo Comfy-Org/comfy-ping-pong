@@ -5,7 +5,7 @@ import { roofSheets } from './parts.js';
 const { bronze, cornice, precast, windows, recess, slate, roofs, tires } = FRONTAGE;
 const buff = precast;
 
-// 403 Boush. The mapped west extension is the drive-through canopy,
+// The mapped west extension is the drive-through canopy,
 // and the shallow bay on Boush projects only above the sidewalk.
 export const bankId = 407402047;
 export function bankFootprint(ring) {
@@ -14,13 +14,13 @@ export function bankFootprint(ring) {
 
 // Keep the bond on a common datum across the spandrels and turn it
 // into the reveals. The two lobby bays sit well back from the piers.
-function masonryBay(bricks, f, l, r, y, h, front = 0, back = -1.63) {
+function masonryBay(bricks, f, l, r, y, h, front = 0, back = -1.63, tint = buff) {
   f.band(l, r, y, h, front, buff, back);
-  const skin = (a, b, offset) => brickFace(bricks, a, b, h, buff, y, { offset, rise: y });
+  const skin = (a, b, offset, tone) => brickFace(bricks, a, b, h, tone, y, { offset, rise: y });
   const [a, b, c, d] = f.rect(l, r, front, back);
-  skin(a, b, l);
-  skin(b, c, r);
-  skin(d, a, l - front + back);
+  skin(a, b, l, tint);
+  skin(b, c, r, cornice);
+  skin(d, a, l - front + back, cornice);
 }
 
 // Continuous bronze mullions pass the transoms on the two-storey
@@ -94,14 +94,96 @@ function portico(mass, decks, ring) {
   band(0.13, w - 0.13, 2.92, 3.16, front - 0.22, bronze, front - 0.42);
 }
 
+// The projecting stair interrupts the Boush elevation between the
+// three regular bays and the tall corner glass. Measure both wings
+// from the mapped returns rather than dividing the wall evenly.
+function streetFront(mass, bricks, glass, decks, f, ring, levels) {
+  const { base, sill, head, parapet, cap } = levels;
+  const { length: w, band } = f;
+  const along = i => Math.hypot(ring[i][0] - ring[5][0], ring[i][1] - ring[5][1]);
+  const start = along(6), end = along(9), pier = 1.04;
+  const wall = (...args) => masonryBay(bricks, f, ...args);
+  for (const [a, b, count] of [[0, start, 3], [end, w, 1]]) {
+    // Deep piers frame the two lower floors. The north wing steps
+    // back above them. Keep the short return over the corner glass.
+    const north = a === 0, pitch = (b - a - pier) / count;
+    const out = north ? -0.48 : 0;
+    const upperStart = north ? a + 1.63 : a;
+    if (north) wall(a, upperStart, base, parapet);
+    wall(upperStart, b, base, sill, out);
+    wall(upperStart, b, head, parapet, out);
+    band(a, b, base - 0.18, base, -0.42, recess, -1.62);
+    if (north) band(upperStart, b, base, base + 0.12, 0.015, cornice, out - 0.08);
+    band(upperStart, b, parapet, parapet + 0.115, out + 0.085, slate, -1.63);
+    if (north) band(a, upperStart, parapet, parapet + 0.115, 0.085, slate, -1.63);
+    for (let j = 0; j <= count; j++) {
+      const x = a + j * pitch, l = x + pier, r = x + pitch;
+      wall(x, l, 0, base);
+      if (!north || j) wall(x, l, sill, head, out);
+      if (j === count) break;
+      const jamb = Math.max(l, upperStart);
+      screen(glass, f, jamb, r, sill, head, 5, out - 0.35);
+      band(jamb, r, sill - 0.105, sill, out + 0.062, precast, out - 0.38);
+      if (!north) {
+        wall(l, r, 0, 0.47);
+        screen(glass, f, l, r, 0.47, base - 0.18, 6, -1.25, [2.87, 5.93]);
+        band(l, r, 0.39, 0.5, 0.035, precast, -1.34);
+        continue;
+      }
+      // The sill and brick spandrel turn into each pier. Set the
+      // bronze window bank behind the spandrel on both floors.
+      wall(l, r, 0, 0.84, -0.12);
+      wall(l, r, 3.11, 4.76, -0.34, -1.63, cornice);
+      wall(l, r, 7.11, base - 0.18, -0.34, -1.63, cornice);
+      for (const [y, h] of [[0.84, 3.11], [4.76, 7.11]]) {
+        screen(glass, f, l, r, y, h, 5, -0.72);
+        band(l, r, y - 0.14, y, y < 1 ? -0.05 : -0.26, cornice, -0.75);
+      }
+    }
+  }
+
+  // Recess the ground-floor opening beneath the full width of the
+  // projecting bay. Let the masonry return to the wall over the walk.
+  wall(start, end, 0, 0.84);
+  screen(glass, f, start, end, 0.84, 3.11, 6, -0.48);
+  wall(start, end, 3.11, 3.68);
+  const bay = face(mass, ring[7], ring[8]);
+  const span = bay.length;
+  const left = 2.85, right = span - 1.22;
+  const cheek = (l, r, y, h) => masonryBay(bricks, bay, l, r, y, h, 0, -3.02);
+  bay.band(0, span, 3.68, 3.88, -0.04, bronze, -3.02);
+  cheek(0, span, 3.88, 4.74);
+  cheek(0, left, 4.74, head);
+  cheek(right, span, 4.74, head);
+  screen(glass, bay, left, right, 4.74, head, 3, -0.76, [6.96, 9.86]);
+  cheek(0, span, head, parapet);
+  // Two raised brick cheeks flank a lower header. Wrap their coping
+  // around the shallow roof well instead of capping the entire bay.
+  const back = -4.16, deck = parapet + 0.19;
+  bay.band(0, span, parapet - 0.55, deck, -0.15, roofs[1], back);
+  roofSheets(decks, bay.rect(left, right, -0.56, back), deck + 0.012, 0);
+  bay.band(left, right, deck, deck + 0.21, back + 0.16, slate, back);
+  for (const [l, r] of [[0, left], [right, span]]) {
+    masonryBay(bricks, bay, l, r, parapet, cap, 0, back);
+    bay.band(l - 0.065, r + 0.065, cap, cap + 0.12, 0.075, slate, back - 0.065);
+    roofSheets(decks, bay.rect(l, r, 0, back), cap + 0.132, 0);
+  }
+  masonryBay(bricks, bay, left, right, parapet, cap - 0.38, -0.12, -0.56);
+  bay.band(left, right, cap - 0.38, cap - 0.27, -0.04, slate, -0.63);
+}
+
 export function boushBank(mass, bricks, glass, decks, { ring, top }) {
   const plan = bankFootprint(ring);
-  const base = 8.18, sill = 10.13, head = 12.48, parapet = top + 1.06;
+  const base = 8.18, sill = 10.13, head = 12.48, parapet = top + 1.06, cap = parapet + 1.14;
   const core = plan.map(([x, z], i) => [x + (i === 0 || i === 3 ? 1.55 : -1.55), z + (i < 2 ? 1.55 : -1.55)]);
   mass.block(core, { top: parapet - 0.6, tone: recess, roof: roofs[1] });
   around(mass, plan, (f, i) => {
     const { length: w, band } = f;
-    const front = i === 2, street = i === 1;
+    if (i === 1) {
+      streetFront(mass, bricks, glass, decks, f, ring, { base, sill, head, parapet, cap });
+      return;
+    }
+    const front = i === 2;
     const n = i % 2 ? 5 : 3, pier = 1.04, pitch = (w - pier) / n;
     const wall = (...args) => masonryBay(bricks, f, ...args);
     // The Freemason parapet oversails both ends of the ground floor.
@@ -116,20 +198,13 @@ export function boushBank(mass, bricks, glass, decks, { ring, top }) {
       const a = j * pitch, l = a + pier, r = a + pitch;
       wall(a, l, 0, base);
       wall(a, l, sill, head, out);
-      // The projecting tower closes the bay above the first storey.
-      if (street && j === 3) {
-        wall(l, r, 0, 0.84);
-        screen(glass, f, l, r, 0.84, 3.11, 5, -0.38);
-        wall(l, r, 3.11, 3.68);
-        continue;
-      }
       if (j === n) break;
       screen(glass, f, l, r, sill, head, front ? 7 : 5, out - 0.24);
       band(l, r, sill - 0.105, sill, out + 0.062, precast, out - 0.33);
       if (front && j === 2) {
         wall(l, r, 3.52, base, -0.43);
         screen(glass, f, l, r, 0, 3.52, 6, -1.4, [2.39], true);
-      } else if (front || (street && j === 4)) {
+      } else if (front) {
         wall(l, r, 0, 0.47);
         screen(glass, f, l, r, 0.47, base, 6, -1.25, [2.87, 5.93]);
         band(l, r, 0.39, 0.5, 0.035, precast, -1.34);
@@ -151,18 +226,6 @@ export function boushBank(mass, bricks, glass, decks, { ring, top }) {
   });
   portico(mass, decks, ring);
 
-  // The mapped stair projects over the Boush walk. Wrap both cheeks
-  // in brick, with a recessed slot of glass running past the landings.
-  const bay = face(mass, ring[7], ring[8]);
-  const w = bay.length, cap = parapet + 1.14;
-  const pier = (l, r, y, h) => masonryBay(bricks, bay, l, r, y, h, 0, -1.6);
-  pier(0, w, 3.68, 4.74);
-  pier(0, 2.85, 4.74, head);
-  pier(w - 1.22, w, 4.74, head);
-  pier(0, w, head, cap);
-  screen(glass, bay, 2.85, w - 1.22, 4.74, head, 3, -0.37, [6.96, 9.86]);
-  bay.band(-0.09, w + 0.09, cap, cap + 0.16, 0.11, slate, -4.25);
-  bay.band(0, w, parapet - 0.55, cap, -1.59, buff, -4.16);
   // Step the recessed plant enclosure down behind the Boush parapet.
   const roof = face(mass, plan[0], plan[1]);
   roofSheets(decks, core, parapet - 0.57, 0);

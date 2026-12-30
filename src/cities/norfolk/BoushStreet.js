@@ -317,7 +317,7 @@ function studioPaving(p, lip, landings, shadows) {
   }
 }
 
-// Follow the open bay under 403 Boush. Two short ways stop at opposite
+// Follow the covered drive on Boush. Two short ways stop at opposite
 // edges of the canopy, where a standard round end would touch the bank.
 export const bankLanes = new Set([400685152, 1180052142]);
 
@@ -351,32 +351,59 @@ function bankGarden(mass, shadows) {
   }
 }
 
-function bankCourt(road, { brick, walks, grass, bars, yellow }, kerbs, asphalt, mass, shadows) {
+function bankCourt(road, { brick, walks, grass, bars, yellow, borders, landings }, kerbs, asphalt, mass, shadows) {
   // Follow the offset in West Freemason, stopping clear of the zebra.
   const bend = road.pts.filter(([x]) => x < -322 && x > -395);
   for (const d of [-0.125, 0.125]) yellow.ribbon(bend.map(([x, z]) => [x, z + d]), 0.105, false);
 
-  // Curve the service road into the rear aisle and flare the other
-  // end out into West Freemason beyond the flush pedestrian crossing.
-  const east = [...curve([-340.6, 220.61], [-344.51, 220.61], [-344.36, 225.6]),
-    [-344.02, 255.79], [-343.86, 260.68], [-343.54, 266.7]];
-  const west = [[-348.68, 217.3], [-348.26, 225.6], [-347.46, 255.79], [-347.24, 260.68], [-347.26, 266.7]];
-  asphalt.shape([[-344, 217.3], ...east, ...west.slice().reverse()]);
-  roundedCurb(east.slice(0, -1), kerbs, mass);
-  roundedCurb(west.slice(1, -1), kerbs, mass);
-  for (const [line, sign] of [[east, 1], [west, -1]]) {
-    const [x, z] = line.at(-1);
-    const lip = curve([x, z], [x, 267.97], [x + sign * 2.42, 267.97]);
-    kerbs.ribbon(lip, 0.54, false);
-    asphalt.shape([...lip, [x + sign * 2.42, 269.1], [-345.4, 269.1], [-345.4, z]]);
+  // Turn the rear aisle into the covered drive. Fit the two kerbs to
+  // its taper, ending both before the full width of the crossing.
+  const [landing, centre, westWalk] = plan.paths.find(p => p.id === 1215394591).pts;
+  const crossing = centre[1], stop = crossing - 1.32;
+  const elbow = d => curve([-340.6, 220.61 + d], [-344.36 + d, 220.61 + d], [-344.36 + d, 225.6]);
+  const east = [elbow(0).at(-1), [-344.02, 255.79], [-343.86, 260.68],
+    ...curve([-343.78, 262.33], [-343.54, 263.87], [-343.54, stop])];
+  const west = [[-348.26, 225.6], [-347.46, 255.79], [-347.24, 260.68],
+    ...curve([-347.22, 262.33], [-347.26, 263.87], [-347.26, stop])];
+  const mouths = [];
+  for (const [line, sign] of [[west, -1], [east, 1]]) {
+    const stations = line.map(([x, z]) => d => [x + sign * d, z]);
+    if (line === east) {
+      const inner = elbow(1);
+      const turn = elbow(0).slice(0, -1).map(([x, z], i) => {
+        const [u, v] = inner[i];
+        return d => [x + d * (u - x), z + d * (v - z)];
+      });
+      stations.unshift(...turn);
+    }
+    sidewalkCurb(mass, stations, 0.3, false);
+    borders.push({ stations, width: 0.3 });
+    kerbs.shape([...stations.map(p => p(0)), ...stations.map(p => p(0.44)).reverse()]);
+
+    // Return each gutter flush into the main carriageway. The road
+    // follows the mapped bend, so the two ends meet at different heights.
+    const x = line.at(-1)[0], end = x + sign * 2.42;
+    const i = bend.findIndex(([u], j) => j && (u - end) * (bend[j - 1][0] - end) <= 0);
+    const [ax, az] = bend[i - 1], [bx, bz] = bend[i];
+    const lip = az + (bz - az) * (end - ax) / (bx - ax) - road.width / 2;
+    const arc = curve([x, crossing], [x, lip], [end, lip]);
+    kerbs.ribbon(arc, 0.54, false);
+    mouths.push([...arc, [end, lip + 0.45]]);
   }
-  bars.stripes([west.at(-1), east.at(-1)], 2.43);
-  walks.ribbon([[-350.8, 266.6], west.at(-1)], 2.4, false);
-  walks.ribbon([east.at(-1), [-341.8, 266.7]], 2.4, false);
+  const [left, right] = mouths;
+  asphalt.shape([[-348.68, 217.3], [-344, 217.3], ...elbow(0).slice(0, -1), ...east,
+    ...right, ...left.slice().reverse(), ...west.slice().reverse()]);
+  bars.stripes([left[0], right[0]], 2.4);
+  walks.ribbon([westWalk, left[0]], 2.4, false);
+  walks.ribbon([right[0], landing], 2.4, false);
+  const length = left[0][0] - westWalk[0];
+  landings.push({ length, width: 2.4, files: 2, at(t, d) {
+    return [westWalk[0] + t, westWalk[1] + (crossing - westWalk[1]) * t / length - d];
+  } });
   brick.shape([[-344.5, 220.58], [-323.4, 220.64], [-323, 227.6], [-344.5, 227.6]]);
   grass.shape([[-343.44, 226.73], ...curve([-343.44, 225.4], [-343.44, 222.93], [-340, 222.93]),
     [-325, 222.93], [-323.49, 224.38], [-323.49, 226.73]]);
-  roundedCurb([east[0], [-325.8, 221.28]], kerbs, mass);
+  roundedCurb([[-340.6, 220.76], [-325.8, 221.28]], kerbs, mass);
 
   // Fan the two entrances into the continuous sidewalk. Leave the
   // forecourt level all the way under the canopy to the inset doors.
