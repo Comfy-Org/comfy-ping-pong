@@ -111,15 +111,24 @@ export function streetChunks(street, shadows, benches, mass) {
     }
     return { group };
   }
+  const loadFittings = () => import('./props/SidewalkFittings.js');
   return new CityChunks(street.group, [
+    // A narrow strip from the first bollards to the last tree grate.
+    {
+      id: 'granby-fittings',
+      bounds: { minX: -185, maxX: -155, minZ: 68, maxZ: 695, minY: STREET - 0.1, maxY: STREET + 1 },
+      ...sidewalkProps,
+      load: loadFittings,
+      build: ({ granbyFittings }) => granbyFittings(street._sidewalkSites.granby),
+    },
     // From the Brambleton corner to the southernmost refuge island.
     // Build after the street layout, before the first reflection capture.
     {
       id: 'saint-pauls-fittings',
       bounds: { minX: 68, maxX: 342, minZ: -130, maxZ: 260, minY: STREET - 0.1, maxY: STREET + 1.3 },
       ...sidewalkProps,
-      load: () => import('./props/SaintPaulsFittings.js'),
-      build: ({ saintPaulsFittings }) => saintPaulsFittings(street._saintPaulsSites),
+      load: loadFittings,
+      build: ({ saintPaulsFittings }) => saintPaulsFittings(street._sidewalkSites.saintPauls),
     },
     // The seating pads join the shared massing before the festival stage.
     {
