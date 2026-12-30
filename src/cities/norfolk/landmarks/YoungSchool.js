@@ -28,9 +28,10 @@ function hall(mass, bricks, glass, decks, loop, height, base = parapet, entryHal
   roofSheets(decks, loop, height + 0.026, 0);
   around(mass, loop, (f, i) => {
     const { band, point, length: w } = f;
-    // One uninterrupted field of running bond down to the lawn.
+    // The main entrance supplies the brick below its lintel.
     const streetWall = entryHall && i === 0;
-    brickFace(bricks, point(0), point(w), height, masonry[0], streetWall ? 0 : base);
+    if (streetWall) brickFace(bricks, point(0), point(w), height, masonry[0], doorHead, { rise: doorHead });
+    else brickFace(bricks, point(0), point(w), height, masonry[0], base);
     if (!streetWall && (i % 2 === 0 || height - base > 4)) {
       const bays = Math.floor(w / 4);
       for (let j = 0; j < bays; j++) {
@@ -53,9 +54,9 @@ function hall(mass, bricks, glass, decks, loop, height, base = parapet, entryHal
 // The wing exits have a single sidelight on each side of the same
 // paired doors as the main hall. Carry the frame spacing up through
 // the transoms and into the underside of the folded metal canopy.
-const doorPitch = 1.12;
+const doorPitch = 1.12, doorHead = 3.28;
 export const wingOpening = 4 * doorPitch;
-function schoolDoors(glass, { band, point, panel }, { center: x, width, depth }, files) {
+function schoolDoors(glass, { band, point }, { center: x, width, depth }, files) {
   const l = x - width / 2, r = x + width / 2;
   const pitch = doorPitch, half = files / 2;
   band(x - half * pitch, x + half * pitch, 0.03, 3.26, 0.105, bronze);
@@ -81,18 +82,65 @@ function schoolDoors(glass, { band, point, panel }, { center: x, width, depth },
   }
   band(x - half * pitch, x + half * pitch, 2.35, 2.48, 0.193, bronze, 0.104);
   band(x - 1.15, x + 1.15, 0, 0.048, 0.33, silver);
-  band(l, r, 3.28, 3.58, depth, cornice);
+  band(l, r, doorHead, 3.58, depth, cornice);
   band(l - 0.045, r + 0.045, 3.44, 3.74, depth + 0.068, silver);
   band(l - 0.07, r + 0.07, 3.71, 3.78, depth + 0.095, lintel);
   for (let i = 0; i < files; i++) {
     const a = l + i * width / files;
     band(a + 0.018, a + width / files - 0.018, 3.249, 3.283, depth - 0.086, lintel, 0.13);
   }
-  // Brick jambs replace the thin metal posts on the classroom wings.
-  if (files === 4) return;
-  for (const t of [l + 0.35, r - 0.35]) {
-    band(t - 0.062, t + 0.062, 0.08, 3.28, 0.22, bronze);
-    panel(t - 0.044, t + 0.044, 0.09, 3.26, slate, 0.226);
+}
+
+// Set the six lights back into the hall. Carry the running bond around
+// both jambs and line the head without moving the canopy's outer edge.
+function schoolPorch(mass, bricks, glass, wall, shell) {
+  const { point, band, rect, length } = wall;
+  const { center: x, width, depth } = schoolEntry;
+  const back = -0.84, half = 3 * doorPitch + 0.073;
+  const left = x - half, right = x + half;
+  shell.push(point(left), point(left, back), point(right, back), point(right));
+  // Bury the lintel backing inside the canopy above the soffit joints.
+  band(left, right, doorHead + 0.04, parapet, 0, masonry[0], back);
+  // The brick skin is proud of the shell. Extend each course to meet
+  // the neighbouring face at the outside corner.
+  const skin = 0.017;
+  brickFace(bricks, point(0), point(left + skin), doorHead, masonry[0], 0, { offset: 0 });
+  brickFace(bricks, point(right - skin), point(length), doorHead, masonry[0], 0, { offset: right - skin });
+  for (const u of [left, right]) {
+    const jamb = [point(u, skin), point(u, back)];
+    if (u === right) jamb.reverse();
+    brickFace(bricks, ...jamb, doorHead, masonry[0], 0, { offset: u });
+  }
+  const frame = face(mass, point(0, back), point(length, back));
+  schoolDoors(glass, frame, { ...schoolEntry, depth: depth - back }, 6);
+
+  // Extend the landing flags through the reveal. A ribbed inset
+  // between the two centre mullions stops at the aluminium threshold.
+  band(left, right, 0, 0.012, 0.12, slate, back);
+  for (let j = -3; j < 3; j++) {
+    const a = x + j * doorPitch;
+    band(a + 0.008, a + doorPitch - 0.008, 0.012, 0.026, 0.116, precast, back + 0.12);
+    if (j !== -1 && j !== 0) frame.band(a, a + doorPitch, 0, 0.118, 0.194, bronze);
+  }
+  band(x - doorPitch, x + doorPitch, 0.026, 0.033, 0.073, silver, back + 0.33);
+  band(x - 1.075, x + 1.075, 0.033, 0.038, 0.038, FRONTAGE.tires, back + 0.365);
+  for (let i = 0; i < 8; i++) {
+    const d = -0.061 * i;
+    band(x - 1.075, x + 1.075, 0.038, 0.043, d, slate, d - 0.023);
+  }
+
+  // Taper the cantilevers into the soffit over the two wall plates.
+  // Keep the full width of the paved approach free of posts.
+  for (const side of [-1, 1]) {
+    const u = x + side * (width / 2 - 0.35);
+    band(u - 0.094, u + 0.094, 0, doorHead, 0.145, bronze);
+    band(u - 0.12, u + 0.12, 0, 0.19, 0.175, slate);
+    const beam = d => rect(u - 0.061, u + 0.061, d, 0.085);
+    mass.loft(beam(0.255), beam(depth - 0.29), 2.89, 3.25, slate, { soffit: true });
+    band(u - 0.093, u + 0.093, 3.215, 3.28, depth - 0.23, bronze, 0.109);
+    const lamp = x + side * width / 4;
+    band(lamp - 0.119, lamp + 0.119, 3.21, 3.25, depth - 0.55, slate, 0.33);
+    band(lamp - 0.083, lamp + 0.083, 3.197, 3.21, depth - 0.595, lintel, 0.375);
   }
 }
 
@@ -188,7 +236,7 @@ export function youngSchool(mass, bricks, glass, decks, { ring }) {
   around(mass, ring, (f, i) => {
     const { length: w, band, point } = f;
     shell.push(ring[i]);
-    if (i === 30) return schoolDoors(glass, f, schoolEntry, 6);
+    if (i === 30) return schoolPorch(mass, bricks, glass, f, shell);
     const recessed = longWings.includes(i);
     if (!recessed) brickFace(bricks, ring[i], ring[(i + 1) % ring.length], parapet, masonry[2]);
     if (i === 32) return schoolReturn(glass, f);
