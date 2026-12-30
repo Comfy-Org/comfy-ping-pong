@@ -281,7 +281,6 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   grass.shape([[518, -233], [536, -234], [506, -118], [490, -117]]);
   grass.shape([[487, -106], [504, -106], [503, -74], [509, -23], [498, -23], [484, -80]]);
   grass.shape([[502, 7], [512, 7], [514, 19], [511, 34], [503, 19]]);
-  grass.shape([[530, -184], [550, -174], [568, -224], [547, -231]]);
   grass.shape([[508, -108], [529, -104], [515, -62], [511, -60]]);
   brick.ribbon(westBank.slice(5), 5.5, false);
   pave([[432.25, -106.24], [436.57, -107.36]]);
@@ -300,7 +299,8 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   pave([[531.4, -180.3], [547.75, -175.45]]);
   pave([[554.1, -173.52], entry], 3.2);
   brick.ribbon([lobby.point(0, 3), lobby.point(lobby.length, 3)], 6, false);
-  const plates = postalWalk(mass, avenues, lobby, edgeFrame(postal[16], postal[17]), pave, shadows, drains);
+  const plates = postalWalk(mass, avenues, lobby, edgeFrame(postal[16], postal[17]), pave,
+    { paving, shadows, drains, drive: roads.get(367316757) });
   apartmentWalk(mass, avenues, plan.buildings.find(b => b.id === 1390753087).ring, pave, path(400696231),
     { lincolnTurn, opposite: opposite.end, curbStart: tulipBefore.end, shadows, drains });
   drive(407555118, road(407555118).slice(0, 4));

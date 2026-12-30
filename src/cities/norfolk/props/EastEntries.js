@@ -81,10 +81,30 @@ export function chapelWalk(avenues, mass, ring, footway, roadWidth, pave, shadow
   gutterPans(mass, bank, -1, roadWidth, drains.slice(start));
 }
 
+// The drive beside the postal walk changes bearing twice before it
+// meets the crossing. Follow its edge, then round the last stone into
+// the dropped sill. Keep the opposite lawn behind the brick shoulder.
+function postalRamp({ brick, grass }, point, drive, curb) {
+  const [, start, bend, last, end] = drive.pts;
+  const approach = edgeFrame(start, bend), lane = edgeFrame(bend, last);
+  const mouth = edgeFrame(last, end), half = drive.width / 2;
+  const bank = [approach.point(approach.length - 4.68, half), lane.point(0, half),
+    mouth.point(0, half), mouth.point(mouth.length - 3.86, half),
+    point(32.57, 19.55), point(32.73, 19.29), point(32.98, 19.12), point(33.24, 19.06)];
+  const lawn = [point(35.79, 34.97), point(36.19, 19.87), point(36.26, 19.55),
+    point(36.44, 19.29), point(36.7, 19.11), point(37.02, 19.04), point(66, 18.8)];
+  grass.shape([[530, -184], ...lawn, [568, -224], [547, -231]]);
+  brick.shape([...bank, point(36.1, 19.06), ...lawn.slice(0, -1).reverse()]);
+  const driveEdge = curb(bank, 1);
+  // Leave the long pedestrian side of the lawn free of gutter pans.
+  const lawnEdge = curb(lawn, 1, 5);
+  return [driveEdge.at(-1), lawnEdge[4]];
+}
+
 // Continue the two existing walks across the postal parking aisle.
 // Measure from the lobby wall so both dropped ends face the same
 // opening, clear of the parking stops and the tree island.
-export function postalWalk(mass, avenues, lobby, wall, pave, shadows, drains) {
+export function postalWalk(mass, avenues, lobby, wall, pave, { paving, shadows, drains, drive }) {
   const { bars, borders, crossingBed } = avenues;
   const { point, length } = lobby;
   const aisle = [point(34.82, 12.68), point(34.68, 19.32)];
@@ -96,23 +116,41 @@ export function postalWalk(mass, avenues, lobby, wall, pave, shadows, drains) {
     const run = edgeFrame(point(centre, 2.59), point(centre + side * pitch, 2.59));
     avenues.landings.push({ at: run.point, length: run.length, width: 4.52, files: 3 });
   }
-  crossingBed.ribbon(aisle, 2.7, false);
-  bars.stripes(aisle, 2.7, 0.54, 0.61);
+  // Stop the asphalt at the far gutter, short of the brick shoulder.
+  // Leave a strip of exposed asphalt between each sill and the paint.
+  const crossing = edgeFrame(...aisle);
+  crossingBed.ribbon([aisle[0], crossing.point(crossing.length - 0.32)], 2.7, false);
+  bars.stripes([crossing.point(0.4), crossing.point(crossing.length - 0.4)], 2.7, 0.54, 0.61);
   const [a, b] = aisle;
   const turn = Math.atan2(b[0] - a[0], b[1] - a[1]);
 
+  // Use the same mitres for the curb stones and channel. Break up
+  // the long pours behind the stalls at the inlet frames.
+  const curb = (points, side, start = 1) => {
+    banks(mass, borders, points, 0, [side]);
+    const { stations } = borders.at(-1);
+    for (let i = start; i < stations.length; i++) {
+      const first = drains.length;
+      eastGutter(avenues, paving, shadows, drains, points[i - 1], points[i], side, 0);
+      const inlets = drains.slice(first);
+      forkPans(paving, stations[i - 1], stations[i], side, inlets);
+      for (const [x, z, angle] of inlets) inletApron(paving, [x, z, side > 0 ? angle : angle + Math.PI]);
+    }
+    return stations;
+  };
+
   // Roll the curb around both ends of the brick apron. Keep a
   // straight, flush route from the two sets of doors to the crossing.
-  for (const side of [-1, 1]) {
+  const near = [-1, 1].map(side => {
     const at = (x, d) => point(34.8 + x * side, d);
-    banks(mass, borders, [point(side < 0 ? 0.5 : length - 0.5, 6), at(2.94, 6),
+    return curb([point(side < 0 ? 0.5 : length - 0.5, 6), at(2.94, 6),
       at(2.52, 6.11), at(2.18, 6.43), at(2.05, 6.85), at(2.05, 11.83),
-      at(1.78, 12.48), at(1.43, 12.68)], 0, [side]);
-  }
-  // Turn the lawn edge back towards Church without crossing the
-  // through sidewalk or the narrow drive beside the approach.
-  banks(mass, borders, [point(35.79, 34.97), point(36.15, 21.24), point(36.32, 20.39),
-    point(36.81, 19.65), point(37.54, 19.18), point(38.39, 19.01), point(66, 18.8)], 0, [1]);
+      at(1.78, 12.48), at(1.43, 12.68)], side).at(-1);
+  });
+  const far = postalRamp(avenues, point, drive, curb);
+  // Bridge each dropped opening on the two actual end mitres.
+  forkPans(paving, near[0], near[1], -1, []);
+  forkPans(paving, far[0], far[1], 1, []);
 
   // A single file of flags behind the service stalls, with both
   // ends open to the existing apron.
