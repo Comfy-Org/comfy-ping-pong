@@ -14,9 +14,14 @@ export function curvedCourse({ length: w, band, panel }, entry) {
   }
 }
 
+// The low shop on Moseley has less space between the walk and the
+// cornice. Keep the underside of its door lights above the approach
+// and measure the brick recess and transom from the same moulding.
+export const shopHeight = top => Math.max(3.16, Math.min(3.54, top - 0.86));
+
 // The transom stays in the street plane above the angled sidelights.
 // Close the cut in the brickwork at the head and the landing only.
-function shopRecess(mass, bricks, { edge, point, x }, top, tone, half, jamb, depth, head = 2.85) {
+function shopRecess(mass, bricks, { edge, point, x }, top, tone, half, jamb, depth, head = shopHeight(top) - 0.69) {
   const l = x - half, r = x + half;
   const a = point(l), b = point(x - jamb, -depth);
   const c = point(x + jamb, -depth), d = point(r);
@@ -33,6 +38,7 @@ export function workshopEntry(mass, glass, bricks, layout, top, tone, frame = t.
   const depth = 1.36, jamb = 1.06;
   const opening = shopRecess(mass, bricks, layout, top, tone, layout.pitch / 2 - 0.26, jamb, depth);
   const { head, cut, returns: [a, b, c, d] } = opening;
+  const rail = Math.min(2.29, head - 0.19);
   const mouth = face(mass, a, d), back = face(mass, b, c);
   mass.block(cut, { base: head - 0.08, top: head, tone: frame, edges: false, soffit: true });
   for (const [p, q] of [[a, b], [c, d]]) {
@@ -42,13 +48,13 @@ export function workshopEntry(mass, glass, bricks, layout, top, tone, frame = t.
     f.band(0, w, 0.46, 0.53, 0.16, t.precast);
     lights(glass, f, 0, w, 0.53, head - 0.08, 1, frame, layout.edge);
     for (const x of [0.045, w - 0.045]) f.band(x - 0.045, x + 0.045, 0.53, head - 0.08, 0.137, frame);
-    for (const y of [0.962, 2.29]) f.band(0, w, y, y + 0.085, 0.131, frame);
+    for (const y of [0.962, rail]) f.band(0, w, y, y + 0.085, 0.131, frame);
   }
   lights(glass, back, 0, 2 * jamb, 0.055, head - 0.08, 2, frame, layout.edge);
-  doors(back, jamb, 0.97, frame, 2.29);
+  doors(back, jamb, 0.97, frame, rail);
   back.band(0, 2 * jamb, 0.023, 0.055, 0.213, t.silver);
   for (const s of [-1, 1]) {
-    hoodBracket(mass, mouth, s < 0 ? 0 : mouth.length, frame);
+    hoodBracket(mass, mouth, s < 0 ? 0 : mouth.length, frame, 2.85 - head);
     const x = jamb + s * 0.485;
     doorTrim(back, x, frame);
     back.band(x - 0.27, x + 0.27, head - 0.103, head - 0.08, 0.86, t.shop, 0.68);
@@ -64,6 +70,7 @@ export function workshopEntry(mass, glass, bricks, layout, top, tone, frame = t.
 export function boulevardDisplays(mass, glass, bricks, layout, top, tone, depth = 0.43) {
   const { point, start, end, pitch, edge } = layout;
   const count = Math.round((end - start) / pitch), half = pitch / 2 - 0.26;
+  const head = shopHeight(top) - 0.69, displayRail = Math.min(2.354, head - 0.427);
   const returns = [];
   const front = face(mass, point(start), point(end));
   const back = face(mass, point(start, -depth), point(end, -depth));
@@ -86,7 +93,7 @@ export function boulevardDisplays(mass, glass, bricks, layout, top, tone, depth 
       front.band(x - 1.06, x + 1.06, 0.023, 0.028, -0.16, t.bronze, -0.214);
       continue;
     }
-    const bay = shopRecess(mass, bricks, { edge, point, x: start + x }, top, tone, half, half, depth);
+    const bay = shopRecess(mass, bricks, { edge, point, x: start + x }, top, tone, half, half, depth, head);
     returns.push(...bay.returns);
     front.band(l, r, 0.023, 0.51, 0, t.bronze, -depth);
     // Each stone falls away from the bronze stops. Put the joints
@@ -98,10 +105,10 @@ export function boulevardDisplays(mass, glass, bricks, layout, top, tone, depth 
       mass.loft(slab(0.19), slab(0.14 - depth), 0.536, 0.593, t.lintel, { cap: true });
     }
     for (const u of [l, r]) back.band(u - 0.05, u + 0.05, 0.57, bay.head, 0.148, t.bronze);
-    back.band(l, r, 2.28, 2.354, 0.131, t.bronze);
+    back.band(l, r, displayRail - 0.074, displayRail, 0.131, t.bronze);
     front.band(l, r, bay.head - 0.075, bay.head, 0.056, t.bronze, -depth);
   }
-  return { edge, returns, displayWall: back };
+  return { edge, returns, displayWall: back, displayRail, head };
 }
 
 // Keep the rounded shop's stepped crown and leaded transom above
@@ -192,10 +199,10 @@ function doorTrim({ band, panel }, leaf, frame) {
   panel(leaf - 0.429, leaf + 0.429, 0.101, 0.223, t.silver, 0.132);
 }
 
-function hoodBracket(mass, { band, panel, rect }, edge, frame) {
+function hoodBracket(mass, { band, panel, rect }, edge, frame, drop = 0) {
   const arm = d => rect(edge - 0.034, edge + 0.034, d, d - 0.08);
-  mass.loft(arm(0.161), arm(1.083), 2.66, 3.077, frame);
-  band(edge - 0.059, edge + 0.059, 3.022, 3.091, 1.21, frame);
+  mass.loft(arm(0.161), arm(1.083), 2.66 - drop, 3.077 - drop, frame);
+  band(edge - 0.059, edge + 0.059, 3.022 - drop, 3.091 - drop, 1.21, frame);
   band(edge - 0.064, edge + 0.064, 1.57, 2.38, 0.223, frame);
   panel(edge - 0.044, edge + 0.044, 1.65, 2.29, t.shop, 0.234, t.lintel);
 }

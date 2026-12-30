@@ -48,7 +48,7 @@ export function shopJoinery(mass, f, l, r, high, frame, panes, entry, inset) {
     if (!back) panel(l, r, rail - 0.472, rail - 0.427, frame, 0.116);
     for (let j = 0; j < panes; j++) {
       const u = l + (j + 0.5) * (r - l) / panes;
-      if (back) back.band(u - 0.02, u + 0.02, 2.354, rail, 0.124, frame);
+      if (back) back.band(u - 0.02, u + 0.02, inset.displayRail, rail, 0.124, frame);
       else panel(u - 0.02, u + 0.02, rail - 0.427, rail, frame, 0.124);
     }
     return;

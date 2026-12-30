@@ -3,7 +3,7 @@ import { endGable, factoryLight, shopJoinery, yardBay } from './BoulevardTrim.js
 import { FRONTAGE } from '../materials.js';
 import { distantFront, edgeFrame } from './Frontage.js';
 import { brickFace, canopy, face, lights, sash, windowBay } from './StreetFront.js';
-import { chapelLight, curvedCourse, display, loadingBay, steelSash, workshopLayout } from './SouthShops.js';
+import { chapelLight, curvedCourse, display, loadingBay, shopHeight, steelSash, workshopLayout } from './SouthShops.js';
 import {
   boulevardRows, boulevardSash, courtGable, courtGutter, courtOutlet, courtSash, rainPipe, rowEntry, screenPair,
 } from './SouthRows.js';
@@ -138,7 +138,7 @@ function storefront(mass, glass, f, top, id, main, inset) {
   const n = shopCount(w), pitch = w / n;
   const loopFront = id === 407402789 && main;
   const frame = loopFront || id % 2 === 0 ? bronze : slate;
-  const high = Math.min(3.54, top - 0.86);
+  const high = shopHeight(top);
   const rounded = id === 407401734;
   for (let j = 0; j < n; j++) {
     const x = (j + 0.5) * pitch, entry = main && j === Math.floor(n / 2);
@@ -230,7 +230,7 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
   runs.forEach((detail, i) => {
     if (!detail) return;
     if (row) return rowWall(mass, glass, detail, i, top, id + i, boulevardRows.includes(id));
-    const mitre = id === 407401734 || id === 407246516;
+    const mitre = id === 407401734 || id === 407246516 || id === 407403058;
     const f = mitre ? { ...detail.wall, band: curvedBands(mass, runs, i) } : detail.wall;
     const { length: w, band } = f;
     if (id === 407403049 && (i === 0 || i === 2)) endGable(mass, f, top);
@@ -242,6 +242,13 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
     }
     band(0, w, top - 0.44, top - 0.18, 0.18, cornice);
     band(0, w, top - 0.17, top + 0.09, 0.28, lintel, -0.21);
+    if (id === 407403058) {
+      // Fold the metal drip around the short returns. The inner lip
+      // comes down over the roof sheets behind the stone coping.
+      band(0, w, top - 0.224, top - 0.17, 0.239, bronze);
+      band(0, w, top + 0.09, top + 0.142, 0.309, precast, -0.25);
+      band(0, w, top + 0.142, top + 0.177, 0.318, slate, -0.26);
+    }
     if (w < 2.45) return;
     const fronts = shopFronts.get(id);
     if (id === 407246519) {
