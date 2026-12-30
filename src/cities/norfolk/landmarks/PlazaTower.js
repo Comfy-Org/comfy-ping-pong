@@ -1,4 +1,4 @@
-import { arcadeBay, arcadePier, arcadePortal, garageEntry, garagePier, garageVent, loadingDoor, pavilionEntry, portalScreen } from './CharlotteDetails.js';
+import { arcadeBay, arcadePier, arcadePortal, garageEntry, garagePier, garageVent, loadingDoor, pavilionEntry, portalScreen, screenPier } from './CharlotteDetails.js';
 import { FRONTAGE } from '../materials.js';
 import { edgeFrame } from './Frontage.js';
 import { roofSheets } from './parts.js';
@@ -7,6 +7,7 @@ import { around, brickFace, face } from './StreetFront.js';
 const { recess, windows, slate, sky, silver, precast, cornice, officeGlass, lintel, roofs, bronze, shop } = FRONTAGE;
 const arcade = 5.85, jamb = 0.53;
 const west = 0.287, east = 0.402, pierWidth = 0.96;
+const garageReturn = 2.18;
 const bayPitch = (width, bays) => (width - pierWidth) / bays;
 
 // Return the clear openings of the Charlotte arcade in world space.
@@ -279,7 +280,7 @@ function garage(mass, stone, f, pitch) {
   const pier = pierWidth, gate = pitch * 2 + pier;
   // The outer wall follows the skewed east elevation. Narrow the
   // inner lining behind its jamb so it stays inside that return.
-  band(w - pier, w - 0.76, 0, 4.21, -2.18, slate, -14.6);
+  band(w - pier, w - 0.76, 0, 4.21, -garageReturn, slate, -14.6);
   // A recessed grille continues around the exposed corner, between
   // the transfer beam and the stone head of the vehicle openings.
   band(0, w, 4.21, 4.49, 0.21, lintel, -2.14);
@@ -293,7 +294,7 @@ function garage(mass, stone, f, pitch) {
   band(-0.26, w + 0.26, arcade - 0.19, arcade, 0.84, lintel, -2.14);
   for (const x of [0, pitch, pitch * 2, w - pier]) {
     garagePier(mass, stone, f, x, x + pier);
-    band(x, x + pier, 0, 4.21, -1.98, precast, x === pitch * 2 ? -14.6 : -2.18);
+    band(x, x + pier, 0, 4.21, -1.98, precast, x === pitch * 2 ? -14.6 : -garageReturn);
   }
   for (const x of [0, pitch]) {
     const l = x + pier, r = x + pitch;
@@ -349,23 +350,34 @@ function pavilionFront(mass, glass, stone, wall) {
   }
 }
 
-function serviceWall(service) {
-  // Break the bare return facing the festival lawn into three deep
-  // screened bays. All the recesses stay inside the original wall.
-  const run = (service.length - 0.96) / 3;
-  service.band(0, service.length, 0, arcade, -0.32, recess, -0.53);
-  service.band(0, service.length, 0, 0.54, 0.09, slate, -0.51);
-  service.band(0, service.length, 5.37, arcade, 0.72, precast, -0.51);
-  for (let j = 0; j <= 3; j++) {
-    const x = j * run;
-    service.band(x, x + 0.96, 0.54, 5.37, 0.09, precast, -0.51);
-    if (j === 3) break;
-    const l = x + 0.96, r = x + run;
-    service.band(l, r, 0.54, 1.62, 0.055, precast, -0.48);
-    service.band(l, r, 4.21, 4.49, 0.21, lintel, -0.48);
-    for (let y = 1.74; y < 5.3; y += 0.16) {
-      if (y < 4.12 || y > 4.49) service.band(l, r, y, y + 0.064, 0.045, silver, -0.35);
+// Carry the garage pier around the skew corner before dividing the
+// return into equal bays. Its full depth must clear the first blades.
+function serviceWall(mass, stone, f) {
+  const { length: w, rect, band, point } = f;
+  const corner = garageReturn + 0.06, run = (w - corner) / 3;
+  band(0, w, 0, arcade, -0.32, recess, -0.53);
+  band(0, w, 0, 0.46, 0.09, slate, -0.51);
+  band(0, w, 0.46, 0.535, 0.09, cornice, -0.51);
+  band(0, w, 4.21, 4.49, 0.21, lintel, -0.48);
+  band(0, w, 5.37, arcade, 0.72, precast, -0.51);
+  band(0, w, arcade - 0.19, arcade, 0.84, lintel, -0.51);
+  screenPier(mass, stone, f, 0, corner);
+  for (let j = 0; j < 3; j++) {
+    const l = corner + j * run, end = corner + (j + 1) * run, r = end - pierWidth;
+    screenPier(mass, stone, f, r, end);
+    // The midpoint joint in the stone apron picks up the mullion
+    // above it. Pitch the sill outwards under the lower blade bank.
+    band(l, r, 0.535, 1.51, 0.025, recess, -0.48);
+    const mid = (l + r) / 2;
+    for (const [a, b] of [[l + 0.016, mid - 0.009], [mid + 0.009, r - 0.016]]) {
+      band(a, b, 0.535, 1.51, 0.046, precast, 0.025);
+      brickFace(stone, point(a, 0.035), point(b, 0.035), 1.51, FRONTAGE.exchangeStone,
+        0.535, { scale: 2.5, offset: a - l });
     }
+    band(l, r, 1.51, 1.57, 0.134, cornice, -0.48);
+    mass.loft(rect(l, r, 0.134, -0.48), rect(l, r, 0.07, -0.48), 1.57, 1.62, lintel, { cap: true });
+    garageVent(mass, f, l, r, 1.62, 4.21);
+    garageVent(mass, f, l, r);
   }
 }
 
@@ -535,7 +547,7 @@ function lantern(mass, glass, decks, ring, base, top) {
   });
 }
 
-// 440 Monticello. The plaza sees a four-bay corner tower and a longer
+// The plaza sees a four-bay corner tower and a longer
 // eight-bay wing. The glazed slot runs down to the Charlotte entrance.
 // Bilinear coordinates retain the slight skew of the four OSM corners.
 export function plazaTower(mass, glass, { ring, top }, stone, decks) {
@@ -561,7 +573,7 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
   colonnade(mass, glass, stone, front(east, split), 4, true);
   garage(mass, stone, serviceFront, pitch);
   avenueArcade(mass, stone, glass, side(1, 0));
-  serviceWall(face(mass, ne, at(1, 0.41)));
+  serviceWall(mass, stone, face(mass, ne, at(1, 0.41)));
   pavilionFront(mass, glass, stone, face(mass, ne, se));
   const rear = face(mass, se, sw);
   curtain(glass, rear, 0, arcade, 1, Math.round(rear.length / 1.7));
