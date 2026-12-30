@@ -194,11 +194,58 @@ function stubStreetCanvas(t) {
   const ctx = {
     fillRect() {}, beginPath() {}, moveTo() {}, bezierCurveTo() {}, stroke() {}, strokeRect() {},
     getImageData: () => ({ data: new Uint8ClampedArray(4) }), putImageData() {},
+    save() {}, restore() {}, translate() {}, rotate() {}, scale() {},
+    arc() {}, ellipse() {}, clip() {}, lineTo() {}, closePath() {},
     roundRect() {}, fill() {}, createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
   };
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
 }
+
+test('Scope gardens share the arena download and preserve animated bounds and seat tiers', async t => {
+  stubStreetCanvas(t);
+  const benches = [], chunks = streetChunks({ group: new Group() }, new Shadows(), benches);
+  const id = 'plaza-gardens';
+  assert.equal(chunks.chunks.get(id).load, chunks.chunks.get('arena').load);
+  const arena = await chunks.preloadId('arena');
+  assert.equal(chunks.get(id), undefined);
+  const result = await chunks.preloadId(id, arena);
+  const { group, gardens } = result;
+  assert.ok(group === gardens.group);
+  assert.ok(await chunks.preloadId(id) === result);
+  assert.equal(benches.length, 18);
+  const { box, perPass, instanceLOD } = isolateChunk(chunks, id);
+  assert.ok(box.containsBox(new Box3().setFromObject(group).expandByScalar(2)));
+  assert.equal(perPass, true);
+
+  for (const [name, limit] of [
+    ['Garden seat slats', true], ['Seat straps', false], ['Flush seat pins', 'far'],
+    ['Seat wall armrests', true], ['Armrest fittings', true],
+  ]) {
+    const mesh = group.getObjectByName(name);
+    assert.equal(instanceLOD.filter(mesh), limit, name);
+    const [near, , far, distant] = levelsThrough(mesh.geometry, 3);
+    assert.equal(near === far, limit === false, name);
+    assert.equal(far === distant, limit !== true, name);
+  }
+  const slats = group.getObjectByName('Garden seat slats');
+  const [near, , far, distant] = levelsThrough(slats.geometry, 3);
+  const view = new Box3().setFromObject(slats);
+  for (const [offset, expected] of [
+    [0, near], [230, near], [235, far], [330, far], [336, distant],
+    [300, distant], [294, far], [210, far], [206, near],
+  ]) {
+    chunks.update({ x: view.max.x + offset, z: 90 }, view);
+    assert.ok(slats.geometry === expected, `seat tier at ${offset} m`);
+  }
+  const ripples = group.getObjectByName('Expanding ripples');
+  const spray = group.getObjectByName('Fountain spray');
+  gardens.update(2.1);
+  chunks.update(gardens.surface.position, new Box3().setFromObject(gardens.surface).expandByScalar(3));
+  assert.ok(ripples.visible && spray.visible);
+  chunks.update({ x: 40, z: 90 }, new Box3(new Vector3(36, 0, 88), new Vector3(45, 1, 94)));
+  assert.ok(!ripples.visible && !spray.visible);
+});
 
 test('MacArthur Green builds each bench bay once and skips only the fully indexed timber tiers', async t => {
   stubStreetCanvas(t);

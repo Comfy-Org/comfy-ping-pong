@@ -30,7 +30,7 @@ import { assemblyDrive, platformRise, warehouseDrive } from './MonticelloLayout.
 import { addMonticello } from './landmarks/Monticello.js';
 import { stationPlanting } from './landmarks/FireStation.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { streetChunks, streetProps, gardenSeats } from './streetChunks.js';
+import { streetChunks, streetProps } from './streetChunks.js';
 import { isTransitCenter } from './TransitLayout.js';
 import { andrews } from './landmarks/Andrews.js';
 import { bendFootprint } from './landmarks/FreemasonBend.js';
@@ -83,8 +83,6 @@ import { addGranbyRow } from './landmarks/GranbyRow.js';
 import { Granby } from './landmarks/Granby.js';
 import { buildPodium, STREET } from './landmarks/Podium.js';
 import { garagePlanting } from './landmarks/ScopeGarage.js';
-import { buildScopePlaza } from './landmarks/ScopePlaza.js';
-import { FLAG_COUNT, SEAT_PITCH } from './landmarks/Terrace.js';
 import { parkInLots } from './props/Parking.js';
 import { brambletonCrossings } from './props/BrambletonCrossings.js';
 import { inletSeat, saintPaulsCrossings } from './props/SaintPaulsCrossings.js';
@@ -247,7 +245,7 @@ export class Ground {
     await this._buildings(shadows, mass);
     await breathe();
     await this.chunks.preloadIds(['arena', 'pavilion', 'hall']);
-    await this._landmarks(shadows, benches);
+    await this._landmarks(shadows);
     await breathe();
     await this.chunks.preloadIds(['lamps-downtown', 'railings-granby', 'railings-quay']);
     await this.chunks.preloadIds(['trees-downtown', 'trees-brambleton', 'trees-saint-pauls']);
@@ -829,7 +827,7 @@ export class Ground {
     });
   }
 
-  async _landmarks(shadows, benches) {
+  async _landmarks(shadows) {
     this.arena = this.chunks.get('arena');
     this.hall = this.chunks.get('hall');
     this.colliders.push(...this.chunks.get('pavilion').colliders);
@@ -866,7 +864,8 @@ export class Ground {
       this._plaza = this._lay(paving, surface.plaza(), 'Scope Plaza', surface.PAVER * 16, 0,
         { rangeSize: nearbyTriangleRanges(paving.at, 176, 32) });
     }
-    this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena, shadows, benches);
+    // The gardens contribute the second bench row before the fittings are cast.
+    this.gardens = PLAZA && (await this.chunks.preloadId('plaza-gardens', this.arena)).gardens;
     await this.chunks.preloadId('benches-chrysler');
     // Keep long plaza seams together but split the shorter inlays between
     // arena entrances. Cap dense curves without reordering the ribbons.
@@ -887,68 +886,6 @@ export class Ground {
       this._lay(brick, surface.terraceBrick(), 'Pool apron', surface.PAVER * 16, 0, apronRanges(brick));
       this._lay(slabs, surface.entranceStone(), 'Plaza stone bands', 1, 0, apronRanges(slabs));
       layJoints(seams, 'Plaza control joints', 40);
-      // Split at gaps between planting beds and tree wells. Cap dense
-      // foliage runs at 288 triangles.
-      const groupedSurfaces = new Set([
-        surface.concrete(), surface.bronze(),
-        surface.ribbed(), surface.galleryShrubs(), surface.planting(), surface.planterFinish(),
-        // Successive coping stones alternate between opposite sides of the pool.
-        surface.poolRim(),
-      ]);
-      const lightStandard = surface.castStone(), globe = surface.globe();
-      const terrace = surface.terraceStone(), fascia = surface.poolFascia(), granite = surface.granite();
-      const pool = this.gardens.surface, apron = surface.poolApron();
-      const cloth = surface.flagCloth(), ripples = surface.ripples();
-      const froth = surface.aeration(), plume = surface.poolPlume(), flagpoles = surface.aluminium();
-      this.chunks.addStatic('plaza-gardens', this.gardens.group, {
-        // Use the street furniture tiers for the seat walls' opaque fittings.
-        // Transparent ripples keep their live buffers.
-        ...gardenSeats,
-        // A whole flag includes its fixed hoist. Its 1.94 m of cloth can
-        // never reach farther than 2 m from that edge, even at full gust.
-        cullRanges({ geometry, material, isPoints, userData }) {
-          if (material === ripples) return 'bounds';
-          if (isPoints) return !!userData.airborneCount;
-          return (material === cloth || geometry.attributes.position.usage === THREE.StaticDrawUsage) &&
-            (!geometry.index || geometry.index.usage === THREE.StaticDrawUsage);
-        },
-        // The initial high arcs span the nozzles and crest to within
-        // 1 cm. Low drops can travel up to 0.78 m from their landing.
-        rangePadding: mesh => mesh.isPoints ? 0.8 : mesh.material === cloth ? 2 : 0,
-        rangeSize({ material, geometry, isPoints, userData }) {
-          if (isPoints) return userData.airborneCount;
-          if (material === cloth) return geometry.index.count / (3 * FLAG_COUNT);
-          // Take a quarter of each 52-quad water row. Each brick course
-          // wraps all four sides, so stop at each corner of the apron.
-          if (geometry === pool.geometry) return 26;
-          if (material === apron) return 2;
-          if (geometry.index) return 36;
-          const xyz = geometry.attributes.position.array;
-          // Keep each globe intact. Its 20 sectors have 22 triangles each.
-          if (material === globe) return 440;
-          // The foot, shaft and arms share a 12-triangle stride. Split at
-          // gaps between posts and cap runs at the size of a rib and arm.
-          if (material === lightStandard) return nearbyPartRanges(xyz, {
-            trianglesPerPart: 12, radius: 4, maxParts: 10,
-          });
-          // Each facing stone spans four quads per profile row, including
-          // the bevels. Split after two bays and cap short corner runs.
-          if (material === fascia) return nearbyPartRanges(xyz, {
-            trianglesPerPart: 8, radius: 2 * SEAT_PITCH, maxParts: 12,
-          });
-          if (material === terrace) return nearbyTriangleRanges(xyz, 26, 240);
-          // Cap granite basin and wall runs at 96 triangles, the size of one pool nozzle.
-          if (material === granite) return nearbyTriangleRanges(xyz, 26, 96);
-          // Split the white water at gaps between jets without reordering transparent faces.
-          if (material === froth) return nearbyTriangleRanges(xyz, 15);
-          // Four rows of six quads per range keep each jet's three fans separate.
-          if (material === plume) return 48;
-          // Three runs cover the mount and cleats. Keep the shaft and finial
-          // together, then split at the jump down to the next pole's base.
-          if (material === flagpoles) return nearbyTriangleRanges(xyz, 10.8, 104);
-          return groupedSurfaces.has(material) ? nearbyTriangleRanges(xyz, 6, 288) : 36;
-        },
-      });
     }
     if (this.arena) {
       this._lay(this.arena.apron, surface.entranceStone(), 'Arena entry paving', 1, 0, panels);
