@@ -1,5 +1,5 @@
-import { Mesh } from 'three';
-import { epworthStone } from './materials.js';
+import { Group, Mesh } from 'three';
+import { epworthStone, towerGlass } from './materials.js';
 import { STREET } from './landmarks/Podium.js';
 import { epworth, epworthWalls } from './landmarks/Epworth.js';
 import { andrews } from './landmarks/Andrews.js';
@@ -19,6 +19,10 @@ export { addEastBrambleton, eastCorner } from './landmarks/EastBrambleton.js';
 // The limestone batch extends from the courthouse to the Custom House.
 export { addSkyline } from './landmarks/Skyline.js';
 export { customHouse, customHouseId } from './landmarks/CustomHouse.js';
+
+// Boush and the Exchange block contribute to the same reflection batch.
+export { addBoush } from './landmarks/Boush.js';
+export { addExchangeBlock } from './landmarks/Exchange.js';
 
 // The southern paths and facades use the same row plan. All four
 // edges contribute to the street's material batches in footprint order.
@@ -40,4 +44,13 @@ export function buildEpworth(mass, site, shadows) {
 export function buildAndrews(mass, site, shadows, { streetBrick, towerPanes, roofDecks }) {
   const entry = andrews(mass, streetBrick, towerPanes, roofDecks, site, shadows);
   return { group: entry.screens, ...entry };
+}
+
+export function buildTowerGlass(panes) {
+  if (panes.empty) return { group: new Group() };
+  const glass = new Mesh(panes.geometry(), towerGlass());
+  glass.name = 'Monticello, Granby and Rotunda glazing';
+  glass.receiveShadow = true;
+  glass.position.y = STREET;
+  return { group: glass, glass };
 }
