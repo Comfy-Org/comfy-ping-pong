@@ -777,23 +777,38 @@ function dockShutter({ trim }, { frames, mullions }, x, z, width, sill, head) {
   }
 }
 
-// Keep the scored apron and its trench behind the brick edge of the
-// public walk. Line up the cover sections with the three slab joints.
+// Begin flush at the back of the through walk. Pitch the concrete
+// from the shutter down to a level trench, with a short transition
+// on the street side. Keep the four slab joints aligned through it.
 function dockApron({ shade, trim }, { frames, mullions }, centre, edge, width, depth, sill) {
-  const pitch = width / 4, drain = edge + 0.55;
-  const rows = [[edge, drain - 0.103], [drain + 0.103, edge + depth - 1.7], [edge + depth - 1.68, edge + depth]];
-  trim.box(width, sill - STREET - 0.02, depth, centre, STREET, edge + depth / 2);
-  frames.box(width, 0.011, 0.19, centre, sill - 0.02, drain);
-  for (const d of [-0.093, 0.093]) mullions.box(width, 0.017, 0.018, centre, sill - 0.017, drain + d);
-  for (let i = 0; i < 4; i++) {
-    const x = centre + (i - 1.5) * pitch;
-    for (const [a, b] of rows) {
-      shade.box(pitch - 0.019, 0.024, b - a, x, sill - 0.024, (a + b) / 2);
-    }
-    for (let j = 0; j < 20; j++) {
-      const u = ((j + 0.5) / 20 - 0.5) * pitch;
-      trim.box(0.036, 0.01, 0.168, x + u, sill - 0.01, drain);
-    }
+  const pitch = width / 4, drain = edge + 0.67, grate = STREET + 0.018;
+  const end = edge + depth, split = end - 1.69;
+  const rows = [
+    [edge, drain - 0.103, STREET, grate],
+    [drain + 0.103, split - 0.01, grate, sill],
+    [split + 0.01, end, sill, sill],
+  ];
+  for (const [a, b, low, high] of rows) {
+    const slab = (batch, x, span, bed) => {
+      const g = new THREE.BoxGeometry(span, 1, b - a);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const y = p.getZ(i) < 0 ? low : high;
+        const bottom = bed ? STREET - 0.04 : y - 0.024;
+        p.setY(i, p.getY(i) < 0 ? bottom : y - (bed ? 0.02 : 0));
+      }
+      g.computeVertexNormals();
+      batch.add(g, x, 0, (a + b) / 2);
+    };
+    slab(trim, centre, width, true);
+    for (let i = 0; i < 4; i++) slab(shade, centre + (i - 1.5) * pitch, pitch - 0.019, false);
+  }
+  trim.box(width, 0.026, 0.02, centre, sill - 0.046, split);
+  frames.box(width, 0.011, 0.19, centre, grate - 0.02, drain);
+  for (const d of [-0.093, 0.093]) mullions.box(width, 0.017, 0.018, centre, grate - 0.017, drain + d);
+  for (let j = 0; j < 80; j++) {
+    const x = centre + ((j + 0.5) / 80 - 0.5) * width;
+    trim.box(0.036, 0.01, 0.168, x, grate - 0.01, drain);
   }
 }
 
@@ -863,7 +878,7 @@ function northDock(structure, facade, x0, x1, z0, pitch) {
   const rear = z0 + depth, sill = STREET + 0.12, head = FLOOR - 0.19;
   const half = pitch / 2 - 0.35;
   dockShutter(structure, facade, centre, rear - 0.31, pitch - 2.14, sill, head);
-  dockApron(structure, facade, centre, z0 + 0.12, 2 * half - 1.13, depth - 0.36, sill);
+  dockApron(structure, facade, centre, z0, 2 * half - 1.13, depth - 0.24, sill);
   for (const side of [-1, 1]) {
     // Carry the batter through the three reveal panels. The recessed
     // bed shows between the pours and below the narrow metal head.
@@ -1152,7 +1167,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   cladding(structure);
   // The roof screens supply their own sweep coordinates. Add them
   // after projecting the vertical cuts on the walls below.
-  hallRoof(structure, plan, shadows);
+  hallRoof(structure, { ...plan, stageInset }, shadows);
   group.add(panels.mesh(travertine(), 'Travertine screens and ticket windows'));
   foyer(group, facade, shade, x, z, w - 2 * setback, d - 2 * setback, bearings.plazaPitch, lights);
   stairScreens(group, hallLobbyPlan({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 }));
