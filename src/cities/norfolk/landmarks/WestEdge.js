@@ -11,7 +11,7 @@ import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, sash } from './StreetFront.js';
 import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
-import { dormerCheeks, rowDormer, terraceHip, terraceStack, yarmouthWall } from './Yarmouth.js';
+import { dormerCheeks, rowDormer, terraceHip, terraceStack, workshopEntry, yarmouthWall } from './Yarmouth.js';
 import { gardenTower, kilnOutline, originalStudio, studioPiers } from './GlassStudio.js';
 import { hallClerestory, hallCourt, hallOutline, studioCorner } from './WestCivic.js';
 import { westUpper, westWall } from './WestFront.js';
@@ -171,8 +171,10 @@ export function westEdge(mass, bricks, b, glass, decks) {
   const wall = i => face(mass, ring[i], ring[(i + 1) % ring.length]);
   const terrace = terraceWalls.get(id);
   const bay = id === 407401919;
+  const workshop = id === 407401931;
   const outline = id === 1180514588 ? dukeOutline(ring)
     : bay ? buteHouseBay(mass, glass, ring, top)
+    : workshop ? [...ring, ...workshopEntry(mass, glass, bricks, wall(entrance), top, tone)]
     : hall ? hallOutline(mass, bricks, ring, base, top, foot, tone)
     : deck ? deckOutline(ring, bricks, base, foot)
     : terrace ? ring.flatMap((p, i) => terrace.includes(i)
@@ -202,7 +204,7 @@ export function westEdge(mass, bricks, b, glass, decks) {
       if (id === 1180514588 && (i === 2 || i === 6)) return dukeWing(mass, bricks, glass, f, top);
       // The red brick continues past the porch roof on the entry wall.
       const porch = loop === ring && hall && i === entrance;
-      const inset = loop === ring && terrace?.includes(i);
+      const inset = loop === ring && (terrace?.includes(i) || (workshop && i === entrance));
       if (!deck && !inset && !(hall && hallCourt(i))) {
         // Continue the bond across the narrow strip beyond the bay.
         const bond = bay && i === 6 ? { offset: -f.length } : undefined;
