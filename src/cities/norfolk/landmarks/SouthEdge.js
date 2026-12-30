@@ -95,13 +95,12 @@ function workshopRoof(mass, { length, rect, band }, y) {
 
 // Return the brick courses into each display recess, stopping at
 // the bronze frames. The entrance has glazed splays instead.
-function brickDisplays(mass, glass, bricks, layout, top, tone) {
-  const depth = 0.43;
+function brickDisplays(mass, glass, bricks, layout, top, tone, depth = 0.43) {
   const shop = boulevardDisplays(mass, glass, bricks, layout, top, tone, depth);
   const { point, start, end, pitch } = layout;
   const count = Math.round((end - start) / pitch);
   for (let j = 0; j < count; j++) {
-    if (j === Math.floor(count / 2)) continue;
+    if (layout.x != null && j === Math.floor(count / 2)) continue;
     const mid = start + (j + 0.5) * pitch;
     const l = mid - pitch / 2 + 0.26, r = mid + pitch / 2 - 0.26;
     brickFace(bricks, point(l), point(l, -depth), shop.head, tone, 0.54, { offset: -l - depth, rise: 0.54 });
@@ -132,6 +131,36 @@ function laneGrille({ band }, x) {
       band(mid - 0.266, mid + 0.266, 0.031, 0.036, d, slate, d - 0.042);
     }
   }
+}
+
+// The two-storey workshop turns from a two-bay front to five displays.
+// Keep the side frames shallow enough to clear the entrance splay and
+// preserve the narrow brick pier below the first pair of upper sills.
+function workshopCorner(mass, glass, bricks, building, tone) {
+  const front = shopEntry(building), side = shopEntry(building, 1);
+  const displays = {}, cuts = {};
+  for (const run of [front, side]) {
+    const depth = run === front ? 0.43 : 0.31;
+    const shop = brickDisplays(mass, glass, bricks, run, workshopFoot, tone, depth);
+    displays[run.edge] = shop;
+    cuts[run.edge] = shop.returns;
+  }
+  const wall = face(mass, front.point(0), front.point(front.end));
+  shopThreshold(mass, wall, front.x);
+  laneGrille(wall, front.x);
+
+  // Wrap one chamfered shoe around both jambs. Take each leg from
+  // its own wall so the metal post meets the two transoms on the skew.
+  const corner = (width, out) => [
+    front.point(front.end - width, out), front.point(front.end + out - 0.077, out),
+    side.point(0.077 - out, out), side.point(width, out), side.point(width, -width),
+  ];
+  const shoe = corner(0.253, 0.229), post = corner(0.113, 0.183);
+  mass.loft(shoe, shoe, 0, 0.41, stone);
+  mass.loft(shoe, corner(0.24, 0.218), 0.41, 0.462, precast, { cap: true });
+  mass.loft(post, post, 0.462, 3.41, slate);
+  mass.loft(post, corner(0.25, 0.283), 3.41, 3.56, precast, { cap: true });
+  return { displays, cuts };
 }
 
 function moseleyFront(mass, glass, bricks, building, top, tone) {
@@ -225,6 +254,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   // crown still follow the original mapped frontage.
   let entry;
   const cornerShop = id === 407401841, loopShop = id === 407402789, laneShop = id === 407403058;
+  if (id === 407402639) entry = workshopCorner(mass, glass, bricks, b, tone);
   if (cornerShop) entry = brickDisplays(mass, glass, bricks, shopEntry(b), workshopFoot, tone);
   if (loopShop || laneShop) {
     const layout = shopEntry(b);
@@ -248,11 +278,11 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   const cuts = entry?.cuts ?? (entry ? { [entry.edge]: entry.returns } : null);
   const walls = cuts ? ring.flatMap((p, i) => cuts[i] ? [p, ...cuts[i]] : [p]) : ring;
   const factory = id === 407402639 || cornerShop;
-  if (factory) workshopBlock(mass, bricks, glass, ring, top, tone, cornerShop ? { edge: entry.edge, walls } : null);
+  if (factory) workshopBlock(mass, bricks, glass, ring, top, tone, cuts, walls);
   else mass.block(walls, { top, tone, roof: row ? slate : roofs[1] });
   // The shops close up above their awnings. The coping follows the
   // original street line while the plinth turns into the doorway.
-  const crown = cornerShop || loopShop || laneShop || id === 407247287 ? ring : walls;
+  const crown = factory || loopShop || laneShop || id === 407247287 ? ring : walls;
   walls.forEach((a, i) => {
     const end = walls[(i + 1) % walls.length];
     if (!factory) brickFace(bricks, a, end, top, tone);
