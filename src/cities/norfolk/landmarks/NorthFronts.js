@@ -2,7 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { deckExit, recessedShopEdge, shopLayout, shopReturn, tazewellTrim } from './Tazewell.js';
 import { paintedFront, stoneFront } from './TazewellPair.js';
 import { entranceLights, visitorFront } from './CityHallDetails.js';
-import { civicBay, civicEntry, deckCount, deckFloors, garageBays, hotelTrim } from './CityHallFronts.js';
+import { civicBay, civicEntry, deckCount, deckFloors, deckStair, garageBays, hotelTrim } from './CityHallFronts.js';
 import { hotelPodium } from './HotelArcade.js';
 import { hotelEntrance, hotelUpper } from './CityHallHotel.js';
 import { doors } from './NorthTrim.js';
@@ -95,10 +95,12 @@ function deck(mass, glass, bricks, f, top, edge) {
   const backing = stair ? pitch : w;
   for (let j = 0; j < floors; j++) {
     const y = j * dy;
-    panel(0, backing, y + 0.92, y + dy - 0.31, recess, 0.04, slate);
-    band(0, w, y + 0.78, y + 0.96, 0.19, cornice);
+    if (!stair || j) {
+      panel(0, backing, y + 0.92, y + dy - 0.31, recess, 0.04, slate);
+      panel(0, backing, y + 1.16, y + 1.23, silver, 0.11);
+    }
+    band(stair && !j ? deckStair.right : 0, w, y + 0.78, y + 0.96, 0.19, cornice);
     band(0, w, y + dy - 0.31, y + dy, 0.25, precast);
-    panel(0, backing, y + 1.16, y + 1.23, silver, 0.11);
   }
   for (let i = 0; i <= count; i++) {
     const x = pitch * i;
@@ -106,22 +108,13 @@ function deck(mass, glass, bricks, f, top, edge) {
   }
   garageBays(bricks, f, top, floors, count, edge);
   if (stair && w > 6) {
-    const right = Math.min(6.1, w - 0.28);
-    deckExit(mass, f, right, dy, floors);
-    for (let j = 0; j < floors; j++) {
+    const { left, right } = deckStair;
+    deckExit(mass, glass, f, dy, floors);
+    for (let j = 1; j < floors; j++) {
       const y = j * dy;
-      if (j === 0) {
-        // Align the four ground lights to the jambs and meeting rail.
-        const x = (0.48 + right) / 2;
-        const edges = [0.48, x - 1.06, x, x + 1.06, right];
-        for (let k = 0; k < 4; k++) {
-          glass.panel(f.point(edges[k]), f.point(edges[k + 1]), 0.09, dy - 0.2, windows[0], 0.35, sky);
-        }
-        continue;
-      }
       for (let k = 0; k < 3; k++) {
-        const x = 0.48 + k * (right - 0.48) / 3;
-        glass.panel(f.point(x), f.point(x + (right - 0.48) / 3 - 0.09), y + 0.28, y + dy - 0.2, windows[0], 0.35, sky);
+        const x = left + k * (right - left) / 3;
+        glass.panel(f.point(x), f.point(x + (right - left) / 3 - 0.09), y + 0.28, y + dy - 0.2, windows[0], 0.35, sky);
       }
     }
     for (const x of [0.1, right]) band(x, x + 0.26, 0, top + 0.44, 0.46, masonry[2]);

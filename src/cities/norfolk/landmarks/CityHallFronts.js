@@ -107,6 +107,14 @@ export const deckCount = width => Math.max(1, Math.round(width / 7.65));
 export const deckFloors = 4;
 const deckDepth = 4.4;
 
+// The stair faces the paired grates on the West Tazewell landing.
+// Share the same splay between the concrete cut and the glazed returns.
+export const deckStair = { left: 0.48, right: 6.1, half: 1.34, depth: 1.05, head: 2.46 };
+export function deckRecess(point) {
+  const { left, right, half, depth } = deckStair, x = (left + right) / 2;
+  return [point(x - half), point(x - 1.16, -depth), point(x + 1.16, -depth), point(x + half)];
+}
+
 // One continuous floor behind the four Tazewell openings, stopping
 // at the glazed stair. Keep the brick and columns on the survey line.
 export function deckShell(mass, ring, top, tone) {
@@ -114,7 +122,12 @@ export function deckShell(mass, ring, top, tone) {
   const count = deckCount(length), pitch = length / count, dy = top / deckFloors;
   const l = pitch + 0.28, r = length - 0.28;
   const wall = [point(l), point(l, -deckDepth), point(r, -deckDepth), point(r)];
-  mass.block([...ring.slice(0, 7), ...wall, ...ring.slice(7)], { top, tone, roof: t.roofs[1] });
+  const opening = deckRecess(point);
+  mass.block([...ring.slice(0, 7), ...opening, ...wall, ...ring.slice(7)], { top, tone, roof: t.roofs[1] });
+  mass.block(opening.slice().reverse(), { base: deckStair.head, top, tone, roof: t.roofs[1], soffit: true, edges: false });
+  for (const [a, b] of [[ring[6], opening[0]], [opening[3], ring[7]]]) {
+    mass.panel(a, b, 0, 0.58, t.bronze, 0.056, t.masonry[2]);
+  }
   mass.panel(wall[0], wall[1], 0, top, t.slate, 0.016);
   mass.panel(wall[2], wall[3], 0, top, t.slate, 0.016);
   for (let i = 2; i < count; i++) {
@@ -211,14 +224,14 @@ export function garageBays(bricks, f, top, floors, count, edge) {
     band(a - 0.5, a + 0.5, top + 0.29, top + 0.384, 0.49, t.lintel);
   }
   if (!tazewell || w < 6) return;
-  const end = Math.min(6.1, w - 0.28);
+  const { left, right: end, half } = deckStair;
   for (let j = 0; j < floors; j++) {
     const y = j * dy;
     if (j) band(0.35, end, y + 0.16, y + 0.28, 0.433, t.silver);
     else {
-      const x = (0.48 + end) / 2;
-      band(0.35, x - 1.06, 0.02, 0.28, 0.433, t.silver);
-      band(x + 1.06, end, 0.02, 0.28, 0.433, t.silver);
+      const x = (left + end) / 2;
+      band(0.35, x - half, 0.02, 0.28, 0.433, t.silver);
+      band(x + half, end, 0.02, 0.28, 0.433, t.silver);
     }
     panel(0.35, end, y + dy - 0.86, y + dy - 0.79, t.slate, 0.376);
   }
