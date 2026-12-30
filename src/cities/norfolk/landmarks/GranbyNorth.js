@@ -1,4 +1,5 @@
-import { hallFronts } from './GranbyHall.js';
+import { edgeFrame } from './Frontage.js';
+import { hallFronts, hallSplit } from './GranbyHall.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, lights, windowBay } from './StreetFront.js';
 import { roofSheets } from './parts.js';
@@ -193,25 +194,93 @@ export function wilsonCorner(granby, ring, glass, decks) {
   workshop(granby, [b, shoulder, west, jog, mid], 6.94, masonry[2], glass, decks, 'print');
 }
 
-// 813–819. The taller glazed hall stands in front of a deeper, lower
-// service shed. Follow the splayed north wall towards the alley.
-export function northShowrooms(granby, [sw, nw, ne, se], glass, decks) {
-  const { mass, brick } = granby;
+// Continue the party wall between the two showrooms through to the
+// loading court. The same bay limits set the dropped curbs in the lane.
+export function showroomPlan([sw, nw, ne, se]) {
+  const joint = 1 - hallSplit / edgeFrame(ne, se).length;
   const a = along(ne, nw, 0.52), b = along(se, sw, 0.58);
-  const hall = [ne, se, b, a], shed = [a, b, sw, nw];
-  hallFronts(granby, glass, decks, hall);
-  mass.block(shed, { top: 5.16, tone: masonry[2], roof: roofs[0] });
-  around(mass, shed, (f, i) => {
-    if (i === 0) return;
-    const { length: w, band, point } = f;
-    brickFace(brick, point(0), point(w), 5.16, masonry[2]);
-    band(0, w, 5, 5.36, 0.12, precast, -0.41);
-    if (i === 1) return;
-    const count = Math.round(w / 5.3);
-    for (let j = 0; j < count; j++) {
-      const x = (j + 0.5) * w / count;
-      if (i === 2 && j % 2) band(x - 1.81, x + 1.81, 0, 3.76, 0.08, slate);
-      else windowBay(f, x, 3.51, 2.54, 1.64, j, 0, 4);
+  const rear = edgeFrame(sw, nw), side = edgeFrame(nw, a);
+  const width = rear.length, pitch = side.length / 4;
+  const cuts = [0, joint / 2, joint, (2 * joint + 1) / 3, (joint + 2) / 3, 1];
+  const bays = cuts.slice(1).map((end, i) => ({
+    start: width * cuts[i], end: width * end, door: i === 1 || i === 3,
+  }));
+  const flank = Array.from({ length: 4 }, (_, i) => ({ start: i * pitch, end: (i + 1) * pitch }));
+  return { a, b, rear, side, bays, flank };
+}
+
+// Cut the entire jamb into the shell, then bridge each opening with
+// brick above a cast lintel. Keep the window heads level along the alley.
+function serviceWall({ mass, brick }, glass, wall, bays, top, tone) {
+  const { point, band, length } = wall;
+  const outline = [point(0)];
+  const bond = (l, r, y, h) =>
+    brickFace(brick, point(l), point(r), h, tone, y, { offset: l, rise: y });
+  let last = 0;
+  for (const [i, { start, end, door }] of bays.entries()) {
+    const x = (start + end) / 2;
+    const half = door ? 1.94 : (end - start) * 0.37;
+    const l = x - half, r = x + half, depth = door ? 0.42 : 0.25;
+    const sill = door ? 0 : 1.58, head = top - 0.91;
+    const back = face(mass, point(l, -depth), point(r, -depth));
+    outline.push(point(l), point(l, -depth), point(r, -depth), point(r));
+    bond(last, l, 0, top);
+    last = r;
+    band(l, r, head, top, 0, tone, -depth);
+    bond(l, r, head, top);
+    band(l - 0.17, r + 0.17, head, head + 0.24, 0.065, precast, -depth);
+    if (door) {
+      // Steel sectional doors with a single band of vision lights.
+      back.panel(0, 2 * half, 0, head, recess, 0.028);
+      const pitch = head / 7;
+      for (let k = 0; k < 7; k++) {
+        if (k === 4) lights(glass, back, 0.07, 2 * half - 0.07, k * pitch, (k + 1) * pitch, 4, slate, i);
+        else back.band(0.07, 2 * half - 0.07, k * pitch + 0.024, (k + 1) * pitch, 0.074, roofs[2]);
+      }
+      band(l, r, 0, 0.045, 0, slate, -depth);
+    } else {
+      band(l, r, 0, sill, 0, tone, -depth);
+      bond(l, r, 0, sill);
+      band(l - 0.1, r + 0.1, sill - 0.15, sill, 0.085, precast, -depth);
+      lights(glass, back, 0, 2 * half, sill, head, 5, slate, i);
+      for (let k = 1; k <= 2; k++) {
+        const y = sill + k * (head - sill) / 3;
+        back.band(0, 2 * half, y - 0.032, y + 0.032, 0.094, slate);
+      }
     }
-  });
+  }
+  bond(last, length, 0, top);
+  return outline;
+}
+
+export function northShowrooms(granby, ring, glass, decks) {
+  const { mass } = granby;
+  const [sw, nw, ne, se] = ring;
+  const { a, b, rear, bays, flank } = showroomPlan(ring);
+  hallFronts(granby, glass, decks, [ne, se, b, a]);
+
+  const joint = bays[1].end;
+  const divide = along(b, a, joint / rear.length), step = rear.point(joint);
+  const wings = [
+    { roof: [divide, b, sw, step], top: 4.72, tone: masonry[2], openings: bays.slice(0, 2) },
+    { roof: [a, divide, step, nw], top: 5.62, tone: masonry[3],
+      openings: bays.slice(2).map(({ start, end, door }) => ({ start: start - joint, end: end - joint, door })) },
+  ];
+  for (const { roof, top, tone, openings } of wings) {
+    const [left, right, start, end] = roof;
+    const outline = [left, right, ...serviceWall(granby, glass, face(mass, start, end), openings, top, tone)];
+    if (end === nw) {
+      outline.push(...serviceWall(granby, glass, face(mass, nw, a), flank, top, tone));
+      roofLight(mass, face(mass, step, nw), top);
+    } else outline.push(end);
+    mass.block(outline, { top, tone, edges: false });
+    roofSheets(decks, roof, top + 0.024, 2, end === nw ? 0.86 : 1);
+    around(mass, roof, ({ point, length, band }, i) => {
+      if (!i || (i === 3 && end !== nw)) return;
+      if (i === 1) brickFace(granby.brick, point(0), point(length), top, tone, end === nw ? wings[0].top : 0);
+      band(0, length, top, top + 0.37, 0, tone, -0.32);
+      brickFace(granby.brick, point(0), point(length), top + 0.37, tone, top, { rise: top });
+      band(0, length, top + 0.37, top + 0.51, 0.072, precast, -0.39);
+    });
+  }
 }

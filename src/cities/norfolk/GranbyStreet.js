@@ -1,5 +1,6 @@
 import { artsEntry } from './landmarks/GranbyEast.js';
 import { artsAprons } from './landmarks/GranbyArts.js';
+import { showroomPlan } from './landmarks/GranbyNorth.js';
 import { workshopAprons } from './landmarks/GranbyWorkshops.js';
 import * as THREE from 'three';
 import { walkerDoor, roperDoor } from './landmarks/College.js';
@@ -587,27 +588,65 @@ function curbRuns(granby, runs, side, edge) {
   }
 }
 
-// Behind the showrooms the loading lane ends in the paved yard by
-// the shed. Flare the turn onto the alley and leave the doors flush.
-function showroomYard(roads, walks, kerbs, asphalt) {
-  const [end, turn, next] = roads.find(r => r.id === 753861669).pts;
-  const { point, length } = edgeFrame(turn, end);
+// At the end of the service lane, carry the paving joints out from
+// the workshop piers. The back wall and gutter aren't quite parallel.
+function showroomYard(roads, { walks, borders, landings }, kerbs, asphalt, mass, ring) {
+  const lane = roads.find(r => r.id === 753861669);
+  const [end, turn, next] = lane.pts;
+  const { point, length } = edgeFrame(turn, end), half = lane.width / 2;
   const alley = roads.find(r => r.id === 927060638);
-  const across = edgeFrame(turn, alley.pts.at(-2)).point;
-  for (const dir of [-1, 1]) {
-    const arc = curve(point(dir * 5.5, 2.3), point(dir * 2.3, 2.3), across(5.5, -dir * 2.3));
-    asphalt.shape([turn, ...arc]);
-    kerbs.ribbon(arc, 0.55, false);
+  const bend = alley.pts.at(-2), across = edgeFrame(turn, bend).point;
+  const { rear, side, bays, flank } = showroomPlan(ring);
+  const project = (at, [x, z]) => {
+    const [u, v] = at(0), [a, b] = at(1);
+    return (x - u) * (a - u) + (z - v) * (b - v);
+  };
+  const gutter = s => d => point(project(point, rear.point(s)), half + d);
+  const outer = edgeFrame(bend, alley.pts.at(-3)).point;
+  const verge = s => {
+    const p = side.point(s);
+    const at = project(outer, p) > 0 ? outer : across;
+    return d => at(project(at, p), -alley.width / 2 - d);
+  };
+  const edge = stations => {
+    sidewalkCurb(mass, stations, 0.3);
+    borders.push({ stations, width: 0.3 });
+  };
+  const pave = (wall, curb, { start, end, door }) => {
+    const width = end - start, mid = (start + end) / 2;
+    const inset = door ? 0 : 0.52;
+    const length = edgeFrame(wall.point(mid), curb(mid)(inset)).length;
+    walks.shape([wall.point(start), wall.point(end), curb(end)(0), curb(start)(0)]);
+    landings.push({ width, length, files: 3, at(t, d) {
+      const s = mid - d, far = curb(s)(inset);
+      return wall.point(s).map((v, k) => v + (far[k] - v) * t / length);
+    } });
+  };
+  for (const bay of bays) {
+    pave(rear, gutter, bay);
+    if (!bay.door) edge([gutter(bay.start), gutter(bay.end)]);
   }
-  const apron = [
-    ...curve(point(length - 7, 2.3), point(length - 4, 2.3), point(length - 4, 5.6)),
-    ...curve(point(length + 1.5, 5.6), point(length + 4, 5.6), point(length + 4, 3.1)),
-    ...curve(point(length + 4, 0.3), point(length + 4, -2.3), point(length + 1.5, -2.3)),
-  ];
-  asphalt.shape([...apron, point(length - 7, -2.3)]);
-  kerbs.ribbon([point(5.5, 2.3), ...apron, point(5.5, -2.3), edgeFrame(turn, next).point(14, 2.3)], 0.55, false);
-  walks.shape([point(4, 3.45), point(4, 8.9), point(length - 1, 8.9),
-    point(length - 1, 5.6), point(length - 4, 5.6), point(length - 6, 3.45)]);
+  for (const bay of flank) pave(side, verge, bay);
+
+  // Wrap the corner onto the alley. The offset points towards the
+  // building on both legs, so its sign switches at the turn.
+  const opposite = curve(point(-5.5, half), point(-half, half), across(5.5, alley.width / 2));
+  asphalt.shape([turn, ...opposite]);
+  kerbs.ribbon(opposite, 0.55, false);
+  const arc = d => curve(point(5.5, half + d), point(half + d, half + d), across(5.5, -alley.width / 2 - d));
+  const rim = arc(0), back = arc(1);
+  const stations = rim.map((p, i) => d => p.map((v, k) => v + (back[i][k] - v) * d));
+  asphalt.shape([turn, ...rim]);
+  walks.shape([ring[1], gutter(rear.length)(0), ...rim, verge(0)(0)]);
+  edge([gutter(rear.length), ...stations, verge(0), ...flank.map(bay => verge(bay.end))]);
+
+  const stop = project(point, ring[0]);
+  const cap = Array.from({ length: 13 }, (_, i) => d => {
+    const a = Math.PI * i / 12;
+    return point(stop + (half + d) * Math.sin(a), (half + d) * Math.cos(a));
+  });
+  asphalt.shape([point(length, half), ...cap.map(at => at(0)), point(length, -half)]);
+  edge([...cap, d => point(5.5, -half - d), d => edgeFrame(turn, next).point(14, half + d)]);
 }
 
 export const granbyDrive = 1500301929;
@@ -828,7 +867,6 @@ function autoRow(granby, walk, i, corner, { borders, landings, white }, kerbs, a
 function artsWalks(roads, paths, avenues, kerbs, asphalt, edge, mass) {
   const { brick, walks, borders, downtown } = avenues;
   const granby = roads.find(r => r.id === 47973198);
-  showroomYard(roads, walks, kerbs, asphalt);
   const starkeEnds = {}, laneEnds = {}, northDrive = {}, southDrive = {};
   const wilsonCorner = [], studioCorners = [];
   const loadingLane = 1490455833;
@@ -2376,6 +2414,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   }
   eastWilson(roads.find(r => r.id === eastWilsonId), avenues, kerbs, asphalt, mass);
   wilsonStreet(roads.find(r => r.id === wilsonId), avenues, kerbs, asphalt, mass);
+  showroomYard(roads, avenues, kerbs, asphalt, mass, buildings.find(b => b.id === 407402862).ring);
   artsWalks(roads, paths, avenues, kerbs, asphalt, edge, mass);
   artsAprons({ roads, paths, buildings }, avenues, mass);
   workshopAprons({ roads, paths, buildings }, avenues, mass);

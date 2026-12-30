@@ -8,6 +8,7 @@ const { cornice, lintel, masonry, neonHouse, roofs, silver, slate, studioPaint, 
 // Two shop roofs share the mapped hall. Measure the joint and the
 // changes in paving from the same corner, south along Granby.
 const split = 16.25;
+export { split as hallSplit };
 const windows = [[0.82, 4, 0.26], [4.69, 7.98, 0.26], [9.59, 11.31, 0.91], [12.72, 15.76, 0.26]];
 const vestibule = [5.78, 7.79, 1.03];
 const gate = (windows[2][0] + windows[2][1]) / 2;
