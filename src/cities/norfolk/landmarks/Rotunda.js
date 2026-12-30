@@ -50,16 +50,26 @@ function drumWindows(mass, glass, { length: w, point, panel, band }, bottom, top
   }
 }
 
-// Beam ends on either side of the tall centre light. Turn the cast
-// stone around the reveal and slope the lower arris back to a drip.
+// The beam ends and recessed mezzanine heads share the warm cast
+// finish of the brick base. Return it around the deep entrance soffit.
+const cast = FRONTAGE.brick[0], bevel = FRONTAGE.brick[2];
 function beamEnd(mass, { rect, band }, l, r, front, back) {
   const trim = rect(l, r, front, back);
   mass.loft(rect(l + 0.031, r - 0.031, front - 0.046, back), trim,
-    4.08, 4.139, FRONTAGE.stone, { soffit: true });
-  band(l, r, 4.139, 4.495, front, FRONTAGE.precast, back);
-  band(l, r, 4.495, 4.52, front - 0.023, cornice, back);
-  band(l, r, 4.52, 4.62, front + 0.015, FRONTAGE.precast, back);
-  band(l + 0.032, r - 0.032, 4.061, 4.08, front - 0.049, cornice, front - 0.094);
+    4.08, 4.139, bevel, { soffit: true });
+  band(l, r, 4.139, 4.595, front, cast, back);
+  band(l, r, 4.595, 4.62, front - 0.023, masonry[2], back);
+  band(l + 0.032, r - 0.032, 4.061, 4.08, front - 0.049, masonry[2], front - 0.094);
+}
+
+// Shallow round metal caps sit just above the mortar, in pairs on
+// the broad piers and singly between the paired mezzanine windows.
+function pierCaps(mass, { point, length }, y, paired) {
+  for (const offset of paired ? [-0.17, 0.17] : [0]) {
+    const at = d => point(length / 2 + offset, d);
+    tube(mass, at(0.009), y, at(0.044), y, 0.074, bronze);
+    tube(mass, at(0.044), y, at(0.098), y, 0.069, silver, 0.038);
+  }
 }
 
 // Set the swinging pair behind the fixed lights. Return the jambs
@@ -136,9 +146,9 @@ function boulevardEntry(mass, glass, f, doors, depth, run) {
   doors.panel(mid - 0.012, mid + 0.012, 2.47, 4.08, slate, 0.14);
   lobbyDoors(mass, glass, doors, run);
 
-  // Paired pale beam ends bound the higher ceiling over the centre.
-  band(0, w, 4.08, 4.62, depth + 0.03, FRONTAGE.stone, -2.48);
-  band(1.19, w - 1.19, 4.52, 4.62, 0.15, FRONTAGE.precast, depth);
+  // Paired beam ends bound the higher ceiling over the centre.
+  band(0, w, 4.08, 4.62, depth + 0.03, bevel, -2.48);
+  band(1.19, w - 1.19, 4.52, 4.62, 0.15, cast, depth);
   for (const a of [0.18, w - 1.19]) beamEnd(mass, f, a, a + 1.01, 0.135, depth + 0.032);
   // The raised centre soffit lines up with the two door leaves.
   doors.band(leaf, length - leaf, 4.01, 4.093, 0.165, tires);
@@ -336,8 +346,11 @@ function brickWindows(mass, glass, f, seed, upper) {
       for (const y of [5.75, high - 0.114]) band(l + 0.051, r - 0.051, y, y + 0.054, 0.135, recess, 0.029);
     }
     band(0, w, high - 0.06, high + 0.03, 0.158, tires, -0.38);
-    band(0, w, high + 0.03, 7.74, 0.18, roofs[1], -0.38);
-    band(0, w, high + 0.03, high + 0.062, 0.2, bronze, 0.13);
+    // Leave a slim dark joint on three sides under the soldier course.
+    band(0, w, high + 0.03, 7.74, 0.154, bronze, -0.38);
+    const head = (inset, d) => f.rect(inset, w - inset, d, 0.14);
+    mass.loft(head(0.039, 0.174), head(0.018, 0.225), 7.41, 7.45, bevel, { soffit: true });
+    band(0.018, w - 0.018, 7.45, 7.719, 0.225, cast, 0.14);
   } else {
     // Keep the narrow pressure caps in front of the rail ends. The
     // deeper centre post has a recessed joint between its two covers.
@@ -354,13 +367,13 @@ function brickWindows(mass, glass, f, seed, upper) {
 
 // Run the jamb bond back to the mezzanine frame. The sloping metal
 // sill meets the outside of the brickwork without a projecting shelf.
-function mezzanineWindow(mass, bricks, glass, opening, i) {
+function mezzanineWindow(mass, bricks, glass, opening, i, scale) {
   const { point, length: w } = opening;
   const frame = face(mass, point(0, -0.26), point(w, -0.26));
   brickWindows(mass, glass, frame, i, true);
   for (const u of [0, w]) {
     const front = point(u), back = point(u, -0.23);
-    brickFace(bricks, u ? back : front, u ? front : back, 7.74, masonry[1], 5.16, { rise: 5.16 });
+    brickFace(bricks, u ? back : front, u ? front : back, 7.74, masonry[1], 5.16, { scale, rise: 5.16 });
   }
   frame.band(0, w, 5.16, 5.2, 0.302, tires, -0.38);
   mass.loft(frame.rect(0, w, 0.302, 0.01), frame.rect(0, w, 0.119, 0.01),
@@ -426,8 +439,10 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
   course(-2.67, 0, 4.62, recess);
   course(-0.73, 4.62, shoulder, recess);
 
-  // Curved brick piers return to deeply set flat shopfronts. Continue
-  // the running bond around the cylinder instead of restarting each bay.
+  // Fit two repeats of the running bond to the three chords of a bay.
+  // The same scale on the returns keeps the bed joints level.
+  const run = 6 * (radius - 0.06) * Math.sin(step / 6);
+  const scale = run / (2 * 1.76);
   function brickArc(from, to, low, high) {
     const n = Math.ceil((to - from) * 3);
     const outer = Array.from({ length: n + 1 }, (_, i) => at(from + (to - from) * i / n, -0.06));
@@ -441,8 +456,9 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
     mass.block([...outer, ...back],
       { base: low, top: high, tone: masonry[1], edges: false, soffit: true });
     for (let i = 0; i < n; i++) {
-      const offset = ((from + (to - from) * i / n) * step * radius) % 1.76;
-      brickFace(bricks, outer[i], outer[i + 1], high, masonry[1], low, { offset, rise: low });
+      // The brick face reads back from its second endpoint.
+      const offset = -(from + (to - from) * (i + 1) / n) * run;
+      brickFace(bricks, outer[i], outer[i + 1], high, masonry[1], low, { scale, offset, rise: low });
     }
   }
   // The canopy over the boulevard is a thin horizontal blade. The
@@ -454,13 +470,13 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
     const left = street ? 0.18 : 0.51, right = w - left;
     const doors = face(mass, point(left, depth), point(right, depth));
     const head = street ? 4.53 : 2.69;
-    brickFace(bricks, point(left, 0.16), point(left, depth), head, masonry[1], 0, {});
-    brickFace(bricks, point(right, depth), point(right, 0.16), head, masonry[1], 0, {});
+    brickFace(bricks, point(left, 0.16), point(left, depth), head, masonry[1], 0, { scale });
+    brickFace(bricks, point(right, depth), point(right, 0.16), head, masonry[1], 0, { scale });
     const distance = Math.sqrt((radius - 0.24) ** 2 - (w / 2) ** 2) + depth;
     entryPaving(mass, bricks, doors, distance, radius, street);
     for (const [a, b] of [[0, left], [right, w]]) {
       band(a, b, 0, 4.62, 0.16, masonry[2], -2.46);
-      brickFace(bricks, point(a, 0.16), point(b, 0.16), 4.62, masonry[1], 0, {});
+      brickFace(bricks, point(a, 0.16), point(b, 0.16), 4.62, masonry[1], 0, { scale });
     }
     if (street) boulevardEntry(mass, glass, f, doors, depth, radius - distance);
     else {
@@ -484,7 +500,11 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
   }
 
   for (let i = 0; i < bays; i++) {
-    if (i % 2 === 0) brickArc(i + 0.64, i + 1.36, 0, 4.62);
+    if (i % 2 === 0) {
+      brickArc(i + 0.64, i + 1.36, 0, 4.62);
+      // Leave the four entrance piers to the existing wall lamps.
+      if (![12, 14, 28, 30].includes(i)) pierCaps(mass, chord(i + 1, 0.24, -0.06), 4.41, true);
+    }
     if (i === 14 || i === 30) entrance(i, i === 30);
     else if (i % 2 === 0) {
       const f = chord(i, 1.32, -0.48);
@@ -500,16 +520,22 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
         band(u - 0.13, u + 0.13, 0.12, 4.08, 0.34, masonry[2], -0.42);
         const jamb = u + side * 0.13;
         brickFace(bricks, point(jamb, side > 0 ? 0.34 : 0.09), point(jamb, side > 0 ? 0.09 : 0.34),
-          4.08, masonry[1], 0.356, { rise: 0.356 });
+          4.08, masonry[1], 0.356, { scale, rise: 0.356 });
         const post = u + side * 0.184;
         band(post - 0.044, post + 0.044, 0.356, 4.08, 0.168, tires);
         band(a, a + 0.26 * w, 4.014, 4.08, 0.151, tires);
       }
     }
     brickArc(i - 0.5, i + 0.5, 4.62, 5.16);
+    // Follow each brick facet with a flush bed joint above the openings.
+    for (const k of [-1, 0, 1]) {
+      const bed = chord(i + k / 3, 1 / 3, -0.06);
+      bed.panel(0, bed.length, 4.75, 4.774, masonry[2], 0.022);
+    }
     brickArc(i + 0.33, i + 0.67, 5.16, 7.74);
+    pierCaps(mass, chord(i + 0.5, 0.34, -0.06), 7.49, i % 2 === 0);
     brickArc(i - 0.5, i + 0.5, 8.01, shoulder);
-    mezzanineWindow(mass, bricks, glass, chord(i, 0.66, -0.06), i);
+    mezzanineWindow(mass, bricks, glass, chord(i, 0.66, -0.06), i, scale);
   }
   // Fit ten upright bricks to each facet of the continuous course
   // over the piers and recessed window heads.
@@ -521,7 +547,6 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
       f.panel(j * unit + 0.006, (j + 1) * unit - 0.006, 7.75, 8, masonry[1], 0.006);
     }
   }
-  course(0.04, 4.75, 4.86, masonry[2]);
   course(0.06, shoulder - 0.24, shoulder - 0.11, masonry[1]);
   // Graphite frame above the brick plinth. Keep the round shafts
   // outboard of both the folded panels and the flat window chords.
