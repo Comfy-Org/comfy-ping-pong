@@ -144,7 +144,8 @@ export function northEdge(mass, bricks, decks, b, glass) {
     if (id === 408624577 && i === 3) return; // Recessed displays opposite the deck.
     if (masonryWall && !hotel) brickFace(bricks, a, next, eaves, tone);
     const foot = masonryWall ? stone : brown;
-    mass.panel(a, next, 0, 0.58, bronze, 0.056, foot);
+    // The deck plinth stops at the recessed stair doors.
+    if (id !== 408624594 || i !== 6) mass.panel(a, next, 0, 0.58, bronze, 0.056, foot);
     mass.panel(a, next, eaves - 0.44, eaves, cornice, 0.056, lintel);
   });
   const spans = northFronts(mass, glass, bricks, ring, id, eaves);

@@ -1,4 +1,5 @@
 import { FRONTAGE as t } from '../materials.js';
+import { deckRecess, deckStair } from './CityHallFronts.js';
 import { brickFace, face, lights, sash } from './StreetFront.js';
 import { rainPipe } from './SouthRows.js';
 import { bar, doors } from './NorthTrim.js';
@@ -282,16 +283,57 @@ function shopTrim(mass, f, x, half, door, frame, stone, inset) {
   }
 }
 
-// The west deck's stair fronts the narrow pavement. Fit the exit
-// in the glazing, with the canopy cantilevered off the brick jambs.
-export function deckExit(mass, { band, point, rect, panel }, right, dy, floors) {
-  const centre = (0.48 + right) / 2;
-  const frame = face(mass, point(0, 0.31), point(right, 0.31));
-  doors(frame, centre, 1.06, t.bronze);
+// The two sidelights turn back under the continuous transom. Carry
+// the steel rails around the splay, stopping at the bronze door stops.
+function stairEntry(mass, glass, { point, band }, x, dy) {
+  const { left, right, half, head, depth } = deckStair;
+  const [a, b, c, d] = deckRecess(point);
+  const back = face(mass, b, c);
+  lights(glass, back, 0, back.length, 0.035, head, 2, t.bronze);
+  doors(back, back.length / 2, 1.06, t.bronze, 2.36);
+  back.band(0, back.length, 0.02, 0.086, 0.164, t.silver);
+  for (const offset of [0.122, 0.143]) {
+    back.band(0.091, back.length - 0.091, 0.086, 0.09, offset + 0.008, t.slate, offset);
+  }
+  // Close the soffit between the concrete opening and the projecting transom.
+  band(x - half, x + half, 2.409, head, 0.35, t.cornice, -0.055);
+  for (const [l, r] of [[left, x - half], [x + half, right]]) {
+    glass.panel(point(l), point(r), 0.09, head, t.windows[0], 0.35, t.sky);
+  }
+  glass.panel(point(left), point(right), head, dy - 0.2, t.windows[0], 0.35, t.sky);
+  for (const [start, end] of [[point(x - half, 0.35), b], [c, point(x + half, 0.35)]]) {
+    const side = face(mass, start, end), w = side.length;
+    lights(glass, side, 0, w, 0.62, head, 1, t.slate);
+    side.band(0, w, 0, 0.61, 0.081, t.slate);
+    for (const [base, top] of [[0.03, 0.28], [0.61, 0.68], [1.018, 1.096]]) {
+      side.band(0, w, base, top, 0.103, t.silver, 0.044);
+    }
+    side.band(0, w, 2.395, head, 0.109, t.bronze);
+  }
+
+  // Extend the paired flags up to the threshold. Keep their centre
+  // joint on the seam between the two grates already in the walk.
+  const front = s => point(x + s * half, 0.42);
+  mass.block([front(-1), front(1), d, c, b, a], { top: 0.022, tone: t.slate, edges: false });
+  for (const sign of [-1, 1]) {
+    const flag = [point(x + sign * 0.012, 0.405), point(x + sign * (half - 0.078), 0.405),
+      point(x + sign * (back.length / 2 - 0.096), 0.176 - depth), point(x + sign * 0.012, 0.176 - depth)];
+    mass.block(sign > 0 ? flag : flag.reverse(), { base: 0.022, top: 0.035, tone: t.precast, edges: false });
+    const u = x + sign * 0.54;
+    band(u - 0.16, u + 0.16, 2.385, head, -0.33, t.slate, -0.58);
+    band(u - 0.121, u + 0.121, 2.371, 2.385, -0.364, t.shop, -0.546);
+  }
+}
+
+// Keep the canopy cantilevered off the brick jambs above the walk.
+export function deckExit(mass, glass, f, dy, floors) {
+  const { band, rect, panel } = f;
+  const { left, right, half } = deckStair, centre = (left + right) / 2;
+  stairEntry(mass, glass, f, centre, dy);
   for (let i = 0; i < floors; i++) {
     const y = i * dy;
     for (let j = 1; j <= 2; j++) {
-      const x = 0.48 + j * (right - 0.48) / 3 - 0.045;
+      const x = left + j * (right - left) / 3 - 0.045;
       band(x - 0.055, x + 0.055, y + (i ? 0.22 : 2.46), y + dy - 0.14, 0.407, t.silver, 0.31);
     }
     band(0.4, right, y + dy - 0.25, y + dy + 0.04, 0.458, t.slate, 0.27);
@@ -306,9 +348,9 @@ export function deckExit(mass, { band, point, rect, panel }, right, dy, floors) 
     band(x - 0.058, x + 0.058, 0.03, dy * floors, 0.439, t.slate);
   }
   for (const s of [-1, 1]) {
-    const u = centre + s * 1.06;
+    const u = centre + s * half;
     band(u - 0.07, u + 0.07, 0.04, 2.52, 0.487, t.bronze, 0.313);
-    const end = s < 0 ? 0.48 : right - 0.1;
+    const end = s < 0 ? left : right - 0.1;
     const l = Math.min(u, end), r = Math.max(u, end);
     band(l, r, 0.28, 0.61, 0.405, t.slate);
     band(l, r, 0.61, 0.68, 0.458, t.silver);
@@ -322,7 +364,7 @@ export function deckExit(mass, { band, point, rect, panel }, right, dy, floors) 
     band(u - 0.08, u + 0.08, dy - 0.021, dy + 0.158, 0.494, t.slate, 0.394);
     band(u - 0.041, u + 0.041, 2.703, 2.76, 1.19, t.bronze, 0.41);
   }
-  band(centre - 1.14, centre + 1.14, 2.41, 2.54, 0.481, t.bronze, 0.31);
+  band(centre - half, centre + half, 2.41, 2.54, 0.481, t.bronze, 0.31);
   band(centre - 1.61, centre + 1.61, 2.76, 2.94, 1.21, t.slate, 0.15);
   band(centre - 1.66, centre + 1.66, 2.94, 3.02, 1.26, t.silver, 0.15);
   band(centre - 0.69, centre + 0.69, 2.72, 2.76, 0.96, t.lintel, 0.79);
