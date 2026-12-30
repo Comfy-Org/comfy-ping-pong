@@ -152,7 +152,8 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   // fit the lane edges independently on each side of the divider.
   const mouth = entryLip.at(-1), exit = exitLip.at(-1);
   const centre = new THREE.Vector2((mouth[0] + exit[0]) / 2, (mouth[1] + exit[1]) / 2);
-  const turn = new THREE.CubicBezierCurve(line.at(-1), new THREE.Vector2(end + 2, 11.05),
+  const tangent = bend.getTangent(1);
+  const turn = new THREE.CubicBezierCurve(line.at(-1), line.at(-1).clone().addScaledVector(tangent, 2),
     new THREE.Vector2(centre.x - 2, centre.y + 0.21), centre);
   const neck = turn.getPoints(10);
   const mouthHalf = (exit[1] - mouth[1]) / 2;
@@ -160,8 +161,13 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   const banks = [[last(-1)], [last(1)]];
   for (let i = 1; i < neck.length; i++) {
     const t = i / (neck.length - 1), p = neck[i];
-    const width = THREE.MathUtils.lerp(3.92, mouthHalf, THREE.MathUtils.smoothstep(t, 0, 0.6));
-    const next = side => [p.x + side * (exit[0] - mouth[0]) * t / 2, p.y + side * width];
+    // Leave one drain course inside the curb returns. Ease its width
+    // and the skew to keep both gutters tangent at the court and
+    // prevent the outer lane clipping the exit curb before the walk.
+    const inset = 0.18 * (4 * t * (1 - t)) ** 2;
+    const width = THREE.MathUtils.lerp(3.92, mouthHalf, THREE.MathUtils.smoothstep(t, 0, 0.6)) - inset;
+    const skew = (exit[0] - mouth[0]) * THREE.MathUtils.smoothstep(t, 0, 1) / 2;
+    const next = side => [p.x + side * skew, p.y + side * width];
     section(last, next);
     if (i < neck.length - 1) {
       banks[0].push(next(-1));

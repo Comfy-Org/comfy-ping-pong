@@ -17,8 +17,14 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
   const centre = base + rise - sphere, rho = sphere + coating;
   const foot = Math.acos((join - centre) / rho), head = Math.asin(opening / rho);
   const x = rho * Math.sin(foot);
-  const roll = new THREE.QuadraticBezierCurve(bed,
-    new THREE.Vector2(x + (join - bed.y) / Math.tan(foot), bed.y), new THREE.Vector2(x, join));
+  // Over the ring beam the coating turns up just inside the collector.
+  // Control the short level run and the longer spherical tangent
+  // independently so the shoulder doesn't flatten into a wide shelf.
+  const seam = new THREE.Vector2(x, join);
+  const tangent = run => new THREE.Vector2(x + run, join - run * Math.tan(foot));
+  const roll = opening
+    ? new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x - 0.92, bed.y), tangent(4.2), seam)
+    : new THREE.QuadraticBezierCurve(bed, tangent((join - bed.y) / Math.tan(foot)), seam);
   const profile = [], slopes = [];
   const shoulder = opening ? 24 : 8;
   for (let i = 0; i < shoulder; i++) {
@@ -51,12 +57,13 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
       0.25 + 0.75 * THREE.MathUtils.smoothstep(r - opening, 0.82, 2.13),
       0.46 + 0.54 * THREE.MathUtils.smoothstep(d, 0, 0.65),
     ) : 1.02;
-    // Carry the pale crown finish across the hood and down to the
-    // warmer, shaded shoulder. Leave the gutter reveal darker.
-    const light = contact * (1.21 - 0.23 * THREE.MathUtils.smoothstep(r, 17, 52));
+    // Neutralise the warm substrate under the white sprayed finish.
+    // Keep the stipple, with cooler sky light down the shoulder.
+    const shoulderShade = THREE.MathUtils.smoothstep(r, 17, 52);
+    const light = contact * (1.22 - 0.09 * shoulderShade);
     const wash = opening ? 1 - THREE.MathUtils.smoothstep(d, 0.48, 1.18) : 0;
-    tint.setXYZ(i, light * (1 + 0.12 * wash), light * (1 + 0.15 * wash),
-      light * (1 + 0.2 * wash));
+    tint.setXYZ(i, light * (1 + 0.12 * wash), light * (1.16 + 0.15 * wash),
+      light * (1.43 + 0.08 * shoulderShade + 0.2 * wash));
     // Unfold the surface along its meridians onto a disc. A metre
     // along the arc always covers the same number of texels, even
     // across the last meridian. Use an unused corner for the hood.
@@ -85,10 +92,10 @@ export function arenaDome(cx, cz, { intrados, soffit, lip, rim }, { sweep, trim,
   sweep(edges, [fold, toe], SIDES);
   sweep(trim, [toe, [lip - 0.89, rim - 0.82], [lip - 1.06, rim - 0.82], bed], SIDES);
 
-  // The clear span fixes the curvature. Flatten the last four metres
+  // The clear span fixes the curvature. Ease the last five metres
   // of rise over the edge beam, tangent to the level collector bed.
   const dome = cap(intrados, CROWN - soffit, soffit, VENT, 80, SIDES,
-    new THREE.Vector2(...bed), bed[1] + 4, COAT);
+    new THREE.Vector2(...bed), bed[1] + 5, COAT);
   shell.add(dome.geometry, cx, 0, cz);
 
   // Lift the shallow hood clear of the shell on a recessed ventilator.
