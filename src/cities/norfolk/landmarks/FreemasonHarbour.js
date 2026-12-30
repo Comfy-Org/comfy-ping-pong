@@ -229,37 +229,76 @@ function endWall(mass, bricks, glass, f, harbour = false) {
   }
 }
 
-// Keep the double doors inside the brick piers, with framed
-// sidelights, a continuous closer rail and a folded canopy hem.
-function harbourShop(mass, { band, panel, rect }, x, width, pitch, entry) {
+function harbourWindow({ band, panel }, x, width, pitch) {
   const l = x - width / 2, r = x + width / 2;
-  for (const t of [l, r]) band(t - 0.052, t + 0.052, entry ? 0.05 : 0.31, 3.14, 0.133, lintel);
-  if (!entry) {
-    band(l - 0.09, r + 0.09, 0.714, 0.793, 0.205, lintel);
-    // Tilt the slats behind the storefront mullions. Alternate open
-    // and shaded lights along the brick street wall.
-    for (let j = 0; j < 3; j++) {
-      const a = l + j * width / 3 + 0.084, b = l + (j + 1) * width / 3 - 0.084;
-      const stop = (Math.round(x / pitch) + j) % 3 ? 9 : 16;
-      for (let i = 0; i < stop; i++) {
-        const y = 2.975 - i * 0.114;
-        panel(a, b, y, y + 0.054, cornice, 0.089, lintel);
-      }
+  for (const t of [l, r]) band(t - 0.052, t + 0.052, 0.31, 3.14, 0.133, lintel);
+  band(l - 0.09, r + 0.09, 0.714, 0.793, 0.205, lintel);
+  // Tilt the slats behind the storefront mullions. Alternate open
+  // and shaded lights along the brick street wall.
+  for (let j = 0; j < 3; j++) {
+    const a = l + j * width / 3 + 0.084, b = l + (j + 1) * width / 3 - 0.084;
+    const stop = (Math.round(x / pitch) + j) % 3 ? 9 : 16;
+    for (let i = 0; i < stop; i++) {
+      const y = 2.975 - i * 0.114;
+      panel(a, b, y, y + 0.054, cornice, 0.089, lintel);
     }
-    for (const u of [x - width / 6, x + width / 6]) {
-      band(u - 0.041, u + 0.041, 0.79, 3.14, 0.164, lintel);
-    }
-    return;
   }
-  const half = width / 3;
-  band(x - half, x + half, 2.48, 2.57, 0.202, bronze);
-  band(x - half, x + half, 0.03, 0.071, 0.295, cornice);
-  for (const s of [-1, 1]) {
-    const pull = x + s * 0.139, mid = x + s * half / 2;
-    band(pull - 0.025, pull + 0.025, 0.87, 1.56, 0.281, FRONTAGE.silver, 0.235);
-    for (const y of [0.92, 1.46]) band(pull - 0.022, pull + 0.022, y, y + 0.048, 0.24, bronze, 0.15);
-    panel(mid - half / 2 + 0.061, mid + half / 2 - 0.061, 0.09, 0.213, FRONTAGE.silver, 0.166);
-    const u = x + s * width * 0.43;
+  for (const u of [x - width / 6, x + width / 6]) {
+    band(u - 0.041, u + 0.041, 0.79, 3.14, 0.164, lintel);
+  }
+}
+
+// Each canopy shelters two bronze leaves and a narrow light on either
+// side. Divide the transom on the jambs, keeping the glass behind the
+// stops and clear of the brick plinth on the flush street fronts.
+function shopEntrance(mass, glass, { point, rect, band, panel }, x, width, seed) {
+  const half = width / 3, outer = width / 2, head = 2.36;
+  const pane = (l, r, y, top, out) => glass.panel(point(l), point(r), y, top,
+    windows[seed % windows.length], out, windows[1]);
+  const sill = depth => rect(x - half - 0.06, x + half + 0.06, depth, 0);
+  mass.loft(sill(0.295), sill(0.251), 0, 0.054, cornice, { cap: true });
+  band(x - half, x + half, 0.054, 0.071, 0.226, FRONTAGE.silver);
+  // A dark gasket closes the gap between the two meeting stiles.
+  panel(x - 0.015, x + 0.015, 0.071, head, FRONTAGE.tires, 0.143);
+  band(x - outer, x + outer, head, head + 0.096, 0.195, bronze);
+  band(x - outer, x + outer, head + 0.096, head + 0.121, 0.205, cornice);
+  band(x - outer, x + outer, 2.704, 2.79, 0.202, lintel);
+  band(x - 0.029, x + 0.029, head + 0.12, 2.71, 0.156, bronze);
+
+  for (const side of [-1, 1]) {
+    const jamb = x + side * half, edge = x + side * outer;
+    const l = Math.min(edge, jamb) + 0.052, r = Math.max(edge, jamb) - 0.052;
+    band(edge - 0.075, edge + 0.075, 0, 2.79, 0.174, lintel);
+    band(edge - 0.036, edge + 0.036, 0.38, 2.71, 0.201, cornice, 0.171);
+    band(jamb - 0.052, jamb + 0.052, 0.054, 2.79, 0.211, bronze);
+    band(l, r, 0, 0.36, 0.152, masonry[2]);
+    band(l, r, 0.36, 0.425, 0.215, lintel);
+    pane(l, r, 0.425, head, 0.088);
+    pane(l, r, head + 0.12, 2.71, 0.088);
+    for (const u of [l, r]) band(u - 0.024, u + 0.024, 0.425, head, 0.128, bronze);
+    band(l, r, 1.085, 1.141, 0.136, bronze);
+
+    const a = Math.min(x, jamb) + 0.009, b = Math.max(x, jamb) - 0.009;
+    pane(a, b, head + 0.12, 2.71, 0.107);
+    // Keep the kick plates ahead of the plinth and seat the pulls
+    // on small backplates beside the meeting stiles.
+    band(a, b, 0.071, head, 0.135, bronze);
+    pane(a + 0.087, b - 0.087, 0.332, head - 0.094, 0.148);
+    panel(a + 0.06, b - 0.06, 0.095, 0.284, FRONTAGE.silver, 0.151);
+    for (const u of [a + 0.043, b - 0.043]) band(u - 0.043, u + 0.043, 0.071, head, 0.173, bronze, 0.134);
+    for (const y of [0.31, head - 0.115]) band(a, b, y, y + 0.045, 0.165, bronze, 0.134);
+    const pull = x + side * 0.138;
+    band(pull - 0.024, pull + 0.024, 0.84, 1.532, 0.281, FRONTAGE.silver, 0.235);
+    for (const y of [0.89, 1.43]) {
+      band(pull - 0.041, pull + 0.041, y - 0.024, y + 0.076, 0.171, bronze, 0.135);
+      band(pull - 0.024, pull + 0.024, y, y + 0.052, 0.241, FRONTAGE.silver, 0.17);
+    }
+  }
+}
+
+function harbourCanopy(mass, { band, rect }, x, width, pitch) {
+  for (const side of [-1, 1]) {
+    const u = x + side * width * 0.43;
     band(u - 0.14, u + 0.14, 2.742, 2.79, 1.38, lintel, 1.24);
   }
   band(x - pitch / 2, x + pitch / 2, 2.822, 2.86, 1.671, FRONTAGE.silver, 1.64);
@@ -298,17 +337,12 @@ function streetFront(mass, bricks, glass, f, inset, harbour = false) {
     const x = (j + 0.5) * pitch;
     const entry = j === 4 || j === 5;
     const width = pitch * 0.68;
-    sash(glass, wall, x, width, entry ? 0.06 : 0.52, entry ? 3.05 : 2.59, 3, j);
-    if (harbour) harbourShop(mass, wall, x, width, pitch, entry);
-    // Panelled bases and a pair of doors under each canopy.
     if (entry) {
-      const half = width / 3;
-      panel(x - half, x + half, 0.04, 2.54, bronze, 0.13);
-      for (const offset of [-half, 0]) {
-        const a = x + offset;
-        glass.panel(wall.point(a + 0.09), wall.point(a + half - 0.09), 0.23, 2.45, slate, 0.16, windows[1]);
-      }
+      shopEntrance(mass, glass, wall, x, width, j);
+      if (harbour) harbourCanopy(mass, wall, x, width, pitch);
     } else {
+      sash(glass, wall, x, width, 0.52, 2.59, 3, j);
+      if (harbour) harbourWindow(wall, x, width, pitch);
       panel(x - width / 2, x + width / 2, 0.24, 0.74, lintel, 0.13);
       for (let i = -1; i <= 1; i++) {
         const t = x + width * i / 3;
