@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { STREET } from '../landmarks/Podium.js';
 import { strips } from '../plan.js';
-import { buildBenches, section } from './Bench.js';
+import { buildBenches, indexedSection } from './BenchFittings.js';
 import { seatOffsets } from './GreenPaving.js';
 
 const LENGTH = 2.04, LEG = 0.87, FEET = [-0.21, 0.224];
@@ -68,8 +68,10 @@ function castings() {
   arm.bezierCurveTo(0.08, 0.681, -0.105, 0.589, -0.232, 0.661);
   arm.closePath();
 
+  const support = indexedSection(end, 0.087);
+  const armrest = indexedSection(arm, 0.073);
   for (const x of [-LEG, LEG]) {
-    iron.push(section(end, 0.087).translate(x, 0, 0), section(arm, 0.073).translate(x, 0, 0));
+    iron.push(support.clone().translate(x, 0, 0), armrest.clone().translate(x, 0, 0));
     const roll = (r, w) => new THREE.CylinderGeometry(r, r, w, 16)
       .rotateZ(Math.PI / 2).translate(x, 0.62, 0.193);
     iron.push(roll(0.061, 0.091));

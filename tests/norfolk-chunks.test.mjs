@@ -235,6 +235,40 @@ test('Saint Pauls bench bays build once with the paving and keep indexed brass t
   }
 });
 
+test('Chrysler benches share one staged chunk and only the brass needs distance tiers', async t => {
+  stubBenchCanvas(t);
+  const id = 'benches-chrysler';
+  const sites = [[24, 41, 1]];
+  const shadows = new Shadows();
+  const pads = t.mock.method(shadows, 'pad');
+  const chunks = streetChunks({ group: new Group() }, shadows, sites);
+  // The plaza appends the second row after the hall is built.
+  sites.push([50, 83, -1]);
+  const result = await chunks.preloadId(id);
+  assert.equal(await chunks.preloadId(id), result);
+  assert.equal(pads.mock.callCount(), 10);
+  assert.equal(chunks.get('benches-green'), undefined);
+  const { box, perPass, instanceLOD } = chunks.chunks.get(id);
+  assert.equal(perPass, true);
+  const brass = result.group.getObjectByName('Brass fittings');
+  for (const mesh of result.group.children) {
+    assert.equal(mesh.count, sites.length);
+    mesh.computeBoundingBox();
+    assert.ok(box.containsBox(mesh.boundingBox), mesh.name);
+    assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count, mesh.name);
+    assert.equal(instanceLOD.filter(mesh), mesh === brass, mesh.name);
+    assert.equal(levelsThrough(mesh.geometry, 3).every(g => g === mesh.geometry), mesh !== brass, mesh.name);
+  }
+  const [near, , far, distant] = levelsThrough(brass.geometry, 3);
+  assert.notEqual(far, distant);
+  const view = new Box3(new Vector3(22, -1, 39), new Vector3(26, 2, 43));
+  for (const [offset, expected] of [[0, near], [240, far], [330, far], [336, distant], [300, distant], [294, far]]) {
+    chunks.update({ x: 24 + offset, z: 41 }, view);
+    assert.equal(brass.count, 1);
+    assert.equal(brass.geometry, expected);
+  }
+});
+
 test('Saint Pauls fittings load as a separate sidewalk chunk and only skip duplicate tiers', async () => {
   const id = 'saint-pauls-fittings';
   const saintPauls = {

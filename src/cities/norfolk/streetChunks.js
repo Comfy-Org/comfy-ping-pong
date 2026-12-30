@@ -127,6 +127,15 @@ export function streetChunks(street, shadows, benches, mass) {
       ...fittings,
       build: ({ boulevardBenches }, slabs) => boulevardBenches(plan.paths, slabs, shadows),
     },
+    // Both the hall and the plaza contribute sites before installation.
+    {
+      id: 'benches-chrysler',
+      bounds: { minX: 21, maxX: 53, minZ: 38, maxZ: 86, minY: -0.1, maxY: 1 },
+      ...fittings,
+      build: ({ buildChryslerBenches }) => ({
+        group: benches?.length ? buildChryslerBenches(benches, shadows) : new Group(),
+      }),
+    },
     // Covers, grates and warning plates extend beyond the walkable grid.
     {
       id: 'downtown-sidewalks',

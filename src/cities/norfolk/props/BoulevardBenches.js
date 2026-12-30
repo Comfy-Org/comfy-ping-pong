@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildBenches, section } from './Bench.js';
+import { buildBenches, indexedSection } from './BenchFittings.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { STREET } from '../landmarks/Podium.js';
 import { strips } from '../plan.js';
@@ -34,8 +34,10 @@ function frames() {
   const pin = (r, width, x) => new THREE.CylinderGeometry(r, r, width, 12)
     .rotateZ(Math.PI / 2).translate(x, 0.346, 0);
   iron.push(pin(0.031, 2 * leg, 0));
+  const support = indexedSection(frame, 0.084);
+  const armrest = indexedSection(rest, 0.069);
   for (const x of [-leg, leg]) {
-    iron.push(section(frame, 0.084).translate(x, 0, 0), section(rest, 0.069).translate(x, 0, 0),
+    iron.push(support.clone().translate(x, 0, 0), armrest.clone().translate(x, 0, 0),
       pin(0.05, 0.1, x));
     brass.push(pin(0.025, 0.114, x));
   }

@@ -30,7 +30,7 @@ import { assemblyDrive, monticelloMedian, platformRise, stationAprons, warehouse
 import { addMonticello } from './landmarks/Monticello.js';
 import { stationPlanting } from './landmarks/FireStation.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { streetChunks, streetProps, avenueProps, sidewalkProps, stationProps, gardenSeats } from './streetChunks.js';
+import { streetChunks, streetProps, avenueProps, stationProps, gardenSeats } from './streetChunks.js';
 import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
@@ -89,7 +89,6 @@ import { FLAG_COUNT, SEAT_PITCH } from './landmarks/Terrace.js';
 import { surfaceLots } from './props/SurfaceLots.js';
 import { parkInLots } from './props/Parking.js';
 import { buildSignals } from './props/Signals.js';
-import { buildChryslerBenches } from './props/ChryslerBenches.js';
 import { brambletonCrossings } from './props/BrambletonCrossings.js';
 import { inletSeat, saintPaulsCrossings } from './props/SaintPaulsCrossings.js';
 import { boulevardWalk } from './props/BoulevardWalk.js';
@@ -251,7 +250,7 @@ export class Ground {
     this._buildings(shadows, mass);
     await breathe();
     await this.chunks.preloadIds(['arena', 'pavilion', 'hall']);
-    this._landmarks(shadows, benches);
+    await this._landmarks(shadows, benches);
     await breathe();
     await this.chunks.preloadIds(['lamps-downtown', 'railings-granby', 'railings-quay']);
     await this.chunks.preloadIds(['trees-downtown', 'trees-brambleton', 'trees-saint-pauls']);
@@ -847,7 +846,7 @@ export class Ground {
     });
   }
 
-  _landmarks(shadows, benches) {
+  async _landmarks(shadows, benches) {
     this.arena = this.chunks.get('arena');
     this.hall = this.chunks.get('hall');
     this.colliders.push(...this.chunks.get('pavilion').colliders);
@@ -885,9 +884,7 @@ export class Ground {
         { rangeSize: nearbyTriangleRanges(paving.at, 176, 32) });
     }
     this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena, shadows, benches);
-    if (benches.length) {
-      this.chunks.addStatic('benches-chrysler', buildChryslerBenches(benches, shadows), sidewalkProps);
-    }
+    await this.chunks.preloadId('benches-chrysler');
     // Keep long plaza seams together but split the shorter inlays between
     // arena entrances. Cap dense curves without reordering the ribbons.
     const panels = { rangeSize: 2 };
