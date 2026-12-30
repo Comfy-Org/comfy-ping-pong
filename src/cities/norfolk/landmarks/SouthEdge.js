@@ -80,8 +80,8 @@ function brickDisplays(mass, glass, bricks, layout, top, tone) {
     if (j === Math.floor(count / 2)) continue;
     const mid = start + (j + 0.5) * pitch;
     const l = mid - pitch / 2 + 0.26, r = mid + pitch / 2 - 0.26;
-    brickFace(bricks, point(l), point(l, -depth), 2.85, tone, 0.54, { offset: -l - depth, rise: 0.54 });
-    brickFace(bricks, point(r, -depth), point(r), 2.85, tone, 0.54, { offset: -r, rise: 0.54 });
+    brickFace(bricks, point(l), point(l, -depth), shop.head, tone, 0.54, { offset: -l - depth, rise: 0.54 });
+    brickFace(bricks, point(r, -depth), point(r), shop.head, tone, 0.54, { offset: -r, rise: 0.54 });
   }
   return shop;
 }
@@ -93,6 +93,20 @@ function shopThreshold(mass, front, x) {
     const mid = x + side * 0.545;
     const slab = d => front.rect(mid - 0.537, mid + 0.537, d, 0);
     mass.loft(slab(0.14), slab(0.08), 0, 0.023, precast, { cap: true });
+  }
+}
+
+// Two slatted panels meet beneath the centre stile. Keep the frame
+// inside the landing joints and behind the lip of the public walk.
+function laneGrille({ band }, x) {
+  band(x - 0.59, x + 0.59, 0.023, 0.029, -0.29, bronze, -1.04);
+  for (const side of [-1, 1]) {
+    const mid = x + side * 0.29;
+    band(mid - 0.267, mid + 0.267, 0.029, 0.031, -0.32, FRONTAGE.tires, -1.01);
+    for (let i = 0; i < 9; i++) {
+      const d = -0.34 - i * 0.076;
+      band(mid - 0.266, mid + 0.266, 0.031, 0.036, d, slate, d - 0.042);
+    }
   }
 }
 
@@ -186,12 +200,14 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   // Recess the openings in the shell. The roof and continuous
   // crown still follow the original mapped frontage.
   let entry;
-  const cornerShop = id === 407401841, loopShop = id === 407402789;
+  const cornerShop = id === 407401841, loopShop = id === 407402789, laneShop = id === 407403058;
   if (cornerShop) entry = brickDisplays(mass, glass, bricks, shopEntry(b), workshopFoot, tone);
-  if (loopShop) {
+  if (loopShop || laneShop) {
     const layout = shopEntry(b);
     entry = brickDisplays(mass, glass, bricks, layout, top, tone);
-    shopThreshold(mass, face(mass, layout.point(0), layout.point(layout.end)), layout.x);
+    const front = face(mass, layout.point(0), layout.point(layout.end));
+    shopThreshold(mass, front, layout.x);
+    if (laneShop) laneGrille(front, layout.x);
   }
   if (id === 407401734) entry = roundedEntry(mass, glass, bricks, shopEntry(b), top, tone);
   if (id === 407401767) entry = workshopEntry(mass, glass, bricks, shopEntry(b), top, tone);
@@ -207,7 +223,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   else mass.block(walls, { top, tone, roof: row ? slate : roofs[1] });
   // The shops close up above their awnings. The coping follows the
   // original street line while the plinth turns into the doorway.
-  const crown = cornerShop || loopShop ? ring : walls;
+  const crown = cornerShop || loopShop || laneShop ? ring : walls;
   walls.forEach((a, i) => {
     const end = walls[(i + 1) % walls.length];
     if (!factory) brickFace(bricks, a, end, top, tone);
@@ -223,7 +239,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     rowRoof(shingles, outline, top, interval);
     return true;
   }
-  if (b.area > 180) roofSheets(decks, ring, top + 0.024, 0, 0.94);
+  if (b.area > 180 || laneShop) roofSheets(decks, ring, top + 0.024, 0, 0.94);
 
   // Dimensions along a mapped wall and back into its footprint.
   const bay = (i, left, right, near, far) =>
