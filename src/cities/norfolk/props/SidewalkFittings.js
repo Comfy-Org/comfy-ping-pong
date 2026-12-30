@@ -7,6 +7,7 @@ import { STREET } from '../landmarks/Podium.js';
 // Fetch the castings together. Install each bench row while its paving
 // is open, then build the remaining fittings from the finished layout.
 export { buildGreenBenches } from './GreenBenches.js';
+export { buildChryslerBenches } from './ChryslerFittings.js';
 export { boulevardBenches } from './BoulevardBenches.js';
 export { brambletonFittings } from './BrambletonFittings.js';
 export { granbyFittings } from './GranbyFittings.js';
