@@ -3,7 +3,7 @@ import { FRONTAGE as tone } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { lotPlan } from './LotPlan.js';
 import { LotPaving, accessPairs } from './LotPaving.js';
-import { lotFittings, islandRim, stopBase } from './LotFittings.js';
+import { lotFittings, islandRim, stopBase, lampCrown } from './LotFittings.js';
 
 // The Market Street court keeps its own approach and original bays.
 const marketCourt = 1195338300;
@@ -23,10 +23,15 @@ function wheelStop({ at, side, yaw }, mass, shadows) {
 function light({ x, z, at, lot }, mass, shadows, colliders) {
   // The paired flat heads aim down the aisle. The pedestal occupies
   // the middle of the bed, never the clear pavement alongside it.
-  const block = (ring, base, top, color) => mass.loft(ring, ring, base, top, color, { cap: true, soffit: base > 6 });
   if (lot === marketCourt) {
+    const block = (ring, base, top, color) => mass.loft(ring, ring, base, top, color, { cap: true, soffit: base > 6 });
     block(rect(at, 0.29, 0.29), 0, 0.68, tone.cornice);
     block(rect(at, 0.19, 0.19), 0.68, 0.83, tone.slate);
+    block(rect(at, 0.88, 0.07), 7.16, 7.29, tone.slate);
+    for (const side of [-1, 1]) {
+      block(rect(at, 0.39, 0.25, 0.97 * side), 7.21, 7.42, tone.recess);
+      block(rect(at, 0.33, 0.21, 0.97 * side), 7.17, 7.21, tone.lintel);
+    }
   } else {
     // Chamfered precast pedestal. The anchor plate in lampTrim seats
     // on the bevel, within the original square guard around the pole.
@@ -38,13 +43,9 @@ function light({ x, z, at, lot }, mass, shadows, colliders) {
     mass.loft(base, base, 0, 0.11, tone.roofs[1]);
     mass.loft(base, base, 0.11, 0.65, tone.cornice);
     mass.loft(base, plinth(0.264), 0.65, 0.68, tone.precast, { cap: true });
+    lampCrown(mass, at);
   }
   mass.loft(rect(at, 0.112, 0.112), rect(at, 0.078, 0.078), 0.83, 7.44, tone.recess, { cap: true });
-  block(rect(at, 0.88, 0.07), 7.16, 7.29, tone.slate);
-  for (const side of [-1, 1]) {
-    block(rect(at, 0.39, 0.25, 0.97 * side), 7.21, 7.42, tone.recess);
-    block(rect(at, 0.33, 0.21, 0.97 * side), 7.17, 7.21, tone.lintel);
-  }
   shadows.disc(x, STREET, z, 0.35, 1.12, 0.7);
   colliders.push({ minX: x - 0.29, maxX: x + 0.29, minZ: z - 0.29, maxZ: z + 0.29, name: 'lamp' });
 }

@@ -146,11 +146,43 @@ function islandCap() {
   return mergeGeometries([m.geometry(), ...plants.list]);
 }
 
+const headOffset = 0.97;
+const visor = x => housing(x, 0.39, 0.25, 0.071);
+
+// The clipped outer corners keep the visor and the lens tray inside
+// the original head. Both the shadow caster and the trim use this plan.
+function housing(x, w, d, cut) {
+  return [
+    [x - w + cut, -d], [x + w - cut, -d], [x + w, -d + cut], [x + w, d - cut],
+    [x + w - cut, d], [x - w + cut, d], [x - w, d - cut], [x - w, -d + cut],
+  ];
+}
+
+// Cast the shadow of the fork and tapered housings with the pole.
+// The smaller fittings ride in the existing instanced metal batch.
+export function lampCrown(mass, at) {
+  const place = ring => ring.map(([x, z]) => at(x, z));
+  const arm = place(rect(0.68, 0.058));
+  mass.loft(arm, arm, 7.218, 7.326, tone.slate, { cap: true, soffit: true });
+  for (const side of [-1, 1]) {
+    const brace = (x, half) => place(rect(half, 0.041, side * x));
+    mass.loft(brace(0.113, 0.049), brace(0.49, 0.069), 6.871, 7.218, tone.slate, { soffit: true });
+    const head = side * headOffset, rim = place(visor(head));
+    mass.loft(place(housing(head, 0.351, 0.213, 0.046)), rim, 7.174, 7.247, tone.recess, { soffit: true });
+    mass.loft(rim, place(housing(head, 0.324, 0.194, 0.062)), 7.247, 7.39, tone.slate, { cap: true });
+  }
+}
+
 function lampTrim() {
   const m = new Massing();
   slab(m, rect(0.238, 0.238), 0.68, 0.699, tone.tires);
   slab(m, rect(0.25, 0.25), 0.699, 0.731, tone.slate);
   m.loft(rect(0.168, 0.168), rect(0.122, 0.122), 0.731, 0.83, tone.recess, { cap: true });
+  for (const y of [6.837, 7.189]) {
+    const collar = rect(0.104, 0.104);
+    m.loft(collar, collar, y, y + 0.158, tone.windows[2], { cap: true, soffit: true });
+  }
+  m.loft(rect(0.098, 0.098), rect(0.078, 0.078), 7.403, 7.458, tone.slate, { cap: true, soffit: true });
   for (const s of [-1, 1]) {
     for (const t of [-1, 1]) {
       const bolt = r => Array.from({ length: 6 }, (_, i) => {
@@ -164,16 +196,23 @@ function lampTrim() {
     slab(m, rect(0.075, 0.012, 0, s * 0.115), 1, 1.33, tone.tires);
     slab(m, rect(0.064, 0.009, 0, s * 0.125), 1.01, 1.32, tone.windows[1]);
     for (const y of [1.03, 1.29]) slab(m, rect(0.008, 0.004, 0, s * 0.136), y, y + 0.016, tone.silver);
-    // Ribbed heat sink above, lens banks recessed within a dark bezel below.
-    const head = s * 0.97;
+    // A thin drip edge separates the sloped lid from the optical tray.
+    const head = s * headOffset, lip = visor(head);
+    m.loft(lip, lip, 7.247, 7.27, tone.windows[3], { cap: true });
     for (const u of [-0.23, -0.115, 0, 0.115, 0.23]) {
-      slab(m, rect(0.024, 0.186, head + u), 7.42, 7.458, tone.slate);
+      m.loft(rect(0.03, 0.18, head + u), rect(0.018, 0.143, head + u),
+        7.39, 7.452, tone.recess, { cap: true });
     }
-    const bezel = rect(0.35, 0.22, head);
-    m.loft(bezel, bezel, 7.155, 7.19, tone.windows[1], { soffit: true });
+    const bezel = housing(head, 0.335, 0.199, 0.043);
+    m.loft(bezel, bezel, 7.146, 7.174, tone.tires, { soffit: true });
+    // Split the banks along the centre spine. The broad silver bevels
+    // catch the sky around each downward-facing diffuser.
     for (const u of [-0.21, 0, 0.21]) {
-      m.loft(rect(0.078, 0.16, head + u), rect(0.094, 0.185, head + u), 7.13, 7.155,
-        tone.lintel, { soffit: true });
+      for (const v of [-0.092, 0.092]) {
+        const lens = rect(0.073, 0.06, head + u, v);
+        m.loft(lens, rect(0.094, 0.081, head + u, v), 7.125, 7.146, tone.silver);
+        m.loft(lens, lens, 7.116, 7.125, tone.lintel, { soffit: true });
+      }
     }
   }
   return m.geometry();
