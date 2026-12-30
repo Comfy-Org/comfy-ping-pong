@@ -514,12 +514,19 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
   const frontage = walk.pts.slice(14, 20);
   const curbLine = x => level(north, x) - 3.9;
   const back = x => level(frontage, x) + walk.width / 2;
-  let bank = [[-70, 104.32]];
+  const asphalt = x => [x, curbLine(x) + 0.55];
+  let bank = [[-70, 104.32], [-69.25, curbLine(-69.25)]];
   function finish(lowerStart) {
     kerbs.ribbon(bank, 0.72, false);
     const stations = bank.map(([x, z]) => d => [x, z + 0.15 - d]);
     sidewalkCurb(mass, stations, 0.3, lowerStart, true);
+    stairGutter(mass, stations);
     avenues.borders.push({ stations, width: 0.3 });
+    // Continue the flush pan below the profile where it runs out
+    // at each apron. Fit the asphalt to its outer edge on both bends.
+    const pan = stations.map(at => at(-0.26));
+    avenues.walks.shape([...stations.map(at => at(0)), ...pan.slice().reverse()]);
+    road.shape([...pan, ...bank.map(([x]) => asphalt(x)).reverse()]);
   }
 
   // Fit the three aisles to the stair cheeks and bronze dividers.
@@ -540,14 +547,12 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
       .map(([x]) => [x, curbLine(x)]), ...west);
     finish(index !== 25);
     bank = shoulder(1);
-    const gutter = [...west, ...bank];
+    // Join the ends of the two channels with a flush spillway. The
+    // granite fan meets it without a raised lip across the stair axis.
     kerbs.ribbon([west.at(-1), bank[0]], 0.72, false);
-    // Carry a concrete pan along the eased curb. Fade it into the
-    // tangent on both sides, clear of the painted shoulder line.
-    const toe = gutter.map(([x, z]) => [x, z + 0.15]);
-    const pan = toe.map(([x, z], i) => [x, z + 0.32 * Math.min(1, i / 4, (toe.length - 1 - i) / 4)]);
-    avenues.walks.shape([...toe, ...pan.slice(1, -1).reverse()]);
-    road.shape([...pan, ...pan.map(([x]) => [x, curbLine(x) + 0.4]).reverse()]);
+    const sill = d => [axis - half, axis + half].map(x => [x, lip(x) + d]);
+    avenues.walks.shape([...sill(0), ...sill(0.26).reverse()]);
+    road.shape([...sill(0.26), asphalt(axis + half), asphalt(axis - half)]);
 
     const length = lip(axis) - back(axis), fan = length - 0.3;
     const cuts = [[-flare, -half], [-divider, -middle], [divider, middle], [flare, half]];
@@ -565,7 +570,7 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
       avenues.landings.push({ at, width, length, files: i === 2 ? 6 : 1 });
     }
   }
-  bank.push([71, curbLine(71)]);
+  for (const x of [69.5, 70.25, 71]) bank.push([x, curbLine(x)]);
   finish(true);
 }
 

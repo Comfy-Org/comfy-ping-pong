@@ -466,72 +466,70 @@ export function charlotteWall(parts, point, first, length, turn, street, shadows
   box(cap, mid, length, -0.044, 0.38, 0.46, 0.56);
   for (const y of [0.76, 1]) box(rails, mid, length, -0.08, 0.068, y, y + 0.06);
 
-  // Group the precast panels into two low shoulders, two returns
-  // and a long central bed. Align the uprights with the panel joints.
+  // Keep the guard posts on the module of the fluted wall below.
   const count = Math.max(9, Math.round(length / 2.65)), pitch = length / count;
   for (let j = 0; j <= count; j++) {
     const t = Math.max(0.1, Math.min(length - 0.1, j * pitch));
     box(trim, t, 0.14, -0.08, 0.14, 0.56, 0.6);
     box(rails, t, 0.065, -0.08, 0.065, 0.6, 1.05);
   }
-  // Each bed spans several recessed panels. The two end webs
-  // spread out from the foot of the wall to pick up the trough.
-  // Pull them back as the planting steps down beside each flight.
-  const cuts = [0, 2, 4, count - 4, count - 2, count];
+  // Project the ribs vertically through the rake of the concrete.
+  const fluted = (face, t) => {
+    const { position, uv } = face.attributes;
+    for (let k = 0; k < uv.count; k++) {
+      uv.setXY(k, 0.5 + position.getX(k) / 4, (position.getY(k) - street) / 2);
+    }
+    const [x, z] = point(first + t);
+    walls.add(face, x, 0, z, turn);
+  };
+  // Return the troughs into the wall every few panels. Keep two low
+  // bays at the stair cheeks and divide the longer centre on post lines.
+  const bays = Math.max(1, Math.round((count - 8) / 3));
+  const cuts = [0, 2, 4];
+  for (let j = 1; j <= bays; j++) cuts.push(4 + Math.round(j * (count - 8) / bays));
+  cuts.push(count - 2, count);
   for (let i = 0; i < cuts.length - 1; i++) {
     const left = cuts[i], right = cuts[i + 1];
-    const tier = Math.min(i, cuts.length - 2 - i);
-    const rim = -0.14 + tier * 0.275, reach = 0.62 + tier * 0.13;
-    const seat = rim - 0.18, throat = seat - 0.42;
-    const width = (right - left) * pitch, centre = (left + right) * pitch / 2;
+    const tier = Math.min(3, i, cuts.length - 2 - i);
+    const rim = [-0.14, 0.14, 0.37, 0.53][tier], reach = [0.65, 0.88, 1.06, 1.2][tier];
+    const seat = rim - 0.18, throat = seat - 0.59;
+    const width = (right - left) * pitch - 0.065, centre = (left + right) * pitch / 2;
+    const [bx, bz] = point(first + centre, reach / 2);
     for (let j = left; j < right; j++) {
-      const t = (j + 0.5) * pitch;
-      const [x, z] = point(first + t);
       const w = pitch - 0.035;
-      // Slope the field back from the granite base. The soffit
-      // breaks sharply under the cantilever, above a recessed joint.
-      const panel = casting([
+      fluted(casting([
         [street + 0.31, w, 0.31, 0, -0.055],
         [throat - 0.045, w, 0.23, 0, -0.025],
-      ], 0.035);
-      const fascia = casting([
-        [throat, w - 0.12, 0.23, 0, -0.055],
-        [seat - 0.2, w, reach - 0.085, 0, -reach / 2],
-        [seat, w, reach - 0.085, 0, -reach / 2],
-      ], 0.065);
-      for (const face of [panel, fascia]) {
-        const { position, uv } = face.attributes;
-        for (let k = 0; k < uv.count; k++) {
-          uv.setXY(k, 0.5 + position.getX(k) / 4, (position.getY(k) - street) / 2);
-        }
-        walls.add(face, x, 0, z, turn);
-      }
-      // Pair the supports on either side of the long bays. At a
-      // step in the planting each side carries its own change of rake.
-      for (const sign of [-1, 1]) {
-        const end = sign < 0 ? j === left : j === right - 1;
-        if (!end && (j - left + (sign > 0 ? 1 : 0)) % 2) continue;
-        const web = (y, span, depth) => [y, span, depth, sign * (w - span) / 2, -depth / 2];
-        stone.add(casting([
-          web(street + 0.19, 0.15, 0.23),
-          web(throat - 0.12, 0.19, 0.27),
-          web(seat - 0.21, end ? 0.56 : 0.37, reach - 0.012),
-          web(seat, end ? 0.56 : 0.37, reach - 0.012),
-        ], 0.028), x, 0, z, turn);
-      }
-      const lip = (y, cut) => [y, pitch - 0.016 - 2 * cut, 0.21 - 2 * cut, 0, 0.095 - reach];
-      cap.add(casting([lip(seat + 0.06, 0.022), lip(seat + 0.088, 0),
-        lip(rim - 0.018, 0), lip(rim, 0.018)], 0.014), x, 0, z, turn);
+      ], 0.035), (j + 0.5) * pitch);
     }
-    // Return the coping down the ends of the pocket. Set the soil
-    // between the inner edge of the cap and the rear parapet.
-    box(trim, centre, width - 0.02, reach / 2, reach - 0.085, seat, seat + 0.06);
-    for (const t of [left * pitch + 0.1, right * pitch - 0.1]) {
-      box(cap, t, 0.18, reach / 2 - 0.04, reach - 0.31, seat + 0.06, rim);
+    // A folded soffit fans out over a pair of inset bearing fins.
+    // Leave the returns exposed, including the dark joint below the cap.
+    const cut = reach * 0.23;
+    fluted(casting([
+      [throat, width - 0.86, 0.24, 0, -0.055],
+      [seat - 0.29, width - 0.16, reach - 0.16, 0, -reach / 2],
+      [seat, width - 0.08, reach - 0.08, 0, -reach / 2],
+    ], cut), centre);
+    for (const sign of [-1, 1]) {
+      const [x, z] = point(first + centre + sign * (width / 2 - 0.89));
+      const fin = (y, span, depth) => [y, span, depth, 0, -depth / 2];
+      stone.add(casting([
+        fin(street + 0.19, 0.32, 0.23),
+        fin(throat - 0.16, 0.4, 0.34),
+        fin(seat - 0.29, 1.03, reach - 0.035),
+        fin(seat, 1.03, reach - 0.035),
+      ], 0.045), x, 0, z, turn);
     }
-    const bed = new THREE.BoxGeometry(width - 0.38, 0.03, reach - 0.31);
-    const [bx, bz] = point(first + centre, reach / 2 - 0.04);
-    border.add(tinted(bed, FRONTAGE.bronze), bx, rim - 0.075, bz, turn);
+    trim.add(casting([seat, seat + 0.08].map(y =>
+      [y, width - 0.18, reach - 0.18, 0, 0]), cut - 0.05), bx, 0, bz, turn);
+    const stones = (right - left) * 2;
+    const joints = Array.from({ length: stones - 1 }, (_, j) => width * ((j + 1) / stones - 0.5));
+    gardenCourse(cap, bx, bz, width, reach, cut, [
+      [0.1, rim - 0.13], [0, rim - 0.105], [0, rim - 0.02], [0.02, rim],
+      [0.16, rim], [0.18, rim - 0.02], [0.18, rim - 0.09],
+    ], [joints, []], turn);
+    const bed = new Flat().shape(corners(width, reach, cut, 0.17)).geometry();
+    border.add(tinted(bed, FRONTAGE.bronze), bx, rim - 0.06, bz, turn);
     const plants = (right - left) * 3;
     for (let j = 0; j < plants; j++) {
       const u = left * pitch + 0.28 + (width - 0.56) * (j + 0.5) / plants;
