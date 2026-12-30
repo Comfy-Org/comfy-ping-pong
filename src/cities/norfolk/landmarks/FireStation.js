@@ -166,11 +166,50 @@ function bays(bricks, glass, f, count, eave) {
   }
 }
 
+// Carry the brick bond into the deep reveals. The projecting caps sit
+// on the glazing joints and support the folded shade above each bank.
+function sideWindows(mass, bricks, glass, f, l, r, end) {
+  const { point, band, rect } = f;
+  const sill = 3.04, head = 5.31, depth = -0.41, pitch = (r - l) / 5;
+  masonryPanel(bricks, f, l, r, base, 2.94, -0.18);
+  masonryPanel(bricks, f, l, r, 5.48, end, -0.18);
+  for (const x of [l, r]) {
+    const a = point(x), b = point(x, depth);
+    brickFace(bricks, x === l ? a : b, x === l ? b : a, head, brick, sill,
+      { scale: 0.96, offset: f.length - x + (x === l ? depth : 0), rise: sill - base });
+  }
+  glazing(glass, f, l, r, sill, head, 5, 3, depth);
+  for (let j = 1; j < 3; j++) {
+    const y = sill + j * (head - sill) / 3;
+    band(l, r, y - 0.032, y + 0.032, -0.345, silver, depth);
+  }
+  for (let i = 0; i <= 5; i++) {
+    const x = l + i * pitch;
+    const a = Math.max(l, x - 0.042), b = Math.min(r, x + 0.042);
+    band(a, b, sill, head, -0.315, slate, depth);
+    band(a + 0.008, b - 0.008, sill, head, -0.286, silver, -0.315);
+    if (i > 0 && i < 5) {
+      const rib = d => rect(x - 0.027, x + 0.027, d, -0.29);
+      mass.loft(rib(-0.21), rib(0.39), 5.11, head, silver, { soffit: true });
+    }
+  }
+
+  // Pitch the cast sill away from the glass. The shade replaces the
+  // bottom of the upper brick panel so its soffit stays clear of brick.
+  mass.loft(rect(l, r, 0.09, -0.84), rect(l, r, -0.32, -0.84),
+    2.995, sill, lintel, { cap: true });
+  band(l, r, 2.94, 2.995, 0.09, lintel, -0.84);
+  band(l, r, sill, sill + 0.042, -0.302, silver, -0.52);
+  band(l, r, head, 5.44, 0.435, slate, -0.83);
+  band(l, r, 5.44, 5.48, 0.47, silver, -0.83);
+  band(l, r, head - 0.025, 5.38, 0.47, silver, 0.417);
+}
+
 // Two side portals straddle the drive. Build the returns and recessed
 // window banks around actual openings in the wall, including the door
 // at the end of the footpath from Wood.
-function sideWall(bricks, glass, f, end, first, entrance) {
-  const { length: w, band } = f;
+function sideWall(mass, bricks, glass, f, end, first, entrance) {
+  const { length: w } = f;
   const a = first ? 3.1 : 0, b = first ? w : w - 3.1;
   const start = first ? 0 : b, stop = start + 3.1;
   engineDoor(bricks, glass, f, start + 0.24, stop - 0.24);
@@ -199,11 +238,7 @@ function sideWall(bricks, glass, f, end, first, entrance) {
     }
     masonryPanel(bricks, f, x - span / 2, l, base, end);
     masonryPanel(bricks, f, r, x + span / 2, base, end);
-    masonryPanel(bricks, f, l, r, base, 2.96, -0.18);
-    masonryPanel(bricks, f, l, r, 5.31, end, -0.18);
-    glazing(glass, f, l, r, 3.04, 5.31, 5, 3, -0.41);
-    band(l, r, 2.94, 3.04, 0.09, lintel, -0.84);
-    band(l, r, 5.31, 5.48, 0.47, silver, -0.44);
+    sideWindows(mass, bricks, glass, f, l, r, end);
   }
 }
 
@@ -390,7 +425,7 @@ export function fireStation(mass, bricks, glass, { ring }) {
   }
   for (const i of [7, 8, 10, 11]) {
     const f = face(mass, ring[i], ring[(i + 1) % ring.length]);
-    sideWall(bricks, glass, f, eave, i === 8 || i === 11, i === 7);
+    sideWall(mass, bricks, glass, f, eave, i === 8 || i === 11, i === 7);
   }
   // Carry the low standing-seam plane all the way into the stair
   // tower. The end bay sits outside the main hip, under a short
