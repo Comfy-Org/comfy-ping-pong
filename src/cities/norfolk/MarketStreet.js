@@ -135,6 +135,21 @@ function arrow(white, from, to) {
     [2.12, 0.59], [2.35, 0.13], [0, 0.13]].map(([t, d]) => point(t, d)));
 }
 
+// Meet each driveway at its actual angle to the diagonal. Intersect
+// the gutter with the side of the aisle, then round the lip between
+// the two tangents. No curb crosses either driveway.
+function driveLip({ pts, width }, a, b, side, reverse = false) {
+  const drive = reverse ? edgeFrame(pts.at(-1), pts.at(-2)) : edgeFrame(pts[0], pts[1]);
+  const [x, z] = drive.point(0, width * side / 2);
+  const [u, v] = drive.point(1, width * side / 2);
+  const offset = ([p, q]) => (p - x) * (v - z) - (q - z) * (u - x);
+  const t = offset(a) / (offset(a) - offset(b));
+  const corner = a.map((value, i) => value + (b[i] - value) * t);
+  const along = edgeFrame(corner, a).point(2.1);
+  const into = [corner[0] + 2.1 * (u - x), corner[1] + 2.1 * (v - z)];
+  return bend(along, corner, into);
+}
+
 export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphalt, mass, garden) {
   const { brick, walks, grass, borders, landings, trees, white, yellow } = avenues;
   const road = id => roads.find(r => r.id === id);
@@ -164,8 +179,13 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
     ...bend(shoulder, control, tangent).slice(1),
     ...bend(elbow, [295.48, 375.74], [291.19, 382.79]),
   ];
-  const inner = [...flare(0, 8.6, [269.02, 326.45], [276.54, 331.65]),
-    [276.54, 331.65], [284.4, 339.08], [295.51, 349.91], [301.05, 354.76]];
+  const throatEnd = [269.02, 326.45], fork = [276.54, 331.65];
+  const straight = [284.4, 339.08], exit = [295.51, 349.91], merge = [301.05, 354.76];
+  const inner = flare(0, 8.6, throatEnd, fork);
+  const aisle = road(410896382);
+  const nearLip = driveLip(aisle, throatEnd, fork, 1);
+  const farLip = driveLip(aisle, straight, fork, -1);
+  const exitLip = driveLip(road(1071193924), exit, merge, 1, true);
   // Fan the concrete threshold between the two curbs, with a
   // transverse cut where the gate lanes open into the turning court.
   walks.shape([...inner.slice(0, 3), ...outer.slice(0, 5).reverse()]);
@@ -186,12 +206,13 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   const longReturn = bend(entry.point(0, -half), entry.point(-4.76, -half), inner[6]);
   asphalt.shape([...shortReturn, entry.point(0, half), ...longReturn, ...inner.slice(2, 6).reverse()]);
   rim([inner[0], ...shortReturn], -1);
-  rim([...longReturn, ...inner.slice(7, 11)], -1);
-  kerbs.ribbon(inner.slice(10), 0.68, false);
-  rim([...inner.slice(12, 14), [294.66, 349.16]], -1);
+  const firstBank = rim([...longReturn, ...inner.slice(7), ...nearLip], -1);
+  const secondBank = rim([...farLip.slice().reverse(), straight, exit, ...exitLip], -1);
+  gutterPan(mass, firstBank.slice(1, -1));
+  gutterPan(mass, secondBank.slice(1, -1));
 
   brick.shape([[243.21, 317.72], [243.73, 317.72], ...shortReturn.slice().reverse(), inner[0]]);
-  brick.shape([...longReturn, ...inner.slice(7, 11), [271.54, 328.77], [267.69, 324.01], [253.76, 318.41]]);
+  brick.shape([...longReturn, ...inner.slice(7), ...nearLip, [271.54, 327.15], [267.69, 324.01], [253.76, 318.41]]);
   // A continuous brick field wraps the stepped wall. The two walks
   // leave the store on axis, then turn towards the mapped crossing.
   const cumberland = road(403879018);
@@ -353,6 +374,7 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   // The paired one-way links merge at Cumberland, leaving no strip
   // of unpaved ground between the nose and the turning lanes.
   asphalt.shape([...outer, junction, [309.1, 370.51], [310.61, 366.38],
+    merge, ...exitLip.slice().reverse(), exit, straight, ...farLip, ...nearLip.slice().reverse(),
     ...inner.slice().reverse()], [island]);
   garden.turf.shape(island);
   const median = courtRim(island, 1, kerbs, mass, borders, true);

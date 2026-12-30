@@ -1321,6 +1321,19 @@ export function greenFront(batch, bricks, { ring, top }, decks, shadows) {
     band(0, length, top, top + 0.48, 0.02, precast, -0.55);
     band(0, length, top + 0.48, top + 0.61, 0.11, silver, -0.64);
   }
+  // Close the exposed south wall down to each garage roof. The
+  // panel spacing follows the upper storey around the diagonal
+  // and the short west return steps down with the concourse.
+  for (const [a, b, base] of [[8, 9, 19], [9, 10, 16.4], [12, 13, 16.4]]) {
+    const { point, band, length } = face(mass, ring[a], ring[b]);
+    const bays = Math.ceil(length / 4.8);
+    band(0, length, base, base + 0.52, 0.18, cornice);
+    for (let i = 0; i < bays; i++) {
+      const l = i * length / bays, r = (i + 1) * length / bays;
+      brickFace(batch.formwork, point(l, 0.08), point(r - 0.065, 0.08), top + 0.46,
+        i % 3 ? lintel : precast, base + 0.52, { scale: 3.1, offset: l });
+    }
+  }
   cinemaRoof(batch, decks, entry, top, parapet);
   for (const [a, b] of [[0, 2], [5, 7]]) {
     const { band, length } = face(mass, ring[a], ring[b]);
