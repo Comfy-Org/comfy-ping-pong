@@ -8,7 +8,7 @@ import { churchCuts, cornerBeds, panelCount, panelWing, terraceCut, towerFrame, 
 import { churchTerrace, towerLanding } from './ChurchTerrace.js';
 import { airBank, apartmentCorner } from './EastRoofs.js';
 import {
-  courtWindow, monitorLights, workshopCourt, workshopFront, workshopWindow,
+  courtWindow, workshopCourt, workshopFront, workshopMonitor, workshopWindow,
 } from './EastWorkshop.js';
 import { edgeFrame } from './Frontage.js';
 import { kindredFootprint, kindredElevation } from './Kindred.js';
@@ -302,10 +302,10 @@ function works(shops, { glass, decks }, r) {
     }
   }, { insets });
   const end = face(shops.mass, r[9], r[10]);
-  const monitor = end.rect(-9.6, 6.9, -4, -21);
-  shops.mass.block(monitor, { base: top, top: 8.58, tone: masonry[2] });
+  // Leave a strip of roof and flashing inside the diagonal survey cut.
+  const monitor = end.rect(-8.5, 8, -4, -18.5);
+  workshopMonitor(shops, glass, monitor, top);
   roofSheets(decks, monitor, 8.6, 0);
-  around(shops.mass, monitor, f => monitorLights(glass, f));
 }
 
 // The two public fronts are already built by bendFront. Finish just
