@@ -46,7 +46,9 @@ export function workshopEntry(mass, glass, bricks, layout, top, tone, frame = t.
     f.band(0, w, 0.023, 0.46, 0.11, frame);
     f.panel(0.09, w - 0.09, 0.1, 0.39, t.recess, 0.126);
     f.band(0, w, 0.46, 0.53, 0.16, t.precast);
-    lights(glass, f, 0, w, 0.53, head - 0.08, 1, frame, layout.edge);
+    const panes = w > 2.4 ? 2 : 1;
+    lights(glass, f, 0, w, 0.53, head - 0.08, panes, frame, layout.edge);
+    if (panes === 2) f.band(w / 2 - 0.039, w / 2 + 0.039, 0.53, head - 0.08, 0.135, frame);
     for (const x of [0.045, w - 0.045]) f.band(x - 0.045, x + 0.045, 0.53, head - 0.08, 0.137, frame);
     for (const y of [0.962, rail]) f.band(0, w, y, y + 0.085, 0.131, frame);
   }
@@ -546,14 +548,14 @@ export function chapelLight(mass, f, x, r) {
   band(x - 0.134, x + 0.134, 4.45, 4.79, 0.22, t.lintel);
 }
 
-// The survey chord cuts the far rake short. Trim the two brick
-// panels and their mortar courses to the same slopes as the fascia.
-export function chapelGable(mass, bricks, f, base, rise, end) {
+// Trim both brick panels and their mortar courses to the fascia.
+// The survey circle can cut through either rake before the eave.
+export function brickGable(mass, bricks, f, base, rise, start, end, tone) {
   const x = f.length / 2;
   const height = u => rise * (1 - Math.abs(u - x) / x);
   const [a, b] = f.point(0), [c, d] = f.point(x);
-  for (const [l, r] of [[0, x], [x, end]]) {
-    const wall = brickPanel(r - l, rise, t.masonry[0], { offset: -r, rise: base });
+  for (const [l, r] of [[start, x], [x, end]]) {
+    const wall = brickPanel(r - l, rise, tone, { offset: -r, rise: base });
     const { position, uv } = wall.attributes;
     // Local +X runs back along the facade.
     for (const [i, u] of [r, l].entries()) {
@@ -562,11 +564,16 @@ export function chapelGable(mass, bricks, f, base, rise, end) {
       uv.setY(i, uv.getY(2) + (uv.getY(i) - uv.getY(2)) * h / rise);
     }
     if (!l) wall.setIndex([0, 2, 3]);
+    if (r === f.length) wall.setIndex([1, 2, 3]);
     const [u, v] = f.point((l + r) / 2, 0.046);
     bricks.add(wall, u, base + rise / 2, v, Math.atan2(d - b, a - c));
     for (const [drop, width, depth, tone] of [[0, 0.17, 0.236, t.lintel], [0.21, 0.083, 0.171, t.cornice]]) {
       bar(mass, f, l, base + height(l) - drop, r, base + height(r) - drop, width, depth, tone);
     }
   }
-  wheel(mass, f, x, base + 1.82, 0.855);
+}
+
+export function chapelGable(mass, bricks, f, base, rise, end) {
+  brickGable(mass, bricks, f, base, rise, 0, end, t.masonry[0]);
+  wheel(mass, f, f.length / 2, base + 1.82, 0.855);
 }
