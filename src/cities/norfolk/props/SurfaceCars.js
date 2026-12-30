@@ -16,6 +16,36 @@ const profiles = [
   [0.88, 2.11, 0.85, 1.32, -1.75, 1.17, -0.94, 0.51], // fastback
 ];
 
+// The wheel openings follow the two axles. The end pieces retain the
+// bumper chamfers and the sill changes length with the parked profile.
+function wheelWells(mass, rect, base, w, axle, shoulder, paint) {
+  const liner = rect(w - 0.24, axle + 0.36);
+  mass.loft(liner, liner, 0.24, 0.68, tones.tires, { soffit: true });
+  const sill = rect(w - 0.025, axle - 0.37);
+  mass.loft(sill, sill, 0.207, 0.26, tones.recess, { soffit: true });
+
+  // Each horizontal cut gives the half opening at that height.
+  // Even the lowest fastback has room for the crown below its belt.
+  const cut = gap => {
+    const [a, b, c, d] = rect(w, axle + gap);
+    return [
+      [base[0], base[1], base[2], b, a, base[7]],
+      rect(w, axle - gap),
+      [d, c, base[3], base[4], base[5], base[6]],
+    ];
+  };
+  let low = 0.26, lower = cut(0.37);
+  for (const [high, gap] of [[0.46, 0.342], [0.605, 0.235], [0.68, 0.107]]) {
+    const upper = cut(gap);
+    for (let i = 0; i < lower.length; i++) {
+      mass.loft(lower[i], upper[i], low, high, paint, { soffit: low === 0.26 });
+    }
+    lower = upper;
+    low = high;
+  }
+  mass.loft(base, base, low, shoulder, paint, { soffit: true });
+}
+
 // One instanced wheel casting for all the ground-level cars.
 function wheels(count) {
   const tire = new THREE.CylinderGeometry(0.32, 0.32, 0.21, 12).rotateZ(-Math.PI / 2);
@@ -42,8 +72,8 @@ export function parkInLots(mass, bays, shadows, colliders) {
       const [f, g, h, i] = rect(width, depth - 0.16);
       return [a, b, g, h, c, e, i, f];
     };
-    const base = body(w, d);
-    mass.loft(base, base, 0.26, belt - 0.16, paint);
+    const base = body(w, d), axle = d * 0.64;
+    wheelWells(mass, rect, base, w, axle, belt - 0.16, paint);
     mass.loft(base, body(w - 0.04, d - 0.12), belt - 0.16, belt, paint, { cap: true });
     const cabin = rect(w - 0.065, (front - rear) / 2, (rear + front) / 2);
     const lid = rect(w - 0.17, (nose - back) / 2, (back + nose) / 2);
@@ -65,7 +95,7 @@ export function parkInLots(mass, bays, shadows, colliders) {
     lights(base[4], base[5], tones.lintel);
     const grille = rect(w * 0.4, d);
     mass.panel(grille[2], grille[3], belt - 0.46, belt - 0.2, tones.tires, 0.009);
-    const hubs = rect(w - 0.069, d * 0.64);
+    const hubs = rect(w - 0.115, axle);
     for (const side of [-1, 1]) {
       matrix.makeRotationY(yaw + (side < 0 ? Math.PI : 0));
       for (const i of side < 0 ? [0, 3] : [1, 2]) {
