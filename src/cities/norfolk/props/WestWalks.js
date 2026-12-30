@@ -206,11 +206,10 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   grass.shape([[-470, 365], [-444, 367], [-457, 418], [-484, 416]]);
   grass.shape([[-513, 312], [-543, 328], [-528, 354], [-493, 350]]);
 
-  // Short paths through the front gardens, perpendicular to each
-  // door bay. Fit the long terrace separately below.
+  buteStoops({ clay, grass, gardens, paving }, bute, footprint);
+  // Short paths through the other front gardens, perpendicular to
+  // each door bay. Fit the long terrace separately below.
   const stoops = [
-    [407401913, 0, 1.31, 3.85], [407401914, 3, 6.86, 3.05], [407401917, 4, 1.29, 2.23],
-    [407401919, 2, 1.35, 3.75], [407401920, 2, 6.1, 2.62], [407401921, 2, 7.64, 1.98],
     [407401926, 10, 8.51, 3.54], [407401906, 6, 2.02, 2.15], [407401909, 11, 1.65, 2.11],
     [407403066, 0, 8.76, 1.68], [407401918, 2, 1.75, 1.94], [407401937, 12, 1.57, 2.35],
     [407401941, 8, 1.52, 6.88],
@@ -288,7 +287,6 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   grass.ribbon([[-489.6, 347.94], [-504.94, 346.96]], 9, false);
   grass.ribbon([[-501.82, 119.89], [-565.15, 151.27]], 5.8, false);
   grass.shape([[-461.1, 98.52], [-491.55, 113.91], [-487.54, 121.28], [-459.22, 109.14]]);
-  grass.ribbon([[-445.67, 189.31], [-484.97, 207.02]], 3.4, false);
   grass.ribbon([[-502.4, 217.73], [-522.17, 227.47]], 3.6, false);
 
   // Stone carriageways and flush brick crossings at the four arms
@@ -363,8 +361,6 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
 
   // Granite blocks end independently at each alley and crossing.
   const street = road(159589315), b = street.pts;
-  run(street, [[-431, 173.12], b[0], [-494.12, 204.15]], [1]);
-  run(street, [[-527.44, 220.64], [-536.5, 225.1]], [1]);
   run(street, [[-550.31, 231.99], [-566.7, 240.09]], [1]);
   buteIsland({ mass, borders, clay, paving, crossingBed, downtown, landings },
     street, road(400602389), park, paths);
@@ -453,9 +449,12 @@ function buteAprons({ mass, borders, clay, paving, crossingBed, landings }, stre
   const runs = [], b = street.pts;
   banks(mass, runs, [[-481.24, 197.81], b[3], b[4], [-543.46, 228.53]], street.width, [-1], false);
   banks(mass, runs, [[-502.17, 208.12], [-519.07, 216.5]], street.width, [1], false);
-  const [link, shops] = runs;
-  for (const stations of [link.stations.slice(0, -1), shops.stations]) {
-    paving.gutter({ stations }, { frameInlets: true });
+  banks(mass, runs, [[-431, 173.12], b[0], [-494.12, 204.15]], street.width, [1], false);
+  banks(mass, runs, [[-527.44, 220.64], [-536.5, 225.1]], street.width, [1], false);
+  const [link, shops, row, court] = runs;
+  for (const stations of [link.stations.slice(0, -1), shops.stations, row.stations, court.stations]) {
+    // The Yarmouth corner already carries its channel to the court drive.
+    if (stations !== court.stations) paving.gutter({ stations }, { frameInlets: true });
     for (let i = 1; i < stations.length; i++) {
       const a = stations[i - 1], b = stations[i];
       clay.shape([a(0), b(0), b(2.6), a(2.6)]);
@@ -477,13 +476,17 @@ function buteAprons({ mass, borders, clay, paving, crossingBed, landings }, stre
   }
 
   // Build the curb and its header in one run, dropping only at the
-  // crossing lips. Both drives meet the block at their west landing.
-  function fromRamp({ stations }, crossing, side) {
+  // crossing lips. The house row ends on the east side of its drive.
+  function fromRamp({ stations }, crossing, side, east = false) {
     const { at, length, width } = landings.find(l =>
-      l.crossing === crossing && l.at(0, 0)[0] < l.at(l.length, 0)[0]);
-    const arc = corner(stations[0], at(length, side * width / 2), at(0, side * width / 2));
-    return [...arc.reverse(), ...stations.map(s => s(0))];
+      l.crossing === crossing && (l.at(0, 0)[0] > l.at(l.length, 0)[0]) === east);
+    const offset = side * width / 2;
+    const arc = corner(east ? stations.at(-1) : stations[0], at(length, offset), at(0, offset));
+    const line = stations.map(s => s(0));
+    return east ? [...line, ...arc] : [...arc.reverse(), ...line];
   }
+  banks(mass, borders, fromRamp(row, 1215394596, -1, true), 0, [1]);
+  banks(mass, borders, fromRamp(court, 1215394595, 1), 0, [1]);
 
   // At the short end the zebra reaches the walk itself. Set a flush
   // granite sill across the brick instead of narrowing the crossing.
@@ -496,15 +499,62 @@ function buteAprons({ mass, borders, clay, paving, crossingBed, landings }, stre
   return borders.at(-1);
 }
 
-// The street, brick walk and terrace converge towards Duke. Intersect
-// both sets of returns with the outside of the walk's soldier courses.
-function terracePaths({ clay, gardens, paving, trees }, [a, b], front, curb, roadEdge) {
+// Depth along a wall or curb normal to the edge of a skew brick walk.
+function walkReach([a, b]) {
   const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
   const offset = ([x, z]) => ((x - a[0]) * dz - (z - a[1]) * dx) / length;
-  const reach = (point, edge) => {
+  return (point, edge) => {
     const rate = offset(point(0, 1)) - offset(point(0, 0));
     return t => (edge - offset(point(t, 0))) / rate;
   };
+}
+
+// The shortest stoop leaves less than one stone before the walk.
+// Tuck the sill beneath the step and omit the two side courses there.
+function stoopPath(clay, paving, point, inner, gate, step, flare) {
+  const limit = Math.min(inner(gate - flare), inner(gate + flare));
+  const foot = x => point(gate + x, Math.min(step, limit - 0.32));
+  paving.sill(foot(-0.91), foot(0.91));
+  if (limit <= step + 0.32) return;
+  const mouth = x => point(gate + x, inner(gate + x));
+  clay.shape([foot(-0.91), foot(0.91), mouth(flare), mouth(-flare)]);
+  for (const side of [-1, 1]) {
+    paving.trim.curbBorder({ width: 0, stations: [
+      d => point(gate + side * (0.91 - d), step + 0.32),
+      d => mouth(side * (flare - d)),
+    ] });
+  }
+}
+
+// The fronts step back by different amounts along Bute. Splay the
+// brick paths from the bottom risers to the house-side soldier course.
+function buteStoops({ clay, grass, gardens, paving }, walk, footprint) {
+  const reach = walkReach(walk.pts);
+  for (const [id, edge, gate] of [
+    [407401913, 0, 1.31], [407401914, 3, 6.86], [407401917, 4, 1.29],
+    [407401919, 2, 1.35], [407401920, 2, 6.1], [407401921, 2, 7.64],
+  ]) {
+    const ring = footprint(id);
+    const { point, length } = edgeFrame(ring[edge], ring[edge + 1]);
+    const depth = reach(point, -walk.width / 2);
+    // Wrap the grass around the three faces of the projecting bay.
+    const front = id === 407401919 ? ring.slice(edge, 8) : ring.slice(edge, edge + 2);
+    const back = edgeFrame(front[0], front.at(-1));
+    const end = reach(back.point, -walk.width / 2);
+    grass.shape([...front, back.point(back.length, end(back.length)), point(0, depth(0))]);
+    stoopPath(clay, paving, point, depth, gate, id === 407401921 ? 0.13 : 1.42, 1.02);
+    // Leave the projecting bay and the shallowest landings open.
+    if (depth(gate) > 2.1 && length > 6) {
+      const [l, r] = gate < length / 2 ? [gate + 1.32, length - 0.36] : [0.36, gate - 1.32];
+      gardens.bed(point(l, 1.18), point(r, 1.18));
+    }
+  }
+}
+
+// The street, brick walk and terrace converge towards Duke. Intersect
+// both sets of returns with the outside of the walk's soldier courses.
+function terracePaths({ clay, gardens, paving, trees }, walk, front, curb, roadEdge) {
+  const reach = walkReach(walk);
 
   // A pair of flush stone keys at the foot of each stair. Splay the
   // brick margins out to the through walk without crossing its border.
@@ -512,17 +562,7 @@ function terracePaths({ clay, gardens, paving, trees }, [a, b], front, curb, roa
   for (let i = 0; i < 5; i++) {
     const gate = (i + 5 / 6) * front.length / 5;
     gardens.frontGarden(point, gate);
-    const step = 1.41; // tuck the sill under the bottom riser
-    const foot = x => point(gate + x, step);
-    const mouth = x => point(gate + x, inner(gate + x));
-    clay.shape([foot(-0.91), foot(0.91), mouth(1.07), mouth(-1.07)]);
-    paving.sill(foot(-0.91), foot(0.91));
-    for (const side of [-1, 1]) {
-      paving.trim.curbBorder({ width: 0, stations: [
-        d => point(gate + side * (0.91 - d), step + 0.32),
-        d => mouth(side * (1.07 - d)),
-      ] });
-    }
+    stoopPath(clay, paving, point, inner, gate, 1.41, 1.07);
   }
 
   const verge = (t, d) => curb.point(t, roadEdge + d);
