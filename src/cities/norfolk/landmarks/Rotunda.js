@@ -226,22 +226,45 @@ function brickWindows(glass, f, seed, upper) {
   const { length: w, band, panel, point } = f;
   const low = upper ? 5.16 : 0.31, high = upper ? 7.38 : 4.62;
   const divisions = upper ? [0, 0.14, 0.5, 0.86, 1] : [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1];
+  const centre = upper ? 0.138 : 0.081;
   panel(0, w, low, high, tires, 0);
   for (const [j, t] of divisions.entries()) {
     const x = t * w;
-    const half = t === 0.5 ? 0.081 : t === 0 || t === 1 ? 0.058 : 0.027;
+    const half = t === 0.5 ? centre : t === 0 || t === 1 ? 0.058 : 0.027;
     band(x - half, x + half, low, high, t === 0.5 ? 0.146 : 0.102, tires);
     if (j) glass.panel(point(w * divisions[j - 1] + 0.021), point(x - 0.021),
       low + 0.066, high - 0.058, windows[2], 0.036, officeGlass[(seed + j) % 4]);
   }
   if (upper) {
+    // Two opening lights sit inside the fixed sidelights. The bottom
+    // rail steps forward over the transom, clear of the small panes.
     band(0, w, 5.68, 5.75, 0.116, tires);
-    band(0, w, high - 0.06, high + 0.06, 0.188, tires);
-    band(0, w, high, 7.74, 0.249, masonry[2], -0.38);
-    panel(0.027, w - 0.027, high + 0.026, 7.74, FRONTAGE.stone, 0.26);
+    panel(w / 2 - 0.096, w / 2 + 0.096, 5.22, high - 0.06, recess, 0.151);
+    for (const [l, r] of [[divisions[1] * w, w / 2 - centre], [w / 2 + centre, divisions[3] * w]]) {
+      for (const x of [l, r - 0.051]) band(x, x + 0.051, 5.75, high - 0.06, 0.135, recess, 0.029);
+      for (const y of [5.75, high - 0.114]) band(l + 0.051, r - 0.051, y, y + 0.054, 0.135, recess, 0.029);
+    }
+    band(0, w, high - 0.06, high + 0.03, 0.158, tires, -0.38);
+    band(0, w, high + 0.03, 7.74, 0.18, roofs[1], -0.38);
+    band(0, w, high + 0.03, high + 0.062, 0.2, bronze, 0.13);
   } else {
     for (const y of [0.75, 2.16, 2.55]) band(0, w, y, y + 0.071, 0.119, tires);
   }
+}
+
+// Run the jamb bond back to the mezzanine frame. The sloping metal
+// sill meets the outside of the brickwork without a projecting shelf.
+function mezzanineWindow(mass, bricks, glass, opening, i) {
+  const { point, length: w } = opening;
+  const frame = face(mass, point(0, -0.26), point(w, -0.26));
+  brickWindows(glass, frame, i, true);
+  for (const u of [0, w]) {
+    const front = point(u), back = point(u, -0.23);
+    brickFace(bricks, u ? back : front, u ? front : back, 7.74, masonry[1], 5.16, { rise: 5.16 });
+  }
+  frame.band(0, w, 5.16, 5.2, 0.302, tires, -0.38);
+  mass.loft(frame.rect(0, w, 0.302, 0.01), frame.rect(0, w, 0.119, 0.01),
+    5.2, 5.236, bronze, { cap: true });
 }
 
 // The tall outer columns take the ends of each guard. Only the long
@@ -385,19 +408,18 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
     }
     brickArc(i - 0.5, i + 0.5, 4.62, 5.16);
     brickArc(i + 0.33, i + 0.67, 5.16, 7.74);
-    brickArc(i - 0.5, i + 0.5, 7.74, shoulder);
-    const loft = chord(i, 0.69, -0.32);
-    brickWindows(glass, loft, i, true);
-    loft.band(0, loft.length, 5.08, 5.18, 0.33, masonry[2]);
-    // Upright brick heads and projecting rowlock sills follow the
-    // chord of each flat window rather than the arc of the backing.
-    loft.band(-0.14, loft.length + 0.14, 7.74, 8.02, 0.34, masonry[2]);
-    const unit = (loft.length + 0.28) / 21;
-    for (let j = 0; j < 21; j++) {
-      const a = j * unit - 0.14;
-      loft.panel(a + 0.008, a + unit - 0.008, 7.75, 8.012, masonry[1], 0.356);
+    brickArc(i - 0.5, i + 0.5, 8.01, shoulder);
+    mezzanineWindow(mass, bricks, glass, chord(i, 0.66, -0.06), i);
+  }
+  // Fit ten upright bricks to each facet of the continuous course
+  // over the piers and recessed window heads.
+  course(-0.056, 7.74, 8.01, masonry[2]);
+  for (let i = 0; i < bays * 3; i++) {
+    const f = chord((i + 0.5) / 3, 1 / 3, -0.056);
+    const unit = f.length / 10;
+    for (let j = 0; j < 10; j++) {
+      f.panel(j * unit + 0.006, (j + 1) * unit - 0.006, 7.75, 8, masonry[1], 0.006);
     }
-    loft.band(-0.047, loft.length + 0.047, 5.15, 5.212, 0.397, masonry[1], 0.06);
   }
   course(0.04, 4.75, 4.86, masonry[2]);
   course(0.06, shoulder - 0.24, shoulder - 0.11, masonry[1]);
