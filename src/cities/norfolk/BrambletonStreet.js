@@ -1,5 +1,5 @@
 import { face } from './landmarks/StreetFront.js';
-import { IcosahedronGeometry } from 'three';
+import { Color, IcosahedronGeometry } from 'three';
 import { FRONTAGE, hedge, planting } from './materials.js';
 import { Flat } from './geometry.js';
 import { building, plan, PLAZA } from './plan.js';
@@ -692,14 +692,13 @@ function round(points) {
 // throat towards the parking row and two short ears near the hotel.
 // Inlay the outline at paving level so every line across the court
 // stays open. Leave a pale coping between the tile and granite.
-export function hotelTerrace(walks, flags, shrubs, shadows, street) {
+function terracePlan() {
   const at = (x, z) => [-28 + 0.971 * x + 0.239 * z, -207 - 0.239 * x + 0.971 * z];
   const loop = points => round(points.map(([x, z, r]) => [...at(x, z), r]));
   const court = loop([[-17, -24], [17, -24], [17, 12, 1.4], [0, 17.6, 2], [-17, 12, 1.4]]);
   const half = [[9.2, -10.8], [9.2, -12.2], [11.8, -12.2, 0.45], [11.8, 4.8, 0.84],
     [3.35, 8.5, 0.8], [3.35, 11.6, 1.1]];
   const outline = loop([...half, ...half.map(([x, z, r]) => [-x, z, r]).reverse()]);
-  walks.shape(court);
   // Mitre the coping as a single surround, including the
   // concave corners at the shoulders.
   const coping = outline.map(([x, z], i) => {
@@ -709,19 +708,98 @@ export function hotelTerrace(walks, flags, shrubs, shadows, street) {
     const d = 0.46 / (1 + u * r + v * s);
     return [x + d * (u + r), z + d * (v + s)];
   });
-  flags.shape(court, [coping]);
-  // Low planting follows the two diagonal lawn edges. Break the
-  // beds at the centre and well before the flanking garden walks.
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 13; i++) {
-      const u = 3.5 + i;
-      const [x, z] = at(side * u, 18.62 - u * 5.6 / 17);
-      const h = 0.38 + 0.075 * Math.sin(i * 1.62);
-      shrubs.add(new IcosahedronGeometry(1, 1).rotateY(i * 0.81).scale(0.76, h, 0.68),
-        x, street + h * 0.64, z);
-      shadows.disc(x, street, z, 0.42, 0.56, 0.54);
+  return { at, court, outline, coping };
+}
+
+const pool = terracePlan();
+
+// Cut the pale stones along the same mitres as the mosaic, including
+// the two reverse curves. The inset blue lip stays flush at the tile.
+function terraceCoping(mass) {
+  const { outline, coping } = pool;
+  const { cornice, precast, lintel, roofs, patina } = FRONTAGE;
+  const warm = new Color(lintel).lerp(new Color(precast), 0.42);
+  for (let i = 0; i < outline.length; i++) {
+    const j = (i + 1) % outline.length;
+    const inner = edgeFrame(outline[i], outline[j]), outer = edgeFrame(coping[i], coping[j]);
+    const span = (inner.length + outer.length) / 2;
+    const count = Math.max(1, Math.round(span / 0.74));
+    // Interpolate between the two chords so adjacent wedge ends
+    // meet exactly even where the outer chord is the shorter one.
+    const cut = (u, d) => {
+      const [x, z] = inner.point(u * inner.length), [a, b] = outer.point(u * outer.length);
+      return [x + d * (a - x), z + d * (b - z)];
+    };
+    const strip = (a, b, l, r) => [cut(a, l), cut(a, r), cut(b, r), cut(b, l)];
+    const seat = strip(0, 1, -0.23, 1);
+    mass.loft(seat, seat, 0, 0.006, roofs[1], { cap: true });
+    for (let k = 0; k < count; k++) {
+      const gap = 0.005 / span, a = k / count + gap, b = (k + 1) / count - gap;
+      const lip = strip(a, b, -0.23, 0);
+      mass.loft(lip, lip, 0.006, 0.009, patina, { cap: true });
+      const stone = strip(a, b, 0, 1);
+      mass.loft(stone, stone, 0.006, 0.016, cornice);
+      mass.loft(stone, strip(a + gap, b - gap, 0.035, 0.98),
+        0.016, 0.024, (i + k) % 4 ? lintel : warm, { cap: true });
     }
   }
+}
+
+// Short runs of clipped hedge between capped brick piers. Keep the
+// centre gap and the two garden paths clear of both masonry and leaves.
+function terraceHedges(mass, { shrubs, shadows, street }) {
+  const { masonry, brick, bronze, cornice, lintel } = FRONTAGE;
+  const along = u => 18.62 - u * 5.6 / 17;
+  for (const side of [-1, 1]) {
+    const a = pool.at(3.5 * side, along(3.5)), b = pool.at(15.5 * side, along(15.5));
+    const { length, point, band, rect } = face(mass, a, b);
+    const turn = Math.atan2(a[1] - b[1], b[0] - a[0]);
+    const pitch = length / 3;
+    band(0, length, 0, 0.034, 0.68, bronze, -0.68);
+    // A narrow clay edging on the terrace side of the planting bed.
+    const step = length / 56, middle = side * 0.735;
+    for (let i = 0; i < 56; i++) {
+      const l = i * step, r = l + step - 0.009;
+      const edge = rect(l, r, middle + 0.095, middle - 0.095);
+      mass.loft(edge, edge, 0, 0.052, brick[i % brick.length], { cap: true });
+    }
+    for (let i = 0; i <= 3; i++) {
+      const t = i * pitch;
+      const square = w => rect(t - w, t + w, w, -w);
+      mass.loft(square(0.28), square(0.28), 0, 0.13, cornice, { cap: true });
+      mass.loft(square(0.23), square(0.23), 0.13, 1.08, cornice);
+      for (let j = 0; j < 10; j++) {
+        const h = 0.13 + j * 0.095;
+        mass.loft(square(0.24), square(0.24), h, h + 0.087, masonry[(i + j) % 3], { cap: true });
+      }
+      mass.loft(square(0.31), square(0.31), 1.08, 1.16, cornice, { soffit: true });
+      mass.loft(square(0.31), square(0.25), 1.16, 1.21, lintel, { cap: true });
+      shadows.disc(...point(t), street, 0.33, 0.68, 0.6);
+    }
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 4; j++) {
+        const t = i * pitch + 0.76 + j * (pitch - 1.52) / 3;
+        const [x, z] = point(t);
+        const bush = new IcosahedronGeometry(1, 2).rotateY(t);
+        // Pull the crowns into rounded boxes without squaring off the ends.
+        const p = bush.attributes.position;
+        for (let k = 0; k < p.count; k++) {
+          const u = p.getX(k), v = p.getY(k), w = p.getZ(k);
+          const r = (u ** 6 + v ** 6 + w ** 6) ** (-1 / 6);
+          p.setXYZ(k, 0.55 * u * r, 0.42 * v * r, 0.56 * w * r);
+        }
+        bush.computeVertexNormals();
+        shrubs.add(bush, x, street + 0.37 + 0.026 * Math.sin(t * 7), z, turn);
+        shadows.disc(x, street, z, 0.43, 0.74, 0.54);
+      }
+    }
+  }
+}
+
+export function hotelTerrace(walks, flags, shrubs, _shadows, street) {
+  const { court, outline, coping } = pool;
+  walks.shape(court);
+  flags.shape(court, [coping]);
   // The terrace planting sits on the two solid plinths between the
   // stair flights. Keep the centre of the bowed gallery open.
   const { ring } = building(407402442);
@@ -1017,6 +1095,8 @@ function hotelCourt(roads, avenues, kerbs, asphalt, mass, gardens) {
   gardenWalk(avenues, [left[2], [-43, -209]], 2.1, 1.2, 3.2);
   gardenWalk(avenues, [right[2], [-13, -210]], 2.1, 1.25, 2.8);
   walks.ribbon([left[3], [-34, -225], right[3]], 3.2, false);
+  terraceCoping(mass);
+  terraceHedges(mass, gardens);
   // Pave both shoulders up to the plinth and terminate the joints
   // at the garden paths. Leave the flagstones free of crossing seams.
   const hotel = building(407402442).ring;
