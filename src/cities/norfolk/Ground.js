@@ -85,6 +85,7 @@ import { Granby } from './landmarks/Granby.js';
 import { buildPodium, STREET } from './landmarks/Podium.js';
 import { garagePlanting } from './landmarks/ScopeGarage.js';
 import { buildScopePlaza } from './landmarks/ScopePlaza.js';
+import { FLAG_COUNT } from './landmarks/Terrace.js';
 import { surfaceLots } from './props/SurfaceLots.js';
 import { parkInLots } from './props/Parking.js';
 import { buildSignals } from './props/Signals.js';
@@ -909,15 +910,20 @@ export class Ground {
       const lightStandard = surface.castStone(), globe = surface.globe();
       const terrace = surface.terraceStone(), fascia = surface.poolFascia(), granite = surface.granite();
       const pool = this.gardens.surface, apron = surface.poolApron();
+      const cloth = surface.flagCloth();
       const froth = surface.aeration(), plume = surface.poolPlume(), flagpoles = surface.aluminium();
       this.chunks.addStatic('plaza-gardens', this.gardens.group, {
         // Cull the seat slats, straps, pins and armrests independently for
         // camera and shadow draws. Transparent ripples keep their live buffers.
         cullInstances: 'perPass',
-        // Only the pool's UVs move. The flags change position and need their full draw.
-        cullRanges: ({ geometry }) => geometry.attributes.position.usage === THREE.StaticDrawUsage &&
+        // A whole flag includes its fixed hoist. Its 1.94 m of cloth can
+        // never reach farther than 2 m from that edge, even at full gust.
+        cullRanges: ({ geometry, material }) =>
+          (material === cloth || geometry.attributes.position.usage === THREE.StaticDrawUsage) &&
           (!geometry.index || geometry.index.usage === THREE.StaticDrawUsage),
+        rangePadding: mesh => mesh.material === cloth ? 2 : 0,
         rangeSize({ material, geometry }) {
+          if (material === cloth) return geometry.index.count / (3 * FLAG_COUNT);
           // Take a quarter of each 52-quad water row. Each brick course
           // wraps all four sides, so stop at each corner of the apron.
           if (geometry === pool.geometry) return 26;
