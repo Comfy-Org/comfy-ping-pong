@@ -46,9 +46,9 @@ function entry(glass, f, x, width, head, frame, hood) {
 
 // The Bute houses are narrow with an entrance to one side. Carry a
 // separate entrance and cornice along each unit of the two longer rows.
-function house(mass, glass, f, id, i, h, front) {
+function house(mass, glass, f, id, i, h, front, inset) {
   const { length: w, band } = f;
-  const { floors, units, unit, bays, pitch, width, dy, opening } = houseGrid(w, h, front);
+  const { floors, units, unit, bays, pitch, width, dy, opening, doorBay } = houseGrid(w, h, front, id);
   const trim = id % 2 ? lintel : precast;
   const detailed = yarmouthWall(id, i);
   const row = detailed && (id === 407401933 || id === 407403176);
@@ -68,19 +68,19 @@ function house(mass, glass, f, id, i, h, front) {
     if (u) band(u * unit - 0.14, u * unit + 0.14, 0.49, h - 0.48, 0.115, brown);
     for (let j = 0; j < bays; j++) {
       const x = u * unit + pitch * (j + 0.5);
-      const door = front && j === (unit > 11 ? Math.floor(bays / 2) : id % 2 ? 0 : bays - 1);
+      const door = front && j === doorBay;
       if (door) {
         const half = Math.min(0.77, pitch * 0.34);
         // Each jog in the Yarmouth row has its own front door. On
         // the straight terrace the doors repeat along a single face.
         const paint = row ? [bronze, patina, slate][(i + u) % 3] : id % 3 ? bronze : patina;
         const head = Math.min(2.63, dy - 0.52);
-        houseEntry(mass, f, id, x, half, head, trim, detailed, paint);
+        houseEntry(mass, f, id, x, half, head, trim, detailed, paint, inset);
       }
       for (let k = door ? 1 : 0; k < floors; k++) {
         const { sill, head } = opening(k);
         const l = x - width / 2, r = x + width / 2;
-        if (front && id === 407403176) {
+        if (inset) {
           terraceSash(mass, glass, f, l, r, sill, head, id + i + j + k);
           if (k === 0) basementGrille(f, x);
         } else {
@@ -90,7 +90,7 @@ function house(mass, glass, f, id, i, h, front) {
         }
         if (!front) continue;
         band(l - 0.12, r + 0.12, head + 0.07, head + 0.21, 0.14, trim);
-        historicWindow(mass, f, id, l, r, sill, head, pitch, trim, row);
+        historicWindow(mass, f, id, l, r, sill, head, pitch, trim, row, inset);
         if (row && k === 1 && !door && (u + i + j) % 3 !== 0) {
           sillBox(mass, f, x, width, sill, i + u + j);
         }
@@ -222,7 +222,7 @@ function workshop(mass, glass, f, h, front, id, i) {
   if (floors > 1) band(0, w, dy - 0.16, dy + 0.04, 0.25, precast);
 }
 
-export function westWall(mass, glass, f, id, i, h, front, home) {
+export function westWall(mass, glass, f, id, i, h, front, home, inset) {
   if (shared.get(id)?.includes(i)) return;
   if (id === 1180514588) {
     if (front) return dukeCourt(glass, f, h);
@@ -230,7 +230,7 @@ export function westWall(mass, glass, f, id, i, h, front, home) {
   }
   const { length: w, panel, band } = f;
   if (w < 0.24) return;
-  if (!(id === 407403176 && front)) panel(0, w, 0, home ? 0.49 : 0.32, bronze, 0.042, cornice);
+  if (!inset) panel(0, w, 0, home ? 0.49 : 0.32, bronze, 0.042, cornice);
   band(0, w, h - 0.23, h - 0.12, 0.19, home ? bronze : cornice);
   band(0, w, h - 0.12, h + 0.04, 0.26, home ? lintel : precast, -0.18);
   if (w < 2.36) {
@@ -242,7 +242,7 @@ export function westWall(mass, glass, f, id, i, h, front, home) {
     }
     return;
   }
-  if (home) house(mass, glass, f, id, i, h, front);
+  if (home) house(mass, glass, f, id, i, h, front, inset);
   else if (id === 407401924) belmontDeck(glass, f, h, front);
   else if (id === 407401693) recreation(mass, glass, f, front, i);
   else if (id === 1180514589) studio(mass, glass, f, i, w, front);

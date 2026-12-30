@@ -11,7 +11,7 @@ const shutters = new Set([407401913, 407401917, 407401920, 407401918, 407401937,
   407401941, 407401953, 407403066, 407403176, 407401933]);
 
 // Use the same spacing for the cuts in the brickwork and the joinery.
-export function houseGrid(w, h, front) {
+export function houseGrid(w, h, front, id) {
   const floors = h > 8.6 ? 3 : 2, dy = h / floors;
   const units = front && w > 18 ? Math.round(w / 9) : 1;
   const unit = w / units;
@@ -19,25 +19,33 @@ export function houseGrid(w, h, front) {
   const pitch = unit / bays;
   const width = Math.min(pitch * 0.59, front && bays <= 2 ? 1.64 : 1.32);
   const opening = k => ({ sill: k * dy + (k ? 0.65 : 0.79), head: (k + 1) * dy - 0.68 });
-  return { floors, dy, units, unit, bays, pitch, width, opening };
+  const doorBay = unit > 11 ? Math.floor(bays / 2) : id % 2 ? 0 : bays - 1;
+  return { floors, dy, units, unit, bays, pitch, width, opening, doorBay };
 }
 
-// The straight terrace has five three-bay fronts. Cut a vertical slot
-// for each stack of windows, going deeper at the five entrance bays.
-// Rebuild the brickwork between floors and turn the bond into each jamb.
+// Only the three inner runs of the stepped Yarmouth row are fully
+// inside the survey. Leave the two clipped fronts on their old planes.
+export const terraceWalls = new Map([
+  [407403176, [3]], [407401933, [14, 16, 18]],
+]);
+
+// Cut each stack of windows into its own wall plane, going deeper at
+// the door. Keep the darker ground floor bond through the jambs.
 const setback = 0.56, reveal = 0.87, sashBack = 0.29;
-export function terraceFront(mass, bricks, ring, top, tone) {
-  const { point, length, band, panel } = face(mass, ring[3], ring[0]);
-  const { floors, units, bays, pitch, width, opening } = houseGrid(length, top, true);
-  const outline = [...ring];
+export function terraceCuts(mass, bricks, { point, length, band, panel }, { id, top, tone, base, foot }) {
+  const { floors, units, bays, pitch, width, opening, doorBay } = houseGrid(length, top, true, id);
+  const outline = [];
   const wall = (a, b, low, high, depth = 0) => {
     if (depth) band(a, b, low, high, 0, tone, -depth);
-    brickFace(bricks, point(a), point(b), high, tone, low, { offset: -b, rise: low });
+    if (low < base) brickFace(bricks, point(a), point(b), Math.min(base, high), foot, low,
+      { offset: -b, rise: low });
+    if (high > base) brickFace(bricks, point(a), point(b), high, tone, Math.max(low, base),
+      { offset: -b, rise: Math.max(0, low - base) });
     if (low === 0) panel(a, b, 0, 0.49, t.bronze, 0.042, t.cornice);
   };
   let start = 0;
   for (let i = 0; i < units * bays; i++) {
-    const door = i % bays === bays - 1, x = (i + 0.5) * pitch;
+    const door = i % bays === doorBay, x = (i + 0.5) * pitch;
     const l = x - width / 2, r = x + width / 2;
     const a = door ? x - reveal : l, b = door ? x + reveal : r;
     const depth = door ? setback : sashBack;
@@ -53,10 +61,9 @@ export function terraceFront(mass, bricks, ring, top, tone) {
       const { sill, head } = opening(k);
       wall(l, r, low, sill - 0.08, sashBack);
       low = head + 0.07;
-      brickFace(bricks, point(l), point(l, -sashBack), low, tone, sill,
-        { offset: -l - sashBack, rise: sill });
-      brickFace(bricks, point(r, -sashBack), point(r), low, tone, sill,
-        { offset: -r, rise: sill });
+      const finish = sill < base ? foot : tone, rise = sill < base ? sill : sill - base;
+      brickFace(bricks, point(l), point(l, -sashBack), low, finish, sill, { offset: -l - sashBack, rise });
+      brickFace(bricks, point(r, -sashBack), point(r), low, finish, sill, { offset: -r, rise });
     }
     wall(l, r, low, top, sashBack);
     start = b;
@@ -97,7 +104,7 @@ export function terraceSash(mass, glass, f, l, r, sill, head, seed) {
 
 // Leave the pediment, columns and iron rails at the garden edge.
 // The fanlight and sidelights sit behind the panelled returns.
-function terraceDoor(mass, f, x, half, head, trim, paint) {
+function terraceDoor(mass, f, x, half, head, trim, paint, gabled) {
   const { point, length, band } = f;
   const back = face(mass, point(0, -setback), point(length, -setback));
   band(x - reveal, x + reveal, 0, 0.42, 0, t.masonry[2], -setback);
@@ -123,10 +130,18 @@ function terraceDoor(mass, f, x, half, head, trim, paint) {
     mass.loft(field(0.16, 0.166), field(0.135, 0.189), 0.56, 0.59, paint);
     back.band(centre - 0.135, centre + 0.135, 0.59, 0.975, 0.189, paint, 0.16);
     mass.loft(field(0.135, 0.189), field(0.16, 0.166), 0.975, 1.005, paint, { cap: true });
-    // Moulded plinth and neck on the two freestanding posts.
+    // Yarmouth has pilasters against the jambs under its slate
+    // hoods. The pedimented terrace has free-standing posts.
+    if (!gabled) band(u - 0.069, u + 0.069, 0.42, head, 0.157, trim);
     for (const y of [0.42, 0.61, head - 0.185]) {
-      band(u - 0.099, u + 0.099, y, y + 0.051, 0.68, t.lintel, 0.48);
+      band(u - 0.099, u + 0.099, y, y + 0.051, gabled ? 0.68 : 0.195, t.lintel, gabled ? 0.48 : 0);
     }
+  }
+  if (!gabled) {
+    // Box in the underside between the brackets and the slate lip.
+    band(x - half - 0.12, x + half + 0.12, head, head + 0.13, 0.702, trim);
+    band(x - half - 0.16, x + half + 0.16, head - 0.037, head, 0.71, t.lintel);
+    return back;
   }
   for (let i = -6; i <= 6; i++) {
     const u = x + 0.142 * i;
@@ -135,8 +150,8 @@ function terraceDoor(mass, f, x, half, head, trim, paint) {
   return back;
 }
 
-export function houseEntry(mass, porch, id, x, half, head, trim, detailed, paint) {
-  const f = id === 407403176 ? terraceDoor(mass, porch, x, half, head, trim, paint) : porch;
+export function houseEntry(mass, porch, id, x, half, head, trim, detailed, paint, inset) {
+  const f = inset ? terraceDoor(mass, porch, x, half, head, trim, paint, id % 2 === 0) : porch;
   const { panel, band } = f;
   band(x - half, x + half, 0, head, 0.084, trim);
   panel(x - half + 0.12, x + half - 0.12, 0.09, head - 0.11, paint, 0.106);
@@ -169,7 +184,7 @@ export function houseEntry(mass, porch, id, x, half, head, trim, detailed, paint
   }
   band(x + leaf - 0.1, x + leaf - 0.048, 1.07, 1.26, 0.184, t.shop, 0.134);
   if (detailed && stoop) {
-    transom(mass, f, x, half, head, trim, id % 2 === 1);
+    transom(mass, f, x, half, head, trim, id % 2 ? porch : null);
     band(x - 0.159, x + 0.159, 1.083, 1.164, 0.173, t.shop, 0.134);
     panel(x - 0.124, x + 0.124, 1.105, 1.14, t.bronze, 0.18);
   } else {
@@ -219,10 +234,10 @@ function frontSteps(mass, { band, rect }, id, x, half, head, trim) {
 
 // The small lights, stone keys and louvres read from the opposite
 // sidewalk. Use the existing sash and sill as the datum for each.
-export function historicWindow(mass, f, id, l, r, sill, head, pitch, trim, row) {
+export function historicWindow(mass, f, id, l, r, sill, head, pitch, trim, row, inset) {
   const { band, rect, panel } = f;
   const x = (l + r) / 2;
-  if (id !== 407403176) for (const t of [0.2, 0.38, 0.78]) {
+  if (!inset) for (const t of [0.2, 0.38, 0.78]) {
     const y = sill + (head - sill) * t;
     panel(l + 0.05, r - 0.05, y, y + 0.029, trim, 0.114);
   }
