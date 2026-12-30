@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, Group, Matrix4, Vector3 } from 'three';
+import { Box3, Color, Group, Matrix4, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { Massing } from '../src/cities/norfolk/geometry.js';
@@ -11,6 +11,7 @@ import { stationLamps } from '../src/cities/norfolk/props/MonticelloLamps.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
 import { monticelloWells, stationPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/Signals.js';
+import { goLens, stopLens, WALK_LENS } from '../src/cities/norfolk/materials.js';
 import { sidewalkProps, stationProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
 test('downtown crossing plates share one batch with independently culled camera and shadow sites', () => {
@@ -153,26 +154,46 @@ test('traffic signal steel skips gaps between junctions and keeps pole, arm and 
   }
 });
 
-test('fixed signals skip gaps between pedestrian symbols and red lenses for camera and sun', () => {
-  const { group, rangeSize } = buildSignals({ disc() {} });
-  const walk = group.getObjectByName('Pedestrian walk signals');
-  const stop = group.getObjectByName('Stop signals');
+test('fixed signals share a draw but trim each light and pedestrian symbol for camera and sun', () => {
+  const { group, rangeSize, lights, show } = buildSignals({ disc() {} });
+  const fixed = group.getObjectByName('Fixed traffic and pedestrian signals');
+  const heads = group.getObjectByName('Saint Pauls pedestrian signals');
+  const levels = levelsThrough(heads.geometry, 3);
+  assert.notEqual(levels[0], levels[2]);
+  assert.equal(levels[2], levels[3]);
+  assert.equal(fixed.material.vertexColors, true);
+  assert.equal(rangeSize(fixed).reduce((sum, n) => sum + n, 0) * 3, fixed.geometry.index.count);
   const chunks = new CityChunks(new Group(), []);
   chunks.addStatic('signals', group, { cullRanges: true, rangeSize });
   const box = (x, y, z) => new Box3().setFromCenterAndSize(new Vector3(x, y, z), new Vector3(1, 1, 1));
   const position = { x: 200, z: 90 };
-  chunks.update(position, box(200, 2.7, 95), box(195, 6.5, 82));
-  assert.equal(walk.visible, false);
-  assert.equal(stop.visible, false);
+  const gap = box(200, 2.7, 95);
+  chunks.update(position, gap, box(195, 6.5, 82));
+  assert.equal(fixed.visible, false);
 
-  // One walk symbol including its head, and one red lens after a stop hand.
+  // A circuit change must leave the fixed lights and their colours alone.
+  show({ brambleton: 'g', saintPauls: 'r' });
+  assert.deepEqual(lights.children.map(m => m.material), [goLens(), stopLens()]);
   const symbol = box(215.7, 2.7, 81.6), lens = box(174, 6.5, 85);
+  const { index, drawRange, attributes } = fixed.geometry;
+  for (const [site, triangles, color] of [
+    [symbol, 29, new Color(WALK_LENS)], [lens, 10, stopLens().color],
+    [box(172.5, 2.7, 82), 21, stopLens().color], [box(-121, 5.65, -115.4), 10, goLens().color],
+  ]) {
+    const rgb = color.toArray().map(Math.fround);
+    for (const [view, sun] of [[site, gap], [gap, site]]) {
+      chunks.update(position, view, sun);
+      assert.equal(fixed.visible, true);
+      assert.equal(drawRange.count, triangles * 3);
+      for (let i = drawRange.start; i < drawRange.start + drawRange.count; i++) {
+        assert.deepEqual(new Color().fromBufferAttribute(attributes.color, index.getX(i)).toArray(), rgb);
+      }
+    }
+  }
   for (const [view, sun] of [[symbol, lens], [lens, symbol]]) {
     chunks.update(position, view, sun);
-    assert.equal(walk.visible, true);
-    assert.equal(stop.visible, true);
-    assert.deepEqual(walk.geometry.drawRange, { start: 0, count: walk.geometry.attributes.position.count / 2 });
-    assert.equal(stop.geometry.drawRange.count, 10 * 3);
+    // The two endpoints enclose one intervening ten-triangle red lens.
+    assert.equal(drawRange.count, (10 + 10 + 29) * 3);
   }
 });
 

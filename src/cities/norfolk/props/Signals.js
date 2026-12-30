@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { nearbyTriangleRanges, triangleRanges } from '../../shared/StaticRange.js';
+import { triangleRanges } from '../../shared/StaticRange.js';
 import { Parts } from '../landmarks/parts.js';
 import { STREET } from '../landmarks/Podium.js';
 import { casting } from './Casting.js';
-import { granite, stopLens, amberLens, goLens, walkLens, walkMetal, FRONTAGE } from '../materials.js';
+import { granite, stopLens, amberLens, goLens, fixedSignals, WALK_LENS, walkMetal, FRONTAGE } from '../materials.js';
 
 // Major junctions around Scope. Mast positions estimated from the curb
 // returns in the map. Azimuth faces oncoming traffic, measured from +Z.
@@ -81,7 +81,7 @@ function pedestrianHead() {
     box(0.043, 0.087, 0.057, -0.274, y, 0.495, silver);
     disc(0.233, y, 0.546, 0.012, 0.009, 0.011, silver);
   }
-  return casting(pieces);
+  return casting(pieces, { keepIndex: true });
 }
 
 // Pictograms in centimetres, centred in the opening under the visor.
@@ -101,12 +101,20 @@ function symbol(walk) {
 export function buildSignals(shadows) {
   const group = new THREE.Group(), colliders = [];
   const lights = new THREE.Group(), lensStep = 0.43;
-  const steel = new Parts(), stop = new Parts(), go = new Parts();
+  const steel = new Parts(), fixed = new Parts();
+  const lenses = { r: stopLens(), y: amberLens(), g: goLens() };
+  // Keep the fixed lights in mast order so range trimming can skip whole
+  // junctions. Only the changing circuits need separate materials.
+  const tints = [];
+  const { sizes: lightSizes, finish: finishLight } = triangleRanges(fixed.list);
+  function addLight(tint, ...args) {
+    fixed.add(...args);
+    tints.push(tint);
+  }
   // Mast bases and dark sockets vary by junction. Measure the pole, arm
   // and each lane's head separately before merging the steel in order.
   const { sizes: spanSizes, finish: finishRange } = triangleRanges(steel.list);
   const circuits = new Map();
-  const walk = new Parts();
   const heads = new THREE.InstancedMesh(pedestrianHead(), walkMetal(), masts.filter(m => m[5]).length);
   heads.name = 'Saint Pauls pedestrian signals';
   heads.castShadow = heads.receiveShadow = true;
@@ -120,8 +128,9 @@ export function buildSignals(shadows) {
       const angle = Math.atan2(tx - x, tz - z);
       heads.setMatrixAt(index++, new THREE.Matrix4().makeRotationY(angle).setPosition(x, 0, z));
       const px = x + 0.548 * Math.sin(angle), pz = z + 0.548 * Math.cos(angle);
-      (lit ? walk : stop).add(symbol(lit), px, 2.71, pz, angle);
-      if (lit) walk.add(new THREE.CircleGeometry(0.044, 12), px, 2.866, pz, angle);
+      addLight(lit ? WALK_LENS : lenses.r.color, symbol(lit), px, 2.71, pz, angle);
+      if (lit) addLight(WALK_LENS, new THREE.CircleGeometry(0.044, 12), px, 2.866, pz, angle);
+      finishLight();
       shadows.disc(x, STREET, z, 0.265, 0.069, 0.79, 24, 0.003);
       shadows.disc(x, STREET, z, 0.245, 0.33, 0.36, 20, 0.002);
     }
@@ -145,20 +154,23 @@ export function buildSignals(shadows) {
         if (circuit && slot === 0) {
           circuits.get(circuit).add(new THREE.CircleGeometry(0.152, 12), ...at(t, y, 0.18), yaw);
         }
-        const lens = !circuit && slot === (through ? -1 : 1) ? (through ? go : stop) : steel;
-        lens.add(new THREE.CircleGeometry(0.152, 10), ...at(t, y, 0.17), yaw);
+        const disc = new THREE.CircleGeometry(0.152, 10);
+        if (!circuit && slot === (through ? -1 : 1)) {
+          addLight((through ? lenses.g : lenses.r).color, disc, ...at(t, y, 0.17), yaw);
+          finishLight();
+        } else steel.add(disc, ...at(t, y, 0.17), yaw);
       }
       finishRange();
     }
   }
-  const pedestrian = walk.mesh(walkLens(), 'Pedestrian walk signals');
   const spans = steel.mesh(granite(), 'Traffic signal spans');
-  const stopSignals = stop.mesh(stopLens(), 'Stop signals');
-  const throughSignals = go.mesh(goLens(), 'Through signals');
-  group.add(heads, pedestrian, spans, stopSignals, throughSignals);
+  const geometry = casting(fixed.list.map((part, i) => [part, tints[i]]), { keepIndex: true });
+  const symbols = new THREE.Mesh(geometry, fixedSignals());
+  symbols.name = 'Fixed traffic and pedestrian signals';
+  symbols.castShadow = symbols.receiveShadow = true;
+  group.add(heads, spans, symbols);
   // All heads on a circuit change together. Move just the lit discs over
   // the fixed dark sockets, one draw per direction for all three phases.
-  const lenses = { r: stopLens(), y: amberLens(), g: goLens() };
   const headsByRoad = Array.from(circuits, ([road, parts]) => {
     const mesh = parts.mesh(lenses.r, road + ' signals');
     lights.add(mesh);
@@ -171,12 +183,7 @@ export function buildSignals(shadows) {
       mesh.position.y = light === 'r' ? lensStep : light === 'g' ? -lensStep : 0;
     }
   }
-  // Only the through batch is all ten-triangle discs. Keep each pedestrian
-  // symbol together without bridging gaps to another head or a red lens.
-  function rangeSize(mesh) {
-    if (mesh === spans) return spanSizes;
-    if (mesh === throughSignals) return 10;
-    return nearbyTriangleRanges(mesh.geometry.attributes.position.array, 0.5);
-  }
+  // Keep each walk symbol and its head together, and each lens separate.
+  const rangeSize = mesh => mesh === spans ? spanSizes : lightSizes;
   return { group, colliders, show, spans, rangeSize, lights, lensStep };
 }
