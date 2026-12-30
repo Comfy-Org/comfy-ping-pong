@@ -28,6 +28,10 @@ export function casting(pieces, { keepIndex = false } = {}) {
   }));
 }
 
+// Sidewalk fittings always retain shared corners, even in mixed batches.
+const indexedOptions = { keepIndex: true };
+export const indexedCasting = pieces => casting(pieces, indexedOptions);
+
 // Each sidewalk chunk keeps its own instance lists, with the same site
 // coordinates and optional width scale used to lay out the pavement.
 export function sidewalkFittings(label, height, batches) {

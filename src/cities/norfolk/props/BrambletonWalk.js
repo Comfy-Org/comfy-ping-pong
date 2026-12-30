@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { marginSites } from './BoulevardWalk.js';
-import { casting, sidewalkFittings } from './Casting.js';
+import { indexedCasting, sidewalkFittings } from './Casting.js';
 import { Flat } from '../geometry.js';
-import { avenueKerb, walkMetal, flagColors, FRONTAGE } from '../materials.js';
+import { walkMetal, flagColors, FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 
 // Share the same bay stations between the pavement and the ironwork.
@@ -1089,7 +1089,7 @@ function valveCover() {
   for (const side of [-1, 1]) {
     parts.push([top(0.022, 0.044, 0.006).translate(side * 0.112, 0, 0), tires]);
   }
-  return casting(parts);
+  return indexedCasting(parts);
 }
 
 // Shallow ribbed drain in a recessed bed with four pin heads.
@@ -1103,7 +1103,7 @@ function inlet() {
     ]);
   }
   for (let i = -7; i <= 7; i++) parts.push([top(0.026, 0.35, 0.033).translate(i * 0.053, 0, 0), windows[0]]);
-  return casting(parts);
+  return indexedCasting(parts);
 }
 
 // Shared by the paving, contact shadows and separately loaded tree fittings.
@@ -1160,26 +1160,7 @@ function tactilePlate() {
       }
     }
   }
-  return casting(parts, { keepIndex: true });
-}
-
-// Unit length, with the two long edges eased and a narrow joint between
-// adjacent castings. Nothing projects onto the 2.4 m walking strip.
-function kerb(ramp = false) {
-  const section = [[-0.106, 0], [0.106, 0], [0.106, 0.054], [0.085, 0.075], [-0.085, 0.075], [-0.106, 0.054]];
-  const profile = new THREE.Shape(section.map(([z, y]) => new THREE.Vector2(z, y)));
-  const unit = new THREE.ExtrudeGeometry(profile, { depth: 1, steps: ramp ? 2 : 1, bevelEnabled: false })
-    .translate(0, 0, -0.5).rotateY(-Math.PI / 2);
-  if (ramp) {
-    // The left half of the end stone slopes down to the landing.
-    // Rotate the same unit half a turn at the other end of the run.
-    const p = unit.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      if (p.getX(i) < -0.49) p.setY(i, 0);
-    }
-    unit.computeVertexNormals();
-  }
-  return unit;
+  return indexedCasting(parts);
 }
 
 // Clipped corners shared by the sill and its contact shadow.
@@ -1216,7 +1197,7 @@ function accessCover() {
       parts.push([pin.translate(s * 0.329, 0.01, t * 0.177), silver]);
     }
   }
-  return casting(parts);
+  return indexedCasting(parts);
 }
 
 export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, plates }, crossings, shadows, boulevard, granby) {
@@ -1367,17 +1348,15 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
     }
   }
   // CityChunks culls each plate separately, so both avenues can use
-  // one draw. Cap only castings whose later tiers repeat the same indices.
+  // one draw. The indexed valve covers already share every reusable corner.
   const group = sidewalkFittings('Downtown sidewalk fittings', STREET, [
-    [stones, kerb(), avenueKerb(), 'Jointed kerbs'],
-    [ramps, kerb(true), avenueKerb(), 'Brambleton dropped kerbs'],
-    [valves, valveCover(), walkMetal(), 'Avenue valve covers', 'far'],
+    [valves, valveCover(), walkMetal(), 'Avenue valve covers', false],
     [covers, accessCover(), walkMetal(), 'Downtown access covers'],
     [drains, inlet(), walkMetal(), 'Gutter grates'],
     [panels, tactilePlate(), walkMetal(), 'Tactile crossing plates'],
   ]);
   const sites = {
-    brambleton: { wellBorders, wells, narrow, flutes, flush },
+    brambleton: { stones, ramps, wellBorders, wells, narrow, flutes, flush },
     granby: { wells: granby.wells, beds: granby.beds, posts: granby.posts },
     saintPauls: { racks: boulevard.racks, baskets: boulevard.baskets, grates, rails: crossings.rails },
   };

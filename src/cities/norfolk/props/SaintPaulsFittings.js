@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { casting, sidewalkFittings } from './Casting.js';
+import { indexedCasting, sidewalkFittings } from './Casting.js';
 import { rackFoot as foot } from './BoulevardWalk.js';
 import { railFoot, flagTop } from './SaintPaulsCrossings.js';
 import { FRONTAGE, lampIron, lampBrass, walkMetal } from '../materials.js';
@@ -27,7 +27,7 @@ function sidewalkGrate() {
       .translate(s * 0.091, 0.005, 0), silver]);
   }
   strip(0, 0, 0.226, 0.022, 0.004, windows[0]);
-  return casting(parts, { keepIndex: true });
+  return indexedCasting(parts);
 }
 
 // Open-sided rain hood. Recess the liner behind the vertical bars so
@@ -68,7 +68,7 @@ function litterBasket() {
       parts.push([new THREE.SphereGeometry(0.012, 8, 5).translate(0, 0.889, 0.284).rotateY(angle), brass]);
     }
   }
-  return casting(parts, { keepIndex: true });
+  return indexedCasting(parts);
 }
 
 // One continuous bent tube with sleeves at the locking points. Make
@@ -116,7 +116,7 @@ function cycleStand() {
         .translate(x, y, 0), brass]);
     }
   }
-  return casting(parts, { keepIndex: true });
+  return indexedCasting(parts);
 }
 
 // Short double rails sit on the fan paving behind the straight kerb.
@@ -155,7 +155,7 @@ function refugeRail() {
         .translate(side * (centre + offset), 0.565, 0), tires]);
     }
   }
-  return casting(parts, { keepIndex: true }).translate(0, flagTop, 0);
+  return indexedCasting(parts).translate(0, flagTop, 0);
 }
 
 export function saintPaulsFittings({ racks, baskets, grates, rails }) {
