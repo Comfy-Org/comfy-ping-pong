@@ -426,12 +426,79 @@ export function slipIsland(surfaces, mass, corner, crossing) {
   } });
 }
 
-// Only the boulevard crossings at the west fork, the shop corners
-// and Salter. The intervening approach has its own street treatment.
+// The two crossings meet the triangular refuge at different angles.
+// Keep each granite sill square to its ladder and fan the inner flags
+// to the narrower walk between them.
+export function boulevardRefuge(surfaces, mass, west, east, spur) {
+  const { downtown, borders, landings, grass, clay, crossingBed, walks } = surfaces;
+  const link = edgeFrame([-199.18, -520.48], [-194.62, -521.64]);
+  flags(downtown, [link.point(0), link.point(link.length)]);
+  const plates = [];
+  const ramp = (lip, lane, side, shift) => {
+    const { point } = edgeFrame(lip, lane);
+    const head = d => link.point(side < 0 ? 0 : link.length, side * d * 0.75);
+    // Two courses and a 30 cm sill. Put the first joint behind the
+    // tactile panel before rotating the flags to meet the link.
+    landings.push({ width: 3.2, length: 3.3, at(t, d) {
+      if (t >= 3) return point(t - 3.3, d);
+      const joint = point(-1.5, d + shift);
+      const end = t < 1.5 ? head(d) : point(-0.3, d);
+      return joint.map((v, i) => v + (end[i] - v) * Math.abs(t - 1.5) / 1.5);
+    } });
+    plates.push([...point(-0.9, shift / 2), Math.atan2(lane[0] - lip[0], lane[1] - lip[1])]);
+    return d => point(0, side * d);
+  };
+  const left = ramp(west.at(-1), west.at(-2), -1, 0);
+  const right = ramp(east[0], east[1], 1, -0.42);
+
+  // Round the two shoulders of the boulevard curb. Each gutter pour
+  // follows the stone mitres and ends outside the dropped openings.
+  const front = [left(1.86), [-202.28, -522.21], [-201.58, -522.43],
+    [-192.24, -524.79], [-191.39, -524.92], [-190.58, -524.81], right(2.04)];
+  const flank = [right(-1.6), [-191.65, -520.31], [-192.36, -518.93],
+    [-193.17, -514.07], [-193.49, -513.35], [-194.02, -512.98]];
+  for (const bank of [front, flank]) {
+    banks(mass, borders, bank, 0, [-1]);
+    const { stations } = borders.at(-1);
+    for (let i = 1; i < stations.length; i++) {
+      const a = stations[i - 1], b = stations[i];
+      walks.shape([a(0), b(0), b(-0.42), a(-0.42)]);
+      forkPans(mass, a, b, -1, []);
+    }
+    crossingBed.shape([...bank, ...stations.slice().reverse().map(at => at(-2))]);
+  }
+
+  // Trim the flat sidewalk caps at the sills. The slip lane cuts
+  // obliquely through the old boulevard shoulder on the outside.
+  const entry = edgeFrame(west.at(-1), west.at(-2));
+  const exit = edgeFrame(east[0], east[1]);
+  crossingBed.shape([left(1.6), left(-1.6), entry.point(1, 2.62),
+    entry.point(3, 2.62), entry.point(3, -1.6)]);
+  crossingBed.shape([exit.point(0, -1.6), right(2.04), front.at(-2), exit.point(0, 3.56),
+    exit.point(3, 3.56), exit.point(3, -1.6)]);
+
+  // The short diagonal branch has a flush end beside the grass.
+  // Keep the brick surround clear of the through walk.
+  const branch = edgeFrame([-201.61, -518.55], spur[2]);
+  flags(downtown, [branch.point(0), spur[2]], 2.2);
+  const tip = d => branch.point(branch.length, d);
+  crossingBed.shape([flank.at(-1), tip(1.1), tip(-1.1), branch.point(branch.length + 1.4, -1.52),
+    branch.point(branch.length + 1.4, 2.48), tip(2.48)]);
+  crossingBed.shape([left(-1.6), branch.point(0, -1.1), tip(-1.1),
+    tip(-2.1), branch.point(0, -2.1)]);
+  const lawn = [[-199.36, -518.84], [-193.38, -520.33], [-192.94, -519.86],
+    [-193.83, -514.74], [-194.44, -514.42]];
+  grass.shape(lawn);
+  clay.shape([...front, ...flank, tip(1.1), branch.point(0, -1.1), left(-1.6)], [lawn]);
+  return plates;
+}
+
+// The west fork, shop corners, split carriageways and Salter share
+// the same warning panels at the street ends of the crossings.
 const ramps = new Set([
   1304305175, 1304305177, 1304305178, 1304305179, 1304306980,
   1272226387, 1294871611, 1294871612, 1294871613,
-  1303756587, 1303756589, 1303756592,
+  1303748458, 1303748460, 1303756587, 1303756589, 1303756592,
 ]);
 
 export function boulevardRamps({ landings }) {
