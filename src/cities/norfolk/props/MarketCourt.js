@@ -143,9 +143,61 @@ function apronDrain(pieces, z) {
   }
 }
 
+// Crown the mulch under the hedge. Share a cross section at each bend
+// so the three lengths can be culled separately without opening a seam.
+function medianBed(pieces, hedge, finishSite) {
+  const stations = hedge.map(([x, z, width], i) => {
+    const [a, b] = hedge[i - 1] ?? hedge[i], [c, e] = hedge[i + 1] ?? hedge[i];
+    const { point } = edgeFrame([x, z], [x + c - a, z + e - b]);
+    return d => point(0, width * d);
+  });
+  for (let i = 1; i < hedge.length; i++) {
+    const { length, point } = edgeFrame(hedge[i - 1], hedge[i]);
+    const bed = (t, d) => {
+      const [a, b] = stations[i - 1](d), [c, e] = stations[i](d);
+      return [a + (c - a) * t, b + (e - b) * t];
+    };
+    const steps = Math.ceil(length / 0.26);
+    const soil = tinted(new PlaneGeometry(1, 1, steps, 8), FRONTAGE.hotelGlass[0]);
+    const { position, color } = soil.attributes;
+    for (let k = 0; k < position.count; k++) {
+      const t = position.getX(k) + 0.5, d = position.getY(k) * 2;
+      const [x, z] = bed(t, d);
+      const grain = Math.sin(27 * x + 8 * z) * Math.cos(33 * z - 14 * x);
+      const shoulder = 1 - d * d;
+      const fade = Math.min(1, i === 1 ? t * length : 1, i === hedge.length - 1 ? (1 - t) * length : 1);
+      const light = 0.53 + 0.24 * Math.abs(d) + 0.16 * grain;
+      color.setXYZ(k, color.getX(k) * light, color.getY(k) * light, color.getZ(k) * light);
+      position.setXYZ(k, x, 0.009 + shoulder * (0.021 + fade * (0.067 + 0.017 * grain)), z);
+    }
+    soil.computeVertexNormals();
+    pieces.add(soil);
+
+    // Stagger the outer grasses. Carry the colours of the two rounded
+    // pockets through the breaks in the hedge without covering the brick.
+    if (i > 1) {
+      for (let j = -1; j <= 1; j++) {
+        for (const side of [-1, 1]) {
+          const [x, z] = point(j * 0.36 + side * 0.074, side * 0.21);
+          tuft(pieces, x, 0.078, z, 0.275, i * 4 + j + side * 0.6, flagColors[j ? 4 : 3]);
+        }
+      }
+    }
+    const count = Math.round(length / 1.55);
+    for (let j = 1; j < count; j++) {
+      const side = j % 2 ? 1 : -1;
+      const [x, z] = bed(j / count, side * 0.8);
+      tuft(pieces, x, 0.028, z, 0.255, i + j * 2.4, j % 3 ? null : flagColors[4]);
+      const [u, v] = bed(j / count + 0.33 / length, side * 0.85);
+      tuft(pieces, u, 0.018, v, 0.18, j * 1.7);
+    }
+    finishSite();
+  }
+}
+
 // Narrow planting pockets below the trees and at the two median
 // noses. Use the same folded leaves as the other downtown beds.
-export function marketDetails(mass, shade, shops, garden, frontage) {
+export function marketDetails(mass, shade, shops, garden, frontage, hedge = []) {
   const { street, shadows } = garden;
   const pieces = new Parts();
   // Parts merges these geometries in order. Keep one camera and shadow
@@ -204,6 +256,7 @@ export function marketDetails(mass, shade, shops, garden, frontage) {
     }
     finishSite();
   }
+  medianBed(pieces, hedge, finishSite);
   const mesh = pieces.mesh(planterFinish(), 'Market Street inlays and planting');
   mesh.position.y = street;
   return { mesh, rangeSizes };
