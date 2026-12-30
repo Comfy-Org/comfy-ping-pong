@@ -19,6 +19,13 @@ export { addEastBrambleton, eastCorner } from './landmarks/EastBrambleton.js';
 // The limestone batch extends from the courthouse to the Custom House.
 export { customHouse, customHouseId } from './landmarks/CustomHouse.js';
 
+// Set out the avenues and courts using the same crossings as the southern paths.
+export { arenaGardens, arenaRoad, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
+  pressAisle, hotelAvenue, scopeAvenue, westboundApproach, scopeDrives, stationDrive } from './BrambletonStreet.js';
+export { hotelVerge, monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
+export { GREEN, garageLane, greenCrossing, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
+export { boulevards } from './Boulevards.js';
+
 // The southern paths and facades use the same row plan. The remaining
 // edges also contribute to the street's material batches in footprint order.
 export { southWalks } from './props/SouthWalks.js';

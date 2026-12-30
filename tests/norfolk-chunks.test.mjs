@@ -8,6 +8,7 @@ import { boulevards } from '../src/cities/norfolk/Boulevards.js';
 import { plazaApproach } from '../src/cities/norfolk/PlazaApproach.js';
 import { streetShelterId, transitIslandId } from '../src/cities/norfolk/TransitLayout.js';
 import { platformRise } from '../src/cities/norfolk/MonticelloLayout.js';
+import { STREET } from '../src/cities/norfolk/landmarks/Podium.js';
 import { Parts } from '../src/cities/norfolk/landmarks/parts.js';
 import { Flat, Massing } from '../src/cities/norfolk/geometry.js';
 import { Shadows } from '../src/cities/norfolk/Shadows.js';
@@ -193,6 +194,7 @@ function stubStreetCanvas(t) {
   });
   const ctx = {
     drawImage() {}, fillRect() {}, beginPath() {}, moveTo() {}, bezierCurveTo() {}, stroke() {}, strokeRect() {},
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     getImageData: () => ({ data: new Uint8ClampedArray(4) }), putImageData() {},
     save() {}, restore() {}, translate() {}, rotate() {}, scale() {},
     arc() {}, ellipse() {}, clip() {}, lineTo() {}, closePath() {},
@@ -201,6 +203,46 @@ function stubStreetCanvas(t) {
   };
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
 }
+
+test('MacArthur Green and Brambleton share one download and cull their flagstones independently', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group(), _laid: 5 }, shadows = new Shadows();
+  const chunks = streetChunks(street, shadows, []);
+  const layout = await chunks.prefetchId('brambleton-fronts');
+  const avenues = layout.boulevards(plan, PLAZA);
+  const green = plan.areas.find(a => a.id === layout.GREEN);
+  const turf = new Flat().shape(green.ring, green.holes);
+  const paths = layout.greenPaths(plan.paths, avenues, shadows);
+  const flags = layout.greenTerrace(avenues, paths, shadows);
+  const greenCount = flags.at.length / 3;
+  const mosaic = layout.hotelTerrace(avenues.walks, flags, new Parts(), shadows, STREET);
+  const layers = new Map([
+    ['green-turf', turf], ['green-paths', paths], ['green-terraces', flags], ['brambleton-mosaic', mosaic],
+  ]);
+  for (const id of chunks.chunks.keys()) if (!layers.has(id)) chunks.chunks.delete(id);
+  for (const [id, flat] of layers) {
+    assert.equal(await chunks.prefetchId(id), layout);
+    const { group } = await chunks.preloadId(id, flat);
+    assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)));
+    assert.ok(group.receiveShadow && !group.castShadow);
+  }
+  const [lawn, stones, terrace, pool] = street.group.children;
+  assert.deepEqual(street.group.children.map(m => m.renderOrder), [-84, -83, -82, -81]);
+  const park = new Box3(new Vector3(-80, -3, 270), new Vector3(20, 0, 420));
+  const court = new Box3(new Vector3(-80, -3, -250), new Vector3(0, 0, -170));
+  const position = { x: -30, z: 340 };
+  chunks.update(position, park, court);
+  assert.ok(lawn.visible && stones.visible && terrace.visible && !pool.visible);
+  assert.equal(stones.geometry.drawRange.count, paths.indices.length);
+  assert.equal(terrace.geometry.drawRange.count, greenCount);
+  chunks.update(position, court, park);
+  assert.ok(!lawn.visible && !stones.visible && terrace.visible && pool.visible);
+  assert.equal(terrace.geometry.drawRange.count, flags.at.length / 3 - greenCount);
+  assert.equal(terrace.geometry.index.getX(0), greenCount);
+  chunks.update(position, park.clone().union(court));
+  assert.equal(terrace.geometry.drawRange.count, flags.at.length / 3);
+  assert.equal(terrace.geometry.index.getX(0), 0);
+});
 
 test('garage approach shares the block download and culls the divider separately in paint order', async t => {
   stubStreetCanvas(t);
