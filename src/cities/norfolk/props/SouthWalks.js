@@ -1,5 +1,5 @@
 import { FRONTAGE } from '../materials.js';
-import { boulevardRamps, salterWalk, westBoulevard } from './VirginiaBeachWalk.js';
+import { boulevardRamps, salterWalk, slipIsland, westBoulevard } from './VirginiaBeachWalk.js';
 import { rowDoors } from '../landmarks/YoungTerrace.js';
 import { boulevardFrontage } from './BoulevardFrontage.js';
 import { southCourts } from './SouthCourts.js';
@@ -182,18 +182,13 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   pave([[-297.45, -525.42], loop[2]]);
   // Follow the loop behind the slip lane. Keep the tip of the
   // triangular verge open for the two diagonal crossing approaches.
-  const corner = path(1303746795), turn = path(1303746797);
+  const turn = path(1303746797);
   brick.ribbon([[-282.6, -538.15], loop[1], loop[2]], 6.2, false);
-  grass.shape([[-286, -519], [-266, -538], [-255, -539], [-250, -532], [-270, -526]]);
-  brick.ribbon(corner, 6.4, false);
   brick.ribbon(turn.slice(0, 4), 6.4, false);
-  const rampWalk = [[-255.95, -546.64], [-258.44, -546], [-259, -543.55],
-    [-263.1, -537.8], [-275.3, -526.12], [-274.6, -523.72]];
-  brick.ribbon(rampWalk, 4.8, false);
-  pave([corner[0], ...rampWalk, [-267, -526.1], corner[0]]);
+  slipIsland({ downtown, borders, landings, grass, walks, clay, brick, crossingBed }, mass,
+    path(1303746795), path(1303746796));
   pave([turn[3], turn[2], [-228.4, -551.14], [-225.6, -547.16], [-222.89, -543.29]]);
   banks(mass, borders, [[-318.73, -484.7], [-309.68, -493.23]], roads.get(20599914).width, [-1, 1], false);
-  curb(47972534, [[-246.2, -525.47], road(47972534)[3], [-280.94, -516.11]], -1);
   curb(1064295009, [[-285.52, -505.25], road(1064295009)[1], [-267.3, -508.64]], -1, false);
   curb(1217201562, [[-304.06, -498.14], [-297.12, -503.28]], -1, false);
   curb(47972534, [[-245.1, -525.74], road(47972534)[3], [-280.94, -516.11]], 1);
