@@ -1,6 +1,6 @@
 import { CircleGeometry, Group, PlaneGeometry } from 'three';
 import { CityChunks } from '../shared/CityChunks.js';
-import { nearbyPartRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
+import { nearbyPartRanges, nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { streetShelterId, transitIslandId } from './TransitLayout.js';
 import { WALK } from './frame.js';
 import { STREET } from './landmarks/Podium.js';
@@ -72,6 +72,7 @@ function venueRanges(surfaces) {
 }
 
 const loadDowntown = () => import('./DowntownLandmarks.js');
+const loadBlocks = () => import('./DowntownBlocks.js');
 const loadTownPoint = () => import('./TownPointDistrict.js');
 const loadScope = () => import('./ScopeDistrict.js');
 
@@ -424,6 +425,22 @@ export function streetChunks(street, shadows, benches, mass) {
       cameraOnly: true, cullRanges: 'compact',
       rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, 32, 128),
       build: ({ buildTowerGlass }, panes) => buildTowerGlass(panes),
+    },
+    // Keep both passes in footprint order. Only the camera needs the lines,
+    // so their draw can skip hidden blocks in the middle as well as the ends.
+    {
+      id: 'buildings', load: loadBlocks,
+      bounds: { minX: -660, maxX: 630, minZ: -640, maxZ: 1080, minY: -5, maxY: 100 },
+      cullRanges: true,
+      rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, 48, 768),
+      build: ({ buildBlocks }, mass) => buildBlocks(mass),
+    },
+    {
+      id: 'outlines', load: loadBlocks,
+      bounds: { minX: -660, maxX: 600, minZ: -640, maxZ: 960, minY: -2, maxY: 90 },
+      cameraOnly: true, cullRanges: 'compact',
+      rangeSize: lines => nearbySegmentRanges(lines.geometry.attributes.position.array, 32, 32),
+      build: ({ buildOutlines }, mass) => buildOutlines(mass),
     },
     // The frontage collectors also receive panels from adjoining blocks.
     // Keep the shop windows available for the street reflection capture.

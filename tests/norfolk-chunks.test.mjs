@@ -20,7 +20,7 @@ import { stationSeats } from '../src/cities/norfolk/props/MonticelloSeats.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
 import { monticelloWells, stationPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/SignalFittings.js';
-import { goLens, stopLens, WALK_LENS } from '../src/cities/norfolk/materials.js';
+import { goLens, stopLens, TONES, WALK_LENS } from '../src/cities/norfolk/materials.js';
 import { sidewalkProps, stationProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
 // These camera tests supply layout data for one chunk. After testing the
@@ -313,6 +313,41 @@ test('tower glazing keeps one reflection mesh and skips intervening off-camera b
   assert.deepEqual(drawn(), indices.slice(first, last));
   chunks.update(position, box);
   assert.deepEqual(drawn(), indices);
+});
+
+test('downtown block faces retain shadow casters while outlines skip hidden sites in order', async () => {
+  const street = { group: new Group() }, mass = new Massing();
+  const chunks = streetChunks(street, new Shadows(), [], mass);
+  const builders = await chunks.prefetchId('buildings');
+  assert.equal(builders, await chunks.prefetchId('outlines'));
+  assert.equal(street.group.children.length, 0);
+
+  // A camera covering the two western sites should skip the middle entry.
+  for (const x of [-50, 10, -110]) {
+    mass.block([[x, 0], [x + 5, 0], [x + 5, 5], [x, 5]], { top: 10, tone: TONES.plain[0] });
+  }
+  const { group: blocks } = await chunks.preloadId('buildings', mass);
+  const { group: lines } = await chunks.preloadId('outlines', mass);
+  assert.deepEqual(street.group.children, [blocks, lines]);
+  assert.ok(blocks.castShadow && blocks.receiveShadow && lines.isLineSegments);
+  assert.equal(lines.renderOrder, 1);
+  for (const id of chunks.chunks.keys()) {
+    if (id !== 'buildings' && id !== 'outlines') chunks.chunks.delete(id);
+  }
+  const position = { x: -50, z: 0 };
+  const west = new Box3(new Vector3(-120, -3, -5), new Vector3(-40, 12, 10));
+  const east = new Box3(new Vector3(5, -3, -5), new Vector3(20, 12, 10));
+  const { index, drawRange } = lines.geometry;
+  const drawn = () => Array.from(index.array.subarray(0, drawRange.count));
+  const perSite = lines.geometry.attributes.position.count / 3;
+  const site = n => Array.from({ length: perSite }, (_, i) => n * perSite + i);
+  chunks.update(position, west, east);
+  assert.deepEqual(drawn(), [...site(0), ...site(2)]);
+  chunks.update(position, east, west);
+  assert.deepEqual(drawn(), site(1));
+  assert.equal(blocks.geometry.drawRange.count, blocks.geometry.attributes.position.count);
+  chunks.update(position, east);
+  assert.equal(blocks.geometry.drawRange.count, blocks.geometry.attributes.position.count / 3);
 });
 
 test('Granby and Brambleton collect frontage panels before installation and trim by site', async t => {
