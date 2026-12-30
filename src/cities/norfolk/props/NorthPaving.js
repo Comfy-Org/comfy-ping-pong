@@ -88,11 +88,60 @@ function globeLamp(mass, centre, iron, ribs) {
   });
 }
 
-// West Tazewell, looking at the three arches. The twin iron covers
-// share a rectangular frame in the brick. Keep the plate flush and
-// the lamp shoe entirely in the granite strip outside the through walk.
-export function shopPaving(mass, { stations }) {
+// The two iron lids on Tazewell have rolled rims and a low cast
+// tread. Leave a smooth strip for the lifting slots on either side.
+function accessLid(mass, point, x) {
+  const centre = point(x, 1.15), rim = r => circle(centre, r, 32);
+  mass.loft(rim(0.439), rim(0.426), 0.02, 0.024, t.roofs[1], { cap: true });
+  mass.loft(rim(0.407), rim(0.402), 0.024, 0.026, t.tires, { cap: true });
+  mass.loft(rim(0.389), rim(0.386), 0.026, 0.028, t.bronze, { cap: true });
+  const block = stonework(mass, point);
+  for (const side of [-1, 1]) {
+    const u = x + side * 0.317;
+    block(u - 0.04, u + 0.04, 1.069, 1.231, 0.028, 0.032, t.slate, 0.006);
+    block(u - 0.022, u + 0.022, 1.09, 1.21, 0.032, 0.033, t.tires);
+  }
+  for (let j = -4; j <= 4; j++) {
+    const d = j * 0.073, half = Math.sqrt(0.345 ** 2 - d ** 2);
+    const span = Math.abs(j) > 1 ? half : 0.25;
+    for (const side of [-1, 1]) {
+      const mid = x + side * span / 2;
+      block(mid - span / 2 + 0.012, mid + span / 2 - 0.012, 1.137 + d, 1.163 + d,
+        0.028, 0.035, t.recess, 0.005);
+    }
+  }
+}
+
+// The storefronts diverge from the curb. Keep a single soldier course
+// on the granite side and fit the last two bays to the ironwork.
+export function shopPaving(mass, clay, trim, { stations }, start, end) {
   const { point } = edgeFrame(stations.at(-1)(0), stations.at(-2)(0));
+  const walk = edgeFrame(start, end);
+  const header = (...stations) => trim.curbBorder({ width: 0, stations });
+  const back = (s, d) => walk.point(s, d - 0.91);
+  const front = projectToWalk(start, point, 0.31);
+  clay.shape([back(0, 0), back(walk.length, 0), walk.point(walk.length, 0.91), point(0, 0.31), front]);
+
+  // Carry one continuous file behind the covers. Both hatches sit
+  // square to the curb, so stop their side courses at the same joint.
+  const frame = (l, r, near, far) => {
+    header(d => point(l - d, near), d => point(l - d, far));
+    header(d => point(r + d, near), d => point(r + d, far));
+    return [r + 0.22, l - 0.22].map(x => d => point(x, far + d));
+  };
+  const covers = frame(3.36, 8.44, 0.53, 1.96);
+  const hatch = frame(-2.23, -1.39, 0.68, 1.92);
+  header(d => back(0, 0.22 - d), ...covers, ...hatch);
+
+  // Take each transverse joint right up to the inside of the curb
+  // border. The plate frame replaces the last joint before the alley.
+  const pitch = walk.length / 7;
+  const rear = edgeFrame(back(0, 0.22), covers[0](0));
+  for (let i = 0; i < 6; i++) {
+    const top = d => rear.point(i * pitch + d);
+    header(top, d => projectToWalk(top(d), point, 0.53));
+  }
+
   const block = stonework(mass, point);
   block(0.56, 1.08, 0.035, 0.514, 0, 0.115, t.precast, 0.015);
   globeLamp(mass, point(0.82, 0.287), t.awnings[1], t.patina);
@@ -101,22 +150,25 @@ export function shopPaving(mass, { stations }) {
   block(3.42, 8.38, 0.4, 1.9, 0.012, 0.016, t.tires);
   for (let i = 0; i < 4; i++) {
     const x = 3.42 + i * 1.24;
-    block(x + 0.008, x + 1.232, 0.414, 1.886, 0.016, 0.02, t.glass, 0.006);
+    block(x + 0.008, x + 1.232, 0.414, 1.886, 0.016, 0.02, t.windows[0], 0.006);
   }
-  for (const x of [4.04, 7.76]) {
-    const rim = r => circle(point(x, 1.15), r, 20);
-    mass.loft(rim(0.439), rim(0.426), 0.02, 0.023, t.roofs[1], { cap: true });
-    mass.loft(rim(0.398), rim(0.391), 0.023, 0.026, t.bronze, { cap: true });
-    for (const side of [-1, 1]) {
-      const u = x + side * 0.312;
-      block(u - 0.024, u + 0.024, 1.087, 1.213, 0.026, 0.028, t.tires);
-    }
-  }
+  for (const x of [4.04, 7.76]) accessLid(mass, point, x);
+
+  // Small round valve box beside the lamp, set down in the brick.
+  const valve = r => circle(point(1.63, 0.92), r, 16);
+  mass.loft(valve(0.168), valve(0.154), 0, 0.013, t.roofs[1], { cap: true });
+  mass.loft(valve(0.137), valve(0.131), 0.013, 0.018, t.bronze, { cap: true });
+  block(1.59, 1.67, 0.899, 0.941, 0.018, 0.021, t.tires);
+
   // A smaller paired hatch sits just inside the alley apron.
   block(-2.23, -1.39, 0.68, 1.92, 0, 0.014, t.bronze);
   for (const x of [-2.18, -1.8]) {
     block(x, x + 0.36, 0.73, 1.87, 0.014, 0.02, t.glass, 0.009);
-    block(x + 0.123, x + 0.237, 0.81, 0.85, 0.02, 0.023, t.tires);
+    for (const d of [0.83, 1.77]) block(x + 0.123, x + 0.237, d - 0.021, d + 0.021, 0.02, 0.023, t.tires);
+    for (let i = 0; i < 8; i++) {
+      const d = 0.937 + i * 0.1;
+      block(x + 0.035, x + 0.325, d, d + 0.026, 0.02, 0.026, t.windows[0], 0.005);
+    }
   }
 }
 

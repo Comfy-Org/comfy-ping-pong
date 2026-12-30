@@ -11,9 +11,20 @@ export function shopApron(clay, mass, a, b, west, east) {
   const edge = fraction => point(length * fraction, 0.91 - 0.34 * fraction);
   // The service road is wider than the gap between the two buildings.
   // Carry the brick to the recessed wall to cover the asphalt at the corner.
+  const left = [-215.63, 527.1], right = [-213.97, 527.1];
   clay.shape([edge(0), edge(1), point(length, -0.57), [-213.94, 524.06],
-    [-213.97, 527.1], [-215.13, 528.32], [-215.64, 528.32], [-215.63, 525.2],
+    right, left, [-215.63, 525.2],
     [-226.79, 525.17], [-226.79, 524.5], point(0, -0.91)]);
+
+  // End the brick at the change in lane width. The two flush keys
+  // run between the brick piers, clear of the wider asphalt beyond.
+  const throat = edgeFrame(left, right);
+  for (let i = 0; i < 2; i++) {
+    const l = throat.length * i / 2, r = l + throat.length / 2;
+    const key = d => [throat.point(l + d, 0.34 - d), throat.point(r - d, 0.34 - d),
+      throat.point(r - d, d), throat.point(l + d, d)];
+    mass.loft(key(0), key(0.01), 0, 0.014, FRONTAGE.roofs[i], { cap: true });
+  }
 
   // Flare the dropped sill out to the ends of the two curb runs.
   // The wider edge follows the street, the back follows the shop walk.
