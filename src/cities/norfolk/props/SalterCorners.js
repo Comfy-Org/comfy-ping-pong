@@ -124,7 +124,30 @@ function chapelReturn(surfaces, mass, start, flags) {
   }
 }
 
-export function salterCorners(surfaces, mass, across, [start, end], westBank, width, chapelFlags) {
+// Use the road bearing through the survey join. The footway bows
+// toward the gutter here, so drop the stones flush from the first
+// joint until the path clears the curb again, about 75 m along.
+function rowCurb({ borders, clay, crossingBed }, mass, bank) {
+  const { point, length } = edgeFrame(...bank);
+  clay.shape([...bank, point(length, -1.55), point(0, -1.05)]);
+  crossingBed.shape([...bank, point(length, 1.55), point(0, 1.55)]);
+
+  // Carry the pan joints across the bevelled granite and keep the
+  // brick border on the same line behind all three sections.
+  const pitch = length / Math.round(length / 1.55);
+  const last = Math.ceil(75 / pitch);
+  const station = i => d => point(i * pitch, -d);
+  banks(mass, borders, [bank[0], point(pitch)], 0, [-1]);
+  borders.push({ stations: [station(1), station(last)], width: 0.31 });
+  for (let i = 1; i < last; i++) {
+    const l = i * pitch, r = l + pitch;
+    const rim = d => [point(l + d, -d), point(r - d, -d), point(r - d, d - 0.31), point(l + d, d - 0.31)];
+    mass.loft(rim(0.006), rim(0.016), 0, 0.018, FRONTAGE.lintel, { cap: true });
+  }
+  banks(mass, borders, [point(last * pitch), bank[1]], 0, [-1]);
+}
+
+export function salterCorners(surfaces, mass, across, [start, end], { westBank, width, rowBank }, chapelFlags) {
   const { borders, clay, crossingBed, downtown, drains, grass, landings, shadows } = surfaces;
   const curb = (line, side) => banks(mass, borders, line, 0, [side]);
 
@@ -181,15 +204,17 @@ export function salterCorners(surfaces, mass, across, [start, end], westBank, wi
   panels(downtown, [[-23.14, -558.44], [-17.19, -559.36]], 1.52);
   panels(downtown, [[-3.57, -570.76], [-2.61, -561.02], [5.82, -561.87]], 1.92);
 
+  rowCurb(surfaces, mass, rowBank);
+
   // Seat the remaining inlets in the outer gutters, on the long straight
   // sections where the grates stay out of the ramps and zebra bars.
-  const first = drains.length;
-  eastGutter({ crossingBed }, mass, shadows, drains, ...westBank, -1, width);
-  const inlets = drains.slice(first);
-  gutterPans(mass, westBank, -1, width, inlets);
-  for (const inlet of inlets) inletApron(mass, inlet);
-  for (const [from, to, span] of [
-    [[-4, -576.84], [73, -598.22], 7.5],
-    [[-28.56, -589.78], [-91.23, -573.07], 0],
-  ]) eastGutter({ crossingBed }, mass, shadows, drains, from, to, -1, span);
+  for (const [bank, span] of [[westBank, width], [rowBank, 0]]) {
+    const inlets = [];
+    eastGutter(surfaces, mass, shadows, inlets, ...bank, -1, span);
+    gutterPans(mass, bank, -1, span, inlets);
+    // The flared side of the casting faces the traffic on this bank.
+    for (const [x, z, turn] of inlets) inletApron(mass, [x, z, turn + Math.PI]);
+    drains.push(...inlets);
+  }
+  eastGutter(surfaces, mass, shadows, drains, [-28.56, -589.78], [-91.23, -573.07], -1, 0);
 }
