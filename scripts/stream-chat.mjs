@@ -48,6 +48,8 @@ import { Service } from '../server/chat/service.mjs';
 import { FakeFeed, Flood, NotConfigured } from '../server/chat/sources.mjs';
 import { Many, PLATFORMS, open, wanted } from '../server/chat/platforms.mjs';
 import path from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 /** These may be given more than once, and every one counts. */
 const EACH = new Set(['source', 'sources']);
@@ -68,7 +70,29 @@ const say = (line) => console.log(`${stamp()}  ${line}`);
 /** The real chats asked for, each a source of its own; none, and it's the fake chat. */
 let real = [];
 try {
-  real = wanted({ source: args.source, sources: args.sources, channel: typeof args.channel === 'string' ? args.channel : '' }).map((which) => open(which, { log: say }));
+/**
+ * An untracked override for which chats this reader listens to: var/chat/sources-override.json, shaped
+ * { "replaces": "<exact CLI --sources string>", "sources": ["twitch:mattmillerai", "x:norfolk"] }.
+ * It is used only when the command line has exactly one --sources whose value is exactly "replaces", and no
+ * --source or --channel. Any other command line, and no file, behaves exactly as before, so the chats a city's
+ * reader listens to can be moved without changing its launchd settings.
+ */
+const SOURCES_OVERRIDE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'var', 'chat', 'sources-override.json');
+function sourcesOverride() {
+  if (!existsSync(SOURCES_OVERRIDE)) return null;
+  try {
+    const data = JSON.parse(readFileSync(SOURCES_OVERRIDE, 'utf8'));
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+    if (typeof data.replaces !== 'string' || !Array.isArray(data.sources) || !data.sources.every((x) => typeof x === 'string')) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+const override = sourcesOverride();
+const cliSources = args.sources;
+const useOverride = !!override && Array.isArray(cliSources) && cliSources.length === 1 && cliSources[0] === override.replaces && args.source === undefined && args.channel === undefined;
+  real = wanted(useOverride ? { sources: [override.sources.join(',')] } : { source: args.source, sources: args.sources, channel: typeof args.channel === 'string' ? args.channel : '' }).map((which) => open(which, { log: say }));
   // (One asked for without what it needs, a channel, is said now: before the board is opened or anything's connected.)
   new Many(real).check();
 } catch (e) {
