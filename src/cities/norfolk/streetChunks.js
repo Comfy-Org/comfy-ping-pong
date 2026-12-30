@@ -73,6 +73,7 @@ function plazaRanges(surfaces) {
 export function streetChunks(street, shadows, benches, mass) {
   const arena = building(SCOPE_ARENA);
   const hall = building(CHRYSLER_HALL);
+  let parkHardware;
   // The street and quay share post castings. Keep each run in its original
   // batches so intersecting panels and posts retain their draw order.
   let castings;
@@ -109,12 +110,13 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'town-point-furniture',
       bounds: { minX: -440, maxX: -70, minZ: 930, maxZ: 1080, minY: -2, maxY: 4 },
-      // The twin pendants share matching corners beyond the adjacent face.
-      ...avenueLamps,
+      // Only the pendants benefit from remapping. Seats and globes
+      // already share all reusable vertices at every distance.
+      ...filteredProps(avenueProps, mesh => mesh === parkHardware),
       load: () => import('./props/TownPointFurniture.js'),
       build: ({ parkFurniture }) => {
         const group = new Group();
-        parkFurniture({ mass, group, colliders: street.colliders, shadows, street: STREET }, waterfront);
+        parkHardware = parkFurniture({ mass, group, colliders: street.colliders, shadows, street: STREET }, waterfront);
         return { group };
       },
     },

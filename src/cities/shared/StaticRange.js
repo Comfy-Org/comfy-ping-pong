@@ -120,9 +120,10 @@ function nearbyRanges(xyz, stride, radius, maxCount, indices) {
   return sizes;
 }
 
-function eligible(mesh) {
+function eligible(mesh, allowPoints) {
   const source = mesh.geometry;
-  return (mesh.isMesh || mesh.isLineSegments) && !mesh.children.length && !mesh.isInstancedMesh &&
+  return (mesh.isMesh || mesh.isLineSegments || (allowPoints && mesh.isPoints)) &&
+    !mesh.children.length && !mesh.isInstancedMesh &&
     !mesh.isSkinnedMesh && !mesh.isBatchedMesh && !source.isInstancedBufferGeometry &&
     !Array.isArray(mesh.material) && !mesh.material.wireframe && !mesh.material.displacementMap &&
     !source.morphAttributes.position && !!source.attributes.position;
@@ -133,27 +134,27 @@ function eligible(mesh) {
 export function batchSizes(roots, select, size) {
   const sizes = new Map();
   for (const root of roots) root?.traverse(mesh => {
-    if ((mesh !== root && !mesh.visible) || !eligible(mesh) || (select && !select(mesh))) return;
+    if ((mesh !== root && !mesh.visible) || !eligible(mesh, select) || (select && !select(mesh))) return;
     sizes.set(mesh, checkRangeSize(size(mesh)));
   });
   return sizes;
 }
 
 /**
- * One static mesh or line-segment batch. Before attachment supply the
+ * One mesh, line-segment or point batch. Before attachment supply the
  * future parent matrix. Attached meshes use the installed world transform.
  * Keep vertices within the padded range boxes. The draw window belongs to this object alone,
  * even if another object uses the original geometry or its vertex buffers.
  */
-export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padding = 0, nested = false) {
-  if (!eligible(mesh)) return;
+export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padding = 0, nested = false, allowPoints = false) {
+  if (!eligible(mesh, allowPoints)) return;
   const source = mesh.geometry;
   const size = checkRangeSize(rangeSize);
   const { index, attributes, drawRange } = source;
   const position = attributes.position;
   const start = drawRange.start;
   const end = Math.min(start + drawRange.count, index ? index.count : position.count);
-  const stride = mesh.isLineSegments ? 2 : 3;
+  const stride = mesh.isPoints ? 1 : mesh.isLineSegments ? 2 : 3;
   const uneven = Array.isArray(size);
   const step = (uneven ? size[0] : size) * stride;
   // A lone root already has a chunk box. For short children, respect
@@ -475,9 +476,9 @@ export function installedRanges(root, select, rangeSize, compact, padding, world
     if (rangeSize instanceof Map) {
       size = rangeSize.get(mesh);
       if (size === undefined) return;
-    } else if (select && (!(mesh.isMesh || mesh.isLineSegments) || !select(mesh))) return;
+    } else if (select && (!(mesh.isMesh || mesh.isLineSegments || mesh.isPoints) || !select(mesh))) return;
     const margin = padding instanceof Map ? padding.get(mesh) : padding;
-    const range = staticRange(mesh, undefined, size, compact, margin, mesh !== root);
+    const range = staticRange(mesh, undefined, size, compact, margin, mesh !== root, !!select);
     if (!range) return;
     mesh.geometry = range.geometry;
     batches.push({ mesh, range });

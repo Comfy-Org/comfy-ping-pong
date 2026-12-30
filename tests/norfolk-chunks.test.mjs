@@ -11,7 +11,7 @@ import { monticelloWells, stationPlanters } from '../src/cities/norfolk/props/Mo
 import { buildSignals } from '../src/cities/norfolk/props/Signals.js';
 import { avenueLamps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
-test('only the opal globes skip LOD in the three lamp groups and every tier matches', async () => {
+test('lamp globes and Town Point mesh seats skip only identical LOD tiers', async () => {
   const shadows = new Shadows();
   const chunks = streetChunks({ group: new Group(), colliders: [] }, shadows, [], new Massing());
   const ids = ['town-point-furniture', 'lamps-downtown'];
@@ -22,9 +22,10 @@ test('only the opal globes skip LOD in the three lamp groups and every tier matc
   groups.push([platform.paving, avenueLamps.instanceLOD]);
   for (const [group, lod] of groups) {
     const skipped = group.children.filter(mesh => !lod.filter(mesh));
-    assert.equal(skipped.length, 1);
-    const [globe] = skipped;
-    assert.ok(levelsThrough(globe.geometry, lod.distantAt ? 3 : 2).every(g => g === globe.geometry));
+    assert.equal(skipped.length, group === chunks.get('town-point-furniture').group ? 2 : 1);
+    for (const mesh of skipped) {
+      assert.ok(levelsThrough(mesh.geometry, lod.distantAt ? 3 : 2).every(g => g === mesh.geometry), mesh.name);
+    }
   }
 });
 
