@@ -1,6 +1,6 @@
 import { bankStair, stairProjection } from './BankStair.js';
 import { bankCourtDoors, courtPortal, courtWindow } from './BankCourt.js';
-import { bankFanlight, bankLobby, canopyTrim, exitPair, garagePortal } from './BankPortals.js';
+import { bankExit, bankLobby, canopyTrim, exitPair, garagePortal } from './BankPortals.js';
 import { edgeFrame } from './Frontage.js';
 import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
@@ -882,9 +882,8 @@ function bankEntrance(mass, glass, f, centre, stone) {
     band(x - 0.11, x + 0.11, 0, 0.45, -0.22, cornice, -depth);
     band(x - 0.32, x + 0.32, 0, base - 0.36, 0.08, precast, -0.46);
   }
-  for (const d of [-1.4, -4.2, -7]) band(left, right, 3.51, soffit, d, bronze, d - 0.4);
   band(left, right, 3.45, soffit, -0.24, FRONTAGE.lancet, -1.41);
-  bankFanlight(mass, glass, f, left + .32, right - .32);
+  bankExit(mass, glass, f, left, right, soffit);
 
   bankLobby(mass, glass, face(mass, point(door, -setback), point(end, -setback)));
   // Continue the soffit trays back to the louvres and return the

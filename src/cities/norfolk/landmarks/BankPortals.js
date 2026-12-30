@@ -204,9 +204,69 @@ function bankPier(mass, { band, rect }, a, b, inset) {
   }
 }
 
+// Bank's folding boom sits behind the apron, between the first two
+// beams. Both halves pivot from one cabinet on the inside of the lane.
+function exitBarrier(mass, f, left, right) {
+  const { band, panel, point } = f;
+  const x = left + 0.287, d = -3.56, white = FRONTAGE.paint[0], red = FRONTAGE.studioPaint[3];
+  // Clip the four corners of the concrete base back from the tyres.
+  const pad = inset => {
+    const a = 0.28 - inset, b = 0.48 - inset;
+    return [[-a, b - 0.11], [0.11 - a, b], [a - 0.11, b], [a, b - 0.11],
+      [a, 0.11 - b], [a - 0.11, -b], [0.11 - a, -b], [-a, 0.11 - b]]
+      .map(([u, v]) => point(x + u, d + v));
+  };
+  mass.loft(pad(0), pad(0.036), 0.025, 0.154, cornice, { cap: true });
+  band(x - 0.214, x + 0.214, 0.154, 0.238, d + 0.277, slate, d - 0.277);
+  band(x - 0.177, x + 0.177, 0.238, 1.188, d + 0.229, silver, d - 0.229);
+  band(x - 0.19, x + 0.19, 1.188, 1.236, d + 0.245, slate, d - 0.245);
+  panel(x - 0.144, x + 0.144, 0.287, 0.872, recess, d + 0.236);
+  panel(x - 0.128, x + 0.128, 0.306, 0.854, FRONTAGE.paint[1], d + 0.242);
+
+  // The short parallel linkage below the inboard half lets the arm
+  // fold under the low ceiling. Keep the knuckle clear of the end caps.
+  const hinge = (x + right) / 2, face = d + 0.373;
+  band(x, hinge - 0.065, 1.015, 1.148, face, white, face - 0.091);
+  band(hinge + 0.065, right - 0.098, 1.015, 1.148, face, white, face - 0.091);
+  band(x, hinge, 0.918, 0.958, face - 0.021, silver, face - 0.074);
+  for (const u of [x, hinge]) {
+    band(u - 0.074, u + 0.074, 0.907, 1.15, face + 0.012, slate, d + 0.225);
+    roundel(mass, f, u, 1.081, 0.09, face + 0.036, silver, 8);
+    roundel(mass, f, u, 1.081, 0.046, face + 0.049, tires, 8);
+  }
+  band(right - 0.141, right - 0.092, 1.009, 1.154, face + 0.006, tires, face - 0.097);
+  for (const sign of [-1, 1]) {
+    const start = hinge + sign * 0.16;
+    panel(start - 0.044, start + 0.044, 1.047, 1.116, red, face + 0.006);
+    const a = hinge + sign * 0.4, b = sign < 0 ? x + 0.26 : right - 0.24;
+    panel(Math.min(a, b), Math.max(a, b), 1.047, 1.116, red, face + 0.006);
+  }
+}
+
+// Shielded round fittings on the same axes as the transverse beams.
+function exitLamp(mass, { point }, x, d, y) {
+  const ring = r => Array.from({ length: 12 }, (_, i) => {
+    const a = i * Math.PI / 6;
+    return point(x + r * Math.cos(a), d - r * Math.sin(a));
+  });
+  mass.loft(ring(0.277), ring(0.196), y - 0.105, y, slate, { soffit: true });
+  mass.loft(ring(0.214), ring(0.246), y - 0.137, y - 0.105, lintel, { soffit: true });
+}
+
+// Seat each lamp under its beam and leave both clearance tubes free.
+export function bankExit(mass, glass, f, left, right, soffit) {
+  const centre = (left + right) / 2;
+  for (const d of [-1.6, -4.4, -7.2]) {
+    f.band(left, right, 3.51, soffit, d + 0.2, FRONTAGE.bronze, d - 0.2);
+    exitLamp(mass, f, centre, d, 3.51);
+  }
+  exitBarrier(mass, f, left + 0.33, right - 0.33);
+  bankFanlight(mass, glass, f, left + 0.32, right - 0.32);
+}
+
 // Bank's shallow bow has a narrow metal cap. The verticals lean
 // away from the centre and meet a second curved rail on either side.
-export function bankFanlight(mass, glass, f, left, right) {
+function bankFanlight(mass, glass, f, left, right) {
   const { band, panel, point, rect } = f;
   const mid = (left + right) / 2, half = (right - left) / 2;
   bankPier(mass, f, left - 1.29, left, true);
@@ -321,10 +381,12 @@ export function garagePortal(f, centre, half, depth, bank) {
   }
 
   portalFloor(f, l, r, floor, depth);
-  for (const d of bank ? [1.52, 4.36, 7.15] : [2.7, 4.61, 6.53]) {
-    const h = bank ? 3.51 : 3.95;
-    band(centre - 1.24, centre + 1.24, h - 0.081, h, -d + 0.1, recess, -d - 0.1);
-    band(centre - 1.15, centre + 1.15, h - 0.096, h - 0.081, -d + 0.06, lintel, -d - 0.06);
+  if (!bank) {
+    const h = 3.95;
+    for (const d of [2.7, 4.61, 6.53]) {
+      band(centre - 1.24, centre + 1.24, h - 0.081, h, -d + 0.1, recess, -d - 0.1);
+      band(centre - 1.15, centre + 1.15, h - 0.096, h - 0.081, -d + 0.06, lintel, -d - 0.06);
+    }
   }
   // Recess the lattice between folded guides. A lighter leading edge
   // picks out the drum cover and the weather seal at the threshold.
