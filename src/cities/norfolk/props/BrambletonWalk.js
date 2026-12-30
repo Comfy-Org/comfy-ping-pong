@@ -1442,7 +1442,7 @@ function tactilePlate() {
       }
     }
   }
-  return casting(parts);
+  return casting(parts, { keepIndex: true });
 }
 
 // Unit length, with the two long edges eased and a narrow joint between
@@ -1573,7 +1573,8 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
   }
   // Fade outwards from the rebate below the metal. A pad floating
   // above the plate would shade the tops of all the raised domes.
-  for (const [x, z, turn] of [...thresholds, ...crossings.plates]) {
+  const panels = [...thresholds, ...crossings.plates];
+  for (const [x, z, turn] of panels) {
     shadows.patch(x, STREET, z, turn, [[sill(1.02, 0.31, 0.007), 0],
       [sill(1.055, 0.345, 0.015), 0.52], [sill(1.086, 0.376, 0.029), 0.15],
       [sill(1.146, 0.436, 0.063), 0]], 0.001);
@@ -1650,30 +1651,29 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
       shadows.disc(x, STREET, z, 0.161, 0.106, 0.7, 16, 0.012);
     }
   }
-  // Share the geometry while keeping the two avenues separately culled.
-  const panel = tactilePlate();
+  // CityChunks culls each plate separately, so both avenues can use
+  // one draw. Cap only castings whose later tiers repeat the same indices.
   const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
-  for (const [sites, geometry, material, name] of [
+  for (const [sites, geometry, material, name, lodLimit] of [
     [stones, kerb(), avenueKerb(), 'Jointed kerbs'],
     [ramps, kerb(true), avenueKerb(), 'Brambleton dropped kerbs'],
-    [valves, valveCover(), walkMetal(), 'Avenue valve covers'],
+    [valves, valveCover(), walkMetal(), 'Avenue valve covers', 'far'],
     [covers, accessCover(), walkMetal(), 'Downtown access covers'],
     [drains, inlet(), walkMetal(), 'Gutter grates'],
-    [wellBorders, wellBorder(), walkMetal(), 'Brambleton radial brick tree borders'],
-    [wellBorders, vergePlanting(), avenueLeafTips(), 'Brambleton tree well planting'],
+    [wellBorders, wellBorder(), walkMetal(), 'Brambleton radial brick tree borders', 'far'],
+    [wellBorders, vergePlanting(), avenueLeafTips(), 'Brambleton tree well planting', false],
     [wells, guard(fullRadius), walkMetal(), 'Tree grates and guards'],
     [narrow, guard(narrowRadius), walkMetal(), 'Compact tree guards'],
-    [flutes, guardFlutes(), walkMetal(), 'Central Brambleton guard flutes'],
+    [flutes, guardFlutes(), walkMetal(), 'Central Brambleton guard flutes', 'far'],
     [flush, guard(flushRadius, false), walkMetal(), 'Brambleton open tree grates'],
     [boulevard.racks, cycleStand(), walkMetal(), 'Saint Pauls bicycle stands'],
     [boulevard.baskets, litterBasket(), walkMetal(), 'Saint Pauls litter baskets'],
     [grates, sidewalkGrate(), walkMetal(), 'Saint Pauls sidewalk drains'],
-    [granby.wells, treeGrate(), walkMetal(), 'Granby tree grates'],
+    [granby.wells, treeGrate(), walkMetal(), 'Granby tree grates', 'far'],
     [granby.beds, planterBed(), walkMetal(), 'Granby planter cutouts'],
-    [granby.posts, bollard(), walkMetal(), 'Granby bollards'],
-    [thresholds, panel, walkMetal(), 'Tactile crossing plates'],
+    [granby.posts, bollard(), walkMetal(), 'Granby bollards', 'far'],
+    [panels, tactilePlate(), walkMetal(), 'Tactile crossing plates'],
     [crossings.rails, refugeRail(), walkMetal(), 'Saint Pauls refuge rails'],
-    [crossings.plates, panel, walkMetal(), 'Saint Pauls warning panels'],
   ]) {
     const mesh = new THREE.InstancedMesh(geometry, material, sites.length);
     sites.forEach(([x, z, turn, width = 1], i) => {
@@ -1681,6 +1681,7 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
       mesh.setMatrixAt(i, matrix);
     });
     mesh.name = name;
+    if (lodLimit !== undefined) mesh.userData.lodLimit = lodLimit;
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
   }

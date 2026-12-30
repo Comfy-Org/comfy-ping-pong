@@ -1,16 +1,56 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, Group, Vector3 } from 'three';
+import { Box3, Group, Matrix4, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { Massing } from '../src/cities/norfolk/geometry.js';
 import { Shadows } from '../src/cities/norfolk/Shadows.js';
+import { buildSidewalkDetails } from '../src/cities/norfolk/props/BrambletonWalk.js';
 import { marketDetails } from '../src/cities/norfolk/props/MarketCourt.js';
 import { stationLamps } from '../src/cities/norfolk/props/MonticelloLamps.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
 import { monticelloWells, stationPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/Signals.js';
-import { stationProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
+import { sidewalkProps, stationProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
+
+test('downtown crossing plates share one batch with independently culled camera and shadow sites', () => {
+  const group = buildSidewalkDetails(
+    { runs: [], wells: [], narrow: [], flush: [], wellBorders: [], plates: [[0, 0, 0]] },
+    { drains: [], plates: [[80, 0, 0]], rails: [] }, new Shadows(),
+    { runs: [], drains: [], racks: [], baskets: [] },
+    { runs: [], plates: [[40, 0, 0]], wells: [], beds: [], posts: [] });
+  const { filter } = sidewalkProps.instanceLOD;
+  const capped = group.children.filter(mesh => filter(mesh) !== true);
+  assert.equal(capped.length, 6);
+  for (const mesh of capped) {
+    const levels = levelsThrough(mesh.geometry, 3);
+    const last = filter(mesh) === 'far' ? 2 : 0;
+    assert.ok(levels.slice(last).every(g => g === levels[last]), mesh.name);
+  }
+  const plates = group.getObjectByName('Tactile crossing plates');
+  assert.equal(plates.count, 3);
+  assert.ok(plates.geometry.index.count > plates.geometry.attributes.position.count);
+  assert.equal(filter(plates), true);
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('sidewalks', group, sidewalkProps);
+  const slice = x => new Box3(new Vector3(x - 1, -4, -2), new Vector3(x + 1, 2, 2));
+  const matrix = new Matrix4();
+  function checkSite(x) {
+    assert.equal(plates.count, 1);
+    plates.getMatrixAt(0, matrix);
+    assert.equal(matrix.elements[12], x);
+  }
+  for (const x of [80, 0, 40]) {
+    chunks.update({ x, z: 0 }, slice(x));
+    checkSite(x);
+  }
+  chunks.update({ x: 20, z: 0 }, slice(20), slice(80));
+  checkSite(80);
+  chunks.update({ x: 20, z: 0 }, slice(20));
+  assert.equal(plates.visible, false);
+  chunks.update({ x: 0, z: 0 });
+  assert.equal(plates.count, 3);
+});
 
 test('lamp globes and Town Point mesh seats skip only identical LOD tiers', async () => {
   const shadows = new Shadows();

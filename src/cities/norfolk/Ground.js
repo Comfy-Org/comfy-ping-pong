@@ -30,7 +30,7 @@ import { assemblyDrive, monticelloMedian, platformRise, stationAprons, warehouse
 import { addMonticello } from './landmarks/Monticello.js';
 import { stationPlanting } from './landmarks/FireStation.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { streetChunks, streetProps, avenueProps, stationProps, gardenSeats } from './streetChunks.js';
+import { streetChunks, streetProps, avenueProps, stationProps, gardenSeats, sidewalkProps } from './streetChunks.js';
 import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
@@ -601,7 +601,7 @@ export class Ground {
     // Split the paving at the gap between corners and cap dense runs
     // around the slotted drains. The other fittings keep their instance LOD.
     this.chunks.addStatic('downtown-sidewalks', fittings, {
-      ...avenueProps, cullRanges: mesh => mesh === flags,
+      ...sidewalkProps, cullRanges: mesh => mesh === flags,
       rangeSize: nearbyTriangleRanges(cornerPaving.at, 3, 256),
     });
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
