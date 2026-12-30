@@ -218,12 +218,62 @@ function stationEdging(pieces, shadows, x, y, z, skew, centres) {
   }
 }
 
+// Four cast leaves across each drain. The spines point into the bed
+// and the paired ribs sweep out to the rails below the walking surface.
+function stationGrille(quad, block, span, run, side, iron, brass) {
+  const pitch = span / 2;
+  const inset = iron.clone().multiplyScalar(0.42);
+  const ridge = iron.clone().multiplyScalar(1.48);
+  const at = d => side * (run + d);
+  // Recess the channel under the open slots. Leave a narrow dark
+  // contact line along the joint with the granite on either side.
+  const lo = at(0.11) - 0.11, hi = at(0.11) + 0.11;
+  quad([-span, 0.003, lo], [-span, 0.003, hi], [span, 0.003, hi], [span, 0.003, lo], inset);
+  block(0, at(0.015), 2 * span - 0.004, 0.03, iron, 0.004);
+  const rails = Array.from({ length: 5 }, (_, i) =>
+    THREE.MathUtils.clamp(i * pitch - span, -span + 0.012, span - 0.012));
+  for (const u of rails) block(u, at(0.11), 0.02, 0.16, iron, 0.003);
+
+  // Keep the arrises continuous through the bend. Wind both halves
+  // upward and bury the ends of the ribs in the rail and spine.
+  const section = (u, v, half) => [
+    [u, 0.003, at(v - half)], [u, 0.011, at(v - half + 0.004)],
+    [u, 0.011, at(v + half - 0.004)], [u, 0.003, at(v + half)],
+  ];
+  const join = (a, b) => {
+    for (let j = 0; j < 3; j++) quad(a[j], b[j], b[j + 1], a[j + 1], j === 1 ? ridge : iron);
+  };
+  let start = 0.002 - span;
+  for (let i = 0; i < 4; i++) {
+    const x = (i + 0.5) * pitch - span;
+    block(x, at(0.11), 0.022, 0.16, iron, 0.003);
+    // Inlay each key between adjacent pieces of the outer rail.
+    const stop = x - 0.012;
+    block((start + stop) / 2, at(0.205), stop - start, 0.03, iron, 0.003);
+    block(x, at(0.205), 0.024, 0.03, brass, 0.003);
+    start = x + 0.012;
+    for (const sign of [-1, 1]) {
+      const end = rails[sign < 0 ? i : i + 1] - sign * 0.006;
+      for (const d of [0.048, 0.095, 0.142]) {
+        const root = section(x + sign * 0.007, d, 0.009);
+        const mid = section((x + end) / 2, d + 0.024, 0.012);
+        const tip = section(end, d + 0.034, 0.009);
+        const reverse = sign === side;
+        join(reverse ? tip : root, mid);
+        join(mid, reverse ? root : tip);
+      }
+    }
+  }
+  const stop = span - 0.002;
+  block((start + stop) / 2, at(0.205), stop - start, 0.03, iron, 0.003);
+}
+
 // Shallow planting pockets along the station walk. The trees sit off
 // centre, leaving a wider strip for taller foliage on the kerb side.
 export function stationPlanters(sites, groundAt, shadows) {
   const pieces = new Parts();
   const iron = new THREE.Color(slate), joint = new THREE.Color(bronze).multiplyScalar(0.4);
-  const stone = new THREE.Color(cornice);
+  const stone = new THREE.Color(cornice), brass = lampBrass().color;
   const bark = new THREE.Color(bronze).lerp(new THREE.Color(FRONTAGE.brick[0]), 0.26);
   for (const [index, { id, at: [x, z], stationBed }] of sites.entries()) {
     const { centre, halfWidth: w, halfLength: l, skew } = stationBed;
@@ -256,13 +306,7 @@ export function stationPlanters(sites, groundAt, shadows) {
       const edge = side * (w - rim / 2);
       for (const v of centres) block(edge, v, rim, pitch - 0.005, stone, 0.007);
       stationEdging(pieces, shadows, centre + edge, base + 0.012, z, skew, centres);
-      // Paired drain grilles terminate each bed between the long kerbs.
-      for (const offset of [0.015, 0.205]) {
-        block(0, side * (l - offset), 2 * span, 0.03, iron, 0.004);
-      }
-      for (let i = -10; i <= 10; i++) {
-        block(i * (span - 0.018) / 10, side * (l - 0.11), i % 5 ? 0.019 : 0.036, 0.16, iron, 0.003);
-      }
+      stationGrille(quad, block, span, run, side, iron, brass);
     }
     pieces.add(coloredGeometry(points, colors), centre, base, z);
 
@@ -271,7 +315,8 @@ export function stationPlanters(sites, groundAt, shadows) {
     const pockets = [];
     for (const side of [-1, 1]) {
       const bloom = flagColors[3 + (index + (side > 0 ? 1 : 0)) % 2];
-      for (const [u, d, tint] of [[-.157, .53, bloom], [.30, .29], [.295, .756], [-.3, .245], [-.12, .921]]) {
+      for (const [u, d, tint] of [[-.157, .53, bloom], [.30, .29], [.295, .756], [-.3, .245], [-.12, .921],
+        [-.14, run - .15], [.14, run - .15]]) {
         const v = side * d;
         pockets.push([u, v]);
         stationFlowers(pieces, centre + u + skew * v, base + .003, z + v, id + 7 * u + 11 * v, tint);
@@ -287,6 +332,14 @@ export function stationPlanters(sites, groundAt, shadows) {
       const grain = Math.sin(i * 73 + id);
       let light = (1.4 + 0.55 * grain) * (0.4 + 0.6 * THREE.MathUtils.smoothstep(
         Math.min(span - Math.abs(u), run - Math.abs(v)), 0, 0.13));
+      // Each socket casts a short oval on the soil beyond its stone.
+      // The last pair also shade the roots just inside the drain.
+      const gap = span - Math.abs(u);
+      if (gap < 0.15) {
+        const dz = (v + l) % pitch - pitch / 2;
+        const falloff = (gap / 0.15) ** 2 + (dz / 0.108) ** 2;
+        light *= 0.3 + 0.7 * THREE.MathUtils.smoothstep(falloff, 0, 1);
+      }
       for (const [a, b] of pockets) {
         const d2 = (u - a) ** 2 + (v - b) ** 2;
         light *= .25 + .75 * THREE.MathUtils.smoothstep(d2, .002, .023);
