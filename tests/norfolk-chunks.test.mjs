@@ -510,6 +510,9 @@ test('Monticello stages the platform once and preserves distant reuse only where
   const rails = result.group.getObjectByName('Monticello rail corridor');
   const batches = rails.children.filter(mesh => mesh.isInstancedMesh);
   assert.equal(batches.length, 4);
+  for (const name of ['ramp nosings', 'ramp mosaic and nosings', 'ramp cheek stones']) {
+    batches.push(result.group.getObjectByName('Monticello ' + name));
+  }
   for (const mesh of batches) {
     const [near, , far, distant] = levelsThrough(mesh.geometry, 3);
     assert.equal(instanceLOD.filter(mesh), 'far', mesh.name);
@@ -517,6 +520,12 @@ test('Monticello stages the platform once and preserves distant reuse only where
     assert.equal(far, distant, mesh.name);
   }
 
+  for (const name of ['tactile edges', 'cross-braced ramp guards']) {
+    const mesh = result.group.getObjectByName('Monticello ' + name);
+    assert.equal(instanceLOD.filter(mesh), true, mesh.name);
+    const [, , far, distant] = levelsThrough(mesh.geometry, 3);
+    assert.notEqual(far, distant, mesh.name);
+  }
   const flags = result.group.getObjectByName('Monticello boarding flags');
   const [near, , far, distant] = levelsThrough(flags.geometry, 3);
   assert.notEqual(far, distant);
@@ -673,6 +682,33 @@ test('fixed signals share a draw but trim each light and pedestrian symbol for c
     chunks.update(position, view, sun);
     // The two endpoints enclose one intervening ten-triangle red lens.
     assert.equal(drawRange.count, (10 + 10 + 29) * 3);
+  }
+});
+
+test('Market court installs once before sidewalk fittings and trims real sites for camera and sun', async () => {
+  const id = 'market-court', drains = [];
+  const chunks = streetChunks({ group: new Group() }, new Shadows(), [], new Massing());
+  const result = await chunks.preloadId(id, {
+    avenues: boulevards(plan, PLAZA), kerbs: new Flat(), roadway: new Flat(), turf: new Flat(), shrubs: new Parts(), drains,
+  });
+  assert.equal(await chunks.preloadId(id), result);
+  assert.equal(chunks.get('downtown-sidewalks'), undefined);
+  assert.equal(drains.length, 2);
+  assert.equal(result.plates.length, 6);
+  const { box } = isolateChunk(chunks, id);
+  const { group: mesh, rangeSizes } = result;
+  assert.ok(box.containsBox(new Box3().setFromObject(mesh)));
+  assert.equal(rangeSizes.reduce((sum, size) => sum + size, 0) * 3, mesh.geometry.attributes.position.count);
+  const view = z => new Box3(new Vector3(246, -2, z - 0.5), new Vector3(248, 0, z + 0.5));
+  const position = { x: 247, z: 342 }, drain = view(342.1), gap = view(345.7);
+  chunks.update(position, gap, gap);
+  assert.equal(mesh.visible, false);
+  // The first trench follows the fan, door landing and two porch beds.
+  const start = rangeSizes.slice(0, 4).reduce((sum, size) => sum + size, 0) * 3;
+  for (const [camera, sun] of [[drain, gap], [gap, drain]]) {
+    chunks.update(position, camera, sun);
+    assert.equal(mesh.visible, true);
+    assert.deepEqual(mesh.geometry.drawRange, { start, count: rangeSizes[4] * 3 });
   }
 });
 

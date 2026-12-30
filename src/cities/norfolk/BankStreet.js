@@ -1,6 +1,6 @@
 import { IcosahedronGeometry } from 'three';
 import { FRONTAGE } from './materials.js';
-import { courtRim } from './MarketStreet.js';
+import { courtRim } from './MarketLayout.js';
 import { panels } from './props/WalkRuns.js';
 import { freemasonCourts } from './props/FreemasonCourts.js';
 import { facingFronts, museumFronts } from './landmarks/FreemasonBend.js';

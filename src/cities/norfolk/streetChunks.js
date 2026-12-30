@@ -113,6 +113,20 @@ export function streetChunks(street, shadows, benches, mass) {
   }
   const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
   return new CityChunks(street.group, [
+    // Market adds curb returns and drains before the Green paths are laid.
+    // Each inlay, trench and planting bed keeps its own camera and shadow range.
+    {
+      id: 'market-court',
+      bounds: { minX: 246, maxX: 315, minZ: 332, maxZ: 430, minY: STREET, maxY: STREET + 1 },
+      cullRanges: true,
+      rangeSize: (_, court) => court.rangeSizes,
+      load: fittings.load,
+      build: ({ marketStreet }, { avenues, kerbs, roadway, turf, shrubs, drains }) => {
+        const { plates, details } = marketStreet(plan, avenues, kerbs, roadway, mass,
+          { turf, shrubs, shadows, street: STREET, drains });
+        return { group: details.mesh, rangeSizes: details.rangeSizes, plates };
+      },
+    },
     // Install while the paths and slabs are open so the bays join the paving
     // and the colliders enter the street in their original order.
     {
