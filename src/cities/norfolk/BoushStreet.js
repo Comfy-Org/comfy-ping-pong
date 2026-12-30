@@ -2116,18 +2116,26 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
     kerbs.ribbon(points, 0.72, false);
     borders.push({ stations, width: 0.31 });
   }
-  // Round the south side of the Brooke turn into Boush. The gap
-  // between the two banks is the full width of the marked crossing.
-  const bank = [[-347.48, 613.85], [-314.65, 613.1]];
+  // Follow the skew of the Harbour Place drive until the edge of
+  // the through walk. Flare the kerbs away from the full drive width
+  // and leave a separate ramp at the ladder on the Boush end.
+  const bank = [[-380, 613.45], ...curve([-369.12, 613.39], [-367.14, 613.37], [-366.84, 614.74])];
+  const returnBank = [...curve([-360.15, 614.74], [-360.47, 613.33], [-358.28, 613.32]), [-314.65, 613.1]];
   const bend = curve([-311.01, 613.1], [-308.37, 613.1], [-308.32, 617.81]);
-  asphalt.shape([...bank, ...bend, [-305, 617.81], [-305, 610.55], [-347.48, 610.55]]);
-  brick.shape([...bank, ...bend, west[1], [-317.84, 622.84], [-323.8, 622.82],
-    [-323.85, 617.22], [-347.48, 617.15]]);
-  for (const run of [bank, [...bend, west[1], west[2]]]) {
+  asphalt.shape([...bank, ...returnBank, ...bend, [-305, 617.81], [-305, 610.55],
+    ...brooke.slice().reverse()]);
+  brick.shape([...bank, ...returnBank, ...bend, west[1], [-317.84, 622.84], [-323.8, 622.82],
+    [-323.85, 617.22], [-359.67, 617.17], [-380, 619.21]]);
+  for (const run of [bank, returnBank, [...bend, west[1], west[2]]]) {
     banks(mass, borders, run, 0, [-1]);
     kerbs.ribbon(run, 0.72, false);
   }
-  flags([[-347.48, 615.66], [-314.23, 614.94]], 2.42);
+  const westWalk = [-367.84, 616.73], eastWalk = [-358.72, 615.91];
+  flags([[-380, 617.94], westWalk], 2.4);
+  const apron = edgeFrame(westWalk, eastWalk);
+  landings.push({ length: apron.length, width: 2.4, files: 2, at: apron.point });
+  walks.ribbon([westWalk, eastWalk], 2.4, false);
+  flags([eastWalk, [-314.23, 614.94]], 2.4);
   gutter([[-310.18, 703.2], [-314.63, 747.6]], -1);
   banks(mass, borders, gallery, 0, [1]);
   kerbs.ribbon(gallery, 0.72, false);

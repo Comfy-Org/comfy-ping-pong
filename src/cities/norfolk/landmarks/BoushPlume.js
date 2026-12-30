@@ -669,53 +669,109 @@ export function boushDeck(mass, formwork, glass, decks, { id, ring, top }, brick
   }
 }
 
-// Harbour Place. Keep the stepped faces on the water side. The long
-// balcony fronts pivot in pairs towards the channel, with deeper
-// shadows under the penthouse eaves than under the typical floors.
+// The upper floor steps back from the balcony stacks. Follow the
+// offsets in the surveyed plan rather than bridging them with a ridge.
+function harbourRoof(mass, bricks, glass, decks, ring, cap, top) {
+  const { point, rect } = face(mass, ring[0], ring[9]);
+  const outline = [
+    [3, 4], [7, 4], [7, 2.1], [23, 2.1], [23, 3.7], [37, 3.7],
+    [37, 2.2], [46, 2.2], [46, 4], [51, 4], [54, 28], [15, 35],
+    [11, 35], [11, 38], [2.6, 38], [2.6, 27], [4.4, 27], [4.4, 20],
+    [1.7, 20], [1.7, 11], [3, 11],
+  ].map(([x, d]) => point(x, -d));
+  block(mass, outline, cap, top, masonry[0], decks);
+  around(mass, outline, (f, i) => {
+    const { point, length: w, band } = f;
+    brickFace(bricks, point(0), point(w), top, masonry[0], cap, { rise: cap });
+    // Solid returns frame the recessed bands of glass on all four sides.
+    if (w > 4) {
+      const n = Math.ceil(w / 5.8), pitch = (w - 0.84) / n;
+      for (let j = 0; j < n; j++) {
+        const a = 0.63 + j * pitch, b = a + pitch - 0.42;
+        lights(glass, f, a, b, cap + 0.29, top - 0.51, 3, bronze, j + i);
+        band(a - 0.14, a, cap, top - 0.36, 0.29, masonry[2]);
+      }
+      band(0, w, top - 0.44, top - 0.32, 0.54, bronze);
+      band(0, w, top - 0.32, top, 0.57, lintel);
+    }
+    band(-0.08, w + 0.08, top, top + 0.15, 0.1, slate, -0.24);
+  });
+
+  // Run the brick lift overrun across the spine, with the lower
+  // screened plant tucked behind its shoulders on the street side.
+  const core = rect(18, 33, -13, -22);
+  block(mass, core, top, top + 2.46, masonry[2], decks);
+  around(mass, core, ({ length: w, point, band }) => {
+    brickFace(bricks, point(0), point(w), top + 2.46, masonry[2], top);
+    band(-0.13, w + 0.13, top + 2.34, top + 2.55, 0.13, cornice, -0.32);
+  });
+  for (const x of [11, 33]) {
+    const screen = rect(x, x + 7, -14.5, -21);
+    block(mass, screen, top, top + 1.48, recess, decks);
+    around(mass, screen, ({ length: w, band }, i) => {
+      if (i === (x === 11 ? 1 : 3)) return;
+      for (let j = 0; j < 5; j++) {
+        const y = top + 0.22 + j * 0.28;
+        band(0, w, y, y + 0.14, 0.09, slate);
+      }
+    });
+  }
+}
+
+// Harbour Place. Keep the mapped base and step the brick blades out
+// between the pale balcony rails, including the short returns to Boush.
 export function harbourPlace(mass, bricks, glass, decks, { ring, top }) {
   const cap = top - 3.28, lobby = 4.64, rise = (cap - lobby) / 8;
   block(mass, ring, 0, cap, masonry[2], decks);
   around(mass, ring, (f, i) => {
     const { length: w, point, band } = f;
+    const deep = [2, 4, 6, 9, 10, 15, 17, 21, 25].includes(i);
+    const parapet = cap + (deep ? 0.46 : 0.94);
+    band(0, w, cap, parapet, 0, masonry[0], -0.31);
+    band(-0.04, w + 0.04, parapet, parapet + 0.13, 0.07, cornice, -0.37);
+    brickFace(bricks, point(0), point(w), parapet, masonry[0], 0, { rise: 0 });
     if (w < 2) return;
-    brickFace(bricks, point(0), point(w), cap, masonry[2]);
     const bays = Math.max(1, Math.round(w / 5.26));
+    const pitch = w / bays;
+    const blade = (l, r, depth) => {
+      band(l, r, lobby - 0.32, parapet, depth, masonry[2], -0.06);
+      brickFace(bricks, point(l, depth), point(r, depth), parapet, masonry[0],
+        lobby - 0.32, { rise: lobby - 0.32, offset: l });
+      band(l - 0.04, r + 0.04, parapet, parapet + 0.13, depth + 0.07, cornice, 0.07);
+    };
+    const projection = j => {
+      if (!deep || (bays >= 4 && j % 4 === 2)) return 0.28;
+      return j % 2 ? 1.34 : 1.76;
+    };
     for (let j = 0; j < bays; j++) {
-      const l = j * w / bays, r = (j + 1) * w / bays;
+      const l = j * pitch, r = l + pitch;
       lights(glass, f, l + 0.45, r - 0.45, 0.35, lobby - 0.5, 3, bronze, j);
-      const balcony = ((i === 2 || i === 4 || i === 6) && j !== 0) ||
-        (i === 10 && (j < 3 || j > 5));
+      const depth = projection(j), balcony = depth > 1;
+      blade(l, l + 0.4, j ? Math.max(depth, projection(j - 1)) : depth);
+      if (j === bays - 1) blade(r - 0.4, r, depth);
+      const a = l + 0.4, b = r - (j === bays - 1 ? 0.4 : 0);
+      const bars = Math.ceil((b - a) / 0.18);
       for (let k = 0; k < 8; k++) {
         const y = lobby + k * rise;
-        lights(glass, f, l + 0.42, r - 0.42, y + (balcony ? 0.05 : 1.08),
+        lights(glass, f, a + 0.08, b - 0.08, y + (balcony ? 0.05 : 1.08),
           y + rise - 0.6, 3, bronze, k + j);
-        if (!balcony) continue;
-        const a = point(l, 1.12), b = point(r, 1.97);
-        const slab = [a, b, point(r), point(l)];
-        block(mass, slab, y - 0.25, y, cornice);
-        const rail = face(mass, a, b);
-        rail.band(0, rail.length, y, y + 0.86, 0, masonry[2], -0.19);
-        rail.band(0, rail.length, y + 0.86, y + 1.01, 0.05, bronze, -0.23);
-        for (const [x, depth] of [[l, 1.12], [r - 0.13, 1.94]]) {
-          band(x, x + 0.13, y, y + 1.01, depth, masonry[2]);
+        if (!balcony) {
+          band(a, b, y + 0.94, y + 1.08, 0.18, cornice);
+          continue;
+        }
+        band(a, b, y - 0.24, y, depth, cornice);
+        f.panel(a, b, y, y + 0.16, lintel, depth);
+        band(a, b, y + 0.98, y + 1.08, depth, lintel, depth - 0.13);
+        for (let n = 0; n < bars; n++) {
+          const x = a + (n + 0.5) * (b - a) / bars;
+          f.panel(x - 0.022, x + 0.022, y + 0.16, y + 0.98, lintel, depth - 0.05);
         }
       }
+      band(a, b, cap - 0.41, cap, depth, masonry[0]);
     }
-    band(0, w, lobby - 0.32, lobby, 0.22, cornice);
-    band(0, w, cap - 0.38, cap, 0.42, masonry[0]);
+    band(0, w, lobby - 0.41, lobby - 0.32, 0.32, cornice);
   });
-  const water = face(mass, ring[0], ring[9]);
-  for (const [l, r, depth, height] of [[2, 18, 2.9, top], [18, 35, 1.6, top + 0.84], [35, 49, 3.5, top]]) {
-    const wing = water.rect(l, r, -depth, -23);
-    block(mass, wing, cap, height, bronze, decks);
-    for (const i of [0, 2]) {
-      const f = face(mass, wing[i], wing[i + 1]);
-      lights(glass, f, 0, f.length, cap + 0.35, height - 0.33, 9, bronze);
-      f.band(0, f.length, height - 0.35, height, 1.85, lintel);
-      mass.loft(f.rect(0, f.length, 1.84, -3), f.rect(0, f.length, -1.18, -3),
-        height, height + 1.54, cornice, { cap: true });
-    }
-  }
+  harbourRoof(mass, bricks, glass, decks, ring, cap, top);
 }
 
 // Compact utility house on the quay. Recess the louvres and roof
