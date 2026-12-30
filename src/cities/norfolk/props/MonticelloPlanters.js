@@ -179,20 +179,42 @@ function stationEdging(pieces, shadows, x, y, z, skew, centres) {
     point(pitch * 0.85, 0.39), point(pitch, 0.088),
   );
   const bow = tinted(new THREE.TubeGeometry(arch, 10, 0.012, 6), FRONTAGE.windows[2]);
-  const socket = tinted(new THREE.CylinderGeometry(0.021, 0.029, 0.112, 8, 1, true), slate);
-  const cap = tinted(new THREE.CylinderGeometry(0.019, 0.024, 0.012, 8), lampBrass().color);
+  // Pick out the two ends and the centre with open roundels. Seat the
+  // iron between the bow and a lower sprung bar, tied at the crown.
+  const spring = 0.06, rise = 0.115;
+  const brace = new THREE.QuadraticBezierCurve3(
+    point(0, spring), point(pitch / 2, spring + 2 * rise), point(pitch, spring),
+  );
+  const bar = tinted(new THREE.TubeGeometry(brace, 8, 0.008, 5), slate);
+  const crown = arch.getPoint(0.5), seat = spring + rise;
+  const radius = (crown.y - seat) / 2;
+  const hoop = tinted(new THREE.TorusGeometry(radius, 0.008, 4, 16).rotateY(Math.PI / 2), slate);
+  const brass = lampBrass().color;
+  const tie = tinted(new THREE.BoxGeometry(0.03, 0.036, 0.026), brass);
+  const turn = Math.atan(skew);
+  // The feet flare to the full flat width of the bevelled edging.
+  const profile = [[0.032, 0], [0.032, 0.014], [0.023, 0.026], [0.019, 0.094],
+    [0.026, 0.105], [0.026, 0.112]];
+  const socket = tinted(new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), 8), slate);
+  const cap = tinted(new THREE.CylinderGeometry(0.019, 0.026, 0.012, 8), brass);
   // Stretch the shade along the stone and fade it before the bevel.
   const oval = (a, b) => Array.from({ length: 8 }, (_, i) => {
     const v = b * Math.sin(i * TAU / 8);
     return [a * Math.cos(i * TAU / 8) + skew * v, v];
   });
-  const shade = [[oval(0.027, 0.03), 0.76], [oval(0.03, 0.051), 0.32], [oval(0.032, 0.09), 0]];
+  const shade = [[oval(0.031, 0.034), 0.84], [oval(0.032, 0.057), 0.42], [oval(0.032, 0.14), 0]];
   for (const [i, v] of centres.entries()) {
     const px = x + skew * v, pz = z + v;
-    pieces.add(socket.clone(), px, y + 0.056, pz);
+    pieces.add(socket.clone(), px, y, pz);
     pieces.add(cap.clone(), px, y + 0.118, pz);
-    if (i < centres.length - 1) pieces.add(bow.clone(), px, y, pz);
     shadows.patch(px, y, pz, 0, shade, 0.002);
+    if (i === centres.length - 1) continue;
+    pieces.add(bow.clone(), px, y, pz);
+    if (i % 2 === 0) {
+      pieces.add(bar.clone(), px, y, pz);
+      pieces.add(hoop.clone(), px + crown.x, y + seat + radius, pz + crown.z, turn);
+      pieces.add(tie.clone(), px + crown.x, y + crown.y - 0.004, pz + crown.z, turn);
+    }
   }
 }
 
