@@ -292,22 +292,81 @@ function bays(mass, f, count, top, rise) {
   }
 }
 
-// The exit fills the two centre lights. Cantilever the weather hood
-// above the path, picking it up from the outer mullions with tie rods.
+// Fix the hanger to the continuous aluminium fin over the door jamb.
+// The top clevis stands proud of the glass. Its mate sits on a shoe
+// just behind the folded edge, in line with the same fin.
+function canopyHanger(mass, { band, point, rect }, x) {
+  const foot = 3.382, head = 4.097, reach = 1.244, anchor = 0.298;
+  band(x - 0.082, x + 0.082, head - 0.136, head + 0.136, 0.212, slate, 0.139);
+  band(x - 0.102, x + 0.102, 3.276, 3.312, reach + 0.127, slate, reach - 0.127);
+  for (const s of [-1, 1]) {
+    const u = x + s * 0.046;
+    band(u - 0.014, u + 0.014, head - 0.06, head + 0.06, anchor + 0.045, silver, 0.21);
+    const cheek = r => rect(u - 0.014, u + 0.014, reach + r, reach - r);
+    mass.loft(cheek(0.093), cheek(0.045), 3.312, foot + 0.036, silver, { cap: true });
+  }
+  for (const [y, d] of [[foot, reach], [head, anchor]]) {
+    band(x - 0.073, x + 0.073, y - 0.021, y + 0.021, d + 0.021, slate, d - 0.021);
+  }
+
+  // Elliptical horizontal cuts keep the round tie and its two end
+  // sleeves at constant thickness along the incline.
+  const slope = (reach - anchor) / (head - foot), stretch = Math.hypot(1, slope);
+  const ring = (y, radius) => Array.from({ length: 8 }, (_, i) => {
+    const angle = i * Math.PI / 4, d = reach - (y - foot) * slope;
+    return point(x + radius * Math.cos(angle), d - stretch * radius * Math.sin(angle));
+  });
+  const tie = (low, high, radius, tone) => mass.loft(ring(low, radius), ring(high, radius),
+    low, high, tone, { cap: true, soffit: true });
+  tie(foot, foot + 0.092, 0.032, silver);
+  tie(foot + 0.092, head - 0.092, 0.021, slate);
+  tie(head - 0.092, head, 0.032, silver);
+}
+
+// Align the five folded fascia panels with the soffit trays. Carry
+// the drip edge along both returns, stopping at the curtain wall.
+function stairCanopy(mass, f, left, right) {
+  const { band, rect } = f;
+  const width = right - left, pitch = width / 5;
+  band(left + 0.034, right - 0.034, 3.07, 3.252, 1.409, tires);
+  canopyTrim(f, (left + right) / 2, width, 3.07, 1.43);
+  for (let i = 0; i < 5; i++) {
+    const x = left + i * pitch;
+    band(x + 0.009, x + pitch - 0.009, 3.117, 3.252, 1.437, slate, 1.405);
+    // Bevel the two lamp surrounds into the underside of the trays.
+    if (i === 1 || i === 3) {
+      const u = x + pitch / 2;
+      const bezel = d => rect(u - 0.2 - d, u + 0.2 + d, 1.05 + d, 0.81 - d);
+      mass.loft(bezel(0.012), bezel(0.044), 3.003, 3.04, silver, { soffit: true });
+    }
+  }
+  for (const x of [left + 0.023, right - 0.023]) {
+    band(x - 0.023, x + 0.023, 3.032, 3.117, 1.35, silver, 0.068);
+    band(x - 0.023, x + 0.023, 3.117, 3.252, 1.41, slate, 0.068);
+  }
+  const cap = inset => rect(left + inset, right - inset, 1.459 - inset, 0);
+  mass.loft(cap(0), cap(0.019), 3.252, 3.276, silver, { cap: true, soffit: true });
+}
+
+// The exit fills the two centre lights. Return the fixed glazing
+// onto sloping metal sills and line its rails up with the push bars.
 function stairExit(mass, f, left, right) {
   const mid = (left + right) / 2, half = (right - left) / 4;
   exitPair(f, mid, half, 0.179, 2.79);
+  stairCanopy(mass, f, left + 0.54, right - 0.54);
   for (const s of [-1, 1]) {
-    const x = mid + s * (half + 0.362);
-    const rod = d => f.rect(x - 0.027, x + 0.027, d + 0.024, d - 0.024);
-    mass.loft(rod(1.248), rod(0.104), 3.243, 4.111, slate);
-    f.band(x - 0.071, x + 0.071, 4.018, 4.19, 0.15, silver);
+    canopyHanger(mass, f, mid + s * half);
     const side = mid + s * 1.5 * half;
-    f.band(side - half / 2, side + half / 2, 0, 0.414, 0.136, slate);
+    const l = side - half / 2, r = side + half / 2;
+    f.band(l, r, 0, 0.414, 0.136, slate);
+    f.panel(l + 0.114, r - 0.114, 0.065, 0.357, recess, 0.144);
+    f.band(l + 0.064, r - 0.064, 0.047, 0.068, 0.153, roofs[1], 0.129);
+    const sill = d => f.rect(l + 0.064, r - 0.064, d, 0.066);
+    mass.loft(sill(0.196), sill(0.139), 0.414, 0.467, silver, { cap: true, soffit: true });
+    f.band(l, r, 0.96, 1.043, 0.129, slate, 0.066);
+    f.band(l, r, 1.043, 1.062, 0.14, silver, 0.066);
   }
   f.band(left, right, 2.737, 2.81, 0.186, silver);
-  f.band(left + 0.54, right - 0.54, 3.07, 3.276, 1.43, slate);
-  canopyTrim(f, mid, right - left - 1.08, 3.07, 1.43);
 }
 
 // Circulation behind a tall strip of glazing. Give the projecting
