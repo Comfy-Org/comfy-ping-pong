@@ -7,7 +7,7 @@ export const hotelAxis = width => width * 5 / 8;
 export const pierOffset = 6.36;
 export const endBay = axis => (axis - pierOffset - 0.59) / 2;
 const recess = 0.92, side = 4.14, radius = 1.16, portal = 1.91;
-const margin = radius + 0.18;
+const trimWidth = 0.18, margin = radius + trimWidth;
 const arcadeBounds = x => [endBay(x) - margin, x + side + margin];
 
 // The side windows sit behind the same stone face as the arcade.
@@ -31,48 +31,82 @@ export function hotelShell(mass, bricks, ring, top, tone, spans) {
   mass.block(outline, { top, tone, roof: t.roofs[1] });
 }
 
-// Stone courses stop at the opening. The curved soffit, outer stone
-// moulding and glass follow the same chords so the arch stays open
-// all the way back to the fanlight, even from beneath the canopy.
-function arch(mass, glass, f, x, r, y, depth, entrance) {
-  const { rect, band } = f;
-  const outer = r + (entrance ? 0.267 : 0.19), front = entrance ? 0.486 : 0.253;
-  const half = (radius, h) => Math.sqrt(Math.max(0, radius * radius - h * h));
-  const cut = (h, sign, edge, d, back) => {
-    // Keep a finite section at the spring line under the glazing bar.
-    const a = x + sign * Math.min(r - 0.001, half(r, h)), b = x + sign * edge;
-    return rect(Math.min(a, b), Math.max(a, b), d, back);
-  };
-  const heights = Array.from({ length: 11 }, (_, i) => r * Math.sin(i * Math.PI / 20));
-  const start = Math.asin(r / outer);
+const archHalf = (radius, h) => Math.sqrt(Math.max(0, radius * radius - h * h));
+const courses = Array.from({ length: 13 }, (_, i) => (i + 1) * 0.537);
+
+// Cut the bands at the same heights as the reveal. Above the
+// inner crown the two halves meet on the axis of the opening.
+function archBand(mass, { rect }, x, y, inner, outer, front, back, tone) {
+  const start = Math.asin(inner / outer);
+  const heights = Array.from({ length: 11 }, (_, i) => inner * Math.sin(i * Math.PI / 20));
   for (let i = 1; i <= 4; i++) heights.push(outer * Math.sin(start + (Math.PI / 2 - start) * i / 4));
-  for (let i = 1; i < heights.length; i++) {
-    const a = heights[i - 1], b = heights[i];
-    for (const sign of [-1, 1]) {
-      const rim = h => cut(h, sign, Math.max(0.004, half(outer, h)), front, 0.038);
-      mass.loft(rim(a), rim(b), y + a, y + b, t.lintel);
-      if (i <= 10) {
-        const wall = h => cut(h, sign, r, 0.038, -recess);
-        mass.loft(wall(a), wall(b), y + a, y + b, t.lintel);
-      }
+  for (const sign of [-1, 1]) {
+    const section = h => {
+      const a = x + sign * archHalf(inner, h), b = x + sign * Math.max(0.004, archHalf(outer, h));
+      return rect(Math.min(a, b), Math.max(a, b), front, back);
+    };
+    for (let i = 1; i < heights.length; i++) {
+      const a = heights[i - 1], b = heights[i];
+      mass.loft(section(a), section(b), y + a, y + b, tone);
     }
-    if (i <= 10) {
-      const pane = h => {
-        const w = Math.max(0.004, half(r, h));
-        return rect(x - w, x + w, depth + 0.068, depth + 0.052);
-      };
-      glass.loft(pane(a), pane(b), y + a, y + b, t.glass);
-    }
+  }
+}
+
+// The arcade has a stepped stone surround, with the metal fanlight
+// set back against the glass. Stop the radial joints at the raised lip.
+function arch(mass, glass, f, x, r, y, depth, { entrance, narrow }) {
+  const { rect, band, panel } = f;
+  // The sidewalk narrows beside the east pier. Keep the moulding
+  // and sill within the projection of the original jamb there.
+  const outer = r + (entrance ? 0.267 : trimWidth);
+  const front = entrance ? 0.486 : narrow ? 0.18 : 0.253;
+  const lip = r + (entrance ? 0.092 : 0.062);
+  const profile = [
+    [r, outer, front - 0.075, 0.038, t.precast],
+    [r, lip, front, front - 0.08, t.lintel],
+    [r - 0.06, r, depth + 0.145, depth + 0.045, t.tires],
+  ];
+  for (const [a, b, d, back, tone] of profile) {
+    archBand(mass, f, x, y, a, b, d, back, tone);
+    if (entrance) continue;
+    // Run the same two stone profiles and the metal bead to the sill.
+    band(x - b, x - a, 0.61, y, d, tone, back);
+    band(x + a, x + b, 0.61, y, d, tone, back);
   }
   for (let i = 1; i < 12; i++) {
     const a = i * Math.PI / 12;
-    bar(mass, f, x + r * Math.cos(a), y + r * Math.sin(a),
-      x + outer * Math.cos(a), y + outer * Math.sin(a), 0.018, front + 0.009, t.cornice);
+    bar(mass, f, x + lip * Math.cos(a), y + lip * Math.sin(a),
+      x + outer * Math.cos(a), y + outer * Math.sin(a), 0.016, front - 0.067, t.cornice);
+  }
+
+  // Continue the rustication above the haunches right up to the stone.
+  for (const level of courses) {
+    const h = level - y;
+    if (h <= 0 || h >= r) continue;
+    const u = archHalf(outer, h);
+    if (u >= r) continue;
+    panel(x - r, x - u, level, level + 0.035, t.cornice, 0.044);
+    panel(x + u, x + r, level, level + 0.035, t.cornice, 0.044);
+  }
+  const pane = h => {
+    const w = Math.max(0.004, archHalf(r, h));
+    return rect(x - w, x + w, depth + 0.068, depth + 0.052);
+  };
+  for (let i = 0; i < 10; i++) {
+    const a = r * Math.sin(i * Math.PI / 20), b = r * Math.sin((i + 1) * Math.PI / 20);
+    for (const sign of [-1, 1]) {
+      const wall = h => {
+        const u = x + sign * Math.min(r - 0.001, archHalf(r, h)), v = x + sign * r;
+        return rect(Math.min(u, v), Math.max(u, v), 0.038, -recess);
+      };
+      mass.loft(wall(a), wall(b), y + a, y + b, t.lintel);
+    }
+    glass.loft(pane(a), pane(b), y + a, y + b, t.glass);
   }
   band(x - r, x + r, y - 0.06, y + 0.034, depth + 0.144, t.tires, depth);
   for (const s of [-1, 1]) {
     const u = x + s * (entrance ? r / 2 : r / 3);
-    band(u - 0.029, u + 0.029, y, y + half(r, u - x), depth + 0.122, t.tires, depth);
+    band(u - 0.029, u + 0.029, y, y + archHalf(r, u - x), depth + 0.122, t.tires, depth);
   }
 }
 
@@ -137,8 +171,7 @@ function stoneCourses({ band, panel }, depth) {
   return (l, r, base, high, solid = true) => {
     if (solid) band(l, r, base, high, 0.038, t.lintel, -depth);
     else panel(l, r, base, high, t.lintel, 0.038);
-    for (let i = 1; i <= 13; i++) {
-      const y = i * 0.537;
+    for (const y of courses) {
       if (y >= base && y + 0.035 <= high) panel(l, r, y, y + 0.035, t.cornice, 0.044);
     }
   };
@@ -236,7 +269,7 @@ export function hotelArcade(mass, glass, f, top) {
   let start = wallStart;
   const end = endBay(x);
   for (const u of [end, x - side, x, x + side]) {
-    const entrance = u === x;
+    const entrance = u === x, narrow = u > x;
     const r = entrance ? portal : radius, spring = entrance ? 5.14 : 2.54;
     const depth = entrance ? -recess : -0.29;
     const l = u - r, right = u + r;
@@ -244,7 +277,7 @@ export function hotelArcade(mass, glass, f, top) {
     if (entrance) stone(l, right, spring + r, top);
     else windowPair(u, l, right, spring + r, u === end ? 1 : 2);
     start = right;
-    arch(mass, glass, f, u, r, spring, depth, entrance);
+    arch(mass, glass, f, u, r, spring, depth, { entrance, narrow });
     const back = face(mass, point(0, depth), point(w, depth));
     if (entrance) {
       vestibule(mass, glass, f, back, x);
@@ -261,11 +294,13 @@ export function hotelArcade(mass, glass, f, top) {
       for (const s of [-1, 1]) {
         const post = u + s * r / 3;
         back.band(post - 0.029, post + 0.029, 0.61, spring, 0.122, t.tires);
-        const jamb = u + s * (r + 0.042);
-        band(jamb - 0.052, jamb + 0.052, 0.61, spring, 0.181, t.precast, depth);
       }
       tracery(mass, back, u, spring + 0.464, 0.39, 0.154);
-      band(l - 0.09, right + 0.09, 0.48, 0.614, 0.218, t.precast, depth);
+      const nose = narrow ? 0.18 : 0.284;
+      band(l - 0.2, right + 0.2, 0.47, 0.57, nose - 0.045, t.precast, depth);
+      const sill = d => f.rect(l - 0.216, right + 0.216, d, depth);
+      mass.loft(sill(nose), sill(nose), 0.57, 0.61, t.lintel, { soffit: true });
+      mass.loft(sill(nose), sill(depth + 0.14), 0.61, 0.666, t.lintel, { cap: true });
     }
   }
   stone(start, wallEnd, 0, top);
