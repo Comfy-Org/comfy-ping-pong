@@ -847,31 +847,42 @@ function dockShutter({ trim }, { frames, mullions }, x, z, width, sill, head) {
   }
 }
 
-// Begin flush at the back of the through walk. Pitch the concrete
-// from the shutter down to a level trench, with a short transition
-// on the street side. Keep the four slab joints aligned through it.
+// Pick up the three middle files of the seven across the public walk.
+// Ease the offset out along the approach to the shutter, taking up the
+// difference in the two narrow margins against the granite shoes.
 function dockApron({ shade, trim }, { frames, mullions }, centre, edge, width, depth, sill) {
-  const pitch = width / 4, drain = edge + 0.67, grate = STREET + 0.018;
+  const drain = edge + 0.67, grate = STREET + 0.018;
   const end = edge + depth, split = end - 1.69;
   const rows = [
-    [edge, drain - 0.103, STREET, grate],
-    [drain + 0.103, split - 0.01, grate, sill],
-    [split + 0.01, end, sill, sill],
+    [edge, drain - 0.103, STREET, grate, 1],
+    [drain + 0.103, split - 0.01, grate, sill, 8],
+    [split + 0.01, end, sill, sill, 1],
   ];
-  for (const [a, b, low, high] of rows) {
-    const slab = (batch, x, span, bed) => {
-      const g = new THREE.BoxGeometry(span, 1, b - a);
+  // Match the street apron at the walk and flatten the grade at both
+  // ends of the climb, keeping the trench and the sill level.
+  const joints = (axis, pitch) => [
+    -width / 2, ...[-1.5, -0.5, 0.5, 1.5].map(i => axis + i * pitch), width / 2,
+  ];
+  const mouth = joints(96.15 - centre, 12.48 / 7); // SaintPauls drive landing
+  const rear = joints(0, (width - 0.5) / 3);
+  for (const [a, b, low, high, segments] of rows) {
+    const slab = (batch, left, right, bed = false) => {
+      const g = new THREE.BoxGeometry(1, 1, 1, 1, 1, segments);
       const p = g.attributes.position;
       for (let i = 0; i < p.count; i++) {
-        const y = p.getZ(i) < 0 ? low : high;
+        const t = p.getZ(i) + 0.5, z = THREE.MathUtils.lerp(a, b, t);
+        const u = THREE.MathUtils.smoothstep(z, drain + 0.103, split - 0.01);
+        const j = p.getX(i) < 0 ? left : right;
+        const x = THREE.MathUtils.lerp(mouth[j], rear[j], u) - (bed ? 0 : p.getX(i) * 0.019);
+        const y = THREE.MathUtils.lerp(low, high, segments === 1 ? t : u);
         const bottom = bed ? STREET - 0.04 : y - 0.024;
-        p.setY(i, p.getY(i) < 0 ? bottom : y - (bed ? 0.02 : 0));
+        p.setXYZ(i, x, p.getY(i) < 0 ? bottom : y - (bed ? 0.02 : 0), z);
       }
       g.computeVertexNormals();
-      batch.add(g, x, 0, (a + b) / 2);
+      batch.add(g, centre);
     };
-    slab(trim, centre, width, true);
-    for (let i = 0; i < 4; i++) slab(shade, centre + (i - 1.5) * pitch, pitch - 0.019, false);
+    slab(trim, 0, 5, true);
+    for (let i = 0; i < 5; i++) slab(shade, i, i + 1);
   }
   trim.box(width, 0.026, 0.02, centre, sill - 0.046, split);
   frames.box(width, 0.011, 0.19, centre, grate - 0.02, drain);
@@ -959,7 +970,8 @@ function northDock(structure, facade, x0, x1, z0, pitch) {
     ]);
     // Follow the splay down to the apron with a flush granite shoe.
     trim.pier(x, z0 + depth / 2, 0, [
-      [STREET, 1.23, depth - 0.55], [sill + 0.2, 1.16, depth - 0.55],
+      [STREET, 1.23, depth - 0.55], [sill + 0.12, 1.23, depth - 0.55],
+      [sill + 0.2, 1.16, depth - 0.65],
     ]);
     for (let i = 0; i < 3; i++) {
       shade.pier(x, z0 + depth / 2 + (i - 1) * run, 0, [

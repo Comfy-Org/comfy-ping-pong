@@ -7,8 +7,8 @@ const TERRACE = ROOF - 0.31;
 // Bury the rear return of the auditorium inside the stage walls.
 // Only the two short shoulders remain exposed beside the fly loft.
 const LAP = 0.84;
-// The middle leaf of the stage house sits back over the recessed
-// elevation below. The flanking shoulders carry through to the sky.
+// The centre leaf bears on the stage wall below. The shoulders
+// project beyond it, with a straight beam spanning the gap above.
 const RECESS = 1.62, SPLAY = 0.54;
 
 // Keep a metre-wide roll on all three roofs. A single UV square on
@@ -45,18 +45,20 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
   // Sweep the plaza wall in plan independently of the much flatter
   // roof section. Keep the wall thickness constant through its returns.
   const sweepAt = barrelSection(b, bow);
-  // Keep one set of fold lines for the wall, parapet, roof sheets
-  // and both walks. Take up the setback in the eastern fall, leaving
-  // the full width of each slab between the coping and the gutter.
+  // The lower walk follows the folds at the foot of the loft. Return
+  // the centre bay to the line of the shoulders under the head beam.
+  const head = top - 0.15;
+  const bearing = THREE.MathUtils.lerp(head, TERRACE + 1.44, 0.25);
   const inner = b / 3 - SPLAY, outer = b / 3 + SPLAY;
   const folds = [-outer, -inner, inner, outer];
-  const setback = v => RECESS * THREE.MathUtils.clamp((outer - Math.abs(v)) / (outer - inner), 0, 1);
-  const span = (u, v) => {
+  const fold = v => THREE.MathUtils.clamp((outer - Math.abs(v)) / (outer - inner), 0, 1);
+  const setback = (v, y) => RECESS * fold(v) * (1 - THREE.MathUtils.smoothstep(y - bearing, 0.1, 0.68));
+  const span = (u, v, y = top) => {
     if (bow) return u - sweepAt(v) * THREE.MathUtils.smoothstep(a - u, 0, w - 1.6);
-    return u - setback(v) * THREE.MathUtils.clamp(u / (a - 1.39), 0, 1);
+    return u - setback(v, y) * THREE.MathUtils.clamp(u / (a - 1.39), 0, 1);
   };
   function piece(batch, left, right, from, to, base, head, curveBase = false, curveHead = true, tint) {
-    const cuts = !bow && right > 0 ? [from, ...folds.filter(t => t > from && t < to), to] : null;
+    const cuts = !bow && right > 0 && base < bearing ? [from, ...folds.filter(t => t > from && t < to), to] : null;
     const slices = bow ? Math.max(1, Math.ceil((to - from) / 0.75)) : (cuts ? cuts.length - 1 : 1);
     const g = new THREE.BoxGeometry(right - left, 1, to - from, 1, 1, slices);
     const p = g.attributes.position;
@@ -65,7 +67,7 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
       const v = cuts ? cuts[Math.round((p.getZ(i) / (to - from) + 0.5) * slices)]
         : (from + to) / 2 + p.getZ(i);
       const y = p.getY(i) > 0 ? head + (curveHead ? crownAt(v) : 0) : base + (curveBase ? crownAt(v) : 0);
-      p.setXYZ(i, span(u, v), y, v);
+      p.setXYZ(i, span(u, v, y), y, v);
     }
     if (tint) {
       const colors = new THREE.BufferAttribute(new Float32Array(p.count * 3), 3);
@@ -90,7 +92,6 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
   // leading edge as the membrane. At the stage the wall rises from
   // a battered base and divides into broad leaves with deep reveals.
   // Mitre the four faces at each change in the wall section.
-  const head = top - 0.15;
   // Courses below the spring line stay level. The top stones take
   // up the changing height under the curved cap. Use narrow, recessed
   // beds in the same mesh so the shaded joints follow both sweeps.
@@ -100,7 +101,9 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
   ];
   // Carry the shadow bed around both shoulders and across the recess.
   const face = bow ? 0.16 : 0.08;
-  if (!bow) section.push([head - 0.32, 0.04, 0.51], [head - 0.39, face, 0.91]);
+  if (!bow) section.push([head - 0.32, 0.04, 0.51], [head - 0.39, face, 0.91],
+    [bearing + 0.72, face, 1], [bearing + 0.68, face, 1, 0.82], [bearing + 0.39, face, 1, 0.47],
+    [bearing + 0.1, face, 1, 0.43], [bearing + 0.06, face, 1, 0.72]);
   const courses = bow ? 3 : 4;
   for (let i = 1; i < courses; i++) {
     const y = THREE.MathUtils.lerp(head, TERRACE + 1.44, i / courses);
@@ -144,7 +147,7 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
     stations.push([half, 0, 1]);
     const g = new THREE.PlaneGeometry(1, 1, stations.length - 1, section.length - 1);
     const colors = [], { position: p, uv } = g.attributes;
-    for (const [level, out, light] of section) {
+    for (const [level, out, light, soffit = light] of section) {
       // The joints die into the continuous coping and splayed foot.
       const relief = bow ? 1 : THREE.MathUtils.smoothstep(level, TERRACE + 0.74, TERRACE + 1.44)
         * THREE.MathUtils.smoothstep(head - level, 0.32, 0.52);
@@ -161,7 +164,7 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
         // Carry the vertical grain of the lower travertine up the
         // loft. Measure along each return to avoid stretching the cut.
         const index = colors.length / 3;
-        const px = span(u, v);
+        const px = span(u, v, y);
         if (prev) run += Math.hypot(px - prev[0], v - prev[1]);
         prev = [px, v];
         p.setXYZ(index, px, y, v);
@@ -169,8 +172,10 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
         const cut = Math.floor(count * (t / half + 1) / 2);
         const wash = 0.92 + 0.038 * Math.cos(cut * 4.1) + 0.024 * Math.sin(y * 2.1 + t * 0.32);
         const foot = THREE.MathUtils.smoothstep(y, TERRACE, TERRACE + 1.85);
-        const reveal = street ? setback(v) / RECESS : 0;
-        const k = light * (1 - relief * (1 - tone)) * wash * (0.64 + 0.36 * foot) * (1 - reveal * 0.28);
+        const reveal = street ? setback(v, y) / RECESS : 0;
+        // Shade the underside of the projection only within the fold.
+        const exposure = street ? THREE.MathUtils.lerp(light, soffit, fold(v)) : light;
+        const k = exposure * (1 - relief * (1 - tone)) * wash * (0.64 + 0.36 * foot) * (1 - reveal * 0.28);
         // Cooler reflected light below the coping and in the folds.
         colors.push(k * (0.96 - 0.09 * reveal), k * 0.91, k * (0.84 + 0.06 * reveal));
       }
@@ -208,10 +213,6 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
   const fieldEnd = b - 2.42, n = Math.ceil(fieldEnd);
   for (let i = 1; i <= n; i++) rows.push(fieldEnd * i / n);
   rows.push(b - 2.03, b - 1.93, b - 1.71, b - 1.61, b - 1.38, b - 0.54, b);
-  if (!bow) {
-    rows.push(inner, outer);
-    rows.sort((a, b) => a - b);
-  }
   const stations = [...rows.slice(1).reverse().map(v => -v), ...rows];
   const surface = new THREE.PlaneGeometry(w, d, 2 * Math.ceil(a), stations.length - 1).rotateX(-Math.PI / 2);
   const p = surface.attributes.position;
@@ -233,7 +234,7 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
     const gutter = 1 - THREE.MathUtils.smoothstep(Math.abs(b - Math.abs(v) - 1.82), 0.11, 0.57);
     // Broad differences in the finish of the two falls, with a
     // lighter crown and darker runs where they meet the collectors.
-    const field = bow ? 1.14 + 0.37 * Math.cos(v * Math.PI / d) ** 4 : 1.54;
+    const field = bow ? 1.06 + 0.59 * Math.cos(v * Math.PI / d) ** 4 : 1.54;
     // The long seams run from the bowed front to the stage.
     // Keep their centre lines parallel even as the end sweeps out.
     const across = bow ? v : u;
@@ -291,7 +292,7 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
     // wall so the triangles stay inside both splayed shoulders.
     if (!bow) return [
       [-a - pad, 0], [-a - pad, -b - pad], [a + pad, -b - pad],
-      ...folds.map(v => [span(a, v) + pad, v]), [a + pad, b + pad], [-a - pad, b + pad],
+      ...folds.map(v => [span(a, v, TERRACE) + pad, v]), [a + pad, b + pad], [-a - pad, b + pad],
     ];
     const points = [[a + pad, -b - pad], [a + pad, b + pad]];
     const n = 20;
@@ -306,16 +307,16 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
 
 export function hallRoof(structure, { x, z, w, d, stageInset }, shadows) {
   const { group, shade, trim, caps, decks } = structure;
-  // Allow for the documented stage depth, two enclosing walls and
-  // the setback above the east bays. Keep the outer face on the wall
-  // below and take the extra depth from the auditorium end.
-  const sw = 15.85 + 2 * 0.64 + RECESS, sd = d * 0.47;
-  const face = x + w / 2 - stageInset - sw;
-  // Keep the shallow arc facing the pool on its original spring line.
-  const front = x - w * 0.28, joint = face + LAP;
+  // Set the raised loft over the stage, including both wall
+  // thicknesses. The eastern projection belongs to the shoulders,
+  // leaving more of the barrel exposed between the loft and pool.
+  const sw = 15.85 + 2 * 0.64, sd = d * 0.47;
+  const face = x + w / 2 - stageInset + RECESS - sw;
+  const front = x - w * 0.25, joint = face + LAP;
   const width = joint - front, depth = d * 0.695;
-  const crown = ROOF + 5.13, rise = 0.46, bow = w * 0.064;
+  const crown = ROOF + 5.13, rise = 0.58, bow = w * 0.052;
   const sx = face + sw / 2, top = STAGE_TOP - 0.18;
+  const sweep = barrelSection(depth / 2, bow);
 
   // The pale lower deck falls to collectors behind the outer cornice.
   // Turn the sheet runs across the barrel and follow each pier bay
@@ -338,7 +339,12 @@ export function hallRoof(structure, { x, z, w, d, stageInset }, shadows) {
     // actual corners so the shade falls away around the new setback.
     const gap = Math.hypot(Math.max(0, Math.abs(x + u - sx) - sw / 2),
       Math.max(0, Math.abs(v) - sd / 2));
-    const exposure = THREE.MathUtils.smoothstep(gap, 0.55, 5.6);
+    // The pool-facing wall shades a curved band. Use the distance
+    // to the two returns beyond the ends of the circular segment.
+    const end = front - sweep(Math.min(depth / 2, Math.abs(v)));
+    const barrel = Math.hypot(Math.max(0, end - x - u, x + u - joint),
+      Math.max(0, Math.abs(v) - depth / 2));
+    const exposure = THREE.MathUtils.smoothstep(Math.min(gap, barrel), 0.55, 5.6);
     const sheet = 0.12 * Math.sin(u * 1.33) + 0.09 * Math.cos(u * 0.92);
     return (1.74 + sheet + 0.09 * Math.sin(v * 0.42 + u * 0.23))
       * (0.5 + 0.5 * light) * (0.59 + 0.41 * exposure);
