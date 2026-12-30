@@ -115,9 +115,11 @@ export function parkFurniture({ group, mass, street, shadows, colliders }, { par
     mesh.castShadow = mesh.receiveShadow = true;
     poses.forEach((pose, i) => mesh.setMatrixAt(i, pose));
     group.add(mesh);
+    return mesh;
   }
   const [iron, glass] = pendants();
-  repeat(iron, lampIron(), lights, 'Town Point twin pendants');
+  const hardware = repeat(iron, lampIron(), lights, 'Town Point twin pendants');
   repeat(glass, lampGlass(), lights, 'Town Point lamp globes');
   repeat(seat(), lampIron(), seats, 'Town Point mesh seats');
+  return hardware;
 }

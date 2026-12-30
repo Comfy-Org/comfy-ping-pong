@@ -55,9 +55,10 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * Use a positive integer or undefined for the default. Both modes
  * also accept an array of positive counts in source order, starting at
  * drawRange.start. Any remaining primitives form one final range.
- * For mixed groups, cullRanges: mesh => ... selects fixed batches once at
- * installation. Keep visibility fixed. For bounded motion, rangePadding
- * expands each range's initial box in world units. A rangePadding(mesh)
+ * For mixed groups, cullRanges: mesh => ... selects batches once at
+ * installation. Only this explicit selector can opt Points into trimming,
+ * with rangeSize counted in points. Keep visibility fixed. For bounded
+ * motion, rangePadding expands each range's initial box in world units. A rangePadding(mesh)
  * callback runs once per selected batch. Include the full motion in
  * manifest bounds. addStatic expands its measured bounds automatically.
  */

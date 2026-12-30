@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, DynamicDrawUsage, Float32BufferAttribute, Frustum, Group,
   InstancedBufferGeometry, InstancedMesh, InterleavedBuffer, InterleavedBufferAttribute, LineSegments,
-  LOD, Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera,
+  LOD, Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera, Points,
   Scene, Uint16BufferAttribute, Vector3, VSMShadowMap } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { queueUpload, slotArray } from '../src/cities/shared/BufferUpdates.js';
@@ -3646,6 +3646,31 @@ test('range padding covers bounded motion in world units for single meshes and n
     chunks.update(at(10), slice(10, -0.6));
     assert.equal(root.visible, false);
   }
+});
+
+test('opted-in point ranges keep animated positions and trim in whole padded runs', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const position = new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 10, 0, 0, 11, 0, 0, 20, 0, 0, 21, 0, 0], 3)
+    .setUsage(DynamicDrawUsage);
+  const source = new BufferGeometry().setAttribute('position', position);
+  const spray = new Points(source), other = new Points(source), unselected = new Points(source);
+  chunks.addStatic('spray', new Group().add(spray, other), {
+    cullRanges: mesh => mesh === spray, rangeSize: () => 2, rangePadding: () => 1,
+  });
+  chunks.addStatic('default', new Group().add(unselected), { cullRanges: true, rangeSize: 2 });
+  assert.equal(other.geometry, source);
+  assert.equal(unselected.geometry, source);
+  assert.equal(spray.geometry.attributes.position, position);
+  position.setX(3, 12);
+  const slice = x => new Box3(new Vector3(x - 0.1, -1, -1), new Vector3(x + 0.1, 1, 1));
+  chunks.update(at(0), slice(12));
+  assert.deepEqual(spray.geometry.drawRange, { start: 2, count: 2 });
+  assert.deepEqual(source.drawRange, { start: 0, count: Infinity });
+  chunks.update(at(0), slice(5));
+  assert.equal(spray.visible, false);
+  chunks.update(at(0));
+  assert.equal(spray.visible, true);
+  assert.deepEqual(spray.geometry.drawRange, source.drawRange);
 });
 
 test('per-mesh padding covers moving vertices without expanding fixed sibling ranges', () => {

@@ -221,8 +221,7 @@ export class Ground {
     await this.chunks.preloadIds(['town-point-furniture']);
     const festival = new THREE.Group();
     this.parkSpray = townPointFestival({ mass, group: festival, colliders: this.colliders, shadows, street: STREET });
-    // Use each fountain's full spray envelope when CityChunks measures the
-    // group. Only the fixed canopy, rigging and water meshes get draw ranges.
+    // Use each fountain's full spray envelope when CityChunks measures the group.
     festival.traverse(({ isPoints, geometry }) => {
       if (isPoints && geometry.boundingSphere) {
         geometry.boundingBox = geometry.boundingSphere.getBoundingBox(new THREE.Box3());
@@ -230,10 +229,16 @@ export class Ground {
     });
     // Keep translucent jets in draw order. Split the stage rigging at gaps
     // between towers and cap dense runs along the canopy cables.
-    const foam = surface.foam(), rigging = surface.aluminium(), canopy = surface.flagCloth();
+    const foam = surface.foam(), rigging = surface.aluminium(), canopy = surface.flagCloth(), mist = surface.spray();
     this.chunks.addStatic('town-point-festival', festival, {
-      cullRanges: true,
-      rangeSize({ material, geometry }) {
+      cullRanges: mesh => mesh.isMesh || mesh.material === mist,
+      // Each jet starts with 34 drops spanning the nozzle and at least
+      // half its nominal height. Allow (1.08 - 0.5) × 3.48 m of extra
+      // rise on the tallest jet. Lateral drift adds less than a metre.
+      rangePadding: mesh => mesh.isPoints ? 2.1 : 0,
+      rangeSize({ material, geometry, isPoints }) {
+        if (isPoints) return 34;
+        if (geometry instanceof THREE.CircleGeometry) return 8; // North Gate pool sectors
         const xyz = geometry.attributes.position.array;
         if (material === foam) return nearbyTriangleRanges(xyz, 0.75);
         if (material === rigging) return nearbyTriangleRanges(xyz, 6, 192);
