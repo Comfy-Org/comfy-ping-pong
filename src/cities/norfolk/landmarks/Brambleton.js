@@ -412,6 +412,74 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
     band(w / 2 - 4.26, w / 2 + 4.26, 3.38, 3.51, 2.15, slate);
   }
 
+  // The terrace doors sit behind the stone jambs. Carry the lines of
+  // the paired leaves through the transom and up the sloped rooflight.
+  function terraceEntry({ point, band }, x) {
+    const strip = (l, r, y, top, d, tone, back) => band(x + l, x + r, y, top, d, tone, back);
+    strip(-1.67, 1.67, 0, 3.24, 0.124, darkBronze);
+    strip(-1.67, 1.67, 2.51, 2.65, 0.235, bronze);
+    strip(-1.67, 1.67, 3.12, 3.24, 0.29, bronze);
+    strip(-1.19, 1.19, 0, 0.036, 0.33, silver);
+    for (const s of [-1, 1]) {
+      const rail = (t, half, ...rest) => strip(s * t - half, s * t + half, ...rest);
+      const pane = (t, half, y, top, tone) => panes.panel(point(x + s * t - half),
+        point(x + s * t + half), y, top, FRONTAGE.lancet, 0.152, tone);
+      rail(1.815, 0.145, 0, 0.24, 0.42, cornice);
+      rail(1.815, 0.145, 0.24, 3.24, 0.396, lintel);
+      rail(1.425, 0.24, 0, 0.29, 0.24, cornice);
+      rail(1.425, 0.24, 0.29, 0.35, 0.275, precast);
+      pane(1.425, 0.192, 0.35, 2.51, sky);
+      pane(0.59, 0.54, 0.21, 2.51, shop);
+      pane(0.84, 0.794, 2.65, 3.12, silver);
+      rail(1.18, 0.05, 0.036, 3.12, 0.23, bronze);
+      rail(0.045, 0.036, 0.036, 3.12, 0.198, bronze);
+      rail(0.59, 0.54, 0.036, 0.21, 0.19, hotelGlass[1]);
+      rail(0.19, 0.055, 0.85, 1.55, 0.17, bronze, 0.15);
+      for (const y of [0.91, 1.45]) rail(0.19, 0.023, y, y + 0.04, 0.294, silver, 0.17);
+      rail(0.19, 0.022, 0.84, 1.56, 0.328, silver, 0.288);
+    }
+
+    // Two standing-seam cheeks flank a glazed centre. The rafters
+    // bridge from a folded drip edge to the flashing against the wall.
+    const slope = (l, r, front, back, tone, batch = mass) => {
+      const section = d => [point(x + l, d + front), point(x + r, d + front),
+        point(x + r, d + back), point(x + l, d + back)];
+      batch.loft(section(2.72), section(0.14), 3.36, 5.03, tone, { cap: true, soffit: true });
+    };
+    slope(-1.26, 1.26, 0, -0.042, silver, panes);
+    for (const t of [-1.26, 0, 1.26]) slope(t - 0.04, t + 0.04, 0.066, -0.115, slate);
+    for (const t of [1 / 3, 2 / 3]) {
+      const y = 3.36 + 1.67 * t, d = 2.72 - 2.58 * t;
+      strip(-1.26, 1.26, y - 0.028, y + 0.028, d + 0.06, slate, d - 0.11);
+    }
+    strip(-3.94, 3.94, 5.03, 5.12, 0.23, slate);
+    strip(-3.94, 3.94, 3.24, 3.36, 2.788, slate, 2.58);
+    strip(-3.93, 3.93, 3.31, 3.345, 2.8, silver, 2.78);
+    for (const s of [-1, 1]) {
+      const l = s < 0 ? -3.94 : 1.26, r = l + 2.68;
+      const cheek = d => [point(x + l, d), point(x + r, d), point(x + r), point(x + l)];
+      mass.loft(cheek(2.72), cheek(0.14), 3.36, 5.03, FRONTAGE.tires, { cap: true });
+      strip(l, r, 3.24, 3.36, 2.58, slate);
+      for (let j = 1; j < 4; j++) {
+        const t = l + j * 0.67;
+        slope(t - 0.016, t + 0.016, 0.045, -0.01, slate);
+      }
+      // Set the two lights in the outer soffit tray, clear of the jamb.
+      for (const d of [0.73, 1.99]) {
+        for (let j = 0; j < 2; j++) {
+          const t = l + 1.28 * j;
+          strip(t + 0.074, t + 1.326, 3.218, 3.24, d + 0.612, precast, d - 0.612);
+        }
+        const disc = radius => Array.from({ length: 12 }, (_, j) => {
+          const a = j * Math.PI / 6;
+          return point(x + s * 3.24 + radius * Math.cos(a), d - radius * Math.sin(a));
+        });
+        mass.loft(disc(0.136), disc(0.157), 3.19, 3.218, darkBronze, { soffit: true });
+        mass.loft(disc(0.105), disc(0.105), 3.18, 3.19, lintel, { soffit: true });
+      }
+    }
+  }
+
   around(mass, ring, (f, i) => {
     const { band, point, w } = f;
     if (i === 9 || i === 10) return;
@@ -471,19 +539,7 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
           f.panel(t, t + 0.025, 5.72, h - 0.3, cornice, 0.224);
         }
       }
-      // Set a narrow door deep between two stone cheeks. The hood
-      // slopes back to the wall, with a glazed strip above the door.
-      entry(f, x, 3.34, { hooded: false });
-      for (const t of [x - 1.96, x + 1.67]) band(t, t + 0.29, 0, 3.26, 0.42, lintel);
-      // Close the cheeks and underside of each wedge. The glazed
-      // strip follows the slope directly above the doors.
-      const section = (a, b, d, back) => [point(x + a, d), point(x + b, d),
-        point(x + b, back), point(x + a, back)];
-      const hood = d => section(-3.94, 3.94, d, 0);
-      mass.loft(hood(2.76), hood(0.18), 3.36, 5.03, FRONTAGE.tires, { cap: true, soffit: true });
-      mass.loft(section(-1.26, 1.26, 2.8, 2.71), section(-1.26, 1.26, 0.22, 0.13),
-        3.36, 5.03, silver, { cap: true });
-      band(x - 3.94, x + 3.94, 3.24, 3.36, 2.8, slate);
+      terraceEntry(f, x);
       return;
     } else if (i === 12) {
       // Return the stepped ballroom parapet along the parking court.
