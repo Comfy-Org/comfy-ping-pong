@@ -41,6 +41,10 @@ export const stationProps = filteredProps(avenueProps,
 // prevent any further corner reuse. Keep culling them in both passes.
 export const gardenSeats = filteredProps(avenueProps, mesh => !(mesh.geometry instanceof BoxGeometry));
 
+// Sidewalk fittings share the avenue thresholds. Individual castings
+// can stop searching once no further corners can be reused.
+export const sidewalkProps = filteredProps(avenueProps, mesh => mesh.userData.lodLimit ?? true);
+
 // The trunks and leafy shoots already share indexed corners. Keep all
 // tiers for the unindexed crowns, tree wells and underplanting.
 const treeProps = filteredProps(avenueProps, mesh => !mesh.geometry.index);
