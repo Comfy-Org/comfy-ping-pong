@@ -276,6 +276,9 @@ export function boardingSurface(at, first, last, run, rise, half, colliders, sta
     flags.name = ramp ? 'Monticello ramp paving and stone margins' : 'Monticello boarding flags';
     trim.name = ramp ? 'Monticello ramp nosings' : 'Monticello tactile edges';
     if (inlay) trim.name = 'Monticello ramp mosaic and nosings';
+    // Both ramp nosings share every matching corner at far. The tactile
+    // deck edges still benefit from the wider distant search.
+    if (ramp) trim.userData.lodLimit = 'far';
     flags.receiveShadow = trim.receiveShadow = true;
     const tint = new Color();
     for (let i = 0; i < count; i++) flags.setColorAt(i, tint.setScalar(.97 + .03 * Math.sin(i * 2.4)));
@@ -332,6 +335,7 @@ export function boardingSurface(at, first, last, run, rise, half, colliders, sta
   });
   guards.name = 'Monticello cross-braced ramp guards';
   cheeks.name = 'Monticello ramp cheek stones';
+  cheeks.userData.lodLimit = 'far';
   guards.castShadow = cheeks.castShadow = true;
   guards.receiveShadow = cheeks.receiveShadow = true;
   joints.push(last);

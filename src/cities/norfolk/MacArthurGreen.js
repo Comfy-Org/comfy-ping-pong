@@ -1,6 +1,6 @@
 import { curb as graniteCurb, sidewalkCurb } from './PlazaApproach.js';
 import { banks, panels } from './props/WalkRuns.js';
-import { courtRim } from './MarketStreet.js';
+import { courtRim } from './MarketLayout.js';
 import { building, plan } from './plan.js';
 import { Flat } from './geometry.js';
 import { placeEntries } from './landmarks/MonticelloArts.js';

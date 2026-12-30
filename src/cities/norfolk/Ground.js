@@ -38,7 +38,7 @@ import { bendFootprint } from './landmarks/FreemasonBend.js';
 import { myersCourt } from './landmarks/FreemasonCorner.js';
 import { fountainId, fountainPark } from './landmarks/FountainPark.js';
 import { addDowntown } from './landmarks/Downtown.js';
-import { marketDrives, marketStreet } from './MarketStreet.js';
+import { marketDrives } from './MarketLayout.js';
 import { cinemaFootprint, greenFront, greenPaving, marketFront } from './landmarks/MacArthur.js';
 import { isKindred, kindred, kindredFootprint } from './landmarks/Kindred.js';
 import { broadcastBlock, westOffice } from './landmarks/BroadcastBlock.js';
@@ -441,8 +441,9 @@ export class Ground {
     charlottePaving(avenues, plan.roads, kerbs, roadway, mass, shadows, shrubs);
     const tracks = plazaApproach(avenues, kerbs, roadway, mass);
     greenPaving(avenues);
-    const market = marketStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, drains: crossings.drains });
-    this.chunks.addStatic('market-court', market.details.mesh, { cullRanges: true, rangeSize: market.details.rangeSizes });
+    const market = await this.chunks.preloadId('market-court', {
+      avenues, kerbs, roadway, turf, shrubs, drains: crossings.drains,
+    });
     const paths = greenPaths(plan.paths, avenues, shadows);
     for (const [x, z] of greenLampSites()) paths.lampCollar(x, z, shadows);
     const terrace = greenTerrace(avenues, paths, shadows);
