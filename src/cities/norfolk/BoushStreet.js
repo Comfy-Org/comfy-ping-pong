@@ -510,8 +510,9 @@ function mewsApproach(roads, runs, { brick, grass, borders, landings, white }, k
   // Continue the cut stone through the radius, dropping it to grade
   // before the walk crosses the covered drive. The asphalt follows
   // these same stations as it narrows to the width under the arch.
+  const lastStone = 419.8;
   const edges = [-1, 1].map(side => {
-    const corner = middle + side * 5.2, start = side < 0 ? 281 : 418;
+    const corner = middle + side * 5.2, start = side < 0 ? 281 : lastStone;
     // Pin the granite joints to each change of slope. Use finer
     // stations on the returns so the asphalt and fascia stay tangent.
     const bank = [];
@@ -547,6 +548,17 @@ function mewsApproach(roads, runs, { brick, grass, borders, landings, white }, k
     return [[-300.08, corner], ...bend.map(at => at(0)), ...lane];
   });
   asphalt.shape([...edges[0], ...edges[1].reverse()]);
+
+  // Wrap the last parking taper into the College Place gutter.
+  // Meet the north bank at its first joint. Both crossing heads
+  // share a flush turn, with raised stone only above the ladder.
+  const joint = [-290.6, 424.27];
+  const turn = curve([gutter(lastStone), lastStone], [gutter(420), 424.08], [-294.54, 424.14]);
+  const lipLine = [...turn, joint];
+  asphalt.shape([[-298, 424.42], [-298, lastStone], ...lipLine, [joint[0], 424.42]]);
+  kerbs.ribbon(lipLine, 0.64, false);
+  brick.shape([...lipLine, [joint[0], 421.5], [-289.7, 421.5], [-289.7, lastStone]]);
+  banks(mass, borders, lipLine, 0, [1], false);
 
   // Swing from the start of the parking taper onto the surveyed
   // cross street. Keep the entire radius flush with the crossing.
@@ -1399,7 +1411,6 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass, borders }) {
   // flush where it meets a sidewalk or a diagonal crossing.
   for (const [a, corner, b] of [
     [[-314.49, 416], [-314.49, 423.23], [-322.35, 423.21]],
-    [[-297.43, 418], [-297.43, 423.95], [-290.5, 424.18]],
     [[-314.56, 318.5], [-314.56, 320.2], [-317.02, 320.23]],
     [[-314.55, 327], [-314.55, 324.8], [-317.01, 324.82]],
     [[-346.8, 7.2], [-348.97, 2.63], [-344.2, 0.55]],
