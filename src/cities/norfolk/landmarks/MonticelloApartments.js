@@ -1,6 +1,6 @@
 import { bankStair, stairProjection } from './BankStair.js';
 import { bankCourtDoors, courtPortal, courtWindow } from './BankCourt.js';
-import { bankFanlight, canopyTrim, exitPair, garagePortal } from './BankPortals.js';
+import { bankFanlight, bankLobby, canopyTrim, exitPair, garagePortal } from './BankPortals.js';
 import { edgeFrame } from './Frontage.js';
 import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
@@ -867,9 +867,9 @@ export function stationFront(mass, glass, f, edge, limestone, bricks) {
 function bankEntrance(mass, glass, f, centre, stone) {
   const { point, band, panel, rect } = f;
   const left = centre - 2.48, right = centre + 2.48;
-  const depth = 8.6, door = right + 1.12, end = door + 3.94;
+  const depth = 8.6, door = right + 1.12, end = door + 3.94, setback = 1.48;
   const mouth = (a, b, d) => [point(a), point(a, -d), point(b, -d), point(b)];
-  const outline = [...mouth(left, right, depth), ...mouth(door, end, 1.48)];
+  const outline = [...mouth(left, right, depth), ...mouth(door, end, setback)];
   // Keep the veneer off both cuts in the plinth.
   stone(f, 0, left);
   stone(f, right, door);
@@ -886,27 +886,14 @@ function bankEntrance(mass, glass, f, centre, stone) {
   band(left, right, 3.45, soffit, -0.24, FRONTAGE.lancet, -1.41);
   bankFanlight(mass, glass, f, left + .32, right - .32);
 
-  const lobby = face(mass, point(door, -1.48), point(end, -1.48));
-  // Two pairs of transom lights sit below a deep, louvred head.
-  // Keep the door rails clear of the frame reflected in the glass.
-  const w = lobby.length;
-  panes(glass, lobby, 0, w, .08, 3.43, 4, 2);
-  for (let i = 0; i <= 4; i++) {
-    const x = i * w / 4;
-    lobby.band(x - .043, x + .043, 2.83, 3.43, .169, slate, .08);
-  }
-  lobby.band(0, w, 3.43, 3.79, .096, FRONTAGE.tires);
-  for (let j = 0; j < 5; j++) {
-    const y = 3.448 + j * .066;
-    mass.loft(lobby.rect(0, w, .201, .163), lobby.rect(0, w, .134, .096),
-      y, y + .05, slate, { soffit: true });
-  }
-  exitPair(lobby, lobby.length / 2, lobby.length / 4, 0.184, 2.71);
-  canopyTrim(f, (door + end) / 2, end - door + 1.4, 3.79, 2.26);
-  lobby.band(0, end - door, 2.71, 2.83, 0.17, bronze);
-  band(door - 0.7, end + 0.7, 3.79, 4.08, 2.26, slate, -1.49);
+  bankLobby(mass, glass, face(mass, point(door, -setback), point(end, -setback)));
+  // Continue the soffit trays back to the louvres and return the
+  // folded front edge along both ends of the suspended canopy.
+  canopyTrim(f, (door + end) / 2, end - door + 1.4, 3.79, 2.26, -setback);
+  band(door - 0.7, end + 0.7, 3.79, 4.08, 2.26, slate, -setback);
   band(door - 0.76, end + 0.76, 4.08, 4.17, 2.32, silver);
-  for (const x of [door, end]) band(x - 0.12, x + 0.12, 0, 3.79, 0.13, lintel, -1.48);
+  for (const x of [door - 0.714, end + 0.634]) band(x, x + 0.08, 3.752, 3.837, 2.18, silver);
+  for (const x of [door, end]) band(x - 0.12, x + 0.12, 0, 3.79, 0.13, lintel, -setback);
   // Tie rods run from the canopy corners to the stone above
   // the recess. Carry the folded edge back to the door frame.
   for (const x of [door - 0.41, end + 0.41]) {
@@ -918,14 +905,14 @@ function bankEntrance(mass, glass, f, centre, stone) {
   for (const x of [door + 0.14, end - 0.14]) {
     // Return the stone courses into the recess above the low shoe.
     for (const [y, h] of [[.58, 1.12], [1.12, 2.07], [2.07, 3.45], [3.45, 3.79]]) {
-      band(x - .03, x + .03, y + .009, h - .009, -.028, lintel, -1.48);
+      band(x - .03, x + .03, y + .009, h - .009, -.028, lintel, -setback);
     }
-    band(x - 0.032, x + 0.032, 0, 0.52, -0.035, cornice, -1.48);
-    band(x - 0.038, x + 0.038, 0.52, 0.58, -0.035, lintel, -1.48);
+    band(x - 0.032, x + 0.032, 0, 0.52, -0.035, cornice, -setback);
+    band(x - 0.038, x + 0.038, 0.52, 0.58, -0.035, lintel, -setback);
   }
-  for (let i = 0; i < 6; i++) {
-    const x = door - 0.7 + (end - door + 1.4) * (i + 0.5) / 6;
-    panel(x - 0.012, x + 0.012, 3.84, 4.08, recess, 2.274);
+  for (let i = 1; i < 5; i++) {
+    const x = door - 0.7 + (end - door + 1.4) * i / 5;
+    panel(x - 0.012, x + 0.012, 3.84, 4.078, recess, 2.274);
   }
   return outline;
 }

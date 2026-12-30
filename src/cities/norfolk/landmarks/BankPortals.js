@@ -25,6 +25,59 @@ export function exitPair({ band, panel }, centre, half, depth, head) {
   }
 }
 
+// At the stair entrance the fixed lights stand on metal shoes. The
+// transoms follow the door stiles all the way up to the split louvre.
+export function bankLobby(mass, glass, f) {
+  const { band, panel, point, rect, length: w } = f;
+  const mid = w / 2, leaf = w / 4;
+  const left = leaf, right = w - leaf;
+  panel(0, w, 0, 3.79, tires, 0.083);
+  for (let i = 0; i < 4; i++) {
+    const a = i * leaf, b = a + leaf, fixed = i === 0 || i === 3;
+    const l = a + (i === 0 ? 0.225 : 0.05), r = b - (i === 3 ? 0.225 : 0.05);
+    glass.panel(point(l), point(r), fixed ? 0.34 : 0.23, fixed ? 2.71 : 2.59,
+      windows[2], 0.108, FRONTAGE.officeGlass[1]);
+    glass.panel(point(l), point(r), 2.83, 3.42, windows[1], 0.108, FRONTAGE.sky);
+    if (fixed) {
+      band(a, b, 0, 0.3, 0.155, slate);
+      panel(l, r, 0.065, 0.258, recess, 0.161);
+      band(a, b, 0.3, 0.34, 0.197, silver, 0.09);
+      band(a, b, 0.96, 1.043, 0.148, slate, 0.08);
+    }
+  }
+  for (const x of [0.19, w - 0.19]) {
+    band(x - 0.04, x + 0.04, 0.34, 3.42, 0.19, slate);
+    panel(x - 0.015, x + 0.015, 0.34, 3.42, silver, 0.196);
+  }
+  exitPair(f, mid, leaf, 0.184, 2.71);
+  band(0, w, 2.71, 2.83, 0.17, FRONTAGE.bronze);
+  band(0, w, 2.71, 2.736, 0.209, silver, 0.143);
+  for (const x of [left, mid, right]) band(x - 0.05, x + 0.05, 2.83, 3.42, 0.179, slate, 0.08);
+  band(0, w, 3.42, 3.46, 0.203, slate);
+  for (const x of [0.19, mid, w - 0.19]) band(x - 0.04, x + 0.04, 3.46, 3.79, 0.223, slate);
+  for (const [a, b] of [[0.23, mid - 0.04], [mid + 0.04, w - 0.23]]) {
+    for (let j = 0; j < 5; j++) {
+      const y = 3.468 + j * 0.061;
+      mass.loft(rect(a, b, 0.201, 0.163), rect(a, b, 0.134, 0.096),
+        y, y + 0.046, roofs[1], { cap: true, soffit: true });
+    }
+  }
+
+  // Bevel the threshold down to a two-piece scraper grille. Stop
+  // inside the recess and carry the landing joint through the grate.
+  band(left - 0.09, right + 0.09, 0, 0.023, 0.409, cornice, 0.324);
+  mass.loft(rect(left - 0.09, right + 0.09, 0.409, 0.324),
+    rect(left - 0.09, right + 0.09, 0.331, 0.324), 0.023, 0.047, silver, { cap: true });
+  band(left, right, 0, 0.023, 1.31, silver, 0.409);
+  for (const a of [left, mid]) {
+    band(a + 0.023, a + leaf - 0.023, 0.023, 0.026, 1.274, tires, 0.443);
+    for (let j = 0; j < 12; j++) {
+      const d = 0.46 + j * 0.068;
+      band(a + 0.039, a + leaf - 0.039, 0.026, 0.03, d + 0.031, roofs[1], d);
+    }
+  }
+}
+
 // A folded fascia, separate underside trays and shielded lamps.
 export function canopyTrim({ band }, centre, width, y, depth, back = 0) {
   const l = centre - width / 2, r = centre + width / 2;
@@ -251,6 +304,13 @@ export function garagePortal(f, centre, half, depth, bank) {
     band(pier - 0.117, pier + 0.117, 2.17, 2.64, face + 0.064, slate, face);
     band(pier - 0.082, pier + 0.082, 2.22, 2.56, face + 0.132, lintel, face + 0.064);
     band(pier - 0.128, pier + 0.128, 2.56, 2.648, face + 0.167, slate, face + 0.058);
+    if (bank) {
+      // Return the hood around the lens against the pale stone.
+      for (const edge of [pier - 0.105, pier + 0.082]) {
+        band(edge, edge + 0.023, 2.22, 2.56, face + 0.14, slate, face + 0.064);
+      }
+      band(pier - 0.105, pier + 0.105, 2.18, 2.22, face + 0.14, slate, face + 0.064);
+    }
     // Protective shoes on the inside edges. Reflectors face the
     // driveway, with no freestanding posts across the footway.
     const u = centre + s * (clear + 0.039);
