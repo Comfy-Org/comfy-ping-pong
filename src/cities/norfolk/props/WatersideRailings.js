@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lampBrass, lampIron, walkMetal } from '../materials.js';
+import { casting as bevelled } from '../landmarks/parts.js';
 import { STREET } from '../landmarks/Podium.js';
 import { shore } from '../landmarks/WatersideWaterfront.js';
 import { casting } from './Casting.js';
@@ -132,10 +133,31 @@ function bowedInfill(parts, x, metal, sill, head) {
   }
 }
 
+// Swell alternate pickets into lozenges. The square iron tapers
+// meet the brass band on the same four vertices at each end.
+function picket(parts, x, sill, top, collar, { edge, iron, brass }) {
+  if (!collar) {
+    const stem = new THREE.BoxGeometry(0.024, top - sill, 0.03);
+    parts.push([stem.translate(x, (sill + top) / 2, 0), edge]);
+    return;
+  }
+  const waist = sill + 0.145;
+  const bar = (a, b, r, s, tint) => {
+    const g = new THREE.CylinderGeometry(s, r, b - a, 4, 1, true, Math.PI / 4);
+    parts.push([g.translate(x, (a + b) / 2, 0), tint]);
+  };
+  bar(sill, waist - 0.098, 0.018, 0.018, edge);
+  bar(waist - 0.098, waist - 0.012, 0.018, 0.052, iron);
+  bar(waist - 0.012, waist + 0.012, 0.052, 0.052, brass);
+  bar(waist + 0.012, waist + 0.098, 0.052, 0.018, iron);
+  bar(waist + 0.098, top, 0.018, 0.018, edge);
+}
+
 // A much lighter infill on the river. Two swept bars meet the rolled
 // eye at its shoulders. Cut the pickets to the curve so that the open
 // space under the grip frames the water between the main stanchions.
-function quayInfill(parts, side, { iron, edge, brass }, sill, head) {
+function quayInfill(parts, side, metal, sill, head) {
+  const { iron, edge, brass } = metal;
   const point = (x, y) => new THREE.Vector3(side * x, y, 0);
   const mid = (head + sill) / 2;
   const hanger = new THREE.QuadraticBezierCurve3(point(0.082, mid + 0.114),
@@ -162,8 +184,7 @@ function quayInfill(parts, side, { iron, edge, brass }, sill, head) {
   for (let j = 1; j < 7; j++) {
     const { x, y } = swell.getPoint(j / 7);
     const low = j === 1 ? knee.getPoint((x - root.x) / (toe.x - root.x)).y : sill;
-    const h = (j === 6 ? head : y) - low;
-    parts.push([new THREE.BoxGeometry(0.024, h, 0.03).translate(x, low + h / 2, 0), edge]);
+    picket(parts, x, low, j === 6 ? head : y, j % 2 === 0, metal);
     if (j === 4 || j === 6) {
       // A dark through-pin projects just beyond the brass at each fork.
       const pin = (r, depth) => new THREE.CylinderGeometry(r, r, depth, 8)
@@ -177,7 +198,8 @@ function quayInfill(parts, side, { iron, edge, brass }, sill, head) {
 // Beside the ball posts a shallow fanlight replaces the wave. The
 // radiating bars land on the same sampled arch as the rolled rim.
 // Keep the central eye open and line the two knees up with their feet.
-function fanInfill(parts, side, { iron, edge, brass }, sill, head) {
+function fanInfill(parts, side, metal, sill, head) {
+  const { iron, edge, brass } = metal;
   const mid = (head + sill) / 2;
   const point = (x, y) => new THREE.Vector3(side * x, y, 0);
   const arch = new THREE.QuadraticBezierCurve3(point(0.72, mid),
@@ -186,6 +208,11 @@ function fanInfill(parts, side, { iron, edge, brass }, sill, head) {
     point(0.142, sill + 0.057), point(KNEE_X, sill + 0.012));
   parts.push([new THREE.TubeGeometry(arch, 12, 0.022, 6), iron],
     [new THREE.TubeGeometry(knee, 7, 0.019, 6), iron]);
+  // Scale the inner rim about the eye so it meets every ray at
+  // the same fraction of its length and springs from the crossbar.
+  const inner = new THREE.TubeGeometry(arch, 12, 0.021, 4);
+  inner.translate(0, -mid, 0).scale(0.66, 0.66, 0.66).translate(0, mid, 0);
+  parts.push([inner, brass]);
   for (const t of [0.25, 0.5, 0.75]) {
     const end = arch.getPoint(t);
     const ray = end.clone().sub(point(0, mid));
@@ -197,9 +224,7 @@ function fanInfill(parts, side, { iron, edge, brass }, sill, head) {
   const arm = BAY / 2 - 0.14;
   parts.push([new THREE.BoxGeometry(arm, 0.035, 0.042).translate(side * (0.14 + arm / 2), mid, 0), iron]);
   for (const x of [KNEE_X, 0.44, 0.58, 0.72, 0.84]) {
-    const top = x >= 0.72 ? head : mid;
-    parts.push([new THREE.BoxGeometry(0.026, top - sill, 0.032)
-      .translate(side * x, (top + sill) / 2, 0), edge]);
+    picket(parts, side * x, sill, x >= 0.72 ? head : mid, x === 0.44 || x === 0.72, metal);
   }
   // Through-bolts at the spring points have a raised head on each face.
   parts.push([lathe([[0, -0.041], [0.027, -0.035], [0.043, -0.028],
@@ -240,10 +265,13 @@ function sillFoot(parts, { iron, edge, brass }, sill, x) {
     parts.push([anchor.translate(x + side * 0.085, 0, 0), brass]);
   }
   parts.push([shoePlate().translate(x, 0, 0), edge],
-    [lathe([[0.057, 0.032], [0.057, 0.042], [0.042, 0.065], [0.042, 0.108],
-      [0.056, 0.136]], 8).translate(x, 0, 0), iron],
+    [lathe([[0.057, 0.032], [0.057, 0.042], [0.042, 0.065], [0.042, 0.112]], 8)
+      .translate(x, 0, 0), iron],
     [lathe([[0.042, 0.074], [0.047, 0.078], [0.047, 0.093], [0.042, 0.097]], 8).translate(x, 0, 0), brass],
-    [new THREE.BoxGeometry(0.196, 0.038, 0.124).translate(x, sill - 0.023, 0), iron],
+    // Flare the saddle out of the stem and fold its upper lip back
+    // onto the sill. The flats line up with the corners of the plate.
+    [bevelled([[0.109, 0.101, 0.09, x, 0], [0.141, 0.212, 0.119, x, 0],
+      [sill, 0.212, 0.119, x, 0], [sill + 0.017, 0.168, 0.07, x, 0]], 0.019), iron],
   );
 }
 
@@ -332,7 +360,7 @@ function sillShade(shadows, x, z, turn, pattern, pitch = BAY) {
   for (const offset of pattern.feet) {
     const d = offset * scale;
     shadows.patch(x + d * Math.cos(turn), STREET, z - d * Math.sin(turn), turn,
-      [[plate(0), 0.79], [plate(0.018), 0.41], [plate(0.094), 0]], 0.003);
+      [[plate(0), 0.79], [plate(0.014), 0.46], [plate(0.052), 0.17], [plate(0.12), 0]], 0.003);
   }
 }
 
