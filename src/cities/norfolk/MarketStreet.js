@@ -344,9 +344,15 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   garden.turf.shape(island);
   const median = courtRim(island, 1, kerbs, mass, borders, true);
   medianPan(mass, median, yellow);
-  planting(garden, [263.58, 334.93], [268.27, 337.91], 0.63);
-  planting(garden, [270.01, 339.29], [279.24, 347.13], 0.69);
-  planting(garden, [280.95, 348.72], [293.5, 360.92], 0.62);
+  // Share the bends with the mulch bed. Set the hedge back at each
+  // bend for a low drift of flowers, and taper it towards the noses.
+  // Each centre carries the half-width clear of the brick edging.
+  const hedge = [[263.14, 334.65, 0.57], [269.12, 338.62, 1.03],
+    [279.97, 348.03, 0.78], [294.1, 361.46, 0.5]];
+  for (const [i, radius] of [0.63, 0.69, 0.62].entries()) {
+    const { point, length } = edgeFrame(hedge[i], hedge[i + 1]);
+    planting(garden, point(i ? 1.12 : 0.54), point(length - (i === 2 ? 0.79 : 1.12)), radius);
+  }
   arrow(white, [263.48, 342.06], [270.1, 346.7]);
   arrow(white, [281.32, 356.69], [290.6, 365.7]);
   arrow(white, [291.14, 350.89], [278.17, 338.38]);
@@ -416,5 +422,5 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   grass.shape([[319.46, 398.16], [326.16, 401.17], [322.41, 412.87], [315.47, 412.05]]);
   marketCrossing(avenues, path, plates, mass, refuge);
   const arcade = buildings.find(b => b.id === 722606829);
-  return { plates, details: marketDetails(mass, shade, shopAprons, garden, arcade) };
+  return { plates, details: marketDetails(mass, shade, shopAprons, garden, arcade, hedge) };
 }
