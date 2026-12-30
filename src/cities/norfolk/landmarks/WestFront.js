@@ -176,7 +176,7 @@ function studio(mass, glass, f, i, w, front) {
   }
 }
 
-function workshop(mass, glass, f, h, front, id, i) {
+function workshop(mass, glass, f, h, front, id, i, inset) {
   const steelBays = (id === 407401931 && (i === 6 || front)) || (id === 407402909 && i === 7);
   const park = id === 407402823;
   const shop = park || (id === 407401923 && i <= 1) || (id === 407402066 && front);
@@ -195,7 +195,7 @@ function workshop(mass, glass, f, h, front, id, i) {
     if (door) {
       const head = Math.min(3.05, dy - 0.54);
       if (shop) shopDoor(mass, glass, f, x, span, head);
-      else entry(glass, f, x, span, head, bronze, slate);
+      else if (!inset) entry(glass, f, x, span, head, bronze, slate);
     } else {
       const sill = front ? 0.42 : 0.98;
       const top = dy - 0.7;
@@ -248,7 +248,7 @@ export function westWall(mass, glass, f, id, i, h, front, home, inset) {
   else if (id === 1180514589) studio(mass, glass, f, i, w, front);
   else if ([408753402, 407403056, 407401925, 1367399195, 1390753088, 1180514588].includes(id)) {
     apartments(mass, glass, f, id, h, front);
-  } else workshop(mass, glass, f, h, front, id, i);
+  } else workshop(mass, glass, f, h, front, id, i, inset);
 }
 
 // Raised upper storeys retain the surveyed setbacks. Differentiate

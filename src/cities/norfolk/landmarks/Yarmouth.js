@@ -1,6 +1,6 @@
 import { FRONTAGE as t, leafTints } from '../materials.js';
-import { bar } from './NorthTrim.js';
-import { around, brickFace, lights } from './StreetFront.js';
+import { bar, doors } from './NorthTrim.js';
+import { around, brickFace, face, lights } from './StreetFront.js';
 
 // The brick rows at the Mews and the detached houses around the bend.
 // Only the inner three fronts of the long Yarmouth row have room in
@@ -43,6 +43,61 @@ export function topLight(mass, { band, rect }, x, half, rail, head) {
       rail + 0.074, head - 0.05, t.slate);
   }
   band(x - half, x + half, rail + 0.064, rail + 0.129, 0.35, t.slate, 0.29);
+}
+
+// The closing edge of the workshop faces the brick walk. Fold the
+// sidelights back to a pair of doors on the axis of the stone landing.
+export function workshopEntry(mass, glass, bricks, f, top, tone) {
+  const { length, point, panel, band } = f;
+  const x = length * 0.75, half = 1.98, l = x - half, r = x + half;
+  const leaf = 0.94, back = -0.96, head = 3.05;
+  const cut = [point(l), point(x - leaf, back), point(x + leaf, back), point(r)];
+  const pocket = [...cut].reverse();
+  mass.block(pocket, { base: head, top, tone: t.slate, roof: t.roofs[1], edges: false, soffit: true });
+  for (const [a, b] of [[0, l], [r, length]]) {
+    brickFace(bricks, point(a), point(b), top, tone, 0, { offset: -b });
+    panel(a, b, 0, 0.32, t.bronze, 0.042, t.cornice);
+  }
+  brickFace(bricks, point(l), point(r), top, tone, head, { offset: -r, rise: head });
+
+  // Keep the transom continuous around the two bends. The angled
+  // fixed lights sit on panelled plinths below a projecting sill.
+  for (const i of [0, 1, 2]) {
+    const bay = face(mass, cut[i], cut[i + 1]), w = bay.length;
+    const centre = i === 1;
+    lights(glass, bay, 0, w, centre ? 0.07 : 0.44, head, centre ? 2 : 1, t.bronze, i);
+    if (centre) {
+      doors(bay, leaf, leaf, t.bronze, 2.29);
+      bay.band(leaf - 0.032, leaf + 0.032, 2.375, head, 0.115, t.bronze);
+    } else {
+      bay.band(0, w, 0, 0.44, 0.108, t.bronze);
+      bay.panel(0.1, w - 0.1, 0.09, 0.35, t.slate, 0.122);
+      bay.band(0, w, 0.4, 0.47, 0.159, t.lintel);
+      bay.band(0, w, 2.29, 2.375, 0.141, t.bronze);
+      bay.band(w / 2 - 0.026, w / 2 + 0.026, 2.375, head, 0.106, t.bronze);
+    }
+  }
+  for (const s of [-1, 1]) {
+    const end = x + s * half, jamb = x + s * leaf;
+    band(end - 0.09, end + 0.09, 0, head, 0.13, t.bronze, -0.08);
+    band(jamb - 0.067, jamb + 0.067, 0, head, back + 0.154, t.bronze, back);
+  }
+  // Carry the landing up to a ribbed shoe grate and metal door sill.
+  mass.block(pocket, { top: 0.048, tone: t.lintel, edges: false });
+  band(l, r, 0, 0.048, 0.13, t.lintel);
+  band(x - leaf, x + leaf, 0.048, 0.055, -0.08, t.recess, back + 0.23);
+  for (let i = 0; i < 10; i++) {
+    const d = -0.108 - i * 0.063;
+    band(x - leaf + 0.035, x + leaf - 0.035, 0.055, 0.062, d, t.slate, d - 0.039);
+  }
+  band(x - leaf, x + leaf, 0.048, 0.065, back + 0.23, t.silver, back);
+  band(l - 0.32, r + 0.32, head, head + 0.18, 0.97, t.slate);
+  band(l - 0.34, r + 0.34, head + 0.18, head + 0.26, 1, t.silver);
+  for (const u of [x - 0.86, x + 0.86]) {
+    band(u - 0.19, u + 0.19, head - 0.032, head, 0.55, t.bronze, 0.31);
+    band(u - 0.15, u + 0.15, head - 0.047, head - 0.032, 0.51, t.shop, 0.35);
+  }
+  return cut;
 }
 
 // Steel factory lights on the yard and entrance elevations.
