@@ -47,7 +47,7 @@ export function addGranbyApproach(granby, b, glass, decks) {
     return true;
   }
   if (b.id === 407402524) {
-    telegraph(granby, b);
+    telegraph(granby, b, glass, decks);
     return true;
   }
   if (b.id === 407402586) {

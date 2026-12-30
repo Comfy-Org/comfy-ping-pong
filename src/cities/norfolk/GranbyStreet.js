@@ -1,3 +1,4 @@
+import { artsEntry } from './landmarks/GranbyEast.js';
 import { artsAprons } from './landmarks/GranbyArts.js';
 import { workshopAprons } from './landmarks/GranbyWorkshops.js';
 import * as THREE from 'three';
@@ -825,8 +826,11 @@ function artsWalks(roads, paths, avenues, kerbs, asphalt, edge, mass) {
   const { brick, walks, borders, downtown } = avenues;
   const granby = roads.find(r => r.id === 47973198);
   showroomYard(roads, walks, kerbs, asphalt);
-  const starkeEnds = {}, laneEnds = {}, wilsonCorner = [], studioCorners = [];
+  const starkeEnds = {}, laneEnds = {}, northDrive = {}, southDrive = {};
+  const wilsonCorner = [], studioCorners = [];
   const loadingLane = 1490455833;
+  const returns = new Map([[20608291, starkeEnds], [loadingLane, laneEnds],
+    [1557785496, northDrive], [1140671177, southDrive]]);
   const direction = ([x, z], [u, v]) => {
     const length = Math.hypot(u - x, v - z);
     return [(u - x) / length, (v - z) / length];
@@ -866,7 +870,8 @@ function artsWalks(roads, paths, avenues, kerbs, asphalt, edge, mass) {
         }
       }
       kerbs.ribbon([at(0, radius), at(0, reach)], 0.82, false);
-      if (id === 20608291 || id === loadingLane) {
+      const ends = returns.get(id);
+      if (ends) {
         // The loading entry has less room before the through walk.
         // Drop both returns before reaching the scored concrete.
         const first = service ? 3 : 4;
@@ -876,7 +881,6 @@ function artsWalks(roads, paths, avenues, kerbs, asphalt, edge, mass) {
         });
         const end = at(radius, 0);
         stations.push(lip => [end[0] - dir * b * lip, end[1] + dir * a * lip]);
-        const ends = service ? laneEnds : starkeEnds;
         ends[dir > 0 ? 'north' : 'south'] = end[1] - dir * a * granby.width / 2;
         sidewalkCurb(mass, stations, 0.31, true, false);
         borders.push({ stations, width: 0.31 });
@@ -913,14 +917,15 @@ function artsWalks(roads, paths, avenues, kerbs, asphalt, edge, mass) {
   // Continue down the shallow bend from the Olney crossing. The
   // uninterrupted arts frontage is on the west. Leave five loading
   // aprons and the Starke crossing open along the east walk.
+  const joins = new Set([...returns.values()].flatMap(({ north, south }) => [north, south]));
   for (const side of [-1, 1]) {
     const runs = side < 0
       ? [[-416, granby.pts[turn + 1][1]], [-323, -297], [-269, -104]]
-      : [[-345, -309], [-269, laneEnds.north], [laneEnds.south, starkeEnds.north], [starkeEnds.south, -182], [-173, -156], [-145, -141], [-130, -125], [-115, -104]];
+      : [[-345, -309], [-269, laneEnds.north], [laneEnds.south, starkeEnds.north],
+        [starkeEnds.south, northDrive.north], [northDrive.south, southDrive.north],
+        [southDrive.south, -141], [-130, -125], [-115, -104]];
     curbRuns(granby, runs, side, (a, b, bank, half, start, end) => {
-      const joinStart = a[1] === starkeEnds.south || a[1] === laneEnds.south;
-      const joinEnd = b[1] === starkeEnds.north || b[1] === laneEnds.north;
-      edge(a, b, bank, half, start && !joinStart, end && !joinEnd);
+      edge(a, b, bank, half, start && !joins.has(a[1]), end && !joins.has(b[1]));
     });
   }
 }
@@ -1270,21 +1275,34 @@ function theatreWalk({ brick, walks, borders, landings }, kerbs, asphalt, mass, 
 
 // Distances north along Granby and east into the two yards. Use the
 // actual lot lines so the walks terminate at the recessed entrances.
-function eastCourts({ buildings, roads }, { brick, walks, grass, borders, landings }, kerbs, asphalt, mass) {
+function eastCourts({ buildings, roads, paths }, { brick, walks, grass, borders, landings }, kerbs, asphalt, mass) {
   const lot = id => {
     const { ring } = buildings.find(b => b.id === id);
-    const { point } = edgeFrame(ring[2], ring[3]);
-    return (x, d) => point(x, -d);
+    const { point, length } = edgeFrame(ring[2], ring[3]);
+    return { at: (x, d) => point(x, -d), length };
   };
-  const office = lot(407402524), motor = lot(407402586);
+  const { at: studio, length: frontage } = lot(407402524);
+  const { at: motor } = lot(407402586);
   const apron = (at, a, b, d, end) => [at(a, d), at(b, d), at(b, end), at(a, end)];
   // Leave both through walks level across the drives. The pale paving
   // widens at the entrances and ends behind the line of tree wells.
-  for (const [at, from, to, depth] of [[office, -7.2, 28.6, -5.38], [motor, -3.2, 23.1, -4.04]]) {
+  for (const [at, from, to, depth] of [[studio, -7.2, 28.6, -5.38], [motor, -3.2, 23.1, -4.04]]) {
     brick.shape(apron(at, from, to, depth, 0.14));
     walks.shape(apron(at, 0, 15.2, -1.97, 1.24));
     walks.shape(apron(at, 5.16, 10.05, depth, 0));
   }
+
+  // Align the entrance flags with the skew through walk. The floor
+  // behind the display line narrows with the two angled panes.
+  const { pts: path, width: walkWidth } = paths.find(p => p.id === 1304315907);
+  const { width: opening, depth, splay, inset } = artsEntry;
+  const mid = frontage / 2;
+  const span = opening + 2 * splay;
+  shopLanding(landings, d => studio(mid - d, inset), span, 4, path[3], path[4], walkWidth / 2);
+  const half = opening / 2, run = depth - inset;
+  const throat = (t, d) => studio(mid + d * (span - 2 * splay * t / run) / opening, inset + t);
+  walks.shape([throat(0, -half), throat(0, half), throat(run, half), throat(run, -half)]);
+  landings.push({ length: run, width: opening, files: 4, at: throat });
 
   // Continue the two files of concrete through the drive. Follow the
   // mapped skew of the walk and flare the inset to meet the deeper doors.
@@ -1312,17 +1330,17 @@ function eastCourts({ buildings, roads }, { brick, walks, grass, borders, landin
   landings.push({ length: 7.63, width: 1.66, files: 1,
     at: (t, d) => motor(16.13 + 0.048 * t + d, -0.3 + t) });
 
-  // Break up the uninterrupted strip between the office and Starke.
+  // Break up the uninterrupted strip between the studio and Starke.
   // Each raised return stops before the north-south sidewalk.
   const verge = [
-    ...curve(office(17.1, 0.14), office(21.91, 0.14), office(21.91, 4.95)),
-    ...curve(office(22.21, 25.4), office(22.21, 29.95), office(17.1, 29.95))];
+    ...curve(studio(17.1, 0.14), studio(21.91, 0.14), studio(21.91, 4.95)),
+    ...curve(studio(22.21, 25.4), studio(22.21, 29.95), studio(17.1, 29.95))];
   grass.shape(verge);
   curb(verge, kerbs, mass);
-  walks.ribbon([office(16.15, -1.88), office(16.15, 31.4), office(5.25, 31.4)], 1.73);
+  walks.ribbon([studio(16.15, -1.88), studio(16.15, 31.4), studio(5.25, 31.4)], 1.73);
   const corner = [
-    ...curve(office(30.55, 0.1), office(27.12, 0.1), office(27.12, 3.14)),
-    ...curve(office(27.46, 37.68), office(27.46, 41), office(30.82, 41))];
+    ...curve(studio(30.55, 0.1), studio(27.12, 0.1), studio(27.12, 3.14)),
+    ...curve(studio(27.46, 37.68), studio(27.46, 41), studio(30.82, 41))];
   grass.shape(corner);
   curb(corner, kerbs, mass);
   // The two lots sit at different angles to Starke. Use the actual
@@ -1338,7 +1356,7 @@ function eastCourts({ buildings, roads }, { brick, walks, grass, borders, landin
     return stations.map(p => p(0));
   }
   const starke = bank(-1, 43.45);
-  brick.shape([...starke, office(32.35, 41.45), office(31.1, 1.32)]);
+  brick.shape([...starke, studio(32.35, 41.45), studio(31.1, 1.32)]);
 
   // The showroom's side lane curves into a loading court facing
   // Starke. Carry the brick paving right around the turning head.
@@ -2258,7 +2276,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
     buildings.find(b => b.id === 613609601).ring, garden.shadows, garden.street, garden.tables);
   civicWalk(avenues, kerbs, asphalt, mass, garden, buildings);
   brookeWalk(paths, avenues, kerbs, asphalt, mass, buildings.find(b => b.id === 408624572).ring);
-  eastCourts({ buildings, roads }, avenues, kerbs, asphalt, mass);
+  eastCourts({ buildings, roads, paths }, avenues, kerbs, asphalt, mass);
   olneyCourt(roads.find(r => r.id === granbyDrive), avenues, kerbs, asphalt, mass);
   campusWalk(avenues, kerbs, asphalt, mass, paths, garden);
   collegeShops(avenues, kerbs, asphalt, mass);

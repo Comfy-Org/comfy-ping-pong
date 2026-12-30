@@ -5,29 +5,56 @@ import { display } from './GranbyRow.js';
 
 const { bronze, cornice, lintel, masonry, neonHouse, precast, recess, roofs, silver, slate, studioPaint, windows } = FRONTAGE;
 
-// Both lots run back from the east walk. Set the display wall behind
-// the piers and return the masonry at both ends of the recess.
-function frontage({ mass, brick, glass }, ring, top, inset, tone) {
-  const f = face(mass, ring[2], ring[3]);
-  const { length: w, point } = f;
-  const l = 0.46, r = w - l;
-  const a = point(l, -inset), b = point(r, -inset);
-  const lower = [...ring.slice(0, 3), point(l), a, b, point(r), ring[3]];
-  mass.block(lower, { top: 3.87, tone, edges: false });
-  mass.block(ring, { base: 3.87, top, tone, roof: roofs[1], soffit: true });
-  for (const [p, q] of [[ring[2], point(l)], [point(l), a], [b, point(r)], [point(r), ring[3]]]) {
-    brickFace(brick, p, q, 3.87, tone, 0, { scale: 1 });
+// The display glass turns back to a deeper pair of doors. Carry the
+// same splay through the front edge of the thin cantilevered slab.
+export const artsEntry = { width: 4.24, depth: 1.92, splay: 0.58, inset: 1.08 };
+
+function screenFront({ mass, glass, formwork }, f, court, rear, top, decks) {
+  const { length: w, point, band } = f;
+  const { width, depth, splay, inset } = artsEntry;
+  const l = (w - width) / 2, r = l + width;
+  const shop = [point(0), point(0.52), point(0.52, -inset), point(l - splay, -inset),
+    point(l, -depth), point(r, -depth), point(r + splay, -inset), point(w - 0.52, -inset),
+    point(w - 0.52), point(w)];
+  mass.block([rear, ...shop, court.point(0.54), court.point(0.54, -0.46),
+    court.point(court.length, -0.46)], { top: 3.87, tone: recess, edges: false });
+  for (let i = 0; i < shop.length - 1; i++) {
+    const a = shop[i], b = shop[i + 1];
+    if (i < 2 || i > 6) {
+      brickFace(formwork, a, b, 3.87, FRONTAGE.exchangeStone, 0, {});
+      continue;
+    }
+    const pane = face(mass, a, b);
+    display(glass, pane, pane.length / 2, pane.length, i === 4);
+    pane.band(0, pane.length, 3.74, 3.87, 0.16, bronze);
   }
-  const back = face(mass, a, b);
-  const width = back.length, door = width * 0.5;
-  for (const [from, to] of [[0, door - 2.12], [door + 2.12, width]]) {
-    display(glass, back, (from + to) / 2, to - from, false);
+
+  // Mount the painted blades between a continuous sill and soffit.
+  // Reverse their cant at the doors so the sightlines open to the entry.
+  const colours = [studioPaint[5], studioPaint[0], neonHouse, studioPaint[1]];
+  for (const side of [-1, 1]) {
+    const [a, b] = side < 0 ? [0.52, l - splay] : [r + splay, w - 0.52];
+    band(a, b, 0, 0.43, -0.12, slate, -1.09);
+    band(a, b, 0.39, 0.49, -0.07, silver, -1.04);
+    const pitch = (b - a) / 8;
+    for (let j = 0; j < 8; j++) {
+      const t = a + (j + 0.5) * pitch;
+      const back = t + side * 0.28;
+      const fin = [point(t - 0.052, -0.16), point(t + 0.052, -0.16),
+        point(back + 0.052, -0.88), point(back - 0.052, -0.88)];
+      const k = side < 0 ? j : 7 - j;
+      const split = 1.14 + 0.24 * k;
+      mass.block(fin, { base: 0.49, top: split, tone: colours[Math.floor(k / 2)], edges: false });
+      mass.block(fin, { base: split, top: 3.87, tone: colours[3 - Math.floor(k / 2)], edges: false });
+    }
   }
-  display(glass, back, door, 4.24, true);
-  for (const t of [w / 2 - 2.12, w / 2 + 2.12]) {
-    f.band(t - 0.14, t + 0.14, 0, 3.87, -0.08, tone, -inset);
-  }
-  return f;
+  const slab = [point(0, 0.76), point(l - splay, 0.76), point(l, 1.52), point(r, 1.52),
+    point(r + splay, 0.76), point(w, 0.76), point(w, -2.1), point(0, -2.1)];
+  mass.block(slab, { base: 3.87, top: 4.13, tone: lintel, roof: roofs[1], soffit: true, edges: false });
+  roofSheets(decks, slab, 4.15, 0);
+  band(l - splay, r + splay, 3.73, 3.87, 0.76, bronze, -depth);
+  band(0, w, 4.13, top, 0.012, FRONTAGE.exchangeStone, -0.48);
+  brickFace(formwork, point(0, 0.012), point(w, 0.012), top, FRONTAGE.exchangeStone, 4.13, { scale: 1.8 });
 }
 
 // Original painted folds on the blank party walls. All colours share
@@ -47,50 +74,76 @@ function folds(mass, { length: w, rect }, height, colours, cells, sweep) {
   }
 }
 
-// 724–726 Granby. A single low modernist office under a thin slab.
-// Shade the recessed shopfront with a screen of canted metal blades.
-export function telegraph(granby, { ring, top }) {
+// Each monitor rises from a flashed curb. The two banks of sloping
+// glass meet at a capped ridge below the height of the adjoining shops.
+function roofLight(mass, { rect, length: w, band }, d, deck) {
+  const end = 2.4, pitch = (w - 2 * end) / 8;
+  band(end - 0.14, w - end + 0.14, deck, deck + 0.28, -d + 1.96, slate, -d - 1.96);
+  const light = (l, r, half) => rect(l, r, -d + half, -d - half);
+  for (let i = 0; i < 8; i++) {
+    const l = end + i * pitch;
+    mass.loft(light(l, l + pitch, 1.86), light(l, l + pitch, 0.09),
+      deck + 0.28, deck + 0.97, windows[i % 3], { cap: true });
+  }
+  for (let i = 0; i <= 8; i++) {
+    const t = end + i * pitch;
+    const rail = width => light(t - 0.053, t + 0.053, width);
+    mass.loft(rail(1.96), rail(0.12), deck + 0.28, deck + 1.04, silver, { cap: true });
+  }
+  band(end - 0.1, w - end + 0.1, deck + 0.94, deck + 1.08, -d + 0.16, silver, -d - 0.16);
+}
+
+// The low modernist block faces Granby behind a folded screen. Recess
+// the long court elevation between piers and step down at the rear.
+export function telegraph(granby, { ring, top }, glass, decks) {
   const { mass, formwork } = granby;
-  const f = frontage(granby, ring, top, 1.12, masonry[3]);
-  const { length: w, band, rect } = f;
-  around(mass, ring, (wall, i) => {
-    const { point, length, band, panel } = wall;
-    if (i !== 1) brickFace(formwork, point(0), point(length), top, FRONTAGE.exchangeStone, i === 2 ? 3.87 : 0);
-    band(0, length, top - 0.16, top + 0.17, 0.17, silver, -0.3);
-    if (i === 2) return;
-    band(0, length, 0, 0.18, 0.09, slate);
-    if (i === 1) {
-      const colours = [slate, neonHouse, studioPaint[5], studioPaint[3], precast, studioPaint[0], neonHouse];
-      folds(mass, wall, top - 0.34, colours, 16, [-0.43, 0.48, 0.1]);
-    } else if (i === 3) {
-      for (let j = 0; j < 6; j++) {
-        const x = 1.45 + j * 4.63;
-        windowBay(wall, x + 1.81, 3.62, 2.35, 1.43, j, 0, 4);
-        band(x - 0.37, x - 0.12, 0, top - 0.16, 0.21, precast);
-      }
-    } else {
-      for (const x of [2.7, 10.7]) {
-        band(x - 1.43, x + 1.43, 0, 3.2, 0.1, slate);
-        panel(x - 1.32, x + 1.32, 0.08, 3.05, windows[1], 0.13);
-        band(x - 1.74, x + 1.74, 3.19, 3.4, 1.15, silver);
-      }
-    }
-  });
-  band(-0.17, w + 0.17, 3.86, 4.03, 1.47, slate, -1.15);
-  band(-0.21, w + 0.21, 4.03, 4.23, 1.52, lintel, -1.16);
-  for (let i = 0; i < 22; i++) {
-    const x = 0.46 + (w - 0.92) * i / 21;
-    if (Math.abs(x - w / 2) < 2) continue;
-    const fin = [f.point(x, -0.33), f.point(x + 0.09, -0.33), f.point(x - 0.17, -0.94), f.point(x - 0.26, -0.94)];
-    mass.block(fin, { base: 0.43, top: 3.86, tone: neonHouse, edges: false });
+  const front = face(mass, ring[2], ring[3]);
+  const south = face(mass, ring[1], ring[2]);
+  const court = face(mass, ring[3], ring[0]);
+  const end = face(mass, ring[0], ring[1]);
+  screenFront(granby, front, court, ring[1], top, decks);
+  folds(mass, south, 3.69, [slate, neonHouse, studioPaint[5], studioPaint[3], precast, studioPaint[0], neonHouse],
+    16, [-0.43, 0.48, 0.1]);
+  south.band(0, south.length, 0, 0.18, 0.09, slate);
+  for (const x of [2.7, 10.7]) {
+    end.band(x - 1.43, x + 1.43, 0, 3.2, 0.1, slate);
+    end.panel(x - 1.32, x + 1.32, 0.08, 3.05, windows[1], 0.13);
+    end.band(x - 1.74, x + 1.74, 3.19, 3.4, 1.15, silver);
   }
-  band(0.31, w - 0.31, top, top + 0.35, -0.04, precast, -0.41);
-  // Low roof monitors behind the fascia, set below the main sightline.
-  for (const d of [10, 16.8]) {
-    mass.block(rect(2.3, w - 2.3, -d, -d - 4.35), { base: top, top: top + 0.38, tone: slate });
-    mass.loft(rect(2.12, w - 2.12, -d + 0.11, -d - 4.47), rect(2.48, w - 2.48, -d - 1, -d - 3.32),
-      top + 0.38, top + 0.83, roofs[0], { cap: true, soffit: true });
+  brickFace(formwork, ring[0], ring[1], 3.87, FRONTAGE.exchangeStone);
+  const { point, length, band } = court;
+  const pitch = (length - 0.54) / 6;
+  for (let i = 0; i <= 6; i++) {
+    const a = i * pitch;
+    band(a, a + 0.54, 0, 3.87, 0, precast, -0.53);
+    if (i === 6) break;
+    const l = a + 0.54, r = a + pitch;
+    band(l, r, 0, 1.86, -0.15, precast, -0.48);
+    brickFace(formwork, point(l, -0.15), point(r, -0.15), 1.86, FRONTAGE.exchangeStone, 0, { offset: l });
+    band(l, r, 1.86, 2.03, -0.04, silver, -0.48);
+    const inset = face(mass, point(l, -0.46), point(r, -0.46));
+    lights(glass, inset, 0, inset.length, 2.03, 3.31, 4, bronze, i);
+    lights(glass, inset, 0, inset.length, 3.31, 3.87, 4, bronze, i + 1);
   }
+
+  const split = 4 * pitch + 0.27;
+  const seam = [south.point(south.length - split), court.point(split)];
+  const main = [seam[0], ring[2], ring[3], seam[1]];
+  const rear = [ring[0], ring[1], ...seam];
+  for (const outline of [main, rear]) {
+    const head = outline === main ? top : top - 0.48;
+    const deck = head - 0.32;
+    mass.block(outline, { base: 3.87, top: deck, tone: slate, roof: roofs[1], soffit: true, edges: false });
+    roofSheets(decks, outline, deck + 0.025, 1);
+    around(mass, outline, ({ point, length, band }, i) => {
+      if (outline === main ? i === 1 : i === 2) return;
+      band(0, length, 3.87, head, 0.015, precast, -0.32);
+      brickFace(formwork, point(0, 0.015), point(length, 0.015), head, FRONTAGE.exchangeStone, 3.87, { scale: 1.8 });
+      band(0, length, head, head + 0.13, 0.14, silver, -0.37);
+    });
+  }
+  front.band(0, front.length, top, top + 0.13, 0.14, silver, -0.48);
+  for (const d of [7.3, 14.4]) roofLight(mass, front, d, top - 0.32);
 }
 
 // An original field of broken ribbons on the court wall. Rotate the
