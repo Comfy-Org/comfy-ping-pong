@@ -6,28 +6,47 @@ import { brickFace, face } from './StreetFront.js';
 
 const { tires, recess, slate, windows, officeGlass, sky, silver, cornice, masonry, roofs, bronze, paint } = FRONTAGE;
 
-function windowGroup(glass, f, bottom, top, seed, count = 3, transoms = true) {
-  const { length: w, point, panel, band } = f;
+// The penthouse has uninterrupted full-height glass.
+function terraceGlass(glass, { length: w, point, panel, band }, bottom, top, seed, count) {
   const pitch = w / count;
   panel(0, w, bottom, top, tires, 0);
   for (let i = 0; i < count; i++) {
     const a = pitch * i;
-    // The sash sits proud of the glass. The outer lights have
-    // independent lower vents with a narrower inside rebate.
     if (i) band(a - 0.045, a + 0.045, bottom + 0.03, top - 0.03, 0.114, tires);
-    if (transoms && i !== 1) {
-      const l = a + 0.097, r = a + pitch - 0.097;
-      for (const x of [l, r]) panel(x - 0.025, x + 0.025, bottom + 0.12, bottom + 0.54, slate, 0.066);
-      panel(l, r, bottom + 0.12, bottom + 0.165, slate, 0.066);
-    }
     const tint = officeGlass[(seed + i) % 4];
     glass.panel(point(a + 0.057), point(a + pitch - 0.057), bottom + 0.1, top - 0.1,
       windows[2], 0.036, (seed + i) % 5 ? tint : sky);
   }
-  if (transoms) {
-    for (const y of [bottom + 0.54, top - 0.57]) band(0, w, y, y + 0.085, 0.093, tires);
-  }
   for (const u of [0, w]) band(u - 0.065, u + 0.065, bottom, top, 0.14, tires);
+}
+
+// Below the terraces each opening is a mirrored pair. Narrow sidelights
+// flank the wider panes and a rounded centre post stands clear of both rails.
+function drumWindows(mass, glass, { length: w, point, panel, band }, bottom, top, seed) {
+  const mid = w / 2, side = w * 0.19;
+  const rail = bottom + 0.56, transom = top - 0.72;
+  panel(0, w, bottom, top, tires, 0);
+  for (const u of [side, w - side]) band(u - 0.033, u + 0.033, bottom, top, 0.118, tires);
+  for (const y of [rail, transom]) band(0, w, y - 0.063, y + 0.063, 0.106, tires);
+
+  const post = Array.from({ length: 7 }, (_, k) => {
+    const a = k * Math.PI / 6;
+    return point(mid - 0.137 * Math.cos(a), 0.016 + 0.265 * Math.sin(a));
+  });
+  mass.block(post, { base: bottom, top, tone: windows[0], edges: false });
+
+  // The high panes sit in the shadow of the projecting slab. Carry the
+  // sky reflection up the tall lights and set the low vents back in the sash.
+  const panes = [[0.063, side - 0.036], [side + 0.036, mid - 0.137]];
+  for (const [l, r] of panes) {
+    for (const [left, right] of [[l, r], [w - r, w - l]]) {
+      const a = point(left), b = point(right);
+      const tint = officeGlass[(seed + (left > mid ? 1 : 0)) % officeGlass.length];
+      glass.panel(a, b, bottom + 0.114, rail - 0.063, windows[2], 0.032, tint);
+      glass.panel(a, b, rail + 0.063, transom - 0.063, tint, 0.069, sky);
+      glass.panel(a, b, transom + 0.063, top - 0.104, sky, 0.069, windows[2]);
+    }
+  }
 }
 
 // Beam ends on either side of the tall centre light. Turn the cast
@@ -429,13 +448,13 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
   course(0.11, shoulder - 0.11, shoulder, masonry[1]);
   course(0.19, shoulder, shoulder + 0.142, edge);
 
-  function shaft(i, offset, r, base, high) {
+  function shaft(i, offset, r, base, high, tone = graphite) {
     const [px, pz] = at(i - 0.5, offset);
     const column = Array.from({ length: 12 }, (_, k) => {
       const a = k * Math.PI / 6;
       return [px + r * Math.cos(a), pz + r * Math.sin(a)];
     });
-    mass.block(column, { base, top: high, tone: graphite, edges: false });
+    mass.block(column, { base, top: high, tone, edges: false });
   }
 
   // Bend each half of the blue-grey infill to its own chord. Fold
@@ -461,7 +480,7 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
   const tiers = 5, pitch = (rim - shoulder) / tiers;
   course(-1.48, shoulder, rim, tires);
   for (let i = 0; i < bays; i++) {
-    shaft(i, -0.23, 0.294, shoulder, rim - 0.68);
+    shaft(i, -0.23, 0.294, shoulder, rim - 0.68, windows[0]);
     const f = chord(i, 1, -0.66);
     const w = f.length, inset = 0.13;
     const frame = face(mass, f.point(inset), f.point(w - inset));
@@ -470,7 +489,7 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
       const head = y + pitch - (j === tiers - 1 ? 0.69 : 0.24);
       if (i % 2) cladding(i, y + 0.13, head);
       else {
-        windowGroup(glass, frame, y + 0.13, head, i + j * 3);
+        drumWindows(mass, glass, frame, y + 0.13, head, i + j * 3);
         f.band(0, w, y + 0.11, y + 0.19, 0.51, graphite, -0.88);
         f.band(0, w, head - 0.07, head + 0.03, 0.46, tires, -0.88);
         for (const t of [0, w - inset]) f.band(t, t + inset, y, head, 0.43, tires, -0.88);
@@ -516,14 +535,14 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
       penthouse.push(at(i + 0.5, d - 0.12));
       const wall = face(mass, at(i + 0.5, d), at(i + 0.5, depth(i + 1)));
       const frame = face(mass, wall.point(0, 0.04), wall.point(wall.length, 0.04));
-      windowGroup(glass, frame, sill, head, i, 2, false);
+      terraceGlass(glass, frame, sill, head, i, 2);
       frame.band(0, frame.length, head - 0.62, head - 0.54, 0.12, tires);
       // Close the short open end from the column to the adjacent bow.
       // Reverse the chord at the far end so both panes face outwards.
       const post = at(i + 0.5, column), jamb = at(i + 0.5, bow);
       terraceGuard(glass, d === bow ? face(mass, jamb, post) : face(mass, post, jamb), sill, 1);
     }
-    windowGroup(glass, f, sill, head, 3 * i, 3, false);
+    terraceGlass(glass, f, sill, head, 3 * i, 3);
     f.band(0, f.length, head - 0.62, head - 0.54, 0.12, tires);
     if (d === bow) continue;
     terraceGuard(glass, chord(i, 1, column), sill, 2);
