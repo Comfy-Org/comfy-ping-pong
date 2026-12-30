@@ -3287,6 +3287,26 @@ test('mixed groups size fixed batches once and leave animated and instanced sibl
   assert.equal(source.drawRange.count, Infinity);
 });
 
+test('range callbacks receive the build result once per selected mesh at installation', async t => {
+  for (const padded of [false, true]) {
+    const result = { group: new Mesh(new BoxGeometry()), size: 2, padding: 0.25 };
+    const size = t.mock.fn((mesh, built) => built.size);
+    const margin = t.mock.fn((mesh, built) => built.padding);
+    const chunks = new CityChunks(new Group(), [{
+      id: 'row', bounds, cullRanges: true, rangeSize: size, rangePadding: padded ? margin : 0,
+      load: async () => ({}), build: () => result,
+    }]);
+    await chunks.preloadId('row');
+    chunks.update(at(0));
+    chunks.update(at(-1));
+    for (const callback of padded ? [size, margin] : [size]) {
+      assert.equal(callback.mock.callCount(), 1);
+      assert.equal(callback.mock.calls[0].arguments[0], result.group);
+      assert.equal(callback.mock.calls[0].arguments[1], result);
+    }
+  }
+});
+
 test('a bad per-mesh size leaves all tiers detached and allows a corrected retry', async () => {
   const parent = new Group(), source = new BoxGeometry();
   const near = new Mesh(source), far = new Mesh(source);

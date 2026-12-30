@@ -53,7 +53,8 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * gaps too. It trades a dynamic index buffer for fewer submitted primitives.
  * Keep picking independent of face indices, which can change with the view.
  * rangeSize sets the number of triangles or segments per box (default 512).
- * A rangeSize(mesh) callback runs once per selected batch at installation.
+ * A rangeSize(mesh, result) callback runs once per selected batch at installation.
+ * The build result can supply range boundaries recorded during assembly.
  * Use a positive integer or undefined for the default. Both modes
  * also accept an array of positive counts in source order, starting at
  * drawRange.start. Any remaining primitives form one final range.
@@ -61,7 +62,7 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * installation. Only this explicit selector can opt Points into trimming,
  * with rangeSize counted in points. Keep visibility fixed. For bounded
  * motion, rangePadding expands each range's initial box in world units.
- * A rangePadding(mesh) callback runs once per selected batch. Include the full motion in
+ * A rangePadding(mesh, result) callback runs once per selected batch. Include the full motion in
  * manifest bounds. addStatic expands its measured bounds automatically.
  * For a transparent InstancedMesh child, return 'bounds' from cullRanges
  * to test its whole draw without packing or changing instance order.
@@ -218,15 +219,15 @@ export class CityChunks {
       padding = new Map();
       let margin = 0;
       sizes = batchSizes([group, mid, far, distant], c.rangeFilter, mesh => {
-        const value = c.rangePadding(mesh);
+        const value = c.rangePadding(mesh, result);
         if (!Number.isFinite(value) || value < 0) throw new RangeError('Invalid city chunk rangePadding');
         margin = Math.max(margin, value);
         padding.set(mesh, value);
-        return typeof c.rangeSize === 'function' ? c.rangeSize(mesh) : c.rangeSize;
+        return typeof c.rangeSize === 'function' ? c.rangeSize(mesh, result) : c.rangeSize;
       });
       if (measuredBox && margin) c.bounds = boxBounds(measuredBox.expandByScalar(margin));
     } else if (c.ranges && typeof sizes === 'function') {
-      sizes = batchSizes([group, mid, far, distant], c.rangeFilter, sizes);
+      sizes = batchSizes([group, mid, far, distant], c.rangeFilter, sizes, result);
     }
     installTier(this, c, group, 'full', sizes, padding);
     if (mid) installTier(this, c, mid, 'detail', sizes, padding);
