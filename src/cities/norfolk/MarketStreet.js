@@ -35,10 +35,10 @@ export function courtRim(line, side, kerbs, mass, borders, closed = false) {
   return stations;
 }
 
-// A shallow V between the median curb and the yellow edge. Use the
+// A shallow V along the traffic side of the curb. Use the
 // same normals for the two shoulders of the pan and the painted line,
 // including the short wedges where the two planting beds turn back.
-function medianPan(mass, stations) {
+function gutterPan(mass, stations) {
   for (let i = 1; i < stations.length; i++) {
     const a = stations[i - 1], b = stations[i];
     const { length } = edgeFrame(a(0), b(0));
@@ -173,10 +173,15 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
       return a.map((v, j) => s ** 3 * v + 3 * s * t * (s * b[j] + t * c[j]) + t ** 3 * end[j]);
     });
   };
+  // The diagonal passes the lawns on a broad curve, then runs
+  // straight to the tighter turn at the fork. Share the two tangents
+  // with the garage flare and the gutter below the inlet.
+  const shoulder = [254.86, 340.12], control = [268.6, 349.56];
+  const tangent = [273.91, 354.72], elbow = [290.92, 371.26];
   const outer = [
-    ...flare(throat.length, 4.4, [254.86, 340.64], [261.36, 345.05]),
-    [261.36, 345.05], [267.84, 349.66], [273.91, 354.72],
-    ...bend([290.92, 371.26], [295.48, 375.74], [291.19, 382.79]),
+    ...flare(throat.length, 4.4, shoulder, control),
+    ...bend(shoulder, control, tangent).slice(1),
+    ...bend(elbow, [295.48, 375.74], [291.19, 382.79]),
   ];
   const inner = [...flare(0, 8.6, [269.02, 326.45], [276.54, 331.65]),
     [276.54, 331.65], [284.4, 339.08], [295.51, 349.91], [301.05, 354.76]];
@@ -236,11 +241,14 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   // Drop the curb across the promenade, with the two sloped ends
   // outside the flush part of the garage apron.
   rim(outer.slice(0, 3));
-  rim(street.slice(4));
+  const verge = rim(street.slice(4));
+  // Start beyond the lowered sidewalk crossing. End where the
+  // Cumberland channel takes over on the far side of the turn.
+  gutterPan(mass, verge.slice(1, outer.length - 4));
   // Set the grates off the long straight kerbs. These lines are
   // already on the gutter itself so no road half-width is needed.
   const drain = (a, b, side) => eastGutter(avenues, mass, garden.shadows, garden.drains, a, b, side, 0);
-  drain(outer[13], outer[14], -1);
+  drain(tangent, elbow, -1);
   drain(west(6), approach[0], -1);
   // Carry the Cumberland gutter out of the lowered crossing and land
   // on the same offset as the south deck walk. Fill to the centreline.
@@ -356,9 +364,9 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   // in the same plane as the two carriageways.
   const island = [
     ...bend([260.75, 334.75], [256.84, 331.27], [261.83, 332.39]),
-    [268.77, 335.99], [275.9, 342.04], [286.42, 352.14],
+    ...bend([266.05, 334.58], [270.78, 337.03], [275.9, 342.04]),
     ...bend([296.4, 361.81], [301.18, 368.39], [294.88, 364.18]),
-    [278.99, 349.03], [271.58, 342.92],
+    ...bend([278.99, 349.03], [272.41, 342.76], [265.78, 338.54]),
   ];
   // Cut right through the asphalt batch for the centre planting.
   // The paired one-way links merge at Cumberland, leaving no strip
@@ -368,7 +376,7 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   garden.turf.shape(island);
   const median = courtRim(island, 1, kerbs, mass, borders, true);
   yellow.ribbon(median.map(at => at(-0.29)), 0.11, false);
-  medianPan(mass, median);
+  gutterPan(mass, median);
   // Share the bends with the mulch bed. Set the hedge back at each
   // bend for a low drift of flowers, and taper it towards the noses.
   // Each centre carries the half-width clear of the brick edging.
@@ -395,7 +403,7 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
     const { point } = edgeFrame(corner, tip);
     return [d => point(0.15, sign * d * 0.12), d => point(0.86, sign * d)];
   };
-  medianPan(mass, [...stop(right, tipA, -1), ...rimStations.slice(0, -3), ...stop(left, tipB, 1).reverse()]);
+  gutterPan(mass, [...stop(right, tipA, -1), ...rimStations.slice(0, -3), ...stop(left, tipB, 1).reverse()]);
   // Fit the opposing walk between Cumberland and the parking court.
   // The gap at its lower end accepts the full width of the crossing.
   const far = [[309.73, 387.17], ...bend([305.42, 384.18], [301.27, 381.29], [298.52, 385.64]),
