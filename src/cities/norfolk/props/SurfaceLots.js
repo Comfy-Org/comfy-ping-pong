@@ -3,7 +3,7 @@ import { FRONTAGE as tone } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { lotPlan } from './LotPlan.js';
 import { LotPaving, accessPairs } from './LotPaving.js';
-import { lotFittings, islandRim, islandKerbs, stopBase, lampCrown } from './LotFittings.js';
+import { lotFittings, courtIsland, plantedIsland, stopBase, lampCrown } from './LotFittings.js';
 
 // The Market Street court keeps its own approach and original bays.
 const marketCourt = 1195338300;
@@ -70,13 +70,17 @@ function islandShrub(shrubs, bay, side, direction) {
 function island(bay, lamp, turf, shrubs, mass, shadows, colliders, trees) {
   const { at, x, z, seed, yaw } = bay;
   const place = ([u, v]) => at(u, v);
-  // The concrete rises around a recessed bed. Build the rim in
-  // sections so the turf can share the existing ground layer.
-  turf.shape(islandRim(0).map(place));
-  for (const [i, block] of islandKerbs(bay.lot !== marketCourt).entries()) {
+  const { rim, kerbs } = bay.lot === marketCourt ? courtIsland : plantedIsland;
+  turf.shape(rim.map(place));
+  for (const [i, block] of kerbs.entries()) {
     const stone = block.map(place);
     if (bay.lot === marketCourt) mass.loft(stone, stone, 0, 0.16, i % 2 ? tone.cornice : tone.precast, { cap: true });
-    else mass.loft(stone, stone, 0, 0.128, tone.cornice);
+    else {
+      // One open-topped wall per side, closed across the inlet jambs.
+      for (let j = 0; j < stone.length; j++) {
+        mass.panel(stone[j], stone[(j + 1) % stone.length], 0, 0.128, tone.cornice, 0);
+      }
+    }
   }
   if (bay.lot !== marketCourt) shadows.pad(x, STREET, z, 2.25, 4.37, yaw, 0.38, 0.45);
   if (lamp) light(bay, mass, shadows, colliders);

@@ -85,30 +85,41 @@ function trenchCasting() {
   return m.geometry();
 }
 
-export function islandRim(inset) {
+function courtRim(inset) {
   const w = 1.21 - inset, d = 2.34 - inset, r = 0.53 - inset * 0.56;
   return [[-w + r, -d], [w - r, -d], [w, -d + r], [w, d - r],
     [w - r, d], [-w + r, d], [-w, d - r], [-w, -d + r]];
 }
 
-// Use the same cut lines for the shadow-casting kerb and its separate
-// instanced coping. At each nose the opening flares towards the aisle.
-const outside = islandRim(0), inside = islandRim(0.22);
-const mouth = 0.35, throat = 0.26;
+// Market Street retains its closed, eight-piece surround.
+const court = courtRim(0), courtBed = courtRim(0.22);
+export const courtIsland = {
+  rim: court,
+  kerbs: court.map((a, i) => {
+    const j = (i + 1) % court.length;
+    return [a, court[j], courtBed[j], courtBed[i]];
+  }),
+};
 
-export function islandKerbs(inlets) {
-  const blocks = [];
-  for (let i = 0; i < outside.length; i++) {
-    const j = (i + 1) % outside.length;
-    const a = outside[i], b = outside[j], c = inside[j], d = inside[i];
-    if (inlets && i % 4 === 0) {
-      const side = Math.sign(a[0]);
-      blocks.push([a, [side * mouth, a[1]], [side * throat, d[1]], d],
-        [[-side * mouth, b[1]], b, c, [-side * throat, c[1]]]);
-    } else blocks.push([a, b, c, d]);
-  }
-  return blocks;
+// One side runs from grate to grate. Sweep the shoulders back to the
+// straight kerb inside the bay, keeping the mouths wider than the throats.
+const mouth = 0.35, throat = 0.26, tangent = 1.31, bend = 6;
+function islandSide(width, depth, opening) {
+  const arc = Array.from({ length: bend + 1 }, (_, i) => {
+    const angle = i * Math.PI / (2 * bend);
+    return [opening + (width - opening) * Math.sin(angle),
+      -tangent - (depth - tangent) * Math.cos(angle)];
+  });
+  return [...arc, ...arc.slice().reverse().map(([x, z]) => [x, -z])];
 }
+
+const outside = islandSide(1.21, 2.34, mouth), inside = islandSide(0.99, 2.12, throat);
+const opposite = points => points.map(([x, z]) => [-x, -z]);
+const kerb = [...outside, ...inside.slice().reverse()];
+export const plantedIsland = {
+  rim: [...outside, ...opposite(outside)],
+  kerbs: [kerb, opposite(kerb)],
+};
 
 // A shallow cast sill between the two kerb ends. The splayed wings
 // rise away from the grate, leaving its bars just above the asphalt.
@@ -145,18 +156,18 @@ function islandInlet(m, side) {
   }
 }
 
-// Run the soil right up to the inner kerb, with a row of vertices at
-// each mitre. Darken the mulch under the two shrubs and the central stem.
-function mulch(inner) {
-  const [width, corner] = inner[3], [shoulder, end] = inner[4];
-  const bed = new PlaneGeometry(2, 2, 10, 20).rotateX(-Math.PI / 2).toNonIndexed();
+// Match each row of mulch to the corresponding inner kerb chord so
+// the soil meets the sweep right up to the retaining lip at the inlet.
+function mulch() {
+  const straight = 4, rows = straight + bend;
+  const bed = new PlaneGeometry(2, 2, 10, 2 * rows).rotateX(-Math.PI / 2).toNonIndexed();
   const p = bed.attributes.position, rgb = [];
   const bark = new Color(tone.hotelGlass[0]);
   for (let i = 0; i < p.count; i++) {
     const u = p.getX(i), v = p.getZ(i);
-    const edge = Math.max(0, (Math.abs(v) - 0.8) * 5);
-    const x = u * (width - edge * (width - shoulder));
-    const z = Math.sign(v) * (corner * Math.min(1, Math.abs(v) / 0.8) + edge * (end - corner));
+    const row = Math.round(Math.abs(v) * rows);
+    const [width, depth] = inside[Math.min(bend, rows - row)];
+    const x = u * width, z = row < straight ? v * rows * tangent / straight : -Math.sign(v) * depth;
     const grain = Math.sin(x * 74 + z * 37) * Math.cos(z * 51 - x * 17);
     const lip = Math.max(Math.abs(u), Math.abs(v)) ** 9;
     const bush = Math.hypot(Math.abs(x) - 0.34, Math.abs(z) - 1.17) / 0.76;
@@ -169,23 +180,29 @@ function mulch(inner) {
   return bed.setAttribute('color', new Float32BufferAttribute(rgb, 3));
 }
 
-// The perimeter is the original octagon. Split long sides into
-// individual lengths, then draw the arris back from every joint.
+// The bevel follows each curved casting continuously. Tool the joints
+// only at the inlet, the tangents and the middle of each straight run.
 function islandCap() {
   const m = new Massing();
   const mix = (a, b, t) => a.map((v, k) => v + t * (b[k] - v));
-  for (const [i, [a, b, c, d]] of islandKerbs(true).entries()) {
-    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.4);
-    for (let k = 0; k < n; k++) {
-      const point = (u, v) => mix(mix(a, b, (k + u) / n), mix(d, c, (k + u) / n), v);
-      const cut = t => [point(t, t * 5), point(1 - t, t * 5),
-        point(1 - t, 1 - t * 5), point(t, 1 - t * 5)];
-      m.loft(cut(0), cut(0.015), 0.128, 0.16, (i + k) % 3 ? tone.precast : tone.roofs[2], { cap: true });
+  const joint = i => i === 0 || i === bend || i === bend + 1 || i === outside.length - 1;
+  for (let i = 0; i < outside.length - 1; i++) {
+    const a = outside[i], b = outside[i + 1], c = inside[i + 1], d = inside[i];
+    const count = i === bend ? 2 : 1;
+    const gap = 0.012 * count / Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (let k = 0; k < count; k++) {
+      const point = (u, v) => mix(mix(a, b, (k + u) / count), mix(d, c, (k + u) / count), v);
+      const cut = (lo, hi, inset) => [point(lo, inset), point(hi, inset),
+        point(hi, 1 - inset), point(lo, 1 - inset)];
+      const base = cut(0, 1, 0), top = cut(joint(i) ? gap : 0, joint(i + 1) ? 1 - gap : 1, 0.075);
+      const color = k ? tone.roofs[2] : tone.precast;
+      m.loft(base, top, 0.128, 0.16, color, { cap: true });
+      m.loft(opposite(base), opposite(top), 0.128, 0.16, color, { cap: true });
     }
   }
   // Cluster the folded blades around the two noses and the sides of
   // the post. The tree islands share this same open centre.
-  const plants = new Parts().add(mulch(inside));
+  const plants = new Parts().add(mulch());
   for (const side of [-1, 1]) {
     islandInlet(m, side);
     tuft(plants, side * 0.59, 0.036, -side * 0.28, 0.34, side * 1.8);
