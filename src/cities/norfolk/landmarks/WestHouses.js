@@ -1,4 +1,5 @@
-import { stoopTrim, transom } from './Yarmouth.js';
+import { basementGrille, stoopTrim, transom } from './Yarmouth.js';
+import { curvedBands } from './BoulevardShops.js';
 import { brickFace, canopy, face } from './StreetFront.js';
 import { FRONTAGE as t } from '../materials.js';
 
@@ -100,6 +101,52 @@ export function terraceSash(mass, glass, f, l, r, sill, head, seed) {
   const slab = d => rect(l - 0.12, r + 0.12, d, -sashBack);
   band(l - 0.12, r + 0.12, sill - 0.11, sill - 0.036, 0.14, t.precast, -sashBack);
   mass.loft(slab(0.14), slab(-0.209), sill - 0.036, sill, t.precast, { cap: true });
+}
+
+// The three short faces beside the Bute stoop form one timber bay.
+// Cut the sash pockets normal to each face but carry the rails and
+// cornice through the two angled corners on shared mitres.
+export function buteHouseBay(mass, glass, ring, top) {
+  const runs = ring.map((p, i) => ({ wall: face(mass, p, ring[(i + 1) % ring.length]) }));
+  const { floors, opening } = houseGrid(runs[4].wall.length, top, false);
+  return ring.flatMap((p, i) => {
+    if (i < 3 || i > 5) return [p];
+    const f = runs[i].wall, { point, length: w, band, panel } = f;
+    const course = curvedBands(mass, runs, i);
+    const l = 0.31, r = w - l;
+    course(0, w, 0, 0.49, 0.046, t.masonry[2], -sashBack);
+    if (i === 4) basementGrille(f, w / 2);
+    course(0, w, 0.49, 0.59, 0.119, t.precast, -sashBack);
+    for (const u of [0.14, w - 0.14]) {
+      band(u - 0.092, u + 0.092, 0.59, top - 0.34, 0.089, t.precast);
+      band(u - 0.046, u + 0.046, 0.59, top - 0.34, 0.107, t.lintel, 0.089);
+      const bracket = d => f.rect(u - 0.07, u + 0.07, d, 0.08);
+      mass.loft(bracket(0.13), bracket(0.234), top - 0.55, top - 0.24, t.lintel);
+    }
+    let start = 0.59;
+    for (let k = 0; k < floors; k++) {
+      const { sill, head } = opening(k);
+      course(0, w, start, sill - 0.11, 0.032, t.precast, -sashBack);
+      if (k) {
+        // Paired raised fields sit below the drip edge of the next sill.
+        for (const x of [w * 0.25, w * 0.75]) {
+          const half = w / 4 - 0.159;
+          panel(x - half, x + half, start + 0.078, sill - 0.19, t.cornice, 0.045);
+          band(x - half + 0.047, x + half - 0.047, start + 0.125, sill - 0.237, 0.069, t.lintel, 0.032);
+        }
+      }
+      for (const [a, b] of [[0, l], [r, w]]) {
+        band(a, b, sill - 0.11, head + 0.07, 0.032, t.precast);
+      }
+      terraceSash(mass, glass, f, l, r, sill, head, i + k);
+      start = head + 0.22;
+      course(0, w, head + 0.07, start, 0.118, t.lintel, -sashBack);
+    }
+    course(0, w, start, top - 0.23, 0.062, t.precast, -sashBack);
+    course(0, w, top - 0.23, top - 0.12, 0.24, t.bronze, -sashBack);
+    course(0, w, top - 0.12, top + 0.055, 0.29, t.lintel, -sashBack);
+    return [p, point(l), point(l, -sashBack), point(r, -sashBack), point(r)];
+  });
 }
 
 // Leave the pediment, columns and iron rails at the garden edge.
