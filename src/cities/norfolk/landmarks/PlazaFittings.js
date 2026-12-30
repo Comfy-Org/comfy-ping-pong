@@ -208,6 +208,10 @@ export function seatSlats(sites) {
   const pins = instances(mergeGeometries([-2, 0, 2].map(i =>
     new THREE.CylinderGeometry(0.012, 0.014, 0.005, 8).translate(0, 0.055, i * 0.113))),
     lampBrass(), 6 * bays, 'Flush seat pins');
+  // Straps already share every corner. Pins gain no further reuse past
+  // far, while the timber, loops and caps retain the distant tier.
+  straps.userData.lodLimit = false;
+  pins.userData.lodLimit = 'far';
   const arm = seatArm();
   const loops = instances(arm.frame, lampIron(), 4 * sites.length, 'Seat wall armrests');
   const caps = instances(arm.trim, lampBrass(), 4 * sites.length, 'Armrest fittings');

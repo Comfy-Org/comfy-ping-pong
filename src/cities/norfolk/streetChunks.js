@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, PlaneGeometry } from 'three';
+import { Group, PlaneGeometry } from 'three';
 import { CityChunks } from '../shared/CityChunks.js';
 import { nearbyPartRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { streetShelterId, transitIslandId } from './TransitLayout.js';
@@ -9,7 +9,7 @@ import {
   aluminium, bowlLining, bronze, castStone, concreteDeep, coping, domeSkin, entryTimber, flagCloth, foyerLight,
   galleryMetal, galleryShrubs, glazing, granite, hallScreenStone, lampGlass, lampIron, planterFinish, ribbed, roofDeck, satinMetal, stairStone, travertine,
 } from './materials.js';
-import { building, plan, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
+import { building, plan, PLAZA, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 
 // Count camera height so an aerial view can reuse vertices even on props
 // directly below it. Hold each tier for 12 m on either side of a cut.
@@ -37,10 +37,6 @@ const lampHardware = mesh => mesh.material !== lampGlass();
 // The station's folded roof pans also share all corners on their indexed grid.
 export const stationProps = filteredProps(avenueProps, mesh =>
   mesh.geometry instanceof PlaneGeometry ? false : mesh.userData.lodLimit ?? true);
-
-// The garden seat straps are single indexed boxes. Their face normals
-// prevent any further corner reuse. Keep culling them in both passes.
-export const gardenSeats = filteredProps(avenueProps, mesh => !(mesh.geometry instanceof BoxGeometry));
 
 // Sidewalk fittings share the avenue thresholds. Individual castings
 // can stop searching once no further corners can be reused.
@@ -71,6 +67,28 @@ function plazaRanges(surfaces) {
       if (material.transparent && !castShadow) return triangles <= 512 ? 2 : 48;
       return triangles <= 512 ? 12 : 192;
     },
+  };
+}
+
+const loadScope = () => import('./ScopeDistrict.js');
+
+// Include the two-metre flag sweep and the full fountain spray envelope.
+// Keep the material lookups local to installation and the arena download.
+function plazaGardens(shadows, benches) {
+  let ranges;
+  return {
+    id: 'plaza-gardens',
+    bounds: { minX: -85, maxX: 99, minZ: -130, maxZ: 97, minY: -4, maxY: 13 },
+    ...sidewalkProps,
+    load: loadScope,
+    build: ({ buildScopePlaza, gardenRanges }, arena) => {
+      const gardens = buildScopePlaza(PLAZA, arena, shadows, benches);
+      if (gardens) ranges = gardenRanges(gardens);
+      return { group: gardens?.group ?? new Group(), gardens };
+    },
+    cullRanges: mesh => ranges.cullRanges(mesh),
+    rangePadding: mesh => ranges.rangePadding(mesh),
+    rangeSize: mesh => ranges.rangeSize(mesh),
   };
 }
 
@@ -281,6 +299,7 @@ export function streetChunks(street, shadows, benches, mass) {
         return { group };
       },
     },
+    PLAZA && plazaGardens(shadows, benches),
     arena && {
       id: 'arena',
       // Split planting at gaps between beds and keep each canopy together.
@@ -318,7 +337,7 @@ export function streetChunks(street, shadows, benches, mass) {
         [concreteDeep(), 13.5, 384],
       ]),
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
-      load: () => import('./landmarks/ScopeArena.js'),
+      load: loadScope,
       build: ({ buildScopeArena }) => buildScopeArena(arena.ring, shadows),
     },
     {
