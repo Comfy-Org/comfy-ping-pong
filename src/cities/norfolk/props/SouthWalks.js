@@ -1,5 +1,5 @@
 import { FRONTAGE } from '../materials.js';
-import { boulevardRamps, boulevardRefuge, salterWalk, slipIsland, westBoulevard } from './VirginiaBeachWalk.js';
+import { boulevardRamps, boulevardRefuge, salterWalk, slipIsland, splitDrive, westBoulevard } from './VirginiaBeachWalk.js';
 import { rowDoors } from '../landmarks/YoungTerrace.js';
 import { boulevardFrontage } from './BoulevardFrontage.js';
 import { southCourts } from './SouthCourts.js';
@@ -170,10 +170,9 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   apron(20599914, [road(20599914)[1], ...road(1217201562)], 4.6);
   apron(47972534, road(47972534), 5.3);
   apron(690905438, [[-290, -504.7], ...road(1064295009).slice(1), ...road(690905438).slice(1)], 4.3);
-  pave([[-309.05, -482.13], [-303.36, -487.42]], 1.78);
   const shopWalk = [[-263.4, -502.4], [-249.1, -505.84]];
-  pave([[-298.73, -491.22], [-290.08, -497.02], [-280.7, -499.8], ...shopWalk,
-    [-231.7, -510.62], split[8], [-207.22, -492.28]]);
+  splitDrive({ downtown, borders, landings, crossingBed, drains, shadows, grass, brick, shrubs }, mass, roads,
+    [[-290.08, -497.02], [-280.7, -499.8], ...shopWalk, [-231.7, -510.62], split[8], [-207.22, -492.28]]);
   pave([[-282.6, -538.15], [-292.67, -529.65]]);
   pave([[-297.45, -525.42], loop[2]]);
   // Follow the loop behind the slip lane. Keep the tip of the
@@ -184,13 +183,10 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   slipIsland({ downtown, borders, landings, grass, walks, clay, brick, crossingBed }, mass,
     path(1303746795), path(1303746796));
   pave([turn[3], turn[2], [-228.4, -551.14], [-225.6, -547.16], [-222.89, -543.29]]);
-  banks(mass, borders, [[-318.73, -484.7], [-309.68, -493.23]], roads.get(20599914).width, [-1, 1], false);
   curb(1064295009, [[-285.52, -505.25], road(1064295009)[1], [-267.3, -508.64]], -1, false);
-  curb(1217201562, [[-304.06, -498.14], [-297.12, -503.28]], -1, false);
   curb(47972534, [[-245.1, -525.74], road(47972534)[3], [-280.94, -516.11]], 1);
   curb(1064295009, [[-288.9, -504.85], [-285.52, -505.25]], -1);
   curb(690905438, [[-262, -510.03], [-237.82, -516.32]], -1);
-  drive(1456900071, road(1456900071).slice(0, 3));
   drive(398987465, [[-303, -537.23], ...road(398987465).slice(1)]);
 
   // Salter and the long Virginia Beach frontages. Keep the far ends
