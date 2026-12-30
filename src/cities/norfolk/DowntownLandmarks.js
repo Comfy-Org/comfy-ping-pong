@@ -16,6 +16,10 @@ export { addAutoRow } from './landmarks/AutoRow.js';
 export { Brambleton, brambletonGround } from './landmarks/Brambleton.js';
 export { addEastBrambleton, eastCorner } from './landmarks/EastBrambleton.js';
 
+// The limestone batch extends from the courthouse to the Custom House.
+export { addSkyline } from './landmarks/Skyline.js';
+export { customHouse, customHouseId } from './landmarks/CustomHouse.js';
+
 // The southern paths and facades use the same row plan. All four
 // edges contribute to the street's material batches in footprint order.
 export { southWalks } from './props/SouthWalks.js';
