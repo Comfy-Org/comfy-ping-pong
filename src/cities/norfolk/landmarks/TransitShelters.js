@@ -164,7 +164,40 @@ function endCanopy({ axis, shell, spans, center, height }, arrival) {
   });
 }
 
-function clerestory({ axis, mass, shell, glass, spans, center, height }) {
+// The head follows the coping while the sill follows the wing below.
+// Keep the posts vertical and share both heights at every panel joint.
+function monitorLights({ mass, glass }, f, count, profile) {
+  const { point, length, band } = f;
+  const [x, z] = point(0), [dx, dz] = point(0, 1);
+  const nx = dx - x, nz = dz - z;
+  const pitch = length / count;
+  const joints = Array.from({ length: count + 1 }, (_, j) => profile(j / count));
+  const slate = new THREE.Color(t.slate), silver = new THREE.Color(t.silver);
+  const low = new THREE.Color(t.lancet), high = new THREE.Color(t.sky);
+  for (let j = 0; j < count; j++) {
+    const [sill, head] = joints[j], [nextSill, nextHead] = joints[j + 1];
+    // Slope the two edges independently, including the narrow rebates
+    // on either side of each pane. The face normal stays horizontal.
+    const strip = (batch, d, inset, edges, colour, upper = colour) => {
+      const end = u => {
+        const [px, pz] = point((j + u) * pitch, d);
+        const [base, cap] = edges(sill + (nextSill - sill) * u, head + (nextHead - head) * u);
+        return [[px, base, pz, nx, 0, nz, colour], [px, cap, pz, nx, 0, nz, upper]];
+      };
+      const [left, leftTop] = end(inset / pitch), [right, rightTop] = end(1 - inset / pitch);
+      for (const vertex of [left, rightTop, right, left, leftTop, rightTop]) batch._corner(...vertex);
+    };
+    strip(mass, 0, 0, (s, h) => [s - .18, h + .065], slate);
+    strip(glass, .024, .05, (s, h) => [s + .064, h - .06], low, high);
+    strip(mass, .032, 0, s => [s - .04, s + .046], silver);
+    strip(mass, .032, 0, (_, h) => [h - .042, h + .012], silver);
+    const l = j * pitch;
+    band(l - .036, l + .036, sill - .012, head + .006, .068, t.silver, -.035);
+  }
+}
+
+function clerestory(ctx) {
+  const { axis, mass, shell, spans, center, height } = ctx;
   const [a, b] = spans;
   const at = (s, d) => axis.point(s, center(s) + d);
   // A broad glazed clerestory tapers into the narrower slot. Wrap the
@@ -179,14 +212,10 @@ function clerestory({ axis, mass, shell, glass, spans, center, height }) {
     const [s, d] = rim[i - 1], [t1, d1] = rim[i];
     const f = face(mass, at(s, d), at(t1, d1));
     const n = Math.max(1, Math.round(f.length / 1.64));
-    for (let j = 0; j < n; j++) {
-      const l = j * f.length / n, r = (j + 1) * f.length / n;
-      const u = (j + .5) / n, along = s + (t1 - s) * u;
-      const y = cap(along), base = height(along, center(along) + d + (d1 - d) * u) + .12;
-      f.band(l, r, base, y - .04, 0, t.slate, -.14);
-      glass.panel(f.point(l + .048), f.point(r - .048), y - .92, y - .16, t.lancet, .025, t.sky);
-      f.band(l - .036, l + .036, base, y - .07, .068, t.silver);
-    }
+    monitorLights(ctx, f, n, u => {
+      const along = s + (t1 - s) * u;
+      return [height(along, center(along) + d + (d1 - d) * u) + .43, cap(along) - .18];
+    });
   }
   const half = arc.slice(0, 7).reverse();
   // A narrow chord at the tip avoids a collapsed row of panels.
@@ -233,7 +262,7 @@ function openSlot({ axis, shell, center, height }, a, b, panels) {
 }
 
 function vaults(ctx) {
-  const { axis, mass, glass, shell, spans, center, height } = ctx;
+  const { axis, mass, shell, spans, center, height } = ctx;
   const { point, band } = axis;
   for (let i = 2; i < spans.length - 1; i++) {
     const a = spans[i - 1], b = spans[i];
@@ -254,12 +283,13 @@ function vaults(ctx) {
     // Beyond the hall the same slot opens to the sky between the wings.
     if (i > 3) openSlot(ctx, a, b, panels);
     else {
-      skin(shell, 11, 2, (u, v, h) => {
+      const lights = 11;
+      skin(shell, lights, 2, (u, v, h) => {
         const s = a + u * (b - a), d = center(s) + slot * (1 - 2 * v);
         const [x, z] = point(s, d);
         return [x, height(s, d) + .35 * h, z];
       });
-      skin(shell, 11, 2, (u, v, h) => {
+      skin(shell, lights, 2, (u, v, h) => {
         const s = a + u * (b - a), d = center(s) + 1.64 - v * 3.28;
         const [x, z] = point(s, d);
         return [x, height(s, d) + .98 + .15 * h, z];
@@ -269,10 +299,7 @@ function vaults(ctx) {
         const c = center(s), y = height(s, c);
         const ends = [point(s, c + slot), point(s, c - slot)];
         const cap = face(mass, ...ends);
-        cap.band(0, cap.length, y + .34, y + 1.01, .03, t.silver, -.06);
-        for (let j = 0; j < 3; j++) {
-          glass.panel(cap.point(j + .07), cap.point(j + 1), y + .42, y + .94, t.lancet, .06, t.sky);
-        }
+        monitorLights(ctx, cap, 3, () => [y + .35, y + .98]);
       }
       for (const side of [-1, 1]) {
         const at = u => {
@@ -280,13 +307,11 @@ function vaults(ctx) {
           return point(s, center(s) + side * slot);
         };
         const f = side > 0 ? face(mass, at(0), at(1)) : face(mass, at(1), at(0));
-        for (let j = 0; j < 10; j++) {
-          const x = f.length * j / 10, next = f.length * (j + 1) / 10;
-          const s = a + (b - a) * (side > 0 ? j : 9 - j) / 10;
-          const y = height(s + (b - a) / 20, center(s));
-          f.band(x, next, y + .19, y + 1.04, .03, t.silver, -.08);
-          glass.panel(f.point(x + .055), f.point(next - .055), y + .4, y + .95, t.lancet, .052, t.sky);
-        }
+        monitorLights(ctx, f, lights, u => {
+          const s = a + (b - a) * (side > 0 ? u : 1 - u);
+          const y = height(s, center(s));
+          return [y + .43, y + .98];
+        });
       }
     }
   }
