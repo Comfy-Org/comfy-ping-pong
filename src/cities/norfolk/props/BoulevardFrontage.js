@@ -21,14 +21,20 @@ function brickCourse(mass, a, b) {
   }
 }
 
+// Cut the herringbone square to the last concrete flag on each side.
+// The two walks change bearing at the tree. Carry the closing course
+// back past the tree well to the paving under the overhang.
+export function shopPaving(mass, clay, east, bend, west) {
+  clay.shape([east(0.31), bend(0.31), west(0.31), west(3.94), east(3.94)]);
+  for (const edge of [east, west]) brickCourse(mass, edge(0.53), edge(3.94));
+}
+
 // West Virginia Beach Boulevard. The brick paving follows the splayed
 // entrance all the way to the glass. Two pale joints line up with the
 // outer jambs, leaving the whole width of the narrow sidewalk at grade.
-function shopApron({ ring }, { mass, shrubs, trees, shadows, clay }) {
+function shopApron({ ring }, { mass, shrubs, trees, shadows }) {
   const { point, length, rect, band } = face(mass, ring[2], ring[3]);
   const x = length / 2;
-  clay.shape([point(-1.78, 1.96), point(-1.78, -1.68), point(length + 3.58, -1.68),
-    point(length + 3.58, 1.96)]);
   for (const side of [-1, 1]) {
     const u = x + side * 2.6;
     // Carry the pale strips through the soldier course to the curb,
@@ -158,6 +164,7 @@ function lotEntrance(bank, half, drive, context) {
   // the end stones in towards the scored field on the ramp.
   const toe = [-1.47, -0.36, 0.67, 1.7, 2.73, 3.76, 4.96];
   const back = [-0.84, -0.23, 0.76, 1.75, 2.74, 3.73, 4.44];
+  gutterPans(mass, [at(toe[0], 0), at(toe.at(-1), 0)], -1, 0, []);
   for (let i = 1; i < toe.length; i++) {
     const slab = d => [at(toe[i - 1] + d, 0), at(toe[i] - d, 0),
       at(back[i] - d, 0.48), at(back[i - 1] + d, 0.48)];
@@ -184,23 +191,23 @@ function lotEntrance(bank, half, drive, context) {
   const axis = edgeFrame(b, c);
   const edge = side => axis.point(axis.length, side * drive.width / 2);
   crossingBed.shape([...turns[0], edge(-1), edge(1), ...turns[1].reverse()]);
+  return toe.at(-1);
 }
 
 export function boulevardFrontage(road, drive, shop, context) {
   const { mass, shadows, drains } = context;
   const bank = edgeFrame(road.pts[4], road.pts[5]);
   shopApron(shop, context);
-  lotEntrance(bank, road.width / 2, drive, context);
+  const lotStart = lotEntrance(bank, road.width / 2, drive, context);
   // Keep the inlets off the drive and away from the shop threshold.
   for (const [start, end, side] of [[5, 39, -1], [15, 39, 1]]) {
     const first = drains.length;
     eastGutter(context, mass, shadows, drains, bank.point(start), bank.point(end), side, road.width);
-    if (side === 1) {
-      // Use the full standing curb for the joint spacing, ending the
-      // channel where the concrete flags resume beyond the shop.
-      const inlets = drains.slice(first);
-      gutterPans(mass, [bank.point(0), bank.point(45)], side, road.width, inlets, 0, 8);
-      for (const inlet of inlets) inletApron(mass, inlet);
-    }
+    // Both standing curbs continue beyond the grates. On the lot
+    // side start at the apron toe and finish at the next bend.
+    const inlets = drains.slice(first);
+    const run = side === 1 ? [0, 45] : [lotStart, bank.length];
+    gutterPans(mass, run.map(t => bank.point(t)), side, road.width, inlets);
+    for (const [x, z, turn] of inlets) inletApron(mass, [x, z, side === 1 ? turn : turn + Math.PI]);
   }
 }
