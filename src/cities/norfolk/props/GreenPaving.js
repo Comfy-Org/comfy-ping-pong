@@ -16,6 +16,10 @@ const field = tint(GREEN_STONE), coping = tint(FRONTAGE.cornice);
 const band = tint(FRONTAGE.stone), reveal = tint(FRONTAGE.roofs[1]);
 const pale = tint(FRONTAGE.lintel), slate = tint(FRONTAGE.slate);
 const clay = FRONTAGE.masonry.slice(0, 3).map(tint);
+
+// Distances from the cinema end of the straight walk. The inset
+// brick panels share these centres with both rows of seats.
+export const seatOffsets = [10.6, 21.1];
 const seatHalf = 1.41; // Outer edge of the granite cheeks on each seat bay.
 
 function contact(shadows, [x, z], [u, v], width, strength) {

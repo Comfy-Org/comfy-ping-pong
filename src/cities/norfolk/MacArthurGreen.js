@@ -9,8 +9,7 @@ import { theatrePortal } from './landmarks/NorVa.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { face } from './landmarks/StreetFront.js';
 import { arch, greenSill, liftGate, plazaBays, terraceOpenings } from './landmarks/MacArthur.js';
-import { GreenPaving, HALF_WALK, HALF_FIELD, RIM, SECTORS } from './props/GreenPaving.js';
-import { seatOffsets } from './props/GreenBenches.js';
+import { GreenPaving, HALF_WALK, HALF_FIELD, RIM, SECTORS, seatOffsets } from './props/GreenPaving.js';
 import { FRONTAGE } from './materials.js';
 import { STREET } from './landmarks/Podium.js';
 

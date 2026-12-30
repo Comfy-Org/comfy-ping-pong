@@ -3,10 +3,11 @@ import test from 'node:test';
 import { Box3, BoxGeometry, Color, Group, Matrix4, PlaneGeometry, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
-import { Massing } from '../src/cities/norfolk/geometry.js';
+import { Flat, Massing } from '../src/cities/norfolk/geometry.js';
 import { Shadows } from '../src/cities/norfolk/Shadows.js';
 import { sidewalkSites } from '../src/cities/norfolk/props/BrambletonWalk.js';
 import { casting, indexedCasting } from '../src/cities/norfolk/props/Casting.js';
+import { GreenPaving } from '../src/cities/norfolk/props/GreenPaving.js';
 import { marketDetails } from '../src/cities/norfolk/props/MarketCourt.js';
 import { stationLamps } from '../src/cities/norfolk/props/MonticelloLamps.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
@@ -167,7 +168,7 @@ test('Granby fittings cull independently and retain hysteresis through their las
   assert.equal(group.visible, false);
 });
 
-test('Saint Pauls bench bays build once with the paving and keep indexed brass through distant LOD', async t => {
+function stubBenchCanvas(t) {
   // The slats use a canvas grain texture in the browser.
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
   t.after(() => {
@@ -176,6 +177,36 @@ test('Saint Pauls bench bays build once with the paving and keep indexed brass t
   });
   const ctx = { fillRect() {}, beginPath() {}, moveTo() {}, bezierCurveTo() {}, stroke() {} };
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+}
+
+test('MacArthur Green builds each bench bay once and skips only the fully indexed timber tiers', async t => {
+  stubBenchCanvas(t);
+  const id = 'benches-green';
+  const chunks = streetChunks({ group: new Group() }, new Shadows());
+  const avenues = { brick: new Flat(), walks: new Flat() };
+  const paving = new GreenPaving();
+  const bays = t.mock.method(paving, 'seatBay');
+  const result = await chunks.preloadId(id, { avenues, paving });
+  assert.equal(await chunks.preloadId(id), result);
+  assert.equal(chunks.get('benches-saint-pauls'), undefined);
+  assert.ok(result.colliders.length > 0);
+  const { box, instanceLOD, perPass } = chunks.chunks.get(id);
+  assert.equal(perPass, true);
+  const slats = result.group.getObjectByName('Oiled timber slats');
+  assert.equal(slats.count, 14);
+  assert.equal(bays.mock.callCount(), slats.count);
+  assert.ok(slats.geometry.index.count > slats.geometry.attributes.position.count);
+  for (const mesh of result.group.children) {
+    mesh.computeBoundingBox();
+    assert.ok(box.containsBox(mesh.boundingBox), mesh.name);
+    const levels = levelsThrough(mesh.geometry, 3);
+    assert.equal(instanceLOD.filter(mesh), mesh !== slats, mesh.name);
+    assert.equal(levels.every(g => g === levels[0]), mesh === slats, mesh.name);
+  }
+});
+
+test('Saint Pauls bench bays build once with the paving and keep indexed brass through distant LOD', async t => {
+  stubBenchCanvas(t);
   const id = 'benches-saint-pauls';
   const chunks = streetChunks({ group: new Group() }, new Shadows());
   const slabs = { flag: t.mock.fn(), edging: t.mock.fn() };
