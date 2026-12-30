@@ -337,6 +337,52 @@ test('Chrysler benches share one staged chunk and only the brass needs distance 
   }
 });
 
+test('surface cars share the parking download and keep wheel detail across camera and shadow passes', async t => {
+  const id = 'parking-wheels';
+  const street = { group: new Group(), colliders: [] };
+  const mass = new Massing(), shadows = new Shadows();
+  const pads = t.mock.method(shadows, 'pad');
+  const chunks = streetChunks(street, shadows, [], mass);
+  assert.equal(chunks.chunks.get(id).load, chunks.chunks.get('parking-fittings').load);
+  const bays = [
+    { x: -609, z: -599, yaw: 0, seed: 1 },
+    { x: 609, z: 495, yaw: Math.PI / 2, seed: 2711 },
+  ];
+  const result = await chunks.preloadId(id, bays);
+  assert.ok(await chunks.preloadId(id) === result);
+  assert.equal(pads.mock.callCount(), bays.length);
+  assert.equal(street.colliders.filter(c => c.name === 'parked').length, bays.length);
+  assert.equal(mass.empty, false);
+  const { box, perPass } = isolateChunk(chunks, id);
+  const wheels = result.group;
+  assert.equal(perPass, true);
+  assert.equal(wheels.count, 8);
+  wheels.computeBoundingBox();
+  assert.ok(box.containsBox(wheels.boundingBox));
+
+  const [near, mid, far, distant] = levelsThrough(wheels.geometry, 3);
+  assert.equal(near, mid);
+  assert.equal(far, distant);
+  assert.ok(near.attributes.position.count < near.index.count / 2);
+  assert.ok(new Set(far.index.array).size < new Set(near.index.array).size);
+  const a = near.toNonIndexed(), b = far.toNonIndexed();
+  for (const key of Object.keys(a.attributes)) {
+    assert.deepEqual(a.attributes[key].array, b.attributes[key].array, key);
+  }
+
+  const lot = ({ x, z }) => new Box3(new Vector3(x - 3, -2, z - 3), new Vector3(x + 3, 1, z + 3));
+  const west = lot(bays[0]), east = lot(bays[1]);
+  for (const [height, expected] of [[0, near], [230, near], [235, far], [210, far], [205, near]]) {
+    chunks.update({ ...bays[0], y: wheels.boundingBox.max.y + height }, west);
+    assert.equal(wheels.count, 4);
+    assert.ok(wheels.geometry === expected, `wheel tier at ${height} m`);
+  }
+  chunks.update(bays[0], west, east);
+  assert.equal(wheels.count, 8);
+  chunks.update(bays[0], new Box3(new Vector3(-5, -2, -5), new Vector3(5, 2, 5)));
+  assert.equal(wheels.visible, false);
+});
+
 test('parking lots lay asphalt once and only planted islands need distance tiers', async t => {
   const id = 'parking-fittings';
   const street = { group: new Group(), colliders: [] };
