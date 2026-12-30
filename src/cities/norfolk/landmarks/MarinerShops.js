@@ -110,17 +110,29 @@ function sidelight(mass, glass, a, b) {
   band(0, w, 0.467, 0.548, 0.106, t.precast);
 }
 
-// The third bay faces the Fenchurch crossing. Only the rendered shell
-// steps back here. The surveyed ring still defines the clear sidewalk.
-export function marinerOpening({ length }) {
-  const bay = 2, pitch = length / 4, x = (bay + 0.5) * pitch, width = pitch - 0.51;
-  return { bay, x, width, l: x - width / 2, r: x + width / 2, back: -0.94 };
+// Four bays on each return. The third bay facing Fenchurch has a
+// wider, deeper entrance below an ordinary pair of windows. Use the
+// same openings for the rendered shell, brickwork and glazing.
+const windowBack = -0.245;
+export function marinerLayout({ length }, hasEntry = false) {
+  const pitch = length / 4, width = pitch - 0.59;
+  const bays = Array.from({ length: 4 }, (_, i) => {
+    const x = (i + 0.5) * pitch, l = x - width / 2, r = x + width / 2;
+    const entry = hasEntry && i === 2
+      ? { x, width: width + 0.08, l: l - 0.04, r: r + 0.04, back: -0.94 }
+      : null;
+    return { x, l, r, entry };
+  });
+  return { pitch, width, bays };
 }
 
 export function marinerFootprint(ring) {
-  const side = edgeFrame(ring[2], ring[3]), { point } = side;
-  const { l, r, back } = marinerOpening(side);
-  return [ring[0], ring[1], ring[2], point(l), point(l, back), point(r, back), point(r), ring[3]];
+  const side = edgeFrame(ring[2], ring[3]), court = edgeFrame(ring[3], ring[0]);
+  const cuts = (f, hasEntry) => marinerLayout(f, hasEntry).bays.flatMap(bay => {
+    const { l, r, back = windowBack } = bay.entry ?? bay;
+    return [f.point(l), f.point(l, back), f.point(r, back), f.point(r)];
+  });
+  return [ring[0], ring[1], ring[2], ...cuts(side, true), ring[3], ...cuts(court)];
 }
 
 // A flush stone border and a dark inset run from the door saddle
@@ -209,18 +221,10 @@ export function marinerEntry(mass, glass, f, entry) {
 
 // A single mitre joins the two court elevations. Offset both faces
 // by the same perpendicular distance, including behind the parapet.
-export function returnBands(mass, brick, side, court, top, entry) {
+export function returnBands(mass, side, court, top, { bays }) {
   const w = side.length, end = court.length;
-  const { l, r, back } = entry, { point, band } = side;
-  brickFace(brick, court.point(0), court.point(end), top, t.masonry[0]);
-  // Continue the bond across the head, leaving the splayed glass
-  // clear all the way to the recessed pair of doors.
-  for (const [a, b] of [[0, l], [r, w]]) {
-    brickFace(brick, point(a), point(b), top, t.masonry[0], 0, { offset: a });
-  }
-  brickFace(brick, point(l), point(r), top, t.masonry[0], 2.34, { offset: l, rise: 2.34 });
-  band(l, r, 2.34, top, 0, t.masonry[0], back);
-
+  const { l, r } = bays.find(bay => bay.entry).entry;
+  const { band } = side;
   const corner = court.point(0), p = side.point(w, 1), q = court.point(0, 1);
   const dx = p[0] + q[0] - 2 * corner[0], dz = p[1] + q[1] - 2 * corner[1];
   const scale = 2 / (dx * dx + dz * dz);
@@ -258,16 +262,60 @@ export function marinerSpandrel({ panel }, centre, pitch) {
   }
 }
 
+// Keep the stall risers and spandrels on the street line. Return the
+// bond down the jambs to the metal frames and slope each sill outwards.
+function returnWall(mass, bricks, f, top, bays) {
+  const { point, band, rect } = f, tone = t.masonry[0];
+  const wall = (l, r, base, high, back = 0) => {
+    if (back) band(l, r, base, high, 0, tone, back);
+    brickFace(bricks, point(l), point(r), high, tone, base, { offset: -r, rise: base });
+  };
+  const opening = (l, r, sill, head) => {
+    // Meet the outer face of the brick veneer at both arrises.
+    brickFace(bricks, point(l, 0.017), point(l, windowBack), head, tone, sill,
+      { offset: -l + windowBack, rise: sill });
+    brickFace(bricks, point(r, windowBack), point(r, 0.017), head, tone, sill,
+      { offset: -r - 0.017, rise: sill });
+    const slab = d => rect(l - 0.11, r + 0.11, d, windowBack);
+    band(l - 0.11, r + 0.11, sill - 0.13, sill - 0.044, 0.18, t.lintel, windowBack);
+    mass.loft(slab(0.18), slab(windowBack + 0.057), sill - 0.044, sill, t.lintel, { cap: true });
+    // A metal shoe seats the mullions on the sloping stone.
+    band(l, r, sill - 0.014, sill + 0.061, windowBack + 0.15, t.slate, windowBack);
+    band(l, r, head - 0.061, head, windowBack + 0.15, t.slate, windowBack);
+  };
+  let start = 0;
+  for (const bay of bays) {
+    const { l, r, entry } = bay;
+    const cut = entry ?? bay;
+    wall(start, cut.l, 0, top);
+    if (entry) {
+      wall(entry.l, entry.r, 2.34, 5, entry.back);
+      wall(entry.l, l, 5, 7.18, entry.back);
+      wall(r, entry.r, 5, 7.18, entry.back);
+      band(l, r, 5, 7.18, windowBack, tone, entry.back);
+    } else {
+      wall(l, r, 0, 0.62, windowBack);
+      opening(l, r, 0.74, 3.3);
+      wall(l, r, 3.3, 5, windowBack);
+    }
+    opening(l, r, 5.12, 7.18);
+    wall(cut.l, cut.r, 7.18, top, cut.back ?? windowBack);
+    start = cut.r;
+  }
+  wall(start, f.length, 0, top);
+  return face(mass, point(0, windowBack), point(f.length, windowBack));
+}
+
 // Brick piers and blind panels above the upper lights turn around
 // the two Mariner returns. Keep the original corner tower intact.
-export function marinerBays(bricks, f, top, pitch) {
+export function marinerBays(mass, bricks, f, top, { pitch, bays }) {
+  const inset = returnWall(mass, bricks, f, top, bays);
   const { band, point } = f;
-  for (let i = 0; i < 4; i++) {
+  for (const [i, { x: centre }] of bays.entries()) {
     const a = i * pitch, b = a + pitch;
     // Recess the paired upper lights behind a deep brick reveal.
     band(a + 0.23, b - 0.23, 4.92, 5.05, 0.23, t.cornice);
-    const centre = a + pitch / 2;
-    band(centre - 0.055, centre + 0.055, 5.12, 7.18, 0.146, t.slate);
+    inset.band(centre - 0.055, centre + 0.055, 5.12, 7.18, 0.146, t.slate);
     for (const u of [a + 0.26, b - 0.26]) {
       band(u - 0.067, u + 0.067, 5.04, 7.18, 0.184, t.masonry[2]);
     }
@@ -299,4 +347,5 @@ export function marinerBays(bricks, f, top, pitch) {
       band(a - 0.22, a + 0.22, top - 1.13, top - 0.72, 0.268, t.precast);
     }
   }
+  return inset;
 }

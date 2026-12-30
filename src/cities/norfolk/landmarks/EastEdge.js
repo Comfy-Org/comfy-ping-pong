@@ -15,7 +15,7 @@ import { kindredFootprint, kindredElevation } from './Kindred.js';
 import { lincolnRows } from './LincolnRows.js';
 import { displayFrame, marinerLight } from './MarinerCorner.js';
 import {
-  displayBay, marinerBays, marinerEntry, marinerOpening, pairedSills, returnBands, shopCount, woodParapet,
+  displayBay, marinerBays, marinerEntry, marinerLayout, pairedSills, returnBands, shopCount, woodParapet,
 } from './MarinerShops.js';
 import {
   clerestory, loadingDoor, postalBays, postalDocks, postalFront, postalPlinth, postalReturn, serviceCourt,
@@ -317,22 +317,20 @@ function works(shops, { glass, decks }, r) {
 export function marinerReturn(mass, brick, decks, { ring, top }, glass) {
   roofSheets(decks, ring, top + 0.025, 0);
   const side = face(mass, ring[2], ring[3]), court = face(mass, ring[3], ring[0]);
-  const entry = marinerOpening(side);
-  returnBands(mass, brick, side, court, top, entry);
-  for (const f of [side, court]) {
-    const w = f.length;
-    const pitch = w / 4;
-    if (f === side) airBank(mass, f, w * 0.64, 6.4, top + 0.025, 2);
-    marinerBays(brick, f, top, pitch);
-    for (let j = 0; j < 4; j++) {
-      const x = pitch * (j + 0.5);
-      if (f === side && j === entry.bay) {
+  const frontage = marinerLayout(side, true);
+  returnBands(mass, side, court, top, frontage);
+  airBank(mass, side, side.length * 0.64, 6.4, top + 0.025, 2);
+  for (const [f, layout] of [[side, frontage], [court, marinerLayout(court)]]) {
+    const inset = marinerBays(mass, brick, f, top, layout);
+    const { width, bays } = layout;
+    for (const [i, { x, entry }] of bays.entries()) {
+      if (entry) {
         marinerEntry(mass, glass, f, entry);
       } else {
-        displayFrame(f, x, pitch - 0.59, 3, 0.74);
-        marinerLight(glass, f, x, pitch - 0.59, 0.74, 3.3, 3, j);
+        displayFrame(f, x, width, 3, 0.74, inset);
+        marinerLight(glass, inset, x, width, 0.74, 3.3, 3, i);
       }
-      marinerLight(glass, f, x, pitch - 0.59, 5.12, 7.18, 2, j);
+      marinerLight(glass, inset, x, width, 5.12, 7.18, 2, i);
     }
   }
 }
