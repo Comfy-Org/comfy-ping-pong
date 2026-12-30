@@ -22,7 +22,7 @@ test('downtown crossing plates share one batch with independently culled camera 
     { runs: [], plates: [[40, 0, 0]], wells: [], beds: [], posts: [] });
   const { filter } = sidewalkProps.instanceLOD;
   const capped = group.children.filter(mesh => filter(mesh) !== true);
-  assert.equal(capped.length, 6);
+  assert.equal(capped.length, 4);
   for (const mesh of capped) {
     const levels = levelsThrough(mesh.geometry, 3);
     const last = filter(mesh) === 'far' ? 2 : 0;
@@ -53,13 +53,50 @@ test('downtown crossing plates share one batch with independently culled camera 
   assert.equal(plates.count, 3);
 });
 
+test('Granby fittings cull independently and retain hysteresis through their last distinct tier', async () => {
+  const id = 'granby-fittings';
+  const granby = {
+    wells: [[-162, 84, 0], [-162, 686, 0]], beds: [[-179, 398, 0]], posts: [[-166, 74, 0]],
+  };
+  const chunks = streetChunks({ group: new Group(), _sidewalkSites: { granby } });
+  await chunks.preloadIds([id]);
+  assert.equal(chunks.get('saint-pauls-fittings'), undefined);
+  const { group } = chunks.get(id);
+  const { instanceLOD, perPass } = chunks.chunks.get(id);
+  assert.equal(perPass, true);
+  const [grates, beds, posts] = group.children;
+  for (const [mesh, limit, last] of [[grates, 'far', 2], [beds, false, 0], [posts, 'mid', 1]]) {
+    assert.equal(instanceLOD.filter(mesh), limit);
+    assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count);
+    const levels = levelsThrough(mesh.geometry, 3);
+    assert.ok(levels.slice(last).every(g => g === levels[last]));
+    if (last) assert.notEqual(levels[last], levels[last - 1]);
+  }
+  const near = posts.geometry, mid = levelsThrough(near, 1)[1];
+  const slice = z => new Box3(new Vector3(-183, -2, z - 2), new Vector3(-156, 0, z + 2));
+  const at = distance => ({ x: -166 + distance, z: 74 });
+  for (const [distance, expected] of [[0, near], [90, near], [94, mid], [70, mid], [66, near]]) {
+    chunks.update(at(distance), slice(74));
+    assert.equal(posts.geometry, expected);
+  }
+  chunks.update(at(0), slice(398), slice(686));
+  assert.equal(posts.visible, false);
+  assert.equal(beds.visible, true);
+  assert.equal(grates.count, 1);
+  const matrix = new Matrix4();
+  grates.getMatrixAt(0, matrix);
+  assert.equal(matrix.elements[14], 686);
+  chunks.update(at(0), slice(0));
+  assert.equal(group.visible, false);
+});
+
 test('Saint Pauls fittings load as a separate sidewalk chunk and only skip duplicate tiers', async () => {
   const id = 'saint-pauls-fittings';
-  const street = { group: new Group(), _saintPaulsSites: {
+  const saintPauls = {
     racks: [[110, -100, 0]], baskets: [[115, -91, 0]],
     grates: [[75, -120, 0], [250, 130, 0]], rails: [[330, 250, 0, 0.8]],
-  } };
-  const chunks = streetChunks(street);
+  };
+  const chunks = streetChunks({ group: new Group(), _sidewalkSites: { saintPauls } });
   assert.equal(chunks.get(id), undefined);
   await chunks.preloadIds([id]);
   const { group } = chunks.get(id);

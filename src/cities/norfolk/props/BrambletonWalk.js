@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { marginSites } from './BoulevardWalk.js';
-import { treeGrate, planterBed, bollard } from './GranbyWalk.js';
 import { casting, sidewalkFittings } from './Casting.js';
 import { Parts } from '../landmarks/parts.js';
 import { tuft } from './MonticelloPlanters.js';
@@ -1661,10 +1660,11 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
     [narrow, guard(narrowRadius), walkMetal(), 'Compact tree guards'],
     [flutes, guardFlutes(), walkMetal(), 'Central Brambleton guard flutes', 'far'],
     [flush, guard(flushRadius, false), walkMetal(), 'Brambleton open tree grates'],
-    [granby.wells, treeGrate(), walkMetal(), 'Granby tree grates', 'far'],
-    [granby.beds, planterBed(), walkMetal(), 'Granby planter cutouts'],
-    [granby.posts, bollard(), walkMetal(), 'Granby bollards', 'far'],
     [panels, tactilePlate(), walkMetal(), 'Tactile crossing plates'],
   ]);
-  return { group, saintPauls: { racks: boulevard.racks, baskets: boulevard.baskets, grates, rails: crossings.rails } };
+  const sites = {
+    granby: { wells: granby.wells, beds: granby.beds, posts: granby.posts },
+    saintPauls: { racks: boulevard.racks, baskets: boulevard.baskets, grates, rails: crossings.rails },
+  };
+  return { group, sites };
 }
