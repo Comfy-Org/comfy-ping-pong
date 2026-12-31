@@ -6,7 +6,7 @@ import { edgeFrame } from './Frontage.js';
 import { casting } from './parts.js';
 import { around, face } from './StreetFront.js';
 
-const { precast, cornice, lintel, roofs, bronze, slate, silver } = FRONTAGE;
+const { precast, cornice, lintel, bronze, slate, silver } = FRONTAGE;
 
 // Project the mapped canopy ends onto the straight St Paul's retaining
 // wall. The two flanking stairs are described in DHR 122-5968, §7.
@@ -16,8 +16,8 @@ const canopy = building(canopyId);
 const [innerSouth, innerNorth, outerNorth, outerSouth] = canopy.ring;
 // The shallow folded roof springs from a broad circular capital.
 // https://homepages.bluffton.edu/~sullivanm/virginia/norfolk/scope/scope.html
-const bearing = 4.04, roofHeight = 5.39;
-const eave = roofHeight - 0.38;
+const bearing = 3.77, roofHeight = 5.47;
+const eave = roofHeight - .29, drain = roofHeight - .69;
 const bearings = [0.25, 0.75];
 const mix = (p, q, t) => p.map((n, i) => n + t * (q[i] - n));
 const at = (u, v) => mix(mix(innerSouth, innerNorth, u), mix(outerSouth, outerNorth, u), v);
@@ -71,7 +71,8 @@ export function exhibitionSupports({ walls, trim, cap }, shells, street) {
     // Clipped granite base, full-height ribbed plinth and thin projecting
     // cap. Leave the entire load path within the original pier boxes.
     trim.box(1.74, .095, 1.74, x, street, z, turn);
-    walls.add(fluted([[.095, 1.82, 1.82, 0, 0], [1.77, 1.82, 1.82, 0, 0]], .1), x, street, z, turn);
+    walls.add(fluted([[.095, 1.84, 1.84, 0, 0], [.24, 1.84, 1.84, 0, 0],
+      [1.77, 1.74, 1.74, 0, 0]], .075), x, street, z, turn);
     cap.add(casting([[1.77, 1.82, 1.82, 0, 0], [1.8, 1.86, 1.86, 0, 0],
       [1.98, 1.86, 1.86, 0, 0]], .17), x, street, z, turn);
     trim.box(1.58, 0.039, 1.58, x, street + 1.98, z, turn);
@@ -98,10 +99,15 @@ export function exhibitionSupports({ walls, trim, cap }, shells, street) {
       const bay = (pitch - .8) / 3;
       for (let j = 0; j < 3; j++) {
         const [u, v] = point(t + .4 + (j + .5) * bay, .113);
-        walls.add(fluted([[.125, bay - .055, .15, 0, 0],
-          [1.59, bay - .055, .15, 0, 0], [1.73, bay - .025, .2, 0, -.025]], .032), u, street, v, angle);
-        cap.add(casting([[1.73, bay - .015, .21, 0, -.025],
-          [1.88, bay - .015, .21, 0, -.025], [1.91, bay - .04, .17, 0, -.025]], .018), u, street, v, angle);
+        // Fold the solid wings back towards the recessed door banks.
+        // Keep the toe inside the jamb and carry the rake into the sill.
+        const rake = .045 * (i === 0 ? 3 - j : j + 1);
+        walls.add(fluted([[.125, bay - .045, .18, 0, 0],
+          [1.73, bay - .045, .18 + rake, 0, -rake / 2]], .032), u, street, v, angle);
+        const nose = .27 + rake, offset = -.5 * rake;
+        cap.add(casting([[1.73, bay - .015, nose, 0, offset],
+          [1.88, bay - .015, nose, 0, offset], [1.91, bay - .04, nose - .06, 0, offset]], .018),
+          u, street, v, angle);
       }
     }
     for (const side of [-1, 1]) {
@@ -327,20 +333,22 @@ function shell(stone, trim, u, street) {
     }
   };
 
-  // Carry the form boards from the broad square foot into the round
-  // neck. The four corners die away progressively under the fan.
+  // A skewed four-sided foot rolls into the circular throat. Keep the
+  // same form-board divisions through the flare and the first radial rib.
   const shaft = (i, height, half, square) => {
     const a = (i - 12) * Math.PI / 16;
-    const edge = Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
+    const x = Math.cos(a), z = Math.sin(a);
+    const edge = Math.max(Math.abs(x - .1 * z), Math.abs(z));
     return circle(half * (1 + square * (1 / edge - 1)), i, height);
   };
+  const rim = i => circle(1.63, i, bearing + .394);
   const fan = i => [
-    shaft(i, 2.012, 0.827, 0.92), shaft(i, 2.19, 0.805, 0.82),
-    shaft(i, bearing - 0.16, 0.554, 0.12), circle(0.534, i, bearing),
-    circle(0.58, i, bearing + 0.018), circle(1.37, i, bearing + 0.236),
-    circle(1.4, i, bearing + 0.27),
+    shaft(i, 2.012, .789, 1), shaft(i, 2.27, .752, .87),
+    shaft(i, bearing - .36, .575, .25), circle(.538, i, bearing),
+    circle(.584, i, bearing + .036), circle(.88, i, bearing + .185),
+    circle(1.27, i, bearing + .31), circle(1.60, i, bearing + .36), rim(i),
   ];
-  const tones = [0.97, 1, 0.73, 0.54, 0.94, 0.68];
+  const tones = [.98, 1, .87, .48, .98, 1, 1.03, .65];
   for (let i = 0; i < 32; i++) {
     const a = fan(i), b = fan(i + 1);
     for (let j = 0; j < tones.length; j++) {
@@ -356,7 +364,7 @@ function shell(stone, trim, u, street) {
         return p.map((v, k) => (q[k] - v) * inset / d);
       };
       const a = step(points[(i + 1) % 4]), b = step(points[(i + 3) % 4]);
-      return [p[0] + a[0] + b[0], Math.min(roofHeight - .17, p[1] + a[1] + b[1] + lift),
+      return [p[0] + a[0] + b[0], Math.min(roofHeight - .13, p[1] + a[1] + b[1] + lift),
         p[2] + a[2] + b[2]];
     });
     const lip = cell(.055, 0), reveal = cell(.077, .034), back = cell(.098, depth);
@@ -383,16 +391,22 @@ function shell(stone, trim, u, street) {
   };
   for (let side = 0; side < 4; side++) {
     const prev = (side + 3) % 4, next = (side + 1) % 4;
-    const square = t => vertex(mix(inset[side], inset[next], t), 4.79);
+    // The circular springing meets the rectangular grid at different
+    // radii. Rise towards the corners, then flatten out at the fascia.
+    const square = t => {
+      const [x, , z] = vertex(mix(inset[side], inset[next], t), 0);
+      return [x, eave - .62 + .16 * (Math.hypot(x - hub[0], z - hub[1]) - 3), z];
+    };
     const ray = i => {
       const n = side * 8 + i;
-      return [circle(1.4, n, bearing + .27), circle(2.43, n, 4.56), square(i / 8), outer(side, i / 8)];
+      const ring = circle(2.38, n, bearing + .645);
+      return [rim(n), ring, square(i / 8), outer(side, i / 8)];
     };
     coffer([square(0), outer(prev, 1), vertex(corners[side], eave), outer(side, 0)], .14);
     for (let j = 0; j < 8; j++) {
       const a = ray(j), b = ray(j + 1);
       for (let k = 0; k < 3; k++) {
-        coffer([a[k], a[k + 1], b[k + 1], b[k]], .42 - k * .078,
+        coffer([a[k], a[k + 1], b[k + 1], b[k]], .38 - k * .068,
           k === 1 || (k === 2 && j > 0 && j < 7));
       }
     }
@@ -405,25 +419,30 @@ function shell(stone, trim, u, street) {
   stone.add(g, 0, street, 0);
 }
 
-// Four pitches meet at the drain over each capital. Lay the membrane
-// in strips parallel to each eave, with a dark return at the sump.
-function canopyRoof(decks, rim, sump, top) {
+// Drain each shell independently. The folded hips use the same fall
+// on either side of a mitre, even on the longer street cantilever.
+function canopyRoof(decks, rim, sump) {
+  const courses = 8;
   for (let i = 0; i < 4; i++) {
     const j = (i + 1) % 4;
-    const points = [rim[i], rim[j], sump[i], sump[j]];
-    const sheet = new THREE.PlaneGeometry();
+    const sheet = new THREE.PlaneGeometry(1, 1, 1, courses);
     const { position, uv } = sheet.attributes;
     const tint = [];
     const [x, z] = rim[i], dx = rim[j][0] - x, dz = rim[j][1] - z;
     const length = Math.hypot(dx, dz);
-    points.forEach(([a, b], k) => {
-      const y = k < 2 ? top - 0.052 : top - 0.128;
-      position.setXYZ(k, a, y, b);
-      uv.setXY(k, ((a - x) * dx + (b - z) * dz) / (32 * length),
-        ((b - z) * dx - (a - x) * dz) / (32 * length));
-      const value = k < 2 ? 2.42 : 1.29;
-      tint.push(value, value, value);
-    });
+    for (let row = 0; row <= courses; row++) {
+      const t = row / courses;
+      const y = roofHeight - .052 - (roofHeight - .052 - drain) * t ** 1.65;
+      const value = 2.42 - 1.13 * t * t;
+      for (const end of [i, j]) {
+        const [a, b] = mix(rim[end], sump[end], t);
+        const k = 2 * row + (end === i ? 0 : 1);
+        position.setXYZ(k, a, y, b);
+        uv.setXY(k, ((a - x) * dx + (b - z) * dz) / (32 * length),
+          ((b - z) * dx - (a - x) * dz) / (32 * length));
+        tint.push(value, value, value);
+      }
+    }
     sheet.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
     sheet.computeVertexNormals();
     decks.add(sheet);
@@ -439,12 +458,12 @@ export function exhibitionCanopy(mass, { ring }, shadows, glass, street, decks) 
   const piers = [];
   // The shallow roof falls into two sumps directly over the piers.
   // Leave the soffit open so the square coffers read from the walk.
-  mass.block(ring, { base: top - 0.15, top: top - 0.14, tone: cornice, roof: roofs[1], edges: false });
-  around(mass, ring, ({ length, band }) => {
-    band(0, length, eave - 0.025, eave + 0.052, 0.012, cornice, -0.18);
-    band(0, length, eave + 0.052, top - 0.085, 0.065, precast, -0.17);
-    band(0, length, top - 0.085, top + 0.03, 0.038, cornice, -0.17);
-    band(-0.046, length + 0.046, top + 0.03, top + 0.048, 0.054, lintel, -0.21);
+  around(mass, ring, ({ length, band, rect }) => {
+    // A turned-down outer edge with a recessed drip under the coping.
+    mass.loft(rect(-.006, length + .006, .006, -.18), rect(-.074, length + .074, .074, -.18),
+      eave - .012, top - .05, precast, { cap: true, soffit: true });
+    band(0, length, top - .05, top - .016, .036, cornice, -.18);
+    band(-.065, length + .065, top - .016, top + .031, .065, lintel, -.21);
   });
   // Soft shade on the forecourt between the two flanking flights.
   const shade = d => [at(.03 - d, .06 - d), at(.97 + d, .06 - d),
@@ -457,8 +476,8 @@ export function exhibitionCanopy(mass, { ring }, shadows, glass, street, decks) 
       at(u + 0.25 * r, 0.4 + 0.6 * r), at(u - 0.25 * r, 0.4 + 0.6 * r),
     ];
     const sump = roof(0.071);
-    canopyRoof(decks, roof(1), sump, top);
-    mass.block(sump, { base: top - 0.14, top: top - 0.127, tone: slate, roof: slate, edges: false });
+    canopyRoof(decks, roof(1), sump);
+    mass.block(sump, { base: drain - .084, top: drain, tone: slate, roof: slate, edges: false });
 
     shadows.pad(x, street, z, 1.86, 1.86, Math.atan2(a[1] - b[1], b[0] - a[0]), 0.9);
     const half = 1.16;

@@ -2,7 +2,7 @@ import { plan, PLAZA } from './plan.js';
 import { Flat } from './geometry.js';
 import { FRONTAGE } from './materials.js';
 import { edgeFrame } from './landmarks/Frontage.js';
-import { medianIsland } from './Median.js';
+import { medianIsland, tideAlignment, trackBedWidth } from './Median.js';
 
 // At the south end of Scope, the five-lane avenue divides into
 // one-way streets. Pave the four overlapping ways as one junction.
@@ -171,12 +171,8 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
   // The inside of the Tide bend opens onto two separate crossings.
   // Swing the lane out from Charlotte on a tangent and meet the
   // surveyed west bank of Monticello before the second landing.
-  const inside = Array.from({ length: 17 }, (_, i) => {
-    const t = i / 16, s = 1 - t;
-    return [-109.63 + 10.29 * (1 - s * s) + 1.14 * t * t,
-      110.79 + 0.18 * (1 - s * s) + 9.55 * t * t];
-  });
-  const turn = [[-117.8, 110.68], ...inside, [-97.71, 124.42]];
+  const inside = shoulder([-109.63, 110.38], [-102.86, 110.5], [-99.07, 113.87], [-98.2, 120.52], 20);
+  const turn = [[-117.8, 110.28], [-112.6, 110.34], ...inside, [-97.97, 122.33], [-97.71, 124.42]];
   const gutter = terraceCurb(turn.slice().reverse());
   road.shape([...west, [-110.22, 108.6], [-117.8, 108.6], ...turn, [-97.47, 126.37],
     [-76, 125.25], [-75.6, 123.31],
@@ -189,8 +185,11 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
   const north = [-106.49, 100.98], south = [-107.04, 110.94];
   const track = edgeFrame(north, south);
   bars.stripes([track.point(0.28), track.point(track.length - 0.44)], 3.2, 0.56, 0.61);
-  const far = edgeFrame([-107.14, 112.15], south);
-  landings.push({ length: far.length, at: far.point, width: 3.2 });
+  // Flare into the curved walk laid by MonticelloMedian. Keep its
+  // scored through panels intact behind the splayed apron.
+  const apron = edgeFrame([-107.14, 112.15], south);
+  landingFlags(landings, [apron.point(0, -1.6), apron.point(0, 1.6)],
+    [apron.point(apron.length + .5, -1.6), apron.point(apron.length - .12, 1.6)], 3.2);
   // Close the break in the mapped walk at the turn. The two
   // perpendicular ramps share one level landing at the survey node.
   const walk = plan.paths.find(p => p.id === 1324738438);
@@ -205,8 +204,10 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
   const end = d => dropped.point(dropped.length / 2 + d);
   landingFlags(landings, [right, near.point(near.length - walk.width, half)], [end(1.6), end(-1.6)], 3.2);
   brick.shape([next, [-105, 93], ...west.slice(approach.length - 1)]);
-  sidewalkCurb(mass, gutter.filter(at => at(0)[0] > -105.22), 0.3);
-  sidewalkCurb(mass, gutter.slice(-2), 0.3);
+  for (const bank of [gutter.filter(at => at(0)[0] > -105.22), gutter.filter(at => at(0)[0] < -108.8)]) {
+    sidewalkCurb(mass, bank, .3);
+    stairGutter(mass, bank);
+  }
   borders.push({ stations: gutter, width: 0.3 });
   kerbs.ribbon(west, 0.66, false);
   kerbs.ribbon(east, 0.66, false);
@@ -616,28 +617,56 @@ function arcadeWalk(avenues, kerbs, road, mass) {
   flags(corner, [[-138.46, 98.89], [-136.88, 98.89]], 1.68);
 }
 
-// Continue the two pairs of running rails from monticelloMedian.
-// Ease the spacing down through the turn to fit between the walk
-// and the eastbound lane. The entire brick track bed stays at grade.
-function tide(rails) {
+// Sweep both track beds on common radial cuts. Meet the first station
+// on Monticello at full separation, closing up on the Charlotte tangent.
+function tide(avenues, mass) {
   const bed = new Flat(), grooves = new Flat();
-  const curve = (side, offset) => {
-    const pts = [];
-    for (let i = 0; i <= 32; i++) {
-      const angle = i * Math.PI / 64;
-      const radius = 23.4 + side * (1.95 - 0.39 * Math.sin(angle) ** 2) + offset;
-      pts.push([-109.8 + radius * Math.cos(angle), 127.5 - radius * Math.sin(angle)]);
+  const [x, z, gap] = tideAlignment[0], radius = 23.4, cx = x - radius;
+  const half = trackBedWidth / 2;
+  // The generated boulevard row follows the old straight curb. Omit
+  // any tree in the swept track reserve, including at the south ladder.
+  avenues.trees = avenues.trees.filter(({ at: [a, b] }) =>
+    a < cx || b > z || Math.abs(Math.hypot(a - cx, b - z) - radius) > gap + half + .35);
+
+  const cuts = Array.from({ length: 49 }, (_, i) => {
+    const angle = i * Math.PI / 96, c = Math.cos(angle), s = Math.sin(angle);
+    return (side, d) => {
+      const r = radius + side * (gap - (gap - 1.56) * s * s) + d;
+      return [cx + r * c, z - r * s];
+    };
+  });
+  cuts.push((side, d) => [-160.5, z - radius - side * 1.56 - d]);
+  // Keep the triangles local to each cut. Adjacent spans share both
+  // corners so the distance tiers can reuse them around the bend.
+  const strip = (layer, left, right) => {
+    for (let i = 1; i < cuts.length; i++) {
+      const a = cuts[i - 1], b = cuts[i];
+      layer.shape([right(b), right(a), left(a), left(b)]);
     }
-    pts.push([-160.5, 104.1 - side * 1.56 - offset]);
-    return pts;
   };
-  bed.ribbon(curve(0, 0), 0.81, false);
+  const centre = at => at(0, 0);
+  strip(bed, at => at(-1, -half), centre);
+  strip(bed, centre, at => at(1, half));
+
+  // Cast the retaining keys and the steel heads between the two zebra
+  // crossings. Keep only the flush inlay across the pedestrian routes.
   for (const side of [-1, 1]) {
-    bed.ribbon(curve(side, 0), 3.12, false);
-    for (const offset of [-0.72, 0.72]) {
-      const line = curve(side, offset);
-      grooves.ribbon(line, 0.21, false);
-      rails.ribbon(line, 0.072, false);
+    const key = side * (half - .095);
+    strip(grooves, at => at(side, key - .095), at => at(side, key + .095));
+    for (const gauge of [-.72, .72]) {
+      strip(grooves, at => at(side, gauge - .105), at => at(side, gauge + .105));
+      strip(avenues.bars, at => at(side, gauge - .036), at => at(side, gauge + .036));
+    }
+    for (let i = 1; i < cuts.length; i++) {
+      const a = cuts[i - 1], b = cuts[i];
+      if (a(side, -half)[1] > 123.5 || b(side, -half)[0] < -104.84) continue;
+      const section = (d, w) => [a(side, d - w), b(side, d - w), b(side, d + w), a(side, d + w)];
+      mass.loft(section(key, .095), section(key, .074), 0, .009, FRONTAGE.roofs[3], { cap: true });
+      for (const gauge of [-.72, .72]) {
+        const head = section(gauge, .036);
+        mass.loft(section(gauge, .061), head, 0, .009, FRONTAGE.bronze);
+        mass.loft(head, section(gauge, .025), .009, .014, FRONTAGE.silver, { cap: true });
+      }
     }
   }
   return { bed, grooves };
@@ -793,7 +822,7 @@ export function plazaApproach(avenues, kerbs, road, mass) {
   // The brick crossing follows the slight skew between the two
   // surveyed carriageway nodes. Carry the same flush paving as the
   // track bed over the gap in the median, framed by two white lines.
-  const tracks = tide(avenues.bars);
+  const tracks = tide(avenues, mass);
   const crossing = [[74.58, 104.47], [74.62, 108.29], [74.69, 116.81], [74.76, 120.54]];
   tracks.bed.ribbon(crossing, 4.28, false);
   for (const side of [-1, 1]) {
