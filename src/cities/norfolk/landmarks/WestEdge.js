@@ -6,7 +6,7 @@ import { belmont } from './Belmont.js';
 import { deckOutline } from './BelmontDeck.js';
 import { buteShops, dukeShops } from './FarragutShops.js';
 import { fusionCorner, fusionFront } from './Fusion.js';
-import { fusionEnd } from './FusionDuke.js';
+import { dukeStreet } from './DukeStreet.js';
 import { graceCorner } from './FusionGrace.js';
 import { olneyCorner } from './OlneyCorner.js';
 import { FRONTAGE } from '../materials.js';
@@ -31,7 +31,7 @@ const [red, clay, brown, buff] = masonry;
 const blocks = new Map([
   // Workshops, the Olney corner and the two arms of the apartment court.
   [407402844, [7, 4.6, clay]], [407402597, [10, 7.6, red]], [407402840, [13, 5.2, buff]],
-  [407403206, [7, 5.6, brown]], [1367399195, [7, null, precast, brown]], [1390753088, [3, 14.4, red]],
+  [407403206, [7, 5.6, brown]], [1367399195, [7, null, precast, brown]],
   // Grace and Duke. The five-storey notched block is tagged white.
   [407402750, [7, 7.8, red]], [1273191022, [3, 4.2, brown]], [1180514588, [4, null, lintel, brown]],
   [407402909, [0, 7.6, clay]], [407403304, [3, 4.8, buff]],
@@ -170,6 +170,10 @@ export function westEdge(mass, bricks, b, glass, decks) {
     brambletonCourt(mass, bricks, b, glass, decks);
     return true;
   }
+  if (b.id === 1390753088) {
+    dukeStreet(mass, glass, bricks, decks, b.ring);
+    return true;
+  }
   const finish = blocks.get(b.id);
   if (!finish) return false;
   const { holes, id } = b;
@@ -204,7 +208,6 @@ export function westEdge(mass, bricks, b, glass, decks) {
     around(mass, loop, (f, i) => {
       if (bay && i >= 3 && i <= 5) return;
       if ((park || duke) && i === entrance) return;
-      if (id === 1390753088 && i === 2) return fusionEnd(mass, glass, bricks, decks, f, top);
       if (id === 407403206 && [3, 5, 6, 7].includes(i)) return;
       if (studio && i < 7) return;
       if (studio && i <= 11) return originalStudio(mass, glass, bricks, f, i, top);
