@@ -13,7 +13,7 @@ import { northFronts, wellsTheatre } from './NorthFronts.js';
 import { stoneShell } from './TazewellEntry.js';
 import { paintedShell } from './TazewellPair.js';
 import { displayWall } from './TazewellDisplays.js';
-import { recessedShopEdge, shopShell } from './Tazewell.js';
+import { tazewellOffices } from './TazewellOffices.js';
 import { distantFront } from './Frontage.js';
 import { around, brickFace, face } from './StreetFront.js';
 import { roofSheets } from './parts.js';
@@ -58,7 +58,6 @@ function roofExit({ panel, band }, base) {
 const blocks = new Map([
   // Garage and the narrow lots either side of Tazewell.
   [408624594, [13.4, precast]],
-  [408624584, [11.2, brown]], [408624583, [8.3, clay]],
   [408624582, [11.5, buff]], [408624581, [14.8, red]],
   [408624579, [11.7, brown]],
   [408624580, [8.5, red]],
@@ -114,6 +113,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
     wellsTheatre(mass, bricks, glass, decks, b.ring);
     return true;
   }
+  if (tazewellOffices(mass, bricks, glass, decks, b)) return true;
   const spec = blocks.get(b.id);
   if (!spec) return false;
   const { ring, id } = b;
@@ -122,10 +122,8 @@ export function northEdge(mass, bricks, decks, b, glass) {
   const hotel = id === 407402202;
   const garage = b.use === 'parking';
   const masonryWall = [red, clay, brown, buff, ...brick].includes(tone);
-  const shopEdge = recessedShopEdge(id);
 
-  if (shopEdge >= 0) shopShell(mass, bricks, glass, b, shopEdge, eaves, tone);
-  else if (id === 408624594) deckShell(mass, ring, eaves, tone);
+  if (id === 408624594) deckShell(mass, ring, eaves, tone);
   else if (id === 407402144) civicShell(mass, bricks, ring, eaves, tone);
   else if (id === 407402097) visitorShell(mass, glass, ring, eaves, tone);
   else if (id === 408624581) paintedShell(mass, bricks, ring, eaves, tone);
@@ -136,7 +134,6 @@ export function northEdge(mass, bricks, decks, b, glass) {
     const next = ring[(i + 1) % ring.length];
     if (Math.hypot(next[0] - a[0], next[1] - a[1]) < 0.1) return;
     if (hotel && i === 3) return; // Stone arcade and recessed glazing.
-    if (i === shopEdge) return; // Splayed shop entrance below the transom.
     if (id === 407402097 && i === 13) return; // Recessed visitor centre entrance.
     if (id === 407402144 && i === 2) return; // Recessed frontage in civicShell.
     if (id === 408624581 && i === 2) return; // Arched openings in paintedShell.

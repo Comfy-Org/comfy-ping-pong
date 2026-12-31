@@ -1,5 +1,5 @@
 import { FRONTAGE } from '../materials.js';
-import { deckExit, recessedShopEdge, shopLayout, shopReturn, tazewellTrim } from './Tazewell.js';
+import { deckExit, shopLayout, tazewellTrim } from './Tazewell.js';
 import { paintedFront, stoneFront } from './TazewellPair.js';
 import { entranceLights, visitorFront } from './CityHallDetails.js';
 import { civicBay, civicEntry, deckCount, deckDepth, deckFloors, deckStair, garageBays, hotelTrim } from './CityHallFronts.js';
@@ -17,7 +17,7 @@ const { cornice, lintel, bronze, slate, silver, precast, recess, windows, masonr
 // Street faces in ring order. The first carries the entrance. Keep
 // shopfronts off the party walls and the loading courts behind them.
 const fronts = new Map([
-  [408624584, [3, 2]], [408624583, [0, 4]], [408624582, [3, 2]], [408624581, [2, 3]],
+  [408624582, [3, 2]], [408624581, [2, 3]],
   [408624579, [0]], [408624580, [0]],
   [408624577, [4, 3]],
 ]);
@@ -42,15 +42,15 @@ function coping({ band, length: w }, top, trim) {
   band(0, w, top + 0.16, top + 0.24, 0.46, slate, -0.38);
 }
 
-function shop(glass, f, x, width, entry, seed, inset = false) {
+function shop(glass, f, x, width, entry, seed) {
   const a = x - width / 2, b = x + width / 2;
   const panes = entry ? 2 : Math.max(2, Math.round(width / 1.42));
   const frame = seed % 2 ? bronze : slate;
-  if (!inset) lights(glass, f, a, b, entry ? 0.04 : 0.47, 2.77, panes, frame, seed);
+  lights(glass, f, a, b, entry ? 0.04 : 0.47, 2.77, panes, frame, seed);
   lights(glass, f, a, b, 2.77, 3.47, panes, frame, seed + 2);
   f.band(a, b, 2.7, 2.82, 0.16, frame);
   if (!entry) f.band(a, b, 0.32, 0.48, 0.14, cornice);
-  else if (!inset) {
+  else {
     f.panel(x - 0.055, x + 0.055, 0.04, 2.72, frame, 0.094);
     f.band(a, b, 0, 0.09, 0.19, precast);
   }
@@ -60,10 +60,9 @@ function street(mass, glass, f, id, top, entry, edge) {
   const { length: w, band } = f;
   const trim = id % 3 ? precast : stone;
   const { count, bay, door } = shopLayout(w);
-  const inset = edge === recessedShopEdge(id);
   for (let i = 0; i < count; i++) {
     const x = (i + 0.5) * bay, main = entry && i === door;
-    shop(glass, f, x, bay - 0.58, main, id + i, main && inset);
+    shop(glass, f, x, bay - 0.58, main, id + i);
     if (main && id % 3) canopy(mass, f, x - bay * 0.46, x + bay * 0.46, 2.99, 3.52, 1.13, id % 2 ? patina : slate);
     if (i) band(i * bay - 0.17, i * bay + 0.17, 0.1, 3.65, 0.15, trim);
   }
@@ -255,10 +254,7 @@ export function northFronts(mass, glass, bricks, ring, id, top, base = 0, floors
       else if (id === 408624582 && i === 3) stoneFront(mass, glass, bricks, f, top);
       else if (id === 408624577 && i === 3) coping(f, top, precast);
       else if (shops.includes(i)) street(mass, glass, f, id, top, shops[0] === i, i);
-      else if (f.length > 4) {
-        if (id === 408624583 && i === 1) shopReturn(mass, glass, f, top);
-        coping(f, top, cornice);
-      }
+      else if (f.length > 4) coping(f, top, cornice);
     } else if (id === 408624594) {
       deck(mass, glass, bricks, f, top, i);
     } else podium(mass, glass, f, id, i, top);
