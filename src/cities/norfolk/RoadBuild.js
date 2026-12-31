@@ -93,7 +93,11 @@ export async function installRoads(street, mass, shadows, districts) {
   const seats = await chunks.preloadId('benches-green', { avenues, paving: paths });
   colliders.push(...seats.colliders);
   const platform = await chunks.preloadId('monticello-platform', { avenues, tracks, kerbs, roadway, shrubs });
-  await chunks.preloadId('monticello-windbreaks', platform.windbreaks);
+  await chunks.preloadLayers([
+    ['monticello-track', platform.track],
+    ['monticello-overhead', platform.overhead],
+    ['monticello-windbreaks', platform.windbreaks],
+  ]);
   colliders.push(...platform.colliders);
   await chunks.preloadId('lamps-monticello', platform.lamps);
   await chunks.preloadId('benches-monticello', platform.seats);

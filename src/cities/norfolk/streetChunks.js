@@ -1,4 +1,4 @@
-import { CircleGeometry, Group, Mesh, PlaneGeometry } from 'three';
+import { CircleGeometry, Group, Mesh } from 'three';
 import { quality } from '../../render/Quality.js';
 import { indexStaticRanges } from '../shared/IndexedRanges.js';
 import { indexStaticTriangles } from '../shared/StaticTriangles.js';
@@ -71,10 +71,6 @@ const plantingLOD = { ...unindexedProps.instanceLOD, ...denseTiers };
 const denseHardware = { ...midLOD, midAt: denseTiers.midAt, farAt: denseTiers.farAt, hysteresis: 8 };
 const denseRows = { ...denseHardware, distantAt: denseTiers.distantAt };
 const denseFittings = { ...sidewalkProps, instanceLOD: { ...sidewalkProps.instanceLOD, ...denseRows } };
-// The station's folded roof pans also share all corners on their indexed grid.
-export const stationProps = filteredProps(castingRows, mesh =>
-  mesh.geometry instanceof PlaneGeometry ? false : mesh.userData.lodLimit ?? true, denseRows);
-
 // Each row gives a fixed surface, grouping radius and optional triangle cap.
 // Measure the runs before sharing corners so camera and sun keep the same cuts.
 function venueRanges(surfaces, build) {
@@ -264,7 +260,6 @@ export function streetChunks(street, shadows, benches, mass) {
   let signals;
   const junction = ({ buildSignals }) => signals ??= buildSignals(shadows, STREET);
   const dense = { ...denseFittings, load: fittings.load };
-  const station = { ...stationProps, load: fittings.load };
   // Mapped outlines can build their own layer at installation. The other
   // layers take the accumulated paint from their street or plaza builder.
   const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, rangeLOD, pack, areas }) => ({
@@ -469,18 +464,40 @@ export function streetChunks(street, shadows, benches, mass) {
     walkLayer('track-paving', 'Tide track paving', granbyPavers, 1.92, trackBounds, walkRanges),
     walkLayer('rail-grooves', 'Tide rail grooves', asphalt, 1, trackBounds, walkRanges),
     // Install the station while the shared paving and rail beds are open.
-    // Each rod and box has twelve triangles. Keep each intact while
-    // sharing corners on the fixed spans and their suspension fittings.
+    // Pack the repeated deck panels and guards before selecting tiers.
+    // Only the untinted edge and guard rows still gain from remapping.
     {
-      id: 'monticello-platform',
-      bounds: { minX: -98, maxX: -65, minZ: 142, maxZ: 282, minY: -2, maxY: 9 },
-      ...station,
-      cullRanges: 'compactUnion', rangeSize: 12,
+      id: 'monticello-platform', load: fittings.load,
+      bounds: { minX: -87, maxX: -81, minZ: 201, maxZ: 266, minY: -2, maxY: 1.3 },
+      cullInstances: 'separate',
+      instanceLOD: { ...rimLOD, farAt: 16, filter: mesh => !mesh.instanceColor },
       build: ({ monticelloMedian, stationAprons }, { avenues, tracks, kerbs, roadway, shrubs }) => {
-        const { paving, screens, ...sites } =
+        const { boarding, screens, ...sites } =
           monticelloMedian(plan.roads, avenues, tracks, kerbs, roadway, mass, shadows, shrubs);
-        paving.traverse(packSurface);
-        return { group: paving, windbreaks: indexStaticTriangles(screens.geometry()), ...sites, stationAprons };
+        for (const mesh of boarding.children) {
+          if (!mesh.userData.lodLimit) mesh.geometry = indexStaticTriangles(mesh.geometry, { wide: true });
+        }
+        return { group: boarding, windbreaks: indexStaticTriangles(screens.geometry()), ...sites, stationAprons };
+      },
+    },
+    // The flush track extends well beyond the island and never casts.
+    {
+      id: 'monticello-track', load: fittings.load,
+      bounds: { minX: -91, maxX: -78, minZ: 142, maxZ: 282, minY: STREET - 0.1, maxY: STREET + 0.1 },
+      cameraOnly: true, cullInstances: true,
+      build: (_, group) => {
+        for (const mesh of group.children) mesh.geometry = indexStaticTriangles(mesh.geometry, { wide: true });
+        return { group };
+      },
+    },
+    // Span wires cast even when the platform and rail beds are out of view.
+    {
+      id: 'monticello-overhead', load: fittings.load,
+      bounds: { minX: -98, maxX: -65, minZ: 152, maxZ: 259, minY: 2, maxY: 9 },
+      cullInstances: 'separate', cullRanges: 'compactUnion', rangeSize: 12,
+      build: (_, group) => {
+        group.traverse(packSurface);
+        return { group };
       },
     },
     // Both stations share this transparent draw. Keep the panes in order
@@ -500,14 +517,14 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'lamps-monticello',
       bounds: { minX: -87, maxX: -72, minZ: 191, maxZ: 262, minY: STREET - 0.1, maxY: STREET + 5.1 },
-      ...station,
+      ...dense,
       build: ({ buildStationLamps }, sites) => ({ group: buildStationLamps(sites) }),
     },
     // The two etched screens occupy just the central bays of the platform.
     {
       id: 'benches-monticello',
       bounds: { minX: -86, maxX: -82, minZ: 238, maxZ: 246, minY: STREET, maxY: STREET + 3 },
-      ...station,
+      ...dense,
       build: ({ buildStationSeats }, sites) => ({ group: buildStationSeats(sites) }),
     },
     // Paint the map footprints before the streets. Only the fitted rows

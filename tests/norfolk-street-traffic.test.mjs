@@ -7,7 +7,7 @@ import { Group, Texture } from 'three';
 test('Norfolk loads the map, street builders and fleet independently', async t => {
   if (!modules.registerHooks) return t.skip('module.registerHooks unavailable');
   const models = new URL('../src/vehicles/Cars.js', import.meta.url).href;
-  const builders = new Set(['../CityMap', 'Daylight', 'StreetBuild', 'StreetSession', 'Traffic', 'streetChunks', 'geometry', 'materials', 'landmarks/parts']
+  const builders = new Set(['../CityMap', 'Daylight', 'MonticelloLayout', 'StreetBuild', 'StreetSession', 'Traffic', 'streetChunks', 'geometry', 'materials', 'landmarks/parts']
     .map(name => new URL(`../src/cities/norfolk/${name}.js`, import.meta.url).href));
   const survey = new URL('../src/cities/norfolk/osm-scope.json', import.meta.url).href;
   const waterfront = new URL('../src/cities/norfolk/WaterfrontLayout.js', import.meta.url).href;
@@ -33,6 +33,8 @@ test('Norfolk loads the map, street builders and fleet independently', async t =
   const explore = {};
   floors({ scene: new Group() }, explore);
   assert.ok(explore.lobby.rects.length > 1);
+  const { STREET } = await import('../src/cities/norfolk/landmarks/PodiumLevels.js');
+  assert.equal(explore.lobby.groundAt(-84, 240), STREET + 0.3);
   assert.equal(await explore.lobby.photo(), false);
   assert.equal(surveys, 0);
   assert.equal(layouts, 0);

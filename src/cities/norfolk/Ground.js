@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { breathe } from '../../render/Backstage.js'; // (the build stops for breath between its steps)
 import { quality } from '../../render/Quality.js';
 import { WALK } from './frame.js';
-import { platformRise } from './MonticelloLayout.js';
+import { platformRise } from './MonticelloFloor.js';
 import { STREET } from './landmarks/PodiumLevels.js';
 import { waterfrontFloor, waterfrontZone } from './WaterfrontFloor.js';
 
