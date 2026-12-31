@@ -208,3 +208,79 @@ export function eastCorners(avenues, mass, shrubs, shadows) {
   // The skewed Bute approach. Leave the narrow postal drives flush.
   curbReturn(avenues, mass, [479.05, -115.54], [484.4, -116.53], [484.96, -118.74]);
 }
+
+// Church at Lincoln, from the corner exterior photographs. The tapered
+// silver mast stands in the grass behind the refuge. Two open trusses
+// carry shallow lanterns out towards the opposite carriageways.
+function medianLight(mass, shadows, x, z) {
+  const { silver, slate, lintel, precast, paint } = FRONTAGE;
+  const { point } = edgeFrame([x, z], [x + 4, z + 1]);
+  const shaft = r => Array.from({ length: 10 }, (_, i) => {
+    const angle = i * Math.PI / 5;
+    return [x + r * Math.cos(angle), z + r * Math.sin(angle)];
+  });
+  const pole = (a, b, low, high, tone) => mass.loft(shaft(a), shaft(b), low, high, tone, { cap: true });
+  pole(0.41, 0.39, 0, 0.12, precast);
+  pole(0.27, 0.17, 0.12, 0.46, slate);
+  pole(0.16, 0.084, 0.46, 9.86, silver);
+  for (const y of [0.46, 9.15, 9.68]) pole(0.174, 0.174, y, y + 0.078, paint[1]);
+  shadows.disc(x, STREET, z, 0.27, 0.65, 0.6);
+  for (const side of [-1, 1]) {
+    const section = (t, w, d) => [point(t * side - w, d), point(t * side + w, d),
+      point(t * side + w, -d), point(t * side - w, -d)];
+    const brace = (l, r, low, high, half) => {
+      const web = t => section(t, half, 0.036);
+      mass.loft(web(l), web(r), low, high, paint[1], { cap: true, soffit: true });
+    };
+    brace(0.06, 3.66, 9.72, 10.35, 0.19);
+    brace(0.06, 3.12, 9.18, 10.25, 0.085);
+    brace(0.98, 0.98, 9.52, 9.89, 0.025);
+    mass.loft(section(4.05, 0.43, 0.16), section(4.05, 0.51, 0.22),
+      10.19, 10.31, slate, { soffit: true });
+    mass.loft(section(4.05, 0.51, 0.22), section(4, 0.38, 0.16), 10.31, 10.42, silver, { cap: true });
+    mass.loft(section(4.19, 0.22, 0.11), section(4.19, 0.26, 0.14),
+      10.15, 10.19, lintel, { soffit: true });
+  }
+}
+
+// Unlettered call boxes and deep hoods face each other across Church.
+// Keep the plinths behind the warning strips, clear of the through walk.
+function crossingPost(mass, x, z, side) {
+  const { tires, slate, silver, shop } = FRONTAGE;
+  const box = (t, w, d) => [[x + side * t - w, z - d], [x + side * t + w, z - d],
+    [x + side * t + w, z + d], [x + side * t - w, z + d]];
+  const block = (t, w, d, base, top, tone) =>
+    mass.block(box(t, w, d), { base, top, tone, edges: false, soffit: true });
+  block(0, 0.26, 0.26, 0, 0.14, FRONTAGE.precast);
+  mass.loft(box(0, 0.19, 0.19), box(0, 0.084, 0.084), 0.14, 0.54, slate, { cap: true });
+  block(0, 0.063, 0.063, 0.54, 3.26, tires);
+  block(0, 0.087, 0.087, 3.22, 3.29, slate);
+  block(0.088, 0.055, 0.084, 0.96, 1.22, silver);
+  block(0.146, 0.018, 0.046, 1.02, 1.11, shop);
+  block(0.15, 0.12, 0.263, 2.48, 3.04, slate);
+  block(0.276, 0.013, 0.234, 2.51, 3.01, tires);
+  block(0.32, 0.17, 0.265, 3.01, 3.05, tires);
+}
+
+export function lincolnRefuge({ grass, borders, crossingBed }, mass, paving, shadows, west, east) {
+  // The two mapped lanes arrive at different angles. Fill the bare
+  // wedge behind the waiting area and turn each bank up to its sill.
+  const left = [west, [522.36, -234.68], [522.94, -236.86], [523.46, -237.59]];
+  const right = [east, [532.36, -237.61]];
+  grass.shape([...left, ...right.slice().reverse(), [529, -228], [521, -228]]);
+  for (const [points, side] of [[left, -1], [right, 1]]) {
+    banks(paving, borders, points, 0, [side]);
+  }
+  // Round the strip on the Lincoln side of the paved refuge. The
+  // asphalt cut masks the original square ends beyond the radius.
+  const nose = [[523.72, -241.36], [524.27, -241.79], [525.14, -242.16], [526.04, -242.24],
+    [530.48, -242.31], [531.36, -242.22], [532.02, -241.87], [532.46, -241.36]];
+  grass.shape([...nose, [532.46, -241], [523.72, -241]]);
+  // No second brick edging here. The refuge already has a course
+  // along its full width and only a sliver of lawn beyond it.
+  banks(paving, [], nose, 0, [-1]);
+  crossingBed.shape([...nose, [534.14, -241], [534.14, -243.3], [522.94, -243.3], [522.94, -241]]);
+  medianLight(mass, shadows, 527.18, -234.63);
+  crossingPost(mass, 524.36, -236.82, -1);
+  crossingPost(mass, 511.52, -237.06, 1);
+}
