@@ -1,8 +1,8 @@
 import { FRONTAGE } from '../materials.js';
-import { deckExit, shopLayout, tazewellTrim } from './Tazewell.js';
+import { shopLayout, tazewellTrim } from './Tazewell.js';
 import { paintedFront, stoneFront } from './TazewellPair.js';
 import { entranceLights, visitorFront } from './CityHallDetails.js';
-import { civicBay, civicEntry, deckCount, deckDepth, deckFloors, deckStair, garageBays, hotelTrim } from './CityHallFronts.js';
+import { civicBay, civicEntry, hotelTrim } from './CityHallFronts.js';
 import { hotelPodium } from './HotelArcade.js';
 import { hotelEntrance, hotelUpper } from './CityHallHotel.js';
 import { doors } from './NorthTrim.js';
@@ -12,7 +12,7 @@ import { wellsBlock, wellsFront } from './WellsTheatre.js';
 import { edgeFrame } from './Frontage.js';
 import { face, lights, sash, canopy, windowBay } from './StreetFront.js';
 
-const { cornice, lintel, bronze, slate, silver, precast, recess, windows, masonry, stone, patina, sky } = FRONTAGE;
+const { cornice, lintel, bronze, slate, precast, windows, stone, patina } = FRONTAGE;
 
 // Street faces in ring order. The first carries the entrance. Keep
 // shopfronts off the party walls and the loading courts behind them.
@@ -83,43 +83,6 @@ function street(mass, glass, f, id, top, entry, edge) {
   }
   tazewellTrim(mass, f, id, edge, top, entry, count, n, floors);
   coping(f, top, trim);
-}
-
-// Open spandrels, concrete floor noses and recessed stair glazing.
-// The deck turns from Tazewell into the narrow lane behind the shops.
-function deck(mass, glass, bricks, f, top, edge) {
-  const { length: w, panel, band } = f;
-  const stair = edge === 6, floors = deckFloors;
-  const count = deckCount(w), pitch = w / count, dy = top / floors;
-  // Leave the open deck bays clear behind the guards.
-  const backing = stair ? pitch : deckDepth(edge) ? 0 : w;
-  for (let j = 0; j < floors; j++) {
-    const y = j * dy;
-    if (backing && (!stair || j)) {
-      panel(0, backing, y + 0.92, y + dy - 0.31, recess, 0.04, slate);
-      panel(0, backing, y + 1.16, y + 1.23, silver, 0.11);
-    }
-    band(stair && !j ? deckStair.right : 0, w, y + 0.78, y + 0.96, 0.19, cornice);
-    band(0, w, y + dy - 0.31, y + dy, 0.25, precast);
-  }
-  for (let i = 0; i <= count; i++) {
-    const x = pitch * i;
-    band(Math.max(0, x - 0.28), Math.min(w, x + 0.28), 0, top, 0.31, cornice);
-  }
-  garageBays(bricks, f, top, floors, count, edge);
-  if (stair && w > 6) {
-    const { left, right } = deckStair;
-    deckExit(mass, glass, f, dy, floors);
-    for (let j = 1; j < floors; j++) {
-      const y = j * dy;
-      for (let k = 0; k < 3; k++) {
-        const x = left + k * (right - left) / 3;
-        glass.panel(f.point(x), f.point(x + (right - left) / 3 - 0.09), y + 0.28, y + dy - 0.2, windows[0], 0.35, sky);
-      }
-    }
-    for (const x of [0.1, right]) band(x, x + 0.26, 0, top + 0.44, 0.46, masonry[2]);
-    band(0, right + 0.36, top, top + 0.54, 0.53, precast);
-  } else band(0, w, top, top + 0.24, 0.32, lintel, -0.25);
 }
 
 // Segmented round heads use the same wall frame as the straight jambs.
@@ -255,8 +218,6 @@ export function northFronts(mass, glass, bricks, ring, id, top, base = 0, floors
       else if (id === 408624577 && i === 3) coping(f, top, precast);
       else if (shops.includes(i)) street(mass, glass, f, id, top, shops[0] === i, i);
       else if (f.length > 4) coping(f, top, cornice);
-    } else if (id === 408624594) {
-      deck(mass, glass, bricks, f, top, i);
     } else podium(mass, glass, f, id, i, top);
   });
   return spans;
