@@ -237,7 +237,7 @@ export function streetChunks(street, shadows, benches, mass) {
   // Plates and tree guards have thousands of faces apiece. Keep the
   // camera-only instances out of the sun draw across these long avenues.
   const avenueFittings = { ...fittings, cullInstances: 'separate' };
-  const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, compact, tiers, rangeLOD }) => ({
+  const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, compact, tiers, rangeLOD, pack }) => ({
     ...tiers,
     id, load, bounds: { minY: y, maxY: y, ...bounds },
     cameraOnly: true, rangeLOD, cullRanges: compact ? 'compact' : true,
@@ -245,6 +245,7 @@ export function streetChunks(street, shadows, benches, mass) {
       geometry.attributes.position.array, radius, cap, geometry.index?.array),
     build: (_, flat) => {
       const group = groundMesh(street, flat, material(), name, tile, y);
+      if (pack && group.isMesh) group.geometry = indexStaticTriangles(group.geometry, { wide: true });
       return tiers && group.isMesh ? staticMeshTiers(group) : { group };
     },
   });
@@ -258,6 +259,13 @@ export function streetChunks(street, shadows, benches, mass) {
   // retaining a single ordered draw for the kerbs and one for the asphalt.
   const rangeLOD = { ...walkTiers, includeHeight: true };
   const roadRanges = { radius: 24, cap: 48, compact: true, rangeLOD };
+  // The courts feed several citywide layers. Limit each stretch to the
+  // width of a small crossing and keep its own tier through camera turns.
+  const walkRanges = { radius: 6, cap: 24, compact: true, rangeLOD: { ...rangeLOD, midAt: 48, farAt: 128 } };
+  const crossingRanges = { ...walkRanges, radius: 4, cap: 12 };
+  // Paired paint triangles share their corners even at street level.
+  // Pack once instead of remapping thousands of stripes on camera moves.
+  const paintRanges = { radius: 6, cap: 24, compact: true, pack: true };
   const roadBounds = { minX: -740, maxX: 848, minZ: -1476, maxZ: 1070 };
   // The rails turn at the plaza and continue past both boarding zones.
   // Split each parallel strip at bends and when it restarts at the far end.
@@ -346,13 +354,13 @@ export function streetChunks(street, shadows, benches, mass) {
     // Wood and the east approaches share these paint layers with other
     // districts. Split the stripes at road bends and the bars by crossing.
     roadLayer('dividing-lines', 'Dividing lines', yellow, 1,
-      { minX: -608, maxX: 553, minZ: -611, maxZ: 981 }, { radius: 12, cap: 24, compact: true }),
+      { minX: -608, maxX: 553, minZ: -611, maxZ: 981 }, paintRanges),
     roadLayer('lane-lines', 'Lane lines', paint, 1,
-      { minX: -608, maxX: 552, minZ: -613, maxZ: 1060 }, { radius: 12, cap: 24, compact: true }),
+      { minX: -608, maxX: 552, minZ: -613, maxZ: 1060 }, paintRanges),
     roadLayer('edge-walks', 'sidewalks', sidewalk, 2.25,
-      { minX: -710, maxX: 767, minZ: -676, maxZ: 1076 }, { radius: 16, cap: 48, compact: true }),
+      { minX: -710, maxX: 767, minZ: -676, maxZ: 1076 }, walkRanges),
     roadLayer('crossing-bars', 'crossings', paint, 1,
-      { minX: -613, maxX: 556, minZ: -599, maxZ: 1032 }, { radius: 6, cap: 12, compact: true }),
+      { minX: -613, maxX: 556, minZ: -599, maxZ: 1032 }, { ...paintRanges, radius: 4, cap: 12 }),
     // The brick walk runs from the shop row to the waterfront. Keep
     // disconnected aprons in paint order and skip the gaps in one draw.
     granbyLayer('granby-promenade', 'Waterside walk herringbone', promenadeBrick, PROMENADE_TILE,
@@ -360,15 +368,15 @@ export function streetChunks(street, shadows, benches, mass) {
     // NorthWalks contributes to each of these citywide layers. Split at
     // gaps between aprons and cap the curved median and ramp returns.
     walkLayer('shop-aprons', 'Brick walks and shop aprons', granbyPavers, 1.92,
-      { minX: -583, maxX: 576, minZ: -619, maxZ: 965 }, { radius: 12, cap: 32, compact: true }),
+      { minX: -583, maxX: 576, minZ: -619, maxZ: 965 }, walkRanges),
     walkLayer('walk-verges', 'Medians and verges', lawn, 1,
-      { minX: -570, maxX: 594, minZ: -612, maxZ: 980 }, { radius: 12, cap: 32, compact: true }),
+      { minX: -570, maxX: 594, minZ: -612, maxZ: 980 }, walkRanges),
     walkLayer('crossing-beds', 'Downtown crossing beds', asphalt, 1,
-      { minX: -595, maxX: 574, minZ: -608, maxZ: 987 }, { radius: 8, cap: 16, compact: true }),
+      { minX: -595, maxX: 574, minZ: -608, maxZ: 987 }, crossingRanges),
     // The west walk batches also collect distant crossings and aprons.
     // Compact them in paint order and keep the recessed gutters in short runs.
     walkLayer('historic-walks', 'Historic brick walks', promenadeBrick, PROMENADE_TILE,
-      { minX: -597, maxX: 377, minZ: -606, maxZ: 653 }, { radius: 8, cap: 12, compact: true }),
+      { minX: -597, maxX: 377, minZ: -606, maxZ: 653 }, crossingRanges),
     walkLayer('freemason-setts', 'Freemason stone paving', freemasonStone, 3.6,
       { minX: -545, maxX: -412, minZ: 229, maxZ: 366 }, { radius: 2, cap: 6, compact: true }),
     walkLayer('brick-crossings', 'Brick crossings', promenadeBrick, PROMENADE_TILE,

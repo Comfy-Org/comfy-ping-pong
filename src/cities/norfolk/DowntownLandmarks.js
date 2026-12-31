@@ -12,7 +12,6 @@ export { buildPavilion } from './landmarks/PerryPavilion.js';
 
 // These builders also contribute to the street and shared building
 // batches before their own textured panels are ready for installation.
-export { youngWalks } from './props/YoungWalks.js';
 export { Brambleton, brambletonGround } from './landmarks/Brambleton.js';
 export { addEastBrambleton, eastCorner } from './landmarks/EastBrambleton.js';
 
@@ -30,7 +29,6 @@ export { boulevards } from './Boulevards.js';
 
 // The southern paths and facades use the same row plan. The remaining
 // edges also contribute to the street's material batches in footprint order.
-export { southWalks } from './props/SouthWalks.js';
 export { southEdge } from './landmarks/SouthEdge.js';
 export { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
 export { westEdge } from './landmarks/WestEdge.js';

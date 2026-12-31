@@ -514,6 +514,15 @@ test('east blocks and walks share the layout and keep crossing stones identical 
     assert.equal(await chunks.prefetchId(id), east);
     const { group } = await chunks.preloadId(id, flat);
     assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)), id);
+    if (id !== 'edge-walks') {
+      // Paint is packed once, before any view can displace its indices.
+      const painted = group.geometry;
+      assert.ok(painted.attributes.position.count < painted.index.count, id);
+      const expanded = painted.toNonIndexed();
+      for (const [name, attr] of Object.entries(flat.geometry().attributes)) {
+        assert.deepEqual(expanded.attributes[name].array, attr.array, id + ' ' + name);
+      }
+    }
   }
   const { group, mid, far } = await chunks.preloadId(flags, paving);
   const tiers = [group, mid, far];
@@ -746,6 +755,40 @@ test('downtown block faces retain shadow casters while outlines skip hidden site
   assert.deepEqual(blocks.geometry.drawRange, { start: faces.count / 3, count: faces.count / 3 });
 });
 
+test('Young Terrace, south walks and Boush share the street layout and tier each visible stretch', async t => {
+  stubStreetCanvas(t);
+  const mass = new Massing(), shadows = new Shadows(), shrubs = new Parts(), turf = new Flat(), clay = new Flat();
+  const street = { group: new Group() }, chunks = streetChunks(street, shadows, [], mass);
+  const layout = await chunks.prefetchId('edge-walks');
+  assert.equal(await chunks.prefetchId('street-kerbs'), layout);
+  const avenues = boulevards(plan, PLAZA);
+  avenues.brambleton.plates = [];
+  layout.southWalks(plan, avenues, mass, shrubs, shadows, clay, []);
+  layout.youngWalks(plan, avenues, mass, turf, shrubs, shadows);
+  layout.boushStreet(plan.roads, avenues, new Flat(), new Flat(), mass, shadows, turf);
+  const layers = new Map([
+    ['edge-walks', avenues.walks], ['shop-aprons', avenues.brick], ['walk-verges', avenues.grass],
+    ['crossing-beds', avenues.crossingBed], ['historic-walks', clay],
+  ]);
+  for (const id of chunks.chunks.keys()) if (!layers.has(id)) chunks.chunks.delete(id);
+  assert.equal(street.group.children.length, 0);
+  const cuts = { midAt: 48, farAt: 128 };
+  for (const [id, flat] of layers) {
+    const chunk = chunks.chunks.get(id);
+    assert.ok(chunk.cameraOnly && chunk.compact);
+    assert.deepEqual(chunk.rangeLOD, { ...cuts, hysteresis: 12, returnHysteresis: 12, includeHeight: true });
+    await chunks.preloadId(id, flat);
+  }
+  const view = (x, z) => new Box3(new Vector3(x - 6, -2, z - 6), new Vector3(x + 6, 0, z + 6));
+  const walks = chunks.get('edge-walks').group;
+  for (const corner of [view(198, -375), view(100, -538), view(-318, 560)]) {
+    checkPavingTiers(chunks, walks, corner, cuts);
+  }
+  checkPavingTiers(chunks, chunks.get('shop-aprons').group, view(198, -375), cuts);
+  checkPavingTiers(chunks, chunks.get('walk-verges').group, view(224, -410), cuts);
+  checkPavingTiers(chunks, chunks.get('crossing-beds').group, view(100, -538), { ...cuts, reuseMid: true });
+});
+
 test('Boush and Charlotte stage one road layout and keep both road layers in paint order', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group(), _laid: 16 }, mass = new Massing(), shadows = new Shadows();
@@ -941,11 +984,14 @@ test('downtown landmarks share one download and keep separate glazing and granit
 
 // Hold the view fixed while moving through both hysteresis bands. The
 // compacted run must keep its triangles, UVs and colors in paint order.
-function checkPavingTiers(chunks, group, view, { reuseMid = false } = {}) {
+function checkPavingTiers(chunks, group, view, { reuseMid = false, midAt = 80, farAt = 220 } = {}) {
   const { x, z } = view.getCenter(new Vector3());
   const { attributes, index, drawRange } = group.geometry;
   const tiers = [];
-  for (const [height, tier] of [[0, 0], [90, 0], [94, 1], [230, 1], [234, 2], [210, 2], [205, 1], [65, 0]]) {
+  for (const [height, tier] of [
+    [0, 0], [midAt + 10, 0], [midAt + 14, 1], [farAt + 10, 1], [farAt + 14, 2],
+    [farAt - 10, 2], [farAt - 15, 1], [midAt - 10, 1], [midAt - 15, 0],
+  ]) {
     chunks.update({ x, y: group.position.y + height, z }, view);
     assert.ok(group.visible && drawRange.count > 0 && drawRange.count < index.count);
     const corners = index.array.slice(0, drawRange.count);
