@@ -33,6 +33,16 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, 
     row(worksWing, l, r, -1.37, false);
   }
 
+  // St John's has two clipped beds flanking the pale entrance,
+  // then a deeper planted strip along the nave, inside the drive.
+  const bute = plan.buildings.find(b => b.id === 407247329).ring;
+  const porch = edgeFrame(bute[13], bute[14]);
+  row(porch, 2.67, 6.14, 0.83, false);
+  row(porch, 15.36, 18.96, 0.83, false);
+  const nave = edgeFrame(bute[18], bute[19]);
+  row(nave, 0.72, 14.38, 1.26, false);
+  row(nave, 14.96, 17.69, 1.26, false);
+
   // Two low, unedged hedges on the Lincoln lawn, clear of both
   // the court turns and the full width of the end walk.
   row(gable, 0.5, gable.length / 2 - 1.55, 4.36, false);

@@ -1,6 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { building } from '../plan.js';
-import { buteCorner, buteCourt } from './ButeCourts.js';
+import { buteAnnex } from './ButeCourts.js';
 import { buteTower, sideEntry } from './ChurchBute.js';
 import { lincolnWing, towerPorch } from './ChurchLoggias.js';
 import { apartmentBay, streetFinish, towerStorefront, woodBay } from './ChurchStreet.js';
@@ -23,6 +23,7 @@ import {
 } from './PostalHall.js';
 import { roofSheets } from './parts.js';
 import { around, balcony, brickFace, canopy, face, lights, sash, storefront, windowBay } from './StreetFront.js';
+import { stJohns } from './StJohns.js';
 import { originStair, woodCorner } from './WoodCorner.js';
 import { chapelFront, chapelRoof, chapelWindows } from './WoodChapel.js';
 import { eastRow, rowLayout, youngTerrace } from './YoungTerrace.js';
@@ -231,36 +232,30 @@ function woodCourt(shops, { glass, decks }, wedge) {
   }
 }
 
-// The narrow block on Wood has two short wings behind a continuous
-// street elevation. The deeper Bute shops turn into the service court.
-function shopsAndFlats(shops, { glass, decks }, ring, wood) {
-  const top = wood ? 10.87 : 8.14;
-  const raised = i => wood && i >= 5 && i <= 9;
-  if (wood) woodParapet(shops.mass, shops.brick, ring, top);
-  else buteCorner(shops.mass, glass, ring);
-  const wall = face(shops.mass, ring[wood ? 10 : 13], ring[wood ? 11 : 14]);
-  for (const x of wood ? [6, 28] : [7, 15]) airBank(shops.mass, wall, x, wood ? 4.4 : 8, top + 0.024, wood ? 2 : 1);
-  shell(shops, decks, ring, top, wood ? masonry[2] : masonry[0], wood ? 10 : 21, (f, i) => {
+// The narrow block on Wood has two short wings behind a continuous street elevation.
+function woodShops(shops, { glass, decks }, ring) {
+  const top = 10.87;
+  const raised = i => i >= 5 && i <= 9;
+  woodParapet(shops.mass, shops.brick, ring, top);
+  const wall = face(shops.mass, ring[10], ring[11]);
+  for (const x of [6, 28]) airBank(shops.mass, wall, x, 4.4, top + 0.024, 2);
+  shell(shops, decks, ring, top, masonry[2], 10, (f, i) => {
     const { length: w, band } = f;
-    if (!wood && i < 13 && i !== 3) return buteCourt(shops.mass, glass, f, i);
     if (w < 3.6) return;
-    const front = wood ? [5, 6, 8, 10, 11].includes(i) : [3, 13, 18, 27].includes(i);
-    // Keep the western turn of Bute at its existing detail. The long
-    // rear wall and the three Wood returns face the service courts.
-    const court = wood ? [0, 2, 4].includes(i) : i === 21;
-    const detail = front && (wood || i !== 27);
+    const front = [5, 6, 8, 10, 11].includes(i);
+    const court = [0, 2, 4].includes(i);
     const n = shopCount(w), pitch = w / n;
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * pitch;
       if (front) {
         const frame = [patina, slate, bronze][j % 3];
         storefront(f, x, pitch - 0.68, j % 2 === 0, frame);
-        if (detail) displayBay(shops.mass, f, x, pitch - 0.68, j % 2 === 0, frame, glass);
+        displayBay(shops.mass, f, x, pitch - 0.68, j % 2 === 0, frame, glass);
         band(j * pitch, j * pitch + 0.24, 0, 4.21, 0.19, precast);
-      } else if (court) courtWindow(glass, f, x, pitch, j, wood);
+      } else if (court) courtWindow(glass, f, x, pitch, j, true);
       else windowBay(f, x, pitch * 0.68, 0.93, 2.21, j, 0, 3);
-      for (const y of wood ? [4.73, 7.87] : [4.92]) {
-        if (detail || court) pairedSills(f, x, pitch, y, wood);
+      for (const y of [4.73, 7.87]) {
+        if (front || court) pairedSills(f, x, pitch, y, true);
         for (const s of [-1, 1]) sash(glass, f, x + s * pitch * 0.206, pitch * 0.264, y, y + 1.97, i + j);
       }
     }
@@ -342,8 +337,12 @@ export function eastEdge(shops, surfaces, b) {
     case 407246782: chapel(shops, surfaces, ring); break;
     case 1390753087: apartments(shops, surfaces, ring); break;
     case 1390753081: woodCourt(shops, surfaces, ring); break;
-    case 407247329:
-    case 893883330: shopsAndFlats(shops, surfaces, ring, id === 893883330); break;
+    case 407247329: {
+      const rear = stJohns(shops, surfaces.decks, ring);
+      buteAnnex(shops, surfaces, ring, rear);
+      break;
+    }
+    case 893883330: woodShops(shops, surfaces, ring); break;
     case 407246897: works(shops, surfaces, ring); break;
     case 407247097:
     case 407247163: {

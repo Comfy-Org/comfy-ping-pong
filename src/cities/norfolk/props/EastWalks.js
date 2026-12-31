@@ -366,14 +366,17 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   for (const id of [367316757, 367316759]) drive(id, road(id));
   drive(407555097, road(407555097).slice(-3));
 
-  // Bute shops and Wood Street. The granite sill on the narrow side
+  // Bute churchyard and Wood Street. The granite sill on the narrow side
   // of Wood stays at grade where the panels touch the road.
   const bute = path(1324744800), wood = path(400696246);
   brick.ribbon(bute, 5.1, false);
   brick.ribbon(wood.slice(-6), 5.4, false);
   pave(bute.slice(0, 11));
   const shopWalk = [[430.5, -91], [382.7, -78.3]];
-  buteApproaches(brick, pave, plan.buildings.find(b => b.id === 407247329).ring, shopWalk);
+  const parish = plan.buildings.find(b => b.id === 407247329).ring;
+  buteApproaches(brick, pave, parish, shopWalk);
+  const nave = edgeFrame(parish[18], parish[19]);
+  grass.shape([parish[18], parish[17], nave.point(0, 4.63), nave.point(17.86, 4.63), nave.point(19.12)]);
   pave(shopWalk, 2);
   const sideWalk = path(1324744799);
   const woodWalk = [[387.3, -5.6], [396.4, -7.25], [406.7, -8.6], [418, -9.45], [428.3, -9.7], [438.15, -9.63], [483.5, -5.79]];
