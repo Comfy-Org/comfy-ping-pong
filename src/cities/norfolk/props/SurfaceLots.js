@@ -184,6 +184,10 @@ function compactLots(areas, avenues, { paving, stops, beds, mass, turf, shrubs, 
     const at = id === 407837883 && index === 1
       ? (t, d) => [236.37 + 0.197 - d, ring[index][1] + offset + t]
       : (t, d) => point(offset + t, -inset - d);
+    return shoulder(id, at);
+  }
+
+  function shoulder(id, at) {
     const [x, z] = at(0, 0), [a, b] = at(1, 0);
     // The rounded court is paved with the street asphalt. Its paint
     // belongs over that layer, not under the road with the other bays.
@@ -235,19 +239,19 @@ function compactLots(areas, avenues, { paving, stops, beds, mass, turf, shrubs, 
 
   // Keep the gap opposite the cross drive open. Short planting islands
   // replace full-height trees next to the walls and at the turning ends.
-  function rank(run, count, islands) {
+  function rank(run, count, islands, depth = 4.74) {
     const { site, stripe, plant, street } = run;
     for (let i = 0; i < count; i++) {
       const l = 2.8 * i, r = l + 2.8;
-      const bay = site(l + 1.4, 2.37);
+      const bay = site(l + 1.4, depth / 2);
       if (islands.includes(i)) {
         plant(bay);
         continue;
       }
-      if (!i || islands.includes(i - 1)) stripe(l, 0, l, 4.74);
-      stripe(r, 0, r, 4.74);
+      if (!i || islands.includes(i - 1)) stripe(l, 0, l, depth);
+      stripe(r, 0, r, depth);
       stripe(l, 0.05, r, 0.05);
-      if (!street) paving.bay(bay);
+      if (!street) paving.bay(bay, undefined, 2.8, depth);
       stops.push(bay);
     }
   }
@@ -266,9 +270,8 @@ function compactLots(areas, avenues, { paving, stops, beds, mass, turf, shrubs, 
 
   // In the narrow strips, turn the wheel tracks along the drive.
   // Short returns mark the manoeuvring side, with no stop across it.
-  function parallel(run, count, bedFirst) {
+  function parallel(run, count, bedFirst, width = run.loading ? 2.22 : 2.49) {
     const { site, stripe, gutter, plant, street, loading } = run;
-    const width = loading ? 2.22 : 2.49;
     const lip = 0.64 + width;
     const start = bedFirst ? 4.9 : 0, end = start + count * 6.2;
     plant(site(bedFirst ? 2.42 : end + 2.48, loading ? 1.46 : 1.55, true));
@@ -289,6 +292,47 @@ function compactLots(areas, avenues, { paving, stops, beds, mass, turf, shrubs, 
   // The long leg of the L-shaped lot narrows by the loading door.
   // Stop the island and the last stripe before the roller shutter.
   parallel(edge(407836630, 4, 7.1, -0.12), 1, true);
+
+  // The two drives behind the church meet at the north court. Back
+  // the short return onto the existing row across a planted median.
+  const parish = 407837886;
+  const { pts, width } = avenues.lotSegments.roads.find(s => s.road.id === 407837885).road;
+  const { point } = edgeFrame(pts[1], pts[2]);
+  const north = shoulder(parish, (t, d) => point(9.325 + t, -width / 2 - 6.55 - d));
+  rank(north, 6, []);
+  const median = north.site(8.4, -0.69);
+  const rim = inset => {
+    const t = 8.32 - inset, d = 0.57 - inset, r = 0.29 - inset / 2;
+    return [[-t + r, -d], [t - r, -d], [t, -d + r], [t, d - r],
+      [t - r, d], [-t + r, d], [-t, d - r], [-t, -d + r]].map(p => median.at(...p));
+  };
+  const outer = rim(0), inner = rim(0.16);
+  turf.shape(inner);
+  for (let i = 0; i < outer.length; i++) {
+    const j = (i + 1) % outer.length;
+    const curb = [outer[i], outer[j], inner[j], inner[i]];
+    mass.loft(curb, curb, 0, 0.13, tone.precast, { cap: true });
+  }
+  shadows.pad(median.x, STREET, median.z, 16.52, 1.08, median.yaw, 0.28, 0.34);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const [x, z] = median.at(side * (7.68 - i * 0.79), 0.05 * Math.sin(i * 2));
+      const h = 0.32 + 0.07 * Math.cos(i * 2 + side);
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.5, h, 0.36), x, STREET + h, z, median.yaw);
+      shadows.disc(x, STREET, z, 0.24, 0.46, 0.55);
+    }
+  }
+
+  // Split both sides of the Freemason approach at the paved landing
+  // in BankStreet.parishCourt. The west shoulder fits short head-in
+  // stalls. Turn the narrower ranks along the loop to keep both lanes.
+  rank(edge(parish, 7, 7.2, 0.31), 5, [0], 4.56);
+  rank(edge(parish, 7, 24.6, 0.46), 6, [5], 4.56);
+  parallel(edge(parish, 5, 33.5, 14.86), 3, true);
+  parallel(edge(parish, 5, 60.86, 14.86), 1, false);
+  // Start beyond the lawn on the east side and stop before the turn.
+  parallel(edge(parish, 5, 28.6, 0.09), 2, true, 2.26);
+  parallel(edge(parish, 5, 47.1, 0.09), 3, false, 2.26);
   return drains;
 }
 
