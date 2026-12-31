@@ -4,6 +4,7 @@ import { banks, panels } from './props/WalkRuns.js';
 import { plumeBays, plumePortals } from './landmarks/BoushMain.js';
 import { galleryBays, galleryDoors, plumeReturn } from './landmarks/BoushPlume.js';
 import { courtBays, courtInset, greensEntry } from './landmarks/GreensCourt.js';
+import { boushBays } from './landmarks/BoushBays.js';
 import { courtEntries } from './landmarks/BoushCourt.js';
 import { charlotteDoors } from './landmarks/CharlotteApartments.js';
 import { edgeFrame } from './landmarks/Frontage.js';
@@ -103,6 +104,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   const garageBank = yorkBend(roads, { brick, grass, kerbs, asphalt, mass, borders: avenues.borders });
   garageAprons(avenues, kerbs, asphalt, mass, garageBank);
   buteFrontage(avenues, kerbs, asphalt, mass, turf);
+  buteWalk(roads.find(r => r.id === 1061019849), avenues, kerbs, asphalt, mass, turf, shadows);
   exchangeGround(roads, avenues, kerbs, asphalt, mass);
   yorkCourt(roads, avenues, kerbs, asphalt, mass);
   yorkBlock(avenues, kerbs, asphalt, mass);
@@ -763,8 +765,6 @@ function buteFrontage({ brick, walks, downtown, borders, landings, white }, kerb
   // larger corner entrance around the clipped face below the tower.
   walks.shape([[-294.72, 116.06], [-284.36, 111.93], [-281.56, 111.48],
     [-281.21, 115.86], [-289.41, 121.04], [-294.01, 121.16]]);
-  walks.shape([[-293, 124.76], [-288.66, 124.76], [-288.66, 130.13], [-292.5, 130.13]]);
-  walks.shape([[-292, 140.87], [-288.66, 140.87], [-288.66, 145.31], [-292, 145.31]]);
   // Turn the through-walk around the bend, then taper the final
   // section to match the narrower flags on the way to Granby.
   const walk = plan.paths.find(p => p.id === 400685160);
@@ -796,6 +796,98 @@ function buteFrontage({ brick, walks, downtown, borders, landings, white }, kerb
       const a = 0.5 + d / width, b = t / span;
       return front.map((x, i) => (x + a * (back[i] - x)) * (1 - b) + b * (l[i] + a * (r[i] - l[i])));
     } });
+  }
+}
+
+// The northbound gutter swings out past the two shops and meets
+// the tangent of the Greens Court return. Set the crossing, verge
+// breaks and entrance flags off the same pair of sidewalk edges.
+function buteWalk(road, { borders, walks, landings, trees }, kerbs, asphalt, mass, turf, shadows) {
+  const samples = carriagewayEdges(road).right.map(at => at(0)).reverse();
+  const { pts, width } = plan.paths.find(p => p.id === 400685159);
+  const first = 120.3, last = 154.89;
+  const lip = z => {
+    const i = samples.findIndex(p => p[1] >= z);
+    const [x, a] = samples[i - 1], [u, b] = samples[i];
+    const t = Math.min(1, (z - first) / 9, (last - z) / 9);
+    return x + (u - x) * (z - a) / (b - a) + 0.24 * (1 - Math.cos(Math.PI * t));
+  };
+  const walk = (z, side) => {
+    const i = z < pts[1][1] ? 2 : 1;
+    const [x, a] = pts[i], [u, b] = pts[i - 1];
+    const slope = (u - x) / (b - a);
+    return x + slope * (z - a) + side * width / 2 * Math.hypot(1, slope);
+  };
+  const runs = (a, b) => {
+    const n = Math.ceil((b - a) / 1.5);
+    return Array.from({ length: n + 1 }, (_, i) => {
+      const z = a + (b - a) * i / n, x = lip(z);
+      return d => [x + d, z];
+    });
+  };
+
+  // The first end is flush with the diagonal Bute crossing. Each
+  // break in the raised stone flares to a full width landing.
+  const { ring } = building(408624623);
+  const doors = [2, 1].map(edge => {
+    const wall = edgeFrame(ring[edge], ring[edge + 1]);
+    const { l, r, depth } = boushBays(edge, wall.length).find(bay => bay.entry);
+    const sill = d => wall.point((l + r) / 2 + d, depth);
+    const [x, z] = sill(0);
+    shadows.pad(x + depth / 2, STREET, z, -depth, r - l, 0, 0.74, 0.48);
+    return { z, sill, span: r - l };
+  });
+  const [north, south] = doors;
+  const parts = [[first, north.z - 2], [north.z + 2, south.z - 2], [south.z + 2, last]];
+  const line = [];
+  for (const [a, b] of parts) {
+    const bank = runs(a, b);
+    if (line.length) line.push(...runs(line.at(-1)(0)[1], a).slice(1, -1));
+    line.push(...bank);
+    sidewalkCurb(mass, bank, 0.34);
+    borders.push({ stations: bank, width: 0.34 });
+
+    // Rounded beds taper with the walk. Leave a strip of brick
+    // between the grass and the outer file of through paving.
+    const start = a + 0.56, end = b - 0.56;
+    const lawn = runs(start + 0.38, end - 0.38);
+    const inner = z => Math.min(lip(z) + 2.66, walk(z, -1) - 0.48);
+    const turn = (z, d) => [
+      ...curve([lip(z + d) + 0.72, z + d], [lip(z) + 0.72, z], [lip(z) + 1.1, z]),
+      ...curve([inner(z) - 0.38, z], [inner(z), z], [inner(z + d), z + d]),
+    ];
+    const rim = [...turn(start, 0.38), ...lawn.slice(1, -1).map(at => {
+      const z = at(0)[1];
+      return [inner(z), z];
+    }), ...turn(end, -0.38).reverse(), ...lawn.slice(1, -1).reverse().map(at => at(0.72))];
+    turf.shape(rim);
+    banks(mass, borders, [...rim, rim[0]], 0, [1], false);
+    // Leave the sightline at the crosswalk open. Centre a young
+    // street tree in each of the two longer beds.
+    if (end - start > 6) {
+      const z = (start + end) / 2, at = [(lip(z) + 0.72 + inner(z)) / 2, z];
+      trees.push({ id: -1000 - trees.length, at, clearance: 2.92, size: 0.46 });
+    }
+  }
+  const strip = (a, b) => [...line.map(at => at(a)), ...line.map(at => at(b)).reverse()];
+  asphalt.shape(strip(-0.85, 0));
+  kerbs.shape(strip(-0.12, 0.34));
+
+  // Split each approach at the public walk so no two sets of joints
+  // overlap. The street flags spread towards the lowered curb stones.
+  for (const { z, sill, span } of doors) {
+    for (const side of [-1, 1]) {
+      const inner = side > 0, w = inner ? span : 3.1;
+      const end = d => inner ? sill(d) : [lip(z + 4 * d / w), z + 4 * d / w];
+      const length = Math.abs(end(0)[0] - walk(z, side));
+      const at = (t, d) => {
+        const v = z - side * d, u = walk(v, side), [x, y] = end(d);
+        return [u + (x - u) * t / length, v + (y - v) * t / length];
+      };
+      const half = w / 2;
+      walks.shape([at(0, half), at(length, half), at(length, -half), at(0, -half)]);
+      landings.push({ at, length, width: w, files: 3 });
+    }
   }
 }
 
@@ -1570,10 +1662,11 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass, borders }) {
     if (road.id === 555199920 || road.id === 1366371721) {
       garage.push(...right.filter(at => at(0)[1] >= 54.8 && at(0)[1] <= 109.4));
     }
+    if (road.id === 1061019849) continue; // buteWalk fits the two shop landings.
     // Keep the outer lip below the walk at both sets of crossings.
     const spans = sign > 0
       ? [[21, 41], [135, 161]]
-      : [[7, 12], [125, 155]];
+      : [[7, 12]];
     for (const [start, end] of spans) {
       const run = right.filter(at => at(0)[1] >= start && at(0)[1] <= end);
       if (run.length < 2) continue;
