@@ -1815,8 +1815,8 @@ test('Monticello lights preserve verge footprints and stop only at identical LOD
   }
   const [near, mid, far] = levelsThrough(twins.geometry, 2);
   const slice = z => new Box3(new Vector3(-87, -2, z - 1), new Vector3(-82, 4, z + 1));
-  for (const [offset, tier] of [[0, near], [43, near], [46, mid], [91, mid], [95, far],
-    [175, far], [69, far], [66, mid], [21, mid], [18, near]]) {
+  for (const [offset, tier] of [[0, near], [23, near], [26, mid], [39, mid], [43, far],
+    [93, far], [21, far], [18, mid], [5, mid], [2, near]]) {
     chunks.update({ x: -86 + offset, z: 206 }, slice(206));
     assert.equal(twins.count, 1);
     assert.equal(twins.geometry, tier);
@@ -1863,7 +1863,7 @@ test('Monticello seats keep platform layout and cull the two etched bays indepen
   chunks.update(position, slice(-90), slice(-83));
   assert.equal(seats.visible, true);
   assert.equal(seats.count, 1);
-  for (const [offset, expected] of [[95, far], [170, far], [176, distant], [140, distant], [134, far]]) {
+  for (const [offset, expected] of [[44, far], [87, far], [92, distant], [60, distant], [54, far]]) {
     chunks.update({ x: -83 + offset, z: 244 }, slice(-83));
     assert.equal(seats.geometry, expected);
   }
@@ -1887,7 +1887,7 @@ test('Monticello paints the full rail corridor in order and tiers both turns ind
   const tracks = scope.plazaApproach(avenues, kerbs, roadway, mass);
   avenues.brambleton.plates = [];
   await chunks.preloadId('monticello-platform', {
-    avenues, tracks, kerbs, roadway, shrubs: new Parts(), addWindbreaks() {},
+    avenues, tracks, kerbs, roadway, shrubs: new Parts(),
   });
   const turf = new Flat().disc(-79, 120, 1).disc(-79, 180, 1);
   const layers = new Map([['scope-verge', turf], ['track-paving', tracks.bed], ['rail-grooves', tracks.grooves]]);
@@ -1912,7 +1912,7 @@ test('Monticello paints the full rail corridor in order and tiers both turns ind
   assert.equal(chunks.get('scope-verge').group.visible, true);
 });
 
-test('Monticello stages the platform once and preserves distant reuse only where it helps', async t => {
+test('Monticello stages windbreaks for both stations independently of the platform tiers', async t => {
   stubStreetCanvas(t);
   const id = 'monticello-platform', mass = new Massing();
   const chunks = streetChunks({ group: new Group() }, new Shadows(), [], mass);
@@ -1923,19 +1923,43 @@ test('Monticello stages the platform once and preserves distant reuse only where
   const { plazaApproach } = await chunks.prefetchId('scope-verge');
   const tracks = plazaApproach(avenues, kerbs, roadway, mass);
   avenues.brambleton.plates = [];
-  const addWindbreaks = t.mock.fn(panes => {
-    assert.ok(panes.geometry().attributes.position.count > 0);
-    assert.equal(chunks.get(id), undefined);
-  });
-  const result = await chunks.preloadId(id, { avenues, tracks, kerbs, roadway, shrubs: new Parts(), addWindbreaks });
+  const glass = 'monticello-windbreaks';
+  assert.equal(await chunks.prefetchId(glass), await chunks.prefetchId(id));
+  const result = await chunks.preloadId(id, { avenues, tracks, kerbs, roadway, shrubs: new Parts() });
   assert.equal(await chunks.preloadId(id), result);
-  assert.equal(addWindbreaks.mock.callCount(), 1);
+  assert.equal(chunks.get(glass), undefined);
+  const { group: panes } = await chunks.preloadId(glass, result.windbreaks);
+  assert.equal((await chunks.preloadId(glass)).group, panes);
+  assert.equal(panes.position.y, STREET);
+  assert.ok(chunks.chunks.get(glass).box.containsBox(new Box3().setFromObject(panes)));
+  const { index, attributes, drawRange } = panes.geometry;
+  assert.ok(index.count > attributes.position.count);
+  const original = index.array.slice();
+  for (const key of chunks.chunks.keys()) if (key !== glass && key !== id) chunks.chunks.delete(key);
+  const central = new Box3(new Vector3(-86, -2, 238), new Vector3(-82, 2, 246));
+  const square = new Box3(new Vector3(-24, -2, 650), new Vector3(20, 2, 693));
+  const gap = new Box3(new Vector3(-80, -2, 400), new Vector3(0, 2, 420));
+  const position = { x: -84, z: 242 };
+  chunks.update(position, central, square);
+  const split = drawRange.count;
+  assert.ok(panes.visible && split > 0 && split < index.count);
+  assert.deepEqual(index.array.subarray(0, split), original.subarray(0, split));
+  chunks.update(position, square, central);
+  assert.ok(panes.visible);
+  assert.equal(drawRange.count, index.count - split);
+  assert.deepEqual(index.array.subarray(0, drawRange.count), original.subarray(split));
+  chunks.update(position, gap, central);
+  assert.equal(panes.visible, false);
+
   assert.equal(result.colliders.filter(c => c.name === 'bench').length, result.seats.matrices.length);
   const { box, perPass, instanceLOD } = isolateChunk(chunks, id);
   assert.equal(perPass, true);
   assert.ok(box.containsBox(new Box3().setFromObject(result.group)));
   const wires = result.group.getObjectByName('Monticello span and contact wires');
-  assert.equal(wires.geometry.index.usage, DynamicDrawUsage);
+  for (const mesh of [wires, result.group.getObjectByName('Monticello suspension fittings')]) {
+    assert.equal(mesh.geometry.index.usage, DynamicDrawUsage);
+    assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count);
+  }
   const rails = result.group.getObjectByName('Monticello rail corridor');
   const batches = rails.children.filter(mesh => mesh.isInstancedMesh);
   assert.equal(batches.length, 4);
@@ -1959,8 +1983,8 @@ test('Monticello stages the platform once and preserves distant reuse only where
   const [near, , far, distant] = levelsThrough(flags.geometry, 3);
   assert.notEqual(far, distant);
   const view = new Box3().setFromObject(flags);
-  for (const [offset, expected] of [[0, near], [91, near], [94, far], [171, far], [174, distant],
-    [137, distant], [135, far], [69, far], [66, near]]) {
+  for (const [offset, expected] of [[0, near], [39, near], [42, far], [87, far], [90, distant],
+    [57, distant], [55, far], [21, far], [18, near]]) {
     chunks.update({ x: view.max.x + offset, z: 235 }, view);
     assert.equal(flags.visible, true);
     assert.equal(flags.geometry, expected);

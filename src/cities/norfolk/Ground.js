@@ -34,9 +34,6 @@ const SHADOWS = 120;
 /** The camera never needs to know of a wall further from you than this (m). */
 const NEAR = 18;
 const CELL = 24;
-// Test the two triangles of each glass face together. Trim the ends of the
-// draw in panel order, or skip it entirely when only the gaps are in view.
-const SCREEN_RANGES = { cameraOnly: true, cullRanges: true, rangeSize: 2 };
 // Capture the option before the game tidies the address, so ?npcs=0 skips the download.
 const WITH_PEDESTRIANS = new URLSearchParams(globalThis.location?.search ?? '').get('npcs') !== '0';
 
@@ -197,7 +194,7 @@ export class Ground {
 
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
   async _streets(build, { roads, scope, blocks, fittings, promenade, downtown }) {
-    const { shadows, mass, Flat, Massing, Parts, entranceGlass } = build;
+    const { shadows, mass, Flat, Massing, Parts } = build;
     const { plan, PLAZA } = this._layout;
     const { paveApproach, plazaApproach, plazaFork, garagePlanting } = scope;
     const {
@@ -275,16 +272,8 @@ export class Ground {
     const transit = await this.chunks.preloadId('transit-boarding', { avenues, roadway, kerbs, shrubs });
     const seats = await this.chunks.preloadId('benches-green', { avenues, paving: paths });
     this.colliders.push(...seats.colliders);
-    const platform = await this.chunks.preloadId('monticello-platform', {
-      avenues, tracks, kerbs, roadway, shrubs,
-      // Install the glass first, in its own camera-only draw order.
-      addWindbreaks: panes => {
-        const screens = new THREE.Mesh(panes.geometry(), entranceGlass());
-        screens.name = 'Monticello platform windbreaks';
-        screens.position.y = STREET;
-        this.chunks.addStatic('monticello-windbreaks', screens, SCREEN_RANGES);
-      },
-    });
+    const platform = await this.chunks.preloadId('monticello-platform', { avenues, tracks, kerbs, roadway, shrubs });
+    await this.chunks.preloadId('monticello-windbreaks', platform.windbreaks);
     this.colliders.push(...platform.colliders);
     await this.chunks.preloadId('lamps-monticello', platform.lamps);
     await this.chunks.preloadId('benches-monticello', platform.seats);

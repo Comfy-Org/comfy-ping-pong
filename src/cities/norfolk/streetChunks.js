@@ -10,8 +10,8 @@ import { STREET } from './landmarks/PodiumLevels.js';
 import { gate, landing } from './landmarks/TownPointPaving.js';
 import {
   aluminium, asphalt, avenuePaving, bayAsphalt, bowlLining, bronze, castStone, concrete, concreteDeep, coping, courtLimestone,
-  domeSkin, entranceInlay, entranceStone, entryTimber, epworthStone, flagCloth, foyerLight, freemasonStone, garageConcrete,
-  galleryMetal, galleryShrubs, glazing, granbyPavers, granite, greenAggregate, greenFlags, greenTurf,
+  domeSkin, entranceGlass, entranceInlay, entranceStone, entryTimber, epworthStone, flagCloth, foyerLight, freemasonStone,
+  galleryMetal, galleryShrubs, garageConcrete, glazing, granbyPavers, granite, greenAggregate, greenFlags, greenTurf,
   hallScreenStone, inlay, kerb, lampGlass, lampIron, lawn, limewash, lot, paint, parkingStripe, PAVER, planterFinish, plaza,
   plazaTurf, poolMosaic, promenadeBrick, PROMENADE_TILE, ribbed, roofDeck, satinMetal, sidewalk, stairStone,
   streetBrick, terraceBrick, travertine, yellow,
@@ -34,8 +34,8 @@ export const avenueProps = {
   instanceLOD: { ...propLOD.instanceLOD, distantAt: 320, distantReturnHysteresis: 24 },
 };
 
-function filteredProps(props, filter) {
-  return { ...props, instanceLOD: { ...props.instanceLOD, filter } };
+function filteredProps(props, filter, tiers) {
+  return { ...props, instanceLOD: { ...props.instanceLOD, ...tiers, filter } };
 }
 
 // Turned metal profiles lose only collapsed faces at mid. Keep the
@@ -51,10 +51,6 @@ const castingRows = {
 // The opal globes already share all reusable corners. Only the brass
 // bands gain vertex reuse beyond the iron standards' mid tier.
 const lampHardware = mesh => mesh.material === lampIron() ? 'mid' : mesh.material !== lampGlass();
-// The station's folded roof pans also share all corners on their indexed grid.
-export const stationProps = filteredProps(castingRows, mesh =>
-  mesh.geometry instanceof PlaneGeometry ? false : mesh.userData.lodLimit ?? true);
-
 // Sidewalk fittings share the closer casting thresholds. Individual castings
 // can stop searching once no further corners can be reused.
 export const sidewalkProps = filteredProps(castingRows, mesh => mesh.userData.lodLimit ?? true);
@@ -66,6 +62,13 @@ const unindexedProps = filteredProps(avenueProps, mesh => !mesh.geometry.index);
 // but keep each kind of casting's own filter and hysteresis.
 const denseTiers = { midAt: 16, farAt: 32, distantAt: 80 };
 const plantingLOD = { ...unindexedProps.instanceLOD, ...denseTiers };
+
+// Short platform runs can reuse corners at the same distances as crossing
+// plates. Hold the compact tier through small reversals along the tracks.
+const denseRows = { ...denseTiers, hysteresis: 8 };
+// The station's folded roof pans also share all corners on their indexed grid.
+export const stationProps = filteredProps(castingRows, mesh =>
+  mesh.geometry instanceof PlaneGeometry ? false : mesh.userData.lodLimit ?? true, denseRows);
 
 // Each row gives a fixed surface, grouping radius and optional triangle cap.
 // Measure the runs before sharing corners so camera and sun keep the same cuts.
@@ -126,14 +129,15 @@ function groundMesh(street, flat, material, name, tile = 1, y = STREET) {
 }
 
 // Share identical corners before CityChunks packs the visible runs.
-// Only the direct panels are fixed. Nested vehicle LODs own their buffers.
+// Groups and instanced rows keep their own buffers and distance tiers.
 function packSurface(mesh) {
-  mesh.geometry = indexStaticTriangles(mesh.geometry, { wide: true });
+  if (mesh.isMesh && !mesh.isInstancedMesh) mesh.geometry = indexStaticTriangles(mesh.geometry, { wide: true });
   return mesh;
 }
 
 function packPanels(group) {
-  for (const mesh of group.children) if (mesh.isMesh && !mesh.isInstancedMesh) packSurface(mesh);
+  // Only the direct panels are fixed. Nested vehicle LODs own their buffers.
+  group.children.forEach(packSurface);
   return group;
 }
 
@@ -256,6 +260,7 @@ export function streetChunks(street, shadows, benches, mass) {
     return { group };
   }
   const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
+  const station = { ...stationProps, load: fittings.load };
   const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, rangeLOD, pack }) => ({
     id, load, bounds: { minY: y, maxY: y, ...bounds },
     cameraOnly: true, rangeLOD, cullRanges: 'compact',
@@ -452,35 +457,45 @@ export function streetChunks(street, shadows, benches, mass) {
     walkLayer('track-paving', 'Tide track paving', granbyPavers, 1.92, trackBounds, walkRanges),
     walkLayer('rail-grooves', 'Tide rail grooves', asphalt, 1, trackBounds, walkRanges),
     // Install the station while the shared paving and rail beds are open.
-    // The long overhead wires trim one rod at a time. Pair nearby fittings.
+    // Each rod and box has twelve triangles. Keep each intact while
+    // sharing corners on the fixed spans and their suspension fittings.
     {
       id: 'monticello-platform',
       bounds: { minX: -98, maxX: -65, minZ: 142, maxZ: 282, minY: -2, maxY: 9 },
-      ...stationProps,
-      cullRanges: 'compactUnion',
-      rangeSize: ({ material, geometry }) => material === aluminium()
-        ? nearbyTriangleRanges(geometry.attributes.position.array, 1.5, 24) : 12,
-      load: fittings.load,
-      build: ({ monticelloMedian, stationAprons }, { avenues, tracks, kerbs, roadway, shrubs, addWindbreaks }) => {
-        const { paving, screens, colliders, drains, lamps, seats } =
+      ...station,
+      cullRanges: 'compactUnion', rangeSize: 12,
+      build: ({ monticelloMedian, stationAprons }, { avenues, tracks, kerbs, roadway, shrubs }) => {
+        const { paving, screens, ...sites } =
           monticelloMedian(plan.roads, avenues, tracks, kerbs, roadway, mass, shadows, shrubs);
-        addWindbreaks(screens);
-        return { group: paving, colliders, drains, lamps, seats, stationAprons };
+        paving.traverse(packSurface);
+        return { group: paving, windbreaks: indexStaticTriangles(screens.geometry()), ...sites, stationAprons };
+      },
+    },
+    // Both stations share this transparent draw. Keep the panes in order
+    // and test them independently of the central platform and the sun.
+    {
+      id: 'monticello-windbreaks', load: fittings.load,
+      bounds: { minX: -86, maxX: 20, minZ: 238, maxZ: 693, minY: STREET, maxY: STREET + 3.5 },
+      cameraOnly: true, cullRanges: 'compact', rangeSize: 2,
+      build: (_, geometry) => {
+        const group = new Mesh(geometry, entranceGlass());
+        group.name = 'Monticello platform windbreaks';
+        group.position.y = STREET;
+        return { group };
       },
     },
     // The verge and platform share one globe batch along the station block.
     {
       id: 'lamps-monticello',
       bounds: { minX: -87, maxX: -72, minZ: 191, maxZ: 262, minY: STREET - 0.1, maxY: STREET + 5.1 },
-      ...stationProps,
-      load: fittings.load,
+      ...station,
       build: ({ buildStationLamps }, sites) => ({ group: buildStationLamps(sites) }),
     },
     // The two etched screens occupy just the central bays of the platform.
     {
       id: 'benches-monticello',
       bounds: { minX: -86, maxX: -82, minZ: 238, maxZ: 246, minY: STREET, maxY: STREET + 3 },
-      ...fittings,
+      ...station,
       build: ({ buildStationSeats }, sites) => ({ group: buildStationSeats(sites) }),
     },
     // Paint the map footprints before the streets. Only the fitted rows
@@ -577,7 +592,7 @@ export function streetChunks(street, shadows, benches, mass) {
       ...fittings,
       // Dense crossing plates and grates reuse exact corners sooner.
       // Keep the valve covers out of the remap even at the farthest tier.
-      instanceLOD: { ...fittings.instanceLOD, ...denseTiers, hysteresis: 8 },
+      instanceLOD: { ...fittings.instanceLOD, ...denseRows },
       build: ({ downtownFittings }) => downtownFittings(street._sidewalkSites.downtown),
     },
     // Cull the Brambleton kerbs and tree wells together, independently
