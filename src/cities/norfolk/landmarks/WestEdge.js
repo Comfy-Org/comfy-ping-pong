@@ -15,7 +15,7 @@ import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
 import { dormerCheeks, rowDormer, terraceHip, terraceStack, workshopEntry, yarmouthWall } from './Yarmouth.js';
 import { gardenTower, kilnOutline, originalStudio, studioPiers } from './GlassStudio.js';
-import { boushGrace, graceCafe, hallClerestory, hallCourt, hallOutline, studioCorner } from './WestCivic.js';
+import { boushCanopy, boushGrace, boushStation, graceCafe, hallClerestory, hallCourt, hallOutline, studioCorner } from './WestCivic.js';
 import { studioRoof } from './StudioRoof.js';
 import { studioSpan, studioTerrace } from './StudioTerrace.js';
 import { buteFlats, deckFront, westUpper, westWall } from './WestFront.js';
@@ -29,8 +29,7 @@ const [red, clay, brown, buff] = masonry;
 // First comes the entrance edge of the OSM ring, then the height,
 // main wall finish and (where different) masonry at grade.
 const blocks = new Map([
-  // Workshops, the Olney corner and the two arms of the apartment court.
-  [407402844, [7, 4.6, clay]], [407402597, [10, 7.6, red]], [407402840, [13, 5.2, buff]],
+  // The Olney corner and the two arms of the apartment court.
   [407403206, [7, 5.6, brown]], [1367399195, [7, null, precast, brown]],
   // Grace and Duke. The five-storey notched block is tagged white.
   [1180514588, [4, null, lintel, brown]],
@@ -153,7 +152,16 @@ function houseRoof(mass, bricks, glass, wall, hip, id, eaves) {
   }
 }
 
-export function westEdge(mass, bricks, b, glass, decks) {
+export function westEdge(mass, bricks, b, glass, decks, colliders) {
+  if (b.id === 407402840) {
+    const islands = boushCanopy(mass, bricks, decks, b.ring);
+    colliders?.push(...islands);
+    return true;
+  }
+  if (b.id === 407402597 || b.id === 407402844) {
+    boushStation(mass, bricks, glass, decks, b.ring, b.id === 407402844);
+    return true;
+  }
   if (b.id === 407401906) {
     hunterHouse(mass, bricks, glass, decks, b.ring);
     return true;
