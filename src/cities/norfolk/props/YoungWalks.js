@@ -104,6 +104,13 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
     [130.18, -281.91], [133.48, -277.52], [136.97, -274.35], [140.85, -271.95],
     [146.42, -269.82], [152.8, -268.93], [159.43, -268.93], [166.3, -269.86]];
   pave([...bend, drop[0]], 1.85);
+  const east = path(1304466643).slice(0, 4), northWalk = path(1304456985);
+  // Follow the loop walks and the surveyed parking apron. Keep the
+  // shaded strip behind the west row continuous to the turn at Olney.
+  turf.shape([...bend.slice(0, 8), [154, -280], [150.52, -316.82], [148.25, -329.08],
+    [141.5, -366.01], northWalk[1], northWalk[0]]);
+  turf.shape([...east, ...yard.slice(1, 6).reverse(), [363, -325.7]]);
+  schoolRowWalks(plan.buildings, avenues, shadows, bend, east, yard, northWalk);
   // Pick up the short stub opposite the classroom exit. Run it
   // across the lawn, trimming both sides to the loop's brick edge.
   const depth = walkDepth(front, bend.at(-1), drop[0], 1.85);
@@ -128,6 +135,9 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
     trees.push({ at, id: seed + i, size, spreading: true, clearance: 3.1 });
     grass.disc(...at, 1.52);
   });
+  // Set the trees between the garden walk and the playing field path.
+  // The two cross paths through the gables stay completely open.
+  grove(-78740, 1.06, [[339.64, -402], [342.29, -386], [346.81, -358], [349.82, -339]]);
   grove(407246844, 0.97, [[156, -367], [169, -380], [185, -381], [222, -345], [235, -349],
     [250, -352], [276, -356], [297, -358], [316, -364], [333, -376], [333, -351],
     [337, -334], [317, -328], [306.3, -321.6], [268.9, -305.5], [252, -302], [234, -298]]);
@@ -136,6 +146,84 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
   grove(20588152, 0.91, [[100.5, -367.6], [113.3, -307.9], [141, -345], [144, -329], [147.3, -306.6],
     [152, -288], [142, -278], [165, -275], [192, -279.7], [211.2, -272.8], [207.8, -251.3],
     [234, -257], [259, -270], [288, -292.5], [315, -300], [337.1, -305.5], [365, -314]]);
+}
+
+// At either end of the campus the outer doors open directly onto
+// the through sidewalk. Share one path between facing porches
+// and continue the inner walk past both rows without a second verge.
+function schoolRowWalks(buildings, { walks, downtown }, shadows, bend, east, yard, olney) {
+  const width = 1.36;
+  const link = pts => {
+    walks.ribbon(pts, width, false);
+    panels(downtown, pts, width);
+  };
+  // Intersect a line normal to the wall with the actual run of the
+  // walk. Use its centre for the flat paving, its edge for the joints.
+  const station = (f, x, path) => {
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1], b = path[i];
+      const d = walkDepth(f.point, a, b, 0)(x);
+      if (!(d > 0 && d < 12)) continue;
+      const [u, v] = f.point(x, d);
+      if ((u - a[0]) * (u - b[0]) + (v - a[1]) * (v - b[1]) <= 0) return d;
+    }
+  };
+  function court(north, south, outside, sidewalk, span, ends) {
+    const inside = 4 - outside;
+    const setback = 4.45;
+    for (const cut of ends) link(cut);
+    for (const [j, id] of [north, south].entries()) {
+      const { ring } = buildings.find(b => b.id === id);
+      const walls = ring.map((a, i) => edgeFrame(a, ring[(i + 1) % 4]));
+      const f = walls[inside];
+      const a = f.point(0, setback), b = f.point(f.length, setback);
+      link([ends[j][1], ...(inside === 3 ? [a, b] : [b, a]), ends[j + 1][1]]);
+      for (let i = 0; i < 4; i++) {
+        const side = walls[i], { point, length: w } = side;
+        const [x, z] = ring[i], [u, v] = ring[(i + 1) % 4];
+        const yaw = Math.atan2(z - v, u - x);
+        const [cx, cz] = point(w / 2);
+        shadows.pad(cx, STREET, cz, w, 0.16, yaw, 2.5);
+        const gable = i % 2 === 0;
+        const path = gable ? ends[j + (i === 0 ? 1 : 0)] : sidewalk;
+        const back = i === outside ? span : width;
+        const branch = x => {
+          const reach = i === inside ? setback : station(side, x, path);
+          const start = gable ? -1.13 : 0;
+          const size = gable ? 1.92 : 1.34;
+          walks.ribbon([point(x, start), point(x, reach)], size, false);
+          panels(downtown, [point(x, 0.21), point(x, reach - back / 2)], size);
+          const [u, v] = point(x, gable ? -0.37 : 0.16);
+          shadows.pad(u, STREET, v, gable ? 2.86 : 1.62, gable ? 1.52 : 0.68, yaw, 0.81, 0.46);
+        };
+        if (gable) branch(w / 2);
+        else {
+          const pairs = rowDoors(w), offset = w / pairs.length * 0.18;
+          for (const x of pairs) {
+            branch(x - offset);
+            branch(x + offset);
+          }
+        }
+      }
+    }
+  }
+
+  // Each cut runs from the loop sidewalk to the garden side. The
+  // middle one takes both porches on the diagonal between the rows.
+  court(407247111, 407246951, 1, bend, 1.85, [
+    [[112.45, -371.26], [131.92, -374.08]],
+    [[123.58, -309.1], [143.01, -311.91]],
+    [[131.58, -280.06], [148.64, -282.9]],
+  ]);
+  link([[122.89, -372.77], edgeFrame(...olney).point(10)]);
+  court(407246953, 407246926, 3, east, 2.4, [
+    [[361.96, -420.42], [340.38, -418.24]],
+    [[368.1, -376.07], [347.8, -373.26]],
+    [[372.14, -330.14], [354.45, -327.61]],
+  ]);
+  link([[340.38, -418.24], yard[4]]);
+  link([[347.8, -373.26], [341.07, -373.26]]);
+  link([[354.45, -327.61], [348.4, -327.61]]);
 }
 
 const bendEnd = 0.7, curbGap = 1.02;

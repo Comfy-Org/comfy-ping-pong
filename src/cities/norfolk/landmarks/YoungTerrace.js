@@ -23,6 +23,10 @@ export const boulevardRows = new Set([407246908, 407247073, 407247039, 407247014
 // Four complete rows behind the east bend face the interior courts.
 export const courtRows = new Set([407246942, 407246967, 407247063, 407247124]);
 
+// The two pairs along the school loop have porches on both gables.
+// Their long walls share the avenue's hip roofs and divided lights.
+export const schoolRows = new Set([407247111, 407246951, 407246926, 407246953]);
+
 export { rowDoors };
 
 function sash({ panel, band }, x, y, w, h, tone, divided = false) {
@@ -477,7 +481,7 @@ export function youngTerrace(mass, bricks, shingles, building, layout = rowLayou
   const outline = [];
   // The clipped eastern rows keep their taller stair gables. The
   // courtyard photo shows a much shallower pitch around the green.
-  const boulevard = boulevardRows.has(id), terrace = avenueRows.includes(id);
+  const boulevard = boulevardRows.has(id), terrace = avenueRows.includes(id) || schoolRows.has(id);
   const bend = bendRows.has(id), court = courtRows.has(id) || bend;
   const pairedLights = id === 407247076 || bend;
   const stairs = [];

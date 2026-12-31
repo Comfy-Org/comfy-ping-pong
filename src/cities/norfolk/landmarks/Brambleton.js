@@ -9,7 +9,7 @@ import { queenStreet } from './QueenStreet.js';
 import { communityCenter, youngSchool } from './YoungSchool.js';
 import { pilotPlace, pilotAnnex } from './PilotPlace.js';
 import { Parts, roofSheets } from './parts.js';
-import { avenueRows, bendRows, boulevardRows, courtRows, terraceRows, rowLayout, rowDoors, youngTerrace } from './YoungTerrace.js';
+import { avenueRows, bendRows, boulevardRows, courtRows, schoolRows, terraceRows, rowLayout, rowDoors, youngTerrace } from './YoungTerrace.js';
 
 const { windows, recess, slate, lintel, cornice, roofs, sky, shop } = FRONTAGE;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -971,7 +971,8 @@ export class Brambleton {
     else if (b.id === 407403104) pilotPlace(this.mass, this.brickwork, this.limestone, panes, decks, b);
     else if (b.id === 407402895) pilotAnnex(this.mass, this.brickwork, this.limestone, panes, decks, b);
     else if (b.id === 407247220) queenStreet(this.mass, streetBrick, this.shingles, b.ring, panes, decks);
-    else if ((terraceRows.has(b.id) || courtRows.has(b.id) || boulevardRows.has(b.id)) && b.ring.length === 4) youngTerrace(this.mass, shops.brick, this.shingles, b);
+    else if (b.ring.length === 4 && (terraceRows.has(b.id) || courtRows.has(b.id) ||
+      schoolRows.has(b.id) || boulevardRows.has(b.id))) youngTerrace(this.mass, shops.brick, this.shingles, b);
     else return false;
     return true;
   }

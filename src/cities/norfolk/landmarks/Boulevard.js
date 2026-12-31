@@ -4,11 +4,7 @@ import { marinerCorner, marinerFront } from './MarinerCorner.js';
 import { edgeFrame } from './Frontage.js';
 import { around, brickBlock, brickFace, face } from './StreetFront.js';
 
-const { masonry, lintel, cornice, slate, recess, bronze, roofs, sky, patina } = FRONTAGE;
-
-// Complete footprints along Olney and east of the school, clear of the map boundary.
-// The short end of each row is first in the retained plan.
-const terrace = new Set([407247111, 407246951, 407246926, 407246953]);
+const { masonry, lintel, cornice, slate, recess, bronze, sky, patina } = FRONTAGE;
 
 // These five Olney rows already have a backing block. Continue their
 // brick, entrance rhythm and court paths through the far gables.
@@ -16,7 +12,7 @@ const olney = new Set([407247216, 407247192, 407247132, 407247116, 407247174]);
 
 export function olneyFront(mass, bricks, b) {
   if (!olney.has(b.id)) return;
-  youngTerrace(mass, bricks, b.ring, b.id, b.top);
+  olneyRow(mass, bricks, b.ring, b.id, b.top);
   return () => true;
 }
 
@@ -36,11 +32,10 @@ function hood(mass, { rect, band, panel }, x, y) {
 
 // Two-storey red brick, paired metal sashes and low continuous gables.
 // The projecting hoods follow the same spacing as the front walks.
-function youngTerrace(mass, bricks, ring, id, eaves = 6.41) {
-  const tone = masonry[id % 2 ? 0 : 2], backed = olney.has(id);
-  if (!backed) brickBlock(mass, bricks, ring, eaves, tone);
+function olneyRow(mass, bricks, ring, id, eaves = 6.41) {
+  const tone = masonry[id % 2 ? 0 : 2];
   around(mass, ring, (f, i) => {
-    if (backed) brickFace(bricks, ring[i], ring[(i + 1) % 4], eaves, tone);
+    brickFace(bricks, ring[i], ring[(i + 1) % 4], eaves, tone);
     const { band, panel, length: w, rect } = f;
     const sash = (x, y, half) => {
       panel(x - half, x + half, y, y + 1.33, lintel, 0.053);
@@ -54,15 +49,13 @@ function youngTerrace(mass, bricks, ring, id, eaves = 6.41) {
     band(0, w, 0, 0.32, 0.08, cornice);
     if (i % 2) {
       band(0, w, eaves - 0.22, eaves, 0.32, bronze);
-      if (backed) band(0, w, 3.59, 3.79, 0.15, cornice);
-      if (backed) {
-        rainPipe(f, 0.21, eaves);
-        rainPipe(f, w - 0.21, eaves);
-      }
+      band(0, w, 3.59, 3.79, 0.15, cornice);
+      rainPipe(f, 0.21, eaves);
+      rainPipe(f, w - 0.21, eaves);
       const doors = entrances(w);
       for (const x of doors) {
         hood(mass, f, x, 0.13);
-        if (backed) rowEntry(mass, f, x, false);
+        rowEntry(mass, f, x, false);
         sash(x, eaves - 2.11, 0.52);
         for (const side of [-1, 1]) {
           const t = x + side * w / doors.length * 0.29;
@@ -77,24 +70,14 @@ function youngTerrace(mass, bricks, ring, id, eaves = 6.41) {
         sash(w * t, 1.01, 0.81);
         sash(w * t, eaves - 2.29, 0.81);
       }
-      if (backed) attic(f, eaves, i === 0 ? 0.407 : 0.132);
-      else panel(w / 2 - 0.35, w / 2 + 0.35, eaves - 0.14, eaves + 0.43, bronze, 0.07);
+      attic(f, eaves, i === 0 ? 0.407 : 0.132);
     }
   });
   const [a, b, c, d] = ring;
   const { rect, length: w } = face(mass, a, b);
   const length = (edgeFrame(a, d).length + edgeFrame(b, c).length) / 2;
-  if (backed) {
-    mass.loft(rect(-0.38, w + 0.38, 0.36, -length), rect(w / 2 - 0.12, w / 2 + 0.12, 0.36, 4 - length),
-      eaves, eaves + 1.75, slate, { cap: true, soffit: true });
-    return;
-  }
-  const slope = (l, r) => rect(l, r, 0.37, -length - 0.37);
-  for (const side of [-1, 1]) {
-    const end = w / 2 + side * (w / 2 + 0.39);
-    mass.loft(slope(end - 0.31, end + 0.31), slope(w / 2 - 0.31, w / 2 + 0.31),
-      eaves - 0.14, eaves + 1.82, id % 2 ? slate : roofs[1], { soffit: true, cap: true });
-  }
+  mass.loft(rect(-0.38, w + 0.38, 0.36, -length), rect(w / 2 - 0.12, w / 2 + 0.12, 0.36, 4 - length),
+    eaves, eaves + 1.75, slate, { cap: true, soffit: true });
 }
 
 // The small detached service core opposite the Rotunda used to stand
@@ -114,15 +97,14 @@ function serviceCore(mass, bricks, { ring }) {
 }
 
 export function addBoulevard(mass, b, bricks) {
-  if (terrace.has(b.id)) youngTerrace(mass, bricks, b.ring, b.id);
-  else if (b.id === 407402759) serviceCore(mass, bricks, b);
-  else return false;
+  if (b.id !== 407402759) return false;
+  serviceCore(mass, bricks, b);
   return true;
 }
 
 export function terraceLawns(buildings, { grass, walks }) {
   for (const b of buildings) {
-    if (!terrace.has(b.id) && !olney.has(b.id)) continue;
+    if (!olney.has(b.id)) continue;
     const { ring } = b;
     ring.forEach((a, i) => {
       const { point, length: w } = edgeFrame(a, ring[(i + 1) % 4]);
