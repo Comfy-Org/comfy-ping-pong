@@ -1,12 +1,26 @@
+import { edgeFrame } from '../landmarks/Frontage.js';
 import { face } from '../landmarks/StreetFront.js';
 import { FRONTAGE as t } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 
 // Return the low garden wall behind the existing hedge, with a short
 // clipped corner between the Mews and the curving Yarmouth sidewalk.
-export function mewsWall(mass, shadows) {
-  const line = [[-506.41, 349.88], [-500.36, 349.79], [-494.8, 350.16],
-    [-494.06, 349.47], [-495.17, 345.63]];
+export function mewsWall(mass, shadows, clay, start, end, court) {
+  gardenWall(mass, shadows, [[-506.41, 349.88], [-500.36, 349.79], [-494.8, 350.16],
+    [-494.06, 349.47], [-495.17, 345.63]]);
+
+  // Across Yarmouth, follow the inside of the walk and turn back
+  // to the court wall. Carry the clay beneath the foot of the piers.
+  const { point } = edgeFrame(start, end);
+  const wall = edgeFrame(court[6], court[5]);
+  const line = [[-473.09, 352.16], point(3.3, 1.74), point(8.4, 1.74),
+    point(13.5, 1.74), point(13.5, 5.66), wall.point(10.4)];
+  gardenWall(mass, shadows, line);
+  clay.shape([...line.slice(0, 4), point(13.5, 0.85),
+    point(-0.26, 0.85), [-475.12, 352.38]]);
+}
+
+function gardenWall(mass, shadows, line) {
   const iron = t.tires;
   for (let i = 1; i < line.length; i++) {
     const [a, b] = line.slice(i - 1, i + 1);
