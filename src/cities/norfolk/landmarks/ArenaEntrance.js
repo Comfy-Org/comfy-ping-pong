@@ -34,6 +34,26 @@ function fanDrain(joints, flag, d, length, pairs) {
   }
 }
 
+// Splay two flush stone margins from the central pair of doors to the
+// joints in the perimeter curb. Keep brick through the middle and ease
+// the outside ends apart where the walk turns along the street.
+function streetApproach({ apron, joints, streetWalk }, point, turn, span, radius, reach, spread) {
+  for (const side of [-1, 1]) {
+    const at = (t, offset) => {
+      const d = THREE.MathUtils.lerp(reach, streetWalk - radius, t);
+      const angle = THREE.MathUtils.lerp(spread / 6, span / 3, THREE.MathUtils.smoothstep(t, 0, 1));
+      return point(turn + side * (angle + offset / (radius + d)), d);
+    };
+    const count = 8;
+    const course = d => Array.from({ length: count + 1 }, (_, i) => at(i / count, d));
+    apron.shape([...course(-0.23), ...course(0.23).reverse()]);
+    joints.ribbon(course(0), 0.027, false);
+    for (let i = 0; i < count; i++) {
+      joints.ribbon([at(i / count, -0.23), at(i / count, 0.23)], 0.019, false);
+    }
+  }
+}
+
 // Local +Z faces the plaza. The fascia and apron follow the drum, but
 // each pair of doors is flat and set on its own chord of the circle.
 export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
@@ -192,6 +212,7 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
   const stops = [0, 0.63, ...courses, reach];
   const ray = u => stops.map(d => flag(u, d));
   apron.shape([...arc(0), ...ray(1).slice(1, -1), ...arc(reach).reverse(), ...ray(0).slice(1, -1).reverse()]);
+  if (parts.streetWalk) streetApproach(parts, point, turn, span, radius, reach, angleAt(reach));
   joints.ribbon(arc(toe + 0.012), 0.018, false);
   if (pool) {
     // Fill the two tapered returns below the angled sidelights. Carry

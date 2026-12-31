@@ -18,7 +18,7 @@ const UPPER_POSTS = [[0, 0.89], [2, 0.14], [3, 0.16], [4, 0.12], [5, 0.16], [6, 
 // panes apiece. Narrower sidelights fold back to the foot of each fork.
 const LOWER_POSTS = [[0, 0.78], [1, 0.71], [2, 0.49], [4, 0.42], [6, 0.49], [7, 0.71], [8, 0.78]];
 
-export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolBay) {
+export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolBay, walkRadius) {
   const facade = new Facade();
   const { frames, bands: reveals, light, glass: panes } = facade;
   const decks = new Parts(), lining = new Parts(), metal = new Parts(), canopy = new Parts();
@@ -302,7 +302,10 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
     }
 
     if (!entry) continue;
-    addEntrance({ facade, fins, decks, metal, canopy, doors, apron, joints }, cx, cz, radius, turn, step, height, i === poolBay);
+    // The two street portals face Monticello and Brambleton respectively.
+    const streetWalk = i === 10 || i === 16 ? walkRadius : null;
+    addEntrance({ facade, fins, decks, metal, canopy, doors, apron, joints, streetWalk },
+      cx, cz, radius, turn, step, height, i === poolBay);
   }
 
   arenaBanners(group, { fins, metal }, cx, cz, radius, poolBay * step, step, DIVISIONS, GALLERY, transom);

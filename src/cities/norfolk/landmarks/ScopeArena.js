@@ -178,16 +178,19 @@ export function buildScopeArena(footprint, shadows) {
   // The concrete flares out beyond the fork heads. Keep the backing
   // inside the panel profile so it only shows in the radial joints.
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
-  // Back the panel joints below the collector.
+  // Back the panel joints just inside the folded soffit and the
+  // inclined fascia. Keep the lining below the open collector.
   sweep(trim, [[R + 0.19, SOFFIT + 0.04], [beam - 0.08, SOFFIT + 0.04],
-    [lip - 0.69, RIM_Y - 0.77], [lip - 0.24, RIM_Y - 0.12]], 240);
+    [beam + 0.26, SOFFIT + 0.22], [lip - 0.59, RIM_Y - 1.09],
+    [lip - 0.34, RIM_Y - 1.02], [lip - 0.1, RIM_Y - 0.1]], 240);
   const width = 2 * R * Math.sin(step / 2);
 
   const support = buttress(FOOT_R, seatR, SOFFIT, step);
   // The pool axis runs through a bank of doors between two forks.
   // Keep the whole bay clear, including the walk along the glass.
   const poolBay = BUTTRESSES / 4;
-  const gallery = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES, { ...support.bearing, lip }, poolBay);
+  const gallery = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES, { ...support.bearing, lip },
+    poolBay, FOOT_R + 1.91);
   const panel = rimPanel(intrados, beam, lip, SOFFIT, RIM_Y, step / 2);
   const lamp = new THREE.BoxGeometry(0.39, 0.095, 0.49).rotateX(-0.58);
   for (let i = 0; i < BUTTRESSES; i++) {
