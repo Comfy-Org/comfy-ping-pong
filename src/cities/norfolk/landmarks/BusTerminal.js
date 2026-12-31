@@ -185,71 +185,80 @@ function waitingHall({ mass, brick }, q, p, panes, decks) {
 
   marquee(mass, q, p, decks);
 
-  const wall = strip(3.86, 4.74, 0.16, lintel);
-  strip(4.74, 4.91, 0.32, silver);
-  const glass = strip(4.91, 6.54, -0.35, recess);
+  // The pale face brick is continuous around the corner. Leave the
+  // ribbon in shade between the projecting sill and deep upper brow.
+  const lower = strip(3.86, 4.86, 0.16, lintel);
+  strip(4.86, 5.02, 0.32, silver);
+  const glass = strip(5.02, 6.18, -0.35, recess);
+  strip(6.18, 6.31, 0.23, slate);
+  const upper = sweep(0.16);
   let offset = 0;
-  for (let i = 1; i < wall.length; i++) {
-    const a = wall[i - 1], b = wall[i];
-    brickFace(brick, a, b, 4.74, lintel, 3.91, { offset, rise: 3.91 });
-    offset += edgeFrame(a, b).length;
+  for (let i = 1; i < lower.length; i++) {
+    for (const [line, low, high] of [[lower, 3.91, 4.86], [upper, 6.31, 7.54]]) {
+      brickFace(brick, line[i - 1], line[i], high, lintel, low, { offset, rise: low });
+    }
+    offset += edgeFrame(lower[i - 1], lower[i]).length;
     const f = face(mass, glass[i - 1], glass[i]);
     const count = Math.ceil(f.length / 1.65);
-    lights(panes, f, 0, f.length, 4.91, 6.54, count, slate, i);
+    lights(panes, f, 0, f.length, 5.02, 6.18, count, slate, i);
     for (let j = 0; j < count; j++) {
       const t = j * f.length / count;
-      f.band(t - 0.05, t + 0.05, 4.91, 6.54, 0.33, silver, -0.04);
+      f.band(t - 0.045, t + 0.045, 5.02, 6.18, 0.27, silver, -0.04);
     }
   }
 
-  // Carry the roof back to the gate wing. Fold the cap out over the
-  // high lights and step the smaller lantern well behind the cornice.
-  mass.block([p(23.4, -21), ...inner], { base: 5.64, top: 6.54, tone: recess, edges: false });
-  mass.loft(hall(-0.32), hall(0.78), 6.54, 6.82, cornice, { soffit: true });
-  mass.block(hall(0.78), { base: 6.82, top: 7.19, tone: officeGlass[0], edges: false });
-  mass.block(hall(0.87), { base: 7.19, top: 7.34, tone: silver, soffit: true, edges: false });
-  roofSheets(decks, hall(0.87), 7.36, 0);
-  const lantern = hall(-5.82);
-  mass.block(lantern, { base: 7.34, top: 8.16, tone: slate, edges: false });
-  for (let i = 0; i < lantern.length; i++) {
-    const f = face(mass, lantern[i], lantern[(i + 1) % lantern.length]);
-    lights(panes, f, 0, f.length, 7.44, 8.12, Math.ceil(f.length / 1.57), slate, i);
+  // Close the returns above both lower wings. Follow the curved
+  // parapet with a narrow metal coping and a recessed membrane deck.
+  const shell = hall(0.16);
+  mass.block([p(23.4, -21), ...inner], { base: 5.64, top: 7.33, tone: recess, edges: false });
+  for (const i of [0, shell.length - 1]) {
+    const a = shell[i], b = shell[(i + 1) % shell.length];
+    const f = face(mass, a, b);
+    f.band(0, f.length, 5.64, 6.31, 0, lintel, -0.42);
+    brickFace(brick, a, b, 7.54, lintel, 5.65, { rise: 5.65 });
   }
-  mass.block(hall(-5.45), { base: 8.16, top: 8.32, tone: silver, soffit: true, edges: false });
-  roofSheets(decks, hall(-5.45), 8.34, 0);
+  const deck = hall(-0.24);
+  mass.block(hall(0.12), { base: 7.28, top: 7.39, tone: slate, edges: false });
+  roofSheets(decks, deck, 7.41, 0);
+  const holes = [deck.slice().reverse()];
+  mass.block(shell, { holes, base: 6.31, top: 7.54, tone: lintel, edges: false });
+  mass.block(hall(0.26), { holes, base: 7.54, top: 7.63, tone: slate, edges: false });
+  mass.block(hall(0.34), { holes, base: 7.63, top: 7.72, tone: silver, edges: false, soffit: true });
 }
 
 // A low baggage hall with recessed banks of glass between the
 // masonry end walls. The deeper setbacks stay behind the through walk.
 function wing({ mass, brick }, start, end, panes) {
   const { length: w, band, point } = face(mass, start, end);
-  const pitch = w / 4;
+  const shoulder = 3.6, pitch = (w - shoulder) / 3;
   const stone = (x, y, bottom, top) => {
     band(x, y, bottom, top, 0.95, lintel, -0.12);
     brickFace(brick, point(x, 0.95), point(y, 0.95), top, lintel, bottom,
       { scale: 1.12, offset: x, rise: bottom });
   };
-  for (let i = 0; i < 4; i++) {
-    const l = i * pitch, r = l + pitch;
-    const left = l + (i === 0 ? 1.42 : 0.52), right = r - (i === 3 ? 1.42 : 0.52);
-    stone(l, left, 0.35, 5.63);
-    stone(right, r, 0.35, 5.63);
-    stone(left, right, 0.35, 1.53);
-    stone(left, right, 4.25, 5.63);
-    // Splay the brick returns into the window recess. Keep the sill
-    // and projecting lintel at the full width of each opening.
-    const a = point(left + 0.32, 0.24), b = point(right - 0.32, 0.24);
-    for (const [from, to] of [[point(left, 0.95), a], [b, point(right, 0.95)]]) {
+  // The high brick shoulder marks the end of the marquee. Carry the
+  // sill and brow through the narrow piers and around the west bow.
+  stone(0, shoulder, 0.35, 5.63);
+  stone(shoulder, w, 0.35, 1.48);
+  stone(shoulder, w, 4.48, 5.63);
+  band(shoulder, w, 1.48, 1.62, 1.09, silver);
+  band(shoulder, w, 4.18, 4.4, 1.46, slate);
+  band(shoulder, w, 4.4, 4.48, 1.49, silver);
+  for (let i = 0; i < 3; i++) {
+    const l = shoulder + i * pitch, r = l + pitch;
+    const left = i ? l + 0.64 : l;
+    if (i) stone(l, left, 1.62, 4.18);
+    const a = point(left + 0.32, 0.24), b = point(i === 2 ? w : r - 0.32, 0.24);
+    const returns = [[point(left, 0.95), a]];
+    if (i < 2) returns.push([b, point(r, 0.95)]);
+    for (const [from, to] of returns) {
       const jamb = face(mass, from, to);
-      jamb.band(0, jamb.length, 1.53, 4.25, 0, lintel, -0.18);
-      brickFace(brick, from, to, 4.25, lintel, 1.53, { scale: 1.12, rise: 1.53 });
+      jamb.band(0, jamb.length, 1.62, 4.18, 0, lintel, -0.18);
+      brickFace(brick, from, to, 4.18, lintel, 1.62, { scale: 1.12, rise: 1.62 });
     }
     const glass = face(mass, a, b);
-    lights(panes, glass, 0, glass.length, 1.53, 4.25, 5, slate, i);
+    lights(panes, glass, 0, glass.length, 1.62, 4.18, bayCount(glass.length), slate, i);
     glass.band(0, glass.length, 3.36, 3.48, 0.17, silver);
-    band(left, right, 1.49, 1.64, 1.09, cornice);
-    band(left, right, 4.18, 4.39, 1.46, slate);
-    band(left, right, 4.39, 4.47, 1.49, silver);
   }
   band(0, w, 0, 0.35, 1.02, cornice);
   band(0, w, 5.63, 5.82, 1.13, recess);
@@ -301,10 +310,10 @@ function gateBay({ mass, brick }, f, panes, i, pitch) {
       { offset: a, rise: bottom });
     if (!bottom) band(a, b, 0, 0.28, 0.18, cornice, front);
   };
-  const service = i < 2 || i === 6;
-  const half = i < 2 ? 2.29 : i === 6 ? 1.91 : 2.68;
+  const service = i < 3;
+  const half = service ? [0.94, 1.94, 1.59][i] : 2.06;
   const left = x - half, right = x + half;
-  const head = service ? 3.36 : 3.84;
+  const head = service ? 2.56 : 3.06;
   masonry(l, left, 0, 4.98);
   masonry(right, r, 0, 4.98);
   masonry(left, right, head, 4.98);
@@ -317,7 +326,7 @@ function gateBay({ mass, brick }, f, panes, i, pitch) {
   mass.block([point(left, front), point(right, front), b, a],
     { top: 0.014, tone: cornice, roof: roofs[2], edges: false });
   const bay = face(mass, a, b), w = bay.length, mid = w / 2;
-  const rail = service ? 2.34 : 2.98;
+  const rail = service ? 2.2 : 2.62;
   bay.band(0, w, rail, rail + 0.1, 0.19, silver);
   lights(panes, bay, 0, w, rail + 0.1, head, service ? 4 : 6, slate, i);
   const sideLight = (u, v) => {
@@ -326,39 +335,39 @@ function gateBay({ mass, brick }, f, panes, i, pitch) {
     bay.band(u, v, 0.5, 0.59, 0.2, silver);
     bay.band(u, v, 1.34, 1.4, 0.12, silver);
   };
-  if (i < 2) {
-    for (const sign of [-1, 1]) gateDoors(bay, panes, mid + sign * 1.46, 0.59, rail, true);
-    sideLight(mid - 0.87, mid + 0.87);
+  if (i === 0) {
+    gateDoors(bay, panes, mid, mid, rail, true);
+  } else if (i === 1) {
+    for (const sign of [-1, 1]) gateDoors(bay, panes, mid + sign * (mid - 0.55), 0.55, rail, true);
+    sideLight(1.1, w - 1.1);
   } else {
-    const door = service ? 0.59 : 1.13;
+    const door = service ? 0.58 : 1.03;
     gateDoors(bay, panes, mid, door, rail, service);
     sideLight(0, mid - door);
     sideLight(mid + door, w);
   }
-  band(left - 0.13, right + 0.13, head - 0.046, head + 0.15, 0.33, slate, back);
-  band(left - 0.16, right + 0.16, head + 0.15, head + 0.21, 0.37, silver);
+  band(left - 0.08, right + 0.08, head - 0.035, head + 0.08, 0.23, slate, back);
   return [point(left), a, b, point(right)];
 }
 
-// A setback clerestory above the four passenger bays. The roof falls
-// away from the glass, leaving the higher waiting hall visible behind.
-function boardingRoof(mass, f, pitch, panes, decks) {
-  const { rect, point, band } = f;
-  const a = 2 * pitch, b = 6 * pitch;
-  const base = rect(a, b, -0.87, -4.01);
-  mass.block(base, { base: 5.64, top: 7.01, tone: slate, edges: false });
-  band(a - 0.12, b + 0.12, 5.64, 6.13, -0.57, cornice, -1.1);
-  const wall = face(mass, point(a, -0.87), point(b, -0.87));
-  for (let i = 0; i < 4; i++) {
-    const l = i * pitch, r = l + pitch;
-    lights(panes, wall, l + 0.16, r - 0.16, 6.13, 7.01, 6, slate, i);
-    for (const x of [l, r - 0.16]) wall.band(x, x + 0.16, 6.13, 7.01, 0.23, silver);
+// The boarding line steps back beyond the baggage rooms. Wrap the
+// exposed return in the same pale brick and continue the paving under
+// the cantilever. The mapped walk stays on the outer side of the step.
+function gateRecess(mass, brick, f, split, inset) {
+  const { length: w, point, band, rect } = f;
+  for (const [a, b] of [[point(split), point(split, -inset)], [point(w, -inset), point(w)]]) {
+    const side = face(mass, a, b);
+    side.band(0, side.length, 0, 4.98, 0, lintel, -0.19);
+    side.band(0, side.length, 0, 0.28, 0.04, cornice);
+    brickFace(brick, a, b, 4.98, lintel, 0.28, { rise: 0.28 });
   }
-  const cap = rect(a - 0.23, b + 0.23, -0.31, -4.32);
-  mass.loft(cap, rect(a - 0.23, b + 0.23, -0.31, -0.34), 7.01, 7.48, officeGlass[0],
-    { cap: true, soffit: true });
-  roofSheets(decks, cap, 7.5, 0, 1.08, -0.47 / 4.01);
-  band(a - 0.28, b + 0.28, 7.4, 7.54, -0.25, silver, -0.41);
+  const pitch = (w - split) / 8;
+  for (let i = 0; i < 8; i++) {
+    const l = split + i * pitch, r = l + pitch;
+    const slab = gap => rect(l + gap, r - gap, 0.04, -inset + 0.19);
+    mass.loft(slab(0.004), slab(0.015), 0, 0.032, roofs[3], { cap: true });
+  }
+  band(split, w, 4.96, 5.64, 0, lintel, -inset);
 }
 
 // The canopy has a thin blue perimeter beam with white flashing over it.
@@ -367,30 +376,36 @@ function boardingRoof(mass, f, pitch, panes, decks) {
 function boarding({ mass, brick }, a, b, panes, decks) {
   const f = face(mass, a, b);
   const { length: w, band, rect, point } = f;
-  const pitch = w / 7;
+  const pitch = w / 7, split = pitch * 3, inset = 3.64;
+  const inner = face(mass, point(0, -inset), point(w, -inset));
+  gateRecess(mass, brick, f, split, inset);
   const openings = [];
   for (let i = 0; i < 7; i++) {
     const l = i * pitch, x = l + pitch / 2;
-    openings.push(...gateBay({ mass, brick }, f, panes, i, pitch));
+    if (i === 3) openings.push(point(split), inner.point(split));
+    openings.push(...gateBay({ mass, brick }, i < 3 ? f : inner, panes, i, pitch));
     const t = l + 0.15;
-    band(t - 0.087, t + 0.087, 0, 4.96, 0.34, slate, 0.16);
-    band(t - 0.13, t + 0.13, 0, 0.32, 0.39, recess, 0.18);
+    const bay = i < 3 ? f : inner;
+    bay.band(t - 0.087, t + 0.087, 0, 4.96, 0.34, slate, 0.16);
+    bay.band(t - 0.13, t + 0.13, 0, 0.32, 0.39, recess, 0.18);
+    if (i >= 3) band(t - 0.12, t + 0.12, 4.14, 4.97, 0.34, slate, -inset + 0.16);
     mass.loft(rect(t - 0.045, t + 0.045, 0.34, 0.19), rect(t - 0.045, t + 0.045, 8.74, 0.19),
       4.19, 4.83, slate);
     const flange = d => rect(t - 0.12, t + 0.12, d, d - 0.63);
     mass.loft(flange(0.82), flange(8.76), 4.2, 4.81, officeGlass[0], { cap: true, soffit: true });
     band(t - 0.12, t + 0.12, 4.83, 4.98, 8.74, slate, 0.16);
 
-    // Two rows of strip lights over the doors and the bus side of
+    // Rows of strip lights over the doors and the bus side of
     // the platform. Leave a dark reveal around each diffuser.
-    for (const d of [1.54, 7.56]) {
+    for (const d of i < 3 ? [1.54, 7.56] : [-1.76, 1.54, 7.56]) {
       band(x - 1.34, x + 1.34, 4.84, 4.96, d + 0.18, slate, d - 0.18);
       band(x - 1.27, x + 1.27, 4.805, 4.84, d + 0.125, diffuser, d - 0.125);
     }
   }
+  openings.push(inner.point(w));
   // The boarding roof is a shallow tray, set below the masonry crown.
   // Turn the dark blue beam and folded white edge around both ends.
-  band(0, w, 4.96, 5.14, 8.7, lintel, 0.16);
+  band(0, w, 4.96, 5.14, 8.7, lintel);
   for (let d = 0.92; d < 8.74; d += 0.78) {
     band(0.29, w - 0.04, 4.936, 4.96, d + 0.032, silver, d);
   }
@@ -419,7 +434,11 @@ function boarding({ mass, brick }, a, b, panes, decks) {
   brickFace(brick, a, b, 6.04, lintel, 4.98, { rise: 4.98 });
   band(0, w, 6.04, 6.18, 0.14, slate, -0.38);
   band(0, w, 6.18, 6.31, 0.17, silver, -0.34);
-  boardingRoof(mass, f, pitch, panes, decks);
+  // Low folded-metal roof behind the fascia. The thin edge stays
+  // level across the step, with the fall hidden on the building side.
+  const cap = rect(split - 0.27, w - 0.49, -0.33, -5.36);
+  mass.loft(cap, rect(split - 0.27, w - 0.49, -0.33, -0.36), 5.66, 6.23, cornice, { soffit: true });
+  roofSheets(decks, cap, 6.25, 0, 1.08, -0.57 / 5.03);
   return openings;
 }
 
@@ -656,13 +675,12 @@ export function busTerminal(shops, ring, panes, decks) {
 
   waitingHall(shops, q, p, panes, decks);
 
-  // Break up the flat roof over the service wing. Two louvred
-  // housings stand on one low curb, with a recessed channel between
-  // the folded caps. Align the exposed faces with Brambleton.
+  // Keep the louvred housings below the hall coping, set back behind
+  // the blue parapet so the wing reads as one low roof from the walk.
   const { rect } = front;
-  mass.block(rect(26.7, 47.3, -6.7, -15.3), { base: 5.64, top: 6.02, tone: cornice, roof: roofs[1] });
-  for (const [l, r, height] of [[27, 39.5, 7.74], [40, 47, 7.06]]) {
-    const housing = rect(l, r, -7, -15);
+  mass.block(rect(28.7, 45.3, -8.7, -14.3), { base: 5.64, top: 6.02, tone: cornice, roof: roofs[1] });
+  for (const [l, r, height] of [[29, 37.5, 7.06], [38, 45, 6.83]]) {
+    const housing = rect(l, r, -9, -14);
     mass.block(housing, { base: 6.02, top: height, tone: recess });
     for (let i = 0; i < 4; i++) {
       const side = face(mass, housing[i], housing[(i + 1) % 4]);
@@ -675,7 +693,7 @@ export function busTerminal(shops, ring, panes, decks) {
         side.band(0, side.length, y, y + 0.098, 0.115, cornice);
       }
     }
-    const vent = rect(l - 0.2, r + 0.2, -6.8, -15.2);
+    const vent = rect(l - 0.2, r + 0.2, -8.8, -14.2);
     mass.block(vent, { base: height, top: height + 0.16, tone: silver, roof: roofs[2], soffit: true });
     roofSheets(decks, vent, height + 0.18, 0, 1.15);
   }
