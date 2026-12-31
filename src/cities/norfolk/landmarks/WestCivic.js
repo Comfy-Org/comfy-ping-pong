@@ -1,3 +1,4 @@
+import { Color, Float32BufferAttribute, Shape, ShapeGeometry } from 'three';
 import { gardenGallery, gardenWalk } from './StudioGarden.js';
 import { topLight } from './Yarmouth.js';
 import { doors } from './NorthTrim.js';
@@ -581,4 +582,154 @@ export function boushGrace(mass, bricks, glass, decks, ring) {
   walls.forEach((f, i) => graceUpper(glass, f, i));
   rim(roof - 0.21, roof + 0.18, 0.13, t.precast);
   rim(roof + 0.18, roof + 0.28, 0.19, t.slate);
+}
+
+// Grace Street, east of the tall white brick court. In the exterior
+// photos the lane is almost entirely painted masonry. Draw an original
+// tide pattern in the brick batch, keeping the mortar aligned across it.
+function tideWall(bricks, lane) {
+  const { point, length: w } = lane;
+  const [a, b] = point(0), [x, z] = point(w);
+  const turn = Math.atan2(z - b, a - x);
+  const paint = (shape, tone, layer) => {
+    const g = new ShapeGeometry(shape, 16);
+    const { position, uv } = g.attributes;
+    const color = new Color(tone), rgb = [];
+    for (let i = 0; i < position.count; i++) {
+      uv.setXY(i, (position.getX(i) - w) / 1.76, position.getY(i) / 0.88);
+      rgb.push(color.r, color.g, color.b);
+    }
+    g.setAttribute('color', new Float32BufferAttribute(rgb, 3));
+    const [u, v] = point(w, 0.026 + layer * 0.006);
+    bricks.add(g, u, 0, v, turn);
+  };
+  const [blue, green, gold, coral, orange, violet] = t.studioPaint;
+  const disc = (u, y, radius, tone, layer) => {
+    const shape = new Shape();
+    shape.absarc(u, y, radius, 0, 2 * Math.PI);
+    paint(shape, tone, layer);
+  };
+  for (const [u, y, r, tone] of [[3.7, 2.41, 0.91, gold], [6.5, 3.07, 0.23, orange],
+    [7.14, 3.37, 0.13, green], [10.56, 2.02, 1.31, coral], [13.36, 2.37, 0.31, gold]]) {
+    disc(u, y, r, t.tires, 0);
+    disc(u, y, r - 0.065, tone, 1);
+    if (r > 0.5) {
+      const glint = new Shape();
+      glint.absarc(u, y, r - 0.18, 0.65, 1.94);
+      glint.absarc(u, y, r - 0.27, 1.94, 0.65, true);
+      paint(glint, t.lintel, 2);
+    }
+  }
+  // Each crest carries a narrow dark outline. Taper the last one
+  // down below the sill before the corner window.
+  const wave = (layer, tone, start, curves) => {
+    for (const lift of [0.075, 0]) {
+      const shape = new Shape();
+      shape.moveTo(0.1, 0.16);
+      shape.lineTo(0.1, start + lift);
+      for (const [a, b, c, d, e, h] of curves) shape.bezierCurveTo(a, b + lift, c, d + lift, e, h + lift);
+      shape.lineTo(curves.at(-1)[4], 0.16);
+      paint(shape, lift ? t.tires : tone, layer + (lift ? 0 : 1));
+    }
+  };
+  wave(2, violet, 2.98, [[2, 3.77, 2.7, 0.61, 5.36, 2.29], [8.8, 4.46, 8.4, 1.22, 11.39, 1.76],
+    [13.17, 2.08, 13.82, 0.65, 15.64, 0.29]]);
+  wave(4, t.rotundaGreen, 2.54, [[2.28, 3.24, 2.93, 0.39, 5.7, 2.05], [9.02, 4.06, 8.26, 0.7, 11.27, 1.43],
+    [13.15, 1.88, 13.32, 0.62, 15.05, 0.22]]);
+  wave(6, blue, 0.71, [[2.95, 0.42, 4.74, 2.16, 7.26, 1.16], [10, 0.07, 10.87, 1.25, 13.22, 0.24]]);
+  wave(8, green, 0.36, [[3.48, 0.23, 4.95, 1.72, 7.04, 0.94], [8.6, 0.35, 9.21, 0.56, 10.81, 0.2]]);
+}
+
+// The bench sits under the display light, clear of the recessed
+// single door and the turn from the pavement into the narrow lane.
+function cafeBench({ band }, x) {
+  const blue = t.studioPaint[0];
+  for (const u of [x - 0.73, x + 0.73]) {
+    for (const d of [0.18, 0.51]) band(u - 0.03, u + 0.03, 0, 0.44, d, t.tires, d - 0.06);
+    band(u - 0.03, u + 0.03, 0.38, 0.91, 0.16, t.tires, 0.1);
+    band(u - 0.03, u + 0.03, 0.39, 0.44, 0.55, t.tires, 0.13);
+  }
+  for (const d of [0.24, 0.35, 0.46, 0.57]) band(x - 0.96, x + 0.96, 0.44, 0.49, d, blue, d - 0.092);
+  for (const y of [0.61, 0.77]) band(x - 0.96, x + 0.96, y, y + 0.14, 0.2, blue, 0.16);
+}
+
+export function graceCafe(mass, bricks, glass, decks, ring) {
+  const walls = ring.map((p, i) => face(mass, p, ring[(i + 1) % ring.length]));
+  const [lane, rear, , front] = walls;
+  const { band, length: w } = front;
+  const head = 2.85, deck = 3.76;
+  // Cut the window returns and door into the surveyed footprint.
+  // The front and side lights leave one full pier at the corner.
+  const bond = (a, b, offset) => brickFace(bricks, a, b, head, t.lintel, 0, { offset });
+  function opening(f, start, l, r, depth, sill, panes) {
+    const a = f.point(l), b = f.point(l, -depth), c = f.point(r, -depth), d = f.point(r);
+    bond(f.point(start), a, -l);
+    bond(a, b, -depth);
+    bond(c, d, 0);
+    const back = face(mass, b, c);
+    lights(glass, back, 0, r - l, sill, head, panes, t.tires);
+    back.band(0, r - l, 2.26, 2.34, 0.11, t.tires);
+    if (panes === 1) {
+      back.band(0, r - l, sill, 0.23, 0.105, t.tires);
+      back.band(0.14, 0.18, 0.87, 1.47, 0.17, t.silver, 0.09);
+      f.band(l, r, 0, sill, 0.07, t.precast, -depth);
+    } else {
+      f.band(l, r, 0, sill - 0.09, 0, t.lintel, -depth);
+      brickFace(bricks, a, d, sill - 0.09, t.lintel, 0, { offset: -r });
+      f.band(l - 0.045, r + 0.045, sill - 0.09, sill, 0.079, t.lintel, -depth);
+    }
+    return [a, b, c, d];
+  }
+  const outline = [ring[0], ...opening(lane, 0, 0.87, 3.2, 0.27, 0.89, 2), ...ring.slice(1),
+    ...opening(front, 0, 0.42, 2.92, 0.31, 0.61, 3), ...opening(front, 2.92, 3.29, w - 0.34, 0.52, 0.04, 1)];
+  mass.block(outline, { top: head, tone: t.lintel, edges: false });
+  mass.block(ring, { base: head, top: deck, tone: t.lintel, roof: t.roofs[0], soffit: true, edges: false });
+  bond(lane.point(3.2), ring[1], -lane.length);
+  bond(front.point(w - 0.34), ring[0], -w);
+  for (const f of walls) {
+    const base = f === front || f === lane ? head : 0;
+    brickFace(bricks, f.point(0), f.point(f.length), deck, t.lintel, base, { offset: -f.length, rise: base });
+  }
+  tideWall(bricks, lane);
+  cafeBench(front, 1.67);
+  band(0.34, 3.0, head, head + 0.12, 0.23, t.tires);
+  band(3.15, w - 0.23, 2.46, 2.54, 0.38, t.slate, -0.49);
+  band(3.14, w - 0.22, 2.42, 2.54, 0.4, t.tires, 0.36);
+  for (const x of [3.1, w - 0.17]) {
+    band(x - 0.045, x + 0.045, 2.21, 2.42, 0.16, t.tires);
+    band(x - 0.072, x + 0.072, 2.15, 2.26, 0.21, t.shop, 0.09);
+  }
+  // Stone toe and drain at the service edge. Stop before the brick
+  // turn so the only step at the entrance is the low door sill.
+  const curb = (l, r, out) => lane.rect(l, lane.length - r, out, 0);
+  mass.loft(curb(0.24, 0.09, 0.14), curb(0.78, 0.32, 0.13), 0, 0.15, t.cornice);
+  mass.loft(curb(0.78, 0.32, 0.14), curb(0.87, 0.36, 0.12), 0.15, 0.18, t.precast, { cap: true });
+  rear.band(0.55, 1.82, 0.03, 2.42, 0.046, t.slate);
+  rear.panel(0.64, 1.73, 0.1, 2.3, t.recess, 0.06);
+  rear.band(1.52, 1.57, 0.86, 1.24, 0.121, t.silver);
+  for (const x of [3.68, lane.length - 0.49]) {
+    lane.band(x - 0.055, x + 0.055, 0.18, deck + 0.11, 0.129, t.silver, 0.012);
+    for (const y of [0.46, 2.87]) lane.band(x - 0.073, x + 0.073, y, y + 0.05, 0.15, t.slate);
+  }
+
+  roofSheets(decks, ring, deck + 0.025, 0);
+  const corners = walls.map((f, i) => mitre(walls.at(i - 1), f));
+  const rim = (base, top, depth, tone) => mass.block(corners.map(c => c(depth)), {
+    holes: [corners.map(c => c(-0.21)).reverse()], base, top, tone, edges: false,
+  });
+  rim(deck, 4.06, 0, t.lintel);
+  rim(4.06, 4.15, 0.073, t.silver);
+  band(-0.02, w + 0.02, 4.14, 4.44, 0.024, t.lintel, -0.24);
+  band(-0.08, w + 0.08, 4.44, 4.52, 0.09, t.slate, -0.29);
+  for (const [x, y] of [[4.31, 5.34], [12.4, 5.09], [15.7, 5.51]]) {
+    const pipe = r => Array.from({ length: 10 }, (_, i) => {
+      const angle = i * Math.PI / 5;
+      return lane.point(x + r * Math.cos(angle), -0.68 - r * Math.sin(angle));
+    });
+    lane.band(x - 0.26, x + 0.26, deck, deck + 0.22, -0.43, t.slate, -0.94);
+    mass.loft(pipe(0.21), pipe(0.14), deck + 0.22, deck + 0.36, t.cornice);
+    mass.loft(pipe(0.14), pipe(0.14), deck + 0.36, y - 0.2, t.silver);
+    mass.loft(pipe(0.15), pipe(0.15), y - 0.2, y - 0.11, t.recess);
+    mass.loft(pipe(0.23), pipe(0.08), y - 0.11, y, t.silver, { cap: true, soffit: true });
+  }
 }
