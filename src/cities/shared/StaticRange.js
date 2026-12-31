@@ -86,14 +86,20 @@ export function nearbyTriangleRanges(xyz, radius, maxTriangles = Infinity, indic
   return nearbyRanges(xyz, indices ? 3 : 9, radius, maxTriangles, indices);
 }
 
+/** CityChunks rangeSize callback for either indexed or expanded surfaces. */
+export function meshTriangleRanges(radius, maxTriangles) {
+  return ({ geometry }) => nearbyTriangleRanges(
+    geometry.attributes.position.array, radius, maxTriangles, geometry.index?.array);
+}
+
 /**
- * Group whole, equal-sized parts in an unindexed triangle batch. Compare
+ * Group whole, equal-sized parts in triangle order, optionally indexed. Compare
  * only the first corner of each part, then return triangle counts for
  * CityChunks. As with nearbyTriangleRanges, bounds include every vertex.
  */
-export function nearbyPartRanges(xyz, { trianglesPerPart, radius, maxParts = Infinity }) {
+export function nearbyPartRanges(xyz, { trianglesPerPart, radius, maxParts = Infinity }, indices) {
   checkCount(trianglesPerPart);
-  const sizes = nearbyRanges(xyz, 9 * trianglesPerPart, radius, maxParts);
+  const sizes = nearbyRanges(xyz, (indices ? 3 : 9) * trianglesPerPart, radius, maxParts, indices);
   if (!sizes) return;
   for (let i = 0; i < sizes.length; i++) sizes[i] *= trianglesPerPart;
   return sizes;
