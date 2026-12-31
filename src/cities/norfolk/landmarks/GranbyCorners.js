@@ -1,4 +1,5 @@
-import { terrace } from './GranbyTerrace.js';
+import * as THREE from 'three';
+import { cornerWindows, terrace } from './GranbyTerrace.js';
 import { granbyLofts } from './GranbyLofts.js';
 import { james, metro } from './GranbyFreemason.js';
 import { roofSheets } from './parts.js';
@@ -464,7 +465,12 @@ function serviceWing(mass, brick, glass, wall, roof, webster) {
   const { length: w, band, point } = wall;
   const tone = webster ? FRONTAGE.paint[0] : masonry[1];
   const skin = (a, b, y, h) => {
-    band(a, b, y, h, 0, tone, -1.02);
+    // The last bay meets the narrow Granby jamb. Stop the deep
+    // backing behind the display so it cannot fill the end window.
+    if (!webster && Math.abs(b - w) < 0.001) {
+      band(a, w - 0.96, y, h, 0, tone, -1.02);
+      band(w - 0.96, w - 0.04, y, h, 0, tone, -0.26);
+    } else band(a, b, y, h, 0, tone, -1.02);
     brickFace(brick, point(a), point(b), h, tone, y, { offset: a, rise: y });
   };
   const bays = webster ? 3 : 7;
@@ -507,9 +513,31 @@ function serviceWing(mass, brick, glass, wall, roof, webster) {
   }
 }
 
+// A single cloth valance with a scalloped lower edge runs across
+// the two display bays. The hem bows out slightly below each fold.
+function shopValance(formwork, { point }, width, depth, y) {
+  const count = Math.round(width / 0.92) * 8;
+  const cloth = new THREE.PlaneGeometry(width, 1, count, 1);
+  const { position, uv } = cloth.attributes;
+  const color = new THREE.Color(FRONTAGE.paint[2]), tones = [];
+  for (let i = 0; i < position.count; i++) {
+    const t = uv.getX(i), wave = Math.sin(t * count * Math.PI / 8) ** 2;
+    const top = uv.getY(i);
+    position.setY(i, top ? 0 : -0.23 - 0.082 * wave);
+    position.setZ(i, top ? 0 : 0.016 * wave);
+    uv.setXY(i, t * width / 4, top * 0.08);
+    const light = top ? 0.57 : 0.74 + 0.16 * wave;
+    tones.push(color.r * light, color.g * light, color.b * light);
+  }
+  cloth.setAttribute('color', new THREE.Float32BufferAttribute(tones, 3));
+  cloth.computeVertexNormals();
+  const [a, b] = point(0), [u, v] = point(width), [x, z] = point(width / 2, depth);
+  formwork.add(cloth, x, y, z, Math.atan2(v - b, a - u));
+}
+
 // Keep the mapped chamfer. Set the core back from all four elevations
 // so the jambs, transoms and louvres have room to return into the wall.
-function stripedCorner({ mass, brick, formwork }, { ring, top }, glass, decks) {
+function stripedCorner({ mass, brick, formwork, glass: displays }, { ring, top }, glass, decks) {
   const roof = top - 0.92;
   const side = face(mass, ring[5], ring[6]);
   const front = face(mass, ring[3], ring[4]);
@@ -524,11 +552,11 @@ function stripedCorner({ mass, brick, formwork }, { ring, top }, glass, decks) {
 
   for (const i of [3, 4, 5]) {
     const f = face(mass, ring[i], ring[i + 1]);
-    const { length: w, point, band, panel } = f;
+    const { length: w, point, band } = f;
     const end = i === 5 ? 5.64 : w;
     const skin = (l, r, y, h) => {
-      band(l, r, y, h, 0, silver, y >= 3.88 ? -0.49 : -1.02);
-      brickFace(formwork, point(l), point(r), h, silver, y, { offset: l, rise: y, scale: 0.86 });
+      band(l, r, y, h, 0, FRONTAGE.paint[1], y >= 3.88 ? -0.49 : -1.02);
+      brickFace(formwork, point(l), point(r), h, FRONTAGE.rotundaPanel, y, { offset: l, rise: y, scale: 0.68 });
     };
     const count = i === 3 ? 2 : 1;
     for (let j = 0; j < count; j++) {
@@ -540,10 +568,18 @@ function stripedCorner({ mass, brick, formwork }, { ring, top }, glass, decks) {
       skin(b - jamb, b, 0, 3.88);
       if (!door) skin(a + jamb, b - jamb, 0, sill);
       skin(a + jamb, b - jamb, 2.88, 3.88);
-      charlotteBay(mass, glass, f, a + jamb, b - jamb, sill, 2.88, door ? 2 : 4, door ? 0.86 : 0.44, door);
+      if (door) {
+        charlotteBay(mass, glass, f, a + jamb, b - jamb, sill, 2.88, 2, 0.86, true);
+      } else {
+        const inset = face(mass, point(a + jamb, -0.58), point(b - jamb, -0.58));
+        cornerWindows(displays, inset, sill, 2.88, 4);
+        band(a + jamb, b - jamb, sill - 0.11, sill, 0.056, bronze, -0.6);
+        band(a + jamb, b - jamb, 2.79, 2.88, 0.056, tires, -0.6);
+      }
       skin(a, x - half, 4.76, 6.49);
       skin(x + half, b, 4.76, 6.49);
-      charlotteBay(mass, glass, f, x - half, x + half, 4.76, 6.49, door ? 2 : 3, 0.32);
+      charlotteBay(mass, glass, f, x - half, x + half, 4.76, 6.49, 2, 0.36);
+      band(x - half - 0.09, x + half + 0.09, 6.49, 6.59, 0.12, FRONTAGE.paint[1], -0.4);
     }
     skin(0, end, 3.88, 4.76);
     skin(0, end, 6.49, top);
@@ -555,19 +591,32 @@ function stripedCorner({ mass, brick, formwork }, { ring, top }, glass, decks) {
       return Math.tan(angle / 2);
     };
     const l = i === 3 ? 0 : join(i), r = i === 5 ? 0 : join(i + 1);
-    for (const [base, head] of [[3.88, 4.76], [6.49, 7.16], [7.92, top]]) {
-      if (i === 4 && base === 6.49) continue;
-      band(-l * 0.09, w + r * 0.09, base, head, 0.09, lintel, -0.045);
-    }
-    band(-0.08, w + 0.08, top, top + 0.13, 0.105, slate, -0.38);
+    // Return each pale course around the clipped corner on a mitre.
+    // The high band stops at the chamfer, below a folded parapet cap.
+    const strip = (base, head, out, tone, back = -0.04) => {
+      const plan = [point(-l * out, out), point(w + r * out, out),
+        point(w + r * back, back), point(-l * back, back)];
+      mass.block(plan, { base, top: head, tone, edges: false, soffit: true });
+    };
+    strip(3.88, 4.76, 0.124, FRONTAGE.paint[0]);
+    if (i !== 4) strip(6.74, 7.17, 0.14, FRONTAGE.paint[0]);
+    strip(top - 0.39, top, 0.108, FRONTAGE.paint[0]);
+    strip(top, top + 0.068, 0.16, silver, -0.41);
+    strip(top + 0.068, top + 0.18, 0.18, slate, -0.44);
     if (i === 4) {
-      band(0.7, w - 0.7, 7.45, top, 0.12, lintel);
-      panel(0.89, w - 0.89, 7.61, top, silver, 0.13);
+      for (const x of [w / 2 - 0.49, w / 2 + 0.49]) {
+        band(x - 0.17, x + 0.17, top - 0.86, top - 0.39, 0.108, FRONTAGE.paint[0]);
+      }
+      band(w / 2 - 0.66, w / 2 + 0.66, top - 1.03, top - 0.86, 0.108, FRONTAGE.paint[0]);
     }
     const stop = i === 5 ? 1.18 : w;
     const fold = d => [point(-l * d, d), point(stop + r * d, d), point(stop), point(0)];
-    mass.loft(fold(1.57), fold(0.09), 2.89, 3.88, tires, { cap: true, soffit: true });
-    mass.block(fold(1.57), { base: 2.63, top: 2.89, tone: tires, soffit: true, edges: false });
+    mass.loft(fold(1.57), fold(0.09), 2.89, 3.88, FRONTAGE.paint[2], { cap: true, soffit: true });
+    if (i === 3) {
+      shopValance(formwork, f, w + r * 1.57, 1.57, 2.89);
+      band(0, w + r * 1.57, 2.84, 2.89, 1.566, tires, 1.45);
+      band(0, 0.044, 2.66, 2.89, 1.56, tires);
+    } else mass.block(fold(1.57), { base: 2.63, top: 2.89, tone: tires, soffit: true, edges: false });
     if (i === 4) {
       // The little gable breaks the long slope exactly over the doors.
       mass.loft(f.rect(-0.18, w + 0.18, 1.7, 0.09), f.rect(w / 2 - 0.025, w / 2 + 0.025, 1.7, 0.09),
@@ -613,7 +662,7 @@ function charlotteReturn(mass, brick, glass, ring, top, west) {
 
 // The lane shop presents a second storey to Charlotte. Along Granby
 // only the front room rises above the single-storey kitchen roof.
-function neighbour({ mass, brick }, { id, ring, top }, glass, decks) {
+function neighbour({ mass, brick, glass: displays, formwork }, { id, ring, top }, glass, decks) {
   const west = id === 408624611, front = west ? 1 : 3;
   const f = face(mass, ring[front], ring[front + 1]);
   const { band, point, length: w } = f;
@@ -634,7 +683,11 @@ function neighbour({ mass, brick }, { id, ring, top }, glass, decks) {
   pier(Math.max(b, door + 1.8), w, 0, 3.52, 0.74);
   pier(west ? b : door + 1.8, west ? door : a, 0, 3.52, 0.74);
   pier(a, b, 0, 0.55, 0.74);
-  charlotteBay(mass, glass, f, a, b, 0.55, 3.17, west ? 5 : 3, 0.24);
+  if (west) charlotteBay(mass, glass, f, a, b, 0.55, 3.17, 5, 0.24);
+  else {
+    cornerWindows(displays, face(mass, point(a, -0.39), point(b, -0.39)), 0.55, 3.17, 3);
+    band(a, b, 0.46, 0.55, 0.047, bronze, -0.41);
+  }
   charlotteBay(mass, glass, f, door, door + 1.8, 0.04, 3.17, 2, 0.68, true);
   band(0, w, 3.17, 3.52, 0.11, bronze, -0.74);
   canopy(mass, f, 0.11, w - 0.11, 2.88, 3.54, 0.91, west ? bronze : tires);
@@ -662,10 +715,20 @@ function neighbour({ mass, brick }, { id, ring, top }, glass, decks) {
     const room = f.rect(0, w, 0, -8.6);
     mass.block(room, { base: height, top, tone: precast, roof: roofs[1] });
     roofSheets(decks, room, top + 0.02, 0);
-    band(0, w, 3.52, top, 0.06, precast);
-    for (let j = 0; j <= 24; j++) {
-      const t = 0.09 + j * (w - 0.18) / 24;
-      band(t - 0.032, t + 0.032, 3.52, top, 0.11, lintel, 0.06);
+    // The lower awning ends at the terrace. Carry the standing
+    // seams up to the higher coping, then step back to the lane roof.
+    band(0, w, 3.52, top - 0.22, 0.034, slate);
+    for (let j = 0; j < 4; j++) {
+      const l = j * w / 4, r = (j + 1) * w / 4;
+      band(l + 0.028, r - 0.028, 3.58, top - 0.26, 0.11, silver);
+      brickFace(formwork, point(l + 0.028, 0.11), point(r - 0.028, 0.11), top - 0.26,
+        FRONTAGE.exchangeStone, 3.58, { offset: l, scale: 0.72 });
+      band(l - 0.028, l + 0.028, 3.54, top - 0.22, 0.17, FRONTAGE.paint[5]);
+    }
+    band(w - 0.056, w, 3.54, top - 0.22, 0.17, FRONTAGE.paint[5]);
+    for (const x of [0, w - 0.23]) {
+      band(x, x + 0.23, top, top + 0.1, -0.42, silver, -8.6);
+      band(x, x + 0.23, top + 0.1, top + 0.16, -0.49, slate, -8.6);
     }
   }
   band(0, w, top - 0.22, top + 0.1, 0.26, cornice, -0.42);

@@ -2567,6 +2567,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   hotelLane(roads, avenues, kerbs, asphalt, mass);
   studioWalk({ paths, buildings }, avenues);
   charlotteCorners(avenues, kerbs, asphalt, mass);
+  charlotteFronts({ paths, buildings, roads }, avenues, kerbs, asphalt, mass);
   westCharlotte(roads, paths, avenues, kerbs, asphalt, mass, garden.turf);
   buteCorner(roads, avenues, kerbs, asphalt, mass);
   // Granite edges run parallel to the mapped lanes. Stop short of the
@@ -2581,8 +2582,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
     const stations = [station(a), station(b)];
     sidewalkCurb(mass, stations, 0.31, lowerStart, lowerEnd);
     const arts = a[1] >= -269 && b[1] <= -104;
-    const terrace = a[1] >= 117 && b[1] <= 144.75;
-    if (arts || (side < 0 && (terrace || a[1] >= 236))) avenues.borders.push({ stations, width: 0.31 });
+    if (arts || (side < 0 && a[1] >= 236)) avenues.borders.push({ stations, width: 0.31 });
   }
   eastWilson(roads.find(r => r.id === eastWilsonId), avenues, kerbs, asphalt, mass);
   wilsonStreet(roads.find(r => r.id === wilsonId), avenues, kerbs, asphalt, mass);
@@ -2636,8 +2636,8 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
     buildings.find(b => b.id === 408624606).ring);
   for (const side of [-1, 1]) {
     const runs = side < 0
-      ? [[71.9, 93.1], [98.84, 102.18], [117, 144.75], [284, 311.9], [412.6, 419.94]]
-      : [[71.9, 93.1], [98.84, 102.18], [117, 129.35], [206.7, 222.3], [231.7, 262]];
+      ? [[71.9, 93.1], [98.84, 102.18], [284, 311.9], [412.6, 419.94]]
+      : [[71.9, 93.1], [98.84, 102.18], [206.7, 222.3], [231.7, 262]];
     curbRuns(granby, runs, side, edge);
   }
   // Metro and the James have separate returns fitted to the crossings.
@@ -2734,6 +2734,64 @@ function westCharlotte(roads, paths, { brick, downtown, walks, borders }, kerbs,
     [-237.6, 103.71], [-242.1, 102.56]]);
 }
 
+// The restaurant block opens out just past the crossing. Ease the
+// channel back to the mapped width before the tree and the driveways.
+function charlotteFronts({ paths, buildings, roads }, { landings, borders, walks }, kerbs, asphalt, mass) {
+  const road = roads.find(r => r.id === 1217201552);
+  for (const side of [-1, 1]) {
+    const end = side < 0 ? 144.75 : 129.35;
+    const bank = [];
+    curbRuns(road, [[115.46, end]], side, (a, b, sign, half) => {
+      const add = z => {
+        const x = a[0] + (z - a[1]) * (b[0] - a[0]) / (b[1] - a[1]);
+        const flare = THREE.MathUtils.smoothstep(z, 115.46, 120) *
+          (1 - THREE.MathUtils.smoothstep(z, end - 6, end));
+        bank.push([x + sign * (half + 0.32 * flare), z]);
+      };
+      add(a[1]);
+      for (let j = 1; j < 5; j++) {
+        const z = a[1] + (b[1] - a[1]) * j / 5;
+        if (z < 121 || z > end - 7) add(z);
+      }
+      if (b[1] === end) add(end);
+    });
+    bank.sort((a, b) => a[1] - b[1]);
+    const stations = bank.map(([x, z]) => d => [x + side * d, z]);
+    const lip = stations.map(at => at(-0.23));
+    kerbs.shape([...lip, ...stations.map(at => at(0.42)).reverse()]);
+    asphalt.shape([[-169, 115.46], ...lip, [-169, end]]);
+    sidewalkCurb(mass, stations, 0.31);
+    borders.push({ stations, width: 0.31 });
+  }
+
+  // Align the two west sills with the near edge of the continuous
+  // scored walk. Their lot lines turn independently at the party wall.
+  const walk = paths.find(p => p.id === 400685162);
+  for (const [id, centre, width] of [[408624610, 4.88, 2.28], [408624609, 1.24, 1.8]]) {
+    const { ring } = buildings.find(b => b.id === id);
+    const { point } = edgeFrame(ring[3], ring[4]);
+    shopLanding(landings, d => point(centre - d), width, 2, walk.pts[4], walk.pts[5], walk.width / 2);
+  }
+
+  // Link the flush east ramp to the loft walk. Fan a second group
+  // of flags from the landing to the angled doors under the gable.
+  const { ring } = buildings.find(b => b.id === 407402790);
+  const door = edgeFrame(ring[4], ring[5]);
+  const join = (start, stop, length) => {
+    const at = (t, d) => {
+      const a = start(d), b = stop(d);
+      return a.map((p, i) => p + (b[i] - p) * t / length);
+    };
+    walks.shape([start(-1.2), start(1.2), stop(1.2), stop(-1.2)]);
+    landings.push({ width: 2.4, length, at });
+  };
+  // Angle the first joint away from the south jamb, leaving a
+  // narrow brick seam between the door fan and the through flags.
+  join(d => [-161.3 + d, 115.35 + 0.065 * (d + 1.2)],
+    d => [-161.13 + (117 - 134.1) * 0.008 + d, 117], 1.65);
+  join(d => [-160.58, 114.23 - d * 0.89], d => door.point(door.length / 2 + d * 0.83), 2.12);
+}
+
 // Tie the two narrower Charlotte lanes into Granby. The gutters follow
 // the turn at grade through all four crossings, including the rail end.
 function charlotteCorners({ brick, walks, promenade, borders, landings }, kerbs, asphalt, mass) {
@@ -2742,13 +2800,20 @@ function charlotteCorners({ brick, walks, promenade, borders, landings }, kerbs,
       const x = -169.79 + side * 3.75 + dir * 0.08;
       const z = 108.54 + dir * 2.5 + (side < 0 ? -0.18 : 0.05);
       const corner = [x - side * 0.47, z - dir * 0.47];
-      const radius = dir === -1 ? 3.36 : 2.53;
-      const arc = r => Array.from({ length: 13 }, (_, i) => {
+      // The tighter southern corners turn between the two ramp
+      // mouths. Keep the edging flush through both crossing fans.
+      const radius = dir < 0 ? 3.36 : 112.1 - z;
+      const stations = Array.from({ length: 13 }, (_, i) => {
         const t = i * Math.PI / 24;
-        return [x + side * (radius - r * Math.cos(t)), z + dir * (radius - r * Math.sin(t))];
+        return d => [x + side * (radius - (radius - d) * Math.cos(t)),
+          z + dir * (radius - (radius - d) * Math.sin(t))];
       });
-      asphalt.shape([corner, ...arc(radius)]);
-      kerbs.shape([corner, ...arc(radius - 0.47)]);
+      if (dir > 0) {
+        stations.push(d => [side < 0 ? -176 : -164, z + d]);
+        borders.push({ stations, width: 0.31 });
+      }
+      asphalt.shape([corner, ...stations.map(at => at(0))]);
+      kerbs.shape([corner, ...stations.map(at => at(0.47))]);
     }
   }
   // The Charlotte sidewalks turn into wide brick aprons in front
