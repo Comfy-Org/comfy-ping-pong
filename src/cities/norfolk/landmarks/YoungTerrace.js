@@ -2,6 +2,7 @@ import { PlaneGeometry } from 'three';
 import { FRONTAGE } from '../materials.js';
 import { courtGable, courtTrim, lincolnFlight, rowDoors, stairGable } from './LincolnRows.js';
 import { brickFace, face } from './StreetFront.js';
+import { bar } from './NorthTrim.js';
 import { brickPanel } from './parts.js';
 import { edgeFrame } from './Frontage.js';
 
@@ -27,8 +28,7 @@ export { rowDoors };
 function sash({ panel, band }, x, y, w, h, tone, divided = false) {
   const l = x - w / 2, r = x + w / 2;
   const inset = divided ? 0.055 : 0;
-  if (divided) band(l, r, y, y + h, 0.07, lintel);
-  else panel(l, r, y, y + h, lintel, 0.07);
+  panel(l, r, y, y + h, lintel, 0.07);
   panel(l + 0.075, r - 0.075, y + 0.075, y + h - 0.075, recess, 0.09, tone);
   panel(l + inset, r - inset, y + h * 0.48, y + h * 0.48 + 0.06, lintel, 0.116);
   if (w > 1.2) panel(x - 0.04, x + 0.04, y + inset, y + h - inset, lintel, 0.12);
@@ -45,6 +45,8 @@ function sash({ panel, band }, x, y, w, h, tone, divided = false) {
       panel(u - 0.014, u + 0.014, y + 0.07, y + h - 0.07, lintel, 0.113);
     }
   }
+  // The recessed court lights have their own projecting stone sill.
+  if (divided) return;
   panel(l - 0.06, r + 0.06, y + h, y + h + 0.12, masonry[2], 0.07);
   band(l - 0.07, r + 0.07, y - 0.105, y, 0.18, cornice);
 }
@@ -75,8 +77,8 @@ function courtGutter(mass, { band, rect, length: w }, count) {
 // A few of the ground-floor sashes have a small air conditioner
 // resting on the sill. Keep the other half of the pair clear.
 function sillUnit({ band, panel }, x) {
-  band(x - 0.39, x + 0.39, 0.91, 1.41, 0.5, FRONTAGE.paint[1], 0.07);
-  band(x - 0.422, x + 0.422, 1.41, 1.47, 0.18, lintel, 0.07);
+  band(x - 0.39, x + 0.39, 0.91, 1.41, 0.5, FRONTAGE.paint[1], -0.15);
+  band(x - 0.422, x + 0.422, 1.41, 1.47, 0.18, lintel, -0.15);
   panel(x - 0.34, x + 0.34, 0.957, 1.36, recess, 0.512);
   for (let i = 0; i < 5; i++) {
     const y = 0.982 + i * 0.078;
@@ -108,13 +110,10 @@ function courtHood(shingles, { point, band }, x) {
   band(x - cap - 0.03, x + cap + 0.03, top - 0.012, top + 0.046, back + 0.03, bronze);
 }
 
-// Cut the paired entries back into the footprint. Keep the sill flush
-// and the full width of the court path clear under each existing hood.
-function courtWall(mass, bricks, f, tone, seed, outline, { terrace, lincoln, shingles }) {
+function lincolnWall(mass, bricks, f, tone, seed, outline, lincoln) {
   const { length: w, point, rect, band, panel } = f;
-  const pairs = rowDoors(w, lincoln?.pairs), half = w / pairs.length / 2;
+  const pairs = rowDoors(w, lincoln.pairs), half = w / pairs.length / 2;
   const depth = 0.42, head = 2.61;
-  if (terrace) courtGutter(mass, f, pairs.length);
   brickFace(bricks, point(0), point(w), eaves, tone, head, { rise: head });
   let start = 0;
   const pier = end => {
@@ -122,51 +121,24 @@ function courtWall(mass, bricks, f, tone, seed, outline, { terrace, lincoln, shi
     band(start, end, 0, 0.29, 0.1, masonry[2]);
   };
   for (const [j, x] of pairs.entries()) {
-    // A darker panel of running bond spans the space between paired
-    // upper windows. The centre party wall separates the two entrances.
-    if (terrace) {
-      terracePanel(bricks, f, x, half * 0.39);
-    } else {
-      const span = half * 0.41;
-      brickFace(bricks, point(x - span, 0.031), point(x + span, 0.031), eaves, masonry[2], 3.43);
-      band(x - 0.11, x + 0.11, 0, eaves, 0.14, masonry[2]);
-    }
+    const span = half * 0.41;
+    brickFace(bricks, point(x - span, 0.031), point(x + span, 0.031), eaves, masonry[2], 3.43);
+    band(x - 0.11, x + 0.11, 0, eaves, 0.14, masonry[2]);
     for (const side of [-1, 1]) {
       const door = x + side * half * 0.36;
       const light = (j + seed) % 3 ? sky : windows[3];
       const lower = x + side * half * 0.72;
-      sash(f, lower, 0.91, lincoln?.lowerWidth ?? 1.91, 1.43, light, terrace);
-      if (terrace && (seed + j * 2 + side) % 3 === 0) sillUnit(f, lower - side * 0.478);
-      if (terrace) {
-        const centre = x + side * (half * 0.39 + 0.89);
-        sash(f, centre, 3.96, 1.78, 1.57, light, true);
-        sash(f, x + side * half * 0.82, 4.08, 0.87, 1.45, windows[1], true);
-      } else {
-        sash(f, x + side * (lincoln?.upperOffset ?? half * 0.55), 3.9, 1.54, 1.61, light);
-        sash(f, x + side * (lincoln ? half - 0.86 : half * 0.9), 4.07, 0.82, 1.38, windows[1]);
-      }
+      sash(f, lower, 0.91, lincoln.lowerWidth, 1.43, light);
+      sash(f, x + side * lincoln.upperOffset, 3.9, 1.54, 1.61, light);
+      sash(f, x + side * (half - 0.86), 4.07, 0.82, 1.38, windows[1]);
       const l = door - 0.76, r = door + 0.76;
       pier(l);
       outline.push(point(l), point(l, -depth), point(r, -depth), point(r));
       start = r;
       band(l, r, head, eaves, 0, tone, -depth);
-      if (!terrace) band(l, r, 0, 0.035, 0, cornice, -depth);
+      band(l, r, 0, 0.035, 0, cornice, -depth);
       panel(l, r, 0.035, head, recess, 0.02 - depth);
       panel(door - 0.61, door + 0.61, 0.035, 2.43, lintel, 0.05 - depth);
-      if (terrace) {
-        // Turn the bond into the opening. Finish the dark screen and
-        // threshold behind the jambs, keeping the approach clear.
-        brickFace(bricks, point(l), point(l, -depth), head, tone, 0, { offset: l });
-        brickFace(bricks, point(r, -depth), point(r), head, tone, 0, { offset: r - depth });
-        panel(door - 0.55, door + 0.55, 0.06, 2.39, FRONTAGE.tires, 0.093 - depth);
-        panel(door - 0.43, door + 0.43, 1.06, 2.23, recess, 0.11 - depth, windows[2]);
-        panel(door - 0.43, door + 0.43, 0.21, 0.94, slate, 0.11 - depth);
-        const latch = door - side * 0.47;
-        panel(latch - 0.032, latch + 0.032, 0.94, 1.13, FRONTAGE.silver, 0.126 - depth);
-        mass.loft(rect(l, r, 0.22, -depth), rect(l, r, 0.16, -depth), 0, 0.047, cornice, { cap: true });
-        courtHood(shingles, f, door);
-        continue;
-      }
       panel(door - 0.51, door + 0.51, 0.08, 2.34, seed % 2 ? lancet : bronze, 0.08 - depth);
       panel(door - 0.43, door + 0.43, 1.03, 2.24, recess, 0.1 - depth, windows[0]);
       panel(door - 0.43, door + 0.43, 1.6, 1.66, slate, 0.12 - depth);
@@ -178,41 +150,146 @@ function courtWall(mass, bricks, f, tone, seed, outline, { terrace, lincoln, shi
   pier(w);
 }
 
-// The avenue looks straight into the ends of the rows. Set the stacked
-// entries behind brick returns, with the upper landing within the notch.
 const bay = 1.46, inset = 1.13;
-function endWall(mass, bricks, f, tone, court) {
-  const { length: w, point, panel, band } = f;
+function endWall(mass, bricks, f, tone) {
+  const { length: w, point, band } = f;
   const x = w / 2, l = x - bay, r = x + bay;
   for (const [a, b] of [[0, l], [r, w]]) {
     brickFace(bricks, point(a), point(b), eaves, tone);
     band(a, b, 0, 0.29, 0.1, masonry[2]);
     for (const y of [1.14, 4.11]) sash(f, (a + b) / 2, y, 1.85, 1.21, sky);
   }
-  if (court) {
-    // Keep the path into the recessed porch. The brick wall above
-    // spans the opening between the paired lights on the two floors.
-    band(l, r, 2.61, eaves, 0, tone, -inset);
-    brickFace(bricks, point(l), point(r), eaves, tone, 2.61, { offset: l, rise: 2.61 });
-    for (const [a, b] of [[point(l), point(l, -inset)], [point(r, -inset), point(r)]]) {
-      brickFace(bricks, a, b, 2.61, tone, 0, { offset: 0 });
+  // Keep the path into the recessed porch. The brick wall above
+  // spans the opening between the paired lights on the two floors.
+  band(l, r, 2.61, eaves, 0, tone, -inset);
+  brickFace(bricks, point(l), point(r), eaves, tone, 2.61, { offset: l, rise: 2.61 });
+  for (const [a, b] of [[point(l), point(l, -inset)], [point(r, -inset), point(r)]]) {
+    brickFace(bricks, a, b, 2.61, tone, 0, { offset: 0 });
+  }
+  brickFace(bricks, point(l, -inset), point(r, -inset), 2.61, tone);
+  courtGable(mass, f, inset, bay);
+}
+
+// Set the wall behind both storeys. Cut the brick skin around the
+// openings and turn its courses into each jamb. Keeping the bond in
+// wall coordinates avoids restarting the pattern at every window.
+function courtFace(mass, bricks, shingles, f, tone, outline, depth) {
+  const { point, length: w, band, panel, rect } = f;
+  const lower = [], upper = [];
+  const frame = face(mass, point(0, -0.224), point(w, -0.224));
+  const corner = 0.46;
+  outline.push(point(corner), point(corner, -depth), point(w - corner, -depth), point(w - corner));
+  const lay = (a, b, y, h) => {
+    if (b - a > 0.001) brickFace(bricks, point(a), point(b), h, tone, y, { offset: a, rise: y });
+  };
+  const opening = (x, half, sill, head, back) => {
+    const a = x - half, b = x + half;
+    const openings = sill < landing ? lower : upper;
+    openings.push({ a, b, sill, head });
+    // brickFace offsets its skin 17 mm. Return to the outer face,
+    // not just the backing plane, to close both edges at grazing angles.
+    const skin = 0.017;
+    brickFace(bricks, point(a - skin, skin), point(a - skin, -back), head, tone, sill, { offset: a, rise: sill });
+    brickFace(bricks, point(b + skin, -back), point(b + skin, skin), head, tone, sill, { offset: b - back, rise: sill });
+    band(a, b, head, head + 0.075, 0, masonry[2], -back);
+  };
+  const light = (x, y, width, height, tint) => {
+    opening(x, width / 2, y, y + height, 0.17);
+    sash(frame, x, y, width, height, tint, true);
+    const rim = d => rect(x - width / 2 - 0.055, x + width / 2 + 0.055, d, -0.17);
+    mass.loft(rim(0.116), rim(0.092), y - 0.094, y + 0.008, cornice, { cap: true, soffit: true });
+  };
+  const entrance = (x, side, half = 0.76) => {
+    const a = x - half, b = x + half;
+    opening(x, half, 0, 2.61, depth);
+    if (half > 1) brickFace(bricks, point(a, -depth), point(b, -depth), 2.61, tone, 0, { offset: a });
+    else panel(a, b, 0.035, 2.61, recess, 0.02 - depth);
+    band(x - 0.61, x + 0.61, 0.035, 2.43, 0.05 - depth, lintel, -depth);
+    panel(x - 0.55, x + 0.55, 0.06, 2.39, FRONTAGE.tires, 0.093 - depth);
+    panel(x - 0.43, x + 0.43, 1.06, 2.23, recess, 0.11 - depth, windows[2]);
+    panel(x - 0.43, x + 0.43, 0.21, 0.94, slate, 0.11 - depth);
+    const latch = x - side * 0.47;
+    panel(latch - 0.032, latch + 0.032, 0.94, 1.13, FRONTAGE.silver, 0.126 - depth);
+    mass.loft(rect(a, b, 0.22, -depth), rect(a, b, 0.16, -depth), 0, 0.047, cornice, { cap: true });
+    courtHood(shingles, f, x);
+  };
+  const finish = () => {
+    for (const [openings, base, top] of [[lower, 0, landing], [upper, landing, eaves]]) {
+      let start = 0, plinth = 0;
+      for (const { a, b, sill, head } of openings.sort((a, b) => a.a - b.a)) {
+        lay(start, a, base, top);
+        if (sill > base) lay(a, b, base, sill);
+        else {
+          band(plinth, a, 0, 0.19, 0.078, masonry[2]);
+          plinth = b;
+        }
+        lay(a, b, head, top);
+        start = b;
+      }
+      lay(start, w, base, top);
+      if (!base) band(plinth, w, 0, 0.19, 0.078, masonry[2]);
     }
-    brickFace(bricks, point(l, -inset), point(r, -inset), 2.61, tone);
-    courtGable(mass, f, inset, bay);
-    return;
+  };
+  return { light, entrance, finish };
+}
+
+// On the long greens, the hoods stand in pairs below a dark brick
+// panel. The lower lights and the narrower upstairs singles flank it.
+function courtWall(mass, bricks, shingles, f, tone, outline, seed) {
+  const { light, entrance, finish } = courtFace(mass, bricks, shingles, f, tone, outline, 0.42);
+  const pairs = rowDoors(f.length), half = f.length / pairs.length / 2;
+  courtGutter(mass, f, pairs.length);
+  for (const [j, x] of pairs.entries()) {
+    terracePanel(bricks, f, x, half * 0.39);
+    const tint = (j + seed) % 3 ? sky : windows[3];
+    for (const side of [-1, 1]) {
+      const lower = x + side * half * 0.72;
+      light(lower, 0.91, 1.91, 1.43, tint);
+      if ((seed + j * 2 + side) % 3 === 0) sillUnit(f, lower - side * 0.478);
+      light(x + side * (half * 0.39 + 0.89), 3.96, 1.78, 1.57, tint);
+      light(x + side * half * 0.82, 4.08, 0.87, 1.45, windows[1]);
+      entrance(x + side * half * 0.36, side);
+    }
   }
-  for (const y of [0, landing]) {
-    band(l, r, y, y + 2.78, 0.05 - inset, masonry[2], -inset);
-    band(x - 0.6, x + 0.6, y, y + 2.35, 0.14 - inset, lintel, -inset);
-    panel(x - 0.49, x + 0.49, y + 0.07, y + 2.26, slate, 0.17 - inset);
-    panel(x - 0.45, x + 0.45, y + 1.01, y + 2.21, recess, 0.19 - inset, windows[1]);
+  finish();
+}
+
+// The school loop faces the deep porch ends. Carry the upper floor
+// across each porch and set the hood beneath the darker brick panel.
+function loopEnd(mass, bricks, shingles, f, tone, outline, seed) {
+  const { light, entrance, finish } = courtFace(mass, bricks, shingles, f, tone, outline, inset);
+  const { band, panel, length: w } = f;
+  const x = w / 2;
+  entrance(x, 1, bay);
+  const centre = (x + bay) / 2;
+  terracePanel(bricks, f, x, centre - 1.91 / 2);
+  band(x - bay, x + bay, 2.51, 2.61, 0.074, FRONTAGE.precast, -inset);
+  band(x - 0.205, x + 0.205, 2.455, 2.51, -0.35, bronze, -0.67);
+  band(x - 0.16, x + 0.16, 2.431, 2.455, -0.387, FRONTAGE.shop, -0.633);
+  for (const side of [-1, 1]) {
+    const mid = x + side * centre;
+    light(mid, 0.91, 1.91, 1.43, seed % 2 ? sky : windows[3]);
+    if ((seed + side) % 3 === 0) sillUnit(f, mid + side * 0.478);
+    light(mid, 3.96, 1.91, 1.57, windows[3]);
+    const tip = x + side * (x + 0.36);
+    bar(mass, f, tip, eaves - 0.136, x, eaves + 0.929, 0.076, 0.412, lintel);
+    const edge = x + side * (x - 0.02);
+    band(Math.min(tip, edge), Math.max(tip, edge), 5.72, 5.84, 0.365, lintel, -0.35);
   }
-  band(l, r, landing - 0.19, landing, 0.23, cornice, -inset);
-  band(l, r, landing + 1, landing + 1.09, 0.16, bronze, 0.07);
-  for (let j = 0; j <= 14; j++) {
-    const t = l + 0.06 + (r - l - 0.12) * j / 14;
-    panel(t - 0.024, t + 0.024, landing, landing + 1, bronze, 0.12);
+  finish();
+  // Lap the boards between the dark rakes, trimming the ends of each
+  // course to the roof pitch. The louvres sit forward of the laps.
+  for (let i = 0; i < 6; i++) {
+    const y = eaves + i * 0.14;
+    const lap = (k, d) => {
+      const span = x * (1 - k / 6);
+      return f.rect(x - span, x + span, d, 0.018);
+    };
+    mass.loft(lap(i, 0.086), lap(i + 0.98, 0.054), y, y + 0.14, cornice, { soffit: true });
   }
+  band(x - 0.51, x + 0.51, 6.046, 6.556, 0.115, lintel);
+  panel(x - 0.45, x + 0.45, 6.107, 6.50, recess, 0.128);
+  for (const y of [6.13, 6.23, 6.33, 6.43]) band(x - 0.45, x + 0.45, y, y + 0.047, 0.175, FRONTAGE.paint[0], 0.125);
 }
 
 // Measure the two roof slopes in metres so the courses keep their scale
@@ -403,7 +480,6 @@ export function youngTerrace(mass, bricks, shingles, building, layout = rowLayou
   const boulevard = boulevardRows.has(id), terrace = avenueRows.includes(id);
   const bend = bendRows.has(id), court = courtRows.has(id) || bend;
   const pairedLights = id === 407247076 || bend;
-  const profile = { terrace, lincoln, shingles };
   const stairs = [];
   for (const [i, f] of sides.entries()) {
     outline.push(loop[i]);
@@ -411,10 +487,12 @@ export function youngTerrace(mass, bricks, shingles, building, layout = rowLayou
       stairs.push(f);
       avenueEnd(mass, bricks, f, tone, direction, outline);
       if (!lincoln) stairGable(mass, f, direction, { low: true });
+    } else if (i % 2 && terrace) {
+      loopEnd(mass, bricks, shingles, f, tone, outline, id);
     } else if (i % 2) {
       const x = f.length / 2;
       outline.push(f.point(x - bay), f.point(x - bay, -inset), f.point(x + bay, -inset), f.point(x + bay));
-      endWall(mass, bricks, f, tone, court);
+      endWall(mass, bricks, f, tone);
     } else if (court || pairedLights || boulevard) {
       // The staggered rows and the last avenue row have an extra
       // single sash and dark running bond between the upper doubles.
@@ -431,7 +509,8 @@ export function youngTerrace(mass, bricks, shingles, building, layout = rowLayou
       // Keep its solid corners intact up to the first window sills.
       const corner = id === 407246942 ? 0.76 : 0.22;
       courtTrim(mass, f, pairs, id + i, { bricks, tone, outline, eaves, panelHalf, corner });
-    } else courtWall(mass, bricks, f, tone, id + i, outline, profile);
+    } else if (lincoln) lincolnWall(mass, bricks, f, tone, id + i, outline, lincoln);
+    else courtWall(mass, bricks, shingles, f, tone, outline, id + i);
   }
   mass.block(outline, { top: eaves, tone, edges: false });
   roof(mass, bricks, shingles, sides, tone, stairs, terrace || boulevard || court);

@@ -1,6 +1,7 @@
 import { IcosahedronGeometry } from 'three';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { centerEntry, schoolBays, schoolEntry, wingOpening } from '../landmarks/YoungSchool.js';
+import { avenueRows, rowDoors, rowLayout } from '../landmarks/YoungTerrace.js';
 import { FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { olneyCrossing, paintLadder } from './SaintPaulsCrossings.js';
@@ -113,6 +114,7 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
   } });
   curb(20588152, [[107.94, -371.27], ...loop.slice(2, 13), [265.1, -291.35]], 1);
   loopCourts(plan.buildings, roads.get(20588152), avenues, mass, turf);
+  avenueCourts(plan.buildings, roads.get(20588152), avenues, mass, shadows);
   curb(20588152, [[276.9, -294.5], [307.5, -302.63]], 1);
   curb(20588152, [[319.8, -305.95], [325.1, -307.37]], 1);
   curb(20588152, [[330.62, -308.87], [349.96, -314.08]], 1);
@@ -136,6 +138,8 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
     [234, -257], [259, -270], [288, -292.5], [315, -300], [337.1, -305.5], [365, -314]]);
 }
 
+const bendEnd = 0.7, curbGap = 1.02;
+
 // At the school bend, the three court paths meet the outside curb
 // on different bearings. Cut each landing square to the road at one
 // end and to the existing court walk at the other. Keep the through
@@ -153,23 +157,16 @@ function loopCourts(buildings, { pts, width }, { borders, walks, landings, downt
     const ring = row(id);
     const gable = edgeFrame(ring[3], ring[0]), side = edgeFrame(ring[2], ring[3]);
     const street = edgeFrame(pts[i], pts[i + 1]), t = street.length * fraction;
-    bank([previous, ...pts.slice(next, i + 1), street.point(t - 1.02)], true);
-    previous = street.point(t + 1.02);
+    bank([previous, ...pts.slice(next, i + 1), street.point(t - curbGap)], true);
+    previous = street.point(t + curbGap);
     next = i + 1;
     const back = id === 407247034
       ? d => side.point(side.length - 4.2 - d, 4.6 + 0.675)
       : d => gable.point(gable.length / 2 - d, 2.18 + 0.675);
-    const lip = d => street.point(t - d * 1.2, -half);
-    const length = edgeFrame(back(0), lip(0)).length;
-    walks.shape([back(-0.75), back(0.75), lip(0.75), lip(-0.75)]);
-    landings.push({ length, width: 1.5, files: 1, at(u, d) {
-      const a = back(d), b = lip(d);
-      return a.map((x, j) => x + (b[j] - x) * u / length);
-    } });
+    courtLanding(walks, landings, back, street, t, half);
   }
-  const finish = edgeFrame(pts[12], pts[13]).point(2);
+  const finish = edgeFrame(pts[12], pts[13]).point(bendEnd);
   bank([previous, ...pts.slice(next, 13), finish], true);
-  bank([finish, [265.1, -291.35]], false);
 
   // Follow the loop right round the north corner. The road and
   // paving are laid over the grass, including at the three cuts.
@@ -196,6 +193,74 @@ function loopCourts(buildings, { pts, width }, { borders, walks, landings, downt
   grove.forEach((at, i) => trees.push({
     at, id: -77810 - i, size: i % 2 ? 1.13 : 1.24, spreading: true, clearance: 4.1,
   }));
+}
+
+// Flare the last pour to 1.8 m, leaving 12 cm to each curb end.
+function courtLanding(walks, landings, back, street, t, half) {
+  const lip = d => street.point(t - d * 1.2, -half);
+  const length = edgeFrame(back(0), lip(0)).length;
+  walks.shape([back(-0.75), back(0.75), lip(0.75), lip(-0.75)]);
+  landings.push({ length, width: 1.5, files: 1, at(u, d) {
+    const a = back(d), b = lip(d);
+    return a.map((x, j) => x + (b[j] - x) * u / length);
+  } });
+}
+
+// Pick up the walk around the back of each row. The long paths are
+// already scored up to the bends. Keep the door branches plain like
+// the courtyard photograph, with a separate pour at each threshold.
+function avenueCourts(buildings, { pts, width }, { downtown, borders, landings, walks }, mass, shadows) {
+  const ends = [];
+  for (const id of avenueRows) {
+    const { walls } = rowLayout(buildings.find(b => b.id === id));
+    const [, b, c, d] = walls;
+    const end = edgeFrame(c, d), x = end.length / 2;
+    const { point, length: w } = end;
+    ends.push(end);
+    panels(downtown, [point(-4.6), point(-2.42, 2.18), point(w + 2.42, 2.18), point(w + 4.6)], 1.35);
+    panels(downtown, [point(x, 0.2), point(x, 2.18 - 0.675)], 1.95);
+    const [u, v] = point(x, -0.36);
+    shadows.pad(u, STREET, v, 2.86, 1.52, Math.atan2(c[1] - d[1], d[0] - c[0]), 0.86, 0.53);
+
+    // The easternmost row already has poured stoops on both sides.
+    if (id === 407247076) continue;
+    for (const [start, end] of [[b, c], [d, walls[0]]]) {
+      const f = edgeFrame(start, end), pairs = rowDoors(f.length);
+      const yaw = Math.atan2(start[1] - end[1], end[0] - start[0]);
+      const spacing = f.length / pairs.length * 0.18;
+      for (const centre of pairs) {
+        for (const door of [centre - spacing, centre + spacing]) {
+          const [x, z] = f.point(door, 0.16);
+          shadows.pad(x, STREET, z, 1.62, 0.68, yaw, 0.78, 0.42);
+          const pad = cut => [f.point(door - 1.12 + cut, 1.52 - cut), f.point(door + 1.12 - cut, 1.52 - cut),
+            f.point(door + 1.12 - cut, 0.02), f.point(door - 1.12 + cut, 0.02)];
+          mass.loft(pad(0), pad(0.018), 0, 0.014, FRONTAGE.precast, { cap: true });
+        }
+      }
+    }
+  }
+
+  // Join the six western courts to the residential bank. Measure each
+  // cut on the road, so its two sloped curb stones land outside the
+  // flared mouth even where neighbouring rows have different bearings.
+  let start;
+  for (const [j, end] of ends.slice(0, 6).entries()) {
+    const i = j < 5 ? 12 : 13;
+    const street = edgeFrame(pts[i], pts[i + 1]);
+    const [x, z] = pts[i], [u, v] = street.point(1);
+    const back = d => end.point(end.length / 2 - d, 2.18 + 0.675);
+    const [a, b] = back(0);
+    // The first mouth meets the last stone around the bend. Carry
+    // the fifth bank across the change of bearing at the drop-off.
+    const t = j === 0 ? bendEnd + curbGap : (a - x) * (u - x) + (b - z) * (v - z);
+    if (start) {
+      const points = j === 5 ? [start, pts[13]] : [start];
+      banks(mass, borders, [...points, street.point(t - curbGap)], width, [-1]);
+    }
+    courtLanding(walks, landings, back, street, t, width / 2);
+    start = street.point(t + curbGap);
+  }
+  banks(mass, borders, [start, [307.5, -302.63]], width, [-1]);
 }
 
 // Intersect perpendiculars from a wall with the near edge of an
