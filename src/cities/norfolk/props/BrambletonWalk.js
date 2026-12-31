@@ -232,6 +232,7 @@ export class AvenueSlabs extends Flat {
         this.bevel(loop(0, 0, 0.42, -0.006), loop(0.016, 0.007, tone, 0));
       }
       if (run.hotelVerge) this.hotelPaving(run, shadows);
+      if (run.courtVerge) this.courtPaving(run, shadows);
       if (run.terminalVerge) this.terminalPaving(run.terminalVerge, shadows);
       if (kerbs) inletSites(run, (...site) => this.inletApron(...site));
     }
@@ -539,6 +540,75 @@ export class AvenueSlabs extends Flat {
       cursor = b;
     }
     flags(cursor, end);
+  }
+
+  // Extend the through walk's headers across the skew strip between
+  // the court drives. Fit the last clay course to the lawn, leaving
+  // the entire original walking width and both crossings untouched.
+  courtPaving({ at, length, half, courtVerge }, shadows) {
+    const { l, r, lawn, wells, start, end } = courtVerge;
+    const n = bayCount(length), step = length / n;
+    const width = lawn((l + r) / 2) - half;
+    const edge = (t, d) => at(t, -half + d * (lawn(t) - half) / width);
+    const paving = (t, d, u, v, tone, y) => {
+      const [x, z] = edge(t, d);
+      return [x, y, z, u, v, tone];
+    };
+    const band = (t, d) => edge(t, d - width / 2);
+    const shade = (a, b) => {
+      if (!shadows) return;
+      const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
+      const rim = k => [[0, -k], [length, -k], [length, k], [0, k]];
+      shadows.patch(a[0], STREET, a[1], Math.atan2(-dz, dx),
+        [[rim(0.004), 0.38], [rim(0.055), 0]], 0.001);
+    };
+    const flags = (a, b) => {
+      const count = Math.max(1, Math.round((b - a) / (step / 2)));
+      for (let j = 0; j < count; j++) {
+        const x = a + j * (b - a) / count, y = a + (j + 1) * (b - a) / count;
+        this.flag(paving, x, y, width - 0.3, -1, 0.84 + 0.042 * Math.sin(2.7 * x));
+        this.edging((t, ...args) => paving(x + t, ...args), width - 0.3, width, -1, 1, y - x);
+      }
+      shade(edge(a, -width), edge(b, -width));
+    };
+    // Separate the two splayed end cuts at the breaks in the lawn.
+    flags(start, l);
+    flags(r, end);
+    let cursor = l;
+    for (let i = 4; i < n - 1; i += 4) {
+      const t = i * step;
+      if (t < l || t + 0.36 > r) continue;
+      flags(cursor, t);
+      this.keyedJoint((x, d, ...args) => paving(x, d - width / 2, ...args), t, width / 2, true);
+      if (shadows) this.jointShade(shadows, band, t, width / 2, width / 2);
+      cursor = t + 0.36;
+    }
+    flags(cursor, r);
+
+    // Fan thirteen cut stones into the facing facets of each radial
+    // brick seat. The depth varies as the row drifts away from the walk.
+    for (const [t, d] of wells) {
+      const cut = (k, fraction, inset = 0) => {
+        const angle = k * headerPitch;
+        const x = t + k * 0.15, h = lawn(x);
+        const u = t + borderRadius * Math.sin(angle), v = d - borderRadius * Math.cos(angle);
+        const f = fraction + inset / (v - h);
+        return at(x + (u - x) * f, -h - (v - h) * f);
+      };
+      for (const k of [-6.5, 6.5]) shade(cut(k, 0), cut(k, 1));
+      const rows = Math.ceil((d - borderRadius - lawn(t)) / 0.65);
+      for (let i = -6; i <= 6; i++) for (let j = 0; j < rows; j++) {
+        const tile = (s, light, y) => {
+          const corner = (side, far) => {
+            const k = i + side * (0.5 - s / 0.15);
+            const [x, z] = cut(k, (j + far) / rows, far ? -s : s);
+            return [x, y, z, 0.5 + side * 0.08, far ? 0.81 : 0.19, light];
+          };
+          return [corner(-1, 0), corner(1, 0), corner(1, 1), corner(-1, 1)];
+        };
+        this.bevel(tile(0, 0.21, -0.006), tile(0.006, i % 3 ? 0.76 : 0.54, 0));
+      }
+    }
   }
 
   // Soldier course against the terminal curb, then jointed flags
