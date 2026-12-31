@@ -33,11 +33,35 @@ function readOffset(text, cursor) {
   return (value >>> 1) ^ -(value & 1);
 }
 
+// A street grid and its perpendicular share a slope after a quarter turn.
+// Count in hundredths, ignoring short steps that already fit in two digits.
+function gridSlope(paths) {
+  const counts = new Map();
+  let best = 0, most = 0;
+  for (const path of paths) {
+    for (let i = 1; i < path.length; i++) {
+      const x = path[i][0] * 10 - path[i - 1][0] * 10;
+      const z = path[i][1] * 10 - path[i - 1][1] * 10;
+      if (Math.max(Math.abs(x), Math.abs(z)) < 16) continue;
+      const slope = Math.round(Math.abs(x) >= Math.abs(z) ? 100 * z / x : -100 * x / z);
+      const count = (counts.get(slope) ?? 0) + 1;
+      counts.set(slope, count);
+      if (count > most) {
+        most = count;
+        best = slope;
+      }
+    }
+  }
+  return best;
+}
+
 // Map paths use metres. Store signed 32-bit decimetre offsets from the
 // previous point, starting each path at the origin. Keep the original
 // pairs for the entire path if any coordinate would lose precision.
 function packPath(points, links) {
   if (!Array.isArray(points) || points.length < 2) return points;
+  const grid = links?.grid;
+  let aligned = '';
   let offsets = '', changes = '', closed = false;
   let x = 0, z = 0, prevX = 0, prevZ = 0;
   for (let i = 0; i < points.length; i++) {
@@ -70,6 +94,17 @@ function packPath(points, links) {
       links.seen.set(key, links.count++);
     }
     offsets += step;
+    // Two reversible integer shears put one component near zero on
+    // either grid axis. Keep origins and shared-point references intact.
+    if (grid) {
+      if (!i) aligned = step;
+      else {
+        const b = (dz - Math.round(dx * grid / 100)) | 0;
+        const a = (dx + Math.round(b * 100 * grid / (10000 + grid * grid))) | 0;
+        const pair = encodeOffset(a) + encodeOffset(b);
+        aligned += ref && ref.length < pair.length ? ref : pair;
+      }
+    }
     // On smooth paths successive steps often differ by just a few units.
     // Prediction starts after the first step, even if that step is a reference.
     if (changes !== null) {
@@ -85,8 +120,9 @@ function packPath(points, links) {
     x = u;
     z = v;
   }
-  // Neither marker occurs in the digit alphabet or the path separator.
+  // No marker occurs in the digit alphabet or the path separator.
   if (changes !== null && changes.length + 1 < offsets.length) offsets = changes + '~';
+  if (grid && aligned.length + 1 < offsets.length) offsets = aligned + '^';
   return closed ? offsets + '!' : offsets;
 }
 
@@ -122,13 +158,21 @@ function packPaths(paths, originals) {
   // column, excluding implicit ring closures. Keep origins inline so
   // references and literal steps can be read in a single pass.
   if (!originals || !originals.every(Boolean)) return plain;
-  const links = { x: 0, z: 0, count: 0, seen: new Map() };
-  const linked = originals.map(points => {
-    const path = packPath(points, links);
-    return closed ? path.slice(0, -1) : path;
-  });
-  const shared = { ...joined, linked: 1, paths: linked.join('.') };
+  function linkedColumn(grid) {
+    const links = { x: 0, z: 0, count: 0, seen: new Map(), grid };
+    const linked = originals.map(points => {
+      const path = packPath(points, links);
+      return closed ? path.slice(0, -1) : path;
+    });
+    return { ...joined, linked: 1, grid, paths: linked.join('.') };
+  }
+  let shared = linkedColumn();
   if (!shared.paths.includes('@')) return plain;
+  const grid = gridSlope(originals);
+  if (grid) {
+    const aligned = linkedColumn(grid);
+    if (JSON.stringify(aligned).length < JSON.stringify(shared).length) shared = aligned;
+  }
   return JSON.stringify(shared).length < JSON.stringify(plain).length ? shared : plain;
 }
 
@@ -229,7 +273,7 @@ export function featureRows(rows) {
       while (cursor.i < set.length) pairs.push(fields[readUnsigned(set, cursor)]);
       return Object.fromEntries(pairs);
     }) : rows.tags;
-    const history = rows.linked ? { points: [], x: 0, z: 0 } : null;
+    const history = rows.linked ? { points: [], x: 0, z: 0, grid: rows.grid } : null;
     const direct = deltas[0] === '+';
     const readStep = direct ? readUnsigned : readOffset;
     const ids = { i: direct ? 1 : 0 }, links = { i: 0 }, origin = { i: 0 };
@@ -258,7 +302,8 @@ export function featureRows(rows) {
  * Opt in with a .json?city-paths import. Append &delta-ids to also pack
  * top-level feature lists and share repeated path tags when smaller.
  * Add &shared-points after &delta-ids to also try storing repeated
- * vertices as back-references. featureRows expands linked paths into
+ * vertices as back-references and steps relative to the column's dominant
+ * grid direction when smaller. featureRows expands linked paths into
  * ordinary pairs, so projectPath accepts either representation. An optional
  * &omit=tag1,tag2 suffix drops source-only tags from features with IDs,
  * leaving map metadata intact. Pass each feature's p and each ring in
@@ -314,7 +359,8 @@ function decodePath(points, project, history) {
   const closed = points.endsWith('!');
   let end = closed ? points.length - 1 : points.length;
   const changes = points[end - 1] === '~';
-  if (changes) end--;
+  const grid = history && points[end - 1] === '^' ? history.grid : 0;
+  if (changes || grid) end--;
   let x = history?.x ?? 0, z = history?.z ?? 0, dx = 0, dz = 0;
   let first;
   while (cursor.i < end) {
@@ -327,9 +373,16 @@ function decodePath(points, project, history) {
       dz = point[1] * 10 - z;
     } else {
       const a = readOffset(points, cursor), b = readOffset(points, cursor);
-      const predict = changes && out.length >= 2;
-      dx = predict ? dx + a : a;
-      dz = predict ? dz + b : b;
+      if (grid && out.length) {
+        // Undo the shears in reverse order, wrapping each step just as
+        // the encoder did. The accumulated coordinates can exceed 32 bits.
+        dx = (a - Math.round(b * 100 * grid / (10000 + grid * grid))) | 0;
+        dz = (b + Math.round(dx * grid / 100)) | 0;
+      } else {
+        const predict = changes && out.length >= 2;
+        dx = predict ? dx + a : a;
+        dz = predict ? dz + b : b;
+      }
     }
     x += dx;
     z += dz;
