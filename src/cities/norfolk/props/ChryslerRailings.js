@@ -176,8 +176,14 @@ export function hallRailings({ frames, bands, mullions }, shadows, hall, stairs)
     const endBay = inset + 2 * (x1 - x0 - 2 * inset) / 9;
     guard(parts, [head, wall], [front, wall], floor, 1, { skipFirst: true, sillBreak: x0 - head });
     guard(parts, [front, wall], [front, flank], floor, 4, { skipFirst: true });
-    guard(parts, [front, flank], [x0 + endBay, flank], floor, 10, { skipFirst: true });
-    guard(parts, [x1 - endBay, flank], [back, flank], floor, 10);
+    if (side < 0) {
+      // The north terrace bridges the loading door one level down.
+      // Continue the guard across the drop, clear of the arcade walk.
+      guard(parts, [front, flank], [back, flank], floor, 45, { skipFirst: true });
+    } else {
+      guard(parts, [front, flank], [x0 + endBay, flank], floor, 10, { skipFirst: true });
+      guard(parts, [x1 - endBay, flank], [back, flank], floor, 10);
+    }
     guard(parts, [back, flank], [back, z + side * stairs.offset], floor, 4, { skipFirst: true });
   }
   return bright.mesh(satinMetal(), 'Chrysler Hall rail caps and grips');

@@ -194,33 +194,18 @@ function pairedExit({ frames, mullions, bands, light }, box, place, top) {
   }
 }
 
-// The pale pool corners are two continuous planes meeting behind
-// the paired columns. Reserve the deep folded bays for the stage.
-function screenLeaves(span, recess, split, corner) {
-  if (corner) {
-    const count = Math.round(span / 1.65), width = span / count;
-    return Array.from({ length: count }, (_, i) => ({
-      centre: (i + 0.5) * width - span / 2, width, left: 0, right: 0,
-    }));
-  }
-  const leaves = [];
+// The tall travertine leaves run straight across the two stage bays.
+// Break the setting-out at the pier so the shorter return ends on a
+// full panel, even where the corner column is set in from the end.
+function screenLeaves(span, split) {
   const breaks = split ? [0, split, span] : [0, span];
+  const leaves = [];
   for (let i = 1; i < breaks.length; i++) {
-    const lo = breaks[i - 1], hi = breaks[i];
-    const leftEdge = lo + 0.68, rightEdge = hi - 0.68;
-    const start = leftEdge + 0.94, stop = rightEdge - 0.94;
-    const n = Math.ceil((stop - start) / 1.88);
-    const add = (a, b, left, right) => leaves.push({
-      centre: (a + b - span) / 2, width: b - a, left, right,
-    });
-    add(lo, leftEdge, 0, 0);
-    add(leftEdge, start, 0, recess);
-    const step = (stop - start) / n;
-    for (let j = 0; j < n; j++) {
-      add(start + j * step, start + (j + 1) * step, recess, recess);
+    const start = breaks[i - 1], run = breaks[i] - start;
+    const count = Math.round(run / 1.65), width = run / count;
+    for (let j = 0; j < count; j++) {
+      leaves.push({ centre: start + (j + 0.5) * width - span / 2, width });
     }
-    add(stop, rightEdge, recess, 0);
-    add(rightEdge, hi, 0, 0);
   }
   return leaves;
 }
@@ -285,11 +270,8 @@ function stoneScreen({ panels, trim, cuts }, x, z, turn, width, entrance, advanc
   // Hold the dark backing behind the deepest cut. Cap the exposed
   // ledge with a sloping sill from the gallery up to the first bed.
   const face = 0.48 + advance;
-  // The east pair meets the transverse stage wall. Leave clearance
-  // for the stepped head course in front of that wall.
-  const recess = split ? face - 0.16 : Math.min(0.84, face + 0.12);
-  const leaves = screenLeaves(span, recess, split, extension);
-  const back = face - (extension ? 0.12 : recess) - 0.24;
+  const leaves = screenLeaves(span, split);
+  const back = face - 0.36;
   // Stop the bed inside the corner. Its end would otherwise show
   // through the stepped courses on the perpendicular elevation.
   const corner = Math.sign(extension);
@@ -309,62 +291,49 @@ function stoneScreen({ panels, trim, cuts }, x, z, turn, width, entrance, advanc
   const levels = [[sill, PIER_H, face, span, centre]];
   if (!entrance) levels.push([FLOOR + 0.19, head, 0.1, width, 0]);
   for (const [base, top, out, run, offset] of levels) {
-    const upper = base === sill, continuous = upper && corner !== 0;
-    const rows = upper && !continuous ? 3 : 1;
+    const upper = base === sill;
     const columns = upper ? leaves.length : Math.ceil(run / 1.88);
-    const rise = (top - base) / rows;
-    // Set the stone in separate courses over the continuous backing.
-    // The narrow beds step back at the head under the cantilever.
-    for (let row = 0; row < rows; row++) {
-      const h = rise - (upper ? 0.032 : 0);
-      const depth = upper ? 0.32 - 0.035 * row : 0.32;
-      const y = base + rise * (row + 0.5);
-      for (let i = 0; i < columns; i++) {
-        const leaf = upper ? leaves[i] : null;
-        const pitch = leaf ? leaf.width : run / columns;
-        const u = offset + (leaf ? leaf.centre : (i + 0.5) * pitch - run / 2);
-        const mitre = upper && ((corner < 0 && i === 0) || (corner > 0 && i === columns - 1));
-        // The corner slabs carry the vein through all three courses.
-        // Retain intermediate vertices for light falloff at both ends.
-        const slab = new THREE.BoxGeometry(pitch - (continuous ? 0.009 : 0.018), h, depth, 4, continuous ? 12 : 4, 1);
-        const { position: p, uv, normal } = slab.attributes;
-        const colors = [];
-        for (let j = 0; j < p.count; j++) {
-          // Fold the four arrises back into the mortar bed.
-          const a = p.getX(j), b = p.getY(j);
-          const edge = Math.abs(a) > pitch * 0.4 || Math.abs(b) > h * 0.49;
-          if (edge && p.getZ(j) > 0) p.setZ(j, p.getZ(j) - 0.018);
-          if (a && Math.abs(a) < pitch * 0.4) p.setX(j, Math.sign(a) * (pitch / 2 - 0.052));
-          if (Math.abs(b) > h * (continuous ? 0.4 : 0.2) && Math.abs(b) < h * 0.49) {
-            p.setY(j, Math.sign(b) * (h / 2 - 0.046));
-          }
-          // Project the veins after folding the edges. Otherwise a
-          // quarter of the texture is compressed into each bevel.
-          if (upper && normal.getZ(j) > 0) {
-            uv.setXY(j, 0.5 + p.getX(j) / pitch, 0.5 + p.getY(j) / rise);
-          }
-          // Shear the entire leaf, including its returns. Matching
-          // offsets on neighbouring cuts keep the mortar bed open.
-          let light = 0.66;
-          if (leaf) {
-            const inset = THREE.MathUtils.lerp(leaf.left, leaf.right, p.getX(j) / pitch + 0.5);
-            p.setZ(j, p.getZ(j) - inset);
-            // Cut both meeting stones on the same diagonal, including
-            // the bevel and the setback of each successive course.
-            if (mitre && corner * a > 0) {
-              p.setX(j, p.getX(j) - corner * (0.32 - depth / 2 - p.getZ(j)));
-            }
-            light = continuous ? 1.12 : 0.92 - 0.31 * inset / recess;
-          }
-          const tone = (edge ? 0.8 : 1) * light;
-          colors.push(tone, tone, tone);
+    const rise = top - base;
+    const h = rise - (upper ? 0.032 : 0), depth = 0.32;
+    const y = (base + top) / 2;
+    for (let i = 0; i < columns; i++) {
+      const leaf = upper ? leaves[i] : null;
+      const pitch = leaf ? leaf.width : run / columns;
+      const u = offset + (leaf ? leaf.centre : (i + 0.5) * pitch - run / 2);
+      const mitre = upper && ((corner < 0 && i === 0) || (corner > 0 && i === columns - 1));
+      // The corner slabs carry the vein through all three courses.
+      // Retain intermediate vertices for light falloff at both ends.
+      const slab = new THREE.BoxGeometry(pitch - (upper ? 0.009 : 0.018), h, depth, 4, upper ? 12 : 4, 1);
+      const { position: p, uv, normal } = slab.attributes;
+      const colors = [];
+      for (let j = 0; j < p.count; j++) {
+        // Fold the four arrises back into the mortar bed.
+        const a = p.getX(j), b = p.getY(j);
+        const edge = Math.abs(a) > pitch * 0.4 || Math.abs(b) > h * 0.49;
+        if (edge && p.getZ(j) > 0) p.setZ(j, p.getZ(j) - 0.018);
+        if (a && Math.abs(a) < pitch * 0.4) p.setX(j, Math.sign(a) * (pitch / 2 - 0.052));
+        if (Math.abs(b) > h * (upper ? 0.4 : 0.2) && Math.abs(b) < h * 0.49) {
+          p.setY(j, Math.sign(b) * (h / 2 - 0.046));
         }
-        slab.computeVertexNormals();
-        slab.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-        if (upper) cuts.set(slab, { leaf: i, row, courses: continuous ? 3 : 1 });
-        const v = out - 0.32 + depth / 2;
-        panels.add(slab, x + u * c + v * s, y, z - u * s + v * c, turn);
+        // Project the veins after folding the edges. Otherwise a
+        // quarter of the texture is compressed into each bevel.
+        if (upper && normal.getZ(j) > 0) {
+          uv.setXY(j, 0.5 + p.getX(j) / pitch, 0.5 + p.getY(j) / rise);
+        }
+        // Return the two upper leaves on the same mitre. The
+        // recessed lower storey stays behind the continuous sill.
+        if (mitre && corner * a > 0) {
+          p.setX(j, p.getX(j) - corner * (depth / 2 - p.getZ(j)));
+        }
+        const light = upper ? 1.12 : 0.66;
+        const tone = (edge ? 0.8 : 1) * light;
+        colors.push(tone, tone, tone);
       }
+      slab.computeVertexNormals();
+      slab.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      if (upper) cuts.set(slab, { leaf: i, row: 0, courses: 3 });
+      const v = out - depth / 2;
+      panels.add(slab, x + u * c + v * s, y, z - u * s + v * c, turn);
     }
   }
 }
@@ -510,89 +479,77 @@ function ticketOffice({ panels, trim, cuts }, facade, x, z, turn, width) {
   }
 }
 
-// The stage stays blind behind the east colonnade. Draw the centre
-// three bays back under the loft, leaving the stone shoulders forward.
-// The dark bed closes every joint, including the slots beside each fin.
+// Carry the two stone shoulders round from Charlotte and the service
+// court. One recessed screen spans the three central bays. The splays
+// and the soffit return to the same line as the solid outer wings.
 function stageWall({ panels, trim, cuts }, frames, wall, z, depth, bay) {
-  const head = PIER_H - 0.34, back = wall - 2.48, nose = wall + 0.43;
+  const head = PIER_H - 0.34, back = wall - 2.48, nose = wall + 0.36;
+  const half = depth / 2 + 0.54, opening = 1.5 * bay, splay = 1.04;
+  const centre = wall - 1.78, sill = GALLERY + 0.14;
   trim.box(0.54, PIER_H - FLOOR, depth, back - 0.24, FLOOR, z);
-  trim.box(nose - back, PIER_H - head, depth, (nose + back) / 2, head, z);
-  for (const side of [-1, 1]) {
-    panels.box(0.32, PIER_H - FLOOR, 0.43, wall + 0.34, FLOOR, z + side * (depth / 2 + 0.14));
+  trim.box(nose - back, PIER_H - head, 2 * half, (nose + back) / 2, head, z);
+  const extents = [-half, -2.5 * bay, -opening, -opening + splay,
+    opening - splay, opening, 2.5 * bay, half];
+  const inset = u => (nose - centre) * THREE.MathUtils.clamp((opening - Math.abs(u)) / splay, 0, 1);
+  // One set of stations for the sill, upright stones and folded head.
+  // Closely spaced rows keep the two arrises crisp under raking light.
+  const rows = [
+    [GALLERY - 0.32, 0], [sill, 1], [sill + 0.045, 1],
+    ...Array.from({ length: 9 }, (_, i) => [THREE.MathUtils.lerp(sill, head - 1.36, (i + 1) / 10), 1]),
+    [head - 1.4, 1], [head - 1.36, 1], [head - 0.26, 0], [head, 0],
+  ];
+  let leaf = 0;
+  for (let i = 1; i < extents.length; i++) {
+    const start = extents[i - 1], end = extents[i];
+    const n = Math.max(1, Math.round((end - start) / 1.68)), pitch = (end - start) / n;
+    for (let j = 0; j < n; j++) {
+      const axis = start + pitch * (j + 0.5);
+      const slab = new THREE.BoxGeometry(1, 1, 1, 1, rows.length - 1, 3);
+      const { position: p, uv, normal } = slab.attributes, colors = [];
+      for (let k = 0; k < p.count; k++) {
+        const [y, fold] = rows[Math.round((p.getY(k) + 0.5) * (rows.length - 1))];
+        const edge = Math.abs(p.getZ(k)) > 0.4;
+        const v = Math.sign(p.getZ(k)) * (pitch / 2 - (edge ? 0.008 : 0.056));
+        const recess = inset(axis + v) * fold;
+        const x = p.getX(k) < 0 ? back : nose - recess - (edge ? 0.019 : 0);
+        p.setXYZ(k, x, y, v);
+        if (normal.getX(k) > 0) uv.setXY(k, 0.5 - v / pitch, (y - GALLERY + 0.32) / (head - GALLERY + 0.32));
+        const tone = (edge ? 0.75 : 1.09) * (1 - 0.19 * recess) * (y > head - 1.36 ? 0.72 : 1);
+        colors.push(tone, tone, tone);
+      }
+      slab.computeVertexNormals();
+      slab.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      cuts.set(slab, { leaf: leaf++, row: 0, courses: 3 });
+      panels.add(slab, 0, 0, z + axis);
+    }
   }
 
-  for (let i = -3; i <= 3; i++) {
-    const lo = Math.max(-depth / 2, (i - 0.5) * bay);
-    const hi = Math.min(depth / 2, (i + 0.5) * bay);
-    const t = z + (lo + hi) / 2, width = hi - lo;
-    const centre = Math.abs(i) < 2;
-    const face = wall - (centre ? 1.78 : 0.16);
-    const splay = centre ? 1.05 : 0.58;
-    const clear = width - 2 * splay;
-    // Each pair of jambs folds back to the recessed masonry. Carry
-    // the darker return into the joint at the edge of the first slab.
-    for (const dir of [-1, 1]) {
-      const reveal = new THREE.BoxGeometry(nose - back, head - FLOOR, splay, 1, 10, 1);
-      const p = reveal.attributes.position;
-      for (let j = 0; j < p.count; j++) {
-        if (p.getX(j) > 0 && dir * p.getZ(j) < 0) p.setX(j, p.getX(j) - (nose - face - 0.32));
-      }
-      reveal.computeVertexNormals();
-      panels.add(reveal, (back + nose) / 2, (head + FLOOR) / 2, t + dir * (width - splay) / 2);
+  // Below the beam the louvres sit behind the same two jambs as
+  // the upper wall. Preserve individual air intakes behind the piers.
+  const h = GALLERY - FLOOR - 0.32;
+  for (const side of [-1, 1]) {
+    // The lower wall meets the recessed return, not the projecting
+    // upper leaf. Close its granite foot around both outside corners.
+    const width = depth / 2 + 0.1 - opening, u = z + side * (opening + width / 2);
+    trim.box(nose - back, 0.19, width, (nose + back) / 2, FLOOR, u);
+    const count = Math.ceil(width / 1.84), pitch = width / count;
+    for (let i = 0; i < count; i++) {
+      const t = opening + (i + 0.5) * pitch;
+      panels.box(0.58, h - 0.19, pitch - 0.018, nose - 0.29, FLOOR + 0.19, z + side * t);
     }
-    // The head folds out over the stone and returns into the gallery
-    // sill. Pull the outer bays back to the centre leaf on each side.
-    const ledge = (y, front) => [y, front - back, clear, (front - back) / 2];
-    const sill = GALLERY + 0.39, lintel = head - 1.34;
-    panels.pier(back, t, 0, [ledge(lintel, face), ledge(head - 0.24, nose), ledge(head, nose)]);
-    panels.pier(back, t, 0, [ledge(GALLERY - 0.38, nose), ledge(sill, face)]);
-    const gap = centre ? 0.28 : 0.12;
-    const pitch = (clear - 2 * gap) / 3;
-    const rise = (lintel - sill) / 3;
-    const recess = centre ? 0.31 : 0.76;
-    for (let j = -1; j <= 1; j++) {
-      const u = t + j * pitch;
-      const slab = (base, h, row) => {
-        const upper = row !== undefined;
-        const g = new THREE.BoxGeometry(1, h, pitch - 0.038, 1, 5, 3);
-        const { position: p, uv, normal } = g.attributes;
-        const colors = [];
-        for (let k = 0; k < p.count; k++) {
-          const across = j + p.getZ(k) / pitch;
-          const fold = THREE.MathUtils.clamp(1.5 - Math.abs(across), 0, 1);
-          // Align the three courses even at the rake. Back the bed
-          // far enough into the wall to close the returns at both ends.
-          const y = base + h / 2 + p.getY(k);
-          const inset = upper ? recess * fold + 0.13 * (y - sill) / (lintel - sill) : 0.32 + 0.48 * fold;
-          p.setX(k, p.getX(k) < 0 ? back - face : -inset);
-          if (upper && normal.getX(k) > 0) {
-            uv.setXY(k, 0.5 - p.getZ(k) / pitch, 0.5 + p.getY(k) / rise);
-          }
-          const edge = clear / 2 - Math.abs(across * pitch);
-          const shade = THREE.MathUtils.smoothstep(edge, gap, splay + 0.74);
-          const tone = (centre ? 0.77 : 1) * (0.56 + 0.44 * shade) * (1 - 0.32 * fold);
-          colors.push(tone, tone, tone);
-        }
-        g.computeVertexNormals();
-        g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-        if (upper) cuts.set(g, { leaf: 3 * (i + 3) + j + 1, row, courses: 1 });
-        panels.add(g, face, base + h / 2, u);
-      };
-      for (let k = 0; k < 3; k++) slab(sill + rise * k, rise - 0.04, k);
-      if (!centre) slab(FLOOR + 0.19, GALLERY - FLOOR - 0.6);
+    panels.pier(wall, z + side * (opening - 0.32), Math.PI / 2, [
+      [FLOOR, 0.64, 2.56, 0, -1.12], [GALLERY - 0.86, 0.64, 2.56, 0, -1.12],
+      [GALLERY - 0.32, 0.64, 2.76, 0, -1.02],
+    ]);
+  }
+  for (let j = -1; j <= 1; j++) {
+    const width = bay - (j ? 0.64 : 0), t = z + j * (bay - 0.32);
+    for (let k = j === -1 ? 0 : 1; k <= 3; k++) {
+      frames.box(0.25, h, 0.11, centre, FLOOR, t + (k / 3 - 0.5) * width);
     }
-    if (centre) {
-      // A continuous bronze screen in the shadow under the gallery.
-      // Split the louvres on the same module as the three stones above.
-      const h = GALLERY - FLOOR - 0.4;
-      for (let k = 0; k <= 3; k++) {
-        frames.box(0.25, h, 0.11, face, FLOOR, t + (k - 1.5) * pitch);
-      }
-      const step = h / 15;
-      for (let k = 0; k < 15; k++) {
-        const blade = new THREE.BoxGeometry(0.36, 0.055, pitch * 3).rotateZ(-0.48);
-        frames.add(blade, face - 0.16, FLOOR + (k + 0.5) * step, t);
-      }
+    for (let k = 0; k < 15; k++) {
+      const blade = new THREE.BoxGeometry(0.36, 0.055, width).rotateZ(-0.48);
+      frames.add(blade, centre - 0.16, FLOOR + (k + 0.5) * h / 15, t);
     }
   }
 }
@@ -855,6 +812,11 @@ function dockShutter({ trim }, { frames, mullions }, x, z, width, sill, head) {
   }
 }
 
+// Hold the inside edge of the apron against the curved granite shoes.
+// The public walk meets their noses at street level.
+const dockNose = along => THREE.MathUtils.smoothstep(along, 0, 0.85);
+const dockFlare = along => 0.32 * (1 - dockNose(along));
+
 // Pick up the three middle files of the seven across the public walk.
 // Ease the offset out along the approach to the shutter, taking up the
 // difference in the two narrow margins against the granite shoes.
@@ -862,7 +824,7 @@ function dockApron({ shade, trim }, { frames, mullions }, centre, edge, width, d
   const drain = edge + 0.67, grate = STREET + 0.018;
   const end = edge + depth, split = end - 1.69;
   const rows = [
-    [edge, drain - 0.103, STREET, grate, 1],
+    [edge, drain - 0.103, STREET, grate, 7],
     [drain + 0.103, split - 0.01, grate, sill, 8],
     [split + 0.01, end, sill, sill, 1],
   ];
@@ -881,8 +843,9 @@ function dockApron({ shade, trim }, { frames, mullions }, centre, edge, width, d
         const t = p.getZ(i) + 0.5, z = THREE.MathUtils.lerp(a, b, t);
         const u = THREE.MathUtils.smoothstep(z, drain + 0.103, split - 0.01);
         const j = p.getX(i) < 0 ? left : right;
-        const x = THREE.MathUtils.lerp(mouth[j], rear[j], u) - (bed ? 0 : p.getX(i) * 0.019);
-        const y = THREE.MathUtils.lerp(low, high, segments === 1 ? t : u);
+        const flare = j === 0 || j === 5 ? Math.sign(mouth[j]) * dockFlare(z - edge) : 0;
+        const x = THREE.MathUtils.lerp(mouth[j], rear[j], u) + flare - (bed ? 0 : p.getX(i) * 0.019);
+        const y = THREE.MathUtils.lerp(low, high, a === edge ? t : u);
         const bottom = bed ? STREET - 0.04 : y - 0.024;
         p.setXYZ(i, x, p.getY(i) < 0 ? bottom : y - (bed ? 0.02 : 0), z);
       }
@@ -904,7 +867,7 @@ function dockApron({ shade, trim }, { frames, mullions }, centre, edge, width, d
 // Continue the gallery grid down through the retaining wall. The
 // battered supports and the cap stay inside the old face of the dock.
 function northDock(structure, facade, x0, x1, z0, pitch) {
-  const { shade, caps, panels, trim } = structure;
+  const { shade, caps, panels, trim, concrete } = structure;
   const { frames, mullions, light } = facade;
   const height = FLOOR - STREET;
   const pier = i => (x0 + x1) / 2 + pierOffset(i, 9, pitch);
@@ -914,8 +877,22 @@ function northDock(structure, facade, x0, x1, z0, pitch) {
   // End the capstones at the arcade paving. Only the supporting slab
   // continues below it, so the two finishes never share a top face.
   trim.box(span, 0.07, depth - 0.05, mid, FLOOR - 0.19, z0 + (depth + 0.05) / 2);
-  const cap = (x, width) => caps.box(width - 0.018, 0.19, 2, x, FLOOR - 0.19, z0 + 1);
-  for (const offset of [-1, 0, 1]) cap(centre + offset * pitch / 3, pitch / 3);
+  // The two-metre strip behind the guard is also the roof of the dock.
+  // Return the drip under the outer stones, leaving the traffic opening clear.
+  function paving(a, b) {
+    const n = Math.round(Math.abs(b - a) / (pitch / 5));
+    const width = Math.abs(b - a) / n;
+    for (let j = 0; j < n; j++) {
+      const x = Math.min(a, b) + width * (j + 0.5);
+      caps.pier(x, z0, 0, [
+        [FLOOR - 0.19, width - 0.018, 2.014, 0, 0.993],
+        [FLOOR - 0.14, width - 0.018, 2.105, 0, 0.9475],
+        [FLOOR - 0.025, width - 0.018, 2.105, 0, 0.9475],
+        [FLOOR, width - 0.038, 2.075, 0, 0.9625],
+      ]);
+    }
+  }
+  paving(pier(5), pier(6));
   trim.box(span, 0.11, 1.91, mid, FLOOR - 0.3, z0 + 1.045);
   for (const [end, start, sign] of [[x0, 5, -1], [x1 - 1, 6, 1]]) {
     const jamb = pier(start);
@@ -923,16 +900,32 @@ function northDock(structure, facade, x0, x1, z0, pitch) {
     // Its top joint runs through behind the projecting slab edge.
     const range = Math.abs(end - jamb), centreX = (end + jamb) / 2;
     trim.box(range, height - 0.19, depth - 0.86, centreX, STREET, z0 + (depth + 0.86) / 2);
-    shade.box(range, 0.22, 0.77, centreX, STREET, z0 + 0.52);
     for (let i = start; i >= 0 && i <= 9; i += sign) {
       const x = pier(i);
       const next = i === 0 || i === 9 ? end : pier(i + sign);
       const width = Math.abs(next - x);
-      panels.pier(x, z0, 0, [
+      paving(x, next);
+      // Each bay drains towards the street. Bevel the outer granite
+      // edge into the walk, with a level seat for the wall behind.
+      const stones = Math.ceil(width / 1.82);
+      for (let j = 0; j < stones; j++) {
+        const u = x + sign * width * (j + 0.5) / stones;
+        const w = width / stones - 0.014;
+        trim.pier(u, z0, 0, [
+          [STREET - 0.025, w, 0.96, 0, 0.48],
+          [STREET + 0.082, w, 0.96, 0, 0.48],
+          [STREET + 0.137, w, 0.896, 0, 0.512],
+          [STREET + 0.22, w, 0.804, 0, 0.558],
+        ]);
+      }
+      concrete.add(casting([
         [STREET, 1.32, 1, 0, 0.5],
-        [FLOOR - 0.72, 0.76, 0.86, 0, 0.56],
+        [STREET + 0.22, 1.24, 0.99, 0, 0.505],
+        [FLOOR - 0.92, 0.74, 0.86, 0, 0.56],
+        [FLOOR - 0.72, 0.78, 0.86, 0, 0.56],
+        [FLOOR - 0.36, 1.49, 0.94, 0, 0.52],
         [FLOOR - 0.3, 1.52, 0.94, 0, 0.52],
-      ]);
+      ], 0.094, [0.43, 0.82, 1, 0.94, 0.68, 0.48]), x, 0, z0);
       // Cut the plinth into full-height recesses between the bearings.
       // The end panels turn forward to meet the battered piers. Keep
       // the middle panel deep in shade under the projecting slab.
@@ -983,11 +976,11 @@ function northDock(structure, facade, x0, x1, z0, pitch) {
     const p = shoe.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const t = p.getZ(i) + 0.5, along = t * (depth - 0.275);
-      const nose = THREE.MathUtils.smoothstep(along, 0, 0.85);
+      const nose = dockNose(along);
       const course = p.getY(i);
       const bevel = course > 0 ? 0.035 : 0;
       const inner = side * p.getX(i) < 0;
-      const offset = inner ? -0.615 + bevel + 0.32 * (1 - nose) : 0.615 - bevel;
+      const offset = inner ? -0.615 + bevel + dockFlare(along) : 0.615 - bevel;
       const rise = 0.2 + (sill - STREET) * THREE.MathUtils.smoothstep(along, 0.77, depth - 1.93);
       const y = course < 0 ? -0.04 : nose * (rise - (course === 0 ? 0.068 : 0));
       p.setXYZ(i, side * offset, y, along);
@@ -995,9 +988,11 @@ function northDock(structure, facade, x0, x1, z0, pitch) {
     shoe.computeVertexNormals();
     trim.add(shoe, x, STREET, z0);
     for (let i = 0; i < 3; i++) {
-      shade.pier(x, z0 + depth / 2 + (i - 1) * run, 0, [
-        [sill + 0.2, 1.14, run - 0.026], [FLOOR - 0.3, 0.68, run - 0.026],
-      ]);
+      concrete.add(casting([
+        [sill + 0.2, 1.19, run - 0.026, 0, 0],
+        [FLOOR - 0.72, 0.81, run - 0.026, 0, 0],
+        [FLOOR - 0.3, 0.72, run - 0.026, 0, 0],
+      ], 0.045, [0.54, 0.74, 0.39]), x, 0, z0 + depth / 2 + (i - 1) * run);
     }
   }
   // Fit the two linear fixtures into separate ceiling trays between
