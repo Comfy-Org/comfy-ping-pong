@@ -10,7 +10,7 @@ import { mewsWall } from './MewsWall.js';
 import { yarmouthAisle } from './YarmouthAisle.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
 import { belmontReturn, yorkWalk } from './YorkWalk.js';
-import { dukeWalk } from './DukeWalk.js';
+import { dukeWalk, dukeYork } from './DukeWalk.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Cut the ladders at the actual service lane, including drives
@@ -22,7 +22,9 @@ export const westDrives = new Map([
 ]);
 // The garage walk paints one ladder across both legs of the skew path.
 export const westCrossings = [
-  ...westDrives.keys(), 1215394611, 400602387, 400602392, 400602401, 400602403, 400602406, 1324742539, 1492961056,
+  ...westDrives.keys(), 1215394611, 400602387, 400602392, 400602403, 1324742539, 1492961056,
+  // Split all four Duke / York crossings at the carriageway edges.
+  400602400, 400602401, 400602406, 1492961069,
 ];
 
 export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, bars, trees, landings }, mass, shrubs, shadows) {
@@ -293,8 +295,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   }
   const linkTree = [-537.93, 215.77];
   gardens.well(linkTree);
-  const parkTree = [-463.05, 101.07];
-  gardens.well(parkTree);
+  const parkTrees = [[-463.05, 101.07], [-474, 106.01], [-483.65, 111.31]];
+  parkTrees.forEach(at => gardens.well(at));
   const yorkTrees = [
     [-503.65, 120.75], [-513.29, 126.05], [-523.34, 130.54],
     [-544.37, 140.87], [-554.25, 145.7], [-564.13, 150.53],
@@ -303,7 +305,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const sites = [
     ...pavedSites, cornerTree,
     [-497.42, 218.61], ...driveTrees, linkTree,
-    parkTree, [-474, 106.01], [-483.65, 111.31], ...yorkTrees,
+    ...parkTrees, ...yorkTrees,
   ];
   sites.forEach((at, i) => {
     grass.disc(...at, 1.04);
@@ -393,6 +395,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const york = road(116528464);
   yorkWalk({ mass, borders, paving, grass, clay, tables, crossingBed, landings },
     york, road(400602389), road(400602399), paths.get(400602402), paths.get(400602392));
+  dukeYork({ mass, borders, downtown, landings, clay, grass, gardens, trees, paving, bars, crossingBed },
+    paths, york, road(408753401));
   dukeWalk({ mass, borders, downtown, landings, clay, trees, paving, bars, crossingBed },
     paths, road(120335190), road(400661281), plan.buildings.find(b => b.id === 1390753088).ring);
   sillStones(mass, paving.plates);
