@@ -124,7 +124,7 @@ function stationLandings({ landings, brambleton }) {
     at: (t, d) => at(d, last + t) });
 }
 
-function shelter(mass, shadows, { screens, colliders, paving }, at, start, end, rise, turn, outside) {
+function shelter(mass, shadows, { screens, colliders, overhead }, at, start, end, rise, turn, outside) {
   const rect = (l, r, a, b) => [at(l, a), at(r, a), at(r, b), at(l, b)];
   const box = (l, r, a, b, base, top, tone) =>
     mass.block(rect(l, r, a, b), { base: base + rise, top: top + rise, tone, soffit: true, edges: false });
@@ -174,7 +174,7 @@ function shelter(mass, shadows, { screens, colliders, paving }, at, start, end, 
   gable(1.83, start - 0.47, end + 0.47, 4.79, lintel);
   // The centre island has folded metalwork over its projecting gutters.
   if (!outside) {
-    paving.add(stationRoof(mass, at, start, end, rise));
+    overhead.add(stationRoof(mass, at, start, end, rise));
     return;
   }
   for (const s of [-1, 1]) {
@@ -1151,7 +1151,7 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   const colliders = [];
   const start = 235.4, end = 248.6;
   const { boarding, lights, joints } = boardingSurface(at, first, last, run, rise, half, colliders, start, end);
-  const platform = { drains, colliders, screens: new Massing(), paving: stationTrack(boarding, joints, crossingEnd) };
+  const platform = { drains, colliders, screens: new Massing(), boarding, ...stationTrack(joints, crossingEnd) };
   const pendants = shelterTrim(mass, at, start, end, rise);
   stationLamps(platform, shadows, lights, verge, pendants);
   shelter(mass, shadows, platform, at, start, end, rise, 0.0126);

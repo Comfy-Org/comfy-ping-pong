@@ -167,10 +167,12 @@ function trackSlab() {
   return casting(pieces);
 }
 
-export function stationTrack(boarding, joints, crossingEnd) {
+export function stationTrack(joints, crossingEnd) {
   const group = new Group();
   group.name = 'Monticello rail corridor';
-  suspension(group);
+  const wires = new Group();
+  suspension(wires);
+  wires.position.y = STREET;
 
   // Carry the embedded heads past the ramp and across the ladder.
   // Split on the change of alignment just beyond the platform toe.
@@ -211,16 +213,13 @@ export function stationTrack(boarding, joints, crossingEnd) {
   ]) {
     const mesh = new InstancedMesh(geometry, material, sites.length);
     mesh.name = name;
-    // Each rail, slab and drain already shares all matching corners at far.
-    mesh.userData.lodLimit = 'far';
     mesh.receiveShadow = true;
     sites.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
     group.add(mesh);
   }
   group.position.y = STREET;
-  const station = new Group();
-  station.add(boarding, group);
-  return station;
+  // Roof pans added by the shelter already include the street elevation.
+  return { track: group, overhead: new Group().add(wires) };
 }
 
 // Shallow gutter stones follow the curb normals, including around the

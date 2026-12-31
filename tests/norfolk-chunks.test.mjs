@@ -25,7 +25,7 @@ import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.j
 import { monticelloPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/SignalFittings.js';
 import { goLens, stopLens, TONES, WALK_LENS } from '../src/cities/norfolk/materials.js';
-import { sidewalkProps, stationProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
+import { sidewalkProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
 // These camera tests supply layout data for one chunk. After testing the
 // preload, keep update() from auto-loading the rest of the city without it.
@@ -1980,7 +1980,7 @@ test('Monticello paints the full rail corridor in order and tiers both turns ind
   assert.equal(chunks.get('scope-verge').group.visible, true);
 });
 
-test('Monticello stages windbreaks for both stations independently of the platform tiers', async t => {
+test('Monticello culls the track, overhead, platform and two stations’ windbreaks independently', async t => {
   stubStreetCanvas(t);
   const id = 'monticello-platform', mass = new Massing();
   const chunks = streetChunks({ group: new Group() }, new Shadows(), [], mass);
@@ -1992,18 +1992,24 @@ test('Monticello stages windbreaks for both stations independently of the platfo
   const tracks = plazaApproach(avenues, kerbs, roadway, mass);
   avenues.brambleton.plates = [];
   const glass = 'monticello-windbreaks';
-  assert.equal(await chunks.prefetchId(glass), await chunks.prefetchId(id));
+  const layers = [id, glass, 'monticello-track', 'monticello-overhead'];
+  for (const key of layers) assert.equal(await chunks.prefetchId(key), await chunks.prefetchId(id));
   const result = await chunks.preloadId(id, { avenues, tracks, kerbs, roadway, shrubs: new Parts() });
   assert.equal(await chunks.preloadId(id), result);
   assert.equal(chunks.get(glass), undefined);
+  const originals = new Map(result.group.children.map(mesh => [mesh, mesh.geometry]));
+  const { group: track } = await chunks.preloadId('monticello-track', result.track);
+  const { group: overhead } = await chunks.preloadId('monticello-overhead', result.overhead);
   const { group: panes } = await chunks.preloadId(glass, result.windbreaks);
   assert.equal((await chunks.preloadId(glass)).group, panes);
   assert.equal(panes.position.y, STREET);
-  assert.ok(chunks.chunks.get(glass).box.containsBox(new Box3().setFromObject(panes)));
+  for (const key of layers) {
+    assert.ok(chunks.chunks.get(key).box.containsBox(new Box3().setFromObject(chunks.get(key).group)), key);
+  }
   const { index, attributes, drawRange } = panes.geometry;
   assert.ok(index.count > attributes.position.count);
   const original = index.array.slice();
-  for (const key of chunks.chunks.keys()) if (key !== glass && key !== id) chunks.chunks.delete(key);
+  for (const key of chunks.chunks.keys()) if (!layers.includes(key)) chunks.chunks.delete(key);
   const central = new Box3(new Vector3(-86, -2, 238), new Vector3(-82, 2, 246));
   const square = new Box3(new Vector3(-24, -2, 650), new Vector3(20, 2, 693));
   const gap = new Box3(new Vector3(-80, -2, 400), new Vector3(0, 2, 420));
@@ -2020,50 +2026,65 @@ test('Monticello stages windbreaks for both stations independently of the platfo
   assert.equal(panes.visible, false);
 
   assert.equal(result.colliders.filter(c => c.name === 'bench').length, result.seats.matrices.length);
-  const { box, perPass, instanceLOD } = isolateChunk(chunks, id);
-  assert.equal(perPass, true);
-  assert.ok(box.containsBox(new Box3().setFromObject(result.group)));
-  const wires = result.group.getObjectByName('Monticello span and contact wires');
-  for (const mesh of [wires, result.group.getObjectByName('Monticello suspension fittings')]) {
+  const wires = overhead.getObjectByName('Monticello span and contact wires');
+  const pans = overhead.getObjectByName('Monticello folded roof pans');
+  const roof = new Box3(new Vector3(-87, 2, 234), new Vector3(-81, 4, 250));
+  chunks.update(position, roof);
+  assert.ok(overhead.visible && pans.visible && !wires.visible);
+  assert.ok(!track.visible && !result.group.visible);
+  const spans = new Box3(new Vector3(-98, 4, 152), new Vector3(-65, 9, 259));
+  chunks.update(position, gap, spans);
+  assert.ok(overhead.visible && wires.visible);
+  assert.ok(!track.visible && !result.group.visible);
+  const approach = new Box3(new Vector3(-91, -2, 143), new Vector3(-78, 0, 170));
+  chunks.update(position, approach);
+  assert.ok(track.visible && !result.group.visible && !overhead.visible);
+  chunks.update(position, gap, approach);
+  assert.equal(track.visible, false);
+  chunks.update(position);
+  for (const mesh of [wires, overhead.getObjectByName('Monticello suspension fittings')]) {
     assert.equal(mesh.geometry.index.usage, DynamicDrawUsage);
     assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count);
   }
-  const rails = result.group.getObjectByName('Monticello rail corridor');
-  const batches = rails.children.filter(mesh => mesh.isInstancedMesh);
-  assert.equal(batches.length, 4);
-  for (const name of ['ramp nosings', 'ramp mosaic and nosings', 'ramp cheek stones']) {
-    batches.push(result.group.getObjectByName('Monticello ' + name));
+  assert.equal(track.children.length, 4);
+  for (const mesh of track.children) {
+    assert.ok(mesh.isInstancedMesh && !mesh.castShadow);
+    assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count);
+    assert.ok(levelsThrough(mesh.geometry, 3).every(g => g === mesh.geometry));
   }
-  for (const mesh of batches) {
-    const [near, , far, distant] = levelsThrough(mesh.geometry, 3);
-    assert.equal(instanceLOD.filter(mesh), 'far', mesh.name);
-    assert.notEqual(near, far, mesh.name);
+  const { perPass, instanceLOD } = isolateChunk(chunks, id);
+  assert.equal(perPass, true);
+  for (const [mesh, geometry] of originals) {
+    const [near, , far, distant] = levelsThrough(geometry, 3);
+    assert.equal(instanceLOD.filter(mesh), !mesh.instanceColor);
+    if (!mesh.userData.lodLimit) assert.ok(near.index.count > near.attributes.position.count);
+    if (mesh.instanceColor) assert.equal(near, far, mesh.name);
+    else assert.notEqual(near, far, mesh.name);
     assert.equal(far, distant, mesh.name);
   }
-
-  for (const name of ['tactile edges', 'cross-braced ramp guards']) {
-    const mesh = result.group.getObjectByName('Monticello ' + name);
-    assert.equal(instanceLOD.filter(mesh), true, mesh.name);
-    const [, , far, distant] = levelsThrough(mesh.geometry, 3);
-    assert.notEqual(far, distant, mesh.name);
-  }
-  const flags = result.group.getObjectByName('Monticello boarding flags');
-  const [near, , far, distant] = levelsThrough(flags.geometry, 3);
-  assert.notEqual(far, distant);
-  const view = new Box3().setFromObject(flags);
-  for (const [offset, expected] of [[0, near], [39, near], [42, far], [87, far], [90, distant],
-    [57, distant], [55, far], [21, far], [18, near]]) {
+  const edges = result.group.getObjectByName('Monticello tactile edges');
+  const [near, , far] = levelsThrough(originals.get(edges), 2);
+  const view = new Box3().setFromObject(edges);
+  for (const [offset, expected] of [[0, near], [19, near], [21, far], [13, far], [11, near]]) {
     chunks.update({ x: view.max.x + offset, z: 235 }, view);
-    assert.equal(flags.visible, true);
-    assert.equal(flags.geometry, expected);
+    assert.equal(edges.visible, true);
+    assert.equal(edges.geometry, expected);
   }
 });
 
-test('Monticello roof pans skip remapping while retaining the station culling and LOD settings', () => {
-  const pans = stationRoof(new Massing(), (x, z) => [x, z], 0, 40, 0.3);
-  assert.equal(stationProps.cullInstances, 'separate');
-  assert.equal(stationProps.instanceLOD.filter(pans), false);
-  assert.ok(levelsThrough(pans.geometry, 3).every(g => g === pans.geometry));
+test('Monticello roof pans keep their original index at every distance', async t => {
+  stubStreetCanvas(t);
+  const id = 'monticello-overhead';
+  const chunks = streetChunks({ group: new Group() }, new Shadows(), [], new Massing());
+  const pans = stationRoof(new Massing(), (x, z) => [x - 84, z], 235, 249, 0.3);
+  const geometry = pans.geometry;
+  await chunks.preloadId(id, new Group().add(pans));
+  const layer = isolateChunk(chunks, id);
+  assert.equal(layer.instanceLOD, undefined);
+  assert.ok(levelsThrough(geometry, 3).every(g => g === geometry));
+  chunks.update({ x: 0, z: 0 }, new Box3().setFromObject(pans));
+  assert.ok(pans.visible && pans.parent.visible);
+  assert.equal(pans.geometry, geometry);
 });
 
 const railingIds = ['railings-granby', 'railings-quay', 'railings-marine', 'railings-landing'];
