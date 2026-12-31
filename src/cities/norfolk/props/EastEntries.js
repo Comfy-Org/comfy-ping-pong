@@ -4,7 +4,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 import { shopCount } from '../landmarks/MarinerShops.js';
 import { postalBays } from '../landmarks/PostalHall.js';
 import { inletApron } from './BoulevardFrontage.js';
-import { forkPans, gutterPans, marinerVerge } from './ChurchVerges.js';
+import { forkPans, gutterPans, marinerVerge, poseyVerge } from './ChurchVerges.js';
 import { driveSill, eastGutter } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
 
@@ -88,6 +88,53 @@ export function reunionWalk({ downtown, landings, eastRamps, walks }, path, pave
   // Project the last point of the existing apron onto the transit walk.
   landing(d => back.point(21.86 - d, -0.89), 3.8, rear[4], rear[3], 1.2, 3, [374, 83.18]);
   return front;
+}
+
+// Wood and Posey. Strike each pour between two joints so the flags
+// can turn from the recessed doors to the skew edge of the through
+// walk. The two paths at the corner share the same landing.
+export function poseyWalk(avenues, surfaces, path, ring) {
+  const { landings, walks } = avenues;
+  const { point } = edgeFrame(ring[1], ring[3]);
+  const corner = edgeFrame(ring[3], ring[4]);
+  const front = edgeFrame(...path(1324813497).slice(-2));
+  const [a, bend, b, c] = path(1324813498);
+  const south = edgeFrame(c, path(1324828937)[1]);
+  const pour = (left, right, endLeft, endRight, files) => {
+    const start = edgeFrame(left, right), end = edgeFrame(endLeft, endRight);
+    const width = start.length;
+    const length = edgeFrame(start.point(width / 2), end.point(end.length / 2)).length;
+    const at = (t, d) => {
+      const u = 0.5 + d / width;
+      const p = start.point(u * width), q = end.point(u * end.length);
+      return p.map((v, i) => v + (q[i] - v) * t / length);
+    };
+    landings.push({ width, length, at, files });
+    walks.shape([left, right, endRight, endLeft]);
+  };
+
+  const turn = [408.02, 29.28], lawn = [404.48, 25.98];
+  pour(corner.point(corner.length, 0.06), ring[3], lawn, turn, 3);
+  pour(lawn, turn, front.point(front.length - 7.35, 1.2), front.point(front.length - 3.4, 1.2), 2);
+  pour(point(39.09, 0.06), point(34.86, 0.06), edgeFrame(c, b).point(1.68, -1.2), south.point(2.53, 1.2), 3);
+
+  // Keep the brick-edged walk continuous across the driveway. Both
+  // ends of the gate apron fall on their own side of the OSM bend.
+  const before = edgeFrame(bend, a), after = edgeFrame(bend, b);
+  const northCut = 3.19, southCut = 3.54;
+  const northLip = before.point(northCut, -1.2), southLip = after.point(southCut, 1.2);
+  driveSill(avenues, surfaces.mass, before.point(northCut), after.point(southCut), [398.64, 41.12], [401.68, 46.62]);
+  const gate = point(50.7, 0.12), far = point(43.75, 0.12);
+  pour(gate, far, northLip, southLip, 3);
+  const north = edgeFrame(gate, northLip), southEdge = edgeFrame(far, southLip);
+  pour(gate, north.point(2.66), ring[3], turn, 2);
+  // Drop the stone at the approach to the walk and leave the entire
+  // side path flush where it meets the service drive.
+  for (const [edge, side, start] of [[north, -1, 2.79], [southEdge, 1, 0]]) {
+    const station = t => d => edge.point(t, side * d);
+    sidewalkCurb(surfaces.mass, [station(start), station(edge.length - 0.42)], 0.28, start > 0);
+  }
+  poseyVerge(avenues, surfaces, point, front, edgeFrame(ring[4], ring[5]).point);
 }
 
 // Turn the brick apron around both ends of the Wood shops. Each

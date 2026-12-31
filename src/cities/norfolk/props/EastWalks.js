@@ -2,7 +2,7 @@ import { buteWalk } from './ButeWalk.js';
 import {
   curbReturn, driveSill, eastCorners, eastGutter, eastLadders, lincolnRefuge, serviceApron, sillStones, trimRamp, woodCrossings,
 } from './EastCorners.js';
-import { apartmentWalk, chapelWalk, marinerWalk, postalWalk, reunionWalk, woodShopWalk } from './EastEntries.js';
+import { apartmentWalk, chapelWalk, marinerWalk, postalWalk, poseyWalk, reunionWalk, woodShopWalk } from './EastEntries.js';
 import { churchFront, churchLink, forkPans, gutterPans, postalVerge, reunionVerge, woodCorners, woodFront } from './ChurchVerges.js';
 import { inletApron } from './BoulevardFrontage.js';
 import { olneyCorners, olneyGutter, tulipDrive } from './LincolnCorners.js';
@@ -404,7 +404,9 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   const flatsEnd = edgeFrame(curve[3], curve[2]).point(4.7);
   turnWalk(flatsWalk, 2, [flatsEnd, ...curve.slice(3, -1), ...churchWalk.slice(1).reverse(), curbWalk[0]]);
   const block = plan.buildings.find(b => b.id === 1390753080);
-  const door = edgeFrame(kindredFootprint(block).at(-1), block.ring[11]);
+  const corner = kindredFootprint(block);
+  poseyWalk(avenues, { mass, shrubs, shadows }, path, corner);
+  const door = edgeFrame(corner.at(-1), block.ring[11]);
   woodShopWalk(avenues, plan.buildings.find(b => b.id === 893883330).ring, woodWalk, sideWalk, flatsWalk, door);
   const wing = plan.buildings.find(b => b.id === 1390753081).ring;
   const churchWall = edgeFrame(wing[0], wing[1]);
