@@ -10,6 +10,10 @@ const PRIMITIVES = 512;
 const RANGES_PER_RUN = 16;
 const RUNS_PER_BLOCK = 16;
 const RANGES_PER_BLOCK = RANGES_PER_RUN * RUNS_PER_BLOCK;
+// Only spend an extra draw when a gap skips at least 64K triangles.
+// Probe eight neighboring runs together to bound the CPU cost on dense meshes.
+const PAGE_RANGES = 8 * RANGES_PER_RUN;
+const PAGE_GAP = 3 * 65536;
 const identity = new Matrix4();
 const translation = new Matrix4();
 
@@ -149,12 +153,15 @@ export function batchSizes(roots, select, size, result) {
   return sizes;
 }
 
+function plainHooks(mesh) {
+  return mesh.onBeforeRender === Object3D.prototype.onBeforeRender &&
+    mesh.onAfterRender === Object3D.prototype.onAfterRender &&
+    mesh.onBeforeShadow === Object3D.prototype.onBeforeShadow &&
+    mesh.onAfterShadow === Object3D.prototype.onAfterShadow;
+}
+
 function canCullChild(mesh) {
-  if (!mesh.frustumCulled || mesh.children.length ||
-      mesh.onBeforeRender !== Object3D.prototype.onBeforeRender ||
-      mesh.onAfterRender !== Object3D.prototype.onAfterRender ||
-      mesh.onBeforeShadow !== Object3D.prototype.onBeforeShadow ||
-      mesh.onAfterShadow !== Object3D.prototype.onAfterShadow) return false;
+  if (!mesh.frustumCulled || mesh.children.length || !plainHooks(mesh)) return false;
   // An LOD ancestor can own visibility even through intermediate groups.
   for (let parent = mesh.parent; parent; parent = parent.parent) if (parent.isLOD) return false;
   return true;
@@ -193,7 +200,8 @@ function wholeDraw(mesh, bounds) {
  * Keep vertices within the padded range boxes. The draw window belongs to this object alone,
  * even if another object uses the original geometry or its vertex buffers.
  */
-export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padding = 0, nested = false, allowPoints = false, rangeLOD) {
+export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padding = 0,
+    nested = false, allowPoints = false, rangeLOD, paged = false) {
   if (!eligible(mesh, allowPoints)) return;
   const source = mesh.geometry;
   const size = checkRangeSize(rangeSize);
@@ -302,6 +310,15 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     return { bounds, geometry, update };
   }
 
+  // A single material can draw disjoint sections of the same static index.
+  // Keep small batches and meshes with custom pass hooks on the single draw.
+  const pages = paged && boxes.length > PAGE_RANGES && end - start > PAGE_GAP &&
+    mesh.isMesh && !mesh.material.transparent && plainHooks(mesh) ? [] : null;
+  if (pages) {
+    mesh.material = [mesh.material];
+    geometry.addGroup(start, end - start, 0);
+  }
+
   // Narrow the union only during the matching camera or sun draw. Keep
   // the conservative range for other lights, passes and custom hooks.
   let watched, lo, hi, firstInView, lastInView;
@@ -328,14 +345,19 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     preferredPlane = plane;
     return false;
   }
-  function beforeDraw(renderer, scene, camera) {
-    if (watched?.camera && camera === watched.camera) trim(watched.view, firstInView, lastInView);
+  function beforeDraw(renderer, scene, camera, geometry, material, group) {
+    if (!watched?.camera || camera !== watched.camera) return;
+    if (pages && group) trimPage(group, watched.view);
+    else trim(watched.view, firstInView, lastInView);
   }
   function afterDraw(renderer, scene, camera) {
     if (watched?.camera && camera === watched.camera) draw(lo, hi);
   }
-  function beforeShadow(renderer, object, camera, lightCamera) {
-    if (watched?.isSunDraw(camera, lightCamera)) trim(watched.sun.getFrustum());
+  function beforeShadow(renderer, object, camera, lightCamera, geometry, material, group) {
+    if (!watched?.isSunDraw(camera, lightCamera)) return;
+    const frustum = watched.sun.getFrustum();
+    if (pages && group) trimPage(group, frustum);
+    else trim(frustum);
   }
   function afterShadow(renderer, object, camera, lightCamera) {
     if (watched?.isSunDraw(camera, lightCamera)) draw(lo, hi);
@@ -371,6 +393,37 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     }
     return stop;
   }
+  // Probe the ends of each block, then combine neighbors when the gap
+  // is too small to justify a separate draw. Reuse the same group records
+  // as the camera moves. Three intersects each with the live drawRange.
+  function boundary(i) {
+    return offsets ? offsets[i] : Math.min(end, start + i * step);
+  }
+  function splitPages(view, shadow) {
+    const draws = geometry.groups;
+    draws.length = 0;
+    let page;
+    for (let i = lo, stop; i < hi; i = stop) {
+      stop = Math.min(hi, i + PAGE_RANGES);
+      const first = seek(i, stop, 1, view, shadow);
+      if (first === stop) continue;
+      const last = seek(stop - 1, first, -1, view, shadow) + 1;
+      const from = boundary(first);
+      if (!page || from - boundary(page.last) >= PAGE_GAP) {
+        page = pages[draws.length] ??= { materialIndex: 0 };
+        page.first = first;
+        page.start = from;
+        draws.push(page);
+      }
+      page.last = last;
+      page.count = boundary(last) - page.start;
+    }
+  }
+  function trimPage(page, frustum) {
+    const first = seek(page.first, page.last, 1, frustum, null);
+    const last = first === page.last ? first : seek(page.last - 1, first, -1, frustum, null) + 1;
+    draw(first, last);
+  }
   // One frustum's saved span is already part of the union. Only the
   // other frustum can extend it. An empty span leaves both ends open.
   function extend(frustum, first, last) {
@@ -405,9 +458,8 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     else draw(first, last);
   }
   function draw(lo, hi) {
-    if (offsets) return setWindow(geometry, offsets[lo], offsets[hi] - offsets[lo]);
-    const first = Math.min(end, start + lo * step);
-    setWindow(geometry, first, Math.min(end, start + hi * step) - first);
+    const first = boundary(lo);
+    setWindow(geometry, first, boundary(hi) - first);
   }
   function update(view, shadow, pass) {
     // A mixed group can contain both a solid frame and non-casting glass.
@@ -415,6 +467,10 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     watched = shadow && pass;
     if (!view) {
       preparedView = undefined;
+      if (pages) {
+        geometry.clearGroups();
+        geometry.addGroup(start, end - start, 0);
+      }
       setWindow(geometry, start, drawRange.count);
       return true;
     }
@@ -469,6 +525,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
         sunHi = hi;
         sunRevision = watched.sunRevision;
       }
+      if (pages) splitPages(view, shadow);
       preparedView = revision === undefined ? undefined : view;
       preparedRevision = revision;
       hadShadow = !!shadow;
@@ -481,7 +538,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
 
 // Keep each attached tier intact, including nested transforms, draw order and
 // initially hidden meshes. Only the chunk manager controls the root visibility.
-export function installedRanges(root, select, rangeSize, compact, padding, worldReady = false, rangeLOD) {
+export function installedRanges(root, select, rangeSize, compact, padding, worldReady = false, rangeLOD, paged = false) {
   if (!worldReady) root.updateWorldMatrix(true, true);
   const batches = [];
   visitStatic(root, mesh => {
@@ -502,7 +559,7 @@ export function installedRanges(root, select, rangeSize, compact, padding, world
       if (size === undefined) return;
     } else if (select && (!(mesh.isMesh || mesh.isLineSegments || mesh.isPoints) || !select(mesh))) return;
     const margin = padding instanceof Map ? padding.get(mesh) : padding;
-    const range = staticRange(mesh, undefined, size, compact, margin, mesh !== root, !!select, rangeLOD);
+    const range = staticRange(mesh, undefined, size, compact, margin, mesh !== root, !!select, rangeLOD, paged);
     if (!range) return;
     mesh.geometry = range.geometry;
     batches.push({ mesh, range });
