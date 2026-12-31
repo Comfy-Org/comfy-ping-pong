@@ -79,7 +79,9 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * also accept an array of positive counts in source order, starting at
  * drawRange.start. Any remaining primitives form one final range.
  * For mixed groups, cullRanges: mesh => ... selects batches once at
- * installation. Only this explicit selector can opt Points into trimming,
+ * installation. Return 'compactUnion' for fixed batches that benefit from
+ * skipping gaps, true for end trimming or false to leave a batch alone.
+ * Only this explicit selector can opt Points into trimming,
  * with rangeSize counted in points. Keep visibility fixed. For bounded
  * motion, rangePadding expands each range's initial box in world units.
  * A rangePadding(mesh, result) callback runs once per selected batch. Include the full motion in
@@ -276,7 +278,7 @@ export class CityChunks {
         return typeof c.rangeSize === 'function' ? c.rangeSize(mesh, result) : c.rangeSize;
       });
       if (measuredBox && margin) c.bounds = boxBounds(measuredBox.expandByScalar(margin));
-    } else if (c.ranges && typeof sizes === 'function') {
+    } else if (c.ranges && (c.rangeFilter || typeof sizes === 'function')) {
       sizes = batchSizes([group, mid, far, distant], c.rangeFilter, sizes, result);
     }
     installTier(this, c, group, 'full', sizes, padding);

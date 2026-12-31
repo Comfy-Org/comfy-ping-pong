@@ -155,8 +155,11 @@ function visitStatic(root, visit) {
 export function batchSizes(roots, select, size, result) {
   const sizes = new Map();
   for (const root of roots) if (root) visitStatic(root, mesh => {
-    if ((mesh !== root && !mesh.visible) || !eligible(mesh, select) || (select && !select(mesh))) return;
-    sizes.set(mesh, checkRangeSize(size(mesh, result)));
+    if ((mesh !== root && !mesh.visible) || !eligible(mesh, select)) return;
+    const mode = select ? select(mesh) : true;
+    if (!mode) return;
+    const count = typeof size === 'function' ? size(mesh, result) : size;
+    sizes.set(mesh, { size: checkRangeSize(count), mode });
   });
   return sizes;
 }
@@ -612,6 +615,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
 export function installedRanges(root, select, rangeSize, compact, padding, worldReady = false, rangeLOD, paged = false) {
   if (!worldReady) root.updateWorldMatrix(true, true);
   const batches = [];
+  const perMesh = rangeSize instanceof Map;
   visitStatic(root, mesh => {
     if (mesh !== root && !mesh.visible) return;
     // Transparent instances cannot be repacked. A caller-supplied local
@@ -624,13 +628,11 @@ export function installedRanges(root, select, rangeSize, compact, padding, world
       }
       return;
     }
-    let size = rangeSize;
-    if (rangeSize instanceof Map) {
-      size = rangeSize.get(mesh);
-      if (size === undefined) return;
-    } else if (select && (!(mesh.isMesh || mesh.isLineSegments || mesh.isPoints) || !select(mesh))) return;
+    const batch = perMesh ? rangeSize.get(mesh) : null;
+    if (perMesh && !batch) return;
     const margin = padding instanceof Map ? padding.get(mesh) : padding;
-    const range = staticRange(mesh, undefined, size, compact, margin, mesh !== root, !!select, rangeLOD, paged);
+    const pack = compact || batch?.mode === 'compactUnion';
+    const range = staticRange(mesh, undefined, batch?.size ?? rangeSize, pack, margin, mesh !== root, !!select, rangeLOD, paged);
     if (!range) return;
     mesh.geometry = range.geometry;
     batches.push({ mesh, range });

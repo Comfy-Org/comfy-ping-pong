@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, BoxGeometry, Color, DirectionalLight, Group, IcosahedronGeometry, Matrix4, PerspectiveCamera, PlaneGeometry, Scene, Vector3 } from 'three';
+import { Box3, BoxGeometry, Color, DirectionalLight, DynamicDrawUsage, Group, IcosahedronGeometry, Matrix4, PerspectiveCamera, PlaneGeometry, Scene, StaticDrawUsage, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { quality } from '../src/render/Quality.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
@@ -1278,8 +1278,13 @@ test('Scope gardens share the arena download and preserve animated bounds and se
   assert.ok(group === gardens.group);
   const walls = group.getObjectByName('Basin and seat walls');
   assert.deepEqual(group.children.filter(m => m.material === walls.material), [walls]);
+  assert.equal(walls.geometry.index.usage, DynamicDrawUsage);
+  assert.equal(group.getObjectByName('Seat wall planting').geometry.index, null);
+  assert.equal(group.getObjectByName('Plaza flags').geometry.index.usage, StaticDrawUsage);
+  assert.equal(gardens.surface.geometry.index.usage, StaticDrawUsage);
   for (const name of ['Plaza hedges', 'Podium globes', 'Seat wall facing', 'Plaza bronze fittings']) {
     const { index, attributes } = group.getObjectByName(name).geometry;
+    assert.equal(index.usage, DynamicDrawUsage, name);
     assert.ok(index.count > attributes.position.count, name);
     if (attributes.position.count <= 65535) assert.ok(index.array instanceof Uint16Array, name);
   }
@@ -1837,7 +1842,7 @@ test('Monticello paints the full rail corridor in order and tiers both turns ind
   await chunks.preloadId('monticello-platform', {
     avenues, tracks, kerbs, roadway, shrubs: new Parts(), addWindbreaks() {},
   });
-  const turf = new Flat().shape([[-80, 116], [-78, 116], [-78, 128], [-80, 128]]);
+  const turf = new Flat().disc(-79, 120, 1).disc(-79, 180, 1);
   const layers = new Map([['scope-verge', turf], ['track-paving', tracks.bed], ['rail-grooves', tracks.grooves]]);
   for (const key of chunks.chunks.keys()) if (!layers.has(key)) chunks.chunks.delete(key);
   let order = -90 + street._laid;
@@ -1849,13 +1854,15 @@ test('Monticello paints the full rail corridor in order and tiers both turns ind
   }
   const turn = new Box3(new Vector3(-90, -2, 115), new Vector3(-82, 0, 123));
   const square = new Box3(new Vector3(40, -2, 697), new Vector3(48, 0, 705));
+  const cuts = { midAt: 48, farAt: 128 };
   for (const id of ['track-paving', 'rail-grooves']) {
     const { group } = chunks.get(id);
-    checkPavingTiers(chunks, group, turn);
-    checkPavingTiers(chunks, group, square);
+    checkPavingTiers(chunks, group, turn, cuts);
+    checkPavingTiers(chunks, group, square, cuts);
   }
   assert.equal(chunks.get('scope-verge').group.visible, false);
-  chunks.update({ x: -79, z: 120 }, new Box3(new Vector3(-80, -2, 117), new Vector3(-78, 0, 123)));
+  const verge = new Box3(new Vector3(-80, -2, 117), new Vector3(-78, 0, 123));
+  checkPavingTiers(chunks, chunks.get('scope-verge').group, verge, cuts);
   assert.equal(chunks.get('scope-verge').group.visible, true);
 });
 

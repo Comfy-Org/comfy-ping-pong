@@ -68,8 +68,12 @@ export function gardenRanges(gardens) {
     cullRanges({ geometry, material, isPoints, userData }) {
       if (material === ripples) return 'bounds';
       if (isPoints) return !!userData.airborneCount;
-      return (material === cloth || geometry.attributes.position.usage === StaticDrawUsage) &&
-        (!geometry.index || geometry.index.usage === StaticDrawUsage);
+      if (geometry.index && geometry.index.usage !== StaticDrawUsage) return false;
+      if (material === cloth) return true;
+      if (geometry.attributes.position.usage !== StaticDrawUsage) return false;
+      // Skip gaps between beds and stairs only on the packed surfaces.
+      // Unindexed planting would need a new full-size index for this.
+      return geometry.index && fixed.has(material) ? 'compactUnion' : true;
     },
     // The initial high arcs span the nozzles and crest to within
     // 1 cm. Low drops can travel up to 0.78 m from their landing.
