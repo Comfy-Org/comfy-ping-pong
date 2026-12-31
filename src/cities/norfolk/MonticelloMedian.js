@@ -6,6 +6,7 @@ import { towerEntries } from './landmarks/PlazaTower.js';
 import { officeDoor } from './landmarks/MonticelloRow.js';
 import { lanternEntry, stationEntries } from './landmarks/MonticelloApartments.js';
 import { stationWindbreak } from './landmarks/MonticelloWindbreak.js';
+import { anchorGardens } from './props/MonticelloGardens.js';
 import { stationLamps } from './props/MonticelloLamps.js';
 import { stationSeats } from './props/MonticelloSeats.js';
 import { stationAxis, stationTrack, stationGutter } from './landmarks/MonticelloTrack.js';
@@ -822,36 +823,6 @@ function anchorWalk(downtown, landings, door) {
   panels(downtown, [[-55.84, 631.11], door(axis, -half)], width);
   panels(downtown, [door(axis, half), [10, 609.43]], width);
   landings.push({ width: 2 * half, length: axis + width / 2, files: 6, at: door });
-}
-
-// Clipped planting courts follow the stone base on both sides of
-// each entrance. Work from the building line, not the avenue gutter,
-// so the full tiled walk and both door aprons stay clear.
-function anchorGardens({ grass, walks }, mass, shrubs, shadows, ring) {
-  for (const [i, start, end] of [[11, 1.5, 11.8], [7, 1.8, 1.5], [5, 1.5, 1.6], [1, 1.8, 1.5]]) {
-    const { point, length } = edgeFrame(ring[i], ring[i + 1]);
-    const last = length - end;
-    const rim = d => [point(start + d, 0.16), point(start + d, 1.36 - d),
-      point(start + 0.74 + 0.4 * d, 2.1 - d), point(last - 0.74 - 0.4 * d, 2.1 - d),
-      point(last - d, 1.36 - d), point(last - d, 0.16)];
-    const outer = rim(0), inner = rim(0.27);
-    const neck = rim(0.025), back = rim(0.245), cap = rim(-0.04), seat = rim(0.31);
-    grass.shape(inner);
-    for (let j = 1; j < outer.length; j++) {
-      const strip = (a, b) => [a[j - 1], a[j], b[j], b[j - 1]];
-      mass.loft(strip(outer, inner), strip(neck, back), 0, 0.47, cornice, { cap: true });
-      mass.loft(strip(cap, seat), strip(outer, inner), 0.47, 0.58, lintel, { cap: true });
-    }
-    walks.ribbon(outer, 0.38, false);
-    shadows.patch(0, STREET, 0, 0, [[outer, 0.46], [rim(-0.28), 0.18], [rim(-0.74), 0]]);
-    const n = Math.floor((last - start - 2) / 1.58);
-    const turn = Math.atan2(ring[i][1] - ring[i + 1][1], ring[i + 1][0] - ring[i][0]);
-    for (let j = 0; j < n; j++) {
-      const [x, z] = point(start + 1 + (last - start - 2) * (j + 0.5) / n, 0.95);
-      const h = 0.72 + 0.21 * Math.cos(j * 1.84);
-      shrubs.add(new IcosahedronGeometry(1, 1).scale(1.12, h, 0.76), x, STREET + 0.5, z, turn);
-    }
-  }
 }
 
 // Keep the west gutter parallel to the two long track tangents.
