@@ -3,9 +3,9 @@ import { FRONTAGE } from './materials.js';
 import { sidewalkCurb } from './PlazaApproach.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { marketGate } from './landmarks/MacArthur.js';
-import { shopAprons } from './landmarks/MarketShops.js';
+import { marketPorch, shopAprons } from './landmarks/MarketShops.js';
 import { marketDetails, marketFork } from './props/MarketCourt.js';
-import { eastGutter } from './props/EastCorners.js';
+import { eastGutter, sillStones } from './props/EastCorners.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { courtRim, serviceLink } from './MarketLayout.js';
 
@@ -150,6 +150,68 @@ function driveLip({ pts, width }, a, b, side, reverse = false) {
   return bend(along, corner, into);
 }
 
+// Four walks converge just beyond the eastern ramp. Cut each one
+// against a side of the same skew landing. The north and south
+// approaches previously met the crossing at only a single corner.
+function crossingLanding(landings, through, bottom, opposite, opening) {
+  // Intersect the inside edges at the surveyed bend. The two cuts
+  // through that point stay square to the incoming files of flags.
+  const joint = through.at(-2), half = 1.2;
+  const upper = edgeFrame(joint, through.at(-3)), lower = edgeFrame(joint, bottom[0]);
+  const [x, z] = upper.point(1), [u, v] = lower.point(1);
+  const cosine = (x - joint[0]) * (u - joint[0]) + (z - joint[1]) * (v - joint[1]);
+  const cut = half * Math.sqrt((1 + cosine) / (1 - cosine));
+  const b = upper.point(cut, half), c = upper.point(cut, -half), d = lower.point(cut, -half);
+  const a = [b[0] - 2 * half, b[1] - 0.12];
+  const mix = (p, q, t) => [p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])];
+  const approach = (run, l, r) => walk(landings, [...run, mix(l, r, 0.5)], 2 * half, 0, 0,
+    u => mix(l, r, (1 + u) / 2));
+  approach([[309.14, 394.04], [297.68, 391.24]], a, b);
+  approach([through[0], ...through.slice(2, -2)], b, c);
+  approach([[305.29, 405.04], ...bottom.slice().reverse()], c, d);
+
+  const west = u => mix(d, a, (u + 1) / 2);
+  const fill = (start, end) => {
+    const { length } = edgeFrame(start(0), end(0));
+    landings.push({ width: 2 * half, length, at: (t, v) => mix(start(v / half), end(v / half), t / length) });
+  };
+  fill(u => opposite(u * opening), west);
+  fill(west, u => mix(c, b, (u + 1) / 2));
+}
+
+// The north wall and the promenade are slightly out of parallel.
+// Set out the side door from the brick corner, then intersect each
+// side of its short path with the inside edge of the through walk.
+function porchWalk(mass, ring, { landings, borders, trees }, garden, hedgerows, promenade, width) {
+  const door = 4.64;
+  marketPorch(mass, ring, door);
+  const wall = edgeFrame(ring[8], ring[9]);
+  const walk = edgeFrame(...promenade);
+  const [x, z] = walk.point(0, -width / 2), [u, v] = walk.point(walk.length, -width / 2);
+  const edge = t => x + (u - x) * (t - z) / (v - z);
+  const length = edge(wall.point(door)[1]) - wall.point(door)[0];
+  landings.push({ length, width: 1.86, files: 1, at(t, d) {
+    const [a, b] = wall.point(door - d);
+    return [a + (edge(b) - a) * t / length, b];
+  } });
+
+  // Split the two gardens at the sill. Turn the long bed with the
+  // diagonal, well behind the junction with the fan of stone flags.
+  const plot = corners => lawn(corners.map(([t, d]) => wall.point(t, d)), mass, borders, garden.turf);
+  plot([[0.48, 0.41], [1.74, 2.82], [door - 1.28, 2.82], [door - 1.28, 0.41]]);
+  plot([[door + 1.28, 0.41], [door + 1.28, 3.06], [12.16, 3.26],
+    [15.76, 5.44], [16.72, 5.44], [16.72, 0.41]]);
+  planting(garden, wall.point(1.58, 1.06), wall.point(2.68, 1.06), 0.43);
+  hedgerows.push([wall.point(8.31, 1.47), wall.point(7.12, 1.47)],
+    [wall.point(15.53, 1.66), wall.point(11.84, 1.66)]);
+  trees.push({ id: -69122, at: wall.point(10.07, 1.91), size: 0.51, clearance: 2.65 });
+  // The opposite return already has a triangular lawn between the
+  // deck walk and the wall. Leave its narrow southern end open.
+  planting(garden, [255.42, 434.36], [255.45, 443.18], 0.64);
+  planting(garden, [257.1, 434.24], [259.36, 434.23], 0.57);
+  trees.push({ id: -69124, at: [257.68, 436.87], size: 0.86, clearance: 3.1 });
+}
+
 export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphalt, mass, garden) {
   const { brick, walks, grass, borders, landings, trees, white, yellow } = avenues;
   const road = id => roads.find(r => r.id === id);
@@ -267,7 +329,15 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
       const width = side * 0.31 * Math.min(1, (entering ? i : line.length - 1 - i) / 3);
       return [p[0] + width * (v - z) / run, p[1] - width * (u - x) / run];
     });
-    walks.shape([...line, ...edge.reverse()]);
+    walks.shape([...line, ...edge.slice().reverse()]);
+    const pans = line.map(([x, z], i) => d =>
+      [x - d * (edge[i][0] - x) / 0.208, z - d * (edge[i][1] - z) / 0.208]);
+    // The paint tapers to a point. Stop one stone short of it so
+    // the last gutter joint never collapses into the crossing.
+    if (entering) pans.shift();
+    else pans.pop();
+    if (side < 0) pans.reverse();
+    gutterPan(mass, pans);
   };
   gutter([...turn, ...approach], 1, true);
   gutter(tail, 1, false);
@@ -285,8 +355,9 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
     const a = Math.abs(d) / (width / 2), b = 1 - t / flareLength;
     return [x + (u + (endX - u) * a - x) * b, walkStart + (v + (endZ - v) * a - walkStart) * b];
   } });
-  walk(landings, [[centreX, walkStart], [centreX, 365.92], [257.16, 375.08],
-    [257.72, 387.55], [266.24, 393.26], [266.24, 394.8]], width);
+  const shopWalk = [[257.16, 375.08], [257.72, 387.55]];
+  walk(landings, [[centreX, walkStart], [centreX, 365.92], ...shopWalk,
+    [266.24, 393.26], [266.24, 394.8]], width);
   // The shop wall is skew to the walk. Cut the first course parallel
   // to each threshold and finish square at the existing trench drains.
   const [a, b] = gate.shops;
@@ -417,9 +488,6 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
     [293.8, 393.17], opposite(opening)];
   brick.shape([...far, [285.71, 412.87], [302.04, 421.6], [316.9, 392.08]]);
   const through = path(1334321218);
-  // Keep the bends on the survey but span the two very close
-  // stations at the elbow with one pair of flags.
-  walk(landings, [through[0], through[2], ...through.slice(3)], 2.4, 0, 0, u => opposite(-u * opening));
   // Finish the short arms of the eastern fork. Butt the transverse
   // flags against the through walk and the existing park-side path.
   const [start, joint, end] = path(1324826951);
@@ -427,9 +495,8 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   walk(landings, [arm.point(1.2), joint, end], 2.4);
   const spur = edgeFrame(joint, path(1324826952)[0]);
   walk(landings, [spur.point(1.2), spur.point(spur.length + 1.2)], 2.4);
-  walk(landings, [[309.14, 394.04], [297.68, 391.24], [290.12, 408.72]], 2.4);
   const bottom = [path(1324826949)[1], path(1324826950)[1], path(1324826948)[0], path(1324826947)[0]];
-  walk(landings, [[291.72, 411.04], ...bottom, [305.29, 405.04]], 2.4);
+  crossingLanding(landings, through, bottom, opposite, opening);
   // Keep the asphalt and the ladder between matching skew sills.
   // Both tactile strips run parallel to the curb, behind its toe.
   const crossing = edgeFrame(westEnd, east);
@@ -447,6 +514,7 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
     const { point } = edgeFrame(sill(end, -1), sill(end, 1));
     return [...point(sillScale, i ? 0.57 : -0.57), Math.atan2(1, rake)];
   });
+  sillStones(mass, plates);
   lawn([[300.88, 394.81], [307.18, 396.06], [303.75, 401.96], [297.8, 402.41]], mass, borders, garden.turf);
   planting(garden, [301.16, 396.67], [300, 400.61], 0.62);
   lawn([[294.07, 410.25], [298.38, 406.13], [303.38, 406.18],
@@ -469,5 +537,6 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   grass.shape([[319.46, 398.16], [326.16, 401.17], [322.41, 412.87], [315.47, 412.05]]);
   marketCrossing(avenues, path, plates, mass, refuge);
   const arcade = buildings.find(b => b.id === 722606829);
+  porchWalk(mass, arcade.ring, avenues, garden, hedgerows, shopWalk, width);
   return { plates, details: marketDetails(mass, shade, shopAprons, garden, arcade, hedge, hedgerows) };
 }
