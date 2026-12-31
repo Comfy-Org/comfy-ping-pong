@@ -1,40 +1,18 @@
-// One survey for the map, walking floor and district builders. Keep the
-// rendering dependencies behind the Town Point district loader.
-import { CORE, edgeFrame, toGame } from './frame.js';
-import { across } from '../shared/Polygon.js';
+// The street and map share this survey. The walking floor only needs
+// the shoreline and pier, so it can load independently.
+import { edgeFrame } from './frame.js';
 import { townPointPark } from './landmarks/TownPointPark.js';
+import { outline, pier, shore } from './WaterfrontFloor.js';
 
-// Plan view, north up. Keep the survey in metres east and south of
-// Scope and apply the scene rotation once, including each pier axis.
-const project = ([east, south]) => toGame([east, -south]);
-export const outline = points => points.map(project);
+export { outline, shore, waterfrontFloor, waterfrontZone } from './WaterfrontFloor.js';
 
 function axis(start, end) {
-  const { point } = edgeFrame(project(start), project(end));
+  const { point } = edgeFrame(...outline([start, end]));
   const at = (along, across) => point(along, -across);
   const ring = points => points.map(([u, v]) => at(u, v));
   const rect = (a, b, l, r) => ring([[a, l], [b, l], [b, r], [a, r]]);
   return { ring, rect };
 }
-
-// The working quay doubles back under the museum, leaving water on
-// both sides. Follow the Elizabeth River edge (OSM 48791898, 870842635)
-// through the ship basin, cruise pier, festival lawn and marina.
-const bank = [
-  [-944, 314], [-930, 363], [-770, 397], [-771, 405], [-694, 423], [-686, 485],
-  [-563, 509], [-560, 518], [-573, 516], [-575, 526], [-570, 528], [-589, 561],
-  [-605, 596], [-647, 578], [-650, 583], [-707, 559], [-708, 552], [-729, 543],
-  [-732, 547], [-768, 532], [-771, 526], [-797, 515], [-793, 504], [-826, 489],
-  [-834, 505], [-830, 511], [-840, 522], [-864, 532], [-894, 462], [-899, 459],
-  [-904, 462], [-905, 466], [-819, 669], [-810, 665], [-819, 643], [-795, 632],
-  [-784, 609], [-775, 586], [-751, 596], [-749, 593], [-691, 617], [-675, 582],
-  [-653, 591], [-662, 609], [-675, 627], [-694, 640], [-711, 646], [-732, 647],
-  [-748, 683], [-772, 697], [-768, 704], [-773, 708], [-777, 701], [-799, 713],
-  [-786, 733], [-779, 729], [-775, 735], [-782, 739], [-746, 791], [-703, 840],
-  [-670, 868], [-635, 893], [-585, 919], [-557, 865], [-520, 885], [-546, 940],
-  [-546, 944], [-470, 984], [-462, 980], [-439, 991], [-436, 1002], [-368, 1036],
-  [-361, 1033], [-179, 1100], [-145, 1083], [-129, 1089], [-115, 1121], [-34, 1137],
-];
 
 // OSM 407401691. Sections along the keel, from the rounded stern
 // to the long fine bow. The upper deck flares out above the boot top.
@@ -74,11 +52,10 @@ function marketPlan() {
 }
 
 // Keep a single set of outlines for the ground, walk, walls and chart.
-export const shore = outline(bank);
 export const ship = shipPlan(), museum = museumPlan(), market = marketPlan();
 export const pavilions = [];
 export const waterfront = {
-  stone: [], lawns: [], meadow: [], walks: [], drives: [], decks: [], terraces: [],
+  pier, stone: [], lawns: [], meadow: [], walks: [], drives: [], decks: [], terraces: [],
   buildings: [ship.hull(1), museum.plan, museum.wing, market.plan],
 };
 
@@ -95,15 +72,15 @@ function survey({ stone, lawns, meadow, walks, drives, decks, buildings }) {
     buildings.push(ring);
     pavilions.push({ ring, top });
   };
-  deck(bank.slice(4, 25), 2.2); // ship basin
-  deck(bank.slice(28, 35), 3.2); // breakwater
-  deck(bank.slice(47), 2.6); // park wall and marina
+  decks.push({ pts: shore.slice(4, 25), width: 2.2 }); // ship basin
+  decks.push({ pts: shore.slice(28, 35), width: 3.2 }); // breakwater
+  decks.push({ pts: shore.slice(47), width: 2.6 }); // park wall and marina
   waterfront.forecourt = outline([[-826, 490], [-797, 504], [-801, 517], [-768, 532], [-705, 559],
     [-649, 583], [-606, 597], [-635, 680], [-664, 709], [-740, 682],
     [-726, 641], [-704, 625], [-748, 599], [-777, 587], [-836, 555]]);
   // The boarding pier stops just short of the hull. Keep water
   // visible through the centre and beneath the angled approach.
-  waterfront.pier = deck([[-696, 565], [-690, 547], [-675, 551], [-682, 570]], 3.8);
+  decks.push(pier);
   waterfront.boardingSpur = deck([[-690, 547], [-689, 541]], 3);
   deck([[-775, 588], [-736, 605], [-728, 631], [-741, 662]], 4);
   deck([[-776, 652], [-731, 671]], 4.4);
@@ -143,60 +120,3 @@ function survey({ stone, lawns, meadow, walks, drives, decks, buildings }) {
 
 }
 survey(waterfront);
-
-// Explore and Nav share a union of rectangles. Keep only intervals
-// inside the bank for the *whole* strip, including either side of any
-// turn in the waterline. A row can contain both sides of a slip.
-function dryRows(rects, ring, start, end, step = 1) {
-  const turns = ring.flatMap(([, z]) => [z - 0.001, z + 0.001]);
-  for (let minZ = start; minZ < end; minZ += step) {
-    const maxZ = minZ + step;
-    const lo = minZ - 0.35, hi = maxZ + 0.35;
-    let runs = across(ring, lo);
-    for (const z of [hi, ...turns.filter(t => t > lo && t < hi)]) {
-      const spans = across(ring, z);
-      runs = runs.flatMap(([a, b]) => spans.map(([c, d]) => [Math.max(a, c), Math.min(b, d)])
-        .filter(([l, r]) => r - l > 0.7));
-    }
-    for (const [a, b] of runs) {
-      const minX = a + 0.35, maxX = b - 0.35;
-      const last = rects.at(-1);
-      if (last.maxZ === minZ && last.minX === minX && last.maxX === maxX) last.maxZ = maxZ;
-      else rects.push({ minX, maxX, minZ, maxZ });
-    }
-  }
-}
-
-export function waterfrontFloor() {
-  const rects = [{ ...CORE }];
-  // Join inside the old floor. Bypass the freight dock and breakwater,
-  // keeping the museum quay, park wall and both banks of the marina.
-  const join = CORE.maxZ - 2;
-  dryRows(rects, [
-    [-425, join], [-425, 697], ...shore.slice(5, 24),
-    [-566, 809], [-550, 829], [-491, 836], ...shore.slice(37, 73),
-    [140, 1089], [140, 952], [88, 901], [88, join],
-  ], join + 1, 1098);
-
-  // Follow the three legs of the boarding pier, leaving the open
-  // centre water. Overlap the ends at the two elbows and quay.
-  const { pts, width } = waterfront.pier;
-  for (let i = 1; i < pts.length; i++) {
-    const [x, z] = pts[i - 1], [a, b] = pts[i];
-    const length = Math.hypot(a - x, b - z);
-    const u = (a - x) / length, v = (b - z) / length;
-    const corner = (t, d) => [x + u * t - v * d, z + v * t + u * d];
-    const h = width / 2, overlap = 1.1;
-    const ring = [corner(-overlap, h), corner(-overlap, -h), corner(length + overlap, -h), corner(length + overlap, h)];
-    dryRows(rects, ring, Math.floor(Math.min(z, b)) - 2, Math.max(z, b) + 2, 0.5);
-  }
-  return rects;
-}
-
-export function waterfrontZone(x, z) {
-  if (x < -332 && z >= 765 && z < 796) return { id: 'battleship-pier', name: 'Battleship Pier' };
-  if (x < -325 && z >= 796 && z < 875) return { id: 'nauticus', name: 'Nauticus' };
-  if (z > 986 && x >= -144) return { id: 'waterside', name: 'Waterside District' };
-  if (z >= 875 && x < -144 && z > 995 + Math.min(0, x + 225))
-    return { id: 'town-point-park', name: 'Town Point Park' };
-}
