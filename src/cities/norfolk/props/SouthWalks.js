@@ -128,7 +128,7 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   const salterEnds = courts(plan.buildings, grass, walks);
 
   const west = road(20607676);
-  westBoulevard(roads, path, { downtown, brick, clay, grass, borders, landings, crossingBed, drains, shadows, shrubs }, mass);
+  westBoulevard(roads, path, { downtown, brick, clay, grass, trees, walks, borders, landings, crossingBed, drains, shadows, shrubs }, mass);
   drive(20607676, west.slice(1, 10));
   boulevardFrontage(roads.get(20607676), roads.get(649171767), plan.buildings.find(b => b.id === 407402956),
     { mass, shrubs, trees, shadows, borders, clay, grass, crossingBed, drains });
