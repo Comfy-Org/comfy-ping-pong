@@ -85,6 +85,10 @@ export function reunionVerge(avenues, { mass, shadows, drains }, walk) {
   for (const [a, b, side] of [
     [[322.74, 22.84], [358, 12.65], -1], [[358, 12.65], [364.5, 10.8], -1],
     [[333.9, 11.15], [362, 3.14], 1], [[362, 3.14], [378, -1.34], 1],
+    // Follow the outside of Posey to each side of the service opening.
+    [[383.3, 21.86], [394.02, 35.2], 1], [[394.02, 35.2], [396.95, 40.03], 1],
+    [[401.3, 48.56], [407.68, 58.1], 1], [[407.68, 58.1], [410.48, 66.15], 1],
+    [[410.48, 66.15], [415.11, 78.68], 1],
   ]) {
     const { point, length } = edgeFrame(a, b);
     const edge = [point(0, -side * 0.16), point(length, -side * 0.16)];
@@ -93,6 +97,46 @@ export function reunionVerge(avenues, { mass, shadows, drains }, walk) {
     gutterPans(mass, edge, side, 0, inlets);
     for (const [x, z, turn] of inlets) inletApron(mass, [x, z, side > 0 ? turn : turn + Math.PI]);
     drains.push(...inlets);
+  }
+}
+
+// The service court photograph (Virginia Housing, Kindred study,
+// p. 143) shows small staked trees in the lawn, low foundation
+// planting and yellow guards at the gate. Set the posts inside the
+// reveal to leave the side walk and the full driving lane open.
+export function poseyVerge(avenues, { mass, shrubs, shadows }, point, front, garden) {
+  const { bronze, masonry, theatreBlock, tires } = FRONTAGE;
+  for (const t of [44.46, 49.99]) {
+    const site = point(t, -0.55);
+    const ring = r => circle(site, r, 10);
+    mass.loft(ring(0.17), ring(0.15), 0, 0.075, tires, { cap: true });
+    mass.loft(ring(0.097), ring(0.097), 0.075, 1.04, theatreBlock);
+    mass.loft(ring(0.097), ring(0.064), 1.04, 1.08, theatreBlock, { cap: true });
+    shadows.disc(site[0], STREET, site[1], 0.15, 0.42, 0.55);
+  }
+
+  // Let the beds stop short of each doorway as the grass narrows
+  // between the porch bays and the transit walk.
+  for (const [at, a, b] of [
+    [garden, 3.68, 8.98], [point, 11.98, 22.88], [point, 27.41, 34.1], [point, 39.79, 43.12],
+  ]) {
+    const bed = [at(a, 0.34), at(b, 0.34), at(b, 1.18),
+      at(b - 0.38, 1.56), at(a + 0.38, 1.56), at(a, 1.18)];
+    mass.block(bed, { top: 0.024, tone: bronze, roof: masonry[2], edges: false });
+    const count = Math.round((b - a - 0.32) / 0.82);
+    for (let i = 0; i < count; i++) {
+      const [x, z] = at(a + (i + 0.5) * (b - a) / count, 0.99 + 0.08 * Math.sin(2 * i));
+      const h = 0.29 + 0.06 * Math.sin(i * 1.7);
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.43, h, 0.41), x, STREET + h * 0.68, z, i);
+      shadows.disc(x, STREET, z, 0.31, 0.46, 0.52);
+    }
+  }
+  const sites = [
+    [front.point, 10.12, 2.96], [front.point, 23.88, 5.64],
+    [point, 41.35, 4.26], [point, 30.44, 4.14], [point, 17.8, 2.83],
+  ];
+  for (const [i, [at, t, d]] of sites.entries()) {
+    sapling(avenues, mass, mass, shadows, at, 13248134980 + i, t, d, 0.43, 0.64);
   }
 }
 
