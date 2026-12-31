@@ -9,7 +9,7 @@ import { CORE, WALK } from './frame.js';
 import { within } from './plan.js';
 import { platformCrossings } from './TransitLayout.js';
 import { crossesBrambleton } from './props/BrambletonCrossings.js';
-import { saintPaulsCuts } from './props/SaintPaulsCrossings.js';
+import { rotundaJoint, saintPaulsCuts } from './props/SaintPaulsCrossings.js';
 import { westCrossings, westDrives } from './props/WestWalks.js';
 import { eastCrossings } from './props/EastWalks.js';
 import { southCrossings, southDrives } from './props/SouthCorners.js';
@@ -401,6 +401,7 @@ function downtownWalks(paths) {
   ]) {
     const path = mapped.get(id);
     const pts = path.pts.slice(Math.min(a, b), Math.max(a, b) + 1);
+    if (id === 392769158) pts[0] = rotundaJoint(path)(0);
     pave(a < b ? pts : pts.reverse(), path.width, promenade);
   }
   // Resume at the far side of each service drive. These short

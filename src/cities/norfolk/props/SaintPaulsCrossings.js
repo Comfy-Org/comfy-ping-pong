@@ -1,6 +1,8 @@
+import { plan } from '../plan.js';
 import { FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { gutter } from '../landmarks/NorfolkAcademy.js';
 import { banks } from './WalkRuns.js';
 
 // Stations in metres from the first mapped node, measured along each
@@ -16,6 +18,7 @@ export const saintPaulsCuts = new Map([
   [1477357009, [3, 13.84, 20.28, 31.13]], // Freemason
   [1477357008, [3.38, 14.24, 19.48, 33.03]],
   [1477357006, [7.43, 15.05]],
+  [1324830700, [9.95, 17.49]], // East Freemason
 ]);
 
 const sillFront = -0.208, sillHalf = 1.58;
@@ -598,6 +601,101 @@ function buteCorner({ last: across }, { first: north, last: south }, { walks, la
   banks(mass, borders, lower, 0, [-1]);
 }
 
+// Start the longitudinal walk beyond the full width of the ramp,
+// allowing for the slight skew of the sidewalk at the joint.
+export function rotundaJoint({ pts }) {
+  const { point } = edgeFrame(pts[1], pts[2]);
+  return side => point(3.16, side);
+}
+
+function freemasonCurb(mass, shadows, borders, line, side) {
+  banks(mass, borders, line, 0, [side]);
+  const { stations } = borders.at(-1);
+  for (let j = 1; j < stations.length; j++) {
+    const a = stations[j - 1], b = stations[j];
+    const [left, right] = side > 0 ? [b, a] : [a, b];
+    gutter(mass, left, right, true);
+    // Fade across the dished pan and onto the first clay course.
+    // Each end uses the same mitre as the adjacent shaded strip.
+    for (const [edge, lift, spread] of [[0, 0.028, 0.21], [0.31, 0.002, 0.103]]) {
+      const seam = d => [left(edge - d), right(edge - d), right(edge + d), left(edge + d)];
+      shadows.patch(0, STREET, 0, 0, [[seam(0.009), 0.55], [seam(spread * 0.36), 0.19],
+        [seam(spread), 0]], lift);
+    }
+  }
+  return stations;
+}
+
+// Continue the pavement between the straight clay borders. Where the
+// curb turns, match every second joint with a radial cut to the pivot.
+function cornerFlags(mass, landings, stations, side, start, end, pivot) {
+  const edge = stations.map(at => at(0.53));
+  const first = edge.shift();
+  const across = (a, b) => side > 0 ? [a, b] : [b, a];
+  const along = edgeFrame(first, edge[0]);
+  const last = along.point(along.length - edgeFrame(end, pivot).length);
+  landingFlags(landings, ...across(start, first), ...across(end, last), 1);
+
+  const flag = (ring, tone) => {
+    if (side > 0) ring.reverse();
+    const [x, z] = ring.reduce(([a, b], [u, v]) =>
+      [a + u / ring.length, b + v / ring.length], [0, 0]);
+    const inset = s => ring.map(([u, v]) => [u + (x - u) * s, v + (z - v) * s]);
+    // Clear the wall batch's depth bias at walking height. This fan
+    // sits outside the ramp, against the raised part of the return.
+    mass.loft(inset(0.008), inset(0.029), 0, 0.018, tone, { cap: true });
+  };
+  flag([pivot, end, last, edge[0]], FRONTAGE.roofs[2]);
+  for (let i = 0; i < edge.length - 1; i += 2) {
+    flag([pivot, edge[i], edge[i + 1], edge[i + 2]], i % 4 ? FRONTAGE.precast : FRONTAGE.roofs[2]);
+  }
+}
+
+// At East Freemason the fourth crossing runs along the boulevard.
+// Mirror the two corner returns in that crossing's frame. The straight
+// portion meets the boulevard ramp, then turns through a quarter bend
+// to the dropped stone beside the side street's warning plate.
+function freemasonCorner(approach, leg, side, { borders, landings, walks }, roadway, mass, shadows) {
+  const lip = sillHalf + 0.04;
+  const near = approach.at(sillFront, -side * lip);
+  const point = (t, d) => leg.at(t, side * d);
+  const radius = 1.66;
+  const line = [near];
+  for (let j = 0; j <= 8; j++) {
+    const a = j * Math.PI / 16;
+    line.push(point(sillFront + radius * (1 - Math.sin(a)), lip + radius * Math.cos(a)));
+  }
+  // Cut away the square road shoulder around the bend. Continue the
+  // gutter into the straight run without painting over either ladder.
+  roadway.shape([...line, point(-1.26, lip), point(-1.26, 4.2), approach.at(-1.18, -side * lip)]);
+  walks.shape([...line, point(leg.length, lip), point(leg.length, -lip),
+    approach.at(approach.length, -side * lip)]);
+  const stations = freemasonCurb(mass, shadows, borders, line, side);
+  cornerFlags(mass, landings, stations, side, approach.at(approach.length, -side * approach.half),
+    point(leg.length, leg.half), point(sillFront + radius, lip));
+
+  // Beyond the opposite cheek the skew road moves away from the
+  // square sill. Take the gutter back to the actual carriageway edge.
+  const street = plan.roads.find(r => r.id === 20609629);
+  const bank = edgeFrame(street.pts.at(-2), street.pts.at(-4)).point;
+  const outer = [point(sillFront, -lip), bank(3.84, side * street.width / 2),
+    bank(9.36, side * street.width / 2)];
+  freemasonCurb(mass, shadows, borders, outer, side);
+  walks.shape([...outer, bank(9.36, side * (street.width / 2 + 0.56)),
+    bank(3.84, side * (street.width / 2 + 0.56)), point(0.58, -lip)]);
+
+  // Carry the three files back from the side street to a T joint
+  // across the heel of the boulevard ramp. Keep the tree side narrow.
+  const joint = sign => {
+    const toe = approach.at(approach.length, sign * side * approach.half);
+    const back = approach.at(approach.length + 2.12, sign * side * approach.half);
+    return side > 0 ? [back, toe] : [toe, back];
+  };
+  const end = joint(-1);
+  landingFlags(landings, ...joint(1), ...end, 2);
+  landingFlags(landings, ...end, leg.at(leg.length, -leg.half), leg.at(leg.length, leg.half), 3);
+}
+
 export function saintPaulsCrossings(paths, avenues, roadway, mass, shadows) {
   const { walks, bars } = avenues;
   const fittings = { rails: [], colliders: [] };
@@ -789,6 +887,20 @@ export function saintPaulsCrossings(paths, avenues, roadway, mass, shadows) {
     const station = wood ? end - 0.42 : start + 0.42, offset = side * 2.38;
     drains.push([...at(station, offset), turn]);
     inletSeat(drains.at(-1), roadway, mass, shadows);
+  }
+  const east = ramps.get(1324830700), northWalk = ramps.get(1477357009), southWalk = ramps.get(1477357008);
+  if (east && northWalk && southWalk) {
+    freemasonCorner(northWalk.last, east.first, 1, avenues, roadway, mass, shadows);
+    freemasonCorner(southWalk.first, east.last, -1, avenues, roadway, mass, shadows);
+
+    // Flare the short Rotunda landing into the through walk. The
+    // promenade resumes at this same cut, clear of the warning plate.
+    const path = paths.find(p => p.id === 392769158);
+    const ramp = southWalk.last;
+    const walk = rotundaJoint(path);
+    const heel = d => [ramp.at(ramp.length, d), ramp.at(ramp.length + 1.68, d)];
+    landingFlags(avenues.landings, ...heel(-ramp.half), ...heel(ramp.half));
+    landingFlags(avenues.landings, ...heel(ramp.half), walk(path.width / 2), walk(-path.width / 2));
   }
   const boulevard = ramps.get(1018874680), bute = ramps.get(1018874681);
   if (boulevard && bute) buteCorner(boulevard, bute, avenues, roadway, mass);
