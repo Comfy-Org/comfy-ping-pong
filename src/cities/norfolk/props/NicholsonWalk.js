@@ -8,9 +8,9 @@ import { banks, panels } from './WalkRuns.js';
 // Follow the face of the curb, grass on the right. Run each bank
 // continuously through its bends so only the pedestrian cuts drop.
 // The short pours share mitres with the stones on both sides of a turn.
-function bank(surfaces, mass, line, width = 0) {
+function bank(surfaces, mass, line, width = 0, raised = true) {
   const { borders, drains, shadows, walks } = surfaces;
-  banks(mass, borders, line, width, [1]);
+  banks(mass, borders, line, width, [1], raised);
   const { stations } = borders.at(-1);
   for (let i = 1; i < stations.length; i++) {
     const a = stations[i - 1], b = stations[i];
@@ -88,7 +88,9 @@ export function terraceLane(surfaces, mass, { pts, width }, rear, opposite) {
       landings.push({ at, length, width: 1.84, files });
     }
   }
-  sides([...run, ...pts.slice(10, 14)]);
+  // Continue the two channels to the west ladder at Whitaker.
+  const end = edgeFrame(pts.at(-3), pts.at(-2)).point(1.83);
+  sides([...run, ...pts.slice(10, -2), end]);
   return plates;
 }
 
@@ -276,4 +278,118 @@ export function nicholsonWalk(surfaces, mass, roads, path, nicholson, branches, 
   bank(surfaces, mass, [[120.5, -533.64], [129.89, -474.2]]);
   walks.shape([[111.02, -536.74], [107.4, -539.7], [102.34, -538.51], [110.89, -534.23]]);
   return whitakerCrossings(surfaces, roads, path, turn);
+}
+
+// The service drive crosses Whitaker between the community hall
+// and the long courts. Its two painted ladders are offset. Take the
+// corners from the actual ramp lips rather than the centreline node.
+export function hallLane(surfaces, mass, roads, path, buildings, court) {
+  const { landings, downtown, crossingBed } = surfaces;
+  const ramp = (id, hallSide) => landings.find(l => l.crossing === id &&
+    (l.at(0, 0)[1] > l.at(l.length, 0)[1]) === hallSide);
+  const west = ramp(1304456995, true), east = ramp(1304464018, true);
+  const lip = (l, side) => l.at(l.length, side * (l.width / 2 + 0.06));
+  const [left, right] = landings.filter(l => l.crossing === 1304456997)
+    .sort((a, b) => a.at(0, 0)[0] - b.at(0, 0)[0]);
+
+  // Along the hall both footways run hard against the carriageway.
+  // Keep the channel flush, including the four tight inside returns.
+  const street = roads.get(1276388033);
+  const axis = edgeFrame(...street.pts.slice(-2));
+  const side = (t, sign) => axis.point(axis.length - t, sign * street.width / 2);
+  const turn = (a, tip, b) => corner(surfaces, a, tip, b);
+  bank(surfaces, mass, [side(axis.length, 1), ...turn(side(5.24, 1), side(1.64, 1), lip(west, -1))], 0, false);
+  bank(surfaces, mass, [lip(east, 1), side(5.84, -1), side(axis.length, -1)], 0, false);
+  bank(surfaces, mass, turn(lip(ramp(1304456995, false), 1), [123.53, -466.4], lip(left, -1)), 0, false);
+  bank(surfaces, mass, turn(lip(right, 1), [131.11, -464.91], lip(ramp(1304464018, false), -1)), 0, false);
+  crossingBed.ribbon(street.pts.slice(-2), street.width, false);
+  panels(downtown, [...path(1272271745).slice(0, -1), east.at(0, 0)], 2.4);
+
+  hallGardens(surfaces, mass, buildings, west);
+  hallDrive(surfaces, mass, roads, court);
+}
+
+function hallGardens({ walks, grass, trees, shadows, courtFlags, courtSeat }, mass, buildings, west) {
+  // Meet the existing end walks of the four brick rows at their
+  // rounded tips. Carry the pale concrete through to the ramp heel.
+  const garden = [[10, -442.83], [30.2, -445.08], [50, -449.1],
+    [65.5, -450.12], [100.31, -455.73], [121.41, -459.13], west.at(0, 0)];
+  grass.shape([[7, -433], [105, -434], [123.2, -454.7], [122, -472],
+    [80, -474], [46, -470], [9, -453]]);
+  walks.ribbon(garden, 1.54);
+  const runs = garden.slice(1).map((b, j) => {
+    const a = garden[j];
+    courtFlags(mass, a, b, 1.54, 0.055, 0.055);
+    return edgeFrame(a, b);
+  });
+  for (const id of [407247192, 407247132, 407247116, 407247174]) {
+    const { ring } = buildings.find(b => b.id === id);
+    for (const i of [1, 3]) {
+      const wall = edgeFrame(ring[i], ring[(i + 1) % 4]);
+      const end = wall.point(i === 1 ? wall.length : 0, 5.1);
+      const run = runs.find(r => r.point(r.length)[0] >= end[0]);
+      const [x, z] = run.point(0), [u, v] = run.point(1);
+      const station = (end[0] - x) * (u - x) + (end[1] - z) * (v - z);
+      // Ease the middle connection past the existing shade tree.
+      const shift = id === 407247116 && i === 1 ? -0.58 : 0;
+      const join = run.point(Math.max(0, Math.min(station + shift, run.length)));
+      walks.ribbon([end, join], 1.42, false);
+      courtFlags(mass, end, join, 1.42, 0, 0.78);
+    }
+  }
+  // The seats face the path, set back into the wider lawn.
+  courtSeat(mass, garden[2], garden[1], 12.4);
+  courtSeat(mass, garden[4], garden[3], 9.4);
+  const sites = [[79.9, -454.49], [96, -452.83], [112.7, -455.42],
+    [140.34, -452.2], [155.4, -459.84], [203.4, -458.85]];
+  for (const [i, at] of sites.entries()) {
+    trees.push({ id: 12763880320 + i, at, size: 0.78, clearance: 3.45, spreading: true });
+    turfWell(mass, shadows, at, 0.92);
+  }
+}
+
+function hallDrive(surfaces, mass, roads, court) {
+  const { grass, crossingBed, walks, landings } = surfaces;
+  const lane = roads.get(1276388032), drive = roads.get(407836652);
+  const [, , join, back, centre, bend, mid, start] = lane.pts;
+  const main = edgeFrame(start, mid);
+  const trace = [main.point(2.64), mid, bend, centre, back, join, [227.5, -464.01]];
+  grass.shape([...trace, [226, -480], [134, -481], [133, -464]]);
+
+  // The two garden paths meet on a diagonal opposite the aisle.
+  // Taper the apron from that joint to a square, dropped curb.
+  const west = edgeFrame(centre, bend), east = edgeFrame(centre, back);
+  const width = 2.86, cut = width / 2 + 0.18, halfLane = lane.width / 2;
+  bank(surfaces, mass, [...trace.slice(0, 3), west.point(cut)], lane.width);
+  bank(surfaces, mass, [east.point(cut), ...trace.slice(4)], lane.width);
+  const l = west.point(cut, -halfLane), r = east.point(cut, halfLane);
+  const lip = edgeFrame(l, r), link = edgeFrame(...court);
+  const heel = d => link.point(link.length / 2 + d, -0.77);
+  const toe = d => lip.point(lip.length / 2 + d);
+  const span = edgeFrame(heel(0), toe(0)).length;
+  const at = (s, d) => {
+    const end = toe(d);
+    return heel(d).map((v, k) => v + (end[k] - v) * s / span);
+  };
+  walks.shape([l, r, heel(width / 2), heel(-width / 2)]);
+  landings.push({ at, length: span, width });
+  forkPans(mass, d => lip.point(0, d), d => lip.point(lip.length, d), 1, []);
+
+  // Round both cheeks of the hall drive and turn the curb in a
+  // semicircle at the closed end, concentric with the mapped aisle.
+  const { point, length } = edgeFrame(...drive.pts);
+  const half = drive.width / 2;
+  const head = Array.from({ length: 13 }, (_, i) => {
+    const angle = i * Math.PI / 12;
+    return point(length + half * Math.sin(angle), half * Math.cos(angle));
+  });
+  const near = corner(surfaces, point(5.12, -half), point(2.24, -half), [176.18, -461.94]);
+  const far = corner(surfaces, [188.45, -461.08], point(2.96, half), point(5.28, half));
+  bank(surfaces, mass, [[227.615, -461.913], [223.51, -461.74], [190.72, -460.93],
+    ...far, ...head, ...near, [166.99, -462.57], [150.41, -462.37], main.point(2.64, -lane.width / 2)]);
+  crossingBed.ribbon(drive.pts, drive.width, false);
+  crossingBed.disc(...drive.pts[1], half);
+  grass.shape([[134.64, -462.4], [136.67, -440.8], [170, -447], [179, -456], [179, -464.7]]);
+  grass.shape([[176, -463.8], [178, -444], [179.8, -422.5], [197.5, -425.6],
+    [216.77, -455.1], [220.1, -463.6]]);
 }

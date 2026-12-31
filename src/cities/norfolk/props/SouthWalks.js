@@ -2,7 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { boulevardRamps, boulevardRefuge, salterWalk, slipDrive, slipIsland, splitDrive, westBoulevard } from './VirginiaBeachWalk.js';
 import { rowDoors } from '../landmarks/YoungTerrace.js';
 import { boulevardFrontage } from './BoulevardFrontage.js';
-import { nicholsonWalk, saintPaulWalk, terraceLane } from './NicholsonWalk.js';
+import { hallLane, nicholsonWalk, saintPaulWalk, terraceLane } from './NicholsonWalk.js';
 import { salterPans, turfWell } from './SalterCorners.js';
 import { southCourts } from './SouthCourts.js';
 import { sillStones } from './EastCorners.js';
@@ -307,8 +307,7 @@ function courts(buildings, grass, walks, mass, nicholson, eastWalk, path) {
   link(nicholsonRows, [121.43, -470.92]);
   link(boulevardRows, [122, -572]);
   const south = link([407246949, 407247041, 407247131, 407247194], [223.26, -558.25]);
-  const gardens = { west: south, east: eastGarden };
-  link(whitakerRows);
+  const gardens = { west: south, east: eastGarden, hall: link(whitakerRows).slice(3, 5) };
   link([407247154], [413.42, -434.64]);
   grass.shape([[-9, -434], [9, -376], [123, -394], [118, -457], [69, -452], [14, -441]]);
   grass.shape([[1, -453], [-1, -522], [105, -536], [121, -469]]);
@@ -508,7 +507,8 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   pave(eastWalk.slice(1));
   grass.shape([...eastWalk, [306, -535.9], [304, -525], [124, -525]]);
   nicholsonBank(mass, borders, walks, crossingBed, curb);
-  for (const side of [-1, 1]) curb(1276388033, [road(1276388033)[2], [129.46, -452.45]], side, false);
+  hallLane({ downtown, grass, walks, borders, landings, trees, crossingBed, drains, shadows, courtFlags, courtSeat }, mass,
+    roads, path, plan.buildings, gardens.hall);
   drive(670454622, road(670454622).slice(0, 3));
   drive(20613035, [road(20613035)[1], [125.58, -545.39]]);
   drive(20612226, road(20612226).slice(1, 3));
