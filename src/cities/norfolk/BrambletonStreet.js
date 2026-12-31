@@ -1416,6 +1416,34 @@ function arrivalLoop(roads, loop, avenues, kerbs, asphalt, mass, turf) {
         side * (half + bend - (bend - d) * Math.cos(a))));
     }
     asphalt.shape([at(end + 1, side * 3.3), ...bank.map(f => f(0)), at(radius, side * 3.3)]);
+    // Follow the parking limit behind the west rank. On the east,
+    // the road itself turns into the angled lane. Offset its chords
+    // to meet the same cross-aisle kerb and stop before the paths.
+    const west = side < 0;
+    const parking = plan.areas.find(a => a.id === 407837865).ring;
+    const axis = [loop[1], loop[0], loop.at(-2), loop.at(-3)];
+    const inside = west ? parking.slice(2, 4) : vergeJoints(axis, false).slice(1).map(joint => joint(-3));
+    const [t, d] = toLocal(inside.at(-2)), [u, v] = toLocal(inside.at(-1));
+    const finish = at(-3.72, d + (v - d) * (-3.72 - t) / (u - t));
+    const returnLine = round([bank[0](0), ...inside.slice(0, -1).map(p => [...p, 1.78]), finish]);
+    const edge = vergeJoints(returnLine, false).map(joint => depth => joint(-side * depth));
+    edge[0] = bank[0];
+    const channel = west ? edge : edge.slice().reverse();
+    sidewalkCurb(mass, edge, 0.24, false, true);
+    for (let i = 1; i < channel.length; i++) gutter(mass, channel[i - 1], channel[i], true);
+    const course = depth => edge.map(p => p(depth));
+    if (!west) asphalt.shape([...course(0), ...course(-1.14).reverse()]);
+    brick.shape([...course(0.24), ...course(0.62).reverse()]);
+    const lawn = course(0.62);
+    const lawnRadius = outer + 3.07;
+    const arcEnd = Math.acos(-3.48 / lawnRadius);
+    for (let i = 0; i <= 20; i++) {
+      const angle = arcEnd + (turn - arcEnd) * i / 20;
+      lawn.push(at(lawnRadius * Math.cos(angle), side * lawnRadius * Math.sin(angle)));
+    }
+    lawn.push(at(tangent, side * (half + 3.1)), at(aisleAt(side * (half + bend)) - 1.12, side * (half + 3.1)));
+    turf.shape(lawn);
+
     // Follow the outer verge up to the level landing below the canopy.
     const sweep = Math.PI - turn - 0.43;
     for (let k = 1; k <= 30; k++) {
@@ -1423,7 +1451,7 @@ function arrivalLoop(roads, loop, avenues, kerbs, asphalt, mass, turf) {
       bank.push(d => at((outer + d) * Math.cos(a), side * (outer + d) * Math.sin(a)));
     }
     kerbs.ribbon(bank.map(f => f(0.14)), 0.42, false);
-    sidewalkCurb(mass, bank, 0.24);
+    sidewalkCurb(mass, bank, 0.24, false, true);
     borders.push({ stations: bank, width: 0.24 });
     brick.shape([...bank.map(f => f(0.24)), ...bank.map(f => f(1.64)).reverse()]);
     // Fan the scoring round the drive, with radial joints landing on
@@ -1480,10 +1508,6 @@ function arrivalLoop(roads, loop, avenues, kerbs, asphalt, mass, turf) {
     landings.push({ at: line, width, length: run.length });
     walks.ribbon([start, line(run.length, 0)], width, false);
   }
-  grass.shape([...arc(outer + 1.64, 2.72, 1.09, 20), at(16.75, -11.9),
-    at(16.75, -18.5), at(14.26, -20.8), at(-4.32, -20.8)]);
-  grass.shape([...arc(outer + 1.64, -1.08, 1.72, 24), at(-4.32, 23.1),
-    at(7.8, 21.7), at(16.4, 16.14), at(16.4, 11.2)]);
   walks.shape([...apron, [-66, -276], [-51, -273], [-44.78, -273.26], [-40.09, -274.99], [-28, -283.64]]);
 }
 
@@ -1537,6 +1561,8 @@ function hotelDrives(roads, { walks, borders, brambleton }, kerbs, asphalt, mass
         // Return the outside kerb into the parking row, dropping
         // its ends at the through walk and the first open bay.
         sidewalkCurb(mass, bank, 0.22);
+        const channel = side > 0 ? bank : bank.slice().reverse();
+        for (let k = 1; k < channel.length; k++) gutter(mass, channel[k - 1], channel[k], true);
         borders.push({ stations: bank, width: 0.22 });
       }
     }
@@ -1560,20 +1586,17 @@ function hotelDrives(roads, { walks, borders, brambleton }, kerbs, asphalt, mass
   // Round the two flared corners against the through walk. Keep
   // the back edge tangent to the existing quarter-circle returns.
   const stations = [...inner[0], ...inner[1].slice().reverse()];
-  const loop = d => round(stations.map((f, i) => {
-    const p = f(d);
-    return i === 0 || i === stations.length - 1 ? [...p, 0.86 - d] : p;
-  }));
-  const outer = loop(0), inside = loop(0.22), top = loop(0.03), back = loop(0.19);
+  const outer = round(stations.map((f, i) =>
+    i === 0 || i === stations.length - 1 ? [...f(0), 0.86] : f(0)));
   // Bridge to the mapped aisle even where its centreline bends
   // away from the tangent between the two curb returns.
   asphalt.shape([aisle[0], inner[0].at(-1)(0.16), inner[1].at(-1)(0.16), aisle[1]]);
   turf.shape(outer);
-  for (let i = 0; i < outer.length; i++) {
-    const j = (i + 1) % outer.length;
-    const strip = (a, b) => [a[i], a[j], b[j], b[i]];
-    mass.loft(strip(outer, inside), strip(top, back), 0, 0.105, FRONTAGE.cornice, { cap: true });
-  }
+  // Cut both kerbs and the dished drive channels on the same mitres.
+  // Leave the long side along the public walk free of a road gutter.
+  const stones = vergeJoints(outer).map(at => d => at(-d));
+  sidewalkCurb(mass, [...stones, stones[0]], 0.22, false, false);
+  for (let i = 1; i < stones.length; i++) gutter(mass, stones[i - 1], stones[i], true);
 }
 
 // A short service aisle ends in a squared loading apron. Suppress
@@ -2468,7 +2491,7 @@ function avenueCorners(roads, kerbs, asphalt) {
 // The two carriageways diverge slightly in front of Scope. Wrap
 // both ends of the divider with asphalt right up to the rounded
 // kerb, and keep the channel inside the yellow edge lines.
-function arenaDivider(left, right, asphalt, walks, { shrubs, shadows, street }) {
+function dividerEnds(left, right, asphalt, walks) {
   for (const end of [false, true]) {
     const nose = line => end ? line.slice(-7) : line.slice(0, 7).reverse();
     const a = nose(left), b = nose(right);
@@ -2490,7 +2513,9 @@ function arenaDivider(left, right, asphalt, walks, { shrubs, shadows, street }) 
     });
     walks.shape([...l, ...r.slice(0, -1).reverse(), ...round.reverse()]);
   }
+}
 
+function arenaDivider(left, right, { shrubs, shadows, street }) {
   // Keep the planting centred in the existing groups, low enough
   // to see the feet of the forks from the opposite carriageway.
   const centre = n => (left[n][1] + right[n][1]) / 2;
@@ -2529,6 +2554,22 @@ function medianBeds(mass, left, right) {
       mass.loft(loop(0.83), loop(0.36), height * 0.8, height, leaves, { cap: true });
     }
   }
+}
+
+function vergeJoints(lawn, closed = true) {
+  // Cut adjacent bevels on the same bisector. Continue the first
+  // and last normals at an open end.
+  const edges = lawn.map(([x, z], i) => {
+    const [u, v] = lawn[(i + 1) % lawn.length];
+    const length = Math.hypot(u - x, v - z);
+    return [(v - z) / length, (x - u) / length];
+  });
+  return lawn.map(([x, z], i) => {
+    const [a, b] = edges.at(!closed && !i ? 0 : i - 1);
+    const [u, v] = edges[!closed && i === lawn.length - 1 ? i - 1 : i];
+    const scale = 1 / (1 + a * u + b * v);
+    return d => [x + d * (a + u) * scale, z + d * (b + v) * scale];
+  });
 }
 
 function treeVerge({ brick, brambleton: { narrow } }, kerbs, mass, turf) {
@@ -2571,19 +2612,7 @@ function treeVerge({ brick, brambleton: { narrow } }, kerbs, mass, turf) {
   turf.shape(lawn);
   kerbs.ribbon([...lawn, lawn[0]], 0.68, false);
 
-  // Cut adjacent bevels on the same bisector. Separate rectangular
-  // stones would leave triangular gaps around each tree pocket.
-  const edges = lawn.map(([x, z], i) => {
-    const [u, v] = lawn[(i + 1) % lawn.length];
-    const length = Math.hypot(u - x, v - z);
-    return [(v - z) / length, (x - u) / length];
-  });
-  const joints = lawn.map(([x, z], i) => {
-    const [a, b] = edges.at(i - 1), [u, v] = edges[i];
-    const scale = 1 / (1 + a * u + b * v);
-    return d => [x + d * (a + u) * scale, z + d * (b + v) * scale];
-  });
-  const stones = joints.map(at => d => at(d - 0.16));
+  const stones = vergeJoints(lawn).map(at => d => at(d - 0.16));
   sidewalkCurb(mass, [...stones, stones[0]], 0.32, false, false);
 }
 
@@ -2905,7 +2934,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
       if (edges.length !== 2) return;
       const mid = (edges[0] + edges[1]) / 2, half = Math.abs(edges[1] - edges[0]) * scale / 2;
       return [[x, mid - half], [x, mid + half]];
-    }, scope ? gardens.turf : grass, kerbs, mass, scope ? arenaGutter : from > 0 ? eastGutter : undefined);
+    }, scope ? gardens.turf : grass, kerbs, mass, from < 0 ? arenaGutter : eastGutter);
     if (from === 104) {
       // Flush concrete between the two bevels through the narrow
       // section, giving way to lawn as the turning pockets close.
@@ -2940,7 +2969,8 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
       }
     }
     if (from < 0) {
-      if (scope) arenaDivider(left, right, asphalt, walks, gardens);
+      dividerEnds(left, right, asphalt, walks);
+      if (scope) arenaDivider(left, right, gardens);
       else medianBeds(mass, left, right);
       // Join the two asphalt ribbons at the flat crossing apron. End
       // each pour at the nose so it cannot cover the planted interior.
