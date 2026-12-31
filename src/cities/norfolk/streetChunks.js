@@ -51,8 +51,11 @@ export const stationProps = filteredProps(avenueProps, mesh =>
 export const sidewalkProps = filteredProps(avenueProps, mesh => mesh.userData.lodLimit ?? true);
 
 // Fully indexed parking hardware, trunks and shoots need no remapping.
-// Keep all avenue tiers for the unindexed planting batches.
 const unindexedProps = filteredProps(avenueProps, mesh => !mesh.geometry.index);
+// A single nearby site keeps the whole row at its finest selected tier.
+// Reuse corners earlier on the dense avenue crowns, tree wells and parking
+// islands. Keep the same margins on approach and retreat as other avenues.
+const plantingLOD = { ...unindexedProps.instanceLOD, midAt: 16, farAt: 32, distantAt: 80 };
 
 // Each row gives a fixed surface, grouping radius and optional triangle cap.
 // Measure the runs before sharing corners so camera and sun keep the same cuts.
@@ -89,7 +92,7 @@ const loadScope = () => import('./ScopeDistrict.js');
 // Long rows of castings and trees often extend past the sun's frustum.
 // Share the download and cull the shadow list independently of the camera.
 const streetRows = { load: () => import('./props/StreetProps.js'), cullInstances: 'separate' };
-const treeProps = { ...unindexedProps, ...streetRows };
+const avenueTrees = { ...streetRows, instanceLOD: plantingLOD };
 // Turned metal profiles lose only collapsed faces at mid. Keep the
 // original index up close and hold the compact one down to 20 m on return.
 const castingLOD = { ...midLOD, midAt: 32 };
@@ -464,7 +467,7 @@ export function streetChunks(street, shadows, benches, mass) {
       cameraOnly: true, cullRanges: 'compact', rangeLOD,
       rangeSize: ({ geometry }) => nearbyPartRanges(geometry.attributes.position.array,
         { trianglesPerPart: 2, radius: 8, maxParts: 4 }),
-      instanceLOD: unindexedProps.instanceLOD,
+      instanceLOD: plantingLOD,
       build: ({ surfaceLots, paintBays }, { avenues, ...surfaces }) => {
         const { paving, fittings } = surfaceLots(plan, avenues, { ...surfaces, mass, shadows, colliders: street.colliders });
         if (!paving.empty) fittings.add(groundMesh(street, paving, bayAsphalt(paintBays), 'Parking asphalt'));
@@ -779,12 +782,13 @@ export function streetChunks(street, shadows, benches, mass) {
     rails('granby', -175, -161, 286, 403),
     rails('quay', -191, 86, 1010, 1099),
     // The downtown pass records all trunk colliders in site order and
-    // prepares the two rows below. Use the same height-aware tiers for
-    // the scattered crowns and trim the merged Monticello planters separately.
+    // prepares the two rows below. Keep the wider tiers for the simpler
+    // scattered crowns and trim the merged Monticello planters separately.
     {
       id: 'trees-downtown',
       bounds: WALK,
-      ...treeProps,
+      ...unindexedProps,
+      ...streetRows,
       // Split at gaps between Monticello planters. Cap dense runs within
       // each bed so the camera and sun can trim mulch below tall flowers.
       cullRanges: true,
@@ -797,13 +801,13 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'trees-brambleton',
       bounds: { minX: -440, maxX: 440, minZ: -280, maxZ: 50, minY: -4, maxY: 16 },
-      ...treeProps,
+      ...avenueTrees,
       build: ({ brambletonTrees }) => treeRow('Brambleton trees', street.trees.avenue, brambletonTrees),
     },
     {
       id: 'trees-saint-pauls',
       bounds: { minX: -100, maxX: 440, minZ: -440, maxZ: 440, minY: -4, maxY: 16 },
-      ...treeProps,
+      ...avenueTrees,
       build: ({ boulevardTrees }) => treeRow('Saint Pauls trees', street.trees.boulevard, boulevardTrees),
     },
   ].filter(Boolean), { shareLoads: true });
