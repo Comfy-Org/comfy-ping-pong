@@ -59,8 +59,9 @@ export function northCorners({ path, pave, northCrossings, landings, borders, br
       const { at } = ramp;
       ramp.at = (t, d) => at(t, d - 1.39);
     }
-    if ((id === 611704396 && z > 620) || id === 1216905205 || ramp.length < 1.4) continue;
-    if (id === 1492977165) warning(plates, ramp, 1.1, z < 523 ? -0.62 : 0.62);
+    if ((id === 611704396 && z > 620) || ramp.length < 1.4) continue;
+    if (id === 1216905205) warning(framed, ramp, 1.41);
+    else if (id === 1492977165) warning(plates, ramp, 1.1, z < 523 ? -0.62 : 0.62);
     else if (id === 1492977166) warning(plates, ramp, 1.42);
     else if ((id === 613609609 && x > -167) || id === 1493526848) warning(plates, ramp, 1.1, 0.42);
     else if (id === 1216905209 || id === 1493526850) warning(framed, ramp);
@@ -134,12 +135,6 @@ export function northCorners({ path, pave, northCrossings, landings, borders, br
   grass.shape([[273.76, 502.56], [279.97, 500.5], [280.83, 513.74],
     [282.31, 517.48], [285.41, 520.7], [292.48, 522.35],
     [284.77, 526.91], [276.16, 521.36], [273.4, 514.54]]);
-  grass.shape([[290.22, 528.74], [297.46, 524.63], [299.95, 524.47],
-    [300.36, 529.24], [293.18, 529.34]]);
-  brick.shape([[306.89, 534.68], [305.97, 521.58], [306.1, 517.11],
-    [315.36, 513.07], [314.41, 533.72]]);
-  lip([[306.18, 522.06], [306.73, 529.89]], 1);
-  lip([[302.14, 535.1], [302.48, 540.06]], -1);
   return plates;
 }
 
