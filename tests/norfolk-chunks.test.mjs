@@ -1577,7 +1577,7 @@ test('parking surface layers preserve lot boundaries, textured bays and stripe o
 
 // Move above the first site so the same instance sets the exact distance
 // on both sides of each boundary, even for wide, rotated planting beds.
-function checkPlantingTiers(chunks, mesh, view, shadow) {
+function checkPlantingTiers(chunks, mesh, view, shadow, count = 1) {
   const [near, mid, far, distant] = levelsThrough(mesh.geometry, 3);
   assert.notEqual(far, mid);
   assert.notEqual(distant, far);
@@ -1603,7 +1603,7 @@ function checkPlantingTiers(chunks, mesh, view, shadow) {
     [57, distant], [55, far], [21, far], [19, mid], [5, mid], [3, near],
   ]) {
     chunks.update({ x, y: bounds.max.y + height, z }, view, shadow);
-    assert.equal(mesh.count, 1);
+    assert.equal(mesh.count, count);
     assert.ok(mesh.geometry === expected, `${mesh.name} at ${height} m`);
   }
 }
@@ -2476,29 +2476,36 @@ test('Monticello tree wells leave both gaps clear for the camera and sun', () =>
   checkPlanterRanges(mesh, sites);
 });
 
+async function plantRows(street, sites) {
+  const shadows = new Shadows(), chunks = streetChunks(street, shadows);
+  const { treeLayers } = await chunks.prefetchId('trees-downtown');
+  await chunks.preloadLayers(treeLayers(sites, street.podium.groundAt, shadows));
+  return chunks;
+}
+
 test('Monticello wells and station beds share one draw across disjoint camera and sun cuts', async t => {
   stubStreetCanvas(t);
-  const pots = [0, 15].map((z, id) => ({ id, at: [0, z], planter: true, guardRadius: 0.94 }));
+  const pots = [0, 15].map((z, id) => ({ id, at: [-84, 12 + z], planter: true, guardRadius: 0.94 }));
   const beds = [30, 45].map((z, id) => ({
-    id: id + 2, at: [0, z], stationBed: { centre: -0.19, halfWidth: 0.53, halfLength: 1.44, skew: 0.013 },
+    id: id + 2, at: [-84, 12 + z], stationBed: { centre: -84.19, halfWidth: 0.53, halfLength: 1.44, skew: 0.013 },
   }));
   const sites = [pots[0], beds[0], pots[1], beds[1]];
-  const street = { group: new Group(), podium: { groundAt: () => 0 } };
-  const chunks = streetChunks(street, new Shadows());
-  const { group, colliders } = await chunks.preloadId('trees-downtown', sites);
-  isolateChunk(chunks, 'trees-downtown');
+  const street = { group: new Group(), podium: { groundAt: () => STREET } };
+  const chunks = await plantRows(street, sites);
+  const { colliders } = chunks.get('trees-downtown');
+  const { group: mesh } = chunks.get('monticello-planters');
+  const { box } = isolateChunk(chunks, 'monticello-planters');
+  assert.ok(box.containsBox(new Box3().setFromObject(mesh)));
   assert.deepEqual(colliders.map(c => (c.minZ + c.maxZ) / 2), sites.map(site => site.at[1]));
-  const fixed = group.children.filter(m => !m.isInstancedMesh);
-  assert.equal(fixed.length, 1);
-  const [{ geometry }] = fixed;
+  const { geometry } = mesh;
   const { index, drawRange, attributes } = geometry;
   assert.ok(index.count > attributes.position.count);
   const original = index.array.slice();
-  const view = z => new Box3(new Vector3(-2, -1, z - 2), new Vector3(2, 3, z + 2));
-  const at = { x: 0, z: 0 };
+  const view = z => new Box3(new Vector3(-86, -2, z + 10), new Vector3(-82, 3, z + 14));
+  const at = { x: -84, z: 12 };
   const draw = (camera, sun) => {
     chunks.update(at, camera, sun);
-    assert.ok(fixed[0].visible && drawRange.count > 0);
+    assert.ok(mesh.visible && drawRange.count > 0);
     return index.array.slice(drawRange.start, drawRange.start + drawRange.count);
   };
   const near = draw(view(0)), far = draw(view(45));
@@ -2507,7 +2514,7 @@ test('Monticello wells and station beds share one draw across disjoint camera an
   assert.deepEqual(both.slice(0, near.length), near);
   assert.deepEqual(both.slice(near.length), far);
   chunks.update(at, view(7), view(37));
-  assert.equal(fixed[0].visible, false);
+  assert.equal(mesh.visible, false);
   chunks.update(at);
   assert.deepEqual(index.array, original);
 });
@@ -2531,8 +2538,8 @@ test('downtown trunks, crowns and lobes submit only trees inside the light', asy
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const sites = [0, 50, 100].map((x, id) => ({ id, at: [x, 0] }));
   const street = { group: scene, podium: { groundAt: () => 0 } };
-  const chunks = streetChunks(street, new Shadows());
-  const { group, colliders } = await chunks.preloadId('trees-downtown', sites);
+  const chunks = await plantRows(street, sites);
+  const { group, colliders } = chunks.get('trees-downtown');
   isolateChunk(chunks, 'trees-downtown');
   const stop = chunks.watch(scene, camera, light);
   camera.position.set(0, 5, 15);
@@ -2560,13 +2567,41 @@ test('downtown trunks, crowns and lobes submit only trees inside the light', asy
   stop();
 });
 
+test('the plaza grove keeps its own crown tiers and leaves distant trunks in survey order', async t => {
+  stubStreetCanvas(t);
+  const sites = [
+    { id: 1, at: [-100, 0] },
+    { id: 2, at: [32, 47], grove: true, size: 0.87, clearance: 3.52 },
+    { id: 3, at: [-150, 0] },
+  ];
+  const street = { group: new Group(), podium: { groundAt: () => 0 } };
+  const chunks = await plantRows(street, sites);
+  const { group: downtown, colliders } = chunks.get('trees-downtown');
+  const { group: grove } = chunks.get('trees-plaza');
+  const { box } = chunks.chunks.get('trees-plaza');
+  assert.ok(box.containsBox(new Box3().setFromObject(grove)));
+  assert.deepEqual(colliders.map(c => (c.minX + c.maxX) / 2), sites.map(s => s.at[0]));
+  assert.equal(downtown.getObjectByName('tree trunks').count, 2);
+  assert.ok(grove.children.every(m => m.count === 3 && m.castShadow && m.receiveShadow));
+  for (const id of chunks.chunks.keys()) {
+    if (!['trees-downtown', 'trees-plaza'].includes(id)) chunks.chunks.delete(id);
+  }
+  const crown = grove.children.find(m => !m.geometry.index);
+  checkPlantingTiers(chunks, crown, box, undefined, 3);
+  const far = new Box3().setFromObject(downtown);
+  chunks.update({ x: -100, z: 0 }, far);
+  assert.ok(!grove.visible && downtown.visible);
+  chunks.update({ x: -100, z: 0 }, far, box);
+  assert.ok(grove.visible && downtown.visible);
+});
+
 test('planted tree wells enter the collapsed-face tier before sharing corners', async t => {
   stubStreetCanvas(t);
   const id = 'trees-saint-pauls';
   const boulevard = [{ id: 1, at: [130, 0], size: 1, boulevard: { turn: 0, radius: 0.45 } }];
-  const street = { group: new Group(), trees: { boulevard }, podium: { groundAt: () => 0 } };
+  const street = { group: new Group(), podium: { groundAt: () => 0 } };
   const chunks = streetChunks(street, new Shadows());
-  const { group } = await chunks.preloadId(id);
+  const { group } = await chunks.preloadId(id, boulevard);
   const { box } = isolateChunk(chunks, id);
   const well = group.getObjectByName('Saint Pauls tree wells');
   const [near, mid] = levelsThrough(well.geometry, 1);
@@ -2581,10 +2616,10 @@ test('avenue crowns and shoots keep their own colors as the camera and sun move 
     const sites = [130, 180, 230].map((x, i) => ({
       id: i + 1, at: [x, 0], size: 1, boulevard: { turn: 0, radius: 0.3 },
     }));
-    const street = { group: new Group(), trees: { avenue: sites, boulevard: sites }, podium: { groundAt: () => 0 } };
+    const street = { group: new Group(), podium: { groundAt: () => 0 } };
     scene.add(street.group);
     const chunks = streetChunks(street, new Shadows());
-    const { group } = await chunks.preloadId(id);
+    const { group } = await chunks.preloadId(id, sites);
     isolateChunk(chunks, id);
     const leaves = group.children.filter(mesh => mesh.instanceColor);
     assert.equal(leaves.length, 2);
@@ -2638,7 +2673,7 @@ test('each Monticello station bed has its own camera and shadow range', () => {
 });
 
 function checkPlanterRanges(mesh, sites) {
-  const { rangeSize } = streetChunks({ group: new Group() }).chunks.get('trees-downtown');
+  const { rangeSize } = streetChunks({ group: new Group() }).chunks.get('monticello-planters');
   const chunks = new CityChunks(new Group(), []);
   chunks.addStatic('row', new Group().add(mesh), { cullRanges: true, rangeSize });
   const view = z => new Box3(new Vector3(-2, -1, z - 2), new Vector3(2, 3, z + 2));
