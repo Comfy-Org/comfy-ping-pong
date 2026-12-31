@@ -3,6 +3,13 @@ import { nearbyPartRanges, nearbyTriangleRanges } from '../shared/StaticRange.js
 import { FLAG_COUNT, SEAT_PITCH } from './landmarks/Terrace.js';
 import * as surface from './materials.js';
 
+// The track turn and approach plantings join the street batches before
+// the podium is built. The exhibition roof joins the shared building draw.
+export { paveApproach } from './Median.js';
+export { plazaApproach, plazaFork } from './PlazaApproach.js';
+export { garagePlanting } from './landmarks/ScopeGarage.js';
+export { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
+
 // Install the podium between the arena and the gardens to preserve
 // the original paving, shadow and bench order.
 export { buildPodium } from './landmarks/Podium.js';

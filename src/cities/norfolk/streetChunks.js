@@ -239,6 +239,10 @@ export function streetChunks(street, shadows, benches, mass) {
   const rangeLOD = { ...walkTiers, includeHeight: true };
   const roadRanges = { radius: 24, cap: 48, compact: true, rangeLOD };
   const roadBounds = { minX: -740, maxX: 848, minZ: -1476, maxZ: 1070 };
+  // The rails turn at the plaza and continue past both boarding zones.
+  // Split each parallel strip at bends and when it restarts at the far end.
+  const trackBounds = { minX: -161, maxX: 86, minZ: 100, maxZ: 712 };
+  const trackRanges = { radius: 6, cap: 24, compact: true, rangeLOD };
   const courtLayer = pavingLayer(loadDowntown);
   const plazaLayer = pavingLayer(loadScope, 0);
   const lawnLayer = pavingLayer(loadScope);
@@ -377,6 +381,12 @@ export function streetChunks(street, shadows, benches, mass) {
       cameraOnly: true, cullRanges: true, rangeSize: 4,
       build: (_, paint) => ({ group: groundMesh(street, paint, yellow(), 'Scope garage divider') }),
     },
+    // The verge collects islands and courts far beyond the plaza itself.
+    lawnLayer('scope-verge', 'Scope verge', greenTurf, 8,
+      { minX: -610, maxX: 616, minZ: -606, maxZ: 1073 },
+      { radius: 16, cap: 48, compact: true, rangeLOD }),
+    walkLayer('track-paving', 'Tide track paving', granbyPavers, 1.92, trackBounds, trackRanges),
+    walkLayer('rail-grooves', 'Tide rail grooves', asphalt, 1, trackBounds, trackRanges),
     // Install the station while the shared paving and rail beds are open.
     // The long overhead wires trim one rod at a time. Pair nearby fittings.
     {

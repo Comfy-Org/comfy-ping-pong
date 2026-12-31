@@ -6,18 +6,7 @@ import { bar } from './landmarks/NorthTrim.js';
 import { FRONTAGE } from './materials.js';
 import { visitorId } from './landmarks/VisitorCentre.js';
 import { banks, panels } from './props/WalkRuns.js';
-
-// Parallel to the mapped diagonal walks. Measure across from the
-// track centre, along from the middle of the boarding zone.
-const at = (d, t) => [0.8 * t + 0.6 * d - 4, 672.33 + 0.6 * t - 0.8 * d];
-const inner = 3.42, outer = 7.3, first = -20, last = 31, run = 4, rise = 0.26;
-
-export function squareRise(x, z) {
-  const d = Math.abs(0.6 * (x + 4) - 0.8 * (z - 672.33));
-  const t = 0.8 * (x + 4) + 0.6 * (z - 672.33);
-  if (d < inner || d > outer || t <= first || t >= last) return 0;
-  return rise * Math.min(1, (t - first) / run, (last - t) / run);
-}
+import { at, inner, outer, first, last, run, rise } from './MacArthurSquareLayout.js';
 
 // Continue the quarter turn from City Hall, then ease east into
 // Plume. Offset each running rail along the normal of the same cubic.
