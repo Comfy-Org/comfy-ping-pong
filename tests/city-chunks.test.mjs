@@ -3835,6 +3835,68 @@ function separatedWalls(runSize = 512) {
   return { geometry, sizes: [1, 1, ...Array(256).fill(runSize), 1, 1], right: middle + 6 };
 }
 
+test('compact union keeps camera and sun ranges once in source order as either frustum moves', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const { geometry, sizes } = separatedWalls(2);
+  const mesh = new Mesh(geometry);
+  mesh.castShadow = light.castShadow = true;
+  chunks.addStatic('walls', mesh, { cullRanges: 'compactUnion', rangeSize: sizes });
+  const { drawRange, index } = mesh.geometry;
+  const drawn = () => [...index.array.subarray(0, drawRange.count)];
+  assert.notEqual(index, geometry.index);
+  const stop = chunks.watch(scene, camera, light);
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true } };
+  const frame = () => scene.onBeforeRender(renderer, scene, camera);
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  aimSun(light, 10);
+  frame();
+  const both = [0, 1, 2, 3, 4, 5, 3, 4, 5, 0, 1, 2];
+  assert.deepEqual(drawn(), both);
+  const version = index.version;
+  frame();
+  assert.equal(index.version, version);
+  aimSun(light, 0);
+  frame();
+  assert.deepEqual(drawn(), [0, 1, 2, 0, 1, 2]);
+  camera.position.x = 10;
+  camera.updateMatrixWorld();
+  frame();
+  assert.deepEqual(drawn(), both);
+  renderer.shadowMap.enabled = false;
+  frame();
+  assert.deepEqual(drawn(), [3, 4, 5, 3, 4, 5]);
+  renderer.shadowMap.enabled = true;
+  frame();
+  assert.deepEqual(drawn(), both);
+  stop();
+  chunks.update(at(0));
+  assert.deepEqual(index.array, geometry.index.array);
+});
+
+test('compact union inherits camera and light planes independently across blocks and a short tail', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const vertices = [], boxes = [];
+  for (let i = 0; i < 1025; i++) {
+    const x = i % 32, y = Math.floor(i / 32);
+    vertices.push(x, y, -3, x + 0.5, y, -3, x, y + 0.5, -3);
+    boxes.push(new Box3(new Vector3(x, y, -3), new Vector3(x + 0.5, y + 0.5, -3)));
+  }
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(vertices, 3)));
+  chunks.addStatic('grid', mesh, { cullRanges: 'compactUnion', rangeSize: 1 });
+  const frustum = (x, y) => new Frustum().setFromProjectionMatrix(
+    new Matrix4().makeOrthographic(x, x + 12, y + 16, y, 1, 8));
+  const { index, drawRange } = mesh.geometry;
+  for (const [view, light] of [[frustum(1, 4), frustum(16, 7)], [frustum(8, 0), frustum(0, 16)],
+    [frustum(2, 6), frustum(5, 3)], [frustum(40, 0), frustum(0, 32)]]) {
+    chunks.update(at(0), view, light);
+    const expected = boxes.flatMap((box, i) => view.intersectsBox(box) || light.intersectsBox(box)
+      ? [3 * i, 3 * i + 1, 3 * i + 2] : []);
+    assert.deepEqual([...index.array.subarray(0, drawRange.count)], expected);
+  }
+});
+
 test('paged camera and sun draws skip long gaps in the original index and restore the union', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);

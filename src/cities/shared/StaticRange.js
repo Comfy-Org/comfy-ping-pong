@@ -662,8 +662,21 @@ function sameIndices(a, b) {
   return true;
 }
 
-// Camera-only batches can also skip gaps between visible runs. Keep one
-// private index and reuse its unchanged slots, including after a short draw.
+// Each half of the mask carries one frustum's unresolved planes. A
+// missing half means that frustum rejected the parent. Either frustum
+// containing a whole run is enough to accept all of its descendants.
+const UNION_PLANES = ALL_PLANES | (ALL_PLANES << 6);
+function clipUnion(view, box, mask, leaf, _hint, shadow) {
+  const camera = mask & ALL_PLANES, light = mask >> 6;
+  const a = camera ? clipMask(view, box, camera, leaf) : -1;
+  if (a === 0 || (leaf && a > 0)) return a;
+  const b = light ? clipMask(shadow, box, light, leaf) : -1;
+  if (b === 0) return 0;
+  return (Math.max(0, a) | (Math.max(0, b) << 6)) || -1;
+}
+
+// Keep one private index and reuse its unchanged slots, including after
+// a short draw. A shared camera and light index keeps source order.
 function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundaries }, start, end, step, indices, lod) {
   const { index, attributes: { position }, drawRange: { count } } = geometry;
   const ArrayType = position.count > 65535 ? Uint32Array : Uint16Array;
@@ -686,15 +699,17 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
   let destinations, validSlots = boxes.length;
   // Tiered ranges also depend on camera position.
   // A manual update or reset must invalidate the previous packed order.
-  let packedView, packedRevision, packedCount;
+  let packedView, packedShadow, packedRevision, packedCount;
   return (view, shadow, pass, camera) => {
-    const revision = view && pass?.view === view ? (tiers ? pass.cameraChangedAt : pass.viewRevision) : undefined;
-    if (revision !== undefined && view === packedView && revision === packedRevision) {
+    const revision = view && pass?.view === view
+      ? (shadow ? pass.visibilityRevision : tiers ? pass.cameraChangedAt : pass.viewRevision) : undefined;
+    if (revision !== undefined && view === packedView && shadow === packedShadow && revision === packedRevision) {
       setWindow(geometry, start, packedCount);
       return packedCount > 0;
     }
     const y = tiers && lod.includeHeight && Number.isFinite(camera.y) ? camera.y : null;
-    const clip = clipperFor(view);
+    const clip = shadow ? clipUnion : clipperFor(view);
+    const planes = shadow ? UNION_PLANES : ALL_PLANES;
     // A clipped run can end on a different edge than its neighboring
     // blocks. Keep each level's plane hint local to this traversal.
     let blockHint = 0, runHint = 0, rangeHint = 0;
@@ -702,7 +717,7 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
     // On large batches, resolve common planes once using the bounds already
     // measured at installation. Small batches start at the block level.
     const batchMask = !view ? 0 : blocks.length > COMPACT_RUNS_PER_BLOCK
-      ? clip(view, bounds, ALL_PLANES) : ALL_PLANES;
+      ? clip(view, bounds, planes, false, 0, shadow) : planes;
     const limit = batchMask < 0 ? 0 : boxes.length;
     let blockMask = batchMask;
     for (let base = 0, stop; base < limit; base = stop) {
@@ -710,7 +725,7 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
         // A final block with only one run has the same bounds as that
         // run. Inherit the batch planes, never the previous block's mask.
         blockMask = base + COMPACT_RUN < limit
-          ? clip(view, blocks[base / COMPACT_BLOCK], batchMask, false, blockHint) : batchMask;
+          ? clip(view, blocks[base / COMPACT_BLOCK], batchMask, false, blockHint, shadow) : batchMask;
         if (blockMask < 0) {
           blockHint = -blockMask;
           stop = base + COMPACT_BLOCK;
@@ -720,7 +735,7 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
       // A contained block can go straight to the ordered index copy.
       stop = Math.min(base + (blockMask ? COMPACT_RUN : COMPACT_BLOCK), boxes.length);
       const mask = blockMask && base < groupLimit
-        ? clip(view, groups[base / COMPACT_RUN], blockMask, false, runHint) : blockMask;
+        ? clip(view, groups[base / COMPACT_RUN], blockMask, false, runHint, shadow) : blockMask;
       if (mask < 0) {
         runHint = -mask;
         continue;
@@ -740,7 +755,7 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
       }
       for (let i = base; i < stop; i++) {
         if (mask) {
-          const hit = clip(view, boxes[i], mask, true, rangeHint);
+          const hit = clip(view, boxes[i], mask, true, rangeHint, shadow);
           if (hit < 0) {
             rangeHint = -hit;
             continue;
@@ -782,6 +797,7 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
       queueUpload(packed, first, last);
     }
     packedView = revision === undefined ? undefined : view;
+    packedShadow = revision === undefined ? undefined : shadow;
     packedRevision = revision;
     packedCount = view ? next - start : count;
     setWindow(geometry, start, packedCount);
