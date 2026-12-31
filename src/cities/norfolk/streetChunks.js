@@ -1,5 +1,6 @@
 import { CircleGeometry, Group, Mesh, PlaneGeometry } from 'three';
 import { staticMeshTiers } from '../shared/DistanceLOD.js';
+import { indexStaticRanges } from '../shared/IndexedRanges.js';
 import { indexStaticTriangles } from '../shared/StaticTriangles.js';
 import { CityChunks } from '../shared/CityChunks.js';
 import { nearbyPartRanges, nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
@@ -53,26 +54,29 @@ export const sidewalkProps = filteredProps(avenueProps, mesh => mesh.userData.lo
 // Keep all avenue tiers for the unindexed planting batches.
 const unindexedProps = filteredProps(avenueProps, mesh => !mesh.geometry.index);
 
-// Resolve each venue's materials only once its scene has loaded.
-// Each row gives the material, grouping radius and optional triangle cap.
-function venueRanges(surfaces) {
-  let ranges;
+// Each row gives a fixed surface, grouping radius and optional triangle cap.
+// Measure the runs before sharing corners so camera and sun keep the same cuts.
+function venueRanges(surfaces, build) {
+  let size;
   return {
     cullRanges: true,
-    rangeSize({ geometry, material, castShadow }) {
-      if (!ranges) {
-        ranges = new Map();
-        for (const row of surfaces()) ranges.set(row[0], row);
-      }
-      const range = ranges.get(material);
-      if (range) {
-        const [, radius, maxTriangles] = range;
-        return nearbyTriangleRanges(geometry.attributes.position.array, radius, maxTriangles, geometry.index?.array);
-      }
-      // Test remaining small glass batches a pane at a time.
-      const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
-      if (material.transparent && !castShadow) return triangles <= 512 ? 2 : 48;
-      return triangles <= 512 ? 12 : 192;
+    rangeSize: mesh => size(mesh),
+    build(module) {
+      const venue = build(module);
+      const ranges = new Map();
+      for (const row of surfaces()) ranges.set(row[0], row);
+      size = indexStaticRanges(venue.group, ranges, ({ geometry, material, castShadow }) => {
+        const range = ranges.get(material);
+        if (range) {
+          const [, radius, maxTriangles] = range;
+          return nearbyTriangleRanges(geometry.attributes.position.array, radius, maxTriangles, geometry.index?.array);
+        }
+        // Test remaining small glass batches a pane at a time.
+        const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
+        if (material.transparent && !castShadow) return triangles <= 512 ? 2 : 48;
+        return triangles <= 512 ? 12 : 192;
+      });
+      return venue;
     },
   };
 }
@@ -580,12 +584,11 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'town-point-stage', load: loadTownPoint,
       bounds: { minX: -259, maxX: -236, minZ: 1012, maxZ: 1037, minY: STREET, maxY: 12 },
       // Split the rigging between towers and the fabric at half-row intervals.
-      ...venueRanges(() => [[aluminium(), 6, 192], [flagCloth(), 11, 60]]),
-      build: ({ bandShell }) => {
+      ...venueRanges(() => [[aluminium(), 6, 192], [flagCloth(), 11, 60]], ({ bandShell }) => {
         const site = parkSite();
         bandShell(site);
         return { group: site.group };
-      },
+      }),
     },
     fountain('north-gate-fountain', gate, ({ northGate }, site) => northGate(site)),
     fountain('waterside-landing-fountain', landing, ({ watersideLanding }, site) => watersideLanding(site)),
@@ -638,10 +641,9 @@ export function streetChunks(street, shadows, benches, mass) {
         // Follow the soffit and concourse frames one gallery bay at a
         // time so a stair flight can drop out with its own bay.
         [concreteDeep(), 13.5, 384],
-      ]),
+      ], ({ buildScopeArena }) => buildScopeArena(arena.ring, shadows)),
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
       load: loadScope,
-      build: ({ buildScopeArena }) => buildScopeArena(arena.ring, shadows),
     },
     // Include the blocks beyond the walking grid and the waterfront returns.
     buildingSurface('roof-decks', 'St Pauls and MacArthur roof decks', roofDeck,
@@ -749,10 +751,9 @@ export function streetChunks(street, shadows, benches, mass) {
         [concreteDeep(), 28, 576],
         // Separate the roof hatches and vent banks from the ground-level trim.
         [coping(), 20],
-      ]),
+      ], ({ buildChryslerHall }) => buildChryslerHall(hall.ring, shadows, benches)),
       bounds: { minX: 47, maxX: 131, minZ: 30, maxZ: 95, minY: -2, maxY: 30 },
       load: () => import('./landmarks/ChryslerHall.js'),
-      build: ({ buildChryslerHall }) => buildChryslerHall(hall.ring, shadows, benches),
     },
     // The paving and railings use the same sites. Install the lamps first
     // to preserve the order of contact shadows and colliders.

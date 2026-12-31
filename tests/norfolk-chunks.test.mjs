@@ -922,6 +922,34 @@ function checkPavingTiers(chunks, group, view, { reuseMid = false } = {}) {
   else assert.ok(mid > far);
 }
 
+test('packed venue surfaces keep the same draw window for camera and shadow cuts', async t => {
+  stubStreetCanvas(t);
+  const chunks = streetChunks({ group: new Group(), colliders: [] }, new Shadows(), [], new Massing());
+  const surfaces = new Map([
+    ['arena', 'Scope shell'],
+    ['hall', 'Chrysler Hall piers and beams'],
+    ['town-point-stage', 'Canopy masts, cables and rigging'],
+  ]);
+  for (const key of chunks.chunks.keys()) if (!surfaces.has(key)) chunks.chunks.delete(key);
+  await chunks.preloadIds([...surfaces.keys()]);
+
+  for (const [id, name] of surfaces) {
+    const mesh = chunks.get(id).group.getObjectByName(name);
+    const { attributes, index, drawRange } = mesh.geometry;
+    assert.ok(index && index.count > attributes.position.count, id);
+    // The rigging is in local coordinates. Cut at the first corner in world space.
+    const point = mesh.localToWorld(new Vector3().fromBufferAttribute(attributes.position, index.getX(0)));
+    const view = new Box3(point.clone(), point.clone()).expandByScalar(0.05);
+    chunks.update(point, view);
+    const count = drawRange.count;
+    assert.ok(mesh.visible && drawRange.start === 0 && count > 0 && count < index.count, id);
+    chunks.update(point, new Box3(), view);
+    assert.ok(mesh.visible && drawRange.start === 0 && drawRange.count === count, id);
+    chunks.update(point, chunks.chunks.get(id).box);
+    assert.ok(mesh.visible && drawRange.start === 0 && drawRange.count === index.count, id);
+  }
+});
+
 test('Scope stages the podium and paving in order while all stair heights survive camera cuts', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group(), _laid: 44 };
