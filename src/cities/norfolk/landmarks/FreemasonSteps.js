@@ -7,9 +7,13 @@ const { cornice, lintel, masonry, precast, roofs, slate, tires } = t;
 
 // Work back from the outside nosing to the landing. Measure the
 // balusters from the tread below and the continuous rake above.
-function flight(mass, f, x, half, toe, run, count, rise, [riser, nosing, tread] = [roofs[1], roofs[3], cornice]) {
+function flight(mass, f, x, half, toe, run, count, rise, [riser, nosing, tread] = [roofs[1], roofs[3], cornice], flare = 0) {
   const { rect, band } = f;
-  const stone = (d, inset) => rect(x - half + inset, x + half - inset, d - inset, toe - count * run);
+  const width = i => half + flare * (1 - i / count);
+  const stone = (d, inset) => {
+    const w = width((toe - d) / run) - inset;
+    return rect(x - w, x + w, d - inset, toe - count * run);
+  };
   for (let i = 0; i < count; i++) {
     const y = i * rise, d = toe - i * run;
     const top = y + rise;
@@ -18,11 +22,11 @@ function flight(mass, f, x, half, toe, run, count, rise, [riser, nosing, tread] 
     mass.loft(stone(d, 0), stone(d, 0.012), top - 0.012, top, tread, { cap: true });
   }
   for (const side of [-1, 1]) {
-    const u = x + side * (half - 0.083);
+    const post = i => x + side * (width(i) - 0.083);
     const d = i => toe - (i + 0.24) * run;
-    const rail = (i, r) => rect(u - r, u + r, d(i) + r, d(i) - r);
+    const rail = (i, r) => rect(post(i) - r, post(i) + r, d(i) + r, d(i) - r);
     for (let j = 0; j < count * 2; j++) {
-      const i = j / 2, y = (Math.floor(i) + 1) * rise;
+      const i = j / 2, u = post(i), y = (Math.floor(i) + 1) * rise;
       const r = j === 0 || j === count * 2 - 1 ? 0.026 : 0.014;
       band(u - r, u + r, y, (i + 1) * rise + 0.86, d(i) + r, tires, d(i) - r);
       if (r > 0.02) band(u - 0.052, u + 0.052, y, y + 0.052, d(i) + 0.052, slate, d(i) - 0.052);
@@ -32,6 +36,14 @@ function flight(mass, f, x, half, toe, run, count, rise, [riser, nosing, tread] 
         h + (count + 0.63) * rise, tires, { cap: true, soffit: true });
     }
   }
+}
+
+// The outer ends of the stone treads flare towards the walk.
+// Keep the toe behind the brick path and both rails on the stone.
+export function whittleSteps(mass, f, x) {
+  f.band(x - 1.31, x + 1.31, 0, 0.78, 0.96, roofs[1]);
+  f.band(x - 1.34, x + 1.34, 0.78, 0.85, 0.99, cornice);
+  flight(mass, f, x, 1.08, 2.18, 0.31, 4, 0.17, undefined, 0.38);
 }
 
 // Brick risers across the gallery opening, with ironwork only on
