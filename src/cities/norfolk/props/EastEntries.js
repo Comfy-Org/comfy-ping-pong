@@ -8,21 +8,93 @@ import { forkPans, gutterPans } from './ChurchVerges.js';
 import { eastGutter } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
 
-// Turn the brick apron around both ends of the Wood shops. Each
-// threshold stays square to its own wall while the last course of
-// flags follows the inside edge of the through walk.
-export function woodShopWalk({ brick, landings }, ring, wood, side, flats, door) {
-  const landing = (start, width, a, b, inset) => {
+// Keep the first joint square to the door and the last on the edge
+// of the walk, even when the wall and sidewalk diverge.
+function doorApron(landings) {
+  return (start, width, a, b, inset, files = 2, aim = start(0)) => {
     const walk = edgeFrame(a, b);
     const [x, z] = start(0);
-    const centre = ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / walk.length;
+    const centre = ((aim[0] - a[0]) * (b[0] - a[0]) + (aim[1] - a[1]) * (b[1] - a[1])) / walk.length;
     const [u, v] = walk.point(centre, inset);
     const length = Math.hypot(u - x, v - z);
-    landings.push({ width, length, at(t, d) {
+    landings.push({ width, length, files, at(t, d) {
       const [ax, az] = start(d), [bx, bz] = walk.point(centre + d, inset);
       return [ax + (bx - ax) * t / length, az + (bz - az) * t / length];
     } });
   };
+}
+
+// At the Wood bend, extend the two arms across the turning squares.
+// Neither the survey nodes nor the paint ends move. The short walk
+// across Wood itself fits against the side of the eastern square.
+export function reunionWalk({ downtown, landings, eastRamps, walks }, path, pave, ring, shops, flats) {
+  const [west, east] = landings.filter(l => l.crossing === 1324813495);
+  for (const ramp of [west, east]) {
+    const { at, width } = ramp;
+    const back = ramp === west ? width / 2 : width;
+    ramp.at = (t, d) => at(t - back, d);
+    ramp.length += back;
+  }
+  const { run: [lip, heel], width } = eastRamps.find(r => r.id === 1324744796 && r.last);
+  const across = edgeFrame(heel, lip);
+  const half = width / 2;
+  const seam = d => east.at(half + d, -half);
+  // Close the grass sliver between the ramp and the curved curb.
+  walks.shape([[379.26, 6.94], [380.52, 6.59], seam(0), east.at(width + 0.72, -half)]);
+  const span = edgeFrame(seam(0), lip).length;
+  landings.push({ width, length: span, at(t, d) {
+    const a = seam(d), b = across.point(across.length, d);
+    return a.map((v, i) => v + (b[i] - v) * t / span);
+  } });
+
+  // Mitre the brick headers to their own landing edges. The eastern
+  // branch leaves the square off-centre to miss the projecting pier.
+  const branch = (a, b, rest, width = 2.4) => {
+    const first = downtown.length;
+    pave([a, ...rest], width);
+    const run = downtown[first];
+    run.startCut = Math.tan(run.turn + Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2);
+  };
+  const [, start] = path(1324813496);
+  const end = west.at(0, 0);
+  pave([start, end]);
+  const front = downtown.at(-1);
+  const [x, z] = west.at(1, 0);
+  front.endCut = Math.tan(front.turn + Math.atan2(z - end[1], x - end[0]));
+  branch(west.at(half, -half), west.at(0, -half), path(1324813494).slice(1));
+  branch(east.at(width, half), east.at(0, half), path(1324813497).slice(2));
+  // Leave a narrow expansion joint at the map edge. The automatic
+  // mitre would also reshape the continuation beyond the border.
+  const stop = [flats[0] - 0.016, flats[1]];
+  branch(east.at(0, -0.54), east.at(0, half), [...path(1324744797).slice(1, -1), stop], 2);
+  const last = downtown.at(-1);
+  last.endCut = Math.tan(last.turn);
+  pave(path(1324813498));
+  pave(path(1324828937));
+  // Fill the return behind the curved service curb. Leave the full
+  // asphalt opening between this edge and the opposite gutter.
+  walks.shape([[402.44, 71.24], [403.37, 71.31], [404.22, 71.89],
+    [404.95, 72.91], [405.71, 74.59], [402, 75.1], [401.02, 72.39]]);
+  pave([...path(1324740282)].reverse());
+  pave([path(400696246)[40], shops], 1.98);
+
+  // The rear door lines up with the dropped service curb. Continue
+  // across the brick court to the transit walk instead of ending in it.
+  const rear = path(1324740280);
+  pave(rear);
+  const landing = doorApron(landings);
+  const wood = edgeFrame(ring[0], ring[1]), back = edgeFrame(ring[4], ring[5]);
+  landing(d => wood.point(20.24 - d, -0.89), 4.6, end, start, 1.2, 4);
+  // Project the last point of the existing apron onto the transit walk.
+  landing(d => back.point(21.86 - d, -0.89), 3.8, rear[4], rear[3], 1.2, 3, [374, 83.18]);
+  return front;
+}
+
+// Turn the brick apron around both ends of the Wood shops. Each
+// threshold stays square to its own wall while the last course of
+// flags follows the inside edge of the through walk.
+export function woodShopWalk({ brick, landings }, ring, wood, side, flats, door) {
+  const landing = doorApron(landings);
   for (const i of [6, 8, 10]) {
     const wall = edgeFrame(ring[i], ring[i + 1]);
     const count = shopCount(wall.length), pitch = wall.length / count;
@@ -37,8 +109,7 @@ export function woodShopWalk({ brick, landings }, ring, wood, side, flats, door)
   landing(d => west.point(4.3, 1.55 - d), 2.8, wood.at(-3), wood.at(-2), 0.99);
   // Opposite the shops the door sits between the piers at 14 and 20 m.
   // Reverse the sidewalk axis to face back across Wood Street.
-  landing(d => door.point(17 - d, 0.06), 4.32, flats[1], flats[0], 1);
-  landings.at(-1).files = 4;
+  landing(d => door.point(17 - d, 0.06), 4.32, flats[1], flats[0], 1, 4);
   brick.shape([...ring.slice(5), ring[0], west.point(west.length, 3.28),
     [433, -10.1], wood.at(-2), wood.at(-1), ...side.slice(1, 7), east.point(0, 5.7)]);
 }
