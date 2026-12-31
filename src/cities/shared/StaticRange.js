@@ -11,11 +11,11 @@ const RANGES_PER_RUN = 16;
 const RUNS_PER_BLOCK = 16;
 const RANGES_PER_BLOCK = RANGES_PER_RUN * RUNS_PER_BLOCK;
 // Split only across substantial gaps. For smaller batches a sixteenth
-// of the draw can already be worth skipping, with a 16K triangle floor.
+// of the draw can already be worth skipping, with a 10K triangle floor.
 // Probe eight neighboring runs together to bound the CPU cost on dense meshes.
 const PAGE_RANGES = 8 * RANGES_PER_RUN;
 const MAX_PAGE_GAP = 3 * 65536;
-const MIN_PAGE_GAP = 3 * 16384;
+const MIN_PAGE_GAP = 3 * 10240;
 const identity = new Matrix4();
 const translation = new Matrix4();
 

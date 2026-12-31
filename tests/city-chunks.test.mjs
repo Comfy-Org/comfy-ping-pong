@@ -3908,11 +3908,26 @@ test('paged camera and sun draws skip long gaps in the original index and restor
   stop();
 });
 
+test('paged facades split at a 10K triangle gap while shorter runs stay together', () => {
+  const view = new Box3(new Vector3(-1, -1, -1), new Vector3(12, 2, 2));
+  for (const runSize of [39, 40]) {
+    const chunks = new CityChunks(new Group(), []);
+    const { geometry, sizes, right } = separatedWalls(runSize);
+    const mesh = new Mesh(geometry);
+    chunks.addStatic('fronts', mesh, { cullRanges: 'paged', rangeSize: sizes });
+    chunks.update(at(0), view);
+    assert.equal(mesh.geometry.index, geometry.index);
+    assert.deepEqual(mesh.geometry.drawRange, { start: 0, count: right + 6 });
+    const spans = mesh.geometry.groups.map(({ start, count }) => [start, count]);
+    assert.deepEqual(spans, runSize === 40 ? [[0, 6], [right, 6]] : []);
+  }
+});
+
 test('a gap worth one draw stays joined when splitting also costs a second sun draw', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);
-  // The 24K hidden triangles clear the 16K floor for one pass, not two.
-  const { geometry, sizes, right } = separatedWalls(96);
+  // The 15K hidden triangles clear the 10K floor for one pass, not two.
+  const { geometry, sizes, right } = separatedWalls(60);
   const mesh = new Mesh(geometry);
   mesh.castShadow = light.castShadow = true;
   chunks.addStatic('walls', mesh, { cullRanges: 'paged', rangeSize: sizes });
