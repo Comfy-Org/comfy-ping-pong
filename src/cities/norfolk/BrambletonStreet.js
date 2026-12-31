@@ -544,12 +544,73 @@ function terminalShelter(mass, walks, asphalt, { colliders, street, shadows }) {
   colliders.push({ name: 'post', minX: x - 0.33, maxX: x + 0.33, minZ: z - 0.33, maxZ: z + 0.33 });
 }
 
+// The boarding lane opens out along the platform, then narrows again
+// at Monticello. Use the same mitres for the gutter, stones and brick
+// edging, dropping the last stone before the through sidewalk.
+function driveCurb(mass, borders, line, side) {
+  banks(mass, borders, line, 0, [side]);
+  const { stations } = borders.at(-1);
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i];
+    if (side > 0) gutter(mass, b, a, true);
+    else gutter(mass, a, b, true);
+  }
+}
+
+function boardingDrive({ walks, brick, borders, downtown, landings, crossingBed }, mass, drive, lane, outer, platform, path) {
+  const [, , turn, east, road] = drive.pts;
+  const exit = edgeFrame(turn, east), mouth = edgeFrame(east, road);
+  const p = lane.point, lip = drive.width / 2;
+  const walk = plan.paths.find(p => p.id === 1304315909);
+  const cross = edgeFrame(walk.pts[6], east);
+  const half = walk.width / 2;
+  const landing = (t, d) => cross.point(cross.length + t, d);
+  const north = [...outer, ...bend(outer.at(-1), p(lane.length, lip), exit.point(4, lip)).slice(1),
+    landing(lip, half)];
+  const south = [...bend(platform.at(-1), p(77.5, -2.36), exit.point(0, -lip)), landing(-lip, half)];
+  driveCurb(mass, borders, north, 1);
+  driveCurb(mass, borders, [...platform.slice(-3, -1), ...south], -1);
+
+  // Trim the apron to both banks, including the old triangular strip
+  // of asphalt that ran into the base of the curved end wall.
+  crossingBed.shape([...north.slice(outer.length - 1), ...south.slice().reverse(), p(76.42, 0)]);
+  walks.shape([...south, landing(-cross.length, half), [-117.1, -147.8],
+    [-132.36, -145.67], p(75.48, -7.45)]);
+  const route = [path.at(-1), [-133.44, -147.74], [-133.56, -149.04], [-132.88, -150.69],
+    [-131.22, -151.39], exit.point(0, -4.38), landing(-4.32, half)];
+  panels(downtown, route, 2.08);
+  // Keep the walk continuous and score the drive crossing square
+  // to the mapped sidewalk. Neither gutter passes across this strip.
+  const paving = (a, b) => {
+    walks.shape([landing(a, half), landing(b, half), landing(b, -half), landing(a, -half)]);
+    landings.push({ length: b - a, width: walk.width, at: (t, d) => landing(t + a, d) });
+  };
+  paving(-cross.length, -lip);
+  paving(-lip, 0);
+
+  // The north half is already paved from the next sidewalk segment.
+  // Fit both flares between the clear walk and the avenue traffic line.
+  const monticello = plan.roads.find(r => r.id === 1379276007);
+  const width = mouth.length - monticello.width / 2;
+  const flares = [-1, 1].map(sign => {
+    const flare = bend(landing(sign * lip, -half), mouth.point(width, sign * lip),
+      mouth.point(width, sign * (lip + 2.08)));
+    driveCurb(mass, borders, flare, sign);
+    return flare;
+  });
+  crossingBed.shape([...flares[0], ...flares[1].slice().reverse()]);
+  const edge = [flares[0].at(-1), [-112.66, -127.55]];
+  driveCurb(mass, borders, edge, -1);
+  brick.shape([...edge, [-112.91, -121], [-119, -120], [-119, -153]]);
+}
+
 // At the terminal the short drive from Brambleton turns back towards
 // Granby. Round the centreline and both gutters together. Stop the raised
 // edges short of the sidewalk nodes at either end of the turn.
 export const stationDrive = 757256180;
 
-export function terminalCourt(roads, { walks, brick, yellow, downtown, borders, landings, brambleton }, kerbs, asphalt, mass) {
+export function terminalCourt(roads, avenues, kerbs, asphalt, mass) {
+  const { walks, brick, yellow, downtown, borders, landings, brambleton } = avenues;
   const { pts, width } = roads.find(r => r.id === stationDrive);
   const [mouth, walk, corner, west, end] = pts;
   const inward = edgeFrame(walk, corner);
@@ -601,7 +662,7 @@ export function terminalCourt(roads, { walks, brick, yellow, downtown, borders, 
   // Bend the pedestrian route into the covered boarding strip. The
   // change of pitch follows the angled end wall, clear of the doors.
   const drive = roads.find(r => r.id === 757256181);
-  const [, start, turn, east] = drive.pts;
+  const [, start, turn] = drive.pts;
   const lane = edgeFrame(start, turn), p = lane.point;
   const path = [at(1.2, -7.15), at(29.1, -7.8), p(25.72, -8.88), p(75.48, -7.45)];
   const pave = (a, b, width) => {
@@ -636,11 +697,13 @@ export function terminalCourt(roads, { walks, brick, yellow, downtown, borders, 
   const lip = drive.width / 2;
   // The platform meets the two end walls with rounded returns. Keep
   // the stone lip on the straight boarding edge and the ends flush.
-  const turnIn = (t, d, sign) => Array.from({ length: 9 }, (_, i) => {
+  const turnIn = Array.from({ length: 9 }, (_, i) => {
     const a = Math.PI * i / 16;
-    return p(t + sign * 2.26 * Math.sin(a), d - 2.26 * (1 - Math.cos(a)));
+    return p(27.12 - 2.26 * Math.cos(a), -8.63 + 2.26 * Math.sin(a));
   });
-  const platform = [...turnIn(27.12, -6.37, -1).reverse(), ...turnIn(74.86, -5.23, 1)];
+  // At the east end the walk continues around the corner, so fan
+  // the curb out towards the drive instead of turning across the flags.
+  const platform = [...turnIn, ...bend(p(74.86, -5.23), p(76.12, -5.19), p(76.42, -4.67))];
   const apron = [p(24.86, -11.73), ...platform, p(77.12, -9.97)];
   walks.shape(apron);
   const bank = platform.slice(2, -2);
@@ -661,7 +724,7 @@ export function terminalCourt(roads, { walks, brick, yellow, downtown, borders, 
   sidewalkCurb(mass, returnStone, 0.32);
   borders.push({ stations: returnStone, width: 0.32 });
   const apronEdge = returnEdge.slice(0, -1).map(at => at(0));
-  kerbs.shape([p(2.1, -lip), ...apronEdge, ...platform, p(81.2, -lip)]);
+  kerbs.shape([p(2.1, -lip), ...apronEdge, ...platform, p(76.42, -lip)]);
   // Pick up the expansion joints of the long concrete pour. End
   // each joint at the gutter or the asphalt, clear of the bay stripes.
   const joint = (a, b) => {
@@ -692,7 +755,6 @@ export function terminalCourt(roads, { walks, brick, yellow, downtown, borders, 
   const outer = [...bend(p(6, lip), p(9, lip), p(12, 4.1)),
     ...bend(p(13, 4.7), p(15, 5.85), p(19, 5.87)), ...outerTurn];
   asphalt.shape([...outer, p(82, 0), p(6, 0)]);
-  curb(outer, kerbs, mass);
   // Continue the concrete hardstand around the outside of the bend.
   // The existing parking row ends at the Granby service aisle. Keep
   // the back of the pour flush with that aisle and the return drive.
@@ -708,16 +770,7 @@ export function terminalCourt(roads, { walks, brick, yellow, downtown, borders, 
     joint(a, p(station(a), i === 9 ? 17.84 : 18.56));
   }
   for (const d of [10.24, 14.42]) joint(p(35.31, d), p(81.96, d));
-  // Round the asphalt into Monticello without raising a curb across
-  // its north-south sidewalk.
-  const exit = edgeFrame(turn, east).point;
-  const throat = bend(p(82, lip), p(lane.length, lip), exit(5, lip));
-  asphalt.shape([...throat, exit(5, -lip), p(82, -lip)]);
-  kerbs.ribbon(throat, 0.62, false);
-  const entry = edgeFrame(east, turn).point;
-  walks.shape([entry(-2.8, -4.3), entry(-2.8, 4.3), entry(3.2, lip), entry(3.2, -lip)]);
-  curb([[-112.18, -152.9], [-112.66, -127.55]], kerbs, mass);
-  brick.shape([[-112.05, -153], [-112.91, -121], [-119, -120], [-119, -153]]);
+  boardingDrive(avenues, mass, drive, lane, outer, platform, path);
   walks.shape([[-114.32, -146.5], [-114.8, -136.7], [-118.8, -136.7], [-118.6, -146.5]]);
   // Run the full Brambleton landing under the curved marquee. Leave
   // the diagonal crossing and the driveway at the west end level.

@@ -288,6 +288,79 @@ function gateDoors(f, panes, x, half, top, service) {
   }
 }
 
+// Set the boarding gates back into the wall, keeping all columns on
+// the canopy grid. The splayed returns carry the face brick to the
+// dark jambs. The bay at the end of the drive has a high service light.
+function gateBay({ mass, brick }, f, panes, i, pitch) {
+  const { point, band } = f;
+  const l = i * pitch, r = l + pitch, x = (l + r) / 2;
+  const back = -0.68, front = 0.16;
+  const masonry = (a, b, bottom, top) => {
+    band(a, b, bottom, top, front, lintel, back);
+    brickFace(brick, point(a, front), point(b, front), top, lintel, bottom,
+      { offset: a, rise: bottom });
+    if (!bottom) band(a, b, 0, 0.28, 0.18, cornice, front);
+  };
+  const service = i < 2 || i === 6;
+  const half = i < 2 ? 2.29 : i === 6 ? 1.91 : 2.68;
+  const left = x - half, right = x + half;
+  const head = service ? 3.36 : 3.84;
+  masonry(l, left, 0, 4.98);
+  masonry(right, r, 0, 4.98);
+  masonry(left, right, head, 4.98);
+  const a = point(left + 0.24, back), b = point(right - 0.24, back);
+  for (const [u, v] of [[point(left, front), a], [b, point(right, front)]]) {
+    const jamb = face(mass, u, v);
+    jamb.band(0, jamb.length, 0, head, 0, cornice, -0.12);
+    brickFace(brick, u, v, head, lintel, 0.28, { rise: 0.28 });
+  }
+  mass.block([point(left, front), point(right, front), b, a],
+    { top: 0.014, tone: cornice, roof: roofs[2], edges: false });
+  const bay = face(mass, a, b), w = bay.length, mid = w / 2;
+  const rail = service ? 2.34 : 2.98;
+  bay.band(0, w, rail, rail + 0.1, 0.19, silver);
+  lights(panes, bay, 0, w, rail + 0.1, head, service ? 4 : 6, slate, i);
+  const sideLight = (u, v) => {
+    bay.band(u, v, 0, 0.55, 0.12, officeGlass[0]);
+    lights(panes, bay, u, v, 0.55, rail, 2, slate, i);
+    bay.band(u, v, 0.5, 0.59, 0.2, silver);
+    bay.band(u, v, 1.34, 1.4, 0.12, silver);
+  };
+  if (i < 2) {
+    for (const sign of [-1, 1]) gateDoors(bay, panes, mid + sign * 1.46, 0.59, rail, true);
+    sideLight(mid - 0.87, mid + 0.87);
+  } else {
+    const door = service ? 0.59 : 1.13;
+    gateDoors(bay, panes, mid, door, rail, service);
+    sideLight(0, mid - door);
+    sideLight(mid + door, w);
+  }
+  band(left - 0.13, right + 0.13, head - 0.046, head + 0.15, 0.33, slate, back);
+  band(left - 0.16, right + 0.16, head + 0.15, head + 0.21, 0.37, silver);
+  return [point(left), a, b, point(right)];
+}
+
+// A setback clerestory above the four passenger bays. The roof falls
+// away from the glass, leaving the higher waiting hall visible behind.
+function boardingRoof(mass, f, pitch, panes, decks) {
+  const { rect, point, band } = f;
+  const a = 2 * pitch, b = 6 * pitch;
+  const base = rect(a, b, -0.87, -4.01);
+  mass.block(base, { base: 5.64, top: 7.01, tone: slate, edges: false });
+  band(a - 0.12, b + 0.12, 5.64, 6.13, -0.57, cornice, -1.1);
+  const wall = face(mass, point(a, -0.87), point(b, -0.87));
+  for (let i = 0; i < 4; i++) {
+    const l = i * pitch, r = l + pitch;
+    lights(panes, wall, l + 0.16, r - 0.16, 6.13, 7.01, 6, slate, i);
+    for (const x of [l, r - 0.16]) wall.band(x, x + 0.16, 6.13, 7.01, 0.23, silver);
+  }
+  const cap = rect(a - 0.23, b + 0.23, -0.31, -4.32);
+  mass.loft(cap, rect(a - 0.23, b + 0.23, -0.31, -0.34), 7.01, 7.48, officeGlass[0],
+    { cap: true, soffit: true });
+  roofSheets(decks, cap, 7.5, 0, 1.08, -0.47 / 4.01);
+  band(a - 0.28, b + 0.28, 7.4, 7.54, -0.25, silver, -0.41);
+}
+
 // The canopy has a thin blue perimeter beam with white flashing over it.
 // Taper the steel webs towards the drive and return the lower flange
 // along the slope. All the uprights sit against the brickwork.
@@ -295,26 +368,10 @@ function boarding({ mass, brick }, a, b, panes, decks) {
   const f = face(mass, a, b);
   const { length: w, band, rect, point } = f;
   const pitch = w / 7;
-  const wall = (l, r, low = 0.28) => {
-    band(l, r, low, 4.98, 0.16, lintel);
-    brickFace(brick, point(l, 0.16), point(r, 0.16), 4.98, lintel, low, { offset: l, rise: low });
-    if (low === 0.28) band(l, r, 0, low, 0.18, cornice);
-  };
+  const openings = [];
   for (let i = 0; i < 7; i++) {
-    const l = i * pitch, r = (i + 1) * pitch, x = (l + r) / 2;
-    // Separate service leaves in the west bays, then paired glass
-    // gates and a solid return at the far end of the boarding line.
-    const service = i < 2 || i === 6;
-    const half = service ? 0.59 : 1.13, top = service ? 2.34 : 2.98;
-    let start = l;
-    for (const centre of i < 2 ? [x - 1.46, x + 1.46] : [x]) {
-      wall(start, centre - half);
-      wall(centre - half, centre + half, top);
-      gateDoors(f, panes, centre, half, top, service);
-      start = centre + half;
-    }
-    wall(start, r);
-
+    const l = i * pitch, x = l + pitch / 2;
+    openings.push(...gateBay({ mass, brick }, f, panes, i, pitch));
     const t = l + 0.15;
     band(t - 0.087, t + 0.087, 0, 4.96, 0.34, slate, 0.16);
     band(t - 0.13, t + 0.13, 0, 0.32, 0.39, recess, 0.18);
@@ -358,6 +415,12 @@ function boarding({ mass, brick }, a, b, panes, decks) {
     { scale: 1.12, rise: 4.34 });
   band(-0.22, pier + 0.04, 4.29, 4.34, 9.08, cornice, depth);
   band(-0.25, pier + 0.07, 6.39, 6.53, 9.11, silver, -0.42);
+  band(0, w, 4.98, 6.04, 0, lintel, -0.68);
+  brickFace(brick, a, b, 6.04, lintel, 4.98, { rise: 4.98 });
+  band(0, w, 6.04, 6.18, 0.14, slate, -0.38);
+  band(0, w, 6.18, 6.31, 0.17, silver, -0.34);
+  boardingRoof(mass, f, pitch, panes, decks);
+  return openings;
 }
 
 // One survey frame for the service wing, the door recesses and their
@@ -510,6 +573,57 @@ function westWall({ mass, brick }, service, start, panes) {
   return shell;
 }
 
+// Return the streamlined brick and metal courses around the short
+// north wing. The curve stays inside the survey corners at each end.
+// A common set of offsets keeps the ribbon window behind both brows.
+function driveWing({ mass, brick }, end, corner, north, q, panes, decks) {
+  const run = edgeFrame(corner, north);
+  const west = terminalBend(edgeFrame(corner, end).point(1.56), corner, run.point(1.56), 6);
+  const east = terminalBend(run.point(run.length - 2.48), north, q(2.48, -0.36), 8);
+  const cheek = edgeFrame(end, corner);
+  const cuts = [d => cheek.point(0, d), ...west, ...east];
+  const line = d => cuts.map(at => at(d));
+  const strip = (base, top, depth, tone) => {
+    mass.block([...line(depth), ...line(-0.54).reverse()],
+      { base, top, tone, edges: false, soffit: true });
+  };
+  strip(0, 0.4, 0.088, cornice);
+  strip(0.4, 1.46, 0, lintel);
+  strip(1.46, 1.64, 0.15, silver);
+  strip(1.64, 4.16, -0.36, recess);
+  strip(4.16, 4.36, 0.38, slate);
+  strip(4.36, 4.45, 0.42, silver);
+  strip(4.45, 6.08, 0, lintel);
+  strip(6.08, 6.23, 0.09, recess);
+  let offset = 0;
+  for (let i = 1; i < cuts.length; i++) {
+    const a = cuts[i - 1], b = cuts[i];
+    for (const [base, top] of [[0.4, 1.46], [4.45, 6.08]]) {
+      brickFace(brick, a(0), b(0), top, lintel, base, { offset, rise: base });
+    }
+    offset += edgeFrame(a(0), b(0)).length;
+    const f = face(mass, a(-0.36), b(-0.36));
+    const count = Math.ceil(f.length / 1.48);
+    lights(panes, f, 0, f.length, 1.64, 4.16, count, slate, i);
+    f.band(0, f.length, 3.26, 3.36, 0.15, silver);
+    for (let j = 0; j < count; j++) {
+      const t = f.length * j / count;
+      f.band(t, t + 0.069, 1.64, 4.16, 0.19, silver);
+    }
+  }
+  // The change of roof height falls on the joint with the hall.
+  const jamb = face(mass, q(2.48, -0.36), q(3, -0.36));
+  jamb.band(0, jamb.length, 0, 3.86, 0, lintel, -1.06);
+  brickFace(brick, q(2.48, -0.36), q(3, -0.36), 3.86, lintel, 0.4, { offset, rise: 0.4 });
+  jamb.band(0, jamb.length, 0, 0.4, 0.088, cornice);
+  const roof = d => [...line(d), q(3, -1.42), cheek.point(0, -0.94)];
+  mass.block(roof(-0.18), { base: 5.64, top: 6.23, tone: cornice, edges: false });
+  mass.block(roof(0.23), { base: 6.23, top: 6.71, tone: officeGlass[0], soffit: true, edges: false });
+  mass.block(roof(0.32), { base: 6.71, top: 6.85, tone: silver, soffit: true, edges: false });
+  roofSheets(decks, roof(0.32), 6.87, west.length);
+  return line(-0.54);
+}
+
 export function busTerminal(shops, ring, panes, decks) {
   const { mass, brick } = shops;
   const front = face(mass, ring[8], ring[0]), side = face(mass, ring[4], ring[5]);
@@ -527,31 +641,18 @@ export function busTerminal(shops, ring, panes, decks) {
   const radius = 3.6, start = edgeFrame(west, p(right, -1.34)).point(radius);
   const bow = serviceBow(shops, start, west, service.point(radius), panes);
   const returns = westWall(shops, service, radius, panes);
-  const rear = [gate, end, ring[3], north, q(3, -0.36)];
-  const shell = [...rear, q(3, -depth), q(12, -depth), ...run,
+  const gates = boarding(shops, gate, end, panes, decks);
+  const wingEnd = driveWing(shops, end, ring[3], north, q, panes, decks);
+  const shell = [...wingEnd, q(3, -depth), q(12, -depth), ...run,
     p(left, -depth), p(right, -depth), p(right, -1.34)];
-  // The membrane spans both recessed entrances without following the jambs.
-  mass.block([...bow, ...returns, ...shell], { top: 5.64, tone: recess, roof: roofs[0], edges: false });
-  roofSheets(decks, [...bow, ...shell], 5.66, 1);
-  for (let i = 1; i < rear.length; i++) {
-    const a = rear[i - 1], b = rear[i];
-    const f = face(mass, a, b);
-    const { band, length } = f;
-    band(0, length, 5.64, 6.18, 0, lintel, -0.38);
-    brickFace(brick, a, b, 6.18, lintel);
-    band(0, length, 0, 0.38, 0.05, cornice);
-    band(0, length, 6.02, 6.18, 0.14, slate);
-    band(0, length, 6.18, 6.31, 0.17, silver, -0.34);
-    if (i === 3) {
-      lights(panes, f, 2.07, length - 2.07, 2.43, 4.06, 9, slate);
-      band(1.97, length - 1.97, 4.06, 4.28, 0.64, silver);
-    }
-  }
+  // Span the recessed doors on both sides with a continuous deck.
+  mass.block([...bow, ...returns, gate, ...gates, end, ...shell],
+    { top: 5.64, tone: recess, roof: roofs[0], edges: false });
+  roofSheets(decks, [...bow, gate, end, ...shell], 5.66, 1);
   concourse(mass, q, p, run, panes);
   entrance(mass, side, 3, 12, panes);
   entrance(mass, front, left, right, panes);
   wing(shops, p(right, -1.34), start, panes);
-  boarding(shops, gate, end, panes, decks);
 
   waitingHall(shops, q, p, panes, decks);
 
