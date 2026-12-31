@@ -4,8 +4,8 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 import { shopCount } from '../landmarks/MarinerShops.js';
 import { postalBays } from '../landmarks/PostalHall.js';
 import { inletApron } from './BoulevardFrontage.js';
-import { forkPans, gutterPans } from './ChurchVerges.js';
-import { eastGutter } from './EastCorners.js';
+import { forkPans, gutterPans, marinerVerge } from './ChurchVerges.js';
+import { driveSill, eastGutter } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
 
 // Keep the first joint square to the door and the last on the edge
@@ -175,6 +175,24 @@ function postalRamp({ brick, grass }, point, drive, curb) {
   return [driveEdge.at(-1), lawnEdge[4]];
 }
 
+function courtCurb(avenues, { mass, paving, shadows, drains }) {
+  const { borders } = avenues;
+  // Use the same mitres for the curb stones and channel. Break up
+  // the long pours behind the stalls at the inlet frames.
+  return (points, side, start = 1) => {
+    banks(mass, borders, points, 0, [side]);
+    const { stations } = borders.at(-1);
+    for (let i = start; i < stations.length; i++) {
+      const first = drains.length;
+      eastGutter(avenues, paving, shadows, drains, points[i - 1], points[i], side, 0);
+      const inlets = drains.slice(first);
+      forkPans(paving, stations[i - 1], stations[i], side, inlets);
+      for (const [x, z, angle] of inlets) inletApron(paving, [x, z, side > 0 ? angle : angle + Math.PI]);
+    }
+    return stations;
+  };
+}
+
 // Continue the two existing walks across the postal parking aisle.
 // Measure from the lobby wall so both dropped ends face the same
 // opening, clear of the parking stops and the tree island.
@@ -198,21 +216,7 @@ export function postalWalk(mass, avenues, lobby, wall, pave, { paving, shadows, 
   const [a, b] = aisle;
   const turn = Math.atan2(b[0] - a[0], b[1] - a[1]);
 
-  // Use the same mitres for the curb stones and channel. Break up
-  // the long pours behind the stalls at the inlet frames.
-  const curb = (points, side, start = 1) => {
-    banks(mass, borders, points, 0, [side]);
-    const { stations } = borders.at(-1);
-    for (let i = start; i < stations.length; i++) {
-      const first = drains.length;
-      eastGutter(avenues, paving, shadows, drains, points[i - 1], points[i], side, 0);
-      const inlets = drains.slice(first);
-      forkPans(paving, stations[i - 1], stations[i], side, inlets);
-      for (const [x, z, angle] of inlets) inletApron(paving, [x, z, side > 0 ? angle : angle + Math.PI]);
-    }
-    return stations;
-  };
-
+  const curb = courtCurb(avenues, { mass, paving, shadows, drains });
   // Roll the curb around both ends of the brick apron. Keep a
   // straight, flush route from the two sets of doors to the crossing.
   const near = [-1, 1].map(side => {
@@ -321,19 +325,66 @@ export function apartmentWalk(mass, avenues, ring, pave, walk, lincoln) {
 // A single walk turns the two public faces of the corner building.
 // Both door branches end at the centre of the glazed pair. The longer
 // leg ties into the service court behind the shops, clear of the drive.
-export function marinerWalk(mass, { borders, brick }, ring, pave) {
+export function marinerWalk(avenues, surfaces, ring, drive, lot, pave, plates) {
+  const { brick, bars, landings, crossingBed } = avenues;
+  const { paving } = surfaces;
+  const curb = courtCurb(avenues, surfaces);
   const front = edgeFrame(ring[0], ring[1]), side = edgeFrame(ring[1], ring[2]);
   const bend = [front.point(front.length, 2.28), side.point(0, 2.28)];
+  const eastRamp = [440.52, 321.69];
+  pave([[425.58, 310.52], [425.98, 306.1]], 2.75);
+  pave([[425.82, 308.52], [431.81, 309.11], [433.25, 310.89], [432.22, 320.72], eastRamp], 2.2);
   pave([[432.22, 320.72], [431.26, 330.58], [429.28, 332.42], bend[0],
     [411.74, 329.87], bend[1], [413.66, 310.79], [415.71, 307.34], [425.82, 308.52]], 2.04);
   for (const [wall, x] of [[front, front.length - 3.13], [side, 3.13]]) {
     pave([wall.point(x, 0.1), wall.point(x, 1.47)], 2.65);
   }
-  // Return the curb towards the service lane. Stop before the flush
-  // apron on Mariner and leave the southern tip of the loop open.
-  const bank = [[409.27, 308.14], [409.05, 315.89], [409.99, 328.61], [411.82, 336.49]];
-  banks(mass, borders, bank, 0, [1]);
-  // Carry the brick to the back of the curved curb along the entire
-  // bend, including the wedge where the sidewalk turns away from it.
-  brick.shape([[410, 307], [444, 310], [434, 343], [414, 347], ...bank.slice().reverse()]);
+  // Carry the scored walk through the driveway. Flare the leading
+  // flags out to the two dropped ends of the Mariner street curb.
+  const left = [444.46, 309.48], right = [451.08, 309.86];
+  pave([[431.81, 309.11], left]);
+  pave([right, [468.32, 310.32]]);
+  const apron = edgeFrame(right, left);
+  landings.push({ at: apron.point, length: apron.length, width: 2.4, files: 2 });
+  driveSill(avenues, paving, right, left, [452.41, 307.21], [443.2, 306.5]);
+
+  // Both crossings start on the shop side. Keep the bars short of
+  // the existing hatched access aisle and the bay markings opposite.
+  const cross = (start, lip, end) => {
+    const ramp = edgeFrame(start, lip), lane = edgeFrame(lip, end);
+    landings.push({ at: ramp.point, length: ramp.length, width: 2.8, files: 2 });
+    plates.push([...ramp.point(ramp.length - 0.86), Math.atan2(lip[0] - start[0], lip[1] - start[1])]);
+    crossingBed.ribbon([lip, lane.point(lane.length - 0.48)], 2.6, false);
+    bars.stripes([lane.point(0.38), lane.point(lane.length - 0.38)], 2.48, 0.48, 0.54);
+  };
+  const { pts, width } = drive;
+  const west = edgeFrame(pts[2], pts[3]);
+  const cut = (d, offset = 0) => west.point(10.78 + offset, width / 2 + d);
+  cross(cut(1.05), cut(0), cut(-width));
+  // Skew the far end away from the light standard in the planted bay.
+  const gap = [448.86, 321.76];
+  cross(eastRamp, [442.46, 321.92], gap);
+  pave([gap, [454.75, 322.95], [464.41, 322.95]], 1.8);
+
+  // Offset the mapped loop first, then soften the short chords at
+  // its nose. The brick, lawn and gutter share this same curved cut.
+  const offsets = [];
+  banks(paving, offsets, pts.slice(1, 13), width, [1], false);
+  const inner = offsets[0].stations.map(at => at(0));
+  const arc = [inner[2]];
+  for (let i = 3; i < 10; i++) {
+    const a = edgeFrame(inner[i], inner[i - 1]), b = edgeFrame(inner[i], inner[i + 1]);
+    const trim = Math.min(2.3, a.length * 0.42, b.length * 0.42);
+    const l = a.point(trim), r = b.point(trim);
+    arc.push(l, l.map((v, k) => (v + 2 * inner[i][k] + r[k]) / 4), r);
+  }
+  arc.push(inner[10]);
+  const upper = [[409.27, 308.14], inner[1], cut(0, -1.6)];
+  const lower = [cut(0, 1.6), ...arc, [442.12, 323.5]];
+  const east = [[442.86, 320.38], [444.43, 310.95]];
+  curb(upper, 1);
+  curb(lower, 1);
+  curb(east, 1);
+  brick.shape([...upper, ...lower, ...east, [444, 309], [410, 306.74]]);
+  marinerVerge(avenues, surfaces, arc, lot);
 }
