@@ -3,7 +3,7 @@ import { Parts } from './landmarks/parts.js';
 import { STREET } from './landmarks/PodiumLevels.js';
 import { assemblyDrive, warehouseDrive } from './MonticelloLayout.js';
 import { plan, PLAZA } from './plan.js';
-import { junctionPhase } from './Traffic.js';
+import { junctionPhase, norfolkRoutes } from './Traffic.js';
 
 // Assemble the shared road surfaces behind the street download. Districts
 // contribute geometry and colliders in survey order before the paint pass.
@@ -15,6 +15,9 @@ export async function installRoads(street, mass, shadows, districts) {
     AvenueSlabs, sidewalkSites, brambletonCrossings, inletSeat, saintPaulsCrossings, boulevardWalk,
     westWalks, northWalks, poseyCourts, granbyWalk,
   } = fittings;
+  // Load route sampling with the roads, before either walkers or cars start.
+  street.trafficRoutes = norfolkRoutes;
+  street.junctionPhase = junctionPhase;
   street._makeTraffic = fittings.makeStreetTraffic;
   const {
     kindredStreet, poseyLane, southWalks, eastWalks, youngWalks,
@@ -126,7 +129,6 @@ export async function installRoads(street, mass, shadows, districts) {
   watersideDrive(avenues, mass, kerbs, roadway);
   libraryWalk(plan, avenues, mass, kerbs, roadway);
   financialWalk(plan, avenues, mass, kerbs, roadway);
-  street._streetTrees = avenues.trees;
   await chunks.preloadLayers([
     ['parking-stripes', avenues.stalls],
     ['shop-aprons', avenues.brick],
@@ -210,5 +212,5 @@ export async function installRoads(street, mass, shadows, districts) {
     ['granby-fittings', sites.granby],
     ['saint-pauls-fittings', sites.saintPauls],
   ]);
-  return avenues.bays;
+  return { bays: avenues.bays, trees: avenues.trees };
 }

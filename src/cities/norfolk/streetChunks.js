@@ -13,9 +13,9 @@ import {
   aluminium, asphalt, avenuePaving, bayAsphalt, bowlLining, bronze, castStone, concrete, concreteDeep, coping, courtLimestone,
   domeSkin, entranceGlass, entranceInlay, entranceStone, entryTimber, epworthStone, flagCloth, foyerLight, freemasonStone,
   galleryMetal, galleryShrubs, garageConcrete, glazing, granbyPavers, granite, greenAggregate, greenFlags, greenTurf,
-  hallScreenStone, inlay, kerb, lampGlass, lampIron, lawn, limewash, lot, paint, parkingStripe, PAVER, planterFinish, plaza,
+  hallScreenStone, inlay, kerb, lampGlass, lampIron, land, lawn, limewash, lot, paint, park, parkingStripe, PAVER, planterFinish, plaza,
   plazaTurf, poolMosaic, promenadeBrick, PROMENADE_TILE, ribbed, roofDeck, satinMetal, sidewalk, stairStone,
-  streetBrick, terraceBrick, travertine, yellow,
+  streetBrick, terraceBrick, travertine, water, yellow,
 } from './materials.js';
 import { building, plan, PLAZA, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
 
@@ -264,16 +264,16 @@ export function streetChunks(street, shadows, benches, mass) {
   const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
   const dense = { ...denseFittings, load: fittings.load };
   const station = { ...stationProps, load: fittings.load };
-  // A mapped outline can build its own layer at installation. The other
+  // Mapped outlines can build their own layer at installation. The other
   // layers take the accumulated paint from their street or plaza builder.
-  const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, rangeLOD, pack, area }) => ({
+  const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, rangeLOD, pack, areas }) => ({
     id, load, bounds: { minY: y, maxY: y, ...bounds },
     cameraOnly: true, rangeLOD, cullRanges: 'compact',
     rangeSize: meshTriangleRanges(radius, cap),
     build: (module, flat) => {
-      if (area && !flat) {
-        const { ring, holes } = area(module);
-        flat = new Flat().shape(ring, holes);
+      if (areas && !flat) {
+        flat = new Flat();
+        for (const { ring, holes } of areas(module)) flat.shape(ring, holes);
       }
       const group = groundMesh(street, flat, material(), name, tile, y);
       if (pack && group.isMesh) packSurface(group);
@@ -296,8 +296,13 @@ export function streetChunks(street, shadows, benches, mass) {
   // The rails turn at the plaza and continue past both boarding zones.
   // Split each parallel strip at bends and when it restarts at the far end.
   const trackBounds = { minX: -161, maxX: 86, minZ: 100, maxZ: 712 };
-  const landExtent = 3000;
+  const far = 3000;
   const courtLayer = pavingLayer(loadDowntown);
+  // Keep survey order within each material. The Green has its own turf.
+  const mapped = (kind, radius = 40, cap = 8) => ({
+    radius, cap, rangeLOD: slabLOD,
+    areas: ({ GREEN }) => plan.areas.filter(a => a.kind === kind && a.id !== GREEN),
+  });
   const garageLayer = pavingLayer(loadBlocks);
   const plazaLayer = pavingLayer(loadScope, 0);
   const lawnLayer = pavingLayer(loadScope);
@@ -422,25 +427,21 @@ export function streetChunks(street, shadows, benches, mass) {
     walkLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
       { minX: -593, maxX: 256, minZ: 89, maxZ: 600, minY: STREET - 0.01 },
       { ...walkRanges, radius: 4, cap: 36 }),
-    // The background reaches beyond the survey. Test each painted patch
-    // separately so a view between parks can skip the entire park draw.
-    {
-      id: 'map-ground', load: loadDowntown,
-      bounds: { minX: -landExtent, maxX: landExtent, minZ: -landExtent, maxZ: landExtent, minY: STREET, maxY: STREET },
-      cameraOnly: true, cullRanges: 'compact', rangeLOD,
-      rangeSize: meshTriangleRanges(40, 8),
-      build: ({ mapGround }) => {
-        const group = new Group();
-        mapGround(plan.areas, landExtent, (flat, material, name) => {
-          if (!flat.empty) group.add(groundMesh(street, flat, material, name));
-        });
-        return { group };
-      },
-    },
+    // Only the land backdrop spans the horizon. The eastern water and
+    // the lawns and parks in Young Terrace and Freemason cull separately.
+    courtLayer('map-ground', 'land', land, 1,
+      { minX: -far, maxX: far, minZ: -far, maxZ: far },
+      { radius: 3 * far, areas: () => [{ ring: [[-far, -far], [far, -far], [far, far], [-far, far]] }] }),
+    courtLayer('map-water', 'water', water, 1,
+      { minX: 551, maxX: 776, minZ: 136, maxZ: 194 }, mapped('water', 16, 4)),
+    courtLayer('map-lawns', 'lawns', lawn, 1,
+      { minX: -234, maxX: 345, minZ: -450, maxZ: 712 }, mapped('grass')),
+    courtLayer('map-parks', 'parks', park, 1,
+      { minX: -488, maxX: 251, minZ: -446, maxZ: 151 }, mapped('park')),
     // The small lawn can share its exact corners once at every distance.
     courtLayer('green-turf', 'MacArthur Green', plazaTurf, 96,
       { minX: -71, maxX: 11, minZ: 283, maxZ: 372 },
-      { radius: 6, pack: true, area: ({ GREEN }) => plan.areas.find(a => a.id === GREEN) }),
+      { radius: 6, pack: true, areas: ({ GREEN }) => plan.areas.filter(a => a.id === GREEN) }),
     // Keep the indexed terrace borders and diagonal walk in paint order.
     // Limit a run to about one stone and its recessed sides.
     courtLayer('green-paths', 'MacArthur Green paths', greenAggregate, 3,
@@ -682,7 +683,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Plaza paint sits at zero except for the lawn at the foot of the stairs.
     // Keep the broad base triangles separate from the short curves and seams.
     PLAZA && plazaLayer('plaza-paving', 'Scope Plaza', plaza, PAVER * 16, plazaBounds,
-      { ...plazaRanges, radius: 36, cap: 12, area: () => PLAZA }),
+      { ...plazaRanges, radius: 36, cap: 12, areas: () => [PLAZA] }),
     PLAZA && plazaGardens(shadows, benches),
     hasGardens && lawnLayer('plaza-lawns', 'Monticello lawns', greenTurf, 8,
       { minX: -80, maxX: -61, minZ: 75, maxZ: 96 }, { ...plazaRanges, radius: 2 }),
@@ -850,8 +851,8 @@ export function streetChunks(street, shadows, benches, mass) {
       // Half-metre runs separate the flowers from the mulch below them.
       cullRanges: 'compactUnion',
       rangeSize: meshTriangleRanges(0.5, 64),
-      build: ({ buildTrees }) => {
-        street.trees = buildTrees(street.treeSites(), street.podium?.groundAt, shadows);
+      build: ({ buildTrees }, sites) => {
+        street.trees = buildTrees(sites, street.podium?.groundAt, shadows);
         packPanels(street.trees.group);
         return street.trees;
       },
