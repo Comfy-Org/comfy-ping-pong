@@ -41,6 +41,30 @@ function museumPlan() {
   return { plan, ring, rect, terminal, wing };
 }
 
+// The small performance court faces the water. Measure back from the
+// quay so the two splayed banks leave the through walk and the ferry
+// landing free. The visible stone and the walking limits share this cut.
+function marketQuay() {
+  const quay = edgeFrame(shore[70], shore[71]);
+  const at = (x, d) => quay.point(15 + x, d);
+  const rect = (l, r, front, back) => [at(l, front), at(r, front), at(r, back), at(l, back)];
+  const seats = [-1, 1].map(side => {
+    const line = d => [at(side * 2.6, 13.3 + d),
+      at(side * (8.6 + (Math.SQRT2 - 1) * d), 13.3 + d),
+      at(side * (15.2 + d / Math.SQRT2), 6.7 + d / Math.SQRT2)];
+    const strip = (a, b) => {
+      const ring = [...line(a), ...line(b).reverse()];
+      return side > 0 ? ring.reverse() : ring;
+    };
+    return { line, strip };
+  });
+  const feet = [[-4, 10.2], [4, 10.2], [4, 4.8], [-4, 4.8]];
+  const bases = feet.map(([x, d]) => rect(x - 0.24, x + 0.24, d + 0.24, d - 0.24));
+  const tiers = 4, tread = 0.86;
+  const footprints = [...seats.map(s => s.strip(0, tiers * tread)), ...bases];
+  return { at, rect, seats, feet, bases, tiers, tread, footprints };
+}
+
 // OSM 407402683. Two clipped wings with a lower riverfront
 // gallery between them. All colour is in the existing massing batch.
 function marketPlan() {
@@ -48,7 +72,7 @@ function marketPlan() {
   const plan = ring([[0, 2], [10, -7], [22, -7], [24, -5], [63, -5], [63, -7],
     [72, -16], [103, -16], [113, -7], [113, 43], [104, 52], [73, 52],
     [64, 43], [63, 40], [31, 40], [31, 42], [21, 52], [8, 52], [2, 49], [0, 40]]);
-  return { plan, ring, rect };
+  return { plan, ring, rect, quay: marketQuay() };
 }
 
 // Keep a single set of outlines for the ground, walk, walls and chart.
@@ -112,7 +136,7 @@ function survey({ stone, lawns, meadow, walks, drives, decks, buildings }) {
   waterfront.cafeWalk = walk([[-444, 895], [-455, 922], [-439.7, 951.7],
     [-439.4, 954.8], [-439.8, 959.3], [-440.7, 963.7], [-445.9, 977.2]], 5);
   waterfront.cafe = outline([[-483, 958], [-476, 941], [-444, 955], [-450, 968]]);
-  buildings.push(waterfront.cafe);
+  buildings.push(waterfront.cafe, ...market.quay.footprints);
   deck([[-542, 946], [-559, 979], [-554, 994], [-432, 1057]], 4.7);
   deck([[-384, 1025], [-378, 1034], [-392, 1059], [-391, 1068], [-383, 1071]], 6.2);
   deck([[-383, 1068], [-359, 1064]], 4.6);

@@ -30,6 +30,10 @@ function divider(start, end) {
 // common throat into the paved court, leaving the diagonal sidewalk
 // and the quay side of the lot open at grade.
 export function marketApproach(roads, { downtown, borders, white, bars, walks }, mass, kerbs, roadway, turf) {
+  // Open the through-road kerb between the Granby landing and
+  // the refuge. The market court below it supplies the turning lane.
+  roadway.ribbon([[-77.9, 981.36], [-63.38, 980.05]], 0.62, false);
+
   const mouth = roads.find(r => r.id === 273673629).pts.at(-1);
   const turn = [mouth, [100.9, 986.7], [102.2, 989.8], [102.7, 993], [102.7, 1005]];
   turf.shape([[108, 979], [137, 978], [137, 1072], [102, 1072]]);

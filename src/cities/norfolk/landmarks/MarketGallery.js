@@ -41,17 +41,43 @@ function terraceWall(mass, f, l, r) {
   }
 }
 
+// Low cast panels wrap the west dining deck. The bed fits between
+// the outer face and the brick piers, returning along the stair cheeks.
+function westWall(mass, { band, rect, length }, l, r) {
+  band(l, r, 0.06, 1.41, 0.018, t.cornice, -0.36);
+  const panels = Math.ceil((r - l) / 1.68);
+  for (let i = 0; i < panels; i++) {
+    const a = l + i * (r - l) / panels, b = l + (i + 1) * (r - l) / panels;
+    band(a + 0.012, b - 0.012, 0.13, 1.39, 0.05, t.lintel, 0.016);
+  }
+  band(l, r, 1.41, 1.5, 0.064, t.precast, -0.4);
+  if (l > 0 || r < length) {
+    const end = l > 0 ? l : r - 0.22;
+    band(end, end + 0.22, terrace, 1.49, -0.4, t.lintel, -1.84);
+  }
+  const n = panels * 3;
+  for (let j = 0; j < n; j++) {
+    const a = l + 0.19 + j * (r - l - 0.38) / n, b = a + (r - l - 0.38) / n;
+    mass.loft(rect(a - 0.04, b + 0.04, -0.07, -0.39), rect(a, b, -0.11, -0.36),
+      1.49, 1.76 + (j * 3 % 5) * 0.026, leafTints[j % 3], { cap: true });
+  }
+}
+
 // Clipped terrace faces share end cuts. Break the retaining wall
 // around the stairs, keeping even the bottom riser behind the quay.
-function platform(mass, bricks, f, backA, backB, opening, central) {
+function platform(mass, bricks, f, backA, backB, opening, i) {
   const { length: w, band, point } = f;
   const sections = opening ? [[0, (w - opening) / 2], [(w + opening) / 2, w]] : [[0, w]];
   for (const [l, r] of sections) {
     const ring = [point(l), point(r), r === w ? backB : point(r, -6),
       l === 0 ? backA : point(l, -6)];
     mass.block(ring, { top: terrace, tone: t.cornice, roof: t.stone, edges: false });
-    if (central) {
+    if (i === 13) {
       terraceWall(mass, f, l, r);
+      continue;
+    }
+    if (i >= 15 && i <= 17) {
+      westWall(mass, f, l, r);
       continue;
     }
     brickFace(bricks, point(l), point(r), 0.79, t.masonry[0], 0.18, { offset: l });
@@ -208,37 +234,40 @@ function shades(mass, f, count) {
   }
 }
 
-// Broad windows run nearly from the deck to the roof on the west
-// hip. The brick jambs turn across each clipped corner. A single
-// transom follows the glass at the same height around all four faces.
+// The high dark vent below the hip is continuous above the window
+// groups. Brick returns carry the overhang past the recessed glass.
 function westBay(mass, bricks, glass, f, doors) {
   const { length: w, rect, band } = f;
   const jamb = Math.min(1.06, w * 0.12);
-  for (const l of [0, w - jamb]) {
-    const pier = rect(l, l + jamb, 0.34, -0.28);
-    mass.block(pier, { base: deck, top: 9.94, tone: t.masonry[0], edges: false });
-    around(mass, pier, p => brickFace(bricks, p.point(0), p.point(p.length),
+  const pier = (l, r) => {
+    const ring = rect(l, r, 0.76, -0.08);
+    mass.block(ring, { base: deck, top: 9.94, tone: t.masonry[0], edges: false });
+    around(mass, ring, p => brickFace(bricks, p.point(0), p.point(p.length),
       9.88, t.masonry[0], deck, { rise: deck }));
+  };
+  pier(0, jamb);
+  pier(w - jamb, w);
+  const groups = doors ? 3 : Math.max(1, Math.round((w - 2 * jamb) / 4.9));
+  const gap = 0.56, pitch = (w - 2 * jamb + gap) / groups;
+  for (let k = 0; k < groups; k++) {
+    const l = jamb + k * pitch, r = l + pitch - gap;
+    if (k) pier(l - gap, l);
+    const entry = doors && k === 1;
+    const panes = entry ? 2 : Math.max(3, Math.round((r - l) / 1.44));
+    const sill = entry ? deck : deck + 0.51;
+    band(l, r, deck, 9.94, 0.04, t.slate, -0.18);
+    if (!entry) band(l, r, deck, sill, 0.37, t.precast);
+    lights(glass, f, l, r, sill, 8.86, panes, t.slate, k);
+    for (let j = 0; j <= panes; j++) {
+      const x = l + j * (r - l) / panes;
+      band(x - 0.054, x + 0.054, sill, 9.65, 0.21, t.slate, 0.04);
+    }
+    band(l, r, 7.43, 7.56, 0.23, t.slate, 0.04);
+    if (entry) band(l, r, 5.92, 6.01, 0.22, t.silver, 0.04);
+    for (const y of [8.83, 9.06, 9.29, 9.52]) {
+      band(l, r, y, y + 0.084, 0.46, t.slate, 0.04);
+    }
   }
-  const count = 2 * Math.round((w - jamb * 2) / 3.16);
-  const pitch = (w - jamb * 2) / count;
-  const l = jamb, r = w - jamb;
-  band(l, r, deck, 9.94, 0.04, t.slate, -0.18);
-  lights(glass, f, l, r, deck, 9.68, count, t.slate);
-  for (let j = 0; j <= count; j++) {
-    const x = l + j * pitch;
-    band(x - 0.054, x + 0.054, deck, 9.68, 0.21, t.slate, 0.04);
-  }
-  band(l, r, 7.43, 7.56, 0.23, t.slate, 0.04);
-  if (doors) {
-    const mid = w / 2;
-    band(mid - pitch, mid + pitch, deck, deck + 0.17, 0.22, t.bronze, 0.04);
-    band(mid - pitch, mid + pitch, 5.92, 6.01, 0.22, t.silver, 0.04);
-  }
-  // The soffit flares out from the window head to the hip fascia.
-  band(0, w, 9.65, 9.82, 0.42, t.bronze, -0.52);
-  mass.loft(rect(0, w, 0.42, -0.52), rect(0, w, 1.31, -0.52),
-    9.82, 10.22, t.slate, { soffit: true });
 }
 
 // Carry each transverse beam from a recessed pier to the
@@ -282,7 +311,7 @@ export function riverGallery(mass, bricks, glass, shadows, plan, lower, upper, l
     return;
   }
   const opening = central ? 8.8 : i === 16 ? 4.2 : 0;
-  platform(mass, bricks, f, lower[i], lower[i + 1], opening, central);
+  platform(mass, bricks, f, lower[i], lower[i + 1], opening, i);
 
   // The continuous upper gallery is carried on widely spaced piers.
   // Leave the short cheeks and stair mouths free of intermediate posts.

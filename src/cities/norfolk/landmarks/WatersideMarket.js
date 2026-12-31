@@ -8,6 +8,7 @@ import { brickFace, face, lights } from './StreetFront.js';
 import { tube } from './NauticusSteel.js';
 import { STREET } from './Podium.js';
 import { riverGallery, riverSetback, riverTerrace } from './MarketGallery.js';
+import { marketStage, stageCourt } from './MarketQuay.js';
 import { curtainWall } from './MuseumEnvelope.js';
 
 // Keep the public edges of the columns on the surveyed outline. Move
@@ -229,7 +230,7 @@ function hallRoofs(mass, glass, { ring, rect }) {
 
 // Continuous gallery slab with an open metal balustrade. Both follow
 // the splayed corners of the restaurant wings above the promenade.
-function balcony(mass, plan, lip, i) {
+function balcony(mass, glass, plan, lip, i) {
   const j = i + 1;
   const outer = face(mass, lip[i], lip[j]);
   const { length, band } = outer;
@@ -237,6 +238,23 @@ function balcony(mass, plan, lip, i) {
   const east = i === 9 || i === 11;
   slab(mass, outline, 4.47, 4.79, east ? t.precast : t.cornice);
   slab(mass, outline, 4.79, 4.94, t.lintel);
+  if (i >= 15) {
+    // Pale fascia with a dark timber soffit and a low glazed wind
+    // screen. Keep the upper rail open against the recessed bays.
+    slab(mass, outline, 4.39, 4.47, t.bronze);
+    band(0, length, 4.47, 4.94, 0.04, t.lintel, -0.16);
+    band(0, length, 4.94, 5.04, 0, t.slate, -0.14);
+    band(0, length, 6, 6.09, 0.03, t.bronze, -0.13);
+    const n = Math.ceil(length / 1.55);
+    for (let j = 0; j < n; j++) {
+      const l = length * j / n, r = length * (j + 1) / n;
+      band(l - 0.04, l + 0.04, 5.04, 6, 0, t.slate, -0.1);
+      glass.panel(outer.point(l + 0.04), outer.point(r - 0.04), 5.04, 5.57,
+        t.windows[3], -0.05, t.sky);
+    }
+    band(0, length, 5.57, 5.63, 0, t.slate, -0.11);
+    return;
+  }
   if (east) {
     band(0, length, 4.94, 5.07, 0, t.silver, -0.17);
     band(0, length, 5.98, 6.09, 0.03, t.bronze, -0.12);
@@ -347,14 +365,19 @@ export function marketHalls(mass, market, bricks, glass, shadows) {
   const { plan, ring, rect } = market;
   const lip = setback(plan, -1.22);
   const lower = riverSetback(market, setback(plan, 1.14)), upper = setback(plan, 0.69);
-  // Push the glazed dining bay out over the lower arcade. Widen
-  // the terrace as it turns towards the marina, then join the long
-  // side deck at its existing corner. Nothing moves at street level.
-  const bay = setback(plan, -0.16), terrace = setback(plan, -3.16);
-  for (const i of [16, 17, 18]) {
-    upper[i] = bay[i];
-    lip[i] = terrace[i];
+  // Mitre the dark soffit at the same corners as the balcony.
+  // Independent square cuts would expose the slab under each hip.
+  const neck = setback(plan, -0.14), overhang = setback(plan, -1.17);
+  for (let i = 15; i <= 18; i++) {
+    const back = [upper[i + 1], upper[i]];
+    const sill = [neck[i], neck[i + 1], ...back];
+    slab(mass, sill, 9.65, 9.82, t.bronze);
+    mass.loft(sill, [overhang[i], overhang[i + 1], ...back], 9.82, 10.22, t.slate, { soffit: true });
   }
+  // Continue the inset upper wall around the hip, widening the
+  // balcony towards the marina without moving the piers at grade.
+  const terrace = setback(plan, -3.16);
+  for (const i of [16, 17, 18]) lip[i] = terrace[i];
   // Carry the east balcony around the two splays, tapering back
   // to the existing gallery at the sides.
   const wrap = setback(plan, -2.12);
@@ -371,11 +394,12 @@ export function marketHalls(mass, market, bricks, glass, shadows) {
     else if (i === 3 || i === 7) driveFront(mass, bricks, glass, shadows, plan, lower, upper, i);
     else marketWing(mass, bricks, glass, shadows, plan, lip, i);
   }
-  for (const i of [1, 9, 11, 15, 16, 17, 18]) balcony(mass, plan, lip, i);
+  for (const i of [1, 9, 11, 15, 16, 17, 18]) balcony(mass, glass, plan, lip, i);
   gateCanopies(mass, plan, shadows);
   riverTerrace(mass, bricks, shadows, plan, lip);
   hallRoofs(mass, glass, { ring, rect });
   marketBridge(mass, bricks, glass, market);
+  marketStage(mass, shadows, market.quay);
 }
 
 // Measure along both eaves independently. The quay cuts back across
@@ -471,7 +495,8 @@ export function marinaPavilion(mass, plan) {
 
 // The drop-off follows the south carriageway, bowing into the apron
 // in front of the portal. End the kerb at grade on both approaches.
-export function marketCourt(mass, { plan }, paving, flags, asphalt) {
+export function marketCourt(mass, { plan, quay: court }, paving, flags, asphalt) {
+  stageCourt(court, flags);
   paving.shape([[-76, 983], [38, 971], [82, 967], [108, 985], [109, 1071],
     [138, 1071], [138, 1086], [61, 1090], [55, 1095], [-18, 1089], [-25, 1081],
     [-52, 1079], [-59, 1085], [-82, 1083], [-82, 1049], [-67, 1049], [-67, 1026],
@@ -496,24 +521,27 @@ export function marketCourt(mass, { plan }, paving, flags, asphalt) {
   const roadHalf = 3.75, pullIn = 10.7, turnStart = merge * length / intervals;
   const startTurn = point(turnStart, -roadHalf - pullIn), endTurn = exit.point(0);
   const lead = point(turnStart + 8.9, -roadHalf - pullIn), tail = exit.point(-8.4);
-  // Begin the turn farther west and finish it before the crossing
-  // so the outside gutter clears the curved end of the refuge.
-  const mouth = -3.05, start = mouth * length / intervals;
-  // Ease the carriageway into the straights. Take smaller cuts at
-  // the mouths so the gutter and stone joints follow the same arc.
+  // Start at the lowered Granby landing. Turn off the through road
+  // before the refuge nose and meet the boarding edge tangentially.
+  const mouth = -3.2, straight = 5.8;
+  const start = [-77.92, 981.64], end = straight * length / intervals;
+  const curve = (a, b, c, d, u) => {
+    const v = 1 - u;
+    return a.map((x, k) => x * v ** 3 + 3 * u * v * (v * b[k] + u * c[k]) + d[k] * u ** 3);
+  };
   const bend = i => {
-    if (i >= merge) {
-      const u = (i - merge) / (finish - merge), v = 1 - u;
-      return startTurn.map((x, k) => x * v ** 3 + 3 * u * v * (v * lead[k] + u * tail[k]) + endTurn[k] * u ** 3);
+    if (i >= merge) return curve(startTurn, lead, tail, endTurn, (i - merge) / (finish - merge));
+    if (i < straight) {
+      return curve(start, [-71.66, 981.07], point(end - 7.25, -roadHalf - pullIn),
+        point(end, -roadHalf - pullIn), (i - mouth) / (straight - mouth));
     }
     const u = i * length / intervals;
-    const t = Math.min(1, (u - start) / (11.5 - start));
     // Two eased tapers leave a straight boarding edge for the cars.
     // Draw it back in before the mapped walk turns towards the gate.
     const span = Math.max(0, Math.min(1, (i - 9) / (ramp - half - 9)));
     const flare = Math.min(1, span / 0.24, (1 - span) / 0.39);
     const bay = 1.72 * flare * flare * (3 - 2 * flare);
-    return point(u, -roadHalf - pullIn * t * t * (3 - 2 * t) - bay);
+    return point(u, -roadHalf - pullIn - bay);
   };
   const station = i => {
     const [x, z] = bend(i);
@@ -530,7 +558,7 @@ export function marketCourt(mass, { plan }, paving, flags, asphalt) {
   const approach = run(mouth, 7, 0.5), boarding = run(9, ramp - half, 0.5);
   const departure = [...run(ramp + half, merge).slice(0, -1), ...run(merge, finish, 0.5)];
   const stops = [...approach, ...boarding, ...departure];
-  sidewalkCurb(mass, approach, 0.32, false);
+  sidewalkCurb(mass, approach, 0.32);
   sidewalkCurb(mass, boarding, 0.32);
   sidewalkCurb(mass, departure, 0.32, true, false);
 
@@ -559,10 +587,11 @@ export function marketCourt(mass, { plan }, paving, flags, asphalt) {
 
   // Carry the road edge back to the lowered Granby crossing. The
   // enlarged brick shoulder follows the kerb into the turning lane.
-  const cheek = d => [-77.83 + 0.09 * d, 981.23 + d];
-  paving.shape([cheek(0), ...run(mouth, 4, 0.5).map(at => at(0)), [-67, 997], [-77.83, 995]]);
-  sidewalkCurb(mass, [cheek, station(mouth)], 0.32, true, false);
-  asphalt.shape([...stops.map(at => at(0)), exit.point(0, 0.82), point(start, -3)]);
+  paving.shape([...approach.map(at => at(0)), [-57, 997], [-79.64, 995], [-78, 982]]);
+  asphalt.shape([...stops.map(at => at(0)), exit.point(0, 0.82), [-77.92, 980.34]]);
+  // The crossing lands on a skew walk. Splay its end into the
+  // brick-bordered promenade instead of stopping short of the turn.
+  flags.shape([[-82.96, 989.8], [-79.04, 990.2], [-78.44, 993.88], [-84.14, 993.1]]);
   // The refuge sits at a slight angle to the lane. Follow the two
   // ends of the mapped walk and ease both noses around its end caps.
   const refuge = edgeFrame(...marketRefuge);
@@ -597,10 +626,11 @@ export function marketCourt(mass, { plan }, paving, flags, asphalt) {
   flags.ribbon([...rim, west[0]].map(f => f(0)), 0.47, false);
   // Keep the wide concrete pan at the diagonal walk, then narrow
   // the gutter along the bay. Taper to asphalt at each crossing.
-  for (const [kerb, width] of [[approach, 1.13], [boarding, 0.48], [departure, 0.42]]) {
+  for (const [kerb, width] of [[approach, 1.44], [boarding, 0.48], [departure, 0.42]]) {
     const gutter = kerb.map((at, i) => {
       const u = i / (kerb.length - 1);
-      return at(-width * Math.min(1, u * 6, (1 - u) * 6));
+      const flare = Math.min(1, u * 4, (1 - u) * 4);
+      return at(-width * flare * flare * (3 - 2 * flare));
     });
     flags.shape([...kerb.map(at => at(0.04)), ...gutter.reverse()]);
   }
@@ -637,7 +667,16 @@ export function marketCourt(mass, { plan }, paving, flags, asphalt) {
     return [mix(corner[0], x, a, c), mix(corner[1], z, b, d)];
   });
   flags.ribbon(turn, 3.36, false);
-  flags.ribbon([at(21, 0), at(21, 31.5)], 3.36, false);
+  // Broaden the threshold across the full door bank and turn a
+  // second flush landing south to meet the diagonal cafe walk.
+  flags.shape([at(17.6, 0), at(24.4, 0), at(24.4, 5.1), at(22.68, 8.1),
+    at(19.32, 8.1), at(17.6, 5.1)]);
+  flags.ribbon([at(21, 7.9), at(21, 32.45)], 3.36, false);
+  const link = [at(19.32, 15.5), at(19.32, 19.4), at(14.6, 19.4),
+    [-58.51, 1033.94], [-55.36, 1036.48], at(13.1, 15.5)];
+  flags.shape(link);
+  flags.ribbon([at(19.32, 5.1), at(6, 5.1), at(6, 11.2), at(13.1, 15.5)], 0.39, false);
+  for (const u of [6, 11.8, 17.6]) flags.ribbon([at(u, 1.46), at(u, 5.1)], 0.26, false);
   flags.ribbon([at(24.4, 1.46), at(24.4, 5.1), at(36, 5.1), at(36, 1.46)], .29, false);
   flags.ribbon([at(31.2, 1.46), at(31.2, 5.1)], .24, false);
   // Branch from the surveyed cafe walk to the recessed hall.
