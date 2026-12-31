@@ -1,9 +1,13 @@
+import { plan } from '../plan.js';
+import { sidewalkCurb } from '../PlazaApproach.js';
+import { gutter } from './NorfolkAcademy.js';
+import { roundel } from './NorthTrim.js';
 import { cellar, dentils, flatArch, gableBrick, gableRakes, panelDoor, rainLeader } from './FreemasonJoinery.js';
 import { fanBars } from './FreemasonPortico.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickBlock, brickFace, face, windowBay } from './StreetFront.js';
 
-const { slate, lintel, cornice, masonry, roofs, bronze, windows } = FRONTAGE;
+const { slate, lintel, cornice, masonry, roofs, bronze, recess, precast, windows } = FRONTAGE;
 
 // The gallery sits behind the front rail. Cut the brick shell back
 // between the corner posts, leaving the surveyed outer walls in place.
@@ -165,44 +169,202 @@ export function taylorWhittle(mass, bricks, { ring }) {
   for (const x of [0.83, 10.65]) chimney(mass, bricks, front, x, top);
 }
 
-// Three storeys at 220 West Freemason. Carry the two canted bays in
-// the footprint up to individual caps on either side of the entry.
-export function westOffices(mass, bricks, { ring }) {
-  const top = 11.65;
-  brickBlock(mass, bricks, ring, top, masonry[2]);
-  around(mass, ring, (f, i) => {
-    const { length: w, band, panel } = f;
-    if (w < 1.15) return;
-    band(0, w, 0, 0.64, 0.13, cornice);
-    for (const y of [3.92, 7.54, 11.22]) band(0, w, y, y + 0.21, 0.31, lintel);
-    const n = Math.max(1, Math.round(w / 3.4));
-    for (let j = 0; j < n; j++) {
-      const x = (j + 0.5) * w / n, width = Math.min(1.76, w / n - 0.5);
-      for (const y of [1.04, 4.65, 8.27]) {
-        if (i === 9 && y < 2) {
-          band(0.3, w - 0.3, 0, 3.54, 0.1, lintel);
-          panel(0.56, w - 0.56, 0, 3.26, bronze, 0.16, windows[1]);
-          band(0.15, w - 0.15, 3.54, 3.86, 1.19, cornice);
-          panelDoor(mass, f, w / 2, 0.608, 0.01, 2.58, 0.18);
-          band(0.55, w - 0.55, 2.58, 2.69, 0.205, lintel);
-          for (const sign of [-1, 1]) {
-            const u = w / 2 + sign * 0.652;
-            band(u - 0.04, u + 0.04, 0, 3.25, 0.21, lintel);
-            const brace = d => f.rect(u - 0.067, u + 0.067, d, 0.12);
-            mass.loft(brace(0.21), brace(1.03), 2.99, 3.54, slate, { soffit: true });
-          }
-        } else windowBay(f, x, width, y, 2.27, j, 0, width < 1 ? 1 : 2);
-      }
-    }
-  });
-  const front = face(mass, ring[9], ring[10]);
-  const { rect } = front;
-  mass.loft(rect(-4.44, 7.8, -1.32, -22.36), rect(1.62, 1.72, -3.63, -19.6),
-    top, 15.28, slate, { cap: true });
-  for (const [i, x] of [[5, -2.27], [11, 5.61]]) {
-    const bay = [...ring.slice(i, i + 4), front.point(x + 2.1, -5.2), front.point(x - 2.1, -5.2)];
-    const apex = front.point(x, -2.91);
-    const crown = bay.map(([a, b]) => [(a + apex[0] * 9) / 10, (b + apex[1] * 9) / 10]);
-    mass.loft(bay, crown, top, 14.77, roofs[1], { cap: true });
+// The district survey describes a three-storey Gothic Revival front.
+// The wider faces of the two bays take paired lights, the cants just
+// one. Keep the divided upper sashes in shadow behind the brick arrises.
+function bayWindow(f, l, r, sill, seed, street) {
+  const { band, panel } = f;
+  const head = sill + 2.18, rail = sill + 1.18;
+  const count = r - l > 1.6 ? 2 : 1;
+  panel(l, r, sill, head, recess, -0.166);
+  panel(l + 0.035, r - 0.035, sill, head, precast, -0.145);
+  for (let j = 0; j < count; j++) {
+    const a = l + j * (r - l) / count + 0.083, b = a + (r - l) / count - 0.166;
+    const mid = (a + b) / 2;
+    panel(a, b, sill + 0.062, head - 0.082, windows[(seed + j) % 3], -0.122, FRONTAGE.sky);
+    panel(mid - 0.017, mid + 0.017, street ? sill + 0.062 : rail, head - 0.082, precast, -0.099);
+    panel(a, b, rail + 0.46, rail + 0.496, precast, -0.098);
   }
+  if (count === 2) band((l + r) / 2 - 0.055, (l + r) / 2 + 0.055, sill, head, -0.04, lintel, -0.15);
+  band(l, r, rail, rail + 0.07, -0.072, precast, -0.15);
+  band(l - 0.098, r + 0.098, sill - 0.135, sill, 0.132, lintel, -0.19);
+  band(l - 0.07, r + 0.07, head, head + 0.21, 0.084, precast, -0.19);
+  if (!street) return;
+  band(l - 0.14, r + 0.14, head + 0.21, head + 0.288, 0.146, lintel);
+  for (const u of [l - 0.1, r + 0.1]) band(u - 0.04, u + 0.04, head - 0.1, head + 0.21, 0.134, lintel);
+}
+
+// A low pointed opening. Sweep the stone jambs inward in horizontal
+// sections, closing the spandrels behind them right back to the transom.
+function westPortal(mass, f, l, r, back) {
+  const { point, band, rect } = f;
+  const mid = (l + r) / 2, spring = 2.54, peak = 3.52;
+  const door = face(mass, point(0, back), point(f.length, back));
+  door.panel(l, r, 0, peak, recess, 0.018);
+  door.panel(l + 0.08, r - 0.08, 0.26, peak, windows[2], 0.042, windows[1]);
+  panelDoor(mass, door, mid, 0.74, 0.1, spring, 0.086);
+  door.band(l, r, spring, spring + 0.086, 0.145, precast);
+  band(l, r, 0, 0.094, -0.18, cornice, back);
+  band(l, r, 0, 0.046, 0.018, precast, -0.18);
+  for (let i = -2; i <= 2; i++) {
+    const x = mid + i * 0.38;
+    door.panel(x - 0.021, x + 0.021, Math.abs(i) === 2 ? 0.1 : spring + 0.086, peak, precast, 0.077);
+  }
+  for (const sign of [-1, 1]) {
+    const at = (a, b, out, depth) => sign < 0 ? rect(mid - b, mid - a, out, depth) : rect(mid + a, mid + b, out, depth);
+    const half = (r - l) / 2 - 0.045;
+    const cut = t => half * (1 - t * (0.36 + 0.64 * t));
+    const jamb = t => at(cut(t), cut(t) + 0.186, 0.148, back);
+    const fill = t => at(cut(t) + 0.11, half + 0.12, 0.009, back);
+    mass.loft(jamb(0), jamb(0), 0, spring, precast);
+    for (let j = 0; j < 8; j++) {
+      const a = j / 8, b = (j + 1) / 8;
+      const y = spring + (peak - spring) * a, top = spring + (peak - spring) * b;
+      mass.loft(jamb(a), jamb(b), y, top, j % 2 ? lintel : precast);
+      mass.loft(fill(a), fill(b), y, top, masonry[2]);
+    }
+  }
+  mass.loft(rect(mid - 0.186, mid + 0.186, 0.148, back), rect(mid - 0.012, mid + 0.012, 0.148, 0),
+    peak, peak + 0.106, lintel, { cap: true });
+}
+
+// Build one continuous backing wall. Only the openings step in, so
+// even the little brick returns on either side of the door stay solid.
+function westWalls(mass, bricks, ring, top) {
+  const shell = [], red = masonry[2];
+  // Intersect adjacent offset faces so the stone courses wrap the cants.
+  const angle = ring.map(([x, z], i) => {
+    const [u, v] = ring[(i + 1) % ring.length];
+    return Math.atan2(v - z, u - x);
+  });
+  const joint = angle.map((a, i) => Math.tan((a - angle.at(i - 1)) / 2));
+  around(mass, ring, (f, i) => {
+    const { point, band, length: w } = f;
+    const bay = (i >= 5 && i <= 7) || (i >= 11 && i <= 13);
+    const entry = i === 9, street = bay || entry;
+    const count = street ? 1 : w < 3 ? 0 : Math.round(w / 3.15);
+    const brick = (a, b, y, h) => brickFace(bricks, point(a), point(b), h, red, y, { offset: a, rise: y });
+    shell.push(ring[i]);
+    let start = 0;
+    for (let j = 0; j < count; j++) {
+      const x = (j + 0.5) * w / count;
+      const half = entry ? 1.08 : bay ? (w - 0.48) / 2 : 0.632;
+      const l = x - half, r = x + half, back = entry ? -1.02 : -0.19;
+      shell.push(point(l), point(l, back), point(r, back), point(r));
+      brick(start, l, 0, top);
+      const wall = (y, h) => {
+        band(l, r, y, h, 0, red, back);
+        brick(l, r, y, h);
+      };
+      let base = 0;
+      for (const sill of [1.04, 4.65, 8.27]) {
+        if (entry && base === 0) {
+          westPortal(mass, f, l, r, back);
+          base = 3.52;
+          continue;
+        }
+        wall(base, sill);
+        if (entry) band(l, r, sill, sill + 2.18, -0.19, red, back);
+        bayWindow(f, l, r, sill, i + j + Math.floor(sill), street);
+        base = sill + 2.18;
+      }
+      wall(base, top);
+      start = r;
+    }
+    brick(start, w, 0, top);
+    const course = (y, h, d, tone, a = 0, b = w) => {
+      const l = a === 0 ? -joint[i] * d : a;
+      const r = b === w ? w + joint[(i + 1) % ring.length] * d : b;
+      mass.block([point(l, d), point(r, d), point(b), point(a)],
+        { base: y, top: h, tone, edges: false, soffit: true });
+    };
+    const plinth = (a, b) => {
+      course(0, 0.48, 0.072, cornice, a, b);
+      course(0.48, 0.58, 0.104, precast, a, b);
+    };
+    if (entry) {
+      plinth(0, 0.52);
+      plinth(w - 0.52, w);
+    } else plinth(0, w);
+    course(top - 0.42, top - 0.315, 0.104, precast);
+    course(top - 0.19, top - 0.07, 0.19, cornice);
+    course(top - 0.07, top + 0.03, 0.216, slate);
+    if (w > 6) rainLeader(mass, f, 0.28, top - 0.07, 0.23, slate);
+  });
+  mass.block(shell, { top, tone: red, roof: slate, edges: false });
+}
+
+// The main hip follows the narrower side walls. The two projecting
+// bays have their own folded roofs, tied into the hip behind the gable.
+function westRoofs(mass, bricks, ring, front, top) {
+  const { point, band, rect, length: w } = front;
+  const mid = w / 2;
+  mass.loft(rect(-3.67, 7.28, -1.86, -23.16), rect(mid - 0.08, mid + 0.08, -6.1, -18.45),
+    top, 15.14, slate, { cap: true, soffit: true });
+  band(mid - 0.114, mid + 0.114, 15.12, 15.23, -6.04, roofs[1], -18.51);
+  for (const [i, x, left, right] of [[5, -2.26, -5.15, -0.16], [11, 5.48, 3.35, 8.14]]) {
+    const foot = [...ring.slice(i, i + 4), point(right, -5.97), point(left, -5.97)];
+    const [cx, cz] = point(x, -2.66);
+    const cut = scale => foot.map(([u, v]) => [cx + (u - cx) * scale, cz + (v - cz) * scale]);
+    const eaves = cut(1.045), crown = cut(0.22);
+    mass.loft(eaves, crown, top, 14.26, slate, { cap: true, soffit: true });
+    mass.loft(cut(0.24), cut(0.2), 14.26, 14.38, roofs[1], { cap: true, soffit: true });
+    for (let j = 0; j < 4; j++) {
+      const seam = ([u, v]) => [[u + 0.043, v], [u, v + 0.043], [u - 0.043, v], [u, v - 0.043]];
+      mass.loft(seam(eaves[j]), seam(crown[j]), top, 14.26, roofs[1]);
+    }
+  }
+  mass.loft(rect(0, w, 0, -5.38), rect(mid - 0.015, mid + 0.015, 0, -5.38),
+    top, top + 2.2, slate, { cap: true });
+  gableBrick(bricks, front, mid, mid, top, 2.2, masonry[2], 0.017);
+  const rake = gableRakes(mass, front, mid, mid, top, top + 2.2);
+  rake(-0.11, 0.08, 0.175, -0.23, precast);
+  rake(0.08, 0.16, 0.21, -0.26, lintel);
+  roundel(mass, front, mid, top + 0.764, 0.515, 0.075, precast);
+  roundel(mass, front, mid, top + 0.764, 0.397, 0.09, recess);
+  for (let i = -2; i <= 2; i++) {
+    const y = top + 0.764 + i * 0.126, r = Math.sqrt(0.38 ** 2 - (i * 0.126) ** 2);
+    band(mid - r, mid + r, y - 0.025, y + 0.025, 0.128, roofs[1], 0.09);
+  }
+
+  // Follow the staggered outline of the low rear wing with a capped
+  // parapet. Stop where the pitched roof meets it.
+  const wing = [...ring.slice(18), ring[0], ring[1]];
+  mass.block(wing, { base: top, top: top + 0.04, tone: slate, roof: roofs[1], edges: false });
+  for (let i = 1; i < wing.length; i++) {
+    const f = face(mass, wing[i - 1], wing[i]);
+    f.band(0, f.length, top, top + 0.41, 0, masonry[2], -0.235);
+    f.band(-0.035, f.length + 0.035, top + 0.41, top + 0.5, 0.05, cornice, -0.285);
+  }
+}
+
+function westWalk(mass, front) {
+  // Cut the north curb short of the drive and the crossing at Duke.
+  const road = plan.roads.find(r => r.id === 1061019846);
+  const bend = road.pts.filter(([x]) => x < -362 && x > -395);
+  const stops = bend.map(([x, z], i) => {
+    const [u, v] = bend[i ? i - 1 : 1];
+    const end = Math.max(-393.95, Math.min(-366.5, x));
+    return d => [end, z + (end - x) * (v - z) / (u - x) - road.width / 2 - d];
+  });
+  sidewalkCurb(mass, stops, 0.29);
+  for (let i = 1; i < stops.length; i++) gutter(mass, stops[i - 1], stops[i], true);
+
+  const { pts: [[ax, az], [bx, bz]], width } = plan.paths.find(p => p.id === 400685155);
+  const edge = t => {
+    const [x] = front.point(t);
+    return [x, az + (x - ax) * (bz - az) / (bx - ax) - width / 2];
+  };
+  for (let i = 0; i < 4; i++) {
+    const l = i * front.length / 4, r = (i + 1) * front.length / 4;
+    const slab = gap => [edge(l + gap), edge(r - gap), front.point(r - gap), front.point(l + gap)];
+    mass.loft(slab(0.002), slab(0.011), 0, 0.015, i % 2 ? cornice : roofs[2], { cap: true });
+  }
+}
+
+export function westOffices(mass, bricks, { ring }) {
+  const front = face(mass, ring[9], ring[10]), top = 11.65;
+  westWalls(mass, bricks, ring, top);
+  westRoofs(mass, bricks, ring, front, top);
+  westWalk(mass, front);
 }
