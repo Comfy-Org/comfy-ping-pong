@@ -343,8 +343,7 @@ function stationGrass(pieces, pockets, centre, base, z, skew, seed) {
 
 // Shallow planting pockets along the station walk. The trees sit off
 // centre, leaving a wider strip for taller foliage on the kerb side.
-export function stationPlanters(sites, groundAt, shadows) {
-  const pieces = new Parts();
+function stationPlanters(pieces, sites, groundAt, shadows) {
   const iron = new THREE.Color(slate), joint = new THREE.Color(bronze).multiplyScalar(0.4);
   const stone = new THREE.Color(cornice), brass = lampBrass().color;
   const bark = new THREE.Color(bronze).lerp(new THREE.Color(FRONTAGE.brick[0]), 0.26);
@@ -466,7 +465,6 @@ export function stationPlanters(sites, groundAt, shadows) {
       plant(-0.17, side * 0.39, 0.26);
     }
   }
-  return pieces.mesh(planterFinish(), 'Monticello station planters');
 }
 
 // Clip a soldier course into the brick verge. The eight groups of
@@ -784,8 +782,8 @@ function bowl() {
   return runnerShade(flat);
 }
 
-export function monticelloWells(sites, groundAt, shadows) {
-  const pieces = new Parts(), casting = bowl(), bed = settingBed();
+function monticelloWells(pieces, sites, groundAt, shadows) {
+  const casting = bowl(), bed = settingBed();
   for (const [index, { at: [x, z], id, guardRadius: r }] of sites.entries()) {
     const base = groundAt(x, z), soil = base + 0.536;
     const ring = (profile, tint) => {
@@ -875,5 +873,13 @@ export function monticelloWells(sites, groundAt, shadows) {
       tuft(pieces, px, soil - 0.006, pz, size, id + 3.7 * j, inner ? null : flower);
     }
   }
-  return pieces.mesh(planterFinish(), 'Monticello tree planters');
+}
+
+// Both rows use the same vertex colours and finish. Append in the original
+// order so the contact shadows and each row's planting seeds stay stable.
+export function monticelloPlanters(pots, beds, groundAt, shadows) {
+  const pieces = new Parts();
+  if (pots.length) monticelloWells(pieces, pots, groundAt, shadows);
+  if (beds.length) stationPlanters(pieces, beds, groundAt, shadows);
+  return pieces.mesh(planterFinish(), 'Monticello tree and station planters');
 }
