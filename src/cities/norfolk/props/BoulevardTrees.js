@@ -557,7 +557,7 @@ function vergeTree(limb, cluster, underBranch, shoot) {
 // A shallow rolled edge and a low mound of bark mulch. Bake the
 // fine grain and the shade under the root flare into the same mesh.
 // The outer ring meets the station headers just above their joint bed.
-function openWell() {
+function openWell(length = 1, width = 1) {
   const soil = new THREE.RingGeometry(0.055, 1, 64, 13).rotateX(-Math.PI / 2);
   const p = soil.attributes.position, colors = [];
   const mulch = new THREE.Color(FRONTAGE.hotelGlass[0]);
@@ -575,26 +575,82 @@ function openWell() {
 
   // Shallow four-sided flakes break up the soil without adding a
   // second draw. Turn the whole bed independently of the branches.
-  const parts = [soil], tones = [bronze, FRONTAGE.hotelGlass[0], FRONTAGE.masonry[2]];
+  const parts = [soil.scale(length, 1, width)], tones = [bronze, FRONTAGE.hotelGlass[0], FRONTAGE.masonry[2]];
   const chip = new THREE.ConeGeometry(1, 1, 4, 1, true);
-  for (let i = 0; i < 196; i++) {
-    const a = 2.4 * i, r = Math.sqrt(0.067 + 0.76 * i / 196);
+  // Space the flakes by bed area and keep their grain at the same
+  // scale on the short axis of the narrow court openings.
+  const count = Math.round(196 * length * width);
+  const spread = width < 1 ? 0.59 : 0.76;
+  for (let i = 0; i < count; i++) {
+    const a = 2.4 * i, r = Math.sqrt(0.067 + spread * i / count);
     const piece = chip.clone().scale(0.014, 0.013, 0.041 + 0.018 * Math.sin(i * 1.76));
-    piece.rotateY(3.7 * i + Math.cos(a)).translate(r * Math.cos(a), height(r) + 0.002, r * Math.sin(a));
+    piece.rotateY(3.7 * i + Math.cos(a)).translate(length * r * Math.cos(a), height(r) + 0.002, width * r * Math.sin(a));
     parts.push(tinted(piece, tones[i % 3]));
+  }
+  return mergeGeometries(parts);
+}
+
+// Group low fans at either end of the court wells.
+// Their shaded feet and the folded blades share the same centres.
+const courtLength = 1.14, courtRadius = 0.342; // half axes along and across the verge
+const courtFans = [
+  [-0.89, 0.036, 0.129], [-0.68, -0.072, 0.154], [-0.56, 0.115, 0.104],
+  [0.61, -0.099, 0.12], [0.73, 0.054, 0.163], [0.93, -0.038, 0.098],
+];
+
+function courtWell() {
+  const parts = [openWell(courtLength, courtRadius)];
+  // Fold a narrow dark edging down on both sides. Use a fixed
+  // profile at the tips too, where scaling a circle stretches it.
+  const section = [[0, 0.001, bronze], [0, 0.021, slate], [0.009, 0.027, windows[3]],
+    [0.026, 0.027, windows[2]], [0.038, 0.017, bronze], [0.038, 0.004, tires]];
+  const lip = new THREE.PlaneGeometry(1, 1, 64, section.length - 1);
+  const colors = [], p = lip.attributes.position;
+  for (const [row, [inset, y, tone]] of section.entries()) {
+    const tint = new THREE.Color(tone);
+    for (let j = 0; j <= 64; j++) {
+      const a = j * Math.PI / 32;
+      p.setXYZ(row * 65 + j, (courtLength - inset) * Math.cos(a), y, (courtRadius - inset) * Math.sin(a));
+      colors.push(tint.r, tint.g, tint.b);
+    }
+  }
+  lip.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  lip.computeVertexNormals();
+  parts.push(lip);
+
+  const fans = new Parts();
+  for (const [i, [x, z, size]] of courtFans.entries()) {
+    tuft(fans, x, bedY, z, size, i * 2.4, i === 1 ? flagColors[4] : null);
+  }
+  // Preserve the shared corners of the soil and rolled edge when
+  // merging the flat-shaded leaves into this one instanced draw.
+  for (const g of fans.list) {
+    g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
+    parts.push(g);
   }
   return mergeGeometries(parts);
 }
 
 function vergeRow(sites, groundAt, shadows) {
   const meshes = treeRow(sites, groundAt, shadows, 'Saint Pauls verge', vergeTree);
-  const wells = new THREE.InstancedMesh(openWell(), avenueLeafTips(), sites.length);
-  wells.name = 'Saint Pauls open tree wells';
   const matrix = new THREE.Matrix4();
-  sites.forEach(({ at: [x, z], boulevard: { radius, turn } }, i) => {
+  const round = [], court = [];
+  const edge = d => contour(1, 0).map(([u, v]) => [u * (courtLength + d), v * (courtRadius + d)]);
+  const lipShade = [[edge(-0.11), 0], [edge(-0.014), 0.4], [edge(0.085), 0]];
+  sites.forEach(({ at: [x, z], boulevard: { radius, turn, narrow } }, i) => {
     const y = groundAt(x, z);
-    matrix.makeRotationY(turn + i * 2.4).scale(new THREE.Vector3(radius, 1, radius)).setPosition(x, y, z);
-    wells.setMatrixAt(i, matrix);
+    if (narrow) {
+      matrix.makeRotationY(turn).setPosition(x, y, z);
+      court.push(matrix.clone());
+      shadows.patch(x, y, z, turn, lipShade, 0.024);
+      for (const [u, v, size] of courtFans) {
+        const foot = new THREE.Vector3(u, 0, v).applyMatrix4(matrix);
+        shadows.disc(foot.x, y, foot.z, size * 0.35, size * 0.86, 0.62, 12, 0.023);
+      }
+    } else {
+      matrix.makeRotationY(turn + i * 2.4).scale(new THREE.Vector3(radius, 1, radius)).setPosition(x, y, z);
+      round.push(matrix.clone());
+    }
     // Follow the six root shoulders in the actual trunk frame, including
     // the narrower cross section of each instance. Fade at the soil lip.
     meshes[0].getMatrixAt(i, matrix);
@@ -605,20 +661,36 @@ function vergeRow(sites, groundAt, shadows) {
     });
     shadows.patch(x, y, z, 0, [[root(0.13, 0.018), 0.82], [root(0.19, 0.084), 0.52],
       [root(0.29, 0.106), 0.21], [root(0.39, 0.09), 0]], 0.025);
-    shadows.patch(x, y, z, 0, [[contour(radius * 0.8, 0), 0], [contour(radius * 0.98, 0), 0.33],
+    if (!narrow) shadows.patch(x, y, z, 0, [[contour(radius * 0.8, 0), 0], [contour(radius * 0.98, 0), 0.33],
       [contour(radius + 0.12, 0), 0]], 0.024);
   });
-  return [...meshes, wells];
+  const batch = (geometry, matrices, name) => {
+    const wells = new THREE.InstancedMesh(geometry, avenueLeafTips(), matrices.length);
+    wells.name = name;
+    matrices.forEach((m, i) => wells.setMatrixAt(i, m));
+    meshes.push(wells);
+  };
+  if (round.length) batch(openWell(), round, 'Saint Pauls open tree wells');
+  if (court.length) batch(courtWell(), court, 'Saint Pauls court tree wells');
+  return meshes;
 }
 
 export function boulevardTrees(sites, groundAt, shadows) {
-  const verge = [], paved = [];
-  for (const site of sites) (site.boulevard.verge ? verge : paved).push(site);
+  // Append the courts after the established rows. Both the mulch
+  // rotation and the eight-bay planting sequence depend on site order.
+  const verge = [], paved = [], courts = [];
+  for (const site of sites) {
+    if (site.boulevard.court) courts.push(site);
+    else if (site.boulevard.verge) verge.push(site);
+    else paved.push(site);
+  }
+  verge.push(...courts);
   const meshes = paved.length ? treeRow(paved, groundAt, shadows, 'Saint Pauls', boulevardTree) : [];
   if (verge.length) meshes.push(...vergeRow(verge, groundAt, shadows));
   const batches = new Map(), aprons = [], planting = [];
   let bay = 0;
-  for (const { at: [x, z], boulevard: { turn, radius, apron, verge } } of sites) {
+  for (const { at: [x, z], boulevard: { turn, radius, apron, verge, court } } of sites) {
+    if (court) continue;
     // Count the grass sites too so the existing flower beds keep their
     // orientation on the paved walks beyond the ends of each verge.
     const rotation = radius > 0.6 ? bay++ * bayAngle : 0;
