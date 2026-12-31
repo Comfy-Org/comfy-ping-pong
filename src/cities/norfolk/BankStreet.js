@@ -59,6 +59,32 @@ function garageWalks(roads, paths, { landings, downtown, brambleton }, station) 
   }
 }
 
+// The north side of the service aisle runs at a slight angle to the
+// plinth. Keep the flags square to the windows and let the brick
+// margin widen towards the crossing. Drop both ends of the granite.
+function garageReturn(mass, kerbs, { borders, landings }, drive, crossing) {
+  const { pts: [, bend, end], width } = drive;
+  const { point, length } = edgeFrame(bend, end);
+  const at = section(crossing.pts.slice().reverse(), 1);
+  const west = 39.52, z = 215.84;
+  const east = d => at(z - d, -crossing.width / 2)[0];
+  const run = east(0) - west;
+  landings.push({ length: run, width: 1.56, files: 1,
+    at: (t, d) => [west + (east(d) - west) * t / run, z - d] });
+
+  // End the curve short of the planted nose of the first stall.
+  const stations = [];
+  for (let i = 6; i >= 0; i--) {
+    const angle = i * Math.PI / 18;
+    stations.push(d => point(-(width / 2 + d) * Math.sin(angle), (width / 2 + d) * Math.cos(angle)));
+  }
+  stations.push(d => point(length - 4.15, width / 2 + d));
+  kerbs.ribbon(stations.map(at => at(0.15)), 0.56, false);
+  sidewalkCurb(mass, stations, 0.29);
+  for (let i = 1; i < stations.length; i++) gutter(mass, stations[i], stations[i - 1], true);
+  borders.push({ stations, width: 0.29 });
+}
+
 // Fold the flags around the brick bay at the end of the service lane.
 // The two runs share a diagonal cut, with the granite following the
 // tighter inside radius. Both ends of the kerb drop to the apron.
@@ -411,6 +437,7 @@ export function bankStreet({ roads, paths, buildings, areas }, avenues, kerbs, a
   // Wrap the paved court behind the projecting brick bay. Turn the
   // inside of the parking aisle without raising the through walk.
   garageCourt(mass, kerbs, avenues, paths.find(p => p.id === 407973506));
+  garageReturn(mass, kerbs, avenues, roads.find(r => r.id === 20593380), paths.find(p => p.id === 1215394585));
   turn((u, v) => [52.38 + u, 223.04 + v], 2.04);
   parishCourt(parish, { brick, grass, walks }, kerbs, asphalt, mass, cross, lane, garden);
 

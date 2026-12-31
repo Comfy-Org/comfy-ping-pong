@@ -913,7 +913,7 @@ export function stationFront(mass, glass, f, edge, limestone, bricks) {
 // the pale upper floor. The recessed court has balconies on all three.
 const bankRise = 3.68, bankShoulder = base + 2 * bankRise;
 const bankRoof = bankShoulder + bankRise + 0.67;
-const bankBrick = new Color(FRONTAGE.stationBrick).lerp(new Color(FRONTAGE.masonry[2]), 0.3);
+const bankBrick = new Color(FRONTAGE.stationBrick).lerp(new Color(FRONTAGE.masonry[2]), 0.5);
 const bankRender = new Color(precast).lerp(new Color(FRONTAGE.churchGold), 0.26);
 
 // Bank Street. The drive terminates at the joint in the surveyed
@@ -994,7 +994,7 @@ function bankWindow(glass, f, x, y, seed, attic = false) {
   band(a, b, head - 0.056, head, 0.16, lintel);
   band(a - 0.08, b + 0.08, head, head + 0.087, 0.177, attic ? lintel : bronze);
   band(a - 0.12, b + 0.12, y - 0.13, y - 0.085, 0.183, cornice);
-  band(a - 0.12, b + 0.12, y - 0.085, y, 0.232, lintel);
+  band(a - 0.12, b + 0.12, y - 0.085, y, attic || y < base ? 0.232 : 0.31, lintel);
 }
 
 // The square louvres return down the sides of the pale balcony
@@ -1090,6 +1090,24 @@ function bankGallery(mass, glass, f, x, width, canopy) {
   }
 }
 
+// Return the brick bond into the court and along the two end walls.
+// Leave the sash on the backing wall. Each cut shares its courses
+// with the next, including the narrow pier between the corner lights.
+function bankVeneer(bricks, f, left, right, x, y, corner) {
+  const strip = (l, r, low, high) => {
+    f.band(l, r, low, high, 0.225, bankBrick);
+    brickFace(bricks, f.point(l, 0.225), f.point(r, 0.225), high, bankBrick, low,
+      { offset: -r, rise: low - base });
+  };
+  const sill = y + (corner ? 1.36 : 0.67), head = sill + (corner ? 1.02 : 2.4);
+  const jamb = corner ? 1.52 : 1.27;
+  strip(left, right, y, sill - 0.09);
+  strip(left, x - jamb, sill - 0.09, head);
+  if (corner) strip(x - 0.54, x + 0.54, sill - 0.09, head);
+  strip(x + jamb, right, sill - 0.09, head);
+  strip(left, right, head, y + bankRise);
+}
+
 // Small punched lights in the brick corners become tall casements
 // in the pale top floor. Keep a full pier between the two openings.
 function courtLights(glass, f, x, y, attic = false) {
@@ -1098,7 +1116,7 @@ function courtLights(glass, f, x, y, attic = false) {
     f.panel(u - 0.49, u + 0.49, y, head, lintel, 0.095);
     glass.panel(f.point(u - 0.41), f.point(u + 0.41), y + 0.08, head - 0.08, windows[2], 0.12, windows[1]);
     if (attic) f.band(u - 0.44, u + 0.44, head - 0.73, head - 0.66, 0.14, lintel);
-    f.band(u - 0.54, u + 0.54, y - 0.09, y, 0.19, lintel);
+    f.band(u - 0.54, u + 0.54, y - 0.09, y, attic ? 0.19 : 0.31, lintel);
   }
 }
 
@@ -1114,18 +1132,31 @@ function courtGalleries(mass, glass, f) {
   for (const [l, r, depth] of [[0, 0.52, 2], [mid - 0.81, mid + 0.81, 1.29], [w - 0.52, w, 2]]) {
     band(l, r, base, ceiling, depth, precast);
   }
-  band(0, w, base, ceiling, 0.04, precast);
+  // The photograph shows the doors turning with the balustrade.
+  // Keep a full balcony between the two folds, even at the mitres.
+  const wall = slab(-1.23);
+  mass.block(wall, { base, top: ceiling, tone: bankRender, edges: false });
+  const openings = [0, 1, 3, 4].map(i => {
+    const pane = face(mass, wall[i], wall[i + 1]);
+    const l = i === 0 ? 0.81 : 0.18, r = pane.length - (i === 4 ? 0.81 : 0.18);
+    return { pane, l, r, count: i === 0 || i === 4 ? 3 : 1 };
+  });
   const centre = face(mass, point(mid - 0.92, 1.29), point(mid + 0.92, 1.29));
   for (let k = 0; k < 3; k++) {
     const y = base + k * bankRise;
     mass.block(slab(0), { base: y - 0.16, top: y + 0.28, tone: lintel, edges: false });
     mass.block(slab(0.055), { base: y - 0.21, top: y - 0.16, tone: cornice, soffit: true, edges: false });
     cheekVent(mass, centre, y + 1.07);
+    for (const { pane, l, r, count } of openings) {
+      panes(glass, pane, l, r, y + 0.29, y + 3.07, count, k);
+      for (let i = 0; i <= count; i++) {
+        const u = l + (r - l) * i / count;
+        pane.band(u - 0.042, u + 0.042, y + 0.28, y + 3.07, 0.17, lintel, 0.05);
+      }
+      pane.band(l, r, y + 2.29, y + 2.38, 0.155, lintel, 0.06);
+      pane.band(l - 0.06, r + 0.06, y + 3.07, y + 3.18, 0.195, lintel);
+    }
     for (const side of [-1, 1]) {
-      const x = mid + side * 3.06;
-      panes(glass, f, x - 1.42, x + 1.42, y + 0.29, y + 3.07, 3, k);
-      for (const u of [x - 1.42, x + 1.42]) band(u - 0.056, u + 0.056, y + 0.28, y + 3.18, 0.167, lintel);
-      band(x - 1.48, x + 1.48, y + 3.07, y + 3.18, 0.167, lintel);
       const [, bend, end] = fold(-0.15, side);
       const start = point(side < 0 ? 0.54 : w - 0.54, 1.84);
       bankRail(face(mass, start, bend), y, 'inset');
@@ -1133,7 +1164,8 @@ function courtGalleries(mass, glass, f) {
     }
   }
   mass.block(slab(0.09), { base: ceiling - 0.21, top: ceiling + 0.12, tone: lintel, soffit: true, edges: false });
-  mass.block(slab(0), { base: ceiling + 0.12, top: ceiling + 0.81, tone: precast, edges: false });
+  mass.block(slab(0), { base: ceiling + 0.12, top: ceiling + 0.81, tone: bankRender, edges: false });
+  mass.block(slab(0.065), { base: ceiling + 0.62, top: ceiling + 0.74, tone: cornice, soffit: true, edges: false });
   mass.block(slab(0.18), { base: ceiling + 0.81, top: ceiling + 0.97, tone: lintel, soffit: true, edges: false });
 }
 
@@ -1199,18 +1231,19 @@ export function bankWing(mass, bricks, { ring }, glass, decks, limestone) {
         const l = w * j / count + 0.57, r = w * (j + 1) / count - 0.57;
         panes(glass, f, l, r, 0.76, 4.04, 3, j);
         band(l - 0.08, r + 0.08, 0.59, 0.76, 0.17, cornice);
-        if (entry || i === 3) courtWindow(mass, f, l, r);
+        courtWindow(mass, f, l, r);
       }
     }
     band(-0.095, w + 0.095, base - 0.34, base - 0.09, 0.096, precast);
-    band(-0.15, w + 0.15, base - 0.09, base, 0.15, lintel);
+    const ledge = i === 0 || i === 2 || i === 4 || i === 6 ? 0.27 : 0.15;
+    band(-0.15, w + 0.15, base - 0.09, base, ledge, lintel);
   });
 
   around(mass, upper, (f, i) => {
     if (i === 7) return;
-    const { length: w, band, point } = f;
+    const { length: w, band } = f;
     if (i === 3) return courtGalleries(mass, glass, f);
-    brickFace(bricks, point(0), point(w), bankShoulder, bankBrick, base);
+
     // Recessed horizontal reveals turn the pale top floor at the
     // window heads and transoms, behind the projecting sash.
     for (const y of [bankRoof - 1.61, bankRoof - 0.88]) {
@@ -1228,18 +1261,40 @@ export function bankWing(mass, bricks, { ring }, glass, decks, limestone) {
         continue;
       }
       const corner = (i === 2 && j === 0) || (i === 4 && j === n - 1);
+      // The stair offsets the two end bays on Bank. Terminate their
+      // masonry inside the adjacent balcony pier, not across the doors.
+      const left = centres ? (j ? centres[j - 1] + w / (2 * n) : 0) : w * j / n;
+      const right = centres ? (j ? w : centres[1] - w / (2 * n)) : w * (j + 1) / n;
       for (let k = 0; k < 3; k++) {
         const attic = k === 2, y = base + k * bankRise;
+        if (!attic) bankVeneer(bricks, f, left, right, x, y, corner);
         if (corner) courtLights(glass, f, x, y + (attic ? 1.18 : 1.36), attic);
         else bankWindow(glass, f, x, y + (attic ? 0.79 : 0.67), k + j, attic);
       }
     }
-    band(0, w, bankShoulder - 0.16, bankShoulder, 0.11, lintel, -0.24);
+    band(0, w, bankShoulder - 0.16, bankShoulder, 0.29, lintel, -0.24);
     // Thin coping over the two outer corners. The deeper projecting
     // cornices belong to the balcony stacks and stair, not the brick.
     band(-0.11, w + 0.11, bankRoof - 0.16, bankRoof, 0.11, cornice, -0.31);
     band(-0.19, w + 0.19, bankRoof, bankRoof + 0.08, 0.19, lintel, -0.3);
   });
   bankStair(mass, glass, decks, front, drive + 5.57, base, bankRise, soffit, bankRoof + 2.5);
-  overruns(back.band, [back.length - 8.5], bankRoof);
+  bankRoofVent(mass, back);
+}
+
+// Stepped flashing and louvred cheeks on the low roof upstand.
+function bankRoofVent(mass, back) {
+  const x = back.length - 8.5;
+  const cap = back.rect(x - 3, x + 3, -6, -9.15);
+  mass.block(cap, { base: bankRoof, top: bankRoof + 1.35, tone: precast });
+  around(mass, cap, ({ length, band }) => {
+    band(0, length, bankRoof, bankRoof + 0.21, 0.1, roofs[1]);
+    band(0.36, length - 0.36, bankRoof + 0.42, bankRoof + 1.14, 0.04, recess);
+    for (let i = 0; i < 5; i++) {
+      const y = bankRoof + 0.46 + i * 0.14;
+      band(0.36, length - 0.36, y, y + 0.06, 0.115, silver, 0.035);
+    }
+    band(-0.14, length + 0.14, bankRoof + 1.35, bankRoof + 1.52, 0.14, roofs[0], -0.32);
+  });
+  back.band(x - 2.72, x + 2.72, bankRoof + 1.35, bankRoof + 1.44, -6.28, roofs[1], -8.87);
 }
