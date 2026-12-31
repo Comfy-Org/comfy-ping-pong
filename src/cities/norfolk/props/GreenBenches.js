@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { STREET } from '../landmarks/Podium.js';
 import { strips } from '../plan.js';
 import { buildBenches, indexedSection } from './BenchFittings.js';
-import { seatOffsets } from './GreenPaving.js';
+import { HALF_WALK, seatOffsets } from './GreenPaving.js';
 
 const LENGTH = 2.04, LEG = 0.87, FEET = [-0.21, 0.224];
 
@@ -18,7 +18,8 @@ function sites(paths) {
     const u = (a - x) / length, v = (b - z) / length;
     const offset = side * (path.width / 2 + 1.08);
     out.push({ x: x + u * distance + v * offset, y: STREET,
-      z: z + v * distance - u * offset, turn: Math.atan2(-v * side, u * side) });
+      z: z + v * distance - u * offset, turn: Math.atan2(-v * side, u * side),
+      reach: Math.abs(offset) - HALF_WALK });
   }
   // Alternate sides on the two approaches from Freemason Street.
   beside(407973523, 0, 20, 1);
@@ -26,9 +27,10 @@ function sites(paths) {
   beside(407973525, 1, 7, -1);
   beside(407973525, 0, 13, 1);
   // Inward-facing seats in the gaps between the five spokes of the circle.
+  const radius = 7;
   for (const angle of [0, 90, 174]) {
     const turn = angle * Math.PI / 180;
-    out.push({ x: -33.1 - 7 * Math.sin(turn), y: STREET, z: 326.17 - 7 * Math.cos(turn), turn });
+    out.push({ x: -33.1 - radius * Math.sin(turn), y: STREET, z: 326.17 - radius * Math.cos(turn), turn, radius });
   }
   beside(1055784497, 0, 11, -1);
   beside(407973530, 1, 11, 1);
@@ -85,7 +87,7 @@ function castings() {
 
 export function buildGreenBenches(paths, { brick, walks }, shadows, paving) {
   const seats = sites(paths), colliders = [];
-  for (const { x, z, turn } of seats) {
+  for (const { x, z, turn, radius, reach } of seats) {
     const c = Math.cos(turn), s = Math.sin(turn);
     const point = (u, v) => [x + c * u + s * v, z - s * u + c * v];
     // Clip the rear corners of each flush bay and finish with a stone
@@ -94,7 +96,7 @@ export function buildGreenBenches(paths, { brick, walks }, shadows, paving) {
       point(1.18, -0.72), point(1.47, -0.43), point(1.47, 1.64)];
     brick.shape(rim);
     walks.ribbon(rim, 0.12, false);
-    paving.seatBay(point, shadows);
+    paving.seatBay(point, shadows, { leg: LEG, feet: FEET, radius, reach });
     // Narrow strips hug the rotated seat instead of blocking the corners
     // of a diagonal bench's bounding box.
     const half = LENGTH / 2;
