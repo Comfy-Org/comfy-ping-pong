@@ -54,7 +54,7 @@ function captureReflections(street) {
 
 // StreetLevel waits for ready() before entering. Keep the scene swap
 // with the street download and hold its previous state only until exit.
-export function enterStreet(street, haze) {
+export function enterStreet(street, haze, span) {
   const g = street.game;
   const ex = street.explore;
   const me = g.players[g.localSide];
@@ -99,7 +99,37 @@ export function enterStreet(street, haze) {
   if (!g.stream && !street.map) street.map = makeMap(street);
   street.map?.show(true);
 
-  return () => {
+  function update(dt) {
+    const w = g.players[g.localSide].walk;
+    street._skyMesh.position.copy(g.camera.position);
+    if (street.traffic.enabled) {
+      street.trafficTime += Math.min(dt, .25);
+      street.trafficSignals = street.junctionPhase(street.trafficTime);
+      street.showSignals(street.trafficSignals);
+      // Explore takes over this tick in builds with the shared traffic controls.
+      if (!ex._updateTraffic) {
+        street.traffic.update(dt, { signals: street.trafficSignals, pedestrians: g.players.map((p) => p.walk?.pos) });
+      }
+    }
+    street.pedestrians?.frame(dt);
+    if (!street._photo) {
+      street._time = (street._time ?? 0) + dt;
+      street.parkSpray?.(street._time, g.camera.position);
+      if (street.gardens && g.camera.position.distanceToSquared(street.gardens.surface.position) < 250 ** 2) street.gardens.update(street._time);
+    }
+    if (w) street._nearby(w.pos.x, w.pos.z);
+    // Shadows where you are; or where a picture's being taken of.
+    const f = street._focus;
+    if (f) street._aim(f.x, f.z, f.span);
+    else if (w) street._aim(w.pos.x, w.pos.z, span);
+    if (street._city) {
+      street._cityK += (0.8 - street._cityK) * Math.min(1, dt * 2);
+      street._city.set(street._cityK);
+    }
+    if (w) street.map?.update(w.pos.x, w.pos.z, w.yaw);
+  }
+
+  function leave() {
     for (const c of hidden) c.visible = true;
     stopWatching();
     street.group.visible = false;
@@ -116,5 +146,6 @@ export function enterStreet(street, haze) {
     street._city?.stop();
     street._city = null;
     street.map?.show(false);
-  };
+  }
+  return { update, leave };
 }

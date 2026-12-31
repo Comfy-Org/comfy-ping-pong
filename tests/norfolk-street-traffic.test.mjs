@@ -83,7 +83,8 @@ test('street props share a download while keeping independent installation', asy
   const { streetChunks } = await import('../src/cities/norfolk/streetChunks.js');
   const group = new Group(), chunks = streetChunks({ group });
   const ids = ['lamps-downtown', 'railings-granby', 'railings-quay', 'railings-marine', 'railings-landing',
-    'monticello-planters', 'trees-downtown', 'trees-plaza', 'trees-brambleton', 'trees-saint-pauls'];
+    'monticello-planters', 'trees-downtown', 'trees-plaza', 'trees-brambleton', 'trees-saint-pauls',
+    'verge-saint-pauls', 'wells-saint-pauls'];
   const source = chunks.chunks.get(ids[0]).source;
   assert.ok(source);
   for (const id of ids) assert.equal(chunks.chunks.get(id).source, source);
@@ -110,6 +111,13 @@ test('each street visit restores its own camera, scene, walking bounds and watch
   street.chunks = { watch() { watchers++; return () => watchers--; } };
   street.traffic = {};
   street._enter = enterStreet;
+  street._skyMesh = new Group();
+  camera.position = player.root.position;
+  player.walk = { pos: player.root.position };
+  street._nearby = () => {};
+  const spans = [];
+  street._aim = (_, __, span) => spans.push(span);
+  street.update(0.1);
   for (const far of [300, 6000]) {
     camera.far = far;
     const rects = explore.rects = [];
@@ -120,8 +128,12 @@ test('each street visit restores its own camera, scene, walking bounds and watch
     assert.equal(explore.rects, street.rects);
     assert.equal(player.groundAt(0, 0), street.groundAt(0, 0));
     assert.equal(camera.far, Math.max(far, 5200));
+    street.update(0.1);
+    assert.deepEqual(spans.splice(0), [120]);
     const replacement = player.groundAt = () => 7;
     street.leave();
+    street.update(0.1);
+    assert.equal(spans.length, 0);
     assert.equal(watchers, 0);
     assert.ok(!street.active && !street.group.visible && room.visible);
     assert.equal(explore.rects, rects);

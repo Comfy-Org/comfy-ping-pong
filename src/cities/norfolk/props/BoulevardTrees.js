@@ -5,6 +5,7 @@ import { Parts, casting as castBlock } from '../landmarks/parts.js';
 import { casting } from './Casting.js';
 import { tinted, tuft } from './MonticelloPlanters.js';
 import { treeRow } from './TreeRow.js';
+import { indexStaticTriangles } from '../../shared/StaticTriangles.js';
 
 // A fluted leader opens into a vase above the walk. Stagger the
 // laterals up the stem so the sky shows through between the forks.
@@ -675,7 +676,11 @@ function vergeGrate() {
   return mergeGeometries([casting(parts), ...fans.list]);
 }
 
-function vergeRow(sites, groundAt, shadows) {
+// Share exact corners even at pavement level. The turned rims can
+// still drop collapsed faces and share seam vertices at distance.
+const pack = geometry => indexStaticTriangles(geometry, { wide: true });
+
+export function vergeTrees(sites, groundAt, shadows) {
   const meshes = treeRow(sites, groundAt, shadows, 'Saint Pauls verge', vergeTree);
   const matrix = new THREE.Matrix4();
   const round = [], court = [], grates = [];
@@ -733,14 +738,15 @@ function vergeRow(sites, groundAt, shadows) {
     wells.name = name;
     matrices.forEach((m, i) => wells.setMatrixAt(i, m));
     meshes.push(wells);
+    return wells;
   };
   if (round.length) batch(openWell(), round, 'Saint Pauls open tree wells');
   if (court.length) batch(courtWell(), court, 'Saint Pauls court tree wells');
-  if (grates.length) batch(vergeGrate(), grates, 'Saint Pauls verge grates');
+  if (grates.length) batch(pack(vergeGrate()), grates, 'Saint Pauls verge grates').userData.lodLimit = 'far';
   return meshes;
 }
 
-export function boulevardTrees(sites, groundAt, shadows) {
+export function boulevardLayers(sites) {
   // Append the courts after the established rows. Both the mulch
   // rotation and the eight-bay planting sequence depend on site order.
   const verge = [], paved = [], courts = [];
@@ -750,8 +756,19 @@ export function boulevardTrees(sites, groundAt, shadows) {
     else paved.push(site);
   }
   verge.push(...courts);
-  const meshes = paved.length ? treeRow(paved, groundAt, shadows, 'Saint Pauls', boulevardTree) : [];
-  if (verge.length) meshes.push(...vergeRow(verge, groundAt, shadows));
+  return [
+    ['trees-saint-pauls', paved],
+    ['verge-saint-pauls', verge],
+    ['wells-saint-pauls', sites],
+  ];
+}
+
+export function boulevardTrees(sites, groundAt, shadows) {
+  return treeRow(sites, groundAt, shadows, 'Saint Pauls', boulevardTree);
+}
+
+export function boulevardWells(sites, groundAt, shadows) {
+  const meshes = [];
   const batches = new Map(), aprons = [], planting = [];
   let bay = 0;
   for (const { at: [x, z], boulevard: { turn, radius, apron, verge, court } } of sites) {
@@ -789,18 +806,18 @@ export function boulevardTrees(sites, groundAt, shadows) {
     } else shadows.patch(x, y, z, turn, crossingShade, 0.031);
   }
   if (aprons.length) {
-    const mesh = new THREE.InstancedMesh(brickApron(), walkMetal(), aprons.length);
+    const mesh = new THREE.InstancedMesh(pack(brickApron()), walkMetal(), aprons.length);
     aprons.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
     mesh.name = 'Saint Pauls tree well borders';
     meshes.push(mesh);
   }
   for (const [radius, { rim, scale, matrices }] of batches) {
-    const mesh = new THREE.InstancedMesh(treeWell(radius, rim, scale), walkMetal(), matrices.length);
+    const mesh = new THREE.InstancedMesh(pack(treeWell(radius, rim, scale)), walkMetal(), matrices.length);
     matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
     mesh.name = 'Saint Pauls tree wells';
     meshes.push(mesh);
     if (radius > 0.6) {
-      const plants = new THREE.InstancedMesh(underplanting(), avenueLeafTips(), matrices.length);
+      const plants = new THREE.InstancedMesh(pack(underplanting()), avenueLeafTips(), matrices.length);
       plants.name = 'Saint Pauls tree well planting';
       // Turn by whole bays so the roots stay between the same ribs.
       planting.forEach((matrix, i) => plants.setMatrixAt(i, matrix));

@@ -246,11 +246,13 @@ function pathColumns(rows, originals) {
   const entries = [...seen.values()];
   if (entries.length > 32) entries.sort((a, b) => b.count - a.count);
   entries.forEach((entry, i) => { entry.code = encodeUnsigned(i); });
+  // Keep the dictionary next to its references and the path digits
+  // together at the end, within the same compression window.
   return {
-    deltas: packIdSteps(deltas),
-    ...packPaths(paths, originals),
     ...packTags(entries.map(entry => entry.fields)),
     refs: refs.map(entry => entry.code).join(''),
+    deltas: packIdSteps(deltas),
+    ...packPaths(paths, originals),
   };
 }
 

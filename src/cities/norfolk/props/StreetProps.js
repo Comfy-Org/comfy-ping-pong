@@ -5,4 +5,4 @@ export { buildWatersideLamps } from './WatersideLamps.js';
 export { railingSections } from './WatersideRailings.js';
 export { treeLayers } from './Trees.js';
 export { brambletonTrees } from './BrambletonTrees.js';
-export { boulevardTrees } from './BoulevardTrees.js';
+export { boulevardTrees, vergeTrees, boulevardWells } from './BoulevardTrees.js';

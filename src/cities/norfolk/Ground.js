@@ -100,46 +100,18 @@ export class Ground {
 
   /** Whatever's showing goes out and Norfolk comes in. (As world/Lobby.js: enter, without a building to have come down from.) */
   enter() {
-    this._leave = this._enter(this, HAZE);
+    this._session = this._enter(this, HAZE, SHADOWS);
   }
 
   leave() {
-    this._leave();
-    this._leave = null;
+    this._session.leave();
+    this._session = null;
   }
 
   // ------------------------------------------------------------------ per frame
 
   update(dt) {
-    if (!this.active) return;
-    const g = this.game;
-    const w = g.players[g.localSide].walk;
-    this._skyMesh.position.copy(g.camera.position);
-    if (this.traffic.enabled) {
-      this.trafficTime += Math.min(dt, .25);
-      this.trafficSignals = this.junctionPhase(this.trafficTime);
-      this.showSignals(this.trafficSignals);
-      // Explore takes over this tick in builds with the shared traffic controls.
-      if (!this.explore._updateTraffic) {
-        this.traffic.update(dt, { signals: this.trafficSignals, pedestrians: g.players.map((p) => p.walk?.pos) });
-      }
-    }
-    this.pedestrians?.frame(dt);
-    if (!this._photo) {
-      this._time = (this._time ?? 0) + dt;
-      this.parkSpray?.(this._time, g.camera.position);
-      if (this.gardens && g.camera.position.distanceToSquared(this.gardens.surface.position) < 250 ** 2) this.gardens.update(this._time);
-    }
-    if (w) this._nearby(w.pos.x, w.pos.z);
-    // Shadows where you are; or where a picture's being taken of.
-    const f = this._focus;
-    if (f) this._aim(f.x, f.z, f.span);
-    else if (w) this._aim(w.pos.x, w.pos.z, SHADOWS);
-    if (this._city) {
-      this._cityK += (0.8 - this._cityK) * Math.min(1, dt * 2);
-      this._city.set(this._cityK);
-    }
-    if (w) this.map?.update(w.pos.x, w.pos.z, w.yaw);
+    this._session?.update(dt);
   }
 
   // ------------------------------------------------------------------ pictures
