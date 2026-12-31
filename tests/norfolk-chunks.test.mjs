@@ -756,6 +756,27 @@ test('tower glazing shares exact pane corners and skips intervening blocks in on
   assert.deepEqual(drawn(), indices);
 });
 
+test('tower glass can drop a neighbouring bay without changing pane order', async () => {
+  const chunks = streetChunks({ group: new Group() }, new Shadows());
+  const glass = new Massing();
+  for (const x of [0, 5.5, 1]) glass.panel([x, 0], [x + 1, 0], 0, 3, TONES.plain[0], 0);
+  const { group } = await chunks.preloadId('tower-glass', glass);
+  isolateChunk(chunks, 'tower-glass');
+  const { index, drawRange } = group.geometry;
+  const original = index.array.slice();
+  const near = new Box3(new Vector3(-1, -3, -1), new Vector3(3, 4, 1));
+  const far = near.clone().translate(new Vector3(5, 0, 0));
+  const position = { x: 0, z: 0 };
+  chunks.update(position, near, far);
+  assert.equal(drawRange.count, 12);
+  assert.deepEqual([...index.array.subarray(0, 12)], [...original.slice(0, 6), ...original.slice(12)]);
+  chunks.update(position, far, near);
+  assert.equal(drawRange.count, 6);
+  assert.deepEqual(index.array.subarray(0, 6), original.subarray(6, 12));
+  chunks.update(position);
+  assert.deepEqual(index.array, original);
+});
+
 test('Freemason Harbour and the south-edge rows share one paged draw with independent cuts', async t => {
   stubStreetCanvas(t);
   const mass = new BlockMassing(), glass = new Massing();
@@ -769,7 +790,7 @@ test('Freemason Harbour and the south-edge rows share one paged draw with indepe
     assert.ok(southEdge(mass, bricks, decks, building(id), glass, shingles));
   }
   const total = mass.faces.count;
-  const { group } = await chunks.preloadId('buildings', mass);
+  const { group } = await chunks.preloadId('buildings');
   const { paged } = isolateChunk(chunks, 'buildings');
   assert.ok(paged && split > 0 && total > split);
   const { index, drawRange } = group.geometry;
@@ -799,7 +820,7 @@ test('Saint Pauls station and north-edge roofs keep independent camera and shado
   }
   const end = mass.faces.count;
   assert.ok(stationEnd > 0 && end > stationEnd);
-  const { group } = await chunks.preloadId('buildings', mass);
+  const { group } = await chunks.preloadId('buildings');
   isolateChunk(chunks, 'buildings');
   const station = new Box3(new Vector3(220, -5, 45), new Vector3(310, 50, 145));
   const north = new Box3(new Vector3(-270, -5, 510), new Vector3(-200, 50, 600));
@@ -825,8 +846,11 @@ test('downtown block faces retain shadow casters while outlines skip hidden site
   for (const x of [-50, 10, -110]) {
     for (const batch of [mass, original]) batch.block([[x, 0], [x + 5, 0], [x + 5, 5], [x, 5]], { top: 10, tone: TONES.plain[0] });
   }
-  const { group: blocks } = await chunks.preloadId('buildings', mass);
-  const { group: lines } = await chunks.preloadId('outlines', mass);
+  // Both layers consume the district's finished massing. Manifest order
+  // seals the faces first, even when the caller lists the outlines first.
+  await chunks.preloadIds(['outlines', 'buildings']);
+  const { group: blocks } = chunks.get('buildings');
+  const { group: lines } = chunks.get('outlines');
   assert.deepEqual(street.group.children, [blocks, lines]);
   assert.ok(blocks.castShadow && blocks.receiveShadow && lines.isLineSegments);
   assert.equal(lines.renderOrder, 1);
@@ -1051,7 +1075,14 @@ test('Granby and Brambleton collect frontage panels before installation and trim
   assert.equal(glass.geometry.drawRange.count, 6);
   assert.ok(!group.children.some(mesh => mesh.material === walls.material));
   assert.equal(walls.geometry.drawRange.count, 12);
-  assert.equal(group.getObjectByName('Granby cast panels').geometry.drawRange.count, 12);
+  // The masonry still spans both bays, but the castings six metres
+  // apart can now leave independently. Check both index windows.
+  const panels = group.getObjectByName('Granby cast panels').geometry;
+  const panelIndices = panels.index.array.slice();
+  assert.equal(panels.drawRange.count, 6);
+  chunks.update(position, view.clone().translate(new Vector3(0, 0, 6)));
+  assert.equal(panels.drawRange.count, 6);
+  assert.deepEqual(panels.index.array.subarray(0, 6), panelIndices.subarray(6, 12));
   chunks.update(position, view, shadow);
   assert.ok(fronts.visible && fronts.children.every(mesh => mesh.visible));
   for (const mesh of fronts.children) {
@@ -2043,14 +2074,16 @@ test('waterfront castings hold compact indices across small reversals and cull t
     const top = near.boundingBox.max.y + matrix.elements[13];
     const cuts = id.startsWith('railings-')
       ? [[1, near], [21, near], [23, mid], [9, mid], [7, near]]
-      : [[1, near], [43, near], [45, mid], [21, mid], [19, near]];
+      : id === 'lamps-downtown'
+        ? [[1, near], [23, near], [25, mid], [5, mid], [3, near]]
+        : [[1, near], [43, near], [45, mid], [21, mid], [19, near]];
     for (const [height, expected] of cuts) {
       chunks.update({ x, y: top + height, z }, box);
       assert.equal(row.geometry, expected, id);
     }
     if (id === 'lamps-downtown') {
       const [original, , far] = levelsThrough(bands.geometry, 2);
-      for (const [height, expected] of [[91, original], [93, far], [69, far], [67, original]]) {
+      for (const [height, expected] of [[39, original], [41, far], [21, far], [19, original]]) {
         chunks.update({ x, y: top + height, z }, box);
         assert.equal(bands.geometry, expected);
       }
