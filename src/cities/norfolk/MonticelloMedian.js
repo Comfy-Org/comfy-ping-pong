@@ -723,6 +723,32 @@ function cityHallBend(offset) {
   return bend.concat(squareTracks(offset));
 }
 
+// Join the inner bed edges down the last straight and around the turn
+// to the station crossing. The outside lane paint stops before the ladder.
+function approachTracks(bed, yellow) {
+  const [, end, spacing] = tideAlignment.at(-1);
+  const inset = spacing - trackBedWidth / 2 + .04;
+  const cuts = [517.4, ...tideAlignment.map(p => p[1]).filter(z => z > 517.4)];
+  // Use identical cuts on both sides, including the skewed station end.
+  const stop = cityHallBend(0).findIndex(([x]) => x >= -29);
+  const corner = side => cityHallBend(side * inset).slice(1, stop);
+  const edge = side => cuts.map(z => [trackEdge(side, z) + side * .04, z]);
+  const left = [...edge(-1), ...corner(-1)], right = [...edge(1), ...corner(1)];
+  for (let i = 1; i < left.length; i++) {
+    bed.shape([left[i - 1], left[i], right[i], right[i - 1]]);
+  }
+  for (const side of [-1, 1]) {
+    const out = trackBedWidth / 2 + .15;
+    const line = cuts.map(z => [stationAxis(side, z) + side * out, z]);
+    const bend = cityHallBend(side * (spacing + out));
+    for (const p of bend.slice(1)) {
+      if (p[1] > end + 12.5) break;
+      line.push(p);
+    }
+    yellow.ribbon(line, .115, false);
+  }
+}
+
 // Circular paving inset in the corner apron. Segment the two stone
 // rings over the brick so the joints follow the radius.
 function cornerPaving(walks) {
@@ -764,7 +790,15 @@ function anchorCurb() {
     const a = sweep * i / 10;
     line.push([tangent + radius * (1 - Math.cos(a)), start + radius * Math.sin(a)]);
   }
-  return line;
+  // Cut the straight runs into pours before fitting the gutter. Inlets
+  // then sit near their surveyed stations instead of halfway along a block.
+  const bank = [line[0]];
+  for (let i = 1; i < line.length; i++) {
+    const [x, z] = line[i - 1], [u, v] = line[i];
+    const count = Math.max(1, Math.round(Math.hypot(u - x, v - z) / 3));
+    for (let j = 1; j <= count; j++) bank.push([x + (u - x) * j / count, z + (v - z) * j / count]);
+  }
+  return bank;
 }
 
 // The door sill is slightly skewed to the street. Splay the full
@@ -837,6 +871,54 @@ function civicBank() {
   return bank;
 }
 
+// Carry asphalt through the gap between the two one-way roads at
+// the Tide bend. Follow each alignment up to the next median apron.
+function railJunction(roadway, { walks, borders }, kerbs, mass) {
+  const lane = id => plan.roads.find(road => road.id === id).pts;
+  const north = lane(1057592544).slice().reverse(), south = lane(690929537);
+  const edge = (line, x, offset) => {
+    const i = line.findIndex(p => p[0] > x);
+    const [l, a] = line[i - 1], [r, b] = line[i];
+    return [x, a + (b - a) * (x - l) / (r - l) + offset];
+  };
+  const cuts = [-71, -64, -57, -49, -42, -36, -33];
+  roadway.shape([...cuts.map(x => edge(north, x, 3.26)), ...cuts.map(x => edge(south, x, -3.26)).reverse()]);
+
+  // The two ladders meet a short diagonal footway. Widen the middle
+  // of its refuge and take the granite down to grade at either end.
+  const { pts, width } = plan.paths.find(p => p.id === 1492977172);
+  const { point, length } = edgeFrame(pts[1], pts[0]);
+  const bank = side => Array.from({ length: 9 }, (_, i) => {
+    const u = i / 8;
+    return d => point(u * length, side * (width / 2 + .34 * Math.sin(Math.PI * u) + d));
+  });
+  const left = bank(-1), right = bank(1);
+  walks.shape([...left.map(at => at(.26)), ...right.map(at => at(.26)).reverse()]);
+  for (const row of [left, right]) {
+    const stones = row.slice(1, -1).map(at => d => at(.26 - d));
+    kerbs.ribbon(row.map(at => at(.13)), .36, false);
+    sidewalkCurb(mass, stones, .26);
+    borders.push({ stations: stones, width: .26 });
+  }
+}
+
+// Mitre the diagonal entrance to the refuge at the actual curb.
+// The two edges of the crossing reach the gutter at different stations.
+function refugeRamp(roadway, bars, landings, nose, diagonal) {
+  const { pts, width } = plan.paths.find(p => p.id === 392769160);
+  const { length, point } = edgeFrame(pts[0], pts.at(-1));
+  const [x, z] = nose.at(-1), [u, v] = diagonal[0];
+  const distance = ([a, b]) => b - z - (a - x) * (v - z) / (u - x);
+  const cut = d => {
+    const h = distance(point(0, d));
+    return length * h / (h - distance(point(length, d)));
+  };
+  const start = Math.max(cut(-width / 2), cut(width / 2));
+  const span = cut(0);
+  landings.push({ width, length: span, at: (t, d) => point(t / span * cut(d), d) });
+  paintLadder(roadway, bars, point, width, start, length - .46);
+}
+
 // South of the theatre the walk passes the two anchor entrances.
 // Carry the brick apron around the clipped corner and drop the curb
 // before the diagonal crossing. Leave both cross-street ramps open.
@@ -883,16 +965,11 @@ function southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows) {
     kerbs.ribbon(line, 0.52, false);
     white.ribbon(stations.map(at => at(-0.34)), 0.135, false);
   }
-  // The former per-segment crossing left concrete across the rails.
-  // Fit one ladder per approach, with a flush sill beyond each gutter.
-  for (const [a, b, width] of [
-    [[-87.18, 641.03], [-65.04, 634.8], 3.2],
-    [[-53.32, 632.7], [-43, 639.2], 3.2],
-  ]) {
-    const { point, length } = edgeFrame(a, b);
-    paintLadder(roadway, bars, point, width, 0, length);
-    landings.push({ width, length: 2.96, at: (t, d) => point(t - 2.96, d) });
-  }
+  railJunction(roadway, avenues, kerbs, mass);
+  refugeRamp(roadway, bars, landings, nose, diagonal);
+  const ladder = edgeFrame([-87.18, 641.03], [-65.04, 634.8]);
+  paintLadder(roadway, bars, ladder.point, 3.2, 0, ladder.length);
+  landings.push({ width: 3.2, length: 2.96, at: (t, d) => ladder.point(t - 2.96, d) });
   panels(downtown, [[-65.04, 634.8], [-61.63, 633.83]], 3.2);
   cornerPaving(walks);
   anchorWalk(downtown, landings, door);
@@ -1062,6 +1139,7 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   tracks.bed.shape([...centre.map(([x, z, d]) => [x - d, z]),
     ...centre.reverse().map(([x, z, d]) => [x + d, z])]);
   crossingBed(tracks.bed);
+  approachTracks(tracks.bed, avenues.yellow);
   for (const side of [-1, 1]) {
     const track = d => [
       ...tideAlignment.map(([x, z, offset]) => [x + side * offset + d, z]),

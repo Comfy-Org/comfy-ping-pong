@@ -4,7 +4,7 @@ import { roofSheets } from './parts.js';
 
 const { brick, masonry, roofs, slate, stone, bronze, precast, cornice, lintel, patina, recess } = FRONTAGE;
 const ARCH_STEPS = 18, PORTAL_TOP = 20.81;
-const EAVE = 18.35, SETBACK = 3.92, RADIUS = 5.42;
+const EAVE = 18.35, SETBACK = 3.92, RADIUS = 4.96;
 
 // A semicircular head cut through the full depth of the wall. Use
 // the same section for the shallow blind arches in the brick wings.
@@ -56,11 +56,15 @@ function wing(mass, bricks, limestone, f, count) {
   const pitch = length / count, depth = 0.66;
   plinth(f, limestone);
   const panel = (a, b, low, high) => {
-    band(a, b, low, high, depth, masonry[0]);
-    brickFace(bricks, point(a, depth), point(b, depth), high, masonry[1], low, { offset: a, rise: low });
+    band(a, b, low, high, depth, brick[0]);
+    brickFace(bricks, point(a, depth), point(b, depth), high, brick[1], low, { offset: a, rise: low });
   };
   panel(0, length, 4.94, 6.12);
-  panel(0, length, 10.38, 13.16);
+  // A recessed joint divides the tall arch course from the square
+  // upper lights. Keep the same brick bond on either side of the cut.
+  panel(0, length, 10.38, 11.86);
+  band(0, length, 11.86, 11.96, depth - .09, masonry[2]);
+  panel(0, length, 11.96, 13.16);
   panel(0, length, 15.47, EAVE - 1.13);
   const openings = [];
   for (let j = 0; j < count; j++) {
@@ -72,7 +76,7 @@ function wing(mass, bricks, limestone, f, count) {
     for (const x of openings) {
       const l = x - half, r = x + half;
       panel(start, l, sill, head);
-      brickFace(bricks, point(l), point(r), head, masonry[2], sill, { offset: l, rise: sill });
+      brickFace(bricks, point(l), point(r), head, masonry[1], sill, { offset: l, rise: sill });
       band(l - 0.17, r + 0.17, sill - 0.14, sill, 0.8, brick[1]);
       start = r;
       // Return the architrave into the recess. The upper openings
@@ -84,7 +88,7 @@ function wing(mass, bricks, limestone, f, count) {
       for (const u of [l, r]) {
         band(u - 0.19, u + 0.19, head - rise - 0.16, head - rise + 0.07, 0.81, brick[1], 0.58);
       }
-      vault(mass, f, x, head - rise, half, rise, depth - 0.008, 0, masonry[1], 8);
+      vault(mass, f, x, head - rise, half, rise, depth - 0.008, 0, brick[1], 12);
       lattice(mass, f, l, r, sill, 2);
     }
     panel(start, length, sill, head);
@@ -94,7 +98,7 @@ function wing(mass, bricks, limestone, f, count) {
     const a = Math.max(0, t - 0.64), b = Math.min(length, t + 0.64);
     pier((low, high, out, tone) => band(a, b, low, high, out, tone, depth));
   }
-  coping(f, EAVE);
+  coping(mass, f, EAVE);
   // Hide the membrane edge behind the second, inset line of fascia.
   band(0, length, EAVE, EAVE + 1.05, -0.38, precast, -1.21);
   band(0, length, EAVE + 1.05, EAVE + 1.16, -0.29, patina, -1.29);
@@ -127,25 +131,42 @@ function corner(mass, left, right) {
   pier(course);
 }
 
-function coping({ length, band }, top) {
-  band(-0.19, length + 0.19, top - 1.13, top - 0.91, 0.96, cornice, -0.45);
-  band(-0.33, length + 0.33, top - 0.91, top - 0.32, 1.08, precast, -0.45);
-  band(-0.58, length + 0.58, top - 0.32, top, 1.21, lintel, -1.26);
-  band(-0.59, length + 0.59, top, top + 0.11, 1.23, patina, -1.28);
+function coping(mass, { length, band, rect }, top) {
+  // The cornice flares out over a recessed frieze, then folds back
+  // behind the drip. Keep the rake continuous over each group of bays.
+  const course = (d, out) => rect(-d, length + d, out, -.46);
+  band(-.19, length + .19, top - 1.13, top - .96, .97, cornice, -.46);
+  mass.loft(course(.19, .97), course(.32, 1.09), top - .96, top - .77, precast, { cap: true });
+  band(-.28, length + .28, top - .77, top - .45, .94, precast, -.46);
+  mass.loft(course(.28, .94), course(.58, 1.26), top - .45, top - .19, lintel);
+  band(-.58, length + .58, top - .19, top, 1.26, cornice, -.77);
+  band(-.6, length + .6, top, top + .075, 1.28, roofs[1], -.79);
+}
+
+// The two entrances and the clipped corner have raised parapets.
+// The main membrane runs between the short returns of each one.
+function parapet(f, top, run) {
+  const { length, band } = f;
+  const low = EAVE - .42;
+  band(0, length, low, top, 0, precast, -.46);
+  for (const a of [0, length - .46]) {
+    band(a, a + .46, low, top, -.46, precast, -run);
+    band(a - .05, a + .51, top, top + .075, -.79, roofs[1], -run - .06);
+  }
 }
 
 // The broad terra-cotta return faces the bend in the tracks. Carry the
 // wings' stone base around it, then rise to a separate parapet above
 // the blind arcade. The roof steps back behind the two end piers.
-function trackCorner(mass, bricks, limestone, decks, f) {
-  const { length, band, point, rect } = f;
+function trackCorner(mass, bricks, limestone, f) {
+  const { length, band, point } = f;
   const spring = 11.06, sill = 6.12, top = PORTAL_TOP - 0.48;
   const shoulder = 1.48, pitch = (length - 2 * shoulder) / 3;
   const radius = (pitch - 1.04) / 2, front = 0.86;
   plinth(f, limestone);
   const clay = (l, r, base, head, out) => {
-    band(l, r, base, head, out, masonry[0]);
-    brickFace(bricks, point(l, out), point(r, out), head, masonry[0], base, { offset: l, rise: base });
+    band(l, r, base, head, out, brick[0]);
+    brickFace(bricks, point(l, out), point(r, out), head, brick[1], base, { offset: l, rise: base });
   };
   clay(0, length, 4.94, sill, front);
   let start = 0;
@@ -153,8 +174,8 @@ function trackCorner(mass, bricks, limestone, decks, f) {
     const x = shoulder + pitch * (i + 0.5);
     const l = x - radius, r = x + radius;
     clay(start, l, sill, spring + radius, front);
-    brickFace(bricks, point(l), point(r), spring + radius, masonry[2], sill, { offset: l, rise: sill });
-    vault(mass, f, x, spring, radius, radius, front - 0.01, 0, masonry[0], 12);
+    brickFace(bricks, point(l), point(r), spring + radius, masonry[1], sill, { offset: l, rise: sill });
+    vault(mass, f, x, spring, radius, radius, front - 0.01, 0, brick[1], 12);
     band(l - 0.18, r + 0.18, sill - 0.21, sill, 1.01, cornice);
     lattice(mass, f, l, r, sill, 3);
     for (const jamb of [l, r]) {
@@ -169,7 +190,16 @@ function trackCorner(mass, bricks, limestone, decks, f) {
   const inset = shoulder + 0.82;
   clay(0, length, 14.03, 14.62, front);
   clay(0, inset, 14.62, 18.62, front);
-  clay(inset, length - inset, 14.62, 18.62, 0.32);
+  // Return the paired square recesses from the avenue around the
+  // chamfer. A broad, uninterrupted clay panel spans the centre arch.
+  for (const x of [inset + .9, length - inset - .9]) {
+    const l = x - .9, r = x + .9;
+    clay(l, r, 14.62, 15.24, front);
+    clay(l, r, 15.24, 17.43, .18);
+    clay(l, r, 17.43, 18.62, front);
+    band(l - .12, r + .12, 15.13, 15.24, .94, brick[0]);
+  }
+  clay(inset + 1.8, length - inset - 1.8, 14.62, 18.62, front);
   clay(length - inset, length, 14.62, 18.62, front);
   clay(0, length, 18.62, top - 1.13, front);
   for (const l of [0, length - shoulder]) {
@@ -178,10 +208,8 @@ function trackCorner(mass, bricks, limestone, decks, f) {
     brickFace(limestone, point(l, 1.08), point(r, 1.08), top - 1.13, lintel, 4.94, { scale: 11 });
     band(l - 0.06, r + 0.06, 13.73, 14.03, 1.18, lintel, 0.98);
   }
-  // Return the crown onto the flat deck, including its hidden back.
-  band(0, length, EAVE - 0.42, top - 0.22, 0, brick[0], -4.36);
-  roofSheets(decks, rect(0, length, -1.23, -4.36), top - 0.2, 0);
-  coping(f, top);
+  parapet(f, top, 2.35);
+  coping(mass, f, top);
 }
 
 // Follow the same chords as the vaulted reveal. The dark rim and
@@ -214,13 +242,14 @@ function entrance(mass, glass, limestone, f) {
   const mid = length / 2, l = mid - RADIUS, r = mid + RADIUS;
   const spring = 11.06, crown = spring + RADIUS, top = PORTAL_TOP;
   for (const [a, b] of [[0, l], [r, length]]) {
-    band(a, b, 0, top, 0.12, precast, -SETBACK);
+    band(a, b, 0, EAVE - .42, .12, precast, -SETBACK);
     brickFace(limestone, point(a, 0.12), point(b, 0.12), top - 1.13, lintel, 0.52, { scale: 10.8 });
     band(a, b, 0, 0.52, 0.18, stone);
     for (const y of [1.47, 2.46, 3.45, 4.47, 8.43, spring, 15.38]) band(a, b, y, y + 0.06, 0.17, stone);
   }
   vault(mass, f, mid, spring, RADIUS, RADIUS, 0.12, -1.17, lintel, ARCH_STEPS);
-  band(l, r, crown, top, 0.12, lintel, -SETBACK);
+  band(l, r, crown, EAVE - .42, .12, lintel, -SETBACK);
+  band(0, length, EAVE - .42, top, .12, lintel, 0);
   // Recess the whole dark stone lining. The outer stone joints
   // break at the spring and rake towards the centre of the arch.
   for (const angle of [0.22, 0.62, 0.94, 1.34]) {
@@ -244,9 +273,8 @@ function entrance(mass, glass, limestone, f) {
   }
   vault(mass, f, mid, spring, inner, inner, -1.16, -SETBACK, slate, ARCH_STEPS);
   band(l, r, spring + inner, crown, -1.16, slate, -SETBACK);
-  band(0, length, EAVE - 0.42, top, -SETBACK, precast, -7.1);
-  band(0, length, top, top + 0.11, -1.28, patina, -7.26);
-  coping(f, top);
+  parapet(f, top, 2.84);
+  coping(mass, f, top);
   const doors = face(mass, point(l, -SETBACK), point(r, -SETBACK));
   for (const [a, b] of [[0.06, 3.25], [3.25, 4.52]]) {
     lights(glass, doors, RADIUS - inner, RADIUS + inner, a, b, 8, bronze);
@@ -260,18 +288,42 @@ function entrance(mass, glass, limestone, f) {
     if (i % 2) for (const x of [t - 0.15, t + 0.15]) doors.band(x - 0.034, x + 0.034, 0.94, 1.8, 0.22, cornice);
   }
   band(l, r, 0, 0.035, 0.17, stone, -SETBACK);
+  // The shallow half-oval canopy rolls down towards its projecting
+  // edge. Carry the underside back to the recessed door transom.
   const hood = (width, depth) => Array.from({ length: 33 }, (_, i) => {
     const a = i * Math.PI / 32;
     return point(mid - width * Math.cos(a), 0.12 + depth * Math.sin(a));
   });
-  band(l, r, 4.37, 5.72, 0.12, slate, -SETBACK);
-  mass.block(hood(4.66, 3.68), { base: 4.31, top: 4.39, tone: cornice, edges: false, soffit: true });
-  // A cylindrical drum with a rolled bronze rim above the door recess.
-  for (const [base, h, width, depth, tone] of [
-    [4.37, 4.54, 4.96, 3.95, bronze], [4.54, 5.53, 4.85, 3.84, lintel],
-    [5.53, 5.68, 4.96, 3.95, bronze], [5.68, 5.77, 4.89, 3.88, patina],
-  ]) {
-    mass.block(hood(width, depth), { base, top: h, tone, edges: false, soffit: true });
+  band(l, r, 4.48, 5.72, .12, bronze, -SETBACK);
+  const innerLip = hood(4.14, 2.85), outerLip = hood(4.72, 3.71);
+  mass.loft(innerLip, outerLip, 4.48, 4.96, cornice, { soffit: true });
+  mass.block(outerLip, { base: 4.96, top: 5.12, tone: bronze, edges: false });
+  mass.loft(outerLip, hood(4.6, 3.59), 5.12, 5.46, precast, { cap: true });
+  mass.block(hood(4.7, 3.69), { base: 5.46, top: 5.57, tone: bronze, roof: roofs[1], edges: false });
+}
+
+// Two unequal banks of low paired-fan units flank a clear central
+// membrane in the city aerial. Set them back from both portal returns.
+// https://www.norfolk.gov/6267/MacArthur-Center
+function roofPlant(mass, { band, point, rect }) {
+  const bed = EAVE - .38;
+  for (const [x, runs] of [[8.4, [11, 23, 36, 49, 62, 74, 85]],
+    [71, [12, 25, 38, 52, 65, 79, 92]]]) {
+    for (const d of runs) {
+      const curb = rect(x - 1.85, x + 1.85, 2.48 - d, -2.48 - d);
+      const casework = rect(x - 1.48, x + 1.48, 2.11 - d, -2.11 - d);
+      mass.loft(curb, casework, bed, bed + .28, roofs[1]);
+      band(x - 1.48, x + 1.48, bed + .28, bed + 1.67, 2.11 - d, lintel, -2.11 - d);
+      band(x - 1.54, x + 1.54, bed + 1.67, bed + 1.8, 2.17 - d, cornice, -2.17 - d);
+      for (const sign of [-1, 1]) {
+        const fan = radius => Array.from({ length: 12 }, (_, i) => {
+          const a = i * Math.PI / 6;
+          return point(x + radius * Math.cos(a), sign * .98 - d - radius * Math.sin(a));
+        });
+        mass.loft(fan(.82), fan(.72), bed + 1.8, bed + 1.93, roofs[1], { cap: true });
+        mass.block(fan(.57), { base: bed + 1.93, top: bed + 1.95, tone: recess, edges: false });
+      }
+    }
   }
 }
 
@@ -294,7 +346,7 @@ export function southAnchor(mass, bricks, glass, decks, limestone, { ring }) {
   mass.block(shell, { top: EAVE - 0.42, tone: masonry[1], roof: roofs[2], edges: false });
   // The roof bridges both recesses. Return the high entrance walls
   // back to the membrane and close the parapet on the garage sides.
-  roofSheets(decks, ring, EAVE - 0.38, 0, 1.08);
+  roofSheets(decks, ring, EAVE - .38, 0, 2.38);
   for (const i of [0, 12]) {
     const { length, band } = wall(i);
     band(0, length, EAVE - 0.42, EAVE + 0.94, 0, precast, -0.48);
@@ -303,24 +355,12 @@ export function southAnchor(mass, bricks, glass, decks, limestone, { ring }) {
   for (const [i, count] of [[1, 3], [5, 1], [7, 4], [11, 3]]) {
     wing(mass, bricks, limestone, wall(i), count);
   }
-  trackCorner(mass, bricks, limestone, decks, wall(6));
+  trackCorner(mass, bricks, limestone, wall(6));
   for (const i of [6, 7]) corner(mass, wall(i - 1), wall(i));
   for (const i of [2, 4, 8, 10]) {
     const f = wall(i);
     f.band(0, f.length, 0, PORTAL_TOP, 0.05, precast, -0.26);
-    coping(f, PORTAL_TOP);
+    coping(mass, f, PORTAL_TOP);
   }
-  // The membrane runs uninterrupted between two low rows of air
-  // handlers. The high side walls meet the adjoining parking deck.
-  const spine = wall(12);
-  for (const [start, count, depth] of [[5, 12, 7.2], [65, 9, 8.6]]) {
-    for (let k = 0; k < count; k++) {
-      const t = -(depth + k * 8.35);
-      spine.band(start, start + 4.6, EAVE - 0.42, EAVE - 0.08, t, slate, t - 4);
-      spine.band(start + 0.16, start + 4.44, EAVE - 0.08, EAVE + 1.38, t - 0.16, lintel, t - 3.84);
-      for (const d of [0.5, 2.5]) {
-        spine.band(start + d, start + d + 1.58, EAVE + 1.38, EAVE + 1.46, t - 0.6, recess, t - 3.4);
-      }
-    }
-  }
+  roofPlant(mass, wall(12));
 }
