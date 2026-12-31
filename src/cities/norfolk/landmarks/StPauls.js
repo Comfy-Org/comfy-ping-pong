@@ -27,7 +27,18 @@ function arch(mass, { rect }, x, y, r, depth) {
 const setback = 1.12, reveal = 0.36, jamb = 0.38;
 export const galleryInset = 0.94;
 const baseBrick = FRONTAGE.brick[1];
-function courtWall(mass, bricks, glass, f, tone, index) {
+
+// The paired corner stacks stand forward of the broad centre lights.
+// Use the same five faces for the floor plate, window walls and coping.
+function endWall(mass, f) {
+  const { point, length } = f;
+  const left = 4.48, right = length - left;
+  const line = [point(0), point(left), point(left, -0.56),
+    point(right, -0.56), point(right), point(length)];
+  return line.slice(1).map((b, i) => face(mass, line[i], b));
+}
+
+function courtWall(mass, bricks, glass, f, tone, index, centre = false) {
   const { band, point, length: w } = f;
   const mid = w / 2;
   const entry = index === 5 || index === 15, street = index === 5;
@@ -45,7 +56,7 @@ function courtWall(mass, bricks, glass, f, tone, index) {
     }
     brickFace(bricks, point(l), point(r), h, color, y, { offset: l, rise: y });
   }
-  function bay(l, r, sill, head, panes, seed) {
+  function bay(l, r, sill, head, panes, seed, arched = false) {
     const recess = panes === 3 ? 0.29 : 0.19;
     band(l, r, sill, head, -recess, tires, back);
     const step = (r - l) / panes;
@@ -56,6 +67,15 @@ function courtWall(mass, bricks, glass, f, tone, index) {
     }
     band(l - 0.04, r + 0.04, sill - 0.095, sill, 0.056, masonry[2], -recess);
     band(l, r, head, head + 0.045, 0.036, bronze, -recess);
+    if (arched) return;
+    // Soldier course above the steel lintel. A fine mortar joint
+    // returns to the running bond at either end of the course.
+    const count = Math.round((r - l) / 0.102);
+    f.panel(l, r, head + 0.045, head + 0.255, sill < pitch ? masonry[1] : tone, 0.028);
+    for (let i = 0; i <= count; i++) {
+      const x = l + (r - l) * i / count;
+      f.panel(x - 0.005, x + 0.005, head + 0.045, head + 0.255, cornice, 0.033);
+    }
   }
 
   for (let k = 0; k < 4; k++) {
@@ -73,11 +93,10 @@ function courtWall(mass, bricks, glass, f, tone, index) {
       if (!k) openings.push([mid, 3.56, 0]);
       openings.sort((a, b) => a[0] - b[0]);
     } else if (end) {
-      // Leave a broad brick spine between the two pairs of corner
-      // windows. The upper centre lights span the width of one room.
-      for (const u of [0.1, 0.26, 0.5, 0.74, 0.9]) {
-        openings.push([u * w, u === 0.5 && k ? 3.19 : 1.17, u === 0.5 && k ? 3 : 1]);
-      }
+      if (centre) openings.push([mid, k ? 3.19 : 1.17, k ? 3 : 1]);
+      else openings.push([mid - 1.02, 1.17, 1], [mid + 1.02, 1.17, 1]);
+    } else if (index === 12 || index === 18) {
+      openings.push([mid, 1.17, 1]);
     } else {
       for (const u of [0.27, 0.73]) openings.push([u * w, 1.17, 1]);
     }
@@ -92,7 +111,7 @@ function courtWall(mass, bricks, glass, f, tone, index) {
         // brick to the frame on both sides of the circular opening.
         if ((street || (!entry && !end)) && k === 3 && panes === 1) {
           const spring = head - 0.46, radius = width / 2;
-          bay(l, r, sill, spring, panes, k);
+          bay(l, r, sill, spring, panes, k, true);
           arch(mass, f, x, spring, radius, -0.17);
           for (let i = 0; i < 10; i++) {
             const a = i * Math.PI / 20, b = (i + 1) * Math.PI / 20;
@@ -127,7 +146,10 @@ function courtWall(mass, bricks, glass, f, tone, index) {
   doors.band(0, doors.length, 0.04, 0.26, 0.094, slate);
   band(l, r, 0, 0.045, 0.09, cornice, -setback);
   band(l, r, 2.52, 2.74, 0.09, slate, -setback);
-  for (const a of [l, r - 0.16]) band(a, a + 0.16, 0, 2.56, 0.09, patina, -setback);
+  for (const a of [l, r - 0.16]) {
+    band(a, a + 0.16, 0, 2.56, 0.09, patina, -setback);
+    band(a, a + 0.16, 0.14, 2.56, 0.128, FRONTAGE.wilsonSage, 0.09);
+  }
 
   pier(l, r, 2.74, pitch, baseBrick);
   band(l, r, 2.74, 2.92, 0.115, FRONTAGE.wilsonSage);
@@ -241,6 +263,13 @@ function entryCrown(mass, bricks, f, tone) {
   f.band(0, f.length, deck + 0.12, deck + 0.24, 0.11, masonry[2]);
 }
 
+function corbel({ band, length }, cap, tone) {
+  band(0, length, cap - 0.37, cap - 0.29, 0.084, masonry[2]);
+  band(0, length, cap - 0.29, cap - 0.14, 0.126, tone);
+  band(0, length, cap - 0.14, cap, 0.17, tone);
+  band(0, length, cap, cap + 0.095, 0.198, slate, 0.074);
+}
+
 export function stPaulsCourt(mass, bricks, glass, decks, { ring: survey, id }) {
   // Cut the balcony stacks back through the roof plan. Keep every
   // projecting wing on its mapped corner and the patios at street level.
@@ -254,8 +283,17 @@ export function stPaulsCourt(mass, bricks, glass, decks, { ring: survey, id }) {
   // Keep a solid corner at each return. Cut a shallow recess behind
   // the window bays and a deeper one behind each vestibule. The roof
   // still reaches the outer faces of all the staggered parapets.
-  const recessed = [0, 1, 5, 9, 10, 13, 15, 17];
+  const recessed = [1, 5, 9, 12, 13, 15, 17, 18];
+  const ends = new Map([0, 10].map(i => [i, endWall(mass, face(mass, ring[i], ring[i + 1]))]));
+  const roof = ring.flatMap((a, i) => ends.get(i)?.map(f => f.point(0)) ?? [a]);
   const core = ring.flatMap((a, i) => {
+    if (ends.has(i)) {
+      return ends.get(i).flatMap(({ point, length }, j) => {
+        if (j % 2) return [point(0)];
+        return [point(0), point(0.32), point(0.32, -reveal),
+          point(length - 0.32, -reveal), point(length - 0.32)];
+      });
+    }
     const gallery = i === 3 || i === 7;
     if (!gallery && !recessed.includes(i)) return [a];
     const { point, length } = face(mass, a, ring[i + 1]);
@@ -264,29 +302,31 @@ export function stPaulsCourt(mass, bricks, glass, decks, { ring: survey, id }) {
     return [a, point(stop), point(stop, -depth), point(length - stop, -depth), point(length - stop)];
   });
   mass.block(core, { top: deck, tone, roof: roofs[1], edges: false });
-  roofSheets(decks, ring, deck + 0.026, 5);
+  roofSheets(decks, roof, deck + 0.026, roof.indexOf(ring[5]));
   around(mass, ring, (f, i) => {
     const { length: w, band, point } = f;
     const wing = [1, 9, 13, 17].includes(i);
     const gallery = i === 3 || i === 7;
     const entry = i === 5 || i === 15;
     const cap = deck + (entry ? 0.96 : wing ? 1.38 : 0.49);
-    if (i === 5) entryCrown(mass, bricks, f, tone);
-    else if (i === 0 || i === 10) {
-      // Carry the raised wing around the corner, then step twice down
-      // to the lower roof between the boulevard and the rear court.
-      const stops = [0, 3.54, 4.48, w - 4.48, w - 3.54, w];
-      for (const [j, rise] of [1.38, 0.96, 0.49, 0.96, 1.38].entries()) {
-        parapet(bricks, face(mass, point(stops[j]), point(stops[j + 1])), deck + rise, tone);
+    if (ends.has(i)) {
+      // Turn the high corbel around the outside corners and drop it
+      // in two steps to the recessed centre of the end wall.
+      for (const [j, side] of ends.get(i).entries()) {
+        const h = deck + [1.38, 0.96, 0.49, 0.96, 1.38][j];
+        parapet(bricks, side, h, tone);
+        if (j === 0 || j === 4) corbel(side, h, tone);
+        side.band(0, side.length, 3.17, 3.26, 0.034, masonry[2]);
+        if (j % 2) {
+          brickFace(bricks, side.point(0), side.point(side.length), pitch, baseBrick, 0, {});
+          brickFace(bricks, side.point(0), side.point(side.length), deck, tone, pitch, { rise: pitch });
+        } else courtWall(mass, bricks, glass, side, tone, i, j === 2);
       }
-    } else parapet(bricks, f, cap, tone);
-    if (wing) {
-      // Project the two corbelled courses under the raised end caps.
-      band(0, w, cap - 0.37, cap - 0.29, 0.084, masonry[2]);
-      band(0, w, cap - 0.29, cap - 0.14, 0.126, tone);
-      band(0, w, cap - 0.14, cap, 0.17, tone);
-      band(0, w, cap, cap + 0.095, 0.198, slate, 0.074);
+      return;
     }
+    if (i === 5) entryCrown(mass, bricks, f, tone);
+    else parapet(bricks, f, cap, tone);
+    if (wing) corbel(f, cap, tone);
     if (gallery) {
       galleries(mass, bricks, glass, f, tone);
       return;
@@ -307,6 +347,11 @@ export function stPaulsCourt(mass, bricks, glass, decks, { ring: survey, id }) {
     const stair = front.rect(x - 2.15, x + 2.15, -9.2, -13.38);
     mass.block(stair, { base: deck, top: deck + 1.67, tone, edges: false });
     around(mass, stair, f => brickFace(bricks, f.point(0), f.point(f.length), deck + 1.67, tone, deck));
-    front.band(x - 2.25, x + 2.25, deck + 1.67, deck + 1.81, -9.1, slate, -13.48);
+    // Fold a shallow hipped metal cap over the stair walls.
+    const eave = front.rect(x - 2.32, x + 2.32, -9.03, -13.55);
+    const ridge = front.rect(x - 1.19, x + 1.19, -11.24, -11.34);
+    front.band(x - 2.32, x + 2.32, deck + 1.67, deck + 1.81, -9.03, slate, -13.55);
+    mass.loft(eave, ridge, deck + 1.81, deck + 2.18, roofs[1], { cap: true });
+    front.band(x - 1.24, x + 1.24, deck + 2.17, deck + 2.22, -11.2, slate, -11.38);
   }
 }

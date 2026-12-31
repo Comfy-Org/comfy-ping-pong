@@ -455,9 +455,8 @@ export class AvenueSlabs extends Flat {
     }
   }
 
-  // Pave the strip between the hotel walk and the parking row. Keep
-  // the transverse keys on the same stations as the main walk, except
-  // where a tree replaces the whole joint with a fitted stone surround.
+  // Pave the strip between the hotel walk and the parking row. Use
+  // the tree centres to space the joints along the two planted runs.
   hotelPaving({ at, half, length, turn, hotelVerge }, shadows) {
     const { start, end, depth, wells, narrow } = hotelVerge;
     const outer = t => depth[0] + (depth[1] - depth[0]) * (t - start) / (end - start);
@@ -472,10 +471,18 @@ export class AvenueSlabs extends Flat {
       }
     }
     const n = bayCount(length), step = length / n;
+    // Centre one brick band in each tree interval. Work from the
+    // trunks so the smaller seats do not shift the paving rhythm.
+    const seats = cut.slice().sort((a, b) => a.t - b.t);
+    for (let i = 1; i < seats.length; i++) {
+      const mid = (seats[i - 1].t + seats[i].t) / 2;
+      cut.push({ a: mid - 0.18, b: mid + 0.18 });
+    }
+    // Beyond the last pit, return to the through walk's pour lines.
     for (let j = 4; j < n - 1; j += 4) {
       const a = j * step, b = a + 0.36;
-      if (a < start + 0.42 || b > end - 0.42 || cut.some(q => a < q.b + 0.42 && b > q.a - 0.42)) continue;
-      cut.push({ a, b });
+      if (a < start + 0.42 || b > end - 0.42) continue;
+      if (!seats.length || b < seats[0].a - 0.42 || a > seats.at(-1).b + 0.42) cut.push({ a, b });
     }
 
     const point = (t, d, u, v, tone, y) => {
@@ -1237,7 +1244,9 @@ export function sidewalkSites({ runs, wells, narrow, flush, wellBorders, plates 
         size * 0.36, size * 0.86, 0.6, 8, 0.016);
     }
   }
-  const rimShade = r => [[feet(r - 0.023, 0), 0], [feet(r, 0), 0.62], [feet(r + 0.053, 0), 0]];
+  // Restrict the dark crease to the rebate. The bright outer arris
+  // and the shoulders of the stone sit beyond its strongest part.
+  const rimShade = r => [[feet(r - 0.012, 0), 0], [feet(r + 0.004, 0), 0.61], [feet(r + 0.037, 0), 0]];
   const reveal = rimShade(ironRadius), compactReveal = rimShade(narrowRadius), openReveal = rimShade(openRim);
   const flutes = [];
   // Follow the anchor pads with eight short, feathered
@@ -1260,6 +1269,8 @@ export function sidewalkSites({ runs, wells, narrow, flush, wellBorders, plates 
   for (const [sites, radius] of [[wells, fullRadius], [narrow, narrowRadius], [flush, flushRadius]]) {
     // Carry the shadow past the end of each bolted toe. The open
     // grilles have just the short reveal around their root ring.
+    const seatShade = [[feet(radius - 0.025, 0), 0], [feet(radius - 0.004, 0), 0.72],
+      [feet(radius + 0.042, 0), 0.23], [feet(radius + 0.18, 0), 0]];
     const toe = sites === wells ? 0.084 : 0.054;
     const shade = sites === flush
       ? [[feet(0.25, 0), 0], [feet(0.264, 0), 0.57], [feet(0.306, 0), 0]]
@@ -1285,9 +1296,8 @@ export function sidewalkSites({ runs, wells, narrow, flush, wellBorders, plates 
       shadows.patch(x, STREET, z, turn, shade, 0.03);
       // Hard contact at the iron rim, then a wider penumbra. Keep
       // both below the grate and darken only the mulch at the stem.
-      shadows.disc(x, STREET, z, radius - 0.012, 0.079, 0.74, 32, 0.005);
-      shadows.disc(x, STREET, z, radius, 0.34, 0.34, 20, 0.004);
-      shadows.disc(x, STREET, z, 0.161, 0.106, 0.7, 16, 0.012);
+      shadows.patch(x, STREET, z, turn, seatShade, 0.005);
+      shadows.disc(x, STREET, z, 0.158, 0.067, 0.67, 16, 0.025);
     }
   }
   return {
