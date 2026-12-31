@@ -11,41 +11,50 @@ import { streetShelterId } from '../TransitLayout.js';
 // over each lip and continuing across the underside. Keep the material in
 // metres on the returns and the panel count integral on the curved faces.
 // https://www.tmarchitects.com/projects/hrt-downtown-transit-station/
+// Height fraction and horizontal projection of each fascia fold,
+// from the lower drip to the turned-in cap.
+const fascia = [[0, 0], [.075, .072], [.94, .204], [1, .18]];
+
 function skin(shell, bays, rows, warp, finish) {
   const steel = finish === 'steel';
   const canopy = finish === 'folded' || finish === 'return';
-  const g = new THREE.BoxGeometry(1, 1, 1, steel ? 1 : bays * 2, 1, steel ? 1 : rows * 2);
+  const g = new THREE.BoxGeometry(1, 1, 1, steel ? 1 : bays * 2, canopy ? 3 : 1, steel ? 1 : rows * 2);
   const { position, normal, uv } = g.attributes;
   const colours = [];
   for (let i = 0; i < position.count; i++) {
     const u = position.getX(i) + .5, v = position.getZ(i) + .5, h = position.getY(i) + .5;
-    position.setXYZ(i, ...warp(u, v, h));
+    // Break the silver fascia at the drip and again at the cap. Use
+    // the same profile around the curved ends and along both wings.
+    const fold = canopy && fascia[Math.round(h * 3)];
+    const lift = canopy ? fold[0] : h;
+    position.setXYZ(i, ...warp(u, v, lift, canopy ? fold[1] : 0));
     const vertical = Math.abs(normal.getY(i)) < .5;
     if (finish === 'folded' && normal.getY(i) < -.5) {
       // Turn the underside seams on the diagonal. Whole panel counts
       // bring the two folds back into register at every transverse rib.
       uv.setXY(i, u * bays + v * rows, u * bays - v * rows);
-    } else uv.setXY(i, Math.abs(normal.getX(i)) > .5 ? v * rows : u * bays, vertical ? h : v * rows);
+    } else uv.setXY(i, Math.abs(normal.getX(i)) > .5 ? v * rows : u * bays, vertical ? lift : v * rows);
     const light = vertical ? 1.04 : normal.getY(i) < 0 ? 1.26 : .94;
     if (steel) colours.push(.085, .103, .13);
     else if (canopy && (vertical || !h)) {
       // Cooler reflected light under the vault and on the sloping rim.
-      const bounce = vertical ? .9 + .22 * h : 1.26;
+      const bounce = vertical ? .76 + .46 * lift : 1.26;
       colours.push(.83 * bounce, bounce, 1.21 * bounce);
     } else colours.push(light, light, light);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
-  // Keep the break in the aluminium at each fold. Parts expands the
-  // same triangles on merge, so this adds no vertices to the final draw.
+  // Use separate face normals to keep the break at each fold.
   const sheets = canopy ? g.toNonIndexed() : g;
   sheets.computeVertexNormals();
   if (canopy) {
-    // Give each facet a share of the light from the open approaches.
-    // Skim across the folds, leaving the horizontal sheets neutral.
     const { normal, color } = sheets.attributes;
     for (let i = 0; i < normal.count; i++) {
-      if (normal.getY(i) > -.8) continue;
-      const gain = 1 + 1.45 * normal.getX(i) - .65 * normal.getZ(i);
+      const ny = normal.getY(i);
+      if (ny > .8) continue;
+      // Dark reflected paving at the rolled underside, cooler sky on
+      // the upright face. Keep the diagonal facets distinct in shade.
+      const gain = ny < -.8 ? 1.12 + 1.72 * normal.getX(i) - .82 * normal.getZ(i)
+        : 1.06 + .35 * normal.getX(i) + .32 * ny;
       color.setXYZ(i, color.getX(i) * gain, color.getY(i) * gain, color.getZ(i) * gain);
     }
   }
@@ -165,26 +174,35 @@ function wingOffset(row) {
     postOffset + (slot + wing - postOffset) * (row - 2) / 5;
 }
 
+// The outer leaves deepen from the column line towards the kerb.
+// Hold the surveyed roof envelope and turn the bottom edge back in
+// under the fascia. The folds meet the columns at their original height.
+function leafHeight(soffit, offset, h) {
+  const reach = Math.max(0, (offset - postOffset) / (slot + wing - postOffset));
+  return soffit + .43 * h - .21 * reach * (1 - h);
+}
+
 function endCanopy({ axis, shell, spans, center, height }, arrival) {
   const [a, b] = arrival ? spans.slice(0, 2) : spans.slice(-2);
   const panels = Math.round((b - a) / 1.6);
-  const nose = (u, q, h) => {
+  const nose = (u, q, h, lip) => {
     const t = arrival ? 1 - u : u;
-    const setback = bow * (1 - Math.sqrt(Math.max(0, 1 - q * q))) + .29 * (1 - h);
+    const setback = bow * (1 - Math.sqrt(Math.max(0, 1 - q * q))) + .29 * (1 - lip / .18);
     const s = a + (b - a) * u + (arrival ? t : -t) * setback;
-    const flare = .18 * h * Math.max(0, ((slot + wing) * Math.abs(q) - slot) / wing);
+    const offset = (slot + wing) * Math.abs(q);
+    const flare = lip * Math.max(0, (offset - slot) / wing);
     const d = center(s) + (slot + wing) * q + Math.sign(q) * flare;
     const [x, z] = axis.point(s, d);
-    return [x, height(s, d) + .43 * h, z];
+    return [x, leafHeight(height(s, d), offset, h), z];
   };
-  skin(shell, panels, 16, (u, v, h) => {
+  skin(shell, panels, 16, (u, v, h, lip) => {
     // At the tip use equal angles so the outside panels roll smoothly
     // round the corners. At the join use the vault's two regular grids.
     const row = 8 - 16 * v;
     const line = Math.abs(row) <= 1 ? row * slot : Math.sign(row) * wingOffset(Math.abs(row) - 1);
     const t = arrival ? 1 - u : u;
     const q = line / (slot + wing);
-    return nose(u, q + t * (Math.sin(row * Math.PI / 16) - q), h);
+    return nose(u, q + t * (Math.sin(row * Math.PI / 16) - q), h, lip);
   }, 'return');
 }
 
@@ -294,15 +312,15 @@ function vaults(ctx) {
     // Keep the fold on the column line as the outer panels sweep
     // towards the berth and back within the bay.
     for (const side of [-1, 1]) {
-      skin(shell, panels, 7, (u, v, h) => {
+      skin(shell, panels, 7, (u, v, h, lip) => {
         const row = 7 * (side > 0 ? 1 - v : v);
         const s = a + (b - a) * u;
         const sweep = .82 * Math.sin(2 * Math.PI * u);
         const offset = wingOffset(row);
-        const d = center(s) + side * (offset + .18 * h * (offset - slot) / wing)
+        const d = center(s) + side * (offset + lip * (offset - slot) / wing)
           + sweep * Math.max(0, (row - 2) / 5);
         const [x, z] = point(s, d);
-        return [x, height(s, d) + .43 * h, z];
+        return [x, leafHeight(height(s, d), offset, h), z];
       }, 'folded');
     }
     // The roof monitor gives the waiting hall a band of high glass.
@@ -467,10 +485,15 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
       return;
     }
     const n = Math.max(1, Math.round(length / 1.56)), pitch = length / n;
+    // Return the silver head panels over a continuous shaded reveal.
+    // Set the top of each panel into the actual vault, including the
+    // short canted walls at the end of the hall.
     skin(shell, n, 1, (s, d, h) => {
-      const [px, pz] = point(s * length, .08 - .22 * d);
-      return [px, head + h * (ceiling(s) - head + .13), pz];
+      const [px, pz] = point(s * length, .215 - .33 * d - .105 * h);
+      return [px, head + .068 + h * (ceiling(s) - head + .062), pz];
     });
+    band(0, length, head - .03, head + .07, .128, t.tires);
+    band(0, length, head + .064, head + .101, .229, t.silver, .11);
     const doors = n > 8 ? [4, n - 6] : i === 5 ? [1] : [];
     for (let j = 0; j < n; j++) {
       const left = j * pitch, right = left + pitch;
@@ -483,9 +506,10 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
       // Stop the curtain wall mullions at the door head so the two
       // meeting stiles have a clear recess below the centre light.
       const post = j % 4 === 0, foot = jamb ? 2.65 : 0;
-      band(left - .05, left + .05, foot, post ? ceiling(j / n) + .03 : head, .165, post ? t.lancet : t.slate);
+      const depth = post ? .225 : .17;
+      band(left - .05, left + .05, foot, head, depth, post ? t.lancet : t.slate);
       if (post) {
-        band(left - .025, left + .025, Math.max(foot, .16), head, .18, t.silver);
+        band(left - .031, left + .031, Math.max(foot, .16), head, depth + .017, t.silver, depth);
         band(left + .05, left + .115, Math.max(foot, .16), head, .145, t.studioPaint[0]);
       }
       if (first) hallEntrance(mass, glass, f, left, pitch);
@@ -495,7 +519,8 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
       band(left, right, 0, .14, .16, t.slate);
       band(left, right, 1.13, 1.17, .17, t.silver);
     }
-    band(0, length, 2.56, 2.65, .165, t.silver);
+    band(0, length, 2.56, 2.65, .19, t.slate);
+    band(0, length, 2.615, 2.65, .208, t.silver, .19);
     band(0, length, head - .05, head, .2, t.slate);
   });
 }
@@ -543,7 +568,11 @@ export function transitCenter(mass, { id, ring }, glass, shadows, colliders) {
       const i = spans.findIndex(end => end >= s);
       const u = (s - spans[i - 1]) / (spans[i] - spans[i - 1]);
       const crown = 5.29 + .95 * out;
-      return spring + (crown - spring) * 4 * u * (1 - u);
+      // Ease the outside edge into the next saddle while retaining
+      // the sharper bearing over the posts and the open slot's arch.
+      const arch = 4 * u * (1 - u);
+      const curve = arch + outer * (Math.sin(Math.PI * u) ** 2 - arch);
+      return spring + (crown - spring) * curve;
     };
     const stone = new Parts();
     const stationPlan = { ...ctx, spans, center, height, stone, postOffset };
