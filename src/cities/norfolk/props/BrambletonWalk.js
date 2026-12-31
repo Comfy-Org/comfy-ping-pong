@@ -28,7 +28,11 @@ function valveSites({ length, kerbs, half, side }, place) {
 // Set each drain opposite a full kerb stone. Its surround shares the
 // stone's end joints, clear of the dropped ends and the walking line.
 const kerbCount = length => Math.max(2, Math.round(length / 1.54));
-function inletSites({ at, half, side, kerbs, turn }, place) {
+function inletSites({ at, half, side, kerbs, turn, terminalVerge }, place) {
+  if (terminalVerge) {
+    for (const site of terminalVerge.drains) place(...site);
+    return;
+  }
   for (const [a, b] of kerbs) {
     const count = Math.round((b - a) / 24);
     const n = kerbCount(b - a), step = (b - a) / n;
@@ -228,6 +232,7 @@ export class AvenueSlabs extends Flat {
         this.bevel(loop(0, 0, 0.42, -0.006), loop(0.016, 0.007, tone, 0));
       }
       if (run.hotelVerge) this.hotelPaving(run, shadows);
+      if (run.terminalVerge) this.terminalPaving(run.terminalVerge, shadows);
       if (kerbs) inletSites(run, (...site) => this.inletApron(...site));
     }
     if (boulevard) this.boulevardSeats(boulevard, shadows);
@@ -527,6 +532,45 @@ export class AvenueSlabs extends Flat {
       cursor = b;
     }
     flags(cursor, end);
+  }
+
+  // Soldier course against the terminal curb, then jointed flags
+  // tapering back to the walk. All exposed faces finish at grade.
+  terminalPaving({ at, panels }, shadows) {
+    for (const [i, { l, r, lip, edge, drain }] of panels.entries()) {
+      const stone = (a, b, low, high, light, brick = false) => {
+        const tile = (s, tone, y) => {
+          const vertex = (t, side, u) => {
+            const [x, z] = at(t, side ? high(t) - s : low(t) + s);
+            const tex = brick ? [((i % 20) + 0.08 + u * 0.84) / 20, (0.12 + 0.76 * side) * BORDER]
+              : [u, BORDER + side * (1 - 2 * BORDER)];
+            return [x, y, z, ...tex, tone];
+          };
+          return [vertex(a + s, 0, 0), vertex(b - s, 0, 1), vertex(b - s, 1, 1), vertex(a + s, 1, 0)];
+        };
+        this.bevel(tile(0, 0.24, -0.006), tile(brick ? 0.004 : 0.01, light, 0));
+      };
+      const back = t => lip(t) + 0.32, header = t => back(t) + 0.22;
+      const count = Math.round((r - l) / 0.106), step = (r - l) / count;
+      for (let j = 0; j < count; j++) {
+        stone(l + j * step, l + (j + 1) * step, back, header, 0.98 + 0.07 * Math.sin(j * 5 + i), true);
+      }
+      // Leave the full rectangular opening for the mitred inlet seat.
+      const start = t => header(t) + (drain ? 0.648 : 0);
+      const rows = Math.max(1, Math.round((edge(l) - start(l)) / 0.93));
+      const cut = j => t => start(t) + (edge(t) - start(t)) * j / rows;
+      for (let j = 0; j < rows; j++) {
+        stone(l, r, cut(j), cut(j + 1), 0.88 + 0.045 * Math.cos(2 * i + j));
+      }
+      if (!shadows) continue;
+      // Follow the flare at both ends of every stone. Fade across
+      // the clay, keeping the middle of the through walk clean.
+      const seam = (line, radius) => [at(l, line(l) - radius), at(r, line(r) - radius),
+        at(r, line(r) + radius), at(l, line(l) + radius)];
+      shadows.patch(0, STREET, 0, 0, [[seam(back, 0.006), 0.63], [seam(back, 0.039), 0.25],
+        [seam(back, 0.135), 0]], 0.001);
+      shadows.patch(0, STREET, 0, 0, [[seam(header, 0.004), 0.27], [seam(header, 0.036), 0]], 0.001);
+    }
   }
 
   grateSeat(point, corners, t, d, radius) {
@@ -1133,7 +1177,10 @@ export function sidewalkSites({ runs, wells, narrow, flush, wellBorders, plates 
       const rim = s => sill(valveHalf + s, valveHalf + s, 0.006 + Math.max(0, s));
       shadows.patch(x, STREET, z, turn, [[rim(-0.02), 0], [rim(0), 0.36], [rim(0.038), 0]], 0.001);
     });
-    for (const [a, b] of kerbs) {
+    // The raised stone at the terminal follows the roadway flare.
+    // Keep the sidewalk's valve and inlay rhythm, without a second curb.
+    const runsAtCurb = run.terminalVerge ? [] : kerbs;
+    for (const [a, b] of runsAtCurb) {
       const n = kerbCount(b - a), step = (b - a) / n;
       const offset = side * (half + 0.12);
       for (let i = 0; i < n; i++) {

@@ -432,6 +432,57 @@ const bend = (a, b, c) => Array.from({ length: 9 }, (_, i) => {
   return a.map((v, j) => v * u * u + 2 * b[j] * t * u + c[j] * t * t);
 });
 
+// Fan the corner flags out from the existing post footing. The two
+// straight cuts follow the inside edges of the crossing ramps. The
+// remaining joints pick up the stones on the curved back of the curb.
+function shelterPaving(mass, shadows, street, x, z, bend) {
+  const arc = bend.map(at => at(0.27));
+  const rim = [];
+  const span = (a, b, count) => {
+    const { point, length } = edgeFrame(a, b);
+    for (let j = 0; j < count; j++) rim.push(point(j * length / count));
+  };
+  const heel = [-115.792, -120.762], sill = [-115.53, -118.29], corner = [-115.4, -120.05];
+  span(heel, arc[0], 6);
+  rim.push(...arc.slice(0, -1));
+  span(arc.at(-1), sill, 2);
+  span(sill, corner, 4);
+  span(corner, heel, 2);
+  const { roofs, precast, masonry } = FRONTAGE;
+  mass.block(rim, { top: 0.009, tone: roofs[1], roof: roofs[1], edges: false });
+  // Close the tapered gap between the two brick borders with three
+  // flags, and return the last radial stone to the dropped curb tip.
+  const tip = [-117.75, -120.23];
+  const close = (ring, tone) => {
+    const centre = ring.reduce(([u, v], [a, b]) => [u + a / ring.length, v + b / ring.length], [0, 0]);
+    const inset = ring.map(p => edgeFrame(p, centre).point(0.014));
+    mass.loft(ring, inset, 0.009, 0.016, tone, { cap: true });
+  };
+  const cut = (p, t) => tip.map((a, i) => a + (p[i] - a) * t);
+  close([tip, cut(heel, 0.44), cut(corner, 0.44)], roofs[3]);
+  for (const t of [0.44, 0.72]) {
+    close([cut(heel, t), cut(heel, t + 0.28), cut(corner, t + 0.28), cut(corner, t)], precast);
+  }
+  close([arc.at(-1), bend.at(-1)(0), sill], roofs[3]);
+  const ray = p => edgeFrame([x, z], p);
+  for (let i = 0; i < rim.length; i++) {
+    const a = ray(rim[i]), b = ray(rim[(i + 1) % rim.length]);
+    const flag = (inside, outside, tone) => {
+      const cut = inset => {
+        const l = a.point(inside + inset), r = b.point(inside + inset);
+        const u = a.point((outside ?? a.length) - inset), v = b.point((outside ?? b.length) - inset);
+        return [edgeFrame(l, r).point(inset), edgeFrame(u, v).point(inset),
+          edgeFrame(v, u).point(inset), edgeFrame(r, l).point(inset)];
+      };
+      mass.loft(cut(0.002), cut(0.009), 0.009, 0.016, tone, { cap: true });
+    };
+    flag(0.31, 0.54, i % 3 ? roofs[1] : roofs[3]);
+    flag(0.54, null, i % 3 ? precast : masonry[4]);
+  }
+  const ring = r => rim.map(p => ray(p).point(r));
+  shadows.patch(0, street, 0, 0, [[ring(0.518), 0], [ring(0.54), 0.35], [ring(0.579), 0]], 0.017);
+}
+
 // The circular bus shelter sits on the small island between the two
 // crossings. Keep the concrete stem on the corner apron and the whole
 // disk above head height. The dark glass cube stays unlettered.
@@ -447,6 +498,7 @@ function terminalShelter(mass, walks, asphalt, { colliders, street, shadows }) {
   walks.shape([[-115.54, -121.31], ...arc, [-115.54, -118.69]]);
   asphalt.shape([[-112.4, -118.38], [-112.4, -121.31], ...arc, [-114.38, -118.38]]);
   sidewalkCurb(mass, bend, 0.27);
+  shelterPaving(mass, shadows, street, x, z, bend);
   const { slate, silver, lintel, cornice, recess, tires } = FRONTAGE;
   const circle = (radius, cx = x, cz = z, count = 40) => Array.from({ length: count }, (_, i) => {
     const a = i * 2 * Math.PI / count;
@@ -497,7 +549,7 @@ function terminalShelter(mass, walks, asphalt, { colliders, street, shadows }) {
 // edges short of the sidewalk nodes at either end of the turn.
 export const stationDrive = 757256180;
 
-export function terminalCourt(roads, { walks, brick, yellow, downtown, borders, landings }, kerbs, asphalt, mass) {
+export function terminalCourt(roads, { walks, brick, yellow, downtown, borders, landings, brambleton }, kerbs, asphalt, mass) {
   const { pts, width } = roads.find(r => r.id === stationDrive);
   const [mouth, walk, corner, west, end] = pts;
   const inward = edgeFrame(walk, corner);
@@ -682,8 +734,52 @@ export function terminalCourt(roads, { walks, brick, yellow, downtown, borders, 
     street(profile[0][0], -edgeWidth + 0.4)]);
   kerbs.ribbon(lipLine.map(at => at(0.16)), 0.68, false);
   sidewalkCurb(mass, lipLine, 0.32, true, false);
-  borders.push({ stations: lipLine, width: 0.32 });
+  terminalVerge(brambleton.runs, profile, street, edgeWidth);
   terminalLanding(ring, landings);
+}
+
+// The terminal already has a flared roadway curb. Between it and the
+// two straight sidewalk runs, fit the paving to the actual back of the
+// stones. Project both edges into the street frame to find the mitre.
+function terminalVerge(runs, profile, street, edgeWidth) {
+  const { pts } = plan.paths.find(p => p.id === 1304315909);
+  const [x, z] = street(0), [u, v] = street(1);
+  const project = ([a, b]) => [(a - x) * (u - x) + (b - z) * (v - z),
+    (b - z) * (u - x) - (a - x) * (v - z) - edgeWidth];
+  const sides = [3, 4].map(i => {
+    const run = runs.find(r => {
+      const [a, b] = r.at(0, 0);
+      return Math.hypot(a - pts[i][0], b - pts[i][1]) < 0.001;
+    });
+    const d = run.side * run.half;
+    const [a, b] = project(run.at(0, d)), [c, e] = project(run.at(run.length, d));
+    const slope = (e - b) / (c - a);
+    const verge = { at: (t, depth) => street(t, -edgeWidth - depth), panels: [], drains: [] };
+    run.terminalVerge = verge;
+    return { slope, edge: t => b + slope * (t - a), verge };
+  });
+  const [west, east] = sides;
+  const split = (east.edge(0) - west.edge(0)) / (west.slope - east.slope);
+  const yaw = Math.atan2(z - v, u - x);
+  for (let i = 1; i < profile.length; i++) {
+    const [a, h] = profile[i - 1], [b, k] = profile[i];
+    const lip = t => h + (k - h) * (t - a) / (b - a);
+    // Use the same cuts as sidewalkCurb. Split just the paving at the
+    // bend in the walk, keeping the curb itself on its original pitch.
+    const n = Math.max(1, Math.round(Math.hypot(b - a, k - h) / 1.55));
+    const pitch = (b - a) / n;
+    const cuts = Array.from({ length: n + 1 }, (_, j) => a + j * pitch);
+    if (a < split && split < b) cuts.splice(cuts.findIndex(t => t > split), 0, split);
+    for (let j = 1; j < cuts.length; j++) {
+      const l = cuts[j - 1], r = cuts[j], t = (l + r) / 2;
+      const { verge, edge } = t < split ? east : west;
+      // Three castings occupy whole bays along the straight section.
+      // Leave the narrowest part of the flare free of ironwork.
+      const drain = i === profile.length - 1 && (n - j) % 9 === 3;
+      if (drain) verge.drains.push([...verge.at(t, lip(t) + 0.32 + 0.22 + 0.324), yaw, pitch]);
+      verge.panels.push({ l, r, lip, edge, drain });
+    }
+  }
 }
 
 // The path bends opposite the recessed Brambleton doors. Project its
