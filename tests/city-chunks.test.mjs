@@ -3854,11 +3854,12 @@ test('paged camera and sun draws skip long gaps in the original index and restor
   frame();
   assert.deepEqual(spans(), [[0, 6], [right, 6]]);
   const pass = shadow => g.groups.map(group => {
+    const union = { ...g.drawRange };
     const args = shadow ? [renderer, mesh, camera, light.shadow.camera] : [renderer, scene, camera];
     mesh[shadow ? 'onBeforeShadow' : 'onBeforeRender'](...args, g, material, group);
     const { start, count } = g.drawRange;
     mesh[shadow ? 'onAfterShadow' : 'onAfterRender'](...args, g, material, group);
-    assert.deepEqual(g.drawRange, { start: 0, count: right + 6 });
+    assert.deepEqual(g.drawRange, union);
     return [start, count];
   });
   assert.deepEqual(pass(true), [[3, 3], [right, 3]]);
@@ -3868,6 +3869,16 @@ test('paged camera and sun draws skip long gaps in the original index and restor
   frame();
   assert.deepEqual(spans(), [[0, right + 6]]);
   assert.deepEqual(pass(true), [[6, right - 6]]);
+  // With only the middle section in the light, no other page is
+  // available to put the empty camera window beside.
+  camera.position.x = 80;
+  camera.updateMatrixWorld();
+  frame();
+  assert.deepEqual(spans(), [[6, right - 6]]);
+  assert.deepEqual(pass(false), [[g.index.count + 1, 0]]);
+  assert.deepEqual(pass(true), [[6, right - 6]]);
+  camera.position.x = 0;
+  camera.updateMatrixWorld();
   renderer.shadowMap.enabled = false;
   frame();
   assert.deepEqual(spans(), [[0, 3], [right + 3, 3]]);
@@ -4421,6 +4432,50 @@ test('watched WebGL ranges skip offscreen receivers except for variance shadows'
   assert.deepEqual(glass.geometry.drawRange, { start: 0, count: 512 * 3 });
   scene.onBeforeRender(null, scene, camera);
   assert.deepEqual(glass.geometry.drawRange, { start: 0, count: 512 * 3 + 3 });
+  stop();
+});
+
+test('empty WebGL cuts miss the whole buffer on fresh and cached camera and shadow draws', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true, type: PCFSoftShadowMap } };
+  const walls = [new Mesh(wallRuns()), new Mesh(wallRuns().toNonIndexed())];
+  light.castShadow = true;
+  for (const wall of walls) {
+    wall.castShadow = true;
+    // The authored window ends before the buffer does.
+    wall.geometry.setDrawRange(3, 510 * 3);
+    chunks.addStatic(wall.uuid, wall, { cullRanges: true, rangeSize: 128 });
+  }
+  const stop = chunks.watch(scene, camera, light);
+  const full = { start: 3, count: 510 * 3 };
+  for (const eye of [20, 0]) {
+    camera.position.set(eye, 0, 5);
+    camera.updateMatrixWorld();
+    aimSun(light, 20 - eye);
+    for (let i = 0; i < 2; i++) {
+      scene.onBeforeRender(renderer, scene, camera);
+      for (const wall of walls) {
+        const { index, attributes, drawRange } = wall.geometry;
+        const capacity = (index ?? attributes.position).count;
+        // WebGLRenderer skips negative intersections but submits zero.
+        const empty = () => {
+          assert.equal(drawRange.count, 0);
+          assert.ok(drawRange.start > capacity);
+        };
+        wall.onBeforeShadow(renderer, wall, camera, light.shadow.camera);
+        if (eye === 0) empty();
+        else assert.deepEqual(drawRange, full);
+        wall.onAfterShadow(renderer, wall, camera, light.shadow.camera);
+        assert.deepEqual(drawRange, full);
+        wall.onBeforeRender(renderer, scene, camera);
+        if (eye === 20) empty();
+        else assert.deepEqual(drawRange, full);
+        wall.onAfterRender(renderer, scene, camera);
+        assert.deepEqual(drawRange, full);
+      }
+    }
+  }
   stop();
 });
 
