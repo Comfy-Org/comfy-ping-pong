@@ -10,7 +10,7 @@ import { toward } from './frame.js';
 const SUN = { bearing: 285, elevation: 26 };
 
 // Build the light and sky together so the shader uses the direction of
-// the shadow caster. Ground keeps the shadow camera aligned as we walk.
+// the shadow caster. Keep the shadow camera aligned as we walk.
 export function createDaylight(haze) {
   const hemi = new THREE.HemisphereLight('#d8e6f8', '#c4b5a6', 1.23);
   const sun = new THREE.DirectionalLight('#ffead4', 3.15);
@@ -19,7 +19,25 @@ export function createDaylight(haze) {
   const size = quality.name === 'high' ? 4096 : 2048;
   sun.shadow.mapSize.set(size, size);
   sun.shadow.bias = -0.0004;
-  return { hemi, sun, sunDir, sky: skyDome(sunDir, haze) };
+  // Snap the shadow square to whole texels to keep its edges stable.
+  let at;
+  function aim(x, z, span) {
+    const dot = (span * 2) / sun.shadow.mapSize.x;
+    if (at && at.span === span && Math.abs(at.x - x) < 6 && Math.abs(at.z - z) < 6) return;
+    const fx = Math.round(x / dot) * dot;
+    const fz = Math.round(z / dot) * dot;
+    at = { x: fx, z: fz, span };
+    sun.target.position.set(fx, 0, fz);
+    sun.position.copy(sun.target.position).addScaledVector(sunDir, 900);
+    Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 100, far: 1900 });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.normalBias = dot * 1.7;
+    sun.target.updateMatrixWorld();
+    sun.updateMatrixWorld();
+    sun.shadow.updateMatrices(sun); // make the new shadow frustum available before the next draw
+  }
+
+  return { hemi, sun, aim, sky: skyDome(sunDir, haze) };
 }
 
 function skyDome(sunDir, haze) {

@@ -183,6 +183,15 @@ test('shared vertices restore origins and predicted steps independently in each 
   }
 });
 
+test('shared corners prefer the same reference over equal-length origin and step offsets', () => {
+  const roads = Array.from({ length: 24 }, (_, id) => ({ id, p: [[1000, 1000], [1000.5, 1000.5], [500, 20]] }));
+  const packed = packShared(JSON.stringify({ roads })).roads;
+  // All three points are three places back. The first two could also
+  // use a two-character literal, but references repeat more regularly.
+  assert.equal(packed.paths.split('.')[1], '@C@C@C');
+  assert.deepEqual(featureRows(packed), roads);
+});
+
 test('linked columns discover their own grid and mix aligned, smooth and ordinary paths', () => {
   for (const sign of [1, -1]) {
     // Adjacent lots share two corners. Both perpendicular edges vote

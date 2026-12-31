@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { breathe } from '../../render/Backstage.js';
 import { CityMap } from '../CityMap.js';
+import { cameraWalls } from '../shared/CameraWalls.js';
 import { collectWalls, installBuildings } from './BlockBuild.js';
 import { chart } from './chart.js';
 import { createDaylight } from './Daylight.js';
@@ -114,10 +115,10 @@ async function assemble(street, chunks, mass, shadows, districts, haze, span) {
   street.chunks = chunks;
   street._captureReflections = captureReflections;
   street._trafficFinishes = trafficFinishes;
-  const { hemi, sun, sunDir, sky } = createDaylight(haze);
+  const { hemi, sun, aim, sky } = createDaylight(haze);
   street.hemi = hemi;
   street.sun = sun;
-  street._sunDir = sunDir;
+  street._aim = aim;
   street.group.add(hemi, sun, sun.target);
   street._aim(0, 0, span);
   street._skyMesh = sky;
@@ -142,7 +143,7 @@ async function assemble(street, chunks, mass, shadows, districts, haze, span) {
   await chunks.preloadId('contact-shade');
   await breathe();
   collectWalls(street, districts);
-  street._indexWalls();
+  street._nearby = cameraWalls(street.colliders, street.camBlocks, { cell: 24, reach: 18, margin: 4 });
   await breathe();
   /** The ground by the metre: what's roadway, and what each place is called (plan.js: lay). */
   street.laid = layout.lay(roads.waterfront.drives);

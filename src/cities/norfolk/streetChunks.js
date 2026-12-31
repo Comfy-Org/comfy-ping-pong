@@ -262,6 +262,10 @@ export function streetChunks(street, shadows, benches, mass) {
     return { group };
   }
   const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
+  // Any layer can install first. Build the shared mast layout and record
+  // its contact shade and colliders only once.
+  let signals;
+  const junction = ({ buildSignals }) => signals ??= buildSignals(shadows, STREET);
   const dense = { ...denseFittings, load: fittings.load };
   const station = { ...stationProps, load: fittings.load };
   // Mapped outlines can build their own layer at installation. The other
@@ -552,22 +556,31 @@ export function streetChunks(street, shadows, benches, mass) {
         group: bays.length ? parkInLots(mass, bays, shadows, street.colliders) : new Group(),
       }),
     },
-    // The pedestrian heads reuse every matching corner by the far tier.
-    // Keep the animated circuits in their own padded draw ranges.
+    // The pedestrian castings occupy just the four eastern corners.
+    // They share all matching corners by the dense hardware's far tier.
     {
-      id: 'traffic-signals',
+      id: 'pedestrian-signals', load: fittings.load,
+      bounds: { minX: 171, maxX: 217, minZ: 67, maxZ: 113, minY: STREET - 0.1, maxY: STREET + 3.1 },
+      cullInstances: 'separate', instanceLOD: denseHardware,
+      build: module => ({ group: junction(module).heads }),
+    },
+    {
+      id: 'traffic-signals', load: fittings.load,
       bounds: { minX: -180, maxX: 218, minZ: -179, maxZ: 125, minY: STREET - 0.1, maxY: STREET + 7.5 },
-      ...streetProps, instanceLOD: castingLOD,
       cullRanges: 'compactUnion',
       rangeSize: (mesh, signals) => signals.rangeSize(mesh),
-      // Measure at amber before the first phase. Only the lit discs move
-      // one socket up or down, so the fixed heads keep their tight boxes.
-      rangePadding: (mesh, signals) => mesh.parent === signals.lights ? signals.lensStep : 0,
-      load: fittings.load,
-      build: ({ buildSignals }) => {
-        const signals = buildSignals(shadows);
-        signals.group.position.y = STREET;
-        return signals;
+      build: junction,
+    },
+    // Only the lit discs at Brambleton move. Each twelve-triangle disc
+    // can travel one socket above or below its measured position.
+    {
+      id: 'signal-lenses', load: fittings.load,
+      bounds: { minX: 54, maxX: 105, minZ: -176, maxZ: -126, minY: STREET + 5.4, maxY: STREET + 6.7 },
+      cullRanges: 'compactUnion', rangeSize: 12,
+      rangePadding: (_, signals) => signals.lensStep,
+      build: module => {
+        const { lights, lensStep } = junction(module);
+        return { group: lights, lensStep };
       },
     },
     // Crown sizes vary. Keep each plant together so one range cannot

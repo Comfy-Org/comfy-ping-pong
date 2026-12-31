@@ -29,9 +29,6 @@ import { waterfrontFloor, waterfrontZone } from './WaterfrontFloor.js';
 const HAZE = '#d2dce3';
 /** How far round you shadows are drawn (m), on foot. (A picture from further off asks for more: photo.) */
 const SHADOWS = 120;
-/** The camera never needs to know of a wall further from you than this (m). */
-const NEAR = 18;
-const CELL = 24;
 // Capture the option before the game tidies the address, so ?npcs=0 skips the download.
 const WITH_PEDESTRIANS = new URLSearchParams(globalThis.location?.search ?? '').get('npcs') !== '0';
 
@@ -97,58 +94,6 @@ export class Ground {
     ]);
     this._makePedestrians = people?.norfolkPedestrians;
     await build(HAZE, SHADOWS);
-  }
-
-  /**
-   * The sun's shadows are drawn for a square of ground round (x, z), `span` to each side. It moves
-   * with you, a whole dot of the shadow's picture at a time, so the edges of shadows don't crawl.
-   */
-  _aim(x, z, span) {
-    const sun = this.sun;
-    const dot = (span * 2) / sun.shadow.mapSize.x;
-    const at = this._aimed;
-    if (at && at.span === span && Math.abs(at.x - x) < 6 && Math.abs(at.z - z) < 6) return;
-    const fx = Math.round(x / dot) * dot;
-    const fz = Math.round(z / dot) * dot;
-    this._aimed = { x: fx, z: fz, span };
-    sun.target.position.set(fx, 0, fz);
-    sun.position.copy(sun.target.position).addScaledVector(this._sunDir, 900);
-    Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 100, far: 1900 });
-    sun.shadow.camera.updateProjectionMatrix();
-    sun.shadow.normalBias = dot * 1.7;
-    sun.target.updateMatrixWorld();
-    sun.updateMatrixWorld();
-    sun.shadow.updateMatrices(sun); // make the new shadow frustum available before the next draw
-  }
-
-  // Index the finished collider list for the camera's nearby wall queries.
-  _indexWalls() {
-    this._cells = new Map();
-    for (const c of this.colliders)
-      for (let i = Math.floor(c.minX / CELL); i <= Math.floor(c.maxX / CELL); i++)
-        for (let j = Math.floor(c.minZ / CELL); j <= Math.floor(c.maxZ / CELL); j++) {
-          const key = `${i},${j}`;
-          let cell = this._cells.get(key);
-          if (!cell) this._cells.set(key, (cell = []));
-          cell.push(c);
-        }
-  }
-
-  /**
-   * The camera's kept out of walls by asking every one of `camBlocks` about every step of its line
-   * of sight (world/Explore.js: _clearTo), which is a few dozen boxes in San Francisco and would be
-   * thousands here. It only ever looks a few metres from you, so it's given the walls near you.
-   */
-  _nearby(x, z) {
-    const at = this._nearAt;
-    if (at && Math.abs(at.x - x) < 4 && Math.abs(at.z - z) < 4) return;
-    this._nearAt = { x, z };
-    const reach = NEAR + 4;
-    const seen = new Set();
-    for (let i = Math.floor((x - reach) / CELL); i <= Math.floor((x + reach) / CELL); i++)
-      for (let j = Math.floor((z - reach) / CELL); j <= Math.floor((z + reach) / CELL); j++) for (const c of this._cells.get(`${i},${j}`) ?? []) if (c.name === 'wall') seen.add(c);
-    this.camBlocks.length = 0;
-    for (const c of seen) if (c.maxX > x - reach && c.minX < x + reach && c.maxZ > z - reach && c.minZ < z + reach) this.camBlocks.push(c);
   }
 
   // ------------------------------------------------------------------ in and out

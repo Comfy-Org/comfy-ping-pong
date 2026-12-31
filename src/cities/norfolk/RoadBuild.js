@@ -199,7 +199,9 @@ export async function installRoads(street, mass, shadows, districts) {
     ['freemason-trim', west.trim],
     ['crossing-bars', avenues.bars],
   ]);
-  const signals = await chunks.preloadId('traffic-signals');
+  // Measure the circuits at amber before the first phase moves the discs.
+  await chunks.preloadIds(['pedestrian-signals', 'traffic-signals', 'signal-lenses']);
+  const signals = chunks.get('traffic-signals');
   street.showSignals = signals.show;
   street.trafficTime = 0;
   street.trafficSignals = junctionPhase(0);

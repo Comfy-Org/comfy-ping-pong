@@ -89,7 +89,8 @@ function packPath(points, links) {
       break;
     }
     // In a linked column, delta each origin from the previous origin.
-    // A shorter back-reference can replace either kind of literal step.
+    // Prefer references on a tie. Consecutive shared corners often use
+    // the same distance back, so their repeated codes compress together.
     let step = encodeOffset(dx) + encodeOffset(dz), ref;
     if (links) {
       if (!i) {
@@ -100,7 +101,7 @@ function packPath(points, links) {
       const key = u + ',' + v, last = links.seen.get(key);
       if (last !== undefined) {
         ref = '@' + encodeUnsigned(links.count - 1 - last);
-        if (ref.length < step.length) step = ref;
+        if (ref.length <= step.length) step = ref;
       }
       links.seen.set(key, links.count++);
     }
@@ -113,7 +114,7 @@ function packPath(points, links) {
         const b = (dz - Math.round(dx * grid / 100)) | 0;
         const a = (dx + Math.round(b * 100 * grid / (10000 + grid * grid))) | 0;
         const pair = encodeOffset(a) + encodeOffset(b);
-        aligned += ref && ref.length < pair.length ? ref : pair;
+        aligned += ref && ref.length <= pair.length ? ref : pair;
       }
     }
     // On smooth paths successive steps often differ by just a few units.
@@ -123,7 +124,7 @@ function packPath(points, links) {
       if (i < 2) changes += step;
       else if ((a | 0) === a && (b | 0) === b) {
         const change = encodeOffset(a) + encodeOffset(b);
-        changes += ref && ref.length < change.length ? ref : change;
+        changes += ref && ref.length <= change.length ? ref : change;
       } else changes = null;
     }
     prevX = dx;

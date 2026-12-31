@@ -83,7 +83,7 @@ function signalMesh(geometry, material, name) {
   return mesh;
 }
 
-export function buildSignals(shadows) {
+export function buildSignals(shadows, height = 0) {
   const group = new THREE.Group(), colliders = [];
   const lights = new THREE.Group(), lensStep = 0.43;
   const steel = new Parts(), fixed = new Parts();
@@ -151,7 +151,9 @@ export function buildSignals(shadows) {
   const spans = signalMesh(mergeGeometries(steel.list), granite(), 'Traffic signal spans');
   const geometry = indexedCasting(fixed.list.map((part, i) => [part, tints[i]]));
   const symbols = signalMesh(geometry, fixedSignals(), 'Fixed traffic and pedestrian signals');
-  group.add(heads, spans, symbols, lights);
+  // Each layer gets its own spatial bounds but shares the street datum.
+  heads.position.y = group.position.y = lights.position.y = height;
+  group.add(spans, symbols);
   // All heads on a circuit change together. Move just the lit discs over
   // the fixed dark sockets, one draw per direction for all three phases.
   const headsByRoad = Array.from(circuits, ([road, parts]) => {
@@ -166,7 +168,7 @@ export function buildSignals(shadows) {
       mesh.position.y = light === 'r' ? lensStep : light === 'g' ? -lensStep : 0;
     }
   }
-  // Keep each walk symbol and its head together, and each lens separate.
-  const rangeSize = mesh => mesh === spans ? spanSizes : mesh === symbols ? lightSizes : 12;
-  return { group, colliders, show, spans, rangeSize, lights, lensStep };
+  // Keep each walk symbol and its head together.
+  const rangeSize = mesh => mesh === spans ? spanSizes : lightSizes;
+  return { group, colliders, show, spans, rangeSize, heads, lights, lensStep };
 }

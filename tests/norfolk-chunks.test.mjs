@@ -2190,25 +2190,35 @@ test('staged contact shade skips a distant pad between overlapping discs without
 test('staged traffic signals keep pedestrian LOD margins and all three indexed lens positions', async t => {
   const shadows = new Shadows(), discs = t.mock.method(shadows, 'disc');
   const chunks = streetChunks({ group: new Group() }, shadows);
-  const id = 'traffic-signals', result = await chunks.preloadId(id);
-  assert.equal(await chunks.preloadId(id), result);
+  const ids = ['pedestrian-signals', 'traffic-signals', 'signal-lenses'];
+  const source = await chunks.prefetchId('traffic-signals');
+  for (const id of ids) assert.equal(await chunks.prefetchId(id), source);
+  const { group: heads } = await chunks.preloadId('pedestrian-signals');
+  assert.equal(chunks.get('traffic-signals'), undefined);
+  assert.equal(chunks.get('signal-lenses'), undefined);
+  await chunks.preloadIds(ids);
+  const result = chunks.get('traffic-signals');
+  assert.equal(await chunks.preloadId('traffic-signals'), result);
   assert.equal(discs.mock.callCount(), 16);
   assert.equal(result.colliders.length, 22);
-  const { group, lights, show } = result;
-  const { box, perPass } = isolateChunk(chunks, id);
-  assert.ok(box.containsBox(new Box3().setFromObject(group)));
-  assert.equal(perPass, true);
-  const heads = group.getObjectByName('Saint Pauls pedestrian signals');
+  const { lights, show } = result;
+  assert.equal(chunks.get('signal-lenses').group, lights);
+  for (const id of chunks.chunks.keys()) if (!ids.includes(id)) chunks.chunks.delete(id);
+  for (const id of ids) {
+    assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(chunks.get(id).group)), id);
+  }
+  assert.ok(chunks.chunks.get('pedestrian-signals').separate);
   const [near, , far] = levelsThrough(heads.geometry, 2);
   const view = new Box3(new Vector3(171, -2, 81), new Vector3(173, 2, 83));
-  for (const [offset, expected] of [[0, near], [90, near], [95, far], [70, far], [66, near]]) {
+  for (const [offset, expected] of [[0, near], [39, near], [42, far], [21, far], [19, near]]) {
     chunks.update({ x: 172 + offset, z: 82 }, view);
     assert.equal(heads.count, 1);
     assert.equal(heads.geometry, expected);
+    assert.equal(lights.visible, false);
   }
 
-  assert.equal(lights.parent, group);
-  assert.equal(lights.position.y, 0);
+  const { box } = chunks.chunks.get('signal-lenses');
+  assert.equal(lights.position.y, STREET);
   for (const phase of ['r', 'y', 'g']) {
     show({ brambleton: phase, saintPauls: phase });
     for (const lens of lights.children) {
@@ -2256,9 +2266,8 @@ test('traffic signal steel skips gaps between junctions and keeps pole, arm and 
 });
 
 test('fixed signals share a draw but trim each light and pedestrian symbol for camera and sun', () => {
-  const { group, rangeSize, lights, show } = buildSignals({ disc() {} });
+  const { group, rangeSize, lights, show, heads } = buildSignals({ disc() {} });
   const fixed = group.getObjectByName('Fixed traffic and pedestrian signals');
-  const heads = group.getObjectByName('Saint Pauls pedestrian signals');
   const levels = levelsThrough(heads.geometry, 3);
   assert.notEqual(levels[0], levels[2]);
   assert.equal(levels[2], levels[3]);
