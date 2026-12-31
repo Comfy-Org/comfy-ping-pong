@@ -360,6 +360,8 @@ test('MacArthur Green and Brambleton share one download and cull their flagstone
   chunks.update(position, park.clone().union(court));
   assert.equal(terrace.geometry.drawRange.count, flags.at.length / 3);
   assert.equal(terrace.geometry.index.getX(0), 0);
+  const apron = new Box3(new Vector3(-62, -2, 333), new Vector3(-58, 0, 335));
+  checkPavingTiers(chunks, terrace, apron, { midAt: 48, farAt: 128 });
   const { max } = chunks.chunks.get('green-turf').box;
   for (const [offset, expected] of [[90, lawn], [94, mid], [230, mid], [234, far], [210, far], [205, mid], [65, lawn]]) {
     chunks.update({ x: max.x + offset, z: position.z }, park);
@@ -553,40 +555,21 @@ test('east blocks and walks share the layout and keep crossing stones identical 
       }
     }
   }
-  const { group, mid, far } = await chunks.preloadId(flags, paving);
-  const tiers = [group, mid, far];
+  const { group } = await chunks.preloadId(flags, paving);
   assert.ok(chunks.chunks.get(flags).box.containsBox(new Box3().setFromObject(group)));
   const wood = new Box3(new Vector3(310, -2, -10), new Vector3(430, 0, 99));
   const mariner = new Box3(new Vector3(450, -2, 265), new Vector3(555, 0, 375));
   chunks.update({ x: 380, z: 0 }, wood, mariner);
-  assert.ok(tiers.every(mesh => !mesh.visible));
+  assert.ok(!group.visible);
   for (const id of layers.keys()) {
     const { group } = chunks.get(id);
     assert.ok(group.visible && group.geometry.drawRange.count > 0 &&
       group.geometry.drawRange.count < group.geometry.index.count, id);
   }
-  // Compare the visible corner records in draw order, including normals
-  // and tint. The indices change with distance, even for an unchanged view.
-  for (const [x, tier] of [[0, 0], [-27, 0], [-28, 1], [-167, 1], [-168, 2],
-    [-144, 2], [-143, 1], [-4, 1], [-3, 0], [-200, 2], [75, 0]]) {
-    chunks.update({ x, z: 0 }, mariner, wood);
-    assert.deepEqual(tiers.map(m => m.visible), tiers.map((_, i) => i === tier));
-    const { index, drawRange, attributes } = tiers[tier].geometry;
-    assert.ok(drawRange.count > 0 && drawRange.count < index.count);
-    assert.equal(drawRange.count, group.geometry.drawRange.count);
-    if (!tier) continue;
-    const corners = index.array.subarray(0, drawRange.count);
-    assert.ok(new Set(corners).size < corners.length);
-    for (const [name, attr] of Object.entries(attributes)) {
-      assert.equal(attr, group.geometry.attributes[name]);
-      for (let i = 0; i < corners.length; i++) {
-        const original = group.geometry.index.getX(i);
-        for (let j = 0; j < attr.itemSize; j++) {
-          assert.equal(attr.array[corners[i] * attr.itemSize + j], attr.array[original * attr.itemSize + j]);
-        }
-      }
-    }
-  }
+  // The camera can stay inside the citywide bounds while a visible
+  // crossing passes through both thresholds in either direction.
+  const crossing = new Box3(new Vector3(473, -2, 263), new Vector3(479, 0, 269));
+  checkPavingTiers(chunks, group, crossing, { midAt: 48, farAt: 128, reuseMid: true });
   assert.deepEqual(east.kindredFootprint(block), footprint);
 });
 
@@ -735,6 +718,35 @@ test('tower glazing shares exact pane corners and skips intervening blocks in on
   assert.deepEqual(drawn(), indices.slice(first, last));
   chunks.update(position, box);
   assert.deepEqual(drawn(), indices);
+});
+
+test('Saint Pauls station and north-edge roofs keep independent camera and shadow spans', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group() }, mass = new BlockMassing();
+  const chunks = streetChunks(street, new Shadows(), [], mass);
+  const { addCharlotte } = await chunks.prefetchId('street-kerbs');
+  const { northEdge } = await chunks.prefetchId('buildings');
+  const bricks = new Parts(), decks = new Parts(), glass = new Massing();
+  assert.ok(addCharlotte(mass, building(407402677), bricks, { glass, decks }));
+  const stationEnd = mass.faces.count;
+  for (const id of [408624579, 408624580, 408624581]) {
+    assert.ok(northEdge(mass, bricks, decks, building(id), glass));
+  }
+  const end = mass.faces.count;
+  assert.ok(stationEnd > 0 && end > stationEnd);
+  const { group } = await chunks.preloadId('buildings', mass);
+  isolateChunk(chunks, 'buildings');
+  const station = new Box3(new Vector3(220, -5, 45), new Vector3(310, 50, 145));
+  const north = new Box3(new Vector3(-270, -5, 510), new Vector3(-200, 50, 600));
+  const position = { x: 255, z: 70 };
+  const { index, drawRange } = group.geometry;
+  chunks.update(position, station);
+  assert.deepEqual(drawRange, { start: 0, count: stationEnd });
+  chunks.update(position, north);
+  assert.deepEqual(drawRange, { start: stationEnd, count: end - stationEnd });
+  chunks.update(position, north, station);
+  assert.deepEqual(drawRange, { start: 0, count: end });
+  assert.equal(group.geometry.index, index);
 });
 
 test('downtown block faces retain shadow casters while outlines skip hidden sites in order', async () => {
