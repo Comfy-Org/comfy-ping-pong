@@ -29,6 +29,9 @@ function arcadeCentre(z) {
 
 const CX = -33.1, CZ = 326.17;
 const lawnEast = [-2, 284.2], lawnWest = [-67, 284];
+// A common mitre keeps both stone borders continuous past the flare.
+const galleryMitre = [[10.44, 316.56], [12.02, 318.37]];
+const eastLawn = [[9, 318], [8.3, 288]];
 const spokes = new Set([407973523, 407973525, 407973528, 407973530, 1055784497]);
 
 // The mapped loop surrounds the flower bed. Keep the edge flush so
@@ -106,8 +109,6 @@ function eastWalk(paths, avenues, paving, shadows, [toe, head], verge) {
   const { pts: [garage, bend], width: clear } = paths.find(p => p.id === 407973527);
   const link = edgeFrame(bend, garage);
   const start = 3.6;
-  panels(avenues.downtown, [link.point(start), link.point(link.length - 0.93)], clear);
-  avenues.downtown.at(-1).endCut = (garage[0] - bend[0]) / (garage[1] - bend[1]);
   // Open four courses of the diagonal fan onto the approach.
   const joint = toe.map((v, i) => v + (head[i] - v) * 4 / 7);
   const approach = [[7.3, 284.05], [7.6, 286.96]];
@@ -127,6 +128,15 @@ function eastWalk(paths, avenues, paving, shadows, [toe, head], verge) {
     paving.gallery(last, next, shadows);
     last = next;
   }
+  // End the straight courses just before the lane flares, then
+  // cut the last flags diagonally to meet the gallery around the lift.
+  const end = [clear / 2, -clear / 2].map(d => link.point(link.length - 2.18, d));
+  paving.gallery(last, end, shadows);
+  paving.gallery(end, galleryMitre.slice().reverse(), shadows);
+  const lawn = edgeFrame(...eastLawn);
+  const margin = (t, d) => lawn.point(t, d - 0.72);
+  paving.verge(margin, lawn.length, 1, 13, () => 0.72, shadows);
+
   // Follow the two surveyed legs independently. The crossing slopes
   // towards the lawn on the east and meets the through walk on the west.
   for (const outer of [west, east]) {
@@ -337,7 +347,7 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   });
   gallery([[4.8, 325.2], [6.61, 325.2]], bend(0));
   for (let i = 0; i < 6; i++) gallery(bend(i), bend(i + 1));
-  gallery(bend(6), [[10.44, 316.56], [10.44, 318.37]]);
+  gallery(bend(6), galleryMitre);
   // Fan out to the cinema wall, then taper the flags back to the
   // glass. The outer course shares its tangent with the sill.
   const [l, r, backL, backR] = greenSill(ring);
@@ -939,7 +949,7 @@ export function greenStreets(avenues, kerbs, roadway, mass, turf = avenues.grass
   serviceLane(avenues, kerbs, roadway, mass);
   brick.shape([[-94, 278], [-69.6, 278], [-69.9, 336], [-69.2, 371], [-66, 371],
     [-66, 415], [-72.5, 423.2], [-74.7, 428], [-75, 405], [-95.9, 405], [-96.5, 281]]);
-  brick.shape([[-73, 277], [13, 278], [13, 318], [9, 318], [8.3, 288], [-3, 289.4],
+  brick.shape([[-73, 277], [13, 278], [13, 318], ...eastLawn, [-3, 289.4],
     lawnEast, lawnWest, [-71, 289]]);
   const driveStart = terraceCurb(avenues, kerbs, roadway, mass, turf);
   // From Freemason the mapped lane flares away from the track.
@@ -1049,9 +1059,9 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders, crossi
   const { ring } = building(407402259);
   const gate = edgeFrame(ring[23], ring[0]);
   const [axis, end] = gate.point(9.45);
-  const turn = 316.4, nose = 309, radius = 0.4;
+  const turn = 317.27, nose = 309, radius = 0.4;
   const sections = [274.96, 283.61, 288, 292, 296, 300, 302,
-    ...Array.from({ length: 14 }, (_, i) => 303 + i),
+    ...Array.from({ length: 14 }, (_, i) => 303 + i), 316.56,
     ...Array.from({ length: 11 }, (_, i) => turn + i * (end - turn) / 10)];
   // Follow the skew of the lawn walk, then fan out in two stages.
   // The east lane clears the rounded planting bed before it widens.
@@ -1104,8 +1114,15 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders, crossi
     const sill = side < 0 ? bend.slice(2).reverse() : bend.slice(2);
     crossing.push(...sill);
     flushCurb(mass, sill);
-    const run = edge(side, 0).filter(([, z]) => z > 283.61 && z <= 316);
-    const stations = [...bend.slice(0, 3).reverse(), ...run.map(([x, z]) => d => [x + side * d, z])];
+    // Take both gutters all the way to the arch. Keep the last
+    // stones flush across the full width of the gallery turn.
+    const bank = edge(side, 0).filter(([, z]) => z > 283.61);
+    const drop = bank.findIndex(([, z]) => z === 316);
+    const cuts = bank.map(([x, z]) => d => [x + side * d, z]);
+    const stations = [...bend.slice(0, 3).reverse(), ...cuts.slice(0, drop + 1)];
+    const apron = cuts.slice(drop);
+    flushCurb(mass, apron);
+    terraceChannel(walks, apron);
     sidewalkCurb(mass, stations, 0.31);
     borders.push({ stations, width: 0.31 });
     terraceChannel(walks, stations);
@@ -1135,8 +1152,10 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders, crossi
   // Connect the diagonal Green walk and the two garage doors without
   // painting an extension of the path out into the flared lane.
   const bend = quarter(7.15, 318.91, 2.77, 2);
-  brick.shape([[3.1, 323.8], [4.38, 322.52], ...bend, [9, 316.14], [9, 325.2], [3.1, 325.2]]);
-  walks.shape([[10.44, turn], ...edge(-1, 0.2).filter(([, z]) => z >= turn), [9.93, end]]);
+  // Ease the exposed brick corner back onto the long grass seam.
+  const returnEdge = quarter(7.56, 314.74, 1.4, 0).reverse();
+  brick.shape([[3.1, 323.8], [4.38, 322.52], ...bend, ...returnEdge, [9.5, 314.74], [9.5, 325.2], [3.1, 325.2]]);
+  walks.shape([galleryMitre[0], ...edge(-1, 0.3).filter(([, z]) => z >= 316.56), [9.93, end]]);
   walks.ribbon([[10.44, 317.46], ...quarter(7.15, 318.91, 1.45, 2).reverse(), [5.7, 325.2]], 2.13, false);
   // Turn behind the house and join the diagonal ramp at Bank. The
   // short return meets the side of the walk at the garage entrance.
