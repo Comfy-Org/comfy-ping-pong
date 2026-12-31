@@ -58,19 +58,26 @@ function shops(mass, bricks, glass, f, count, college) {
     const l = j * bay, r = l + bay;
     const solid = college && j >= 3;
     const a = l + (solid ? 0.59 : 0.35), b = r - (solid ? 0.59 : 0.35);
-    // Buff brick at the clipped entrance corners wraps the ends
-    // of the darker market row. Keep the pier bases flush along the walk.
-    const end = j === 0 || j === count - 1;
-    const tone = solid ? masonry[4] : end ? masonry[3] : masonry[1];
+    // The pale pilasters of the street wall carry down to a dark
+    // stone plinth. The mezzanine has paired lights in buff brick.
+    const centre = count === 16 && j >= 4 && j < 12;
+    const tone = masonry[4];
     for (const [u, v] of [[l, a], [b, r]]) {
       wall(bricks, f, u, v, 0.72, belt, tone, 0.055);
-      band(u, v, 0, 0.72, 0.11, end ? cornice : slate, -1.02);
+      band(u, v, 0, 0.72, 0.11, centre ? lintel : FRONTAGE.hotelGlass[0], -1.02);
       band(u, v, 0.69, 0.81, 0.16, cornice, -0.14);
+    }
+    if (!solid && (centre || j % 2 === 0)) {
+      band(l, a, 0.81, belt, 0.17, lintel, 0.05);
+      band(l - 0.04, a + 0.04, 7.28, belt, 0.23, lintel, 0.04);
     }
     wall(bricks, f, a, b, 3.26, 5.12, tone);
     band(a, b, 5.08, 5.24, 0.12, precast, -0.87);
     const back = face(mass, point(a, -0.48), point(b, -0.48));
-    lights(glass, back, 0, b - a, 5.24, 7.97, 4, bronze, j);
+    const mid = (b - a) / 2;
+    wall(bricks, f, a + mid - 0.27, a + mid + 0.27, 5.24, 7.97, tone);
+    lights(glass, back, 0, mid - 0.27, 5.24, 7.97, 2, bronze, j);
+    lights(glass, back, mid + 0.27, b - a, 5.24, 7.97, 2, bronze, j);
     back.band(0, b - a, 7.26, 7.34, 0.104, bronze);
     if (college && j === 5) {
       entrance(mass, glass, f, a, b);
@@ -86,8 +93,9 @@ function shops(mass, bricks, glass, f, count, college) {
     back.band(0, b - a, 2.43, 2.52, 0.12, bronze);
     if (!door) band(a, b, 0, 0.43, -0.24, slate, -1.03);
     else back.band(0, b - a, 0, 0.18, 0.12, bronze);
-    canopy(mass, f, a, b, 2.86, 4.14, 1.72, awnings[2]);
-    for (const side of [a + 0.38, b - 0.67]) {
+    canopy(mass, f, a, b, 2.86, 4.14, 1.72, awnings[0]);
+    if (centre) continue;
+    for (const side of [a + 0.38, a + mid - 0.14, b - 0.67]) {
       for (const start of [side, side + 0.18]) {
         const strip = d => rect(start, start + 0.095, d, d - 0.022);
         mass.loft(strip(1.74), strip(0.16), 2.86, 4.14, lintel, { cap: true });
@@ -120,12 +128,20 @@ function corner(mass, glass, { point, length: w, band }) {
     back.band(x - 0.028, x + 0.028, 0.88, 1.49, 0.19, lintel);
   }
   back.band(w / 4, w * 0.75, 0.02, 0.18, 0.15, bronze);
-  band(0, w, 3.1, 5.35, 0.18, precast, -0.94);
-  for (const u of [0, w - 0.23]) band(u, u + 0.23, 3.25, 5.16, 0.39, lintel, 0.16);
-  band(0, w, 4.91, 5.16, 0.38, lintel, 0.16);
-  band(0, w, 3.02, 3.25, 0.46, cornice, -0.94);
-  lights(glass, back, 0, w, 5.35, belt, 4, bronze);
-  band(0, w, 5.16, 5.38, 0.72, lintel, -0.96);
+  // A shallow stone fascia turns back to the piers on both sides.
+  // Project the mezzanine glass over the doors, under the round hood.
+  const bay = d => [point(0, -0.12), point(0.49, d), point(w - 0.49, d), point(w, -0.12),
+    point(w, -0.98), point(0, -0.98)];
+  for (const [base, top, depth, tone] of [
+    [3.04, 3.2, 0.58, cornice], [3.2, 4.18, 0.46, lintel], [4.18, 4.34, 0.64, precast],
+  ]) mass.block(bay(depth), { base, top, tone, soffit: true, edges: false });
+  const glazing = bay(0.36);
+  mass.block(glazing, { base: 4.34, top: 7.28, tone: recess, edges: false });
+  for (let i = 0; i < 3; i++) {
+    const f = face(mass, glazing[i], glazing[i + 1]);
+    lights(glass, f, 0, f.length, 4.34, 7.28, i === 1 ? 4 : 1, bronze, i);
+    f.band(0, f.length, 6.49, 6.58, 0.105, bronze);
+  }
   // The diagonal doors sit back under a bow-fronted concrete hood.
   // Wrap the pale lip around the dark soffit and return both into
   // the side piers. The upper glazing continues behind the hood.
@@ -206,17 +222,20 @@ function elevation(mass, bricks, glass, f, bays, long) {
       stack(mass, glass, [point(a, -0.51), point(a + 0.52, 0.91), point(b - 0.52, 0.91), point(b, -0.51)]);
       continue;
     }
-    podiumBay(mass, bricks, glass, f, a, b, j);
+    // The white centre of Boush runs uninterrupted to the market
+    // cornice. Parking screens occupy only the two buff shoulders.
     const centre = long && j > 4 && j < bays - 5;
+    const first = centre ? 0 : podium;
+    if (!centre) podiumBay(mass, bricks, glass, f, a, b, j);
     const tone = centre ? lintel : precast;
     const balconies = long ? [0, 3, 5, 10, 12, 15].includes(j) : j === 2 || j === bays - 2;
     const l = x - 1.46, r = x + 1.46;
     const back = face(mass, point(l, -0.36), point(r, -0.36));
     for (const [lo, hi] of [[a, l], [r, b]]) {
-      band(lo, hi, floor(podium), crown, 0.19, tone, -0.56);
+      band(lo, hi, floor(first), crown, 0.19, tone, -0.56);
       band(lo, hi, crown, roof, 0.04, lintel, -0.56);
     }
-    for (let k = podium; k < floors; k++) {
+    for (let k = first; k < floors; k++) {
       const y = floor(k), finish = y < crown ? tone : lintel;
       const sill = balconies ? 0.08 : 0.73, depth = y < crown ? 0.19 : 0.04;
       band(l, r, y, y + sill, depth, finish, -0.56);
@@ -233,11 +252,70 @@ function elevation(mass, bricks, glass, f, bays, long) {
     }
   }
   for (const level of [garage, podium]) {
-    band(0, length, floor(level) - 0.18, floor(level) + 0.04, 0.31, lintel, -0.57);
+    const spans = long ? [[0, 4 * step], [length - 4 * step, length]] : [[0, length]];
+    for (const [l, r] of spans) band(l, r, floor(level) - 0.18, floor(level) + 0.04, 0.31, lintel, -0.57);
   }
   band(0, length, crown - 0.16, crown + 0.08, 0.33, lintel, -0.54);
   band(0, length, roof, roof + 0.73, 0.22, lintel, -0.64);
   band(0, length, roof + 0.73, roof + 0.84, 0.28, cornice, -0.69);
+}
+
+// Across Tazewell the end wall has two paired outer stacks and
+// single lights beside a broad buff spine. The wide centre continues
+// down through the parking floors, with the vents tucked to each side.
+function tazewellEnd(mass, bricks, glass, f) {
+  const { length: w, band, point, panel } = f;
+  const centre = w / 2;
+  const lightsAt = [-13.18, -9.48, -4.72, 4.72, 9.48, 13.18];
+  const pier = (a, b) => {
+    band(a, b, belt, roof, 0.16, precast, -0.59);
+    for (let k = 1; k < floors; k++) {
+      const y = floor(k);
+      panel(a, b, y - 0.046, y, cornice, 0.18);
+    }
+  };
+  let start = 0;
+  for (const offset of lightsAt) {
+    const a = centre + offset - 1.39, b = centre + offset + 1.39;
+    if (start < centre && a > centre) {
+      wall(bricks, f, start, a, belt, crown, masonry[4], 0.17);
+      for (let k = 1; k < floors - 2; k++) {
+        panel(start, a, floor(k) - 0.065, floor(k), cornice, 0.21);
+      }
+      band(start, a, crown, roof, 0.17, lintel, -0.56);
+      for (const x of [start, a - 0.38]) band(x, x + 0.38, belt, roof + 0.37, 0.29, precast, -0.42);
+    } else pier(start, a);
+    const back = face(mass, point(a, -0.31), point(b, -0.31));
+    for (let k = 0; k < floors; k++) {
+      const base = floor(k), y = base + 0.66, head = base + 2.7;
+      const tone = k >= floors - 2 ? lintel : precast;
+      band(a, b, base, y, 0.08, tone, -0.56);
+      band(a, b, head, floor(k + 1), 0.08, tone, -0.56);
+      if (k < garage) {
+        panel(a, b, y, head, FRONTAGE.tires, -0.34);
+        for (let i = 1; i < 6; i++) {
+          const x = a + (b - a) * i / 6;
+          panel(x - 0.035, x + 0.035, y, head, bronze, -0.07);
+        }
+      } else {
+        lights(glass, back, 0, b - a, y, head, 3, bronze, k);
+      }
+      panel(a, b, head - 0.55, head - 0.46, bronze, -0.09);
+    }
+    start = b;
+  }
+  pier(start, w);
+  for (const y of [floor(garage), crown]) band(0, w, y - 0.16, y + 0.05, 0.33, lintel, -0.57);
+  // Raised parapets wrap onto the two returns. Leave the roof well
+  // open behind them, with a lower coping over the central panel.
+  for (const [a, b, h] of [[0, 10.8, 1.38], [10.8, w - 10.8, 0.61], [w - 10.8, w, 1.38]]) {
+    band(a, b, roof, roof + h, 0.21, lintel, -0.47);
+    band(a, b, roof + h, roof + h + 0.15, 0.31, cornice, -0.58);
+  }
+  for (const x of [0, w - 0.57]) {
+    band(x, x + 0.57, roof, roof + 1.38, -0.47, lintel, -4.17);
+    band(x - 0.05, x + 0.62, roof + 1.38, roof + 1.53, -0.58, cornice, -4.28);
+  }
 }
 
 export function harborHeights(mass, bricks, glass, decks, ring) {
@@ -281,7 +359,8 @@ export function harborHeights(mass, bricks, glass, decks, ring) {
     } else if (i === 5 || i === 7 || i === 9) {
       const count = i === 7 ? 16 : 7;
       shops(mass, bricks, glass, f, count, i === 9);
-      elevation(mass, bricks, glass, f, count, i === 7);
+      if (i === 5) tazewellEnd(mass, bricks, glass, f);
+      else elevation(mass, bricks, glass, f, count, i === 7);
     } else if (i === 10) {
       f.band(0, w, 0, roof + 0.72, 0.014, precast, -1.15);
     } else if (w > 4) {

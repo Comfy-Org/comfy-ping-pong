@@ -811,7 +811,7 @@ function greensCourt(kerbs, asphalt, mass, { walks, landings }) {
 // Between College Place and Tazewell the extra lane switches sides.
 // Interpolate the two gutters independently. The wider approach starts
 // before its mapped node, avoiding a square shoulder across the lane.
-function collegeBlock({ brick, white, walks, borders, trees, downtown }, kerbs, asphalt, mass, turf, shadows) {
+function collegeBlock({ brick, white, walks, borders, trees, downtown, landings }, kerbs, asphalt, mass, turf, shadows) {
   const ease = t => {
     const u = Math.max(0, Math.min(1, t));
     return u * u * (3 - 2 * u);
@@ -901,6 +901,34 @@ function collegeBlock({ brick, white, walks, borders, trees, downtown }, kerbs, 
     kerbs.ribbon(bend, 0.56, false);
     asphalt.shape([[x - sign * 0.32, z - 0.25], ...bend]);
   }
+
+  // Fit the return between the two Tazewell landings.
+  // The granite turns only in the gap between the crossing axes.
+  const turn = curve([-297.18, 514.39], [-297.17, 516.39], [-294.96, 516.5]);
+  turn.push([-293.56, 516.57]);
+  walks.shape([...turn, [-293.56, 514.22], [-297.18, 513.92]]);
+  kerbs.ribbon(turn, 0.65, false);
+  asphalt.shape([[-298.12, 514.39], ...turn, [-293.56, 517.36], [-298.12, 517.36]]);
+  banks(mass, borders, turn, 0, [1]);
+
+  // Spread the diagonal threshold into both sidewalks. Each half of
+  // the last course meets a different walk, with a joint on the fold.
+  const { ring } = building(408624593);
+  const door = edgeFrame(ring[6], ring[7]);
+  const width = door.length - 0.6;
+  const along = edgeFrame(...plan.paths.find(p => p.id === 1324819961).pts);
+  const cross = edgeFrame(...plan.paths.find(p => p.id === 1492978539).pts);
+  const corner = along.point(along.length - 1.18, 1.2);
+  const alongEdge = edgeFrame(corner, along.point(0, 1.2));
+  const crossEdge = edgeFrame(corner, cross.point(cross.length, 1.2));
+  const length = edgeFrame(door.point(door.length / 2, -0.79), corner).length;
+  const at = (t, d) => {
+    const [x, z] = door.point(door.length / 2 - d, -0.79);
+    const [u, v] = (d <= 0 ? alongEdge : crossEdge).point(Math.abs(d) * 1.56);
+    return [x + (u - x) * t / length, z + (v - z) * t / length];
+  };
+  landings.push({ width, length, at, files: 4 });
+  walks.shape([at(0, -width / 2), at(0, width / 2), at(length, width / 2), corner, at(length, -width / 2)]);
 }
 
 // Service lanes on both sides of the apartment court end in a common
