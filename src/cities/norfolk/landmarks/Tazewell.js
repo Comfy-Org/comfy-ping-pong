@@ -7,9 +7,156 @@ import { bar, doors } from './NorthTrim.js';
 // them. The corner across Granby is built with the civic block.
 // Omit the corner returns onto Granby and the Market Street frontage.
 const shops = new Map([
-  [408624581, [3]],
   [408624579, [0]], [408624580, [0]],
 ]);
+
+// Three iron landings on the painted building. The open flights switch
+// ends so the stair fits between the brick return and the opposite wall.
+function alleyEscape(mass, f, rise) {
+  const { band } = f;
+  // Begin beyond the jog in the opposite wall at the brick apron.
+  const left = 2.96, right = 6;
+  for (let i = 0; i < 3; i++) {
+    const y = 4.12 + i * rise, a = i % 2 ? right : left, b = i % 2 ? left : right;
+    band(left - 0.88, right + 0.88, y - 0.12, y, 0.61, t.tires);
+    band(left - 0.88, left, y - 0.12, y, 1.38, t.tires, 0.61);
+    band(right, right + 0.88, y - 0.12, y, 1.38, t.tires, 0.61);
+    for (const h of [0, 0.96]) band(left - 0.88, right + 0.88, y + h, y + h + 0.06, 1.38, t.tires, 1.32);
+    for (let k = 0; k <= 24; k++) {
+      const x = left - 0.85 + k * (right - left + 1.7) / 24;
+      band(x - 0.019, x + 0.019, y, y + 0.97, 1.37, t.tires, 1.33);
+    }
+    for (const x of [left - 0.85, right + 0.85]) {
+      band(x - 0.03, x + 0.03, y + 0.96, y + 1.02, 1.32, t.tires);
+      const bracket = d => f.rect(x - 0.04, x + 0.04, d, d - 0.09);
+      mass.loft(bracket(0.28), bracket(1.29), y - 0.67, y - 0.12, t.tires);
+      for (let d = 0.39; d < 1.3; d += 0.19) band(x - 0.02, x + 0.02, y, y + 0.96, d, t.tires, d - 0.04);
+    }
+    if (i === 2) continue;
+    for (const d of [0.69, 1.29]) {
+      bar(mass, f, a, y, b, y + rise, 0.1, d, t.tires);
+      bar(mass, f, a, y + 0.9, b, y + rise + 0.9, 0.05, d, t.tires);
+    }
+    for (let j = 1; j < 18; j++) {
+      const x = a + (b - a) * j / 18, h = y + rise * j / 18;
+      band(x - 0.092, x + 0.092, h - 0.057, h, 1.29, t.tires, 0.61);
+      if (j % 3 === 0) band(x - 0.023, x + 0.023, h, h + 0.91, 0.69, t.tires, 0.64);
+    }
+  }
+}
+
+// The two long walls face service lanes, not the shopping street.
+// Keep the original bond behind the reveals. The outer wythe starts
+// above the lane, leaving only a low stone curb along the foot of it.
+export function tazewellLane(mass, bricks, glass, f, top, painted) {
+  const { point, band, panel, length: w } = f;
+  const tone = painted ? t.paint[3] : t.masonry[2];
+  const rise = painted ? (top - 4.54) / 3 : 3.39;
+  const facing = (a, b, low, high) => {
+    band(a, b, low, high, 0.216, tone);
+    brickFace(bricks, point(a, 0.216), point(b, 0.216), high, tone, low, { offset: -b, rise: low });
+  };
+  const count = painted ? 13 : 7;
+  let start = 0;
+  for (let j = 0; j < count; j++) {
+    const x = (j + 0.5) * w / count;
+    const half = painted ? 0.58 : 0.71;
+    const a = x - half, b = x + half;
+    facing(start, a, 3.36, top);
+    let low = 3.36;
+    for (let i = 0; i < (painted ? 3 : 2); i++) {
+      const sill = 4.84 + rise * i, head = sill + 1.74;
+      facing(a, b, low, sill);
+      lights(glass, f, a, b, sill, head, 2, t.tires, j + i);
+      panel(a, b, sill + 0.78, sill + 0.84, t.tires, 0.095);
+      band(a - 0.08, b + 0.08, sill - 0.102, sill, 0.31, t.cornice);
+      band(a - 0.13, b + 0.13, head, head + 0.16, 0.258, t.masonry[2]);
+      low = head;
+    }
+    facing(a, b, low, top);
+    start = b;
+    // Shallow service doors interrupt the plinth. Avoid projecting
+    // steps in the narrow throat where the lane meets Tazewell.
+    const door = j === 2 || (painted && j === 9);
+    const l = x - 0.76, r = x + 0.76;
+    if (door) {
+      panel(l, r, 0, 2.73, t.tires, 0.069);
+      panel(l + 0.08, r - 0.08, 0.08, 2.62, t.slate, 0.083);
+      band(l, r, 0, 0.047, 0.12, t.cornice);
+      band(l - 0.1, r + 0.1, 2.73, 2.91, 0.16, t.stone);
+      band(r - 0.23, r - 0.19, 0.93, 1.36, 0.124, t.silver, 0.078);
+    }
+    if (door || j % 3 === 1) {
+      const y = door ? 1.81 : 2.19;
+      panel(a, b, y, y + 0.54, t.tires, 0.094);
+      for (let k = 0; k < 5; k++) panel(a + 0.05, b - 0.05, y + k * 0.09 + 0.06, y + k * 0.09 + 0.1, t.recess, 0.11);
+    }
+    // Leave the flush stone keys across the mouth of the east lane.
+    const left = painted && !j ? 1.91 : w * j / count;
+    const right = w * (j + 1) / count;
+    band(left + 0.01, door ? l : right - 0.01, 0, 0.18, 0.104, t.cornice);
+    if (door) band(r, right - 0.01, 0, 0.18, 0.104, t.cornice);
+  }
+  facing(start, w, 3.36, top);
+  band(0, w, top, top + 0.29, 0.216, tone, -0.24);
+  band(0, w, top + 0.29, top + 0.37, 0.26, painted ? t.bronze : t.stone, -0.28);
+  if (painted) alleyEscape(mass, f, rise);
+}
+
+// Both roof decks sit behind the street cornices. Retain the footprint
+// of the upper addition but lower its rear half to a louvered plant room.
+export function tazewellRoofs(mass, bricks, glass, decks, ring, top, painted) {
+  const f = painted ? face(mass, ring[3], ring[4]) : face(mass, ring[2], ring[3]);
+  const { rect, band } = f;
+  if (!painted) {
+    roofSheets(decks, ring, top + 0.026, 3, 0.86);
+    // A pair of low wired-glass roof lights over the narrow deep lot.
+    for (const x of [7.6, 17.3]) {
+      band(x - 1.86, x + 1.86, top, top + 0.32, -3.13, t.recess, -5.61);
+      const strip = (a, b, y, tone) => mass.loft(rect(a, b, -3.17, -5.57), rect(a, b, -4.32, -4.42),
+        top + 0.32, top + y, tone, { cap: true });
+      strip(x - 1.8, x + 1.8, 0.96, t.windows[1]);
+      for (let i = -3; i <= 3; i++) strip(x + i * 0.6 - 0.032, x + i * 0.6 + 0.032, 1.025, t.slate);
+      band(x - 1.84, x + 1.84, top + 0.95, top + 1.04, -4.29, t.slate, -4.45);
+    }
+    return;
+  }
+  // The photograph shows a shallow corbel course in the same red
+  // as the painted front, with a thin metal drip above it.
+  const front = face(mass, ring[2], ring[3]);
+  const pitch = front.length / 42;
+  for (let j = 0; j < 42; j++) {
+    front.band((j + 0.19) * pitch, (j + 0.81) * pitch, top - 0.62, top - 0.43, 0.17, t.paint[3]);
+  }
+  front.band(0, front.length, top - 0.43, top - 0.37, 0.19, t.masonry[2]);
+  front.band(0, front.length, top + 0.074, top + 0.13, 0.326, t.tires, -0.23);
+  const wing = (a, b, high, plant) => {
+    const outline = rect(a, b, -0.8, -10.3);
+    mass.block(outline, { base: top, top: high, tone: t.masonry[2], roof: t.roofs[1], edges: false });
+    roofSheets(decks, outline, high + 0.03, 0, 0.9);
+    around(mass, outline, (wall, i) => {
+      const { length: w, band, point, panel } = wall;
+      brickFace(bricks, point(0), point(w), high, t.masonry[2], top, { rise: top });
+      band(0, w, high - 0.15, high + 0.15, 0.09, t.cornice, -0.25);
+      band(0, w, high + 0.15, high + 0.22, 0.14, t.slate, -0.29);
+      if (plant ? i === 3 : i === 1) return;
+      if (plant) {
+        panel(0.75, w - 0.75, top + 0.51, high - 0.36, t.tires, 0.06);
+        for (let k = 0; k < 7; k++) {
+          const y = top + 0.57 + k * 0.13;
+          band(0.78, w - 0.78, y, y + 0.057, 0.146, t.slate, 0.05);
+        }
+      } else {
+        for (const x of [w * 0.27, w * 0.73]) {
+          lights(glass, wall, x - 1.32, x + 1.32, top + 0.97, high - 0.65, 3, t.tires);
+          band(x - 1.39, x + 1.39, top + 0.84, top + 0.97, 0.19, t.precast);
+        }
+      }
+    });
+  };
+  wing(11, 19.8, top + 3.5, false);
+  wing(19.8, 26, top + 1.86, true);
+}
 
 export function shopLayout(width) {
   const count = Math.max(1, Math.round(width / 5.36));

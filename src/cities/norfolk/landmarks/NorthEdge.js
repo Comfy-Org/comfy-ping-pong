@@ -12,7 +12,7 @@ import { granbyTazewell } from './GranbyTazewell.js';
 import { northFronts, wellsTheatre } from './NorthFronts.js';
 import { stoneShell } from './TazewellEntry.js';
 import { paintedShell } from './TazewellPair.js';
-import { tazewellCorner } from './Tazewell.js';
+import { tazewellCorner, tazewellRoofs } from './Tazewell.js';
 import { displayWall } from './TazewellDisplays.js';
 import { tazewellOffices } from './TazewellOffices.js';
 import { distantFront } from './Frontage.js';
@@ -152,8 +152,8 @@ export function northEdge(mass, bricks, decks, b, glass) {
       tazewellCorner(mass, bricks, glass, decks, ring, eaves, tone);
       break;
     case 408624581:
-      // Keep the upper addition behind the low painted cornice on Tazewell.
-      step(wall(3).rect(11, 26, -0.8, -10.3), 18.3, buff, 1);
+    case 408624582:
+      tazewellRoofs(mass, bricks, glass, decks, ring, eaves, id === 408624581);
       break;
     case 407402097:
       hip(2, 0.3, 39.3, 0.2, 18.4, 12.6);
