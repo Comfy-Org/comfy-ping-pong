@@ -9,13 +9,11 @@ import { Parts } from './parts.js';
 // The entrance level stays within the mapped drum. Only the
 // canopy lips and the upper frames project above the public walk.
 const GALLERY = 3.96;
-// A quarter bay spans two lights. The primary mullions line up with
-// the fork heads, the intermediate caps are much slimmer. The six
-// door pairs below have their own pitch inside the same opening.
-// Splay the two outer lights under each fork. Keep the central four
-// close to the drum so the reflected supports break at the primary fins.
-const SETBACKS = [0.86, 0.67, 0.33, 0.16, 0.12, 0.16, 0.33, 0.67];
-const PANES = SETBACKS.length;
+// Set out each bay in eighths. Four tall lights face the plaza
+// between the fork heads. A single double-width cheek on each side
+// folds back to a shared jamb beneath the concrete fan.
+const DIVISIONS = 8;
+const UPPER_POSTS = [[0, 0.89], [2, 0.14], [3, 0.16], [4, 0.12], [5, 0.16], [6, 0.14], [8, 0.89]];
 // The two broad centre lights below the deck span a pair of upper
 // panes apiece. Narrower sidelights fold back to the foot of each fork.
 const LOWER_POSTS = [[0, 0.78], [1, 0.71], [2, 0.49], [4, 0.42], [6, 0.49], [7, 0.71], [8, 0.78]];
@@ -26,25 +24,27 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   const decks = new Parts(), lining = new Parts(), metal = new Parts(), canopy = new Parts();
   const fins = new Parts(), doors = new Parts(), apron = new Flat(), joints = new Flat();
   const step = Math.PI * 2 / bays;
-  const arc = step / PANES;
+  const arc = step / DIVISIONS;
   const at = (angle, depth, y) => [cx + Math.cos(angle) * (radius - depth), y, cz + Math.sin(angle) * (radius - depth)];
   const box = (parts, angle, depth, y, w, h, d) =>
     parts.box(w, h, d, ...at(angle, depth, y), Math.PI / 2 - angle);
   const course = (parts, depth, y, h, open = false) => {
     const r = radius - depth;
-    const geo = new THREE.CylinderGeometry(r, r, h, bays * PANES, 1, open);
+    const geo = new THREE.CylinderGeometry(r, r, h, bays * DIVISIONS, 1, open);
     parts.add(geo, cx, y + h / 2, cz);
   };
 
   const head = 3.14, sill = GALLERY - 0.29, lintel = height - 0.4;
   const transom = sill + 0.61 * (lintel - sill);
-  const rakeDepth = 0.42;
+  const stepBack = 0.31, rakeDepth = 0.86;
   // Both sheets terminate inside the same bronze rail. Rake the
   // clerestory back under the collector, keeping the mitres closed
   // at the changes of direction on either side of each bearing.
-  function pane(a, left, right, bottom, top, tint, inset = 0, span = arc) {
+  function pane(a, span, left, right, bottom, top, tint) {
     const lower = top === head;
-    const rows = lower ? 3 : 4;
+    const clerestory = bottom === transom;
+    const cheek = !lower && span > arc * 1.5;
+    const rows = lower ? 3 : 5;
     const sheet = new THREE.PlaneGeometry(1, 1, 1, rows);
     const p = sheet.attributes.position;
     const colors = [];
@@ -58,12 +58,19 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
       const value = tint * rail * (0.56 + 0.62 * Math.sin(Math.PI * h));
       // Match the warm lower lights at the sill. The outward-facing
       // glass picks up a broad band of sky below the shaded clerestory.
-      const sky = THREE.MathUtils.smoothstep(h, 0.16, 0.61) * (lower ? 0.28 : 1);
-      const rgb = [value * (3.9 - 1.46 * h), value * (1.74 + 0.63 * sky),
-        value * (0.88 + 0.32 * h + 0.96 * sky)];
-      colors.push(...rgb, ...rgb);
-      p.setXYZ(row * 2, ...at(a + span, right + inset * t, y));
-      p.setXYZ(row * 2 + 1, ...at(a, left + inset * t, y));
+      const sky = THREE.MathUtils.smoothstep(h, 0.12, 0.58) * (lower ? 0.28 : 1);
+      // The broad returns see more of the neighbouring fork. Grade
+      // that shade towards the jamb, leaving the centre plates clear.
+      for (const depth of [right, left]) {
+        const shade = cheek ? 1 - 0.68 * depth : 1;
+        const light = value * shade;
+        colors.push(light * (3.9 - 1.46 * h - sky * 0.56),
+          light * (1.74 + 1.04 * sky), light * (0.88 + 0.32 * h + 1.48 * sky));
+      }
+      // The rake moves the glass without changing the fork shade at the rail.
+      const inset = clerestory ? THREE.MathUtils.lerp(stepBack, rakeDepth, t) : 0;
+      p.setXYZ(row * 2, ...at(a + span, right + inset, y));
+      p.setXYZ(row * 2 + 1, ...at(a, left + inset, y));
     }
     sheet.computeVertexNormals();
     sheet.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -74,7 +81,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   // lower glass. The inner edges still meet the circular floor and deck.
   function lowerBay(start, afterDoor, beforeDoor) {
     const posts = LOWER_POSTS.map(([j, depth]) => {
-      const jamb = (j === 0 && afterDoor) || (j === PANES && beforeDoor);
+      const jamb = (j === 0 && afterDoor) || (j === DIVISIONS && beforeDoor);
       return { angle: start + j * arc, inset: jamb ? 0.64 : depth };
     });
     const strip = (batch, rear, section) => {
@@ -96,7 +103,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
       const { angle, inset } = posts[i], next = posts[i + 1];
       const across = next.angle - angle;
       const exposure = 1.54 - 0.48 * (inset + next.inset);
-      pane(angle, inset, next.inset, 0.32, head, exposure, 0, across);
+      pane(angle, across, inset, next.inset, 0.32, head, exposure);
       // Carry the backs of the uprights to the two existing rails.
       const depth = 1.06 - inset + 0.25;
       box(fins, angle, 1.06 - depth / 2, 0, 0.15, head, depth);
@@ -113,57 +120,60 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   // boards through the curve without restarting the grain at each bend.
   const bowl = [[9.5, spring], [9.34, spring + 0.55], [8.8, spring + 1.1],
     [4.16, height - 1.13], [3.48, height - 0.54], [3.2, height]];
-  const rake = new THREE.LatheGeometry(bowl.map(([d, y]) => new THREE.Vector2(radius - d, y)), bays * PANES);
+  const rake = new THREE.LatheGeometry(bowl.map(([d, y]) => new THREE.Vector2(radius - d, y)), bays * DIVISIONS);
   const { uv, position } = rake.attributes;
   for (let i = 0; i < uv.count; i++) uv.setY(i, (position.getY(i) - spring) / (height - spring));
   lining.add(rake, cx, 0, cz);
   // An annular edge beam spans the stairwells. The concrete floor
   // returns to the glazing only between the stair flights.
   course(decks, 4.58, GALLERY - 0.52, 0.52);
-  // The glass between forks is a broad centre with two cheeks pulled
-  // back under the bearings. Set the sill, transom and head to the same
-  // eight chords, including the mitre shared by neighbouring bays.
-  const recess = j => SETBACKS[j % PANES];
+  // Share the actual panel chords with the projecting sill, transom
+  // and head. An evenly divided ring would cut through the wide returns.
   const profile = (parts, section, folded = false) => {
     const outline = section.map(([depth, y]) => new THREE.Vector2(radius - depth, y));
-    const g = new THREE.LatheGeometry(outline, bays * PANES);
+    const spans = UPPER_POSTS.length - 1;
+    const count = bays * (folded ? spans : DIVISIONS);
+    const g = new THREE.LatheGeometry(outline, count);
     if (folded) {
-      // Lathe starts on +Z, halfway between the two pool-side forks.
       const p = g.attributes.position;
-      for (let j = 0; j <= bays * PANES; j++) {
-        const depth = recess(j + PANES / 2);
+      // The lathe winds in the opposite direction to the panes.
+      for (let j = 0; j <= count; j++) {
+        const post = count - j;
+        const [station, depth] = UPPER_POSTS[post % spans];
+        const angle = (Math.floor(post / spans) - 0.5) * step + station * arc;
         for (let k = 0; k < section.length; k++) {
-          const i = j * section.length + k;
-          // The inside edge of the sill joins a circular floor.
-          const [inset, , follow = 1] = section[k];
-          const scale = 1 - depth * follow / (radius - inset);
-          p.setXYZ(i, p.getX(i) * scale, p.getY(i), p.getZ(i) * scale);
+          // Leave the inside edge on the circular floor.
+          const [inset, y, follow = 1] = section[k];
+          p.setXYZ(j * section.length + k, ...at(angle, inset + depth * follow, y));
         }
       }
       g.computeVertexNormals();
+      parts.add(g);
+    } else {
+      parts.add(g, cx, 0, cz);
     }
-    parts.add(g, cx, 0, cz);
   };
   // A deep soffit meets the circular concrete collector. The recessed
   // shadow line below it follows the folds of the glass instead.
-  profile(fins, [[1.58, height - 0.28], [-0.17, height - 0.28],
-    [-0.48, height - 0.15], [-0.48, height], [1.58, height]]);
+  profile(fins, [[2.02, height - 0.28], [-0.17, height - 0.28],
+    [-0.48, height - 0.15], [-0.48, height], [2.02, height]]);
   profile(reveals, [[rakeDepth + 0.19, height - 0.43], [rakeDepth - 0.12, height - 0.43],
     [rakeDepth - 0.22, height - 0.28], [rakeDepth + 0.19, height - 0.28]], true);
-  profile(fins, [[0.19, transom - 0.064], [-0.09, transom - 0.064],
-    [-0.09, transom + 0.064], [0.19, transom + 0.064]], true);
-  profile(metal, [[-0.08, transom - 0.03], [-0.135, transom - 0.022],
-    [-0.135, transom + 0.022], [-0.08, transom + 0.03]], true);
+  // The high ribbon sits behind the lower plate. Close the setback
+  // with a sloping bronze pan and a dark downstand beneath its nose.
+  profile(fins, [[stepBack + 0.12, transom - 0.11], [-0.14, transom - 0.11],
+    [-0.14, transom + 0.035], [stepBack + 0.12, transom + 0.14]], true);
+  profile(metal, [[-0.13, transom - 0.034], [-0.165, transom - 0.028],
+    [-0.165, transom + 0.046], [stepBack, transom + 0.155]], true);
 
   // The bronze apron kicks out below the glass, then folds back to
   // the lower head. Keep the back of the beam circular at the slab.
-  profile(fins, [[1.68, head, 0], [-0.06, head, 0.64], [-0.06, head + 0.09, 0.64],
-    [0.05, head + 0.13], [0.05, sill], [1.68, sill, 0], [1.68, GALLERY, 0]], true);
-  profile(frames, [[0.07, head + 0.14], [-0.24, head + 0.31],
-    [-0.24, sill - 0.06], [0.06, sill - 0.06]], true);
-  profile(metal, [[0.06, sill - 0.065], [-0.28, sill - 0.065],
-    [-0.28, sill - 0.025], [0.06, sill]], true);
-  profile(fins, [[0.04, sill], [0.04, GALLERY], [1.68, GALLERY - 0.014, 0]], true);
+  profile(fins, [[1.68, head, 0], [-0.08, head, 0.54], [-0.08, head + 0.09, 0.54],
+    [0.04, head + 0.13], [0.04, GALLERY], [1.68, GALLERY, 0]], true);
+  profile(frames, [[0.06, head + 0.1], [-0.37, head + 0.19],
+    [-0.37, sill - 0.03], [0.08, sill - 0.03]], true);
+  profile(metal, [[-0.36, head + 0.225], [-0.4, head + 0.245],
+    [-0.4, sill - 0.06], [0.04, sill + 0.025]], true);
   // Handrail, floor trim and indirect lighting behind the glazing.
   course(metal, 1.18, GALLERY + 1.07, 0.08, true);
   course(frames, 1.18, GALLERY + 0.18, 0.08, true);
@@ -176,17 +186,20 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   function galleryFin(angle, depth, j) {
     const primary = j === 2 || j === 6;
     const [x, , z] = at(angle, depth, 0), yaw = Math.PI / 2 - angle;
-    const profile = primary
-      ? [[sill, 0.19, 0.32], [transom, 0.24, 0.54], [lintel, 0.36, 0.81]]
-      : [[sill, 0.11, 0.17], [transom, 0.11, 0.17], [lintel, 0.11, 0.17]];
+    // Keep a full-depth dark web under the collector. The outside
+    // arris stays upright at the transom as the glazing steps in.
+    const web = primary ? 0.22 : j === 0 ? 0.25 : 0.105;
+    const sections = [
+      [sill, web, primary ? 0.4 : 0.18, 0.16],
+      [transom - 0.11, web, primary ? 0.51 : 0.18, 0.16],
+      [transom + 0.16, web, primary ? 0.51 : 0.18, stepBack + 0.16],
+      [lintel, primary ? 0.34 : web, primary ? 0.32 : -rakeDepth + 0.18, rakeDepth + 0.16],
+    ];
     const stem = [], cap = [];
-    for (const [y, width, reach] of profile) {
-      const offset = y === lintel ? -rakeDepth : 0;
-      const back = -0.18;
-      stem.push([y, width, reach - back, 0, offset + (reach + back) / 2]);
-      // Wrap the face of each deep blade in a tapered satin channel.
-      const wrap = primary ? reach * 0.34 : 0.048;
-      cap.push([y, width * (primary ? 1.04 : 0.7), wrap, 0, offset + reach + 0.024 - wrap / 2]);
+    for (const [y, w, front, back] of sections) {
+      stem.push([y, w, front + back, 0, (front - back) / 2]);
+      const wrap = primary ? 0.13 : 0.045;
+      cap.push([y, primary ? w * 0.64 : 0.062, wrap, 0, front + 0.018 - wrap / 2]);
     }
     fins.pier(x, z, yaw, stem);
     metal.pier(x, z, yaw, cap);
@@ -195,7 +208,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   // Two low horizontal rails return into the posts behind the lower
   // lights. Break them across the full width of each vestibule.
   const rail = new THREE.CylinderGeometry(radius - 0.89, radius - 0.89,
-    0.073, PANES, 1, true, -step / 2, step);
+    0.073, DIVISIONS, 1, true, -step / 2, step);
   const floor = [[4.61, -0.52], [1.66, -0.52], [1.66, 0], [4.61, 0]]
     .map(([depth, dy]) => new THREE.Vector2(radius - depth, GALLERY + dy));
   // Keep the five playable portals and eight stairwells aligned with
@@ -214,7 +227,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
         const [x, , z] = at(angle, depth, 0);
         return [x, z];
       };
-      const run = d => Array.from({ length: PANES + 1 }, (_, j) => edge(start + j * arc, -d));
+      const run = d => Array.from({ length: DIVISIONS + 1 }, (_, j) => edge(start + j * arc, -d));
       const back = posts.map(({ angle, inset }) => edge(angle, inset));
       apron.shape([...back, ...run(0.63).reverse()]);
       joints.ribbon(run(0.57), 0.04, false);
@@ -222,14 +235,16 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
         joints.ribbon([back[j], edge(posts[j].angle, -0.63)], 0.022, false);
       }
     }
-    for (let j = 0; j < PANES; j++) {
-      const a = start + j * arc;
-      const left = recess(j), right = recess(j + 1);
-      const exposure = 1.42 - 0.46 * (left + right);
-      pane(a, left, right, sill, transom, exposure);
-      pane(a, left, right, transom, lintel, exposure, rakeDepth);
-      galleryFin(a, left, j);
-      box(frames, a, 1.18, GALLERY, 0.075, 1.07, 0.075);
+    for (let j = 0; j < UPPER_POSTS.length - 1; j++) {
+      const [station, left] = UPPER_POSTS[j], [next, right] = UPPER_POSTS[j + 1];
+      const angle = start + station * arc, span = (next - station) * arc;
+      const exposure = 1.54 - 0.38 * (left + right);
+      pane(angle, span, left, right, sill, transom, exposure);
+      pane(angle, span, left, right, transom, lintel, exposure);
+      galleryFin(angle, left, station);
+    }
+    for (let j = 0; j < DIVISIONS; j++) {
+      box(frames, start + j * arc, 1.18, GALLERY, 0.075, 1.07, 0.075);
     }
 
     // Deep concrete frames, the wood-lined bowl and ceiling coffers are
@@ -237,17 +252,17 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
     const [px, , pz] = at(start, 4.65, 0);
     decks.pier(px, pz, Math.PI / 2 - start, [
       [0, 0.76, 1], [GALLERY, 0.76, 1], [height - 2.4, 0.87, 1.4, 0, 1.2],
-      [height, 1.48, 3.25, 0, 1.68],
+      [height, 1.48, 2.93, 0, 1.52],
     ]);
     for (const side of [-1, 1]) {
       const a = axis + side * step / 4;
-      // The ribs bear on the inside of the head beam, behind the
-      // recessed glass, and deepen where they meet the bowl.
+      // Keep the bowl end fixed and stop the wider rib heads 1.27 m
+      // inside the drum, clear of the raked glass beside each fin.
       const [x, , z] = at(a, 5.06, 0);
       decks.pier(x, z, Math.PI / 2 - a, [
         [height - 1.42, 0.43, 3.21, 0, -0.85],
-        [height - 0.82, 0.43, 6.58, 0, 1.1],
-        [height, 0.74, 6.58, 0, 1.1],
+        [height - 0.82, 0.43, 5.98, 0, 0.8],
+        [height, 0.74, 5.98, 0, 0.8],
       ]);
       box(light, a, 3.27, height - 1.17, 0.12, 0.065, 3.3);
       box(reveals, a, 9.18, GALLERY, 3.16, 3.14, 0.45);
@@ -283,14 +298,14 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
         decks.add(new THREE.LatheGeometry(floor, 3, from, step / 2 - gap), cx, 0, cz);
       }
     } else {
-      decks.add(new THREE.LatheGeometry(floor, PANES, turn - step / 2, step), cx, 0, cz);
+      decks.add(new THREE.LatheGeometry(floor, DIVISIONS, turn - step / 2, step), cx, 0, cz);
     }
 
     if (!entry) continue;
     addEntrance({ facade, fins, decks, metal, canopy, doors, apron, joints }, cx, cz, radius, turn, step, height, i === poolBay);
   }
 
-  arenaBanners(group, { fins, metal }, cx, cz, radius, poolBay * step, step, PANES, GALLERY, transom);
+  arenaBanners(group, { fins, metal }, cx, cz, radius, poolBay * step, step, DIVISIONS, GALLERY, transom);
   const glass = doors.mesh(entranceGlass(), 'Arena vestibule glass');
   glass.castShadow = false;
   group.add(glass, decks.mesh(concreteDeep(), 'Concourse frames and stairs'), lining.mesh(bowlLining(), 'Bowl lining'),
