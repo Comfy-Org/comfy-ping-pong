@@ -863,6 +863,42 @@ function autoRow(granby, walk, i, corner, { borders, landings, white }, kerbs, a
   }
 }
 
+// Parallel parking on the west side of Auto Row. Fit the short bay
+// between the two Olney trees and the longer one south of Starke.
+// Keep the lane edge straight and run the gutter around each shoulder.
+function artsBank(granby, { borders, walks, white }, kerbs, asphalt, mass) {
+  const bank = [];
+  curbRuns(granby, [[-269, -104]], -1, (a, b, side, half, start) => {
+    const { point, length } = edgeFrame(a, b);
+    const at = (s, d = 0) => point(s, side * (half + d));
+    const olney = b[1] === granby.pts[12][1];
+    const starke = a[1] === granby.pts[10][1];
+    // The way runs north. Prepend each south-facing span so the
+    // shared joints and the gutter follow one continuous southbound run.
+    bank.unshift(at(length));
+    if (!olney && !starke) return;
+    const first = olney ? 10.95 : 7.2;
+    const count = olney ? 1 : 3, pitch = 6;
+    const last = first + count * pitch;
+    const depth = 1.52, run = 2.48;
+    const shoulder = (s, dir) => Array.from({ length: 9 }, (_, j) => {
+      const t = j / 8;
+      return at(s + dir * run * (1 - t), depth * t * t * (3 - 2 * t));
+    });
+    const rim = [...shoulder(first, -1), ...shoulder(last, 1).reverse()];
+    asphalt.shape([at(first - run, -0.4), ...rim, at(last + run, -0.4)]);
+    bank.unshift(...rim);
+    if (start) bank.unshift(at(0));
+    for (let j = 0; j <= count; j++) {
+      const s = first + j * pitch;
+      white.ribbon([at(s, -0.31), at(s, depth - 0.31)], 0.095, false);
+    }
+  });
+  kerbs.ribbon(bank, 0.82, false);
+  banks(mass, borders, bank, 0, [-1]);
+  stoneGutter(walks, bank, 1);
+}
+
 // At the side streets Granby meets each road on a skew. Offset the two
 // actual centre lines to find each corner, then run a tangent arc
 // between the gutters. Keep the entire pedestrian landing at grade.
@@ -960,10 +996,11 @@ function artsWalks(roads, paths, avenues, kerbs, asphalt, edge, mass) {
   // Continue down the shallow bend from the Olney crossing. The
   // uninterrupted arts frontage is on the west. Leave five loading
   // aprons and the Starke crossing open along the east walk.
+  artsBank(granby, avenues, kerbs, asphalt, mass);
   const joins = new Set([...returns.values()].flatMap(({ north, south }) => [north, south]));
   for (const side of [-1, 1]) {
     const runs = side < 0
-      ? [[-416, granby.pts[turn + 1][1]], [-323, -297], [-269, -104]]
+      ? [[-416, granby.pts[turn + 1][1]], [-323, -297]]
       : [[-345, -309], [-269, laneEnds.north], [laneEnds.south, starkeEnds.north],
         [starkeEnds.south, northDrive.north], [northDrive.south, southDrive.north],
         [southDrive.south, -141], [-130, -125], [-115, -104]];
