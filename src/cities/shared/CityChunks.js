@@ -6,8 +6,10 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
 
 /**
  * One manifest per street, in world coordinates. The parent owns the meshes.
+ * Use StagedCityChunks when every batch is declared up front. CityChunks
+ * also supports attaching additional static groups after construction.
  *
- *   const chunks = new CityChunks(parent, [{
+ *   const chunks = new StagedCityChunks(parent, [{
  *     id: 'square', bounds: { minX: 0, maxX: 90, minZ: -50, maxZ: 10 },
  *     proxy: simpleBlock, load: () => import('./Square.js'),
  *     build: module => module.square(), // { group, mid?, far?, distant?, ...city data }
@@ -91,7 +93,7 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * Supply a local mesh.boundingBox covering all motion before installation.
  * These batches skip rangeSize and rangePadding.
  */
-export class CityChunks {
+export class StagedCityChunks {
   constructor(parent, manifest, { shareLoads = false } = {}) {
     this.parent = parent;
     this.chunks = new Map();
@@ -162,37 +164,6 @@ export class CityChunks {
       this.parent.add(proxy);
     }
     return this.chunks.get(id);
-  }
-
-  /**
-   * Add an unparented static group built alongside the street (e.g. from
-   * shared paving data). Install synchronously to keep the original draw
-   * order and derive world bounds once, before any instances are culled.
-   * Use cullRanges for a single static batch or a group of them. Each
-   * keeps its own draw window without splitting or reordering the meshes.
-   */
-  addStatic(id, group, { cullInstances = false, instanceLOD, cameraOnly, cullRanges, rangeLOD, rangeSize, rangePadding = 0 } = {}) {
-    if (group.parent) throw new Error(`City chunk already attached: ${id}`);
-    this.parent.updateWorldMatrix(true, false);
-    // Resolve callbacks and range tier defaults during normal installation.
-    const perMesh = typeof rangePadding === 'function';
-    const range = !perMesh && !rangeLOD && (cullRanges === true || cullRanges === 'compact') && typeof rangeSize !== 'function' &&
-      staticRange(group, this.parent.matrixWorld, rangeSize, cullRanges === 'compact', rangePadding);
-    const box = range?.bounds ?? new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld);
-    if (!range && !perMesh) box.expandByScalar(rangePadding);
-    const bounds = boxBounds(box);
-    const chunk = this._register({ id, bounds, cullInstances, instanceLOD, cullRanges, rangeLOD, rangeSize, rangePadding, cameraOnly,
-      build: () => ({ group }) }, box);
-    if (range) {
-      group.geometry = range.geometry;
-      chunk.ranges.set(group, range.update);
-    }
-    try {
-      this._install(chunk, undefined, box);
-    } catch (error) {
-      this.chunks.delete(id);
-      throw error;
-    }
   }
 
   get(id) {
@@ -450,6 +421,40 @@ export class CityChunks {
       pass.camera = pass.sun = null;
       if (scene.onBeforeRender === render) scene.onBeforeRender = before;
     };
+  }
+}
+
+// Keep the synchronous installation path out of manifest-only bundles.
+export class CityChunks extends StagedCityChunks {
+  /**
+   * Add an unparented static group built alongside the street (e.g. from
+   * shared paving data). Install synchronously to keep the original draw
+   * order and derive world bounds once, before any instances are culled.
+   * Use cullRanges for a single static batch or a group of them. Each
+   * keeps its own draw window without splitting or reordering the meshes.
+   */
+  addStatic(id, group, { cullInstances = false, instanceLOD, cameraOnly, cullRanges, rangeLOD, rangeSize, rangePadding = 0 } = {}) {
+    if (group.parent) throw new Error(`City chunk already attached: ${id}`);
+    this.parent.updateWorldMatrix(true, false);
+    // Resolve callbacks and range tier defaults during normal installation.
+    const perMesh = typeof rangePadding === 'function';
+    const range = !perMesh && !rangeLOD && (cullRanges === true || cullRanges === 'compact') && typeof rangeSize !== 'function' &&
+      staticRange(group, this.parent.matrixWorld, rangeSize, cullRanges === 'compact', rangePadding);
+    const box = range?.bounds ?? new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld);
+    if (!range && !perMesh) box.expandByScalar(rangePadding);
+    const bounds = boxBounds(box);
+    const chunk = this._register({ id, bounds, cullInstances, instanceLOD, cullRanges, rangeLOD, rangeSize, rangePadding, cameraOnly,
+      build: () => ({ group }) }, box);
+    if (range) {
+      group.geometry = range.geometry;
+      chunk.ranges.set(group, range.update);
+    }
+    try {
+      this._install(chunk, undefined, box);
+    } catch (error) {
+      this.chunks.delete(id);
+      throw error;
+    }
   }
 }
 

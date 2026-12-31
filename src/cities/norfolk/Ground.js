@@ -97,7 +97,7 @@ export class Ground {
       WITH_PEDESTRIANS ? import('./Pedestrians.js') : null,
       breathe(),
     ]);
-    const { shadows, layout } = build;
+    const { layout } = build;
     this._layout = layout;
     this._makeMap = build.makeMap;
     this.chunks = build.chunks;
@@ -143,12 +143,7 @@ export class Ground {
     await this._landmarks(build);
     await breathe();
     await this.chunks.preloadIds(['lamps-downtown', 'railings-granby', 'railings-quay']);
-    await this.chunks.preloadIds(['trees-downtown', 'trees-brambleton', 'trees-saint-pauls']);
-    // Keep each pad or disc together so a range never bridges distant
-    // streets. Overlapping gradients still draw in their original order.
-    this.chunks.addStatic('contact-shade', shadows.mesh(), {
-      cameraOnly: true, cullRanges: 'compact', rangeSize: shadows.rangeSizes,
-    });
+    await this.chunks.preloadIds(['trees-downtown', 'trees-brambleton', 'trees-saint-pauls', 'contact-shade']);
     await breathe();
     this._walls(districts);
     await breathe();

@@ -1464,7 +1464,7 @@ test('surface cars share the parking download and keep wheel detail across camer
 
   const lot = ({ x, z }) => new Box3(new Vector3(x - 3, -2, z - 3), new Vector3(x + 3, 1, z + 3));
   const west = lot(bays[0]), east = lot(bays[1]);
-  for (const [height, expected] of [[0, near], [90, near], [95, far], [70, far], [65, near]]) {
+  for (const [height, expected] of [[0, near], [39, near], [41, far], [21, far], [19, near]]) {
     chunks.update({ ...bays[0], y: wheels.boundingBox.max.y + height }, west);
     assert.equal(wheels.count, 4);
     assert.ok(wheels.geometry === expected, `wheel tier at ${height} m`);
@@ -1508,8 +1508,16 @@ test('parking surface layers preserve lot boundaries, textured bays and stripe o
   for (const [name, attr] of Object.entries(original.attributes)) {
     assert.deepEqual(expanded.attributes[name].array, attr.array, name);
   }
+  // The cut can cross a row partway. Include exactly the pairs of
+  // triangles touching it, even when two bays have adjacent textures.
+  const expected = [];
+  for (let i = 0; i < geometry.index.count; i += 6) {
+    const bay = new Box3().setFromArray(original.attributes.position.array.subarray(i * 3, (i + 6) * 3));
+    if (lot.intersectsBox(bay.translate(asphalt.position))) expected.push(...geometry.index.array.subarray(i, i + 6));
+  }
   checkPavingTiers(chunks, base, lot);
   const { index, drawRange } = geometry;
+  assert.deepEqual([...index.array.subarray(0, drawRange.count)], expected);
   assert.ok(drawRange.count && drawRange.count < index.count && drawRange.count % 6 === 0);
   const version = index.version;
   checkPavingTiers(chunks, stripes, lot);
@@ -2078,20 +2086,45 @@ test('nearby contact patches share a range without chaining down a whole street'
   assert.deepEqual(shadows.rangeSizes, [96, 48]);
 });
 
-test('contact shade skips a distant pad between overlapping discs without reordering them', () => {
-  const shadows = new Shadows();
+test('rectangular contact pads keep the exact gradient and winding without collapsed bevel triangles', () => {
+  const shade = new Shadows(), reference = new Shadows();
+  const box = d => {
+    const a = 1.125 + d, b = 2.185 + d, k = d * 0.55;
+    return [[-a + k, -b], [a - k, -b], [a, -b + k], [a, b - k],
+      [a - k, b], [-a + k, b], [-a, b - k], [-a, -b + k]];
+  };
+  reference.patch(-335, STREET, 5, 0.7, [[box(0), 0.45], [box(0.38 * 0.32), 0.45 * 0.38], [box(0.38), 0]]);
+  shade.pad(-335, STREET, 5, 2.25, 4.37, 0.7, 0.38, 0.45);
+  const expected = levelsThrough(reference.mesh().geometry, 1)[1].toNonIndexed();
+  const packed = shade.mesh().geometry;
+  assert.equal(packed.attributes.position.count, 20);
+  assert.deepEqual(shade.rangeSizes, [30]);
+  const actual = packed.toNonIndexed();
+  for (const name of ['position', 'color']) {
+    assert.deepEqual(actual.attributes[name].array, expected.attributes[name].array);
+  }
+});
+
+test('staged contact shade skips a distant pad between overlapping discs without reordering them', async () => {
+  const shadows = new Shadows(), id = 'contact-shade';
+  const chunks = streetChunks({ group: new Group() }, shadows);
+  assert.equal(await chunks.prefetchId(id), await chunks.prefetchId('trees-downtown'));
   shadows.disc(0, 0, 0, 1, 1, 0.5);
   shadows.pad(20, 0, 0, 2, 2);
   shadows.disc(1, 0, 0, 1, 1, 0.5, 16);
-  const mesh = shadows.mesh(), chunks = new CityChunks(new Group(), []);
-  chunks.addStatic('shade', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: shadows.rangeSizes });
+  const { group: mesh } = await chunks.preloadId(id);
+  assert.equal((await chunks.preloadId(id)).group, mesh);
+  isolateChunk(chunks, id);
   const slice = x => new Box3(new Vector3(x - 1, -1, -1), new Vector3(x + 1, 1, 1));
   chunks.update({ x: 0, z: 0 }, slice(0), slice(20));
   const { index, drawRange } = mesh.geometry;
-  const expected = [...shadows.indices.slice(0, 48 * 3), ...shadows.indices.slice((48 + 38) * 3)];
+  const expected = [...shadows.indices.slice(0, 48 * 3), ...shadows.indices.slice((48 + 30) * 3)];
   assert.deepEqual([...index.array.slice(0, drawRange.count)], expected);
-  chunks.update({ x: 10, z: 0 }, slice(10));
+  chunks.update({ x: 10, z: 0 }, slice(10), slice(20));
   assert.equal(mesh.visible, false);
+  chunks.update({ x: 20, z: 0 }, slice(20));
+  assert.equal(mesh.visible, true);
+  assert.deepEqual([...index.array.slice(0, drawRange.count)], shadows.indices.slice(48 * 3, (48 + 30) * 3));
 });
 
 test('staged traffic signals keep pedestrian LOD margins and all three indexed lens positions', async t => {

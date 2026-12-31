@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { groundShade } from './materials.js';
 
+// The bevel splits each square corner into two points on the next ring.
+// Consecutive entries with the same corner need only one triangle.
+const padCorners = [0, 1, 1, 2, 2, 3, 3, 0];
+
 // Diffuse contact shadows stay under the objects when the sun's shadow
 // camera follows the player elsewhere. All the gradients share one mesh.
 export class Shadows {
@@ -15,15 +19,20 @@ export class Shadows {
   patch(x, y, z, turn, contours, lift = 0.028) {
     const first = this.indices.length, vertex = this.positions.length;
     const c = Math.cos(turn), s = Math.sin(turn);
-    const n = contours[0][0].length;
     for (let row = 0; row < contours.length; row++) {
-      const [points, alpha] = contours[row];
+      const [points, alpha, inner] = contours[row];
+      const n = points.length;
       const start = this.positions.length / 3;
       for (const [i, [u, v]] of points.entries()) {
         this.positions.push(x + c * u + s * v, y + lift, z - s * u + c * v);
         this.colors.push(0.01, 0.008, 0.018, alpha);
-        const a = start + i, b = start + (i + 1) % n;
-        if (row) this.indices.push(a - n, b, a, a - n, b - n, b);
+        const j = (i + 1) % n, a = start + i, b = start + j;
+        if (inner) {
+          const base = start - contours[row - 1][0].length;
+          const left = base + inner[i], right = base + inner[j];
+          this.indices.push(left, b, a);
+          if (left !== right) this.indices.push(left, right, b);
+        } else if (row) this.indices.push(a - n, b, a, a - n, b - n, b);
         else if (i >= 2) this.indices.push(start, a, a - 1);
       }
     }
@@ -48,7 +57,9 @@ export class Shadows {
       return [[-a + k, -b], [a - k, -b], [a, -b + k], [a, b - k],
         [a - k, b], [-a + k, b], [-a, b - k], [-a, -b + k]];
     };
-    this.patch(x, y, z, turn, [[box(0), strength], [box(fade * 0.32), strength * 0.38], [box(fade), 0]]);
+    const a = w / 2, b = d / 2;
+    const core = [[-a, -b], [a, -b], [a, b], [-a, b]];
+    this.patch(x, y, z, turn, [[core, strength], [box(fade * 0.32), strength * 0.38, padCorners], [box(fade), 0]]);
   }
 
   disc(x, y, z, radius, fade, strength, n = 10, lift) {

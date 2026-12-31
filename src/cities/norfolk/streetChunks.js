@@ -2,8 +2,8 @@ import { CircleGeometry, Group, Mesh, PlaneGeometry } from 'three';
 import { quality } from '../../render/Quality.js';
 import { indexStaticRanges } from '../shared/IndexedRanges.js';
 import { indexStaticTriangles } from '../shared/StaticTriangles.js';
-import { CityChunks } from '../shared/CityChunks.js';
-import { meshTriangleRanges, nearbyPartRanges, nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
+import { StagedCityChunks } from '../shared/CityChunks.js';
+import { meshTriangleRanges, nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { streetShelterId, transitIslandId } from './TransitLayout.js';
 import { WALK } from './frame.js';
 import { STREET } from './landmarks/PodiumLevels.js';
@@ -308,7 +308,7 @@ export function streetChunks(street, shadows, benches, mass) {
       group: packPanels(transitCenter(mass, building(id), glass, shadows, street.colliders)),
     }),
   });
-  return new CityChunks(street.group, [
+  return new StagedCityChunks(street.group, [
     // Market adds curb returns and drains before the Green paths are laid.
     // Each inlay, trench and planting bed keeps its own camera and shadow range.
     {
@@ -515,9 +515,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'parking-fittings', load: fittings.load,
       bounds: { minX: -620, maxX: 620, minZ: -620, maxZ: 620, minY: STREET - 0.1, maxY: STREET + 7.5 },
-      cameraOnly: true, cullRanges: 'compact',
-      rangeSize: ({ geometry }) => nearbyPartRanges(geometry.attributes.position.array,
-        { trianglesPerPart: 2, radius: 8, maxParts: 4 }, geometry.index?.array),
+      cameraOnly: true, cullRanges: 'compact', rangeSize: 2,
       instanceLOD: plantingLOD,
       build: ({ surfaceLots, paintBays }, { avenues, ...surfaces }) => {
         const { paving, fittings } = surfaceLots(plan, avenues, { ...surfaces, mass, shadows, colliders: street.colliders });
@@ -535,7 +533,8 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'parking-wheels',
       bounds: { minX: -620, maxX: 620, minZ: -620, maxZ: 620, minY: STREET - 0.01, maxY: STREET + 0.65 },
-      instanceLOD: castingLOD,
+      // Near and mid are identical. Switch once, at the dense far cut.
+      instanceLOD: { ...castingLOD, farAt: denseRows.farAt, hysteresis: denseRows.hysteresis },
       cullInstances: 'separate',
       load: fittings.load,
       build: ({ parkInLots }, bays) => ({
@@ -848,6 +847,14 @@ export function streetChunks(street, shadows, benches, mass) {
       bounds: { minX: -100, maxX: 440, minZ: -440, maxZ: 440, minY: -4, maxY: 16 },
       ...avenueTrees,
       build: ({ boulevardTrees }) => treeRow('Saint Pauls trees', street.trees.boulevard, boulevardTrees),
+    },
+    // Seal the shared gradients after the last tree row adds its discs.
+    // Compact whole patches in paint order, including the parking pads.
+    {
+      id: 'contact-shade', load: streetRows.load, bounds: roadBounds,
+      cameraOnly: true, cullRanges: 'compact',
+      rangeSize: () => shadows.rangeSizes,
+      build: () => ({ group: shadows.mesh() }),
     },
   ].filter(Boolean), { shareLoads: true });
 }

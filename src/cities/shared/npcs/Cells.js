@@ -1,5 +1,5 @@
 import { Group } from 'three';
-import { CityChunks } from '../CityChunks.js';
+import { StagedCityChunks } from '../CityChunks.js';
 
 /**
  * How near each part of the city is, by squares of ground: CityChunks decides, and the crowd reads
@@ -77,7 +77,7 @@ export class Cells {
       }
     }
     this._holder = new Group(); // (in no scene)
-    this.chunks = new CityChunks(this._holder, this.list.map((c) => ({
+    this.chunks = new StagedCityChunks(this._holder, this.list.map((c) => ({
       id: c.id,
       bounds: c.bounds,
       loadWithin: load,
