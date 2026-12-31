@@ -2,8 +2,8 @@ import { FRONTAGE } from '../materials.js';
 import { boulevardRamps, boulevardRefuge, salterWalk, slipDrive, slipIsland, splitDrive, westBoulevard } from './VirginiaBeachWalk.js';
 import { rowDoors } from '../landmarks/YoungTerrace.js';
 import { boulevardFrontage } from './BoulevardFrontage.js';
-import { nicholsonWalk } from './NicholsonWalk.js';
-import { salterPans } from './SalterCorners.js';
+import { nicholsonWalk, terraceLane } from './NicholsonWalk.js';
+import { salterPans, turfWell } from './SalterCorners.js';
 import { southCourts } from './SouthCourts.js';
 import { sillStones } from './EastCorners.js';
 import { shopApron, southCorners } from './SouthCorners.js';
@@ -64,9 +64,49 @@ function longCourt(walks, ring, id, street) {
   return { court, ends, porch };
 }
 
+// Use the same plain concrete and shallow joints as the paired door
+// pads in LincolnRows. End each run on the edge of its cross path.
+function courtFlags(mass, a, b, width, start, end) {
+  const { point, length } = edgeFrame(a, b);
+  const span = length - start - end;
+  const count = Math.max(1, Math.round(span / 1.62));
+  for (let i = 0; i < count; i++) {
+    const l = start + span * i / count, r = start + span * (i + 1) / count;
+    const rim = d => {
+      const w = width / 2 - d;
+      return [point(l + d, w), point(r - d, w), point(r - d, -w), point(l + d, -w)];
+    };
+    mass.loft(rim(0.005), rim(0.017), 0, 0.014, FRONTAGE.precast, { cap: true });
+  }
+}
+
+// A short slatted bench in the shade beside the walk. Keep both
+// steel frames on the extra pad and the full path open in front.
+function courtSeat(mass, from, to, station) {
+  const { point } = edgeFrame(from, to);
+  const at = (t, d) => point(station + t, d);
+  const part = (l, r, a, b, base, top, tone) => {
+    const ring = [at(l, b), at(r, b), at(r, a), at(l, a)];
+    mass.block(ring, { base, top, tone, edges: false, soffit: base > 0 });
+  };
+  for (const u of [-1.35, 0]) part(u + 0.008, u + 1.342, 0.675, 2.08, 0, 0.014, FRONTAGE.precast);
+  for (const u of [-0.79, 0.79]) {
+    const iron = (a, b, base, top) => part(u - 0.046, u + 0.046, a, b, base, top, FRONTAGE.tires);
+    iron(1.12, 1.75, 0.014, 0.067);
+    iron(1.18, 1.25, 0.067, 0.395);
+    iron(1.62, 1.69, 0.067, 0.92);
+    iron(1.11, 1.62, 0.355, 0.395);
+  }
+  for (let i = 0; i < 5; i++) {
+    const d = 1.1 + i * 0.103;
+    part(-1.05, 1.05, d, d + 0.09, 0.395, 0.45, FRONTAGE.masonry[i % 2]);
+  }
+  for (const y of [0.6, 0.72, 0.84]) part(-1.05, 1.05, 1.56, 1.62, y, y + 0.102, FRONTAGE.masonry[1]);
+}
+
 // Project each porch onto the sidewalk on its side of the bend. The
 // two short offsets land between the existing trees along the avenue.
-function avenueLinks(courts, { walks, grass, path, lane, curb }) {
+function avenueLinks(courts, { walks, grass, path, lane, mass }) {
   const avenue = path(1304456978), bend = path(1272229022);
   const street = [edgeFrame(avenue[0], avenue[1]), edgeFrame(bend[0], bend[1])];
   // Carry the lawn from the two sidewalk bearings to the bend of
@@ -77,7 +117,13 @@ function avenueLinks(courts, { walks, grass, path, lane, curb }) {
   const rear = [];
   const offsets = [0, 2.1, 0, 2.8];
   for (const [i, id] of monticelloRows.entries()) {
-    const { porch, ends } = courts.get(id);
+    const { porch, ends, court } = courts.get(id);
+    for (const side of [0, 1]) courtFlags(mass, court[side], ends[side], 1.35, 0.77, 0.675);
+    courtFlags(mass, ...court, 1.54, 0, 0);
+    courtFlags(mass, ...ends, 1.35, 0, 0);
+    // The first three rows have a shared lawn on the right. Stations
+    // are measured back from the stairs, beside the existing trees.
+    if (i < 3) courtSeat(mass, ends[1], court[1], [33.8, 26.6, 12.45][i]);
     const start = porch.point(porch.length / 2, 3);
     const walk = i === 3 ? street[1] : street[0];
     const [a, b] = walk.point(0), [u, v] = walk.point(1);
@@ -87,27 +133,13 @@ function avenueLinks(courts, { walks, grass, path, lane, curb }) {
     rear.push(...ends);
   }
 
-  // Each pair of stairs shares one flush cut into the service lane.
-  // Land the end stones beyond both edges of the concrete path.
-  const { point, length } = edgeFrame(lane.pts[9], lane.pts[10]);
-  let start = 0;
-  for (const [index, t] of [[1, 2.8], [5, 46.6]]) {
-    const [a, b] = rear.slice(index, index + 2);
-    const middle = a.map((v, k) => (v + b[k]) / 2);
-    const link = edgeFrame(middle, point(t, -lane.width / 2));
-    // Splay the last slab to the actual asphalt edge on the skew.
-    const lip = d => point(t + d, -lane.width / 2);
-    walks.shape([link.point(0, 0.77), link.point(0, -0.77), lip(0.86), lip(-0.86)]);
-    curb(lane.id, [point(start), point(t - 1.16)], -1);
-    start = t + 1.16;
-  }
-  curb(lane.id, [point(start), point(length), lane.pts[11]], -1);
+  return rear;
 }
 
 // Keep the courts green up to the brickwork. At the far edge of the
 // extract stop the lawn and the footpath together, inside the map.
 function courts(buildings, grass, walks, nicholson) {
-  const ends = new Map(), diagonal = new Map();
+  const ends = new Map(), diagonal = new Map(), opposite = {};
   const salterEnds = { branches: [] };
   let whitaker;
   for (const b of buildings) {
@@ -126,7 +158,9 @@ function courts(buildings, grass, walks, nicholson) {
       if (long) continue;
       // At the survey rim the narrower walk can reach one more door
       // than the full lawn. Check its outer edge independently.
-      let start = -3, end = length + 3;
+      // Turn the walk a half metre sooner inside the tight lane bend.
+      let start = b.id === 407247203 && i === 3 ? -2.45 : -3;
+      let end = length + 3;
       while (start < end && Math.hypot(...point(start, 5.1)) > 619) start += 0.5;
       while (end > start && Math.hypot(...point(end, 5.1)) > 619) end -= 0.5;
       const front = i === 1 ? start : end;
@@ -135,6 +169,12 @@ function courts(buildings, grass, walks, nicholson) {
       const run = [point(start, 4.3), point(end, 4.3)];
       walks.ribbon(run, 1.45, false);
       if (i === 1 && b.id === 407247165) whitaker = run;
+      // The walks opposite the stair courts wrap the short ends.
+      if (b.id === 407247203) {
+        if (i === 1) opposite.turn = run[1];
+        else opposite.bend = run;
+      }
+      if (b.id === 407247186 && i === 3) opposite.row = run;
       // The two garden walks end opposite each other west of Salter.
       if (i === 3 && b.id === 407246944) salterEnds.west = { end: run[0], corner: point(0), lawn: point(a, 8) };
       if (i === 3 && b.id === 407247434) salterEnds.east = { end: run[1], corner: point(length), lawn: point(z, 8) };
@@ -165,6 +205,8 @@ function courts(buildings, grass, walks, nicholson) {
     if (pts.length > 1) walks.ribbon(pts, 1.54);
   }
   link(monticelloRows);
+  link([407247203]);
+  link([407247186]);
   link(nicholsonRows, [121.43, -470.92]);
   link(boulevardRows, [122, -572]);
   link([407246949, 407247041, 407247131, 407247194], [223.26, -558.25]);
@@ -174,7 +216,7 @@ function courts(buildings, grass, walks, nicholson) {
   grass.shape([[1, -453], [-1, -522], [105, -536], [121, -469]]);
   grass.shape([[131, -469], [121, -537], [287, -539], [340, -480], [338, -473]]);
   grass.shape([[2, -572], [103, -598], [115, -553], [12, -537]]);
-  return { salterEnds, whitaker, diagonal };
+  return { salterEnds, whitaker, diagonal, opposite };
 }
 
 // The two carriageways meet at a sharp angle. A full asphalt ribbon
@@ -231,8 +273,11 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   const laneFlags = [...path(1304464024).slice(2), path(1304456996)[1]];
   const nicholson = [path(1304464020)[0], [-1.36, -526.86], [5, -524.85], [10.38, -524.32],
     [98.99, -537.52], [104, -537.69], ...laneFlags.map(([x, z]) => [x - 0.41, z]), path(1304456996)[0]];
-  const { salterEnds, whitaker, diagonal } = courts(plan.buildings, grass, walks, nicholson);
-  avenueLinks(diagonal, { walks, grass, path, lane: roads.get(20594983), curb });
+  const { salterEnds, whitaker, diagonal, opposite } = courts(plan.buildings, grass, walks, nicholson);
+  const lane = roads.get(20594983);
+  const rear = avenueLinks(diagonal, { walks, grass, path, lane, mass });
+  const lanePlates = terraceLane({ walks, grass, landings, borders, shadows, crossingBed, drains }, mass,
+    lane, rear, opposite);
 
   const west = road(20607676);
   westBoulevard(roads, path, { downtown, brick, clay, grass, trees, walks, borders, landings, crossingBed, drains, shadows, shrubs }, mass);
@@ -354,12 +399,18 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   brick.shape([[140, -393], [146, -389], [220, -401], [224, -416], [156, -407]]);
   const treeStart = trees.length;
   southCorners(plan, { trees, grass, brick, roads, path, pave, curb, drive });
+  // The housing authority photograph shows bare soil tapering out
+  // into grass around the established shade trees in the courts.
+  for (const { at } of trees.slice(treeStart)) {
+    const [x, z] = at;
+    if (x > -120 && x < -30 && z > -510 && z < -430) turfWell(mass, shadows, at, 0.94);
+  }
   southCourts(plan, { mass, shrubs, shadows, pave, brick, grass, borders, landings, shopWalk });
   const refugePlates = salterWalk(roads, path, {
     downtown, grass, brick, borders, landings, clay, crossingBed, drains, shadows, salterEnds, walks,
     trees: trees.slice(treeStart),
   }, mass);
-  const plates = [...forkPlates, ...islandPlates, ...courtPlates, ...refugePlates, ...boulevardRamps({ landings })];
+  const plates = [...forkPlates, ...islandPlates, ...courtPlates, ...lanePlates, ...refugePlates, ...boulevardRamps({ landings })];
   sillStones(mass, plates);
   return plates;
 }
