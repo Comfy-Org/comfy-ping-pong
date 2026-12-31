@@ -153,6 +153,12 @@ function eastWalk(paths, avenues, paving, shadows, [toe, head], verge) {
   paving.crossingFan(turn, edge, walk, shadows);
 }
 
+// The last straight course and the splayed terrace flags share a cut.
+function terraceThroat([a, b]) {
+  const { length, point } = edgeFrame(a, b);
+  return d => point(length - 1.94, d);
+}
+
 export function greenPaths(paths, avenues, shadows) {
   monticelloAprons(paths, avenues);
   // Measure the two openings along the inside edge of the same
@@ -189,10 +195,7 @@ export function greenPaths(paths, avenues, shadows) {
     const approach = id === 407973523 || id === 407973528 ? pts.slice().reverse() : pts.slice();
     if (id === 1055784497) {
       // Give the last bend to the tapered stones at the terrace.
-      const axis = edgeFrame(approach[0], approach[1]);
-      const end = axis.length - 1.94;
-      approach.splice(1, 2, axis.point(end));
-      paving.terraceFan(d => axis.point(end, d), shadows);
+      approach.splice(1, 2, terraceThroat(approach)(0));
     }
     // Turn the south spoke gently towards the porch. End each cut
     // stone run at its landing instead of laying a second walk across
@@ -256,18 +259,21 @@ export function greenPaths(paths, avenues, shadows) {
 export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   const flags = new Flat();
   // Round the exposed lawn corner and ease both returns into the
-  // diagonal walk. Terminate the edging under the fan on each side.
+  // diagonal walk. Cut the edging against the fan on each side.
   const curve = ([x, z], [cx, cz], [u, v]) => Array.from({ length: 9 }, (_, i) => {
     const t = i / 8, a = 1 - t;
     return [a * a * x + 2 * t * a * cx + t * t * u, a * a * z + 2 * t * a * cz + t * t * v];
   });
+  // Meet the two sides of the diagonal on the actual granite joints.
+  // Each return is cut on the skew of the fan, clear of the walk.
+  const throat = terraceThroat(plan.paths.find(p => p.id === 1055784497).pts);
+  const [upper, lower] = paving.terraceFan(throat, shadows);
   const north = [[-71.82, 332.21], ...curve([-53.76, 332.21], [-49.58, 332.21], [-49.58, 336.39]),
-    ...curve([-49.58, 340.18], [-49.58, 341.66], [-48.36, 343.31])];
-  const lawnReturn = [...curve([-46.65, 345.22], [-49.58, 348.35], [-49.58, 350.88]),
+    ...curve([-49.58, 340.18], [-49.58, 342.04], upper(0.28))];
+  const lawnReturn = [...curve(lower(0.16), [-49.58, 351.2], [-49.58, 352.8]),
     ...curve([-49.58, 364.58], [-49.58, 367.6], [-46.56, 367.6])];
   brick.shape([...north, ...lawnReturn, [-66.42, 367.6], [-66.42, 371.58], [-70.92, 371.58]]);
-  walks.ribbon(north, 0.32, false);
-  walks.ribbon(lawnReturn, 0.32, false);
+  paving.terraceEdge(north, shadows, { end: upper });
   const floor = [[-67.69, 333.08], [-52.48, 333.08], [-50.45, 335.11],
     [-50.45, 370.65], [-67.69, 370.65]];
   // Share the two tree axes between the floor keys and west landings.
@@ -354,6 +360,13 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   const front = edgeFrame(l, r);
   const cinema = [front.point(-6.89), [-38.6, 368.4], [-31.66, 361], [-26.42, 361],
     [-17.4, 368], front.point(front.length + 6.79)];
+  // Cut the gallery edging against both wings of the cinema apron.
+  // Follow the skew of the gallery to the lift, just outside its flags.
+  const wing = (a, b) => t => a.map((v, k) => v + t * (b[k] - v));
+  const west = wing(cinema[1], cinema[2]), eastWing = wing(cinema[4], cinema[3]);
+  const meet = side => side((367.6 - side(0)[1]) / (side(1)[1] - side(0)[1]));
+  paving.terraceEdge([...lawnReturn, meet(west)], shadows, { start: lower, end: west });
+  paving.terraceEdge([meet(eastWing), [5.03, 367.6], [4.65, 339.52]], shadows, { start: eastWing });
   walks.ribbon(cinema, 0.66, false);
   paving.landing(cinema, shadows, { crossCourse: true });
   walks.shape([l, r, backR, backL]);

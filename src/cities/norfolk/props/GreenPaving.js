@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { edgeFrame } from '../frame.js';
 import { Flat } from '../geometry.js';
 import { STREET } from '../landmarks/Podium.js';
 import { FRONTAGE, GREEN_STONE, flagColors, leafTints } from '../materials.js';
@@ -426,6 +427,60 @@ export class GreenPaving extends Flat {
     for (const i of [0, 1, 3, 4]) contact(shadows, outline[i], outline[i + 1], 0.04, 0.22);
   }
 
+  // Mitre the coping, slate fillet and clay soldiers on one set of
+  // normals. Slide end cuts along the adjoining granite borders.
+  terraceEdge(line, shadows, { start, end } = {}) {
+    const runs = line.slice(1).map((p, i) => edgeFrame(line[i], p));
+    const cuts = line.map(([x, z], i) => {
+      const prev = runs[i - 1], next = runs[i];
+      const boundary = !prev ? start : !next ? end : null;
+      const wall = next ?? prev;
+      const [u, v] = wall.point(next ? 0 : wall.length, 1);
+      const dx = u - x, dz = v - z;
+      if (boundary) {
+        const [a, b] = boundary(0), [c, e] = boundary(0.9);
+        const scale = 1 / (dx * (c - a) + dz * (e - b));
+        return d => [x + d * (c - a) * scale, z + d * (e - b) * scale];
+      }
+      if (!prev || !next) return d => [x + d * dx, z + d * dz];
+      const [a, b] = prev.point(prev.length, 1);
+      const scale = 1 / (1 + (a - x) * dx + (b - z) * dz);
+      return d => [x + d * (a - x + dx) * scale, z + d * (b - z + dz) * scale];
+    });
+    for (const [i, run] of runs.entries()) {
+      const left = cuts[i], right = cuts[i + 1];
+      const count = Math.max(1, Math.round(run.length / 0.76));
+      // Keep the long courses square. Only the first and last bays
+      // absorb the skew of a landing or the mitre at a corner.
+      const cut = j => {
+        if (!j) return left;
+        if (j === count) return right;
+        if (count === 2) return d => mix(left(d), right(d), 0.5);
+        return d => run.point(run.length * j / count, d);
+      };
+      for (let j = 0; j < count; j++) {
+        const from = cut(j), to = cut(j + 1);
+        const at = (t, d) => mix(from(d), to(d), t);
+        const lay = (a, b, color, light, bevel, s = 0, e = 1) =>
+          this.stone([at(s, a), at(e, a), at(e, b), at(s, b)], color, light, bevel);
+        const light = 1.08 + 0.064 * Math.cos(2.3 * (i + j));
+        lay(-0.02, 0.21, coping, light, 0.014);
+        lay(-0.066, -0.02, slate, 1.18, 0.006);
+        // Measure along the centre of the brick course around bends.
+        const [x, z] = from(-0.176), [u, v] = to(-0.176);
+        const units = Math.max(1, Math.round(Math.hypot(u - x, v - z) / 0.115));
+        for (let k = 0; k < units; k++) {
+          const key = count > 4 && j % 4 === 2 && k === 0;
+          lay(-0.286, -0.066, key ? pale : clay[(k + j + i) % 3],
+            key ? 0.93 : 0.92 + 0.06 * Math.sin(k + j), 0.008, k / units, (k + 1) / units);
+        }
+        lay(-0.338, -0.286, band, 0.87, 0.007);
+      }
+      contact(shadows, left(0.21), right(0.21), 0.029, 0.31);
+      contact(shadows, left(-0.043), right(-0.043), 0.018, 0.16);
+    }
+  }
+
   // Splay the last three files of the diagonal into the terrace rim.
   terraceFan(throat, shadows) {
     const point = (t, d) => {
@@ -437,17 +492,30 @@ export class GreenPaving extends Flat {
     };
     const block = (a, b, l, r, color, light, bevel) =>
       this.stone([point(a, l), point(b, l), point(b, r), point(a, r)], color, light, bevel);
-    for (const d of [-HALF_WALK, HALF_FIELD]) {
-      const cuts = [0, 0.225, 0.45, 0.675, 0.9, 1];
-      for (let i = 1; i < cuts.length; i++) {
-        block(cuts[i - 1], cuts[i], d, d + HALF_WALK - HALF_FIELD, coping, 1.12);
+    // Carry the same running bond and dark line as the straight
+    // walk. Each side has a different run to the terrace threshold.
+    const inner = HALF_FIELD - 0.12;
+    for (const side of [-1, 1]) {
+      const strip = (a, b, l, r, color, tone, bevel) =>
+        block(a, b, side < 0 ? -r : l, side < 0 ? -l : r, color, tone, bevel);
+      const edge = side * HALF_WALK;
+      const [x, z] = point(0, edge), [u, v] = point(0.9, edge);
+      const bays = Math.round(Math.hypot(u - x, v - z) / 0.74);
+      for (let j = 0; j < bays; j++) {
+        const a = 0.9 * j / bays, b = 0.9 * (j + 1) / bays;
+        strip(a, b, HALF_FIELD + 0.042, HALF_WALK, coping, 1.12, 0.014);
+        strip(a, b, HALF_FIELD, HALF_FIELD + 0.042, slate, 1.1, 0.006);
+        for (let k = 0; k < 3; k++) {
+          strip(a + (b - a) * k / 3, a + (b - a) * (k + 1) / 3, inner, HALF_FIELD,
+            clay[(j + k) % 3], 0.94, 0.009);
+        }
       }
-      const edge = d < 0 ? -HALF_WALK : HALF_WALK;
-      contact(shadows, point(0, edge), point(0.9, edge), 0.025, 0.2);
+      strip(0.9, 1, HALF_FIELD, HALF_WALK, pale, 0.92, 0.012);
+      contact(shadows, point(0, edge), point(0.9, edge), 0.025, 0.22);
       contact(shadows, point(0.9, edge), point(1, edge), 0.025, 0.2);
     }
     for (let i = 0; i < 3; i++) {
-      const l = HALF_FIELD * (2 * i / 3 - 1), r = l + 2 * HALF_FIELD / 3;
+      const l = inner * (2 * i / 3 - 1), r = l + 2 * inner / 3;
       const rows = 2 + i;
       for (let j = 0; j < rows; j++) {
         block(j * 0.9 / rows, (j + 1) * 0.9 / rows, l, r, field, 1.05 + 0.07 * Math.sin(i + j * 4));
@@ -455,6 +523,8 @@ export class GreenPaving extends Flat {
     }
     block(0.9, 0.92, -HALF_FIELD, HALF_FIELD, slate, 1.13, 0.008);
     this.basket((i, j) => point(0.92 + j * 0.08, HALF_FIELD * (1 - i / 7)), 14, 1);
+    contact(shadows, point(0.91, -HALF_FIELD), point(0.91, HALF_FIELD), 0.022, 0.2);
+    return [-HALF_WALK, HALF_WALK].map(d => t => point(t, d));
   }
 
   // A flush slot between two files of granite. Widen it into a
