@@ -7,6 +7,7 @@ import { chapelLight, curvedCourse, display, loadingBay, shopHeight, steelSash, 
 import {
   boulevardRows, boulevardSash, courtGable, courtGutter, courtOutlet, courtSash, rainPipe, rowEntry, screenPair,
 } from './SouthRows.js';
+import { setback, stairEntry } from './SouthStairs.js';
 import { rowDoors } from './YoungTerrace.js';
 
 const { bronze, slate, stone, cornice, lintel, precast, masonry, recess, patina, windows, sky } = FRONTAGE;
@@ -73,8 +74,13 @@ function rowWall(mass, glass, detail, i, top, seed, boulevard) {
   panel(0, w, 0.32, 0.43, stone, 0.045);
   if (i % 2) {
     band(0, w, top - 0.28, top - 0.1, 0.24, lintel);
-    band(0, w, top - 0.1, top + 0.04, 0.33, bronze, -0.15);
-    const doors = rowDoors(length), pitch = length / doors.length;
+    band(0, w, top - 0.1, top + (boulevard ? -0.05 : 0.04), 0.33, bronze, -0.15);
+    // The paired landings stay at their original stations even though
+    // the brick stops short of the two flights. Fit the outer windows
+    // in the remaining space between each door and the new corner.
+    const inset = boulevard ? setback : 0;
+    const doors = rowDoors(length + 2 * inset).map(u => u - inset);
+    const pitch = (length + 2 * inset) / doors.length;
     if (boulevard) courtGutter(mass, f, top);
     for (let i = 0; i <= doors.length; i++) {
       const a = 0.23 + i * (length - 0.46) / doors.length - start;
@@ -89,10 +95,26 @@ function rowWall(mass, glass, detail, i, top, seed, boulevard) {
         if (boulevard) screenPair(mass, f, x);
       }
       for (const side of [-1, 1]) {
+        if (boulevard) {
+          const gap = side < 0 ? t : length - t;
+          const u = t + side * Math.min(pitch * 0.32, gap - 1.33);
+          light(u, 0.93, 1.81, 1.44);
+          light(u, 3.91, 1.73, 1.51);
+          light(t + side * 0.89, 4.06, 0.91, 1.36);
+          continue;
+        }
         light(t + side * pitch * 0.32, 0.99, 1.88, 1.63);
         light(t + side * pitch * 0.32, 4.26, 1.64, 1.65);
         light(t + side * 0.89, 4.37, 0.97, 1.48);
       }
+    }
+  } else if (boulevard) {
+    const direction = seed % 2 ? 1 : -1;
+    stairEntry(mass, glass, f, direction);
+    for (const sign of [-1, 1]) {
+      const u = w * (0.5 + sign * 0.307);
+      light(u, 4.19, 1.92, 1.08);
+      if (sign === direction) light(u, 1.26, 1.92, 1.08);
     }
   } else {
     for (const u of [0.245, 0.755]) {
