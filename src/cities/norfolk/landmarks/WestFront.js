@@ -4,7 +4,6 @@ import { yorkBase, yorkCanopy, yorkWindow } from './BelmontTrim.js';
 import { llewellynBay } from './BoulevardShops.js';
 import { factoryLight } from './BoulevardTrim.js';
 import { parkAwning, shopDoor, shopLight, shopSash } from './FarragutShops.js';
-import { fusionReturn } from './FusionDuke.js';
 import { dukeCourt, dukeReturn, fusionLevels } from './Fusion.js';
 import { belmontDeck } from './BelmontDeck.js';
 import { belmontBay, dukeBay } from './WestApartments.js';
@@ -20,7 +19,7 @@ const [, , brown, buff] = masonry;
 // Return walls against another mapped building have no openings. The
 // residential wings screen the parking floors on the long elevations.
 const shared = new Map([
-  [1367399195, [0, 4]], [1390753088, [1, 5]], [407402585, [12]], [1180514589, [0]],
+  [1367399195, [0, 4]], [407402585, [12]], [1180514589, [0]],
   [407403056, [2]], [407401925, [1]], [407401924, [0, 2]],
 ]);
 
@@ -113,9 +112,7 @@ function apartments(mass, glass, f, id, h, front) {
   const n = Math.max(1, Math.round(w / (duke ? 3.26 : 4.35))), pitch = w / n;
   const door = front ? Math.floor(n / 2) : -1;
   if (york) yorkBase(f, dy, pitch, door);
-  const fusionEnd = id === 1390753088 && front;
-  if (fusionEnd) fusionReturn(mass, glass, f, pitch, h);
-  for (let j = fusionEnd ? 2 : 0; j < n; j++) {
+  for (let j = 0; j < n; j++) {
     const a = j * pitch, b = a + pitch, x = (a + b) / 2;
     const tower = j < 2 || j >= n - 2 || j % 9 < 2;
     const rail = !duke && n > 3 && (j % 5 === 1 || j === n - 1);
@@ -250,7 +247,7 @@ export function westWall(mass, glass, f, id, i, h, front, home, inset) {
   else if (id === 407401924) belmontDeck(glass, f, h, front);
   else if (id === 407401693) recreation(mass, glass, f, front, i);
   else if (id === 1180514589) studio(mass, glass, f, i, w);
-  else if ([408753402, 407403056, 407401925, 1367399195, 1390753088, 1180514588].includes(id)) {
+  else if ([408753402, 407403056, 407401925, 1367399195, 1180514588].includes(id)) {
     apartments(mass, glass, f, id, h, front);
   } else workshop(mass, glass, f, h, front, id, i, inset);
 }
