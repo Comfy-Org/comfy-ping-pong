@@ -570,9 +570,20 @@ export function bankGarage(mass, glass, formwork, { ring, top }) {
     f.band(start, w, top + 1, top + 1.17, 0.12, lintel, -0.4);
     brickFace(formwork, f.point(start, 0.01), f.point(w, 0.01), top + 1, precast, top - rise, { scale: 0.52 });
   });
-  // Continue the top deck lights over the Bank Street roof terrace.
-  // Leave the glazed stair and the lower party wall uninterrupted.
+  // The lower Bank roof exposes the solid precast wall below the
+  // paired lights. Keep its panel joints on the same nine bay axes.
   const court = face(mass, ring[6], ring[7]);
+  const start = 8.1, count = 9, pitch = (court.length - start) / count;
+  const head = top - rise - 0.05, foot = top - 3 * rise;
+  for (let j = 0; j < count; j++) {
+    const a = start + pitch * j + 0.022, b = a + pitch - 0.044;
+    for (const [y, h] of [[foot, head - rise], [head - rise, head]]) {
+      court.band(a, b, y + 0.022, h - 0.022, 0.075, precast);
+      brickFace(formwork, court.point(a, 0.075), court.point(b, 0.075), h - 0.022, precast,
+        y + 0.022, { scale: 0.52, offset: -b, rise: y + 0.022 });
+    }
+  }
+  court.band(start, court.length, head, head + 0.12, 0.16, cornice);
   function deckLights(wall, start, count) {
     const pitch = (wall.length - start) / count;
     for (let j = 0; j < count; j++) {
@@ -593,6 +604,6 @@ export function bankGarage(mass, glass, formwork, { ring, top }) {
     }
   }
   deckLights(south, 7.5, 12);
-  deckLights(court, 8.1, 9);
+  deckLights(court, start, count);
   westStair(mass, face(mass, ring[2], ring[3]), top);
 }

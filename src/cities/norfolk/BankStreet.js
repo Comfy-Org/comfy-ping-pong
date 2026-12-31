@@ -103,7 +103,8 @@ function garageCourt(mass, kerbs, { brick, landings, borders }, through) {
 
 // Small clipped beds on either side of the court. Each paving joint
 // bisects the corner so the return stones meet along a single mitre.
-function stationBed(mass, plot, sign, { shrubs, shadows, street }) {
+function stationBed(mass, plot, sign, garden) {
+  const { shrubs, shadows, street } = garden;
   const stations = plot.map(([x, z], i) => {
     const [a, b] = plot[(i + plot.length - 1) % plot.length], [c, d] = plot[(i + 1) % plot.length];
     const start = Math.atan2(z - b, x - a), end = Math.atan2(d - z, c - x);
@@ -112,8 +113,29 @@ function stationBed(mass, plot, sign, { shrubs, shadows, street }) {
     return t => [x + dx * (0.09 - t), z + dz * (0.09 - t)];
   });
   sidewalkCurb(mass, [...stations, stations[0]], 0.18, false, false);
+  // A pair of low iron screens frames the court. Stop both runs
+  // inside the planting so the full width of the walk stays open.
+  const at = d => [68.95, 196 + sign * d];
+  const { band, length } = face(mass, at(2.59), at(4.66));
+  const iron = FRONTAGE.tires;
+  for (const x of [0, length]) {
+    band(x - 0.088, x + 0.088, 0, 0.18, 0.088, iron, -0.088);
+    band(x - 0.054, x + 0.054, 0.18, 1.98, 0.054, iron, -0.054);
+    band(x - 0.077, x + 0.077, 1.98, 2.04, 0.077, FRONTAGE.slate, -0.077);
+    const [u, v] = at(2.59 + x);
+    shadows.disc(u, street, v, 0.08, 0.2, 0.49);
+  }
+  for (const y of [0.21, 1.63, 1.77]) band(0, length, y, y + 0.052, 0.035, iron, -0.035);
+  for (let i = 1; i < 15; i++) {
+    const x = i * length / 15;
+    band(x - 0.017, x + 0.017, 0.16, 1.93, 0.017, iron, -0.017);
+  }
+
+  const tree = sign > 0 ? 65.53 : 64.34;
+  islandTree(mass, garden, tree, 196 + sign * 3.62, sign * 1.27);
   for (let i = 0; i < 13; i++) {
     const x = 62.12 + i * 0.782;
+    if (Math.abs(x - tree) < 0.88 || Math.abs(x - 68.95) < 0.56) continue;
     const z = 196 + sign * (3.65 + 0.13 * Math.cos(i * 2.3));
     const h = 0.39 + 0.067 * Math.sin(3.7 * i + sign);
     shrubs.add(new IcosahedronGeometry(1, 1).scale(0.654, h, 0.591), x, street + h * 0.52, z, x);
@@ -198,10 +220,10 @@ function garageGutter(mass, stations, south) {
   const last = arc.pop();
   arc.push(d => last(d * 0.48));
   if (south) arc.reverse();
-  for (let i = 1; i < arc.length; i++) gutter(mass, arc[i - 1], arc[i]);
+  for (let i = 1; i < arc.length; i++) gutter(mass, arc[i - 1], arc[i], true);
   const [end, corner] = stations;
   if (!south) {
-    gutter(mass, end, corner);
+    gutter(mass, end, corner, true);
     return;
   }
 
@@ -210,8 +232,8 @@ function garageGutter(mass, stations, south) {
   const { length, point } = edgeFrame(corner(0), end(0));
   const pitch = length / Math.round(length / 1.55);
   const a = 3 * pitch, b = a + pitch;
-  gutter(mass, corner, d => point(a, -d));
-  gutter(mass, d => point(b, -d), end);
+  gutter(mass, corner, d => point(a, -d), true);
+  gutter(mass, d => point(b, -d), end, true);
   const mid = (a + b) / 2;
   const drain = face(mass, point(mid - 0.87), point(mid + 0.87));
   drain.band(0.87 - pitch / 2, 0.87 + pitch / 2, 0, 0.018, 0.465, FRONTAGE.cornice);
@@ -238,6 +260,12 @@ function courtWalks(buildings, paths, landings) {
   fan(south, 2.95, 1.31, d => [59.17 + d, 196 + 1.825]);
   const approach = paths.find(p => p.id === 407973518);
   const join = section(approach.pts, 1);
+  // Splay the last court flags to the surveyed sidewalk. Its slight
+  // skew would otherwise leave a strip of brick between the two runs.
+  const end = z => join(z, -approach.width / 2)[0];
+  const start = 50.11, length = end(196) - start;
+  landings.push({ length, width: 3.65, at: (t, d) =>
+    [start + t * (end(196 - d) - start) / length, 196 - d] });
   const z = (street.cut[0][1] + street.cut[3][1]) / 2;
   const width = 2 * (approach.pts[1][1] - z);
   fan(street, width, (street.half + 0.24) * 2 / width, d => join(z + d, -approach.width / 2));
@@ -356,9 +384,7 @@ export function bankStreet({ roads, paths, buildings, areas }, avenues, kerbs, a
   // Brick plaza in the notch between the two apartment wings. The
   // flags meet the doorways without carrying across the through walk.
   brick.shape([[50, 189.9], [68.7, 189.9], [68.7, 202.2], [50, 202.2]]);
-  for (const [x, z, length, width] of [[66.25, 175.87, 7.6, 3.62], [50.11, 196, 24.34, 3.65]]) {
-    landings.push({ at: (t, d) => [x + t, z - d], length, width });
-  }
+  landings.push({ at: (t, d) => [66.25 + t, 175.87 - d], length: 7.6, width: 3.62 });
   courtWalks(buildings, paths, landings);
   for (const sign of [-1, 1]) {
     const plot = [[62, 2.29], [71.6, 2.29], [72.4, 3.09], [72.4, 4.16],
