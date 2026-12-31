@@ -695,6 +695,8 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
     road.shape([...pan, ...bank.map(([x]) => asphalt(x)).reverse()]);
   }
 
+  terraceVerge(avenues, mass, frontage, level, walk.width / 2);
+
   // Fit the three aisles to the stair cheeks and bronze dividers.
   // Keep the central approach broad and take most of the splay in
   // the two side bays. All three end on the same flush gutter line.
@@ -740,6 +742,45 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
   finish(true);
 }
 
+// Continue the planted verge west from the Hall. Size the five
+// lawns to the available brick bays, leaving passages between them
+// and keeping the full sidewalk width past both stair landings.
+function terraceVerge({ grass, trees }, mass, frontage, level, halfWalk) {
+  const rim = PLAZA.ring.slice(23, 26).reverse();
+  const edge = x => level(frontage, x) - halfWalk;
+  const stair = PLAZA.ring[24][0], setback = 7.94 + 1.8;
+  for (const tree of trees) {
+    const [x, z] = tree.at;
+    if (x < -40 || x > 51 || z < 97 || z > 100) continue;
+    // Leave a brick aisle outside the stair cheek and at the
+    // junction with the first Hall lawn just east of the last tree.
+    const left = x > stair ? Math.max(stair + setback, x - 5.65) : x - 5.65;
+    const right = Math.min(x + 5.65, 52.4 - 1.8);
+    const radius = 0.89, stations = [];
+    for (const [i, u] of [left + radius, right - radius, right - radius, left + radius].entries()) {
+      for (let j = 0; j <= 5; j++) {
+        const angle = (i - 2 + j / 5) * Math.PI / 2;
+        stations.push(d => {
+          const a = u + (radius - d) * Math.cos(angle);
+          const b = i < 2 ? level(rim, a) + 1.31 + radius : edge(a) - radius;
+          return [a, b + (radius - d) * Math.sin(angle)];
+        });
+      }
+    }
+    grass.shape(stations.map(at => at(0)));
+    sidewalkCurb(mass, [...stations, stations[0]], 0.18, false, false);
+    tree.boulevard = { verge: true, radius: 0.58, turn: 0 };
+  }
+}
+
+// Sweep the gutter around the islands on the same radial cuts as
+// the curb. Stop the shallow pan inside the yellow lane stripe.
+function islandPan(mass, a, b) {
+  const strip = (near, far) => [a(far), b(far), b(near), a(near)];
+  mass.loft(strip(0.1, 0.24), strip(0.1, 0.235), 0, 0.012, FRONTAGE.roofs[1], { cap: true });
+  mass.loft(strip(0.11, 0.21), strip(0.1, 0.145), 0.012, 0.05, FRONTAGE.cornice, { cap: true });
+}
+
 // Along the tower the gap between carriageways is too narrow for
 // twin raised curbs and a grass strip. Fit one crowned concrete island
 // between the mapped lanes, with a half-round end at each crossover.
@@ -749,13 +790,15 @@ function towerIsland(mass, road, start, end, section) {
     const [[, a], [, b]] = section(x, 1);
     const radius = (b - a) / 2;
     const centre = x - sign * radius;
-    const nose = inset => Array.from({ length: 13 }, (_, j) => {
+    const arc = Array.from({ length: 13 }, (_, j) => {
       const angle = Math.PI * j / 12;
-      return [centre + sign * (radius - inset) * Math.sin(angle),
-        (a + b) / 2 - sign * (radius - inset) * Math.cos(angle)];
+      return d => [centre + sign * (radius + d) * Math.sin(angle),
+        (a + b) / 2 - sign * (radius + d) * Math.cos(angle)];
     });
-    mass.loft(nose(-0.12), nose(0), 0, 0.063, FRONTAGE.cornice);
-    mass.loft(nose(0), nose(0.055), 0.063, 0.117, FRONTAGE.precast, { cap: true });
+    const nose = d => arc.map(at => at(d));
+    for (let j = 1; j < arc.length; j++) islandPan(mass, arc[j - 1], arc[j]);
+    mass.loft(nose(0.12), nose(0), 0, 0.063, FRONTAGE.cornice);
+    mass.loft(nose(0), nose(-0.055), 0.063, 0.117, FRONTAGE.precast, { cap: true });
     return { centre, radius, z: (a + b) / 2 };
   });
   const [l, r] = ends;
@@ -766,6 +809,8 @@ function towerIsland(mass, road, start, end, section) {
   };
   for (let i = 0; i < count; i++) {
     const a = i / count, b = (i + 1) / count;
+    islandPan(mass, d => point(a, -1, -d), d => point(b, -1, -d));
+    islandPan(mass, d => point(b, 1, -d), d => point(a, 1, -d));
     const strip = (inset, gap = 0) => [point(a + gap, -1, inset), point(b - gap, -1, inset),
       point(b - gap, 1, inset), point(a + gap, 1, inset)];
     mass.loft(strip(-0.12), strip(0), 0, 0.063, FRONTAGE.cornice, { cap: true });
@@ -798,7 +843,7 @@ export function plazaApproach(avenues, kerbs, road, mass) {
   towerIsland(mass, road, -68, -15.6, section);
   towerIsland(mass, road, -8, 2.25, section);
   for (const [l, r] of [[9.5, 71], [89.8, 142.8]]) {
-    const banks = medianIsland(l, r, section, avenues.grass, kerbs, mass);
+    const banks = medianIsland(l, r, section, avenues.grass, kerbs, mass, islandPan);
     // The street surface stops at the straight gutter. Carry asphalt
     // into the wedges outside each rounded end. Stop at the tangents
     // on the Hall side too, leaving the full island inside the kerb.
