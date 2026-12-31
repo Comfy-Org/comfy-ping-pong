@@ -87,8 +87,11 @@ export class Parts {
   }
 
   /** All of it as one mesh of `material`, casting and taking shadow. */
-  mesh(material, name = '') {
-    const mesh = new THREE.Mesh(mergeGeometries(this.list.map((g) => (g.index ? g.toNonIndexed() : g))), material);
+  mesh(material, name = '', { keepIndex = false } = {}) {
+    // Retain shared vertices when every part is indexed and the caller
+    // addresses triangles in draw order. Mixed batches need a flat list.
+    const parts = keepIndex ? this.list : this.list.map(g => g.index ? g.toNonIndexed() : g);
+    const mesh = new THREE.Mesh(mergeGeometries(parts), material);
     mesh.name = name;
     mesh.castShadow = mesh.receiveShadow = true;
     return mesh;

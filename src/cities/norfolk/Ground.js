@@ -581,12 +581,13 @@ export class Ground {
       await this.chunks.preloadId('plaza-lawns', lawns);
       await this.chunks.preloadId('plaza-bands', bands);
       await this.chunks.preloadId('pool-apron', paving.brick);
-      await this.chunks.preloadId('plaza-stone', paving.slabs);
-      await this.chunks.preloadId('plaza-joints', paving.seams);
     }
-    if (this.arena) {
-      await this.chunks.preloadId('arena-apron', this.arena.apron);
-      await this.chunks.preloadId('arena-inlays', this.arena.joints);
+    // The arena slabs clear the garden seams. Both landings can draw
+    // their stone, then their joints, without retaining the combined arrays.
+    if (this.gardens || this.arena) {
+      const paving = this.gardens?.paving;
+      await this.chunks.preloadId('plaza-stone', Flat.join(paving?.slabs, this.arena?.apron));
+      await this.chunks.preloadId('plaza-joints', Flat.join(paving?.seams, this.arena?.joints));
     }
   }
 

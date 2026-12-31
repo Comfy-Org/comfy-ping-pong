@@ -174,5 +174,5 @@ export function arenaDome(cx, cz, { intrados, soffit, lip, rim }, { sweep, trim,
   const lid = cap(VENT + 0.88, 0.79, curb + 0.83, 0, 12, 120,
     new THREE.Vector2(nose, curb + 0.78), curb + 1.12);
   shell.add(lid.geometry, cx, 0, cz);
-  return { mesh: shell.mesh(domeSkin(), 'Scope shell'), top: lid.top };
+  return { mesh: shell.mesh(domeSkin(), 'Scope shell', { keepIndex: true }), top: lid.top };
 }

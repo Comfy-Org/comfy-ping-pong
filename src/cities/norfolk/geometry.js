@@ -24,6 +24,14 @@ export class Flat {
     this.at = [];
   }
 
+  /** Combine two optional paint layers for one draw without changing either source. */
+  static join(first, second) {
+    if (!first || !second) return first ?? second;
+    const layer = new Flat();
+    layer.at = first.at.concat(second.at);
+    return layer;
+  }
+
   get empty() {
     return this.at.length === 0;
   }
