@@ -188,6 +188,34 @@ export function churchFront(avenues, { mass, paving, shrubs, shadows, drains }, 
   valveBox(paving, at, 91, 1.38);
 }
 
+// The Bute end of the flats has the same pale through walk, low
+// foundation planting and young trees as the Church exterior photos.
+// Leave the brick exposed at the driveway and under both ramp flares.
+export function buteVerge(avenues, { mass, paving, shadows }, north, south, block) {
+  const { grass } = avenues;
+  const { point: at } = edgeFrame(north[7], north[8]);
+  const wall = edgeFrame(block[0], block[1]);
+  grass.shape([wall.point(0.42, 0.04), wall.point(wall.length, 0.04),
+    at(-4.02, 3.91), at(-4.02, 1.76), at(-3.45, 1.19),
+    at(24.62, 1.18), at(26.22, 1.28), at(26.56, 1.66)]);
+  // Widen the turf along the skew approach, stopping short of the
+  // diagonal warning panel and the dropped stones at the other end.
+  grass.shape([at(-8.01, -3.78), at(19.37, -3.69), at(20.11, -3.37),
+    at(20.76, -1.64), at(20.42, -1.18), at(0, -1.18),
+    at(-6.2, -2.17), at(-7.55, -2.19), at(-8.01, -2.63)]);
+  for (const [i, t] of [-4.32, 5.21, 14.77].entries()) {
+    sapling(avenues, mass, paving, shadows, at, 13247448150 + i, t, i ? -2.47 : -2.85, [0.36, 0.44, 0.38][i], 0.64);
+  }
+  valveBox(paving, at, 18.32, -2.21);
+
+  // The south walk runs the other way. Its trees sit opposite the
+  // gaps in the nearer row, clear of the parish drive and crossing.
+  const far = edgeFrame(south[8], south[9]);
+  for (const [i, t] of [-4.12, 5.97, 16.55].entries()) {
+    sapling(avenues, mass, paving, shadows, far.point, 13247448000 + i, t, -2.24, [0.4, 0.36, 0.44][i], 0.54);
+  }
+}
+
 // The Church walk fans away from the Wood corner. Fit the last
 // course of flags to the inside of that walk without paving over it.
 export function woodFront(avenues, mass, shadows, { point, length }, walk, curbWalk) {

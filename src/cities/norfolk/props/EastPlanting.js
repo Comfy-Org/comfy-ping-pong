@@ -75,6 +75,12 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, 
   const block = plan.buildings.find(b => b.id === 1390753087).ring;
   const entry = edgeFrame(block[9], block[10]);
   for (const x of [1.91, entry.length - 1.91]) row(entry, x - 0.93, x + 0.93, 4.16, false);
+  // Short mulched beds beneath the Bute windows. Set these back from
+  // the corner so the last Church bed has a clear return to the door.
+  const end = edgeFrame(block[0], block[1]);
+  for (const [a, b] of [[0.76, 5.95], [6.64, 12.72], [13.49, 20.8], [21.52, end.length - 0.61]]) {
+    row(end, a, b, 1.03, false);
+  }
   const avenue = edgeFrame(block[10], block[0]);
   const door = sideDoorStation(avenue.length);
   for (const [a, b] of [[11, 19], [26, 36], [49, 57], [68, 79], [89, door - 1.83]]) row(avenue, a, b, 1.23);
