@@ -623,6 +623,46 @@ test('downtown block faces retain shadow casters while outlines skip hidden site
   assert.equal(blocks.geometry.drawRange.count, blocks.geometry.attributes.position.count / 3);
 });
 
+test('Boush and Charlotte stage one road layout and keep both road layers in paint order', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group(), _laid: 16 }, mass = new Massing(), shadows = new Shadows();
+  const chunks = streetChunks(street, shadows, [], mass);
+  const ids = ['street-kerbs', 'street-asphalt'];
+  const district = await chunks.prefetchId(ids[0]);
+  assert.equal(chunks.chunks.get(ids[0]).source, chunks.chunks.get(ids[1]).source);
+  const avenues = boulevards(plan, PLAZA), kerbs = new Flat(), roads = new Flat();
+  avenues.brambleton.plates = [];
+  district.charlottePaving(avenues, plan.roads, kerbs, roads, mass, shadows, new Parts());
+  const lengths = [kerbs.at.length, roads.at.length];
+  district.boushStreet(plan.roads, avenues, kerbs, roads, mass, shadows);
+  assert.equal(street.group.children.length, 0);
+  for (const [i, flat] of [kerbs, roads].entries()) {
+    assert.ok(lengths[i] > 0 && flat.at.length > lengths[i]);
+    assert.equal(await chunks.prefetchId(ids[i]), district);
+    const { group } = await chunks.preloadId(ids[i], flat);
+    assert.equal(group.renderOrder, -73 + i);
+    assert.equal(group.position.y, STREET);
+    const chunk = chunks.chunks.get(ids[i]);
+    assert.ok(chunk.box.containsBox(new Box3().setFromObject(group)));
+    assert.deepEqual(chunk.rangeLOD, { midAt: 80, farAt: 220, hysteresis: 12, returnHysteresis: 12, includeHeight: true });
+  }
+  for (const id of chunks.chunks.keys()) if (!ids.includes(id)) chunks.chunks.delete(id);
+  chunks.update({ x: -220, y: 250, z: 110 });
+  assert.equal(street.group.children.length, 2);
+  for (const mesh of street.group.children) {
+    const { index, attributes } = mesh.geometry;
+    assert.equal(index.count, attributes.position.count);
+    assert.ok(new Set(index.array).size < index.count);
+    for (const attr of Object.values(attributes)) {
+      for (const [i, corner] of index.array.entries()) {
+        for (let j = 0; j < attr.itemSize; j++) {
+          assert.equal(attr.array[corner * attr.itemSize + j], attr.array[i * attr.itemSize + j]);
+        }
+      }
+    }
+  }
+});
+
 test('Granby shares its frontage download with the promenade and trims each brick apron in one draw', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group(), _laid: 12 }, mass = new Massing(), shadows = new Shadows();

@@ -2899,6 +2899,81 @@ test('compact ground skips interior gaps in order and reuses a stable index on t
   assert.equal(mesh.geometry.attributes.position, source.attributes.position);
 });
 
+test('compact runs hold their own tier across gaps, slot moves, turns and camera cuts', () => {
+  const positions = [], uv = [];
+  for (const x of [0, 15, 40]) {
+    // The second triangle has a UV seam at its middle corner. The third
+    // reaches past it to reuse the second corner of the first triangle.
+    for (const [dx, z, u = dx] of [[0, 0], [1, 0], [0, 1], [0, 0], [0, 1, 2], [1, 1], [1, 0], [1, 1], [2, 0]]) {
+      positions.push(x + dx, 0, z);
+      uv.push(u, z);
+    }
+  }
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3))
+    .setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  const mesh = new Mesh(source), chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('road', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: [3, 3],
+    rangeLOD: { midAt: 10, farAt: 20, hysteresis: 2, returnHysteresis: 3, includeHeight: true } });
+  const { index, drawRange } = mesh.geometry;
+  const first = new Box3(new Vector3(-1, -1, -1), new Vector3(3, 1, 2));
+  const rest = new Box3(new Vector3(14, -1, -1), new Vector3(43, 1, 2));
+  const near = [0, 1, 2, 3, 4, 5, 6, 7, 8], mid = [0, 1, 2, 0, 4, 5, 6, 5, 8], far = [0, 1, 2, 0, 4, 5, 1, 5, 8];
+  function check(x, y, view, ...tiers) {
+    chunks.update({ x, y, z: 0 }, view);
+    const expected = tiers.flatMap((tier, i) => tier ? tier.map(n => n + 9 * i) : []);
+    assert.deepEqual([...index.array.slice(0, Math.min(drawRange.count, index.count))], expected);
+  }
+  check(0, 0, null, near, mid, far);
+  const version = index.version;
+  check(1, 0, null, near, mid, far);
+  assert.equal(index.version, version);
+  check(6, 0, rest, null, mid, far); // 9 m from the second range, still mid
+  check(8, 0, rest, null, near, far);
+  check(8, 0, null, near, near, far);
+  check(0, 12, first, near);
+  check(0, 13, first, mid);
+  check(0, 22, first, mid);
+  check(0, 23, first, far);
+  check(0, 18, first, far);
+  check(0, 17, first, mid);
+  check(0, 7, first, near);
+  check(40, 0, null, far, far, near);
+  assert.equal(source.index, null);
+});
+
+test('range reuse stays within a clipped draw and leaves collapsed faces and indexed sources intact', () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    -1, 0, 0, -2, 0, 0, -3, 0, 0,
+    0, 0, 0, 1, 0, 0, 0, 0, 1,
+    0, 0, 0, 0, 0, 1, 0, 0, 1,
+  ], 3));
+  source.setDrawRange(3, 6);
+  const indexed = source.clone().setIndex([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  const mesh = new Mesh(source), other = new Mesh(indexed);
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('layers', new Group().add(mesh, other), { cameraOnly: true,
+    cullRanges: 'compact', rangeSize: 2, rangeLOD: { midAt: 10, farAt: 20 } });
+  chunks.update({ x: 0, y: 300, z: 0 });
+  const { index, drawRange } = mesh.geometry;
+  assert.equal(index.version, 0);
+  chunks.update(at(50));
+  assert.deepEqual(drawRange, { start: 3, count: 6 });
+  assert.deepEqual([...index.array], [0, 1, 2, 3, 4, 5, 3, 5, 5]);
+  assert.equal(other.geometry, indexed);
+  chunks.update(at(0));
+  assert.deepEqual([...index.array], [...indexed.index.array]);
+});
+
+test('range tiers require compact camera draws and ordered finite thresholds', () => {
+  const make = (lod, cullRanges = 'compact') => new CityChunks(new Group(), [{
+    id: 'road', bounds, cameraOnly: true, cullRanges, rangeLOD: { midAt: 10, farAt: 20, ...lod },
+  }]);
+  assert.throws(() => make({}, true), /Invalid range LOD/);
+  for (const lod of [{ midAt: 21 }, { farAt: Infinity }, { hysteresis: -1 }, { returnHysteresis: 11 }, { distantAt: 25 }]) {
+    assert.throws(() => make(lod), /Invalid range LOD/);
+  }
+});
+
 test('camera-only ranges skip repeat submissions but prepare late loads and tier changes', async () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const near = new Mesh(wallRuns()), far = new Mesh(wallRuns());

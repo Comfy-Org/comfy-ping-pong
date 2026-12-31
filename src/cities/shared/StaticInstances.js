@@ -1,6 +1,6 @@
 import { Box3, DynamicDrawUsage, Frustum, InstancedMesh, Matrix4, Object3D, Sphere } from 'three';
 import { queueComponents, slotArray } from './BufferUpdates.js';
-import { detailRadius, levelsThrough } from './DistanceLOD.js';
+import { detailRadius, distanceToBox, levelsThrough } from './DistanceLOD.js';
 import { ALL_PLANES, clipMask, clipperFor, rejectingPlane, runBounds, transformedBounds } from './RunBounds.js';
 
 const RUN = 8;
@@ -47,23 +47,6 @@ function boundMask(clip, view, bounds, parentMask, hint, masks, slot, reuse, lea
 function firstTier(levels, tier) {
   while (tier > 0 && tier < levels.length && levels[tier] === levels[tier - 1]) tier--;
   return tier;
-}
-
-function distanceToBox(box, position, y, radius) {
-  // The radius only shrinks, so a gap on any active axis can rule out
-  // finer tiers. Keep the full calculation for gaps that may underflow.
-  const z = position.z;
-  const dz = Math.max(box.min.z - z, 0, z - box.max.z);
-  if (dz > radius && dz >= Number.EPSILON) return dz;
-  const x = position.x;
-  const dx = Math.max(box.min.x - x, 0, x - box.max.x);
-  if (dx > radius && dx >= Number.EPSILON) return dx;
-  let dy = 0;
-  if (y !== null) {
-    dy = Math.max(box.min.y - y, 0, y - box.max.y);
-    if (dy > radius && dy >= Number.EPSILON) return dy;
-  }
-  return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
 
 // Without a shadow-only tail, packed slots follow source order but may

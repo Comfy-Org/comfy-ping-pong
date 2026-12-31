@@ -55,6 +55,10 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * Nested LOD objects retain control of their own levels and draw windows.
  * For scattered cameraOnly layers, cullRanges: 'compact' skips interior
  * gaps too. It trades a dynamic index buffer for fewer submitted primitives.
+ * For these compact draws, rangeLOD: { midAt: 80, farAt: 220 } reuses exact
+ * corners within each visible run of unindexed, opaque triangles. It uses
+ * the chunk hysteresis defaults, with optional overrides and includeHeight.
+ * As for staticMeshTiers, use only when shaders do not depend on vertex IDs.
  * Keep picking independent of face indices, which can change with the view.
  * rangeSize sets the number of triangles or segments per box (default 512).
  * A rangeSize(mesh, result) callback runs once per selected batch at installation.
@@ -92,7 +96,7 @@ export class CityChunks {
     this._manifestSize = this.chunks.size;
   }
 
-  _register({ id, bounds, proxy, load, build, cullInstances, instanceLOD, cullRanges, rangeSize, rangePadding = 0, cameraOnly = false,
+  _register({ id, bounds, proxy, load, build, cullInstances, instanceLOD, cullRanges, rangeLOD, rangeSize, rangePadding = 0, cameraOnly = false,
     loadWithin = Infinity, visibleWithin = Infinity, midAt = Infinity, farAt = Infinity, distantAt,
     hysteresis = 5, returnHysteresis = 0, distantReturnHysteresis }, measuredBox) {
     const { minX, maxX, minZ, maxZ, minY, maxY } = bounds;
@@ -108,6 +112,13 @@ export class CityChunks {
       throw new Error(`Invalid city chunk: ${id}`);
     }
     if (typeof rangeSize !== 'function') checkRangeSize(rangeSize);
+    if (rangeLOD) {
+      rangeLOD = { hysteresis, returnHysteresis, ...rangeLOD };
+      const { midAt, farAt, hysteresis: outward, returnHysteresis: inward } = rangeLOD;
+      if (cullRanges !== 'compact' || rangeLOD.distantAt !== undefined ||
+          ![midAt, farAt, outward, inward].every(n => Number.isFinite(n) && n >= 0) ||
+          midAt > farAt || inward > midAt) throw new Error(`Invalid range LOD: ${id}`);
+    }
     if (instanceLOD) {
       instanceLOD = { hysteresis, ...instanceLOD };
       const { midAt, farAt, distantAt = farAt, returnHysteresis = 0 } = instanceLOD;
@@ -126,7 +137,7 @@ export class CityChunks {
       midAt, farAt, distantAt, hysteresis, returnHysteresis, distantReturnHysteresis, tiered,
       anchor: tiered || visibleWithin !== Infinity ? { x: 0, z: 0, margin: 0, distance: 0 } : null,
       instanceLOD, perPass: cullInstances === 'perPass', instances: cullInstances || instanceLOD ? new Map() : null,
-      ranges: cullRanges ? new Map() : null, rangeSize, rangePadding, compact: cullRanges === 'compact',
+      ranges: cullRanges ? new Map() : null, rangeLOD, rangeSize, rangePadding, compact: cullRanges === 'compact',
       rangeFilter: typeof cullRanges === 'function' ? cullRanges : null,
       cameraPlane: 0, inCamera: undefined, shadowPlane: 0, sunRevision: undefined, inSun: false,
       inRange: undefined, visible: true, shown: proxy });
@@ -144,17 +155,17 @@ export class CityChunks {
    * Use cullRanges for a single static batch or a group of them. Each
    * keeps its own draw window without splitting or reordering the meshes.
    */
-  addStatic(id, group, { cullInstances = false, instanceLOD, cameraOnly, cullRanges, rangeSize, rangePadding = 0 } = {}) {
+  addStatic(id, group, { cullInstances = false, instanceLOD, cameraOnly, cullRanges, rangeLOD, rangeSize, rangePadding = 0 } = {}) {
     if (group.parent) throw new Error(`City chunk already attached: ${id}`);
     this.parent.updateWorldMatrix(true, false);
-    // Leave callbacks to the normal installation path, including a lone mesh.
+    // Resolve callbacks and range tier defaults during normal installation.
     const perMesh = typeof rangePadding === 'function';
-    const range = !perMesh && (cullRanges === true || cullRanges === 'compact') && typeof rangeSize !== 'function' &&
+    const range = !perMesh && !rangeLOD && (cullRanges === true || cullRanges === 'compact') && typeof rangeSize !== 'function' &&
       staticRange(group, this.parent.matrixWorld, rangeSize, cullRanges === 'compact', rangePadding);
     const box = range?.bounds ?? new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld);
     if (!range && !perMesh) box.expandByScalar(rangePadding);
     const bounds = boxBounds(box);
-    const chunk = this._register({ id, bounds, cullInstances, instanceLOD, cullRanges, rangeSize, rangePadding, cameraOnly,
+    const chunk = this._register({ id, bounds, cullInstances, instanceLOD, cullRanges, rangeLOD, rangeSize, rangePadding, cameraOnly,
       build: () => ({ group }) }, box);
     if (range) {
       group.geometry = range.geometry;
@@ -302,9 +313,10 @@ export class CityChunks {
       // even when none of their tiers needed a range update.
       // Newly installed chunks and manual updates have no saved revision.
       if (c.cameraOnly && !c.instances && c.result) {
-        if (cameraRevision !== undefined && view === this._lastView && cameraRevision === c.cameraRevision &&
+        const stamp = c.rangeLOD ? pass?.cameraChangedAt : cameraRevision;
+        if (watched && stamp !== undefined && view === this._lastView && stamp === c.cameraRevision &&
             level === c.level && inRange === c.inRange) continue;
-        c.cameraRevision = cameraRevision;
+        c.cameraRevision = watched ? stamp : undefined;
       }
       const wasVisible = c.visible;
       // A newly registered chunk has no previous distance result.
@@ -325,7 +337,7 @@ export class CityChunks {
         // selected so a turn can reveal it again without crossing its bounds.
         const range = c.ranges?.get(shown);
         if (range) {
-          const visible = range(view, sun, pass);
+          const visible = range(view, sun, pass, position);
           if (shown.visible !== visible) shown.visible = visible;
         }
         c.instances?.get(shown)?.(view, sun, position, pass);
@@ -504,7 +516,7 @@ function installTier(manager, c, root, role, sizes, padding) {
   // addStatic already measured single batches. For mixed groups,
   // staticInstances just updated this tier's world matrices.
   if (c.ranges && !c.ranges.has(root)) {
-    const update = installedRanges(root, c.rangeFilter, sizes, c.compact, padding, !!c.instances);
+    const update = installedRanges(root, c.rangeFilter, sizes, c.compact, padding, !!c.instances, c.rangeLOD);
     if (update) c.ranges.set(root, update);
   }
 }
