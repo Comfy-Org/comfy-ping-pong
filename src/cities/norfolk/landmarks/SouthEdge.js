@@ -2,7 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { workshopBlock, workshopFoot } from './BoulevardTrim.js';
 import { edgeFrame } from './Frontage.js';
 import { boulevardDisplays, brickGable, chapelGable, chapelOpenings, roundedEntry, workshopEntry, workshopYard } from './SouthShops.js';
-import { nicholsonPlan, nicholsonRows, nicholsonWalls } from './NicholsonRows.js';
+import { longRows, nicholsonPlan, nicholsonWalls } from './NicholsonRows.js';
 import { stairRoof, stairWalls } from './SouthStairs.js';
 import { attic, boulevardRows, courtGutter, courtOutlet, rowRoof } from './SouthRows.js';
 import { interval, shopEntry, southFronts, upperLights } from './SouthFronts.js';
@@ -251,7 +251,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   const row = southRows.has(id);
   const spec = blocks.get(id);
   if (!row && !spec) return false;
-  if (nicholsonRows.includes(id)) {
+  if (longRows.has(id)) {
     const layout = nicholsonPlan(rowPlan(b.ring), id);
     const top = 5.96, rise = 1.08, tone = id % 2 ? red : brown;
     nicholsonWalls(mass, glass, bricks, layout, tone, top, id);
