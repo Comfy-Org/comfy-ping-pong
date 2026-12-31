@@ -1,5 +1,5 @@
 import { arcadeEnds } from './landmarks/MonticelloArcade.js';
-import { arcadeMouth } from './landmarks/MainArcade.js';
+import { arcadeMouth, garageDrive, shopEntries } from './landmarks/MainArcade.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { plumeAprons, plumeDrives } from './landmarks/MainDecks.js';
 import { edgeFrame } from './landmarks/Frontage.js';
@@ -110,6 +110,64 @@ function monticelloWalk({ landings, crossingBed, bars }, ring, plumeLip) {
   }
 }
 
+// The drive splays across a continuous walk. Lay each half up to
+// the sidewalk edge, so the two files of through paving stay intact.
+// Turn the raised curb back on each side of the flush crossing.
+function garageApron(ring, path, { walks, landings }, curb, asphalt) {
+  const wall = edgeFrame(ring[52], ring[54]);
+  const { left, right } = garageDrive;
+  const walk = edgeFrame(path[0], path[1]);
+  const road = edgeFrame(west[3], west[4]);
+  const width = right - left;
+  const sill = d => wall.point((left + right) / 2 - d);
+  // Align the sidewalk cut with the curb opening. Take up the
+  // change in bearing on the long run between the walk and door.
+  const [x, z] = road.point(road.length / 2);
+  const [u, v] = walk.point(1);
+  const station = (x - path[0][0]) * (u - path[0][0]) + (z - path[0][1]) * (v - path[0][1]);
+  const inner = d => walk.point(station - d, -1.34);
+  const outer = d => walk.point(station - d, 1.34);
+  const lip = d => road.point(road.length * (0.5 - d / width));
+  for (const [a, b] of [[sill, inner], [outer, lip]]) {
+    const length = edgeFrame(a(0), b(0)).length;
+    walks.shape([a(width / 2), b(width / 2), b(-width / 2), a(-width / 2)]);
+    arcadeFlags(landings, a, b, length, width, 9);
+  }
+  // Tangent quarter returns at the mouth of the apron. Cut the
+  // asphalt to the same curve as the gutter and the brick margin.
+  for (const sign of [-1, 1]) {
+    const start = sign < 0 ? 0 : road.length;
+    const radius = 0.94;
+    const turn = Array.from({ length: 9 }, (_, i) => {
+      const a = i * Math.PI / 16;
+      return road.point(start + sign * radius * (1 - Math.cos(a)), -radius * (1 - Math.sin(a)));
+    });
+    const edge = sign > 0 ? turn : turn.reverse();
+    curb(sign < 0 ? [...west.slice(1, 3), ...edge] : [...edge, west[5]], -1);
+    asphalt.shape([...edge, road.point(start, 0)]);
+  }
+}
+
+// Keep the entrances square to Main. The walk drifts away from
+// the wall, so each threshold has its own slightly skewed end cut.
+function mainShops(ring, line, { landings, walks, trees }) {
+  const wall = edgeFrame(ring[66], ring[70]);
+  const [x, z] = wall.point(0), [u, v] = wall.point(1);
+  const along = ([a, b]) => (a - x) * (u - x) + (b - z) * (v - z);
+  for (const centre of shopEntries(ring, wall)) {
+    const j = line.findIndex(p => along(p) > centre);
+    const run = edgeFrame(line[j - 1], line[j]);
+    const cut = d => run.point((centre - d - along(line[j - 1])) * run.length /
+      (along(line[j]) - along(line[j - 1])), -1.31);
+    const door = d => wall.point(centre - d, -1.29);
+    arcadeFlags(landings, door, cut, edgeFrame(door(0), cut(0)).length, 2.52, 2);
+    walks.shape([door(1.26), cut(1.26), cut(-1.26), door(-1.26)]);
+  }
+  for (const station of [6.2, 18.1, 44.6]) {
+    trees.push({ id: -1000 - trees.length, at: wall.point(station, 5.81), clearance: 3.42, size: 0.72 });
+  }
+}
+
 export function libraryWalk(plan, avenues, mass, kerbs, asphalt) {
   const { walks, downtown, borders, brick, landings, promenade } = avenues;
   const path = id => plan.paths.find(p => p.id === id).pts;
@@ -158,13 +216,9 @@ export function libraryWalk(plan, avenues, mass, kerbs, asphalt) {
   // Atlantic. The garage entrance interrupts the raised edge, but
   // its paved apron carries the through walk over the driveway.
   brick.shape([...west.slice(0, 6), [15.2, 829.92], [0.46, 785.84], ring[14], ring[13]]);
-  curb(west.slice(1, 4), -1);
-  curb(west.slice(4, 6), -1);
   pave(path(611709212), 2.68);
-  const throat = [[2.27, 790.95], [13.68, 787.87], [17.84, 801.97], [6.79, 804.02]];
-  walks.shape(throat);
-  kerbs.ribbon([throat[0], throat[1]], 0.41, false);
-  kerbs.ribbon(throat.slice(2), 0.41, false);
+  const garage = plan.buildings.find(b => b.id === 408470346).ring;
+  garageApron(garage, path(611709212), avenues, curb, asphalt);
 
   // Return the curb around Main between the two crosswalks,
   // leaving a flush landing at either end of the curve.
@@ -183,8 +237,10 @@ export function libraryWalk(plan, avenues, mass, kerbs, asphalt) {
   asphalt.shape([...main.slice(5), [19.17, 841.2], [-8.15, 850.24], [-30.99, 857.54]]);
   // Ease the walk out at the west end of the garage where the
   // facade steps across the straight survey chord.
-  pave([[15.42, 830.84], [-23.6, 845.63], [-43.23, 853.08], [-52.46, 855.18],
-    [-60.48, 855.1], [-74.34, 854.28], [-97, 854.6]], 2.62);
+  const shopWalk = [[15.42, 830.84], [-23.6, 845.63], [-43.23, 853.08], [-52.46, 855.18],
+    [-60.48, 855.1], [-74.34, 854.28], [-97, 854.6]];
+  pave(shopWalk, 2.62);
+  mainShops(garage, shopWalk, avenues);
 
   const arcade = plan.buildings.find(b => b.id === 407402910).ring;
   // Close the brick court against the party wall behind the return.
