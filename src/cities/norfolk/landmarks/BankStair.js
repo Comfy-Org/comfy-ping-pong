@@ -47,11 +47,10 @@ function lantern(glass, { length: w, point, panel, band }, low, high) {
 
 // A stone-framed vertical slot rises from the garage lobby, then
 // widens into a glazed head above the two neighbouring balcony roofs.
-export function bankStair(mass, glass, decks, f, x, base, shoulder, soffit, cap) {
+export function bankStair(mass, glass, decks, f, x, base, rise, soffit, cap) {
   const footprint = d => f.rect(x - 2.67 - d, x + 2.67 + d, stairProjection + d, -5.4 - d);
   const shaft = footprint(0), neck = cap - 1.76, head = cap - 0.72;
-  const rise = (shoulder - base) / 3;
-  const levels = [base, base + rise, base + 2 * rise, shoulder, shoulder + rise, neck];
+  const levels = [base, base + rise, base + 2 * rise, base + 3 * rise, neck];
   mass.block(shaft, { base: soffit, top: head, tone: cornice, soffit: true });
   around(mass, shaft, (wall, i) => {
     const { length: w, band, point } = wall;
