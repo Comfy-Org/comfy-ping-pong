@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { gzip } from 'node:zlib';
+import { gzip, gzipSync } from 'node:zlib';
 import { promisify } from 'node:util';
 import { attachRelay } from './server/relay.js';
 import { cityPaths } from './src/cities/shared/MapPaths.js';
@@ -154,7 +154,7 @@ export default defineConfig({
   server: { host: '127.0.0.1', allowedHosts: tunnelHosts, proxy },
   preview: { host: '127.0.0.1', allowedHosts: tunnelHosts, proxy },
   plugins: [
-    cityPaths(),
+    cityPaths(text => gzipSync(text).length),
     {
       name: 'pingpong-relay',
       configureServer(server) {
