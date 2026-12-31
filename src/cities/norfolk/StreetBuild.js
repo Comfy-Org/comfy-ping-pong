@@ -3,10 +3,10 @@ import { collectWalls, installBuildings } from './BlockBuild.js';
 import { chart } from './chart.js';
 import { createDaylight } from './Daylight.js';
 import { BEARING, WALK } from './frame.js';
-import { BlockMassing, Flat, Massing } from './geometry.js';
-import { Parts } from './landmarks/parts.js';
+import { BlockMassing, Flat } from './geometry.js';
 import { pool, shopGlass, towerGlass, trafficFinishes } from './materials.js';
 import * as layout from './plan.js';
+import { installRoads } from './RoadBuild.js';
 import { Shadows } from './Shadows.js';
 import { streetChunks } from './streetChunks.js';
 import { STOPS } from './tour.js';
@@ -56,11 +56,21 @@ export async function prepareStreet(street) {
   const shadows = new Shadows(), mass = new BlockMassing();
   const chunks = streetChunks(street, shadows, [], mass);
   await chunks.prefetch();
+  // Resolve the prefetched layouts once. Build in street order, sharing
+  // the same modules across paving, facades and the collision pass.
+  const [blocks, scope, roads, fittings, promenade, downtown] = await Promise.all([
+    chunks.prefetchId('buildings'), chunks.prefetchId('scope-verge'),
+    chunks.prefetchId('street-kerbs'), chunks.prefetchId('monticello-platform'),
+    chunks.prefetchId('granby-promenade'), chunks.prefetchId('green-paths'),
+  ]);
+  const districts = { blocks, scope, roads, fittings, promenade, downtown };
   return {
-    chunks, shadows, mass, layout, makeMap, createDaylight, Flat, Massing, Parts,
-    installBuildings: (bays, districts) => installBuildings(street, mass, shadows, bays, districts),
+    chunks, layout, makeMap, createDaylight,
+    installRoads: () => installRoads(street, mass, shadows, districts),
+    installBuildings: bays => installBuildings(street, mass, shadows, bays, districts),
     installPlaza: () => installPlaza(street),
-    collectWalls: districts => collectWalls(street, districts),
+    collectWalls: () => collectWalls(street, districts),
+    lay: () => layout.lay(roads.waterfront.drives),
     // Only these factories are needed again when entering the street.
     finishes: { pool, shopGlass, towerGlass, trafficFinishes },
   };

@@ -262,6 +262,7 @@ export function streetChunks(street, shadows, benches, mass) {
     return { group };
   }
   const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
+  const dense = { ...denseFittings, load: fittings.load };
   const station = { ...stationProps, load: fittings.load };
   // A mapped outline can build its own layer at installation. The other
   // layers take the accumulated paint from their street or plaza builder.
@@ -283,13 +284,12 @@ export function streetChunks(street, shadows, benches, mass) {
   const granbyLayer = pavingLayer(loadGranby);
   const walkLayer = pavingLayer(fittings.load);
   // Share corners sooner on the way out and hold them longer on return.
-  // The 24 m band still absorbs the same camera reversals on every ground layer.
+  // The broad ground layers have a 24 m band for camera reversals.
   const rangeLOD = { midAt: 48, farAt: 128, includeHeight: true, hysteresis: 8, returnHysteresis: 16 };
   const walkRanges = { radius: 6, cap: 24, rangeLOD };
-  const roadRanges = { ...walkRanges, radius: 12 };
   const crossingRanges = { ...walkRanges, radius: 4, cap: 12 };
-  // Paired paint triangles share their corners even at street level.
-  // Pack once instead of remapping thousands of stripes on camera moves.
+  // Flat road ribbons, round joins and paired stripe triangles share
+  // exact corners at every distance. Pack once before clipping the runs.
   const paintRanges = { radius: 6, cap: 24, pack: true };
   const roadBounds = { minX: -740, maxX: 848, minZ: -1476, maxZ: 1070 };
   // The rails turn at the plaza and continue past both boarding zones.
@@ -367,7 +367,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'benches-saint-pauls',
       bounds: { minX: 109, maxX: 132, minZ: -121, maxZ: -60, minY: STREET - 0.1, maxY: STREET + 1 },
-      ...fittings,
+      ...dense,
       build: ({ boulevardBenches }, slabs) => boulevardBenches(plan.paths, slabs, shadows),
     },
     // Both the hall and the plaza contribute sites before installation.
@@ -379,13 +379,13 @@ export function streetChunks(street, shadows, benches, mass) {
         group: benches?.length ? buildChryslerBenches(benches, shadows) : new Group(),
       }),
     },
-    roadLayer('street-kerbs', 'kerbs', kerb, 1, roadBounds, roadRanges),
-    roadLayer('street-asphalt', 'streets', asphalt, 1, roadBounds, roadRanges),
-    // Keep Brambleton's scored slabs and tree borders close together
-    // without extending a run across the next driveway.
+    roadLayer('street-kerbs', 'kerbs', kerb, 1, roadBounds, paintRanges),
+    roadLayer('street-asphalt', 'streets', asphalt, 1, roadBounds, paintRanges),
+    // The scored slabs have distinct face normals. Reuse exact corners
+    // within each visible stretch and release the far tier below 68 m.
     roadLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
       { minX: -598, maxX: 593, minZ: -618, maxZ: 1082, minY: STREET - 0.01 },
-      { ...walkRanges, radius: 12, cap: 48 }),
+      { radius: 12, cap: 48, rangeLOD: { ...rangeLOD, midAt: 32, farAt: 80, returnHysteresis: 12 } }),
     // Wood and the east approaches share these paint layers with other
     // districts. Split the stripes at road bends and the bars by crossing.
     roadLayer('dividing-lines', 'Dividing lines', yellow, 1,
@@ -598,31 +598,31 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'downtown-sidewalks',
       bounds: { minX: -610, maxX: 610, minZ: -630, maxZ: 900, minY: STREET - 0.1, maxY: STREET + 0.1 },
       // Share the seat tiers while keeping valve covers out of the remap.
-      ...denseFittings, load: fittings.load,
-      build: ({ downtownFittings }) => downtownFittings(street._sidewalkSites.downtown),
+      ...dense,
+      build: ({ downtownFittings }, sites) => downtownFittings(sites),
     },
     // Cull the Brambleton kerbs and tree wells together, independently
     // of the citywide crossing plates and drains.
     {
       id: 'brambleton-fittings',
       bounds: { minX: -435, maxX: 435, minZ: -270, maxZ: 42, minY: STREET - 0.1, maxY: STREET + 1.2 },
-      ...fittings,
-      build: ({ brambletonFittings }) => brambletonFittings(street._sidewalkSites.brambleton),
+      ...dense,
+      build: ({ brambletonFittings }, sites) => brambletonFittings(sites),
     },
     // A narrow strip from the first bollards to the last tree grate.
     {
       id: 'granby-fittings',
       bounds: { minX: -185, maxX: -155, minZ: 68, maxZ: 695, minY: STREET - 0.1, maxY: STREET + 1 },
       ...fittings,
-      build: ({ granbyFittings }) => granbyFittings(street._sidewalkSites.granby),
+      build: ({ granbyFittings }, sites) => granbyFittings(sites),
     },
     // From the Brambleton corner to the southernmost refuge island.
     // Build after the street layout, before the first reflection capture.
     {
       id: 'saint-pauls-fittings',
       bounds: { minX: 68, maxX: 342, minZ: -130, maxZ: 260, minY: STREET - 0.1, maxY: STREET + 1.3 },
-      ...fittings,
-      build: ({ saintPaulsFittings }) => saintPaulsFittings(street._sidewalkSites.saintPauls),
+      ...dense,
+      build: ({ saintPaulsFittings }, sites) => saintPaulsFittings(sites),
     },
     // The river reaches past both ends of the quay. Cull each paint
     // layer independently, including the recessed garden paving joints.

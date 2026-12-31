@@ -476,6 +476,43 @@ test('a single staged chunk reuses its prefetch and consumes layout input only o
   assert.deepEqual(loads, ['a', 'b']);
 });
 
+test('paint layers share downloads, keep caller order and consume each input once', async t => {
+  const parent = new Group(), built = [];
+  const load = t.mock.fn(async () => 'layout');
+  const chunks = new StagedCityChunks(parent, ['lines', 'road', 'kerb'].map(id => ({
+    id, bounds, load,
+    build: (module, input) => { built.push([id, module, input]); return { group: group(id) }; },
+  })), { shareLoads: true });
+  const scan = t.mock.method(chunks.chunks, 'values');
+  await assert.rejects(chunks.preloadLayers([['road'], ['missing']]), /Unknown city chunk/);
+  assert.equal(load.mock.callCount(), 0);
+  await chunks.prefetchId('lines');
+  await chunks.preloadId('kerb', 1);
+  await chunks.preloadLayers([['kerb'], ['road', 2], ['lines', 3], ['road', 4]]);
+  await chunks.preloadLayers([['lines']]);
+  assert.deepEqual(visible(parent), ['kerb', 'road', 'lines']);
+  assert.deepEqual(built, [['kerb', 'layout', 1], ['road', 'layout', 2], ['lines', 'layout', 3]]);
+  assert.equal(load.mock.callCount(), 1);
+  assert.equal(scan.mock.callCount(), 0);
+});
+
+test('a failed paint download leaves earlier layers uninstalled for retry', async () => {
+  const parent = new Group();
+  let attempts = 0;
+  const chunks = new StagedCityChunks(parent, ['top', 'base'].map(id => ({
+    id, bounds,
+    load: async () => {
+      if (id === 'top' && ++attempts === 1) throw new Error('missing layer');
+      return id;
+    },
+    build: (name, input) => ({ group: group(name + input) }),
+  })));
+  await assert.rejects(chunks.preloadLayers([['base', 1], ['top', 1]]), /missing layer/);
+  assert.equal(parent.children.length, 0);
+  await chunks.preloadLayers([['base', 2], ['top', 2]]);
+  assert.deepEqual(visible(parent), ['base2', 'top2']);
+});
+
 test('staged preloads build only the named chunks, in manifest order, before the rest', async () => {
   const parent = new Group(), loaded = [], built = [];
   const chunks = new StagedCityChunks(parent, ['a', 'b', 'c'].map(id => ({

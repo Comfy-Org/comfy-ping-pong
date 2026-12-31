@@ -43,8 +43,8 @@ test('downtown crossing plates share one batch with independently culled camera 
     { drains: [], plates: [[80, 0, 0]], rails: [] }, new Shadows(),
     { runs: [], drains: [], racks: [], baskets: [] },
     { runs: [], plates: [[40, 0, 0]], wells: [], beds: [], posts: [] });
-  const chunks = streetChunks({ group: new Group(), _sidewalkSites: sites });
-  await chunks.preloadIds([id]);
+  const chunks = streetChunks({ group: new Group() });
+  await chunks.preloadLayers([[id, sites.downtown]]);
   assert.equal(chunks.get('brambleton-fittings'), undefined);
   const { group } = chunks.get(id);
   const { instanceLOD, perPass, separate } = isolateChunk(chunks, id);
@@ -116,8 +116,8 @@ test('Brambleton kerbs and tree fittings cull by site and keep the distant retur
     { drains: [], plates: [], rails: [] }, new Shadows(),
     { runs: [], drains: [], racks: [], baskets: [] },
     { runs: [], plates: [], wells: [], beds: [], posts: [] });
-  const chunks = streetChunks({ group: new Group(), _sidewalkSites: sites });
-  await chunks.preloadIds([id]);
+  const chunks = streetChunks({ group: new Group() });
+  await chunks.preloadLayers([[id, sites.brambleton]]);
   const { group } = chunks.get(id);
   const { instanceLOD, perPass, separate } = isolateChunk(chunks, id);
   assert.equal(separate, true);
@@ -143,7 +143,7 @@ test('Brambleton kerbs and tree fittings cull by site and keep the distant retur
   assert.ok(Math.abs(matrix.elements[0] + 1.481) < 1e-6);
   const west = slice(-425, 36), near = open.geometry, distant = levelsThrough(near, 3)[3];
   assert.notEqual(near, distant);
-  for (const [distance, expected] of [[0, near], [170, near], [174, distant], [138, distant], [134, near]]) {
+  for (const [distance, expected] of [[0, near], [87, near], [90, distant], [58, distant], [55, near]]) {
     chunks.update({ x: -425 + distance, z: 36 }, west);
     assert.equal(open.count, 1);
     assert.equal(open.geometry, expected);
@@ -163,8 +163,8 @@ test('Granby fittings cull independently and retain hysteresis through their las
   const granby = {
     wells: [[-162, 84, 0], [-162, 686, 0]], beds: [[-179, 398, 0]], posts: [[-166, 74, 0]],
   };
-  const chunks = streetChunks({ group: new Group(), _sidewalkSites: { granby } });
-  await chunks.preloadIds([id]);
+  const chunks = streetChunks({ group: new Group() });
+  await chunks.preloadLayers([[id, granby]]);
   assert.equal(chunks.get('saint-pauls-fittings'), undefined);
   const { group } = chunks.get(id);
   const { instanceLOD, perPass, separate } = isolateChunk(chunks, id);
@@ -937,29 +937,31 @@ test('Boush and Charlotte stage one road layout and keep both road layers in pai
   const lengths = [kerbs.at.length, roads.at.length];
   district.boushStreet(plan.roads, avenues, kerbs, roads, mass, shadows);
   assert.equal(street.group.children.length, 0);
+  await chunks.preloadLayers([[ids[0], kerbs], [ids[1], roads]]);
+  assert.equal(street.group.children.length, 2);
+  for (const id of chunks.chunks.keys()) if (!ids.includes(id)) chunks.chunks.delete(id);
   for (const [i, flat] of [kerbs, roads].entries()) {
     assert.ok(lengths[i] > 0 && flat.at.length > lengths[i]);
-    assert.equal(await chunks.prefetchId(ids[i]), district);
-    const { group } = await chunks.preloadId(ids[i], flat);
+    const { group } = chunks.get(ids[i]);
+    assert.equal(street.group.children[i], group);
     assert.equal(group.renderOrder, -73 + i);
     assert.equal(group.position.y, STREET);
     const chunk = chunks.chunks.get(ids[i]);
     assert.ok(chunk.box.containsBox(new Box3().setFromObject(group)));
-    assert.deepEqual(chunk.rangeLOD, pavingLOD);
-  }
-  for (const id of chunks.chunks.keys()) if (!ids.includes(id)) chunks.chunks.delete(id);
-  chunks.update({ x: -220, y: 250, z: 110 });
-  assert.equal(street.group.children.length, 2);
-  for (const mesh of street.group.children) {
-    const { index, attributes } = mesh.geometry;
-    assert.equal(index.count, attributes.position.count);
-    assert.ok(new Set(index.array).size < index.count);
-    for (const attr of Object.values(attributes)) {
-      for (const [i, corner] of index.array.entries()) {
-        for (let j = 0; j < attr.itemSize; j++) {
-          assert.equal(attr.array[corner * attr.itemSize + j], attr.array[i * attr.itemSize + j]);
-        }
-      }
+    assert.equal(chunk.rangeLOD, undefined);
+    const geometry = group.geometry;
+    assert.ok(geometry.attributes.position.count < geometry.index.count);
+    const original = geometry.index.array.slice();
+    const near = new Vector3().fromBufferAttribute(geometry.attributes.position, 0);
+    near.y += STREET;
+    const patch = new Box3(near.clone(), near.clone()).expandByScalar(0.1);
+    chunks.update(near, patch);
+    assert.ok(group.visible && geometry.drawRange.count > 0 && geometry.drawRange.count < original.length);
+    chunks.update({ x: -220, y: 250, z: 110 });
+    assert.deepEqual(geometry.index.array, original);
+    const expanded = geometry.toNonIndexed();
+    for (const [name, attr] of Object.entries(flat.geometry().attributes)) {
+      assert.deepEqual(expanded.attributes[name].array, attr.array, name);
     }
   }
 });
@@ -1141,17 +1143,18 @@ test('downtown landmarks share one download and keep separate glazing and granit
 });
 
 const pavingLOD = { midAt: 48, farAt: 128, includeHeight: true, hysteresis: 8, returnHysteresis: 16 };
+const slabLOD = { ...pavingLOD, midAt: 32, farAt: 80, returnHysteresis: 12 };
 
 // Hold the view fixed while moving through both hysteresis bands. The
 // compacted run must keep its triangles, UVs and colors in paint order.
-function checkPavingTiers(chunks, group, view, { reuseMid = false } = {}) {
-  const { midAt, farAt } = pavingLOD;
+function checkPavingTiers(chunks, group, view, { reuseMid = false, lod = pavingLOD } = {}) {
+  const { midAt, farAt, returnHysteresis: back } = lod;
   const { x, z } = view.getCenter(new Vector3());
   const { attributes, index, drawRange } = group.geometry;
   const tiers = [];
   for (const [height, tier] of [
     [0, 0], [midAt + 6, 0], [midAt + 10, 1], [farAt + 6, 1], [farAt + 10, 2],
-    [farAt - 14, 2], [farAt - 19, 1], [midAt - 14, 1], [midAt - 19, 0],
+    [farAt - back + 2, 2], [farAt - back - 3, 1], [midAt - back + 2, 1], [midAt - back - 3, 0],
   ]) {
     chunks.update({ x, y: group.position.y + height, z }, view);
     assert.ok(group.visible && drawRange.count > 0 && drawRange.count < index.count);
@@ -1426,10 +1429,10 @@ test('Saint Pauls bench bays build once with the paving and keep indexed brass t
   brass.getMatrixAt(0, matrix);
   const { x, z } = new Vector3().setFromMatrixPosition(matrix);
   const view = new Box3(new Vector3(x - 2, -2, z - 2), new Vector3(x + 2, 0, z + 2));
-  for (const [offset, expected] of [[0, near], [95, far], [170, far], [176, distant], [140, distant], [134, far]]) {
+  for (const [offset, expected] of [[0, near], [42, far], [87, far], [90, distant], [58, distant], [55, far], [21, far], [18, near]]) {
     chunks.update({ x: x + offset, z }, view);
     assert.equal(brass.count, 1);
-    assert.equal(brass.geometry, expected);
+    assert.ok(brass.geometry === expected, `brass tier at ${offset} m`);
   }
 });
 
@@ -1643,14 +1646,14 @@ test('Saint Pauls fittings load as a separate sidewalk chunk and only skip dupli
     racks: [[110, -100, 0]], baskets: [[115, -91, 0]],
     grates: [[75, -120, 0], [250, 130, 0]], rails: [[330, 250, 0, 0.8]],
   };
-  const chunks = streetChunks({ group: new Group(), _sidewalkSites: { saintPauls } });
+  const chunks = streetChunks({ group: new Group() });
   assert.equal(chunks.get(id), undefined);
-  await chunks.preloadIds([id]);
+  await chunks.preloadLayers([[id, saintPauls]]);
   const { group } = chunks.get(id);
   const { instanceLOD, perPass, separate } = isolateChunk(chunks, id);
   assert.equal(separate, true);
   assert.equal(perPass, true);
-  assert.deepEqual(instanceLOD, sidewalkProps.instanceLOD);
+  assert.deepEqual(instanceLOD, { ...sidewalkProps.instanceLOD, midAt: 16, farAt: 32, distantAt: 80, hysteresis: 8 });
   const [racks, baskets, grates, rails] = group.children;
   for (const mesh of group.children) {
     assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count);
@@ -2349,7 +2352,7 @@ test('Brambleton court paving tiers each visible stretch without changing the sc
   isolateChunk(chunks, 'downtown-paving');
   const [x, z] = run.at(run.length / 2, -run.half);
   const view = new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
-  checkPavingTiers(chunks, group, view);
+  checkPavingTiers(chunks, group, view, { lod: slabLOD });
 });
 
 test('Charlotte, Bank and Market share the court download and keep each paving run intact through tier changes', async t => {
@@ -2381,7 +2384,7 @@ test('Charlotte, Bank and Market share the court download and keep each paving r
     const view = new Box3(new Vector3(x - 6, -2, z - 6), new Vector3(x + 6, 0, z + 6));
     chunks.update({ x, z }, gap, view);
     assert.equal(group.visible, false);
-    checkPavingTiers(chunks, group, view);
+    checkPavingTiers(chunks, group, view, { lod: slabLOD });
   }
 });
 
