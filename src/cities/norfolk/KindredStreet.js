@@ -1,4 +1,5 @@
-import { curb } from './PlazaApproach.js';
+import { curb, sidewalkCurb, terraceCurb } from './PlazaApproach.js';
+import { edgeFrame } from './frame.js';
 
 export const poseyLane = 624554686;
 
@@ -56,7 +57,9 @@ export function kindredStreet({ walks, grass, brick, white, yellow }, kerbs, roa
     [399.72, 43.84], [382.13, 22.97]]);
   grass.shape([[403, 46.4], [415.52, 42.49], [425.5, 87.5], [418.47, 88]]);
   grass.shape([[385, -4.6], [404, -8], [429.6, -8.4], [429.6, -19], [396, -17]]);
-  walks.ribbon([[344, 21.62], [346.1, 27.8]], 4.6, false);
+  // Meet the Wood sidewalk inside its near edge and carry the paving
+  // back under the recessed doors. Keep the grass along the brick piers.
+  walks.ribbon([[343.55, 20.3], [344.58, 23.33]], 4.6, false);
   walks.ribbon([[374, 83.18], [372.3, 78.31], [369.7, 70.56]], 3.7, false);
   walks.ribbon([[393.6, 32.25], [395.21, 32.68], [409.38, 25.29]], 2.91);
   walks.ribbon([[409.15, 27.41], [411.72, 39.34]], 2.48);
@@ -66,5 +69,15 @@ export function kindredStreet({ walks, grass, brick, white, yellow }, kerbs, roa
   brick.shape([[344, 86], [401, 68], [403, 77], [349, 94]]);
   rim([[322.68, 29.58], [326.36, 41.31], [327.54, 43.89], [329.42, 45.87],
     [334.94, 49.69], [336.57, 52.1], [343.36, 78.15], [344.5, 80.58], [346.27, 82.22],
-    [349.3, 83.1], [352, 82.65], [397.8, 68.37]]);
+    [349.3, 83.1], [352, 82.65]]);
+
+  // The rear approach crosses the service drive. Drop the two end
+  // stones outside the full width of the walk, keeping the gutter flush.
+  const { point, length } = edgeFrame([352, 82.65], [397.8, 68.37]);
+  const landing = 20.63;
+  for (const [a, b] of [[0, landing - 2], [landing + 2, length]]) {
+    const edge = [point(a), point(b)];
+    kerbs.ribbon(edge, 0.68, false);
+    sidewalkCurb(mass, terraceCurb(edge), 0.3, a > 0, true);
+  }
 }
