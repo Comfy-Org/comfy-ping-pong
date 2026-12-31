@@ -2077,31 +2077,36 @@ test('staged traffic signals keep pedestrian LOD margins and all three indexed l
   assert.equal(await chunks.preloadId(id), result);
   assert.equal(discs.mock.callCount(), 16);
   assert.equal(result.colliders.length, 22);
-  const { group, lights, lensStep, show } = result;
+  const { group, lights, show } = result;
   const { box, perPass } = isolateChunk(chunks, id);
   assert.ok(box.containsBox(new Box3().setFromObject(group)));
   assert.equal(perPass, true);
   const heads = group.getObjectByName('Saint Pauls pedestrian signals');
   const [near, , far] = levelsThrough(heads.geometry, 2);
   const view = new Box3(new Vector3(171, -2, 81), new Vector3(173, 2, 83));
-  for (const [offset, expected] of [[0, near], [230, near], [235, far], [210, far], [206, near]]) {
+  for (const [offset, expected] of [[0, near], [90, near], [95, far], [70, far], [66, near]]) {
     chunks.update({ x: 172 + offset, z: 82 }, view);
     assert.equal(heads.count, 1);
     assert.equal(heads.geometry, expected);
   }
 
-  lights.position.y = group.position.y;
-  chunks.addStatic('signal-lenses', lights, { cullRanges: true, rangeSize: 12, rangePadding: lensStep });
+  assert.equal(lights.parent, group);
+  assert.equal(lights.position.y, 0);
   for (const phase of ['r', 'y', 'g']) {
     show({ brambleton: phase, saintPauls: phase });
     for (const lens of lights.children) {
       const { index, attributes, drawRange } = lens.geometry;
       assert.ok(index.count > attributes.position.count);
-      const center = new Vector3().fromBufferAttribute(attributes.position, 0);
-      center.y += lights.position.y + lens.position.y;
-      chunks.update(center, view.setFromCenterAndSize(center, new Vector3(0.04, 0.04, 0.04)));
-      assert.equal(lens.visible, true);
-      assert.deepEqual(drawRange, { start: 0, count: 36 });
+      assert.ok(box.containsBox(new Box3().setFromObject(lens)));
+      // The first and last discs must each survive a cut at their lit
+      // position while the intervening lanes drop out of the index.
+      for (const vertex of [0, attributes.position.count - 14]) {
+        const center = lens.localToWorld(new Vector3().fromBufferAttribute(attributes.position, vertex));
+        chunks.update(center, view.setFromCenterAndSize(center, new Vector3(0.04, 0.04, 0.04)));
+        assert.equal(lens.visible, true);
+        assert.deepEqual(drawRange, { start: 0, count: 36 });
+        assert.equal(index.getX(0), vertex + 1);
+      }
     }
   }
 });
@@ -2110,7 +2115,7 @@ test('traffic signal steel skips gaps between junctions and keeps pole, arm and 
   const { group, spans, rangeSize } = buildSignals({ disc() {} });
   const spanSizes = rangeSize(spans);
   const chunks = new CityChunks(new Group(), []);
-  chunks.addStatic('signals', group, { cullRanges: true, rangeSize });
+  chunks.addStatic('signals', group, { cullRanges: 'compactUnion', rangeSize });
   assert.equal(spanSizes.reduce((sum, n) => sum + n, 0) * 3, spans.geometry.index.count);
   assert.ok(spans.geometry.index.count > spans.geometry.attributes.position.count);
   const box = (x, y, z) => new Box3().setFromCenterAndSize(new Vector3(x, y, z), new Vector3(0.4, 0.4, 0.4));
@@ -2118,15 +2123,17 @@ test('traffic signal steel skips gaps between junctions and keeps pole, arm and 
   const gap = box(0, 2, -140);
   chunks.update(position, gap, box(0, 2, 100));
   assert.equal(spans.visible, false);
+  const original = spans.geometry.index.array.slice();
   const fittings = [box(-122, 2, -118.5), box(-121.5, 6.75, -116.75), box(-121.05, 5.8, -115.18)];
   let start = 0;
   for (const [i, fitting] of fittings.entries()) {
     const count = spanSizes[i] * 3;
-    chunks.update(position, gap, fitting);
-    assert.equal(spans.visible, true);
-    assert.deepEqual(spans.geometry.drawRange, { start, count });
-    chunks.update(position, fitting, gap);
-    assert.deepEqual(spans.geometry.drawRange, { start, count });
+    for (const [view, sun] of [[gap, fitting], [fitting, gap]]) {
+      chunks.update(position, view, sun);
+      assert.equal(spans.visible, true);
+      assert.deepEqual(spans.geometry.drawRange, { start: 0, count });
+      assert.deepEqual(spans.geometry.index.array.subarray(0, count), original.subarray(start, start + count));
+    }
     start += count;
   }
 });
@@ -2141,7 +2148,7 @@ test('fixed signals share a draw but trim each light and pedestrian symbol for c
   assert.equal(fixed.material.vertexColors, true);
   assert.equal(rangeSize(fixed).reduce((sum, n) => sum + n, 0) * 3, fixed.geometry.index.count);
   const chunks = new CityChunks(new Group(), []);
-  chunks.addStatic('signals', group, { cullRanges: true, rangeSize });
+  chunks.addStatic('signals', group, { cullRanges: 'compactUnion', rangeSize });
   const box = (x, y, z) => new Box3().setFromCenterAndSize(new Vector3(x, y, z), new Vector3(1, 1, 1));
   const position = { x: 200, z: 90 };
   const gap = box(200, 2.7, 95);
@@ -2169,8 +2176,8 @@ test('fixed signals share a draw but trim each light and pedestrian symbol for c
   }
   for (const [view, sun] of [[symbol, lens], [lens, symbol]]) {
     chunks.update(position, view, sun);
-    // The two endpoints enclose one intervening ten-triangle red lens.
-    assert.equal(drawRange.count, (10 + 10 + 29) * 3);
+    // Skip the intervening ten-triangle lens between the two endpoints.
+    assert.equal(drawRange.count, (10 + 29) * 3);
   }
 });
 
@@ -2204,6 +2211,8 @@ test('transit lanes compact independently of the two shelters and parked buses k
   const buses = chunks.get(island).group.children.filter(child => child.isLOD);
   assert.equal(buses.length, 2);
   for (const key of chunks.chunks.keys()) if (![id, island, kiosk].includes(key)) chunks.chunks.delete(key);
+  const bend = new Box3(new Vector3(292, -2, 117), new Vector3(314, 0, 141));
+  checkPavingTiers(chunks, lanes.group, bend);
   const camera = new PerspectiveCamera(50), bus = buses[0], at = bus.getWorldPosition(new Vector3());
   for (const [offset, level] of [[5, 0], [30, 1], [85, 2], [75, 2], [65, 1], [25, 1], [20, 0]]) {
     camera.position.copy(at).x += offset;

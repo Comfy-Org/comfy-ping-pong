@@ -387,12 +387,6 @@ export class Ground {
     this.showSignals = signals.show;
     this.trafficTime = 0;
     this.trafficSignals = junctionPhase(0);
-    signals.lights.position.y = STREET;
-    // Measure each moving disc at amber before setting the initial phase.
-    // Red and green sit one socket above and below that position.
-    this.chunks.addStatic('signal-lenses', signals.lights, {
-      cullRanges: true, rangeSize: 12, rangePadding: signals.lensStep,
-    });
     this.showSignals(this.trafficSignals);
     this.colliders.push(...signals.colliders);
     return avenues.bays;

@@ -151,7 +151,7 @@ export function buildSignals(shadows) {
   const spans = signalMesh(mergeGeometries(steel.list), granite(), 'Traffic signal spans');
   const geometry = indexedCasting(fixed.list.map((part, i) => [part, tints[i]]));
   const symbols = signalMesh(geometry, fixedSignals(), 'Fixed traffic and pedestrian signals');
-  group.add(heads, spans, symbols);
+  group.add(heads, spans, symbols, lights);
   // All heads on a circuit change together. Move just the lit discs over
   // the fixed dark sockets, one draw per direction for all three phases.
   const headsByRoad = Array.from(circuits, ([road, parts]) => {
@@ -167,6 +167,6 @@ export function buildSignals(shadows) {
     }
   }
   // Keep each walk symbol and its head together, and each lens separate.
-  const rangeSize = mesh => mesh === spans ? spanSizes : lightSizes;
+  const rangeSize = mesh => mesh === spans ? spanSizes : mesh === symbols ? lightSizes : 12;
   return { group, colliders, show, spans, rangeSize, lights, lensStep };
 }
