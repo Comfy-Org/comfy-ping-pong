@@ -55,10 +55,9 @@ const lampHardware = mesh => mesh.material === lampIron() ? 'mid' : mesh.materia
 export const stationProps = filteredProps(castingRows, mesh =>
   mesh.geometry instanceof PlaneGeometry ? false : mesh.userData.lodLimit ?? true);
 
-// Sidewalk fittings share the avenue thresholds. Individual castings
+// Sidewalk fittings share the closer casting thresholds. Individual castings
 // can stop searching once no further corners can be reused.
-const fittingLimit = mesh => mesh.userData.lodLimit ?? true;
-export const sidewalkProps = filteredProps(avenueProps, fittingLimit);
+export const sidewalkProps = filteredProps(castingRows, mesh => mesh.userData.lodLimit ?? true);
 
 // Fully indexed parking hardware, trunks and shoots need no remapping.
 const unindexedProps = filteredProps(avenueProps, mesh => !mesh.geometry.index);
@@ -142,9 +141,9 @@ function plazaPodium(shadows) {
   return {
     id: 'plaza-podium', load: loadScope,
     bounds: { minX: -91, maxX: 127, minZ: -128, maxZ: 101, minY: -3.1, maxY: 4 },
-    // The borders run around several stairs. Let the sun and camera
-    // skip large gaps between flights in the same packed surface.
-    cullRanges: 'paged',
+    // Keep the visible flights and borders in one draw per surface.
+    // The camera and sun share the same ordered index across gaps.
+    cullRanges: 'compactUnion',
     rangeSize: mesh => size(mesh),
     build: ({ buildPodium, podiumRanges }, hallBox) => {
       const podium = buildPodium(PLAZA, plan.paths, hallBox, shadows);
@@ -163,7 +162,7 @@ function plazaGardens(shadows, benches) {
     bounds: { minX: -85, maxX: 99, minZ: -130, maxZ: 97, minY: -4, maxY: 13 },
     // Seats share one draw per fitting. Use the closer casting tiers
     // and keep camera-only seats out of the shadow draw.
-    ...filteredProps(castingRows, fittingLimit),
+    ...sidewalkProps,
     load: loadScope,
     build: ({ buildScopePlaza, gardenRanges }, arena) => {
       const gardens = buildScopePlaza(PLAZA, arena, shadows, benches);
@@ -239,12 +238,6 @@ export function streetChunks(street, shadows, benches, mass) {
     return { group };
   }
   const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
-  // Plates and tree guards have thousands of faces apiece. Keep the
-  // camera-only instances out of the sun draw across these long avenues.
-  const avenueFittings = { ...fittings, cullInstances: 'separate' };
-  // Use the closer casting tiers for crossing plates, guards and
-  // boulevard benches, retaining each fitting's search limit.
-  const crossingFittings = { load: fittings.load, ...filteredProps(castingRows, fittingLimit) };
   const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, compact, rangeLOD, pack }) => ({
     id, load, bounds: { minY: y, maxY: y, ...bounds },
     cameraOnly: true, rangeLOD, cullRanges: compact ? 'compact' : true,
@@ -346,7 +339,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'benches-saint-pauls',
       bounds: { minX: 109, maxX: 132, minZ: -121, maxZ: -60, minY: STREET - 0.1, maxY: STREET + 1 },
-      ...crossingFittings,
+      ...fittings,
       build: ({ boulevardBenches }, slabs) => boulevardBenches(plan.paths, slabs, shadows),
     },
     // Both the hall and the plaza contribute sites before installation.
@@ -571,7 +564,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'downtown-sidewalks',
       bounds: { minX: -610, maxX: 610, minZ: -630, maxZ: 900, minY: STREET - 0.1, maxY: STREET + 0.1 },
-      ...crossingFittings,
+      ...fittings,
       build: ({ downtownFittings }) => downtownFittings(street._sidewalkSites.downtown),
     },
     // Cull the Brambleton kerbs and tree wells together, independently
@@ -579,14 +572,14 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'brambleton-fittings',
       bounds: { minX: -435, maxX: 435, minZ: -270, maxZ: 42, minY: STREET - 0.1, maxY: STREET + 1.2 },
-      ...crossingFittings,
+      ...fittings,
       build: ({ brambletonFittings }) => brambletonFittings(street._sidewalkSites.brambleton),
     },
     // A narrow strip from the first bollards to the last tree grate.
     {
       id: 'granby-fittings',
       bounds: { minX: -185, maxX: -155, minZ: 68, maxZ: 695, minY: STREET - 0.1, maxY: STREET + 1 },
-      ...avenueFittings,
+      ...fittings,
       build: ({ granbyFittings }) => granbyFittings(street._sidewalkSites.granby),
     },
     // From the Brambleton corner to the southernmost refuge island.
@@ -594,7 +587,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'saint-pauls-fittings',
       bounds: { minX: 68, maxX: 342, minZ: -130, maxZ: 260, minY: STREET - 0.1, maxY: STREET + 1.3 },
-      ...crossingFittings,
+      ...fittings,
       build: ({ saintPaulsFittings }) => saintPaulsFittings(street._sidewalkSites.saintPauls),
     },
     // The river reaches past both ends of the quay. Cull each paint
