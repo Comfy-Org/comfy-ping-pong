@@ -5,12 +5,7 @@ import { CityMap } from '../CityMap.js';
 import { junctionPhase, norfolkRoutes } from './Traffic.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, MEWS, PLAZA, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
-import { Shadows } from './Shadows.js';
-import { BlockMassing, Flat, Massing } from './geometry.js';
-import * as surface from './materials.js';
-import { Parts } from './landmarks/parts.js';
 import { assemblyDrive, platformRise, warehouseDrive } from './MonticelloLayout.js';
-import { streetChunks } from './streetChunks.js';
 import { isTransitCenter } from './TransitLayout.js';
 import { STREET } from './landmarks/PodiumLevels.js';
 import { waterfront, waterfrontFloor, waterfrontZone } from './WaterfrontLayout.js';
@@ -110,18 +105,19 @@ export class Ground {
   // ------------------------------------------------------------------ build
 
   async _build() {
-    const shadows = new Shadows(), benches = [], mass = new BlockMassing();
-    this.chunks = streetChunks(this, shadows, benches, mass);
-    const [people] = await Promise.all([
+    const [build, people] = await Promise.all([
+      import('./StreetBuild.js').then(module => module.prepareStreet(this)),
       WITH_PEDESTRIANS ? import('./Pedestrians.js') : null,
-      this.chunks.prefetch(),
       breathe(),
     ]);
+    const { shadows } = build;
+    this.chunks = build.chunks;
+    this._finishes = build.finishes;
     this._makePedestrians = people?.norfolkPedestrians;
     this._lights();
     this._sky();
     await breathe();
-    await this._land();
+    await this._land(build);
     await breathe();
     // These districts contribute to shared draws in street order.
     // Keep their footprint functions through the collision pass.
@@ -134,7 +130,7 @@ export class Ground {
       market: await this.chunks.prefetchId('downtown-paving'),
     };
     await this.chunks.preloadId('waterfront-ground');
-    const parkingBays = await this._streets(shadows, mass, districts);
+    const parkingBays = await this._streets(build, districts);
     // Build the park in paint order before finishing the shared massing.
     await this.chunks.preloadIds([
       'brambleton-fittings', 'granby-fittings', 'saint-pauls-fittings', 'town-point-furniture',
@@ -148,10 +144,10 @@ export class Ground {
       landing(time, camera);
     };
     await breathe();
-    await this._buildings(shadows, mass, parkingBays, districts);
+    await this._buildings(build, parkingBays, districts);
     await breathe();
     await this.chunks.preloadIds(['arena', 'pavilion', 'hall']);
-    await this._landmarks(shadows);
+    await this._landmarks(build);
     await breathe();
     await this.chunks.preloadIds(['lamps-downtown', 'railings-granby', 'railings-quay']);
     await this.chunks.preloadIds(['trees-downtown', 'trees-brambleton', 'trees-saint-pauls']);
@@ -258,7 +254,7 @@ export class Ground {
   }
 
   // Keep the Green above the mapped parks and below the parking lots.
-  async _land() {
+  async _land({ Flat }) {
     await this.chunks.preloadId('map-ground');
     const { GREEN } = await this.chunks.prefetchId('green-turf');
     const green = plan.areas.find(a => a.id === GREEN);
@@ -267,7 +263,8 @@ export class Ground {
   }
 
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
-  async _streets(shadows, mass, { east, boush, market, quay, scope, blocks }) {
+  async _streets(build, { east, boush, market, quay, scope, blocks }) {
+    const { shadows, mass, Flat, Massing, Parts, entranceGlass } = build;
     const { paveApproach, plazaApproach, plazaFork, garagePlanting } = scope;
     const fittings = await this.chunks.prefetchId('monticello-platform');
     const { AvenueSlabs, sidewalkSites, brambletonCrossings, inletSeat, saintPaulsCrossings, boulevardWalk } = fittings;
@@ -347,7 +344,7 @@ export class Ground {
       avenues, tracks, kerbs, roadway, shrubs,
       // Install the glass first, in its own camera-only draw order.
       addWindbreaks: panes => {
-        const screens = new THREE.Mesh(panes.geometry(), surface.entranceGlass());
+        const screens = new THREE.Mesh(panes.geometry(), entranceGlass());
         screens.name = 'Monticello platform windbreaks';
         screens.position.y = STREET;
         this.chunks.addStatic('monticello-windbreaks', screens, SCREEN_RANGES);
@@ -473,7 +470,8 @@ export class Ground {
   }
 
   /** Every footprint but the two landmarks', drawn up to its height: one mesh, and its outlines over it. */
-  async _buildings(shadows, mass, parkingBays, { east, boush, market, quay, scope, blocks }) {
+  async _buildings(build, parkingBays, { east, boush, market, quay, scope, blocks }) {
+    const { shadows, mass, Massing, Parts, TONES: T, FRONTAGE } = build;
     const { canopyId, exhibitionCanopy } = scope;
     const { cinemaFootprint, greenFront, marketFront, macArthurMemorial, fountainId, fountainPark } = market;
     const { addCharlotte, academyId, buildAcademy, bankFootprint, bankId, hotelFootprint, residenceInn } = boush;
@@ -498,7 +496,6 @@ export class Ground {
     const brambleton = new Brambleton(mass, limestone);
     const eastSurfaces = { glass: towerPanes, formwork: granby.formwork, shingles: brambleton.shingles, decks: roofDecks };
     const pick = (list, id) => list[(Math.imul(id, 2654435761) >>> 0) % list.length];
-    const T = surface.TONES;
     let n = 0;
     for (const b of plan.buildings) {
       if (b.id === SCOPE_ARENA || b.id === CHRYSLER_HALL) continue;
@@ -599,7 +596,7 @@ export class Ground {
       const nearby = facesPlaza(b);
       const tone = pick(nearby ? wallTones(b, tones) : tones, b.id);
       const distant = !nearby && b.area > 110 && b.top >= 5 && !base && b.kind !== 'roof';
-      const roof = nearby || distant ? pick(surface.FRONTAGE.roofs, b.id) : null;
+      const roof = nearby || distant ? pick(FRONTAGE.roofs, b.id) : null;
       const fountain = b.id === fountainId && fountainPark(mass, b, eastSurfaces);
       const outline = fountain ? fountain.outline : b.id === 407402658 ? cinemaFootprint(b.ring) :
         b.id === 407402930 ? hotelFootprint(b.ring) : b.id === 407401930 ? marinerFootprint(b.ring) : b.ring;
@@ -636,7 +633,7 @@ export class Ground {
     await this.chunks.preloadId('outlines', mass);
   }
 
-  async _landmarks(shadows) {
+  async _landmarks({ shadows, Flat }) {
     this.arena = this.chunks.get('arena');
     this.hall = this.chunks.get('hall');
     this.colliders.push(...this.chunks.get('pavilion').colliders);
@@ -763,9 +760,9 @@ export class Ground {
     }
     // Capture once at street height between the two rows of shop windows.
     this._streetProbe = capture(new THREE.Vector3(-168.6, STREET + 1.65, 188), this._shopGlass);
-    this._shopGlass.material = surface.shopGlass(this._streetProbe.texture);
+    this._shopGlass.material = this._finishes.shopGlass(this._streetProbe.texture);
     this._probe = capture(this.gardens.surface.position, this.gardens.group);
-    this.gardens.surface.material = surface.pool(this._probe.texture);
+    this.gardens.surface.material = this._finishes.pool(this._probe.texture);
     // The pool sees the whole hall, including the very glass that
     // would reflect it. Capture the street and dome from the gallery
     // instead, with the near colonnade handled by the glazing shader.
@@ -773,7 +770,7 @@ export class Ground {
       this._hallProbe = capture(this.hall.galleryView, this.hall.group);
       this.hall.reflect(this._hallProbe.texture);
     }
-    if (this._towerGlass) this._towerGlass.material = surface.towerGlass(this._probe.texture);
+    if (this._towerGlass) this._towerGlass.material = this._finishes.towerGlass(this._probe.texture);
   }
 
   // ------------------------------------------------------------------ in and out
@@ -791,7 +788,7 @@ export class Ground {
     this._stopWatching = this.chunks.watch(g.scene, g.camera, this.sun);
     // Keep moving cars out of the static reflection probes. Reuse the fleet on re-entry.
     if (!this.traffic) {
-      const finishes = surface.trafficFinishes(this._streetProbe.texture);
+      const finishes = this._finishes.trafficFinishes(this._streetProbe.texture);
       this.traffic = this._makeTraffic(this.group, norfolkRoutes, {
         enabled: ex.trafficEnabled ?? (new URLSearchParams(location.search).get('traffic') !== '0'),
         finishes,

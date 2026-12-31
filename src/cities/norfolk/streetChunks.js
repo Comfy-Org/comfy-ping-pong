@@ -87,7 +87,7 @@ const loadDowntown = () => import('./DowntownLandmarks.js');
 const loadBlocks = () => import('./DowntownBlocks.js');
 const loadTownPoint = () => import('./TownPointDistrict.js');
 const loadScope = () => import('./ScopeDistrict.js');
-const loadRailings = () => import('./props/WatersideRailings.js');
+const loadStreetProps = () => import('./props/StreetProps.js');
 
 // All ground layers share one paint order. CityChunks
 // tests their world bounds instead of the often city-wide mesh sphere.
@@ -198,7 +198,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // The indexed castings already share adjacent corners. Only collapsed
     // faces at the ends of the turned profiles need filtering.
     instanceLOD: midLOD,
-    load: loadRailings,
+    load: loadStreetProps,
     build: ({ railingCastings, buildWatersideRailings }) => {
       castings ??= railingCastings();
       const result = buildWatersideRailings(shadows, section, castings);
@@ -762,7 +762,7 @@ export function streetChunks(street, shadows, benches, mass) {
       bounds: { minX: -175, maxX: -5, minZ: 285, maxZ: 405, minY: -2, maxY: 3 },
       // Only the brass bands gain vertex reuse beyond the mid tier.
       ...filteredProps(streetProps, mesh => mesh.material === lampIron() ? 'mid' : lampHardware(mesh)),
-      load: () => import('./props/WatersideLamps.js'),
+      load: loadStreetProps,
       build: ({ buildWatersideLamps }) => {
         const result = buildWatersideLamps(shadows);
         street.colliders.push(...result.colliders);
@@ -782,7 +782,7 @@ export function streetChunks(street, shadows, benches, mass) {
       // each bed so the camera and sun can trim mulch below tall flowers.
       cullRanges: true,
       rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 2, 2048),
-      load: () => import('./props/Trees.js'),
+      load: loadStreetProps,
       build: ({ buildTrees }) => {
         street.trees = buildTrees(street.treeSites(), street.podium?.groundAt, shadows);
         return street.trees;
@@ -792,14 +792,14 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'trees-brambleton',
       bounds: { minX: -440, maxX: 440, minZ: -280, maxZ: 50, minY: -4, maxY: 16 },
       ...unindexedProps,
-      load: () => import('./props/BrambletonTrees.js'),
+      load: loadStreetProps,
       build: ({ brambletonTrees }) => treeRow('Brambleton trees', street.trees.avenue, brambletonTrees),
     },
     {
       id: 'trees-saint-pauls',
       bounds: { minX: -100, maxX: 440, minZ: -440, maxZ: 440, minY: -4, maxY: 16 },
       ...unindexedProps,
-      load: () => import('./props/BoulevardTrees.js'),
+      load: loadStreetProps,
       build: ({ boulevardTrees }) => treeRow('Saint Pauls trees', street.trees.boulevard, boulevardTrees),
     },
   ].filter(Boolean), { shareLoads: true });

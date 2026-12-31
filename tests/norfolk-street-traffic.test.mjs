@@ -4,13 +4,17 @@ import test from 'node:test';
 import { Group, Texture } from 'three';
 
 // Keep this import test isolated from tests that already loaded the models.
-test('Norfolk waits for the street fittings before loading the fleet', async t => {
+test('Norfolk defers the street builders until play and the fleet until fittings load', async t => {
   if (!modules.registerHooks) return t.skip('module.registerHooks unavailable');
   const models = new URL('../src/vehicles/Cars.js', import.meta.url).href;
+  const builders = new Set(['StreetBuild', 'streetChunks', 'geometry', 'materials', 'landmarks/parts']
+    .map(name => new URL(`../src/cities/norfolk/${name}.js`, import.meta.url).href));
+  const loaded = [];
   let loads = 0;
   const hook = modules.registerHooks({
     load(url, context, next) {
       if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
+      if (builders.has(url)) loaded.push(url);
       if (url === models) loads++;
       return next(url, context);
     },
@@ -18,6 +22,9 @@ test('Norfolk waits for the street fittings before loading the fleet', async t =
   t.after(() => hook.deregister());
 
   await import('../src/cities/norfolk/world.js');
+  assert.deepEqual(loaded, []);
+  await import('../src/cities/norfolk/StreetBuild.js');
+  assert.deepEqual(new Set(loaded), builders);
   const { streetChunks } = await import('../src/cities/norfolk/streetChunks.js');
   const group = new Group();
   const chunks = streetChunks({ group });
@@ -45,4 +52,17 @@ test('Norfolk waits for the street fittings before loading the fleet', async t =
   }
   traffic.setEnabled(true);
   assert.ok(traffic.vehicles.every(car => car.obj.visible));
+});
+
+test('street props share a download while keeping independent installation', async () => {
+  const { streetChunks } = await import('../src/cities/norfolk/streetChunks.js');
+  const group = new Group(), chunks = streetChunks({ group });
+  const ids = ['lamps-downtown', 'railings-granby', 'railings-quay',
+    'trees-downtown', 'trees-brambleton', 'trees-saint-pauls'];
+  const source = chunks.chunks.get(ids[0]).source;
+  assert.ok(source);
+  for (const id of ids) assert.equal(chunks.chunks.get(id).source, source);
+  await chunks.prefetchId(ids[0]);
+  assert.equal(group.children.length, 0);
+  for (const id of ids) assert.equal(chunks.get(id), undefined);
 });
