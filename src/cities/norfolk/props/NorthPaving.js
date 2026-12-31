@@ -435,3 +435,40 @@ function theatrePot(mass, p) {
     mass.loft(circle(c, 0.152, 6), circle(c, 0.036, 6), top, top + 0.125, leafTints[1], { cap: true });
   }
 }
+
+// The half-round canopy marks the sixth of seven College Place bays.
+// Keep the planter rims against the pilasters. The street side of
+// this short brick walk is too narrow for a freestanding planting bed.
+export function collegeFront(mass, clay, borders, { point, length }, south, verge) {
+  const pitch = length / 7, x = pitch * 5.5;
+  const block = stonework(mass, point);
+  const mat = pitch / 2 - 1.21;
+  block(x - mat, x + mat, -0.51, 0.43, 0, 0.015, t.tires, 0.008);
+  for (const side of [-1, 1]) theatrePot(mass, point(x + side * (pitch / 2 - 0.19), 0.53));
+  // Return the brick bond to the recessed doors and pick up the
+  // staggered edge of the curb at the two changes in wall finish.
+  clay.shape([point(x - 1.37, -0.84), point(x + 1.37, -0.84), point(x + 1.37, 0.26), point(x - 1.37, 0.26)]);
+  for (let bay = 1; bay <= 4; bay++) {
+    const wall = point(pitch * bay);
+    const bank = edgeFrame(south[bay], south[bay + 1]);
+    banks(mass, borders, [wall, projectToWalk(wall, bank.point, -0.8)], 0, [1], false);
+  }
+  const foot = point(pitch * 6.6, 0.54);
+  mass.loft(circle(foot, 0.238, 12), circle(foot, 0.213, 12), 0, 0.115, t.precast, { cap: true });
+  globeLamp(mass, foot, t.awnings[1], t.patina);
+
+  // Two low planting strips on the broader verge opposite. Leave
+  // a full bay of brick between them for access from the curb.
+  const bed = stonework(mass, verge.point);
+  for (const start of [5, 14.5]) {
+    bed(start, start + 4.8, -2.31, -1.53, 0, 0.055, t.stone, 0.015);
+    bed(start + 0.08, start + 4.72, -2.23, -1.61, 0.055, 0.061, t.bronze);
+    for (let i = 0; i < 9; i++) {
+      const centre = verge.point(start + 0.4 + i * 0.5, -1.92 + 0.054 * Math.sin(i * 4));
+      const rim = r => circle(centre, r, 7);
+      const height = 0.21 + 0.054 * Math.cos(i * 2 + start);
+      mass.loft(rim(0.17), rim(0.29), 0.061, height, leafTints[i % 3]);
+      mass.loft(rim(0.29), rim(0.1), height, height + 0.14, leafTints[(i + 1) % 3], { cap: true });
+    }
+  }
+}

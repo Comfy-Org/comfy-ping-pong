@@ -2,8 +2,8 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 import { churchyardWalk } from './ChurchyardWalk.js';
 import { courtTurn, northCorners, shopWalk } from './NorthCorners.js';
 import { carriagewayEdges } from '../Median.js';
-import { shopApron } from './NorthLandings.js';
-import { avenueWell, courtFrontage, deckLanding, hotelLanding, shopPaving, tazewellGarden, theatreWalk, vergeFlags, visitorLanding } from './NorthPaving.js';
+import { collegeAprons, shopApron } from './NorthLandings.js';
+import { avenueWell, collegeFront, courtFrontage, deckLanding, hotelLanding, shopPaving, tazewellGarden, theatreWalk, vergeFlags, visitorLanding } from './NorthPaving.js';
 import { arcadeBand, avenueBank, avenueGutter, cumberlandBank, cumberlandWell, northGutter, towerApron } from './NorthVerges.js';
 import { banks, panels } from './WalkRuns.js';
 
@@ -79,14 +79,17 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   // Close the missing stretch from the Boush crossing to the dogleg.
   // The wide mouth narrows asymmetrically. Use the same edges for
   // the asphalt, stone and clay to suppress both round road ends.
-  const collegeNorth = [[-290.6, 424.27], [-285.3, 424.44], [-280.2, 424.89],
-    [-274.9, 425.62], [-270.3, 425.97], [-265.3, 425.99]];
+  const collegeNorth = [[-290.6, 424.27], [-285.3, 424.86], [-280.2, 424.82],
+    [-275, 424.88], [-270.3, 425.6], [-265.3, 425.94]];
   const collegeSouth = [[-290.6, 431.79], [-285.3, 431.93], [-280.2, 431.8],
     [-274.9, 431.38], [-270.3, 431.1], [-265.3, 430.99]];
   crossingBed.shape([...collegeNorth, ...collegeSouth.slice().reverse()]);
-  banks(mass, borders, collegeNorth, 0, [1]);
-  banks(mass, borders, collegeSouth, 0, [-1]);
-  pave([path(1492978535)[0], path(1492978535)[1]]);
+  // Leave the crossing flush and meet the start of the Granby taper
+  // once the verge is deep enough for the standing stones.
+  banks(mass, borders, collegeNorth.slice(0, 2), 0, [1], false);
+  banks(mass, borders, collegeNorth.slice(1, 4), 0, [1]);
+  const walk = path(1492978535);
+  pave(walk.slice(0, 2));
   clay.shape([...collegeNorth, [-265.3, 421.75], [-290.6, 422]]);
   // A continuous apron turns under the clipped corner and runs
   // back to the door reveals. Both ladder landings stay at grade.
@@ -98,22 +101,14 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   shop([[-290.14, 438.1], [-290.15, 508.16]], 1.88);
   apron(college, dogleg, 7.6);
   apron(service, service.pts, 1.32);
-  pave(path(1492978535).slice(1, 5));
-  pave([[-224.5, 430.98], [-204, 431.02]]);
-  shop([[-265.3, 432.55], [-234.23, 432.12], [-230.75, 431.57]], 1.94);
+  const collegeShops = [[-265.3, 432.55], [-234.23, 432.12], [-230.75, 431.57]];
+  shop(collegeShops, 1.94);
   brick.shape([[-224, 432], [-204, 432], [-204, 438], [-224, 438]]);
-  // Turn the two granite gutters down the lane. Offset the bends
-  // independently as the west bank sits higher on the dogleg.
-  banks(mass, borders, [[-265.3, 430.99], [-234.23, 430.52], [-231.52, 430.09],
-    [-230.99, 430.18], [-230.7, 430.58], [-230.56, 431.86], [-229.98, 462]], 0, [-1]);
-  banks(mass, borders, [[-223.98, 462], [-224.56, 431.86], [-224.65, 429.98],
-    [-224.5, 429.41], [-224.1, 429.01], [-223.48, 428.77], [-204, 428.82]], 0, [-1]);
-  curb(college, [dogleg[0], dogleg[1], [-231.12, 427.52]], 1);
-  curb(college, [[-224.45, 426.43], dogleg[3], [-214.56, 426.29]], 1);
   drive(college, dogleg);
   drive(service);
-  const opposite = road(625191259);
-  drive(opposite, opposite.pts.slice(0, 3));
+  collegeAprons({ mass, borders, trim, gutter, pave, crossingBed }, collegeSouth, walk, service);
+  const heights = plan.buildings.find(b => b.id === 408624593).ring;
+  collegeFront(mass, clay, borders, edgeFrame(heights[9], heights[10]), collegeSouth, edgeFrame(walk[1], walk[2]));
 
   // West Tazewell. Carry the return from Duke to the paired crossings,
   // leaving the drive through the middle of the block at street level.
