@@ -174,14 +174,15 @@ export function rimPanel(radius, beam, lip, soffit, rim, span) {
   // entire overhang with a horizontal soffit.
   const edge = lip - radius;
   const seat = beam - radius;
-  // Above the head there is one uninterrupted battered face.
-  // Break the shadow at the bearing, then splay all the way to
-  // the narrow projecting nose just under the pale metal coping.
+  // The low view between the forks shows two distinct planes. Roll
+  // the underside out to a recessed drip, then turn up to the deep
+  // sloping fascia. Leave the original gutter and blade seats fixed.
   const outline = [[0, .24], [seat - 1.56, .24], [seat - 1.46, .19],
     [seat + .05, .19], [seat + .11, .25], [seat + .11, .34],
     [seat + .18, .34], [seat + .24, .27],
-    [edge - .22, h - .41], [edge - .10, h - .34],
-    [edge - .04, h - .29], [edge, h - .24], [edge, h - .10],
+    [edge - .54, .48], [edge - .48, .53], [edge - .48, .61],
+    [edge - .39, .61], [edge - .36, .54], [edge - .26, .54],
+    [edge - .21, .58], [edge, h - .10],
     // Follow the underside of the trough back over the inclined face.
     [edge - .29, h - .10], [edge - .63, h - .56],
     [seat - .13, h - .59], [0, .67]];
@@ -210,11 +211,12 @@ export function rimPanel(radius, beam, lip, soffit, rim, span) {
       (radial * cos + tangent * sin) / len);
     const contact = 1 - THREE.MathUtils.smoothstep(Math.abs(u), headWidth, headWidth + 0.69);
     const rise = THREE.MathUtils.smoothstep(y, 0.1, h - 0.18);
-    // Let the top of the sloping bank catch reflected light, with
-    // tight contact shade confined to the seat over each blade.
+    // Keep the underside cool and the drip in shadow all the way
+    // around the drum. The exposed fascia takes the afternoon light.
+    const drip = r > lip - .55 && r < lip - .35 && y < .62;
     const light = Math.abs(along) > .9 ? .42
       : bearing ? .48 - .21 * contact
-        : normal.getY(i) < -.9 ? .39 : (.68 + .55 * rise) * (1 - .26 * contact * (1 - rise));
+        : drip ? .29 : normal.getY(i) < -.9 ? .63 : (.73 + .42 * rise) * (1 - .26 * contact * (1 - rise));
     uv.setXY(i, u / 4, (y + r - radius) / 8);
     tone.push(light, light, light * (1 - 0.06 * rise));
   }

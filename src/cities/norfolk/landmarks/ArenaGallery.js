@@ -9,11 +9,13 @@ import { Parts } from './parts.js';
 // The entrance level stays within the mapped drum. Only the
 // canopy lips and the upper frames project above the public walk.
 const GALLERY = 3.96;
-// Six vertical plates per bay, on the same rays as the paired doors.
-// Return toward the fork on both sides of the two centre lights.
-// The inner floor, rails and stair openings keep their own subdivision.
-const INSETS = [0.64, 0.29, 0.16, 0.12, 0.16, 0.29, 0.64];
-const PANES = INSETS.length - 1;
+// The upper plates follow one circle. Only the lower glazing
+// returns to the recessed door jambs at the ends of each bay.
+// https://homepages.bluffton.edu/~sullivanm/virginia/norfolk/scope/scope.html
+const GLASS = 0.16;
+const LOWER = [0.64, 0.46, 0.4, 0.4, 0.4, 0.46, 0.64];
+const PANES = LOWER.length - 1;
+const projection = station => station === 0 ? 0.36 : 0.275;
 const DIVISIONS = 8;
 
 export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolBay, walkRadius) {
@@ -32,44 +34,45 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
     parts.add(geo, cx, y + h / 2, cz);
   };
 
-  const head = 3.14, sill = GALLERY - 0.29, lintel = height - 0.4;
-  const transom = sill + 0.55 * (lintel - sill);
+  const head = 3.14, sill = GALLERY - 0.14, lintel = height - 0.4;
+  const transom = sill + 0.58 * (lintel - sill);
 
   // The transom sits on one plane of bronze glass. Keep its normal
   // continuous so the reflected forks run unbroken up to the beam.
   function pane(a, left, right, lower) {
-    const rows = lower ? 3 : 8;
-    const sheet = new THREE.PlaneGeometry(1, 1, 1, rows);
-    const p = sheet.attributes.position;
+    // Sample the edge shadows at the actual aluminium channels.
+    // The sky reflection runs across the full plate, with a narrow
+    // dark return to either side and a deeper band under the eave.
+    const levels = lower ? [0.32, 0.57, 1.7, head - 0.35, head]
+      : [sill, sill + 0.34, 6.1, transom - 0.25, transom, transom + 0.25,
+        lintel - 1.64, lintel - 0.44, lintel];
+    const sheet = new THREE.PlaneGeometry(1, 1, 3, levels.length - 1);
+    const { position, normal } = sheet.attributes;
     const colors = [];
-    // The folded bronze plates alternate between the bright open
-    // plaza and the shaded back of the nearest concrete web.
-    const rake = (right - left) / (radius * arc);
-    const exposure = 1 - 0.21 * Math.abs(rake) / 0.16;
-    for (let row = 0; row <= rows; row++) {
-      const h = 1 - row / rows;
-      const y = lower ? THREE.MathUtils.lerp(0.32, head, h) : THREE.MathUtils.lerp(sill, lintel, h);
-      // The bronze reads warm at pavement level. Above the dark
-      // apron it catches sky, then falls into the collector shadow.
-      const sky = lower ? 0 : THREE.MathUtils.smoothstep(h, 0.08, 0.63);
-      const rim = lower ? 1 : 1 - 0.59 * THREE.MathUtils.smoothstep(h, 0.76, 1);
-      const rail = lower ? 1 : 0.74 + 0.26 * Math.min(1, Math.abs(y - transom));
-      const light = rim * rail * (lower ? 0.62 : 1.16) * (0.65 + 0.48 * Math.sin(Math.PI * h));
-      for (const depth of [right, left]) {
-        const value = light * exposure * (1.25 - 0.72 * depth);
-        colors.push(value * (3.55 - 1.16 * sky), value * (2.24 + 0.87 * sky), value * (1.39 + 1.86 * sky));
+    const [x, , z] = at(a, left, 0), [u, , v] = at(a + arc, right, 0);
+    const width = Math.hypot(u - x, v - z), margin = 0.21 / width;
+    const exposure = 1 - Math.abs(right - left) / width;
+    let k = 0;
+    for (let row = levels.length - 1; row >= 0; row--) {
+      const y = levels[row];
+      const sky = THREE.MathUtils.smoothstep(y, sill, transom);
+      const shade = 1 - 0.75 * THREE.MathUtils.smoothstep(y, lintel - 1.64, lintel);
+      const rail = lower ? Math.min(y - 0.32, head - y) : Math.min(y - sill, Math.abs(y - transom));
+      const light = exposure * shade * (0.52 + 0.48 * THREE.MathUtils.smoothstep(rail, 0, 0.27));
+      for (const t of [0, margin, 1 - margin, 1]) {
+        const value = light * (t === 0 || t === 1 ? 0.48 : 1) * (lower ? 0.48 : 1);
+        colors.push(value * (3.2 - 1.4 * sky), value * (2.64 + 1.46 * sky), value * (2.46 + 2.32 * sky));
+        normal.setXYZ(k, (v - z) / width, 0, (x - u) / width);
+        position.setXYZ(k++, THREE.MathUtils.lerp(u, x, t), y, THREE.MathUtils.lerp(v, z, t));
       }
-      p.setXYZ(row * 2, ...at(a + arc, right, y));
-      p.setXYZ(row * 2 + 1, ...at(a, left, y));
     }
-    sheet.computeVertexNormals();
     sheet.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     panes.add(sheet);
   }
 
   // The granite toe and the display head follow the same chords.
   function lowerBay(start) {
-    const posts = INSETS.map((inset, j) => ({ angle: start + j * arc, inset: Math.max(0.34, inset) }));
+    const posts = LOWER.map((inset, j) => ({ angle: start + j * arc, inset }));
     const strip = (batch, rear, section) => {
       const cols = posts.length - 1, rows = section.length - 1;
       const g = new THREE.BoxGeometry(1, 1, 1, cols, rows, 1);
@@ -88,10 +91,15 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
     for (let i = 0; i < posts.length - 1; i++) {
       const { angle, inset } = posts[i], next = posts[i + 1];
       pane(angle, inset, next.inset, true);
-      // Carry the backs of the uprights to the two existing rails.
+      // Hold the inside edge on the concourse rails. Splay only the
+      // head out to the gallery, above the clear walking height.
+      const [x, , z] = at(angle, 1.06, 0), yaw = Math.PI / 2 - angle;
       const depth = 1.06 - inset + 0.25;
-      box(fins, angle, 1.06 - depth / 2, 0, 0.15, head, depth);
-      box(frames, angle, inset - 0.25, 0.08, 0.078, head - 0.08, 0.04);
+      const shoulder = 1.06 - GLASS + projection(i);
+      fins.pier(x, z, yaw, [[0, 0.15, depth, 0, depth / 2],
+        [head - 0.32, 0.15, depth, 0, depth / 2], [head, 0.19, shoulder, 0, shoulder / 2]]);
+      frames.pier(x, z, yaw, [[0.08, 0.078, 0.04, 0, depth],
+        [head - 0.32, 0.078, 0.04, 0, depth], [head, 0.12, 0.058, 0, shoulder]]);
     }
     return posts;
   }
@@ -111,46 +119,32 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   // An annular edge beam spans the stairwells. The concrete floor
   // returns to the glazing only between the stair flights.
   course(decks, 4.58, GALLERY - 0.52, 0.52);
-  // Follow the six plate chords around each bay, returning to
-  // circular edges against the floor and the concrete ring beam.
+  // Start every folded metal section on the jamb ray. Positive
+  // distances project from the upper glass towards the plaza.
   const profile = (parts, section) => {
-    const count = bays * PANES;
-    const outline = section.map(([depth, y]) => new THREE.Vector2(radius - depth, y));
-    const g = new THREE.LatheGeometry(outline, count);
-    const p = g.attributes.position;
-    for (let j = 0; j <= count; j++) {
-      const post = count - j;
-      const angle = post * arc - step / 2;
-      for (let k = 0; k < section.length; k++) {
-        const [inset, y, follow = 1] = section[k];
-        p.setXYZ(j * section.length + k, ...at(angle, inset + INSETS[post % PANES] * follow, y));
-      }
-    }
-    g.computeVertexNormals();
-    parts.add(g);
+    const outline = section.map(([out, y]) => new THREE.Vector2(radius - GLASS + out, y));
+    parts.add(new THREE.LatheGeometry(outline, bays * PANES, Math.PI / 2 + step / 2), cx, 0, cz);
   };
-  // A dark recessed head under the concrete ring and a single
-  // narrow horizontal glazing bar between the upright frames.
-  profile(fins, [[2.02, height - 0.28, 0], [-0.23, height - 0.28],
-    [-0.35, height - 0.23], [-0.48, height - 0.15, 0],
-    [-0.48, height, 0], [2.02, height, 0]]);
-  profile(reveals, [[0.19, height - 0.43], [-0.12, height - 0.43],
-    [-0.22, height - 0.28], [0.19, height - 0.28]]);
-  profile(fins, [[0.12, transom - 0.059], [-0.12, transom - 0.059],
-    [-0.12, transom + 0.047], [0.12, transom + 0.078]]);
-  profile(frames, [[-0.12, transom - 0.033], [-0.148, transom - 0.022],
-    [-0.148, transom + 0.022], [-0.12, transom + 0.036]]);
+  profile(fins, [[-1.86, height - 0.28], [0.23, height - 0.28],
+    [0.35, height - 0.23], [0.64, height - 0.15], [0.64, height], [-1.86, height]]);
+  profile(reveals, [[-0.19, height - 0.43], [0.12, height - 0.43],
+    [0.22, height - 0.28], [-0.19, height - 0.28]]);
+  profile(fins, [[-0.12, transom - 0.046], [0.13, transom - 0.046],
+    [0.13, transom + 0.041], [-0.12, transom + 0.068]]);
+  profile(frames, [[0.13, transom - 0.029], [0.16, transom - 0.021],
+    [0.16, transom + 0.021], [0.13, transom + 0.032]]);
 
-  // Return the deep fascia to the slab behind the glass, with a thin
-  // top flashing and a shadow break along the lower edge.
-  profile(fins, [[1.68, head - 0.09, 0], [-0.12, head - 0.09],
-    [-0.18, head], [-0.18, sill], [0.04, sill + 0.03], [0.04, GALLERY], [1.68, GALLERY, 0]]);
-  profile(fins, [[-0.17, head + 0.018], [-0.22, head + 0.054],
-    [-0.22, sill - 0.053], [-0.17, sill - 0.032]]);
-  profile(frames, [[-0.18, head], [-0.235, head + 0.014],
-    [-0.235, head + 0.056], [-0.21, head + 0.072]]);
-  profile(metal, [[-0.18, sill - 0.05], [-0.234, sill - 0.046],
-    [-0.234, sill - 0.018], [0.04, sill + 0.038]]);
+  // Turn the bronze apron back under the gallery floor. The lower
+  // shadow line steps out over the recessed ground floor. The sloped
+  // sill above it continues uninterrupted across the five entrances.
+  profile(fins, [[-1.52, head - 0.09], [-0.16, head - 0.09],
+    [0.05, head], [0.05, sill], [-0.04, sill + 0.03], [-0.04, GALLERY], [-1.52, GALLERY]]);
+  profile(frames, [[0.04, head], [0.2, head + 0.038],
+    [0.2, head + 0.092], [0.04, head + 0.1]]);
+  profile(fins, [[0.04, sill - 0.11], [0.24, sill - 0.09],
+    [0.24, sill - 0.04], [-0.02, sill + 0.045]]);
+  profile(metal, [[0.24, sill - 0.075], [0.255, sill - 0.072],
+    [0.255, sill - 0.047], [0.24, sill - 0.04]]);
   // Handrail, floor trim and indirect lighting behind the glazing.
   course(metal, 1.18, GALLERY + 1.07, 0.08, true);
   course(frames, 1.18, GALLERY + 0.18, 0.08, true);
@@ -158,20 +152,21 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   course(light, 9.14, spring - 0.1, 0.09, true);
 
   // The dark spandrel sits between the two storeys. Carry each web
-  // across it, with the outside cap held just proud of the folded plate.
-  function galleryFin(angle, depth, station) {
-    const [x, , z] = at(angle, depth, 0), yaw = Math.PI / 2 - angle;
+  // across it, with the outside cap held just proud of the bronze plate.
+  function galleryFin(angle, station) {
+    const [x, , z] = at(angle, GLASS, 0), yaw = Math.PI / 2 - angle;
     const jamb = station === 0;
-    const width = jamb ? 0.18 : 0.124;
-    const front = jamb ? 0.41 : 0.26;
+    const width = jamb ? 0.164 : 0.11;
+    const front = projection(station);
     const section = (y, w, out) => [y, w, out + 0.18, 0, (out - 0.18) / 2];
     fins.pier(x, z, yaw, [
-      section(head, width, front),
+      section(head, 0.19, front), section(sill, width, front),
       section(lintel - 0.94, width, front), section(lintel, width + 0.086, front + 0.17),
     ]);
     const cap = (y, w, out) => [y, w, 0.058, 0, out];
     frames.pier(x, z, yaw, [
-      cap(head, width * 0.63, front), cap(lintel - 0.94, width * 0.63, front),
+      cap(head, 0.12, front), cap(sill, width * 0.63, front),
+      cap(lintel - 0.94, width * 0.63, front),
       cap(lintel, width * 0.63 + 0.05, front + 0.17),
     ]);
   }
@@ -207,8 +202,13 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
     }
     for (let j = 0; j < PANES; j++) {
       const angle = start + j * arc;
-      pane(angle, INSETS[j], INSETS[j + 1], false);
-      galleryFin(angle, INSETS[j], j);
+      pane(angle, GLASS, GLASS, false);
+      galleryFin(angle, j);
+      // Each dark fascia panel sits between two projecting caps.
+      // Stop it behind the entrance visors where they cross the band.
+      const half = arc / 2, depth = radius - GLASS + 0.1;
+      box(fins, angle + half, radius - depth * Math.cos(half), head + 0.09,
+        2 * depth * Math.sin(half) - 0.15, sill - head - 0.19, 0.13);
     }
     for (let j = 0; j < DIVISIONS; j++) {
       box(frames, start + j * step / DIVISIONS, 1.18, GALLERY, 0.075, 1.07, 0.075);

@@ -36,15 +36,16 @@ function progress(d) {
   return THREE.MathUtils.lerp(levels[i - 1], levels[i], t);
 }
 
-// A broad walking ledge rolls over a steeper cast cheek. Below the
-// batter a projecting toe drops into a shallow channel. All dimensions
+// The flat coping returns into a recessed joint over a battered
+// retaining wall. Its splayed foot meets a dished gutter. All dimensions
 // are fractions of the remaining width and fall at that station, so
 // the walking surface follows every fold right up to the level court.
 const shoulder = [
-  [0, 0, .82], [.24, .003, .94], [.287, .019, .76], [.31, .057, .44],
-  [.319, .133, .66], [.648, .745, .49], [.684, .787, .74],
-  [.772, .795, .57], [.803, .822, .35], [.827, .953, .63],
-  [.86, .983, .36], [.914, 1, .57], [1, 1],
+  [0, 0, .82], [.285, .003, .98], [.319, .031, .72], [.33, .096, .35],
+  [.364, .117, .45], [.38, .158, .73], [.51, .664, .62],
+  [.565, .755, .79], [.647, .818, .91], [.75, .825, .42],
+  [.77, .853, .62], [.79, .951, .42], [.847, .981, .21],
+  [.901, .996, .48], [.96, 1, .65], [1, 1],
 ];
 
 export function garageDrop(x, z, underDeck = false) {
@@ -249,20 +250,21 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   // Take both gutters into the narrow neck of the drive. From the
   // court to the asphalt the two kerbs flare at different rates, so
   // fit the lane edges independently on each side of the divider.
-  // Each curb starts on the turning court tangent and ends on the
-  // skew crossing. The inner bend tightens first, the dock edge sweeps
-  // into the wider return. Bisect the two curves for the double line.
+  // A single arc to the crossing cuts across both curb returns.
+  // Meet each curb before its last turn, then carry a concrete margin
+  // along the actual stones, tapering to zero at the flush crossing.
   const last = rows.at(-1);
   const tangent = bend.getTangent(1);
   const returnCurve = (side, lip, lead, tail) => {
     const start = new THREE.Vector2(...last(side));
-    const end = new THREE.Vector2(...lip.at(-1));
-    const out = end.clone().sub(new THREE.Vector2(...lip.at(-2))).normalize();
-    return new THREE.CubicBezierCurve(start, start.clone().addScaledVector(tangent, lead),
-      end.clone().addScaledVector(out, -tail), end).getPoints(16);
+    const margin = lip.slice(-3).map(([x, z], j) => new THREE.Vector2(x, z - side * (2 - j) * 0.13));
+    const out = margin[1].clone().sub(margin[0]).normalize();
+    const arc = new THREE.CubicBezierCurve(start, start.clone().addScaledVector(tangent, lead),
+      margin[0].clone().addScaledVector(out, -tail), margin[0]);
+    return [...arc.getPoints(12).slice(0, -1), ...margin];
   };
-  const north = returnCurve(-1, entryLip, 2.76, 3.48);
-  const south = returnCurve(1, exitLip, 4.28, 2.22);
+  const north = returnCurve(-1, entryLip, 0.86, 1.46);
+  const south = returnCurve(1, exitLip, 1.62, 1.86);
   let previous = last;
   for (let i = 1; i < north.length; i++) {
     const next = side => north[i].clone().lerp(south[i], (side + 1) / 2).toArray();
