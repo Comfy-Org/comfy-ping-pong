@@ -3,7 +3,7 @@ import { building, plan, strips } from './plan.js';
 import { macArthurSquare, squareTracks } from './MacArthurSquare.js';
 import { assemblyDrive, at, first, half, last, rise, run, warehouseDrive, websterReturn } from './MonticelloLayout.js';
 import { towerEntries } from './landmarks/PlazaTower.js';
-import { warehouseBays } from './landmarks/MonticelloRow.js';
+import { officeDoor } from './landmarks/MonticelloRow.js';
 import { lanternEntry, stationEntries } from './landmarks/MonticelloApartments.js';
 import { stationWindbreak } from './landmarks/MonticelloWindbreak.js';
 import { stationLamps } from './props/MonticelloLamps.js';
@@ -277,35 +277,29 @@ function driveTurn({ pts, width }, side) {
   });
 }
 
-// Run the brick right out to the granite. Cut three flush stone
-// landings to the varying width between the shop doors and the bend.
-function factoryWalk(bank, { landings, borders, brick }, mass, drains) {
-  const { ring } = building(407402130);
-  const front = edgeFrame(ring[2], ring[3]);
-  stationGutter(bank, mass, drains, [152, 164]);
-  sidewalkCurb(mass, bank, 0.29, false, true);
-  borders.push({ stations: bank, width: 0.29 });
-  brick.shape([...bank.map(p => p(0)), front.point(front.length, -0.1), front.point(0, -0.1)]);
-  // Project the border into the facade frame before interpolating.
-  // The shop wall is skewed slightly from the road centreline.
-  const [x, z] = ring[2], [u, v] = front.point(1);
-  const edge = bank.map(at => {
-    const [a, b] = at(0.51);
-    return [(a - x) * (u - x) + (b - z) * (v - z), (a - x) * (v - z) - (b - z) * (u - x)];
-  });
-  const reach = s => {
-    const i = edge.findIndex(([t]) => t >= s);
-    const [a, l] = edge[i - 1], [b, r] = edge[i];
-    return l + (r - l) * (s - a) / (b - a);
+// Keep brick across the display windows. Drop the curb on the door
+// axis and splay the flags from the skewed shop wall to the granite.
+function shopApron(bank, { landings, borders }, mass, drains, front, centre, width, inlets, lowerStart) {
+  const reverse = bank.slice().reverse();
+  const sill = d => curbAt(reverse, front.point(centre + d)[1]);
+  const north = sill(-width / 2), south = sill(width / 2);
+  const raised = (stations, lower) => {
+    stationGutter(stations, mass, drains, inlets);
+    sidewalkCurb(mass, stations, 0.29, lower);
+    borders.push({ stations, width: 0.29 });
   };
-  for (const [l, r] of warehouseBays(front.length)) {
-    const centre = (l + r) / 2, width = (r - l) / 3 + 0.42;
-    const length = reach(centre);
-    landings.push({ length, width, at: (t, d) => front.point(centre + d, reach(centre + d) * (1 - t / length)) });
-  }
+  raised([...bank.filter(at => at(0)[1] < north(0)[1]), north], lowerStart);
+  raised([south, ...bank.filter(at => at(0)[1] > south(0)[1])], true);
+  const ramp = [north, sill(0), south];
+  stationReturn(mass, ramp.map(at => at(0)), ramp.map(at => at(0.23)), -1);
+  const length = sill(0)(0.23)[0] - front.point(centre)[0];
+  landings.push({ width, length, at(t, d) {
+    const [x, z] = sill(d)(0.23), [u, v] = front.point(centre + d);
+    return [x + (u - x) * t / length, z + (v - z) * t / length];
+  } });
 }
 
-function warehouseCourt({ pts, width }, turns, { brick, walks, borders, landings }, kerbs, roadway, mass) {
+function warehouseCourt({ pts, width }, turns, { brick, walks, borders, landings, downtown }, kerbs, roadway, mass) {
   const [[x, z], [u, v], [end, outlet]] = pts;
   const half = width / 2;
   const bank = side => {
@@ -334,7 +328,10 @@ function warehouseCourt({ pts, width }, turns, { brick, walks, borders, landings
       return d => [a - d * (v - z) * scale, b + d * (u - x) * scale];
     });
     sidewalkCurb(mass, stations, 0.29);
-    borders.push({ stations: [...stations, ...turn], width: 0.29 });
+    borders.push({ stations, width: 0.29 });
+    stationGutter(side < 0 ? stations.slice().reverse() : stations, mass);
+    const flush = [stations.at(-1), ...turn];
+    stationReturn(mass, flush.map(at => at(0)), flush.map(at => at(0.23)), -side);
     line.push(...turn.map(at => at(0)));
     kerbs.ribbon(line, 0.59, false);
     return line;
@@ -350,10 +347,20 @@ function warehouseCourt({ pts, width }, turns, { brick, walks, borders, landings
   const stair = edgeFrame(ring[4], ring[5]);
   landings.push({ width: stair.length - 1.54, length: 2.36,
     at: (t, d) => stair.point(stair.length / 2 + d, 2.36 - t) });
-  walks.shape([[-95.5, 166.28], [-94.1, 166.28], [-94.04, 169.38], [-93.86, 177.45],
-    [-93.93, 180.34], [-95.34, 180.34], [-95.36, 177.62], [-96.18, 176.43],
-    [-96.28, 170.61], [-95.43, 169.48]]);
-  walks.ribbon([[-121.82, 181.32], [-97.56, 181.18], [-94.61, 181.18]], 1.56, false);
+  // Widen the through walk between the tangent points of the two
+  // returns. Carry its joint pattern across the full drive opening.
+  const [nx, nz] = turns.north.at(-1)(0.32), [sx, sz] = turns.south.at(-1)(0.32);
+  // The collision strips extend north of the office brickwork. Keep
+  // the full file of paving outside them, even at the rear corner.
+  const walk = [[-121.82, 180.43], [sx, 180.43]];
+  const start = nz - 1.45, length = walk[1][1] - 0.78 - start, wide = 2.26;
+  landings.push({ length, width: wide, at(t, d) {
+    const edge = nx + (sx - nx) * Math.min(1, Math.max(0, (start + t - nz) / (sz - nz)));
+    const flare = Math.min(1, t / 3.5, (length - t) / 3.5);
+    return [edge - (0.5 - d / wide) * (1.56 + (wide - 1.56) * flare), start + t];
+  } });
+  walks.ribbon(walk, 1.56, false);
+  panels(downtown, walk, 1.56);
 }
 
 // Mark the five kerbside spaces between the two tapers. Project
@@ -577,15 +584,16 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
         continue;
       }
       if (start === 179) {
-        // The brick walk at 425 runs from the storefront to the gutter.
-        // Meet the concrete fans at both drives without a raised lip.
+        const { ring } = building(407402112);
+        const front = edgeFrame(ring[0], ring[1]);
         brick.shape([...run.map(p => p(0.26)), [-97.41, 199.6], [-97.41, 178.6]]);
-        stationGutter(run, mass, drains, [192]);
-        sidewalkCurb(mass, run, 0.3);
-        borders.push({ stations: run, width: 0.3 });
+        shopApron(run, avenues, mass, drains, front, officeDoor(front.length), 1.78, [192], true);
         continue;
       }
-      factoryWalk(run, avenues, mass, drains);
+      const { ring } = building(407402130);
+      const front = edgeFrame(ring[2], ring[3]);
+      brick.shape([...run.map(p => p(0)), front.point(front.length, -0.1), front.point(0, -0.1)]);
+      shopApron(run, avenues, mass, drains, front, front.length / 2, 2.28, [152, 164], false);
     }
   }
   warehouseCourt(drive, turns, avenues, kerbs, roadway, mass);
