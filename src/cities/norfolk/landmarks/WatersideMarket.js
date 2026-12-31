@@ -107,10 +107,22 @@ function hallRoofs(mass, glass, { ring, rect }) {
   // The south pitch is deeper than the flanks. Its clipped corners
   // stay parallel to the corresponding edges of the recessed court.
   const east = ring([[61.5, -8.6], [71.4, -18.5], [104.7, -18.5], [114.6, -8.6],
-    [114.6, 43.7], [104.7, 53.6], [71.4, 53.6], [61.5, 43.7]]);
+    [114.6, 44.35], [104.5, 54.45], [72, 54.45], [61.5, 43.95]]);
   const court = ring([[72.5, -5], [76.5, -9], [101, -9], [105, -5],
-    [105, 32.4], [101, 36.4], [76.5, 36.4], [72.5, 32.4]]);
-  metalRoof(mass, east, court, 10.54, 14.69, t.windows[2], { hips: true, open: true });
+    [105, 29], [101, 33], [76.5, 33], [72.5, 29]]);
+  metalRoof(mass, east, court, 10.54, 14.69, t.windows[3], { hips: true, open: true });
+  // Expose the rafter tails where the deep river eave turns the
+  // corners. Keep the ends short of the diagonal hip beams.
+  for (const i of [4, 5, 6]) {
+    const { band, rect, length } = face(mass, east[i], east[i + 1]);
+    band(0, length, 10.12, 10.47, 0.04, t.recess, -0.19);
+    const count = Math.round((length - 2.4) / 1.56);
+    for (let j = 0; j <= count; j++) {
+      const u = 1.2 + j * (length - 2.4) / count;
+      mass.loft(rect(u - 0.09, u + 0.09, -0.55, -3.24),
+        rect(u - 0.09, u + 0.09, -0.14, -3.24), 9.87, 10.23, t.slate, { soffit: true });
+    }
+  }
   slab(mass, court, 10.22, 12.44, t.roofs[1]);
   slab(mass, setback(court, 0.93), 12.44, 12.46, t.lintel);
   mass.block(court, { holes: [setback(court, 0.34).reverse()], base: 12.46, top: 14.73,
@@ -177,9 +189,14 @@ function balcony(mass, plan, lip, i) {
   const outer = face(mass, lip[i], lip[j]);
   const { length, band } = outer;
   const outline = [lip[i], lip[j], plan[j], plan[i]];
-  slab(mass, outline, 4.47, 4.79, t.cornice);
+  const east = i === 9 || i === 11;
+  slab(mass, outline, 4.47, 4.79, east ? t.precast : t.cornice);
   slab(mass, outline, 4.79, 4.94, t.lintel);
-  for (const y of [5.12, 5.43, 5.74, 6.04]) {
+  if (east) {
+    band(0, length, 4.94, 5.07, 0, t.silver, -0.17);
+    band(0, length, 5.98, 6.09, 0.03, t.bronze, -0.12);
+  }
+  for (const y of east ? [5.43, 5.74] : [5.12, 5.43, 5.74, 6.04]) {
     band(0, length, y, y + 0.065, 0, t.slate, -0.085);
   }
   const count = Math.ceil(length / 1.64);
@@ -304,6 +321,11 @@ export function marketHalls(mass, market, bricks, glass, shadows) {
     upper[i] = bay[i];
     lip[i] = terrace[i];
   }
+  // Carry the east balcony around the two splays, tapering back
+  // to the existing gallery at the sides.
+  const wrap = setback(plan, -2.12);
+  lip[10] = wrap[10];
+  lip[11] = wrap[11];
   const ledge = gateRecess(plan, plan, 0, gate.beam);
   slab(mass, gateRecess(plan, lower, 1.14, gate.doors), 0, 4.49, t.masonry[2]);
   slab(mass, ledge, 4.45, 4.93, t.cornice);

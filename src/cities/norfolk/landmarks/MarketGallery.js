@@ -1,7 +1,7 @@
-import { FRONTAGE as t } from '../materials.js';
+import { FRONTAGE as t, leafTints } from '../materials.js';
 import { around, face, brickFace, lights } from './StreetFront.js';
 import { tube } from './NauticusSteel.js';
-import { riverSteps } from './MarketRiverSteps.js';
+import { riverSteps, riverWindows } from './MarketRiverSteps.js';
 import { STREET } from './Podium.js';
 
 const terrace = 0.96, deck = 4.94;
@@ -14,15 +14,46 @@ export function riverSetback({ ring }, lower) {
   return lower.map((p, i) => i >= 9 && i <= 19 ? [p[0] + u - x, p[1] + v - z] : p);
 }
 
+// The centre court has two long planted retaining walls. Turn the
+// coping back along the stairs, entirely inside the raised platform.
+function terraceWall(mass, f, l, r) {
+  const { band, rect } = f;
+  const cheek = l === 0 ? r - 0.28 : l;
+  band(l, r, terrace, 1.72, -0.04, t.precast, -1.18);
+  band(l, r, 0.11, 1.72, 0.016, t.lintel, -0.06);
+  band(l, r, 1.72, 1.84, 0.035, t.cornice, -1.23);
+  band(cheek, cheek + 0.28, terrace, 1.72, -1.18, t.precast, -2.24);
+  band(cheek, cheek + 0.28, 1.72, 1.84, -1.23, t.cornice, -2.28);
+  band(l + 0.18, r - 0.18, 1.84, 1.87, -0.15, t.bronze, -1.08);
+  // Stagger the pointed clumps across the bed. Keep their tips
+  // behind the rail line and clear of the steps at either end.
+  const n = Math.floor((r - l - 0.6) / 0.34);
+  for (let i = 0; i < n; i++) {
+    const u = l + 0.3 + (i + 0.5) * (r - l - 0.6) / n;
+    for (const side of [-1, 1]) {
+      const tip = u + side * (i % 3 ? 0.14 : 0.24);
+      const d = -0.61 + side * 0.27;
+      const h = 2.15 + ((i * 5 + side + 1) % 7) * 0.044;
+      mass.loft(rect(u - 0.24, u + 0.24, d + 0.28, d - 0.28),
+        rect(tip - 0.047, tip + 0.047, d + 0.09, d - 0.09), 1.86, h,
+        leafTints[(i + side + 1) % 4], { cap: true });
+    }
+  }
+}
+
 // Clipped terrace faces share end cuts. Break the retaining wall
 // around the stairs, keeping even the bottom riser behind the quay.
-function platform(mass, bricks, f, backA, backB, opening) {
+function platform(mass, bricks, f, backA, backB, opening, central) {
   const { length: w, band, point } = f;
   const sections = opening ? [[0, (w - opening) / 2], [(w + opening) / 2, w]] : [[0, w]];
   for (const [l, r] of sections) {
     const ring = [point(l), point(r), r === w ? backB : point(r, -6),
       l === 0 ? backA : point(l, -6)];
     mass.block(ring, { top: terrace, tone: t.cornice, roof: t.stone, edges: false });
+    if (central) {
+      terraceWall(mass, f, l, r);
+      continue;
+    }
     brickFace(bricks, point(l), point(r), 0.79, t.masonry[0], 0.18, { offset: l });
     band(l, r, 0.78, terrace, 0.055, t.lintel);
     if (r - l < 3) continue;
@@ -49,18 +80,18 @@ function platform(mass, bricks, f, backA, backB, opening) {
   }
 }
 
-function galleryWall(bricks, glass, f, high, n) {
+function galleryWall(bricks, glass, f, n) {
   const { length: w, point, band } = f;
-  const bottom = high ? deck : terrace, top = high ? 9.94 : 4.45;
+  const bottom = terrace, top = 4.45;
   const pitch = w / n;
   brickFace(bricks, point(0), point(w), top, t.masonry[1], bottom);
   for (let i = 0; i < n; i++) {
     const a = i * pitch, b = a + pitch, mid = (a + b) / 2;
-    const entry = !high && i === Math.floor(n / 2);
-    const sill = entry ? bottom + 0.03 : bottom + (high ? 0.53 : 0.62);
-    const panes = high ? Math.max(2, Math.round(pitch / 1.6)) : pitch > 4.5 ? 4 : 2;
+    const entry = i === Math.floor(n / 2);
+    const sill = entry ? bottom + 0.03 : bottom + 0.62;
+    const panes = pitch > 4.5 ? 4 : 2;
     lights(glass, f, a + 0.3, b - 0.3, sill, top - 0.39, panes, t.slate, i);
-    const transom = high ? 8.55 : terrace + 2.54;
+    const transom = terrace + 2.54;
     band(a + 0.3, b - 0.3, transom, transom + 0.105, 0.17, t.slate);
     if (entry) {
       const half = (pitch - 0.6) / panes;
@@ -68,9 +99,9 @@ function galleryWall(bricks, glass, f, high, n) {
       band(mid - half, mid + half, sill + 0.94, sill + 1.03, 0.16, t.silver);
       band(mid - 0.05, mid + 0.05, sill, transom, 0.13, t.slate);
     } else band(a + 0.22, b - 0.22, sill - 0.17, sill, 0.24, t.lintel);
-    if (i) band(a - 0.19, a + 0.19, bottom, top, 0.23, high ? t.lintel : t.bronze);
+    if (i) band(a - 0.19, a + 0.19, bottom, top, 0.23, t.bronze);
   }
-  band(0, w, top - 0.32, top - 0.16, 0.28, high ? t.silver : t.slate);
+  band(0, w, top - 0.32, top - 0.16, 0.28, t.slate);
 }
 
 // Project the pale brick piers from the two recessed window lines.
@@ -127,13 +158,24 @@ export function riverTerrace(mass, bricks, shadows, plan, lip) {
   // The posts line up with the brick jambs. Tie the stepped deck
   // back to the steel lintel, leaving the whole stair clear below.
   for (const side of [-1, 1]) {
+    // Open steel shade frames project from the two outer bays.
+    // Hang them from the balcony posts so the walk needs no footings.
+    const left = x + side * 8 - 2.89, right = left + 5.78;
+    band(left, right, 4.03, 4.39, 9.18, t.slate, 8.95);
+    for (let j = 1; j < 12; j++) {
+      const u = left + (right - left) * j / 12;
+      band(u - 0.055, u + 0.055, 4.18, 4.37, 8.95, t.bronze, 5.03);
+    }
+    const awning = d => rect(left - d, right + d, 9 + d, 5.18 - d);
+    shadows.patch(0, STREET, 0, 0, [[awning(0), 0.17], [awning(1.12), 0]]);
     for (const d of [5.33, 10.67]) {
       const u = x + side * d, reach = d < 6 ? 6.48 : 5.1;
       const pier = rect(u - 0.48, u + 0.48, -0.32, -1.36);
       mass.block(pier, { base: terrace, top: 4.45, tone: t.stone, edges: false });
       around(mass, pier, f => brickFace(bricks, f.point(0), f.point(f.length),
         4.42, t.masonry[4], terrace, { rise: terrace }));
-      band(u - 0.16, u + 0.16, 4.08, 4.43, reach, t.slate, -1.36);
+      band(u - 0.16, u + 0.16, 4.08, 4.43, 9.04, t.slate, -1.36);
+      tube(mass, point(u, reach), 6.95, point(u, 8.98), 4.37, 0.06, t.slate);
       band(u - 0.12, u + 0.12, deck, 9.64, 0.18, t.slate, -0.74);
       band(u - 0.12, u + 0.12, 9.1, 9.35, reach, t.slate, 0.13);
       band(u - 0.1, u + 0.1, deck, 9.12, reach, t.slate, reach - 0.2);
@@ -240,7 +282,7 @@ export function riverGallery(mass, bricks, glass, shadows, plan, lower, upper, l
     return;
   }
   const opening = central ? 8.8 : i === 16 ? 4.2 : 0;
-  platform(mass, bricks, f, lower[i], lower[i + 1], opening);
+  platform(mass, bricks, f, lower[i], lower[i + 1], opening, central);
 
   // The continuous upper gallery is carried on widely spaced piers.
   // Leave the short cheeks and stair mouths free of intermediate posts.
@@ -253,8 +295,15 @@ export function riverGallery(mass, bricks, glass, shadows, plan, lower, upper, l
       courtWall(mass, bricks, glass, arcade, false, n);
       courtWall(mass, bricks, glass, wall, true, n);
     } else {
-      galleryWall(bricks, glass, arcade, false, n);
-      if (!west) galleryWall(bricks, glass, wall, true, n);
+      galleryWall(bricks, glass, arcade, n);
+      if (!west) {
+        riverWindows(glass, wall, deck, 2);
+        for (const u of [0.42, w / 2, w - 0.42]) {
+          band(u - 0.23, u + 0.23, terrace, 4.47, -0.38, t.slate, -0.89);
+          band(u - 0.28, u + 0.28, terrace, 1.38, -0.33, t.cornice, -0.94);
+        }
+        return;
+      }
     }
     if (west) {
       westBay(mass, bricks, glass, wall, i === 16);
@@ -280,17 +329,5 @@ export function riverGallery(mass, bricks, glass, shadows, plan, lower, upper, l
   // metal hips. A striped awning shades the recessed central balcony.
   band(0, w, 9.55, 9.94, 0.34, t.lintel, -0.77);
   band(0, w, 9.34, 9.55, 0.19, t.patina, -0.74);
-  // Timber screens on the angled returns break up the glass wall.
-  // Set the slats behind the balcony rail and open the middle bay.
-  if (i === 9 || i === 11) {
-    const wall = face(mass, upper[i], upper[i + 1]);
-    const width = Math.min(2.22, wall.length * 0.26);
-    for (const l of [0.16, wall.length - width - 0.16]) {
-      for (let k = 0; k < 9; k++) {
-        const x = l + k * width / 9;
-        wall.band(x, x + width / 11, 5.02, 9.4, 0.42, t.awnings[3], 0.12);
-      }
-    }
-  }
   if (central) shades(mass, f, n);
 }

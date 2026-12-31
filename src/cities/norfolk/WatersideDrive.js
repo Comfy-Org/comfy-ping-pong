@@ -295,8 +295,8 @@ export function watersideDrive(avenues, mass, kerbs, asphalt) {
     [100.75, 970.82]];
   const eastWalk = [[106.1, 974.88], [108.13, 971.32], [109.98, 969.35],
     [112.62, 968], [116.34, 967.2], [135.2, 965.87]];
-  promenade.shape([[80, 964], [136, 959], [136, 971.45], [109, 976],
-    [103, 985], [84, 985]]);
+  promenade.shape([[80, 964], [136, 959], [136, 979], [108, 979],
+    [107.6, 985], [84, 985]]);
   asphalt.shape([[81.5, 963.1], [87.6, 974.8], ...island, [102.9, 973.4],
     [111.5, 961.5]]);
   asphalt.shape([[102.9, 973.4], [105.4, 976.4], ...eastWalk, [135.2, 960], [111.5, 961.5]]);
@@ -306,6 +306,21 @@ export function watersideDrive(avenues, mass, kerbs, asphalt) {
   crossing([85.05, 975.55], [90.64, 974]);
   path([[90.64, 974], [95.6, 972.6], [100.3, 972.2]]);
   crossing([100.3, 972.2], [105.48, 974.59]);
+
+  // The two service legs share a throat at the market lot. Flare
+  // the asphalt around a rounded nose instead of leaving a sharp V
+  // between two square-ended road ribbons. Stop short of both ramps.
+  const inbound = [[87.22, 977.5], [93.87, 983.13], [95.14, 984.42],
+    [96.17, 985.84], [97, 987.31], [97.61, 988.88], [97.94, 990.52], [98, 992]];
+  const outbound = [[104.01, 976.89], [102.65, 980.78], [102.46, 982.39],
+    [102.71, 984], [103.98, 987.53], [104.63, 988.74], [105.66, 989.64], [107, 990]];
+  const islandTip = [[91.9, 975.4], [95.36, 978.33], [96.18, 978.72],
+    [97.08, 978.7], [97.8, 978.27], [98.29, 977.54], [99.5, 975.66]];
+  asphalt.shape([...inbound, [100.2, 990], ...outbound.slice().reverse(), ...islandTip.slice().reverse()]);
+  curb(inbound, -1);
+  curb(outbound, 1);
+  curb(islandTip, 1);
+
   path([[105.48, 974.59], [108.67, 975.91], [115, 970.4], [133.5, 968.99]], 2.6);
 
   // Atlantic's west side, below the hotel service drives.

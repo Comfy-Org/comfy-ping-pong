@@ -107,7 +107,7 @@ export function riverSteps(mass, bricks, glass, f, backA, backB, upper, eastLip,
   guard(point(0, -0.17), point(a, -0.17), terrace, 4);
   guard(point(b, -0.17), point(mid - 0.18, -0.17), terrace, 2);
 
-  // Close the cut end of the adjoining balcony over the timber bays.
+  // Close the cut end of the adjoining balcony at the glazed return.
   guard(westLip, point(w), deck, 1);
   // Fold the solid end around a recessed brick bay. The returns
   // turn back under the projecting floor without entering the walk.
@@ -123,26 +123,32 @@ export function riverSteps(mass, bricks, glass, f, backA, backB, upper, eastLip,
     bay.band(0, bay.length, 4.09, 4.45, 0.12, t.bronze, -0.14);
   }
 
-  // Five double-height glazed bays sit behind the pale portal frame.
-  // Both pairs of doors open onto the wide end of the balcony.
-  const pitchHigh = upper.length / 5;
-  for (let i = 0; i < 5; i++) {
-    const l = i * pitchHigh + 0.3, r = (i + 1) * pitchHigh - 0.3;
-    lights(glass, upper, l, r, deck, 9.62, 6, t.slate, i);
-    upper.band(l, r, 8.12, 8.24, 0.21, t.silver);
-    if (i < 2) {
-      const u = (l + r) / 2;
-      for (const x of [u - 1, u, u + 1]) upper.band(x - 0.054, x + 0.054, deck, 8.12, 0.2, t.lintel);
-    } else upper.band(l, r, deck, deck + 0.72, 0.18, t.precast);
+  riverWindows(glass, upper, deck, 5, 2);
+}
+
+// One continuous glazed storey folds around both chamfers. Carry the
+// mid-rail and dark ventilation band through the pale structural bays.
+export function riverWindows(glass, wall, deck, bays, doors = 0) {
+  const { band, length, point } = wall;
+  const pitch = (length - 0.48) / bays;
+  band(0, length, deck, 9.94, 0.07, t.slate, -0.06);
+  for (let i = 0; i < bays; i++) {
+    const l = 0.24 + i * pitch, r = l + pitch;
+    const sill = i < doors ? deck + 0.04 : deck + 0.36;
+    band(l, r, deck, sill, 0.18, t.silver);
+    for (let j = 0; j < 4; j++) {
+      const u = l + j * pitch / 4;
+      glass.panel(point(u + 0.036), point(u + pitch / 4 - 0.036),
+        sill, 9.36, t.windows[1], 0.09, t.sky);
+      if (j) band(u - 0.033, u + 0.033, sill, 9.36, 0.15, t.silver);
+    }
+    band(l, r, 7.32, 7.45, 0.2, t.silver);
   }
-  for (let j = 0; j <= 5; j++) {
-    const u = 0.31 + (w - 0.62) * j / 5;
-    band(u - 0.3, u + 0.3, deck, 9.61, 0.1, t.precast, -0.8);
-    band(u - 0.22, u + 0.22, deck, 9.61, 0.14, t.lintel, 0.1);
+  for (let i = 0; i <= bays; i++) {
+    const u = 0.24 + i * pitch;
+    band(u - 0.24, u + 0.24, deck, 9.94, 0.43, t.lintel, -0.12);
+    band(u - 0.18, u + 0.18, 9.45, 9.94, 0.64, t.recess, 0.43);
   }
-  // Fold the soffit out to meet the standing seam hip.
-  band(0, w, 9.55, 9.74, 0.48, t.lintel, -0.74);
-  mass.loft(f.rect(0, w, 0.48, -0.72), f.rect(-0.46, w + 0.46, 1.56, -0.72),
-    9.74, 10.14, t.silver, { soffit: true });
-  band(-0.46, w + 0.46, 10.14, 10.24, 1.56, t.lintel, -0.06);
+  band(0, length, 9.36, 9.94, 0.29, t.recess);
+  for (const y of [9.36, 9.56, 9.76]) band(0, length, y, y + 0.07, 0.38, t.windows[2], 0.29);
 }
