@@ -1,5 +1,5 @@
 import { Box3, BufferGeometry, DynamicDrawUsage, Frustum, InstancedMesh, Matrix4, Object3D, Sphere } from 'three';
-import { queueComponents, slotArray } from './BufferUpdates.js';
+import { queueComponents, queueUpload, slotArray } from './BufferUpdates.js';
 import { detailRadius, distanceToBox, levelsThrough } from './DistanceLOD.js';
 import { ALL_PLANES, clipMask, clipperFor, rejectingPlane, runBounds, transformedBounds } from './RunBounds.js';
 
@@ -96,8 +96,9 @@ function shadowPrefix(shadow, count, batch) {
 // A private geometry lets WebGL upload the extra attribute before the
 // shadow pass, without changing shared geometry or the cached LOD variants.
 function separateCasters(batch) {
-  const { mesh, matrices, boxes } = batch;
+  const { mesh, matrices, colors, boxes } = batch;
   const packed = matrices.clone().setUsage(DynamicDrawUsage);
+  const tints = colors?.clone().setUsage(DynamicDrawUsage);
   // The clone starts in source order. Remember which source occupies
   // each slot so a small light move inside an empty gap uploads nothing.
   const slots = slotArray(boxes.length);
@@ -105,6 +106,7 @@ function separateCasters(batch) {
   const source = mesh.geometry;
   for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, attr);
   geometry.setAttribute('cityCasterMatrix', packed);
+  if (tints) geometry.setAttribute('cityCasterColor', tints);
   geometry.setDrawRange(source.drawRange.start, source.drawRange.count);
   geometry.boundingBox = source.boundingBox;
   geometry.boundingSphere = source.boundingSphere;
@@ -124,10 +126,14 @@ function separateCasters(batch) {
         if (sourceAt(slots, slot) === i) continue;
         slots[slot] = slot ^ i;
         packed.copyAt(slot, matrices, i);
+        if (tints) tints.copyAt(slot, colors, i);
         first ??= slot;
         end = count;
       }
-      if (end) queueComponents(packed, first * packed.itemSize, end * packed.itemSize);
+      if (end) {
+        queueUpload(packed, first, end);
+        if (tints) queueUpload(tints, first, end);
+      }
     },
     restore() {
       if (mesh.geometry === geometry) mesh.geometry = original;
@@ -135,6 +141,7 @@ function separateCasters(batch) {
     draw(pass, shadow) {
       if (mesh.geometry !== geometry || count >= mesh.count || !pass.matchesSun(shadow)) return false;
       mesh.instanceMatrix = packed;
+      if (tints) mesh.instanceColor = tints;
       mesh.count = count;
       return true;
     },
@@ -151,8 +158,8 @@ function separateCasters(batch) {
  * children and render hooks fixed after installation.
  * Instance indices can change, so keep picking and collisions independent.
  * Pass the same scratch object to share a temporary caster list across roots.
- * With separate enabled, uncolored leaves also keep a dedicated matrix
- * buffer for the watched WebGL sun. Other passes keep the combined list.
+ * With separate enabled, leaves keep dedicated matrices and optional
+ * colors for the watched WebGL sun. Other passes keep the combined list.
  */
 export function staticInstances(root, lod, perPass, scratch = {}, separate = false) {
   root.updateWorldMatrix(true, true);
@@ -227,9 +234,10 @@ export function staticInstances(root, lod, perPass, scratch = {}, separate = fal
         if (camera && batch.pass?.camera === camera) setCount(mesh, batch.totalCount);
       };
       if (plainShadow) {
-        const cameraMatrices = mesh.instanceMatrix;
-        if (split && batch.plainLeaf && !colors && !mesh.customDepthMaterial && !geometry.isInstancedBufferGeometry &&
+        const cameraMatrices = mesh.instanceMatrix, cameraColors = mesh.instanceColor;
+        if (split && batch.plainLeaf && !mesh.customDepthMaterial && !geometry.isInstancedBufferGeometry &&
             !geometry.attributes.instanceMatrix && !geometry.attributes.cityCasterMatrix &&
+            !geometry.attributes.instanceColor && !geometry.attributes.cityCasterColor &&
             !Object.keys(geometry.morphAttributes).length) split.push(batch);
         mesh.onBeforeShadow = (renderer, object, camera, lightCamera) => {
           const pass = batch.pass;
@@ -260,7 +268,10 @@ export function staticInstances(root, lod, perPass, scratch = {}, separate = fal
         };
         mesh.onAfterShadow = (renderer, object, camera, lightCamera) => {
           if (mesh.count !== batch.totalCount && batch.pass?.isSunDraw(camera, lightCamera)) {
-            if (batch.casters) mesh.instanceMatrix = cameraMatrices;
+            if (batch.casters) {
+              mesh.instanceMatrix = cameraMatrices;
+              if (colors) mesh.instanceColor = cameraColors;
+            }
             mesh.count = batch.totalCount;
           }
         };

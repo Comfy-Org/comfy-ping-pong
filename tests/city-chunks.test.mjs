@@ -4628,7 +4628,9 @@ test('separate shadow buffers stay private and respect color and custom hooks', 
     row.castShadow = true;
     row.setMatrixAt(1, new Matrix4().makeTranslation(row === b ? 21 : 20, 0, 0));
   }
-  tinted.setColorAt(0, new Color());
+  tinted.setColorAt(0, new Color(1, 0, 0));
+  tinted.setColorAt(1, new Color(0, 1, 0));
+  const sourceColors = custom.instanceColor = tinted.instanceColor;
   const hook = custom.onBeforeShadow = () => {};
   chunks.addStatic('posts', new Group().add(a, b, tinted, custom), { cullInstances: 'separate' });
   const stop = chunks.watch(scene, camera, light);
@@ -4641,8 +4643,22 @@ test('separate shadow buffers stay private and respect color and custom hooks', 
   assert.equal(b.geometry.attributes.cityCasterMatrix.array[12], 21);
   assert.equal(custom.onBeforeShadow, hook);
   assert.equal(custom.geometry, shared);
-  assert.equal(tinted.geometry, shared);
+  const mainColors = tinted.instanceColor, mainMatrices = tinted.instanceMatrix;
+  const { cityCasterColor, cityCasterMatrix } = tinted.geometry.attributes;
+  assert.notEqual(cityCasterColor, mainColors);
+  tinted.onBeforeShadow(null, tinted, camera, light.shadow.camera);
+  assert.equal(tinted.count, 1);
+  assert.equal(tinted.instanceMatrix, cityCasterMatrix);
+  assert.equal(tinted.instanceColor, cityCasterColor);
+  assert.equal(tinted.instanceMatrix.array[12], 20);
+  assert.deepEqual([...tinted.instanceColor.array.slice(0, 3)], [0, 1, 0]);
+  tinted.onAfterShadow(null, tinted, camera, light.shadow.camera);
+  assert.equal(tinted.instanceMatrix, mainMatrices);
+  assert.equal(tinted.instanceColor, mainColors);
+  assert.deepEqual([...mainColors.array], [1, 0, 0, 0, 1, 0]);
+  assert.deepEqual([...sourceColors.array], [1, 0, 0, 0, 1, 0]);
   assert.equal(shared.attributes.cityCasterMatrix, undefined);
+  assert.equal(shared.attributes.cityCasterColor, undefined);
   stop();
 });
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, BoxGeometry, Color, Group, IcosahedronGeometry, Matrix4, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
+import { Box3, BoxGeometry, Color, DirectionalLight, Group, IcosahedronGeometry, Matrix4, PerspectiveCamera, PlaneGeometry, Scene, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { quality } from '../src/render/Quality.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
@@ -1953,6 +1953,58 @@ test('Perry Pavilion skips the canopy below the roof and restores it for the sun
   chunks.update(position, aisle, new Box3().setFromObject(group));
   assert.equal(canopy.visible, true);
   assert.equal(canopy.geometry.drawRange.count, canopy.geometry.attributes.position.count);
+});
+
+test('avenue crowns and shoots keep their own colors as the camera and sun move between trees', async t => {
+  stubStreetCanvas(t);
+  for (const id of ['trees-brambleton', 'trees-saint-pauls']) {
+    const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+    const sites = [130, 180, 230].map((x, i) => ({
+      id: i + 1, at: [x, 0], size: 1, boulevard: { turn: 0, radius: 0.3 },
+    }));
+    const street = { group: new Group(), trees: { avenue: sites, boulevard: sites }, podium: { groundAt: () => 0 } };
+    scene.add(street.group);
+    const chunks = streetChunks(street, new Shadows());
+    const { group } = await chunks.preloadId(id);
+    isolateChunk(chunks, id);
+    const leaves = group.children.filter(mesh => mesh.instanceColor);
+    assert.equal(leaves.length, 2);
+    const colors = leaves[0].instanceColor.array.slice();
+    const stop = chunks.watch(scene, camera, light);
+    light.castShadow = true;
+    const frame = (eye, sun) => {
+      camera.position.set(eye, 5, 15);
+      camera.updateMatrixWorld();
+      light.position.set(sun, 5, 15);
+      light.target.position.set(sun, 5, 0);
+      light.updateMatrixWorld();
+      light.target.updateMatrixWorld();
+      light.shadow.updateMatrices(light);
+      scene.onBeforeRender({ isWebGLRenderer: true, shadowMap: { enabled: true } }, scene, camera);
+      for (const mesh of leaves) {
+        const check = x => {
+          const i = sites.findIndex(site => site.at[0] === x);
+          assert.equal(mesh.count, 1);
+          assert.equal(mesh.instanceMatrix.array[12], x);
+          assert.deepEqual(mesh.instanceColor.array.slice(0, 3), colors.slice(i * 3, i * 3 + 3));
+        };
+        mesh.onBeforeShadow(null, mesh, camera, light.shadow.camera);
+        check(sun);
+        mesh.onAfterShadow(null, mesh, camera, light.shadow.camera);
+        mesh.onBeforeRender(null, scene, camera);
+        check(eye);
+        mesh.onAfterRender(null, scene, camera);
+      }
+    };
+    frame(130, 180);
+    const tints = leaves.map(mesh => mesh.geometry.attributes.cityCasterColor);
+    const revisions = tints.map(attr => attr.version);
+    frame(230, 180);
+    assert.deepEqual(tints.map(attr => attr.version), revisions);
+    frame(230, 130);
+    assert.ok(tints.every((attr, i) => attr.version > revisions[i]));
+    stop();
+  }
 });
 
 test('each Monticello station bed has its own camera and shadow range', () => {
