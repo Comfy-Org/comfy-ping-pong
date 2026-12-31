@@ -291,7 +291,7 @@ export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt,
   // inside of the parking aisle without raising the through walk.
   garageCourt(mass, kerbs, avenues, paths.find(p => p.id === 407973506));
   turn((u, v) => [52.38 + u, 223.04 + v], 2.04);
-  parishCourt(roads.find(r => r.id === 20587469), { brick, grass, walks }, kerbs, asphalt, mass, cross, lane);
+  parishCourt(roads.find(r => r.id === 20587469), { brick, grass, walks }, kerbs, asphalt, mass, cross, lane, garden);
 
   // Flare the garage drive at both ends. The outer returns stop in
   // the brick margin, leaving the crossing and portal apron level.
@@ -404,10 +404,94 @@ export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt,
   }
 }
 
+// The narrow island between the Bank drive and the parish walk has
+// three young trees in separate mulch circles. Keep stakes and ties
+// inside each circle and let the crown branch above the walk.
+function islandTree(mass, { shrubs, shadows, street }, x, z, phase) {
+  const ring = (r, d = 0, angle = 0, n = 7) => Array.from({ length: n }, (_, i) => {
+    const a = i * 2 * Math.PI / n;
+    return [x + d * Math.cos(angle) + r * Math.cos(a), z + d * Math.sin(angle) + r * Math.sin(a)];
+  });
+  const wood = FRONTAGE.bronze;
+  mass.loft(ring(0.92, 0, 0, 24), ring(0.78, 0, 0, 24), 0, 0.092, wood, { cap: true });
+  mass.loft(ring(0.14), ring(0.072), 0.04, 0.28, wood);
+  mass.loft(ring(0.072), ring(0.04), 0.28, 2.59, wood);
+  shadows.disc(x, street + 0.092, z, 0.13, 0.63, 0.6);
+  shadows.disc(x, street, z, 0.81, 1.13, 0.26);
+  for (let i = 0; i < 3; i++) {
+    const a = phase + i * 2 * Math.PI / 3;
+    mass.loft(ring(0.036, 0.72, a), ring(0.032, 0.62, a), 0.04, 1.18, FRONTAGE.brick[2], { cap: true });
+    mass.loft(ring(0.014, 0.63, a, 4), ring(0.014, 0.04, a, 4), 1.08, 1.39, FRONTAGE.tires);
+  }
+  mass.loft(ring(0.077), ring(0.077), 1.34, 1.43, FRONTAGE.tires, { cap: true });
+  for (let j = 0; j < 7; j++) {
+    const a = phase + j * 2.4, h = 2.24 + j * 0.21 + 0.12 * Math.sin(a);
+    const reach = 0.89 - 0.107 * j;
+    mass.loft(ring(0.041), ring(0.019, reach, a), 1.43 + 0.16 * j, h, wood);
+    // Keep daylight between lower branches. Break up each outline
+    // with a smaller spray above and to the side of its main cluster.
+    const u = x + reach * Math.cos(a), v = z + reach * Math.sin(a);
+    const crown = new IcosahedronGeometry(1, 1).scale(0.56, 0.51 + 0.12 * Math.cos(a), 0.45);
+    const tip = new IcosahedronGeometry(1, 0).scale(0.38, 0.47, 0.34);
+    shrubs.add(crown, u, street + h + 0.17, v, a);
+    shrubs.add(tip, u + 0.21 * Math.sin(a), street + h + 0.53, v + 0.21 * Math.cos(a), a);
+  }
+}
+
+// The iron lantern stands on a short concrete drum. Its four tapered
+// corner bars meet under the folded cap, with the glass set back.
+function islandLantern(mass, { shadows, street }, x, z) {
+  const iron = FRONTAGE.tires;
+  const section = (r, n = 10) => Array.from({ length: n }, (_, i) => {
+    const a = (i + 0.5) * 2 * Math.PI / n;
+    return [x + r * Math.cos(a), z + r * Math.sin(a)];
+  });
+  const turn = (a, b, low, high, tone = iron, sides = 10) =>
+    mass.loft(section(a, sides), section(b, sides), low, high, tone, { cap: true, soffit: true });
+  turn(0.33, 0.31, 0, 0.36, FRONTAGE.precast, 16);
+  turn(0.23, 0.23, 0.36, 0.43);
+  turn(0.19, 0.12, 0.43, 0.64);
+  turn(0.12, 0.095, 0.64, 1.36);
+  turn(0.136, 0.081, 1.36, 1.48);
+  turn(0.081, 0.055, 1.48, 4.84);
+  turn(0.13, 0.098, 4.79, 4.95);
+  turn(0.096, 0.26, 4.95, 5.06, iron, 4);
+  turn(0.183, 0.291, 5.06, 5.68, FRONTAGE.precast, 4);
+  for (const s of [-1, 1]) for (const t of [-1, 1]) {
+    const bar = d => section(0.031, 4).map(([u, v]) => [u + d * s, v + d * t]);
+    mass.loft(bar(0.142), bar(0.216), 5.06, 5.68, iron);
+  }
+  turn(0.39, 0.39, 5.68, 5.75, iron, 4);
+  turn(0.39, 0.074, 5.75, 5.94, iron, 4);
+  turn(0.076, 0.017, 5.94, 6.09);
+  shadows.disc(x, street, z, 0.3, 0.47, 0.62);
+}
+
+function parishPlanting(mass, garden, lip) {
+  const { shadows, shrubs, street } = garden;
+  for (const [x, d, phase] of [[130.83, 1.58, 0.2], [136.86, 1.62, 2.4], [143.64, 2.11, 1.3]]) {
+    islandTree(mass, garden, x, lip(x) + d, phase);
+  }
+  islandLantern(mass, garden, 133.72, lip(133.72) + 1.44);
+
+  // Clip the planting strip to the two bends in the path. Leave
+  // the pale bases of the buttresses visible behind the shrubs.
+  const bed = [[128.27, 222.12], [129.31, 221.72], [141.45, 221.87],
+    [143.32, 223.74], [128.27, 223.69]];
+  mass.loft(bed, bed.map(([x, z]) => [x, z + (z < 223 ? 0.11 : -0.11)]),
+    0, 0.09, FRONTAGE.bronze, { cap: true });
+  for (let i = 0; i < 19; i++) {
+    const x = 128.91 + i * 0.713, z = 222.85 + 0.19 * Math.sin(i * 2.41);
+    const h = i % 5 === 0 ? 0.46 : 0.246 + 0.05 * Math.cos(i * 4.25);
+    shrubs.add(new IcosahedronGeometry(1, 1).scale(0.43, h, 0.39), x, street + 0.06 + h * 0.69, z, i);
+    shadows.disc(x, street + 0.09, z, 0.26, 0.4, 0.61);
+  }
+}
+
 // Follow the service loop from Bank, past the covered entrance and
 // around the two parking rows to Freemason. Round each planting bed
 // on the same centres as the kerb so the grass meets the stone.
-function parishCourt(drive, { brick, grass, walks }, kerbs, asphalt, mass, cross, lane) {
+function parishCourt(drive, { brick, grass, walks }, kerbs, asphalt, mass, cross, lane, planting) {
   const [mouth, foot, corner] = drive.pts;
   const radius = drive.width / 2;
   const along = section(drive.pts.slice(2).reverse(), 0);
@@ -434,6 +518,8 @@ function parishCourt(drive, { brick, grass, walks }, kerbs, asphalt, mass, cross
   edge(garden);
   grass.shape([...garden.map(p => p(0.24)), [142.1, 220.33], [130.4, 220.29]]);
   grass.shape([[128.24, 220.2], [141.52, 220.24], [145.2, 223.94], [128.24, 223.94]]);
+
+  parishPlanting(mass, planting, lip);
 
   // Leave a break opposite the open court. The two short returns
   // bound a paved landing, clear of both neighbouring parked cars.
