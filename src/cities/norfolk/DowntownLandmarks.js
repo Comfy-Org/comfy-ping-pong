@@ -15,9 +15,6 @@ export { buildPavilion } from './landmarks/PerryPavilion.js';
 export { Brambleton, brambletonGround } from './landmarks/Brambleton.js';
 export { addEastBrambleton, eastCorner } from './landmarks/EastBrambleton.js';
 
-// The limestone batch extends from the courthouse to the Custom House.
-export { customHouse, customHouseId } from './landmarks/CustomHouse.js';
-
 // Set out the avenues and courts using the same crossings as the southern paths.
 export { arenaGardens, arenaRoad, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
   pressAisle, hotelAvenue, scopeAvenue, westboundApproach, scopeDrives, stationDrive } from './BrambletonStreet.js';
@@ -31,7 +28,6 @@ export { boulevards } from './Boulevards.js';
 // edges also contribute to the street's material batches in footprint order.
 export { southEdge } from './landmarks/SouthEdge.js';
 export { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
-export { westEdge } from './landmarks/WestEdge.js';
 
 // Preserve survey order within each paint layer. The Green has its own
 // textured turf draw, so leave it out of the general park surface.

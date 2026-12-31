@@ -433,16 +433,45 @@ test('edge blocks share one roof and one masonry draw while culling each block s
   const first = view(church), last = view(belmont);
   for (const [id, mesh] of [[roof, roofs.group], [masonry, walls.group]]) {
     assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(mesh)));
-    const { drawRange, attributes } = mesh.geometry;
+    const { drawRange, index } = mesh.geometry;
     chunks.update(position, first);
     assert.ok(mesh.visible && drawRange.start === 0);
     const count = drawRange.count;
-    assert.ok(count > 0 && count < attributes.position.count);
+    assert.ok(count > 0 && count < index.count);
     chunks.update(position, last);
     assert.ok(mesh.visible && drawRange.start >= count);
     chunks.update(position, first, last);
     assert.equal(drawRange.start, 0);
-    assert.equal(drawRange.count, attributes.position.count);
+    assert.equal(drawRange.count, index.count);
+  }
+});
+
+test('skyline, Charlotte and west-edge surfaces share exact roof and facade corners in footprint order', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group() }, mass = new Massing(), shadows = new Shadows();
+  const chunks = streetChunks(street, shadows, [], mass);
+  const blocks = await chunks.prefetchId('buildings'), roads = await chunks.prefetchId('street-kerbs');
+  const decks = new Parts(), bricks = new Parts(), stone = new Parts(), glass = new Massing();
+  const surfaces = { decks, glass, formwork: new Parts(), shingles: new Parts() };
+  assert.ok(roads.addCharlotte(mass, building(407402071), bricks, surfaces));
+  for (const id of [833942976, 407401928]) {
+    assert.ok(blocks.addSkyline(mass, building(id), glass, bricks, shadows, surfaces.formwork, decks, stone));
+  }
+  roads.fountainPark(mass, building(roads.fountainId), surfaces);
+  assert.ok(blocks.westEdge(mass, bricks, building(407401921), glass, decks));
+  assert.equal(street.group.children.length, 0);
+  for (const [id, parts] of [['roof-decks', decks], ['downtown-masonry', bricks], ['monticello-limestone', stone]]) {
+    assert.equal(await chunks.prefetchId(id), blocks);
+    const { group } = await chunks.preloadId(id, parts);
+    assert.ok(group.castShadow && group.receiveShadow);
+    assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)), id);
+    const { geometry } = group;
+    assert.ok(geometry.attributes.position.count < geometry.index.count, id);
+    const expanded = geometry.toNonIndexed();
+    const original = parts.mesh(group.material).geometry;
+    for (const [name, attribute] of Object.entries(original.attributes)) {
+      assert.deepEqual(expanded.attributes[name].array, attribute.array, id + ' ' + name);
+    }
   }
 });
 
@@ -475,13 +504,13 @@ test('Monticello stages warehouse and limestone batches and trims them by facade
   const court = new Box3(new Vector3(-200, -2, -90), new Vector3(-100, 90, 50));
   chunks.update(position, corner, court);
   for (const mesh of [wash, walls]) {
-    const { drawRange, attributes } = mesh.geometry;
-    assert.ok(mesh.visible && drawRange.count > 0 && drawRange.count < attributes.position.count);
+    const { drawRange, index } = mesh.geometry;
+    assert.ok(mesh.visible && drawRange.count > 0 && drawRange.count < index.count);
   }
   const port = new Box3(new Vector3(-180, -2, 860), new Vector3(-130, 90, 940));
   chunks.update(position, court, port);
   assert.equal(wash.visible, false);
-  assert.equal(walls.geometry.drawRange.count, walls.geometry.attributes.position.count);
+  assert.equal(walls.geometry.drawRange.count, walls.geometry.index.count);
 });
 
 test('east blocks and walks share the layout and keep crossing stones identical through LOD cuts', async t => {
@@ -1985,7 +2014,7 @@ test('transit lanes compact independently of the two shelters and parked buses k
   assert.equal(chunks.get(island).group.visible, false);
 });
 
-test('Bank and Market share the court download and keep each paving run intact through tier changes', async t => {
+test('Charlotte, Bank and Market share the court download and keep each paving run intact through tier changes', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group(), _laid: 28 }, mass = new Massing(), shadows = new Shadows();
   const chunks = streetChunks(street, shadows, [], mass);
@@ -1994,6 +2023,7 @@ test('Bank and Market share the court download and keep each paving run intact t
   const avenues = boulevards(plan, PLAZA), kerbs = new Flat(), roadway = new Flat();
   const turf = new Flat(), shrubs = new Parts();
   avenues.brambleton.plates = [];
+  district.charlottePaving(avenues, plan.roads, kerbs, roadway, mass, shadows, shrubs);
   district.greenPaving(avenues);
   const court = await chunks.preloadId('market-court', { avenues, kerbs, roadway, turf, shrubs, drains: [] });
   district.bankStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET });
@@ -2009,11 +2039,11 @@ test('Bank and Market share the court download and keep each paving run intact t
   assert.ok(box.containsBox(new Box3().setFromObject(group)));
   assert.equal(group.renderOrder, -61);
   const gap = new Box3(new Vector3(124, -2, 524), new Vector3(136, 0, 536));
-  for (const [x, z] of [[65, 196], [247, 342], [44, 630]]) {
+  for (const [x, z] of [[46, 126], [65, 196], [247, 342], [44, 630]]) {
     const view = new Box3(new Vector3(x - 6, -2, z - 6), new Vector3(x + 6, 0, z + 6));
     chunks.update({ x, z }, gap, view);
     assert.equal(group.visible, false);
-    checkPavingTiers(chunks, group, view);
+    checkPavingTiers(chunks, group, view, { midAt: 48, farAt: 128 });
   }
 });
 

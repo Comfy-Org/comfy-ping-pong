@@ -117,13 +117,14 @@ export class Ground {
     await breathe();
     await this._land(build);
     await breathe();
-    // These districts contribute to shared draws in street order.
-    // Keep their footprint functions through the collision pass.
-    const districts = {
-      blocks: await this.chunks.prefetchId('buildings'),
-      scope: await this.chunks.prefetchId('scope-verge'),
-      roads: await this.chunks.prefetchId('street-kerbs'),
-    };
+    // Resolve the prefetched layouts once. Build in street order, sharing
+    // the same modules across paving, facades and the collision pass.
+    const [blocks, scope, roads, fittings, promenade, downtown] = await Promise.all([
+      this.chunks.prefetchId('buildings'), this.chunks.prefetchId('scope-verge'),
+      this.chunks.prefetchId('street-kerbs'), this.chunks.prefetchId('monticello-platform'),
+      this.chunks.prefetchId('granby-promenade'), this.chunks.prefetchId('green-paths'),
+    ]);
+    const districts = { blocks, scope, roads, fittings, promenade, downtown };
     await this.chunks.preloadId('waterfront-ground');
     const parkingBays = await this._streets(build, districts);
     // Build the park in paint order before finishing the shared massing.
@@ -195,12 +196,14 @@ export class Ground {
   }
 
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
-  async _streets(build, { roads, scope, blocks }) {
+  async _streets(build, { roads, scope, blocks, fittings, promenade, downtown }) {
     const { shadows, mass, Flat, Massing, Parts, entranceGlass } = build;
     const { plan, PLAZA } = this._layout;
     const { paveApproach, plazaApproach, plazaFork, garagePlanting } = scope;
-    const fittings = await this.chunks.prefetchId('monticello-platform');
-    const { AvenueSlabs, sidewalkSites, brambletonCrossings, inletSeat, saintPaulsCrossings, boulevardWalk } = fittings;
+    const {
+      AvenueSlabs, sidewalkSites, brambletonCrossings, inletSeat, saintPaulsCrossings, boulevardWalk,
+      westWalks, northWalks, poseyCourts, granbyWalk,
+    } = fittings;
     this._makeTraffic = fittings.makeStreetTraffic;
     const {
       kindredStreet, poseyLane, southWalks, eastWalks, youngWalks,
@@ -211,18 +214,18 @@ export class Ground {
     // The street approaches share their doorway and curb layouts with
     // the blocks. Read the road IDs before painting any generic asphalt.
     const {
-      boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach,
+      boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach, myersCourt,
     } = blocks;
     const {
       collegeLaneId, eastWilsonId, granbyStreet, granbyDrive, granbyMainId, hotelLaneId, madisonId, wilsonId,
       financialWalk, hotelWalk, libraryRoad, libraryWalk, watersideDrive,
-    } = await this.chunks.prefetchId('granby-promenade');
+    } = promenade;
     const {
       arenaGardens, arenaRoad, brambletonGround, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
       pressAisle, hotelAvenue, scopeAvenue, westboundApproach, scopeDrives, stationDrive,
       hotelVerge, monticelloNorth, olneyFork, starkeRoad, boulevards,
       garageLane, greenCrossing, greenLampSites, greenPaths, greenStreets, greenTerrace, terraceLawns,
-    } = await this.chunks.prefetchId('green-paths');
+    } = downtown;
     const kerbs = new Flat();
     const roadway = new Flat();
     for (const r of plan.roads) {
@@ -288,21 +291,17 @@ export class Ground {
     monticelloNorth(plan, avenues, kerbs, roadway, mass, shrubs, shadows);
     boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway, turf);
     const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows, turf);
-    const { myersCourt } = await this.chunks.prefetchId('crossing-flags');
     const cornerPaving = new Massing();
     myersCourt(cornerPaving, plan.buildings);
     rotundaApproach(plan, avenues, roadway, kerbs, mass, turf, { paving: cornerPaving, shadows });
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, colliders: this.colliders });
     kindredStreet(avenues, kerbs, roadway, mass);
-    const { westWalks } = await this.chunks.prefetchId('historic-walks');
     const west = westWalks(plan, avenues, mass, shrubs, shadows);
     platform.stationAprons(west.tables, mass);
     greenCrossing(avenues, west, mass);
     // Finish the north approaches while the adjoining gutter and landing
     // batches are still open. Their draws stay in the original paint order.
-    const { northWalks } = await this.chunks.prefetchId('shop-aprons');
     const edgePlates = northWalks(plan, avenues, mass, west);
-    const { poseyCourts } = await this.chunks.prefetchId('street-planting');
     memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
     edgePlates.push(...cornerPlates, ...court.plates, ...transit.plates, ...west.plates);
     edgePlates.push(...southWalks(plan, avenues, mass, shrubs, shadows, west.clay, crossings.drains));
@@ -311,7 +310,6 @@ export class Ground {
     boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows, turf);
     edgePlates.push(...boushGardens(avenues, mass, turf, shrubs, shadows));
     granbyStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, tables: west.tables });
-    const { granbyWalk } = await this.chunks.prefetchId('granby-fittings');
     const granby = granbyWalk(plan.roads, avenues, shadows);
     this.colliders.push(...granby.colliders);
     await this.chunks.preloadId('parking-fittings', { avenues, turf, shrubs, kerbs, roadway });
@@ -401,7 +399,7 @@ export class Ground {
   }
 
   /** Every footprint but the two landmarks', drawn up to its height: one mesh, and its outlines over it. */
-  async _buildings(build, parkingBays, { roads, scope, blocks }) {
+  async _buildings(build, parkingBays, { roads, scope, blocks, fittings, promenade, downtown }) {
     const { shadows, mass, Massing, Parts, TONES: T, FRONTAGE } = build;
     const { plan, SCOPE_ARENA, CHRYSLER_HALL, ANDREWS, EPWORTH, MEWS } = this._layout;
     const { canopyId, exhibitionCanopy } = scope;
@@ -410,16 +408,12 @@ export class Ground {
       addCharlotte, academyId, buildAcademy, bankFootprint, bankId, hotelFootprint, residenceInn,
       eastEdge, marinerReturn, marinerFootprint, isKindred, kindred,
     } = roads;
-    const { Granby, addAutoRow, addGranbyApproach, addGranbyRow, granbyCorners, granbyStudios, southRow } =
-      await this.chunks.prefetchId('granby-fronts');
-    const { Brambleton, addEastBrambleton, eastCorner } = await this.chunks.prefetchId('brambleton-fronts');
-    const { southEdge, westEdge, addBoulevard, bendFront, olneyFront } =
-      await this.chunks.prefetchId('downtown-masonry');
-    const { addMonticello } = await this.chunks.prefetchId('warehouse-masonry');
-    const { customHouse, customHouseId } = await this.chunks.prefetchId('monticello-limestone');
-    const { addBoush, addExchangeBlock } = await this.chunks.prefetchId('tower-glass');
+    const { Granby, addAutoRow, addGranbyApproach, addGranbyRow, granbyCorners, granbyStudios, southRow } = promenade;
+    const { Brambleton, addEastBrambleton, eastCorner, southEdge, addBoulevard, bendFront, olneyFront } = downtown;
+    const { addMonticello } = fittings;
     const {
-      addDowntown, broadcastBlock, westOffice, martin, martinsLane, addSkyline, northEdge,
+      addSkyline, westEdge, customHouse, customHouseId,
+      addDowntown, broadcastBlock, westOffice, martin, martinsLane, addBoush, addExchangeBlock, northEdge,
       addFrontage, distantFront, facesPlaza, wallTones, bendFootprint, hagueCenter, hagueId, parishFootprint, parishId,
     } = blocks;
     const granby = new Granby(mass);

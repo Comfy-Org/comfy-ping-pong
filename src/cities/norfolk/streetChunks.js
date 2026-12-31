@@ -121,14 +121,15 @@ function groundMesh(street, flat, material, name, tile = 1, y = STREET) {
 
 // Collect in footprint order across all districts. Split at gaps between
 // blocks and cap dense runs without adding a draw per facade.
-function buildingSurface(id, name, material, bounds, radius = 48, load = loadDowntown) {
+function buildingSurface(id, name, material, bounds, radius = 16, load = loadBlocks) {
   return {
     id, bounds, load,
     cullRanges: true,
-    rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, radius, 96),
+    rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, radius, 24, geometry.index?.array),
     build: (_, parts) => {
       if (parts.empty) return { group: new Group() };
       const group = parts.mesh(material(), name);
+      group.geometry = indexStaticTriangles(group.geometry, { wide: true });
       group.position.y = STREET;
       return { group };
     },
@@ -346,11 +347,11 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     roadLayer('street-kerbs', 'kerbs', kerb, 1, roadBounds, roadRanges),
     roadLayer('street-asphalt', 'streets', asphalt, 1, roadBounds, roadRanges),
-    // Bank and Market contribute borders and landings to the downtown
-    // draw. Keep the recessed joints and trim each run at bends and gaps.
+    // Keep the Charlotte gutters and the Bank and Market landings in
+    // the same tiers as the adjoining walks, with room for scored slabs.
     roadLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
       { minX: -598, maxX: 593, minZ: -618, maxZ: 1082, minY: STREET - 0.01 },
-      { radius: 12, cap: 96, compact: true, rangeLOD }),
+      { ...walkRanges, radius: 12, cap: 96 }),
     // Wood and the east approaches share these paint layers with other
     // districts. Split the stripes at road bends and the bars by crossing.
     roadLayer('dividing-lines', 'Dividing lines', yellow, 1,
@@ -686,7 +687,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'tower-glass', load: loadBlocks,
       bounds: { minX: -660, maxX: 620, minZ: -640, maxZ: 1080, minY: -2, maxY: 100 },
       cameraOnly: true, cullRanges: 'compact',
-      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 32, 128, geometry.index?.array),
+      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 10, 24, geometry.index?.array),
       build: ({ buildTowerGlass }, panes) => buildTowerGlass(panes),
     },
     // Skip long gaps between visible blocks in both passes without
