@@ -1,5 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
-import { face, lights } from './StreetFront.js';
+import { roofSheets } from './parts.js';
+import { around, brickFace, face, lights, sash } from './StreetFront.js';
 import { bar, doors } from './NorthTrim.js';
 
 // Short commercial lots on West Tazewell and the service lane behind
@@ -217,4 +218,123 @@ export function deckExit(mass, glass, f, dy) {
   band(centre - 1.61, centre + 1.61, 2.76, 2.94, 1.21, t.slate, 0.15);
   band(centre - 1.66, centre + 1.66, 2.94, 3.02, 1.26, t.silver, 0.15);
   band(centre - 0.69, centre + 0.69, 2.72, 2.76, 0.96, t.lintel, 0.79);
+}
+
+// Project the Tazewell courses past the corner to meet the Granby
+// face. The two surveyed walls are slightly off a right angle.
+function cornerBand({ band, length }, granby, from, low, high, depth, tone) {
+  band(from, granby ? length : length + depth, low, high, depth, tone);
+}
+
+// The narrow end on Granby has just two lights across. Continue the
+// rusticated second storey around to the recessed sashes on Tazewell,
+// interrupting each pale course at the actual opening.
+function stripedBase(glass, f, base, granby) {
+  const { length: w, band } = f;
+  const count = granby ? 2 : 13;
+  const left = granby ? 1.36 : 1.32, right = w - (granby ? 1.36 : 1.26);
+  const pitch = (right - left) / count;
+  const course = (a, b) => {
+    for (let i = 0; i < 4; i++) {
+      const y = 4.52 + i * 0.86;
+      band(a, b, y, y + 0.39, 0.09, t.precast);
+    }
+  };
+  let prev = 0;
+  for (let i = 0; i < count; i++) {
+    const x = left + (i + 0.5) * pitch;
+    if (granby) {
+      sash(glass, f, x, 1.42, 4.73, 7.36, i);
+      band(x - 0.85, x + 0.85, 4.57, 4.73, 0.18, t.lintel);
+    }
+    const half = granby ? 0.8 : 0.89;
+    course(prev, x - half);
+    prev = x + half;
+  }
+  course(prev, w);
+  cornerBand(f, granby, 0, base - 0.65, base - 0.22, 0.17, t.precast);
+  cornerBand(f, granby, 0, base - 0.22, base, 0.28, t.lintel);
+}
+
+// A shallow segmental head with a pale key and two splayed springers.
+// The attic windows finish square immediately under the bracket course.
+function cornerSash(mass, glass, f, x, y, seed, attic) {
+  const { band, panel, rect } = f;
+  const head = y + (attic ? 2.41 : 2.82);
+  sash(glass, f, x, 1.26, y + 0.49, head, seed);
+  band(x - 0.76, x + 0.76, y + 0.36, y + 0.49, 0.158, t.lintel);
+  for (const dx of [-0.29, 0.29]) {
+    panel(x + dx - 0.02, x + dx + 0.02, y + 1.47, head, t.lintel, 0.114);
+  }
+  if (attic) return;
+  const arch = r => rect(x - r, x + r, 0.084, 0.026);
+  mass.loft(arch(0.68), arch(0.09), head, head + 0.14, t.recess);
+  for (const s of [-1, 1]) {
+    bar(mass, f, x + s * 0.7, head, x, head + 0.14, 0.098, 0.13, t.cornice);
+  }
+  for (const dx of [-0.68, 0, 0.68]) {
+    const key = (u, r) => rect(u - r, u + r, 0.176, 0.02);
+    const low = head + (dx ? -0.035 : 0.084);
+    mass.loft(key(x + dx, 0.086), key(x + dx * 1.12, 0.145), low, low + 0.31, t.precast, { cap: true });
+  }
+}
+
+function bracketCornice(mass, f, top, granby) {
+  const { length: w, band, rect } = f;
+  // Run the long mouldings through the corner and butt the short
+  // return into them. Leave the party wall behind the end bracket.
+  const strip = (a, b, d, tone) => band(granby ? 0 : -d, granby ? w : w + d, top + a, top + b, d, tone, -0.24);
+  strip(-0.92, -0.77, 0.21, t.precast);
+  strip(-0.77, -0.24, 0.14, t.bronze);
+  const count = Math.round(w / 1.14);
+  for (let i = 0; i < count; i++) {
+    const x = (i + 0.5) * w / count;
+    const cut = d => rect(x - 0.113, x + 0.113, d, 0.12);
+    mass.loft(cut(0.27), cut(0.68), top - 0.74, top - 0.32, t.cornice, { soffit: true });
+    band(x - 0.15, x + 0.15, top - 0.32, top - 0.22, 0.73, t.precast);
+  }
+  strip(-0.22, 0.07, 0.87, t.bronze);
+  strip(0.07, 0.16, 0.94, t.cornice);
+  strip(0.16, 0.29, 0.97, t.slate);
+}
+
+export function tazewellCorner(mass, bricks, glass, decks, ring, base, tone) {
+  // The storey count is visible from both streets. Estimate the rise
+  // from the window spacing above the existing two-storey base.
+  const pitch = 3.46, top = base + pitch * 4;
+  mass.block(ring, { base, top, tone, roof: t.roofs[1], edges: false });
+  roofSheets(decks, ring, top + 0.035, 3);
+  around(mass, ring, (f, i) => {
+    const { length: w, point, band } = f;
+    brickFace(bricks, point(0), point(w), top, tone, base, { rise: base });
+    if (i !== 3 && i !== 4) {
+      // A plain coping follows the jog in the service lane. The long
+      // shared wall rises blind above the neighbouring shop roofs.
+      band(0, w, top, top + 0.27, 0.025, t.cornice, -0.24);
+      if (i === 0) {
+        for (let j = 0; j < 4; j++) {
+          const y = base + pitch * j;
+          sash(glass, f, w / 2, 1.1, y + 0.5, y + 2.58, j);
+        }
+      }
+      return;
+    }
+    const granby = i === 4, bays = granby ? 2 : 10;
+    stripedBase(glass, f, base, granby);
+    for (let j = 0; j < 4; j++) {
+      const y = base + j * pitch;
+      if (j) band(0, w, y - 0.09, y + 0.04, 0.114, t.precast);
+      for (let k = 0; k < bays; k++) {
+        const x = 1.36 + (k + 0.5) * (w - 2.72) / bays;
+        cornerSash(mass, glass, f, x, y, j + k, j === 3);
+      }
+    }
+    const step = (top - 0.92 - 4.08) / 40;
+    for (let k = 0; k < 40; k++) {
+      const y = 4.08 + k * step, run = k % 2 ? 0.81 : 1.16;
+      band(0, run, y, y + step - 0.031, 0.194, t.precast);
+      cornerBand(f, granby, w - run, y, y + step - 0.031, 0.194, t.precast);
+    }
+    bracketCornice(mass, f, top, granby);
+  });
 }

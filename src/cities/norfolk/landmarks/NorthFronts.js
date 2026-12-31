@@ -19,7 +19,6 @@ const { cornice, lintel, bronze, slate, precast, windows, stone, patina } = FRON
 const fronts = new Map([
   [408624582, [3, 2]], [408624581, [2, 3]],
   [408624579, [0]], [408624580, [0]],
-  [408624577, [4, 3]],
 ]);
 
 // A few complete OSM polygons continue beyond the survey circle.
@@ -56,7 +55,7 @@ function shop(glass, f, x, width, entry, seed) {
   }
 }
 
-function street(mass, glass, f, id, top, entry, edge) {
+function storefront(mass, glass, f, id, entry) {
   const { length: w, band } = f;
   const trim = id % 3 ? precast : stone;
   const { count, bay, door } = shopLayout(w);
@@ -69,6 +68,12 @@ function street(mass, glass, f, id, top, entry, edge) {
   for (const x of [0, w - 0.23]) band(x, x + 0.23, 0, 3.9, 0.16, trim);
   band(0, w, 3.58, 3.97, 0.24, trim);
   band(0, w, 3.96, 4.08, 0.34, lintel);
+  return { count, trim };
+}
+
+function street(mass, glass, f, id, top, entry, edge) {
+  const { length: w, band } = f;
+  const { count, trim } = storefront(mass, glass, f, id, entry);
   const floors = Math.max(1, Math.round((top - 4.1) / 3.63)), h = (top - 4.1) / floors;
   const n = Math.max(1, Math.round(w / (id % 2 ? 2.86 : 3.44))), pitch = w / n;
   for (let j = 0; j < n; j++) {
@@ -212,10 +217,12 @@ export function northFronts(mass, glass, bricks, ring, id, top, base = 0, floors
     const { wall: f } = span;
     if (base && id === 407402202 && i === 0) hotelUpper(mass, glass, f, base, top, floors);
     else if (base) upper(mass, glass, f, id, base, top, floors);
-    else if (shops) {
+    else if (id === 408624577) {
+      // The two Granby storefronts sit below a single wraparound upper facade.
+      if (i === 4) storefront(mass, glass, f, id, true);
+    } else if (shops) {
       if (id === 408624581 && i === 2) paintedFront(mass, glass, f, top);
       else if (id === 408624582 && i === 3) stoneFront(mass, glass, bricks, f, top);
-      else if (id === 408624577 && i === 3) coping(f, top, precast);
       else if (shops.includes(i)) street(mass, glass, f, id, top, shops[0] === i, i);
       else if (f.length > 4) coping(f, top, cornice);
     } else podium(mass, glass, f, id, i, top);
