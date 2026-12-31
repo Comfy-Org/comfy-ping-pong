@@ -5,8 +5,13 @@ import { STREET } from './landmarks/Podium.js';
 
 // The approaches and the nearby blocks use the same curb layouts.
 export { boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach } from './SaintPauls.js';
-export { addSkyline } from './landmarks/Skyline.js';
 export { northEdge } from './landmarks/NorthEdge.js';
+
+// The towers and western returns share the roof, brick and stone batches.
+// Fetch their builders with the block layout before walking the footprints.
+export { addSkyline } from './landmarks/Skyline.js';
+export { westEdge } from './landmarks/WestEdge.js';
+export { customHouse, customHouseId } from './landmarks/CustomHouse.js';
 
 // Collect these facades in footprint order before sealing the two citywide draws.
 export { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
