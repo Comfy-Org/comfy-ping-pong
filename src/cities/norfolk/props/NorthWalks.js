@@ -1,4 +1,5 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { churchyardWalk } from './ChurchyardWalk.js';
 import { northCorners, shopWalk } from './NorthCorners.js';
 import { carriagewayEdges } from '../Median.js';
 import { shopApron } from './NorthLandings.js';
@@ -9,13 +10,13 @@ import { banks, panels } from './WalkRuns.js';
 // Each service crossing needs its own driveway for the gutter cuts.
 export const northDrives = new Map([
   [1216906647, 834863888], [1493526850, 20593408], // deck entrances
-  [1216905202, 1057592543], [1216905205, 1057592543], // churchyard
+  [1216905202, 1057592543], // churchyard exit
 ]);
 export const northCrossings = [
   1492978530, 1492978532, 1492978533, // College Place at Boush
   392769211, 1492978538, 1492978540, 1492978541, 1492978543, // west end of the shop row
   1492977167, 1492977168, 1492977166, 613609609, 1492977165, // arts block and theatre
-  1216905209, ...northDrives.keys(),
+  1216905205, 1216905209, ...northDrives.keys(), // skew crossing fitted in ChurchyardWalk
   611704395, // Bank Street into the memorial forecourt
 ];
 
@@ -444,8 +445,7 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   pave(path(1324826953));
   shop([path(1324826953)[1], [312, 423.2], [309.8, 434.8], path(1324826954)[1]], 2.12);
   const yard = road(1493526849);
-  curb(yard, [[303.04, 514.9], ...yard.pts.slice(1)], -1);
-  pave([[306.96, 517.35], path(1216905207)[1]]);
+  const yardBank = drained(yard, [[303.04, 514.9], ...yard.pts.slice(1)], -1);
   pave(path(1216905208));
   pave([path(1216905201)[1], [312.3, 533.37]]);
   for (let id = 1324826955; id < 1324826959; id++) pave(path(id), 2.4);
@@ -465,6 +465,7 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   const gate = road(1057592543);
   drive(gate, [[304.56, 534.76], ...gate.pts.slice(1)]);
   drive(road(20593408));
+  churchyardWalk(avenues, mass, clay, path, pave, gate, yardBank);
 
   // Set trees back from the footways, in the grass by the courts,
   // the garage verge, the Cumberland bend and the churchyard.
@@ -478,6 +479,12 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
     [320, 415], [331, 424], [338, 416], [360, 431], [367, 439], [361, 460],
   ];
   grove.forEach((at, i) => plant(at, i < 9 ? 0.81 : 1.03, i + 17));
+  // Shade the wide part of the corner lawn, outside both ramp fans
+  // and the open strip between the brick walk and the cemetery wall.
+  for (const [i, at] of [[314, 524.5], [323, 521.4]].entries()) {
+    cumberlandWell(mass, at);
+    plant(at, 0.91, i + 17 + grove.length);
+  }
   return northCorners({ path, pave, northCrossings, landings, borders, brick, grass, crossingBed, courtWalk, clay, gutter }, mass);
 }
 
