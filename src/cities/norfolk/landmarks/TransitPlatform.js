@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, Float32BufferAttribute, PlaneGeometry, TorusGeometry, TubeGeometry, Vector3 } from 'three';
+import { CatmullRomCurve3, CylinderGeometry, Float32BufferAttribute, PlaneGeometry, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import { makeCar } from '../../../vehicles/Cars.js';
 import { FRONTAGE as t, planterFinish } from '../materials.js';
 import { strips } from '../plan.js';
@@ -185,6 +185,19 @@ function round(x, z, radius) {
   });
 }
 
+// Rolled metal between the shoe and bearing. Sample the satin part of
+// the aluminium sheet, with a narrow glint down each side of the shaft.
+function standardShaft(radius, height, tone) {
+  const shaft = tinted(new CylinderGeometry(radius, radius, height, 16, 1, true), tone);
+  const { normal, color, uv } = shaft.attributes;
+  for (let i = 0; i < uv.count; i++) {
+    const gain = 1.05 + 2.6 * normal.getX(i) ** 16;
+    color.setXYZ(i, color.getX(i) * gain, color.getY(i) * gain, color.getZ(i) * gain);
+    uv.setXY(i, .5, .5);
+  }
+  return shaft;
+}
+
 // The island standards and the smaller posts around the waiting hall
 // carry the same folded reflector. Face it away from the glazing.
 function canopyUplight(mass, { point, rect, band }, s, d, side, radius = .138) {
@@ -213,12 +226,13 @@ export function hallPost(mass, frame, top) {
 }
 
 export function platformFittings(ctx, ring, ties) {
-  const { axis, mass, spans, height, center, shadows, colliders } = ctx;
-  const { band, point } = axis;
+  const { axis, mass, shell, spans, height, center, shadows, colliders, postOffset } = ctx;
+  const { point } = axis;
   const frame = benchFrame();
   const column = (s, d, r, y, tone) => {
     const [x, z] = point(s, d);
-    mass.block(round(x, z, r), { top: y, tone, edges: false });
+    if (y < 2) mass.block(round(x, z, r), { top: y, tone, edges: false });
+    else shell.add(standardShaft(r, y - .105, tone), x, (y + .105) / 2, z);
     mass.block(round(x, z, r + .043), { top: .105, tone: t.slate, edges: false });
     // Flush metal shoes and a rolled shoulder on the short approach posts.
     const collar = (base, top, radius, finish) =>
@@ -234,11 +248,17 @@ export function platformFittings(ctx, ring, ties) {
   };
   for (const side of [-1, 1]) {
     for (const s of [6.8, ...spans.slice(1, -1), 114]) {
-      const d = center(s) + side * 4.81;
+      const d = center(s) + side * postOffset;
       const y = height(s, d);
-      column(s, d, .138, y + .07, t.windows[3]);
+      column(s, d, .138, y - .085, t.windows[3]);
       canopyUplight(mass, axis, s, d, side);
-      band(s - .19, s + .19, y - .21, y + .01, d + .19, t.silver, d - .19);
+      // Round sockets meet the low points of the folded soffit. Carry
+      // the flared head into both slopes above the dark bearing ring.
+      const [x, z] = point(s, d);
+      const neck = round(x, z, .157), cap = round(x, z, .203);
+      mass.loft(neck, neck, y - .125, y - .085, t.slate, { soffit: true });
+      mass.loft(neck, cap, y - .085, y - .032, t.silver);
+      mass.loft(cap, cap, y - .032, y + .12, t.silver);
     }
     const bench = (s, depth) => {
       const at = u => point(u, center(u) + depth * side);
