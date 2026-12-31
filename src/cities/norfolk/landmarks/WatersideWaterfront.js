@@ -26,17 +26,16 @@ export function watersideWaterfront(mass, lay) {
   const asphalt = bands(drives), flags = new Flat();
   marketCourt(mass, market, paving, flags, asphalt);
   lay(paving, surface.promenadeBrick(), 'Museum and market brickwork', surface.PROMENADE_TILE);
-  lay(asphalt, surface.asphalt(), 'Waterfront drives', 1);
-  lay(bands(walks), surface.granbyPavers(), 'River walk', 1.92);
-  lay(parkWalks(waterfront.park.paths), surface.avenuePaving(), 'Town Point garden walks');
+  // These narrower layers have their own bounds in the street manifest.
+  const riverWalk = bands(walks), gardens = parkWalks(waterfront.park.paths);
   for (const { pts, width } of decks) flags.ribbon(pts, width);
-  lay(flags, surface.sidewalk(), 'Quays and piers', 3.6);
   for (const { ring, top } of pavilions) parkPavilion(mass, ring, top);
   marinaPavilion(mass, waterfront.cafe);
   const { pts, width } = waterfront.pier;
-  lay(new Flat().ribbon(pts, width - .72), surface.greenFlags(), 'Boarding pier', 3.6);
+  const pier = new Flat().ribbon(pts, width - .72);
   battleship(mass, ship, shore);
   maritimeMuseum(mass, museum);
+  return { asphalt, riverWalk, gardens, flags, pier };
 }
 
 // Use the downtown masonry and reflective glazing batches for the

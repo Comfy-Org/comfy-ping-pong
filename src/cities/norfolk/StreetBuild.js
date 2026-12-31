@@ -1,9 +1,12 @@
+import * as THREE from 'three';
+import { breathe } from '../../render/Backstage.js';
 import { CityMap } from '../CityMap.js';
 import { collectWalls, installBuildings } from './BlockBuild.js';
 import { chart } from './chart.js';
 import { createDaylight } from './Daylight.js';
 import { BEARING, WALK } from './frame.js';
 import { BlockMassing, Flat } from './geometry.js';
+import { STREET } from './landmarks/PodiumLevels.js';
 import { pool, shopGlass, towerGlass, trafficFinishes } from './materials.js';
 import * as layout from './plan.js';
 import { installRoads } from './RoadBuild.js';
@@ -18,6 +21,43 @@ function makeMap(street) {
     explore: street.explore, stops: STOPS, north: BEARING, chart: chart(),
     road: { ...WALK, is: (x, z) => street.roadAt(x, z) },
   });
+}
+
+// Capture the surroundings once at each centre. A view from the pool
+// includes the arena itself, which would appear in its own north glass.
+function captureReflections(street) {
+  if (!street.gardens || street._probe) return;
+  const capture = (position, omit) => {
+    const probe = new THREE.WebGLCubeRenderTarget(256, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const camera = new THREE.CubeCamera(0.1, 3000, probe);
+    camera.position.copy(position);
+    const visible = omit.visible;
+    omit.visible = false;
+    try {
+      camera.update(street.game.renderer, street.group);
+    } finally {
+      omit.visible = visible;
+    }
+    return probe;
+  };
+  if (street.arena) {
+    const { x, z } = street.arena.centre;
+    street._arenaProbe = capture(new THREE.Vector3(x, 5, z), street.arena.group);
+    street.arena.reflect(street._arenaProbe.texture);
+  }
+  // Capture once at street height between the two rows of shop windows.
+  street._streetProbe = capture(new THREE.Vector3(-168.6, STREET + 1.65, 188), street._shopGlass);
+  street._shopGlass.material = shopGlass(street._streetProbe.texture);
+  street._probe = capture(street.gardens.surface.position, street.gardens.group);
+  street.gardens.surface.material = pool(street._probe.texture);
+  // The pool sees the whole hall, including the very glass that
+  // would reflect it. Capture the street and dome from the gallery
+  // instead, with the near colonnade handled by the glazing shader.
+  if (street.hall) {
+    street._hallProbe = capture(street.hall.galleryView, street.hall.group);
+    street.hall.reflect(street._hallProbe.texture);
+  }
+  if (street._towerGlass) street._towerGlass.material = towerGlass(street._probe.texture);
 }
 
 // Keep plaza assembly with the district download. The hall sets the stair
@@ -64,14 +104,47 @@ export async function prepareStreet(street) {
     chunks.prefetchId('granby-promenade'), chunks.prefetchId('green-paths'),
   ]);
   const districts = { blocks, scope, roads, fittings, promenade, downtown };
-  return {
-    chunks, layout, makeMap, createDaylight,
-    installRoads: () => installRoads(street, mass, shadows, districts),
-    installBuildings: bays => installBuildings(street, mass, shadows, bays, districts),
-    installPlaza: () => installPlaza(street),
-    collectWalls: () => collectWalls(street, districts),
-    lay: () => layout.lay(roads.waterfront.drives),
-    // Only these factories are needed again when entering the street.
-    finishes: { pool, shopGlass, towerGlass, trafficFinishes },
-  };
+  // Wait for the first build slot and any pedestrian module in Ground.
+  return (haze, span) => assemble(street, chunks, mass, shadows, districts, haze, span);
+}
+
+async function assemble(street, chunks, mass, shadows, districts, haze, span) {
+  const { roads } = districts;
+  street._layout = layout;
+  street._makeMap = makeMap;
+  street.chunks = chunks;
+  street._captureReflections = captureReflections;
+  street._trafficFinishes = trafficFinishes;
+  const { hemi, sun, sunDir, sky } = createDaylight(haze);
+  street.hemi = hemi;
+  street.sun = sun;
+  street._sunDir = sunDir;
+  street.group.add(hemi, sun, sun.target);
+  street._aim(0, 0, span);
+  street._skyMesh = sky;
+  street.group.add(sky);
+  await breathe();
+  // Paint the Green above the mapped parks and below the parking lots.
+  await chunks.preloadIds(['map-ground', 'green-turf', 'parking-areas']);
+  await breathe();
+  await roads.installWaterfront(chunks, mass);
+  const parkingBays = await installRoads(street, mass, shadows, districts);
+  street.parkSpray = await roads.installPark(chunks);
+  await breathe();
+  const massed = await installBuildings(street, mass, shadows, parkingBays, districts);
+  await breathe();
+  await installPlaza(street);
+  await breathe();
+  await chunks.preloadIds(['lamps-downtown', 'railings-granby', 'railings-quay']);
+  await chunks.preloadIds(['trees-downtown', 'trees-brambleton', 'trees-saint-pauls', 'contact-shade']);
+  await breathe();
+  collectWalls(street, districts);
+  street._indexWalls();
+  await breathe();
+  /** The ground by the metre: what's roadway, and what each place is called (plan.js: lay). */
+  street.laid = layout.lay(roads.waterfront.drives);
+  await breathe();
+  street.group.updateMatrixWorld(true);
+  /** What it's made of, for the checks and anyone looking from the console. */
+  street.stats = { ...layout.counts(), massed, colliders: street.colliders.length, landmarks: ['Scope Arena', 'Chrysler Hall'].filter((name) => street.group.getObjectByName(name)) };
 }

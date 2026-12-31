@@ -287,6 +287,7 @@ export function streetChunks(street, shadows, benches, mass) {
   // The broad ground layers have a 24 m band for camera reversals.
   const rangeLOD = { midAt: 48, farAt: 128, includeHeight: true, hysteresis: 8, returnHysteresis: 16 };
   const walkRanges = { radius: 6, cap: 24, rangeLOD };
+  const slabLOD = { ...rangeLOD, midAt: 32, farAt: 80, returnHysteresis: 12 };
   const crossingRanges = { ...walkRanges, radius: 4, cap: 12 };
   // Flat road ribbons, round joins and paired stripe triangles share
   // exact corners at every distance. Pack once before clipping the runs.
@@ -385,7 +386,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // within each visible stretch and release the far tier below 68 m.
     roadLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
       { minX: -598, maxX: 593, minZ: -618, maxZ: 1082, minY: STREET - 0.01 },
-      { radius: 12, cap: 48, rangeLOD: { ...rangeLOD, midAt: 32, farAt: 80, returnHysteresis: 12 } }),
+      { radius: 12, cap: 48, rangeLOD: slabLOD }),
     // Wood and the east approaches share these paint layers with other
     // districts. Split the stripes at road bends and the bars by crossing.
     roadLayer('dividing-lines', 'Dividing lines', yellow, 1,
@@ -624,28 +625,40 @@ export function streetChunks(street, shadows, benches, mass) {
       ...dense,
       build: ({ saintPaulsFittings }, sites) => saintPaulsFittings(sites),
     },
-    // The river reaches past both ends of the quay. Cull each paint
-    // layer independently, including the recessed garden paving joints.
+    // Only the river and base paint need the full shoreline envelope.
     {
       id: 'waterfront-ground', load: loadRoads,
-      bounds: { minX: -2742, maxX: 1941, minZ: -218, maxZ: 2924, minY: STREET - 0.01, maxY: STREET },
+      bounds: { minX: -2742, maxX: 1941, minZ: -218, maxZ: 2924, minY: STREET, maxY: STREET },
       cameraOnly: true, cullRanges: 'compact', rangeLOD,
       rangeSize: meshTriangleRanges(6, 64),
-      build: ({ watersideWaterfront }) => {
+      build: (_, layers) => {
         const group = new Group();
-        watersideWaterfront(mass, (flat, material, name, tile) => {
+        for (const [flat, material, name, tile] of layers) {
           if (!flat.empty) group.add(groundMesh(street, flat, material, name, tile));
-        });
+        }
         return { group };
       },
     },
+    // Pack the flat ribbons once. Keep the scored garden walks on the
+    // downtown slab tiers so the individual bevels keep their normals.
+    roadLayer('waterfront-drives', 'Waterfront drives', asphalt, 1,
+      { minX: -570, maxX: 41, minZ: 788, maxZ: 1047 }, paintRanges),
+    roadLayer('river-walk', 'River walk', granbyPavers, 1.92,
+      { minX: -454, maxX: 148, minZ: 785, maxZ: 1085 }, paintRanges),
+    roadLayer('garden-walks', 'Town Point garden walks', avenuePaving, 1,
+      { minX: -428, maxX: -62, minZ: 864, maxZ: 1077, minY: STREET - 0.02 },
+      { radius: 4, cap: 32, rangeLOD: slabLOD }),
+    roadLayer('quay-decks', 'Quays and piers', sidewalk, 3.6,
+      { minX: -661, maxX: 406, minZ: 654, maxZ: 1146 }, paintRanges),
+    roadLayer('boarding-pier', 'Boarding pier', greenFlags, 3.6,
+      { minX: -431, maxX: -409, minZ: 764, maxZ: 791 }, crossingRanges),
     // The seating pads join the shared massing before the festival stage.
     {
       id: 'town-point-furniture',
       bounds: { minX: -440, maxX: -70, minZ: 930, maxZ: 1080, minY: -2, maxY: 4 },
       // Only the pendants benefit from remapping. Seats and globes
       // already share all reusable vertices at every distance.
-      ...filteredProps(castingRows, mesh => mesh === parkHardware),
+      ...filteredProps(castingRows, mesh => mesh === parkHardware, denseRows),
       load: loadRoads,
       build: ({ parkFurniture, waterfront }) => {
         const site = parkSite();
