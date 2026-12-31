@@ -83,11 +83,6 @@ export function southCorners(plan, { trees, grass, brick, roads, path, pave, cur
   curb(36816452, [[-17.02, -600.13], [-19.27, -613.58]], -1);
   drive(649171766, roads.get(649171766).pts);
 
-  // Smith and the east side of the Whitaker courts.
-  pave([path(1304464017)[0], [347.66, -452.13]], 1.82);
-  pave([[342.61, -481.2], path(1304464016)[0]], 1.82);
-  curb(1276388032, [[340.89, -470.21], [227.5, -464.01]], 1);
-  curb(1276388032, [[340.89, -470.21], [227.5, -464.01]], -1);
   const access = roads.get(20594983).pts;
   drive(20594983, access.slice(0, 3));
   drive(20594983, access.slice(-3));

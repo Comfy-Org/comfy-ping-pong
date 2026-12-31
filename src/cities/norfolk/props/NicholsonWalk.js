@@ -385,11 +385,103 @@ function hallDrive(surfaces, mass, roads, court) {
   });
   const near = corner(surfaces, point(5.12, -half), point(2.24, -half), [176.18, -461.94]);
   const far = corner(surfaces, [188.45, -461.08], point(2.96, half), point(5.28, half));
-  bank(surfaces, mass, [[227.615, -461.913], [223.51, -461.74], [190.72, -460.93],
-    ...far, ...head, ...near, [166.99, -462.57], [150.41, -462.37], main.point(2.64, -lane.width / 2)]);
+  // The service aisle by the hall runs through to Smith. Return
+  // the granite along the apron instead of closing the mouth.
+  const aisle = roads.get(407836640);
+  const throat = edgeFrame(join, aisle.pts.at(-2));
+  const apron = t => throat.point(t, -aisle.width / 2);
+  const inside = corner(surfaces, apron(4.12), apron(1.86), [219.82, -461.65]);
+  bank(surfaces, mass, [apron(throat.length), ...inside, [190.72, -460.93], ...far, ...head, ...near,
+    [166.99, -462.57], [150.41, -462.37], main.point(2.64, -lane.width / 2)]);
+  crossingBed.ribbon([join, aisle.pts.at(-2)], aisle.width, false);
   crossingBed.ribbon(drive.pts, drive.width, false);
   crossingBed.disc(...drive.pts[1], half);
   grass.shape([[134.64, -462.4], [136.67, -440.8], [170, -447], [179, -456], [179, -464.7]]);
   grass.shape([[176, -463.8], [178, -444], [179.8, -422.5], [197.5, -425.6],
     [216.77, -455.1], [220.1, -463.6]]);
+}
+
+// At Smith the crossing ends less than a metre behind the south
+// curb. Borrow the last flag of the approach for the missing ramp,
+// keeping both warning strips square to their own half of the ladder.
+export function smithLane(surfaces, mass, roads, path) {
+  const { landings, downtown, walks, grass } = surfaces;
+  const lane = roads.get(1276388032);
+  const [start, middle] = path(1304464016);
+  const axis = edgeFrame(start, middle);
+  const reach = axis.length - lane.width / 2;
+  const extra = 1.44, heel = axis.point(-extra);
+  const field = landings.find(l => l.crossing === 1304464016);
+  const court = { crossing: field.crossing, width: field.width, length: reach + extra,
+    at: (t, d) => axis.point(t - extra, d) };
+  landings.push(court);
+  // Square the final pour to each ramp heel, even where the
+  // adjoining walk and the crossing have different headings.
+  const approach = (points, width, ramp) => {
+    panels(downtown, points, width);
+    const last = downtown.at(-1);
+    const [x, z] = ramp.at(0, 0), [u, v] = ramp.at(1, 0);
+    last.endCut = Math.tan(last.turn - Math.atan2(z - v, u - x));
+  };
+  approach([[342.61, -481.2], heel], 1.82, court);
+  const plates = [];
+  for (const ramp of [court, field]) {
+    const { at, length, width } = ramp;
+    const [x, z] = at(0, 0), [u, v] = at(length, 0);
+    plates.push([...at(length - 0.93, 0), Math.atan2(u - x, v - z)]);
+    const half = width / 2;
+    walks.shape([at(0, half), at(length, half), at(length, -half), at(0, -half)]);
+  }
+
+  // Carry the channels from the hall drive to the dropped stones.
+  // The last course of each ramp stops just short of the paint.
+  const west = [227.5, -464.01];
+  const street = edgeFrame(west, lane.pts[1]);
+  const cut = field.width / 2 + 0.19;
+  bank(surfaces, mass, [street.point(0, lane.width / 2), court.at(court.length, -cut)]);
+  const aisle = roads.get(407836640);
+  const throat = edgeFrame(aisle.pts.at(-1), aisle.pts.at(-2));
+  const outside = t => throat.point(t, aisle.width / 2);
+  const bend = corner(surfaces, street.point(0.64, -lane.width / 2), outside(2.24), outside(3.96));
+  bank(surfaces, mass, [field.at(field.length, cut), ...bend, outside(throat.length)]);
+  grass.shape([...bend, outside(throat.length), [231.8, -423.34], [235, -424], [235, -461.92]]);
+
+  // The footway pinches against Smith and the inside of the Olney
+  // bend. Keep the channel flush along the entire narrow shoulder.
+  const olney = roads.get(20613450);
+  const turn = [];
+  banks(mass, turn, olney.pts.slice(0, 6), olney.width, [-1], false);
+  const verge = [field.at(field.length, -cut), [346.93, -466.55],
+    ...turn[0].stations.slice(0, 4).map(at => at(0))];
+  bank(surfaces, mass, verge.slice().reverse(), 0, false);
+  const sidewalk = [...path(1304466643).slice(3), field.at(0, 0)];
+  approach(sidewalk, 2, field);
+  walks.shape([...verge, ...sidewalk]);
+  smithGreen(surfaces, mass, path(407836649), verge, field);
+  return plates;
+}
+
+// The concrete loop and the street walk come closest by the east
+// bend. Join them at the crossing and continue the turf right up to
+// the paths, with shade trees on the wider parts of the verge.
+function smithGreen({ grass, walks, downtown, trees, shadows, courtSeat }, mass, loop, verge, field) {
+  panels(downtown, loop.slice(6, 23), 2.4);
+  grass.shape([[227.62, -461.91], [343.33, -468.14], ...verge,
+    [361.96, -420.42], [355.6, -419.25], [346.4, -420.6], [341.4, -419.9],
+    loop[5], loop[4], loop[3], [325, -409.6], [260.12, -407.66],
+    [239.6, -410.4], [232.4, -419.65], [231.8, -423.34]]);
+  const end = field.at(0, 1.17);
+  const join = edgeFrame(loop[14], end);
+  walks.ribbon([loop[14], end], 1.84, false);
+  panels(downtown, [join.point(1.16), end], 1.84);
+
+  const sites = [[234.1, -456.4], [249.8, -460.95], [263.4, -456.6],
+    [278.4, -457.7], [292.2, -464.1], [303.8, -456.9], [318.6, -464.4],
+    [330.7, -453.3], [333.4, -464.2], [343.4, -455.3]];
+  for (const [i, at] of sites.entries()) {
+    turfWell(mass, shadows, at, 0.94);
+    trees.push({ id: 13044640160 + i, at, size: 0.88, clearance: 3.45, spreading: true });
+  }
+  const run = edgeFrame(loop[16], loop[17]);
+  for (const t of [13.7, 44.5]) courtSeat(mass, run.point(0, 0.62), run.point(run.length, 0.62), t);
 }
