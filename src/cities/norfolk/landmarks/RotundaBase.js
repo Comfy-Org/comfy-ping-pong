@@ -110,29 +110,64 @@ export function pierLights(mass, f, street) {
   }
 }
 
-// Yellow curb faces follow the service court. The two tapered returns
-// leave the centre of the landing flush, with a jointed concrete gutter.
-export function courtCurb(mass, rim, yellow) {
-  // The painted clear zone follows the service lane in front of the
-  // hood. Bring the short returns up to the outer edge of the gutter.
-  const line = rim.slice(39, 46).map(at => at(3.12));
-  yellow.ribbon([rim[39](2.16), ...line, rim[45](2.16)], 0.093, false);
+// The service lane follows three curb stones per facade bay. Shorten
+// each successive contour of the four end stones to form sloping wings.
+function* courtStones(rim) {
   for (let i = 15; i < 59; i++) {
     const left = i === 44 || i === 15, right = i === 39 || i === 58;
-    const section = (inner, outer, rise = 0) => {
-      const point = (t, d) => {
-        const [x, z] = rim[i](d), [u, v] = rim[i + 1](d);
-        return [x + (u - x) * t, z + (v - z) * t];
-      };
-      const a = 0.005 + (left ? rise : 0), b = 0.995 - (right ? rise : 0);
-      return [point(a, outer), point(b, outer), point(b, inner), point(a, inner)];
+    const point = (t, d) => {
+      const [x, z] = rim[i](d), [u, v] = rim[i + 1](d);
+      return [x + (u - x) * t, z + (v - z) * t];
     };
-    const flush = i >= 40 && i < 44;
-    mass.block(section(flush ? 1.63 : 1.89, 2.16),
-      { top: 0.009, tone: roofs[1], roof: flush ? cornice : roofs[1], edges: false });
+    const strip = (inner, outer, a = 0.005, b = 0.995) =>
+      [point(a, outer), point(b, outer), point(b, inner), point(a, inner)];
+    const stone = (cut, rise) => strip(1.65 + cut, 1.89 - cut,
+      left ? 0.005 + rise : 0.005, right ? 0.995 - rise : 0.995);
+    yield { i, strip, stone, flush: i >= 40 && i < 44 };
+  }
+}
+
+// Follow the same chords as the masonry. Fade the last patch at each
+// wing and leave the full width of the dropped landing free of shade.
+export function courtShade(shadows, at, street) {
+  const rim = Array.from({ length: 60 }, (_, i) => d => at(i / 3, d));
+  for (const { stone, flush } of courtStones(rim)) {
     if (flush) continue;
-    const shoulder = section(1.65, 1.89, 0.57);
-    mass.loft(section(1.65, 1.89), shoulder, 0, 0.081, theatreBlock);
-    mass.loft(shoulder, section(1.67, 1.87, 0.76), 0.081, 0.108, theatreBlock, { cap: true });
+    shadows.patch(0, street, 0, 0, [
+      [stone(0, 0.58), 0.32], [stone(-0.062, 0.34), 0.14], [stone(-0.24, 0), 0],
+    ], 0.019);
+  }
+}
+
+// Slotted castings sit in the low side of the channel, outside the
+// two flared returns. The long rails run parallel to the curb.
+function channelDrain(mass, strip) {
+  const seat = strip(1.902, 2.145, 0.17, 0.83);
+  mass.loft(seat, strip(1.916, 2.131, 0.18, 0.82), 0.005, 0.022, recess, { cap: true });
+  mass.block(strip(1.937, 2.11, 0.2, 0.8), { base: 0.022, top: 0.024, tone: tires, roof: tires, edges: false });
+  for (let j = 0; j < 12; j++) {
+    const t = 0.214 + 0.05 * j;
+    mass.block(strip(1.93, 2.117, t, t + 0.022),
+      { base: 0.022, top: 0.03, tone: slate, roof: roofs[1], edges: false });
+  }
+}
+
+export function courtCurb(mass, rim, yellow) {
+  const line = rim.slice(39, 46).map(at => at(3.12));
+  yellow.ribbon([rim[39](2.16), ...line, rim[45](2.16)], 0.093, false);
+  for (const { i, strip, stone, flush } of courtStones(rim)) {
+    // Fall from the asphalt edge into the channel. Continue the
+    // concrete beneath each wing so its toe meets the landing.
+    const inner = i >= 39 && i <= 44 ? 1.63 : 1.87;
+    mass.block(strip(inner, 2.16), { top: 0.007, tone: roofs[1], roof: cornice, edges: false });
+    mass.loft(strip(1.91, 2.16), strip(2.12, 2.15), 0.007, 0.016, roofs[1], { cap: true });
+    if (flush) continue;
+    if (i === 38 || i === 45) channelDrain(mass, strip);
+
+    // A battered yellow face, eased over at the top to a flat cap.
+    const shoulder = stone(0.008, 0.56), bevel = stone(0.017, 0.7);
+    mass.loft(stone(0, 0), shoulder, 0, 0.081, theatreBlock);
+    mass.loft(shoulder, bevel, 0.081, 0.101, theatreBlock);
+    mass.loft(bevel, stone(0.032, 0.76), 0.101, 0.108, theatreBlock, { cap: true });
   }
 }
