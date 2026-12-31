@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Flat } from '../geometry.js';
-import { PAVER, hedge, planterFinish, FRONTAGE, flagColors, leafTints } from '../materials.js';
+import { PAVER, hedge, FRONTAGE, flagColors, leafTints } from '../materials.js';
 import { tinted, tuft } from '../props/MonticelloPlanters.js';
 import { strips } from '../plan.js';
 import { Parts, casting } from './parts.js';
@@ -557,12 +557,13 @@ export function charlotteWall(parts, point, first, length, turn, street, shadows
 }
 
 export function grandStair(f, parts, group, shadows, colliders, street) {
-  const garden = new Parts(), shrubs = new Parts();
+  // Both stair gardens and the terrace borders feed one planting draw.
+  const garden = parts.border, shrubs = new Parts();
   for (const side of [-1, 1]) {
     divider(f, side * railAxis(f), parts, shadows, colliders);
     wing(f, side, { ...parts, garden, shrubs }, colliders, shadows, street);
   }
-  group.add(garden.mesh(planterFinish(), 'Monticello planting borders'), shrubs.mesh(hedge(), 'Stepped entrance hedges'));
+  group.add(shrubs.mesh(hedge(), 'Stepped entrance hedges'));
 }
 
 export function entranceRails(f, parts, shadows, colliders) {

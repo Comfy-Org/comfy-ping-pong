@@ -57,7 +57,8 @@ export const stationProps = filteredProps(castingRows, mesh =>
 
 // Sidewalk fittings share the avenue thresholds. Individual castings
 // can stop searching once no further corners can be reused.
-export const sidewalkProps = filteredProps(avenueProps, mesh => mesh.userData.lodLimit ?? true);
+const fittingLimit = mesh => mesh.userData.lodLimit ?? true;
+export const sidewalkProps = filteredProps(avenueProps, fittingLimit);
 
 // Fully indexed parking hardware, trunks and shoots need no remapping.
 const unindexedProps = filteredProps(avenueProps, mesh => !mesh.geometry.index);
@@ -141,7 +142,9 @@ function plazaPodium(shadows) {
   return {
     id: 'plaza-podium', load: loadScope,
     bounds: { minX: -91, maxX: 127, minZ: -128, maxZ: 101, minY: -3.1, maxY: 4 },
-    cullRanges: true,
+    // The borders run around several stairs. Let the sun and camera
+    // skip large gaps between flights in the same packed surface.
+    cullRanges: 'paged',
     rangeSize: mesh => size(mesh),
     build: ({ buildPodium, podiumRanges }, hallBox) => {
       const podium = buildPodium(PLAZA, plan.paths, hallBox, shadows);
@@ -158,7 +161,9 @@ function plazaGardens(shadows, benches) {
   return {
     id: 'plaza-gardens',
     bounds: { minX: -85, maxX: 99, minZ: -130, maxZ: 97, minY: -4, maxY: 13 },
-    ...sidewalkProps,
+    // Seats share one draw per fitting. Use the closer casting tiers
+    // and keep camera-only seats out of the shadow draw.
+    ...filteredProps(castingRows, fittingLimit),
     load: loadScope,
     build: ({ buildScopePlaza, gardenRanges }, arena) => {
       const gardens = buildScopePlaza(PLAZA, arena, shadows, benches);
@@ -210,8 +215,9 @@ export function streetChunks(street, shadows, benches, mass) {
     bounds: { minX, maxX, minZ, maxZ, minY: -2, maxY: 0 },
     ...streetRows,
     // The indexed castings already share adjacent corners. Only collapsed
-    // faces at the ends of the turned profiles need filtering.
-    instanceLOD: castingLOD,
+    // faces at the ends of the turned profiles need filtering. Switch
+    // the row beyond 22 m and hold the compact indices down to 8 m.
+    instanceLOD: { midAt: 16, hysteresis: 6, returnHysteresis: 8, includeHeight: true },
     build: ({ railingCastings, buildWatersideRailings }) => {
       castings ??= railingCastings();
       const result = buildWatersideRailings(shadows, section, castings);
@@ -390,7 +396,7 @@ export function streetChunks(street, shadows, benches, mass) {
       { minX: -576, maxX: -66, minZ: 144, maxZ: 753 }, crossingRanges),
     walkLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
       { minX: -593, maxX: 256, minZ: 89, maxZ: 600, minY: STREET - 0.01 },
-      { ...walkRanges, cap: 60 }),
+      { ...walkRanges, radius: 4, cap: 36 }),
     // The background reaches beyond the survey. Test each painted patch
     // separately so a view between parks can skip the entire park draw.
     {
@@ -691,13 +697,13 @@ export function streetChunks(street, shadows, benches, mass) {
       rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 6, 12, geometry.index?.array),
       build: ({ buildTowerGlass }, panes) => buildTowerGlass(panes),
     },
-    // Separate nearby facades and cap dense roof and trim runs before
-    // paging the shared index for the camera and sun in footprint order.
+    // Split long harbour frontages and south-edge rows at shorter runs
+    // before paging the shared index in footprint order for camera and sun.
     {
       id: 'buildings', load: loadBlocks,
       bounds: { minX: -660, maxX: 630, minZ: -640, maxZ: 1080, minY: -5, maxY: 100 },
       cullRanges: 'paged',
-      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 24, 512, geometry.index?.array),
+      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 16, 256, geometry.index?.array),
       build: ({ buildBlocks }, mass) => buildBlocks(mass),
     },
     {

@@ -76,7 +76,7 @@ function reflectingPool(w, d, a, b) {
   return surface;
 }
 
-function fountain(group, x, z, w, d, trim, courses) {
+function fountain(group, x, z, w, d, trim, courses, dark) {
   const streams = new Parts(), nozzles = new Parts(), froth = new Parts();
   const jets = [];
   const a = w * 0.32, b = d * 0.295;
@@ -123,7 +123,9 @@ function fountain(group, x, z, w, d, trim, courses) {
       jet(x + i * 1.03, z + side * 1.32, 0, -side, 2.94 - 0.025 * i * i, 1.14);
     }
   }
-  group.add(nozzles.mesh(granite(), 'Pool nozzles'));
+  // Keep the nozzle triangles first in the shared granite draw, ahead
+  // of the basin courses, flag mounts and seat walls.
+  dark.list.unshift(...nozzles.list);
   const water = streams.mesh(poolPlume(), 'Fountain jets');
   water.castShadow = false;
   const churn = froth.mesh(aeration(), 'White water');
@@ -331,7 +333,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     return outside <= POOL_APRON ? POOL_STEP : landing(px, pz);
   };
   const poles = new Parts(), lamps = new Parts();
-  const basin = fountain(group, x, z, w, d, trim, courses);
+  const basin = fountain(group, x, z, w, d, trim, courses, dark);
   const wave = flags(group, { poles, trim, dark }, shadows, barrier, x, flagsZ);
   const update = (time) => {
     basin.update(time);

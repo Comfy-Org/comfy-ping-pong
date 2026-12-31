@@ -731,6 +731,35 @@ test('tower glazing shares exact pane corners and skips intervening blocks in on
   assert.deepEqual(drawn(), indices);
 });
 
+test('Freemason Harbour and the south-edge rows share one paged draw with independent cuts', async t => {
+  stubStreetCanvas(t);
+  const mass = new BlockMassing(), glass = new Massing();
+  const bricks = new Parts(), decks = new Parts(), shingles = new Parts();
+  const chunks = streetChunks({ group: new Group() }, new Shadows(), [], mass);
+  const { addBoush } = await chunks.prefetchId('buildings');
+  const { southEdge } = await chunks.prefetchId('brambleton-fronts');
+  assert.ok(addBoush(mass, building(407401868), bricks, { glass, decks, shingles }));
+  const split = mass.faces.count;
+  for (const id of [407246944, 407246980, 407247434, 407247203, 407247186]) {
+    assert.ok(southEdge(mass, bricks, decks, building(id), glass, shingles));
+  }
+  const total = mass.faces.count;
+  const { group } = await chunks.preloadId('buildings', mass);
+  const { paged } = isolateChunk(chunks, 'buildings');
+  assert.ok(paged && split > 0 && total > split);
+  const { index, drawRange } = group.geometry;
+  const harbour = new Box3(new Vector3(-420, -5, 310), new Vector3(-300, 60, 435));
+  const rows = new Box3(new Vector3(-178, -5, -578), new Vector3(12, 60, -445));
+  const camera = { x: -330, z: 370 };
+  chunks.update(camera, harbour);
+  assert.deepEqual(drawRange, { start: 0, count: split });
+  chunks.update(camera, new Box3(), rows);
+  assert.deepEqual(drawRange, { start: split, count: total - split });
+  chunks.update(camera, harbour, rows);
+  assert.deepEqual(drawRange, { start: 0, count: total });
+  assert.equal(group.geometry.index, index);
+});
+
 test('Saint Pauls station and north-edge roofs keep independent camera and shadow spans', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group() }, mass = new BlockMassing();
@@ -1169,6 +1198,19 @@ test('Scope stages the podium and paving in order while all stair heights surviv
   }
   for (const [id, chunk] of chunks.chunks) if (!chunk.result) chunks.chunks.delete(id);
 
+  // The planting at the grand stair and the far end of the terrace
+  // shares one index. Leave the intervening beds out of both passes.
+  const border = podium.group.getObjectByName('Podium planting borders').geometry;
+  const patch = i => {
+    const p = new Vector3().fromBufferAttribute(border.attributes.position, border.index.getX(i));
+    return new Box3(p.clone(), p.clone()).expandByScalar(0.05);
+  };
+  chunks.update({ x: -70, z: 48 }, patch(0), patch(border.index.count - 1));
+  assert.ok(border.groups.length >= 2);
+  assert.equal(border.groups[0].start, 0);
+  assert.ok(border.groups[0].count < border.groups[1].start);
+  assert.equal(border.groups.at(-1).start + border.groups.at(-1).count, border.index.count);
+
   const view = new Box3(new Vector3(-73, -2, -19), new Vector3(-63, 1, -9));
   const away = view.clone().translate(new Vector3(300, 0, 0));
   chunks.update({ x: 232, z: -14 }, away, view);
@@ -1195,6 +1237,8 @@ test('Scope gardens share the arena download and preserve animated bounds and se
   const result = await chunks.preloadId(id, arena);
   const { group, gardens } = result;
   assert.ok(group === gardens.group);
+  const walls = group.getObjectByName('Basin and seat walls');
+  assert.deepEqual(group.children.filter(m => m.material === walls.material), [walls]);
   for (const name of ['Plaza hedges', 'Podium globes', 'Seat wall facing', 'Plaza bronze fittings']) {
     const { index, attributes } = group.getObjectByName(name).geometry;
     assert.ok(index.count > attributes.position.count, name);
@@ -1202,9 +1246,9 @@ test('Scope gardens share the arena download and preserve animated bounds and se
   }
   assert.ok(await chunks.preloadId(id) === result);
   assert.equal(benches.length, 18);
-  const { box, perPass, instanceLOD } = isolateChunk(chunks, id);
+  const { box, separate, instanceLOD } = isolateChunk(chunks, id);
   assert.ok(box.containsBox(new Box3().setFromObject(group).expandByScalar(2)));
-  assert.equal(perPass, true);
+  assert.equal(separate, true);
 
   for (const [name, limit] of [
     ['Garden seat slats', true], ['Seat straps', false], ['Flush seat pins', 'far'],
@@ -1220,8 +1264,8 @@ test('Scope gardens share the arena download and preserve animated bounds and se
   const [near, , far, distant] = levelsThrough(slats.geometry, 3);
   const view = new Box3().setFromObject(slats);
   for (const [offset, expected] of [
-    [0, near], [230, near], [235, far], [330, far], [336, distant],
-    [300, distant], [294, far], [210, far], [206, near],
+    [0, near], [90, near], [95, far], [170, far], [176, distant],
+    [140, distant], [134, far], [70, far], [66, near],
   ]) {
     chunks.update({ x: view.max.x + offset, z: 90 }, view);
     assert.ok(slats.geometry === expected, `seat tier at ${offset} m`);
@@ -1850,7 +1894,10 @@ test('waterfront castings hold compact indices across small reversals and cull t
     row.getMatrixAt(0, matrix);
     const { x, z } = new Vector3().setFromMatrixPosition(matrix);
     const top = near.boundingBox.max.y + matrix.elements[13];
-    for (const [height, expected] of [[1, near], [43, near], [45, mid], [21, mid], [19, near]]) {
+    const cuts = id.startsWith('railings-')
+      ? [[1, near], [21, near], [23, mid], [9, mid], [7, near]]
+      : [[1, near], [43, near], [45, mid], [21, mid], [19, near]];
+    for (const [height, expected] of cuts) {
       chunks.update({ x, y: top + height, z }, box);
       assert.equal(row.geometry, expected, id);
     }
