@@ -18,8 +18,8 @@ const metal = new THREE.Color(FRONTAGE.patina).lerp(new THREE.Color(FRONTAGE.sil
 // so the sloping wash meets on a mitre at all four corners.
 function parapet(panels, x, z, w, d) {
   const profile = [
-    [0.19, -0.14, 0.44], [0.29, -0.14, 0.58], [0.29, -0.034, 1],
-    [0.24, 0, 1.18], [-0.38, -0.054, 1], [-0.49, -0.11, 0.63],
+    [0.28, -0.16, 0.44], [0.41, -0.16, 0.58], [0.41, -0.034, 1],
+    [0.36, 0, 1.18], [-0.38, -0.054, 1], [-0.49, -0.11, 0.63],
     [-0.49, -0.31, 0.41], [-0.66, -0.36, 0.56], [-0.66, -0.42, 0.31],
   ];
   for (let side = 0; side < 4; side++) {
@@ -360,7 +360,7 @@ export function hallRoof(structure, { x, z, w, d, stageInset }, shadows) {
   // the two ends clear the parapet and the crown rises only slightly.
   const front = x - w * 0.25, joint = face + LAP;
   const width = joint - front, depth = d * 0.697;
-  const crown = ROOF + 4.64, rise = 0.86, bow = w * 0.049;
+  const crown = ROOF + 4.48, rise = 0.68, bow = w * 0.044;
   const sx = face + sw / 2, top = STAGE_TOP - 0.18;
   const sweep = barrelSection(depth / 2, bow);
 

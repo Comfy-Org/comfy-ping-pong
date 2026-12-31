@@ -6,8 +6,8 @@ export const PIER_H = 17;
 // The outer soffit is also the bearing beam. Its inner edge runs
 // just behind the heads, one step below the recessed ceiling.
 const BEAM_Y = PIER_H - 0.16, BEAM_DEPTH = 2.52;
-const FASCIA_Y = PIER_H + 0.48;
-export const ROOF = PIER_H + 2.57;
+const FASCIA_Y = PIER_H + 0.43;
+export const ROOF = PIER_H + 2.76;
 
 // The two tapers meet a straight-sided bearing through the entire
 // depth of the gallery. Keep the base narrow at the arcade floor.
@@ -230,6 +230,12 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     const bearing = i => west ? (i - bays / 2) * pitch : pierOffset(i, bays, pitch);
 
     const half = length / 2;
+    // Run the ceiling past the clerestory and into the recessed stage
+    // wall. The end elevations own both corners of the inner soffit.
+    const lobbyDepth = 5.86, stageDepth = 6.54;
+    const inside = turn === Math.PI / 2 ? stageDepth : lobbyDepth;
+    const leftReturn = turn === 0 ? lobbyDepth : stageDepth;
+    const rightReturn = turn === 0 ? stageDepth : lobbyDepth;
     // The folded cap in HallRoof closes the space between this
     // backing and the outside face, including the mitred corners.
     box(trim, 0, -0.36, ROOF - 0.41, length - 0.72, 0.31, 0.24);
@@ -262,16 +268,21 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
         // Form a drip at its foot and a short wash under the coping.
         const section = (y, front) => [y, leaf - faceGap, front + 0.375, 0, (front - 0.375) / 2];
         const face = casting([
-          section(FASCIA_Y + 0.016, 0.172),
-          section(FASCIA_Y + 0.046, 0.225),
-          section(FASCIA_Y + 0.13, 0.225),
-          section(ROOF - 0.13, 0.225),
-          section(ROOF - 0.05, 0.19),
-        ], 0.012, [0.21, 0.42, 0.58, 0.67, 0.37]);
+          section(FASCIA_Y - 0.045, 0.015),
+          section(FASCIA_Y + 0.048, 0.015),
+          section(FASCIA_Y + 0.078, 0.31),
+          section(FASCIA_Y + 0.112, 0.345),
+          section(FASCIA_Y + 0.23, 0.345),
+          section(ROOF - 0.15, 0.345),
+          section(ROOF - 0.055, 0.28),
+        ], 0.012, [0.17, 0.13, 0.23, 0.48, 0.67, 0.71, 0.36]);
         mitre(face, faceGap);
-        // Horizontal board courses return across the bevelled ends.
-        const uv = face.attributes.uv;
-        for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getY(k) * 3.5, uv.getX(k) / 2 + j * 0.5);
+        // Carry the vertical boards across the full height. Project
+        // the grain along the return again after cutting the mitre.
+        const { position, uv } = face.attributes;
+        for (let k = 0; k < uv.count; k++) {
+          uv.setXY(k, (lo + leaf * (j + 0.5) + position.getX(k)) / 4, position.getY(k) / 8);
+        }
         concrete.add(face, px, 0, pz, turn);
       }
       // One continuous cast beam per bay. Its underside carries the
@@ -279,7 +290,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       const course = (y, front) => [y, width - beamGap, BEAM_DEPTH + front, 0, (front - BEAM_DEPTH) / 2];
       const lintel = casting([
         course(BEAM_Y, 0.068), course(BEAM_Y + 0.044, 0.112),
-        course(FASCIA_Y - 0.062, 0.112), course(FASCIA_Y, 0.07),
+        course(FASCIA_Y - 0.085, 0.112), course(FASCIA_Y - 0.046, 0.015),
       ], 0.014, [0.39, 0.65, 0.58, 0.24]);
       mitre(lintel, beamGap);
       const { position, normal, uv } = lintel.attributes;
@@ -293,13 +304,14 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       // ceiling. Align the outer lights with the bearing axes and
       // keep the inner lights centred on the wider recessed panels.
       for (const outer of [true, false]) {
-        const end = outer ? 1.24 : flank ? 4.96 : BEAM_DEPTH;
-        const start = Math.max(lo, end - half), stop = Math.min(hi, half - end);
+        const margin = depth => outer ? 1.24 : flank ? depth : BEAM_DEPTH;
+        const start = Math.max(lo, margin(leftReturn) - half);
+        const stop = Math.min(hi, half - margin(rightReturn));
         const span = stop - start;
         if (span < 0.06) continue;
         const n = Math.max(1, Math.round(span / (outer ? 2.35 : 3.4)));
         const step = span / n, y = outer ? BEAM_Y : PIER_H - 0.024;
-        const recess = 4.96 - BEAM_DEPTH, v = outer ? -1.04 : -BEAM_DEPTH - recess / 2;
+        const recess = inside - BEAM_DEPTH, v = outer ? -1.04 : -BEAM_DEPTH - recess / 2;
         for (let j = 0; j < n; j++) {
           const centre = start + step * (j + 0.5);
           if (!outer) soffit(centre, v, y, step - 0.044, recess - 0.042, 0.57, 0.31);
@@ -320,11 +332,12 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       // folded cap and light. Keep the bottom clear of the lintel.
       const [bx, bz] = at(u, 0.45);
       concrete.add(casting([
-        [FASCIA_Y + 0.052, 0.66, 0.62, 0, -0.012],
-        [FASCIA_Y + 0.084, 0.7, 0.66, 0, 0],
-        [ROOF + 0.04, 0.7, 0.66, 0, 0],
-      ], 0.016, [0.28, 0.52, 0.74]), bx, 0, bz, turn);
-      box(trim, u, 0.39, ROOF + 0.04, 0.76, 0.045, 0.82);
+        [FASCIA_Y - 0.046, 0.69, 0.83, 0, -0.02],
+        [FASCIA_Y + 0.031, 0.74, 0.91, 0, 0],
+        [FASCIA_Y + 0.18, 0.74, 0.91, 0, 0],
+        [ROOF + 0.04, 0.74, 0.91, 0, 0],
+      ], 0.016, [0.22, 0.43, 0.59, 0.76]), bx, 0, bz, turn);
+      box(trim, u, 0.42, ROOF + 0.04, 0.79, 0.045, 1.06);
       // Group the flank floods over the ends of the glazed run
       // and over the stage, leaving the intervening fins bare.
       if (!flank || [1, 6, 8].includes(turn === 0 ? i : bays - i)) flood(u);
