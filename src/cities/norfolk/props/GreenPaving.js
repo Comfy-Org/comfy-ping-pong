@@ -21,6 +21,7 @@ const clay = FRONTAGE.masonry.slice(0, 3).map(tint);
 // Distances from the cinema end of the straight walk. The inset
 // brick panels share these centres with both rows of seats.
 export const seatOffsets = [10.6, 21.1];
+const apronWidth = 0.33; // From the outside of the granite frame to the approach flags.
 const seatHalf = 1.41; // Outer edge of the granite cheeks on each seat bay.
 
 function contact(shadows, [x, z], [u, v], width, strength) {
@@ -56,19 +57,19 @@ export class GreenPaving extends Flat {
     return g;
   }
 
-  // All four corners follow the cut, including on tapered stones. Feather
+  // All corners follow the cut, including on tapered stones. Feather
   // the contact shade out of each recessed joint onto the flush face.
   stone(corners, color, tone, bevel = 0.018, height = 0) {
-    const rim = this.at.length / 3, face = rim + 4;
+    const rim = this.at.length / 3, n = corners.length, face = rim + n;
     const vertex = (x, y, z, light) => {
       this.at.push(x, y, z);
       this.tones.push(color[0] * light, color[1] * light, color[2] * light);
     };
     for (const [x, z] of corners) vertex(x, -0.005, z, tone * 0.34);
-    for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
       let [x, z] = corners[i];
-      for (const k of [j, (i + 3) % 4]) {
+      for (const k of [j, (i + n - 1) % n]) {
         const dx = corners[k][0] - corners[i][0], dz = corners[k][1] - corners[i][1];
         const f = bevel / Math.hypot(dx, dz);
         x += f * dx;
@@ -77,7 +78,7 @@ export class GreenPaving extends Flat {
       vertex(x, height, z, tone);
       this.indices.push(rim + i, rim + j, face + j, rim + i, face + j, face + i);
     }
-    this.indices.push(face, face + 1, face + 2, face, face + 2, face + 3);
+    for (let i = 2; i < n; i++) this.indices.push(face, face + i - 1, face + i);
   }
 
   // A pair of clay pavers per square, turned a quarter turn at
@@ -333,17 +334,20 @@ export class GreenPaving extends Flat {
   // Mitre the granite border and thin slate inset together. Walk the
   // convex outline in positive plan order so both normals point inward.
   // The inner polygon clips the staggered terrace flags.
-  frame(outline) {
+  mitres(outline) {
     const normals = outline.map(([x, z], i) => {
       const [u, v] = outline[(i + 1) % outline.length];
       const span = Math.hypot(u - x, v - z);
       return [(z - v) / span, (u - x) / span];
     });
-    const corners = outline.map(([x, z], i) => {
+    return outline.map(([x, z], i) => {
       const [a, b] = normals.at(i - 1), [c, d] = normals[i];
       const scale = 1 / (1 + a * c + b * d);
       return inset => [x + (a + c) * inset * scale, z + (b + d) * inset * scale];
     });
+  }
+
+  frame(outline, corners = this.mitres(outline)) {
     const inner = 0.4;
     for (let i = 0; i < corners.length; i++) {
       const from = corners[i], to = corners[(i + 1) % corners.length];
@@ -835,11 +839,107 @@ export class GreenPaving extends Flat {
     }
   }
 
+  // Set a flush panel into each walk before the fan. Project both
+  // edges onto its outer joint so that the skew is taken up gradually
+  // across four rows, leaving the previous flag course square.
+  threshold(from, to, a, b, shadows, { inlet = false } = {}) {
+    const axis = edgeFrame(from, to), lip = edgeFrame(a, b);
+    const [x, z] = lip.point(0, apronWidth);
+    const gap = ([u, v]) => (u - x) * (b[1] - a[1]) - (v - z) * (b[0] - a[0]);
+    const rate = gap(from) - gap(axis.point(1));
+    const end = d => gap(axis.point(0, d)) / rate;
+    const pitch = 0.42, half = 3 * pitch, depth = 4 * pitch + 0.56;
+    const start = end(0) - depth;
+    const at = (s, d) => axis.point(start + (end(d) - start) * s / depth, d);
+    const strip = (l, r, u, v, color, light) =>
+      this.stone([at(l, u), at(r, u), at(r, v), at(l, v)], color, light, 0.01);
+    for (const side of [-1, 1]) {
+      const d = side * HALF_WALK;
+      const bank = [at(0, d), at(depth, d)];
+      this.banks.push(bank);
+      contact(shadows, ...bank, 0.025, 0.27);
+      // Split the cheeks at the flag joints. The inner fillet runs
+      // around the clipped stones, with a pale key at each corner.
+      const edge = (l, r, u, v, color, light) =>
+        strip(l, r, side < 0 ? -v : u, side < 0 ? -u : v, color, light);
+      for (let i = 0; i < 4; i++) {
+        const l = 0.28 + i * pitch, r = l + pitch;
+        edge(l, r, half, half + 0.06, slate, 1.15);
+        edge(l, r, half + 0.06, HALF_WALK, coping, 1.06 + (i % 2) * 0.08);
+      }
+      for (const l of [0, depth - 0.28]) edge(l, l + 0.28, half, HALF_WALK, pale, 0.96);
+      contact(shadows, at(0.28, side * (half + 0.03)), at(depth - 0.28, side * (half + 0.03)), 0.02, 0.18);
+    }
+    // Use six granite headers where the apron or an inlet already
+    // carries a brick course. Elsewhere close with narrow soldiers.
+    for (const l of [0, depth - 0.22]) {
+      const granite = l > 0 || inlet;
+      const count = granite ? 6 : 24, width = 2 * half / count;
+      for (let j = 0; j < count; j++) {
+        const u = j * width - half;
+        strip(l, l + 0.22, u, u + width, granite ? band : clay[j % 3], 0.93 + 0.06 * Math.sin(j * 2.3));
+      }
+      const s = l ? l - 0.06 : l + 0.22;
+      strip(s, s + 0.06, -half, half, slate, 1.15);
+      contact(shadows, at(s + 0.03, -half), at(s + 0.03, half), 0.02, 0.2);
+    }
+
+    // Clip just the inside corners of the granite. Four neighbouring
+    // cuts receive one dark square on the diagonal, slightly recessed.
+    const grid = (i, j) => at(0.28 + pitch * i, pitch * (j - 3));
+    const cut = 0.19;
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 6; j++) {
+        const stone = [];
+        for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+          const x = i + u, y = j + v;
+          if (!x || !y || x === 4 || y === 6) stone.push(grid(x, y));
+          else {
+            const across = grid(x + (u ? -cut : cut), y), along = grid(x, y + (v ? -cut : cut));
+            if (u === v) stone.push(along, across);
+            else stone.push(across, along);
+          }
+        }
+        this.stone(stone, coping, 1.08 + 0.08 * Math.sin(i * 3.7 + j * 2.3), 0.011);
+        if (i && j) this.stone([grid(i - cut, j), grid(i, j - cut), grid(i + cut, j), grid(i, j + cut)],
+          slate, 1.03, 0.007, -0.002);
+      }
+    }
+    return axis.point(start);
+  }
+
+  // Turn a soldier course around all three exposed sides of the fan.
+  // Both slate edges follow the same mitres as the granite frame.
+  apronBorder(corners, shadows) {
+    const trim = 0.055;
+    for (let i = 1; i <= 3; i++) {
+      const left = corners[i], right = corners[i + 1];
+      const cut = (t, d) => mix(left(-d), right(-d), t);
+      const count = Math.round(edgeFrame(left(0), right(0)).length / 0.11);
+      for (let k = 0; k < count; k++) {
+        const l = k / count, r = (k + 1) / count;
+        const key = k === 0 || k === count - 1 || k % 12 === 6;
+        this.stone([cut(l, trim), cut(r, trim), cut(r, apronWidth - trim), cut(l, apronWidth - trim)],
+          key ? pale : clay[(i + k) % 3], key ? 0.92 : 0.9 + 0.07 * Math.sin(k * 3.1 + i), 0.008);
+      }
+      for (const d of [0, apronWidth - trim]) {
+        const n = Math.ceil(count / 7);
+        for (let k = 0; k < n; k++) {
+          const l = k / n, r = (k + 1) / n;
+          this.stone([cut(l, d), cut(r, d), cut(r, d + trim), cut(l, d + trim)], slate, 1.19, 0.007);
+        }
+        contact(shadows, left(-d - trim / 2), right(-d - trim / 2), 0.02, 0.22);
+      }
+    }
+  }
+
   // Splay the side fields with the apron, but hold the middle three
   // rows of granite to the width of the approach. Each row spans from
   // one mitred border to the other, including at the turn into the sill.
   landing(outline, shadows, { crossCourse = false } = {}) {
-    const [a, b, c, d, e, f] = this.frame(outline);
+    const corners = this.mitres(outline);
+    this.apronBorder(corners, shadows);
+    const [a, b, c, d, e, f] = this.frame(outline, corners);
     const distance = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
     const section = (l, r) => {
       const half = distance(l, r) / 2;

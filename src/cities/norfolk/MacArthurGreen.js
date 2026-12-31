@@ -159,6 +159,11 @@ function terraceThroat([a, b]) {
   return d => point(length - 1.94, d);
 }
 
+// The flags approaching each doorway and the cut stones across its
+// apron share these four corners, including the two diagonal returns.
+const cinemaLip = [[-38.6, 368.4], [-31.66, 361], [-26.42, 361], [-17.4, 368]];
+const liftLip = [[4.04, 339.52], [-0.18, 334.25], [-0.18, 327.92], [3.73, 325.2]];
+
 export function greenPaths(paths, avenues, shadows) {
   monticelloAprons(paths, avenues);
   // Measure the two openings along the inside edge of the same
@@ -212,18 +217,21 @@ export function greenPaths(paths, avenues, shadows) {
         const t = (i + 1) / 6, u = 1 - t;
         return start.map((v, k) => u * u * v + 2 * t * u * bend[k] + t * t * end[k]);
       });
-      approach.splice(1, 3, ...sweep, end, axis.point(axis.length - 3.84));
+      const last = paving.threshold(end, door, cinemaLip[1], cinemaLip[2], shadows);
+      approach.splice(1, 3, ...sweep, end, last);
     }
     if (id === 407973530) {
       // Split the sharp turn at the garage into two walks meeting
       // the same fan. Clip the diagonal against the two apron edges.
       const [lobby, porch] = approach.splice(2);
-      const link = edgeFrame(lobby, porch);
-      const path = [link.point(7.42), link.point(link.length - 4.17)];
+      const path = [
+        paving.threshold(porch, lobby, liftLip[0], liftLip[1], shadows, { inlet: true }),
+        paving.threshold(lobby, porch, cinemaLip[2], cinemaLip[3], shadows),
+      ];
       walks.ribbon([lobby, porch], 2 * HALF_WALK, false);
       paving.ribbon(path, 2 * HALF_FIELD, false);
       paving.walk(path, 0, shadows);
-      approach.push(edgeFrame(lobby, approach[1]).point(8.2));
+      approach.push(paving.threshold(approach[1], lobby, liftLip[1], liftLip[2], shadows));
     }
     // Stop the straight paving at the first fan joint. The eastern
     // path already has a node here. Trim only the western drawing.
@@ -358,8 +366,7 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   // glass. The outer course shares its tangent with the sill.
   const [l, r, backL, backR] = greenSill(ring);
   const front = edgeFrame(l, r);
-  const cinema = [front.point(-6.89), [-38.6, 368.4], [-31.66, 361], [-26.42, 361],
-    [-17.4, 368], front.point(front.length + 6.79)];
+  const cinema = [front.point(-6.89), ...cinemaLip, front.point(front.length + 6.79)];
   // Cut the gallery edging against both wings of the cinema apron.
   // Follow the skew of the gallery to the lift, just outside its flags.
   const wing = (a, b) => t => a.map((v, k) => v + t * (b[k] - v));
@@ -367,15 +374,15 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   const meet = side => side((367.6 - side(0)[1]) / (side(1)[1] - side(0)[1]));
   paving.terraceEdge([...lawnReturn, meet(west)], shadows, { start: lower, end: west });
   paving.terraceEdge([meet(eastWing), [5.03, 367.6], [4.65, 339.52]], shadows, { start: eastWing });
-  walks.ribbon(cinema, 0.66, false);
+  walks.shape(cinema);
   paving.landing(cinema, shadows, { crossCourse: true });
   walks.shape([l, r, backR, backL]);
   gallery([l, backL], [r, backR]);
   // Keep the outer corners on the two gallery tangents and the
   // inside edge on the lift wall, even where the survey line skews.
   const { at } = liftGate(building(407402259).ring);
-  const lift = [at(-7.17, 0), [4.04, 339.52], [-0.18, 334.25], [-0.18, 327.92], [3.73, 325.2], at(7.15, 0)];
-  walks.ribbon(lift, 0.66, false);
+  const lift = [at(-7.17, 0), ...liftLip, at(7.15, 0)];
+  walks.shape(lift);
   paving.landing(lift, shadows);
   const sill = d => [at(2.4, d), at(-2.4, d)];
   walks.shape([...sill(0), ...sill(-1.69).reverse()]);
