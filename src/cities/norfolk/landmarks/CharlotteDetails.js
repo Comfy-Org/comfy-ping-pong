@@ -575,30 +575,60 @@ export function loadingDoor(mass, f, l, r) {
   }
 }
 
-// Under the studio's stone overhang, turn the sill and shadow line
-// continuously around the corner. Fit the vents between the jambs.
-function studioBase({ band, panel }, l, r, count, sill, depth, head) {
-  band(l, r, sill - 0.087, sill, 0.173, slate);
-  band(l, r, sill, sill + 0.036, 0.2, silver);
-  band(l, r, 3.22, 3.33, 0.186, bronze);
+// Fold the sill over the joints between plinth panels. A recessed
+// grille sits under the centre pane of each group of three.
+function studioBase(mass, { band, panel, rect }, l, r, count, sill, depth, head) {
   const pitch = (r - l) / count;
+  band(l, r, 0.45, sill - 0.086, 0.052, recess);
+  band(l, r, sill - 0.087, sill - 0.026, 0.186, slate);
+  mass.loft(rect(l, r, 0.219, 0), rect(l, r, 0.087, 0), sill - 0.026, sill + 0.036, silver, { cap: true });
+  band(l, r, 3.22, 3.33, 0.186, bronze);
   for (let i = 0; i < count; i++) {
     const x = l + pitch * i;
-    panel(x + 0.052, x + pitch - 0.052, 1.29, 1.336, silver, 0.074);
+    const a = x + 0.014, b = x + pitch - 0.014;
+    const bottom = 0.46, top = sill - 0.09;
     if (i % 3 === 1) {
-      panel(x + 0.14, x + pitch - 0.14, 0.49, sill - 0.134, recess, 0.039);
-      for (const y of [0.52, 0.577, 0.634]) {
-        band(x + 0.14, x + pitch - 0.14, y, y + 0.022, 0.08, cornice, 0.03);
+      const left = x + 0.14, right = x + pitch - 0.14;
+      for (const [u, v] of [[a, left], [right, b]]) band(u, v, bottom, top, 0.113, FRONTAGE.precast);
+      for (const y of [bottom, top - 0.029]) band(left, right, y, y + 0.029, 0.121, slate);
+      const blade = d => rect(left, right, d, d - 0.023);
+      const step = (top - bottom - 0.058) / 3;
+      for (let j = 0; j < 3; j++) {
+        const y = bottom + 0.029 + j * step;
+        mass.loft(blade(0.135), blade(0.08), y, y + step * 0.73, cornice, { cap: true, soffit: true });
       }
+    } else band(a, b, bottom, top, 0.113, FRONTAGE.precast);
+    panel(x + 0.052, x + pitch - 0.052, 1.29, 1.336, silver, 0.074);
+    // A shielded strip fits inside every other soffit tray.
+    if (i % 2 === 0) {
+      band(a + 0.08, b - 0.08, head - 0.06, head, depth - 0.125, bronze, depth - 0.29);
+      band(a + 0.13, b - 0.13, head - 0.071, head - 0.06, depth - 0.156, lintel, depth - 0.26);
     }
-    if (i % 2 === 0) band(x + 0.12, x + pitch - 0.12, head - 0.036, head, depth - 0.16, lintel, depth - 0.23);
+  }
+}
+
+// A pair of short outriggers supports each light bar. The two runs
+// share the five double-width bays of the studio curtain wall.
+function studioLights({ band }, left, right) {
+  const pitch = (right - left) / 5;
+  for (const y of [3.96, 13.39]) {
+    for (let i = 0; i < 5; i++) {
+      const a = left + pitch * i + 0.22, b = left + pitch * (i + 1) - 0.22;
+      for (const u of [a + 0.085, b - 0.085]) {
+        band(u - 0.069, u + 0.069, y - 0.111, y + 0.111, 1.585, slate, 1.51);
+        band(u - 0.029, u + 0.029, y - 0.032, y + 0.032, 1.896, silver, 1.58);
+      }
+      band(a, b, y - 0.047, y + 0.047, 1.974, bronze, 1.88);
+      band(a + 0.057, b - 0.057, y - 0.056, y - 0.047, 1.958, lintel, 1.897);
+    }
   }
 }
 
 export function festivalCorner(mass, north, bank, doors, stair, turn, studio) {
   const end = bank.length - 1.07;
-  studioBase(bank, 23.18, bank.length, 12, 0.84, 1.52, 3.33);
-  studioBase(north, 0, north.length, 11, 0.8, 0.87, 3.43);
+  studioLights(bank, 24.25, end);
+  studioBase(mass, bank, 23.18, bank.length, 12, 0.84, 1.52, 3.33);
+  studioBase(mass, north, 0, north.length, 11, 0.8, 0.87, 3.43);
   soffit(bank, 13.38, 20.86, 0.77, -1.21, 3.19, 7);
   doorPair(doors, doors.length / 2, doors.length / 6, 0.055, 2.53, 0.035);
 

@@ -1,3 +1,4 @@
+import { airBank } from './EastRoofs.js';
 import { festivalCorner } from './CharlotteDetails.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face } from './StreetFront.js';
@@ -83,7 +84,7 @@ function gallery({ formwork, glass }, f, openings, depth) {
 // sit at different heights, separated by the tall stair and lower lobby.
 function attic(mass, decks, ring, top, base = 13.34) {
   mass.block(ring, { base, top: top - 0.44, tone: slate, roof: roofs[1], edges: false });
-  roofSheets(decks, ring, top - 0.427, 0, 0.78);
+  roofSheets(decks, ring, top - 0.427, 0, 1.94);
   around(mass, ring, ({ band, panel, length }) => {
     const n = Math.ceil(length / 2.22);
     band(0, length, top - 0.46, top, 0.028, slate, -0.19);
@@ -94,6 +95,69 @@ function attic(mass, decks, ring, top, base = 13.34) {
     band(-0.15, length + 0.15, top - 0.15, top, 0.16, slate, -0.25);
     band(-0.18, length + 0.18, top, top + 0.066, 0.19, silver, -0.28);
   });
+}
+
+// On the south roof the paired fans and the longer panelled cabinet
+// stand on a single raised curb. Keep the lower cross-roof unobstructed.
+function roofPlant(mass, bank, roof) {
+  const { band, rect } = bank;
+  const base = roof + 0.28, top = base + 1.68;
+  band(3.86, 16.8, roof, base - 0.09, -5.82, slate, -11.68);
+  band(3.74, 16.92, base - 0.09, base, -5.71, silver, -11.79);
+  for (const depth of [7.4, 10.1]) airBank(mass, bank, 6.68, depth, base, 2);
+
+  const housing = rect(9.3, 16.58, -6.15, -11.35);
+  mass.block(housing, { base, top, tone: recess, edges: false });
+  around(mass, housing, ({ length, band }, side) => {
+    const count = side % 2 ? 4 : 6;
+    const pitch = length / count;
+    for (let i = 0; i < count; i++) {
+      const l = i * pitch + 0.019, r = (i + 1) * pitch - 0.019;
+      if (side === 3 || (side === 0 && i < 2)) {
+        for (let j = 0; j < 8; j++) {
+          const y = base + 0.15 + j * 0.178;
+          band(l, r, y, y + 0.086, 0.089, silver);
+        }
+      } else band(l, r, base + 0.083, top - 0.08, 0.064, silver);
+    }
+    band(-0.11, length + 0.11, top - 0.08, top + 0.045, 0.11, lintel, -0.16);
+  });
+  band(9.35, 16.53, top, top + 0.05, -6.2, roofs[2], -11.3);
+  for (let j = 1; j < 6; j++) {
+    const x = 9.3 + j * 7.28 / 6;
+    band(x - 0.023, x + 0.023, top + 0.05, top + 0.088, -6.2, silver, -11.3);
+  }
+}
+
+// The corner panes meet at a narrow dark post. Fold the projecting
+// shelf around the actual corner, with one continuous metal nose.
+function cornerGlass(mass, glass, bank, south) {
+  const s = south.length;
+  for (const [f, left, right, a, b] of [[bank, 0, 4.47, 0, 2.05], [south, s - 4.54, s, s - 2.04, s]]) {
+    const { band, rect } = f;
+    screen(glass, f, left, right, 0.8, 3.43, 4, 1);
+    band(left, right, 2.39, 2.48, 0.158, slate);
+    band(left, right, 2.415, 2.462, 0.175, silver, 0.15);
+    band(left, right, 0.44, 0.69, 0.107, precast);
+    band(left, right, 0.69, 0.76, 0.213, cornice);
+    mass.loft(rect(left, right, 0.213, 0), rect(left, right, 0.098, 0), 0.76, 0.815, silver, { cap: true });
+    screen(glass, f, a, b, 3.43, 14.72, 1, 5);
+  }
+  // Both rakes stop on the same diagonal so their undersides do
+  // not overlap at the turn, even though the walls are off square.
+  const shelf = (d, back, y, h, tone) => {
+    const seam = bank.point(-d, d), heel = bank.point(-back, back);
+    for (const ring of [
+      [seam, bank.point(2.05, d), bank.point(2.05, back), heel],
+      [south.point(s - 2.04, d), seam, heel, south.point(s - 2.04, back)],
+    ]) mass.loft(ring, ring, y, h, tone, { cap: true, soffit: true });
+  };
+  for (let i = 0; i <= 5; i++) {
+    const y = 3.43 + i * (14.72 - 3.43) / 5;
+    shelf(0.81, -0.06, y - 0.108, y + 0.047, slate);
+    shelf(0.855, 0.81, y - 0.092, y + 0.018, cornice);
+    shelf(0.84, 0.69, y + 0.047, y + 0.072, silver);
+  }
 }
 
 // The sidewalk fan and the six lights share a grid, measured along
@@ -161,18 +225,8 @@ export function artsCentre(mass, { ring }, surfaces) {
 
   // The south corner is glass on both faces with projecting shelves
   // carried around the turn. Set the tall blank panels above the plinth.
-  screen(glass, bank, 0, 4.47, 0.8, 3.43, 4, 2);
-  screen(glass, bank, 0, 2.05, 3.43, 14.72, 2, 5);
+  cornerGlass(mass, glass, bank, south);
   const s = south.length;
-  screen(glass, south, s - 4.54, s, 0.8, 3.43, 4, 2);
-  screen(glass, south, s - 2.04, s, 3.43, 14.72, 2, 5);
-  for (let i = 0; i <= 5; i++) {
-    const y = 3.43 + i * (14.72 - 3.43) / 5;
-    band(-0.84, 2.05, y - 0.11, y + 0.055, 0.84, slate);
-    south.band(s - 2.04, s, y - 0.11, y + 0.055, 0.84, slate);
-    band(-0.84, 2.05, y - 0.11, y - 0.04, 0.855, cornice, 0.82);
-    south.band(s - 2.04, s + 0.84, y - 0.11, y - 0.04, 0.855, cornice, 0.82);
-  }
   stone(formwork, bank, 4.47, 13.38, 0.45, 3.43, 0.11, 2, 3);
   stone(formwork, bank, 2.05, 13.38, 3.43, 14.72, 1.34, 5, 3);
   band(2.05, 13.38, 3.29, 3.43, 1.22, bronze);
@@ -295,8 +349,10 @@ export function artsCentre(mass, { ring }, surfaces) {
 
   // Stop the high bands behind the stone and let the lower roof
   // bridge the recessed entrance, leaving the blade exposed on both sides.
+  const southRoof = 16.47;
   attic(mass, decks, [point(0.12, -0.14), point(13.38, -0.14),
-    point(13.38, inset - 0.09), point(20.75, inset - 0.09), point(20.75, -17.48), point(0.96, -17.48)], 16.47);
+    point(13.38, inset - 0.09), point(20.75, inset - 0.09), point(20.75, -17.48), point(0.96, -17.48)], southRoof);
+  roofPlant(mass, bank, southRoof - 0.427);
   attic(mass, decks, bank.rect(20.75, 23.27, -4.36, -17.48), 15.38);
   // Cap the stair separately. The high studio setback exposes the
   // limestone shoulder along Charlotte instead of covering the turn.
