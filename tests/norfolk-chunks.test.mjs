@@ -195,7 +195,7 @@ function stubStreetCanvas(t) {
     drawImage() {}, fillRect() {}, beginPath() {}, moveTo() {}, bezierCurveTo() {}, stroke() {}, strokeRect() {},
     createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
     getImageData: () => ({ data: new Uint8ClampedArray(4) }), putImageData() {},
-    save() {}, restore() {}, translate() {}, rotate() {}, scale() {},
+    save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, rect() {}, quadraticCurveTo() {},
     arc() {}, ellipse() {}, clip() {}, lineTo() {}, closePath() {},
     roundRect() {}, fill() {}, createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
@@ -811,7 +811,7 @@ test('downtown landmarks share one download and keep separate glazing and granit
 
 // Hold the view fixed while moving through both hysteresis bands. The
 // compacted run must keep its triangles, UVs and colors in paint order.
-function checkPavingTiers(chunks, group, view) {
+function checkPavingTiers(chunks, group, view, { reuseMid = false } = {}) {
   const { x, z } = view.getCenter(new Vector3());
   const { attributes, index, drawRange } = group.geometry;
   const tiers = [];
@@ -836,7 +836,9 @@ function checkPavingTiers(chunks, group, view) {
     }
   }
   const [near, mid, far] = tiers.map(indices => new Set(indices).size);
-  assert.ok(near > mid && mid > far);
+  assert.ok(near > mid);
+  if (reuseMid) assert.deepEqual(tiers[1], tiers[2]);
+  else assert.ok(mid > far);
 }
 
 test('Scope stages the podium and paving in order while all stair heights survive camera cuts', async t => {
@@ -1072,20 +1074,51 @@ test('surface cars share the parking download and keep wheel detail across camer
   assert.equal(wheels.visible, false);
 });
 
-test('parking lots lay asphalt once and only planted islands need distance tiers', async t => {
+test('parking surface layers preserve lot boundaries, textured bays and stripe order through camera cuts', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group(), colliders: [], _laid: 5 };
+  const chunks = streetChunks(street, new Shadows(), [], new Massing());
+  const ids = ['parking-areas', 'parking-fittings', 'parking-stripes'];
+  for (const key of chunks.chunks.keys()) if (!ids.includes(key)) chunks.chunks.delete(key);
+  const sources = await Promise.all(ids.map(id => chunks.prefetchId(id)));
+  assert.equal(new Set(sources).size, 1);
+  assert.equal(street._laid, 5);
+  const { group: base, sizes } = await chunks.preloadId('parking-areas');
+  const footprints = plan.areas.filter(area => area.kind === 'parking');
+  assert.deepEqual(sizes, footprints.map(a => new Flat().shape(a.ring, a.holes).at.length / 9));
+  const avenues = boulevards(plan, PLAZA);
+  const { group } = await chunks.preloadId('parking-fittings', {
+    avenues, turf: new Flat(), shrubs: new Parts(), kerbs: new Flat(), roadway: new Flat(),
+  });
+  const asphalt = group.getObjectByName('Parking asphalt');
+  const { group: stripes } = await chunks.preloadId('parking-stripes', avenues.stalls);
+  for (const [i, mesh] of [base, asphalt, stripes].entries()) {
+    assert.equal(mesh.renderOrder, -90 + 6 + i);
+    assert.equal(mesh.position.y, STREET);
+    assert.ok(chunks.chunks.get(ids[i]).box.containsBox(new Box3().setFromObject(mesh)));
+  }
+  const lot = new Box3(new Vector3(-338, -2, 2), new Vector3(-332, 0, 8));
+  checkPavingTiers(chunks, base, lot);
+  // Each bay already reuses both corners of its diagonal at mid detail.
+  checkPavingTiers(chunks, asphalt, lot, { reuseMid: true });
+  assert.equal(asphalt.geometry.drawRange.count % 6, 0);
+  checkPavingTiers(chunks, stripes, lot);
+  const gap = new Box3(new Vector3(-1, -2, -1), new Vector3(1, 0, 1));
+  chunks.update({ x: 0, z: 0 }, gap, lot);
+  assert.ok(!base.visible && !asphalt.visible && !stripes.visible);
+});
+
+test('parking lots lay asphalt once and only planted islands need instance tiers', async t => {
+  stubStreetCanvas(t);
   const id = 'parking-fittings';
   const street = { group: new Group(), colliders: [] };
   const chunks = streetChunks(street, new Shadows(), [], new Massing());
-  const layPaving = t.mock.fn(paving => {
-    assert.equal(paving.empty, false);
-    assert.equal(chunks.get(id), undefined);
-  });
   const result = await chunks.preloadId(id, {
     avenues: boulevards(plan, PLAZA), turf: new Flat(), shrubs: new Parts(),
-    kerbs: new Flat(), roadway: new Flat(), layPaving,
+    kerbs: new Flat(), roadway: new Flat(),
   });
   assert.equal(await chunks.preloadId(id), result);
-  assert.equal(layPaving.mock.callCount(), 1);
+  assert.equal(street._laid, 1);
   const { box, cameraOnly, instanceLOD } = isolateChunk(chunks, id);
   assert.equal(cameraOnly, true);
   const [stops, channels, islands, lamps] = result.group.children;
