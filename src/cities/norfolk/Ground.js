@@ -100,71 +100,12 @@ export class Ground {
 
   /** Whatever's showing goes out and Norfolk comes in. (As world/Lobby.js: enter, without a building to have come down from.) */
   enter() {
-    const g = this.game;
-    const ex = this.explore;
-    const me = g.players[g.localSide];
-    const keep = new Set([this.group, me.root, me.paddle.group, me.arm]);
-    this._hidden = g.scene.children.filter((c) => c.visible && !keep.has(c));
-    for (const c of this._hidden) c.visible = false;
-    this.group.visible = true;
-    this._captureReflections(this);
-    this._stopWatching = this.chunks.watch(g.scene, g.camera, this.sun);
-    // Keep moving cars out of the static reflection probes. Reuse the fleet on re-entry.
-    if (!this.traffic) {
-      const finishes = this._trafficFinishes(this._streetProbe.texture);
-      this.traffic = this._makeTraffic(this.group, this.trafficRoutes, {
-        enabled: ex.trafficEnabled ?? (new URLSearchParams(location.search).get('traffic') !== '0'),
-        finishes,
-      });
-    }
-    this.pedestrians ??= this._makePedestrians?.(this) ?? null;
-    this._far = g.camera.far;
-    g.camera.far = Math.max(this._far, 5200);
-    g.camera.updateProjectionMatrix();
-    this._fog = g.scene.fog;
-    this._bg = g.scene.background;
-    g.scene.fog = new THREE.Fog(HAZE, 230, 1650);
-    g.scene.background = new THREE.Color(HAZE);
-    this._was = { colliders: ex.colliders, rects: ex.rects, camRects: ex.camRects, camBlocks: ex.camBlocks, spots: ex.spots, seats: ex.seats };
-    Object.assign(ex, { colliders: this.colliders, rects: this.rects, camRects: this.camRects, camBlocks: this.camBlocks, spots: [...this.spots], seats: null });
-    ex.world = 'lobby';
-    ex.zoneAt = (x, z) => this.zoneAt(x, z);
-    ex.surfaceAt = (x, z) => this.surfaceAt(x, z);
-    this._groundFns = new Map();
-    for (const p of g.players) {
-      const sample = (x, z) => this.groundAt(x, z);
-      this._groundFns.set(p, sample);
-      p.groundAt = sample;
-    }
-    ex.zone = ''; // (so the place you begin in is said, as you arrive)
-    this.active = true;
-    this._city = g.sfx.city?.();
-    this._cityK = 0;
-    // The map in the corner, when it's you that's walking. (The stream has its own, in its overlay: stream/Stream.js.)
-    if (!g.stream && !this.map) this.map = this._makeMap(this);
-    this.map?.show(true);
+    this._leave = this._enter(this, HAZE);
   }
 
   leave() {
-    const g = this.game;
-    const ex = this.explore;
-    for (const c of this._hidden ?? []) c.visible = true;
-    this._hidden = null;
-    this._stopWatching();
-    this.group.visible = false;
-    g.camera.far = this._far;
-    g.camera.updateProjectionMatrix();
-    g.scene.fog = this._fog;
-    g.scene.background = this._bg;
-    if (this._was) Object.assign(ex, this._was);
-    ex.world = 'office';
-    ex.zoneAt = null;
-    ex.surfaceAt = null;
-    for (const [p, sample] of this._groundFns ?? []) if (p.groundAt === sample) p.groundAt = () => 0;
-    this.active = false;
-    this._city?.stop();
-    this._city = null;
-    this.map?.show(false);
+    this._leave();
+    this._leave = null;
   }
 
   // ------------------------------------------------------------------ per frame

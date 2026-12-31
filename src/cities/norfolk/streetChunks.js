@@ -232,20 +232,20 @@ export function streetChunks(street, shadows, benches, mass) {
 
   // The street and quay share post castings. Keep each run in its original
   // batches so intersecting panels and posts retain their draw order.
-  let castings;
+  let buildRails;
   const rails = (section, minX, maxX, minZ, maxZ) => ({
     id: `railings-${section}`,
     bounds: { minX, maxX, minZ, maxZ, minY: -2, maxY: 0 },
     ...streetRows,
-    // The indexed castings already share adjacent corners. Only collapsed
-    // faces at the ends of the turned profiles need filtering. Switch
-    // the row beyond 22 m and hold the compact indices down to 8 m.
-    instanceLOD: { midAt: 16, hysteresis: 6, returnHysteresis: 8, includeHeight: true },
-    build: ({ railingCastings, buildWatersideRailings }) => {
-      castings ??= railingCastings();
-      const result = buildWatersideRailings(shadows, section, castings);
-      street.colliders.push(...result.colliders);
-      return result;
+    // Only the turned profiles have collapsed ends. Compact beyond
+    // 12 m and keep that index down to 4 m on approach.
+    instanceLOD: {
+      midAt: 8, hysteresis: 4, returnHysteresis: 4, includeHeight: true,
+      filter: sidewalkProps.instanceLOD.filter,
+    },
+    build: ({ railingSections }) => {
+      buildRails ??= railingSections(shadows, street.colliders);
+      return buildRails(section);
     },
   });
   // The street layout supplies the sites and the podium supplies the ground
@@ -850,7 +850,9 @@ export function streetChunks(street, shadows, benches, mass) {
       },
     },
     rails('granby', -175, -161, 286, 403),
-    rails('quay', -191, 86, 1010, 1099),
+    rails('quay', -190, -140, 1011, 1081),
+    rails('marine', -135, -25, 1081, 1089),
+    rails('landing', -26, 85, 1082, 1098),
     // Confine the merged well and station beds to their own corridor.
     // Split the flowers from the mulch even when both ends are in view.
     {

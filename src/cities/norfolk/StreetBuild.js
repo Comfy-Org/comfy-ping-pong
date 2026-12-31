@@ -1,65 +1,13 @@
-import * as THREE from 'three';
 import { breathe } from '../../render/Backstage.js';
-import { CityMap } from '../CityMap.js';
 import { cameraWalls } from '../shared/CameraWalls.js';
 import { collectWalls, installBuildings } from './BlockBuild.js';
-import { chart } from './chart.js';
 import { createDaylight } from './Daylight.js';
-import { BEARING, WALK } from './frame.js';
 import { BlockMassing, Flat } from './geometry.js';
-import { STREET } from './landmarks/PodiumLevels.js';
-import { pool, shopGlass, towerGlass, trafficFinishes } from './materials.js';
 import * as layout from './plan.js';
 import { installRoads } from './RoadBuild.js';
+import { enterStreet } from './StreetSession.js';
 import { Shadows } from './Shadows.js';
 import { streetChunks } from './streetChunks.js';
-import { STOPS } from './tour.js';
-
-// Load the player's map and styles with the street, leaving the stream
-// free to request just the chart.
-function makeMap(street) {
-  return new CityMap({
-    explore: street.explore, stops: STOPS, north: BEARING, chart: chart(),
-    road: { ...WALK, is: (x, z) => street.roadAt(x, z) },
-  });
-}
-
-// Capture the surroundings once at each centre. A view from the pool
-// includes the arena itself, which would appear in its own north glass.
-function captureReflections(street) {
-  if (!street.gardens || street._probe) return;
-  const capture = (position, omit) => {
-    const probe = new THREE.WebGLCubeRenderTarget(256, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-    const camera = new THREE.CubeCamera(0.1, 3000, probe);
-    camera.position.copy(position);
-    const visible = omit.visible;
-    omit.visible = false;
-    try {
-      camera.update(street.game.renderer, street.group);
-    } finally {
-      omit.visible = visible;
-    }
-    return probe;
-  };
-  if (street.arena) {
-    const { x, z } = street.arena.centre;
-    street._arenaProbe = capture(new THREE.Vector3(x, 5, z), street.arena.group);
-    street.arena.reflect(street._arenaProbe.texture);
-  }
-  // Capture once at street height between the two rows of shop windows.
-  street._streetProbe = capture(new THREE.Vector3(-168.6, STREET + 1.65, 188), street._shopGlass);
-  street._shopGlass.material = shopGlass(street._streetProbe.texture);
-  street._probe = capture(street.gardens.surface.position, street.gardens.group);
-  street.gardens.surface.material = pool(street._probe.texture);
-  // The pool sees the whole hall, including the very glass that
-  // would reflect it. Capture the street and dome from the gallery
-  // instead, with the near colonnade handled by the glazing shader.
-  if (street.hall) {
-    street._hallProbe = capture(street.hall.galleryView, street.hall.group);
-    street.hall.reflect(street._hallProbe.texture);
-  }
-  if (street._towerGlass) street._towerGlass.material = towerGlass(street._probe.texture);
-}
 
 // Keep plaza assembly with the district download. The hall sets the stair
 // limits and the gardens finish the bench rows before the fittings are cast.
@@ -111,10 +59,8 @@ export async function prepareStreet(street) {
 
 async function assemble(street, chunks, mass, shadows, districts, haze, span) {
   const { roads } = districts;
-  street._makeMap = makeMap;
+  street._enter = enterStreet;
   street.chunks = chunks;
-  street._captureReflections = captureReflections;
-  street._trafficFinishes = trafficFinishes;
   const { hemi, sun, aim, sky } = createDaylight(haze);
   street.hemi = hemi;
   street.sun = sun;
@@ -135,7 +81,7 @@ async function assemble(street, chunks, mass, shadows, districts, haze, span) {
   await breathe();
   await installPlaza(street);
   await breathe();
-  await chunks.preloadIds(['lamps-downtown', 'railings-granby', 'railings-quay']);
+  await chunks.preloadIds(['lamps-downtown', 'railings-granby', 'railings-quay', 'railings-marine', 'railings-landing']);
   const { treeLayers } = await chunks.prefetchId('trees-downtown');
   const sites = [...layout.plan.trees, ...trees, ...(street.arena?.trees ?? []), ...(street.gardens?.trees ?? [])];
   await chunks.preloadLayers(treeLayers(sites, street.podium?.groundAt, shadows));

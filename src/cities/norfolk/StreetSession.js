@@ -1,0 +1,120 @@
+import * as THREE from 'three';
+import { CityMap } from '../CityMap.js';
+import { chart } from './chart.js';
+import { BEARING, WALK } from './frame.js';
+import { STREET } from './landmarks/PodiumLevels.js';
+import { pool, shopGlass, towerGlass, trafficFinishes } from './materials.js';
+import { STOPS } from './tour.js';
+
+// Load the player's map and styles with the street, leaving the stream
+// free to request just the chart.
+function makeMap(street) {
+  return new CityMap({
+    explore: street.explore, stops: STOPS, north: BEARING, chart: chart(),
+    road: { ...WALK, is: (x, z) => street.roadAt(x, z) },
+  });
+}
+
+// Capture the surroundings once at each centre. A view from the pool
+// includes the arena itself, which would appear in its own north glass.
+function captureReflections(street) {
+  if (!street.gardens || street._probe) return;
+  const capture = (position, omit) => {
+    const probe = new THREE.WebGLCubeRenderTarget(256, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const camera = new THREE.CubeCamera(0.1, 3000, probe);
+    camera.position.copy(position);
+    const visible = omit.visible;
+    omit.visible = false;
+    try {
+      camera.update(street.game.renderer, street.group);
+    } finally {
+      omit.visible = visible;
+    }
+    return probe;
+  };
+  if (street.arena) {
+    const { x, z } = street.arena.centre;
+    street._arenaProbe = capture(new THREE.Vector3(x, 5, z), street.arena.group);
+    street.arena.reflect(street._arenaProbe.texture);
+  }
+  // Capture once at street height between the two rows of shop windows.
+  street._streetProbe = capture(new THREE.Vector3(-168.6, STREET + 1.65, 188), street._shopGlass);
+  street._shopGlass.material = shopGlass(street._streetProbe.texture);
+  street._probe = capture(street.gardens.surface.position, street.gardens.group);
+  street.gardens.surface.material = pool(street._probe.texture);
+  // The pool sees the whole hall, including the very glass that
+  // would reflect it. Capture the street and dome from the gallery
+  // instead, with the near colonnade handled by the glazing shader.
+  if (street.hall) {
+    street._hallProbe = capture(street.hall.galleryView, street.hall.group);
+    street.hall.reflect(street._hallProbe.texture);
+  }
+  if (street._towerGlass) street._towerGlass.material = towerGlass(street._probe.texture);
+}
+
+// StreetLevel waits for ready() before entering. Keep the scene swap
+// with the street download and hold its previous state only until exit.
+export function enterStreet(street, haze) {
+  const g = street.game;
+  const ex = street.explore;
+  const me = g.players[g.localSide];
+  const keep = new Set([street.group, me.root, me.paddle.group, me.arm]);
+  const hidden = g.scene.children.filter((c) => c.visible && !keep.has(c));
+  for (const c of hidden) c.visible = false;
+  street.group.visible = true;
+  captureReflections(street);
+  const stopWatching = street.chunks.watch(g.scene, g.camera, street.sun);
+  // Keep moving cars out of the static reflection probes. Reuse the fleet on re-entry.
+  if (!street.traffic) {
+    const finishes = trafficFinishes(street._streetProbe.texture);
+    street.traffic = street._makeTraffic(street.group, street.trafficRoutes, {
+      enabled: ex.trafficEnabled ?? (new URLSearchParams(location.search).get('traffic') !== '0'),
+      finishes,
+    });
+  }
+  street.pedestrians ??= street._makePedestrians?.(street) ?? null;
+  const far = g.camera.far;
+  g.camera.far = Math.max(far, 5200);
+  g.camera.updateProjectionMatrix();
+  const fog = g.scene.fog;
+  const bg = g.scene.background;
+  g.scene.fog = new THREE.Fog(haze, 230, 1650);
+  g.scene.background = new THREE.Color(haze);
+  const was = { colliders: ex.colliders, rects: ex.rects, camRects: ex.camRects, camBlocks: ex.camBlocks, spots: ex.spots, seats: ex.seats };
+  Object.assign(ex, { colliders: street.colliders, rects: street.rects, camRects: street.camRects, camBlocks: street.camBlocks, spots: [...street.spots], seats: null });
+  ex.world = 'lobby';
+  ex.zoneAt = (x, z) => street.zoneAt(x, z);
+  ex.surfaceAt = (x, z) => street.surfaceAt(x, z);
+  const groundFns = new Map();
+  for (const p of g.players) {
+    const sample = (x, z) => street.groundAt(x, z);
+    groundFns.set(p, sample);
+    p.groundAt = sample;
+  }
+  ex.zone = ''; // (so the place you begin in is said, as you arrive)
+  street.active = true;
+  street._city = g.sfx.city?.();
+  street._cityK = 0;
+  // The map in the corner, when it's you that's walking. (The stream has its own, in its overlay: stream/Stream.js.)
+  if (!g.stream && !street.map) street.map = makeMap(street);
+  street.map?.show(true);
+
+  return () => {
+    for (const c of hidden) c.visible = true;
+    stopWatching();
+    street.group.visible = false;
+    g.camera.far = far;
+    g.camera.updateProjectionMatrix();
+    g.scene.fog = fog;
+    g.scene.background = bg;
+    Object.assign(ex, was);
+    ex.world = 'office';
+    ex.zoneAt = null;
+    ex.surfaceAt = null;
+    for (const [p, sample] of groundFns) if (p.groundAt === sample) p.groundAt = () => 0;
+    street.active = false;
+    street._city?.stop();
+    street._city = null;
+    street.map?.show(false);
+  };
+}
