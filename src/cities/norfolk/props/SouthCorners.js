@@ -5,7 +5,7 @@ import { shopEntry } from '../landmarks/SouthFronts.js';
 // Use each lane's actual width to split the paint and ramp landings.
 export const southDrives = new Map([
   [1304306980, 649171766], [1304464021, 20594983], [1304456995, 20594983],
-  [1304464016, 1276388032], [1304464018, 1276388032],
+  [1304464016, 1276388032],
 ]);
 export const southCrossings = [
   906700920, 1304299661, 1304299662, // Grace and Duke
