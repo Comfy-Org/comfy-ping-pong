@@ -1,6 +1,7 @@
 import { IcosahedronGeometry } from 'three';
-import { FRONTAGE, leafTints } from '../materials.js';
+import { bark, FRONTAGE, leafTints } from '../materials.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { circle } from '../landmarks/MemorialDome.js';
 import { STREET } from '../landmarks/Podium.js';
 import { banks, panels } from './WalkRuns.js';
 import { shopWalk } from './NorthCorners.js';
@@ -8,11 +9,11 @@ import { shopWalk } from './NorthCorners.js';
 // Pockets of red flowers on the avenue side and along the ramp.
 // Sit each cluster on the ellipsoid of an existing shrub, keeping
 // both the foliage and the colour inside its spread.
-function azaleas(mass, x, z, h, seed) {
+function azaleas(mass, x, z, centre, h, seed) {
   for (let i = 0; i < 7; i++) {
     const a = seed + i * 2.4, r = 0.16 + 0.037 * i;
     const u = x + r * Math.cos(a), v = z + r * Math.sin(a);
-    const y = h * (0.64 + Math.sqrt(1 - (r / 0.56) ** 2));
+    const y = centre + h * Math.sqrt(1 - (r / 0.56) ** 2);
     const crown = (cx, cz, radius, sides) => Array.from({ length: sides }, (_, k) => {
       const angle = a + k * 2 * Math.PI / sides;
       return [cx + radius * Math.cos(angle), cz + radius * Math.sin(angle)];
@@ -27,6 +28,23 @@ function azaleas(mass, x, z, h, seed) {
   }
 }
 
+// Taper the root shoulders into the existing trunks. The smaller
+// lawn has just over a metre of turf between the tree and the walk.
+function treeFoot(mass, shadows, at, size) {
+  const ring = r => circle(at, r * size, 24);
+  const wood = bark().color;
+  mass.loft(ring(0.81), ring(0.75), 0.004, 0.024, FRONTAGE.bronze);
+  mass.loft(ring(0.75), ring(0.24), 0.024, 0.061, FRONTAGE.bronze, { cap: true });
+  const roots = (radius, spread) => ring(1).map(([x, z], i) => {
+    const r = radius + spread * (i % 4 ? 0 : 0.78 + 0.22 * Math.cos(i + size));
+    return [at[0] + (x - at[0]) * r, at[1] + (z - at[1]) * r];
+  });
+  const flare = roots(0.241, 0.097);
+  mass.loft(roots(0.3, 0.41), flare, 0.019, 0.15, wood);
+  mass.loft(flare, ring(0.185), 0.15, 0.5, wood);
+  shadows.disc(at[0], STREET, at[1], 0.23 * size, 0.48 * size, 0.46, 24, 0.064);
+}
+
 // The two lawns in the register photographs are different shapes.
 // Cut the garden side back for the diagonal walk to the visitor centre.
 // Offset the kerbstones *into* each bed, keeping the brick flush outside.
@@ -34,15 +52,24 @@ function garden({ point, grass, mass, borders, shrubs, trees, shadows }, outline
   const bed = outline.map(([x, d]) => point(x, d));
   grass.shape(bed);
   banks(mass, borders, [...bed, bed[0]], 0, [1], true);
-  trees.push({ id, at: point(...tree), size, clearance: 3.35, spreading: true });
+  const at = point(...tree);
+  trees.push({ id, at, size, clearance: 3.35, spreading: true });
+  treeFoot(mass, shadows, at, size);
+  // The clipped shrubs have a clear stem below the skirt. Let the
+  // lawn show between them, with the flowers resting on the crown.
   for (const [a, b, c, d, n] of groups) {
     for (let i = 0; i < n; i++) {
       const t = i / (n - 1);
       const [x, z] = point(a + (c - a) * t, b + (d - b) * t);
-      const h = 0.36 + 0.13 * Math.sin(x * 2.7 + z);
-      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.59, h, 0.56), x, STREET + h * 0.68, z, z);
-      if ((i + id) % 7 < 3) azaleas(mass, x, z, h, i + a);
-      shadows.disc(x, STREET, z, 0.39, 0.9, 0.7);
+      const h = 0.313 + 0.04 * Math.sin(x * 2.7 + z);
+      const centre = h + 0.065 + 0.035 * Math.sin(z * 3.1);
+      for (const side of [-1, 1]) {
+        const fork = [x + side * 0.144 * Math.cos(x), z + side * 0.144 * Math.sin(x)];
+        mass.loft(circle([x, z], 0.047, 5), circle(fork, 0.025, 5), 0, 0.24, FRONTAGE.bronze);
+      }
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.59, h, 0.56), x, STREET + centre, z, z);
+      if ((i + id) % 7 < 3) azaleas(mass, x, z, centre, h, i + a);
+      shadows.disc(x, STREET, z, 0.28, 0.62, 0.57);
     }
   }
 }
