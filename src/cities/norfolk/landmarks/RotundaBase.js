@@ -131,7 +131,11 @@ function* courtStones(rim) {
 // wing and leave the full width of the dropped landing free of shade.
 export function courtShade(shadows, at, street) {
   const rim = Array.from({ length: 60 }, (_, i) => d => at(i / 3, d));
-  for (const { stone, flush } of courtStones(rim)) {
+  for (const { i, strip, stone, flush } of courtStones(rim)) {
+    if (i === 38 || i === 45) {
+      shadows.patch(0, street, 0, 0, [[strip(1.91, 2.14, 0.18, 0.82), 0.62],
+        [strip(1.87, 2.19, 0.14, 0.86), 0]], 0.017);
+    }
     if (flush) continue;
     shadows.patch(0, street, 0, 0, [
       [stone(0, 0.58), 0.32], [stone(-0.062, 0.34), 0.14], [stone(-0.24, 0), 0],
@@ -145,6 +149,10 @@ function channelDrain(mass, strip) {
   const seat = strip(1.902, 2.145, 0.17, 0.83);
   mass.loft(seat, strip(1.916, 2.131, 0.18, 0.82), 0.005, 0.022, recess, { cap: true });
   mass.block(strip(1.937, 2.11, 0.2, 0.8), { base: 0.022, top: 0.024, tone: tires, roof: tires, edges: false });
+  for (const edge of [1.922, 2.108]) {
+    mass.loft(strip(edge, edge + 0.018, 0.19, 0.81), strip(edge + 0.003, edge + 0.015, 0.194, 0.806),
+      0.022, 0.032, roofs[1], { cap: true });
+  }
   for (let j = 0; j < 12; j++) {
     const t = 0.214 + 0.05 * j;
     mass.block(strip(1.93, 2.117, t, t + 0.022),
@@ -152,15 +160,36 @@ function channelDrain(mass, strip) {
   }
 }
 
+// The apron ends in five granite flags over six curb stations. Carry
+// their joints into the lowered channel, splitting only where a joint
+// actually falls inside a stone. The shoulders drain to the two inlets.
+function droppedSill(mass, i, strip) {
+  const start = i === 39 ? 0.94 : 0, end = i === 44 ? 0.06 : 1;
+  const cuts = [start];
+  for (let j = 1; j < 5; j++) {
+    const t = 39 + 6 * j / 5 - i;
+    if (t > start && t < end) cuts.push(t);
+  }
+  cuts.push(end);
+  for (let j = 1; j < cuts.length; j++) {
+    const a = cuts[j - 1], b = cuts[j];
+    const tile = (d, front) => strip(1.65 + d, front, a + (a ? d : 0), b - (b < 1 ? d : 0));
+    mass.loft(tile(0.002, 1.907), tile(0.009, 1.855), 0.007, 0.016, FRONTAGE.precast, { cap: true });
+    mass.loft(strip(1.911, 1.989, a, b), strip(1.927, 1.98, a, b), 0.007, 0.011, roofs[1], { cap: true });
+  }
+}
+
 export function courtCurb(mass, rim, yellow) {
+  // Sweep the painted line back to the curb outside the two drains.
   const line = rim.slice(39, 46).map(at => at(3.12));
-  yellow.ribbon([rim[39](2.16), ...line, rim[45](2.16)], 0.093, false);
+  yellow.ribbon([rim[38](2.18), ...line, rim[46](2.18)], 0.105, false);
   for (const { i, strip, stone, flush } of courtStones(rim)) {
     // Fall from the asphalt edge into the channel. Continue the
     // concrete beneath each wing so its toe meets the landing.
     const inner = i >= 39 && i <= 44 ? 1.63 : 1.87;
     mass.block(strip(inner, 2.16), { top: 0.007, tone: roofs[1], roof: cornice, edges: false });
     mass.loft(strip(1.91, 2.16), strip(2.12, 2.15), 0.007, 0.016, roofs[1], { cap: true });
+    if (i >= 39 && i <= 44) droppedSill(mass, i, strip);
     if (flush) continue;
     if (i === 38 || i === 45) channelDrain(mass, strip);
 
