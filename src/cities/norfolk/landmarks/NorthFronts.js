@@ -1,5 +1,5 @@
 import { FRONTAGE } from '../materials.js';
-import { shopLayout, tazewellLane, tazewellTrim } from './Tazewell.js';
+import { courtBays, shopLayout, tazewellLane, tazewellTrim } from './Tazewell.js';
 import { paintedFront, stoneFront } from './TazewellPair.js';
 import { entranceLights, visitorFront } from './CityHallDetails.js';
 import { civicBay, civicEntry, hotelTrim } from './CityHallFronts.js';
@@ -207,6 +207,12 @@ export function northFronts(mass, glass, bricks, ring, id, top, base = 0, floors
       else if (id === 408624582 && i === 3) stoneFront(mass, glass, bricks, f, top);
       else if ((id === 408624581 && i === 3) || (id === 408624582 && i === 2)) {
         tazewellLane(mass, bricks, glass, f, top, id === 408624581);
+      } else if (id === 408624582 && i === 1) {
+        courtBays(mass, bricks, glass, f, top, { bays: 3, loading: true });
+      } else if (id === 408624581 && i === 0) {
+        courtBays(mass, bricks, glass, f, top, { bays: 2, floors: 3, tone: FRONTAGE.paint[3] });
+      } else if (id === 408624579 && i === 1) {
+        courtBays(mass, bricks, glass, f, top, { bays: 2, tone: FRONTAGE.masonry[2] });
       } else if (shops.includes(i)) street(mass, glass, f, id, top, shops[0] === i, i);
       else if (f.length > 4) coping(f, top, cornice);
     } else podium(mass, glass, f, id, i, top);

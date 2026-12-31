@@ -1,6 +1,7 @@
 import { FRONTAGE as t } from '../materials.js';
 import { roofSheets } from './parts.js';
 import { around, brickFace, face, lights, sash } from './StreetFront.js';
+import { rainPipe } from './SouthRows.js';
 import { bar, doors } from './NorthTrim.js';
 
 // Short commercial lots on West Tazewell and the service lane behind
@@ -103,22 +104,124 @@ export function tazewellLane(mass, bricks, glass, f, top, painted) {
   if (painted) alleyEscape(mass, f, rise);
 }
 
+// The passage from Tazewell opens onto a small court behind the
+// shops. Fit the returns to the exposed lengths between party walls.
+// The three-bay end has a covered loading door under a raised parapet.
+export function courtBays(mass, bricks, glass, f, top, { bays, floors = 2, loading = false, tone = t.masonry[1] }) {
+  const { length: w, point, panel, rect, band } = f;
+  const pitch = w / bays, rise = (top - 4.1) / floors;
+  const facing = (a, b, low, high) => {
+    band(a, b, low, high, 0.24, tone);
+    brickFace(bricks, point(a, 0.24), point(b, 0.24), high, tone, low, { offset: -b, rise: low });
+  };
+  for (let j = 0; j < bays; j++) {
+    const x = (j + 0.5) * pitch;
+    const half = loading ? 0.94 : 0.69;
+    const a = x - half, b = x + half;
+    // Lay the outer brick leaf around the dark steel lights. Flare
+    // each soldier head out to the jamb by half a brick.
+    facing(j * pitch, a, 3.66, top);
+    facing(b, (j + 1) * pitch, 3.66, top);
+    let low = 3.66;
+    for (let k = 0; k < floors; k++) {
+      const sill = 4.64 + k * rise, head = sill + rise * 0.58;
+      facing(a, b, low, sill);
+      lights(glass, f, a, b, sill, head, loading ? 3 : 2, t.tires, j + k);
+      for (const h of [0.35, 0.7]) {
+        const y = sill + (head - sill) * h;
+        panel(a, b, y, y + 0.052, t.tires, 0.088);
+      }
+      band(a - 0.092, b + 0.092, sill - 0.138, sill, 0.34, t.precast);
+      const cut = d => rect(a - d, b + d, 0.293, 0.025);
+      mass.loft(cut(0.05), cut(0.185), head, head + 0.26, t.masonry[2], { cap: true, soffit: true });
+      low = head + 0.26;
+    }
+    facing(a, b, low, top);
+
+    if (j === (loading ? 1 : 0)) {
+      const l = x - half - 0.16, r = x + half + 0.16;
+      panel(l, r, 0, 2.99, t.tires, 0.084);
+      for (const mid of [(x + l) / 2, (x + r) / 2]) {
+        const d = (r - l) / 4 - 0.035;
+        panel(mid - d, mid + d, 0.055, 2.36, t.slate, 0.108);
+        for (const y of [0.19, 1.27]) panel(mid - d + 0.08, mid + d - 0.08, y, y + 0.93, t.tires, 0.12);
+      }
+      band(x - 0.132, x - 0.09, 0.94, 1.31, 0.174, t.silver, 0.113);
+      lights(glass, face(mass, point(l, 0.05), point(r, 0.05)), 0, r - l, 2.39, 2.97, 4, t.tires);
+      band(l, r, 0, 0.033, 0.24, t.stone);
+      band(l - 0.16, r + 0.16, 2.99, 3.18, 0.19, t.cornice);
+      if (loading) {
+        const roof = d => rect(l - 0.38, r + 0.38, d, d - 0.105);
+        mass.loft(roof(1.46), roof(0.1), 3.12, 3.47, t.patina, { cap: true, soffit: true });
+        band(l - 0.38, r + 0.38, 3, 3.12, 1.46, t.bronze, 1.35);
+        for (const u of [l - 0.18, r + 0.18]) {
+          const rod = d => rect(u - 0.024, u + 0.024, d, d - 0.05);
+          mass.loft(rod(1.4), rod(0.15), 3.12, 4.21, t.tires);
+        }
+      }
+    } else {
+      lights(glass, f, a, b, 1.51, 2.93, 3, t.tires, j);
+      band(a - 0.09, b + 0.09, 1.37, 1.51, 0.19, t.cornice);
+      panel(a, b, 2.21, 2.27, t.tires, 0.1);
+      band(a - 0.12, b + 0.12, 2.93, 3.14, 0.14, t.masonry[2]);
+    }
+  }
+  band(0, w, 3.53, 3.66, 0.28, t.cornice);
+  const pipe = loading ? w - 0.43 : 0.43;
+  rainPipe(f, pipe, 3.66);
+  band(pipe - 0.074, pipe + 0.074, 3.41, 3.53, 0.392, t.bronze, 0.068);
+  band(pipe - 0.06, pipe + 0.06, 3.44, top - 0.4, 0.392, t.bronze, 0.25);
+  band(pipe - 0.18, pipe + 0.18, top - 0.54, top - 0.3, 0.47, t.slate, 0.23);
+  const cap = (a, b, y) => {
+    band(a, b, top - 0.04, y, 0.24, tone, -0.23);
+    band(a, b, y, y + 0.12, 0.32, t.cornice, -0.31);
+    band(a, b, y + 0.12, y + 0.17, 0.35, t.slate, -0.34);
+  };
+  if (loading) {
+    cap(0, pitch, top + 0.28);
+    cap(pitch, w - pitch, top + 0.96);
+    cap(w - pitch, w, top + 0.28);
+  } else cap(0, w, top + 0.28);
+}
+
+// Low wired-glass roof lights over the narrow lots on either side
+// of the court. The glazing and metal ribs share the ridge line.
+function roofLight(mass, { rect, band }, x, top) {
+  band(x - 1.86, x + 1.86, top, top + 0.32, -3.13, t.recess, -5.61);
+  const strip = (a, b, y, tone) => mass.loft(rect(a, b, -3.17, -5.57), rect(a, b, -4.32, -4.42),
+    top + 0.32, top + y, tone, { cap: true });
+  strip(x - 1.8, x + 1.8, 0.96, t.windows[1]);
+  for (let i = -3; i <= 3; i++) strip(x + i * 0.6 - 0.032, x + i * 0.6 + 0.032, 1.025, t.slate);
+  band(x - 1.84, x + 1.84, top + 0.95, top + 1.04, -4.29, t.slate, -4.45);
+}
+
+// Only the court end of the Brooke lot is inside the survey. Keep
+// the top light, stack and flashing on this side of the roof.
+export function courtRoof(mass, bricks, f, top) {
+  const { band, length: w, rect } = f;
+  roofLight(mass, f, w / 2, top);
+  const stack = rect(0.79, 1.81, -2.66, -3.45);
+  band(0.66, 1.94, top, top + 0.22, -2.53, t.slate, -3.58);
+  mass.block(stack, { base: top, top: top + 2.13, tone: t.masonry[2], edges: false });
+  around(mass, stack, ({ point, length }) => {
+    brickFace(bricks, point(0), point(length), top + 2.13, t.masonry[2], top, { rise: 0 });
+  });
+  band(0.69, 1.91, top + 1.93, top + 2.12, -2.56, t.masonry[0], -3.55);
+  band(0.65, 1.95, top + 2.12, top + 2.23, -2.52, t.cornice, -3.59);
+  for (const x of [1.08, 1.52]) {
+    band(x - 0.16, x + 0.16, top + 2.23, top + 2.48, -2.89, t.masonry[0], -3.21);
+    band(x - 0.11, x + 0.11, top + 2.48, top + 2.49, -2.94, t.tires, -3.16);
+  }
+}
+
 // Both roof decks sit behind the street cornices. Retain the footprint
 // of the upper addition but lower its rear half to a louvered plant room.
 export function tazewellRoofs(mass, bricks, glass, decks, ring, top, painted) {
   const f = painted ? face(mass, ring[3], ring[4]) : face(mass, ring[2], ring[3]);
-  const { rect, band } = f;
+  const { rect } = f;
   if (!painted) {
     roofSheets(decks, ring, top + 0.026, 3, 0.86);
-    // A pair of low wired-glass roof lights over the narrow deep lot.
-    for (const x of [7.6, 17.3]) {
-      band(x - 1.86, x + 1.86, top, top + 0.32, -3.13, t.recess, -5.61);
-      const strip = (a, b, y, tone) => mass.loft(rect(a, b, -3.17, -5.57), rect(a, b, -4.32, -4.42),
-        top + 0.32, top + y, tone, { cap: true });
-      strip(x - 1.8, x + 1.8, 0.96, t.windows[1]);
-      for (let i = -3; i <= 3; i++) strip(x + i * 0.6 - 0.032, x + i * 0.6 + 0.032, 1.025, t.slate);
-      band(x - 1.84, x + 1.84, top + 0.95, top + 1.04, -4.29, t.slate, -4.45);
-    }
+    for (const x of [7.6, 17.3]) roofLight(mass, f, x, top);
     return;
   }
   // The photograph shows a shallow corbel course in the same red

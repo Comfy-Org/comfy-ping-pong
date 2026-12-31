@@ -41,6 +41,49 @@ function hotelBend(entry, [first, last], exit) {
   }
 }
 
+// The lane behind the Tazewell walk has two staggered openings
+// into the court. Trace the actual building returns so the herringbone
+// ends at the walls and the existing street apron stays uninterrupted.
+function shopCourt(plan, mass, clay, grass, trim, gutter) {
+  const ring = id => plan.buildings.find(b => b.id === id).ring;
+  const west = ring(408624583), east = ring(408624582), back = ring(408624579);
+  const side = ring(408624581), wing = ring(408624584);
+  const front = edgeFrame(west[1], east[3]);
+  const terrace = ring(408624578);
+  const right = [front.point(front.length, 0.67), east[2], east[1], side[0]];
+  const left = [wing[3], wing[2], wing[1], west[3], west[2], front.point(0, 0.67)];
+  // Wrap the recessed bay opposite the lawn. Cut the west end
+  // back on a diagonal to keep the whole return inside the survey.
+  const end = edgeFrame(terrace[2], terrace[1]).point(2.2);
+  const lawn = [[-267, 551.8], [-260.2, 551.8], [-259.1, 550.7]];
+  const court = [...right, back[2], back[1], back[0], terrace[3], terrace[2], end,
+    ...lawn, [-259.1, 524.56]];
+  grass.shape([[-287.8, 543], [-276.4, 552.6], ...lawn, [-259, 543]]);
+  clay.shape([...court, ...left]);
+  // Flush stone channels flank the passage. Keep the two
+  // catch basins on the wall side, leaving the full centre clear.
+  const runs = [];
+  banks(mass, runs, court, 0, [-1], false);
+  banks(mass, runs, left, 0, [-1], false);
+  for (const [i, { stations }] of runs.entries()) {
+    trim.curbBorder({ stations, width: 0 });
+    const ends = i ? stations.slice(-2) : stations.slice(0, 2);
+    gutter({ stations: ends.map(at => d => at(0.22 - d)) }, { frameInlets: true });
+  }
+  // Centre each stone pad on the corresponding pair of service doors.
+  const pad = (a, b, loading = false) => {
+    const { length, point } = edgeFrame(a, b);
+    const x = length * (loading ? 0.5 : 0.25);
+    const width = loading ? Math.min(2.74, length - 0.32) : 2;
+    trim.landing({ at: (t, d) => point(x - d, t), length: loading ? 1.54 : 1.03, width });
+  };
+  pad(east[1], east[2], true);
+  pad(side[0], side[1]);
+  pad(back[1], back[2]);
+  pad(west[2], west[3]);
+  pad(wing[0], wing[1], true);
+}
+
 // The downtown slab batch keeps the concrete flush. Only the short
 // runs of kerbstones rise above grade, dropping at every open end.
 export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) {
@@ -147,6 +190,7 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   const laneWest = [-217.46, 523.79], laneEast = [-212.62, 523.39];
   shopPaving(mass, clay, trim, shopBank, shopStart, laneWest);
   shopApron(clay, mass, laneWest, laneEast, shopBank, laneBank);
+  shopCourt(plan, mass, clay, grass, trim, gutter);
   shop([laneEast, [-183, 523.48]], 1.14);
   grass.shape([[-287.8, 526], [-259, 526], [-259, 543], [-287.8, 543]]);
 
