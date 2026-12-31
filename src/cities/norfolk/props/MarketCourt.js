@@ -98,6 +98,32 @@ function doorLanding(pieces, mass, arcade, mid) {
   }
 }
 
+// The side aisles stand on the same low slab as the door landing.
+// Align the joints with the column bases and stop the outer file
+// behind the planters. A shallow stone bevel meets the brick returns.
+function porchPaving(pieces, mass, { rect }, l, r) {
+  const mid = (l + r) / 2;
+  // Stop the flags at the axes of the outside columns, leaving the
+  // continuous stone margin to carry the bevel at the end of each aisle.
+  const edges = [l + 0.58, l + 1.08, (l + mid + 0.58) / 2, mid - 0.5, mid + 0.5,
+    (mid + r - 0.58) / 2, r - 1.08, r - 0.58];
+  inset(pieces, rect(edges[0], edges.at(-1), -1.37, -5.09), 0.047, FRONTAGE.roofs[1]);
+  for (let i = 1; i < edges.length; i++) {
+    const a = edges[i - 1], b = edges[i];
+    for (let j = 0; j < 3; j++) {
+      const d = -1.37 - j * 1.24;
+      inset(pieces, rect(a + 0.009, b - 0.009, d - 0.009, d - 1.231), 0.052, i % 2 ? cornice : roofs[2]);
+    }
+  }
+  const side = l === 0 ? -1 : 1, end = side < 0 ? l : r;
+  const strip = (a, b, width) => rect(end + Math.min(0, side * width) - 0.01,
+    end + Math.max(0, side * width) + 0.01, a, b);
+  for (let j = 0; j < 3; j++) {
+    const d = -1.37 - j * 1.24;
+    mass.loft(strip(d, d - 1.23, 0.24), strip(d - 0.009, d - 1.221, 0.024), 0, 0.052, cornice, { cap: true });
+  }
+}
+
 // Low beds fit between the square bases of the display bays. Keep
 // the coping and leaves behind the front edge of the arcade slab.
 function porchBeds(pieces, { band, rect, point }, left, right, { shrubs, street }) {
@@ -317,6 +343,7 @@ export function marketDetails(mass, shade, shops, garden, frontage, hedge = [], 
     doorLanding(pieces, mass, arcade, (north + south) / 2);
     finishSite();
     for (const [a, b] of [[0, north], [south, arcade.length]]) {
+      porchPaving(pieces, mass, arcade, a, b);
       porchBeds(pieces, arcade, a, b, garden);
       finishSite();
     }
