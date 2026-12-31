@@ -252,8 +252,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const front = edgeFrame(houses[3], houses[0]);
   clay.shape([front.point(-0.38, 2.52), front.point(front.length, 2.52),
     front.point(front.length, 4.71), front.point(-0.38, 5.13)]);
-  const flats = plan.buildings.find(b => b.id === 407403217).ring;
-  freemasonBend({ clay, gardens, paving }, rowBank, front, edgeFrame(flats[1], flats[2]));
+  freemasonBend({ clay, gardens, paving, mass, borders }, rowBank, front,
+    footprint(407403217), road(20606543), footprint(407402054));
   terracePaths({ clay, gardens, paving, trees }, terraceWalk, front, edgeFrame(...terrace), freemason.width / 2);
 
   mewsWall(mass, shadows, clay, south[5], laneWalk, courtWall);

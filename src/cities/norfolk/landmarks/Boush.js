@@ -4,7 +4,8 @@ import { mainTower, plumeDeck, tradeCenter } from './BoushMain.js';
 import { bankId, boushBank } from './BoushBank.js';
 import { condominiums, copperRoof } from './BoushCondominiums.js';
 import { boushLofts, greensCorner } from './GreensCourt.js';
-import { taylorWhittle, westOffices } from './WestFreemason.js';
+import { freemasonRow } from './FreemasonRow.js';
+import { glissonHouse, taylorWhittle, westOffices } from './WestFreemason.js';
 import { abbey, abbeyNeighbor } from './FreemasonAbbey.js';
 import { freemasonDeck, mewsTower } from './FreemasonGarage.js';
 import { lawBuilding, schoolWing } from './BoushGateway.js';
@@ -154,6 +155,8 @@ export function addBoush(mass, b, bricks, { glass, decks, shingles, formwork }) 
     case 407401873: heritageCourt(mass, bricks, b, glass, shingles); break;
     case 407401868: freemasonHarbour(mass, bricks, b, glass, shingles); break;
     case 407401893: westOffices(mass, bricks, b); break;
+    case 407402054: glissonHouse(mass, bricks, shingles, b); break;
+    case 407403217: freemasonRow(mass, bricks, glass, shingles, b.ring); break;
     case 407401900: taylorWhittle(mass, bricks, b); break;
     case 407401887: abbey(mass, bricks, b, glass, decks, shingles); break;
     case 407401888: abbeyNeighbor(mass, bricks, b, glass, decks); break;

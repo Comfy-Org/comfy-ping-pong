@@ -7,7 +7,7 @@ const { cornice, lintel, masonry, precast, roofs, slate, tires } = t;
 
 // Work back from the outside nosing to the landing. Measure the
 // balusters from the tread below and the continuous rake above.
-function flight(mass, f, x, half, toe, run, count, rise, [riser, nosing, tread] = [roofs[1], roofs[3], cornice], flare = 0) {
+export function flight(mass, f, x, half, toe, run, count, rise, [riser, nosing, tread] = [roofs[1], roofs[3], cornice], flare = 0) {
   const { rect, band } = f;
   const width = i => half + flare * (1 - i / count);
   const stone = (d, inset) => {

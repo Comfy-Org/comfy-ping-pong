@@ -1,4 +1,5 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { rowFront } from '../landmarks/FreemasonRow.js';
 import { driveSill } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
 
@@ -73,27 +74,77 @@ export function freemasonDrive({ paving, crossingBed, setts, tables }, mass, dri
   crossingBed.shape([point(7.26, -1.9), point(7.26, 1.9), point(10.48, 1.9), point(10.48, -1.9)]);
 }
 
+// Follow the west edge of Duke from one flush ramp to the next.
+// Both corner fans use the same tangents as the gutter on the straight.
+function dukeKerb({ mass, borders, paving }, road, start, end, near, far) {
+  const f = edgeFrame(road.pts[start], road.pts[end]);
+  const at = (s, d = 0) => f.point(s, -road.width / 2 - d);
+  const stop = f.length - far;
+  const entry = paving.returnGutter(at(near, 1.83), at(near), at(near + 1.83));
+  const exit = paving.returnGutter(at(stop - 1.43), at(stop), at(stop, 1.43));
+  const lip = [...entry, ...exit];
+  banks(mass, borders, lip, 0, [-1]);
+  paving.gutter({ stations: [d => at(near + 1.83, d), d => at(stop - 1.43, d)] });
+  return lip;
+}
+
+// Carry the brick field round the lawn to the recessed porch.
+// Turn the clipped beds back before the open path to the gallery.
+function gardenCorner(surfaces, road, ring) {
+  const { clay, paving, gardens } = surfaces;
+  const lip = dukeKerb(surfaces, road, 13, 11, 0.1, 2.37);
+  const corner = [-414.71, 264.1];
+  clay.shape([ring[13], ...lip, corner, [-416.15, 265.92], [-416.05, 251.1],
+    ring[2], ring[1], ring[0]]);
+  paving.sill(lip[0], [-410.74, 240.13]);
+  paving.sill(corner, lip.at(-1));
+  const gate = edgeFrame(ring[6], ring[7]);
+  const x = gate.length / 2;
+  const path = edgeFrame(gate.point(x, 0.22), [-425.68, 266.19]);
+  clay.ribbon([path.point(0), path.point(path.length)], 1.94, false);
+  paving.sill(path.point(path.length, -0.97), path.point(path.length, 0.97));
+  for (const side of [-1, 1]) {
+    const edge = d => path.point(d, side * 0.98);
+    paving.sill(edge(0), edge(path.length));
+    gardens.bed(path.point(1.3, side * 1.82), path.point(5.61, side * 1.82));
+  }
+  gardens.bed([-431.87, 264.41], [-427.44, 264.5]);
+  gardens.bed([-424.04, 264.53], [-417.21, 264.61]);
+  gardens.bed([-417.11, 263.18], [-416.91, 252.13]);
+  gardens.bed([-419.44, 251.99], [-422.69, 251.84]);
+}
+
 // The two brick walks meet at a skew beside the last stoop. Carry
 // the herringbone under the headers to the actual curb returns, then
 // turn the granite garden edge behind the tree at the corner.
-export function freemasonBend({ clay, gardens, paving }, { stations }, houses, flats) {
-  const { point, length } = flats;
+export function freemasonBend(surfaces, { stations }, houses, row, road, garden) {
+  const { clay, gardens, paving } = surfaces;
+  const { point, length } = edgeFrame(row[1], row[2]);
   const corner = [houses.point(houses.length, 2.52), [-449.23, 282.93],
     [-445.62, 282.93], point(0)];
   clay.shape([...stations.slice(0, -1).map(at => at(0)), houses.point(houses.length - 4.5, 4.71),
     ...corner, point(length, 0), point(length, 3.74)]);
   for (let i = 1; i < corner.length; i++) paving.sill(corner[i - 1], corner[i]);
 
-  // Follow the nine window bays, leaving a full bay of level brick
-  // between beds. Extend each front sill over both granite returns.
-  const pitch = length / 9;
-  for (const [first, last] of [[1, 3], [4, 5], [6, 8]]) {
-    const l = first * pitch + 0.16, r = last * pitch - 0.16;
+  // Carry the brick walk behind the feet of the four stairs. Fit
+  // each return to its own gate so the granite never crosses a tread.
+  for (const { centre, door } of rowFront(length)) {
+    const l = centre - 1.88, r = centre + 1.88;
     gardens.bed(point(l + 0.14, 1), point(r - 0.14, 1));
     paving.sill(point(l), point(l, 1.68));
     paving.sill(point(l - 0.32, 1.68), point(r + 0.32, 1.68));
     paving.sill(point(r, 1.68), point(r));
+    paving.sill(point(door - 0.92, 3.38), point(door + 0.92, 3.38));
   }
+
+  // Turn onto Duke between the zebra landing and the rear lane.
+  // Keep the two curb drops clear of the mapped transverse walks.
+  const lip = dukeKerb(surfaces, road, 9, 8, 2.05, 4.12);
+  const rear = [-412.9, 299.05];
+  clay.shape([point(length, 3.29), ...lip, rear, row[3], point(length)]);
+  paving.sill(lip[0], point(length, 3.29));
+  paving.sill(rear, lip.at(-1));
+  gardenCorner(surfaces, road, garden);
 }
 
 // West of Yarmouth the mapped brick walk passes the workshop on
