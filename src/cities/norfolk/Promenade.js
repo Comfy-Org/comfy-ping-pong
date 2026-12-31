@@ -33,7 +33,10 @@ export function promenade({ walks, downtown, crossingBed, bars, trees }, garden)
     paintLadder(crossingBed, bars, at, 4, a, b);
     paintLadder(crossingBed, bars, at, 4, c, d);
   };
-  pave([[-174, 869], [-171, 892], [-171, 948], [-174, 964]], 3);
+  // Bow east around the projecting corner of the Trade Center
+  // before following its receding glass line down to the river.
+  pave([[-174.29, 869.59], [-171.36, 891.6], [-170.86, 896.23],
+    [-170.94, 900.22], [-172.35, 915.98], [-171.12, 948.05], [-174, 960], [-174, 964]], 3);
   pave([[-174, 960], [-105, 955], [-80, 954]], 3.6);
   crossing(-174, 964, 972, 979, 987, [-174, 1008]);
   crossing(-80, 959, 967, 974, 982, [-81, 990]);

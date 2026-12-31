@@ -3,6 +3,7 @@
 import { FRONTAGE as t } from '../materials.js';
 import { face, around, brickFace, lights } from './StreetFront.js';
 import { roofSheets } from './parts.js';
+import { bridgeDrive, bridgeDriveEdge } from './WatersideHall.js';
 import { doors } from './NorthTrim.js';
 
 function slab(mass, ring, base, top, tone, holes = []) {
@@ -128,22 +129,34 @@ export function watersideGarage(mass, glass, formwork, { ring, holes, top }) {
     slab(mass, ring, y, y + 0.32, t.roofs[1], holes);
   }
   for (const loop of [ring, ...holes]) around(mass, loop, (f, index) => {
-    const w = f.length, count = Math.ceil(w / 8.6);
-    const drive = loop === ring && index === 13;
+    const w = f.length;
+    const drive = loop === ring && index === bridgeDriveEdge ? bridgeDrive(w) : null;
     const bridge = loop === ring && index === 8;
+    const count = drive?.count ?? Math.ceil(w / 8.6);
     const bay = w / count;
     const parapet = (l, r, y) => {
       f.band(l, r, y, y + 0.93, 0.025, t.precast, -0.22);
-      f.band(l, r, y + 0.93, y + 1.02, 0.046, t.lintel, -0.25);
+      if (loop === ring && w > 3) {
+        brickFace(formwork, f.point(l, 0.025), f.point(r, 0.025), y + 0.93, t.exchangeStone, y,
+          { scale: 2.16, offset: l, rise: y });
+        f.band(l, r, y + 0.3, y + 0.37, 0.07, t.cornice, 0.018);
+      }
+      f.band(l, r, y + 0.93, y + 1.02, 0.076, t.lintel, -0.25);
     };
     for (let i = 0; i <= 6; i++) {
       const y = i * rise;
       if (drive && !i) {
-        parapet(0, bay, y);
-        parapet(2 * bay, w, y);
-        f.band(bay, 2 * bay, 2.85, rise, 0.16, t.slate, -0.72);
-        f.band(bay, 2 * bay, 3.44, rise, 0.21, t.silver, -0.72);
-        f.band(bay + 0.53, 2 * bay, 0.025, 0.048, 0.12, t.tires, -3.41);
+        const { left, right, post } = drive;
+        parapet(0, left, y);
+        parapet(right, w, y);
+        for (const a of [left - post, right]) {
+          f.band(a, a + post, 0, rise, 0.14, t.lintel, -0.93);
+        }
+        f.band(left, right, 2.85, rise, 0.16, t.slate, -1.38);
+        mass.loft(f.rect(left - post, right + post, 0.17, -0.04),
+          f.rect(left - post, right + post, 0.84, -0.04), 3.13, 3.44, t.cornice);
+        f.band(left - post, right + post, 3.44, rise, 0.87, t.silver, -0.72);
+        f.band(left, right, 0.025, 0.048, 0.12, t.tires, -3.41);
       } else if (bridge && i === 2) {
         // Leave the full truss width open beside the western stair.
         // The deck bears on the projecting concrete sill.
@@ -169,8 +182,9 @@ export function watersideGarage(mass, glass, formwork, { ring, holes, top }) {
     }
     for (let i = 0; i < count; i++) {
       const x = i * bay;
-      f.band(x, Math.min(w, x + 0.53), 0.035, top - 0.92, -0.04, t.cornice, -0.84);
-      if (drive && i) f.band(x, x + 0.53, 0.035, rise, -0.84, t.recess, -3.42);
+      const end = Math.min(w, x + (drive?.post ?? 0.53));
+      f.band(x, end, 0.035, top - 0.92, -0.04, t.cornice, -0.84);
+      if (drive && i) f.band(x, end, 0.035, rise, -0.84, t.recess, -3.42);
     }
   });
   const front = face(mass, ring[8], ring[9]);
@@ -184,17 +198,27 @@ export function watersideGarage(mass, glass, formwork, { ring, holes, top }) {
     const x = 6 + i * 2.82;
     rear.band(x, x + 0.095, top - 0.70, top - 0.68, -0.54, t.lintel, -5.38);
   }
-  for (const x of [6.1, front.length - 6.1]) {
+  // Keep the west stair entirely in the end bay. Its old return
+  // projected into the truss opening beside the landing.
+  const lastBay = front.length / Math.ceil(front.length / 8.6);
+  for (const x of [lastBay / 2, front.length - lastBay / 2]) {
     const shaft = front.rect(x - 3.72, x + 3.72, 0.09, -6.2);
     slab(mass, shaft, 0, top + 2.26, t.cornice);
     around(mass, shaft, (f, i) => {
       brickFace(formwork, f.point(0), f.point(f.length), top + 2.26, t.lintel, 0, { scale: 2.1 });
       if (i) return;
+      for (const a of [0.08, f.length - 0.96]) {
+        f.band(a, a + 0.88, 0, top + 2.26, 0.09, t.lintel, -0.12);
+        f.band(a, a + 0.88, rise - 0.51, top + 2.26, 0.38, t.lintel, -0.12);
+      }
       for (let j = 0; j <= 6; j++) {
         const y = j * rise;
         lights(glass, f, 1.25, f.length - 1.25, y + 0.18, y + rise - 0.34, 4, t.slate, j);
       }
     });
-    slab(mass, front.rect(x - 3.92, x + 3.92, 0.28, -6.4), top + 2.26, top + 2.61, t.lintel);
+    const rim = d => front.rect(x - 3.72 - d, x + 3.72 + d, 0.48 + d, -6.2 - d);
+    mass.loft(rim(0), rim(0.37), top + 2.26, top + 2.51, t.cornice, { soffit: true });
+    slab(mass, rim(0.37), top + 2.51, top + 2.69, t.lintel);
+    slab(mass, rim(-0.29), top + 2.69, top + 2.78, t.roofs[1]);
   }
 }

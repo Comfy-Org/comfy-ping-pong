@@ -1,6 +1,6 @@
 // Main and Atlantic. The hotel, meeting wing and deck share party walls,
 // with the tower wings following Atlantic and Main above the podium.
-import { ballroom, deckStairs, garageId } from './WatersideHall.js';
+import { ballroom, deckFacades, deckStairs, garageId } from './WatersideHall.js';
 import { FRONTAGE } from '../materials.js';
 import { banks, panels } from '../props/WalkRuns.js';
 import { around, brickFace, face, lights } from './StreetFront.js';
@@ -177,8 +177,6 @@ function podium(mass, glass, decks, formwork, ring, wing) {
 // drives meet the short return on Atlantic, under a shared deep beam.
 function garage(mass, glass, decks, formwork, { ring, top }) {
   const front = face(mass, ring[5], ring[7]);
-  const east = face(mass, ring[0], ring[3]);
-  const west = face(mass, ring[9], ring[13]);
   const first = 4.65, rise = (top - first) / 3;
   const ramp = front.rect(32, 63, -12, -22.5);
   volume(mass, front.rect(6, 108, -5.6, -29), 0, top - rise - 0.33, recess);
@@ -191,45 +189,9 @@ function garage(mass, glass, decks, formwork, { ring, top }) {
     const y = first + i * rise;
     mass.block(ring, { base: y - 0.32, top: y, holes: i === 3 ? [ramp.slice().reverse()] : [],
       edges: false, soffit: true, tone: slate, roof: i === 3 ? roofs[0] : recess });
-    for (const f of [front, east, west]) {
-      const w = f.length, h = y + (i === 3 ? 1.06 : 0.84);
-      const bottom = y - (i ? 0.33 : 0.69);
-      f.band(0, w, bottom, h, 0.06, precast, -0.4);
-      brickFace(formwork, f.point(0, 0.06), f.point(w, 0.06), h,
-        FRONTAGE.exchangeStone, bottom, { rise: bottom, scale: 1.54 });
-      f.band(0, w, h, h + 0.11, 0.12, lintel, -0.42);
-      f.band(0, w, y - 0.65, y - 0.32, -1.22, recess, -1.54);
-    }
   }
-  for (const f of [front, east, west]) {
-    const bays = Math.round(f.length / 8.1);
-    for (let j = 0; j <= bays; j++) {
-      const x = j * f.length / bays;
-      // Leave the three west drives and both east drives open below
-      // the first beam. The stair cores replace the two middle piers.
-      if (f === front && Math.abs(x - f.length / 2) < 9) continue;
-      const base = (f === east && j === 1) || (f === west && j > 1 && j < bays) ? first : 0;
-      f.band(Math.max(0, x - 0.37), Math.min(f.length, x + 0.37), base, top + 1.17, 0.17, lintel, -0.88);
-      if (j && j < bays) f.band(x - 0.3, x + 0.3, base, top, -3.5, cornice, -4.2);
-    }
-  }
-  for (const x of [17, 23.35, 29.25]) {
-    west.band(x - 0.34, x + 0.34, 0.53, first - 0.68, 0.12, lintel, -4.37);
-    west.band(x - 0.34, x + 0.34, 0, 0.53, 0.16, slate, -4.38);
-  }
-  // Continuous recessed lintel and three distinct openings. Carry
-  // the lane separators under the beam to the rear of the reveals.
-  west.band(16.66, west.length, 3.55, first - 0.68, -0.24, slate, -4.41);
-  for (const x of [17, 23.35, 29.25]) {
-    west.band(x - 0.46, x + 0.46, 0, 0.075, -4.38, cornice, -5.94);
-  }
-  east.band(7.97, 8.96, 0, first, 0.16, lintel, -4.35);
-  // The short return is offset from the long street wall at both
-  // ends. Wrap the piers over the clipped corners of the slabs.
-  for (const s of [0, east.length]) east.band(s - 0.6, s + 0.58, 0, top + 1.18, 0.21, lintel, -1.13);
-  for (const s of [1.73, 6.6, 10.63, 15.44]) {
-    east.band(s, s + 0.32, 0, first - 0.68, -0.12, cornice, -3.68);
-  }
+  // Keep the full-height slots either side of the two stair towers.
+  deckFacades(mass, formwork, ring, front, first, rise, top);
   front.band(0, front.length, top, top + 1, -35.5, precast, -35.9);
   // A pair of bays rising to the central aisle, behind low guards.
   mass.loft(ramp, front.rect(62.96, 63, -12, -22.5), top - rise, top, roofs[2], { cap: true });

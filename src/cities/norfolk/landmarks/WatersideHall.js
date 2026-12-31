@@ -8,6 +8,15 @@ import { doors } from './NorthTrim.js';
 
 export const garageId = 407402141;
 
+// Across Atlantic, the driveway takes the middle of three bays.
+// Measure the clear opening from the inside faces of the posts.
+export const bridgeGarageId = 20199765;
+export const bridgeDriveEdge = 13;
+export function bridgeDrive(width) {
+  const count = 3, post = 0.53, bay = width / count;
+  return { count, post, left: bay + post, right: 2 * bay };
+}
+
 // The drive cuts obliquely across the grid. A full wall strip can
 // cover the first metre of the door aprons. Subdivide only the rows
 // facing Waterside, keeping the other three sides on the usual grid.
@@ -109,14 +118,105 @@ export function ballroom(mass, glass, stone, decks, main, base) {
   }
 }
 
+const stairHalf = 3.58;
+
 export function stairCentres(width) {
   return [width / 2 - 6.15, width / 2 + 6.15];
+}
+
+export function deckFacades(mass, stone, ring, front, first, rise, top) {
+  const [a, b] = stairCentres(front.length);
+  for (const [l, r, bays] of [[0, a - stairHalf, 5], [a + stairHalf, b - stairHalf, 1],
+    [b + stairHalf, front.length, 5]]) {
+    deckFront(mass, stone, face(mass, front.point(l), front.point(r)), first, rise, top, bays);
+  }
+  for (const west of [false, true]) {
+    const drives = deckDrives(ring, west);
+    const wall = face(mass, ring[drives.start], ring[drives.end]);
+    deckFront(mass, stone, wall, first, rise, top, 3, drives);
+    // Follow both sides of the jog where the decks turn inland.
+    const start = west ? 7 : 3;
+    for (const i of [start, start + 1]) {
+      const corner = face(mass, ring[i], ring[i + 1]);
+      corner.band(0, corner.length, 0, top + 1.16, 0.04, t.precast, -0.69);
+    }
+  }
+}
+
+// Use the surveyed entry and exit axes, including the tighter northern
+// lane on Martins. The stones at the street meet these same jambs.
+export function deckDrives(ring, west) {
+  const [start, end, nodes] = west ? [9, 13, [10, 11, 12]] : [0, 3, [1, 2]];
+  const [x, z] = ring[start];
+  const axes = nodes.map(i => Math.hypot(ring[i][0] - x, ring[i][1] - z));
+  const edges = [axes[0] - 3.16];
+  for (let i = 1; i < axes.length; i++) edges.push((axes[i - 1] + axes[i]) / 2);
+  edges.push(axes.at(-1) + 3.16);
+  return { start, end, axes, edges };
+}
+
+// A continuous edge beam carries separate precast guards. The piers
+// are circular, set back from the beam and visible through the slots.
+function deckFront(mass, stone, f, first, rise, top, bays, drive) {
+  const { length: w, point, band } = f;
+  const pitch = (w - 0.96) / bays;
+  const at = i => 0.48 + pitch * i;
+  for (let i = 0; i <= bays; i++) {
+    const x = at(i);
+    const overDrive = drive && x > drive.edges[0] && x < drive.edges.at(-1);
+    const column = Array.from({ length: 12 }, (_, j) => {
+      const a = j * Math.PI / 6;
+      return point(x + 0.31 * Math.cos(a), -0.38 - 0.31 * Math.sin(a));
+    });
+    mass.loft(column, column, overDrive ? first : 0, top + 0.92, t.lintel, { cap: true });
+    if (i && i < bays) band(x - 0.28, x + 0.28, overDrive ? first : 0, top, -3.53, t.cornice, -4.12);
+  }
+  for (let k = 0; k < 4; k++) {
+    const y = first + k * rise, h = y + (k === 3 ? 1.1 : 0.96);
+    const base = y - (k ? 0.56 : 0.8);
+    band(0, w, base, y + 0.08, 0.092, t.precast, -0.51);
+    brickFace(stone, point(0, 0.092), point(w, 0.092), y + 0.08, t.exchangeStone, base,
+      { rise: base, scale: 2.1 });
+    band(0, w, base - 0.14, base, -0.35, t.cornice, -1.18);
+    band(0, w, y + 0.08, y + 0.16, 0.018, t.cornice, -0.38);
+    for (let i = 0; i < bays; i++) {
+      const l = i ? at(i) + 0.4 : 0, r = i === bays - 1 ? w : at(i + 1) - 0.4;
+      const mid = (l + r) / 2;
+      for (const [a, b] of [[l, mid - 0.044], [mid + 0.044, r]]) {
+        band(a, b, y + 0.16, h, 0, t.precast, -0.24);
+        brickFace(stone, point(a), point(b), h, t.exchangeStone, y + 0.16,
+          { offset: a, rise: y + 0.16, scale: 1.83 });
+      }
+      band(l, r, h, h + 0.061, 0.038, t.lintel, -0.26);
+    }
+  }
+  // The lower screen turns into the deep transfer beam over the drives.
+  const l = drive?.edges[0] ?? w, r = drive?.edges.at(-1) ?? w;
+  for (const [a, b] of [[0, l], [r, w]]) {
+    if (b - a < 0.8) continue;
+    band(a, b, 0, 0.98, -0.1, t.precast, -0.41);
+    band(a, b, 0.98, 1.09, -0.075, t.lintel, -0.45);
+    for (const h of [1.55, 2.03]) band(a, b, h, h + 0.064, -0.18, t.slate, -0.26);
+  }
+  if (!drive) return;
+  band(l, r, 3.16, first - 0.8, 0.12, t.slate, -1.38);
+  band(l, r, 3.68, first - 0.8, 0.16, t.silver, -0.17);
+  for (const x of drive.edges) {
+    band(x - 0.41, x + 0.41, 0, 0.22, -0.07, t.cornice, -5.4);
+    band(x - 0.31, x + 0.31, 0.22, 3.16, -0.24, t.lintel, -1.04);
+    band(x - 0.38, x + 0.38, 0.22, 1.06, -1.04, t.precast, -4.5);
+    band(x - 0.23, x + 0.23, 1.06, 3.16, -1.04, t.slate, -3.72);
+  }
+  for (const x of drive.axes) {
+    band(x - 1.7, x + 1.7, 2.68, 2.79, -0.69, t.theatreBlock, -0.81);
+    for (const a of [x - 1.46, x + 1.46]) band(a, a + 0.046, 2.79, 3.16, -0.72, t.silver, -0.78);
+  }
 }
 
 // Paired gabled stair towers interrupt the long horizontal decks at
 // the centre. The glazed landings face the drive, inside the piers.
 export function deckStairs(mass, glass, stone, front, first, rise, top) {
-  const w = 3.58;
+  const w = stairHalf;
   for (const x of stairCentres(front.length)) {
     const ring = front.rect(x - w, x + w, 0.15, -8.68);
     const eave = top + 2.56;
@@ -136,13 +236,22 @@ export function deckStairs(mass, glass, stone, front, first, rise, top) {
     doors(lobby, w, 1.44, t.bronze, 2.9);
     f.band(0.21, 2 * w - 0.21, 3.27, 3.58, 2.1, t.slate);
     f.band(0.1, 2 * w - 0.1, 3.58, 3.7, 2.2, t.silver);
-    const pitch = (a, b, d, tone) => mass.loft(front.rect(x - w - d, x + w + d, a, b),
-      front.rect(x - 0.08, x + 0.08, a, b), eave, eave + 2.32 + d * 0.5, tone,
+    // A dark glazed ridge runs back above the two exposed landings.
+    // Fold the fascia round the head so the end follows the roof pitch.
+    mass.loft(front.rect(x - w - 0.26, x + w + 0.26, 0.31, -8.89),
+      front.rect(x - 0.08, x + 0.08, 0.31, -8.89), eave, eave + 2.45, t.officeGlass[0],
       { cap: true, soffit: true });
-    pitch(0.52, -9, 0.26, t.silver);
-    for (let j = 0; j <= 12; j++) {
-      const a = 0.52 - 9.52 * j / 12;
-      pitch(a + 0.043, a - 0.043, 0.35, t.lintel);
+    for (let j = 0; j <= 8; j++) {
+      const a = 0.31 - 9.2 * j / 8;
+      for (const side of [-1, 1]) {
+        const rib = r => front.rect(x + side * r - 0.075, x + side * r + 0.075, a + 0.058, a - 0.058);
+        mass.loft(rib(w + 0.32), rib(0.08), eave, eave + 2.52, t.silver, { cap: true });
+      }
+    }
+    for (const l of [0.01, 2 * w - 0.61]) {
+      f.band(l, l + 0.6, first - 0.69, eave, 0.22, t.lintel, -0.1);
+      brickFace(stone, f.point(l, 0.22), f.point(l + 0.6, 0.22), eave, t.exchangeStone,
+        first - 0.69, { scale: 1.9 });
     }
   }
 }
