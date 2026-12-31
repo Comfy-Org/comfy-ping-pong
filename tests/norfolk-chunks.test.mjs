@@ -223,7 +223,7 @@ test('Freemason paving shares the sidewalk download and compacts each surface in
     assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)));
     assert.ok(group.receiveShadow && !group.castShadow);
   }
-  assert.deepEqual(street.group.children.map(m => m.renderOrder), [-81, -80, -79, -78]);
+  assert.deepEqual(street.group.children.filter(m => m.visible).map(m => m.renderOrder), [-81, -80, -79, -78]);
   const corner = new Box3(new Vector3(-516, -2, 288), new Vector3(-488, 0, 324));
   const all = new Box3().setFromObject(street.group);
   const position = { x: -502, z: 306 };
@@ -242,6 +242,47 @@ test('Freemason paving shares the sidewalk download and compacts each surface in
     const { group } = chunks.get(id);
     assert.ok(group.visible, id);
     assert.equal(group.geometry.drawRange.count, flat.at.length / 3, id);
+  }
+});
+
+test('north approaches share the walk layout and keep a single gutter draw across distance cuts', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group() }, mass = new Massing(), shadows = new Shadows();
+  const chunks = streetChunks(street, shadows, [], mass);
+  const layout = await chunks.prefetchId('shop-aprons');
+  const avenues = boulevards(plan, PLAZA);
+  const west = layout.westWalks(plan, avenues, mass, new Parts(), shadows);
+  const start = west.trim.at.length;
+  layout.northWalks(plan, avenues, mass, west);
+  assert.ok(west.trim.at.length > start);
+  const layers = new Map([
+    ['shop-aprons', avenues.brick], ['walk-verges', avenues.grass],
+    ['crossing-beds', avenues.crossingBed], ['freemason-trim', west.trim],
+  ]);
+  for (const id of chunks.chunks.keys()) if (!layers.has(id)) chunks.chunks.delete(id);
+  for (const [id, flat] of layers) {
+    assert.equal(await chunks.prefetchId(id), layout);
+    const { group } = await chunks.preloadId(id, flat);
+    assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)), id);
+  }
+  const { group, mid, far } = chunks.get('freemason-trim');
+  const tiers = [group, mid, far];
+  const north = new Box3(new Vector3(-310, -2, 410), new Vector3(255, 0, 614));
+  const all = new Box3().setFromObject(street.group);
+  for (const [distance, tier] of [[0, 0], [92, 0], [93, 1], [232, 1], [233, 2],
+    [209, 2], [208, 1], [69, 1], [68, 0], [300, 2], [0, 0]]) {
+    chunks.update({ x: 0, z: 89 - distance }, north, all);
+    const mesh = tiers[tier];
+    assert.deepEqual(tiers.map(m => m.visible), tiers.map(m => m === mesh));
+    assert.equal(mesh.renderOrder, group.renderOrder);
+    assert.equal(mesh.geometry.attributes.position, group.geometry.attributes.position);
+    const { index, drawRange } = mesh.geometry;
+    assert.ok(drawRange.count > 0 && drawRange.count < index.count);
+    assert.ok(index.getX(drawRange.count - 1) >= start / 3);
+  }
+  for (const id of layers.keys()) {
+    const { group } = chunks.get(id);
+    assert.ok(group.visible && group.geometry.drawRange.count < group.geometry.index.count, id);
   }
 });
 

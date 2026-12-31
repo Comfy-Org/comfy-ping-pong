@@ -1,4 +1,5 @@
 import { CircleGeometry, Group, Mesh, PlaneGeometry } from 'three';
+import { staticMeshTiers } from '../shared/DistanceLOD.js';
 import { CityChunks } from '../shared/CityChunks.js';
 import { nearbyPartRanges, nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { streetShelterId, transitIslandId } from './TransitLayout.js';
@@ -7,9 +8,9 @@ import { STREET } from './landmarks/Podium.js';
 import { gate, landing } from './landmarks/TownPointPaving.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
 import {
-  aluminium, avenuePaving, bowlLining, bronze, castStone, concreteDeep, coping, courtLimestone, domeSkin, entryTimber, flagCloth, foyerLight,
-  freemasonStone, garageConcrete, galleryMetal, galleryShrubs, glazing, granite, greenAggregate, greenFlags, hallScreenStone, lampGlass, lampIron,
-  limewash, planterFinish, plazaTurf, poolMosaic, promenadeBrick, PROMENADE_TILE, ribbed, roofDeck, satinMetal, stairStone, streetBrick, travertine, yellow,
+  aluminium, asphalt, avenuePaving, bowlLining, bronze, castStone, concreteDeep, coping, courtLimestone, domeSkin, entryTimber, flagCloth, foyerLight,
+  freemasonStone, garageConcrete, galleryMetal, galleryShrubs, glazing, granbyPavers, granite, greenAggregate, greenFlags, hallScreenStone, lampGlass, lampIron,
+  lawn, limewash, planterFinish, plazaTurf, poolMosaic, promenadeBrick, PROMENADE_TILE, ribbed, roofDeck, satinMetal, stairStone, streetBrick, travertine, yellow,
 } from './materials.js';
 import { building, plan, PLAZA, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
 
@@ -192,14 +193,21 @@ export function streetChunks(street, shadows, benches, mass) {
     return { group };
   }
   const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
-  const pavingLayer = load => (id, name, material, tile, bounds, { radius, cap, compact }) => ({
+  const pavingLayer = load => (id, name, material, tile, bounds, { radius, cap, compact, tiers }) => ({
+    ...tiers,
     id, load, bounds: { minY: STREET, maxY: STREET, ...bounds },
     cameraOnly: true, cullRanges: compact ? 'compact' : true,
     rangeSize: ({ geometry }) => nearbyTriangleRanges(
       geometry.attributes.position.array, radius, cap, geometry.index?.array),
-    build: (_, flat) => ({ group: groundMesh(street, flat, material(), name, tile) }),
+    build: (_, flat) => {
+      const group = groundMesh(street, flat, material(), name, tile);
+      return tiers && group.isMesh ? staticMeshTiers(group) : { group };
+    },
   });
   const walkLayer = pavingLayer(fittings.load);
+  // The north and west approaches meet in two draws. Reuse exact corners
+  // across adjacent faces at 80 m and across longer runs at 220 m.
+  const walkTiers = { midAt: 80, farAt: 220, hysteresis: 12, returnHysteresis: 12 };
   const courtLayer = pavingLayer(loadDowntown);
   const shelter = (id, bounds) => ({
     id: `transit-shelter-${id}`, bounds,
@@ -265,6 +273,14 @@ export function streetChunks(street, shadows, benches, mass) {
         group: benches?.length ? buildChryslerBenches(benches, shadows) : new Group(),
       }),
     },
+    // NorthWalks contributes to each of these citywide layers. Split at
+    // gaps between aprons and cap the curved median and ramp returns.
+    walkLayer('shop-aprons', 'Brick walks and shop aprons', granbyPavers, 1.92,
+      { minX: -583, maxX: 576, minZ: -619, maxZ: 965 }, { radius: 12, cap: 32, compact: true }),
+    walkLayer('walk-verges', 'Medians and verges', lawn, 1,
+      { minX: -570, maxX: 594, minZ: -612, maxZ: 980 }, { radius: 12, cap: 32, compact: true }),
+    walkLayer('crossing-beds', 'Downtown crossing beds', asphalt, 1,
+      { minX: -595, maxX: 574, minZ: -608, maxZ: 987 }, { radius: 8, cap: 16, compact: true }),
     // The west walk batches also collect distant crossings and aprons.
     // Compact them in paint order and keep the recessed gutters in short runs.
     walkLayer('historic-walks', 'Historic brick walks', promenadeBrick, PROMENADE_TILE,
@@ -272,10 +288,10 @@ export function streetChunks(street, shadows, benches, mass) {
     walkLayer('freemason-setts', 'Freemason stone paving', freemasonStone, 3.6,
       { minX: -545, maxX: -412, minZ: 229, maxZ: 366 }, { radius: 2, cap: 6, compact: true }),
     walkLayer('brick-crossings', 'Brick crossings', promenadeBrick, PROMENADE_TILE,
-      { minX: -576, maxX: -66, minZ: 144, maxZ: 753 }, { radius: 4, compact: true }),
+      { minX: -576, maxX: -66, minZ: 144, maxZ: 753 }, { radius: 4, compact: true, tiers: walkTiers }),
     walkLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
       { minX: -593, maxX: 256, minZ: 89, maxZ: 600, minY: STREET - 0.01 },
-      { radius: 8, cap: 60, compact: true }),
+      { radius: 8, cap: 60, compact: true, tiers: walkTiers }),
     courtLayer('green-turf', 'MacArthur Green', plazaTurf, 96,
       { minX: -71, maxX: 11, minZ: 283, maxZ: 372 }, { radius: 6 }),
     // Follow the indexed stones in paint order, capping dense runs around the roundel.

@@ -89,6 +89,33 @@ export function compactLevels(geometry, distant = false) {
   return levels && levels.at(-1) !== geometry ? levels : null;
 }
 
+/**
+ * CityChunks build result for a single static, opaque Mesh. Both distance
+ * tiers share its attributes and material. Give each distinct index its own
+ * draw window so camera compaction can resume after a tier change.
+ * Use the same vertex restrictions as compactLevels. Derive any range sizes
+ * from each tier's index, since collapsed triangles can disappear.
+ */
+export function staticMeshTiers(group) {
+  const result = { group };
+  if (!group.isMesh || group.isInstancedMesh || group.isSkinnedMesh || group.isBatchedMesh ||
+      group.children.length || Array.isArray(group.material) || group.material.transparent ||
+      group.material.wireframe || group.material.displacementMap) return result;
+  const levels = compactLevels(group.geometry, true);
+  if (!levels) return result;
+  // Combine collapsed-face removal with adjacent reuse for the mid tier.
+  // Missing tiers already fall back to the preceding mesh in CityChunks.
+  if (levels[2] !== group.geometry) {
+    result.mid = group.clone(false);
+    result.mid.geometry = levels[2];
+  }
+  if (levels[3] !== levels[2]) {
+    result.far = group.clone(false);
+    result.far.geometry = levels[3];
+  }
+  return result;
+}
+
 // Keep a stable prefix for each request. Identical entries let the caller
 // skip a boundary without ruling out a change at a still-unbuilt tier.
 export function levelsThrough(geometry, tier) {
