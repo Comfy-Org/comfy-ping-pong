@@ -87,6 +87,9 @@ const loadDowntown = () => import('./DowntownLandmarks.js');
 const loadBlocks = () => import('./DowntownBlocks.js');
 const loadScope = () => import('./ScopeDistrict.js');
 const loadStreetProps = () => import('./props/StreetProps.js');
+// These long rows have dense crowns and shoots. Share the height-aware
+// tiers with downtown trees, but submit only the sunlit area's casters.
+const avenueTrees = { ...unindexedProps, load: loadStreetProps, cullInstances: 'separate' };
 
 // All ground layers share one paint order. CityChunks
 // tests their world bounds instead of the often city-wide mesh sphere.
@@ -793,15 +796,13 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'trees-brambleton',
       bounds: { minX: -440, maxX: 440, minZ: -280, maxZ: 50, minY: -4, maxY: 16 },
-      ...unindexedProps,
-      load: loadStreetProps,
+      ...avenueTrees,
       build: ({ brambletonTrees }) => treeRow('Brambleton trees', street.trees.avenue, brambletonTrees),
     },
     {
       id: 'trees-saint-pauls',
       bounds: { minX: -100, maxX: 440, minZ: -440, maxZ: 440, minY: -4, maxY: 16 },
-      ...unindexedProps,
-      load: loadStreetProps,
+      ...avenueTrees,
       build: ({ boulevardTrees }) => treeRow('Saint Pauls trees', street.trees.boulevard, boulevardTrees),
     },
   ].filter(Boolean), { shareLoads: true });

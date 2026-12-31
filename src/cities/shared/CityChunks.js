@@ -34,9 +34,10 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * instances against both frustums (see StaticInstances.js for constraints).
  * With cullInstances: 'perPass', watch() also skips shadow-only instances
  * in the camera draw. Use for opaque batches with order-independent shadows.
- * With cullInstances: 'separate', uncolored leaf batches can also upload
- * just the directional light's instances for its shadow pass. Use for heavy
- * opaque castings with order-independent shadows and no custom draw hooks.
+ * With cullInstances: 'separate', leaf batches can also upload just the
+ * directional light's matrices and matching instance colors for its shadow
+ * pass. Use for heavy opaque meshes with order-independent shadows and
+ * no custom draw hooks.
  * instanceLOD: { midAt: 80, farAt: 220, hysteresis: 12 } enables that filter
  * and lossless index tiers per batch (see DistanceLOD.js for constraints).
  * Omit farAt to remove only collapsed faces, skipping vertex reuse searches.
