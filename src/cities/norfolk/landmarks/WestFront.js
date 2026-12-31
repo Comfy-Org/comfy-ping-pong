@@ -1,7 +1,7 @@
 import { FRONTAGE, leafTints } from '../materials.js';
 import { roofSheets } from './parts.js';
 import { around, balcony, brickFace, canopy, face, lights, sash, windowBay } from './StreetFront.js';
-import { yorkBase, yorkCanopy, yorkWindow } from './BelmontTrim.js';
+import { brickHead, crownBrackets, mansardDormer, mansardSeams, yorkBase, yorkCanopy, yorkWindow } from './BelmontTrim.js';
 import { llewellynBay } from './BoulevardShops.js';
 import { factoryLight } from './BoulevardTrim.js';
 import { parkAwning, shopDoor, shopLight, shopSash } from './FarragutShops.js';
@@ -64,22 +64,10 @@ function pictureBay(mass, glass, f, l, r, sill, head, seed) {
   }
 }
 
-// Keep the two low brick cheeks outside the splayed walk in buteStoops.
-// The short stone threshold meets its sill, even with the door set back.
-function flatsEntry(mass, glass, bricks, f, x, depth) {
-  const { point, band } = f;
-  const door = face(mass, point(x - 1, -depth), point(x + 1, -depth));
-  entry(glass, door, 1, 1.94, 2.62, bronze);
-  band(x - 1, x + 1, 0, 0.075, 0.13, precast, -depth);
-  for (const s of [-1, 1]) {
-    const t = x + s * 1.14;
-    band(t - 0.11, t + 0.11, 0, 0.43, 0.79, brown);
-    brickFace(bricks, point(t - 0.11, 0.79), point(t + 0.11, 0.79), 0.43, brown, 0, {});
-    band(t - 0.14, t + 0.14, 0.43, 0.5, 0.82, precast);
-  }
+function plantedCurbs(mass, { band, point }, x, spans) {
   // Return the curbs along the two grass strips. Keep the crowns
   // below the first bay sills and back from the lane crossing.
-  for (const [a, b] of [[2.7, x - 1.25], [x + 1.25, f.length - 0.31]]) {
+  for (const [a, b] of spans) {
     band(a, b, 0, 0.14, 0.74, precast, 0.62);
     band(a, b, 0, 0.1, 0.62, bronze, 0.05);
     const end = a < x ? a : b - 0.12;
@@ -96,6 +84,22 @@ function flatsEntry(mass, glass, bricks, f, x, depth) {
       mass.loft(crown(1), crown(0.53), high - 0.15, high, leafTints[j % 4], { cap: true });
     }
   }
+}
+
+// Keep the two low brick cheeks outside the splayed walk in buteStoops.
+// The short stone threshold meets its sill, even with the door set back.
+function flatsEntry(mass, glass, bricks, f, x, depth) {
+  const { point, band } = f;
+  const door = face(mass, point(x - 1, -depth), point(x + 1, -depth));
+  entry(glass, door, 1, 1.94, 2.62, bronze);
+  band(x - 1, x + 1, 0, 0.075, 0.13, precast, -depth);
+  for (const s of [-1, 1]) {
+    const t = x + s * 1.14;
+    band(t - 0.11, t + 0.11, 0, 0.43, 0.79, brown);
+    brickFace(bricks, point(t - 0.11, 0.79), point(t + 0.11, 0.79), 0.43, brown, 0, {});
+    band(t - 0.14, t + 0.14, 0.43, 0.5, 0.82, precast);
+  }
+  plantedCurbs(mass, f, x, [[2.7, x - 1.25], [x + 1.25, f.length - 0.31]]);
   for (let j = 0; j < 13; j++) {
     const a = x - 1.3 + j * 0.2;
     canopy(mass, f, a, a + 0.2, 2.66, 3.18, 1.18, j % 2 ? lintel : slate);
@@ -231,6 +235,214 @@ function house(mass, glass, f, id, i, h, front, inset) {
       }
     }
   }
+}
+
+// The York service aisle ends at the wall. Return the brick into the
+// opening, with a dark grille behind the last mapped point. Drop the
+// protective curbs before they reach the crossing along the frontage.
+function deckGate(mass, bricks, f, x, half, depth) {
+  const { point, band } = f;
+  const l = x - half, r = x + half;
+  const gate = face(mass, point(l, -depth), point(r, -depth));
+  gate.panel(0, gate.length, 0, 3.26, recess, 0.021);
+  for (let j = 1; j < 15; j++) {
+    const y = j * 0.216;
+    gate.panel(0, gate.length, y, y + 0.05, FRONTAGE.windows[1], 0.051);
+  }
+  for (const u of [0.08, gate.length / 2, gate.length - 0.08]) {
+    gate.band(u - 0.053, u + 0.053, 0, 3.26, 0.095, bronze);
+  }
+  // A jointed flush apron and a channel drain across the threshold.
+  for (let j = 0; j < 4; j++) {
+    const a = l + 0.28 + j * 1.6;
+    band(a + 0.009, a + 1.591, 0, 0.014, 0.58, cornice, -depth);
+  }
+  band(l + 0.28, r - 0.28, 0, 0.018, 0.58, slate, 0.39);
+  for (let j = 0; j < 32; j++) {
+    const a = l + 0.31 + j * 0.2;
+    band(a, a + 0.049, 0.018, 0.024, 0.57, silver, 0.4);
+  }
+  band(l, r, 3.26, 3.65, 0.12, precast, -depth);
+  band(l - 0.26, r + 0.26, 3.23, 3.36, 0.23, lintel);
+  for (const side of [-1, 1]) {
+    const edge = x + side * half;
+    const jamb = d => point(edge, d);
+    brickFace(bricks, jamb(side < 0 ? 0 : -depth), jamb(side < 0 ? -depth : 0), 3.26, brown, 0, {});
+    const kerb = (a, b, bevel) => {
+      const mid = edge - side * 0.14;
+      return f.rect(mid - 0.14 + bevel, mid + 0.14 - bevel, b, a);
+    };
+    for (const [a, b] of [[-depth, -1.12], [-1.1, 0.04], [0.06, 0.65]]) {
+      mass.loft(kerb(a, b, 0), kerb(a, b > 0.1 ? b - 0.46 : b, 0.024),
+        0, 0.145, precast, { cap: true });
+    }
+  }
+}
+
+// The companion wings share a garage but face opposite streets.
+// Cut the ground floor independently so the York drive can pass
+// under two upper bays without moving either row of windows.
+function wingBase(mass, bricks, glass, f, count, driveBay, dy) {
+  const { length: w, point, band } = f;
+  const outline = [point(0)], pitch = w / count;
+  let start = 0;
+  const skin = (l, r, base, top) => brickFace(bricks, point(l), point(r), top, brown, base,
+    { offset: w - r, rise: base });
+  const pier = end => {
+    skin(start, end, 0, dy);
+    band(start, end, 0, 0.29, 0.087, cornice);
+  };
+  for (let j = 0; j < count; j++) {
+    if (driveBay && j === 10) continue;
+    const drive = driveBay && j === 9, door = j === 6;
+    // Centre of the retained service aisle projected onto the York wall.
+    const x = drive ? 42.49 : (j + 0.5) * pitch;
+    const half = drive ? 3.48 : door ? 1.77 : 0.91;
+    const depth = drive ? 2.36 : door ? 0.68 : 0.3;
+    const l = x - half, r = x + half;
+    pier(l);
+    outline.push(point(l), point(l, -depth), point(r, -depth), point(r));
+    start = r;
+    if (drive) {
+      deckGate(mass, bricks, f, x, half, depth);
+      continue;
+    }
+    const back = face(mass, point(l, -depth), point(r, -depth));
+    if (door) {
+      entry(glass, back, half, 3.31, 2.97, bronze);
+      yorkCanopy(mass, back, half, 4.38);
+      band(l, r, 0, 0.038, 0.46, precast, -depth);
+      for (const edge of [l, r]) {
+        band(edge - 0.11, edge + 0.11, 0, 3.63, 0.19, lintel, -depth);
+        band(edge - 0.11, edge + 0.11, 0, 0.14, 0.74, precast);
+      }
+      plantedCurbs(mass, f, x, [[x - 1.5 * pitch, l - 0.11], [r + 0.11, x + 1.5 * pitch]]);
+    } else {
+      band(l, r, 0, 0.89, 0, brown, -depth);
+      skin(l, r, 0, 0.89);
+      band(l, r, 0, 0.29, 0.087, cornice);
+      sash(glass, back, half, 1.79, 0.89, 3.01, j);
+      band(l - 0.09, r + 0.09, 0.78, 0.89, 0.16, lintel, -depth);
+      brickHead(mass, f, x, 3.01);
+    }
+    band(l, r, 3.01, dy, 0, brown, -depth);
+    skin(l, r, 3.01, dy);
+  }
+  pier(w);
+  band(0, w, dy - 0.2, dy + 0.09, 0.28, lintel, -0.42);
+  return outline;
+}
+
+// The gallery shows dark folded roofs above pale dormer cheeks and
+// bracketed cornices. Carry the dormers round the exposed short end.
+function wingRoof(mass, glass, f, l, r, h) {
+  const foot = h + 1.37, rise = 3.14, inset = 2.14;
+  const skirt = f.rect(l, r, 0.21, -9.85);
+  const crown = f.rect(l + inset, r - inset, 0.21 - inset, inset - 9.85);
+  mass.block(f.rect(l, r, 0, -9.85), { base: h, top: foot, tone: precast, edges: false });
+  mass.loft(skirt, crown, foot, foot + rise, slate, { cap: true });
+  around(mass, skirt, (side, i) => {
+    mansardSeams(mass, side, foot, foot + rise, inset);
+    if (i) side.band(-0.23, side.length + 0.23, foot - 0.18, foot, 0.27, lintel, -0.28);
+    if (i === 2) return;
+    const n = i ? 2 : 3;
+    for (let j = 0; j < n; j++) {
+      mansardDormer(mass, glass, side, side.length * (j + 1) / (n + 1), foot, inset / rise);
+    }
+  });
+}
+
+// Shallow arched transoms over the highest balcony lights. The dark
+// drip follows the underside of the cream surround.
+function wingArch(mass, f, x, y, half) {
+  const section = (s, out) => f.rect(x - half * s, x + half * s, out, 0.025);
+  for (const [width, rise, out, tone] of [[1.06, 0.44, 0.14, lintel], [0.97, 0.33, 0.17, patina]]) {
+    for (let i = 0; i < 5; i++) {
+      const a = 1 - i * 0.19, b = a - 0.19;
+      mass.loft(section(a * width, out), section(b * width, out),
+        y + rise * (1 - a * a), y + rise * (1 - b * b), tone, { cap: i === 4 });
+    }
+  }
+}
+
+// Cut through all three upper floors behind the balcony rails.
+// The red brick wraps the free end of each wing beside the garage.
+function wingUpper(mass, bricks, glass, f, count, york, dy, top) {
+  const { length: w, point, band } = f;
+  const outline = [point(0)], pitch = w / count;
+  for (let j = 0; j < count; j++) {
+    const bay = york ? j : count - 1 - j;
+    const brick = count === 3 || bay >= 10;
+    const rail = count === 3 ? j === 1 : [1, 4, 8, 10, 12].includes(bay);
+    const a = j * pitch, b = a + pitch, x = (a + b) / 2;
+    const half = rail ? 1.26 : 0.94, depth = rail ? 0.82 : 0.32;
+    const l = x - half, r = x + half;
+    const tone = brick ? masonry[0] : bay >= 5 && bay <= 7 ? buff : lintel;
+    outline.push(point(l), point(l, -depth), point(r, -depth), point(r));
+    const back = face(mass, point(l, -depth), point(r, -depth));
+    const finish = (from, to, low, high) => {
+      if (brick) {
+        // Meet the perpendicular brick skin across the outside corner.
+        const start = from === 0 ? -0.017 : from, end = to === w ? w + 0.017 : to;
+        brickFace(bricks, point(start), point(end), high, tone, low, { offset: w - end, rise: low });
+      } else f.panel(from, to, low, high, tone, 0.019);
+    };
+    finish(a, l, dy, top);
+    finish(r, b, dy, top);
+    let low = dy;
+    for (let k = 1; k <= 3; k++) {
+      const sill = k * dy + (rail ? 0.22 : 0.81), head = (k + 1) * dy - 0.69;
+      band(l, r, low, sill, 0, tone, -depth);
+      finish(l, r, low, sill);
+      if (rail) {
+        lights(glass, back, 0, 2 * half, sill, head, 2, bronze, k + j);
+        back.panel(0, 2 * half, head - 0.56, head - 0.48, bronze, 0.11);
+        balcony(back, half, 2 * half - 0.06, sill, depth + 0.25);
+      } else {
+        sash(glass, back, half, 1.84, sill, head, k + j);
+        band(l - 0.07, r + 0.07, sill - 0.11, sill, 0.13, precast, -depth);
+      }
+      if (k === 3 && rail) wingArch(mass, f, x, head, half);
+      if (brick || rail) band(l - 0.08, r + 0.08, head - 0.025, head + 0.1, 0.2, lintel, -depth);
+      low = head;
+    }
+    band(l, r, low, top, 0, tone, -depth);
+    finish(l, r, low, top);
+  }
+  band(0, w, top - 0.22, top + 0.13, 0.28, lintel, -0.3);
+  return outline;
+}
+
+export function deckFront(mass, bricks, glass, ring, entrance, brickEnd, top) {
+  const york = entrance === 0, dy = top / 4;
+  const base = [], upper = [];
+  around(mass, ring, (f, i) => {
+    if (i !== entrance && i !== brickEnd) {
+      base.push(ring[i]);
+      upper.push(ring[i]);
+      return;
+    }
+    const end = i === brickEnd, count = end ? 3 : 13;
+    base.push(...wingBase(mass, bricks, glass, f, count, york && !end, dy));
+    upper.push(...wingUpper(mass, bricks, glass, f, count, york, dy, top));
+
+    // Mirror the skyline across the garage. The tall brick parapet
+    // turns onto the side wall and steps down to the lower centre bays.
+    const spans = end ? [[0, 3, 1.79]] :
+      [[0, 3, 1.37], [3, 5, 0.42], [5, 8, 0.92], [8, 10, 0.42], [10, 13, 1.79]];
+    const pitch = f.length / count;
+    for (const [a, b, h] of spans) {
+      const l = (york ? a : count - b) * pitch, r = (york ? b : count - a) * pitch;
+      const brick = end || a === 10;
+      f.band(l, r, top, top + h - 0.16, 0.17, brick ? masonry[0] : precast, -0.37);
+      if (brick) brickFace(bricks, f.point(l, 0.17), f.point(r, 0.17), top + h - 0.16, masonry[0], top);
+      f.band(l - 0.06, r + 0.06, top + h - 0.16, top + h, 0.48, lintel, -0.46);
+      if (h > 1) crownBrackets(mass, f, l, r, top + h - 1.38);
+      if (!end && a === 0) wingRoof(mass, glass, f, l, r, top);
+    }
+  });
+  mass.block(base, { top: dy, tone: brown, edges: false });
+  mass.block(upper, { base: dy, top, tone: precast, soffit: true, edges: false });
 }
 
 // York has a three-storey podium under cream and tan upper bays.
