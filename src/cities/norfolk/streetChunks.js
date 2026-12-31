@@ -333,8 +333,8 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'transit-boarding',
       bounds: { minX: 287, maxX: 423, minZ: 76, maxZ: 156, minY: STREET, maxY: STREET },
-      cameraOnly: true, cullRanges: 'compact',
-      rangeSize: meshTriangleRanges(11, 12),
+      cameraOnly: true, cullRanges: 'compact', rangeLOD,
+      rangeSize: meshTriangleRanges(6, 12),
       load: fittings.load,
       build: ({ transitAprons }, { avenues, roadway, kerbs, shrubs }) => {
         const { concrete, plates, paveIsland } = transitAprons(avenues, plan, roadway, kerbs, mass, shrubs, shadows);
@@ -532,9 +532,12 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'traffic-signals',
       bounds: { minX: -180, maxX: 218, minZ: -179, maxZ: 125, minY: STREET - 0.1, maxY: STREET + 7.5 },
-      ...streetProps,
-      cullRanges: true,
+      ...streetProps, instanceLOD: castingLOD,
+      cullRanges: 'compactUnion',
       rangeSize: (mesh, signals) => signals.rangeSize(mesh),
+      // Measure at amber before the first phase. Only the lit discs move
+      // one socket up or down, so the fixed heads keep their tight boxes.
+      rangePadding: (mesh, signals) => mesh.parent === signals.lights ? signals.lensStep : 0,
       load: fittings.load,
       build: ({ buildSignals }) => {
         const signals = buildSignals(shadows);
