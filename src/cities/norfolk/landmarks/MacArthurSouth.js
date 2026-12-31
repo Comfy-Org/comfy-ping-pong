@@ -9,7 +9,7 @@ const { masonry, roofs, precast, lintel, cornice, bronze, slate, silver, recess,
 // Cast each level right out to the stepped fascia, cutting the actual
 // ramp void out of the wearing surface. Keep the pour lines parallel
 // to the traffic lanes as the two halves change bearing.
-function deckSurface(formwork, outline, holes, aisle, y) {
+export function deckSurface(formwork, outline, holes, aisle, y) {
   const loop = points => points.map(([x, z]) => new Vector2(x, -z));
   const shape = new Shape(loop(outline));
   shape.holes = holes.map(hole => new Path(loop(hole)));
