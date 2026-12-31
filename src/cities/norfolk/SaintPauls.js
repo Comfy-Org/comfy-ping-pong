@@ -1257,7 +1257,7 @@ function freemasonTurn({ roads, paths, buildings }, brick, grass, walks, asphalt
 // The rear doors sit nearly on the edge of the mapped service aisle.
 // Keep its centreline open, trading the oversized shoulder for a walk
 // that follows the skew of the two rows right up to the turning head.
-function courtLane(roads, { walks, grass, brick, downtown, borders, trees }, asphalt, kerbs, mass) {
+function courtLane(roads, { walks, grass, brick, downtown, borders, trees, landings }, asphalt, kerbs, mass, shadows) {
   const drive = roads.find(r => r.id === 407837877).pts;
   const spur = roads.find(r => r.id === 1477357004).pts;
   const { point: p, length } = edgeFrame(drive[4], spur.at(-1));
@@ -1284,6 +1284,41 @@ function courtLane(roads, { walks, grass, brick, downtown, borders, trees }, asp
     asphalt.shape([...line, [line.at(-1)[0], 205.22], [line[0][0], 205.22]]);
     rim(line);
   }
+  // The diagonal lane diverges from the through drive at the head
+  // of the court. Fill the two square gaps between the road ribbons
+  // and turn the gutter back around the ends of the parking ranks.
+  const noses = [
+    [...turn([223.84, 208.26], [228.81, 208.01], [229.33, 211.01]),
+      ...turn([229.51, 212.04], [229.78, 213.56], [227.96, 213.82]),
+      ...turn([225.39, 214.18], [224.24, 214.34], [224.14, 213.04])],
+    [...turn([237.88, 214.8], [236.53, 207.98], [239.51, 208.21]),
+      ...turn([240.6, 208.29], [241.17, 208.33], [242.16, 209.55]),
+      ...turn([245.47, 213.62], [246.32, 214.66], [245.12, 215.61]),
+      ...turn([240.96, 218.91], [238.87, 220.56], [238.34, 217.26])],
+  ];
+  asphalt.shape([[222.9, 206], [243, 206], [249.3, 213.5], [241.8, 219.4],
+    [236.12, 221.34], [234.5, 216.4], [224.1, 214.2]]);
+  const beds = [edgeFrame([224.74, 212.39], [228.61, 212.02]),
+    edgeFrame([238.28, 211.05], [240.16, 216.93])];
+  for (const [i, nose] of noses.entries()) {
+    // Close the kerb without a dropped end. The bed sits above the
+    // road ribbons but below the bevel, including at the narrow tip.
+    const joints = nose.map(([x, z], i) => {
+      const [a, b] = nose.at(i - 1), [u, v] = nose[(i + 1) % nose.length];
+      const length = Math.hypot(u - a, v - b);
+      return d => [x - (v - b) * d / length, z + (u - a) * d / length];
+    });
+    const loop = [...joints, joints[0]];
+    sidewalkCurb(mass, loop, 0.29, false, false);
+    kerbs.ribbon([...nose, nose[0]], 0.48, false);
+    borders.push({ stations: loop, width: 0.29 });
+    const { point, length } = beds[i];
+    const soil = [point(0, 1.54), point(length, 1.54), point(length, 0.39), point(0, 0.39)];
+    mass.block(joints.map(at => at(0.15)), { top: 0.073, tone: FRONTAGE.bronze,
+      roof: leafTints[1], holes: [soil.reverse()], edges: false });
+    gableBed(mass, shadows, point, 0, length);
+  }
+
   // Wrap the blind end of the drive with a planted verge, leaving
   // the whole south side open to the parking bays.
   const cap = Array.from({ length: 13 }, (_, i) => {
@@ -1304,10 +1339,17 @@ function courtLane(roads, { walks, grass, brick, downtown, borders, trees }, asp
   // caps against the walls. Break the kerb for the transverse paths.
   asphalt.shape([p(1.26, gutter), ...head, p(end, -2.96), p(43.59, -2.5), p(1.26, -2.5)]);
   walks.shape([p(1.26, gutter), p(end, gutter), p(end, 3.1), p(1.26, 3.1)]);
-  for (const [a, b] of [[1.26, 4.16], [7.5, 24.36], [27.64, 45.29], [48.6, end]]) {
-    rim([p(a, gutter), p(b, gutter)]);
+  // Carry the lowered granite across all three gaps in the kerb.
+  // The apron runs from the asphalt to the first full sidewalk flag.
+  let start = 1.26;
+  for (const [a, b] of [[4.16, 7.5], [24.36, 27.64], [45.29, 48.6]]) {
+    rim([p(start, gutter), p(a, gutter)]);
+    const at = (t, d) => p(a + t, gutter - 0.12 + d);
+    brick.shape([at(0, -0.42), at(b - a, -0.42), at(b - a, 0.42), at(0, 0.42)]);
+    landings.push({ at, length: b - a, width: 0.84, files: 1 });
+    start = b;
   }
-  rim(head);
+  rim([p(start, gutter), ...head]);
   path([[236.16, 200.59], [240, 200.88], p(2.08, footway),
     p(end + 3.86, footway), [284.18, 256.25]], 1.54);
   for (const t of [5.83, 46.95]) {
@@ -1583,7 +1625,7 @@ export function rotundaApproach(plan, avenues, asphalt, kerbs, mass, turf, corne
   const { roads, paths, buildings } = plan;
   const { brick, walks, grass } = avenues;
   courtWalk(plan, avenues, asphalt, kerbs, mass, corners);
-  courtLane(roads, avenues, asphalt, kerbs, mass);
+  courtLane(roads, avenues, asphalt, kerbs, mass, corners.shadows);
   // Fit both gutters to the changing lane widths. The outside edge
   // of the slip lane takes over as it separates from the boulevard.
   const edge = id => carriagewayEdges(roads.find(r => r.id === id)).right;

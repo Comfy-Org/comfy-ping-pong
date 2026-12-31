@@ -36,24 +36,35 @@ function vergePlanting() {
   return mergeGeometries(plants.list).scale(1, 1.34, 1).translate(0, 0.003, 0);
 }
 
+// Cut a constant-width mortar joint on both sides of a sector. The
+// flanks rise to the dressed face, even on the short pocket headers.
+function sector(profile, sweep, segments = 1) {
+  const columns = segments + 3;
+  const stone = new THREE.PlaneGeometry(1, 1, columns - 1, profile.length - 1);
+  const p = stone.attributes.position;
+  for (const [i, [r, y]] of profile.entries()) {
+    const half = sweep / 2 - 0.011 / r;
+    for (let j = 0; j < columns; j++) {
+      const edge = j === 0 || j === columns - 1;
+      const angle = edge ? (j === 0 ? -1 : 1) * (half + 0.008 / r) : half * (2 * (j - 1) / segments - 1);
+      p.setXYZ(i * columns + j, r * Math.sin(angle), edge ? Math.min(y, 0.005) : y, r * Math.cos(angle));
+    }
+  }
+  stone.computeVertexNormals();
+  return stone;
+}
+
 function wellBorder() {
   const parts = [[new THREE.RingGeometry(fullRadius - 0.009, borderRadius - 0.012, 48)
     .rotateX(-Math.PI / 2).translate(0, 0.003, 0), FRONTAGE.bronze]];
   const profile = [[fullRadius + 0.003, 0.004], [fullRadius + 0.018, 0.014],
     [borderRadius - 0.021, 0.014], [borderRadius, 0]];
   const edging = [[0.938, 0.003], [0.946, 0.014], ...profile.slice(2)];
+  const key = sector(profile, headerPitch), short = sector(edging, headerPitch);
   for (let i = 0; i < 48; i++) {
-    const section = i % 6 >= 2 && i % 6 <= 4 ? edging : profile;
-    const header = new THREE.PlaneGeometry(1, 1, 1, 3);
-    const p = header.attributes.position;
-    for (const [j, [r, height]] of section.entries()) {
-      const a = headerPitch / 2 - 0.004 / r;
-      p.setXYZ(j * 2, -r * Math.sin(a), height, r * Math.cos(a));
-      p.setXYZ(j * 2 + 1, r * Math.sin(a), height, r * Math.cos(a));
-    }
-    header.computeVertexNormals();
+    const header = i % 6 >= 2 && i % 6 <= 4 ? short : key;
     const tone = i % 6 === 0 ? FRONTAGE.precast : FRONTAGE.masonry[[0, 1, 0, 2, 1][i % 5]];
-    parts.push([header.rotateY(i * headerPitch), tone]);
+    parts.push([header.clone().rotateY(i * headerPitch), tone]);
   }
   return indexedCasting(parts);
 }
@@ -133,40 +144,43 @@ function guard(radius, upright = true) {
   };
   // The eight main ribs align with the feet of the cage. Chamfer
   // their edges down to the dark slot bed so the gaps read at eye level.
-  ring(0.065, 0.249, 0.007, FRONTAGE.bronze);
+  // Sloped mulch against the root flare with a narrow, dark recess
+  // under the iron. The open grilles stay below the tops of the locks.
+  collar([[0.246, 0.005], [0.212, 0.009], [0.184, 0.019], [0.065, 0.024]], FRONTAGE.bronze, facets);
   ring(0.224, rim, 0.009, tires);
   collar([[rim, 0], [rim, 0.009], [rim - 0.012, 0.023], [lip, 0.023]], slate, facets);
+  // A rubbed arris on the outside binding picks up the sky under
+  // the crown. Keep it clear of the brass studs and the saw cuts.
+  ring(rim - 0.021, rim - 0.012, 0.024, FRONTAGE.silver);
   const spokes = (inner, outer, count) => {
     const pitch = 2 * Math.PI / count;
     for (let i = 0; i < count; i++) {
       const main = i % (count / 8) === 0;
-      const g = new THREE.PlaneGeometry(1, 1, main ? 3 : 1).rotateX(-Math.PI / 2);
+      const g = new THREE.PlaneGeometry(1, 1, 3).rotateX(-Math.PI / 2);
       const p = g.attributes.position;
       for (let j = 0; j < p.count; j++) {
         const r = p.getZ(j) > 0 ? outer : inner;
-        const edge = main && Math.abs(p.getX(j)) > 0.4;
+        const edge = Math.abs(p.getX(j)) > 0.4;
         const half = pitch * r * (main ? 0.37 : 0.27);
-        const width = main && !edge ? half - 0.006 : half;
+        const width = edge ? half : half - 0.005;
         p.setXYZ(j, Math.sign(p.getX(j)) * width, edge ? 0.009 : main ? 0.026 : 0.022, r);
       }
       g.computeVertexNormals();
-      parts.push([g.rotateY(i * pitch), main ? windows[1] : windows[2]]);
+      parts.push([g.rotateY(i * pitch), main ? FRONTAGE.silver : windows[3]]);
     }
   };
   // Seat both castings in eight radial stone cuts. A recessed
   // backing closes the saw joints and the reveal beside the iron.
   if (rim < radius) {
     ring(rim - 0.01, radius - 0.006, 0.006, FRONTAGE.recess);
-    collar([[radius, 0], [radius - 0.009, 0.017], [radius - 0.016, 0.021]], FRONTAGE.cornice, facets);
+    // Each key spans a pair of neighbouring shoes. Leave one
+    // continuous line of shade between the cast rim and the stone.
+    const key = sector([[rim + 0.006, 0.006], [rim + 0.017, 0.021],
+      [radius - 0.017, 0.021], [radius, 0]], Math.PI / 4, facets / 8);
     for (let i = 0; i < 8; i++) {
       const angle = i * Math.PI / 4;
-      // Follow the chord of the lip at both ends of the joint.
-      const stone = new THREE.RingGeometry(rim + 0.009, radius - 0.016, facets / 8, 1,
-        angle + 0.009, Math.PI / 4 - 0.018);
-      parts.push([stone.rotateX(-Math.PI / 2).translate(0, 0.021, 0),
-        i % 2 ? FRONTAGE.cornice : FRONTAGE.precast]);
-      if (upright) parts.push([new THREE.CircleGeometry(0.013, 6).rotateX(-Math.PI / 2)
-        .translate(0, 0.025, rim - 0.031).rotateY(angle), brass]);
+      parts.push([key.clone().rotateY(angle + Math.PI / 8), i % 2 ? FRONTAGE.cornice : FRONTAGE.precast]);
+      if (upright) fastener(angle, rim - 0.031, 0.025);
     }
   }
   if (!upright) {
@@ -193,9 +207,9 @@ function guard(radius, upright = true) {
     for (let i = 0; i < 8; i++) {
       const angle = i * Math.PI / 4;
       for (const [j, rib] of ribs.entries()) {
-        parts.push([rib.clone().rotateY(angle), j === 1 ? windows[1] : windows[3]]);
+        parts.push([rib.clone().rotateY(angle), j === 1 ? FRONTAGE.silver : windows[3]]);
       }
-      for (const leaf of leaves) parts.push([leaf.clone().rotateY(angle + Math.PI / 8), windows[2]]);
+      for (const leaf of leaves) parts.push([leaf.clone().rotateY(angle + Math.PI / 8), windows[1]]);
       fastener(angle, 0.5, 0.031);
     }
     collar([[0.518, 0.009], [0.512, 0.03], [0.488, 0.03], [0.482, 0.009]], slate, facets);
