@@ -135,12 +135,11 @@ async function assemble(street, chunks, mass, shadows, districts, haze, span) {
   await installPlaza(street);
   await breathe();
   await chunks.preloadIds(['lamps-downtown', 'railings-granby', 'railings-quay']);
-  // Keep the site list local to assembly. The downtown pass partitions
-  // the avenue rows and records all trunk colliders in survey order.
-  await chunks.preloadLayers([
-    ['trees-downtown', [...layout.plan.trees, ...trees, ...(street.arena?.trees ?? []), ...(street.gardens?.trees ?? [])]],
-    ['trees-brambleton'], ['trees-saint-pauls'], ['contact-shade'],
-  ]);
+  const { treeLayers } = await chunks.prefetchId('trees-downtown');
+  const sites = [...layout.plan.trees, ...trees, ...(street.arena?.trees ?? []), ...(street.gardens?.trees ?? [])];
+  await chunks.preloadLayers(treeLayers(sites, street.podium?.groundAt, shadows));
+  street.trees = chunks.get('trees-downtown');
+  await chunks.preloadId('contact-shade');
   await breathe();
   collectWalls(street, districts);
   street._indexWalls();

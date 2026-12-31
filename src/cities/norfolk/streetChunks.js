@@ -838,36 +838,38 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     rails('granby', -175, -161, 286, 403),
     rails('quay', -191, 86, 1010, 1099),
-    // The downtown pass records all trunk colliders in site order and
-    // prepares the two rows below. Keep the wider tiers for the simpler
-    // scattered crowns and trim the merged Monticello planters separately.
+    // Confine the merged well and station beds to their own corridor.
+    // Split the flowers from the mulch even when both ends are in view.
     {
-      id: 'trees-downtown',
-      bounds: WALK,
-      ...unindexedProps,
-      ...streetRows,
-      // The wells and station beds share one draw. Skip gaps between
-      // rows even when the camera and sun see opposite ends of the street.
-      // Half-metre runs separate the flowers from the mulch below them.
-      cullRanges: 'compactUnion',
-      rangeSize: meshTriangleRanges(0.5, 64),
-      build: ({ buildTrees }, sites) => {
-        street.trees = buildTrees(sites, street.podium?.groundAt, shadows);
-        packPanels(street.trees.group);
-        return street.trees;
-      },
+      id: 'monticello-planters', load: streetRows.load,
+      bounds: { minX: -97, maxX: -70, minZ: 7, maxZ: 261, minY: -2, maxY: 1 },
+      cullRanges: 'compactUnion', rangeSize: meshTriangleRanges(0.25, 32),
+      build: (_, mesh) => ({ group: mesh ? packSurface(mesh) : new Group() }),
+    },
+    {
+      id: 'trees-downtown', bounds: WALK,
+      ...unindexedProps, ...streetRows,
+      build: (_, trees) => trees,
+    },
+    // Multi-stem clumps use the closer avenue tiers. The small citywide
+    // crowns above keep their wider cuts and independent shadow list.
+    {
+      id: 'trees-plaza',
+      bounds: { minX: 19, maxX: 46, minZ: 40, maxZ: 93, minY: 0, maxY: 9 },
+      ...avenueTrees,
+      build: (_, group) => ({ group }),
     },
     {
       id: 'trees-brambleton',
       bounds: { minX: -440, maxX: 440, minZ: -280, maxZ: 50, minY: -4, maxY: 16 },
       ...avenueTrees,
-      build: ({ brambletonTrees }) => treeRow('Brambleton trees', street.trees.avenue, brambletonTrees),
+      build: ({ brambletonTrees }, sites) => treeRow('Brambleton trees', sites, brambletonTrees),
     },
     {
       id: 'trees-saint-pauls',
       bounds: { minX: -100, maxX: 440, minZ: -440, maxZ: 440, minY: -4, maxY: 16 },
       ...avenueTrees,
-      build: ({ boulevardTrees }) => treeRow('Saint Pauls trees', street.trees.boulevard, boulevardTrees),
+      build: ({ boulevardTrees }, sites) => treeRow('Saint Pauls trees', sites, boulevardTrees),
     },
     // Seal the shared gradients after the last tree row adds its discs.
     // Compact whole patches in paint order, including the parking pads.

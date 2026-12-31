@@ -265,62 +265,8 @@ export class Ground {
    * same picture every time it's asked for, which is what scripts/norfolk-timelapse.mjs is for.
    */
   async photo(shot = null) {
-    const g = this.game;
-    const ex = this.explore;
-    const cam = g.camera;
-    if (typeof shot === 'string') shot = g.city?.shots?.[shot] ?? null;
-    const was = this._photo;
-    if (!shot) {
-      if (!was) return false;
-      this._photo = this._focus = null;
-      this.traffic.setEnabled(was.traffic);
-      this.showSignals(this.trafficSignals);
-      if (ex.cinematic === was.hold) ex.cinematic = null;
-      Object.assign(cam, { fov: was.fov, near: was.near });
-      cam.updateProjectionMatrix();
-      g.edgeHints.on = was.hints;
-      g.resolution.configure(quality.profile);
-      document.body.classList.remove('photo');
-      return true;
-    }
-    const w = g.players[g.localSide].walk;
-    if (!this.active || !w) return false;
-    const { from, to, fov = 50, span = SHADOWS, stand = null } = shot;
-    if (stand) {
-      Object.assign(w.pos, { x: stand.x, z: stand.z });
-      Object.assign(w, { yaw: stand.yaw, speed: 0, _body: undefined });
-      ex._vel?.set(0, 0, 0);
-    }
-    const look = new THREE.Vector3(...to);
-    const hold = {
-      photo: true,
-      update: () => {
-        cam.position.set(...from);
-        cam.lookAt(look);
-      },
-    };
-    this.parkSpray?.(0);
-    this.gardens?.update(0); // Hold the water at the same instant in every fixed view.
-    this._photo = {
-      hold, fov: was?.fov ?? cam.fov, near: was?.near ?? cam.near, hints: was?.hints ?? g.edgeHints.on,
-      traffic: was?.traffic ?? this.traffic.enabled,
-    };
-    this.traffic.setEnabled(false);
-    this.showSignals(this.junctionPhase(0));
-    ex.cinematic = hold;
-    // (A long lens from far off: nothing's nearer than a few metres, and the depth is better spent further out.)
-    Object.assign(cam, { fov, near: Math.max(0.05, Math.min(4, look.distanceTo(new THREE.Vector3(...from)) / 120)) });
-    cam.updateProjectionMatrix();
-    this._focus = { x: to[0], z: to[2], span };
-    g.edgeHints.on = false;
-    // Every dot of the picture, however long a frame takes (render/DynamicResolution.js draws fewer when frames are slow).
-    g.resolution.configure({ pixelRatio: Math.max(1, Math.min(2, window.devicePixelRatio || 1)), floor: 1 });
-    document.body.classList.add('photo');
-    await new Promise((done) => {
-      let n = 8;
-      const tick = () => (--n > 0 ? requestAnimationFrame(tick) : done());
-      requestAnimationFrame(tick);
-    });
-    return true;
+    if (!this.active && !this._photo) return false;
+    const { streetPhoto } = await import('./StreetPhoto.js');
+    return streetPhoto(this, shot, SHADOWS, quality.profile);
   }
 }

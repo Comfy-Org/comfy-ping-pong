@@ -39,14 +39,15 @@ function foliage(detail) {
  * `trees`: [{ id, at: [x, z] }] (plan.js). Each is a little taller or shorter and turned by its id,
  * the same every time. Returns the group to add, and `colliders` (the trunks).
  */
-export function buildTrees(sites, groundAt, shadows) {
+function buildTrees(sites, groundAt, shadows) {
   const group = new THREE.Group();
   group.name = 'trees';
   const colliders = [];
   // Keep the trunk colliders in site order even for rows drawn separately
   // by streetChunks.js. The rows add their contact shade after the pots.
   const avenue = [], boulevard = [], grove = [], trees = [];
-  if (!sites.length) return { group, colliders, avenue, boulevard };
+  const plaza = new THREE.Group();
+  if (!sites.length) return { group, plaza, colliders, avenue, boulevard };
   for (const site of sites) {
     const { at: [x, z], guardRadius: r = 0.22 } = site;
     colliders.push({ minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r, name: 'tree' });
@@ -82,17 +83,30 @@ export function buildTrees(sites, groundAt, shadows) {
       mesh.setColorAt(index, new THREE.Color(0.65 + k * 0.52, 0.84 + k * 0.32, 1.06 - k * 0.36).multiplyScalar(j ? 0.86 : 1.16));
     }
   });
-  const meshes = [trunks, crowns, lobes, ...garden];
   const pots = trees.filter(t => t.planter);
   const beds = trees.filter(t => t.stationBed);
-  if (pots.length || beds.length) group.add(monticelloPlanters(pots, beds, groundAt, shadows));
-  for (const mesh of meshes) {
+  const planters = pots.length || beds.length ? monticelloPlanters(pots, beds, groundAt, shadows) : null;
+  for (const mesh of [trunks, crowns, lobes, ...garden]) {
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false; // (they're scattered across the whole scene: there's no one ball round them all worth testing)
-    group.add(mesh);
   }
+  group.add(trunks, crowns, lobes);
+  if (garden.length) plaza.add(...garden);
   trunks.name = 'tree trunks';
   crowns.name = 'tree crowns';
   lobes.name = 'tree crown lobes';
-  return { group, colliders, avenue, boulevard };
+  return { group, colliders, avenue, boulevard, plaza, planters };
+}
+
+// Build in contact-shadow order, then attach the beds, scattered trees
+// and grove in paint order. Only the trunk colliders span all three.
+export function treeLayers(sites, groundAt, shadows) {
+  const { group, colliders, planters, plaza, avenue, boulevard } = buildTrees(sites, groundAt, shadows);
+  return [
+    ['monticello-planters', planters],
+    ['trees-downtown', { group, colliders }],
+    ['trees-plaza', plaza],
+    ['trees-brambleton', avenue],
+    ['trees-saint-pauls', boulevard],
+  ];
 }

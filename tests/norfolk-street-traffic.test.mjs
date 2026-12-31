@@ -11,7 +11,8 @@ test('Norfolk loads the map, street builders and fleet independently', async t =
     .map(name => new URL(`../src/cities/norfolk/${name}.js`, import.meta.url).href));
   const survey = new URL('../src/cities/norfolk/osm-scope.json', import.meta.url).href;
   const waterfront = new URL('../src/cities/norfolk/WaterfrontLayout.js', import.meta.url).href;
-  let surveys = 0, layouts = 0;
+  const photo = new URL('../src/cities/norfolk/StreetPhoto.js', import.meta.url).href;
+  let surveys = 0, layouts = 0, photos = 0;
   const loaded = [];
   let loads = 0;
   const hook = modules.registerHooks({
@@ -19,6 +20,7 @@ test('Norfolk loads the map, street builders and fleet independently', async t =
       if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
       if (url.split('?')[0] === survey) surveys++;
       if (url === waterfront) layouts++;
+      if (url === photo) photos++;
       if (builders.has(url)) loaded.push(url);
       if (url === models) loads++;
       return next(url, context);
@@ -31,6 +33,7 @@ test('Norfolk loads the map, street builders and fleet independently', async t =
   const explore = {};
   floors({ scene: new Group() }, explore);
   assert.ok(explore.lobby.rects.length > 1);
+  assert.equal(await explore.lobby.photo(), false);
   assert.equal(surveys, 0);
   assert.equal(layouts, 0);
   assert.deepEqual(loaded, []);
@@ -54,6 +57,7 @@ test('Norfolk loads the map, street builders and fleet independently', async t =
   assert.equal(await chunks.prefetchId('traffic-signals'), fittings);
   assert.equal(loads, 1);
   assert.equal(group.children.length, 0);
+  assert.equal(photos, 0);
 
   // Only after the probe is ready should the fleet join the scene.
   const { trafficFinishes } = await import('../src/cities/norfolk/materials.js');
@@ -79,7 +83,7 @@ test('street props share a download while keeping independent installation', asy
   const { streetChunks } = await import('../src/cities/norfolk/streetChunks.js');
   const group = new Group(), chunks = streetChunks({ group });
   const ids = ['lamps-downtown', 'railings-granby', 'railings-quay',
-    'trees-downtown', 'trees-brambleton', 'trees-saint-pauls'];
+    'monticello-planters', 'trees-downtown', 'trees-plaza', 'trees-brambleton', 'trees-saint-pauls'];
   const source = chunks.chunks.get(ids[0]).source;
   assert.ok(source);
   for (const id of ids) assert.equal(chunks.chunks.get(id).source, source);
