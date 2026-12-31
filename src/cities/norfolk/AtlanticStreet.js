@@ -4,7 +4,7 @@ import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { plumeAprons, plumeDrives } from './landmarks/MainDecks.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { fountainFrame, fountainId } from './landmarks/FountainPark.js';
-import { atlanticEntry, towerEntry } from './landmarks/MainStreetTower.js';
+import { atlanticEntry, plumeDoor, towerEntry } from './landmarks/MainStreetTower.js';
 import { banks, panels } from './props/WalkRuns.js';
 
 const plume = 81975320, atlantic = 807445342, bankSouth = 20587030;
@@ -272,22 +272,90 @@ function storefrontWalk({ walks, landings }, ring, start, corner) {
   arcadeFlags(landings, outer, inner, edgeFrame(outer(0), inner(0)).length, mouthLine.length, 4);
 }
 
+// Measure the Plume return in the street frame. The surveyed crossing
+// is oblique, so its stripes and landing ends are cut on the gutter
+// line. The Bank ladder starts immediately beyond the curved stones.
+function plumeCornerWalk({ roads, paths, buildings }, avenues, mass, kerbs, asphalt, bankLip) {
+  const { brick, walks, borders, landings, bars, crossingBed } = avenues;
+  const road = roads.find(r => r.id === plume);
+  const { point: p } = edgeFrame(road.pts.at(-3), road.pts.at(-1));
+  const half = road.width / 2;
+  const { pts, width } = paths.find(path => path.id === 611704391);
+  const [x, z] = p(0), [u, v] = p(1);
+  const along = ([a, b]) => (a - x) * (u - x) + (b - z) * (v - z);
+  const out = ([a, b]) => (a - x) * (v - z) - (b - z) * (u - x);
+  const skew = (along(pts[2]) - along(pts[0])) / (out(pts[2]) - out(pts[0]));
+  const radius = width * Math.hypot(1, skew) / 2;
+  const crossing = (d, offset) => p(along(pts[1]) + d * skew + offset, d);
+  const strip = (layer, a, b) => layer.shape([crossing(a, -radius), crossing(a, radius),
+    crossing(b, radius), crossing(b, -radius)]);
+  strip(crossingBed, -half, half);
+  const pitch = road.width / 8;
+  for (let j = 0; j < 8; j++) {
+    const d = (j + 0.5) * pitch - half;
+    strip(bars, d - 0.27, d + 0.27);
+  }
+
+  const turn = Array.from({ length: 13 }, (_, i) => {
+    const angle = i * Math.PI / 24;
+    return p(42.16 + 5.36 * Math.sin(angle), -half - 5.22 * (1 - Math.cos(angle)));
+  });
+  const left = crossing(-half, -radius), right = crossing(-half, radius);
+  const bankEnd = p(47.55, -10.65), bankStart = p(47.7, -14.14);
+  const curb = line => {
+    kerbs.ribbon(line, 0.62, false);
+    banks(mass, borders, line, 0, [-1]);
+  };
+  curb([p(2.16, -half), p(21.57, -half)]);
+  curb([p(25.41, -half), left]);
+  curb([right, ...turn, bankEnd]);
+  curb([bankStart, bankLip]);
+  // Fill the taper where the two one-way lanes meet. Leave a gap
+  // through the raised granite for each crossing and the narrow alley.
+  asphalt.shape([p(35.8, -half), ...turn, bankEnd, bankStart, bankLip,
+    p(52.82, -15.39), p(52.92, -1.4), p(35.8, 0)]);
+  brick.shape([p(-3.55, -half), ...turn, bankEnd, bankStart, bankLip,
+    [78, 813], [35, 832], ...east.slice(1, -1).reverse()]);
+
+  const apron = (from, to, span, files) => {
+    arcadeFlags(landings, from, to, edgeFrame(from(0), to(0)).length, span, files);
+    walks.shape([from(-span / 2), from(span / 2), to(span / 2), to(-span / 2)]);
+  };
+  // The through walk remains continuous between the two ramps.
+  const centre = -6.67, inside = centre - 1.2, outside = centre + 1.2;
+  apron(d => p(along(pts[0]) - d, outside), d => crossing(-half, -d), 2 * radius, 3);
+  apron(d => p(along(pts.at(-1)) + d, out(pts.at(-1))), d => crossing(half, d), 2 * radius, 3);
+  apron(d => p(46.04, -12.85 + d), d => p(47.55, -12.39 + d), 3.2, 3);
+  apron(d => p(23.49 - d, outside), d => p(23.49 - d, -half), 3.84, 3);
+
+  const [a, b, c, e] = plumeDoor(buildings.find(b => b.id === 407401973).ring);
+  const span = edgeFrame(a, e).length;
+  const section = (l, r) => d => l.map((v, i) => v + (r[i] - v) * (0.5 + d / span));
+  const front = section(a, e);
+  apron(d => p(along(front(0)) + d, inside), front, span, 2);
+  apron(front, section(b, c), span, 2);
+  return [p(44.94, -9.26), p(44.58, -7.64), p(43.14, centre), p(3.9, centre)];
+}
+
 // The walk around the tower and the lower Plume Street row.
-export function financialWalk({ paths, roads, buildings }, avenues, mass, kerbs, asphalt) {
-  const { walks, brick, downtown, borders, yellow, white } = avenues;
+export function financialWalk(plan, avenues, mass, kerbs, asphalt) {
+  const { paths, roads, buildings } = plan;
+  const { walks, downtown, borders, yellow, white } = avenues;
   const path = id => paths.find(p => p.id === id).pts;
   const flags = (line, width = 2.4) => {
     walks.ribbon(line, width, false);
     panels(downtown, line, width);
   };
-  brick.shape([[2, 730], [53, 717], [78, 813], [35, 832], ...east.slice(1, -1).reverse()]);
+  const bank = roads.find(r => r.id === bankSouth);
+  const axis = edgeFrame(bank.pts[2], bank.pts[3]);
+  const plumeWalk = plumeCornerWalk(plan, avenues, mass, kerbs, asphalt, axis.point(axis.length, bankWest));
 
   // The straight survey chord clips the tower's west wall. Follow
   // the two outer facets and join the same landings at both ends.
   const loop = path(611704389);
   const bend = [74.68, 805.6];
   const corner = [14.65, 763.96];
-  flags([bend, [73.01, 799.1], [67.08, 778.7], loop[2], [50.02, 722.31], [47.73, 721.52], loop[5], loop[6],
+  flags([bend, [73.01, 799.1], [67.08, 778.7], loop[2], ...plumeWalk, loop[6],
     corner, [20.32, 784.7], [26.21, 803.6], ...loop.slice(7),
     ...path(611704383).slice(1), bend]);
   storefrontWalk(avenues, buildings.find(b => b.id === 833942974).ring, loop[6], corner);
@@ -308,8 +376,6 @@ export function financialWalk({ paths, roads, buildings }, avenues, mass, kerbs,
   arcadeFlags(avenues.landings, fan, mouth, edgeFrame(fan(0), centre).length, width, 7);
   arcadeFlags(avenues.landings, mouth, entry, edgeFrame(centre, entry(0)).length, width, 7);
 
-  const bank = roads.find(r => r.id === bankSouth);
-  const axis = edgeFrame(bank.pts[2], bank.pts[3]);
   const span = d => [axis.point(0, d), axis.point(axis.length, d)];
   banks(mass, borders, span(bankWest), 0, [1]);
   fountainWalk(buildings, bank, axis, avenues, mass, kerbs, asphalt, flags);
