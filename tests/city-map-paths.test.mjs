@@ -5,6 +5,7 @@ import { cityPaths, featureRows, projectPath } from '../src/cities/shared/MapPat
 
 const pack = source => JSON.parse(cityPaths().transform(source, 'map.json?city-paths'));
 const packIds = source => JSON.parse(cityPaths().transform(source, 'map.json?city-paths&delta-ids'));
+const packShared = source => JSON.parse(cityPaths().transform(source, 'map.json?city-paths&delta-ids&shared-points'));
 const identity = point => point;
 
 test('only opted-in map imports pack paths, resetting offsets for each ring', () => {
@@ -155,6 +156,53 @@ test('packed starts restore independent paths across lists, signed limits and cl
   }
 });
 
+test('shared vertices restore origins and predicted steps independently in each column', () => {
+  const curve = Array.from({ length: 12 }, (_, i) => [1000 + 50 * i, -500 + 20 * i]);
+  const roads = Array.from({ length: 40 }, (_, id) => ({
+    id, kind: 'road', p: id % 2 ? [curve[5], curve[6], [1350, -359], [1400, -338], [1450, -317]] : curve,
+  }));
+  const rings = roads.map(({ id, p }) => ({ id, p: [...p, p[0]] }));
+  const source = JSON.stringify({ roads, rings });
+  const packed = packShared(source);
+  assert.ok(JSON.stringify(packed).length < JSON.stringify(packIds(source)).length);
+  assert.equal(packed.rings.closed, 1);
+  for (const [key, expected] of Object.entries({ roads, rings })) {
+    const column = packed[key];
+    assert.equal(column.linked, 1);
+    assert.match(column.paths, /@[^.]*~/);
+    assert.match(column.paths, /\.@/);
+    const rows = featureRows(column);
+    assert.deepEqual(rows, expected);
+    assert.notEqual(rows[0].p[5], rows[1].p[0]);
+    assert.notEqual(rows[0].p[0], rows[0].p.at(-1));
+    rows[1].p[0][0] = 42;
+    assert.deepEqual(rows[0].p[5], curve[5]);
+    assert.deepEqual(featureRows(column), expected);
+  }
+});
+
+test('linked origins wrap at signed limits without truncating later coordinates', () => {
+  const roads = Array.from({ length: 24 }, (_, id) => {
+    const x = id % 2 ? -214748364.8 : 214748364.7;
+    const far = id % 2 ? -429496729.5 : 429496729.4;
+    return { id, p: [[x, id], [far, 0], [far, 10], [x, id]] };
+  });
+  const packed = packShared(JSON.stringify({ roads })).roads;
+  assert.equal(packed.linked, 1);
+  assert.deepEqual(featureRows(packed), roads);
+});
+
+test('shared points leave literal, full-precision and unprofitable columns alone', () => {
+  const rows = Array.from({ length: 24 }, (_, id) => ({ id, p: [[40, 60], [123, 456]] }));
+  const source = JSON.stringify({
+    literal: [...rows, { id: 24, p: 'AA@A' }],
+    precise: [...rows, { id: 24, p: [[1.25, 0], [1, 2]] }],
+    unique: rows.map(({ id }) => ({ id, p: [[id, 1], [id, 2]] })),
+  });
+  assert.equal(cityPaths().transform(source, 'map.json?city-paths&shared-points'), undefined);
+  assert.deepEqual(packShared(source), packIds(source));
+});
+
 test('literal paths without a complete encoded start retain the joined column', () => {
   const roads = Array.from({ length: 32 }, (_, i) => ({
     id: i, kind: 'street', p: i === 12 ? 'A' : [[1234, 2345], [1235, 2346]],
@@ -286,14 +334,18 @@ test('only named tags on feature rows are omitted, with or without ID packing', 
 
 test('the full Norfolk map round-trips exactly, including holes and attribution', () => {
   const source = readFileSync(new URL('../src/cities/norfolk/osm-scope.json', import.meta.url), 'utf8');
-  const original = JSON.parse(source), packed = packIds(source);
+  const original = JSON.parse(source), plain = packIds(source), shared = packShared(source);
   const pathsOnly = JSON.stringify(pack(source)).length;
-  assert.ok(JSON.stringify(packed).length < pathsOnly);
+  assert.equal(shared.streets.linked, 1);
+  assert.ok(JSON.stringify(shared).length < JSON.stringify(plain).length);
+  assert.ok(JSON.stringify(plain).length < pathsOnly);
   assert.ok(pathsOnly < JSON.stringify(original).length);
-  for (const key of ['buildings', 'streets', 'areas', 'points']) packed[key] = featureRows(packed[key]);
-  for (const feature of [...packed.buildings, ...packed.streets, ...packed.areas]) {
-    feature.p = projectPath(feature.p, identity);
-    if (feature.holes) feature.holes = feature.holes.map(path => projectPath(path, identity));
+  for (const packed of [plain, shared]) {
+    for (const key of ['buildings', 'streets', 'areas', 'points']) packed[key] = featureRows(packed[key]);
+    for (const feature of [...packed.buildings, ...packed.streets, ...packed.areas]) {
+      feature.p = projectPath(feature.p, identity);
+      if (feature.holes) feature.holes = feature.holes.map(path => projectPath(path, identity));
+    }
+    assert.deepEqual(packed, original);
   }
-  assert.deepEqual(packed, original);
 });

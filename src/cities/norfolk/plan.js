@@ -21,7 +21,7 @@
  */
 // Keep survey tags unused by read() in the source map only. Crossing and
 // sidewalk classification comes from footway, and h already includes levels.
-import data from './osm-scope.json?city-paths&delta-ids&omit=surface,crossing,waterfront,sidewalk,ref,levels,access' with { type: 'json' };
+import data from './osm-scope.json?city-paths&delta-ids&shared-points&omit=surface,crossing,waterfront,sidewalk,ref,levels,access' with { type: 'json' };
 import { featureRows, projectPath } from '../shared/MapPaths.js';
 import { toGame, WALK } from './frame.js';
 
