@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { casting } from './parts.js';
 
 // Half the width of the fan where it bears on the ring beam.
-const headWidth = 1.91;
+const headWidth = 1.68;
 function blade(side, radius, bearing, slope) {
   const { root, tip, inner, outer, bottom, top, halfWidth } = bearing;
   const vertices = [], uv = [], colors = [], triangles = [];

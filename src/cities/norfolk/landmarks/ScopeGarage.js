@@ -3,7 +3,8 @@ import { Flat } from '../geometry.js';
 import { FRONTAGE as tones } from '../materials.js';
 import { PLAZA } from '../plan.js';
 import { casting } from './parts.js';
-import { edge, edgeFrame } from './Frontage.js';
+import { edgeFrame } from './Frontage.js';
+import { face } from './StreetFront.js';
 
 // East notch between the hall and arena. Measure across the throat from
 // the arena end of the retaining wall and out towards St Paul's Boulevard.
@@ -74,6 +75,21 @@ function slope(flat) {
 // from the sunlit crest down to the first two structural bays.
 class Ramp extends Flat {
   tints = [];
+  bends = [];
+
+  // Store the two transverse cuts of each pour. Past the crest the
+  // joints turn with the road, independently of the level forecourt.
+  turn(start, near, far) {
+    const cut = row => {
+      const [x, z] = row(0), [a, b] = row(1);
+      const dx = a - x, dz = b - z, width = Math.hypot(dx, dz);
+      return { x, z, dx, dz, width };
+    };
+    const a = this.bends.at(-1)?.b ?? { ...cut(near), distance: run };
+    const b = cut(far);
+    b.distance = a.distance + Math.hypot(a.x - b.x, a.z - b.z);
+    this.bends.push({ start, end: this.tints.length, a, b });
+  }
 
   pour(ring, tint) {
     this.shape(ring);
@@ -104,6 +120,17 @@ class Ramp extends Flat {
         + 0.775 * THREE.MathUtils.smoothstep(d, 0, 4.5);
       const light = this.tints[i] * shade;
       colors.push(light, light, light);
+    }
+    // Every vertex lies on one of the two cuts, including both
+    // gutter edges. Keep the centre joint beneath the divider.
+    for (const { start, end, a, b } of this.bends) {
+      for (let i = start; i < end; i++) {
+        const x = position.getX(i), z = position.getZ(i);
+        const error = cut => Math.abs((x - cut.x) * cut.dz - (z - cut.z) * cut.dx) / cut.width;
+        const cut = error(a) < error(b) ? a : b;
+        const across = ((x - cut.x) * cut.dx + (z - cut.z) * cut.dz) / (cut.width * cut.width);
+        uv.setXY(i, cut.distance / 4.5, across);
+      }
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     g.computeVertexNormals();
@@ -202,42 +229,41 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
     const reach = (high - low) / 2 * (1 - eased) + 3 * u * (1 - u) ** 2 * lead * flareSlope;
     return side => [p.x + side * ux * reach, p.y + side * (uz * reach + 3.92 * eased)];
   });
-  for (let i = 1; i < rows.length; i++) section(rows[i - 1], rows[i]);
+  const turningLane = (near, far) => {
+    const start = slab.tints.length;
+    section(near, far);
+    slab.turn(start, near, far);
+  };
+  for (let i = 1; i < rows.length; i++) turningLane(rows[i - 1], rows[i]);
   slab.pour([...grove, ...rows.map(at => at(-1)).reverse()], 0.83);
   const gutter = rows.map(at => at(1));
   slab.pour([...dock, ...gutter.slice().reverse()], 0.83);
   // Take both gutters into the narrow neck of the drive. From the
   // court to the asphalt the two kerbs flare at different rates, so
   // fit the lane edges independently on each side of the divider.
-  const mouth = entryLip.at(-1), exit = exitLip.at(-1);
-  const centre = new THREE.Vector2((mouth[0] + exit[0]) / 2, (mouth[1] + exit[1]) / 2);
+  // Each curb starts on the turning court tangent and ends on the
+  // skew crossing. The inner bend tightens first, the dock edge sweeps
+  // into the wider return. Bisect the two curves for the double line.
+  const last = rows.at(-1);
   const tangent = bend.getTangent(1);
-  const turn = new THREE.CubicBezierCurve(line.at(-1), line.at(-1).clone().addScaledVector(tangent, 2),
-    new THREE.Vector2(centre.x - 2, centre.y + 0.21), centre);
-  const neck = turn.getPoints(16);
-  const mouthHalf = (exit[1] - mouth[1]) / 2;
-  let last = rows.at(-1);
-  const banks = [[last(-1)], [last(1)]];
-  for (let i = 1; i < neck.length; i++) {
-    const t = i / (neck.length - 1), p = neck[i];
-    // The grove turns first. The dock side stays wide for the
-    // returning lane, then contracts to the skewed crossing.
-    const skew = (exit[0] - mouth[0]) * THREE.MathUtils.smoothstep(t, 0, 1) / 2;
-    const next = side => {
-      const ease = THREE.MathUtils.smoothstep(t, 0, side < 0 ? 0.54 : 0.78);
-      const gutter = (side < 0 ? 0.2 : 0.12) * (4 * t * (1 - t)) ** 2;
-      const width = THREE.MathUtils.lerp(3.92, mouthHalf, ease) - gutter;
-      return [p.x + side * skew, p.y + side * width];
-    };
-    section(last, next);
-    if (i < neck.length - 1) {
-      banks[0].push(next(-1));
-      banks[1].push(next(1));
-    }
-    last = next;
+  const returnCurve = (side, lip, lead, tail) => {
+    const start = new THREE.Vector2(...last(side));
+    const end = new THREE.Vector2(...lip.at(-1));
+    const out = end.clone().sub(new THREE.Vector2(...lip.at(-2))).normalize();
+    return new THREE.CubicBezierCurve(start, start.clone().addScaledVector(tangent, lead),
+      end.clone().addScaledVector(out, -tail), end).getPoints(16);
+  };
+  const north = returnCurve(-1, entryLip, 2.76, 3.48);
+  const south = returnCurve(1, exitLip, 4.28, 2.22);
+  let previous = last;
+  for (let i = 1; i < north.length; i++) {
+    const next = side => north[i].clone().lerp(south[i], (side + 1) / 2).toArray();
+    turningLane(previous, next);
+    previous = next;
   }
-  slab.pour([...entryLip, ...banks[0].reverse()], 0.83);
-  slab.pour([...exitLip, ...banks[1].reverse()], 0.83);
+  const bankEdge = curve => curve.slice(0, -1).reverse().map(p => p.toArray());
+  slab.pour([...entryLip, ...bankEdge(north)], 0.83);
+  slab.pour([...exitLip, ...bankEdge(south)], 0.83);
   return { slab: slope(slab), paint: slope(paint), gutter };
 }
 
@@ -425,8 +451,11 @@ export function garagePortal(parts, turn, street) {
     const t = side < 0 ? left : right;
     const [x, z] = point(t + side * 0.41);
     const [cx, cz] = point((l + r) / 2);
-    box(trim, l, r, foot, -0.24, -0.34, -1.62);
-    box(stone, l, r, foot, street + 0.19, 0.08, -0.41);
+    // Stop the backing inside the splayed jamb. A flush edge here
+    // shows through the bevel on the face looking into the lane.
+    const start = side < 0 ? l : l + 0.19, end = side < 0 ? r - 0.19 : r;
+    box(trim, start, end, foot, -0.24, -0.34, -1.62);
+    box(stone, start, end, foot, street + 0.19, 0.08, -0.41);
     flutedBay(walls, cx, cz, turn, [
       [street + 0.19, r - l, 0.42, 0, 0.19], [-0.85, r - l, 0.42, 0, 0.19],
       [-0.31, r - l, 0.87, 0, -0.035],
@@ -482,19 +511,41 @@ export function garagePortal(parts, turn, street) {
   }
 }
 
-// Open the first two structural bays behind the entrance piers.
+// Open the structural bays behind the entrance piers.
 // A coffered soffit and staggered returns fade into the back wall.
 export function garageBays(mass, street) {
-  const { band } = edge(mass, a, b);
+  const { band, rect } = face(mass, a, b);
   const ceiling = -street - 0.21;
-  band(0, length, -fall, ceiling, back + 0.1, tones.tires, back);
+  // Sink the return below the ramp at the far end of the shadow.
+  band(0, length, -fall - 0.15, ceiling, back + 0.22, tones.tires, back);
+  band(left, right, -fall - 0.06, -fall + 0.15, back + 0.42, tones.tires, back + 0.21);
   band(0, length, ceiling, -street - 0.01, -0.11, tones.recess, back);
-  for (const [l, r] of [[0, left], [right, length]]) {
-    band(l, r, -fall, ceiling, -0.06, tones.recess, back);
-    band(l, r, -fall, -fall + 0.29, 0.03, tones.tires, back);
-  }
-  for (const t of [left, right]) {
-    band(t - 0.14, t + 0.14, -fall, -fall + 0.19, -0.01, tones.cornice, back);
+  // Recess the walls between the flared portal and the rear piers.
+  // The kerb remains on the old toe line. Return the concrete up
+  // behind it so the sloping shoulders end against a solid plinth.
+  for (const side of [-1, 1]) {
+    const t = side < 0 ? left : right;
+    const section = (l, r, front, rear) => {
+      const lo = t + side * l, hi = t + side * r;
+      return rect(Math.min(lo, hi), Math.max(lo, hi), front, rear);
+    };
+    const fill = (ring, base, top, tone) => mass.block(ring, { base, top, tone, edges: false });
+    fill(section(0.68, 1.52, -0.06, back), -fall, ceiling, tones.recess);
+    fill(section(-0.14, 0.74, 0, back), -fall, -fall + 0.19, tones.roofs[1]);
+    mass.loft(section(-0.14, 0.74, 0, back), section(-0.08, 0.74, 0, back),
+      -fall + 0.19, -fall + 0.26, tones.cornice, { cap: true });
+    for (let i = 0; i < 4; i++) {
+      const d = -0.53 - i * 4.08;
+      const tone = i ? tones.roofs[1] : tones.roofs[2];
+      const shaft = section(0.02, 0.74, d, d - 0.64);
+      fill(shaft, -fall + 0.26, ceiling - 0.69, tone);
+      const haunch = section(-0.09, 0.74, d + 0.27, d - 0.91);
+      mass.loft(shaft, haunch, ceiling - 0.69, ceiling - 0.24, tone);
+      fill(haunch, ceiling - 0.24, ceiling, tone);
+      const end = Math.max(back, d - 4.08);
+      fill(section(0.53, 0.7, d - 0.64, end), -fall + 0.26, -fall + 0.72, tones.slate);
+      fill(section(0.33, 0.7, d - 0.64, end), ceiling - 0.18, ceiling, tones.roofs[1]);
+    }
   }
   band(mid - 0.29, mid + 0.29, -fall, -fall + 0.18, -4.92, tones.recess, back + 0.1);
   const span = (right - left) / 2;
@@ -511,7 +562,10 @@ export function garageBays(mass, street) {
     band(left - 1.1, right + 1.1, ceiling - 0.21, ceiling, d, tone, d - 0.18);
     if (i % 2 === 0) {
       if (i) {
-        for (const t of [left, mid, right]) band(t - 0.22, t + 0.22, -fall, ceiling, d, tone, d - 0.46);
+        const shaft = rect(mid - 0.22, mid + 0.22, d, d - 0.46);
+        const head = rect(mid - 0.58, mid + 0.58, d + 0.19, d - 0.65);
+        band(mid - 0.22, mid + 0.22, -fall, ceiling - 0.68, d, tone, d - 0.46);
+        mass.loft(shaft, head, ceiling - 0.68, ceiling - 0.2, tone);
       }
       for (const t of [mid - span / 2, mid + span / 2]) {
         band(t - 0.61, t + 0.61, ceiling - 0.27, ceiling - 0.18, d, tones.lintel, d - 0.19);

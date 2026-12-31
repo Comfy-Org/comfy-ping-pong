@@ -71,8 +71,9 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
   // thresholds below it stay on their own concentric radii.
   const projection = a => {
     const t = 2 * (a - turn) / span;
-    // Shelter the outer pairs too, rolling the lip back at the returns.
-    return (pool ? 1.95 : 1.48) * (1 - t ** 4) ** 2;
+    // Keep the shelter mostly in the door recess. Only a shallow
+    // visor breaks the continuous spandrel over the outer leaves.
+    return (pool ? 0.68 : 0.38) * (1 - t ** 4) ** 2;
   };
   const nose = offset => a => projection(a) + offset;
   // The outer edge rises with the cantilever. Pitch the whole section,
