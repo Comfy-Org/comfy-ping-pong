@@ -1,5 +1,5 @@
 import { FRONTAGE } from '../materials.js';
-import { shopLayout, tazewellTrim } from './Tazewell.js';
+import { shopLayout, tazewellLane, tazewellTrim } from './Tazewell.js';
 import { paintedFront, stoneFront } from './TazewellPair.js';
 import { entranceLights, visitorFront } from './CityHallDetails.js';
 import { civicBay, civicEntry, hotelTrim } from './CityHallFronts.js';
@@ -17,7 +17,7 @@ const { cornice, lintel, bronze, slate, precast, windows, stone, patina } = FRON
 // Street faces in ring order. The first carries the entrance. Keep
 // shopfronts off the party walls and the loading courts behind them.
 const fronts = new Map([
-  [408624582, [3, 2]], [408624581, [2, 3]],
+  [408624582, [3]], [408624581, [2]],
   [408624579, [0]], [408624580, [0]],
 ]);
 
@@ -223,7 +223,9 @@ export function northFronts(mass, glass, bricks, ring, id, top, base = 0, floors
     } else if (shops) {
       if (id === 408624581 && i === 2) paintedFront(mass, glass, f, top);
       else if (id === 408624582 && i === 3) stoneFront(mass, glass, bricks, f, top);
-      else if (shops.includes(i)) street(mass, glass, f, id, top, shops[0] === i, i);
+      else if ((id === 408624581 && i === 3) || (id === 408624582 && i === 2)) {
+        tazewellLane(mass, bricks, glass, f, top, id === 408624581);
+      } else if (shops.includes(i)) street(mass, glass, f, id, top, shops[0] === i, i);
       else if (f.length > 4) coping(f, top, cornice);
     } else podium(mass, glass, f, id, i, top);
   });
