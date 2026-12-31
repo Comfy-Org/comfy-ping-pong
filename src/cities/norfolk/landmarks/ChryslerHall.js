@@ -944,6 +944,19 @@ function northDock(structure, facade, x0, x1, z0, pitch) {
   }
   paving(pier(5), pier(6));
   trim.box(span, 0.11, 1.91, mid, FLOOR - 0.3, z0 + 1.045);
+  // The wall and its curb follow the same cuts as the concrete
+  // supports, including the narrow waist under the gallery.
+  const bearing = [
+    [STREET, 1.32, 1, 0, 0.5],
+    [STREET + 0.22, 1.24, 0.99, 0, 0.505],
+    [FLOOR - 0.92, 0.74, 0.86, 0, 0.56],
+    [FLOOR - 0.72, 0.78, 0.86, 0, 0.56],
+    [FLOOR - 0.36, 1.49, 0.94, 0, 0.52],
+    [FLOOR - 0.3, 1.52, 0.94, 0, 0.52],
+  ];
+  const profile = [[-0.025, -0.17], [0.08, -0.17], [0.14, -0.12], [0.22, -0.035]];
+  const exposure = [0, 0.64, 1, 0.92, 0.56, 0.36];
+  const shoulder = 0.19, recess = 0.68;
   for (const [end, start, sign] of [[x0, 5, -1], [x1 - 1, 6, 1]]) {
     const jamb = pier(start);
     // Recess the long stone spandrel between the gallery supports.
@@ -955,54 +968,48 @@ function northDock(structure, facade, x0, x1, z0, pitch) {
       const next = i === 0 || i === 9 ? end : pier(i + sign);
       const width = Math.abs(next - x);
       paving(x, next);
-      // Each bay drains towards the street. Bevel the outer granite
-      // edge into the walk, with a level seat for the wall behind.
-      const stones = Math.ceil(width / 1.82);
-      for (let j = 0; j < stones; j++) {
-        const u = x + sign * width * (j + 0.5) / stones;
-        const w = width / stones - 0.014;
-        trim.pier(u, z0, 0, [
-          [STREET - 0.025, w, 0.96, 0, 0.48],
-          [STREET + 0.082, w, 0.96, 0, 0.48],
-          [STREET + 0.137, w, 0.896, 0, 0.512],
-          [STREET + 0.22, w, 0.804, 0, 0.558],
-        ]);
-      }
-      concrete.add(casting([
-        [STREET, 1.32, 1, 0, 0.5],
-        [STREET + 0.22, 1.24, 0.99, 0, 0.505],
-        [FLOOR - 0.92, 0.74, 0.86, 0, 0.56],
-        [FLOOR - 0.72, 0.78, 0.86, 0, 0.56],
-        [FLOOR - 0.36, 1.49, 0.94, 0, 0.52],
-        [FLOOR - 0.3, 1.52, 0.94, 0, 0.52],
-      ], 0.094, [0.43, 0.82, 1, 0.94, 0.68, 0.48]), x, 0, z0);
-      // Cut the plinth into full-height recesses between the bearings.
-      // The end panels turn forward to meet the battered piers. Keep
-      // the middle panel deep in shade under the projecting slab.
-      const clear = width - 1.24;
-      const middle = clear * 0.48;
-      const wing = (clear - middle) / 2;
+      concrete.add(casting(bearing, 0.094, [0.43, 0.82, 1, 0.94, 0.68, 0.48]), x, 0, z0);
       const axis = (x + next) / 2;
-      const bottom = STREET + 0.22, top = FLOOR - 0.33;
-      const panel = (u, span, left, right) => {
-        const g = new THREE.BoxGeometry(span - 0.035, top - bottom, 1, 1, 4, 1);
-        const { position } = g.attributes;
-        const tint = [];
-        for (let k = 0; k < position.count; k++) {
-          const face = position.getX(k) < 0 ? left : right;
-          position.setZ(k, position.getZ(k) < 0 ? face : 0.93);
-          const y = position.getY(k) / (top - bottom);
-          const light = (1 - 0.53 * face) * (1 - 1.52 * y * y);
+      const half = (width - bearing[1][1]) / 2;
+      const inner = half * 0.48;
+      // Follow the two splayed returns with the granite curb. Keep
+      // its sill level under the stone, pitching the wash to the walk.
+      const foot = u => THREE.MathUtils.lerp(recess, shoulder,
+        THREE.MathUtils.clamp((Math.abs(u) - inner) / (half - inner), 0, 1));
+      const joints = [-width / 2, -half, -inner, 0, inner, half, width / 2];
+      for (let j = 1; j < joints.length; j++) {
+        const l = joints[j - 1] + 0.008, r = joints[j] - 0.008;
+        const curb = new THREE.BoxGeometry(1, 1, 1, 1, profile.length - 1, 1);
+        const p = curb.attributes.position;
+        for (let k = 0; k < p.count; k++) {
+          const u = p.getX(k) < 0 ? l : r;
+          const [y, offset] = profile[Math.round((p.getY(k) + 0.5) * (profile.length - 1))];
+          p.setXYZ(k, u, y, p.getZ(k) < 0 ? foot(u) + offset : 0.99);
+        }
+        curb.computeVertexNormals();
+        trim.add(curb, axis, STREET, z0);
+      }
+      // Splay both flanks into the sheltered middle leaf. The joints
+      // at the two folds stay vertical while the outside ends trace
+      // the concrete waist and widen back under the gallery beam.
+      for (const side of [-1, 0, 1]) {
+        const panel = new THREE.BoxGeometry(1, 1, 1, 1, bearing.length - 2, 1);
+        const p = panel.attributes.position, tint = [];
+        for (let k = 0; k < p.count; k++) {
+          const row = 1 + Math.round((p.getY(k) + 0.5) * (bearing.length - 2));
+          const [y, pierWidth] = bearing[row];
+          const dir = Math.sign(p.getX(k));
+          const outer = dir === side;
+          const u = outer ? (width - pierWidth) / 2 + 0.064 : inner + (side ? 0.015 : -0.015);
+          const face = outer ? shoulder : recess;
+          const light = (outer ? 1 : 0.69) * exposure[row];
+          p.setXYZ(k, (side || dir) * u, y, p.getZ(k) < 0 ? face : 0.93);
           tint.push(light, light, light);
         }
-        g.computeVertexNormals();
-        g.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
-        panels.add(g, u, (bottom + top) / 2, z0);
-      };
-      const offset = (middle + wing) / 2;
-      panel(axis - offset, wing, 0.16, 0.71);
-      panel(axis, middle, 0.71, 0.71);
-      panel(axis + offset, wing, 0.71, 0.16);
+        panel.computeVertexNormals();
+        panel.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
+        panels.add(panel, axis, 0, z0);
+      }
     }
     panels.box(0.66, height - 0.3, 0.94, end - sign * 0.33, STREET, z0 + 0.51);
   }
