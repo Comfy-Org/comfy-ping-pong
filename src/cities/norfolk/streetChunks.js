@@ -1,4 +1,5 @@
 import { CircleGeometry, Group, Mesh, PlaneGeometry } from 'three';
+import { quality } from '../../render/Quality.js';
 import { staticMeshTiers } from '../shared/DistanceLOD.js';
 import { indexStaticRanges } from '../shared/IndexedRanges.js';
 import { indexStaticTriangles } from '../shared/StaticTriangles.js';
@@ -493,18 +494,20 @@ export function streetChunks(street, shadows, benches, mass) {
         return signals;
       },
     },
-    // Most crowns have 80 triangles. Share exact corners across the curved
-    // rows while keeping both camera and shadow cuts in triangle order.
+    // Crown sizes vary. Keep each plant together so one range cannot
+    // bridge two streets and force both into a camera or shadow draw.
     {
       id: 'street-planting', load: fittings.load,
       bounds: { minX: -620, maxX: 630, minZ: -620, maxZ: 1060, minY: -3, maxY: 4 },
-      cullRanges: true,
-      rangeSize: 80,
+      // Only the two-pass profile recovers the cost of extra planting draws.
+      cullRanges: quality.profile.shadows ? 'paged' : true,
+      rangeSize: (_, { sizes }) => sizes,
       build: (_, shrubs) => {
         if (shrubs.empty) return { group: new Group() };
+        const sizes = shrubs.list.map(g => (g.index?.count ?? g.attributes.position.count) / 3);
         const group = shrubs.mesh(galleryShrubs(), 'Scope podium planting');
         group.geometry = indexStaticTriangles(group.geometry, { wide: true });
-        return { group };
+        return { group, sizes };
       },
     },
     // Skip unseen corners between the Myers courtyard and the eastern

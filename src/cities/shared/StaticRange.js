@@ -10,10 +10,12 @@ const PRIMITIVES = 512;
 const RANGES_PER_RUN = 16;
 const RUNS_PER_BLOCK = 16;
 const RANGES_PER_BLOCK = RANGES_PER_RUN * RUNS_PER_BLOCK;
-// Only spend an extra draw when a gap skips at least 64K triangles.
+// Split only across substantial gaps. For smaller batches a sixteenth
+// of the draw can already be worth skipping, with a 16K triangle floor.
 // Probe eight neighboring runs together to bound the CPU cost on dense meshes.
 const PAGE_RANGES = 8 * RANGES_PER_RUN;
-const PAGE_GAP = 3 * 65536;
+const MAX_PAGE_GAP = 3 * 65536;
+const MIN_PAGE_GAP = 3 * 16384;
 const identity = new Matrix4();
 const translation = new Matrix4();
 
@@ -312,7 +314,8 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
 
   // A single material can draw disjoint sections of the same static index.
   // Keep small batches and meshes with custom pass hooks on the single draw.
-  const pages = paged && boxes.length > PAGE_RANGES && end - start > PAGE_GAP &&
+  const pageGap = paged && Math.max(MIN_PAGE_GAP, Math.min(MAX_PAGE_GAP, (end - start) / 16));
+  const pages = paged && boxes.length > PAGE_RANGES && end - start > pageGap &&
     mesh.isMesh && !mesh.material.transparent && plainHooks(mesh) ? [] : null;
   if (pages) {
     mesh.material = [mesh.material];
@@ -409,7 +412,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
       if (first === stop) continue;
       const last = seek(stop - 1, first, -1, view, shadow) + 1;
       const from = boundary(first);
-      if (!page || from - boundary(page.last) >= PAGE_GAP) {
+      if (!page || from - boundary(page.last) >= pageGap) {
         page = pages[draws.length] ??= { materialIndex: 0 };
         page.first = first;
         page.start = from;
@@ -421,8 +424,13 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   }
   function trimPage(page, frustum) {
     const first = seek(page.first, page.last, 1, frustum, null);
-    const last = first === page.last ? first : seek(page.last - 1, first, -1, frustum, null) + 1;
-    draw(first, last);
+    if (first === page.last) {
+      // WebGL still submits a zero-length draw at a group's own edge.
+      // Put the empty window outside the group when another page exists.
+      const edge = page.first === lo ? hi : lo;
+      return draw(edge, edge);
+    }
+    draw(first, seek(page.last - 1, first, -1, frustum, null) + 1);
   }
   // One frustum's saved span is already part of the union. Only the
   // other frustum can extend it. An empty span leaves both ends open.
