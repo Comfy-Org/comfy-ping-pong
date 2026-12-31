@@ -1,5 +1,6 @@
 import { IcosahedronGeometry } from 'three';
 import { packedTriangleRanges } from '../../shared/StaticRange.js';
+import { edgeFrame } from '../frame.js';
 import { Flat } from '../geometry.js';
 import { FRONTAGE as tone } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
@@ -86,7 +87,7 @@ function island(bay, lamp, turf, shrubs, mass, shadows, colliders, trees) {
   }
   if (bay.lot !== marketCourt) shadows.pad(x, STREET, z, 2.25, 4.37, yaw, 0.38, 0.45);
   if (lamp) light(bay, mass, shadows, colliders);
-  else trees.push({ id: seed, at: [x, z], size: 0.68, clearance: 2.65 });
+  else if (trees) trees.push({ id: seed, at: [x, z], size: 0.68, clearance: 2.65 });
   for (const side of [-1, 1]) {
     const [a, b] = at(0, side * 1.3);
     shadows.disc(a, STREET, b, 0.51, 1.08, 0.56);
@@ -170,6 +171,127 @@ export function parkingAreas(areas) {
   return { flat, sizes: ranges.sizes };
 }
 
+// Short courts have a single through lane, or take access directly
+// from an aisle outside the mapped footprint. Fit their shoulders from
+// the surveyed edge. Keep these ranks independent of car and tree sites.
+function compactLots(areas, avenues, { paving, stops, beds, mass, turf, shrubs, shadows }) {
+  const drains = [];
+  function edge(id, index, offset, inset) {
+    const { ring } = areas.find(a => a.id === id);
+    const { point } = edgeFrame(ring[index], ring[(index + 1) % ring.length]);
+    // The east lip of the rounded court runs due south between the
+    // two arcs in SaintPauls.courtWalk. Start the pan at its toe.
+    const at = id === 407837883 && index === 1
+      ? (t, d) => [236.37 + 0.197 - d, ring[index][1] + offset + t]
+      : (t, d) => point(offset + t, -inset - d);
+    const [x, z] = at(0, 0), [a, b] = at(1, 0);
+    // The rounded court is paved with the street asphalt. Its paint
+    // belongs over that layer, not under the road with the other bays.
+    const street = id === 407837883;
+    const loading = id === 407836630;
+    const paint = street ? avenues.white : avenues.stalls;
+    const stripe = (t, d, u, v) => paint.ribbon([at(t, d), at(u, v)], 0.1, false);
+    const turn = Math.atan2(z - b, a - x);
+    const site = (t, d, parallel = false) => {
+      const [x, z] = at(t, d);
+      const yaw = turn + (parallel ? Math.PI / 2 : 0);
+      return { x, z, yaw, side: -1, lot: id, seed: (id + Math.round(t * 100) * 65537) >>> 0,
+        at: parallel ? (u, v) => at(t + v, d - u) : (u, v) => at(t + u, d + v) };
+    };
+    const plant = bay => {
+      island(bay, false, turf, shrubs, mass, shadows);
+      beds.push(bay);
+    };
+    // The curved court already has a kerb. Use just the pan there
+    // and keep the loading apron flush all the way to the building.
+    const raised = !street && !loading;
+    // Jointed back curb and a shallow concrete pan. One metre of
+    // channel replaces a whole section of pan at the low point.
+    function gutter(start, end) {
+      const middle = (start + end) / 2;
+      drains.push(site(middle, 0.415, true));
+      const count = Math.round((end - start) / 1.55);
+      const pitch = (end - start) / count;
+      const strip = (l, r, d, e) => [at(l, d), at(r, d), at(r, e), at(l, e)];
+      for (let j = 0; j < count; j++) {
+        const l = start + j * pitch, r = l + pitch;
+        if (raised) {
+          const foot = strip(l, r, 0, 0.197);
+          mass.loft(foot, foot, 0, 0.102, tone.cornice);
+          mass.loft(foot, strip(l + 0.009, r - 0.009, 0.012, 0.175),
+            0.102, 0.133, j % 3 ? tone.precast : tone.roofs[2], { cap: true });
+        }
+        for (const [p, q] of [[l, Math.min(r, middle - 0.505)], [Math.max(l, middle + 0.505), r]]) {
+          if (q - p < 0.02) continue;
+          mass.loft(strip(p, q, 0.197, 0.633), strip(p + 0.006, q - 0.006, 0.202, 0.62),
+            0, 0.01, tone.roofs[3], { cap: true });
+        }
+      }
+      if (raised) shadows.patch(0, STREET, 0, 0, [[strip(start, end, 0.16, 0.2), 0.48],
+        [strip(start, end, 0.1, 0.28), 0.16], [strip(start, end, 0, 0.42), 0]], 0.016);
+    }
+    return { site, stripe, gutter, plant, street, loading };
+  }
+
+  // Keep the gap opposite the cross drive open. Short planting islands
+  // replace full-height trees next to the walls and at the turning ends.
+  function rank(run, count, islands) {
+    const { site, stripe, plant, street } = run;
+    for (let i = 0; i < count; i++) {
+      const l = 2.8 * i, r = l + 2.8;
+      const bay = site(l + 1.4, 2.37);
+      if (islands.includes(i)) {
+        plant(bay);
+        continue;
+      }
+      if (!i || islands.includes(i - 1)) stripe(l, 0, l, 4.74);
+      stripe(r, 0, r, 4.74);
+      stripe(l, 0.05, r, 0.05);
+      if (!street) paving.bay(bay);
+      stops.push(bay);
+    }
+  }
+  rank(edge(400696242, 0, 1.75, 0.23), 16, [0, 8, 15]);
+  rank(edge(400696242, 0, 51.6, 0.23), 2, []);
+  rank(edge(400696242, 0, 63.6, 0.23), 2, [1]);
+  // Keep a straight, unbroken route to the side entrance. Hatch
+  // the shoulders only, leaving a clear three-metre central walk.
+  const { stripe } = edge(400696242, 0, 60.4, 0.23);
+  for (const sign of [-1, 1]) {
+    stripe(sign * 1.5, 0, sign * 1.5, 4.74);
+    for (let i = 0; i < 5; i++) stripe(sign * 1.5, i * 0.86, sign * 3.2, i * 0.86 + 1.27);
+  }
+  rank(edge(408624622, 1, 0.55, 0.2), 7, [0, 6]);
+  rank(edge(407837883, 3, 3.3, 0.56), 3, []);
+
+  // In the narrow strips, turn the wheel tracks along the drive.
+  // Short returns mark the manoeuvring side, with no stop across it.
+  function parallel(run, count, bedFirst) {
+    const { site, stripe, gutter, plant, street, loading } = run;
+    const width = loading ? 2.22 : 2.49;
+    const lip = 0.64 + width;
+    const start = bedFirst ? 4.9 : 0, end = start + count * 6.2;
+    plant(site(bedFirst ? 2.42 : end + 2.48, loading ? 1.46 : 1.55, true));
+    gutter(start, end);
+    stripe(start, 0.69, end, 0.69);
+    for (let i = 0; i <= count; i++) {
+      const t = start + i * 6.2;
+      stripe(t, 0.64, t, lip);
+      stripe(t - (i ? 0.54 : 0), lip - 0.05, t + (i < count ? 0.54 : 0), lip - 0.05);
+      if (i === count || street) continue;
+      paving.bay(site(t + 3.1, lip - width / 2, true), undefined, width, 6.2);
+    }
+  }
+  parallel(edge(407836632, 2, 0.4, 0.38), 2, true);
+  parallel(edge(407836632, 0, 4.55, 0.12), 2, false);
+  parallel(edge(407602265, 2, 1.15, 0.54), 3, false);
+  parallel(edge(407837883, 1, 0.4, 0), 1, true);
+  // The long leg of the L-shaped lot narrows by the loading door.
+  // Stop the island and the last stripe before the roller shutter.
+  parallel(edge(407836630, 4, 7.1, -0.12), 1, true);
+  return drains;
+}
+
 export function surfaceLots(plan, avenues, { mass, turf, shrubs, shadows, colliders, kerbs, roadway }) {
   const { rows, entrances } = lotPlan(plan, avenues, [kerbs, roadway, turf, avenues.crossingBed]);
   const { stalls, trees, bays } = avenues;
@@ -224,6 +346,7 @@ export function surfaceLots(plan, avenues, { mass, turf, shrubs, shadows, collid
       if (paving.bay(bay, paint.get(bay))) stops.push(bay);
     }
   }
+  const drains = compactLots(plan.areas, avenues, { paving, stops, beds, mass, turf, shrubs, shadows });
   const detailed = sites => sites.filter(e => e.lot !== marketCourt);
-  return { paving, fittings: lotFittings(stops, detailed(entrances), detailed(beds), detailed(lamps), shadows) };
+  return { paving, fittings: lotFittings(stops, detailed(entrances), detailed(beds), detailed(lamps), shadows, drains) };
 }
