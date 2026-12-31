@@ -241,6 +241,20 @@ function porchWalk(mass, ring, { landings, borders, trees }, garden, hedgerows, 
   trees.push({ id: -69124, at: [257.68, 436.87], size: 0.86, clearance: 3.1 });
 }
 
+// Where the lane behind the deck splits, the three road ribbons left
+// a sharp wedge of bare ground. Round the ends inside the lane edges
+// and carry the asphalt from each centreline to the new stonework.
+function serviceFork(stem, branch, { brick, borders }, asphalt, kerbs, mass) {
+  const corners = [[244.12, 301.23], [245.29, 310.85], [238.76, 309.34], [242.52, 304.42]];
+  const island = corners.flatMap((p, i) => {
+    const trim = q => edgeFrame(p, q).point(1.38);
+    return bend(trim(corners.at(i - 1)), p, trim(corners[(i + 1) % corners.length]));
+  });
+  asphalt.shape([...stem, ...branch.pts], [island]);
+  brick.shape(island);
+  gutterPan(mass, courtRim(island, 1, kerbs, mass, borders, true));
+}
+
 export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphalt, mass, garden) {
   const { brick, walks, grass, borders, landings, trees, white, yellow } = avenues;
   const road = id => roads.find(r => r.id === id);
@@ -279,7 +293,16 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   const exitLip = driveLip(road(1071193924), exit, merge, 1, true);
   // Fan the concrete threshold between the two curbs, with a
   // transverse cut where the gate lanes open into the turning court.
+  const apronEdge = edgeFrame(inner[2], outer[4]);
   walks.shape([...inner.slice(0, 3), ...outer.slice(0, 5).reverse()]);
+  // Cut both running lanes off the same skew joint. Return the
+  // central division through the apron on the axis of the gate pier.
+  const apronCut = u => apronEdge.point(u * apronEdge.length);
+  const stripe = (u, half) => [throat.point(u * throat.length - half), throat.point(u * throat.length + half),
+    apronCut(u + half / apronEdge.length), apronCut(u - half / apronEdge.length)];
+  for (const u of [0.25, 0.5, 0.75]) {
+    mass.block(stripe(u, 0.025).reverse(), { top: 0.012, tone: FRONTAGE.roofs[1], edges: false });
+  }
   // Round the service mouth into the flare. Leave the garage lane
   // open on the west, where its asphalt ends at the short return.
   // The eastern curb runs all the way back to the straight approach.
@@ -296,14 +319,35 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   const shortReturn = bend(inner[1], atGate.point(atGate.length + 1.22), heel);
   const longReturn = bend(entry.point(0, -half), entry.point(-4.76, -half), inner[6]);
   asphalt.shape([...shortReturn, entry.point(0, half), ...longReturn, ...inner.slice(2, 6).reverse()]);
-  rim([inner[0], ...shortReturn], -1);
-  const firstBank = rim([...longReturn, ...inner.slice(7), ...nearLip], -1);
+  // Pick up the lane curb behind the garage where it turns into
+  // the gate. The stone tapers to grade at the two apron joints.
+  const heelTurn = bend(heel, [245.44, 318.32], [243.73, 317.72]);
+  rim([inner[0], ...shortReturn, ...heelTurn.slice(1)], -1);
+  asphalt.shape([...heelTurn, [246.85, 316.7]]);
+  // Keep the east gutter continuous past the utility apron. Blend
+  // the two straight offsets at the change of bearing in the lane.
+  const lane = edgeFrame(stem[1], stem[2]);
+  const laneEdge = [
+    lane.point(lane.length, -half),
+    ...bend(lane.point(1.16, -half), lane.point(0, -half), entry.point(entry.length - 1.16, -half)),
+  ];
+  const shoulderLine = [...laneEdge, ...longReturn, ...inner.slice(7), ...nearLip];
+  asphalt.shape([...stem, ...laneEdge, longReturn[0]]);
+  serviceFork(stem, road(1493537485), avenues, asphalt, kerbs, mass);
+  const firstBank = rim(shoulderLine, -1);
   const secondBank = rim([...farLip.slice().reverse(), straight, exit, ...exitLip], -1);
   gutterPan(mass, firstBank.slice(1, -1));
   gutterPan(mass, secondBank.slice(1, -1));
 
-  brick.shape([[243.21, 317.72], [243.73, 317.72], ...shortReturn.slice().reverse(), inner[0]]);
-  brick.shape([...longReturn, ...inner.slice(7), ...nearLip, [271.54, 327.15], [267.69, 324.01], [253.76, 318.41]]);
+  brick.shape([[243.21, 317.72], ...heelTurn.slice(1).reverse(), ...shortReturn.slice().reverse(), inner[0]]);
+  // Meet the lawn along its two surveyed edges. Stop at the
+  // returning brick wall rather than clipping the service yard.
+  brick.shape([...shoulderLine, [275, 328], [269, 320], [268.2, 300],
+    [262.66, 300.26], [262.47, 296.31], [256.55, 296.38], [256.56, 299.39], [251.54, 299.43]]);
+  // A flush ribbon of concrete turns to the service doors, leaving
+  // clear brick between the apron and the curved approach gutter.
+  walk(landings, [[250.84, 299.57], [252.38, 311.28], [253.98, 317.3],
+    [262.74, 317.3], [262.74, 314.46]], 1.92);
   // A continuous brick field wraps the stepped wall. The two walks
   // leave the store on axis, then turn towards the mapped crossing.
   const cumberland = road(403879018);
