@@ -9,7 +9,7 @@ import { streetShelterId, transitIslandId } from '../src/cities/norfolk/TransitL
 import { platformRise } from '../src/cities/norfolk/MonticelloLayout.js';
 import { STREET } from '../src/cities/norfolk/landmarks/Podium.js';
 import { Parts } from '../src/cities/norfolk/landmarks/parts.js';
-import { Flat, Massing } from '../src/cities/norfolk/geometry.js';
+import { BlockMassing, Flat, Massing } from '../src/cities/norfolk/geometry.js';
 import { Shadows } from '../src/cities/norfolk/Shadows.js';
 import { AvenueSlabs, sidewalkSites } from '../src/cities/norfolk/props/BrambletonWalk.js';
 import { casting, indexedCasting } from '../src/cities/norfolk/props/Casting.js';
@@ -639,7 +639,7 @@ test('tower glazing shares exact pane corners and skips intervening blocks in on
 });
 
 test('downtown block faces retain shadow casters while outlines skip hidden sites in order', async () => {
-  const street = { group: new Group() }, mass = new Massing();
+  const street = { group: new Group() }, mass = new BlockMassing(), original = new Massing();
   const chunks = streetChunks(street, new Shadows(), [], mass);
   const builders = await chunks.prefetchId('buildings');
   assert.equal(builders, await chunks.prefetchId('outlines'));
@@ -647,13 +647,25 @@ test('downtown block faces retain shadow casters while outlines skip hidden site
 
   // A camera covering the two western sites should skip the middle entry.
   for (const x of [-50, 10, -110]) {
-    mass.block([[x, 0], [x + 5, 0], [x + 5, 5], [x, 5]], { top: 10, tone: TONES.plain[0] });
+    for (const batch of [mass, original]) batch.block([[x, 0], [x + 5, 0], [x + 5, 5], [x, 5]], { top: 10, tone: TONES.plain[0] });
   }
   const { group: blocks } = await chunks.preloadId('buildings', mass);
   const { group: lines } = await chunks.preloadId('outlines', mass);
   assert.deepEqual(street.group.children, [blocks, lines]);
   assert.ok(blocks.castShadow && blocks.receiveShadow && lines.isLineSegments);
   assert.equal(lines.renderOrder, 1);
+  assert.deepEqual(lines.geometry.attributes.position.array, original.edges().attributes.position.array);
+  const source = original.geometry();
+  const { index: faces, attributes } = blocks.geometry;
+  assert.ok(attributes.position.count < faces.count);
+  assert.equal(faces.count, source.attributes.position.count);
+  for (const [name, attr] of Object.entries(source.attributes)) {
+    for (let i = 0; i < faces.count; i++) {
+      for (let j = 0; j < attr.itemSize; j++) {
+        assert.equal(attributes[name].array[faces.getX(i) * attr.itemSize + j], attr.array[i * attr.itemSize + j], name);
+      }
+    }
+  }
   for (const id of chunks.chunks.keys()) {
     if (id !== 'buildings' && id !== 'outlines') chunks.chunks.delete(id);
   }
@@ -668,9 +680,9 @@ test('downtown block faces retain shadow casters while outlines skip hidden site
   assert.deepEqual(drawn(), [...site(0), ...site(2)]);
   chunks.update(position, east, west);
   assert.deepEqual(drawn(), site(1));
-  assert.equal(blocks.geometry.drawRange.count, blocks.geometry.attributes.position.count);
+  assert.deepEqual(blocks.geometry.drawRange, { start: 0, count: faces.count });
   chunks.update(position, east);
-  assert.equal(blocks.geometry.drawRange.count, blocks.geometry.attributes.position.count / 3);
+  assert.deepEqual(blocks.geometry.drawRange, { start: faces.count / 3, count: faces.count / 3 });
 });
 
 test('Boush and Charlotte stage one road layout and keep both road layers in paint order', async t => {

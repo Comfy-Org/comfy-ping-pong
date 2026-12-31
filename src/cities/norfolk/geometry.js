@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { StaticColorTriangles } from '../shared/StaticTriangles.js';
 
 /**
  * The two kinds of shape the Norfolk scene is made of, each gathered into one piece of geometry
@@ -215,5 +216,23 @@ export class Massing {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.lines, 3));
     return g;
+  }
+}
+
+// Only the citywide batch needs paged construction. Keep the independent
+// outline list available after the faces have been handed to CityChunks.
+export class BlockMassing extends Massing {
+  faces = new StaticColorTriangles();
+
+  _corner(x, y, z, nx, ny, nz, color) {
+    this.faces.add(x, y, z, nx, ny, nz, color);
+  }
+
+  get empty() {
+    return !this.faces.count;
+  }
+
+  geometry() {
+    return this.faces.finish();
   }
 }
