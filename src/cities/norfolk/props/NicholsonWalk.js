@@ -7,9 +7,9 @@ import { banks, panels } from './WalkRuns.js';
 // Follow the face of the curb, grass on the right. Run each bank
 // continuously through its bends so only the pedestrian cuts drop.
 // The short pours share mitres with the stones on both sides of a turn.
-function bank(surfaces, mass, line) {
+function bank(surfaces, mass, line, width = 0) {
   const { borders, drains, shadows, walks } = surfaces;
-  banks(mass, borders, line, 0, [1]);
+  banks(mass, borders, line, width, [1]);
   const { stations } = borders.at(-1);
   for (let i = 1; i < stations.length; i++) {
     const a = stations[i - 1], b = stations[i];
@@ -20,6 +20,75 @@ function bank(surfaces, mass, line) {
     forkPans(mass, a, b, 1, inlets);
     for (const inlet of inlets) inletApron(mass, inlet);
   }
+}
+
+// The two shared stair paths reach the service lane on a skew. Use
+// the same stations for the curb cuts, flush concrete and opposite
+// walks. These are narrow residential crossings with no zebra paint.
+export function terraceLane(surfaces, mass, { pts, width }, rear, opposite) {
+  const { walks, grass, landings, crossingBed } = surfaces;
+  const { point } = edgeFrame(pts[9], pts[10]);
+  const half = width / 2;
+  // Carry the lawn around the hairpin and behind both rows on the
+  // inside of the bend. The asphalt layer cuts the lane out of it.
+  grass.shape([[-104, -528], [-49, -534], [-20, -536], [-9, -530],
+    [11, -508], [19, -444], [-14, -426], [-137, -469], [-144, -490]]);
+  // Join the two opposite porches along the verge. The western
+  // crossing meets the turn, the eastern one tees into a straight.
+  const { turn, row, bend } = opposite;
+  walks.ribbon([bend[0], turn, row[1]], 1.45);
+  const west = edgeFrame(turn, row[1]), east = edgeFrame(...row);
+  const cuts = [
+    { index: 1, t: 2.8, target: d => west.point(-d, -0.45) },
+    { index: 5, t: 46.6, target: d => east.point(21.45 + d, 0.725) },
+  ];
+  const sides = line => {
+    bank(surfaces, mass, line, width);
+    bank(surfaces, mass, line.slice().reverse(), width);
+  };
+  // Pick up the existing marked crossing at Salter. Stop both banks
+  // before its skew ramps and carry the end walk to the nearer heel.
+  const plates = [];
+  for (const { crossing, at, length } of landings) {
+    if (crossing !== 1304464021) continue;
+    const [x, z] = at(0, 0), [u, v] = at(length, 0);
+    plates.push([...at(length - 0.84, 0), Math.atan2(u - x, v - z)]);
+    // Clip the two triangular wedges of concrete under the end bars.
+    crossingBed.shape([at(length, -1.6), at(length, 1.6),
+      at(length + 1.12, 1.6), at(length + 1.12, -1.6)]);
+    if (z > v) walks.ribbon([bend[1], at(0, 1.21)], 1.45);
+  }
+  let run = [edgeFrame(pts[1], pts[2]).point(3.55), ...pts.slice(2, 10)];
+  for (const { index, t, target } of cuts) {
+    sides([...run, point(t - 1.36)]);
+    run = [point(t + 1.36)];
+    const [a, b] = rear.slice(index, index + 2);
+    const middle = a.map((v, k) => (v + b[k]) / 2);
+    const axis = edgeFrame(middle, point(t, -half));
+    // Broaden the end of each concrete path up to the dropped stones.
+    const toe = d => point(t - d, -half);
+    const heel = d => point(t - d, half);
+    // Flare the four apron corners to the curb ends. The flush
+    // shoulders leave room for the diagonal approach on the west.
+    for (const side of [-1, 1]) {
+      const at = (u, d) => point(t + u, side * (half + d));
+      walks.shape([at(-1.36, 0), at(1.36, 0), at(1.36, 0.31),
+        at(0.65, 0.76), at(-0.65, 0.76), at(-1.36, 0.31)]);
+    }
+    const head = d => axis.point(0, d * 0.77 / 0.92);
+    const far = d => target(d * 0.725 / 0.92);
+    for (const [from, to, files] of [[head, toe, 1], [toe, heel, 2], [heel, far, 1]]) {
+      const length = edgeFrame(from(0), to(0)).length;
+      const at = (s, d) => {
+        const p = from(d), q = to(d);
+        return p.map((v, k) => v + (q[k] - v) * s / length);
+      };
+      walks.shape([from(0.92), to(0.92), to(-0.92), from(-0.92)]);
+      landings.push({ at, length, width: 1.84, files });
+    }
+  }
+  sides([...run, ...pts.slice(10, 14)]);
+  return plates;
 }
 
 // Whitaker meets Nicholson on a skew, with different tangents on
