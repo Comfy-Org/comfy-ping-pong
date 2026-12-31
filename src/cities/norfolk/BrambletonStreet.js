@@ -549,7 +549,10 @@ function terminalShelter(mass, walks, asphalt, { colliders, street, shadows }) {
 // edging, dropping the last stone before the through sidewalk.
 function driveCurb(mass, borders, line, side) {
   banks(mass, borders, line, 0, [side]);
-  const { stations } = borders.at(-1);
+  driveGutter(mass, borders.at(-1).stations, side);
+}
+
+function driveGutter(mass, stations, side) {
   for (let i = 1; i < stations.length; i++) {
     const a = stations[i - 1], b = stations[i];
     if (side > 0) gutter(mass, b, a, true);
@@ -632,6 +635,7 @@ export function terminalCourt(roads, avenues, kerbs, asphalt, mass) {
     const stations = sections(2.3).map(at => d => at(sign * (half + d)));
     kerbs.ribbon(stations.map(at => at(0.16)), 0.66, false);
     sidewalkCurb(mass, stations, 0.32);
+    driveGutter(mass, stations, sign);
     borders.push({ stations, width: 0.32 });
   }
 
@@ -640,7 +644,7 @@ export function terminalCourt(roads, avenues, kerbs, asphalt, mass) {
   // curves for raised kerbs and carry the walk level across the rest.
   const avenue = roads.find(r => r.id === 1070277178);
   const frontage = edgeFrame(avenue.pts[1], avenue.pts[2]);
-  const street = frontage.point, gutter = avenue.width / 2 + 0.16;
+  const street = frontage.point, edgeWidth = avenue.width / 2;
   const approach = edgeFrame(mouth, walk);
   const flares = [];
   const flareWidth = 6.05, flush = 7;
@@ -652,13 +656,17 @@ export function terminalCourt(roads, avenues, kerbs, asphalt, mass) {
     const stations = flare.slice(0, flush + 1).map(at => d => at(sign * d));
     kerbs.ribbon(stations.map(at => at(0.16)), 0.68, false);
     sidewalkCurb(mass, stations, 0.32, sign > 0);
+    driveGutter(mass, stations, sign);
     borders.push({ stations, width: 0.32 });
     flares.push(flare.map(at => at(0)));
   }
   asphalt.shape([...flares[0], ...flares[1].slice().reverse()]);
   const at = inward.point;
-  walks.shape([...flares[0].slice(flush), at(2.3, -half), at(2.3, half), ...flares[1].slice(flush).reverse()]);
-  brick.shape([at(0, -half), at(0, -10), at(29, -11), at(29, -half), at(21, 1)]);
+  // Flare the concrete throat into the avenue. Keep the brick on the
+  // building side of the bend, clear of the gutter and the through walk.
+  walks.shape([...flares[0].slice(3), at(3.8, -half), at(3.8, half), ...flares[1].slice(3).reverse()]);
+  brick.shape([at(0, -half), at(0, -10), at(29, -11), at(29, -half),
+    ...cornerSections.map(section => section(-half)).reverse()]);
   // Bend the pedestrian route into the covered boarding strip. The
   // change of pitch follows the angled end wall, clear of the doors.
   const drive = roads.find(r => r.id === 757256181);
@@ -727,11 +735,15 @@ export function terminalCourt(roads, avenues, kerbs, asphalt, mass) {
   kerbs.shape([p(2.1, -lip), ...apronEdge, ...platform, p(76.42, -lip)]);
   // Pick up the expansion joints of the long concrete pour. End
   // each joint at the gutter or the asphalt, clear of the bay stripes.
-  const joint = (a, b) => {
+  const joint = (a, b, top = 0.019) => {
     const { length, rect } = face(mass, a, b);
-    mass.block(rect(0, length, 0.024, -0.024), { top: 0.012, tone: FRONTAGE.slate,
+    mass.block(rect(0, length, 0.024, -0.024), { top, tone: FRONTAGE.slate,
       roof: FRONTAGE.slate, edges: false });
   };
+  joint(flares[0][3], flares[1][3]);
+  joint(flares[0][3].map((v, i) => (v + flares[1][3][i]) / 2), at(-1.36));
+  joint(at(1.36), at(3.8));
+  joint(at(3.8, -half), at(3.8, half));
   const station = ([x, z]) => ((x - start[0]) * (turn[0] - start[0]) +
     (z - start[1]) * (turn[1] - start[1])) / lane.length;
   for (const a of [p(5.2, -12.7), p(10.4, -12.7), sweep[3](0.06), sweep[8](0.06)]) {
@@ -758,28 +770,35 @@ export function terminalCourt(roads, avenues, kerbs, asphalt, mass) {
   // Continue the concrete hardstand around the outside of the bend.
   // The existing parking row ends at the Granby service aisle. Keep
   // the back of the pour flush with that aisle and the return drive.
-  const hardstand = round([p(35.31, 5.95), ...outerTurn,
-    [...p(82, 16.4), 2.4], [...p(75, 18.6), 2.6], p(35.31, 18.6)]);
-  kerbs.shape(hardstand);
+  const left = 35.31, right = 82;
+  const rim = round([p(right, 4.2), [...p(right, 16.4), 1.98], [...p(75, 18.6), 2.6], p(56.6, 18.6)]);
+  driveCurb(mass, borders, rim, -1);
+  // Separate the three concrete pours along the camber breaks. The
+  // bottom one follows the whole arc, the top one meets the service
+  // aisle at grade. Only the exposed east corner takes a raised curb.
+  const pour = (outline, tone) => mass.block(outline.reverse(),
+    { top: 0.024, tone, roof: tone, edges: false });
+  pour([p(left, 5.95), ...outerTurn, p(right, 10.24), p(left, 10.24)], FRONTAGE.roofs[0]);
+  pour([p(left, 10.24), p(right, 10.24), p(right, 14.42), p(left, 14.42)], FRONTAGE.roofs[3]);
+  pour([p(left, 14.42), ...rim.slice(1), p(left, 18.6)], FRONTAGE.roofs[2]);
   for (let i = 1; i <= 6; i++) {
-    const t = 35.31 + i * 4.64;
-    joint(p(t, 6.28), p(t, 18.56));
+    const t = left + i * 4.64;
+    joint(p(t, 6.32), p(t, 18.12), 0.028);
   }
-  for (const i of [2, 6, 9]) {
-    const a = outerTurn[i];
-    joint(a, p(station(a), i === 9 ? 17.84 : 18.56));
+  for (const i of [2, 6, 10, 14]) {
+    const t = station(outerTurn[i]);
+    joint(outerTurn[i], p(t, 18.12 - Math.max(0, t - 74.9) * 2.2 / 7), 0.028);
   }
-  for (const d of [10.24, 14.42]) joint(p(35.31, d), p(81.96, d));
+  for (const d of [10.24, 14.42]) joint(p(left, d), p(right - 0.48, d), 0.028);
   boardingDrive(avenues, mass, drive, lane, outer, platform, path);
   walks.shape([[-114.32, -146.5], [-114.8, -136.7], [-118.8, -136.7], [-118.6, -146.5]]);
   // Run the full Brambleton landing under the curved marquee. Leave
   // the diagonal crossing and the driveway at the west end level.
-  brick.shape([street(0, -gutter), street(63, -gutter), street(63, -11), street(0, -11)]);
+  brick.shape([street(0, -edgeWidth - 0.16), street(63, -edgeWidth - 0.16), street(63, -11), street(0, -11)]);
   walks.shape([[-116.5, -126.4], [-116.6, -121.6], [-139.5, -113.9], [-146.1, -112.1],
     [-147.45, -116.48], [-124.84, -122.6], [-120.6, -126.4]]);
   // Ease the avenue shoulder out alongside the hall, then narrow it
   // ahead of the drive. The stone and brick follow the asphalt edge.
-  const edgeWidth = avenue.width / 2;
   const profile = [...flare(5.28, 12, 0, 0.56), ...flare(15, 21, 0.56, 0),
     [frontage.length - flareWidth, 0]];
   const lipLine = profile.map(([t, extra]) => d => street(t, -edgeWidth - extra - d));
@@ -787,6 +806,7 @@ export function terminalCourt(roads, avenues, kerbs, asphalt, mass) {
     street(profile[0][0], -edgeWidth + 0.4)]);
   kerbs.ribbon(lipLine.map(at => at(0.16)), 0.68, false);
   sidewalkCurb(mass, lipLine, 0.32, true, false);
+  driveGutter(mass, lipLine, -1);
   terminalVerge(brambleton.runs, profile, street, edgeWidth);
   terminalLanding(ring, landings);
 }
