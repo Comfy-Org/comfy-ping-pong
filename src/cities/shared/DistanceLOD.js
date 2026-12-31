@@ -64,8 +64,10 @@ export function chunkTierMargin(distance, level, lod) {
 // Power-of-two sizes allow masking. Keep the ring large enough for the
 // full lookback window plus the triangle currently being inserted.
 const DISTANT_FACES = 16;
+// One-time packing can afford a longer search than on-demand LOD.
+const STATIC_FACES = 80;
 const BUCKETS = 512;
-const RING = 64;
+const RING = 256;
 
 // Keep one spare per offset width. An attribute getter can start a nested
 // search, so the active table must stay out of the pool until we're done.
@@ -224,6 +226,17 @@ function cornerMatcher(positions, otherAttrs, index, count, indexBuffer) {
   };
 }
 
+function unindexedMatcher(position, other, ArrayType) {
+  return cornerMatcher(position.array, other, null, position.count, length => new ArrayType(length));
+}
+
+// A complete static batch can use the same bounded search as a visible
+// range. The caller supplies word views so even signed zero stays distinct.
+export function staticCornerIndices({ position, ...attrs }, ArrayType, wide) {
+  const reuse = unindexedMatcher(position, Object.values(attrs), ArrayType);
+  return reuse(null, wide ? STATIC_FACES : 1, false);
+}
+
 // A packed range keeps its original length, including collapsed faces, so
 // neighboring ranges never move on a tier change. Search only on first use.
 // The resulting indices are absolute and can be copied to any draw slot.
@@ -232,7 +245,7 @@ export function rangeMatcher(geometry, ArrayType) {
   const other = Object.values(attrs);
   if (geometry.index || position.itemSize !== 3 || position.isInterleavedBufferAttribute ||
       other.some(a => a.isInterleavedBufferAttribute) || Object.keys(geometry.morphAttributes).length) return;
-  const reuse = cornerMatcher(position.array, other, null, position.count, length => new ArrayType(length));
+  const reuse = unindexedMatcher(position, other, ArrayType);
   return (first, length, tier) => reuse(null, tier === 1 ? 1 : DISTANT_FACES, false, first, length);
 }
 

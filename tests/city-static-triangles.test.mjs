@@ -34,6 +34,29 @@ test('static panels retain exact attribute seams, offsets and the untouched sour
   assert.equal(result.attributes.weight.getX(9), 0.25);
 });
 
+test('wide static packing finds separated faces across ring wraps and respects attribute seams', () => {
+  // Revisit the same 80 triangles in the same order. The next match is
+  // exactly at the search limit, even as the scratch table wraps.
+  const source = new BufferGeometry(), xyz = [], uv = [];
+  for (let i = 0; i < 720; i++) {
+    const corner = i % 240;
+    xyz.push(corner, corner % 2, 1);
+    uv.push(i === 240 ? -0 : 0, i === 241 ? 0.5 : 1);
+  }
+  source.setAttribute('position', new Float32BufferAttribute(xyz, 3));
+  source.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  assert.equal(indexStaticTriangles(source), source);
+  const { index, attributes } = indexStaticTriangles(source, { wide: true });
+  assert.equal(attributes.position.count, 244);
+  assert.equal(index.count, 720);
+  for (let i = 0; i < index.count; i++) {
+    const vertex = index.getX(i);
+    assert.equal(attributes.position.getX(vertex), i % 240);
+    assert.equal(attributes.uv.getX(vertex), uv[i * 2]);
+    assert.equal(attributes.uv.getY(vertex), uv[i * 2 + 1]);
+  }
+});
+
 test('large static panels preserve indices across the 16-bit restart value', () => {
   const source = panels(16385);
   // Positions alone break even with 32-bit indices. Add a second channel.

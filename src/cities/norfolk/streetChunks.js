@@ -1,5 +1,6 @@
 import { CircleGeometry, Group, Mesh, PlaneGeometry } from 'three';
 import { staticMeshTiers } from '../shared/DistanceLOD.js';
+import { indexStaticTriangles } from '../shared/StaticTriangles.js';
 import { CityChunks } from '../shared/CityChunks.js';
 import { nearbyPartRanges, nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { streetShelterId, transitIslandId } from './TransitLayout.js';
@@ -492,16 +493,19 @@ export function streetChunks(street, shadows, benches, mass) {
         return signals;
       },
     },
-    // Each shrub and vine is one 80-triangle crown at its final height.
-    // A fixed stride trims individual plants without scanning for gaps.
+    // Most crowns have 80 triangles. Share exact corners across the curved
+    // rows while keeping both camera and shadow cuts in triangle order.
     {
       id: 'street-planting', load: fittings.load,
       bounds: { minX: -620, maxX: 630, minZ: -620, maxZ: 1060, minY: -3, maxY: 4 },
       cullRanges: true,
       rangeSize: 80,
-      build: (_, shrubs) => ({
-        group: shrubs.empty ? new Group() : shrubs.mesh(galleryShrubs(), 'Scope podium planting'),
-      }),
+      build: (_, shrubs) => {
+        if (shrubs.empty) return { group: new Group() };
+        const group = shrubs.mesh(galleryShrubs(), 'Scope podium planting');
+        group.geometry = indexStaticTriangles(group.geometry, { wide: true });
+        return { group };
+      },
     },
     // Skip unseen corners between the Myers courtyard and the eastern
     // approaches while retaining the original order of overlapping stones.
