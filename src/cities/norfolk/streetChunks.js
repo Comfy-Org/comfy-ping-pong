@@ -1,6 +1,5 @@
 import { CircleGeometry, Group, Mesh, PlaneGeometry } from 'three';
 import { quality } from '../../render/Quality.js';
-import { staticMeshTiers } from '../shared/DistanceLOD.js';
 import { indexStaticRanges } from '../shared/IndexedRanges.js';
 import { indexStaticTriangles } from '../shared/StaticTriangles.js';
 import { CityChunks } from '../shared/CityChunks.js';
@@ -121,10 +120,9 @@ function groundMesh(street, flat, material, name, tile = 1, y = STREET) {
 
 // Collect in footprint order across all districts. Split at gaps between
 // blocks and cap dense runs without adding a draw per facade.
-function buildingSurface(id, name, material, bounds, radius = 16, load = loadBlocks) {
+function buildingSurface(id, name, material, bounds, radius = 16, load = loadBlocks, cullRanges = true) {
   return {
-    id, bounds, load,
-    cullRanges: true,
+    id, bounds, load, cullRanges,
     rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, radius, 24, geometry.index?.array),
     build: (_, parts) => {
       if (parts.empty) return { group: new Group() };
@@ -238,8 +236,7 @@ export function streetChunks(street, shadows, benches, mass) {
   // Plates and tree guards have thousands of faces apiece. Keep the
   // camera-only instances out of the sun draw across these long avenues.
   const avenueFittings = { ...fittings, cullInstances: 'separate' };
-  const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, compact, tiers, rangeLOD, pack }) => ({
-    ...tiers,
+  const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, compact, rangeLOD, pack }) => ({
     id, load, bounds: { minY: y, maxY: y, ...bounds },
     cameraOnly: true, rangeLOD, cullRanges: compact ? 'compact' : true,
     rangeSize: ({ geometry }) => nearbyTriangleRanges(
@@ -247,18 +244,15 @@ export function streetChunks(street, shadows, benches, mass) {
     build: (_, flat) => {
       const group = groundMesh(street, flat, material(), name, tile, y);
       if (pack && group.isMesh) group.geometry = indexStaticTriangles(group.geometry, { wide: true });
-      return tiers && group.isMesh ? staticMeshTiers(group) : { group };
+      return { group };
     },
   });
   const roadLayer = pavingLayer(loadRoads);
   const granbyLayer = pavingLayer(loadGranby);
   const walkLayer = pavingLayer(fittings.load);
-  // Reuse exact corners across adjacent faces at 80 m and across longer
-  // runs at 220 m. Use whole-mesh tiers for localized layers.
-  const walkTiers = { midAt: 80, farAt: 220, hysteresis: 12, returnHysteresis: 12 };
   // A road batch spans the map. Choose detail per visible stretch while
   // retaining a single ordered draw for the kerbs and one for the asphalt.
-  const rangeLOD = { ...walkTiers, includeHeight: true };
+  const rangeLOD = propLOD.instanceLOD;
   const roadRanges = { radius: 12, cap: 24, compact: true, rangeLOD };
   // The courts feed several citywide layers. Limit each stretch to the
   // width of a small crossing and keep its own tier through camera turns.
@@ -362,10 +356,10 @@ export function streetChunks(street, shadows, benches, mass) {
       { minX: -710, maxX: 767, minZ: -676, maxZ: 1076 }, walkRanges),
     roadLayer('crossing-bars', 'crossings', paint, 1,
       { minX: -613, maxX: 556, minZ: -599, maxZ: 1032 }, { ...paintRanges, radius: 4, cap: 12 }),
-    // The brick walk runs from the shop row to the waterfront. Keep
-    // disconnected aprons in paint order and skip the gaps in one draw.
+    // Let each shop apron choose its walk tier independently of the
+    // waterfront. Compact the visible runs in the original paint order.
     granbyLayer('granby-promenade', 'Waterside walk herringbone', promenadeBrick, PROMENADE_TILE,
-      { minX: -249, maxX: 136, minZ: 111, maxZ: 985 }, { radius: 1.5, compact: true, tiers: walkTiers }),
+      { minX: -249, maxX: 136, minZ: 111, maxZ: 985 }, walkRanges),
     // NorthWalks contributes to each of these citywide layers. Split at
     // gaps between aprons and cap the curved median and ramp returns.
     walkLayer('shop-aprons', 'Brick walks and shop aprons', granbyPavers, 1.92,
@@ -400,8 +394,9 @@ export function streetChunks(street, shadows, benches, mass) {
         return { group };
       },
     },
+    // The small lawn can share its exact corners once at every distance.
     courtLayer('green-turf', 'MacArthur Green', plazaTurf, 96,
-      { minX: -71, maxX: 11, minZ: 283, maxZ: 372 }, { radius: 6, compact: true, tiers: walkTiers }),
+      { minX: -71, maxX: 11, minZ: 283, maxZ: 372 }, { radius: 6, compact: true, pack: true }),
     // Keep the indexed terrace borders and diagonal walk in paint order.
     // Limit a run to about one stone and its recessed sides.
     courtLayer('green-paths', 'MacArthur Green paths', greenAggregate, 3,
@@ -677,8 +672,10 @@ export function streetChunks(street, shadows, benches, mass) {
     // Include the blocks beyond the walking grid and the waterfront returns.
     buildingSurface('roof-decks', 'St Pauls and MacArthur roof decks', roofDeck,
       { minX: -660, maxX: 620, minZ: -640, maxZ: 960, minY: -2, maxY: 100 }),
+    // Granby and the east blocks now share the brick draw. Skip long
+    // gaps in the middle of the index for both the camera and the sun.
     buildingSurface('downtown-masonry', 'Downtown street masonry', streetBrick,
-      { minX: -660, maxX: 450, minZ: -640, maxZ: 1080, minY: -2, maxY: 45 }),
+      { minX: -660, maxX: 620, minZ: -640, maxZ: 1080, minY: -2, maxY: 100 }, 8, loadBlocks, 'paged'),
     buildingSurface('monticello-limestone', 'Monticello limestone', courtLimestone,
       { minX: -340, maxX: 80, minZ: -90, maxZ: 940, minY: -2, maxY: 90 }, 24),
     buildingSurface('warehouse-masonry', 'Monticello warehouse masonry', limewash,
@@ -688,7 +685,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'tower-glass', load: loadBlocks,
       bounds: { minX: -660, maxX: 620, minZ: -640, maxZ: 1080, minY: -2, maxY: 100 },
       cameraOnly: true, cullRanges: 'compact',
-      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 10, 24, geometry.index?.array),
+      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 6, 12, geometry.index?.array),
       build: ({ buildTowerGlass }, panes) => buildTowerGlass(panes),
     },
     // Separate nearby facades and cap dense roof and trim runs before
@@ -713,11 +710,17 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'granby-fronts', load: loadGranby,
       bounds: { minX: -460, maxX: 620, minZ: -470, maxZ: 960, minY: -2, maxY: 100 },
       cullRanges: true,
-      // Keep individual storefronts separate. Split the denser cast
-      // panels, arches and marquee lamps at gaps and every 96 triangles.
-      rangeSize: (mesh, shops) => mesh === shops.glass || mesh.material === streetBrick()
-        ? 2 : nearbyTriangleRanges(mesh.geometry.attributes.position.array, 64, 96),
-      build: (_, fronts) => fronts.build(STREET),
+      // Keep a pane per range for reflections. Bound the castings and
+      // marquee lights by shop bay, following the packed index in order.
+      rangeSize: (mesh, shops) => mesh === shops.glass
+        ? 2 : nearbyTriangleRanges(mesh.geometry.attributes.position.array, 8, 48, mesh.geometry.index?.array),
+      build: (_, fronts) => {
+        const shops = fronts.build(STREET);
+        for (const mesh of shops.group.children) {
+          mesh.geometry = indexStaticTriangles(mesh.geometry, { wide: true });
+        }
+        return shops;
+      },
     },
     {
       id: 'brambleton-fronts', load: loadDowntown,

@@ -416,8 +416,9 @@ export class Ground {
       addDowntown, broadcastBlock, westOffice, martin, martinsLane, addBoush, addExchangeBlock, northEdge,
       addFrontage, distantFront, facesPlaza, wallTones, bendFootprint, hagueCenter, hagueId, parishFootprint, parishId,
     } = blocks;
-    const granby = new Granby(mass);
     const streetBrick = new Parts(), washedBrick = new Parts(), limestone = new Parts();
+    // Collect the running bond with the adjoining blocks in footprint order.
+    const granby = new Granby(mass, streetBrick);
     const roofDecks = new Parts();
     const towerPanes = new Massing();
     roads.watersideBuildings(mass, streetBrick, towerPanes, shadows);

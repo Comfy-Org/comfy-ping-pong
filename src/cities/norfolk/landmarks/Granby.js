@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CORE } from '../frame.js';
-import { FRONTAGE, streetBrick, castStone, shopGlass, foyerLight, coping } from '../materials.js';
+import { FRONTAGE, castStone, shopGlass, foyerLight, coping } from '../materials.js';
 import { Parts, brickPanel } from './parts.js';
 
 const { cornice, lintel, recess, lancet, slate, shop, sky, windows, awnings, masonry } = FRONTAGE;
@@ -9,13 +9,13 @@ const { cornice, lintel, recess, lancet, slate, shop, sky, windows, awnings, mas
  * and canopies go in the city massing batch. The textured surfaces are
  * collected across both sides of the street, one mesh per material. */
 export class Granby {
-  brick = new Parts();
   formwork = new Parts();
   glass = new Parts();
   stone = new Parts();
   lamps = new Parts();
 
-  constructor(mass) {
+  constructor(mass, brick) {
+    this.brick = brick;
     this.mass = mass;
   }
 
@@ -24,8 +24,7 @@ export class Granby {
     group.name = 'Granby Street';
     group.position.y = y;
     const glass = this.glass.mesh(shopGlass(), 'Display windows');
-    group.add(this.brick.mesh(streetBrick(), 'Granby running bond'),
-      this.formwork.mesh(castStone(), 'Granby cast panels'),
+    group.add(this.formwork.mesh(castStone(), 'Granby cast panels'),
       glass, this.stone.mesh(coping(), 'Stone arches'),
       this.lamps.mesh(foyerLight(), 'Marquee lamps'));
     return { group, glass };

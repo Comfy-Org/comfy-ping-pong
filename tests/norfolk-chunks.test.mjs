@@ -348,8 +348,12 @@ test('MacArthur Green and Brambleton share one download and cull their flagstone
     assert.ok(group.receiveShadow && !group.castShadow);
   }
   const [lawn, stones, terrace, pool] = street.group.children.filter(m => m.visible);
-  const { mid, far } = chunks.get('green-turf');
-  assert.deepEqual(street.group.children.map(m => m.renderOrder), [-84, -84, -84, -83, -82, -81]);
+  assert.deepEqual(street.group.children.map(m => m.renderOrder), [-84, -83, -82, -81]);
+  const original = turf.geometry(96), expanded = lawn.geometry.toNonIndexed();
+  assert.ok(lawn.geometry.attributes.position.count < original.attributes.position.count);
+  for (const [name, attr] of Object.entries(original.attributes)) {
+    assert.deepEqual(expanded.attributes[name].array, attr.array, name);
+  }
   const park = new Box3(new Vector3(-80, -3, 270), new Vector3(20, 0, 420));
   const court = new Box3(new Vector3(-80, -3, -250), new Vector3(0, 0, -170));
   const position = { x: -30, z: 340 };
@@ -366,11 +370,12 @@ test('MacArthur Green and Brambleton share one download and cull their flagstone
   assert.equal(terrace.geometry.index.getX(0), 0);
   const apron = new Box3(new Vector3(-62, -2, 333), new Vector3(-58, 0, 335));
   checkPavingTiers(chunks, terrace, apron, { midAt: 48, farAt: 128 });
-  const { max } = chunks.chunks.get('green-turf').box;
-  for (const [offset, expected] of [[90, lawn], [94, mid], [230, mid], [234, far], [210, far], [205, mid], [65, lawn]]) {
-    chunks.update({ x: max.x + offset, z: position.z }, park);
-    for (const mesh of [lawn, mid, far]) assert.equal(mesh.visible, mesh === expected);
-    assert.equal(expected.geometry.drawRange.count, turf.at.length / 3);
+  const index = lawn.geometry.index;
+  for (const offset of [0, 94, 234, 205, 65]) {
+    chunks.update({ x: position.x + offset, z: position.z }, park);
+    assert.ok(lawn.visible);
+    assert.equal(lawn.geometry.index, index);
+    assert.equal(lawn.geometry.drawRange.count, turf.at.length / 3);
   }
 });
 
@@ -535,7 +540,7 @@ test('east blocks and walks share the layout and keep crossing stones identical 
   assert.ok(east.isKindred(block.id));
   const footprint = east.kindredFootprint(block);
   const { Granby } = await chunks.prefetchId('granby-fronts');
-  const shops = new Granby(mass), glass = new Massing(), decks = new Parts();
+  const shops = new Granby(mass, new Parts()), glass = new Massing(), decks = new Parts();
   east.kindred(shops, block, glass, decks, shadows);
   assert.ok(!shops.brick.empty && !glass.empty && !decks.empty);
   const layers = new Map([
@@ -897,7 +902,7 @@ test('Granby shares its frontage download with the promenade and trims each bric
   district.libraryWalk(plan, avenues, mass, kerbs, roadway);
   district.financialWalk(plan, avenues, mass, kerbs, roadway);
   assert.ok(avenues.promenade.at.length > initial);
-  const { group, mid, far } = await chunks.preloadId(id, avenues.promenade);
+  const { group } = await chunks.preloadId(id, avenues.promenade);
   assert.equal(await chunks.prefetchId(fronts), district);
   assert.equal(chunks.get(fronts), undefined);
   const { box } = isolateChunk(chunks, id);
@@ -906,35 +911,51 @@ test('Granby shares its frontage download with the promenade and trims each bric
   const row = new Box3(new Vector3(-188, -2, 272), new Vector3(-110, 0, 425));
   const drive = new Box3(new Vector3(-120, -2, 833), new Vector3(123, 0, 965));
   const gap = new Box3(new Vector3(50, -2, 130), new Vector3(100, 0, 320));
-  const tiers = [group, mid, far];
-  const distinct = [];
-  for (const [distance, tier] of [[0, 0], [92, 0], [93, 1], [232, 1], [233, 2],
-    [209, 2], [208, 1], [69, 1], [68, 0], [300, 2]]) {
-    const position = { x: -160, z: box.min.z - distance };
-    chunks.update(position, gap, drive);
-    assert.ok(tiers.every(mesh => !mesh.visible));
-    chunks.update(position, row, drive);
-    const mesh = tiers[tier];
-    assert.deepEqual(tiers.map(m => m.visible), tiers.map(m => m === mesh));
-    assert.equal(mesh.renderOrder, -77);
-    const { index, drawRange, attributes } = mesh.geometry;
-    const count = drawRange.count;
-    assert.ok(count > 0 && count < index.count);
-    const corners = index.array.subarray(0, count);
-    distinct[tier] = new Set(corners).size;
-    assert.equal(count, group.geometry.drawRange.count);
-    for (const attr of [attributes.position, attributes.uv]) {
-      for (const [i, corner] of corners.entries()) {
-        const original = group.geometry.index.getX(i);
-        for (let j = 0; j < attr.itemSize; j++) {
-          assert.equal(attr.array[corner * attr.itemSize + j], attr.array[original * attr.itemSize + j]);
-        }
-      }
-    }
+  const { index, drawRange } = group.geometry;
+  const position = { x: -160, z: 116 };
+  chunks.update(position, gap, drive);
+  assert.equal(group.visible, false);
+  chunks.update(position, row, drive);
+  assert.ok(group.visible && drawRange.count > 0 && drawRange.count < index.count);
+  assert.equal(group.renderOrder, -77);
+  for (const [x, z] of [[-160, 116], [-118, 749]]) {
+    const view = new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
+    checkPavingTiers(chunks, group, view, { midAt: 48, farAt: 128 });
+    assert.equal(group.geometry.index, index);
   }
-  assert.ok(distinct[0] > distinct[1] && distinct[1] > distinct[2]);
   chunks.update({ x: 0, z: 900 }, drive);
   assert.ok(group.visible && group.geometry.drawRange.count > 0);
+});
+
+test('Granby and Charlotte share ordered brick faces with Saint Pauls and east-edge blocks', async t => {
+  stubStreetCanvas(t);
+  const mass = new Massing(), chunks = streetChunks({ group: new Group() }, new Shadows(), [], mass);
+  const { Granby, granbyCorners } = await chunks.prefetchId('granby-fronts');
+  const { eastEdge } = await chunks.prefetchId('street-kerbs');
+  const { addDowntown } = await chunks.prefetchId('buildings');
+  const bricks = new Parts(), shops = new Granby(mass, bricks);
+  const surfaces = { glass: new Massing(), decks: new Parts(), shingles: new Parts(), formwork: shops.formwork };
+  assert.ok(granbyCorners(shops, building(408624610), surfaces.glass, surfaces.decks));
+  const corner = bricks.list.length;
+  assert.ok(addDowntown(mass, building(407402136), bricks, surfaces));
+  const court = bricks.list.length;
+  assert.ok(eastEdge(shops, surfaces, building(1390753081)));
+  assert.ok(corner > 0 && court > corner && bricks.list.length > court);
+  const { group: walls } = await chunks.preloadId('downtown-masonry', bricks);
+  const { group, glass } = await chunks.preloadId('granby-fronts', shops);
+  assert.equal(glass, group.getObjectByName('Display windows'));
+  assert.ok(chunks.chunks.get('downtown-masonry').box.containsBox(new Box3().setFromObject(walls)));
+  const batches = [bricks, shops.formwork, shops.glass, shops.stone, shops.lamps];
+  const meshes = [walls, ...group.children];
+  assert.equal(meshes.length, batches.length);
+  for (const [i, mesh] of meshes.entries()) {
+    const source = batches[i].mesh(mesh.material).geometry;
+    assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count, mesh.name);
+    const expanded = mesh.geometry.toNonIndexed();
+    for (const [name, attr] of Object.entries(source.attributes)) {
+      assert.deepEqual(expanded.attributes[name].array, attr.array, mesh.name + ' ' + name);
+    }
+  }
 });
 
 test('Granby and Brambleton collect frontage panels before installation and trim by site', async t => {
@@ -951,19 +972,21 @@ test('Granby and Brambleton collect frontage panels before installation and trim
   assert.ok(avenues.trees.length > trees);
   assert.equal(street.group.children.length, 0);
 
-  const granby = new Granby(mass), brambleton = new Brambleton(mass, new Parts());
+  const bricks = new Parts(), granby = new Granby(mass, bricks);
+  const brambleton = new Brambleton(mass, new Parts());
   for (const parts of [granby.brick, granby.formwork, granby.glass, granby.stone, granby.lamps]) {
     for (const z of [180, 186, 300]) parts.add(new PlaneGeometry(2, 2), -170, 3, z);
   }
   for (const parts of [brambleton.brickwork, brambleton.shingles]) {
     for (const x of [-225, -217]) parts.add(new PlaneGeometry(2, 2), x, 4, -150);
   }
+  const { group: walls } = await chunks.preloadId('downtown-masonry', bricks);
   const { group, glass } = await chunks.preloadId(shops, granby);
   assert.equal(glass, group.getObjectByName('Display windows'));
   assert.equal(chunks.get(avenue), undefined);
   const { group: fronts } = await chunks.preloadId(avenue, brambleton);
   for (const key of chunks.chunks.keys()) {
-    if (key !== shops && key !== avenue) chunks.chunks.delete(key);
+    if (key !== shops && key !== avenue && key !== 'downtown-masonry') chunks.chunks.delete(key);
   }
   const position = { x: -170, z: 180 };
   const view = new Box3(new Vector3(-172, -2, 178), new Vector3(-168, 6, 182));
@@ -971,7 +994,8 @@ test('Granby and Brambleton collect frontage panels before installation and trim
   chunks.update(position, view);
   assert.ok(fronts.children.every(mesh => !mesh.visible));
   assert.equal(glass.geometry.drawRange.count, 6);
-  assert.equal(group.getObjectByName('Granby running bond').geometry.drawRange.count, 6);
+  assert.ok(!group.children.some(mesh => mesh.material === walls.material));
+  assert.equal(walls.geometry.drawRange.count, 12);
   assert.equal(group.getObjectByName('Granby cast panels').geometry.drawRange.count, 12);
   chunks.update(position, view, shadow);
   assert.ok(fronts.visible && fronts.children.every(mesh => mesh.visible));
