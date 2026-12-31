@@ -154,13 +154,41 @@ function flushReturn(mass, outer, inner) {
   }
 }
 
-// Kerb inlets face the lane. The iron throat and cleanout cover lie
-// on the existing bevel, with a shallow concrete pan below the slot.
-function scupper(mass, a, b, depth = 0.43) {
-  const { band, panel, point } = face(mass, a, b);
-  const pan = d => [point(0.16 + d, depth - d), point(1.58 - d, depth - d),
-    point(1.84 - d, -0.03 + d), point(-0.1 + d, -0.03 + d)];
-  mass.loft(pan(0), pan(0.022), 0, 0.018, cornice, { cap: true });
+// The granite is laid by plazaApproach. Follow its two straight runs
+// and centre each twin casting on a stone joint. Replace two pours at
+// each inlet so the gutter shoulders can fall into the iron grates.
+function arcadeGutter(mass, curbLine) {
+  const station = x => d => [x, curbLine(x) + d];
+  for (const [left, right, drains] of [[-67, -32, [5, 20]], [-32, -14.7, [9]]]) {
+    const run = edgeFrame(station(left)(0), station(right)(0));
+    const count = Math.round(run.length / 1.55), pitch = (right - left) / count;
+    const at = j => station(left + j * pitch);
+    let start = 0;
+    for (const j of drains) {
+      gutter(mass, at(start), at(j - 1), true);
+      const t = run.length * j / count;
+      const f = face(mass, run.point(t - 0.87), run.point(t + 0.87));
+      const cut = d => offset => f.point(d, -offset);
+      gutter(mass, at(j - 1), cut(0), true);
+      scupper(mass, f);
+      gutter(mass, cut(f.length), at(j + 1), true);
+      start = j + 1;
+    }
+    gutter(mass, at(start), at(count), true);
+  }
+}
+
+function scupper(mass, f) {
+  const { band, panel, rect } = f;
+  const pan = d => rect(d, 1.74 - d, 0.437 - d, 0);
+  band(0, 1.74, 0, 0.005, 0.465, slate);
+  mass.loft(pan(0), pan(0.009), 0.005, 0.018, FRONTAGE.roofs[1], { cap: true });
+  for (const [l, r] of [[0.009, 0.205], [0.815, 0.925], [1.535, 1.731]]) {
+    mass.loft(rect(l, r, 0.428, 0.066), rect(l + 0.019, r - 0.019, 0.389, 0.082),
+      0.018, 0.035, cornice, { cap: true });
+  }
+  band(0.205, 1.535, 0.018, 0.032, 0.408, slate, 0.386);
+  inletGrates(mass, f);
   band(0.12, 1.62, 0.018, 0.021, 0.107, FRONTAGE.roofs[1], 0.028);
   band(0.12, 1.62, 0.018, 0.092, 0.034, FRONTAGE.tires, -0.03);
   band(0.065, 1.675, 0.092, 0.122, 0.064, slate, -0.284);
@@ -303,13 +331,7 @@ function serviceCourts({ brick, walks, grass, landings }, kerbs, asphalt, mass) 
   const curbLine = x => x <= bend[0] ? lane(x) : lane(bend[0]) + (x - bend[0]) * slope;
   // Follow the raised kerb to the first apron. The lowered stones
   // take over the joint spacing across the two drives.
-  const cuts = [-67, -32, -14.7].map(x => d => [x, curbLine(x) + d]);
-  for (let i = 1; i < cuts.length; i++) gutter(mass, cuts[i - 1], cuts[i]);
-  for (const x of [-60, -37, -18]) {
-    const a = [x, curbLine(x)], b = [x + 2, curbLine(x + 2)];
-    scupper(mass, a, b);
-    inletGrates(mass, face(mass, a, b));
-  }
+  arcadeGutter(mass, curbLine);
   const drives = [[-11.96, -1.52, 2, 2.74, 0.48], [-0.56, 9.89, 3, 0.48, 2.74]];
   for (const [left, right, bays, west, east] of drives) {
     driveSill(mass, curbLine, bend[0], left, right, bays, west, east);
