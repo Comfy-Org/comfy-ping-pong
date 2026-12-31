@@ -1482,14 +1482,14 @@ test('lamp globes and Town Point mesh seats skip only identical LOD tiers', asyn
   const iron = furniture.group.getObjectByName('Town Point twin pendants');
   const [near, mid, far, distant] = levelsThrough(iron.geometry, 3);
   assert.equal(new Set([near, mid, far, distant]).size, 4);
-  isolateChunk(chunks, 'town-point-furniture');
+  assert.equal(isolateChunk(chunks, 'town-point-furniture').separate, true);
   const view = new Box3().setFromObject(iron);
   const pole = new Matrix4();
   iron.getMatrixAt(0, pole);
   const { x, z } = new Vector3().setFromMatrixPosition(pole);
   for (const [offset, tier] of [
-    [0, near], [90, near], [94, mid], [230, mid], [235, far], [330, far], [335, distant],
-    [300, distant], [294, far], [210, far], [205, mid], [70, mid], [65, near],
+    [0, near], [43, near], [45, mid], [91, mid], [93, far], [171, far], [173, distant],
+    [137, distant], [135, far], [69, far], [67, mid], [21, mid], [19, near],
   ]) {
     chunks.update({ x, y: view.max.y + offset, z }, view);
     assert.ok(iron.geometry === tier, `lamp tier at ${offset} m`);
@@ -1523,8 +1523,8 @@ test('Monticello lights preserve verge footprints and stop only at identical LOD
   const { group } = await chunks.preloadId(id, platform.lamps);
   assert.equal((await chunks.preloadId(id)).group, group);
   assert.equal(discs.mock.callCount(), 1);
-  const { box, perPass, instanceLOD } = isolateChunk(chunks, id);
-  assert.equal(perPass, true);
+  const { box, separate, instanceLOD } = isolateChunk(chunks, id);
+  assert.equal(separate, true);
   const [twins, verge, pendants, globes] = group.children;
   assert.equal(globes.count, 6);
   for (const [mesh, limit] of [[twins, 'far'], [verge, 'mid'], [pendants, 'mid'], [globes, false]]) {
@@ -1539,8 +1539,8 @@ test('Monticello lights preserve verge footprints and stop only at identical LOD
   }
   const [near, mid, far] = levelsThrough(twins.geometry, 2);
   const slice = z => new Box3(new Vector3(-87, -2, z - 1), new Vector3(-82, 4, z + 1));
-  for (const [offset, tier] of [[0, near], [90, near], [94, mid], [230, mid], [235, far],
-    [340, far], [210, far], [206, mid], [70, mid], [66, near]]) {
+  for (const [offset, tier] of [[0, near], [43, near], [46, mid], [91, mid], [95, far],
+    [175, far], [69, far], [66, mid], [21, mid], [18, near]]) {
     chunks.update({ x: -86 + offset, z: 206 }, slice(206));
     assert.equal(twins.count, 1);
     assert.equal(twins.geometry, tier);
@@ -1680,8 +1680,8 @@ test('Monticello stages the platform once and preserves distant reuse only where
   const [near, , far, distant] = levelsThrough(flags.geometry, 3);
   assert.notEqual(far, distant);
   const view = new Box3().setFromObject(flags);
-  for (const [offset, expected] of [[0, near], [230, near], [235, far], [330, far], [336, distant],
-    [300, distant], [294, far], [210, far], [206, near]]) {
+  for (const [offset, expected] of [[0, near], [91, near], [94, far], [171, far], [174, distant],
+    [137, distant], [135, far], [69, far], [66, near]]) {
     chunks.update({ x: view.max.x + offset, z: 235 }, view);
     assert.equal(flags.visible, true);
     assert.equal(flags.geometry, expected);
@@ -1690,7 +1690,7 @@ test('Monticello stages the platform once and preserves distant reuse only where
 
 test('Monticello roof pans skip remapping while retaining the station culling and LOD settings', () => {
   const pans = stationRoof(new Massing(), (x, z) => [x, z], 0, 40, 0.3);
-  assert.equal(stationProps.cullInstances, 'perPass');
+  assert.equal(stationProps.cullInstances, 'separate');
   assert.equal(stationProps.instanceLOD.filter(pans), false);
   assert.ok(levelsThrough(pans.geometry, 3).every(g => g === pans.geometry));
 });
@@ -1710,9 +1710,9 @@ test('both railing sections can stop at mid without losing any far-tier vertex r
 });
 
 test('waterfront castings hold compact indices across small reversals and cull the light independently', async () => {
-  for (const id of ['railings-granby', 'railings-quay', 'lamps-downtown']) {
+  for (const id of ['railings-granby', 'railings-quay', 'lamps-downtown', 'town-point-furniture']) {
     const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
-    const chunks = streetChunks({ group: scene, colliders: [] }, new Shadows());
+    const chunks = streetChunks({ group: scene, colliders: [] }, new Shadows(), [], new Massing());
     const { group } = await chunks.preloadId(id);
     const { box } = isolateChunk(chunks, id);
     const [row, bands] = group.children;

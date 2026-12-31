@@ -39,11 +39,21 @@ function filteredProps(props, filter) {
   return { ...props, instanceLOD: { ...props.instanceLOD, filter } };
 }
 
+// Turned metal profiles lose only collapsed faces at mid. Keep the
+// original index up close and hold the compact one down to 20 m on return.
+const castingLOD = { ...midLOD, midAt: 32 };
+// The station and park repeat dense castings along long runs. Reuse
+// corners sooner and cull shadow casters against the light independently.
+const castingRows = {
+  cullInstances: 'separate',
+  instanceLOD: { ...avenueProps.instanceLOD, ...castingLOD, farAt: midLOD.midAt, distantAt: 160 },
+};
+
 // The opal globes already share all reusable corners. Only the brass
 // bands gain vertex reuse beyond the iron standards' mid tier.
 const lampHardware = mesh => mesh.material === lampIron() ? 'mid' : mesh.material !== lampGlass();
 // The station's folded roof pans also share all corners on their indexed grid.
-export const stationProps = filteredProps(avenueProps, mesh =>
+export const stationProps = filteredProps(castingRows, mesh =>
   mesh.geometry instanceof PlaneGeometry ? false : mesh.userData.lodLimit ?? true);
 
 // Sidewalk fittings share the avenue thresholds. Individual castings
@@ -93,9 +103,6 @@ const loadScope = () => import('./ScopeDistrict.js');
 // Share the download and cull the shadow list independently of the camera.
 const streetRows = { load: () => import('./props/StreetProps.js'), cullInstances: 'separate' };
 const avenueTrees = { ...streetRows, instanceLOD: plantingLOD };
-// Turned metal profiles lose only collapsed faces at mid. Keep the
-// original index up close and hold the compact one down to 20 m on return.
-const castingLOD = { ...midLOD, midAt: 32 };
 
 // All ground layers share one paint order. CityChunks
 // tests their world bounds instead of the often city-wide mesh sphere.
@@ -437,7 +444,8 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'lamps-monticello',
       bounds: { minX: -87, maxX: -72, minZ: 191, maxZ: 262, minY: STREET - 0.1, maxY: STREET + 5.1 },
-      ...fittings,
+      ...stationProps,
+      load: fittings.load,
       build: ({ buildStationLamps }, sites) => ({ group: buildStationLamps(sites) }),
     },
     // The two etched screens occupy just the central bays of the platform.
@@ -583,7 +591,7 @@ export function streetChunks(street, shadows, benches, mass) {
       bounds: { minX: -440, maxX: -70, minZ: 930, maxZ: 1080, minY: -2, maxY: 4 },
       // Only the pendants benefit from remapping. Seats and globes
       // already share all reusable vertices at every distance.
-      ...filteredProps(avenueProps, mesh => mesh === parkHardware),
+      ...filteredProps(castingRows, mesh => mesh === parkHardware),
       load: loadRoads,
       build: ({ parkFurniture, waterfront }) => {
         const site = parkSite();
