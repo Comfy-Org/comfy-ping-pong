@@ -1,5 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
 import { face } from './StreetFront.js';
+import { roofSheets } from './parts.js';
 import { bar, roundel } from './NorthTrim.js';
 
 // The surviving acroterion in the renovation views. The leaf faces
@@ -76,18 +77,48 @@ export function arcadeRoof(mass, front, side, length) {
     const section = (out, back) => start
       ? [f.point(-out * mitre, out), f.point(w, out), f.point(w, back), f.point(-back * mitre, back)]
       : [f.point(0, out), f.point(w + out * mitre, out), f.point(w + back * mitre, back), f.point(0, back)];
-    const fascia = section(0.94, 0.84);
-    mass.loft(fascia, fascia, low - 0.19, low, t.masonry[1], { soffit: true });
+    // Mitre both projecting courses on the roof hip. The lower one
+    // shelters the glass and the upper one bears on the brackets.
+    const course = (y, h, depth, tone) => {
+      const plan = section(depth, 0);
+      mass.loft(plan, plan, y, h, tone, { cap: true, soffit: true });
+    };
+    course(3.61, 3.81, 0.46, t.precast);
+    course(3.81, 4.01, 0.51, t.lintel);
+    course(7.78, 7.93, 0.85, t.precast);
+    course(7.93, low, 0.94, t.lintel);
     mass.loft(section(0.94, 0), section(0.14, 0), low, high, t.masonry[1], { cap: true, soffit: true });
+    // Shorten the last few rolls where they run into the hip cap.
     const count = Math.round(w / 0.28);
-    for (let i = 0; i < count; i++) {
-      const x = (i + 0.5) * w / count;
+    for (let i = -3; i < count; i++) {
+      const u = (i + 0.5) * w / count;
+      const x = start ? u : w - u;
+      const depth = Math.max(0.2, -u / mitre + 0.04);
       const roll = d => f.rect(x - 0.052, x + 0.052, d, d - 0.1);
-      mass.loft(roll(1.01), roll(0.2), low, high, t.masonry[0], { cap: true });
+      mass.loft(roll(1.01), roll(depth), low, high - (depth - 0.2) * (high - low) / 0.81,
+        t.masonry[0], { cap: true });
     }
   }
   slope(front, length, true);
   slope(side, side.length, false);
   const hip = d => front.rect(-d * mitre - 0.105, -d * mitre + 0.105, d + 0.105, d - 0.105);
   mass.loft(hip(0.94), hip(0.14), low, high + 0.075, t.masonry[0], { cap: true });
+}
+
+// The auditorium is slightly skew. Pitch each membrane to the midpoint
+// of its ridge edge. The hip and ridge flashing cover the small variation
+// in height (just over a centimetre at the ends of the long runs).
+export function hallRoof(mass, decks, eaves, ridge, low, high) {
+  mass.loft(eaves, ridge, low, high, t.roofs[0], { cap: true });
+  const cap = ([x, z]) => [[x - 0.08, z - 0.08], [x + 0.08, z - 0.08],
+    [x + 0.08, z + 0.08], [x - 0.08, z + 0.08]];
+  for (const [i, a] of eaves.entries()) {
+    const j = (i + 1) % eaves.length, b = eaves[j];
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const run = ([x, z]) => ((z - a[1]) * dx - (x - a[0]) * dz) / Math.hypot(dx, dz);
+    const pitch = (high - low) / ((run(ridge[i]) + run(ridge[j])) / 2);
+    roofSheets(decks, [a, b, ridge[j], ridge[i]], low + 0.035, 0, 0.87, pitch);
+    mass.loft(cap(a), cap(ridge[i]), low + 0.055, high + 0.085, t.slate, { cap: true });
+  }
+  mass.block(ridge, { base: high, top: high + 0.11, tone: t.slate, edges: false });
 }
