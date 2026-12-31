@@ -39,6 +39,10 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, 
   const porch = edgeFrame(bute[13], bute[14]);
   row(porch, 2.67, 6.14, 0.83, false);
   row(porch, 15.36, 18.96, 0.83, false);
+  // Two clipped beds on the curb side of the brick walk. Leave
+  // the centre open opposite the steps and both ends at the drives.
+  row(porch, 3.68, 7.64, 5.15, false);
+  row(porch, 13.78, 17.74, 5.15, false);
   const nave = edgeFrame(bute[18], bute[19]);
   row(nave, 0.72, 14.38, 1.26, false);
   row(nave, 14.96, 17.69, 1.26, false);

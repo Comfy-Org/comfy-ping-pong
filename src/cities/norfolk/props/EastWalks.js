@@ -1,3 +1,4 @@
+import { buteWalk } from './ButeWalk.js';
 import {
   curbReturn, driveSill, eastCorners, eastGutter, eastLadders, lincolnRefuge, serviceApron, sillStones,
 } from './EastCorners.js';
@@ -282,11 +283,8 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   grass.shape([[502, 7], [512, 7], [514, 19], [511, 34], [503, 19]]);
   grass.shape([[508, -108], [529, -104], [515, -62], [511, -60]]);
   brick.ribbon(westBank.slice(5), 5.5, false);
-  pave([[432.25, -106.24], [436.57, -107.36]]);
-  pave([[443.75, -109.24], ...westBank.slice(6, -1)]);
   // Plain concrete through the planted stretches on both banks.
   panels(downtown, westBank.slice(-2), 2.4);
-  drive(1418193021, road(1418193021).slice(-3));
   panels(downtown, path(1324828291), 2.4);
   // Cut the diagonal approach on the side of the crossing. Its mapped
   // endpoint is the centre of the ramp, already paved by the landing.
@@ -359,8 +357,6 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   grass.shape([[490, -111], [501, -112], [500, -97], [488, -96]]);
   const [woodWest] = curb(20604983, [[498.37, -14.41], [499.8, -5.54]], [-1]);
   const [woodEast] = curb(20604942, [[510.27, -15.33], [511.53, -5.54]], [1]);
-  banks(mass, borders, [[478.36, -107.26], [480.21, -107.52], [481.23, -107.32],
-    [481.81, -106.37], [481.63, -103.11]], 0, [-1]);
   curb(20604942, [[503.34, -103.8], [503.93, -107.82]], [-1]);
   curb(20604942, [[521.33, -177.14], [523.57, -185.9]], [1]);
   for (const id of [367316757, 367316759]) drive(id, road(id));
@@ -371,13 +367,11 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   const bute = path(1324744800), wood = path(400696246);
   brick.ribbon(bute, 5.1, false);
   brick.ribbon(wood.slice(-6), 5.4, false);
-  pave(bute.slice(0, 11));
-  const shopWalk = [[430.5, -91], [382.7, -78.3]];
+  const shopWalk = buteWalk(avenues, { mass, paving, shadows, drains }, { buildings: plan.buildings, roads, path, pave });
   const parish = plan.buildings.find(b => b.id === 407247329).ring;
   buteApproaches(brick, pave, parish, shopWalk);
   const nave = edgeFrame(parish[18], parish[19]);
   grass.shape([parish[18], parish[17], nave.point(0, 4.63), nave.point(17.86, 4.63), nave.point(19.12)]);
-  pave(shopWalk, 2);
   const sideWalk = path(1324744799);
   const woodWalk = [[387.3, -5.6], [396.4, -7.25], [406.7, -8.6], [418, -9.45], [428.3, -9.7], [438.15, -9.63], [483.5, -5.79]];
   const flatsWalk = [[430, 1.44], [460.8, 4.16], [481.4, 6.12]];
@@ -411,8 +405,6 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   woodFront(avenues, mass, shadows, churchWall, churchWalk, curbWalk);
   pave([[545.6, 1.6], eastBank[1], [539, 0.6], [523, -1.3], ...eastBank.slice(5, 10), [514.25, -27.3], [511.75, -44.5], [510.15, -57.7],
     [508.52, -71.3], [507.97, -86.3], [508.49, -99.6], [509.77, -108.8]], 2);
-  curb(20599141, [[385, -86.12], [427, -97.55]], [-1], false);
-  curb(20599141, [[445.5, -102.45], [472, -109.5]], [-1, 1]);
   for (const d of [-0.1, 0.1]) yellow.ribbon([[429.7, -4.06 + d], [492, 1.05 + d]], 0.11, false);
   brick.shape([[433, 2], [497, 7], [506, 78], [483, 79], [491, 14], [433, 10]]);
   grass.shape([[435, 22], [468, 23], [471, 55], [439, 60]]);
