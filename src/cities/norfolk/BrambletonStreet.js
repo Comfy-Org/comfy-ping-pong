@@ -905,7 +905,21 @@ function round(points) {
 function terracePlan() {
   const at = (x, z) => [-28 + 0.971 * x + 0.239 * z, -207 - 0.239 * x + 0.971 * z];
   const loop = points => round(points.map(([x, z, r]) => [...at(x, z), r]));
-  const court = loop([[-17, -24], [17, -24], [17, 12, 1.4], [0, 17.6, 2], [-17, 12, 1.4]]);
+  // Fit the apron to the inside edge of each entrance landing and
+  // carry it behind the stair flights, all the way to the back wall.
+  const { ring } = building(407402442);
+  const entrances = [[11, 0.66, 5.26, -1], [8, 0.34, 5.36, 1]].map(([i, fraction, depth, side]) => {
+    const f = edgeFrame(ring[i], ring[i + 1]);
+    const site = (u, v) => f.point(f.length * fraction + u, v);
+    const edge = [site(side * 3.92, 0), site(side * 3.92, depth), at(side * 17, -21.4)];
+    return { site, depth, edge };
+  });
+  const [west, east] = entrances;
+  const apron = [...west.edge.slice().reverse(), ring[11], ring[9], ...east.edge];
+  // The flagstone batch ends at the stair approaches. Use concrete
+  // for the flared ends beyond it, shared with the garden walks.
+  const court = round([west.edge[2], at(-9, -24.6), at(0, -22), at(9, -24.6), east.edge[2],
+    [...at(17, 12), 1.4], [...at(0, 17.6), 2], [...at(-17, 12), 1.4]]);
   const half = [[9.2, -10.8], [9.2, -12.2], [11.8, -12.2, 0.45], [11.8, 4.8, 0.84],
     [3.35, 8.5, 0.8], [3.35, 11.6, 1.1]];
   const outline = loop([...half, ...half.map(([x, z, r]) => [-x, z, r]).reverse()]);
@@ -918,7 +932,7 @@ function terracePlan() {
     const d = 0.46 / (1 + u * r + v * s);
     return [x + d * (u + r), z + d * (v + s)];
   });
-  return { at, court, outline, coping };
+  return { at, court, outline, coping, entrances, apron };
 }
 
 const pool = terracePlan();
@@ -1007,7 +1021,8 @@ function terraceHedges(mass, { shrubs, shadows, street }) {
 }
 
 export function hotelTerrace(walks, flags, shrubs, _shadows, street) {
-  const { court, outline, coping } = pool;
+  const { court, outline, coping, apron } = pool;
+  walks.shape(apron);
   walks.shape(court);
   flags.shape(court, [coping]);
   // The terrace planting sits on the two solid plinths between the
@@ -1322,7 +1337,6 @@ function hotelCourt(roads, avenues, kerbs, asphalt, mass, gardens) {
   // the skew joints at the branches without doubling the paving.
   gardenWalk(avenues, [left[2], [-43, -209]], 2.1, 1.2, 3.2);
   gardenWalk(avenues, [right[2], [-13, -210]], 2.1, 1.25, 2.8);
-  walks.ribbon([left[3], [-34, -225], right[3]], 3.2, false);
   terraceCoping(mass);
   terraceHedges(mass, gardens);
   // Pave both shoulders up to the plinth and terminate the joints
@@ -1337,12 +1351,14 @@ function hotelCourt(roads, avenues, kerbs, asphalt, mass, gardens) {
   gardenWalk(avenues, [[4.2, -237.66], eastHead], 2.48, 0, 0.96);
   // Carry the two entrance courts around the shoulders of the ballroom.
   // Set the door landings square to their own facades, leaving the
-  // straight run between the stalls and the glazing free of steps.
-  for (const [i, fraction, depth] of [[8, 0.34, 5.36], [11, 0.66, 5.26]]) {
-    const f = edgeFrame(hotel[i], hotel[i + 1]);
-    const at = (u, v) => f.point(f.length * fraction + u, v);
+  // straight run between the stalls and the portals free of steps.
+  for (const { site: at, depth, edge } of pool.entrances) {
     walks.shape([at(-3.92, 0), at(3.92, 0), at(3.92, depth), at(-3.92, depth)]);
     avenues.landings.push({ length: depth, width: 7.84, files: 5, at: (t, d) => at(-d, t) });
+    // A splayed kerb follows each lawn edge, dying back to grade
+    // before the walks meet the short sides of the door landings.
+    const verge = edgeFrame(edge[1], edge[2]);
+    sidewalkCurb(mass, [0.36, verge.length - 0.12].map(t => d => verge.point(t, d - 0.12)), 0.24);
   }
   for (const i of [7, 12]) {
     const f = edgeFrame(hotel[i], hotel[i + 1]);
