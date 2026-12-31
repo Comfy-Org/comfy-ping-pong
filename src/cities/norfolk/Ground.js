@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { breathe } from '../../render/Backstage.js'; // (the build stops for breath between its steps)
 import { quality } from '../../render/Quality.js';
-import { junctionPhase, norfolkRoutes } from './Traffic.js';
 import { WALK } from './frame.js';
 import { platformRise } from './MonticelloLayout.js';
 import { STREET } from './landmarks/PodiumLevels.js';
@@ -122,10 +121,6 @@ export class Ground {
     sun.shadow.updateMatrices(sun); // make the new shadow frustum available before the next draw
   }
 
-  treeSites() {
-    return [...this._layout.plan.trees, ...this._streetTrees, ...(this.arena?.trees ?? []), ...(this.gardens?.trees ?? [])];
-  }
-
   // Index the finished collider list for the camera's nearby wall queries.
   _indexWalls() {
     this._cells = new Map();
@@ -172,7 +167,7 @@ export class Ground {
     // Keep moving cars out of the static reflection probes. Reuse the fleet on re-entry.
     if (!this.traffic) {
       const finishes = this._trafficFinishes(this._streetProbe.texture);
-      this.traffic = this._makeTraffic(this.group, norfolkRoutes, {
+      this.traffic = this._makeTraffic(this.group, this.trafficRoutes, {
         enabled: ex.trafficEnabled ?? (new URLSearchParams(location.search).get('traffic') !== '0'),
         finishes,
       });
@@ -236,7 +231,7 @@ export class Ground {
     this._skyMesh.position.copy(g.camera.position);
     if (this.traffic.enabled) {
       this.trafficTime += Math.min(dt, .25);
-      this.trafficSignals = junctionPhase(this.trafficTime);
+      this.trafficSignals = this.junctionPhase(this.trafficTime);
       this.showSignals(this.trafficSignals);
       // Explore takes over this tick in builds with the shared traffic controls.
       if (!this.explore._updateTraffic) {
@@ -311,7 +306,7 @@ export class Ground {
       traffic: was?.traffic ?? this.traffic.enabled,
     };
     this.traffic.setEnabled(false);
-    this.showSignals(junctionPhase(0));
+    this.showSignals(this.junctionPhase(0));
     ex.cinematic = hold;
     // (A long lens from far off: nothing's nearer than a few metres, and the depth is better spent further out.)
     Object.assign(cam, { fov, near: Math.max(0.05, Math.min(4, look.distanceTo(new THREE.Vector3(...from)) / 120)) });

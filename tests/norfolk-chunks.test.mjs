@@ -305,16 +305,22 @@ test('mapped water, lawns and parks preserve survey order and tier only visible 
   const street = { group: new Group() };
   const chunks = streetChunks(street, new Shadows(), []);
   const layout = await chunks.prefetchId('green-turf');
-  const id = 'map-ground', chunk = isolateChunk(chunks, id);
-  assert.equal(await chunks.prefetchId(id), layout);
+  const ids = ['map-ground', 'map-water', 'map-lawns', 'map-parks'];
+  for (const id of ids) assert.equal(await chunks.prefetchId(id), layout);
   assert.equal(street.group.children.length, 0);
-  const result = await chunks.preloadId(id);
-  assert.equal(await chunks.preloadId(id), result);
-  const { group } = result;
-  assert.ok(chunk.box.containsBox(new Box3().setFromObject(group)));
-  const [land, water, lawns, parks] = group.children;
-  assert.deepEqual(group.children.map(m => m.name), ['land', 'water', 'lawns', 'parks']);
-  assert.deepEqual(group.children.map(m => m.renderOrder), [-89, -88, -87, -86]);
+  for (const id of chunks.chunks.keys()) if (!ids.includes(id)) chunks.chunks.delete(id);
+  const base = await chunks.preloadId('map-ground');
+  assert.equal(chunks.get('map-water'), undefined);
+  await chunks.preloadIds(ids);
+  assert.equal(chunks.get('map-ground'), base);
+  const layers = ids.map(id => {
+    const { group } = chunks.get(id);
+    assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)), id);
+    return group;
+  });
+  const [land, water, lawns, parks] = layers;
+  assert.deepEqual(layers.map(m => m.name), ['land', 'water', 'lawns', 'parks']);
+  assert.deepEqual(layers.map(m => m.renderOrder), [-89, -88, -87, -86]);
   for (const [mesh, kind] of [[water, 'water'], [lawns, 'grass'], [parks, 'park']]) {
     const source = new Flat();
     for (const a of plan.areas) {
@@ -324,12 +330,12 @@ test('mapped water, lawns and parks preserve survey order and tier only visible 
     assert.equal(mesh.position.y, STREET);
   }
   const view = (x, z) => new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
-  checkPavingTiers(chunks, parks, view(-467, 134));
+  checkPavingTiers(chunks, parks, view(-467, 134), { lod: slabLOD });
   assert.ok(!water.visible && !lawns.visible);
-  checkPavingTiers(chunks, lawns, view(-60, 351));
+  checkPavingTiers(chunks, lawns, view(-60, 351), { lod: slabLOD });
   assert.ok(!water.visible && !parks.visible);
-  checkPavingTiers(chunks, water, view(556, 145), { reuseMid: true });
-  chunks.update({ x: 0, z: 0 }, view(0, 0), chunk.box);
+  checkPavingTiers(chunks, water, view(556, 145), { lod: slabLOD, reuseMid: true });
+  chunks.update({ x: 0, z: 0 }, view(0, 0), chunks.chunks.get('map-ground').box);
   assert.ok(land.visible && !water.visible && !lawns.visible && !parks.visible);
 });
 
@@ -2477,9 +2483,9 @@ test('Monticello wells and station beds share one draw across disjoint camera an
     id: id + 2, at: [0, z], stationBed: { centre: -0.19, halfWidth: 0.53, halfLength: 1.44, skew: 0.013 },
   }));
   const sites = [pots[0], beds[0], pots[1], beds[1]];
-  const street = { group: new Group(), treeSites: () => sites, podium: { groundAt: () => 0 } };
+  const street = { group: new Group(), podium: { groundAt: () => 0 } };
   const chunks = streetChunks(street, new Shadows());
-  const { group, colliders } = await chunks.preloadId('trees-downtown');
+  const { group, colliders } = await chunks.preloadId('trees-downtown', sites);
   isolateChunk(chunks, 'trees-downtown');
   assert.deepEqual(colliders.map(c => (c.minZ + c.maxZ) / 2), sites.map(site => site.at[1]));
   const fixed = group.children.filter(m => !m.isInstancedMesh);
@@ -2524,9 +2530,9 @@ test('downtown trunks, crowns and lobes submit only trees inside the light', asy
   stubStreetCanvas(t);
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const sites = [0, 50, 100].map((x, id) => ({ id, at: [x, 0] }));
-  const street = { group: scene, treeSites: () => sites, podium: { groundAt: () => 0 } };
+  const street = { group: scene, podium: { groundAt: () => 0 } };
   const chunks = streetChunks(street, new Shadows());
-  const { group, colliders } = await chunks.preloadId('trees-downtown');
+  const { group, colliders } = await chunks.preloadId('trees-downtown', sites);
   isolateChunk(chunks, 'trees-downtown');
   const stop = chunks.watch(scene, camera, light);
   camera.position.set(0, 5, 15);

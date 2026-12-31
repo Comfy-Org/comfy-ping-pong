@@ -1,6 +1,5 @@
 import { Mesh } from 'three';
-import { epworthStone, land, lawn, park, water } from './materials.js';
-import { Flat } from './geometry.js';
+import { epworthStone } from './materials.js';
 import { GREEN } from './MacArthurGreen.js';
 import { STREET } from './landmarks/Podium.js';
 import { epworth, epworthWalls } from './landmarks/Epworth.js';
@@ -28,22 +27,6 @@ export { boulevards } from './Boulevards.js';
 // edges also contribute to the street's material batches in footprint order.
 export { southEdge } from './landmarks/SouthEdge.js';
 export { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
-
-// Preserve survey order within each paint layer. The Green has its own
-// textured turf draw, so leave it out of the general park surface.
-export function mapGround(areas, far, lay) {
-  lay(new Flat().shape([[-far, -far], [far, -far], [far, far], [-far, far]]), land(), 'land');
-  const ponds = new Flat(), lawns = new Flat(), parks = new Flat();
-  for (const { id, kind, ring, holes } of areas) {
-    if (id === GREEN) continue;
-    if (kind === 'water') ponds.shape(ring, holes);
-    if (kind === 'grass') lawns.shape(ring, holes);
-    if (kind === 'park') parks.shape(ring, holes);
-  }
-  lay(ponds, water(), 'water');
-  lay(lawns, lawn(), 'lawns');
-  lay(parks, park(), 'parks');
-}
 
 export function buildEpworth(mass, site, shadows) {
   shadows.pad(-286.97, STREET, 256.4, 5.58, 5.58, 0, 0.55);

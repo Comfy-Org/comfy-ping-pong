@@ -110,7 +110,6 @@ export async function prepareStreet(street) {
 
 async function assemble(street, chunks, mass, shadows, districts, haze, span) {
   const { roads } = districts;
-  street._layout = layout;
   street._makeMap = makeMap;
   street.chunks = chunks;
   street._captureReflections = captureReflections;
@@ -125,18 +124,23 @@ async function assemble(street, chunks, mass, shadows, districts, haze, span) {
   street.group.add(sky);
   await breathe();
   // Paint the Green above the mapped parks and below the parking lots.
-  await chunks.preloadIds(['map-ground', 'green-turf', 'parking-areas']);
+  await chunks.preloadIds(['map-ground', 'map-water', 'map-lawns', 'map-parks', 'green-turf', 'parking-areas']);
   await breathe();
   await roads.installWaterfront(chunks, mass);
-  const parkingBays = await installRoads(street, mass, shadows, districts);
+  const { bays, trees } = await installRoads(street, mass, shadows, districts);
   street.parkSpray = await roads.installPark(chunks);
   await breathe();
-  const massed = await installBuildings(street, mass, shadows, parkingBays, districts);
+  const massed = await installBuildings(street, mass, shadows, bays, districts);
   await breathe();
   await installPlaza(street);
   await breathe();
   await chunks.preloadIds(['lamps-downtown', 'railings-granby', 'railings-quay']);
-  await chunks.preloadIds(['trees-downtown', 'trees-brambleton', 'trees-saint-pauls', 'contact-shade']);
+  // Keep the site list local to assembly. The downtown pass partitions
+  // the avenue rows and records all trunk colliders in survey order.
+  await chunks.preloadLayers([
+    ['trees-downtown', [...layout.plan.trees, ...trees, ...(street.arena?.trees ?? []), ...(street.gardens?.trees ?? [])]],
+    ['trees-brambleton'], ['trees-saint-pauls'], ['contact-shade'],
+  ]);
   await breathe();
   collectWalls(street, districts);
   street._indexWalls();

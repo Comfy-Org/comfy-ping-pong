@@ -1,7 +1,6 @@
 import { quality } from '../../render/Quality.js';
 import { Pedestrians } from '../shared/npcs/index.js';
 import { plan } from './plan.js';
-import { junctionPhase, norfolkRoutes } from './Traffic.js';
 
 /**
  * People on Norfolk's sidewalks: what Norfolk tells cities/shared/npcs about itself, and nothing
@@ -64,7 +63,7 @@ const MOST = { high: 64, medium: 40, low: 24 };
 
 class NorfolkPedestrians extends Pedestrians {
   constructor(ground) {
-    const { rects } = ground;
+    const { rects, trafficRoutes, junctionPhase } = ground;
     const driving = () => !!ground.traffic?.enabled;
     super(ground.group, {
       paths: norfolkPaths(),
@@ -72,7 +71,7 @@ class NorfolkPedestrians extends Pedestrians {
       colliders: ground.colliders,
       groundAt: (x, z) => ground.groundAt(x, z),
       road: (x, z) => ground.roadAt(x, z),
-      lanes: norfolkRoutes.map((route, i) => ({ ...route, vehicles: () => (driving() ? ground.traffic.routes[i]?.queue : null) })),
+      lanes: trafficRoutes.map((route, i) => ({ ...route, vehicles: () => (driving() ? ground.traffic.routes[i]?.queue : null) })),
       // (With the traffic switched off there's nothing to wait for: every light holds its cars.)
       signalAt: (name, seconds) => (driving() ? junctionPhase(seconds)[name] : 'r'),
       people: () => ground.game.players.map((p) => p.walk?.pos),

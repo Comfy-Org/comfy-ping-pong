@@ -7,7 +7,7 @@ import { Group, Texture } from 'three';
 test('Norfolk loads the map, street builders and fleet independently', async t => {
   if (!modules.registerHooks) return t.skip('module.registerHooks unavailable');
   const models = new URL('../src/vehicles/Cars.js', import.meta.url).href;
-  const builders = new Set(['../CityMap', 'Daylight', 'StreetBuild', 'streetChunks', 'geometry', 'materials', 'landmarks/parts']
+  const builders = new Set(['../CityMap', 'Daylight', 'StreetBuild', 'Traffic', 'streetChunks', 'geometry', 'materials', 'landmarks/parts']
     .map(name => new URL(`../src/cities/norfolk/${name}.js`, import.meta.url).href));
   const survey = new URL('../src/cities/norfolk/osm-scope.json', import.meta.url).href;
   const waterfront = new URL('../src/cities/norfolk/WaterfrontLayout.js', import.meta.url).href;
