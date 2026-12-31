@@ -80,16 +80,41 @@ function masonryPanel(bricks, f, l, r, y, h, d = 0, back = -0.83) {
     { scale: 0.96, offset: f.length - r, rise: y - base });
 }
 
-// Panel joints in the pale plinth carry through from the door piers
-// onto the longer walls. Keep the reveals behind the brick insets.
-function plinth(f, l, r, back) {
-  f.band(l, r, 0, base, 0.06, exchangeStone, back);
-  const n = Math.max(1, Math.round((r - l) / 1.36));
-  for (let i = 1; i < n; i++) {
-    const x = l + i * (r - l) / n;
-    f.panel(x - 0.012, x + 0.012, 0, base, silver, 0.069);
+// The square brick insets sit one course below the top of the
+// pale facing. Cut the stone round each opening so the jamb and
+// head cast a shadow across the running bond, even on the long walls.
+function plinth(bricks, f, l, r, back, insets = []) {
+  const { band, panel, point } = f;
+  const low = 1.52, high = 2.2;
+  band(l, r, 0, base, -0.084, cornice, back);
+  band(l, r, 0, 0.155, 0.036, FRONTAGE.precast, -0.084);
+  band(l, r, 0.155, low, 0.06, exchangeStone, -0.084);
+  band(l, r, high, base, 0.06, exchangeStone, -0.084);
+  const cuts = [l];
+  for (const x of insets) {
+    const half = Math.min(0.34, x - l - 0.06, r - x - 0.06);
+    const a = x - half, b = x + half;
+    cuts.push(a, b);
+    brickFace(bricks, point(a, -0.069), point(b, -0.069), high, brick, low,
+      { scale: 0.96, offset: f.length - b, rise: low - base });
+    band(a, b, low, low + 0.033, 0.066, silver, -0.084);
   }
-  f.panel(l, r, 1.26, 1.285, silver, 0.069);
+  cuts.push(r);
+  for (let j = 1; j < cuts.length; j += 2) {
+    const a = cuts[j - 1], b = cuts[j];
+    band(a, b, low, high, 0.06, exchangeStone, -0.084);
+    const n = Math.max(1, Math.round((b - a) / 0.72));
+    for (let k = 1; k < n; k++) {
+      const x = a + k * (b - a) / n;
+      panel(x - 0.009, x + 0.009, 0.155, base, silver, 0.072);
+    }
+    panel(a, b, 1.851, 1.869, silver, 0.072);
+  }
+  for (const x of cuts.slice(1, -1)) {
+    panel(x - 0.009, x + 0.009, 0.155, low, silver, 0.072);
+    panel(x - 0.009, x + 0.009, high, base, silver, 0.072);
+  }
+  for (const y of [0.482, 1.17]) panel(l, r, y, y + 0.018, silver, 0.072);
 }
 
 // Fold the silver flashing over a dark fascia. The light is tucked
@@ -97,7 +122,7 @@ function plinth(f, l, r, back) {
 function hood({ band }, l, r, low, high, front, back, centre) {
   band(l, r, low, high - 0.055, front - 0.05, slate, back);
   band(l, r, high - 0.055, high, front, silver, back);
-  band(l, r, low - 0.04, low + 0.085, front, silver, front - 0.085);
+  band(l, r, low - 0.04, high - 0.055, front, silver, front - 0.085);
   band(l + 0.05, r - 0.05, low - 0.018, low, front - 0.11, silver, back);
   const d = (front + back) / 2;
   band(centre - 0.76, centre + 0.76, low - 0.045, low - 0.018, d + 0.14, recess, d - 0.14);
@@ -131,12 +156,13 @@ function entryDoors(glass, f, l, r, depth, head) {
     for (const y of [0.88, 1.4]) band(x - 0.024, x + 0.024, y, y + 0.04, frame + 0.102, slate, frame);
     band(x - 0.019, x + 0.019, 0.84, 1.48, frame + 0.13, slate, frame + 0.094);
   }
-  // Recessed ribbed mat, clear of the passing walk.
-  band(left, right, 0, 0.016, sill + 1.09, silver, sill);
-  band(left + 0.03, right - 0.03, 0.016, 0.02, sill + 1.06, FRONTAGE.tires, sill + 0.03);
+  // Return the sill across the recess. Keep the rubber field and
+  // its ribs on separate planes at the long view down the walk.
+  band(left, right, 0, 0.012, sill + 1.09, silver, sill);
+  band(left + 0.03, right - 0.03, 0.012, 0.022, sill + 1.06, FRONTAGE.tires, sill + 0.03);
   for (let i = 0; i < 15; i++) {
     const d = sill + 0.073 + i * 0.067;
-    band(left + 0.04, right - 0.04, 0.02, 0.024, d + 0.03, slate, d);
+    band(left + 0.04, right - 0.04, 0.022, 0.032, d + 0.03, slate, d);
   }
 }
 
@@ -154,15 +180,18 @@ function engineDoor(bricks, glass, f, l, r) {
   // Raised guide channels frame the thin horizontal seals between
   // moving sections. Seat the lower rail on a rubber weather strip.
   const bottom = 0.09, top = head - 0.06;
-  glazing(glass, f, l + 0.07, r - 0.07, bottom, top, 4, 8, depth);
+  // Five lights across the full apparatus doors. The narrow
+  // service doors use three at the same approximate module.
+  const cols = r - l > 3 ? 5 : 3;
+  glazing(glass, f, l + 0.07, r - 0.07, bottom, top, cols, 8, depth);
   for (const x of [l, r - 0.11]) {
     band(x, x + 0.11, bottom, head, depth + 0.14, slate, depth - 0.09);
     panel(x + 0.023, x + 0.087, bottom, head, silver, depth + 0.15);
   }
   // Pale rails stand proud of the glass. Keep a narrow gasket
   // below each section and run the outer tracks into the hood.
-  for (let i = 1; i < 4; i++) {
-    const x = l + 0.07 + i * (r - l - 0.14) / 4;
+  for (let i = 1; i < cols; i++) {
+    const x = l + 0.07 + i * (r - l - 0.14) / cols;
     band(x - 0.034, x + 0.034, 0.32, head, depth + 0.063, silver, depth);
   }
   for (let j = 1; j < 8; j++) {
@@ -179,28 +208,36 @@ function engineDoor(bricks, glass, f, l, r) {
 // A deep silver-lined eave spans the recessed doors. Taper the
 // brackets up from the brick piers to the outer edge of the lining.
 // The eave stays straight even where the door line steps in.
+function soffit(mass, f, count, eave, reach) {
+  const span = f.length / count;
+  const lining = (l, r) => [f.point(l, reach(l)), f.point(r, reach(r)), f.point(r), f.point(l)];
+  for (let j = 0; j < count; j++) {
+    mass.block(lining(j * span + 0.012, (j + 1) * span - 0.012),
+      { base: eave - 0.065, top: eave, tone: silver, soffit: true, edges: false });
+  }
+}
+
+function bracket(mass, f, mid, eave, reach) {
+  const arm = out => f.rect(mid - 0.095, mid + 0.095, out, -0.025);
+  const tip = reach - 0.06;
+  mass.loft(arm(0.18), arm(tip * 0.37), eave - 0.96, eave - 0.44, silver, { soffit: true });
+  mass.loft(arm(tip * 0.37), arm(tip), eave - 0.44, eave - 0.15, silver);
+  f.band(mid - 0.14, mid + 0.14, eave - 0.15, eave - 0.06, tip, lintel);
+}
+
 function bays(mass, bricks, glass, f, count, eave, reach) {
   const { length: w } = f;
   const span = w / count, half = 2.04;
   masonryPanel(bricks, f, 0, w, 4.93, eave, 0, -1);
-  const lining = (l, r) => [f.point(l, reach(l)), f.point(r, reach(r)), f.point(r), f.point(l)];
-  for (let j = 0; j < 2 * count; j++) {
-    mass.block(lining(j * span / 2 + 0.012, (j + 1) * span / 2 - 0.012),
-      { base: eave - 0.065, top: eave, tone: silver, soffit: true, edges: false });
-  }
+  soffit(mass, f, 2 * count, eave, reach);
   let last = 0;
   for (let i = 0; i <= count; i++) {
     const x = span * (i + 0.5), l = x - half, r = x + half;
     const end = i === count ? w : l;
-    plinth(f, last, end, -1);
-    masonryPanel(bricks, f, last, end, base, 4.93, 0, -1);
     const mid = (last + end) / 2;
-    masonryPanel(bricks, f, mid - 0.33, mid + 0.33, 1.52, 2.21, 0.078, 0.04);
-    const arm = out => f.rect(mid - 0.095, mid + 0.095, out, -0.025);
-    const tip = reach(mid) - 0.06;
-    mass.loft(arm(0.18), arm(tip * 0.37), eave - 0.96, eave - 0.44, silver, { soffit: true });
-    mass.loft(arm(tip * 0.37), arm(tip), eave - 0.44, eave - 0.15, silver);
-    f.band(mid - 0.14, mid + 0.14, eave - 0.15, eave - 0.06, tip, lintel);
+    plinth(bricks, f, last, end, -1, [mid]);
+    masonryPanel(bricks, f, last, end, base, 4.93, 0, -1);
+    bracket(mass, f, mid, eave, reach(mid));
     if (i === count) break;
     engineDoor(bricks, glass, f, l, r);
     last = r;
@@ -211,7 +248,7 @@ function bays(mass, bricks, glass, f, count, eave, reach) {
 // on the glazing joints and support the folded shade above each bank.
 function sideWindows(mass, bricks, glass, f, l, r, end) {
   const { point, band, rect } = f;
-  const sill = 3.04, head = 5.31, depth = -0.41, pitch = (r - l) / 5;
+  const sill = 3.04, head = 5.31, depth = -0.52, pitch = (r - l) / 5;
   masonryPanel(bricks, f, l, r, base, 2.94, -0.18);
   masonryPanel(bricks, f, l, r, 5.48, end, -0.18);
   for (const x of [l, r]) {
@@ -230,7 +267,7 @@ function sideWindows(mass, bricks, glass, f, l, r, end) {
     band(a, b, sill, head, -0.315, slate, depth);
     band(a + 0.008, b - 0.008, sill, head, -0.286, silver, -0.315);
     if (i > 0 && i < 5) {
-      const rib = d => rect(x - 0.027, x + 0.027, d, -0.29);
+      const rib = d => rect(x - 0.027, x + 0.027, d, -0.31);
       mass.loft(rib(-0.21), rib(0.39), 5.11, head, silver, { soffit: true });
     }
   }
@@ -249,38 +286,49 @@ function sideWindows(mass, bricks, glass, f, l, r, end) {
 // Two side portals straddle the drive. Build the returns and recessed
 // window banks around actual openings in the wall, including the door
 // at the end of the footpath from Wood.
-function sideWall(mass, bricks, glass, f, end, first, entrance) {
+function sideWall(mass, bricks, glass, f, end, first, entrance, reach) {
   const { length: w } = f;
   const a = first ? 3.1 : 0, b = first ? w : w - 3.1;
   const start = first ? 0 : b, stop = start + 3.1;
   engineDoor(bricks, glass, f, start + 0.24, stop - 0.24);
   masonryPanel(bricks, f, start, stop, 4.93, end);
   for (const l of [start, stop - 0.24]) {
-    plinth(f, l, l + 0.24, -0.86);
+    plinth(bricks, f, l, l + 0.24, -0.86);
     masonryPanel(bricks, f, l, l + 0.24, base, 4.93);
   }
+  const insets = [];
+  // Align the upper brick pier with the Wood entrance. Keep both
+  // sidelights in the shade of the deep stone returns and metal hood.
   if (entrance) {
-    plinth(f, a, 14.06, -0.86);
-    plinth(f, 16.72, b, -0.86);
-    entryDoors(glass, f, 14.06, 16.72, -0.36, base);
-    hood(f, 13.64, 17.14, base, 2.81, 1.87, -0.52, 15.39);
-  } else {
-    plinth(f, a, b, -0.86);
-  }
-  const n = Math.round((b - a) / 7), span = (b - a) / n;
-  const half = Math.min(2.21, span / 2 - 0.74);
-  for (let j = 0; j < n; j++) {
-    const x = a + span * (j + 0.5), l = x - half, r = x + half;
-    if (!entrance || Math.abs(x - 15.4) > 4) {
-      for (const s of [-1, 1]) {
-        const t = x + s * 0.48;
-        masonryPanel(bricks, f, t - 0.34, t + 0.34, 1.36, 2.06, 0.074, 0.04);
-      }
+    entryDoors(glass, f, 14.06, 16.72, -0.56, base);
+    for (const x of [13.73, 16.72]) {
+      f.band(x, x + 0.33, 0, base, 0.19, exchangeStone, -0.69);
+      for (const y of [0.482, 1.17, 1.851]) f.panel(x, x + 0.33, y, y + 0.018, silver, 0.202);
     }
-    masonryPanel(bricks, f, x - span / 2, l, base, end);
-    masonryPanel(bricks, f, r, x + span / 2, base, end);
+    hood(f, 13.58, 17.2, base, 2.84, 1.94, -0.64, 15.39);
+  }
+  const n = Math.round((b - a) / 7);
+  const cuts = Array.from({ length: n + 1 }, (_, j) => entrance && j === 2 ? 15.39 : a + j * (b - a) / n);
+  soffit(mass, f, n * 3, end, reach);
+  for (const t of cuts) {
+    const x = Math.min(w - 0.31, Math.max(0.31, t));
+    bracket(mass, f, x, end, reach(x));
+  }
+  for (let j = 0; j < n; j++) {
+    const x = (cuts[j] + cuts[j + 1]) / 2;
+    const half = Math.min(2.21, x - cuts[j] - 0.74);
+    const l = x - half, r = x + half;
+    if (!entrance || Math.abs(x - 15.4) > 4) {
+      insets.push(x - 0.68, x + 0.68);
+    }
+    masonryPanel(bricks, f, cuts[j], l, base, end);
+    masonryPanel(bricks, f, r, cuts[j + 1], base, end);
     sideWindows(mass, bricks, glass, f, l, r, end);
   }
+  if (entrance) {
+    plinth(bricks, f, a, 14.06, -0.86, insets.filter(t => t < 14.06));
+    plinth(bricks, f, 16.72, b, -0.86, insets.filter(t => t > 16.72));
+  } else plinth(bricks, f, a, b, -0.86, insets);
 }
 
 // Wrap the stair corner in a single course of cast sills. Carry the
@@ -379,7 +427,7 @@ function publicWing(mass, bricks, glass, p) {
   // Solid backing stops behind the entrance. Close the return over
   // the last engine door up to the hip, clear of the lower roof.
   band(0.39, end - 0.39, 0, head, -2.13, brick, -7.8);
-  band(0.39, end - 1.06, 5.94, head, -7.8, brick, -11.95);
+  band(0.39, end - 1.46, 5.94, head, -7.8, brick, -11.95);
   // Continue the two terminal piers and the recessed brick courses
   // around the high return. Counterflashing closes the low roof.
   const wall = face(mass, p(27.17, 1.04), p(27.17, end));
@@ -392,8 +440,15 @@ function publicWing(mass, bricks, glass, p) {
   wall.band(0, wall.length, 6.46, 6.72, 0.1, windows[3], -0.31);
   wall.band(0, wall.length, 6.72, 6.79, 0.14, silver, -0.31);
   const join = face(mass, p(31.87, 1.04), p(27.17, 1.04));
-  masonryPanel(bricks, join, 0, join.length, 5.94, head);
-  glazing(glass, join, 0.31, 3.14, 6.64, 8.19, 3, 2, 0.08);
+  // Sink the high lights into the step above the last engine bay.
+  // Turn their sill down over the standing seams of the lower hip.
+  masonryPanel(bricks, join, 0, 0.31, 5.94, head);
+  masonryPanel(bricks, join, 3.14, join.length, 5.94, head);
+  masonryPanel(bricks, join, 0.31, 3.14, 5.94, 6.77);
+  masonryPanel(bricks, join, 0.31, 3.14, 8.19, head);
+  glazing(glass, join, 0.31, 3.14, 6.77, 8.19, 3, 2, -0.22);
+  join.band(0.25, 3.2, 6.73, 6.82, 0.15, silver, -0.31);
+  join.band(0.25, 3.2, 6.61, 6.73, 0.15, windows[3], 0.07);
 
   // Stair slots interrupt the bond instead of sitting on top of it.
   // A continuous stone datum wraps around to the boulevard.
@@ -404,16 +459,22 @@ function publicWing(mass, bricks, glass, p) {
       const reveal = face(mass, p(front - 2, pier), p(front, pier));
       glazing(glass, reveal, 0, 2, 1, 2.31, 2, 2, 0.08);
     } else {
-      plinth(lobby, a, b, -2.16);
-      for (const t of [x - 1.05, x + 1.05]) {
-        masonryPanel(bricks, lobby, t - 0.34, t + 0.34, 1.49, 2.17, 0.077, 0.05);
-      }
+      // Stop the outer return before the brick inset on the court.
+      plinth(bricks, lobby, a, b, -0.48, [x - 1.05, x + 1.05]);
+      band(a + 0.35, b, 0, base, -0.48, exchangeStone, -2.16);
     }
     // Only the inner jambs reach back to the lobby. Stop the outside
     // ones short of the recessed sash around the two corners.
     masonryPanel(bricks, lobby, a, x - 0.39, base, head, 0.06, a === 0 ? -1.14 : -2.16);
     masonryPanel(bricks, lobby, x + 0.39, b, base, head, 0.06, a === far ? -1.14 : -2.16);
-    glazing(glass, lobby, x - 0.39, x + 0.39, base, head, 1, 7, -0.09);
+    glazing(glass, lobby, x - 0.39, x + 0.39, base, head, 1, 7, -0.19);
+    for (const side of [-1, 1]) {
+      const u = x + side * 0.39;
+      const outer = lobby.point(u, 0.06), inner = lobby.point(u, -0.19);
+      brickFace(bricks, side < 0 ? outer : inner, side < 0 ? inner : outer, head, brick, base,
+        { scale: 0.96, offset: end - u });
+      band(u - 0.036, u + 0.036, base, head, -0.062, silver, -0.21);
+    }
   }
   // Tall banks of sash sit back between the towers. The centre panel
   // lines up with the single structural pier under the spandrel.
@@ -452,8 +513,21 @@ function publicWing(mass, bricks, glass, p) {
     if (f === street) {
       cornerWindows(glass, f, 0, w, 8, -0.3);
     } else {
-      plinth(f, 0, w, -0.31);
-      glazing(glass, f, 1.2, w - 1.2, 1, 2.31, 9, 2, 0.09);
+      // Turn the plinth around the court and seat the ribbon behind
+      // the end piers, below the same projecting sill as the upper bank.
+      const first = 1.2, last = w - 2.28;
+      plinth(bricks, f, 0, first, -0.58);
+      plinth(bricks, f, last, w, -0.32, [w - 1.14]);
+      f.band(first, last, 0, 0.155, 0.036, FRONTAGE.precast, -0.58);
+      f.band(first, last, 0.155, 1, 0.06, exchangeStone, -0.58);
+      f.band(first, last, 2.31, base, 0.06, exchangeStone, -0.58);
+      f.band(first, last, 0.89, 1.01, 0.17, lintel, -0.58);
+      glazing(glass, f, first, last, 1, 2.31, 8, 2, -0.19);
+      for (let j = 1; j < 8; j++) {
+        const x = first + j * (last - first) / 8;
+        f.band(x - 0.044, x + 0.044, 1.01, 2.31, -0.048, silver, -0.19);
+        f.panel(x - 0.01, x + 0.01, 0.155, 0.89, windows[3], 0.072);
+      }
     }
     const l = f === street ? 1.36 : 1.74, r = w - l;
     masonryPanel(bricks, f, 0, l, base, head);
@@ -475,19 +549,21 @@ export function fireStation(mass, bricks, glass, { ring }) {
   const p = axes(ring);
   // Inset the door backing, leaving solid returns between the five
   // openings on St Pauls and the four facing the parking court.
-  const eave = 5.94, front = -1.24, back = 52.64;
+  // Stop the elbow behind both recessed bands of court glazing.
+  const eave = 5.94, front = -1.24, back = 52.64, wood = -1.16, court = 28.46;
   const core = [p(0.86, 0.87), p(1.32, 33.17), p(1.51, 50.59), p(26.68, 50.23),
-    p(26.31, 20.31), p(31.86, 20.31), p(31.86, 1.92), p(8, 2.16), p(8, 0.8)];
+    p(26.31, 19.98), p(31.86, 19.98), p(31.86, 1.92), p(8, 2.16), p(8, 0.8)];
   mass.block(core, { top: eave, tone: brick, edges: false });
+  // Keep the eaves straight above the surveyed changes in wall
+  // bearing. Measure the lining and each bracket to the same drip.
+  const reach = (f, [x, z], [a, b]) => t => {
+    const [u, v] = f.point(t);
+    return Math.abs((u - x) * (b - z) - (v - z) * (a - x)) - 0.12;
+  };
   for (const [i, n] of [[6, 1], [4, 4], [9, 4]]) {
     const f = face(mass, ring[i], ring[i + 1]);
     const lip = i === 9 ? back : front;
-    const [a, b] = p(0, lip), [u, v] = p(1, lip);
-    const reach = t => {
-      const [x, z] = f.point(t);
-      return Math.abs((x - a) * (v - b) - (z - b) * (u - a)) - 0.12;
-    };
-    bays(mass, bricks, glass, f, n, eave, reach);
+    bays(mass, bricks, glass, f, n, eave, reach(f, p(0, lip), p(1, lip)));
   }
   for (const i of [3, 5]) {
     const f = face(mass, ring[i], ring[i + 1]);
@@ -496,9 +572,10 @@ export function fireStation(mass, bricks, glass, { ring }) {
   }
   for (const i of [7, 8, 10, 11]) {
     const f = face(mass, ring[i], ring[(i + 1) % ring.length]);
-    sideWall(mass, bricks, glass, f, eave, i === 8 || i === 11, i === 7);
+    const edge = i < 9 ? wood : court;
+    sideWall(mass, bricks, glass, f, eave, i === 8 || i === 11, i === 7, reach(f, p(edge, 0), p(edge, 1)));
   }
-  hip(mass, p, -1.16, 28.46, front, back, eave + 0.26, 3.56, { end: 31.85, wall: 1.04 });
+  hip(mass, p, wood, court, front, back, eave + 0.26, 3.56, { end: 31.85, wall: 1.04 });
   publicWing(mass, bricks, glass, p);
 }
 
@@ -608,12 +685,31 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
   shape(paving, [[-2.53, -10.6], [30.08, -11.06], [32.44, 2.3], [-0.64, 1.2]]);
   shape(walks, [[-2.52, -10.58], [30.07, -11.04], [31.8, -7.43], [31.8, 2.26],
     [0, 1], [0, -7.34]]);
-  shape(walks, [[-3.67, 14.14], [-1.78, 13.1], [0.4, 13.1], [0.4, 17.7], [-1.78, 17.7], [-3.67, 16.6]]);
+  // Meet the Wood sidewalk on its mapped centreline. The wider
+  // landing is square to the recessed entrance under the canopy.
+  const woodWalk = plan.paths.find(path => path.id === 1324742433);
+  const path = edgeFrame(...woodWalk.pts);
+  const door = edgeFrame(ring[7], ring[8]);
+  const start = 1.28, sill = 15.39;
+  const landing = (t, d) => door.point(sill + d, 3.52 - t);
+  const run = edgeFrame(path.point(start), landing(0, 0)).length;
+  const approach = (t, d) => {
+    const [a, b] = path.point(start, d), [c, e] = landing(0, d);
+    return [a + (c - a) * t / run, b + (e - b) * t / run];
+  };
+  avenues.landings.push({ length: run, width: woodWalk.width, at: approach });
+  avenues.landings.push({ width: 4.36, length: 3.88, files: 3, at: landing });
+  walks.shape([landing(0, -2.18), landing(0, 2.18), landing(3.88, 2.18), landing(3.88, -2.18)]);
   const droppedCurb = bank => {
     const edge = bank.map(([s, d]) => p(s, d));
     kerbs.ribbon(edge, 0.68, false);
     sidewalkCurb(mass, terraceCurb(edge), 0.3);
   };
+  for (const side of [-1, 1]) {
+    const lip = [0.12, 3.42].map(t => door.point(sill + side * 2.34, t));
+    kerbs.ribbon(lip, 0.31, false);
+    sidewalkCurb(mass, terraceCurb(lip), 0.24);
+  }
   apronEdge(p, mass, kerbs);
 
   // Carry the apron to the recessed thresholds. The two fronts have
@@ -663,7 +759,14 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
   avenues.landings.push({ width: 2.55, length: 11.79, at: (t, d) => p(43.56 - d, t - 8.15) });
   avenues.landings.push({ width: 2.55, length: 14.5, at: (t, d) => p(59.6 - t, 10.18 - d) });
   avenues.landings.push({ width: 13.12, length: 7.54, files: 8, at: (t, d) => p(45.1 - t, 10.2 - d) });
-  shape(walks, [[0.28, 50.84], [27.86, 50.47], [30.16, 54.58], [1.01, 55.07]]);
+  // Lay two rows of paving behind the four apparatus bays. Keep the
+  // outer edge behind the planted parking island and wheel stops.
+  const rear = edgeFrame(ring[9], ring[10]);
+  const tail = (t, d) => rear.point(t, 1.45 + d);
+  walks.shape([tail(0, -2.05), tail(0, 2.05), tail(rear.length, 2.05), tail(rear.length, -2.05)]);
+  // Run lengthwise so the parking clearance follows the edge of
+  // the apron instead of spanning the entire depth of the lot.
+  avenues.landings.push({ width: 4.1, length: rear.length, files: 2, at: tail });
 
   // Return the grass along Wood to the parking aisle. Continue the
   // gutter around the bend without cutting across the mapped walk.
@@ -681,7 +784,18 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
   shape(asphalt, [[35.32, 32.44], [39.32, 32.52], [41.41, 37.91], [37.17, 39.56],
     [36.18, 36.89], [34.71, 36.13]]);
   shape(asphalt, [[47.38, 65.31], [51.84, 63.02], [52.26, 67.11], [48.32, 70.56], [46.39, 67.29]]);
-  shape(paving, [[27.69, 20.24], [40.02, 20.19], [42.35, 31.35], [28.03, 32.49]]);
+  // Follow the inside corner around the glazed return. The two
+  // flagstone runs meet on a mitre and end before the side bays.
+  shape(paving, [[27.12, 20.24], [40.02, 20.19], [42.35, 31.35], [27.22, 32.24]]);
+  const width = 2.16;
+  for (const [length, along] of [[12.3, true], [9.04, false]]) {
+    const at = (t, d) => {
+      const across = width / 2 + (along ? d : -d);
+      const run = across + t / length * (length - across);
+      return along ? p(27.36 + run, 20.4 + across) : p(27.36 + across, 20.4 + run);
+    };
+    avenues.landings.push({ length, width, at });
+  }
 }
 
 // Use the same clipped foliage on the boulevard and Wood lawns. Keep
