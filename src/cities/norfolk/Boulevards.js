@@ -648,6 +648,7 @@ export function boulevards(plan, plaza) {
     return [{ ...p, pts: [a, west.start] }, { ...p, pts: [east.start, ...p.pts.slice(2)] }];
   });
   for (const p of paved) {
+    if (p.id === 611704389) continue; // AtlanticStreet fits the walk to the folded tower walls
     if (p.id === 472377142) continue; // Monticello's ramp ends on the brick track crossing
     // Fitted paving follows the south Charlotte walk and the rail bend.
     if (p.id === 1312125737 || p.id === 1492972453) continue;
@@ -705,6 +706,7 @@ export function boulevards(plan, plaza) {
   const outerCrossings = new Set([...westCrossings, ...eastCrossings, ...northCrossings, ...southCrossings,
     392769136, 1493522566, 1493522567, 1493522570, // Duke at Brambleton
     611709187, // Granby at Main
+    611704381, 611704385, 1442590952, 611704384, // Main Street Tower at Atlantic and Bank
     611704396, 1493526846, 1493526847, 1493526848]);
   const downtownCrossings = new Set([
     1304456984, 1304456986, 1304456988, 1304456989, 1304456990, // Olney and Whitaker

@@ -6,7 +6,7 @@ import { around, brickFace, face, lights } from './StreetFront.js';
 import { doors } from './NorthTrim.js';
 import { roofSheets } from './parts.js';
 
-// Set the paired doors and the fan of stone flags from the same survey
+// Set the recessed entrance and the fan of stone flags from the same survey
 // line. Both ends of the entrance turn out to the two granite piers.
 export function towerEntry(ring) {
   const { length, point } = edgeFrame(ring[2], ring[3]);
@@ -46,25 +46,53 @@ function curtain(glass, f, base, shoulder, head, tint, floors = 13, recessed = f
   const { point, length: w, band, panel } = f;
   const panes = Math.max(1, Math.round(w / 1.54));
   const rise = (shoulder - base) / floors;
-  const frame = recessed ? t.tires : t.silver;
-  // Reflect the skyline continuously across floors. Keep the deeply
-  // set returns dark and put the sky tint above the lower reflections.
-  const horizon = base + (head - base) * 0.36;
-  glass.panel(point(0), point(w), base, horizon, recessed ? t.tires : t.glass, 0.034, t.lancet);
-  glass.panel(point(0), point(w), horizon, head, t.lancet, 0.034, tint);
+  // Split the reflection at the opaque spandrels. Run one strip
+  // across each fold behind the projecting vertical glazing bars.
+  const frame = recessed ? t.tires : t.windows[1];
+  const a = point(0), b = point(w);
+  const pitch = w / panes;
   for (let k = 0; k < floors; k++) {
     const y = base + k * rise;
-    panel(0, w, y, y + 0.069, frame, 0.067);
-    panel(0, w, y + 0.93, y + 0.976, t.slate, 0.061);
+    const low = recessed ? t.tires : k < 4 ? t.glass : t.officeGlass[0];
+    const high = recessed ? t.glass : k < 4 ? t.lancet : tint;
+    glass.panel(a, b, y + 0.055, y + 1.04, recessed ? t.tires : t.lancet, 0.031, low);
+    glass.panel(a, b, y + 1.11, y + rise - 0.045, low, 0.047, high);
+    panel(0, w, y, y + 0.092, frame, 0.075);
+    panel(0, w, y + 1.035, y + 1.115, frame, 0.078);
   }
-  for (let j = 0; j <= panes; j++) {
-    const x = j * w / panes;
-    panel(Math.max(0, x - 0.034), Math.min(w, x + 0.034), base, head, frame, 0.078);
+  if (head > shoulder) glass.panel(a, b, shoulder, head, t.lancet, 0.047, tint);
+  for (let j = 1; j < panes; j++) {
+    const x = j * pitch;
+    band(x - 0.045, x + 0.045, base, head, 0.102, frame);
   }
-  if (!recessed) {
-    band(0, w, head - 0.19, head, 0.18, t.slate, -0.19);
-    band(0, w, head - 1.74, head - 1.59, 0.14, t.silver);
+  if (recessed) return;
+  // Bright arrises on the sawtooth bays and a doubled head rail on
+  // the highest projection. The flat side walls stop at the first rail.
+  for (const x of [0, w]) band(x - 0.055, x + 0.055, base, head, 0.13, t.silver, -0.1);
+  for (let y = shoulder; y < head - 0.2; y += 1.64) {
+    band(0, w, y - 0.16, y + 0.08, 0.23, t.slate);
+    panel(0, w, y, y + 0.08, t.silver, 0.24);
   }
+  band(0, w, head - 0.18, head, 0.2, t.tires, -0.22);
+  panel(0, w, head - 0.09, head, t.silver, 0.21);
+}
+
+// The revolving entrance sits back between two flat door leaves.
+// Keep the entire drum and both splayed jambs behind the building line.
+function portal(mass, glass, f) {
+  const x = f.length / 2;
+  const arc = Array.from({ length: 11 }, (_, i) => {
+    const angle = i * Math.PI / 10;
+    return f.point(x - 1.32 * Math.cos(angle), 0.18 + 1.32 * Math.sin(angle));
+  });
+  mass.block(arc, { base: 2.88, top: 3.17, tone: t.slate, edges: false, soffit: true });
+  for (let i = 1; i < arc.length; i++) {
+    const side = face(mass, arc[i - 1], arc[i]);
+    glass.panel(arc[i - 1], arc[i], 0.1, 2.88, t.glass, 0, t.sky);
+    side.band(0, side.length, 0, 0.1, 0.03, t.slate, -0.06);
+    if (i % 3 === 1) side.band(0, 0.046, 0.1, 2.88, 0.04, t.silver, -0.04);
+  }
+  for (const sign of [-1, 1]) doors(f, x + sign * 2.02, 0.64, t.slate, 2.95);
 }
 
 export function mainStreetTower(mass, glass, decks, { ring, top }) {
@@ -79,43 +107,47 @@ export function mainStreetTower(mass, glass, decks, { ring, top }) {
     const w = f.length;
     lights(glass, f, 0.06, w - 0.06, 0.23, base - 0.51, Math.ceil(w / 1.66), t.slate, i);
     f.band(0, w, 3.18, 3.33, 0.14, t.silver);
-    if (i === 4) {
-      doors(f, w / 2, 1.44, t.silver, 3.18);
-      const hood = [f.point(-1.08, 4.7), f.point(w + 1.08, 4.7), f.point(w + 0.36), f.point(-0.36)];
-      mass.block(hood, { base: 3.55, top: 3.89, tone: t.slate, edges: false, soffit: true });
-      f.band(-1.09, w + 1.09, 3.82, 3.96, 4.76, t.silver, 4.63);
-    } else f.band(0, w, 0, 0.26, 0.16, t.slate);
+    if (i === 4) portal(mass, glass, f);
+    else f.band(0, w, 0, 0.26, 0.16, t.slate);
   });
   mass.block(ring, { base: base - 0.56, top: base, tone: t.tires, soffit: true, edges: false });
 
-  // Three faceted projections climb in separate steps. Carry the
-  // outside facets round the parapets and close their roofs in plan.
+  // Wrap the roof over all three projecting bays and the smaller
+  // end bays on Main and Atlantic. The centre rises one panel higher.
   const west = face(mass, ring[12], ring[13]);
-  const peak = top + 1.46;
+  const rear = face(mass, ring[17], ring[18]);
+  const peak = top + 1.64;
   const westReturn = 4.21;
   const beam = shoulder - (shoulder - base) / 13;
   const crowns = [
-    [ring.slice(4, 8), top],
-    [ring.slice(7, 11), peak],
-    [[...ring.slice(10, 13), west.point(westReturn)], top],
+    [[...ring.slice(21), ...ring.slice(0, 3), rear.point(23.9, -35.2)], top],
+    [[...ring.slice(3, 8), rear.point(13.2, -35.8)], top],
+    [[...ring.slice(7, 11), rear.point(5.3, -28.1)], peak],
+    [[...ring.slice(10, 13), west.point(westReturn), rear.point(-2.3, -20.6)], top],
+    [[...ring.slice(13, 17), rear.point(-1.6, -8.2)], top],
   ];
   const shell = [];
   around(mass, ring, (f, i) => {
     const { point, length: w, band } = f;
-    const head = i >= 7 && i <= 9 ? peak : i >= 4 && i <= 11 ? top : shoulder;
-    const tint = i === 8 ? t.windows[0] : t.officeGlass[i % 4];
+    const raised = i <= 1 || (i >= 3 && i <= 11) || (i >= 13 && i <= 15) || i >= 21;
+    const head = i >= 7 && i <= 9 ? peak : raised ? top : shoulder;
+    const fold = i === 6 || i === 7 || i === 9 || i === 10;
+    const tint = fold ? t.lancet : t.officeGlass[i % 3 + 1];
     const count = i === 2 ? 2 : Math.ceil(w / 6);
     for (let j = 0; j < count; j++) {
       const x = i === 2 ? (j ? w - 1.09 : 1.09) : (j + 0.5) * w / count;
       band(x - 0.42, x + 0.42, 0, base - 0.53, -0.42, t.tires, -1.59);
-      f.panel(x - 0.36, x + 0.36, 0.14, base - 0.71, t.slate, -0.4);
+      // Flared granite shoes and polished reveals under the overhang.
+      mass.loft(f.rect(x - 0.53, x + 0.53, -0.27, -1.65),
+        f.rect(x - 0.42, x + 0.42, -0.42, -1.59), 0, 0.86, t.slate);
+      f.panel(x - 0.33, x + 0.33, 0.86, base - 0.71, t.slate, -0.4, t.windows[0]);
     }
     shell.push(ring[i]);
     if (i !== 2 && i !== 12) {
       curtain(glass, f, base, shoulder, head, tint);
       return;
     }
-    const l = i === 12 ? westReturn : 2.72, r = l + 2.87;
+    const l = i === 12 ? westReturn : (w - 2.87) / 2, r = l + 2.87;
     const cut = [point(l), point(l, -1.76), point(r, -1.76), point(r)];
     shell.push(...cut);
     curtain(glass, face(mass, ring[i], cut[0]), base, shoulder, i === 12 ? top : head, tint);
@@ -135,8 +167,8 @@ export function mainStreetTower(mass, glass, decks, { ring, top }) {
   atlanticBridge(mass, glass);
   // Set the mechanical screen back from the scalloped edge, leaving
   // a lower service terrace towards Bank Street.
-  const rear = face(mass, ring[17], ring[18]);
-  const screen = rear.rect(-2.8, 24.1, -5.8, -26);
+  const screen = [[-2.8, 9.4], [0.8, 5.8], [19.6, 5.8], [24.1, 10.3],
+    [24.1, 22.4], [20.5, 26], [2.6, 26], [-2.8, 20.6]].map(([s, d]) => rear.point(s, -d));
   mass.block(screen, { base: shoulder, top: top + 1.82, tone: t.recess });
   roofSheets(decks, screen, top + 1.85, 0);
   // The roof steps down on both sides of the central service spine.
@@ -150,10 +182,15 @@ export function mainStreetTower(mass, glass, decks, { ring, top }) {
       rear.band(a + 0.22, a + 3.88, top + 2.21, top + 2.26, side - 0.22, t.recess, side - 2.73);
     }
   }
-  around(mass, screen, ({ length: w, panel, band }) => {
-    for (let i = 0; i < 10; i++) {
-      const y = shoulder + 0.35 + i * 0.28;
-      panel(0.34, w - 0.34, y, y + 0.12, t.slate, 0.06);
+  around(mass, screen, ({ length: w, band }) => {
+    const bays = Math.ceil(w / 4.5);
+    for (let j = 0; j <= bays; j++) {
+      const x = j * w / bays;
+      band(x - 0.08, x + 0.08, shoulder, top + 1.66, 0.21, t.slate);
+    }
+    for (let i = 0; i < 6; i++) {
+      const y = shoulder + 0.35 + i * 0.48;
+      band(0, w, y, y + 0.15, 0.14, t.windows[0]);
     }
     band(-0.15, w + 0.15, top + 1.66, top + 1.89, 0.15, t.silver, -0.18);
   });

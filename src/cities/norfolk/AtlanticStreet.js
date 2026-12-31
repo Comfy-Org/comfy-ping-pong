@@ -265,17 +265,21 @@ export function financialWalk({ paths, roads, buildings }, avenues, mass, kerbs,
   }
   const main = edgeFrame([45.48, 831.14], [72.56, 821.89]);
   const lip = t => main.point(t, 5.425);
-  // Round the two corners into the same tangent as the tower frontage.
-  // Lower the stone on both sides of the two crossing axes.
-  const atlanticTurn = [east.at(-2), [33.28, 826.36], [34.07, 827.68], [35.28, 828.55],
-    [36.59, 828.76], lip(-5.7), lip(0)];
-  const bankTurn = [lip(main.length), lip(main.length + 5.1), [76.48, 814.49],
-    [77.38, 813.47], [77.84, 812.26], [77.83, 811.55], [75.75, 804.16]];
-  turn(atlanticTurn, [32.13, 836.15]);
-  turn(bankTurn, bank.pts[0]);
+  // In the Main Street frame the two side streets are almost
+  // perpendicular. Ease each return from one tangent to the next
+  // between the dropped sills. Use the same curve for road and stone.
+  const cornerArc = (x, radius, side) => Array.from({ length: 9 }, (_, i) => {
+    const angle = i * Math.PI / 16;
+    return main.point(x + side * radius * (1 - Math.cos(angle)),
+      5.425 + radius * (1 - Math.sin(angle)));
+  });
+  const atlanticLip = [main.point(-10, 9.98), ...cornerArc(-10, 3.8, 1), lip(-3.85)];
+  const bankLip = [lip(main.length + 4.78), ...cornerArc(main.length + 8.16, 2.95, -1).reverse()];
+  const bankRun = [main.point(main.length + 8.33, 12.1), axis.point(0, bankWest)];
+  turn([east.at(-2), ...atlanticLip, lip(0)], [32.13, 836.15]);
+  turn([lip(main.length), ...bankLip, ...bankRun], bank.pts[0]);
   banks(mass, borders, east.slice(1, -1), 0, [1]);
-  banks(mass, borders, atlanticTurn.slice(1, -1), 0, [1]);
-  banks(mass, borders, bankTurn.slice(1, -1), 0, [1]);
+  for (const line of [atlanticLip, bankLip, bankRun]) banks(mass, borders, line, 0, [1]);
   banks(mass, borders, [main.point(0), main.point(main.length)], 10.85);
   for (const d of [-0.14, 0.14]) yellow.ribbon([main.point(0, d), main.point(main.length, d)], 0.115, false);
 }
