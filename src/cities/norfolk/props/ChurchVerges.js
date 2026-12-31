@@ -1,9 +1,11 @@
 import { IcosahedronGeometry } from 'three';
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { sidewalkCurb } from '../PlazaApproach.js';
 import { STREET } from '../landmarks/Podium.js';
 import { FRONTAGE } from '../materials.js';
 import { inletSeat } from './SaintPaulsCrossings.js';
 import { curbReturn, eastGutter } from './EastCorners.js';
+import { inletApron } from './BoulevardFrontage.js';
 import { banks } from './WalkRuns.js';
 
 // The young trees along the flats have much smaller mulch rings than
@@ -17,6 +19,7 @@ function treeWell({ trees }, mass, shadows, id, at, size, radius) {
   mass.loft(ring(radius), ring(radius - 0.06), 0, 0.022, FRONTAGE.bronze, { cap: true });
   shadows.disc(x, STREET, z, radius - 0.06, 0.16, 0.36, 12, 0.025);
   trees.push({ id, at, size, clearance: 2.75 });
+  return ring;
 }
 
 // Small unmarked iron lids in square concrete collars between tree pits.
@@ -31,10 +34,23 @@ function valveBox(mass, at, t, d) {
   mass.loft(seat(0.205), seat(0.2), 0.03, 0.036, FRONTAGE.windows[0], { cap: true });
 }
 
+// The nursery stakes straddle the trunk along the street, leaving
+// the narrow side of the well clear of both the curb and the flags.
+function sapling(avenues, mass, paving, shadows, at, id, t, d, size, radius) {
+  const ring = treeWell(avenues, paving, shadows, id, at(t, d), size, radius);
+  paving.loft(ring(radius - 0.06), ring(radius * 0.59), 0.022, 0.039, FRONTAGE.masonry[2], { cap: true });
+  const timber = (l, r, width, base, top, tone) => mass.block([
+    at(l, d - width), at(r, d - width), at(r, d + width), at(l, d + width),
+  ], { base, top, tone, edges: false, soffit: true });
+  const spread = radius * 0.69;
+  for (const u of [t - spread, t + spread]) timber(u - 0.028, u + 0.028, 0.028, 0, 1.41, FRONTAGE.masonry[2]);
+  timber(t - spread - 0.034, t + spread + 0.034, 0.034, 1.2, 1.25, FRONTAGE.tires);
+}
+
 // At the red corner tower the walk turns inland before the crossing.
 // The Church Street photographs show turf either side of a mulched
 // strip, with low planting along its back edge and a staked sapling.
-function cornerVerge(avenues, mass, shrubs, shadows, at) {
+function cornerVerge(avenues, mass, paving, shrubs, shadows, at) {
   const { grass, walks } = avenues;
   grass.shape([at(-5.12, 0.29), at(25.6, 0.29), at(25.6, 1.84),
     at(0.04, 3.46), at(-2.97, 6.61), at(-3.63, 6.61)]);
@@ -45,8 +61,9 @@ function cornerVerge(avenues, mass, shrubs, shadows, at) {
   grass.shape([at(7.94, 3.76), at(26.2, 2.61), at(26.2, 8.5),
     at(9.84, 8.65), at(9.84, 6.33)]);
 
-  const bed = [at(-1.04, 0.39), at(7.36, 0.39), at(7.36, 2.78), at(-1.04, 3.32)];
-  mass.block(bed, { top: 0.012, tone: FRONTAGE.bronze, roof: FRONTAGE.masonry[2], edges: false });
+  const bed = [at(-1.04, 0.54), at(6.93, 0.54), at(7.36, 0.87), at(7.36, 2.52),
+    at(6.9, 2.79), at(-0.75, 3.26), at(-1.04, 2.91)];
+  paving.block(bed, { top: 0.016, tone: FRONTAGE.bronze, roof: FRONTAGE.masonry[2], edges: false });
   for (let i = 0; i < 9; i++) {
     const t = -0.54 + i * 0.736;
     const [x, z] = at(t, 2.82 - t * 0.064 + 0.058 * Math.sin(i * 2.4));
@@ -54,42 +71,72 @@ function cornerVerge(avenues, mass, shrubs, shadows, at) {
     shrubs.add(new IcosahedronGeometry(1, 1).scale(0.34, h, 0.32), x, STREET + h * 0.66, z, i);
     shadows.disc(x, STREET, z, 0.24, 0.53, 0.64);
   }
-  treeWell(avenues, mass, shadows, 1324828291, at(6.3, 1.62), 0.32, 0.58);
-  // Twin stakes and a narrow tie stay inside the first mulch ring.
-  for (const t of [5.9, 6.7]) {
-    const stake = [at(t - 0.03, 1.59), at(t + 0.03, 1.59), at(t + 0.03, 1.65), at(t - 0.03, 1.65)];
-    mass.block(stake, { top: 1.41, tone: FRONTAGE.masonry[2], edges: false });
-  }
-  mass.block([at(5.87, 1.64), at(6.73, 1.64), at(6.73, 1.67), at(5.87, 1.67)],
-    { base: 1.2, top: 1.25, tone: FRONTAGE.tires, edges: false, soffit: true });
-  treeWell(avenues, mass, shadows, 1324828292, at(19.24, 1.16), 0.37, 0.51);
-  valveBox(mass, at, 11.4, 0.94);
+  sapling(avenues, mass, paving, shadows, at, 1324828291, 6.3, 1.62, 0.32, 0.58);
+  sapling(avenues, mass, paving, shadows, at, 1324828292, 19.24, 1.16, 0.37, 0.51);
+  valveBox(paving, at, 11.4, 0.94);
+}
+
+// The Lincoln corner has a shallow crescent of turf between its two
+// ramps. The curb inlet has a concrete bridge with an iron lid above
+// the slot. The gutter follows the same chords, even at the opening.
+function lincolnLip({ grass, crossingBed }, paving) {
+  const arc = [[507.81, -242.49], [509.08, -242.48], [510.26, -242.41],
+    [511.62, -242.26], [512.81, -242.03], [513.76, -241.75], [514.52, -241.38]];
+  grass.shape([...arc, [514.42, -240.98], [507.61, -240.98]]);
+  crossingBed.shape([...arc, [515.39, -241.05], [516, -243.39], [507.43, -243.39]]);
+  const banksAtLip = [];
+  banks(paving, banksAtLip, arc, 0, [-1], false);
+  const { stations } = banksAtLip[0];
+  sidewalkCurb(paving, stations.slice(0, 3), 0.26, true, false);
+  sidewalkCurb(paving, stations.slice(3), 0.26, false, true);
+  for (let i = 1; i < stations.length; i++) forkPans(paving, stations[i - 1], stations[i], -1, []);
+  const a = stations[2], b = stations[3];
+  const cover = [a(0), b(0), b(1.04), a(1.04)];
+  paving.block([a(0.07), b(0.07), b(1.04), a(1.04)], { top: 0.084, tone: FRONTAGE.tires, edges: false });
+  paving.block(cover, { base: 0.084, top: 0.133, tone: FRONTAGE.cornice, edges: false, soffit: true });
+  const { point, length } = edgeFrame(arc[2], arc[3]);
+  const rim = r => Array.from({ length: 16 }, (_, i) => {
+    const angle = i * Math.PI / 8;
+    return point(length / 2 + r * Math.cos(angle), -0.54 - r * Math.sin(angle));
+  });
+  paving.loft(rim(0.32), rim(0.31), 0.133, 0.143, FRONTAGE.tires, { cap: true });
+  paving.loft(rim(0.284), rim(0.28), 0.143, 0.152, FRONTAGE.bronze, { cap: true });
 }
 
 // The west walk drifts away from the curb towards Bute. Carry the grass
 // under the scored flags and widen the planting cuts with the verge.
 // Stations are measured from the start of the existing curb run.
-export function churchFront(avenues, mass, shrubs, shadows, bank, width, drains) {
+export function churchFront(avenues, { mass, paving, shrubs, shadows, drains }, bank, width) {
   const { point } = edgeFrame(...bank);
   const at = (t, d) => point(t, -width / 2 - d);
-  // Take only the outer bank back to the ramp. Keep the existing drain
-  // stations and end the new gutter pans at the first full curb joint.
+  // Meet the Bute landing on its actual skew. Extend the straight
+  // bank to the new dropped end without moving the four grates.
   const start = point(-5.18);
-  banks(mass, avenues.borders, [start, ...bank], width, [-1]);
+  banks(paving, avenues.borders, [start, ...bank], width, [-1], false);
+  const curb = avenues.borders.at(-1);
+  const bute = avenues.landings.find(l => l.crossing === 1272227377);
+  const toe = d => bute.at(bute.length - d, bute.width / 2 + 0.08);
+  curb.stations.push(toe);
+  curb.width = 0.31;
+  sidewalkCurb(paving, curb.stations, curb.width);
+  forkPans(paving, curb.stations.at(-2), toe, -1, []);
   const first = drains.length;
-  eastGutter(avenues, mass, shadows, drains, bank[0], bank[1], -1, width);
-  gutterPans(mass, [start, bank[0]], -1, width, []);
-  gutterPans(mass, bank, -1, width, drains.slice(first), 0, 3);
-  cornerVerge(avenues, mass, shrubs, shadows, at);
+  eastGutter(avenues, paving, shadows, drains, bank[0], bank[1], -1, width);
+  const inlets = drains.slice(first);
+  gutterPans(paving, [start, bank[0]], -1, width, []);
+  gutterPans(paving, bank, -1, width, inlets);
+  for (const [x, z, turn] of inlets) inletApron(paving, [x, z, turn + Math.PI]);
+  lincolnLip(avenues, paving);
+  cornerVerge(avenues, mass, paving, shrubs, shadows, at);
   avenues.grass.shape([at(23, 0.29), at(25, 1.76), at(25, 8.55),
     at(107, 8.29), at(107, 2.65), at(109, 0.29)]);
   for (const [i, station] of [45, 57, 71, 86, 100].entries()) {
     const radius = 0.32 + i * 0.065;
-    treeWell(avenues, mass, shadows, 1324744815 + i, at(station, 0.85 + i * 0.12), 0.44, radius);
+    sapling(avenues, mass, paving, shadows, at, 1324744815 + i, station, 0.85 + i * 0.12, 0.44, radius);
   }
 
-  valveBox(mass, at, 51, 0.98);
-  valveBox(mass, at, 91, 1.38);
+  valveBox(paving, at, 51, 0.98);
+  valveBox(paving, at, 91, 1.38);
 }
 
 // The Church walk fans away from the Wood corner. Fit the last

@@ -1,4 +1,6 @@
-import { curbReturn, driveSill, eastCorners, eastGutter, eastLadders, serviceApron, sillStones } from './EastCorners.js';
+import {
+  curbReturn, driveSill, eastCorners, eastGutter, eastLadders, lincolnRefuge, serviceApron, sillStones,
+} from './EastCorners.js';
 import { apartmentWalk, chapelWalk, marinerWalk, postalWalk, woodShopWalk } from './EastEntries.js';
 import { churchFront, churchLink, forkPans, gutterPans, postalVerge, woodCorners, woodFront } from './ChurchVerges.js';
 import { inletApron } from './BoulevardFrontage.js';
@@ -285,6 +287,13 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   panels(downtown, westBank.slice(-2), 2.4);
   drive(1418193021, road(1418193021).slice(-3));
   panels(downtown, path(1324828291), 2.4);
+  // Cut the diagonal approach on the side of the crossing. Its mapped
+  // endpoint is the centre of the ramp, already paved by the landing.
+  const diagonal = downtown.at(-1);
+  const rampWest = avenues.landings.find(l => l.crossing === 1272227373);
+  const rim = [rampWest.at(0, -rampWest.width / 2), rampWest.at(rampWest.length, -rampWest.width / 2)];
+  diagonal.endCut = skew(diagonal, rim);
+  diagonal.length -= rampWest.width / 2 * Math.hypot(1, diagonal.endCut);
   panels(downtown, [[512, -118.3], [525.55, -171.3]], 2.4);
   pave([...path(1324828281).slice(0, 5), [529.64, -184.23], [530.14, -181.87]]);
   // Cross the parking aisle to the covered entry, stopping the
@@ -301,11 +310,12 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
     { lincolnTurn, opposite: opposite.end, curbStart: tulipBefore.end, shadows, drains });
   drive(407555118, road(407555118).slice(0, 4));
   const bank = [[517.22, -231.5], [490.52, -124.25]];
-  churchFront(avenues, mass, shrubs, shadows, bank, roads.get(20604983).width, drains);
-  curb(20604983, bank, [1]);
+  churchFront(avenues, { mass, paving, shrubs, shadows, drains }, bank, roads.get(20604983).width);
+  const [median] = curb(20604983, bank, [1]);
   postalVerge(avenues, mass, shadows, roads.get(407555119));
   curb(20604942, [[507.2, -122.92], [520.35, -173.33]], [-1, 1], false);
-  curb(20604942, [[524.81, -190.65], [536.35, -236]], [-1, 1]);
+  const [oppositeBank] = curb(20604942, [[524.81, -190.65], [536.35, -236]], [-1, 1]);
+  lincolnRefuge(avenues, mass, paving, shadows, median.start, oppositeBank.end);
   curb(20604983, [...out.slice(8, 17), [497.84, -17.85]], [-1, 1]);
   curb(20604942, [[509.96, -18.84], ...inbound.slice(3, 6), [502.8, -96.3]], [-1, 1], false);
   plant(20604983, [[523, -220], [520, -206], [516, -191], [512, -176], [508, -160], [504, -145],
