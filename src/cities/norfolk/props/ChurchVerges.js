@@ -529,3 +529,30 @@ export function woodCorners(avenues, surfaces, west, east, street, shops, { chap
   channel(flats[0], flats[1], -1, flats[0], lip(1478676480, flats[1]));
   valveBox(mass, corner, 5.72, -2.16);
 }
+
+// Mariner and Fenchurch (Virginia Housing, Kindred study, pp. 22–24).
+// Leave a brick margin around the shop walk. The outside strip follows
+// the surveyed parking edge, with the path to the bays between trees.
+export function marinerVerge(avenues, { mass, paving, shadows }, arc, lot) {
+  const { grass } = avenues;
+  grass.shape([[411.34, 333.31], ...arc.slice(1), [436.37, 335.62],
+    [431.42, 334.28], [429.02, 334.18], [414.12, 332.45], [412.35, 332.53]]);
+  grass.shape([[435.01, 312.9], [435.38, 312.32], [436.02, 312.15],
+    [442.75, 312.5], [441.74, 319.01], [441.32, 319.77], [440.59, 319.9],
+    [435.54, 319.31], [434.43, 318.86], [434.25, 318.16]]);
+  grass.shape([[434.28, 322.76], [440.14, 323.42], [440.72, 323.81],
+    [440.79, 324.52], [438.09, 334.34], [432.59, 332.97], [432.03, 332.25],
+    [433.08, 323.65], [433.46, 322.98]]);
+  grass.shape([[451.21, 311.81], [450.92, 314.02], lot[8], lot[9], lot[10],
+    [441.38, 368], [459.2, 337.4], [464.9, 321.6], [467.64, 312.56]]);
+  const plant = (a, b, id, sites) => {
+    const { point } = edgeFrame(a, b);
+    for (const [i, [t, d, size]] of sites.entries()) {
+      sapling(avenues, mass, paving, shadows, point, id + i, t, d, size, 0.81);
+    }
+  };
+  plant([414, 337], [434, 339.4], 4076022480, [[1.2, 0, 0.75], [8, -8, 0.94], [17.8, -1.5, 0.82]]);
+  plant([439, 315], [436, 332], 4076022483, [[0.8, 0, 0.61], [13.35, 0, 0.67]]);
+  plant(lot[8], lot[9], 4076022490, [[2.6, 3, 0.72], [15.6, 3.2, 0.88], [24.8, 3.4, 0.76]]);
+  plant(lot[9], lot[10], 4076022493, [[9.8, 3.35, 0.89], [21.5, 3.49, 0.74]]);
+}

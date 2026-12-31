@@ -544,19 +544,10 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   const turn = path(1324831933);
   grass.shape([[465, 189], [487, 185], [475, 305], [457, 303]]);
   grass.shape([[477, 306], [506, 310], [490, 374], [450, 366]]);
-  pave([[425.58, 310.52], [425.98, 306.1]], 2.75);
-  pave([[425.82, 308.52], [431.81, 309.11], [433.25, 310.89], [432.22, 320.72], [442.46, 321.92]], 2.2);
-  marinerWalk(mass, avenues, plan.buildings.find(b => b.id === 407401930).ring, pave);
-  // The Mariner court has two flush exits on the inside of the
-  // service bend. Stop the stonework at each side of both paths.
-  banks(mass, borders, [[444.46, 310.79], [442.86, 320.61]], 0, [-1]);
-  banks(mass, borders, [[442.16, 323.27], [438.89, 335.47], [436.66, 339.68]], 0, [-1]);
+  marinerWalk(avenues, { mass, paving, shadows, drains }, plan.buildings.find(b => b.id === 407401930).ring,
+    roads.get(407602248), plan.areas.find(a => a.id === 407602249).ring, pave, plates);
   curb(20593724, [[416.37, 302.44], [419.51, 302.4], [424.14, 302.76]], [-1]);
   curb(20593724, [[427.73, 303.03], [432.74, 303.41], [443.37, 304.21]], [-1]);
-  // The two parts of the shop walk meet the service drive on
-  // opposite banks. Keep the full mouth flush, with no curb across it.
-  pave([[431.81, 309.11], [444.46, 309.48]], 2.12);
-  pave([[451.08, 309.86], [468.32, 310.32]], 2.12);
   brick.shape([[431.7, 305.74], [444.86, 306.96], [444.12, 312.35], [431.6, 311.92]]);
   brick.shape([[451.52, 307.22], [470.82, 308.16], [469.12, 312.87], [450.83, 311.81]]);
   pave([[468.32, 310.32], [464.9, 321.6], [459.2, 337.4], [437.1, 375.35]]);
