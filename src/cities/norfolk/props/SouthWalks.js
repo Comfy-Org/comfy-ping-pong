@@ -10,14 +10,13 @@ import { shopApron, southCorners } from './SouthCorners.js';
 import { banks, panels } from './WalkRuns.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { rowPlan, southRows } from '../landmarks/SouthEdge.js';
-import { nicholsonPlan, nicholsonRows } from '../landmarks/NicholsonRows.js';
+import { longRows, monticelloRows, nicholsonPlan, nicholsonRows } from '../landmarks/NicholsonRows.js';
 import { setback } from '../landmarks/SouthStairs.js';
 import { boulevardRows } from '../landmarks/SouthRows.js';
 
-// Continue each court walk to the back of the Nicholson flags. The
-// eight paths meet three different tangents west of Whitaker, so
-// intersect both edges independently rather than capping the strip.
-function nicholsonCourt(walks, ring, id, street) {
+// On Nicholson intersect both edges with the back of the sidewalk.
+// The angled rows stop at a shared path behind the stair landings.
+function longCourt(walks, ring, id, street) {
   const { walls, direction } = nicholsonPlan(ring, id);
   const court = [], ends = [];
   const turn = setback + 3;
@@ -27,6 +26,7 @@ function nicholsonCourt(walks, ring, id, street) {
     const end = i === 1 ? length : 0;
     const at = (t, offset) => point(end + streetward * t, 4.6 + offset);
     const join = offset => {
+      if (!street) return at(turn, offset);
       const [x, z] = at(0, offset), [a, b] = at(1, offset);
       const dx = a - x, dz = b - z;
       for (let j = 1; j < street.length; j++) {
@@ -61,20 +61,60 @@ function nicholsonCourt(walks, ring, id, street) {
   const foot = direction > 0 ? 0.82 : stair.length - 0.82;
   walks.ribbon(ends, 1.35, false);
   walks.ribbon([stair.point(foot, 1.32), stair.point(foot, turn)], 1.35, false);
-  return court;
+  return { court, ends, porch };
+}
+
+// Project each porch onto the sidewalk on its side of the bend. The
+// two short offsets land between the existing trees along the avenue.
+function avenueLinks(courts, { walks, grass, path, lane, curb }) {
+  const avenue = path(1304456978), bend = path(1272229022);
+  const street = [edgeFrame(avenue[0], avenue[1]), edgeFrame(bend[0], bend[1])];
+  // Carry the lawn from the two sidewalk bearings to the bend of
+  // the service lane. The outer concrete strips sit on top of it.
+  grass.shape([[-137, -469], [-76, -511], ...lane.pts.slice(8, 12),
+    [-10, -429], street[1].point(26), ...avenue.slice().reverse()]);
+
+  const rear = [];
+  const offsets = [0, 2.1, 0, 2.8];
+  for (const [i, id] of monticelloRows.entries()) {
+    const { porch, ends } = courts.get(id);
+    const start = porch.point(porch.length / 2, 3);
+    const walk = i === 3 ? street[1] : street[0];
+    const [a, b] = walk.point(0), [u, v] = walk.point(1);
+    const along = (start[0] - a) * (u - a) + (start[1] - b) * (v - b);
+    walks.ribbon([start, walk.point(along + offsets[i], 0.93)], 1.54, false);
+    if (rear.length) walks.ribbon([rear.at(-1), ends[0]], 1.35, false);
+    rear.push(...ends);
+  }
+
+  // Each pair of stairs shares one flush cut into the service lane.
+  // Land the end stones beyond both edges of the concrete path.
+  const { point, length } = edgeFrame(lane.pts[9], lane.pts[10]);
+  let start = 0;
+  for (const [index, t] of [[1, 2.8], [5, 46.6]]) {
+    const [a, b] = rear.slice(index, index + 2);
+    const middle = a.map((v, k) => (v + b[k]) / 2);
+    const link = edgeFrame(middle, point(t, -lane.width / 2));
+    // Splay the last slab to the actual asphalt edge on the skew.
+    const lip = d => point(t + d, -lane.width / 2);
+    walks.shape([link.point(0, 0.77), link.point(0, -0.77), lip(0.86), lip(-0.86)]);
+    curb(lane.id, [point(start), point(t - 1.16)], -1);
+    start = t + 1.16;
+  }
+  curb(lane.id, [point(start), point(length), lane.pts[11]], -1);
 }
 
 // Keep the courts green up to the brickwork. At the far edge of the
 // extract stop the lawn and the footpath together, inside the map.
 function courts(buildings, grass, walks, nicholson) {
-  const ends = new Map();
+  const ends = new Map(), diagonal = new Map();
   const salterEnds = { branches: [] };
   let whitaker;
   for (const b of buildings) {
     if (!southRows.has(b.id)) continue;
     const ring = rowPlan(b.ring);
     const entry = [];
-    const longCourt = nicholsonRows.includes(b.id);
+    const long = longRows.has(b.id);
     for (const i of [1, 3]) {
       const { point, length } = edgeFrame(ring[i], ring[(i + 1) % 4]);
       let a = -4.5, z = length + 4.5;
@@ -83,7 +123,7 @@ function courts(buildings, grass, walks, nicholson) {
       while (z > a && !inside(z)) z -= 0.5;
       if (z - a < 2) continue;
       grass.shape([point(a), point(z), point(z, 8), point(a, 8)]);
-      if (longCourt) continue;
+      if (long) continue;
       // At the survey rim the narrower walk can reach one more door
       // than the full lawn. Check its outer edge independently.
       let start = -3, end = length + 3;
@@ -109,8 +149,12 @@ function courts(buildings, grass, walks, nicholson) {
         walks.shape([point(t - 1.52), point(t + 1.52), point(t + 1.52, 1.54), point(t - 1.52, 1.54)]);
       }
     }
-    if (longCourt) ends.set(b.id, nicholsonCourt(walks, ring, b.id, nicholson));
-    else if (entry.length === 2) ends.set(b.id, entry);
+    if (long) {
+      const angled = monticelloRows.includes(b.id);
+      const layout = longCourt(walks, ring, b.id, angled ? null : nicholson);
+      if (angled) diagonal.set(b.id, layout);
+      ends.set(b.id, layout.court);
+    } else if (entry.length === 2) ends.set(b.id, entry);
   }
 
   // Connect each pair of side walks on the open side of the courts.
@@ -120,18 +164,17 @@ function courts(buildings, grass, walks, nicholson) {
     if (landing) pts.push(landing);
     if (pts.length > 1) walks.ribbon(pts, 1.54);
   }
-  link([407246928, 407247150, 407247006, 407247145]);
+  link(monticelloRows);
   link(nicholsonRows, [121.43, -470.92]);
   link(boulevardRows, [122, -572]);
   link([407246949, 407247041, 407247131, 407247194], [223.26, -558.25]);
   link([407247165, 407247078, 407247126, 407247181, 407247113, 407247082, 407247157]);
   link([407247154], [413.42, -434.64]);
-  grass.shape([[-137, -469], [-76, -511], [-17, -451], [-48, -397], [-89, -426]]);
   grass.shape([[-9, -434], [9, -376], [123, -394], [118, -457], [69, -452], [14, -441]]);
   grass.shape([[1, -453], [-1, -522], [105, -536], [121, -469]]);
   grass.shape([[131, -469], [121, -537], [287, -539], [340, -480], [338, -473]]);
   grass.shape([[2, -572], [103, -598], [115, -553], [12, -537]]);
-  return { salterEnds, whitaker };
+  return { salterEnds, whitaker, diagonal };
 }
 
 // The two carriageways meet at a sharp angle. A full asphalt ribbon
@@ -188,7 +231,8 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   const laneFlags = [...path(1304464024).slice(2), path(1304456996)[1]];
   const nicholson = [path(1304464020)[0], [-1.36, -526.86], [5, -524.85], [10.38, -524.32],
     [98.99, -537.52], [104, -537.69], ...laneFlags.map(([x, z]) => [x - 0.41, z]), path(1304456996)[0]];
-  const { salterEnds, whitaker } = courts(plan.buildings, grass, walks, nicholson);
+  const { salterEnds, whitaker, diagonal } = courts(plan.buildings, grass, walks, nicholson);
+  avenueLinks(diagonal, { walks, grass, path, lane: roads.get(20594983), curb });
 
   const west = road(20607676);
   westBoulevard(roads, path, { downtown, brick, clay, grass, trees, walks, borders, landings, crossingBed, drains, shadows, shrubs }, mass);
