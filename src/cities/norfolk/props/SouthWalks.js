@@ -9,17 +9,70 @@ import { shopApron, southCorners } from './SouthCorners.js';
 import { banks, panels } from './WalkRuns.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { rowPlan, southRows } from '../landmarks/SouthEdge.js';
+import { nicholsonPlan, nicholsonRows } from '../landmarks/NicholsonRows.js';
+import { setback } from '../landmarks/SouthStairs.js';
 import { boulevardRows } from '../landmarks/SouthRows.js';
+
+// Continue each court walk to the back of the Nicholson flags. The
+// eight paths meet three different tangents west of Whitaker, so
+// intersect both edges independently rather than capping the strip.
+function nicholsonCourt(walks, ring, id, street) {
+  const { walls, direction } = nicholsonPlan(ring, id);
+  const court = [], ends = [];
+  const turn = setback + 3;
+  for (const i of [1, 3]) {
+    const { point, length } = edgeFrame(walls[i], walls[(i + 1) % 4]);
+    const streetward = i === 1 ? 1 : -1;
+    const end = i === 1 ? length : 0;
+    const at = (t, offset) => point(end + streetward * t, 4.6 + offset);
+    const join = offset => {
+      const [x, z] = at(0, offset), [a, b] = at(1, offset);
+      const dx = a - x, dz = b - z;
+      for (let j = 1; j < street.length; j++) {
+        const run = edgeFrame(street[j - 1], street[j]);
+        const [u, v] = run.point(0, -1.2), [c, d] = run.point(run.length, -1.2);
+        const cross = (c - u) * dz - (d - v) * dx;
+        if (Math.abs(cross) < 1e-6) continue;
+        const t = ((x - u) * dz - (z - v) * dx) / cross;
+        if (t < 0 || t > 1) continue;
+        const hit = run.point(t * run.length, -1.2);
+        if ((hit[0] - x) * dx + (hit[1] - z) * dz >= turn) return hit;
+      }
+      // If the street trace changes, stop at the crosswalk in the court.
+      return at(turn, offset);
+    };
+    const back = -length - 3;
+    walks.shape([at(back, -0.675), at(back, 0.675), join(0.675), join(-0.675)]);
+    court.push(at(back, 0));
+    ends.push(at(turn, 0));
+    // Match the split entrances and scored porch pads in courtTrim.
+    const pairs = rowDoors(length), split = length / pairs.length * 0.18;
+    for (const x of pairs) for (const u of [x - split, x + split]) {
+      walks.ribbon([point(u), point(u, 4.6)], 1.35, false);
+      walks.ribbon([point(u), point(u, 1.52)], 2.24, false);
+    }
+  }
+  const porch = edgeFrame(walls[0], walls[1]);
+  walks.ribbon([porch.point(porch.length / 2), porch.point(porch.length / 2, 3)], 1.64, false);
+  // Return the path around the foot of the cast stair and out to
+  // both side walks, keeping the lawn open between it and the street.
+  const stair = edgeFrame(walls[2], walls[3]);
+  const foot = direction > 0 ? 0.82 : stair.length - 0.82;
+  walks.ribbon(ends, 1.35, false);
+  walks.ribbon([stair.point(foot, 1.32), stair.point(foot, turn)], 1.35, false);
+  return court;
+}
 
 // Keep the courts green up to the brickwork. At the far edge of the
 // extract stop the lawn and the footpath together, inside the map.
-function courts(buildings, grass, walks) {
+function courts(buildings, grass, walks, nicholson) {
   const ends = new Map();
   const salterEnds = { branches: [] };
   for (const b of buildings) {
     if (!southRows.has(b.id)) continue;
     const ring = rowPlan(b.ring);
     const entry = [];
+    const longCourt = nicholsonRows.includes(b.id);
     for (const i of [1, 3]) {
       const { point, length } = edgeFrame(ring[i], ring[(i + 1) % 4]);
       let a = -4.5, z = length + 4.5;
@@ -28,6 +81,7 @@ function courts(buildings, grass, walks) {
       while (z > a && !inside(z)) z -= 0.5;
       if (z - a < 2) continue;
       grass.shape([point(a), point(z), point(z, 8), point(a, 8)]);
+      if (longCourt) continue;
       // At the survey rim the narrower walk can reach one more door
       // than the full lawn. Check its outer edge independently.
       let start = -3, end = length + 3;
@@ -52,7 +106,8 @@ function courts(buildings, grass, walks) {
         walks.shape([point(t - 1.52), point(t + 1.52), point(t + 1.52, 1.54), point(t - 1.52, 1.54)]);
       }
     }
-    if (entry.length === 2) ends.set(b.id, entry);
+    if (longCourt) ends.set(b.id, nicholsonCourt(walks, ring, b.id, nicholson));
+    else if (entry.length === 2) ends.set(b.id, entry);
   }
 
   // Connect each pair of side walks on the open side of the courts.
@@ -63,7 +118,7 @@ function courts(buildings, grass, walks) {
     if (pts.length > 1) walks.ribbon(pts, 1.54);
   }
   link([407246928, 407247150, 407247006, 407247145]);
-  link([407246969, 407247095, 407247134, 407247012], [121.43, -470.92]);
+  link(nicholsonRows, [121.43, -470.92]);
   link(boulevardRows, [122, -572]);
   link([407246949, 407247041, 407247131, 407247194], [223.26, -558.25]);
   link([407247165, 407247078, 407247126, 407247181, 407247113, 407247082, 407247157]);
@@ -125,7 +180,9 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
     banks(mass, borders, pts, roads.get(id).width, [side], raised);
   const apron = (id, pts, depth) => brick.ribbon(pts, roads.get(id).width + 2 * depth, false);
   const drive = (id, pts) => crossingBed.ribbon(pts, roads.get(id).width, false);
-  const salterEnds = courts(plan.buildings, grass, walks);
+  const nicholson = [...path(1304464020).slice(0, 2), [10.38, -524.32], [98.99, -537.52],
+    [104, -537.69], ...path(1304464024).slice(2)];
+  const salterEnds = courts(plan.buildings, grass, walks, nicholson);
 
   const west = road(20607676);
   westBoulevard(roads, path, { downtown, brick, clay, grass, trees, walks, borders, landings, crossingBed, drains, shadows, shrubs }, mass);
@@ -231,7 +288,7 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   // The central spine serves both ranks of brick rows and the
   // community hall. Match the lowered ends to the Whitaker crossings.
   const court = path(1304464015);
-  pave([...path(1304464020).slice(0, 2), [10.38, -524.32], [98.99, -537.52], [104, -537.69], ...path(1304464024).slice(2), ...path(1304456996).slice(0, 2).reverse()]);
+  pave([...nicholson, ...path(1304456996).slice(0, 2).reverse()]);
   pave([[8.85, -536.25], path(1304464022)[1], ...path(1304464023).slice(1, 4), [215.28, -549.83], [219.74, -552.1], [223.26, -558.25], [221.06, -577.74]]);
   pave([[131.93, -472.48], [122.24, -533.12], court[2], court[3], [133.14, -539.25], court[5], [227, -539.05], court[6], [286, -542.43]]);
   curb(670454622, [[108.1, -544.49], road(670454622)[1], road(670454622)[2]], 1, false);
