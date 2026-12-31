@@ -2,6 +2,7 @@ import { IcosahedronGeometry } from 'three';
 import { FRONTAGE } from './materials.js';
 import { sidewalkCurb } from './PlazaApproach.js';
 import { edgeFrame } from './landmarks/Frontage.js';
+import { marketPortal } from './landmarks/MarketPortal.js';
 import { marketGate } from './landmarks/MacArthur.js';
 import { marketPorch, shopAprons } from './landmarks/MarketShops.js';
 import { marketDetails, marketFork } from './props/MarketCourt.js';
@@ -36,6 +37,28 @@ function gutterPan(mass, stations) {
       mass.loft(strip(0.105, 0), strip(0.026, 0), 0.008, 0.024, FRONTAGE.roofs[3], { cap: true });
       mass.loft(strip(0.202, 0.125), strip(0.202, 0.19), 0.008, 0.015, FRONTAGE.roofs[0], { cap: true });
     }
+  }
+}
+
+// Fit a flush granite lip to the unequal flares at the garage.
+// Cut the joints along the lane dividers, then ease the exposed edge
+// down to the asphalt. The walk arrives on the wide end of the fan.
+function gateApron(mass, throat, edge) {
+  const mix = (u, t) => {
+    const [x, z] = throat.point(u * throat.length);
+    const [p, q] = edge.point(u * edge.length);
+    return [x + (p - x) * t, z + (q - z) * t];
+  };
+  const slab = (l, r, start, end) => [mix(l, end), mix(r, end), mix(r, start), mix(l, start)];
+  const { roofs, slate } = FRONTAGE;
+  const joint = 0.002;
+  for (const u of [0.25, 0.5, 0.75]) {
+    mass.block(slab(u - joint, u + joint, 0, 0.926), { top: 0.021, tone: roofs[1], roof: roofs[1], edges: false });
+  }
+  mass.block(slab(0, 1, 0.926, 1), { top: 0.009, tone: slate, roof: slate, edges: false });
+  for (let i = 0; i < 8; i++) {
+    const l = i / 8 + 0.001, r = (i + 1) / 8 - 0.001;
+    mass.loft(slab(l, r, 0.934, 0.999), slab(l, r, 0.936, 0.981), 0.009, 0.023, roofs[2], { cap: true });
   }
 }
 
@@ -264,7 +287,9 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   const junction = road(20612263).pts.at(-1);
   // Run square out of the opening before turning onto the diagonal.
   // The far controls lie on the tangents of the two straight gutters.
-  const gate = marketGate(buildings.find(b => b.id === 407402259).ring);
+  const garage = buildings.find(b => b.id === 407402259);
+  const gate = marketGate(garage.ring);
+  marketPortal(mass, gate, garage);
   const throat = edgeFrame(gate.north, gate.south);
   const flare = (start, control, end, next) => {
     const a = throat.point(start, 0), b = throat.point(start, control);
@@ -295,14 +320,7 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   // transverse cut where the gate lanes open into the turning court.
   const apronEdge = edgeFrame(inner[2], outer[4]);
   walks.shape([...inner.slice(0, 3), ...outer.slice(0, 5).reverse()]);
-  // Cut both running lanes off the same skew joint. Return the
-  // central division through the apron on the axis of the gate pier.
-  const apronCut = u => apronEdge.point(u * apronEdge.length);
-  const stripe = (u, half) => [throat.point(u * throat.length - half), throat.point(u * throat.length + half),
-    apronCut(u + half / apronEdge.length), apronCut(u - half / apronEdge.length)];
-  for (const u of [0.25, 0.5, 0.75]) {
-    mass.block(stripe(u, 0.025).reverse(), { top: 0.012, tone: FRONTAGE.roofs[1], edges: false });
-  }
+  gateApron(mass, throat, apronEdge);
   // Round the service mouth into the flare. Leave the garage lane
   // open on the west, where its asphalt ends at the short return.
   // The eastern curb runs all the way back to the straight approach.
@@ -322,7 +340,8 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   // Pick up the lane curb behind the garage where it turns into
   // the gate. The stone tapers to grade at the two apron joints.
   const heelTurn = bend(heel, [245.44, 318.32], [243.73, 317.72]);
-  rim([inner[0], ...shortReturn, ...heelTurn.slice(1)], -1);
+  const heelRim = rim([inner[0], ...shortReturn, ...heelTurn.slice(1)], -1);
+  gutterPan(mass, heelRim.slice(1, -1).reverse());
   asphalt.shape([...heelTurn, [246.85, 316.7]]);
   // Keep the east gutter continuous past the utility apron. Blend
   // the two straight offsets at the change of bearing in the lane.
@@ -377,7 +396,8 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
     ...cumberland.pts.slice(1, 5).reverse(), junction]);
   // Drop the curb across the promenade, with the two sloped ends
   // outside the flush part of the garage apron.
-  rim(outer.slice(0, 3));
+  const driveRim = rim(outer.slice(0, 3));
+  gutterPan(mass, driveRim);
   const verge = rim(street.slice(4));
   // Start beyond the lowered sidewalk crossing. End where the
   // Cumberland channel takes over on the far side of the turn.
