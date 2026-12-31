@@ -25,9 +25,9 @@ export function inletPanels(bank) {
 export function boulevardWalk({ runs, margins }, shadows) {
   const baskets = [], racks = [], drains = [], colliders = [];
   for (const margin of margins) {
-    const { bank } = margin;
+    const { bank, inlets = inletPanels(bank) } = margin;
     const { middle, baskets: bins, stands } = marginSites(margin);
-    for (const i of inletPanels(bank)) drains.push(middle(i, -0.415));
+    for (const i of inlets) drains.push(middle(i, -0.415));
     for (const [x, z, angle] of bins) {
       baskets.push([x, z, angle]);
       shadows.disc(x, STREET, z, 0.271, 0.112, 0.83, 24, 0.002);
