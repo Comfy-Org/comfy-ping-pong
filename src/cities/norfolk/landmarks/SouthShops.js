@@ -550,7 +550,8 @@ export function chapelLight(mass, f, x, r) {
 
 // Trim both brick panels and their mortar courses to the fascia.
 // The survey circle can cut through either rake before the eave.
-export function brickGable(mass, bricks, f, base, rise, start, end, tone) {
+export function brickGable(mass, bricks, f, base, rise, start, end, tone,
+  rakes = [[0, 0.17, 0.236, t.lintel], [0.21, 0.083, 0.171, t.cornice]]) {
   const x = f.length / 2;
   const height = u => rise * (1 - Math.abs(u - x) / x);
   const [a, b] = f.point(0), [c, d] = f.point(x);
@@ -567,7 +568,7 @@ export function brickGable(mass, bricks, f, base, rise, start, end, tone) {
     if (r === f.length) wall.setIndex([1, 2, 3]);
     const [u, v] = f.point((l + r) / 2, 0.046);
     bricks.add(wall, u, base + rise / 2, v, Math.atan2(d - b, a - c));
-    for (const [drop, width, depth, tone] of [[0, 0.17, 0.236, t.lintel], [0.21, 0.083, 0.171, t.cornice]]) {
+    for (const [drop, width, depth, tone] of rakes) {
       bar(mass, f, l, base + height(l) - drop, r, base + height(r) - drop, width, depth, tone);
     }
   }

@@ -2,7 +2,8 @@ import { FRONTAGE } from '../materials.js';
 import { workshopBlock, workshopFoot } from './BoulevardTrim.js';
 import { edgeFrame } from './Frontage.js';
 import { boulevardDisplays, brickGable, chapelGable, chapelOpenings, roundedEntry, workshopEntry, workshopYard } from './SouthShops.js';
-import { attic, courtGutter, courtOutlet, rowRoof } from './SouthRows.js';
+import { stairRoof, stairWalls } from './SouthStairs.js';
+import { attic, boulevardRows, courtGutter, courtOutlet, rowRoof } from './SouthRows.js';
 import { interval, shopEntry, southFronts, upperLights } from './SouthFronts.js';
 import { salterOpenings, salterShop } from './SalterShop.js';
 import { brickFace, face } from './StreetFront.js';
@@ -245,11 +246,13 @@ function moseleyRoof(mass, bricks, ring, top, tone) {
 }
 
 export function southEdge(mass, bricks, decks, b, glass, shingles) {
-  const { id, ring } = b;
+  const { id } = b;
   const row = southRows.has(id);
   const spec = blocks.get(id);
   if (!row && !spec) return false;
-  const [top, tone] = row ? [6.7, [red, brick[2], red, brown][id % 4]] : spec;
+  const boulevard = boulevardRows.includes(id);
+  const ring = boulevard ? stairWalls(rowPlan(b.ring)) : b.ring;
+  const [top, tone] = row ? [boulevard ? 5.96 : 6.7, [red, brick[2], red, brown][id % 4]] : spec;
   // Recess the openings in the shell. The roof and continuous
   // crown still follow the original mapped frontage.
   let entry;
@@ -287,15 +290,17 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     const end = walls[(i + 1) % walls.length];
     if (!factory) brickFace(bricks, a, end, top, tone);
     mass.panel(a, end, 0, 0.38, bronze, 0.034, stone);
-    if (i < crown.length) {
+    if (i < crown.length && !boulevard) {
       mass.panel(crown[i], crown[(i + 1) % crown.length], top - (row ? 0.19 : 0.34), top, cornice, 0.034, row ? bronze : lintel);
     }
   });
-  const outline = row ? rowPlan(ring) : ring;
+  const outline = row && !boulevard ? rowPlan(ring) : ring;
   southFronts(mass, glass, outline, id, top, row, entry);
   if (row) {
-    gable(mass, outline, top, 1.78, tone);
-    rowRoof(shingles, outline, top, interval);
+    const rise = boulevard ? 1.08 : 1.78;
+    gable(mass, outline, top, rise, tone);
+    if (boulevard) stairRoof(mass, bricks, shingles, outline, top, rise, tone, interval);
+    else rowRoof(shingles, outline, top, interval, rise);
     return true;
   }
   if (b.area > 180 || laneShop) roofSheets(decks, ring, top + 0.024, 0, 0.94);
