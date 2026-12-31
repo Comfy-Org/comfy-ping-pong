@@ -112,7 +112,7 @@ export async function installBuildings(ground, mass, shadows, parkingBays, distr
     }
     if (street || (b.top > 6 && !b.base && b.kind !== 'roof' && Math.abs(b.box.minX) < 235 && Math.abs(b.box.minZ) < 300)) {
       const walls = b.id === parishId ? parishFootprint(b.ring) :
-        b.id === bankId ? bankFootprint(b.ring) : bendFootprint(b);
+        b.id === bankId ? bankFootprint(b.ring) : street?.shadowWalls ?? bendFootprint(b);
       for (let i = 0; i < walls.length; i++) {
         const [x, z] = walls[i], [u, v] = walls[(i + 1) % walls.length];
         const length = Math.hypot(u - x, v - z);
