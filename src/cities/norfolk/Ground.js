@@ -6,7 +6,7 @@ import { junctionPhase, norfolkRoutes } from './Traffic.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, MEWS, PLAZA, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
 import { Shadows } from './Shadows.js';
-import { Flat, Massing } from './geometry.js';
+import { BlockMassing, Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
 import { Parts } from './landmarks/parts.js';
 import { assemblyDrive, platformRise, warehouseDrive } from './MonticelloLayout.js';
@@ -110,7 +110,7 @@ export class Ground {
   // ------------------------------------------------------------------ build
 
   async _build() {
-    const shadows = new Shadows(), benches = [], mass = new Massing();
+    const shadows = new Shadows(), benches = [], mass = new BlockMassing();
     this.chunks = streetChunks(this, shadows, benches, mass);
     const [people] = await Promise.all([
       WITH_PEDESTRIANS ? import('./Pedestrians.js') : null,

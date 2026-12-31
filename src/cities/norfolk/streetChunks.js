@@ -662,7 +662,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'buildings', load: loadBlocks,
       bounds: { minX: -660, maxX: 630, minZ: -640, maxZ: 1080, minY: -5, maxY: 100 },
       cullRanges: true,
-      rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, 48, 768),
+      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 48, 768, geometry.index?.array),
       build: ({ buildBlocks }, mass) => buildBlocks(mass),
     },
     {

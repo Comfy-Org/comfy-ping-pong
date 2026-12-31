@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BufferAttribute, BufferGeometry, Float32BufferAttribute } from 'three';
-import { indexStaticTriangles } from '../src/cities/shared/StaticTriangles.js';
+import { indexStaticTriangles, StaticColorTriangles } from '../src/cities/shared/StaticTriangles.js';
 
 function panels(n) {
   const geometry = new BufferGeometry();
@@ -59,4 +59,47 @@ test('static packing skips unsupported layouts and batches that would grow', () 
   for (const source of [indexed, partial, grouped, mixed, sparse, morph]) {
     assert.equal(indexStaticTriangles(source), source);
   }
+});
+
+test('colored triangle pages join packed panels, a plain page and a short tail in draw order', () => {
+  const batch = new StaticColorTriangles();
+  const tint = { r: 1, g: 0.25, b: 0 };
+  const page = 65532;
+  const corners = [0, 1, 2, 0, 3, 1];
+  const x = i => i >= page && i < page * 2 ? i : Math.floor(i / 6) * 6 + corners[i % 6];
+  const total = page * 2 + 6;
+  for (let i = 0; i < total; i++) batch.add(x(i), 1, 2, -0, 0, 1, tint);
+  assert.equal(batch.count, total);
+  const { attributes, index } = batch.finish();
+  assert.equal(batch.count, 0);
+  assert.ok(index.array instanceof Uint32Array);
+  assert.equal(index.count, total);
+  assert.equal(attributes.position.count, page * 2 / 3 + page + 4);
+  for (let i = 0; i < total; i++) {
+    const j = index.getX(i);
+    assert.equal(attributes.position.getX(j), x(i));
+    assert.equal(attributes.normal.getX(j), -0);
+    assert.equal(attributes.color.getY(j), tint.g);
+  }
+});
+
+test('sparse colored pages fall back to a plain draw and can be reused after finishing', () => {
+  const batch = new StaticColorTriangles();
+  const tint = { r: 0, g: 1, b: 0 };
+  const add = x => batch.add(x, 1, 0, 0, 1, 0, tint);
+  const panel = [0, 1, 2, 0, 3, 1];
+  for (let i = 0; i < 65532; i++) add(i);
+  for (const x of panel) add(x);
+  const plain = batch.finish();
+  assert.equal(plain.index, null);
+  assert.equal(plain.attributes.position.count, 65538);
+  assert.deepEqual(panel.map((_, i) => plain.attributes.position.getX(65532 + i)), panel);
+
+  add(panel[0]);
+  assert.throws(() => batch.finish(), RangeError);
+  for (const x of panel.slice(1)) add(x);
+  const packed = batch.finish();
+  assert.ok(packed.index.array instanceof Uint16Array);
+  assert.deepEqual([...packed.index.array], panel);
+  assert.equal(plain.attributes.position.getX(65531), 65531);
 });
