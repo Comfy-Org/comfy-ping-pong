@@ -3849,6 +3849,36 @@ function separatedWalls(runSize = 512) {
   return { geometry, sizes: [1, 1, ...Array(256).fill(runSize), 1, 1], right: middle + 6 };
 }
 
+test('mixed chunks pack selected static surfaces and leave sibling buffers in place', () => {
+  for (const rangeSize of [1, () => 1]) {
+    const chunks = new CityChunks(new Group(), []);
+    const { geometry } = separatedWalls(1);
+    const packed = new Mesh(geometry), trimmed = new Mesh(geometry), skipped = new Mesh(geometry);
+    const selected = [];
+    chunks.addStatic('court', new Group().add(packed, trimmed, skipped), {
+      rangeSize,
+      cullRanges(mesh) {
+        selected.push(mesh);
+        return mesh === packed ? 'compactUnion' : mesh === trimmed;
+      },
+    });
+    assert.deepEqual(selected, [packed, trimmed, skipped]);
+    assert.equal(skipped.geometry, geometry);
+    assert.equal(trimmed.geometry.index, geometry.index);
+    assert.notEqual(packed.geometry.index, geometry.index);
+    const slice = x => new Box3(new Vector3(x - 1, -1, -1), new Vector3(x + 2, 2, 1));
+    chunks.update(at(0), slice(0), slice(10));
+    assert.deepEqual(packed.geometry.drawRange, { start: 0, count: 12 });
+    assert.deepEqual(trimmed.geometry.drawRange, { start: 0, count: geometry.index.count });
+    chunks.update(at(0), slice(10));
+    assert.deepEqual(packed.geometry.drawRange, { start: 0, count: 6 });
+    assert.deepEqual(trimmed.geometry.drawRange, { start: 3, count: geometry.index.count - 6 });
+    assert.equal(selected.length, 3);
+    chunks.update(at(0));
+    assert.deepEqual(packed.geometry.index.array, geometry.index.array);
+  }
+});
+
 test('compact union keeps camera and sun ranges once in source order as either frustum moves', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);

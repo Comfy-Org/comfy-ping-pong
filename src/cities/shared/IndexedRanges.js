@@ -17,5 +17,5 @@ export function indexStaticRanges(group, materials, rangeSize) {
   for (const mesh of sizes.keys()) {
     mesh.geometry = indexStaticTriangles(mesh.geometry, { wide: true });
   }
-  return mesh => sizes.get(mesh) ?? rangeSize(mesh);
+  return mesh => sizes.get(mesh)?.size ?? rangeSize(mesh);
 }
