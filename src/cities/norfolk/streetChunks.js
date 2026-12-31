@@ -263,10 +263,10 @@ export function streetChunks(street, shadows, benches, mass) {
   const roadLayer = pavingLayer(loadRoads);
   const granbyLayer = pavingLayer(loadGranby);
   const walkLayer = pavingLayer(fittings.load);
-  const rangeLOD = propLOD.instanceLOD;
-  // Keep the road and walk tiers aligned. Kerbs and asphalt span wider
-  // bends, so preserve their longer runs for corner reuse.
-  const walkRanges = { radius: 6, cap: 24, rangeLOD: { ...rangeLOD, midAt: 48, farAt: 128 } };
+  // Share corners sooner on the way out and hold them longer on return.
+  // The 24 m band still absorbs the same camera reversals on every ground layer.
+  const rangeLOD = { midAt: 48, farAt: 128, includeHeight: true, hysteresis: 8, returnHysteresis: 16 };
+  const walkRanges = { radius: 6, cap: 24, rangeLOD };
   const roadRanges = { ...walkRanges, radius: 12 };
   const crossingRanges = { ...walkRanges, radius: 4, cap: 12 };
   // Paired paint triangles share their corners even at street level.
@@ -482,7 +482,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'parking-areas', load: fittings.load,
       bounds: { minX: -627, maxX: 806, minZ: -699, maxZ: 946, minY: STREET, maxY: STREET },
-      cameraOnly: true, cullRanges: 'compact', rangeLOD: walkRanges.rangeLOD,
+      cameraOnly: true, cullRanges: 'compact', rangeLOD,
       rangeSize: (_, { sizes }) => sizes,
       build: ({ parkingAreas }) => {
         const { flat, sizes } = parkingAreas(plan.areas);
@@ -555,7 +555,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // One index keeps the stones in paint order. Choose the walk tier
     // independently at each crossing from the courtyard to the east edge.
     {
-      id: 'crossing-flags', load: loadBlocks, rangeLOD: walkRanges.rangeLOD,
+      id: 'crossing-flags', load: loadBlocks, rangeLOD,
       bounds: { minX: 65, maxX: 580, minZ: -380, maxZ: 380, minY: STREET - 0.1, maxY: STREET + 0.2 },
       cameraOnly: true, cullRanges: 'compact',
       rangeSize: meshTriangleRanges(1, 64),
@@ -597,7 +597,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'waterfront-ground', load: loadRoads,
       bounds: { minX: -2742, maxX: 1941, minZ: -218, maxZ: 2924, minY: STREET - 0.01, maxY: STREET },
       cameraOnly: true, cullRanges: 'compact', rangeLOD,
-      rangeSize: meshTriangleRanges(12, 96),
+      rangeSize: meshTriangleRanges(6, 64),
       build: ({ watersideWaterfront }) => {
         const group = new Group();
         watersideWaterfront(mass, (flat, material, name, tile) => {

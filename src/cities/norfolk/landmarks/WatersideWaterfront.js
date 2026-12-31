@@ -14,16 +14,18 @@ export function watersideWaterfront(mass, lay) {
   lay(river, surface.water(), 'Elizabeth River');
   lay(fill(stone), surface.kerb(), 'Market apron');
   lay(new Flat().shape(waterfront.forecourt), surface.greenFlags(), 'Museum forecourt', 4.8);
-  lay(new Flat().shape(museumApron(museum)), surface.promenadeBrick(), 'Museum entrance', surface.PROMENADE_TILE);
   // The first segment leads into the turning loop. Leave the asphalt
   // and the through walk above its grass island.
   const turf = fill(lawns).shape(waterfront.dropOff.pts.slice(1, -1));
   lay(turf, surface.riverTurf(), 'Town Point Park', 22);
   lay(fill(meadow), surface.festivalTurf(), 'Festival lawn', 120);
   lay(fill(waterfront.terraces), surface.greenFlags(), 'Town Point pavilion aprons', 4.8);
-  const asphalt = bands(drives), paving = new Flat(), flags = new Flat();
+  // The museum entrance clears the lawns and terraces. Share the brick
+  // draw with the market, keeping the two sites in separate spatial runs.
+  const paving = new Flat().shape(museumApron(museum));
+  const asphalt = bands(drives), flags = new Flat();
   marketCourt(mass, market, paving, flags, asphalt);
-  lay(paving, surface.promenadeBrick(), 'Waterside market courts', surface.PROMENADE_TILE);
+  lay(paving, surface.promenadeBrick(), 'Museum and market brickwork', surface.PROMENADE_TILE);
   lay(asphalt, surface.asphalt(), 'Waterfront drives', 1);
   lay(bands(walks), surface.granbyPavers(), 'River walk', 1.92);
   lay(parkWalks(waterfront.park.paths), surface.avenuePaving(), 'Town Point garden walks');
