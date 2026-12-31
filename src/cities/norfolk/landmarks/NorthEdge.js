@@ -12,7 +12,7 @@ import { granbyTazewell } from './GranbyTazewell.js';
 import { northFronts, wellsTheatre } from './NorthFronts.js';
 import { stoneShell } from './TazewellEntry.js';
 import { paintedShell } from './TazewellPair.js';
-import { tazewellCorner, tazewellRoofs } from './Tazewell.js';
+import { courtRoof, tazewellCorner, tazewellRoofs } from './Tazewell.js';
 import { displayWall } from './TazewellDisplays.js';
 import { tazewellOffices } from './TazewellOffices.js';
 import { distantFront } from './Frontage.js';
@@ -150,6 +150,9 @@ export function northEdge(mass, bricks, decks, b, glass) {
   switch (id) {
     case 408624577:
       tazewellCorner(mass, bricks, glass, decks, ring, eaves, tone);
+      break;
+    case 408624580:
+      courtRoof(mass, bricks, wall(0), eaves);
       break;
     case 408624581:
     case 408624582:

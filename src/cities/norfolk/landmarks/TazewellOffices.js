@@ -2,6 +2,7 @@ import { FRONTAGE as t } from '../materials.js';
 import { brickFace, face, lights, sash } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 import { bar, doors, fanlight } from './NorthTrim.js';
+import { courtBays } from './Tazewell.js';
 import { rainPipe } from './SouthRows.js';
 
 // West Tazewell, from the Virginia DHR district inventory and the
@@ -262,6 +263,13 @@ function stoneReturn(glass, wall, side, top) {
   wall.band(0, wall.length, 4.03, 4.18, 0.103, t.lintel);
   rainPipe(wall, 0.53, 4.22);
   rainPipe(wall, wall.length - run + 0.36, top);
+  // High steel lights between the two downpipes on the lawn side.
+  const bay = (wall.length - run) / 2;
+  for (const x of [bay * 0.58, bay * 1.5]) {
+    lights(glass, wall, x - 0.71, x + 0.71, 1.89, 3.12, 3, t.slate);
+    wall.panel(x - 0.71, x + 0.71, 2.5, 2.56, t.slate, 0.11);
+    wall.band(x - 0.82, x + 0.82, 1.74, 1.89, 0.15, t.precast);
+  }
   // Smaller service lights on the exposed plaster return. Keep the
   // end bay blind where the carved stone wraps the street corner.
   wall.band(wall.length - 0.64, wall.length, 0.58, top, 0.073, t.precast);
@@ -274,6 +282,32 @@ function stoneReturn(glass, wall, side, top) {
     const u = wall.length - run + x;
     sash(glass, wall, u, 1.24, 1.69, 3.22, j + 1);
     wall.band(u - 0.74, u + 0.74, 1.51, 1.63, 0.148, t.lintel);
+  }
+}
+
+// The short end of the low wing faces the service court. Keep its
+// doorway on the return, clear of the tighter passage to the lawn.
+function courtWing(mass, glass, end, rear, upper) {
+  const { length: w, band, panel } = end;
+  band(0, w, 0, 0.46, 0.086, t.stone);
+  band(0, w, 3.54, 3.73, 0.137, t.cornice);
+  band(0.34, w - 0.34, 0, 3.01, 0.123, t.precast);
+  const frame = face(mass, end.point(0, 0.105), end.point(w, 0.105));
+  lights(glass, frame, 0.48, w - 0.48, 0.09, 2.83, 2, t.slate);
+  doors(frame, w / 2, w / 2 - 0.48, t.slate, 2.23);
+  panel(0.48, w - 0.48, 2.22, 2.31, t.slate, 0.193);
+  band(0.22, w - 0.22, 2.98, 3.15, 0.28, t.lintel);
+  rear.band(0, rear.length, 0, 0.46, 0.086, t.stone);
+  rear.band(0, rear.length, 3.54, 3.73, 0.137, t.cornice);
+  rainPipe(rear, 0.32, 4.22);
+  for (let i = 0; i < 3; i++) {
+    const x = rear.length * (i + 0.5) / 3;
+    lights(glass, rear, x - 0.94, x + 0.94, 1.38, 3.04, 3, t.slate, i);
+    rear.panel(x - 0.94, x + 0.94, 2.5, 2.56, t.slate, 0.11);
+    rear.band(x - 1.05, x + 1.05, 1.23, 1.38, 0.19, t.precast);
+    const u = upper.length * (i + 0.5) / 3;
+    sash(glass, upper, u, 1.24, 5.02, 7.11, i);
+    upper.band(u - 0.74, u + 0.74, 4.84, 4.96, 0.18, t.lintel);
   }
 }
 
@@ -301,6 +335,7 @@ export function tazewellOffices(mass, bricks, glass, decks, { id, ring }) {
     mass.block(shell, { base, top: 4.17, tone, roof: t.roofs[1], edges: false, soffit: true });
     const low = [roof[3], roof[2], ...rear];
     roofSheets(decks, low, 4.19, 0, 0.82);
+    courtWing(mass, glass, face(mass, c, ring[1]), face(mass, ring[1], d), face(mass, roof[2], roof[3]));
     for (let i = 1; i < low.length; i++) {
       const edge = face(mass, low[i], low[(i + 1) % low.length]);
       edge.band(0, edge.length, 4.17, 4.31, 0.01, tone, -0.21);
@@ -317,6 +352,7 @@ export function tazewellOffices(mass, bricks, glass, decks, { id, ring }) {
     if (!stone) brickFace(bricks, roof[i], roof[(i + 1) % roof.length], top + 0.27, tone);
     if (stone && i === 3) stoneReturn(glass, face(mass, d, left), side, top);
     if (!stone && i === 1) shopReturn(mass, glass, side, top);
+    if (!stone && i === 2) courtBays(mass, bricks, glass, side, top, { bays: 2, tone });
   }
   return true;
 }
