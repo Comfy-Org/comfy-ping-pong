@@ -23,7 +23,7 @@ export function indexStaticTriangles(source, { wide = false } = {}) {
   return packed.setIndex(page.index);
 }
 
-function packAttributes(attributes, count, wide = false) {
+function packAttributes(attributes, count, wide) {
   // Compare the original float bits, including signed zero.
   const words = {};
   let stride = 0;
@@ -68,6 +68,16 @@ const PAGE = 65532;
 const channels = ['position', 'normal', 'color'];
 const vertexBytes = channels.length * 3 * Float32Array.BYTES_PER_ELEMENT;
 
+function sameTriple(words, i, j) {
+  return words[i] === words[j] && words[i + 1] === words[j + 1] && words[i + 2] === words[j + 2];
+}
+
+function copyTriple(words, to, from) {
+  words[to] = words[from];
+  words[to + 1] = words[from + 1];
+  words[to + 2] = words[from + 2];
+}
+
 /**
  * Stream a large static batch of lit, vertex-colored triangles. Keep at
  * most one page of unpacked corners, then concatenate in submission order.
@@ -75,6 +85,8 @@ const vertexBytes = channels.length * 3 * Float32Array.BYTES_PER_ELEMENT;
  */
 export class StaticColorTriangles {
   pages = [];
+  // One-based dense IDs fit in 16 bits because PAGE is smaller than 65536.
+  slots = new Uint16Array(65536);
   count = 0;
   position = new Float32Array(PAGE * 3);
   normal = new Float32Array(PAGE * 3);
@@ -95,15 +107,41 @@ export class StaticColorTriangles {
   }
 
   _flush(count) {
-    const attributes = {};
-    for (const name of channels) attributes[name] = new BufferAttribute(this[name].subarray(0, count * 3), 3);
-    const page = packAttributes(attributes, count);
-    if (page) this.pages.push(page);
-    else {
-      // A page with no useful matches must survive reuse of the scratch arrays.
-      for (const name of channels) attributes[name] = attributes[name].clone();
-      this.pages.push({ attributes });
+    // Keep one candidate per bucket for the whole page. A collision can
+    // evict a match, but only identical float bits can share a vertex.
+    const positions = new Uint32Array(this.position.buffer);
+    const normals = new Uint32Array(this.normal.buffer);
+    const colors = new Uint32Array(this.color.buffer);
+    const slots = this.slots.fill(0);
+    const indices = new Uint16Array(count);
+    let used = 0;
+    for (let i = 0; i < count; i++) {
+      const from = i * 3;
+      // Include the normal and a tint component so faces meeting along
+      // a hard edge rarely evict each other. Fold in the high bits for
+      // grid-aligned positions whose low mantissa bits are often zero.
+      const hash = Math.imul(positions[from], 73856093) ^ Math.imul(positions[from + 1], 19349663) ^
+        Math.imul(positions[from + 2], 83492791) ^ normals[from] ^ (normals[from + 1] >>> 4) ^
+        (normals[from + 2] >>> 8) ^ colors[from];
+      const key = (hash ^ (hash >>> 16)) & (slots.length - 1);
+      const id = slots[key] - 1, at = id * 3;
+      if (id >= 0 && sameTriple(positions, at, from) && sameTriple(normals, at, from) && sameTriple(colors, at, from)) {
+        indices[i] = id;
+        continue;
+      }
+      // The next dense slot never passes the current read position.
+      const to = used * 3;
+      if (to !== from) {
+        copyTriple(positions, to, from);
+        copyTriple(normals, to, from);
+        copyTriple(colors, to, from);
+      }
+      indices[i] = used;
+      slots[key] = ++used;
     }
+    const attributes = {};
+    for (const name of channels) attributes[name] = new BufferAttribute(this[name].slice(0, used * 3), 3);
+    this.pages.push({ attributes, index: used < count ? new BufferAttribute(indices, 1) : null });
   }
 
   // Consume the pages and reset for another batch. An incomplete face can
@@ -114,8 +152,8 @@ export class StaticColorTriangles {
     const geometry = new BufferGeometry();
     const vertices = this.pages.reduce((n, p) => n + p.attributes.position.count, 0);
     const Index = vertices <= 65535 ? Uint16Array : Uint32Array;
-    // Small pages can break even or lose once the full draw needs 32-bit
-    // indices. Expand any packed pages in that case.
+    // Decide once for the whole draw. With sparse matches the final
+    // index can cost more than it saves, especially at 32 bits.
     const indexed = (this.count - vertices) * vertexBytes > this.count * Index.BYTES_PER_ELEMENT;
     const indices = indexed ? new Index(this.count) : null;
     if (indices) {
