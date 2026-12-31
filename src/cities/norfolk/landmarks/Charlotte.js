@@ -9,39 +9,121 @@ import { building, plan } from '../plan.js';
 import { laneGrid } from './CharlotteApartments.js';
 import { charlotteEntries } from './PlazaTower.js';
 import { FRONTAGE } from '../materials.js';
-import { around, brickBlock, face, storefront, windowBay } from './StreetFront.js';
+import { around, brickFace, face } from './StreetFront.js';
+import { roofSheets } from './parts.js';
 
 const { masonry, lintel, precast, cornice, slate } = FRONTAGE;
 
-// The brick building behind the festival.
-function bankStreet(mass, bricks, { ring }) {
-  const top = 12.29;
-  brickBlock(mass, bricks, ring, top, masonry[1]);
-  around(mass, ring, (f, i) => {
-    const { length: w, band } = f;
-    if (w < 3) return;
-    const main = i === 7;
-    const n = Math.max(1, Math.round(w / 5.18)), dx = w / n;
-    band(0, w, 0, 0.56, 0.14, cornice);
-    band(0, w, 4.14, 4.42, 0.38, lintel);
-    band(0, w, top - 0.47, top + 0.46, 0.28, masonry[2], -0.34);
-    band(-0.22, w + 0.22, top + 0.46, top + 0.68, 0.53, lintel, -0.49);
-    for (let j = 0; j < n; j++) {
-      const x = dx * (j + 0.5);
-      if (main) storefront(f, x, dx - 0.64, j === Math.floor(n / 2), j % 2 ? slate : null);
-      else windowBay(f, x, dx * 0.67, 1, 2.58, j, 0, 3);
-      for (let k = 0; k < 2; k++) {
-        const y = 5.15 + 3.64 * k;
-        windowBay(f, x, dx * 0.61, y, 2.48, j + k, 0, 3);
-        band(x - dx * 0.33, x + dx * 0.33, y + 2.48, y + 2.74, 0.31, precast);
+// The two construction aerials looking across Bank show a low brick
+// hall behind the festival, with a separate roof over the rear wing.
+// Keep the five openings inside the mapped face, behind the downpipes.
+function bankHall(mass, bricks, { ring }, { glass, decks }) {
+  const { band, point, length: w, rect } = face(mass, ring[7], ring[0]);
+  const { bronze, windows, roofs, silver } = FRONTAGE;
+  const wall = 3.84, crown = 5.63;
+  const shell = [...ring];
+  const brick = (l, r, low, high) => {
+    band(l, r, low, high, 0, masonry[0], -0.24);
+    brickFace(bricks, point(l), point(r), high, masonry[0], low, { offset: l, rise: low });
+  };
+  let start = 0;
+  for (let i = 0; i < 5; i++) {
+    const x = (i + 0.5) * w / 5, door = i === 2;
+    const l = x - 0.94, r = x + 0.94, y = door ? 0.058 : 1.09;
+    const head = door ? 2.65 : 2.78;
+    const [a, b, c, d] = rect(l, r, 0, -0.23);
+    shell.push(a, d, c, b);
+    brickFace(bricks, point(start), a, wall, masonry[0], 0, { offset: start });
+    start = r;
+    brick(l, r, head, wall);
+    band(l - 0.075, r + 0.075, head, head + 0.093, 0.072, bronze, -0.23);
+    for (const u of [l, x, r]) band(u - 0.044, u + 0.044, y, head, -0.076, bronze, -0.226);
+    for (const u of [l, x]) {
+      if (door) {
+        band(u + 0.044, u + 0.896, y, 2.22, -0.126, slate, -0.22);
+        band(u + 0.094, u + 0.846, 0.12, 0.31, -0.104, silver, -0.14);
+        const pull = u === l ? x - 0.13 : x + 0.13;
+        band(pull - 0.024, pull + 0.024, 0.94, 1.41, -0.015, silver, -0.14);
       }
-      if (main) band(j * dx, j * dx + 0.32, 4.42, top - 0.47, 0.35, masonry[2]);
+      glass.panel(point(u + 0.045), point(u + 0.895), door ? 2.22 : y, head,
+        windows[2], -0.16, windows[1]);
     }
-    if (main) {
-      band(w * 0.31, w * 0.69, top + 0.68, top + 1.59, 0.18, masonry[2], -0.43);
-      band(w * 0.31 - 0.19, w * 0.69 + 0.19, top + 1.59, top + 1.79, 0.39, lintel, -0.58);
-      band(2.8, 10.5, top, top + 2.12, -4.22, cornice, -9.71);
-      band(2.6, 10.7, top + 2.12, top + 2.38, -4.02, slate, -9.88);
+    band(l, r, 2.185, 2.25, -0.068, bronze, -0.215);
+    if (door) {
+      band(l - 0.17, r + 0.17, head + 0.09, head + 0.26, 0.68, precast, -0.06);
+      band(l - 0.21, r + 0.21, head + 0.26, head + 0.32, 0.72, silver);
+      mass.loft(rect(l, r, 0.23, -0.23), rect(l, r, 0.026, -0.23), 0, y, cornice, { cap: true });
+    } else {
+      brick(l, r, 0, y);
+      band(l - 0.065, r + 0.065, y - 0.11, y, 0.14, cornice, -0.24);
+    }
+  }
+  brickFace(bricks, point(start), ring[0], wall, masonry[0], 0, { offset: start });
+  mass.block(shell, { top: wall, tone: masonry[2], edges: false });
+  around(mass, ring, (f, i) => {
+    if (i === 7) return;
+    const n = f.length > 10 ? 3 : 1;
+    brickFace(bricks, f.point(0), f.point(f.length), wall, masonry[0]);
+    for (let j = 0; j < n; j++) {
+      const x = (j + 0.5) * f.length / n;
+      f.panel(x - 0.76, x + 0.76, 1.35, 2.76, bronze, 0.042);
+      glass.panel(f.point(x - 0.68), f.point(x + 0.68), 1.43, 2.68, windows[2], 0.057, windows[1]);
+      f.band(x - 0.034, x + 0.034, 1.4, 2.72, 0.084, bronze);
+      f.band(x - 0.81, x + 0.81, 1.28, 1.37, 0.129, cornice);
+    }
+  });
+  for (const x of [w * 0.4, w * 0.6]) {
+    band(x - 0.052, x + 0.052, 0.07, wall, 0.146, silver);
+    for (const h of [0.36, 2.81]) band(x - 0.07, x + 0.07, h, h + 0.043, 0.17, slate);
+  }
+
+  const rear = ring.slice(2, 6);
+  mass.block(rear, { base: wall, top: wall + 0.21, tone: slate });
+  roofSheets(decks, rear, wall + 0.23, 0, 1, 0, masonry[2]);
+  // Slope the standing seams back under the silver edge. The lower
+  // drip projects over the brick and returns around both short ends.
+  const rim = d => rect(-d, w + d, d, -13.06 - d);
+  mass.block(rim(0.37), { base: wall - 0.12, top: wall, tone: silver, soffit: true, edges: false });
+  mass.loft(rim(0.35), rim(-0.22), wall, crown, slate);
+  around(mass, rim(0.35), f => {
+    const count = Math.round(f.length / 0.56);
+    for (let j = 1; j < count; j++) {
+      const x = j * f.length / count, u = x + 0.57 * (1 - 2 * j / count);
+      mass.loft(f.rect(x - 0.022, x + 0.022, 0.053, -0.014),
+        f.rect(u - 0.022, u + 0.022, -0.517, -0.584), wall, crown, windows[2]);
+    }
+  });
+  mass.block(rim(-0.13), { base: crown, top: crown + 0.095, tone: silver, roof: slate, edges: false });
+  roofSheets(decks, rim(-0.39), crown + 0.118, 0, 1.87, 0, FRONTAGE.stone);
+  for (const x of [w - 8.1, w - 4.57]) {
+    band(x - 0.54, x + 0.54, crown + 0.09, crown + 0.26, -5.8, roofs[1], -6.88);
+    band(x - 0.35, x + 0.35, crown + 0.26, crown + 0.63, -5.99, slate, -6.69);
+    mass.loft(rect(x - 0.5, x + 0.5, -5.84, -6.84), rect(x - 0.37, x + 0.37, -5.97, -6.71),
+      crown + 0.63, crown + 0.84, silver, { cap: true, soffit: true });
+  }
+}
+
+// The small rectangle off the rear lane is a screened service
+// enclosure. Keep the double gates and metal coping below the hall.
+function hallYard(mass, bricks, { ring }) {
+  mass.block(ring, { top: 0.14, tone: cornice, roof: FRONTAGE.roofs[1] });
+  around(mass, ring, ({ length: w, point, band, panel }, i) => {
+    const wall = (a, b) => {
+      band(a, b, 0.14, 2.47, 0, masonry[2], -0.27);
+      brickFace(bricks, point(a), point(b), 2.47, masonry[0], 0.14, { offset: a });
+      band(a - 0.04, b + 0.04, 2.47, 2.58, 0.04, cornice, -0.31);
+    };
+    if (i !== 0) return wall(0, w);
+    wall(0, 0.7);
+    wall(w - 0.7, w);
+    for (const x of [0.71, w / 2 + 0.01]) {
+      const r = x + w / 2 - 0.72;
+      band(x, r, 0.19, 2.34, -0.05, slate, -0.13);
+      for (let j = 1; j < 13; j++) {
+        const u = x + (r - x) * j / 13;
+        panel(u - 0.019, u + 0.019, 0.19, 2.34, FRONTAGE.tires, -0.033);
+      }
+      for (const h of [0.29, 2.17]) band(x, r, h, h + 0.08, -0.015, FRONTAGE.windows[3], -0.15);
     }
   });
 }
@@ -50,7 +132,8 @@ export function addCharlotte(mass, b, bricks, surfaces) {
   switch (b.id) {
     case 407402134: artsCentre(mass, b, surfaces); break;
     case stationId: fireStation(mass, bricks, surfaces.glass, b); break;
-    case 407402071: bankStreet(mass, bricks, b); break;
+    case 407402071: bankHall(mass, bricks, b, surfaces); break;
+    case 407403064: hallYard(mass, bricks, b); break;
     default: return false;
   }
   return true;
