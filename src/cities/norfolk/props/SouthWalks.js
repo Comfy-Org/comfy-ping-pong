@@ -2,7 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { boulevardRamps, boulevardRefuge, salterWalk, slipDrive, slipIsland, splitDrive, westBoulevard } from './VirginiaBeachWalk.js';
 import { rowDoors } from '../landmarks/YoungTerrace.js';
 import { boulevardFrontage } from './BoulevardFrontage.js';
-import { hallLane, nicholsonWalk, saintPaulWalk, terraceLane } from './NicholsonWalk.js';
+import { hallLane, nicholsonWalk, saintPaulWalk, smithLane, terraceLane } from './NicholsonWalk.js';
 import { salterPans, turfWell } from './SalterCorners.js';
 import { southCourts } from './SouthCourts.js';
 import { sillStones } from './EastCorners.js';
@@ -178,7 +178,6 @@ function smithGardens({ walks, grass, borders, trees, shadows }, mass, olney) {
     banks(mass, borders, points, 0, [1], raised);
     salterPans(mass, walks, borders.at(-1).stations, 1);
   };
-  bank([[340.775, -472.307], [342.68, -472.41]]);
   bank([[346.55, -472.57], [346.83, -472.87], [346.94, -473.32],
     [346.96, -473.88], [346.577, -475.779], [340.947, -507.949]]);
   bank([[345.403, -511.55], [351.503, -476.64], [352.62, -470.66]]);
@@ -607,6 +606,8 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   grass.shape([[143, -394], [146, -435], [169, -458], [217, -460], [227, -405]]);
   brick.shape([[140, -393], [146, -389], [220, -401], [224, -416], [156, -407]]);
   smithGardens({ walks, grass, borders, trees, shadows }, mass, roads.get(20613450));
+  const smithPlates = smithLane({ downtown, grass, walks, borders, landings, trees, crossingBed, drains, shadows, courtSeat },
+    mass, roads, path);
   const treeStart = trees.length;
   southCorners(plan, { trees, grass, brick, roads, path, pave, curb, drive });
   // The housing authority photograph shows bare soil tapering out
@@ -622,7 +623,7 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
     downtown, grass, brick, borders, landings, clay, crossingBed, drains, shadows, salterEnds, walks,
     trees: trees.slice(treeStart),
   }, mass);
-  const plates = [...forkPlates, ...islandPlates, ...courtPlates, ...saintPaulPlates, ...lanePlates,
+  const plates = [...forkPlates, ...islandPlates, ...courtPlates, ...saintPaulPlates, ...lanePlates, ...smithPlates,
     ...refugePlates, ...boulevardRamps({ landings })];
   sillStones(mass, plates);
   return plates;
