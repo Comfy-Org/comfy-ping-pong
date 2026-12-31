@@ -164,11 +164,11 @@ export class LotPaving extends Flat {
 
   // Both rows face their drive. Reverse both local axes together
   // so the symbol stays upright and the triangles always face up.
-  bay({ at, side, seed }, mark) {
+  bay({ at, side, seed }, mark, width = 2.8, length = 4.74) {
     const cell = mark ?? (seed >>> 16) % accessible;
     const u = cell % columns, v = Math.floor(cell / columns);
     for (const [x, y] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) {
-      const [a, b] = at((0.5 - x) * side * 2.8, (0.5 - y) * side * 4.74);
+      const [a, b] = at((0.5 - x) * side * width, (0.5 - y) * side * length);
       this.at.push(a, 0, b);
       this.uv.push((u + (x ? 1 - margin : margin)) / columns, 1 - (v + (y ? 1 - margin : margin)) / rows);
     }

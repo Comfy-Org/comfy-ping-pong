@@ -106,9 +106,9 @@ export function lotPlan(plan, avenues, surfaces) {
   for (const { x, z, yaw } of avenues.bays) used.push(frame(x, z, Math.cos(yaw), -Math.sin(yaw)));
 
   for (const lot of plan.areas) {
-    // The loop under the garage and the angled Olney bays have their
-    // own paving and turning circles.
-    if (lot.kind !== 'parking' || lot.id === 400685149 || lot.id === 1195338296) continue;
+    // The garage loop, angled Olney bays and narrow west court have
+    // their own ranks. Never infer a second row beneath their paving.
+    if (lot.kind !== 'parking' || lot.id === 400685149 || lot.id === 1195338296 || lot.id === 408624622) continue;
     const { box, ring, holes } = lot;
     const local = barriers.filter(line => nearLot(box, line));
     const drives = local.filter(s => s.road?.kind === 'service' && s.road.id !== wainwrightLoop);

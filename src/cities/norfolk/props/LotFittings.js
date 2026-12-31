@@ -299,9 +299,10 @@ function batch(name, geometry, material, matrices) {
   return mesh;
 }
 
-export function lotFittings(stops, gates, beds, lamps, shadows) {
+export function lotFittings(stops, gates, beds, lamps, shadows, drains) {
   const group = new Group();
-  const blocks = [], grates = [];
+  const pose = ({ yaw, x, z }) => new Matrix4().makeRotationY(yaw).setPosition(x, STREET, z);
+  const blocks = [], grates = drains.map(pose);
   for (const { at, side, yaw } of stops) {
     const [x, z] = at(0, 1.94 * side);
     blocks.push(new Matrix4().makeRotationY(side > 0 ? yaw : yaw + Math.PI).setPosition(x, STREET, z));
@@ -330,7 +331,6 @@ export function lotFittings(stops, gates, beds, lamps, shadows) {
     group.add(mesh);
   }
   if (grates.length) group.add(batch('Entrance channels', hardware(trenchCasting()), walkMetal(), grates));
-  const pose = ({ yaw, x, z }) => new Matrix4().makeRotationY(yaw).setPosition(x, STREET, z);
   if (beds.length) group.add(batch('Island coping and sedges', islandCap(), parkingConcrete(), beds.map(pose)));
   if (lamps.length) group.add(batch('Lamp fittings', hardware(lampTrim()), walkMetal(), lamps.map(pose)));
   return group;
