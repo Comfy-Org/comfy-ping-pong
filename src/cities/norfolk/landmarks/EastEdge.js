@@ -170,15 +170,11 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
         : porch ? [13.95, 0, slate]
         : clay ? [14.69, 0.62, masonry[0]] : [14.22, 0.39, lintel];
       const wall = face(mass, point(a, depth), point(b, depth));
-      if (depth && !inset) band(a, b, 3.59, top, depth, tone, -0.12);
+      if (depth && !corner) band(a, b, 3.59, top, depth, tone, -0.12);
       band(a, b, 13.82, top, 0, tone, -1.19);
       if (corner) {
         towerFrame(grade, i, j, top);
-        if (!inset) {
-          brickFace(brick, point(a, depth), point(b, depth), 7.02, masonry[4], 3.59);
-          towerWindows(glass, wall, setback ? top : top - 0.71, i + j);
-          wall.band(0, pitch, 6.89, 7.07, 0.16, lintel);
-        }
+        if (!inset) towerWindows(mass, brick, glass, wall, depth, setback ? top : top - 0.71, i, j);
       } else brickFace(clay ? brick : formwork, point(a, depth), point(b, depth), top, tone, 3.59);
       if (setback) band(a, b, top, top + 0.105, depth + 0.078, slate, -1.21);
       else band(a, b, top, top + 0.26, depth + (corner ? 0.64 : 0.22), slate, -1.21);

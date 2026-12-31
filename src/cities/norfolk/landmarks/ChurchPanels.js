@@ -8,6 +8,7 @@ import { balconyGuard, goldBay, loggiaInset, streetBay } from './ChurchLoggias.j
 // the window pairs and recessed balconies, with pale lap siding between
 // groups. Dimensions follow the mapped bay widths on the two long faces.
 const floors = [3.64, 7.02, 10.4];
+const towerPost = 0.37;
 
 export function panelJoints({ length: w, panel }, base, top) {
   // Align the vertical joints with the jambs. The short joint between
@@ -25,27 +26,75 @@ export function panelJoints({ length: w, panel }, base, top) {
   panel(w / 2 - 0.013, w / 2 + 0.013, seam, top, t.silver, 0.029);
 }
 
-// On the red tower each sheet frames a single tall sash. A pale
-// head caps the brick opening, with slim folded trim on the panels
-// above. Break the sheet joints at the outside of each window.
-export function towerWindows(glass, f, top, seed) {
-  const { length: w, panel, band } = f;
-  const a = w / 2 - 0.61, b = w / 2 + 0.61;
+// Continue the stretcher courses from the face around both jambs,
+// measuring the brick texture from the right edge of the paired bays.
+function towerBrick(brick, { point, length: w }, a, b, reveal, sill, head, offset) {
+  const lip = 0.017, tone = t.masonry[4];
+  const origin = w + offset;
+  const veneer = (l, r, low, high) => brickFace(brick, point(l), point(r), high, tone, low,
+    { offset: origin - r, rise: low - 3.59 });
+  veneer(0, a + lip, 3.59, 6.89);
+  veneer(b - lip, w, 3.59, 6.89);
+  veneer(a + lip, b - lip, 3.59, sill);
+  veneer(a + lip, b - lip, head, 6.89);
+  brickFace(brick, point(a, lip), point(a, -reveal), head, tone, sill,
+    { offset: origin - a - reveal - 2 * lip, rise: sill - 3.59 });
+  brickFace(brick, point(b, -reveal), point(b, lip), head, tone, sill,
+    { offset: origin - b + lip, rise: sill - 3.59 });
+}
+
+// The two windows inside the charcoal frame sit further towards the
+// outside corner than the storefront below. Allow for the post at the
+// start of the pair and the red panels that wrap past the last bay.
+export function towerWindows(mass, brick, glass, f, depth, top, edge, j) {
+  const { length: w, point, rect, panel, band } = f;
+  const shift = edge === 9 && j > 0 ? (towerPost + depth) / 2 : 0;
+  const x = w / 2 + shift;
+  const a = x - 0.79, b = x + 0.79, reveal = 0.25;
+  const back = face(mass, point(0, -reveal), point(w, -reveal));
+  const red = t.paint[3];
+  // Bury the end of the projecting wall inside the post so the two
+  // finishes don't share the exposed face beside the setback.
+  const start = edge === 9 && j === 1 ? towerPost / 2 : 0;
+  band(start, w, 3.59, top, -reveal, red, -depth - 0.12);
+  band(start, w, 6.89, 7.07, 0.16, t.lintel, -reveal);
+
+  for (const [l, r] of [[start, a], [b, w]]) {
+    band(l, r, 3.59, 6.89, 0, t.masonry[4], -reveal);
+    band(l, r, 7.07, top, 0, red, -reveal);
+  }
+  // Only the lintel closes the top of each reveal. A second soffit
+  // on the same plane would flicker when viewed from the sidewalk.
+  let base = 3.59;
   for (const [i, y] of floors.entries()) {
     const sill = y + 0.65, head = y + 2.68;
-    lights(glass, f, a, b, sill, head, 1, t.lintel, seed + i);
-    panel(a, b, head - 0.68, head - 0.621, t.silver, 0.102);
-    for (const x of [a, b]) band(x - 0.038, x + 0.038, sill, head, 0.116, t.lintel);
-    band(a - 0.068, b + 0.068, sill - 0.087, sill, 0.17, t.lintel);
+    band(a, b, base, sill - 0.078, 0, i ? red : t.masonry[4], -reveal);
+    lights(glass, back, a, b, sill, head, 1, t.lintel, edge + j + i);
+    for (const u of [a, b]) back.band(u - 0.043, u + 0.043, sill, head, 0.124, t.lintel);
+    const rail = (sill + head) / 2;
+    back.band(a, b, rail - 0.032, rail + 0.032, 0.112, t.silver);
+    const nose = i ? 0.052 : 0.17;
+    band(a - 0.055, b + 0.055, sill - 0.078, sill, nose, t.lintel, -reveal);
+    mass.loft(rect(a, b, nose, -reveal), rect(a, b, 0.13 - reveal, -reveal),
+      sill, sill + 0.062, t.lintel, { cap: true });
     if (!i) {
-      band(a - 0.14, b + 0.14, head, head + 0.205, 0.181, t.lintel);
-      band(a - 0.09, b + 0.09, sill - 0.141, sill - 0.087, 0.137, t.cornice);
+      towerBrick(brick, f, a, b, reveal, sill, head, j === 1 ? w : 0);
+      band(a - 0.14, b + 0.14, head, head + 0.205, 0.181, t.lintel, -reveal);
+      band(a, b, head + 0.205, 6.89, 0, t.masonry[4], -reveal);
+      band(a - 0.09, b + 0.09, sill - 0.141, sill - 0.078, 0.137, t.cornice);
+      base = 7.07;
     } else {
-      band(a - 0.042, b + 0.042, head, head + 0.049, 0.113, t.silver);
+      base = head + 0.049;
+      band(a - 0.042, b + 0.042, head, base, 0.05, t.silver, -reveal);
       for (const h of [sill - 0.05, head + 0.05]) panel(0, w, h, h + 0.028, t.silver, 0.03);
     }
   }
-  for (const u of [a - 0.048, b + 0.048, w - 0.018]) {
+  band(a, b, base, top, 0, red, -reveal);
+  // Keep the joint between the entrance windows centred on the pair.
+  const joints = [a - 0.048, b + 0.048];
+  if (j === 2) joints.push(shift);
+  else if (!shift) joints.push(w - 0.018);
+  for (const u of joints) {
     panel(u - 0.014, u + 0.014, 7.07, top, t.silver, 0.029);
   }
 }
@@ -56,9 +105,9 @@ export function towerFrame(f, edge, j, top) {
   const { length: w, band } = f;
   const outer = j === 1;
   if (outer) {
-    const l = edge === 9 ? 0 : w - 0.37;
-    band(l, l + 0.37, 3.7, top - 0.66, 1.37, t.slate);
-    band(l, l + 0.37, 3.7, top - 0.66, 1.41, t.tires, 1.36);
+    const l = edge === 9 ? 0 : w - towerPost;
+    band(l, l + towerPost, 3.7, top - 0.66, 1.37, t.slate);
+    band(l, l + towerPost, 3.7, top - 0.66, 1.41, t.tires, 1.36);
   }
   if (edge !== 9 || j !== 0) {
     band(0, w, top - 0.66, top, 1.42, t.slate);
