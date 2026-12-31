@@ -331,16 +331,33 @@ function boarding({ mass, brick }, a, b, panes, decks) {
       band(x - 1.27, x + 1.27, 4.805, 4.84, d + 0.125, diffuser, d - 0.125);
     }
   }
-  band(0, w, 4.96, 5.1, 8.7, lintel, 0.16);
+  // The boarding roof is a shallow tray, set below the masonry crown.
+  // Turn the dark blue beam and folded white edge around both ends.
+  band(0, w, 4.96, 5.14, 8.7, lintel, 0.16);
   for (let d = 0.92; d < 8.74; d += 0.78) {
     band(0.29, w - 0.04, 4.936, 4.96, d + 0.032, silver, d);
   }
-  band(-0.11, w + 0.24, 5.1, 5.38, 8.92, officeGlass[0]);
-  band(-0.11, w + 0.24, 4.89, 5.1, 8.92, officeGlass[0], 8.7);
-  band(-0.15, w + 0.3, 5.38, 5.52, 8.96, lintel, -0.14);
-  roofSheets(decks, rect(-0.1, w + 0.23, 8.8, 0), 5.54, 0);
-  band(0, 0.62, 0, 6.04, 1.19, lintel);
-  brickFace(brick, point(0, 1.19), point(0.62, 1.19), 6.04, lintel, 0, { scale: 1.12 });
+  roofSheets(decks, rect(0, w, 8.76, 0), 5.16, 0);
+  const edge = (l, r, front, back) => {
+    band(l, r, 4.85, 5.11, front, officeGlass[0], back);
+    band(l, r, 5.11, 5.44, front - 0.04, lintel, back);
+    band(l - 0.035, r + 0.035, 5.44, 5.51, front + 0.045, silver, back - 0.04);
+  };
+  edge(-0.11, w + 0.24, 8.92, 8.65);
+  edge(-0.11, 0.16, 8.65, 0);
+  edge(w - 0.08, w + 0.24, 8.65, 0);
+
+  // The high white brick end turns out over the first bay. Keep the
+  // masonry foot on its existing pier and the diagonal walk open below.
+  const pier = 0.62, depth = 1.19;
+  band(0, pier, 0, 4.34, depth, lintel);
+  band(-0.18, pier, 4.34, 6.39, 9.04, lintel, -0.36);
+  brickFace(brick, point(0, depth), point(pier, depth), 4.34, lintel, 0, { scale: 1.12 });
+  brickFace(brick, point(-0.18, 9.04), point(pier, 9.04), 6.39, lintel, 4.34, { scale: 1.12, rise: 4.34 });
+  brickFace(brick, point(-0.18, -0.36), point(-0.18, 9.04), 6.39, lintel, 4.34,
+    { scale: 1.12, rise: 4.34 });
+  band(-0.22, pier + 0.04, 4.29, 4.34, 9.08, cornice, depth);
+  band(-0.25, pier + 0.07, 6.39, 6.53, 9.11, silver, -0.42);
 }
 
 // One survey frame for the service wing, the door recesses and their
