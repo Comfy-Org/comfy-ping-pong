@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { breathe } from '../../render/Backstage.js'; // (the build stops for breath between its steps)
 import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
-import { nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { Traffic } from '../../vehicles/Traffic.js';
 import { makeCar } from '../../vehicles/Cars.js';
 import { junctionPhase, norfolkRoutes } from './Traffic.js';
@@ -13,15 +12,10 @@ import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
 import { Parts } from './landmarks/parts.js';
 import { assemblyDrive, platformRise, warehouseDrive } from './MonticelloLayout.js';
-import { groundMesh, streetChunks } from './streetChunks.js';
+import { streetChunks } from './streetChunks.js';
 import { isTransitCenter } from './TransitLayout.js';
-import { garageId as watersideDeckId, garageWalls } from './landmarks/WatersideHall.js';
-import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
-import { parishFootprint, parishId } from './landmarks/ParishHall.js';
-import { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
 import { STREET } from './landmarks/PodiumLevels.js';
 import { waterfront, waterfrontFloor, waterfrontZone } from './WaterfrontLayout.js';
-import { greenLampSites } from './props/LampSites.js';
 import { chart } from './chart.js';
 import { STOPS } from './tour.js';
 
@@ -265,30 +259,10 @@ export class Ground {
     this.group.add(sky);
   }
 
-  _lay(flat, material, name, radius) {
-    if (flat.empty) return;
-    const rangeSize = radius && nearbyTriangleRanges(flat.at, radius);
-    const mesh = groundMesh(this, flat, material, name);
-    this.chunks.addStatic(`surface-${this._laid}`, mesh, { cameraOnly: true, cullRanges: true, rangeSize });
-  }
-
-  /** The land, and what the map says lies on it in patches: water, grass, car parks, the plaza. */
+  // Keep the Green above the mapped parks and below the parking lots.
   async _land() {
+    await this.chunks.preloadId('map-ground');
     const { GREEN } = await this.chunks.prefetchId('green-turf');
-    const far = 3000;
-    this._lay(new Flat().shape([[-far, -far], [far, -far], [far, far], [-far, far]]), surface.land(), 'land');
-    const patch = (kind, material, name, radius) => {
-      const flat = new Flat();
-      for (const a of plan.areas) {
-        if (a.kind === kind && a.id !== GREEN) flat.shape(a.ring, a.holes);
-      }
-      this._lay(flat, material, name, radius);
-    };
-    patch('water', surface.water(), 'water', 16);
-    // Group nearby faces along park edges, with shorter runs for narrow lawns.
-    // Keep the gaps between Farragut Park and the other parks out of each box.
-    patch('grass', surface.lawn(), 'lawns', 12);
-    patch('park', surface.park(), 'parks', 20);
     const green = plan.areas.find(a => a.id === GREEN);
     await this.chunks.preloadId('green-turf', new Flat().shape(green.ring, green.holes));
     await this.chunks.preloadId('parking-areas');
@@ -318,7 +292,7 @@ export class Ground {
       arenaGardens, arenaRoad, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
       pressAisle, hotelAvenue, scopeAvenue, westboundApproach, scopeDrives, stationDrive,
       hotelVerge, monticelloNorth, olneyFork, starkeRoad, boulevards,
-      garageLane, greenCrossing, greenPaths, greenStreets, greenTerrace,
+      garageLane, greenCrossing, greenLampSites, greenPaths, greenStreets, greenTerrace, terraceLawns,
     } = await this.chunks.prefetchId('green-paths');
     const kerbs = new Flat();
     const roadway = new Flat();
@@ -507,14 +481,15 @@ export class Ground {
     const { Granby, addAutoRow, addGranbyApproach, addGranbyRow, granbyCorners, granbyStudios, southRow } =
       await this.chunks.prefetchId('granby-fronts');
     const { Brambleton, addEastBrambleton, eastCorner } = await this.chunks.prefetchId('brambleton-fronts');
-    const { southEdge, westEdge } = await this.chunks.prefetchId('downtown-masonry');
+    const { southEdge, westEdge, addBoulevard, bendFront, olneyFront } =
+      await this.chunks.prefetchId('downtown-masonry');
     const { eastEdge, marinerReturn, marinerFootprint, isKindred, kindred } = east;
     const { addMonticello } = await this.chunks.prefetchId('warehouse-masonry');
     const { customHouse, customHouseId } = await this.chunks.prefetchId('monticello-limestone');
     const { addBoush, addExchangeBlock } = await this.chunks.prefetchId('tower-glass');
     const {
       addDowntown, broadcastBlock, westOffice, martin, martinsLane, addSkyline, northEdge,
-      bendFootprint, hagueCenter, hagueId,
+      addFrontage, distantFront, facesPlaza, wallTones, bendFootprint, hagueCenter, hagueId, parishFootprint, parishId,
     } = blocks;
     const granby = new Granby(mass);
     const streetBrick = new Parts(), washedBrick = new Parts(), limestone = new Parts();
@@ -695,7 +670,7 @@ export class Ground {
 
   /** What stops a walker, and (sorted by where it is) what stops the camera. */
   _walls({ east, boush, market, blocks }) {
-    const { bendFootprint } = blocks;
+    const { bendFootprint, parishFootprint, parishId, watersideDeckId, garageWalls } = blocks;
     const { isKindred, kindredFootprint } = east;
     const { academyId, bankFootprint, bankId, hotelFootprint } = boush;
     const { memorialWalls } = market;

@@ -285,6 +285,38 @@ test('north approaches share the walk layout and keep a single gutter draw acros
   }
 });
 
+test('mapped water, lawns and parks preserve survey order and tier only visible patches', async () => {
+  const street = { group: new Group() };
+  const chunks = streetChunks(street, new Shadows(), []);
+  const layout = await chunks.prefetchId('green-turf');
+  const id = 'map-ground', chunk = isolateChunk(chunks, id);
+  assert.equal(await chunks.prefetchId(id), layout);
+  assert.equal(street.group.children.length, 0);
+  const result = await chunks.preloadId(id);
+  assert.equal(await chunks.preloadId(id), result);
+  const { group } = result;
+  assert.ok(chunk.box.containsBox(new Box3().setFromObject(group)));
+  const [land, water, lawns, parks] = group.children;
+  assert.deepEqual(group.children.map(m => m.name), ['land', 'water', 'lawns', 'parks']);
+  assert.deepEqual(group.children.map(m => m.renderOrder), [-89, -88, -87, -86]);
+  for (const [mesh, kind] of [[water, 'water'], [lawns, 'grass'], [parks, 'park']]) {
+    const source = new Flat();
+    for (const a of plan.areas) {
+      if (a.kind === kind && a.id !== layout.GREEN) source.shape(a.ring, a.holes);
+    }
+    assert.deepEqual(mesh.geometry.attributes.position.array, new Float32Array(source.at));
+    assert.equal(mesh.position.y, STREET);
+  }
+  const view = (x, z) => new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
+  checkPavingTiers(chunks, parks, view(-467, 134));
+  assert.ok(!water.visible && !lawns.visible);
+  checkPavingTiers(chunks, lawns, view(-60, 351));
+  assert.ok(!water.visible && !parks.visible);
+  checkPavingTiers(chunks, water, view(556, 145), { reuseMid: true });
+  chunks.update({ x: 0, z: 0 }, view(0, 0), chunk.box);
+  assert.ok(land.visible && !water.visible && !lawns.visible && !parks.visible);
+});
+
 test('MacArthur Green and Brambleton share one download and cull their flagstones independently', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group(), _laid: 5 }, shadows = new Shadows();
@@ -307,8 +339,9 @@ test('MacArthur Green and Brambleton share one download and cull their flagstone
     assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)));
     assert.ok(group.receiveShadow && !group.castShadow);
   }
-  const [lawn, stones, terrace, pool] = street.group.children;
-  assert.deepEqual(street.group.children.map(m => m.renderOrder), [-84, -83, -82, -81]);
+  const [lawn, stones, terrace, pool] = street.group.children.filter(m => m.visible);
+  const { mid, far } = chunks.get('green-turf');
+  assert.deepEqual(street.group.children.map(m => m.renderOrder), [-84, -84, -84, -83, -82, -81]);
   const park = new Box3(new Vector3(-80, -3, 270), new Vector3(20, 0, 420));
   const court = new Box3(new Vector3(-80, -3, -250), new Vector3(0, 0, -170));
   const position = { x: -30, z: 340 };
@@ -323,6 +356,12 @@ test('MacArthur Green and Brambleton share one download and cull their flagstone
   chunks.update(position, park.clone().union(court));
   assert.equal(terrace.geometry.drawRange.count, flags.at.length / 3);
   assert.equal(terrace.geometry.index.getX(0), 0);
+  const { max } = chunks.chunks.get('green-turf').box;
+  for (const [offset, expected] of [[90, lawn], [94, mid], [230, mid], [234, far], [210, far], [205, mid], [65, lawn]]) {
+    chunks.update({ x: max.x + offset, z: position.z }, park);
+    for (const mesh of [lawn, mid, far]) assert.equal(mesh.visible, mesh === expected);
+    assert.equal(expected.geometry.drawRange.count, turf.at.length / 3);
+  }
 });
 
 test('garage approach shares the block download and culls the divider separately in paint order', async t => {
