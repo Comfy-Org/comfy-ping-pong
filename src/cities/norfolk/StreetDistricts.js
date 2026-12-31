@@ -1,5 +1,7 @@
-// The quay and street layouts are needed together before painting the
-// roads. Reuse their builders for the footprint and wall passes.
+// The south and Young Terrace walks join Boush and the east approaches
+// in the same paving batches. Load their builders with the street layout.
+export { southWalks } from './props/SouthWalks.js';
+export { youngWalks } from './props/YoungWalks.js';
 export * from './BoushDistrict.js';
 export * from './EastDistrict.js';
 export * from './MarketDistrict.js';

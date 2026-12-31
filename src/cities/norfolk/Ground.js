@@ -203,7 +203,7 @@ export class Ground {
     const { AvenueSlabs, sidewalkSites, brambletonCrossings, inletSeat, saintPaulsCrossings, boulevardWalk } = fittings;
     this._makeTraffic = fittings.makeStreetTraffic;
     const {
-      kindredStreet, poseyLane, eastWalks,
+      kindredStreet, poseyLane, southWalks, eastWalks, youngWalks,
       bankGarageDrive, bankStreet, marketDrives, marketApproach, greenPaving, memorialCourt,
       boushStreet, townPointLane, harbourDrive, bankLanes, exchangeLanes, greensLanes, mewsLanes,
       studioApproach, yorkAisle, yorkLoadingLane, boushGardens, charlottePaving, stationPlanting, academyGarden,
@@ -218,7 +218,7 @@ export class Ground {
       financialWalk, hotelWalk, libraryRoad, libraryWalk, watersideDrive,
     } = await this.chunks.prefetchId('granby-promenade');
     const {
-      arenaGardens, arenaRoad, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
+      arenaGardens, arenaRoad, brambletonGround, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
       pressAisle, hotelAvenue, scopeAvenue, westboundApproach, scopeDrives, stationDrive,
       hotelVerge, monticelloNorth, olneyFork, starkeRoad, boulevards,
       garageLane, greenCrossing, greenLampSites, greenPaths, greenStreets, greenTerrace, terraceLawns,
@@ -255,7 +255,6 @@ export class Ground {
     this.colliders.push(...crossings.colliders);
     // Lay the courts now. Their frontage batches stay open until the
     // last building has contributed its masonry and roof panels.
-    const { brambletonGround, youngWalks } = await this.chunks.prefetchId('brambleton-fronts');
     brambletonGround(plan, avenues, shadows);
     const turf = new Flat(), shrubs = new Parts();
     charlottePaving(avenues, plan.roads, kerbs, roadway, mass, shadows, shrubs);
@@ -306,7 +305,6 @@ export class Ground {
     const { poseyCourts } = await this.chunks.prefetchId('street-planting');
     memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
     edgePlates.push(...cornerPlates, ...court.plates, ...transit.plates, ...west.plates);
-    const { southWalks } = await this.chunks.prefetchId('downtown-masonry');
     edgePlates.push(...southWalks(plan, avenues, mass, shrubs, shadows, west.clay, crossings.drains));
     edgePlates.push(...eastWalks(plan, avenues, mass, shrubs, shadows, crossings.drains, cornerPaving));
     youngWalks(plan, avenues, mass, turf, shrubs, shadows);
