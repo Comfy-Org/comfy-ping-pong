@@ -191,7 +191,7 @@ export function buildScopeArena(footprint, shadows) {
   const poolBay = BUTTRESSES / 4;
   const gallery = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES, { ...support.bearing, lip },
     poolBay, FOOT_R + 1.91);
-  const panel = rimPanel(intrados, beam, lip, SOFFIT, RIM_Y, step / 2);
+  const panel = rimPanel(intrados, beam, lip, SOFFIT, RIM_Y, support.bearing);
   const lamp = new THREE.BoxGeometry(0.39, 0.095, 0.49).rotateX(-0.58);
   for (let i = 0; i < BUTTRESSES; i++) {
     const a = i * step;

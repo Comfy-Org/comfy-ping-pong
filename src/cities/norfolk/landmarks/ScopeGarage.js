@@ -150,17 +150,21 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   const row = (t, d, half) => offset => at(t + offset * half, d);
   // Let the concrete pan take up most of the flare as the walls
   // run out. Both lanes then ease back into the narrow street throat.
-  // Keep a full-width gutter even where the two kerbs turn separately.
+  // As the kerbs turn separately at the boulevard, taper the concrete
+  // pan into a narrow flush edge. The last two lanes need their full
+  // width where the drive crosses the footway.
   const bank = (row, side) => {
     const [x, z] = row(0), [u, v] = row(side);
     const half = Math.hypot(u - x, v - z);
     const offset = d => row(side * d / half);
     const spread = Math.max(0, half - (right - left) / 2) * .72;
     const channel = .28 + spread;
-    const lane = half - channel - .31;
+    const width = THREE.MathUtils.smoothstep(half, 2.85, 4.4);
+    const scale = THREE.MathUtils.lerp(.24, 1, width);
+    const lane = half - (channel + .31) * scale;
     return {
       pan: [0, .11, .15, channel, channel + .064, channel + .27, channel + .31]
-        .map(d => offset(half - d)),
+        .map(d => offset(half - d * scale)),
       track: t => offset((1 - t) * lane),
       stripe: [offset(0.068), offset(0.162)],
     };
@@ -215,8 +219,10 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
       const s = THREE.MathUtils.lerp(t, edge, shoulder[i - 1][0]);
       const e = THREE.MathUtils.lerp(t, edge, shoulder[i][0]);
       slab.pour([at(s, 0), at(e, 0), at(e, back), at(s, back)], 0.42);
+      // Close each fold separately at the rear wall. One triangle
+      // across the entire shoulder cuts through the foot of the curb.
+      slab.pour([at(s, back), at(e, back), at(e, back - 1), at(s, back - 1)], 0.17);
     }
-    slab.pour([at(t, back), at(edge, back), at(edge, back - 1)], 0.17);
   }
   for (let i = 1; i < depths.length; i++) {
     const end = depths[i], cut = jointAt(end);
@@ -257,14 +263,16 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   const tangent = bend.getTangent(1);
   const returnCurve = (side, lip, lead, tail) => {
     const start = new THREE.Vector2(...last(side));
-    const margin = lip.slice(-3).map(([x, z], j) => new THREE.Vector2(x, z - side * (2 - j) * 0.13));
+    // Follow the actual curb around the last bend. Bring the channel
+    // against the stone gradually, with room for the diagonal sill.
+    const margin = lip.slice(-4).map(([x, z], j) => new THREE.Vector2(x, z - side * (3 - j) * 0.062));
     const out = margin[1].clone().sub(margin[0]).normalize();
     const arc = new THREE.CubicBezierCurve(start, start.clone().addScaledVector(tangent, lead),
       margin[0].clone().addScaledVector(out, -tail), margin[0]);
     return [...arc.getPoints(12).slice(0, -1), ...margin];
   };
-  const north = returnCurve(-1, entryLip, 0.86, 1.46);
-  const south = returnCurve(1, exitLip, 1.62, 1.86);
+  const north = returnCurve(-1, entryLip, 1.14, 1.24);
+  const south = returnCurve(1, exitLip, 1.72, 1.48);
   let previous = last;
   for (let i = 1; i < north.length; i++) {
     const next = side => north[i].clone().lerp(south[i], (side + 1) / 2).toArray();
@@ -491,33 +499,34 @@ export function garagePortal(parts, turn, street) {
       [0.063, span, 1.21, 0, -0.395], [0.105, span, 1.16, 0, -0.37],
     ], 0.025), x, 0, z, turn);
   }
-  box(trim, left, right, 0.105, beamTop - 0.15, 0.46, -0.19);
+  // Recess the central screen behind the fluted cheeks, with the
+  // coping and the sill returning over the full depth of the opening.
+  box(trim, left, right, 0.105, beamTop - 0.15, -0.24, -0.46);
   const reveal = 0.24;
   for (let i = 1; i < 5; i++) {
     const l = joints[i], r = joints[i + 1], w = r - l - 0.026;
     const [x, z] = point((l + r) / 2);
-    const panel = (bottom, top) => flutedBay(walls, x, z, turn, [
-      [bottom, w, 0.52, 0, -0.64], [top, w, 0.52, 0, -0.64],
-    ]);
-    if (i === 1 || i === 4) panel(0.105, beamTop - 0.15);
-    else {
-      panel(0.105, reveal);
-      panel(0.81, beamTop - 0.15);
+    if (i === 1 || i === 4) {
+      flutedBay(walls, x, z, turn, [
+        [0.105, w, 1.18, 0, -0.31], [beamTop - 0.15, w, 1.44, 0, -0.18],
+      ]);
+    } else {
+      box(stone, l, r, 0.105, reveal, 0.44, -0.9);
+      box(stone, l, r, 0.81, beamTop - 0.15, 0.36, -0.9);
     }
-    flutedBay(walls, x, z, turn, [
-      [0.105, w, 0.14, 0, 0.16], [beamTop - 0.15, w, 0.14, 0, 0.16],
-    ]);
     cap.add(casting([
-      [beamTop - 0.15, w, 1.23, 0, -0.34], [beamTop - 0.025, w, 1.23, 0, -0.34],
-      [beamTop, w - 0.04, 1.19, 0, -0.34],
+      [beamTop - 0.15, w, 1.6, 0, -0.16], [beamTop - 0.025, w, 1.6, 0, -0.16],
+      [beamTop, w - 0.04, 1.56, 0, -0.16],
     ], 0.035), x, 0, z, turn);
   }
   for (const t of [joints[2], mid, joints[4]]) {
-    box(stone, t - 0.055, t + 0.055, reveal, 0.81, 0.84, 0.45);
+    box(stone, t - 0.075, t + 0.075, reveal, 0.81, 0.39, -0.26);
   }
-  for (let i = 0; i < 5; i++) {
-    const y = reveal + 0.075 + i * 0.108;
-    box(trim, joints[2], joints[4], y, y + 0.039, 0.69, 0.46);
+  const [x, z] = point(mid);
+  for (let i = 0; i < 4; i++) {
+    const y = reveal + 0.021 + i * 0.14;
+    stone.add(casting([[y, right - mid, 0.14, 0, 0.16],
+      [y + 0.106, right - mid, 0.14, 0, -0.042]], 0.012), x, 0, z, turn);
   }
 }
 
@@ -557,7 +566,17 @@ export function garageBays(mass, street) {
       fill(section(0.33, 0.7, d - 0.64, end), ceiling - 0.18, ceiling, tones.roofs[1]);
     }
   }
-  band(mid - 0.29, mid + 0.29, -fall, -fall + 0.18, -4.92, tones.recess, back + 0.1);
+  // Fit a rounded divider beneath the central row of supports. Keep
+  // the whole nose behind the threshold and inside the original strip.
+  const island = r => [
+    ...Array.from({ length: 13 }, (_, i) => {
+      const angle = i * Math.PI / 12;
+      return point(mid - r * Math.cos(angle), -5.21 + r * Math.sin(angle));
+    }),
+    point(mid + r, back + 0.1), point(mid - r, back + 0.1),
+  ];
+  mass.loft(island(0.29), island(0.29), -fall, -fall + 0.13, tones.roofs[1]);
+  mass.loft(island(0.29), island(0.24), -fall + 0.13, -fall + 0.18, tones.cornice, { cap: true });
   const span = (right - left) / 2;
   for (const t of [left, mid, right]) {
     band(t - 0.1, t + 0.1, ceiling - 0.23, ceiling, -0.44, tones.recess, back);
@@ -572,10 +591,15 @@ export function garageBays(mass, street) {
     band(left - 1.1, right + 1.1, ceiling - 0.21, ceiling, d, tone, d - 0.18);
     if (i % 2 === 0) {
       if (i) {
-        const shaft = rect(mid - 0.22, mid + 0.22, d, d - 0.46);
-        const head = rect(mid - 0.58, mid + 0.58, d + 0.19, d - 0.65);
-        band(mid - 0.22, mid + 0.22, -fall, ceiling - 0.68, d, tone, d - 0.46);
-        mass.loft(shaft, head, ceiling - 0.68, ceiling - 0.2, tone);
+        // The first pier catches light from the drive. Its two flared
+        // haunches carry the cross beam over the passing lanes.
+        const pier = i === 2 ? tones.roofs[1] : tone;
+        const section = (w, projection) => rect(mid - w, mid + w, d + projection, d - 0.46 - projection);
+        const shaft = section(0.19, 0);
+        mass.loft(section(0.23, 0.09), shaft, -fall + 0.18, -fall + 0.65, pier);
+        mass.loft(shaft, shaft, -fall + 0.65, ceiling - 0.78, pier);
+        mass.loft(shaft, section(0.51, 0.09), ceiling - 0.78, ceiling - 0.44, pier);
+        mass.loft(section(0.51, 0.09), section(1.17, 0.14), ceiling - 0.44, ceiling - 0.2, pier, { cap: true });
       }
       for (const t of [mid - span / 2, mid + span / 2]) {
         band(t - 0.61, t + 0.61, ceiling - 0.27, ceiling - 0.18, d, tones.lintel, d - 0.19);

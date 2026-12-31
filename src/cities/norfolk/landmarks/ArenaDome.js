@@ -24,15 +24,19 @@ function coatingAt(angle, distance, radius) {
   const station = angle * 12 / Math.PI + 0.5;
   const sector = Math.floor(station), fraction = station - sector;
   const id = sector % 24;
-  const course = distance / 3.7 + 0.16 * Math.cos(3 * angle) + 0.26 * sample(0, id);
+  const course = distance / 3.7 + 0.07 * Math.cos(3 * angle) + 0.12 * sample(0, id);
   const row = Math.floor(course);
   const field = lerp(sample(row, id), sample(row + 1, id), smoothstep(course - row, 0.72, 1));
   const lap = Math.min(fraction, 1 - fraction) * radius * Math.PI / 12;
   const shoulder = smoothstep(radius, 9, 37);
   const pass = (1 - smoothstep(lap, 0, 1.21)) * shoulder;
   const overlap = pass * (0.034 + 0.029 * Math.sin(0.49 * distance + angle * 5));
-  const skirt = 1 - smoothstep(distance, 1.26, 1.94);
-  return 1.06 - 0.03 * shoulder + 0.087 * (field - 0.5) + overlap + 0.096 * skirt;
+  // The lighter perimeter coat wraps the whole rolled edge. Above it
+  // the broad lifts cross several radial bays before changing tone.
+  const skirt = 1 - smoothstep(distance, 2.05, 2.82);
+  const lift = lerp(sample(row, 24), sample(row + 1, 24), smoothstep(course - row, 0.76, 1));
+  return 1.06 - 0.03 * shoulder + (0.13 * (field - 0.5) + 0.09 * (lift - 0.5) + overlap)
+    * smoothstep(radius, 6, 22) + 0.21 * skirt;
 }
 
 // Keep the crown spherical on both roofs. Below the join, follow the
@@ -54,21 +58,15 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
     }
   }
   if (opening) {
-    // Two tangent circular sections. Keep the measured inner sphere
-    // down to the join, then solve the outer radius from the tangent
-    // and the start of the shallow flared skirt over the ring beam.
-    const toe = new THREE.Vector2(bed.x - 1.42, bed.y + 0.43);
-    const dx = toe.x - x, dy = join - toe.y;
-    const outer = (dx * dx + dy * dy) / (2 * (dy * Math.cos(foot) - dx * Math.sin(foot)));
-    const ox = x - outer * Math.sin(foot), oy = join - outer * Math.cos(foot);
-    const start = Math.atan2(toe.x - ox, toe.y - oy);
-    arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x - 0.61, bed.y + 0.056),
-      new THREE.Vector2(toe.x + 0.36, toe.y - 0.36 * Math.tan(start)), toe), 8);
-    for (let i = 0; i < 64; i++) {
-      const a = THREE.MathUtils.lerp(start, foot, i / 64);
-      profile.push(new THREE.Vector2(ox + outer * Math.sin(a), oy + outer * Math.cos(a)));
-      slopes.push(a);
-    }
+    // Keep the surveyed spherical crown. The shoulder steepens over
+    // the drum, then rolls out to the collector in the last two metres.
+    // Share the tangent at the roll so the normal follows the coating
+    // without a crease all the way down to the shallow apron.
+    const toe = new THREE.Vector2(bed.x - 1.85, bed.y + 0.57);
+    const shoulder = run => new THREE.Vector2(toe.x - run, toe.y + run * 0.72);
+    arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x - 0.66, bed.y + 0.035),
+      shoulder(-0.56), toe), 8);
+    arc(new THREE.CubicBezierCurve(toe, shoulder(10.9), tangent(10.4), seam), 64);
   } else {
     // Turn the coating down over the exposed edge of the vent hood.
     arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x, bed.y + 0.14),
@@ -110,7 +108,7 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
     const angle = (Math.floor(i / profile.length) % sides) * 2 * Math.PI / sides;
     const finish = opening ? coatingAt(angle, d, r) : 1.08;
     const light = contact * finish;
-    tint.setXYZ(i, light * 1.12, light * 1.035, light * 0.97);
+    tint.setXYZ(i, light * 1.06, light * 1.035, light);
     // Unfold the surface along its meridians onto a disc. A metre
     // along the arc always covers the same number of texels, even
     // across the last meridian. Use an unused corner for the hood.
