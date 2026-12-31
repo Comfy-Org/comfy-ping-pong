@@ -143,6 +143,57 @@ function apronDrain(pieces, z) {
   }
 }
 
+// Layer the court borders from the taller clipped hedge down to the
+// flowers along the walk. Round the ends of the mulch back into the lawn.
+function courtBorder(pieces, { shrubs, shadows, street }, a, b) {
+  const { point, length } = edgeFrame(a, b);
+  const turn = -Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const soil = tinted(new PlaneGeometry(1, 1, Math.ceil(length / 0.29) + 4, 8), FRONTAGE.hotelGlass[0]);
+  const { position, color } = soil.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const d = position.getY(i) * 2;
+    const t = (position.getX(i) + 0.5) * (length + 1.32) - 0.66;
+    const end = Math.max(0, -t, t - length) / 0.66;
+    const width = (0.88 + 0.05 * Math.sin(1.7 * t + a[0])) * (1 - 0.78 * end ** 2);
+    const [x, z] = point(t, d * width - 0.14);
+    const grain = Math.cos(29 * x - 13 * z) * Math.sin(24 * z + 11 * x);
+    const rise = (1 - d * d) * (1 - end ** 2);
+    const light = 0.87 - 0.42 * rise + 0.16 * grain;
+    color.setXYZ(i, color.getX(i) * light, color.getY(i) * light, color.getZ(i) * light);
+    position.setXYZ(i, x, 0.008 + rise * (0.087 + 0.012 * grain), z);
+  }
+  soil.computeVertexNormals();
+  pieces.add(soil);
+
+  // Broaden the shoulders of the shrubs and vary their height in groups.
+  // Keep the same low-poly crowns and shared foliage batch as the median.
+  const count = Math.ceil(length / 0.85);
+  for (let i = 0; i <= count; i++) {
+    const t = length * i / count, phase = t * 1.48 + a[1];
+    const [x, z] = point(t, 0.065 * Math.sin(phase * 2.7));
+    const h = 0.48 + 0.11 * Math.cos(phase) + 0.04 * Math.sin(3 * phase);
+    const crown = new IcosahedronGeometry(1, 1);
+    const p = crown.attributes.position;
+    for (let j = 0; j < p.count; j++) {
+      const u = p.getX(j), v = p.getY(j), w = p.getZ(j);
+      const swell = 1 + 0.21 * v * v + 0.068 * Math.sin(5 * u - 6 * w + phase);
+      p.setXYZ(j, 0.74 * u * swell, h * (v + 0.69 + 0.09 * Math.sin(5 * w + phase)), 0.59 * w * swell);
+    }
+    crown.computeVertexNormals();
+    shrubs.add(crown, x, street, z, turn);
+    shadows.disc(x, street, z, 0.45, 0.98, 0.54);
+  }
+
+  const flowers = Math.ceil(length / 0.44);
+  for (let i = 0; i < flowers; i++) {
+    const t = (i + 0.5) * length / flowers, phase = t * 1.7 + a[0];
+    const [x, z] = point(t, -0.72 + 0.09 * Math.cos(phase * 3));
+    const size = 0.31 + 0.057 * Math.sin(phase) + 0.026 * Math.cos(4 * phase);
+    const bloom = Math.cos(phase) > 0.55 ? null : flagColors[Math.sin(phase) > 0 ? 4 : 2];
+    tuft(pieces, x, 0.034, z, size, phase, bloom);
+  }
+}
+
 // Crown the mulch under the hedge. Share a cross section at each bend
 // so the three lengths can be culled separately without opening a seam.
 function medianBed(pieces, hedge, finishSite) {
@@ -251,7 +302,7 @@ function refugeGarden(pieces, { street, shadows }) {
 
 // Narrow planting pockets below the trees and at the two median
 // noses. Use the same folded leaves as the other downtown beds.
-export function marketDetails(mass, shade, shops, garden, frontage, hedge = []) {
+export function marketDetails(mass, shade, shops, garden, frontage, hedge = [], hedgerows = []) {
   const { street, shadows } = garden;
   const pieces = new Parts();
   // Parts merges these geometries in order. Keep one camera and shadow
@@ -312,6 +363,10 @@ export function marketDetails(mass, shade, shops, garden, frontage, hedge = []) 
   refugeGarden(pieces, garden);
   finishSite();
   medianBed(pieces, hedge, finishSite);
+  for (const [a, b] of hedgerows) {
+    courtBorder(pieces, garden, a, b);
+    finishSite();
+  }
   const mesh = pieces.mesh(planterFinish(), 'Market Street inlays and planting');
   mesh.position.y = street;
   return { mesh, rangeSizes };
