@@ -3935,6 +3935,33 @@ test('compact union trims each pass after removing interior gaps without another
   stop();
 });
 
+test('one light test restores a small compact caster after a partial camera cut', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const xyz = Array.from({ length: 33 }, (_, x) => [x, 0, 0, x, 1, 0, x, 0, 1]).flat();
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(xyz, 3)));
+  chunks.addStatic('panels', mesh, { cullRanges: 'compactUnion', rangeSize: 1 });
+  const { index, drawRange } = mesh.geometry;
+  const view = new Box3(new Vector3(30, -1, -1), new Vector3(33, 2, 2));
+  const sun = view.clone();
+  let tests = 0;
+  sun.clipBox = (box, mask) => {
+    tests++;
+    return sun.containsBox(box) ? 0 : sun.intersectsBox(box) ? mask : -1;
+  };
+  chunks.update(at(30), view, sun);
+  assert.deepEqual([...index.array.subarray(0, drawRange.count)], [90, 91, 92, 93, 94, 95, 96, 97, 98]);
+  sun.min.x = 0;
+  tests = 0;
+  chunks.update(at(30), view, sun);
+  assert.equal(tests, 1);
+  assert.equal(drawRange.count, index.count);
+  assert.deepEqual([...index.array], Array.from({ length: index.count }, (_, i) => i));
+  const version = index.version;
+  view.min.x = 14;
+  chunks.update(at(14), view, sun);
+  assert.equal(index.version, version);
+});
+
 test('compact union inherits camera and light planes independently across blocks and a short tail', () => {
   const chunks = new CityChunks(new Group(), []);
   const vertices = [], boxes = [];

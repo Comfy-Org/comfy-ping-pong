@@ -71,7 +71,8 @@ const plantingLOD = { ...unindexedProps.instanceLOD, midAt: 16, farAt: 32, dista
 function venueRanges(surfaces, build) {
   let size;
   return {
-    cullRanges: true,
+    // Keep one ordered index for the visible bays and their casters.
+    cullRanges: 'compactUnion',
     rangeSize: mesh => size(mesh),
     build(module) {
       const venue = build(module);
@@ -280,6 +281,7 @@ export function streetChunks(street, shadows, benches, mass) {
   const trackRanges = { radius: 6, cap: 24, rangeLOD };
   const landExtent = 3000;
   const courtLayer = pavingLayer(loadDowntown);
+  const garageLayer = pavingLayer(loadBlocks);
   const plazaLayer = pavingLayer(loadScope, 0);
   const lawnLayer = pavingLayer(loadScope);
   // The gardens are built only around the rectangular pool opening.
@@ -432,21 +434,14 @@ export function streetChunks(street, shadows, benches, mass) {
       { minX: -68, maxX: -8, minZ: -235, maxZ: 371 }, { ...walkRanges, radius: 18, cap: 6 }),
     courtLayer('brambleton-mosaic', 'Brambleton court mosaic', poolMosaic, 2.4,
       { minX: -43, maxX: -15, minZ: -222, maxZ: -195 }, { radius: 0.5, pack: true }),
-    // The ramp and the narrower double stripe follow the same grade.
-    // Compact the concrete pours and trim each pair of stripes separately.
-    {
-      id: 'scope-garage-ramp', load: loadBlocks,
-      bounds: { minX: 37, maxX: 123, minZ: 3, maxZ: 30, minY: -3.1, maxY: STREET },
-      cameraOnly: true, cullRanges: 'compact',
-      rangeSize: meshTriangleRanges(5, 20),
-      build: (_, slab) => ({ group: groundMesh(street, slab, garageConcrete(), 'Scope garage ramp') }),
-    },
-    {
-      id: 'scope-garage-divider', load: loadBlocks,
-      bounds: { minX: 53, maxX: 122, minZ: 9, maxZ: 24, minY: -3.1, maxY: STREET },
-      cameraOnly: true, cullRanges: true, rangeSize: 4,
-      build: (_, paint) => ({ group: groundMesh(street, paint, yellow(), 'Scope garage divider') }),
-    },
+    // Keep the slope, tint and paint order. Tier each concrete pour
+    // independently and share the stripe corners at every distance.
+    garageLayer('scope-garage-ramp', 'Scope garage ramp', garageConcrete, 1,
+      { minX: 37, maxX: 123, minZ: 3, maxZ: 30, minY: -3.1, maxY: STREET },
+      { ...walkRanges, radius: 5, cap: 20 }),
+    garageLayer('scope-garage-divider', 'Scope garage divider', yellow, 1,
+      { minX: 53, maxX: 122, minZ: 9, maxZ: 24, minY: -3.1, maxY: STREET },
+      { ...paintRanges, cap: 4 }),
     // The verge collects islands and courts far beyond the plaza itself.
     lawnLayer('scope-verge', 'Scope verge', greenTurf, 8,
       { minX: -610, maxX: 616, minZ: -606, maxZ: 1073 },

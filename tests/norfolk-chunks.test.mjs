@@ -405,6 +405,11 @@ test('garage approach shares the block download and culls the divider separately
     assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(mesh)));
     assert.ok(mesh.receiveShadow && !mesh.castShadow);
   }
+  const expanded = stripe.geometry.toNonIndexed();
+  assert.ok(stripe.geometry.attributes.position.count < expanded.attributes.position.count);
+  for (const [name, attr] of Object.entries(paint.geometry().attributes)) {
+    assert.deepEqual(expanded.attributes[name].array, attr.array, name);
+  }
   const position = { x: 80, z: 15 };
   const portal = new Box3(new Vector3(36, -4, 4), new Vector3(50, 0, 30));
   const drive = new Box3(new Vector3(80, -4, 4), new Vector3(90, 0, 30));
@@ -417,6 +422,7 @@ test('garage approach shares the block download and culls the divider separately
   chunks.update(position, chunks.chunks.get(ramp).box);
   assert.equal(concrete.geometry.drawRange.count, slab.at.length / 3);
   assert.equal(stripe.geometry.drawRange.count, paint.at.length / 3);
+  checkPavingTiers(chunks, concrete, drive, { midAt: 48, farAt: 128 });
 });
 
 test('edge blocks share one roof and one masonry draw while culling each block separately', async t => {
@@ -1130,7 +1136,7 @@ function checkPavingTiers(chunks, group, view, { reuseMid = false, midAt = 80, f
   else assert.ok(mid > far);
 }
 
-test('packed venue surfaces keep the same draw window for camera and shadow cuts', async t => {
+test('venue surfaces pack disjoint camera and shadow cuts in one ordered draw', async t => {
   stubStreetCanvas(t);
   const chunks = streetChunks({ group: new Group(), colliders: [] }, new Shadows(), [], new Massing());
   const surfaces = new Map([
@@ -1153,15 +1159,26 @@ test('packed venue surfaces keep the same draw window for camera and shadow cuts
     // Both adjacent meridians must reuse the dome's profile vertices.
     if (id === 'arena') assert.ok(index.count > 5 * attributes.position.count);
     // The rigging is in local coordinates. Cut at the first corner in world space.
+    const original = index.array.slice();
     const point = mesh.localToWorld(new Vector3().fromBufferAttribute(attributes.position, index.getX(0)));
+    const end = mesh.localToWorld(new Vector3().fromBufferAttribute(attributes.position, index.getX(index.count - 1)));
     const view = new Box3(point.clone(), point.clone()).expandByScalar(0.05);
+    const light = new Box3(end.clone(), end.clone()).expandByScalar(0.05);
     chunks.update(point, view);
     const count = drawRange.count;
     assert.ok(mesh.visible && drawRange.start === 0 && count > 0 && count < index.count, id);
     chunks.update(point, new Box3(), view);
     assert.ok(mesh.visible && drawRange.start === 0 && drawRange.count === count, id);
+    chunks.update(point, view, light);
+    assert.ok(drawRange.count >= count && drawRange.count < index.count, id);
+    assert.deepEqual(index.array.subarray(0, 3), original.subarray(0, 3));
+    assert.deepEqual(index.array.subarray(drawRange.count - 3, drawRange.count), original.subarray(-3));
+    const version = index.version;
+    chunks.update(point, light, view);
+    assert.equal(index.version, version);
     chunks.update(point, chunks.chunks.get(id).box);
     assert.ok(mesh.visible && drawRange.start === 0 && drawRange.count === index.count, id);
+    assert.deepEqual(index.array, original);
   }
 });
 
