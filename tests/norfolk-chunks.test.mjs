@@ -579,6 +579,8 @@ test('east blocks and walks share the layout and keep crossing stones identical 
   // crossing passes through both thresholds in either direction.
   const crossing = new Box3(new Vector3(473, -2, 263), new Vector3(479, 0, 269));
   checkPavingTiers(chunks, group, crossing, { midAt: 48, farAt: 128, reuseMid: true });
+  const walk = new Box3(new Vector3(488, -2, 3), new Vector3(496, 0, 11));
+  checkPavingTiers(chunks, chunks.get('edge-walks').group, walk, { midAt: 48, farAt: 128 });
   assert.deepEqual(east.kindredFootprint(block), footprint);
 });
 
@@ -1106,6 +1108,8 @@ test('packed venue surfaces keep the same draw window for camera and shadow cuts
     const mesh = chunks.get(id).group.getObjectByName(name);
     const { attributes, index, drawRange } = mesh.geometry;
     assert.ok(index && index.count > attributes.position.count, id);
+    // Both adjacent meridians must reuse the dome's profile vertices.
+    if (id === 'arena') assert.ok(index.count > 5 * attributes.position.count);
     // The rigging is in local coordinates. Cut at the first corner in world space.
     const point = mesh.localToWorld(new Vector3().fromBufferAttribute(attributes.position, index.getX(0)));
     const view = new Box3(point.clone(), point.clone()).expandByScalar(0.05);
@@ -1155,10 +1159,14 @@ test('Scope stages the podium and paving in order while all stair heights surviv
   await install('plaza-lawns', gardens.lawns, -44, STREET);
   await install('plaza-bands', gardens.bands, -43);
   await install('pool-apron', gardens.paving.brick, -42);
-  await install('plaza-stone', gardens.paving.slabs, -41);
-  await install('plaza-joints', gardens.paving.seams, -40);
-  await install('arena-apron', arena.apron, -39);
-  const inlays = await install('arena-inlays', arena.joints, -38);
+  const { slabs, seams } = gardens.paving;
+  const stone = await install('plaza-stone', Flat.join(slabs, arena.apron), -41);
+  const inlays = await install('plaza-joints', Flat.join(seams, arena.joints), -40);
+  for (const [mesh, garden, entry] of [[stone, slabs, arena.apron], [inlays, seams, arena.joints]]) {
+    const xyz = mesh.geometry.attributes.position.array;
+    assert.deepEqual(xyz.subarray(0, garden.at.length), Float32Array.from(garden.at));
+    assert.deepEqual(xyz.subarray(garden.at.length), Float32Array.from(entry.at));
+  }
   for (const [id, chunk] of chunks.chunks) if (!chunk.result) chunks.chunks.delete(id);
 
   const view = new Box3(new Vector3(-73, -2, -19), new Vector3(-63, 1, -9));
@@ -1174,7 +1182,7 @@ test('Scope stages the podium and paving in order while all stair heights surviv
     }
   }
 
-  checkPavingTiers(chunks, inlays, view);
+  checkPavingTiers(chunks, inlays, view, { midAt: 48, farAt: 128 });
 });
 
 test('Scope gardens share the arena download and preserve animated bounds and seat tiers', async t => {
@@ -2131,6 +2139,23 @@ test('Market court installs once before sidewalk fittings and trims real sites f
   const position = { x: 247, z: 342 }, drain = view(342.1), gap = view(345.7);
   chunks.update(position, gap, gap);
   assert.equal(mesh.visible, false);
+  // A view clipping the fan no longer submits the entire inlay.
+  const tip = mesh.localToWorld(new Vector3().fromBufferAttribute(mesh.geometry.attributes.position, 0));
+  const patch = new Box3(tip.clone(), tip.clone()).expandByScalar(0.01);
+  for (const [camera, sun] of [[patch, gap], [gap, patch]]) {
+    chunks.update(position, camera, sun);
+    const { start, count } = mesh.geometry.drawRange;
+    assert.ok(mesh.visible && start === 0 && count > 0 && count < rangeSizes[0] * 3);
+  }
+  // A camera on the fan and sun on the last bed can skip the middle
+  // of the buffer without losing either end or changing triangle order.
+  const positions = mesh.geometry.attributes.position;
+  const end = mesh.localToWorld(new Vector3().fromBufferAttribute(positions, positions.count - 1));
+  chunks.update(position, patch, new Box3(end.clone(), end.clone()).expandByScalar(0.01));
+  const pages = mesh.geometry.groups;
+  assert.ok(pages.length >= 2 && pages[0].start === 0);
+  assert.ok(pages[0].count < pages[1].start);
+  assert.equal(pages.at(-1).start + pages.at(-1).count, positions.count);
   // The first trench follows the fan, door landing and two porch beds.
   const start = rangeSizes.slice(0, 4).reduce((sum, size) => sum + size, 0) * 3;
   for (const [camera, sun] of [[drain, gap], [gap, drain]]) {

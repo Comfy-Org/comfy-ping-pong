@@ -112,7 +112,7 @@ function groundMesh(street, flat, material, name, tile = 1, y = STREET) {
   mesh.position.y = y;
   mesh.receiveShadow = true;
   // All ordered ground paint must follow the sky (-100) and finish
-  // before contact shade (-1). Layer 50 is already the arena inlay.
+  // before contact shade (-1).
   mesh.renderOrder = -90 + (street._laid = (street._laid ?? 0) + 1);
   mesh.frustumCulled = false;
   return mesh;
@@ -274,7 +274,7 @@ export function streetChunks(street, shadows, benches, mass) {
   const hasGardens = PLAZA?.holes.some(h => h.length === 4);
   const plazaBounds = { minX: -85, maxX: 126, minZ: -126, maxZ: 96 };
   const arenaBounds = { minX: -85, maxX: 55, minZ: -107, maxZ: 33 };
-  const plazaRanges = { radius: 4, cap: 48, compact: true, rangeLOD };
+  const plazaRanges = { ...walkRanges, radius: 4, cap: 48 };
   const shelter = (id, bounds) => ({
     id: `transit-shelter-${id}`, bounds,
     load: fittings.load,
@@ -292,8 +292,18 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'market-court',
       bounds: { minX: 246, maxX: 315, minZ: 332, maxZ: 430, minY: STREET, maxY: STREET + 1 },
-      cullRanges: true,
-      rangeSize: (_, court) => court.rangeSizes,
+      cullRanges: 'paged',
+      rangeSize: ({ geometry }, { rangeSizes }) => {
+        // Keep small drains whole. Split dense fans and beds within each
+        // site so neither end of a long row holds the entire site in view.
+        const xyz = geometry.attributes.position.array;
+        let end = 0;
+        return rangeSizes.flatMap(count => {
+          const start = end;
+          end += count * 9;
+          return count <= 192 ? count : nearbyTriangleRanges(xyz.subarray(start, end), 1, 192);
+        });
+      },
       load: loadRoads,
       build: ({ marketStreet }, { avenues, kerbs, roadway, turf, shrubs, drains }) => {
         const { plates, details } = marketStreet(plan, avenues, kerbs, roadway, mass,
@@ -352,10 +362,12 @@ export function streetChunks(street, shadows, benches, mass) {
       { minX: -608, maxX: 553, minZ: -611, maxZ: 981 }, paintRanges),
     roadLayer('lane-lines', 'Lane lines', paint, 1,
       { minX: -608, maxX: 552, minZ: -613, maxZ: 1060 }, paintRanges),
+    // Keep more shared sidewalk corners together for the far tier.
+    // The painted bars can drop out in shorter runs of three stripes.
     roadLayer('edge-walks', 'sidewalks', sidewalk, 2.25,
-      { minX: -710, maxX: 767, minZ: -676, maxZ: 1076 }, walkRanges),
+      { minX: -710, maxX: 767, minZ: -676, maxZ: 1076 }, { ...walkRanges, radius: 9, cap: 36 }),
     roadLayer('crossing-bars', 'crossings', paint, 1,
-      { minX: -613, maxX: 556, minZ: -599, maxZ: 1032 }, { ...paintRanges, radius: 4, cap: 12 }),
+      { minX: -613, maxX: 556, minZ: -599, maxZ: 1032 }, { ...paintRanges, radius: 2, cap: 6 }),
     // Let each shop apron choose its walk tier independently of the
     // waterfront. Compact the visible runs in the original paint order.
     granbyLayer('granby-promenade', 'Waterside walk herringbone', promenadeBrick, PROMENADE_TILE,
@@ -626,10 +638,8 @@ export function streetChunks(street, shadows, benches, mass) {
       { minX: -80, maxX: -61, minZ: 75, maxZ: 96 }, { ...plazaRanges, radius: 2 }),
     hasGardens && plazaLayer('plaza-bands', 'Plaza bands', inlay, 1, arenaBounds, plazaRanges),
     hasGardens && plazaLayer('pool-apron', 'Pool apron', terraceBrick, PAVER * 16, plazaBounds, plazaRanges),
-    hasGardens && plazaLayer('plaza-stone', 'Plaza stone bands', entranceStone, 1, plazaBounds, plazaRanges),
-    hasGardens && plazaLayer('plaza-joints', 'Plaza control joints', entranceInlay, 1, plazaBounds, plazaRanges),
-    arena && plazaLayer('arena-apron', 'Arena entry paving', entranceStone, 1, arenaBounds, plazaRanges),
-    arena && plazaLayer('arena-inlays', 'Arena entry inlays', entranceInlay, 1, arenaBounds, plazaRanges),
+    (hasGardens || arena) && plazaLayer('plaza-stone', 'Plaza stone bands', entranceStone, 1, plazaBounds, plazaRanges),
+    (hasGardens || arena) && plazaLayer('plaza-joints', 'Plaza control joints', entranceInlay, 1, plazaBounds, plazaRanges),
     arena && {
       id: 'arena',
       // Split planting at gaps between beds and keep each canopy together.
@@ -639,9 +649,9 @@ export function streetChunks(street, shadows, benches, mass) {
         // Separate each banner's sleeves, then take half the cloth at a time
         // (19 columns of nine quads) without spanning gaps between bays.
         [flagCloth(), 4, 342],
-        // Take each 208-triangle dome strip in thirds and split at the
-        // jump from the crown back to the rim of the next strip.
-        [domeSkin(), 20, 72],
+        // Cut the indexed dome along each meridian, at most sixteen
+        // quads at a time, splitting again at the jump back to the rim.
+        [domeSkin(), 9, 32],
         // Group the lower bowl roughly one bay at a time. Cap the denser
         // sloping lining at four panels (half a bay) per range.
         [bowlLining(), 13, 40],
@@ -653,18 +663,11 @@ export function streetChunks(street, shadows, benches, mass) {
         [glazing(false), 8, 64],
         // Follow the fins, rails and entry lights roughly one bay at a time.
         [galleryMetal(), 13.5, 480], [satinMetal(), 13.5, 480], [foyerLight(), 13.5, 480],
-        // Group roughly two bays of rim at a time and keep each gallery
-        // planter's coping together, separate from the roof above.
-        [coping(), 30],
-        // Split at the jump from each buttress to the rim panels. Cap
-        // runs at one 112-triangle shoe so it can drop out below the fork.
-        [castStone(), 18, 112],
-        // Keep the granite reveals and door hoods within roughly one
-        // bay so a neighboring bay can leave the camera or shadow pass.
-        [granite(), 14],
-        // Follow the soffit and concourse frames one gallery bay at a
-        // time so a stair flight can drop out with its own bay.
-        [concreteDeep(), 13.5, 384],
+        // Keep the rim separate from the planters and split each
+        // buttress shoe in half for close cuts along the concourse.
+        [coping(), 12, 96], [castStone(), 8, 56],
+        // Let the gallery hoods and soffits drop out within a single bay.
+        [granite(), 8, 96], [concreteDeep(), 8, 128],
       ], ({ buildScopeArena }) => buildScopeArena(arena.ring, shadows)),
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
       load: loadScope,
