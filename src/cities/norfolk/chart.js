@@ -6,7 +6,7 @@
  *
  * Only shapes are taken. No name from the map data is drawn: the names on the map are tour.js's.
  */
-import { shore, waterfront } from './landmarks/WatersideWaterfront.js';
+import { shore, waterfront } from './WaterfrontLayout.js';
 import { plan, SOURCE } from './plan.js';
 
 function shape(points, more) {

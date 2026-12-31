@@ -3,7 +3,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FRONTAGE, lampBrass, lampIron, walkMetal, walnut } from '../materials.js';
 import { casting as bevelled } from '../landmarks/parts.js';
 import { STREET } from '../landmarks/Podium.js';
-import { shore } from '../landmarks/WatersideWaterfront.js';
+import { shore } from '../WaterfrontLayout.js';
 import { casting } from './Casting.js';
 import { granbyLampRows } from './LampSites.js';
 

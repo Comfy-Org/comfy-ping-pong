@@ -1,68 +1,9 @@
 // The southern approaches and the public side of the Elizabeth River.
-import { CORE } from './frame.js';
-import { across } from './plan.js';
-import { shore, waterfront } from './landmarks/WatersideWaterfront.js';
+import { waterfront } from './WaterfrontLayout.js';
 import { museumQuay } from './landmarks/MuseumQuay.js';
 import { parkGardens } from './landmarks/TownPointDetails.js';
 import { panels } from './props/WalkRuns.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
-
-// Explore and Nav share a union of rectangles. Keep only intervals
-// inside the bank for the *whole* strip, including either side of any
-// turn in the waterline. A row can contain both sides of a slip.
-function dryRows(rects, ring, start, end, step = 1) {
-  const turns = ring.flatMap(([, z]) => [z - 0.001, z + 0.001]);
-  for (let minZ = start; minZ < end; minZ += step) {
-    const maxZ = minZ + step;
-    const lo = minZ - 0.35, hi = maxZ + 0.35;
-    let runs = across(ring, lo);
-    for (const z of [hi, ...turns.filter(t => t > lo && t < hi)]) {
-      const spans = across(ring, z);
-      runs = runs.flatMap(([a, b]) => spans.map(([c, d]) => [Math.max(a, c), Math.min(b, d)])
-        .filter(([l, r]) => r - l > 0.7));
-    }
-    for (const [a, b] of runs) {
-      const minX = a + 0.35, maxX = b - 0.35;
-      const last = rects.at(-1);
-      if (last.maxZ === minZ && last.minX === minX && last.maxX === maxX) last.maxZ = maxZ;
-      else rects.push({ minX, maxX, minZ, maxZ });
-    }
-  }
-}
-
-export function waterfrontFloor() {
-  const rects = [{ ...CORE }];
-  // Join inside the old floor. Bypass the freight dock and breakwater,
-  // keeping the museum quay, park wall and both banks of the marina.
-  const join = CORE.maxZ - 2;
-  dryRows(rects, [
-    [-425, join], [-425, 697], ...shore.slice(5, 24),
-    [-566, 809], [-550, 829], [-491, 836], ...shore.slice(37, 73),
-    [140, 1089], [140, 952], [88, 901], [88, join],
-  ], join + 1, 1098);
-
-  // Follow the three legs of the boarding pier, leaving the open
-  // centre water. Overlap the ends at the two elbows and quay.
-  const { pts, width } = waterfront.pier;
-  for (let i = 1; i < pts.length; i++) {
-    const [x, z] = pts[i - 1], [a, b] = pts[i];
-    const length = Math.hypot(a - x, b - z);
-    const u = (a - x) / length, v = (b - z) / length;
-    const corner = (t, d) => [x + u * t - v * d, z + v * t + u * d];
-    const h = width / 2, overlap = 1.1;
-    const ring = [corner(-overlap, h), corner(-overlap, -h), corner(length + overlap, -h), corner(length + overlap, h)];
-    dryRows(rects, ring, Math.floor(Math.min(z, b)) - 2, Math.max(z, b) + 2, 0.5);
-  }
-  return rects;
-}
-
-export function waterfrontZone(x, z) {
-  if (x < -332 && z >= 765 && z < 796) return { id: 'battleship-pier', name: 'Battleship Pier' };
-  if (x < -325 && z >= 796 && z < 875) return { id: 'nauticus', name: 'Nauticus' };
-  if (z > 986 && x >= -144) return { id: 'waterside', name: 'Waterside District' };
-  if (z >= 875 && x < -144 && z > 995 + Math.min(0, x + 225))
-    return { id: 'town-point-park', name: 'Town Point Park' };
-}
 
 export function promenade({ walks, downtown, crossingBed, bars, trees }, garden) {
   const pave = (pts, width = 3) => {
