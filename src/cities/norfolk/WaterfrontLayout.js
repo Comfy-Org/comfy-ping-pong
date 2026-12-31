@@ -1,8 +1,7 @@
 // One survey for the map, walking floor and district builders. Keep the
 // rendering dependencies behind the Town Point district loader.
-import { CORE, toGame } from './frame.js';
+import { CORE, edgeFrame, toGame } from './frame.js';
 import { across } from './plan.js';
-import { edgeFrame } from './landmarks/Frontage.js';
 import { townPointPark } from './landmarks/TownPointPark.js';
 
 // Plan view, north up. Keep the survey in metres east and south of

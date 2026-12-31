@@ -84,9 +84,9 @@ const loadTownPoint = () => import('./TownPointDistrict.js');
 const loadScope = () => import('./ScopeDistrict.js');
 const loadRailings = () => import('./props/WatersideRailings.js');
 
-// Static and staged ground layers share one paint order. CityChunks
+// All ground layers share one paint order. CityChunks
 // tests their world bounds instead of the often city-wide mesh sphere.
-export function groundMesh(street, flat, material, name, tile = 1, y = STREET) {
+function groundMesh(street, flat, material, name, tile = 1, y = STREET) {
   if (flat.empty) return new Group();
   const mesh = new Mesh(flat.geometry(tile), material);
   mesh.name = name;
@@ -243,6 +243,7 @@ export function streetChunks(street, shadows, benches, mass) {
   // Split each parallel strip at bends and when it restarts at the far end.
   const trackBounds = { minX: -161, maxX: 86, minZ: 100, maxZ: 712 };
   const trackRanges = { radius: 6, cap: 24, compact: true, rangeLOD };
+  const landExtent = 3000;
   const courtLayer = pavingLayer(loadDowntown);
   const plazaLayer = pavingLayer(loadScope, 0);
   const lawnLayer = pavingLayer(loadScope);
@@ -355,8 +356,23 @@ export function streetChunks(street, shadows, benches, mass) {
     walkLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
       { minX: -593, maxX: 256, minZ: 89, maxZ: 600, minY: STREET - 0.01 },
       { radius: 8, cap: 60, compact: true, tiers: walkTiers }),
+    // The background reaches beyond the survey. Test each painted patch
+    // separately so a view between parks can skip the entire park draw.
+    {
+      id: 'map-ground', load: loadDowntown,
+      bounds: { minX: -landExtent, maxX: landExtent, minZ: -landExtent, maxZ: landExtent, minY: STREET, maxY: STREET },
+      cameraOnly: true, cullRanges: 'compact', rangeLOD,
+      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 40, 8),
+      build: ({ mapGround }) => {
+        const group = new Group();
+        mapGround(plan.areas, landExtent, (flat, material, name) => {
+          if (!flat.empty) group.add(groundMesh(street, flat, material, name));
+        });
+        return { group };
+      },
+    },
     courtLayer('green-turf', 'MacArthur Green', plazaTurf, 96,
-      { minX: -71, maxX: 11, minZ: 283, maxZ: 372 }, { radius: 6 }),
+      { minX: -71, maxX: 11, minZ: 283, maxZ: 372 }, { radius: 6, compact: true, tiers: walkTiers }),
     // Follow the indexed stones in paint order, capping dense runs around the roundel.
     courtLayer('green-paths', 'MacArthur Green paths', greenAggregate, 3,
       { minX: -73, maxX: 13, minZ: 280, maxZ: 415, minY: -1.66, maxY: -1.61 },

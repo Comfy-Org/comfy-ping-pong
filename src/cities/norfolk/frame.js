@@ -20,6 +20,13 @@ const SIN = Math.sin(BEARING);
 /** Metres [east, north] of the data's origin → the scene's [x, z]. */
 export const toGame = ([e, n]) => [e * COS - n * SIN, -(e * SIN + n * COS)];
 
+/** Measure metres along an edge and out from it, for both the map and the scene. */
+export function edgeFrame(a, b) {
+  const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
+  const point = (t, out = 0) => [a[0] + (t * dx + out * dz) / length, a[1] + (t * dz - out * dx) / length];
+  return { point, length, nx: dz / length };
+}
+
 /** A compass bearing (degrees, clockwise from north) and a height above the horizon (degrees) → the direction that way, as the scene has it: [x, y, z]. */
 export function toward(bearing, elevation = 0) {
   const a = (bearing * Math.PI) / 180;

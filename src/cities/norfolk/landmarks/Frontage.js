@@ -1,5 +1,8 @@
 import { FRONTAGE as tones } from '../materials.js';
 import { within } from '../plan.js';
+import { edgeFrame } from '../frame.js';
+
+export { edgeFrame };
 
 /** The first several blocks of each approach, out to Granby and the green. */
 export function facesPlaza({ box, area, kind, top, base }) {
@@ -30,14 +33,6 @@ function roofHouse(mass, { ring, holes, box, area, top, id, use }) {
     mass.block(rect(w * 0.46, d * 0.43), { base: top + h + 0.45, top: top + h + 0.68, tone: tones.lintel, edges: false });
     break;
   }
-}
-
-/** The edge frame measures metres along and out from a building. Projecting
- * sills, piers, cornices and canopies stay in the same mesh as the blocks. */
-export function edgeFrame(a, b) {
-  const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
-  const point = (t, out = 0) => [a[0] + (t * dx + out * dz) / length, a[1] + (t * dz - out * dx) / length];
-  return { point, length, nx: dz / length };
 }
 
 export function edge(mass, a, b) {
