@@ -4,6 +4,7 @@ import { courtRim } from './MarketLayout.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { freemasonCourts } from './props/FreemasonCourts.js';
 import { facingFronts, museumFronts } from './landmarks/FreemasonBend.js';
+import { bankFrontId } from './landmarks/BankFront.js';
 import { bankCourtDoors } from './landmarks/BankCourt.js';
 import { greenShopEntries } from './landmarks/MonticelloApartments.js';
 import { gutter, inletGrates } from './landmarks/NorfolkAcademy.js';
@@ -85,10 +86,39 @@ function garageReturn(mass, kerbs, { borders, landings }, drive, crossing) {
   borders.push({ stations, width: 0.29 });
 }
 
+// Align the landing with the projected doorway. The lawns step back
+// with the brick wings, clear of both the drive and the through flags.
+function bankFrontWalk(mass, ring, edge, { grass, landings, borders }, { shrubs, shadows, street }) {
+  const { length, point } = edgeFrame(ring[2], ring[3]);
+  const mid = length / 2, half = 1.75;
+  const [x, z] = point(mid), run = edge(z) - x;
+  landings.push({ width: 2 * half, length: run, at(t, d) {
+    const [a, b] = point(mid - d);
+    return [a + t * (edge(b) - a) / run, b];
+  } });
+  for (const side of [-1, 1]) {
+    const at = (u, d) => [u, z + side * d];
+    const end = side < 0 ? 8.31 : 10.98;
+    const lawn = [at(71.39, half + 0.45), at(74.73, half + 0.45), at(75.17, half + 0.89),
+      at(75.17, end - 0.62), at(74.55, end), at(69.42, end), at(69.42, 6.49),
+      at(70.45, 6.49), at(70.45, 3.66), at(71.39, 3.66)];
+    grass.shape(lawn);
+    banks(mass, borders, [...lawn, lawn[0]], 0, [side], false);
+    for (let i = 0; i < 8; i++) {
+      const d = 2.94 + i * 0.682;
+      const [u, v] = at(d < 4.1 ? 71.97 : d < 6.98 ? 71.06 : 70.04, d);
+      const h = 0.43 + 0.068 * Math.sin(i * 2.7);
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.49, h, 0.52), u, street + h * 0.66, v, d);
+      shadows.disc(u, street, v, 0.38, 0.65, 0.5);
+    }
+  }
+}
+
 // Fold the flags around the brick bay at the end of the service lane.
 // The two runs share a diagonal cut, with the granite following the
 // tighter inside radius. Both ends of the kerb drop to the apron.
-function garageCourt(mass, kerbs, { brick, landings, borders }, through) {
+function garageCourt(mass, kerbs, avenues, through, front, garden) {
+  const { brick, landings, borders } = avenues;
   const corner = [54.79, 225.21], stair = [37.84, 250.02];
   const join = section(through.pts.slice().reverse(), 1);
   const edge = z => join(z, -through.width / 2)[0];
@@ -99,12 +129,9 @@ function garageCourt(mass, kerbs, { brick, landings, borders }, through) {
   // row and its drive, right up to the inside edge of the kerb.
   brick.shape([[37.3, 214.74], [54.4, 214.74], [54.4, 254.2], [37.6, 254.2]],
     [[[40.15, 217.92], [39.89, 243.68], [52.45, 243.85], [52.38, 218.08]]]);
-  const cross = (x, z, width) => {
-    const length = edge(z) - x;
-    landings.push({ width, length, at: (t, d) => [x + t * (edge(z - d) - x) / length, z - d] });
-  };
-  cross(...stair, width);
-  cross(71, 235.23, 3.92);
+  const [x, z] = stair, span = edge(z) - x;
+  landings.push({ width, length: span, at: (t, d) => [x + t * (edge(z - d) - x) / span, z - d] });
+  bankFrontWalk(mass, front.ring, edge, avenues, garden);
   const start = stair[1] - half, run = start - corner[1];
   landings.push({ width: 1.87, length: start - 214.82, files: 1,
     at: (t, d) => [38.57 + t * 0.0145 + d, 214.82 + t] });
@@ -430,13 +457,10 @@ export function bankStreet({ roads, paths, buildings, areas }, avenues, kerbs, a
   grass.shape([[93, 218.1], [96.4, 218.1], [98.4, 220.1], [98.3, 255.5],
     [96.6, 257.2], [93.5, 257.2]]);
   grass.shape([[116.2, 264.3], [143.6, 264.3], [146.6, 267.2], [146.6, 271.13], [120.5, 271.03]]);
-  for (const [lo, hi] of [[225.6, 232.3], [238.2, 248.6]]) {
-    grass.shape([[70.9, lo], [75, lo], [75, hi], [70.9, hi]]);
-  }
-
   // Wrap the paved court behind the projecting brick bay. Turn the
   // inside of the parking aisle without raising the through walk.
-  garageCourt(mass, kerbs, avenues, paths.find(p => p.id === 407973506));
+  garageCourt(mass, kerbs, avenues, paths.find(p => p.id === 407973506),
+    buildings.find(b => b.id === bankFrontId), garden);
   garageReturn(mass, kerbs, avenues, roads.find(r => r.id === 20593380), paths.find(p => p.id === 1215394585));
   turn((u, v) => [52.38 + u, 223.04 + v], 2.04);
   parishCourt(parish, { brick, grass, walks }, kerbs, asphalt, mass, cross, lane, garden);
