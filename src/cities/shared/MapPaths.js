@@ -36,7 +36,7 @@ function readOffset(text, cursor) {
 // Map paths use metres. Store signed 32-bit decimetre offsets from the
 // previous point, starting each path at the origin. Keep the original
 // pairs for the entire path if any coordinate would lose precision.
-function packPath(points) {
+function packPath(points, links) {
   if (!Array.isArray(points) || points.length < 2) return points;
   let offsets = '', changes = '', closed = false;
   let x = 0, z = 0, prevX = 0, prevZ = 0;
@@ -53,15 +53,32 @@ function packPath(points) {
       closed = true;
       break;
     }
-    const step = encodeOffset(dx) + encodeOffset(dz);
+    // In a linked column, delta each origin from the previous origin.
+    // A shorter back-reference can replace either kind of literal step.
+    let step = encodeOffset(dx) + encodeOffset(dz), ref;
+    if (links) {
+      if (!i) {
+        step = encodeOffset(u - links.x) + encodeOffset(v - links.z);
+        links.x = u;
+        links.z = v;
+      }
+      const key = u + ',' + v, last = links.seen.get(key);
+      if (last !== undefined) {
+        ref = '@' + encodeUnsigned(links.count - 1 - last);
+        if (ref.length < step.length) step = ref;
+      }
+      links.seen.set(key, links.count++);
+    }
     offsets += step;
     // On smooth paths successive steps often differ by just a few units.
-    // Keep the origin and first step literal so packPaths can split starts.
+    // Prediction starts after the first step, even if that step is a reference.
     if (changes !== null) {
       const a = dx - prevX, b = dz - prevZ;
       if (i < 2) changes += step;
-      else if ((a | 0) === a && (b | 0) === b) changes += encodeOffset(a) + encodeOffset(b);
-      else changes = null;
+      else if ((a | 0) === a && (b | 0) === b) {
+        const change = encodeOffset(a) + encodeOffset(b);
+        changes += ref && ref.length < change.length ? ref : change;
+      } else changes = null;
     }
     prevX = dx;
     prevZ = dz;
@@ -75,12 +92,11 @@ function packPath(points) {
 
 // Nearby paths often start close together. Store those starts as a
 // separate delta stream only when it beats the ordinary joined column.
-function packPaths(paths) {
+function packPaths(paths, originals) {
   // A dot is outside the offset alphabet. Keep raw points and literal
   // separators in the array form.
   if (!paths.every(p => typeof p === 'string' && !p.includes('.'))) return { paths };
-  // A column of rings can share its closing marker. Each ring saves one
-  // byte, so keep individual markers until they cost more than the flag.
+  // A column of rings can share its closing marker when that saves space.
   const closed = paths.length > ',"closed":1'.length && paths.every(p => p.endsWith('!'));
   if (closed) paths = paths.map(p => p.slice(0, -1));
   const joined = { paths: paths.join('.') };
@@ -100,7 +116,20 @@ function packPaths(paths) {
     z = v;
   }
   const split = { ...joined, paths: tails.join('.'), starts };
-  return JSON.stringify(split).length < JSON.stringify(joined).length ? split : joined;
+  const plain = JSON.stringify(split).length < JSON.stringify(joined).length ? split : joined;
+
+  // Link only losslessly packed source pairs. Count back within one
+  // column, excluding implicit ring closures. Keep origins inline so
+  // references and literal steps can be read in a single pass.
+  if (!originals || !originals.every(Boolean)) return plain;
+  const links = { x: 0, z: 0, count: 0, seen: new Map() };
+  const linked = originals.map(points => {
+    const path = packPath(points, links);
+    return closed ? path.slice(0, -1) : path;
+  });
+  const shared = { ...joined, linked: 1, paths: linked.join('.') };
+  if (!shared.paths.includes('@')) return plain;
+  return JSON.stringify(shared).length < JSON.stringify(plain).length ? shared : plain;
 }
 
 // Only the steps must fit in 32 bits. Mostly increasing IDs can use all
@@ -143,7 +172,7 @@ function packTags(tags) {
 // Split path features into parallel lists so repeated tags (e.g. a street
 // name and lane count) only appear once. Keep nested data such as holes
 // private to its feature, even when two features have identical rings.
-function pathColumns(rows) {
+function pathColumns(rows, originals) {
   const deltas = [], paths = [], refs = [];
   const seen = new Map();
   for (const { id, p, ...fields } of rows) {
@@ -163,7 +192,7 @@ function pathColumns(rows) {
   entries.forEach((entry, i) => { entry.code = encodeUnsigned(i); });
   return {
     deltas: packIdSteps(deltas),
-    ...packPaths(paths),
+    ...packPaths(paths, originals),
     ...packTags(entries.map(entry => entry.fields)),
     refs: refs.map(entry => entry.code).join(''),
   };
@@ -171,7 +200,7 @@ function pathColumns(rows) {
 
 // Map exports often list nearby IDs together. Start each collection at
 // zero and keep the original order, including repeated and decreasing IDs.
-function packFeatureIds(rows) {
+function packFeatureIds(rows, originals) {
   let previous = 0;
   const idDeltas = [];
   for (const row of rows) {
@@ -183,7 +212,7 @@ function packFeatureIds(rows) {
   }
   let packed = { idDeltas };
   if (rows.every(row => typeof row.p === 'string' || Array.isArray(row.p))) {
-    const columns = pathColumns(idDeltas);
+    const columns = pathColumns(idDeltas, originals && rows.map(row => originals.get(row)));
     if (JSON.stringify(columns).length < JSON.stringify(packed).length) packed = columns;
   }
   return JSON.stringify(packed).length < JSON.stringify(rows).length ? packed : rows;
@@ -200,6 +229,7 @@ export function featureRows(rows) {
       while (cursor.i < set.length) pairs.push(fields[readUnsigned(set, cursor)]);
       return Object.fromEntries(pairs);
     }) : rows.tags;
+    const history = rows.linked ? { points: [], x: 0, z: 0 } : null;
     const direct = deltas[0] === '+';
     const readStep = direct ? readUnsigned : readOffset;
     const ids = { i: direct ? 1 : 0 }, links = { i: 0 }, origin = { i: 0 };
@@ -214,6 +244,7 @@ export function featureRows(rows) {
         p = encodeOffset(x) + encodeOffset(z) + p;
       }
       if (closed) p += '!';
+      if (history) p = decodePath(p, null, history);
       return { id, p, ...tags[ref] };
     });
   }
@@ -226,7 +257,9 @@ export function featureRows(rows) {
 /**
  * Opt in with a .json?city-paths import. Append &delta-ids to also pack
  * top-level feature lists and share repeated path tags when smaller.
- * Read those lists with featureRows. An optional
+ * Add &shared-points after &delta-ids to also try storing repeated
+ * vertices as back-references. featureRows expands linked paths into
+ * ordinary pairs, so projectPath accepts either representation. An optional
  * &omit=tag1,tag2 suffix drops source-only tags from features with IDs,
  * leaving map metadata intact. Pass each feature's p and each ring in
  * holes to projectPath. Only the production build packs data, before
@@ -238,14 +271,20 @@ export function cityPaths() {
     apply: 'build',
     enforce: 'pre',
     transform(source, id) {
-      const match = /\.json\?city-paths(&delta-ids)?(?:&omit=([^&]+))?$/.exec(id);
+      const match = /\.json\?city-paths(?:(&delta-ids)(&shared-points)?)?(?:&omit=([^&]+))?$/.exec(id);
       if (!match) return;
-      const [, deltaIds, omit] = match;
+      const [, deltaIds, sharedPoints, omit] = match;
+      const originals = sharedPoints && new WeakMap();
       const tags = omit?.split(',');
       // Pack paths before comparing row and column sizes.
-      const data = JSON.parse(source, (key, value) => {
-        if (key === 'p') return packPath(value);
-        if (key === 'holes' && Array.isArray(value)) return value.map(packPath);
+      const data = JSON.parse(source, function (key, value) {
+        if (key === 'p') {
+          const path = packPath(value);
+          // The reviver's receiver is the feature that owns this path.
+          if (originals && path !== value) originals.set(this, value);
+          return path;
+        }
+        if (key === 'holes' && Array.isArray(value)) return value.map(ring => packPath(ring));
         return value;
       });
       for (const [key, rows] of Object.entries(data)) {
@@ -256,7 +295,7 @@ export function cityPaths() {
             for (const tag of tags) delete row[tag];
           }
         }
-        if (deltaIds) data[key] = packFeatureIds(rows);
+        if (deltaIds) data[key] = packFeatureIds(rows, originals);
       }
       return JSON.stringify(data);
     },
@@ -266,26 +305,44 @@ export function cityPaths() {
 /** Project source pairs or a packed path without allocating an offset array. */
 export function projectPath(points, project) {
   if (typeof points !== 'string') return points.map(point => project(point));
+  return decodePath(points, project);
+}
+
+function decodePath(points, project, history) {
   const out = [];
   const cursor = { i: 0 };
   const closed = points.endsWith('!');
   let end = closed ? points.length - 1 : points.length;
   const changes = points[end - 1] === '~';
   if (changes) end--;
-  let x = 0, z = 0, dx = 0, dz = 0;
+  let x = history?.x ?? 0, z = history?.z ?? 0, dx = 0, dz = 0;
+  let first;
   while (cursor.i < end) {
-    const a = readOffset(points, cursor), b = readOffset(points, cursor);
-    const predict = changes && out.length >= 2;
-    dx = predict ? dx + a : a;
-    dz = predict ? dz + b : b;
+    if (history && points[cursor.i] === '@') {
+      cursor.i++;
+      const back = readUnsigned(points, cursor);
+      const point = history.points[history.points.length - 1 - back];
+      // Recover the step too, since the next pair may predict from it.
+      dx = point[0] * 10 - x;
+      dz = point[1] * 10 - z;
+    } else {
+      const a = readOffset(points, cursor), b = readOffset(points, cursor);
+      const predict = changes && out.length >= 2;
+      dx = predict ? dx + a : a;
+      dz = predict ? dz + b : b;
+    }
     x += dx;
     z += dz;
-    out.push(project([x / 10, z / 10]));
+    if (history && !out.length) {
+      // Only deltas between origins can wrap at the signed boundary.
+      history.x = x = x | 0;
+      history.z = z = z | 0;
+    }
+    const point = [x / 10, z / 10];
+    if (closed && !out.length) first = point.slice();
+    if (history) history.points.push(point);
+    out.push(project ? project(point) : point);
   }
-  // Project a fresh pair, just as for an explicit closing vertex.
-  if (closed) {
-    cursor.i = 0;
-    out.push(project([readOffset(points, cursor) / 10, readOffset(points, cursor) / 10]));
-  }
+  if (closed) out.push(project ? project(first) : first);
   return out;
 }
