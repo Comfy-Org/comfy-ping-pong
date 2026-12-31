@@ -20,13 +20,27 @@ const shift = 3.4;
 const at = (t, d) => point(t - shift * Math.max(0, d) / run, d);
 export const garageMouth = [point(low), point(high)];
 
-// Across the battered curb, from the level walk to the lane gutter.
-// Each cut is a fraction of the remaining width, drop and face tint.
-// The whole profile reduces to a single point at the crest.
+// Roll through the first and last pour of the arena drive. The same
+// straight chords set the slab, flared curbs and ground under the walker.
+const transition = 4.5;
+const cuts = [0, 1.5, 3, 4.5, 9, 13.5, 18, 22.5, 24, 25.5, run];
+const rise = d => d * d / (2 * transition * (run - transition));
+const levels = cuts.map(d => d < transition ? rise(d) :
+  d > run - transition ? 1 - rise(run - d) : (d - transition / 2) / (run - transition));
+function progress(d) {
+  if (d <= 0) return 0;
+  if (d >= run) return 1;
+  const i = cuts.findIndex(end => end >= d);
+  const t = (d - cuts[i - 1]) / (cuts[i] - cuts[i - 1]);
+  return THREE.MathUtils.lerp(levels[i - 1], levels[i], t);
+}
+
+// Relative width, drop and tint from the walk to the gutter. A broad
+// cap rolls over the top of the batter and a toe fillet meets the pan.
 const shoulder = [
-  [0, 0, 0.91], [0.12, 0.018, 0.74], [0.15, 0.05, 0.38],
-  [0.18, 0.14, 0.65], [0.82, 0.86, 0.46], [0.87, 0.93, 0.32],
-  [0.89, 0.986, 0.61], [1, 1],
+  [0, 0, .92], [.16, .008, .81], [.205, .023, .63], [.237, .062, .41],
+  [.25, .123, .72], [.785, .826, .57], [.835, .868, .46],
+  [.875, .883, .31], [.9, .97, .62], [.94, .995, .74], [1, 1],
 ];
 
 export function garageDrop(x, z, underDeck = false) {
@@ -35,7 +49,7 @@ export function garageDrop(x, z, underDeck = false) {
   if (d < (underDeck ? back - 0.01 : -1e-7) || d >= run) return 0;
   const grade = Math.max(0, d) / run;
   const t = (x - a[0]) * ux + (z - a[1]) * uz + shift * grade;
-  const remaining = 1 - grade;
+  const remaining = 1 - progress(d);
   const u = Math.min(t - low, high - t) / (flare * remaining);
   if (u <= 0) return 0;
   for (let i = 1; u < 1 && i < shoulder.length; i++) {
@@ -66,6 +80,14 @@ class Ramp extends Flat {
     while (this.tints.length < this.at.length / 3) this.tints.push(tint);
   }
 
+  // Both trailing corners of each triangle share a tint, so Flat can
+  // reverse their winding on the opposite lane without reversing the wear.
+  lane([a, b], [c, d], outer, inner) {
+    this._tri(...a, ...c, ...d);
+    this._tri(...d, ...a, ...b);
+    this.tints.push(outer, inner, inner, inner, outer, outer);
+  }
+
   geometry() {
     const g = super.geometry();
     const { position, uv } = g.attributes;
@@ -76,7 +98,7 @@ class Ramp extends Flat {
       const shear = shift * Math.max(0, Math.min(1, d / run));
       // The transverse pours widen with the ramp. Keep their centre
       // seam under the paint and their outer joints at the folds.
-      const half = (right - left) / 2 + flare * shear / shift;
+      const half = (right - left) / 2 + flare * progress(d);
       uv.setXY(i, d / 4.5, (t + shear - mid) / half);
       const shade = 0.055 + 0.17 * THREE.MathUtils.smoothstep(d, -6, 0)
         + 0.775 * THREE.MathUtils.smoothstep(d, 0, 4.5);
@@ -102,29 +124,38 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
     const half = Math.hypot(u - x, v - z);
     const offset = d => row(side * d / half);
     return {
-      edge: [0, 0.16, 0.21, 0.51, 0.59, half].map(d => offset(half - d)),
+      edge: [0, .15, .21, .53, .59, half].map(d => offset(half - d)),
       stripe: [offset(0.068), offset(0.162)],
     };
   };
-  const section = (near, far, marked = true) => {
+  const section = (near, far, marked = true, joint = false) => {
     for (const side of [-1, 1]) {
       const a = bank(near, side), b = bank(far, side);
-      for (const [i, tint] of [0.89, 0.18, 0.61, 0.11, 0.225].entries()) {
-        slab.pour([a.edge[i], a.edge[i + 1], b.edge[i + 1], b.edge[i]], tint);
+      for (const [i, tint] of [.89, .18, .61, .11].entries()) {
+        slab.pour([a.edge[i], a.edge[i + 1], b.edge[i + 1], b.edge[i]], joint ? .16 : tint);
+      }
+      // Fan the lighter concrete border and the darker wheel paths
+      // with each lane, keeping the central seam under the paint.
+      const strip = (bank, t) => bank.edge[4].map((v, j) => v + t * (bank.edge[5][j] - v));
+      let prev = [a.edge[4], b.edge[4]], outer = joint ? .12 : .32;
+      for (const [t, tint] of [[.14, .263], [.3, .232], [.51, .258], [.73, .232], [.91, .26], [1, .26]]) {
+        const next = [strip(a, t), strip(b, t)], inner = joint ? .12 : tint;
+        slab.lane(prev, next, outer, inner);
+        prev = next;
+        outer = inner;
       }
       // Split the divider at the same crest as the two lane surfaces.
       // A single ribbon across the fold would bridge the change of grade.
       if (marked) paint.shape([...a.stripe, ...b.stripe.reverse()]);
     }
   };
-  const grade = d => row(mid, d, (right - left) / 2 + flare * Math.max(0, d / run));
-  const courses = 6;
-  const cuts = [0, 1.5, 3, ...Array.from({ length: courses }, (_, i) => (i + 1) * run / courses)];
+  const grade = d => row(mid, d, (right - left) / 2 + flare * progress(d));
+  const jointAt = d => d > 0 && d < run && d % transition === 0 ? d - .041 : d;
   const depths = [back - 1, back, -6, -3, ...cuts];
   for (const [t, edge] of [[low, left], [high, right]]) {
     // The battered concrete shoulders die out at the crest. Fan the
     // toe, face and coping together so none bridges the lane fold.
-    const bank = (d, u) => at(t + (edge - t) * (1 - d / run) * u, d);
+    const bank = (d, u) => at(t + (edge - t) * (1 - progress(d)) * u, d);
     // Match the intermediate shade stations on the lanes. Cut a
     // joint across the shoulder at each change of concrete pour.
     const panel = (d, end, l, r, tint) => {
@@ -134,7 +165,7 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
     };
     for (let j = 1; j < cuts.length; j++) {
       const d = cuts[j - 1], end = cuts[j];
-      const cut = end >= 4.5 && end < run ? end - 0.041 : end;
+      const cut = jointAt(end);
       for (let i = 1; i < shoulder.length; i++) {
         const [l, , tint] = shoulder[i - 1], [r] = shoulder[i];
         panel(d, cut, l, r, tint);
@@ -151,7 +182,11 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
     }
     slab.pour([at(t, back), at(edge, back), at(edge, back - 1)], 0.17);
   }
-  for (let i = 1; i < depths.length; i++) section(grade(depths[i - 1]), grade(depths[i]), depths[i] > 0);
+  for (let i = 1; i < depths.length; i++) {
+    const end = depths[i], cut = jointAt(end);
+    section(grade(depths[i - 1]), grade(cut), end > 0);
+    if (cut < end) section(grade(cut), grade(end), true, true);
+  }
 
   // Continue both flaring gutters along their actual tangents at
   // the crest. Ease them back to parallel at the turning court.
@@ -161,9 +196,10 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
     new THREE.Vector2(...at(mid, run)), new THREE.Vector2(...at(mid, run + lead)),
     new THREE.Vector2(end - 8, 12.4), new THREE.Vector2(end, 11.32));
   const line = bend.getPoints(18);
+  const flareSlope = flare * (1 - levels.at(-2)) / (run - cuts.at(-2));
   const rows = line.map((p, i) => {
     const u = i / (line.length - 1), eased = u * u * (3 - 2 * u);
-    const reach = (high - low) / 2 * (1 - eased) + 3 * u * (1 - u) ** 2 * lead * flare / run;
+    const reach = (high - low) / 2 * (1 - eased) + 3 * u * (1 - u) ** 2 * lead * flareSlope;
     return side => [p.x + side * ux * reach, p.y + side * (uz * reach + 3.92 * eased)];
   });
   for (let i = 1; i < rows.length; i++) section(rows[i - 1], rows[i]);

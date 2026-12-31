@@ -179,10 +179,12 @@ export function rimPanel(radius, beam, lip, soffit, rim, span) {
   // and leave room behind the upper edge for the collector lining.
   const outline = [[0, 0.055], [seat - 1.46, 0.055], [seat - 1.41, 0],
     [seat + 0.05, 0], [seat + 0.13, 0.075], [seat + 0.13, 0.15],
-    [seat + 0.21, 0.15], [seat + 0.26, 0.11],
-    [edge - 0.55, h - 1.19], [edge - 0.5, h - 1.1],
-    [edge - 0.31, h - 1.1], [edge - 0.24, h - 1.04], [edge, h - 0.1],
-    [edge - 0.35, h - 0.1], [edge - 0.83, h - 0.96],
+    [seat + .21, .15], [seat + .26, .11],
+    [edge - .54, h - 1.08], [edge - .46, h - .99],
+    [edge - .34, h - .99], [edge - .29, h - 1.035],
+    [edge - .21, h - 1.035], [edge - .16, h - .97],
+    [edge - .04, h - .22], [edge, h - .15], [edge, h - .10],
+    [edge - .35, h - .10], [edge - .83, h - .96],
     [seat - 0.28, h - 0.96], [0, 0.67]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (lip - 0.3) * span - 0.025;
@@ -203,10 +205,10 @@ export function rimPanel(radius, beam, lip, soffit, rim, span) {
     const rise = THREE.MathUtils.smoothstep(y, 0.1, h - 0.18);
     // The rim projects over the inclined bank. Keep the underside
     // in shade all the way around, including above the fork heads.
-    const fascia = radial > 0.96 && r > lip - 0.26;
-    const light = Math.abs(along) > 0.9 ? 0.42 : fascia ? 0.98 + 0.28 * rise
-      : y < 0.04 ? 0.65 - 0.38 * contact
-        : normal.getY(i) < -0.9 ? 0.33 : 0.56 + 0.21 * rise;
+    const fascia = radial > .96 && r > lip - .26;
+    const light = Math.abs(along) > .9 ? .42 : fascia ? .86 + .33 * rise
+      : y < .04 ? .65 - .38 * contact
+        : normal.getY(i) < -.9 ? .32 : (.73 + .24 * rise) * (1 - .32 * contact * (1 - rise));
     uv.setXY(i, u / 4, (y + r - radius) / 8);
     tone.push(light, light, light * (1 - 0.06 * rise));
   }

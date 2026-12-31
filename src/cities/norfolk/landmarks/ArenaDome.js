@@ -10,32 +10,41 @@ const CROWN = 29.7;
 const VENT = 5.24;
 const SIDES = 240;
 
-// Blend the ends of overlapping spray runs across adjacent lifts.
-// Work in turns so the two sides of the closing meridian agree.
-// The shorter arcs near the crown need fewer samples around the ring.
+// Aerial views show staggered fields of resurfacing, particularly
+// between the vent and the upper shoulder. Keep each field in the same
+// bay across several spray runs. Wrap the last bay onto the first.
+function sample(row, bay) {
+  const seed = Math.imul(1 + row * 127 + bay, 2654435761);
+  return (Math.imul(seed ^ (seed >>> 16), 1597334677) >>> 0) / 4294967296;
+}
+
 function coatingAt(angle, distance, radius) {
-  const shoulder = THREE.MathUtils.smoothstep(radius, 12, 50);
   const turn = angle / (2 * Math.PI);
-  const course = distance / 2.36 + 0.28 * Math.sin(6 * angle + distance * 0.14)
-    + 0.18 * Math.cos(11 * angle - distance * 0.26);
+  const shoulder = THREE.MathUtils.smoothstep(radius, 13, 50);
+  const course = distance / 2.55 + .13 * Math.sin(angle * 5 + distance * .17);
   const row = Math.floor(course);
   const lift = i => {
-    const count = 62 - 2 * i;
-    const u = count * turn + 0.37 * i;
+    // Fewer passes meet around a course near the vent.
+    const count = 72 - 2 * i;
+    const u = turn * count + sample(i, 0) * count;
     const sector = Math.floor(u);
-    const shade = j => {
-      const seed = Math.imul(1 + i * 67 + j % count, 2654435761);
-      return (Math.imul(seed ^ (seed >>> 16), 1597334677) >>> 0) / 4294967296;
+    const tint = j => {
+      const value = sample(i, j % count);
+      return .15 * (value - .5) + (value > .87 ? .235 - .16 * shoulder : 0);
     };
-    return THREE.MathUtils.lerp(shade(sector), shade(sector + 1),
-      THREE.MathUtils.smoothstep(u - sector, 0.08, 0.92));
+    return THREE.MathUtils.lerp(tint(sector), tint(sector + 1),
+      THREE.MathUtils.smoothstep(u - sector, .26, .74));
   };
   const finish = THREE.MathUtils.lerp(lift(row), lift(row + 1),
-    THREE.MathUtils.smoothstep(course - row, 0, 1));
-  const lap = Math.cos(24 * angle + 0.025 * Math.sin(distance * 0.65));
-  const wash = Math.cos(2 * Math.PI * course) * (0.014 + 0.018 * finish);
-  return 1.07 - 0.08 * shoulder + (0.17 - 0.09 * shoulder) * (finish - 0.5)
-    - wash - 0.038 * Math.max(0, lap) ** 8;
+    THREE.MathUtils.smoothstep(course - row, .27, .73));
+  // Interrupt the pale radial laps at changing heights, with a narrow
+  // darker return on the adjacent slope. Avoid an unbroken spoke pattern.
+  const bay = Math.round(turn * 24);
+  const lap = (turn * 24 - bay) * radius * Math.PI / 12;
+  const run = Math.sin(distance * .33 + sample(0, bay % 24) * 9);
+  const overlap = (1 - THREE.MathUtils.smoothstep(Math.abs(lap), 0, 1.6)) * (.018 + .069 * run);
+  const wash = Math.cos(2 * Math.PI * course) * (.024 + .012 * Math.sin(7 * angle));
+  return 1.045 - .097 * shoulder + finish + overlap - wash;
 }
 
 // Keep the crown spherical on both roofs. Below the join, follow the
@@ -57,18 +66,22 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
     }
   }
   if (opening) {
-    // The clear span ends inside the glass. Set the outer tangent from
-    // the full roof diameter, then blend back to the measured crown.
-    // This leaves a full shoulder over the gallery and a steeper fall
-    // into the collector, without a straight skirt at the eaves.
-    const roll = 0.42, reach = bed.x - roll;
-    const fall = base + rise + coating - bed.y;
-    const grade = 2 * reach * fall / (reach * reach - fall * fall);
-    const toe = new THREE.Vector2(reach - roll, bed.y + grade * roll);
-    const run = (toe.x - x) / 3;
-    arc(new THREE.QuadraticBezierCurve(bed, new THREE.Vector2(reach, bed.y), toe), 8);
-    arc(new THREE.CubicBezierCurve(toe, new THREE.Vector2(toe.x - run, toe.y + grade * run),
-      tangent(run), seam), 80);
+    // Fit a second circular arc from the surveyed intrados to the
+    // outer ring. Its centre lies on the crown normal at the splice,
+    // giving a continuous tangent without flattening the outer slope.
+    const toe = new THREE.Vector2(bed.x - .86, bed.y + .32);
+    const delta = toe.clone().sub(seam);
+    const axis = new THREE.Vector2(Math.sin(foot), Math.cos(foot));
+    const outerRadius = -delta.lengthSq() / (2 * delta.dot(axis));
+    const pivot = seam.clone().addScaledVector(axis, -outerRadius);
+    const start = Math.atan2(toe.x - pivot.x, toe.y - pivot.y);
+    const fillet = new THREE.Vector2(toe.x + (toe.y - bed.y) / Math.tan(start), bed.y);
+    arc(new THREE.QuadraticBezierCurve(bed, fillet, toe), 8);
+    for (let i = 0; i < 80; i++) {
+      const a = THREE.MathUtils.lerp(start, foot, i / 80);
+      slopes.push(a);
+      profile.push(new THREE.Vector2(pivot.x + outerRadius * Math.sin(a), pivot.y + outerRadius * Math.cos(a)));
+    }
   } else {
     // Turn the coating down over the exposed edge of the vent hood.
     arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x, bed.y + 0.14),
@@ -97,7 +110,7 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
     // outer roll picks up reflected light from the pale coping.
     const contact = opening ? Math.min(
       0.27 + 0.73 * THREE.MathUtils.smoothstep(r - opening, 0.85, 1.85),
-      0.53 + 0.47 * THREE.MathUtils.smoothstep(d, 0, 0.85),
+      0.74 + 0.26 * THREE.MathUtils.smoothstep(d, 0, 0.64),
     ) : 1.02;
     // Buff coating fades towards the crown. Broad overlapping runs
     // follow the slope, with lighter patches between the radial laps.
@@ -105,7 +118,8 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
     const angle = (Math.floor(i / profile.length) % sides) * 2 * Math.PI / sides;
     const finish = opening ? coatingAt(angle, d, r) : 1.08;
     const light = contact * finish;
-    tint.setXYZ(i, light * 1.055, light * 1.034, light * 1.014);
+    // The old buff base shows through the cooler grey protective coat.
+    tint.setXYZ(i, light * .94, light * 1.045, light * 1.18);
     // Unfold the surface along its meridians onto a disc. A metre
     // along the arc always covers the same number of texels, even
     // across the last meridian. Use an unused corner for the hood.
@@ -125,14 +139,17 @@ export function arenaDome(cx, cz, { intrados, soffit, lip, rim }, { sweep, trim,
   // Carry the dome across the bearing to a narrow dished collector.
   // Use the same meridians on both banks, including the inner fold
   // of the coping, so the floor can't show daylight at a grazing angle.
-  const bed = [lip - 1.42, rim - 0.76];
-  const fold = [lip - 0.36, rim - 0.1];
-  sweep(edges, [[lip - 0.16, rim - 0.14], [lip, rim - 0.1],
-    [lip, rim + 0.025], [lip - 0.06, rim + 0.08],
-    [lip - 0.28, rim + 0.08], [lip - 0.34, rim + 0.02], fold], SIDES);
-  const toe = [lip - 0.79, rim - 0.69];
-  sweep(edges, [fold, toe], SIDES);
-  sweep(trim, [toe, [lip - 0.91, rim - 0.82], [lip - 1.29, rim - 0.82], bed], SIDES);
+  const bed = [lip - 1.12, rim - .42];
+  const fold = [lip - .32, rim - .075];
+  sweep(edges, [[lip - .16, rim - .14], [lip + .035, rim - .10],
+    [lip + .035, rim + .012], [lip, rim + .052],
+    [lip - .25, rim + .052], [lip - .30, rim + .016], fold], SIDES);
+  // Turn both banks down into a narrow trough. Return the roof coating
+  // over a sloping apron so only the bottom of the collector reads dark.
+  const toe = [lip - .6, rim - .47], heel = [lip - .85, rim - .47];
+  sweep(edges, [fold, [lip - .45, rim - .30], toe], SIDES);
+  sweep(trim, [toe, [lip - .64, rim - .51], [lip - .81, rim - .51], heel], SIDES);
+  sweep(edges, [heel, bed], SIDES);
 
   // Keep the measured spherical crown above the shoulder. Redistribute
   // the profile rows towards the broader outer slope.
@@ -157,9 +174,9 @@ export function arenaDome(cx, cz, { intrados, soffit, lip, rim }, { sweep, trim,
   }
   // A narrow projecting fascia closes the hood. Its upper surface
   // continues the rounded silhouette right to the edge of the drum.
-  const nose = VENT + 1.17;
-  collar(trim, [[0.53, 0.86], [0.91, 0.73], [1.12, 0.73], [1.17, 0.78]]);
-  const lid = cap(VENT + 0.43, 0.66, curb + 0.9, 0, 12, 120,
+  const nose = VENT + 1.33;
+  collar(trim, [[0.53, 0.86], [0.91, 0.73], [1.26, 0.73], [1.33, 0.78]]);
+  const lid = cap(VENT + 0.68, 0.48, curb + 0.88, 0, 12, 120,
     new THREE.Vector2(nose, curb + 0.78), curb + 1.1);
   shell.add(lid.geometry, cx, 0, cz);
   return { mesh: shell.mesh(domeSkin(), 'Scope shell'), top: lid.top };

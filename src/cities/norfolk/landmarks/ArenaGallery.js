@@ -36,7 +36,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
 
   const head = 3.14, sill = GALLERY - 0.29, lintel = height - 0.4;
   const transom = sill + 0.61 * (lintel - sill);
-  const stepBack = 0.31, rakeDepth = 0.86;
+  const stepBack = .21, rakeDepth = .62;
   // Both sheets terminate inside the same bronze rail. Rake the
   // clerestory back under the collector, keeping the mitres closed
   // at the changes of direction on either side of each bearing.
@@ -63,9 +63,11 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
       // that shade towards the jamb, leaving the centre plates clear.
       for (const depth of [right, left]) {
         const shade = cheek ? 1 - 0.68 * depth : 1;
-        const light = value * shade;
-        colors.push(light * (3.9 - 1.46 * h - sky * 0.56),
-          light * (1.74 + 1.04 * sky), light * (0.88 + 0.32 * h + 1.48 * sky));
+        // The projecting ring shades the high glass. Retain the
+        // bronze reflection at grade and cool the open upper bays.
+        const light = value * shade * (1 - .32 * THREE.MathUtils.smoothstep(h, .76, 1));
+        colors.push(light * (3.9 - 1.46 * h - sky * 1.04),
+          light * (1.74 + 1.13 * sky), light * (.88 + .32 * h + 1.96 * sky));
       }
       // The rake moves the glass without changing the fork shade at the rail.
       const inset = clerestory ? THREE.MathUtils.lerp(stepBack, rakeDepth, t) : 0;
@@ -155,8 +157,11 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   };
   // A deep soffit meets the circular concrete collector. The recessed
   // shadow line below it follows the folds of the glass instead.
-  profile(fins, [[2.02, height - 0.28], [-0.17, height - 0.28],
-    [-0.48, height - 0.15], [-0.48, height], [2.02, height]]);
+  // Turn the head back along the folded glass before splaying it out
+  // to the circular bearing. The inner return follows each deep jamb.
+  profile(fins, [[2.02, height - .28, 0], [rakeDepth - .18, height - .28],
+    [rakeDepth - .3, height - .23], [-.48, height - .15, 0],
+    [-.48, height, 0], [2.02, height, 0]], true);
   profile(reveals, [[rakeDepth + 0.19, height - 0.43], [rakeDepth - 0.12, height - 0.43],
     [rakeDepth - 0.22, height - 0.28], [rakeDepth + 0.19, height - 0.28]], true);
   // The high ribbon sits behind the lower plate. Close the setback
