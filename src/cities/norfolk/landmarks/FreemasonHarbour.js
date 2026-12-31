@@ -1,5 +1,9 @@
+import { plan } from '../plan.js';
+import { sidewalkCurb } from '../PlazaApproach.js';
+import { gutter } from './NorfolkAcademy.js';
+import { brickPanel } from './parts.js';
 import { gableBrick, gableRakes, shingleHip, shingleRoof } from './FreemasonJoinery.js';
-import { FRONTAGE } from '../materials.js';
+import { FRONTAGE, leafTints } from '../materials.js';
 import { around, balcony, brickBlock, brickFace, face } from './StreetFront.js';
 import { roundel } from './NorthTrim.js';
 
@@ -90,28 +94,13 @@ function oriel(mass, glass, { point, rect }, x, depth, levels = 3) {
   }
 }
 
-// Clapboard pediments with a sloping metal roof extending back into the hip.
-function gable(mass, { rect, band, panel }, x, half, base, rise, depth) {
-  const section = (r, d) => rect(x - r, x + r, d, -6.6);
-  mass.loft(section(half, depth), section(0.05, depth), base, base + rise, roofs[1], { cap: true });
-  const rake = (r, side) => rect(x + r * side - 0.22, x + r * side + 0.22, depth + 0.13, depth - 0.14);
-  for (const side of [-1, 1]) {
-    mass.loft(rake(half + 0.18, side), rake(0, side), base, base + rise + 0.14, lintel, { cap: true, soffit: true });
-  }
-  for (let y = 0.08; y < rise - 0.08; y += 0.21) {
-    const r = half * (1 - y / rise);
-    panel(x - r, x + r, base + y, base + y + 0.046, cornice, depth + 0.03);
-  }
-  band(x - half - 0.22, x + half + 0.22, base - 0.26, base, depth + 0.25, lintel, -0.64);
-}
-
 // The Harbour pediments have grey lap siding inside deep white rakes.
 // Clip both ends of each board to the pitch, leaving its lower edge
 // proud of the next course. Return the metal flashing into the hip.
 function harbourGable(mass, f, x, half, top = eaves, shingles, brickGable) {
   const { rect, band } = f;
   const base = top + .38, rise = top < eaves ? 2.23 : 2.76, depth = 1.28;
-  const rear = shingles ? -8.24 : -6.6;
+  const rear = -8.24;
   const cut = (h, out, back) => {
     const r = Math.max(0.025, half * (1 - h / rise));
     return rect(x - r, x + r, out, back);
@@ -131,8 +120,8 @@ function harbourGable(mass, f, x, half, top = eaves, shingles, brickGable) {
   const rake = gableRakes(mass, f, x, radius, base, peak);
   rake(-0.218, -0.143, 1.402, 1.26, cornice);
   rake(-0.143, 0, 1.458, 1.23, lintel);
-  rake(0, 0.056, 1.49, shingles ? rear : -3.2, slate);
-  if (shingles) shingleRoof(shingles, f, x, radius, 1.49, rear, base + .075, peak + .075);
+  rake(0, 0.056, 1.49, rear, slate);
+  shingleRoof(shingles, f, x, radius, 1.49, rear, base + .075, peak + .075);
   band(x - half - 0.15, x + half + 0.15, base - 0.26, base - 0.07, 1.44, lintel, -0.64);
   band(x - half - 0.22, x + half + 0.22, base - 0.07, base, 1.54, cornice, -0.64);
   band(x - half - 0.18, x + half + 0.18, base, base + 0.048, 1.49, lintel, 1.28);
@@ -287,10 +276,10 @@ function harbourCanopy(mass, { band, rect }, x, width, pitch) {
   }
 }
 
-function streetFront(mass, bricks, glass, f, inset, shingles) {
+function streetFront(mass, bricks, glass, f, shingles) {
   const { length: w, point } = f;
   const pitch = w / 10, left = 3 * pitch, right = 7 * pitch;
-  const centre = inset ? face(mass, point(0, -setback), point(w, -setback)) : f;
+  const centre = face(mass, point(0, -setback), point(w, -setback));
   for (const [wall, l, r] of [[f, 0, left], [centre, left, right], [f, right, w]]) {
     wall.band(l, r, first - 0.4, first - 0.25, 0.2, masonry[2]);
     wall.band(l, r, eaves - 0.43, eaves - 0.23, 0.32, cornice);
@@ -299,14 +288,16 @@ function streetFront(mass, bricks, glass, f, inset, shingles) {
   for (let y = first; y < eaves - 0.43; y += 0.22) {
     centre.panel(left, right, y, y + 0.036, roofs[1], 0.038);
   }
-  if (inset) {
-    // Brick piers carry the gallery roof across the recessed lobby.
-    for (let j = 3; j <= 7; j++) {
-      const x = pitch * j;
-      f.band(x - 0.21, x + 0.21, 0, eaves, 0.04, brick, -0.46);
-      brickFace(bricks, point(x - 0.21, 0.04), point(x + 0.21, 0.04), eaves, brick, 0, {});
-      f.band(x - 0.26, x + 0.26, 0, 0.52, 0.12, masonry[2], -0.51);
+  // Wrap the running bond into the gallery. Leave daylight between
+  // the pier backs and the doors along the recessed shop wall.
+  for (let j = 3; j <= 7; j++) {
+    const x = pitch * j, l = x - 0.21, r = x + 0.21;
+    const pier = f.rect(l, r, 0.04, -0.46);
+    mass.block(pier, { top: eaves, tone: brick, edges: false });
+    for (const i of [3, 0, 1]) {
+      brickFace(bricks, pier[i], pier[(i + 1) % 4], eaves, brick, 0.52, { offset: x });
     }
+    f.band(x - 0.26, x + 0.26, 0, 0.52, 0.12, masonry[2], -0.51);
   }
   for (const j of [2, 8]) pediment(mass, bricks, glass, f, j * pitch, pitch, shingles);
   for (let j = 0; j < 10; j++) {
@@ -378,7 +369,7 @@ function hip(mass, f, run, width, top, shingles) {
   const foot = f.rect(-0.24, run + 0.24, 0.26, -width - 0.22);
   const ridge = f.rect(half, run - half, 0.09 - half, -half - 0.09);
   mass.loft(foot, ridge, top, top + 2.81, roofs[1], { cap: true });
-  if (shingles) shingleHip(shingles, foot, ridge, top, top + 2.81);
+  shingleHip(shingles, foot, ridge, top, top + 2.81);
   f.band(half - 0.13, run - half + 0.13, top + 2.74, top + 2.91, 0.26 - half, slate, -half - 0.26);
 }
 
@@ -498,21 +489,171 @@ function dukeTower(mass, bricks, glass, shingles, f, width) {
   shingleHip(shingles, foot, peak, top, top + 2.1);
 }
 
+// Carry one ridge round the bend from Boush to College Place.
+// The two hips share a valley above the court. The short cap rises
+// from the actual five-sided bay instead of a square on the roof.
+function harbourRoof(mass, shingles, ring) {
+  const at = (i, x, z) => [ring[i][0] + x, ring[i][1] + z];
+  const foot = [at(3, -0.52, -0.52), at(4, 0.54, -0.52), at(12, 0.54, 0.52),
+    at(13, -0.51, 0.52), at(1, 0.23, -0.52), at(2, 0.53, -0.52)];
+  const north = (ring[3][0] + ring[4][0]) / 2, east = (ring[2][0] + ring[12][0]) / 2;
+  const south = (ring[12][1] + ring[2][1]) / 2, west = ring[13][0] + 7.32;
+  const ridge = [[north - 0.12, ring[4][1] + 7.44], [north + 0.12, ring[4][1] + 7.44],
+    [east + 0.12, south + 0.12], [west, south + 0.12], [west, south - 0.12], [east - 0.12, south - 0.12]];
+  const base = eaves + 0.18, peak = base + 3.31;
+  mass.block(foot, { base: eaves - 0.16, top: base, tone: lintel, edges: false, soffit: true });
+  mass.loft(foot, ridge, base, peak, slate);
+  shingleHip(shingles, foot, ridge, base, peak);
+  mass.block(ridge, { base: peak - 0.06, top: peak + 0.09, tone: slate, edges: false });
+
+  const centre = [-325.27, 398.52];
+  const outline = [...ring.slice(5, 10), at(9, -2.83, 0), at(5, -3.71, 0)];
+  const course = scale => outline.map(([x, z]) =>
+    [centre[0] + scale * (x - centre[0]), centre[1] + scale * (z - centre[1])]);
+  const rim = course(1.14), crown = course(0.046);
+  mass.block(rim, { base: eaves - 0.18, top: eaves + 0.26, tone: lintel, edges: false, soffit: true });
+  mass.loft(rim, course(1.19), eaves + 0.26, eaves + 0.43, cornice, { cap: true });
+  mass.loft(course(1.19), crown, eaves + 0.43, eaves + 2.94, slate, { cap: true });
+  shingleHip(shingles, course(1.19), crown, eaves + 0.43, eaves + 2.94);
+}
+
+// Set the west entrance under the last stack of balconies. Return
+// the brick to the inner jambs and bridge the recess above the hood.
+function courtDoor(mass, bricks, glass, f, mid) {
+  const a = mid - 1.58, b = mid + 1.58;
+  const back = face(mass, f.point(a, -0.94), f.point(b, -0.94));
+  // The short outer jamb is below the automatic brick cutoff.
+  brickFace(bricks, f.point(b), f.point(f.length), eaves - floor, masonry[2], 0, { offset: b });
+  brickFace(bricks, f.point(a), f.point(a, -0.94), 3.42, brick, 0, {});
+  brickFace(bricks, f.point(b, -0.94), f.point(b), 3.42, brick, 0, {});
+  shopEntrance(mass, glass, back, 1.58, 2.82, 2);
+  f.band(a, b, 3.42, eaves - floor, 0, brick, -0.95);
+  brickFace(bricks, f.point(a), f.point(b), eaves - floor, brick, 3.42);
+  const section = d => f.rect(a - 0.09, b + 0.09, d, -0.94);
+  mass.loft(section(1.12), section(0.04), 2.94, 3.48, awnings[2], { cap: true, soffit: true });
+  f.band(a - 0.09, b + 0.09, 2.76, 2.94, 1.12, slate, 0.99);
+}
+
+// The return hedge sits under the projecting bays, below the low
+// sills. Keep the bed behind the outer line of the balconies and
+// leave a full brick margin beside the flare to the doors.
+function courtBed(mass, { rect, point }, l, r) {
+  mass.block(rect(l, r, 1.19, 0.22), { base: 0.04, top: 0.118, tone: masonry[2], roof: bronze, edges: false });
+  const n = Math.ceil((r - l) / 0.62), pitch = (r - l) / n;
+  for (let i = 0; i < n; i++) {
+    const x = l + (i + 0.5) * pitch;
+    const crown = (scale, shift) => Array.from({ length: 8 }, (_, k) => {
+      const a = (k * 2 + i % 2) * Math.PI / 8;
+      return point(x + scale * 0.43 * Math.cos(a), 0.7 + shift - scale * 0.42 * Math.sin(a));
+    });
+    const head = 0.53 + (i * 3 % 5) * 0.024;
+    const rim = crown(1, 0.036 * Math.sin(i));
+    mass.loft(crown(0.72, 0), rim, 0.118, head - 0.17, leafTints[4]);
+    mass.loft(rim, crown(0.58, 0), head - 0.17, head, leafTints[i % 3], { cap: true });
+  }
+}
+
+// Fill the bare stretch between the end of the College Place brick
+// walk and Duke. Cut the two fields to the skew path and stop the
+// gutter short of the crossing. All paving stays at walking grade.
+function harbourWalk(mass, bricks, end, mid) {
+  const road = plan.roads.find(r => r.id === 1114824587);
+  const path = plan.paths.find(p => p.id === 1317014267);
+  const line = ([x, z], [u, v]) => t => z + (v - z) * (t - x) / (u - x);
+  const street = line(road.pts[2], road.pts[3]), walk = line(path.pts[1], path.pts[2]);
+  const front = line(end.point(0), end.point(end.length));
+  const right = end.point(0)[0], left = path.pts[1][0] + 1.78;
+  const curb = x => d => [x, street(x) - road.width / 2 - d];
+  const stops = [curb(right), curb(left)];
+  sidewalkCurb(mass, stops, 0.31);
+  gutter(mass, stops[0], stops[1], true);
+
+  // Clip the pavers on the two sides of the concrete ribbon. Share
+  // the joint grid with the bevelled stone margins at the walk.
+  const field = (a, b, near, far) => {
+    const corners = [[a, near(a)], [b, near(b)], [b, far(b)], [a, far(a)]];
+    mass.block(corners, { top: 0.039, tone: masonry[2], roof: masonry[2], edges: false });
+    const bed = brickPanel(b - a, far(a) - near(a), FRONTAGE.brick[2]).rotateX(-Math.PI / 2);
+    const { position, uv } = bed.attributes;
+    for (let i = 0; i < 4; i++) {
+      const x = i % 2 ? b : a, z = i < 2 ? near(x) : far(x);
+      position.setXYZ(i, x, 0.052, z);
+      uv.setXY(i, (x - left) / 2.2, (z - 410) / 1.1);
+    }
+    bricks.add(bed);
+  };
+  const north = x => walk(x) - path.width / 2, south = x => walk(x) + path.width / 2;
+  field(left, right, front, north);
+  field(left, path.pts[2][0], south, x => curb(x)(0.29)[1]);
+  const count = Math.round((path.pts[2][0] - left) / 1.46);
+  const pitch = (path.pts[2][0] - left) / count;
+  for (let i = 0; i < count; i++) {
+    const a = left + i * pitch, b = a + pitch;
+    for (const side of [-1, 0]) {
+      const slab = gap => {
+        const point = (x, u) => [x, walk(x) + u * path.width / 2];
+        return [point(a + gap, side + gap), point(b - gap, side + gap),
+          point(b - gap, side + 1 - gap), point(a + gap, side + 1 - gap)];
+      };
+      mass.loft(slab(0.002), slab(0.009), 0, 0.043, roofs[2], { cap: true });
+    }
+  }
+  for (const edge of [north, south]) {
+    for (let i = 0; i < count; i++) {
+      const a = left + i * pitch, b = a + pitch;
+      const strip = gap => [[a + gap, edge(a) - 0.08], [b - gap, edge(b) - 0.08],
+        [b - gap, edge(b) + 0.08], [a + gap, edge(a) + 0.08]];
+      mass.loft(strip(0.003), strip(0.011), 0, 0.059, roofs[2], { cap: true });
+    }
+  }
+
+  // The paired doors sit behind the survey line. Fan the flags
+  // out from the sill to the edge of the unobstructed through walk.
+  const at = (u, t) => {
+    const [x, z] = end.point(mid + u * (1.54 + 0.36 * t), -0.91);
+    return [x, z + t * (north(x) - 0.08 - z)];
+  };
+  for (let i = 0; i < 6; i++) {
+    for (const side of [-1, 0]) {
+      const slab = gap => [at(side + gap, (i + 1) / 6 - gap), at(side + 1 - gap, (i + 1) / 6 - gap),
+        at(side + 1 - gap, i / 6 + gap), at(side + gap, i / 6 + gap)];
+      mass.loft(slab(0.001), slab(0.003), 0.02, 0.062, cornice, { cap: true });
+    }
+  }
+}
+
 // Split the U at the inner corner. The Duke Street wing steps down a
 // storey while the two street elevations meet at the College Place turn.
 export function freemasonHarbour(mass, bricks, { ring }, glass, shingles) {
-  const west = [ring[0], ring[1], ...ring.slice(14)];
-  const street = face(mass, ring[4], ring[5]);
-  const l = street.length * 0.3, r = street.length * 0.7;
-  const main = [...ring.slice(1, 5), street.point(l), street.point(l, -setback),
-    street.point(r, -setback), street.point(r), ...ring.slice(5, 15)];
+  const end = face(mass, ring[14], ring[15]);
+  const mid = end.length * 7 / 8;
+  const west = [ring[0], ring[1], ring[14], end.point(mid - 1.58), end.point(mid - 1.58, -0.94),
+    end.point(mid + 1.58, -0.94), end.point(mid + 1.58), ...ring.slice(15)];
+  const main = [];
+  for (let i = 1; i <= 14; i++) {
+    main.push(ring[i]);
+    if (i !== 4 && i !== 12) continue;
+    const wall = face(mass, ring[i], ring[i + 1]);
+    const l = wall.length * 0.3, r = wall.length * 0.7;
+    main.push(wall.point(l), wall.point(l, -setback), wall.point(r, -setback), wall.point(r));
+  }
   brickBlock(mass, bricks, west, eaves - floor, masonry[2], 1);
   brickBlock(mass, bricks, main, eaves, brick);
+  courtDoor(mass, bricks, glass, end, mid);
+  harbourWalk(mass, bricks, end, mid);
+  courtBed(mass, end, 1.42, mid - 2.17);
+  const side = face(mass, ring[13], ring[14]);
+  courtBed(mass, side, 0.66, side.length - 0.37);
   around(mass, ring, (f, i) => {
     const { length: w, band } = f;
     const floors = i === 0 || i >= 14 ? 3 : 4;
     const top = first + (floors - 1) * floor;
     if (w < 1.5) return;
+    if (i === 14) {
+      band(0, w, top - 0.23, top + 0.14, 0.49, lintel, -1.04);
+      courtEnd(mass, bricks, glass, shingles, f, mid);
+      return;
+    }
     if (i === 15) {
       const width = 5.26;
       dukeTower(mass, bricks, glass, shingles, f, width);
@@ -523,11 +664,11 @@ export function freemasonHarbour(mass, bricks, { ring }, glass, shingles) {
     }
     if (i === 17 || i === 19 || i === 21 || i === 23) {
       dukePlinth(mass, bricks, f, 0, w);
-    } else if (i === 4) {
-      band(0, l, 0, 0.32, 0.12, masonry[2]);
-      band(r, w, 0, 0.32, 0.12, masonry[2]);
+    } else if (i === 4 || i === 12) {
+      band(0, w * 0.3, 0, 0.32, 0.12, masonry[2]);
+      band(w * 0.7, w, 0, 0.32, 0.12, masonry[2]);
     } else band(0, w, 0, 0.32, 0.12, masonry[2]);
-    band(0, w, top - 0.23, top + 0.14, 0.49, lintel, i === 4 ? -setback : -0.42);
+    band(0, w, top - 0.23, top + 0.14, 0.49, lintel, i === 4 || i === 12 ? -setback : -0.42);
     band(-0.16, w + 0.16, top + 0.14, top + 0.38, 0.64, cornice, -0.57);
     // The short returns (16 and 20) only step the wall out. Centre
     // the gables on the full faces between each pair of returns.
@@ -541,9 +682,20 @@ export function freemasonHarbour(mass, bricks, { ring }, glass, shingles) {
     } else if (i === 23) {
       for (const y of [.84, first + .67, first + floor + .67]) dukeWindow(mass, glass, f, w / 2, y, 2.08, 2);
     } else if (i === 4 || i === 12) {
-      streetFront(mass, bricks, glass, f, i === 4);
+      streetFront(mass, bricks, glass, f, shingles);
     } else if (i === 3 || i === 11) {
-      endWall(mass, bricks, glass, f);
+      endWall(mass, bricks, glass, f, shingles);
+    } else if (i === 13) {
+      for (const x of [w / 4, 3 * w / 4]) {
+        dukeWindow(mass, glass, f, x, 0.84, 2.14, 2);
+        oriel(mass, glass, f, x, 0.06);
+      }
+    } else if (i >= 5 && i <= 10) {
+      // The short cants fall below the normal brick batch cutoff.
+      brickFace(bricks, ring[i], ring[i + 1], eaves, brick, 0.32, { offset: i });
+      for (const y of [0.84, first + 0.64, first + floor + 0.64, first + 2 * floor + 0.64]) {
+        dukeWindow(mass, glass, f, w / 2, y, w - 0.54, 1);
+      }
     } else if (i < 3) {
       gallery(glass, f, floors);
     } else if (w > 3) {
@@ -555,26 +707,15 @@ export function freemasonHarbour(mass, bricks, { ring }, glass, shingles) {
         }
       }
       if (i === 24) {
-        gable(mass, f, w / 2, Math.min(4.45, w * 0.42), top + 0.38, 3.17, 0.29);
+        harbourGable(mass, f, w / 2, 4.45, top, shingles);
+        gableVent(mass, f, w / 2, top);
       }
     } else {
       for (let k = 0; k < floors; k++) sash(glass, f, w / 2, w - 0.43, 1.07 + k * floor, 2, 1, i + k);
     }
   });
 
-  // Cap the faceted bay where the Boush frontage steps out at the corner.
-  const base = [ring[5], ring[6], ring[7], ring[8], ring[9], [-328, 401], [-328, 396.1]];
-  const crown = base.map(([x, z]) => [-325 + (x + 325) * 0.1, 398.5 + (z - 398.5) * 0.1]);
-  mass.loft(base, crown, eaves + 0.34, eaves + 2.34, slate, { cap: true });
-  // A lower linking roof separates the two cross hips. Return the
-  // ridge behind the taller gables instead of one unbroken roof plane.
-  hip(mass, street, 77, 15.51, eaves);
-  for (const x of [street.length * 0.2, street.length * 0.8]) {
-    const foot = street.rect(x - 6.14, x + 6.14, 0.84, -15.61);
-    const ridge = street.rect(x - 0.13, x + 0.13, -4.35, -10.6);
-    mass.loft(foot, ridge, eaves + 0.13, eaves + 3.98, slate, { cap: true, soffit: true });
-  }
-  hip(mass, face(mass, ring[12], ring[13]), 52.34, 15.32, eaves);
+  harbourRoof(mass, shingles, ring);
   hip(mass, face(mass, ring[15], ring[24]), 61.1, 15.31, eaves - floor, shingles);
 }
 
@@ -603,12 +744,16 @@ function courtRoof(mass, shingles, ring) {
 
 // Exposed ends of the lower wing. Return the gable around the
 // corner with a short stack of French balconies on either side.
-function courtEnd(mass, bricks, glass, shingles, f) {
+function courtEnd(mass, bricks, glass, shingles, f, door) {
   const w = f.length, middle = w / 2;
-  dukePlinth(mass, bricks, f, 0, w);
+  if (door == null) dukePlinth(mass, bricks, f, 0, w);
+  else {
+    dukePlinth(mass, bricks, f, 0, door - 1.58);
+    dukePlinth(mass, bricks, f, door + 1.58, w);
+  }
   dukePavilion(mass, bricks, glass, shingles, f, middle, w * 0.255);
   for (const x of [w / 8, 7 * w / 8]) {
-    dukeWindow(mass, glass, f, x, 0.84, 2.08, 2);
+    if (door == null || x < middle) dukeWindow(mass, glass, f, x, 0.84, 2.08, 2);
     for (const y of [first, first + floor]) {
       balconyDoors(glass, f, x, 2.04, y, 0, true);
       balcony(f, x, 2.66, y, 0.93);
@@ -661,7 +806,7 @@ export function heritageCourt(mass, bricks, { ring }, glass, shingles) {
     const top = first + floor * (floors - 1);
     const galleryFace = i === 1 || i === 14 || i === 4;
     band(0, w, top - 0.24, top + 0.12, 0.41, lintel, galleryFace ? -setback : -0.36);
-    if (i === 1 || i === 14) streetFront(mass, bricks, glass, f, true, shingles);
+    if (i === 1 || i === 14) streetFront(mass, bricks, glass, f, shingles);
     else if (i === 2 || i === 15 || i === 5) endWall(mass, bricks, glass, f, shingles);
     else if (i === 4) courtLoggia(mass, bricks, glass, f, top);
     else if (i >= 6 && i <= 9) gallery(glass, f, floors);
