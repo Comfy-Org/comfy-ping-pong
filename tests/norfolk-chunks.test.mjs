@@ -1212,8 +1212,9 @@ test('surface cars share the parking download and keep wheel detail across camer
   assert.equal(pads.mock.callCount(), bays.length);
   assert.equal(street.colliders.filter(c => c.name === 'parked').length, bays.length);
   assert.equal(mass.empty, false);
-  const { box, perPass } = isolateChunk(chunks, id);
+  const { box, perPass, separate } = isolateChunk(chunks, id);
   const wheels = result.group;
+  assert.equal(separate, true);
   assert.equal(perPass, true);
   assert.equal(wheels.count, 8);
   wheels.computeBoundingBox();
@@ -1953,6 +1954,40 @@ test('Perry Pavilion skips the canopy below the roof and restores it for the sun
   chunks.update(position, aisle, new Box3().setFromObject(group));
   assert.equal(canopy.visible, true);
   assert.equal(canopy.geometry.drawRange.count, canopy.geometry.attributes.position.count);
+});
+
+test('downtown trunks, crowns and lobes submit only trees inside the light', async t => {
+  stubStreetCanvas(t);
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const sites = [0, 50, 100].map((x, id) => ({ id, at: [x, 0] }));
+  const street = { group: scene, treeSites: () => sites, podium: { groundAt: () => 0 } };
+  const chunks = streetChunks(street, new Shadows());
+  const { group, colliders } = await chunks.preloadId('trees-downtown');
+  isolateChunk(chunks, 'trees-downtown');
+  const stop = chunks.watch(scene, camera, light);
+  camera.position.set(0, 5, 15);
+  camera.updateMatrixWorld();
+  light.castShadow = true;
+  light.position.set(50, 5, 15);
+  light.target.position.set(50, 5, 0);
+  light.updateMatrixWorld();
+  light.target.updateMatrixWorld();
+  light.shadow.updateMatrices(light);
+  scene.onBeforeRender({ isWebGLRenderer: true, shadowMap: { enabled: true } }, scene, camera);
+  assert.equal(colliders.length, sites.length);
+  assert.equal(group.children.length, 3);
+  for (const mesh of group.children) {
+    const count = mesh.instanceMatrix.count / sites.length;
+    mesh.onBeforeShadow(null, mesh, camera, light.shadow.camera);
+    assert.equal(mesh.count, count);
+    for (let i = 0; i < count; i++) assert.ok(Math.abs(mesh.instanceMatrix.array[i * 16 + 12] - 50) < 3);
+    mesh.onAfterShadow(null, mesh, camera, light.shadow.camera);
+    mesh.onBeforeRender(null, scene, camera);
+    assert.equal(mesh.count, count);
+    for (let i = 0; i < count; i++) assert.ok(Math.abs(mesh.instanceMatrix.array[i * 16 + 12]) < 3);
+    mesh.onAfterRender(null, scene, camera);
+  }
+  stop();
 });
 
 test('avenue crowns and shoots keep their own colors as the camera and sun move between trees', async t => {
