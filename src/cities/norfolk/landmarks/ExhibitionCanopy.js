@@ -16,8 +16,8 @@ const canopy = building(canopyId);
 const [innerSouth, innerNorth, outerNorth, outerSouth] = canopy.ring;
 // The shallow folded roof springs from a broad circular capital.
 // https://homepages.bluffton.edu/~sullivanm/virginia/norfolk/scope/scope.html
-const bearing = 3.76, roofHeight = 5.39;
-const eave = roofHeight - .23;
+const bearing = 4.04, roofHeight = 5.39;
+const eave = roofHeight - 0.38;
 const bearings = [0.25, 0.75];
 const mix = (p, q, t) => p.map((n, i) => n + t * (q[i] - n));
 const at = (u, v) => mix(mix(innerSouth, innerNorth, u), mix(outerSouth, outerNorth, u), v);
@@ -74,15 +74,7 @@ export function exhibitionSupports({ walls, trim, cap }, shells, street) {
     walls.add(fluted([[.095, 1.82, 1.82, 0, 0], [1.77, 1.82, 1.82, 0, 0]], .1), x, street, z, turn);
     cap.add(casting([[1.77, 1.82, 1.82, 0, 0], [1.8, 1.86, 1.86, 0, 0],
       [1.98, 1.86, 1.86, 0, 0]], .17), x, street, z, turn);
-    // Keep four broad, unbroken planes from the coping to the neck.
-    // The deepening corner cuts meet the circular fan above.
-    const column = casting([
-      [1.98, 1.72, 1.72, 0, 0, 0, .08],
-      [bearing, 1.04, 1.04, 0, 0, 0, .305],
-    ], 0, [1.03, .72]);
-    const { uv } = column.attributes;
-    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 3);
-    shells.add(column, x, street, z, turn);
+    trim.box(1.58, 0.039, 1.58, x, street + 1.98, z, turn);
   }
 
   // The gallery parapet terminates the grove. Carry the same four
@@ -120,67 +112,83 @@ export function exhibitionSupports({ walls, trim, cap }, shells, street) {
   }
 }
 
-// The back stays on the parapet line. On the street face the fluted
-// panels fan out over the brick margin, rising in pairs away from the
-// stairs. Keep the square end bays clear of all four stair cheeks.
-export function exhibitionWall({ walls, cap, trim, stone, border }, point, first, length, turn, street, shadows) {
-  const count = Math.round(length / 4.9), pitch = length / count;
+// The long concrete fascia reads as one horizontal line behind the
+// entrance stairs. Keep the flutes upright across the whole height,
+// including the returns to the wall at each expansion joint.
+export function exhibitionWall({ walls, cap, trim, stone }, point, first, length, turn, street, shadows) {
+  const count = Math.round(length / 3.2), pitch = length / count;
+  const head = 0.91;
   const [cx, cz] = point(first + length / 2);
-  trim.box(length, 0.14, 0.42, cx, street, cz, turn);
-  trim.box(length, 0.5 - street, 0.31, cx, street + 0.14, cz, turn);
+  trim.box(length, head - street, 0.32, cx, street, cz, turn);
   shadows.pad(cx, 0, cz, length, 0.34, turn, 0.86, 0.53);
   for (let i = 0; i < count; i++) {
     const t = first + (i + 0.5) * pitch;
-    const step = Math.min(i, count - i - 1, 2);
-    const head = 0.68 + step * 0.105;
     const [x, z] = point(t);
-    // The outward normal here is local -Z. Hold the inner edge fixed
-    // even at the widest part of the planting trough.
-    const cast = (batch, profile, bevel) => {
-      const g = casting(profile, bevel);
-      if (batch === walls) {
-        const { position, uv } = g.attributes;
-        for (let k = 0; k < uv.count; k++) {
-          uv.setXY(k, 0.5 + position.getX(k) / pitch, (position.getY(k) - street) / (head - street));
-        }
-      }
-      batch.add(g, x, 0, z, turn);
-    };
     const width = pitch - 0.026;
-    cast(stone, [[street + 0.14, width, 0.41, 0, 0], [street + 0.3, width, 0.41, 0, 0],
-      [street + 0.36, width, 0.36, 0, 0]], 0.032);
-    cast(walls, [[street + 0.36, width - 0.13, 0.37, 0, 0],
-      [head - 0.54, width - 0.13, 0.39, 0, 0], [head, width, 0.42, 0, 0]], 0.05);
-    const course = (h, w, out) => [h, w, out + 0.21, 0, (0.21 - out) / 2];
-    const lip = step ? 0.69 : 0.25;
-    if (step) {
-      // Split the overhang into two diagonal-ended castings with
-      // the joint recessed to the face of the structural wall.
-      for (const side of [-1, 1]) {
-        const panel = (h, w, depth) => [h, w, depth, side * pitch / 4, -0.17 - depth / 2];
-        cast(walls, [panel(street + 0.41, pitch / 2 - 0.36, 0.08),
-          panel(head - 0.91, pitch / 2 - 0.33, 0.15),
-          panel(head - 0.28, pitch / 2 - 0.045, 0.46),
-          panel(head - 0.08, pitch / 2 - 0.045, 0.46)], 0.17);
-      }
-      const [u, v] = point(t, 0.38);
-      trim.box(width - 0.18, 0.08, 0.44, u, head - 0.08, v, turn);
-    }
-    cast(cap, [course(head, width, lip - 0.04), course(head + 0.045, width, lip),
-      course(head + 0.17, width, lip), course(head + 0.195, width - 0.05, lip - 0.025)], step ? 0.18 : 0.04);
-    const [px, pz] = point(t, 0.25);
-    shadows.pad(px, street, pz, width, 0.36, turn, 0.58, 0.52);
-    if (!step) continue;
-    trim.box(width - 0.37, 0.014, 0.53, px, head + 0.195, pz, turn);
-    const n = Math.round(width / 0.73), spacing = (width - 0.46) / n;
-    for (let j = 0; j < n; j++) {
-      const u = t + (j + 0.5 - n / 2) * spacing;
-      const [sx, sz] = point(u, 0.26);
-      const h = 0.24 + 0.063 * step + 0.09 * Math.sin(3.2 * u);
-      const crown = new THREE.IcosahedronGeometry(1, 1).scale(spacing * 0.81, h, 0.35);
-      border.add(tinted(crown, leafTints[(i + j) % 3]), sx, head + 0.18 + h * 0.44, sz, turn);
+    stone.add(casting([
+      [street + 0.08, width, 0.39, 0, 0], [street + 0.23, width, 0.39, 0, 0],
+      [street + 0.255, width, 0.35, 0, 0],
+    ], 0.018), x, 0, z, turn);
+    walls.add(fluted([
+      [street + 0.27, width - 0.03, 0.37, 0, 0],
+      [street + 0.33, width, 0.45, 0, -0.01],
+      [head - 0.065, width, 0.45, 0, -0.01],
+      [head - 0.04, width - 0.03, 0.4, 0, -0.01],
+    ], 0.018), x, 0, z, turn);
+    // A narrow shadow under the projecting sawn coping separates
+    // the smooth edge from the aggregate, on both sides of the wall.
+    for (const side of [-1, 1]) {
+      const [u, v] = point(t + side * pitch / 4, 0.036);
+      const w = pitch / 2 - 0.017;
+      cap.add(casting([[head, w, 0.51, 0, 0], [head + 0.027, w, 0.59, 0, 0],
+        [head + 0.203, w, 0.59, 0, 0], [head + 0.224, w - 0.034, 0.55, 0, 0]], 0.018), u, 0, v, turn);
     }
   }
+}
+
+// Fold a sawn coping around the exposed edges of the bed. The back
+// dies into the retaining wall. Each joint runs through the overhang,
+// the bevel and the inside return to the recessed soil.
+function gardenRim(cap, t, half, reach, cut, height) {
+  const outline = inset => {
+    const a = half - inset, front = reach - inset;
+    const k = cut - inset * (2 - Math.SQRT2);
+    return [[-a, 0.19], [-a, front - k], [k - a, front],
+      [a - k, front], [a, front - k], [a, 0.19]];
+  };
+  const profile = [[0.052, -0.156], [0, -0.118], [0, -0.022],
+    [0.022, 0], [0.217, 0], [0.238, -0.021], [0.238, -0.158]];
+  const runs = profile.map(([inset, y]) => outline(inset).map(([s, d]) => {
+    const [x, z] = point(t + s, d);
+    return [x, height + y, z];
+  }));
+  const positions = [], uv = [];
+  const triangle = (a, b, c) => {
+    for (const p of [a, b, c]) {
+      positions.push(...p);
+      uv.push(p[0] / 4, p[2] / 4);
+    }
+  };
+  for (let i = 0; i < runs[0].length - 1; i++) {
+    const n = i === 2 ? 4 : 1;
+    for (let j = 0; j < n; j++) {
+      const edge = offset => runs.map(run => mix(run[i], run[i + 1], (j + offset) / n));
+      const start = edge(0.006), end = edge(0.994);
+      for (let row = 1; row < runs.length; row++) {
+        triangle(start[row - 1], end[row], end[row - 1]);
+        triangle(start[row - 1], start[row], end[row]);
+        if (row > 1) {
+          triangle(start[0], start[row], start[row - 1]);
+          triangle(end[0], end[row - 1], end[row]);
+        }
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  cap.add(g);
 }
 
 // A second, lower line of planting follows the lawns on either
@@ -194,7 +202,7 @@ export function stairGarden(parts, first, last, turn, street, shadows, colliders
     const t = first + (i + 0.5) * pitch;
     const tier = Math.min(i, count - i - 1, 2);
     const reach = [1.64, 2.08, 2.38][tier];
-    const height = street + 0.54 + 0.29 * tier;
+    const height = street + 0.49 + 0.125 * tier;
     const half = pitch / 2 - 0.018;
     const cut = tier ? 0.22 : 0.66;
     // The landward side disappears into the foundation. Keep the
@@ -203,23 +211,37 @@ export function stairGarden(parts, first, last, turn, street, shadows, colliders
       [cut - half, reach], [-half, reach - cut]].map(([s, d]) => point(t + s, d));
     colliders.push(...strips(ring, { step: 0.55, name: 'planter' }));
     const [x, z] = point(t, reach / 2);
-    const section = (y, inset) => [y, 2 * (half - inset), reach - inset, 0, inset / 2];
-    const cast = (batch, ...profile) => batch.add(casting(profile, cut), x, 0, z, turn);
-    cast(trim, section(street, 0.22), section(street + 0.13, 0.22));
-    cast(walls, section(street + 0.13, 0.18), section(height - 0.21, 0.09));
-    cast(stone, section(height - 0.21, 0.09), section(height - 0.15, 0.04));
-    cast(cap, section(height - 0.15, 0), section(height - 0.028, 0), section(height, 0.03));
-    cast(trim, section(height, 0.23), section(height + 0.013, 0.24));
+    // Recess the foot, then rake the long face up to the shadow
+    // beneath the coping. Offset the mitres along their bisectors.
+    const section = (y, inset) => [y, 2 * (half - inset), reach - inset, 0, inset / 2,
+      0, cut - inset * (2 - Math.SQRT2)];
+    trim.add(casting([section(street, 0.21), section(street + 0.1, 0.21)]), x, 0, z, turn);
+    walls.add(fluted([section(street + 0.1, 0.18), section(height - 0.22, 0.083),
+      section(height - 0.18, 0.083)]), x, 0, z, turn);
+    stone.add(casting([section(height - 0.18, 0.106), section(height - 0.154, 0.106)]), x, 0, z, turn);
+    trim.add(casting([section(height - 0.154, 0.062), section(height - 0.112, 0.062)]), x, 0, z, turn);
+    gardenRim(cap, t, half, reach, cut, height);
     shadows.pad(x, street, z, pitch - 0.28, reach - 0.15, turn, 0.87, 0.61);
-    const n = Math.ceil((pitch - 2 * cut) / 0.82);
-    const span = (pitch - 2 * cut) / n;
+
+    // Two overlapping rows grow out of the trough. Drop the outer
+    // row below the back one so the wall stays visible from the walk.
+    const n = Math.ceil((pitch - 2 * cut) / 0.91), span = (pitch - 2 * cut) / n;
     for (let j = 0; j < n; j++) {
       const s = t + (j + 0.5 - n / 2) * span;
       const seed = 1.71 * s;
-      const [u, v] = point(s, (reach + 0.25) / 2 + 0.09 * Math.cos(seed));
-      const h = 0.32 + tier * 0.074 + 0.11 * Math.sin(seed);
-      const crown = new THREE.IcosahedronGeometry(1, 1).scale(span * 0.8, h, (reach - 0.46) / 2);
-      border.add(tinted(crown, leafTints[(i + j) % 3]), u, height + h * 0.44, v, turn);
+      for (const row of [0, 1]) {
+        const d = 0.28 + (reach - 0.56) * (row ? 0.68 : 0.32);
+        const [u, v] = point(s + 0.11 * Math.cos(seed + row), d);
+        const h = (row ? 0.23 : 0.34) + 0.065 * Math.sin(seed + 2 * row);
+        const bush = new THREE.IcosahedronGeometry(1, 1).rotateY(seed).scale(span * 0.78, h, (reach - 0.48) * 0.36);
+        const { position } = bush.attributes;
+        const colors = tinted(bush, leafTints[(i + j + 2 * row) % 4]).attributes.color;
+        for (let k = 0; k < position.count; k++) {
+          const light = 0.79 + 0.43 * position.getY(k) / h + 0.08 * Math.sin(17 * position.getX(k) + seed);
+          colors.setXYZ(k, colors.getX(k) * light, colors.getY(k) * light, colors.getZ(k) * light);
+        }
+        border.add(bush, u, height + h * 0.22, v, turn);
+      }
     }
   }
 }
@@ -296,13 +318,35 @@ function shell(stone, trim, u, street) {
     return [x, y, z];
   };
   const positions = [], uv = [], colors = [];
-  const quad = (a, b, c, d, light = 1) => {
+  const quad = (a, b, c, d, light = 1, board = null) => {
     for (const p of [a, b, d, b, c, d]) {
       positions.push(...p);
-      uv.push((p[0] - hub[0]) / 5, (p[2] - hub[1]) / 8);
+      if (board !== null) uv.push((board + (p === c || p === d ? 1 : 0)) / 12, p[1] / 6);
+      else uv.push((p[0] - hub[0]) / 5, (p[2] - hub[1]) / 8);
       colors.push(light, light, light);
     }
   };
+
+  // Carry the form boards from the broad square foot into the round
+  // neck. The four corners die away progressively under the fan.
+  const shaft = (i, height, half, square) => {
+    const a = (i - 12) * Math.PI / 16;
+    const edge = Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
+    return circle(half * (1 + square * (1 / edge - 1)), i, height);
+  };
+  const fan = i => [
+    shaft(i, 2.012, 0.827, 0.92), shaft(i, 2.19, 0.805, 0.82),
+    shaft(i, bearing - 0.16, 0.554, 0.12), circle(0.534, i, bearing),
+    circle(0.58, i, bearing + 0.018), circle(1.37, i, bearing + 0.236),
+    circle(1.4, i, bearing + 0.27),
+  ];
+  const tones = [0.97, 1, 0.73, 0.54, 0.94, 0.68];
+  for (let i = 0; i < 32; i++) {
+    const a = fan(i), b = fan(i + 1);
+    for (let j = 0; j < tones.length; j++) {
+      quad(a[j], a[j + 1], b[j + 1], b[j], tones[j], i);
+    }
+  }
   // Offset along each edge in metres. Narrow ends of the fan need
   // the same rib thickness as the wide ends. Stop below the roof deck.
   const coffer = (points, depth, lamp = false) => {
@@ -315,17 +359,18 @@ function shell(stone, trim, u, street) {
       return [p[0] + a[0] + b[0], Math.min(roofHeight - .17, p[1] + a[1] + b[1] + lift),
         p[2] + a[2] + b[2]];
     });
-    const lip = cell(.049, 0), reveal = cell(.074, .036), back = cell(.092, depth);
-    for (const [a, b, light] of [[points, lip, 1], [lip, reveal, .9], [reveal, back, .66]]) {
+    const lip = cell(.055, 0), reveal = cell(.077, .034), back = cell(.098, depth);
+    for (const [a, b, light] of [[points, lip, 1.09], [lip, reveal, .83], [reveal, back, .59]]) {
       for (let i = 0; i < 4; i++) {
         const j = (i + 1) % 4;
         quad(a[i], a[j], b[j], b[i], light);
       }
     }
-    quad(...back, .53);
+    quad(...back, .38);
     if (lamp) {
-      const [x, y, z] = mix(back[0], back[2], .5);
-      trim.add(new THREE.CylinderGeometry(.094, .094, .42, 10), x, street + y - .18, z);
+      // Seat the pendant on the same diagonal as the coffer triangles.
+      const [x, y, z] = mix(back[1], back[3], .5);
+      trim.add(new THREE.CylinderGeometry(.093, .093, .32, 10), x, street + y - .126, z);
     }
   };
 
@@ -338,19 +383,17 @@ function shell(stone, trim, u, street) {
   };
   for (let side = 0; side < 4; side++) {
     const prev = (side + 3) % 4, next = (side + 1) % 4;
-    const square = t => vertex(mix(inset[side], inset[next], t), 4.81);
+    const square = t => vertex(mix(inset[side], inset[next], t), 4.79);
     const ray = i => {
       const n = side * 8 + i;
-      return [circle(.512, n, bearing - .012), circle(1.35, n, bearing + .19),
-        circle(2.32, n, 4.31), square(i / 8), outer(side, i / 8)];
+      return [circle(1.4, n, bearing + .27), circle(2.43, n, 4.56), square(i / 8), outer(side, i / 8)];
     };
     coffer([square(0), outer(prev, 1), vertex(corners[side], eave), outer(side, 0)], .14);
     for (let j = 0; j < 8; j++) {
       const a = ray(j), b = ray(j + 1);
-      quad(a[0], a[1], b[1], b[0], .82);
-      for (let k = 1; k <= 3; k++) {
-        coffer([a[k], a[k + 1], b[k + 1], b[k]], .46 - k * .075,
-          k === 2 || (k === 3 && j > 0 && j < 7));
+      for (let k = 0; k < 3; k++) {
+        coffer([a[k], a[k + 1], b[k + 1], b[k]], .42 - k * .078,
+          k === 1 || (k === 2 && j > 0 && j < 7));
       }
     }
   }
@@ -374,7 +417,7 @@ function canopyRoof(decks, rim, sump, top) {
     const [x, z] = rim[i], dx = rim[j][0] - x, dz = rim[j][1] - z;
     const length = Math.hypot(dx, dz);
     points.forEach(([a, b], k) => {
-      const y = k < 2 ? top - 0.052 : top - 0.138;
+      const y = k < 2 ? top - 0.052 : top - 0.128;
       position.setXYZ(k, a, y, b);
       uv.setXY(k, ((a - x) * dx + (b - z) * dz) / (32 * length),
         ((b - z) * dx - (a - x) * dz) / (32 * length));
@@ -398,8 +441,9 @@ export function exhibitionCanopy(mass, { ring }, shadows, glass, street, decks) 
   // Leave the soffit open so the square coffers read from the walk.
   mass.block(ring, { base: top - 0.15, top: top - 0.14, tone: cornice, roof: roofs[1], edges: false });
   around(mass, ring, ({ length, band }) => {
-    band(0, length, eave - .01, eave + .035, 0.024, cornice, -0.14);
-    band(0, length, eave + .035, top + 0.03, 0.038, precast, -0.17);
+    band(0, length, eave - 0.025, eave + 0.052, 0.012, cornice, -0.18);
+    band(0, length, eave + 0.052, top - 0.085, 0.065, precast, -0.17);
+    band(0, length, top - 0.085, top + 0.03, 0.038, cornice, -0.17);
     band(-0.046, length + 0.046, top + 0.03, top + 0.048, 0.054, lintel, -0.21);
   });
   // Soft shade on the forecourt between the two flanking flights.
@@ -412,7 +456,9 @@ export function exhibitionCanopy(mass, { ring }, shadows, glass, street, decks) 
       at(u - 0.25 * r, 0.4 - 0.4 * r), at(u + 0.25 * r, 0.4 - 0.4 * r),
       at(u + 0.25 * r, 0.4 + 0.6 * r), at(u - 0.25 * r, 0.4 + 0.6 * r),
     ];
-    canopyRoof(decks, roof(1), roof(0.052), top);
+    const sump = roof(0.071);
+    canopyRoof(decks, roof(1), sump, top);
+    mass.block(sump, { base: top - 0.14, top: top - 0.127, tone: slate, roof: slate, edges: false });
 
     shadows.pad(x, street, z, 1.86, 1.86, Math.atan2(a[1] - b[1], b[0] - a[0]), 0.9);
     const half = 1.16;

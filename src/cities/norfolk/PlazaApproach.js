@@ -127,8 +127,12 @@ const stairBend = shoulder([-90.68, 65.86], [-88.56, 73.86], [-84.85, 85.8], [-8
 
 // Fold a shallow concrete channel against the curb face. Taper the
 // channel to a narrow end before each granite sill, leaving the ladder flush.
-function stairGutter(mass, bank) {
-  const taper = j => Math.max(0.05, Math.min(1, j / 2, (bank.length - 1 - j) / 2));
+function stairGutter(mass, bank, joinCourt = false) {
+  const taper = j => {
+    const remaining = bank.length - 1 - j;
+    if (joinCourt && remaining === 0) return (0.46 / 0.26) * (0.3 / 0.32);
+    return Math.max(0.05, Math.min(1, j / 2, joinCourt ? 1 : remaining / 2));
+  };
   for (let i = 1; i < bank.length; i++) {
     const a = d => bank[i - 1](-d * taper(i - 1)), b = d => bank[i](-d * taper(i));
     const channel = (inner, outer) => [a(inner), b(inner), b(outer), a(outer)];
@@ -404,11 +408,17 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
   const ends = [axis.point(0), axis.point(axis.length)];
   crossingBed.ribbon(ends, 3.34, false);
   bars.stripes(ends, 3.2, 0.55, 0.64);
-  landings.push({ length: 6.15, width: 3.2, at(t, d) {
-    const u = t / 6.15, [x, z] = axis.point(0, d);
-    const a = -117.7 + d * 0.99, b = 38.6 + d * 0.125;
-    return [a + (x - a) * u, b + (z - b) * u];
-  } });
+  const courtPath = plan.paths.find(p => p.id === 392769146);
+  const courtWalk = edgeFrame(...courtPath.pts.slice(-3, -1));
+  // Flare from the last full sidewalk joint. Square the final course
+  // to the ladder so both ends of the granite meet the dropped curb.
+  const northRamp = (t, d) => {
+    if (t >= 5.85) return axis.point(t - 6.15, d);
+    const a = courtWalk.point(courtWalk.length, d * courtPath.width / 3.2);
+    const b = axis.point(-0.3, d);
+    return a.map((x, j) => x + (b[j] - x) * t / 5.85);
+  };
+  landings.push({ length: 6.15, width: 3.2, at: northRamp });
   landings.push({ length: 4.1, width: 3.2, at: (t, d) => axis.point(axis.length + 4.1 - t, -d) });
   // Return the west gutter from the corner to the turning pocket.
   // Fan the ramp to the dropped sill, keeping the through walk square.
@@ -456,15 +466,15 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
   // The curb drops on the straight beside each ramp. Keep the arc
   // at full height through the joins with the avenue.
   const mouth = [];
-  const corners = [
-    [axis.point(0, 1.88), [-115.86, 42.92], [-112.13, 42.37], [-112.44, 38.77]],
-    [axis.point(axis.length, 1.88), [-115.3, 50.51], [-111.55, 49.93], west.at(-1)],
-  ];
-  for (const [sill, a, b, c] of corners) {
-    const south = c === west.at(-1);
-    const bend = shoulder(a, a.map((v, i) => v + (b[i] - v) * 0.58),
-      c.map((v, i) => v + (b[i] - v) * 0.58), c, 10);
-    const edge = [sill, ...bend];
+  const court = edgeFrame([-111.77824, 37.05211], [-112.44, 38.77]);
+  const westBank = edgeFrame(west.at(-2), west.at(-1));
+  for (const south of [false, true]) {
+    const sill = d => axis.point(south ? axis.length : 0, d);
+    const side = south ? westBank : court;
+    // Ease out of the straight on Bute and meet the tangent of each
+    // avenue curb. Stop at the edges of the 3.2 m landing.
+    const bend = shoulder(sill(4.6), sill(7.08), side.point(side.length + 2.38), side.point(side.length), 10);
+    const edge = [sill(1.6), ...bend];
     kerbs.ribbon(edge, 0.68, false);
     if (south) edge.reverse();
     mouth.push(edge);
@@ -473,10 +483,27 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
     else {
       // Meet the courthouse curb at its road face, then match the
       // wider granite there before the first curved stone.
-      const court = edgeFrame([-111.77824, 37.05211], c);
       stations[stations.length - 1] = d => court.point(court.length, -d * 0.32 / 0.3);
+      // Fan the apron from the slanting walk to the back of the
+      // soldier course. Pick up the ramp joints and end the last
+      // course 37 cm back from the curb centreline.
+      const cuts = [11, 8, 5, 3, 1].map(i => stations[i](0.52));
+      const joints = [0, 1.95, 3.9, 5.36, 5.78];
+      landings.push({ length: 5.4, width: 4.2, files: 3, at(t, d) {
+        const row = t < 5.1 ? t / 1.7 : 3 + (t - 5.1) / 0.3;
+        const i = Math.min(3, Math.floor(row));
+        const a = northRamp(joints[i] + (joints[i + 1] - joints[i]) * (row - i), 1.6);
+        return a.map((x, j) => {
+          const b = cuts[i][j] + (cuts[i + 1][j] - cuts[i][j]) * (row - i);
+          return x + (b - x) * (0.5 + d / 4.2);
+        });
+      } });
     }
     sidewalkCurb(mass, stations, 0.3, !south, south);
+    // The south gutter runs from ramp to ramp. At the courthouse
+    // carry the last section through to the wider existing channel.
+    if (south) stairGutter(mass, [...lip.slice(2, -1), ...stations]);
+    else stairGutter(mass, stations, true);
     borders.push({ stations, width: 0.3 });
   }
   // Close the whole mouth against the surveyed through lane, including
