@@ -11,9 +11,10 @@ export { plazaApproach, plazaFork } from './PlazaApproach.js';
 export { garagePlanting } from './landmarks/ScopeGarage.js';
 export { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
 
-// Install the podium between the arena and the gardens to preserve
-// the original paving, shadow and bench order.
+// The hall supplies the podium bounds and the arena supplies the gardens.
+// Share one download but install them in paving, shadow and bench order.
 export { buildPodium } from './landmarks/Podium.js';
+export { buildChryslerHall } from './landmarks/ChryslerHall.js';
 export { buildScopeArena } from './landmarks/ScopeArena.js';
 export { buildScopePlaza } from './landmarks/ScopePlaza.js';
 

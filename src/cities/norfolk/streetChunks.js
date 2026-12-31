@@ -749,7 +749,7 @@ export function streetChunks(street, shadows, benches, mass) {
         [coping(), 20],
       ], ({ buildChryslerHall }) => buildChryslerHall(hall.ring, shadows, benches)),
       bounds: { minX: 47, maxX: 131, minZ: 30, maxZ: 95, minY: -2, maxY: 30 },
-      load: () => import('./landmarks/ChryslerHall.js'),
+      load: loadScope,
     },
     // The paving and railings use the same sites. Install the lamps first
     // to preserve the order of contact shadows and colliders.

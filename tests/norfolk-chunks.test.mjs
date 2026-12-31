@@ -961,8 +961,12 @@ test('Scope stages the podium and paving in order while all stair heights surviv
   const street = { group: new Group(), _laid: 44 };
   const chunks = streetChunks(street, new Shadows(), []);
   const source = chunks.chunks.get('arena').source;
-  assert.ok(source && chunks.chunks.get('plaza-podium').source === source);
+  assert.ok(source);
+  for (const id of ['hall', 'plaza-podium', 'plaza-gardens']) {
+    assert.equal(chunks.chunks.get(id).source, source);
+  }
   const arena = await chunks.preloadId('arena');
+  assert.equal(chunks.get('hall'), undefined);
   const hall = await chunks.preloadId('hall');
   assert.equal(chunks.get('plaza-podium'), undefined);
   const podium = await chunks.preloadId('plaza-podium', hall.box);
