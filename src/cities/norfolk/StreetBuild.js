@@ -1,5 +1,6 @@
 import { CityMap } from '../CityMap.js';
 import { chart } from './chart.js';
+import { createDaylight } from './Daylight.js';
 import { BEARING, WALK } from './frame.js';
 import { BlockMassing, Flat, Massing } from './geometry.js';
 import { Parts } from './landmarks/parts.js';
@@ -25,7 +26,7 @@ export async function prepareStreet(street) {
   const chunks = streetChunks(street, shadows, [], mass);
   await chunks.prefetch();
   return {
-    chunks, shadows, mass, layout, makeMap, Flat, Massing, Parts, FRONTAGE, TONES, entranceGlass,
+    chunks, shadows, mass, layout, makeMap, createDaylight, Flat, Massing, Parts, FRONTAGE, TONES, entranceGlass,
     // Only these factories are needed again when entering the street.
     finishes: { pool, shopGlass, towerGlass, trafficFinishes },
   };
