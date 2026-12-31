@@ -1,5 +1,5 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
-import { sillStones } from './EastCorners.js';
+import { curbReturn, sillStones } from './EastCorners.js';
 import { courtIsland, courtRefuge, cumberlandFork } from './NorthLandings.js';
 import { forkPans, gutterPans } from './ChurchVerges.js';
 import { banks } from './WalkRuns.js';
@@ -110,6 +110,54 @@ function theatreCrossing(mass, { landings, borders, crossingBed, clay, path, pav
   approach(axis(0, -half), path(613609610)[2], axis(half, -half));
 }
 
+// The Court ladder and the avenue crossing meet at one survey node.
+// Lay a single turning pad back to the visitor centre curb, then cut
+// the short avenue sill against its long edge. Leave both zebras clear.
+export function courtTurn(surfaces, mass, brickEnd, visitorBank, courtBank, sideBank) {
+  const { landings, borders, brick, gutter, path, pave } = surfaces;
+  const [west, east] = landings.filter(r => r.crossing === 1493526847);
+  const avenue = landings.find(r => r.crossing === 1493526848);
+  const along = west.at, half = west.width / 2;
+  const back = visitorBank.stations.at(-1)(0);
+  const [x, z] = along(0, 0), [u, v] = along(1, 0);
+  const setback = (x - back[0]) * (u - x) + (z - back[1]) * (v - z);
+  west.at = (t, d) => along(t - setback, d);
+  west.length += setback;
+  pave([brickEnd, west.at(0, 0)]);
+  avenue.width = west.length;
+  avenue.length -= half;
+  avenue.files = 4;
+  avenue.at = (t, d) => west.at(west.length / 2 - d, half + t);
+
+  // The western path nearly fills the space beside the road. Continue
+  // its flush stone edge to the last full bay inside the retained map.
+  const spur = edgeFrame(...path(1324827050));
+  const [walk] = pave([along(0, -half), spur.point(10.8)]);
+  const edge = [west.at(west.length, -half), walk.at(walk.length, walk.half)];
+  banks(mass, borders, edge, 0, [-1], false);
+  // The channel runs beyond the flat gutter layer. Use the same
+  // shallow stone pans as the visitor frontage for the full run.
+  gutterPans(mass, edge, -1, 0, []);
+  const [a, b] = sideBank.stations.map(station => station(0));
+  const channel = edgeFrame(a, b);
+  const inlet = [...channel.point(3.75, -0.47), Math.atan2(a[1] - b[1], b[0] - a[0])];
+  gutterPans(mass, [a, channel.point(9)], 1, 0, [inlet]);
+  surfaces.drains.push(inlet);
+
+  // Lap the brick shoulders under the two different approach widths.
+  const side = edgeFrame(...path(611925122).slice(-2));
+  const [opposite] = pave([side.point(half), side.point(11.8)]);
+  for (const [run, inner, outer] of [[walk, -3.4, 1.2], [opposite, -4.5, 2.6]]) {
+    brick.shape([run.at(-0.6, inner), run.at(-0.6, outer), run.at(run.length, outer), run.at(run.length, inner)]);
+  }
+
+  // Round the opposite shoulder into the avenue. The gutter follows
+  // the same curve as the asphalt cut, dropping at the crossing lip.
+  const toe = east.at(east.length, -half - 0.26);
+  curbReturn(surfaces, mass, toe, [142.69, 588.23], courtBank.stations[0](0));
+  gutter(borders.at(-1));
+}
+
 export function northCorners(surfaces, mass) {
   const { path, pave, northCrossings, landings, borders, brick, grass, crossingBed, courtWalk, clay, gutter } = surfaces;
   const plates = [], framed = [];
@@ -143,13 +191,18 @@ export function northCorners(surfaces, mass) {
       const { at } = ramp;
       ramp.at = (t, d) => at(t, d - 1.39);
     }
+    // Set the two warnings on opposite sides of the turning pad.
+    if (id === 1493526848) {
+      warning(framed, ramp, 0.85, 0.5);
+      continue;
+    }
     if ((id === 611704396 && z > 620) || ramp.length < 1.4) continue;
     if (id === 1492978541 || id === 1492978543) warning(framed, ramp);
     else if (id === 1216905205) warning(framed, ramp, 1.41);
     else if (id === 1492977165) warning(plates, ramp, 1.1, z < 523 ? -0.62 : 0.62);
     else if (id === 1492977166 || (id === 613609609 && x > -167)) continue;
-    else if (id === 1493526848) warning(plates, ramp, 1.1, 0.42);
-    else if (id === 1216905209 || id === 1493526850) warning(framed, ramp);
+    else if (id === 1493526847) warning(framed, ramp, x < 140 ? 0.51 : 1.1);
+    else if (id === 1216906647 || id === 1216905209 || id === 1493526850) warning(framed, ramp);
     else warning(plates, ramp);
   }
 
