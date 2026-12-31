@@ -223,7 +223,8 @@ function clockApron(pts, width, brick, walks, landings) {
 export const studioApproach = 1378300056;
 export const studioFront = 47972937;
 
-function studioStreet({ brick, walks, grass, white, yellow, landings }, kerbs, asphalt, mass, shadows) {
+function studioStreet(avenues, kerbs, asphalt, mass, shadows) {
+  const { brick, walks, grass, white, yellow, landings } = avenues;
   const { ring } = building(407403094);
   const { point: p } = edgeFrame(ring[5], ring[6]);
   const section = t => {
@@ -254,9 +255,10 @@ function studioStreet({ brick, walks, grass, white, yellow, landings }, kerbs, a
   // narrow granite edge appears as the taper clears the paving.
   walks.shape([p(-3.1, -2.3), p(11.8, -2.3), p(11.8, 1.7), p(-3.1, 1.7)]);
   brick.shape([p(-5.8, -0.69), p(76, -1.66), p(76, 3.08), p(-4.18, 2.41)]);
-  const lip = t => section(t).east + 0.004 * (t - 13);
+  const lip = t => section(t).east + 0.004 * (t - 13) + 0.14 * Math.max(0, (t - 16) / 56);
   roundedCurb([13, 16, 72].map(t => p(t, lip(t) + 0.16)), kerbs, mass);
   studioPaving(p, lip, landings, shadows);
+  graceStreet(p, avenues, kerbs, asphalt, mass);
   walks.shape([p(3.1, 16.36), p(19.52, 16.36), p(19.52, 20.33), p(3.1, 20.33)]);
   brick.shape([p(-31, 15.24), p(11, 14.6), p(42, 13.6), p(42, 19.84), p(-31, 19.12)]);
   for (const [a, b] of [[0.24, 16.64], [25.88, 31.83], [41.08, 58.84]]) {
@@ -294,6 +296,104 @@ function studioStreet({ brick, walks, grass, white, yellow, landings }, kerbs, a
   }
   grass.shape([p(-24.36, -4.08), p(-12, -4.08), p(-12, -28.61), p(-25.41, -28.61)]);
   walks.ribbon([p(-27.4, -3.03), p(-3.13, -3.03)], 1.74, false);
+}
+
+// North of the studio taper the east walk angles in toward the
+// parking drive. The opposite walk turns into Grace at the zebra.
+// Carry three lanes through the bend, clear of both crossing beds.
+function graceStreet(p, avenues, kerbs, asphalt, mass) {
+  const { borders, brick, landings, white, yellow, downtown, walks, crossingBed, bars } = avenues;
+  const drive = 125.42, grace = 88.44;
+  const axis = t => t < grace ? 8.25 + (grace - t) * 0.004 : 8.25 + (t - grace) * 0.005;
+  const stripe = (layer, a, b, offset, width) => {
+    const at = t => p(t, axis(t) + offset);
+    layer.ribbon(a < grace && b > grace ? [at(a), at(grace), at(b)] : [at(a), at(b)], width, false);
+  };
+  for (const [a, b] of [[60, 77.94], [82.34, 140.12]]) {
+    for (const d of [-0.135, 0.135]) stripe(yellow, a, b, -1.81 + d, 0.115);
+    for (let t = a + 1; t < b - 1; t += 8) stripe(white, t, Math.min(t + 3, b), 1.81, 0.16);
+  }
+
+  // Use the same bank for the granite, asphalt shoulder and scored
+  // paving. The return at the drive ends before the through walk.
+  const lip = (pts, sign) => {
+    kerbs.ribbon(pts, 0.66, false);
+    banks(mass, borders, pts, 0, [sign]);
+  };
+  const east = [[72, 3.36], [77.94, 3.36], [82.34, 3.36], [98.71, 3.09], [120.72, 3.01]];
+  const eastBank = east.map(([t, d]) => p(t, d));
+  lip(eastBank.slice(0, 2), -1);
+  lip(eastBank.slice(2), -1);
+  for (const [l, r] of [[72, 77.94], [82.34, 120.72], [130.12, 140.12]]) {
+    stripe(white, l, r, -4.72, 0.13);
+  }
+  const shoulder = (a, b, d) => [p(a, d), p(b, d)];
+  lip(shoulder(130.12, 140.12, 3.1), -1);
+  for (const dir of [-1, 1]) {
+    const t = drive + dir * 4.7, d = dir < 0 ? 3.01 : 3.1;
+    const turn = curve(p(t, d), p(t - dir * 1.7, d), p(t - dir * 1.7, d - 1.7));
+    kerbs.ribbon(turn, 0.62, false);
+    asphalt.shape([p(t - dir * 2.1, d + 0.45), ...turn]);
+  }
+  const west = [[58.84, 13.96], [76.16, 13.73], [78, 13.53]];
+  lip(west.map(([t, d]) => p(t, d)), 1);
+  lip(shoulder(100, 140.1, 13.49), 1);
+  stripe(white, 58.84, 78, 4.87, 0.13);
+  stripe(white, 100, 140.1, 4.87, 0.13);
+  for (const dir of [-1, 1]) {
+    const x = grace + dir * 3.75;
+    const turn = curve(p(x + dir * 3.9, 13.51), p(x, 13.51), p(x, 17.38));
+    kerbs.ribbon(turn, 0.64, false);
+    asphalt.shape([p(x - dir * 0.42, 13.08), ...turn]);
+  }
+
+  // The retained walk crosses the entire mouth of Grace. Its north
+  // half was paved as sidewalk beyond the old street grid. Continue
+  // the existing 60 cm bars from the central node to the opposite lip.
+  const { pts, width } = plan.paths.find(path => path.id === 1140671176);
+  const cross = edgeFrame(pts[1], pts[0]).point;
+  // Flare the bed into both street edges so the bars never end on
+  // a separate strip of asphalt in the middle of the walking surface.
+  crossingBed.shape([
+    ...curve(p(81.7, 13.51), p(82.54, 13.54), p(82.54, 14.3)),
+    p(82.54, 16.44), ...curve(p(82.54, 17.2), p(84.62, 17.2), p(84.62, 18.41)),
+    ...curve(p(92.05, 18.41), p(92.05, 17.17), p(93.28, 17.03)),
+    ...curve(p(93.28, 14.79), p(93.28, 13.51), p(96.1, 13.51)),
+  ]);
+  for (let t = 0.79; t < 4.94; t += 1.2) {
+    bars.ribbon([cross(t, -width / 2), cross(t, width / 2)], 0.6, false);
+  }
+  // Keep both ends of the Boush zebra clear of the scored panels.
+  crossingBed.shape([
+    ...curve(p(77.94, 3.36), p(78.28, 3.36), p(78.28, 2.23)),
+    ...curve(p(81.75, 2.23), p(81.75, 3.36), p(82.34, 3.36)),
+    p(82.34, 13.51), p(81.92, 15.28), p(78.4, 15.28), p(78, 13.53),
+  ]);
+
+  // Through flags continue from the existing studio frontage. Widen
+  // the paving back to the glass under the projecting brick volume.
+  brick.shape([p(71.9, -4.48), p(113.76, -4.48), p(121, -0.8), p(121, 3.11), p(71.9, 3.36)]);
+  const sill = -0.26;
+  for (let i = 1; i < east.length; i++) {
+    const [a, start] = east[i - 1], [b, end] = east[i];
+    const left = i === 2 ? 2.25 : start, right = i === 2 ? 2.25 : end;
+    const width = (left + right) / 2 - sill;
+    landings.push({ length: b - a, width, files: 2, at(t, d) {
+      const edge = left + (right - left) * t / (b - a);
+      return p(a + t, sill + (edge - sill) * (0.5 + d / width));
+    } });
+  }
+  for (const [a, b, back] of [[68.09, 83.2, -2.96], [83.2, 108.6, -4.46]]) {
+    const width = sill - back;
+    landings.push({ length: b - a, width, files: 2, at: (t, d) => p(a + t, back + width / 2 + d) });
+  }
+  const westWalk = plan.paths.find(path => path.id === 400661301);
+  const flags = westWalk.pts.slice(0, 4).reverse();
+  brick.shape([p(41.08, 13.7), p(78, 13.53), p(82.69, 15.52), p(82.69, 18.84), p(41.08, 18.84)]);
+  walks.ribbon(flags, westWalk.width, false);
+  panels(downtown, flags, westWalk.width);
+  const north = plan.paths.find(path => path.id === 400665800);
+  panels(downtown, north.pts.slice(2, 4), north.width);
 }
 
 // Fit the two files of flags to the changing width of the Boush walk.
