@@ -1,31 +1,39 @@
 import { FRONTAGE as t } from '../materials.js';
-import { brickFace, face, lights } from './StreetFront.js';
+import { doors } from './NorthTrim.js';
+import { balcony, brickFace, face, lights } from './StreetFront.js';
+
+// Carry a single course spacing through the reveals and around corners.
+function laps(wall, l, r, base, low, high, skin = 0) {
+  for (let v = base + 0.236; v < high - 0.016; v += 0.236) {
+    if (v > low) wall.panel(l, r, v, v + 0.016, t.cornice, skin + 0.008);
+  }
+}
 
 // Origin Circle, Virginia Housing Kindred study, p. 143. The pale
 // corner folds between two brick wings. Single return lights and
 // wider paired windows meet behind a narrow strip of cladding.
-function bay(mass, brick, glass, a, b, floor, base, top, index) {
+function bay(mass, brick, glass, a, b, floor, base, top, index, { finish, single, cuts } = {}) {
   const wall = face(mass, a, b);
   const { point, length: w, band } = wall;
   const centre = index === 1 || index === 2;
-  const masonry = !centre && floor < 3;
-  const tone = masonry ? t.masonry[0] : t.lintel;
+  const tone = finish ?? (!centre && floor < 3 ? t.masonry[0] : t.lintel);
+  const masonry = tone !== t.lintel;
+  const skin = cuts && !masonry ? 0.022 : 0;
   const sill = base + (centre ? 0.4 : floor ? 0.75 : 0.98);
   const head = base + (floor ? 2.73 : 3.04);
-  const single = index === 1 || w < 2;
+  single ??= index === 1 || w < 2;
   const left = centre ? 0.21 : (w - (single ? 1.03 : 2.07)) / 2, right = w - left;
   const depth = 0.15;
+  if (cuts) cuts.push(point(left), point(left, -depth), point(right, -depth), point(right));
 
   // Carry the running bond across the four sides of the opening.
   // On the lighter panels, break the lap lines at the actual jambs.
   function fill(l, r, y, h) {
-    band(l, r, y, h, 0, tone, -depth);
+    band(l, r, y, h, skin, tone, -depth);
     if (masonry) {
       brickFace(brick, point(l), point(r), h, tone, y, { offset: l, rise: y });
     } else {
-      for (let v = base + 0.236; v < h - 0.016; v += 0.236) {
-        if (v > y) wall.panel(l, r, v, v + 0.016, t.cornice, 0.008);
-      }
+      laps(wall, l, r, base, y, h, skin);
     }
   }
   fill(0, w, base, sill);
@@ -84,6 +92,13 @@ export function woodCorner({ mass, brick }, glass, ring) {
   slab(outline(1.42, 0.42), 14.55, 14.62, t.roofs[2]);
 }
 
+function mitre(east, south) {
+  const [x, z] = south.point(0);
+  const [u, v] = east.point(east.length, 1), [p, q] = south.point(0, 1);
+  const scale = 1 / (1 + (u - x) * (p - x) + (v - z) * (q - z));
+  return d => [x + d * (u + p - 2 * x) * scale, z + d * (v + q - 2 * z) * scale];
+}
+
 // Origin Circle's southeast stair turns the corner in a dark glazed
 // strip. Intersect the two wall offsets at each change in projection
 // so the metal spandrels and the projecting cap meet on the same mitre.
@@ -91,9 +106,7 @@ export function originStair({ mass, brick }, glass, east, south) {
   const w = 5.42;
   const a = east.point(east.length - w), b = south.point(w);
   const [x, z] = south.point(0);
-  const [u, v] = east.point(east.length, 1), [p, q] = south.point(0, 1);
-  const scale = 1 / (1 + (u - x) * (p - x) + (v - z) * (q - z));
-  const join = d => [x + d * (u + p - 2 * x) * scale, z + d * (v + q - 2 * z) * scale];
+  const join = mitre(east, south);
   const turn = (d, base, top, tone, back = -0.24) => {
     const rim = [east.point(east.length - w, d), join(d), south.point(w, d),
       south.point(w, back), join(back), east.point(east.length - w, back)];
@@ -145,4 +158,160 @@ export function originStair({ mass, brick }, glass, east, south) {
       { base, top, tone: t.slate, soffit: true, edges: false });
   }
   return { eastEnd: a, southStart: b, width: w };
+}
+
+// Wood and Posey share the corner's pale lap siding and red brick.
+// Across the drive the buff brick continues past the top windows.
+// Cut only the ground openings into the original footprint. Above
+// them the masonry steps out over a continuous recessed backing.
+export function originFronts(shops, glass, ring) {
+  const { mass, brick } = shops;
+  const red = t.masonry[0], buff = t.masonry[3], pale = t.lintel;
+  const levels = [0, 3.68, 7.06, 10.4, 14.38];
+  function front(a, b, groups) {
+    const f = face(mass, a, b), cuts = [a];
+    const { point, band } = f;
+    let start = 0;
+    for (const [end, finish, panes = [2]] of groups) {
+      const stop = end || f.length;
+      const pitch = (stop - start) / panes.length;
+      if (finish === 'entry' || finish === 'porch') {
+        shelteredBay(mass, glass, f, start, stop, finish === 'entry', cuts);
+        start = stop;
+        continue;
+      }
+      const drive = finish === 'drive';
+      const tone = drive ? buff : finish;
+      const depth = tone === pale ? 0.42 : 0.62;
+      const eave = tone === red ? 1.42 : depth + 0.39;
+      if (drive) serviceGate(shops, f, start, stop, cuts);
+      band(start, stop, 3.68, 14.38, depth - 0.15, tone, -0.21);
+      for (const [j, count] of panes.entries()) {
+        const l = start + j * pitch, r = l + pitch;
+        for (let floor = drive ? 1 : 0; floor < 4; floor++) {
+          const d = floor ? depth : 0;
+          const finish = floor === 3 && tone === red ? pale : tone;
+          bay(mass, brick, glass, point(l, d), point(r, d), floor, levels[floor], levels[floor + 1],
+            tone === pale && panes.length === 1 ? count : 0,
+            { finish, single: count === 1, cuts: floor ? null : cuts });
+        }
+      }
+      band(start, stop, 3.58, 3.68, depth + 0.025, t.slate, -0.18);
+      if (tone === red) band(start, stop, 10.32, 10.4, depth + 0.055, t.slate);
+      const cap = drive ? 14.94 : 14.38;
+      if (drive) {
+        band(start, stop, 14.38, cap, depth, tone, -0.21);
+        brickFace(brick, point(start, depth), point(stop, depth), cap, tone, 14.38, { rise: 14.38 });
+      }
+      band(start, stop, 13.88, cap, -0.21, t.cornice, -1.28);
+      band(start, stop, cap, cap + 0.17, eave, t.tires, -1.28);
+      band(start, stop, cap + 0.17, cap + 0.24, eave, t.roofs[2], -1.28);
+      start = stop;
+    }
+    return cuts;
+  }
+
+  // The intermediate survey node is the driveway axis. Run the
+  // lintel across it, on the chord between the two outside piers.
+  const posey = front(ring[1], ring[3], [
+    [3.4, pale], [11.6, red, [1, 2]], [15.3, 'porch'], [23.4, pale, [2, 1]],
+    [27, 'porch'], [34.7, buff, [1, 2]], [39.25, 'entry'], [43.75, buff],
+    [50.7, 'drive', [2, 1]], [54.8, buff], [58.2, 'porch'], [0, pale],
+  ]);
+  const entrance = front(ring[3], ring[4], [[0, 'entry']]);
+  const garden = front(ring[4], ring[5], [[0, red, [2, 1]]]);
+  const gable = front(ring[5], ring[6], [[0, red, [1, 2]]]);
+  const porch = front(ring[6], ring[7], [[0, 'porch']]);
+  const turn = front(ring[7], ring[8], [[5.7, red, [2, 1]], [0, pale]]);
+  const end = front(ring[8], ring[9], [[1.74, pale, [1]], [0, red]]);
+  const wood = front(ring[9], ring[10], [[3.1, pale], [11.3, red, [1, 2]],
+    [15, 'porch'], [23.2, pale, [2, 1]], [26.8, 'porch'], [0, pale]]);
+  // The projecting walls leave three open corners above the plinth.
+  // Wrap both the bond and the lap lines around the same mitres.
+  for (const i of [5, 8, 9]) {
+    const before = face(mass, ring[i - 1], ring[i]), after = face(mass, ring[i], ring[i + 1]);
+    const joint = mitre(before, after);
+    const wrap = (d, base, top, tone) => {
+      const rim = [before.point(before.length, d), joint(d), after.point(0, d), ring[i]];
+      mass.block(rim, { base, top, tone, soffit: true, edges: false });
+      return rim;
+    };
+    const depth = i === 5 ? 0.62 : 0.42;
+    wrap(depth + 0.025, 3.58, 3.68, t.slate);
+    const rim = wrap(depth, 3.68, i === 5 ? 10.32 : 14.38, i === 5 ? red : pale);
+    for (const j of [0, 1]) {
+      if (i === 5) brickFace(brick, rim[j], rim[j + 1], 10.32, red, 3.68, { rise: 3.68 });
+      const wall = face(mass, rim[j], rim[j + 1]);
+      for (let floor = i === 5 ? 3 : 1; floor < 4; floor++) {
+        laps(wall, 0, wall.length, levels[floor], levels[floor], levels[floor + 1]);
+      }
+    }
+    if (i === 5) {
+      wrap(depth + 0.055, 10.32, 10.4, t.slate);
+      wrap(depth, 10.4, 14.38, pale);
+    }
+    const eave = i === 5 ? 1.42 : depth + 0.39;
+    wrap(eave, 14.38, 14.55, t.tires);
+    wrap(eave, 14.55, 14.62, t.roofs[2]);
+  }
+  return [ring[0], ...posey, ...entrance, ...garden, ...gable, ...porch,
+    ...turn, ...end, ...wood, ...ring.slice(10)];
+}
+
+// The two entrance walks end under flat metal hoods. The balcony
+// stacks have a deeper shadow line behind the pale dividing fins.
+function shelteredBay(mass, glass, { point, band }, l, r, entry, cuts) {
+  const left = l + 0.16, right = r - 0.16;
+  const depth = entry ? 1.08 : 0.48;
+  const back = face(mass, point(l, -depth), point(r, -depth));
+  const w = r - l;
+  cuts.push(point(left), point(left, -depth), point(right, -depth), point(right));
+  for (const edge of [l, right]) band(edge, edge + 0.16, 0, 13.91, 0.039, t.lintel, -depth);
+  for (const edge of [left, right - 0.045]) band(edge, edge + 0.045, 0, 13.91, 0.035, t.cornice, -depth);
+  band(left, right, 0, 0.036, 0.06, t.precast, -depth);
+  lights(glass, back, 0.16, w - 0.16, 0.023, 3.08, entry ? 4 : 3, t.tires);
+  back.band(0.16, w - 0.16, 2.4, 2.49, 0.12, t.silver);
+  if (entry) doors(back, w / 2, 1.02, t.silver);
+  band(l, r, 3.08, 3.68, 0, t.recess, -depth);
+  if (entry) {
+    band(l, r, 3.12, 3.23, 2.03, t.lintel, -depth);
+    band(l, r, 3.23, 3.48, 2.08, t.slate, -depth);
+  }
+  for (const [i, y] of [3.73, 7.06, 10.39].entries()) {
+    const span = entry ? w - 0.58 : 2.12;
+    lights(glass, back, (w - span) / 2, (w + span) / 2, y + 0.1, y + 2.72, entry ? 3 : 2, t.tires, i);
+    back.band((w - span) / 2, (w + span) / 2, y + 2.09, y + 2.17, 0.104, t.slate);
+    if (entry) {
+      band(left, right, y + 2.72, y + 3.43, -0.36, t.slate, -depth);
+    } else {
+      balcony(back, w / 2, w - 0.46, y, 1.56);
+      band(left, right, y - 0.19, y - 0.04, 1.23, t.slate, 1.16);
+    }
+  }
+  if (!entry) for (const edge of [l, right]) band(edge, edge + 0.16, 3.54, 13.74, 1.23, t.lintel);
+  band(l, r, 13.71, 14.04, entry ? 0.24 : 1.3, t.lintel, -1.24);
+  band(l, r, 14.04, 14.23, entry ? 0.37 : 1.37, t.tires, -1.24);
+}
+
+// The mapped service spur ends under the buff wing. Keep the grille
+// in shadow behind the lintel and the guides inside the jambs.
+function serviceGate({ mass, brick }, { point, band }, l, r, cuts) {
+  const depth = 3.26, a = l + 0.33, b = r - 0.33;
+  cuts.push(point(a), point(a, -depth), point(b, -depth), point(b));
+  for (const [u, v] of [[l, a], [b, r]]) {
+    brickFace(brick, point(u), point(v), 3.09, t.masonry[3], 0, { offset: -v });
+    band(u, v, 0, 0.38, 0.045, t.cornice);
+  }
+  band(a, b, 0, 0.045, 0.12, t.roofs[1], -depth);
+  band(a, b, 2.95, 3.09, -0.07, t.tires, -depth);
+  for (const x of [a + 1.4, b - 1.4]) band(x - 0.63, x + 0.63, 2.89, 2.95, -0.6, t.lintel, -0.81);
+  band(l, r, 3.09, 3.68, 0.05, t.precast, -depth);
+  const gate = face(mass, point(a, -depth), point(b, -depth));
+  gate.panel(0, b - a, 0.04, 2.95, t.tires, 0.04);
+  for (let y = 0.14; y < 2.95; y += 0.23) gate.panel(0, b - a, y, y + 0.042, t.slate, 0.065);
+  for (const x of [0.25, (b - a) / 2, b - a - 0.25]) gate.band(x - 0.044, x + 0.044, 0.04, 2.95, 0.135, t.recess);
+  for (const u of [a, b - 0.14]) {
+    band(u, u + 0.14, 0.016, 3.09, -0.09, t.slate, -depth);
+    band(u, u + 0.14, 0.016, 0.92, -0.14, t.shop, -0.34);
+  }
 }

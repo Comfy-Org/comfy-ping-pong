@@ -4,6 +4,7 @@ import { airBank } from './EastRoofs.js';
 import { STREET } from './Podium.js';
 import { reunionCorner, reunionEntry } from './Reunion.js';
 import { balcony, brickFace, face, lights } from './StreetFront.js';
+import { originFronts } from './WoodCorner.js';
 import { roofSheets } from './parts.js';
 
 const { slate, lintel, masonry, recess, silver, roofs, tires, precast } = FRONTAGE;
@@ -147,7 +148,8 @@ export function kindred(shops, building, glass, decks, shadows) {
       portals[i] = reunionEntry(mass, glass, face(mass, ring[i], ring[i + 1]), x);
     }
   }
-  const walls = reunion ? ring.flatMap((p, i) => [p, ...(portals[i]?.inset ?? [])]) : ring;
+  const walls = reunion ? ring.flatMap((p, i) => [p, ...(portals[i]?.inset ?? [])])
+    : originFronts(shops, glass, ring);
   mass.block(walls, { top: 13.9, tone: slate, roof: roofs[1], edges: false });
   if (reunion) roofSheets(decks, ring, 13.92, 0, 1.85);
   else originDeck(decks, ring, 9);
@@ -158,7 +160,7 @@ export function kindred(shops, building, glass, decks, shadows) {
     const [x, z] = a, [u, v] = b;
     shadows.pad((x + u) / 2, STREET, (z + v) / 2, Math.hypot(u - x, v - z),
       0.18, Math.atan2(z - v, u - x), 0.58);
-    kindredElevation(shops, glass, a, b, reunion, groups);
+    if (groups.length) kindredElevation(shops, glass, a, b, reunion, groups);
   };
   if (reunion) {
     const corner = reunionCorner(mass, glass, decks, ring);
@@ -182,16 +184,8 @@ export function kindred(shops, building, glass, decks, shadows) {
     airBank(mass, face(mass, ring[4], ring[5]), 12.6, 8.2, 13.92, 2);
   } else {
     side(0, [0, 'brick', 2]);
-    side(1, [3.4, 'panel'], [11.6, 'brick', 2], [15.3, 'porch'], [23.4, 'panel', 2],
-      [27, 'porch'], [36.9, 'buff', 2], [41, 'entry'], [0, 'buff', 2]);
-    side(2, [7.5, 'buff', 2], [10.9, 'porch'], [0, 'panel']);
-    side(3, [0, 'entry']);
-    side(4, [0, 'brick', 2]);
-    side(5, [0, 'panel']);
-    side(6, [0, 'porch']);
-    side(7, [5.7, 'brick'], [0, 'panel']);
-    side(8, [3.1, 'panel'], [0, 'brick']);
-    side(9, [3.1, 'panel'], [11.3, 'brick', 2], [15, 'porch'], [23.2, 'panel', 2], [26.8, 'porch'], [0, 'panel']);
+    // The recessed fronts already have walls. Retain their ground shadows.
+    for (let i = 1; i < 10; i++) side(i);
     side(10, [8.4, 'brick', 2], [0, 'buff', 2]);
     crowns(mass, decks, face(mass, ring[9], ring[10]), false);
   }
