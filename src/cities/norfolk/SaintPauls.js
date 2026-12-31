@@ -1364,7 +1364,10 @@ function courtLane(roads, { walks, grass, brick, downtown, borders, trees, landi
   grass.shape(island);
   rim([island[0], ...island.slice(1).reverse(), island[0]]);
   [[177.5, 191], [182.5, 206.8], [257.46, 234.6]].forEach((at, i) => {
-    trees.push({ id: -78130 - i, at, size: 1.09, spreading: true, clearance: 4.28 });
+    // Open mulch in the wider islands. Keep the first crown narrow
+    // against the brick end wall, retaining all three trunk centres.
+    trees.push({ id: -78130 - i, at, size: i ? 1.09 : 0.8, clearance: 4.28,
+      boulevard: { verge: true, court: true, radius: 0.93, turn: 0 } });
   });
 
   // Keep a clear passage between the two brick ends. The strips of
@@ -1550,10 +1553,18 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
     // Plant in the curb strip, clear of the full sidewalk and the
     // crossing flare at Freemason. Stagger the crowns off the entries.
     const sites = j === 1 ? [14, 35] : [8.6, 30];
-    sites.forEach((t, i) => trees.push({
-      id: -78100 - j * 10 - i, at: edge.point(t, 1.81), size: i === 1 ? 1.04 : 0.97,
-      clearance: i === 1 ? 5.15 : 4.65,
-    }));
+    // At the tightest site the trunk centre is 36 cm from the kerb
+    // and 61 cm from the flags. Align the beds to the walk and turn
+    // the two longest roots down the strip, clear of the metal edge.
+    const [a, b] = walk[j], [c, d] = walk[j + 1];
+    sites.forEach((t, i) => {
+      const turn = Math.atan2(b - d, c - a) + i * Math.PI;
+      trees.push({
+        id: -78100 - j * 10 - i, at: edge.point(t, 1.81), size: i ? 1.04 : 0.97,
+        clearance: i ? 5.15 : 4.65, branchTurn: turn + Math.PI / 8,
+        boulevard: { verge: true, court: true, narrow: true, turn },
+      });
+    });
     const span = link(at, 4.16, edge, -1.2);
     // Stone courts below the cantilevered decks with a narrower
     // central link to the public walk.
