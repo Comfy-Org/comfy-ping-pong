@@ -159,7 +159,8 @@ test('Granby fittings cull independently and retain hysteresis through their las
   await chunks.preloadIds([id]);
   assert.equal(chunks.get('saint-pauls-fittings'), undefined);
   const { group } = chunks.get(id);
-  const { instanceLOD, perPass } = isolateChunk(chunks, id);
+  const { instanceLOD, perPass, separate } = isolateChunk(chunks, id);
+  assert.equal(separate, true);
   assert.equal(perPass, true);
   const [grates, beds, posts] = group.children;
   for (const [mesh, limit, last] of [[grates, 'far', 2], [beds, false, 0], [posts, 'mid', 1]]) {
@@ -1678,6 +1679,63 @@ test('both railing sections can stop at mid without losing any far-tier vertex r
       const [, mid, far] = levelsThrough(mesh.geometry, 2);
       assert.equal(mid, far, mesh.name);
     }
+  }
+});
+
+test('waterfront castings hold compact indices across small reversals and cull the light independently', async () => {
+  for (const id of ['railings-granby', 'railings-quay', 'lamps-downtown']) {
+    const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+    const chunks = streetChunks({ group: scene, colliders: [] }, new Shadows());
+    const { group } = await chunks.preloadId(id);
+    const { box } = isolateChunk(chunks, id);
+    const [row, bands] = group.children;
+    const [near, mid] = levelsThrough(row.geometry, 1);
+    assert.ok(mid.index.count < near.index.count);
+    const matrix = new Matrix4();
+    row.getMatrixAt(0, matrix);
+    const { x, z } = new Vector3().setFromMatrixPosition(matrix);
+    const top = near.boundingBox.max.y + matrix.elements[13];
+    for (const [height, expected] of [[1, near], [43, near], [45, mid], [21, mid], [19, near]]) {
+      chunks.update({ x, y: top + height, z }, box);
+      assert.equal(row.geometry, expected, id);
+    }
+    if (id === 'lamps-downtown') {
+      const [original, , far] = levelsThrough(bands.geometry, 2);
+      for (const [height, expected] of [[91, original], [93, far], [69, far], [67, original]]) {
+        chunks.update({ x, y: top + height, z }, box);
+        assert.equal(bands.geometry, expected);
+      }
+    }
+
+    // View the first casting while the sun covers the opposite end.
+    const last = row.instanceMatrix.count - 1;
+    row.getMatrixAt(last, matrix);
+    const target = new Vector3().setFromMatrixPosition(matrix);
+    camera.position.set(x, 1, z + 6);
+    camera.updateMatrixWorld();
+    light.castShadow = true;
+    light.target.position.copy(target);
+    light.position.copy(target).z += 10;
+    light.updateMatrixWorld();
+    light.target.updateMatrixWorld();
+    light.shadow.updateMatrices(light);
+    const stop = chunks.watch(scene, camera, light);
+    scene.onBeforeRender({ isWebGLRenderer: true, shadowMap: { enabled: true } }, scene, camera);
+    const combined = row.count;
+    row.onBeforeShadow(null, row, camera, light.shadow.camera);
+    assert.ok(row.count > 0 && row.count < combined, id);
+    const actual = new Matrix4();
+    row.getMatrixAt(row.count - 1, actual);
+    assert.ok(actual.equals(matrix));
+    row.onAfterShadow(null, row, camera, light.shadow.camera);
+    assert.equal(row.count, combined);
+    row.onBeforeRender(null, scene, camera);
+    assert.ok(row.count > 0 && row.count < combined, id);
+    row.getMatrixAt(0, actual);
+    assert.equal(actual.elements[12], x);
+    assert.equal(actual.elements[14], z);
+    row.onAfterRender(null, scene, camera);
+    stop();
   }
 });
 
