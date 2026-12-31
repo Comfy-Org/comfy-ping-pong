@@ -123,7 +123,9 @@ function shoulder(a, b, c, d, count) {
 
 // Carry the tangent at the south end of the crossing into the turn
 // towards Charlotte. The first six stones run past the stair apron.
-const stairBend = shoulder([-91.02, 65.86], [-89.18, 73.86], [-84.85, 85.8], [-82.54, 93.8], 17);
+const westLip = d => [-81.22 + (d - 1.6) * 1.32 / 4.6, 96.8 + d];
+const stairBend = [...shoulder([-91.02, 65.86], [-89.18, 73.86], [-84.85, 85.8], [-82.54, 93.8], 17),
+  westLip(-1.6)];
 
 // Fold a shallow concrete channel against the curb face. Taper the
 // channel to a narrow end before each granite sill, leaving the ladder flush.
@@ -160,14 +162,13 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
   const approach = shoulder([-107.86, 69.42], [-104.8, 79.3], [-102.86, 87.8], [-101.95, 95.6], 14);
   const radius = shoulder([-101.48, 99.92], [-101.38, 100.86], [-103.12, 100.98], [-104.7, 100.98], 10);
   const west = [...approach, ...radius, [-108.32, 100.98], [-110.22, 101.01]];
-  // Turn the terrace-side gutter gradually into Charlotte. Fit the
-  // curve to the last straight on Monticello and the first lane on
-  // Charlotte, keeping both crosswalk heads on the low part of the fan.
-  const bend = Array.from({ length: 17 }, (_, i) => {
-    const t = i / 16, s = 1 - t;
-    return [-81.22 * s * s - 2 * 79.51 * s * t - 73.37 * t * t, 104.32 - 5.92 * s * s];
-  });
-  const east = [...stairBend, ...bend, [-70, 104.32]];
+  // End the straight on the actual ramp edge. The short arc between
+  // the crossings leaves on the Monticello tangent and comes out
+  // square to Charlotte before the second dropped sill.
+  const southLip = d => [-74.56 + d, 104.32];
+  const bend = shoulder(westLip(1.6), [-80.17, 102.06], [-78.94, 104.32], southLip(-1.6), 16);
+  const exit = Array.from({ length: 5 }, (_, i) => southLip(1.6 + 2.96 * i / 4));
+  const east = [...stairBend, ...bend, ...exit];
   // The inside of the Tide bend opens onto two separate crossings.
   // Swing the lane out from Charlotte on a tangent and meet the
   // surveyed west bank of Monticello before the second landing.
@@ -223,9 +224,15 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
   const bank = terraceCurb(east);
   const cornerStart = stairBend.length;
   sidewalkCurb(mass, bank.slice(0, cornerStart), 0.3, false, true);
-  // Keep the clay border continuous around the fan, but lift only the
-  // nose between the two zebra heads. Splay each apron to its own curb.
-  sidewalkCurb(mass, bank.slice(cornerStart + 1, cornerStart + 13), 0.3);
+  // Feed the gutter down to the two crossings without running a
+  // raised strip across either landing. Continue past the second
+  // sill to meet the straight terrace curb at the same height.
+  const arc = bank.slice(cornerStart, cornerStart + bend.length);
+  const tail = bank.slice(cornerStart + bend.length);
+  sidewalkCurb(mass, arc, 0.3);
+  sidewalkCurb(mass, tail, 0.3, true, false);
+  stairGutter(mass, arc);
+  stairGutter(mass, tail);
   borders.push({ stations: bank, width: 0.3 });
   // Start on the outside mitres of the mapped walk. The west apron
   // straddles a turn, the south one fills a single diagonal panel.
@@ -233,15 +240,14 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
   landings.push({ length: westRun, width: 3.2, at(t, d) {
     const u = t / westRun;
     const walk = -79.173 + (d < 0 ? 0.414 : 0.624) * d;
-    const lip = -81.22 + (96.8 + d - 98.4) * 1.32 / 4.6;
-    return [walk + (lip - walk) * u, 97.088 + d - 0.288 * u];
+    const [x, z] = westLip(d);
+    return [walk + (x - walk) * u, z + 0.288 * (1 - u)];
   } });
   landings.push({ length: southRun, width: 3.2, at(t, d) {
     const u = t / southRun;
     const x = -74.861 + 0.761 * d, z = 102.286 + 0.221 * d;
-    const lip = -74.56 + d;
-    const depth = 104.32 - 0.05 * Math.min(0, lip + 73.37) ** 2;
-    return [x + (lip - x) * u, z + (depth - z) * u];
+    const [a, b] = southLip(d);
+    return [x + (a - x) * u, z + (b - z) * u];
   } });
   brick.shape([[-94.39, 45.44], [-88.7, 42], [-83.2, 68], [-64.23, 73.92],
     [-59.25, 96], [-50.57, 96], [-50.57, 102.3], [-70, 102.3], ...east.slice().reverse()]);
