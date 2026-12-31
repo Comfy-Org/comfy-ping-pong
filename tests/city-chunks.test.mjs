@@ -2941,6 +2941,29 @@ test('compact runs hold their own tier across gaps, slot moves, turns and camera
   assert.equal(source.index, null);
 });
 
+test('equal range remaps skip uploads in either tier order while retaining return hysteresis', () => {
+  for (const first of [15, 30]) {
+    const positions = [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 1];
+    const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+    const chunks = new CityChunks(new Group(), []);
+    chunks.addStatic('slabs', mesh, { cameraOnly: true, cullRanges: 'compact',
+      rangeLOD: { midAt: 10, farAt: 20, hysteresis: 2, returnHysteresis: 3 } });
+    const { index } = mesh.geometry;
+    chunks.update(at(-first));
+    assert.deepEqual([...index.array], [0, 1, 2, 0, 2, 5]);
+    const version = index.version;
+    index.clearUpdateRanges();
+    for (const distance of [30, 15, 30, 17, 8]) {
+      chunks.update(at(-distance));
+      assert.equal(index.version, version);
+      assert.deepEqual(index.updateRanges, []);
+    }
+    chunks.update(at(-7));
+    assert.equal(index.version, version + 1);
+    assert.deepEqual([...index.array], [0, 1, 2, 3, 4, 5]);
+  }
+});
+
 test('range reuse stays within a clipped draw and leaves collapsed faces and indexed sources intact', () => {
   const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
     -1, 0, 0, -2, 0, 0, -3, 0, 0,

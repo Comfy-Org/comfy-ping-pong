@@ -535,17 +535,29 @@ function rangeTiers(geometry, boxes, ArrayType, lod) {
   const previous = new Array(boxes.length);
   const mid = new Array(boxes.length), far = new Array(boxes.length);
   return {
-    slots: new Uint8Array(boxes.length),
-    level(i, position, y) {
+    slots: new Array(boxes.length).fill(null),
+    indices(i, first, length, position, y) {
       const distance = distanceToBox(boxes[i], position, y, lod.farAt + lod.hysteresis);
-      return previous[i] = levelAt(distance, previous[i], lod);
-    },
-    indices(i, first, length, level) {
+      const level = levelAt(distance, previous[i], lod);
+      previous[i] = level;
+      if (!level) return null;
       const cache = level === 1 ? mid : far;
-      if (cache[i] === undefined) cache[i] = match(first, length, level);
+      if (cache[i] === undefined) {
+        const remap = match(first, length, level);
+        const other = level === 1 ? far[i] : mid[i];
+        // On many runs the wider search finds no extra matches. Compare
+        // once, then equal references also skip uploads on tier changes.
+        cache[i] = remap && other && sameIndices(remap, other) ? other : remap;
+      }
       return cache[i];
     },
   };
+}
+
+// Both searches preserve the source range's exact length.
+function sameIndices(a, b) {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
 
 // Camera-only batches can also skip gaps between visible runs. Keep one
@@ -634,8 +646,9 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
         }
         const length = boundaries ? boundaries[i + 1] - boundaries[i] : i === tail ? tailLength : step;
         const skipped = i - slot;
-        const level = tiers ? tiers.level(i, camera, y) : 0;
-        if ((tiers && tiers.slots[slot] !== level) || (offsets?.[slot] ?? 0) !== skipped ||
+        const from = boundaries ? boundaries[i] : start + i * step;
+        const remap = tiers && tiers.indices(i, from, length, camera, y);
+        if ((tiers && tiers.slots[slot] !== remap) || (offsets?.[slot] ?? 0) !== skipped ||
             (destinations && (slot >= validSlots || destinations[slot] !== next))) {
           if (!offsets) {
             offsets = slotArray(boxes.length);
@@ -644,9 +657,7 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
           }
           offsets[slot] = skipped;
           if (destinations) destinations[slot] = next;
-          const from = boundaries ? boundaries[i] : start + i * step;
-          if (tiers) tiers.slots[slot] = level;
-          const remap = level && tiers.indices(i, from, length, level);
+          if (tiers) tiers.slots[slot] = remap;
           if (remap) data.set(remap, next);
           else if (runs) {
             // Cache a view only on the first bulk copy of this source range.
