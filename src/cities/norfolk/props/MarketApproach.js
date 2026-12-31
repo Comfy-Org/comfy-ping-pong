@@ -1,3 +1,4 @@
+import { FRONTAGE } from '../materials.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Quarter circles shared by the asphalt cut, granite and planting.
@@ -26,28 +27,59 @@ function divider(start, end) {
     ...tip(end, 1), ...neck(end, -1, -1), ...neck(start, -1, 1).reverse()];
 }
 
+// Follow the same mitres as the kerb around the service entrance.
+// Let the concrete dish disappear into the asphalt at the two
+// lowered ends of the pedestrian crossing.
+function courtGutter(mass, stations, crossing) {
+  const pan = stations.map(at => {
+    const taper = Math.max(0.09, Math.min(1, Math.abs(at(0)[1] - crossing) / 2.4));
+    return d => at(-d * taper);
+  });
+  for (let j = 1; j < pan.length; j++) {
+    const a = pan[j - 1], b = pan[j];
+    const strip = (l, r) => [a(l), b(l), b(r), a(r)];
+    const bed = strip(0, 0.28);
+    mass.loft(bed, bed, 0, 0.009, FRONTAGE.roofs[1], { cap: true });
+    mass.loft(strip(0, 0.17), strip(0, 0.035), 0.009, 0.037, FRONTAGE.cornice, { cap: true });
+  }
+}
+
 // The paired service lanes meet beside the east apron. Follow their
 // common throat into the paved court, leaving the diagonal sidewalk
 // and the quay side of the lot open at grade.
-export function marketApproach(roads, { downtown, borders, white, bars, walks }, mass, kerbs, roadway, turf) {
+export function marketApproach(roads, { downtown, borders, white, yellow, bars, walks }, mass, kerbs, roadway, turf) {
   // Open the through-road kerb between the Granby landing and
   // the refuge. The market court below it supplies the turning lane.
   roadway.ribbon([[-77.9, 981.36], [-63.38, 980.05]], 0.62, false);
 
   const mouth = roads.find(r => r.id === 273673629).pts.at(-1);
-  const turn = [mouth, [100.9, 986.7], [102.2, 989.8], [102.7, 993], [102.7, 1005]];
-  turf.shape([[108, 979], [137, 978], [137, 1072], [102, 1072]]);
+  // The paired approach from Waterside Drive already fills the
+  // throat as far as the dogleg. Ease the west wall onto the long
+  // tangent, keeping the last surveyed lane width through the turn.
+  const flare = Array.from({ length: 9 }, (_, j) => {
+    const t = 1 - j / 8;
+    return [98 - 0.7 * t * t * (3 - 2 * t), 992 + 7 * t];
+  });
+  // Follow the flare back to the service crossing. The lawn rounds
+  // both corners within the brick margin, clear of the through path.
+  const lawn = [[108.64, 989.69], [107.6, 989.38], [106.46, 988.65], [105.56, 987.42],
+    [104.51, 984.16], [104.41, 982.75], [104.8, 981.35], [105.72, 980.13],
+    [114.6, 974.17], [116.42, 973.39], [118.08, 973.15],
+    ...bend(128.66, 976.42, 4.04, -1), [132.7, 1027.4]];
+  turf.shape([...lawn, [132.7, 1072], [102, 1072], [108.64, 994]]);
+  banks(mass, borders, lawn, 0, [-1]);
   // Carry the returns from Waterside Drive around all four corners.
   // Split both long runs at the same transverse joint on the walk.
   const left = 97.3, right = 131, north = 1027.4, south = 1031.6;
-  const west = [[left, north], [left, 995], [98, 992]];
-  const upper = [[107, 990], ...bend(126, 995, 5, -1), [right, north]];
-  const lower = [[right, south], ...bend(126, 1064, 5, 0),
-    ...bend(102.3, 1064, 5, 1), [left, south]];
+  const west = [[left, north], [left, north - 2.4], ...flare];
+  const upper = [[107, 990], ...bend(126, 995, 5, -1), [right, north - 2.4], [right, north]];
+  const lower = [[right, south], [right, south + 2.4], ...bend(126, 1064, 5, 0),
+    ...bend(102.3, 1064, 5, 1), [left, south + 2.4], [left, south]];
   const perimeter = [...west, [100.2, 990], ...upper, ...lower];
   for (const edge of [west, upper, lower]) {
     kerbs.ribbon(edge, 0.58, false);
     banks(mass, borders, edge, 0, [1]);
+    courtGutter(mass, borders.at(-1).stations, edge === lower ? south : north);
   }
   const islands = [divider(997, 1025.6), divider(1033.4, 1062)];
   for (const ring of islands) {
@@ -55,7 +87,15 @@ export function marketApproach(roads, { downtown, borders, white, bars, walks },
     banks(mass, borders, loop, 0, [-1]);
     kerbs.ribbon(loop, 0.72, false);
   }
-  roadway.ribbon(turn, 5.1);
+  // A single paint line separates the two turning movements.
+  // Start below the fork and arc into the west aisle, ending
+  // before the first bank of stalls.
+  const split = Array.from({ length: 13 }, (_, i) => {
+    const t = i / 12, u = 1 - t;
+    return [mouth[0] * u ** 3 + 3 * t * u * (100.86 * u + 101.92 * t) + 101.92 * t ** 3,
+      mouth[1] + t * (997.2 - mouth[1])];
+  });
+  yellow.ribbon(split, 0.122, false);
   roadway.shape(perimeter, islands);
   // The old eastern aisle was narrower than the stalls flanking it.
   // Leave a clear turning lane and a full cross aisle at either end.
@@ -73,6 +113,10 @@ export function marketApproach(roads, { downtown, borders, white, bars, walks },
     panels(downtown, pts, width);
   };
   link([[57.7, 970.4], [58, 981.6], [58.3, 985.55]], 2.4);
+  // Turn the two service crossing tails into the market walk
+  // and the riverside aisle. No curb or bay paint spans either join.
+  link([[76, 979.12], [74.24, 980.22], [73.54, 981.57], [73.48, 986.82]], 3.2);
+  link([[133.5, 968.99], [134.8, 970.1], [134.8, 1029.5]], 2.6);
   link([[78.5, 1029.5], [97.3, 1029.5]], 3.1);
   link([[131, 1029.5], [134.8, 1029.5], [134.8, 1075.5]], 3.1);
 }

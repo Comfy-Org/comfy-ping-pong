@@ -8,6 +8,7 @@ import { brickFace, face, lights } from './StreetFront.js';
 import { tube } from './NauticusSteel.js';
 import { STREET } from './Podium.js';
 import { riverGallery, riverSetback, riverTerrace } from './MarketGallery.js';
+import { riverFascia } from './MarketRiverSteps.js';
 import { marketStage, stageCourt } from './MarketQuay.js';
 import { curtainWall } from './MuseumEnvelope.js';
 
@@ -94,6 +95,26 @@ function roofLight(mass, glass, ends, width, base, eave, peak) {
   slab(mass, section(-0.1, length + 0.1, 0.14), peak - 0.06, peak + 0.13, t.lintel);
 }
 
+// Fold a dark soffit back to the glass line. Cut the fascia on
+// the hip bisectors so the clipped faces join both long elevations.
+// The exposed ends of the rafters drop towards the wall.
+function hipEaves(mass, skirt, sides) {
+  const throat = setback(skirt, 0.34), back = setback(skirt, 3.32);
+  for (const i of sides) {
+    const j = (i + 1) % skirt.length;
+    const edge = line => [line[i], line[j], back[j], back[i]];
+    mass.loft(edge(throat), edge(skirt), 10.06, 10.23, t.recess, { soffit: true });
+    const { band, rect, length } = face(mass, skirt[i], skirt[j]);
+    band(0, length, 10.37, 10.52, 0.065, t.silver, -0.05);
+    const bays = Math.round((length - 2.4) / 1.52);
+    for (let k = 0; k <= bays; k++) {
+      const u = 1.2 + k * (length - 2.4) / bays;
+      const tail = (l, r) => rect(u - 0.085, u + 0.085, -l, -r);
+      mass.loft(tail(1.82, 3.16), tail(0.21, 3.16), 9.64, 10.07, t.slate, { soffit: true });
+    }
+  }
+}
+
 function hallRoofs(mass, glass, { ring, rect }) {
   // The west pitches stop at the two sides of the glass lantern.
   // Keep a hipped apron at each end instead of running metal up
@@ -103,42 +124,33 @@ function hallRoofs(mass, glass, { ring, rect }) {
   const spine = ring([[11.1, 6.5], [13.3, 4.5], [17.34, 4.5], [19.34, 6.5],
     [19.34, 36.1], [16.94, 38.5], [13.1, 38.5], [11.5, 37.7], [11.1, 36.1]]);
   metalRoof(mass, west, spine, 10.54, 14.24, t.paint[1], { hips: true });
+  hipEaves(mass, west, [0, 7, 8]);
   roofLight(mass, glass, ring([[15.22, 6.5], [15.22, 36.1]]), 4.12, 14.24, 14.59, 16.42);
 
   // Run a single hip from the bridge around the long east wall.
   // The south pitch is deeper than the flanks. Its clipped corners
   // stay parallel to the corresponding edges of the recessed court.
-  const east = ring([[61.5, -8.6], [71.4, -18.5], [104.7, -18.5], [114.6, -8.6],
-    [114.6, 44.35], [104.5, 54.45], [72, 54.45], [61.5, 43.95]]);
+  const east = setback(ring([[61.5, -8.6], [71.4, -18.5], [104.7, -18.5], [114.6, -8.6],
+    [114.6, 44.35], [104.5, 54.45], [72, 54.45], [61.5, 43.95]]), -0.72);
   const court = ring([[72.5, -5], [76.5, -9], [101, -9], [105, -5],
     [105, 29], [101, 33], [76.5, 33], [72.5, 29]]);
-  metalRoof(mass, east, court, 10.54, 14.69, t.silver, { hips: true, open: true });
-  // Expose the rafter tails where the deep river eave turns the
-  // corners. Keep the ends short of the diagonal hip beams.
-  for (const i of [4, 5, 6]) {
-    const { band, rect, length } = face(mass, east[i], east[i + 1]);
-    band(0, length, 10.12, 10.47, 0.04, t.recess, -0.19);
-    const count = Math.round((length - 2.4) / 1.56);
-    for (let j = 0; j <= count; j++) {
-      const u = 1.2 + j * (length - 2.4) / count;
-      mass.loft(rect(u - 0.09, u + 0.09, -0.55, -3.24),
-        rect(u - 0.09, u + 0.09, -0.14, -3.24), 9.87, 10.23, t.slate, { soffit: true });
-    }
-  }
+  const shoulder = 15.36;
+  metalRoof(mass, east, court, 10.54, shoulder, t.silver, { hips: true, open: true });
+  hipEaves(mass, east, [3, 4, 5, 6]);
   slab(mass, court, 10.22, 12.44, t.paint[0]);
   // The service well has a high screened back and a lower river
   // edge. Let the raised monitor show above the pale forward coping.
   const inner = setback(court, 0.38);
-  mass.block(court, { holes: [inner.slice().reverse()], base: 12.44, top: 14.73,
+  mass.block(court, { holes: [inner.slice().reverse()], base: 12.44, top: shoulder + 0.04,
     tone: t.paint[1], roof: t.lintel, edges: false });
   const rear = face(mass, court[1], court[2]);
-  rear.band(0, rear.length, 14.7, 16.06, 0, t.paint[0], -0.38);
+  rear.band(0, rear.length, shoulder, 16.06, 0, t.paint[0], -0.38);
   rear.band(-0.09, rear.length + 0.09, 16.06, 16.19, 0.1, t.silver, -0.49);
   for (const i of [0, 2]) {
     const f = face(mass, court[i], court[i + 1]);
     const tall = i === 0 ? f.length : 0;
     mass.loft(f.rect(0, f.length, 0, -0.38), f.rect(tall - 0.04, tall + 0.04, 0, -0.38),
-      14.71, 16.12, t.paint[0], { cap: true });
+      shoulder, 16.12, t.paint[0], { cap: true });
   }
   roofLight(mass, glass, ring([[86, -3], [86, 29.5]]), 3.85, 12.44, 14.23, 16.15);
   // Carry the raised seams across the pale floor of the light well.
@@ -189,6 +201,22 @@ function hallRoofs(mass, glass, { ring, rect }) {
   }
   for (const h of [0.72, 1.94, 3.16, 4.37]) {
     rack.band(0, rack.length, crest + h, crest + h + 0.11, 0.16, t.slate, 0.04);
+  }
+
+  // The high river screen is a light silhouette against the skyline.
+  // Mount paired folded aluminium blades on the existing steel rack,
+  // leaving the sky visible between them and through the end frames.
+  rack.band(-0.14, rack.length + 0.14, crest + 4.48, crest + 4.62, 0.28, t.silver, -0.23);
+  rack.band(-0.14, rack.length + 0.14, crest + 0.17, crest + 0.36, 0.32, t.silver, -0.23);
+  const pitch = rack.length / 12;
+  for (let i = 0; i < 12; i++) {
+    for (const side of [-1, 1]) {
+      const u = (i + 0.5) * pitch + side * 0.55;
+      const fold = (w, depth) => [rack.point(u - w, depth - side * 0.13),
+        rack.point(u + w, depth + side * 0.13), rack.point(u + w, 0.15), rack.point(u - w, 0.15)];
+      mass.loft(fold(0.37, 0.43), fold(0.34, 0.6), crest + 0.26, crest + 4.56,
+        t.paint[0], { cap: true, soffit: true });
+    }
   }
 
   // The flanks project either side of a lower, recessed span.
@@ -255,11 +283,8 @@ function balcony(mass, glass, plan, lip, i) {
     band(0, length, 5.57, 5.63, 0, t.slate, -0.11);
     return;
   }
-  if (east) {
-    band(0, length, 4.94, 5.07, 0, t.silver, -0.17);
-    band(0, length, 5.98, 6.09, 0.03, t.bronze, -0.12);
-  }
-  for (const y of east ? [5.43, 5.74] : [5.12, 5.43, 5.74, 6.04]) {
+  if (east) return riverFascia(glass, outer, 4.94);
+  for (const y of [5.12, 5.43, 5.74, 6.04]) {
     band(0, length, y, y + 0.065, 0, t.slate, -0.085);
   }
   const count = Math.ceil(length / 1.64);

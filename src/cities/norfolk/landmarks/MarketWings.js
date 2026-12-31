@@ -72,6 +72,29 @@ function westDeck(mass, shadows, f, corner) {
   shadows.patch(0, STREET, 0, 0, [[shade(0), .33], [shade(.8), .16], [shade(1.65), 0]]);
 }
 
+// Recess the side sash behind a projecting steel surround. Fold the
+// sill back to the glass and return the lintel onto the brickwork.
+// The west bays carry a deeper masonry head facing Town Point.
+function wingSash(mass, glass, f, a, b, sill, head, east) {
+  const { band, point, rect } = f;
+  const frame = east ? t.silver : t.bronze;
+  const width = b - a, count = Math.round(width / 1.32);
+  const rail = head - 1.02;
+  band(a, b, sill, head, -0.6, t.recess, -0.73);
+  for (let i = 0; i < count; i++) {
+    const l = a + width * i / count, r = a + width * (i + 1) / count;
+    const left = point(l + 0.046), right = point(r - 0.046);
+    glass.panel(left, right, sill, rail, t.windows[2], -0.57, t.sky);
+    glass.panel(left, right, rail + 0.11, head, t.slate, -0.57, t.windows[1]);
+    if (i) band(l - 0.046, l + 0.046, sill, head, -0.39, frame, -0.61);
+  }
+  for (const x of [a, b]) band(x - 0.095, x + 0.095, sill - 0.12, head, 0.09, frame, -0.64);
+  band(a, b, rail, rail + 0.11, -0.32, frame, -0.61);
+  band(a - 0.1, b + 0.1, head - 0.09, head + 0.15, 0.21, frame, -0.61);
+  mass.loft(rect(a - 0.09, b + 0.09, 0.23, -0.69), rect(a, b, -0.32, -0.69),
+    sill - 0.19, sill, east ? t.lintel : t.cornice, { cap: true, soffit: true });
+}
+
 export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
   const f = face(mass, plan[i], plan[(i + 1) % plan.length]);
   const { point, band, length: w, rect } = f;
@@ -113,10 +136,19 @@ export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
     // The first/last bay downstairs opens onto the existing terrace.
     for (const high of [false, true]) {
       if (!high && ((west && !k) || (east && b === w))) continue;
+      if (high && !hall) {
+        const head = east ? 9.32 : 8.8;
+        if (east) band(a, b, head, 10.19, -.17, t.cornice, -.75);
+        else brick(mass, bricks, rect(a, b, -.17, -.75), head, 10.19, tone);
+        if (east || west) {
+          wingSash(mass, glass, f, left, right, 5.39, head, east);
+          continue;
+        }
+      }
       const depth = hall ? .01 : high ? -.68 : -1.13;
       const wall = face(mass, point(left, depth), point(right, depth));
       const sill = high ? hall ? 4.97 : 5.39 : door ? .03 : .61;
-      const head = high ? hall ? 8.29 : east ? 9.32 : 8.8 : 4.06;
+      const head = high ? hall ? 8.29 : 8.8 : 4.06;
       const frame = high ? hall ? t.slate : t.silver : t.bronze;
       const width = wall.length;
       const n = hall ? 5 : high ? 3 : 4;
@@ -130,10 +162,6 @@ export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
           wall.band(u - .06, u + .06, .12, 2.92, .18, t.masonry[1]);
         }
       } else wall.band(0, width, sill - .19, sill, .19, frame);
-      if (high && !hall) {
-        if (east) band(a, b, head, 10.19, -.17, t.cornice, -.75);
-        else brick(mass, bricks, rect(a, b, -.17, -.75), head, 10.19, tone);
-      }
     }
     if (hall) {
       band(a, b, 4.03, 5, .12, t.slate, -.7);
@@ -151,8 +179,13 @@ export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
     band(cuts[2] - .91, cuts[4] + .91, 8.36, 9.74, .19, t.paint[1], -.74);
     band(cuts[2] - .97, cuts[4] + .97, 8.29, 8.38, .28, t.lintel, -.74);
     trellis(mass, shadows, f, 13.15, 25.75, 3.1);
+    // Return the white gallery fascia along the court. Taper the
+    // suspended soffits up to the lip, leaving the door bank open.
     for (const [a, b] of [[0, 13.4], [25.5, w]]) {
-      band(a, b, 4.46, 4.93, 1.32, t.slate, -.25);
+      mass.loft(rect(a, b, 0.46, -0.25), rect(a, b, 1.31, -0.25),
+        4.09, 4.49, t.recess, { soffit: true });
+      band(a, b, 4.49, 4.94, 1.36, t.lintel, -0.25);
+      band(a, b, 4.94, 5.02, 1.4, t.silver, -0.25);
     }
   } else if (i === 0) trellis(mass, shadows, f, .19, w - .19, 2.74);
 }

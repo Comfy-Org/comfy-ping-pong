@@ -63,9 +63,7 @@ export function riverSteps(mass, bricks, glass, f, backA, backB, upper, eastLip,
   };
   for (let i = 1; i < rim.length; i++) {
     const edge = face(mass, rim[i - 1], rim[i]);
-    edge.band(0, edge.length, deck - 0.44, deck - 0.32, 0.04, t.slate, -0.18);
-    guard(rim[i - 1], rim[i], deck, Math.ceil(edge.length / 1.56));
-    edge.band(0, edge.length, deck, deck + 0.12, 0, t.lintel, -0.17);
+    riverFascia(glass, edge, deck);
   }
   for (const u of [0.65, a - 0.54, b + 0.54]) {
     band(u - 0.43, u + 0.43, terrace, 4.46, -0.43, t.precast, -1.23);
@@ -126,8 +124,27 @@ export function riverSteps(mass, bricks, glass, f, backA, backB, upper, eastLip,
   riverWindows(glass, upper, deck, 5, 2);
 }
 
-// One continuous glazed storey folds around both chamfers. Carry the
-// mid-rail and dark ventilation band through the pale structural bays.
+// Fold the pale slab edge and the low blue glass around the stair
+// landing and both chamfers. The top of the screen stays open below
+// the timber rail so the lower row of windows is visible from the water.
+export function riverFascia(glass, { band, point, length }, deck) {
+  band(0, length, deck - 0.47, deck + 0.07, 0.045, t.lintel, -0.15);
+  band(0, length, deck - 0.54, deck - 0.47, 0, t.recess, -0.22);
+  band(0, length, deck + 0.07, deck + 0.14, 0, t.silver, -0.14);
+  const count = Math.ceil(length / 1.52), pitch = length / count;
+  for (let j = 0; j < count; j++) {
+    const a = j * pitch;
+    band(a - 0.033, a + 0.033, deck + 0.14, deck + 1.08, 0, t.slate, -0.09);
+    glass.panel(point(a + 0.033), point(a + pitch - 0.033), deck + 0.14, deck + 0.81,
+      t.windows[3], -0.046, t.sky);
+  }
+  band(0, length, deck + 0.81, deck + 0.86, 0, t.silver, -0.1);
+  band(0, length, deck + 1.06, deck + 1.16, 0.04, t.bronze, -0.14);
+}
+
+// Wrap the upper dining room around the two diagonal returns. One
+// broad lower light and a shorter sky-facing transom share a deep
+// aluminium frame. The outer piers flare to carry the projecting roof.
 export function riverWindows(glass, wall, deck, bays, doors = 0) {
   const { band, length, point } = wall;
   const pitch = (length - 0.48) / bays;
@@ -135,19 +152,25 @@ export function riverWindows(glass, wall, deck, bays, doors = 0) {
   for (let i = 0; i < bays; i++) {
     const l = 0.24 + i * pitch, r = l + pitch;
     const sill = i < doors ? deck + 0.04 : deck + 0.36;
-    band(l, r, deck, sill, 0.18, t.silver);
+    band(l, r, deck, sill, 0.24, t.silver);
     for (let j = 0; j < 4; j++) {
       const u = l + j * pitch / 4;
-      glass.panel(point(u + 0.036), point(u + pitch / 4 - 0.036),
-        sill, 9.36, t.windows[1], 0.09, t.sky);
-      if (j) band(u - 0.033, u + 0.033, sill, 9.36, 0.15, t.silver);
+      const a = point(u + 0.036), b = point(u + pitch / 4 - 0.036);
+      glass.panel(a, b, sill, 7.5, t.windows[2], 0.09, t.sky);
+      glass.panel(a, b, 7.62, 9.36, t.windows[1], 0.09, t.windows[3]);
+      if (j) band(u - 0.034, u + 0.034, sill, 9.36, 0.21, t.silver);
     }
-    band(l, r, 7.32, 7.45, 0.2, t.silver);
+    band(l, r, 7.5, 7.62, 0.24, t.silver);
+    band(l, r, 9.12, 9.36, 0.19, t.slate);
   }
   for (let i = 0; i <= bays; i++) {
     const u = 0.24 + i * pitch;
     band(u - 0.24, u + 0.24, deck, 9.94, 0.43, t.lintel, -0.12);
-    band(u - 0.18, u + 0.18, 9.45, 9.94, 0.64, t.recess, 0.43);
+    band(u - 0.19, u + 0.19, 9.45, 9.94, 0.96, t.recess, 0.43);
+    for (const side of [-1, 1]) {
+      const x = u + side * 0.24;
+      band(x - 0.046, x + 0.046, deck, 9.45, 0.45, t.cornice, 0.09);
+    }
   }
   band(0, length, 9.36, 9.94, 0.29, t.recess);
   for (const y of [9.36, 9.56, 9.76]) band(0, length, y, y + 0.07, 0.38, t.windows[2], 0.29);
