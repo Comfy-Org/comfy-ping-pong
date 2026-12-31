@@ -34,19 +34,21 @@ export function gardenGallery(mass, f, end, pitch) {
   guard(side, 0, side.length, 3.89, 4.97, 0, 2, t.slate);
 
   // Two café tables and the red metal chairs behind the open guard.
-  for (const x of [end - pitch, end - 3 * pitch]) {
-    const table = circle(point(x, 1.27), 0.42, 12);
-    mass.loft(table, table, 4.6, 4.66, t.silver, { cap: true, soffit: true });
-    band(x - 0.045, x + 0.045, 3.89, 4.6, 1.315, t.slate, 1.225);
-    for (const s of [-1, 1]) {
-      const seat = x + s * 0.74, back = x + s * 0.96;
-      band(seat - 0.24, seat + 0.24, 4.31, 4.37, 1.53, t.studioPaint[3], 1.01);
-      band(back - 0.032, back + 0.032, 4.5, 4.79, 1.53, t.studioPaint[3], 1.01);
-      for (const d of [1.05, 1.49]) {
-        band(back - 0.018, back + 0.018, 3.89, 4.5, d + 0.018, t.awnings[0], d - 0.018);
-        const leg = seat - s * 0.19;
-        band(leg - 0.018, leg + 0.018, 3.89, 4.31, d + 0.018, t.awnings[0], d - 0.018);
-      }
+  for (const x of [end - pitch, end - 3 * pitch]) studioTable(mass, f, x, 3.89);
+}
+
+export function studioTable(mass, { point, band }, x, floor) {
+  const table = circle(point(x, 1.27), 0.42, 12);
+  mass.loft(table, table, floor + 0.71, floor + 0.77, t.silver, { cap: true, soffit: true });
+  band(x - 0.045, x + 0.045, floor, floor + 0.71, 1.315, t.slate, 1.225);
+  for (const s of [-1, 1]) {
+    const seat = x + s * 0.74, back = x + s * 0.96;
+    band(seat - 0.24, seat + 0.24, floor + 0.42, floor + 0.48, 1.53, t.studioPaint[3], 1.01);
+    band(back - 0.032, back + 0.032, floor + 0.61, floor + 0.9, 1.53, t.studioPaint[3], 1.01);
+    for (const d of [1.05, 1.49]) {
+      band(back - 0.018, back + 0.018, floor, floor + 0.61, d + 0.018, t.awnings[0], d - 0.018);
+      const leg = seat - s * 0.19;
+      band(leg - 0.018, leg + 0.018, floor, floor + 0.42, d + 0.018, t.awnings[0], d - 0.018);
     }
   }
 }

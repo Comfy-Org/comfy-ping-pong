@@ -298,10 +298,8 @@ export function studioCorner(mass, duke, garden) {
     const ring = [duke.point(duke.length, depth), tip, garden.point(0, depth), origin];
     mass.block(ring, { base, top, tone, edges: false, soffit: true });
   }
-  joint(0.34, 3.21, 0.14, t.slate);
   joint(3.21, 3.28, 0.5, t.recess);
   joint(3.28, 3.89, 0.49, t.lintel);
-  joint(3.89, 6.64, 0.152, t.slate);
   joint(6.64, 7.21, 0.49, t.lintel);
   joint(7.21, 7.29, 0.52, t.silver);
 }
@@ -342,51 +340,37 @@ export function studioBay(glass, f, x, pitch, entrance, j) {
   }
 }
 
-// A sheltered gallery above the Duke entrance. Align the cheeks and
-// fascia joints with the seven upper lights behind the open guard.
-function gallery({ band, panel }, end, pitch) {
-  const l = end - 8 * pitch, r = end - pitch;
-  for (const [bottom, top] of [[3.28, 3.89], [6.64, 7.21]]) {
-    band(l, r, bottom, top, 1.42, t.lintel, 0.48);
-    for (let j = 1; j < 7; j++) {
-      const u = l + j * pitch;
-      panel(u - 0.014, u + 0.014, bottom, top, t.cornice, 1.427);
-    }
-  }
-  band(l, r, 7.21, 7.29, 1.46, t.silver, 0.51);
-  band(l, r, 3.21, 3.28, 1.42, t.recess, 0.49);
-  for (const u of [l + 0.092, r - 0.092]) band(u - 0.092, u + 0.092, 3.89, 6.64, 1.42, t.lintel);
-  for (let j = 1; j < 7; j++) {
-    const u = l + j * pitch;
-    band(u - 0.032, u + 0.032, 3.89, 4.96, 1.35, t.slate, 1.28);
-  }
-  for (let k = 1; k < 7; k++) {
-    const y = 3.89 + k * 0.148;
-    panel(l + 0.18, r - 0.18, y, y + 0.024, t.slate, 1.317);
-  }
-  band(l + 0.18, r - 0.18, 4.92, 4.99, 1.37, t.slate, 1.26);
-}
-
 // The terracotta frame is open at the Duke / garden corner. On the
 // other elevations both ends turn down over the charcoal cladding.
-export function studioFrame(mass, glass, f, i) {
+export function studioFrame(mass, glass, f, i, start, end) {
   const { band, panel, length: w } = f;
   const duke = i === 2, garden = i === 3;
   const a = i === 1 || i === 5 ? w * 0.15 : 0;
   const b = duke || garden ? w : w * 0.85;
-  const l = a + (garden ? 0.32 : 2.6), r = b - (duke ? 0.32 : garden ? 1.12 : 2.6);
+  const l = garden ? start : a + 2.6, r = duke ? end : b - (garden ? 1.12 : 2.6);
   const n = Math.round((r - l) / 1.48);
-  panel(0, w, 0.36, 7.16, t.slate, 0.03);
+  panel(start, end, 0.36, 7.16, t.slate, 0.03);
   band(a, b, 3.28, 3.89, 0.49, t.lintel);
   band(a, b, 6.64, 7.21, 0.49, t.lintel);
   lights(glass, f, l, r, 3.89, 6.64, n, t.slate, i);
   if (!garden) band(a, l, 3.89, 6.64, 0.49, t.lintel);
   if (!duke) band(r, b, 3.89, 6.64, 0.49, t.lintel);
-  // Align the joints across the head, jambs and sill.
+  // The shallow horizontal courses continue across the corner,
+  // above and below the openings. Keep the same gauge at the jambs.
+  const joints = (l, r, base, high, rows) => {
+    for (let j = 1; j < rows; j++) {
+      const y = base + (high - base) * j / rows;
+      panel(l, r, y - 0.008, y + 0.008, t.cornice, 0.499);
+    }
+  };
+  joints(a, b, 3.28, 3.89, 3);
+  joints(a, b, 6.64, 7.21, 3);
+  if (!garden) joints(a, l, 3.89, 6.64, 14);
+  if (!duke) joints(r, b, 3.89, 6.64, 14);
   const count = Math.ceil((b - a) / 0.92);
   for (let j = 1; j < count; j++) {
     const x = a + j * (b - a) / count;
-    if (x < l || x > r) panel(x - 0.014, x + 0.014, 3.28, 7.21, t.cornice, 0.497);
+    if ((x < l && !garden) || (x > r && !duke)) panel(x - 0.014, x + 0.014, 3.28, 7.21, t.cornice, 0.497);
     else {
       panel(x - 0.014, x + 0.014, 3.28, 3.89, t.cornice, 0.497);
       panel(x - 0.014, x + 0.014, 6.64, 7.21, t.cornice, 0.497);
@@ -394,7 +378,6 @@ export function studioFrame(mass, glass, f, i) {
   }
   band(a, b, 7.21, 7.29, 0.52, t.silver, 0.28);
   band(a, b, 3.21, 3.28, 0.5, t.recess);
-  if (duke) gallery(f, r, (r - l) / n);
   if (garden) gardenGallery(mass, f, r, (r - l) / n);
   for (let j = 1; j < n; j++) {
     const x = l + j * (r - l) / n;
@@ -419,7 +402,7 @@ export function studioFrame(mass, glass, f, i) {
   const pitch = w / Math.round(w / 4.7);
   if (duke) studioBeds(mass, f, [[0.4, 3 * pitch], [3 * pitch + 1, 6 * pitch]], 0.87);
   else {
-    studioBeds(mass, f, [[2, 12], [16, 24]], 1.68);
+    studioBeds(mass, f, [[start + 0.18, 12], [16, 24]], 1.68);
     gardenWalk(mass, f, w - pitch);
   }
 }
