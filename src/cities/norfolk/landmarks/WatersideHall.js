@@ -138,7 +138,8 @@ export function deckFacades(mass, stone, ring, front, first, rise, top) {
     const start = west ? 7 : 3;
     for (const i of [start, start + 1]) {
       const corner = face(mass, ring[i], ring[i + 1]);
-      corner.band(0, corner.length, 0, top + 1.16, 0.04, t.precast, -0.69);
+      corner.band(0, corner.length, 0, top + 1.36, 0.04, t.precast, -0.69);
+      corner.band(0, corner.length, top + 1.36, top + 1.49, 0.29, t.lintel, -0.69);
     }
   }
 }
@@ -168,7 +169,7 @@ function deckFront(mass, stone, f, first, rise, top, bays, drive) {
       const a = j * Math.PI / 6;
       return point(x + 0.31 * Math.cos(a), -0.38 - 0.31 * Math.sin(a));
     });
-    mass.loft(column, column, overDrive ? first : 0, top + 0.92, t.lintel, { cap: true });
+    mass.loft(column, column, overDrive ? first : 0, top + 1.29, t.lintel, { cap: true });
     if (i && i < bays) band(x - 0.28, x + 0.28, overDrive ? first : 0, top, -3.53, t.cornice, -4.12);
   }
   for (let k = 0; k < 4; k++) {
@@ -181,13 +182,22 @@ function deckFront(mass, stone, f, first, rise, top, bays, drive) {
     band(0, w, y + 0.08, y + 0.16, 0.018, t.cornice, -0.38);
     for (let i = 0; i < bays; i++) {
       const l = i ? at(i) + 0.4 : 0, r = i === bays - 1 ? w : at(i + 1) - 0.4;
-      const mid = (l + r) / 2;
-      for (const [a, b] of [[l, mid - 0.044], [mid + 0.044, r]]) {
-        band(a, b, y + 0.16, h, 0, t.precast, -0.24);
-        brickFace(stone, point(a), point(b), h, t.exchangeStone, y + 0.16,
+      // The end of each precast panel is raked. A broad beam
+      // crosses the joint below, with daylight behind the sloping cut.
+      const mid = (l + r) / 2, cap = k === 3 ? h + 0.26 : h;
+      const reach = k === 3 ? 0.19 : 0.057;
+      for (const [a, b, left, right] of [[l, mid - 0.14, l, mid - 0.035],
+        [mid + 0.14, r, mid + 0.035, r]]) {
+        mass.loft(f.rect(a, b, reach, -0.28), f.rect(left, right, reach, -0.28),
+          y + 0.16, cap, t.precast, { cap: true });
+        brickFace(stone, point(a, reach), point(b, reach), cap, t.exchangeStone, y + 0.16,
           { offset: a, rise: y + 0.16, scale: 1.83 });
       }
-      band(l, r, h, h + 0.061, 0.038, t.lintel, -0.26);
+      if (k === 3) {
+        // A continuous weathered lip returns above the column heads.
+        mass.loft(f.rect(l, r, reach, -0.28), f.rect(l, r, 0.29, -0.38),
+          cap, cap + 0.13, t.lintel, { cap: true });
+      } else band(l, r, cap, cap + 0.061, 0.086, t.lintel, -0.3);
     }
   }
   // The lower screen turns into the deep transfer beam over the drives.
@@ -213,45 +223,75 @@ function deckFront(mass, stone, f, first, rise, top, bays, drive) {
   }
 }
 
-// Paired gabled stair towers interrupt the long horizontal decks at
-// the centre. The glazed landings face the drive, inside the piers.
+// Glazed stair heads with clipped hips. The ridge is shorter than
+// the landing, so the end panes fall towards the street as well.
+function stairRoof(mass, glass, front, x, y) {
+  const hip = (w, a, b) => front.rect(x - w, x + w, a, b);
+  const edge = stairHalf + 0.46, half = 0.19, height = 2.12;
+  const eaves = hip(edge, 0.86, -9.11), ridge = hip(half, -1.69, -6.56);
+  mass.block(eaves, { base: y - 0.33, top: y, tone: t.slate, edges: false, soffit: true });
+  mass.loft(hip(edge + 0.08, 0.94, -9.19), eaves, y - 0.13, y, t.silver, { cap: true });
+  mass.loft(eaves, ridge, y, y + height, t.patina, { cap: true });
+  // The folds land on the same hipped ridge as the side lights.
+  const strip = (u, d, w, depth) => front.rect(u - w, u + w, d + depth, d - depth);
+  for (const side of [-1, 1]) {
+    const a = x + side * edge, b = x + side * half;
+    for (const [e, r] of [[0.86, -1.69], [-9.11, -6.56]]) {
+      mass.loft(strip(a, e, 0.1, 0.11), strip(b, r, 0.1, 0.11), y, y + height + 0.08, t.silver, { cap: true });
+    }
+    for (let i = 0; i < 5; i++) {
+      const d = -1.69 - i * 4.87 / 4;
+      if (i < 4) {
+        const pane = u => strip(u, d - 4.87 / 8, 0.032, 4.87 / 8 - 0.046);
+        glass.loft(pane(a), pane(b), y + 0.014, y + height + 0.014, t.officeGlass[i % 3]);
+      }
+      mass.loft(strip(a, d, 0.082, 0.053), strip(b, d, 0.082, 0.053), y, y + height + 0.08, t.silver);
+    }
+  }
+  mass.block(hip(0.26, -1.55, -6.7), { base: y + height, top: y + height + 0.17, tone: t.slate, edges: false });
+}
+
+// The two stair cores project past the openings between the floors.
+// Leave their glazed landings behind the piers, including at the roof.
 export function deckStairs(mass, glass, stone, front, first, rise, top) {
   const w = stairHalf;
   for (const x of stairCentres(front.length)) {
-    const ring = front.rect(x - w, x + w, 0.15, -8.68);
-    const eave = top + 2.56;
-    const entry = front.rect(x - w, x + w, 0, -8.68);
-    mass.block(entry, { top: first - 0.69, tone: t.cornice, edges: false });
-    mass.block(ring, { base: first - 0.69, top: eave, tone: t.precast, edges: false, soffit: true });
-    const f = face(mass, ring[0], ring[1]);
-    const lobby = face(mass, entry[0], entry[1]);
-    for (const i of [1, 3]) brickFace(stone, ring[i], ring[(i + 1) % 4],
+    const eave = top + 3.26;
+    const { rect, point, band } = front;
+    const l = x - w, r = x + w, a = l + 0.74, b = r - 0.74;
+    const shaft = rect(l, r, -0.89, -8.68);
+    mass.block(shaft, { top: eave, tone: t.recess, edges: false });
+    for (const i of [1, 2, 3]) brickFace(stone, shaft[i], shaft[(i + 1) % 4],
       eave, t.exchangeStone, top + 0.02, { scale: 1.75 });
-    for (let j = 0; j < 5; j++) {
-      const y = j ? first + (j - 1) * rise : 0;
-      const head = j === 4 ? eave : first + j * rise;
-      lights(glass, j ? f : lobby, 0.69, 2 * w - 0.69, y + 0.02, head - 0.38, 4, t.slate, j);
-      f.band(0.6, 2 * w - 0.6, head - 0.38, head, 0.11, t.lintel);
+    for (const [u, v] of [[l, a], [b, r]]) {
+      band(u, v, 0, first - 0.69, 0, t.cornice, -1.02);
+      const pier = rect(u, v, 0.41, -0.95);
+      mass.block(pier, { base: first - 0.69, top: eave, tone: t.precast, edges: false, soffit: true });
+      for (const j of [3, 0, 1]) brickFace(stone, pier[j], pier[(j + 1) % 4],
+        eave, t.exchangeStone, first - 0.69, { scale: 1.9 });
     }
-    doors(lobby, w, 1.44, t.bronze, 2.9);
-    f.band(0.21, 2 * w - 0.21, 3.27, 3.58, 2.1, t.slate);
-    f.band(0.1, 2 * w - 0.1, 3.58, 3.7, 2.2, t.silver);
-    // A dark glazed ridge runs back above the two exposed landings.
-    // Fold the fascia round the head so the end follows the roof pitch.
-    mass.loft(front.rect(x - w - 0.26, x + w + 0.26, 0.31, -8.89),
-      front.rect(x - 0.08, x + 0.08, 0.31, -8.89), eave, eave + 2.45, t.officeGlass[0],
-      { cap: true, soffit: true });
-    for (let j = 0; j <= 8; j++) {
-      const a = 0.31 - 9.2 * j / 8;
-      for (const side of [-1, 1]) {
-        const rib = r => front.rect(x + side * r - 0.075, x + side * r + 0.075, a + 0.058, a - 0.058);
-        mass.loft(rib(w + 0.32), rib(0.08), eave, eave + 2.52, t.silver, { cap: true });
+    const lobby = face(mass, point(a), point(b));
+    lights(glass, lobby, 0, b - a, 0.06, first - 0.69, 4, t.slate);
+    doors(lobby, (b - a) / 2, 1.44, t.bronze, 2.9);
+    band(l + 0.21, r - 0.21, 3.27, 3.58, 2.1, t.slate, -0.89);
+    band(l + 0.1, r - 0.1, 3.58, 3.7, 2.2, t.silver, -0.89);
+    // Keep the windows on the street side of the floor slabs. The
+    // opaque sill wraps both exposed ends of each intermediate landing.
+    const width = (b - a) / 4;
+    for (let j = 0; j < 4; j++) {
+      const y = first + j * rise, head = j === 3 ? eave - 0.42 : y + rise - 0.69;
+      band(a, b, y - 0.69, y + 0.16, 0.27, t.lintel, -0.94);
+      band(a, b, y + 0.16, y + 0.26, 0.32, t.cornice, -0.94);
+      band(a, b, y + 0.26, head, -0.43, t.slate, -0.94);
+      for (let k = 0; k < 4; k++) {
+        const u = a + k * width;
+        glass.panel(point(u + 0.04), point(u + width - 0.04), y + 0.28, head - 0.04,
+          t.windows[(j + k) % 3], -0.39, t.sky);
+        if (k) band(u - 0.047, u + 0.047, y + 0.26, head, -0.16, t.silver, -0.46);
       }
+      band(a, b, head - 0.59, head - 0.51, -0.21, t.slate, -0.45);
     }
-    for (const l of [0.01, 2 * w - 0.61]) {
-      f.band(l, l + 0.6, first - 0.69, eave, 0.22, t.lintel, -0.1);
-      brickFace(stone, f.point(l, 0.22), f.point(l + 0.6, 0.22), eave, t.exchangeStone,
-        first - 0.69, { scale: 1.9 });
-    }
+    band(l - 0.07, r + 0.07, eave - 0.42, eave - 0.24, 0.56, t.lintel, -8.82);
+    stairRoof(mass, glass, front, x, eave);
   }
 }

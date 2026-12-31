@@ -1,6 +1,6 @@
 import { plan } from './plan.js';
 import { bridgeDrive, bridgeDriveEdge, bridgeGarageId, deckDrives, garageId, stairCentres } from './landmarks/WatersideHall.js';
-import { medianIsland } from './Median.js';
+import { arenaGutter, medianIsland } from './Median.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { edgeFrame } from './landmarks/Frontage.js';
@@ -130,6 +130,41 @@ function atlanticApron({ walks }, tower, curb, asphalt) {
   walks.shape([point(l), point(r), point(r, 2.36), point(l, 2.36)]);
 }
 
+// The two lawns follow the concrete deck, with a broad brick court
+// between them. Leave both mapped through walks and stair fans open.
+function deckVerge(avenues, mass, kerbs, deck) {
+  const [east, west] = stairCentres(deck.length);
+  for (const [start, end] of [[2.65, east - 6.3], [west + 6.3, deck.length - 2.65]]) {
+    medianIsland(start, end, (x, scale) => [
+      deck.point(x, 2.49 + 1.62 * scale), deck.point(x, 2.49 - 1.62 * scale),
+    ], avenues.grass, kerbs, mass);
+  }
+}
+
+// Follow the skew walk at the west end of the garage. Interpolate
+// the change of width over the approach to Atlantic, then carry the
+// dished channel to the lowered crossing at the end of the block.
+function deckGutter(mass, borders, approach, asphalt, curb) {
+  const [[x, z], [u, v]] = plan.roads.find(r => r.id === 130776813).pts;
+  const bank = t => {
+    const f = Math.max(0, Math.min(1, (t - x + 6) / 23));
+    const width = 4.82 - 1.18 * f * f * (3 - 2 * f);
+    return [t, z + (v - z) * (t - x) / (u - x) - width];
+  };
+  const north = [[-76.4, 958.8], [-71.8, 958.44], [-68.2, 958.07], [u, v - 4.04],
+    ...Array.from({ length: 9 }, (_, i) => bank(x - 6 + 23 * i / 8)), bank(44), [52.8, 949.13], [54, 949.02]];
+  const edge = [...approach, ...north];
+  asphalt.shape([...edge, [54, 952.85], [-92.17, 964.1]]);
+  curb(edge, 1);
+  // Use the same mitres as the kerb. The channel profile starts
+  // 15 cm from its datum. Omit the two dropped end stones.
+  const { stations } = borders.at(-1);
+  for (let i = 2; i < stations.length - 1; i++) {
+    arenaGutter(mass, d => stations[i](0.15 - d), d => stations[i - 1](0.15 - d));
+  }
+  return north;
+}
+
 // The curved returns are split at the mapped crossings so the granite
 // drops before the full width of each walk, including the skew corners.
 export function watersideDrive(avenues, mass, kerbs, asphalt) {
@@ -165,8 +200,8 @@ export function watersideDrive(avenues, mass, kerbs, asphalt) {
   curb(lane, -1);
   curb(court, -1);
   curb(drive, 1);
-  curb([[-95.14, 956.83], [-94.77, 958.16], [-93.71, 959.31], [-92.17, 959.9],
-    [-83.3, 959.24]], 1);
+  const returnEdge = [[-95.14, 956.83], [-94.77, 958.16], [-93.71, 959.31],
+    [-92.17, 959.9], [-83.3, 959.24]];
   path([[-171.12, 948.05], [-134.19, 946.28], [-114.47, 945.8], [-109.22, 945.14],
     [-107.72, 943.55], [-106.72, 941.51], [-104.25, 922.41], [-104.79, 915.6],
     [-97.97, 868.83]], 2.4);
@@ -206,6 +241,7 @@ export function watersideDrive(avenues, mass, kerbs, asphalt) {
   // The stair pair sits opposite the wide public walk. Set each
   // stone landing square to its door and finish at the brick course.
   const deck = edgeFrame(ring[5], ring[7]);
+  deckVerge(avenues, mass, kerbs, deck);
   const quayEnd = edgeFrame(ring[0], ring[3]);
   const verge = (x, d) => quayEnd.point(x, d);
   avenues.grass.shape([verge(17.32, 0.52), verge(34.16, 0.52), verge(34.16, 10.1),
@@ -235,11 +271,10 @@ export function watersideDrive(avenues, mass, kerbs, asphalt) {
 
   // Facing the market. Continue the hotel pavement to the two
   // carriageways, with a level strip of stone between the ladders.
-  const north = [[-76.4, 958.8], [-63.1, 957.6], [-7.5, 952.72],
-    [1, 952.48], [11, 952.28], [54, 949.02]];
+  const north = deckGutter(mass, borders, returnEdge, asphalt, curb);
   promenade.shape([...north, [69, 948], [54, 912], [37.8, 912], [39.45, 935.7], [-76.4, 945.86]]);
-  asphalt.shape([[-76.4, 962], ...north, [54, 952.85]]);
-  curb(north, 1);
+  const outside = plan.paths.find(p => p.id === 625190697);
+  panels(downtown, outside.pts.slice(0, 4), outside.width);
   path([[-78.9, 953.4], [43.2, 942.6], [58.4, 940.8]]);
   path([[56.2, 944.7], [56.42, 948.84]], 3.6);
   crossing([56.42, 948.84], [56.84, 956.5]);

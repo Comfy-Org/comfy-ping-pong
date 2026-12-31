@@ -4,7 +4,8 @@ import { ballroom, deckFacades, deckStairs, garageId } from './WatersideHall.js'
 import { FRONTAGE } from '../materials.js';
 import { banks, panels } from '../props/WalkRuns.js';
 import { around, brickFace, face, lights } from './StreetFront.js';
-import { roofSheets } from './parts.js';
+import { brickPanel, roofSheets } from './parts.js';
+import { deckRows } from '../props/Parking.js';
 
 const { lintel, precast, cornice, slate, bronze, recess, windows, officeGlass, sky, roofs } = FRONTAGE;
 const terrace = 13.6;
@@ -173,16 +174,65 @@ function podium(mass, glass, decks, formwork, ring, wing) {
   }
 }
 
+// The centre aisle descends through the roof. Both outer barriers
+// guard the opening at deck height, but the spine and its two wheel
+// strips fall with the traffic. Leave a full turn behind the stairs.
+function parkingRoof(mass, formwork, front, top, rise, well) {
+  const { rect, point, band } = front;
+  const { start, end, near, far } = well;
+  const mid = (near + far) / 2;
+  const low = top - rise, finish = top + 0.024;
+  const slope = (a, b, y, tone, thickness = 0.018) => {
+    // Shift the underside along the grade to give the ramp its
+    // slab thickness and carry it under the upper landing.
+    const run = thickness * (end - start) / (finish - low);
+    const section = u => rect(u, u + run, -a, -b);
+    mass.loft(section(start), section(end), low + y, finish + y, tone, { cap: y > 0, soffit: true });
+  };
+  slope(near, far, 0, roofs[2], 0.28);
+  for (const d of [near, far - 0.29]) {
+    band(start, end, low, top + 0.82, -d, precast, -d - 0.29);
+    band(start, end, top + 0.82, top + 0.95, -d + 0.04, lintel, -d - 0.33);
+  }
+  // A solid splitter with a sloping cap. Keep the opening at both
+  // ends clear and pick up the outside wheel lines on the incline.
+  const spine = (a, b) => rect(a, b, -mid + 0.17, -mid - 0.17);
+  mass.loft(spine(start, end), spine(end - 0.05, end), low + 0.78, finish + 0.78, cornice, { cap: true });
+  band(start, end, low, low + 0.78, -mid + 0.17, cornice, -mid - 0.17);
+  slope(mid - 0.19, mid + 0.19, 0.79, lintel);
+  for (const d of [near + 0.56, mid - 0.46, mid + 0.46, far - 0.56]) slope(d, d + 0.12, 0.035, lintel);
+
+  // Cast the topping in strips, interrupted at the actual well.
+  // Follow the long fascia with the joints and the four stall rows.
+  const [x, z] = point(0), [u, v] = point(1);
+  const turn = Math.atan2(z - v, u - x);
+  const pour = (l, r, a, b) => {
+    const [cx, cz] = point((l + r) / 2, -(a + b) / 2);
+    const panel = brickPanel(r - l, b - a, roofs[3], { scale: 5, offset: l, rise: -b });
+    formwork.add(panel.rotateX(-Math.PI / 2), cx, finish, cz, turn);
+  };
+  pour(0, front.length, 0.32, near);
+  pour(0, start, near, far);
+  pour(end, front.length, near, far);
+  pour(0, front.length, far, 35.5);
+  const across = face(mass, point(0, -36), point(0));
+  deckRows(mass, across, finish, [
+    [32.44, 6.6, 14], [32.44, 68.2, 14], [3.52, 6.6, 36],
+    [21.25, 6.6, 8], [15.93, 6.6, 8], [21.25, 65.4, 15], [15.93, 65.4, 15],
+  ]);
+}
+
 // Recess the backing walls behind the concrete decks. The two garage
 // drives meet the short return on Atlantic, under a shared deep beam.
 function garage(mass, glass, decks, formwork, { ring, top }) {
   const front = face(mass, ring[5], ring[7]);
   const first = 4.65, rise = (top - first) / 3;
-  const ramp = front.rect(32, 63, -12, -22.5);
+  const well = { start: 32, end: 63, near: 14.35, far: 24.27 };
+  const ramp = front.rect(well.start, well.end, -well.near, -well.far);
   volume(mass, front.rect(6, 108, -5.6, -29), 0, top - rise - 0.33, recess);
   // Extend the backing up to the open ramp well without filling it.
   volume(mass, front.rect(6, 108, -5.6, -10.7), top - rise, top - 0.32, recess);
-  volume(mass, front.rect(6, 108, -24, -29), top - rise, top - 0.32, recess);
+  volume(mass, front.rect(6, 108, -well.far - 0.35, -29), top - rise, top - 0.32, recess);
   // Leave a real opening in the last slab. The previous floor is
   // visible down the slope from the high end of the ramp.
   for (let i = 0; i < 4; i++) {
@@ -193,20 +243,7 @@ function garage(mass, glass, decks, formwork, { ring, top }) {
   // Keep the full-height slots either side of the two stair towers.
   deckFacades(mass, formwork, ring, front, first, rise, top);
   front.band(0, front.length, top, top + 1, -35.5, precast, -35.9);
-  // A pair of bays rising to the central aisle, behind low guards.
-  mass.loft(ramp, front.rect(62.96, 63, -12, -22.5), top - rise, top, roofs[2], { cap: true });
-  for (const d of [12, 17.1, 22.2]) {
-    front.band(32, 63, top - rise, top + 0.85, -d, precast, -d - 0.3);
-    front.band(32, 63, top + 0.85, top + 0.94, -d, lintel, -d - 0.3);
-  }
-  for (const offset of [1, 12.6, 18, 29.6]) {
-    for (let x = 8; x <= front.length - 8; x += 2.65) {
-      if (offset === 1 && Math.abs(x - front.length / 2) < 12) continue;
-      if (offset > 1 && offset < 29 && x > 29 && x < 66) continue;
-      const stripe = front.rect(x, x + 0.11, -offset, -offset - 5);
-      mass.loft(stripe, stripe, top, top + 0.025, lintel, { cap: true });
-    }
-  }
+  parkingRoof(mass, formwork, front, top, rise, well);
   deckStairs(mass, glass, formwork, front, first, rise, top);
 }
 
