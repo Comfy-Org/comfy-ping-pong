@@ -1,10 +1,9 @@
-import { charlotteApartments, lanePodium } from './CharlotteApartments.js';
+import { charlotteApartments, laneFront } from './CharlotteApartments.js';
 import { boushBays } from './BoushBays.js';
 import { doorPair, soffit } from './CharlotteDetails.js';
 import { FRONTAGE } from '../materials.js';
 import { roofSheets } from './parts.js';
-import { around, balcony, brickFace, face, lights, windowBay } from './StreetFront.js';
-import { curtain } from './BoushGateway.js';
+import { around, balcony, brickFace, face, lights } from './StreetFront.js';
 
 const { masonry, slate, roofs, lintel, cornice, tires, bronze, precast, windows, patina } = FRONTAGE;
 const podium = 7.8;
@@ -303,41 +302,6 @@ function rearElevation(mass, bricks, glass, f, top) {
   }
 }
 
-// The Charlotte return overlooks the lane behind the Granby shops.
-// Project two brick stacks around the recessed gallery, carrying the
-// podium line around the corner above the walk and garage doors.
-function laneFront(mass, f, bricks, glass, top) {
-  const { point, band, panel } = f;
-  const pitch = lanePodium(mass, bricks, glass, f, podium);
-
-  const rise = (top - podium) / 4;
-  for (let a = 0; a < 10; a += 2) {
-    const l = a * pitch, r = (a + 2) * pitch;
-    const frame = a === 0 || a === 6;
-    const depth = frame ? 0.94 : 0.12, cap = frame ? top + 1.12 : top;
-    band(l, r, podium, cap, depth, frame ? masonry[0] : slate, -0.4);
-    if (frame) {
-      brickFace(bricks, point(l, depth), point(r, depth), cap, masonry[0], podium);
-      band(l, r, top, cap, -0.4, masonry[0], -3.16);
-    }
-    band(l, r, cap, cap + 0.21, depth + 0.28, frame ? bronze : cornice, -3.22);
-    for (let k = 0; k < 4; k++) {
-      const y = podium + rise * k;
-      if (frame) {
-        for (const x of [l + pitch / 2, r - pitch / 2]) windowBay(f, x, 2.95, y + 0.49, 2.52, k + a, depth, 3);
-      } else {
-        curtain(f, l + 0.24, r - 0.24, y + 0.28, y + rise - 0.23, 6, 1, depth + 0.06);
-        band(l, r, y, y + 0.25, 1.13, cornice, 0.1);
-        band(l, r, y + 1.23, y + 1.32, 1.09, bronze, 1);
-        for (let p = 0; p <= 16; p++) {
-          const t = l + 0.09 + p * (r - l - 0.18) / 16;
-          panel(t - 0.032, t + 0.032, y + 0.25, y + 1.23, bronze, 1.06);
-        }
-      }
-    }
-  }
-}
-
 // A two-level podium carries four residential floors around
 // an open pool court. Only the upper volume has the courtyard cutout.
 export function edgeApartments(mass, bricks, glass, decks, { ring, top }) {
@@ -366,8 +330,7 @@ export function edgeApartments(mass, bricks, glass, decks, { ring, top }) {
   }
   around(mass, ring, (f, i) => {
     if (i === 6) {
-      f.band(0, f.length, podium, roof, -0.01, masonry[0], -1.75);
-      laneFront(mass, f, bricks, glass, top);
+      laneFront(mass, bricks, glass, f, podium, top);
       return;
     }
     if (i === 4 || i === 5) {

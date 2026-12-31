@@ -2,7 +2,7 @@ import { festivalBeds } from './FestivalEntrance.js';
 import { artsCentre, artsEntry } from './ArtsCentre.js';
 import { fireStation, stationGround, stationId } from './FireStation.js';
 import { academyGround, charlotteCurb, gutter, inletGrates, pairedInlet } from './NorfolkAcademy.js';
-import { curb, sidewalkCurb } from '../PlazaApproach.js';
+import { sidewalkCurb } from '../PlazaApproach.js';
 import { edgeFrame } from './Frontage.js';
 import { banks, panels } from '../props/WalkRuns.js';
 import { building, plan } from '../plan.js';
@@ -456,10 +456,21 @@ function serviceCourts({ brick, walks, grass, landings }, kerbs, asphalt, mass) 
     if (sign > 0) runs.reverse();
     for (let i = 1; i < runs.length; i++) gutter(mass, runs[i - 1], runs[i], true);
   }
-  // The lawn opposite follows the tapered road edge. Stop the raised
-  // gutter before the flush Granby crossing at the tip of the green.
-  curb([[-242.3, 103.4], [-237.8, 104.43], [-205.75, 104.54], [-196.2, 104.72],
-    [-186.89, 105.06], [-181.65, 105.28], [-180, 105.39]], kerbs, mass);
+  // Opposite the lane, keep the lawn edge on the original centreline.
+  // Mitre the granite and the dished pan together as the green narrows.
+  // Lower both ends and taper the gutter clear of the lane stripe.
+  const verge = [[-242.3, 103.4], [-237.8, 104.43], [-205.75, 104.54], [-196.2, 104.72],
+    [-186.89, 105.06], [-181.65, 105.28], [-180, 105.39]];
+  kerbs.ribbon(verge, 0.68, false);
+  const cuts = [];
+  banks(mass, cuts, verge, 0, [1], false);
+  const edge = cuts[0].stations.map(at => d => at(d - 0.16));
+  sidewalkCurb(mass, edge, 0.32);
+  const pan = edge.map((at, i) => {
+    const width = i === 0 || i === edge.length - 1 ? 0.14 : 0.19;
+    return d => at(d * width / 0.465);
+  });
+  for (let i = 1; i < pan.length; i++) gutter(mass, pan[i], pan[i - 1], true);
 }
 
 // Set the south curb out from the eastbound lane. Ease away from
