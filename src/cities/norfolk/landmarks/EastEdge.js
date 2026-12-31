@@ -22,7 +22,7 @@ import {
   clerestory, loadingDoor, postalBays, postalDocks, postalFront, postalPlinth, postalReturn, serviceCourt,
 } from './PostalHall.js';
 import { roofSheets } from './parts.js';
-import { around, brickFace, canopy, face, lights, sash, storefront, windowBay } from './StreetFront.js';
+import { around, brickFace, canopy, face, lights, sash, storefront } from './StreetFront.js';
 import { stJohns } from './StJohns.js';
 import { originStair, woodCorner } from './WoodCorner.js';
 import { chapelFront, chapelRoof, chapelWindows } from './WoodChapel.js';
@@ -60,9 +60,9 @@ function shell({ mass, brick }, decks, ring, top, tone, axis, draw, { hasParapet
   around(mass, ring, (f, i) => {
     const { length: w, point } = f;
     if (w < 0.5) return;
-    if (insets[i]) return shellTrim(f, top, true, false);
+    shellTrim(f, top, !hasParapet?.(i), !insets[i]);
+    if (insets[i]) return;
     brickFace(brick, point(0), point(w), top, tone);
-    shellTrim(f, top, !hasParapet?.(i));
     draw(f, i);
   });
 }
@@ -212,36 +212,150 @@ function woodCourt(shops, { glass, decks }, wedge) {
   }
 }
 
-// The narrow block on Wood has two short wings behind a continuous street elevation.
+// The exterior photos around Wood show brick steps at the coping, with
+// a shallow peak above a pale guard. The survey gives the plan only.
+// Keep the existing storeys and use the long wall's door axes for the steps.
+function woodCrown({ mass, brick }, { band, rect, point }, x, top, peaked, tone) {
+  const l = x - 2.14, r = x + 2.14, shoulder = top + (peaked ? 0.74 : 1.03);
+  band(l, r, top - 0.81, shoulder, 0.28, tone, -0.44);
+  brickFace(brick, point(l, 0.28), point(r, 0.28), shoulder, tone, top - 0.81);
+  band(l - 0.09, r + 0.09, top - 0.44, top - 0.29, 0.37, precast, 0.25);
+  band(l - 0.08, r + 0.08, shoulder, shoulder + 0.11, 0.36, lintel, -0.51);
+  // Tie the step back to the shop piers with two projecting brick
+  // strips. The cream course continues around their flared caps.
+  for (const u of [l - 0.28, r + 0.28]) {
+    const cap = shoulder - 0.41;
+    band(u - 0.2, u + 0.2, 0.43, cap, 0.14, tone, -0.32);
+    brickFace(brick, point(u - 0.2, 0.14), point(u + 0.2, 0.14), cap, tone, 0.43, { rise: 0.43 });
+    band(u - 0.24, u + 0.24, 0, 0.47, 0.23, cornice);
+    band(u - 0.25, u + 0.25, 3.87, 4.13, 0.24, precast);
+    band(u - 0.26, u + 0.26, top - 0.44, top - 0.29, 0.29, precast, -0.32);
+    band(u - 0.29, u + 0.29, cap, cap + 0.12, 0.27, lintel, -0.38);
+  }
+  if (!peaked) return;
+  const rise = shoulder + 0.11, half = 1.71;
+  mass.loft(rect(x - half, x + half, 0.28, -0.44), rect(x - 0.04, x + 0.04, 0.28, -0.44),
+    rise, rise + 0.75, tone, { cap: true });
+  for (const sign of [-1, 1]) {
+    const end = x + sign * half;
+    mass.loft(rect(end - 0.14, end + 0.14, 0.36, -0.51), rect(x - 0.14, x + 0.14, 0.36, -0.51),
+      rise, rise + 0.8, precast, { cap: true });
+  }
+}
+
+// A shallow Juliet rail fits between the two brick jambs. Return
+// the top rail to the wall, leaving the divided transom unobstructed.
+function woodGuard({ band, panel }, l, r, y) {
+  band(l - 0.09, r + 0.09, y - 0.15, y, 0.39, precast, -0.24);
+  for (const h of [y + 0.11, y + 1.04]) band(l, r, h, h + 0.068, 0.34, lintel, 0.269);
+  for (const u of [l, r]) {
+    band(u - 0.034, u + 0.034, y, y + 1.108, 0.34, lintel, 0.269);
+    band(u - 0.034, u + 0.034, y + 1.04, y + 1.108, 0.269, lintel);
+  }
+  for (let u = l + 0.15; u < r - 0.08; u += 0.15) panel(u - 0.016, u + 0.016, y + 0.17, y + 1.05, lintel, 0.31);
+}
+
+function woodFront(shops, glass, f, i, top) {
+  const { mass, brick } = shops, { length: w, point, band } = f;
+  const cuts = [], n = shopCount(w), pitch = w / n;
+  const inset = d => face(mass, point(0, -d), point(w, -d));
+  const upper = inset(0.24);
+  for (let j = 0; j < n; j++) {
+    // Use the same alternating centres as woodShopWalk, including the
+    // two short, offset faces at the bend. No curb crosses a landing.
+    const door = j % 2 === 0, depth = door ? 0.79 : 0.32;
+    const a = j * pitch, b = a + pitch, x = (a + b) / 2;
+    const width = Math.min(4.28, pitch - 1.25), l = x - width / 2, r = x + width / 2;
+    const guard = i === 8 || (i === 10 && door);
+    const tone = guard ? masonry[j === 2 ? 1 : 0] : masonry[2];
+    const wall = (u, v, low, high) => {
+      band(u, v, low, high, 0, tone, -depth);
+      brickFace(brick, point(u), point(v), high, tone, low, { offset: -v, rise: low });
+    };
+    cuts.push(point(l), point(l, -depth), point(r, -depth), point(r));
+    for (const [u, v] of [[a, l], [r, b]]) {
+      brickFace(brick, point(u), point(v), top, tone, 0, { offset: -v });
+      band(u, v, 0, 0.34, 0.14, cornice);
+      band(u, v, 0.34, 0.43, 0.18, precast);
+    }
+    const shop = inset(depth), frame = door ? bronze : patina;
+    storefront(shop, x, width - 0.24, door, frame);
+    displayBay(mass, shop, x, width - 0.24, door, frame, glass);
+    if (door) {
+      band(l, r, 0, 0.016, 0.09, precast, -depth);
+      band(l + 0.16, r - 0.16, 0.016, 0.02, -0.05, slate, -depth + 0.24);
+    } else {
+      band(l, r, 0, 0.31, 0.22, cornice, -depth);
+      band(l, r, 0.31, 0.39, 0.27, precast, -depth);
+    }
+
+    // Bring the upper wall forward from the deep shop reveal, then
+    // close the spandrels and side cheeks around each recessed light.
+    band(l, r, 3.92, top, -0.24, tone, -depth);
+    band(a, b, 3.91, 4.09, 0.16, precast, -depth);
+    const half = guard ? 1.4 : width * 0.38;
+    wall(l, x - half, 4.09, top);
+    wall(x + half, r, 4.09, top);
+    let base = 4.09;
+    for (const head of [6.7, 9.84]) {
+      const y = head - (guard ? 2.39 : 1.96);
+      wall(x - half, x + half, base, y);
+      lights(glass, upper, x - half, x + half, y, head, guard ? 2 : 3, lintel, i + j);
+      upper.band(x - half, x + half, head - 0.54, head - 0.47, 0.106, lintel);
+      band(x - half - 0.12, x + half + 0.12, head, head + 0.18, 0.09, guard ? precast : masonry[0], -0.24);
+      if (guard) woodGuard(f, x - half, x + half, y);
+      else band(x - half - 0.09, x + half + 0.09, y - 0.12, y, 0.16, precast, -0.24);
+      base = head + 0.18;
+    }
+    wall(x - half, x + half, base, top);
+    if (guard && i === 10 && j > 0) woodCrown(shops, f, x, top, j === 4, tone);
+  }
+  if (i >= 10) band(0, w, top - 0.81, top - 0.65, 0.19, cornice);
+  return cuts;
+}
+
+// Follow the two shallow returns on the service court. Mitre the
+// concrete splash strip and its low curb together, clear of the path.
+function woodCourtEdge(mass, ring) {
+  const runs = ring.slice(0, 5).map(([x, z], i) => {
+    const [u, v] = ring[i + 1];
+    return { ...edgeFrame(ring[i], ring[i + 1]), angle: Math.atan2(v - z, u - x) };
+  });
+  const joints = [0, ...runs.slice(1).map(({ angle }, i) => Math.tan((angle - runs[i].angle) / 2)), 0];
+  runs.forEach(({ length, point }, i) => {
+    const left = d => point(-joints[i] * d, d);
+    const right = d => point(length + joints[i + 1] * d, d);
+    const strip = (a, b, top, tone) => mass.block([left(b), right(b), right(a), left(a)],
+      { top, tone, edges: false });
+    strip(0, 0.36, 0.075, cornice);
+    strip(0.36, 0.51, 0.15, precast);
+  });
+}
+
 function woodShops(shops, { glass, decks }, ring) {
-  const top = 10.87;
-  const raised = i => i >= 5 && i <= 9;
+  const top = 10.87, insets = {};
   woodParapet(shops.mass, shops.brick, ring, top);
+  woodCourtEdge(shops.mass, ring);
   const wall = face(shops.mass, ring[10], ring[11]);
   for (const x of [6, 28]) airBank(shops.mass, wall, x, 4.4, top + 0.024, 2);
+  for (const i of [5, 6, 8, 10, 11]) {
+    const f = face(shops.mass, ring[i], ring[(i + 1) % ring.length]);
+    insets[i] = woodFront(shops, glass, f, i, top);
+  }
   shell(shops, decks, ring, top, masonry[2], 10, (f, i) => {
     const { length: w, band } = f;
     if (w < 3.6) return;
-    const front = [5, 6, 8, 10, 11].includes(i);
-    const court = [0, 2, 4].includes(i);
     const n = shopCount(w), pitch = w / n;
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * pitch;
-      if (front) {
-        const frame = [patina, slate, bronze][j % 3];
-        storefront(f, x, pitch - 0.68, j % 2 === 0, frame);
-        displayBay(shops.mass, f, x, pitch - 0.68, j % 2 === 0, frame, glass);
-        band(j * pitch, j * pitch + 0.24, 0, 4.21, 0.19, precast);
-      } else if (court) courtWindow(glass, f, x, pitch, j, true);
-      else windowBay(f, x, pitch * 0.68, 0.93, 2.21, j, 0, 3);
+      courtWindow(glass, f, x, pitch, j, true);
       for (const y of [4.73, 7.87]) {
-        if (front || court) pairedSills(f, x, pitch, y, true);
+        pairedSills(f, x, pitch, y, true);
         for (const s of [-1, 1]) sash(glass, f, x + s * pitch * 0.206, pitch * 0.264, y, y + 1.97, i + j);
       }
     }
     band(0, w, 3.99, 4.21, 0.23, lintel);
-    if (front && !raised(i)) band(0, w, top - 0.81, top - 0.55, 0.21, cornice);
-  }, { hasParapet: raised });
+  }, { insets, hasParapet: i => i >= 5 && i <= 9 });
 }
 
 function chapel({ mass, brick }, { decks, glass }, ring) {
