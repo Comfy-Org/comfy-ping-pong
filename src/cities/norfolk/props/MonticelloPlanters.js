@@ -169,19 +169,53 @@ function stationFlowers(pieces, x, y, z, seed, bloom) {
   pieces.add(coloredGeometry(points, colors), x, y, z);
 }
 
+// A low kerb under the iron bows. The last stone slopes down beyond
+// the socket at each end, finishing level with the transverse drain.
+const seatHeight = 0.064;
+function stationCurb(quad, u, rim, centres, run, stone) {
+  const pitch = centres[1] - centres[0];
+  const length = centres.at(-1) + pitch / 2 - 0.003;
+  const shoulder = run + 0.024;
+  const foot = stone.clone().multiplyScalar(0.42);
+  for (const [i, v] of centres.entries()) {
+    const left = v - pitch / 2 + 0.003, right = v + pitch / 2 - 0.003;
+    const top = stone.clone().multiplyScalar([1.19, 1.06, 1.14][i % 3]);
+    const edge = top.clone().multiplyScalar(0.78);
+    const section = t => {
+      const drop = Math.max(0, Math.abs(t) - shoulder) / (length - shoulder);
+      const h = seatHeight + (0.012 - seatHeight) * drop;
+      const half = rim / 2;
+      return [[-half, 0.002], [-half, h * 0.27], [-half, h - 0.008],
+        [0.007 - half, h], [half - 0.007, h], [half, h - 0.008], [half, h * 0.27], [half, 0.002]]
+        .map(([d, y]) => [u + d, y, t]);
+    };
+    const cuts = [left, ...[-shoulder, shoulder].filter(t => t > left && t < right), right];
+    const profiles = cuts.map(section);
+    const finish = [foot, edge, stone, top, stone, edge, foot];
+    for (let j = 1; j < profiles.length; j++) {
+      const a = profiles[j - 1], b = profiles[j];
+      for (const [k, tint] of finish.entries()) quad(a[k], b[k], b[k + 1], a[k + 1], tint);
+    }
+    for (const end of [profiles[0], profiles.at(-1)]) {
+      quad(end[0], end[2], end[5], end[7], foot);
+      quad(end[2], end[3], end[4], end[5], edge);
+    }
+  }
+}
+
 // Low bows echo the round tree guards up the avenue. Seat each socket
 // on a single coping stone, leaving the grilles across both ends open.
 function stationEdging(pieces, shadows, x, y, z, skew, centres) {
   const pitch = centres[1] - centres[0];
   const point = (v, h) => new THREE.Vector3(skew * v, h, v);
   const arch = new THREE.CubicBezierCurve3(
-    point(0, 0.088), point(pitch * 0.15, 0.39),
-    point(pitch * 0.85, 0.39), point(pitch, 0.088),
+    point(0, 0.088), point(pitch * 0.15, 0.34),
+    point(pitch * 0.85, 0.34), point(pitch, 0.088),
   );
   const bow = tinted(new THREE.TubeGeometry(arch, 10, 0.012, 6), FRONTAGE.windows[2]);
   // Pick out the two ends and the centre with open roundels. Seat the
   // iron between the bow and a lower sprung bar, tied at the crown.
-  const spring = 0.06, rise = 0.115;
+  const spring = 0.06, rise = 0.096;
   const brace = new THREE.QuadraticBezierCurve3(
     point(0, spring), point(pitch / 2, spring + 2 * rise), point(pitch, spring),
   );
@@ -268,6 +302,45 @@ function stationGrille(quad, block, span, run, side, iron, brass) {
   block((start + stop) / 2, at(0.205), stop - start, 0.03, iron, 0.003);
 }
 
+// Clumps of strap grass in the gaps between flower spikes. Blade
+// tips turn back towards the soil, below the open rings of the guard.
+function stationGrass(pieces, pockets, centre, base, z, skew, seed) {
+  const points = [], colors = [];
+  const straw = new THREE.Color(flagColors[4]);
+  for (const side of [-1, 1]) {
+    for (const [u, d] of [[-0.34, 0.16], [-0.33, 0.59], [0.29, 0.93], [-0.26, 1.036]]) {
+      const v = side * d;
+      pockets.push([u, v]);
+      for (let i = 0; i < 13; i++) {
+        const angle = seed + 7 * v + 2.4 * i;
+        const dx = Math.cos(angle), dz = Math.sin(angle);
+        const rise = 0.15 + 0.057 * Math.sin(3 * angle) + 0.045 * (1 - d);
+        const reach = 0.149 + 0.033 * Math.cos(angle * 5);
+        const tint = greens[i % greens.length].clone().lerp(straw, i % 4 ? 0.08 : 0.31);
+        const blade = (t, w) => {
+          const along = reach * t * t;
+          const x = u + dx * along - dz * w, depth = v + dz * along + dx * w;
+          return [x + depth * skew, 0.004 + rise * t * (3.24 - 2.68 * t), depth];
+        };
+        const vertex = (p, light) => {
+          points.push(...p);
+          colors.push(tint.r * light, tint.g * light, tint.b * light);
+        };
+        let a = blade(0, -0.005), b = blade(0, 0.005);
+        for (let j = 1; j <= 4; j++) {
+          const w = 0.014 * Math.sin(j * Math.PI / 4);
+          const c = blade(j / 4, -w), e = blade(j / 4, w);
+          const light = j === 1 ? 0.34 : 1.58;
+          vertex(a, j === 1 ? 0.25 : 0.92); vertex(b, light); vertex(c, 0.92);
+          if (j < 4) { vertex(c, 0.92); vertex(b, light); vertex(e, 1.58); }
+          a = c; b = e;
+        }
+      }
+    }
+  }
+  pieces.add(coloredGeometry(points, colors), centre, base, z);
+}
+
 // Shallow planting pockets along the station walk. The trees sit off
 // centre, leaving a wider strip for taller foliage on the kerb side.
 export function stationPlanters(sites, groundAt, shadows) {
@@ -284,8 +357,7 @@ export function stationPlanters(sites, groundAt, shadows) {
         colors.push(tone.r, tone.g, tone.b);
       }
     };
-    // Close each chamfer down to its bed. The short iron bars share
-    // the stone's top level so there is no projecting lip at the ends.
+    // The short iron bars meet the dropped ends of the stone edging.
     const block = (u, v, width, depth, tone, bevel) => {
       const loop = (cut, y) => {
         const a = width / 2 - cut, b = depth / 2 - cut;
@@ -302,10 +374,18 @@ export function stationPlanters(sites, groundAt, shadows) {
     const rim = 0.078, span = w - rim, run = l - 0.22;
     const count = 6, pitch = 2 * l / count;
     const centres = Array.from({ length: count }, (_, i) => (i + 0.5) * pitch - l);
+    // Skew the contact line with the bed. Keep the fade tight at
+    // the grilles and a little wider below the projecting coping.
+    const outline = (dx, dz) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
+      const v = b * (l + dz);
+      return [a * (w + dx) + skew * v, v];
+    });
+    shadows.patch(centre, base, z, 0, [[outline(0, 0), 0.76], [outline(0.018, 0.009), 0.37],
+      [outline(0.092, 0.041), 0]], 0.001);
     for (const side of [-1, 1]) {
       const edge = side * (w - rim / 2);
-      for (const v of centres) block(edge, v, rim, pitch - 0.005, stone, 0.007);
-      stationEdging(pieces, shadows, centre + edge, base + 0.012, z, skew, centres);
+      stationCurb(quad, edge, rim, centres, run, stone);
+      stationEdging(pieces, shadows, centre + edge, base + seatHeight, z, skew, centres);
       stationGrille(quad, block, span, run, side, iron, brass);
     }
     pieces.add(coloredGeometry(points, colors), centre, base, z);
@@ -323,15 +403,18 @@ export function stationPlanters(sites, groundAt, shadows) {
       }
     }
 
+    stationGrass(pieces, pockets, centre, base, z, skew, id);
     // Bake the narrow shadows under the low fans into the mulch
     // itself so they fade out before reaching the stone and grilles.
     const mulch = tinted(new THREE.PlaneGeometry(2 * span, 2 * run, 22, 60).rotateX(-Math.PI / 2), bark);
     const { position, color } = mulch.attributes;
+    const chips = [], tints = [];
     for (let i = 0; i < position.count; i++) {
       const u = position.getX(i), v = position.getZ(i);
       const grain = Math.sin(i * 73 + id);
-      let light = (1.4 + 0.55 * grain) * (0.4 + 0.6 * THREE.MathUtils.smoothstep(
-        Math.min(span - Math.abs(u), run - Math.abs(v)), 0, 0.13));
+      const margin = Math.min(span - Math.abs(u), run - Math.abs(v));
+      const shoulder = THREE.MathUtils.smoothstep(margin, 0, 0.14);
+      let light = (1.4 + 0.55 * grain) * (0.32 + 0.68 * shoulder);
       // Each socket casts a short oval on the soil beyond its stone.
       // The last pair also shade the roots just inside the drain.
       const gap = span - Math.abs(u);
@@ -344,27 +427,43 @@ export function stationPlanters(sites, groundAt, shadows) {
         const d2 = (u - a) ** 2 + (v - b) ** 2;
         light *= .25 + .75 * THREE.MathUtils.smoothstep(d2, .002, .023);
       }
-      position.setXYZ(i, u + skew * v, 0.006 + 0.002 * grain, v);
+      // Keep the soil low at the drains. Break up the open strips
+      // with split bark chips, using the shade at each chip's root.
+      const px = u + skew * v, y = 0.006 + 0.003 * grain + 0.012 * shoulder;
+      position.setXYZ(i, px, y, v);
+      if (margin > 0.03 && light > 0.45 && Math.cos(id + i * 117.7) > 0.45) {
+        const angle = i * 2.39 + id;
+        const dx = Math.cos(angle), dz = Math.sin(angle);
+        const end = 0.021 + 0.006 * grain;
+        for (const [a, b, h, tone] of [[-end, 0, -0.001, 0.72], [0, 0.011, 0.007, 1.49],
+          [end, 0, 0.004, 2.49], [-end, 0, -0.001, 0.72], [end, 0, 0.004, 2.49], [0, -0.009, 0.003, 0.69]]) {
+          chips.push(px + a * dx - b * dz, y + h, v + a * dz + b * dx);
+          tints.push(bark.r * light * tone, bark.g * light * tone, bark.b * light * tone);
+        }
+      }
       color.setXYZ(i, color.getX(i) * light, color.getY(i) * light, color.getZ(i) * light);
     }
     mulch.computeVertexNormals();
     pieces.add(mulch, centre, base, z);
-    shadows.disc(x, base, z, 0.21, 0.18, 0.66, 16, 0.01);
+    pieces.add(coloredGeometry(chips, tints), centre, base, z);
+    shadows.disc(x, base, z, 0.21, 0.18, 0.66, 16, 0.023);
     const plant = (u, v, size, bloom) => {
       const px = centre + u + skew * v, pz = z + v;
       const phase = id + 13 * u + 5 * v;
       const scale = size * (1 + 0.055 * Math.cos(phase));
       tuft(pieces, px, base + 0.003, pz, scale, phase, bloom);
-      shadows.disc(px, base, pz, scale * 0.29, scale * 0.79, 0.62, 10, 0.01);
+      shadows.disc(px, base, pz, scale * 0.29, scale * 0.79, 0.62, 10, 0.023);
     };
     plant(-0.214, 0, 0.219);
     for (const side of [-1, 1]) {
       const bloom = flagColors[3 + (index + (side > 0 ? 1 : 0)) % 2];
-      plant(-0.17, side * 0.39, 0.26);
       plant(0.206, side * 0.47, 0.191, bloom);
       plant(-0.24, side * 0.767, 0.188, bloom);
       plant(0.052, side * 0.752, 0.25);
       for (const u of [-0.253, 0, 0.253]) plant(u, side * 1.047, 0.159, u ? null : bloom);
+      // Finish each half with the tall tuft so its low neighbours
+      // stay in the same visible range from the walk and the tracks.
+      plant(-0.17, side * 0.39, 0.26);
     }
   }
   return pieces.mesh(planterFinish(), 'Monticello station planters');
@@ -666,7 +765,7 @@ function bowl() {
   const profile = [[0.767, 0.117], [0.816, 0.151], [0.827, 0.178],
     [0.884, 0.407], [0.896, 0.434], [0.896, 0.453], [0.854, 0.468]];
   const path = profile.map(([r, h]) => new THREE.Vector2(r, h));
-  const shade = [0.46, 0.87, 1, 0.98, 0.88, 0.69, 0.39];
+  const shade = [0.35, 0.74, 1, 0.85, 0.69, 0.52, 0.39];
   const recess = [0.038, 0.029, 0.006, 0, 0, 0.006, 0.029];
   const shell = tinted(new THREE.LatheGeometry(path, 32 * recess.length), precast);
   const { position, color } = shell.attributes;
@@ -689,24 +788,38 @@ export function monticelloWells(sites, groundAt, shadows) {
   const pieces = new Parts(), casting = bowl(), bed = settingBed();
   for (const [index, { at: [x, z], id, guardRadius: r }] of sites.entries()) {
     const base = groundAt(x, z), soil = base + 0.536;
-    const turned = (section, tint, start = 0, span = TAU, n = 48) => {
-      const path = section.map(([radius, h]) => new THREE.Vector2(radius, h));
-      const lathe = new THREE.LatheGeometry(path, n, start, span).toNonIndexed();
+    const ring = (profile, tint) => {
+      const path = profile.map(([radius, h]) => new THREE.Vector2(radius, h));
+      const lathe = new THREE.LatheGeometry(path, 48).toNonIndexed();
       lathe.computeVertexNormals();
-      return tinted(lathe, tint);
+      pieces.add(tinted(lathe, tint), x, base, z);
     };
-    const ring = (profile, tint) => pieces.add(turned(profile, tint), x, base, z);
-    // The coping and the plinth are cut on the same eight radii.
-    // Close the exposed ends of each block over a dark mortar bed.
+    // Cast a single wedge for each course. Drop both ends into the
+    // joint over a short bevel, then close them with the same profile.
     const course = (profile, tint) => {
-      const section = new THREE.Shape(profile.map(([radius, h]) => new THREE.Vector2(radius, h)));
+      const pitch = TAU / 8, joint = 0.014, span = pitch - joint, steps = 8;
+      const path = profile.map(([r, h]) => new THREE.Vector2(r, h));
+      const rise = h => THREE.MathUtils.smoothstep(h, path[0].y, path[4].y);
+      const section = new THREE.Shape(path.map(({ x, y }) => new THREE.Vector2(x, y - 0.006 * rise(y))));
       const end = tinted(new THREE.ShapeGeometry(section), cornice);
-      const pitch = TAU / 8, joint = 0.014;
+      const wedge = tinted(new THREE.LatheGeometry(path, steps, 0, span), tint);
+      const { position, color } = wedge.attributes;
+      for (let j = 0; j < position.count; j++) {
+        const row = Math.floor(j / path.length);
+        const edge = row === 0 || row === steps;
+        const { x: radius, y } = path[j % path.length];
+        const angle = edge ? row * span / steps : 0.013 + (row - 1) * (span - 0.026) / (steps - 2);
+        position.setXYZ(j, radius * Math.sin(angle), edge ? y - 0.006 * rise(y) : y, radius * Math.cos(angle));
+        const light = (0.56 + 0.44 * rise(y)) * (edge ? 0.8 : 1);
+        color.setXYZ(j, color.getX(j) * light, color.getY(j) * light, color.getZ(j) * light);
+      }
+      const stone = wedge.toNonIndexed();
+      stone.computeVertexNormals();
       for (let i = 0; i < 8; i++) {
         const start = i * pitch + joint / 2;
-        const block = turned(profile, tint, start, pitch - joint, 8);
+        const block = stone.clone().rotateY(start);
         pieces.add(runnerShade(block), x, base, z);
-        for (const angle of [start, start + pitch - joint]) {
+        for (const angle of [start, start + span]) {
           pieces.add(end.clone(), x, base, z, angle - Math.PI / 2);
         }
       }
