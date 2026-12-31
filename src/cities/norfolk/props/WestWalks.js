@@ -10,7 +10,7 @@ import { mewsWall } from './MewsWall.js';
 import { yarmouthAisle } from './YarmouthAisle.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
 import { belmontReturn, yorkWalk } from './YorkWalk.js';
-import { dukeWalk, dukeYork } from './DukeWalk.js';
+import { dukeBute, dukeWalk, dukeYork } from './DukeWalk.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Cut the ladders at the actual service lane, including drives
@@ -25,6 +25,8 @@ export const westCrossings = [
   ...westDrives.keys(), 1215394611, 400602387, 400602392, 400602403, 1324742539, 1492961056,
   // Split all four Duke / York crossings at the carriageway edges.
   400602400, 400602401, 400602406, 1492961069,
+  // Stop the Bute and Duke ladders at their respective ramp lips.
+  1324742538, 1492961068,
 ];
 
 export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, bars, trees, landings }, mass, shrubs, shadows) {
@@ -395,20 +397,22 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const york = road(116528464);
   yorkWalk({ mass, borders, paving, grass, clay, tables, crossingBed, landings },
     york, road(400602389), road(400602399), paths.get(400602402), paths.get(400602392));
-  dukeYork({ mass, borders, downtown, landings, clay, grass, gardens, trees, paving, bars, crossingBed },
+  const yorkEnd = dukeYork({ mass, borders, downtown, landings, clay, grass, gardens, trees, paving, bars, crossingBed },
     paths, york, road(408753401));
   dukeWalk({ mass, borders, downtown, landings, clay, trees, paving, bars, crossingBed },
     paths, road(120335190), road(400661281), plan.buildings.find(b => b.id === 1390753088).ring);
-  sillStones(mass, paving.plates);
 
   // Granite blocks end independently at each alley and crossing.
   const street = road(159589315), b = street.pts;
   run(street, [[-550.31, 231.99], [-566.7, 240.09]], [1]);
-  buteIsland({ mass, borders, clay, paving, crossingBed, downtown, landings },
+  const parkStart = buteIsland({ mass, borders, clay, paving, crossingBed, downtown, landings },
     street, road(400602389), park, paths);
   // The last section faces the link. Fit the channel to the actual
   // mitre and stop at the dropped curb beside the Yarmouth crossing.
-  const linkBank = buteAprons({ mass, borders, clay, paving, crossingBed, landings }, street, shopWalk);
+  const { linkBank, rowStart } = buteAprons({ mass, borders, clay, paving, crossingBed, landings }, street, shopWalk);
+  dukeBute({ mass, borders, downtown, landings, clay, grass, trees, paving, crossingBed },
+    paths, road(1492961061), { yorkEnd, parkStart, rowStart });
+  sillStones(mass, paving.plates);
   const [westBank] = run(street, [[-551, 232.14], [-567, 240.24]], [-1]);
   const [a, end] = linkBank.stations.slice(-2), start = westBank.stations[0];
   const ramp = landings.find(l => l.crossing === 1324742539 && l.at(0, 0)[1] < y[11][1]);
@@ -426,7 +430,10 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
     const cut = id === 400602399 ? r.pts.slice(1) : r.pts.slice(0, 3);
     crossingBed.ribbon(cut, r.width, false);
   }
-  crossingBed.ribbon([[-417.8, 166.45], ...b.slice(0, 7), [-562, 237.76]], street.width, false);
+  // Stop the old road mask before the skew park crossing. The new
+  // intersection follows both ramp lips instead of a parallel strip.
+  const seam = edgeFrame(parkStart, rowStart);
+  crossingBed.ribbon([seam.point(seam.length / 2, 0.61), ...b.slice(0, 7), [-562, 237.76]], street.width, false);
   crossingBed.ribbon(york.pts.slice(1), york.width, false);
   farragutPark(plan, mass, trees, { clay, gardens, paving });
   const { trim, drains, plates } = paving;
@@ -483,6 +490,7 @@ function buteIsland({ mass, borders, clay, paving, crossingBed, downtown, landin
   banks(mass, borders, [...a, ...b], 0, [-1]);
   paving.gutter({ stations: borders.at(-1).stations.slice(a.length - 1, a.length + 1) });
   clay.shape([...a, ...b, other.at(0, 0), island.at(0, 0)]);
+  return straight[0](0);
 }
 
 // Between the Bute drives the two brick walks diverge from the street.
@@ -538,7 +546,7 @@ function buteAprons({ mass, borders, clay, paving, crossingBed, landings }, stre
   paving.sill(lip, point(0, -walk.width / 2));
   banks(mass, borders, [...fromRamp(shops, 1215394596, 1), ...turn], 0, [1]);
   banks(mass, borders, fromRamp(link, 1215394598, -1), 0, [-1]);
-  return borders.at(-1);
+  return { linkBank: borders.at(-1), rowStart: row.stations[0](0) };
 }
 
 // Depth along a wall or curb normal to the edge of a skew brick walk.

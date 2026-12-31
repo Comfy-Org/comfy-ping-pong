@@ -52,11 +52,15 @@ function channel(mass, drains, stations, side) {
 
 // Sweep the asphalt and concrete together without adding a raised
 // lip across either footway. The ramp edges define the two tangents.
-function fan({ mass, borders, crossingBed }, a, tip, b) {
-  const arc = Array.from({ length: 6 }, (_, i) => {
-    const t = i / 5, u = 1 - t;
+function returnArc(a, tip, b, segments = 5) {
+  return Array.from({ length: segments + 1 }, (_, i) => {
+    const t = i / segments, u = 1 - t;
     return a.map((v, j) => u * u * v + 2 * t * u * tip[j] + t * t * b[j]);
   });
+}
+
+function fan({ mass, borders, crossingBed }, a, tip, b) {
+  const arc = returnArc(a, tip, b);
   const side = Math.sign((tip[1] - a[1]) * (b[0] - tip[0]) - (tip[0] - a[0]) * (b[1] - tip[1]));
   banks(mass, borders, arc, 0, [side], false);
   const { stations } = borders.at(-1);
@@ -297,8 +301,9 @@ export function dukeYork(surfaces, paths, york, drive) {
   panels(downtown, paths.get(1492961070).pts, 2.4);
   const turn = paths.get(400602393).pts;
   panels(downtown, turn.slice(1, 6), 2.4);
-  dukePark(surfaces, p, lip(park, -1, 0.24), paths.get(400602391).pts[11]);
+  const end = dukePark(surfaces, p, lip(park, -1, 0.24), paths.get(400602391).pts[11]);
   dukeAprons(surfaces, p, lip(flats, 1, 0.24), drive);
+  return end;
 }
 
 // Run the park bank down to the second drive opposite. Keep the
@@ -324,6 +329,7 @@ function dukePark({ mass, borders, paving, clay, grass, downtown, trees }, p, li
     trees.push({ id: 4006023930 + i, at, clearance: 4.6, size: 0.84 + 0.06 * i });
   }
   seat(mass, along, -12.63, 9.73);
+  return { curb: bank.at(-1), walk: end };
 }
 
 // Both driveways share the same footway. Project each crossing onto
@@ -389,4 +395,78 @@ function dukeAprons(surfaces, p, lip, { pts, width }) {
   channel(mass, paving.drains, borders.at(-1).stations, 1);
   grass.shape([...turn, p(20.12, 21.14), p(20.12, 10.63), p(9.74, 10.63)]);
   gardens.bed(p(11.56, 13.16), p(18.46, 13.16));
+}
+
+// Duke at Bute. The park crossing leans west while the long ramp
+// opposite points down Duke. Use the cut ends of all three zebras
+// rather than centring a square intersection on the two road axes.
+export function dukeBute(surfaces, paths, street, { yorkEnd, parkStart, rowStart }) {
+  const { mass, borders, downtown, landings, clay, grass, trees, paving, crossingBed } = surfaces;
+  const [centre, cross] = street.pts;
+  const axis = edgeFrame(cross, centre);
+  const p = (u, v) => axis.point(axis.length + u, -v);
+  const [park, row] = landings.filter(r => r.crossing === 400602387);
+  const [west, east] = landings.filter(r => r.crossing === 1324742538);
+  const [south, north] = landings.filter(r => r.crossing === 1492961068);
+  const lip = (r, s) => r.at(r.length, s * r.width / 2);
+  for (const ramp of [park, row, west, east, south, north]) warning(paving, ramp);
+
+  // A flush granite key lets the curb drop clear of each skew ramp.
+  // Carry the same joints through both courses around the return.
+  const key = (r, side) => {
+    const a = lip(r, side), b = r.at(r.length, side * (r.width / 2 + 0.48));
+    if (side > 0) paving.sill(a, b);
+    else paving.sill(b, a);
+    return b;
+  };
+  const bank = (line, side) => {
+    banks(mass, borders, line, 0, [side]);
+    channel(mass, paving.drains, borders.at(-1).stations, side);
+  };
+  bank([parkStart, key(park, -1)], 1);
+  bank([rowStart, key(row, 1)], -1);
+  clay.shape([parkStart, lip(park, -1), park.at(0, -1.6), p(-21.34, -8.12)]);
+  clay.shape([rowStart, lip(row, 1), row.at(0, 1.6), p(-21.94, 7.31)]);
+
+  // Continue the York curb to the park turn. The tree pits occupy
+  // the grass strip between the new flags and the older diagonal path.
+  const duke = [yorkEnd.curb, p(-3.63, -24.04), p(-3.37, -8.42)];
+  const nw = returnArc(duke.at(-1), p(-3.29, -3.76), p(-8.21, -3.76), 9);
+  bank([...duke.slice(0, -1), ...nw, key(park, 1)], -1);
+  panels(downtown, [yorkEnd.walk, p(-6.08, -24.04), p(-6.58, -8.16)], 2.4);
+  panels(downtown, [paths.get(400602388).pts[0], p(-5.38, -7.06)], 2.2);
+  clay.shape([...duke.slice(0, -1), ...nw, lip(park, 1), park.at(0, 1.6),
+    p(-14.2, -8.22), p(-7.96, -8.22), p(-8.53, -43.24)]);
+  grass.shape([p(-16.67, -43.24), p(-8.53, -43.24), p(-7.96, -8.22), p(-16.67, -8.22)]);
+  const along = (u, d) => p(-d, -u);
+  for (const [i, s] of [39.1, 27.6, 16.1].entries()) {
+    const at = p(-9.84, -s);
+    avenueWell(mass, at, { at: along });
+    trees.push({ id: 4006023880 + i, at, clearance: 4.6, size: 0.88 + i * 0.04 });
+  }
+
+  // Turn the herringbone field around the house row. Carry its
+  // outside course past the long west landing to the bend in Duke.
+  const sw = returnArc(p(-8.64, 3.78), p(-3.93, 3.61), key(west, 1), 9);
+  bank([key(row, -1), ...sw], -1);
+  const bend = [key(west, -1), p(-4.38, 15.18), p(-6.12, 22.66)];
+  bank(bend, -1);
+  const houses = paths.get(400685127).pts;
+  clay.shape([lip(row, -1), ...sw, ...bend, houses[11], ...houses.slice(1, 11).reverse()]);
+  clay.ribbon(houses.slice(6, 12), 2.4, false);
+  banks(mass, borders, houses.slice(6, 12), 1.96, [-1, 1], false);
+
+  const se = returnArc(key(east, -1), p(4.03, 3.51), key(south, 1), 9);
+  bank(se, -1);
+  const arcade = paths.get(400685135).pts;
+  clay.shape([...se, south.at(0, 1.6), ...arcade.slice(5, 9).reverse()]);
+  panels(downtown, arcade.slice(5, 10), 2.4);
+
+  // Close each street up to the ramp lips. Leave the existing
+  // apartment corner and the two driveway flares on the east intact.
+  crossingBed.shape([...duke.slice(0, -1), ...nw, lip(park, 1), lip(park, -1),
+    parkStart, rowStart, lip(row, 1), lip(row, -1), ...sw, lip(west, 1), lip(west, -1),
+    ...bend, p(-2.43, 23.39),
+    lip(east, 1), lip(east, -1), ...se, lip(south, 1), lip(south, -1), lip(north, 1), lip(north, -1),
+    p(6.39, -3.62), p(3.76, -6.47), p(3.5, -39.01), p(0, -43.23)]);
 }
