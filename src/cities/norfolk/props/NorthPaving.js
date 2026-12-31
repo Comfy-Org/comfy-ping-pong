@@ -4,7 +4,8 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 import { face } from '../landmarks/StreetFront.js';
 import { roundel } from '../landmarks/NorthTrim.js';
 import { circle } from '../landmarks/MemorialDome.js';
-import { FRONTAGE as t } from '../materials.js';
+import { banks } from './WalkRuns.js';
+import { FRONTAGE as t, leafTints } from '../materials.js';
 
 function stonework(mass, point) {
   return (l, r, near, far, base, top, tone, bevel = 0) => {
@@ -350,5 +351,87 @@ export function tazewellGarden(mass, clay, trim, garden, trees, frontage, bank) 
       mass.loft(base(0.256), base(0.225), 0, 0.115, t.precast, { cap: true });
       globeLamp(mass, centre, t.awnings[1], t.patina);
     }
+  }
+}
+
+// The Wells renovation photograph shows a splayed brick apron below
+// the marquee, a parking strip and low pale posts along the displays.
+// Set the apron out from the actual door axis, the bay from the road.
+export function theatreWalk({ mass, borders, clay, crossingBed, gutter, pave, bars }, road, front) {
+  const { point, length } = front;
+  const axis = edgeFrame(road.pts[1], road.pts[2]);
+  const half = road.width / 2;
+  const door = point(length - 5.25);
+  const centre = projectToWalk(door, axis.point);
+  const station = edgeFrame(road.pts[1], centre).length;
+  const at = (s, d = 0) => axis.point(station + s, half + d);
+  const curb = [at(-34.1), at(-6.17), at(-4.81, -0.52), at(4.81, -0.52),
+    at(6.48, 0.94), at(26.54, 0.94), at(28.43), at(29.88)];
+  banks(mass, borders, curb, 0, [1]);
+  const bank = borders.at(-1);
+  gutter(bank, { frameInlets: true });
+  // Follow the curb into the parking strip. Keep the approach to
+  // the crossing clear of the last stripe and the end of the flare.
+  crossingBed.shape([...curb, at(29.88, -road.width), at(-34.1, -road.width)]);
+  const stripe = s => at(s, -0.91);
+  bars.ribbon([stripe(6.58), stripe(25.96)], 0.095, false);
+  for (const s of [6.58, 13.04, 19.5, 25.96]) {
+    bars.ribbon([stripe(s), at(s, 0.53)], 0.1, false);
+  }
+
+  // Change from concrete to herringbone at the party wall. Line
+  // the transverse courses up with the piers between shop doors.
+  const join = point(length, 2.37);
+  pave([[-151.5, 520.62], join]);
+  const lip = bank.stations.map(f => f(0.53));
+  clay.shape([...curb, point(0), point(length), [-157.07, 518.15], [-157.1, 520.008]]);
+  const pitch = (length - 10.5) / 11;
+  for (const [i, j] of [[0, 6], [4, 4], [8, 4], [11, 3]]) {
+    const wall = point(i * pitch);
+    const end = projectToWalk(wall, edgeFrame(lip[j], lip[j + 1]).point);
+    banks(mass, borders, [wall, end], 0, [1], false);
+  }
+  for (const i of [1, 3, 5, 7, 9]) {
+    const p = point(i * pitch, 0.63);
+    const rim = r => circle(p, r, 12);
+    mass.loft(rim(0.221), rim(0.198), 0, 0.532, t.precast);
+    mass.loft(rim(0.198), rim(0.143), 0.532, 0.606, t.lintel, { cap: true });
+  }
+  for (const u of [length - 10.5, length]) theatrePot(mass, point(u, 0.637));
+  accessLid(mass, (s, d) => at(s, d - 4.1), 1.1);
+
+  // The opposite verge widens toward the zebra. Use narrow flush
+  // grates here so the full surveyed footway remains available.
+  for (const s of [3.1, 16.8, 27.2]) {
+    const base = at(s, -road.width - 0.64);
+    mass.loft(circle(base, 0.238, 12), circle(base, 0.213, 12), 0, 0.115, t.precast, { cap: true });
+    globeLamp(mass, base, t.awnings[1], t.patina);
+  }
+  const trees = [11.9, 22.66].map((s, i) => {
+    const tree = at(s, -road.width - 0.92);
+    const block = stonework(mass, (u, v) => at(s + u, v - road.width - 0.92));
+    block(-1.13, 1.13, -0.46, 0.46, 0, 0.017, t.tires);
+    for (const side of [-1, 1]) {
+      const u = side * 1.11, v = side * 0.45;
+      block(u - 0.065, u + 0.065, -0.51, 0.51, 0, 0.034, t.precast, 0.012);
+      block(-1.044, 1.044, v - 0.06, v + 0.06, 0, 0.034, t.precast, 0.012);
+      for (let j = 0; j < 11; j++) {
+        const x = side * (0.28 + j * 0.072);
+        block(x - 0.021, x + 0.021, -0.39, 0.39, 0.017, 0.03, t.slate);
+      }
+    }
+    return { id: 4087219950 + i, at: tree, size: 0.78, clearance: 4.4 };
+  });
+  return { trees, start: curb[0] };
+}
+
+function theatrePot(mass, p) {
+  const rim = r => circle(p, r, 12);
+  mass.loft(rim(0.204), rim(0.285), 0, 0.44, t.tires);
+  mass.loft(rim(0.302), rim(0.314), 0.44, 0.51, t.slate, { cap: true });
+  for (const [i, c] of circle(p, 0.168, 7).entries()) {
+    const top = 0.64 + 0.056 * Math.cos(i * 2);
+    mass.loft(circle(c, 0.093, 6), circle(c, 0.152, 6), 0.51, top, leafTints[i % 3]);
+    mass.loft(circle(c, 0.152, 6), circle(c, 0.036, 6), top, top + 0.125, leafTints[1], { cap: true });
   }
 }

@@ -3,7 +3,7 @@ import { churchyardWalk } from './ChurchyardWalk.js';
 import { northCorners, shopWalk } from './NorthCorners.js';
 import { carriagewayEdges } from '../Median.js';
 import { shopApron } from './NorthLandings.js';
-import { avenueWell, courtFrontage, deckLanding, hotelLanding, shopPaving, tazewellGarden, vergeFlags, visitorLanding } from './NorthPaving.js';
+import { avenueWell, courtFrontage, deckLanding, hotelLanding, shopPaving, tazewellGarden, theatreWalk, vergeFlags, visitorLanding } from './NorthPaving.js';
 import { arcadeBand, avenueBank, avenueGutter, cumberlandBank, cumberlandWell, northGutter, towerApron } from './NorthVerges.js';
 import { banks, panels } from './WalkRuns.js';
 
@@ -158,26 +158,21 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   const east = road(20601621), e = east.pts;
   const row = [[-151.5, 525.64], e[2], [-93.2, 522.97]];
   apron(east, row, 4.86);
-  // Carry a continuous channel past the change of paving on East
-  // Tazewell. Keep the short bank flush where the path hugs the road.
-  curb(east, [[-157.1, 525.89], ...row], 1);
-  const theatre = borders.at(-1);
+  const front = plan.buildings.find(b => b.id === 408721995).ring;
+  const theatre = theatreWalk({ mass, borders, clay, crossingBed, gutter, pave, bars: avenues.bars },
+    east, edgeFrame(front[3], front[4]));
+  // Keep the opposite bank flush where the path hugs the road.
   const pinch = [-137.5, 525];
   banks(mass, borders, [[-157.1, 525.89], pinch], east.width, [-1], false);
   const flush = borders.at(-1);
   curb(east, [pinch, ...row.slice(1)], -1);
   const artsBank = borders.at(-1);
-  for (const bank of [theatre, flush, artsBank]) gutter(bank, { frameInlets: true });
-  const artsStart = downtown.length;
-  const arts = path(1492977164);
-  pave([[-151.5, 520.62], ...arts.slice(1)]);
-  arcadeBand(clay, trim, downtown.slice(artsStart), theatre);
+  for (const bank of [flush, artsBank]) gutter(bank, { frameInlets: true });
   // The straight OSM link clips the gutter at the west end.
   const shopLine = [[-151.5, 530.28], [-124, 529.46], path(1217203291)[1]];
   shop(shopLine);
   clay.shape([flush.stations[0](0), ...artsBank.stations.map(at => at(0)),
     ...shopLine.slice().reverse(), [-157, 529.91]]);
-  crossingBed.ribbon(row, east.width, false);
 
   // Cumberland. Pick up the brick and concrete at the last garden
   // return, then turn both walks along the deck and parking court.
@@ -393,17 +388,11 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   // the last brick header and both existing landing fans.
   shop([[-183, 523.48], path(1492977169)[0]], 1.14);
   pave([[-174.57, 523.52], [-174.49, 529.23]]);
-  pave([arts[0], [-151.5, 520.62]]);
-  shop([[-159.64, 529.68], [-151.5, 530.28]]);
-  pave(path(613609610).slice(0, 3));
   pave([[-172.9, 496.57], [-172.84, 511.9], path(1492977167).at(-1)]);
-  // The west shop walk follows the recessed kerb in civicWalk.
-  pave(path(1217203290));
   // Only trim pavement inside the staggered junction. The straight
   // shop block already has a full road bed and painted lane lines.
   drive(spine, [...spine.pts.slice(4, 7), endShop]);
   drive(west, [stop, ...w.slice(4)]);
-  drive(east, [e[0], e[1], row[0]]);
 
   // Carry the grass to the back of the boulevard walk. The diagonal
   // fork and both crossing landings sit on the same brick corner.
@@ -491,7 +480,9 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
     cumberlandWell(mass, at);
     plant(at, 0.91, i + 17 + grove.length);
   }
-  return northCorners({ path, pave, northCrossings, landings, borders, brick, grass, crossingBed, courtWalk, clay, gutter }, mass);
+  trees.push(...theatre.trees);
+  const artsLips = [theatre.start, flush.stations[0](0)];
+  return northCorners({ path, pave, northCrossings, landings, borders, brick, grass, crossingBed, courtWalk, clay, gutter, artsLips }, mass);
 }
 
 function bankApproach({ road, path, pave, shopsFront, bankLip, wide, returnRoad },
