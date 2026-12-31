@@ -2,8 +2,6 @@ import * as THREE from 'three';
 import { breathe } from '../../render/Backstage.js'; // (the build stops for breath between its steps)
 import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
-import { Traffic } from '../../vehicles/Traffic.js';
-import { makeCar } from '../../vehicles/Cars.js';
 import { junctionPhase, norfolkRoutes } from './Traffic.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, MEWS, PLAZA, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
@@ -271,8 +269,9 @@ export class Ground {
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
   async _streets(shadows, mass, { east, boush, market, quay, scope, blocks }) {
     const { paveApproach, plazaApproach, plazaFork, garagePlanting } = scope;
-    const { AvenueSlabs, sidewalkSites, brambletonCrossings, inletSeat, saintPaulsCrossings, boulevardWalk } =
-      await this.chunks.prefetchId('monticello-platform');
+    const fittings = await this.chunks.prefetchId('monticello-platform');
+    const { AvenueSlabs, sidewalkSites, brambletonCrossings, inletSeat, saintPaulsCrossings, boulevardWalk } = fittings;
+    this._makeTraffic = fittings.makeStreetTraffic;
     const { kindredStreet, poseyLane, eastWalks } = east;
     const { bankGarageDrive, bankStreet, marketDrives, marketApproach, greenPaving, memorialCourt } = market;
     const {
@@ -793,9 +792,9 @@ export class Ground {
     // Keep moving cars out of the static reflection probes. Reuse the fleet on re-entry.
     if (!this.traffic) {
       const finishes = surface.trafficFinishes(this._streetProbe.texture);
-      this.traffic = new Traffic(this.group, norfolkRoutes, {
+      this.traffic = this._makeTraffic(this.group, norfolkRoutes, {
         enabled: ex.trafficEnabled ?? (new URLSearchParams(location.search).get('traffic') !== '0'),
-        makeVehicle: (i, model) => makeCar(i, { ...model, finishes }),
+        finishes,
       });
     }
     this.pedestrians ??= this._makePedestrians?.(this) ?? null;
