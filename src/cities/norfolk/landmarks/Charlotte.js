@@ -539,9 +539,33 @@ function festivalDrive(roads, { brick, walks, downtown, borders, landings }, mas
       return start.map((p, j) => s * s * p + 2 * s * t * control[j] + t * t * finish[j]);
     });
     const edge = [...arc, verge(lane.length - 0.94)];
-    kerbs.ribbon(edge, 0.63, false);
-    banks(mass, borders, edge.slice(0, 4), 0, [-side]);
-    banks(mass, borders, edge.slice(11), 0, [-side]);
+    // Mitre the whole return once. Stop each shoulder at the actual
+    // edge of the skewed crossing, including the full width of the pan.
+    const cuts = [];
+    banks(mass, cuts, edge, 0, [-side], false);
+    const [{ stations }] = cuts;
+    const axis = side < 0 ? 89.71 : 90.09;
+    for (const dir of [-1, 1]) {
+      const x = axis + dir * 1.2;
+      const run = dir < 0 ? stations : stations.slice().reverse();
+      const stop = d => {
+        const joint = run.findIndex(at => dir * (at(d)[0] - x) <= 0);
+        const [a, u] = run[joint - 1](d), [b, v] = run[joint](d);
+        return [x, u + (x - a) * (v - u) / (b - a)];
+      };
+      // Keep the brick header and the gutter clear of the flags.
+      // Leave a lowered stone between each tapered kerb and the walk.
+      const end = run.findIndex(at => [-0.465, 0.53].some(d => dir * (at(d)[0] - x) < 0.09));
+      const curb = run.slice(0, end);
+      kerbs.ribbon([...curb, stop].map(at => at(0)), 0.63, false);
+      sidewalkCurb(mass, curb, 0.31);
+      borders.push({ stations: curb, width: 0.31 });
+      const lip = [curb.at(-1), stop];
+      flushReturn(mass, lip.map(at => at(0)), lip.map(at => at(0.31)));
+      const pans = [...curb, stop];
+      if (dir === side) pans.reverse();
+      for (let i = 1; i < pans.length; i++) gutter(mass, pans[i - 1], pans[i], true);
+    }
     edges.push(edge);
   }
   asphalt.shape([...edges[0], ...edges[1].slice().reverse()]);
@@ -769,13 +793,16 @@ function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings,
       }
     } else {
       festivalBeds(shrubs, shadows, grass, edge, walkX);
-      // Follow both sweeps with a dished gutter. Carry the lowered
-      // granite through the opening on the six door divisions.
-      const sill = Array.from({ length: 7 }, (_, i) => d => edge(mid - half + i * half / 3, d - 0.36));
-      const pans = [...returns[0], ...sill.slice(1, -1), ...returns[1].slice().reverse()];
-      for (let i = 1; i < pans.length; i++) gutter(mass, pans[i], pans[i - 1], true);
-      flushReturn(mass, sill.map(p => p(0)), sill.map(p => p(0.32)));
     }
+    // Follow both sweeps and continue the lowered granite across
+    // the entry fans. Reverse the east channel to face the traffic.
+    const files = side < 0 ? 4 : artsEntry.bays;
+    const throat = Array.from({ length: files + 1 }, (_, i) =>
+      d => edge(mid - half + 2 * half * i / files, d - 0.36));
+    const pans = [...returns[0], ...throat.slice(1, -1), ...returns[1].slice().reverse()];
+    if (side > 0) pans.reverse();
+    for (let i = 1; i < pans.length; i++) gutter(mass, pans[i - 1], pans[i], true);
+    flushReturn(mass, throat.map(p => p(0)), throat.map(p => p(0.32)));
     // Keep the west return beside the Hall crossing and ease the east
     // past the overhang, clear of the first slabs along Charlotte.
     const r = side < 0 ? 2.55 : 5.45, start = side < 0 ? 120.54 : 120.28;
