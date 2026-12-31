@@ -20,7 +20,7 @@ import { olneyGarage } from './landmarks/GranbyApproach.js';
 import { shulmanShops } from './landmarks/GranbyCivic.js';
 import { adamsShop, paintedShop, displayInset, shopCuts } from './landmarks/GranbyCollege.js';
 import { brookeEntry } from './landmarks/GranbyBrooke.js';
-import { hotelDoorAxis } from './landmarks/GranbyMain.js';
+import { garageBays, hotelDoorAxis } from './landmarks/GranbyMain.js';
 import { studioEntries, studioRecess } from './landmarks/GranbyStudios.js';
 
 // Align each pair of ramps to its own crossing, including the two
@@ -1794,7 +1794,9 @@ export const granbyMainId = 20608169;
 // Plume to Main. The western walk pinches between the garage and
 // the gutter. Follow that wall, then fan back out to the bank steps.
 // Stop both raised banks before the mapped crossing on each end.
-function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossingBed, bars }, kerbs, asphalt, mass, hotel) {
+function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossingBed, bars }, kerbs, asphalt, mass, buildings) {
+  const hotel = buildings.find(b => b.id === 408470351).ring;
+  const garage = buildings.find(b => b.id === 333925718).ring;
   const granby = roads.find(r => r.id === granbyMainId);
   const [south, north] = granby.pts.slice(1, 3);
   const at = z => [north[0] + (south[0] - north[0]) * (z - north[1]) / (south[1] - north[1]), z];
@@ -1806,10 +1808,18 @@ function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossi
     asphalt.ribbon(pts, granby.width);
   }
   const half = granby.width / 2;
+  // Reserve the width of the flags and the brick gutter against the
+  // surveyed shop wall. Ease back to full road width past the stair.
+  const section = ([x, z], right) => [z, at(z)[0] - x - 2.29, right];
+  const taper = (a, b, start, end, right = half) => Array.from({ length: 5 }, (_, i) => {
+    const t = (i + 1) / 6;
+    return [a + t * (b - a), start + t * t * (3 - 2 * t) * (end - start), right];
+  });
+  const first = section(garage[9], half), last = section(garage[11], 3.58);
   const sections = [
     [north[1], half, half], [752.6, half, half], [762, half, half],
-    [769, 3.39, half], [777, 3.07, half], [792.2, 3.01, half],
-    [811, 3.02, half], [828.4, 3.04, 3.58], [834, 3.48, 3.55],
+    ...taper(762, first[0], half, first[1]), first, section(garage[10], half), last,
+    ...taper(last[0], 839, last[1], half, 3.56),
     [839, half, 3.55], [844, half, 3.64], [849.7, half, half], [south[1], half, half],
   ];
   const bank = side => sections.map(([z, left, right]) => {
@@ -1831,8 +1841,30 @@ function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossi
     walks.ribbon(pts, width, false);
     panels(downtown, pts, width);
   };
-  pave([[-175, 751], [-175, 768], [-173.52, 777], [-173.56, 792.2],
-    [-174.07, 828.4], [-175.06, 836.5], [-175.21, 852]], 1.58);
+  const frontage = garage.slice(9, 12).map(([x, z]) => [x + 0.96, z]);
+  const stair = [-175.06, 836.5];
+  pave([[-175, 751], [-175, 768], ...frontage, stair, [-175.21, 852]], 1.64);
+
+  const landing = (start, end, width = 6.6, files = 4) => {
+    const length = edgeFrame(start(0), end(0)).length;
+    const at = (t, d) => {
+      const a = start(d), b = end(d);
+      return a.map((v, k) => v + (b[k] - v) * t / length);
+    };
+    walks.shape([start(-width / 2), start(width / 2), end(width / 2), end(-width / 2)]);
+    landings.push({ at, length, width, files });
+  };
+  // Fit the granite to both jambs of each splayed entrance. The
+  // last apron flares across the wider setback at the glazed stair.
+  for (const { i, x, entry, reveal } of garageBays(garage)) {
+    if (!entry) continue;
+    const lip = i === 12 ? edgeFrame(frontage[2], stair) : edgeFrame(frontage[i - 9], frontage[i - 8]);
+    const sill = edgeFrame(reveal[2], reveal[3]);
+    const mouth = edgeFrame(reveal[1], reveal[4]);
+    const jamb = d => mouth.point(mouth.length / 2 - d);
+    landing(d => sill.point(sill.length * (0.5 - d / mouth.length)), jamb, mouth.length, 3);
+    landing(jamb, d => lip.point(x - d, -0.82), mouth.length, 3);
+  }
   pave([[-163.12, 749], [-163.71, 810], [-164.72, 829],
     [-165.29, 840.4], [-165.04, 851.6]], 1.78);
   // Follow the two glass faces under the canopy. A straight strip
@@ -1850,15 +1882,6 @@ function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossi
     const walk = edgeFrame(a, b);
     const t = (axis[0] - a[0]) * walk.length / (b[0] - a[0]);
     return d => walk.point(t + d, offset);
-  };
-  const landing = (start, end) => {
-    const length = edgeFrame(start(0), end(0)).length;
-    const at = (t, d) => {
-      const a = start(d), b = end(d);
-      return a.map((v, k) => v + (b[k] - v) * t / length);
-    };
-    walks.shape([start(-3.3), start(3.3), end(3.3), end(-3.3)]);
-    landings.push({ at, length, width: 6.6, files: 4 });
   };
   landing(d => entry.point(hotelDoorAxis - d), across(canopy[1], canopy[2], 1.4));
   landing(across(canopy[1], canopy[2], -1.4), across(streetWalk[0], streetWalk[1], 1.2));
@@ -2488,7 +2511,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   promenade.shape([[-165, 281], [-157, 281], [-157, 397.4], [-125.7, 397.56],
     [-125.7, 405.23], [-157, 405.3], [-157, 429.87], [-164.4, 429.87]]);
   avenues.promenade = promenade;
-  mainWalk(roads, avenues, kerbs, asphalt, mass, buildings.find(b => b.id === 408470351).ring);
+  mainWalk(roads, avenues, kerbs, asphalt, mass, buildings);
   cityHallWalk(paths, avenues, mass, kerbs, asphalt, buildings, garden.shadows, garden.street);
   plumeCorners(avenues, kerbs, mass, roads.find(r => r.id === 20608235), paths.find(p => p.id === 613609596),
     buildings.find(b => b.id === 613609601).ring, garden.shadows, garden.street, garden.tables);

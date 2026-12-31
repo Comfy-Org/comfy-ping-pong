@@ -3,9 +3,10 @@
 // the atrium and the accommodation tower in one outline.
 import { BoxGeometry, Color, Float32BufferAttribute } from 'three';
 import { FRONTAGE } from '../materials.js';
-import { doors, fanlight } from './NorthTrim.js';
+import { doors, fanlight, roundel } from './NorthTrim.js';
 import { around, canopy, brickFace, face, lights, sash } from './StreetFront.js';
 import { mainDecks } from './MainDecks.js';
+import { edgeFrame } from '../frame.js';
 import { roofSheets } from './parts.js';
 
 const { slate, recess, bronze, silver, lintel, cornice, masonry, precast, roofs, sky, officeGlass } = FRONTAGE;
@@ -329,11 +330,12 @@ function bank({ mass, formwork }, { ring }, glass, decks) {
     const count = side ? 1 : 5;
     const pitch = (w - 2 * pier) / count;
     const screen = face(mass, point(0, -inset), point(w, -inset));
-    // Stop the return against the solid Main pier, avoiding two
-    // overlapping tops at the corner.
-    for (const [l, r] of [[0, pier], [w - pier, side ? w - inset : w]]) {
-      band(l, r, 0.12, head, -0.19, precast, -inset);
-      brickFace(formwork, point(l, -0.19), point(r, -0.19), head, lintel, 0.12, { scale: 1.48 });
+    // Keep the solid Main pier at the corner and wrap its plinth
+    // and lintel back to the Granby entrance.
+    for (const [l, r] of [[0, pier], [w - pier, w]]) {
+      const end = side && r === w ? w - inset : r;
+      band(l, end, 0.12, head, -0.19, precast, -inset);
+      brickFace(formwork, point(l, -0.19), point(end, -0.19), head, lintel, 0.12, { scale: 1.48 });
       band(l, r, 0.12, 0.84, -0.05, cornice, -0.19);
       band(l, r, 0.84, 1.08, 0, lintel, -0.19);
       band(l, r, head - 0.56, head, -0.04, lintel, -0.19);
@@ -345,11 +347,26 @@ function bank({ mass, formwork }, { ring }, glass, decks) {
         screen.band(a, b, y - 0.19, y, 0.33, slate);
         screen.panel(a, b, y + 0.43, y + 0.52, bronze, 0.09);
       }
+      // Dark metal aprons pick out the two upper floors behind the
+      // colonnade. Set their rails forward of the reflective screens.
+      for (const [y, top] of [[7.66, 8.15], [11.02, 11.37]]) {
+        screen.band(a, b, y, y + 0.08, 0.39, slate);
+        screen.band(a, b, top - 0.06, top, 0.39, silver);
+        const n = Math.round(pitch / 0.3);
+        for (let k = 1; k < n; k++) {
+          const u = a + k * pitch / n;
+          screen.panel(u - 0.028, u + 0.028, y + 0.08, top - 0.06, slate, 0.37);
+        }
+      }
       // Pedimented limestone surrounds project from the deep reveals.
       const sill = side ? 0.12 : 1.33;
       const half = side ? 1.54 : 0.96;
       if (!side) screen.band(a, b, 0.12, sill, 0.42, cornice);
       lights(glass, screen, x - half, x + half, sill, 3.72, 2, bronze, j);
+      if (side) {
+        doors(screen, x, 1.15, bronze, 3.12);
+        screen.band(x - half, x + half, 0.12, 0.22, 1.21, cornice);
+      }
       for (const sign of [-1, 1]) {
         const u = x + sign * (half + 0.16);
         screen.band(u - 0.16, u + 0.16, sill, 3.72, 0.56, lintel);
@@ -362,14 +379,28 @@ function bank({ mass, formwork }, { ring }, glass, decks) {
     const axes = side ? [pier + 0.78, w - pier - 0.78] :
       Array.from({ length: count - 1 }, (_, j) => pier + (j + 1) * pitch);
     for (const x of axes) {
-      const shaft = radius => Array.from({ length: 16 }, (_, k) => {
-        const a = k * Math.PI / 8;
-        return point(x + Math.cos(a) * radius, -0.82 - Math.sin(a) * radius);
-      });
+      // Cut the flutes into the taper, keeping the foot and the bell
+      // circular. The outer edge of the plinth stays on the survey.
+      const shaft = (radius, fluted = false) => {
+        const n = fluted ? 60 : 20;
+        return Array.from({ length: n }, (_, k) => {
+          const a = k * Math.PI * 2 / n;
+          const r = fluted && k % 3 ? radius - 0.035 : radius;
+          return point(x + Math.cos(a) * r, -0.82 - Math.sin(a) * r);
+        });
+      };
       band(x - 0.81, x + 0.81, 0.12, 0.86, -0.01, cornice, -inset);
-      mass.loft(shaft(0.81), shaft(0.67), 0.86, 1.23, lintel, { cap: true });
-      mass.loft(shaft(0.64), shaft(0.54), 1.23, head - 0.77, precast);
-      mass.loft(shaft(0.54), shaft(0.82), head - 0.77, head - 0.26, lintel, { soffit: true });
+      band(x - 0.82, x + 0.82, 0.86, 1.02, 0, lintel, -inset);
+      mass.loft(shaft(0.81), shaft(0.68), 1.02, 1.19, precast);
+      mass.loft(shaft(0.74), shaft(0.74), 1.19, 1.35, lintel, { cap: true, soffit: true });
+      mass.loft(shaft(0.64, true), shaft(0.54, true), 1.35, head - 0.77, precast);
+      mass.loft(shaft(0.6), shaft(0.82), head - 0.77, head - 0.26, lintel, { soffit: true });
+      band(x - 0.66, x + 0.66, head - 0.54, head - 0.26, -0.07, precast, -0.74);
+      for (const sign of [-1, 1]) {
+        const u = x + sign * 0.62;
+        roundel(mass, front, u, head - 0.49, 0.24, -0.02, lintel, 10);
+        roundel(mass, front, u, head - 0.49, 0.12, 0.02, cornice, 8);
+      }
       band(x - 0.87, x + 0.87, head - 0.26, head, 0, lintel, -inset);
     }
   }
@@ -380,7 +411,16 @@ function bank({ mass, formwork }, { ring }, glass, decks) {
     main.point(-d, d), main.point(main.length, d)];
   volume(mass, rim(0.12), head, 13.86, lintel);
   volume(mass, rim(0), 13.86, 15.02, precast);
-  volume(mass, rim(0.38), 15.02, 15.26, cornice);
+  volume(mass, rim(0.21), 14.57, 14.7, lintel);
+  for (const f of [main, granby]) {
+    const n = Math.round(f.length / 0.46);
+    for (let k = 0; k < n; k++) {
+      const x = (k + 0.5) * f.length / n;
+      f.band(x - 0.13, x + 0.13, 14.78, 15.02, 0.33, lintel);
+    }
+  }
+  volume(mass, rim(0.36), 15.02, 15.08, cornice);
+  mass.loft(rim(0.36), rim(0.68), 15.08, 15.26, cornice);
   volume(mass, rim(0.72), 15.26, 15.54, lintel, decks);
   around(mass, rim(-0.17), ({ band, length }) => {
     band(0, length, 15.54, 16.29, 0, precast, -0.35);
@@ -388,11 +428,104 @@ function bank({ mass, formwork }, { ring }, glass, decks) {
   });
 }
 
+// The long Granby wall changes direction at the third pier. Use the
+// same cuts for the shop windows, backing wall and pavement thresholds.
+export function garageBays(ring) {
+  const bays = [];
+  for (const [i, count] of [[9, 2], [10, 4], [12, 1]]) {
+    const { point, length } = edgeFrame(ring[i], ring[i + 1]);
+    const pitch = length / count, stair = i === 12;
+    for (let j = 0; j < count; j++) {
+      const a = j * pitch, b = a + pitch, x = (a + b) / 2;
+      const half = stair ? 2.18 : pitch / 2 - 0.68;
+      const entry = stair || j % 2 === 0;
+      const reveal = [point(x - half, -0.54)];
+      if (entry) reveal.push(point(x - 1.61, -0.54), point(x - 1.1, -1.47),
+        point(x + 1.1, -1.47), point(x + 1.61, -0.54));
+      reveal.push(point(x + half, -0.54));
+      bays.push({ i, a, b, x, half, stair, entry, reveal,
+        outline: [point(x - half - 0.08, -0.08), ...reveal, point(x + half + 0.08, -0.08)] });
+    }
+  }
+  return bays;
+}
+
+function garageFront({ mass, brick, formwork }, glass, decks, f, bay, lower, high) {
+  const { a, b, x, half, stair, entry, reveal } = bay;
+  const { point, band, rect } = f;
+  const l = x - half, r = x + half;
+  const stone = (u, v, y, h, d, back) => {
+    band(u, v, y, h, d, precast, back);
+    brickFace(formwork, point(u, d), point(v, d), h, lintel, y, { scale: 1.85, offset: u, rise: y });
+  };
+  const buff = (u, v, y, h, d, back) => {
+    band(u, v, y, h, d, masonry[4], back);
+    brickFace(brick, point(u, d), point(v, d), h, masonry[3], y, { offset: u, rise: y });
+  };
+  // Tall transoms follow the splayed returns into the paired doors.
+  // Everything below the first floor sits behind the sidewalk edge.
+  for (let j = 1; j < reveal.length; j++) {
+    const pane = face(mass, reveal[j - 1], reveal[j]);
+    const door = entry && j === 3, w = pane.length;
+    lights(glass, pane, 0, w, door ? 0.04 : 0.36, 3.71, Math.ceil(w / 1.45), bronze, j);
+    pane.band(0, w, 2.52, 2.65, 0.14, bronze);
+    if (door) doors(pane, w / 2, 1.02, bronze, 2.5);
+    else pane.band(0, w, 0, 0.36, 0.15, slate);
+  }
+  stone(l, r, 3.69, lower, 0.15, -1.5);
+  band(l, r, 3.59, 3.69, 0.09, bronze, -1.49);
+  const cap = stair ? high + 3.54 : high + 1.21;
+  for (const [u, v] of [[a, l], [r, b]]) {
+    stone(u, v, 0.57, lower, 0, -0.61);
+    band(u, v, 0, 0.57, 0.045, cornice, -0.61);
+    buff(u, v, lower, cap, 0.29, -0.79);
+    band(u, v, cap - 0.39, cap - 0.22, 0.35, precast, -0.84);
+  }
+  if (stair) {
+    // A glazed stair rises beside the bank. Step its enclosure above
+    // the low roof and wrap the coping around the back of the shaft.
+    const core = rect(a, b, -0.39, -5.24);
+    volume(mass, core, lower, cap, recess);
+    around(mass, core, (side, i) => {
+      if (i) brickFace(brick, side.point(0), side.point(side.length), cap, masonry[3], high);
+    });
+    const frame = FRONTAGE.awnings[0];
+    const tier = (cap - lower - 0.44) / 5;
+    for (let k = 0; k < 5; k++) {
+      const y = lower + k * tier;
+      glass.panel(point(l), point(r), y, y + tier, slate, 0.055, officeGlass[k % 4]);
+      band(l, r, y, y + 0.14, 0.14, frame, -0.39);
+    }
+    for (let j = 0; j <= 3; j++) {
+      const u = l + j * (r - l) / 3;
+      band(u - 0.07, u + 0.07, lower, cap, 0.19, frame, -0.4);
+    }
+    buff(l, r, cap - 0.44, cap, 0.05, -0.45);
+    volume(mass, rect(a - 0.12, b + 0.12, 0.41, -5.38), cap, cap + 0.22, lintel, decks);
+    return;
+  }
+
+  // Recess continuous ventilation slots between the brick piers.
+  // The sloping inside beam and the rear columns remain visible.
+  const rise = (high - lower) / 4;
+  for (let k = 0; k <= 4; k++) {
+    const y = lower + k * rise;
+    buff(l, r, k ? y - 0.72 : y, y + 0.94, 0.05, -0.56);
+    stone(l, r, y + 0.94, y + 1.09, 0.12, -0.62);
+    if (k === 4) break;
+    band(l, r, y + 1.12, y + 1.21, -0.38, bronze, -0.49);
+    const beam = (depth) => rect(l, r, -0.55, depth);
+    mass.loft(beam(-0.74), beam(-1.27), y + rise - 0.72, y + rise - 0.25, cornice, { soffit: true });
+  }
+  band(x - 0.27, x + 0.27, lower, high, -2.81, precast, -3.34);
+}
+
 // Two ranks of decks between Plume and Main. Split at the re-entrant
 // corners so the Granby roof can sit half a lift below the west aisle.
 // Carry the surveyed outlines out to the slab edges only. The shadow
 // walls and the second line of columns sit well behind the openings.
-function garage({ mass, brick }, { ring, top }, glass, decks) {
+function garage(site, { ring, top }, glass, decks) {
+  const { mass, brick } = site;
   const west = face(mass, ring[16], ring[0]);
   const east = face(mass, ring[10], ring[11]);
   const lower = 4.38, rise = (top - lower) / 4;
@@ -400,9 +533,15 @@ function garage({ mass, brick }, { ring, top }, glass, decks) {
   const wing = ring.slice(1, 15);
   const low = top - rise / 2;
 
-  function rank(plan, axis, high, first, last, depth) {
+  const bays = garageBays(ring);
+  const grade = ring.slice(1, 10);
+  for (let i = 9; i < 14; i++) {
+    for (const bay of bays.filter(bay => bay.i === i)) grade.push(...bay.outline);
+    grade.push(ring[i + 1]);
+  }
+  function rank(plan, axis, high, first, last, depth, base = plan) {
     const dy = (high - lower) / 4;
-    volume(mass, plan, 0, lower, recess);
+    volume(mass, base, 0, lower, recess);
     volume(mass, axis.rect(first, last, -3.6, -depth), lower, high - 0.22, recess);
     for (let i = 0; i <= 4; i++) {
       const y = lower + i * dy;
@@ -410,16 +549,17 @@ function garage({ mass, brick }, { ring, top }, glass, decks) {
     }
   }
   rank(apron, west, top, 3.7, 85.4, 32.5);
-  rank(wing, east, low, -14.1, 40.4, 29.5);
+  rank(wing, east, low, -14.1, 40.4, 29.5, grade);
 
-  // Exposed roof aisles either side of the sloped cross-over.
+  // Paint the stalls in the roof batch so the stripes share the
+  // deck's depth settings, including at shallow viewing angles.
   function stalls(f, start, count, offsets, y) {
     for (const d of offsets) {
       for (let i = 0; i <= count; i++) {
         const x = start + i * 2.64;
-        f.band(x, x + 0.105, y + 0.024, y + 0.054, -d, lintel, -d - 4.92);
+        roofSheets(decks, f.rect(x, x + 0.105, -d - 0.11, -d - 4.92), y + 0.04, 0, 2.4);
       }
-      f.band(start, start + count * 2.64, y + 0.024, y + 0.054, -d, lintel, -d - 0.11);
+      roofSheets(decks, f.rect(start, start + count * 2.64 + 0.105, -d, -d - 0.11), y + 0.04, 0, 2.4);
     }
   }
   stalls(west, 11, 25, [1.2, 12.4, 17.54], top);
@@ -455,6 +595,20 @@ function garage({ mass, brick }, { ring, top }, glass, decks) {
     const { length: w, band, point } = f;
     if (w < 1) return;
     const high = i >= 2 && i < 14 ? low : top;
+    if (i === 8 || i === 11) {
+      band(0, w, 0, 0.57, 0.08, cornice, -0.62);
+      band(0, w, 0.57, lower, 0.035, precast, -0.62);
+      brickFace(site.formwork, point(0, 0.035), point(w, 0.035), lower, lintel, 0.57, { scale: 1.85 });
+      band(0, w, lower, high + 1.21, 0.04, masonry[4], -0.64);
+      brickFace(brick, point(0, 0.04), point(w, 0.04), high + 1.21, masonry[3], lower, {});
+      for (const y of [lower, high + 0.82]) band(0, w, y, y + 0.17, 0.12, precast, -0.65);
+      return;
+    }
+    const frontage = bays.filter(bay => bay.i === i);
+    if (frontage.length) {
+      for (const bay of frontage) garageFront(site, glass, decks, f, bay, lower, high);
+      return;
+    }
     const count = Math.ceil(w / 8.8), bay = w / count;
     const dy = (high - lower) / 4;
     if (w < 6) {
@@ -464,7 +618,7 @@ function garage({ mass, brick }, { ring, top }, glass, decks) {
     }
     for (let j = 0; j < count; j++) {
       const a = j * bay, b = a + bay;
-      const stair = (i === 10 || i === 15) && j === count - 1;
+      const stair = i === 15 && j === count - 1;
       const cap = stair ? top + 3 : high + 0.88;
       const width = stair ? 1.38 : 0.56;
       for (const x of [a, b - width]) {
