@@ -111,29 +111,131 @@ function arrivalEdge(mass, kerbs, a, bend, b) {
 
 // Align the large joints with the loop. Slip this single concrete batch
 // between the asphalt and its markings, below all platform and ramp tops.
-function busPaving(loop, south, turn) {
+function busPaving(loop, south, turn, courses) {
   const slab = new Flat();
   slab.shape(loop);
   slab.shape([...turn, ...loop.slice(8, 16)]);
   slab.ribbon(loop, 5.85);
   slab.ribbon(south, 5.94);
   slab.shape([...south, loop[7], loop[6], loop[5]]);
-  const g = slab.geometry();
-  const { position, uv } = g.attributes;
   const [x, z] = loop[16], [u, v] = loop[18];
   const length = Math.hypot(u - x, v - z);
-  const rgb = [];
-  for (let j = 0; j < position.count; j++) {
-    const a = position.getX(j) - x, b = position.getZ(j) - z;
-    uv.setXY(j, (a * (u - x) + b * (v - z)) / (4.6 * length), (b * (u - x) - a * (v - z)) / (3.8 * length));
+  const rgb = [], uv = [];
+  for (let j = 0; j < slab.at.length; j += 3) {
+    const a = slab.at[j] - x, b = slab.at[j + 2] - z;
+    uv.push((a * (u - x) + b * (v - z)) / (4.6 * length), (b * (u - x) - a * (v - z)) / (3.8 * length));
     rgb.push(.48, .5, .54);
   }
+
+  // The reinforced bus pads are poured parallel to each sawtooth,
+  // independently of the lane grid. Fan the short returns between
+  // pads on the same mitres as the kerb. The through lane stays clear.
+  for (const { left, right, span } of courses) {
+    const panels = Math.max(1, Math.round(span / 3.65));
+    const at = between(left, right, panels);
+    const pour = (j, inner, outer, light, shade) => {
+      // Negative offsets run out from the curb. Start a new texture
+      // cell on each joint, including the narrow drainage channel.
+      for (const [s, d] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
+        const [px, pz] = at(j + s, -(d ? outer : inner));
+        const value = d ? shade : light;
+        slab.at.push(px, 0, pz);
+        uv.push(s, d);
+        rgb.push(value, value * 1.025, value * 1.055);
+      }
+    };
+    for (let j = 0; j < panels; j++) {
+      const tint = j % 2 ? .615 : .645;
+      pour(j, 0, .45, .28, .48);
+      pour(j, .45, 3.42, tint, tint - .026);
+      pour(j, 3.42, 3.47, .29, .4);
+    }
+  }
+  const g = slab.geometry();
+  g.attributes.uv.array.set(uv);
   g.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
   const concrete = new THREE.Mesh(g, garageConcrete());
   concrete.receiveShadow = true;
   concrete.name = 'Transit boarding lanes';
   concrete.position.y = STREET;
   return concrete;
+}
+
+function arc(a, b, c) {
+  return Array.from({ length: 9 }, (_, i) => {
+    const u = i / 8, v = 1 - u;
+    return a.map((x, k) => v * v * x + 2 * v * u * b[k] + u * u * c[k]);
+  });
+}
+
+// The secondary platform faces the long south side of the loop.
+// Turn the two noses into the crossing sills and share the inside
+// curb with the return from the exit lane to the east approach.
+function southPlatform({ walks, landings }, paths, edge, asphalt, mass, shrubs, shadows) {
+  const path = id => paths.find(p => p.id === id);
+  const crossing = id => {
+    const { pts, width } = path(id);
+    const { point } = edgeFrame(pts[0], pts.at(-1));
+    return platformCrossings.get(id).map(t => [point(t, -width / 2), point(t, width / 2)]);
+  };
+  const [[lower, upper], [south, north]] = crossing(1324740274);
+  const [[west, east]] = crossing(1324830713);
+  const [, middle] = crossing(1324830715);
+  const [[outer, inner]] = crossing(1324740277);
+  const island = [
+    [313.64, 145.1], ...middle, ...arc([390.75, 118.86], [394.2, 117.69], upper),
+    lower, ...arc([392.51, 124.48], [391.14, 125.8], [387, 127.4]),
+    ...arc([325, 149.7], [321.9, 150.72], east), west,
+    ...arc([312.05, 147.12], [310.82, 146.06], [312.08, 145.63]),
+  ];
+  walks.shape(island);
+  edge([...island, island[0]]);
+
+  // The two curb returns stop on the sides of the tactile plates.
+  // Close the triangular gap between the concrete loop and the
+  // diverging lane without extending the asphalt across the walk.
+  const corner = [south, north, ...arc([400.84, 117.4], [401.35, 114.36], [404.42, 113.19]),
+    inner, outer, ...arc([416.16, 108.69], [418.63, 107.73], [419.21, 110.3])];
+  asphalt.shape([[391, 115], [412, 106], [419.45, 105], ...corner.slice().reverse(), [398.8, 124], [390, 129]]);
+  walks.shape([...corner, [419.7, 113], [417.4, 118.1], [409.1, 124.86], [405.92, 125.6], [401.7, 125.62]]);
+  edge(corner);
+
+  // Return the low planting along the inside of the bend. The two
+  // rows taper out before either ramp and leave the diagonal walk free.
+  const bed = [...arc([403.22, 117.84], [403.47, 115.97], [405.29, 115.26]),
+    ...arc([410.85, 113.09], [413.7, 112.03], [411.88, 114.61]),
+    ...arc([406.68, 119.04], [402.75, 122.37], [403.22, 117.84])];
+  bed.pop();
+  mass.block(bed, { top: .055, tone: FRONTAGE.bronze, roof: FRONTAGE.bronze, edges: false });
+  const lip = bed.map((p, i) => mitre(edgeFrame(bed.at(i - 1), p),
+    edgeFrame(p, bed[(i + 1) % bed.length]), p));
+  sidewalkCurb(mass, [...lip, lip[0]], .19, false, false);
+  for (const [a, b, count] of [
+    [[404.46, 116.87], [411.24, 113.95], 9], [[404.29, 118.92], [409.33, 115.67], 7],
+  ]) {
+    const { point, length } = edgeFrame(a, b);
+    for (let i = 0; i < count; i++) {
+      const [x, z] = point(i * length / (count - 1), .095 * Math.sin(4.7 * i));
+      const h = .31 + .09 * Math.cos(2.2 * x);
+      shrubs.add(new THREE.IcosahedronGeometry(1, 1).scale(.59, h, .56), x, STREET + .05 + h * .67, z, 2.4 * i);
+      shadows.disc(x, STREET, z, .32, .51, .56, 12, .059);
+    }
+  }
+
+  // Mitre the flags through the dogleg, connecting the warning
+  // strips on both crossings without narrowing the mapped path.
+  const { pts, width } = path(1477357015);
+  const runs = pts.slice(1).map((b, i) => edgeFrame(pts[i], b));
+  const cuts = pts.map((p, i) => {
+    if (i === 0) return d => runs[0].point(-.93, d);
+    if (i === runs.length) return d => runs.at(-1).point(runs.at(-1).length, d);
+    const join = mitre(runs[i - 1], runs[i], p);
+    return d => join(-d);
+  });
+  runs.forEach((run, i) => {
+    const length = run.length + (i ? 0 : .93);
+    landings.push({ at: between(cuts[i], cuts[i + 1], length), length, width });
+  });
 }
 
 // Connect the divided boulevard to the two crossings at the nose of
@@ -150,10 +252,6 @@ function arrivalCourt({ walks, landings, borders, saintPauls }, bank, paths, edg
   const north = ramp(1324830711), south = ramp(1324830712);
   // The loop turns between the two skew crossings. Follow their exact
   // cuts with the gutter, platform and concrete lane on the same arc.
-  const arc = (a, b, c) => Array.from({ length: 9 }, (_, i) => {
-    const u = i / 8, v = 1 - u;
-    return a.map((x, k) => v * v * x + 2 * v * u * b[k] + u * u * c[k]);
-  });
   const lip = [
     ...arc([292.75, 119.12], north.sill(-5.9), north.sill(-1.6)),
     ...arc(north.sill(1.6), [288.08, 135.53], south.sill(-1.6)),
@@ -220,10 +318,6 @@ export function transitAprons(avenues,
   const { ring } = buildings.find(b => b.id === transitIslandId);
   const stops = paths.filter(p => p.pts.some(([x, z]) => x > 278 && x < 420 && z > 72 && z < 163));
   const edge = boardingKerbs(mass, kerbs, stops);
-  const platform = outline => {
-    walks.shape(outline);
-    edge([...outline, outline[0]]);
-  };
   const loop = roads.find(r => r.id === 624554688).pts;
   // Offset the island onto the tarmac, preserving the short diagonal
   // returns between the bus berths as well as the rounded end bays.
@@ -240,15 +334,10 @@ export function transitAprons(avenues,
   edge([...island.slice(32), ...island.slice(0, 31)], courses);
   arrivalEdge(mass, kerbs, island[30], island[31], island[32]);
   const south = roads.find(r => r.id === 624554691).pts;
-  platform([[311, 146], [361, 129], [394.4, 117.7],
-    [393.6, 121.8], [391.6, 124.9], [387, 127.4], [325, 149.7], [317, 149.12], [313, 148.51]]);
-  // Reconnect the two end landings to the Posey approach and round
-  // the return into the secondary lane. Keep the bus exit open.
+  southPlatform(avenues, stops, edge, asphalt, mass, shrubs, shadows);
+  // Reconnect the two end landings to the Posey approach.
   walks.shape([[406, 97], [411.6, 99.2], [412.6, 101.9], [409.42, 103.7], [405, 103]]);
   walks.shape([[401, 91.4], [403.96, 89.44], [406.95, 88.53], [410, 95.6]]);
-  walks.shape([[399.7, 124.5], [401.22, 115.7], [413.32, 110.16], [417.6, 115.4],
-    [415.6, 118.3], [408, 124.1], [403, 125.2]]);
-  asphalt.shape([[391, 115], [412, 107], [404, 113], [402, 114.8], [399, 124], [390, 129]]);
   for (const { id, pts, width } of stops) {
     if (!platformCrossings.has(id)) continue;
     const [a, b] = platformCrossings.get(id);
@@ -318,5 +407,5 @@ export function transitAprons(avenues,
       shadows.disc(x, STREET, z, .48, .57, .55);
     }
   }
-  return { plates, concrete: busPaving(loop, south, courtTurn), paveIsland: slabs => boardingPavers(slabs, courses) };
+  return { plates, concrete: busPaving(loop, south, courtTurn, courses), paveIsland: slabs => boardingPavers(slabs, courses) };
 }
