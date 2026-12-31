@@ -3,7 +3,7 @@ import { churchyardWalk } from './ChurchyardWalk.js';
 import { northCorners, shopWalk } from './NorthCorners.js';
 import { carriagewayEdges } from '../Median.js';
 import { shopApron } from './NorthLandings.js';
-import { avenueWell, courtFrontage, deckLanding, hotelLanding, shopPaving, vergeFlags, visitorLanding } from './NorthPaving.js';
+import { avenueWell, courtFrontage, deckLanding, hotelLanding, shopPaving, tazewellGarden, vergeFlags, visitorLanding } from './NorthPaving.js';
 import { arcadeBand, avenueBank, avenueGutter, cumberlandBank, cumberlandWell, northGutter, towerApron } from './NorthVerges.js';
 import { banks, panels } from './WalkRuns.js';
 
@@ -132,17 +132,23 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   // Close the gaps in the mapped walks between the garage and shops.
   // The last row has a particularly shallow sill.
   const west = road(605622386), w = west.pts;
-  const start = [-289.07, 519.39], stop = [-183, 519.94];
+  const start = edgeFrame(w[2], [-289.07, 519.39]).point(2.45), stop = [-183, 519.94];
   apron(west, [start, w[2], w[3], stop], 5.8);
   const arcade = drained(west, [start, w[2], w[3], stop], 1);
   const shopBank = drained(west, [start, w[2], [-218.1, 519.85]], -1);
   const laneBank = drained(west, [[-211.9, 519.87], stop], -1);
-  const firstFlag = downtown.length;
-  pave([...path(1492978539), [-218, 514.62], [-212, 515.25], [-183, 515.29]]);
-  arcadeBand(clay, trim, downtown.slice(firstFlag, firstFlag + 2), arcade);
-  deckLanding(mass, trim, plan.buildings.find(b => b.id === 408624594).ring, downtown[firstFlag + 1]);
+  // The crossing landings own the full turning squares at Boush.
+  // Begin both files of concrete at the far edge of those squares.
+  const arcadePath = path(1492978539);
+  const afterTurn = (a, b) => edgeFrame(a, b).point(1.6);
+  const [storeWalk, marketWalk] = pave([afterTurn(...arcadePath), arcadePath[1],
+    [-218, 514.62], [-212, 515.25], [-183, 515.29]]);
+  arcadeBand(clay, trim, [storeWalk, marketWalk], arcade);
+  deckLanding(mass, trim, plan.buildings.find(b => b.id === 408624594).ring, marketWalk);
   const shopStart = [-259.2, 523.67];
-  pave([path(408624567).at(-1), shopStart]);
+  const [garden] = pave([afterTurn(path(408624567).at(-1), shopStart), shopStart]);
+  const shade = [[-282, 529], [-269, 529]];
+  tazewellGarden(mass, clay, trim, garden, shade, [storeWalk, marketWalk], arcade);
   const laneWest = [-217.46, 523.79], laneEast = [-212.62, 523.39];
   shopPaving(mass, clay, trim, shopBank, shopStart, laneWest);
   shopApron(clay, mass, laneWest, laneEast, shopBank, laneBank);
@@ -472,7 +478,7 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   const cumberland = [[273, 461], [273, 475], [273, 489], [274, 504]];
   for (const at of cumberland) cumberlandWell(mass, at);
   const grove = [
-    [-282, 529], [-269, 529], [162, 554], [175, 550], [188, 548],
+    ...shade, [162, 554], [175, 550], [188, 548],
     ...cumberland,
     [316, 466], [315, 490], [316, 498], [326, 512], [326, 470],
     [345, 462], [358, 468], [346, 504],

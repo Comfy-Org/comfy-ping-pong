@@ -27,6 +27,27 @@ function warning(plates, { at, length }, setback = 1.1, offset = 0) {
   plates.push([...at(length - setback, offset), Math.atan2(u - x, v - z)]);
 }
 
+// Give each pair of perpendicular ramps a single turning square.
+// Both paint ends stay put. Taper the Boush landing from the new
+// common seam back to its original alignment before the warning tile.
+function tazewellTurn(landings, along, across) {
+  const turn = landings.find(r => r.crossing === along);
+  const arm = landings.find(r => r.crossing === across && r.at(0, 0)[0] > -300);
+  const half = turn.width / 2, axis = turn.at, side = arm.at;
+  const sign = axis(1, 0)[1] > axis(0, 0)[1] ? 1 : -1;
+  turn.at = (t, d) => axis(t - half, d);
+  turn.length += half;
+  arm.length -= half;
+  arm.at = (t, d) => {
+    const p = side(t + half, d);
+    if (t >= 0.72) return p;
+    const seam = axis(sign * d, -sign * half);
+    const old = side(half, d);
+    return p.map((v, k) => v + (seam[k] - old[k]) * (1 - t / 0.72));
+  };
+  return turn;
+}
+
 export function northCorners({ path, pave, northCrossings, landings, borders, brick, grass, crossingBed, courtWalk, clay, gutter }, mass) {
   const plates = [], framed = [];
   const crossings = new Set([...northCrossings, 611704396, 1493526846, 1493526847, 1493526848]);
@@ -60,13 +81,18 @@ export function northCorners({ path, pave, northCrossings, landings, borders, br
       ramp.at = (t, d) => at(t, d - 1.39);
     }
     if ((id === 611704396 && z > 620) || ramp.length < 1.4) continue;
-    if (id === 1216905205) warning(framed, ramp, 1.41);
+    if (id === 1492978541 || id === 1492978543) warning(framed, ramp);
+    else if (id === 1216905205) warning(framed, ramp, 1.41);
     else if (id === 1492977165) warning(plates, ramp, 1.1, z < 523 ? -0.62 : 0.62);
     else if (id === 1492977166) warning(plates, ramp, 1.42);
     else if ((id === 613609609 && x > -167) || id === 1493526848) warning(plates, ramp, 1.1, 0.42);
     else if (id === 1216905209 || id === 1493526850) warning(framed, ramp);
     else warning(plates, ramp);
   }
+
+  // Set the plate bearings from the straight arms before skewing their heels.
+  tazewellTurn(landings, 1492978541, 392769211);
+  const gardenTurn = tazewellTurn(landings, 1492978543, 1492978538);
 
   const lip = (points, side) => banks(mass, borders, points, 0, [side]);
   const landing = (from, to, width) => {
@@ -93,10 +119,14 @@ export function northCorners({ path, pave, northCrossings, landings, borders, br
   // Run the two brick-edged sidewalks all the way to College Place.
   for (const id of [1334330471, 1324819961]) {
     const { point, length } = edgeFrame(...path(id));
-    pave([point(1.65), point(length - 1.4)]);
+    pave([point(1.65), point(length - (id === 1324819961 ? 1.6 : 1.4))]);
   }
-  const [, along, turn, head] = path(408624567);
-  pave([edgeFrame(turn, along).point(12), turn, edgeFrame(head, turn).point(1.3)]);
+  const [, along, turn] = path(408624567);
+  // Cut the diagonal approach parallel to the back of the turning square.
+  const end = gardenTurn.at(0, 0);
+  const [, approach] = pave([edgeFrame(turn, along).point(12), turn, end]);
+  const [x, z] = gardenTurn.at(1, 0);
+  approach.endCut = Math.tan(approach.turn + Math.atan2(z - end[1], x - end[0]));
   brick.shape([[-321.22, 486], [-315.13, 486], [-314.88, 511], [-320.86, 511]]);
   brick.shape([[-297, 488], [-289.11, 488], [-289.17, 514.42], [-296.72, 514.42]]);
   brick.shape([[-295.06, 524.83], [-287.66, 525.28], [-287.54, 543], [-294.27, 543]]);
