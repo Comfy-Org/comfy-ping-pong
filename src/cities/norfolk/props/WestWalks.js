@@ -7,6 +7,7 @@ import { sillStones } from './EastCorners.js';
 import { freemasonLane, garageLane, garageWalk, laneMouths, mewsLane, yarmouthCourt } from './WestLanes.js';
 import { freemasonBend, freemasonDrive, freemasonFronts, mewsBays, parkingCuts, yarmouthBend } from './WestThresholds.js';
 import { mewsWall } from './MewsWall.js';
+import { yarmouthAisle } from './YarmouthAisle.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
 import { belmontReturn, yorkWalk } from './YorkWalk.js';
 import { banks, panels } from './WalkRuns.js';
@@ -16,9 +17,12 @@ import { banks, panels } from './WalkRuns.js';
 export const westDrives = new Map([
   [1215394594, 400685122], [1215394595, 400685131], [1215394596, 400685128],
   [1215394597, 400602399], [1215394598, 553772607], [1215394600, 400602389],
-  [1215394611, 400685133], [1492961058, 400602389],
+  [1492961058, 400602389],
 ]);
-export const westCrossings = [...westDrives.keys(), 400602387, 400602392, 400602401, 400602403, 400602406, 1324742539, 1492961056];
+// The garage walk paints one ladder across both legs of the skew path.
+export const westCrossings = [
+  ...westDrives.keys(), 1215394611, 400602387, 400602392, 400602401, 400602403, 400602406, 1324742539, 1492961056,
+];
 
 export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, bars, trees, landings }, mass, shrubs, shadows) {
   const paving = freemasonPaving();
@@ -209,10 +213,20 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   grass.shape([[-513, 312], [-543, 328], [-528, 354], [-493, 350]]);
 
   buteStoops({ clay, grass, gardens, paving }, bute, footprint);
+  // The two stone stairs now meet the walk directly. Bring the clay
+  // up to the iron fence, with a full-width granite foot at each stair.
+  const museum = footprint(407401906), corner = footprint(407401909);
+  const gate = edgeFrame(museum[6], museum[7]), bayStep = edgeFrame(corner[11], corner[12]);
+  const l = gate.length - 13.08, r = gate.length + 4.45;
+  clay.shape([gate.point(l), gate.point(r), gate.point(r, 3.91), gate.point(l, 4.38)]);
+  paving.sill(gate.point(0, 0.63), gate.point(gate.length, 0.63));
+  clay.shape([bayStep.point(0, -0.87), bayStep.point(bayStep.length, -0.87),
+    bayStep.point(8.02, -0.19), bayStep.point(8.02, 1.58), bayStep.point(0, 1.58)]);
+  paving.sill(bayStep.point(0, -0.23), bayStep.point(bayStep.length, -0.23));
   // Short paths through the other front gardens, perpendicular to
   // each door bay. Fit the long terrace separately below.
   const stoops = [
-    [407401926, 10, 8.51, 3.54], [407401906, 6, 2.02, 2.15], [407401909, 11, 1.65, 2.11],
+    [407401926, 10, 8.51, 3.54],
     [407403066, 0, 8.76, 1.68], [407401918, 2, 1.75, 1.94], [407401937, 12, 1.57, 2.35],
     [407401941, 8, 1.52, 6.88],
     [407401933, 10, 1.21, 3.22], [407401933, 12, 1.23, 3.54], [407401933, 14, 1.52, 4.85],
@@ -329,7 +343,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const workshop = plan.buildings.find(b => b.id === 407401931);
   freemasonFronts({ ...surfaces, mass, borders, grass, gardens }, westBlock, service, workshop);
   const drive = road(400685133);
-  laneMouths({ ...surfaces, mass, borders }, { drive, alley, lane, y, m });
+  const garageReturns = laneMouths({ ...surfaces, mass, borders }, { drive, alley, lane, y, m });
   for (const along of [f[4], f[6]]) {
     for (const across of [y[6], y[8]]) paving.corner(f[5], along, across);
   }
@@ -363,9 +377,13 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   cross(lane.pts[0], lane.pts[2], 5.9, 5.36, 2.12);
   cross(alley.pts[0], alley.pts[1], 7.27, 5.7, 2.3);
 
-  garageWalk({ landings, crossingBed, clay, paving }, paths.get(1215394611));
-  garageLane({ mass, borders, gardens, grass, clay, paving, crossingBed }, drive, road(1180051128),
-    plan.buildings.find(b => b.id === 407401909).ring, plan.buildings.find(b => b.id === 407401921).ring);
+  crossingBed.ribbon(drive.pts, drive.width, false);
+  garageWalk({ mass, borders, landings, bars, crossingBed, clay, paving }, paths.get(1215394611), garageReturns);
+  const rear = road(1180051128);
+  const join = garageLane({ mass, borders, gardens, grass, clay, paving, crossingBed }, drive, rear,
+    footprint(407401909), footprint(407401921));
+  yarmouthAisle({ mass, borders, paving, gardens, clay, grass, tables, crossingBed }, rear, join,
+    plan.areas.find(a => a.id === 400685129).ring, footprint);
   parkingCuts(surfaces, paths.get(1215394612).pts, paths.get(1215394594).pts, sharedBank);
   yarmouthCourt({ mass, borders, clay, grass, gardens, paving, setts, trees }, road(400685122),
     plan.areas.find(a => a.id === 400685123).ring, plan.buildings.find(b => b.id === 407402066).ring,

@@ -4,22 +4,26 @@ import { banks } from './WalkRuns.js';
 // The two halves of the garage crossing meet at a shallow angle.
 // The west leg stops at the edge of the road in the retained walk.
 // Extend it to the clipped house corner and pair the two flush sills.
-export function garageWalk({ landings, crossingBed, clay, paving }, { id, pts }) {
+export function garageWalk({ mass, borders, landings, bars, crossingBed, clay, paving }, { id, pts, width }, returns) {
   const [, west, middle, east] = pts;
   const left = edgeFrame(middle, west), right = edgeFrame(middle, east);
-  const existing = landings.find(r => r.crossing === id);
-  const ramp = (axis, reach, curb, old) => {
+  const ramp = (axis, reach, curb) => {
     const at = (t, d) => axis.point(reach - t, -d);
     const length = reach - curb;
-    if (old) Object.assign(old, { at, length });
-    else landings.push({ at, length, width: 3.2 });
+    landings.push({ at, length, width, crossing: id });
     const [x, z] = at(0, 0), [u, v] = at(length, 0);
     paving.plates.push([...at(length - 1.08, 0), Math.atan2(u - x, v - z)]);
-    // Clip the stray concrete on the first stripe to the same edge.
-    crossingBed.shape([axis.point(0, 1.6), at(length, -1.6), at(length, 1.6), axis.point(0, -1.6)]);
+    const half = width / 2;
+    crossingBed.shape([axis.point(0, half), at(length, -half), at(length, half), axis.point(0, -half)]);
+    return { at, length };
   };
-  ramp(left, 6.13, 3.12);
-  ramp(right, 6.02, 3.14, existing);
+  const westRamp = ramp(left, 6.13, 3.12);
+  const eastRamp = ramp(right, 6.02, 3.14);
+  // Measure the stripes once, lip to lip. Restarting at the bend in
+  // the mapped path puts two bars side by side in the centre.
+  const lip = ({ at, length }) => at(length, 0);
+  const span = edgeFrame(lip(westRamp), lip(eastRamp));
+  bars.stripes([span.point(0.13), span.point(span.length - 0.13)], width - 0.16, 0.55, 0.61);
   clay.shape([left.point(3.04, -1.64), left.point(6.23, -1.64), left.point(9.66, -1.13),
     left.point(11.14, 2.28), left.point(3.04, 1.89)]);
   clay.shape([right.point(3.06, 1.7), right.point(3.06, -2.6),
@@ -27,6 +31,18 @@ export function garageWalk({ landings, crossingBed, clay, paving }, { id, pts })
   // Carry the opposite walk through the kink in the curb line.
   clay.shape([[-459.13, 280.28], [-455.28, 278.38], [-451.57, 277.43],
     [-449.41, 277.18], [-451.8, 280.53], [-459.15, 282.16]]);
+  // The two landing edges arrive at different angles. Turn the curb
+  // with the channel, then fit the last flat stone to the ramp lip.
+  returns.forEach((arc, i) => {
+    const side = i ? 1 : -1;
+    const { at, length } = i ? westRamp : eastRamp;
+    const foot = at(length, -side * width / 2);
+    const end = arc.at(-1);
+    banks(mass, borders, arc, 0, [side]);
+    clay.shape([...arc, foot, at(0, -side * width / 2)]);
+    if (i) paving.sill(end, foot);
+    else paving.sill(foot, end);
+  });
 }
 
 // Beyond the skew garage crossing the lane turns behind the houses.
@@ -40,11 +56,12 @@ export function garageLane({ mass, borders, gardens, grass, clay, paving, crossi
   // Fit the narrow brick strip to the stepped wall. Drop the curb
   // before the projecting corner where the walk runs out of space.
   const inner = paving.returnGutter(point(length - 4.8, half), back(half - 0.06, half), back(4.8, half));
-  const end = back(6.96, half);
+  const south = 6.96, north = 3.56;
+  const end = back(south, half);
   banks(mass, borders, [point(2.35, half), ...inner], 0, [1]);
   paving.gutter({ stations: borders.at(-1).stations.slice(0, 2) }, { frameInlets: true });
-  paving.gutter({ stations: [4.8, 6.96].map(t => d => back(t, half + d)) });
-  crossingBed.shape([...inner, end, back(6.96), bend, point(length - 4.8)]);
+  paving.gutter({ stations: [4.8, south].map(t => d => back(t, half + d)) });
+  crossingBed.shape([...inner, end, back(south), bend, point(length - 4.8)]);
   clay.shape([point(2.02, half), ...inner, end, ...house.slice(8, 12)]);
   for (let i = 8; i < 11; i++) paving.sill(house[i], house[i + 1]);
 
@@ -54,14 +71,14 @@ export function garageLane({ mass, borders, gardens, grass, clay, paving, crossi
     const angle = i * Math.PI / 16;
     return point(length + half * Math.sin(angle), -half * Math.cos(angle));
   });
-  banks(mass, borders, [point(1.71, -half), ...outer, back(3.56, -half)], 0, [-1]);
+  banks(mass, borders, [point(1.71, -half), ...outer, back(north, -half)], 0, [-1]);
   paving.gutter(borders.at(-1), { frameInlets: true });
-  crossingBed.shape([bend, ...outer, back(3.56, -half), back(3.56)]);
+  crossingBed.shape([bend, ...outer, back(north, -half), back(north)]);
 
   // A clipped lawn leaves the tree at the street end and a clear
   // herringbone path between the planting and the channel stones.
   const edge = [point(2.02, -7.05), point(3.39, -5.68), point(24.6, -5.68), point(25.4, -6.48)];
-  clay.shape([point(0.96, -half), ...outer, back(3.56, -half), point(36.59, 3.5),
+  clay.shape([point(0.96, -half), ...outer, back(north, -half), point(36.59, 3.5),
     point(36.59, 1.71), shop[1], shop[0], point(25.4, -10.34),
     ...edge.slice().reverse(), point(1.25, -10.17), point(-3.51, -10.17)]);
   paving.sill(shop[0], shop[1]);
@@ -72,6 +89,8 @@ export function garageLane({ mass, borders, gardens, grass, clay, paving, crossi
   for (const [a, b] of [[3.82, 9.36], [11.76, 17.31], [19.71, 24.36]]) {
     gardens.bed(point(a, -6.87), point(b, -6.87));
   }
+  // Distances back from the bend where the two aisle runs resume.
+  return { south, north };
 }
 
 // Yarmouth's shared aisle leaves a gap between the two shop walls
@@ -171,7 +190,7 @@ export function laneMouths(surfaces, { drive, alley, lane, y, m }) {
 
   // West Freemason bends at the entrance. Allow for the skew of
   // the garage crossing, which is closer on the row house side.
-  throat(drive, 5.56, [[-453.43, 270.17], 3.12], [[-462.13, 273.36], 3.81]);
+  const garageReturns = throat(drive, 5.56, [[-453.43, 270.17], 3.12], [[-462.13, 273.36], 3.81]);
 
   // The brick crossing along Yarmouth bridges the rear lane. Carry
   // the opposite flush gutter past the house without a raised lip.
@@ -204,6 +223,7 @@ export function laneMouths(surfaces, { drive, alley, lane, y, m }) {
     [-474.86, 369.09], [-477.47, 368.83]]);
   clay.shape([[-478.54, 354.1], [-473.44, 354.09], [-470.62, 355.75],
     [-470.61, 358.71], [-477.54, 358.41]]);
+  return garageReturns;
 }
 
 // Behind West Freemason the service lane bends away from the five
