@@ -2447,7 +2447,11 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
   // The brick pavement holds its width past the mirrored bays. Turn
   // the gutter back into Plume before the two crossing landings.
   const frontage = edgeFrame([-293.49, 699.4], [-300.01, 743.93]);
-  const curbTurn = curve(frontage.point(frontage.length), [-300.9, 749.84], [-294.65, 749.34]);
+  const shoulder = frontage.point(frontage.length + 2.87);
+  const plumeBend = [-299.18, 748.22];
+  const exit = plumeBend.map((v, i) => 2 * v - shoulder[i]);
+  const curbTurn = [...curve(frontage.point(frontage.length), shoulder, plumeBend),
+    ...curve(plumeBend, exit, [-294.65, 749.34]).slice(1)];
   // Ease away from the Brooke ramp into a single bow. The gutter,
   // brick verge and asphalt share the same stations up to City Hall.
   const gallery = [...curve([-292.15, 606.6], [-290.69, 623.4], [-291.25, 639.2]),
@@ -2634,27 +2638,63 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
   const tower = building(407402905).ring;
   const shops = edgeFrame(tower[6], tower[8]);
   const door = shops.length / 2;
-  const lobby = (t, d) => shops.point(door - 3.36 + t, d + 1.28);
-  landings.push({ at: lobby, width: 2.56, length: 6.72, files: 2 });
-  const [x, z] = shops.point(door, 0.12);
-  shadows.pad(x, STREET, z, 6.8, 1.62, Math.atan2(tower[8][1] - tower[6][1], tower[6][0] - tower[8][0]), 1.2, 0.61);
-  // Two thin stone bands lead to the dropped corner and its flush
-  // landing. Continue the narrow walk around the glazed chamfer.
+  // Cut each apron between two actual edges. In particular the
+  // crossings approach the walk on different bearings at City Hall.
+  function fan([a, b], [c, e], files = 2) {
+    const mix = (p, q, u) => p.map((v, i) => v + u * (q[i] - v));
+    const length = edgeFrame(mix(a, b, 0.5), mix(c, e, 0.5)).length;
+    const width = (edgeFrame(a, b).length + edgeFrame(c, e).length) / 2;
+    walks.shape([a, b, e, c]);
+    landings.push({ length, width, files, at(t, d) {
+      return mix(mix(a, c, t / length), mix(b, e, t / length), 0.5 + d / width);
+    } });
+  }
   const paver = frontage.point;
-  for (const d of [2.23, 4.76]) walks.ribbon([paver(0, d), paver(41.35, d)], 0.12, false);
-  for (const t of [0, 18.75, 25.47, 41.35]) walks.ribbon([paver(t, 2.23), paver(t, 4.76)], 0.12, false);
-  // Keep the outer flags on the building side of the channel. The
-  // two mitres follow the glass corner and meet the long side walk.
-  flags([[-296.1, 739.8], [-292.6, 745], [-289.6, 747], [-258, 745.4],
-    [-255.36, 744.8], [-253.74, 742.84], [-253.96, 717], [-254.57, 691.1], [-253, 689.5]], 2.5);
+  const cut = t => [paver(t, 2.23), paver(t, 4.76)];
+  // Centre the two end cuts on the projecting stone shoulders.
+  const start = 18.46, end = 25.74;
+  fan([shops.point(door + 3.64), shops.point(door - 3.64)],
+    [paver(start, 4.76), paver(end, 4.76)], 5);
+  const [x, z] = shops.point(door, 0.12);
+  shadows.pad(x, STREET, z, 7.28, 1.62, Math.atan2(tower[8][1] - tower[6][1], tower[6][0] - tower[8][0]), 1.2, 0.61);
+  const last = [paver(39, 1.86), paver(39, 4.76)];
+  walks.ribbon([paver(0, 2.23), paver(37, 2.23), last[0]], 0.12, false);
+  walks.ribbon([paver(0, 4.76), last[1]], 0.12, false);
+  for (const t of [start, end]) walks.ribbon(cut(t), 0.12, false);
+
+  // Wrap the walk round the glass chamfer, sharing the entire last
+  // course with the dropped landing at the Plume ladder.
+  const head = [[-294.4, 745.48], [-290.8, 745.67]];
+  const sill = [[-294.4, 749.2], [-290.8, 749.2]];
+  const splay = [paver(41.48, 1.57), [-293.65, 741.12]];
+  fan(last, splay);
+  fan(splay, head, 3);
+  fan(head, sill, 3);
+  const along = ({ point }, w, t = 0) => [point(t, -w / 2), point(t, w / 2)];
+  const lane = [[-288.3, 746.96], [-258, 745.4], [-255.36, 744.8],
+    [-253.74, 742.84], [-253.96, 717], [-254.57, 691.1], [-253, 689.5]];
+  fan([sill[1], head[1]], along(edgeFrame(lane[0], lane[1]), 2.5));
+  flags(lane, 2.5);
   walks.shape([side.point(left, -recess), side.point(right, -recess),
     side.point(right, 2.2), side.point(left, 2.2)]);
-  flags([[-292.6, 745], [-292.6, 749.1]], 3.2);
-  flags([[-289.5, 696.7], [-253, 689.5]], 2.85);
+
+  const crosswalk = edgeFrame([-287.04, 682.35], [-289.02, 693.84]);
+  const across = [-293.34, 695.7];
+  const cityEnd = along(crosswalk, 3.2, crosswalk.length);
+  const boushWalk = edgeFrame(southRamp, across);
+  const boushEnd = along(boushWalk, 3.2, boushWalk.length);
+  const fork = [[-291.46, 697.93], [-287.78, 697.26]];
+  const cityWalk = [[-285.6, 695.93], [-253, 689.5]];
+  fan(cityEnd, fork);
+  fan(boushEnd, [fork[0], cityEnd[0]]);
+  fan([fork[1], cityEnd[1]], along(edgeFrame(...cityWalk), 2.85));
+  fan(fork, cut(0));
+  flags(cityWalk, 2.85);
   // Complete the two returns at City Hall. Keep the skew crossing on
   // its mapped centreline and lower both banks at the garage entrance.
   const bendIn = curve([-292.86, 675.5], [-293.24, 683.74], [-289.61, 682.78]);
-  const bendOut = curve([-291.13, 694.25], [-293.26, 694.66], [-293.49, 699.4]);
+  const bendOut = [...curve(cityEnd[0], [-293.1, 693.6], boushEnd[1]),
+    boushEnd[0], frontage.point(0)];
   const northBank = [[-285.24, 682], [-274.8, 679.99], [-257.42, 676.66]];
   const eastBank = [[-239.48, 675.12], [-226.3, 673], [-213.74, 670.97]];
   const southBank = [[-286.61, 693.36], [-264, 689.02], [-252.5, 686.82]];
@@ -2664,6 +2704,7 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
   };
   edge(bendIn, 1, false);
   edge(bendOut, 1, false);
+  banks(mass, borders, bendOut, 0, [1], false);
   edge(northBank, 1);
   edge(eastBank, 1);
   edge(southBank, -1);
@@ -2698,9 +2739,7 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
   for (const landing of [
     [walkNorth, northRamp], [walkSouth, southRamp],
     [[-293, 677.98], [-286.3, 677.4], [-287.04, 682.35]],
-    [[-293.34, 695.7], [-289.1, 694.5], [-289.02, 693.84]],
   ]) walks.ribbon(landing, 3.2, false);
-  const crosswalk = edgeFrame([-287.04, 682.35], [-289.02, 693.84]);
   paintLadder(crossingBed, bars, crosswalk.point, 3.2, 0, crosswalk.length);
   // Carry the opposite walk around the full length of the smaller
   // deck. The top and bottom of this run meet the two ladder landings.
@@ -2724,7 +2763,7 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
     shadows.pad(x, STREET, z, 0.78, b - a, 0, 0.72, 0.56);
   }
   for (const [a, b] of [acrossBoush, acrossBrooke,
-    [northRamp, [-293, 677.98]], [southRamp, [-293.34, 695.7]]]) {
+    [northRamp, [-293, 677.98]], [southRamp, across]]) {
     const { point, length } = edgeFrame(a, b);
     paintLadder(crossingBed, bars, point, 3.2, 0, length);
   }
@@ -2734,14 +2773,23 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
   for (const line of [
     [[-304.1, 540], [-303.25, 558], [-300.47, 593], [-300.49, 601]],
     [[-300.6, 607], [-300.2, 621], [-300.5, 649], [-301.9, 675]],
-    [[-301.95, 700.5], [-303.57, 714], [-305.45, 728.5], [-306.93, 741.5], [-307.15, 747]],
+    curve([-301.95, 700.5], [-305.14, 723.75], [-307.15, 747]),
   ]) {
     for (const d of [-0.12, 0.12]) yellow.ribbon(line.map(([x, z]) => [x + d, z]), 0.1, false);
+    // Carry the paint spacing through the bends. A dash straddling
+    // two segments ends on the next tangent.
+    let next = 1;
     for (let i = 1; i < line.length; i++) {
       const { point, length } = edgeFrame(line[i - 1], line[i]);
-      for (let t = 1; t < length - 2.5; t += 6) {
-        for (const d of [-3.54, 3.54]) white.ribbon([point(t, d), point(t + 2.44, d)], 0.13, false);
+      while (next < length) {
+        const end = next + 2.44;
+        if (end > length && i === line.length - 1) break;
+        for (const d of [-3.54, 3.54])
+          white.ribbon([point(Math.max(0, next), d), point(Math.min(length, end), d)], 0.13, false);
+        if (end > length) break;
+        next += 6;
       }
+      next -= length;
     }
   }
 }
