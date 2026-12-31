@@ -181,6 +181,47 @@ test('shared vertices restore origins and predicted steps independently in each 
   }
 });
 
+test('linked columns discover their own grid and mix aligned, smooth and ordinary paths', () => {
+  for (const sign of [1, -1]) {
+    // Adjacent lots share two corners. Both perpendicular edges vote
+    // for the same grid direction, including when the map is reflected.
+    const rings = Array.from({ length: 40 }, (_, id) => {
+      const x = id * 40, z = id * 20 + 1;
+      const p = [[x, z], [x + 40, z + 20], [x + 20, z + 60], [x - 20, z + 40], [x, z]];
+      return { id, p: p.map(([u, v]) => [u, v * sign]) };
+    });
+    const curve = Array.from({ length: 12 }, (_, i) => [i * 30 + 11, i * 12 + 4]);
+    const mixed = [...rings, { id: 40, p: curve }, { id: 41, p: [[13, 14], [15, 23]] }];
+    const source = JSON.stringify({ rings, mixed });
+    const packed = packShared(source);
+    assert.equal(packed.rings.grid, sign * 50);
+    assert.equal(packed.rings.closed, 1);
+    assert.match(packed.rings.paths, /@[^.]*\^/);
+    assert.match(packed.mixed.paths, /\^!\.[^.]+~\.[A-Za-z0-9_-]+$/);
+    assert.deepEqual(featureRows(packed.rings), rings);
+    assert.deepEqual(featureRows(packed.mixed), mixed);
+    assert.equal(packIds(source).rings.grid, undefined);
+  }
+});
+
+test('aligned steps undo both signed wraps before accumulating wide coordinates', () => {
+  // The first step wraps each transformed component. The remaining
+  // alternating edges extend past the signed limit in world space.
+  const p = [[0, 0], [214748364.7, -214748364.7]];
+  for (let i = 0; i < 6; i++) {
+    const [x, z] = p.at(-1);
+    p.push(i % 2 ? [x - 20, z + 40] : [x + 40, z + 20]);
+  }
+  const paths = Array.from({ length: 32 }, (_, id) => ({
+    id, p: p.map(([x, z]) => [x, z + id]),
+  }));
+  paths.push({ id: 32, p }); // The repeated path enables shared points.
+  const packed = packShared(JSON.stringify({ paths })).paths;
+  assert.equal(packed.grid, 50);
+  assert.ok(packed.paths.split('.')[0].endsWith('^'));
+  assert.deepEqual(featureRows(packed), paths);
+});
+
 test('linked origins wrap at signed limits without truncating later coordinates', () => {
   const roads = Array.from({ length: 24 }, (_, id) => {
     const x = id % 2 ? -214748364.8 : 214748364.7;
