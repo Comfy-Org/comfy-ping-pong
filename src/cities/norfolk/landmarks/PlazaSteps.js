@@ -473,11 +473,12 @@ export function charlotteWall(parts, point, first, length, turn, street, shadows
     box(trim, t, 0.14, -0.08, 0.14, 0.56, 0.6);
     box(rails, t, 0.065, -0.08, 0.065, 0.6, 1.05);
   }
-  // Project the ribs vertically through the rake of the concrete.
+  // Use the developed width of each face, including the clipped
+  // ends, so the flutes continue around the returns at full pitch.
   const fluted = (face, t) => {
     const { position, uv } = face.attributes;
     for (let k = 0; k < uv.count; k++) {
-      uv.setXY(k, 0.5 + position.getX(k) / 4, (position.getY(k) - street) / 2);
+      uv.setXY(k, 0.5 + uv.getX(k) * 2, (position.getY(k) - street) / 2);
     }
     const [x, z] = point(first + t);
     walls.add(face, x, 0, z, turn);
@@ -496,29 +497,52 @@ export function charlotteWall(parts, point, first, length, turn, street, shadows
     const width = (right - left) * pitch - 0.065, centre = (left + right) * pitch / 2;
     const [bx, bz] = point(first + centre, reach / 2);
     for (let j = left; j < right; j++) {
-      const w = pitch - 0.035;
+      // Battered panels fold back to a granite joint on each post
+      // line. Keep the toe within the continuous stone footing.
+      const w = pitch - 0.042, t = (j + 0.5) * pitch;
       fluted(casting([
-        [street + 0.31, w, 0.31, 0, -0.055],
-        [throat - 0.045, w, 0.23, 0, -0.025],
-      ], 0.035), (j + 0.5) * pitch);
+        [street + 0.31, w, 0.32, 0, -0.06],
+        [street + 0.38, w, 0.32, 0, -0.06],
+        [throat - 0.18, w - 0.19, 0.21, 0, -0.035],
+        [throat - 0.05, w - 0.19, 0.21, 0, -0.035],
+      ], 0.056), t);
     }
-    // A folded soffit fans out over a pair of inset bearing fins.
-    // Leave the returns exposed, including the dark joint below the cap.
-    const cut = reach * 0.23;
+    // A narrow bearing carries the soffit. Splay the ends in plan
+    // and rake the front out to the full line of the upper garden.
+    const cut = reach * 0.38;
+    box(trim, centre, width - 0.9, 0.09, 0.24, throat - 0.09, throat + 0.04);
+    box(stone, centre, width - 0.8, 0.12, 0.36, throat, throat + 0.1);
+    const fold = seat - 0.25;
+    const slab = (y, w, depth) => [y, w, depth, 0, -depth / 2];
+    const [x, z] = point(first + centre);
+    stone.add(casting([
+      slab(throat + 0.1, width - 0.88, 0.29),
+      slab(fold, width - 0.19, reach - 0.08),
+    ], cut), x, 0, z, turn);
     fluted(casting([
-      [throat, width - 0.86, 0.24, 0, -0.055],
-      [seat - 0.29, width - 0.16, reach - 0.16, 0, -reach / 2],
-      [seat, width - 0.08, reach - 0.08, 0, -reach / 2],
+      slab(fold, width - 0.19, reach - 0.08),
+      slab(fold + 0.065, width, reach),
+      slab(seat, width, reach),
     ], cut), centre);
+    // The spring points stay on the original plinth. Fan each pair
+    // of blades towards the clipped ends and the centre of the span.
     for (const sign of [-1, 1]) {
-      const [x, z] = point(first + centre + sign * (width / 2 - 0.89));
-      const fin = (y, span, depth) => [y, span, depth, 0, -depth / 2];
+      const [x, z] = point(first + centre + sign * width * 0.28);
+      const fork = street + (fold - street) * 0.32;
+      const fin = (y, span, depth, offset = 0) => [y, span, depth, offset, -depth / 2];
       stone.add(casting([
-        fin(street + 0.19, 0.32, 0.23),
-        fin(throat - 0.16, 0.4, 0.34),
-        fin(seat - 0.29, 1.03, reach - 0.035),
-        fin(seat, 1.03, reach - 0.035),
-      ], 0.045), x, 0, z, turn);
+        fin(street + 0.19, 0.54, 0.24),
+        fin(street + 0.31, 0.54, 0.24),
+        fin(fork, 0.39, 0.29),
+      ], 0.035), x, 0, z, turn);
+      for (const side of [-1, 1]) {
+        const spread = side * width * 0.136;
+        stone.add(casting([
+          fin(fork, 0.195, 0.29, side * 0.0975),
+          fin(fold - 0.1, 0.47, reach - 0.12, spread * 0.87),
+          fin(fold + 0.04, 0.58, reach - 0.06, spread),
+        ], 0.033), x, 0, z, turn);
+      }
     }
     trim.add(casting([seat, seat + 0.08].map(y =>
       [y, width - 0.18, reach - 0.18, 0, 0]), cut - 0.05), bx, 0, bz, turn);
@@ -530,13 +554,19 @@ export function charlotteWall(parts, point, first, length, turn, street, shadows
     ], [joints, []], turn);
     const bed = new Flat().shape(corners(width, reach, cut, 0.17)).geometry();
     border.add(tinted(bed, FRONTAGE.bronze), bx, rim - 0.06, bz, turn);
-    const plants = (right - left) * 3;
+    // Carry a continuous clipped hedge across the long street face.
+    // Let the outer growth spill over the rim, thinning at each stair.
+    const plants = (right - left) * 4;
+    const stride = (width - 0.56) / plants;
     for (let j = 0; j < plants; j++) {
-      const u = left * pitch + 0.28 + (width - 0.56) * (j + 0.5) / plants;
-      const [x, z] = point(first + u, reach * 0.48);
-      const h = 0.24 + tier * 0.047 + 0.05 * Math.sin(u * 3.8);
-      const crown = new THREE.IcosahedronGeometry(1, 1).scale(0.47, h, reach * 0.33);
-      border.add(tinted(crown, leafTints[(i + j) % 4]), x, rim + h * 0.33, z, turn);
+      const u = left * pitch + 0.28 + stride * (j + 0.5);
+      const [x, z] = point(first + u, reach * 0.55);
+      const h = 0.26 + tier * 0.086 + 0.065 * Math.sin(u * 1.3);
+      const crown = new THREE.IcosahedronGeometry(1, 1).rotateY(u).scale(stride * 0.85, h, reach * 0.43);
+      border.add(tinted(crown, leafTints[(i + j) % 3]), x, rim + h * 0.48, z, turn);
+      const [a, b] = point(first + u + stride * 0.32, reach * 0.86);
+      const fringe = new THREE.IcosahedronGeometry(1, 0).rotateY(j).scale(stride * 0.57, h * 0.58, 0.22);
+      border.add(tinted(fringe, leafTints[j % 3 ? 4 : 0]), a, rim + h * 0.21, b, turn);
     }
     shadows.pad(bx, street, bz, width, reach, turn, 1.2, 0.48);
   }

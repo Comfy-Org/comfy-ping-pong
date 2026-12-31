@@ -258,6 +258,37 @@ function exhibitionApron(paving) {
   }
 }
 
+// The evergreen border under the west retaining wall turns onto the
+// grand stair wing. Keep it against the two inner edges of the lawn,
+// opening out to grass between the trunks and the diagonal walk.
+function stairBorder(shrubs, shadows) {
+  const edge = stairLawn.slice(8, 19);
+  const span = edge.slice(1).reduce((s, [x, z], i) => s + Math.hypot(x - edge[i][0], z - edge[i][1]), 0);
+  let run = 0;
+  for (let i = 1; i < edge.length; i++) {
+    const [x, z] = edge[i - 1], [u, v] = edge[i];
+    const length = Math.hypot(u - x, v - z);
+    const dx = (u - x) / length, dz = (v - z) / length;
+    const turn = Math.atan2(-dz, dx);
+    const count = Math.max(1, Math.round(length / 1.08));
+    for (let j = 0; j < count; j++) {
+      const t = (j + 0.5) * length / count;
+      const phase = run + t;
+      const taper = Math.min(1, phase / 3, (span - phase) / 3);
+      for (const row of [0, 1]) {
+        const d = 0.74 + row * (0.6 + 0.25 * Math.sin(phase * 0.74));
+        const a = x + dx * (t + 0.24 * row) - dz * d;
+        const b = z + dz * (t + 0.24 * row) + dx * d;
+        const h = (0.2 + taper * (row ? 0.12 : 0.37)) * (1 + 0.16 * Math.cos(phase * 2.5));
+        const crown = new THREE.IcosahedronGeometry(1, 1).rotateY(phase).scale(0.75, h, 0.58);
+        shrubs.add(crown, a, STREET + h * 0.59, b, turn);
+        shadows.pad(a, STREET, b, 1.12, 0.85, turn, 0.57, 0.48);
+      }
+    }
+    run += length;
+  }
+}
+
 /** Fit the pool to the rectangular opening in the OSM paving. The other
  * opening is the arena. Leave the walks between the pool and both venues free. */
 export function buildScopePlaza(plaza, arena, shadows, benches) {
@@ -368,14 +399,14 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   }
 
   const lawns = new Flat().shape(stairLawn);
+  stairBorder(shrubs, shadows);
   exhibitionGrove(paving, shadows, arena, planter);
 
   // Shade trees stop at the ends of the stepped beds. Leave the
   // view across all three landings open from the Bute crossing.
-  for (const [px, pz, size] of [[-81, 19, 1.46], [-79, 28, 1.68], [-77.5, 37, 1.56],
-    [-71.5, 83, 1.62], [-70, 91, 1.48]]) {
-    tree(px, pz, size, 4.96);
-    shadows.disc(px, STREET, pz, 0.34, 1.68, 0.62);
+  for (const [px, pz, size] of [[-81, 19, 1.18], [-79, 28, 1.37], [-77.5, 37, 1.26],
+    [-71.5, 83, 1.32], [-70, 91, 1.21]]) {
+    tree(px, pz, size, 3.48, { boulevard: { verge: true, radius: 0.83, turn: 0 } });
   }
 
   // The row beside the garage follows the diagonal retaining wall

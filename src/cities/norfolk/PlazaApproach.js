@@ -281,8 +281,21 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
       white.ribbon([at(t), at(t + 3)], 0.16, false);
     }
   }
-  yellow.ribbon([[-101, 68], [-96.44, 83.4], [-94.62, 95]], 0.14, false);
-  yellow.ribbon([[-97.55, 67.28], [-95.84, 83.4], [-90.48, 94.68]], 0.14, false);
+  // Continue both painted pairs from the last five-lane section.
+  // Close the turning pocket on a tangent before the splitter nose.
+  const avenue = plan.roads.find(r => r.id === 1368404382);
+  const approachAxis = edgeFrame(...avenue.pts.slice(-2));
+  for (const side of [-1, 1]) {
+    for (const offset of [-0.135, 0.135]) {
+      const d = side * avenue.width / 10 + offset;
+      const line = shoulder(approachAxis.point(approachAxis.length, d),
+        approachAxis.point(approachAxis.length + 5, d),
+        [-97.47 + side * 0.52 + offset, 78.6], [-96.14 + side * 0.44 + offset, 83.4], 14);
+      yellow.ribbon(line, 0.115, false);
+    }
+    yellow.ribbon([[-96.14 + side * 0.575, 83.4],
+      side < 0 ? [-94.62, 95] : [-90.48, 94.68]], 0.115, false);
+  }
   white.ribbon([[-101.28, 95.6], [-94.69, 95.08]], 0.37, false);
   white.ribbon([[-82.65, 128.19], [-75.94, 127.78]], 0.37, false);
   white.ribbon([[-69.95, 104.96], [-68.38, 111.34]], 0.37, false);
@@ -292,7 +305,15 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
     const t = (z - 83.4) / 10.36;
     return [[-96.12 + 4.83 * t - inset, z], [-96.12 + 2.06 * t + inset, z]];
   };
-  const nose = inset => {
+  const courses = [85.6, 87.44, 89.28, 91.12, 92.44, 93.76];
+  const nose = (north, inset) => {
+    if (north) {
+      const z = courses[0], [[r], [l]] = taper(z, inset);
+      return Array.from({ length: 13 }, (_, i) => {
+        const a = Math.PI * i / 12;
+        return [(l + r) / 2 - (r - l) / 2 * Math.cos(a), z - (0.52 - inset) * Math.sin(a)];
+      });
+    }
     const r = 0.54 - inset;
     const arc = (x, start) => Array.from({ length: 9 }, (_, i) => {
       const a = (start + i / 8) * Math.PI / 2;
@@ -300,14 +321,14 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
     });
     return [...arc(-91.83, 0), ...arc(-93.52, 1)];
   };
-  const courses = [85.6, 87.44, 89.28, 91.12, 92.44, 93.76];
-  for (let i = 1; i <= courses.length; i++) {
+  for (let i = 0; i <= courses.length; i++) {
     const section = (d, gap) => {
-      if (i === courses.length) return nose(d);
+      if (i === 0 || i === courses.length) return nose(i === 0, d);
       return [...taper(courses[i - 1] + gap, d).reverse(), ...taper(courses[i] - gap, d)];
     };
-    mass.loft(section(0, 0), section(0.033, 0.008), 0, 0.108, FRONTAGE.cornice, { cap: true });
-    mass.loft(section(0.18, 0.014), section(0.2, 0.02), 0.108, 0.123, FRONTAGE.roofs[1], { cap: true });
+    mass.loft(section(-0.14, 0), section(-0.13, 0.005), 0, 0.016, FRONTAGE.roofs[3], { cap: true });
+    mass.loft(section(0, 0), section(0.033, 0.008), 0.016, 0.132, FRONTAGE.cornice, { cap: true });
+    mass.loft(section(0.18, 0.014), section(0.2, 0.02), 0.132, 0.15, FRONTAGE.precast, { cap: true });
   }
 }
 
@@ -466,13 +487,58 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
   brick.shape([[-125.85, 79.54], [-126.94, 60.15], [-124.1, 59.1], [-120.32, 77.66]]);
   brick.shape([[-114.6, 75.4], [-107.8, 69.34], [-101.6, 97.1], [-108.5, 98.7]]);
   walks.ribbon([[-158.84, 65.65], [-129, 57.7], [-125.76, 58.52], [-125.49, 63.77]], 2.16);
-  arcadeWalk(brick, borders, landings, kerbs, road, mass);
+  arcadeWalk({ brick, walks, borders, landings }, kerbs, road, mass);
+}
+
+// The parking row sits at an angle to the Charlotte walk. Turn its
+// southern end back onto the service lane and flare the opposite lip
+// from the end of the Bute curb. Leave both aisles open at the walk.
+function arcadeExit({ brick, walks, borders, landings }, kerbs, mass, west, heel) {
+  const lane = plan.roads.find(r => r.id === 408722022);
+  const walk = plan.paths.find(p => p.id === 1324738438);
+  const { point, length } = edgeFrame(lane.pts.at(-2), lane.pts.at(-3));
+  const half = lane.width / 2;
+  const [a, b] = walk.pts.slice(3, 5);
+  const back = x => [x, a[1] + (x - a[0]) * (b[1] - a[1]) / (b[0] - a[0]) - walk.width / 2];
+  const inner = shoulder([-122.18, west[1]], [-120.57, west[1]],
+    point(length - 1.03, -half), point(length - 2.02, -half), 10);
+  const outer = shoulder(point(length, half), point(length + 0.92, half),
+    [-112.79, 97.51], [-111.88, 97.51], 9);
+  // Continue the raised granite only around the parked end. Ease
+  // the outside turn down before the diagonal pedestrian connection.
+  for (const edge of [[heel, ...inner], outer]) {
+    const stations = terraceCurb(edge);
+    kerbs.ribbon(edge, 0.62, false);
+    sidewalkCurb(mass, stations, 0.3);
+    stairGutter(mass, stations);
+    borders.push({ stations, width: 0.3 });
+  }
+  // Fill the two curved margins right to the gutter. The scored
+  // flags splay from the lane normal to the straight sidewalk joint.
+  const left = inner[0][0], right = outer.at(-1)[0];
+  brick.shape([heel, inner[0], back(left), back(heel[0])]);
+  // Continue the brick under the mitre where the two mapped walks
+  // turn. Ending it on the straight joint leaves a wedge of bare ground.
+  brick.shape([...outer, back(right), [right, a[1]], a, walk.pts[2], [-108.54, 95.6]]);
+  walks.shape([...inner, ...outer, back(right), back(left)]);
+  const apron = (start, end, spread, files) => {
+    const width = end[0] - start[0], depth = back(start[0])[1] - start[1];
+    landings.push({ width, length: depth, files, at(t, d) {
+      const u = 0.5 + d / width, v = t / depth;
+      const x = start[0] + width * u + spread * (2 * u - 1) * v;
+      const z = start[1] + (end[1] - start[1]) * u;
+      return [x, z + (back(x)[1] - z) * v];
+    } });
+  };
+  apron(west, heel, 0, 6);
+  apron(inner.at(-1), outer[0], 0.74, 5);
 }
 
 // The walk opposite the grand stair wraps around the brick wing,
 // then doubles back into the arcade. Cut the pavement, gutter and
 // dropped end stones to one line, keeping the drive open to Charlotte.
-function arcadeWalk(brick, borders, landings, kerbs, road, mass) {
+function arcadeWalk(avenues, kerbs, road, mass) {
+  const { brick, borders, landings } = avenues;
   const bend = (a, b, c) => Array.from({ length: 11 }, (_, i) => {
     const t = i / 10;
     return b.map((v, j) => v + (a[j] - v) * (1 - t) ** 2 + (c[j] - v) * t ** 2);
@@ -483,6 +549,7 @@ function arcadeWalk(brick, borders, landings, kerbs, road, mass) {
   const edge = [...lane, ...nose, ...elbow, [-136.48, 96.88]];
   const stations = terraceCurb(edge.slice().reverse());
   sidewalkCurb(mass, stations, 0.3);
+  stairGutter(mass, stations);
   borders.push({ stations, width: 0.3 });
   kerbs.ribbon(edge, 0.68, false);
   brick.shape([...edge, [-136.44, 98.9], [-139.54, 98.9], [-140.95, 77.4],
@@ -490,7 +557,9 @@ function arcadeWalk(brick, borders, landings, kerbs, road, mass) {
   // Meet the existing Bute carriageway along the taper. Only pave
   // the aisle around the parked row so the marked bays remain visible.
   road.shape([...lane, [-120.18, 77.02], [-121.15, 72.05], [-123.9, 60.84]]);
-  road.shape([...edge.slice(2), [-127.17, 96.88], [-130.76, 82.15], [-120.04, 81.98], [-120.18, 77.02]]);
+  const heel = [-127.17, edge.at(-1)[1]];
+  road.shape([...edge.slice(2), heel, [-130.76, 82.15], [-120.04, 81.98], [-120.18, 77.02]]);
+  arcadeExit(avenues, kerbs, mass, edge.at(-1), heel);
 
   // Mitre the joints into the inside corner and leave clay around the outer arc.
   const flags = (start, end, width) => landingFlags(landings, start, end, width);
