@@ -212,6 +212,80 @@ function wingCourses(mass, { length: w, band, panel, rect }, door) {
   mass.loft(rect(l, r, 0.39, 0.09), rect(l, r, 0.21, 0.09), 0, 0.053, cornice, { cap: true });
 }
 
+// Wrap the upper stone cornice around the stepped brickwork, including
+// the two short returns above the entrance. Each pair of adjacent faces
+// shares a mitre from the bed moulding to the metal drip at the roof.
+function marketCornice(mass, line) {
+  const normals = line.slice(1).map(([x, z], i) => {
+    const dx = x - line[i][0], dz = z - line[i][1], length = Math.hypot(dx, dz);
+    return [dz / length, -dx / length];
+  });
+  const joints = line.map(([x, z], i) => {
+    const [a, b] = normals[i - 1] ?? normals[i], [u, v] = normals[i] ?? normals[i - 1];
+    const scale = 1 / (1 + a * u + b * v);
+    return d => [x + d * (a + u) * scale, z + d * (b + v) * scale];
+  });
+  for (let i = 1; i < line.length; i++) {
+    const left = joints[i - 1], right = joints[i];
+    const section = d => [left(d), right(d), right(0), left(0)];
+    const course = (y, h, a, b, tone) =>
+      mass.loft(section(a), section(b), y, h, tone, { cap: true, soffit: true });
+    // Two projecting courses below the broad canted stone face.
+    course(18.55, 18.69, 0.085, 0.24, precast);
+    course(18.69, 18.82, 0.26, 0.26, lintel);
+    course(18.82, 18.93, 0.213, 0.264, cornice);
+    course(18.93, 19.87, 0.27, 0.537, precast);
+    course(19.87, 19.96, 0.556, 0.584, cornice);
+    course(19.96, 20.14, 0.653, 0.653, lintel);
+    course(20.14, 20.215, 0.682, 0.615, silver);
+
+    // A shallow row of upright brick beneath the stone shadow line.
+    const { length, panel, band } = face(mass, line[i - 1], line[i]);
+    const count = Math.round(length / 0.135);
+    band(0, length, 18.19, 18.55, 0.043, FRONTAGE.masonry[2]);
+    for (let j = 0; j < count; j++) {
+      panel(j * length / count + 0.006, (j + 1) * length / count - 0.006,
+        18.204, 18.544, FRONTAGE.masonry[j % 3 ? 0 : 1], 0.054);
+    }
+  }
+}
+
+// The upper triplet shares a deep, pitched stone sill. Slim meeting
+// stiles continue above the transoms into the three pairs of high lights.
+function highWindows(mass, { band, rect }, mid) {
+  const sill = 12.5, head = 15.78, wall = -6.6;
+  const course = (half, d) => rect(mid - half, mid + half, wall + d, wall - 0.14);
+  mass.loft(course(4.66, 0.18), course(4.79, 0.34), sill - 0.65, sill - 0.48, cornice, { soffit: true });
+  mass.loft(course(4.79, 0.34), course(4.79, 0.34), sill - 0.48, sill - 0.16, precast);
+  mass.loft(course(4.85, 0.44), course(4.8, 0.135), sill - 0.16, sill + 0.026, lintel,
+    { cap: true, soffit: true });
+  for (const x of [mid - 3.14, mid, mid + 3.14]) {
+    for (const u of [x - 1.09, x, x + 1.09]) {
+      band(u - 0.043, u + 0.043, sill, head - 0.16, wall - 0.146, lintel, wall - 0.36);
+    }
+    band(x - 1.16, x + 1.16, head - 1, head - 0.88, wall - 0.104, lintel, wall - 0.36);
+    band(x - 1.39, x + 1.39, head - 0.21, head + 0.095, wall + 0.24, precast, wall - 0.37);
+    band(x - 1.44, x + 1.44, head + 0.095, head + 0.158, wall + 0.31, lintel, wall - 0.08);
+  }
+}
+
+// Raise the standing seam roof between the two hips. The long pan
+// finishes in a short upstand where it meets the recessed window wall.
+function connectingRoof(mass, { rect, band }, l, r) {
+  const a = l - 0.28, b = r + 0.28;
+  const low = 7.46, high = 10.54, nose = -2.105, back = -6.6;
+  mass.loft(rect(a, b, nose, back - 0.04), rect(a, b, back, back - 0.04),
+    low, high, silver, { cap: true });
+  const n = Math.round((b - a) / 0.61);
+  for (let j = 0; j <= n; j++) {
+    const x = a + (b - a) * j / n;
+    const fold = d => rect(x - 0.025, x + 0.025, d + 0.083, d - 0.021);
+    mass.loft(fold(nose), fold(back), low, high, FRONTAGE.roofs[1], { cap: true });
+  }
+  band(l, r, high, high + 0.22, back + 0.084, FRONTAGE.roofs[1], back - 0.06);
+  band(l, r, high + 0.19, high + 0.27, back + 0.145, silver, back - 0.06);
+}
+
 // The two hips finish in small, square blocks with faceted stone
 // panels. Fold the corner flashing up from each eave to its block.
 function porchHip(mass, f, l, r) {
@@ -255,6 +329,18 @@ function porchBays(mass, f, lEdge, rEdge, axes, front, back) {
     const a = axes[i - 1], b = axes[i];
     const left = i === 1 ? lEdge : a, right = i === axes.length - 1 ? rEdge : b;
     band(left + 0.008, right - 0.008, 5.82, 6.56, front + 0.061, lintel, front);
+    // Wrap the pale trim into the display reveals. The doors occupy
+    // the wider central opening and carry their own frame.
+    if (front === 0 || i !== 2) {
+      const start = a + 0.68, end = b - 0.68;
+      for (let j = 0; j <= 3; j++) {
+        const u = start + (end - start) * j / 3;
+        band(u - 0.054, u + 0.054, 0.54, 4.3, back - 0.275, lintel, back - 0.44);
+      }
+      band(start - 0.21, end + 0.21, 4.59, 4.68, back + 0.29, precast, back - 0.04);
+      mass.loft(rect(start - 0.24, end + 0.24, back + 0.325, back - 0.04),
+        rect(start - 0.24, end + 0.24, back + 0.14, back - 0.04), 4.68, 4.77, lintel, { cap: true });
+    }
     const l = a + 0.42, r = b - 0.42;
     band(l, r, 5.588, 5.66, front - 0.81, cornice, back);
     band(l + 0.09, r - 0.09, 5.574, 5.6, front - 0.91, lintel, back + 0.11);
@@ -269,6 +355,11 @@ function porchBays(mass, f, lEdge, rEdge, axes, front, back) {
 export function marketPorch(mass, ring, door) {
   const arcade = face(mass, ring[10], ring[15]);
   const w = arcade.length, a = 10.7, b = w - 10.6, mid = (a + b) / 2;
+  marketCornice(mass, [...ring.slice(5, 10), arcade.point(0, -5.1), arcade.point(a, -5.1),
+    arcade.point(a, -6.6), arcade.point(b, -6.6), arcade.point(b, -5.1), arcade.point(w, -5.1),
+    ...ring.slice(16, 20)]);
+  highWindows(mass, arcade, mid);
+  connectingRoof(mass, arcade, a, b);
   for (const [l, r, front, back, axes] of [
     [0, a, 0, -5.1, [0.58, a / 2, a - 0.58]],
     [a, b, -2.52, -6.6, [a + 0.55, mid - 3.38, mid + 3.38, b - 0.55]],

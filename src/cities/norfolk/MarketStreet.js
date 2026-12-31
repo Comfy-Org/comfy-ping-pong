@@ -150,6 +150,35 @@ function driveLip({ pts, width }, a, b, side, reverse = false) {
   return bend(along, corner, into);
 }
 
+// The skew crossing interrupts both gutters. A flush granite course
+// continues from curb to curb in front of the tactile panels. Set the
+// cuts on the plate joints and leave the drainage slots exposed.
+function crossingSill(mass, left, right) {
+  const { point, length } = edgeFrame(left, right);
+  const mid = length / 2;
+  const cuts = [0, mid - 1.36, mid - 1.016, mid - 0.339, mid + 0.339, mid + 1.016, mid + 1.36, length];
+  const slab = (l, r, front, back) => [point(l, front), point(r, front), point(r, back), point(l, back)];
+  mass.block(slab(0, length, 0.188, -0.096), { top: 0.004, tone: FRONTAGE.slate, roof: FRONTAGE.slate, edges: false });
+  for (let i = 1; i < cuts.length; i++) {
+    const l = cuts[i - 1] + 0.006, r = cuts[i] - 0.006;
+    // Drop the street face to the asphalt before the first painted bar.
+    mass.loft(slab(l, r, 0.187, -0.095), slab(l, r, 0.11, -0.09),
+      0.004, 0.014, FRONTAGE.roofs[2], { cap: true });
+    if (i !== 1 && i !== cuts.length - 1) continue;
+    // Turn the outside corner at the back of the curb. Clip the
+    // diagonal into the brick header instead of projecting a square
+    // corner past the narrow end of the landing.
+    const wing = inset => {
+      const corner = (u, d) => point(i === 1 ? l + u : r - u, -d);
+      const w = r - l - inset;
+      const ring = [corner(inset, 0.103 + inset), corner(w, 0.103 + inset),
+        corner(w, 0.99 - inset), corner(0.73, 0.99 - inset), corner(inset, 0.31 - inset)];
+      return i === 1 ? ring : ring.reverse();
+    };
+    mass.loft(wing(0), wing(0.012), 0, 0.014, FRONTAGE.cornice, { cap: true });
+  }
+}
+
 // Four walks converge just beyond the eastern ramp. Cut each one
 // against a side of the same skew landing. The north and south
 // approaches previously met the crossing at only a single corner.
@@ -514,6 +543,8 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
     const { point } = edgeFrame(sill(end, -1), sill(end, 1));
     return [...point(sillScale, i ? 0.57 : -0.57), Math.atan2(1, rake)];
   });
+  crossingSill(mass, cut(opening), cut(-opening));
+  crossingSill(mass, opposite(-opening), opposite(opening));
   sillStones(mass, plates);
   lawn([[300.88, 394.81], [307.18, 396.06], [303.75, 401.96], [297.8, 402.41]], mass, borders, garden.turf);
   planting(garden, [301.16, 396.67], [300, 400.61], 0.62);
