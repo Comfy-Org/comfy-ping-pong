@@ -3879,6 +3879,38 @@ test('paged camera and sun draws skip long gaps in the original index and restor
   stop();
 });
 
+test('a page needed by just one pass leaves the other draw window disjoint', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const { geometry, sizes, right } = separatedWalls();
+  // The first pair is camera-only and the last pair is shadow-only.
+  geometry.index.array.set([0, 1, 2], 3);
+  geometry.index.array.set([3, 4, 5], right + 3);
+  const mesh = new Mesh(geometry);
+  mesh.castShadow = light.castShadow = true;
+  chunks.addStatic('walls', mesh, { cullRanges: 'paged', rangeSize: sizes });
+  const stop = chunks.watch(scene, camera, light);
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  aimSun(light, 10);
+  scene.onBeforeRender(null, scene, camera);
+  const g = mesh.geometry, [near, far] = g.groups;
+  const overlap = page => {
+    const { start, count } = g.drawRange;
+    return Math.min(start + count, page.start + page.count) - Math.max(start, page.start);
+  };
+  for (const page of [near, far]) {
+    mesh.onBeforeShadow(null, mesh, camera, light.shadow.camera, g, null, page);
+    assert.ok(page === near ? overlap(page) < 0 : overlap(page) === 6);
+    mesh.onAfterShadow(null, mesh, camera, light.shadow.camera);
+    mesh.onBeforeRender(null, scene, camera, g, null, page);
+    assert.ok(page === far ? overlap(page) < 0 : overlap(page) === 6);
+    mesh.onAfterRender(null, scene, camera);
+    assert.deepEqual(g.drawRange, { start: 0, count: right + 6 });
+  }
+  stop();
+});
+
 test('paged ranges keep a clipped tail and combine adjacent pages in a uniform batch', () => {
   const chunks = new CityChunks(new Group(), []);
   const { geometry, right } = separatedWalls();

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, BoxGeometry, Color, Group, IcosahedronGeometry, Matrix4, PerspectiveCamera, PlaneGeometry, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
+import { quality } from '../src/render/Quality.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { building, plan, PLAZA } from '../src/cities/norfolk/plan.js';
 import { boulevards } from '../src/cities/norfolk/Boulevards.js';
@@ -605,6 +606,45 @@ test('street planting holds whole crowns for shadows while crossing flags follow
   assert.deepEqual(drawn(), indices.slice(0, size).concat(indices.slice(2 * size)));
   chunks.update(position, across, near);
   assert.deepEqual(drawn(), indices.slice(size, 2 * size));
+});
+
+test('street planting pages skip distant rows between different-sized crowns without repacking', async t => {
+  stubStreetCanvas(t);
+  const chunks = streetChunks({ group: new Group() }, new Shadows(), [], new Massing());
+  const shrubs = new Parts();
+  shrubs.add(new IcosahedronGeometry(0.3, 0), 0, -1, 0);
+  // A row smaller than the citywide building gap still warrants a split.
+  for (let i = 0; i < 256; i++) shrubs.add(new IcosahedronGeometry(0.3, 1), 50, -1, i);
+  shrubs.add(new BoxGeometry(0.5, 0.5, 0.5), 10, -1, 0);
+  const id = 'street-planting';
+  const { group } = await chunks.preloadId(id, shrubs);
+  isolateChunk(chunks, id);
+  const { geometry } = group, { index } = geometry;
+  const first = 20 * 3, last = 12 * 3, tail = first + 256 * 80 * 3;
+  const spans = () => geometry.groups.map(({ start, count }) => [start, count]);
+  const slice = x => new Box3(new Vector3(x - 1, -2, -1), new Vector3(x + 1, 0, 1));
+  const position = { x: 0, z: 0 };
+  chunks.update(position, slice(0), slice(10));
+  assert.deepEqual(spans(), [[0, first], [tail, last]]);
+  chunks.update(position, slice(10));
+  assert.deepEqual(spans(), [[tail, last]]);
+  chunks.update(position);
+  assert.deepEqual(spans(), [[0, tail + last]]);
+  assert.equal(geometry.index, index);
+  assert.equal(index.version, 0);
+
+  // At low quality the camera is the only pass. Trim the ends of one draw.
+  const setting = quality.setting;
+  t.after(() => { quality.setting = setting; });
+  quality.setting = 'low';
+  const low = streetChunks({ group: new Group() }, new Shadows(), [], new Massing());
+  const { group: row } = await low.preloadId(id, shrubs);
+  isolateChunk(low, id);
+  low.update(position, new Box3(new Vector3(-1, -2, -1), new Vector3(11, 0, 1)));
+  assert.deepEqual(row.geometry.groups, []);
+  assert.deepEqual(row.geometry.drawRange, { start: 0, count: tail + last });
+  low.update(position, slice(10));
+  assert.deepEqual(row.geometry.drawRange, { start: tail, count: last });
 });
 
 test('tower glazing shares exact pane corners and skips intervening blocks in one reflection mesh', async () => {
