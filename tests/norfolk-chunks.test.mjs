@@ -65,7 +65,12 @@ test('downtown crossing plates share one batch with independently culled camera 
   const slice = x => new Box3(new Vector3(x - 1, -4, -2), new Vector3(x + 1, 2, 2));
   const near = plates.geometry, [, , far, distant] = levelsThrough(near, 3);
   assert.notEqual(far, distant);
-  for (const [x, expected] of [[0, near], [94, far], [172, far], [174, distant], [138, distant], [136, far]]) {
+  // Distances are measured from the edge of the visible plate. A small
+  // reversal after either outward cut must keep its new index buffer.
+  for (const [x, expected] of [
+    [0, near], [39, near], [43, far], [88, far], [91, distant],
+    [59, distant], [55, far], [23, far], [19, near],
+  ]) {
     chunks.update({ x, z: 0 }, slice(0));
     assert.equal(plates.geometry, expected);
   }
@@ -1149,6 +1154,8 @@ test('venue surfaces pack disjoint camera and shadow cuts in one ordered draw', 
     ['arena', 'Scope shell'],
     ['hall', 'Chrysler Hall piers and beams'],
     ['town-point-stage', 'Canopy masts, cables and rigging'],
+    ['pavilion', 'Perry Pavilion canopy'],
+    ['epworth-stone', 'Epworth granite'],
   ]);
   for (const key of chunks.chunks.keys()) if (!surfaces.has(key)) chunks.chunks.delete(key);
   await chunks.preloadIds([...surfaces.keys()]);
@@ -1158,7 +1165,7 @@ test('venue surfaces pack disjoint camera and shadow cuts in one ordered draw', 
   const hoods = hall.getObjectByName('Gallery and door hoods');
   const courses = hall.getObjectByName('Recessed courses');
   assert.ok(hoods && courses && hoods !== courses && hoods.material === courses.material);
-  for (const [id, name] of [...surfaces, ['hall', 'Fascia and gallery beams']]) {
+  for (const [id, name] of [...surfaces, ['hall', 'Fascia and gallery beams'], ['pavilion', 'Perry Pavilion trusses']]) {
     const mesh = chunks.get(id).group.getObjectByName(name);
     const { attributes, index, drawRange } = mesh.geometry;
     assert.ok(index && index.count > attributes.position.count, id);
@@ -2380,18 +2387,17 @@ test('Monticello wells and station beds share one draw across disjoint camera an
 });
 
 test('Perry Pavilion skips the canopy below the roof and restores it for the sun', async () => {
-  const { load, build, rangeSize } = streetChunks({ group: new Group() }, new Shadows()).chunks.get('pavilion');
-  const { group } = build(await load());
+  const chunks = streetChunks({ group: new Group() }, new Shadows());
+  const { group } = await chunks.preloadId('pavilion');
+  isolateChunk(chunks, 'pavilion');
   const canopy = group.getObjectByName('Perry Pavilion canopy');
-  const chunks = new CityChunks(new Group(), []);
-  chunks.addStatic('pavilion', group, { cullRanges: true, rangeSize });
   const aisle = new Box3(new Vector3(40, 0, 143), new Vector3(42, 3, 145));
   const position = { x: 41, z: 144 };
   chunks.update(position, aisle);
   assert.equal(canopy.visible, false);
   chunks.update(position, aisle, new Box3().setFromObject(group));
   assert.equal(canopy.visible, true);
-  assert.equal(canopy.geometry.drawRange.count, canopy.geometry.attributes.position.count);
+  assert.equal(canopy.geometry.drawRange.count, canopy.geometry.index.count);
 });
 
 test('downtown trunks, crowns and lobes submit only trees inside the light', async t => {

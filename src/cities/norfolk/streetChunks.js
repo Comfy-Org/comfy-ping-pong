@@ -10,7 +10,7 @@ import { STREET } from './landmarks/PodiumLevels.js';
 import { gate, landing } from './landmarks/TownPointPaving.js';
 import {
   aluminium, asphalt, avenuePaving, bayAsphalt, bowlLining, bronze, castStone, concrete, concreteDeep, coping, courtLimestone,
-  domeSkin, entranceInlay, entranceStone, entryTimber, flagCloth, foyerLight, freemasonStone, garageConcrete,
+  domeSkin, entranceInlay, entranceStone, entryTimber, epworthStone, flagCloth, foyerLight, freemasonStone, garageConcrete,
   galleryMetal, galleryShrubs, glazing, granbyPavers, granite, greenAggregate, greenFlags, greenTurf,
   hallScreenStone, inlay, kerb, lampGlass, lampIron, lawn, limewash, lot, paint, parkingStripe, PAVER, planterFinish, plaza,
   plazaTurf, poolMosaic, promenadeBrick, PROMENADE_TILE, ribbed, roofDeck, satinMetal, sidewalk, stairStone,
@@ -62,9 +62,10 @@ export const sidewalkProps = filteredProps(castingRows, mesh => mesh.userData.lo
 // Fully indexed parking hardware, trunks and shoots need no remapping.
 const unindexedProps = filteredProps(avenueProps, mesh => !mesh.geometry.index);
 // A single nearby site keeps the whole row at its finest selected tier.
-// Reuse corners earlier on the dense avenue crowns, tree wells and parking
-// islands. Keep the same margins on approach and retreat as other avenues.
-const plantingLOD = { ...unindexedProps.instanceLOD, midAt: 16, farAt: 32, distantAt: 80 };
+// Share the closer cuts between dense planting and crossing hardware,
+// but keep each kind of casting's own filter and hysteresis.
+const denseTiers = { midAt: 16, farAt: 32, distantAt: 80 };
+const plantingLOD = { ...unindexedProps.instanceLOD, ...denseTiers };
 
 // Each row gives a fixed surface, grouping radius and optional triangle cap.
 // Measure the runs before sharing corners so camera and sun keep the same cuts.
@@ -93,6 +94,11 @@ function venueRanges(surfaces, build) {
     },
   };
 }
+
+// Both roofs use the same materials. Set the fabric span per venue
+// so a fold at the eaves cannot pull the roof into an aisle-level draw.
+const canopyRanges = (span, build) =>
+  venueRanges(() => [[aluminium(), 6, 192], [flagCloth(), span, 60]], build);
 
 const loadRoads = () => import('./StreetDistricts.js');
 const loadGranby = () => import('./GranbyDistrict.js');
@@ -566,6 +572,9 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'downtown-sidewalks',
       bounds: { minX: -610, maxX: 610, minZ: -630, maxZ: 900, minY: STREET - 0.1, maxY: STREET + 0.1 },
       ...fittings,
+      // Dense crossing plates and grates reuse exact corners sooner.
+      // Keep the valve covers out of the remap even at the farthest tier.
+      instanceLOD: { ...fittings.instanceLOD, ...denseTiers, hysteresis: 8 },
       build: ({ downtownFittings }) => downtownFittings(street._sidewalkSites.downtown),
     },
     // Cull the Brambleton kerbs and tree wells together, independently
@@ -624,7 +633,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'town-point-stage', load: loadRoads,
       bounds: { minX: -259, maxX: -236, minZ: 1012, maxZ: 1037, minY: STREET, maxY: 12 },
       // Split the rigging between towers and the fabric at half-row intervals.
-      ...venueRanges(() => [[aluminium(), 6, 192], [flagCloth(), 11, 60]], ({ bandShell }) => {
+      ...canopyRanges(11, ({ bandShell }) => {
         const site = parkSite();
         bandShell(site);
         return { group: site.group };
@@ -736,9 +745,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'epworth-stone', load: loadDowntown,
       bounds: { minX: -291, maxX: -254, minZ: 232, maxZ: 264, minY: STREET, maxY: 32 },
       // Split at gaps between the nave, tower and turrets, in a single draw per pass.
-      cullRanges: true,
-      rangeSize: meshTriangleRanges(6, 384),
-      build: ({ buildEpworth }) => buildEpworth(mass, church, shadows),
+      ...venueRanges(() => [[epworthStone(), 4, 96]], ({ buildEpworth }) => buildEpworth(mass, church, shadows)),
     },
     school && {
       id: 'andrews-glazing', load: loadDowntown,
@@ -748,19 +755,10 @@ export function streetChunks(street, shadows, benches, mass) {
       build: ({ buildAndrews }, surfaces) => buildAndrews(mass, school, shadows, surfaces),
     },
     {
-      id: 'pavilion', cullRanges: true,
-      // Check proximity once per four triangles (two fabric quads).
-      // Keep shorter runs across the roof and bound dense pleats separately.
-      rangeSize({ geometry }) {
-        const { position } = geometry.attributes;
-        if (geometry.index || position.count % 12) {
-          return nearbyTriangleRanges(position.array, 10, 384, geometry.index?.array);
-        }
-        return nearbyPartRanges(position.array, { trianglesPerPart: 4, radius: 10, maxParts: 96 });
-      },
+      id: 'pavilion',
+      ...canopyRanges(6, ({ buildPavilion }) => buildPavilion(shadows)),
       bounds: { minX: 15, maxX: 67, minZ: 130, maxZ: 158, minY: -2, maxY: 12 },
       load: loadDowntown,
-      build: ({ buildPavilion }) => buildPavilion(shadows),
     },
     hall && {
       id: 'hall',
