@@ -1,5 +1,5 @@
 import { Group } from 'three';
-import { CityChunks } from '../CityChunks.js';
+import { StagedCityChunks } from '../CityChunks.js';
 import { away, HYSTERESIS } from './define.js';
 
 /**
@@ -47,7 +47,7 @@ export class Streamed {
 
   _arm() {
     const { def } = this;
-    const chunks = new CityChunks(this.parent, [{
+    const chunks = new StagedCityChunks(this.parent, [{
       id: def.id,
       bounds: HERE,
       loadWithin: def.loadWithin,

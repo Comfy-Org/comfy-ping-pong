@@ -6,7 +6,7 @@ import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, DynamicDraw
   InstancedBufferGeometry, InstancedMesh, InterleavedBuffer, InterleavedBufferAttribute, LineSegments,
   LOD, Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera, Points,
   Scene, Uint16BufferAttribute, Vector3, VSMShadowMap } from 'three';
-import { CityChunks } from '../src/cities/shared/CityChunks.js';
+import { CityChunks, StagedCityChunks } from '../src/cities/shared/CityChunks.js';
 import { queueUpload, slotArray } from '../src/cities/shared/BufferUpdates.js';
 import { chunkTierMargin, compactLevels, levelAt, levelsThrough, staticMeshTiers } from '../src/cities/shared/DistanceLOD.js';
 import { ALL_PLANES, clipMask, runBounds } from '../src/cities/shared/RunBounds.js';
@@ -457,7 +457,7 @@ test('a layout pass can borrow one pending module without installing its chunk',
 
 test('a single staged chunk reuses its prefetch and consumes layout input only once', async t => {
   const loads = [], built = [];
-  const chunks = new CityChunks(new Group(), ['a', 'b'].map(id => ({
+  const chunks = new StagedCityChunks(new Group(), ['a', 'b'].map(id => ({
     id, bounds,
     load: async () => { loads.push(id); return id; },
     build: (name, layout) => { built.push([name, layout]); return { group: group(name) }; },
@@ -478,7 +478,7 @@ test('a single staged chunk reuses its prefetch and consumes layout input only o
 
 test('staged preloads build only the named chunks, in manifest order, before the rest', async () => {
   const parent = new Group(), loaded = [], built = [];
-  const chunks = new CityChunks(parent, ['a', 'b', 'c'].map(id => ({
+  const chunks = new StagedCityChunks(parent, ['a', 'b', 'c'].map(id => ({
     id, bounds, loadWithin: 5,
     load: async () => { loaded.push(id); return id; },
     build: name => { built.push(name); return { group: group(name) }; },
