@@ -302,6 +302,51 @@ function arrivalGarden(mass, shrubs, shadows, grass) {
   }
 }
 
+// Three walks fan out around the low planting at the southern
+// approach. Inset each side from the path centre before rounding
+// the corners so even the narrow tip stays behind the brick border.
+function transferGarden(paths, mass, shrubs, shadows, landings) {
+  const path = id => paths.find(p => p.id === id);
+  const { pts, width } = path(1324830708);
+  const corners = [...path(1324830709).pts, pts.at(-1), path(1324830696).pts[0]];
+  const edges = corners.map((p, i) => edgeFrame(p, corners[(i + 1) % corners.length]));
+  const cuts = corners.map((p, i) => mitre(edges.at(i - 1), edges[i], p));
+  const border = cuts.map(at => at(width / 2 + .65));
+  const rim = border.flatMap((p, i) => {
+    const trim = q => {
+      const { point, length } = edgeFrame(p, q);
+      return point(Math.min(1.51, .37 * length));
+    };
+    return arc(trim(border.at(i - 1)), p, trim(border[(i + 1) % border.length])).filter((_, j) => j % 2 === 0);
+  });
+  mass.block(rim, { top: .052, tone: FRONTAGE.bronze, roof: FRONTAGE.bronze, edges: false });
+  const stations = rim.map((p, i) => mitre(edgeFrame(rim.at(i - 1), p), edgeFrame(p, rim[(i + 1) % rim.length]), p));
+  sidewalkCurb(mass, [...stations, stations[0]], .17, false, false);
+  // Stagger the clumps in rows parallel to the long diagonal. Each
+  // row ends short of both returns, preserving the sightline at the fork.
+  const { point, length } = edgeFrame(border[0], border[1]);
+  for (let row = 0; row < 5; row++) {
+    for (let j = 0; j < length; j += .86) {
+      const [x, z] = point(j + (row % 2) * .43, -.89 - .86 * row);
+      if (edges.some(({ point, length }) => {
+        const [a, b] = point(0), [u, v] = point(length);
+        return ((u - a) * (z - b) - (v - b) * (x - a)) / length < 2.69;
+      })) continue;
+      const h = .27 + .052 * row + .067 * Math.cos(3.2 * x);
+      shrubs.add(new THREE.IcosahedronGeometry(1, 1).scale(.58, h, .54), x, STREET + .05 + h * .66, z, z);
+      shadows.disc(x, STREET, z, .31, .55, .52, 10, .057);
+    }
+  }
+  // Complete the scored link to the outer crossing. The join with the
+  // diagonal walk lands on a full slab joint at the mapped bend.
+  const first = edgeFrame(pts[0], pts[1]), last = edgeFrame(pts[1], pts[2]);
+  const join = mitre(first, last, pts[1]);
+  const ends = [d => first.point(0, d), d => join(-d), d => last.point(last.length, d)];
+  for (const [i, run] of [first, last].entries()) {
+    landings.push({ width, length: run.length, at: between(ends[i], ends[i + 1], run.length) });
+  }
+}
+
 // Connect the divided boulevard to the two crossings at the nose of
 // the bus island. The through walk fans out around the shelter base,
 // with its street edge set back behind the existing tree grates.
@@ -458,6 +503,7 @@ export function transitAprons(avenues,
     }
   }
   arrivalGarden(mass, shrubs, shadows, grass);
+  transferGarden(stops, mass, shrubs, shadows, avenues.landings);
   // Stagger the crowns along the back walk and leave both landings open.
   for (const [a, b] of [[[325, 162], [351, 152.7]], [[360, 149.5], [389, 139.2]]]) {
     const { length, point } = edgeFrame(a, b);

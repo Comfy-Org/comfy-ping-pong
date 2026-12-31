@@ -15,11 +15,60 @@ import { streetShelterId } from '../TransitLayout.js';
 // from the lower drip to the turned-in cap.
 const fascia = [[0, 0], [.075, .072], [.94, .204], [1, .18]];
 
-function skin(shell, bays, rows, warp, finish) {
+// The middle panels of each outer fascia screen an open steel web.
+// Cut only the upright face between the two folds. The same half-panel
+// stations drive the backing, diagonals and fine horizontal screen.
+function screenedEdge(shell, g, bays, warp, side) {
+  const { position, normal } = g.attributes;
+  const first = Math.round(bays / 3), last = bays - first;
+  const solid = [], index = g.index.array;
+  for (let j = 0; j < index.length; j += 3) {
+    const a = index[j], b = index[j + 1], c = index[j + 2];
+    if (normal.getZ(a) === -side) {
+      const u = .5 + (position.getX(a) + position.getX(b) + position.getX(c)) / 3;
+      const h = (position.getY(a) + position.getY(b) + position.getY(c)) / 3;
+      if (Math.abs(h) < .17 && u * bays > first && u * bays < last) continue;
+    }
+    solid.push(a, b, c);
+  }
+  g.setIndex(solid);
+
+  const at = [], uv = [], color = [];
+  const v = side > 0 ? 0 : 1;
+  const section = (u, h, depth) => warp(u / bays, v, .075 + .865 * h, .072 + .132 * h - depth);
+  const panel = (l, r, bottom, top, depth, tone, slope = 0) => {
+    const tint = new THREE.Color(tone);
+    const left = section(l, bottom, depth), right = section(r, bottom + slope, depth);
+    const a = section(l, top, depth), b = section(r, top + slope, depth);
+    const points = [left, a, b, left, b, right];
+    for (const p of side > 0 ? points : points.reverse()) {
+      at.push(...p);
+      uv.push(.5, .5);
+      color.push(tint.r, tint.g, tint.b);
+    }
+  };
+  for (let j = first; j < last; j += .5) {
+    panel(j, j + .5, -.016, 1.016, .21, t.windows[1]);
+    const up = Number.isInteger(j);
+    panel(j, j + .5, up ? 0 : .8, up ? .2 : 1, .12, t.silver, up ? .8 : -.8);
+    panel(j, j + .036, 0, 1, .08, t.slate);
+    for (let k = 0; k < 9; k++) panel(j, j + .5, k / 9, (k + .68) / 9, 0, t.silver);
+  }
+  for (let j = first; j <= last; j++) panel(j - .014, j + .014, 0, 1, -.016, t.lintel);
+  const screen = new THREE.BufferGeometry();
+  screen.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  screen.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  screen.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  screen.computeVertexNormals();
+  shell.add(screen);
+}
+
+function skin(shell, bays, rows, warp, finish, screenSide = 0) {
   const steel = finish === 'steel';
   const canopy = finish === 'folded' || finish === 'return';
   const enamel = finish === 'enamel';
   const g = new THREE.BoxGeometry(1, 1, 1, steel ? 1 : bays * 2, canopy ? 3 : 1, steel ? 1 : rows * 2);
+  if (screenSide) screenedEdge(shell, g, bays, warp, screenSide);
   const { position, normal, uv } = g.attributes;
   const colours = [];
   for (let i = 0; i < position.count; i++) {
@@ -28,7 +77,13 @@ function skin(shell, bays, rows, warp, finish) {
     // the same profile around the curved ends and along both wings.
     const fold = canopy && fascia[Math.round(h * 3)];
     const lift = canopy ? fold[0] : h;
-    position.setXYZ(i, ...warp(u, v, lift, canopy ? fold[1] : 0));
+    const p = warp(u, v, lift, canopy ? fold[1] : 0);
+    // Break the reflections at alternating panel corners. Leave the
+    // perimeter untouched so the fascia and neighbouring bays still fit.
+    if (finish === 'folded' && !h && Math.round(2 * u * bays) % 2 && Math.round(2 * v * rows) % 2) {
+      p[1] -= .027 * Math.sin(Math.PI * u * bays) * Math.sin(Math.PI * v * rows);
+    }
+    position.setXYZ(i, ...p);
     const vertical = Math.abs(normal.getY(i)) < .5;
     if (finish === 'folded' && normal.getY(i) < -.5) {
       // Turn the underside seams on the diagonal. Whole panel counts
@@ -42,7 +97,7 @@ function skin(shell, bays, rows, warp, finish) {
       colours.push(value, value, value * 1.025);
     } else if (canopy && (vertical || !h)) {
       // Cooler reflected light under the vault and on the sloping rim.
-      const bounce = vertical ? .68 + .62 * lift : 1.16;
+      const bounce = vertical ? .93 + .43 * lift : 1.23;
       colours.push(.83 * bounce, bounce, 1.21 * bounce);
     } else colours.push(light, light, light);
   }
@@ -57,7 +112,7 @@ function skin(shell, bays, rows, warp, finish) {
       if (ny > .8) continue;
       // Dark reflected paving at the rolled underside, cooler sky on
       // the upright face. Keep the diagonal facets distinct in shade.
-      const gain = ny < -.8 ? 1.03 + 2.16 * normal.getX(i) - 1.05 * normal.getZ(i)
+      const gain = ny < -.8 ? Math.max(.45, 1.06 + 3.15 * normal.getX(i) - 1.54 * normal.getZ(i))
         : 1.06 + .35 * normal.getX(i) + .32 * ny;
       color.setXYZ(i, color.getX(i) * gain, color.getY(i) * gain, color.getZ(i) * gain);
     }
@@ -267,36 +322,39 @@ function monitorLights({ mass, glass }, f, count, profile) {
   }
 }
 
+// The roof over the waiting hall is level. The silver apron beneath
+// it climbs and dips independently, giving the high glass much more
+// depth at the supports than at the crown of each vault.
 function clerestory(ctx) {
   const { axis, mass, shell, spans, center, height } = ctx;
-  const [a, b] = spans;
+  const end = spans[3], radius = 4.42, cap = 6.7;
   const at = (s, d) => axis.point(s, center(s) + d);
-  // A broad glazed clerestory tapers into the narrower slot. Wrap the
-  // silver coping, glazing and mullions around the same half ellipse.
   const arc = Array.from({ length: 13 }, (_, i) => {
     const theta = Math.PI * i / 12;
-    return [a + 6.2 - 4.82 * Math.sin(theta), -4.08 * Math.cos(theta)];
+    return [tangent - 4.3 * Math.sin(theta), -radius * Math.cos(theta)];
   });
-  const rim = [[b, -slot], ...arc, [b, slot]];
-  const cap = s => 6.69 - 1.03 * Math.max(0, (s - a - 6.2) / (b - a - 6.2));
+  // Split the straight runs at the bearings so the sill follows the
+  // same arch stations as the aluminium wings. Close the east face
+  // across the slot just before the open-air boarding bays.
+  const sides = spans.slice(1, 4);
+  const rim = [...sides.slice().reverse().map(s => [s, -radius]), ...arc,
+    ...sides.map(s => [s, radius]), [end, -radius]];
   for (let i = 1; i < rim.length; i++) {
-    const [s, d] = rim[i - 1], [t1, d1] = rim[i];
-    const f = face(mass, at(s, d), at(t1, d1));
-    const n = Math.max(1, Math.round(f.length / 1.64));
+    const [a, d] = rim[i - 1], [b, e] = rim[i];
+    const f = face(mass, at(a, d), at(b, e));
+    const n = Math.max(1, Math.round(f.length / 1.6));
     monitorLights(ctx, f, n, u => {
-      const along = s + (t1 - s) * u;
-      return [height(along, center(along) + d + (d1 - d) * u) + .43, cap(along) - .18];
+      const s = a + (b - a) * u;
+      return [height(s, center(s) + d + (e - d) * u) + .43, cap - .16];
     });
   }
   const half = arc.slice(0, 7).reverse();
-  // A narrow chord at the tip avoids a collapsed row of panels.
-  const rows = [[half[0][0], .035], ...half.slice(1).map(([s, d]) => [s, -d]), [b, 1.64]];
+  const rows = [[half[0][0], .035], ...half.slice(1).map(([s, d]) => [s, .09 - d]), [end, radius + .09]];
   for (let j = 1; j < rows.length; j++) {
-    const [s, width] = rows[j - 1], [end, span] = rows[j];
-    skin(shell, Math.max(1, Math.round((end - s) / 1.6)), 5, (u, v, h) => {
-      const x = s + (end - s) * u;
-      const [px, pz] = at(x, (width + (span - width) * u) * (1 - 2 * v));
-      return [px, cap(x) - .18 * (1 - h), pz];
+    const [a, width] = rows[j - 1], [b, span] = rows[j];
+    skin(shell, Math.max(1, Math.round((b - a) / 1.6)), 6, (u, v, h) => {
+      const [x, z] = at(a + (b - a) * u, (width + (span - width) * u) * (1 - 2 * v));
+      return [x, cap - .16 * (1 - h), z];
     });
   }
 }
@@ -350,7 +408,7 @@ function vaults(ctx) {
           + sweep * Math.max(0, (row - 2) / 5);
         const [x, z] = point(s, d);
         return [x, leafHeight(height(s, d), offset, h), z];
-      }, 'folded');
+      }, 'folded', side);
     }
     // The roof monitor gives the waiting hall a band of high glass.
     // Beyond the hall the same slot opens to the sky between the wings.
@@ -362,30 +420,6 @@ function vaults(ctx) {
         const [x, z] = point(s, d);
         return [x, height(s, d) + .35 * h, z];
       });
-      skin(shell, lights, 2, (u, v, h) => {
-        const s = a + u * (b - a), d = center(s) + 1.64 - v * 3.28;
-        const [x, z] = point(s, d);
-        return [x, height(s, d) + .98 + .15 * h, z];
-      });
-      if (i === 3) {
-        const s = b;
-        const c = center(s), y = height(s, c);
-        const ends = [point(s, c + slot), point(s, c - slot)];
-        const cap = face(mass, ...ends);
-        monitorLights(ctx, cap, 3, () => [y + .35, y + .98]);
-      }
-      for (const side of [-1, 1]) {
-        const at = u => {
-          const s = a + u * (b - a);
-          return point(s, center(s) + side * slot);
-        };
-        const f = side > 0 ? face(mass, at(0), at(1)) : face(mass, at(1), at(0));
-        monitorLights(ctx, f, lights, u => {
-          const s = a + (b - a) * (side > 0 ? u : 1 - u);
-          const y = height(s, center(s));
-          return [y + .43, y + .98];
-        });
-      }
     }
   }
   // The transverse structure is enclosed within the folded sheets.
@@ -421,11 +455,12 @@ function arrivalBay(mass, glass, shell, f, ceiling, head) {
     // Wrap its lower shadow line around each half of the entrance.
     trim(head - .049, head + .104, .078, -.04, t.tires);
     trim(head + .042, head + .112, .126, .031, t.silver);
-    const tint = u ? t.officeGlass[0] : t.officeGlass[1];
-    pane(.14, 1.13, t.windows[2], t.recess);
-    pane(1.17, 1.84, t.glass, tint);
+    const tint = u ? t.lancet : t.patina;
+    pane(.14, .64, t.windows[2], t.glass);
+    pane(.64, 1.13, t.glass, t.patina);
+    pane(1.17, 1.84, t.patina, tint);
     pane(1.84, 2.56, tint, t.sky);
-    pane(2.65, head - .03, tint, t.glass);
+    pane(2.65, head - .03, t.lancet, t.windows[2]);
     trim(0, .115, .088, -.17, t.slate);
     trim(.115, .14, .099, -.17, t.silver);
     trim(1.13, 1.17, .098, -.02, t.silver);
@@ -539,7 +574,7 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
       const tint = t.officeGlass[(j + i) % 4];
       const pane = (lo, hi, base, top) =>
         glass.panel(point(left + .04), point(right - .04), lo, hi, base, .12, top);
-      pane(2.65, head - .03, tint, t.glass);
+      pane(2.65, head - .03, t.lancet, t.windows[2]);
       // Stop the curtain wall mullions at the door head so the two
       // meeting stiles have a clear recess below the centre light.
       const post = j % 4 === 0, foot = jamb ? 2.65 : 0;
@@ -551,8 +586,9 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
       }
       if (first) hallEntrance(mass, glass, f, left, pitch);
       if (entry) continue;
-      pane(.14, 1.13, t.windows[2], t.recess);
-      pane(1.17, 1.84, t.glass, tint);
+      pane(.14, .64, t.windows[2], t.glass);
+      pane(.64, 1.13, t.glass, t.patina);
+      pane(1.17, 1.84, t.patina, tint);
       pane(1.84, 2.56, tint, t.sky);
       // A stepped lower lip casts shade along the transom rail.
       band(left + .04, right - .04, 2.51, 2.565, .154, t.windows[2], .115);
