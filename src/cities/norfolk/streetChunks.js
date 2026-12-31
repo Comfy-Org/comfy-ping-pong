@@ -6,6 +6,7 @@ import { StagedCityChunks } from '../shared/CityChunks.js';
 import { meshTriangleRanges, nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { streetShelterId, transitIslandId } from './TransitLayout.js';
 import { WALK } from './frame.js';
+import { Flat } from './geometry.js';
 import { STREET } from './landmarks/PodiumLevels.js';
 import { gate, landing } from './landmarks/TownPointPaving.js';
 import {
@@ -66,6 +67,7 @@ const plantingLOD = { ...unindexedProps.instanceLOD, ...denseTiers };
 // Short platform runs can reuse corners at the same distances as crossing
 // plates. Hold the compact tier through small reversals along the tracks.
 const denseRows = { ...denseTiers, hysteresis: 8 };
+const denseFittings = { ...sidewalkProps, instanceLOD: { ...sidewalkProps.instanceLOD, ...denseRows } };
 // The station's folded roof pans also share all corners on their indexed grid.
 export const stationProps = filteredProps(castingRows, mesh =>
   mesh.geometry instanceof PlaneGeometry ? false : mesh.userData.lodLimit ?? true, denseRows);
@@ -182,9 +184,8 @@ function plazaGardens(shadows, benches) {
   return {
     id: 'plaza-gardens',
     bounds: { minX: -85, maxX: 99, minZ: -130, maxZ: 97, minY: -4, maxY: 13 },
-    // Seats share one draw per fitting. Use the closer casting tiers
-    // and keep camera-only seats out of the shadow draw.
-    ...sidewalkProps,
+    // Share the closer crossing tiers across the short seat rows.
+    ...denseFittings,
     load: loadScope,
     build: ({ buildScopePlaza, gardenRanges }, arena) => {
       const gardens = buildScopePlaza(PLAZA, arena, shadows, benches);
@@ -261,11 +262,17 @@ export function streetChunks(street, shadows, benches, mass) {
   }
   const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
   const station = { ...stationProps, load: fittings.load };
-  const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, rangeLOD, pack }) => ({
+  // A mapped outline can build its own layer at installation. The other
+  // layers take the accumulated paint from their street or plaza builder.
+  const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, rangeLOD, pack, area }) => ({
     id, load, bounds: { minY: y, maxY: y, ...bounds },
     cameraOnly: true, rangeLOD, cullRanges: 'compact',
     rangeSize: meshTriangleRanges(radius, cap),
-    build: (_, flat) => {
+    build: (module, flat) => {
+      if (area && !flat) {
+        const { ring, holes } = area(module);
+        flat = new Flat().shape(ring, holes);
+      }
       const group = groundMesh(street, flat, material(), name, tile, y);
       if (pack && group.isMesh) packSurface(group);
       return { group };
@@ -430,7 +437,8 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     // The small lawn can share its exact corners once at every distance.
     courtLayer('green-turf', 'MacArthur Green', plazaTurf, 96,
-      { minX: -71, maxX: 11, minZ: 283, maxZ: 372 }, { radius: 6, pack: true }),
+      { minX: -71, maxX: 11, minZ: 283, maxZ: 372 },
+      { radius: 6, pack: true, area: ({ GREEN }) => plan.areas.find(a => a.id === GREEN) }),
     // Keep the indexed terrace borders and diagonal walk in paint order.
     // Limit a run to about one stone and its recessed sides.
     courtLayer('green-paths', 'MacArthur Green paths', greenAggregate, 3,
@@ -588,10 +596,8 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'downtown-sidewalks',
       bounds: { minX: -610, maxX: 610, minZ: -630, maxZ: 900, minY: STREET - 0.1, maxY: STREET + 0.1 },
-      ...fittings,
-      // Dense crossing plates and grates reuse exact corners sooner.
-      // Keep the valve covers out of the remap even at the farthest tier.
-      instanceLOD: { ...fittings.instanceLOD, ...denseRows },
+      // Share the seat tiers while keeping valve covers out of the remap.
+      ...denseFittings, load: fittings.load,
       build: ({ downtownFittings }) => downtownFittings(street._sidewalkSites.downtown),
     },
     // Cull the Brambleton kerbs and tree wells together, independently
@@ -662,7 +668,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Plaza paint sits at zero except for the lawn at the foot of the stairs.
     // Keep the broad base triangles separate from the short curves and seams.
     PLAZA && plazaLayer('plaza-paving', 'Scope Plaza', plaza, PAVER * 16, plazaBounds,
-      { ...plazaRanges, radius: 36, cap: 12 }),
+      { ...plazaRanges, radius: 36, cap: 12, area: () => PLAZA }),
     PLAZA && plazaGardens(shadows, benches),
     hasGardens && lawnLayer('plaza-lawns', 'Monticello lawns', greenTurf, 8,
       { minX: -80, maxX: -61, minZ: 75, maxZ: 96 }, { ...plazaRanges, radius: 2 }),

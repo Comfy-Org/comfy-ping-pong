@@ -112,7 +112,8 @@ export class Ground {
     this._skyMesh = sky;
     this.group.add(sky);
     await breathe();
-    await this._land(build);
+    // Paint the Green above the mapped parks and below the parking lots.
+    await this.chunks.preloadIds(['map-ground', 'green-turf', 'parking-areas']);
     await breathe();
     // Resolve the prefetched layouts once. Build in street order, sharing
     // the same modules across paving, facades and the collision pass.
@@ -139,8 +140,7 @@ export class Ground {
     await breathe();
     await this._buildings(build, parkingBays, districts);
     await breathe();
-    await this.chunks.preloadIds(['arena', 'pavilion', 'hall']);
-    await this._landmarks(build);
+    await build.installPlaza(this);
     await breathe();
     await this.chunks.preloadIds(['lamps-downtown', 'railings-granby', 'railings-quay']);
     await this.chunks.preloadIds(['trees-downtown', 'trees-brambleton', 'trees-saint-pauls', 'contact-shade']);
@@ -175,16 +175,6 @@ export class Ground {
     sun.target.updateMatrixWorld();
     sun.updateMatrixWorld();
     sun.shadow.updateMatrices(sun); // make the new shadow frustum available before the next draw
-  }
-
-  // Keep the Green above the mapped parks and below the parking lots.
-  async _land({ Flat }) {
-    const { plan } = this._layout;
-    await this.chunks.preloadId('map-ground');
-    const { GREEN } = await this.chunks.prefetchId('green-turf');
-    const green = plan.areas.find(a => a.id === GREEN);
-    await this.chunks.preloadId('green-turf', new Flat().shape(green.ring, green.holes));
-    await this.chunks.preloadId('parking-areas');
   }
 
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
@@ -538,35 +528,6 @@ export class Ground {
     const buildings = await this.chunks.preloadId('buildings', mass);
     this.massing = buildings.group;
     await this.chunks.preloadId('outlines', mass);
-  }
-
-  async _landmarks({ shadows, Flat }) {
-    const { PLAZA } = this._layout;
-    this.arena = this.chunks.get('arena');
-    this.hall = this.chunks.get('hall');
-    this.colliders.push(...this.chunks.get('pavilion').colliders);
-    if (PLAZA) {
-      this.podium = await this.chunks.preloadId('plaza-podium', this.hall?.box);
-      const paving = new Flat().shape(PLAZA.ring, PLAZA.holes);
-      this._plaza = (await this.chunks.preloadId('plaza-paving', paving)).group;
-    }
-    // The gardens contribute the second bench row before the fittings are cast.
-    this.gardens = PLAZA && (await this.chunks.preloadId('plaza-gardens', this.arena)).gardens;
-    await this.chunks.preloadId('benches-chrysler');
-    // Finish the ordered ground paint after both sets of landings are complete.
-    if (this.gardens) {
-      const { lawns, bands, paving } = this.gardens;
-      await this.chunks.preloadId('plaza-lawns', lawns);
-      await this.chunks.preloadId('plaza-bands', bands);
-      await this.chunks.preloadId('pool-apron', paving.brick);
-    }
-    // The arena slabs clear the garden seams. Both landings can draw
-    // their stone, then their joints, without retaining the combined arrays.
-    if (this.gardens || this.arena) {
-      const paving = this.gardens?.paving;
-      await this.chunks.preloadId('plaza-stone', Flat.join(paving?.slabs, this.arena?.apron));
-      await this.chunks.preloadId('plaza-joints', Flat.join(paving?.seams, this.arena?.joints));
-    }
   }
 
   treeSites() {

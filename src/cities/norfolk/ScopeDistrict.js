@@ -33,9 +33,9 @@ export function podiumRanges(group) {
     const xyz = geometry.attributes.position.array;
     if (material === border) return nearbyTriangleRanges(xyz, 4, 240);
     if (material === hedge) return nearbyTriangleRanges(xyz, 4, 160);
-    // Take two radial sections per range and split at the gap between
-    // each exhibition column and the next canopy shell.
-    if (material === shell) return nearbyTriangleRanges(xyz, 10, 212);
+    // Group the shell by whole quads, at most one coffer's worth per
+    // range. Split at gaps between the shafts and the projecting eaves.
+    if (material === shell) return nearbyPartRanges(xyz, { trianglesPerPart: 2, radius: 3, maxParts: 13 });
     // Split the folded walls and coping at returns within a landing.
     if (grouped.has(material)) return nearbyTriangleRanges(xyz, 8, 96);
     return stairs.get(material) ?? 128;
@@ -71,9 +71,9 @@ export function gardenRanges(gardens) {
       if (geometry.index && geometry.index.usage !== StaticDrawUsage) return false;
       if (material === cloth) return true;
       if (geometry.attributes.position.usage !== StaticDrawUsage) return false;
-      // Skip gaps between beds and stairs only on the packed surfaces.
-      // Unindexed planting would need a new full-size index for this.
-      return geometry.index && fixed.has(material) ? 'compactUnion' : true;
+      // Keep the original flat normals on the planters and leaves. Pack
+      // their visible ranges in order, skipping the gaps between beds.
+      return fixed.has(material) || groupedSurfaces.has(material) ? 'compactUnion' : true;
     },
     // The initial high arcs span the nozzles and crest to within
     // 1 cm. Low drops can travel up to 0.78 m from their landing.
@@ -99,9 +99,8 @@ export function gardenRanges(gardens) {
       if (material === fascia) return nearbyPartRanges(xyz, {
         trianglesPerPart: 8, radius: 2 * SEAT_PITCH, maxParts: 12,
       });
-      if (material === terrace) return nearbyTriangleRanges(xyz, 6, 96);
-      // Cap granite basin and wall runs at 96 triangles, the size of one pool nozzle.
-      if (material === granite) return nearbyTriangleRanges(xyz, 6, 96);
+      // Cap terrace, basin and wall runs at the size of one pool nozzle.
+      if (material === terrace || material === granite) return nearbyTriangleRanges(xyz, 6, 96);
       // Split the white water at gaps between jets without reordering transparent faces.
       if (material === froth) return nearbyTriangleRanges(xyz, 15);
       // Four rows of six quads per range keep each jet's three fans separate.

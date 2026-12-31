@@ -346,7 +346,7 @@ test('MacArthur Green and Brambleton share one download and cull their flagstone
   const greenCount = flags.at.length / 3;
   const mosaic = layout.hotelTerrace(avenues.walks, flags, new Parts(), shadows, STREET);
   const layers = new Map([
-    ['green-turf', turf], ['green-paths', paths], ['green-terraces', flags], ['brambleton-mosaic', mosaic],
+    ['green-turf', undefined], ['green-paths', paths], ['green-terraces', flags], ['brambleton-mosaic', mosaic],
   ]);
   for (const id of chunks.chunks.keys()) if (!layers.has(id)) chunks.chunks.delete(id);
   for (const [id, flat] of layers) {
@@ -1222,11 +1222,13 @@ test('Scope stages the podium and paving in order while all stair heights surviv
     assert.ok(chunk.box.containsBox(new Box3().setFromObject(group)), id);
     assert.equal(group.renderOrder, order);
     assert.equal(group.position.y, y);
-    assert.equal(group.geometry.index.count, flat.at.length / 3);
+    if (flat) assert.equal(group.geometry.index.count, flat.at.length / 3);
     assert.ok(chunk.compact && chunk.cameraOnly && chunk.rangeLOD.includeHeight);
     return group;
   }
-  await install('plaza-paving', new Flat().shape(PLAZA.ring, PLAZA.holes), -45);
+  const plaza = await install('plaza-paving', undefined, -45);
+  const paving = new Flat().shape(PLAZA.ring, PLAZA.holes);
+  assert.deepEqual(plaza.geometry.attributes.position.array, Float32Array.from(paving.at));
   const { gardens } = await chunks.preloadId('plaza-gardens', arena);
   await install('plaza-lawns', gardens.lawns, -44, STREET);
   await install('plaza-bands', gardens.bands, -43);
@@ -1241,27 +1243,34 @@ test('Scope stages the podium and paving in order while all stair heights surviv
   }
   for (const [id, chunk] of chunks.chunks) if (!chunk.result) chunks.chunks.delete(id);
 
-  // The planting at the grand stair and the far end of the terrace
-  // shares one index. Leave the intervening beds out of both passes.
-  const border = podium.group.getObjectByName('Podium planting borders').geometry;
-  const patch = i => {
-    const p = new Vector3().fromBufferAttribute(border.attributes.position, border.index.getX(i));
-    return new Box3(p.clone(), p.clone()).expandByScalar(0.05);
-  };
-  const original = border.index.array.slice();
-  const first = patch(0), last = patch(border.index.count - 1);
-  chunks.update({ x: -70, z: 48 }, first, last);
-  assert.deepEqual(border.groups, []);
-  const { start, count } = border.drawRange;
-  assert.equal(start, 0);
-  assert.ok(count > 6 && count < border.index.count);
-  assert.deepEqual(border.index.array.subarray(0, 3), original.subarray(0, 3));
-  assert.deepEqual(border.index.array.subarray(count - 3, count), original.subarray(-3));
-  const version = border.index.version;
-  chunks.update({ x: -70, z: 48 }, last, first);
-  assert.equal(border.index.version, version);
-  chunks.update({ x: -70, z: 48 });
-  assert.deepEqual(border.index.array, original);
+  // Disjoint camera and shadow patches should skip the middle in one
+  // draw, reuse the same union on reversal and restore every face on reset.
+  for (const mesh of [
+    podium.group.getObjectByName('Podium planting borders'),
+    podium.group.getObjectByName('Exhibition concrete shells'),
+    gardens.group.getObjectByName('Fluted planters'),
+    gardens.group.getObjectByName('Seat wall planting'),
+  ]) {
+    const { index, attributes, groups, drawRange } = mesh.geometry;
+    assert.equal(index.usage, DynamicDrawUsage, mesh.name);
+    const patch = i => {
+      const p = mesh.localToWorld(new Vector3().fromBufferAttribute(attributes.position, index.getX(i)));
+      return new Box3(p.clone(), p.clone()).expandByScalar(0.04);
+    };
+    const original = index.array.slice();
+    const first = patch(0), last = patch(index.count - 1);
+    chunks.update({ x: -70, z: 48 }, first, last);
+    assert.deepEqual(groups, []);
+    assert.equal(drawRange.start, 0);
+    assert.ok(drawRange.count > 6 && drawRange.count < index.count, mesh.name);
+    assert.deepEqual(index.array.subarray(0, 3), original.subarray(0, 3));
+    assert.deepEqual(index.array.subarray(drawRange.count - 3, drawRange.count), original.subarray(-3));
+    const version = index.version;
+    chunks.update({ x: -70, z: 48 }, last, first);
+    assert.equal(index.version, version);
+    chunks.update({ x: -70, z: 48 });
+    assert.deepEqual(index.array, original);
+  }
 
   const view = new Box3(new Vector3(-73, -2, -19), new Vector3(-63, 1, -9));
   const away = view.clone().translate(new Vector3(300, 0, 0));
@@ -1292,7 +1301,6 @@ test('Scope gardens share the arena download and preserve animated bounds and se
   const walls = group.getObjectByName('Basin and seat walls');
   assert.deepEqual(group.children.filter(m => m.material === walls.material), [walls]);
   assert.equal(walls.geometry.index.usage, DynamicDrawUsage);
-  assert.equal(group.getObjectByName('Seat wall planting').geometry.index, null);
   assert.equal(group.getObjectByName('Plaza flags').geometry.index.usage, StaticDrawUsage);
   assert.equal(gardens.surface.geometry.index.usage, StaticDrawUsage);
   for (const name of ['Plaza hedges', 'Podium globes', 'Seat wall facing', 'Plaza bronze fittings']) {
@@ -1321,8 +1329,8 @@ test('Scope gardens share the arena download and preserve animated bounds and se
   const [near, , far, distant] = levelsThrough(slats.geometry, 3);
   const view = new Box3().setFromObject(slats);
   for (const [offset, expected] of [
-    [0, near], [90, near], [95, far], [170, far], [176, distant],
-    [140, distant], [134, far], [70, far], [66, near],
+    [0, near], [39, near], [42, far], [87, far], [90, distant],
+    [57, distant], [55, far], [21, far], [18, near],
   ]) {
     chunks.update({ x: view.max.x + offset, z: 90 }, view);
     assert.ok(slats.geometry === expected, `seat tier at ${offset} m`);
