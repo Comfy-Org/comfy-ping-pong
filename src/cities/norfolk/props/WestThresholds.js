@@ -139,12 +139,89 @@ export function freemasonBend(surfaces, { stations }, houses, row, road, garden)
 
   // Turn onto Duke between the zebra landing and the rear lane.
   // Keep the two curb drops clear of the mapped transverse walks.
-  const lip = dukeKerb(surfaces, road, 9, 8, 2.05, 4.12);
-  const rear = [-412.9, 299.05];
-  clay.shape([point(length, 3.29), ...lip, rear, row[3], point(length)]);
+  const lip = dukeKerb(surfaces, road, 9, 8, 2.05, 2.37);
+  const rear = [-417, 300.84];
+  clay.shape([point(length, 3.29), ...lip, rear, [-417, row[3][1]], row[3], point(length)]);
   paving.sill(lip[0], point(length, 3.29));
-  paving.sill(rear, lip.at(-1));
+  paving.sill(rear, [-413.66, rear[1]]);
+  paving.sill([-410.54, rear[1]], lip.at(-1));
   gardenCorner(surfaces, road, garden);
+}
+
+// The footway behind the Freemason row crosses the service lane on
+// a skew. Continue the clay across it at grade, with the two aprons
+// cut to the lane edges and the headers running along the wheel tracks.
+function courtCrossing({ tables, paving, landings }, alley, walk) {
+  const lane = edgeFrame(alley.pts.at(-2), alley.pts.at(-1));
+  const half = alley.width / 2, span = 2.78;
+  // Shift along the lane as the walk crosses it. Keep the cuts
+  // parallel to the curbs rather than square to the skew footway.
+  const [x, z] = walk[3], [u, v] = walk[4], [a, b] = lane.point(1);
+  const skew = ((u - x) * (a - x) + (v - z) * (b - z)) / ((v - z) * (a - x) - (u - x) * (b - z));
+  const point = (t, d) => lane.point(t * skew + d, -t);
+  tables.shape([point(-half, -span / 2), point(-half, span / 2), point(half, span / 2), point(half, -span / 2)]);
+  for (const side of [-1, 1]) {
+    const length = 2.52;
+    const at = (t, d = 0) => point(side * (half + length - t), -side * d);
+    landings.push({ at, width: span, length });
+    const [x, z] = at(length - 0.98, 0), [u, v] = at(length, 0);
+    paving.plates.push([x, z, Math.atan2(u - x, v - z)]);
+    paving.trim.curbBorder({ width: 0, stations: [-half, half].map(t =>
+      d => point(t, side * (span / 2 - d))) });
+  }
+}
+
+// Duke bends gently past the Mews. At the bend the mapped walk
+// reaches the carriageway. Drop the granite to grade until the two
+// lines diverge again, keeping the gutter continuous through the dip.
+export function dukeCourts(surfaces, duke, alley, walk, { court, corner, block, end }) {
+  const { mass, borders, clay, gardens, paving, trees } = surfaces;
+  const [crossing, bend, middle, junction] = duke.pts.slice(5, 9);
+  const north = edgeFrame(junction, middle), south = edgeFrame(bend, crossing);
+  const edge = (axis, t) => axis.point(t, -duke.width / 2);
+  const lip = t => edge(south, t);
+  const at = (t, d) => north.point(t, -duke.width / 2 - d);
+  const mouth = alley.width / 2;
+  const arc = paving.returnGutter(at(mouth, 1.94), at(mouth, 0), at(mouth + 1.94, 0));
+  const high = [arc.at(-1), edge(north, north.length), lip(0), lip(1.55)];
+  const low = [high.at(-1), lip(38.6)];
+  const tail = [low[1], lip(south.length - 2.54)];
+  banks(mass, borders, [...arc.slice(0, -1), ...high], 0, [-1]);
+  const straight = borders.at(-1).stations.slice(arc.length - 1);
+  paving.gutter({ stations: straight }, { frameInlets: true });
+  paving.sill(low[1], low[0]);
+  banks(mass, borders, low, 0, [-1], false);
+  paving.gutter(borders.at(-1), { frameInlets: true });
+  banks(mass, borders, tail, 0, [-1]);
+  paving.gutter(borders.at(-1), { frameInlets: true });
+
+  // Join the existing lane walk and the brick path to the Mews.
+  // Follow the building jogs, leaving the passages between them open.
+  paving.sill([-413.36, 305.44], [-417, 305.44]);
+  paving.sill(arc[0], [-410.38, 305.44]);
+  clay.shape([[-417, 305.44], ...arc, ...high.slice(1), corner[0], court[2], court[1], [-417, 314.32]]);
+  clay.shape([...low, tail[1], end[9], ...end.slice(4, 9).reverse(),
+    ...block.slice(3, 9).reverse(), [-413.89, 352.6], [-411.7, 352.6], [-411.7, corner[1][1]], corner[1], corner[0]]);
+  // Stone keys mark the level entries through to the three courts.
+  // Return them against the projecting bay before College Place.
+  for (const [a, b] of [[court[2], [-412.99, 340.51]], [block[8], [-414.37, 396.56]],
+    [end[4], end[5]], [end[6], end[7]], [end[8], end[9]]]) paving.sill(a, b);
+  courtCrossing(surfaces, alley, walk);
+
+  // Two long tree pits between the lane and the narrow reach. The
+  // second is slimmer where the footway angles towards the curb.
+  for (const [i, t] of [9.6, 20.8].entries()) {
+    const depth = i ? 1.84 : 2.12;
+    gardens.treeStrip((s, d) => at(t - s, d), 0, () => depth);
+    trees.push({ id: 206065430 + i, at: at(t, (0.34 + depth) / 2), clearance: 4.5, size: 0.9 });
+  }
+  const wall = edgeFrame(block[5], block[6]);
+  const tree = wall.point(4.23, 2.18);
+  gardens.well(tree);
+  trees.push({ id: 206065432, at: tree, clearance: 4.2, size: 0.65 });
+  gardens.bed([-412.04, 357.32], [-412.13, 362.12]);
+  gardens.bed([-412.29, 374.19], [-412.51, 378.42]);
+  gardens.bed([-412.7, 383.42], [-412.85, 388.37]);
 }
 
 // West of Yarmouth the mapped brick walk passes the workshop on
