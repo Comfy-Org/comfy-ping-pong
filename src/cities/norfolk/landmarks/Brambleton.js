@@ -9,7 +9,7 @@ import { queenStreet } from './QueenStreet.js';
 import { communityCenter, youngSchool } from './YoungSchool.js';
 import { pilotPlace, pilotAnnex } from './PilotPlace.js';
 import { Parts, brickPanel, roofSheets } from './parts.js';
-import { avenueRows, boulevardRows, courtRows, terraceRows, rowLayout, rowDoors, youngTerrace } from './YoungTerrace.js';
+import { avenueRows, bendRows, boulevardRows, courtRows, terraceRows, rowLayout, rowDoors, youngTerrace } from './YoungTerrace.js';
 
 const { windows, recess, slate, lintel, cornice, roofs, sky, shop } = FRONTAGE;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -828,12 +828,14 @@ export function brambletonGround(plan, { grass, walks, downtown, trees }, shadow
   const northWalk = plan.paths.find(p => p.id === 1018874678).pts.filter(([x]) => x > 98 && x < 425);
   for (const b of plan.buildings) {
     const courtRow = courtRows.has(b.id);
+    const bend = bendRows.has(b.id), scoredCourt = bend || b.id === 407247124;
     const boulevardRow = boulevardRows.has(b.id);
     if (!courtRow && !boulevardRow && !terraceRows.has(b.id)) continue;
     const { walls, stairEnds, direction, setback } = rowLayout(b);
     for (let i = 0; i < walls.length; i++) {
       const a = walls[i], c = walls[(i + 1) % walls.length];
       const { length: w, point } = edgeFrame(a, c);
+      const yaw = Math.atan2(a[1] - c[1], c[0] - a[0]);
       if (w < 20) {
         // The last gable on Lincoln is only two metres from the map
         // limit. Turn its footway tightly along the recessed entry.
@@ -848,25 +850,30 @@ export function brambletonGround(plan, { grass, walks, downtown, trees }, shadow
           const path = [point(-4.6, setback), point(-turn, depth + setback),
             point(w + turn, depth + setback), point(w + 4.6, setback)];
           const foot = direction === 1 ? -0.46 : w + 0.46;
-          const yaw = Math.atan2(a[1] - c[1], c[0] - a[0]);
           const [x, z] = point(w / 2 - direction * (w / 4 - 0.46), 0.63);
           shadows.pad(x, STREET, z, w / 2 + 0.46, 1.25, yaw, 0.83, 0.62);
           shadows.pad((a[0] + c[0]) / 2, STREET, (a[1] + c[1]) / 2, w, 0.2, yaw, 1.12);
-          if (boulevardRow || avenueRows.includes(b.id)) {
-            const mid = w / 2;
-            for (const side of [-1, 1]) {
-              const [u, v] = point(mid + side * 0.92, 0.58);
-              shadows.pad(u, STREET, v, 0.38, 1.34, yaw, 0.85);
-            }
-            walks.ribbon([point(mid, -0.43), point(mid, depth + setback)], 1.55, false);
-            panels(downtown, [point(mid, 1.23), point(mid, depth + setback - 0.675)], 1.55);
+          const mid = w / 2;
+          for (const side of [-1, 1]) {
+            const [u, v] = point(mid + side * 0.92, 0.58);
+            shadows.pad(u, STREET, v, 0.38, 1.34, yaw, 0.85);
           }
+          walks.ribbon([point(mid, -0.43), point(mid, depth + setback)], 1.55, false);
+          panels(downtown, [point(mid, 1.23), point(mid, depth + setback - 0.675)], 1.55);
           walks.ribbon(path, 1.35);
           panels(downtown, path, 1.35);
           walks.ribbon([point(foot, 0), point(foot, depth + setback)], 1.56, false);
+          if (bend) panels(downtown, [point(foot, 0), point(foot, depth + setback - 0.675)], 1.56);
           continue;
         }
-        walks.ribbon([point(-4.6), point(-turn, depth), point(w + turn, depth), point(w + 4.6)], 1.35);
+        const path = [point(-4.6), point(-turn, depth), point(w + turn, depth), point(w + 4.6)];
+        walks.ribbon(path, 1.35);
+        if (scoredCourt) {
+          panels(downtown, path, 1.35);
+          const mid = w / 2, [x, z] = point(mid, -0.37);
+          panels(downtown, [point(mid, -1.13), point(mid, depth - 0.675)], 1.95);
+          shadows.pad(x, STREET, z, 2.86, 1.52, yaw, 0.86, 0.53);
+        }
         walks.ribbon([point(w / 2, -1.13), point(w / 2, depth)], 1.95, false);
         continue;
       }
@@ -876,10 +883,14 @@ export function brambletonGround(plan, { grass, walks, downtown, trees }, shadow
       const walk = edgeFrame(b.ring[i], b.ring[(i + 1) % walls.length]);
       const ends = [walk.point(0, 4.6), walk.point(walk.length, 4.6)];
       walks.ribbon(ends, 1.35);
-      if (!courtRow) panels(downtown, ends, 1.35);
+      if (!courtRow || scoredCourt) panels(downtown, ends, 1.35);
       const pairs = rowDoors(w), offset = w / pairs.length * 0.18;
       for (const x of pairs) {
         for (const t of [x - offset, x + offset]) {
+          if (scoredCourt) {
+            const [u, v] = point(t, 0.16);
+            shadows.pad(u, STREET, v, 1.62, 0.68, yaw, 0.78, 0.42);
+          }
           walks.ribbon([point(t), point(t, 4.6)], 1.35, false);
           walks.shape([point(t - 1.12), point(t + 1.12), point(t + 1.12, 1.52), point(t - 1.12, 1.52)]);
         }
