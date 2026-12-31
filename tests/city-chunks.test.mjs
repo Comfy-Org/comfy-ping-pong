@@ -3820,19 +3820,19 @@ function wallRuns() {
   return source.setIndex([...Array.from({ length: 512 * 3 }, (_, i) => i % 3), 3, 4, 5]);
 }
 
-function separatedWalls() {
+function separatedWalls(runSize = 512) {
   // Two pairs of visible walls around a long, off-screen middle section.
   const geometry = wallRuns();
   geometry.setAttribute('position', new Float32BufferAttribute([
     ...geometry.attributes.position.array, 30, 0, 0, 31, 0, 0, 30, 1, 0,
   ], 3));
-  const middle = 256 * 512 * 3;
+  const middle = 256 * runSize * 3;
   const indices = new Uint16Array(middle + 12);
   for (let i = 6; i < middle + 6; i++) indices[i] = 6 + i % 3;
   indices.set([0, 1, 2, 3, 4, 5]);
   indices.set([3, 4, 5, 0, 1, 2], middle + 6);
   geometry.setIndex(new Uint16BufferAttribute(indices, 1));
-  return { geometry, sizes: [1, 1, ...Array(256).fill(512), 1, 1], right: middle + 6 };
+  return { geometry, sizes: [1, 1, ...Array(256).fill(runSize), 1, 1], right: middle + 6 };
 }
 
 test('paged camera and sun draws skip long gaps in the original index and restore the union', () => {
@@ -3864,11 +3864,29 @@ test('paged camera and sun draws skip long gaps in the original index and restor
   });
   assert.deepEqual(pass(true), [[3, 3], [right, 3]]);
   assert.deepEqual(pass(false), [[0, 3], [right + 3, 3]]);
-  // A light move can make the intervening wall relevant again.
+  // The sun fills the entire hole between the camera's two walls.
+  // Keep the shadow continuous across the cut and skip it in the view.
   aimSun(light, 30);
   frame();
-  assert.deepEqual(spans(), [[0, right + 6]]);
-  assert.deepEqual(pass(true), [[6, right - 6]]);
+  assert.equal(g.groups.length, 2);
+  const cut = g.groups[1].start;
+  assert.ok(cut > 6 && cut < right);
+  assert.deepEqual(spans(), [[0, cut], [cut, right + 6 - cut]]);
+  assert.deepEqual(pass(true), [[6, cut - 6], [cut, right - cut]]);
+  assert.deepEqual(pass(false), [[0, 3], [right + 3, 3]]);
+  // Three may move the light after the scene has prepared its pages.
+  // Ignore the saved sun cut without disturbing the camera's cut.
+  aimSun(light, 10);
+  assert.deepEqual(pass(true), [[3, 3], [right, 3]]);
+  assert.deepEqual(pass(false), [[0, 3], [right + 3, 3]]);
+  // Swapping the frustums should now skip the middle in the shadow pass.
+  camera.position.x = 30;
+  camera.updateMatrixWorld();
+  aimSun(light, 0);
+  frame();
+  assert.deepEqual(pass(true), [[0, 3], [right + 3, 3]]);
+  assert.deepEqual(pass(false), [[6, cut - 6], [cut, right - cut]]);
+  aimSun(light, 30);
   // With only the middle section in the light, no other page is
   // available to put the empty camera window beside.
   camera.position.x = 80;
@@ -3887,6 +3905,40 @@ test('paged camera and sun draws skip long gaps in the original index and restor
   assert.equal(g.index, geometry.index);
   assert.equal(g.index.version, 0);
   assert.deepEqual(geometry.groups, []);
+  stop();
+});
+
+test('a gap worth one draw stays joined when splitting also costs a second sun draw', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  // The 24K hidden triangles clear the 16K floor for one pass, not two.
+  const { geometry, sizes, right } = separatedWalls(96);
+  const mesh = new Mesh(geometry);
+  mesh.castShadow = light.castShadow = true;
+  chunks.addStatic('walls', mesh, { cullRanges: 'paged', rangeSize: sizes });
+  const stop = chunks.watch(scene, camera, light);
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true } };
+  const spans = () => mesh.geometry.groups.map(({ start, count }) => [start, count]);
+  aimSun(light, 30);
+  scene.onBeforeRender(renderer, scene, camera);
+  assert.deepEqual(spans(), [[0, right + 6]]);
+  // With only shadow geometry on either side, the same gap falls
+  // below the depth-only threshold. The camera alone can afford it.
+  camera.position.x = 80;
+  camera.updateMatrixWorld();
+  aimSun(light, 0);
+  scene.onBeforeRender(renderer, scene, camera);
+  assert.deepEqual(spans(), [[0, right + 6]]);
+  camera.position.x = 0;
+  camera.updateMatrixWorld();
+  aimSun(light, 80);
+  scene.onBeforeRender(renderer, scene, camera);
+  assert.deepEqual(spans(), [[0, 3], [right + 3, 3]]);
+  renderer.shadowMap.enabled = false;
+  scene.onBeforeRender(renderer, scene, camera);
+  assert.deepEqual(spans(), [[0, 3], [right + 3, 3]]);
   stop();
 });
 
