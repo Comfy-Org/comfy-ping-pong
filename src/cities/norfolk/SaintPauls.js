@@ -1382,6 +1382,107 @@ function courtLane(roads, { walks, grass, brick, downtown, borders, trees, landi
   path([p(centre, 2.86), p(centre, 23.14)], 1.96);
 }
 
+// Fit a short paved strip between a sidewalk header and the curb.
+// The two ends have different bearings. Measure along the walk and
+// shear the outer course to the actual brick border behind the stone.
+function vergePanel({ paving, shadows }, point, mid, half, left, right, grate) {
+  const { roofs, masonry, precast, slate, tires } = FRONTAGE;
+  const field = half - 0.22, depth = (left + right) / 2;
+  const at = (t, d) => point(mid + t, 1.2 + d * (1 + t * (right - left) / (2 * half * depth)));
+  const box = (a, b, lo, hi, gap = 0) => [
+    at(a + gap, hi - gap), at(b - gap, hi - gap), at(b - gap, lo + gap), at(a + gap, lo + gap),
+  ];
+  const bed = gap => box(-half, half, 0, depth, gap);
+  paving.block(bed(0), { top: 0.004, tone: slate, roof: roofs[1], edges: false });
+  const tile = (a, b, lo, hi, tone, bevel = 0.012) => {
+    paving.loft(box(a, b, lo, hi, 0.003), box(a, b, lo, hi, bevel),
+      0.004, 0.013, tone, { cap: true });
+  };
+  // Turn the brick soldiers along the two cheeks. The centre stone
+  // picks up the light key between the two dark bands of the walk.
+  const count = Math.round(depth / 0.108);
+  for (let i = 0; i < count; i++) {
+    const a = i * depth / count, b = (i + 1) * depth / count;
+    tile(-half, -field, a, b, masonry[i % 3], 0.008);
+    tile(field, half, a, b, masonry[(i + 1) % 3], 0.008);
+  }
+  const stop = depth - (grate ? 0.285 : 0.14);
+  tile(-field, -0.108, 0, stop, roofs[2]);
+  tile(-0.108, 0.108, 0, stop, precast);
+  tile(0.108, field, 0, stop, roofs[2]);
+  shadows.patch(0, STREET, 0, 0, [[bed(0.009), 0.52], [bed(-0.021), 0.21], [bed(-0.082), 0]], 0.005);
+  if (!grate) {
+    tile(-field, field, stop, depth, roofs[0]);
+    return;
+  }
+
+  // Leave the dark throat visible between the iron ribs. The bars
+  // taper up to the rim and meet a pair of flush cross ties.
+  const rim = inset => box(-field, field, stop, depth, inset);
+  paving.block(rim(0.006), { base: 0.004, top: 0.006, tone: tires, roof: tires, edges: false });
+  paving.block(rim(0.009), { holes: [rim(0.044).reverse()], base: 0.006,
+    top: 0.016, tone: slate, roof: slate, edges: false });
+  for (let i = -10; i <= 10; i++) {
+    const x = i * 0.055;
+    const bar = w => box(x - w, x + w, stop + 0.042, depth - 0.042);
+    paving.loft(bar(0.017), bar(0.011), 0.006, 0.015, roofs[1], { cap: true });
+  }
+  for (const d of [stop + 0.099, depth - 0.099]) {
+    const tie = box(-field + 0.043, field - 0.043, d - 0.012, d + 0.012);
+    paving.loft(tie, tie, 0.006, 0.016, slate, { cap: true });
+  }
+  shadows.patch(0, STREET, 0, 0, [[rim(0.021), 0.52], [rim(-0.046), 0]], 0.014);
+}
+
+function courtVerge(walk, bank, corners) {
+  // Follow the mitres at the back of the curb with a continuous
+  // contact line. End it before both dropped crossing stones.
+  for (let i = 2; i < bank.length - 1; i++) {
+    const a = bank[i - 1], b = bank[i];
+    const foot = d => [a(0.285), b(0.285), b(0.3 + d), a(0.3 + d)];
+    corners.shadows.patch(0, STREET, 0, 0, [[foot(0.006), 0.58], [foot(0.037), 0.24], [foot(0.12), 0]], 0.002);
+  }
+  // Match the 2.1 m promenade pours. Use alternate fourth joints
+  // and skip the two occupied by the tree beds on the last stretch.
+  const half = 0.84;
+  for (const [j, headers] of [[0, [4, 12, 20, 28]], [1, [4, 12]], [2, [8]]]) {
+    const { point, length } = edgeFrame(walk[j], walk[j + 1]);
+    const step = length / Math.round(length / 2.1);
+    const [x, z] = point(0, 1.2), [u, v] = point(1, 1.2);
+    const border = bank.map(at => {
+      const [a, b] = at(0.52);
+      return [(a - x) * (u - x) + (b - z) * (v - z), (a - x) * (v - z) - (b - z) * (u - x)];
+    });
+    const depth = t => {
+      const i = border.findIndex(([a]) => a >= t);
+      const [a, b] = border[i - 1], [c, d] = border[i];
+      return b + (d - b) * (t - a) / (c - a);
+    };
+    // A narrow stone edge retains the brick against the grass. Stop
+    // it at each panel cheek and leave the corner flares at grade.
+    const edging = (start, end) => {
+      const count = Math.round((end - start) / step);
+      for (let i = 0; i < count; i++) {
+        const a = start + i * (end - start) / count, b = start + (i + 1) * (end - start) / count;
+        const strip = (gap, d) => [point(a + gap, d), point(b - gap, d),
+          point(b - gap, 1.2), point(a + gap, 1.2)];
+        corners.paving.loft(strip(0.003, 1.298), strip(0.012, 1.286), 0, 0.018,
+          i % 3 ? FRONTAGE.roofs[0] : FRONTAGE.roofs[2], { cap: true });
+        corners.shadows.patch(0, STREET, 0, 0, [[strip(0.008, 1.301), 0.48],
+          [strip(0, 1.334), 0.18], [strip(0, 1.405), 0]], 0.002);
+      }
+    };
+    let start = j === 0 ? step : 0;
+    headers.forEach((index, i) => {
+      const mid = index * step + 0.18;
+      edging(start, mid - half);
+      vergePanel(corners, point, mid, half, depth(mid - half), depth(mid + half), i % 2 === 0);
+      start = mid + half;
+    });
+    edging(start, j === walk.length - 2 ? length - 2 * step : length);
+  }
+}
+
 // The concrete walk follows a different line from the gutter. Keep
 // the joints square to the footway through both changes of bearing,
 // and cut back the grass and kerb before the Freemason landing.
@@ -1407,12 +1508,12 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
   });
   crossingBed.shape([...bend.map(at => at(0)), [313, 244.4], [306.6, 235.12]]);
 
-  function pave(pts) {
+  function pave(pts, promenadeEnds = 0) {
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i];
       const { point, length } = edgeFrame(a, b);
       const turn = Math.atan2(a[1] - b[1], b[0] - a[0]);
-      downtown.push({ at: point, length, turn, half: 1.2 });
+      downtown.push({ at: point, length, turn, half: 1.2, promenade: i <= promenadeEnds });
     }
   }
   const walk = paths.find(p => p.id === 407837870).pts.slice(9, 13);
@@ -1420,7 +1521,8 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
   // Continue the scored flags around the end wing. Sharing the
   // mapped corner gives adjacent courses the same mitred cuts.
   const curve = paths.find(p => p.id === 1477357007).pts;
-  pave([...walk, ...curve]);
+  pave([...walk, ...curve], walk.length - 1);
+  courtVerge(walk, bank, corners);
   brick.ribbon(curve, 3.78, false);
   // Join the flared end of the crossing to the bend. The last
   // 2.68 metres already belong to the dropped pedestrian apron.
