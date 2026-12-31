@@ -3,7 +3,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 import { centerEntry, schoolBays, schoolEntry, wingOpening } from '../landmarks/YoungSchool.js';
 import { FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
-import { paintLadder } from './SaintPaulsCrossings.js';
+import { olneyCrossing, paintLadder } from './SaintPaulsCrossings.js';
 import { panels, banks } from './WalkRuns.js';
 
 // The school, its drop-off loop and the surrounding rows all have
@@ -303,8 +303,7 @@ function olneyCourts(buildings, roads, path, avenues, mass, turf, pave) {
   // The eastern mouth of Olney meets the boulevard obliquely. Turn
   // across the gutters at right angles between the two existing trees.
   const road = roads.get(20613447);
-  const bank = edgeFrame(road.pts[2], road.pts[3]);
-  const half = road.width / 2;
+  const { bank, half, landing } = olneyCrossing(road);
   const across = (t, d) => bank.point(1.6 + d, half - t);
   paintLadder(crossingBed, bars, across, 3.2, 0, road.width);
   for (const side of [-1, 1]) {
@@ -316,7 +315,7 @@ function olneyCourts(buildings, roads, path, avenues, mass, turf, pave) {
   banks(mass, borders, [bank.point(3.5), ...road.pts.slice(3, 5), [64, -371.18]], road.width);
   pave([...path(1272231937).slice(0, 2), [63, -377.53]]);
   const avenue = path(1018874678);
-  const corner = [bank.point(1.6, -half - 2.35), avenue[0]];
+  const corner = [landing, avenue[0]];
   const south = [avenue[0], [-5.8, -347.5], [-3.3, -351.6], [1.3, -354.7],
     [10.1, -356.5], [41.9, -362.34], [66, -366.47]];
   for (const pts of [corner, south]) {
@@ -324,7 +323,6 @@ function olneyCourts(buildings, roads, path, avenues, mass, turf, pave) {
     pave(pts);
   }
   walks.ribbon([south.at(-1), path(1304456983).at(-1)], 1.86);
-  banks(mass, borders, corner, 2.4, [-1]);
 
   // Join the staggered gable walks across the lawn. The two links to
   // Saint Pauls pass between trees and meet the inside of the brick band.

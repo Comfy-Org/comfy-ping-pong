@@ -110,7 +110,7 @@ function courtHood(shingles, { point, band }, x) {
 
 // Cut the paired entries back into the footprint. Keep the sill flush
 // and the full width of the court path clear under each existing hood.
-function courtWall(mass, bricks, f, tone, seed, outline, { avenue, boulevard, terrace, lincoln, shingles }) {
+function courtWall(mass, bricks, f, tone, seed, outline, { avenue, terrace, lincoln, shingles }) {
   const { length: w, point, rect, band, panel } = f;
   const pairs = rowDoors(w, lincoln?.pairs), half = w / pairs.length / 2;
   const depth = 0.42, head = 2.61;
@@ -139,14 +139,7 @@ function courtWall(mass, bricks, f, tone, seed, outline, { avenue, boulevard, te
       const lower = x + side * half * 0.72;
       sash(f, lower, 0.91, lincoln?.lowerWidth ?? 1.91, 1.43, light, terrace);
       if (terrace && (seed + j * 2 + side) % 3 === 0) sillUnit(f, lower - side * 0.478);
-      if (boulevard) {
-        // The narrow upper lights sit in pairs between the porch roofs.
-        const centre = x + side * half * 0.66;
-        for (const dx of [-0.57, 0.57]) {
-          sash(f, centre + dx, 4.06, 1.02, 1.49, light);
-          panel(centre + dx - 0.024, centre + dx + 0.024, 4.1, 5.5, lintel, 0.12);
-        }
-      } else if (terrace) {
+      if (terrace) {
         const centre = x + side * (half * 0.39 + 0.89);
         sash(f, centre, 3.96, 1.78, 1.57, light, true);
         sash(f, x + side * half * 0.82, 4.08, 0.87, 1.45, windows[1], true);
@@ -183,15 +176,8 @@ function courtWall(mass, bricks, f, tone, seed, outline, { avenue, boulevard, te
       if (avenue) panel(door - 0.43, door + 0.43, 0.22, 0.9, recess, 0.1 - depth, windows[1]);
       else panel(door - 0.43, door + 0.43, 1.6, 1.66, slate, 0.12 - depth);
       const hood = (r, d) => rect(door - r, door + r, d, 0);
-      if (boulevard) {
-        // A shallow hip over each white surround with a continuous
-        // fascia and a much shorter ridge against the brick.
-        band(door - 1.29, door + 1.29, 2.61, 2.74, 1.54, bronze);
-        mass.loft(hood(1.29, 1.54), hood(0.26, 0.17), 2.74, 3.49, slate, { cap: true });
-      } else {
-        band(door - 1.18, door + 1.18, 2.61, 2.77, 1.41, bronze);
-        mass.loft(hood(1.18, 1.41), hood(0.39, 0.12), 2.77, 3.45, slate, { cap: true });
-      }
+      band(door - 1.18, door + 1.18, 2.61, 2.77, 1.41, bronze);
+      mass.loft(hood(1.18, 1.41), hood(0.39, 0.12), 2.77, 3.45, slate, { cap: true });
     }
   }
   pier(w);
@@ -460,28 +446,37 @@ export function youngTerrace(mass, bricks, shingles, building, layout = rowLayou
   const sides = loop.map((a, i) => face(mass, a, loop[(i + 1) % 4]));
   const tone = [masonry[0], brick[2], masonry[0], masonry[2]][id % 4];
   const outline = [];
+  // The rows along the Saint Pauls bend have the same low rakes and
+  // open flights as the avenue. Both ends here face public walks.
   const boulevard = boulevardRows.has(id), terrace = avenueRows.includes(id);
+  const lowGable = terrace || boulevard;
   const court = lincolnCourts.has(id);
   const eastTerrace = id === 407247076;
-  const profile = { avenue: stairEnds.length > 0 && !lincoln, boulevard, terrace, lincoln, shingles };
+  const profile = { avenue: stairEnds.length > 0 && !lincoln, terrace, lincoln, shingles };
   const stairs = [];
   for (const [i, f] of sides.entries()) {
     outline.push(loop[i]);
     if (stairEnds.some(end => loop[i] === ring[end])) {
       stairs.push(f);
-      if (terrace || lincoln) avenueEnd(mass, bricks, f, tone, direction, outline);
+      if (lowGable || lincoln) avenueEnd(mass, bricks, f, tone, direction, outline);
       else stairEnd(mass, bricks, f, tone, direction);
-      if (terrace) stairGable(mass, f, direction, { low: true });
+      if (lowGable) stairGable(mass, f, direction, { low: true });
     } else if (i % 2) {
       const x = f.length / 2;
       outline.push(f.point(x - bay), f.point(x - bay, -inset), f.point(x + bay, -inset), f.point(x + bay));
       endWall(mass, bricks, f, tone, court);
-    } else if (court || eastTerrace) {
+    } else if (court || eastTerrace || boulevard) {
       // The last avenue row shares the Lincoln reveals but has an
       // extra single sash and a brick spandrel between the pairs.
       const pairs = rowDoors(f.length);
       const panelHalf = eastTerrace ? f.length / pairs.length / 2 * 0.39 : 0;
       if (panelHalf) for (const x of pairs) terracePanel(bricks, f, x, panelHalf);
+      // On Saint Pauls the upstairs doubles sit directly over the
+      // hoods. The darker bond fills the space between the frames.
+      if (boulevard) {
+        const half = f.length / pairs.length * 0.18 - 0.89;
+        for (const x of pairs) terracePanel(bricks, f, x, half);
+      }
       // The cross-court row straddles the western edge of the block.
       // Keep its solid corners intact up to the first window sills.
       const corner = id === 407246942 ? 0.76 : 0.22;
@@ -489,5 +484,5 @@ export function youngTerrace(mass, bricks, shingles, building, layout = rowLayou
     } else courtWall(mass, bricks, f, tone, id + i, outline, profile);
   }
   mass.block(outline, { top: eaves, tone, edges: false });
-  roof(mass, bricks, shingles, sides, tone, stairs, terrace || court);
+  roof(mass, bricks, shingles, sides, tone, stairs, lowGable || court);
 }

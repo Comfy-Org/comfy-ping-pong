@@ -22,6 +22,31 @@ const sillFront = -0.208, sillHalf = 1.58;
 const panelJoint = 0.3385, heel = 1.002, returnDepth = 0.22;
 const panelJoints = inner => [-inner, -panelJoint, panelJoint, inner];
 
+// Lay out the turn and the ladder from the same surveyed tangent.
+// The south landing meets the diagonal boulevard walk at its centre.
+export function olneyCrossing(road) {
+  const bank = edgeFrame(road.pts[2], road.pts[3]);
+  const half = road.width / 2;
+  return { bank, half, landing: bank.point(1.6, -half - 2.35) };
+}
+
+// The radius is set by the distance from the west end of the ladder
+// to the boulevard gutter. Keep the brick border concentric even at
+// this acute corner, where offsetting a quadratic pinches the inner arc.
+export function olneyReturn({ bank, half, landing }, next, width) {
+  const walk = edgeFrame(landing, next);
+  const [x, z] = bank.point(0, -half), [u, v] = bank.point(0, -half - 1);
+  const [a, b] = walk.point(0, 1), nx = a - landing[0], nz = b - landing[1];
+  const dot = (u - x) * nx + (v - z) * nz;
+  const radius = ((x - landing[0]) * nx + (z - landing[1]) * nz + 1.2 + width) / (1 - dot);
+  const angle = Math.atan2(v - z, u - x), sweep = Math.acos(dot);
+  const cx = x + radius * (u - x), cz = z + radius * (v - z);
+  return Array.from({ length: 9 }, (_, j) => {
+    const t = angle - sweep * j / 8;
+    return d => [cx + (d - radius) * Math.cos(t), cz + (d - radius) * Math.sin(t)];
+  });
+}
+
 // Two ramps share each of the tight corners flanking the south
 // boulevard crossing. Both run from the kerb towards the shared joint.
 // Order them with the left edge of a facing the right edge of b.

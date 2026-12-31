@@ -852,7 +852,7 @@ export function brambletonGround(plan, { grass, walks, downtown, trees }, shadow
           const [x, z] = point(w / 2 - direction * (w / 4 - 0.46), 0.63);
           shadows.pad(x, STREET, z, w / 2 + 0.46, 1.25, yaw, 0.83, 0.62);
           shadows.pad((a[0] + c[0]) / 2, STREET, (a[1] + c[1]) / 2, w, 0.2, yaw, 1.12);
-          if (avenueRows.includes(b.id)) {
+          if (boulevardRow || avenueRows.includes(b.id)) {
             const mid = w / 2;
             for (const side of [-1, 1]) {
               const [u, v] = point(mid + side * 0.92, 0.58);
