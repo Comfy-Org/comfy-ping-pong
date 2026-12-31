@@ -4,7 +4,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 import { freemasonGardens } from './FreemasonGardens.js';
 import { freemasonPaving } from './FreemasonPaving.js';
 import { sillStones } from './EastCorners.js';
-import { freemasonLane, garageLane, garageWalk, laneMouths, mewsLane, yarmouthCourt } from './WestLanes.js';
+import { deckPassage, freemasonLane, garageLane, garageWalk, laneMouths, mewsLane, yarmouthCourt } from './WestLanes.js';
 import { freemasonBend, freemasonDrive, freemasonFronts, mewsBays, parkingCuts, yarmouthBend } from './WestThresholds.js';
 import { mewsWall } from './MewsWall.js';
 import { yarmouthAisle } from './YarmouthAisle.js';
@@ -412,6 +412,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const { linkBank, rowStart } = buteAprons({ mass, borders, clay, paving, crossingBed, landings }, street, shopWalk);
   dukeBute({ mass, borders, downtown, landings, clay, grass, trees, paving, crossingBed },
     paths, road(1492961061), { yorkEnd, parkStart, rowStart });
+  deckPassage({ mass, borders, paving, clay, gardens, crossingBed, landings },
+    road(400602395), footprint(407401924), footprint(407401923));
   sillStones(mass, paving.plates);
   const [westBank] = run(street, [[-551, 232.14], [-567, 240.24]], [-1]);
   const [a, end] = linkBank.stations.slice(-2), start = westBank.stations[0];

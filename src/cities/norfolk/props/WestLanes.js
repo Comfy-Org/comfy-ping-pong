@@ -394,3 +394,83 @@ function mewsPassage({ clay, grass, paving, gardens }, walk, { workshop, block, 
   gardens.bed(point(near - 1.12, -4.6), point(near - 1.12, -0.97));
   gardens.bed(point(far + 1.12, -3.96), point(far + 1.12, -0.97));
 }
+
+// York to Bute, between the deck and the shops. The passage opens
+// onto the turning head, where the two legs of the drive converge.
+export function deckPassage({ mass, borders, paving, clay, gardens, crossingBed, landings }, drive, deck, shop) {
+  const { point, length } = edgeFrame(deck[1], deck[2]);
+  const [mouth, end, bend, head] = drive.pts;
+  const diagonal = edgeFrame(head, bend), straight = edgeFrame(bend, end);
+  const radius = drive.width / 2 + 0.36;
+
+  // Join the offset tangents around the actual centreline nodes.
+  // Use the same vertices for the pavement, curb and gutter stones.
+  function arc([x, z], a, b, count) {
+    return Array.from({ length: count + 1 }, (_, i) => {
+      const dx = a[0] + (b[0] - a[0]) * i / count - x;
+      const dz = a[1] + (b[1] - a[1]) * i / count - z;
+      const scale = radius / Math.hypot(dx, dz);
+      return [x + dx * scale, z + dz * scale];
+    });
+  }
+  const outer = [
+    ...arc(head, point(26.42, 0.74), diagonal.point(0, radius), 7),
+    ...arc(bend, diagonal.point(diagonal.length, radius), straight.point(0, radius), 4),
+    ...arc(end, straight.point(straight.length, radius), edgeFrame(end, mouth).point(0, radius), 3),
+  ];
+  banks(mass, borders, outer, 0, [1]);
+  paving.gutter(borders.at(-1), { frameInlets: true });
+  const inner = [point(length + 0.64, 0.55), point(48.38, 0.55), point(49.14, 0.72), point(49.88, 1.1)];
+  banks(mass, borders, inner, 0, [-1]);
+  paving.gutter(borders.at(-1));
+
+  // The Bute walk cuts across the flared mouth. Finish the two
+  // returns with flush stone where there is no room for a raised lip.
+  const ramps = landings.filter(l => l.crossing === 1215394598);
+  const lip = side => {
+    const { at, length, width } = ramps.find(l => side * (l.at(0, 0)[0] - l.at(l.length, 0)[0]) < 0);
+    return offset => at(length, side * (width / 2 + offset));
+  };
+  const wing = lip(1), island = lip(-1);
+  paving.sill(wing(0.32), inner.at(-1));
+  paving.sill(outer.at(-1), island(0.32));
+  crossingBed.shape([...outer, island(0), wing(0), ...inner.slice().reverse(), point(32, 0.24)]);
+  // Step back from the wheel stops on the aisle side. Carry the
+  // flush granite edging up to each side of the path through the beds.
+  const gate = length * 0.9, half = length / 10 - 0.38;
+  const aisle = [point(47.65, 14.46), point(gate + 2.18, 14.46), point(gate + 1.42, 14.95),
+    point(gate - 1.42, 14.95), point(26.2, 15.02)];
+  paving.sill(aisle[0], aisle[1]);
+  paving.sill(aisle[1], aisle[2]);
+  paving.sill(aisle[3], aisle[4]);
+  clay.shape([point(-12.48, -0.12), point(26.5, -0.12), ...outer, island(0),
+    point(50.12, 14.87), ...aisle, point(26.2, 10.68), shop[2], shop[3], shop[0], point(-12.48, 3.18)]);
+  clay.shape([point(length, 0), ...inner, wing(0), point(50.24, 0)]);
+
+  // Keep the full width of the narrow run flush. Cross keys line up
+  // with the deck piers and the two brick courses follow the walls.
+  banks(mass, borders, [point(-12.34, 0.28), point(26.3, 0.28)], 0, [1], false);
+  banks(mass, borders, [shop[0], shop[3], shop[2]], 0, [-1], false);
+  for (const t of [-10.5, 0, length / 5, 2 * length / 5, 20]) {
+    paving.sill(point(t, 2.82), point(t, 0.5));
+  }
+  gardens.bed(point(21.05, 4.08), point(21.05, 9.48));
+
+  // Centre the apron and the break in the opposite planting on the
+  // last of the five deck bays. Keep both connections at grade.
+  const apron = (t, d) => point(gate - d, t);
+  clay.shape([outer[0], point(26, 0), apron(0, half), apron(1.52, half)]);
+  clay.shape([apron(1.52, -half), apron(0, -half), point(length + 0.64, 0), inner[0]]);
+  paving.sill(outer[0], apron(1.52, half));
+  paving.sill(apron(1.52, -half), inner[0]);
+  paving.trim.landing({ at: apron, length: 1.76, width: 2 * half, files: 5 });
+  gardens.bed(point(28.4, 13.25), point(gate - 1.8, 13.25));
+  gardens.bed(point(gate + 1.8, 13.25), point(46.85, 13.25));
+  paving.trim.landing({ at: (t, d) => apron(11.95 + t, d), length: 3, width: 2.84 });
+
+  for (const { crossing, at, length } of landings) {
+    if (crossing !== 1215394597 && crossing !== 1215394598) continue;
+    const [x, z] = at(0, 0), [u, v] = at(length, 0);
+    paving.plates.push([...at(length - 0.84, 0), Math.atan2(u - x, v - z)]);
+  }
+}
