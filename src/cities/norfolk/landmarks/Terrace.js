@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
-import { plan } from '../plan.js';
+import { plan, PLAZA, CHRYSLER_HALL } from '../plan.js';
 import { edgeFrame } from './Frontage.js';
 import { Flat } from '../geometry.js';
 import { COPING_DEPTH, poolCoping, westRim } from './PlazaStone.js';
 import { exhibition, cornerStair, garageStair } from './ExhibitionCanopy.js';
-import { Parts } from './parts.js';
+import { Parts, casting } from './parts.js';
 import { plazaGrate, seatSlats } from './PlazaFittings.js';
 import { tuft } from '../props/MonticelloPlanters.js';
 import { PAVER, terraceStone, poolRim, poolApron, poolFascia, flagColors, planterFinish } from '../materials.js';
@@ -142,10 +142,44 @@ function drainBay(at, u, pitch, count, turn, seams, shadows, half = 0.19) {
   inlet(...at(u, 0), turn, seams, shadows);
 }
 
-// At the foot of the hall steps, leave a course of clay between the
-// bottom riser and the slot. End the slot inside the two stair returns.
+const HALL_SLOT = 47.74;
+
+// The plaza falls gently from the bottom riser to the drain. Sweep
+// the same shallow grade around both returns. Each mitre follows the
+// diagonal where the two distances from the stair nose are equal.
+export function hallLanding(terrace) {
+  const box = plan.buildings.find(b => b.id === CHRYSLER_HALL).box;
+  const wall = box.minX, axis = (box.minZ + box.maxZ) / 2;
+  const run = 7 * .54, half = 17 + run, toe = wall - run;
+  const depth = toe - (HALL_SLOT + .19);
+  const lift = .025;
+  const path = out => [[wall, axis - half - out], [toe - out, axis - half - out],
+    [toe - out, axis + half + out], [wall, axis + half + out]];
+  const outer = path(depth), inner = path(-.024);
+  for (let i = 0; i < 3; i++) {
+    const middle = i === 1;
+    const g = new THREE.PlaneGeometry(1, 1);
+    const { position, uv } = g.attributes;
+    // Extend the tread joints across the strip. At the corners a
+    // short return stone carries the cut back towards the colonnade.
+    for (let k = 0; k < 4; k++) {
+      const [x, z] = (k < 2 ? inner : outer)[i + k % 2];
+      position.setXYZ(k, x, k < 2 ? lift : 0, z);
+      uv.setXY(k, (middle ? z - axis : wall - x) / (17 / 14), k < 2 ? 0 : 1);
+    }
+    g.computeVertexNormals();
+    terrace.stone.add(g);
+  }
+  return (x, z) => {
+    if (x > wall || x < toe - depth) return 0;
+    const out = Math.max(toe - x, Math.abs(z - axis) - half);
+    return out < 0 || out > depth ? 0 : lift * (depth - out) / (depth + .024);
+  };
+}
+
+// Stop the drain inside the two returns at the foot of the hall.
 function hallDrain({ brick, slabs, seams }, shadows) {
-  const x = 47.74, z = 62, pitch = SEAT_PITCH;
+  const x = HALL_SLOT, z = 62, pitch = SEAT_PITCH;
   const at = (u, v = 0) => [x + v, z + u];
   const half = 2.5 * pitch;
   brick.ribbon([at(-half - 0.44), at(half + 0.44)], 0.82, false);
@@ -520,11 +554,28 @@ function poolWalk({ brick, slabs, seams }, shadows, trim, point, x, north, half)
     }
     seams.ribbon([at(start), at(length - end)], stone ? 0.016 : 0.024, false);
   };
-  for (let i = 0; i <= count; i++) {
+  // Continue the fan across the open terrace to the north grove.
+  // The last three courses pick up the garage verge joints. Square
+  // them up at the bench dividers and turn the last into the hall drain.
+  const corner = point(23, 2.42);
+  const garage = edgeFrame(PLAZA.ring[17], PLAZA.ring[18]);
+  const endVerge = garage.point(garage.length - .13, -1.85);
+  const verge = t => corner.map((v, k) => THREE.MathUtils.lerp(v, endVerge[k], t));
+  const east = x + half + .19;
+  const extension = [
+    [point(27, 2.42), [(east + 20) / 2, north]],
+    [point(25, 2.42), [20, north]],
+    [corner, [32 - SEAT_PITCH / 2, 41.86]],
+    [verge(1 / 3), [32 + SEAT_PITCH / 2, 41.86]],
+    [verge(2 / 3), [42.5, 42.34]],
+    [verge((HALL_SLOT - corner[0]) / (endVerge[0] - corner[0])), [HALL_SLOT, 40.61]],
+  ];
+  for (let i = 0; i <= count + extension.length; i++) {
     const offset = 2 * i - count;
-    const a = point(36 - offset, 2.42);
-    const b = [x + half * offset / count, north];
-    const middle = Math.abs(offset) === 1;
+    const [a, b] = i <= count
+      ? [point(36 - offset, 2.42), [x + half * offset / count, north]]
+      : extension[i - count - 1];
+    const middle = Math.abs(offset) === 1 || i === count + 3 || i === count + 4;
     const grate = middle || i === 1 || i === count - 1;
     const gap = grate ? 0.21 : 0;
     let last = a;
@@ -545,6 +596,10 @@ function poolWalk({ brick, slabs, seams }, shadows, trim, point, x, north, half)
     });
     course(last, b, middle, gap);
   }
+  const end = extension.at(-1)[1];
+  course(end, [HALL_SLOT, 62 - 2.5 * SEAT_PITCH - .19], true);
+  // Carry a clay header back to the north return of the hall steps.
+  course(extension.at(-2)[1], end, false);
 }
 
 // The west parapet almost touches the arena band halfway along the
@@ -670,6 +725,52 @@ export function gardenCourse(batch, x, z, w, d, cut, profile, [across, along], t
   const folded = g.toNonIndexed();
   folded.computeVertexNormals();
   batch.add(folded, x, 0, z, turn);
+  return folded;
+}
+
+const GROVE_SEAT = .68;
+
+// The two groves beside the hall have a single high fluted face
+// behind the free-standing benches. Only the Charlotte side steps
+// down to a low shelf supporting the existing slatted seat.
+function groveWall(x, z, width, depth, rearSeat, joints, { stone, fascia }, { dark, planters, shadows }) {
+  const setback = rearSeat ? GROVE_SEAT : 0;
+  const centre = z - setback / 2, d = depth - setback;
+  const cut = .56;
+  const wrap = (batch, section) => gardenCourse(batch, x, centre, width, d, cut, section, joints);
+  const outline = inset => corners(width, d, cut, inset);
+  shadows.patch(x, 0, centre, 0, [[outline(.16), .78], [outline(.04), .55],
+    [outline(-.18), .27], [outline(-.67), 0]], .004);
+  course(dark, x, centre, width, d, cut, [[.15, 0], [.15, .075], [.072, .106], [.072, .815]]);
+  // Leave the dark backing exposed below the inclined toe and at the underside of the cap.
+  const face = wrap(planters, [[.08, .105], [.043, .145], [.043, .748], [.075, .78]]);
+  // The ribbed map clamps at both ends. Restart it on each panel
+  // (four quads), matching the tree wells' roughly 76 mm flute pitch.
+  const { position, uv } = face.attributes;
+  for (let i = 0; i < uv.count; i += 24) {
+    const j = i + 23;
+    const length = Math.hypot(position.getX(j) - position.getX(i), position.getZ(j) - position.getZ(i));
+    const flutes = Math.round(length / .076), start = uv.getX(i);
+    for (let k = i; k <= j; k++) uv.setX(k, (uv.getX(k) - start) * flutes / 64);
+  }
+  wrap(stone, [[.095, .78], [.018, .797], [0, .824], [0, .89],
+    [.023, .91], [.41, .91], [.432, .888], [.432, .754]]);
+  if (rearSeat) {
+    const seatZ = z + depth / 2 - setback / 2;
+    const shelf = (batch, section) => {
+      const g = casting(section.map(([h, inset]) => [h, 19.6 - 2 * inset,
+        setback + .16 - 2 * inset, 0, -.08]), .105);
+      const { position, uv } = g.attributes;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, 7 + position.getX(i) / 1.4);
+      batch.add(g, x, 0, seatZ);
+    };
+    shelf(dark, [[0, .11], [.10, .11], [.13, .06], [.38, .06]]);
+    gardenCourse(fascia, x, seatZ - .08, 19.6, setback + .16, .15,
+      [[.06, .13], [.044, .15], [.044, .31], [.06, .33]], [joints[0], []]);
+    shelf(stone, [[.34, .065], [.36, 0], [.442, 0], [.46, .018]]);
+    shadows.pad(x, 0, seatZ, 19.3, .59, 0, .48, .58);
+  }
+  return outline(.40).map(([u, v]) => [u, v - setback / 2]);
 }
 
 export class Terrace {
@@ -682,28 +783,34 @@ export class Terrace {
 
   // Step the planting back to make a continuous seat wall. Even the
   // outside of the projecting cap stays inside the old planter box.
-  bed(x, z, w, d, { dark, green, shrubs, shadows }, benchSides = []) {
+  bed(x, z, w, d, materials, benchSides = []) {
+    const { dark, green, shrubs, shadows } = materials;
     const vertical = d > w, length = Math.max(w, d), depth = Math.min(w, d);
     const at = (u, v) => vertical ? [x + v, z + u] : [x + u, z + v];
     const grove = benchSides.length > 0;
     const span = (length - 3.6) / 3;
     const joints = gardenJoints(grove ? SEAT_PITCH : span, depth, grove, vertical);
-    const wrap = (batch, section) => {
-      if (batch === dark) course(batch, x, z, w, d, 0.87, section);
-      else gardenCourse(batch, x, z, w, d, 0.87, section, joints);
-    };
-    shadows.pad(x, 0, z, w - 0.35, d - 0.35, 0, 1.38, 0.63);
-    // Return the pool's exposed aggregate around the seat walls,
-    // with shadow gaps under the seat and behind the boards.
-    wrap(dark, [[0.24, 0], [0.24, 0.12], [0.09, 0.12], [0.09, 0.38]]);
-    wrap(this.fascia, [[0.09, 0.132], [0.067, 0.147], [0.067, 0.306], [0.09, 0.321]]);
-    wrap(this.stone, [[0.1, 0.33], [0, 0.35], [0, 0.44], [0.02, 0.46], [0.82, 0.46]]);
-    wrap(dark, [[0.77, 0.46], [0.77, 0.53], [0.71, 0.53], [0.71, 0.85]]);
-    wrap(this.fascia, [[0.71, 0.546], [0.688, 0.56], [0.688, 0.746], [0.71, 0.76]]);
-    wrap(this.stone, [[0.74, 0.78], [0.65, 0.8], [0.65, 0.89], [0.67, 0.91],
-      [0.95, 0.91], [0.97, 0.89], [0.97, 0.77]]);
-    // Clip the soil to the inner mitres, including the narrow flag beds.
-    const soil = new THREE.Shape(corners(w, d, 0.87, 0.94).map(([u, v]) => new THREE.Vector2(u, -v)));
+    let inner;
+    if (grove) {
+      inner = groveWall(x, z, w, d, !benchSides.includes(1), joints, this, materials);
+    } else {
+      const wrap = (batch, section) => {
+        if (batch === dark) course(batch, x, z, w, d, 0.87, section);
+        else gardenCourse(batch, x, z, w, d, 0.87, section, joints);
+      };
+      shadows.pad(x, 0, z, w - 0.35, d - 0.35, 0, 1.38, 0.63);
+      // Return the pool's exposed aggregate around the seat walls,
+      // with shadow gaps under the seat and behind the boards.
+      wrap(dark, [[0.24, 0], [0.24, 0.12], [0.09, 0.12], [0.09, 0.38]]);
+      wrap(this.fascia, [[0.09, 0.132], [0.067, 0.147], [0.067, 0.306], [0.09, 0.321]]);
+      wrap(this.stone, [[0.1, 0.33], [0, 0.35], [0, 0.44], [0.02, 0.46], [0.82, 0.46]]);
+      wrap(dark, [[0.77, 0.46], [0.77, 0.53], [0.71, 0.53], [0.71, 0.85]]);
+      wrap(this.fascia, [[0.71, 0.546], [0.688, 0.56], [0.688, 0.746], [0.71, 0.76]]);
+      wrap(this.stone, [[0.74, 0.78], [0.65, 0.8], [0.65, 0.89], [0.67, 0.91],
+        [0.95, 0.91], [0.97, 0.89], [0.97, 0.77]]);
+      inner = corners(w, d, .87, .94);
+    }
+    const soil = new THREE.Shape(inner.map(([u, v]) => new THREE.Vector2(u, -v)));
     green.add(new THREE.ShapeGeometry(soil).rotateX(-Math.PI / 2), x, 0.78, z);
 
     // Three bays of timber slats between the stone ends. The low
@@ -716,7 +823,7 @@ export class Terrace {
           for (let i = -2; i <= 2; i++) {
             const u = j * SEAT_PITCH / 2 + i * 0.385;
             const seed = u * 3.6 + z * 2.14 + side;
-            const v = depth / 2 - 1.16 - 0.085 * Math.sin(seed);
+            const v = depth / 2 - .84 - 0.085 * Math.sin(seed);
             const size = 0.48 - 0.064 * Math.abs(i) + 0.032 * Math.cos(seed);
             const colour = Math.abs(i) === 2 ? null : flagColors[j % 2 ? 3 : 4];
             tuft(this.flowers, x + u, 0.78, z + side * v, size, seed, colour);
@@ -739,14 +846,15 @@ export class Terrace {
     // Overlapping lower and upper crowns soften the outline without
     // masking the stone rim or spreading into the walk.
     const rows = depth > 5 ? 3 : 1;
+    const setback = grove && !benchSides.includes(1) ? GROVE_SEAT : 0;
     const n = Math.round((length - 2.5) / 1.15);
     for (let row = 0; row < rows; row++) for (let i = 0; i < n; i++) {
       const k = (1 + Math.sin(17 * i + row * 11 + x)) / 2;
       const u = ((i + 0.5) / n - 0.5) * (length - 2.45);
-      const v = (row - (rows - 1) / 2) * (depth - (grove ? 3.98 : 3.45)) / 2;
+      const v = (row - (rows - 1) / 2) * (depth - setback - (grove ? 3.14 : 3.45)) / 2 - setback / 2;
       const [px, pz] = at(u, v);
       const h = 0.31 + k * 0.24 + (rows === 3 && row === 1 ? 0.2 : 0);
-      const half = rows === 1 ? (depth - 2.48) / 2 : grove && row !== 1 ? 0.79 : 1.02;
+      const half = rows === 1 ? (depth - 2.48) / 2 : grove && row !== 1 ? .93 : 1.02;
       const end = grove && (i === 0 || i === n - 1);
       const crown = new THREE.IcosahedronGeometry(1, 2).scale(end ? 0.76 : 1.06, h, half);
       shrubs.add(crown, px, 0.86 + h * 0.33, pz, (vertical ? Math.PI / 2 : 0) + k * 0.31);

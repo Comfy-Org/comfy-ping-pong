@@ -82,13 +82,10 @@ function aisleCuts(f, half) {
 // Where the plaza brick continues onto a landing, frame the field
 // with limestone margins and a recessed joint against the clay.
 export function tier(f, parts, back, front, level, width, axis) {
-  // The south stairs open straight onto the plaza. Leave the upper end
-  // of that frame open so the bond runs right up to the last two courses.
-  const open = f.charlotte;
-  const inset = open ? 2 * PAVER : 0.42, joint = open ? 0.026 : 0.055;
+  const inset = 0.42, joint = 0.055;
   const outline = d => {
     const l = axis - width / 2 + d, r = axis + width / 2 - d;
-    const top = open ? back : back + d;
+    const top = back + d;
     return [f.at(top, l), f.at(top, r), f.at(front - d, r), f.at(front - d, l)];
   };
   const field = outline(inset + joint);
@@ -96,15 +93,11 @@ export function tier(f, parts, back, front, level, width, axis) {
   // centre of the stone frame so there are no coplanar overlays.
   parts.brick.add(new Flat().shape(field).geometry(16 * PAVER), 0, level, 0);
   const rim = outline(inset);
-  // Trace the open joint in one loop. A hole touching the outer edge
-  // would leave a degenerate triangle along the shared paving line.
-  const seal = open ? new Flat().shape([rim[0], field[0], field[3], field[2], field[1], ...rim.slice(1)])
-    : new Flat().shape(rim, [field]);
-  parts.trim.add(seal.geometry(), 0, level, 0);
-  if (!open) stoneLanding(f, parts.flags, back, back + inset, level, width, axis);
+  parts.trim.add(new Flat().shape(rim, [field]).geometry(), 0, level, 0);
+  stoneLanding(f, parts.flags, back, back + inset, level, width, axis);
   stoneLanding(f, parts.flags, front - inset, front, level, width, axis);
   for (const side of [-1, 1]) {
-    stoneLanding(f, parts.flags, open ? back : back + inset, front - inset, level, inset, axis + side * (width - inset) / 2);
+    stoneLanding(f, parts.flags, back + inset, front - inset, level, inset, axis + side * (width - inset) / 2);
   }
 }
 
@@ -121,8 +114,8 @@ function clayLanding(f, parts, back, front, level, width, axis) {
   stoneLanding(f, parts.flags, header, front, level, width, axis);
 }
 
-// The Bute entrance is a continuous run of pale stone from the
-// brick plaza to the sidewalk. Set a full header course against
+// Pale stone runs across the Charlotte stair heads and down the
+// Bute entrance to the sidewalk. Set a full header course against
 // each flight, with the movement joints returning along the dividers.
 function stairCourt(f, { flags, trim }, back, front, level, width, axis) {
   const heel = back + 0.38, nose = front - 0.48;
@@ -169,9 +162,9 @@ export function entranceStep(f, parts, back, front, end, level, y, rise, onTerra
     const slab = stairSlab(front, end, level, y, rise, width);
     (granite ? parts.trim : parts.stair).add(slab, x, 0, z, f.turn);
     if (front <= back) continue;
-    if (f.grand && !granite) stairCourt(f, parts, back, front, level, width, axis);
+    if ((f.grand || f.charlotte) && !granite) stairCourt(f, parts, back, front, level, width, axis);
     else if (f.north && !granite) clayLanding(f, parts, back, front, level, width, axis);
-    else if ((f.charlotte || f.corner || (onTerrace && y === 0)) && !granite) tier(f, parts, back, front, level, width, axis);
+    else if ((f.corner || (onTerrace && y === 0)) && !granite) tier(f, parts, back, front, level, width, axis);
     else stoneLanding(f, granite ? parts.trim : parts.flags, back, front, level, width, axis);
   }
 }

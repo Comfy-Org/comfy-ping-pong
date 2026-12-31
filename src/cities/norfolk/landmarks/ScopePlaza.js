@@ -10,7 +10,7 @@ import { jetStream, jetSpray } from './PoolJets.js';
 import { COPING_DEPTH, treeWell } from './PlazaStone.js';
 import { tuft } from '../props/MonticelloPlanters.js';
 import { Parts } from './parts.js';
-import { Terrace, podiumLights, poolTerrace, seatApron, flagWalk, exhibitionGrove, terracePaving, westTerrace, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
+import { Terrace, podiumLights, hallLanding, poolTerrace, seatApron, flagWalk, exhibitionGrove, terracePaving, westTerrace, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Flat } from '../geometry.js';
 
@@ -325,9 +325,10 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   }
   const courses = poolTerrace(x, z, w, d, terrace, dark, shadows);
   barrier(x, z, w - 0.3, d - 0.3, 'pool');
+  const landing = hallLanding(terrace);
   const groundAt = (px, pz) => {
     const outside = Math.max(Math.abs(px - x) - w / 2, Math.abs(pz - z) - d / 2);
-    return outside <= POOL_APRON ? POOL_STEP : 0;
+    return outside <= POOL_APRON ? POOL_STEP : landing(px, pz);
   };
   const poles = new Parts(), lamps = new Parts();
   const basin = fountain(group, x, z, w, d, trim, courses);
@@ -377,7 +378,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     const faces = side < 0 ? [-1, 1] : [-1];
     const offset = side < 0 ? 0 : BENCH_DEPTH / 2;
     terrace.bed(32, pz + offset, 22, 7.2 - faces.length * BENCH_DEPTH,
-      { dark, green, shrubs, shadows }, faces);
+      { dark, green, shrubs, planters, shadows }, faces);
     barrier(32, pz, 22, 7.2, 'planter');
     for (const face of faces) seatApron(32, pz + face * 3.6, face, paving, shadows);
     // Low spreading, multi-stem trees make a single canopy over each
