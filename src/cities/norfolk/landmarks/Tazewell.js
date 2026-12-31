@@ -1,5 +1,4 @@
 import { FRONTAGE as t } from '../materials.js';
-import { deckRecess, deckStair } from './CityHallFronts.js';
 import { face, lights } from './StreetFront.js';
 import { bar, doors } from './NorthTrim.js';
 
@@ -128,6 +127,14 @@ function shopTrim(mass, f, x, half, door, frame) {
   }
 }
 
+// The stair faces the paired grates on the West Tazewell landing.
+// Share the same splay between the concrete cut and the glazed returns.
+export const deckStair = { left: 0.48, right: 6.1, half: 1.34, depth: 1.05, head: 2.46 };
+export function deckRecess(point) {
+  const { left, right, half, depth } = deckStair, x = (left + right) / 2;
+  return [point(x - half), point(x - 1.16, -depth), point(x + 1.16, -depth), point(x + half)];
+}
+
 // The two sidelights turn back under the continuous transom. Carry
 // the steel rails around the splay, stopping at the bronze door stops.
 function stairEntry(mass, glass, { point, band }, x, dy) {
@@ -171,26 +178,23 @@ function stairEntry(mass, glass, { point, band }, x, dy) {
 }
 
 // Keep the canopy cantilevered off the brick jambs above the walk.
-export function deckExit(mass, glass, f, dy, floors) {
+export function deckExit(mass, glass, f, dy) {
   const { band, rect, panel } = f;
   const { left, right, half } = deckStair, centre = (left + right) / 2;
   stairEntry(mass, glass, f, centre, dy);
-  for (let i = 0; i < floors; i++) {
-    const y = i * dy;
-    for (let j = 1; j <= 2; j++) {
-      const x = left + j * (right - left) / 3 - 0.045;
-      band(x - 0.055, x + 0.055, y + (i ? 0.22 : 2.46), y + dy - 0.14, 0.407, t.silver, 0.31);
-    }
-    band(0.4, right, y + dy - 0.25, y + dy + 0.04, 0.458, t.slate, 0.27);
-    if (i) {
-      band(0.36, right, y + 0.04, y + 0.16, 0.412, t.bronze);
-      band(0.36, right, y + 1.06, y + 1.134, 0.421, t.silver, 0.33);
-    }
+  for (let j = 1; j <= 2; j++) {
+    const x = left + j * (right - left) / 3 - 0.045;
+    band(x - 0.055, x + 0.055, deckStair.head, dy - 0.14, 0.407, t.silver, 0.31);
+  }
+  band(0.4, right, dy - 0.25, dy + 0.04, 0.458, t.slate, 0.27);
+  for (const [a, b] of [[0.35, centre - half], [centre + half, right]]) {
+    band(a, b, 0.02, 0.28, 0.433, t.silver);
+    panel(a, b, 0, 0.58, t.bronze, 0.056, t.masonry[2]);
   }
   // Continue the frame across the sidelights. Keep all the supports
   // on the stair face, leaving the brick footway open below the hood.
   for (const x of [0.419, right - 0.045]) {
-    band(x - 0.058, x + 0.058, 0.03, dy * floors, 0.439, t.slate);
+    band(x - 0.058, x + 0.058, 0.03, dy, 0.439, t.slate);
   }
   for (const s of [-1, 1]) {
     const u = centre + s * half;
