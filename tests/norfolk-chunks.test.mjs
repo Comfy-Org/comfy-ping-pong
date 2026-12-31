@@ -44,7 +44,8 @@ test('downtown crossing plates share one batch with independently culled camera 
   await chunks.preloadIds([id]);
   assert.equal(chunks.get('brambleton-fittings'), undefined);
   const { group } = chunks.get(id);
-  const { instanceLOD, perPass } = isolateChunk(chunks, id);
+  const { instanceLOD, perPass, separate } = isolateChunk(chunks, id);
+  assert.equal(separate, true);
   assert.equal(perPass, true);
   const { filter } = instanceLOD;
   const valves = group.getObjectByName('Avenue valve covers');
@@ -110,7 +111,8 @@ test('Brambleton kerbs and tree fittings cull by site and keep the distant retur
   const chunks = streetChunks({ group: new Group(), _sidewalkSites: sites });
   await chunks.preloadIds([id]);
   const { group } = chunks.get(id);
-  const { instanceLOD, perPass } = isolateChunk(chunks, id);
+  const { instanceLOD, perPass, separate } = isolateChunk(chunks, id);
+  assert.equal(separate, true);
   assert.equal(perPass, true);
   const [stones, ramps, borders, plants, guards, compact, flutes, open] = group.children;
   for (const mesh of group.children) {
@@ -1328,7 +1330,8 @@ test('Saint Pauls fittings load as a separate sidewalk chunk and only skip dupli
   assert.equal(chunks.get(id), undefined);
   await chunks.preloadIds([id]);
   const { group } = chunks.get(id);
-  const { instanceLOD, perPass } = isolateChunk(chunks, id);
+  const { instanceLOD, perPass, separate } = isolateChunk(chunks, id);
+  assert.equal(separate, true);
   assert.equal(perPass, true);
   assert.deepEqual(instanceLOD, sidewalkProps.instanceLOD);
   const [racks, baskets, grates, rails] = group.children;

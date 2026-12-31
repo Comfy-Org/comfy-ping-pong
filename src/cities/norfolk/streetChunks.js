@@ -219,6 +219,9 @@ export function streetChunks(street, shadows, benches, mass) {
     return { group };
   }
   const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
+  // Plates and tree guards have thousands of faces apiece. Keep the
+  // camera-only instances out of the sun draw across these long avenues.
+  const avenueFittings = { ...fittings, cullInstances: 'separate' };
   const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, compact, tiers, rangeLOD }) => ({
     ...tiers,
     id, load, bounds: { minY: y, maxY: y, ...bounds },
@@ -524,7 +527,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'downtown-sidewalks',
       bounds: { minX: -610, maxX: 610, minZ: -630, maxZ: 900, minY: STREET - 0.1, maxY: STREET + 0.1 },
-      ...fittings,
+      ...avenueFittings,
       build: ({ downtownFittings }) => downtownFittings(street._sidewalkSites.downtown),
     },
     // Cull the Brambleton kerbs and tree wells together, independently
@@ -532,7 +535,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'brambleton-fittings',
       bounds: { minX: -435, maxX: 435, minZ: -270, maxZ: 42, minY: STREET - 0.1, maxY: STREET + 1.2 },
-      ...fittings,
+      ...avenueFittings,
       build: ({ brambletonFittings }) => brambletonFittings(street._sidewalkSites.brambleton),
     },
     // A narrow strip from the first bollards to the last tree grate.
@@ -547,7 +550,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'saint-pauls-fittings',
       bounds: { minX: 68, maxX: 342, minZ: -130, maxZ: 260, minY: STREET - 0.1, maxY: STREET + 1.3 },
-      ...fittings,
+      ...avenueFittings,
       build: ({ saintPaulsFittings }) => saintPaulsFittings(street._sidewalkSites.saintPauls),
     },
     // The river reaches past both ends of the quay. Cull each paint

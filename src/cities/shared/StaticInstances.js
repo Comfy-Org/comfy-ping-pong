@@ -1,4 +1,4 @@
-import { Box3, DynamicDrawUsage, Frustum, InstancedMesh, Matrix4, Object3D, Sphere } from 'three';
+import { Box3, BufferGeometry, DynamicDrawUsage, Frustum, InstancedMesh, Matrix4, Object3D, Sphere } from 'three';
 import { queueComponents, slotArray } from './BufferUpdates.js';
 import { detailRadius, distanceToBox, levelsThrough } from './DistanceLOD.js';
 import { ALL_PLANES, clipMask, clipperFor, rejectingPlane, runBounds, transformedBounds } from './RunBounds.js';
@@ -92,6 +92,55 @@ function shadowPrefix(shadow, count, batch) {
   return count;
 }
 
+// Keep an independent subset for the sun. Camera turns leave it intact.
+// A private geometry lets WebGL upload the extra attribute before the
+// shadow pass, without changing shared geometry or the cached LOD variants.
+function separateCasters(batch) {
+  const { mesh, matrices, boxes } = batch;
+  const packed = matrices.clone().setUsage(DynamicDrawUsage);
+  // The clone starts in source order. Remember which source occupies
+  // each slot so a small light move inside an empty gap uploads nothing.
+  const slots = slotArray(boxes.length);
+  const geometry = new BufferGeometry();
+  const source = mesh.geometry;
+  for (const [name, attr] of Object.entries(source.attributes)) geometry.setAttribute(name, attr);
+  geometry.setAttribute('cityCasterMatrix', packed);
+  geometry.setDrawRange(source.drawRange.start, source.drawRange.count);
+  geometry.boundingBox = source.boundingBox;
+  geometry.boundingSphere = source.boundingSphere;
+  let revision, count, original;
+  return {
+    prepare(shadow, stamp) {
+      original = mesh.geometry;
+      geometry.setIndex(original.index);
+      mesh.geometry = geometry;
+      if (revision === stamp) return;
+      revision = stamp;
+      count = 0;
+      let first, end;
+      for (let i = 0; i < boxes.length; i++) {
+        if (!shadow.intersectsBox(boxes[i])) continue;
+        const slot = count++;
+        if (sourceAt(slots, slot) === i) continue;
+        slots[slot] = slot ^ i;
+        packed.copyAt(slot, matrices, i);
+        first ??= slot;
+        end = count;
+      }
+      if (end) queueComponents(packed, first * packed.itemSize, end * packed.itemSize);
+    },
+    restore() {
+      if (mesh.geometry === geometry) mesh.geometry = original;
+    },
+    draw(pass, shadow) {
+      if (mesh.geometry !== geometry || count >= mesh.count || !pass.matchesSun(shadow)) return false;
+      mesh.instanceMatrix = packed;
+      mesh.count = count;
+      return true;
+    },
+  };
+}
+
 /**
  * Cull static, opaque InstancedMeshes without splitting a batch into more draws.
  * Snapshot after placement. The source matrices and optional colours stay in
@@ -102,12 +151,15 @@ function shadowPrefix(shadow, count, batch) {
  * children and render hooks fixed after installation.
  * Instance indices can change, so keep picking and collisions independent.
  * Pass the same scratch object to share a temporary caster list across roots.
+ * With separate enabled, uncolored leaves also keep a dedicated matrix
+ * buffer for the watched WebGL sun. Other passes keep the combined list.
  */
-export function staticInstances(root, lod, perPass, scratch = {}) {
+export function staticInstances(root, lod, perPass, scratch = {}, separate = false) {
   root.updateWorldMatrix(true, true);
   // Check for the optional far tier without reading its radius before first submission.
   const maxTier = !lod ? 0 : lod.distantAt !== undefined ? 3 : 'farAt' in lod ? 2 : 1;
   const batches = [];
+  const split = separate ? [] : null;
   const transform = new Matrix4();
   let instanceSphere;
   let preparedView, preparedRevision;
@@ -175,12 +227,19 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
         if (camera && batch.pass?.camera === camera) setCount(mesh, batch.totalCount);
       };
       if (plainShadow) {
-        // A shadow-only tail already ends with a caster. Otherwise trim
-        // camera-only instances from the end without disturbing their order.
+        const cameraMatrices = mesh.instanceMatrix;
+        if (split && batch.plainLeaf && !colors && !mesh.customDepthMaterial && !geometry.isInstancedBufferGeometry &&
+            !geometry.attributes.instanceMatrix && !geometry.attributes.cityCasterMatrix &&
+            !Object.keys(geometry.morphAttributes).length) split.push(batch);
         mesh.onBeforeShadow = (renderer, object, camera, lightCamera) => {
           const pass = batch.pass;
-          if (batch.totalCount !== batch.cameraCount || !pass?.isSunDraw(camera, lightCamera)) return;
+          // Without a separate list, a shadow-only tail already ends
+          // with a caster. Otherwise trim camera-only instances from the end.
+          const hasTail = batch.totalCount !== batch.cameraCount;
+          if (hasTail && !batch.casters) return;
+          if (!pass?.isSunDraw(camera, lightCamera)) return;
           const shadow = pass.sun.getFrustum();
+          if (batch.casters?.draw(pass, shadow) || hasTail) return;
           const current = mesh.count;
           const prepared = preparedView && pass.visibilityRevision === preparedRevision &&
             current === batch.totalCount;
@@ -200,14 +259,17 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
           }
         };
         mesh.onAfterShadow = (renderer, object, camera, lightCamera) => {
-          if (mesh.count !== batch.totalCount && batch.pass?.isSunDraw(camera, lightCamera)) mesh.count = batch.totalCount;
+          if (mesh.count !== batch.totalCount && batch.pass?.isSunDraw(camera, lightCamera)) {
+            if (batch.casters) mesh.instanceMatrix = cameraMatrices;
+            mesh.count = batch.totalCount;
+          }
         };
       }
     }
     batches.push(batch);
   });
 
-  return (view, shadow, position, pass) => {
+  function update(view, shadow, position, pass) {
     // Only a watched render tracks all inputs. Manual updates invalidate
     // the packed camera prefix and shadow tail, even for the same camera.
     const revision = view && pass?.view === view ? pass.visibilityRevision : undefined;
@@ -463,6 +525,18 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
     if (shadowOnly && shadowOnly.length > (scratch.casters?.length ?? 0)) scratch.casters = shadowOnly;
     preparedView = revision === undefined ? undefined : view;
     preparedRevision = revision;
+  }
+  if (!split?.length) return update;
+  return (view, shadow, position, pass) => {
+    // LOD selection always operates on the original geometry.
+    for (const batch of split) batch.casters?.restore();
+    update(view, shadow, position, pass);
+    if (!shadow || !pass?.sun || !pass.castersOnly || pass.sunRevision === undefined) return;
+    for (const batch of split) {
+      if (!batch.pass || !batch.cameraCount) continue;
+      batch.casters ??= separateCasters(batch);
+      batch.casters.prepare(shadow, pass.sunRevision);
+    }
   };
 }
 

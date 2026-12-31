@@ -4553,6 +4553,99 @@ function aimSun(light, x) {
   light.shadow.updateMatrices(light);
 }
 
+test('separate sun matrices follow the light across camera cuts and LOD changes', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const source = panel(), row = new InstancedMesh(source, undefined, 4);
+  row.castShadow = light.castShadow = true;
+  [0, 20, 40, 21].forEach((x, i) => row.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, 0)));
+  chunks.addStatic('plates', row, {
+    cullInstances: 'separate', instanceLOD: { midAt: 10, farAt: 30, hysteresis: 2 },
+  });
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true, type: PCFSoftShadowMap } };
+  const stop = chunks.watch(scene, camera, light);
+  const main = row.instanceMatrix;
+  const positions = () => Array.from({ length: row.count }, (_, i) => row.instanceMatrix.array[i * 16 + 12]);
+  const frame = (x, z = 5) => {
+    camera.position.set(x, 0, z);
+    camera.updateMatrixWorld();
+    scene.onBeforeRender(renderer, scene, camera);
+  };
+  const checkSun = (expected, lightCamera = light.shadow.camera) => {
+    const union = positions();
+    row.onBeforeShadow(renderer, row, camera, lightCamera);
+    assert.deepEqual(positions(), expected);
+    row.onAfterShadow(renderer, row, camera, lightCamera);
+    assert.equal(row.instanceMatrix, main);
+    assert.deepEqual(positions(), union);
+  };
+  aimSun(light, 20);
+  frame(0);
+  assert.deepEqual(positions(), [0, 20, 21]);
+  const { cityCasterMatrix: casters } = row.geometry.attributes;
+  assert.ok(casters && casters !== main);
+  assert.equal(source.attributes.cityCasterMatrix, undefined);
+  assert.equal(row.geometry.attributes.position, source.attributes.position);
+  checkSun([20, 21]);
+  checkSun([0, 20, 21], new PerspectiveCamera());
+  row.onBeforeRender(renderer, scene, camera);
+  assert.deepEqual(positions(), [0]);
+  row.onAfterRender(renderer, scene, camera);
+  const revision = casters.version;
+  frame(40);
+  assert.deepEqual(positions(), [40, 20, 21]);
+  checkSun([20, 21]);
+  frame(20, 60);
+  assert.equal(row.geometry.index, levelsThrough(source, 2)[2].index);
+  checkSun([20, 21]);
+  aimSun(light, 21);
+  frame(40);
+  assert.equal(row.geometry.index, null);
+  assert.equal(casters.version, revision, 'unchanged caster slots need no upload');
+  // A light movement after preparation invalidates the saved list.
+  aimSun(light, 0);
+  checkSun([40, 20, 21]);
+  frame(40);
+  checkSun([0]);
+  assert.ok(casters.version > revision);
+  aimSun(light, 80);
+  frame(40);
+  checkSun([]);
+  renderer.shadowMap.enabled = false;
+  frame(40);
+  assert.equal(row.geometry, source);
+  assert.deepEqual(positions(), [40]);
+  chunks.update(at(0));
+  assert.deepEqual(positions(), [0, 20, 40, 21]);
+  stop();
+});
+
+test('separate shadow buffers stay private and respect color and custom hooks', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []), shared = new BoxGeometry();
+  const [a, b, tinted, custom] = Array.from({ length: 4 }, () => new InstancedMesh(shared, undefined, 2));
+  for (const row of [a, b, tinted, custom]) {
+    row.castShadow = true;
+    row.setMatrixAt(1, new Matrix4().makeTranslation(row === b ? 21 : 20, 0, 0));
+  }
+  tinted.setColorAt(0, new Color());
+  const hook = custom.onBeforeShadow = () => {};
+  chunks.addStatic('posts', new Group().add(a, b, tinted, custom), { cullInstances: 'separate' });
+  const stop = chunks.watch(scene, camera, light);
+  light.castShadow = true;
+  aimSun(light, 20);
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  scene.onBeforeRender({ isWebGLRenderer: true, shadowMap: { enabled: true } }, scene, camera);
+  assert.equal(a.geometry.attributes.cityCasterMatrix.array[12], 20);
+  assert.equal(b.geometry.attributes.cityCasterMatrix.array[12], 21);
+  assert.equal(custom.onBeforeShadow, hook);
+  assert.equal(custom.geometry, shared);
+  assert.equal(tinted.geometry, shared);
+  assert.equal(shared.attributes.cityCasterMatrix, undefined);
+  stop();
+});
+
 test('fixed instance draws reuse camera and caster lists until the light, view or shadow settings change', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);
