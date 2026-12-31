@@ -8,7 +8,7 @@ import { busTerminal } from './BusTerminal.js';
 import { queenStreet } from './QueenStreet.js';
 import { communityCenter, youngSchool } from './YoungSchool.js';
 import { pilotPlace, pilotAnnex } from './PilotPlace.js';
-import { Parts, brickPanel, roofSheets } from './parts.js';
+import { Parts, roofSheets } from './parts.js';
 import { avenueRows, bendRows, boulevardRows, courtRows, terraceRows, rowLayout, rowDoors, youngTerrace } from './YoungTerrace.js';
 
 const { windows, recess, slate, lintel, cornice, roofs, sky, shop } = FRONTAGE;
@@ -51,13 +51,16 @@ function entry({ band, panel, point }, x, span, { mass, hooded = true } = {}) {
 
 /** The Monticello hotel. Two angled room wings sit well back from the
  * ballroom roof. Only the pale central core reaches the mapped 47.8 m. */
-function hotel(mass, { ring, top }, formwork, panes, decks) {
+function hotel(mass, { ring, top }, formwork, brick, panes, decks) {
   const { hotelGlass, bronze, silver, precast } = FRONTAGE;
-  // Balance the warm timber imprint with the pale aggregate used
-  // on the core and the solid ends of the ballroom.
+  // The Auto Row survey records painted brick on the lift tower and
+  // convention wings. Keep the exposed concrete on the structural returns.
   const pale = new THREE.Color(FRONTAGE.exchangeStone).multiplyScalar(1.65);
+  const paint = new THREE.Color(lintel).multiplyScalar(1.16);
+  const veneer = (a, b, base, high, offset = 0) =>
+    brickFace(brick, a, b, high, paint, base, { offset, rise: base });
   const darkBronze = new THREE.Color(bronze).multiplyScalar(0.52);
-  const lobby = 10.8, shoulder = 16.94, eaves = top - 6.54;
+  const lobby = 10.8, shoulder = 17.84, eaves = top - 7.48;
   // Keep the surveyed plinth at grade. The curtain wall curves back
   // between the two end pavilions, leaving a stone terrace at its foot.
   const plinth = 3.14, crown = lobby + 2.24;
@@ -507,9 +510,21 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
       const wing = wall(mass, point(a, 0.48), point(b, 0.48));
       band(a, b, 3.42, lobby, 0.47, cornice);
       ribbon(wall(mass, point(a), point(b)), (b - a) / 2, 5.6);
-      brickFace(formwork, wing.point(0), wing.point(wing.w), lobby, pale, 3.58, { scale: 1.32 });
+      // The two solid wings frame the glazed entrance. Set the upper
+      // wall back behind a continuous projecting brick belt, returning
+      // the parapet into the ends of the taller glass block.
+      veneer(wing.point(0), wing.point(wing.w), 3.58, 5.53);
       wing.band(0, wing.w, 5.53, 5.7, 0.1, lintel);
-      wing.band(0, wing.w, lobby, lobby + 0.19, 0.24, cornice, -0.52);
+      const breaks = east ? [0, 3.4, wing.w - 4.6, wing.w] : [0, 4.6, wing.w - 3.4, wing.w];
+      for (let j = 0; j < 3; j++) {
+        const l = breaks[j], r = breaks[j + 1];
+        const inner = east ? j === 0 : j === 2;
+        const height = lobby + (inner ? 0.32 : j === 1 ? 0.72 : 1.06);
+        const out = j === 1 ? 0.06 : 0.43;
+        wing.band(l, r, 5.7, height, out, lintel, -0.74);
+        veneer(wing.point(l, out), wing.point(r, out), 5.7, height, l);
+        wing.band(l, r, height, height + 0.14, out + 0.1, slate, -0.87);
+      }
       return;
     } else if (i === 8 || i === 11) {
       // The ballroom has two solid end pavilions. Wrap the pale
@@ -525,12 +540,12 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
         band(a, b, h, h + 0.17, 0.31, slate, -0.41);
         const edge = eastEnd ? a : b - 0.18;
         band(edge, edge + 0.18, h, h + 0.17, -0.41, slate, -reach);
-        brickFace(formwork, point(a), point(b), 5.32, pale, plinth, { scale: 1.32 });
+        veneer(point(a), point(b), plinth, 5.32, a);
         // The upper panels stand proud of the lower wall, casting
         // a continuous reveal above the canopies.
         band(a, b, 5.32, 5.55, 0.11, cornice);
         band(a, b, 5.55, h, 0.19, lintel);
-        brickFace(formwork, point(a, 0.19), point(b, 0.19), h, pale, 5.55, { scale: 1.32 });
+        veneer(point(a, 0.19), point(b, 0.19), 5.55, h, a);
         band(a, b, h - 0.3, h, 0.25, lintel);
         band(a, b, 5.55, 5.72, 0.25, lintel);
         const n = Math.ceil((b - a) / 2.9);
@@ -545,18 +560,18 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
       // Return the stepped ballroom parapet along the parking court.
       // The deeper end projects over the ribbon, clear of the door hood.
       entry(f, w - 6.21, 4.44);
-      brickFace(formwork, point(0), point(w), 5.55, pale, plinth, { scale: 1.32 });
+      veneer(point(0), point(w), plinth, 5.55);
       band(0, w, 5.32, 5.55, 0.11, cornice);
       for (const [a, b, h, out] of [[0, 4.25, lobby + 0.22, 0.19], [4.25, w - 9, lobby + 0.82, 0.52],
         [w - 9, w, lobby + 0.22, 0.19]]) {
         band(a, b, 5.55, h, out, lintel, -0.58);
-        brickFace(formwork, point(a, out), point(b, out), h, pale, 5.55, { scale: 1.32 });
+        veneer(point(a, out), point(b, out), 5.55, h, a);
         band(a, b, 5.55, 5.72, out + 0.06, lintel);
         band(a, b, h, h + 0.17, out + 0.12, slate, -0.61);
       }
       return;
     } else if (i === 7) {
-      brickFace(formwork, point(0), point(w), lobby, pale, plinth, { scale: 1.32 });
+      veneer(point(0), point(w), plinth, lobby);
       band(0, w, 5.53, 5.72, 0.23, lintel);
       entry(f, 6.21, 4.44);
     } else {
@@ -607,7 +622,7 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
   // The room wings sit just behind the folded face of the concrete
   // core. Measure every setback normal to the same pair of facades.
   const at = (x, back) => [-35.6 + 0.97 * x - 0.243 * back, -238 - 0.243 * x - 0.97 * back];
-  const rake = 0.415, scale = Math.hypot(1, rake);
+  const rake = 0.466, scale = Math.hypot(1, rake);
   const vee = (x, d) => at(x, d + rake * Math.abs(x));
   const plate = (left, right, front, rear) => {
     const inset = (rear - front) * rake / (1 + rake ** 2);
@@ -616,9 +631,11 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
   };
   // The low glazed belt reaches the ends of the podium. Set the room
   // floors back on all four faces, leaving a deeper ledge on the east.
-  const shaft = 10.24, rooms = 8;
-  const wings = plate(32.68, 34.46, 13.82, 32.54);
-  const skirt = plate(34.82, 37.08, 11.14, 34.32);
+  const shaft = 9.84, rooms = 8;
+  const nose = 8.9, beltFront = 10.14, wingFront = 12.92, plantFront = 15.78;
+  const ridge = eaves + 3.24;
+  const wings = plate(33.12, 34.78, wingFront, 32.54);
+  const skirt = plate(34.82, 37.08, beltFront, 34.32);
   const well = eaves - 1.24;
   // Cut the two membrane decks on the valley. Each half has seams
   // parallel to its own eaves and a continuous folded coping.
@@ -667,7 +684,7 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
       const l = i === 4 ? cut : 0, r = i === 3 ? w - cut : w;
       // Return the roof upstand all the way to the concrete core.
       if (!belt) band(l - 0.08, r + 0.08, deck, cap, 0, slate, -0.32);
-      const bays = i === 3 || i === 4 ? (belt ? 8 : 7) : Math.round((r - l) / 3.74);
+      const bays = i === 3 || i === 4 ? (belt ? 9 : 8) : Math.round((r - l) / 3.28);
       // Tie the reflected colour to the plane of each wing. The
       // shadow beneath the room stack runs continuously round the belt.
       const shade = glazing[i % glazing.length];
@@ -680,11 +697,20 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
       for (let j = 0; j < bays; j++) {
         const x = l + j * pitch;
         if (belt) {
-          // The tall lower tier is a continuous glazed gallery, with
-          // a bronze spandrel above the full-height lights.
-          panes.panel(point(x), point(x + pitch), base + 0.84, cap - 0.93, hotelGlass[0], 0.07, skyTint);
-          panel(x, x + pitch, base + 0.14, base + 0.76, shade, 0.09, aprons);
-          panel(x, x + pitch, cap - 0.86, cap - 0.48, aprons, 0.09);
+          // Three separate lights per bay on the projecting storey.
+          // A transom separates the narrower opening lights from the
+          // deep upper panes. Carry both bands around the outer ends.
+          const rail = base + 2.64;
+          for (let k = 0; k < 3; k++) {
+            const a = x + k * pane, b = a + pane;
+            const reflection = glazing[(i + j + k) % glazing.length];
+            panes.panel(point(a), point(b), base + 0.84, rail, shade, 0.08, glow);
+            panes.panel(point(a), point(b), rail + 0.14, cap - 0.93, reflection, 0.09, skyTint);
+          }
+          panel(x, x + pitch, rail, rail + 0.14, darkBronze, 0.14);
+          panel(x, x + pitch, base + 0.14, base + 0.76, aprons, 0.09, glow);
+          panel(x, x + pitch, cap - 0.93, cap - 0.48, aprons, 0.09);
+          band(x + pane, x + 2 * pane, rail + 0.14, rail + 0.71, 0.16, FRONTAGE.tires);
         } else {
           const left = x + pane, right = left + pane;
           const tint = glazing[(j + i) % glazing.length];
@@ -701,6 +727,7 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
             }
             panel(left, right, sill, vent, FRONTAGE.tires, 0.036);
             band(left, right, vent - 0.064, vent, 0.19, darkBronze);
+            panel(x, x + pitch, head - 0.04, head, darkBronze, 0.132);
           }
         }
         for (const t of [x + pane, x + 2 * pane]) band(t - 0.043, t + 0.043, base, cap, 0.22, darkBronze);
@@ -727,16 +754,27 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
   // The broad pale prow has a sharper fold than the room wings.
   // Bring its apex forward over the bowed gallery. The two returns
   // meet the lower glazing before continuing up past the roof wells.
-  const core = [at(-shaft, 25.4), at(shaft, 25.4), vee(shaft, 10.84),
-    at(0, 6.66), vee(-shaft, 10.84)];
+  const core = [at(-shaft, 25.4), at(shaft, 25.4), vee(shaft, nose),
+    at(0, 3.46), vee(-shaft, nose)];
   mass.block(core, { base: lobby, top, tone: lintel, roof: roofs[0] });
   roofSheets(decks, core, top + 0.024, 0);
-  around(mass, core, ({ w, band, panel, point }) => {
-    const skin = brickPanel(top - lobby, w, pale, { scale: 0.72 }).rotateZ(Math.PI / 2);
-    const [x, z] = point(w / 2, 0.017), [a, b] = point(0, 0.017);
-    formwork.add(skin, x, (top + lobby) / 2, z, Math.atan2(z - b, a - x));
-    for (let y = shoulder; y < top - 0.5; y += (eaves - shoulder) / rooms) {
-      panel(0, w, y - 0.042, y, cornice, 0.036);
+  // Run the courses level across the fold. The two returns disappear
+  // into the glass at different depths above and below the setback.
+  let course = 0;
+  around(mass, core, ({ w, band, point }, i) => {
+    if (i === 0) {
+      veneer(point(0), point(w), eaves, top);
+    } else if (i === 2 || i === 3) {
+      veneer(point(0), point(w), crown, top, course);
+      course += w;
+    } else {
+      for (const [base, high, span] of [
+        [crown, shoulder, beltFront - nose], [shoulder, eaves, wingFront - nose],
+        [eaves, ridge, plantFront - nose], [ridge, top, w],
+      ]) {
+        const start = i === 1 ? w - span : 0;
+        veneer(point(start), point(start + span), base, high, start);
+      }
     }
     band(-0.04, w + 0.04, top - 0.42, top - 0.21, 0.09, cornice);
     band(-0.07, w + 0.07, top - 0.21, top + 0.12, 0.24, lintel, -0.25);
@@ -761,14 +799,13 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
   // Fold the lower mechanical gallery around the three rear
   // faces of the shaft. The two shoulders seen from Scope stay solid,
   // with the louvres turned towards the loop and the open roof wells.
-  const plant = plate(21.68, 22.76, 15.78, 29.84);
-  const hood = [...plant.slice(0, 4), vee(shaft, 15.78), core[1], core[0], vee(-shaft, 15.78), plant[5]];
-  const ridge = eaves + 2.72;
+  const plant = plate(21.24, 22.32, plantFront, 29.84);
+  const hood = [...plant.slice(0, 4), vee(shaft, plantFront), core[1], core[0], vee(-shaft, plantFront), plant[5]];
   mass.block(hood, { base: well, top: ridge, tone: lintel, roof: roofs[1] });
   roofSheets(decks, hood, ridge + 0.024, 3, 0.82);
   around(mass, hood, ({ w, point, band, panel }, i) => {
     if (i >= 4 && i <= 6) return;
-    brickFace(formwork, point(0), point(w), ridge, pale, well);
+    veneer(point(0), point(w), well, ridge);
     if (i !== 3 && i !== 7) {
       const vents = Math.floor(w / 3.3);
       for (let j = 0; j < vents; j++) {
@@ -927,7 +964,7 @@ export class Brambleton {
   }
 
   add(b, shops, streetBrick, panes, decks) {
-    if (b.id === 407402442) hotel(this.mass, b, shops.formwork, panes, decks);
+    if (b.id === 407402442) hotel(this.mass, b, shops.formwork, streetBrick, panes, decks);
     else if (b.id === 407246844) youngSchool(this.mass, this.brickwork, panes, decks, b);
     else if (b.id === 407246854) communityCenter(this.mass, streetBrick, panes, decks, b);
     else if (b.id === 407402449) busTerminal(shops, b.ring, panes, decks);
