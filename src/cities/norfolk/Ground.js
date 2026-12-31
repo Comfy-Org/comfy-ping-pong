@@ -626,6 +626,8 @@ export class Ground {
       }
       const walls = b.id === parishId ? parishFootprint(b.ring) :
         b.id === bankId ? bankFootprint(b.ring) :
+        // Only the two columns of the Brambleton pickup roof reach grade.
+        b.id === 407403104 ? [...b.ring.slice(0, 3), ...b.ring.slice(5)] :
         b.id === 407402930 ? hotelFootprint(b.ring) : bendFootprint(b);
       for (const box of b.id === watersideDeckId ? garageWalls(walls) : strips(walls)) {
         if (!inSquare(box)) continue;
