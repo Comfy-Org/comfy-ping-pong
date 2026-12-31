@@ -19,14 +19,18 @@ function stone(formwork, f, l, r, bottom, top, depth, columns, rows = 1, back = 
   const angle = Math.atan2(z1 - z0, x0 - x1);
   for (let j = 0; j < columns; j++) for (let i = 0; i < rows; i++) {
     const x = l + (j + 0.5) * width, y = bottom + (i + 0.5) * height;
-    const w = width - 0.027, h = height - 0.027;
+    const w = width - 0.034, h = height - 0.034;
     f.band(x - w / 2, x + w / 2, y - h / 2, y + h / 2, depth, precast, depth - 0.1);
     // Take the fine aggregate between two seams of the shared cast
     // surface. Run its grain along the bed, with one cut per slab.
     const slab = brickPanel(w, h, exchangeStone);
-    const { uv } = slab.attributes;
+    const { uv, color } = slab.attributes;
     const cut = Math.floor(3 * x + 5 * y) % 16;
+    // Subtle block-to-block value changes keep the large unbroken
+    // panels legible on the shaded side of Charlotte.
+    const value = 0.95 + (cut % 5) * 0.025;
     for (let k = 0; k < uv.count; k++) {
+      color.setXYZ(k, color.getX(k) * value, color.getY(k) * value, color.getZ(k) * value);
       const across = uv.getY(k) ? 0.86 : 0.16;
       uv.setXY(k, (cut + across) / 16, uv.getX(k) + y);
     }
@@ -38,8 +42,11 @@ function stone(formwork, f, l, r, bottom, top, depth, columns, rows = 1, back = 
 // Recessed bronze frames, continuous vertical fins and a single
 // reflection across each light. The tallest panes belong to the studio.
 function screen(glass, f, l, r, base, head, cols, rows, projection = 0.14) {
-  const dx = (r - l) / cols, dy = (head - base) / rows;
+  const dx = (r - l) / cols;
   const high = head - base > 5;
+  // A narrow row of transoms runs under the cantilever. The stair
+  // lights instead divide evenly at each of the projecting shelves.
+  const level = i => rows === 2 && i === 1 ? head - 0.62 : base + (head - base) * i / rows;
   f.panel(l, r, base, head, bronze, 0.028);
   for (let j = 0; j <= cols; j++) {
     const x = l + j * dx;
@@ -47,13 +54,13 @@ function screen(glass, f, l, r, base, head, cols, rows, projection = 0.14) {
     f.panel(x - 0.026, x + 0.026, base, head, silver, projection + 0.008);
     if (j === cols) break;
     for (let i = 0; i < rows; i++) {
-      const y = base + i * dy, k = i + j * 3;
-      glass.panel(f.point(x + 0.046), f.point(x + dx - 0.046), y + 0.043, y + dy - 0.043,
-        high ? officeGlass[k % 2] : windows[2], 0.055, i === rows - 1 ? officeGlass[2] : sky);
+      const k = i + j * 3;
+      glass.panel(f.point(x + 0.046), f.point(x + dx - 0.046), level(i) + 0.043, level(i + 1) - 0.043,
+        high ? officeGlass[k % 2] : windows[2], 0.055, i === rows - 1 ? officeGlass[0] : sky);
     }
   }
   for (let i = 1; i < rows; i++) {
-    const y = base + dy * i;
+    const y = level(i);
     f.band(l, r, y - 0.055, y + 0.055, high ? 0.18 : 0.096, slate);
   }
 }
@@ -76,8 +83,17 @@ function gallery(mass, { formwork, glass }, f, openings, depth, start = 0) {
     stone(formwork, f, left, right, beds[0], beds[1], depth, 3);
     stone(formwork, f, left, right, beds[2], beds[3], depth - 0.14, 3);
     stone(formwork, f, left, right, beds[4], beds[5], depth, 3);
+    // The pale stone folds into both deep reveals before the bronze
+    // liner begins. Stop the returns at the recessed middle spandrel.
+    const inset = Math.max(0.08, depth - 0.79);
     for (const y of [beds[1], beds[3]]) {
-      const inset = depth - 0.52;
+      const front = y === beds[1] ? depth : depth - 0.14;
+      const rear = inset + 0.16;
+      for (const [x, side] of [[left, 1], [right, -1]]) {
+        const a = f.point(x, front), b = f.point(x, rear);
+        brickFace(formwork, side > 0 ? a : b, side > 0 ? b : a, y + 1.35,
+          exchangeStone, y, { scale: 1.8, rise: y });
+      }
       f.band(left, right, y, y + 1.35, inset, bronze);
       for (let j = 0; j < 3; j++) {
         const a = left + pitch * j;
@@ -91,60 +107,74 @@ function gallery(mass, { formwork, glass }, f, openings, depth, start = 0) {
       const sill = d => f.rect(left, right, d, inset);
       f.band(left, right, y, y + 0.057, nose, cornice, inset);
       mass.loft(sill(nose), sill(inset + 0.11), y + 0.057, y + 0.12, silver, { cap: true });
-      f.band(left, right, y + 1.25, y + 1.35, depth - 0.18, bronze, inset);
+      f.band(left, right, y + 1.25, y + 1.35, front - 0.07, bronze, inset);
       for (const x of [left, right - 0.08])
-        f.band(x, x + 0.08, y + 0.08, y + 1.25, depth - 0.19, slate, inset);
+        f.band(x, x + 0.08, y + 0.08, y + 1.25, rear, slate, inset);
     }
     edge = right;
   }
   pier(edge, f.length);
 }
 
-// A folded blue-grey screen rises behind the stone. The exposed
-// lower hem steps over the low lobby roof between the two high wings.
-function attic(mass, decks, ring, top, base = 13.34) {
-  mass.block(ring, { base, top: top - 0.44, tone: slate, roof: roofs[1], edges: false, soffit: true });
-  roofSheets(decks, ring, top - 0.427, 0, 1.94);
-  around(mass, ring, ({ band, panel, length }) => {
+// One light membrane runs behind the stair blade. Follow the two
+// jogs of the garden wall and turn the blue fascia over the glass
+// corner. Mitre all the offsets, including the two internal corners.
+function attic(mass, decks, bank) {
+  const { point, length: w } = bank;
+  const top = 16.86, roof = top - 0.48;
+  const rim = d => [
+    point(0.12 - d, 0.34 + d), point(w + 0.26 + d, 0.34 + d),
+    point(w + 0.26 + d, -19.03 - d), point(34.72 - d, -19.03 - d),
+    point(34.72 - d, -17.48 - d), point(21.77 + d, -17.48 - d),
+    point(21.77 + d, -18.57 - d), point(19.21 - d, -18.57 - d),
+    point(19.21 - d, -17.48 - d), point(0.12 - d, -17.48 - d),
+  ];
+  const shell = rim(0);
+  mass.block(shell, { base: 14.72, top: roof - 0.018, tone: slate, edges: false, soffit: true });
+  roofSheets(decks, shell, roof, 0, 4.22);
+  const course = (outer, inner, low, high, tone, cap) =>
+    mass.block(rim(outer), { holes: [rim(inner).reverse()], base: low, top: high,
+      tone, roof: cap, edges: false, soffit: true });
+  course(0.026, -0.21, roof - 0.026, top - 0.086, silver, silver);
+  course(0.14, -0.27, top - 0.086, top, slate, silver);
+  course(0.155, -0.286, top, top + 0.055, silver, lintel);
+  around(mass, shell, ({ band, panel, length }) => {
     const n = Math.ceil(length / 2.22);
-    const hem = Math.max(14.78, base + 0.06);
-    band(0, length, top - 0.46, top, 0.028, slate, -0.19);
-    band(-0.08, length + 0.08, hem - 0.08, hem, 0.085, recess, -0.06);
     for (let i = 0; i < n; i++) {
-      const l = i * length / n, r = (i + 1) * length / n;
-      band(l + 0.012, r - 0.012, hem, top - 0.12, 0.068, slate);
-      panel(l + 0.012, r - 0.012, hem, top - 0.12, officeGlass[0], 0.077, officeGlass[1]);
+      const l = i * length / n + 0.014, r = (i + 1) * length / n - 0.014;
+      band(l, r, 14.79, top - 0.12, 0.068, slate);
+      panel(l, r, 14.79, top - 0.12, officeGlass[0], 0.077, officeGlass[1]);
     }
-    band(-0.12, length + 0.12, top - 0.12, top, 0.13, slate, -0.25);
-    band(-0.16, length + 0.16, top, top + 0.055, 0.16, silver, -0.28);
   });
+  roofPlant(mass, bank, roof);
 }
 
-// On the south roof the paired fans and the longer panelled cabinet
-// stand on a single raised curb. Keep the lower cross-roof unobstructed.
+// The paired fans and the long cabinet share a high slatted screen.
+// Leave a service passage between the screen and the entrance blade.
 function roofPlant(mass, bank, roof) {
   const { band, rect } = bank;
   const base = roof + 0.28, top = base + 1.68;
   band(3.86, 16.8, roof, base - 0.09, -5.82, slate, -11.68);
   band(3.74, 16.92, base - 0.09, base, -5.71, silver, -11.79);
   for (const depth of [7.4, 10.1]) airBank(mass, bank, 6.68, depth, base, 2);
-
-  const housing = rect(9.3, 16.58, -6.15, -11.35);
-  mass.block(housing, { base, top, tone: recess, edges: false });
-  around(mass, housing, ({ length, band }, side) => {
-    const count = side % 2 ? 4 : 6;
-    const pitch = length / count;
-    for (let i = 0; i < count; i++) {
-      const l = i * pitch + 0.019, r = (i + 1) * pitch - 0.019;
-      if (side === 3 || (side === 0 && i < 2)) {
-        for (let j = 0; j < 8; j++) {
-          const y = base + 0.15 + j * 0.178;
-          band(l, r, y, y + 0.086, 0.089, silver);
-        }
-      } else band(l, r, base + 0.083, top - 0.08, 0.064, silver);
+  around(mass, rect(3.87, 16.81, -5.83, -11.67), ({ length, band, panel }) => {
+    const bays = Math.round(length / 1.48);
+    band(0, length, base + 0.12, top + 0.28, 0, slate, -0.1);
+    for (let i = 0; i < bays; i++) {
+      const l = length * i / bays, r = length * (i + 1) / bays;
+      band(l, l + 0.061, base, base + 0.24, 0.032, slate, -0.074);
+      band(l, r - 0.032, base + 0.24, top + 0.25, 0.058, silver);
+      for (let j = 1; j < 8; j++) {
+        const x = l + j * (r - l) / 8;
+        panel(x - 0.014, x + 0.014, base + 0.24, top + 0.25, roofs[1], 0.061);
+      }
     }
-    band(-0.11, length + 0.11, top - 0.08, top + 0.045, 0.11, lintel, -0.16);
+    band(-0.09, length + 0.09, top + 0.25, top + 0.34, 0.09, lintel, -0.13);
   });
+
+  // Only the lid is exposed above the screen.
+  band(9.3, 16.58, base, top, -6.15, recess, -11.35);
+  band(9.19, 16.69, top - 0.08, top + 0.045, -6.04, lintel, -11.46);
   band(9.35, 16.53, top, top + 0.05, -6.2, roofs[2], -11.3);
   for (let j = 1; j < 6; j++) {
     const x = 9.3 + j * 7.28 / 6;
@@ -237,11 +267,10 @@ export function artsCentre(mass, { ring }, surfaces) {
   const entry = [ring[0], point(13.38), point(13.38, -1.56), point(20.86, -1.56),
     point(20.86), ...ring.slice(1)];
   mass.block(entry, { top: 3.43, tone: precast, edges: false });
-  const inset = -0.56;
+  const inset = -0.94;
   const shell = [ring[0], point(13.38), point(13.38, inset), point(20.86, inset),
     point(20.86), ...ring.slice(1)];
-  mass.block(shell, { base: 3.43, top: 13.43, tone: recess, roof: roofs[1], edges: false });
-  roofSheets(decks, shell, 13.45, 0);
+  mass.block(shell, { base: 3.43, top: 14.72, tone: recess, roof: roofs[1], edges: false });
   around(mass, entry, (f, i) => {
     if (i !== 2) f.band(0, f.length, 0, 0.45, 0.084, cornice);
   });
@@ -285,7 +314,7 @@ export function artsCentre(mass, { ring }, surfaces) {
   band(13.38, 20.86, 3.19, 3.43, 0.77, bronze, -1.77);
   band(13.38, 20.86, 3.39, 3.47, 0.84, silver, -1.77);
 
-  // The stair blade rises clear of both roof wells. Return the pale
+  // The stair blade rises through the continuous roof. Return the pale
   // stone down to the plinth alongside the recessed entrance.
   stone(formwork, bank, 20.86, 23.18, 0.45, 3.43, 0.13, 1, 2);
   stone(formwork, bank, 20.86, 23.18, 3.43, 18.76, 1.65, 1, 5, -4.35);
@@ -293,13 +322,21 @@ export function artsCentre(mass, { ring }, surfaces) {
   bank.panel(21.47, 21.68, 4.42, 17.97, slate, 1.687);
   screen(glass, bank, 23.18, w, 0.84, 3.32, 12, 2);
 
-  // The studio window fills the stone frame. Set the whole curtain
-  // forward of the backing wall, leaving a shallow bronze reveal.
+  // Set the curtain well behind the heavy stone frame. Return the
+  // warm metal around the glass, under the projecting head and sill.
   const left = 24.25, right = w - 1.07, sill = 4.51, head = 12.83;
   for (const [a, b] of [[23.18, left], [right, w]]) stone(formwork, bank, a, b, 3.33, 14.72, 1.52, 1, 5);
   stone(formwork, bank, left, right, 3.33, sill, 1.52, 6);
   stone(formwork, bank, left, right, head, 14.72, 1.52, 6);
-  const plane = 0.93;
+  const plane = 0.32;
+  for (const x of [left, right - 0.095]) {
+    band(x, x + 0.095, sill, head, 1.33, bronze, plane);
+    band(x, x + 0.095, sill, head, 1.36, cornice, 1.33);
+  }
+  band(left, right, head - 0.17, head, 1.36, bronze, plane);
+  band(left, right, sill, sill + 0.1, 1.36, bronze, plane);
+  mass.loft(bank.rect(left, right, 1.36, plane), bank.rect(left, right, plane + 0.22, plane),
+    sill + 0.1, sill + 0.18, cornice, { cap: true });
   const studio = face(mass, point(left, plane), point(right, plane));
   const pitch = studio.length / 10;
   band(left, right, sill, head, plane, bronze);
@@ -317,27 +354,28 @@ export function artsCentre(mass, { ring }, surfaces) {
     const y = sill + (head - sill) * i / 4;
     studio.band(0, studio.length, y - 0.052, y + 0.052, 0.16, bronze);
   }
-  for (const y of [sill, head - 0.18]) band(left, right, y, y + 0.18, 1.36, precast, plane);
-  for (const x of [left, right - 0.15]) band(x, x + 0.15, sill + 0.17, head - 0.17, 1.33, precast, plane);
 
   // Charlotte Street. Return the stone surround past the corner,
   // leaving the taller glass stair legible from the Hall steps.
   const end = north.length;
   screen(glass, north, 0, end, 0.8, 3.33, 11, 2);
   north.band(-1.52, end, 3.33, 3.43, 0.23, slate);
-  gallery(mass, surfaces, north, [[1.89, 6.34], [8.84, end - 2.05]], 1.12, -1.52);
+  gallery(mass, surfaces, north, [[1.89, 6.34], [8.84, end - 2.05]], 1.36, -1.52);
+  // Close the underside of the cantilever up to the narrow plinth
+  // over the windows. Fold the bronze drip around the street corner.
+  north.band(-1.52, end, 3.365, 3.43, 1.36, bronze, 0.23);
+  north.band(-1.52, end, 3.328, 3.365, 1.33, slate, 1.22);
+  const west = face(mass, north.point(-1.52, 0), north.point(-1.52, 1.36));
+  stone(formwork, west, 0, west.length, 3.43, 14.72, 0.018, 1, 5, -0.14);
+  const cheek = face(mass, north.point(end, 1.36), north.point(end, 0));
+  stone(formwork, cheek, 0, cheek.length, 3.43, 14.72, 0.102, 1, 5);
+
   // Return the stair glazing around the exposed east corner.
   // Keep the metal shelves above the narrow Charlotte walk.
   const turn = face(mass, ring[4], ring[5]);
   festivalCorner(mass, north, bank, doors, stair, turn, studio);
   screen(glass, stair, 0, stair.length, 0.48, 14.89, 3, 7);
   screen(glass, turn, 0, turn.length, 0.48, 14.89, 4, 7);
-  for (let i = 1; i <= 7; i++) {
-    const y = 0.48 + i * (14.89 - 0.48) / 7;
-    const overhang = i === 1 ? 0.12 : 0.68;
-    stair.band(-0.12, stair.length + overhang, y - 0.09, y + 0.065, overhang, slate);
-    turn.band(0, turn.length, y - 0.09, y + 0.065, overhang, slate);
-  }
   // Carry the glazed corner into a folded metal crown, with a continuous
   // soffit over both faces instead of a separate box on top of the stair.
   stair.band(0, stair.length, 13.43, 14.82, -0.02, slate, -6.31);
@@ -369,19 +407,5 @@ export function artsCentre(mass, { ring }, surfaces) {
     stone(formwork, cheek, 0, cheek.length, 0.45, 14.72, 0.14, 1, 5);
   }
 
-  // Spring the projecting crown from the top shelf, clear of the
-  // corner glass. Close the exposed step down to the lobby deck.
-  const southRoof = 16.86;
-  band(16.58, 20.75, 13.43, 14.72, -3.26, slate, -4.35);
-  attic(mass, decks, [point(-0.39, 0.42), point(16.58, 0.42),
-    point(16.58, -3.26), point(20.75, -3.26), point(20.75, -17.48), point(0.46, -17.48)], southRoof, 14.72);
-  roofPlant(mass, bank, southRoof - 0.427);
-  attic(mass, decks, bank.rect(20.75, 23.27, -4.36, -17.48), 15.38);
-  // Cap the stair separately. The high studio setback exposes the
-  // limestone shoulder along Charlotte instead of covering the turn.
-  attic(mass, decks, [point(23.27, 0.26), point(w + 0.32, 0.26),
-    point(w + 0.32, -14.38), point(34.72, -14.38), point(34.72, -17.38),
-    point(23.27, -17.38)], 16.43);
-  attic(mass, decks, [ring[3], ring[4], ring[5], point(34.72, -14.38),
-    point(w + 0.32, -14.38), point(w + 0.32, -15.38)], 15.51, 14.85);
+  attic(mass, decks, bank);
 }

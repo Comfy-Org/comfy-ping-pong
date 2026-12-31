@@ -628,7 +628,7 @@ export function festivalCorner(mass, north, bank, doors, stair, turn, studio) {
   const end = bank.length - 1.07;
   studioLights(bank, 24.25, end);
   studioBase(mass, bank, 23.18, bank.length, 12, 0.84, 1.52, 3.33);
-  studioBase(mass, north, 0, north.length, 11, 0.8, 0.87, 3.43);
+  studioBase(mass, north, 0, north.length, 11, 0.8, 1.22, 3.365);
   soffit(bank, 13.38, 20.86, 0.77, -1.21, 3.19, 7);
   doorPair(doors, doors.length / 2, doors.length / 6, 0.055, 2.53, 0.035);
 
@@ -643,12 +643,30 @@ export function festivalCorner(mass, north, bank, doors, stair, turn, studio) {
       studio.band(x - 0.126, x + 0.126, y - 0.044, y + 0.044, 0.29, silver, 0.15);
     }
   }
-  // Metal sun shelves wrap the glazed stair. Taper their
-  // brackets back to the vertical rails below each projecting nose.
+  // Both folded sunshades meet on the bisector of the two mapped
+  // faces. Taper the blade towards the silver nose, keeping the first
+  // transom shallow where it passes over the walk.
+  const w = stair.length;
+  const [x, z] = stair.point(w), [a, b] = stair.point(w, 1), [u, v] = turn.point(0, 1);
+  const divisor = 1 + (a - x) * (u - x) + (b - z) * (v - z);
+  const mitre = d => [x + d * (a + u - 2 * x) / divisor, z + d * (b + v - 2 * z) / divisor];
+  for (let i = 1; i <= 7; i++) {
+    const y = 0.48 + i * (14.89 - 0.48) / 7;
+    const lip = i === 1 ? 0.17 : 0.84;
+    for (const span of [
+      d => [stair.point(-0.08, d), mitre(d)],
+      d => [mitre(d), turn.point(turn.length, d)],
+    ]) {
+      const strip = (front, back) => [...span(front), ...span(back).reverse()];
+      mass.loft(strip(lip - 0.07, 0), strip(lip, 0), y - 0.094, y + 0.046,
+        slate, { cap: true, soffit: true });
+      const nose = strip(lip + 0.023, lip - 0.05);
+      mass.loft(nose, nose, y - 0.032, y + 0.041, silver, { cap: true, soffit: true });
+    }
+  }
   for (const [f, bays] of [[stair, 3], [turn, 4]]) {
     for (let i = 2; i <= 7; i++) {
       const y = 0.48 + i * (14.89 - 0.48) / 7;
-      f.band(0, f.length + (f === stair ? 0.68 : 0), y - 0.04, y + 0.038, 0.702, silver, 0.67);
       for (let j = 1; j < bays; j++) {
         const x = f.length * j / bays;
         const rib = d => f.rect(x - 0.043, x + 0.043, d, 0.11);

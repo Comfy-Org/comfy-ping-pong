@@ -628,7 +628,19 @@ function festivalDrive(roads, { brick, walks, downtown, borders, landings }, mas
 
   // The two cross paths join the long walk down the glazed stair.
   // End each run at the edge of the next set of flags.
-  const garden = [[115.04, 122.33], [115.26, 131.93], [115.6, 147.38], [115.99, 164.54]];
+  // Fan the garden flags into Charlotte at the glass stair. Cut the
+  // wide end to the two pitches of the through walk and narrow back
+  // to the mapped path before the lawn starts.
+  const garden = [[115.1, 124.85], [115.26, 131.93], [115.6, 147.38], [115.99, 164.54]];
+  const [join] = garden;
+  const apron = (t, d) => {
+    const f = t / 2.52;
+    const x = 115.04 + d * 1.51;
+    const z = 122.33 + (x - 114.92) * (x < 114.92 ? -0.52 / 22.32 : 0.34 / 26.08);
+    return [x + (join[0] + d - x) * f, z + (join[1] - z) * f];
+  };
+  landings.push({ at: apron, length: 2.52, width: 2.4, files: 2 });
+  walks.shape([apron(0, -1.2), apron(0, 1.2), apron(2.52, 1.2), apron(2.52, -1.2)]);
   panels(downtown, garden, 2.4);
   panels(downtown, [[116.8, 147.38], [141.34, 147.33]], 2.4);
   panels(downtown, [[117.19, 164.55], [142, 164.66]], 2.4);
@@ -760,7 +772,8 @@ function crossingGutter(mass, arc, edge, side) {
     return d => at(d * scale);
   });
   if (side < 0) pans.reverse();
-  for (let i = 1; i < pans.length; i++) gutter(mass, pans[i - 1], pans[i]);
+  // Match the dished channels on both streets through the turn.
+  for (let i = 1; i < pans.length; i++) gutter(mass, pans[i - 1], pans[i], true);
 
   if (side > 0) return;
   // The brick table across Charlotte meets the pavilion taper.
