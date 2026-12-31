@@ -598,9 +598,33 @@ export function terminalCourt(roads, { walks, brick, yellow, downtown, borders, 
   });
   sidewalkCurb(mass, stations, 0.32);
   borders.push({ stations, width: 0.32 });
-  // Concrete flares out across the stands. Keep a continuous asphalt
-  // lane through the middle and align the bay paint with the gates.
-  kerbs.shape([p(10, -lip), p(22.2, -9.51), ...platform, p(81.2, -lip)]);
+  // A concrete turning apron fills the gap between the two Granby
+  // drives. Sweep the west end into the boarding line, keeping the
+  // diagonal path into the doors flush beyond the end of the kerb.
+  const sweep = terminalBend(p(12, -12.76), p(19, -12.76), p(24.86, -8.63), 12);
+  const returnEdge = [d => p(2.1, -12.76 - d), ...sweep.map(at => d => at(-d))];
+  const returnStone = returnEdge.slice(0, 8);
+  sidewalkCurb(mass, returnStone, 0.32);
+  borders.push({ stations: returnStone, width: 0.32 });
+  const apronEdge = returnEdge.slice(0, -1).map(at => at(0));
+  kerbs.shape([p(2.1, -lip), ...apronEdge, ...platform, p(81.2, -lip)]);
+  // Pick up the expansion joints of the long concrete pour. End
+  // each joint at the gutter or the asphalt, clear of the bay stripes.
+  const joint = (a, b) => {
+    const { length, rect } = face(mass, a, b);
+    mass.block(rect(0, length, 0.024, -0.024), { top: 0.012, tone: FRONTAGE.slate,
+      roof: FRONTAGE.slate, edges: false });
+  };
+  const station = ([x, z]) => ((x - start[0]) * (turn[0] - start[0]) +
+    (z - start[1]) * (turn[1] - start[1])) / lane.length;
+  for (const a of [p(5.2, -12.7), p(10.4, -12.7), sweep[3](0.06), sweep[8](0.06)]) {
+    joint(a, p(station(a), -lip));
+  }
+  joint(p(2.1, -7.26), p(21.2, -7.26));
+  for (let i = 0; i < 7; i++) {
+    const t = 30.12 + 7.1 * i;
+    joint(p(t, -5.82 + 0.17 * i), p(t, -lip));
+  }
   // Follow the boarding curb around both returns with a safety stripe.
   // Stop before the lowered ends where the walk joins the drive.
   const stripe = stations.slice(1, -1);
@@ -609,12 +633,27 @@ export function terminalCourt(roads, { walks, brick, yellow, downtown, borders, 
     const t = 28.6 + i * 7.47;
     yellow.ribbon([p(t, -6.06 + i * 0.18), p(t - 2.85, -1.2)], 0.12, false);
   }
-  const outer = [...bend(p(6, lip), p(9, lip), p(12, 4.1)),
-    ...bend(p(13, 4.7), p(15, 5.85), p(19, 5.87)),
-    ...bend(p(66, 6.11), p(70, 6.14), p(74, 4.65)),
+  const outerTurn = [...bend(p(66, 6.11), p(70, 6.14), p(74, 4.65)),
     ...bend(p(77, 3.51), p(80, lip), p(82, lip))];
+  const outer = [...bend(p(6, lip), p(9, lip), p(12, 4.1)),
+    ...bend(p(13, 4.7), p(15, 5.85), p(19, 5.87)), ...outerTurn];
   asphalt.shape([...outer, p(82, 0), p(6, 0)]);
   curb(outer, kerbs, mass);
+  // Continue the concrete hardstand around the outside of the bend.
+  // The existing parking row ends at the Granby service aisle. Keep
+  // the back of the pour flush with that aisle and the return drive.
+  const hardstand = round([p(35.31, 5.95), ...outerTurn,
+    [...p(82, 16.4), 2.4], [...p(75, 18.6), 2.6], p(35.31, 18.6)]);
+  kerbs.shape(hardstand);
+  for (let i = 1; i <= 6; i++) {
+    const t = 35.31 + i * 4.64;
+    joint(p(t, 6.28), p(t, 18.56));
+  }
+  for (const i of [2, 6, 9]) {
+    const a = outerTurn[i];
+    joint(a, p(station(a), i === 9 ? 17.84 : 18.56));
+  }
+  for (const d of [10.24, 14.42]) joint(p(35.31, d), p(81.96, d));
   // Round the asphalt into Monticello without raising a curb across
   // its north-south sidewalk.
   const exit = edgeFrame(turn, east).point;
@@ -1061,9 +1100,15 @@ function hotelCourt(roads, avenues, kerbs, asphalt, mass, gardens) {
   const firstBay = [-47.66, -152.21], lastBay = [18.28, -168.74];
   const westGate = crossing([-67.4, -131.5], left, westBend, firstBay);
   const eastGate = crossing([38, -157], right, lastBay, eastBend);
-  const south = round([...westGate.east, [...firstBay, 2.65],
-    [...point(-1.75, 8.44), 2.9], [...point(length + 0.25, 8.44), 3.4],
-    [...lastBay, 2.6], ...eastGate.west]);
+  // Split the lawn edge partway along each straight so the approach
+  // paving stops short of the stalls on the far side of the aisle.
+  const nw = point(-1.75, 8.44), ne = point(length + 0.25, 8.44);
+  const westLip = round([...westGate.east, [...firstBay, 2.65], edgeFrame(firstBay, nw).point(7)]);
+  const eastLip = round([edgeFrame(lastBay, ne).point(7), [...lastBay, 2.6], ...eastGate.west]);
+  const south = round([...westLip, [...nw, 2.9], [...ne, 3.4], ...eastLip]);
+  asphalt.shape([...westLip, aisle[1], ...loop.slice(17, 21).reverse()]);
+  asphalt.shape([...eastLip, ...loop.slice(24, 27).reverse(), aisle[4],
+    edgeFrame(aisle[4], aisle[3]).point(6.6)]);
   // Return to the running lane just beyond the last planted island.
   // Follow its edge to the bend, with the parking apron on the far
   // side of the return. No diagonal join through the driving surface.
@@ -1122,15 +1167,16 @@ function hotelCourt(roads, avenues, kerbs, asphalt, mass, gardens) {
   }
   turf.shape([...south, ...east, [-10.2, -236.76], [-19, -234.3], [-34.6, -222.94], [-49.3, -226.66], [-58.08, -223.68], ...west]);
 
-  arrivalLoop(roads.find(r => r.id === hotelLoop), loop, avenues, kerbs, asphalt, mass);
+  arrivalLoop(roads, loop, avenues, kerbs, asphalt, mass, turf);
 }
 
-function arrivalLoop(circle, loop, avenues, kerbs, asphalt, mass) {
+function arrivalLoop(roads, loop, avenues, kerbs, asphalt, mass, turf) {
   const { grass, walks, brick, borders, landings } = avenues;
   // On the far side of the tower the mapped loop has nineteen chords.
   // Carry a continuous arc through the drop-off, with a stone apron to
   // the two short faces recessed between the guest wings.
   const cx = -48.39, cz = -290.82;
+  const circle = roads.find(r => r.id === hotelLoop);
   const radius = Math.hypot(circle.pts[0][0] - cx, circle.pts[0][1] - cz);
   const arc = (r, start, span, n) => Array.from({ length: n + 1 }, (_, i) => {
     const a = start + span * i / n;
@@ -1155,6 +1201,40 @@ function arrivalLoop(circle, loop, avenues, kerbs, asphalt, mass) {
   const [t0, d0] = toLocal(across.point(0, -3)), [t1, d1] = toLocal(across.point(across.length, -3));
   const aisleAt = d => t0 + (t1 - t0) * (d - d0) / (d1 - d0);
   const end = aisleAt(0) - 0.48;
+  // Across the cross aisle, the paired drives continue to the public
+  // walk. Fit the two lanes and the median to the mapped split, leaving
+  // the whole footway flush where the lanes merge into the street.
+  const forks = [407837854, 407837852].map((id, i) => {
+    const road = roads.find(r => r.id === id);
+    return toLocal(road.pts.at(i ? -1 : 0));
+  });
+  const limit = Math.min(forks[0][0], forks[1][0]);
+  const middle = (forks[0][1] + forks[1][1]) / 2;
+  const tip = aisleAt(middle) + 6.74;
+  const bed = (start, finish, centre, half) => {
+    const r = half * 0.98;
+    const outline = round([[...at(start, centre - half), r], [...at(finish, centre - half), r],
+      [...at(finish, centre + half), r], [...at(start, centre + half), r]]);
+    turf.shape(outline);
+    curb([...outline, outline[0]], kerbs, mass);
+    return outline;
+  };
+  const median = bed(tip, limit - 0.42, middle, 1.24);
+  const flank = side => {
+    const edge = middle + side * 5.39;
+    const start = aisleAt(edge) + 6;
+    // Ease around the ends of the two ranks of parked cars. Each
+    // mouth turns out to the cross aisle on a tangent quarter circle.
+    const bank = Array.from({ length: 11 }, (_, i) => {
+      const a = Math.PI * (10 - i) / 20;
+      return at(start + 2.38 * (1 - Math.sin(a)), edge + side * 2.38 * (1 - Math.cos(a)));
+    });
+    bank.push(at(limit, edge), at(limit + 3.2, edge - side * 0.9));
+    bed(start + 2.38, limit - 0.38, edge + side * 1.01, 0.98);
+    return bank;
+  };
+  const left = flank(-1), right = flank(1);
+  asphalt.shape([...left, ...right.reverse()], [median]);
   for (const side of [-1, 1]) {
     const half = side < 0 ? 5.74 : 5.22, bend = 3.2;
     const turn = Math.asin((half + bend) / (outer + bend));
