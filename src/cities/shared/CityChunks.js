@@ -52,6 +52,10 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * instanceLOD.includeHeight: true measures to the full world-space box when
  * the camera supplies Y. Loading and chunk visibility still use XZ.
  * cullRanges: true trims fixed Mesh and LineSegments batches in each tier.
+ * For very large opaque meshes, cullRanges: 'paged' skips long interior
+ * gaps in the existing buffer using extra draw groups. This keeps source
+ * order and supports shadow casters without rewriting indices. Use only
+ * with plain render hooks and a fixed material (wrapped in a one-item array).
  * Nested LOD objects retain control of their own levels and draw windows.
  * For scattered cameraOnly layers, cullRanges: 'compact' skips interior
  * gaps too. It trades a dynamic index buffer for fewer submitted primitives.
@@ -137,7 +141,8 @@ export class CityChunks {
       midAt, farAt, distantAt, hysteresis, returnHysteresis, distantReturnHysteresis, tiered,
       anchor: tiered || visibleWithin !== Infinity ? { x: 0, z: 0, margin: 0, distance: 0 } : null,
       instanceLOD, perPass: cullInstances === 'perPass', instances: cullInstances || instanceLOD ? new Map() : null,
-      ranges: cullRanges ? new Map() : null, rangeLOD, rangeSize, rangePadding, compact: cullRanges === 'compact',
+      ranges: cullRanges ? new Map() : null, rangeLOD, rangeSize, rangePadding,
+      compact: cullRanges === 'compact', paged: cullRanges === 'paged',
       rangeFilter: typeof cullRanges === 'function' ? cullRanges : null,
       cameraPlane: 0, inCamera: undefined, shadowPlane: 0, sunRevision: undefined, inSun: false,
       inRange: undefined, visible: true, shown: proxy });
@@ -516,7 +521,7 @@ function installTier(manager, c, root, role, sizes, padding) {
   // addStatic already measured single batches. For mixed groups,
   // staticInstances just updated this tier's world matrices.
   if (c.ranges && !c.ranges.has(root)) {
-    const update = installedRanges(root, c.rangeFilter, sizes, c.compact, padding, !!c.instances, c.rangeLOD);
+    const update = installedRanges(root, c.rangeFilter, sizes, c.compact, padding, !!c.instances, c.rangeLOD, c.paged);
     if (update) c.ranges.set(root, update);
   }
 }

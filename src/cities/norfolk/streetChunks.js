@@ -658,12 +658,12 @@ export function streetChunks(street, shadows, benches, mass) {
       rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 32, 128, geometry.index?.array),
       build: ({ buildTowerGlass }, panes) => buildTowerGlass(panes),
     },
-    // Keep both passes in footprint order. Only the camera needs the lines,
-    // so their draw can skip hidden blocks in the middle as well as the ends.
+    // Skip long gaps between visible blocks in both passes without
+    // repacking the citywide index or changing footprint order.
     {
       id: 'buildings', load: loadBlocks,
       bounds: { minX: -660, maxX: 630, minZ: -640, maxZ: 1080, minY: -5, maxY: 100 },
-      cullRanges: true,
+      cullRanges: 'paged',
       rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 48, 768, geometry.index?.array),
       build: ({ buildBlocks }, mass) => buildBlocks(mass),
     },

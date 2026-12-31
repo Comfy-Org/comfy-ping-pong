@@ -3820,6 +3820,99 @@ function wallRuns() {
   return source.setIndex([...Array.from({ length: 512 * 3 }, (_, i) => i % 3), 3, 4, 5]);
 }
 
+function separatedWalls() {
+  // Two pairs of visible walls around a long, off-screen middle section.
+  const geometry = wallRuns();
+  geometry.setAttribute('position', new Float32BufferAttribute([
+    ...geometry.attributes.position.array, 30, 0, 0, 31, 0, 0, 30, 1, 0,
+  ], 3));
+  const middle = 256 * 512 * 3;
+  const indices = new Uint16Array(middle + 12);
+  for (let i = 6; i < middle + 6; i++) indices[i] = 6 + i % 3;
+  indices.set([0, 1, 2, 3, 4, 5]);
+  indices.set([3, 4, 5, 0, 1, 2], middle + 6);
+  geometry.setIndex(new Uint16BufferAttribute(indices, 1));
+  return { geometry, sizes: [1, 1, ...Array(256).fill(512), 1, 1], right: middle + 6 };
+}
+
+test('paged camera and sun draws skip long gaps in the original index and restore the union', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const { geometry, sizes, right } = separatedWalls();
+  const mesh = new Mesh(geometry), material = mesh.material;
+  mesh.castShadow = light.castShadow = true;
+  chunks.addStatic('walls', mesh, { cullRanges: 'paged', rangeSize: sizes });
+  const g = mesh.geometry, spans = () => g.groups.map(({ start, count }) => [start, count]);
+  assert.deepEqual(mesh.material, [material]);
+  assert.deepEqual(spans(), [[0, right + 6]]);
+  const stop = chunks.watch(scene, camera, light);
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  aimSun(light, 10);
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true, type: PCFSoftShadowMap } };
+  const frame = () => scene.onBeforeRender(renderer, scene, camera);
+  frame();
+  assert.deepEqual(spans(), [[0, 6], [right, 6]]);
+  const pass = shadow => g.groups.map(group => {
+    const args = shadow ? [renderer, mesh, camera, light.shadow.camera] : [renderer, scene, camera];
+    mesh[shadow ? 'onBeforeShadow' : 'onBeforeRender'](...args, g, material, group);
+    const { start, count } = g.drawRange;
+    mesh[shadow ? 'onAfterShadow' : 'onAfterRender'](...args, g, material, group);
+    assert.deepEqual(g.drawRange, { start: 0, count: right + 6 });
+    return [start, count];
+  });
+  assert.deepEqual(pass(true), [[3, 3], [right, 3]]);
+  assert.deepEqual(pass(false), [[0, 3], [right + 3, 3]]);
+  // A light move can make the intervening wall relevant again.
+  aimSun(light, 30);
+  frame();
+  assert.deepEqual(spans(), [[0, right + 6]]);
+  assert.deepEqual(pass(true), [[6, right - 6]]);
+  renderer.shadowMap.enabled = false;
+  frame();
+  assert.deepEqual(spans(), [[0, 3], [right + 3, 3]]);
+  chunks.update(at(0));
+  assert.deepEqual(spans(), [[0, right + 6]]);
+  assert.equal(g.index, geometry.index);
+  assert.equal(g.index.version, 0);
+  assert.deepEqual(geometry.groups, []);
+  stop();
+});
+
+test('paged ranges keep a clipped tail and combine adjacent pages in a uniform batch', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const { geometry, right } = separatedWalls();
+  geometry.setDrawRange(3, right);
+  const wall = new Mesh(geometry);
+  chunks.addStatic('walls', wall, { cullRanges: 'paged', cameraOnly: true, rangeSize: 512 });
+  const view = new Box3(new Vector3(9, -1, -1), new Vector3(12, 2, 2));
+  chunks.update(at(0), view);
+  const spans = () => wall.geometry.groups.map(({ start, count }) => [start, count]);
+  assert.deepEqual(spans(), [[3, 1536], [right - 3, 6]]);
+  // Reveal the middle as well. All adjacent pages now form one draw.
+  view.max.x = 32;
+  chunks.update(at(0), view);
+  assert.deepEqual(spans(), [[3, right]]);
+  chunks.update(at(0));
+  assert.deepEqual(wall.geometry.drawRange, { start: 3, count: right });
+});
+
+test('paged ranges keep short batches and custom render hooks on the original material', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const { geometry, sizes } = separatedWalls();
+  const wall = new Mesh(geometry), small = new Mesh(wallRuns());
+  const hook = wall.onBeforeShadow = () => {};
+  const material = wall.material, other = small.material;
+  chunks.addStatic('custom', wall, { cullRanges: 'paged', rangeSize: sizes });
+  chunks.addStatic('small', small, { cullRanges: 'paged' });
+  chunks.update(at(0), new Box3(new Vector3(-1, -1, -1), new Vector3(2, 2, 2)));
+  assert.equal(wall.onBeforeShadow, hook);
+  assert.equal(wall.material, material);
+  assert.equal(small.material, other);
+  assert.deepEqual(wall.geometry.groups, []);
+  assert.deepEqual(small.geometry.groups, []);
+});
+
 test('world-space range setup skips identity composition and translation probes', t => {
   const parent = new Group(), chunks = new CityChunks(parent, []);
   const clone = t.mock.method(parent.matrixWorld, 'clone');
