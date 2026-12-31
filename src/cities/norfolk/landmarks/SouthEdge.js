@@ -1,7 +1,9 @@
 import { FRONTAGE } from '../materials.js';
 import { workshopBlock, workshopFoot } from './BoulevardTrim.js';
 import { edgeFrame } from './Frontage.js';
-import { boulevardDisplays, brickGable, chapelGable, chapelOpenings, roundedEntry, workshopEntry, workshopYard } from './SouthShops.js';
+import {
+  addisonBays, boulevardDisplays, brickGable, chapelGable, chapelOpenings, roundedEntry, workshopEntry, workshopYard,
+} from './SouthShops.js';
 import { gardenWalls, longRows, nicholsonPlan, nicholsonWalls, saintPaulRows, salterRows } from './NicholsonRows.js';
 import { stairRoof, stairWalls } from './SouthStairs.js';
 import { attic, boulevardRows, courtGutter, courtOutlet, rowRoof } from './SouthRows.js';
@@ -26,7 +28,7 @@ export const southRows = new Set([
 // workshops and two large halls each keep their original returns.
 const blocks = new Map([
   [407401841, [8.24, clay]], [407401734, [5.14, buff]], [407402634, [5.38, red]],
-  [407402631, [4.82, brown]], [407402789, [5.82, clay]], [407403164, [3.2, brown]],
+  [407402631, [4.82, brown]], [407402789, [5.82, clay]], [407403164, [3.92, brown]],
   [407401767, [5.16, red]], [407403058, [3.82, buff]], [407402639, [7.68, brick[0]]],
   [407403049, [4.96, brown]], [407247287, [4.1, clay]], [407246516, [4.68, buff]],
   [407246519, [5.36, red]],
@@ -280,7 +282,10 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     if (laneShop) laneGrille(front, layout.x);
   }
   if (id === 407401734) entry = roundedEntry(mass, glass, bricks, shopEntry(b), top, tone);
-  if (id === 407401767) entry = workshopEntry(mass, glass, bricks, shopEntry(b), top, tone);
+  if (id === 407401767 || id === 407403164) {
+    const display = id === 407401767 ? workshopEntry(mass, glass, bricks, shopEntry(b), top, tone) : null;
+    entry = addisonBays(mass, bricks, b, display, top, tone);
+  }
   if (id === 407402634) entry = boulevardDisplays(mass, glass, bricks, shopEntry(b), top, tone);
   if (id === 407402631) entry = workshopYard(mass, bricks, ring, top, tone);
   if (id === 407403049) entry = moseleyFront(mass, glass, bricks, b, top, tone);
@@ -298,7 +303,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   else mass.block(walls, { top, tone, roof: row ? slate : roofs[1] });
   // The shops close up above their awnings. The coping follows the
   // original street line while the plinth turns into the doorway.
-  const crown = factory || loopShop || laneShop || id === 407247287 ? ring : walls;
+  const crown = factory || entry?.loading || loopShop || laneShop || id === 407247287 ? ring : walls;
   walls.forEach((a, i) => {
     const end = walls[(i + 1) % walls.length];
     if (!factory) brickFace(bricks, a, end, top, tone);
@@ -316,7 +321,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     else rowRoof(shingles, outline, top, interval, rise);
     return true;
   }
-  if (b.area > 180 || laneShop) roofSheets(decks, ring, top + 0.024, 0, 0.94);
+  if (b.area > 180 || laneShop || id === 407403164) roofSheets(decks, ring, top + 0.024, 0, 0.94);
 
   // Dimensions along a mapped wall and back into its footprint.
   const bay = (i, left, right, near, far) =>

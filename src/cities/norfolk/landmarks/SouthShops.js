@@ -1,4 +1,7 @@
-import { FRONTAGE as t } from '../materials.js';
+import { FRONTAGE as t, leafTints } from '../materials.js';
+import { plan } from '../plan.js';
+import { sidewalkCurb } from '../PlazaApproach.js';
+import { edgeFrame } from '../frame.js';
 import { brickPanel } from './parts.js';
 import { bar, doors, roundel } from './NorthTrim.js';
 import { brickFace, face, lights } from './StreetFront.js';
@@ -285,6 +288,150 @@ export function workshopLayout(length, top, doors) {
   const count = Math.max(1, Math.round(length / (doors ? 5.4 : 4.15)));
   const pitch = length / count;
   return { count, pitch, half: Math.min(1.96, pitch * 0.42), head: Math.min(top - 0.63, 3.84) };
+}
+
+// The small garage has doors on adjacent faces. The workshop across
+// the lane has two in line, sharing one cantilevered concrete hood.
+// Cut to the same pitch and head as the shutter tracks in SouthFronts.
+export function addisonBays(mass, bricks, { ring }, display, top, tone) {
+  const cuts = {}, loading = {};
+  if (display) cuts[display.edge] = display.returns;
+  for (const i of display ? [2] : [1, 2]) {
+    const f = face(mass, ring[i], ring[i + 1]);
+    const { length, point, band } = f;
+    const { count, pitch, half, head } = workshopLayout(length, top, true);
+    const depth = display ? 0.86 : 0.58;
+    loading[i] = face(mass, point(0, -depth), point(length, -depth));
+    cuts[i] = [];
+    let pier = 0;
+    for (let j = 0; j < count; j++) {
+      const x = pitch * (j + 0.5), radius = half + 0.12;
+      const { l, r, returns } = shopRecess(mass, bricks, { point, x }, top, tone, radius, radius, depth, head);
+      cuts[i].push(...returns);
+      brickFace(bricks, point(pier), point(l), top, tone, 0, { offset: length - l });
+      pier = r;
+      for (const [a, b] of [[returns[0], returns[1]], [returns[2], returns[3]]]) {
+        brickFace(bricks, a, b, head, tone, 0, { offset: length - r });
+      }
+      for (const u of [l, r]) {
+        band(u - 0.052, u + 0.052, 0.024, head, 0.065, t.slate, -depth);
+        band(u - 0.097, u + 0.097, 0.024, 0.76, 0.128, t.bronze, -0.3);
+        band(u - 0.11, u + 0.11, 0.76, 0.81, 0.14, t.silver, -0.31);
+      }
+      band(l, r, head - 0.064, head, 0.02, t.slate, -depth);
+      band(l, r, 0, 0.024, 0.32, t.precast, -depth);
+      if (!display) {
+        band(l - 0.2, r + 0.2, head + 0.26, head + 0.41, 0.55, t.precast);
+        band(l - 0.24, r + 0.24, head + 0.41, head + 0.47, 0.59, t.bronze);
+      }
+    }
+    brickFace(bricks, point(pier), point(length), top, tone, 0, { offset: 0 });
+    if (display) {
+      const y = head + 0.29;
+      band(0, length, y, y + 0.23, 2.17, t.precast);
+      band(0, length, y + 0.23, y + 0.29, 2.22, t.bronze);
+      for (const x of [0.41, pitch, length - 0.41]) {
+        const rib = d => f.rect(x - 0.126, x + 0.126, d, 0);
+        mass.loft(rib(0.29), rib(1.98), y - 0.53, y, t.cornice);
+      }
+    }
+  }
+  const { pts, width } = plan.roads.find(r => r.id === 1456900071);
+  const lane = edgeFrame(pts.at(-2), pts.at(-1));
+  if (display) workshopDrive(mass, ring, lane, width / 2);
+  else garageDrive(mass, ring, lane, width / 2);
+  return { ...display, cuts, loading };
+}
+
+// Pour between two skew lines. Carry the joints through the full
+// depth of the apron and leave the existing street visible between slabs.
+function yardFlags(mass, inner, outer, files, rows = 1) {
+  const at = (u, v) => {
+    const [x, z] = inner(u), [a, b] = outer(u);
+    return [x + v * (a - x), z + v * (b - z)];
+  };
+  for (let i = 0; i < files; i++) {
+    const l = (i + 0.006) / files, r = (i + 0.994) / files;
+    for (let j = 0; j < rows; j++) {
+      const a = (j + 0.005) / rows, b = (j + 0.995) / rows;
+      mass.block([at(l, b), at(r, b), at(r, a), at(l, a)],
+        { top: 0.018, tone: t.slate, roof: t.roofs[2], edges: false });
+    }
+  }
+}
+
+// Extend the planted edge of the boulevard into the elbow of the
+// lane. The path behind the grass meets the skew shop apron beyond
+// its drain, with a level opening at both ends of the walk.
+function yardVerge(mass, { point }, apron) {
+  const path = (u, d) => {
+    const x = -24.44 + d * 1.08, z = 7.31 + d * 2.14;
+    const [a, b] = point(x, z), [c, e] = apron(0.59 + d * 0.30);
+    return [a + u * (c - a), b + u * (e - b)];
+  };
+  yardFlags(mass, u => path(u, 0), u => path(u, 1), 16, 2);
+  const verge = [[-18.92, -4.28], [-5.16, -4.22], [-4.51, -4.09], [-3.95, -3.72],
+    [-3.58, -3.16], [-3.45, -2.51], [-3.41, 6.22], [-18.92, 6.81]];
+  const rim = verge.map(([x, z]) => point(x, z));
+  mass.block(rim.slice().reverse(), { top: 0.097, tone: t.bronze, roof: leafTints[3], edges: false });
+  const stations = verge.map(([x, z], i) => {
+    const [a, b] = verge[Math.max(0, i - 1)], [c, e] = verge[Math.min(i + 1, verge.length - 1)];
+    const length = Math.hypot(c - a, e - b);
+    return d => point(x - d * (e - b) / length, z + d * (c - a) / length);
+  });
+  sidewalkCurb(mass, stations, 0.28);
+
+  // Low clipped beds face the footpath. Stop before the turning
+  // radius so drivers can see across the inside of the bend.
+  for (const [l, r] of [[-17.96, -12.41], [-10.73, -5.12]]) {
+    const bed = face(mass, point(l, 5.27), point(r, 5.05));
+    bed.band(0, bed.length, 0.097, 0.135, 0.57, t.bronze, -0.57);
+    for (let j = 0; j < 8; j++) {
+      const x = bed.length * (j + 0.5) / 8;
+      const crown = radius => Array.from({ length: 7 }, (_, k) => {
+        const a = 2 * Math.PI * k / 7 + j;
+        return bed.point(x + radius * Math.cos(a), 0.06 * Math.cos(x * 4) - radius * Math.sin(a));
+      });
+      const rim = crown(0.49);
+      mass.loft(crown(0.31), rim, 0.135, 0.41, leafTints[4]);
+      mass.loft(rim, crown(0.26), 0.41, 0.58 + 0.054 * Math.sin(x * 5), leafTints[j % 3], { cap: true });
+    }
+  }
+}
+
+// The drive turns twice between the two buildings. Meet the existing
+// workshop trench at one end and keep the full turn open at the other.
+function workshopDrive(mass, ring, lane, half) {
+  const shop = edgeFrame(ring[2], ring[3]);
+  const drain = u => shop.point(0.18 + u * (shop.length - 0.36), 5.74);
+  const road = u => lane.point(15.4 - 13.21 * u, half);
+  yardFlags(mass, drain, road, 4, 3);
+  const [x, z] = road(1), [a, b] = drain(1);
+  yardVerge(mass, lane, t => [x + (a - x) * t, z + (b - z) * t]);
+
+  // Keep the return past the end wall open to the Addison sidewalk.
+  const lip = x => d => lane.point(x, half + 0.21 + d);
+  sidewalkCurb(mass, [lip(15.53), lip(24.17)], 0.31);
+  yardFlags(mass, u => lip(15.53 + 8.64 * u)(0.31),
+    u => lane.point(14.79 + 9.38 * u, half + 2.7), 6);
+}
+
+// The short door opens directly onto the last leg of the drive.
+// Flare the longer apron towards the diagonal approach round the bend.
+function garageDrive(mass, garage, lane, half) {
+  const short = edgeFrame(garage[2], garage[3]), long = edgeFrame(garage[1], garage[2]);
+  yardFlags(mass, u => short.point(short.length * u), u => lane.point(2.58 + 6.46 * u, -half), 3);
+  yardFlags(mass, u => long.point(long.length * u),
+    u => long.point(-0.61 + (long.length + 1.13) * u, 1.51 - 0.87 * u), 4);
+
+  // The strip between the parking stalls and the lane was plain
+  // ground. Lower its kerb before both the garage and Addison.
+  const bank = t => d => lane.point(t, -half - 0.2 - d);
+  sidewalkCurb(mass, [bank(9.18), bank(23.62)], 0.31);
+  yardFlags(mass, u => bank(23.62 - 14.44 * u)(0.31),
+    u => lane.point(23.62 - 14.44 * u, -4.61 - 0.22 * u), 9);
+  const rear = edgeFrame(garage[3], garage[0]);
+  yardFlags(mass, u => rear.point(rear.length * u), u => rear.point(rear.length * u, 1.14), 5);
 }
 
 function serviceApron(mass, { point, band }, start, end) {

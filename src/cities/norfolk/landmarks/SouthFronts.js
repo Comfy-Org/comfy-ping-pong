@@ -138,7 +138,7 @@ const loading = new Map([
   [407403164, [1, 2]], [407401767, [2]], [407403049, [2, 3]],
 ]);
 
-const glazedWorkshops = new Set([407401734, 407401767, 407402639, 407403049]);
+const glazedWorkshops = new Set([407403164, 407401734, 407401767, 407402639, 407403049]);
 const shopCount = width => Math.max(1, Math.round(width / 4.7));
 
 // Paving uses the same centre bay, including the cut return at Salter.
@@ -217,7 +217,7 @@ function workshop(mass, glass, wall, top, doors, id, f = wall) {
     if (doors && pitch > 3.32) {
       if (southBay(f, x, half + 0.18)) {
         loadingBay(f, x, half, h, wall);
-        if ([407402631, 407402634, 407403049, 407401767].includes(id)) shutter(f, x, half, h);
+        if ([407402631, 407402634, 407403049, 407401767, 407403164].includes(id)) shutter(f, x, half, h);
       }
       panel(x - half, x + half, 0.03, h, bronze, 0.06);
       panel(x - half + 0.12, x + half - 0.12, 0.06, h - 0.12, cornice, 0.08);
@@ -254,7 +254,7 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
   runs.forEach((detail, i) => {
     if (!detail) return;
     if (row) return rowWall(mass, glass, detail, i, top, id + i, boulevardRows.includes(id));
-    const mitre = id === 407401734 || id === 407246516 || id === 407403058 || id === 407402639;
+    const mitre = id === 407403164 || id === 407401734 || id === 407246516 || id === 407403058 || id === 407402639;
     const f = mitre ? { ...detail.wall, band: curvedBands(mass, runs, i) } : detail.wall;
     const { length: w, band } = f;
     if (id === 407403049 && (i === 0 || i === 2)) endGable(mass, f, top);
@@ -264,8 +264,17 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
       // Continuous contrasting courses wrap the curved shop corners.
       band(0, w, 3.77, 4.04, 0.34, patina);
     }
-    band(0, w, top - 0.44, top - 0.18, 0.18, cornice);
-    band(0, w, top - 0.17, top + 0.09, 0.28, lintel, -0.21);
+    if (id === 407403164) {
+      // Carry the coping around the higher lane faces and step it
+      // down to the parking side. Leave a dark flashing line below.
+      const lip = top + (i === 1 || i === 2 ? 0.51 : 0.18);
+      band(0, w, top - 0.22, lip, 0, masonry[2], -0.26);
+      band(0, w, lip, lip + 0.058, 0.086, bronze, -0.3);
+      band(0, w, lip + 0.058, lip + 0.18, 0.142, precast, -0.34);
+    } else {
+      band(0, w, top - 0.44, top - 0.18, 0.18, cornice);
+      band(0, w, top - 0.17, top + 0.09, 0.28, lintel, -0.21);
+    }
     if (id === 407403058) {
       // Fold the metal drip around the short returns. The inner lip
       // comes down over the roof sheets behind the stone coping.
@@ -280,7 +289,10 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
     } else if (fronts?.includes(i)) {
       const inset = entry?.displays?.[i] ?? (entry?.edge === i ? entry : null);
       storefront(mass, glass, f, top, id, fronts[0] === i, inset);
-    } else workshop(mass, glass, f, top, loading.get(id)?.includes(i), id, entry?.edge === i ? entry.back : undefined);
+    } else {
+      const back = entry?.loading?.[i] ?? (entry?.edge === i ? entry.back : undefined);
+      workshop(mass, glass, f, top, loading.get(id)?.includes(i), id, back);
+    }
   });
   // Keep the distant treatment only on the outer portions of cut faces.
   if (runs.some(s => !s || s.start || s.end < s.length)) {
