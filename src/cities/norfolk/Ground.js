@@ -40,7 +40,6 @@ import { hagueCenter, hagueId } from './landmarks/HagueCenter.js';
 import { parishFootprint, parishId } from './landmarks/ParishHall.js';
 import { marinerFootprint } from './landmarks/MarinerShops.js';
 import { macArthurMemorial, memorialWalls } from './landmarks/MacArthurMemorial.js';
-import { northWalks } from './props/NorthWalks.js';
 import { eastWalks } from './props/EastWalks.js';
 import { academyId, academyGarden, buildAcademy } from './landmarks/NorfolkAcademy.js';
 import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
@@ -423,6 +422,9 @@ export class Ground {
     const west = westWalks(plan, avenues, mass, shrubs, shadows);
     platform.stationAprons(west.tables, mass);
     greenCrossing(avenues, west, mass);
+    // Finish the north approaches while the adjoining gutter and landing
+    // batches are still open. Their draws stay in the original paint order.
+    const { northWalks } = await this.chunks.prefetchId('shop-aprons');
     const edgePlates = northWalks(plan, avenues, mass, west);
     const { memorialCourt, poseyCourts } = await this.chunks.prefetchId('street-planting');
     memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
@@ -460,10 +462,10 @@ export class Ground {
     // Start a new range 48 m from the first mark, keeping paint order.
     const layMarkings = layNearby(48);
     layMarkings(avenues.stalls, surface.parkingStripe(), 'Parking bays');
-    laySurface(avenues.brick, surface.granbyPavers(), 'Brick walks and shop aprons', 1.92);
+    await this.chunks.preloadId('shop-aprons', avenues.brick);
     this._lay(avenues.promenade, surface.promenadeBrick(), 'Waterside walk herringbone', surface.PROMENADE_TILE,
       STREET, { radius: 1.5 });
-    laySurface(avenues.grass, surface.lawn(), 'Medians and verges');
+    await this.chunks.preloadId('walk-verges', avenues.grass);
     arenaGardens(turf, shrubs, mass, shadows, STREET);
     const mosaic = hotelTerrace(avenues.walks, terrace, shrubs, shadows, STREET);
     garagePlanting(shrubs);
@@ -518,7 +520,7 @@ export class Ground {
     await this.chunks.preloadId('downtown-sidewalks');
     await this.chunks.preloadId('crossing-flags', cornerPaving);
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
-    layMarkings(crossingBed, surface.asphalt(), 'Downtown crossing beds');
+    await this.chunks.preloadId('crossing-beds', crossingBed);
     // Lay the stone, then the brick tables and their recessed borders.
     await this.chunks.preloadId('freemason-setts', west.setts);
     await this.chunks.preloadId('brick-crossings', west.tables);

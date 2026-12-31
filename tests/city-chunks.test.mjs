@@ -8,7 +8,7 @@ import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, DynamicDraw
   Scene, Uint16BufferAttribute, Vector3, VSMShadowMap } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { queueUpload, slotArray } from '../src/cities/shared/BufferUpdates.js';
-import { chunkTierMargin, compactLevels, levelAt, levelsThrough } from '../src/cities/shared/DistanceLOD.js';
+import { chunkTierMargin, compactLevels, levelAt, levelsThrough, staticMeshTiers } from '../src/cities/shared/DistanceLOD.js';
 import { ALL_PLANES, clipMask, runBounds } from '../src/cities/shared/RunBounds.js';
 import { staticInstances } from '../src/cities/shared/StaticInstances.js';
 import { nearbyPartRanges, nearbySegmentRanges, nearbyTriangleRanges, packedTriangleRanges, triangleRanges } from '../src/cities/shared/StaticRange.js';
@@ -1571,6 +1571,29 @@ function panel() {
   ], 2));
   return g;
 }
+
+test('static mesh tiers preserve seams and draw state and omit redundant variants', () => {
+  const mesh = new Mesh(panel());
+  mesh.position.set(3, -2, 7);
+  mesh.receiveShadow = true;
+  mesh.renderOrder = -4;
+  const { group, mid, far } = staticMeshTiers(mesh);
+  assert.equal(group, mesh);
+  assert.equal(group.geometry.index, null);
+  assert.equal(far, undefined);
+  assert.deepEqual([...mid.geometry.index.array], [0, 1, 2, 1, 7, 8]);
+  assert.equal(mid.geometry.attributes.uv, group.geometry.attributes.uv);
+  assert.equal(mid.material, mesh.material);
+  assert.deepEqual(mid.position, mesh.position);
+  assert.ok(mid.receiveShadow && mid.renderOrder === mesh.renderOrder);
+  mid.geometry.setDrawRange(0, 3);
+  assert.equal(group.geometry.drawRange.count, Infinity);
+  const partial = new Mesh(panel());
+  partial.geometry.setDrawRange(0, 3);
+  for (const excluded of [new InstancedMesh(panel(), undefined, 1), new Mesh(panel()).add(new Group()), partial]) {
+    assert.deepEqual(staticMeshTiers(excluded), { group: excluded });
+  }
+});
 
 test('instance LOD keeps exact seams and holds both tiers on outward motion', () => {
   const chunks = new CityChunks(new Group(), []);
