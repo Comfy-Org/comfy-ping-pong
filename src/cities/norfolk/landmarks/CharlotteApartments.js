@@ -217,6 +217,46 @@ function stairBay(mass, glass, f, l, r, podium, rise, top) {
   soffit(f, l, r, 1.23, 0.58, roof, 4);
 }
 
+// Both sides of the Charlotte corner have the same four floors of
+// recessed sash. Run the coursing through the two spandrels, carrying
+// the top and bottom rows of pale heads around the turn.
+function brickStack(mass, bricks, glass, f, podium, top) {
+  const { band, point } = f;
+  const rise = (top - podium - 0.52) / 4;
+  function brick(a, b, base, head, out, back) {
+    band(a, b, base, head, out, masonry[0], back);
+    brickFace(bricks, point(a, out), point(b, out), head, masonry[0], base, { offset: a, rise: base });
+  }
+  function windows(l, r, openings, cap, front, seed) {
+    let start = l;
+    for (const [a, b] of openings) {
+      brick(start, a, podium, top - 0.52, front, -1.74);
+      start = b;
+    }
+    brick(start, r, podium, top - 0.52, front, -1.74);
+    band(l, r, podium, cap, front - 0.27, tires, -1.78);
+    for (let k = 0; k < 4; k++) {
+      const y = podium + k * rise, sill = y + 0.43, head = y + rise - 0.72;
+      for (const [a, b] of openings) {
+        brick(a, b, y, sill, front - 0.072, front - 0.3);
+        brick(a, b, head, y + rise, front - 0.072, front - 0.3);
+        const inset = face(mass, point(a, front - 0.26), point(b, front - 0.26));
+        lights(glass, inset, 0, b - a, sill, head, b - a > 2.22 ? 3 : 2, tires, seed + k);
+        band(a, b, head - 0.56, head - 0.48, front - 0.1, tires, front - 0.26);
+        band(a, b, sill - 0.096, sill - 0.042, front + 0.036, bronze, front - 0.25);
+        mass.loft(f.rect(a, b, front + 0.058, front - 0.25), f.rect(a, b, front - 0.163, front - 0.25),
+          sill - 0.042, sill + 0.018, silver, { cap: true });
+        if (!k || k === 3) {
+          band(a, b, head, head + 0.56, front - 0.022, precast, front - 0.14);
+          band(a, b, head + 0.56, head + 0.602, front + 0.013, lintel, front - 0.11);
+        }
+      }
+    }
+    brick(l, r, top - 0.52, cap, front, -2.94);
+  }
+  return { brick, windows };
+}
+
 // The two OSM edges turn at the fork. Carry the projecting brick
 // stacks down past the parking deck, with dark wings between them.
 // The door axes pick up the two landings on the Charlotte walk.
@@ -227,10 +267,7 @@ export function charlotteApartments(mass, bricks, glass, f, side, podium, top) {
   const bays = bend ? [0, 4.12, left, right, w] : [0, 7.3, left, right, 29.42, w];
   const rise = (top - podium - 0.52) / 4;
   const wall = (a, b, depth) => face(mass, point(a, depth), point(b, depth));
-  function brick(l, r, base, head, out, back) {
-    band(l, r, base, head, out, masonry[0], back);
-    brickFace(bricks, point(l, out), point(r, out), head, masonry[0], base, { offset: l, rise: base });
-  }
+  const { brick, windows } = brickStack(mass, bricks, glass, f, podium, top);
 
   for (let j = 1; j < bays.length; j++) {
     const l = bays[j - 1], r = bays[j], width = r - l, mid = (l + r) / 2;
@@ -310,7 +347,6 @@ export function charlotteApartments(mass, bricks, glass, f, side, podium, top) {
       const end = openings[i]?.[0] ?? r;
       if (stack) {
         brick(start, end, 5.51, podium, front, -1.68);
-        brick(start, end, podium, top - 0.52, front, front - 0.3);
       } else band(start, end, 5.51, podium, front, entry ? precast : slate, -1.68);
       if (i === openings.length) break;
       const [a, b] = openings[i];
@@ -338,25 +374,7 @@ export function charlotteApartments(mass, bricks, glass, f, side, podium, top) {
     // continuous around the opening. A narrow slot alternates with a
     // wider three-light window on each floor.
     if (stack) {
-      band(l, r, podium, cap, front - 0.27, tires, -1.78);
-      for (let k = 0; k < 4; k++) {
-        const y = podium + k * rise, sill = y + 0.43, head = y + rise - 0.72;
-        for (const [a, b] of openings) {
-          brick(a, b, y, sill, front - 0.072, front - 0.3);
-          brick(a, b, head, y + rise, front - 0.072, front - 0.3);
-          const inset = wall(a, b, front - 0.26);
-          lights(glass, inset, 0, b - a, sill, head, b - a > 2.22 ? 3 : 2, tires, j + k);
-          band(a, b, head - 0.56, head - 0.48, front - 0.1, tires, front - 0.26);
-          band(a, b, sill - 0.096, sill - 0.042, front + 0.036, bronze, front - 0.25);
-          mass.loft(f.rect(a, b, front + 0.058, front - 0.25), f.rect(a, b, front - 0.163, front - 0.25),
-            sill - 0.042, sill + 0.018, silver, { cap: true });
-          if (!k || k === 3) {
-            band(a, b, head, head + 0.56, front - 0.022, precast, front - 0.14);
-            band(a, b, head + 0.56, head + 0.602, front + 0.013, lintel, front - 0.11);
-          }
-        }
-      }
-      brick(l, r, top - 0.52, cap, front, -2.94);
+      windows(l, r, openings, cap, front, j);
     } else {
       // Deep loggias above the entrances interrupt the pale outer frame.
       const d = entry ? -1.31 : -0.41;
@@ -430,7 +448,7 @@ function laneDoor(mass, glass, f, l, r, seed) {
 
 // Return the Charlotte glazing beneath the open deck. Behind the
 // horizontal blades the brick piers run back to a dark second wall.
-export function lanePodium(mass, bricks, glass, f, podium) {
+function lanePodium(mass, bricks, glass, f, podium) {
   const { band, point, length } = f;
   const { pitch, start, end } = laneGrid(length);
   const brick = (l, r, y, h) => {
@@ -493,4 +511,75 @@ export function lanePodium(mass, bricks, glass, f, podium) {
     }
   }
   return pitch;
+}
+
+// Carry the Charlotte brick stacks around the lane. The narrow
+// balcony slot and the wide concrete frame interrupt the parapet at
+// different heights. Keep all projections above the parking deck.
+export function laneFront(mass, bricks, glass, f, podium, top) {
+  const { band, point, length } = f;
+  const pitch = lanePodium(mass, bricks, glass, f, podium);
+  const roof = top - 0.52, rise = (roof - podium) / 4;
+
+  const { windows } = brickStack(mass, bricks, glass, f, podium, top);
+  function stack(first, cap, front) {
+    const l = first * pitch, mid = l + pitch, r = (first + 2) * pitch;
+    const openings = [[l + 0.78, mid - 0.52], [mid + 0.52, r - 0.78]];
+    // Return the running bond through the full depth of the recessed
+    // gallery. The two end piers have shorter exposed outer cheeks.
+    for (const x of [l, r]) {
+      if (x === 0) continue; // closed by the splayed corner below
+      const back = x === length ? 0 : -1.18;
+      const a = point(x, back), b = point(x, front);
+      brickFace(bricks, x === l ? a : b, x === l ? b : a, cap, masonry[0], podium,
+        { offset: x === l ? x - front + back : x, rise: podium });
+    }
+    windows(l, r, openings, cap, front, first);
+    band(l, r, podium - 0.34, podium, front + 0.055, precast, 0.39);
+    band(l, r, cap - 0.108, cap, front + 0.039, masonry[2], front);
+    band(l, r, cap, cap + 0.085, front + 0.086, bronze, -3.04);
+    band(l, r, cap + 0.085, cap + 0.12, front + 0.104, roofs[1], -3.06);
+  }
+  // Close the re-entrant seam where the two projecting brick faces
+  // meet. Carry the chamfer from the deck beam up to the folded cap.
+  const corner = top + 0.76;
+  const splay = d => [point(-d, -0.05), point(0.016, d), point(0.016, -0.05)];
+  mass.block(splay(0.89), { base: podium - 0.34, top: podium, tone: precast, soffit: true, edges: false });
+  mass.block(splay(0.84), { base: podium, top: corner, tone: masonry[0], edges: false });
+  const [a, b] = splay(0.84);
+  brickFace(bricks, a, b, corner, masonry[0], podium, { rise: podium });
+  mass.block(splay(0.94), { base: corner, top: corner + 0.12, tone: bronze, roof: roofs[1], edges: false });
+  stack(0, corner, 0.84);
+  stack(3, top + 1.57, 0.97);
+  stack(8, top + 1.14, 0.78);
+
+  function gallery(first, count) {
+    const l = first * pitch, r = l + count * pitch;
+    const wide = count > 1, cap = wide ? top + 0.12 : top - 0.23;
+    const lip = wide ? 0.76 : 0.38;
+    // A pale frame picks up the podium beam. The narrower slot
+    // stays open up to the projecting metal eave.
+    if (wide) {
+      for (const x of [l, r - 0.38]) band(x, x + 0.38, podium, cap, lip, lintel, -1.51);
+      band(l, r, podium - 0.38, podium, lip, lintel, 0.4);
+      band(l, r, roof - 0.24, cap, lip, lintel, -2.93);
+    } else band(l, r, roof - 0.21, cap, -0.51, slate, -2.93);
+    for (let j = 0; j < count; j++) {
+      const a = l + j * pitch, b = a + pitch;
+      const deep = !wide || j !== 1, depth = deep ? -1.13 : -0.37;
+      const pane = face(mass, point(a, depth), point(b, depth));
+      band(a, b, podium, roof, depth, slate, -1.74);
+      for (let k = 0; k < 4; k++) {
+        const y = podium + k * rise, sill = y + 0.21, head = y + rise - 0.56;
+        lights(glass, pane, 0.54, pitch - 0.54, sill, head, 3, tires, first + j + k);
+        pane.band(0.54, pitch - 0.54, head - 0.59, head - 0.503, 0.126, tires);
+        guard(mass, pane, sill, deep);
+        if (wide && k === 2) band(a, b, y - 0.24, y, lip, lintel, depth);
+      }
+    }
+    band(l, r, cap, cap + 0.141, lip + 0.44, tires, -3.04);
+    band(l, r, cap + 0.141, cap + 0.198, lip + 0.48, roofs[1], -3.06);
+  }
+  gallery(2, 1);
+  gallery(5, 3);
 }
