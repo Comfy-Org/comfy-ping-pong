@@ -20,16 +20,35 @@ const shift = 3.4;
 const at = (t, d) => point(t - shift * Math.max(0, d) / run, d);
 export const garageMouth = [point(low), point(high)];
 
+// Across the battered curb, from the level walk to the lane gutter.
+// Each cut is a fraction of the remaining width, drop and face tint.
+// The whole profile reduces to a single point at the crest.
+const shoulder = [
+  [0, 0, 0.91], [0.12, 0.018, 0.74], [0.15, 0.05, 0.38],
+  [0.18, 0.14, 0.65], [0.82, 0.86, 0.46], [0.87, 0.93, 0.32],
+  [0.89, 0.986, 0.61], [1, 1],
+];
+
 export function garageDrop(x, z, underDeck = false) {
   const d = (x - a[0]) * uz - (z - a[1]) * ux;
-  if (d < (underDeck ? back - 0.01 : 0) || d >= run) return 0;
+  // Points on the skewed portal can project a fraction below zero.
+  if (d < (underDeck ? back - 0.01 : -1e-7) || d >= run) return 0;
   const grade = Math.max(0, d) / run;
   const t = (x - a[0]) * ux + (z - a[1]) * uz + shift * grade;
-  return fall * Math.max(0, Math.min((t - low) / flare, (high - t) / flare, 1 - grade));
+  const remaining = 1 - grade;
+  const u = Math.min(t - low, high - t) / (flare * remaining);
+  if (u <= 0) return 0;
+  for (let i = 1; u < 1 && i < shoulder.length; i++) {
+    const [r, y] = shoulder[i];
+    if (u > r) continue;
+    const [l, h] = shoulder[i - 1];
+    return fall * remaining * THREE.MathUtils.lerp(h, y, (u - l) / (r - l));
+  }
+  return fall * remaining;
 }
 
 // Project the ramp, its two shoulders and the painted lines onto the
-// walker's three planes. Keep the turn beyond the crest at street level.
+// walker's lane and both folded curbs. Keep the turn beyond the crest at street level.
 function slope(flat) {
   for (let i = 0; i < flat.at.length; i += 3) {
     flat.at[i + 1] = -garageDrop(flat.at[i], flat.at[i + 2], true);
@@ -83,7 +102,7 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
     const half = Math.hypot(u - x, v - z);
     const offset = d => row(side * d / half);
     return {
-      edge: [0, 0.18, 0.24, 0.58, 0.64, half].map(d => offset(half - d)),
+      edge: [0, 0.16, 0.21, 0.51, 0.59, half].map(d => offset(half - d)),
       stripe: [offset(0.068), offset(0.162)],
     };
   };
@@ -116,16 +135,20 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
     for (let j = 1; j < cuts.length; j++) {
       const d = cuts[j - 1], end = cuts[j];
       const cut = end >= 4.5 && end < run ? end - 0.041 : end;
-      for (const [l, r, tint] of [[0, 0.14, 0.96], [0.14, 0.18, 0.36],
-        [0.18, 0.84, 0.66], [0.84, 0.88, 0.31], [0.88, 1, 0.52]]) {
+      for (let i = 1; i < shoulder.length; i++) {
+        const [l, , tint] = shoulder[i - 1], [r] = shoulder[i];
         panel(d, cut, l, r, tint);
+        if (cut < end) panel(cut, end, l, r, 0.18);
       }
-      if (cut < end) panel(cut, end, 0, 1, 0.18);
     }
     // Carry both folds through the hidden returns all the way to
     // the back wall. This cuts the street plane out of the opening
     // even for sightlines grazing the floor from the foot of the ramp.
-    slab.pour([at(t, 0), at(edge, 0), at(edge, back), at(t, back)], 0.42);
+    for (let i = 1; i < shoulder.length; i++) {
+      const s = THREE.MathUtils.lerp(t, edge, shoulder[i - 1][0]);
+      const e = THREE.MathUtils.lerp(t, edge, shoulder[i][0]);
+      slab.pour([at(s, 0), at(e, 0), at(e, back), at(s, back)], 0.42);
+    }
     slab.pour([at(t, back), at(edge, back), at(edge, back - 1)], 0.17);
   }
   for (let i = 1; i < depths.length; i++) section(grade(depths[i - 1]), grade(depths[i]), depths[i] > 0);
@@ -155,19 +178,21 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   const tangent = bend.getTangent(1);
   const turn = new THREE.CubicBezierCurve(line.at(-1), line.at(-1).clone().addScaledVector(tangent, 2),
     new THREE.Vector2(centre.x - 2, centre.y + 0.21), centre);
-  const neck = turn.getPoints(10);
+  const neck = turn.getPoints(16);
   const mouthHalf = (exit[1] - mouth[1]) / 2;
   let last = rows.at(-1);
   const banks = [[last(-1)], [last(1)]];
   for (let i = 1; i < neck.length; i++) {
     const t = i / (neck.length - 1), p = neck[i];
-    // Leave one drain course inside the curb returns. Ease its width
-    // and the skew to keep both gutters tangent at the court and
-    // prevent the outer lane clipping the exit curb before the walk.
-    const inset = 0.18 * (4 * t * (1 - t)) ** 2;
-    const width = THREE.MathUtils.lerp(3.92, mouthHalf, THREE.MathUtils.smoothstep(t, 0, 0.6)) - inset;
+    // The grove turns first. The dock side stays wide for the
+    // returning lane, then contracts to the skewed crossing.
     const skew = (exit[0] - mouth[0]) * THREE.MathUtils.smoothstep(t, 0, 1) / 2;
-    const next = side => [p.x + side * skew, p.y + side * width];
+    const next = side => {
+      const ease = THREE.MathUtils.smoothstep(t, 0, side < 0 ? 0.54 : 0.78);
+      const gutter = (side < 0 ? 0.2 : 0.12) * (4 * t * (1 - t)) ** 2;
+      const width = THREE.MathUtils.lerp(3.92, mouthHalf, ease) - gutter;
+      return [p.x + side * skew, p.y + side * width];
+    };
     section(last, next);
     if (i < neck.length - 1) {
       banks[0].push(next(-1));
@@ -362,7 +387,7 @@ export function garagePortal(parts, turn, street) {
   // behind the jambs so the bearings read across the falling drive.
   for (const [l, r, side] of [[0, left, -1], [right, length, 1]]) {
     const t = side < 0 ? left : right;
-    const [x, z] = point(t + side * 0.36, -0.65);
+    const [x, z] = point(t + side * 0.41);
     const [cx, cz] = point((l + r) / 2);
     box(trim, l, r, foot, -0.24, -0.34, -1.62);
     box(stone, l, r, foot, street + 0.19, 0.08, -0.41);
@@ -371,17 +396,26 @@ export function garagePortal(parts, turn, street) {
       [-0.31, r - l, 0.87, 0, -0.035],
     ]);
     stone.add(casting([
-      [foot, 0.72, 1.59, 0, 0], [foot + 0.41, 0.72, 1.59, 0, 0],
-      [-1.06, 0.64, 1.46, 0, 0], [-0.51, 1.24, 2.36, side * 0.26, -0.16],
-      [-0.31, 1.24, 2.36, side * 0.26, -0.16],
-    ], 0.08), x, 0, z, turn);
+      [foot, 0.82, 1.76, 0, 0], [foot + 0.54, 0.82, 1.76, 0, 0],
+      [-1.12, 0.68, 1.42, 0, 0], [-0.5, 1.42, 1.94, side * 0.3, 0.06],
+      [-0.31, 1.42, 1.94, side * 0.3, 0.06],
+    ], 0.12), x, 0, z, turn);
     trough(parts, point, (l + r) / 2, turn, r - l - 0.035, beamTop, 0.94);
   }
 
   // A single transfer beam spans both lanes. Recess its soffit and
   // cut a deep horizontal opening in the centre of the fluted face.
   box(trim, 0, length, -0.32, -0.22, 0.63, -1.97);
-  box(stone, 0, length, -0.22, 0.105, 0.98, -0.21);
+  // Rake the beam out over the bearings. The thin nose follows the
+  // panel joints above and returns below the planter at either end.
+  for (let i = 1; i < joints.length; i++) {
+    const span = joints[i] - joints[i - 1] - 0.016;
+    const [x, z] = point((joints[i] + joints[i - 1]) / 2);
+    stone.add(casting([
+      [-0.22, span, 0.86, 0, -0.22], [-0.065, span, 1.21, 0, -0.395],
+      [0.063, span, 1.21, 0, -0.395], [0.105, span, 1.16, 0, -0.37],
+    ], 0.025), x, 0, z, turn);
+  }
   box(trim, left, right, 0.105, beamTop - 0.15, 0.46, -0.19);
   const reveal = 0.24;
   for (let i = 1; i < 5; i++) {

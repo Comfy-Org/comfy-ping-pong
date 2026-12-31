@@ -10,22 +10,32 @@ const CROWN = 29.7;
 const VENT = 5.24;
 const SIDES = 240;
 
-// Overlapping lifts of foam, with shorter, paler resurfaced sections
-// around the vent. Stagger the ends of the passes so there is no grid
-// of seams. Use whole sectors around the ring to close the UV seam.
+// Blend the ends of overlapping spray runs across adjacent lifts.
+// Work in turns so the two sides of the closing meridian agree.
+// The shorter arcs near the crown need fewer samples around the ring.
 function coatingAt(angle, distance, radius) {
   const shoulder = THREE.MathUtils.smoothstep(radius, 12, 50);
-  const course = distance * 0.42 + 0.11 * Math.sin(6 * angle + distance * 0.14);
+  const turn = angle / (2 * Math.PI);
+  const course = distance / 2.36 + 0.28 * Math.sin(6 * angle + distance * 0.14)
+    + 0.18 * Math.cos(11 * angle - distance * 0.26);
   const row = Math.floor(course);
-  const count = 102 - row * 2;
-  const sector = Math.floor(count * angle / (2 * Math.PI) + 0.37 * row + count) % count;
-  const seed = Math.imul(1 + row * 125 + sector, 2654435761);
-  const variation = (Math.imul(seed ^ (seed >>> 16), 1597334677) >>> 0) / 4294967296;
-  const repair = THREE.MathUtils.smoothstep(variation, 0.83, 0.98) * (0.18 - 0.12 * shoulder);
-  const pass = Math.cos(2 * Math.PI * course) * (0.022 + 0.06 * variation);
+  const lift = i => {
+    const count = 62 - 2 * i;
+    const u = count * turn + 0.37 * i;
+    const sector = Math.floor(u);
+    const shade = j => {
+      const seed = Math.imul(1 + i * 67 + j % count, 2654435761);
+      return (Math.imul(seed ^ (seed >>> 16), 1597334677) >>> 0) / 4294967296;
+    };
+    return THREE.MathUtils.lerp(shade(sector), shade(sector + 1),
+      THREE.MathUtils.smoothstep(u - sector, 0.08, 0.92));
+  };
+  const finish = THREE.MathUtils.lerp(lift(row), lift(row + 1),
+    THREE.MathUtils.smoothstep(course - row, 0, 1));
   const lap = Math.cos(24 * angle + 0.025 * Math.sin(distance * 0.65));
-  return 1.035 - 0.05 * shoulder + 0.12 * (variation - 0.5) + repair
-    - pass - 0.07 * Math.max(0, lap) ** 8;
+  const wash = Math.cos(2 * Math.PI * course) * (0.014 + 0.018 * finish);
+  return 1.07 - 0.08 * shoulder + (0.17 - 0.09 * shoulder) * (finish - 0.5)
+    - wash - 0.038 * Math.max(0, lap) ** 8;
 }
 
 // Keep the crown spherical on both roofs. Below the join, follow the
@@ -95,7 +105,7 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
     const angle = (Math.floor(i / profile.length) % sides) * 2 * Math.PI / sides;
     const finish = opening ? coatingAt(angle, d, r) : 1.08;
     const light = contact * finish;
-    tint.setXYZ(i, light, light * 1.045, light * 1.055);
+    tint.setXYZ(i, light * 1.055, light * 1.034, light * 1.014);
     // Unfold the surface along its meridians onto a disc. A metre
     // along the arc always covers the same number of texels, even
     // across the last meridian. Use an unused corner for the hood.
