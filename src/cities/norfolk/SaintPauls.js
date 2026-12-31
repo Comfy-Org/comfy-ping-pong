@@ -585,7 +585,10 @@ function buteVerge({ saintPauls, borders, trees }, mass, turf) {
   // Open the wells in the grass strip. Keep the narrow iron guard
   // where the path closes in on the last tree at the crossing.
   for (const tree of trees) {
-    if (tree.boulevard?.radius > 0.6 && within(lawn, ...tree.at)) tree.boulevard.verge = true;
+    if (tree.boulevard?.radius > 0.6 && within(lawn, ...tree.at)) {
+      tree.boulevard.verge = true;
+      tree.boulevard.gratedEdge = true;
+    }
   }
   banks(mass, borders, edge, 0, [1], false);
 }
@@ -1407,7 +1410,7 @@ function courtLane(roads, { walks, grass, brick, downtown, borders, trees, landi
     // Open mulch in the wider islands. Keep the first crown narrow
     // against the brick end wall, retaining all three trunk centres.
     trees.push({ id: -78130 - i, at, size: i ? 1.09 : 0.8, clearance: 4.28,
-      boulevard: { verge: true, court: true, radius: 0.93, turn: 0 } });
+      boulevard: { verge: true, court: true, gratedEdge: true, radius: 0.93, turn: 0 } });
   });
 
   // Keep a clear passage between the two brick ends. The strips of
