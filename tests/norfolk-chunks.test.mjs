@@ -143,7 +143,7 @@ test('Brambleton kerbs and tree fittings cull by site and keep the distant retur
   assert.ok(Math.abs(matrix.elements[0] + 1.481) < 1e-6);
   const west = slice(-425, 36), near = open.geometry, distant = levelsThrough(near, 3)[3];
   assert.notEqual(near, distant);
-  for (const [distance, expected] of [[0, near], [87, near], [90, distant], [58, distant], [55, near]]) {
+  for (const [distance, expected] of [[0, near], [35, near], [38, distant], [26, distant], [23, near]]) {
     chunks.update({ x: -425 + distance, z: 36 }, west);
     assert.equal(open.count, 1);
     assert.equal(open.geometry, expected);
@@ -2697,14 +2697,44 @@ test('packed tree wells compact collapsed faces and reuse rim seams across zoom 
   }
 });
 
+test('Brambleton keeps the central crowns separate and the trunk colliders in survey order', async t => {
+  stubStreetCanvas(t);
+  const sites = [120, -300, 200, 300, 40].map((x, id) => ({
+    id, at: [x, -100], guardRadius: id === 4 ? undefined : 0.4, brambleton: true, size: 1,
+  }));
+  const street = { group: new Group(), podium: { groundAt: () => STREET } };
+  const chunks = await plantRows(street, sites);
+  const { colliders } = chunks.get('trees-downtown');
+  assert.deepEqual(colliders.map(c => (c.minX + c.maxX) / 2), sites.map(s => s.at[0]));
+  const ids = ['trees-brambleton', 'trees-brambleton-centre'];
+  for (const id of chunks.chunks.keys()) if (!ids.includes(id)) chunks.chunks.delete(id);
+  const [outer, centre] = ids.map(id => {
+    const { group } = chunks.get(id);
+    assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)));
+    const crown = group.children[1].geometry;
+    assert.ok(crown.index.count > 3 * crown.attributes.position.count);
+    assert.ok(levelsThrough(crown, 3).every(g => g === crown));
+    return group;
+  });
+  const xs = group => [...group.children[0].instanceMatrix.array.filter((_, i) => i % 16 === 12)];
+  assert.deepEqual(xs(outer), [-300, 300, 40]);
+  assert.deepEqual(xs(centre), [120, 200]);
+  const east = new Box3(new Vector3(306, -2, -105), new Vector3(320, 10, -95));
+  const at = { x: 310, z: -100 };
+  chunks.update(at, east);
+  assert.ok(!centre.visible);
+  chunks.update(at, east, new Box3().setFromObject(centre));
+  assert.ok(centre.visible);
+});
+
 test('avenue crowns and shoots keep their own colors as the camera and sun move between trees', async t => {
   stubStreetCanvas(t);
-  for (const id of ['trees-brambleton', 'trees-saint-pauls']) {
+  for (const id of ['trees-brambleton', 'trees-brambleton-centre', 'trees-saint-pauls']) {
     const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
     const sites = [130, 180, 230].map((x, i) => ({
-      id: i + 1, at: [x, 0], size: 1, boulevard: { turn: 0, radius: 0.3 },
+      id: i + 1, at: [x, -100], size: 1, boulevard: { turn: 0, radius: 0.3 },
     }));
-    const street = { group: new Group(), podium: { groundAt: () => 0 } };
+    const street = { group: new Group(), podium: { groundAt: () => STREET } };
     scene.add(street.group);
     const chunks = streetChunks(street, new Shadows());
     const { group } = await chunks.preloadId(id, sites);
@@ -2712,16 +2742,17 @@ test('avenue crowns and shoots keep their own colors as the camera and sun move 
     const leaves = group.children.filter(mesh => mesh.instanceColor);
     assert.equal(leaves.length, 2);
     const colors = leaves[0].instanceColor.array.slice();
-    const crown = leaves.find(mesh => !mesh.geometry.index);
-    const view = new Box3(new Vector3(125, -2, -5), new Vector3(135, 16, 5));
-    checkPlantingTiers(chunks, crown, view);
+    if (id === 'trees-saint-pauls') {
+      const view = new Box3(new Vector3(125, -2, -105), new Vector3(135, 16, -95));
+      checkPlantingTiers(chunks, leaves.find(mesh => !mesh.geometry.index), view);
+    } else assert.ok(leaves.every(mesh => mesh.geometry.index));
     const stop = chunks.watch(scene, camera, light);
     light.castShadow = true;
     const frame = (eye, sun) => {
-      camera.position.set(eye, 5, 15);
+      camera.position.set(eye, 5, -85);
       camera.updateMatrixWorld();
-      light.position.set(sun, 5, 15);
-      light.target.position.set(sun, 5, 0);
+      light.position.set(sun, 5, -85);
+      light.target.position.set(sun, 5, -100);
       light.updateMatrixWorld();
       light.target.updateMatrixWorld();
       light.shadow.updateMatrices(light);

@@ -46,15 +46,19 @@ function buildTrees(sites, groundAt, shadows) {
   const colliders = [];
   // Keep the trunk colliders in site order even for rows drawn separately
   // by streetChunks.js. The rows add their contact shade after the pots.
-  const avenue = [], boulevard = [], grove = [], trees = [];
+  const avenue = [], centre = [], boulevard = [], grove = [], trees = [];
   const plaza = new THREE.Group();
-  if (!sites.length) return { group, plaza, colliders, avenue, boulevard };
+  if (!sites.length) return { group, plaza, colliders, avenue, centre, boulevard };
   for (const site of sites) {
     const { at: [x, z], guardRadius: r = 0.22 } = site;
     colliders.push({ minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r, name: 'tree' });
     if (site.boulevard) boulevard.push(site);
-    else if (site.brambleton) avenue.push(site);
-    else if (site.grove) grove.push(site);
+    else if (site.brambleton) {
+      // The guarded central row has lower spreading branches. Keep
+      // the outer trees first for the shared contact-shadow pass.
+      if (site.guardRadius && Math.abs(x) < 300) centre.push(site);
+      else avenue.push(site);
+    } else if (site.grove) grove.push(site);
     else trees.push(site);
   }
   const garden = grove.length ? plazaGrove(grove, groundAt, shadows) : [];
@@ -96,18 +100,19 @@ function buildTrees(sites, groundAt, shadows) {
   trunks.name = 'tree trunks';
   crowns.name = 'tree crowns';
   lobes.name = 'tree crown lobes';
-  return { group, colliders, avenue, boulevard, plaza, planters };
+  return { group, colliders, avenue, centre, boulevard, plaza, planters };
 }
 
 // Build in contact-shadow order, then attach the beds, scattered trees
 // and grove in paint order. Only the trunk colliders span all three.
 export function treeLayers(sites, groundAt, shadows) {
-  const { group, colliders, planters, plaza, avenue, boulevard } = buildTrees(sites, groundAt, shadows);
+  const { group, colliders, planters, plaza, avenue, centre, boulevard } = buildTrees(sites, groundAt, shadows);
   return [
     ['monticello-planters', planters],
     ['trees-downtown', { group, colliders }],
     ['trees-plaza', plaza],
     ['trees-brambleton', avenue],
+    ['trees-brambleton-centre', centre],
     ...boulevardLayers(boulevard),
   ];
 }

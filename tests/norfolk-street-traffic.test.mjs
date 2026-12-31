@@ -83,7 +83,7 @@ test('street props share a download while keeping independent installation', asy
   const { streetChunks } = await import('../src/cities/norfolk/streetChunks.js');
   const group = new Group(), chunks = streetChunks({ group });
   const ids = ['lamps-downtown', 'railings-granby', 'railings-quay', 'railings-marine', 'railings-landing',
-    'monticello-planters', 'trees-downtown', 'trees-plaza', 'trees-brambleton', 'trees-saint-pauls',
+    'monticello-planters', 'trees-downtown', 'trees-plaza', 'trees-brambleton', 'trees-brambleton-centre', 'trees-saint-pauls',
     'verge-saint-pauls', 'wells-saint-pauls'];
   const source = chunks.chunks.get(ids[0]).source;
   assert.ok(source);

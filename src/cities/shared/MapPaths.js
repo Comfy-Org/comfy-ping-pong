@@ -69,7 +69,7 @@ function gridSlope(paths) {
 // Map paths use metres. Store signed 32-bit decimetre offsets from the
 // previous point, starting each path at the origin. Keep the original
 // pairs for the entire path if any coordinate would lose precision.
-function packPath(points, links) {
+function packPath(points, links, cost) {
   if (!Array.isArray(points) || points.length < 2) return points;
   const grid = links?.grid;
   let aligned = '';
@@ -133,14 +133,14 @@ function packPath(points, links) {
     z = v;
   }
   // No marker occurs in the digit alphabet or the path separator.
-  if (changes !== null && changes.length + 1 < offsets.length) offsets = changes + '~';
-  if (grid && aligned.length + 1 < offsets.length) offsets = aligned + '^';
+  if (changes !== null && cost(changes) + 1 < cost(offsets)) offsets = changes + '~';
+  if (grid && cost(aligned) + 1 < cost(offsets)) offsets = aligned + '^';
   return closed ? offsets + '!' : offsets;
 }
 
 // Nearby paths often start close together. Store those starts as a
 // separate delta stream only when it beats the ordinary joined column.
-function packPaths(paths, originals) {
+function packPaths(paths, originals, cost) {
   // A dot is outside the offset alphabet. Keep raw points and literal
   // separators in the array form.
   if (!paths.every(p => typeof p === 'string' && !p.includes('.'))) return { paths };
@@ -173,7 +173,7 @@ function packPaths(paths, originals) {
   function linkedColumn(grid) {
     const links = { x: 0, z: 0, count: 0, seen: new Map(), grid };
     const linked = originals.map(points => {
-      const path = packPath(points, links);
+      const path = packPath(points, links, cost);
       return closed ? path.slice(0, -1) : path;
     });
     return { ...joined, linked: 1, grid, paths: linked.join('.') };
@@ -228,7 +228,7 @@ function packTags(tags) {
 // Split path features into parallel lists so repeated tags (e.g. a street
 // name and lane count) only appear once. Keep nested data such as holes
 // private to its feature, even when two features have identical rings.
-function pathColumns(rows, originals) {
+function pathColumns(rows, originals, cost) {
   const deltas = [], paths = [], refs = [];
   const seen = new Map();
   for (const { id, p, ...fields } of rows) {
@@ -252,13 +252,13 @@ function pathColumns(rows, originals) {
     ...packTags(entries.map(entry => entry.fields)),
     refs: refs.map(entry => entry.code).join(''),
     deltas: packIdSteps(deltas),
-    ...packPaths(paths, originals),
+    ...packPaths(paths, originals, cost),
   };
 }
 
 // Map exports often list nearby IDs together. Start each collection at
 // zero and keep the original order, including repeated and decreasing IDs.
-function packFeatureIds(rows, originals) {
+function packFeatureIds(rows, originals, cost) {
   let previous = 0;
   const idDeltas = [];
   for (const row of rows) {
@@ -270,7 +270,7 @@ function packFeatureIds(rows, originals) {
   }
   let packed = { idDeltas };
   if (rows.every(row => typeof row.p === 'string' || Array.isArray(row.p))) {
-    const columns = pathColumns(idDeltas, originals && rows.map(row => originals.get(row)));
+    const columns = pathColumns(idDeltas, originals && rows.map(row => originals.get(row)), cost);
     if (JSON.stringify(columns).length < JSON.stringify(packed).length) packed = columns;
   }
   return JSON.stringify(packed).length < JSON.stringify(rows).length ? packed : rows;
@@ -333,6 +333,48 @@ function splitDigits(column) {
   return { ...column, paths, low };
 }
 
+// The zigzag digits A, B and C stand for 0 and ±1. Give these common
+// digits a quarter-character discount when choosing a predictor. Only
+// the measured size of the whole map decides which encoding ships.
+function residualCost(text) {
+  return text.length - (text.match(/[ABC]/g)?.length ?? 0) / 4;
+}
+
+function packSource(source, { deltaIds, sharedPoints, omit, compressedSize }, cost) {
+  const originals = sharedPoints && new WeakMap();
+  const tags = omit?.split(',');
+  // Pack paths before comparing row and column sizes.
+  const data = JSON.parse(source, function (key, value) {
+    if (key === 'p') {
+      const path = packPath(value, null, cost);
+      // The reviver's receiver is the feature that owns this path.
+      if (originals && path !== value) originals.set(this, value);
+      return path;
+    }
+    if (key === 'holes' && Array.isArray(value)) return value.map(ring => packPath(ring, null, cost));
+    return value;
+  });
+  const linked = [];
+  for (const [key, rows] of Object.entries(data)) {
+    if (!Array.isArray(rows)) continue;
+    if (tags) {
+      for (const row of rows) {
+        if (row?.id == null) continue;
+        for (const tag of tags) delete row[tag];
+      }
+    }
+    if (deltaIds) {
+      data[key] = packFeatureIds(rows, originals, cost);
+      if (data[key].linked) linked.push(key);
+    }
+  }
+  const packed = JSON.stringify(data);
+  if (!linked.length || !compressedSize) return packed;
+  for (const key of linked) data[key] = splitDigits(data[key]);
+  const split = JSON.stringify(data);
+  return compressedSize(split) < compressedSize(packed) ? split : packed;
+}
+
 /**
  * Opt in with a .json?city-paths import. Append &delta-ids to also pack
  * top-level feature lists and share repeated path tags when smaller.
@@ -344,7 +386,7 @@ function splitDigits(column) {
  * leaving map metadata intact. Pass each feature's p and each ring in
  * holes to projectPath. Only the production build packs data, before
  * Vite's JSON plugin runs. An optional compressed-size function lets the
- * build compare split and ordinary digits. Plain imports stay unchanged.
+ * build compare split digits and predictor choices. Plain imports stay unchanged.
  */
 export function cityPaths(compressedSize) {
   return {
@@ -355,38 +397,13 @@ export function cityPaths(compressedSize) {
       const match = /\.json\?city-paths(?:(&delta-ids)(&shared-points)?)?(?:&omit=([^&]+))?$/.exec(id);
       if (!match) return;
       const [, deltaIds, sharedPoints, omit] = match;
-      const originals = sharedPoints && new WeakMap();
-      const tags = omit?.split(',');
-      // Pack paths before comparing row and column sizes.
-      const data = JSON.parse(source, function (key, value) {
-        if (key === 'p') {
-          const path = packPath(value);
-          // The reviver's receiver is the feature that owns this path.
-          if (originals && path !== value) originals.set(this, value);
-          return path;
-        }
-        if (key === 'holes' && Array.isArray(value)) return value.map(ring => packPath(ring));
-        return value;
-      });
-      const linked = [];
-      for (const [key, rows] of Object.entries(data)) {
-        if (!Array.isArray(rows)) continue;
-        if (tags) {
-          for (const row of rows) {
-            if (row?.id == null) continue;
-            for (const tag of tags) delete row[tag];
-          }
-        }
-        if (deltaIds) {
-          data[key] = packFeatureIds(rows, originals);
-          if (data[key].linked) linked.push(key);
-        }
-      }
-      const packed = JSON.stringify(data);
-      if (!linked.length || !compressedSize) return packed;
-      for (const key of linked) data[key] = splitDigits(data[key]);
-      const split = JSON.stringify(data);
-      return compressedSize(split) < compressedSize(packed) ? split : packed;
+      const options = { deltaIds, sharedPoints, omit, compressedSize };
+      const packed = packSource(source, options, text => text.length);
+      if (!sharedPoints || !compressedSize) return packed;
+      // Smooth streets and aligned rings repeat small residuals. Try
+      // favoring them, keeping the ordinary encoding on a tie.
+      const predicted = packSource(source, options, residualCost);
+      return compressedSize(predicted) < compressedSize(packed) ? predicted : packed;
     },
   };
 }

@@ -89,6 +89,20 @@ test('ordinary offsets win ties and survive step changes beyond signed 32 bits',
   }
 });
 
+test('the build favors repeated small steps only when the complete map compresses better', () => {
+  // A prediction marker costs the digit saved on the last step. Across
+  // many paths, the zero residuals compress better than varied literals.
+  const features = Array.from({ length: 40 }, (_, i) => ({ p: [[0, i], [10 + i, i], [20 + 2 * i, i]] }));
+  const source = JSON.stringify({ features });
+  const plain = packShared(source);
+  const bytes = text => gzipSync(text).length;
+  const packed = packShared(source, bytes);
+  assert.ok(bytes(JSON.stringify(packed)) < bytes(JSON.stringify(plain)));
+  assert.deepEqual(packed.features.map(({ p }) => projectPath(p, identity)), features.map(f => f.p));
+  assert.deepEqual(packShared(source, () => 1), plain);
+  assert.deepEqual(packShared(source, text => text.includes('~') ? 2 : 1), plain);
+});
+
 test('variable-length offsets preserve sign, digit boundaries and full-width sums', () => {
   const p = [[214748364.7, -214748364.8], [429496729.4, -429496729.6], [214748364.6, -214748364.9]];
   const short = [[0, 0], [1.5, -1.6], [3.1, -3.3], [3.1, -3.3]];

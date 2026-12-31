@@ -247,11 +247,11 @@ export function streetChunks(street, shadows, benches, mass) {
     },
   });
   // The street supplies the sites and the podium supplies their heights.
-  function treeRow(name, sites, build) {
+  function treeRow(name, sites, build, central) {
     const group = new Group();
     group.name = name;
     if (sites.length) {
-      for (const mesh of build(sites, street.podium?.groundAt, shadows)) {
+      for (const mesh of build(sites, street.podium?.groundAt, shadows, central)) {
         mesh.castShadow = mesh.receiveShadow = true;
         group.add(mesh);
       }
@@ -618,7 +618,10 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'brambleton-fittings',
       bounds: { minX: -435, maxX: 435, minZ: -270, maxZ: 42, minY: STREET - 0.1, maxY: STREET + 1.2 },
-      ...dense,
+      // Reuse the well rim cuts for the low kerbs and guards. Hold the
+      // last tier on the long rows down to 24 m on approach.
+      ...filteredProps(dense, sidewalkProps.instanceLOD.filter,
+        { ...rimLOD, farAt: 16, distantAt: 32, distantReturnHysteresis: 8 }),
       build: ({ brambletonFittings }, sites) => brambletonFittings(sites),
     },
     // A narrow strip from the first bollards to the last tree grate.
@@ -874,8 +877,14 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'trees-brambleton',
       bounds: { minX: -440, maxX: 440, minZ: -280, maxZ: 50, minY: -4, maxY: 16 },
-      ...avenueTrees,
+      ...streetRows,
       build: ({ brambletonTrees }, sites) => treeRow('Brambleton trees', sites, brambletonTrees),
+    },
+    {
+      id: 'trees-brambleton-centre',
+      bounds: { minX: -300, maxX: 305, minZ: -235, maxZ: -15, minY: -2, maxY: 8 },
+      ...streetRows,
+      build: ({ brambletonTrees }, sites) => treeRow('Central Brambleton trees', sites, brambletonTrees, true),
     },
     {
       id: 'trees-saint-pauls',
