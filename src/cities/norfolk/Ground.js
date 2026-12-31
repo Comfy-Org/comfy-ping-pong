@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { breathe } from '../../render/Backstage.js'; // (the build stops for breath between its steps)
 import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
-import { nearbyTriangleRanges, packedTriangleRanges } from '../shared/StaticRange.js';
+import { nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { Traffic } from '../../vehicles/Traffic.js';
 import { makeCar } from '../../vehicles/Cars.js';
 import { junctionPhase, norfolkRoutes } from './Traffic.js';
@@ -265,12 +265,11 @@ export class Ground {
     this.group.add(sky);
   }
 
-  _lay(flat, material, name, tile = 1, y = STREET, ranges = {}) {
-    if (flat.empty) return null;
-    const { radius, rangeSize = radius && nearbyTriangleRanges(flat.at, radius), cullRanges = true } = ranges;
-    const mesh = groundMesh(this, flat, material, name, tile, y);
-    this.chunks.addStatic(`surface-${this._laid}`, mesh, { cameraOnly: true, cullRanges, rangeSize });
-    return mesh;
+  _lay(flat, material, name, radius) {
+    if (flat.empty) return;
+    const rangeSize = radius && nearbyTriangleRanges(flat.at, radius);
+    const mesh = groundMesh(this, flat, material, name);
+    this.chunks.addStatic(`surface-${this._laid}`, mesh, { cameraOnly: true, cullRanges: true, rangeSize });
   }
 
   /** The land, and what the map says lies on it in patches: water, grass, car parks, the plaza. */
@@ -278,28 +277,21 @@ export class Ground {
     const { GREEN } = await this.chunks.prefetchId('green-turf');
     const far = 3000;
     this._lay(new Flat().shape([[-far, -far], [far, -far], [far, far], [-far, far]]), surface.land(), 'land');
-    const patch = (kind, material, name, { radius, compactByArea } = {}) => {
+    const patch = (kind, material, name, radius) => {
       const flat = new Flat();
-      const areas = compactByArea ? packedTriangleRanges(flat.at) : null;
       for (const a of plan.areas) {
-        if (a.kind !== kind || a.id === GREEN) continue;
-        flat.shape(a.ring, a.holes);
-        areas?.finish();
+        if (a.kind === kind && a.id !== GREEN) flat.shape(a.ring, a.holes);
       }
-      const ranges = areas
-        ? { cullRanges: 'compact', rangeSize: areas.sizes }
-        : { radius };
-      this._lay(flat, material, name, 1, STREET, ranges);
+      this._lay(flat, material, name, radius);
     };
-    patch('water', surface.water(), 'water', { radius: 16 });
+    patch('water', surface.water(), 'water', 16);
     // Group nearby faces along park edges, with shorter runs for narrow lawns.
     // Keep the gaps between Farragut Park and the other parks out of each box.
-    patch('grass', surface.lawn(), 'lawns', { radius: 12 });
-    patch('park', surface.park(), 'parks', { radius: 20 });
+    patch('grass', surface.lawn(), 'lawns', 12);
+    patch('park', surface.park(), 'parks', 20);
     const green = plan.areas.find(a => a.id === GREEN);
     await this.chunks.preloadId('green-turf', new Flat().shape(green.ring, green.holes));
-    // Consecutive lots can be blocks apart. Keep each triangulated footprint together.
-    patch('parking', surface.lot(), 'car parks', { compactByArea: true });
+    await this.chunks.preloadId('parking-areas');
   }
 
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
@@ -421,17 +413,7 @@ export class Ground {
     const { granbyWalk } = await this.chunks.prefetchId('granby-fittings');
     const granby = granbyWalk(plan.roads, avenues, shadows);
     this.colliders.push(...granby.colliders);
-    const layNearby = (radius, maxTriangles) => (flat, material, name, tile = 1) =>
-      this._lay(flat, material, name, tile, STREET, {
-        cullRanges: 'compact', rangeSize: nearbyTriangleRanges(flat.at, radius, maxTriangles),
-      });
-    // Separate distant blocks even on sparse layers. Dense kerb bends
-    // and sidewalk returns also need a cap on triangles per range.
-    const laySurface = layNearby(96, 128);
-    await this.chunks.preloadId('parking-fittings', {
-      avenues, turf, shrubs, kerbs, roadway,
-      layPaving: paving => laySurface(paving, surface.bayAsphalt(), 'Parking asphalt'),
-    });
+    await this.chunks.preloadId('parking-fittings', { avenues, turf, shrubs, kerbs, roadway });
     hotelVerge(plan, avenues, kerbs, roadway, mass);
     marketApproach(plan.roads, avenues, mass, kerbs, roadway, turf);
     quay.promenade(avenues, { mass, shrubs, shadows, street: STREET });
@@ -440,7 +422,7 @@ export class Ground {
     libraryWalk(plan, avenues, mass, kerbs, roadway);
     financialWalk(plan, avenues, mass, kerbs, roadway);
     this._streetTrees = avenues.trees;
-    layNearby(48)(avenues.stalls, surface.parkingStripe(), 'Parking bays');
+    await this.chunks.preloadId('parking-stripes', avenues.stalls);
     await this.chunks.preloadId('shop-aprons', avenues.brick);
     await this.chunks.preloadId('granby-promenade', avenues.promenade);
     await this.chunks.preloadId('walk-verges', avenues.grass);

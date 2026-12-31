@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { paintBays } from './props/LotPaving.js';
 // Shared vertex-alpha gradients on pavement below the structures.
 export { groundShade } from '../../world/Materials.js';
 import { standard, shared, phong, basic } from '../../world/Materials.js';
@@ -1326,7 +1325,7 @@ export const FRONTAGE = {
 export const yellow = () => ground('#eab852');
 // Aggregate, tyre wear and access markings, under the shared stall paint.
 let bays;
-export function bayAsphalt() {
+export function bayAsphalt(paintBays) {
   bays ??= canvasMap(1024, 864, (g, w, h) => {
     paintBays(g, w, h, { asphalt: lotTone, white: marking, blue: '#356d98', seam: FRONTAGE.recess });
     grain(g, w, h, 26);

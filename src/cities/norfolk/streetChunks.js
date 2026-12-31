@@ -8,10 +8,10 @@ import { STREET } from './landmarks/PodiumLevels.js';
 import { gate, landing } from './landmarks/TownPointPaving.js';
 import { waterfront } from './WaterfrontLayout.js';
 import {
-  aluminium, asphalt, avenuePaving, bowlLining, bronze, castStone, concreteDeep, coping, courtLimestone,
+  aluminium, asphalt, avenuePaving, bayAsphalt, bowlLining, bronze, castStone, concreteDeep, coping, courtLimestone,
   domeSkin, entranceInlay, entranceStone, entryTimber, flagCloth, foyerLight, freemasonStone, garageConcrete,
   galleryMetal, galleryShrubs, glazing, granbyPavers, granite, greenAggregate, greenFlags, greenTurf,
-  hallScreenStone, inlay, kerb, lampGlass, lampIron, lawn, limewash, paint, PAVER, planterFinish, plaza,
+  hallScreenStone, inlay, kerb, lampGlass, lampIron, lawn, limewash, lot, paint, parkingStripe, PAVER, planterFinish, plaza,
   plazaTurf, poolMosaic, promenadeBrick, PROMENADE_TILE, ribbed, roofDeck, satinMetal, sidewalk, stairStone,
   streetBrick, terraceBrick, travertine, yellow,
 } from './materials.js';
@@ -418,20 +418,37 @@ export function streetChunks(street, shadows, benches, mass) {
       ...fittings,
       build: ({ buildStationSeats }, sites) => ({ group: buildStationSeats(sites) }),
     },
-    // Gates and bays reach beyond the walking grid. Lay their asphalt
-    // before installing the camera-only fittings, in street paint order.
+    // Paint the map footprints before the streets. Only the fitted rows
+    // and their stripes are confined to the smaller parking envelope.
     {
-      id: 'parking-fittings',
+      id: 'parking-areas', load: fittings.load,
+      bounds: { minX: -627, maxX: 806, minZ: -699, maxZ: 946, minY: STREET, maxY: STREET },
+      cameraOnly: true, cullRanges: 'compact', rangeLOD,
+      rangeSize: (_, { sizes }) => sizes,
+      build: ({ parkingAreas }) => {
+        const { flat, sizes } = parkingAreas(plan.areas);
+        return { group: groundMesh(street, flat, lot(), 'car parks'), sizes };
+      },
+    },
+    // Each textured bay is a pair of triangles. Keep the two together
+    // and cull short rows independently of the instanced hardware.
+    {
+      id: 'parking-fittings', load: fittings.load,
       bounds: { minX: -620, maxX: 620, minZ: -620, maxZ: 620, minY: STREET - 0.1, maxY: STREET + 7.5 },
-      cameraOnly: true,
+      cameraOnly: true, cullRanges: 'compact', rangeLOD,
+      rangeSize: ({ geometry }) => nearbyPartRanges(geometry.attributes.position.array,
+        { trianglesPerPart: 2, radius: 8, maxParts: 4 }),
       instanceLOD: unindexedProps.instanceLOD,
-      load: fittings.load,
-      build: ({ surfaceLots }, { avenues, layPaving, ...surfaces }) => {
+      build: ({ surfaceLots, paintBays }, { avenues, ...surfaces }) => {
         const { paving, fittings } = surfaceLots(plan, avenues, { ...surfaces, mass, shadows, colliders: street.colliders });
-        layPaving(paving);
+        if (!paving.empty) fittings.add(groundMesh(street, paving, bayAsphalt(paintBays), 'Parking asphalt'));
         return { group: fittings };
       },
     },
+    // Other streets contribute paint after the lot layout is complete.
+    walkLayer('parking-stripes', 'Parking bays', parkingStripe, 1,
+      { minX: -620, maxX: 620, minZ: -620, maxZ: 620 },
+      { radius: 8, cap: 16, compact: true, rangeLOD }),
     // Load with the lot fittings, but build after the facades so parked
     // bodies and contact shadows stay in order. The indexed wheel still
     // shares more corners at far. Distant would repeat the same indices.
