@@ -32,19 +32,20 @@ export function memorialWalls(ring) {
 
 // Each sash slides on its own plane inside the stone reveal. The
 // lower leaf overlaps the upper one at the projecting meeting rail.
-const sashHalf = 0.78, reveal = 0.24;
-const lowerSill = 2.08, lowerHead = 6.1, upperSill = 8.11, upperHead = 10.86;
+const sashHalf = 0.86, reveal = 0.28;
+const lowerSill = 2.08, lowerHead = 6.1, upperSill = 8.04, upperHead = 11.03;
 function sash(glass, f, x, y, top, rows, seed) {
   const { point, band, panel } = f;
   const l = x - sashHalf, r = x + sashHalf, mid = (y + top) / 2;
-  panel(l, r, y, top, recess, -0.222);
-  for (const [bottom, head, depth] of [[y, mid, -0.126], [mid, top, -0.18]]) {
+  panel(l, r, y, top, recess, -reveal + 0.018);
+  for (const [bottom, head, depth] of [[y, mid, -0.156], [mid, top, -0.211]]) {
     glass.panel(point(l + 0.06), point(r - 0.06), bottom + 0.044, head - 0.044,
       windows[seed % 3], depth, windows[3]);
     for (const u of [l + 0.035, r - 0.035]) {
       band(u - 0.035, u + 0.035, bottom, head, depth + 0.053, lintel, depth - 0.015);
     }
-    for (const u of [x - 0.36, x, x + 0.36]) {
+    const pane = (sashHalf - 0.06) / 2;
+    for (const u of [x - pane, x, x + pane]) {
       panel(u - 0.02, u + 0.02, bottom, head, lintel, depth + 0.028);
     }
     for (let i = 1; i < rows; i++) {
@@ -52,9 +53,9 @@ function sash(glass, f, x, y, top, rows, seed) {
       panel(l + 0.06, r - 0.06, h - 0.022, h + 0.022, lintel, depth + 0.033);
     }
   }
-  band(l, r, mid - 0.061, mid + 0.052, -0.057, lintel, -0.19);
-  band(l, r, y, y + 0.082, -0.067, lintel, -0.15);
-  band(l, r, top - 0.071, top, -0.104, lintel, -0.19);
+  band(l, r, mid - 0.061, mid + 0.052, -0.085, lintel, -0.23);
+  band(l, r, y, y + 0.082, -0.067, lintel, -0.17);
+  band(l, r, top - 0.071, top, -0.104, lintel, -0.23);
   for (const u of [l, r]) {
     band(u - 0.065, u + 0.065, y, top, 0.074, stone, -0.064);
     band(u - 0.029, u + 0.029, y, top, 0.092, lintel, 0.061);
@@ -62,8 +63,14 @@ function sash(glass, f, x, y, top, rows, seed) {
   band(x - 1, x + 1, y - 0.16, y, 0.21, granite, -reveal);
   band(x - 0.94, x + 0.94, y - 0.205, y - 0.16, 0.149, cornice);
   band(x - 0.92, x + 0.92, y - 0.044, y, 0.235, lintel, 0.199);
-  band(x - 0.94, x + 0.94, top, top + 0.13, 0.17, stone, -reveal);
-  band(x - 0.99, x + 0.99, top + 0.13, top + 0.19, 0.212, lintel);
+  // The high lights tuck under the architrave. Only the lower
+  // windows carry a projecting stone head.
+  if (top === upperHead) {
+    band(l, r, top, top + 0.072, 0.074, lintel, -reveal);
+  } else {
+    band(x - 0.94, x + 0.94, top, top + 0.15, 0.17, granite, -reveal);
+    band(x - 0.99, x + 0.99, top + 0.15, top + 0.19, 0.212, lintel);
+  }
 }
 
 // Recess the double doors behind the two middle columns. The return
@@ -72,7 +79,6 @@ function portal(glass, f, x) {
   const { band, panel, point } = f;
   doorTrim(f, x, false);
   const l = x - 1.26, r = x + 1.26;
-  band(l, r, 6.06, upperSill, 0, stucco, -0.47);
   band(l, r, landing, landing + 0.06, 0.15, stone, -0.47);
   panel(l, r, landing + 0.06, 6.06, bronze, -0.44);
   for (const side of [-1, 1]) {
@@ -130,17 +136,18 @@ function gardenDoor(glass, f, x) {
   panel(x - 0.87, x + 0.87, 4.45, 5.98, stone, 0.15);
 }
 
-function tablet({ panel, band }, x, bottom, top) {
-  // Plain recessed fields between the windows. Keep the dark top
-  // reveal wider than the two vertical joints, as on the side wall.
-  panel(x - 0.9, x + 0.9, bottom, top, cornice, 0.034);
-  panel(x - 0.81, x + 0.81, bottom + 0.045, top - 0.093, granite, 0.055);
-  panel(x - 0.845, x + 0.845, top - 0.081, top, roofs[1], 0.061);
-  for (const u of [x - 0.855, x + 0.855]) {
-    band(u - 0.045, u + 0.045, bottom, top, 0.11, stone, 0.031);
-  }
-  band(x - 0.94, x + 0.94, top, top + 0.053, 0.139, stone);
-  band(x - 0.9, x + 0.9, bottom - 0.042, bottom + 0.01, 0.091, granite);
+// Recess the tablet within the same cut as the sash. Two setbacks
+// expose a granite border and a deeper shadow under the top return.
+const tabletBase = 6.78, tabletHead = 7.58;
+function tablet({ band, panel }, x, low, bottom, top, high, depth) {
+  const l = x - sashHalf, r = x + sashHalf;
+  const rim = Math.min(0.095, (top - bottom) / 6);
+  band(l, r, low, bottom, 0, stucco, -depth);
+  band(l, r, top, high, 0, stucco, -depth);
+  for (const u of [l, r - rim]) band(u, u + rim, bottom, top, -0.052, granite, -depth);
+  band(l + rim, r - rim, bottom, bottom + rim, -0.052, stone, -depth);
+  band(l + rim, r - rim, top - rim, top, -0.052, granite, -depth);
+  panel(l + rim, r - rim, bottom + rim, top - rim, granite, -0.138, cornice);
 }
 
 function elevations(mass, glass, hall, center, columnPitch) {
@@ -150,36 +157,37 @@ function elevations(mass, glass, hall, center, columnPitch) {
   const joint = new Color(granite).lerp(new Color(cornice), 0.32);
   around(mass, hall, (f, i) => {
     const { length: w, band, panel } = f;
-    // Set the inner five bays on the portico openings. The City Hall
-    // Avenue return is narrower where the sidewalk cuts across the site.
     const bays = i % 2 ? 5 : 7;
-    const pitch = w / bays;
+    // Broad stone piers frame the smooth end bays. Divide the
+    // distance between the corner piers, leaving the entrance and
+    // all five openings beneath the portico on their column axes.
+    const corner = i === 0 ? 0.86 : 1.08;
+    const pier = i % 2 ? 1.34 : 1.04;
+    const margin = i === 0 ? 0 : corner - pier / 2;
+    const pitch = (w - 2 * margin) / bays;
     const openings = [];
     const course = 0.63, block = w / Math.round(w / 1.48);
     const beds = Array.from({ length: 15 }, (_, j) => landing + (j + 1) * course);
     outline.push(hall[i]);
     for (let j = 0; j < bays; j++) {
-      const x = i === 0 && j > 0 && j < 6 ? center + (j - 3) * columnPitch : pitch * (j + 0.5);
+      const x = i === 0 && j > 0 && j < 6 ? center + (j - 3) * columnPitch : margin + pitch * (j + 0.5);
       const main = i === 0 && j === 3, garden = i === 3 && j === 2;
       const half = main ? 1.26 : sashHalf, depth = main ? 0.47 : reveal;
       const [a, b, c, d] = f.rect(x - half, x + half, 0, -depth);
       outline.push(a, d, c, b);
       if (main) {
         portal(glass, f, center);
-        band(x - half, x - sashHalf, upperSill, upperHead, 0, stucco, -depth);
-        band(x + sashHalf, x + half, upperSill, upperHead, 0, stucco, -depth);
+        band(x - half, x - sashHalf, 6.06, upperHead, 0, stucco, -depth);
+        band(x + sashHalf, x + half, 6.06, upperHead, 0, stucco, -depth);
+      } else if (garden) {
+        gardenDoor(glass, f, x);
       } else {
-        if (garden) gardenDoor(glass, f, x);
-        else {
-          band(x - sashHalf, x + sashHalf, landing, lowerSill, 0, stucco, -depth);
-          sash(glass, f, x, lowerSill, lowerHead, 3, i + j);
-          tablet(f, x, 1.4, 1.78);
-        }
-        band(x - sashHalf, x + sashHalf, lowerHead, upperSill, 0, stucco, -depth);
+        tablet(f, x, landing, 1.42, 1.79, lowerSill, depth);
+        sash(glass, f, x, lowerSill, lowerHead, 3, i + j);
       }
       band(x - half, x + half, upperHead, beam, 0, stucco, -depth);
       sash(glass, f, x, upperSill, upperHead, 2, i + j + 1);
-      tablet(f, x, 6.81, 7.56);
+      tablet(f, x, main ? 6.06 : lowerHead, tabletBase, tabletHead, upperSill, depth);
       openings.push({ x, half, door: main || garden });
     }
     // Cut the ashlar joints at the reveals, including the wider door.
@@ -188,8 +196,9 @@ function elevations(mass, glass, hall, center, columnPitch) {
       // overlaps this course, including the tops of the lower sashes.
       const low = y - course + 0.016;
       for (let u = row % 2 ? block : block / 2; u < w - 0.1; u += block) {
-        const cut = openings.some(({ x, half, door }) =>
-          (low < lowerHead && (door || y > lowerSill) && Math.abs(u - x) < half + 0.08) ||
+        const cut = openings.some(({ x, half }) =>
+          (low < lowerHead && Math.abs(u - x) < half + 0.08) ||
+          (low < tabletHead && y > tabletBase && Math.abs(u - x) < sashHalf) ||
           (low < upperHead && y > upperSill && Math.abs(u - x) < sashHalf + 0.08));
         if (!cut) panel(u - 0.008, u + 0.008, low, y, joint, 0.012);
       }
@@ -197,7 +206,7 @@ function elevations(mass, glass, hall, center, columnPitch) {
       for (const { x, half, door } of openings) {
         const lower = y < lowerHead && (door || y > lowerSill);
         const upper = y > upperSill && y < upperHead;
-        if (!lower && !upper) continue;
+        if (!lower && !upper && (y < tabletBase || y > tabletHead)) continue;
         const r = lower ? half : sashHalf;
         panel(start, x - r, y, y + 0.016, joint, 0.012);
         start = x + r;
@@ -207,26 +216,26 @@ function elevations(mass, glass, hall, center, columnPitch) {
     // Broad pilasters divide the end walls. The front ones are behind
     // the outer columns, clear of the open portico and its entrance.
     const piers = i === 0 ? [3.28, w - 3.07] :
-      Array.from({ length: bays - 1 }, (_, j) => (j + 1) * pitch);
+      Array.from({ length: bays - 1 }, (_, j) => margin + (j + 1) * pitch);
     // Wrap the wider corner piers past the wall line. Each end
     // returns to its neighbour so the projecting faces meet in plan.
     for (const x of [0, ...piers, w]) {
-      const a = x === 0 ? -0.145 : x === w ? w - 0.86 : x - 0.32;
-      const b = x === w ? w + 0.145 : x === 0 ? 0.86 : x + 0.32;
+      const a = x === 0 ? -0.19 : x === w ? w - corner : x - pier / 2;
+      const b = x === w ? w + 0.19 : x === 0 ? corner : x + pier / 2;
       const moulding = (base, top, d, tone) => {
-        const over = d - 0.145;
+        const over = d - 0.19;
         band(a - over, b + over, base, top, d, tone);
       };
-      band(a, b, landing, 11.08, 0.145, stone);
-      moulding(landing, 1.59, 0.19, granite);
-      moulding(1.59, 1.656, 0.213, lintel);
-      for (const y of beds) panel(a, b, y, y + 0.016, cornice, 0.151);
-      moulding(10.92, 11.02, 0.186, cornice);
-      moulding(11.02, 11.08, 0.215, granite);
-      moulding(11.08, 11.34, 0.24, stone);
-      moulding(11.34, beam, 0.296, lintel);
+      band(a, b, landing, 10.92, 0.19, granite);
+      moulding(landing, 1.59, 0.222, granite);
+      moulding(1.59, 1.656, 0.246, lintel);
+      for (const y of beds) panel(a, b, y, y + 0.016, cornice, 0.2);
+      moulding(10.92, 11.02, 0.231, cornice);
+      moulding(11.02, 11.08, 0.265, granite);
+      moulding(11.08, 11.34, 0.283, stone);
+      moulding(11.34, beam, 0.347, lintel);
     }
-    band(0, w, 11.23, beam, 0.19, stone);
+    band(0, w, 11.23, beam, 0.084, stone);
     if (i === 3) {
       band(0, w / 2 - 1.01, landing, landing + 0.08, 0.25, stone);
       band(w / 2 + 1.01, w, landing, landing + 0.08, 0.25, stone);
@@ -235,9 +244,9 @@ function elevations(mass, glass, hall, center, columnPitch) {
   mass.block(outline, { base: landing, top: beam, tone: stucco, edges: false });
 }
 
-// Carry the two courses of granite around the avenue corner
-// and stop the projecting cap against the portico steps.
-function avenueBase({ length: w, band, panel }) {
+// Carry the granite round the back to the garden door. Stop the
+// projecting cap at the jamb and against the portico steps.
+function graniteBase({ length: w, band, panel }) {
   const count = Math.round(w / 1.74), pitch = w / count;
   band(0, w, 0.21, 0.296, 0.042, stone);
   band(0, w, 1.137, 1.19, 0.032, cornice);
@@ -261,7 +270,13 @@ function corniceCourses(mass, outline) {
   course(12.17, 12.92, 0, stone);
   course(12.92, 12.987, 0.035, roofs[1]);
   course(12.987, 13.048, 0.075, cornice);
-  mass.loft(outline(0.075), outline(0.12), 13.048, eaves - 0.36, stone);
+  // The projecting corona sits above a dark undercut. Return the
+  // bed moulding round the corners before the metal lip turns up.
+  mass.loft(outline(0.075), outline(0.17), 13.048, 13.14, stone);
+  course(13.14, 13.204, 0.195, granite);
+  course(13.204, 13.262, 0.16, roofs[1]);
+  course(13.262, 13.392, 0.232, stone);
+  course(13.392, eaves, 0.254, silver);
 
   // Stagger the frieze joints over the architrave by half a stone.
   around(mass, outline(0), ({ length, panel }) => {
@@ -339,10 +354,10 @@ function gable(mass, [a, b, c, d], peak, valley) {
     // Fold the metal lip under the roof, then step the stone mouldings
     // back to the plain, recessed tympanum.
     for (const [inset, depth, tone] of [
-      [0.32, 0, silver], [0.32, 0.073, roofs[1]], [0.51, 0.073, cornice],
-      [0.66, 0.034, lintel], [1.02, 0.034, stone], [1.02, 0.151, roofs[1]],
-      [1.19, 0.151, granite], [1.36, 0.213, cornice], [1.61, 0.213, lintel],
-      [1.61, 0.37, granite],
+      [0, -0.16, silver], [0.32, -0.16, silver], [0.32, -0.084, roofs[1]],
+      [0.54, -0.084, cornice], [0.72, -0.132, lintel], [1.14, -0.132, stone],
+      [1.14, 0.063, roofs[1]], [1.32, 0.063, granite], [1.51, 0.172, cornice],
+      [1.72, 0.172, lintel], [1.72, 0.41, granite],
     ]) {
       const inner = triangle(f, inset, depth);
       for (let j = 0; j < 2; j++) surface(tone, inner[j], outer[j], outer[j + 1], inner[j + 1]);
@@ -415,9 +430,6 @@ function portico(mass, f, columnPitch) {
       f.band(x, x + 0.09, beam - 0.093, beam - 0.045, -0.58, lintel, -3.44);
   }
   corniceCourses(mass, d => rect(0.14 - d, w - 0.14 + d, -0.26 + d, -3.64));
-  mass.block(rect(0.08, w - 0.08, -0.06, -3.64), {
-    base: eaves - 0.36, top: eaves, tone: lintel, soffit: true,
-  });
   // Cross gable above the open porch. Its ridge dies into the drum.
   gable(mass, rect(0.08, w - 0.08, -0.08, -13.4), porchPeak,
     t => eaves + hallPitch * (t + 0.08 - 3.42));
@@ -517,13 +529,11 @@ export function macArthurMemorial(mass, ring, shadows, glass) {
   mass.block([...plinth, point(0.12, landingBack), point(w - 0.12, landingBack), ...outline.slice(5)], {
     base, top: landing, tone: granite, roof: stone,
   });
-  avenueBase(face(mass, outline[5], outline[6]));
-  avenueBase(face(mass, outline[6], outline[7]));
+  for (const i of [5, 6, 7]) graniteBase(face(mass, outline[i], outline[(i + 1) % outline.length]));
+  graniteBase(face(mass, ring[0], a));
   const columnPitch = (w - 2.6) / 5;
   elevations(mass, glass, hall, 3.28 + w / 2, columnPitch);
   corniceCourses(mass, d => rect(-3.43 - d, end - 0.13 + d, -3.44 + d, -23.57 - d));
-  const edge = rect(-3.51, end - 0.04, -3.4, -23.67);
-  mass.block(edge, { base: eaves - 0.36, top: eaves, tone: lintel, soffit: true });
   // Turn the main ridge across the portico, from the avenue to the garden.
   const [gardenFront, avenueFront, avenueRear, gardenRear] = rect(-3.51, end - 0.04, -3.42, -23.62);
   const half = w / 2 - 0.08, porchPitch = (porchPeak - eaves) / half;
@@ -537,6 +547,15 @@ export function macArthurMemorial(mass, ring, shadows, glass) {
     };
     const height = 2.36, lip = eaves + 0.043;
     mass.loft(flashing(0), flashing(height), lip, lip + height, roofs[1]);
+  }
+  // The register's garden elevation shows a single capped stack
+  // just in from the rake. Bury the foot in the rear pitch.
+  const stack = d => rect(-2.18 - d, -1.13 + d, -17.11 + d, -18.24 - d);
+  const foot = hallPeak - (18.24 - ridgeDepth) * hallPitch;
+  mass.block(stack(0), { base: foot - 0.06, top: 16.04, tone: granite, edges: false });
+  for (const [base, top, d, tone] of [[16.04, 16.12, 0.05, cornice],
+    [16.12, 16.26, 0.106, stone], [16.26, 16.31, 0.134, silver]]) {
+    mass.block(stack(d), { base, top, tone, roof: tone, soffit: true, edges: false });
   }
   portico(mass, front, columnPitch);
   gardenRamp(mass, front);

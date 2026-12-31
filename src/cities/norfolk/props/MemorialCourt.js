@@ -95,6 +95,47 @@ function garden({ point, grass, mass, borders, shrubs, trees, shadows }, outline
   }
 }
 
+function gutterPans(mass, walks, stations, side) {
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i];
+    walks.shape([a(0), b(0), b(-0.42), a(-0.42)]);
+    forkPans(mass, a, b, side, []);
+  }
+}
+
+// Wrap the garden walk round the back of the hall. Ease the kerb
+// into the service court at both ends, leaving the mapped driveway
+// and the through walk on City Hall Avenue clear.
+function rearWalk(mass, clay, walks, borders, point) {
+  const turn = (x, d, radius, start) => Array.from({ length: 9 }, (_, i) => {
+    const a = start + i * Math.PI / 16;
+    return point(x + radius * Math.cos(a), d + radius * Math.sin(a));
+  });
+  const garden = turn(-5.5, -23.7, 3.5, Math.PI);
+  const avenue = turn(18.1, -31, 3.8, 0).reverse();
+  const edge = [...garden, ...avenue];
+  clay.shape([...edge, point(24.76, -31), point(24.76, -23.68),
+    point(-3.59, -23.68), point(-3.59, -14.86), point(-9, -14.86)]);
+  const runs = [];
+  banks(mass, runs, edge, 0, [1], false);
+  const [{ stations }] = runs;
+  sidewalkCurb(mass, stations, 0.26);
+  borders.push({ stations, width: 0.26 });
+  gutterPans(mass, walks, stations, 1);
+  // Lay the cross courses on the seven rear bays. Keep the close
+  // course against the granite clear of the mitred kerb border.
+  const margin = 1.08 - 1.04 / 2;
+  const pitch = (21.4 + 3.28 - 2 * margin) / 7;
+  const header = (a, b) => banks(mass, borders, [a, b], 0, [1], false);
+  header(point(-8.61, -14.86), point(-8.61, -23.7));
+  header(point(-8.39, -19.32), point(-3.91, -19.32));
+  banks(mass, borders, [point(-3.91, -14.86), point(-3.91, -23.99), point(21.64, -23.99)], 0, [1], false);
+  for (let j = 1; j < 7; j++) {
+    const x = -3.28 + margin + j * pitch;
+    header(point(x, -23.99), point(x, -26.72));
+  }
+}
+
 export function memorialCourt(plan, { borders, downtown, landings, grass, brick, trees, crossingBed, walks }, mass, clay, shrubs, shadows) {
   const hall = plan.buildings.find(b => b.id === 407402659).ring;
   const { point, length } = edgeFrame(hall[3], hall[4]);
@@ -137,11 +178,7 @@ export function memorialCourt(plan, { borders, downtown, landings, grass, brick,
     if (width) sidewalkCurb(mass, run, width);
     borders.push({ stations: run, width });
   }
-  for (let i = 1; i < stations.length; i++) {
-    const a = stations[i - 1], b = stations[i];
-    walks.shape([a(0), b(0), b(-0.42), a(-0.42)]);
-    forkPans(mass, a, b, -1, []);
-  }
+  gutterPans(mass, walks, stations, -1);
   const corner = [55.83, 622.62], fork = [56.16, 626.64];
   walk([museum[3], corner, point(23, 0.2), point(23.48, -9.8), [105.04, 603.65]], 2.4);
   // Cover the old diagonal slab at the bend and cut its street edge
@@ -153,6 +190,8 @@ export function memorialCourt(plan, { borders, downtown, landings, grass, brick,
   clay.shape([bank[2], [45.97, 626.78], [55.22, 620.72], corner, point(22.2, 9.9),
     point(13, 12), fork]);
   walk([point(-7.29, 6.11), point(-7.29, -13.54), point(-3.72, -13.54)], 2.64);
+
+  rearWalk(mass, clay, walks, borders, point);
 
   // The two diagonal links merge into one brick field at the head
   // of the approach. Stop their headers where they meet the centre
