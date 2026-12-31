@@ -271,6 +271,14 @@ function gableTrim(mass, { band, rect, panel }, x, width, rise) {
 // The surveyed eave projects over the boulevard walk. Keep the wall,
 // gallery and collision strips on the same line behind it.
 export function bendFootprint({ id, ring }) {
+  // Both steps of the Bute shop overlap the Yarmouth paving.
+  // Retain the jog and clear the crossing even at the outer corners
+  // of the collision strips on this diagonal street.
+  if (id === 407402066) {
+    const end = edgeFrame(ring[0], ring[1]), front = edgeFrame(ring[6], ring[7]);
+    return [end.point(0, -1.25), end.point(end.length, -1.25), ...ring.slice(2, 6),
+      front.point(0, -1.25), front.point(front.length, -1.25)];
+  }
   if (id !== 407402217) return ring;
   const end = edgeFrame(ring[3], ring[4]);
   return [...ring.slice(0, 3), end.point(0, -0.87), end.point(end.length, -0.87), ...ring.slice(5)];

@@ -4,7 +4,8 @@ import { brambletonCourt } from './BrambletonCourt.js';
 import { dukeOutline, dukeWing } from './WestApartments.js';
 import { belmont } from './Belmont.js';
 import { deckOutline } from './BelmontDeck.js';
-import { buteShops, dukeShops } from './FarragutShops.js';
+import { bendFootprint } from './FreemasonBend.js';
+import { buteShops, dukeShops, yarmouthShops } from './FarragutShops.js';
 import { fusionCorner, fusionFront } from './Fusion.js';
 import { dukeStreet } from './DukeStreet.js';
 import { graceCorner } from './FusionGrace.js';
@@ -46,7 +47,6 @@ const blocks = new Map([
   [407401913, [0, 7.1, clay]], [407401914, [3, 9.8, red]], [407401917, [4, 9.8, brown]],
   [407401919, [2, 9.5, brick[0]]], [407401920, [2, 7.1, wilsonSage, brown]],
   [407403087, [14, 9.9, red]], [407401926, [10, 7.4, buff]],
-  [407402066, [5, 4.5, brown]],
   [407402751, [2, 3.1, brown]], [407403066, [0, 7.8, wilsonSage, red]],
   [407401918, [2, 9.9, brown]], [407401931, [7, 7.8, red]], [407401947, [16, 7.6, buff]],
   // Yarmouth to the Mews.
@@ -168,6 +168,10 @@ export function westEdge(mass, bricks, b, glass, decks, colliders) {
   }
   if (b.id === 407401909) {
     roundBayHouse(mass, bricks, glass, decks, b.ring);
+    return true;
+  }
+  if (b.id === 407402066) {
+    yarmouthShops(mass, bricks, glass, decks, bendFootprint(b));
     return true;
   }
   if (b.id === 407401921) {

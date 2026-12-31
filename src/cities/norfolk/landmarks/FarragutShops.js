@@ -1,6 +1,9 @@
 import { FRONTAGE as t } from '../materials.js';
 import { factoryLight } from './BoulevardTrim.js';
 import { curvedBands } from './BoulevardShops.js';
+import { rainLeader } from './FreemasonJoinery.js';
+import { plantScreen } from './GranbyRow.js';
+import { roofSheets } from './parts.js';
 import { doors } from './NorthTrim.js';
 import { brickFace, canopy, face, lights } from './StreetFront.js';
 import { topLight } from './Yarmouth.js';
@@ -58,7 +61,7 @@ export function shopDoor(mass, glass, f, x, span, head) {
 
 // A narrow opening light above each fixed pane. The shop windows
 // meet a low panelled base, while the parking side has higher sills.
-export function shopLight({ band, panel }, x, span, sill, head, front) {
+export function shopLight({ band, panel }, x, span, sill, head, front, { panels = front } = {}) {
   const n = Math.round(span), pitch = span / n, l = x - span / 2, r = x + span / 2;
   if (!front) {
     band(l - 0.089, r + 0.089, sill - 0.124, sill, 0.182, t.precast);
@@ -68,7 +71,7 @@ export function shopLight({ band, panel }, x, span, sill, head, front) {
     const a = l + pitch * j, mid = a + pitch / 2;
     if (j) band(a - 0.04, a + 0.04, sill, head, 0.135, t.slate);
     panel(mid - 0.019, mid + 0.019, head - 0.69, head, t.slate, 0.117);
-    if (front) {
+    if (panels) {
       panel(a, a + pitch, 0.037, 0.324, t.bronze, 0.083);
       panel(a + 0.083, a + pitch - 0.083, 0.104, 0.259, t.slate, 0.096);
     }
@@ -314,4 +317,114 @@ export function dukeShops(mass, bricks, glass, outline, top, tone) {
     band(0, wall.length, top + 0.48, top + 0.58, 0.104, t.slate, -0.36);
   });
   return ring;
+}
+
+// The West Freemason district inventory describes one-storey brick
+// shops with divided transoms on Bute. The two shop widths and the
+// lower service wing follow the jogs in the Yarmouth footprint.
+function buteDisplays(mass, bricks, glass, f, bays, tone, head, service) {
+  const { point, band, length: w } = f;
+  const depth = 0.39, back = face(mass, point(0, -depth), point(w, -depth));
+  const cuts = [];
+  const pier = (l, r) => {
+    brickFace(bricks, point(l), point(r), head, tone, 0, { offset: w - r });
+    band(l, r, 0, 0.26, 0.058, t.cornice);
+  };
+  let start = 0;
+  for (const [j, [l, r, door]] of bays.entries()) {
+    const x = (l + r) / 2, half = (r - l) / 2;
+    pier(start, l);
+    start = r;
+    const a = point(l), b = back.point(l), c = back.point(r), d = point(r);
+    for (const [p, q] of [[a, b], [c, d]]) brickFace(bricks, p, q, head, tone, 0, { offset: w - r });
+    if (door) {
+      const opening = [b, point(x - 0.97, -1.2), point(x + 0.97, -1.2), c];
+      cuts.push(a, ...opening, d);
+      recessedEntry(mass, glass, f, opening, x, half, head);
+      continue;
+    }
+    cuts.push(a, b, c, d);
+    const sill = service ? 1.45 : 0.52;
+    if (service) {
+      const rail = casements(glass, back, x, r - l, sill, head, j);
+      const vent = half / 3 - 0.056;
+      back.panel(x - vent, x + vent, rail, head, t.recess, 0.085);
+      topLight(mass, back, x, vent, rail, head);
+      soldierCourse(f, x, r - l, head, depth);
+    } else {
+      lights(glass, back, l, r, sill, head, Math.round(r - l), t.slate, j);
+      shopLight(back, x, r - l, sill, head, true, { panels: false });
+      for (const u of [l, r]) back.band(u - 0.041, u + 0.041, sill, head, 0.16, t.slate);
+    }
+    band(l, r, 0, sill - 0.12, 0, tone, -depth);
+    band(l, r, 0, 0.26, 0.058, t.cornice);
+    brickFace(bricks, a, d, sill - 0.12, tone, 0, { offset: w - r });
+    band(l - 0.07, r + 0.07, sill - 0.12, sill, 0.13, t.precast, -depth);
+    band(l, r, head - 0.09, head, 0, t.bronze, -depth);
+  }
+  pier(start, w);
+  return cuts;
+}
+
+// Joint the stone from the display base to the herringbone. Turn it
+// through the setback by the crossing without lifting the ramp.
+function buteApron(mass, runs) {
+  const flags = (i, near, far, left, right) => {
+    const { length, point } = runs[i].wall;
+    const n = Math.ceil(length / 1.55);
+    const at = (t, d) => point(length * t + d * (left * (1 - t) + right * t), d * (near * (1 - t) + far * t));
+    for (let j = 0; j < n; j++) {
+      const l = (j + 0.008) / n, r = (j + 0.992) / n;
+      mass.block([at(l, 1), at(r, 1), at(r, 0), at(l, 0)],
+        { top: 0.017, tone: t.roofs[2], edges: false });
+    }
+  };
+  flags(3, 1.23, 1.23, 0, 2.35);
+  flags(4, 2.35, 2.35, -1.23, 1.43);
+  flags(5, 1.43, 1.19, -2.35, 0.72);
+  flags(6, 0.72, 0.61, -1.19, 0);
+  flags(0, 1.02, 0.87, 0, 0);
+
+  // Drop the parking curb before the brick walk and rear landing.
+  const { length, rect } = runs[4].wall;
+  const lip = (l, r) => rect(l, r, 2.56, 2.34);
+  mass.loft(lip(-0.74, length), lip(0, length - 0.74), 0, 0.13, t.precast, { cap: true });
+}
+
+export function yarmouthShops(mass, bricks, glass, decks, ring) {
+  const runs = ring.map((a, i) => ({ wall: face(mass, a, ring[(i + 1) % ring.length]) }));
+  const street = runs[5].wall, mid = street.length / 2;
+  const head = 3.26, roof = 3.69, tone = t.masonry[2];
+  const bays = new Map([
+    [5, [[0.64, mid - 3.93], [mid - 3.37, mid - 0.42, true],
+      [mid + 0.42, mid + 3.37, true], [mid + 3.93, street.length - 0.64]]],
+    [6, [[0.64, 3.21], [3.69, 6.21]]],
+    [0, [[1.18, 5.54]]],
+    [1, [[0.87, 3.94], [4.51, 6.87]]],
+    [2, [[1.31, 4.58]]],
+    [3, [[2.61, 5.95, true]]],
+    [4, [[1.08, 3.64], [4.26, 6.89]]],
+  ]);
+  const outline = [];
+  for (const [i, { wall }] of runs.entries()) {
+    const { length: w, point } = wall;
+    outline.push(ring[i]);
+    if (bays.has(i)) outline.push(...buteDisplays(mass, bricks, glass, wall, bays.get(i), tone, head, i === 2 || i === 4));
+    else brickFace(bricks, point(0), point(w), head, tone, 0, { offset: 0 });
+
+    // Keep the rear coping low. Return the higher street parapet
+    // around both public faces and step down at the side entrance.
+    const top = i >= 4 ? 4.48 : 4.15;
+    const band = curvedBands(mass, runs, i);
+    band(0, w, roof, top, 0, tone, -0.25);
+    brickFace(bricks, point(0), point(w), top, tone, head, { rise: head });
+    band(0, w, top, top + 0.084, 0.066, t.bronze, -0.29);
+    band(0, w, top + 0.084, top + 0.197, 0.128, t.precast, -0.33);
+  }
+  mass.block(outline, { top: head, tone: t.recess, edges: false });
+  mass.block(ring, { base: head, top: roof, tone, roof: t.roofs[1], soffit: true, edges: false });
+  roofSheets(decks, ring, roof + 0.024, 5);
+  plantScreen(mass, decks, street.rect(3.2, 6.64, -4.17, -6.14), roof, 1.13);
+  for (const i of [2, 4]) rainLeader(mass, runs[i].wall, 0.53, roof, 0.22, t.bronze);
+  buteApron(mass, runs);
 }
