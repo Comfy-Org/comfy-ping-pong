@@ -15,13 +15,16 @@ export function eastLadders({ eastPaint, bars, crossingBed }) {
     if (prev?.id === id && Math.hypot(a[0] - prev.b[0], a[1] - prev.b[1]) < 0.01) prev.b = b;
     else spans.push({ id, a, b, width });
   }
+  const churchStart = spans.find(span => span.id === 1272227377)?.a;
   for (const { id, a, b, width } of spans) {
     const { point, length } = edgeFrame(a, b);
     // A clear strip of asphalt at the sill keeps the first white
     // stripe off the granite even on the very short service drives.
     // Bute has a continuous 42 cm channel across both ramp lips.
     const inset = id === 1272227378 ? 0.56 : 0.092;
-    const ends = [point(inset), point(length - inset)];
+    // The first Church span now also starts behind a gutter pan.
+    const start = a === churchStart ? 0.56 : inset;
+    const ends = [point(start), point(length - inset)];
     crossingBed.ribbon([a, b], width, false);
     bars.stripes(ends, width, 0.54, 0.61);
   }

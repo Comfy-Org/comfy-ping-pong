@@ -1,9 +1,51 @@
 import { edgeFrame } from '../frame.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
 import { inletApron } from './BoulevardFrontage.js';
-import { forkPans } from './ChurchVerges.js';
+import { buteVerge, forkPans } from './ChurchVerges.js';
 import { driveSill, eastGutter, serviceApron } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
+
+// Both crossings start on bends in the through walk. Trim the back
+// of each ramp to the two outside edges of the flags. Leave the last
+// granite course and the tactile seat square to the crossing.
+function trimRamp(ramp, walk, i) {
+  const { at, length } = ramp;
+  const edges = [i - 1, i].map(j => {
+    const { point } = edgeFrame(walk[j], walk[j + 1]);
+    const [x, z] = point(0, -1.2), [u, v] = point(1, -1.2);
+    const distance = ([a, b]) => (a - x) * (v - z) - (b - z) * (u - x);
+    const slope = distance(at(1, 0)) - distance(at(0, 0));
+    return d => -distance(at(0, d)) / slope;
+  });
+  ramp.at = (t, d) => {
+    const heel = Math.min(edges[0](d), edges[1](d));
+    return at(t + heel * Math.max(0, 1 - t / (length - 0.3)), d);
+  };
+}
+
+// Fan the scored flags from the inside bend to the back of the
+// return stones. Each radial joint ends at an actual curb joint.
+function cornerFan(landings, north, upper, flats, stations) {
+  const bend = [];
+  banks(null, bend, north.slice(8, 11), 0, [-1], false);
+  const mid = bend[0].stations[1](1.2);
+  const left = upper.at(0, upper.width / 2), right = flats.at(0, -flats.width / 2);
+  const inner = [left, mid, right];
+  const rim = stations.map(station => station(0.53));
+  for (let i = 0; i < 2; i++) {
+    const start = edgeFrame(inner[i], inner[i + 1]);
+    const end = edgeFrame(rim[2 * i], rim[2 * i + 2]);
+    const width = (start.length + end.length) / 2;
+    const length = edgeFrame(start.point(start.length / 2), rim[2 * i + 1]).length;
+    landings.push({ length, width, at(t, d) {
+      const f = 0.5 + d / width;
+      const a = start.point(f * start.length);
+      const k = d < 0 ? 0 : 1;
+      const b = rim[2 * i + k], c = rim[2 * i + k + 1];
+      return a.map((x, j) => x + (b[j] + (2 * f - k) * (c[j] - b[j]) - x) * t / length);
+    } });
+  }
+}
 
 // Between Posey and Church the three driveways are staggered. The
 // parish lane is much narrower than the two courts opposite. Use
@@ -15,6 +57,8 @@ export function buteWalk(avenues, { mass, paving, shadows, drains }, { buildings
   const { point, length } = edgeFrame(origin, bend);
   const half = bute.width / 2;
   const north = path(1324744815), south = path(1324744800);
+  const flatsBlock = buildings.find(b => b.id === 1390753087);
+  buteVerge(avenues, { mass, paving, shadows }, north, south, flatsBlock.ring);
   const station = ([x, z]) => {
     const [a, b] = origin, [c, d] = bend;
     return ((x - a) * (c - a) + (z - b) * (d - b)) / length;
@@ -36,6 +80,7 @@ export function buteWalk(avenues, { mass, paving, shadows, drains }, { buildings
       for (const [x, z, turn] of inlets) inletApron(paving, [x, z, side > 0 ? turn : turn + Math.PI]);
       drains.push(...inlets);
     }
+    return raised;
   };
   const apron = (id, centre, side, reverse) => {
     const { pts, width } = roads.get(id);
@@ -81,10 +126,12 @@ export function buteWalk(avenues, { mass, paving, shadows, drains }, { buildings
   bank([point(0, -half), parish.before], -1);
   bank([parish.after, point(106.2, -3.9), lip(lower, 1, 0.57), lip(lower, 1)], -1, false, true);
 
+  const flats = landings.find(l => l.crossing === 1272227377);
   // Carry the pan across the dropped stone, square to the ramp.
-  for (const [ramp, side] of [[lower, -1], [upper, 1]]) {
+  for (const [ramp, side] of [[lower, -1], [upper, 1], [flats, 1]]) {
     const across = s => d => ramp.at(ramp.length - d, side * s * ramp.width / 2);
     forkPans(paving, across(-1), across(1), side, []);
+    if (ramp === flats) continue;
     walks.shape([lip(ramp, -side), lip(ramp, -side, 0.59),
       ramp.at(ramp.length - 1.18, -side * 2.58), ramp.at(ramp.length - 1.18, -side * 1.57)]);
   }
@@ -95,13 +142,16 @@ export function buteWalk(avenues, { mass, paving, shadows, drains }, { buildings
   const turn = (line, side, back, road) => {
     walks.shape([...line, back]);
     crossingBed.shape([...line, ...road]);
-    bank(line, side, true, true);
+    return bank(line, side, true, true);
   };
-  const flats = landings.find(l => l.crossing === 1272227377);
   const shops = landings.find(l => l.crossing === 1478676477);
-  turn([lip(upper, 1), [479.05, -115.54], [480.92, -115.98], [482.43, -116.5],
-    [483.55, -117.06], [484.38, -117.74], [484.89, -118.52], lip(flats, -1)], 1,
-    [479.1, -119.9], [[486.27, -118.43], [485.3, -114.38], [478.48, -113.68]]);
+  trimRamp(upper, north, 8);
+  trimRamp(flats, north, 10);
+  const along = edgeFrame(north[7], north[8]).point;
+  const rim = turn([lip(upper, 1), along(25.76, -4.68), along(27.81, -4.52),
+    along(29.72, -4.13), along(31.32, -3.39), along(32.36, -2.43), lip(flats, -1)], 1,
+    north[9], [[486.27, -118.43], [485.3, -114.38], [478.48, -113.68]]);
+  cornerFan(landings, north, upper, flats, rim);
   turn([lip(lower, -1), [478.36, -107.26], [480.21, -107.52], [481.23, -107.32],
     [481.81, -106.37], [481.63, -103.11], lip(shops, 1)], -1,
     [476.79, -101.32], [[483.08, -101.71], [483.46, -109.07], [477.61, -108.33]]);
