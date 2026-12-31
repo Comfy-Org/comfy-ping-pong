@@ -1,4 +1,5 @@
 import { StaticDrawUsage } from 'three';
+import { indexStaticRanges } from '../shared/IndexedRanges.js';
 import { nearbyPartRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { FLAG_COUNT, SEAT_PITCH } from './landmarks/Terrace.js';
 import * as surface from './materials.js';
@@ -18,7 +19,7 @@ export { buildScopePlaza } from './landmarks/ScopePlaza.js';
 
 // Keep one landing panel or folded stair slab together. Split the trim
 // where a run jumps to another flight, parapet or planting bed.
-export function podiumRanges() {
+export function podiumRanges(group) {
   const stairs = new Map([
     [surface.landingBrick(), 2], [surface.landingStone(), 2], [surface.stairStone(), 10],
   ]);
@@ -26,7 +27,8 @@ export function podiumRanges() {
     surface.bronze(), surface.coping(), surface.concrete(), surface.ribbed(), surface.granite(),
   ]);
   const border = surface.planterFinish(), hedge = surface.hedge(), shell = surface.castStone();
-  return ({ material, geometry }) => {
+  const fixed = new Set([border, hedge, ...grouped, ...stairs.keys()]);
+  return indexStaticRanges(group, fixed, ({ material, geometry }) => {
     const xyz = geometry.attributes.position.array;
     if (material === border) return nearbyTriangleRanges(xyz, 4, 240);
     if (material === hedge) return nearbyTriangleRanges(xyz, 4, 160);
@@ -35,7 +37,7 @@ export function podiumRanges() {
     if (material === shell) return nearbyTriangleRanges(xyz, 10, 212);
     if (grouped.has(material)) return nearbyTriangleRanges(xyz, 20);
     return stairs.get(material) ?? 128;
-  };
+  });
 }
 
 export function gardenRanges(gardens) {
@@ -52,6 +54,12 @@ export function gardenRanges(gardens) {
   const pool = gardens.surface, apron = surface.poolApron();
   const cloth = surface.flagCloth(), ripples = surface.ripples();
   const froth = surface.aeration(), plume = surface.poolPlume(), flagpoles = surface.aluminium();
+  // Only pack the fixed stone, metal and foliage batches. The water,
+  // flags and seat instances keep their own buffers and update paths.
+  const fixed = new Set([
+    lightStandard, globe, terrace, fascia, granite, flagpoles,
+    surface.bronze(), surface.galleryShrubs(), surface.planting(), surface.poolRim(),
+  ]);
   return {
     // A whole flag includes its fixed hoist. Its 1.94 m of cloth can
     // never reach farther than 2 m from that edge, even at full gust.
@@ -64,7 +72,7 @@ export function gardenRanges(gardens) {
     // The initial high arcs span the nozzles and crest to within
     // 1 cm. Low drops can travel up to 0.78 m from their landing.
     rangePadding: mesh => mesh.isPoints ? 0.8 : mesh.material === cloth ? 2 : 0,
-    rangeSize({ material, geometry, isPoints, userData }) {
+    rangeSize: indexStaticRanges(gardens.group, fixed, ({ material, geometry, isPoints, userData }) => {
       if (isPoints) return userData.airborneCount;
       if (material === cloth) return geometry.index.count / (3 * FLAG_COUNT);
       // Take a quarter of each 52-quad water row. Each brick course
@@ -96,6 +104,6 @@ export function gardenRanges(gardens) {
       // together, then split at the jump down to the next pole's base.
       if (material === flagpoles) return nearbyTriangleRanges(xyz, 10.8, 104);
       return groupedSurfaces.has(material) ? nearbyTriangleRanges(xyz, 6, 288) : 36;
-    },
+    }),
   };
 }

@@ -935,6 +935,8 @@ test('Scope stages the podium and paving in order while all stair heights surviv
   const bounds = chunks.chunks.get('plaza-podium').box;
   assert.ok(bounds.containsBox(new Box3().setFromObject(podium.group)));
   assert.ok(podium.flights.length && podium.colliders.length);
+  const rails = podium.group.getObjectByName('Podium handrails').geometry;
+  assert.ok(rails.index.count > rails.attributes.position.count);
   const walls = structuredClone(podium.colliders);
   async function install(id, flat, order, y = 0) {
     const chunk = chunks.chunks.get(id);
@@ -984,6 +986,11 @@ test('Scope gardens share the arena download and preserve animated bounds and se
   const result = await chunks.preloadId(id, arena);
   const { group, gardens } = result;
   assert.ok(group === gardens.group);
+  for (const name of ['Plaza hedges', 'Podium globes', 'Seat wall facing', 'Plaza bronze fittings']) {
+    const { index, attributes } = group.getObjectByName(name).geometry;
+    assert.ok(index.count > attributes.position.count, name);
+    if (attributes.position.count <= 65535) assert.ok(index.array instanceof Uint16Array, name);
+  }
   assert.ok(await chunks.preloadId(id) === result);
   assert.equal(benches.length, 18);
   const { box, perPass, instanceLOD } = isolateChunk(chunks, id);

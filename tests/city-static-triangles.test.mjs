@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BufferAttribute, BufferGeometry, Float32BufferAttribute } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Float32BufferAttribute, Group, LOD, Mesh } from 'three';
+import { indexStaticRanges } from '../src/cities/shared/IndexedRanges.js';
 import { indexStaticTriangles, StaticColorTriangles } from '../src/cities/shared/StaticTriangles.js';
 
 function panels(n) {
@@ -55,6 +56,49 @@ test('wide static packing finds separated faces across ring wraps and respects a
     assert.equal(attributes.uv.getX(vertex), uv[i * 2]);
     assert.equal(attributes.uv.getY(vertex), uv[i * 2 + 1]);
   }
+});
+
+test('dense static IDs fit 16 bits right up to the reserved restart index', () => {
+  const geometry = panels(16383);
+  const xyz = new Float32Array(geometry.attributes.position.array.length + 9);
+  xyz.set(geometry.attributes.position.array);
+  xyz.set([0, 0, 1, 0, 1, 1, 1, 1, 1], xyz.length - 9);
+  geometry.setAttribute('position', new BufferAttribute(xyz, 3));
+  const { attributes, index } = indexStaticTriangles(geometry);
+  assert.equal(attributes.position.count, 65535);
+  assert.ok(index.array instanceof Uint16Array);
+  assert.deepEqual([...index.array.slice(-3)], [65532, 65533, 65534]);
+});
+
+test('indexed ranges measure selected static draws once before packing', () => {
+  const group = new Group(), fixed = new Mesh(panels(4));
+  const dynamic = new Mesh(panels(2), fixed.material);
+  dynamic.geometry.setAttribute('uv', new BufferAttribute(new Float32Array(24), 2).setUsage(DynamicDrawUsage));
+  const glass = new Mesh(panels(2));
+  glass.material.transparent = true;
+  const plain = new Mesh(panels(2)), nested = new Mesh(panels(2), fixed.material);
+  group.add(fixed, dynamic, glass, plain, new LOD().addLevel(nested, 0));
+  const before = fixed.geometry;
+  const measured = [];
+  const size = indexStaticRanges(group, new Set([fixed.material, glass.material]), mesh => {
+    measured.push(mesh);
+    assert.equal(mesh.geometry.index, null);
+    return [2, mesh.geometry.attributes.position.count / 3 - 2];
+  });
+  assert.equal(fixed.geometry.index.count, 24);
+  assert.equal(before.index, null);
+  assert.deepEqual(size(fixed), [2, 6]);
+  assert.deepEqual(measured, [fixed]);
+  assert.deepEqual(size(plain), [2, 2]);
+  for (const mesh of [plain, dynamic, glass, nested]) assert.equal(mesh.geometry.index, null);
+});
+
+test('invalid range sizes leave all selected batches untouched', () => {
+  const group = new Group(), first = new Mesh(panels(2)), second = new Mesh(panels(2), first.material);
+  group.add(first, second);
+  assert.throws(() => indexStaticRanges(group, new Set([first.material]), mesh => mesh === first ? 2 : 0), /rangeSize/);
+  assert.equal(first.geometry.index, null);
+  assert.equal(second.geometry.index, null);
 });
 
 test('large static panels preserve indices across the 16-bit restart value', () => {
