@@ -10,7 +10,7 @@ import { waterfront } from './landmarks/WatersideWaterfront.js';
 import {
   aluminium, asphalt, avenuePaving, bowlLining, bronze, castStone, concreteDeep, coping, courtLimestone, domeSkin, entryTimber, flagCloth, foyerLight,
   freemasonStone, garageConcrete, galleryMetal, galleryShrubs, glazing, granbyPavers, granite, greenAggregate, greenFlags, hallScreenStone, lampGlass, lampIron,
-  lawn, limewash, planterFinish, plazaTurf, poolMosaic, promenadeBrick, PROMENADE_TILE, ribbed, roofDeck, satinMetal, stairStone, streetBrick, travertine, yellow,
+  lawn, limewash, paint, planterFinish, plazaTurf, poolMosaic, promenadeBrick, PROMENADE_TILE, ribbed, roofDeck, satinMetal, sidewalk, stairStone, streetBrick, travertine, yellow,
 } from './materials.js';
 import { building, plan, PLAZA, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
 
@@ -205,8 +205,9 @@ export function streetChunks(street, shadows, benches, mass) {
     },
   });
   const walkLayer = pavingLayer(fittings.load);
-  // The north and west approaches meet in two draws. Reuse exact corners
-  // across adjacent faces at 80 m and across longer runs at 220 m.
+  const edgeLayer = pavingLayer(() => import('./EastDistrict.js'));
+  // Reuse exact corners across adjacent faces at 80 m and across longer
+  // runs at 220 m. Only local layers have useful distance thresholds.
   const walkTiers = { midAt: 80, farAt: 220, hysteresis: 12, returnHysteresis: 12 };
   const courtLayer = pavingLayer(loadDowntown);
   const shelter = (id, bounds) => ({
@@ -273,6 +274,16 @@ export function streetChunks(street, shadows, benches, mass) {
         group: benches?.length ? buildChryslerBenches(benches, shadows) : new Group(),
       }),
     },
+    // Wood and the east approaches share these paint layers with other
+    // districts. Split the stripes at road bends and the bars by crossing.
+    edgeLayer('dividing-lines', 'Dividing lines', yellow, 1,
+      { minX: -608, maxX: 553, minZ: -611, maxZ: 981 }, { radius: 12, cap: 24, compact: true }),
+    edgeLayer('lane-lines', 'Lane lines', paint, 1,
+      { minX: -608, maxX: 552, minZ: -613, maxZ: 1060 }, { radius: 12, cap: 24, compact: true }),
+    edgeLayer('edge-walks', 'sidewalks', sidewalk, 2.25,
+      { minX: -710, maxX: 767, minZ: -676, maxZ: 1076 }, { radius: 16, cap: 48, compact: true }),
+    edgeLayer('crossing-bars', 'crossings', paint, 1,
+      { minX: -613, maxX: 556, minZ: -599, maxZ: 1032 }, { radius: 6, cap: 12, compact: true }),
     // NorthWalks contributes to each of these citywide layers. Split at
     // gaps between aprons and cap the curved median and ramp returns.
     walkLayer('shop-aprons', 'Brick walks and shop aprons', granbyPavers, 1.92,
@@ -404,11 +415,12 @@ export function streetChunks(street, shadows, benches, mass) {
     // Skip unseen corners between the Myers courtyard and the eastern
     // approaches while retaining the original order of overlapping stones.
     {
-      id: 'crossing-flags', load: loadBlocks,
+      id: 'crossing-flags', load: loadBlocks, ...walkTiers,
       bounds: { minX: 65, maxX: 580, minZ: -380, maxZ: 380, minY: STREET - 0.1, maxY: STREET + 0.2 },
       cameraOnly: true, cullRanges: 'compact',
-      rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, 1, 64),
-      build: ({ buildCrossingFlags }, paving) => buildCrossingFlags(paving),
+      rangeSize: ({ geometry }) => nearbyTriangleRanges(
+        geometry.attributes.position.array, 1, 64, geometry.index?.array),
+      build: ({ buildCrossingFlags }, paving) => staticMeshTiers(buildCrossingFlags(paving).group),
     },
     // Covers, grates and warning plates extend beyond the walkable grid.
     {

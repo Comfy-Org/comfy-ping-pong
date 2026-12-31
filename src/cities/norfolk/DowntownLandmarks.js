@@ -31,7 +31,6 @@ export { boulevards } from './Boulevards.js';
 export { southWalks } from './props/SouthWalks.js';
 export { southEdge } from './landmarks/SouthEdge.js';
 export { westEdge } from './landmarks/WestEdge.js';
-export { eastEdge, marinerReturn } from './landmarks/EastEdge.js';
 
 export function buildEpworth(mass, site, shadows) {
   shadows.pad(-286.97, STREET, 256.4, 5.58, 5.58, 0, 0.55);

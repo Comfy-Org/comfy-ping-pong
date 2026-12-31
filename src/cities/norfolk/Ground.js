@@ -11,7 +11,6 @@ import { plan, MEWS, PLAZA, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL, EPW
 import { paveApproach } from './Median.js';
 import { boushGardens } from './props/BoushGardens.js';
 import { bankStreet, bankGarageDrive } from './BankStreet.js';
-import { kindredStreet, poseyLane } from './KindredStreet.js';
 import { boushStreet, townPointLane, harbourDrive, bankLanes, exchangeLanes, greensLanes, mewsLanes, studioApproach, yorkAisle, yorkLoadingLane } from './BoushStreet.js';
 import { plazaApproach, plazaFork } from './PlazaApproach.js';
 import { Shadows } from './Shadows.js';
@@ -27,7 +26,6 @@ import { bendFootprint } from './landmarks/FreemasonBend.js';
 import { fountainId, fountainPark } from './landmarks/FountainPark.js';
 import { marketDrives } from './MarketLayout.js';
 import { cinemaFootprint, greenFront, greenPaving, marketFront } from './landmarks/MacArthur.js';
-import { isKindred, kindred, kindredFootprint } from './landmarks/Kindred.js';
 import { hotelFootprint, residenceInn } from './landmarks/BoushGateway.js';
 import { granbyStudios } from './landmarks/GranbyStudios.js';
 import { bankFootprint, bankId } from './landmarks/BoushBank.js';
@@ -38,9 +36,7 @@ import { financialWalk, libraryRoad, libraryWalk } from './AtlanticStreet.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
 import { hagueCenter, hagueId } from './landmarks/HagueCenter.js';
 import { parishFootprint, parishId } from './landmarks/ParishHall.js';
-import { marinerFootprint } from './landmarks/MarinerShops.js';
 import { macArthurMemorial, memorialWalls } from './landmarks/MacArthurMemorial.js';
-import { eastWalks } from './props/EastWalks.js';
 import { academyId, academyGarden, buildAcademy } from './landmarks/NorfolkAcademy.js';
 import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
 import { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
@@ -172,7 +168,10 @@ export class Ground {
     await this._land();
     await breathe();
     watersideWaterfront(mass, this._lay.bind(this));
-    const parkingBays = await this._streets(shadows, mass);
+    // The eastern blocks contribute to shared draws in street order.
+    // Keep their footprint functions through the collision pass.
+    const east = await this.chunks.prefetchId('edge-walks');
+    const parkingBays = await this._streets(shadows, mass, east);
     // Build the park in paint order before finishing the shared massing.
     await this.chunks.preloadIds([
       'brambleton-fittings', 'granby-fittings', 'saint-pauls-fittings', 'town-point-furniture',
@@ -186,7 +185,7 @@ export class Ground {
       landing(time, camera);
     };
     await breathe();
-    await this._buildings(shadows, mass, parkingBays);
+    await this._buildings(shadows, mass, parkingBays, east);
     await breathe();
     await this.chunks.preloadIds(['arena', 'pavilion', 'hall']);
     await this._landmarks(shadows);
@@ -199,7 +198,7 @@ export class Ground {
       cameraOnly: true, cullRanges: 'compact', rangeSize: shadows.rangeSizes,
     });
     await breathe();
-    this._walls();
+    this._walls(east);
     await breathe();
     /** The ground by the metre: what's roadway, and what each place is called (plan.js: lay). */
     this.laid = lay(waterfront.drives);
@@ -333,7 +332,7 @@ export class Ground {
   }
 
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
-  async _streets(shadows, mass) {
+  async _streets(shadows, mass, { kindredStreet, poseyLane, eastWalks }) {
     // The street approaches share their doorway and curb layouts with
     // the blocks. Read the road IDs before painting any generic asphalt.
     const {
@@ -458,10 +457,7 @@ export class Ground {
     libraryWalk(plan, avenues, mass, kerbs, roadway);
     financialWalk(plan, avenues, mass, kerbs, roadway);
     this._streetTrees = avenues.trees;
-    // Paint density varies from solid lines to rows of crossing bars.
-    // Start a new range 48 m from the first mark, keeping paint order.
-    const layMarkings = layNearby(48);
-    layMarkings(avenues.stalls, surface.parkingStripe(), 'Parking bays');
+    layNearby(48)(avenues.stalls, surface.parkingStripe(), 'Parking bays');
     await this.chunks.preloadId('shop-aprons', avenues.brick);
     this._lay(avenues.promenade, surface.promenadeBrick(), 'Waterside walk herringbone', surface.PROMENADE_TILE,
       STREET, { radius: 1.5 });
@@ -481,14 +477,14 @@ export class Ground {
     // Install the two sloping layers between the boarding lanes and road paint.
     await this.chunks.preloadId('scope-garage-ramp', ramp.slab);
     await this.chunks.preloadId('scope-garage-divider', ramp.paint);
-    layMarkings(avenues.yellow, surface.yellow(), 'Dividing lines');
-    layMarkings(avenues.white, surface.paint(), 'Lane lines');
+    await this.chunks.preloadId('dividing-lines', avenues.yellow);
+    await this.chunks.preloadId('lane-lines', avenues.white);
     // Each parallel strip restarts at the other end of the corridor.
     // Split at those jumps and cap dense curves without reordering the paint.
     const layTrack = layNearby(16, 80);
     layTrack(tracks.bed, surface.granbyPavers(), 'Tide track paving', 1.92);
     layTrack(tracks.grooves, surface.asphalt(), 'Tide rail grooves');
-    laySurface(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25);
+    await this.chunks.preloadId('edge-walks', avenues.walks);
     await this.chunks.preloadId('historic-walks', west.clay);
     // Finish the lamp and bench collars and both courts before installing the paving.
     await this.chunks.preloadId('green-paths', paths);
@@ -525,7 +521,7 @@ export class Ground {
     await this.chunks.preloadId('freemason-setts', west.setts);
     await this.chunks.preloadId('brick-crossings', west.tables);
     await this.chunks.preloadId('freemason-trim', west.trim);
-    layMarkings(avenues.bars, surface.paint(), 'crossings');
+    await this.chunks.preloadId('crossing-bars', avenues.bars);
     const signals = await this.chunks.preloadId('traffic-signals');
     this.showSignals = signals.show;
     this.trafficTime = 0;
@@ -542,11 +538,11 @@ export class Ground {
   }
 
   /** Every footprint but the two landmarks', drawn up to its height: one mesh, and its outlines over it. */
-  async _buildings(shadows, mass, parkingBays) {
+  async _buildings(shadows, mass, parkingBays, east) {
     const { Granby, addAutoRow } = await this.chunks.prefetchId('granby-fronts');
     const { Brambleton, addEastBrambleton, eastCorner } = await this.chunks.prefetchId('brambleton-fronts');
     const { southEdge, westEdge } = await this.chunks.prefetchId('downtown-masonry');
-    const { eastEdge, marinerReturn } = await this.chunks.prefetchId('roof-decks');
+    const { eastEdge, marinerReturn, marinerFootprint, isKindred, kindred } = east;
     const { addMonticello } = await this.chunks.prefetchId('warehouse-masonry');
     const { customHouse, customHouseId } = await this.chunks.prefetchId('monticello-limestone');
     const { addBoush, addExchangeBlock } = await this.chunks.prefetchId('tower-glass');
@@ -769,7 +765,7 @@ export class Ground {
   }
 
   /** What stops a walker, and (sorted by where it is) what stops the camera. */
-  _walls() {
+  _walls({ isKindred, kindredFootprint }) {
     const inSquare = (b) => b.maxX > WALK.minX - 2 && b.minX < WALK.maxX + 2 && b.maxZ > WALK.minZ - 2 && b.minZ < WALK.maxZ + 2;
     for (const b of plan.buildings) {
       // Canopies and the academy's open porticoes have their own supports.

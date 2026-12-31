@@ -442,6 +442,74 @@ test('Monticello stages warehouse and limestone batches and trims them by facade
   assert.equal(walls.geometry.drawRange.count, walls.geometry.attributes.position.count);
 });
 
+test('east blocks and walks share the layout and keep crossing stones identical through LOD cuts', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group() }, mass = new Massing(), shadows = new Shadows();
+  const chunks = streetChunks(street, shadows, [], mass);
+  const east = await chunks.prefetchId('edge-walks');
+  const source = chunks.chunks.get('edge-walks').source;
+  const avenues = boulevards(plan, PLAZA), paving = new Massing();
+  const flags = 'crossing-flags';
+  const { myersCourt } = await chunks.prefetchId(flags);
+  myersCourt(paving, plan.buildings);
+  east.kindredStreet(avenues, new Flat(), new Flat(), mass);
+  east.eastWalks(plan, avenues, mass, new Parts(), shadows, [], paving);
+  const block = building(1390753080);
+  assert.ok(east.isKindred(block.id));
+  const footprint = east.kindredFootprint(block);
+  const { Granby } = await chunks.prefetchId('granby-fronts');
+  const shops = new Granby(mass), glass = new Massing(), decks = new Parts();
+  east.kindred(shops, block, glass, decks, shadows);
+  assert.ok(!shops.brick.empty && !glass.empty && !decks.empty);
+  const layers = new Map([
+    ['dividing-lines', avenues.yellow], ['lane-lines', avenues.white],
+    ['edge-walks', avenues.walks], ['crossing-bars', avenues.bars],
+  ]);
+  assert.equal(street.group.children.length, 0);
+  for (const id of chunks.chunks.keys()) if (id !== flags && !layers.has(id)) chunks.chunks.delete(id);
+  for (const [id, flat] of layers) {
+    assert.equal(chunks.chunks.get(id).source, source);
+    assert.equal(await chunks.prefetchId(id), east);
+    const { group } = await chunks.preloadId(id, flat);
+    assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)), id);
+  }
+  const { group, mid, far } = await chunks.preloadId(flags, paving);
+  const tiers = [group, mid, far];
+  assert.ok(chunks.chunks.get(flags).box.containsBox(new Box3().setFromObject(group)));
+  const wood = new Box3(new Vector3(310, -2, -10), new Vector3(430, 0, 99));
+  const mariner = new Box3(new Vector3(450, -2, 265), new Vector3(555, 0, 375));
+  chunks.update({ x: 380, z: 0 }, wood, mariner);
+  assert.ok(tiers.every(mesh => !mesh.visible));
+  for (const id of layers.keys()) {
+    const { group } = chunks.get(id);
+    assert.ok(group.visible && group.geometry.drawRange.count > 0 &&
+      group.geometry.drawRange.count < group.geometry.index.count, id);
+  }
+  // Compare the visible corner records in draw order, including normals
+  // and tint. The indices change with distance, even for an unchanged view.
+  for (const [x, tier] of [[0, 0], [-27, 0], [-28, 1], [-167, 1], [-168, 2],
+    [-144, 2], [-143, 1], [-4, 1], [-3, 0], [-200, 2], [75, 0]]) {
+    chunks.update({ x, z: 0 }, mariner, wood);
+    assert.deepEqual(tiers.map(m => m.visible), tiers.map((_, i) => i === tier));
+    const { index, drawRange, attributes } = tiers[tier].geometry;
+    assert.ok(drawRange.count > 0 && drawRange.count < index.count);
+    assert.equal(drawRange.count, group.geometry.drawRange.count);
+    if (!tier) continue;
+    const corners = index.array.subarray(0, drawRange.count);
+    assert.ok(new Set(corners).size < corners.length);
+    for (const [name, attr] of Object.entries(attributes)) {
+      assert.equal(attr, group.geometry.attributes[name]);
+      for (let i = 0; i < corners.length; i++) {
+        const original = group.geometry.index.getX(i);
+        for (let j = 0; j < attr.itemSize; j++) {
+          assert.equal(attr.array[corners[i] * attr.itemSize + j], attr.array[original * attr.itemSize + j]);
+        }
+      }
+    }
+  }
+  assert.deepEqual(east.kindredFootprint(block), footprint);
+});
+
 test('street planting holds whole crowns for shadows while crossing flags follow only the camera', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group() };
