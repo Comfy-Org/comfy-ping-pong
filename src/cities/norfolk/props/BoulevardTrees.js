@@ -151,33 +151,43 @@ function underplanting() {
   return mergeGeometries(plants.list).scale(1, 1.22, 1).translate(0, bedY, 0);
 }
 
-// Splay each rib into the two concentric hoops. The bevels drop
-// into the dark slots, leaving a narrow lit face even at a low angle.
-function ribs(parts, inner, outer, count) {
+// Each octant starts with a broad spine. Flare the paired ribs into
+// the hoops, leaving a narrower throat at either end of the slot.
+// The open lawn pits sit above the slightly crowned mulch.
+function ribs(parts, inner, outer, count, lift = 0) {
   const pitch = Math.PI * 2 / count;
   const inset = Math.min(0.018, (outer - inner) * 0.3);
-  const flared = [inner, inner + inset, outer - inset, outer];
-  const straight = [inner, outer];
-  for (let i = 0; i < count; i++) {
-    const main = i % (count / 8) === 0;
-    // Pairs of slots share a flared divider. Leave the short
-    // crossing slots straight between the two narrow lips.
-    const radii = count > 24 && i % 2 === 0 ? flared : straight;
-    const rib = new THREE.PlaneGeometry(2, 1, 3, radii.length - 1).rotateX(-Math.PI / 2);
+  const radii = [inner, inner + inset, outer - inset, outer];
+  const section = (width, crest) => {
+    const rib = new THREE.PlaneGeometry(2, 1, 3, 3);
     const p = rib.attributes.position;
     for (let j = 0; j < p.count; j++) {
       const row = Math.floor(j / 4), u = p.getX(j);
-      const end = radii === flared && (row === 0 || row === 3);
-      const half = end ? 0.48 : main ? 0.39 : 0.25;
+      const end = row === 0 || row === 3;
+      const half = end ? 0.48 : width;
       const edge = Math.abs(u) > 0.5;
-      const angle = Math.sign(u) * pitch * (half - (edge ? 0 : 0.09));
-      const y = edge ? 0.007 : (main ? 0.026 : 0.021) + 0.004 * u;
-      p.setXYZ(j, radii[row] * Math.sin(angle), y, radii[row] * Math.cos(angle));
+      const angle = Math.sign(u) * pitch * (half - (edge ? 0 : 0.075));
+      const y = edge ? 0.007 : crest + 0.004 * u;
+      p.setXYZ(j, radii[row] * Math.sin(angle), y + lift, radii[row] * Math.cos(angle));
     }
     const faces = rib.toNonIndexed();
     faces.computeVertexNormals();
-    parts.push([faces.rotateY(i * pitch), main ? windows[3] : windows[1]]);
+    return faces;
+  };
+  const spine = section(0.415, 0.028), wide = section(0.335, 0.023), slim = section(0.29, 0.023);
+  const perBay = count / 8;
+  for (let i = 0; i < count; i++) {
+    const k = i % perBay;
+    const rib = k === 0 ? spine : k % 2 ? slim : wide;
+    const tint = k === 0 ? FRONTAGE.silver : k % 2 ? windows[1] : windows[3];
+    parts.push([rib.clone().rotateY(i * pitch), tint]);
   }
+  if (count === 24) return;
+  // A concentric tie divides the long slots. Its narrow crest falls
+  // below the eight spines, so each fan stays legible from the walk.
+  const mid = (inner + outer) / 2;
+  const tie = [[-0.016, 0.013], [-0.01, 0.025], [0.007, 0.028], [0.014, 0.014]];
+  parts.push([new THREE.LatheGeometry(tie.map(([d, y]) => new THREE.Vector2(mid - d, y + lift)), count), patina]);
 }
 
 // A pair of curled iron leaves frames an open lozenge. Their toes
@@ -208,7 +218,7 @@ function guardLeaves(parts, turn, low) {
 
 // The four hold-downs bridge the iron hoop and the pale stone keys.
 // Shorten the toes at crossings to leave the narrow slots open.
-function holdDowns(parts, rim, scale, brass) {
+function holdDowns(parts, rim, scale, brass, lift = 0) {
   const plate = castBlock([
     [0.012, 0.13, 0.162, 0, -0.012],
     [0.032, 0.13, 0.162, 0, -0.012],
@@ -220,7 +230,7 @@ function holdDowns(parts, rim, scale, brass) {
   ].map(([r, y]) => new THREE.Vector2(r, y)), 8).translate(0, 0, -0.012);
   const pin = new THREE.CylinderGeometry(0.018, 0.022, 0.006, 6).translate(0, 0.041, -0.012);
   for (const [g, tint] of [[plate, slate], [boss, patina], [pin, brass]]) {
-    g.scale(scale, 1, scale).translate(0, 0, rim);
+    g.scale(scale, 1, scale).translate(0, lift, rim);
     for (let i = 0; i < 4; i++) parts.push([g.clone().rotateY(i * Math.PI / 2), tint]);
   }
 }
@@ -631,13 +641,47 @@ function courtWell() {
   return mergeGeometries(parts);
 }
 
+// Leave the centre open to the root flare. Two low crescents of
+// planting sit just inside the drainage ring, with a gap at each
+// end along the row. Use the same centres for the contact shade.
+const vergeFans = [0, Math.PI].flatMap(turn =>
+  [-2, -1, 0, 1, 2].map(i => {
+    const a = turn + i * 0.46 + 0.055 * Math.sin(turn + i * 2.4);
+    const r = (i % 2 ? 0.544 : 0.592) + 0.024 * Math.cos(turn + i * 1.7);
+    return [r * Math.sin(a), r * Math.cos(a), 0.161 - Math.abs(i) * 0.023];
+  }));
+
+// Normalised to the existing mulch disc. All of the casting, keys
+// and plants share one instance per pit, inside the original rim.
+function vergeGrate() {
+  const parts = [], fans = new Parts();
+  const hoop = (profile, color) => parts.push([
+    new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 64), color,
+  ]);
+  hoop([[0.921, 0.008], [0.921, 0.017], [0.722, 0.017], [0.722, 0.005]], tires);
+  ribs(parts, 0.76, 0.888, 64, 0.011);
+  hoop([[0.764, 0.017], [0.764, 0.033], [0.753, 0.04], [0.731, 0.04],
+    [0.721, 0.031], [0.721, 0.007]], slate);
+  hoop([[0.913, 0.016], [0.913, 0.034], [0.893, 0.04], [0.883, 0.035], [0.883, 0.017]], windows[2]);
+  holdDowns(parts, 0.91, 0.78, lampBrass().color, 0.011);
+  const stone = copingStone(1, 0.91, Math.PI / 16);
+  for (let i = 0; i < 32; i++) {
+    const tone = i % 8 === 0 ? FRONTAGE.lintel : i % 2 ? cornice : precast;
+    parts.push([stone.clone().rotateY(i * Math.PI / 16), tone]);
+  }
+  for (const [i, [u, v, size]] of vergeFans.entries()) {
+    tuft(fans, u, 0.011, v, size, i * 2.4, i === 1 || i === 8 ? flagColors[4] : null);
+  }
+  return mergeGeometries([casting(parts), ...fans.list]);
+}
+
 function vergeRow(sites, groundAt, shadows) {
   const meshes = treeRow(sites, groundAt, shadows, 'Saint Pauls verge', vergeTree);
   const matrix = new THREE.Matrix4();
-  const round = [], court = [];
+  const round = [], court = [], grates = [];
   const edge = d => contour(1, 0).map(([u, v]) => [u * (courtLength + d), v * (courtRadius + d)]);
   const lipShade = [[edge(-0.11), 0], [edge(-0.014), 0.4], [edge(0.085), 0]];
-  sites.forEach(({ at: [x, z], boulevard: { radius, turn, narrow } }, i) => {
+  sites.forEach(({ at: [x, z], boulevard: { radius, turn, narrow, gratedEdge } }, i) => {
     const y = groundAt(x, z);
     if (narrow) {
       matrix.makeRotationY(turn).setPosition(x, y, z);
@@ -650,6 +694,21 @@ function vergeRow(sites, groundAt, shadows) {
     } else {
       matrix.makeRotationY(turn + i * 2.4).scale(new THREE.Vector3(radius, 1, radius)).setPosition(x, y, z);
       round.push(matrix.clone());
+      if (gratedEdge) {
+        // Turn alternate pockets by one bay, keeping the ribs on
+        // the same axes independently of the mulch and trunk.
+        const angle = turn + (grates.length % 2 ? bayAngle : 0);
+        matrix.makeRotationY(angle).scale(new THREE.Vector3(radius, 1, radius)).setPosition(x, y, z);
+        grates.push(matrix.clone());
+        shadows.patch(x, y, z, angle, rimShade(0.91 * radius, 0.78 * radius), 0.032);
+        const lip = r => contour(radius * r, 0);
+        shadows.patch(x, y, z, angle, [[lip(0.63), 0], [lip(0.685), 0.25],
+          [lip(0.72), 0.66], [lip(0.757), 0]], 0.023);
+        for (const [u, v, size] of vergeFans) {
+          const foot = new THREE.Vector3(u, 0, v).applyMatrix4(matrix);
+          shadows.disc(foot.x, y, foot.z, size * 0.36, size * 0.91, 0.68, 10, 0.021);
+        }
+      }
     }
     // Follow the six root shoulders in the actual trunk frame, including
     // the narrower cross section of each instance. Fade at the soil lip.
@@ -661,8 +720,13 @@ function vergeRow(sites, groundAt, shadows) {
     });
     shadows.patch(x, y, z, 0, [[root(0.13, 0.018), 0.82], [root(0.19, 0.084), 0.52],
       [root(0.29, 0.106), 0.21], [root(0.39, 0.09), 0]], 0.025);
-    if (!narrow) shadows.patch(x, y, z, 0, [[contour(radius * 0.8, 0), 0], [contour(radius * 0.98, 0), 0.33],
-      [contour(radius + 0.12, 0), 0]], 0.024);
+    if (gratedEdge) {
+      shadows.patch(x, y, z, 0, [[contour(radius - 0.044, 0), 0], [contour(radius - 0.008, 0), 0.52],
+        [contour(radius + 0.023, 0), 0.24], [contour(radius + 0.1, 0), 0]], 0.024);
+    } else if (!narrow) {
+      shadows.patch(x, y, z, 0, [[contour(radius * 0.8, 0), 0], [contour(radius * 0.98, 0), 0.33],
+        [contour(radius + 0.12, 0), 0]], 0.024);
+    }
   });
   const batch = (geometry, matrices, name) => {
     const wells = new THREE.InstancedMesh(geometry, avenueLeafTips(), matrices.length);
@@ -672,6 +736,7 @@ function vergeRow(sites, groundAt, shadows) {
   };
   if (round.length) batch(openWell(), round, 'Saint Pauls open tree wells');
   if (court.length) batch(courtWell(), court, 'Saint Pauls court tree wells');
+  if (grates.length) batch(vergeGrate(), grates, 'Saint Pauls verge grates');
   return meshes;
 }
 
