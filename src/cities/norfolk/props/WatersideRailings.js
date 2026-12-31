@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { lampBrass, lampIron, walkMetal } from '../materials.js';
+import { FRONTAGE, lampBrass, lampIron, walkMetal, walnut } from '../materials.js';
 import { casting as bevelled } from '../landmarks/parts.js';
 import { STREET } from '../landmarks/Podium.js';
 import { shore } from '../landmarks/WatersideWaterfront.js';
@@ -8,10 +8,12 @@ import { casting } from './Casting.js';
 import { granbyLampRows } from './LampSites.js';
 
 const BAY = 1.96, FOOT = 0.092, GRIP = 1.035;
+const MARINE_BAY = 1.68, BASE_SCALE = 0.76;
 const SHOE_WIDTH = 0.236, SHOE_DEPTH = 0.14, KNEE_X = 0.3;
 const bowedPattern = { feet: [0], infill: bowedInfill };
 const wavePattern = { feet: [0], infill: quayInfill };
 const fanPattern = { feet: [-KNEE_X, KNEE_X], infill: fanInfill };
+const marinePattern = { feet: [] };
 
 const lathe = (outline, sides = 10) => new THREE.LatheGeometry(
   outline.map(([r, y]) => new THREE.Vector2(r, y)), sides);
@@ -241,8 +243,8 @@ function shoeOutline(scale, pad) {
     [a - k, b], [-a + k, b], [-a, b - cut], [-a, -b + cut]];
 }
 
-function shoePlate() {
-  const ring = (pad, y) => shoeOutline(1, pad).map(([u, v]) => [u, y, v]);
+function shoePlate(scale = 1) {
+  const ring = (pad, y) => shoeOutline(scale, pad).map(([u, v]) => [u, y, v]);
   const bottom = ring(0, 0), lip = ring(0, 0.017), top = ring(-0.009, 0.033);
   const vertices = [];
   for (let i = 0; i < top.length; i++) {
@@ -342,6 +344,69 @@ function panel(metal, pattern) {
   return mergeVertices(casting(parts));
 }
 
+// The market walk has an open view through horizontal stainless rods.
+// The rounded head of each blue-grey upright closes the handrail even
+// where a run stops short of the ferry ramp.
+function marinePost({ iron, edge }, steel) {
+  const parts = [
+    [shoePlate(BASE_SCALE), iron],
+    [bevelled([[0.033, 0.096, 0.102, 0, 0], [0.046, 0.096, 0.102, 0, 0],
+      [0.094, 0.052, 0.088, 0, 0], [GRIP, 0.052, 0.088, 0, 0]], 0.007), iron],
+    [new THREE.CylinderGeometry(0.062, 0.062, 0.062, 16).rotateZ(Math.PI / 2)
+      .translate(0, GRIP, 0), iron],
+  ];
+  for (const x of [-1, 1]) {
+    // A flush plug covers the fixing on the exposed face at the landing.
+    const plug = lathe([[0.046, 0.03], [0.045, 0.034], [0.039, 0.037], [0, 0.037]], 16);
+    parts.push([plug.rotateZ(-x * Math.PI / 2).translate(0, GRIP, 0), edge]);
+    for (const z of [-1, 1]) {
+      const washer = new THREE.CylinderGeometry(0.014, 0.015, 0.004, 10);
+      const nut = new THREE.CylinderGeometry(0.009, 0.01, 0.012, 6);
+      parts.push([washer.translate(x * 0.062, 0.035, z * 0.037), edge],
+        [nut.translate(x * 0.062, 0.043, z * 0.037), steel]);
+    }
+  }
+  return mergeVertices(casting(parts));
+}
+
+function marineRails({ iron, brass, edge }, steel) {
+  const half = BAY / 2;
+  const span = (radius, height, sides) => new THREE.CylinderGeometry(radius, radius,
+    BAY - 0.028, sides, 1, true).rotateZ(Math.PI / 2).translate(0, height, 0);
+  // A warm worn crown on the round timber grip. The dark sockets cover
+  // the ends, including where the next bay turns away from the post.
+  const wood = walnut().color;
+  const grip = new THREE.CylinderGeometry(0.046, 0.046, BAY - 0.028, 24, 4, true)
+    .rotateZ(Math.PI / 2).translate(0, GRIP, 0);
+  const parts = [[grip, wood]];
+  for (const side of [-1, 1]) {
+    const socket = lathe([[0.055, 0.014], [0.055, 0.059], [0.052, 0.064], [0.045, 0.066]], 16);
+    parts.push([socket.rotateZ(side * Math.PI / 2).translate(side * half, GRIP, 0), iron]);
+  }
+  for (let i = 1; i <= 9; i++) {
+    const y = i * 0.1 + 0.014;
+    const radius = i === 1 ? 0.013 : 0.008;
+    parts.push([span(radius, y, 8), steel]);
+    for (const side of [-1, 1]) {
+      const ferrule = lathe([[0.019, 0.014], [0.019, 0.043], [radius + 0.004, 0.05],
+        [radius + 0.004, 0.075], [radius, 0.08]], 8);
+      parts.push([ferrule.rotateZ(side * Math.PI / 2).translate(side * half, y, 0), edge]);
+    }
+  }
+  const rails = casting(parts, { keepIndex: true });
+  const { position, uv, color } = rails.attributes;
+  const tint = new THREE.Color();
+  // The indexed casting starts with the grip. Follow its length with
+  // subtle streaks in the timber, meeting at the cylinder seam.
+  for (let i = 0; i < grip.attributes.position.count; i++) {
+    const angle = uv.getX(i) * Math.PI * 2, along = uv.getY(i);
+    const grain = Math.sin(9 * angle + 2 * along) * Math.cos(3 * angle - along);
+    tint.copy(wood).lerp(brass, 0.16 + (position.getY(i) - GRIP) * 2 + 0.055 * grain);
+    color.setXYZ(i, tint.r, tint.g, tint.b);
+  }
+  return mergeVertices(rails);
+}
+
 // The sill sits above the brick. Give it a soft, shallow shadow that
 // narrows into the darker contact patches under the bolted feet.
 function sillShade(shadows, x, z, turn, pattern, pitch = BAY) {
@@ -351,6 +416,11 @@ function sillShade(shadows, x, z, turn, pattern, pitch = BAY) {
     return [[-end, -neck], [-shoulder, -w], [shoulder, -w], [end, -neck],
       [end, neck], [shoulder, w], [-shoulder, w], [-end, neck]];
   };
+  if (pattern === marinePattern) {
+    // The low stainless tube has no central foot and casts a lighter line.
+    shadows.patch(x, STREET, z, turn, [[contour(0.016), 0.18], [contour(0.12), 0]], 0.002);
+    return;
+  }
   shadows.patch(x, STREET, z, turn, [[contour(0.032), 0.34], [contour(0.1), 0.18],
     [contour(0.235), 0]], 0.002);
   // Stamp each contact at the same local offset and stretch as its
@@ -392,30 +462,46 @@ function quayCorner(i) {
 
 function quayRails(shadows, colliders) {
   const posts = [], ends = [], panels = [], fans = [];
+  const uprights = [], rods = [];
+  const base = pad => shoeOutline(BASE_SCALE, pad);
+  const contact = [[base(0), 0.83], [base(0.018), 0.49], [base(0.07), 0.16], [base(0.2), 0]];
   // Distribute complete bays between turns. Heavier finials mark
   // the ends and corners. Divide long runs into groups of about
   // six panels so no short final group crowds the next corner.
-  function run(points) {
+  function run(points, marine = false) {
     for (let j = 1; j < points.length; j++) {
       const [x, z] = points[j - 1], [u, v] = points[j];
       const dx = u - x, dz = v - z, turn = Math.atan2(-dz, dx);
       const length = Math.hypot(dx, dz);
-      const bays = Math.max(1, Math.round(length / BAY)), pitch = length / bays;
+      const bays = Math.max(1, Math.round(length / (marine ? MARINE_BAY : BAY))), pitch = length / bays;
       const groups = Math.max(1, Math.round(bays / 6));
       const at = t => [x + dx * t, z + dz * t];
-      const finials = new Set(Array.from({ length: groups + 1 }, (_, k) => Math.round(k * bays / groups)));
+      const finials = marine ? new Set() : new Set(Array.from({ length: groups + 1 },
+        (_, k) => Math.round(k * bays / groups)));
       for (let i = j === 1 ? 0 : 1; i <= bays; i++) {
         const [px, pz] = at(i / bays);
         const end = finials.has(i);
-        (end ? ends : posts).push([px, pz, turn]);
-        footShade(shadows, px, pz, turn, end);
+        if (marine) {
+          // Bisect each bend so both sockets seat equally far into the head.
+          let angle = turn;
+          if (i === bays && j + 1 < points.length) {
+            const [a, b] = points[j + 1];
+            const next = Math.atan2(v - b, a - u);
+            angle = Math.atan2(Math.sin(turn) + Math.sin(next), Math.cos(turn) + Math.cos(next));
+          }
+          uprights.push([px, pz, angle]);
+          shadows.patch(px, STREET, pz, angle, contact, 0.003);
+        } else {
+          (end ? ends : posts).push([px, pz, turn]);
+          footShade(shadows, px, pz, turn, end);
+        }
         if (!i) continue;
         const [cx, cz] = at((i - 0.5) / bays);
         // Bookend each group with a fan, including the panels either
         // side of a shared corner. Never duplicate a short return.
         const fan = end || finials.has(i - 1);
-        const row = fan ? fans : panels;
-        const pattern = fan ? fanPattern : wavePattern;
+        const row = marine ? rods : fan ? fans : panels;
+        const pattern = marine ? marinePattern : fan ? fanPattern : wavePattern;
         row.push([cx, cz, turn, pitch / BAY]);
         sillShade(shadows, cx, cz, turn, pattern, pitch);
       }
@@ -438,9 +524,9 @@ function quayRails(shadows, colliders) {
     return [x + f * (u - x), z + f * (v - z)];
   };
   run([62, 63, 64, 65, 66].map(quayCorner));
-  run([along(66, 8), quayCorner(67), quayCorner(68), quayCorner(69), quayCorner(70), along(70, 51)]);
-  run([along(70, 70), quayCorner(71), quayCorner(72), along(72, 23)]);
-  return { posts, ends, panels, fans };
+  run([along(66, 8), quayCorner(67), quayCorner(68), quayCorner(69), quayCorner(70), along(70, 51)], true);
+  run([along(70, 70), quayCorner(71), quayCorner(72), along(72, 23)], true);
+  return { posts, ends, panels, fans, uprights, rods };
 }
 
 function granbyRails(shadows, colliders) {
@@ -491,22 +577,26 @@ export function railingCastings() {
   const iron = lampIron().color, brass = lampBrass().color;
   // Bake a lighter rubbed edge into the same instanced metal batch.
   const metal = { iron, brass, edge: iron.clone().lerp(brass, 0.13) };
+  const steel = iron.clone().lerp(new THREE.Color(FRONTAGE.silver), 0.56);
   return { finial: post(metal, true), shaft: post(metal, false), bowed: panel(metal, bowedPattern),
-    wave: panel(metal, wavePattern), fan: panel(metal, fanPattern) };
+    wave: panel(metal, wavePattern), fan: panel(metal, fanPattern),
+    upright: marinePost(metal, steel), rods: marineRails(metal, steel) };
 }
 
-export function buildWatersideRailings(shadows, section, { finial, shaft, bowed, wave, fan }) {
+export function buildWatersideRailings(shadows, section, { finial, shaft, bowed, wave, fan, upright, rods }) {
   const group = new THREE.Group(), colliders = [];
   group.name = `Waterside railings: ${section}`;
   const granby = section === 'granby';
-  const { posts, ends, panels, fans } = granby ? granbyRails(shadows, colliders) : quayRails(shadows, colliders);
+  const { posts, ends, panels, fans, uprights, rods: spans } = granby
+    ? granbyRails(shadows, colliders) : quayRails(shadows, colliders);
   const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
   const batches = [
     [finial, ends, granby ? 'Waterside railing finials' : 'Marina finials'],
     [shaft, posts, granby ? 'Turned railing posts' : 'Quay stanchions'],
     [granby ? bowed : wave, panels, granby ? 'Bowed braces and round handrails' : 'Waterside wave railings'],
   ];
-  if (fans) batches.push([fan, fans, 'Waterside fanlight railings']);
+  if (!granby) batches.push([fan, fans, 'Waterside fanlight railings'],
+    [upright, uprights, 'Marine posts'], [rods, spans, 'Marine rails and timber grips']);
   for (const [geometry, points, name] of batches) {
     const mesh = new THREE.InstancedMesh(geometry, walkMetal(), points.length);
     mesh.name = name;
