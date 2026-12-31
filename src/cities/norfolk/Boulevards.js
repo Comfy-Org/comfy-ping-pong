@@ -730,6 +730,8 @@ export function boulevards(plan, plaza) {
   for (const { road, at, length } of crossings) {
     if (road.id === 1324826984) continue; // two Market ladders and a paved refuge in MarketStreet
     if (road.id === 1454030443) continue; // brick table between the Green and the station
+    // NicholsonWalk separates the east service crossing from the Whitaker landing.
+    if (road.id === 1304464018) continue;
     // YoungWalks fits both Olney crossings to the skewed curb lines.
     if (road.id === 1304456980 || road.id === 1304458828 || road.id === 1304458829) continue;
     if (road.id === 611704390 || road.id === 1158057042) continue; // Bank and Plume refuge in AtlanticStreet
