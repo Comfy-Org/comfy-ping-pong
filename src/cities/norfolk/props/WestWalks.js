@@ -134,9 +134,10 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const exitCurbs = run(yarmouth, [limit, y[2], [-481.41, 365.5]], [-1, 1], { frameInlets: true });
   yarmouthBend({ clay, paving }, exitCurbs, edgeFrame(y[2], limit), bay);
   const bend = [[-482.94, 352.4], y[5], [-491.9, 331.4]];
-  run(yarmouth, bend, [-1]);
+  const [eastBend] = run(yarmouth, bend, [-1]);
   banks(mass, borders, bend, yarmouth.width, [1], false);
-  paving.gutter(borders.at(-1));
+  const westBend = borders.at(-1);
+  paving.gutter(westBend);
   clay.ribbon(bend, yarmouth.width + 5.46, false);
   const bendCurbs = run(yarmouth, [[-495.13, 324.67], [-503.45, 307.14]]);
   const [aisleCurb] = run(yarmouth, [[-511.16, 291.36], [-521.2, 271.41]], [-1]);
@@ -181,8 +182,9 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   banks(mass, borders, [[-486.14, 364.6], [-489.69, 364.23]], 0, [1], false);
   const alley = road(927005854), lane = road(20597647);
   const footprint = id => plan.buildings.find(b => b.id === id).ring;
+  const housesCorner = footprint(407401933);
   mewsLane({ mass, borders, paving, gardens, clay, grass, crossingBed }, lane, south[5], laneWalk, {
-    workshop: footprint(407403262), block: footprint(407401977), houses: footprint(407401933),
+    workshop: footprint(407403262), block: footprint(407401977), houses: housesCorner,
   });
   const alleyCurbs = run(alley, [[-483.52, 323], ...alley.pts.slice(2, 7), [-417, 303.14]]);
   const courtWall = footprint(407401911);
@@ -235,7 +237,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   freemasonBend({ clay, gardens, paving }, rowBank, front, edgeFrame(flats[1], flats[2]));
   terracePaths({ clay, gardens, paving, trees }, terraceWalk, front, edgeFrame(...terrace), freemason.width / 2);
 
-  mewsWall(mass, shadows);
+  mewsWall(mass, shadows, clay, south[5], laneWalk, courtWall);
   // Close the exposed corners of the brick walk either side of the
   // tree on the bend. Stop at the house wall and the garden hedge.
   clay.shape([[-498.44, 339.22], [-495.98, 337.15], [-490.11, 351.7],
@@ -245,9 +247,20 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   // square. Keep the narrow faces and the sight lines at ramps open.
   const pavedSites = [
     [-433.59, 263.99], [-449.09, 261.26], [-473.51, 276.58], [-483.22, 281.76], [-493.12, 286.54],
-    [-446.51, 281.62], [-511.39, 311.89], [-495.53, 343.46], [-473.08, 369.57],
+    [-446.51, 281.62], [-511.39, 311.89], [-495.53, 343.46],
   ];
   pavedSites.forEach(at => gardens.well(at));
+
+  // Align the long root opening with the clipped hedge. Its end
+  // courses stop before the first stoop and the turn onto the lane.
+  const cornerTree = [-473.08, 369.57];
+  const hedge = edgeFrame(housesCorner[19], housesCorner[18]);
+  const verge = (t, d) => {
+    const [x, z] = hedge.point(t, d - 1.04);
+    return [x + cornerTree[0] - housesCorner[19][0], z + cornerTree[1] - housesCorner[19][1]];
+  };
+  gardens.treeStrip(verge, 0, () => 1.74);
+
   const driveTrees = [[-464.24, 178.48], [-475.33, 183.96]];
   // Turn the brick around the two tree wells behind the drive ramps.
   // Keep both rounded ends inside the gap between the parking aisles.
@@ -273,7 +286,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   ];
   yorkTrees.forEach(at => gardens.well(at));
   const sites = [
-    ...pavedSites,
+    ...pavedSites, cornerTree,
     [-497.42, 218.61], ...driveTrees, linkTree,
     parkTree, [-474, 106.01], [-483.65, 111.31], ...yorkTrees,
   ];
@@ -316,7 +329,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const workshop = plan.buildings.find(b => b.id === 407401931);
   freemasonFronts({ ...surfaces, mass, borders, grass, gardens }, westBlock, service, workshop);
   const drive = road(400685133);
-  laneMouths(surfaces, { drive, alley, lane, y, m });
+  laneMouths({ ...surfaces, mass, borders }, { drive, alley, lane, y, m });
   for (const along of [f[4], f[6]]) {
     for (const across of [y[6], y[8]]) paving.corner(f[5], along, across);
   }
@@ -338,9 +351,13 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const atBute = cross(y[11], y[10], 6.16, 8.12, 2.12);
   droppedCurbs(surfaces, atBute, [courtCurb.stations.at(-1), shopCurb.stations.at(-1)]);
   buteCorners(surfaces, y, landings);
-  // The bend begins within the crossing. Allow for the changing angle
-  // so the outer corner of the warning panel stays behind the gutter.
-  cross(y[3], y[4], 6.8, 8.12, 2.12, [-1, 1], 0.91);
+
+  // Join the granite at the bend to the actual ends of the crossing.
+  // The west bank stays flush where the footway cuts the corner.
+  const bendRamp = cross(y[3], y[4], 6.8, 8.12, 2.12, [-1, 1], 0.91);
+  droppedCurbs(surfaces, bendRamp, [eastBend.stations[0]]);
+  const inner = bendRamp.distance - bendRamp.width / 2;
+  paving.sill(bendRamp.point(inner, yarmouth.width / 2), westBend.stations[0](0));
   // At the Mews the projecting bay leaves only a narrow apron.
   cross(m[9], m[8], 7.94, 8.4, 2.22, [-1]);
   cross(lane.pts[0], lane.pts[2], 5.9, 5.36, 2.12);

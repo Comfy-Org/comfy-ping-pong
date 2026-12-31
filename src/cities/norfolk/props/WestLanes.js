@@ -165,7 +165,8 @@ export function laneMouths(surfaces, { drive, alley, lane, y, m }) {
     };
     const a = fan(left, -1), b = fan(right, 1);
     paving.sill(a.at(-1), b.at(-1));
-    setts.shape([point(1.6), ...a, ...b.reverse()]);
+    setts.shape([point(1.6), ...a, ...b.slice().reverse()]);
+    return [a, b];
   };
 
   // West Freemason bends at the entrance. Allow for the skew of
@@ -185,7 +186,16 @@ export function laneMouths(surfaces, { drive, alley, lane, y, m }) {
   const lower = edgeFrame(y[3], y[2]);
   const mews = edgeFrame(m[9], m[8]);
   const near = upper.point(5.68, -3.75), far = lower.point(4.52, 3.75);
-  throat(lane, 4.78, [far, 3.68], [near, 3.14]);
+  const [south, north] = throat(lane, 4.78, [far, 3.68], [near, 3.14]);
+  // The diagonal footway clips the south return. Keep its entire
+  // curve flush and drop the north curb before the ramp flare.
+  const { mass, borders } = surfaces;
+  banks(mass, borders, south, 0, [-1], false);
+  banks(mass, borders, north.slice(0, -3), 0, [1]);
+  const along = edgeFrame(lane.pts[0], lane.pts[1]);
+  const lip = side => along.point(7.02, side * lane.width / 2);
+  paving.sill(lip(-1), south.at(-1));
+  paving.sill(north.at(-1), lip(1));
   laneEdges(surfaces, lane, 7.02, 9.65);
   const west = paving.returnGutter(mews.point(6.7, -3.75), [-485.62, 356.5], upper.point(5.68, 3.75));
   setts.shape([...west, y[3]]);
@@ -348,6 +358,12 @@ function mewsPassage({ clay, grass, paving, gardens }, walk, { workshop, block, 
       d => point(centre + sign * (half - d)));
   }
   paving.sill(point(near), point(far));
+
+  // Finish the narrow apron against the first projecting house.
+  // The stone turns with the wall, clear of the garden at the stoop.
+  const tip = houses.at(-1);
+  clay.shape([rim.at(-1)(0), rim.at(-2)(0), houses[0], tip, [-471.48, 366.32]]);
+  paving.sill(tip, houses[0]);
 
   // Close the two lawn wedges behind the circular brick margin.
   // Keep the straight grass edge parallel with the long walk.
