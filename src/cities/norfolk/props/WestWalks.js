@@ -10,7 +10,7 @@ import { mewsWall } from './MewsWall.js';
 import { yarmouthAisle } from './YarmouthAisle.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
 import { belmontReturn, yorkWalk } from './YorkWalk.js';
-import { dukeBute, dukeWalk, dukeYork, hallApproach } from './DukeWalk.js';
+import { dukeBute, dukeWalk, dukeYork, farragutWalk, hallApproach, warning } from './DukeWalk.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Cut the ladders at the actual service lane, including drives
@@ -95,7 +95,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   brickWalk(paths.get(400685124).pts);
   // The Bute walk diverges from the shop wall by up to a quarter
   // metre. Carry brick beneath the inside edge of the paving panels.
-  const [eastShop, westShop] = plan.buildings.find(building => building.id === 407402823).ring;
+  const shopRing = plan.buildings.find(building => building.id === 407402823).ring;
+  const [eastShop, westShop] = shopRing;
   const shops = edgeFrame(eastShop, westShop);
   clay.shape([eastShop, westShop, shops.point(shops.length, 0.31), shops.point(0, 0.31)]);
   brickWalk([[-522.2, 255.4], ...court.pts.slice(1)]);
@@ -394,9 +395,9 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
     plan.areas.find(a => a.id === 400685123).ring, plan.buildings.find(b => b.id === 407402066).ring,
     workshop.ring, plan.buildings.find(b => b.id === 407401947).ring);
 
-  const york = road(116528464);
+  const york = road(116528464), parkDrive = road(400602389);
   yorkWalk({ mass, borders, paving, grass, clay, tables, crossingBed, landings },
-    york, road(400602389), road(400602399), paths.get(400602402), paths.get(400602392));
+    york, parkDrive, road(400602399), paths.get(400602402), paths.get(400602392));
   const yorkEnd = dukeYork({ mass, borders, downtown, landings, clay, grass, gardens, trees, paving, bars, crossingBed },
     paths, york, road(408753401));
   dukeWalk({ mass, borders, downtown, landings, clay, trees, paving, bars, crossingBed },
@@ -406,7 +407,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const street = road(159589315), b = street.pts;
   run(street, [[-550.31, 231.99], [-566.7, 240.09]], [1]);
   const parkStart = buteIsland({ mass, borders, clay, paving, crossingBed, downtown, landings },
-    street, road(400602389), park, paths);
+    street, parkDrive, park, paths);
   // The last section faces the link. Fit the channel to the actual
   // mitre and stop at the dropped curb beside the Yarmouth crossing.
   const { linkBank, rowStart } = buteAprons({ mass, borders, clay, paving, crossingBed, landings }, street, shopWalk);
@@ -414,6 +415,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
     paths, road(1492961061), { yorkEnd, parkStart, rowStart });
   deckPassage({ mass, borders, paving, clay, gardens, crossingBed, landings },
     road(400602395), footprint(407401924), footprint(407401923));
+  farragutWalk({ mass, borders, clay, gardens, trees, paving, landings }, shopRing,
+    plan.areas.find(a => a.id === 400602390).ring, parkDrive, paths);
   sillStones(mass, paving.plates);
   const ramp = landings.find(l => l.crossing === 1324742539 && l.at(0, 0)[1] < y[11][1]);
   hallApproach({ mass, borders, clay, paving, gardens, trees }, street, linkBank, ramp, hall, paths.get(400602386));
@@ -450,6 +453,8 @@ function buteIsland({ mass, borders, clay, paving, crossingBed, downtown, landin
     return landing;
   };
   const approach = ramp(-1), island = ramp(1);
+  warning(paving, approach);
+  warning(paving, island);
   const other = landings.find(l => l.crossing === 1215394598 && l.at(0, 0)[0] > l.at(l.length, 0)[0]);
   panels(downtown, [...park.pts.slice(0, -1), approach.at(0, 0)], park.width);
   panels(downtown, [other.at(0, 0), island.at(0, 0)], paths.get(1215394599).width);

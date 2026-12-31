@@ -73,7 +73,7 @@ function fan({ mass, borders, crossingBed }, a, tip, b) {
 
 // Two perpendicular ramps share each western corner of Grace. Use
 // their actual lips so the tactile surrounds stay behind the paint.
-function warning(paving, { at, length }) {
+export function warning(paving, { at, length }) {
   const [x, z] = at(0, 0), [u, v] = at(length, 0);
   paving.plates.push([...at(length - 0.72, 0), Math.atan2(u - x, v - z)]);
 }
@@ -540,4 +540,87 @@ export function hallApproach({ mass, borders, clay, paving, gardens, trees }, st
   gardens.bed(point(6.12, 16.32), point(8.68, 16.32));
   gardens.bed(point(8.62, 2.3), point(13.06, 2.3));
   seat(mass, point, 6.63, 2.31);
+}
+
+// Between the Bute storefronts and York, the marked parking bays
+// leave a narrow walk against the windows. Beyond the last stall it
+// opens out into a brick promenade along the park fence.
+export function farragutWalk({ mass, borders, clay, gardens, trees, paving, landings }, shop, lot, drive, paths) {
+  const { point, length } = edgeFrame(shop[1], shop[2]);
+  const rear = edgeFrame(shop[2], shop[3]);
+  const header = line => banks(mass, borders, line, 0, [1], false);
+  const last = edgeFrame(lot[1], lot[0]).point(20.84);
+
+  // The first stall is set well back from Bute. Return the curb
+  // behind the crossing, wrapping the existing tree in the same brick.
+  const [, , mouth, a, b, c] = drive.pts;
+  const inset = drive.width / 2 + 0.19;
+  const entry = edgeFrame(mouth, a);
+  const corner = paving.returnGutter(entry.point(entry.length - 1.12, -inset),
+    entry.point(entry.length, -inset), point(5.87, 6.14));
+  const apron = [entry.point(0, -inset), ...corner, lot[1]];
+  banks(mass, borders, apron, 0, [-1]);
+  const curb = borders.at(-1).stations;
+  paving.gutter({ stations: curb.slice(0, 2) });
+  paving.gutter({ stations: curb.slice(-2) });
+  clay.shape([point(-0.29, 0), point(-0.29, 7.3), ...apron, last, shop[2]]);
+  header([point(0, 0.1), point(length + 0.1, 0.1), rear.point(rear.length, 0.1)]);
+  header([last, lot[1], point(0, 1.82)]);
+  // Cross keys follow the brick piers between the six window bays.
+  for (let j = 1; j < 6; j++) {
+    const x = j * length / 6;
+    paving.sill(point(x, 0.32), point(x, 1.56));
+  }
+
+  // Continue under the awnings and fan out to the diagonal walk
+  // on Duke. Keep the lawn against the ironwork and leave the
+  // whole width of the eastern gate and its drinking fountain clear.
+  const { pts: arc, width } = paths.get(400602391);
+  const duke = edgeFrame(arc[12], arc[11]);
+  const tie = duke.point(28.72, width / 2), far = duke.point(32.24, width / 2);
+  clay.shape([shop[2], shop[3], rear.point(rear.length, 0.08), tie, far,
+    rear.point(rear.length, 3.55), rear.point(0, 3.55)]);
+  header([far, rear.point(rear.length, 3.55), rear.point(0, 3.55)]);
+  for (let i = 1; i <= 6; i++) {
+    const x = i * rear.length / 6;
+    paving.sill(rear.point(x, 0.34), rear.point(x, 3.26));
+  }
+  for (const x of [4.46, 13.5, 22.6]) {
+    gardens.bed(rear.point(x - 1.91, 3.79), rear.point(x + 1.91, 3.79));
+  }
+  for (const x of [8.98, 18.07]) seat(mass, rear.point, x, 3.39);
+
+  // Sweep the stone channel around the end stall. Follow the two
+  // drive tangents to York, stopping before the crossing flares.
+  const lane = edgeFrame(a, b), turn = edgeFrame(b, c);
+  const nose = paving.returnGutter(point(length - 0.85, 5.18),
+    lane.point(21.08, -inset), lane.point(22.54, -inset));
+  const end = turn.point(turn.length + 1.76, -inset);
+  const bank = [last, ...nose, lane.point(lane.length - 0.3, -inset), end];
+  banks(mass, borders, bank, 0, [-1]);
+  const { stations } = borders.at(-1);
+  paving.gutter({ stations: stations.slice(-3) }, { frameInlets: true });
+  paving.gutter({ stations: stations.slice(0, 2) });
+
+  const york = edgeFrame(arc[0], arc[1]);
+  const lawn = [point(length + 3.55, -0.52), point(61.44, -0.24), york.point(4.1, -width / 2)];
+  header(lawn);
+  clay.shape([shop[2], ...bank, york.point(0, -width / 2), ...lawn.slice().reverse(), rear.point(0, 3.55)]);
+  for (const [i, x] of [35.74, 47.02].entries()) {
+    const at = point(x, 4.19);
+    gardens.well(at);
+    trees.push({ at, id: 4006023900 + i, clearance: 4.45, spreading: true, size: 0.77 });
+  }
+  gardens.bed(point(38.57, 4.26), point(44.28, 4.26));
+  hallLantern(mass, point(53.81, 3.58));
+
+  // The short park leg ends on the lip. Return the landing into
+  // the walk so its tactile plate sits entirely behind the paint.
+  const crossing = paths.get(1492961058);
+  const axis = edgeFrame(crossing.pts[2], crossing.pts[1]);
+  const at = (s, d) => axis.point(axis.length - drive.width / 2 + s - 1.62, d);
+  const landing = { at, length: 1.62, width: crossing.width };
+  paving.trim.landing(landing);
+  warning(paving, landing);
+  warning(paving, landings.find(l => l.crossing === crossing.id));
 }
