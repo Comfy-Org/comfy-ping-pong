@@ -1,7 +1,7 @@
 import { IcosahedronGeometry } from 'three';
 import { FRONTAGE } from './materials.js';
 import { courtRim } from './MarketLayout.js';
-import { panels } from './props/WalkRuns.js';
+import { banks, panels } from './props/WalkRuns.js';
 import { freemasonCourts } from './props/FreemasonCourts.js';
 import { facingFronts, museumFronts } from './landmarks/FreemasonBend.js';
 import { bankCourtDoors } from './landmarks/BankCourt.js';
@@ -243,7 +243,99 @@ function courtWalks(buildings, paths, landings) {
   fan(street, width, (street.half + 0.24) * 2 / width, d => join(z + d, -approach.width / 2));
 }
 
-export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt, mass, garden) {
+// Carry the skew of the festival driveway into the mapped parking
+// court. A single row of bays leaves the southern half for access.
+function rearLane(roads, areas, { brick, grass, landings, white, borders }, asphalt, mass) {
+  const { pts: [, bend, crossing], width } = roads.find(r => r.id === 407837887);
+  const lane = edgeFrame(crossing, bend);
+  const [nw, ne, se, sw] = areas.find(a => a.id === 407837888).ring;
+  const edge = edgeFrame(nw, ne);
+  const near = lane.point(lane.length - 0.94, width / 2);
+  const far = lane.point(lane.length - 0.94, -width / 2);
+  const north = [near, [104.18, 170.85], [105.04, 169.87], nw, ne];
+  const south = [far, [103.63, 178.06], sw, se];
+  asphalt.shape([...north, ...south.slice().reverse()]);
+  banks(mass, borders, north, 0, [1]);
+  banks(mass, borders, south, 0, [-1]);
+  const pitch = 2.78;
+  for (let j = 0; j <= 12; j++) {
+    const x = (edge.length - 12 * pitch) / 2 + j * pitch;
+    white.ribbon([edge.point(x, -0.18), edge.point(x, -4.84)], 0.095, false);
+  }
+
+  // Leave a clear path between the rear wing and screened yard.
+  brick.shape([[103.8, 178.5], [131.2, 178.1], [131.18, 210.1], [103.95, 209.7]]);
+  grass.shape([sw, se, [143.89, 182.69], [121.46, 182.25],
+    [119.05, 184.76], [117.6, 184.76], [117.59, 180.25], [105, 180.52]]);
+  landings.push({ length: 25, width: 1.82, files: 1, at: (t, d) => [124.82 + d, 184.64 + t] });
+}
+
+// The low hall faces Bank across two lawns. Keep the clay approach
+// centred on the door and terminate its headers at the public walk.
+function hallWalk(hall, drive, { brick, grass, landings, borders, trees }, { shrubs, shadows, street }) {
+  const front = edgeFrame(hall.ring[7], hall.ring[0]);
+  const walk = section([[90.65, 184.34], [91.5, 204], [91.72, 221]], 1);
+  const near = z => walk(z, 1.23);
+  const line = section(drive.pts.slice(-2).reverse(), 0);
+  const lip = line(91.61)[1], half = drive.width / 2;
+  // Follow the bend at the lawn and make a flush cut at each side
+  // of the parish drive. Keep the scoring aligned across the mouth.
+  const cuts = [184.34, 204, lip - half, lip + half, 221];
+  for (let i = 1; i < cuts.length; i++) {
+    const a = cuts[i - 1], b = cuts[i];
+    landings.push({ length: b - a, width: 2.46, at: (t, d) => walk(a + t, d) });
+  }
+  const centre = front.length / 2;
+  const [door, z] = front.point(centre);
+  // Both shade trees stand well inside the lawn. Keep the smaller
+  // crown beside the festival drive and the larger one by the church.
+  trees.push({ id: -70210, at: [97.38, 184.7], size: 0.73, clearance: 2.96, spreading: true },
+    { id: -70211, at: [99.06, 204.17], size: 1.04, clearance: 3.35, spreading: true });
+  brick.shape([[92, 178.43], [104.34, 178.43], [104.34, 207.12], [117.47, 207.12],
+    line(117.47, -half), line(92, -half)]);
+  for (const side of [-1, 1]) {
+    const edge = z + side * 1.29, end = side < 0 ? 179.21 : lip - half - 0.67;
+    const x = door - 0.5;
+    grass.shape([near(edge), [x, edge], [x, end - side * 0.59], [x - 0.59, end],
+      near(end), near(side > 0 ? 204 : 184.34)]);
+    const start = near(edge);
+    borders.push({ stations: [start[0], door].map(u => d => [u, edge - d * side]), width: 0 });
+    for (let j = 0; j < 10; j++) {
+      const v = z + side * (2.29 + 0.98 * j);
+      const h = 0.35 + 0.095 * Math.cos(j * 2.7 + side);
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.55, h, 0.64), x - 0.45, street + h * 0.73, v, v);
+      shadows.disc(x - 0.45, street, v, 0.34, 0.61, 0.52);
+    }
+  }
+}
+
+// Turn the granite and concrete trough together. Flatten the last
+// few radial stones before the footway crosses either service drive.
+function serviceCurb(mass, kerbs, borders, street, bank, side, dir, station, width) {
+  const half = bank.width / 2;
+  const radius = 2.78;
+  const centre = station + dir * (width / 2 + radius);
+  const end = dir > 0 ? 265.5 : side > 0 ? 178 : 214;
+  const run = z => d => street(z, side * (half + d));
+  const arc = Array.from({ length: 11 }, (_, i) => {
+    const a = i * Math.PI / 20;
+    return d => street(centre - dir * (radius - d) * Math.sin(a),
+      side * (half + radius - (radius - d) * Math.cos(a)));
+  });
+  const bends = bank.pts.filter(([, z]) => (end - z) * (centre - z) < 0).map(([, z]) => run(z));
+  if (end > centre) bends.reverse();
+  const straight = [run(end), ...bends];
+  const stations = [...straight, ...arc];
+  const raised = stations.slice(0, straight.length + (side > 0 ? 9 : 6));
+  sidewalkCurb(mass, raised, 0.32, dir < 0 && side < 0, true);
+  kerbs.ribbon([...straight, arc[0]].map(at => at(0.16)), 0.65, false);
+  borders.push({ stations: raised, width: 0.32 });
+  const pans = stations.map((at, i) => d => at(d * Math.min(1, (stations.length - i) / 4)));
+  if (dir !== side) pans.reverse();
+  for (let i = 1; i < pans.length; i++) gutter(mass, pans[i - 1], pans[i], true);
+}
+
+export function bankStreet({ roads, paths, buildings, areas }, avenues, kerbs, asphalt, mass, garden) {
   const { brick, grass, walks, yellow, white, landings, borders, downtown } = avenues;
   baylorCorner(roads, paths, avenues, kerbs, asphalt, mass);
   freemasonCourts(buildings, paths, avenues, garden);
@@ -276,7 +368,10 @@ export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt,
     stationBed(mass, plot, sign, garden);
   }
   brick.shape([[77, 279], [159, 279], [160, 291], [105, 292], [86, 308], [77, 305]]);
-  walks.ribbon([[90.63, 184.27], [91.5, 204], [91.72, 221], [92.19, 269.24]], 2.46, false);
+  const parish = roads.find(r => r.id === 20587469);
+  rearLane(roads, areas, avenues, asphalt, mass);
+  hallWalk(buildings.find(b => b.id === 407402071), parish, avenues, garden);
+  walks.ribbon([[91.72, 221], [92.19, 269.24]], 2.46, false);
   walks.shape([[102.5, 261.8], [114.6, 261.8], [114.6, 266.7], [118.7, 272.94],
     [98.4, 272.5], [102.5, 266.7]]);
   walks.ribbon([[92.1, 260.4], [103, 265.8]], 2.08, false);
@@ -291,7 +386,7 @@ export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt,
   // inside of the parking aisle without raising the through walk.
   garageCourt(mass, kerbs, avenues, paths.find(p => p.id === 407973506));
   turn((u, v) => [52.38 + u, 223.04 + v], 2.04);
-  parishCourt(roads.find(r => r.id === 20587469), { brick, grass, walks }, kerbs, asphalt, mass, cross, lane, garden);
+  parishCourt(parish, { brick, grass, walks }, kerbs, asphalt, mass, cross, lane, garden);
 
   // Flare the garage drive at both ends. The outer returns stop in
   // the brick margin, leaving the crossing and portal apron level.
@@ -341,15 +436,10 @@ export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt,
   // The two service mouths are staggered. Round the asphalt into each
   // opening and stop the raised kerb before the pedestrian crossing.
   for (const side of [-1, 1]) {
-    const drive = roads.find(r => r.id === (side < 0 ? 20593380 : 20587469));
+    const drive = side < 0 ? roads.find(r => r.id === 20593380) : parish;
     const station = drive.pts.at(-1)[1];
-    const runs = [[station + 6.7, 265.5]];
-    if (side > 0) runs.push([178, station - 6.7]);
-    for (const [lo, hi] of runs) {
-      const at = z => street(z, side * (half + 0.16));
-      curb([at(lo), ...bank.pts.filter(p => p[1] > lo && p[1] < hi).map(p => at(p[1])), at(hi)], kerbs, mass);
-    }
     for (const dir of [-1, 1]) {
+      serviceCurb(mass, kerbs, borders, street, bank, side, dir, station, drive.width);
       const z = station + dir * drive.width / 2;
       turn((u, v) => street(z + dir * v, side * (half + u)), 2.78);
     }
