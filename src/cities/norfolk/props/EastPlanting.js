@@ -47,6 +47,14 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, 
   row(nave, 0.72, 14.38, 1.26, false);
   row(nave, 14.96, 17.69, 1.26, false);
 
+  // The long rear lawn at Reunion has low beds under the windows.
+  // Break them either side of the entrance and the recessed porches.
+  const reunion = plan.buildings.find(b => b.id === 1390753082).ring;
+  const rear = edgeFrame(reunion[4], reunion[5]);
+  for (const [a, b] of [[1, 7.8], [11.7, 18.4], [25.3, 31.7], [35.8, 43.2]]) {
+    row(rear, a, b, 1.54, false);
+  }
+
   // Two low, unedged hedges on the Lincoln lawn, clear of both
   // the court turns and the full width of the end walk.
   row(gable, 0.5, gable.length / 2 - 1.55, 4.36, false);

@@ -1,6 +1,7 @@
 import { IcosahedronGeometry } from 'three';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
+import { circle } from '../landmarks/MemorialDome.js';
 import { STREET } from '../landmarks/Podium.js';
 import { FRONTAGE } from '../materials.js';
 import { inletSeat } from './SaintPaulsCrossings.js';
@@ -45,6 +46,54 @@ function sapling(avenues, mass, paving, shadows, at, id, t, d, size, radius) {
   const spread = radius * 0.69;
   for (const u of [t - spread, t + spread]) timber(u - 0.028, u + 0.028, 0.028, 0, 1.41, FRONTAGE.masonry[2]);
   timber(t - spread - 0.034, t + spread + 0.034, 0.034, 1.2, 1.25, FRONTAGE.tires);
+}
+
+// The opal street lights in the Reunion exterior photographs have a
+// narrow neck and a flared iron shoe. Keep the footing inside the turf.
+function woodLantern(mass, at) {
+  const { tires, paint, precast } = FRONTAGE;
+  const profile = [
+    [0.24, 0], [0.23, 0.08, precast], [0.18, 0.09], [0.17, 0.24],
+    [0.12, 0.31], [0.12, 0.46], [0.072, 0.55], [0.057, 3.67],
+    [0.15, 3.81], [0.15, 3.88], [0.11, 3.91],
+    [0.19, 4.05, paint[0]], [0.18, 4.21, paint[0]], [0.07, 4.32, paint[0]],
+    [0.055, 4.36], [0.015, 4.43],
+  ];
+  for (let i = 1; i < profile.length; i++) {
+    const [r, y] = profile[i - 1], [radius, top, tone = tires] = profile[i];
+    mass.loft(circle(at, r, 10), circle(at, radius, 10), y, top, tone, { cap: i === profile.length - 1 });
+  }
+}
+
+// Wood Street at Reunion (Virginia Housing, Sykes study, p. 87).
+// The curb diverges slightly from the flags. Fit the inlets against
+// its road face and centre the small mulch rings in the grass strip.
+export function reunionVerge(avenues, { mass, shadows, drains }, walk) {
+  const { at } = walk;
+  for (const [i, t] of [13.5, 29.8, 40.5].entries()) {
+    sapling(avenues, mass, mass, shadows, at, 13248134960 + i, t, 1.8, 0.42, 0.49);
+  }
+  // The lawn widens toward the inner wing, clear of the service bend.
+  for (const [i, site] of [[376.9, 35.8], [382.5, 42.6]].entries()) {
+    treeWell(avenues, mass, shadows, 13248134940 + i, site, 0.67, 0.88);
+  }
+  for (const t of [6.5, 21.3, 44.8]) woodLantern(mass, at(t, 1.81));
+  valveBox(mass, at, 34.4, 1.79);
+
+  // The Wood curbs in KindredStreet are centred on their guides.
+  // Start the concrete pans 16 cm out from those centrelines.
+  for (const [a, b, side] of [
+    [[322.74, 22.84], [358, 12.65], -1], [[358, 12.65], [364.5, 10.8], -1],
+    [[333.9, 11.15], [362, 3.14], 1], [[362, 3.14], [378, -1.34], 1],
+  ]) {
+    const { point, length } = edgeFrame(a, b);
+    const edge = [point(0, -side * 0.16), point(length, -side * 0.16)];
+    const inlets = [];
+    eastGutter(avenues, mass, shadows, inlets, ...edge, side, 0);
+    gutterPans(mass, edge, side, 0, inlets);
+    for (const [x, z, turn] of inlets) inletApron(mass, [x, z, side > 0 ? turn : turn + Math.PI]);
+    drains.push(...inlets);
+  }
 }
 
 // At the red corner tower the walk turns inland before the crossing.

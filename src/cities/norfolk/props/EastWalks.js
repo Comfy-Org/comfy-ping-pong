@@ -2,8 +2,8 @@ import { buteWalk } from './ButeWalk.js';
 import {
   curbReturn, driveSill, eastCorners, eastGutter, eastLadders, lincolnRefuge, serviceApron, sillStones,
 } from './EastCorners.js';
-import { apartmentWalk, chapelWalk, marinerWalk, postalWalk, woodShopWalk } from './EastEntries.js';
-import { churchFront, churchLink, forkPans, gutterPans, postalVerge, woodCorners, woodFront } from './ChurchVerges.js';
+import { apartmentWalk, chapelWalk, marinerWalk, postalWalk, reunionWalk, woodShopWalk } from './EastEntries.js';
+import { churchFront, churchLink, forkPans, gutterPans, postalVerge, reunionVerge, woodCorners, woodFront } from './ChurchVerges.js';
 import { inletApron } from './BoulevardFrontage.js';
 import { olneyCorners, olneyGutter, tulipDrive } from './LincolnCorners.js';
 import { eastPlanting } from './EastPlanting.js';
@@ -22,6 +22,7 @@ export const eastCrossings = new Set([
   1272227373, 1272227374, 1272227375, 1272227376, // Church at the divided avenue
   1272227377, 1272227378, 1478676477, 1394243324, 1394243326, // Bute and the two postal drives
   1478676478, 1478676479, 1478676480, 1394243327, // Wood
+  1324744796, 1324813495, // Wood at the residential bend
   1368404383, // Mariner
 ]);
 
@@ -67,7 +68,7 @@ function crossingDetails({ eastRamps, landings, borders, crossingBed }, mass, pl
     // before there is room for a full flag. Set the plate into the
     // shared walk, clear of the postal drive on the north corner.
     if (depth < 1.35) {
-      if (id === 1478676477 || id === 1478676479) {
+      if (id === 1478676477 || id === 1478676479 || id === 1324744796) {
         const [a, b] = last ? [run[1], run[0]] : run;
         plates.push([...edgeFrame(b, a).point(0.84), Math.atan2(b[0] - a[0], b[1] - a[1])]);
       }
@@ -375,6 +376,11 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   const sideWalk = path(1324744799);
   const woodWalk = [[387.3, -5.6], [396.4, -7.25], [406.7, -8.6], [418, -9.45], [428.3, -9.7], [438.15, -9.63], [483.5, -5.79]];
   const flatsWalk = [[430, 1.44], [460.8, 4.16], [481.4, 6.12]];
+  const reunion = kindredFootprint(plan.buildings.find(b => b.id === 1390753082));
+  const frontageWalk = reunionWalk(avenues, path, pave, reunion, woodWalk[0], flatsWalk[0]);
+  // This side of Wood belongs to the street mesh. The crossing-stone
+  // batch starts farther east at the shops and is culled separately.
+  reunionVerge(avenues, { mass, shadows, drains }, frontageWalk);
   const churchWalk = path(1324828936);
   const curbWalk = [[501.33, 79.38], [508.23, 78.04], [511.04, 75.27], [505.13, 39.34], [495.83, 21.04], [494.25, 17.06]];
   // Both Wood walks turn into the wider Church flags. Use the
