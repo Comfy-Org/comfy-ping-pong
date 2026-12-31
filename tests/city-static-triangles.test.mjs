@@ -128,6 +128,35 @@ test('static packing skips unsupported layouts and batches that would grow', () 
   }
 });
 
+test('colored pages reuse distant corners without merging hard edges or tint seams', () => {
+  const batch = new StaticColorTriangles();
+  const expected = [];
+  function face(x, nx = 0, green = 0) {
+    const color = { r: 1, g: green, b: 0.5 };
+    for (const [u, v] of [[x, 0], [x + 1, 0], [x, 1]]) {
+      batch.add(u, v, 0, nx, 0, 1, color);
+      expected.push([u, v, 0, nx, 0, 1, color.r, green, color.b]);
+    }
+  }
+  face(0);
+  for (let i = 0; i < 100; i++) face(10);
+  face(0);
+  face(0, -0);
+  // Changing only green deliberately leaves the lookup bucket unchanged.
+  face(0, -0, -0);
+  face(0, -0, 0.25);
+  face(0, -0, 0.25);
+  const { attributes, index } = batch.finish();
+  assert.equal(index.count, expected.length);
+  assert.deepEqual(index.array.slice(0, 3), index.array.slice(303, 306));
+  for (let i = 0; i < index.count; i++) {
+    const start = index.getX(i) * 3;
+    const actual = ['position', 'normal', 'color'].flatMap(name =>
+      Array.from(attributes[name].array.subarray(start, start + 3)));
+    assert.deepEqual(actual, expected[i]);
+  }
+});
+
 test('colored triangle pages join packed panels, a plain page and a short tail in draw order', () => {
   const batch = new StaticColorTriangles();
   const tint = { r: 1, g: 0.25, b: 0 };
