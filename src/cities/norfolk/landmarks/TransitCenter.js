@@ -3,6 +3,7 @@ import { Flat } from '../geometry.js';
 import { STREET } from './Podium.js';
 import { carriagewayEdges } from '../Median.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
+import { panels } from '../props/WalkRuns.js';
 import { edgeFrame } from './Frontage.js';
 import { FRONTAGE, garageConcrete } from '../materials.js';
 import { platformCrossings, transitIslandId } from '../TransitLayout.js';
@@ -238,6 +239,69 @@ function southPlatform({ walks, landings }, paths, edge, asphalt, mass, shrubs, 
   });
 }
 
+// The outer walk is closer to the loop at the two transfer ramps.
+// Follow the surveyed path rather than widening the lane into it.
+function northWalk({ downtown, borders, white }, paths, mass, kerbs) {
+  const west = paths.find(p => p.id === 1324830704);
+  const east = paths.find(p => p.id === 1324740280);
+  // The east flags belong to the adjoining court. Turn the west run
+  // to meet them at the common landing, without doubling that walk.
+  panels(downtown, west.pts, west.width);
+  // Leave the short dogleg at the east landing inside the flare.
+  // Both sides stop short of the full-width transfer ramp.
+  for (const [line, width, startCut, endCut] of [[west.pts.slice(4), west.width, 0, 2.42],
+    [east.pts.slice(2).reverse(), east.width, 2.42, 0]]) {
+    const last = line.length - 1;
+    const first = edgeFrame(line[0], line[1]), end = edgeFrame(line[last - 1], line[last]);
+    const curb = .26, offset = width / 2 + .04 + curb;
+    const stations = line.slice(1, -1).map((p, i) => {
+      const at = mitre(edgeFrame(line[i], p), edgeFrame(p, line[i + 2]), p);
+      return d => at(offset - d);
+    });
+    stations.unshift(d => first.point(startCut, d - offset));
+    stations.push(d => end.point(end.length - endCut, d - offset));
+    sidewalkCurb(mass, stations, curb);
+    kerbs.ribbon(stations.map(at => at(.13)), .59, false);
+    borders.push({ stations, width: curb });
+    white.ribbon(stations.map(at => at(-.32)), .115, false);
+  }
+}
+
+// A low curving border follows the outside of the arrival walk. Keep
+// the planting on the lawn side of both branches of the diagonal path.
+function arrivalGarden(mass, shrubs, shadows, grass) {
+  const rim = [
+    ...arc([275.2, 151.4], [279.9, 150.08], [283.8, 150.68]),
+    ...arc([284.3, 150.8], [285.68, 151.1], [285.44, 153.64]),
+    ...arc([285.46, 154.2], [285.54, 155.27], [286.92, 157.16]),
+    [292.85, 166.45], [291.62, 167.37], [284.02, 156.58],
+    ...arc([283.43, 155.65], [282.36, 153.14], [279.84, 153.1]),
+    [275.32, 153.31], [274.8, 152.64],
+  ];
+  // Run the lawn into the inside of the border so no triangular
+  // fragments of turf protrude into the surrounding brick apron.
+  grass.shape([rim[0], [284.5, 151.4], [284.77, 155.43], [292.16, 166.67],
+    ...arc([291.35, 167.48], [290.08, 169.16], [288.44, 167.38])]);
+  mass.block(rim, { top: .052, tone: FRONTAGE.bronze, roof: FRONTAGE.bronze, edges: false });
+  const edge = rim.map((p, i) => mitre(edgeFrame(rim.at(i - 1), p), edgeFrame(p, rim[(i + 1) % rim.length]), p));
+  sidewalkCurb(mass, [...edge, edge[0]], .17, false, false);
+  for (const [a, b, count] of [
+    [[275.88, 152.23], [284.31, 151.68], 11],
+    [[279.04, 152.58], [284.23, 152.59], 7],
+    [[284.13, 153.23], [284.93, 156.12], 5],
+    [[285.56, 156.73], [292.06, 165.99], 14],
+    [[285.26, 157.13], [291.66, 166.18], 13],
+  ]) {
+    const { length, point } = edgeFrame(a, b);
+    for (let j = 0; j < count; j++) {
+      const [x, z] = point(j * length / (count - 1), .095 * Math.sin(j * 2.2));
+      const h = .27 + .085 * Math.cos(j * 1.74) + .05 * Math.sin(x);
+      shrubs.add(new THREE.IcosahedronGeometry(1, 1).scale(.54, h, .48), x, STREET + .05 + h * .67, z, 2.4 * j);
+      shadows.disc(x, STREET, z, .3, .46, .52, 10, .057);
+    }
+  }
+}
+
 // Connect the divided boulevard to the two crossings at the nose of
 // the bus island. The through walk fans out around the shelter base,
 // with its street edge set back behind the existing tree grates.
@@ -350,7 +414,8 @@ export function transitAprons(avenues,
     bars.stripes([point(a + 0.27), point(b - 0.27)], width - 0.16, 0.47, 0.52);
   }
   // The outer stripe runs along the through side of the boarding loop.
-  for (const [i, j] of [[4, 5], [5, 6], [16, 17], [17, 18]]) {
+  northWalk(avenues, stops, mass, kerbs);
+  for (const [i, j] of [[4, 5], [5, 6]]) {
     const { point, length } = edgeFrame(loop[i], loop[j]);
     white.ribbon([point(2.1, 2.54), point(length - 2.1, 2.54)], 0.115, false);
   }
@@ -363,8 +428,6 @@ export function transitAprons(avenues,
   const street = bank.map(at => at(0));
   brick.shape([...street, [254, 120.3], [274, 126], [287, 124], [288, 139],
     [312, 154], [298, 170]]);
-  grass.shape([[274, 151], [279.9, 150.2], [284.8, 150.4], [285.9, 151.5],
-    [285.8, 154.6], [293.9, 166.5], [290.2, 169.7], [288.3, 169.3]]);
   const courtTurn = arrivalCourt(avenues, bank, paths, edge);
   walks.shape([[261, 138], [268, 132], [281, 130.8], [287, 134.5], [292.5, 142],
     [285, 148.5], [272, 149.4]]);
@@ -394,10 +457,9 @@ export function transitAprons(avenues,
       trees.push({ id: -1000 - trees.length, at, clearance: 3.92 });
     }
   }
-  // Low planting beside the street shelter and along the shaded back
-  // walk. Stagger the crowns within the turf and leave both landings open.
-  for (const [a, b] of [[[276, 152], [284, 151.9]], [[284.3, 153.4], [291.3, 166.3]],
-    [[325, 162], [351, 152.7]], [[360, 149.5], [389, 139.2]]]) {
+  arrivalGarden(mass, shrubs, shadows, grass);
+  // Stagger the crowns along the back walk and leave both landings open.
+  for (const [a, b] of [[[325, 162], [351, 152.7]], [[360, 149.5], [389, 139.2]]]) {
     const { length, point } = edgeFrame(a, b);
     const n = Math.ceil(length / .96);
     for (let i = 0; i < n; i++) {
