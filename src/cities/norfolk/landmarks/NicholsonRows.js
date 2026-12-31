@@ -19,15 +19,24 @@ export const longRows = new Map([nicholsonRows, whitakerRows, monticelloRows]
 export const salterRows = new Set([407246944, 407246980, 407247434, 407247203, 407247186]);
 export const salterPorches = new Set([407246980, 407247203, 407247186]);
 
-// Smith has a porch on each street-facing gable. Across the lane
-// the far corner of the west row falls outside the survey circle.
-// Stop both eaves together, leaving room for the last pair of door
-// walks and their outside corners inside the rim.
-export function smithWalls(id, ring) {
-  if (id === 407247154) return ring;
-  if (id !== 407247167) return;
+// The four garden rows west of Saint Paul face the cross walk in
+// this order. The last three continue beyond the survey circle.
+export const saintPaulRows = [407246949, 407247041, 407247131, 407247194];
+
+// Keep the street gable on the mapped end. Where the far end lies
+// beyond the rim, stop both eaves together with room for the last
+// pair of door pads, the projecting roof and the contact shadow.
+const gardenLength = new Map([
+  [407247167, 47.15], // Smith
+  [407247041, 27.9], [407247131, 27.7], [407247194, 15.1],
+]);
+
+export function gardenWalls(id, ring) {
+  if (id === 407247154 || id === 407246949) return ring;
+  const length = gardenLength.get(id);
+  if (!length) return;
   const [a, b, c, d] = ring;
-  return [a, b, edgeFrame(b, c).point(47.15), edgeFrame(a, d).point(47.15)];
+  return [a, b, edgeFrame(b, c).point(length), edgeFrame(a, d).point(length)];
 }
 
 // Only the end facing Nicholson or the service lane needs room for
