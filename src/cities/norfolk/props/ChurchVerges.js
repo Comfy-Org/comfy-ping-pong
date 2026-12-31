@@ -5,7 +5,7 @@ import { circle } from '../landmarks/MemorialDome.js';
 import { STREET } from '../landmarks/Podium.js';
 import { FRONTAGE } from '../materials.js';
 import { inletSeat } from './SaintPaulsCrossings.js';
-import { curbReturn, eastGutter } from './EastCorners.js';
+import { curbReturn, eastGutter, woodCrossings } from './EastCorners.js';
 import { inletApron } from './BoulevardFrontage.js';
 import { banks } from './WalkRuns.js';
 
@@ -397,9 +397,80 @@ function woodBanks(avenues, { mass, paving, shadows, drains }, { pts, width }, s
   return ends;
 }
 
-// The walk steps back at Wood, leaving wide brick cheeks beside the
-// two ramps. The short pans flow to a grate just before each crossing.
-export function woodCorners(avenues, surfaces, west, east, street, shops) {
+// Project each end of the gutter from the actual road cut. A refuge
+// has two cuts. The short north approach shares its tactile panel
+// with the through walk, so it only needs a flush sill at the lip.
+function woodChannels(avenues, { paving, shadows, drains }, chapelBanks) {
+  const lips = {};
+  for (const { id, run, first, last, width } of avenues.eastRamps) {
+    if (!woodCrossings.has(id)) continue;
+    const sill = (a, b) => {
+      const { point } = edgeFrame(a, b);
+      const edge = side => d => point(d, side * width / 2);
+      forkPans(paving, edge(1), edge(-1), 1, []);
+      if (id !== 1478676479) return;
+      const side = last ? 1 : -1;
+      const near = edge(side), far = edge(-side);
+      if (last) gutterPans(paving, [near(0), far(0)], -1, 0, []);
+      lips[last ? 'lot' : 'chapel'] = { near, far };
+    };
+    if (!first) sill(run[0], run[1]);
+    if (!last) sill(run[1], run[0]);
+  }
+
+  // Carry the same mitres along both banks to the service cut. Seat
+  // the gratings in the long middle pours, off the crossing.
+  for (const side of [-1, 1]) {
+    const north = side > 0;
+    const { far } = north ? lips.lot : lips.chapel;
+    const { stations } = chapelBanks[north ? 1 : 0];
+    const run = [far, ...stations];
+    avenues.crossingBed.shape([...run.map(at => at(0)), ...run.map(at => at(-0.86)).reverse()]);
+    const a = stations[1](0), b = stations[2](0);
+    const { point, length } = edgeFrame(a, b);
+    const turn = Math.atan2(a[1] - b[1], b[0] - a[0]);
+    const drain = [...point(length * 0.58, -side * 0.47), turn];
+    inletSeat(drain, avenues.crossingBed, paving, shadows);
+    inletApron(paving, [drain[0], drain[1], north ? turn : turn + Math.PI]);
+    drains.push(drain);
+    for (let i = 1; i < run.length; i++) {
+      forkPans(paving, run[i - 1], run[i], side, run[i] === stations[2] ? [drain] : []);
+    }
+  }
+  return lips;
+}
+
+// Four files of flags spread from the chapel walk to the brick
+// course around the return. Use the ramp heels for the inside cut.
+function chapelFan({ landings }, rim, church, wood) {
+  const inside = edgeFrame(church.at(0, -church.width / 2), wood.at(0, wood.width / 2));
+  const border = rim.map(at => at(0.53)), steps = border.length - 1;
+  const width = inside.length, length = edgeFrame(inside.point(width / 2), border[steps / 2]).length;
+  landings.push({ length, width, files: 4, at(t, d) {
+    const f = 0.5 - d / width;
+    const i = Math.min(steps - 1, Math.floor(steps * f));
+    const a = border[i], b = border[i + 1];
+    return inside.point(width * f).map((x, k) =>
+      x + (a[k] + (b[k] - a[k]) * (steps * f - i) - x) * t / length);
+  } });
+}
+
+// The verge follows the slant of the parking lot behind the north
+// walk. Keep a gap between the young trees and the crossing sightline.
+// The smaller pits on the brick side fit between the bend and the curb.
+function woodPits(avenues, { mass, paving, shadows }) {
+  avenues.grass.shape([[517.48, -13.45], [539.4, -5.4], [539.1, -0.69],
+    [523, -2.54], [520.3, -2.62], [518.73, -4.98], [518.07, -7.53]]);
+  const sites = [[492.25, -8.52], [496.27, 11.79], [519.49, -9.34],
+    [522.37, -6.31], [529.04, -4.53], [535.89, -2.49]];
+  for (const [i, site] of sites.entries()) {
+    const along = i < 3 ? [0.14, 1] : [1, 0.12];
+    const { point } = edgeFrame(site, [site[0] + along[0], site[1] + along[1]]);
+    sapling(avenues, mass, paving, shadows, point, 14786764790 + i, 0, 0, i < 2 ? 0.42 : 0.54, 0.64);
+  }
+}
+
+export function woodCorners(avenues, surfaces, west, east, street, shops, { chapelBanks, churchRamp, woodRamp }) {
   const { mass, paving, shadows, drains } = surfaces;
   const [south, north] = woodBanks(avenues, surfaces, street, shops);
   const { brick, borders, crossingBed } = avenues;
@@ -407,22 +478,34 @@ export function woodCorners(avenues, surfaces, west, east, street, shops) {
     [493.73, -17.76], [495.82, -2.93]]);
   brick.shape([[488.3, 5.07], [497.4, 5.84], [499.4, 19.56], [494.09, 20.22]]);
   brick.shape([[516.78, 6.98], [525.52, 7.74], [525.33, 18.2], [518.22, 18.93]]);
-  const turn = (fromWood, tip, b, side) => {
-    curbReturn(avenues, mass, fromWood(0), tip, b);
+  woodPits(avenues, surfaces);
+  const { chapel, lot } = woodChannels(avenues, surfaces, chapelBanks);
+  const turn = (start, tip, end, side, options) => {
+    curbReturn(avenues, mass, start(0), tip, end(0), options);
     const { stations } = borders.at(-1);
-    stations[0] = fromWood;
+    stations[0] = start;
+    stations[stations.length - 1] = end;
     for (let i = 1; i < stations.length; i++) {
       forkPans(paving, stations[i - 1], stations[i], side, []);
     }
+    return stations;
   };
   const flats = [[497.97, 10.05], [498.65, 14.69]];
-  turn(north, [495.95, -2.86], west.end, 1);
-  curbReturn(avenues, mass, east.end, [516.46, -0.46], [521.15, -0.065]);
-  turn(south, [497.37, 5.77], flats[0], -1);
-  curbReturn(avenues, mass, [517.46, 11.88], [516.73, 6.94], [521.39, 7.34]);
   banks(mass, borders, flats, 0, [-1]);
+  const flatStart = borders.at(-1).stations[0];
+  turn(north, [495.95, -2.86], west.stations.at(-1), 1);
+  turn(east.stations.at(-1), [516.46, -0.46], lot.near, 1, { flush: true });
+  turn(south, [497.37, 5.77], flatStart, -1);
+  // Keep the stone toes short of both splayed approaches. The last
+  // few centimetres on either side belong to the flush channel.
+  const flank = (ramp, side, gap) => d => ramp.at(ramp.length - d, side * (ramp.width / 2 + gap));
+  const start = flank(churchRamp, -1, 0.22), end = flank(woodRamp, 1, 0.22);
+  forkPans(paving, flank(churchRamp, -1, 0), start, -1, []);
+  const rim = turn(start, [516.73, 6.94], end, -1);
+  forkPans(paving, end, chapel.near, -1, []);
+  chapelFan(avenues, rim, churchRamp, woodRamp);
   // Stay at grade on the narrow side where the walk meets the sill.
-  banks(mass, borders, [[524.49, 0.17], [525.46, 0.22]], 0, [1], false);
+  borders.push({ stations: [lot.far, chapelBanks[1].stations[0]], width: 0 });
   const channel = (a, b, side, start = a, end = b) => {
     const { length, point } = edgeFrame(a, b);
     const turn = Math.atan2(a[1] - b[1], b[0] - a[0]);

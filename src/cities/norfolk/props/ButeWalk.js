@@ -2,26 +2,8 @@ import { edgeFrame } from '../frame.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
 import { inletApron } from './BoulevardFrontage.js';
 import { buteVerge, forkPans } from './ChurchVerges.js';
-import { driveSill, eastGutter, serviceApron } from './EastCorners.js';
+import { driveSill, eastGutter, serviceApron, trimRamp } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
-
-// Both crossings start on bends in the through walk. Trim the back
-// of each ramp to the two outside edges of the flags. Leave the last
-// granite course and the tactile seat square to the crossing.
-function trimRamp(ramp, walk, i) {
-  const { at, length } = ramp;
-  const edges = [i - 1, i].map(j => {
-    const { point } = edgeFrame(walk[j], walk[j + 1]);
-    const [x, z] = point(0, -1.2), [u, v] = point(1, -1.2);
-    const distance = ([a, b]) => (a - x) * (v - z) - (b - z) * (u - x);
-    const slope = distance(at(1, 0)) - distance(at(0, 0));
-    return d => -distance(at(0, d)) / slope;
-  });
-  ramp.at = (t, d) => {
-    const heel = Math.min(edges[0](d), edges[1](d));
-    return at(t + heel * Math.max(0, 1 - t / (length - 0.3)), d);
-  };
-}
 
 // Fan the scored flags from the inside bend to the back of the
 // return stones. Each radial joint ends at an actual curb joint.

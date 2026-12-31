@@ -5,6 +5,26 @@ import { STREET } from '../landmarks/Podium.js';
 import { inletSeat } from './SaintPaulsCrossings.js';
 import { banks } from './WalkRuns.js';
 
+// For a ramp starting on a bend in the through walk, trim the back
+// of each ramp to the two outside edges of the flags. Leave the last
+// granite course and the tactile seat square to the crossing.
+export function trimRamp(ramp, walk, i, join = Math.min) {
+  const { at, length } = ramp;
+  const edges = walk.slice(i, i + 2).map((end, j) => {
+    const { point } = edgeFrame(walk[i - 1 + j], end);
+    const [x, z] = point(0, -1.2), [u, v] = point(1, -1.2);
+    const distance = ([a, b]) => (a - x) * (v - z) - (b - z) * (u - x);
+    const slope = distance(at(1, 0)) - distance(at(0, 0));
+    return d => -distance(at(0, d)) / slope;
+  });
+  ramp.at = (t, d) => {
+    const heel = edges.length === 1 ? edges[0](d) : join(edges[0](d), edges[1](d));
+    return at(t + heel * Math.max(0, 1 - t / (length - 0.3)), d);
+  };
+}
+
+export const woodCrossings = new Set([1478676478, 1478676479, 1478676480]);
+
 // Centre each set of bars between gutters. Adjacent asphalt cuts
 // often meet at a centreline node. Restart the spacing only after
 // an actual gap in the paint, such as a paved refuge.
@@ -20,8 +40,9 @@ export function eastLadders({ eastPaint, bars, crossingBed }) {
     const { point, length } = edgeFrame(a, b);
     // A clear strip of asphalt at the sill keeps the first white
     // stripe off the granite even on the very short service drives.
-    // Bute has a continuous 42 cm channel across both ramp lips.
-    const inset = id === 1272227378 ? 0.56 : 0.092;
+    // Bute and all three Wood ladders cross a 42 cm gutter at
+    // both ends, including the two sides of each refuge.
+    const inset = id === 1272227378 || woodCrossings.has(id) ? 0.56 : 0.092;
     // The first Church span now also starts behind a gutter pan.
     const start = a === churchStart ? 0.56 : inset;
     const ends = [point(start), point(length - inset)];
@@ -106,9 +127,9 @@ export function curbReturn({ crossingBed, borders, landings }, mass, a, tip, b, 
   const curve = t => a.map((v, k) => (1 - t) ** 2 * v + 2 * t * (1 - t) * tip[k] + t * t * b[k]);
   const side = Math.sign((tip[1] - a[1]) * (b[0] - tip[0]) - (tip[0] - a[0]) * (b[1] - tip[1]));
   let arc;
-  if (!ramp) {
+  if (!ramp || ramp.flush) {
     arc = Array.from({ length: 9 }, (_, i) => curve(i / 8));
-    banks(mass, borders, arc, 0, [side]);
+    banks(mass, borders, arc, 0, [side], !ramp?.flush);
   } else {
     // The outer two stones on each side taper down to a clear opening.
     // The granite sill and asphalt cut follow the same curved front.

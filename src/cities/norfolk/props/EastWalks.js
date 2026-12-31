@@ -1,6 +1,6 @@
 import { buteWalk } from './ButeWalk.js';
 import {
-  curbReturn, driveSill, eastCorners, eastGutter, eastLadders, lincolnRefuge, serviceApron, sillStones,
+  curbReturn, driveSill, eastCorners, eastGutter, eastLadders, lincolnRefuge, serviceApron, sillStones, trimRamp, woodCrossings,
 } from './EastCorners.js';
 import { apartmentWalk, chapelWalk, marinerWalk, postalWalk, reunionWalk, woodShopWalk } from './EastEntries.js';
 import { churchFront, churchLink, forkPans, gutterPans, postalVerge, reunionVerge, woodCorners, woodFront } from './ChurchVerges.js';
@@ -21,7 +21,7 @@ export const eastCrossings = new Set([
   1304480170, 1304480171, 1304480172, 1304480173, 1304466651, // Lincoln
   1272227373, 1272227374, 1272227375, 1272227376, // Church at the divided avenue
   1272227377, 1272227378, 1478676477, 1394243324, 1394243326, // Bute and the two postal drives
-  1478676478, 1478676479, 1478676480, 1394243327, // Wood
+  ...woodCrossings, 1394243327, // Wood
   1324744796, 1324813495, // Wood at the residential bend
   1368404383, // Mariner
 ]);
@@ -423,7 +423,8 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   grass.shape([[544, 13], [594, 38], [575, 73], [542, 77]]);
   const footway = [chapel[0], [592.2, 37.35]];
   pave(footway);
-  pave(path(1324740288).slice(2, -1));
+  const chapelSide = path(1324740288);
+  pave(chapelSide.slice(2, -1));
   const chapelRing = plan.buildings.find(b => b.id === 407246782).ring;
   chapelWalk(avenues, mass, chapelRing, footway, roads.get(293377164).width, pave, shadows, drains);
   plant(293377164, [[536, 27], [535, 47], [537, 65], [551, 58], [567, 64], [582, 42]]);
@@ -431,9 +432,18 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   // Bring the chapel walk round Wood to Church, leaving the service
   // cut and the two staggered landings at the transit drive open.
   pave([chapel[0], [545.3, 13.64]], 2.14);
-  pave([[541.08, 12.72], ...path(1324740288).slice(1, 3)]);
+  pave([[541.08, 12.72], ...chapelSide.slice(1, 3)]);
+  // Cut the ramp heels out of the through flags. The inside bend by
+  // the flats needs the farther intersection with the two walk edges.
+  const ramps = id => avenues.landings.filter(l => l.crossing === id);
+  const [flatsRamp, chapelRamp] = ramps(1478676480);
+  trimRamp(ramps(1478676478)[0], sideWalk, 4);
+  trimRamp(flatsRamp, [curbWalk.at(-2), ...churchWalk], 1, Math.max);
+  trimRamp(chapelRamp, chapelSide, 3);
+  const [woodRamp] = ramps(1478676479);
+  trimRamp(woodRamp, chapelSide.slice(1, 3), 1);
   drive(1478676481, road(1478676481).slice(-2));
-  curb(293377164, [[525.13, 3.96], [528.56, 4.25], [536.32, 5.48], [540.23, 6.53]], [-1, 1]);
+  const chapelBanks = curb(293377164, [[525.13, 3.96], [528.56, 4.25], [536.32, 5.48], [540.23, 6.53]], [-1, 1]);
   const fork = road(1478676475), other = road(1478676476), church = road(690831575);
   // Keep the last straight stone at full height where it meets a
   // curved shoulder. Only the free end of each approach drops.
@@ -572,7 +582,8 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
     [483, 325], [477, 340], [469, 358], [491, 320]]);
 
   olneyCorners(avenues, mass, plates);
-  woodCorners(avenues, { mass, paving, shadows, drains }, woodWest, woodEast, roads.get(690831572), woodWalk);
+  woodCorners(avenues, { mass, paving, shadows, drains }, woodWest, woodEast, roads.get(690831572), woodWalk,
+    { chapelBanks, churchRamp: chapelRamp, woodRamp });
   eastLadders(avenues);
   eastCorners(avenues, mass, shrubs, shadows);
   eastPlanting(plan, mass, shrubs, shadows, lobby, chapelRing, gable, churchWall, frontage);
