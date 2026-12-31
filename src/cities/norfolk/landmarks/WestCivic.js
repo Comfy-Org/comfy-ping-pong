@@ -1,7 +1,8 @@
 import { gardenGallery, gardenWalk } from './StudioGarden.js';
 import { topLight } from './Yarmouth.js';
 import { doors } from './NorthTrim.js';
-import { brickFace, face, lights } from './StreetFront.js';
+import { roofSheets } from './parts.js';
+import { around, brickFace, face, lights } from './StreetFront.js';
 import { FRONTAGE as t, leafTints } from '../materials.js';
 
 // The entry roof stands proud of the flat side wings. Cut the inner
@@ -286,15 +287,20 @@ export function recreation(mass, glass, f, front, edge) {
   });
 }
 
-// Continue the two ceramic bands across the open outside corner.
-// The outer mitre is the intersection of the offset wall planes.
-export function studioCorner(mass, duke, garden) {
-  const origin = garden.point(0);
-  const a = duke.point(duke.length, 1), b = garden.point(0, 1);
+// Intersect offset wall planes so each fold meets the next on its mitre.
+function mitre(left, right) {
+  const origin = right.point(0);
+  const a = left.point(left.length, 1), b = right.point(0, 1);
   const bisector = a.map((v, i) => v + b[i] - 2 * origin[i]);
   const scale = 2 / (bisector[0] ** 2 + bisector[1] ** 2);
+  return depth => origin.map((v, i) => v + depth * scale * bisector[i]);
+}
+
+// Continue the two ceramic bands across the open outside corner.
+export function studioCorner(mass, duke, garden) {
+  const origin = garden.point(0), corner = mitre(duke, garden);
   function joint(base, top, depth, tone) {
-    const tip = origin.map((v, i) => v + depth * scale * bisector[i]);
+    const tip = corner(depth);
     const ring = [duke.point(duke.length, depth), tip, garden.point(0, depth), origin];
     mass.block(ring, { base, top, tone, edges: false, soffit: true });
   }
@@ -443,4 +449,136 @@ export function studioScreen(mass, { length: w, band, rect }, bottom, top) {
     const y = bottom + 0.15 + j * pitch;
     mass.loft(lip, heel, y, y + 0.114, t.roofs[1], { cap: true, soffit: true });
   }
+}
+
+// Boush at Grace. The red brick base steps back under a pale upper
+// floor. Broad windows at grade have dark heads and metal drip sills.
+function boushWindows(glass, f, count, entrance = -1) {
+  const { band, panel, length: w } = f;
+  const pitch = w / count;
+  for (let j = 0; j < count; j++) {
+    const l = j * pitch + 0.42, r = (j + 1) * pitch - 0.42;
+    const x = (l + r) / 2;
+    if (j === entrance) {
+      lights(glass, f, l, r, 0.05, 2.48, 4, t.slate, j);
+      doors(f, x, (r - l) / 4, t.slate);
+      band(l - 0.21, r + 0.21, 3.06, 3.23, 1.26, t.slate);
+      band(l - 0.23, r + 0.23, 3.23, 3.29, 1.29, t.silver);
+    } else {
+      lights(glass, f, l, r, 0.58, 2.48, 3, t.slate, j);
+      band(l - 0.084, r + 0.084, 0.46, 0.58, 0.19, t.precast);
+    }
+    lights(glass, f, l, r, 2.48, 3.08, j === entrance ? 4 : 3, t.slate, j + 1);
+    panel(l, r, 2.42, 2.54, t.slate, 0.102);
+    band(l - 0.08, r + 0.08, 3.08, 3.19, 0.135, t.masonry[2]);
+  }
+}
+
+// The parking aisle ends under the Grace return. Keep the planters
+// inside the two reveals and run a flush drain across the apron.
+function gracePorch(mass, glass, f, depth) {
+  const { length: w, band } = f;
+  const x = w / 2;
+  band(0, w, 0, 0.024, depth, t.cornice);
+  band(0, w, 0.024, 0.031, depth, t.slate, depth - 0.12);
+  for (let i = 1; i < 6; i++) {
+    const u = w * i / 6;
+    band(u - 0.012, u + 0.012, 0.024, 0.028, depth - 0.12, t.stone);
+  }
+  lights(glass, f, x - 2, x + 2, 0.04, 2.48, 4, t.slate);
+  lights(glass, f, x - 2, x + 2, 2.48, 3.32, 4, t.slate, 2);
+  doors(f, x, 1, t.slate);
+  for (const a of [x - 2, x + 2]) band(a - 0.09, a + 0.09, 0.03, 3.32, 0.14, t.silver);
+  studioBeds(mass, f, [[0.065, 1.61], [w - 1.61, w - 0.065]], 0.82);
+}
+
+// The head of the parking court is slightly skew to the brick wall.
+// Fit each stone to that taper and stop both gutters at the flat apron.
+function graceCurb(mass, f, left, right) {
+  const lip = x => 0.43 - 0.018 * x;
+  for (const [a, b] of [[0.76, left], [right, f.length]]) {
+    const at = (u, v, front, back) => [
+      f.point(u, lip(u) + front), f.point(v, lip(v) + front),
+      f.point(v, lip(v) + back), f.point(u, lip(u) + back),
+    ];
+    mass.block(at(a, b, 0.29, 0), { top: 0.019, tone: t.cornice, edges: false });
+    const n = Math.ceil((b - a) / 1.25);
+    for (let j = 0; j < n; j++) {
+      const u = a + j * (b - a) / n + 0.009, v = a + (j + 1) * (b - a) / n - 0.009;
+      const stone = at(u, v, 0.04, -0.12);
+      mass.block(stone, { top: 0.103, tone: t.cornice, edges: false });
+      mass.loft(stone, at(u, v, 0.014, -0.12), 0.103, 0.138, t.precast, { cap: true });
+    }
+    const x = a === right ? a + 0.43 : b - 0.43;
+    mass.block(at(x - 0.27, x + 0.27, 0.276, 0.056), { base: 0.019, top: 0.024, tone: t.slate, edges: false });
+    for (let j = -3; j <= 3; j++) {
+      const u = x + j * 0.066;
+      f.band(u - 0.011, u + 0.011, 0.024, 0.029, lip(u) + 0.26, t.cornice, lip(u) + 0.07);
+    }
+  }
+}
+
+// Fold the metal spandrels around all four short chords of the
+// surveyed corner. Continue the glass through the turn without a pier.
+function graceUpper(glass, f, i) {
+  const { length: w, band, panel } = f;
+  const turn = i >= 3 && i <= 6;
+  const count = Math.max(1, Math.round(w / 5.1)), pitch = w / count;
+  for (let j = 0; j < count; j++) {
+    const left = turn || (i === 7 && j === 0);
+    const right = turn || (i === 2 && j === count - 1);
+    const l = j * pitch + (left ? 0 : 0.54);
+    const r = (j + 1) * pitch - (right ? 0 : 0.54);
+    const n = Math.max(1, Math.round((r - l) / 1.28));
+    lights(glass, f, l, r, 4.67, 6.78, n, t.slate, i + j);
+    panel(l, r, 6.19, 6.27, t.slate, 0.096);
+    band(l, r, 4.13, 4.67, 0.078, t.silver);
+    band(l, r, 4.56, 4.67, 0.136, t.slate);
+    band(l, r, 6.78, 6.91, 0.21, t.cornice);
+    for (let k = 1; k < n; k++) {
+      const u = l + (r - l) * k / n;
+      panel(u - 0.019, u + 0.019, 4.13, 4.56, t.slate, 0.09);
+    }
+  }
+}
+
+export function boushGrace(mass, bricks, glass, decks, ring) {
+  const grace = face(mass, ring[2], ring[3]), boush = face(mass, ring[7], ring[8]);
+  const left = 2.51, right = 10.01, depth = 2.52;
+  const belt = 3.72, roof = 7.54;
+  // The mapped sidewalk laps the Boush wall by nearly 0.4 m. Pull
+  // back the entire lower wall, including the shop door and the bend.
+  const base = [
+    ...ring.slice(0, 3), grace.point(left), grace.point(left, -depth),
+    grace.point(right, -depth), grace.point(right), ring[3],
+    boush.point(-1.35, -0.92), boush.point(boush.length - 0.01, -0.92), ring[9],
+  ];
+  graceCurb(mass, grace, left, right);
+  const brick = t.masonry[0];
+  mass.block(base, { top: belt, tone: brick, edges: false });
+  around(mass, base, (f, i) => {
+    const { point, length: w } = f;
+    brickFace(bricks, point(0), point(w), belt, brick, 0, { offset: 0 });
+    if (i === 4) return gracePorch(mass, glass, f, depth);
+    f.band(0, w, 0, 0.26, 0.052, t.masonry[2]);
+    if (i === 8) {
+      // Join the door to the inner brick border without a projecting step.
+      f.band(w / 2 - 1.29, w / 2 + 1.29, 0, 0.026, 0.49, t.precast);
+      boushWindows(glass, f, 5, 2);
+    } else if (w > 3.1) boushWindows(glass, f, Math.round(w / 5.4));
+  });
+
+  mass.block(ring, { base: belt, top: roof, tone: t.lintel, roof: t.roofs[1], soffit: true, edges: false });
+  roofSheets(decks, ring, roof + 0.027, 7);
+  const walls = ring.map((p, i) => face(mass, p, ring[(i + 1) % ring.length]));
+  const corners = walls.map((f, i) => mitre(walls.at(i - 1), f));
+  const rim = (bottom, top, d, tone) => mass.block(corners.map(c => c(d)), {
+    base: bottom, top, tone, holes: [corners.map(c => c(-0.24)).reverse()], soffit: true, edges: false,
+  });
+  // Drop the metal drip just below the exposed soffit of the overhang.
+  rim(belt - 0.025, belt + 0.11, 0.16, t.slate);
+  rim(belt + 0.11, 4.13, 0.22, t.precast);
+  walls.forEach((f, i) => graceUpper(glass, f, i));
+  rim(roof - 0.21, roof + 0.18, 0.13, t.precast);
+  rim(roof + 0.18, roof + 0.28, 0.19, t.slate);
 }
