@@ -2,6 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { boulevardRamps, boulevardRefuge, salterWalk, slipDrive, slipIsland, splitDrive, westBoulevard } from './VirginiaBeachWalk.js';
 import { rowDoors } from '../landmarks/YoungTerrace.js';
 import { boulevardFrontage } from './BoulevardFrontage.js';
+import { salterPans } from './SalterCorners.js';
 import { southCourts } from './SouthCourts.js';
 import { sillStones } from './EastCorners.js';
 import { shopApron, southCorners } from './SouthCorners.js';
@@ -206,10 +207,16 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
 
   // Both edges of the median drop before the Salter crossing.
   // Resume the stone on the far side, short of the next turn lane.
-  banks(mass, borders, [[-27.16, -584.54], [-173, -545.66]], roads.get(36816453).width);
-  curb(20599949, [[-171.44, -533.23], [-25.11, -571.1]], 1);
-  curb(20599949, [[-6, -576.28], [101, -606]], 1);
-  curb(47972535, [[84, -614.38], [-9, -589.48]], 1);
+  const medianBank = (id, line) => {
+    curb(id, line, 1);
+    salterPans(mass, walks, borders.at(-1).stations, 1);
+  };
+  const dividedBank = [[-27.16, -584.54], [-173, -545.66]];
+  curb(36816453, dividedBank, -1);
+  medianBank(36816453, dividedBank);
+  medianBank(20599949, [[-171.44, -533.23], [-25.11, -571.1]]);
+  medianBank(20599949, [[-6, -576.28], [101, -606]]);
+  medianBank(47972535, [[84, -614.38], [-9, -589.48]]);
   const salter = path(1304464019);
   pave([salter[0], [-18.36, -562.32], [-16.8, -557.77], salter[3]]);
   pave(path(1303756591).slice(0, 3));
@@ -240,10 +247,12 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   pave(path(407836641));
   grass.shape([[143, -394], [146, -435], [169, -458], [217, -460], [227, -405]]);
   brick.shape([[140, -393], [146, -389], [220, -401], [224, -416], [156, -407]]);
+  const treeStart = trees.length;
   southCorners(plan, { trees, grass, brick, roads, path, pave, curb, drive });
   southCourts(plan, { mass, shrubs, shadows, pave, brick, grass, borders, landings, shopWalk });
   const refugePlates = salterWalk(roads, path, {
     downtown, grass, brick, borders, landings, clay, crossingBed, drains, shadows, salterEnds, walks,
+    trees: trees.slice(treeStart),
   }, mass);
   const plates = [...forkPlates, ...islandPlates, ...refugePlates, ...boulevardRamps({ landings })];
   sillStones(mass, plates);

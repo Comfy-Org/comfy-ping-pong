@@ -708,6 +708,8 @@ export function salterWalk(roads, path, surfaces, mass) {
     [80, -587.63], [7, -567.23]]);
   // A pair of opposing ramps across the median. Align the warning
   // panels with the crossing direction, including the slight skew.
+  // Continue the four narrow files across both halves of the refuge.
+  for (const landing of landings) if (landing.crossing === 1303756589) landing.files = 4;
   const [, a, b] = path(1303756589);
   const { point } = edgeFrame(a, b);
   const plates = [];
@@ -715,7 +717,7 @@ export function salterWalk(roads, path, surfaces, mass) {
   salterCorners(surfaces, mass, point, ends, { westBank, width: east.width, rowBank }, downtown.slice(firstFlag));
   for (const end of ends) {
     const f = edgeFrame(point(7.65), point(end));
-    landings.push({ at: f.point, length: f.length, width: 3.2 });
+    landings.push({ at: f.point, length: f.length, width: 3.2, files: 4 });
     const [x, z] = f.point(0), [u, v] = f.point(f.length);
     plates.push([...f.point(f.length - 0.95), Math.atan2(u - x, v - z)]);
   }
