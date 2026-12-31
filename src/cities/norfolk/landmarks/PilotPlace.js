@@ -1,6 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { roofSheets } from './parts.js';
-import { around, brickFace, face, shopWindows, lights } from './StreetFront.js';
+import { around, brickFace, face, lights } from './StreetFront.js';
 
 const { precast, lintel, cornice, slate, silver, recess, windows, officeGlass, roofs } = FRONTAGE;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -147,108 +147,184 @@ function roofRoom(mass, ring, base, top, tone) {
   });
 }
 
-// The press side of Pilot Place. The blue stair and lift cores project
-// from a lower hall with two ranks of steel lights and a clerestory.
-function steelBays(glass, f, count, floors, top, broad) {
-  const { length: w, band, panel } = f;
-  const pitch = (w - 1.36) / count, rise = (top - 0.82) / floors;
+// The long blue elevation faces the pickup lane. Wide steel sash
+// light the old press hall, with much smaller punched openings on
+// the stair towers. See the two exterior views in the project gallery.
+// https://themonumentcompanies.com/project/pilot-place/
+function steelBays(mass, bricks, glass, outline, f, tone, height, count, floors, broad, entrance) {
+  const { length: w, band, point } = f;
+  const pitch = (w - 1.36) / count, rise = (height - 0.82) / floors;
+  const depth = broad ? 0.38 : 0.23;
+  const skin = (l, r, low, high) => brickFace(bricks, point(l), point(r), high, tone, low,
+    { offset: l, rise: low });
+  let start = 0;
   for (let j = 0; j < count; j++) {
     const x = 0.68 + (j + 0.5) * pitch;
+    const half = entrance ? 2.04 : broad ? pitch * 0.393 : Math.min(0.84, pitch * 0.207);
+    const l = x - half, r = x + half;
+    skin(start, l, 0, height);
+    const a = point(l, -depth), b = point(r, -depth);
+    outline.push(point(l), a, b, point(r));
+    const bay = face(mass, a, b);
+    let lower = 0;
     for (let k = 0; k < floors; k++) {
-      const wide = broad && k === floors - 1;
-      const half = pitch * (wide ? 0.425 : broad ? 0.39 : 0.255);
-      const sill = k * rise + (wide ? 0.73 : 1.04), head = (k + 1) * rise - 0.49;
-      const l = x - half, r = x + half;
-      band(l - 0.09, r + 0.09, sill - 0.17, sill, 0.22, cornice);
-      lights(glass, f, l, r, sill, head, broad ? 4 : 2, recess, j + k);
-      panel(l, r, head - 0.87, head - 0.79, slate, 0.1);
-      if (wide) band(l - 0.1, r + 0.1, head, head + 0.14, 0.19, officeGlass[0]);
+      const door = entrance && k === 0;
+      const clerestory = !broad && k === floors - 1 && floors === 4;
+      const sill = door ? 0 : k * rise + (clerestory ? 1.91 : broad ? 0.86 : 1.08);
+      const head = (k + 1) * rise - (broad ? 0.52 : 0.89);
+      if (sill > lower) {
+        band(l, r, lower, sill, 0, tone, -depth);
+        skin(l, r, lower, sill);
+        band(l - 0.054, r + 0.054, sill - 0.113, sill, 0.103, silver, -depth);
+      }
+      const n = door || broad ? 4 : 2;
+      lights(glass, bay, 0, r - l, sill, head, n, recess, j + k);
+      const split = door ? 2.55 : head - (clerestory ? 0.42 : 0.77);
+      bay.band(0, r - l, split - 0.04, split + 0.04, 0.134, slate);
+      for (let i = 1; i < n; i++) {
+        const u = (r - l) * i / n;
+        bay.band(u - 0.031, u + 0.031, sill, head, 0.115, slate);
+      }
+      lower = head;
     }
+    band(l, r, lower, height, 0, tone, -depth);
+    skin(l, r, lower, height);
     if (broad && j) {
       const t = x - pitch / 2;
-      band(t - 0.25, t + 0.25, 0, top, 0.24, officeGlass[1]);
-      band(t - 0.06, t + 0.06, 0.29, top + 0.1, 0.34, slate, 0.21);
+      band(t - 0.075, t + 0.075, 0.19, height + 0.1, 0.143, slate);
+      band(t - 0.19, t + 0.19, height - 0.4, height + 0.14, 0.25, recess);
     }
+    start = r;
+  }
+  skin(start, w, 0, height);
+}
+
+// The two projecting survey corners mark the canopy's outer edge.
+// Measure the piers and the traffic island from the wall behind it.
+export function pressCanopy(mass, ring) {
+  const wall = face(mass, ring[2], ring[5]);
+  const reach = Math.hypot(ring[3][0] - ring[2][0], ring[3][1] - ring[2][1]);
+  return { wall, reach, postDepth: reach - 0.72, posts: [0.64, wall.length - 0.64] };
+}
+
+function pickupRoof(mass, decks, ring) {
+  const { wall: { length: w, band, rect }, reach, postDepth, posts } = pressCanopy(mass, ring);
+  const fascia = FRONTAGE.tires;
+  band(-0.21, w + 0.21, 4.16, 4.44, reach + 0.11, recess);
+  band(-0.28, w + 0.28, 4.44, 5.29, reach + 0.18, fascia);
+  band(-0.34, w + 0.34, 5.29, 5.38, reach + 0.24, slate);
+  roofSheets(decks, rect(-0.11, w + 0.11, reach, -0.02), 5.408, 0, 1.35);
+  for (const x of posts) {
+    band(x - 0.38, x + 0.38, 0, 0.23, postDepth + 0.38, slate, postDepth - 0.38);
+    band(x - 0.326, x + 0.326, 0.23, 4.16, postDepth + 0.326, fascia, postDepth - 0.326);
+    band(x - 0.41, x + 0.41, 3.98, 4.16, reach, slate);
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = i * reach / 8, b = (i + 1) * reach / 8;
+    band(1.08, w - 1.08, 4.12, 4.17, b - 0.024, roofs[1], a + 0.024);
+  }
+}
+
+// A single steel landing breaks the tall blank return above the
+// lower roof. The diagonal brackets bear on the wall above the walk.
+function stairLanding(mass, f) {
+  const { band, rect } = f, x = f.length * 0.5;
+  band(x - 0.86, x + 0.86, 12.48, 15.03, 0.047, recess);
+  band(x - 1.26, x + 1.26, 12.36, 12.52, 1.68, slate);
+  for (const t of [x - 1.14, x + 1.14]) {
+    const shoe = d => rect(t - 0.062, t + 0.062, d + 0.09, d - 0.09);
+    mass.loft(shoe(0.06), shoe(1.38), 10.94, 12.36, recess);
+    band(t - 0.047, t + 0.047, 12.52, 13.62, 1.64, slate, 1.55);
+    for (const h of [12.86, 13.22, 13.57]) band(t - 0.043, t + 0.043, h, h + 0.052, 1.63, slate);
+  }
+  for (const h of [12.86, 13.22, 13.57]) band(x - 1.18, x + 1.18, h, h + 0.052, 1.65, slate, 1.57);
+}
+
+// The high return has vertical metal panels above the low roof.
+// Keep the narrow lights and the runs of extractors down at its foot.
+function roofReturn(mass, glass, f) {
+  const { band, length } = f, pitch = length / 14;
+  for (let i = 0; i < 14; i++) {
+    const a = i * pitch, b = a + pitch;
+    band(a + 0.025, b - 0.025, 4.64, 16.1, 0.083, FRONTAGE.sky);
+    if (i === 4 || i === 12) {
+      const light = face(mass, f.point(a + 0.39, 0.083), f.point(b - 0.39, 0.083));
+      lights(glass, light, 0, light.length, 5.39, 7.17, 1, recess);
+      band(a + 0.32, b - 0.32, 5.28, 5.39, 0.24, silver);
+    }
+  }
+  band(0, length, 16.06, 16.34, 0.16, silver);
+}
+
+function extractors(f, x, d, base, count) {
+  for (let i = 0; i < count; i++) {
+    const t = x + 1.68 * i;
+    f.band(t - 0.74, t + 0.74, base, base + 0.17, d + 0.65, slate, d - 0.65);
+    f.band(t - 0.64, t + 0.64, base + 0.17, base + 0.91, d + 0.52, silver, d - 0.52);
+    f.band(t - 0.47, t + 0.47, base + 0.25, base + 0.81, d + 0.55, slate, d + 0.52);
+    f.band(t - 0.39, t + 0.39, base + 0.91, base + 0.96, d + 0.39, recess, d - 0.39);
   }
 }
 
 function pressPlant(mass, bricks, glass, decks, p, front, west) {
-  const blue = FRONTAGE.paint[4];
-  // The Voss wall is one long OSM edge. Split it opposite the loading
-  // projection and the rear setback so the adjoining roofs meet exactly.
+  const blue = FRONTAGE.studioPaint[0], pale = officeGlass[2];
   const shoulder = mix(p[11], p[12], 0.79), east = mix(p[6], p[5], 0.16);
   const alongVoss = depth => mix(p[13], p[14], depth / 91.91);
   const dockStart = alongVoss(24.07), dockEnd = alongVoss(31.67), back = alongVoss(59.59);
-  function wing(ring, height, returns, draw) {
-    mass.block(ring, { top: height, tone: blue, roof: roofs[1] });
-    roofSheets(decks, ring, height + 0.03, 0);
+  // Bridge the recessed lights with a continuous slab and folded parapet cap.
+  // Each exposed bay run gives the count, storeys, wide sash and entry flags.
+  function wing(ring, height, tone, returns, bays) {
+    const outline = [];
     around(mass, ring, (f, i) => {
+      outline.push(ring[i]);
       const base = returns[i] ?? 0;
       if (base >= height) return;
       const { point, length: w, band } = f;
-      brickFace(bricks, point(0), point(w), height, blue, base, { rise: base });
-      band(0, w, height - 0.28, height + 0.32, 0.06, blue, -0.28);
+      const [count, floors, broad, entry] = bays[i] ?? [];
+      if (count) steelBays(mass, bricks, glass, outline, f, tone, height, count, floors, broad, entry);
+      else brickFace(bricks, point(0), point(w), height, tone, base, { rise: base });
+      band(0, w, height - 0.28, height + 0.32, 0.06, tone, -0.28);
       band(-0.11, w + 0.11, height + 0.32, height + 0.46, 0.16, slate, -0.36);
-      if (base) return;
-      band(0, w, 0, 0.44, 0.088, slate);
-      draw(f, i);
+      if (!base && !entry) band(0, w, 0, 0.32, 0.07, slate);
     });
+    mass.block(outline, { top: height - 0.3, tone, edges: false });
+    mass.block(ring, { base: height - 0.3, top: height, tone, roof: roofs[1], soffit: true, edges: false });
+    roofSheets(decks, ring, height + 0.03, 0, 1.38);
   }
 
-  // A continuous, mostly blind stair blade above the east walk. Keep
-  // all of its depth inside the mapped jog at the end of the office.
-  wing([p[9], west, shoulder, east, p[6], mix(p[6], p[7], 0.61), mix(p[9], p[8], 0.55)], 18.37, { 0: 19.85, 2: 14.46 }, (f, i) => {
-    if (i === 1 || i === 3) steelBays(glass, f, i === 1 ? 3 : 2, 4, 18.37, false);
-    if (i === 5) {
-      const x = f.length / 2;
-      lights(glass, f, x - 1.41, x + 1.41, 0.86, 1.97, 2, slate);
-      f.band(x - 1.5, x + 1.5, 0.71, 0.86, 0.18, cornice);
-    }
-  });
-  wing([east, shoulder, p[12], p[13], dockStart, p[5]], 14.46, { 0: 18.37, 4: 17.5 }, (f, i) => {
-    if (i !== 2) steelBays(glass, f, i === 1 ? 2 : i === 3 ? 5 : 6, 3, 14.46, true);
-  });
+  // Keep the street end solid above a single low opening. The taller
+  // blade steps down twice towards the broad factory windows.
+  const blade = [p[9], west, shoulder, east, p[6], mix(p[6], p[7], 0.61), mix(p[9], p[8], 0.55)];
+  wing(blade, 18.37, blue, { 0: top, 2: 14.46 }, { 1: [3, 4], 3: [2, 4] });
+  const stair = face(mass, blade[5], blade[6]), mid = stair.length / 2;
+  lights(glass, stair, mid - 1.41, mid + 1.41, 0.86, 1.97, 2, slate);
+  stair.band(mid - 1.5, mid + 1.5, 0.71, 0.86, 0.18, cornice);
 
-  // Raised loading bay, with a deep fascia and clear span across the
-  // pick-up lane. The returning doors face the Brambleton approach.
-  wing([p[5], dockStart, dockEnd, p[2], p[3], p[4]], 17.5, { 0: 14.46, 2: 18.25 }, (f, i) => {
-    if (i === 1) steelBays(glass, f, 2, 4, 17.5, false);
-    if (i === 4) {
-      shopWindows(f, f.length / 2, 5.84, true);
-      for (const y of [6.03, 10.18, 14.33]) lights(glass, f, 1.61, f.length - 1.61, y, y + 2.01, 3, slate);
-    }
-    if (i === 3 || i === 5) {
-      const x = f.length / 2;
-      shopWindows(f, x, 5.88, true);
-      for (const y of [6.02, 10.16, 14.3]) {
-        for (const t of [x - 2.43, x + 2.43]) lights(glass, f, t - 0.81, t + 0.81, y, y + 2.07, 2, slate);
-      }
-    }
-  });
-  const dock = face(mass, p[4], p[5]);
-  dock.band(-9.83, dock.length, 4.57, 4.88, 6.87, slate);
-  dock.band(-9.92, dock.length, 4.88, 5.48, 6.96, officeGlass[0]);
-  dock.band(-10, dock.length, 5.48, 5.59, 7.04, silver);
-  // Tie the outer edge back to the high corners of the loading bay
-  // above the clear drive, with a steel beam under each line of ties.
-  for (const d of [0.42, 6.42]) {
-    const anchor = (t, z) => dock.rect(t - 0.067, t + 0.067, z + 0.066, z - 0.066);
-    mass.loft(anchor(-9.51, d), anchor(0.16, 0.06), 5.59, 10.04, slate, { cap: true });
-    dock.band(-9.88, dock.length, 4.19, 4.57, d + 0.14, recess, d - 0.14);
-  }
-  for (let i = 0; i < 6; i++) {
-    const t = -9.65 + i * 4.18;
-    dock.band(t, t + 0.18, 4.32, 4.57, 6.67, recess);
-  }
+  wing([east, shoulder, p[12], p[13], dockStart, p[5]], 14.46, blue,
+    { 0: 18.37, 4: 17.5 }, { 1: [2, 3], 3: [5, 3, true], 5: [6, 3, true] });
+  wing([p[5], dockStart, dockEnd, p[2]], 17.5, blue,
+    { 0: 14.46, 2: 18.25 }, { 1: [2, 4], 3: [1, 4, false, true] });
+  pickupRoof(mass, decks, p);
 
-  wing([p[2], dockEnd, back, p[0], p[1]], 18.25, { 0: 17.5, 2: 13.54 }, (f, i) => {
-    steelBays(glass, f, i === 1 ? 6 : i === 3 ? 3 : 4, 4, 18.25, false);
-  });
-  wing([p[0], back, ...p.slice(14)], 13.54, { 0: 18.25 }, f => {
-    if (f.length > 6.5) steelBays(glass, f, Math.round(f.length / 4.3), 3, 13.54, false);
-  });
+  // The low roof wraps around the end of the taller block. Step the
+  // back wall in at the two mapped jogs above the single-storey bays.
+  const cut = mix(p[0], back, 0.42), heel = mix(p[16], p[17], 0.56);
+  wing([p[2], dockEnd, back, cut, p[0], p[1]], 18.25, blue,
+    { 0: 17.5, 2: 16.34, 3: 4.62 }, { 1: [6, 4], 4: [2, 4], 5: [3, 4] });
+  stairLanding(mass, face(mass, cut, p[0]));
+  wing([cut, back, p[14], p[15], p[16], heel], 16.34, pale,
+    { 0: 18.25, 5: 4.62 }, { 1: [6, 4], 2: [3, 4], 4: [2, 4] });
+  wing([p[0], cut, heel, ...p.slice(17)], 4.62, pale,
+    { 0: 18.25, 1: 16.34 }, { 2: [2, 1, true], 3: [2, 1, true], 5: [2, 1, true] });
+  const rear = face(mass, heel, cut);
+  roofReturn(mass, glass, rear);
+  extractors(rear, 3.28, 1.33, 4.62, 3);
+  extractors(rear, 15.62, 1.33, 4.62, 4);
+  extractors(face(mass, p[5], east), 5.3, -4.36, 14.46, 4);
+  extractors(face(mass, p[1], p[2]), 4.2, -13.72, 18.25, 5);
+  extractors(rear, 7.1, -3.26, 16.34, 5);
   roofRoom(mass, front.rect(1.94, 9.34, -70.16, -80.25), 18.25, 21.12, blue);
-  roofRoom(mass, front.rect(23, 34, -107.3, -119), 13.54, 16.85, blue);
+  roofRoom(mass, front.rect(23, 34, -107.3, -119), 16.34, 18.48, pale);
 }
 
 export function pilotPlace(mass, bricks, limestone, glass, decks, { ring: p }) {

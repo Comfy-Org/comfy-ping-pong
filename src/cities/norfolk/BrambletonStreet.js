@@ -6,7 +6,7 @@ import { FRONTAGE, hedge, planting } from './materials.js';
 import { Flat } from './geometry.js';
 import { building, plan, PLAZA } from './plan.js';
 import { curb, sidewalkCurb, stairLawn } from './PlazaApproach.js';
-import { annexEntry, pressEntry } from './landmarks/PilotPlace.js';
+import { annexEntry, pressCanopy, pressEntry } from './landmarks/PilotPlace.js';
 import { hagueId } from './landmarks/HagueCenter.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { northAxis, northStair } from './landmarks/NorthPlaza.js';
@@ -2296,11 +2296,62 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass, turf) {
     [-70.17, 45.4], [-69.7, 48], [-87.85, 50.7], [-90.9, 16.4], [-92.45, -39]]);
 }
 
-// The mapped parking aisle clips the projecting loading bay. Bend the
-// carriageway around its north corner before going under the canopy.
+// Bring the parking aisle through the open pickup roof. The two
+// round-ended islands protect the columns but break at the lot walk.
+function pickupLane(mass, asphalt, { walks, borders, landings }, { colliders, shadows, street }, ring, at) {
+  const { wall, postDepth, posts } = pressCanopy(mass, ring);
+  for (const t of posts) {
+    const [x, z] = wall.point(t, postDepth);
+    colliders.push({ name: 'post', minX: x - 0.5, maxX: x + 0.5, minZ: z - 0.5, maxZ: z + 0.5 });
+    shadows.disc(x, street, z, 0.52, 0.86, 0.68);
+  }
+
+  // Sweep in beyond the last stall, and merge back into the north
+  // drive before parking resumes. The wall-side path widens at the door.
+  const approach = [at(-6.56, 49.81), ...bend(at(-6.56, 54.44), at(-6.56, 57.7), at(-5.42, 59.28)),
+    ...bend(at(-5.42, 59.28), at(-4.82, 60.12), at(-4.82, 61.73)).slice(1), at(-4.82, 65.52)];
+  const exit = [at(-4.82, 67.96), ...bend(at(-4.82, 70.1), at(-4.82, 72.21), at(-6.08, 73.92)),
+    ...bend(at(-6.08, 73.92), at(-7.14, 75.36), at(-7.26, 77.86)).slice(1)];
+  asphalt.shape([at(-16.3, 50.12), at(-8.03, 50.12), ...approach, ...exit,
+    at(-10.26, 77.86), at(-16.48, 69.19)]);
+  for (const edge of [approach, exit]) driveCurb(mass, borders, edge, 1);
+  walks.shape([...approach, ...exit, at(-2, 77.86), at(-2, 72.73), at(0.21, 71.38),
+    at(0.08, 59.67), at(-3.38, 58.61), at(-3.38, 49.81)]);
+
+  for (const [gap, tip, side] of [[65.52, 60.53, -1], [67.96, 70.77, 1]]) {
+    const shoulder = tip - side * 1.04;
+    const rim = [at(-12.36, gap), ...bend(at(-12.36, shoulder), at(-12.36, tip), at(-11.31, tip)),
+      ...bend(at(-11.31, tip), at(-10.26, tip), at(-10.26, shoulder)).slice(1), at(-10.26, gap)];
+    walks.shape(rim);
+    driveCurb(mass, borders, rim, side);
+  }
+  landings.push({ length: 12.46, width: 2.16, files: 2, at: (t, d) => at(t - 12.36, 66.74 - d) });
+  for (const [a, b] of [[61.73, 65.66], [67.82, 70.1]]) {
+    landings.push({ length: b - a, width: 4.82, files: 3, at: (t, d) => at(-2.41 + d, a + t) });
+  }
+}
+
+// Turn the sidewalk around the last parking bay, then tuck the
+// service apron into the two steps of the low wing.
+function pressReturn(mass, asphalt, { walks, borders, landings }, at) {
+  const lip = [at(-1.84, 78), ...bend(at(-1.84, 93.8), at(-1.84, 95.4), at(-3.44, 95.4)),
+    at(-7.81, 95.4)];
+  const apron = [...bend(at(-1.84, 99.83), at(4.94, 99.83), at(4.94, 106.52)),
+    ...bend(at(4.94, 121.56), at(4.94, 124.42), at(2.08, 124.42)), at(-5.32, 124.42)];
+  driveCurb(mass, borders, lip, 1);
+  driveCurb(mass, borders, apron, 1);
+  asphalt.shape([at(-11.56, 95.4), at(-1.84, 95.4), ...apron, at(-13.5, 124.42)]);
+  walks.shape([at(-1.84, 77.86), ...apron, at(-5.32, 125.86),
+    at(10, 125.86), at(8.39, 108.34), at(12.1, 107.79), at(11.37, 96.58), at(1.36, 97.23), at(0.43, 77.86)]);
+  landings.push({ length: 16, width: 2.24, files: 2, at: (t, d) => at(-0.72 + d, 78 + t) });
+  landings.push({ length: 9.64, width: 6.12, files: 3, at: (t, d) => at(8 + d, 98.03 + t) });
+  landings.push({ length: 13.22, width: 3.48, files: 2, at: (t, d) => at(6.68 + d, 108.34 + t) });
+}
+
 // Measure across the Brambleton facade and back towards the press hall.
 export const pressAisle = 400665821;
-function pressCourt(roads, { brick, grass, walks, landings }, kerbs, asphalt, mass) {
+function pressCourt(roads, avenues, kerbs, asphalt, mass, gardens) {
+  const { brick, grass, walks, landings } = avenues;
   const { ring } = building(407403104);
   const { point, length } = edgeFrame(ring[10], ring[11]);
   const at = (x, d) => point(x, -d);
@@ -2308,14 +2359,10 @@ function pressCourt(roads, { brick, grass, walks, landings }, kerbs, asphalt, ma
   const bend = [pts[4], at(-10.84, 75.96), at(-12.26, 74.39), at(-14.68, 72.67),
     at(-15.96, 71.14), at(-16.48, 69.19), pts[6]];
   asphalt.ribbon([...pts.slice(0, 4), ...bend, ...pts.slice(7)], width);
-  // Stone landing under the return of the drop-off canopy. Keep a
-  // flush path around the bay and on to the entrance on the east wall.
-  walks.shape([at(-0.04, 59.67), at(-11.9, 59.67), at(-13.32, 61.41), at(-13.32, 69.54),
-    at(-12.05, 71.18), at(0.22, 71.18), ring[2], ring[3], ring[4], ring[5]]);
-  curb([at(-12.36, 71.04), at(-13.18, 70.13), at(-13.47, 69.38), at(-13.47, 68.12)], kerbs, mass);
-  curb([at(-13.47, 65.36), at(-13.47, 61.41), at(-13.16, 60.6), at(-12.11, 59.59)], kerbs, mass);
+  pickupLane(mass, asphalt, avenues, gardens, ring, at);
+  pressReturn(mass, asphalt, avenues, at);
   brick.shape([at(0, 37.89), at(0.08, 61.71), at(-12.9, 61.7), at(-12.9, 50.12), at(-6.76, 48.3)]);
-  walks.ribbon([at(-4.98, 39.03), at(-5.03, 41.5), at(-5.03, 60.25)], 2.4, false);
+  walks.ribbon([at(-4.98, 39.03), at(-5.03, 41.5), at(-5.03, 51.25)], 2.4, false);
   grass.shape([at(-0.4, 25.18), at(-1.84, 25.18), at(-3.38, 39.42),
     at(-3.38, 57.83), at(-2.64, 58.59), at(-0.4, 58.59)]);
   curb([at(-6.82, 37.14), at(-6.82, 48.27), at(-7.12, 49.11), at(-7.83, 49.66),
@@ -2326,9 +2373,22 @@ function pressCourt(roads, { brick, grass, walks, landings }, kerbs, asphalt, ma
     [-17.52, 73.87], [-17.72, 74.27], [-21.02, 73.95]].map(p => at(...p));
   grass.shape(island);
   curb([...island, island[0]], kerbs, mass);
+  // Round off the two leftover wedges against the diagonal aisle.
+  // Leave both banks of the through walk clear of the raised noses.
+  const verges = [
+    [[-31.1, 58.95], [-21.42, 58.73], [-20.89, 59.02], [-20.81, 59.58],
+      [-24.21, 64.43], [-25.08, 64.96], [-31.37, 64.76]],
+    [[-31.64, 68.39], [-27.86, 68.55], [-27.56, 68.84], [-27.61, 69.29],
+      [-30.05, 72.83], [-30.72, 73.1], [-31.82, 73.08]],
+  ];
+  for (const outline of verges) {
+    const rim = outline.map(p => at(...p));
+    grass.shape(rim);
+    curb([...rim, rim[0]], kerbs, mass);
+  }
   // Carry the walk through the gap between the two mapped lots.
   // The aisle on its south side ends short of Magazine Lane.
-  const link = [at(-12.1, 66.74), at(-25.4, 66.74), at(-34, 66.37), at(-51.9, 64.46)];
+  const link = [at(0.1, 66.74), at(-25.4, 66.74), at(-34, 66.37), at(-51.9, 64.46)];
   walks.ribbon(link, 2.16, false);
   grass.shape([at(-32.9, 64.34), at(-51.61, 62.17), at(-51.02, 66.83), at(-32.34, 69.41)]);
   for (const d of [-2.06, 2.06]) {
@@ -2916,7 +2976,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
       at(length, -lip - 2.5), at(0, -lip - 2.5)]);
   }
   avenueCorners(roads, kerbs, asphalt);
-  pressCourt(roads, avenues, kerbs, asphalt, mass);
+  pressCourt(roads, avenues, kerbs, asphalt, mass, gardens);
   pressEntrance(roads, avenues, kerbs, asphalt, mass);
   magazineWalk(roads, avenues, kerbs, asphalt, mass);
   const runs = [];
