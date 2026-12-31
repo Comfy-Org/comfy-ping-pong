@@ -14,10 +14,12 @@ import { roofSheets } from './parts.js';
 import { dormerCheeks, rowDormer, terraceHip, terraceStack, workshopEntry, yarmouthWall } from './Yarmouth.js';
 import { gardenTower, kilnOutline, originalStudio, studioPiers } from './GlassStudio.js';
 import { hallClerestory, hallCourt, hallOutline, studioCorner } from './WestCivic.js';
+import { studioRoof } from './StudioRoof.js';
+import { studioSpan, studioTerrace } from './StudioTerrace.js';
 import { westUpper, westWall } from './WestFront.js';
 import { buteHouseBay, terraceCuts, terraceDormer, terraceWalls } from './WestHouses.js';
 
-const { masonry, brick, slate, roofs, precast, lintel, wilsonSage, bronze, officeGlass } = FRONTAGE;
+const { masonry, brick, slate, roofs, precast, lintel, wilsonSage, bronze } = FRONTAGE;
 const [red, clay, brown, buff] = masonry;
 
 // Only the footprints wholly beyond the detailed fronts. Heights in metres
@@ -177,6 +179,7 @@ export function westEdge(mass, bricks, b, glass, decks) {
   const bay = id === 407401919;
   const workshop = id === 407401931;
   const outline = id === 1180514588 ? dukeOutline(ring)
+    : id === 1180514589 ? studioTerrace(mass, glass, bricks, ring, top)
     : bay ? buteHouseBay(mass, glass, ring, top)
     : workshop ? [...ring, ...workshopEntry(mass, glass, bricks, wall(entrance), top, tone)]
     : hall ? hallOutline(mass, bricks, ring, base, top, foot, tone)
@@ -202,6 +205,11 @@ export function westEdge(mass, bricks, b, glass, decks) {
         if (i === 3) end = tower.garden;
         else start = tower.side;
         f = face(mass, start, end);
+      }
+      if (tower && (i === 2 || i === 3)) {
+        const [l, r] = studioSpan(f.length, i);
+        start = f.point(l);
+        end = f.point(r);
       }
       // The white brick wings have their own base, including the
       // corner where the sidewalk cuts back the first pier.
@@ -275,7 +283,7 @@ export function westEdge(mass, bricks, b, glass, decks) {
     case 1180514589:
       studioCorner(mass, wall(2), wall(3));
       studioPiers(bricks, wall(2));
-      upper(3, 4, 41, 9, 33, 11.8, officeGlass[2]);
+      studioRoof(mass, decks, wall(3), top);
       break;
     case 407403206: olneyCorner(mass, glass, decks, ring, top); break;
     case 1367399195:

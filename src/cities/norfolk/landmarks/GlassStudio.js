@@ -1,5 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
 import { doors } from './NorthTrim.js';
+import { studioSpan } from './StudioTerrace.js';
 import { gardenPlanting } from './StudioGarden.js';
 import { brickFace, face, lights } from './StreetFront.js';
 import { topLight } from './Yarmouth.js';
@@ -269,7 +270,7 @@ export function originalStudio(mass, glass, bricks, f, i, h) {
 // Duke. Leave the projecting pale belts continuous in front of them.
 export function studioPiers(bricks, { band, point, length: w }) {
   const bay = w / Math.round(w / 4.7);
-  const span = w - 2.6 - 0.32;
+  const span = studioSpan(w, 2)[1] - 2.6;
   const pane = span / Math.round(span / 1.48);
   function pier(l, r, base, top, depth) {
     band(l, r, base, top, depth, t.slate);
@@ -289,11 +290,26 @@ export function gardenTower(mass, bricks, glass, garden, side, top) {
   const a = garden.point(garden.length * 8 / 10), b = side.point(side.length * 2 / 9);
   const inner = a.map((v, i) => v + b[i] - corner[i]);
   const cap = top + 1.35;
-  mass.block([a, corner, b, inner], { base: top, top: cap, tone: t.recess, roof: t.roofs[1] });
+  // The corner walls screen a small open equipment well. Keep its
+  // coping on the two surveyed axes, including the skew inner bend.
+  const well = [a, corner, b, inner];
+  mass.block(well, { base: top, top: top + 0.21, tone: t.recess, roof: t.roofs[1], edges: false });
+  for (let i = 0; i < well.length; i++) {
+    const rim = face(mass, well[i], well[(i + 1) % well.length]);
+    rim.band(0, rim.length, top + 0.19, cap, 0, t.recess, -0.25);
+    rim.band(-0.032, rim.length + 0.032, cap, cap + 0.09, 0.084, t.roofs[2], -0.28);
+  }
+  const deck = face(mass, a, corner);
+  for (const x of [2.12, 4.53, 6.94]) {
+    deck.band(x - 0.94, x + 0.94, top + 0.21, top + 1.49, -4.21, t.roofs[1], -7.46);
+    deck.band(x - 0.98, x + 0.98, top + 1.49, top + 1.61, -4.17, t.silver, -7.5);
+    for (const d of [-5.04, -6.63]) {
+      deck.band(x - 0.59, x + 0.59, top + 1.61, top + 1.68, d + 0.59, t.slate, d - 0.59);
+    }
+  }
   for (const f of [face(mass, a, corner), face(mass, corner, b)]) {
     const { band, panel, point, length: w } = f;
     brickFace(bricks, point(0), point(w), cap, darkBrick);
-    band(0, w, cap, cap + 0.09, 0.084, t.slate, -0.16);
     band(0, w, 0, 0.25, 0.095, t.slate);
     const x = w / 2;
     storefront(glass, f, x - 2.16, x + 2.16);

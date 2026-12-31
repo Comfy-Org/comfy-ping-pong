@@ -8,6 +8,7 @@ import { fusionReturn } from './FusionDuke.js';
 import { dukeCourt, dukeReturn, fusionLevels } from './Fusion.js';
 import { belmontDeck } from './BelmontDeck.js';
 import { belmontBay, dukeBay } from './WestApartments.js';
+import { studioSpan } from './StudioTerrace.js';
 import { recreation, studioBay, studioFrame, studioScreen } from './WestCivic.js';
 import { basementGrille, corniceDrops, mewsBay, rowLight, sillBox, workshopBay, yarmouthWall } from './Yarmouth.js';
 import { historicWindow, houseEntry, houseGrid, terraceSash } from './WestHouses.js';
@@ -165,13 +166,16 @@ function apartments(mass, glass, f, id, h, front) {
 }
 
 // A pale frame wraps the addition, turning the corner above the entry.
-function studio(mass, glass, f, i, w, front) {
-  studioFrame(mass, glass, f, i);
+function studio(mass, glass, f, i, w) {
+  const [start, end] = studioSpan(w, i);
+  f.panel(start, end, 0, 0.32, bronze, 0.042, cornice);
+  studioFrame(mass, glass, f, i, start, end);
   const n = Math.round(w / 4.7);
   for (let j = 0; j < n; j++) {
     const x = (j + 0.5) * w / n;
+    if (x < start || x > end) continue;
     if (i === 2 && j === 1) continue; // Full brick pier on Duke.
-    const entrance = (front && j === n - 2) || (i === 3 && j === n - 1);
+    const entrance = i === 3 && j === n - 1;
     studioBay(glass, f, x, w / n, entrance, j);
   }
 }
@@ -230,7 +234,7 @@ export function westWall(mass, glass, f, id, i, h, front, home, inset) {
   }
   const { length: w, panel, band } = f;
   if (w < 0.24) return;
-  if (!inset) panel(0, w, 0, home ? 0.49 : 0.32, bronze, 0.042, cornice);
+  if (!inset && id !== 1180514589) panel(0, w, 0, home ? 0.49 : 0.32, bronze, 0.042, cornice);
   band(0, w, h - 0.23, h - 0.12, 0.19, home ? bronze : cornice);
   band(0, w, h - 0.12, h + 0.04, 0.26, home ? lintel : precast, -0.18);
   if (w < 2.36) {
@@ -245,7 +249,7 @@ export function westWall(mass, glass, f, id, i, h, front, home, inset) {
   if (home) house(mass, glass, f, id, i, h, front, inset);
   else if (id === 407401924) belmontDeck(glass, f, h, front);
   else if (id === 407401693) recreation(mass, glass, f, front, i);
-  else if (id === 1180514589) studio(mass, glass, f, i, w, front);
+  else if (id === 1180514589) studio(mass, glass, f, i, w);
   else if ([408753402, 407403056, 407401925, 1367399195, 1390753088, 1180514588].includes(id)) {
     apartments(mass, glass, f, id, h, front);
   } else workshop(mass, glass, f, h, front, id, i, inset);
@@ -257,7 +261,7 @@ export function westUpper(mass, glass, outline, id, base, top) {
   around(mass, outline, (f, i) => {
     const { band, length: w } = f;
     const hall = id === 407401693;
-    const screen = id === 1180514589 || id === 407402585;
+    const screen = id === 407402585;
     const n = Math.max(1, Math.round(w / (hall ? 5.9 : 4.25)));
     const pitch = w / n;
     for (let j = 0; j < n; j++) {
