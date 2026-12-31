@@ -74,11 +74,19 @@ function doorLanding(pieces, mass, arcade, mid) {
       paving(joints[col] + 0.009, joints[col + 1] - 0.009, d + 0.009, d + 0.971, 0.052, tone);
     }
   }
-  // A pale stone door head with a deep shadow line underneath it.
-  band(-2.56, 2.56, 2.85, 3.98, 0.6, precast, 0.15);
-  band(-2.56, 2.56, 2.85, 2.94, 0.64, cornice, 0.51);
-  band(-2.56, 2.56, 3.96, 4.08, 0.66, FRONTAGE.lintel, 0.14);
-  band(-2.56, 2.56, 4.08, 4.3, 0.36, cornice, 0.15);
+  // Carry the pale surround above the four leaves and both fixed
+  // sidelights. Leave the full row of transom glass exposed between
+  // the meeting rail and the projecting stone head.
+  for (const x of [-2.7, -1.8, -0.9, 0, 0.9, 1.8, 2.7]) {
+    const outer = Math.abs(x) === 2.7, w = outer ? 0.165 : 0.065;
+    band(x - w, x + w, 0.19, 3.63, outer ? 0.68 : 0.21, FRONTAGE.lintel, 0.064);
+  }
+  band(-2.56, 2.56, 2.64, 2.85, 0.59, FRONTAGE.lintel, 0.13);
+  band(-2.56, 2.56, 3.59, 3.68, 0.69, cornice, 0.11);
+  band(-2.87, 2.87, 3.68, 4.29, 0.684, precast, 0.11);
+  mass.loft(rect(-2.87, 2.87, 0.685, 0.11), rect(-3.04, 3.04, 0.836, 0.11),
+    4.29, 4.49, FRONTAGE.lintel, { cap: true });
+  band(-3.07, 3.07, 4.49, 4.62, 0.88, FRONTAGE.lintel, 0.12);
   for (const s of [-1, 1]) {
     const centre = s * leaf;
     const mat = (w, back, front, y, tone) => paving(centre - w, centre + w, back, front, y, tone);
