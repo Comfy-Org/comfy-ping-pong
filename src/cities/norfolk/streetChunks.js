@@ -57,7 +57,9 @@ const lampHardware = mesh => mesh.material === lampIron() ? 'mid' : mesh.materia
 export const sidewalkProps = filteredProps(castingRows, mesh => mesh.userData.lodLimit ?? true);
 
 // Fully indexed parking hardware, trunks and shoots need no remapping.
-const unindexedProps = filteredProps(avenueProps, mesh => !mesh.geometry.index);
+const unindexedProps = filteredProps(avenueProps, mesh => mesh.userData.lodLimit ?? !mesh.geometry.index);
+// Turned rails and well rims keep their compact index from 12 m out to 4 m on return.
+const rimLOD = { midAt: 8, hysteresis: 4, returnHysteresis: 4, includeHeight: true };
 // A single nearby site keeps the whole row at its finest selected tier.
 // Share the closer cuts between dense planting and crossing hardware,
 // but keep each kind of casting's own filter and hysteresis.
@@ -237,19 +239,14 @@ export function streetChunks(street, shadows, benches, mass) {
     id: `railings-${section}`,
     bounds: { minX, maxX, minZ, maxZ, minY: -2, maxY: 0 },
     ...streetRows,
-    // Only the turned profiles have collapsed ends. Compact beyond
-    // 12 m and keep that index down to 4 m on approach.
-    instanceLOD: {
-      midAt: 8, hysteresis: 4, returnHysteresis: 4, includeHeight: true,
-      filter: sidewalkProps.instanceLOD.filter,
-    },
+    // Only the turned profiles have collapsed ends.
+    instanceLOD: { ...rimLOD, filter: sidewalkProps.instanceLOD.filter },
     build: ({ railingSections }) => {
       buildRails ??= railingSections(shadows, street.colliders);
       return buildRails(section);
     },
   });
-  // The street layout supplies the sites and the podium supplies the ground
-  // heights. Both are ready by the time Ground builds these two rows.
+  // The street supplies the sites and the podium supplies their heights.
   function treeRow(name, sites, build) {
     const group = new Group();
     group.name = name;
@@ -885,6 +882,22 @@ export function streetChunks(street, shadows, benches, mass) {
       bounds: { minX: -100, maxX: 440, minZ: -440, maxZ: 440, minY: -4, maxY: 16 },
       ...avenueTrees,
       build: ({ boulevardTrees }, sites) => treeRow('Saint Pauls trees', sites, boulevardTrees),
+    },
+    // Keep the taller verge trees and court planting together, outside
+    // the long paved rows. Only the crowns still need all three tiers.
+    {
+      id: 'verge-saint-pauls', ...streetRows,
+      bounds: { minX: -90, maxX: 360, minZ: -105, maxZ: 375, minY: -2, maxY: 12 },
+      instanceLOD: { ...plantingLOD, hysteresis: 8 },
+      build: ({ vergeTrees }, sites) => treeRow('Saint Pauls verges', sites, vergeTrees),
+    },
+    // The low well hardware can leave both passes while the canopy is
+    // still visible. Compact the turned rims at 12 m, returning at 4 m.
+    {
+      id: 'wells-saint-pauls', ...streetRows,
+      bounds: { minX: -85, maxX: 420, minZ: -420, maxZ: 420, minY: STREET - 0.1, maxY: STREET + 1.2 },
+      instanceLOD: { ...rimLOD, farAt: 16 },
+      build: ({ boulevardWells }, sites) => treeRow('Saint Pauls paved wells', sites, boulevardWells),
     },
     // Seal the shared gradients after the last tree row adds its discs.
     // Compact whole patches in paint order, including the parking pads.

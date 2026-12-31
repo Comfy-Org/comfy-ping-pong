@@ -1,3 +1,4 @@
+import { boulevardLayers } from './BoulevardTrees.js';
 import { plazaGrove } from './PlazaGrove.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -107,6 +108,6 @@ export function treeLayers(sites, groundAt, shadows) {
     ['trees-downtown', { group, colliders }],
     ['trees-plaza', plaza],
     ['trees-brambleton', avenue],
-    ['trees-saint-pauls', boulevard],
+    ...boulevardLayers(boulevard),
   ];
 }

@@ -2633,18 +2633,68 @@ test('the plaza grove keeps its own crown tiers and leaves distant trunks in sur
   assert.ok(grove.visible && downtown.visible);
 });
 
-test('planted tree wells enter the collapsed-face tier before sharing corners', async t => {
+test('Saint Pauls separates the verge and low wells without disturbing the tree survey', async t => {
   stubStreetCanvas(t);
-  const id = 'trees-saint-pauls';
+  const sites = [
+    { court: true, narrow: true, verge: true },
+    { radius: 0.94, apron: true },
+    { verge: true, radius: 0.93, gratedEdge: true },
+    { radius: 0.34 },
+  ].map((spec, id) => ({ id, at: [130 + id * 20, 0], size: 1, boulevard: { turn: 0, ...spec } }));
+  const street = { group: new Group(), podium: { groundAt: () => STREET } };
+  const chunks = await plantRows(street, sites);
+  const { colliders } = chunks.get('trees-downtown');
+  assert.deepEqual(colliders.map(c => (c.minX + c.maxX) / 2), [130, 150, 170, 190]);
+  const ids = ['trees-saint-pauls', 'verge-saint-pauls', 'wells-saint-pauls'];
+  for (const key of chunks.chunks.keys()) if (!ids.includes(key)) chunks.chunks.delete(key);
+  const [trees, verge, wells] = ids.map(id => {
+    const { group } = chunks.get(id);
+    assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)), id);
+    return group;
+  });
+  const trunks = group => group.children[0].instanceMatrix.array.filter((_, i) => i % 16 === 12);
+  assert.deepEqual([...trunks(trees)], [150, 190]);
+  assert.deepEqual([...trunks(verge)], [170, 130]); // Court sites come after ordinary verges.
+  const grate = verge.getObjectByName('Saint Pauls verge grates');
+  const { instanceLOD } = chunks.chunks.get('verge-saint-pauls');
+  assert.equal(instanceLOD.filter(grate), 'far');
+  assert.equal(instanceLOD.filter(verge.children[0]), false);
+  for (const mesh of [...wells.children, grate]) {
+    assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count, mesh.name);
+  }
+  const canopy = new Box3(new Vector3(140, 1, -5), new Vector3(160, 6, 5));
+  const at = { x: 150, z: 0 };
+  chunks.update(at, canopy);
+  assert.ok(trees.visible && !wells.visible);
+  chunks.update(at, canopy, new Box3().setFromObject(wells));
+  assert.ok(wells.visible);
+});
+
+test('packed tree wells compact collapsed faces and reuse rim seams across zoom reversals', async t => {
+  stubStreetCanvas(t);
+  const id = 'wells-saint-pauls';
   const boulevard = [{ id: 1, at: [130, 0], size: 1, boulevard: { turn: 0, radius: 0.45 } }];
-  const street = { group: new Group(), podium: { groundAt: () => 0 } };
+  const street = { group: new Group(), podium: { groundAt: () => STREET } };
   const chunks = streetChunks(street, new Shadows());
   const { group } = await chunks.preloadId(id, boulevard);
   const { box } = isolateChunk(chunks, id);
   const well = group.getObjectByName('Saint Pauls tree wells');
-  const [near, mid] = levelsThrough(well.geometry, 1);
-  assert.ok(mid.index.count < near.attributes.position.count);
-  checkPlantingTiers(chunks, well, box);
+  const [near, mid, far, distant] = levelsThrough(well.geometry, 3);
+  assert.ok(mid.index.count < near.index.count);
+  assert.ok(new Set(far.index.array).size < new Set(mid.index.array).size);
+  assert.equal(far, distant);
+  const expanded = far.toNonIndexed();
+  for (const [name, attr] of Object.entries(mid.toNonIndexed().attributes)) {
+    assert.ok(attr.array.every((v, i) => v === expanded.attributes[name].array[i]), name);
+  }
+  const top = new Box3().setFromObject(well).max.y;
+  for (const [height, expected] of [
+    [0, near], [11, near], [13, mid], [19, mid], [21, far],
+    [13, far], [11, mid], [5, mid], [3, near],
+  ]) {
+    chunks.update({ x: 130, y: top + height, z: 0 }, box);
+    assert.ok(well.geometry === expected, `well tier at ${height} m`);
+  }
 });
 
 test('avenue crowns and shoots keep their own colors as the camera and sun move between trees', async t => {
