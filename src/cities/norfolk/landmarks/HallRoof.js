@@ -312,9 +312,11 @@ export function hallRoof(structure, { x, z, w, d, stageInset }, shadows) {
   // leaving more of the barrel exposed between the loft and pool.
   const sw = 15.85 + 2 * 0.64, sd = d * 0.47;
   const face = x + w / 2 - stageInset + RECESS - sw;
-  const front = x - w * 0.25, joint = face + LAP;
-  const width = joint - front, depth = d * 0.695;
-  const crown = ROOF + 5.13, rise = 0.58, bow = w * 0.052;
+  // Bring the shoulder of the barrel over the foyer. From the pool
+  // the two ends clear the parapet and the crown rises only slightly.
+  const front = x - w * 0.294, joint = face + LAP;
+  const width = joint - front, depth = d * 0.665;
+  const crown = ROOF + 5.13, rise = 0.46, bow = w * 0.036;
   const sx = face + sw / 2, top = STAGE_TOP - 0.18;
   const sweep = barrelSection(depth / 2, bow);
 

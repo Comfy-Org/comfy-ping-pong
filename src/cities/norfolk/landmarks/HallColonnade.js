@@ -4,12 +4,12 @@ import { casting } from './parts.js';
 // The window heads meet the soffit. The roof edge also sets the deck elevations.
 export const PIER_H = 17;
 // The thin lintel runs behind the projecting upper course.
-const LINTEL = 0.46;
+const LINTEL = 0.55;
 export const ROOF = PIER_H + 2.57;
 
 // The two tapers meet a straight-sided bearing through the entire
 // depth of the gallery. Keep the base narrow at the arcade floor.
-const FOOT = [0.72, 0.8, 0.17];
+const FOOT = [0.72, 0.8, 0.13];
 function shaft(floor, level, gallery, shoulder, head) {
   const rows = [];
   const add = (y, section, tint, reveal = 0) => rows.push({ y, section, tint, reveal });
@@ -22,22 +22,21 @@ function shaft(floor, level, gallery, shoulder, head) {
   const sectionAt = (a, b, t) => a.map((v, i) => THREE.MathUtils.lerp(v, b[i], t));
   const joint = (y, section, light) => {
     add(y - 0.023, section, light);
-    add(y, section, light * 0.47, 0.012);
+    add(y, section, light * 0.71, 0.007);
     add(y + 0.023, section, light);
   };
   add(level - 0.55, sectionAt(shoulder, FOOT, 0.55 / (level - floor - 0.09)), 0.62);
   joint(level, shoulder, 0.51);
   add(level + 0.25, shoulder, 0.61);
-  const collar = PIER_H - 0.22;
+  const collar = PIER_H - 0.046;
   for (let i = 0; i < 3; i++) {
     const t = i / 3;
     joint(gallery + t * (collar - gallery), sectionAt(shoulder, head, t), 0.75 - 0.12 * t);
   }
-  add(collar, head, 0.39);
-  // The round neck ends in a recessed seat below the soffit.
-  add(collar + 0.045, head, 0.33, 0.015);
-  add(collar + 0.058, head, 0.17, 0.068);
-  add(PIER_H, head, 0.16, 0.068);
+  // Let the circular head meet the soffit directly. The last two
+  // centimetres tuck into the bed between the two rows of panels.
+  add(collar, head, 0.44);
+  add(PIER_H, head, 0.23, 0.012);
 
   const sides = 32;
   const g = new THREE.PlaneGeometry(1, 1, sides, rows.length - 1);
@@ -55,7 +54,7 @@ function shaft(floor, level, gallery, shoulder, head) {
       [a, b - r - 0.014], [a, 0.016], [a - 0.006, 0]];
     // The corner planes grow up the shaft before the last lift
     // rolls into the socket. Keep the central form joint below it.
-    const round = THREE.MathUtils.smoothstep(y, gallery + (collar - gallery) / 3, collar);
+    const round = THREE.MathUtils.smoothstep(y, gallery, collar);
     for (let i = 0; i < quarter.length; i++) {
       const t = i * Math.PI / 16;
       const p = quarter[i];
@@ -77,7 +76,7 @@ function shaft(floor, level, gallery, shoulder, head) {
       const k = colors.length / 3;
       position.setXYZ(k, x, y, z);
       uv.setXY(k, u / (4 * run[8]), y / 8);
-      const face = index === 0 || index === 8 ? 0.56 : index === 4 ? 0.89 : 1;
+      const face = index === 0 || index === 8 ? 0.72 : index === 4 ? 0.94 : 1;
       const tone = tint * THREE.MathUtils.lerp(face, 1, round);
       colors.push(tone, tone * 0.98, tone * 1.025);
     }
@@ -104,7 +103,7 @@ export function pierOffset(i, bays, pitch) {
 // short of the corner so both bearings show against the stone return.
 export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }, facade) {
   const level = gallery - 1.26;
-  const shoulder = [1.54, 1.62, 0.34], head = [0.94, 0.94, 0.19];
+  const shoulder = [1.33, 1.42, 0.205], head = [0.81, 0.81, 0.16];
   const column = shaft(floor, level, gallery, shoulder, head);
   const { frames, mullions: aluminium, light } = facade;
   // A shallow spun housing under the gallery. Run the section
@@ -133,7 +132,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       Math.sign(v) * (Math.abs(v) > 0.4 ? 0.243 : 0.078), lip ? 0.12 : 0.035);
   }
   dish.computeVertexNormals();
-  const tilt = 0.65;
+  const tilt = 0.97;
   dish.rotateX(tilt);
   const railInset = rail - (x - w / 2);
   // The blades stand in front of the balcony edge. Keep their
@@ -155,11 +154,11 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     // The floods sit in short yokes on the projecting roof fins. Tilt
     // the whole head about the two trunnions, leaving the feet level.
     function flood(u) {
-      const pivot = ROOF + 0.59;
+      const pivot = ROOF + 0.39;
       const [px, pz] = at(u, 0.51);
       box(frames, u, 0.46, ROOF + 0.085, 0.67, 0.055, 0.36);
       for (const sign of [-1, 1]) {
-        box(trim, u + sign * 0.311, 0.51, ROOF + 0.14, 0.038, 0.51, 0.105);
+        box(trim, u + sign * 0.311, 0.51, ROOF + 0.14, 0.038, 0.31, 0.105);
         const [ax, az] = at(u + sign * 0.31, 0.51);
         aluminium.add(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 8).rotateZ(Math.PI / 2), ax, pivot, az, turn);
       }
@@ -190,8 +189,8 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     const half = length / 2;
     const capLength = bays === 7 ? length + 0.76 : length - 1.32;
     // Fold the dark coping over the face. Its underside is visible
-    // above the pale sloping top of each precast section.
-    box(frames, 0, -0.14, ROOF - 0.115, capLength, 0.16, 1.04);
+    // as a narrow line along the tops of the precast panels.
+    box(frames, 0, -0.14, ROOF - 0.057, capLength, 0.102, 1.04);
     // Return the cap over the back of the parapet, and recess the
     // underside between the lintel and the two rows of soffit slabs.
     box(trim, 0, -0.5, ROOF - 0.37, capLength, 0.23, 0.22);
@@ -204,26 +203,24 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       const hi = i > bays ? half : bearing(i);
       const mid = (lo + hi) / 2, width = hi - lo;
       const panel = width - 0.046;
-      // The fascia splits at midspan above each continuous lintel.
-      // Keep the shorter corner returns in one piece.
+      // The fascia splits at midspan. The short corner returns
+      // turn the full depth of the projecting upper course.
       const leaves = width > 6 ? 2 : 1;
       const leaf = width / leaves;
       for (let j = 0; j < leaves; j++) {
         const [px, pz] = at(lo + leaf * (j + 0.5), 0);
         const bottom = PIER_H + LINTEL;
-        // Spring the eave out over the lintel, then turn the upper
-        // face back under the metal coping. Keep the rear edge plumb.
-        const section = (y, front) => [y, leaf - 0.028, front + 0.375, 0, (front - 0.375) / 2];
+        // A straight board-formed parapet overhangs the lintel.
+        // Form a drip at its foot and a short wash under the coping.
+        const section = (y, front) => [y, leaf - 0.018, front + 0.375, 0, (front - 0.375) / 2];
         const face = casting([
-          section(bottom + 0.04, -0.12),
-          section(bottom + 0.29, 0.19),
-          section(bottom + 0.36, 0.275),
-          section(ROOF - 0.54, 0.275),
-          section(ROOF - 0.19, 0.14),
-          section(ROOF - 0.105, 0.12),
-        ], 0.023, [0.19, 0.32, 0.64, 0.79, 0.61, 0.42]);
-        // Mitre the returns through the entire rake. Each end panel
-        // meets its neighbour at the same depth on both elevations.
+          section(bottom + 0.04, 0.16),
+          section(bottom + 0.072, 0.225),
+          section(bottom + 0.13, 0.225),
+          section(ROOF - 0.13, 0.225),
+          section(ROOF - 0.05, 0.19),
+        ], 0.012, [0.23, 0.39, 0.69, 0.75, 0.44]);
+        // Mitre both faces through the full depth of the return.
         if (i === 0 || i > bays) {
           const side = i === 0 ? -1 : 1;
           const p = face.attributes.position;
@@ -234,7 +231,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
         }
         // Horizontal board courses return across the bevelled ends.
         const uv = face.attributes.uv;
-        for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getY(k) * 3.2, uv.getX(k) / 2 + j * 0.5);
+        for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getY(k) * 2.4, uv.getX(k) / 2 + j * 0.5);
         concrete.add(face, px, 0, pz, turn);
       }
       // The lower beam is set back from the fascia. End its
@@ -245,7 +242,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       const lintelWidth = panel - setback;
       const axis = mid + (i === 0 ? 1 : -1) * setback / 2;
       const lintel = casting([
-        [PIER_H - 0.065, lintelWidth - 0.064, 0.44, 0, 0],
+        [PIER_H - 0.024, lintelWidth - 0.022, 0.475, 0, 0.02],
         [PIER_H + 0.025, lintelWidth, 0.51, 0, 0.035],
         [PIER_H + LINTEL, lintelWidth, 0.51, 0, 0.035],
       ], 0.022, [0.28, 0.61, 0.52]);
@@ -285,7 +282,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
             slab.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
             concrete.add(slab, sx, PIER_H + 0.024, sz, turn);
             // The inner row sits in shade behind the column heads.
-            if (step > 1.6 && (outer || !flank)) {
+            if (step > 1.6) {
               const y = PIER_H - 0.024;
               frames.add(bezel.clone(), sx, y, sz);
               aluminium.add(reflector.clone(), sx, y, sz);
@@ -300,35 +297,16 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       shadows.pad(px, floor, pz, FOOT[0], FOOT[1], turn, 1.18);
       shadows.pad(px, floor, pz, FOOT[0], FOOT[1], turn, 0.32, 0.66);
       concrete.add(column.clone(), px, 0, pz, turn);
-      // The concrete bearing spans the gap between the outer beam
-      // and the wall. Haunch its underside down to the round neck,
-      // leaving the spaces between bearings recessed into the soffit.
-      const [hx, hz] = at(u, 0);
-      const rib = (y, width, outer, inner) => [y, width, inner - outer, 0, -(inner + outer) / 2];
-      concrete.add(casting([
-        rib(PIER_H - 0.22, 0.86, line - 0.49, line + 0.49),
-        rib(PIER_H - 0.17, 0.94, line - 0.54, line + 0.54),
-        rib(PIER_H - 0.08, 0.94, 0.51, 4.86),
-        rib(PIER_H + 0.04, 1.02, 0.46, 4.96),
-      ], 0.045, [0.32, 0.59, 0.43, 0.28]), hx, 0, hz, turn);
-      // A folded face continues the pier axis up past the parapet.
-      // Its two projecting cheeks frame a recessed central web.
+      // A solid projecting block on each pier axis carries the
+      // folded cap and light. Keep the bottom clear of the lintel.
       const base = PIER_H + LINTEL;
-      const [bx, bz] = at(u, 0.31);
+      const [bx, bz] = at(u, 0.45);
       concrete.add(casting([
-        [base + 0.02, 0.68, 0.49, 0, -0.055],
-        [base + 0.13, 0.78, 0.62, 0, 0],
-        [ROOF + 0.04, 0.78, 0.62, 0, 0],
-      ], 0.05, [0.24, 0.52, 0.64]), bx, 0, bz, turn);
-      for (const side of [-1, 1]) {
-        const [ax, az] = at(u + side * 0.293, 0.64);
-        concrete.add(casting([
-          [base + 0.12, 0.16, 0.1, 0, -0.05],
-          [base + 0.21, 0.18, 0.28, 0, 0],
-          [ROOF + 0.04, 0.18, 0.28, 0, 0],
-        ], 0.024, [0.32, 0.69, 0.8]), ax, 0, az, turn);
-      }
-      box(trim, u, 0.39, ROOF + 0.04, 0.81, 0.045, 0.82);
+        [base + 0.052, 0.59, 0.58, 0, -0.012],
+        [base + 0.084, 0.63, 0.62, 0, 0],
+        [ROOF + 0.04, 0.63, 0.62, 0, 0],
+      ], 0.016, [0.28, 0.52, 0.74]), bx, 0, bz, turn);
+      box(trim, u, 0.39, ROOF + 0.04, 0.69, 0.045, 0.82);
       // Group the flank floods over the ends of the glazed run
       // and over the stage, leaving the intervening fins bare.
       if (!flank || [1, 6, 8].includes(turn === 0 ? i : bays - i)) flood(u);
@@ -346,7 +324,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     const start = -half - (bays === 7 ? front : back);
     const stop = -start;
     // The deck bears on the flared shoulders. Pull the underside in
-    // from the edge so daylight picks out the chamfer along each bay.
+    // from the edge to keep a dark bed below the flat gallery face.
     box(shade, 0, (face + back) / 2, level + 0.22, stop - start, gallery - level - 0.22, face - back);
     box(trim, 0, (face + back - 0.26) / 2, level + 0.014, stop - start, 0.22, face - back - 0.26);
     // Recess the soffit between the beams. Stop at the door
@@ -398,8 +376,8 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       const width = hi - lo;
       const [px, pz] = at((lo + hi) / 2, face);
       const fascia = casting([
-        [level, width - 0.07, 0.36, 0, -0.23],
-        [level + 0.16, width - 0.034, 0.57, 0, -0.16],
+        [level, width - 0.047, 0.52, 0, -0.18],
+        [level + 0.044, width - 0.034, 0.57, 0, -0.16],
         [gallery - 0.14, width - 0.034, 0.57, 0, -0.16],
         [gallery - 0.075, width - 0.042, 0.41, 0, -0.11],
       ], 0.016, [0.36, 0.77, 0.87, 0.46]);
