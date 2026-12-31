@@ -11,18 +11,19 @@ import {
   courtWindow, workshopCourt, workshopFront, workshopMonitor, workshopWindow,
 } from './EastWorkshop.js';
 import { edgeFrame } from './Frontage.js';
-import { kindredFootprint, kindredElevation } from './Kindred.js';
+import { kindredFootprint, kindredElevation, originDeck } from './Kindred.js';
 import { lincolnRows } from './LincolnRows.js';
 import { displayFrame, marinerLight } from './MarinerCorner.js';
 import {
   displayBay, marinerBays, marinerEntry, marinerLayout, pairedSills, returnBands, shopCount, woodParapet,
 } from './MarinerShops.js';
+import { originCourt, originPlant } from './OriginCourt.js';
 import {
   clerestory, loadingDoor, postalBays, postalDocks, postalFront, postalPlinth, postalReturn, serviceCourt,
 } from './PostalHall.js';
 import { roofSheets } from './parts.js';
-import { around, balcony, brickFace, face, lights, sash, storefront, windowBay } from './StreetFront.js';
-import { woodCorner } from './WoodCorner.js';
+import { around, balcony, brickFace, canopy, face, lights, sash, storefront, windowBay } from './StreetFront.js';
+import { originStair, woodCorner } from './WoodCorner.js';
 import { chapelFront, chapelRoof, chapelWindows } from './WoodChapel.js';
 import { eastRow, rowLayout, youngTerrace } from './YoungTerrace.js';
 
@@ -198,29 +199,36 @@ function woodCourt(shops, { glass, decks }, wedge) {
   const r = west.ring;
   const outer = [end.at(-1), r[11], r[12], wedge[0], wedge[1], end[0]];
   const court = [wedge[3], r[15], r[16], [430, 25.8], ...r.slice(18)];
-  shops.mass.block(outer, { holes: [court], top: 13.9, tone: slate, roof: roofs[1], edges: false });
+  originCourt(shops, glass, outer, court);
   // Follow the three runs of the parapet with separate membrane
   // sheets. Join at the two court corners, leaving the lane open.
-  roofSheets(decks, [...outer.slice(0, 4), ...court.slice(0, 4)], 13.92, 0);
-  roofSheets(decks, [outer[3], outer[4], court.at(-1), court[0]], 13.92, 0);
-  roofSheets(decks, [outer[4], outer[5], ...court.slice(3)], 13.92, 0);
+  const joint = [outer[0][0], court[3][1]];
+  originDeck(decks, [...outer.slice(0, 4), ...court.slice(0, 4), joint]);
+  originDeck(decks, [outer[3], outer[4], court.at(-1), court[0]]);
+  originDeck(decks, [outer[4], outer[5], joint, ...court.slice(3)]);
   const church = face(shops.mass, outer[3], outer[4]);
-  for (const x of [8, 30]) airBank(shops.mass, church, x, 8.5, 13.92, 2);
-
-  const side = (ring, i, groups) => kindredElevation(shops, glass, ring[i],
-    ring[(i + 1) % ring.length], false, groups, ring === outer ? woodBay : null);
-  side(outer, 0, [[14, 'buff', 3], [20, 'entry'], [33, 'brick', 3], [40, 'panel', 2], [0, 'brick', 3]]);
+  const south = face(shops.mass, outer[4], outer[5]);
+  originPlant(shops.mass, face(shops.mass, outer[0], outer[1]), church, south);
+  const { eastEnd, southStart, width } = originStair(shops, glass, church, south);
+  const side = (start, end, groups) => kindredElevation(shops, glass, start, end, false, groups, woodBay);
+  side(outer[0], outer[1], [[14, 'buff', 3], [20, 'entry'], [33, 'brick', 3], [40, 'panel', 2], [0, 'brick', 3]]);
   woodCorner(shops, glass, outer);
-  side(outer, 2, [[0, 'brick', 4]]);
-  // Origin Circle, Virginia Housing Kindred study p. 143. Recessed
-  // rail stacks separate the projecting brick bays and pale returns.
-  side(outer, 3, [[5.3, 'brick'], [9.6, 'porch'], [14, 'panel'], [26, 'brick', 3],
-    [32, 'entry'], [36.3, 'porch'], [0, 'buff', 3]]);
-  side(outer, 4, [[14, 'brick', 3], [23, 'panel', 2], [37, 'buff', 3], [0, 'brick', 4]]);
-  around(shops.mass, court, (f, i) => {
-    const n = Math.max(1, Math.round(f.length / 4.4));
-    side(court, i, [[0, i % 2 ? 'brick' : 'panel', n]]);
-  });
+  side(outer[2], outer[3], [[0, 'brick', 4]]);
+  // Keep the entrance on the existing walk. Stop the two flanking
+  // brick runs at the white returns of the glazed stair.
+  side(outer[3], eastEnd, [[5.3, 'brick'], [9.6, 'porch'], [14, 'panel'], [26, 'brick', 3],
+    [32, 'entry'], [36.3, 'porch'], [0, 'brick', 2]]);
+  side(southStart, outer[5], [[8.6, 'brick', 2], [13, 'porch'], [17.6, 'panel'],
+    [25.6, 'buff', 2], [30, 'porch'], [39, 'buff', 2], [0, 'brick', 3]]);
+  // Short folded awnings cast individual shadows over the windows.
+  for (const [wall, start, end, count] of [[church, 14, 26, 3], [church, 36.3, church.length - width, 2],
+    [face(shops.mass, southStart, outer[5]), 0, 8.6, 2]]) {
+    const pitch = (end - start) / count;
+    for (let j = 0; j < count; j++) {
+      const x = start + (j + 0.5) * pitch;
+      canopy(shops.mass, wall, x - 1.31, x + 1.31, 2.89, 3.42, 1.04, slate);
+    }
+  }
 }
 
 // The narrow block on Wood has two short wings behind a continuous

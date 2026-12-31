@@ -4,7 +4,7 @@ import { STREET } from './Podium.js';
 import { balcony, brickFace, face, lights } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
-const { slate, lintel, masonry, recess, silver, roofs, tires, precast, stationBrick } = FRONTAGE;
+const { slate, lintel, masonry, recess, silver, roofs, tires, precast } = FRONTAGE;
 
 const reunionId = 1390753082;
 export const isKindred = id => id === reunionId || id === 1390753080;
@@ -28,7 +28,7 @@ export function kindredFootprint({ id, ring }) {
 // forward of the balcony stacks. Keep their ground floors on the lot line.
 export function kindredElevation({ mass, brick, formwork }, glass, a, b, reunion, groups, detailBay) {
   const f = face(mass, a, b);
-  const red = reunion ? masonry[2] : stationBrick;
+  const red = reunion ? masonry[2] : masonry[0];
   // Finish, tint, projection above the walk and parapet height.
   const bays = {
     porch: [formwork, recess, 0, 13.95],
@@ -122,6 +122,12 @@ function crowns(mass, glass, decks, f, reunion) {
   roofSheets(decks, stair, 15.77, 0);
 }
 
+// The pale single-ply roof continues across the cut between the
+// street block and the three wings surrounding the parking court.
+export function originDeck(decks, ring, axis = 0) {
+  roofSheets(decks, ring, 13.92, axis, 2.38);
+}
+
 // Virginia Housing property profiles for Reunion Senior Living (Sykes
 // study, p.87) and Origin Circle (Kindred study, p.143).
 export function kindred(shops, building, glass, decks, shadows) {
@@ -129,7 +135,8 @@ export function kindred(shops, building, glass, decks, shadows) {
   const reunion = building.id === reunionId;
   const ring = kindredFootprint(building);
   mass.block(ring, { top: 13.9, tone: slate, roof: roofs[1], edges: false });
-  roofSheets(decks, ring, 13.92, reunion ? 0 : 9);
+  if (reunion) roofSheets(decks, ring, 13.92, 0);
+  else originDeck(decks, ring, 9);
   // Each group ends at a distance along this edge (0 for the far
   // corner), with a finish and the number of window bays to fit.
   const side = (i, ...groups) => {
