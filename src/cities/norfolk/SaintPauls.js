@@ -285,6 +285,50 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
   }
 }
 
+// Split long straights without moving the sampled bends. Run with
+// asphalt on the right so the gutter always falls into the road.
+function approachKerb(points, kerbs, mass, shadows) {
+  const stones = [points[0]];
+  for (let i = 1; i < points.length; i++) {
+    const { length, point } = edgeFrame(points[i - 1], points[i]);
+    const count = Math.ceil(length / 1.85);
+    for (let j = 1; j <= count; j++) stones.push(point(length * j / count));
+  }
+  sidewalkKerb(stones, kerbs, mass, shadows, 0.16, 0.68, [], true);
+}
+
+// Close the aisle between the three boulevard wings. The next pair
+// of kerbs starts at the fifth bend. At the blind end turn the gutter
+// back on itself before it reaches the diagonal footway.
+function apartmentCourt({ pts, width }, { brick, walks, borders, downtown, lotSegments }, kerbs, mass, shadows, turf) {
+  const { point } = edgeFrame(pts[0], pts[1]);
+  const r = width / 2 + 0.16, centre = r + 0.28;
+  const arc = Array.from({ length: 13 }, (_, j) => {
+    const angle = j * Math.PI / 12;
+    return point(centre - r * Math.sin(angle), r * Math.cos(angle));
+  });
+  const sides = [];
+  banks(mass, sides, [point(centre), ...pts.slice(1, 6)], width, [1, -1], false);
+  const [north, south] = sides.map(b => b.stations.slice(1).map(at => at(0.16)));
+  const rim = [...north.reverse(), ...arc, ...south];
+  approachKerb(rim, kerbs, mass, shadows);
+  banks(mass, borders, rim, 0.32, [-1], false);
+  // Cover the end of the stock asphalt ribbon with a level apron.
+  // The two long strips of lawn finish at the original building line.
+  walks.shape([...arc, point(-3.1, -r), point(-3.1, r)]);
+  const path = id => lotSegments.paths.find(s => s.road.id === id).road;
+  const spine = path(1324742407), bute = path(1324742408), wood = path(1324742404);
+  const [southEnd, northEnd] = spine.pts;
+  turf.shape([northEnd, [240.6, -14.1], [251.4, -12.1], [253, 11], [214.4, 34.8], southEnd]);
+  // Terminate the brick at the walk instead of leaving a wedge of
+  // bare ground behind it where the clubhouse is set farther back.
+  brick.shape([northEnd, southEnd, wood.pts.at(-1), [200, 39], [186, 15], [190, 8]]);
+  panels(downtown, spine.pts, spine.width);
+  const junction = edgeFrame(bute.pts[0], bute.pts[1]);
+  panels(downtown, [junction.point(spine.width / 2), ...bute.pts.slice(1, 3)], bute.width);
+  panels(downtown, wood.pts.slice(5), wood.width);
+}
+
 // The apartment walk bends around both ends of the block. The
 // northbound gutter follows the tapered lane through to Wood Street.
 // Leave the two diagonal crossings and the clubhouse ramp at grade.
@@ -345,8 +389,10 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtow
 
   // South edge of Bute and north edge of Wood. Roll the kerb back
   // from the narrow part of the sidewalk beside the eastern porches.
+  const buteRoad = lotSegments.roads.find(s => s.road.id === 20599141).road;
   const bute = [[164.5, -3.14], [189.2, -19.0], [201.4, -26.99], [209.96, -31.65],
-    [215.38, -34.59], [223.8, -38.44], [230.4, -40.49], [240.2, -43.26], [253.4, -47.0]];
+    [215.38, -34.59], [223.8, -38.44], [230.4, -40.49], [240.2, -43.26],
+    edgeFrame(buteRoad.pts[7], buteRoad.pts[8]).point(0, -buteRoad.width / 2 + 0.16)];
   // Carry the Wood turn from the crossing into the mapped road.
   // Use the lane normals on the bend so the gutter follows the arc.
   const woodRoad = lotSegments.roads.find(s => s.road.id === 20608391).road;
@@ -358,23 +404,16 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtow
   });
   asphalt.shape([...offset(lip, -0.34), [196.32, 73.36], [190.46, 64.96], [188.55, 62.18]]);
   const wood = [[209.96, 70.87], [210.83, 69.72], [212.32, 68.46], [213.6, 67.4],
-    ...offset(bend, woodRoad.width / 2).slice(1, -1), [264.8, 31.18]];
+    ...offset(bend, woodRoad.width / 2).slice(1, -1),
+    edgeFrame(woodRoad.pts[4], woodRoad.pts[3]).point(0, 4.11)];
   const returnBute = [[160.08, -0.51], [161.5, -1.28], ...bute];
   for (const edge of [returnBute, wood]) {
     const sign = edge === wood ? -1 : 1;
-    // Cut both gutters into jointed stones. Keep the bevel on the
-    // road side of the paving, including the narrowest bend on Bute.
-    const stones = [edge[0]];
-    for (let i = 1; i < edge.length; i++) {
-      const { point, length } = edgeFrame(edge[i - 1], edge[i]);
-      const n = Math.ceil(length / 2.1);
-      for (let j = 1; j <= n; j++) stones.push(point(length * j / n));
-    }
-    sidewalkKerb(stones, kerbs, mass, shadows);
+    approachKerb(edge === wood ? edge.slice().reverse() : edge, kerbs, mass, shadows);
     banks(mass, borders, edge, 0.32, [-sign], false);
     // Close the lane against the stone channel. Both streets run
     // west to east here, with the gardens on opposite sides.
-    const centre = edge === wood ? bend : lotSegments.roads.find(s => s.road.id === 20599141).road.pts.slice(2, 8);
+    const centre = edge === wood ? bend : buteRoad.pts.slice(2, 8);
     asphalt.shape([...offset(edge, sign * 0.36), ...centre.slice().reverse()]);
     if (edge === wood) walks.shape([...offset(wood, 0.16), ...offset(wood, 2.36).reverse()]);
   }
@@ -574,6 +613,7 @@ export function boulevardIslands(roads, avenues, kerbs, mass, shadows, asphalt, 
     const bank = sign > 0 ? west : east;
     for (const at of left) bank.push(at(0.17));
   }
+  apartmentCourt(roads.find(r => r.id === 776894241), avenues, kerbs, mass, shadows, turf);
   const section = medianSection(west, east);
   // Carry asphalt between the carriageways at Bute, Wood and Freemason.
   // At Wood the eastern carriageway loses a lane on the diagonal.
