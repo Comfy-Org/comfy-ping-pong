@@ -2,7 +2,7 @@ import { plan } from '../plan.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
 import { gutter } from './NorfolkAcademy.js';
 import { roundel } from './NorthTrim.js';
-import { cellar, dentils, flatArch, gableBrick, gableRakes, panelDoor, rainLeader } from './FreemasonJoinery.js';
+import { cellar, dentils, flatArch, gableBrick, gableRakes, panelDoor, rainLeader, shingleHip } from './FreemasonJoinery.js';
 import { whittleSteps } from './FreemasonSteps.js';
 import { brickPanel } from './parts.js';
 import { FRONTAGE } from '../materials.js';
@@ -24,10 +24,10 @@ function houseSash(f, x, y, head, seed) {
 
 // The two levels of the garden porch sit inside the mapped outline.
 // The boarded street end returns to the first post beside the recess.
-function gardenPorch(mass, side, start, end, depth, top) {
+function gardenPorch(mass, side, start, end, depth, top, bays = 3) {
   const { band, point, rect, length } = side;
   const wall = face(mass, point(start, -depth), point(end, -depth));
-  const pitch = wall.length / 3;
+  const pitch = wall.length / bays;
   band(0, length, 0, 0.72, 0.09, roofs[1], -depth);
   band(0, length, 0.72, 0.785, 0.18, cornice, -depth);
   band(0, length, 3.93, 4.24, 0.19, lintel, -depth);
@@ -41,7 +41,7 @@ function gardenPorch(mass, side, start, end, depth, top) {
     }
   }
   for (const [floor, beam] of [[0.785, 3.93], [4.31, top - 0.33]]) {
-    for (let j = 0; j <= 3; j++) {
+    for (let j = 0; j <= bays; j++) {
       const x = start + j * pitch;
       band(x - 0.102, x + 0.102, floor, beam, 0.15, lintel, -0.054);
       for (const y of [floor, beam - 0.19]) {
@@ -49,11 +49,11 @@ function gardenPorch(mass, side, start, end, depth, top) {
         band(x - 0.18, x + 0.18, y + 0.076, y + 0.126, 0.227, lintel, -0.13);
       }
       for (const dir of [-1, 1]) {
-        if ((!j && dir < 0) || (j === 3 && dir > 0)) continue;
+        if ((!j && dir < 0) || (j === bays && dir > 0)) continue;
         const knee = w => rect(x + dir * w - 0.063, x + dir * w + 0.063, 0.119, -0.02);
         mass.loft(knee(0.098), knee(0.59), beam - 0.62, beam, lintel);
       }
-      if (j === 3) continue;
+      if (j === bays) continue;
       const mid = (j + 0.5) * pitch;
       houseSash(wall, mid, floor + 0.35, beam - 0.44, j);
       band(x, x + pitch, floor + 0.1, floor + 0.18, 0.12, cornice, -0.015);
@@ -511,4 +511,133 @@ export function westOffices(mass, bricks, { ring }) {
   westWalls(mass, bricks, ring, top);
   westRoofs(mass, bricks, ring, front, top);
   westWalk(mass, front);
+}
+
+// The district nomination describes a three-bay brick front with
+// paired brackets, a square cupola and open galleries on the ell.
+// https://www.dhr.virginia.gov/historic-registers/122-0060/
+function bracketCornice(f, top) {
+  const { length, band } = f;
+  band(-0.14, length + 0.14, top - 0.67, top - 0.54, 0.172, cornice);
+  band(0, length, top - 0.54, top - 0.21, 0.083, precast);
+  band(-0.35, length + 0.35, top - 0.21, top - 0.1, 0.35, cornice);
+  band(-0.41, length + 0.41, top - 0.1, top, 0.41, lintel);
+  const n = Math.round(length / 1.63);
+  for (let j = 0; j < n; j++) {
+    for (const dx of [-0.103, 0.103]) {
+      const x = (j + 0.5) * length / n + dx;
+      band(x - 0.051, x + 0.051, top - 0.55, top - 0.35, 0.191, lintel, 0.076);
+      band(x - 0.051, x + 0.051, top - 0.35, top - 0.21, 0.312, lintel, 0.076);
+    }
+  }
+}
+
+function cupola(mass, shingles, front) {
+  const square = half => front.rect(5.29 - half, 5.29 + half, -5.78 + half, -5.78 - half);
+  const lantern = square(1.36);
+  mass.block(lantern, { base: 13.04, top: 15.51, tone: cornice, edges: false });
+  around(mass, lantern, f => {
+    f.band(-0.12, 2.84, 13.61, 13.79, 0.12, lintel);
+    for (const x of [0.8, 1.92]) {
+      f.band(x - 0.51, x + 0.51, 13.79, 15.16, 0.076, lintel);
+      f.panel(x - 0.425, x + 0.425, 13.88, 15.06, windows[2], 0.095, FRONTAGE.sky);
+      f.band(x - 0.025, x + 0.025, 13.88, 15.06, 0.127, lintel);
+      f.band(x - 0.425, x + 0.425, 14.46, 14.51, 0.127, lintel);
+    }
+    f.band(-0.25, 2.97, 15.26, 15.42, 0.25, lintel);
+    f.band(-0.34, 3.06, 15.42, 15.51, 0.34, cornice);
+  });
+  const foot = square(1.76), cap = square(0.14);
+  mass.loft(foot, cap, 15.51, 16.32, slate, { cap: true, soffit: true });
+  shingleHip(shingles, foot, cap, 15.51, 16.32);
+}
+
+// The Duke path passes close to the foundation. Set the entrance
+// back under the upper wall and keep the columns behind its face.
+function dukePorch(mass, f) {
+  const { point, rect, band } = f;
+  const rear = face(mass, point(0.17, -2.04), point(3.23, -2.04));
+  rear.band(0.42, 2.64, 0.69, 3.76, 0.077, lintel);
+  rear.panel(0.66, 2.4, 0.73, 3.55, slate, 0.094);
+  rear.panel(0.73, 2.33, 3.07, 3.49, windows[1], 0.112, FRONTAGE.sky);
+  panelDoor(mass, rear, 1.53, 0.641, 0.71, 2.98, 0.148);
+  for (let i = 0; i < 4; i++) {
+    const d = 0.14 - i * 0.262;
+    band(0.17, 3.23, i * 0.18, (i + 1) * 0.18, d, cornice, -2.04);
+  }
+  for (const x of [0.47, 2.93]) {
+    const shaft = r => Array.from({ length: 12 }, (_, i) =>
+      point(x + r * Math.cos(i * Math.PI / 6), -0.16 - r * Math.sin(i * Math.PI / 6)));
+    mass.block(rect(x - 0.209, x + 0.209, 0.064, -0.38), { top: 0.85, tone: precast, edges: false });
+    mass.loft(shaft(0.203), shaft(0.159), 0.85, 0.94, cornice);
+    mass.loft(shaft(0.159), shaft(0.122), 0.94, 3.59, lintel);
+    mass.loft(shaft(0.122), shaft(0.211), 3.59, 3.72, cornice);
+    for (const side of [-1, 1]) roundel(mass, f, x + side * 0.17, 3.712, 0.094, 0.067, lintel);
+    band(x - 0.25, x + 0.25, 3.76, 3.87, 0.09, lintel, -0.41);
+  }
+  band(0, 3.41, 3.87, 4.09, 0.18, precast, -2.04);
+  band(-0.09, 3.5, 4.09, 4.21, 0.32, lintel, -0.14);
+}
+
+export function glissonHouse(mass, bricks, shingles, { ring: p }) {
+  const front = face(mass, p[13], p[0]);
+  const { rect, point, band } = front;
+  const top = 11.86, tone = masonry[0];
+  const main = [p[13], ...p.slice(0, 6), p[12]];
+  const entry = [point(0.17), point(0.17, -2.04), point(3.23, -2.04), point(3.23)];
+  mass.block([p[13], ...entry, ...main.slice(1)], { top, tone, edges: false });
+  band(0.17, 3.23, 4.09, top, 0, tone, -2.04);
+  dukePorch(mass, front);
+  around(mass, main, (f, i) => {
+    if (i === 6) {
+      brickFace(bricks, p[5], p[12], top, tone, 8.21, { rise: 8.21 });
+      bracketCornice(f, top);
+      for (const x of [2.31, 9.03]) houseSash(f, x, 9.51, 11.03, 1);
+      return;
+    }
+    const w = f.length;
+    if (i === 0) {
+      brickFace(bricks, point(0), point(w), top, tone, 4.09, { rise: 4.09 });
+      brickFace(bricks, point(3.23), point(w), 4.09, tone, 0, { offset: 3.23 });
+    } else brickFace(bricks, f.point(0), f.point(w), top, tone);
+    bracketCornice(f, top);
+    if (i === 4 || i === 2) return;
+    const count = i === 0 || i === 7 ? 3 : i === 3 ? 2 : 1;
+    for (let j = 0; j < count; j++) {
+      const x = (j + 0.5) * w / count;
+      for (const y of [1.03, 4.96, 8.83]) {
+        if (i === 0 && !j && y < 4) continue;
+        const head = y + (y > 8 ? 1.79 : 2.28);
+        houseSash(f, x, y, head, j);
+        flatArch(mass, f, x, head, 0.81, 0.155);
+      }
+    }
+  });
+
+  // Carry the narrow hip down the rear wing. The projecting garden
+  // bay has a separate cap tucked into the main roof below the lantern.
+  const hip = (foot, ridge, y, h) => {
+    mass.loft(foot, ridge, y, h, slate, { cap: true, soffit: true });
+    shingleHip(shingles, foot, ridge, y, h);
+  };
+  hip(rect(-0.48, 10.03, 0.46, -11.86), rect(3.63, 6.96, -4.12, -7.45), top, 13.58);
+  hip(rect(9.42, 12.25, -3.12, -11.92), rect(9.44, 9.58, -5.84, -9.34), top, 12.62);
+  hip(rect(9.02, 13.53, -2.92, -8.46), rect(9.06, 10.87, -5.16, -6.19), top, 12.96);
+  cupola(mass, shingles, front);
+
+  const gallery = face(mass, p[6], p[7]);
+  const ell = [p[12], gallery.point(0, -2.5), p[8], p[9], p[10], p[11]];
+  brickBlock(mass, bricks, ell, 8.21, masonry[2]);
+  around(mass, ell, (f, i) => {
+    if (i < 2 || i === 5) return;
+    const count = Math.round(f.length / 3.21);
+    for (let j = 0; j < count; j++) {
+      const x = (j + 0.5) * f.length / count;
+      for (const y of [1.18, 5.03]) houseSash(f, x, y, y + 2.16, j % 3);
+    }
+    f.band(-0.27, f.length + 0.27, 8, 8.21, 0.27, lintel);
+  });
+  gardenPorch(mass, gallery, 0.19, gallery.length - 0.19, 2.5, 8.21, 2);
+  hip(rect(-0.88, 9.12, -10.84, -22.91), rect(4.01, 4.21, -11.36, -18.23), 8.21, 10.44);
+  hip(rect(8.31, 11.58, -11.47, -16.43), rect(8.31, 8.39, -11.59, -16.31), 8.21, 9.28);
 }
