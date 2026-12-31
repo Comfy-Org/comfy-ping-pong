@@ -1,7 +1,9 @@
+import { Color } from 'three';
 import { FRONTAGE as t, TONES } from '../materials.js';
 import { circle } from './MemorialDome.js';
 
 const [stone, granite, stucco] = TONES.commercial;
+const shaft = new Color(t.precast).lerp(new Color(t.hotelGlass[2]), 0.36);
 
 // The register views show smooth, gently tapering shafts with a
 // fine joint below mid-height. Turn the mouldings around the same
@@ -36,16 +38,18 @@ export function porticoColumn(mass, { point, rect, band }, x, landing, beam) {
   for (let i = 1; i < cuts.length; i++) {
     const a = cuts[i - 1], b = cuts[i];
     mass.loft(ring(radius(a)), ring(radius(b)), foot + a * height, foot + b * height,
-      i === 2 ? t.cornice : t.precast);
+      i === 2 ? t.cornice : shaft);
   }
   profile(beam - 0.82, 0.76, [
     [0.033, 0.811, stone], [0.045, 0.811, t.lintel], [0.022, 0.765, t.cornice],
-    [0.134, 0.765, t.precast], [0.04, 0.822, granite], [0.042, 0.822, t.lintel],
+    [0.134, 0.765, shaft], [0.04, 0.822, granite], [0.042, 0.822, t.lintel],
     [0.036, 0.794, t.cornice], [0.114, 0.945, stone], [0.062, 0.98, stucco],
     [0.052, 0.98, t.lintel],
   ]);
-  mass.block(square, { base: beam - 0.24, top: beam, tone: stone, soffit: true, edges: false });
-  band(x - 0.88, x + 0.88, beam - 0.17, beam, -0.29, stone, -1.13);
+  // The broad square cap carries a narrower beam back to the hall.
+  mass.loft(bed, square, beam - 0.24, beam - 0.19, granite, { soffit: true });
+  mass.block(square, { base: beam - 0.19, top: beam - 0.115, tone: t.lintel, edges: false });
+  band(x - 0.88, x + 0.88, beam - 0.115, beam, -0.58, stone, -3.44);
 }
 
 // Each bronze rail bends over the bottom riser and levels out on

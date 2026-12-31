@@ -8,7 +8,10 @@ import { STREET } from './Podium.js';
 import { around, face } from './StreetFront.js';
 
 const { cornice, lintel, precast, silver, slate, bronze, windows, recess, stationBrick, shop, roofs } = FRONTAGE;
-const [stone, granite, stucco] = TONES.commercial;
+// The pale rendered walls read cooler than the stone dressings and
+// the warm shafts under the portico, even in direct afternoon light.
+const [stone, granite, render] = TONES.commercial;
+const stucco = new Color(render).lerp(new Color(FRONTAGE.exchangeStone), 0.52);
 const landing = 1.26, beam = 11.46, eaves = 13.46;
 const end = 21.7;
 const hallPeak = 16.5, porchPeak = 16.55, ridgeDepth = 13.52;
@@ -205,14 +208,23 @@ function elevations(mass, glass, hall, center, columnPitch) {
     // the outer columns, clear of the open portico and its entrance.
     const piers = i === 0 ? [3.28, w - 3.07] :
       Array.from({ length: bays - 1 }, (_, j) => (j + 1) * pitch);
-    for (const x of [0.32, ...piers, w - 0.32]) {
-      band(x - 0.32, x + 0.32, landing, 11.08, 0.145, stone);
-      band(x - 0.39, x + 0.39, landing, 1.59, 0.19, granite);
-      band(x - 0.36, x + 0.36, 1.59, 1.656, 0.213, lintel);
-      for (const y of beds) panel(x - 0.32, x + 0.32, y, y + 0.016, cornice, 0.151);
-      band(x - 0.36, x + 0.36, 10.92, 11.02, 0.186, cornice);
-      band(x - 0.39, x + 0.39, 11.02, 11.08, 0.215, granite);
-      band(x - 0.41, x + 0.41, 11.08, beam, 0.24, lintel);
+    // Wrap the wider corner piers past the wall line. Each end
+    // returns to its neighbour so the projecting faces meet in plan.
+    for (const x of [0, ...piers, w]) {
+      const a = x === 0 ? -0.145 : x === w ? w - 0.86 : x - 0.32;
+      const b = x === w ? w + 0.145 : x === 0 ? 0.86 : x + 0.32;
+      const moulding = (base, top, d, tone) => {
+        const over = d - 0.145;
+        band(a - over, b + over, base, top, d, tone);
+      };
+      band(a, b, landing, 11.08, 0.145, stone);
+      moulding(landing, 1.59, 0.19, granite);
+      moulding(1.59, 1.656, 0.213, lintel);
+      for (const y of beds) panel(a, b, y, y + 0.016, cornice, 0.151);
+      moulding(10.92, 11.02, 0.186, cornice);
+      moulding(11.02, 11.08, 0.215, granite);
+      moulding(11.08, 11.34, 0.24, stone);
+      moulding(11.34, beam, 0.296, lintel);
     }
     band(0, w, 11.23, beam, 0.19, stone);
     if (i === 3) {
@@ -393,6 +405,15 @@ function portico(mass, f, columnPitch) {
     porticoColumn(mass, f, x, landing, beam);
   }
 
+  // Return the architrave to the wall over each column. Leave the
+  // five ceiling fields recessed between the beams and front fascia.
+  f.band(0.18, w - 0.18, beam - 0.15, beam, -0.27, stone, -0.58);
+  for (let i = 0; i < 5; i++) {
+    const a = 1.3 + i * columnPitch + 0.88, b = a + columnPitch - 1.76;
+    f.band(a, b, beam - 0.045, beam, -0.58, cornice, -3.44);
+    for (const x of [a, b - 0.09])
+      f.band(x, x + 0.09, beam - 0.093, beam - 0.045, -0.58, lintel, -3.44);
+  }
   corniceCourses(mass, d => rect(0.14 - d, w - 0.14 + d, -0.26 + d, -3.64));
   mass.block(rect(0.08, w - 0.08, -0.06, -3.64), {
     base: eaves - 0.36, top: eaves, tone: lintel, soffit: true,

@@ -3,7 +3,7 @@ import { FRONTAGE, TONES } from '../materials.js';
 import { around } from './StreetFront.js';
 
 const { lintel, silver, cornice, roofs, paint, slate } = FRONTAGE;
-const [stone, granite, stucco] = TONES.commercial;
+const [stone, granite] = TONES.commercial;
 
 export function circle([x, z], radius, count, phase = 0) {
   return Array.from({ length: count }, (_, i) => {
@@ -53,17 +53,21 @@ export function cupola(mass, centre, eaves, phase = 0) {
   drum(5.06, 16.6, 16.85, granite);
   drum(5.13, 16.85, 17.02, lintel);
   drum(4.87, 17.02, 17.23, stone);
-  const lantern = ring(4.13);
+  // The white peristyle stands clear of a cooler, shaded cylinder.
+  // Keep the louvre backs dark even when this side faces the sun.
+  const enamel = new Color(FRONTAGE.exchangeStone).lerp(new Color(lintel), 0.3);
+  const shutters = new Color(silver).lerp(new Color(roofs[1]), 0.32);
+  const lantern = ring(4.02);
   mass.block(lantern, { base: 17.23, top: 21.59, tone: granite, edges: false });
   around(mass, lantern, ({ length: w, band, panel, point }) => {
     // Recess the blades between the stiles. A two-point section gives
     // each sloping louvre an underside visible from the steps.
-    panel(0.08, w - 0.08, 17.44, 20.24, roofs[1], 0.025);
+    panel(0.08, w - 0.08, 17.44, 20.24, slate, 0.025);
     const cut = d => [point(0.1, d), point(w - 0.1, d)];
     const lip = cut(0.107), back = cut(0.046);
     for (let j = 0; j < 24; j++) {
       const y = 17.455 + j * 0.114;
-      mass.loft(lip, back, y, y + 0.108, granite);
+      mass.loft(lip, back, y, y + 0.103, shutters);
     }
     for (const x of [0.08, w / 2, w - 0.08]) band(x - 0.041, x + 0.041, 17.4, 20.26, 0.147, lintel);
     for (const y of [17.36, 18.78, 20.18]) band(0, w, y, y + 0.105, 0.161, lintel);
@@ -72,40 +76,39 @@ export function cupola(mass, centre, eaves, phase = 0) {
     band(0.18, w - 0.18, 20.5, 21.25, 0.091, stone);
     band(0, w, 21.34, 21.46, 0.168, lintel);
   });
-  for (const [i, p] of ring(4.64).entries()) {
+  for (const [i, p] of ring(4.61).entries()) {
     const rim = r => circle(p, r, 16);
     const square = r => circle(p, r * Math.SQRT2, 4, phase + i * Math.PI / 8 + Math.PI / 4);
     mass.block(rim(0.33), { base: 17.18, top: 17.39, tone: lintel, edges: false });
-    mass.loft(rim(0.314), rim(0.265), 17.39, 17.49, granite);
-    mass.loft(rim(0.265), rim(0.223), 17.49, 21.22, stucco);
-    mass.block(rim(0.254), { base: 21.22, top: 21.32, tone: stone, soffit: true, edges: false });
-    mass.loft(rim(0.254), rim(0.29), 21.32, 21.39, granite, { soffit: true });
+    mass.loft(rim(0.326), rim(0.299), 17.39, 17.49, granite);
+    mass.loft(rim(0.299), rim(0.257), 17.49, 21.22, enamel);
+    mass.block(rim(0.277), { base: 21.22, top: 21.32, tone: stone, soffit: true, edges: false });
+    mass.loft(rim(0.277), rim(0.29), 21.32, 21.39, granite, { soffit: true });
     mass.loft(rim(0.29), rim(0.325), 21.39, 21.46, lintel);
     mass.loft(square(0.335), square(0.36), 21.46, 21.51, stone, { soffit: true });
     mass.block(square(0.36), { base: 21.51, top: 21.59, tone: lintel, edges: false });
   }
-  // A deep shadow line separates the column heads from the attic.
-  drum(4.99, 21.59, 21.77, stone);
-  drum(5.03, 21.77, 21.84, lintel);
-  drum(4.96, 21.84, 21.98, roofs[1]);
-  mass.loft(ring(5.03), ring(5.16), 21.98, 22.07, granite, { soffit: true });
-  drum(5.23, 22.07, 22.17, lintel);
-  drum(4.91, 22.17, 22.77, granite);
-  around(mass, ring(4.91), ({ length, panel }) => {
-    panel(0.13, length - 0.13, 22.23, 22.7, roofs[1], 0.026);
-    panel(0.18, length - 0.18, 22.26, 22.65, stucco, 0.043);
-  });
-  // The flashing is polygonal below the round skirt. Keep the
-  // rolled lip proud of the dark drip line on each of the flats.
-  drum(5, 22.77, 22.86, lintel);
-  drum(4.91, 22.86, 22.96, roofs[1]);
-  drum(4.98, 22.96, 23.04, silver);
-  mass.loft(ring(4.89), ring(4.82), 23.04, 23.24, stone, { cap: true });
+  // Fold the metal continuously around the sixteen faces.
+  // The deep projecting cornice casts a shadow across the column
+  // heads. The two narrower steps above it rake back to the skirt.
+  drum(4.99, 21.59, 21.76, enamel);
+  drum(5.06, 21.76, 21.83, silver);
+  drum(4.96, 21.83, 21.96, roofs[1]);
+  mass.loft(ring(4.96), ring(5.19), 21.96, 22.11, silver);
+  drum(5.27, 22.11, 22.22, enamel);
+  mass.loft(ring(5.27), ring(5.03), 22.22, 22.32, silver);
+  drum(5.03, 22.32, 22.45, roofs[1]);
+  drum(5.1, 22.45, 22.54, enamel);
+  mass.loft(ring(5.1), ring(4.96), 22.54, 22.62, silver);
+  drum(4.96, 22.62, 22.94, enamel);
+  drum(5.01, 22.94, 23.02, silver);
+  drum(4.92, 23.02, 23.13, roofs[1]);
+  mass.loft(ring(4.98), ring(4.85), 23.13, 23.29, enamel, { cap: true, soffit: true });
 
   // The seams and their shell use identical latitudes and meet at
   // the round cap. Ease each raised seam into a wider foot at the skirt.
   const radius = a => 4.72 * Math.cos(a);
-  const y = a => 23.04 + 4.48 * Math.sin(a);
+  const y = a => 23.29 + 4.37 * Math.sin(a);
   const rim = a => ring(radius(a), 64);
   const crown = Math.acos(1 / 4.72);
   const course = (section, tone) => {
@@ -116,7 +119,6 @@ export function cupola(mass, centre, eaves, phase = 0) {
   };
   // Warm white sheets with silver laps. Keep each lap on the shell's
   // facets and run the standing seams over them up to the collar.
-  const enamel = new Color(FRONTAGE.exchangeStone).lerp(new Color(lintel), 0.59);
   course(rim, enamel);
   for (let j = 1; j < 10; j += 2) {
     const a = j * crown / 10, b = (j + 1) * crown / 10;
@@ -131,15 +133,18 @@ export function cupola(mass, centre, eaves, phase = 0) {
       const r = radius(a), half = 0.027 + 0.047 * Math.cos(a);
       return [at(r + 0.104, -half * 0.48), at(r + 0.104, half * 0.48),
         at(r - 0.018, half), at(r - 0.018, -half)];
-    }, stone);
+    }, silver);
   }
   const cap = y(crown);
-  drum(1.11, cap, cap + 0.12, granite, 32);
-  drum(0.99, cap + 0.12, cap + 0.48, stucco, 32);
-  drum(1.04, cap + 0.48, cap + 0.56, roofs[1], 32);
-  drum(1.13, cap + 0.56, cap + 0.7, lintel, 32);
-  mass.loft(ring(1.12, 32), ring(0.18, 32), cap + 0.7, cap + 0.88, silver, { cap: true });
-  drum(0.062, cap + 0.88, cap + 6.86, lintel, 8);
+  // A raised neck and a rolled, overhanging lip under the staff.
+  drum(1.11, cap, cap + 0.1, silver, 32);
+  mass.loft(ring(1.11, 32), ring(0.94, 32), cap + 0.1, cap + 0.21, enamel);
+  drum(0.94, cap + 0.21, cap + 0.62, enamel, 32);
+  drum(0.99, cap + 0.62, cap + 0.71, roofs[1], 32);
+  mass.loft(ring(0.99, 32), ring(1.14, 32), cap + 0.71, cap + 0.81, silver);
+  drum(1.14, cap + 0.81, cap + 0.92, enamel, 32);
+  mass.loft(ring(1.14, 32), ring(0.18, 32), cap + 0.92, cap + 1.08, silver, { cap: true });
+  drum(0.062, cap + 1.08, cap + 6.86, lintel, 8);
   drum(0.106, cap + 6.86, cap + 7.02, cornice, 8);
   flag(mass, centre, cap + 6.65);
 }
