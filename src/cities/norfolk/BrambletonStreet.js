@@ -1898,7 +1898,7 @@ function buteCourt(roads, { grass, brick, walks }, kerbs, asphalt, mass) {
 // The court facing Scope across Monticello. Use the long parking
 // aisle as the local axis, with positive depth towards Brambleton.
 export const northCourt = 408753397;
-function arenaCourt({ pts, width }, { grass, brick, walks }, kerbs, asphalt, mass) {
+function arenaCourt({ pts, width }, { grass, brick, walks, brambleton }, kerbs, asphalt, mass) {
   const { point, length } = edgeFrame(pts[2], pts[3]);
   const half = width / 2, radius = 4.5;
   const [x, z] = pts[2], [u, v] = pts[3];
@@ -1937,8 +1937,31 @@ function arenaCourt({ pts, width }, { grass, brick, walks }, kerbs, asphalt, mas
   // pedestrian crossings. The tree wells sit in the brick border.
   const left = bend(west, 1, half), right = bend(east, -1, half).reverse();
   curb([left.at(-1), right[0]], kerbs, mass);
-  grass.shape([...left, ...right, point(east - half, 8.97), point(east - 4.21, 9.94),
-    point(west + 4.21, 7.92), point(west + half, 6.95)]);
+  const start = point(west + 4.21, 7.92), end = point(east - 4.21, 9.94);
+  const first = point(west + half, 6.95), last = point(east - half, 8.97);
+  grass.shape([...left, ...right, last, end, start, first]);
+
+  // Use the actual lawn corners as the limits of the paving between
+  // the two driveways. Measure back from the walk towards the trees.
+  const run = brambleton.runs.find(r => {
+    const [a, b] = r.at(0, 0);
+    return a === pts[1][0] && b === pts[1][1];
+  });
+  if (run) {
+    const [a, b] = pts[1], c = Math.cos(run.turn), s = Math.sin(run.turn);
+    const local = ([x, z]) => [(x - a) * c - (z - b) * s, (x - a) * s + (z - b) * c];
+    const [l, near] = local(start), [r, far] = local(end);
+    const [x0, d0] = local(first), [x1, d1] = local(last);
+    const lawn = t => {
+      if (t < l) return near + (d0 - near) * (l - t) / (l - x0);
+      if (t > r) return far + (d1 - far) * (t - r) / (x1 - r);
+      return near + (far - near) * (t - l) / (r - l);
+    };
+    const wells = brambleton.wellBorders.map(local)
+      .filter(([t, d]) => t > l && t < r && d > lawn(t) && d < lawn(t) + 2.2);
+    // Stop a half stone short of the curb centre on both returns.
+    run.courtVerge = { l, r, lawn, wells, start: x0 + 0.25, end: x1 - 0.25 };
+  }
   brick.shape([point(west - 6.9, 6.58), point(east + 9.53, 7.76), point(east + 9.47, 13.06),
     point(west - 6.95, 10.78)]);
   // Return the brick apron along Monticello, around the end of the
