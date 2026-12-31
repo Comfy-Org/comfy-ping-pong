@@ -1,4 +1,6 @@
 import { edgeFrame } from '../frame.js';
+import { circle } from '../landmarks/MemorialDome.js';
+import { sidewalkCurb } from '../PlazaApproach.js';
 import { FRONTAGE as t, leafTints } from '../materials.js';
 import { forkPans } from './ChurchVerges.js';
 import { inletApron } from './BoulevardFrontage.js';
@@ -469,4 +471,73 @@ export function dukeBute(surfaces, paths, street, { yorkEnd, parkStart, rowStart
     ...bend, p(-2.43, 23.39),
     lip(east, 1), lip(east, -1), ...se, lip(south, 1), lip(south, -1), lip(north, 1), lip(north, -1),
     p(6.39, -3.62), p(3.76, -6.47), p(3.5, -39.01), p(0, -43.23)]);
+}
+
+// A black post with a flared foot and a shallow cap over the opal
+// lantern. The base sits in the mulch at the end of the hedge.
+function hallLantern(mass, at) {
+  const sections = [[0, 0.19], [0.22, 0.19], [0.29, 0.14], [0.55, 0.12], [0.62, 0.08],
+    [3.49, 0.055], [3.55, 0.12], [3.63, 0.15], [4.02, 0.23, t.lintel],
+    [4.09, 0.29], [4.24, 0.07], [4.31, 0.04]];
+  for (let i = 1; i < sections.length; i++) {
+    const [base, r] = sections[i - 1], [top, radius, tone = t.tires] = sections[i];
+    mass.loft(circle(at, r, 10), circle(at, radius, 10), base, top, tone, { cap: i === sections.length - 1 });
+  }
+}
+
+// At the west end of Bute the hall promenade stops one bay short of
+// the brick sidewalk. Join it to the Yarmouth ramp without straightening
+// the zebra or moving the warning plate on either side of the street.
+export function hallApproach({ mass, borders, clay, paving, gardens, trees }, street, link, ramp, hall, walk) {
+  const { at, width, length } = ramp;
+  const left = d => at(length - d, -width / 2);
+  const right = d => at(length - d, width / 2);
+  const [a, end] = link.stations.slice(-2);
+  banks(mass, borders, [[-551, 232.14], [-567, 240.24]], street.width, [-1], false);
+  const west = borders.at(-1), [start, last] = west.stations;
+  // Build each bank in one run, dropping the granite only at the
+  // ramp lip. The two ends of the channel follow the same skew.
+  link.stations.push(right);
+  west.stations.unshift(left);
+  for (const curb of [link, west]) {
+    curb.width = 0.31;
+    sidewalkCurb(mass, curb.stations, curb.width);
+  }
+  paving.gutter({ stations: [a, end, right] });
+  paving.gutter(west, { frameInlets: true });
+  clay.shape([a(0), end(0), right(0), right(2.38), a(2.38)]);
+  clay.shape([left(0), start(0), last(0), last(2.64), left(2.38)]);
+
+  // Square the first pair of flags to the promenade. Fan the last
+  // joint across the ramp and carry the ramp back to the inside file.
+  const { point } = edgeFrame(...walk.pts);
+  const half = walk.width / 2;
+  const span = edgeFrame(point(0, half), at(0, width / 2)).length;
+  paving.trim.landing({ width: walk.width, length: span, at(t, d) {
+    const from = point(-d, half), to = at(d, width / 2);
+    return from.map((v, i) => v + (to[i] - v) * t / span);
+  } });
+  paving.trim.landing({ width, length: half, at: (t, d) => at(t - half, d) });
+  // Close the square outside the elbow. The promenade itself ends
+  // on the sidewalk centre line, leaving half a flag beside its end.
+  paving.trim.landing({ width: half, length: half, files: 1, at: (t, d) => point(-half / 2 - d, t) });
+
+  // Continue the herringbone to the foot of the stepped hall wall.
+  // Face the two seats out across the walks, behind the clear strip.
+  const wall = edgeFrame(hall[15], hall[16]);
+  clay.shape([wall.point(0), wall.point(17.2), last(2.3), start(2.3), point(4.9, 15.45)]);
+  for (const [l, r] of [[0.75, 5.86], [9.96, 16.56]]) gardens.bed(wall.point(l, 1.03), wall.point(r, 1.03));
+  seat(mass, (x, d) => wall.point(7.91 - x, 1.08 - d), 0, 0);
+  for (const x of [6.14, 9.68]) paving.sill(wall.point(x, 0.25), wall.point(x, 3.58));
+
+  // One shade tree between the crossing and the glass bays. Keep
+  // the ends of the hedge open at the diagonal route to the doors.
+  const atTree = point(4.23, 5.24);
+  gardens.treeStrip((x, d) => point(4.23 + x, 4.09 + d), 0, () => 1.96);
+  trees.push({ id: walk.id, at: atTree, clearance: 4.65, spreading: true, size: 0.85 });
+  gardens.bed(point(2.64, 14.22), point(2.64, 16.36));
+  hallLantern(mass, point(2.64, 14.42));
+  gardens.bed(point(6.12, 16.32), point(8.68, 16.32));
+  gardens.bed(point(8.62, 2.3), point(13.06, 2.3));
+  seat(mass, point, 6.63, 2.31);
 }
