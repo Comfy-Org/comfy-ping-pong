@@ -121,31 +121,36 @@ function clayLanding(f, parts, back, front, level, width, axis) {
   stoneLanding(f, parts.flags, header, front, level, width, axis);
 }
 
-// The broad flats at Bute are cut from the same stone courses as
-// the treads. Return the brick through each aisle inside a splayed
-// granite border. Keep the head open onto the continuous plaza grid.
-function stairCourt(f, parts, back, front, level, width, axis) {
-  const outline = inset => {
-    const left = axis - width / 2 + inset, right = axis + width / 2 - inset;
-    const a = back + inset, b = front - inset, cut = 0.46;
-    return [[left + cut, a], [right - cut, a], [right, a + cut], [right, b - cut],
-      [right - cut, b], [left + cut, b], [left, b - cut], [left, a + cut]]
-      .map(([x, t]) => f.at(t, x));
-  };
-  const border = outline(0.46), field = outline(0.55);
-  const l = axis - width / 2, r = axis + width / 2;
-  const outer = [f.at(back, l), f.at(back, r), f.at(front, r), f.at(front, l)];
-  const flags = new Flat().shape(outer, [border]).geometry();
-  const { position, uv } = flags.attributes;
+// The Bute entrance is a continuous run of pale stone from the
+// brick plaza to the sidewalk. Set a full header course against
+// each flight, with the movement joints returning along the dividers.
+function stairCourt(f, { flags, trim }, back, front, level, width, axis) {
+  const heel = back + 0.38, nose = front - 0.48;
   const files = Math.round(width / 1.25);
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i) - f.top[0], z = position.getZ(i) - f.top[1];
-    const across = x * f.v - z * f.u - axis + width / 2;
-    uv.setXY(i, across * files / (2 * width), (x * f.u + z * f.v - back) / 2.5);
-  }
-  parts.flags.add(flags, 0, level, 0);
-  parts.trim.add(new Flat().shape(border, [field]).geometry(), 0, level, 0);
-  parts.brick.add(new Flat().shape(field).geometry(16 * PAVER), 0, level, 0);
+  // The three vertices per interval mark the joint and the two
+  // shoulders. Even the deepest cut stays above the plaza at the head.
+  const cut = (i, n, span) => Math.round(i / 3) / n + [0, 0.017, -0.017][i % 3] / span;
+  const course = (a, b) => {
+    const depth = b - a, rows = Math.max(1, Math.round(depth / 1.25));
+    const g = new THREE.PlaneGeometry(width, depth, files * 3, rows * 3);
+    const { position, uv } = g.attributes;
+    for (let j = 0; j <= rows * 3; j++) for (let i = 0; i <= files * 3; i++) {
+      const u = cut(i, files, width), v = cut(j, rows, depth);
+      const k = j * (files * 3 + 1) + i;
+      const joint = i % 3 === 0 || j % 3 === 0;
+      position.setXYZ(k, (u - 0.5) * width, joint ? -0.005 : 0, (v - 0.5) * depth);
+      uv.setXY(k, files * 0.5 * u, rows * 0.5 * (1 - v));
+    }
+    const surface = g.toNonIndexed();
+    surface.computeVertexNormals();
+    const [x, z] = f.at((a + b) / 2, axis);
+    flags.add(surface, x, level, z, f.turn);
+  };
+  course(back, heel);
+  stoneLanding(f, trim, heel, heel + 0.036, level, width, axis);
+  course(heel + 0.036, nose - 0.036);
+  stoneLanding(f, trim, nose - 0.036, nose, level, width, axis);
+  course(nose, front);
 }
 
 export function entranceStep(f, parts, back, front, end, level, y, rise, onTerrace) {
@@ -164,14 +169,14 @@ export function entranceStep(f, parts, back, front, end, level, y, rise, onTerra
     const slab = stairSlab(front, end, level, y, rise, width);
     (granite ? parts.trim : parts.stair).add(slab, x, 0, z, f.turn);
     if (front <= back) continue;
-    if (f.grand && !granite && back > 0) stairCourt(f, parts, back, front, level, width, axis);
-    else if ((f.grand || f.north) && !granite) clayLanding(f, parts, back, front, level, width, axis);
+    if (f.grand && !granite) stairCourt(f, parts, back, front, level, width, axis);
+    else if (f.north && !granite) clayLanding(f, parts, back, front, level, width, axis);
     else if ((f.charlotte || f.corner || (onTerrace && y === 0)) && !granite) tier(f, parts, back, front, level, width, axis);
     else stoneLanding(f, granite ? parts.trim : parts.flags, back, front, level, width, axis);
   }
 }
 
-const wingWidth = 4.1, wingInset = 0.86;
+const wingWidth = 2.54, wingInset = 0.42;
 
 // Cut one last course against the actual walk. Its edge changes bearing
 // partway across the stair, particularly at Bute. Work in stair coordinates
@@ -200,13 +205,13 @@ export function footCourse(f, walk, flags, street) {
     }
     flags.add(field, f.top[0], street + 0.004, f.top[1], f.turn);
   };
-  const cuts = f.charlotte ? aisleCuts(f, width / 2) : [-width / 2, width / 2];
+  const cuts = f.grand ? [-width / 2, ...aisleCuts(f, f.width / 2), width / 2] : aisleCuts(f, width / 2);
   for (let i = 1; i < cuts.length; i++) {
     const span = cuts[i] - cuts[i - 1];
     course(span, cuts[i] - span / 2, Math.max(1, Math.round(span / 1.25)), f.end - 0.024);
   }
   if (f.grand) {
-    for (const side of [-1, 1]) course(wingWidth, side * (width + wingWidth) / 2, 3, f.end - wingInset);
+    for (const side of [-1, 1]) course(wingWidth, side * (width + wingWidth) / 2, 2, f.end - wingInset);
   }
 }
 
@@ -309,38 +314,24 @@ function divider(f, offset, { rails, trim, stone, cap }, shadows, colliders) {
   }
 }
 
-// Two staggered evergreen rows, with low flowering clumps between
-// the shrubs and the coping. Keep the stair side below the handrail.
-function planting(f, side, offset, a, b, rim, { garden, shrubs }, shadows) {
-  const y = rim - 0.062, len = b - a;
-  const n = Math.ceil((len - 1.24) / 1.18), pitch = (len - 1.24) / n;
+// Single clipped row in the narrow channel between the cheek and
+// the outer parapet. Leave the aggregate visible at each change of level.
+function planting(f, offset, a, b, y, { garden, shrubs }, shadows) {
+  const n = Math.max(1, Math.round((b - a - 0.36) / 1.32));
+  const pitch = (b - a - 0.36) / n;
   for (let j = 0; j < n; j++) {
-    for (const row of [-1, 1]) {
-      const seed = a + j * 13.7 + row * 5 + side;
-      const t = a + 0.62 + (j + 0.5) * pitch + 0.084 * row;
-      const [x, z] = f.at(t, offset + row * side * 0.36);
-      const h = (row === 1 ? 0.57 : 0.345) + 0.065 * Math.cos(seed);
-      const mound = new THREE.IcosahedronGeometry(1, 1).scale(0.51, h, pitch * 0.71);
-      shrubs.add(mound, x, y + h * 0.43, z, f.turn + Math.cos(seed) * 0.18);
-      shadows.pad(x, y - 0.013, z, 0.89, pitch * 0.8, f.turn, 0.47, 0.58);
-      const [u, v] = f.at(t + pitch * 0.21, offset + row * side * 0.62);
-      const lobe = new THREE.IcosahedronGeometry(1, 0).scale(0.44, h * 0.68, 0.48);
-      garden.add(tinted(lobe, leafTints[j % 3]), u, y + h * 0.58, v, seed);
-    }
-  }
-  for (const sign of [-1, 1]) {
-    const run = Math.round((len - 1.15) / 0.49);
-    for (let j = 0; j < run; j++) {
-      const t = a + 0.58 + (j + 0.5) * (len - 1.16) / run;
-      const [x, z] = f.at(t, offset + sign * 0.99);
-      shadows.disc(x, y, z, 0.09, 0.243, 0.51, 8, 0.011);
-      const flower = j % 3 === 1 ? null : flagColors[j < run / 2 ? 4 : 3];
-      tuft(garden, x, y, z, flower ? 0.276 : 0.36, t * 3.78, flower);
-    }
-    for (let j = -3; j <= 3; j++) {
-      const [x, z] = f.at(sign < 0 ? a + 0.59 : b - 0.59, offset + j * 0.3);
-      shadows.disc(x, y, z, 0.09, 0.24, 0.51, 8, 0.011);
-      tuft(garden, x, y, z, j % 2 ? 0.31 : 0.35, j * 4.7 + a, j % 2 ? flagColors[3] : flagColors[4]);
+    const t = a + 0.18 + (j + 0.5) * pitch;
+    const seed = t * 2.4 + offset;
+    const h = 0.37 + 0.075 * Math.cos(seed);
+    const [x, z] = f.at(t, offset);
+    const crown = new THREE.IcosahedronGeometry(1, 1).rotateY(seed).scale(0.58, h, pitch * 0.51);
+    shrubs.add(crown, x, y + h * 0.45, z, f.turn);
+    shadows.pad(x, y, z, 0.87, pitch * 0.71, f.turn, 0.4, 0.66);
+    for (const side of [-1, 1]) {
+      const [u, v] = f.at(t + side * pitch * 0.27, offset + side * 0.37);
+      const lobe = new THREE.IcosahedronGeometry(1, 0).rotateY(seed).scale(0.3, h * 0.81, 0.39);
+      garden.add(tinted(lobe, leafTints[j % 3]), u, y + h * 0.37, v, f.turn);
+      tuft(garden, u, y, v, 0.25, seed, j % 2 ? null : flagColors[4]);
     }
   }
 }
@@ -400,54 +391,54 @@ function gardenWall(f, edge, start, last, { trim, walls, stone, cap }, street, s
   }
 }
 
-// Retain the lawns in three broad courses on either side of the
-// stair. Each return drops at the nose of the next terrace.
+// The long walls retain one stepped trough. Each cross wall lands
+// on the lower bed and carries the end of the soil on the level above.
+// Keep the high end of each return below the adjoining handrail.
 function wing(f, side, parts, colliders, shadows, street) {
   const { trim, stone, cap, walls, garden } = parts;
-  const span = wingWidth, wall = 0.72, seat = span - wall;
-  const centre = side * (f.width / 2 + 0.44 + span / 2);
-  const offset = centre - side * wall / 2;
-  const levels = f.steps.filter(s => s.landing);
-  const first = 0.5, last = f.end - wingInset;
-  barrier(f, colliders, 'planter', first, last, centre, span / 2);
-  gardenWall(f, centre + side * seat / 2, first, last, parts, street, shadows);
-  levels.forEach(({ start, y }, i) => {
-    const a = i ? start : first, b = levels[i + 1]?.start ?? last;
-    const [x, z] = f.at((a + b) / 2, offset);
-    // Fan each bed out from a battered stone footing. Keep the
-    // street face low and pull its base back under the overhang.
-    const len = b - a, rim = y + 0.38, sill = rim - 0.53;
-    const width = seat - 0.04, cut = 0.62;
-    // Set the plinth back below a broad folded soffit. Clip all four
-    // corners through the full depth of the trough and its stone rim.
-    const block = (batch, rows) => batch.add(casting(rows, cut), x, 0, z, f.turn);
-    block(trim, [[street, width - 1.08, len - 1.04, 0, 0],
-      [street + 0.12, width - 1.08, len - 1.04, 0, 0]]);
-    block(stone, [[street + 0.12, width - 1.04, len - 1, 0, 0],
-      [sill - 0.13, width - 0.92, len - 0.88, 0, 0],
-      [sill, width - 0.62, len - 0.62, 0, 0]]);
-    block(trim, [[sill, width - 0.62, len - 0.62, 0, 0],
-      [sill + 0.075, width - 0.44, len - 0.44, 0, 0]]);
-    const fascia = casting([
-      [sill + 0.075, width - 0.44, len - 0.44, 0, 0],
-      [rim - 0.32, width - 0.08, len - 0.08, 0, 0],
-      [rim - 0.17, width - 0.08, len - 0.08, 0, 0],
-    ], cut);
-    walls.add(fascia, x, 0, z, f.turn);
-    block(trim, [[rim - 0.17, width - 0.18, len - 0.18, 0, 0],
-      [rim - 0.085, width - 0.18, len - 0.18, 0, 0]]);
-    const span = len - 2 * cut, count = Math.round(span / 1.24);
-    const joints = Array.from({ length: count - 1 }, (_, j) => span * ((j + 1) / count - 0.5));
-    gardenCourse(cap, x, z, width, len, cut, [
-      [0.09, rim - 0.14], [0, rim - 0.11], [0, rim - 0.02], [0.02, rim],
-      [0.27, rim], [0.29, rim - 0.02], [0.29, rim - 0.09],
-    ], [[0], joints], f.turn);
-    const soil = new Flat().shape(corners(width, len, cut, 0.28)).geometry();
-    garden.add(tinted(soil, FRONTAGE.bronze), x, rim - 0.062, z, f.turn);
-    shadows.pad(x, street, z, width - 1.04, len - 1, f.turn, 0.24, 0.84);
-    shadows.pad(x, street, z, seat - 0.09, len, f.turn, 0.72, 0.37);
-    planting(f, side, offset, a, b, rim, parts, shadows);
-  });
+  const wall = 0.72, width = wingWidth - wall;
+  const inside = f.width / 2 + 0.44;
+  const axis = side * (inside + width / 2);
+  const first = 0.36, last = f.end - wingInset;
+  barrier(f, colliders, 'planter', first, last, side * (inside + wingWidth / 2), wingWidth / 2);
+  gardenWall(f, side * (inside + width + wall / 2), first, last, parts, street, shadows);
+
+  const beds = f.steps.filter(s => s.landing);
+  for (const [i, { start, y }] of beds.entries()) {
+    const a = i ? start : first, b = beds[i + 1]?.start ?? last;
+    const rim = y + 0.22, soil = rim - 0.17;
+    const [x, z] = f.at((a + b) / 2, axis);
+    // Cast the full base between both parapets. The exposed face at
+    // each drop has a battered toe and a dark recess under the coping.
+    const length = b - a;
+    trim.box(width + 0.14, 0.12, length, x, street, z, f.turn);
+    const face = casting([
+      [street + 0.12, width + 0.14, length - 0.14, 0, -0.07],
+      [soil - 0.14, width + 0.18, length - 0.08, 0, -0.04],
+      [soil - 0.05, width + 0.21, length, 0, 0],
+    ], 0.04);
+    walls.add(face, x, 0, z, f.turn);
+    trim.box(width + 0.18, 0.085, length, x, soil - 0.05, z, f.turn);
+    const [u, v] = f.at(b - 0.21, axis);
+    cap.add(casting([
+      [soil + 0.035, width + 0.16, 0.41, 0, 0],
+      [rim - 0.094, width + 0.18, 0.52, 0, 0],
+      [rim - 0.018, width + 0.18, 0.52, 0, 0],
+      [rim, width + 0.15, 0.48, 0, 0],
+    ], 0.023), u, 0, v, f.turn);
+    // Return the stone down the two edges of the soil. Recess the
+    // fill between them, including behind the street-facing end cap.
+    const end = b - 0.47;
+    const [cx, cz] = f.at((a + end) / 2, axis);
+    for (const sign of [-1, 1]) {
+      const [px, pz] = f.at((a + end) / 2, axis + sign * (width / 2 - 0.066));
+      stone.box(0.22, 0.124, end - a, px, soil + 0.035, pz, f.turn);
+    }
+    const fill = new THREE.PlaneGeometry(width - 0.34, end - a).rotateX(-Math.PI / 2);
+    garden.add(tinted(fill, FRONTAGE.bronze), cx, soil + 0.042, cz, f.turn);
+    planting(f, axis, a, end, soil + 0.042, parts, shadows);
+    shadows.pad(x, street, z, width, length, f.turn, 0.54, 0.48);
+  }
 }
 
 // The south podium is a continuous fluted wall with a recessed foot.

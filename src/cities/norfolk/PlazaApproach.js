@@ -122,8 +122,8 @@ function shoulder(a, b, c, d, count) {
 }
 
 // Carry the tangent at the south end of the crossing into the turn
-// towards Charlotte. The first five stones run past the stair apron.
-const stairBend = shoulder([-90.68, 65.86], [-88.56, 73.86], [-84.85, 85.8], [-82.54, 93.8], 17);
+// towards Charlotte. The first six stones run past the stair apron.
+const stairBend = shoulder([-91.02, 65.86], [-89.18, 73.86], [-84.85, 85.8], [-82.54, 93.8], 17);
 
 // Fold a shallow concrete channel against the curb face. Taper the
 // channel to a narrow end before each granite sill, leaving the ladder flush.
@@ -339,10 +339,18 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
 // Bute meets the grand stair obliquely. Follow the fan of the
 // five-lane road, leaving both ends of the marked crossing flush.
 function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, kerbs, road, mass) {
-  // Ease the carriageway into the dropped stones at the crossing.
-  // Cut the gutter and the asphalt from the same two shoulders.
-  const entry = shoulder([-94.26, 45.43], [-93.86, 49.17], [-93.19, 51.83], [-92.72, 54.75], 8);
-  const exit = shoulder([-91.84, 60.24], [-91.52, 62.24], [-91.21, 63.86], stairBend[0], 5);
+  // The crossing enters the north aisle of the grand stair. Project
+  // the cheek and the first divider to the road, keeping the full
+  // sill flush between the two eased shoulders.
+  const [toe, head] = plan.paths.find(p => p.id === 400696224).pts;
+  const stair = edgeFrame(head, toe);
+  const rake = (head[1] - toe[1]) / (head[0] - toe[0]);
+  const stairLine = (x, offset) => {
+    const [a, b] = stair.point(0, offset);
+    return [x, b + (x - a) * rake];
+  };
+  const entry = shoulder([-94.26, 45.43], [-93.81, 49.17], [-93.55, 52.2], stairLine(-93.07, -10.44), 8);
+  const exit = shoulder(stairLine(-92.18, -5), [-91.87, 62.56], [-91.4, 64.21], stairBend[0], 5);
   const approach = [...entry, ...exit];
   const bank = terraceCurb(approach);
   // Finish on the same normal as the next length of gutter.
@@ -359,12 +367,10 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
   stairGutter(mass, [...south, ...turn.slice(1)]);
 
   // Cut a full-width stone forecourt between the mapped sidewalk
-  // and the clay margin. The three bays splay independently around
-  // the bend. Only the middle one reaches over the lowered kerb.
+  // and the clay margin. The bays splay independently around the
+  // bend. Only the crossing reaches over the lowered kerb.
   const walk = plan.paths.find(p => p.id === 400696218);
   const back = walk.pts.slice(5, 10);
-  const [toe, head] = plan.paths.find(p => p.id === 400696224).pts;
-  const rake = (head[1] - toe[1]) / (head[0] - toe[0]);
   // Project each sidewalk segment onto the same axis as the forecourt
   // joints. Intersect at the outer edge, including the normal offset.
   const verge = back.slice(1).map(([c, e], i) => {
@@ -401,7 +407,19 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
   // short of the tree well and let the brick continue around it.
   apron(north.slice(-6), 5);
   apron([north.at(-1), south[0]], 4, true);
-  apron([...south, ...turn.slice(1, 6)], 11);
+  // Cut the long southern fan on the line of the second divider.
+  // Both bays meet the same station, including the soldier courses.
+  const fan = [...south, ...turn.slice(1, 7)];
+  const distance = at => {
+    const [x, z] = at(0.52);
+    return z - stairLine(x, 5)[1];
+  };
+  const split = fan.findIndex(at => distance(at) >= 0);
+  const a = fan[split - 1], b = fan[split];
+  const fraction = -distance(a) / (distance(b) - distance(a));
+  const joint = d => a(d).map((v, k) => v + fraction * (b(d)[k] - v));
+  apron([...fan.slice(0, split), joint], 8);
+  apron([joint, ...fan.slice(split)], 4);
   // The mapped link splits mid-lane. Run a single ladder between
   // the Bute gutters with flags cut to the two sidewalk tangents.
   const axis = edgeFrame([-120.74, 43.91], [-119.06, 51.32]);
@@ -461,7 +479,7 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
   }
   // Stop the northbound lanes short of the walk and leave the
   // turning pocket on the far side of the double yellow lines.
-  bars.ribbon([[-98.73, 61.57], [-92.32, 61.16]], 0.38, false);
+  bars.ribbon([[-98.73, 62.04], [-92.98, 61.66]], 0.38, false);
   // Carry the Bute gutters all the way to the two crossing heads.
   // The curb drops on the straight beside each ramp. Keep the arc
   // at full height through the joins with the avenue.
