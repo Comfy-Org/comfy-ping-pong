@@ -3875,6 +3875,52 @@ test('compact union keeps camera and sun ranges once in source order as either f
   assert.deepEqual(index.array, geometry.index.array);
 });
 
+test('compact union trims each pass after removing interior gaps without another upload', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const { geometry, sizes, right } = separatedWalls(2);
+  // Two camera faces, a long gap, then two light faces. Make the last
+  // pair a single range to exercise unequal lengths in the packed index.
+  geometry.index.array.set([0, 1, 2], 3);
+  geometry.index.array.set([3, 4, 5], right + 3);
+  sizes.splice(-2, 2, 2);
+  const mesh = new Mesh(geometry);
+  mesh.castShadow = light.castShadow = true;
+  chunks.addStatic('walls', mesh, { cullRanges: 'compactUnion', rangeSize: sizes });
+  const { drawRange, index } = mesh.geometry;
+  const stop = chunks.watch(scene, camera, light);
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true } };
+  function frame(x, sun, viewStart, sunStart) {
+    camera.position.set(x, 0, 5);
+    camera.updateMatrixWorld();
+    aimSun(light, sun);
+    scene.onBeforeRender(renderer, scene, camera);
+    const union = { ...drawRange }, version = index.version;
+    const cut = start => start == null ? { start: index.count + 1, count: 0 } : { start, count: 6 };
+    mesh.onBeforeShadow(renderer, mesh, camera, light.shadow.camera);
+    assert.deepEqual(drawRange, cut(sunStart));
+    mesh.onAfterShadow(renderer, mesh, camera, light.shadow.camera);
+    assert.deepEqual(drawRange, union);
+    mesh.onBeforeRender(renderer, scene, camera);
+    assert.deepEqual(drawRange, cut(viewStart));
+    mesh.onAfterRender(renderer, scene, camera);
+    assert.deepEqual(drawRange, union);
+    assert.equal(index.version, version);
+  }
+  frame(0, 10, 0, 6);
+  // Three moves the light after preparation into the discarded middle.
+  aimSun(light, 30);
+  mesh.onBeforeShadow(renderer, mesh, camera, light.shadow.camera);
+  assert.deepEqual(drawRange, { start: index.count + 1, count: 0 });
+  mesh.onAfterShadow(renderer, mesh, camera, light.shadow.camera);
+  assert.deepEqual(drawRange, { start: 0, count: 12 });
+  frame(0, 10, 0, 6);
+  frame(10, 0, 6, 0);
+  frame(10, 80, 0, null);
+  frame(80, 10, null, 0);
+  stop();
+});
+
 test('compact union inherits camera and light planes independently across blocks and a short tail', () => {
   const chunks = new CityChunks(new Group(), []);
   const vertices = [], boxes = [];

@@ -304,14 +304,13 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   setWindow(geometry, start, drawRange.count);
   // Each level covers every range, including the short final run. Use
   // the coarsest available boxes to get the same world-space extrema.
-  const groups = runBounds(boxes, compact ? COMPACT_RUN : RANGES_PER_RUN);
+  const runSize = compact ? COMPACT_RUN : RANGES_PER_RUN;
+  const blockSize = compact ? COMPACT_BLOCK : RANGES_PER_BLOCK;
+  const groups = runBounds(boxes, runSize);
   const blocks = runBounds(groups, compact ? COMPACT_RUNS_PER_BLOCK : RUNS_PER_BLOCK);
   const bounds = new Box3();
   for (const box of blocks.length ? blocks : groups.length ? groups : boxes) bounds.union(box);
-  if (compact) {
-    const update = compactDraw(geometry, { bounds, boxes, groups, blocks, offsets }, start, end, step, indices, lod);
-    return { bounds, geometry, update };
-  }
+  const pack = compact && compactDraw(geometry, { bounds, boxes, groups, blocks, offsets }, start, end, step, indices, lod);
 
   // A single material can draw disjoint sections of the same static index.
   // Keep small batches and meshes with custom pass hooks on the single draw.
@@ -374,13 +373,13 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     i += direction;
     let blockEnd = i;
     while (i !== stop) {
-      const group = Math.floor(i / RANGES_PER_RUN);
-      const next = nextBoundary(group, RANGES_PER_RUN, stop, direction);
+      const group = Math.floor(i / runSize);
+      const next = nextBoundary(group, runSize, stop, direction);
       // A clipped window can leave just one run in a block or one range
       // in a run. The parent test cannot save any work in either case.
       if (blocks.length && i === blockEnd) {
-        const block = Math.floor(i / RANGES_PER_BLOCK);
-        blockEnd = nextBoundary(block, RANGES_PER_BLOCK, stop, direction);
+        const block = Math.floor(i / blockSize);
+        blockEnd = nextBoundary(block, blockSize, stop, direction);
         if (blockEnd !== next && !hit(blocks[block], view, shadow)) {
           i = blockEnd;
           continue;
@@ -401,6 +400,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   // is too small to justify a separate draw. Reuse the same group records
   // as the camera moves. Three intersects each with the live drawRange.
   function boundary(i) {
+    if (pack) return pack.boundary(i);
     return offsets ? offsets[i] : Math.min(end, start + i * step);
   }
   function splitPages(view, shadow) {
@@ -499,17 +499,25 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     setWindow(geometry, renderer?.isWebGLRenderer ? capacity + 1 : boundary(edge), 0);
   }
   function drawCut(renderer, first, last) {
-    if (first === last) emptyDraw(renderer, hi);
-    else draw(first, last);
+    if (first !== last) {
+      draw(first, last);
+      // A moved light can land entirely inside a gap removed at update.
+      if (geometry.drawRange.count) return;
+    }
+    emptyDraw(renderer, hi);
   }
   function draw(lo, hi) {
     const first = boundary(lo);
     setWindow(geometry, first, boundary(hi) - first);
   }
-  function update(view, shadow, pass) {
+  function update(view, shadow, pass, camera) {
     // A mixed group can contain both a solid frame and non-casting glass.
     if (pass?.castersOnly && !mesh.castShadow) shadow = null;
-    watched = shadow && pass;
+    watched = view && shadow && pass;
+    if (pack && !watched) {
+      preparedView = undefined;
+      return pack.update(view, shadow, pass, camera);
+    }
     if (!view) {
       preparedView = undefined;
       if (pages) {
@@ -532,6 +540,18 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     // Changing castShadow or the shadow map type can switch a mesh between
     // camera-only and union draws even when both frustums stay fixed.
     const revision = pass?.view === view ? (shadow ? pass.visibilityRevision : pass.viewRevision) : undefined;
+    if (pack) {
+      // Search in source order, then translate each pass's endpoints
+      // into the shared compact index. Other passes see the full union.
+      lo = 0;
+      hi = boxes.length;
+      if (revision === undefined || view !== preparedView || revision !== preparedRevision) {
+        cameraLo = sunLo = undefined;
+        preparedView = view;
+        preparedRevision = revision;
+      }
+      return pack.update(view, shadow, pass, camera);
+    }
     if (revision === undefined || view !== preparedView || revision !== preparedRevision || !!shadow !== hadShadow) {
       // Each cut stays inside the new union when only the other view moves.
       // Only shadow unions store visibilityRevision.
@@ -699,8 +719,24 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
   let destinations, validSlots = boxes.length;
   // Tiered ranges also depend on camera position.
   // A manual update or reset must invalidate the previous packed order.
-  let packedView, packedShadow, packedRevision, packedCount;
-  return (view, shadow, pass, camera) => {
+  let packedView, packedShadow, packedRevision, packedCount, packedSlots;
+
+  // Slot + skipped ranges is the original source range. Find the first
+  // retained slot at or beyond a cut, including cuts in a removed gap.
+  function boundary(i) {
+    if (!i) return start;
+    if (i === boxes.length) return start + packedCount;
+    let low = 0, high = packedSlots;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (mid + (offsets?.[mid] ?? 0) < i) low = mid + 1;
+      else high = mid;
+    }
+    if (low === packedSlots) return start + packedCount;
+    return destinations?.[low] ?? boundaries?.[low] ?? start + low * step;
+  }
+
+  function update(view, shadow, pass, camera) {
     const revision = view && pass?.view === view
       ? (shadow ? pass.visibilityRevision : tiers ? pass.cameraChangedAt : pass.viewRevision) : undefined;
     if (revision !== undefined && view === packedView && shadow === packedShadow && revision === packedRevision) {
@@ -800,7 +836,9 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
     packedShadow = revision === undefined ? undefined : shadow;
     packedRevision = revision;
     packedCount = view ? next - start : count;
+    packedSlots = slot;
     setWindow(geometry, start, packedCount);
     return slot > 0;
-  };
+  }
+  return { update, boundary };
 }
