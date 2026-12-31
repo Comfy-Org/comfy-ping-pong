@@ -202,55 +202,72 @@ export function assemblyCourt({ pts, width }, { brick, walks, stalls, downtown, 
     return a.map((v, j) => (1 - t) ** 2 * v + 2 * t * (1 - t) * b[j] + t * t * c[j]);
   });
   const [x, z] = pts[3];
-  // Narrow the one-way aisle along the south wall of 425. Run the
-  // stripe ends up to the turning apron, clear of the station walk.
-  const north = [[x, z - half], [-128.4, 199.28], [-121.5, 200.5],
-    ...turn([-108, 200.5], [-101, 200.5], [-98.1, 201.48]),
-    ...turn([-96.7, 202.31], [-93.43, 204.14], [-93.41, 200.41])];
-  const south = [[x, z + half], ...turn([-108, 205.45], [-102, 205.53], [-97.3, 206.29]),
-    ...turn([-96.9, 206.36], [-93.31, 206.98], [-93.29, 208.55])];
-  roadway.shape([...north, [-92.45, 200.41], pts[0], ...south.slice().reverse()]);
-  // Both returns follow the bank up to the scored walk. Drop the
-  // last units before the crossing, leaving a flat concrete throat.
-  for (const [bank, side] of [[north.slice(3), -1], [south.slice(1), 1]]) {
-    kerbs.ribbon(bank, 0.49, false);
-    const bend = bank.filter(([u]) => u < -95.4);
-    sidewalkCurb(mass, bend.map(([u, v]) => d => [u, v + side * d]), 0.3);
-  }
-  // Flare the through-walk into both returns of the driveway.
-  walks.shape([[-95.16, 194.28], [-93.62, 194.28], [-93.57, 212], [-95.08, 212],
-    [-95.08, 208.76], [-97.1, 207.32], [-95.09, 206.7], [-95.12, 203.17], [-96.7, 202.31],
-    [-95.15, 201.86]]);
-  panels(downtown, [[-94.39, 194.28], [-94.26, 207.55]], 1.54);
-  // Seven short bays between the pedestrian return and the aisle.
-  // Stop the raised curb at both ends of the brick apron.
+  // Follow the back of all seven stalls, then take the curb around
+  // the end of the row into the drive. The two tangencies leave the
+  // whole long side of the parking bank open to the aisle.
+  const north = [];
   for (let i = 0; i <= 7; i++) {
     const u = -120.8 + 2.81 * i;
+    north.push([u, 196.12]);
     stalls.ribbon([[u, 196.12], [u, 200.43]], 0.105, false);
   }
-  const edge = [[-120.8, 195.97], [-101.13, 195.97], [-99.82, 196.19],
-    [-98.94, 196.79], [-98.38, 197.72], [-98.23, 198.94]];
-  brick.shape([[-121.8, 194.28], ...edge, [-98.23, 201.55], [-95, 203.05], [-95, 194.28]]);
-  kerbs.ribbon(edge, 0.44, false);
-  sidewalkCurb(mass, edge.map(([u, v], i) => {
-    const a = Math.max(0, i - 1) * Math.PI / 8;
-    return d => [u + (d - 0.15) * Math.sin(a), v - (d - 0.15) * Math.cos(a)];
-  }), 0.3);
+  for (let i = 1; i <= 12; i++) {
+    const a = i * Math.PI / 24;
+    north.push([-101.13 + 2.75 * Math.sin(a), 198.87 - 2.75 * Math.cos(a)]);
+  }
+  const nose = [...turn([-98.38, 200.18], [-98.38, 201.54], [-97.02, 201.54]),
+    ...turn([-97.02, 201.54], [-95.96, 201.54], [-95.12, 200.58]).slice(1)];
+  north.push(...nose);
+  // Keep the return of the service aisle outside the entire 1.46 m
+  // walkway, including the inner edge of its 0.31 m curb.
+  const bankX = -109.71;
+  const south = [...turn([bankX, 205.45], [-103, 205.45], [-99.17, 206.04]),
+    ...turn([-99.17, 206.04], [-96.53, 206.45], [-95.12, 207.02]).slice(1)];
+  // The lane draws after the parking paint. Start the asphalt at
+  // the stripe ends and let the lot surface run up to the curved curb.
+  roadway.shape([[x, z - half], [-128.4, 199.28], [-121.5, 200.5], [-101.03, 200.5],
+    ...nose, ...south.slice().reverse(), [x, z + half]]);
+  brick.shape([[-121.8, 194.28], ...north, [-95, 194.28]]);
+
+  // Drop both returns before the north-south walk. Trace the gutter
+  // on the road side of the same stones, including the flush ends.
+  for (const [edge, side] of [[north, -1], [south, 1]]) {
+    const stones = edge.map(([u, v], i) => {
+      const [a, b] = edge[Math.max(0, i - 1)], [c, e] = edge[Math.min(i + 1, edge.length - 1)];
+      const scale = side / Math.hypot(c - a, e - b);
+      return d => [u - (e - b) * d * scale, v + (c - a) * d * scale];
+    });
+    const raised = stones.slice(0, -4), low = stones.slice(-5);
+    sidewalkCurb(mass, raised, 0.3);
+    if (side < 0) {
+      raised.reverse();
+      low.reverse();
+    }
+    stationGutter(raised, mass);
+    stationReturn(mass, low.map(at => at(0)), low.map(at => at(0.23)), -1);
+    kerbs.ribbon(edge, 0.49, false);
+  }
+  // Fan the flush crossing from the last stones to the through walk.
+  // Both triangular wings stop on the same curves as the asphalt.
+  walks.shape([[-95.16, 194.28], [-93.62, 194.28], [-93.57, 212], [-95.08, 212],
+    [-95.08, 208.76], [-97.1, 207.32], ...south.slice(-5),
+    ...north.slice(-5).reverse(), [-95.15, 199.1]]);
+  panels(downtown, [[-94.39, 194.28], [-94.26, 207.55]], 1.54);
   // Wrap the apron behind the stepped warehouse. The two parking
   // aisles stay connected through the open service court.
-  brick.shape([[-117.96, 204.95], [-95.1, 205.9], [-95.12, 209.3], [-107.3, 209.3],
+  brick.shape([[-117.96, 204.95], ...south, [-95.12, 209.3], [-107.3, 209.3],
     [-107.4, 226], [-117.5, 226.1], [-117.48, 233.77], [-140, 233.74], [-140, 227.46],
     [-130.13, 227.42], [-130.18, 219], [-121.37, 210]]);
   // Turn before the second setback. Do not round across the
   // right angle of the building or the strip beside the back doors.
   const inner = turn([-124.9, 222.28], [-116.1, 217.96], [-116.1, 214.6]);
-  const outer = turn([-109.63, 216.1], [-109.63, 223.78], [-119.87, 223.78]);
+  const outer = turn([bankX, 216.1], [bankX, 223.78], [-119.87, 223.78]);
   const exit = turn([-119.87, 224], [-119.87, 229.6], [-127, 229.6]);
-  roadway.shape([[-130.61, 223.63], ...inner, [-116.1, 205.23], [-109.63, 205.23],
+  roadway.shape([[-130.61, 223.63], ...inner, [-116.1, 205.23], [bankX, 205.23],
     ...outer, ...exit, [-130.61, 229.6]]);
   // Sweep the granite round both bends, dropping the ends at the
   // service crossing. Leave the full width of the walk at the doors.
-  for (const edge of [[[-109.63, 209.31], ...outer], [...exit.slice(3), [-129.6, 229.6]]]) {
+  for (const edge of [[[bankX, 209.31], ...outer], [...exit.slice(3), [-129.6, 229.6]]]) {
     kerbs.ribbon(edge, 0.56, false);
     banks(mass, borders, edge, 0, [1]);
   }
