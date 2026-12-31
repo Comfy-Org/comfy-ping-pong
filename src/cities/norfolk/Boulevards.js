@@ -593,8 +593,8 @@ export function boulevards(plan, plaza) {
   // The mapped sidewalk crosses the mouth of Posey Lane as one way.
   // End the paving and the soldier courses at the two curb ramps.
   const paved = plan.paths.flatMap(p => {
-    // The tower link spans Atlantic above the traffic lanes.
-    if (p.id === 408470350) return [];
+    // The hotel and tower links span Main and Atlantic above traffic.
+    if (p.id === 408470349 || p.id === 408470350) return [];
     // YoungWalks follows the turn into Olney, clear of the gutter.
     if (p.id === 1304456983) return [];
     // The last three legs turn onto the brick walk at Town Point Center.

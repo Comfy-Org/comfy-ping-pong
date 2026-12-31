@@ -227,14 +227,17 @@ export function libraryWalk(plan, avenues, mass, kerbs, asphalt) {
   asphalt.shape([...turn, [19.17, 841.2], [32.13, 836.15], [28.21, 824.35]]);
   walks.shape([...turn, [14, 830], [13, 828], [19, 819]]);
   curb(turn.slice(2, 7), -1);
-  const main = [[-97, 857.95], [-76.8, 858.16], [-72.08, 858.15], [-61.24, 858.19],
-    [-44.98, 856.12], [-31.98, 853.42], [-20.62, 849.81], [-16, 848.29],
-    [-9.91, 845.22], turn.at(-1)];
+  // The link to the hotel is overhead. Ease the continuous granite
+  // bank under the span as the carriageway widens towards Atlantic.
+  const main = [[-97, 857.95], [-76.8, 858.16], [-72.08, 858.15], [-63.1, 858.14],
+    [-59.4, 857.99], [-45.9, 856.3], [-42.6, 855.76], [-34.12, 853.96],
+    [-29.94, 852.85], [-22.28, 850.41], [-18.09, 848.76], [-12.55, 846.32],
+    [-8.91, 844.9], turn.at(-1)];
   brick.shape([...main, [23.84, 822.63], [13, 821], [-52.12, 849.44], [-97, 851.45]]);
   curb(main.slice(0, 2), 1);
-  curb(main.slice(2, 7), 1);
-  curb(main.slice(7), 1);
-  asphalt.shape([...main.slice(5), [19.17, 841.2], [-8.15, 850.24], [-30.99, 857.54]]);
+  curb(main.slice(2), 1);
+  asphalt.shape([...main.slice(2), [19.17, 841.2], [-8.15, 850.24], [-30.99, 857.54],
+    [-44.24, 860.32], [-60.89, 862.45], [-72.08, 862.42]]);
   // Ease the walk out at the west end of the garage where the
   // facade steps across the straight survey chord.
   const shopWalk = [[15.42, 830.84], [-23.6, 845.63], [-43.23, 853.08], [-52.46, 855.18],
