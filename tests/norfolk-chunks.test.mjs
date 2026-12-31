@@ -15,6 +15,7 @@ import { Shadows } from '../src/cities/norfolk/Shadows.js';
 import { AvenueSlabs, sidewalkSites } from '../src/cities/norfolk/props/BrambletonWalk.js';
 import { casting, indexedCasting } from '../src/cities/norfolk/props/Casting.js';
 import { GreenPaving } from '../src/cities/norfolk/props/GreenPaving.js';
+import { LotPaving } from '../src/cities/norfolk/props/LotPaving.js';
 import { marketDetails } from '../src/cities/norfolk/props/MarketCourt.js';
 import { stationLamps } from '../src/cities/norfolk/props/MonticelloLamps.js';
 import { stationSeats } from '../src/cities/norfolk/props/MonticelloSeats.js';
@@ -1039,7 +1040,10 @@ test('Granby and Brambleton collect frontage panels before installation and trim
   assert.equal(group.getObjectByName('Granby cast panels').geometry.drawRange.count, 12);
   chunks.update(position, view, shadow);
   assert.ok(fronts.visible && fronts.children.every(mesh => mesh.visible));
-  for (const mesh of fronts.children) assert.equal(mesh.geometry.drawRange.count, 6);
+  for (const mesh of fronts.children) {
+    assert.equal(mesh.geometry.drawRange.count, 6);
+    assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count);
+  }
 });
 
 test('downtown landmarks share one download and keep separate glazing and granite draws', async t => {
@@ -1425,7 +1429,7 @@ test('surface cars share the parking download and keep wheel detail across camer
 
   const lot = ({ x, z }) => new Box3(new Vector3(x - 3, -2, z - 3), new Vector3(x + 3, 1, z + 3));
   const west = lot(bays[0]), east = lot(bays[1]);
-  for (const [height, expected] of [[0, near], [230, near], [235, far], [210, far], [205, near]]) {
+  for (const [height, expected] of [[0, near], [90, near], [95, far], [70, far], [65, near]]) {
     chunks.update({ ...bays[0], y: wheels.boundingBox.max.y + height }, west);
     assert.equal(wheels.count, 4);
     assert.ok(wheels.geometry === expected, `wheel tier at ${height} m`);
@@ -1445,6 +1449,7 @@ test('parking surface layers preserve lot boundaries, textured bays and stripe o
   const sources = await Promise.all(ids.map(id => chunks.prefetchId(id)));
   assert.equal(new Set(sources).size, 1);
   assert.equal(street._laid, 5);
+  const source = t.mock.method(LotPaving.prototype, 'geometry');
   const { group: base, sizes } = await chunks.preloadId('parking-areas');
   const footprints = plan.areas.filter(area => area.kind === 'parking');
   assert.deepEqual(sizes, footprints.map(a => new Flat().shape(a.ring, a.holes).at.length / 9));
@@ -1460,11 +1465,21 @@ test('parking surface layers preserve lot boundaries, textured bays and stripe o
     assert.ok(chunks.chunks.get(ids[i]).box.containsBox(new Box3().setFromObject(mesh)));
   }
   const lot = new Box3(new Vector3(-338, -2, 2), new Vector3(-332, 0, 8));
-  checkPavingTiers(chunks, base, lot);
-  // Each bay already reuses both corners of its diagonal at mid detail.
-  checkPavingTiers(chunks, asphalt, lot, { reuseMid: true });
-  assert.equal(asphalt.geometry.drawRange.count % 6, 0);
-  checkPavingTiers(chunks, stripes, lot);
+  // Every bay shares its diagonal, including near the camera. Expanding
+  // the index must recover the original texture coordinates at every seam.
+  const original = source.mock.calls[0].result, geometry = asphalt.geometry;
+  assert.ok(geometry.attributes.position.count <= geometry.index.count * 2 / 3);
+  const expanded = geometry.toNonIndexed();
+  for (const [name, attr] of Object.entries(original.attributes)) {
+    assert.deepEqual(expanded.attributes[name].array, attr.array, name);
+  }
+  const cuts = { midAt: 48, farAt: 128 };
+  checkPavingTiers(chunks, base, lot, cuts);
+  const { index, drawRange } = geometry;
+  assert.ok(drawRange.count && drawRange.count < index.count && drawRange.count % 6 === 0);
+  const version = index.version;
+  checkPavingTiers(chunks, stripes, lot, cuts);
+  assert.equal(index.version, version);
   const gap = new Box3(new Vector3(-1, -2, -1), new Vector3(1, 0, 1));
   chunks.update({ x: 0, z: 0 }, gap, lot);
   assert.ok(!base.visible && !asphalt.visible && !stripes.visible);
@@ -2110,6 +2125,9 @@ test('transit lanes compact independently of the two shelters and parked buses k
     assert.equal(await chunks.preloadId(key), result);
     assert.equal(street.colliders.length, count);
     assert.ok(chunks.chunks.get(key).box.containsBox(new Box3().setFromObject(result.group)));
+    assert.ok(chunks.chunks.get(key).compact);
+    const roof = result.group.getObjectByName('Silver canopy panels').geometry;
+    assert.ok(roof.index.count > roof.attributes.position.count);
   }
   const buses = chunks.get(island).group.children.filter(child => child.isLOD);
   assert.equal(buses.length, 2);

@@ -11,7 +11,7 @@ import { queueUpload, slotArray } from '../src/cities/shared/BufferUpdates.js';
 import { chunkTierMargin, compactLevels, levelAt, levelsThrough, staticMeshTiers } from '../src/cities/shared/DistanceLOD.js';
 import { ALL_PLANES, clipMask, runBounds } from '../src/cities/shared/RunBounds.js';
 import { staticInstances } from '../src/cities/shared/StaticInstances.js';
-import { nearbyPartRanges, nearbySegmentRanges, nearbyTriangleRanges, packedTriangleRanges, triangleRanges } from '../src/cities/shared/StaticRange.js';
+import { meshTriangleRanges, nearbyPartRanges, nearbySegmentRanges, nearbyTriangleRanges, packedTriangleRanges, triangleRanges } from '../src/cities/shared/StaticRange.js';
 
 const bounds = { minX: -100, maxX: 0, minZ: -1, maxZ: 1 };
 const at = x => ({ x, z: 0 });
@@ -3510,6 +3510,20 @@ test('nearby triangle ranges restart the count and distance anchor at either lim
   assert.deepEqual(nearbyTriangleRanges(xyz, 5), [3, 2, 3]);
   assert.deepEqual(nearbyTriangleRanges(xyz, 5, 2), [2, 2, 1, 2, 1]);
   for (const cap of [0, -1, 1.5, NaN]) assert.throws(() => nearbyTriangleRanges(xyz, 5, cap), RangeError);
+});
+
+test('indexed panels use triangle order for proximity and preserve complete parts', () => {
+  const xyz = [20, 0, 2].flatMap(x => [x, 0, 0, x + 1, 0, 0, x + 1, 1, 0, x, 1, 0]);
+  const indices = [4, 8, 0].flatMap(i => [i, i + 1, i + 2, i, i + 2, i + 3]);
+  const geometry = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(xyz, 3)).setIndex(indices);
+  const expanded = geometry.toNonIndexed();
+  const ranges = meshTriangleRanges(3, 4);
+  assert.deepEqual(ranges({ geometry }), [4, 2]);
+  assert.deepEqual(ranges({ geometry: expanded }), ranges({ geometry }));
+  const parts = { trianglesPerPart: 2, radius: 3 };
+  assert.deepEqual(nearbyPartRanges(xyz, parts, geometry.index.array), [4, 2]);
+  assert.deepEqual(nearbyPartRanges(xyz, { ...parts, maxParts: 1 }, indices), [2, 2, 2]);
+  assert.throws(() => nearbyPartRanges(xyz, parts, indices.slice(3)), RangeError);
 });
 
 test('proximity groups keep whole parts and cull against corners beyond the grouping radius', () => {

@@ -3,7 +3,7 @@ import { quality } from '../../render/Quality.js';
 import { indexStaticRanges } from '../shared/IndexedRanges.js';
 import { indexStaticTriangles } from '../shared/StaticTriangles.js';
 import { CityChunks } from '../shared/CityChunks.js';
-import { nearbyPartRanges, nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
+import { meshTriangleRanges, nearbyPartRanges, nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { streetShelterId, transitIslandId } from './TransitLayout.js';
 import { WALK } from './frame.js';
 import { STREET } from './landmarks/PodiumLevels.js';
@@ -40,12 +40,12 @@ function filteredProps(props, filter) {
 
 // Turned metal profiles lose only collapsed faces at mid. Keep the
 // original index up close and hold the compact one down to 20 m on return.
-const castingLOD = { ...midLOD, midAt: 32 };
+const castingLOD = { ...midLOD, midAt: 32, farAt: midLOD.midAt };
 // The station and park repeat dense castings along long runs. Reuse
 // corners sooner and cull shadow casters against the light independently.
 const castingRows = {
   cullInstances: 'separate',
-  instanceLOD: { ...avenueProps.instanceLOD, ...castingLOD, farAt: midLOD.midAt, distantAt: 160 },
+  instanceLOD: { ...avenueProps.instanceLOD, ...castingLOD, distantAt: 160 },
 };
 
 // The opal globes already share all reusable corners. Only the brass
@@ -118,16 +118,27 @@ function groundMesh(street, flat, material, name, tile = 1, y = STREET) {
   return mesh;
 }
 
+// Share identical corners before CityChunks packs the visible runs.
+// Only the direct panels are fixed. Nested vehicle LODs own their buffers.
+function packSurface(mesh) {
+  mesh.geometry = indexStaticTriangles(mesh.geometry, { wide: true });
+  return mesh;
+}
+
+function packPanels(group) {
+  for (const mesh of group.children) if (mesh.isMesh && !mesh.isInstancedMesh) packSurface(mesh);
+  return group;
+}
+
 // Collect in footprint order across all districts. Split at gaps between
 // blocks and cap dense runs without adding a draw per facade.
 function buildingSurface(id, name, material, bounds, radius = 16, load = loadBlocks, cullRanges = true) {
   return {
     id, bounds, load, cullRanges,
-    rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, radius, 24, geometry.index?.array),
+    rangeSize: meshTriangleRanges(radius, 24),
     build: (_, parts) => {
       if (parts.empty) return { group: new Group() };
-      const group = parts.mesh(material(), name);
-      group.geometry = indexStaticTriangles(group.geometry, { wide: true });
+      const group = packSurface(parts.mesh(material(), name));
       group.position.y = STREET;
       return { group };
     },
@@ -238,14 +249,13 @@ export function streetChunks(street, shadows, benches, mass) {
     return { group };
   }
   const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
-  const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, compact, rangeLOD, pack }) => ({
+  const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, rangeLOD, pack }) => ({
     id, load, bounds: { minY: y, maxY: y, ...bounds },
-    cameraOnly: true, rangeLOD, cullRanges: compact ? 'compact' : true,
-    rangeSize: ({ geometry }) => nearbyTriangleRanges(
-      geometry.attributes.position.array, radius, cap, geometry.index?.array),
+    cameraOnly: true, rangeLOD, cullRanges: 'compact',
+    rangeSize: meshTriangleRanges(radius, cap),
     build: (_, flat) => {
       const group = groundMesh(street, flat, material(), name, tile, y);
-      if (pack && group.isMesh) group.geometry = indexStaticTriangles(group.geometry, { wide: true });
+      if (pack && group.isMesh) packSurface(group);
       return { group };
     },
   });
@@ -255,19 +265,19 @@ export function streetChunks(street, shadows, benches, mass) {
   // A road batch spans the map. Choose detail per visible stretch while
   // retaining a single ordered draw for the kerbs and one for the asphalt.
   const rangeLOD = propLOD.instanceLOD;
-  const roadRanges = { radius: 12, cap: 24, compact: true, rangeLOD };
+  const roadRanges = { radius: 12, cap: 24, rangeLOD };
   // The courts feed several citywide layers. Limit each stretch to the
   // width of a small crossing and keep its own tier through camera turns.
-  const walkRanges = { radius: 6, cap: 24, compact: true, rangeLOD: { ...rangeLOD, midAt: 48, farAt: 128 } };
+  const walkRanges = { radius: 6, cap: 24, rangeLOD: { ...rangeLOD, midAt: 48, farAt: 128 } };
   const crossingRanges = { ...walkRanges, radius: 4, cap: 12 };
   // Paired paint triangles share their corners even at street level.
   // Pack once instead of remapping thousands of stripes on camera moves.
-  const paintRanges = { radius: 6, cap: 24, compact: true, pack: true };
+  const paintRanges = { radius: 6, cap: 24, pack: true };
   const roadBounds = { minX: -740, maxX: 848, minZ: -1476, maxZ: 1070 };
   // The rails turn at the plaza and continue past both boarding zones.
   // Split each parallel strip at bends and when it restarts at the far end.
   const trackBounds = { minX: -161, maxX: 86, minZ: 100, maxZ: 712 };
-  const trackRanges = { radius: 6, cap: 24, compact: true, rangeLOD };
+  const trackRanges = { radius: 6, cap: 24, rangeLOD };
   const landExtent = 3000;
   const courtLayer = pavingLayer(loadDowntown);
   const plazaLayer = pavingLayer(loadScope, 0);
@@ -280,12 +290,12 @@ export function streetChunks(street, shadows, benches, mass) {
   const shelter = (id, bounds) => ({
     id: `transit-shelter-${id}`, bounds,
     load: fittings.load,
-    cullRanges: true,
+    cullRanges: 'compactUnion',
     // Split canopy vaults at gaps and cap dense panel runs. The nested
     // buses keep their own distance tiers and hysteresis.
-    rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, 6, 64),
+    rangeSize: meshTriangleRanges(6, 64),
     build: ({ transitCenter }, glass) => ({
-      group: transitCenter(mass, building(id), glass, shadows, street.colliders),
+      group: packPanels(transitCenter(mass, building(id), glass, shadows, street.colliders)),
     }),
   });
   return new CityChunks(street.group, [
@@ -319,7 +329,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'transit-boarding',
       bounds: { minX: 287, maxX: 423, minZ: 76, maxZ: 156, minY: STREET, maxY: STREET },
       cameraOnly: true, cullRanges: 'compact',
-      rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, 11, 12),
+      rangeSize: meshTriangleRanges(11, 12),
       load: fittings.load,
       build: ({ transitAprons }, { avenues, roadway, kerbs, shrubs }) => {
         const { concrete, plates, paveIsland } = transitAprons(avenues, plan, roadway, kerbs, mass, shrubs, shadows);
@@ -399,7 +409,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'map-ground', load: loadDowntown,
       bounds: { minX: -landExtent, maxX: landExtent, minZ: -landExtent, maxZ: landExtent, minY: STREET, maxY: STREET },
       cameraOnly: true, cullRanges: 'compact', rangeLOD,
-      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 40, 8),
+      rangeSize: meshTriangleRanges(40, 8),
       build: ({ mapGround }) => {
         const group = new Group();
         mapGround(plan.areas, landExtent, (flat, material, name) => {
@@ -410,25 +420,25 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     // The small lawn can share its exact corners once at every distance.
     courtLayer('green-turf', 'MacArthur Green', plazaTurf, 96,
-      { minX: -71, maxX: 11, minZ: 283, maxZ: 372 }, { radius: 6, compact: true, pack: true }),
+      { minX: -71, maxX: 11, minZ: 283, maxZ: 372 }, { radius: 6, pack: true }),
     // Keep the indexed terrace borders and diagonal walk in paint order.
     // Limit a run to about one stone and its recessed sides.
     courtLayer('green-paths', 'MacArthur Green paths', greenAggregate, 3,
       { minX: -73, maxX: 13, minZ: 280, maxZ: 415, minY: -1.66, maxY: -1.61 },
-      { radius: 1, cap: 12, compact: true }),
+      { radius: 1, cap: 12 }),
     // Keep each broad apron together across its 17 m width. The Green
     // and the distant hotel court share a draw but use local walk tiers.
     courtLayer('green-terraces', 'MacArthur Green terraces', greenFlags, 4.8,
       { minX: -68, maxX: -8, minZ: -235, maxZ: 371 }, { ...walkRanges, radius: 18, cap: 6 }),
     courtLayer('brambleton-mosaic', 'Brambleton court mosaic', poolMosaic, 2.4,
-      { minX: -43, maxX: -15, minZ: -222, maxZ: -195 }, { radius: 0.5 }),
+      { minX: -43, maxX: -15, minZ: -222, maxZ: -195 }, { radius: 0.5, pack: true }),
     // The ramp and the narrower double stripe follow the same grade.
     // Compact the concrete pours and trim each pair of stripes separately.
     {
       id: 'scope-garage-ramp', load: loadBlocks,
       bounds: { minX: 37, maxX: 123, minZ: 3, maxZ: 30, minY: -3.1, maxY: STREET },
       cameraOnly: true, cullRanges: 'compact',
-      rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, 5, 20),
+      rangeSize: meshTriangleRanges(5, 20),
       build: (_, slab) => ({ group: groundMesh(street, slab, garageConcrete(), 'Scope garage ramp') }),
     },
     {
@@ -440,7 +450,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // The verge collects islands and courts far beyond the plaza itself.
     lawnLayer('scope-verge', 'Scope verge', greenTurf, 8,
       { minX: -610, maxX: 616, minZ: -606, maxZ: 1073 },
-      { radius: 16, cap: 48, compact: true, rangeLOD }),
+      { radius: 16, cap: 48, rangeLOD }),
     walkLayer('track-paving', 'Tide track paving', granbyPavers, 1.92, trackBounds, trackRanges),
     walkLayer('rail-grooves', 'Tide rail grooves', asphalt, 1, trackBounds, trackRanges),
     // Install the station while the shared paving and rail beds are open.
@@ -480,39 +490,39 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'parking-areas', load: fittings.load,
       bounds: { minX: -627, maxX: 806, minZ: -699, maxZ: 946, minY: STREET, maxY: STREET },
-      cameraOnly: true, cullRanges: 'compact', rangeLOD,
+      cameraOnly: true, cullRanges: 'compact', rangeLOD: walkRanges.rangeLOD,
       rangeSize: (_, { sizes }) => sizes,
       build: ({ parkingAreas }) => {
         const { flat, sizes } = parkingAreas(plan.areas);
         return { group: groundMesh(street, flat, lot(), 'car parks'), sizes };
       },
     },
-    // Each textured bay is a pair of triangles. Keep the two together
-    // and cull short rows independently of the instanced hardware.
+    // Each textured bay reuses both diagonal corners even up close.
+    // Pack once and cull whole bays independently of the hardware.
     {
       id: 'parking-fittings', load: fittings.load,
       bounds: { minX: -620, maxX: 620, minZ: -620, maxZ: 620, minY: STREET - 0.1, maxY: STREET + 7.5 },
-      cameraOnly: true, cullRanges: 'compact', rangeLOD,
+      cameraOnly: true, cullRanges: 'compact',
       rangeSize: ({ geometry }) => nearbyPartRanges(geometry.attributes.position.array,
-        { trianglesPerPart: 2, radius: 8, maxParts: 4 }),
+        { trianglesPerPart: 2, radius: 8, maxParts: 4 }, geometry.index?.array),
       instanceLOD: plantingLOD,
       build: ({ surfaceLots, paintBays }, { avenues, ...surfaces }) => {
         const { paving, fittings } = surfaceLots(plan, avenues, { ...surfaces, mass, shadows, colliders: street.colliders });
-        if (!paving.empty) fittings.add(groundMesh(street, paving, bayAsphalt(paintBays), 'Parking asphalt'));
+        if (!paving.empty) fittings.add(packSurface(groundMesh(street, paving, bayAsphalt(paintBays), 'Parking asphalt')));
         return { group: fittings };
       },
     },
     // Other streets contribute paint after the lot layout is complete.
     walkLayer('parking-stripes', 'Parking bays', parkingStripe, 1,
       { minX: -620, maxX: 620, minZ: -620, maxZ: 620 },
-      { radius: 8, cap: 16, compact: true, rangeLOD }),
+      { ...walkRanges, radius: 8, cap: 16 }),
     // Load with the lot fittings, but build after the facades so parked
     // bodies and contact shadows stay in order. The indexed wheel still
     // shares more corners at far. Distant would repeat the same indices.
     {
       id: 'parking-wheels',
       bounds: { minX: -620, maxX: 620, minZ: -620, maxZ: 620, minY: STREET - 0.01, maxY: STREET + 0.65 },
-      ...propLOD,
+      instanceLOD: castingLOD,
       cullInstances: 'separate',
       load: fittings.load,
       build: ({ parkInLots }, bays) => ({
@@ -546,8 +556,7 @@ export function streetChunks(street, shadows, benches, mass) {
       build: (_, shrubs) => {
         if (shrubs.empty) return { group: new Group() };
         const sizes = shrubs.list.map(g => (g.index?.count ?? g.attributes.position.count) / 3);
-        const group = shrubs.mesh(galleryShrubs(), 'Scope podium planting');
-        group.geometry = indexStaticTriangles(group.geometry, { wide: true });
+        const group = packSurface(shrubs.mesh(galleryShrubs(), 'Scope podium planting'));
         return { group, sizes };
       },
     },
@@ -557,7 +566,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'crossing-flags', load: loadBlocks, rangeLOD: walkRanges.rangeLOD,
       bounds: { minX: 65, maxX: 580, minZ: -380, maxZ: 380, minY: STREET - 0.1, maxY: STREET + 0.2 },
       cameraOnly: true, cullRanges: 'compact',
-      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 1, 64),
+      rangeSize: meshTriangleRanges(1, 64),
       build: ({ buildCrossingFlags }, paving) => buildCrossingFlags(paving),
     },
     // Covers, grates and warning plates extend beyond the walkable grid.
@@ -596,7 +605,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'waterfront-ground', load: loadRoads,
       bounds: { minX: -2742, maxX: 1941, minZ: -218, maxZ: 2924, minY: STREET - 0.01, maxY: STREET },
       cameraOnly: true, cullRanges: 'compact', rangeLOD,
-      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 12, 96),
+      rangeSize: meshTriangleRanges(12, 96),
       build: ({ watersideWaterfront }) => {
         const group = new Group();
         watersideWaterfront(mass, (flat, material, name, tile) => {
@@ -690,7 +699,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'tower-glass', load: loadBlocks,
       bounds: { minX: -660, maxX: 620, minZ: -640, maxZ: 1080, minY: -2, maxY: 100 },
       cameraOnly: true, cullRanges: 'compact',
-      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 6, 12, geometry.index?.array),
+      rangeSize: meshTriangleRanges(6, 12),
       build: ({ buildTowerGlass }, panes) => buildTowerGlass(panes),
     },
     // Split long harbour frontages and south-edge rows at shorter runs
@@ -699,7 +708,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'buildings', load: loadBlocks,
       bounds: { minX: -660, maxX: 630, minZ: -640, maxZ: 1080, minY: -5, maxY: 100 },
       cullRanges: 'paged',
-      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 16, 256, geometry.index?.array),
+      rangeSize: meshTriangleRanges(16, 256),
       build: ({ buildBlocks }, mass) => buildBlocks(mass),
     },
     {
@@ -721,24 +730,22 @@ export function streetChunks(street, shadows, benches, mass) {
         ? 2 : nearbyTriangleRanges(mesh.geometry.attributes.position.array, 8, 48, mesh.geometry.index?.array),
       build: (_, fronts) => {
         const shops = fronts.build(STREET);
-        for (const mesh of shops.group.children) {
-          mesh.geometry = indexStaticTriangles(mesh.geometry, { wide: true });
-        }
+        packPanels(shops.group);
         return shops;
       },
     },
     {
       id: 'brambleton-fronts', load: loadDowntown,
       bounds: { minX: -400, maxX: 450, minZ: -625, maxZ: 420, minY: -2, maxY: 24 },
-      cullRanges: true, rangeSize: 2,
-      build: (_, fronts) => ({ group: fronts.build(STREET) }),
+      cullRanges: 'compactUnion', rangeSize: 2,
+      build: (_, fronts) => ({ group: packPanels(fronts.build(STREET)) }),
     },
     church?.ring.length === 9 && {
       id: 'epworth-stone', load: loadDowntown,
       bounds: { minX: -291, maxX: -254, minZ: 232, maxZ: 264, minY: STREET, maxY: 32 },
       // Split at gaps between the nave, tower and turrets, in a single draw per pass.
       cullRanges: true,
-      rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, 6, 384),
+      rangeSize: meshTriangleRanges(6, 384),
       build: ({ buildEpworth }) => buildEpworth(mass, church, shadows),
     },
     school && {
@@ -794,7 +801,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'lamps-downtown',
       bounds: { minX: -175, maxX: -5, minZ: 285, maxZ: 405, minY: -2, maxY: 3 },
       ...streetRows,
-      instanceLOD: { ...castingLOD, farAt: midLOD.midAt, filter: lampHardware },
+      instanceLOD: { ...castingLOD, filter: lampHardware },
       build: ({ buildWatersideLamps }) => {
         const result = buildWatersideLamps(shadows);
         street.colliders.push(...result.colliders);
@@ -814,7 +821,7 @@ export function streetChunks(street, shadows, benches, mass) {
       // Split at gaps between Monticello planters. Cap dense runs within
       // each bed so the camera and sun can trim mulch below tall flowers.
       cullRanges: true,
-      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 2, 2048),
+      rangeSize: meshTriangleRanges(2, 2048),
       build: ({ buildTrees }) => {
         street.trees = buildTrees(street.treeSites(), street.podium?.groundAt, shadows);
         return street.trees;
