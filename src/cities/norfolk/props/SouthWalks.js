@@ -10,7 +10,7 @@ import { shopApron, southCorners } from './SouthCorners.js';
 import { banks, panels } from './WalkRuns.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { rowPlan, southRows } from '../landmarks/SouthEdge.js';
-import { longRows, monticelloRows, nicholsonPlan, nicholsonRows, salterPorches, salterRows, whitakerRows } from '../landmarks/NicholsonRows.js';
+import { longRows, monticelloRows, nicholsonPlan, nicholsonRows, salterPorches, salterRows, smithWalls, whitakerRows } from '../landmarks/NicholsonRows.js';
 import { setback } from '../landmarks/SouthStairs.js';
 import { boulevardRows } from '../landmarks/SouthRows.js';
 
@@ -102,10 +102,93 @@ function salterSide(walks, mass, { point, length }, run, id, side) {
   const lane = id === 407247186 && side === 3;
   walks.ribbon([run[0], a, b, run[1]], 1.35);
   if (!lane) courtFlags(mass, a, b, 1.35, 0, boulevard ? 8 : 0);
+  doorBranches(walks, point, pairs, split);
+}
+
+function doorBranches(walks, point, pairs, split) {
   for (const x of pairs) for (const t of [x - split, x + split]) {
     walks.ribbon([point(t), point(t, 4.6)], 1.35, false);
     walks.ribbon([point(t), point(t, 1.52)], 2.24, false);
   }
+}
+
+// Along Smith the footways terminate at the outer edge of the final
+// door pad. The street ends turn across the lawn to the recessed porch.
+// Keep the flags continuous to the crossing and the Olney corner.
+function smithCourt(walks, mass, walls, path, neighbour) {
+  const link = (a, b, width, start = 0, end = 0) => {
+    walks.ribbon([a, b], width, false);
+    courtFlags(mass, a, b, width, start, end);
+  };
+  const front = edgeFrame(walls[0], walls[1]);
+  const left = front.point(front.length + 4.6, 3), right = front.point(-4.6, 3);
+  for (const i of [1, 3]) {
+    const { point, length } = edgeFrame(walls[i], walls[(i + 1) % 4]);
+    const pairs = rowDoors(length), split = length / pairs.length * 0.18;
+    const trim = pairs[0] - split - 0.675;
+    const end = point(i === 1 ? length - trim : trim, 4.6);
+    link(i === 1 ? left : right, end, 1.35, 0.77);
+    doorBranches(walks, point, pairs, split);
+  }
+  const porch = d => front.point(front.length / 2, d);
+  // One skew flag at each tee joins the two different bearings.
+  // The branch off the long wall stops at the edge of that flag.
+  const tee = (a, b, c) => {
+    const incoming = edgeFrame(b, a), outgoing = edgeFrame(b, c);
+    const rim = d => {
+      const h = 0.77 - d;
+      return [incoming.point(h, -h), outgoing.point(h, h), outgoing.point(h, -h), incoming.point(h, h)];
+    };
+    mass.loft(rim(0.005), rim(0.017), 0, 0.014, FRONTAGE.precast, { cap: true });
+  };
+  const start = neighbour ?? path(1272271749)[0];
+  const finish = neighbour ? [343.44, -477.68] : path(1304480170).at(-1);
+  link(start, left, 1.54, neighbour ? 0 : 1.2, 0.77);
+  tee(start, left, right);
+  link(left, right, 1.54, 0.77, 0.77);
+  tee(left, right, finish);
+  link(right, finish, 1.54, 0.77, neighbour ? 1.2 : 1.65);
+  link(porch(0), porch(3), 1.64, 0.16, 0.77);
+  if (!neighbour) {
+    const olney = courtEdge(porch, 0, 3, path(1272271750).slice().reverse());
+    link(porch(3), olney, 1.64, 0.77);
+  }
+}
+
+// The shade trees in the housing authority's Young Terrace photograph
+// stand in grass outside the branch paths. Taper both lawns at the
+// survey edge instead of ending them on the last full-width pour.
+function smithGardens({ walks, grass, borders, trees, shadows }, mass, olney) {
+  const rim = x => [x, -Math.sqrt(619 ** 2 - x ** 2)];
+  grass.shape([[304, -470.32], [342.52, -472.4], [343.11, -482.26],
+    rim(335.15), rim(324.9), rim(312), [303, -530]]);
+  grass.shape([[360.9, -436.32], [369.17, -430.98], [398.8, -431.22],
+    [395, -459], rim(388), rim(377), rim(365), [351.26, -490]]);
+  const shade = [[315, -482], [310, -503], [338.35, -494.5, 0.72],
+    [358.88, -460, 0.72], [355.44, -479, 0.72], [386.8, -452], [383, -472]];
+  for (const [i, [x, z, radius = 0.94]] of shade.entries()) {
+    const at = [x, z];
+    turfWell(mass, shadows, at, radius);
+    trees.push({ at, id: 4072471670 + i, size: 0.93, clearance: 3.45, spreading: true });
+  }
+
+  // Wrap the gutter around the service lane, keeping the granite
+  // dropped across the entire crossing at the foot of the courts.
+  const bank = (points, raised = true) => {
+    banks(mass, borders, points, 0, [1], raised);
+    salterPans(mass, walks, borders.at(-1).stations, 1);
+  };
+  bank([[340.775, -472.307], [342.68, -472.41]]);
+  bank([[346.55, -472.57], [346.83, -472.87], [346.94, -473.32],
+    [346.96, -473.88], [346.577, -475.779], [340.947, -507.949]]);
+  bank([[345.403, -511.55], [351.503, -476.64], [352.62, -470.66]]);
+  // The mapped sidewalk grazes the road through the Olney bend.
+  // Keep the channel flush until there is room for a raised return.
+  const bend = [];
+  banks(mass, bend, [...olney.pts.slice(0, 7), [380.95, -425.53]], olney.width, [1], false);
+  const edge = bend[0].stations.map(at => at(0));
+  bank([[352.62, -470.66], [354.565, -465.636], [356.105, -455.736], ...edge.slice(0, 7)], false);
+  bank(edge.slice(6));
 }
 
 // Meet the short gable porches at the centre of the cross walk. The
@@ -228,9 +311,15 @@ function avenueLinks(courts, { walks, grass, path, lane, mass }) {
 function courts(buildings, grass, walks, mass, nicholson, eastWalk, path) {
   const ends = new Map(), diagonal = new Map(), opposite = {};
   const salterEnds = { branches: [] };
-  let whitaker, eastGarden;
+  let whitaker, eastGarden, smithWest;
   for (const b of buildings) {
     if (!southRows.has(b.id)) continue;
+    const smith = smithWalls(b.id, b.ring);
+    if (smith) {
+      if (b.id === 407247167) smithWest = smith;
+      else smithCourt(walks, mass, smith, path);
+      continue;
+    }
     const ring = rowPlan(b.ring);
     const entry = [];
     const rank = longRows.get(b.id);
@@ -307,8 +396,9 @@ function courts(buildings, grass, walks, mass, nicholson, eastWalk, path) {
   link(nicholsonRows, [121.43, -470.92]);
   link(boulevardRows, [122, -572]);
   const south = link([407246949, 407247041, 407247131, 407247194], [223.26, -558.25]);
-  const gardens = { west: south, east: eastGarden, hall: link(whitakerRows).slice(3, 5) };
-  link([407247154], [413.42, -434.64]);
+  const crossWalk = link(whitakerRows);
+  smithCourt(walks, mass, smithWest, path, crossWalk.at(-1));
+  const gardens = { west: south, east: eastGarden, hall: crossWalk.slice(3, 5) };
   grass.shape([[-9, -434], [9, -376], [123, -394], [118, -457], [69, -452], [14, -441]]);
   grass.shape([[1, -453], [-1, -522], [105, -536], [121, -469]]);
   grass.shape([[131, -469], [121, -537], [287, -539], [340, -480], [338, -473],
@@ -516,6 +606,7 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   pave(path(407836641));
   grass.shape([[143, -394], [146, -435], [169, -458], [217, -460], [227, -405]]);
   brick.shape([[140, -393], [146, -389], [220, -401], [224, -416], [156, -407]]);
+  smithGardens({ walks, grass, borders, trees, shadows }, mass, roads.get(20613450));
   const treeStart = trees.length;
   southCorners(plan, { trees, grass, brick, roads, path, pave, curb, drive });
   // The housing authority photograph shows bare soil tapering out
