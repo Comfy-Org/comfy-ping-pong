@@ -36,14 +36,15 @@ export function podiumRanges(group) {
     // Take two radial sections per range and split at the gap between
     // each exhibition column and the next canopy shell.
     if (material === shell) return nearbyTriangleRanges(xyz, 10, 212);
-    if (grouped.has(material)) return nearbyTriangleRanges(xyz, 20);
+    // Split the folded walls and coping at returns within a landing.
+    if (grouped.has(material)) return nearbyTriangleRanges(xyz, 8, 96);
     return stairs.get(material) ?? 128;
   });
 }
 
 export function gardenRanges(gardens) {
   // Split at gaps between planting beds and tree wells. Cap dense
-  // foliage runs at 288 triangles.
+  // foliage runs at 144 triangles.
   const groupedSurfaces = new Set([
     surface.concrete(), surface.bronze(),
     surface.ribbed(), surface.galleryShrubs(), surface.planting(), surface.planterFinish(),
@@ -94,9 +95,9 @@ export function gardenRanges(gardens) {
       if (material === fascia) return nearbyPartRanges(xyz, {
         trianglesPerPart: 8, radius: 2 * SEAT_PITCH, maxParts: 12,
       });
-      if (material === terrace) return nearbyTriangleRanges(xyz, 26, 240);
+      if (material === terrace) return nearbyTriangleRanges(xyz, 6, 96);
       // Cap granite basin and wall runs at 96 triangles, the size of one pool nozzle.
-      if (material === granite) return nearbyTriangleRanges(xyz, 26, 96);
+      if (material === granite) return nearbyTriangleRanges(xyz, 6, 96);
       // Split the white water at gaps between jets without reordering transparent faces.
       if (material === froth) return nearbyTriangleRanges(xyz, 15);
       // Four rows of six quads per range keep each jet's three fans separate.
@@ -104,7 +105,7 @@ export function gardenRanges(gardens) {
       // Three runs cover the mount and cleats. Keep the shaft and finial
       // together, then split at the jump down to the next pole's base.
       if (material === flagpoles) return nearbyTriangleRanges(xyz, 10.8, 104);
-      return groupedSurfaces.has(material) ? nearbyTriangleRanges(xyz, 6, 288) : 36;
+      return groupedSurfaces.has(material) ? nearbyTriangleRanges(xyz, 3, 144) : 36;
     }),
   };
 }

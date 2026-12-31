@@ -315,7 +315,7 @@ export function buildPodium(plaza, paths, hall, shadows) {
       charlotteWall(parts, point, first, last - first, turn, STREET, shadows);
     } else parapet(parts, point, first, last - first, turn, STREET);
   }
-  group.add(parts.border.mesh(planterFinish(), 'Charlotte planting borders'),
+  group.add(parts.border.mesh(planterFinish(), 'Podium planting borders'),
     parts.flags.mesh(landingStone(), 'Plaza stair terraces'),
     stone.mesh(concrete(), 'Plaza cast piers and fascia'),
     rails.mesh(bronze(), 'Podium handrails'), walls.mesh(ribbed(), 'Plaza retaining walls'),
