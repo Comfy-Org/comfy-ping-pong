@@ -26,6 +26,9 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * It leaves first sight, loading, visibility and instanceLOD margins unchanged.
  * Loaded groups stay resident for backtracking. Keep collision data independent
  * of visibility. Supply minY/maxY too for optional camera + shadow frustum tests.
+ * Pass { shareLoads: true } as the third constructor argument when load
+ * functions are pure module imports. Entries using the same function share
+ * one request per manifest, including retries. Builds stay independent.
  * For layers that never cast shadows, cameraOnly: true skips the sun test.
  * For static opaque instances, cullInstances: true also filters individual
  * instances against both frustums (see StaticInstances.js for constraints).
@@ -71,12 +74,21 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * These batches skip rangeSize and rangePadding.
  */
 export class CityChunks {
-  constructor(parent, manifest) {
+  constructor(parent, manifest, { shareLoads = false } = {}) {
     this.parent = parent;
     this.chunks = new Map();
     this._instanceScratch = {};
     this._sunRevision = 0;
-    for (const entry of manifest) this._register(entry);
+    // Share only the import, never a sibling's builder or temporary layout.
+    // The last installation releases the request along with the loader.
+    const sources = shareLoads && new Map();
+    for (const entry of manifest) {
+      const c = this._register(entry);
+      if (sources) {
+        if (!sources.has(c.load)) sources.set(c.load, { load: c.load });
+        c.source = sources.get(c.load);
+      }
+    }
     this._manifestSize = this.chunks.size;
   }
 
@@ -249,7 +261,7 @@ export class CityChunks {
     if (c.ranges?.size === 0) c.ranges = null;
     c.result = result;
     // Builders can close over large, temporary geometry batches.
-    c.build = c.load = c.request = c.rangeFilter = null;
+    c.build = c.load = c.source = c.request = c.rangeFilter = null;
     if (typeof c.rangeSize === 'function') c.rangeSize = null;
     if (typeof c.rangePadding === 'function') c.rangePadding = null;
     show(c); // use the latest camera state, even if the request took several frames
@@ -462,8 +474,9 @@ function distance(b, x, z) {
 }
 
 function request(c) {
-  return c.request ??= Promise.resolve().then(() => c.load()).catch(error => {
-    c.request = null;
+  const source = c.source ?? c;
+  return source.request ??= Promise.resolve().then(() => source.load()).catch(error => {
+    source.request = null;
     throw error;
   });
 }

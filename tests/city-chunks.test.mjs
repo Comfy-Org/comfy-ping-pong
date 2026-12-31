@@ -315,6 +315,38 @@ test('prefetch only fetches code, preload builds once in manifest order and can 
   assert.equal(chunks.get('c').name, 'c');
 });
 
+test('shared imports retry once per manifest while staged builds keep their own inputs', async () => {
+  let loads = 0;
+  const load = async () => {
+    if (++loads === 1) throw new Error('offline');
+    return { version: loads };
+  };
+  const manifest = ['a', 'b', 'c'].map(id => ({
+    id, bounds, load, build: (module, input) => ({ group: group(id), module, input }),
+  }));
+  const parent = new Group();
+  const chunks = new CityChunks(parent, manifest, { shareLoads: true });
+  await assert.rejects(chunks.prefetch(), /offline/);
+  assert.equal(loads, 1);
+  const [code] = await Promise.all([chunks.prefetchId('b'), chunks.prefetch()]);
+  assert.equal(loads, 2);
+  assert.equal(parent.children.length, 0);
+  const a = await chunks.preloadId('a', 'first');
+  const b = await chunks.preloadId('b', 'second');
+  assert.equal(a.module, code);
+  assert.equal(b.module, code);
+  assert.deepEqual([a.input, b.input], ['first', 'second']);
+  assert.equal(await chunks.prefetchId('c'), code);
+  await chunks.preload();
+  assert.deepEqual(visible(parent), ['a', 'b', 'c']);
+  assert.equal(loads, 2);
+
+  await new CityChunks(new Group(), manifest, { shareLoads: true }).prefetch();
+  assert.equal(loads, 3);
+  await new CityChunks(new Group(), manifest).prefetch();
+  assert.equal(loads, 6, 'per-chunk preparation remains the default');
+});
+
 test('preload selection skips static additions between manifest stages', async () => {
   const built = [];
   const chunks = new CityChunks(new Group(), ['a', 'b', 'c'].map(id => ({

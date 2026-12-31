@@ -6,6 +6,7 @@ import { STREET } from '../landmarks/Podium.js';
 
 // Fetch street builders together. Install each district while its paving
 // is open, then build the remaining fittings from the finished layout.
+export { westWalks } from './WestWalks.js';
 export { transitAprons } from '../landmarks/TransitCenter.js';
 export { transitCenter } from '../landmarks/TransitShelters.js';
 export { marketStreet } from '../MarketStreet.js';
