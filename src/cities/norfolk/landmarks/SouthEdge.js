@@ -2,7 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { workshopBlock, workshopFoot } from './BoulevardTrim.js';
 import { edgeFrame } from './Frontage.js';
 import { boulevardDisplays, brickGable, chapelGable, chapelOpenings, roundedEntry, workshopEntry, workshopYard } from './SouthShops.js';
-import { longRows, nicholsonPlan, nicholsonWalls, salterRows } from './NicholsonRows.js';
+import { longRows, nicholsonPlan, nicholsonWalls, salterRows, smithWalls } from './NicholsonRows.js';
 import { stairRoof, stairWalls } from './SouthStairs.js';
 import { attic, boulevardRows, courtGutter, courtOutlet, rowRoof } from './SouthRows.js';
 import { interval, shopEntry, southFronts, upperLights } from './SouthFronts.js';
@@ -251,9 +251,10 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   const row = southRows.has(id);
   const spec = blocks.get(id);
   if (!row && !spec) return false;
-  if (longRows.has(id) || salterRows.has(id)) {
-    const walls = rowPlan(b.ring);
-    const layout = salterRows.has(id) ? { walls } : nicholsonPlan(walls, id);
+  const smith = smithWalls(id, b.ring);
+  if (longRows.has(id) || salterRows.has(id) || smith) {
+    const walls = smith ?? rowPlan(b.ring);
+    const layout = longRows.has(id) ? nicholsonPlan(walls, id) : { walls };
     const top = 5.96, rise = 1.08, tone = id % 2 ? red : brown;
     nicholsonWalls(mass, glass, bricks, layout, tone, top, id);
     gable(mass, layout.walls, top, rise, tone);

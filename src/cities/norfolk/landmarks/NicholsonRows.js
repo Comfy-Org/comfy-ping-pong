@@ -19,6 +19,17 @@ export const longRows = new Map([nicholsonRows, whitakerRows, monticelloRows]
 export const salterRows = new Set([407246944, 407246980, 407247434, 407247203, 407247186]);
 export const salterPorches = new Set([407246980, 407247203, 407247186]);
 
+// Smith has a porch on each street-facing gable. Across the lane
+// the far corner of the west row falls outside the survey circle.
+// Stop both eaves together, leaving room for the last pair of door
+// walks and their outside corners inside the rim.
+export function smithWalls(id, ring) {
+  if (id === 407247154) return ring;
+  if (id !== 407247167) return;
+  const [a, b, c, d] = ring;
+  return [a, b, edgeFrame(b, c).point(47.15), edgeFrame(a, d).point(47.15)];
+}
+
 // Only the end facing Nicholson or the service lane needs room for
 // an outside flight. Mirror the stairs across the paired courts.
 export function nicholsonPlan(ring, id) {
@@ -123,7 +134,7 @@ export function nicholsonWalls(mass, glass, bricks, { walls, direction }, tone, 
   for (const [i, a] of walls.entries()) {
     const f = face(mass, a, walls[(i + 1) % 4]);
     outline.push(a);
-    if (salterRows.has(id) && (i === 2 || (i === 0 && !salterPorches.has(id)))) {
+    if ((i === 2 && !direction) || (i === 0 && salterRows.has(id) && !salterPorches.has(id))) {
       gardenEnd(mass, glass, bricks, f, tone, outline, top, i === 2);
     } else if (i === 0) courtPorch(mass, glass, bricks, f, tone, outline, top);
     else if (i === 2) streetEnd(mass, glass, bricks, f, tone, direction, top);
