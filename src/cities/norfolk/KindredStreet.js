@@ -37,6 +37,9 @@ export function kindredStreet({ walks, grass, brick, white, yellow }, kerbs, roa
   for (const edge of [inside.slice(0, -1), outside.slice(0, -1), rear, transit.slice(1)]) rim(edge);
   road.shape([[397, 42], [399.63, 41.07], [407, 39.04], [413.27, 37.89],
     [414.56, 44.72], [403.5, 45.82], [402.68, 45.9], [399, 47.3]]);
+  // Carry the service apron beneath the recessed grille. The
+  // concrete walk ends on the near side of the two brick jambs.
+  road.shape([[410.6, 38.42], [416.13, 37.32], [417.42, 43.62], [411.94, 45.01]]);
   road.shape([[400, 67], [402.11, 64.84], [406, 67], [404.95, 72.91], [401, 71.92]]);
   // Follow the centre of Wood, breaking the double yellow on both
   // sides of the intersection. Stop bars sit behind the zebra stripes.
