@@ -18,6 +18,7 @@ const fascia = [[0, 0], [.075, .072], [.94, .204], [1, .18]];
 function skin(shell, bays, rows, warp, finish) {
   const steel = finish === 'steel';
   const canopy = finish === 'folded' || finish === 'return';
+  const enamel = finish === 'enamel';
   const g = new THREE.BoxGeometry(1, 1, 1, steel ? 1 : bays * 2, canopy ? 3 : 1, steel ? 1 : rows * 2);
   const { position, normal, uv } = g.attributes;
   const colours = [];
@@ -36,9 +37,12 @@ function skin(shell, bays, rows, warp, finish) {
     } else uv.setXY(i, Math.abs(normal.getX(i)) > .5 ? v * rows : u * bays, vertical ? lift : v * rows);
     const light = vertical ? 1.04 : normal.getY(i) < 0 ? 1.26 : .94;
     if (steel) colours.push(.085, .103, .13);
-    else if (canopy && (vertical || !h)) {
+    else if (enamel) {
+      const value = vertical ? 1.46 : h ? 1.03 : 1.85;
+      colours.push(value, value, value * 1.025);
+    } else if (canopy && (vertical || !h)) {
       // Cooler reflected light under the vault and on the sloping rim.
-      const bounce = vertical ? .76 + .46 * lift : 1.26;
+      const bounce = vertical ? .68 + .62 * lift : 1.16;
       colours.push(.83 * bounce, bounce, 1.21 * bounce);
     } else colours.push(light, light, light);
   }
@@ -53,7 +57,7 @@ function skin(shell, bays, rows, warp, finish) {
       if (ny > .8) continue;
       // Dark reflected paving at the rolled underside, cooler sky on
       // the upright face. Keep the diagonal facets distinct in shade.
-      const gain = ny < -.8 ? 1.12 + 1.72 * normal.getX(i) - .82 * normal.getZ(i)
+      const gain = ny < -.8 ? 1.03 + 2.16 * normal.getX(i) - 1.05 * normal.getZ(i)
         : 1.06 + .35 * normal.getX(i) + .32 * ny;
       color.setXYZ(i, color.getX(i) * gain, color.getY(i) * gain, color.getZ(i) * gain);
     }
@@ -88,7 +92,7 @@ function shelterLeg(mass, { rect, point, band }, center, leg, head, spring) {
 // Centre the lens on the underside of a tapered rib. Its incline
 // combines the pitch of the roof with the changing depth of the rib.
 function ribLight(mass, { rect }, s, center, side, reach, low) {
-  const slope = .174 + .19 / reach;
+  const slope = shelterPitch + .19 / reach;
   const strip = (start, end, width, drop, thickness, tone) => {
     const cut = d => {
       const z = center + side * d;
@@ -102,61 +106,83 @@ function ribLight(mass, { rect }, s, center, side, reach, low) {
   strip(.89, end - .07, .084, .073, .018, t.lintel);
 }
 
-// Set out the two leaves separately. The street end sweeps much
-// farther over the walk than the narrow end facing the boarding loop.
-// Each change of bearing lands directly above a transverse beam.
-function streetShelter({ axis, mass, shell, block, shadow }) {
-  const { point, length, rect, band } = axis;
+// The precast seat rises from a recessed foot to a ridge under the
+// steel. The joint faces share the same rake, including both end caps.
+function shelterSeat({ axis, mass, block, shadow }, mid, center) {
+  const { rect } = axis;
+  const base = rect(mid - 4.4, mid + 4.4, center + .81, center - .81);
+  block(base, .075, t.recess);
+  shadow(mid, center, 8.8, 1.62);
+  const pour = (l, r, inset, tone) => {
+    const section = w => rect(l, r, center + w - inset, center - w + inset);
+    const toe = section(.805), shoulder = section(.779), ridge = section(.473);
+    mass.loft(section(.758), toe, .074, .123, t.windows[2]);
+    mass.loft(toe, shoulder, .123, .391, tone);
+    mass.loft(shoulder, ridge, .391, .652, tone);
+    mass.loft(ridge, section(.45), .652, .67 - inset, t.silver, { cap: true });
+  };
+  pour(mid - 4.37, mid + 4.37, .014, t.windows[2]);
+  for (let i = 0; i < 8; i++) {
+    const a = mid - 4.4 + i * 1.1;
+    pour(a + .008, a + 1.092, 0, t.silver);
+  }
+}
+
+const shelterPitch = .166;
+
+// Perpendicular offsets from the valley to the two surveyed eaves.
+// The north leaf reaches its widest point one station after the south.
+// Split the roof at every change of bearing, but run the tapered steel
+// ribs only at the main supports and the two cantilevered ends.
+function streetShelter(ctx) {
+  const { axis, mass, shell } = ctx;
+  const { point, length } = axis;
   const mid = length / 2, center = -1.7;
-  const roof = (s, d) => 3.94 + .032 * (s - mid) + .174 * Math.abs(d);
-  // Along the spine, then perpendicular distances to the two eaves.
-  const sections = [[-.28, 1.7, 1.38], [1.32, 3.24, 4.07], [4.97, 5.18, 5.78],
-    [8.57, 5.07, 4.58], [12.06, 4.54, 3.42], [15.73, 3.08, 1.73], [length + .27, 1.68, 1.06]];
+  const roof = (s, d) => 3.97 + .026 * (s - mid) + shelterPitch * Math.abs(d);
+  const sections = [[0, 1.7, .89], [.95, 2.46, 3.81], [3.75, 4.71, 5.04],
+    [4.97, 4.87, 5.57], [6.23, 5.04, 5.15], [8.57, 4.85, 4.37],
+    [11.39, 4.62, 3.43], [12.06, 4.35, 3.21], [16.05, 2.83, 1.26], [length, 1.7, .58]];
   for (let j = 0; j < sections.length; j++) {
-    const row = sections[j], next = sections[j + 1];
+    const [s, north, south] = sections[j], next = sections[j + 1];
     for (const side of [-1, 1]) {
-      const k = side > 0 ? 1 : 2;
+      const reach = side > 0 ? north : south;
       const fraction = v => side > 0 ? 1 - v : v;
       if (next) {
-        const leaf = (u, v, h, edge) => {
-          const s = row[0] + (next[0] - row[0]) * u;
-          const span = row[k] + (next[k] - row[k]) * u;
-          const d = side * (edge ? span - .105 + .097 * fraction(v) : fraction(v) * span);
-          const [x, z] = point(s, center + d);
-          return [x, roof(s, d) + (edge ? .066 * h - .056 : .21 * h), z];
-        };
-        skin(shell, 3, 4, (u, v, h) => leaf(u, v, h, false));
-        skin(shell, 1, 1, (u, v, h) => leaf(u, v, h, true), 'steel');
+        const run = next[0] - s, change = next[side > 0 ? 1 : 2] - reach;
+        const panels = Math.max(1, Math.round(run / 1.25));
+        skin(shell, panels, 4, (u, v, h) => {
+          const x = s + run * u, d = side * fraction(v) * (reach + change * u);
+          const [px, pz] = point(x, center + d);
+          return [px, roof(x, d) + .255 * h, pz];
+        }, 'enamel');
+        // Turn the pale edge down past the cut ends of the sheets.
+        skin(shell, panels, 1, (u, v, h) => {
+          const x = s + run * u, d = side * (reach + change * u - .046 + .094 * fraction(v));
+          const [px, pz] = point(x, center + d);
+          return [px, roof(x, d) - .057 + .341 * h, pz];
+        }, 'enamel');
       }
-      skin(shell, 1, 1, (u, v, h) => {
-        const d = side * fraction(v) * (row[k] - .09);
-        const s = row[0] + .16 * (u - .5);
-        const [x, z] = point(s, center + d);
-        return [x, roof(s, d) + .025 - (1 - h) * (.39 - .19 * fraction(v)), z];
+      if (j === 2 || j === 4 || j === 6) continue;
+      const rib = (width, flange) => skin(shell, 1, 1, (u, v, h) => {
+        const q = fraction(v), d = side * q * (reach - .066);
+        const x = s + width * (u - .5), [px, pz] = point(x, center + d);
+        const low = roof(x, d) - .365 + .19 * q;
+        return [px, flange ? low - .043 + .048 * h : low + h * (.39 - .19 * q), pz];
       }, 'steel');
-      if (j === 2 || j === 4) ribLight(mass, axis, row[0], center, side, row[k] - .09, roof(row[0], 0) - .365);
+      rib(.096, false);
+      rib(.215, true);
+      if (j === 3 || j === 7) ribLight(mass, axis, s, center, side, reach - .066, roof(s, 0) - .408);
     }
   }
-  skin(shell, 1, 1, (u, v, h) => {
-    const s = -.61 + (length + 1.22) * u;
-    const [x, z] = point(s, center + .23 - .46 * v);
-    return [x, roof(s, 0) - .53 + .55 * h, z];
-  }, 'steel');
-
-  // Keep the plinth's walking limit. Splay the two legs toward the
-  // ends of the spine and flare their heads into the beam above.
-  const foot = rect(mid - 4.4, mid + 4.4, center + .81, center - .81);
-  block(foot, .56, t.roofs[1]);
-  band(mid - 4.4, mid + 4.4, .56, .65, center + .79, t.slate, center - .79);
-  for (let j = 0; j < 8; j++) {
-    const a = mid - 4.4 + j * 1.1;
-    band(a + .012, a + 1.088, .08, .55, center + .821, t.roofs[2], center - .821);
-    const l = j ? a + .007 : a - .04, r = j === 7 ? a + 1.14 : a + 1.093;
-    const slab = d => rect(l + d, r - d, center + .84 - d, center - .84 + d);
-    mass.loft(slab(0), slab(0), .578, .652, t.roofs[0], { soffit: true });
-    mass.loft(slab(0), slab(.018), .652, .67, t.cornice, { cap: true });
+  // Recess the web from the flanges of the projecting spine.
+  for (const [half, base, height] of [[.14, -.49, .47], [.237, -.542, .055], [.237, -.045, .067]]) {
+    skin(shell, 1, 1, (u, v, h) => {
+      const s = -.42 + (length + .84) * u;
+      const [x, z] = point(s, center + half * (1 - 2 * v));
+      return [x, roof(s, 0) + base + height * h, z];
+    }, 'steel');
   }
-  shadow(mid, center, 9, 1.68);
+  shelterSeat(ctx, mid, center);
   for (const side of [-1, 1]) {
     const leg = mid + side * 2.68, head = mid + side * 3.86;
     shelterLeg(mass, axis, center, leg, head, roof(head, 0) - .87);
@@ -193,7 +219,10 @@ function endCanopy({ axis, shell, spans, center, height }, arrival) {
     const flare = lip * Math.max(0, (offset - slot) / wing);
     const d = center(s) + (slot + wing) * q + Math.sign(q) * flare;
     const [x, z] = axis.point(s, d);
-    return [x, leafHeight(height(s, d), offset, h), z];
+    // Carry the full fascia depth around the bow, easing the lower
+    // fold back to the wing section by the first bearing.
+    const roll = .185 * t * t * (1 - Math.min(1, offset / (slot + wing))) * (1 - h);
+    return [x, leafHeight(height(s, d), offset, h) - roll, z];
   };
   skin(shell, panels, 16, (u, v, h, lip) => {
     // At the tip use equal angles so the outside panels roll smoothly
@@ -215,7 +244,7 @@ function monitorLights({ mass, glass }, f, count, profile) {
   const pitch = length / count;
   const joints = Array.from({ length: count + 1 }, (_, j) => profile(j / count));
   const slate = new THREE.Color(t.slate), silver = new THREE.Color(t.silver);
-  const low = new THREE.Color(t.lancet), high = new THREE.Color(t.sky);
+  const low = new THREE.Color(t.tires), high = new THREE.Color(t.officeGlass[1]);
   for (let j = 0; j < count; j++) {
     const [sill, head] = joints[j], [nextSill, nextHead] = joints[j + 1];
     // Slope the two edges independently, including the narrow rebates
@@ -249,7 +278,7 @@ function clerestory(ctx) {
     return [a + 6.2 - 4.82 * Math.sin(theta), -4.08 * Math.cos(theta)];
   });
   const rim = [[b, -slot], ...arc, [b, slot]];
-  const cap = s => 6.56 - .9 * Math.max(0, (s - a - 6.2) / (b - a - 6.2));
+  const cap = s => 6.69 - 1.03 * Math.max(0, (s - a - 6.2) / (b - a - 6.2));
   for (let i = 1; i < rim.length; i++) {
     const [s, d] = rim[i - 1], [t1, d1] = rim[i];
     const f = face(mass, at(s, d), at(t1, d1));
@@ -388,16 +417,24 @@ function arrivalBay(mass, glass, shell, f, ceiling, head) {
       { base, top, tone, edges: false, soffit: true });
     const pane = (bottom, top, lo, hi) =>
       glass.panel(at(u, .049), at(v, .049), bottom, top, lo, 0, hi);
-    pane(.14, 1.13, t.lancet, t.windows[1]);
-    pane(1.17, 2.56, t.windows[1], t.officeGlass[1]);
-    pane(2.65, head - .03, t.officeGlass[1], t.lancet);
+    // The silver skirt stands clear of the blue transom glass.
+    // Wrap its lower shadow line around each half of the entrance.
+    trim(head - .049, head + .104, .078, -.04, t.tires);
+    trim(head + .042, head + .112, .126, .031, t.silver);
+    const tint = u ? t.officeGlass[0] : t.officeGlass[1];
+    pane(.14, 1.13, t.windows[2], t.recess);
+    pane(1.17, 1.84, t.glass, tint);
+    pane(1.84, 2.56, tint, t.sky);
+    pane(2.65, head - .03, tint, t.glass);
     trim(0, .115, .088, -.17, t.slate);
     trim(.115, .14, .099, -.17, t.silver);
-    for (const [lo, hi] of [[1.13, 1.17], [2.56, 2.65], [head - .05, head]]) {
-      trim(lo, hi, .087, -.02, t.silver);
-    }
+    trim(1.13, 1.17, .098, -.02, t.silver);
+    trim(2.56, 2.65, .121, -.02, t.slate);
+    trim(2.614, 2.65, .142, .11, t.silver);
   }
-  f.band(half - .019, half + .019, .14, head, rise + .067, t.slate, rise - .02);
+  f.band(half - .031, half + .031, .14, head, rise + .122, t.slate, rise - .02);
+  f.band(half - .019, half + .019, .14, head, rise + .137, t.paint[4], rise + .118);
+  f.band(-.042, .042, .14, head, .124, t.slate, -.02);
   // Recessed round downlight beneath the leading edge of the canopy.
   const rim = r => Array.from({ length: 12 }, (_, j) => {
     const a = j * Math.PI / 6;
@@ -502,7 +539,7 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
       const tint = t.officeGlass[(j + i) % 4];
       const pane = (lo, hi, base, top) =>
         glass.panel(point(left + .04), point(right - .04), lo, hi, base, .12, top);
-      pane(2.65, head - .03, tint, t.lancet);
+      pane(2.65, head - .03, tint, t.glass);
       // Stop the curtain wall mullions at the door head so the two
       // meeting stiles have a clear recess below the centre light.
       const post = j % 4 === 0, foot = jamb ? 2.65 : 0;
@@ -514,8 +551,11 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
       }
       if (first) hallEntrance(mass, glass, f, left, pitch);
       if (entry) continue;
-      pane(.14, 1.13, t.recess, tint);
-      pane(1.17, 2.56, tint, t.sky);
+      pane(.14, 1.13, t.windows[2], t.recess);
+      pane(1.17, 1.84, t.glass, tint);
+      pane(1.84, 2.56, tint, t.sky);
+      // A stepped lower lip casts shade along the transom rail.
+      band(left + .04, right - .04, 2.51, 2.565, .154, t.windows[2], .115);
       band(left, right, 0, .14, .16, t.slate);
       band(left, right, 1.13, 1.17, .17, t.silver);
     }
