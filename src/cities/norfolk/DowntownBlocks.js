@@ -8,6 +8,8 @@ export { addSkyline } from './landmarks/Skyline.js';
 export { northEdge } from './landmarks/NorthEdge.js';
 
 // Collect these facades in footprint order before sealing the two citywide draws.
+export { bendFootprint } from './landmarks/FreemasonBend.js';
+export { hagueCenter, hagueId } from './landmarks/HagueCenter.js';
 export { addDowntown } from './landmarks/Downtown.js';
 export { broadcastBlock, westOffice } from './landmarks/BroadcastBlock.js';
 export { martin } from './landmarks/Martin.js';

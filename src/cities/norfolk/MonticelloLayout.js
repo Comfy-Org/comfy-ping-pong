@@ -1,5 +1,5 @@
 // Street clearance and walking heights are available before the station loads.
-import { squareRise } from './MacArthurSquare.js';
+import { squareRise } from './MacArthurSquareLayout.js';
 
 // One local frame for the white colonnade, standing-seam roof and
 // boarding strips. Keep the aisle open all the way to the crossing.

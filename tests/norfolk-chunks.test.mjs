@@ -5,7 +5,6 @@ import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { building, plan, PLAZA } from '../src/cities/norfolk/plan.js';
 import { boulevards } from '../src/cities/norfolk/Boulevards.js';
-import { plazaApproach } from '../src/cities/norfolk/PlazaApproach.js';
 import { streetShelterId, transitIslandId } from '../src/cities/norfolk/TransitLayout.js';
 import { platformRise } from '../src/cities/norfolk/MonticelloLayout.js';
 import { STREET } from '../src/cities/norfolk/landmarks/Podium.js';
@@ -1363,16 +1362,59 @@ test('Monticello seats keep platform layout and cull the two etched bays indepen
   }
 });
 
+test('Monticello paints the full rail corridor in order and tiers both turns independently', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group(), _laid: 12 };
+  const mass = new Massing(), chunks = streetChunks(street, new Shadows(), [], mass);
+  // The square's diagonal boarding walks and the gap between them must
+  // be walkable before either the platform or the plaza module is fetched.
+  assert.equal(platformRise(-1, 668.33), 0.26);
+  assert.equal(platformRise(-7, 676.33), 0.26);
+  assert.equal(platformRise(-4, 672.33), 0);
+  const scope = await chunks.prefetchId('scope-verge');
+  const station = await chunks.prefetchId('monticello-platform');
+  assert.equal(await chunks.prefetchId('track-paving'), station);
+  assert.equal(await chunks.prefetchId('rail-grooves'), station);
+  assert.equal(street._laid, 12);
+  const avenues = boulevards(plan, PLAZA), kerbs = new Flat(), roadway = new Flat();
+  const tracks = scope.plazaApproach(avenues, kerbs, roadway, mass);
+  avenues.brambleton.plates = [];
+  await chunks.preloadId('monticello-platform', {
+    avenues, tracks, kerbs, roadway, shrubs: new Parts(), addWindbreaks() {},
+  });
+  const turf = new Flat().shape([[-80, 116], [-78, 116], [-78, 128], [-80, 128]]);
+  const layers = new Map([['scope-verge', turf], ['track-paving', tracks.bed], ['rail-grooves', tracks.grooves]]);
+  for (const key of chunks.chunks.keys()) if (!layers.has(key)) chunks.chunks.delete(key);
+  let order = -90 + street._laid;
+  for (const [id, flat] of layers) {
+    const { group } = await chunks.preloadId(id, flat);
+    assert.equal(group.renderOrder, ++order);
+    assert.equal(group.position.y, STREET);
+    assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)));
+  }
+  const turn = new Box3(new Vector3(-90, -2, 115), new Vector3(-82, 0, 123));
+  const square = new Box3(new Vector3(40, -2, 697), new Vector3(48, 0, 705));
+  for (const id of ['track-paving', 'rail-grooves']) {
+    const { group } = chunks.get(id);
+    checkPavingTiers(chunks, group, turn);
+    checkPavingTiers(chunks, group, square);
+  }
+  assert.equal(chunks.get('scope-verge').group.visible, false);
+  chunks.update({ x: -79, z: 120 }, new Box3(new Vector3(-80, -2, 117), new Vector3(-78, 0, 123)));
+  assert.equal(chunks.get('scope-verge').group.visible, true);
+});
+
 test('Monticello stages the platform once and preserves distant reuse only where it helps', async t => {
   stubStreetCanvas(t);
   const id = 'monticello-platform', mass = new Massing();
   const chunks = streetChunks({ group: new Group() }, new Shadows(), [], mass);
   const avenues = boulevards(plan, PLAZA), kerbs = new Flat(), roadway = new Flat();
-  const tracks = plazaApproach(avenues, kerbs, roadway, mass);
-  avenues.brambleton.plates = [];
   // Walking heights must be available before the rendering module loads.
   assert.equal(platformRise(-84, 240), 0.3);
   assert.equal(platformRise(-80, 240), 0);
+  const { plazaApproach } = await chunks.prefetchId('scope-verge');
+  const tracks = plazaApproach(avenues, kerbs, roadway, mass);
+  avenues.brambleton.plates = [];
   const addWindbreaks = t.mock.fn(panes => {
     assert.ok(panes.geometry().attributes.position.count > 0);
     assert.equal(chunks.get(id), undefined);
