@@ -240,6 +240,23 @@ function courtCurb(avenues, { mass, paving, shadows, drains }) {
   };
 }
 
+// At the end of the stalls the lot steps back around the brick
+// wing. Follow that turn with the same curb, gutter and brick apron.
+// Stop the last full flags before the survey edge.
+function postalTurn({ brick, grass }, { point, length }, pave) {
+  const { centre, pitch, right, projection } = postalBays(length);
+  const at = (t, d) => point(length + t, d);
+  const turn = [at(3.24, -9.2), at(3.24, 4.74), at(3.14, 5.22),
+    at(2.86, 5.63), at(2.45, 5.91), at(1.97, 6), at(-0.5, 6)];
+  brick.shape([at(0, -9.2), ...turn, at(-0.5, 0)]);
+  // Keep a narrow lawn between the long windowless face and the
+  // scored walk. Its first slab meets the outside of the landing.
+  grass.shape([point(right + 0.39, projection), point(right + 0.39, 3.2),
+    at(-0.53, 3.2), at(0, 2.67), at(0, projection)]);
+  pave([point(centre + pitch, 4.23), at(1.62, 4.23), at(1.62, -9.2)], 2.04);
+  return turn;
+}
+
 // Continue the two existing walks across the postal parking aisle.
 // Measure from the lobby wall so both dropped ends face the same
 // opening, clear of the parking stops and the tree island.
@@ -264,11 +281,16 @@ export function postalWalk(mass, avenues, lobby, wall, pave, { paving, shadows, 
   const turn = Math.atan2(b[0] - a[0], b[1] - a[1]);
 
   const curb = courtCurb(avenues, { mass, paving, shadows, drains });
+  // The return runs beyond the crossing stone bounds. Batch its
+  // gutter with the street, joining the crossing on a straight joint.
+  const turnCurb = courtCurb(avenues, { mass, paving: mass, shadows, drains });
+  const bankEnd = postalTurn(avenues, lobby, pave);
+  turnCurb(bankEnd, 1);
   // Roll the curb around both ends of the brick apron. Keep a
   // straight, flush route from the two sets of doors to the crossing.
   const near = [-1, 1].map(side => {
     const at = (x, d) => point(34.8 + x * side, d);
-    return curb([point(side < 0 ? 0.5 : length - 0.5, 6), at(2.94, 6),
+    return curb([side < 0 ? point(0.5, 6) : bankEnd.at(-1), at(2.94, 6),
       at(2.52, 6.11), at(2.18, 6.43), at(2.05, 6.85), at(2.05, 11.83),
       at(1.78, 12.48), at(1.43, 12.68)], side).at(-1);
   });

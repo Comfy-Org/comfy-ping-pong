@@ -62,9 +62,10 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, 
 
   // Return the hedge into the half-bay and along the brick end wall.
   // Stop short of the column bases and keep both landings clear.
-  const { left, start, right } = postalBays(lobby.length);
+  const { left, start, right, projection } = postalBays(lobby.length);
   for (const [a, b] of [[left + 0.22, start - 0.37], [3.6, 14.7], [15.3, 27],
-    [42.4, right - 0.6], [right + 0.42, right + 4.71]]) row(lobby, a, b, 1.21);
+    [42.4, right - 0.6]]) row(lobby, a, b, 1.21);
+  row(lobby, right + 0.6, right + 4.53, projection + 0.91, false);
   // Keep the beds on either side of the main landing and beneath
   // the window beside the shorter wing's new path.
   const portal = edgeFrame(chapel[5], chapel[6]);
