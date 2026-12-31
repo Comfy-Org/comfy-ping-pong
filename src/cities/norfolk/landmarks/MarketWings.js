@@ -12,6 +12,17 @@ function brick(mass, bricks, ring, base, top, tone) {
   around(mass, ring, f => brickFace(bricks, f.point(0), f.point(f.length), top, tone, base, { rise: base }));
 }
 
+// Horizontal stained boards close the service bays between glazing runs.
+export function siding(f, a, b, base, top, seed) {
+  const rows = Math.round((top - base) / 0.26);
+  const dy = (top - base) / rows;
+  for (let i = 0; i < rows; i++) {
+    const y = base + i * dy;
+    f.panel(a, b, y, y + dy - 0.018, t.masonry[(seed + i * 7) % 5 < 2 ? 1 : 0], 0.045, t.masonry[2]);
+  }
+  f.band(a, b, base, base + 0.19, 0.13, t.bronze);
+}
+
 // A timber lattice hangs from the wall above the doors. Keep the
 // hangers on the masonry at each end and the whole pavement open.
 function trellis(mass, shadows, f, a, b, depth) {
@@ -83,7 +94,14 @@ export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
     const l = Math.max(0, a - pier), r = Math.min(w, a + pier);
     const terrace = (west && !k) || (east && k === cuts.length - 1);
     if (entrance && k === 3) band(l, r, 0, 10.2, 0, t.slate, -1.21);
-    else {
+    else if (entrance) {
+      // Timber jambs extend from the bronze base to the folded
+      // metal head. Keep the two door banks under one lintel.
+      band(l, r, 0, 0.64, 0.045, t.bronze, -1.23);
+      band(l, r, 0.64, 9.73, 0, t.masonry[2], -1.23);
+      siding(f, l, r, 0.64, 8.29, k);
+      for (const u of [l, r - 0.07]) band(u, u + 0.07, 0.61, 8.29, 0.11, t.bronze, -0.18);
+    } else {
       brick(mass, bricks, rect(l, r, 0, -1.23), terrace ? .96 : 0, 10.2, tone);
       const y = terrace ? .96 : 0;
       band(l, r, y, y + .61, .045, t.bronze, -1.24);
@@ -98,7 +116,7 @@ export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
       const depth = hall ? .01 : high ? -.68 : -1.13;
       const wall = face(mass, point(left, depth), point(right, depth));
       const sill = high ? hall ? 4.97 : 5.39 : door ? .03 : .61;
-      const head = high ? hall ? 9.68 : east ? 9.32 : 8.8 : 4.06;
+      const head = high ? hall ? 8.29 : east ? 9.32 : 8.8 : 4.06;
       const frame = high ? hall ? t.slate : t.silver : t.bronze;
       const width = wall.length;
       const n = hall ? 5 : high ? 3 : 4;
@@ -119,7 +137,6 @@ export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
     }
     if (hall) {
       band(a, b, 4.03, 5, .12, t.slate, -.7);
-      band(a, b, 9.67, 10.2, 0, t.slate, -.74);
     } else {
       band(a, b, 4.06, 4.46, -.16, t.bronze, -1.19);
       band(a, b, 4.93, 5.2, -.21, t.cornice, -.71);
@@ -131,6 +148,8 @@ export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
   } else if (east) {
     band(0, w, 9.86, 10.23, .44, t.lintel, -.52);
     band(0, w, 9.73, 9.86, .24, t.slate, -.21);
+    band(cuts[2] - .91, cuts[4] + .91, 8.36, 9.74, .19, t.paint[1], -.74);
+    band(cuts[2] - .97, cuts[4] + .97, 8.29, 8.38, .28, t.lintel, -.74);
     trellis(mass, shadows, f, 13.15, 25.75, 3.1);
     for (const [a, b] of [[0, 13.4], [25.5, w]]) {
       band(a, b, 4.46, 4.93, 1.32, t.slate, -.25);

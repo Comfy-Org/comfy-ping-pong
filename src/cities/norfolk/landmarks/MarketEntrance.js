@@ -56,7 +56,14 @@ function portal(mass, bricks, glass, shadows, { band, point, rect, length }) {
     band(u - 0.88, u + 0.88, 4.58, 4.81, 0.08, t.bronze, -1.86);
     band(u - 0.24, u + 0.24, 9.08, 9.48, -1.82, t.stationBrick, -gate.sash);
   }
-  masonry(mass, bricks, rect(c - 5.76, c + 5.76, -0.32, -1.84), head, cap, t.masonry[1]);
+  // A deep red brick lintel sits between the pale piers. Recess
+  // the central panel behind the two returns and the soldier course.
+  masonry(mass, bricks, rect(c - 5.76, c + 5.76, -0.32, -1.84), head, cap, t.stationBrick);
+  for (const a of [c - 5.76, c + 5.18]) {
+    masonry(mass, bricks, rect(a, a + 0.58, -0.08, -0.38), head, cap - 0.32, t.masonry[1]);
+  }
+  masonry(mass, bricks, rect(c - 5.18, c + 5.18, -0.08, -0.38), head, head + 0.47, t.masonry[1]);
+  band(c - 5.18, c + 5.18, head + 0.47, head + 0.56, -0.03, t.bronze, -0.39);
   band(c - 5.76, c + 5.76, cap - 0.32, cap, 0, t.cornice, -0.34);
   band(c - 7.56, c + 7.56, cap, cap + 0.18, 0.14, t.silver, -1.98);
   band(c - 5.76, c + 5.76, head - 0.28, head, 0.12, t.slate, -1.92);
@@ -167,26 +174,51 @@ export function marketBridge(mass, bricks, glass, market) {
   // The tower is open above the bridge roof. Brace the corners
   // across the full height, with daylight through the upper tier.
   const crown = rect(94.7, 103.3, -19.4, -10.1);
-  const rail = head + 0.49, shoulder = 15.44, top = 17.48;
-  around(mass, crown, f => {
+  const rail = head + 0.49, shoulder = 16.29, top = 18.24;
+  // Flash the foot of the frame into the east hip. The back edge
+  // clears both the standing seams and the high end of the pitch.
+  mass.block(core, { base: head + 0.3, top: 14.57, tone: t.slate, edges: false });
+  mass.block(rect(94.83, 103.17, -19.27, -9.98), { base: 14.57, top: 14.73,
+    tone: t.paint[1], roof: t.silver, edges: false });
+  around(mass, crown, (f, i) => {
     const w = f.length;
     f.band(0, 0.36, head, top, 0, t.slate, -0.36);
     for (const y of [rail, shoulder, top]) f.band(0, w, y - 0.28, y, 0.04, t.slate, -0.34);
+    // The street screen is continuous. The back stops at the roof
+    // flashing, with an open truss across each cheek.
+    if (i % 2 === 0) {
+      const sill = i ? 14.73 : rail;
+      f.band(0.36, w - 0.36, sill, shoulder, -0.24, t.recess, -0.54);
+      for (let j = 0; j < 8; j++) {
+        const a = 0.43 + j * (w - 0.86) / 8;
+        f.band(a, a + (w - 0.86) / 8 - 0.045, sill + 0.08, shoulder - 0.38,
+          -0.13, j % 3 ? t.masonry[0] : t.masonry[2], -0.27);
+      }
+    } else {
+      for (let k = 0; k < 3; k++) {
+        const a = k * w / 3, b = (k + 1) * w / 3;
+        tube(mass, f.point(a, -0.17), 14.67, f.point(b, -0.17), shoulder, 0.11, t.slate);
+      }
+    }
     for (const x of [0.18, w - 0.18]) {
-      tube(mass, f.point(x, -0.17), rail, f.point(w / 2, -0.17), shoulder, 0.14, t.slate);
       tube(mass, f.point(w / 2, -0.17), shoulder, f.point(x, -0.17), top - 0.14, 0.1, t.slate);
     }
-    for (let k = 1; k < 7; k++) {
-      const y = rail + k * (shoulder - rail) / 7;
-      f.band(0.28, w - 0.28, y, y + 0.14, -0.31, t.windows[1], -0.43);
-    }
   });
+  mass.block(rect(94.48, 103.52, -19.62, -9.88), { holes: [rect(95.34, 102.66, -18.76, -10.74).reverse()],
+    base: top, top: top + 0.14, tone: t.paint[2], roof: t.silver, edges: false, soffit: true });
 
   const start = ring([[98, -17.3]])[0];
   const { length, rect: strip, band, point } = face(mass, start, [102.3, 931.6]);
   const bays = 15, pitch = length / bays;
   band(0, length, deck - 0.62, deck, 2.26, t.silver, -2.26);
-  band(0, length, head + 0.3, head + 0.41, 2.93, t.silver, -2.93);
+  // Fold the ridge down into a short hip over the last truss
+  // before the flat canopy at the garage landing.
+  const end = (bays - 2) * pitch;
+  mass.loft(strip(0, end, 2.93, -2.93), strip(0, end - pitch, 0.12, -0.12),
+    head + 0.31, head + 1.1, t.paint[1], { cap: true, soffit: true });
+  band(0, end, head + 0.17, head + 0.31, 2.95, t.silver, -2.95);
+  band(0, end - pitch, head + 1.1, head + 1.18, 0.14, t.lintel, -0.14);
+  band(end, length, head + 0.17, head + 0.41, 2.95, t.silver, -2.95);
   for (const side of [-1, 1]) {
     const d = side * 2.18;
     band(0, length, deck - 0.85, deck + 0.13, d + 0.18, t.slate, d - 0.18);
@@ -206,6 +238,13 @@ export function marketBridge(mass, bricks, glass, market) {
   for (let i = 0; i < bays; i++) {
     const a = i * pitch;
     band(a, a + 0.28, deck - 0.84, deck - 0.61, 2.25, t.slate, -2.25);
-    band(a, a + 0.16, head + 0.13, head + 0.31, 2.86, t.slate, -2.86);
+    band(a, a + 0.16, head + 0.05, head + 0.26, 2.86, t.slate, -2.86);
+    if (i < bays - 3) {
+      for (let j = 0; j < 3; j++) {
+        const u = a + j * pitch / 3;
+        mass.loft(strip(u, u + 0.08, 2.96, -2.96), strip(u, u + 0.08, 0.14, -0.14),
+          head + 0.35, head + 1.14, t.silver);
+      }
+    }
   }
 }
