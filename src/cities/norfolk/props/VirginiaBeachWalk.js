@@ -4,7 +4,8 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 import { forkPans, gutterPans } from './ChurchVerges.js';
 import { inletSeat } from './SaintPaulsCrossings.js';
 import { inletApron, lotWalk, shopPaving } from './BoulevardFrontage.js';
-import { salterCorners, salterCourt } from './SalterCorners.js';
+import { curbReturn, eastGutter } from './EastCorners.js';
+import { salterCorners, salterCourt, salterPans, turfWell } from './SalterCorners.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Pair the concrete flags down each long walk. Short returns still use
@@ -264,6 +265,110 @@ function forkReturns({ landings, borders, clay, brick, grass, crossingBed }, mas
     [-490.74, -290.31], [-490.94, -295.8], [-495.45, -298.33]]);
 }
 
+// Continue the lot's planted islands around Granby. Put the cut on
+// a full paving bay, opposite the clear aisle beside the parking row.
+function granbyLot({ borders, brick, grass, landings, shrubs, shadows }, mass, walk) {
+  const { point, length } = walk;
+  const cut = length * 4.5 / Math.round(length / 2.1);
+  // A 20 cm brick margin on each side of the concrete link.
+  const width = 2.4, half = width / 2 + 0.2, depth = 5.7;
+  brick.shape([point(length, -1.48), [-334, -476.44], [-343.26, -471.21],
+    point(0, depth), point(length, depth)]);
+  const link = edgeFrame(point(cut, 1.2), point(cut, depth));
+  landings.push({ at: link.point, width, length: link.length });
+  for (const [start, end] of [[0.92, cut - half], [cut + half, length - 0.34]]) {
+    const turn = (t, side) => {
+      const arc = [point(t, 1.58)];
+      for (let i = 0; i <= 4; i++) {
+        const angle = i * Math.PI / 8;
+        arc.push(point(t + side * (1 - Math.cos(angle)), depth - 1 + Math.sin(angle)));
+      }
+      return arc;
+    };
+    const rim = [...turn(start, 1), ...turn(end, -1).reverse()];
+    grass.shape(rim);
+    banks(mass, borders, rim, 0, [-1]);
+    for (let i = 0; i < 5; i++) {
+      const [x, z] = point(start + 1.53 + i * 0.87, depth - 1.44 + 0.13 * Math.sin(2 * i));
+      const h = 0.36 + 0.07 * Math.cos(i * 2.4);
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.51, h, 0.49), x, STREET + h * 0.62, z, i);
+      shadows.disc(x, STREET, z, 0.39, 0.74, 0.67);
+    }
+  }
+}
+
+// Granby crosses the boulevard obliquely. Both northern corners have
+// two independent ramp lips, with a short curved cheek between them.
+// Take the openings from the actual flags, including the skew at the lot.
+function granbyCorners(surfaces, mass, road, lotEnd) {
+  const { landings, borders, grass, brick, clay, crossingBed, drains, shadows, trees, walks } = surfaces;
+  const ramps = id => landings.filter(l => l.crossing === id).map(({ at, length, width }) => ({
+    head: at(0, 0), toe: at(length, 0), width,
+    lip: (side, gap = 0.48, out = 0) => at(length + out, side * (width / 2 + gap)),
+  }));
+  const [lot] = ramps(1294871613), [west, east] = ramps(1272226387), [shop] = ramps(1294871612);
+  const corner = (first, last, tip) => {
+    curbReturn(surfaces, mass, first.lip(1), tip, last.lip(-1));
+    const { stations } = borders.at(-1);
+    salterPans(mass, walks, stations, 1);
+    // Cover the square ends of the old road ribbons up to the curb.
+    const rim = stations.map(at => at(0));
+    crossingBed.shape([...rim, last.lip(-1, 0, 6.6), first.lip(1, 0, 6.6)]);
+    clay.shape([first.head, first.lip(1, 0), ...rim, last.lip(-1, 0), last.head]);
+  };
+  corner(lot, west, [-333.58, -479.76]);
+  corner(east, shop, [-327.65, -486.92]);
+
+  // Run the asphalt under both halves of the staggered ladder.
+  // Its centre changes heading at the Granby survey node.
+  crossingBed.ribbon([west.toe, road.pts[1], east.toe], west.width, false);
+
+  // Keep the short shoulder flush where the lot path clips the curb.
+  // The shop drive already has a gutter running up to its crossing.
+  banks(mass, borders, [lotEnd, lot.lip(-1)], 0, [1], false);
+  salterPans(mass, walks, borders.at(-1).stations, 1);
+
+  // Follow the mapped Granby banks as far as the lot entry. Splay
+  // each first stone to its own dropped sill and mitre the channel
+  // across the change of bearing. Keep the sockets on straight pours.
+  const { point } = edgeFrame(road.pts[1], road.pts[2]);
+  const half = road.width / 2;
+  for (const side of [1, -1]) {
+    const at = (t, d) => point(t, side * (half + d));
+    const entry = side > 0 ? west : east;
+    const start = side > 0 ? 1.14 : 6.74;
+    const end = side > 0 ? 22.35 : 23.42;
+    const a = at(start, 0), b = at(end, 0);
+    const toe = entry.lip(side), tip = at(start - 1.36, 0);
+    const curve = Array.from({ length: 5 }, (_, i) => {
+      const t = i / 4;
+      return a.map((v, k) => (1 - t) ** 2 * toe[k] + 2 * t * (1 - t) * tip[k] + t * t * v);
+    });
+    banks(mass, borders, [...curve, b], 0, [side]);
+    const { stations } = borders.at(-1);
+    const inlets = [];
+    eastGutter(surfaces, mass, shadows, inlets, a, b, side, 0);
+    drains.push(...inlets);
+    for (const [x, z, turn] of inlets) inletApron(mass, [x, z, side > 0 ? turn : turn + Math.PI]);
+    for (let i = 1; i < stations.length; i++) {
+      forkPans(mass, stations[i - 1], stations[i], side, i === stations.length - 1 ? inlets : []);
+    }
+    brick.shape([entry.head, entry.lip(side, 0), ...curve, b, at(end, side > 0 ? 6.42 : 4.4)]);
+    crossingBed.shape([...curve, at(start, -1), entry.lip(side, 0, 1.6)]);
+  }
+
+  // Keep a strip of turf between the lot walk and the gutter. Set
+  // the inside edge parallel to the flags as they drift away from Granby.
+  grass.shape([point(0.48, 4.76), point(0.86, 4.38), point(21.43, 4.38),
+    point(21.85, 4.8), point(21.85, 7.27), point(0.48, 6.63)]);
+
+  // The two existing street trees on the shop approach stand in
+  // small grass discs. Finish the soil inside the original cutouts.
+  for (const { at: [x, z] } of trees) {
+    if (x > -332 && x < -322 && z > -457 && z < -441) turfWell(mass, shadows, [x, z], 0.84);
+  }
+}
+
 // Measure along the successive OSM segments. The two ends of a cut
 // are independent: several drives approach the kerb on a diagonal.
 export function westBoulevard(roads, path, surfaces, mass) {
@@ -284,7 +389,8 @@ export function westBoulevard(roads, path, surfaces, mass) {
   // surface. Interrupt the stone and verge at both service lanes.
   brick.ribbon(pts.slice(1, 10), width + 11.4, false);
   const lot = pavedBank(-1, 1, 2.42, 3, 31.45, 2.06, 2.4);
-  lotWalk(surfaces, mass, borders.at(-1).stations, (t, d) => offset(4, t, -1, d));
+  const lotBank = borders.at(-1).stations;
+  lotWalk(surfaces, mass, lotBank, (t, d) => offset(4, t, -1, d));
   pavedBank(-1, 4, 4.96, 5, 15.93, 2.06, 2.4);
   const approach = borders.at(-1).stations, through = downtown.at(-1);
   const fork = pavedBank(-1, 6, 3.19, 8, 14.74, 2.06, 2.4);
@@ -357,10 +463,11 @@ export function westBoulevard(roads, path, surfaces, mass) {
   // before the turn so the walk and both zebra landings stay level.
   const [corner, west] = path(1272226388);
   flags(downtown, [corner, west, lot[0]]);
-  flags(downtown, [[-349.67, -505.08], corner]);
+  const lotEntry = [-349.67, -505.08];
+  flags(downtown, [lotEntry, corner]);
+  granbyCorners(surfaces, mass, roads.get(1217201563), lotBank[0](0));
+  granbyLot(surfaces, mass, edgeFrame(corner, lotEntry));
   flags(downtown, [path(1294871612).at(-1), [-330.38, -500.25], [-337.9, -516.33]], 1.88);
-  brick.shape([[-349.52, -508.71], [-334, -476.44], [-343.26, -471.21],
-    [-348.16, -478.05], [-353.69, -504.22]]);
   flags(downtown, [[-330.46, -462.05], shop[0]], 1.86);
   flags(downtown, [fork.at(-1), path(1304305178)[0]], 2.16);
   flags(downtown, [turn.at(-1), [-501.43, -299.45], path(1304305179)[0]], 2.1);

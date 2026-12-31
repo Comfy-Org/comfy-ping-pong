@@ -51,7 +51,7 @@ export function salterCourt({ grass, walks, salterEnds }, mass, { point }) {
 // The trees stand in turf, including the pair in the narrow median.
 // Leave a dark cut at the edge of the mulch and bring the soil up
 // gradually to the trunk, inside the existing grass disc.
-function turfWell(mass, shadows, [x, z], radius) {
+export function turfWell(mass, shadows, [x, z], radius) {
   const ring = r => Array.from({ length: 12 }, (_, i) => {
     const a = i * Math.PI / 6;
     const d = r * (1 + 0.046 * Math.sin(3 * a + x) + 0.029 * Math.cos(5 * a + z));
