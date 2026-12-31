@@ -1,30 +1,30 @@
 import { BufferAttribute, BufferGeometry } from 'three';
-import { rangeMatcher } from './DistanceLOD.js';
+import { staticCornerIndices } from './DistanceLOD.js';
 
 /**
  * Pack a freshly built, unindexed triangle batch before CityChunks measures
  * its ranges. For repeated panels the two halves can share their diagonal
- * at every distance. Keep every triangle (including collapsed faces) in
+ * at every distance. Use wide for curved surfaces whose triangles share
+ * vertices across several rows. Keep every triangle (including collapsed faces) in
  * place, so the same range boundaries and material order still apply.
  * Only use with static attributes and shaders independent of vertex IDs.
  */
-export function indexStaticTriangles(source) {
+export function indexStaticTriangles(source, { wide = false } = {}) {
   const { attributes, drawRange } = source;
   const count = attributes.position?.count;
-  if (!count || count % 3 || source.index || source.isInstancedBufferGeometry ||
+  if (!count || count % 3 || attributes.position.itemSize !== 3 || source.index || source.isInstancedBufferGeometry ||
       source.groups.length || drawRange.start || drawRange.count !== Infinity ||
       Object.keys(source.morphAttributes).length) return source;
 
-  const page = packAttributes(attributes, count);
+  const page = packAttributes(attributes, count, wide);
   if (!page) return source;
   const packed = new BufferGeometry();
   for (const [name, attr] of Object.entries(page.attributes)) packed.setAttribute(name, attr);
   return packed.setIndex(page.index);
 }
 
-function packAttributes(attributes, count) {
-  // Compare the original float bits, including signed zero. The adjacent
-  // face search only needs equality, and never hashes these word views.
+function packAttributes(attributes, count, wide = false) {
+  // Compare the original float bits, including signed zero.
   const words = {};
   let stride = 0;
   for (const [name, attr] of Object.entries(attributes)) {
@@ -35,8 +35,7 @@ function packAttributes(attributes, count) {
     stride += itemSize * 4;
   }
   const Index = count <= 65535 ? Uint16Array : Uint32Array;
-  const match = rangeMatcher({ attributes: words, morphAttributes: {} }, Index);
-  const indices = match?.(0, count, 1);
+  const indices = staticCornerIndices(words, Index, wide);
   if (!indices) return;
 
   // A match points backward to a corner whose dense ID is already known.

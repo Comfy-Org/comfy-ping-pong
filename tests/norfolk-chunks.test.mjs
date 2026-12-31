@@ -565,6 +565,24 @@ test('street planting holds whole crowns for shadows while crossing flags follow
   }
   assert.equal(street.group.children.length, 0);
   const { group: hedge } = await chunks.preloadId(plants, shrubs);
+  const { index: leaves, attributes: canopy } = hedge.geometry;
+  assert.ok(hedge.castShadow && hedge.receiveShadow);
+  assert.equal(leaves.count, 4 * 80 * 3);
+  assert.ok(canopy.position.count < leaves.count / 2);
+  // Each textured crown must expand in its original order, including
+  // duplicated positions along the UV seam.
+  let first = 0;
+  for (const crown of shrubs.list) {
+    for (const [name, attr] of Object.entries(crown.attributes)) {
+      for (let i = 0; i < attr.count; i++) {
+        const vertex = leaves.getX(first + i);
+        for (let j = 0; j < attr.itemSize; j++) {
+          assert.equal(canopy[name].array[vertex * attr.itemSize + j], attr.array[i * attr.itemSize + j], name);
+        }
+      }
+    }
+    first += crown.attributes.position.count;
+  }
   const { group: paving } = await chunks.preloadId(flags, stones);
   for (const id of chunks.chunks.keys()) {
     if (id !== plants && id !== flags) chunks.chunks.delete(id);
