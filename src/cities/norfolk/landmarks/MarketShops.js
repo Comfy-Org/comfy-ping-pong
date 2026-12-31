@@ -380,3 +380,117 @@ export function marketPorch(mass, ring, door) {
   wingCourses(mass, face(mass, ring[17], ring[18]));
   wingCourses(mass, face(mass, ring[18], ring[19]));
 }
+
+// The deck steps up over the paired arches. Pick up the same grid as
+// the shops below and return the stone cap at both changes of height.
+export function shopParapet(mass, gate, garage) {
+  const wall = face(mass, gate.turn, garage.ring[9]);
+  const { length: w, band, rect } = wall;
+  const pier = 1.12, pitch = (w - pier) / shopAprons.length;
+  const low = garage.top + 0.84, high = garage.top + 1.66, foot = 8.16;
+  for (const [l, r, cap] of [[0, pitch, low], [pitch, w - pitch, high], [w - pitch, w, low]]) {
+    const start = cap === high ? l - 0.1 : l, end = cap === high ? r + 0.1 : r;
+    band(l, r, cap - 1.32, cap - 1.19, 0.51, cornice, 0.38);
+    const cuts = Math.round((r - l) / 1.48);
+    for (let j = 0; j < cuts; j++) {
+      const a = l + j * (r - l) / cuts, b = l + (j + 1) * (r - l) / cuts;
+      band(a + 0.01, b - 0.01, cap - 1.18, cap - 0.59, 0.461, precast, 0.4);
+    }
+    band(start, end, cap - 0.59, cap - 0.48, 0.58, lintel, 0.37);
+    mass.loft(rect(start, end, 0.58, 0.35), rect(start, end, 0.81, 0.35),
+      cap - 0.48, cap - 0.2, cornice, { soffit: true });
+    band(start, end, cap - 0.2, cap + 0.06, 0.86, lintel, -1.29);
+    band(start, end, cap + 0.06, cap + 0.12, 0.88, silver, -1.31);
+  }
+  for (let i = 0; i <= shopAprons.length; i++) {
+    const x = i * pitch, mid = x + pier / 2;
+    const inner = i > 0 && i < shopAprons.length;
+    const head = (inner ? high : low) - 1.32;
+    // The shafts stand proud of the panel edges. The smaller square
+    // recesses in the capitals hold round, unlettered stone bosses.
+    const plinth = d => rect(x - d, x + pier + d, 0.37 + d, 0.26);
+    mass.loft(plinth(0.01), plinth(0.105), 6.85, 7.16, precast, { soffit: true });
+    band(x - 0.105, x + pier + 0.105, 7.16, foot - 0.28, 0.475, lintel, 0.26);
+    band(x - 0.15, x + pier + 0.15, foot - 0.28, foot, 0.52, cornice, 0.24);
+    band(x, x + pier, foot, head - 1.32, 0.32, cornice, 0.27);
+    const lift = (head - 1.32 - foot) / 6;
+    for (let j = 0; j < 6; j++) {
+      const y = foot + j * lift;
+      band(x + 0.04, x + pier - 0.04, y + 0.01, y + lift - 0.01, 0.396, lintel, 0.3);
+    }
+    mass.loft(rect(x, x + pier, 0.4, 0.28), rect(x - 0.09, x + pier + 0.09, 0.56, 0.28),
+      head - 1.32, head - 1.08, precast, { soffit: true });
+    band(x - 0.09, x + pier + 0.09, head - 1.08, head, 0.57, lintel, 0.23);
+    band(mid - 0.43, mid + 0.43, head - 0.97, head - 0.11, 0.58, cornice, 0.56);
+    const slice = k => {
+      const d = 0.36 * Math.sqrt(1 - (k / 5.02) ** 2);
+      return rect(mid - d, mid + d, 0.66 + d * 0.22, 0.57);
+    };
+    for (let j = -5; j < 5; j++) {
+      const y = head - 0.54 + j * 0.072;
+      mass.loft(slice(j), slice(j + 1), y, y + 0.072, precast, { cap: j === 4, soffit: j === -5 });
+    }
+    if (i === shopAprons.length) break;
+    const l = x + pier, r = x + pitch;
+    // The open screen above each canopy has four rows of lights.
+    // Recess the bars behind both lips of the projecting water table.
+    for (const y of [6.6, 7.46]) band(l, r, y - 0.062, y + 0.062, -0.18, lintel, -0.46);
+    band(l, r, 6.18, 6.29, 0.29, precast, -0.51);
+    mass.loft(rect(l, r, 0.44, -0.51), rect(l, r, 0.31, -0.51), 6.29, 6.38, lintel, { cap: true });
+    band(l, r, foot - 0.1, foot, 0.37, lintel, 0.24);
+    if (i === 1 || i === 2) archTrim(mass, wall, (l + r) / 2, (r - l) / 2 - 0.95, garage.top - 2.72);
+    else panelField(mass, wall, l, r, foot, low - 1.67);
+  }
+}
+
+// Each square of green glass sits at the back of a splayed stone
+// surround. Use the six joints of the existing precast backing.
+function panelField(mass, { band, rect, panel }, l, r, sill, head) {
+  const rise = (head - sill) / 6;
+  for (const x of [l, r - 0.32]) {
+    band(x, x + 0.32, sill, head, -0.16, cornice, -0.55);
+    band(x + 0.055, x + 0.265, sill, head, -0.09, lintel, -0.18);
+  }
+  for (const x of [l + 1.94, r - 1.94]) {
+    for (let j = 0; j < 6; j++) {
+      const y = sill + (j + 0.5) * rise;
+      const cut = d => rect(x - d, x + d, -0.385, -0.53);
+      for (const sign of [-1, 1]) {
+        const u = x + sign * 0.256;
+        band(u - 0.058, u + 0.058, y - 0.2, y + 0.2, -0.385, lintel, -0.53);
+      }
+      mass.loft(cut(0.314), cut(0.198), y - 0.31, y - 0.2, precast, { cap: true });
+      mass.loft(cut(0.198), cut(0.314), y + 0.2, y + 0.31, lintel, { soffit: true });
+      panel(x - 0.152, x + 0.152, y - 0.152, y + 0.152, slate, -0.47, patina);
+    }
+  }
+}
+
+// Trace the parabola of the glass-block openings. At the crown the
+// two halves meet beneath the projecting trapezoidal keystone.
+function archTrim(mass, { band, rect }, x, half, spring) {
+  const rise = 2.02, innerRise = rise - 0.09;
+  for (const side of [-1, 1]) {
+    const jamb = x + side * (half + 0.08);
+    band(jamb - 0.17, jamb + 0.17, 8.47, spring - 0.32, 0.23, precast, -0.72);
+    band(jamb - 0.32, jamb + 0.32, spring - 0.39, spring - 0.25, 0.35, cornice, 0.11);
+    band(jamb - 0.36, jamb + 0.36, spring - 0.25, spring, 0.398, lintel, 0.11);
+    const section = y => {
+      const inner = (half - 0.09) * Math.sqrt(Math.max(0, 1 - y / innerRise));
+      const outer = (half + 0.25) * Math.sqrt(1 - y / (rise + 0.25));
+      return side > 0 ? rect(x + inner, x + outer, 0.238, 0.12)
+        : rect(x - outer, x - inner, 0.238, 0.12);
+    };
+    const height = i => i <= 16 ? innerRise * (1 - (1 - i / 16) ** 2)
+      : innerRise + (i - 16) * 0.04;
+    for (let i = 0; i < 24; i++) {
+      const a = height(i), b = height(i + 1);
+      mass.loft(section(a), section(b), spring + a, spring + b, precast);
+    }
+  }
+  const key = d => rect(x - d, x + d, 0.425, 0.104);
+  mass.loft(key(0.21), key(0.38), spring + rise - 0.24, spring + rise + 0.32, lintel,
+    { cap: true, soffit: true });
+  mass.loft(rect(x - half - 0.34, x + half + 0.34, 0.42, -0.74),
+    rect(x - half - 0.34, x + half + 0.34, 0.25, -0.74), 8.38, 8.53, lintel, { cap: true });
+}
