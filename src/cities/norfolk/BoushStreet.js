@@ -117,6 +117,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   island(385, 417);
   island(766, 845);
   collegeBlock(avenues, kerbs, asphalt, mass, turf, shadows);
+  collegeApproach(roads, avenues, kerbs, asphalt, mass);
   plumeApproach(avenues, kerbs, asphalt, mass, turf, shadows);
   mainBlock(avenues, kerbs, asphalt, mass, shadows);
   watersideBend(roads, avenues, kerbs, asphalt, mass, turf, shadows);
@@ -996,11 +997,9 @@ function collegeBlock({ brick, white, walks, borders, trees, downtown, landings 
   for (const [a, b] of [[427.4, 436.55], [509.12, 518.5]]) {
     asphalt.shape([[-312, a], [-300, a], [-300, b], [-312, b]]);
   }
-  for (const [x, z, sign] of [[-314.38, 431.64, -1], [-296.14, 431.79, 1]]) {
-    const bend = curve([x, z + 3.8], [x, z], [x + sign * 3.8, z]);
-    kerbs.ribbon(bend, 0.56, false);
-    asphalt.shape([[x - sign * 0.32, z - 0.25], ...bend]);
-  }
+  const bend = curve([-296.14, 435.59], [-296.14, 431.79], [-292.34, 431.79]);
+  kerbs.ribbon(bend, 0.56, false);
+  asphalt.shape([[-296.46, 431.54], ...bend]);
 
   // Fit the return between the two Tazewell landings.
   // The granite turns only in the gap between the crossing axes.
@@ -1029,6 +1028,76 @@ function collegeBlock({ brick, white, walks, borders, trees, downtown, landings 
   };
   landings.push({ width, length, at, files: 4 });
   walks.shape([at(0, -width / 2), at(0, width / 2), at(length, width / 2), corner, at(length, -width / 2)]);
+}
+
+// The two runs of the public walk meet at Duke. The gutter follows
+// College Place independently of the skew in the shopfront.
+function collegeApproach(roads, avenues, kerbs, asphalt, mass) {
+  const { brick, walks, downtown, landings, borders, crossingBed, grass } = avenues;
+  const { pts, width } = plan.paths.find(p => p.id === 1324819960);
+  const duke = edgeFrame(pts[3], pts[4]), college = edgeFrame(pts[4], pts[5]);
+  for (const side of [duke, college]) {
+    walks.ribbon([side.point(0), side.point(side.length)], width, false);
+    panels(downtown, [side.point(1.6), side.point(side.length - 1.65)], width);
+  }
+  const road = roads.find(r => r.id === 1114824587);
+  const axis = edgeFrame(road.pts[3], road.pts[2]);
+  const edge = (t, extra = 0) => axis.point(t, -road.width / 2 - extra);
+  const taper = (t, sign) => Array.from({ length: 9 }, (_, i) =>
+    edge(t + i * 0.75, 0.21 * (1 - sign * Math.cos(i * Math.PI / 8))));
+  const gutter = [edge(2.4), ...taper(12, 1), ...taper(59, -1), edge(axis.length), [-321.04, 430.76]];
+  asphalt.shape([axis.point(2.4), ...gutter, road.pts[1]]);
+  kerbs.ribbon(gutter, 0.64, false);
+  banks(mass, borders, gutter, 0, [-1]);
+
+  // Turn only between the two lowered sills. Cut the paving back
+  // to the crossing so the ladder runs on asphalt all the way across.
+  const arc = curve([-317.22, 430.86], [-314.38, 430.94], [-314.38, 431.8]);
+  kerbs.ribbon(arc, 0.62, false);
+  banks(mass, borders, arc, 0, [-1]);
+  crossingBed.shape([[-322.35, 423.21], [-318.52, 423.25], [-312, 424.1],
+    [-312, 431.8], ...arc.slice().reverse(), gutter.at(-1), edge(axis.length)]);
+  const { ring } = building(407401873);
+  brick.shape([[-400.24, 432.54], ...gutter, ...arc, [-314.38, 438.45],
+    ring[14], ring[13], ring[12], ring[11], [-394, 512.46], duke.point(0, 1.42)]);
+  grass.shape([duke.point(6, -1.74), duke.point(62, -1.74), [-390.26, 450], [-389.83, 503.5]]);
+  const shop = edgeFrame(ring[14], ring[15]);
+  const slope = (pts[5][1] - pts[4][1]) / (pts[5][0] - pts[4][0]);
+  const meet = x => pts[4][1] + (x - pts[4][0]) * slope + width / 2;
+  for (const fraction of [0.45, 0.55]) {
+    const [x, z] = shop.point(shop.length * fraction, -1.46);
+    const length = z - meet(x);
+    const at = (t, d) => [x + d, z + (meet(x + d) - z) * t / length];
+    landings.push({ at, length, width: 3.48, files: 3 });
+    walks.shape([at(0, -1.74), at(0, 1.74), at(length, 1.74), at(length, -1.74)]);
+  }
+
+  heritageDrive(ring, avenues, kerbs, asphalt, mass);
+}
+
+// The mapped service lane opens into the court behind the shops.
+// Leave a drive aisle around both ends of the planted divider.
+function heritageDrive(ring, { brick, walks, grass, white }, kerbs, asphalt, mass) {
+  const lot = [[-371.12, 510.98], [-373.08, 460.2], [-370.66, 457.38],
+    [-344.22, 457.23], [-341.81, 459.72], [-341.52, 484.38], [-344.12, 486.98],
+    [-361.28, 487.1], [-363.18, 489.12], [-363.04, 501.8], [-366.6, 510.96]];
+  const island = [[-357.35, 464.33], [-356.74, 463.69], [-355.23, 463.69],
+    [-354.62, 464.33], [-354.62, 479.49], [-355.23, 480.13], [-356.74, 480.13], [-357.35, 479.49]];
+  brick.shape([...ring.slice(5, 11), [-374.4, 511.4], [-356.3, 511.4]]);
+  brick.shape([ring[5], ring[4], ring[3], ring[2], [-322.66, 512.43], [-356.3, 512.43]]);
+  brick.shape([ring[11], ring[10], [-374.4, 512.44], [-389.52, 512.44]]);
+  grass.shape(island);
+  asphalt.shape(lot, [island]);
+  kerbs.ribbon(lot, 0.58, false);
+  roundedCurb([...island, island[0]], kerbs, mass);
+  walks.ribbon([[-373.65, 506.74], [-373.98, 455.1], [-339.74, 454.96],
+    [-339.45, 488.42], [-358.08, 488.48], [-357.98, 505.61]], 1.54, false);
+  for (const [x, side] of [[-357.6, -1], [-354.37, 1]]) {
+    for (let i = 0; i <= 6; i++) {
+      const z = 463.69 + i * 2.74;
+      white.ribbon([[x, z], [x + side * 5.1, z]], 0.09, false);
+    }
+  }
 }
 
 // Service lanes on both sides of the apartment court end in a common
