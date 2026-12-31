@@ -652,6 +652,11 @@ export function boulevards(plan, plaza) {
     if (p.id === 472377142) continue; // Monticello's ramp ends on the brick track crossing
     // Fitted paving follows the south Charlotte walk and the rail bend.
     if (p.id === 1312125737 || p.id === 1492972453) continue;
+    // ButeWalk lays brick across the last leg in front of St John's.
+    if (p.id === 1324744800) {
+      walks.ribbon(p.pts.slice(0, -1), p.width, false);
+      continue;
+    }
     // Granby's short diagonal refuge is paved square to the two ladders.
     if (p.kind !== 'crossing' && p.id !== CIRCLE && p.id !== 1304315919) walks.ribbon(p.pts, p.width);
   }

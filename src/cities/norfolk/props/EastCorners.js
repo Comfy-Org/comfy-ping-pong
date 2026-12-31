@@ -15,11 +15,13 @@ export function eastLadders({ eastPaint, bars, crossingBed }) {
     if (prev?.id === id && Math.hypot(a[0] - prev.b[0], a[1] - prev.b[1]) < 0.01) prev.b = b;
     else spans.push({ id, a, b, width });
   }
-  for (const { a, b, width } of spans) {
+  for (const { id, a, b, width } of spans) {
     const { point, length } = edgeFrame(a, b);
     // A clear strip of asphalt at the sill keeps the first white
     // stripe off the granite even on the very short service drives.
-    const ends = [point(0.092), point(length - 0.092)];
+    // Bute has a continuous 42 cm channel across both ramp lips.
+    const inset = id === 1272227378 ? 0.56 : 0.092;
+    const ends = [point(inset), point(length - inset)];
     crossingBed.ribbon([a, b], width, false);
     bars.stripes(ends, width, 0.54, 0.61);
   }
@@ -205,8 +207,6 @@ export function eastCorners(avenues, mass, shrubs, shadows) {
   islandEnd(avenues, mass, shrubs, shadows, [508.05, 12.85], [507.26, 7.06], 1.87);
   // The far end of the Wood refuge tapers as the two lanes merge.
   islandEnd(avenues, mass, shrubs, shadows, [508.63, 17.17], [509.53, 24.03], 1.84, 1.21);
-  // The skewed Bute approach. Leave the narrow postal drives flush.
-  curbReturn(avenues, mass, [479.05, -115.54], [484.4, -116.53], [484.96, -118.74]);
 }
 
 // Church at Lincoln, from the corner exterior photographs. The tapered
