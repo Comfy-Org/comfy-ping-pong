@@ -504,42 +504,50 @@ export class GreenPaving extends Flat {
     }
   }
 
-  // Three courts correspond to the openings in the Monticello tree
-  // row. Run the clay and limestone keys across the floor at the wells,
-  // then stagger the aggregate flags between them. All cuts stay flush.
+  // The open pad is cast in broad strips. Keep the two expansion
+  // joints on the tree axes, flush with the drains on either side.
   eventFloor(outline, wells) {
     const [[x, z], [u], [, v]] = this.frame(outline);
-    const width = u - x, cols = 7;
-    const slab = (a, b, start, end, color, light) =>
-      this.stone([[a, start], [a, end], [b, end], [b, start]], color, light);
-    const pairs = Math.round(width / 0.32);
-    const court = (start, end) => {
-      const rows = Math.round((end - start) / 1.24);
-      const step = (end - start) / rows;
-      for (let j = 0; j < rows; j++) {
-        const offset = (j % 2) * 0.5;
-        for (let i = 0; i < cols + offset; i++) {
-          const a = x + Math.max(0, i - offset) * width / cols;
-          const b = x + Math.min(cols, i + 1 - offset) * width / cols;
-          slab(a, b, start + j * step, start + (j + 1) * step,
-            coping, 0.91 + 0.075 * Math.sin(i * 1.9 + j * 3.2));
+    const width = u - x, cols = 4, pitch = width / cols;
+    const joint = (a, b, color, tone) =>
+      this.stone([[x, a], [x, b], [u, b], [u, a]], color, tone, 0.006);
+    // Continuous aggregate grain below the saw cuts. Vary the
+    // exposure at metre scale across each pour, fading at the edges.
+    const pour = (l, r, a, b, light) => {
+      const first = this.at.length / 3;
+      const cuts = [0, 0.006, 0.25, 0.5, 0.75, 0.994, 1];
+      const n = cuts.length;
+      for (let j = 0; j < n; j++) {
+        for (let i = 0; i < n; i++) {
+          const px = l + cuts[i] * (r - l), pz = a + cuts[j] * (b - a);
+          const edge = !i || !j || i === n - 1 || j === n - 1;
+          const grain = 0.042 * Math.sin(2.7 * px - pz) + 0.037 * Math.cos(3.1 * pz + px);
+          const tone = edge ? 0.44 : light + grain;
+          this.at.push(px, edge ? -0.005 : 0, pz);
+          this.tones.push(reveal[0] * tone, reveal[1] * tone, reveal[2] * tone);
+          if (!i || !j) continue;
+          const k = first + j * n + i;
+          this.indices.push(k - n - 1, k - 1, k, k - n - 1, k, k - n);
         }
       }
     };
     let start = z;
-    for (const axis of wells) {
-      const end = axis - 0.48;
-      court(start, end);
-      this.basket((i, j) => [x + i * width / pairs, axis + 0.32 - j * 0.32], pairs, 2);
-      for (let i = 0; i < cols; i++) {
-        const a = x + i * width / cols, b = a + width / cols;
-        slab(a, b, end, axis - 0.32, pale, 0.88);
-        slab(a, b, axis + 0.32, axis + 0.48, pale, 0.88);
+    for (const axis of [...wells, v]) {
+      const end = axis === v ? v : axis - 0.052;
+      const rows = Math.round((end - start) / pitch), step = (end - start) / rows;
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+          const l = x + i * pitch, a = start + j * step;
+          pour(l, l + pitch, a, a + step, 1.19 + 0.082 * Math.sin(2.3 * i + a * 1.7));
+        }
       }
-      start = axis + 0.48;
+      if (axis === v) break;
+      joint(end, axis - 0.014, coping, 0.88);
+      joint(axis - 0.014, axis + 0.014, slate, 0.87);
+      joint(axis + 0.014, axis + 0.052, coping, 0.88);
+      start = axis + 0.052;
     }
-    court(start, v);
-    return { left: x, pitch: width / cols, cols };
+    return { left: x, pitch, cols };
   }
 
   // Cut a band out of each granite apron. Both ends follow the court
@@ -567,13 +575,14 @@ export class GreenPaving extends Flat {
       // Mirror the clay chevrons about each square key. Bring the
       // bond back to a straight cut at the key and the bay joint.
       const centre = (a(0)[0] + b(0)[0]) / 2;
-      const step = (pitch / 2 - 0.22) / 5;
+      const pairs = Math.round((pitch / 2 - 0.22) / 0.15);
+      const step = (pitch / 2 - 0.22) / pairs;
       for (const side of [-1, 1]) {
         const joint = j => d => {
-          const inset = d === 0 && j > 0 && j < 5 ? 0.095 : 0;
+          const inset = d === 0 && j > 0 && j < pairs ? 0.095 : 0;
           return [centre + side * (0.22 + j * step - inset), mid + d];
         };
-        for (let j = 0; j < 5; j++) {
+        for (let j = 0; j < pairs; j++) {
           const l = joint(side < 0 ? j + 1 : j), r = joint(side < 0 ? j : j + 1);
           strip(l, r, -0.22, 0, clay[(i + j) % 3], 0.96);
           strip(l, r, 0, 0.22, clay[(i + j + 1) % 3], 0.92);
