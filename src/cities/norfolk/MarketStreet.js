@@ -256,7 +256,8 @@ function porchWalk(mass, ring, { landings, borders, trees }, garden, hedgerows, 
   planting(garden, wall.point(1.58, 1.06), wall.point(2.68, 1.06), 0.43);
   hedgerows.push([wall.point(8.31, 1.47), wall.point(7.12, 1.47)],
     [wall.point(15.53, 1.66), wall.point(11.84, 1.66)]);
-  trees.push({ id: -69122, at: wall.point(10.07, 1.91), size: 0.51, clearance: 2.65 });
+  planting(garden, wall.point(13.02, 2.81), wall.point(15.56, 3.61), 0.58);
+  trees.push({ id: -69122, at: wall.point(10.07, 1.91), size: 0.51, clearance: 3.3 });
   // The opposite return already has a triangular lawn between the
   // deck walk and the wall. Leave its narrow southern end open.
   planting(garden, [255.42, 434.36], [255.45, 443.18], 0.64);
