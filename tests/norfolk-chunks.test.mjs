@@ -589,7 +589,7 @@ test('street planting holds whole crowns for shadows while crossing flags follow
   assert.deepEqual(drawn(), indices.slice(size, 2 * size));
 });
 
-test('tower glazing keeps one reflection mesh and skips intervening off-camera blocks', async () => {
+test('tower glazing shares exact pane corners and skips intervening blocks in one reflection mesh', async () => {
   const street = { group: new Group() }, mass = new Massing(), id = 'tower-glass';
   const chunks = streetChunks(street, new Shadows(), [], mass);
   const builders = await chunks.prefetchId(id);
@@ -617,7 +617,19 @@ test('tower glazing keeps one reflection mesh and skips intervening off-camera b
   const position = { x: -255, z: 60 };
   const geometry = result.glass.geometry;
   const drawn = () => Array.from(geometry.index.array.subarray(0, geometry.drawRange.count));
-  const indices = Array.from({ length: total }, (_, i) => i);
+  const indices = drawn();
+  assert.equal(indices.length, total);
+  assert.ok(geometry.attributes.position.count < total);
+  // Expand the complete draw before culling. Even faces that have the
+  // same position must retain their own tint and normal at a seam.
+  for (const [name, original] of Object.entries(glass.geometry().attributes)) {
+    const { array, itemSize } = geometry.attributes[name];
+    for (let i = 0; i < total; i++) {
+      for (let j = 0; j < itemSize; j++) {
+        assert.equal(array[indices[i] * itemSize + j], original.array[i * itemSize + j], name);
+      }
+    }
+  }
   chunks.update(position, bute, waterfront);
   assert.deepEqual(drawn(), indices.slice(0, first).concat(indices.slice(last)));
   chunks.update(position, waterfront, bute);
