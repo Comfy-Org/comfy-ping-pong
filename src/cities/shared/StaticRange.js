@@ -406,24 +406,57 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   function splitPages(view, shadow) {
     const draws = geometry.groups;
     draws.length = 0;
+    // A continuous run in one pass can cover a long hole in the other.
+    // Only count a pass towards the cost of a split if it draws on both
+    // sides. With no per-pass hooks, only gaps in the union save work.
+    const sun = watched?.sun && shadow;
+    const combined = sun ? null : shadow;
+    // Depth-only triangles are cheaper than shaded ones. Require twice
+    // the skip to pay for an extra shadow draw.
+    const sunGap = sun ? 2 * pageGap : pageGap;
     let page;
     for (let i = lo, stop; i < hi; i = stop) {
       stop = Math.min(hi, i + PAGE_RANGES);
-      const first = seek(i, stop, 1, view, shadow);
+      const viewFirst = seek(i, stop, 1, view, combined);
+      const sunFirst = sun ? seek(i, stop, 1, sun, null) : stop;
+      const first = Math.min(viewFirst, sunFirst);
       if (first === stop) continue;
-      const last = seek(stop - 1, first, -1, view, shadow) + 1;
+      const viewLast = viewFirst < stop ? seek(stop - 1, viewFirst, -1, view, combined) + 1 : i;
+      const sunLast = sunFirst < stop ? seek(stop - 1, sunFirst, -1, sun, null) + 1 : i;
       const from = boundary(first);
-      if (!page || from - boundary(page.last) >= pageGap) {
+      const viewSaving = viewFirst < stop && page?.viewLast ? boundary(viewFirst) - boundary(page.viewLast) - pageGap : 0;
+      const sunSaving = sunFirst < stop && page?.sunLast ? boundary(sunFirst) - boundary(page.sunLast) - sunGap : 0;
+      if (!page || from - boundary(page.last) >= sunGap || viewSaving + sunSaving > 0) {
         page = pages[draws.length] ??= { materialIndex: 0 };
         page.first = first;
         page.start = from;
         draws.push(page);
+        page.viewFirst = page.sunFirst = undefined;
+        page.viewLast = page.sunLast = 0;
       }
-      page.last = last;
-      page.count = boundary(last) - page.start;
+      if (viewFirst < stop) {
+        page.viewFirst ??= viewFirst;
+        page.viewLast = viewLast;
+      }
+      if (sunFirst < stop) {
+        page.sunFirst ??= sunFirst;
+        page.sunLast = sunLast;
+      }
+      page.last = Math.max(viewLast, sunLast);
+      page.count = boundary(page.last) - page.start;
     }
   }
   function trimPage(renderer, page, frustum) {
+    // The split already measured both spans. A light that moved after
+    // scene preparation still needs a fresh search within the union.
+    if (watched.sun && preparedView) {
+      const camera = frustum === preparedView;
+      if (camera || watched.matchesSun(frustum)) {
+        const first = camera ? page.viewFirst : page.sunFirst;
+        if (first === undefined) return emptyDraw(renderer, page.first === lo ? hi : lo);
+        return draw(first, camera ? page.viewLast : page.sunLast);
+      }
+    }
     const first = seek(page.first, page.last, 1, frustum, null);
     if (first === page.last) {
       return emptyDraw(renderer, page.first === lo ? hi : lo);
