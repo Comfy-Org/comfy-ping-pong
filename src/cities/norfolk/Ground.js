@@ -27,12 +27,8 @@ import { fountainId, fountainPark } from './landmarks/FountainPark.js';
 import { marketDrives } from './MarketLayout.js';
 import { cinemaFootprint, greenFront, greenPaving, marketFront } from './landmarks/MacArthur.js';
 import { hotelFootprint, residenceInn } from './landmarks/BoushGateway.js';
-import { granbyStudios } from './landmarks/GranbyStudios.js';
 import { bankFootprint, bankId } from './landmarks/BoushBank.js';
-import { watersideDrive } from './WatersideDrive.js';
 import { garageId as watersideDeckId, garageWalls } from './landmarks/WatersideHall.js';
-import { hotelWalk } from './landmarks/MainHotel.js';
-import { financialWalk, libraryRoad, libraryWalk } from './AtlanticStreet.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
 import { hagueCenter, hagueId } from './landmarks/HagueCenter.js';
 import { parishFootprint, parishId } from './landmarks/ParishHall.js';
@@ -40,9 +36,6 @@ import { macArthurMemorial, memorialWalls } from './landmarks/MacArthurMemorial.
 import { academyId, academyGarden, buildAcademy } from './landmarks/NorfolkAcademy.js';
 import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
 import { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
-import { addGranbyApproach } from './landmarks/GranbyApproach.js';
-import { southRow } from './landmarks/GranbySouth.js';
-import { addGranbyRow } from './landmarks/GranbyRow.js';
 import { buildPodium, STREET } from './landmarks/Podium.js';
 import { garagePlanting } from './landmarks/ScopeGarage.js';
 import { brambletonCrossings } from './props/BrambletonCrossings.js';
@@ -337,8 +330,11 @@ export class Ground {
     // the blocks. Read the road IDs before painting any generic asphalt.
     const {
       boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach,
-      collegeLaneId, eastWilsonId, granbyStreet, granbyDrive, granbyMainId, hotelLaneId, madisonId, wilsonId,
     } = await this.chunks.prefetchId('buildings');
+    const {
+      collegeLaneId, eastWilsonId, granbyStreet, granbyDrive, granbyMainId, hotelLaneId, madisonId, wilsonId,
+      financialWalk, hotelWalk, libraryRoad, libraryWalk, watersideDrive,
+    } = await this.chunks.prefetchId('granby-promenade');
     const {
       arenaGardens, arenaRoad, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
       pressAisle, hotelAvenue, scopeAvenue, westboundApproach, scopeDrives, stationDrive,
@@ -459,8 +455,7 @@ export class Ground {
     this._streetTrees = avenues.trees;
     layNearby(48)(avenues.stalls, surface.parkingStripe(), 'Parking bays');
     await this.chunks.preloadId('shop-aprons', avenues.brick);
-    this._lay(avenues.promenade, surface.promenadeBrick(), 'Waterside walk herringbone', surface.PROMENADE_TILE,
-      STREET, { radius: 1.5 });
+    await this.chunks.preloadId('granby-promenade', avenues.promenade);
     await this.chunks.preloadId('walk-verges', avenues.grass);
     arenaGardens(turf, shrubs, mass, shadows, STREET);
     const mosaic = hotelTerrace(avenues.walks, terrace, shrubs, shadows, STREET);
@@ -539,14 +534,15 @@ export class Ground {
 
   /** Every footprint but the two landmarks', drawn up to its height: one mesh, and its outlines over it. */
   async _buildings(shadows, mass, parkingBays, east) {
-    const { Granby, addAutoRow } = await this.chunks.prefetchId('granby-fronts');
+    const { Granby, addAutoRow, addGranbyApproach, addGranbyRow, granbyCorners, granbyStudios, southRow } =
+      await this.chunks.prefetchId('granby-fronts');
     const { Brambleton, addEastBrambleton, eastCorner } = await this.chunks.prefetchId('brambleton-fronts');
     const { southEdge, westEdge } = await this.chunks.prefetchId('downtown-masonry');
     const { eastEdge, marinerReturn, marinerFootprint, isKindred, kindred } = east;
     const { addMonticello } = await this.chunks.prefetchId('warehouse-masonry');
     const { customHouse, customHouseId } = await this.chunks.prefetchId('monticello-limestone');
     const { addBoush, addExchangeBlock } = await this.chunks.prefetchId('tower-glass');
-    const { addDowntown, broadcastBlock, westOffice, martin, martinsLane, addSkyline, granbyCorners, northEdge } =
+    const { addDowntown, broadcastBlock, westOffice, martin, martinsLane, addSkyline, northEdge } =
       await this.chunks.prefetchId('buildings');
     const granby = new Granby(mass);
     const streetBrick = new Parts(), washedBrick = new Parts(), limestone = new Parts();

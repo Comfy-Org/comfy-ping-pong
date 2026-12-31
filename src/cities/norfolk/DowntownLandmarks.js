@@ -10,8 +10,6 @@ export { buildPavilion } from './landmarks/PerryPavilion.js';
 
 // These builders also contribute to the street and shared building
 // batches before their own textured panels are ready for installation.
-export { Granby } from './landmarks/Granby.js';
-export { addAutoRow } from './landmarks/AutoRow.js';
 export { youngWalks } from './props/YoungWalks.js';
 export { Brambleton, brambletonGround } from './landmarks/Brambleton.js';
 export { addEastBrambleton, eastCorner } from './landmarks/EastBrambleton.js';

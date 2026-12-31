@@ -73,6 +73,7 @@ function venueRanges(surfaces) {
   };
 }
 
+const loadGranby = () => import('./GranbyDistrict.js');
 const loadDowntown = () => import('./DowntownLandmarks.js');
 const loadBlocks = () => import('./DowntownBlocks.js');
 const loadTownPoint = () => import('./TownPointDistrict.js');
@@ -204,6 +205,7 @@ export function streetChunks(street, shadows, benches, mass) {
       return tiers && group.isMesh ? staticMeshTiers(group) : { group };
     },
   });
+  const granbyLayer = pavingLayer(loadGranby);
   const walkLayer = pavingLayer(fittings.load);
   const edgeLayer = pavingLayer(() => import('./EastDistrict.js'));
   // Reuse exact corners across adjacent faces at 80 m and across longer
@@ -284,6 +286,10 @@ export function streetChunks(street, shadows, benches, mass) {
       { minX: -710, maxX: 767, minZ: -676, maxZ: 1076 }, { radius: 16, cap: 48, compact: true }),
     edgeLayer('crossing-bars', 'crossings', paint, 1,
       { minX: -613, maxX: 556, minZ: -599, maxZ: 1032 }, { radius: 6, cap: 12, compact: true }),
+    // The brick walk runs from the shop row to the waterfront. Keep
+    // disconnected aprons in paint order and skip the gaps in one draw.
+    granbyLayer('granby-promenade', 'Waterside walk herringbone', promenadeBrick, PROMENADE_TILE,
+      { minX: -249, maxX: 136, minZ: 111, maxZ: 985 }, { radius: 1.5, compact: true, tiers: walkTiers }),
     // NorthWalks contributes to each of these citywide layers. Split at
     // gaps between aprons and cap the curved median and ramp returns.
     walkLayer('shop-aprons', 'Brick walks and shop aprons', granbyPavers, 1.92,
@@ -556,7 +562,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // The frontage collectors also receive panels from adjoining blocks.
     // Keep the shop windows available for the street reflection capture.
     {
-      id: 'granby-fronts', load: loadDowntown,
+      id: 'granby-fronts', load: loadGranby,
       bounds: { minX: -460, maxX: 620, minZ: -470, maxZ: 960, minY: -2, maxY: 100 },
       cullRanges: true,
       // Keep individual storefronts separate. Split the denser cast
