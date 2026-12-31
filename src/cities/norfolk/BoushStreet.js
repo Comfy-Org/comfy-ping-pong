@@ -1829,7 +1829,7 @@ function garageAprons({ brick, walks, white, borders, landings }, kerbs, asphalt
 // Use the alley between York and Brambleton as the local axis. The
 // parking aisle ends behind the low wing, short of the through lane.
 export const yorkAisle = 400685089;
-function yorkCourt(roads, { brick, grass, walks }, kerbs, asphalt, mass) {
+function yorkCourt(roads, { brick, grass, walks, borders, landings }, kerbs, asphalt, mass) {
   const alley = roads.find(r => r.id === 400685091);
   const { point: p } = edgeFrame(alley.pts[0], alley.pts[2]);
   const half = alley.width / 2 + 0.16;
@@ -1838,10 +1838,12 @@ function yorkCourt(roads, { brick, grass, walks }, kerbs, asphalt, mass) {
   // of the level sidewalk crossing, then run up to the avenue walk.
   for (const side of [-1, 1]) {
     const at = (s, d) => p(s, d * side);
-    const y = 3.66 + side * 0.06;
-    const lip = curve(at(y, 4.6), at(y, half), at(5.86, half));
-    asphalt.shape([at(2.9, 4.6), ...lip, at(5.86, 2), at(2.9, 2)]);
-    roundedCurb([...lip, at(6.6, half)], kerbs, mass);
+    // The west return is part of the continuous York curb below.
+    if (side < 0) {
+      const lip = curve(at(3.6, 4.6), at(3.6, half), at(5.86, half));
+      asphalt.shape([at(2.9, 4.6), ...lip, at(5.86, 2), at(2.9, 2)]);
+      roundedCurb([...lip, at(6.6, half)], kerbs, mass);
+    }
     roundedCurb([at(10.6, half), at(38.9, half),
       ...curve(at(42, half), at(45, half), at(45, 4.5))], kerbs, mass);
   }
@@ -1870,24 +1872,46 @@ function yorkCourt(roads, { brick, grass, walks }, kerbs, asphalt, mass) {
   roundedCurb([...south, ...end], kerbs, mass);
   brick.shape([...south, p(34.36, 8.25), p(33.94, 16), p(25.76, 17.78), p(26.6, 50.5)]);
 
-  // Carry the actual carriageway edges around the tower. The former
-  // broad fillet cut across the landing and the two curb runs overlapped.
+  // Use the surveyed York edge as the baseline. The stone turns
+  // into the service lane and drops before the path across its mouth.
   const bank = id => carriagewayEdges(roads.find(r => r.id === id)).right.reverse();
   const boush = bank(277422288).filter(at => at(0)[1] > 18 && at(0)[1] < 33);
   const york = bank(westYork).filter(at => at(0)[0] > -327 && at(0)[0] < -282);
-  const corner = [-331.96, 38.55];
-  const turn = curve(boush.at(-1)(0), corner, york[0](0));
-  asphalt.shape([corner, ...turn]);
-  kerbs.ribbon([...boush.map(at => at(0.14)), ...turn.slice(1, -1), ...york.map(at => at(0.14))], 0.68, false);
-  // Drop both ends before the diagonal crossing. The full curve is
-  // flush, with a concrete fan continuing into the shop aprons.
+  const { point: street, length } = edgeFrame(york[0](0), york.at(-1)(0));
+  const ramp = landings.find(l => l.crossing === 1304309778 && l.at(0, 0)[1] < 36);
+  const west = ramp.at(ramp.length, -ramp.width / 2);
+  const east = ramp.at(ramp.length, ramp.width / 2);
+  const corner = street(-6.02);
+  const bend = curve(boush.at(-1)(0), corner, west);
+  const mouth = curve(street(length + 1.29), p(3.72, half), p(5.86, half));
+  const line = [east, ...york.map(at => at(0)), ...mouth, p(6.6, half)];
+  asphalt.shape([corner, ...bend]);
+  asphalt.shape([street(length, -1), street(length), ...mouth, p(5.86, 2), p(2.9, 2)]);
+  kerbs.ribbon([...boush.map(at => at(0.14)), ...bend.slice(1), ...line], 0.68, false);
   sidewalkCurb(mass, boush, 0.34);
-  sidewalkCurb(mass, york, 0.34);
+  borders.push({ stations: boush, width: 0.34 });
+  banks(mass, borders, line, 0, [1]);
+
+  // Keep the full crossing flush and the Boush walk in its own bed.
   const tower = building(408722027).ring, wing = building(408722031).ring;
-  const front = edgeFrame(tower[3], wing[5]);
-  walks.shape([tower[4], tower[3], wing[5], front.point(front.length, -2.7),
-    front.point(7, -3.75), york[0](0.36), ...turn.slice(1, -1).reverse(),
-    boush.at(-1)(0.36), p(13.28, 56.96), p(24.1, 57.63)]);
+  const { point: shop, length: run } = edgeFrame(wing[6], wing[5]);
+  // Cut the last course on the wing joint, just inside the jog
+  // in the tower outline. Both runs share the same outer edge.
+  const { point: front, length: span } = edgeFrame(tower[3], shop(0, -1.1));
+  walks.shape([tower[4], tower[3], tower[2], wing[6], wing[5], p(10.34, half),
+    p(6.6, half), front(47.5, -3.72), front(3, -3.72), front(1.6, -5.42), east, west,
+    ...bend.slice(1, -1).reverse(), boush.at(-1)(0.36), p(13.28, 56.96), p(24.1, 57.63)]);
+
+  // Three files of concrete between the shopfronts and the brick
+  // verge. Widen at the suspended entrance and at the setback wing.
+  landings.push({ length: span + 1, width: 3.72, files: 3, at: (t, d) => front(t - 1, d - 1.86) });
+  landings.push({ length: run, width: 4.82, files: 4, at: (t, d) => shop(t, d - 2.41) });
+  for (const [centre, width] of [[span / 2, 4.92], [span + run - 4.92, 3.14]]) {
+    const at = (t, d) => front(centre + d, -3.72 - t);
+    const depth = 1.64, halfWidth = width / 2;
+    landings.push({ at, length: depth, width, files: 3 });
+    walks.shape([at(0, -halfWidth), at(depth, -halfWidth), at(depth, halfWidth), at(0, halfWidth)]);
+  }
   grass.shape([p(13.28, 58.1), p(13.28, 56.96), p(24.1, 57.63), p(24.1, 58.76)]);
 }
 
