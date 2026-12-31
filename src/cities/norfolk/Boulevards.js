@@ -763,6 +763,13 @@ export function boulevards(plan, plaza) {
     if (road.id === 1215394591) continue; // fitted to the bank drive on Boush
     if (saintPaulsCuts.has(road.id) || crossesBrambleton(road.id)) continue;
     const pts = [at(0, 0), at(length, 0)];
+    // The Duke and Olney ladders meet on the turning pad in DukeWalk.
+    // Omit whole stripe pitches so the paint outside the pad stays put.
+    if (road.id === 400661296) {
+      const from = road.pts.findIndex(([x, z]) => x === pts[0][0] && z === pts[0][1]);
+      if (from === 1) pts[1] = at(length - 3 * 1.2, 0);
+      if (from === 2) pts[0] = at(4 * 1.2, 0);
+    }
     // The north-south leg across the tracks is a single ladder
     // between the two fitted sills. Keep the east-west leg here.
     if (road.id === 1478676485 && pts[0][1] > 99) continue;

@@ -10,6 +10,7 @@ import { mewsWall } from './MewsWall.js';
 import { yarmouthAisle } from './YarmouthAisle.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
 import { belmontReturn, yorkWalk } from './YorkWalk.js';
+import { dukeWalk } from './DukeWalk.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Cut the ladders at the actual service lane, including drives
@@ -392,6 +393,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const york = road(116528464);
   yorkWalk({ mass, borders, paving, grass, clay, tables, crossingBed, landings },
     york, road(400602389), road(400602399), paths.get(400602402), paths.get(400602392));
+  dukeWalk({ mass, borders, downtown, landings, clay, trees, paving, bars, crossingBed },
+    paths, road(120335190), road(400661281), plan.buildings.find(b => b.id === 1390753088).ring);
   sillStones(mass, paving.plates);
 
   // Granite blocks end independently at each alley and crossing.
