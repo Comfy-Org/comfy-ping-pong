@@ -1,4 +1,5 @@
 import { Group, LineSegments, Mesh } from 'three';
+import { indexStaticTriangles } from '../shared/StaticTriangles.js';
 import { massing, outline, planterFinish, towerGlass } from './materials.js';
 import { STREET } from './landmarks/Podium.js';
 
@@ -57,7 +58,7 @@ export function buildOutlines(mass) {
 
 export function buildTowerGlass(panes) {
   if (panes.empty) return { group: new Group() };
-  const glass = new Mesh(panes.geometry(), towerGlass());
+  const glass = new Mesh(indexStaticTriangles(panes.geometry()), towerGlass());
   glass.name = 'Monticello, Granby and Rotunda glazing';
   glass.receiveShadow = true;
   glass.position.y = STREET;

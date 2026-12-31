@@ -653,7 +653,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'tower-glass', load: loadBlocks,
       bounds: { minX: -660, maxX: 620, minZ: -640, maxZ: 1080, minY: -2, maxY: 100 },
       cameraOnly: true, cullRanges: 'compact',
-      rangeSize: mesh => nearbyTriangleRanges(mesh.geometry.attributes.position.array, 32, 128),
+      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 32, 128, geometry.index?.array),
       build: ({ buildTowerGlass }, panes) => buildTowerGlass(panes),
     },
     // Keep both passes in footprint order. Only the camera needs the lines,
