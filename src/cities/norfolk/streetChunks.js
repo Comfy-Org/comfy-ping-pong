@@ -64,9 +64,10 @@ const unindexedProps = filteredProps(avenueProps, mesh => !mesh.geometry.index);
 const denseTiers = { midAt: 16, farAt: 32, distantAt: 80 };
 const plantingLOD = { ...unindexedProps.instanceLOD, ...denseTiers };
 
-// Short platform runs can reuse corners at the same distances as crossing
-// plates. Hold the compact tier through small reversals along the tracks.
-const denseRows = { ...denseTiers, hysteresis: 8 };
+// Lamp bands finish sharing corners at far. Platform and crossing rows
+// keep one more tier, with the same margin for small reversals.
+const denseHardware = { ...midLOD, midAt: denseTiers.midAt, farAt: denseTiers.farAt, hysteresis: 8 };
+const denseRows = { ...denseHardware, distantAt: denseTiers.distantAt };
 const denseFittings = { ...sidewalkProps, instanceLOD: { ...sidewalkProps.instanceLOD, ...denseRows } };
 // The station's folded roof pans also share all corners on their indexed grid.
 export const stationProps = filteredProps(castingRows, mesh =>
@@ -145,7 +146,7 @@ function packPanels(group) {
 
 // Collect in footprint order across all districts. Split at gaps between
 // blocks and cap dense runs without adding a draw per facade.
-function buildingSurface(id, name, material, bounds, radius = 16, load = loadBlocks) {
+function buildingSurface(id, name, material, bounds, radius, load = loadBlocks) {
   return {
     id, bounds, load, cullRanges: 'compactUnion',
     rangeSize: meshTriangleRanges(radius, 24),
@@ -711,36 +712,36 @@ export function streetChunks(street, shadows, benches, mass) {
     // Boush and the terminal join the shared roof and brick draws. Pack
     // the visible bays and shadow casters together in footprint order.
     buildingSurface('roof-decks', 'St Pauls and MacArthur roof decks', roofDeck,
-      { minX: -660, maxX: 620, minZ: -640, maxZ: 960, minY: -2, maxY: 100 }),
+      { minX: -660, maxX: 620, minZ: -640, maxZ: 960, minY: -2, maxY: 100 }, 8),
     buildingSurface('downtown-masonry', 'Downtown street masonry', streetBrick,
       { minX: -660, maxX: 620, minZ: -640, maxZ: 1080, minY: -2, maxY: 100 }, 8),
     buildingSurface('monticello-limestone', 'Monticello limestone', courtLimestone,
       { minX: -340, maxX: 80, minZ: -90, maxZ: 940, minY: -2, maxY: 90 }, 24),
     buildingSurface('warehouse-masonry', 'Monticello warehouse masonry', limewash,
       { minX: -125, maxX: -95, minZ: 140, maxZ: 175, minY: -2, maxY: 25 }, 12, fittings.load),
-    // Keep one reflective mesh, skipping unseen rows of panes between towers.
+    // Separate neighbouring window bays while keeping a single reflective mesh.
     {
       id: 'tower-glass', load: loadBlocks,
       bounds: { minX: -660, maxX: 620, minZ: -640, maxZ: 1080, minY: -2, maxY: 100 },
       cameraOnly: true, cullRanges: 'compact',
-      rangeSize: meshTriangleRanges(6, 12),
+      rangeSize: meshTriangleRanges(4, 12),
       build: ({ buildTowerGlass }, panes) => buildTowerGlass(panes),
     },
-    // Split long harbour frontages and south-edge rows at shorter runs
-    // before paging the shared index in footprint order for camera and sun.
+    // Both layers draw from the finished district massing. Seal the faces
+    // before the outlines and keep the shared index in footprint order.
     {
       id: 'buildings', load: loadBlocks,
       bounds: { minX: -660, maxX: 630, minZ: -640, maxZ: 1080, minY: -5, maxY: 100 },
       cullRanges: 'paged',
       rangeSize: meshTriangleRanges(16, 256),
-      build: ({ buildBlocks }, mass) => buildBlocks(mass),
+      build: ({ buildBlocks }) => buildBlocks(mass),
     },
     {
       id: 'outlines', load: loadBlocks,
       bounds: { minX: -660, maxX: 600, minZ: -640, maxZ: 960, minY: -2, maxY: 90 },
       cameraOnly: true, cullRanges: 'compact',
       rangeSize: lines => nearbySegmentRanges(lines.geometry.attributes.position.array, 32, 32),
-      build: ({ buildOutlines }, mass) => buildOutlines(mass),
+      build: ({ buildOutlines }) => buildOutlines(mass),
     },
     // The frontage batches reach the Main Street garage. Pack visible
     // runs after the street probe has captured the full shop windows.
@@ -751,7 +752,7 @@ export function streetChunks(street, shadows, benches, mass) {
       // Keep a pane per range for reflections. Bound the castings and
       // marquee lights by shop bay, following the packed index in order.
       rangeSize: (mesh, shops) => mesh === shops.glass
-        ? 2 : nearbyTriangleRanges(mesh.geometry.attributes.position.array, 8, 48, mesh.geometry.index?.array),
+        ? 2 : nearbyTriangleRanges(mesh.geometry.attributes.position.array, 4, 24, mesh.geometry.index?.array),
       build: (_, fronts) => {
         const shops = fronts.build(STREET);
         packPanels(shops.group);
@@ -814,7 +815,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'lamps-downtown',
       bounds: { minX: -175, maxX: -5, minZ: 285, maxZ: 405, minY: -2, maxY: 3 },
       ...streetRows,
-      instanceLOD: { ...castingLOD, filter: lampHardware },
+      instanceLOD: { ...denseHardware, filter: lampHardware },
       build: ({ buildWatersideLamps }) => {
         const result = buildWatersideLamps(shadows);
         street.colliders.push(...result.colliders);
