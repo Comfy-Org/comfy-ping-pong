@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Flat } from '../geometry.js';
-import { FRONTAGE as tones } from '../materials.js';
+import { FRONTAGE as tones, flagColors } from '../materials.js';
 import { PLAZA } from '../plan.js';
 import { casting } from './parts.js';
 import { edgeFrame } from './Frontage.js';
@@ -36,12 +36,15 @@ function progress(d) {
   return THREE.MathUtils.lerp(levels[i - 1], levels[i], t);
 }
 
-// Relative width, drop and tint from the walk to the gutter. A broad
-// cap rolls over the top of the batter and a toe fillet meets the pan.
+// A broad walking ledge rolls over a steeper cast cheek. Below the
+// batter a projecting toe drops into a shallow channel. All dimensions
+// are fractions of the remaining width and fall at that station, so
+// the walking surface follows every fold right up to the level court.
 const shoulder = [
-  [0, 0, .92], [.16, .008, .81], [.205, .023, .63], [.237, .062, .41],
-  [.25, .123, .72], [.785, .826, .57], [.835, .868, .46],
-  [.875, .883, .31], [.9, .97, .62], [.94, .995, .74], [1, 1],
+  [0, 0, .82], [.24, .003, .94], [.287, .019, .76], [.31, .057, .44],
+  [.319, .133, .66], [.648, .745, .49], [.684, .787, .74],
+  [.772, .795, .57], [.803, .822, .35], [.827, .953, .63],
+  [.86, .983, .36], [.914, 1, .57], [1, 1],
 ];
 
 export function garageDrop(x, z, underDeck = false) {
@@ -144,29 +147,34 @@ class Ramp extends Flat {
 export function garageRamp(grove, dock, entryLip, exitLip) {
   const slab = new Ramp(), paint = new Flat();
   const row = (t, d, half) => offset => at(t + offset * half, d);
-  // Set the width of the gutter in metres. The drainage channel
-  // and edge course stay parallel through the flared approach.
+  // Let the concrete pan take up most of the flare as the walls
+  // run out. Both lanes then ease back into the narrow street throat.
+  // Keep a full-width gutter even where the two kerbs turn separately.
   const bank = (row, side) => {
     const [x, z] = row(0), [u, v] = row(side);
     const half = Math.hypot(u - x, v - z);
     const offset = d => row(side * d / half);
+    const spread = Math.max(0, half - (right - left) / 2) * .72;
+    const channel = .28 + spread;
+    const lane = half - channel - .31;
     return {
-      edge: [0, .15, .21, .53, .59, half].map(d => offset(half - d)),
+      pan: [0, .11, .15, channel, channel + .064, channel + .27, channel + .31]
+        .map(d => offset(half - d)),
+      track: t => offset((1 - t) * lane),
       stripe: [offset(0.068), offset(0.162)],
     };
   };
   const section = (near, far, marked = true, joint = false) => {
     for (const side of [-1, 1]) {
       const a = bank(near, side), b = bank(far, side);
-      for (const [i, tint] of [.89, .18, .61, .11].entries()) {
-        slab.pour([a.edge[i], a.edge[i + 1], b.edge[i + 1], b.edge[i]], joint ? .16 : tint);
+      for (const [i, tint] of [.74, .2, .66, .1, .47, .12].entries()) {
+        slab.pour([a.pan[i], a.pan[i + 1], b.pan[i + 1], b.pan[i]], joint ? .16 : tint);
       }
-      // Fan the lighter concrete border and the darker wheel paths
-      // with each lane, keeping the central seam under the paint.
-      const strip = (bank, t) => bank.edge[4].map((v, j) => v + t * (bank.edge[5][j] - v));
-      let prev = [a.edge[4], b.edge[4]], outer = joint ? .12 : .32;
-      for (const [t, tint] of [[.14, .263], [.3, .232], [.51, .258], [.73, .232], [.91, .26], [1, .26]]) {
-        const next = [strip(a, t), strip(b, t)], inner = joint ? .12 : tint;
+      // Fade the edge of each wheel path into the surrounding lane.
+      // The strip widths track the road through both changes of radius.
+      let prev = [a.track(0), b.track(0)], outer = joint ? .12 : .29;
+      for (const [t, tint] of [[.14, .254], [.29, .19], [.5, .255], [.71, .19], [.89, .24], [1, .26]]) {
+        const next = [a.track(t), b.track(t)], inner = joint ? .12 : tint;
         slab.lane(prev, next, outer, inner);
         prev = next;
         outer = inner;
@@ -218,10 +226,10 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   // Continue both flaring gutters along their actual tangents at
   // the crest. Ease them back to parallel at the turning court.
   const [end] = grove.at(-1);
-  const lead = 11;
+  const lead = 8.6;
   const bend = new THREE.CubicBezierCurve(
     new THREE.Vector2(...at(mid, run)), new THREE.Vector2(...at(mid, run + lead)),
-    new THREE.Vector2(end - 8, 12.4), new THREE.Vector2(end, 11.32));
+    new THREE.Vector2(end - 10.7, 12.76), new THREE.Vector2(end, 11.32));
   const line = bend.getPoints(18);
   const flareSlope = flare * (1 - levels.at(-2)) / (run - cuts.at(-2));
   const rows = line.map((p, i) => {
@@ -414,12 +422,12 @@ export function garagePlanting(shrubs) {
       if (!drop || vigor < 0.19) continue;
       // Curve the upper foliage out across the cap and let its
       // lower half fall back towards the recessed concrete shaft.
-      const fall = drop * vigor;
+      const fall = drop * (0.22 + 0.78 * vigor);
       const [px, pz] = frame.point(t, front);
       const vine = new THREE.IcosahedronGeometry(1, 1).rotateY(5 * t);
       const pos = vine.attributes.position;
       for (let j = 0; j < pos.count; j++) {
-        const y = pos.getY(j), spread = 0.29 + 0.14 * y;
+        const y = pos.getY(j), spread = 0.34 + 0.09 * y;
         const reach = 0.16 - 0.31 * Math.max(0, y) ** 2 - Math.max(0, -y) * 0.14;
         const [u, v] = frame.point(t + spread * pos.getX(j) + 0.1 * Math.sin(y * 5 + t),
           front + reach - spread * pos.getZ(j));
@@ -572,8 +580,14 @@ export function garageBays(mass, street) {
       }
     }
   }
-  for (const t of [mid + 0.54, right - 0.54]) {
-    band(t - 0.03, t + 0.03, ceiling - 0.14, ceiling, 0.86, tones.bronze, 0.8);
+  // From the boulevard the suspended clearance bar is above the
+  // inbound (north) lane. Keep the high-visibility barrel unlettered.
+  for (const t of [left + 0.54, mid - 0.54]) {
+    band(t - 0.03, t + 0.03, ceiling - 0.21, ceiling + 0.08, 0.86, tones.bronze, 0.8);
   }
-  band(mid + 0.24, right - 0.24, ceiling - 0.28, ceiling - 0.11, 0.94, tones.theatreBlock, 0.72);
+  const bar = r => rect(left + 0.24, mid - 0.24, 0.83 + r, 0.83 - r);
+  const y = ceiling - 0.24;
+  mass.loft(bar(0.034), bar(0.11), y - 0.11, y - 0.043, flagColors[2], { soffit: true });
+  mass.loft(bar(0.11), bar(0.11), y - 0.043, y + 0.043, flagColors[2]);
+  mass.loft(bar(0.11), bar(0.034), y + 0.043, y + 0.11, flagColors[2], { cap: true });
 }

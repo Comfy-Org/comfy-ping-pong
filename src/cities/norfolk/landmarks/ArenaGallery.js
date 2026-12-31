@@ -42,6 +42,10 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
     const sheet = new THREE.PlaneGeometry(1, 1, 1, rows);
     const p = sheet.attributes.position;
     const colors = [];
+    // The folded bronze plates alternate between the bright open
+    // plaza and the shaded back of the nearest concrete web.
+    const rake = (right - left) / (radius * arc);
+    const exposure = 1 - 0.21 * Math.abs(rake) / 0.16;
     for (let row = 0; row <= rows; row++) {
       const h = 1 - row / rows;
       const y = lower ? THREE.MathUtils.lerp(0.32, head, h) : THREE.MathUtils.lerp(sill, lintel, h);
@@ -52,8 +56,8 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
       const rail = lower ? 1 : 0.74 + 0.26 * Math.min(1, Math.abs(y - transom));
       const light = rim * rail * (lower ? 0.62 : 1.16) * (0.65 + 0.48 * Math.sin(Math.PI * h));
       for (const depth of [right, left]) {
-        const value = light * (1.18 - 0.58 * depth);
-        colors.push(value * (3.6 - 1.87 * sky), value * (1.94 + 1.43 * sky), value * (1.14 + 2.88 * sky));
+        const value = light * exposure * (1.25 - 0.72 * depth);
+        colors.push(value * (3.55 - 1.16 * sky), value * (2.24 + 0.87 * sky), value * (1.39 + 1.86 * sky));
       }
       p.setXYZ(row * 2, ...at(a + arc, right, y));
       p.setXYZ(row * 2 + 1, ...at(a, left, y));

@@ -10,41 +10,29 @@ const CROWN = 29.7;
 const VENT = 5.24;
 const SIDES = 240;
 
-// Aerial views show staggered fields of resurfacing, particularly
-// between the vent and the upper shoulder. Keep each field in the same
-// bay across several spray runs. Wrap the last bay onto the first.
+// The roof in the WHRO aerial is pale buff, with long overlapping
+// fields of coating. The radial laps die away short of the ventilator.
+// https://www.whro.org/2024-03-28/three-things-to-know-from-norfolk-s-proposed-city-budget
 function sample(row, bay) {
   const seed = Math.imul(1 + row * 127 + bay, 2654435761);
   return (Math.imul(seed ^ (seed >>> 16), 1597334677) >>> 0) / 4294967296;
 }
 
 function coatingAt(angle, distance, radius) {
-  const turn = angle / (2 * Math.PI);
-  const shoulder = THREE.MathUtils.smoothstep(radius, 13, 50);
-  const course = distance / 2.55 + .13 * Math.sin(angle * 5 + distance * .17);
+  const { smoothstep, lerp } = THREE.MathUtils;
+  // Start the coating at a fork, half a bay from the entrance axis.
+  const station = angle * 12 / Math.PI + 0.5;
+  const sector = Math.floor(station), fraction = station - sector;
+  const id = sector % 24;
+  const course = distance / 3.7 + 0.16 * Math.cos(3 * angle) + 0.26 * sample(0, id);
   const row = Math.floor(course);
-  const lift = i => {
-    // Fewer passes meet around a course near the vent.
-    const count = 72 - 2 * i;
-    const u = turn * count + sample(i, 0) * count;
-    const sector = Math.floor(u);
-    const tint = j => {
-      const value = sample(i, j % count);
-      return .10 * (value - .5) + (value > .87 ? .15 - .10 * shoulder : 0);
-    };
-    return THREE.MathUtils.lerp(tint(sector), tint(sector + 1),
-      THREE.MathUtils.smoothstep(u - sector, .26, .74));
-  };
-  const finish = THREE.MathUtils.lerp(lift(row), lift(row + 1),
-    THREE.MathUtils.smoothstep(course - row, .27, .73));
-  // Interrupt the pale radial laps at changing heights, with a narrow
-  // darker return on the adjacent slope. Avoid an unbroken spoke pattern.
-  const bay = Math.round(turn * 24);
-  const lap = (turn * 24 - bay) * radius * Math.PI / 12;
-  const run = Math.sin(distance * .33 + sample(0, bay % 24) * 9);
-  const overlap = (1 - THREE.MathUtils.smoothstep(Math.abs(lap), 0, 1.6)) * (.018 + .069 * run);
-  const wash = Math.cos(2 * Math.PI * course) * (.024 + .012 * Math.sin(7 * angle));
-  return 1.045 - .097 * shoulder + finish + overlap - wash;
+  const field = lerp(sample(row, id), sample(row + 1, id), smoothstep(course - row, 0.72, 1));
+  const lap = Math.min(fraction, 1 - fraction) * radius * Math.PI / 12;
+  const shoulder = smoothstep(radius, 9, 37);
+  const pass = (1 - smoothstep(lap, 0, 1.21)) * shoulder;
+  const overlap = pass * (0.034 + 0.029 * Math.sin(0.49 * distance + angle * 5));
+  const skirt = 1 - smoothstep(distance, 1.26, 1.94);
+  return 1.06 - 0.03 * shoulder + 0.087 * (field - 0.5) + overlap + 0.096 * skirt;
 }
 
 // Keep the crown spherical on both roofs. Below the join, follow the
@@ -66,17 +54,21 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
     }
   }
   if (opening) {
-    // The clear span stops inside the gallery. Carry the roof out
-    // over the beam with a fuller shoulder. At the gutter match the
-    // slope of a spherical cap spanning the full outside diameter,
-    // while retaining the surveyed crown and its tangent at the vent.
-    const toe = new THREE.Vector2(bed.x - .64, bed.y + .26);
-    const drop = centre + rho - toe.y;
-    const pitch = Math.tan(2 * Math.atan(drop / toe.x));
-    const run = (toe.x - seam.x) / 3;
-    const bank = dx => new THREE.Vector2(toe.x + dx, toe.y - dx * pitch);
-    arc(new THREE.QuadraticBezierCurve(bed, bank((toe.y - bed.y) / pitch), toe), 8);
-    arc(new THREE.CubicBezierCurve(toe, bank(-run), tangent(run), seam), 80);
+    // Two tangent circular sections. Keep the measured inner sphere
+    // down to the join, then solve the outer radius from the tangent
+    // and the start of the shallow flared skirt over the ring beam.
+    const toe = new THREE.Vector2(bed.x - 1.42, bed.y + 0.43);
+    const dx = toe.x - x, dy = join - toe.y;
+    const outer = (dx * dx + dy * dy) / (2 * (dy * Math.cos(foot) - dx * Math.sin(foot)));
+    const ox = x - outer * Math.sin(foot), oy = join - outer * Math.cos(foot);
+    const start = Math.atan2(toe.x - ox, toe.y - oy);
+    arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x - 0.61, bed.y + 0.056),
+      new THREE.Vector2(toe.x + 0.36, toe.y - 0.36 * Math.tan(start)), toe), 8);
+    for (let i = 0; i < 64; i++) {
+      const a = THREE.MathUtils.lerp(start, foot, i / 64);
+      profile.push(new THREE.Vector2(ox + outer * Math.sin(a), oy + outer * Math.cos(a)));
+      slopes.push(a);
+    }
   } else {
     // Turn the coating down over the exposed edge of the vent hood.
     arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x, bed.y + 0.14),
@@ -88,6 +80,12 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
     profile.push(new THREE.Vector2(rho * Math.sin(a), centre + rho * Math.cos(a)));
   }
   const g = new THREE.LatheGeometry(profile, sides);
+  if (!opening) {
+    // At the pole the last quad of every meridian collapses to
+    // one triangle. Omit the other half from the indexed shell.
+    const stride = 6 * (profile.length - 1);
+    g.setIndex(new THREE.BufferAttribute(g.index.array.filter((_, i) => i % stride < stride - 3), 1));
+  }
   // Measure the curved apron too. Pinning its UVs to the last
   // texel of the shell pulled the grain into long radial streaks.
   const distance = [0];
@@ -107,14 +105,12 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
       0.27 + 0.73 * THREE.MathUtils.smoothstep(r - opening, 0.85, 1.85),
       0.74 + 0.26 * THREE.MathUtils.smoothstep(d, 0, 0.64),
     ) : 1.02;
-    // Buff coating fades towards the crown. Broad overlapping runs
-    // follow the slope, with lighter patches between the radial laps.
+    // Follow the coating up each concrete bay to the hood.
     // Sample the same azimuth at both sides of the lathe seam.
     const angle = (Math.floor(i / profile.length) % sides) * 2 * Math.PI / sides;
     const finish = opening ? coatingAt(angle, d, r) : 1.08;
     const light = contact * finish;
-    // The old buff base shows through the cooler grey protective coat.
-    tint.setXYZ(i, light * .94, light * 1.045, light * 1.18);
+    tint.setXYZ(i, light * 1.12, light * 1.035, light * 0.97);
     // Unfold the surface along its meridians onto a disc. A metre
     // along the arc always covers the same number of texels, even
     // across the last meridian. Use an unused corner for the hood.
@@ -146,10 +142,9 @@ export function arenaDome(cx, cz, { intrados, soffit, lip, rim }, { sweep, trim,
   sweep(trim, [toe, [lip - .64, rim - .51], [lip - .81, rim - .51], heel], SIDES);
   sweep(edges, [heel, bed], SIDES);
 
-  // Keep the measured spherical crown above the shoulder. Redistribute
-  // the profile rows towards the broader outer slope.
-  const dome = cap(intrados, CROWN - soffit, soffit, VENT, 16, SIDES,
-    new THREE.Vector2(...bed), CROWN - 0.34, COAT);
+  // Use the same meridians from the collector to the ventilator.
+  const dome = cap(intrados, CROWN - soffit, soffit, VENT, 32, SIDES,
+    new THREE.Vector2(...bed), CROWN - 1.53, COAT);
   shell.add(dome.geometry, cx, 0, cz);
 
   // Lift the shallow hood clear of the shell on a recessed ventilator.
