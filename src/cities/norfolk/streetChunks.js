@@ -39,9 +39,9 @@ function filteredProps(props, filter) {
   return { ...props, instanceLOD: { ...props.instanceLOD, filter } };
 }
 
-// The opal globes already share all reusable corners. Keep the hardware's
-// existing tiers and hysteresis, and cull both parts in each pass.
-const lampHardware = mesh => mesh.material !== lampGlass();
+// The opal globes already share all reusable corners. Only the brass
+// bands gain vertex reuse beyond the iron standards' mid tier.
+const lampHardware = mesh => mesh.material === lampIron() ? 'mid' : mesh.material !== lampGlass();
 // The station's folded roof pans also share all corners on their indexed grid.
 export const stationProps = filteredProps(avenueProps, mesh =>
   mesh.geometry instanceof PlaneGeometry ? false : mesh.userData.lodLimit ?? true);
@@ -86,10 +86,13 @@ const loadGranby = () => import('./GranbyDistrict.js');
 const loadDowntown = () => import('./DowntownLandmarks.js');
 const loadBlocks = () => import('./DowntownBlocks.js');
 const loadScope = () => import('./ScopeDistrict.js');
-const loadStreetProps = () => import('./props/StreetProps.js');
-// Scattered trees and long rows share height-aware tiers. Keep dense
-// crowns and shoots outside the light out of the shadow draw.
-const treeProps = { ...unindexedProps, load: loadStreetProps, cullInstances: 'separate' };
+// Long rows of castings and trees often extend past the sun's frustum.
+// Share the download and cull the shadow list independently of the camera.
+const streetRows = { load: () => import('./props/StreetProps.js'), cullInstances: 'separate' };
+const treeProps = { ...unindexedProps, ...streetRows };
+// Turned metal profiles lose only collapsed faces at mid. Keep the
+// original index up close and hold the compact one down to 20 m on return.
+const castingLOD = { ...midLOD, midAt: 32 };
 
 // All ground layers share one paint order. CityChunks
 // tests their world bounds instead of the often city-wide mesh sphere.
@@ -196,11 +199,10 @@ export function streetChunks(street, shadows, benches, mass) {
   const rails = (section, minX, maxX, minZ, maxZ) => ({
     id: `railings-${section}`,
     bounds: { minX, maxX, minZ, maxZ, minY: -2, maxY: 0 },
-    ...streetProps,
+    ...streetRows,
     // The indexed castings already share adjacent corners. Only collapsed
     // faces at the ends of the turned profiles need filtering.
-    instanceLOD: midLOD,
-    load: loadStreetProps,
+    instanceLOD: castingLOD,
     build: ({ railingCastings, buildWatersideRailings }) => {
       castings ??= railingCastings();
       const result = buildWatersideRailings(shadows, section, castings);
@@ -546,7 +548,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'granby-fittings',
       bounds: { minX: -185, maxX: -155, minZ: 68, maxZ: 695, minY: STREET - 0.1, maxY: STREET + 1 },
-      ...fittings,
+      ...avenueFittings,
       build: ({ granbyFittings }) => granbyFittings(street._sidewalkSites.granby),
     },
     // From the Brambleton corner to the southernmost refuge island.
@@ -766,9 +768,8 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'lamps-downtown',
       bounds: { minX: -175, maxX: -5, minZ: 285, maxZ: 405, minY: -2, maxY: 3 },
-      // Only the brass bands gain vertex reuse beyond the mid tier.
-      ...filteredProps(streetProps, mesh => mesh.material === lampIron() ? 'mid' : lampHardware(mesh)),
-      load: loadStreetProps,
+      ...streetRows,
+      instanceLOD: { ...castingLOD, farAt: midLOD.midAt, filter: lampHardware },
       build: ({ buildWatersideLamps }) => {
         const result = buildWatersideLamps(shadows);
         street.colliders.push(...result.colliders);
