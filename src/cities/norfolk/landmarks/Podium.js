@@ -8,11 +8,9 @@ import { cornerStair, garageStair, exhibition, exhibitionSupports, exhibitionWal
 import { garageDrop, garagePortal, garageReturn, garageWall } from './ScopeGarage.js';
 import { northStair, northWall } from './NorthPlaza.js';
 import { Parts } from './parts.js';
+import { RISERS, RISE, STREET } from './PodiumLevels.js';
 
-// The fixed cameras, arena and start are relative to the plaza (y = 0).
-// Street level is below it. Use the same risers for the mesh and the feet.
-const RISERS = 11, RISE = 0.15;
-export const STREET = -RISERS * RISE;
+export { STREET };
 
 /** Each mapped flight runs from the sidewalk to a vertex of the plaza.
  * The broad Monticello approach has two landings between its three runs. */

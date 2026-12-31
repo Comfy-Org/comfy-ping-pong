@@ -24,7 +24,7 @@ import { hagueCenter, hagueId } from './landmarks/HagueCenter.js';
 import { parishFootprint, parishId } from './landmarks/ParishHall.js';
 import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
 import { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
-import { buildPodium, STREET } from './landmarks/Podium.js';
+import { STREET } from './landmarks/PodiumLevels.js';
 import { garagePlanting } from './landmarks/ScopeGarage.js';
 import { brambletonCrossings } from './props/BrambletonCrossings.js';
 import { inletSeat, saintPaulsCrossings } from './props/SaintPaulsCrossings.js';
@@ -694,64 +694,25 @@ export class Ground {
     this.hall = this.chunks.get('hall');
     this.colliders.push(...this.chunks.get('pavilion').colliders);
     if (PLAZA) {
-      this.podium = buildPodium(PLAZA, plan.paths, this.hall?.box, shadows);
-      // Each material spans separate entrances. Test one landing panel or
-      // folded stair slab at a time, keeping longer runs for rails and walls.
-      const stairRanges = new Map([
-        [surface.landingBrick(), 2], [surface.landingStone(), 2], [surface.stairStone(), 10],
-      ]);
-      // Split the rails, piers, walls and trim where a run jumps to
-      // another flight or parapet, keeping nearby fittings together.
-      const groupedSurfaces = new Set([
-        surface.bronze(), surface.coping(), surface.concrete(), surface.ribbed(), surface.granite(),
-      ]);
-      const border = surface.planterFinish(), hedge = surface.hedge(), shell = surface.castStone();
-      this.chunks.addStatic('plaza-podium', this.podium.group, {
-        cullRanges: true,
-        rangeSize({ material, geometry }) {
-          const xyz = geometry.attributes.position.array;
-          // Split planting at gaps between beds and cap dense runs within each bed.
-          if (material === border) return nearbyTriangleRanges(xyz, 4, 240);
-          if (material === hedge) return nearbyTriangleRanges(xyz, 4, 160);
-          // Take two radial sections per range and split at the gap
-          // between each exhibition column and the next canopy shell.
-          if (material === shell) return nearbyTriangleRanges(xyz, 10, 212);
-          if (groupedSurfaces.has(material)) return nearbyTriangleRanges(xyz, 20);
-          return stairRanges.get(material) ?? 128;
-        },
-      });
-      // Split where triangulation jumps across the plaza and cap dense
-      // runs along the perimeter without reordering the paving.
+      this.podium = await this.chunks.preloadId('plaza-podium', this.hall?.box);
       const paving = new Flat().shape(PLAZA.ring, PLAZA.holes);
-      this._plaza = this._lay(paving, surface.plaza(), 'Scope Plaza', surface.PAVER * 16, 0,
-        { rangeSize: nearbyTriangleRanges(paving.at, 176, 32) });
+      this._plaza = (await this.chunks.preloadId('plaza-paving', paving)).group;
     }
     // The gardens contribute the second bench row before the fittings are cast.
     this.gardens = PLAZA && (await this.chunks.preloadId('plaza-gardens', this.arena)).gardens;
     await this.chunks.preloadId('benches-chrysler');
-    // Keep long plaza seams together but split the shorter inlays between
-    // arena entrances. Cap dense curves without reordering the ribbons.
-    const panels = { rangeSize: 2 };
-    const layJoints = (flat, name, radius) => this._lay(flat, surface.entranceInlay(), name, 1, 0, {
-      cullRanges: 'compact', rangeSize: nearbyTriangleRanges(flat.at, radius, 96),
-    });
+    // Finish the ordered ground paint after both sets of landings are complete.
     if (this.gardens) {
-      // Keep nearby triangles on each rounded corner of the stair lawn together.
-      const { lawns } = this.gardens;
-      this._lay(lawns, surface.greenTurf(), 'Monticello lawns', 8, STREET,
-        { rangeSize: nearbyTriangleRanges(lawns.at, 2) });
-      this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands', 1, 0, panels);
-      const { brick, slabs, seams } = this.gardens.paving;
-      // Group nearby paving around the pool and tree wells without
-      // spanning the gaps between aprons or changing the paint order.
-      const apronRanges = flat => ({ rangeSize: nearbyTriangleRanges(flat.at, 5) });
-      this._lay(brick, surface.terraceBrick(), 'Pool apron', surface.PAVER * 16, 0, apronRanges(brick));
-      this._lay(slabs, surface.entranceStone(), 'Plaza stone bands', 1, 0, apronRanges(slabs));
-      layJoints(seams, 'Plaza control joints', 40);
+      const { lawns, bands, paving } = this.gardens;
+      await this.chunks.preloadId('plaza-lawns', lawns);
+      await this.chunks.preloadId('plaza-bands', bands);
+      await this.chunks.preloadId('pool-apron', paving.brick);
+      await this.chunks.preloadId('plaza-stone', paving.slabs);
+      await this.chunks.preloadId('plaza-joints', paving.seams);
     }
     if (this.arena) {
-      this._lay(this.arena.apron, surface.entranceStone(), 'Arena entry paving', 1, 0, panels);
-      layJoints(this.arena.joints, 'Arena entry inlays', 12);
+      await this.chunks.preloadId('arena-apron', this.arena.apron);
+      await this.chunks.preloadId('arena-inlays', this.arena.joints);
     }
   }
 

@@ -3,10 +3,33 @@ import { nearbyPartRanges, nearbyTriangleRanges } from '../shared/StaticRange.js
 import { FLAG_COUNT, SEAT_PITCH } from './landmarks/Terrace.js';
 import * as surface from './materials.js';
 
-// Fetch the two builders together, then install them on opposite sides
-// of the podium build so the paving, shadows and bench sites stay in order.
+// Install the podium between the arena and the gardens to preserve
+// the original paving, shadow and bench order.
+export { buildPodium } from './landmarks/Podium.js';
 export { buildScopeArena } from './landmarks/ScopeArena.js';
 export { buildScopePlaza } from './landmarks/ScopePlaza.js';
+
+// Keep one landing panel or folded stair slab together. Split the trim
+// where a run jumps to another flight, parapet or planting bed.
+export function podiumRanges() {
+  const stairs = new Map([
+    [surface.landingBrick(), 2], [surface.landingStone(), 2], [surface.stairStone(), 10],
+  ]);
+  const grouped = new Set([
+    surface.bronze(), surface.coping(), surface.concrete(), surface.ribbed(), surface.granite(),
+  ]);
+  const border = surface.planterFinish(), hedge = surface.hedge(), shell = surface.castStone();
+  return ({ material, geometry }) => {
+    const xyz = geometry.attributes.position.array;
+    if (material === border) return nearbyTriangleRanges(xyz, 4, 240);
+    if (material === hedge) return nearbyTriangleRanges(xyz, 4, 160);
+    // Take two radial sections per range and split at the gap between
+    // each exhibition column and the next canopy shell.
+    if (material === shell) return nearbyTriangleRanges(xyz, 10, 212);
+    if (grouped.has(material)) return nearbyTriangleRanges(xyz, 20);
+    return stairs.get(material) ?? 128;
+  };
+}
 
 export function gardenRanges(gardens) {
   // Split at gaps between planting beds and tree wells. Cap dense
