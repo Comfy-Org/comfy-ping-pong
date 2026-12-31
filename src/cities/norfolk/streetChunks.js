@@ -402,13 +402,15 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     courtLayer('green-turf', 'MacArthur Green', plazaTurf, 96,
       { minX: -71, maxX: 11, minZ: 283, maxZ: 372 }, { radius: 6, compact: true, tiers: walkTiers }),
-    // Follow the indexed stones in paint order, capping dense runs around the roundel.
+    // Keep the indexed terrace borders and diagonal walk in paint order.
+    // Limit a run to about one stone and its recessed sides.
     courtLayer('green-paths', 'MacArthur Green paths', greenAggregate, 3,
       { minX: -73, maxX: 13, minZ: 280, maxZ: 415, minY: -1.66, maxY: -1.61 },
-      { radius: 3, cap: 48, compact: true }),
-    // These flagstones share one draw across the Green and the distant hotel court.
+      { radius: 1, cap: 12, compact: true }),
+    // Keep each broad apron together across its 17 m width. The Green
+    // and the distant hotel court share a draw but use local walk tiers.
     courtLayer('green-terraces', 'MacArthur Green terraces', greenFlags, 4.8,
-      { minX: -68, maxX: -8, minZ: -235, maxZ: 371 }, { radius: 0.75, cap: 12, compact: true }),
+      { minX: -68, maxX: -8, minZ: -235, maxZ: 371 }, { ...walkRanges, radius: 18, cap: 6 }),
     courtLayer('brambleton-mosaic', 'Brambleton court mosaic', poolMosaic, 2.4,
       { minX: -43, maxX: -15, minZ: -222, maxZ: -195 }, { radius: 0.5 }),
     // The ramp and the narrower double stripe follow the same grade.
@@ -539,15 +541,14 @@ export function streetChunks(street, shadows, benches, mass) {
         return { group, sizes };
       },
     },
-    // Skip unseen corners between the Myers courtyard and the eastern
-    // approaches while retaining the original order of overlapping stones.
+    // One index keeps the stones in paint order. Choose the walk tier
+    // independently at each crossing from the courtyard to the east edge.
     {
-      id: 'crossing-flags', load: loadBlocks, ...walkTiers,
+      id: 'crossing-flags', load: loadBlocks, rangeLOD: walkRanges.rangeLOD,
       bounds: { minX: 65, maxX: 580, minZ: -380, maxZ: 380, minY: STREET - 0.1, maxY: STREET + 0.2 },
       cameraOnly: true, cullRanges: 'compact',
-      rangeSize: ({ geometry }) => nearbyTriangleRanges(
-        geometry.attributes.position.array, 1, 64, geometry.index?.array),
-      build: ({ buildCrossingFlags }, paving) => staticMeshTiers(buildCrossingFlags(paving).group),
+      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 1, 64),
+      build: ({ buildCrossingFlags }, paving) => buildCrossingFlags(paving),
     },
     // Covers, grates and warning plates extend beyond the walkable grid.
     {
@@ -690,13 +691,13 @@ export function streetChunks(street, shadows, benches, mass) {
       rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 10, 24, geometry.index?.array),
       build: ({ buildTowerGlass }, panes) => buildTowerGlass(panes),
     },
-    // Skip long gaps between visible blocks in both passes without
-    // repacking the citywide index or changing footprint order.
+    // Separate nearby facades and cap dense roof and trim runs before
+    // paging the shared index for the camera and sun in footprint order.
     {
       id: 'buildings', load: loadBlocks,
       bounds: { minX: -660, maxX: 630, minZ: -640, maxZ: 1080, minY: -5, maxY: 100 },
       cullRanges: 'paged',
-      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 48, 768, geometry.index?.array),
+      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 24, 512, geometry.index?.array),
       build: ({ buildBlocks }, mass) => buildBlocks(mass),
     },
     {
