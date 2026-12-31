@@ -5,7 +5,7 @@ import { freemasonGardens } from './FreemasonGardens.js';
 import { freemasonPaving } from './FreemasonPaving.js';
 import { sillStones } from './EastCorners.js';
 import { deckPassage, freemasonLane, garageLane, garageWalk, laneMouths, mewsLane, yarmouthCourt } from './WestLanes.js';
-import { freemasonBend, freemasonDrive, freemasonFronts, mewsBays, parkingCuts, yarmouthBend } from './WestThresholds.js';
+import { dukeCourts, freemasonBend, freemasonDrive, freemasonFronts, mewsBays, parkingCuts, yarmouthBend } from './WestThresholds.js';
 import { mewsWall } from './MewsWall.js';
 import { yarmouthAisle } from './YarmouthAisle.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
@@ -27,6 +27,8 @@ export const westCrossings = [
   400602400, 400602401, 400602406, 1492961069,
   // Stop the Bute and Duke ladders at their respective ramp lips.
   1324742538, 1492961068,
+  // Cut the College Place loop at the Duke sidewalk.
+  392769220,
 ];
 
 export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, bars, trees, landings }, mass, shrubs, shadows) {
@@ -253,8 +255,13 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const front = edgeFrame(houses[3], houses[0]);
   clay.shape([front.point(-0.38, 2.52), front.point(front.length, 2.52),
     front.point(front.length, 4.71), front.point(-0.38, 5.13)]);
+  const duke = road(20606543);
   freemasonBend({ clay, gardens, paving, mass, borders }, rowBank, front,
-    footprint(407403217), road(20606543), footprint(407402054));
+    footprint(407403217), duke, footprint(407402054));
+  dukeCourts({ mass, borders, clay, gardens, paving, tables, trees, landings }, duke, alley, south, {
+    court: courtWall, corner: footprint(407401989), block: footprint(407401977), end: footprint(407401901),
+  });
+  collegeLandings({ mass, borders, landings, clay, paving }, paths.get(392769220));
   terracePaths({ clay, gardens, paving, trees }, terraceWalk, front, edgeFrame(...terrace), freemason.width / 2);
 
   mewsWall(mass, shadows, clay, south[5], laneWalk, courtWall);
@@ -434,6 +441,42 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   farragutPark(plan, mass, trees, { clay, gardens, paving });
   const { trim, drains, plates } = paving;
   return { clay, setts, tables, trim, drains, plates, gutter: paving.gutter };
+}
+
+// The Duke and College Place ramps meet in pairs at each corner.
+// Mitre the flags on the angle bisector, leaving the last granite
+// course and the warning plates square to each set of bars.
+function collegeLandings({ mass, borders, landings, clay, paving }, { id, pts, width }) {
+  const ramps = landings.filter(r => r.crossing === id);
+  // Each segment of the closed loop supplies one landing, in path
+  // order. The first corner joins the last segment back to the first.
+  for (let i = 0; i < ramps.length; i += 2) {
+    const incoming = ramps.at(i - 1), outgoing = ramps[i];
+    const [x, z] = pts[i];
+    const [a, b] = incoming.at(1, 0), [c, d] = outgoing.at(1, 0);
+    const angle = Math.atan2(b - z, a - x) - Math.atan2(d - z, c - x);
+    const skew = 1 / Math.tan(angle / 2);
+    // The short southern ramp runs out of stone before the full
+    // inside corner. Clip the joint at the same point on both ramps.
+    const reach = Math.min(incoming.length, outgoing.length) - 0.46;
+    for (const [ramp, slope] of [[incoming, skew], [outgoing, -skew]]) {
+      warning(paving, ramp);
+      const { at, length } = ramp;
+      ramp.at = (t, offset = 0) => {
+        const weight = Math.max(0, 1 - t / (length - 0.3));
+        const cut = Math.min(slope * offset, reach);
+        return at(t + weight * cut, offset + weight * (cut / slope - offset));
+      };
+    }
+  }
+  // Turn the Duke brickwork between the two lips at the Mews walk.
+  const [, south, east] = ramps;
+  const lip = east.at(east.length, -width / 2);
+  const toe = south.at(south.length, width / 2);
+  const turn = paving.returnGutter(lip, [-409.98, 425.16], toe);
+  banks(mass, borders, turn, 0, [-1], false);
+  clay.shape([[-413.69, 417.06], [-409.66, 416.86], east.at(east.length, width / 2),
+    ...turn, south.at(south.length, -width / 2), [-414.43, 419.12]]);
 }
 
 // The short zebra at the park drive stops inside the asphalt on both
