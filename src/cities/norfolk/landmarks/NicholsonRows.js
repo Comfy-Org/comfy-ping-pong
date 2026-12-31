@@ -5,19 +5,20 @@ import { boulevardSash } from './SouthRows.js';
 import { setback, stairEntry } from './SouthStairs.js';
 import { brickFace, face, sash } from './StreetFront.js';
 
-// The two runs of long Young Terrace blocks, in order along their
-// shared porch walks. The second run fans out toward Monticello.
+// Follow each shared porch walk in order. The Nicholson rows on
+// either side of Whitaker face the same street across the lane.
 export const nicholsonRows = [407246969, 407247095, 407247134, 407247012];
-
+export const whitakerRows = [407247165, 407247078, 407247126, 407247181, 407247113, 407247082, 407247157];
 export const monticelloRows = [407246928, 407247150, 407247006, 407247145];
-export const longRows = new Set([...nicholsonRows, ...monticelloRows]);
+export const longRows = new Map([nicholsonRows, whitakerRows, monticelloRows]
+  .flatMap(rows => rows.map(id => [id, rows])));
 
 // Only the end facing Nicholson or the service lane needs room for
 // an outside flight. Mirror the stairs across the paired courts.
 export function nicholsonPlan(ring, id) {
   const walls = ring.map((p, i) => i < 2 ? p : edgeFrame(p, ring[3 - i]).point(setback));
-  const diagonal = monticelloRows.indexOf(id);
-  const pair = diagonal < 0 ? nicholsonRows.indexOf(id) : diagonal + 1;
+  const rank = longRows.get(id);
+  const pair = rank.indexOf(id) + (rank === monticelloRows ? 1 : 0);
   const direction = pair % 2 ? -1 : 1;
   return { walls, direction };
 }
