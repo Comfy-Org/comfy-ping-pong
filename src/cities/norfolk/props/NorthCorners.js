@@ -1,6 +1,6 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { sillStones } from './EastCorners.js';
-import { courtRefuge, cumberlandFork } from './NorthLandings.js';
+import { courtIsland, courtRefuge, cumberlandFork } from './NorthLandings.js';
 import { forkPans, gutterPans } from './ChurchVerges.js';
 import { banks } from './WalkRuns.js';
 
@@ -27,7 +27,7 @@ function warning(plates, { at, length }, setback = 1.1, offset = 0) {
   plates.push([...at(length - setback, offset), Math.atan2(u - x, v - z)]);
 }
 
-export function northCorners({ path, pave, northCrossings, landings, borders, brick, grass, crossingBed, courtWalk, clay }, mass) {
+export function northCorners({ path, pave, northCrossings, landings, borders, brick, grass, crossingBed, courtWalk, clay, gutter }, mass) {
   const plates = [], framed = [];
   const crossings = new Set([...northCrossings, 611704396, 1493526846, 1493526847, 1493526848]);
   for (const ramp of landings) {
@@ -108,18 +108,11 @@ export function northCorners({ path, pave, northCrossings, landings, borders, br
     [-302.84, 527.89], [-302.29, 538.48], [-303.34, 539.52], [-304.83, 539.52]], -1);
 
   // The through path turns twice inside the Court Street median.
-  // Keep the clear rectangle around each turn and round off the two
-  // planting beds on either side of the stagger.
-  for (const ramp of courtRefuge(landings, path(611704397))) warning(framed, ramp, 0.93);
-  lip([[129.36, 577.32], [131.55, 576.59], [132.44, 577.27],
-    [131.31, 578.27], [130.82, 579.85], [131.53, 582.67], [128.58, 583.74]], -1);
-  grass.shape([[126.81, 580.02], [130.94, 577.92], [130.08, 579.63],
-    [130.65, 582.13], [128.01, 583.15]]);
-  lip([[141.38, 578.99], [140.32, 578.49], [139.41, 574.82], [140.02, 573.69],
-    [148.68, 570.81], [150.25, 571.03], [153.67, 573.17],
-    [153.54, 574.82], [141.38, 578.99]], -1);
-  grass.shape([[141.17, 574.23], [148.6, 571.68], [149.84, 571.91], [152.85, 573.7],
-    [152.86, 574.29], [141.97, 578.02]]);
+  // Keep the clear rectangle around each turn and drop the outer
+  // granite back to the roadway on both sides of the island.
+  const refuge = courtRefuge(landings, path(611704397));
+  for (const ramp of refuge) warning(framed, ramp, 0.93);
+  courtIsland({ crossingBed, borders, grass, gutter }, mass, refuge);
 
   const fork = cumberlandFork({ crossingBed, landings, borders }, mass, path(1216905209));
   warning(framed, fork, 1.26);

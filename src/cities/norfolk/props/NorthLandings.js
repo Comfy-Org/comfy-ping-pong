@@ -77,7 +77,7 @@ export function courtRefuge(landings, [a, b, c, d]) {
   return [a, d].map((end, i) => {
     const start = i ? point(length, half) : point(0, -half);
     const run = edgeFrame(start, end);
-    const ramp = { at: run.point, length: run.length, width: 3.2 };
+    const ramp = { at: run.point, length: run.length, width: 3.2, files: 4 };
     landings.push(ramp);
     return ramp;
   });
@@ -85,12 +85,16 @@ export function courtRefuge(landings, [a, b, c, d]) {
 
 // Follow the eastbound gutter around the tip at Talbot and back to
 // the opposite ramp. Only the outside rim rises above the brick strip.
-export function courtIsland({ crossingBed, borders, grass }, mass) {
+export function courtIsland({ crossingBed, borders, grass, gutter }, mass, [garage, visitor]) {
+  // The two ramps are slightly skew. Start the curb a full joint
+  // outside the sill on each, keeping both painted approaches clear.
+  const lip = ({ at, length, width }, side) => at(length, side * (width / 2 + 0.24));
   const tip = [[150.34, 570.06], [151.17, 569.96], [151.92, 570.22],
     [153.36, 571.46], [155.32, 572.82], [156.72, 573.61],
     [157.11, 574.05], [157.13, 574.63], [156.87, 575.12], [156.18, 575.61]];
-  const rim = [[138.37, 574.17], ...tip, [136.71, 582.49]];
+  const rim = [lip(garage, -1), ...tip, lip(visitor, 1)];
   banks(mass, borders, rim, 0, [-1]);
+  gutter(borders.at(-1), { frameInlets: true });
   crossingBed.shape([...tip, [162.2, 574.82], [161.8, 570.35], [151.81, 566.7], [148.83, 567.59]]);
 
   const turf = [[141.54, 578.81], [140.91, 578.76], [140.47, 578.19],
