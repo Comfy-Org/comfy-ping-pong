@@ -48,10 +48,23 @@ function curtain(glass, f, base, top, rows, columns) {
   }
 }
 
+// The bronze band between paired windows is folded into horizontal
+// ribs. Recess its face behind the stone and bring the two turned
+// edges forward of the transom, leaving the gold strip visible below.
+function spandrel({ band, panel }, a, b, low, high) {
+  band(a, b, low, high, 0.31, bronze, 0.08);
+  const step = (high - low) / 5;
+  for (let i = 0; i < 5; i++) {
+    const y = low + i * step;
+    panel(a, b, y + 0.026, y + step, bronze, 0.328, FRONTAGE.hotelGlass[0]);
+  }
+  for (const y of [low, high - 0.055]) band(a, b, y, y + 0.055, 0.385, bronze, 0.29);
+}
+
 // Paired floors share a deep stone surround. Alternate the pale
 // spandrels with dark bronze panels and narrow transom lights.
-function offices(glass, stone, f, base, top, floors, bays, charlotte = false) {
-  const { length: w, band, panel, point } = f;
+function offices(mass, glass, f, base, top, floors, bays) {
+  const { length: w, band, panel } = f;
   const pier = 1.04, pitch = (w - pier) / bays, dy = (top - base) / floors;
   // A darker stone base spans three pairs of floors. Wrap the outside
   // corners with solid quoins so there is no notch between elevations.
@@ -59,12 +72,18 @@ function offices(glass, stone, f, base, top, floors, bays, charlotte = false) {
   for (let j = 0; j <= bays; j++) {
     const x = j * pitch;
     const left = j === 0 ? -0.64 : x, right = j === bays ? w + 0.64 : x + pier;
-    band(left, right, base, top, 0.65, precast, -0.08);
-    for (const [lo, hi, tint] of [[base, split, FRONTAGE.paint[5]], [split, top, lintel]]) {
-      if (hi > lo) brickFace(stone, point(left, 0.65), point(right, 0.65), hi,
-        tint, lo, { scale: 2.5, rise: lo, offset: left });
+    // Smooth precast panels above the stone arcade. Follow each
+    // pier joint over the projecting belts and around the end bays.
+    if (split > base) band(left, right, base, split, 0.65, FRONTAGE.paint[5], -0.08);
+    band(left, right, split, top, 0.65, lintel, -0.08);
+    const u = x + pier / 2;
+    panel(u - 0.02, u + 0.02, base, top, cornice, 0.674);
+    for (let k = 0; k <= floors; k++) {
+      const y = base + k * dy;
+      if (k % 2 === 0) panel(u - 0.02, u + 0.02, y - 0.51, y + 0.76, cornice, 0.744);
+      else if (k === floors) panel(u - 0.02, u + 0.02, y - 0.51, y + 0.41, cornice, 0.744);
+      else panel(left, right, y - 0.022, y + 0.022, cornice, 0.681);
     }
-    if (charlotte) panel(x + pier / 2 - 0.014, x + pier / 2 + 0.014, base, top, cornice, 0.69);
     if (j === bays) break;
     const a = x + pier, b = x + pitch;
     for (let k = 0; k < floors; k++) {
@@ -75,20 +94,26 @@ function offices(glass, stone, f, base, top, floors, bays, charlotte = false) {
       // The darker lower block reflects the streets. Above the change
       // in stone, graded blue glass fills the paired punched openings.
       const low = head <= split + 0.01;
-      const foot = low ? windows[2] : officeGlass[seed % 2];
-      const tint = low ? sky : seed % 5 ? FRONTAGE.wilsonBlue : sky;
+      const foot = low ? windows[3] : officeGlass[seed % 2];
+      const tint = low ? silver : seed % 5 ? FRONTAGE.wilsonBlue : sky;
       const single = !upper && !paired;
       const transom = end - (single ? 1.05 : paired ? 0.72 : 0);
       pane(glass, f, a, b, sill, transom, foot, tint, 0.09);
       if (!upper) {
-        if (paired) panel(a, b, end, head + 0.41, bronze, 0.19, FRONTAGE.hotelGlass[0]);
-        pane(glass, f, a, b, transom, end, low ? cornice : shop, precast, 0.11);
+        if (paired) spandrel(f, a, b, end, head + 0.41);
+        pane(glass, f, a, b, transom, end, shop, low ? lintel : precast, 0.11);
+        // Pitch the sill back to the glass. The shadow joint under
+        // its nose runs the width of the opening between the piers.
+        band(a, b, sill - 0.074, sill + 0.026, 0.77, cornice, 0.08);
+        mass.loft(f.rect(a, b, 0.785, 0.078), f.rect(a, b, 0.155, 0.078),
+          sill + 0.026, sill + 0.112, lintel, { cap: true });
         if (single) panel(a, b, end - 0.55, end - 0.47, slate, 0.23);
         panel(a, b, transom - 0.06, transom + 0.06, slate, 0.24);
       }
       for (const t of [1 / 3, 2 / 3]) {
         const u = a + (b - a) * t;
         panel(u - 0.061, u + 0.061, sill, end, slate, 0.26);
+        panel(u - 0.026, u + 0.026, sill, end, bronze, 0.277);
       }
     }
   }
@@ -97,16 +122,18 @@ function offices(glass, stone, f, base, top, floors, bays, charlotte = false) {
   for (let j = 0; j <= floors; j += 2) {
     const y = base + dy * j;
     const tint = y < split ? FRONTAGE.paint[5] : lintel;
-    band(-0.71, w + 0.71, y - 0.51, y + 0.76, 0.72, precast, -0.1);
-    brickFace(stone, point(-0.71, 0.72), point(w + 0.71, 0.72), y + 0.76,
-      tint, y - 0.51, { scale: 2.5, rise: y - 0.51, offset: -0.71 });
+    band(-0.71, w + 0.71, y - 0.51, y + 0.76, 0.72, tint, -0.1);
     panel(-0.71, w + 0.71, y - 0.19, y - 0.135, cornice, 0.77);
     if (j === 2 && floors > 8) {
       band(-1.06, w + 1.06, y - 0.65, y - 0.48, 1.08, cornice, -0.12);
       band(-1.31, w + 1.31, y - 0.48, y - 0.22, 1.33, lintel, -0.12);
     }
   }
-  if (floors % 2) band(-0.71, w + 0.71, top - 0.51, top + 0.54, 0.72, lintel, -0.21);
+  if (floors % 2) {
+    band(-0.71, w + 0.71, top - 0.51, top + 0.54, 0.72, lintel, -0.21);
+    band(-0.76, w + 0.76, top + 0.41, top + 0.48, 0.76, cornice, 0.68);
+    band(-0.83, w + 0.83, top + 0.48, top + 0.59, 0.83, precast, -0.28);
+  }
 }
 
 // Recess the shop fronts behind full-height piers. Keep the column
@@ -413,7 +440,7 @@ function stationBays(glass, stone, f, top, floors, bays) {
 // with silver leading edges and slim horizontal rails at the floor line.
 function blueWall(glass, f, base, top, rows, charlotte = false) {
   const { length: w, panel, band } = f;
-  const n = charlotte ? 5 : Math.round(w / 1.64), pitch = w / n, rise = (top - base) / rows;
+  const n = charlotte ? 4 : Math.round(w / 1.64), pitch = w / n, rise = (top - base) / rows;
   for (let j = 0; j < n; j++) {
     const a = j * pitch, b = a + pitch;
     for (let k = 0; k < rows; k++) {
@@ -422,9 +449,8 @@ function blueWall(glass, f, base, top, rows, charlotte = false) {
       pane(glass, f, a, b, y + 0.07, y + rise - 0.07, officeGlass[seed < 4 ? 3 : 1],
         seed % 4 ? officeGlass[2] : sky, 0.09);
     }
-    // Two silver fins frame the centre light directly over the blade
-    // on Charlotte. The other walls have a fin at every third joint.
-    const fin = charlotte ? j === 2 || j === 3 : j % 3 === 0;
+    // Centre the deep fin over the Charlotte entrance blade.
+    const fin = charlotte ? j === 2 : j % 3 === 0;
     const depth = fin ? 0.49 : 0.23;
     band(a - 0.052, a + 0.052, base, top, depth, slate);
     panel(a - 0.041, a + 0.041, base, top, fin ? lintel : windows[3], depth + 0.015);
@@ -434,8 +460,8 @@ function blueWall(glass, f, base, top, rows, charlotte = false) {
     const y = base + rise * k;
     band(0, w, y - 0.07, y + 0.075, 0.18, slate);
     if (charlotte) {
-      panel(0, w, y + 0.02, y + 0.092, silver, 0.195);
-      panel(0, w, y + rise - 1.46, y + rise - 1.38, slate, 0.14);
+      panel(0, w, y + 0.02, y + 0.092, windows[3], 0.195);
+      band(0, w, y + rise - 1.01, y + rise - 0.92, 0.166, slate, 0.081);
     } else panel(0, w, y + 0.73, y + 0.82, slate, 0.14);
   }
 }
@@ -510,15 +536,20 @@ function lantern(mass, glass, decks, ring, base, top) {
     const rail = soffit - (tall ? 1.46 : 0.91);
     for (let i = 0; i < count; i++) {
       const x = w * i / count, r = w * (i + 1) / count;
-      pane(glass, f, x, r, base, rail, i % 3 ? FRONTAGE.wilsonBlue : silver, officeGlass[1]);
+      pane(glass, f, x, r, tall ? base + 1.51 : base, rail,
+        i % 3 ? FRONTAGE.wilsonBlue : silver, tall ? officeGlass[2] : officeGlass[1]);
       pane(glass, f, x, r, rail, soffit, officeGlass[1], windows[2]);
       band(x - 0.05, x + 0.05, base, soffit, 0.22, slate);
       panel(x - 0.04, x + 0.04, base, soffit, silver, 0.23);
     }
     band(0, w, rail - 0.06, rail + 0.065, 0.13, slate);
     if (tall) {
-      band(0, w, base + 1.51, base + 1.62, 0.14, slate);
-      band(0, w, rail + 0.53, rail + 0.62, 0.14, slate);
+      // The pale lower lights and three close-set rails wrap the
+      // recessed glass, including the two short faces at each post.
+      pane(glass, f, 0, w, base, base + 1.51, sky, silver);
+      band(0, w, base + 1.51, base + 1.62, 0.15, slate);
+      panel(0, w, base + 1.575, base + 1.62, silver, 0.164);
+      for (const y of [rail + 0.49, rail + 0.98]) band(0, w, y, y + 0.078, 0.14, slate);
     }
   });
   if (tall) {
@@ -526,18 +557,21 @@ function lantern(mass, glass, decks, ring, base, top) {
       const f = face(mass, point(0), point(length));
       f.band(-0.13, 0.13, base, soffit, 0.13, silver, -0.13);
       for (const t of [0, length - cut]) {
-        for (const y of [base + 1.51, soffit - 1.46, soffit - 0.93]) {
-          f.band(t, t + cut, y, y + 0.12, 0.075, slate, -0.075);
+        for (const y of [base + 1.51, soffit - 1.46, soffit - 0.97, soffit - 0.48]) {
+          f.band(t, t + cut, y, y + 0.095, 0.075, slate, -0.075);
         }
       }
     }
   }
-  // Taper the dark underside out to a thin folded metal edge. The
-  // white roof field stops inside the recessed drainage channel.
+  // Mitre the stepped soffit around each glass crown. The pale
+  // outer lip overhangs the narrow shadow line at the fascia.
   const eave = tall ? 1.94 : 1.52;
-  mass.block(outline(0.32), { base: soffit, top: top - 0.46, tone: silver, soffit: true, edges: false });
-  mass.loft(outline(0.38), outline(eave), top - 0.46, top - 0.14, bronze, { soffit: true });
-  mass.block(outline(eave), { base: top - 0.14, top, tone: cornice, roof: slate, edges: false });
+  mass.block(outline(0.38), { base: soffit, top: top - 0.51, tone: silver, soffit: true, edges: false });
+  mass.loft(outline(0.38), outline(0.74), top - 0.51, top - 0.43, cornice, { soffit: true });
+  mass.block(outline(0.82), { base: top - 0.43, top: top - 0.34, tone: lintel, soffit: true, edges: false });
+  mass.loft(outline(0.82), outline(eave - 0.12), top - 0.34, top - 0.21, precast);
+  mass.block(outline(eave - 0.12), { base: top - 0.21, top: top - 0.13, tone: bronze, edges: false });
+  mass.block(outline(eave), { base: top - 0.13, top, tone: lintel, roof: slate, soffit: true, edges: false });
   roofSheets(decks, outline(eave - 1.12), top + 0.037, 0, 2.65);
   around(mass, outline(eave), ({ length: w, band }) => {
     band(0, w, top, top + 0.11, 0, silver, -0.28);
@@ -601,10 +635,10 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
         // The rear penthouse stops short of both end walls.
         const reveal = l === 0 ? setback : 1 - far;
         const start = l === 0 ? reveal : 1;
-        offices(glass, stone, south(start - reveal, start, seam), terrace, head, 6, 3);
+        offices(mass, glass, south(start - reveal, start, seam), terrace, head, 6, 3);
         return;
       }
-      offices(glass, stone, f, arcade, head, 17, i === 0 ? bays : 4);
+      offices(mass, glass, f, arcade, head, 17, i === 0 ? bays : 4);
     });
     lantern(mass, glass, decks, plan(l + 0.004, 0.007, r - 0.004, seam - 0.019), head, top);
   }
@@ -613,7 +647,7 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
   const link = plan(west, slot, east, seam);
   mass.block(link, { base: arcade, top: head, tone: slate, roof: roofs[1] });
   const spine = face(mass, link[0], link[1]);
-  blueWall(glass, spine, arcade, head, 17);
+  blueWall(glass, spine, arcade, head, 17, true);
   spine.band(0, spine.length, head - 0.36, head + 0.12, 0.47, silver, -0.41);
   roofSheets(decks, link, head + 0.04, 0);
 
