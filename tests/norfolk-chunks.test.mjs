@@ -709,7 +709,13 @@ test('Boush and Charlotte stage one road layout and keep both road layers in pai
   const chunks = streetChunks(street, shadows, [], mass);
   const ids = ['street-kerbs', 'street-asphalt'];
   const district = await chunks.prefetchId(ids[0]);
-  assert.equal(chunks.chunks.get(ids[0]).source, chunks.chunks.get(ids[1]).source);
+  const source = chunks.chunks.get(ids[0]).source;
+  assert.ok(source);
+  for (const id of [ids[1], 'edge-walks', 'market-court', 'downtown-paving']) {
+    assert.equal(chunks.chunks.get(id).source, source);
+    assert.equal(await chunks.prefetchId(id), district);
+    assert.equal(chunks.get(id), undefined);
+  }
   const avenues = boulevards(plan, PLAZA), kerbs = new Flat(), roads = new Flat();
   avenues.brambleton.plates = [];
   district.charlottePaving(avenues, plan.roads, kerbs, roads, mass, shadows, new Parts());

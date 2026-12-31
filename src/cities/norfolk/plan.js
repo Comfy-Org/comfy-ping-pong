@@ -23,6 +23,7 @@
 // sidewalk classification comes from footway, and h already includes levels.
 import data from './osm-scope.json?city-paths&delta-ids&shared-points&omit=surface,crossing,waterfront,sidewalk,ref,levels,access' with { type: 'json' };
 import { featureRows, projectPath } from '../shared/MapPaths.js';
+import { across } from '../shared/Polygon.js';
 import { toGame, WALK } from './frame.js';
 
 /** The two the scene is for: Norfolk Scope's arena and Chrysler Hall, by OpenStreetMap's ids. (They're built by hand: landmarks/.) */
@@ -32,6 +33,7 @@ export const CHRYSLER_HALL = 407401696;
 export const EPWORTH = 408624618;
 export const ANDREWS = 408624596;
 export const SOURCE = data.source;
+export { across };
 
 const area2 = (ring) => {
   let a = 0;
@@ -208,20 +210,6 @@ export const counts = () => ({
 });
 
 // ------------------------------------------------------------------ a footprint, as boxes
-
-/** Where a line across at `z` is inside a shape: [[x0, x1], …], left to right. */
-export function across(shape, z) {
-  const xs = [];
-  for (let i = 0, j = shape.length - 1; i < shape.length; j = i++) {
-    const [ax, az] = shape[j];
-    const [bx, bz] = shape[i];
-    if (az > z !== bz > z) xs.push(ax + ((z - az) / (bz - az)) * (bx - ax));
-  }
-  xs.sort((a, b) => a - b);
-  const runs = [];
-  for (let i = 0; i + 1 < xs.length; i += 2) runs.push([xs[i], xs[i + 1]]);
-  return runs;
-}
 
 /**
  * A footprint as boxes ({ minX, maxX, minZ, maxZ }): a row every `step` metres, each row as wide as
