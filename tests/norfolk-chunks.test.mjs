@@ -1278,6 +1278,39 @@ test('parking surface layers preserve lot boundaries, textured bays and stripe o
   assert.ok(!base.visible && !asphalt.visible && !stripes.visible);
 });
 
+// Move above the first site so the same instance sets the exact distance
+// on both sides of each boundary, even for wide, rotated planting beds.
+function checkPlantingTiers(chunks, mesh, view, shadow) {
+  const [near, mid, far, distant] = levelsThrough(mesh.geometry, 3);
+  assert.notEqual(far, mid);
+  assert.notEqual(distant, far);
+  assert.ok(new Set(distant.index.array).size < new Set(far.index.array).size);
+  // Once collapsed faces are gone, both remaps must reproduce every
+  // remaining vertex attribute in the original triangle order.
+  const baseline = mid.index ? mid.toNonIndexed() : mid;
+  for (const tier of [far, distant]) {
+    const expanded = tier.toNonIndexed();
+    for (const [name, attr] of Object.entries(baseline.attributes)) {
+      const actual = expanded.attributes[name].array;
+      assert.equal(actual.length, attr.array.length);
+      // The index matcher treats signed zeros as the same coordinate.
+      assert.ok(actual.every((value, i) => value === attr.array[i]), name);
+    }
+  }
+  const matrix = new Matrix4();
+  mesh.getMatrixAt(0, matrix);
+  const bounds = near.boundingBox.clone().applyMatrix4(matrix.premultiply(mesh.matrixWorld));
+  const { x, z } = bounds.getCenter(new Vector3());
+  for (const [height, expected] of [
+    [0, near], [27, near], [29, mid], [43, mid], [45, far], [91, far], [93, distant],
+    [57, distant], [55, far], [21, far], [19, mid], [5, mid], [3, near],
+  ]) {
+    chunks.update({ x, y: bounds.max.y + height, z }, view, shadow);
+    assert.equal(mesh.count, 1);
+    assert.ok(mesh.geometry === expected, `${mesh.name} at ${height} m`);
+  }
+}
+
 test('parking lots lay asphalt once and only planted islands need instance tiers', async t => {
   stubStreetCanvas(t);
   const id = 'parking-fittings';
@@ -1310,16 +1343,10 @@ test('parking lots lay asphalt once and only planted islands need instance tiers
     assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count, mesh.name);
     assert.ok(levelsThrough(mesh.geometry, 3).every(g => g === mesh.geometry), mesh.name);
   }
-  const [near, , far, distant] = levelsThrough(islands.geometry, 3);
-  assert.notEqual(far, distant);
   islands.getMatrixAt(0, matrix);
   const { x, z } = new Vector3().setFromMatrixPosition(matrix);
   const view = new Box3(new Vector3(x - 1, -2, z - 1), new Vector3(x + 1, 1, z + 1));
-  for (const [offset, expected] of [[0, near], [240, far], [330, far], [336, distant], [300, distant], [294, far]]) {
-    chunks.update({ x: x + offset, z }, view, box);
-    assert.equal(islands.count, 1);
-    assert.equal(islands.geometry, expected);
-  }
+  checkPlantingTiers(chunks, islands, view, box);
 });
 
 test('Saint Pauls fittings load as a separate sidewalk chunk and only skip duplicate tiers', async () => {
@@ -2048,6 +2075,20 @@ test('downtown trunks, crowns and lobes submit only trees inside the light', asy
   stop();
 });
 
+test('planted tree wells enter the collapsed-face tier before sharing corners', async t => {
+  stubStreetCanvas(t);
+  const id = 'trees-saint-pauls';
+  const boulevard = [{ id: 1, at: [130, 0], size: 1, boulevard: { turn: 0, radius: 0.45 } }];
+  const street = { group: new Group(), trees: { boulevard }, podium: { groundAt: () => 0 } };
+  const chunks = streetChunks(street, new Shadows());
+  const { group } = await chunks.preloadId(id);
+  const { box } = isolateChunk(chunks, id);
+  const well = group.getObjectByName('Saint Pauls tree wells');
+  const [near, mid] = levelsThrough(well.geometry, 1);
+  assert.ok(mid.index.count < near.attributes.position.count);
+  checkPlantingTiers(chunks, well, box);
+});
+
 test('avenue crowns and shoots keep their own colors as the camera and sun move between trees', async t => {
   stubStreetCanvas(t);
   for (const id of ['trees-brambleton', 'trees-saint-pauls']) {
@@ -2063,6 +2104,9 @@ test('avenue crowns and shoots keep their own colors as the camera and sun move 
     const leaves = group.children.filter(mesh => mesh.instanceColor);
     assert.equal(leaves.length, 2);
     const colors = leaves[0].instanceColor.array.slice();
+    const crown = leaves.find(mesh => !mesh.geometry.index);
+    const view = new Box3(new Vector3(125, -2, -5), new Vector3(135, 16, 5));
+    checkPlantingTiers(chunks, crown, view);
     const stop = chunks.watch(scene, camera, light);
     light.castShadow = true;
     const frame = (eye, sun) => {
