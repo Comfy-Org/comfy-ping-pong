@@ -4,6 +4,7 @@ import { courtCurb } from './landmarks/RotundaBase.js';
 import { gableBed } from './landmarks/FreemasonBend.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { inletPanels } from './props/BoulevardWalk.js';
+import { saintPaulsCuts } from './props/SaintPaulsCrossings.js';
 import { STREET } from './landmarks/Podium.js';
 import { garageBays, garageMouth, garageRamp } from './landmarks/ScopeGarage.js';
 import { cornerStair, garageStair, exhibition } from './landmarks/ExhibitionCanopy.js';
@@ -41,10 +42,28 @@ function inletKerb(a, b, half, mass) {
   mass.loft(cap(0.014), cap(0.026), 0.072, 0.106, FRONTAGE.precast, { cap: true, soffit: true });
 }
 
+// The northbound gutter is cast in the same lengths as the kerb.
+// A narrow channel follows the stone, with a wider apron tapering
+// back to the asphalt. Leave the grating and its seat in a full bay.
+function gutterPan(a, b, half, mass, shadows) {
+  const pan = (lo, hi, gap) => [a(gap, hi), b(-gap, hi), b(-gap, lo), a(gap, lo)];
+  // Leave the painted shoulder continuous past the grates.
+  const low = half + 0.062, edge = half + 0.18;
+  mass.loft(pan(half - 0.01, low, 0.004), pan(half, low, 0.01),
+    0, 0.009, FRONTAGE.roofs[1], { cap: true });
+  mass.loft(pan(low, edge, 0.005), pan(low, edge - 0.022, 0.014),
+    0, 0.016, FRONTAGE.cornice, { cap: true });
+  // Let the contact line fade across the lip of the pour. The
+  // underside shadow on the walk stays down at paving level.
+  const band = w => pan(half - w, half + w, 0);
+  shadows.patch(0, STREET, 0, 0, [[band(0.004), 0.62], [band(0.052), 0.23],
+    [band(0.14), 0]], 0.017);
+}
+
 // Joint the existing curb line at its sampled stations. Use the
 // bisector at each turn for both end faces so the 16 mm seams stay
 // parallel, even along the flares. Leave the ramps entirely flush.
-function sidewalkKerb(points, kerbs, mass, shadows, half = 0.16, gutter = 0.68, inlets = []) {
+function sidewalkKerb(points, kerbs, mass, shadows, half = 0.16, gutter = 0.68, inlets = [], channel = false) {
   kerbs.ribbon(points, gutter, false);
   const ends = points.map(([x, z], i) => {
     const [a, b] = points[Math.max(0, i - 1)], [u, v] = points[Math.min(points.length - 1, i + 1)];
@@ -56,9 +75,16 @@ function sidewalkKerb(points, kerbs, mass, shadows, half = 0.16, gutter = 0.68, 
     if (inlets.includes(i)) {
       inletKerb(a, b, half, mass);
     } else {
-      const strip = (r, gap) => [a(gap, r), b(-gap, r), b(-gap, -r), a(gap, -r)];
-      mass.loft(strip(half, 0), strip(half - 0.01, 0), 0, 0.037, FRONTAGE.roofs[1], { cap: true });
-      mass.loft(strip(half - 0.01, 0.008), strip(half - 0.024, 0.018), 0.037, 0.106,
+      // Drop the two terminal stones towards the crossing wings.
+      // Keep the foot continuous through the sloping end faces.
+      const strip = (r, gap, drop = 0) => {
+        const l = gap + (channel && i === 1 ? drop : 0);
+        const t = gap + (channel && i === points.length - 1 ? drop : 0);
+        return [a(l, r), b(-t, r), b(-t, -r), a(l, -r)];
+      };
+      if (channel) gutterPan(a, b, half, mass, shadows);
+      mass.loft(strip(half, 0), strip(half - 0.01, 0, 0.19), 0, 0.037, FRONTAGE.roofs[1], { cap: true });
+      mass.loft(strip(half - 0.01, 0.008, 0.19), strip(half - 0.024, 0.018, 0.62), 0.037, 0.106,
         i % 4 ? FRONTAGE.cornice : FRONTAGE.precast, { cap: true });
     }
     const [x, z] = points[i - 1], [u, v] = points[i];
@@ -267,7 +293,6 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtow
     const [, z] = at(0.15);
     return z > 20 && z < 59;
   });
-  sidewalkKerb(run.map(at => at(0.15)), kerbs, mass, shadows, 0.16, 0.68, inletPanels(run));
   saintPauls.margins.push({ bank: run, start: 0.29, end: 2.15 });
 
   // The sidewalk separates from the lane at Bute. Follow the taper
@@ -275,9 +300,20 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtow
   // carrying a raised stone across it.
   const taper = bank.filter(at => at(0.15)[1] <= 20 && at(0.15)[1] > 6);
   const gutter = [run.at(-1), ...taper].map(at => at(0.15));
-  sidewalkKerb(gutter, kerbs, mass, shadows);
-  banks(mass, borders, gutter, 0.32, [-1], false);
-  walks.shape([...gutter, [162.92, 6.72], run.at(-1)(2.15)]);
+  // Close the gap from the last lane sample to the Bute ramp. Keep
+  // the back of the stone outside the full width of the tactile sill.
+  const path = id => lotSegments.paths.find(s => s.road.id === id).road;
+  const crossing = path(1018874681);
+  const sill = edgeFrame(crossing.pts[0], crossing.pts.at(-1)).point;
+  const cut = saintPaulsCuts.get(crossing.id).at(-1);
+  const foot = sill(cut + 0.16, -crossing.width / 2 - 0.17);
+  const bendAt = sill(cut + 3.24, -crossing.width / 2 - 0.2);
+  const last = gutter.at(-1);
+  for (let i = 1; i <= 4; i++) {
+    const t = i / 4, u = 1 - t;
+    gutter.push(last.map((v, k) => u * u * v + 2 * t * u * bendAt[k] + t * t * foot[k]));
+  }
+  walks.shape([...gutter, sill(cut, crossing.width / 2), sill(cut + 2.68, crossing.width / 2), run.at(-1)(2.15)]);
 
   // Ease the change in lane width into the Wood crossing. The stone,
   // asphalt and paving follow the same curve between the last pair
@@ -290,8 +326,21 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtow
     return start.map((v, k) => u * u * u * v + 3 * u * u * t * control[k]
       + 3 * u * t * t * approach[k] + t * t * t * end[k]);
   });
-  sidewalkKerb(lip, kerbs, mass, shadows);
-  banks(mass, borders, lip, 0.32, [1], false);
+  // Run one continuous set of mitres from the Wood sill to Bute.
+  // The drains were measured from the start of the straight bank.
+  const approachBays = lip.length - 1;
+  const stones = [...lip.slice(1).reverse(), ...run.map(at => at(0.15)), ...gutter.slice(1)];
+  sidewalkKerb(stones, kerbs, mass, shadows, 0.16, 0.68,
+    inletPanels(run).map(i => i + approachBays), true);
+  // Score both turning margins from the back of the clay border.
+  // Use the curb joints for each flag and let the diagonal through
+  // slabs trim the widening margin. Only the straight run has drains.
+  for (const [edge, side, reach] of [[gutter, -1, 0.74], [lip, 1, 1.62]]) {
+    banks(mass, borders, edge, 0.32, [side], false);
+    const { stations } = borders.at(-1);
+    const bank = side === 1 ? stations.slice().reverse() : stations;
+    saintPauls.margins.push({ bank, start: 0.22, end: reach, inlets: [] });
+  }
   walks.shape([...lip, [202.2, 67.76], [196.9, 59.18], run[0](2.15)]);
 
   // South edge of Bute and north edge of Wood. Roll the kerb back
@@ -332,7 +381,6 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtow
 
   // The Bute walk peels away from the street at the boulevard.
   // Follow the mapped turn around the lawn and meet the five porches.
-  const path = id => lotSegments.paths.find(s => s.road.id === id).road;
   const { pts, width } = path(400696246);
   panels(downtown, pts.slice(8, 22), width);
   for (const id of [1324742411, 1324742412, 1324742413, 1324742414, 1324742415]) {
@@ -380,8 +428,11 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtow
     walks.ribbon([a, path[1]], 2.26, false);
     panels(downtown, path, 2.26);
   }
-  walks.shape([[201.98, 65.29], [202.04, 55.43], [205.75, 56.13],
-    [205.04, 64.65], [206.21, 68.34]]);
+  // Tuck the concrete bed beneath the entry flags. Leave the clay
+  // edge exposed right up to the mitre behind the Wood ramps.
+  const entry = edgeFrame(...path(1324742416).pts).point;
+  walks.shape([[201.98, 65.29], [202.04, 55.43], entry(9.1, -1.7),
+    entry(4.08, -1.7), [205.8, 66.2]]);
 }
 
 // Use the curb mitres for both ends of each planted median. The

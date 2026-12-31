@@ -1,5 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
+import { edgeFrame } from '../landmarks/Frontage.js';
 import { banks } from './WalkRuns.js';
 
 // Stations in metres from the first mapped node, measured along each
@@ -507,24 +508,57 @@ function woodInlet(mass, shadows, roadway, at, end) {
   }
 }
 
+// Use the same broomed flags and recessed joints as the public walk.
+// Interpolate across both cut faces so the final granite course lands
+// flush on the brick border of the crossing, even at an oblique angle.
+function landingFlags(landings, a, b, c, d, files = 2) {
+  const width = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const length = Math.hypot(c[0] + d[0] - a[0] - b[0], c[1] + d[1] - a[1] - b[1]) / 2;
+  const mix = (p, q, t) => p.map((x, i) => x + (q[i] - x) * t);
+  const at = (t, side) => mix(mix(a, c, t / length), mix(b, d, t / length), 0.5 - side / width);
+  landings.push({ at, length, width, files });
+}
+
+// Three walks arrive at different angles behind the Wood crossing.
+// Cut the last two bays to the outside faces of the two ramp borders.
+// These flush stones stay below the warning plates and clear of the fan.
+function woodLanding(paths, boulevard, wood, landings, shadows) {
+  const walk = paths.find(p => p.id === 400696246);
+  const entrance = paths.find(p => p.id === 1324742416);
+  if (!walk || !entrance || !boulevard || !wood) return;
+  const { pts, width } = walk;
+  const back = edgeFrame(pts[22], pts[21]).point;
+  const entry = edgeFrame(...entrance.pts).point;
+  const along = edgeFrame(pts[23], pts[24]).point;
+  const half = width / 2;
+  const outside = t => boulevard.at(t, sillHalf);
+  const corner = outside(boulevard.length + sillHalf * boulevard.endCut);
+  const fork = outside(4.12);
+  const junction = back(4.4, -half);
+
+  // The two pieces share the diagonal cut from the last straight
+  // slab to the ramp. Carry its contact shade into the granite keys.
+  const seam = edgeFrame(junction, fork);
+  const groove = w => [seam.point(0, w), seam.point(seam.length, w),
+    seam.point(seam.length, -w), seam.point(0, -w)];
+  shadows.patch(0, STREET, 0, 0, [[groove(0.008), 0.45], [groove(0.044), 0.15],
+    [groove(0.106), 0]], 0.002);
+  landingFlags(landings, junction, back(4.4, half), fork, outside(1.73), 2);
+  landingFlags(landings, entry(4.08, -1.76), junction, corner, fork, 3);
+  landingFlags(landings, along(3.72, -half), along(3.72, half), wood.at(2.98, -sillHalf), corner, 2);
+}
+
 function buteCorner({ last: across }, { first: north, last: south }, { walks, landings, borders }, roadway, mass) {
-  function flags(a, b, c, d, files = 2) {
-    const width = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const length = Math.hypot(c[0] + d[0] - a[0] - b[0], c[1] + d[1] - a[1] - b[1]) / 2;
-    const mix = (p, q, t) => p.map((x, i) => x + (q[i] - x) * t);
-    const at = (t, side) => mix(mix(a, c, t / length), mix(b, d, t / length), 0.5 - side / width);
-    landings.push({ at, length, width, files });
-  }
   const heel = ramp => [ramp.at(ramp.length, ramp.half), ramp.at(ramp.length, -ramp.half)];
   const joint = [153.2, -14.32];
-  flags(...heel(north), across.at(0.47, -sillHalf), joint);
-  flags(...heel(south), [169.96, 18.94], [167.99, 20.32]);
+  landingFlags(landings, ...heel(north), across.at(0.47, -sillHalf), joint);
+  landingFlags(landings, ...heel(south), [169.96, 18.94], [167.99, 20.32]);
   // Split the fan at the heel of the ramp. The inner flags end on
   // the Bute walk, the last row runs along the turning curb.
   const elbow = north.at(north.length, -north.half);
   const verge = [159.87, -11.46];
-  flags(joint, elbow, [159.87, -15.84], verge, 3);
-  flags(elbow, north.at(0.36, -north.half), verge, [159.64, -9.6], 1);
+  landingFlags(landings, joint, elbow, [159.87, -15.84], verge, 3);
+  landingFlags(landings, elbow, north.at(0.36, -north.half), verge, [159.64, -9.6], 1);
 
   // The lowered ends stop at the outside corners of the tactile
   // panels. Sweep the brick headers back into the two Bute verges.
@@ -734,7 +768,9 @@ export function saintPaulsCrossings(paths, avenues, roadway, mass, shadows) {
   const boulevard = ramps.get(1018874680), bute = ramps.get(1018874681);
   if (boulevard && bute) buteCorner(boulevard, bute, avenues, roadway, mass);
   // The north pair share a landing outside the chamfered entrance.
-  joinRamps(ramps.get(1324742400)?.first, ramps.get(1324742399)?.last, roadway, mass, shadows, 6.3);
+  const north = ramps.get(1324742399)?.last, wood = ramps.get(1324742400)?.first;
+  joinRamps(wood, north, roadway, mass, shadows, 6.3);
+  woodLanding(paths, north, wood, avenues.landings, shadows);
   const south = ramps.get(1324742398);
   joinRamps(ramps.get(1478676483)?.last, south?.first, roadway, mass, shadows);
   joinRamps(south?.last, ramps.get(1324742400)?.last, roadway, mass, shadows);
