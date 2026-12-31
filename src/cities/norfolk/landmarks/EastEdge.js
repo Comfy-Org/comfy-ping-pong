@@ -19,7 +19,7 @@ import {
 } from './MarinerShops.js';
 import { originCourt, originPlant } from './OriginCourt.js';
 import {
-  clerestory, loadingDoor, postalBays, postalDocks, postalFront, postalPlinth, postalReturn, serviceCourt,
+  clerestory, postalBays, postalDocks, postalEnd, postalFront, postalPlinth, postalReturn, serviceCourt,
 } from './PostalHall.js';
 import { roofSheets } from './parts.js';
 import { around, brickFace, canopy, face, lights, sash, storefront } from './StreetFront.js';
@@ -51,15 +51,16 @@ function shellTrim({ length: w, band }, top, parapet, plinth = true) {
   }
 }
 
-function shell({ mass, brick }, decks, ring, top, tone, axis, draw, { hasParapet, insets = {} } = {}) {
+function shell({ mass, brick }, decks, ring, top, tone, axis, draw, { hasParapet, insets = {}, finished } = {}) {
   // A recessed frontage supplies its own brick piers. The roof and
   // coping still span the original wall, including the openings.
+  // Finished runs include their own cap and start at the supplied vertices.
   const walls = ring.flatMap((p, i) => insets[i] ? [p, ...insets[i]] : [p]);
   mass.block(walls, { top, tone, roof: roofs[1], edges: false });
   roofSheets(decks, ring, top + 0.024, axis);
   around(mass, ring, (f, i) => {
     const { length: w, point } = f;
-    if (w < 0.5) return;
+    if (w < 0.5 || finished?.includes(ring[i])) return;
     shellTrim(f, top, !hasParapet?.(i), !insets[i]);
     if (insets[i]) return;
     brickFace(brick, point(0), point(w), top, tone);
@@ -78,29 +79,26 @@ function postalHall(shops, { glass, decks }, r) {
   // for the doors. Keep both landings on their original axes.
   const a = centre - pitch + 0.16, b = centre + pitch - 0.16;
   const { point } = lobby;
+  const top = 6.28, tone = masonry[2], end = cut(r[19], r[0]);
+  const wing = postalEnd(shops.mass, shops.brick, lobby, bays, end, top);
   const ring = [...r.slice(10, 19), point(left), point(left, -inset), point(a, -inset),
     point(a, -1), point(b, -1), point(b, -inset), point(right, -inset), point(right),
-    r[19], cut(r[19], r[0]), cut(r[10], r[9])];
+    ...wing, end, cut(r[10], r[9])];
   lobby.band(a, b, 2.74, 6.51, 0, slate, -1);
   lobby.band(a, b, 6.51, 6.62, -0.45, lintel, -1.02);
   postalFront(shops.mass, glass, lobby, bays);
-  const top = 6.28, tone = masonry[2];
-  const courtWall = face(shops.mass, ring[1], ring[2]);
-  const returns = postalDocks(shops.mass, shops.brick, glass, courtWall, top, tone);
+  const insets = {};
+  for (const [i, sheltered] of [[1, false], [ring.length - 1, true]]) {
+    const wall = face(shops.mass, ring[i], ring[(i + 1) % ring.length]);
+    insets[i] = postalDocks(shops.mass, shops.brick, glass, wall, top, tone, sheltered);
+  }
   shell(shops, decks, ring, top, tone, 6, (f, i) => {
-    const { length: w } = f;
-    if (i === ring.length - 1) {
-      const n = Math.round(w / 6.4);
-      for (let j = 0; j < n; j++) {
-        const x = (j + 0.5) * w / n;
-        loadingDoor(glass, f, x, 1.88);
-      }
-    } else if (i <= 6) {
+    if (i <= 6) {
       postalReturn(shops.mass, f);
       if (i === 6) postalPlinth(shops.mass, f);
       if (i === 0 || i === 3) serviceCourt(shops.mass, f, i === 3);
     }
-  }, { insets: { 1: returns } });
+  }, { insets, finished: wing });
   const front = face(shops.mass, r[16], r[17]);
   const upper = front.rect(6, 57, -8, -36);
   shops.mass.block(upper, { base: 6.28, top: 7.91, tone: cornice, roof: roofs[0] });

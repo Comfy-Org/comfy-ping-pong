@@ -1,12 +1,13 @@
 import { FRONTAGE as t } from '../materials.js';
 import { brickFace, face, lights } from './StreetFront.js';
 
-// A narrower light fills the gap from the brick return to the first
-// full bay. Keep the two exterior landings centred on the same posts.
+// Keep the two landings on the surveyed approach. A narrow light
+// at either end closes the colonnade against the solid brick wings.
 export function postalBays(length) {
   const pitch = (length - 14) / 8;
-  const start = 3;
-  return { pitch, centre: start + 5 * pitch, start, left: 0.34, right: start + 8 * pitch, inset: 0.38 };
+  const start = 3, left = 0.34, right = start + 6.5 * pitch;
+  const post = i => i < 0 ? left : i === 7 ? right : start + i * pitch;
+  return { pitch, centre: post(5), start, left, right, post, inset: 0.38, projection: 1.54 };
 }
 
 // Splay the sidelights from the white posts back to the aluminium
@@ -61,16 +62,16 @@ function postalEntry(mass, glass, f, x, pane) {
   }
 }
 
-function colonnade({ band }, { left, start, pitch }) {
+function colonnade({ band }, { left, post }) {
   // A folded beam runs behind the lip on either side of the lower
   // entrance hood. Stop short of the stays that tie back to the fascia.
-  for (const [first, end] of [[0, 4], [6, 8]]) {
-    const a = first ? start + first * pitch : left, b = start + end * pitch;
+  for (const [first, end] of [[0, 4], [6, 7]]) {
+    const a = first ? post(first) : left, b = post(end);
     band(a, b, 3.88, 4.08, 1.94, t.paint[0], 1.51);
     band(a, b, 4.03, 4.14, 2.04, t.lintel, 1.46);
     band(a, b, 3.94, 4.03, 1.97, t.silver, 1.9);
     for (let i = first; i < end; i++) {
-      const x = start + (i + 0.5) * pitch;
+      const x = (post(i) + post(i + 1)) / 2;
       band(x - 1.23, x + 1.23, 3.98, 4.07, 1.15, t.slate, 0.83);
       band(x - 1.15, x + 1.15, 3.95, 3.98, 1.09, t.lintel, 0.89);
     }
@@ -123,7 +124,7 @@ function postalWindow(glass, wall, back, a, b, panes, seed, inset) {
 // line turns the corner, but the adjacent long brick wall stays solid.
 export function postalFront(mass, glass, f, bays) {
   const { band, panel, point, rect } = f;
-  const { left, right, start, pitch, centre, inset } = bays;
+  const { left, right, post, pitch, centre, inset } = bays;
   const back = face(mass, point(0, -inset), point(f.length, -inset));
   colonnade(f, bays);
   const fascia = 1.92;
@@ -142,17 +143,17 @@ export function postalFront(mass, glass, f, bays) {
   band(left, right, 3.91, 4.08, 0.36, t.tires, -inset);
   // Bay -1 is the shorter light against the return. Set the posts
   // flanking the doors just outside the projecting hood's end caps.
-  for (let j = -1; j <= 8; j++) {
-    const x = j < 0 ? left : start + j * pitch;
+  for (let j = -1; j <= 7; j++) {
+    const x = post(j);
     if (j >= 0 && j !== 5) postalPost(f, x + (j === 4 ? -0.32 : j === 6 ? 0.32 : 0));
     band(x - 0.052, x + 0.052, 0.47, 3.91, 0.035, t.slate, -inset);
     band(x - 0.097, x + 0.097, 3.94, 4.07, 1.53, t.silver, 0.29);
     band(x - 0.043, x + 0.043, 4.341, 6.383, fascia + 0.072, t.lintel, fascia - 0.02);
     band(x - 0.034, x + 0.034, 6.59, 6.623, fascia - 0.15, t.silver, -0.46);
-    if (j === 8) break;
+    if (j === 7) break;
 
-    const a = x, b = start + (j + 1) * pitch;
-    const door = j === 4 || j === 5, panes = j < 0 ? 2 : 4;
+    const a = x, b = post(j + 1);
+    const door = j === 4 || j === 5, panes = j < 0 || j === 6 ? 2 : 4;
     if (door) {
       band(a, b, 2.76, 4.14, 0.049, t.slate);
       band(a, b, 2.74, 2.85, 0.143, t.slate);
@@ -206,11 +207,76 @@ export function postalFront(mass, glass, f, bays) {
   }
 }
 
-// The short service court has four doors. Recess the sectional
-// leaves and bumpers, leaving the lamps and hoods on the brick face.
-export function postalDocks(mass, brick, glass, wall, top, tone) {
+// In the second Church Street view (Aspire, p. 22) the brick end
+// comes forward to the post line. The thin pale cap turns the corner
+// below the canopy. Leave the wide field of running bond unlettered.
+export function postalEnd(mass, brick, { point, length }, { right, projection }, end, top) {
+  const jamb = point(right + 0.39), step = point(right + 0.39, projection);
+  const corner = point(length, projection);
+  const front = face(mass, step, corner), side = face(mass, corner, end);
+  const reveal = face(mass, jamb, step);
+
+  // Fold each course of the cap around both corners as one piece.
+  const rim = (out, back, base, high, colour) => {
+    const w = front.length;
+    const ring = [front.point(-out, out), front.point(w + out, out),
+      side.point(side.length, out), side.point(side.length, -back),
+      front.point(w - back, -back), front.point(back, -back),
+      front.point(back, -projection), front.point(-out, -projection)];
+    mass.block(ring, { base, top: high, tone: colour, soffit: true, edges: false });
+  };
+  rim(0.048, 0.34, top - 0.11, top + 0.035, t.bronze);
+  rim(0.129, 0.41, top + 0.035, top + 0.178, t.paint[0]);
+  rim(0.157, 0.45, top + 0.178, top + 0.213, t.silver);
+  // Wrap the brown bond and concrete toe around both returns.
+  let offset = 0;
+  for (const f of [side, front, reveal]) {
+    brickFace(brick, f.point(0), f.point(f.length), top, t.bronze, 0, { offset });
+    offset += f.length;
+    f.band(0, f.length, 0, 0.36, 0.055, t.cornice);
+    f.band(0, f.length, 0.36, 0.431, 0.094, t.precast);
+    const count = Math.ceil(f.length / 7);
+    for (let i = 1; i < count; i++) {
+      const u = f.length * i / count;
+      f.panel(u - 0.023, u + 0.023, 0.431, top - 0.11, t.bronze, 0.026);
+    }
+  }
+  rainHead(mass, side, side.length / 2 - 0.08);
+  return [jamb, step, corner];
+}
+
+// On the long return the approach is open to the parking lot.
+// Carry the shelter on ties at the piers, clear of the dock lanes.
+// The depth and apron pours here are inferred from the bay spacing.
+function dockApron(mass, { length, band, rect }, count, pitch) {
+  const start = 0.52, end = length - start;
+  band(start, end, 4.47, 4.65, 2.91, t.roofs[1]);
+  band(start, end, 4.39, 4.69, 2.97, t.awnings[2], 2.81);
+  band(start, end, 4.69, 4.77, 3.03, t.lintel, 2.73);
+  for (let i = 0; i <= count; i++) {
+    const x = Math.max(start + 0.16, Math.min(end - 0.16, i * pitch));
+    band(x - 0.094, x + 0.094, 4.31, 4.47, 2.81, t.slate);
+    band(x - 0.136, x + 0.136, 5.37, 5.72, 0.12, t.silver);
+    const tie = d => rect(x - 0.039, x + 0.039, d, d - 0.116);
+    mass.loft(tie(2.66), tie(0.14), 4.65, 5.58, t.slate);
+    if (i === count) break;
+
+    // Leave a flush joint at the steel sill and split the apron
+    // lengthwise on each door axis. Stop short of the return wall.
+    for (const d of [0.22, 3.34]) for (const half of [0, 0.5]) {
+      const a = (i + half) * pitch, b = Math.min(a + pitch / 2, length - 0.09);
+      const slab = gap => rect(a + gap, b - gap, d + 3.12 - gap, d + gap);
+      mass.loft(slab(0.005), slab(0.016), 0, 0.019, t.roofs[2], { cap: true });
+    }
+  }
+}
+
+// Recess both rows of sectional doors and bumpers, leaving the lamps
+// and individual drip edges on the brick face.
+export function postalDocks(mass, brick, glass, wall, top, tone, sheltered) {
   const { length, point, band } = wall;
   const count = Math.round(length / 6.4), pitch = length / count;
+  if (sheltered) dockApron(mass, wall, count, pitch);
   const half = 1.88, jamb = half + 0.16, head = 3.97, depth = 0.92;
   const back = face(mass, point(0, -depth), point(length, -depth));
   const returns = [];
@@ -393,18 +459,21 @@ export function clerestory(mass, f, end) {
 
 // Keep the long brick return blind. Rain heads and narrow straps sit
 // on alternate expansion joints, below the pale folded parapet cap.
-export function postalReturn(mass, { band, rect, length }) {
+export function postalReturn(mass, f) {
+  const { band, length } = f;
   band(0, length, 5.73, 5.85, 0.17, t.masonry[1]);
   band(0, length, 5.85, 5.91, 0.24, t.bronze);
   for (let x = 8; x < length; x += 8) band(x, x + 0.16, 0.38, 5.89, 0.1, t.bronze);
-  for (let x = 8; x < length - 1; x += 16) {
-    band(x - 0.04, x + 0.2, 0.29, 5.14, 0.244, t.bronze);
-    for (const h of [0.45, 2.25, 4.65]) band(x - 0.085, x + 0.245, h, h + 0.083, 0.27, t.roofs[1]);
-    mass.loft(rect(x - 0.04, x + 0.2, 0.24, 0), rect(x - 0.34, x + 0.5, 0.41, 0),
-      5.12, 5.46, t.bronze);
-    band(x - 0.34, x + 0.5, 5.46, 5.83, 0.41, t.bronze);
-    band(x - 0.38, x + 0.54, 5.77, 5.85, 0.44, t.cornice);
-  }
+  for (let x = 8; x < length - 1; x += 16) rainHead(mass, f, x);
+}
+
+function rainHead(mass, { band, rect }, x) {
+  band(x - 0.04, x + 0.2, 0.29, 5.14, 0.244, t.bronze);
+  for (const h of [0.45, 2.25, 4.65]) band(x - 0.085, x + 0.245, h, h + 0.083, 0.27, t.roofs[1]);
+  mass.loft(rect(x - 0.04, x + 0.2, 0.24, 0), rect(x - 0.34, x + 0.5, 0.41, 0),
+    5.12, 5.46, t.bronze);
+  band(x - 0.34, x + 0.5, 5.46, 5.83, 0.41, t.bronze);
+  band(x - 0.38, x + 0.54, 5.77, 5.85, 0.44, t.cornice);
 }
 
 // The long Church return has no openings. Break the brickwork at the
