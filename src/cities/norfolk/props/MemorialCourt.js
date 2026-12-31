@@ -3,6 +3,8 @@ import { bark, FRONTAGE, leafTints } from '../materials.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { circle } from '../landmarks/MemorialDome.js';
 import { STREET } from '../landmarks/Podium.js';
+import { sidewalkCurb } from '../PlazaApproach.js';
+import { forkPans } from './ChurchVerges.js';
 import { banks, panels } from './WalkRuns.js';
 import { shopWalk } from './NorthCorners.js';
 
@@ -49,12 +51,31 @@ function treeFoot(mass, shadows, at, size) {
 // Cut the garden side back for the diagonal walk to the visitor centre.
 // Offset the kerbstones *into* each bed, keeping the brick flush outside.
 function garden({ point, grass, mass, borders, shrubs, trees, shadows }, outline, tree, size, id, groups) {
-  const bed = outline.map(([x, d]) => point(x, d));
+  // Ease the exposed corners without enlarging the garden into
+  // the path. Keep the inside corner square beside the landing.
+  const bed = outline.flatMap(([x, d], i) => {
+    const [a, b] = outline.at(i - 1), [c, e] = outline[(i + 1) % outline.length];
+    if ((x - a) * (e - d) <= (d - b) * (c - x)) return [point(x, d)];
+    const prev = Math.hypot(a - x, b - d), next = Math.hypot(c - x, e - d);
+    const r = Math.min(0.82, 0.44 * prev, 0.44 * next);
+    const back = r / prev, ahead = r / next;
+    return Array.from({ length: 5 }, (_, j) => {
+      const u = back * (1 - j / 4) ** 2, v = ahead * (j / 4) ** 2;
+      return point(x + u * (a - x) + v * (c - x), d + u * (b - d) + v * (e - d));
+    });
+  });
   grass.shape(bed);
-  banks(mass, borders, [...bed, bed[0]], 0, [1], true);
-  const at = point(...tree);
-  trees.push({ id, at, size, clearance: 3.35, spreading: true });
-  treeFoot(mass, shadows, at, size);
+  // Carry the closing mitre through the granite and its brick header.
+  const loop = [];
+  banks(mass, loop, [bed.at(-1), ...bed, bed[0], bed[1]], 0, [1], false);
+  const stations = loop[0].stations.slice(1, -1);
+  sidewalkCurb(mass, stations, 0.26, false, false);
+  borders.push({ stations, width: 0.26 });
+  if (tree) {
+    const at = point(...tree);
+    trees.push({ id, at, size, clearance: 3.35, spreading: true });
+    treeFoot(mass, shadows, at, size);
+  }
   // The clipped shrubs have a clear stem below the skirt. Let the
   // lawn show between them, with the flowers resting on the crown.
   for (const [a, b, c, d, n] of groups) {
@@ -74,7 +95,7 @@ function garden({ point, grass, mass, borders, shrubs, trees, shadows }, outline
   }
 }
 
-export function memorialCourt(plan, { borders, downtown, landings, grass, brick, trees, crossingBed }, mass, clay, shrubs, shadows) {
+export function memorialCourt(plan, { borders, downtown, landings, grass, brick, trees, crossingBed, walks }, mass, clay, shrubs, shadows) {
   const hall = plan.buildings.find(b => b.id === 407402659).ring;
   const { point, length } = edgeFrame(hall[3], hall[4]);
   const middle = length / 2;
@@ -105,26 +126,60 @@ export function memorialCourt(plan, { borders, downtown, landings, grass, brick,
   banks(mass, borders, [[30.69, 637.96], [29.98, 635.16]], 0, [-1]);
   panels(downtown, [bank[2], [46.16, 629.88], [46.57, 637.4]], 2.4);
 
-  // Brick on the avenue, including the tight stretch by the plinth.
-  // The raised lip gives way to a flush soldier course at the pinch.
-  const pinch = [80.73, 606.86];
-  banks(mass, borders, [[38.42, 623.17], m[1], [64.9, 612.99]], avenue.width, [-1]);
-  banks(mass, borders, [[64.9, 612.99], m[2], pinch], avenue.width, [-1], false);
-  banks(mass, borders, [pinch, m[3], m[4], [102.76, 598.47]], avenue.width, [-1]);
-  const corner = [55.83, 622.62];
+  // Use a single mitred line for the raised ends and the flush
+  // stretch at the plinth. Pour the gutter on the carriageway side.
+  const curb = [];
+  banks(mass, curb, [[38.42, 623.17], m[1], [64.9, 612.99], m[2],
+    [80.73, 606.86], m[3], m[4], [102.76, 598.47]], avenue.width, [-1], false);
+  const [{ stations }] = curb;
+  for (const [a, b, width] of [[0, 2, 0.31], [2, 4, 0], [4, 7, 0.31]]) {
+    const run = stations.slice(a, b + 1);
+    if (width) sidewalkCurb(mass, run, width);
+    borders.push({ stations: run, width });
+  }
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i];
+    walks.shape([a(0), b(0), b(-0.42), a(-0.42)]);
+    forkPans(mass, a, b, -1, []);
+  }
+  const corner = [55.83, 622.62], fork = [56.16, 626.64];
   walk([museum[3], corner, point(23, 0.2), point(23.48, -9.8), [105.04, 603.65]], 2.4);
   // Cover the old diagonal slab at the bend and cut its street edge
   // back to the lane. Keep the stone facing exposed along the gutter.
-  crossingBed.ribbon(m.slice(0, 3), avenue.width, false);
+  const lane = [];
+  banks(mass, lane, m.slice(0, 3), avenue.width, [-1, 1], false);
+  const [near, far] = lane;
+  crossingBed.shape([...near.stations.map(at => at(-0.42)), ...far.stations.map(at => at(0)).reverse()]);
   clay.shape([bank[2], [45.97, 626.78], [55.22, 620.72], corner, point(22.2, 9.9),
-    point(13, 12), [56.16, 626.64]]);
+    point(13, 12), fork]);
   walk([point(-7.29, 6.11), point(-7.29, -13.54), point(-3.72, -13.54)], 2.64);
 
-  // Continue the brick field across both mapped links. The darker
-  // headers share their mitres at the turn beside the garden.
-  walk([corner, turn, path(1216908590)[1]], 2.4);
-  walk([bank[2], [56.16, 626.64], point(middle, 15.8), point(middle, 12.9)], 3.2);
-  walk([point(21.88, 11.64), point(middle + 2.6, 11.64)], 2.55);
+  // The two diagonal links merge into one brick field at the head
+  // of the approach. Stop their headers where they meet the centre
+  // walk so there are no crossing seams through its rectangular bays.
+  const l = middle - 2.6, r = middle + 2.6;
+  const link = path(1216908590)[1];
+  clay.ribbon([corner, turn, link], 2.4, false);
+  clay.ribbon([bank[2], fork, point(middle, 15.8), point(middle, 12.9)], 3.2, false);
+  clay.ribbon([point(21.88, 11.64), point(r, 11.64)], 2.55, false);
+  // Close the triangular gap between the crossing and the Bank walk.
+  clay.shape([point(r, 15.8), point(r, 12.9), corner, fork]);
+  const diagonal = [];
+  banks(mass, diagonal, [link, turn, corner], 1.96, [-1, 1], false);
+  const [ox, oz] = point(l, 0), [dx, dz] = point(l + 1, 0);
+  const distance = ([x, z]) => (x - ox) * (dx - ox) + (z - oz) * (dz - oz);
+  for (const { stations: [start, bend, end] } of diagonal) {
+    // Intersect both edges of the soldier course with the same cut.
+    const stop = d => {
+      const a = bend(d), b = end(d);
+      const [x, z] = a, [u, v] = b;
+      const t = distance(a) / (distance(a) - distance(b));
+      return [x + (u - x) * t, z + (v - z) * t];
+    };
+    borders.push({ stations: [start, bend, stop], width: 0 });
+  }
+  header(point(r, 10.365), point(21.55, 10.365));
+  header(point(r, 12.695), point(21.55, 12.695));
 
   // Five stone bays across the foot of the stair. A double border
   // and transverse header courses frame the brick approach.
@@ -134,10 +189,12 @@ export function memorialCourt(plan, { borders, downtown, landings, grass, brick,
     const apron = edgeFrame(point(x, 2.1), point(x, 0.04));
     landings.push({ at: apron.point, length: apron.length, width: pitch });
   }
-  const l = middle - 2.6, r = middle + 2.6;
-  clay.ribbon([point(middle, 2.1), point(middle, 13.9)], 5.2, false);
-  for (const x of [l, r - 0.22]) header(point(x, 2.1), point(x, 13.9));
-  for (const d of [2.1, 5, 7.9, 10.8, 13.7]) header(point(r, d), point(l, d));
+  clay.ribbon([point(middle, 2.1), point(middle, 15.8)], 5.2, false);
+  for (const x of [l, r - 0.22]) header(point(x, 15.8), point(x, 2.1));
+  for (let i = 0; i <= 5; i++) {
+    const d = 2.32 + i * (15.8 - 2.32) / 5;
+    header(point(r - 0.22, d), point(l + 0.22, d));
+  }
 
   const beds = { point, grass, mass, borders, shrubs, trees, shadows };
   garden(beds, [[-5.63, -0.83], [-0.42, -0.83], [-0.42, 2.34], [6.5, 2.34],
@@ -146,6 +203,10 @@ export function memorialCourt(plan, { borders, downtown, landings, grass, brick,
       [-4.56, 0.06, -1.31, 0.06, 7], [-4.61, 0.66, -4.61, 3.3, 5],
       [-4.13, 3.58, 1.48, 3.58, 10], [3.8, 3.25, 5.51, 3.25, 4],
     ]);
+  // Low planting against the exposed end of the steps. Leave the
+  // avenue walk and the stone apron at their full mapped widths.
+  garden(beds, [[20.04, -3.07], [21.62, -3.07], [21.62, 1.82], [20.04, 1.82]],
+    null, 0, 407402659, [[20.83, -2.31, 20.83, 1.05, 7]]);
   garden(beds, [[13.26, 2.35], [19.99, 2.35], [20.89, 3.25], [20.89, 8.1],
     [19.3, 9.69], [14.54, 9.69], [13.26, 8.41]],
     [17.31, 5.85], 1.14, 407402660, [
