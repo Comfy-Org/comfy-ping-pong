@@ -567,24 +567,42 @@ export function bankGarage(mass, glass, formwork, { ring, top }) {
     const start = i === 6 ? 8.1 : i === 8 ? 7.5 : 0;
     const w = f.length;
     f.band(start, w, top - rise - 0.05, top + 1, 0.01, precast, -0.32);
+    if (i === 6) return; // jointed court elevation below
     f.band(start, w, top + 1, top + 1.17, 0.12, lintel, -0.4);
     brickFace(formwork, f.point(start, 0.01), f.point(w, 0.01), top + 1, precast, top - rise, { scale: 0.52 });
   });
-  // The lower Bank roof exposes the solid precast wall below the
-  // paired lights. Keep its panel joints on the same nine bay axes.
+  // The pale wall above the apartment roof is cast in large panels.
+  // Cut the top course around the paired lights, lining up its joints
+  // with the two courses below. The backing shows in the reveals.
   const court = face(mass, ring[6], ring[7]);
   const start = 8.1, count = 9, pitch = (court.length - start) / count;
   const head = top - rise - 0.05, foot = top - 3 * rise;
+  const sill = top - 2.82, crown = top - 0.7;
+  const panel = (l, r, y, h, depth) => {
+    court.band(l, r, y, h, depth, lintel);
+    brickFace(formwork, court.point(l, depth), court.point(r, depth), h, lintel,
+      y, { scale: 0.52, offset: -r, rise: y });
+  };
   for (let j = 0; j < count; j++) {
-    const a = start + pitch * j + 0.022, b = a + pitch - 0.044;
-    for (const [y, h] of [[foot, head - rise], [head - rise, head]]) {
-      court.band(a, b, y + 0.022, h - 0.022, 0.075, precast);
-      brickFace(formwork, court.point(a, 0.075), court.point(b, 0.075), h - 0.022, precast,
-        y + 0.022, { scale: 0.52, offset: -b, rise: y + 0.022 });
+    const x = start + pitch * (j + 0.5);
+    const a = x - pitch / 2 + 0.024, b = x + pitch / 2 - 0.024;
+    for (const y of [head - 2 * rise, head - rise]) {
+      panel(a, b, y + 0.023, y + rise - 0.023, 0.19);
+    }
+    panel(a, b, head + 0.12, sill - 0.14, 0.32);
+    panel(a, x - 1.3, sill - 0.14, crown, 0.32);
+    panel(x + 1.3, b, sill - 0.14, crown, 0.32);
+    panel(a, b, crown, top + 1, 0.32);
+    if (j && j % 3 === 0) {
+      const joint = x - pitch / 2;
+      court.band(joint - 0.16, joint + 0.16, foot, top + 1, 0.39, lintel);
     }
   }
-  court.band(start, court.length, head, head + 0.12, 0.16, cornice);
-  function deckLights(wall, start, count) {
+  court.band(start, court.length, head - 0.07, head + 0.12, 0.36, precast);
+  court.band(start, court.length, top + 1, top + 1.09, 0.4, cornice, -0.34);
+  court.band(start, court.length, top + 1.09, top + 1.23, 0.49, lintel, -0.4);
+
+  function deckLights(wall, start, count, projection) {
     const pitch = (wall.length - start) / count;
     for (let j = 0; j < count; j++) {
       const x = start + pitch * (j + 0.5);
@@ -598,12 +616,12 @@ export function bankGarage(mass, glass, formwork, { ring, top }) {
       wall.band(x - 1.3, x + 1.3, top - 0.7, top - 0.57, 0.17, precast);
       wall.band(x - 0.048, x + 0.048, y, top - 0.7, 0.126, slate, 0.047);
       wall.band(x - 1.18, x + 1.18, y + 1.03, y + 1.11, 0.14, slate, 0.055);
-      wall.band(x - 1.36, x + 1.36, y - 0.14, y - 0.055, 0.23, lintel);
-      mass.loft(wall.rect(x - 1.36, x + 1.36, 0.23, 0), wall.rect(x - 1.36, x + 1.36, 0.058, 0),
+      wall.band(x - 1.36, x + 1.36, y - 0.14, y - 0.055, projection, lintel);
+      mass.loft(wall.rect(x - 1.36, x + 1.36, projection, 0), wall.rect(x - 1.36, x + 1.36, 0.058, 0),
         y - 0.055, y + 0.025, lintel, { cap: true });
     }
   }
-  deckLights(south, 7.5, 12);
-  deckLights(court, start, count);
+  deckLights(south, 7.5, 12, 0.23);
+  deckLights(court, start, count, 0.43);
   westStair(mass, face(mass, ring[2], ring[3]), top);
 }
