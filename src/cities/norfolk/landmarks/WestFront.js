@@ -1,5 +1,6 @@
-import { FRONTAGE } from '../materials.js';
-import { around, balcony, lights, sash, windowBay } from './StreetFront.js';
+import { FRONTAGE, leafTints } from '../materials.js';
+import { roofSheets } from './parts.js';
+import { around, balcony, brickFace, canopy, face, lights, sash, windowBay } from './StreetFront.js';
 import { yorkBase, yorkCanopy, yorkWindow } from './BelmontTrim.js';
 import { llewellynBay } from './BoulevardShops.js';
 import { factoryLight } from './BoulevardTrim.js';
@@ -41,6 +42,139 @@ function entry(glass, f, x, width, head, frame, hood) {
   if (hood) {
     band(l - 0.32, r + 0.32, head, head + 0.18, 0.97, hood);
     band(l - 0.34, r + 0.34, head + 0.18, head + 0.26, 1, silver);
+  }
+}
+
+// The mid-century flats at the end of the Bute row. Canted lights
+// flank the stair, with a much narrower sash at the lane corner.
+function pictureBay(mass, glass, f, l, r, sill, head, seed) {
+  const bay = [f.point(l), f.point(l + 0.49, 0.38), f.point(r - 0.49, 0.38), f.point(r)];
+  const slab = (base, top, tone) => mass.block(bay, { base, top, tone, edges: false, soffit: true });
+  slab(sill - 0.12, sill, precast);
+  slab(head, head + 0.11, lintel);
+  for (let j = 0; j < 3; j++) {
+    const side = face(mass, bay[j], bay[j + 1]);
+    const w = side.length;
+    side.panel(0, w, sill, head, lintel, 0);
+    glass.panel(bay[j], bay[j + 1], sill + 0.065, head - 0.065,
+      windows[(seed + j) % 3], 0.019, FRONTAGE.sky);
+    for (const x of [0, w - 0.055]) side.panel(x, x + 0.055, sill, head, lintel, 0.036);
+    if (j === 1) side.panel(w / 2 - 0.03, w / 2 + 0.03, sill, head, lintel, 0.036);
+    side.panel(0, w, sill + 0.69, sill + 0.75, lintel, 0.04);
+  }
+}
+
+// Keep the two low brick cheeks outside the splayed walk in buteStoops.
+// The short stone threshold meets its sill, even with the door set back.
+function flatsEntry(mass, glass, bricks, f, x, depth) {
+  const { point, band } = f;
+  const door = face(mass, point(x - 1, -depth), point(x + 1, -depth));
+  entry(glass, door, 1, 1.94, 2.62, bronze);
+  band(x - 1, x + 1, 0, 0.075, 0.13, precast, -depth);
+  for (const s of [-1, 1]) {
+    const t = x + s * 1.14;
+    band(t - 0.11, t + 0.11, 0, 0.43, 0.79, brown);
+    brickFace(bricks, point(t - 0.11, 0.79), point(t + 0.11, 0.79), 0.43, brown, 0, {});
+    band(t - 0.14, t + 0.14, 0.43, 0.5, 0.82, precast);
+  }
+  // Return the curbs along the two grass strips. Keep the crowns
+  // below the first bay sills and back from the lane crossing.
+  for (const [a, b] of [[2.7, x - 1.25], [x + 1.25, f.length - 0.31]]) {
+    band(a, b, 0, 0.14, 0.74, precast, 0.62);
+    band(a, b, 0, 0.1, 0.62, bronze, 0.05);
+    const end = a < x ? a : b - 0.12;
+    band(end, end + 0.12, 0, 0.14, 0.62, precast);
+    const count = Math.round((b - a) / 0.67);
+    for (let j = 0; j < count; j++) {
+      const t = a + 0.16 + (b - a - 0.32) * (j + 0.5) / count;
+      const crown = scale => Array.from({ length: 7 }, (_, k) => {
+        const angle = j + k * 2 * Math.PI / 7;
+        return point(t + scale * 0.39 * Math.cos(angle), 0.35 - scale * 0.29 * Math.sin(angle));
+      });
+      const high = 0.53 + 0.058 * Math.sin(2 * j);
+      mass.loft(crown(0.65), crown(1), 0.1, high - 0.15, leafTints[4]);
+      mass.loft(crown(1), crown(0.53), high - 0.15, high, leafTints[j % 4], { cap: true });
+    }
+  }
+  for (let j = 0; j < 13; j++) {
+    const a = x - 1.3 + j * 0.2;
+    canopy(mass, f, a, a + 0.2, 2.66, 3.18, 1.18, j % 2 ? lintel : slate);
+  }
+}
+
+export function buteFlats(mass, bricks, glass, decks, ring) {
+  const red = masonry[0], top = 9.68;
+  const front = face(mass, ring[2], ring[3]);
+  const gate = 7.64, outline = [];
+  around(mass, ring, (f, i) => {
+    const { length: w, point, band } = f;
+    outline.push(ring[i]);
+    const brick = (a, b, low, high, back = 0) => {
+      if (back) band(a, b, low, high, 0, red, -back);
+      brickFace(bricks, point(a), point(b), high, red, low, { offset: -b, rise: low });
+      if (!low) f.panel(a, b, 0, 0.27, bronze, 0.028, brown);
+    };
+    // Cut full-height reveals into the mapped wall, then close only
+    // the spandrels. The large west windows face the parking lane.
+    let start = 0;
+    const stack = (x, width, type) => {
+      const a = x - width / 2, b = x + width / 2;
+      const stair = type === 'stair', bay = type === 'bay';
+      const depth = stair ? 0.62 : 0.23;
+      brick(start, a, 0, top);
+      outline.push(point(a), point(a, -depth), point(b, -depth), point(b));
+      if (stair) flatsEntry(mass, glass, bricks, f, x, depth);
+      let low = stair ? 2.63 : 0;
+      for (let k = stair ? 1 : 0; k < 3; k++) {
+        const sill = k * 3.14 + (stair ? 0.22 : 0.8);
+        const head = k * 3.14 + 2.58;
+        brick(a, b, low, sill, depth);
+        if (bay) pictureBay(mass, glass, f, a, b, sill, head, k);
+        else {
+          const panes = width > 1.5 ? 2 : 1;
+          for (let j = 0; j < panes; j++) {
+            sash(glass, f, a + width * (j + 0.5) / panes, width / panes - 0.055,
+              sill, head, i + j + k, -depth);
+          }
+          band(a - 0.06, b + 0.06, sill - 0.097, sill, 0.083, precast, -depth);
+        }
+        low = head;
+      }
+      brick(a, b, low, top, depth);
+      start = b;
+    };
+    if (i === 2) {
+      stack(1.24, 1.08);
+      stack(4.26, 3.16, 'bay');
+      stack(gate, 2, 'stair');
+      stack(10.38, 2.8, 'bay');
+    } else if (i === 1 || i === 3) {
+      for (let j = 0; j < 4; j++) {
+        const x = w * (j + 0.5) / 4;
+        stack(x - 1.76, 2.44);
+        stack(x + 1.42, 1.04);
+      }
+    } else {
+      for (const t of [0.17, 0.5, 0.83]) stack(w * t, 2.24);
+    }
+    brick(start, w, 0, top);
+  });
+  mass.block(outline, { top, tone: red, edges: false });
+  // Close the reveals under a continuous parapet. The light membrane
+  // and the plant sit down inside it, behind a thin folded coping.
+  const { band, length } = front;
+  const rear = face(mass, ring[0], ring[1]);
+  const inside = [front.point(0.33, -0.33), rear.point(rear.length - 0.33, -0.33),
+    rear.point(0.33, -0.33), front.point(length - 0.33, -0.33)];
+  mass.block(ring, { base: top, top: top + 0.36, tone: red, holes: [inside], soffit: true, edges: false });
+  mass.block(ring, { base: top + 0.36, top: top + 0.45, tone: lintel, holes: [inside], edges: false });
+  roofSheets(decks, ring, top + 0.027, 2, 1.58);
+  for (const d of [5.4, 23.6]) {
+    band(1.23, 2.01, top, top + 1.38, -d, brown, -d - 0.64);
+    band(1.16, 2.08, top + 1.38, top + 1.5, -d + 0.07, precast, -d - 0.71);
+    band(7.4, 9.2, top, top + 0.23, -d, recess, -d - 1.4);
+    band(7.48, 9.12, top + 0.23, top + 0.95, -d - 0.08, silver, -d - 1.32);
+    band(7.6, 9, top + 0.95, top + 1, -d - 0.2, slate, -d - 1.2);
   }
 }
 
