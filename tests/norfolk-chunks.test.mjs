@@ -1160,7 +1160,7 @@ function checkPavingTiers(chunks, group, view, { reuseMid = false, lod = pavingL
     assert.ok(group.visible && drawRange.count > 0 && drawRange.count < index.count);
     const corners = index.array.slice(0, drawRange.count);
     if (tiers[tier]) {
-      assert.deepEqual(corners, tiers[tier]);
+      assert.deepEqual(corners, tiers[tier], `paving tier ${tier} at ${height} m`);
       continue;
     }
     tiers[tier] = corners;
@@ -1694,26 +1694,39 @@ function separateTriangles(a, b) {
 
 test('waterfront brickwork clears the park layers and the garden walks and pier tier independently', async t => {
   stubStreetCanvas(t);
-  const street = { group: new Group(), _laid: 6 };
-  const chunks = streetChunks(street, new Shadows(), [], new Massing());
-  const id = 'waterfront-ground';
+  const street = { group: new Group(), _laid: 6 }, mass = new Massing();
+  const chunks = streetChunks(street, new Shadows(), [], mass);
+  const ids = ['waterfront-ground', 'waterfront-drives', 'river-walk', 'garden-walks', 'quay-decks', 'boarding-pier'];
   const load = chunks.chunks.get('town-point-furniture').load;
-  const chunk = isolateChunk(chunks, id);
-  assert.equal(chunk.load, load);
-  const district = await chunks.prefetchId(id);
+  const district = await chunks.prefetchId(ids[0]);
   assert.equal(typeof district.promenade, 'function');
   assert.equal(typeof district.watersideBuildings, 'function');
   assert.equal(street._laid, 6);
-  const { group } = await chunks.preloadId(id);
-  assert.ok(chunk.box.containsBox(new Box3().setFromObject(group)));
-  assert.deepEqual(group.children.map(mesh => mesh.name), [
+  for (const id of ids) {
+    assert.equal(chunks.chunks.get(id).load, load);
+    assert.equal(await chunks.prefetchId(id), district);
+    assert.equal(chunks.get(id), undefined);
+  }
+  await district.installWaterfront(chunks, mass);
+  assert.equal(chunks.get('town-point-furniture'), undefined);
+  for (const id of chunks.chunks.keys()) if (!ids.includes(id)) chunks.chunks.delete(id);
+  const [group, drives, walk, gardens, decks, pier] = ids.map(id => {
+    const { group } = chunks.get(id);
+    assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)), id);
+    return group;
+  });
+  const layers = [...group.children, drives, walk, gardens, decks, pier];
+  assert.deepEqual(layers.map(mesh => mesh.name), [
     'Elizabeth River', 'Market apron', 'Museum forecourt', 'Town Point Park',
     'Festival lawn', 'Town Point pavilion aprons', 'Museum and market brickwork', 'Waterfront drives',
     'River walk', 'Town Point garden walks', 'Quays and piers', 'Boarding pier',
   ]);
-  for (const [i, mesh] of group.children.entries()) {
+  for (const [i, mesh] of layers.entries()) {
     assert.equal(mesh.renderOrder, -90 + 7 + i);
     assert.equal(mesh.position.y, STREET);
+  }
+  for (const mesh of [drives, walk, decks]) {
+    assert.ok(mesh.geometry.attributes.position.count < mesh.geometry.index.count, mesh.name);
   }
   const brick = group.getObjectByName('Museum and market brickwork');
   const { attributes, index, drawRange } = brick.geometry;
@@ -1738,15 +1751,13 @@ test('waterfront brickwork clears the park layers and the garden walks and pier 
     assert.equal(drawRange.count, end - start);
     assert.ok(index.array.subarray(0, drawRange.count).every(i => i >= start && i < end));
   }
-  const gardens = group.getObjectByName('Town Point garden walks');
-  const pier = group.getObjectByName('Boarding pier');
-  const parkView = new Box3(new Vector3(-260, -2, 990), new Vector3(-240, 0, 1010));
+  const parkView = new Box3(new Vector3(-262, -2, 988), new Vector3(-248, 0, 1002));
   const pierView = new Box3(new Vector3(-414, -2, 786), new Vector3(-406, 0, 794));
-  checkPavingTiers(chunks, gardens, parkView);
+  checkPavingTiers(chunks, gardens, parkView, { lod: slabLOD });
   assert.ok(!pier.visible && !brick.visible);
   checkPavingTiers(chunks, pier, pierView);
   assert.equal(gardens.visible, false);
-  chunks.update({ x: -250, z: 1000 }, parkView, pierView);
+  chunks.update(parkView.getCenter(new Vector3()), parkView, pierView);
   assert.ok(gardens.visible && !pier.visible);
 });
 
@@ -1759,7 +1770,8 @@ test('Town Point shares one download but culls the stage and each fountain indep
     if (!ids.includes(key)) chunks.chunks.delete(key);
   }
   assert.equal(new Set(ids.map(id => chunks.chunks.get(id).load)).size, 1);
-  await chunks.preloadIds(ids);
+  const { installPark } = await chunks.prefetchId('town-point-stage');
+  const spray = await installPark(chunks);
   const [, stage, north, landing] = ids.map(id => chunks.get(id));
   assert.ok(stage.group.getObjectByName('Town Point tensile canopy'));
   const [, stageBox, northBox, landingBox] = ids.map(id => chunks.chunks.get(id).box);
@@ -1771,7 +1783,7 @@ test('Town Point shares one download but culls the stage and each fountain indep
     assert.ok(site.group.children.every(mesh => !mesh.castShadow));
     const positions = mist.geometry.attributes.position;
     const version = positions.version;
-    site.update(2.1, mist.position);
+    spray(2.1, mist.position);
     assert.ok(positions.version > version);
     assert.ok(box.containsBox(new Box3().setFromObject(site.group, true)));
   }
@@ -1814,8 +1826,8 @@ test('lamp globes and Town Point mesh seats skip only identical LOD tiers', asyn
   iron.getMatrixAt(0, pole);
   const { x, z } = new Vector3().setFromMatrixPosition(pole);
   for (const [offset, tier] of [
-    [0, near], [43, near], [45, mid], [91, mid], [93, far], [171, far], [173, distant],
-    [137, distant], [135, far], [69, far], [67, mid], [21, mid], [19, near],
+    [0, near], [23, near], [25, mid], [39, mid], [41, far], [87, far], [89, distant],
+    [57, distant], [55, far], [21, far], [19, mid], [5, mid], [3, near],
   ]) {
     chunks.update({ x, y: view.max.y + offset, z }, view);
     assert.ok(iron.geometry === tier, `lamp tier at ${offset} m`);
@@ -2077,9 +2089,7 @@ test('waterfront castings hold compact indices across small reversals and cull t
     const top = near.boundingBox.max.y + matrix.elements[13];
     const cuts = id.startsWith('railings-')
       ? [[1, near], [21, near], [23, mid], [9, mid], [7, near]]
-      : id === 'lamps-downtown'
-        ? [[1, near], [23, near], [25, mid], [5, mid], [3, near]]
-        : [[1, near], [43, near], [45, mid], [21, mid], [19, near]];
+      : [[1, near], [23, near], [25, mid], [5, mid], [3, near]];
     for (const [height, expected] of cuts) {
       chunks.update({ x, y: top + height, z }, box);
       assert.equal(row.geometry, expected, id);

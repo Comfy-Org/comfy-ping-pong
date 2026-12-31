@@ -96,53 +96,8 @@ export class Ground {
       WITH_PEDESTRIANS ? import('./Pedestrians.js') : null,
       breathe(),
     ]);
-    const { layout } = build;
-    this._layout = layout;
-    this._makeMap = build.makeMap;
-    this.chunks = build.chunks;
-    this._finishes = build.finishes;
     this._makePedestrians = people?.norfolkPedestrians;
-    const { hemi, sun, sunDir, sky } = build.createDaylight(HAZE);
-    this.hemi = hemi;
-    this.sun = sun;
-    this._sunDir = sunDir;
-    this.group.add(hemi, sun, sun.target);
-    this._aim(0, 0, SHADOWS);
-    this._skyMesh = sky;
-    this.group.add(sky);
-    await breathe();
-    // Paint the Green above the mapped parks and below the parking lots.
-    await this.chunks.preloadIds(['map-ground', 'green-turf', 'parking-areas']);
-    await breathe();
-    await this.chunks.preloadId('waterfront-ground');
-    const parkingBays = await build.installRoads();
-    // Build the park in paint order before finishing the shared massing.
-    await this.chunks.preloadIds([
-      'town-point-furniture', 'town-point-stage', 'north-gate-fountain', 'waterside-landing-fountain',
-    ]);
-    const north = this.chunks.get('north-gate-fountain').update;
-    const landing = this.chunks.get('waterside-landing-fountain').update;
-    this.parkSpray = (time, camera) => {
-      north(time, camera);
-      landing(time, camera);
-    };
-    await breathe();
-    const massed = await build.installBuildings(parkingBays);
-    await breathe();
-    await build.installPlaza();
-    await breathe();
-    await this.chunks.preloadIds(['lamps-downtown', 'railings-granby', 'railings-quay']);
-    await this.chunks.preloadIds(['trees-downtown', 'trees-brambleton', 'trees-saint-pauls', 'contact-shade']);
-    await breathe();
-    build.collectWalls();
-    this._indexWalls();
-    await breathe();
-    /** The ground by the metre: what's roadway, and what each place is called (plan.js: lay). */
-    this.laid = build.lay();
-    await breathe();
-    this.group.updateMatrixWorld(true);
-    /** What it's made of, for the checks and anyone looking from the console. */
-    this.stats = { ...layout.counts(), massed, colliders: this.colliders.length, landmarks: ['Scope Arena', 'Chrysler Hall'].filter((name) => this.group.getObjectByName(name)) };
+    await build(HAZE, SHADOWS);
   }
 
   /**
@@ -201,43 +156,6 @@ export class Ground {
     for (const c of seen) if (c.maxX > x - reach && c.minX < x + reach && c.maxZ > z - reach && c.minZ < z + reach) this.camBlocks.push(c);
   }
 
-  // Capture the surroundings once at each centre. A view from the pool
-  // includes the arena itself, which would appear in its own north glass.
-  _reflections() {
-    if (!this.gardens || this._probe) return;
-    const capture = (position, omit) => {
-      const probe = new THREE.WebGLCubeRenderTarget(256, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-      const camera = new THREE.CubeCamera(0.1, 3000, probe);
-      camera.position.copy(position);
-      const visible = omit.visible;
-      omit.visible = false;
-      try {
-        camera.update(this.game.renderer, this.group);
-      } finally {
-        omit.visible = visible;
-      }
-      return probe;
-    };
-    if (this.arena) {
-      const { x, z } = this.arena.centre;
-      this._arenaProbe = capture(new THREE.Vector3(x, 5, z), this.arena.group);
-      this.arena.reflect(this._arenaProbe.texture);
-    }
-    // Capture once at street height between the two rows of shop windows.
-    this._streetProbe = capture(new THREE.Vector3(-168.6, STREET + 1.65, 188), this._shopGlass);
-    this._shopGlass.material = this._finishes.shopGlass(this._streetProbe.texture);
-    this._probe = capture(this.gardens.surface.position, this.gardens.group);
-    this.gardens.surface.material = this._finishes.pool(this._probe.texture);
-    // The pool sees the whole hall, including the very glass that
-    // would reflect it. Capture the street and dome from the gallery
-    // instead, with the near colonnade handled by the glazing shader.
-    if (this.hall) {
-      this._hallProbe = capture(this.hall.galleryView, this.hall.group);
-      this.hall.reflect(this._hallProbe.texture);
-    }
-    if (this._towerGlass) this._towerGlass.material = this._finishes.towerGlass(this._probe.texture);
-  }
-
   // ------------------------------------------------------------------ in and out
 
   /** Whatever's showing goes out and Norfolk comes in. (As world/Lobby.js: enter, without a building to have come down from.) */
@@ -249,11 +167,11 @@ export class Ground {
     this._hidden = g.scene.children.filter((c) => c.visible && !keep.has(c));
     for (const c of this._hidden) c.visible = false;
     this.group.visible = true;
-    this._reflections();
+    this._captureReflections(this);
     this._stopWatching = this.chunks.watch(g.scene, g.camera, this.sun);
     // Keep moving cars out of the static reflection probes. Reuse the fleet on re-entry.
     if (!this.traffic) {
-      const finishes = this._finishes.trafficFinishes(this._streetProbe.texture);
+      const finishes = this._trafficFinishes(this._streetProbe.texture);
       this.traffic = this._makeTraffic(this.group, norfolkRoutes, {
         enabled: ex.trafficEnabled ?? (new URLSearchParams(location.search).get('traffic') !== '0'),
         finishes,
