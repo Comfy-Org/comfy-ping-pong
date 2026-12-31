@@ -28,10 +28,10 @@ function deckLamp(mass, x, z, top) {
 function upperDeck(mass, ring, top, rise) {
   const opening = rect(5, 24, 176, 242);
   mass.block(ring, { holes: [opening.slice().reverse()], base: top - 0.39, top, tone: cornice, roof: roofs[2], soffit: true });
-  // The uphill edge of each horizontal section sits below the
-  // driving surface. Stall dividers follow the grade of the ramp.
-  mass.loft(rect(5, 24, 237.2, 242), rect(5, 24, 171.2, 176),
-    top - rise, top, roofs[1], { cap: true });
+  // Bury the uphill end inside the slab. A horizontal cap here
+  // would overlap the level deck all the way across the turning lane.
+  mass.loft(rect(5, 24, 237.2, 242), rect(5, 24, 175.86, 176),
+    top - rise, top, roofs[1]);
   for (const x of [5.52, 18.18]) {
     for (let i = 0; i <= 20; i++) {
       const z = 180 + i * 2.85;
@@ -59,21 +59,47 @@ function upperDeck(mass, ring, top, rise) {
   for (const x of [5, 24]) {
     for (let j = 0; j < 12; j++) {
       const z = 176 + j * 6;
-      if (j === 1 || j === 5 || j === 9) deckLamp(mass, x, z, top);
+      const lamp = j === 1 || j === 5 || j === 9;
+      if (lamp) deckLamp(mass, x, z, top);
       mass.block(rect(x - 0.27, x + 0.27, z - 0.26, z + 0.26),
-        { base: top - rise, top: top + 1, tone: cornice, edges: false });
+        { base: top - rise, top: top + (lamp ? 1.1 : 1), tone: cornice, edges: false });
     }
-    mass.block(rect(x - 0.18, x + 0.18, 175.7, 242.3),
-      { base: top + 0.61, top: top + 1.09, tone: precast, edges: false });
-    // The concrete edge beam stands on spaced piers. Run two steel
-    // cables below it and cap the joints above the ramp opening.
+    // Each precast guard stops short of the next pier. Keep the
+    // safety cables continuous below the panels, including the joints.
     for (const y of [0.22, 0.431]) mass.block(rect(x - 0.02, x + 0.02, 176, 242),
       { base: top + y, top: top + y + 0.039, tone: slate, edges: false });
     for (let j = 0; j < 11; j++) {
       const z = 176 + j * 6;
-      mass.block(rect(x - 0.206, x + 0.206, z + 0.019, z + 5.981),
-        { base: top + 1.052, top: top + 1.101, tone: lintel, edges: false });
+      const panel = (half, end) => rect(x - half, x + half, z + end, z + 6 - end);
+      mass.loft(panel(0.124, 0.26), panel(0.18, 0.18), top + 0.41, top + 0.56, cornice, { soffit: true });
+      mass.loft(panel(0.18, 0.18), panel(0.18, 0.18), top + 0.56, top + 1.07, precast);
+      mass.loft(panel(0.206, 0.156), panel(0.173, 0.19), top + 1.07, top + 1.13, lintel,
+        { cap: true, soffit: true });
     }
+    // Short striped refuges protect the end posts where the lanes turn.
+    for (const sign of [-1, 1]) {
+      const end = sign < 0 ? 176 : 242;
+      const stripe = (a, b, c, d) => {
+        const length = Math.hypot(c - a, d - b), dx = (d - b) * 0.058 / length, dz = (a - c) * 0.058 / length;
+        const at = (u, v) => [x + sign * u, end + sign * v];
+        mass.block([at(a + dx, b + dz), at(c + dx, d + dz), at(c - dx, d - dz), at(a - dx, b - dz)],
+          { base: top, top: top + 0.024, tone: lintel, roof: lintel, edges: false });
+      };
+      for (const side of [-1, 1]) stripe(side * 0.73, 0.33, side * 0.36, 3.18);
+      stripe(-0.36, 3.18, 0.36, 3.18);
+      for (let j = 0; j < 4; j++) {
+        const v = 0.45 + j * 0.61;
+        stripe(-0.73 + 0.13 * (v - 0.33), v, 0.73 - 0.13 * (v + 0.21), v + 0.54);
+      }
+    }
+  }
+  // Close the drop at the south turn without blocking the lane
+  // running beneath the slab. The coping returns between end posts.
+  const end = face(mass, [23.73, 242.26], [5.27, 242.26]);
+  for (let j = 0; j < 3; j++) {
+    const left = j * end.length / 3 + 0.018, right = (j + 1) * end.length / 3 - 0.018;
+    end.band(left, right, top, top + 1.01, 0, precast, -0.26);
+    end.band(left, right, top + 1.01, top + 1.12, 0.04, lintel, -0.3);
   }
   garageDeck(mass, top);
 }
@@ -483,6 +509,38 @@ function stairCap(mass, { length: w, rect }, head) {
   mass.block(slope(0.22, w - 0.22, 0.092), { base: head + 1.23, top: head + 1.29, tone: silver, edges: false });
 }
 
+// The west stair has a low landing roof beside a taller lift shaft.
+// Keep the two roofs below the lamp heads and behind the west parapet.
+function westStair(mass, wall, top) {
+  const { band, rect } = wall;
+  for (const [l, r, height] of [[8, 12.22, 4.26], [12.22, 19, 2.72]]) {
+    const y = top + height;
+    band(l, r, top, y, -0.37, precast, -5.4);
+    band(l - 0.11, r + 0.11, y - 0.18, y - 0.09, -0.26, cornice, -5.51);
+    band(l - 0.14, r + 0.14, y - 0.09, y + 0.04, -0.23, lintel, -5.54);
+    mass.block(rect(l + 0.09, r - 0.09, -0.46, -5.31),
+      { base: y, top: y + 0.05, tone: silver, roof: roofs[2], edges: false });
+  }
+  const side = face(mass, wall.point(19, -5.4), wall.point(8, -5.4));
+  const { band: trim, panel } = side;
+  trim(0, side.length, top, top + 0.21, 0.105, cornice);
+  for (const x of [1.27, 3.35]) {
+    trim(x - 0.78, x + 0.78, top, top + 2.37, 0.13, cornice);
+    panel(x - 0.68, x + 0.68, top + 0.04, top + 2.27, slate, 0.142);
+    panel(x - 0.55, x + 0.55, top + 0.19, top + 2.15, silver, 0.164);
+    panel(x - 0.44, x + 0.44, top + 1.35, top + 2.02, recess, 0.179);
+    trim(x - 0.5, x + 0.5, top + 0.97, top + 1.05, 0.23, slate, 0.15);
+  }
+  trim(0.19, 4.44, top + 2.38, top + 2.49, 1.21, lintel);
+  for (const x of [7.84, 9.87]) {
+    trim(x - 0.62, x + 0.62, top + 2.66, top + 3.71, 0.084, recess);
+    for (let j = 0; j < 6; j++) {
+      const y = top + 2.72 + j * 0.158;
+      trim(x - 0.56, x + 0.56, y, y + 0.069, 0.154, roofs[1], 0.08);
+    }
+  }
+}
+
 export function bankGarage(mass, glass, formwork, { ring, top }) {
   const rise = (top - 4.8) / 6;
   const north = face(mass, ring[5], ring[6]);
@@ -520,14 +578,21 @@ export function bankGarage(mass, glass, formwork, { ring, top }) {
     for (let j = 0; j < count; j++) {
       const x = start + pitch * (j + 0.5);
       const y = top - 2.82;
-      lights(glass, wall, x - 1.26, x + 1.26, y, top - 0.7, 3, slate, j);
-      wall.panel(x - 1.26, x + 1.26, y + 1.32, y + 1.4, silver, 0.11);
-      wall.band(x - 1.36, x + 1.36, y - 0.12, y, 0.2, lintel);
+      // Two sash frames share a deep precast opening. Wrap the
+      // head and jambs around the mullion, above a sloping wash.
+      lights(glass, wall, x - 1.18, x + 1.18, y, top - 0.7, 2, slate, j);
+      for (const u of [x - 1.24, x + 1.24]) {
+        wall.band(u - 0.06, u + 0.06, y, top - 0.7, 0.16, cornice);
+      }
+      wall.band(x - 1.3, x + 1.3, top - 0.7, top - 0.57, 0.17, precast);
+      wall.band(x - 0.048, x + 0.048, y, top - 0.7, 0.126, slate, 0.047);
+      wall.band(x - 1.18, x + 1.18, y + 1.03, y + 1.11, 0.14, slate, 0.055);
+      wall.band(x - 1.36, x + 1.36, y - 0.14, y - 0.055, 0.23, lintel);
+      mass.loft(wall.rect(x - 1.36, x + 1.36, 0.23, 0), wall.rect(x - 1.36, x + 1.36, 0.058, 0),
+        y - 0.055, y + 0.025, lintel, { cap: true });
     }
   }
   deckLights(south, 7.5, 12);
   deckLights(court, 8.1, 9);
-  const west = face(mass, ring[2], ring[3]);
-  west.band(8, 19, top, top + 2.58, -0.37, precast, -5.4);
-  west.band(7.8, 19.2, top + 2.58, top + 2.81, -0.17, lintel, -5.6);
+  westStair(mass, face(mass, ring[2], ring[3]), top);
 }
