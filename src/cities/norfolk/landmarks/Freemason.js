@@ -264,7 +264,8 @@ function steeple(mass, bricks, ring) {
 // Keep the feet close to the wall beside the parking aisle.
 function buttress(mass, f, x, height, depth) {
   const section = (r, d) => f.rect(x - r, x + r, d, -0.26);
-  f.band(x - 0.39, x + 0.39, 0, height - 0.51, depth, stone, -0.22);
+  f.band(x - 0.39, x + 0.39, 0, height - 0.51, depth, FRONTAGE.brick[1], -0.22);
+  f.band(x - 0.4, x + 0.4, 0, 0.29, depth + 0.016, precast, -0.21);
   mass.loft(section(0.43, depth + 0.06), section(0.31, 0.18), height - 0.51, height, precast, { cap: true });
 }
 
@@ -343,48 +344,146 @@ function dropOff(mass, { length: w, point, band, rect, panel }) {
   canopyTruss(mass, face(mass, point(left, tip), point(right, tip)), true);
 }
 
-function parish(mass, bricks, ring, shingles) {
-  for (const [end, outside, peak] of [[50, 49, 15.53], [64, 67, 15.16]]) {
+// The addition has scored render, with much larger, quieter joints than
+// the running bond. A raised course separates the two rows of windows.
+function hallWall({ length, panel, band }, bays) {
+  const joint = FRONTAGE.brick[2], pitch = length / bays;
+  for (let y = 1; y < hall; y++) panel(0, length, y, y + 0.018, joint, 0.012);
+  for (let j = 0; j < bays; j++) {
+    for (const fraction of [0.22, 0.78]) {
+      const u = (j + fraction) * pitch;
+      panel(u, u + 0.016, 0.3, hall, joint, 0.012);
+    }
+  }
+  band(0, length, 0, 0.29, 0.09, precast);
+  band(0, length, 3.84, 4.01, 0.073, FRONTAGE.brick[1]);
+  band(0, length, 4.01, 4.06, 0.11, cornice);
+}
+
+// The dark metal frames sit behind a splayed reveal. Only the upper
+// pair of lights is divided; the bottom pane spans the full width.
+function hallSash(mass, f, x) {
+  const { band, panel, rect } = f;
+  const l = x - 0.74, r = x + 0.74, sill = 0.96, top = 2.98;
+  panel(l - 0.1, r + 0.1, sill, top + 0.09, recess, 0.031);
+  panel(l, r, sill + 0.06, top, FRONTAGE.glass, 0.052, windows[1]);
+  for (const s of [-1, 1]) {
+    const u = x + s * 0.74;
+    band(u - 0.044, u + 0.044, sill, top, 0.102, bronze);
+    const jamb = [f.point(u + 0.05 * s, 0.09), f.point(u + 0.16 * s, 0.2),
+      f.point(u + 0.22 * s, 0.2), f.point(u + 0.22 * s), f.point(u + 0.05 * s)];
+    mass.block(s > 0 ? jamb : jamb.reverse(), { base: sill, top: top + 0.13, tone: FRONTAGE.brick[2], edges: false });
+  }
+  band(l, r, top - 0.064, top + 0.04, 0.11, bronze);
+  band(l, r, 1.76, 1.85, 0.132, bronze, 0.048);
+  band(x - 0.036, x + 0.036, 1.85, top, 0.102, bronze, 0.048);
+  band(l - 0.25, r + 0.25, top + 0.08, top + 0.19, 0.226, FRONTAGE.brick[1]);
+  band(l - 0.19, r + 0.19, sill - 0.16, sill - 0.11, 0.16, cornice);
+  band(l - 0.23, r + 0.23, sill - 0.11, sill - 0.04, 0.29, lintel);
+  mass.loft(rect(l - 0.23, r + 0.23, 0.29, 0), rect(l - 0.23, r + 0.23, 0.09, 0),
+    sill - 0.04, sill + 0.06, lintel, { cap: true });
+}
+
+// The hood stops at the spring of the arch, leaving a short return
+// on either side. The narrower dormer lights have no projecting hood.
+function hallLight(mass, f, x, r, sill, spring, hood = true) {
+  const { band, rect, panel } = f;
+  const rise = r * 1.46;
+  const span = t => r * (Math.sqrt(4 - 3 * t * t) - 1);
+  const glass = t => rect(x - span(t) - 0.004, x + span(t) + 0.004, 0.134, 0.08);
+  panel(x - r, x + r, sill, spring, FRONTAGE.glass, 0.134, windows[2]);
+  const rail = sill + (spring - sill) * 0.44;
+  band(x - r, x + r, rail, rail + 0.085, 0.191, bronze, 0.12);
+  band(x - 0.035, x + 0.035, rail, spring + rise, 0.173, bronze, 0.12);
+  band(x - r - 0.16, x + r + 0.16, sill - 0.12, sill, 0.26, lintel);
+  for (let j = 0; j < 6; j++) {
+    const a = j / 6, b = (j + 1) / 6;
+    mass.loft(glass(a), glass(b), spring + rise * a, spring + rise * b, windows[2]);
+  }
+  for (const s of [-1, 1]) {
+    const u = x + s * r;
+    band(u - 0.042, u + 0.042, sill, spring, 0.177, bronze);
+    band(u + s * 0.112 - 0.07, u + s * 0.112 + 0.07, sill, spring, 0.21, FRONTAGE.brick[2]);
+    if (hood) band(u + s * 0.19 - 0.18, u + s * 0.19 + 0.18, spring - 0.09, spring + 0.03, 0.33, precast);
+    const arch = (offset, width, depth, tone) => {
+      const cut = t => {
+        const edge = x + s * (span(t) + offset * (1 - t * t));
+        return rect(edge - width / 2, edge + width / 2, depth, 0.08);
+      };
+      const y = t => spring + rise * t + offset * 1.5 * t * t;
+      for (let j = 0; j < 6; j++) {
+        mass.loft(cut(j / 6), cut((j + 1) / 6), y(j / 6), y((j + 1) / 6), tone);
+      }
+    };
+    arch(0, 0.084, 0.177, bronze);
+    arch(0.112, 0.14, 0.21, FRONTAGE.brick[2]);
+    if (hood) arch(0.195, 0.105, 0.296, precast);
+  }
+}
+
+// Break the gutter at each wall dormer. Its shoulders step in below
+// the pitched cap, and the cheek walls run back into the main slope.
+function northHall(mass, shingles, f) {
+  const pitch = f.length / 5;
+  hallWall(f, 5);
+  let gutter = 0;
+  for (let j = 0; j < 5; j++) {
+    const x = (j + 0.5) * pitch;
+    if (j) buttress(mass, f, j * pitch, hall - 0.12, 0.55);
+    hallSash(mass, f, x);
+    hallLight(mass, f, x, 0.74, 5.21, 7.08);
+    if (j === 0 || j === 4) continue;
+    const left = x - 1.35, right = x + 1.35;
+    f.band(gutter, left, hall - 0.19, hall, 0.38, slate, -0.2);
+    gutter = right;
+    f.band(left, right, hall - 0.38, hall + 0.6, 0.13, stone, -1.16);
+    f.band(left, right, hall + 0.6, hall + 0.68, 0.22, precast, -1.16);
+    f.band(x - 1.07, x + 1.07, hall + 0.68, hall + 1.42, 0.2, stone, -2.1);
+    const dormer = face(mass, f.point(left, 0.14), f.point(right, 0.14));
+    gable(mass, shingles, dormer, 1.35, 1.09, hall + 1.42, hall + 3.13, 4.22);
+    hallLight(mass, dormer, 1.35, 0.48, hall - 0.07, hall + 1.32, false);
+  }
+  f.band(gutter, f.length, hall - 0.19, hall, 0.38, slate, -0.2);
+}
+
+function parish(mass, ring, shingles) {
+  for (const [end, peak] of [[50, 15.53], [64, 15.16]]) {
     const north = end === 50;
     const g = face(mass, ring[end], ring[end + 1]);
     const mid = g.length / 2;
-    gable(mass, shingles, g, mid, mid + 0.24, hall, peak, north ? 20.3 : 21.85);
+    gable(mass, shingles, g, mid, north ? mid : mid + 0.24, hall, peak, north ? 20.3 : 21.85);
+    if (north) {
+      hallWall(g, 3);
+      g.band(0, g.length, hall - 0.15, hall, 0.1, stone, -0.2);
+    }
     for (const k of [-1, 0, 1]) {
       const x = mid + k * g.length * 0.31;
-      opening(mass, g, x, 0.82, 5.08, 7.4);
-      windowBay(g, x, 1.48, 1.24, 2.05, k + 2);
+      if (north) {
+        hallLight(mass, g, x, 0.74, 5.21, 7.08);
+        hallSash(mass, g, x);
+      } else {
+        opening(mass, g, x, 0.82, 5.08, 7.4);
+        windowBay(g, x, 1.48, 1.24, 2.05, k + 2);
+      }
     }
     for (const s of [-1, 1]) {
       buttress(mass, g, mid + s * g.length * 0.155, peak - 2.15, 0.44);
       buttress(mass, g, mid + s * (mid - 0.45), hall, 0.38);
     }
     diamond(mass, g, mid, peak - 3.18, [[1.21, 0.17, lintel], [0.93, 0.2, bronze], [0.62, 0.24, lancet]]);
-    const f = face(mass, ring[outside], ring[outside + 1]);
-    const pitch = f.length / 5;
-
-    for (let j = 0; j < 5; j++) {
-      const x = (j + 0.5) * pitch;
-      const dormer = north ? j > 0 && j < 4 : j === 2;
-      if (!dormer) f.band(j * pitch, (j + 1) * pitch, hall - 0.35, hall, 0.37, slate, -0.32);
-      if (j) buttress(mass, f, j * pitch, hall + 0.24, 0.55);
-      if (!north) {
-        // A long, lower elevation to Freemason, with a single cross
-        // gable framing the middle bay instead of another dormer row.
-        opening(mass, f, x, 1.01, 3.24, 7.5);
-        if (dormer) {
-          f.band(x - 1.73, x + 1.73, hall - 0.42, hall, 0.46, stone, -0.43);
-          gable(mass, shingles, f, x, 1.87, hall, 12.21, 4.63);
-          diamond(mass, f, x, 10.4, [[0.66, 0.19, lintel], [0.48, 0.22, lancet]]);
-        }
-        continue;
-      }
-      opening(mass, f, x, 0.83, 5.2, 7.26);
-      windowBay(f, x, 1.57, 1.24, 2.1, j);
-      if (!dormer) continue;
-      f.band(x - 1.33, x + 1.33, hall - 0.41, hall + 1.57, 0.09, stone, -3.2);
-      gable(mass, shingles, f, x, 1.49, hall + 1.56, hall + 3.49, 4.3);
-      opening(mass, f, x, 0.61, hall + 0.12, hall + 1.52);
-    }
+  }
+  northHall(mass, shingles, face(mass, ring[49], ring[50]));
+  // A single cross gable faces Freemason Street on the south wing.
+  const f = face(mass, ring[67], ring[68]), pitch = f.length / 5;
+  for (let j = 0; j < 5; j++) {
+    const x = (j + 0.5) * pitch;
+    if (j) buttress(mass, f, j * pitch, hall + 0.24, 0.55);
+    opening(mass, f, x, 1.01, 3.24, 7.5);
+    if (j === 2) {
+      f.band(x - 1.73, x + 1.73, hall - 0.42, hall, 0.46, stone, -0.43);
+      gable(mass, shingles, f, x, 1.87, hall, 12.21, 4.63);
+      diamond(mass, f, x, 10.4, [[0.66, 0.19, lintel], [0.48, 0.22, lancet]]);
+    } else f.band(j * pitch, (j + 1) * pitch, hall - 0.35, hall, 0.37, slate, -0.32);
   }
   const entry = face(mass, ring[47], ring[48]);
   opening(mass, entry, entry.length / 2, 1.28, 0.05, 3.35, true);
@@ -400,17 +499,22 @@ function parish(mass, bricks, ring, shingles) {
   mass.block(stair, { base: hall, top: 16.2, tone: stone, roof: slate });
   around(mass, stair, (f, i) => {
     const w = f.length;
-    brickFace(bricks, f.point(0), f.point(w), 16.2, stone, hall, courses);
-    if (i !== 2) opening(mass, f, w / 2, 0.77, 10.74, 13.51);
+    f.band(0, w, hall - 0.25, hall + 0.17, 0.21, precast, -0.24);
+    if (i === 0) {
+      for (const dx of [-0.74, 0.74]) hallLight(mass, f, w / 2 + dx, 0.45, 10.3, 13.96, false);
+    } else if (i !== 2) hallLight(mass, f, w / 2, 0.68, 11.72, 13.76, false);
     for (const u of [0.58, w - 0.58]) {
       buttress(mass, f, u, hall, 0.48);
-      f.band(u - 0.36, u + 0.36, hall - 0.07, 17.51, 0.32, stone, -0.54);
+      f.band(u - 0.36, u + 0.36, hall - 0.07, 17.51, 0.32, FRONTAGE.brick[1], -0.54);
+      mass.loft(f.rect(u - 0.42, u + 0.42, 0.41, -0.2), f.rect(u - 0.36, u + 0.36, 0.32, -0.2),
+        15.04, 15.48, precast, { soffit: true });
       f.band(u - 0.45, u + 0.45, 17.51, 17.72, 0.39, precast, -0.6);
     }
-    f.band(0, w, 15.87, 16.35, 0.21, precast, -0.41);
-    for (let j = 0; j <= 4; j++) {
-      const x = (w - 0.6) * j / 4;
-      f.band(x, x + 0.6, 16.35, 17.05, 0.11, stone, -0.32);
+    f.band(0, w, 15.87, 16.35, 0.09, stone, -0.41);
+    f.band(0, w, 16.35, 16.44, 0.14, FRONTAGE.brick[1], -0.42);
+    for (let j = 0; j < 5; j++) {
+      const x = 1 + (w - 2) * (j + 0.5) / 5;
+      f.band(x - 0.19, x + 0.19, 16.44, 17.05, 0.09, stone, -0.32);
     }
   });
 }
@@ -422,9 +526,9 @@ export function addFreemason(mass, bricks, { ring }, shingles) {
   const nave = [...ring.slice(0, 42), [116.8, 223.22], ring[70]];
   mass.block(nave, { base: hall, top: eaves, tone: stone, roof: slate, edges: false });
   around(mass, ring, (f, i) => {
-    if (f.length < 1.55) return;
+    if (f.length < 1.55 || i === 49 || i === 50) return;
     const h = i < 41 ? eaves : hall;
-    brickFace(bricks, f.point(0), f.point(f.length), h, stone, 0, courses);
+    if (i < 46 || i > 48) brickFace(bricks, f.point(0), f.point(f.length), h, stone, 0, courses);
     f.band(0, f.length, 0, 0.42, 0.12, cornice);
     f.band(0, f.length, h - 0.31, h, 0.2, precast);
   });
@@ -469,6 +573,6 @@ export function addFreemason(mass, bricks, { ring }, shingles) {
     pinnacle(mass, u, v, eaves, 0.78);
   }
   opening(mass, face(mass, ring[0], ring[1]), 2.87, 0.89, 0.08, 3.17, true);
-  parish(mass, bricks, ring, shingles);
+  parish(mass, ring, shingles);
   steeple(mass, bricks, ring);
 }
