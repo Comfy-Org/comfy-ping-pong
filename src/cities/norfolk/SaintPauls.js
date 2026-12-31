@@ -1682,10 +1682,35 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
     // Low foundation hedges stay beneath the sills. Break at each
     // patio and leave the entire entry landing clear on both sides.
     for (const [l, r] of [[0.26, x - 2.36], [x + 2.36, length - 0.26]]) {
-      const bed = (d) => [point(l + d, 0.97 - d), point(r - d, 0.97 - d),
-        point(r - d, 0.19 + d), point(l + d, 0.19 + d)];
-      mass.loft(bed(0.085), bed(0), 0, 0.37, leafTints[4]);
-      mass.loft(bed(0), bed(0.13), 0.37, 0.58, leafTints[2], { cap: true });
+      // Keep the low ironwork within the old planting strip. Break
+      // the clipped hedge into rounded crowns behind the pickets.
+      const count = Math.ceil((r - l) / 0.87), step = (r - l) / count;
+      for (let i = 0; i < count; i++) {
+        const t = l + (i + 0.5) * step, top = 0.48 + 0.064 * Math.cos(t * 3);
+        const crown = scale => Array.from({ length: 10 }, (_, k) => {
+          const a = k * Math.PI / 5;
+          return point(t + step * 0.5 * scale * Math.cos(a), 0.53 - 0.33 * scale * Math.sin(a));
+        });
+        mass.loft(crown(0.76), crown(1), 0, top - 0.15, leafTints[4]);
+        mass.loft(crown(1), crown(0.7), top - 0.15, top, leafTints[i % 2 ? 2 : 3], { cap: true });
+      }
+      const bar = (a, b, y, h, size) => {
+        const ring = [point(a, 0.92 + size), point(b, 0.92 + size),
+          point(b, 0.92 - size), point(a, 0.92 - size)];
+        mass.block(ring, { base: y, top: h, tone: FRONTAGE.tires, edges: false });
+      };
+      for (const y of [0.09, 0.87]) bar(l, r, y, y + 0.048, 0.026);
+      const bays = Math.ceil((r - l) / 1.85);
+      for (let i = 0; i <= bays; i++) {
+        const t = l + 0.05 + (r - l - 0.1) * i / bays;
+        bar(t - 0.037, t + 0.037, 0, 0.98, 0.037);
+        bar(t - 0.049, t + 0.049, 0.98, 1.015, 0.049);
+      }
+      for (let i = 1; i < bays * 12; i++) {
+        if (i % 12 === 0) continue;
+        const t = l + 0.05 + (r - l - 0.1) * i / (bays * 12);
+        bar(t - 0.012, t + 0.012, 0.13, 0.87, 0.012);
+      }
     }
   }
 }
