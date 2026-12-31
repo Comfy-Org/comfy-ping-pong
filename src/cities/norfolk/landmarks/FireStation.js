@@ -1,6 +1,7 @@
 import { IcosahedronGeometry } from 'three';
 import { FRONTAGE } from '../materials.js';
-import { building } from '../plan.js';
+import { building, plan } from '../plan.js';
+import { carriagewayEdges } from '../Median.js';
 import { curb, sidewalkCurb, terraceCurb } from '../PlazaApproach.js';
 import { edgeFrame } from './Frontage.js';
 import { STREET } from './Podium.js';
@@ -16,25 +17,45 @@ function axes(ring) {
   return edgeFrame(ring[7], ring[2]).point;
 }
 
-// Standing seams run up each slope and stop at the hips. The lower
-// roof runs back from the engines, the steeper one over the public wing.
-function hip(mass, p, l, r, front, back, y, rise) {
+// Straddle the pitch plane so the seams meet the sheet all the way down.
+function standingSeam(mass, { rect }, x, y, stop, pitch) {
+  const seam = d => rect(x - 0.024, x + 0.024, 0.105 - d, -0.09 - d);
+  mass.loft(seam(0), seam(stop), y, y + pitch * stop, windows[3], { cap: true });
+}
+
+// The apparatus hall runs into the taller block above the last door.
+// Extend just the street slope there, carrying its seam spacing right
+// through the junction instead of leaving a second hip under the wall.
+function hip(mass, p, l, r, front, back, y, rise, wing) {
   const outline = d => [p(l + d, back - d), p(r - d, back - d), p(r - d, front + d), p(l + d, front + d)];
-  const run = Math.min(r - l, back - front) / 2 - 0.12;
-  const eaves = outline(0);
+  const run = (r - l) / 2 - 0.12, pitch = rise / run;
+  const eaves = outline(0), ridge = outline(run);
   mass.block(eaves, { base: y - 0.26, top: y, tone: slate, soffit: true, edges: false });
-  mass.loft(eaves, outline(run), y, y + rise, silver, { cap: true });
+  mass.loft(eaves, ridge, y, y + rise, silver, { cap: true });
   mass.block(outline(run - 0.07), { base: y + rise, top: y + rise + 0.13, tone: silver, edges: false });
-  around(mass, eaves, ({ length, rect, band }) => {
-    band(0, length, y - 0.17, y + 0.04, 0.045, silver, -0.05);
-    const n = Math.ceil(length / 0.78);
-    for (let j = 1; j < n; j++) {
-      const x = length * j / n, d = Math.min(x, length - x, run);
-      const seam = at => rect(x - 0.025, x + 0.025, 0.055 - at, -0.07 - at);
-      mass.loft(seam(0), seam(d), y + 0.045, y + 0.045 + rise * d / run, windows[3], { cap: true });
+  around(mass, eaves, (f, i) => {
+    const { length } = f;
+    const extension = wing && i === 2 ? wing.end - r : 0;
+    const tie = extension ? wing.wall - front : 0;
+    if (extension) {
+      f.band(-extension, 0, y - 0.26, y, 0, slate, -tie);
+      mass.loft(f.rect(-extension, 0, 0, -tie), f.rect(-extension, tie, -tie + 0.02, -tie),
+        y, y + tie * pitch, silver, { cap: true });
     }
+    f.band(-extension, length, y - 0.19, y - 0.04, 0.045, windows[3], -0.05);
+    f.band(-extension, length, y - 0.04, y + 0.045, 0.085, silver, -0.05);
+    const n = Math.ceil((length + extension) / 0.7);
+    for (let j = 1; j < n; j++) {
+      const x = (length + extension) * j / n - extension;
+      standingSeam(mass, f, x, y, Math.min(Math.max(x, tie), length - x, run), pitch);
+    }
+    // A folded batten covers the cut ends on both adjoining pitches.
+    // Start inside the upper wall where it takes the place of a hip.
+    const diag = face(mass, eaves[i], ridge[i]);
+    const cap = d => diag.rect(d - 0.09, d + 0.32, 0.102, -0.102);
+    mass.loft(cap(tie * Math.SQRT2), cap(diag.length), y + tie * pitch + 0.036,
+      y + rise + 0.036, silver, { cap: true });
   });
-  return rise / run;
 }
 
 // Reflect the same surroundings as the downtown glass. The garage
@@ -138,9 +159,16 @@ function engineDoor(bricks, glass, f, l, r) {
     band(x, x + 0.11, bottom, head, depth + 0.14, slate, depth - 0.09);
     panel(x + 0.023, x + 0.087, bottom, head, silver, depth + 0.15);
   }
+  // Pale rails stand proud of the glass. Keep a narrow gasket
+  // below each section and run the outer tracks into the hood.
+  for (let i = 1; i < 4; i++) {
+    const x = l + 0.07 + i * (r - l - 0.14) / 4;
+    band(x - 0.034, x + 0.034, 0.32, head, depth + 0.063, silver, depth);
+  }
   for (let j = 1; j < 8; j++) {
     const y = bottom + (top - bottom) * j / 8;
-    panel(l + 0.11, r - 0.11, y - 0.009, y + 0.009, slate, depth + 0.012);
+    band(l + 0.11, r - 0.11, y - 0.032, y + 0.032, depth + 0.081, lintel, depth);
+    panel(l + 0.11, r - 0.11, y - 0.041, y - 0.026, slate, depth + 0.083);
   }
   band(l + 0.11, r - 0.11, bottom, 0.157, depth + 0.085, FRONTAGE.tires, depth);
   band(l + 0.11, r - 0.11, 0.157, 0.32, depth + 0.062, silver, depth);
@@ -148,10 +176,18 @@ function engineDoor(bricks, glass, f, l, r) {
   hood(f, l - 0.14, r + 0.14, head - 0.03, head + 0.29, 0.81, depth, (l + r) / 2);
 }
 
-function bays(bricks, glass, f, count, eave) {
+// A deep silver-lined eave spans the recessed doors. Taper the
+// brackets up from the brick piers to the outer edge of the lining.
+// The eave stays straight even where the door line steps in.
+function bays(mass, bricks, glass, f, count, eave, reach) {
   const { length: w } = f;
   const span = w / count, half = 2.04;
   masonryPanel(bricks, f, 0, w, 4.93, eave, 0, -1);
+  const lining = (l, r) => [f.point(l, reach(l)), f.point(r, reach(r)), f.point(r), f.point(l)];
+  for (let j = 0; j < 2 * count; j++) {
+    mass.block(lining(j * span / 2 + 0.012, (j + 1) * span / 2 - 0.012),
+      { base: eave - 0.065, top: eave, tone: silver, soffit: true, edges: false });
+  }
   let last = 0;
   for (let i = 0; i <= count; i++) {
     const x = span * (i + 0.5), l = x - half, r = x + half;
@@ -160,6 +196,11 @@ function bays(bricks, glass, f, count, eave) {
     masonryPanel(bricks, f, last, end, base, 4.93, 0, -1);
     const mid = (last + end) / 2;
     masonryPanel(bricks, f, mid - 0.33, mid + 0.33, 1.52, 2.21, 0.078, 0.04);
+    const arm = out => f.rect(mid - 0.095, mid + 0.095, out, -0.025);
+    const tip = reach(mid) - 0.06;
+    mass.loft(arm(0.18), arm(tip * 0.37), eave - 0.96, eave - 0.44, silver, { soffit: true });
+    mass.loft(arm(tip * 0.37), arm(tip), eave - 0.44, eave - 0.15, silver);
+    f.band(mid - 0.14, mid + 0.14, eave - 0.15, eave - 0.06, tip, lintel);
     if (i === count) break;
     engineDoor(bricks, glass, f, l, r);
     last = r;
@@ -294,7 +335,19 @@ function lobbySash(glass, f, l, r, head) {
 // fascia. Two downlights sit over the upper sash, clear of the joints.
 function lobbyRoof(mass, p, head) {
   const rear = 26.28, eave = 41.14, street = -1.49, court = 21.74;
-  hip(mass, p, rear, eave, street, court, head + 0.26, 2.72);
+  const y = head + 0.26, rise = 2.96;
+  hip(mass, p, rear, eave, street, court, y, rise);
+
+  // Two low ventilators break the light metal plane above the entry.
+  // Sink the square boots into the pitch and keep their cowls level.
+  const run = (eave - rear) / 2 - 0.12;
+  for (const d of [7.1, 12.65]) {
+    const x = (eave + rear) / 2 + 1.22, top = y + (eave - x) * rise / run;
+    const box = w => [p(x - w, d + w), p(x + w, d + w), p(x + w, d - w), p(x - w, d - w)];
+    mass.loft(box(0.47), box(0.35), top - 0.23, top + 0.2, windows[3], { cap: true });
+    mass.block(box(0.31), { base: top + 0.2, top: top + 0.48, tone: recess, edges: false });
+    mass.loft(box(0.43), box(0.26), top + 0.48, top + 0.64, silver, { cap: true, soffit: true });
+  }
   const { band, point, length } = face(mass, p(eave, court), p(eave, street));
   const pitch = (length - 0.2) / 9;
   band(0.1, length - 0.1, head - 0.055, head, -2.61, silver, rear - eave + 0.1);
@@ -326,7 +379,18 @@ function publicWing(mass, bricks, glass, p) {
   // Solid backing stops behind the entrance. Close the return over
   // the last engine door up to the hip, clear of the lower roof.
   band(0.39, end - 0.39, 0, head, -2.13, brick, -7.8);
-  band(0.39, end - 1.06, 5.94, head, -7.8, brick, -12.48);
+  band(0.39, end - 1.06, 5.94, head, -7.8, brick, -11.95);
+  // Continue the two terminal piers and the recessed brick courses
+  // around the high return. Counterflashing closes the low roof.
+  const wall = face(mass, p(27.17, 1.04), p(27.17, end));
+  const bay = wall.length / 4;
+  for (let i = 0; i <= 4; i++) {
+    const left = Math.max(0, i * bay - 0.46), right = Math.min(wall.length, i * bay + 0.46);
+    masonryPanel(bricks, wall, left, right, 5.94, head);
+    if (i < 4) masonryPanel(bricks, wall, right, (i + 1) * bay - 0.46, 5.94, head, -0.22);
+  }
+  wall.band(0, wall.length, 6.46, 6.72, 0.1, windows[3], -0.31);
+  wall.band(0, wall.length, 6.72, 6.79, 0.14, silver, -0.31);
   const join = face(mass, p(31.87, 1.04), p(27.17, 1.04));
   masonryPanel(bricks, join, 0, join.length, 5.94, head);
   glazing(glass, join, 0.31, 3.14, 6.64, 8.19, 3, 2, 0.08);
@@ -411,12 +475,19 @@ export function fireStation(mass, bricks, glass, { ring }) {
   const p = axes(ring);
   // Inset the door backing, leaving solid returns between the five
   // openings on St Pauls and the four facing the parking court.
-  const eave = 5.94;
+  const eave = 5.94, front = -1.24, back = 52.64;
   const core = [p(0.86, 0.87), p(1.32, 33.17), p(1.51, 50.59), p(26.68, 50.23),
     p(26.31, 20.31), p(31.86, 20.31), p(31.86, 1.92), p(8, 2.16), p(8, 0.8)];
   mass.block(core, { top: eave, tone: brick, edges: false });
   for (const [i, n] of [[6, 1], [4, 4], [9, 4]]) {
-    bays(bricks, glass, face(mass, ring[i], ring[i + 1]), n, eave);
+    const f = face(mass, ring[i], ring[i + 1]);
+    const lip = i === 9 ? back : front;
+    const [a, b] = p(0, lip), [u, v] = p(1, lip);
+    const reach = t => {
+      const [x, z] = f.point(t);
+      return Math.abs((x - a) * (v - b) - (z - b) * (u - a)) - 0.12;
+    };
+    bays(mass, bricks, glass, f, n, eave, reach);
   }
   for (const i of [3, 5]) {
     const f = face(mass, ring[i], ring[i + 1]);
@@ -427,22 +498,7 @@ export function fireStation(mass, bricks, glass, { ring }) {
     const f = face(mass, ring[i], ring[(i + 1) % ring.length]);
     sideWall(mass, bricks, glass, f, eave, i === 8 || i === 11, i === 7);
   }
-  // Carry the low standing-seam plane all the way into the stair
-  // tower. The end bay sits outside the main hip, under a short
-  // pitched return that dies into the wall below the high window.
-  const front = -1.24, join = 1.04, y = eave + 0.26;
-  const right = 28.46;
-  const pitch = hip(mass, p, -1.16, right, front, 52.64, y, 2.64);
-  const roof = face(mass, p(31.85, front), p(right, front));
-  const depth = join - front;
-  roof.band(0, roof.length, eave, y, 0, slate, -depth);
-  roof.band(0, roof.length, y - 0.17, y + 0.04, 0.045, silver, -0.05);
-  mass.loft(roof.rect(0, roof.length, 0, -depth), roof.rect(0, roof.length + depth, -depth + 0.02, -depth),
-    y, y + depth * pitch, silver, { cap: true });
-  for (let x = 0.67; x < roof.length; x += 0.78) {
-    const seam = d => roof.rect(x - 0.025, x + 0.025, 0.055 - d, -0.07 - d);
-    mass.loft(seam(0), seam(depth), y + 0.045, y + 0.045 + depth * pitch, windows[3], { cap: true });
-  }
+  hip(mass, p, -1.16, 28.46, front, back, eave + 0.26, 3.56, { end: 31.85, wall: 1.04 });
   publicWing(mass, bricks, glass, p);
 }
 
@@ -478,6 +534,47 @@ function treeBorder(mass, runs, [x, z], radius) {
   }
 }
 
+// Centre of the through sidewalk, on its two surveyed bearings.
+const walkDepth = s => -9.914 + (s - 27.41) * (s < 27.41 ? -0.0176 : 0.0344);
+
+// The lane width changes at the engine apron. The transit
+// approach already builds the raised south bank. Share its last cut
+// with the flush sill and follow the same mitres along the gutter.
+function apronEdge(p, mass, kerbs) {
+  const bank = (id, low, high) => carriagewayEdges(plan.roads.find(r => r.id === id))
+    .right.filter(at => at(0)[1] > low && at(0)[1] < high);
+  const wood = bank(1055886016, 86, 100), lawn = bank(1477357010, 123, 142);
+  kerbs.ribbon(wood.map(at => at(0.16)), 0.68, false);
+  sidewalkCurb(mass, wood, 0.32);
+
+  // The road-side lip dips towards the narrow channel at the joint.
+  // Keep it inside the painted shoulder and below both curb returns.
+  const gutter = (a, b) => {
+    const strip = (outer, inner) => [a(outer), b(outer), b(inner), a(inner)];
+    mass.loft(strip(-0.2, 0), strip(-0.18, 0), 0, 0.008, FRONTAGE.roofs[1], { cap: true });
+    mass.loft(strip(-0.1, 0), strip(-0.035, 0), 0.008, 0.018, cornice, { cap: true });
+  };
+  for (const row of [wood, lawn]) {
+    for (let j = 1; j < row.length; j++) gutter(row[j - 1], row[j]);
+  }
+  const start = lawn.at(-1), end = wood[0];
+  const { length, point } = edgeFrame(start(0), end(0));
+  const files = Math.round(length / 1.55);
+  const [x0, z0] = p(0, 0), [u, v] = p(1, 0);
+  const cut = t => {
+    const [x, z] = point(t);
+    const s = (x - x0) * (u - x0) + (z - z0) * (v - z0);
+    return [[x, z], p(s, walkDepth(s) - 1.215)];
+  };
+  for (let i = 0; i < files; i++) {
+    const a = i * length / files, b = (i + 1) * length / files;
+    gutter(d => point(a, -d), d => point(b, -d));
+    const slab = gap => [...cut(a + gap).reverse(), ...cut(b - gap)];
+    kerbs.shape(slab(0));
+    mass.loft(slab(0), slab(0.012), 0, 0.014, FRONTAGE.roofs[2], { cap: true });
+  }
+}
+
 // The two public walks and their diagonal shortcut are painted over
 // the lawns. Keep the service driveway, fire apron and crossings flush.
 export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
@@ -504,12 +601,12 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
     return true;
   });
 
-  shape(grass, [[-26, -12.3], [-3, -11.91], [-0.85, -7.1], [-0.84, 12.1], [-2.36, 13.95],
+  shape(grass, [[-26, -12.3], [-2.52, -11.91], [-2.52, -10.55], [-0.85, -7.1], [-0.84, 12.1], [-2.36, 13.95],
     [-2.28, 16.64], [-0.68, 18.2], [-0.45, 28.18], [-3.42, 30.94], [-27.25, 30.1]]);
   shape(grass, [[-27.2, 34.3], [-2.7, 35.06], [-0.51, 37.32], [-0.32, 50.6],
     [-3.1, 53.7], [-24, 54.05], [-25.65, 48.68]]);
-  shape(paving, [[-3, -11.99], [34.3, -11.63], [32.44, 2.3], [-0.64, 1.2]]);
-  shape(walks, [[-2.96, -11.99], [34.29, -11.62], [31.8, -7.43], [31.8, 2.26],
+  shape(paving, [[-2.53, -10.6], [30.08, -11.06], [32.44, 2.3], [-0.64, 1.2]]);
+  shape(walks, [[-2.52, -10.58], [30.07, -11.04], [31.8, -7.43], [31.8, 2.26],
     [0, 1], [0, -7.34]]);
   shape(walks, [[-3.67, 14.14], [-1.78, 13.1], [0.4, 13.1], [0.4, 17.7], [-1.78, 17.7], [-3.67, 16.6]]);
   const droppedCurb = bank => {
@@ -517,12 +614,7 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
     kerbs.ribbon(edge, 0.68, false);
     sidewalkCurb(mass, terraceCurb(edge), 0.3);
   };
-  // Turn the granite into the verge and drop the last stones below
-  // the walk. Leave an uninterrupted concrete throat to the asphalt.
-  for (const bank of [
-    [[-19.98, -12.22], [-6.12, -12.01], [-4.14, -11.98], [-3.52, -11.86], [-3, -11.52], [-2.68, -10.97]],
-    [[34.34, -11.29], [34.86, -11.61], [35.46, -11.69], [40, -11.75], [45, -11.86], [51.02, -12.02]],
-  ]) droppedCurb(bank);
+  apronEdge(p, mass, kerbs);
 
   // Carry the apron to the recessed thresholds. The two fronts have
   // slightly different bearings, with a step back at the second bay.
@@ -530,7 +622,7 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
     const width = hi - lo, length = near + 8.4;
     avenues.landings.push({ width, length, files, at(t, d) {
       const s = (lo + hi) / 2 - d;
-      const walk = -8.71 + (s - 27.41) * (s < 27.41 ? -0.0176 : 0.0344);
+      const walk = walkDepth(s) + 1.2;
       const sill = near + (far - near) * (s - lo) / width;
       return p(s, walk + t / length * (sill - walk));
     } });
@@ -560,7 +652,7 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
 
   // Set the public entrance into a lawn, with a paved return to the
   // transit path and a direct link back out to the boulevard.
-  shape(grass, [[32.1, -7.91], [34.6, -11.58], [52.1, -11.78], [53.7, 5.61],
+  shape(grass, [[32.1, -7.91], [30.07, -11.03], [30.07, -11.58], [52.1, -11.78], [53.7, 5.61],
     [58.48, 10.01], [52.37, 18.22], [51.6, 30.83], [41.92, 31.65], [40.46, 19.86],
     [40.41, -0.48], [32.1, -0.48]]);
   shape(paving, [[39.56, 2.1], [44.72, 2.1], [47.15, 7.71], [54.68, 8.33],
