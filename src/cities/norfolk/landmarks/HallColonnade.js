@@ -187,13 +187,9 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     // Bay-sized soffit panels above a continuous shadow line. Return the
     // precast fascia around each corner over a narrower lower course.
     const half = length / 2;
-    const capLength = bays === 7 ? length + 0.76 : length - 1.32;
-    // Fold the dark coping over the face. Its underside is visible
-    // as a narrow line along the tops of the precast panels.
-    box(frames, 0, -0.14, ROOF - 0.057, capLength, 0.102, 1.04);
-    // Return the cap over the back of the parapet, and recess the
-    // underside between the lintel and the two rows of soffit slabs.
-    box(trim, 0, -0.5, ROOF - 0.37, capLength, 0.23, 0.22);
+    // The folded cap in HallRoof closes the space between this
+    // backing and the outside face, including the mitred corners.
+    box(trim, 0, -0.36, ROOF - 0.41, length - 0.72, 0.31, 0.24);
     // Set the bearing beam behind the projecting fascia. The recess
     // continues around the corner below the projecting vertical fins.
     box(trim, 0, -0.28, PIER_H + 0.22, length - 0.94, LINTEL, 0.37);

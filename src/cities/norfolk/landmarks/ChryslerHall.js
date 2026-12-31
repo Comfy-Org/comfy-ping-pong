@@ -604,7 +604,9 @@ function eastPlinth({ trim, panels, caps }, edge, z, limit, bay) {
     const stop = limit - 0.41, side = stop - axes[0];
     const t = z + dir * (stop - side / 2);
     trim.box(0.23, FLOOR - STREET - 0.16, side, edge - 0.9, STREET, t);
-    trim.box(0.74, 0.19, side, edge - 0.63, STREET, t);
+    // Recess the bed behind the sloping granite curb. The outer
+    // stones carry the full projection of the folded wall above.
+    trim.box(0.73, 0.19, side, edge - 0.67, STREET, t);
     trim.box(0.88, 0.16, side, edge - 0.56, head, t);
     panels.box(1, FLOOR - STREET - 0.16, 0.61, edge - 0.54, STREET, z + dir * (limit - 0.305));
     for (let i = 1; i < axes.length; i++) {
@@ -621,6 +623,14 @@ function eastPlinth({ trim, panels, caps }, edge, z, limit, bay) {
       // ends of each joint as the courses lean back under the deck.
       for (let j = 0; j < n; j++) {
         const u = z + dir * (start + pitch * (j + 0.5));
+        // Follow the wall joints to grade. Keep the bevel inside the
+        // mapped edge all the way to the lower entrance and north walk.
+        trim.pier(edge, u, 0, [
+          [STREET - 0.024, 0.95, pitch - 0.014, -0.49],
+          [STREET + 0.085, 0.95, pitch - 0.014, -0.49],
+          [STREET + 0.146, 0.904, pitch - 0.018, -0.513],
+          [base + 0.017, 0.861, pitch - 0.026, -0.5345],
+        ]);
         const g = new THREE.BoxGeometry(1, head - base - 0.024, pitch - 0.034, 1, 4, 2);
         const p = g.attributes.position, colors = [];
         for (let k = 0; k < p.count; k++) {
@@ -659,21 +669,27 @@ function eastFront(structure, facade, edge, wall, z, depth, bay) {
   // Grade the four granite thresholds from the bronze sill to the
   // forecourt paving joint. The fixed sidelights retain a level bed.
   const leaf = 1.38, mouth = 2 * leaf, sill = 0.08;
-  const toe = 0.075, heel = -0.59;
+  // Keep the edges at the stone jambs. Fit the three inner joints
+  // to the slightly narrower file spacing on the boulevard walk.
+  const toe = 125 - edge, heel = -0.59, flag = 5.4 / 4;
   for (const side of [-1, 1]) {
     const wing = width / 2 - mouth;
     band(trim, side * (mouth + wing / 2), wing, 0, sill, -0.35, 0.85);
   }
   band(trim, 0, 2 * mouth, 0, sill, -0.7, 0.22);
   for (let i = -2; i < 2; i++) {
-    const g = new THREE.BoxGeometry(toe - heel, 1, leaf - 0.012);
+    const g = new THREE.BoxGeometry(1, 1, 1, 6, 1, 1);
     const p = g.attributes.position;
     for (let k = 0; k < p.count; k++) {
-      const rise = p.getX(k) < 0 ? sill : 0.008;
-      p.setY(k, p.getY(k) < 0 ? -0.025 : rise);
+      const t = p.getX(k) + 0.5;
+      const width = THREE.MathUtils.lerp(leaf, flag, t);
+      const joint = i + 0.5 + p.getZ(k);
+      const u = joint * (Math.abs(joint) === 2 ? leaf : width) - p.getZ(k) * 0.012;
+      const rise = THREE.MathUtils.lerp(sill, 0.008, THREE.MathUtils.smoothstep(t, 0, 1));
+      p.setXYZ(k, THREE.MathUtils.lerp(heel, toe, t), p.getY(k) < 0 ? -0.025 : rise, u);
     }
     g.computeVertexNormals();
-    trim.add(g, edge + (toe + heel) / 2, STREET, z + (i + 0.5) * leaf);
+    trim.add(g, edge, STREET, z);
   }
   for (const dir of [-1, 1]) {
     // Return the flared plinth into the bowed canopy. The inside
@@ -814,14 +830,15 @@ function dockShutter({ trim }, { frames, mullions }, x, z, width, sill, head) {
 
 // Hold the inside edge of the apron against the curved granite shoes.
 // The public walk meets their noses at street level.
-const dockNose = along => THREE.MathUtils.smoothstep(along, 0, 0.85);
+const dockThroat = 0.85;
+const dockNose = along => THREE.MathUtils.smoothstep(along, 0, dockThroat);
 const dockFlare = along => 0.32 * (1 - dockNose(along));
 
 // Pick up the three middle files of the seven across the public walk.
 // Ease the offset out along the approach to the shutter, taking up the
 // difference in the two narrow margins against the granite shoes.
 function dockApron({ shade, trim }, { frames, mullions }, centre, edge, width, depth, sill) {
-  const drain = edge + 0.67, grate = STREET + 0.018;
+  const drain = edge + dockThroat + 0.103, grate = STREET + 0.012;
   const end = edge + depth, split = end - 1.69;
   const rows = [
     [edge, drain - 0.103, STREET, grate, 7],
@@ -836,6 +853,7 @@ function dockApron({ shade, trim }, { frames, mullions }, centre, edge, width, d
   const mouth = joints(96.15 - centre, 12.48 / 7); // SaintPauls drive landing
   const rear = joints(0, (width - 0.5) / 3);
   for (const [a, b, low, high, segments] of rows) {
+    const fall = a === edge ? 0.014 : low === high ? 0 : 0.033;
     const slab = (batch, left, right, bed = false) => {
       const g = new THREE.BoxGeometry(1, 1, 1, 1, 1, segments);
       const p = g.attributes.position;
@@ -845,15 +863,21 @@ function dockApron({ shade, trim }, { frames, mullions }, centre, edge, width, d
         const j = p.getX(i) < 0 ? left : right;
         const flare = j === 0 || j === 5 ? Math.sign(mouth[j]) * dockFlare(z - edge) : 0;
         const x = THREE.MathUtils.lerp(mouth[j], rear[j], u) + flare - (bed ? 0 : p.getX(i) * 0.019);
-        const y = THREE.MathUtils.lerp(low, high, a === edge ? t : u);
+        // Crown the approach between the granite shoes, draining
+        // to either margin. Flatten it at the grate and shutter.
+        const crown = 1 - Math.min(1, (2 * x / width) ** 2);
+        const y = THREE.MathUtils.lerp(low, high, a === edge ? t : u)
+          + fall * crown * Math.sin(Math.PI * t);
         const bottom = bed ? STREET - 0.04 : y - 0.024;
         p.setXYZ(i, x, p.getY(i) < 0 ? bottom : y - (bed ? 0.02 : 0), z);
       }
       g.computeVertexNormals();
       batch.add(g, centre);
     };
-    slab(trim, 0, 5, true);
-    for (let i = 0; i < 5; i++) slab(shade, i, i + 1);
+    for (let i = 0; i < 5; i++) {
+      slab(trim, i, i + 1, true);
+      slab(shade, i, i + 1);
+    }
   }
   trim.box(width, 0.026, 0.02, centre, sill - 0.046, split);
   frames.box(width, 0.011, 0.19, centre, grate - 0.02, drain);
