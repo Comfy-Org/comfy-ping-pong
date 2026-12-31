@@ -699,42 +699,45 @@ function granbyRails(shadows, colliders) {
   return { posts, ends, panels };
 }
 
-export function railingCastings() {
+// Share the turned posts with Granby. The three quay sections need the
+// same survey for contact shadows and collisions, but each casts only
+// its own fittings when the corresponding chunk installs.
+export function railingSections(shadows, colliders) {
   const iron = lampIron().color, brass = lampBrass().color;
-  // Bake a lighter rubbed edge into the same instanced metal batch.
   const metal = { iron, brass, edge: iron.clone().lerp(brass, 0.13) };
   const steel = iron.clone().lerp(new THREE.Color(FRONTAGE.silver), 0.56);
-  return { finial: post(metal, true), shaft: post(metal, false), bowed: panel(metal, bowedPattern),
-    wave: panel(metal, wavePattern), fan: panel(metal, fanPattern),
-    upright: marinePost(metal, steel), rods: marineRails(metal, steel),
-    pin: chainPost(metal, steel), chain: marketChain(metal), pile: cappedPile(metal, steel) };
-}
-
-export function buildWatersideRailings(shadows, section, castings) {
-  const { finial, shaft, bowed, wave, fan, upright, rods, pin, chain, pile } = castings;
-  const group = new THREE.Group(), colliders = [];
-  group.name = `Waterside railings: ${section}`;
-  const granby = section === 'granby';
-  const { posts, ends, panels, fans, uprights, rods: spans, pins, chains, piles } = granby
-    ? granbyRails(shadows, colliders) : quayRails(shadows, colliders);
   const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
-  const batches = [
-    [finial, ends, granby ? 'Waterside railing finials' : 'Marina finials'],
-    [shaft, posts, granby ? 'Turned railing posts' : 'Quay stanchions'],
-    [granby ? bowed : wave, panels, granby ? 'Bowed braces and round handrails' : 'Waterside wave railings'],
-  ];
-  if (!granby) batches.push([fan, fans, 'Waterside fanlight railings'],
-    [upright, uprights, 'Marine posts'], [rods, spans, 'Marine rails and timber grips'],
-    [pin, pins, 'Landing stanchions'], [chain, chains, 'Landing chains'], [pile, piles, 'Capped timber piles']);
-  for (const [geometry, points, name] of batches) {
-    const mesh = new THREE.InstancedMesh(geometry, walkMetal(), points.length);
-    mesh.name = name;
-    mesh.castShadow = mesh.receiveShadow = true;
-    points.forEach(([x, z, turn, stretch = 1], i) => {
-      matrix.makeRotationY(turn).scale(scale.set(stretch, 1, 1)).setPosition(x, STREET, z);
-      mesh.setMatrixAt(i, matrix);
-    });
-    group.add(mesh);
-  }
-  return { group, colliders };
+  let quay, finial, shaft;
+  return section => {
+    const group = new THREE.Group();
+    group.name = `Waterside railings: ${section}`;
+    function add(geometry, points, name, compact = true) {
+      const mesh = new THREE.InstancedMesh(geometry, walkMetal(), points.length);
+      mesh.name = name;
+      mesh.castShadow = mesh.receiveShadow = true;
+      if (!compact) mesh.userData.lodLimit = false;
+      points.forEach(([x, z, turn, stretch = 1], i) => {
+        matrix.makeRotationY(turn).scale(scale.set(stretch, 1, 1)).setPosition(x, STREET, z);
+        mesh.setMatrixAt(i, matrix);
+      });
+      group.add(mesh);
+    }
+    const granby = section === 'granby';
+    const sites = granby ? granbyRails(shadows, colliders) : (quay ??= quayRails(shadows, colliders));
+    if (section === 'marine') {
+      add(marinePost(metal, steel), sites.uprights, 'Marine posts');
+      add(marineRails(metal, steel), sites.rods, 'Marine rails and timber grips', false);
+    } else if (section === 'landing') {
+      add(chainPost(metal, steel), sites.pins, 'Landing stanchions');
+      add(marketChain(metal), sites.chains, 'Landing chains', false);
+      add(cappedPile(metal, steel), sites.piles, 'Capped timber piles');
+    } else {
+      add(finial ??= post(metal, true), sites.ends, granby ? 'Waterside railing finials' : 'Marina finials');
+      add(shaft ??= post(metal, false), sites.posts, granby ? 'Turned railing posts' : 'Quay stanchions');
+      add(panel(metal, granby ? bowedPattern : wavePattern), sites.panels,
+        granby ? 'Bowed braces and round handrails' : 'Waterside wave railings');
+      if (!granby) add(panel(metal, fanPattern), sites.fans, 'Waterside fanlight railings');
+    }
+    return { group };
+  };
 }

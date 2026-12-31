@@ -2066,22 +2066,51 @@ test('Monticello roof pans skip remapping while retaining the station culling an
   assert.ok(levelsThrough(pans.geometry, 3).every(g => g === pans.geometry));
 });
 
-test('both railing sections can stop at mid without losing any far-tier vertex reuse', async () => {
+const railingIds = ['railings-granby', 'railings-quay', 'railings-marine', 'railings-landing'];
+
+test('quay sections can install in any order with one set of shadows and collisions', async () => {
+  const colliders = [], shadows = new Shadows();
+  const chunks = streetChunks({ group: new Group(), colliders }, shadows);
+  await chunks.preloadId('railings-landing');
+  assert.equal(chunks.get('railings-marine'), undefined);
+  assert.equal(chunks.get('railings-quay'), undefined);
+  const walls = colliders.length, indices = shadows.indices.length;
+  assert.ok(walls && indices);
+  await chunks.preloadIds(railingIds.slice(1));
+  assert.equal(colliders.length, walls);
+  assert.equal(shadows.indices.length, indices);
+  for (const id of railingIds.slice(1)) {
+    const { group } = chunks.get(id);
+    assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)), id);
+  }
+  // The view sees the inlet, the sun reaches the ferry, and neither
+  // needs the handrails between them.
+  for (const key of chunks.chunks.keys()) if (!chunks.get(key)) chunks.chunks.delete(key);
+  const view = new Box3().setFromObject(chunks.get('railings-quay').group);
+  const sun = new Box3().setFromObject(chunks.get('railings-landing').group);
+  sun.min.x = 0; // Leave the shared timber post outside the light.
+  chunks.update({ x: -155, z: 1025 }, view, sun);
+  assert.ok(chunks.get('railings-quay').group.visible);
+  assert.ok(chunks.get('railings-landing').group.visible);
+  assert.ok(!chunks.get('railings-marine').group.visible);
+});
+
+test('railing sections skip fully indexed castings and share all reusable corners by mid', async () => {
   const chunks = streetChunks({ group: new Group(), colliders: [] }, new Shadows());
-  const ids = ['railings-granby', 'railings-quay'];
-  await chunks.preloadIds(ids);
-  for (const id of ids) {
+  await chunks.preloadIds(railingIds);
+  for (const id of railingIds) {
     const { instanceLOD } = chunks.chunks.get(id);
     assert.equal(instanceLOD.farAt, undefined);
     for (const mesh of chunks.get(id).group.children) {
-      const [, mid, far] = levelsThrough(mesh.geometry, 2);
+      const [near, mid, far] = levelsThrough(mesh.geometry, 2);
+      assert.equal(instanceLOD.filter(mesh), near !== mid, mesh.name);
       assert.equal(mid, far, mesh.name);
     }
   }
 });
 
 test('waterfront castings hold compact indices across small reversals and cull the light independently', async () => {
-  for (const id of ['railings-granby', 'railings-quay', 'lamps-downtown', 'town-point-furniture']) {
+  for (const id of [...railingIds, 'lamps-downtown', 'town-point-furniture']) {
     const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
     const chunks = streetChunks({ group: scene, colliders: [] }, new Shadows(), [], new Massing());
     const { group } = await chunks.preloadId(id);
@@ -2094,7 +2123,7 @@ test('waterfront castings hold compact indices across small reversals and cull t
     const { x, z } = new Vector3().setFromMatrixPosition(matrix);
     const top = near.boundingBox.max.y + matrix.elements[13];
     const cuts = id.startsWith('railings-')
-      ? [[1, near], [21, near], [23, mid], [9, mid], [7, near]]
+      ? [[1, near], [11, near], [13, mid], [5, mid], [3, near]]
       : [[1, near], [23, near], [25, mid], [5, mid], [3, near]];
     for (const [height, expected] of cuts) {
       chunks.update({ x, y: top + height, z }, box);
