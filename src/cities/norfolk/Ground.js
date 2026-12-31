@@ -9,31 +9,24 @@ import { junctionPhase, norfolkRoutes } from './Traffic.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, MEWS, PLAZA, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
 import { paveApproach } from './Median.js';
-import { boushGardens } from './props/BoushGardens.js';
 import { bankStreet, bankGarageDrive } from './BankStreet.js';
-import { boushStreet, townPointLane, harbourDrive, bankLanes, exchangeLanes, greensLanes, mewsLanes, studioApproach, yorkAisle, yorkLoadingLane } from './BoushStreet.js';
 import { plazaApproach, plazaFork } from './PlazaApproach.js';
 import { Shadows } from './Shadows.js';
 import { Flat, Massing } from './geometry.js';
 import * as surface from './materials.js';
 import { Parts } from './landmarks/parts.js';
 import { assemblyDrive, platformRise, warehouseDrive } from './MonticelloLayout.js';
-import { stationPlanting } from './landmarks/FireStation.js';
-import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
 import { groundMesh, streetChunks } from './streetChunks.js';
 import { isTransitCenter } from './TransitLayout.js';
 import { bendFootprint } from './landmarks/FreemasonBend.js';
 import { fountainId, fountainPark } from './landmarks/FountainPark.js';
 import { marketDrives } from './MarketLayout.js';
 import { cinemaFootprint, greenFront, greenPaving, marketFront } from './landmarks/MacArthur.js';
-import { hotelFootprint, residenceInn } from './landmarks/BoushGateway.js';
-import { bankFootprint, bankId } from './landmarks/BoushBank.js';
 import { garageId as watersideDeckId, garageWalls } from './landmarks/WatersideHall.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
 import { hagueCenter, hagueId } from './landmarks/HagueCenter.js';
 import { parishFootprint, parishId } from './landmarks/ParishHall.js';
 import { macArthurMemorial, memorialWalls } from './landmarks/MacArthurMemorial.js';
-import { academyId, academyGarden, buildAcademy } from './landmarks/NorfolkAcademy.js';
 import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
 import { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
 import { buildPodium, STREET } from './landmarks/Podium.js';
@@ -161,10 +154,11 @@ export class Ground {
     await this._land();
     await breathe();
     watersideWaterfront(mass, this._lay.bind(this));
-    // The eastern blocks contribute to shared draws in street order.
+    // Both districts contribute to shared draws in street order.
     // Keep their footprint functions through the collision pass.
     const east = await this.chunks.prefetchId('edge-walks');
-    const parkingBays = await this._streets(shadows, mass, east);
+    const boush = await this.chunks.prefetchId('street-kerbs');
+    const parkingBays = await this._streets(shadows, mass, east, boush);
     // Build the park in paint order before finishing the shared massing.
     await this.chunks.preloadIds([
       'brambleton-fittings', 'granby-fittings', 'saint-pauls-fittings', 'town-point-furniture',
@@ -178,7 +172,7 @@ export class Ground {
       landing(time, camera);
     };
     await breathe();
-    await this._buildings(shadows, mass, parkingBays, east);
+    await this._buildings(shadows, mass, parkingBays, east, boush);
     await breathe();
     await this.chunks.preloadIds(['arena', 'pavilion', 'hall']);
     await this._landmarks(shadows);
@@ -191,7 +185,7 @@ export class Ground {
       cameraOnly: true, cullRanges: 'compact', rangeSize: shadows.rangeSizes,
     });
     await breathe();
-    this._walls(east);
+    this._walls(east, boush);
     await breathe();
     /** The ground by the metre: what's roadway, and what each place is called (plan.js: lay). */
     this.laid = lay(waterfront.drives);
@@ -325,7 +319,11 @@ export class Ground {
   }
 
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
-  async _streets(shadows, mass, { kindredStreet, poseyLane, eastWalks }) {
+  async _streets(shadows, mass, { kindredStreet, poseyLane, eastWalks }, boush) {
+    const {
+      boushStreet, townPointLane, harbourDrive, bankLanes, exchangeLanes, greensLanes, mewsLanes,
+      studioApproach, yorkAisle, yorkLoadingLane, boushGardens, charlottePaving, stationPlanting, academyGarden,
+    } = boush;
     // The street approaches share their doorway and curb layouts with
     // the blocks. Read the road IDs before painting any generic asphalt.
     const {
@@ -465,8 +463,8 @@ export class Ground {
     poseyCourts(plan, avenues, kerbs, roadway, mass, turf, shrubs, shadows, STREET);
     laySurface(turf, surface.greenTurf(), 'Scope verge', 8);
     await this.chunks.preloadId('street-planting', shrubs);
-    laySurface(kerbs, surface.kerb(), 'kerbs');
-    const streets = laySurface(roadway, surface.asphalt(), 'streets');
+    await this.chunks.preloadId('street-kerbs', kerbs);
+    const { group: streets } = await this.chunks.preloadId('street-asphalt', roadway);
     // Paint the boarding lanes just above the asphalt, below its markings.
     transit.group.renderOrder = streets.renderOrder + .5;
     // Install the two sloping layers between the boarding lanes and road paint.
@@ -533,7 +531,8 @@ export class Ground {
   }
 
   /** Every footprint but the two landmarks', drawn up to its height: one mesh, and its outlines over it. */
-  async _buildings(shadows, mass, parkingBays, east) {
+  async _buildings(shadows, mass, parkingBays, east, boush) {
+    const { addCharlotte, academyId, buildAcademy, bankFootprint, bankId, hotelFootprint, residenceInn } = boush;
     const { Granby, addAutoRow, addGranbyApproach, addGranbyRow, granbyCorners, granbyStudios, southRow } =
       await this.chunks.prefetchId('granby-fronts');
     const { Brambleton, addEastBrambleton, eastCorner } = await this.chunks.prefetchId('brambleton-fronts');
@@ -761,7 +760,7 @@ export class Ground {
   }
 
   /** What stops a walker, and (sorted by where it is) what stops the camera. */
-  _walls({ isKindred, kindredFootprint }) {
+  _walls({ isKindred, kindredFootprint }, { academyId, bankFootprint, bankId, hotelFootprint }) {
     const inSquare = (b) => b.maxX > WALK.minX - 2 && b.minX < WALK.maxX + 2 && b.maxZ > WALK.minZ - 2 && b.minZ < WALK.maxZ + 2;
     for (const b of plan.buildings) {
       // Canopies and the academy's open porticoes have their own supports.

@@ -1,4 +1,5 @@
 import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Matrix4, Object3D, Vector3 } from 'three';
+import { distanceToBox, levelAt, rangeMatcher } from './DistanceLOD.js';
 import { queueUpload, slotArray } from './BufferUpdates.js';
 import { ALL_PLANES, clipMask, clipperFor, rejectingPlane, runBounds, transformedBounds } from './RunBounds.js';
 
@@ -192,7 +193,7 @@ function wholeDraw(mesh, bounds) {
  * Keep vertices within the padded range boxes. The draw window belongs to this object alone,
  * even if another object uses the original geometry or its vertex buffers.
  */
-export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padding = 0, nested = false, allowPoints = false) {
+export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padding = 0, nested = false, allowPoints = false, rangeLOD) {
   if (!eligible(mesh, allowPoints)) return;
   const source = mesh.geometry;
   const size = checkRangeSize(rangeSize);
@@ -205,7 +206,8 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   const step = (uneven ? size[0] : size) * stride;
   // A lone root already has a chunk box. For short children, respect
   // explicit culling opt-outs and leave custom render hooks in control.
-  const single = end - start <= step;
+  const lod = stride === 3 && !index && !mesh.material.transparent && (end - start) % 3 === 0 ? rangeLOD : null;
+  const single = end - start <= step && !(lod && end > start);
   if (single && (!nested || end <= start || !canCullChild(mesh))) return;
 
   // Reserve the start, one end per listed range and a possible unlisted
@@ -296,7 +298,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   const bounds = new Box3();
   for (const box of blocks.length ? blocks : groups.length ? groups : boxes) bounds.union(box);
   if (compact) {
-    const update = compactDraw(geometry, { bounds, boxes, groups, blocks, offsets }, start, end, step, indices);
+    const update = compactDraw(geometry, { bounds, boxes, groups, blocks, offsets }, start, end, step, indices, lod);
     return { bounds, geometry, update };
   }
 
@@ -479,7 +481,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
 
 // Keep each attached tier intact, including nested transforms, draw order and
 // initially hidden meshes. Only the chunk manager controls the root visibility.
-export function installedRanges(root, select, rangeSize, compact, padding, worldReady = false) {
+export function installedRanges(root, select, rangeSize, compact, padding, worldReady = false, rangeLOD) {
   if (!worldReady) root.updateWorldMatrix(true, true);
   const batches = [];
   visitStatic(root, mesh => {
@@ -500,7 +502,7 @@ export function installedRanges(root, select, rangeSize, compact, padding, world
       if (size === undefined) return;
     } else if (select && (!(mesh.isMesh || mesh.isLineSegments || mesh.isPoints) || !select(mesh))) return;
     const margin = padding instanceof Map ? padding.get(mesh) : padding;
-    const range = staticRange(mesh, undefined, size, compact, margin, mesh !== root, !!select);
+    const range = staticRange(mesh, undefined, size, compact, margin, mesh !== root, !!select, rangeLOD);
     if (!range) return;
     mesh.geometry = range.geometry;
     batches.push({ mesh, range });
@@ -510,9 +512,9 @@ export function installedRanges(root, select, rangeSize, compact, padding, world
   // Only leaves qualify for ranges. A root batch is always the sole
   // batch, and the chunk manager applies its visibility directly.
   if (batches[0].mesh === root) return batches[0].range.update;
-  return (view, shadow, pass) => {
+  return (view, shadow, pass, position) => {
     for (const { mesh, range } of batches) {
-      const visible = range.update(view, shadow, pass);
+      const visible = range.update(view, shadow, pass, position);
       if (mesh.visible !== visible) mesh.visible = visible;
     }
     return true;
@@ -525,11 +527,33 @@ const COMPACT_RUN = 8;
 const COMPACT_RUNS_PER_BLOCK = 8;
 const COMPACT_BLOCK = COMPACT_RUN * COMPACT_RUNS_PER_BLOCK;
 
+// Hysteresis belongs to source ranges, even as they change draw slots.
+// Cache each remap only on first use. A null match keeps identity indices.
+function rangeTiers(geometry, boxes, ArrayType, lod) {
+  const match = rangeMatcher(geometry, ArrayType);
+  if (!match) return;
+  const previous = new Array(boxes.length);
+  const mid = new Array(boxes.length), far = new Array(boxes.length);
+  return {
+    slots: new Uint8Array(boxes.length),
+    level(i, position, y) {
+      const distance = distanceToBox(boxes[i], position, y, lod.farAt + lod.hysteresis);
+      return previous[i] = levelAt(distance, previous[i], lod);
+    },
+    indices(i, first, length, level) {
+      const cache = level === 1 ? mid : far;
+      if (cache[i] === undefined) cache[i] = match(first, length, level);
+      return cache[i];
+    },
+  };
+}
+
 // Camera-only batches can also skip gaps between visible runs. Keep one
 // private index and reuse its unchanged slots, including after a short draw.
-function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundaries }, start, end, step, indices) {
+function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundaries }, start, end, step, indices, lod) {
   const { index, attributes: { position }, drawRange: { count } } = geometry;
   const ArrayType = position.count > 65535 ? Uint32Array : Uint16Array;
+  const tiers = lod && rangeTiers(geometry, boxes, ArrayType, lod);
   // Keep the original indices available for restoring displaced ranges.
   const source = indices || (index && ArrayType.from({ length: index.count }, (_, i) => index.getX(i)));
   const data = new ArrayType(source ?? position.count);
@@ -546,15 +570,16 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
   // With uneven ranges, changing an earlier slot can move a later one
   // even when it still holds the same source ID.
   let destinations, validSlots = boxes.length;
-  // Static camera-only indices depend solely on the watched frustum.
+  // Tiered ranges also depend on camera position.
   // A manual update or reset must invalidate the previous packed order.
   let packedView, packedRevision, packedCount;
-  return (view, shadow, pass) => {
-    const revision = view && pass?.view === view ? pass.viewRevision : undefined;
+  return (view, shadow, pass, camera) => {
+    const revision = view && pass?.view === view ? (tiers ? pass.cameraChangedAt : pass.viewRevision) : undefined;
     if (revision !== undefined && view === packedView && revision === packedRevision) {
       setWindow(geometry, start, packedCount);
       return packedCount > 0;
     }
+    const y = tiers && lod.includeHeight && Number.isFinite(camera.y) ? camera.y : null;
     const clip = clipperFor(view);
     // A clipped run can end on a different edge than its neighboring
     // blocks. Keep each level's plane hint local to this traversal.
@@ -586,7 +611,7 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
         runHint = -mask;
         continue;
       }
-      if (!mask) {
+      if (!mask && !tiers) {
         // Within the last packed prefix, skipped counts never decrease.
         // Equal skips at both ends prove the whole run is still in order.
         // Uneven predecessors can also move its destination without changing IDs.
@@ -609,7 +634,8 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
         }
         const length = boundaries ? boundaries[i + 1] - boundaries[i] : i === tail ? tailLength : step;
         const skipped = i - slot;
-        if ((offsets?.[slot] ?? 0) !== skipped ||
+        const level = tiers ? tiers.level(i, camera, y) : 0;
+        if ((tiers && tiers.slots[slot] !== level) || (offsets?.[slot] ?? 0) !== skipped ||
             (destinations && (slot >= validSlots || destinations[slot] !== next))) {
           if (!offsets) {
             offsets = slotArray(boxes.length);
@@ -619,7 +645,10 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
           offsets[slot] = skipped;
           if (destinations) destinations[slot] = next;
           const from = boundaries ? boundaries[i] : start + i * step;
-          if (runs) {
+          if (tiers) tiers.slots[slot] = level;
+          const remap = level && tiers.indices(i, from, length, level);
+          if (remap) data.set(remap, next);
+          else if (runs) {
             // Cache a view only on the first bulk copy of this source range.
             runs[i] ??= source.subarray(from, from + length);
             data.set(runs[i], next);

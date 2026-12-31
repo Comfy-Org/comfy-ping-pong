@@ -9,7 +9,7 @@ import { gate, landing } from './landmarks/TownPointPaving.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
 import {
   aluminium, asphalt, avenuePaving, bowlLining, bronze, castStone, concreteDeep, coping, courtLimestone, domeSkin, entryTimber, flagCloth, foyerLight,
-  freemasonStone, garageConcrete, galleryMetal, galleryShrubs, glazing, granbyPavers, granite, greenAggregate, greenFlags, hallScreenStone, lampGlass, lampIron,
+  freemasonStone, garageConcrete, galleryMetal, galleryShrubs, glazing, granbyPavers, granite, greenAggregate, greenFlags, hallScreenStone, kerb, lampGlass, lampIron,
   lawn, limewash, paint, planterFinish, plazaTurf, poolMosaic, promenadeBrick, PROMENADE_TILE, ribbed, roofDeck, satinMetal, sidewalk, stairStone, streetBrick, travertine, yellow,
 } from './materials.js';
 import { building, plan, PLAZA, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
@@ -194,10 +194,10 @@ export function streetChunks(street, shadows, benches, mass) {
     return { group };
   }
   const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
-  const pavingLayer = load => (id, name, material, tile, bounds, { radius, cap, compact, tiers }) => ({
+  const pavingLayer = load => (id, name, material, tile, bounds, { radius, cap, compact, tiers, rangeLOD }) => ({
     ...tiers,
     id, load, bounds: { minY: STREET, maxY: STREET, ...bounds },
-    cameraOnly: true, cullRanges: compact ? 'compact' : true,
+    cameraOnly: true, rangeLOD, cullRanges: compact ? 'compact' : true,
     rangeSize: ({ geometry }) => nearbyTriangleRanges(
       geometry.attributes.position.array, radius, cap, geometry.index?.array),
     build: (_, flat) => {
@@ -205,12 +205,17 @@ export function streetChunks(street, shadows, benches, mass) {
       return tiers && group.isMesh ? staticMeshTiers(group) : { group };
     },
   });
+  const roadLayer = pavingLayer(() => import('./BoushDistrict.js'));
   const granbyLayer = pavingLayer(loadGranby);
   const walkLayer = pavingLayer(fittings.load);
   const edgeLayer = pavingLayer(() => import('./EastDistrict.js'));
   // Reuse exact corners across adjacent faces at 80 m and across longer
-  // runs at 220 m. Only local layers have useful distance thresholds.
+  // runs at 220 m. Use whole-mesh tiers for localized layers.
   const walkTiers = { midAt: 80, farAt: 220, hysteresis: 12, returnHysteresis: 12 };
+  // A road batch spans the map. Choose detail per visible stretch while
+  // retaining a single ordered draw for the kerbs and one for the asphalt.
+  const roadRanges = { radius: 24, cap: 48, compact: true, rangeLOD: { ...walkTiers, includeHeight: true } };
+  const roadBounds = { minX: -740, maxX: 848, minZ: -1476, maxZ: 1070 };
   const courtLayer = pavingLayer(loadDowntown);
   const shelter = (id, bounds) => ({
     id: `transit-shelter-${id}`, bounds,
@@ -276,6 +281,8 @@ export function streetChunks(street, shadows, benches, mass) {
         group: benches?.length ? buildChryslerBenches(benches, shadows) : new Group(),
       }),
     },
+    roadLayer('street-kerbs', 'kerbs', kerb, 1, roadBounds, roadRanges),
+    roadLayer('street-asphalt', 'streets', asphalt, 1, roadBounds, roadRanges),
     // Wood and the east approaches share these paint layers with other
     // districts. Split the stripes at road bends and the bars by crossing.
     edgeLayer('dividing-lines', 'Dividing lines', yellow, 1,
