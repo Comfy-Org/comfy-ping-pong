@@ -201,7 +201,8 @@ export class StagedCityChunks {
 
   /** Prepare a camera destination, or all remaining chunks if omitted. */
   preload(position) {
-    return this._prepare(c => !position || distance(c.bounds, position.x, position.z) <= c.loadWithin);
+    const wanted = this._pending(c => !position || distance(c.bounds, position.x, position.z) <= c.loadWithin);
+    return this._prepare(wanted);
   }
 
   /**
@@ -219,14 +220,30 @@ export class StagedCityChunks {
   /** Build a particular set after prefetch, e.g. before baking a shared surface. */
   preloadIds(ids) {
     const selected = new Set(ids);
-    return this._prepare(c => selected.has(c.id));
+    return this._prepare(this._pending(c => selected.has(c.id)));
   }
 
-  // Fetch in parallel, then build in manifest order for shared batches and transparency.
-  async _prepare(select) {
-    const wanted = this._pending(select);
+  /**
+   * Install [id, input] pairs in paint order, which can differ from the
+   * manifest. Keep temporary surfaces local to this stage of the build.
+   */
+  async preloadLayers(layers) {
+    const wanted = [], inputs = [];
+    for (const [id, input] of layers) {
+      const c = this.chunks.get(id);
+      if (!c) throw new Error(`Unknown city chunk: ${id}`);
+      if (!c.result) {
+        wanted.push(c);
+        inputs.push(input);
+      }
+    }
+    await this._prepare(wanted, inputs);
+  }
+
+  // Resolve all downloads before mutating shared batches, then install in order.
+  async _prepare(wanted, inputs) {
     const modules = await Promise.all(wanted.map(request));
-    wanted.forEach((c, i) => this._install(c, modules[i]));
+    wanted.forEach((c, i) => this._install(c, modules[i], undefined, inputs?.[i]));
   }
 
   _install(c, module, measuredBox, input) {
