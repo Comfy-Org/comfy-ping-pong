@@ -3,7 +3,7 @@ import { STREET } from './Podium.js';
 import { pierBase, porchLights, doorSills } from './GreenPorch.js';
 import { northDeck } from '../props/Parking.js';
 import { brickPanel, casting, roofSheets } from './parts.js';
-import { marketShop, shopAprons } from './MarketShops.js';
+import { marketRoofEdge, marketShop, shopAprons } from './MarketShops.js';
 import { plantScreen } from './GranbyRow.js';
 import { edgeFrame } from './Frontage.js';
 import { FRONTAGE } from '../materials.js';
@@ -2420,17 +2420,17 @@ function eastArcade(mass, bricks, panes, shadows, f, bays) {
 // roofline, with the narrow ends tucked behind the two garage walls.
 function eastRoof(mass, bricks, decks, outline, top, well, eave) {
   const [a, b, c, d] = well;
-  const deck = [...outline, d, c, b, a];
+  // Start the pitch at the north garage corner. The short transverse
+  // cheek there closes the cut end of the standing-seam roof.
+  const edge = marketRoofEdge(mass, outline.slice(1, -1), eave, top + 0.42);
+  const deck = [outline[0], outline[1], ...edge, outline.at(-1), d, c, b, a];
   mass.block(deck, { base: eave, top, tone: masonry[1], edges: false });
   roofSheets(decks, deck, top + 0.024, 0, 2.06, 0, lintel);
   roofSheets(decks, well, eave + 0.03, 0, 0.86);
   around(mass, deck, ({ length, band, point }, i) => {
-    // The tall masonry screen wraps the recessed porch. Drop twice
-    // on the way back to each glazed link and again along the well.
-    const centre = i >= 5 && i <= 11;
-    const cheek = i >= 2 && i <= 14;
-    const inside = i >= outline.length && i < deck.length - 1;
-    const cap = top + (centre ? 1.46 : cheek ? 1.02 : inside ? 0.44 : 0.78);
+    if (i >= 2 && i < edge.length + 1) return;
+    const inside = i >= deck.length - well.length && i < deck.length - 1;
+    const cap = top + (inside ? 0.44 : 0.78);
     band(0, length, top, cap, 0, precast, -0.48);
     if (!inside) {
       brickFace(bricks, point(0), point(length), cap - 0.34, brick[1], eave, { rise: eave });
@@ -2527,6 +2527,25 @@ function deckLink(mass, panes, outer, inner, top) {
   }
 }
 
+// The broad brick wings have recessed bed joints below the soldier
+// course. Keep the running bond aligned up the wall, with sloped
+// shoulders catching the light above each recess.
+function marketWing(mass, bricks, { length, point, band, rect }) {
+  band(0, length, 0, 0.46, 0.086, cornice);
+  band(0, length, 0.46, 0.71, 0.095, lintel);
+  const pitch = (6.77 - 0.71) / 9;
+  const inset = rect(0, length, 0.024, 0), proud = rect(0, length, 0.071, 0);
+  for (let i = 0; i < 9; i++) {
+    const y = 0.71 + i * pitch, head = y + pitch;
+    band(0, length, y, y + 0.048, 0.024, masonry[2]);
+    mass.loft(inset, proud, y + 0.048, y + 0.076, brick[2]);
+    band(0, length, y + 0.076, head - 0.034, 0.054, brick[1]);
+    brickFace(bricks, point(0, 0.054), point(length, 0.054), head - 0.034,
+      brick[1], y + 0.076, { rise: y + 0.076 });
+    mass.loft(proud, inset, head - 0.034, head, brick[0]);
+  }
+}
+
 // Keep the main brick volume above the two parking decks. Only the
 // lower glass links follow the notches in the shared property line.
 export function marketFront(mass, bricks, { ring }, decks, panes, shadows) {
@@ -2544,22 +2563,19 @@ export function marketFront(mass, bricks, { ring }, decks, panes, shadows) {
   const well = [back.point(21), back.point(21, 7.2), back.point(64, 7.2), back.point(64)];
   mass.block(shell(displayDepth), { top: 4.3, tone: masonry[1], edges: false });
   mass.block(shell(0, reveal), { base: 4.3, top: eave, tone: masonry[1], edges: false, soffit: true });
-  around(mass, outline, ({ length: w, band, point }, i) => {
+  around(mass, outline, (wall, i) => {
+    const { length: w, band, point } = wall;
     const flank = i === 0 || i >= outline.length - 2;
     const a = point(0), b = point(w);
     const arcade = i >= 6 && i < 11;
-    const base = flank ? 18.5 : arcade ? 4.3 : 0;
+    const base = flank ? 18.5 : arcade ? 4.3 : 6.77;
     if (i === eastWindowEdge) {
       eastWindows(bricks, panes, face(mass, point(0, -reveal), point(w, -reveal)), eave, belt);
     } else {
       brickFace(bricks, a, b, eave, arcade ? masonry[1] : brick[1], base, { rise: base });
     }
     if (flank) return;
-    if (!arcade) {
-      band(0, w, 0, 0.46, 0.086, cornice);
-      band(0, w, 0.46, 0.71, 0.095, lintel);
-      for (let y = 1.38; y < 7.2; y += 0.69) band(0, w, y, y + 0.078, 0.05, masonry[2]);
-    }
+    if (!arcade) marketWing(mass, bricks, wall);
     band(0, w, belt, belt + 0.33, 0.085, precast);
     const [x, z] = point(w / 2);
     shadows.pad(x, STREET, z, w, 0.16, Math.atan2(a[1] - b[1], b[0] - a[0]), 2.1);
