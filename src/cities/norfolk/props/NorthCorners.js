@@ -48,7 +48,70 @@ function tazewellTurn(landings, along, across) {
   return turn;
 }
 
-export function northCorners({ path, pave, northCrossings, landings, borders, brick, grass, crossingBed, courtWalk, clay, gutter }, mass) {
+// At the stagger on Granby the southern end of the short zebra is
+// less than a metre from the mapped path. Carry both ramps back a
+// half-width so the two through walks can meet on whole corner flags.
+function theatreCrossing(mass, { landings, borders, crossingBed, clay, path, pave, artsLips }, framed) {
+  const near = landings.find(r => r.crossing === 1492977166);
+  const across = landings.find(r => r.crossing === 613609609 && r.at(0, 0)[0] > -167);
+  const [heel, middle] = path(1492977166);
+  const half = near.width / 2;
+  const far = { at: edgeFrame(heel, middle).point, length: 0.71, width: near.width };
+  landings.push(far);
+  for (const ramp of [near, far]) {
+    const { at } = ramp;
+    ramp.at = (t, d) => at(t - half, d);
+    ramp.length += half;
+    warning(framed, ramp, ramp === near ? 1.42 : 1.01);
+  }
+  // Keep the Granby plate on the short arm, clear of the new one.
+  const { at } = across;
+  across.at = (t, d) => at(t + half, d);
+  across.length -= half;
+  warning(framed, across, 0.92, 0.27);
+
+  const lip = (r, side) => r.at(r.length, side * half);
+  const north = lip(near, 1), south = lip(far, -1);
+  // Match the tangents of the two existing Granby returns. The
+  // asphalt stops at the ramp lips, beyond the last painted bars.
+  const [right, left] = artsLips;
+  crossingBed.shape([[-163.41, 521.9], [-162.04, 522.5], lip(near, -1), north, right,
+    left, south, lip(far, 1), [-161.96, 528], [-163.41, 527.37]]);
+  for (const [a, b, side] of [[north, right, 1], [south, left, -1]]) {
+    banks(mass, borders, [a, b], 0, [side], false);
+    gutterPans(mass, [a, b], side, 0, []);
+  }
+
+  // The east sides meet the theatre flags and the civic brick walk.
+  // Cut the ends of the Granby runs on the opposite edges.
+  const approach = (a, b, edge) => {
+    const [run] = pave([a, b]);
+    const [x, z] = a, [u, v] = run.at(1, 0), [p, q] = edge;
+    // Intersect the side of each flag with the skew landing joint.
+    run.startCut = ((p - x) * (u - x) + (q - z) * (v - z))
+      / ((p - x) * (v - z) - (q - z) * (u - x));
+  };
+  approach(near.at(half, half), [-151.5, 520.62], north);
+  shopWalk(clay, borders, mass, [far.at(half, -half), [-151.5, 530.28]]);
+  approach(far.at(0, 0), path(1217203290)[1], far.at(0, half));
+
+  // The diagonal Granby ladder lands less than one flag away.
+  // Share a single seam with its long side, easing the skew out
+  // before the first tactile strip.
+  const skew = landings.find(r => r.crossing === 1492977167 && r.at(0, 0)[0] > -167);
+  const axis = skew.at, square = near.at;
+  skew.at = (t, d) => axis(t - half, d);
+  skew.length += half;
+  near.at = (t, d) => {
+    if (t >= half) return square(t, d);
+    const a = axis(-d, half), b = square(half, d);
+    return a.map((v, i) => v + (b[i] - v) * t / half);
+  };
+  approach(axis(0, -half), path(613609610)[2], axis(half, -half));
+}
+
+export function northCorners(surfaces, mass) {
+  const { path, pave, northCrossings, landings, borders, brick, grass, crossingBed, courtWalk, clay, gutter } = surfaces;
   const plates = [], framed = [];
   const crossings = new Set([...northCrossings, 611704396, 1493526846, 1493526847, 1493526848]);
   for (const ramp of landings) {
@@ -84,11 +147,13 @@ export function northCorners({ path, pave, northCrossings, landings, borders, br
     if (id === 1492978541 || id === 1492978543) warning(framed, ramp);
     else if (id === 1216905205) warning(framed, ramp, 1.41);
     else if (id === 1492977165) warning(plates, ramp, 1.1, z < 523 ? -0.62 : 0.62);
-    else if (id === 1492977166) warning(plates, ramp, 1.42);
-    else if ((id === 613609609 && x > -167) || id === 1493526848) warning(plates, ramp, 1.1, 0.42);
+    else if (id === 1492977166 || (id === 613609609 && x > -167)) continue;
+    else if (id === 1493526848) warning(plates, ramp, 1.1, 0.42);
     else if (id === 1216905209 || id === 1493526850) warning(framed, ramp);
     else warning(plates, ramp);
   }
+
+  theatreCrossing(mass, surfaces, framed);
 
   // Set the plate bearings from the straight arms before skewing their heels.
   tazewellTurn(landings, 1492978541, 392769211);
