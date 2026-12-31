@@ -6,7 +6,6 @@
 import { StreetLevel } from '../StreetLevel.js';
 import { Ground } from './Ground.js';
 import { BEARING, WALK } from './frame.js';
-import { chart } from './chart.js';
 
 /** The street, and (there being no office over it) what stands in for the elevator. world/Explore.js: _buildFloors. */
 export function floors(game, explore) {
@@ -26,7 +25,7 @@ export function floors(game, explore) {
  */
 export const stream = {
   north: BEARING,
-  chart: () => Promise.resolve(chart()),
+  chart: async () => (await import('./chart.js')).chart(),
   roads: { ...WALK },
   road: (street, x, z) => street.roadAt(x, z),
   whereabouts: (street, x, z) => {

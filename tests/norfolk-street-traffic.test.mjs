@@ -4,16 +4,19 @@ import test from 'node:test';
 import { Group, Texture } from 'three';
 
 // Keep this import test isolated from tests that already loaded the models.
-test('Norfolk defers the street builders until play and the fleet until fittings load', async t => {
+test('Norfolk loads the map, street builders and fleet independently', async t => {
   if (!modules.registerHooks) return t.skip('module.registerHooks unavailable');
   const models = new URL('../src/vehicles/Cars.js', import.meta.url).href;
   const builders = new Set(['StreetBuild', 'streetChunks', 'geometry', 'materials', 'landmarks/parts']
     .map(name => new URL(`../src/cities/norfolk/${name}.js`, import.meta.url).href));
+  const survey = new URL('../src/cities/norfolk/osm-scope.json', import.meta.url).href;
+  let surveys = 0;
   const loaded = [];
   let loads = 0;
   const hook = modules.registerHooks({
     load(url, context, next) {
       if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true };
+      if (url.split('?')[0] === survey) surveys++;
       if (builders.has(url)) loaded.push(url);
       if (url === models) loads++;
       return next(url, context);
@@ -21,9 +24,22 @@ test('Norfolk defers the street builders until play and the fleet until fittings
   });
   t.after(() => hook.deregister());
 
-  await import('../src/cities/norfolk/world.js');
+  // The walking floor is available synchronously, even before the map loads.
+  const { floors, stream } = await import('../src/cities/norfolk/world.js');
+  const explore = {};
+  floors({ scene: new Group() }, explore);
+  assert.ok(explore.lobby.rects.length > 1);
+  assert.equal(surveys, 0);
+  assert.deepEqual(loaded, []);
+
+  // A stream can request its chart first. The street reuses that survey.
+  const chart = await stream.chart();
+  assert.ok(chart.blocks.length && chart.streets.length && chart.credit);
+  assert.equal(await stream.chart(), chart);
+  assert.equal(surveys, 1);
   assert.deepEqual(loaded, []);
   await import('../src/cities/norfolk/StreetBuild.js');
+  assert.equal(surveys, 1);
   assert.deepEqual(new Set(loaded), builders);
   const { streetChunks } = await import('../src/cities/norfolk/streetChunks.js');
   const group = new Group();

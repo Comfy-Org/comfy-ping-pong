@@ -81,7 +81,7 @@ function venueRanges(surfaces, build) {
   };
 }
 
-const loadMarket = () => import('./MarketDistrict.js');
+const loadRoads = () => import('./StreetDistricts.js');
 const loadGranby = () => import('./GranbyDistrict.js');
 const loadDowntown = () => import('./DowntownLandmarks.js');
 const loadBlocks = () => import('./DowntownBlocks.js');
@@ -231,11 +231,9 @@ export function streetChunks(street, shadows, benches, mass) {
       return tiers && group.isMesh ? staticMeshTiers(group) : { group };
     },
   });
-  const marketLayer = pavingLayer(loadMarket);
-  const roadLayer = pavingLayer(() => import('./BoushDistrict.js'));
+  const roadLayer = pavingLayer(loadRoads);
   const granbyLayer = pavingLayer(loadGranby);
   const walkLayer = pavingLayer(fittings.load);
-  const edgeLayer = pavingLayer(() => import('./EastDistrict.js'));
   // Reuse exact corners across adjacent faces at 80 m and across longer
   // runs at 220 m. Use whole-mesh tiers for localized layers.
   const walkTiers = { midAt: 80, farAt: 220, hysteresis: 12, returnHysteresis: 12 };
@@ -276,7 +274,7 @@ export function streetChunks(street, shadows, benches, mass) {
       bounds: { minX: 246, maxX: 315, minZ: 332, maxZ: 430, minY: STREET, maxY: STREET + 1 },
       cullRanges: true,
       rangeSize: (_, court) => court.rangeSizes,
-      load: loadMarket,
+      load: loadRoads,
       build: ({ marketStreet }, { avenues, kerbs, roadway, turf, shrubs, drains }) => {
         const { plates, details } = marketStreet(plan, avenues, kerbs, roadway, mass,
           { turf, shrubs, shadows, street: STREET, drains });
@@ -325,18 +323,18 @@ export function streetChunks(street, shadows, benches, mass) {
     roadLayer('street-asphalt', 'streets', asphalt, 1, roadBounds, roadRanges),
     // Bank and Market contribute borders and landings to the downtown
     // draw. Keep the recessed joints and trim each run at bends and gaps.
-    marketLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
+    roadLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
       { minX: -598, maxX: 593, minZ: -618, maxZ: 1082, minY: STREET - 0.01 },
       { radius: 12, cap: 96, compact: true, rangeLOD }),
     // Wood and the east approaches share these paint layers with other
     // districts. Split the stripes at road bends and the bars by crossing.
-    edgeLayer('dividing-lines', 'Dividing lines', yellow, 1,
+    roadLayer('dividing-lines', 'Dividing lines', yellow, 1,
       { minX: -608, maxX: 553, minZ: -611, maxZ: 981 }, { radius: 12, cap: 24, compact: true }),
-    edgeLayer('lane-lines', 'Lane lines', paint, 1,
+    roadLayer('lane-lines', 'Lane lines', paint, 1,
       { minX: -608, maxX: 552, minZ: -613, maxZ: 1060 }, { radius: 12, cap: 24, compact: true }),
-    edgeLayer('edge-walks', 'sidewalks', sidewalk, 2.25,
+    roadLayer('edge-walks', 'sidewalks', sidewalk, 2.25,
       { minX: -710, maxX: 767, minZ: -676, maxZ: 1076 }, { radius: 16, cap: 48, compact: true }),
-    edgeLayer('crossing-bars', 'crossings', paint, 1,
+    roadLayer('crossing-bars', 'crossings', paint, 1,
       { minX: -613, maxX: 556, minZ: -599, maxZ: 1032 }, { radius: 6, cap: 12, compact: true }),
     // The brick walk runs from the shop row to the waterfront. Keep
     // disconnected aprons in paint order and skip the gaps in one draw.
