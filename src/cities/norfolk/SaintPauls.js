@@ -1,6 +1,6 @@
 import { galleryInset } from './landmarks/StPauls.js';
 import { edgeFrame } from './landmarks/Frontage.js';
-import { courtCurb } from './landmarks/RotundaBase.js';
+import { courtCurb, courtEdge } from './landmarks/RotundaBase.js';
 import { gableBed } from './landmarks/FreemasonBend.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { inletPanels } from './props/BoulevardWalk.js';
@@ -8,7 +8,7 @@ import { saintPaulsCuts } from './props/SaintPaulsCrossings.js';
 import { STREET } from './landmarks/Podium.js';
 import { garageBays, garageMouth, garageRamp } from './landmarks/ScopeGarage.js';
 import { cornerStair, garageStair, exhibition } from './landmarks/ExhibitionCanopy.js';
-import { curb, sidewalkCurb, terraceCurb } from './PlazaApproach.js';
+import { sidewalkCurb, terraceCurb } from './PlazaApproach.js';
 import { FRONTAGE, leafTints } from './materials.js';
 import { within } from './plan.js';
 import { arenaGutter, medianIsland, medianSection, carriagewayEdges } from './Median.js';
@@ -1852,29 +1852,34 @@ export function rotundaApproach(plan, avenues, asphalt, kerbs, mass, turf, corne
     const a = (i / 9 * 0.5 - 0.15) * Math.PI;
     return [298.12 + 1.92 * Math.cos(a), 316.45 + 1.92 * Math.sin(a)];
   });
-  const shoulder = [[298.12, 294.46], [297.57, 297.16], [297.3, 305.38],
-    [297.96, 309.03], [298.96, 313.9], ...turn, [290.1, 323.07], [279.15, 328.54]];
+  const gutter = points => sidewalkKerb(points, kerbs, mass, corners.shadows, 0.16, 0.68, [], true);
+  const shoulder = courtEdge([[298.12, 294.46], [297.57, 297.16, 1.2], [297.3, 305.38, 2.1],
+    [297.96, 309.03], [298.96, 313.9, 0.81], ...turn, [290.1, 323.07], [279.15, 328.54]]);
   turf.shape([[268, 295], [284, 291], [287, 297], ...shoulder, [275, 328], [269, 320]]);
   asphalt.shape([...shoulder, [281, 331], [304.28, 319.37], [302.09, 313.56],
     [300.34, 305.41], [300.59, 297.41], [302.06, 295.32]]);
-  curb(shoulder, kerbs, mass);
+  gutter(shoulder);
   turf.shape([[328, 279], [335, 290], [328, 288], [317, 290], [314, 289]]);
 
-  // Round off the inner ends of the parking rows at the access aisle.
-  const nose = (x, z, angle) => Array.from({ length: 9 }, (_, i) => {
-    const a = angle + i * Math.PI / 8;
-    return [x + 2.06 * Math.cos(a), z + 2.06 * Math.sin(a)];
+  // The two parking ranks meet at different angles. Taper the planted
+  // median between them, leaving both inside corners free for turning.
+  const seam = [333.435, 336.285];
+  const island = courtEdge([seam, [340.15, 334.88, 1.98], [342.25, 338.06, 1.56],
+    [339.66, 340.1, 1.18], [337.51, 344.2, 1.88], [327.49, 341.32, 1.72],
+    [326.72, 337.69, 1.84], seam]);
+  turf.shape(island.slice(1));
+  sidewalkKerb(island, kerbs, mass, corners.shadows);
+  // Keep the open wells on the grass side of the gutter, away from
+  // the circular walk, the west landing and the south crossing.
+  [[329.52, 339.54], [339.18, 337.53], [350.33, 367.55], [294.83, 310.5]].forEach((at, i) => {
+    avenues.trees.push({ id: -78240 - i, at, size: i < 2 ? 0.86 : 1.04, clearance: 4.28,
+      boulevard: { verge: true, court: true, gratedEdge: true, radius: 0.87, turn: 0 } });
   });
-  const axis = Math.atan2(-2.25, 10.45);
-  const island = [...nose(339.8, 337.24, axis - Math.PI / 2),
-    ...nose(329.35, 339.49, axis + Math.PI / 2)];
-  turf.shape(island);
-  curb([...island, island[0]], kerbs, mass);
   // The two ends of the lot narrow into planted shoulders. Follow the
   // parking loop back to the public walk without crossing either aisle.
-  const south = [[319.8, 356.18], [327.34, 359.26], [344.27, 365.17],
-    [349.92, 365.36], [353.62, 363.51], [356.86, 359.75], [357.59, 355.96],
-    [357.06, 350.15], [351.2, 329.42]];
+  const south = courtEdge([[319.8, 356.18], [327.34, 359.26], [344.27, 365.17, 2.75],
+    [349.92, 365.36, 1.92], [353.62, 363.51, 1.87], [356.86, 359.75, 1.82],
+    [357.59, 355.96, 1.86], [357.06, 350.15, 2.6], [351.2, 329.42]]);
   turf.shape([...south, [355.62, 329.18], [360.38, 339.4], [364.64, 365.38],
     [361, 371.06], [358.7, 372.41], [347.5, 372.03], [336.61, 369.25], [321.84, 362.93]]);
 
@@ -1955,7 +1960,7 @@ export function rotundaApproach(plan, avenues, asphalt, kerbs, mass, turf, corne
   turf.shape([...turnIn.slice().reverse(), south.at(-2), [358.54, 350.8],
     [359.39, 349.37], [359.05, 337.8], [352.21, 321.89], [347.13, 312.07],
     ...rim.slice(2, 15).map(p => p(1.63))]);
-  curb([...south, ...turnIn.slice(1)], kerbs, mass);
+  gutter([...south, ...courtEdge(turnIn).slice(1)]);
   asphalt.shape([...turnIn, ...rim.slice(16, 20).map(p => p(1.79)),
     [333, 331.6], [335.6, 331.2], [345.2, 327.8], [347.1, 334.55]]);
   // Join the two service-road tangents with an annular lane. The

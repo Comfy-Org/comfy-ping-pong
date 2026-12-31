@@ -3,6 +3,9 @@ import { brickFace } from './StreetFront.js';
 
 const { masonry, tires, silver, recess, slate, cornice, roofs, theatreBlock } = FRONTAGE;
 
+// Warm red running bond on the entire base, including the returns.
+export const drumBrick = masonry[0];
+
 // The threshold is a straight chord behind a curved walk. Start each
 // concrete panel under a door stile and ease it down to the walk, leaving
 // a narrow recessed joint between pours. Keep the metal saddles exposed.
@@ -19,7 +22,7 @@ export function entryPaving(mass, bricks, doors, distance, radius, street) {
     ramp(a + 0.007, b - 0.007, 0.131, i % 2 ? cornice : roofs[2]);
     if (street && (i === 0 || i === files - 1)) {
       band(a, b, 0.13, 0.39, 0.122, masonry[0]);
-      brickFace(bricks, point(a, 0.122), point(b, 0.122), 0.39, masonry[1], 0.13, {});
+      brickFace(bricks, point(a, 0.122), point(b, 0.122), 0.39, drumBrick, 0.13, {});
       band(a, b, 0.39, 0.418, 0.161, tires);
     }
   }
@@ -68,7 +71,7 @@ function condenser(mass, { band, rect }, mid) {
 export function drumSill(mass, bricks, f, i) {
   const { length: w, band, point } = f;
   band(0, w, 0, 0.29, 0.36, masonry[0], -0.56);
-  brickFace(bricks, point(0, 0.36), point(w, 0.36), 0.29, masonry[1], 0, {});
+  brickFace(bricks, point(0, 0.36), point(w, 0.36), 0.29, drumBrick, 0, {});
   // Pitch the rowlocks away from the glass. Split the course at
   // the centre mullion and stop at the sides of the court units.
   const court = i === 12 || i === 16;
@@ -81,7 +84,7 @@ export function drumSill(mass, bricks, f, i) {
     const x = start + j * pitch;
     const row = (inset, front) => f.rect(x + inset, x + pitch - inset, front, 0.106);
     const nose = row(0.004, 0.39);
-    const tone = (i + j) % 5 ? masonry[0] : masonry[1];
+    const tone = (i + j) % 5 ? drumBrick : masonry[2];
     mass.loft(row(0.006, 0.382), nose, 0.296, 0.344, tone, { soffit: true });
     mass.loft(nose, row(0.004, 0.114), 0.344, 0.37, tone, { cap: true });
   }
@@ -177,6 +180,28 @@ function droppedSill(mass, i, strip) {
     mass.loft(tile(0.002, 1.907), tile(0.009, 1.855), 0.007, 0.016, FRONTAGE.precast, { cap: true });
     mass.loft(strip(1.911, 1.989, a, b), strip(1.927, 1.98, a, b), 0.007, 0.011, roofs[1], { cap: true });
   }
+}
+
+// Survey tangents with an optional cutback at each corner. Sample the
+// straight pours as well as the bends so the lawn, gutter and jointed
+// curb share one edge. Closed islands start and end on a straight.
+export function courtEdge(points) {
+  const distance = ([x, z], [u, v]) => Math.hypot(u - x, v - z);
+  const mix = ([x, z], [u, v], t) => [x + (u - x) * t, z + (v - z) * t];
+  const edge = [points[0]];
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i], cut = p[2];
+    const a = cut ? mix(p, points[i - 1], cut / distance(p, points[i - 1])) : p;
+    const start = edge.at(-1), count = Math.ceil(distance(start, a) / 1.65);
+    for (let j = 1; j <= count; j++) edge.push(mix(start, a, j / count));
+    if (!cut) continue;
+    const b = mix(p, points[i + 1], cut / distance(p, points[i + 1]));
+    for (let j = 1; j <= 5; j++) {
+      const t = j / 5;
+      edge.push(mix(mix(a, p, t), mix(p, b, t), t));
+    }
+  }
+  return edge;
 }
 
 export function courtCurb(mass, rim, yellow) {
