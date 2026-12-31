@@ -1,6 +1,8 @@
 import { visitorHalf, visitorToe } from '../landmarks/VisitorEntry.js';
 import { hotelAxis } from '../landmarks/CityHallHotel.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { face } from '../landmarks/StreetFront.js';
+import { roundel } from '../landmarks/NorthTrim.js';
 import { circle } from '../landmarks/MemorialDome.js';
 import { FRONTAGE as t } from '../materials.js';
 
@@ -190,6 +192,52 @@ export function deckLanding(mass, trim, ring, walk) {
       block(u, u + 0.026, d - 0.452, d + 0.452, 0.016, 0.021, t.windows[1]);
     }
   }
+}
+
+// Only the garage half of the stagger is signal-controlled. Set
+// the mast behind the ramp and face the two hooded heads up the
+// carriageway. Use dark, unlit lenses on this static perimeter prop.
+function courtMast(mass, { at, length, width }) {
+  const d = width / 2 + 0.87;
+  const foot = at(length - 1.24, d);
+  const f = face(mass, foot, at(length, d));
+  const iron = t.awnings[1];
+  const shaft = (base, top, a, b, tone) => mass.loft(circle(foot, a, 10), circle(foot, b, 10),
+    base, top, tone, { cap: true });
+  shaft(0, 0.13, 0.375, 0.35, t.precast);
+  shaft(0.13, 0.58, 0.245, 0.174, iron);
+  shaft(0.58, 7.82, 0.156, 0.096, iron);
+  for (const y of [0.55, 6.64, 7.76]) shaft(y, y + 0.08, 0.18, 0.18, t.slate);
+  f.band(0, 7.38, 6.61, 6.8, 0.093, iron, -0.093);
+  // Call box turned towards the landing, with no sign or lettering.
+  f.band(-0.11, 0.11, 0.91, 1.23, -0.12, t.slate, -0.245);
+  f.band(-0.064, 0.064, 1.01, 1.13, -0.245, t.silver, -0.268);
+  for (const u of [3.12, 6.86]) {
+    f.band(u - 0.06, u + 0.06, 6.31, 6.63, 0.06, iron, -0.06);
+    f.band(u - 0.255, u + 0.255, 5.08, 6.38, 0.025, t.tires, -0.095);
+    f.band(u - 0.183, u + 0.183, 5.16, 6.3, 0.155, t.slate, 0.025);
+    for (const [i, tone] of [t.stationBrick, t.hotelGlass[0], t.lancet].entries()) {
+      const y = 6.1 - i * 0.37;
+      roundel(mass, f, u, y, 0.133, 0.176, tone, 8);
+      f.band(u - 0.16, u + 0.16, y + 0.135, y + 0.162, 0.39, t.tires, 0.155);
+    }
+  }
+}
+
+// Opposite the visitor centre, carry the brick to the garage walk
+// on either side of the concrete crossing. Set the same globe lamps
+// back from the gutter on the wide shoulders of the landing.
+export function courtFrontage(mass, clay, [east, right], [left, west], ramp, verge) {
+  clay.shape([east(0.31), right(0.31), left(0.31), west(0.31),
+    ...verge.slice().reverse(), [131.6, 561.83], [139.37, 558.67], east(5.28)]);
+  for (const [a, b] of [[right, east], [left, west]]) {
+    const { point } = edgeFrame(a(0.76), b(0.76));
+    const block = stonework(mass, point);
+    const u = 4.15;
+    block(u - 0.265, u + 0.265, -0.265, 0.265, 0, 0.115, t.precast, 0.015);
+    globeLamp(mass, point(u), t.tires, t.slate);
+  }
+  courtMast(mass, ramp);
 }
 
 // Carry the herringbone from the visitor centre steps to the curb.

@@ -1,7 +1,7 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
 import { FRONTAGE } from '../materials.js';
-import { gutterPans } from './ChurchVerges.js';
+import { forkPans, gutterPans } from './ChurchVerges.js';
 import { driveSill } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
 
@@ -98,34 +98,42 @@ function transition(mass, crossingBed, head, tail, side) {
       3 * u * t * t * q[k] + t ** 3 * to[k]);
   });
   const curve = [from, ...arc, to];
-  const stations = [a, ...offset(mass, curve, 0, side).slice(1, -1), b];
-  for (let i = 1; i < stations.length; i++) {
-    const start = stations[i - 1], end = stations[i];
-    const pan = cut => {
-      const ring = [start(-0.42 + cut), end(-0.42 + cut), end(-cut), start(-cut)];
-      return side < 0 ? ring : ring.reverse();
-    };
-    mass.loft(pan(0.008), pan(0.016), 0, 0.016, FRONTAGE.roofs[2], { cap: true });
-  }
   crossingBed.shape([...curve, b(-1.6), a(-1.6)]);
-  return stations.slice(1, -1);
+  return offset(mass, curve, 0, side).slice(1, -1);
 }
 
-// The garage bank steps in twice as the carriageway loses lanes.
-// Carry a single curb from the Court ramp to the western driveway,
-// dropping only at its two ends. Leave the median independent.
-export function garageBank({ crossingBed, borders }, mass, drains, runs) {
+// The shared recessed paving stops at z = 600. Beyond it, pour
+// a whole panel in the curb batch and back it with flat concrete
+// so it stays visible at grazing angles. Both use the same mitres.
+export function avenueGutter(mass, walks, gutter, stations, side) {
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i];
+    const pan = [a(0), b(0), b(-0.42), a(-0.42)];
+    if (pan.some(p => Math.hypot(...p) > 620)) continue;
+    if (pan.every(([, z]) => z <= 600)) {
+      gutter({ stations: [a, b] }, { frameInlets: true });
+    } else {
+      walks.shape(pan);
+      forkPans(mass, a, b, side, []);
+    }
+  }
+}
+
+// The garage and median curbs step apart twice as the carriageway
+// widens. Ease each side onto its own tangent. Only the crossing
+// and the driveway ends drop to grade.
+export function avenueBank({ crossingBed, borders, walks }, mass, gutter, side, runs) {
   const bank = [];
   let previous;
   for (const [road, points] of runs) {
-    const next = offset(mass, points, road.width, -1);
-    if (previous) bank.push(...transition(mass, crossingBed, previous, next, -1));
+    const next = offset(mass, points, road.width, side);
+    if (previous) bank.push(...transition(mass, crossingBed, previous, next, side));
     bank.push(...next);
-    northGutter(mass, drains, next, -1);
     previous = next;
   }
   sidewalkCurb(mass, bank, 0.31);
   borders.push({ stations: bank, width: 0.31 });
+  avenueGutter(mass, walks, gutter, bank, side);
   return bank;
 }
 
@@ -134,7 +142,17 @@ export function garageBank({ crossingBed, borders }, mass, drains, runs) {
 export function cumberlandBank({ borders, crossingBed, drains, bend }, mass, side, start, branch, turn) {
   const head = offset(mass, [start, ...bend.pts.slice(7)], bend.width, side);
   const tail = offset(mass, turn, branch.width, side);
-  const run = [...head, ...transition(mass, crossingBed, head, tail, side), ...tail];
+  const arc = transition(mass, crossingBed, head, tail, side);
+  const stations = [head.at(-1), ...arc, tail[0]];
+  for (let i = 1; i < stations.length; i++) {
+    const start = stations[i - 1], end = stations[i];
+    const pan = cut => {
+      const ring = [start(-0.42 + cut), end(-0.42 + cut), end(-cut), start(-cut)];
+      return side < 0 ? ring : ring.reverse();
+    };
+    mass.loft(pan(0.008), pan(0.016), 0, 0.016, FRONTAGE.roofs[2], { cap: true });
+  }
+  const run = [...head, ...arc, ...tail];
   sidewalkCurb(mass, run, 0.31);
   borders.push({ stations: run, width: 0.31 });
   northGutter(mass, drains, head.slice(-3), side);
