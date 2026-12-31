@@ -1,7 +1,8 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { STREET } from '../landmarks/Podium.js';
 import { FRONTAGE } from '../materials.js';
 import { inletApron } from './BoulevardFrontage.js';
-import { gutterPans } from './ChurchVerges.js';
+import { forkPans, gutterPans } from './ChurchVerges.js';
 import { curbReturn, eastGutter } from './EastCorners.js';
 import { banks, panels } from './WalkRuns.js';
 
@@ -47,9 +48,50 @@ export function salterCourt({ grass, walks, salterEnds }, mass, { point }) {
   }, 0, length);
 }
 
+// The trees stand in turf, including the pair in the narrow median.
+// Leave a dark cut at the edge of the mulch and bring the soil up
+// gradually to the trunk, inside the existing grass disc.
+function turfWell(mass, shadows, [x, z], radius) {
+  const ring = r => Array.from({ length: 12 }, (_, i) => {
+    const a = i * Math.PI / 6;
+    const d = r * (1 + 0.046 * Math.sin(3 * a + x) + 0.029 * Math.cos(5 * a + z));
+    return [x + d * Math.cos(a), z + d * Math.sin(a)];
+  });
+  mass.loft(ring(radius), ring(radius - 0.095), 0, 0.024, FRONTAGE.bronze);
+  mass.loft(ring(radius - 0.095), ring(radius * 0.46), 0.024, 0.087, FRONTAGE.masonry[2], { cap: true });
+  shadows.disc(x, STREET, z, radius * 0.41, 0.42, 0.54, 12, 0.09);
+}
+
+// Follow the mitres of the granite through each change of bearing.
+// Each pour ends at the ramp reveal, leaving the zebra bars exposed.
+export function salterPans(mass, walks, stations, side) {
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i];
+    walks.shape([a(0), b(0), b(-0.42), a(-0.42)]);
+    forkPans(mass, a, b, side, []);
+  }
+}
+
+// A flexible marker on the brick nose of each island. Keep the foot
+// centred between the arc and its chord, outside the through ramp.
+function islandMarker(mass, shadows, [x, z]) {
+  const ring = r => Array.from({ length: 8 }, (_, i) => {
+    const a = i * Math.PI / 4;
+    return [x + r * Math.cos(a), z + r * Math.sin(a)];
+  });
+  const { tires, lintel, theatreBlock } = FRONTAGE;
+  const course = (a, b, base, top, tone) => mass.loft(ring(a), ring(b), base, top, tone, { cap: true });
+  course(0.22, 0.19, 0, 0.055, tires);
+  course(0.13, 0.076, 0.055, 0.16, tires);
+  course(0.076, 0.066, 0.16, 1.03, theatreBlock);
+  for (const y of [0.68, 0.87]) course(0.073, 0.072, y, y + 0.095, lintel);
+  course(0.066, 0.047, 1.03, 1.055, theatreBlock);
+  shadows.disc(x, STREET, z, 0.21, 0.5, 0.62);
+}
+
 // Cap the exposed ends of the two medians. Strike the granite and
 // the asphalt cut from the same arc to hide the square road shoulders.
-function medianEnd({ borders, clay, crossingBed }, mass, a, b, reach) {
+function medianEnd({ borders, clay, crossingBed, shadows, walks }, mass, a, b, reach) {
   const { point, length } = edgeFrame(a, b);
   const side = Math.sign(reach);
   const rim = Array.from({ length: 13 }, (_, i) => {
@@ -58,9 +100,12 @@ function medianEnd({ borders, clay, crossingBed }, mass, a, b, reach) {
   });
   clay.shape(rim);
   banks(mass, borders, rim, 0, [-side]);
+  const { stations } = borders.at(-1);
+  salterPans(mass, walks, stations, -side);
+  islandMarker(mass, shadows, point(length / 2, reach / 2));
   // The street kerb beneath the paving is skew to the cut. Flare
   // the mask past both tangents to catch the ends of that strip.
-  crossingBed.shape([...rim, point(length + 1.32), point(length + 1.32, side * 5),
+  crossingBed.shape([...stations.map(at => at(-0.42)), point(length + 1.32), point(length + 1.32, side * 5),
     point(-1.32, side * 5), point(-1.32)]);
 }
 
@@ -83,11 +128,7 @@ function chapelReturn(surfaces, mass, start, flags) {
   crossingBed.shape([...arc, point(0, -1.2), [-13.48, -590.96], bend[0](-1.2)]);
   // Keep the concrete under the shallow pans at grazing angles.
   walks.shape([point(0), point(length), point(length, -0.42), point(0, -0.42)]);
-  for (let i = 1; i < bend.length; i++) {
-    const a = bend[i - 1], b = bend[i];
-    const rim = d => [a(-d), b(-d), b(d - 0.42), a(d - 0.42)];
-    mass.loft(rim(0.004), rim(0.014), 0, 0.016, FRONTAGE.roofs[2], { cap: true });
-  }
+  salterPans(mass, walks, bend, 1);
   const first = drains.length;
   eastGutter(surfaces, mass, shadows, drains, ...bank, 1, 0);
   const inlets = drains.slice(first);
@@ -148,8 +189,21 @@ function rowCurb({ borders, clay, crossingBed }, mass, bank) {
 }
 
 export function salterCorners(surfaces, mass, across, [start, end], { westBank, width, rowBank }, chapelFlags) {
-  const { borders, clay, crossingBed, downtown, drains, grass, landings, shadows } = surfaces;
-  const curb = (line, side) => banks(mass, borders, line, 0, [side]);
+  const { borders, clay, crossingBed, downtown, drains, grass, landings, shadows, trees, walks } = surfaces;
+  const curb = (line, side) => {
+    banks(mass, borders, line, 0, [side]);
+    salterPans(mass, walks, borders.at(-1).stations, side);
+  };
+
+  // Use the boulevard bearing to pick just the trees on the median
+  // and the front lawns. The second row stands behind the houses.
+  const [[x, z], [u, v]] = westBank;
+  const bankLength = Math.hypot(u - x, v - z);
+  for (const { at, size } of trees) {
+    if (at[0] < x || at[0] > rowBank[1][0]) continue;
+    const offset = ((at[1] - z) * (u - x) - (at[0] - x) * (v - z)) / bankLength;
+    if (Math.abs(offset) < 11) turfWell(mass, shadows, at, size + 0.14);
+  }
 
   // The western island has a through ramp. Keep the two shoulders
   // outside its full width, including the flare at the last stripe.
@@ -172,6 +226,7 @@ export function salterCorners(surfaces, mass, across, [start, end], { westBank, 
   const [court, row] = lips(1303756592);
   curb([[-28.56, -589.78], south(-1)], 1);
   curbReturn(surfaces, mass, south(1), [-19.46, -592.13], shop(-1));
+  salterPans(mass, walks, borders.at(-1).stations, 1);
   curb([shop(1), [-20.63, -598.17]], 1);
   curb([chapel(-1), [-13.32, -600.75]], -1);
   chapelReturn(surfaces, mass, chapel(1), chapelFlags);
@@ -179,7 +234,7 @@ export function salterCorners(surfaces, mass, across, [start, end], { westBank, 
   // The two transverse ramps run alongside the boulevard. Set
   // the full curb outside the long edge of each ramp, then taper
   // back to the existing bank after the last flag.
-  const west = [[-19.46, -569.43], court(1, 0.46)];
+  const west = [[-19.46, -569.43], [-19.24, -569.54], [-18.94, -569.62], court(1, 0.46)];
   const east = [row(-1, 0.44), [-4.76, -573.12], [-3, -573.23]];
   clay.shape([...west, court(1, 0), north(-1, 0)]);
   crossingBed.shape([north(-1, 0), ...west, [-17, -571], [-20.14, -570.9]]);
@@ -208,7 +263,8 @@ export function salterCorners(surfaces, mass, across, [start, end], { westBank, 
 
   // Seat the remaining inlets in the outer gutters, on the long straight
   // sections where the grates stay out of the ramps and zebra bars.
-  for (const [bank, span] of [[westBank, width], [rowBank, 0]]) {
+  const shopBank = [[-28.56, -589.78], [-91.23, -573.07]];
+  for (const [bank, span] of [[westBank, width], [rowBank, 0], [shopBank, 0]]) {
     const inlets = [];
     eastGutter(surfaces, mass, shadows, inlets, ...bank, -1, span);
     gutterPans(mass, bank, -1, span, inlets);
@@ -216,5 +272,4 @@ export function salterCorners(surfaces, mass, across, [start, end], { westBank, 
     for (const [x, z, turn] of inlets) inletApron(mass, [x, z, turn + Math.PI]);
     drains.push(...inlets);
   }
-  eastGutter(surfaces, mass, shadows, drains, [-28.56, -589.78], [-91.23, -573.07], -1, 0);
 }
