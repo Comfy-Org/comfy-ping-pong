@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { casting } from './parts.js';
 
 // Half the width of the fan where it bears on the ring beam.
-const headWidth = 1.68;
+const headWidth = 1.59;
 function blade(side, radius, bearing, slope) {
   const { root, tip, inner, outer, bottom, top, halfWidth } = bearing;
   const vertices = [], uv = [], colors = [], triangles = [];
@@ -12,7 +12,7 @@ function blade(side, radius, bearing, slope) {
   const headZ = inner * Math.cos(headAngle);
   // The sunlit fan runs straight from half of the shared pin to the
   // full bearing. Set out the two end cuts in their own planes, then
-  // rule between them. Only the folded web on the glass side deepens.
+  // rule between them. The inner edges meet at the pin.
   const cut = (w, d, bevel, inside, project) => {
     const profile = [[inside - w, -d], [w - bevel, -d],
       [w, bevel - d], [w, d - bevel], [w - bevel, d],
@@ -25,32 +25,28 @@ function blade(side, radius, bearing, slope) {
   const cos = Math.cos(angle), sin = Math.sin(angle);
   const head = cut(halfWidth, 0.69, 0.094, 0.085, (u, v) =>
     [side * tip + u * cos + v * sin, top, headZ + v * cos - u * sin - radius]);
-  const section = (t, fold) => {
+  // The web looks deep at the pin but thins steadily towards the
+  // glass. Keep both long edges of the face and the underside straight.
+  // Fold just the rear corners inwards, leaving a broad side plane at
+  // the foot which turns into a narrow edge under the ring.
+  const stations = [[0, .62], [.018, .97], [.15, 1.04], [.42, 1.13],
+    [.68, 1.14], [.85, 1.08], [.95, .93], [.987, .61], [1, .36]];
+  const loops = stations.map(([t]) => {
     const ring = pin.map((p, i) => p.map((v, j) => THREE.MathUtils.lerp(v, head[i][j], t)));
-    // Gather the back face into a narrow keel underneath the fan.
-    // The two edges at the centre of the V start on the same line.
-    const centre = side * THREE.MathUtils.lerp(root, tip, t);
-    for (const i of [0, 1]) {
-      ring[i][0] += (centre - ring[i][0]) * 0.76 * fold;
-      ring[i][2] -= 1.08 * fold;
-    }
-    // The two broad cheeks pitch down to the keel. Leave a narrow
-    // straight return along the sunlit face all the way to the seat.
-    for (const i of [2, 7]) {
-      const target = ring[i === 2 ? 3 : 6];
-      ring[i][2] = THREE.MathUtils.lerp(ring[i][2], target[2] - 0.24, fold);
-      ring[i][1] = THREE.MathUtils.lerp(ring[i][1], target[1] - 0.19, fold);
+    const fold = 4 * t * (1 - t);
+    const middle = ring[0].map((v, j) => (v + ring[1][j]) / 2);
+    for (const [back, edge, front] of [[0, 7, 6], [1, 2, 3]]) {
+      // Move along the actual ruled surfaces. The pin is inclined
+      // and the head is skew in plan, so world offsets twist the web.
+      ring[back] = ring[back].map((v, j) => THREE.MathUtils.lerp(v, middle[j], .64 * fold));
+      const bevel = fold * (.24 + .72 * t);
+      ring[edge] = ring[edge].map((v, j) => THREE.MathUtils.lerp(v, ring[front][j], bevel));
     }
     return ring;
-  };
-  // Fraction along the rake, depth of fold, exposure under the eave.
-  const stations = [[0, 0, 0.62], [0.018, 0.09, 0.97], [0.15, 0.61, 1.04],
-    [0.42, 0.97, 1.13], [0.68, 1, 1.14], [0.85, 0.85, 1.08],
-    [0.95, 0.58, 0.93], [0.987, 0.24, 0.61], [1, 0, 0.36]];
-  const loops = stations.map(([t, fold]) => section(t, fold));
+  });
   // Keep the formwork continuous along each rake, with a hard normal
   // break between the wide face, chamfers and shaded returns.
-  const exposure = [0.36, 0.56, 0.87, 0.98, 1, 0.92, 0.72, 0.48];
+  const exposure = [0.42, 0.66, 0.94, 1.06, 1, 1.03, 0.83, 0.57];
   for (let i = 0; i < pin.length; i++) {
     const j = (i + 1) % pin.length;
     const along = Math.hypot(...pin[i].map((v, k) => head[i][k] - v)) / 8;
@@ -58,7 +54,7 @@ function blade(side, radius, bearing, slope) {
       const ring = loops[row], a = ring[i], b = ring[j];
       const k = vertices.length / 3;
       vertices.push(...a, ...b);
-      const [t, , value] = stations[row];
+      const [t, value] = stations[row];
       const span = Math.hypot(...a.map((v, k) => v - b[k])) / 8;
       // Lay the boards from the inner arris so their grooves run
       // straight up the widening face instead of fanning at the pin.
@@ -174,18 +170,17 @@ export function rimPanel(radius, beam, lip, soffit, rim, span) {
   // entire overhang with a horizontal soffit.
   const edge = lip - radius;
   const seat = beam - radius;
-  // A narrow ledge over each fork gives way to a broad, outward
-  // leaning fascia. Roll its lower edge back over the shadow break
-  // and leave room behind the upper edge for the collector lining.
-  const outline = [[0, 0.055], [seat - 1.46, 0.055], [seat - 1.41, 0],
-    [seat + 0.05, 0], [seat + 0.13, 0.075], [seat + 0.13, 0.15],
-    [seat + .21, .15], [seat + .26, .11],
-    [edge - .54, h - 1.08], [edge - .46, h - .99],
-    [edge - .34, h - .99], [edge - .29, h - 1.035],
-    [edge - .21, h - 1.035], [edge - .16, h - .97],
-    [edge - .04, h - .22], [edge, h - .15], [edge, h - .10],
-    [edge - .35, h - .10], [edge - .83, h - .96],
-    [seat - 0.28, h - 0.96], [0, 0.67]];
+  // Above the head there is one uninterrupted battered face.
+  // Break the shadow at the bearing, then splay all the way to
+  // the narrow projecting nose just under the pale metal coping.
+  const outline = [[0, .055], [seat - 1.46, .055], [seat - 1.41, 0],
+    [seat + .05, 0], [seat + .11, .06], [seat + .11, .12],
+    [seat + .17, .12], [seat + .22, .085],
+    [edge - .16, h - .33], [edge - .10, h - .29],
+    [edge - .04, h - .29], [edge, h - .24], [edge, h - .10],
+    // Follow the underside of the trough back over the inclined face.
+    [edge - .29, h - .10], [edge - .63, h - .56],
+    [seat - .13, h - .59], [0, .67]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (lip - 0.3) * span - 0.025;
   const g = new THREE.ExtrudeGeometry(face, { depth: length, steps: 10, bevelEnabled: false });
@@ -203,12 +198,11 @@ export function rimPanel(radius, beam, lip, soffit, rim, span) {
     normal.setXYZ(i, radial * sin - along * cos, normal.getY(i), radial * cos + along * sin);
     const contact = 1 - THREE.MathUtils.smoothstep(Math.abs(u), headWidth, headWidth + 0.69);
     const rise = THREE.MathUtils.smoothstep(y, 0.1, h - 0.18);
-    // The rim projects over the inclined bank. Keep the underside
-    // in shade all the way around, including above the fork heads.
-    const fascia = radial > .96 && r > lip - .26;
-    const light = Math.abs(along) > .9 ? .42 : fascia ? .86 + .33 * rise
+    // Let the top of the sloping bank catch reflected light, with
+    // tight contact shade confined to the seat over each blade.
+    const light = Math.abs(along) > .9 ? .42
       : y < .04 ? .65 - .38 * contact
-        : normal.getY(i) < -.9 ? .32 : (.73 + .24 * rise) * (1 - .32 * contact * (1 - rise));
+        : normal.getY(i) < -.9 ? .44 : (.88 + .42 * rise) * (1 - .18 * contact * (1 - rise));
     uv.setXY(i, u / 4, (y + r - radius) / 8);
     tone.push(light, light, light * (1 - 0.06 * rise));
   }

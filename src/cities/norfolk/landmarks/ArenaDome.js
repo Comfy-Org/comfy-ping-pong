@@ -30,7 +30,7 @@ function coatingAt(angle, distance, radius) {
     const sector = Math.floor(u);
     const tint = j => {
       const value = sample(i, j % count);
-      return .15 * (value - .5) + (value > .87 ? .235 - .16 * shoulder : 0);
+      return .10 * (value - .5) + (value > .87 ? .15 - .10 * shoulder : 0);
     };
     return THREE.MathUtils.lerp(tint(sector), tint(sector + 1),
       THREE.MathUtils.smoothstep(u - sector, .26, .74));
@@ -66,22 +66,17 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
     }
   }
   if (opening) {
-    // Fit a second circular arc from the surveyed intrados to the
-    // outer ring. Its centre lies on the crown normal at the splice,
-    // giving a continuous tangent without flattening the outer slope.
-    const toe = new THREE.Vector2(bed.x - .86, bed.y + .32);
-    const delta = toe.clone().sub(seam);
-    const axis = new THREE.Vector2(Math.sin(foot), Math.cos(foot));
-    const outerRadius = -delta.lengthSq() / (2 * delta.dot(axis));
-    const pivot = seam.clone().addScaledVector(axis, -outerRadius);
-    const start = Math.atan2(toe.x - pivot.x, toe.y - pivot.y);
-    const fillet = new THREE.Vector2(toe.x + (toe.y - bed.y) / Math.tan(start), bed.y);
-    arc(new THREE.QuadraticBezierCurve(bed, fillet, toe), 8);
-    for (let i = 0; i < 80; i++) {
-      const a = THREE.MathUtils.lerp(start, foot, i / 80);
-      slopes.push(a);
-      profile.push(new THREE.Vector2(pivot.x + outerRadius * Math.sin(a), pivot.y + outerRadius * Math.cos(a)));
-    }
+    // The clear span stops inside the gallery. Carry the roof out
+    // over the beam with a fuller shoulder. At the gutter match the
+    // slope of a spherical cap spanning the full outside diameter,
+    // while retaining the surveyed crown and its tangent at the vent.
+    const toe = new THREE.Vector2(bed.x - .64, bed.y + .26);
+    const drop = centre + rho - toe.y;
+    const pitch = Math.tan(2 * Math.atan(drop / toe.x));
+    const run = (toe.x - seam.x) / 3;
+    const bank = dx => new THREE.Vector2(toe.x + dx, toe.y - dx * pitch);
+    arc(new THREE.QuadraticBezierCurve(bed, bank((toe.y - bed.y) / pitch), toe), 8);
+    arc(new THREE.CubicBezierCurve(toe, bank(-run), tangent(run), seam), 80);
   } else {
     // Turn the coating down over the exposed edge of the vent hood.
     arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x, bed.y + 0.14),
@@ -139,7 +134,7 @@ export function arenaDome(cx, cz, { intrados, soffit, lip, rim }, { sweep, trim,
   // Carry the dome across the bearing to a narrow dished collector.
   // Use the same meridians on both banks, including the inner fold
   // of the coping, so the floor can't show daylight at a grazing angle.
-  const bed = [lip - 1.12, rim - .42];
+  const bed = [lip - 1.02, rim - .42];
   const fold = [lip - .32, rim - .075];
   sweep(edges, [[lip - .16, rim - .14], [lip + .035, rim - .10],
     [lip + .035, rim + .012], [lip, rim + .052],
@@ -154,7 +149,7 @@ export function arenaDome(cx, cz, { intrados, soffit, lip, rim }, { sweep, trim,
   // Keep the measured spherical crown above the shoulder. Redistribute
   // the profile rows towards the broader outer slope.
   const dome = cap(intrados, CROWN - soffit, soffit, VENT, 16, SIDES,
-    new THREE.Vector2(...bed), CROWN - 0.78, COAT);
+    new THREE.Vector2(...bed), CROWN - 0.34, COAT);
   shell.add(dome.geometry, cx, 0, cz);
 
   // Lift the shallow hood clear of the shell on a recessed ventilator.
@@ -176,8 +171,8 @@ export function arenaDome(cx, cz, { intrados, soffit, lip, rim }, { sweep, trim,
   // continues the rounded silhouette right to the edge of the drum.
   const nose = VENT + 1.33;
   collar(trim, [[0.53, 0.86], [0.91, 0.73], [1.26, 0.73], [1.33, 0.78]]);
-  const lid = cap(VENT + 0.68, 0.48, curb + 0.88, 0, 12, 120,
-    new THREE.Vector2(nose, curb + 0.78), curb + 1.1);
+  const lid = cap(VENT + 0.88, 0.79, curb + 0.83, 0, 12, 120,
+    new THREE.Vector2(nose, curb + 0.78), curb + 1.12);
   shell.add(lid.geometry, cx, 0, cz);
   return { mesh: shell.mesh(domeSkin(), 'Scope shell'), top: lid.top };
 }

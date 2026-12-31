@@ -12,7 +12,7 @@ const BUTTRESSES = 24;
 // Keep the outer collector above the bearing and the upper lights.
 // The mapped glass line is outside the clear span of the shell.
 const SOFFIT = 12.6;
-const RIM_Y = SOFFIT + 1.8;
+const RIM_Y = SOFFIT + 1.44;
 const FOOT_R = 67;
 
 /** The middle of a ring of points, and how far out they are. */
@@ -181,8 +181,8 @@ export function buildScopeArena(footprint, shadows) {
   // Back the panel joints just inside the folded soffit and the
   // inclined fascia. Keep the lining below the open collector.
   sweep(trim, [[R + 0.19, SOFFIT + 0.04], [beam - 0.08, SOFFIT + 0.04],
-    [beam + 0.26, SOFFIT + 0.22], [lip - 0.59, RIM_Y - 1.09],
-    [lip - 0.34, RIM_Y - 1.02], [lip - 0.1, RIM_Y - 0.1]], 240);
+    [beam + .18, SOFFIT + .19], [lip - .66, RIM_Y - .62],
+    [lip - .26, RIM_Y - .23], [lip - .10, RIM_Y - .14]], 240);
   const width = 2 * R * Math.sin(step / 2);
 
   const support = buttress(FOOT_R, seatR, SOFFIT, step);
