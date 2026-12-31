@@ -18,7 +18,7 @@ import { gardenTower, kilnOutline, originalStudio, studioPiers } from './GlassSt
 import { boushGrace, hallClerestory, hallCourt, hallOutline, studioCorner } from './WestCivic.js';
 import { studioRoof } from './StudioRoof.js';
 import { studioSpan, studioTerrace } from './StudioTerrace.js';
-import { buteFlats, westUpper, westWall } from './WestFront.js';
+import { buteFlats, deckFront, westUpper, westWall } from './WestFront.js';
 import { buteHouseBay, terraceCuts, terraceDormer, terraceWalls } from './WestHouses.js';
 
 const { masonry, brick, slate, roofs, precast, lintel, wilsonSage, bronze } = FRONTAGE;
@@ -207,14 +207,18 @@ export function westEdge(mass, bricks, b, glass, decks) {
     : terrace ? ring.flatMap((p, i) => terrace.includes(i)
       ? [p, ...terraceCuts(mass, bricks, wall(i), { id, top, tone, base, foot })] : [p])
     : studio ? kilnOutline(mass, glass, bricks, ring, top, tone) : ring;
+  const wing = id === 407403056 || id === 407401925;
+  const brickEnd = id === 407403056 ? 1 : 2;
   const park = id === 407402823;
   if (park) buteShops(mass, bricks, glass, ring, top, tone);
+  else if (wing) deckFront(mass, bricks, glass, ring, entrance, brickEnd, top);
   else if (!duke) mass.block(outline, { holes, top, tone, roof: hip ? slate : roofs[1] });
   const home = Boolean(hip) || b.kind === 'residential';
   const tower = id === 1180514589 && gardenTower(mass, bricks, glass, wall(3), wall(4), top);
   for (const loop of [ring, ...holes]) {
     around(mass, loop, (f, i) => {
       if (bay && i >= 3 && i <= 5) return;
+      if (wing && (i === entrance || i === brickEnd)) return;
       if ((park || duke) && i === entrance) return;
       if (id === 407403206 && [3, 5, 6, 7].includes(i)) return;
       if (studio && i < 7) return;
@@ -315,7 +319,8 @@ export function westEdge(mass, bricks, b, glass, decks) {
       break;
     case 407403056:
     case 407401925:
-      for (const x of [8, 37]) plantScreen(mass, decks, wall(entrance).rect(x, x + 6, -4, -7.7), top, 1.21);
+      // Keep the plant behind the lower parapet, clear of the mansard.
+      for (const x of [16, 33]) plantScreen(mass, decks, wall(entrance).rect(x, x + 5, -5, -8.7), top, 1.21);
       break;
     case 407402909: {
       const wing = upper(7, 1, 11.7, 1, 35, 11.2, brown);
