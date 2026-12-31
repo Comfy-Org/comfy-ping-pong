@@ -40,11 +40,11 @@ export function avenueWell(mass, [x, z], walk) {
   }
 }
 
-// Three passages between the tree wells. Pick up a full paving bay
+// Passages between the tree wells. Pick up a full paving bay
 // on the promenade and splay the last stone to the local curb angle.
-export function vergeFlags(trim, walk, bank) {
+export function vergeFlags(trim, walk, bank, bays = [0, 15, 22]) {
   const step = walk.length / Math.round(walk.length / 2.1);
-  for (const bay of [0, 15, 22]) {
+  for (const bay of bays) {
     const start = walk.at((bay + 0.5) * step, -walk.half);
     const [x, z] = start;
     for (let j = 1; j < bank.length; j++) {

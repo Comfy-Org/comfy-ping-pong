@@ -1,6 +1,6 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { churchyardWalk } from './ChurchyardWalk.js';
-import { northCorners, shopWalk } from './NorthCorners.js';
+import { courtTurn, northCorners, shopWalk } from './NorthCorners.js';
 import { carriagewayEdges } from '../Median.js';
 import { shopApron } from './NorthLandings.js';
 import { avenueWell, courtFrontage, deckLanding, hotelLanding, shopPaving, tazewellGarden, theatreWalk, vergeFlags, visitorLanding } from './NorthPaving.js';
@@ -231,7 +231,15 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   courtFrontage(mass, clay, talbotBank.stations, garageCurb, courtRamp, verge);
   const eastLip = [[156.65, 563.98], d[10]];
   curb(deck, [[279.92, 547.46], ...d.slice(1, 11), eastLip[0]], -1);
-  pave([...path(1216906648), path(1216906649)[1], ...path(1216906650).slice(1)]);
+  // The garage verge narrows as the avenue bends away from Talbot.
+  // Cut the passages on whole paving bays between the existing trunks.
+  const deckRim = borders.at(-1).stations.slice(-5);
+  gutter({ stations: deckRim }, { frameInlets: true });
+  const [talbotWalk, shopRow] = pave([...path(1216906648), path(1216906649)[1], ...path(1216906650).slice(1)]);
+  vergeFlags(trim, talbotWalk, deckRim, [1, 6]);
+  vergeFlags(trim, shopRow, deckRim, [5]);
+  const deckTrees = [[162, 554], [175, 550], [188, 548]];
+  for (const [i, tree] of deckTrees.entries()) avenueWell(mass, tree, i ? shopRow : talbotWalk);
   // The roof follows the City Hall diagonal. Continue the same brick
   // bond to the display cases and square off the walk under both lifts.
   const south = plan.buildings.find(b => b.id === 407402143).ring;
@@ -271,9 +279,14 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   // into the avenue, holding the narrower throat across the ladder.
   const talbot = road(834863888);
   const talbotAt = edgeFrame(talbot.pts[0], talbot.pts[2]).point;
-  crossingBed.shape([[143.42, 552.32], [150.91, 548.47], [150.19, 553.28], [146.68, 554.58]]);
+  // Hold the garage flare behind both ramp lips. A straight cut from
+  // the door to the centreline would paint over the two warning tiles.
+  const [left, right] = landings.filter(r => r.crossing === 1216906647);
+  crossingBed.shape([[143.42, 552.32], [150.91, 548.47],
+    right.at(right.length, -right.width / 2), right.at(right.length, 0),
+    left.at(left.length, 0), left.at(left.length, left.width / 2)]);
   for (const [side, lip, width] of [[-1, westLip, narrow.width], [1, eastLip, deck.width]]) {
-    flare(talbotAt, side, 4.12, 7.18, 10.65, edgeFrame(...lip).point(0, side * width / 2));
+    flare(talbotAt, side, 3.87, 7.18, 10.65, edgeFrame(...lip).point(0, side * width / 2));
   }
   drive(talbot);
   crossingBed.shape([[257.42, 525.9], [260.13, 529.42], [260.07, 533.99], [252.7, 535.08]]);
@@ -295,7 +308,10 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   const axis = edgeFrame(crossingEnd, museumEnd);
   const [brickStart, brickEnd] = visitorLanding(mass, clay, trim, visitor.ring, visitorBank, axis);
   pave([crossingEnd, brickStart]);
-  pave([brickEnd, museumEnd]);
+  const courtRoad = road(20606622);
+  curb(courtRoad, [[141.99, 593.76], [145.9, 604.78]], 1);
+  const courtSurfaces = { landings, borders, crossingBed, brick, gutter, drains, path, pave };
+  courtTurn(courtSurfaces, mass, brickEnd, visitorBank, courtBank, borders.at(-1));
   drive(road(1216908588));
 
   // The grass strip sits between the two carriageways. Stop the
@@ -319,8 +335,6 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   avenue(1, [133.22, 571.92], [36.28, 606.69]);
   curb(returnRoad, [[24.42, 611.55], [19.08, 613.74]], 1);
   curb(returnRoad, [[13.66, 615.83], [5.6, 618.72]], 1);
-  const courtRoad = road(20606622);
-  curb(courtRoad, [[141.99, 593.76], [145.9, 604.78]], 1);
   // Trim the diagonal ramp ends at the edges of the carriageways.
   drive(returnRoad, returnRoad.pts.slice(0, 3));
   drive(courtSt, courtSt.pts.slice(1, 5));
@@ -467,7 +481,7 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   const cumberland = [[273, 461], [273, 475], [273, 489], [274, 504]];
   for (const at of cumberland) cumberlandWell(mass, at);
   const grove = [
-    ...shade, [162, 554], [175, 550], [188, 548],
+    ...shade, ...deckTrees,
     ...cumberland,
     [316, 466], [315, 490], [316, 498], [326, 512], [326, 470],
     [345, 462], [358, 468], [346, 504],
@@ -517,6 +531,11 @@ function bankApproach({ road, path, pave, shopsFront, bankLip, wide, returnRoad 
   pave([east.end, garage[1], [116, 565.57], [131.6, 561.83],
     [139.37, 558.67], path(1216906646)[1]]);
   downtown[first].startCut = east.cut;
+  // The last flag meets the Talbot sill at an angle. Cut the whole
+  // end course on the ramp line instead of leaving a wedge of asphalt.
+  const last = downtown.at(-1);
+  const [heel, centre] = path(1216906647);
+  last.endCut = Math.tan(last.turn - Math.atan2(heel[1] - centre[1], centre[0] - heel[0]));
 
   // The avenue loses a lane here. Sweep each curb tangent to its
   // own gutter and fill the entire space between them with asphalt.
