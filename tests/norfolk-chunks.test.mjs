@@ -810,6 +810,88 @@ test('downtown landmarks share one download and keep separate glazing and granit
   assert.equal(school.group.visible, true);
 });
 
+// Hold the view fixed while moving through both hysteresis bands. The
+// compacted run must keep its triangles, UVs and colors in paint order.
+function checkPavingTiers(chunks, group, view) {
+  const { x, z } = view.getCenter(new Vector3());
+  const { attributes, index, drawRange } = group.geometry;
+  const tiers = [];
+  for (const [height, tier] of [[0, 0], [90, 0], [94, 1], [230, 1], [234, 2], [210, 2], [205, 1], [65, 0]]) {
+    chunks.update({ x, y: group.position.y + height, z }, view);
+    assert.ok(group.visible && drawRange.count > 0 && drawRange.count < index.count);
+    const corners = index.array.slice(0, drawRange.count);
+    if (tiers[tier]) {
+      assert.deepEqual(corners, tiers[tier]);
+      continue;
+    }
+    tiers[tier] = corners;
+    assert.equal(corners.length, tiers[0].length);
+    // Computed face normals can contain either sign of zero. Match the
+    // corner search's numeric equality for every component, without rounding.
+    for (const [name, { array, itemSize }] of Object.entries(attributes)) {
+      for (const [i, corner] of corners.entries()) {
+        for (let j = 0; j < itemSize; j++) {
+          assert.ok(array[corner * itemSize + j] === array[tiers[0][i] * itemSize + j], name);
+        }
+      }
+    }
+  }
+  const [near, mid, far] = tiers.map(indices => new Set(indices).size);
+  assert.ok(near > mid && mid > far);
+}
+
+test('Scope stages the podium and paving in order while all stair heights survive camera cuts', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group(), _laid: 44 };
+  const chunks = streetChunks(street, new Shadows(), []);
+  const source = chunks.chunks.get('arena').source;
+  assert.ok(source && chunks.chunks.get('plaza-podium').source === source);
+  const arena = await chunks.preloadId('arena');
+  const hall = await chunks.preloadId('hall');
+  assert.equal(chunks.get('plaza-podium'), undefined);
+  const podium = await chunks.preloadId('plaza-podium', hall.box);
+  const bounds = chunks.chunks.get('plaza-podium').box;
+  assert.ok(bounds.containsBox(new Box3().setFromObject(podium.group)));
+  assert.ok(podium.flights.length && podium.colliders.length);
+  const walls = structuredClone(podium.colliders);
+  async function install(id, flat, order, y = 0) {
+    const chunk = chunks.chunks.get(id);
+    assert.equal(chunk.source, source);
+    const { group } = await chunks.preloadId(id, flat);
+    assert.ok(chunk.box.containsBox(new Box3().setFromObject(group)), id);
+    assert.equal(group.renderOrder, order);
+    assert.equal(group.position.y, y);
+    assert.equal(group.geometry.index.count, flat.at.length / 3);
+    assert.ok(chunk.compact && chunk.cameraOnly && chunk.rangeLOD.includeHeight);
+    return group;
+  }
+  await install('plaza-paving', new Flat().shape(PLAZA.ring, PLAZA.holes), -45);
+  const { gardens } = await chunks.preloadId('plaza-gardens', arena);
+  await install('plaza-lawns', gardens.lawns, -44, STREET);
+  await install('plaza-bands', gardens.bands, -43);
+  await install('pool-apron', gardens.paving.brick, -42);
+  await install('plaza-stone', gardens.paving.slabs, -41);
+  await install('plaza-joints', gardens.paving.seams, -40);
+  await install('arena-apron', arena.apron, -39);
+  const inlays = await install('arena-inlays', arena.joints, -38);
+  for (const [id, chunk] of chunks.chunks) if (!chunk.result) chunks.chunks.delete(id);
+
+  const view = new Box3(new Vector3(-73, -2, -19), new Vector3(-63, 1, -9));
+  const away = view.clone().translate(new Vector3(300, 0, 0));
+  chunks.update({ x: 232, z: -14 }, away, view);
+  assert.ok(!inlays.visible && podium.group.visible);
+  chunks.update({ x: 232, z: -14 }, away);
+  assert.ok(!podium.group.visible);
+  assert.deepEqual(podium.colliders, walls);
+  for (const flight of podium.flights) {
+    for (const { start, end, y } of flight.steps) {
+      assert.ok(podium.groundAt(...flight.at((start + end) / 2)) === y);
+    }
+  }
+
+  checkPavingTiers(chunks, inlays, view);
+});
+
 test('Scope gardens share the arena download and preserve animated bounds and seat tiers', async t => {
   stubStreetCanvas(t);
   const benches = [], chunks = streetChunks({ group: new Group() }, new Shadows(), benches);
@@ -1515,35 +1597,12 @@ test('Bank and Market share the court download and keep each paving run intact t
   const { box } = isolateChunk(chunks, id);
   assert.ok(box.containsBox(new Box3().setFromObject(group)));
   assert.equal(group.renderOrder, -61);
-  const { attributes, index, drawRange } = group.geometry;
   const gap = new Box3(new Vector3(124, -2, 524), new Vector3(136, 0, 536));
   for (const [x, z] of [[65, 196], [247, 342], [44, 630]]) {
     const view = new Box3(new Vector3(x - 6, -2, z - 6), new Vector3(x + 6, 0, z + 6));
     chunks.update({ x, z }, gap, view);
     assert.equal(group.visible, false);
-    const tiers = [];
-    for (const [height, tier] of [[0, 0], [90, 0], [94, 1], [230, 1], [234, 2], [210, 2], [205, 1], [65, 0]]) {
-      chunks.update({ x, y: STREET + height, z }, view);
-      assert.ok(group.visible && drawRange.count > 0 && drawRange.count < index.count);
-      const corners = index.array.slice(0, drawRange.count);
-      if (tiers[tier]) {
-        assert.deepEqual(corners, tiers[tier]);
-        continue;
-      }
-      tiers[tier] = corners;
-      assert.equal(corners.length, tiers[0].length);
-      // Computed face normals can contain either sign of zero. Match the
-      // corner search's numeric equality for every component, without rounding.
-      for (const [name, { array, itemSize }] of Object.entries(attributes)) {
-        for (const [i, corner] of corners.entries()) {
-          for (let j = 0; j < itemSize; j++) {
-            assert.ok(array[corner * itemSize + j] === array[tiers[0][i] * itemSize + j], name);
-          }
-        }
-      }
-    }
-    const [near, mid, far] = tiers.map(indices => new Set(indices).size);
-    assert.ok(near > mid && mid > far);
+    checkPavingTiers(chunks, group, view);
   }
 });
 

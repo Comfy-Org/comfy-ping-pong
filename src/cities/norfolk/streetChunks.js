@@ -4,13 +4,16 @@ import { CityChunks } from '../shared/CityChunks.js';
 import { nearbyPartRanges, nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { streetShelterId, transitIslandId } from './TransitLayout.js';
 import { WALK } from './frame.js';
-import { STREET } from './landmarks/Podium.js';
+import { STREET } from './landmarks/PodiumLevels.js';
 import { gate, landing } from './landmarks/TownPointPaving.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
 import {
-  aluminium, asphalt, avenuePaving, bowlLining, bronze, castStone, concreteDeep, coping, courtLimestone, domeSkin, entryTimber, flagCloth, foyerLight,
-  freemasonStone, garageConcrete, galleryMetal, galleryShrubs, glazing, granbyPavers, granite, greenAggregate, greenFlags, hallScreenStone, kerb, lampGlass, lampIron,
-  lawn, limewash, paint, planterFinish, plazaTurf, poolMosaic, promenadeBrick, PROMENADE_TILE, ribbed, roofDeck, satinMetal, sidewalk, stairStone, streetBrick, travertine, yellow,
+  aluminium, asphalt, avenuePaving, bowlLining, bronze, castStone, concreteDeep, coping, courtLimestone,
+  domeSkin, entranceInlay, entranceStone, entryTimber, flagCloth, foyerLight, freemasonStone, garageConcrete,
+  galleryMetal, galleryShrubs, glazing, granbyPavers, granite, greenAggregate, greenFlags, greenTurf,
+  hallScreenStone, inlay, kerb, lampGlass, lampIron, lawn, limewash, paint, PAVER, planterFinish, plaza,
+  plazaTurf, poolMosaic, promenadeBrick, PROMENADE_TILE, ribbed, roofDeck, satinMetal, sidewalk, stairStone,
+  streetBrick, terraceBrick, travertine, yellow,
 } from './materials.js';
 import { building, plan, PLAZA, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
 
@@ -112,6 +115,23 @@ function buildingSurface(id, name, material, bounds, radius = 48, load = loadDow
   };
 }
 
+// The hall footprint closes part of the rim. Keep the height queries and
+// colliders available even when all the podium draws are hidden.
+function plazaPodium(shadows) {
+  let size;
+  return {
+    id: 'plaza-podium', load: loadScope,
+    bounds: { minX: -91, maxX: 127, minZ: -128, maxZ: 101, minY: -3.1, maxY: 4 },
+    cullRanges: true,
+    rangeSize: mesh => size(mesh),
+    build: ({ buildPodium, podiumRanges }, hallBox) => {
+      const podium = buildPodium(PLAZA, plan.paths, hallBox, shadows);
+      size = podiumRanges();
+      return podium;
+    },
+  };
+}
+
 // Include the two-metre flag sweep and the full fountain spray envelope.
 // Keep the material lookups local to installation and the arena download.
 function plazaGardens(shadows, benches) {
@@ -195,14 +215,14 @@ export function streetChunks(street, shadows, benches, mass) {
     return { group };
   }
   const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
-  const pavingLayer = load => (id, name, material, tile, bounds, { radius, cap, compact, tiers, rangeLOD }) => ({
+  const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, compact, tiers, rangeLOD }) => ({
     ...tiers,
-    id, load, bounds: { minY: STREET, maxY: STREET, ...bounds },
+    id, load, bounds: { minY: y, maxY: y, ...bounds },
     cameraOnly: true, rangeLOD, cullRanges: compact ? 'compact' : true,
     rangeSize: ({ geometry }) => nearbyTriangleRanges(
       geometry.attributes.position.array, radius, cap, geometry.index?.array),
     build: (_, flat) => {
-      const group = groundMesh(street, flat, material(), name, tile);
+      const group = groundMesh(street, flat, material(), name, tile, y);
       return tiers && group.isMesh ? staticMeshTiers(group) : { group };
     },
   });
@@ -220,6 +240,13 @@ export function streetChunks(street, shadows, benches, mass) {
   const roadRanges = { radius: 24, cap: 48, compact: true, rangeLOD };
   const roadBounds = { minX: -740, maxX: 848, minZ: -1476, maxZ: 1070 };
   const courtLayer = pavingLayer(loadDowntown);
+  const plazaLayer = pavingLayer(loadScope, 0);
+  const lawnLayer = pavingLayer(loadScope);
+  // The gardens are built only around the rectangular pool opening.
+  const hasGardens = PLAZA?.holes.some(h => h.length === 4);
+  const plazaBounds = { minX: -85, maxX: 126, minZ: -126, maxZ: 96 };
+  const arenaBounds = { minX: -85, maxX: 55, minZ: -107, maxZ: 33 };
+  const plazaRanges = { radius: 4, cap: 48, compact: true, rangeLOD };
   const shelter = (id, bounds) => ({
     id: `transit-shelter-${id}`, bounds,
     load: fittings.load,
@@ -500,7 +527,20 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     fountain('north-gate-fountain', gate, ({ northGate }, site) => northGate(site)),
     fountain('waterside-landing-fountain', landing, ({ watersideLanding }, site) => watersideLanding(site)),
+    PLAZA && plazaPodium(shadows),
+    // Plaza paint sits at zero except for the lawn at the foot of the stairs.
+    // Keep the broad base triangles separate from the short curves and seams.
+    PLAZA && plazaLayer('plaza-paving', 'Scope Plaza', plaza, PAVER * 16, plazaBounds,
+      { ...plazaRanges, radius: 36, cap: 12 }),
     PLAZA && plazaGardens(shadows, benches),
+    hasGardens && lawnLayer('plaza-lawns', 'Monticello lawns', greenTurf, 8,
+      { minX: -80, maxX: -61, minZ: 75, maxZ: 96 }, { ...plazaRanges, radius: 2 }),
+    hasGardens && plazaLayer('plaza-bands', 'Plaza bands', inlay, 1, arenaBounds, plazaRanges),
+    hasGardens && plazaLayer('pool-apron', 'Pool apron', terraceBrick, PAVER * 16, plazaBounds, plazaRanges),
+    hasGardens && plazaLayer('plaza-stone', 'Plaza stone bands', entranceStone, 1, plazaBounds, plazaRanges),
+    hasGardens && plazaLayer('plaza-joints', 'Plaza control joints', entranceInlay, 1, plazaBounds, plazaRanges),
+    arena && plazaLayer('arena-apron', 'Arena entry paving', entranceStone, 1, arenaBounds, plazaRanges),
+    arena && plazaLayer('arena-inlays', 'Arena entry inlays', entranceInlay, 1, arenaBounds, plazaRanges),
     arena && {
       id: 'arena',
       // Split planting at gaps between beds and keep each canopy together.
