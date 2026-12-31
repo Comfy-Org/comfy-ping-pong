@@ -296,3 +296,59 @@ export function hotelLanding(mass, trim, trees, hotel, walk) {
     }
   }
 }
+
+// Slatted seat on a low stone plinth with iron arms facing the road.
+function gardenSeat(mass, point, x) {
+  const at = (u, d) => point(x + u, d - 4.32);
+  const block = stonework(mass, at);
+  block(-1.13, 1.13, -0.34, 0.34, 0, 0.11, t.roofs[1], 0.022);
+  block(-1.07, 1.07, -0.29, 0.29, 0.11, 0.36, t.precast, 0.016);
+  block(-1.11, 1.11, -0.32, 0.32, 0.36, 0.41, t.slate);
+  for (let i = 0; i < 6; i++) {
+    const d = i * 0.106 - 0.308;
+    block(-1.09, 1.09, d, d + 0.09, 0.41, 0.468, t.masonry[i % 2], 0.009);
+  }
+  for (const u of [-0.94, 0.94]) {
+    for (const s of [-1, 1]) {
+      const leg = d => [at(u - 0.033, s * d + 0.031), at(u + 0.033, s * d + 0.031),
+        at(u + 0.033, s * d - 0.031), at(u - 0.033, s * d - 0.031)];
+      mass.loft(leg(0.244), leg(0.198), 0.41, 0.655, t.tires);
+    }
+    block(u - 0.052, u + 0.052, -0.24, 0.24, 0.65, 0.716, t.slate, 0.016);
+  }
+}
+
+// The planted strip and dark green streetlights at the Boush corner
+// carry around the block. Set the seats and wells behind the walk,
+// with a full bay of level flags between the seats for a wheelchair.
+export function tazewellGarden(mass, clay, trim, garden, trees, frontage, bank) {
+  const { at, length, half } = garden;
+  const pitch = length / Math.round(length / 2.1);
+  const pad = (u, d) => at(u * pitch, -d);
+  const outline = [pad(1, half), pad(1, 5.92), pad(1.5, 6.96), pad(12.5, 6.96),
+    pad(13, 5.92), pad(13, half)];
+  clay.shape(outline);
+  // Turn the brick header around the two chamfers. Keep the street
+  // side open to the scored flags except for the existing edge band.
+  for (let i = 1; i < outline.length; i++) {
+    const edge = edgeFrame(outline[i - 1], outline[i]);
+    trim.curbBorder({ width: 0, stations: [d => edge.point(0, d), d => edge.point(edge.length, d)] });
+  }
+  for (const tree of trees) avenueWell(mass, tree, garden);
+  for (const u of [5.5, 8.5]) gardenSeat(mass, at, u * pitch);
+  trim.landing({ at: (s, d) => at(7 * pitch + d, -half - s), width: pitch, length: 5.54 });
+
+  // The arcade narrows toward the glazed stair. Set the lamp feet
+  // from the gutter, between the transverse bands in the brick.
+  const curb = edgeFrame(bank.stations[1](0), bank.stations[2](0));
+  for (const [i, walk] of frontage.entries()) {
+    const step = walk.length / Math.round(walk.length / 2.1);
+    for (const bay of i ? [3, 14] : [3, 11]) {
+      const p = walk.at((bay + 0.5) * step, -walk.half);
+      const centre = projectToWalk(p, curb.point, 0.78);
+      const base = r => circle(centre, r, 12);
+      mass.loft(base(0.256), base(0.225), 0, 0.115, t.precast, { cap: true });
+      globeLamp(mass, centre, t.awnings[1], t.patina);
+    }
+  }
+}
