@@ -363,16 +363,58 @@ function warehouseCourt({ pts, width }, turns, { brick, walks, borders, landings
   panels(downtown, walk, 1.56);
 }
 
-// Mark the five kerbside spaces between the two tapers. Project
-// their ends off the same carriageway edge that carries the gutter.
-function stationSpaces(bay, white) {
-  for (let i = 0; i <= 5; i++) {
-    const z = 220.5 + i * 6.4;
-    const j = bay.findIndex(p => p(0)[1] <= z);
-    const [x, a] = bay[j - 1](0), [u, b] = bay[j](0);
-    const edge = x + (u - x) * (z - a) / (b - a);
-    white.ribbon([[edge - 0.26, z], [edge - 2.02, z]], 0.09, false);
-    white.ribbon([[edge - 2.02, z - (i ? 0.48 : 0)], [edge - 2.02, z + (i < 5 ? 0.48 : 0)]], 0.09, false);
+// Turn the two flush crossing sills around the Walker corner. Start
+// on the Freemason gutter and end at the existing granite on the
+// avenue. Only the shallow channel continues through the ramps.
+function campusStreet(roads, { walks, crossingBed, white, landings }, roadway, mass, drains) {
+  const { pts, width } = roads.find(r => r.id === 1585467993);
+  const [x, z] = pts[2], lip = z + width / 2;
+  const turn = Array.from({ length: 13 }, (_, i) => {
+    const t = i / 12;
+    return d => [x + (-93.91 - x - d) * (1 - (1 - t) ** 2), lip + d + (281 - lip - d) * t * t];
+  });
+  const fan = [...turn, d => [-93.71 - d, 282.74], d => [-93.06 - d, 284.12]];
+  const edge = fan.map(at => at(0));
+  stationReturn(mass, edge, fan.map(at => at(0.23)), -1);
+  walks.shape([...edge, [-95.17, 284.12], [-96.44, 280.85], [x, 280.2]]);
+  crossingBed.shape([[x, 275.8], ...edge, [-92.74, 285.18], [-91.94, 285.18], [-91.94, 275.8]]);
+
+  // Join the end of the scored walk to the corner on a skew. Keep
+  // the flags inside the channel as the bank pulls out into the road.
+  const [u, v] = plan.paths.find(p => p.id === 625191261).pts.at(-2);
+  const length = v - 279.97;
+  landings.push({ width: 2.4, length, at(t, d) {
+    const k = t / length;
+    const wall = u - 1.2 - 0.96 * k, gutter = -93.46 - 0.88 * k;
+    return [wall + (gutter - wall) * (0.5 - d / 2.4), v - t];
+  } });
+
+  // The tracks converge past Walker. The extra width accommodates
+  // a short parking lane between the two Roper entrance aprons.
+  const curb = [[-93.06, 284.12], [-92.52, 285.68], [-92.36, 287.51],
+    [-92.32, 315.9], [-92.01, 333.44], [-91.88, 342.94]];
+  const paving = [];
+  for (let i = 1; i < curb.length; i++) {
+    const [a, start] = curb[i - 1], [b, end] = curb[i];
+    const count = Math.ceil((end - start) / 2.4);
+    const bank = t => d => [a + (b - a) * t - d, start + (end - start) * t];
+    for (let j = 0; j < count; j++) paving.push(bank(j / count));
+    if (i === curb.length - 1) paving.push(bank(1));
+  }
+  stationGutter(paving, mass, drains, [297, 316, 336]);
+  const track = [342.94, 330, 315, 284.12].map(z => [stationAxis(-1, z) - trackBedWidth / 2, z]);
+  roadway.shape([...curb, ...track]);
+  stationSpaces(paving.reverse(), white, 316.2, 3, 1.9);
+}
+
+// Both runs are ordered south to north. Project the markings out
+// from the gutter, clear of the rail bed on the other side.
+function stationSpaces(bay, white, start, count, offset) {
+  for (let i = 0; i <= count; i++) {
+    const z = start + i * 6.4;
+    const [x] = curbAt(bay, z)(0), end = x + offset;
+    white.ribbon([[x + Math.sign(offset) * 0.26, z], [end, z]], 0.09, false);
+    white.ribbon([[end, z - (i ? 0.48 : 0)], [end, z + (i < count ? 0.48 : 0)]], 0.09, false);
   }
 }
 
@@ -542,7 +584,7 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
         at: (t, d) => [-94.39 + 0.13 * t / length + d, 198.2 + t] });
     }
     if (id === 794634701) plazaCorner(right, avenues, kerbs, mass, shrubs, shadows);
-    if (id === 1585467994) stationSpaces(right, white);
+    if (id === 1585467994) stationSpaces(right, white, 220.5, 5, -2.02);
     for (const [start, end] of runs) {
       let run = right.filter(p => p(0)[1] >= start && p(0)[1] <= end);
       if (start === 146) {
@@ -1006,6 +1048,7 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   assemblyCourt(roads.find(r => r.id === assemblyDrive), avenues, kerbs, roadway, mass);
   const drains = [];
   const verge = shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains);
+  campusStreet(roads, avenues, roadway, mass, drains);
   boardingIsland(mass);
   stationLandings(avenues);
   const west = southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows);
