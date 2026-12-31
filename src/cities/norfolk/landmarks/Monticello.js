@@ -4,7 +4,7 @@ import { norva } from './NorVa.js';
 import { courthouse } from './Courthouse.js';
 import { humanServices, starkeOffices, cornerShop } from './Starke.js';
 import { warehouse, officeRow } from './MonticelloRow.js';
-import { stationFront, stationBase, bankWing } from './MonticelloApartments.js';
+import { stationFront, stationBase, stationCourts, bankWing } from './MonticelloApartments.js';
 import { FRONTAGE } from '../materials.js';
 import { around, windowBay } from './StreetFront.js';
 
@@ -12,6 +12,7 @@ const { lintel, cornice, precast } = FRONTAGE;
 
 function station(mass, bricks, { ring }, glass, decks, limestone) {
   stationBase(mass, bricks, ring, decks);
+  stationCourts(mass, bricks, glass, limestone, ring);
   around(mass, ring, (f, i) => {
     const { length: w, band } = f;
     // Only the party wall and coping fit in the gap to the tower.
@@ -22,14 +23,15 @@ function station(mass, bricks, { ring }, glass, decks, limestone) {
     }
     band(0, w, 0, 4.46, 0.046, precast);
     band(0, w, 4.46, 4.83, 0.49, lintel);
-    band(0, w, 16.86, 17.27, 0.44, lintel);
-    band(-0.3, w + 0.3, 21.22, 21.57, 0.45, cornice, -0.32);
-    band(-0.5, w + 0.5, 21.57, 21.82, 0.69, lintel, -0.43);
     const n = Math.max(1, Math.round(w / 6.4));
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * w / n;
       windowBay(f, x, w / n * 0.67, 0.8, 2.95, i + j, 0.044, 3);
     }
+    if ((i >= 1 && i <= 3) || (i >= 5 && i <= 7)) return;
+    band(0, w, 16.86, 17.27, 0.44, lintel);
+    band(-0.3, w + 0.3, 21.22, 21.57, 0.45, cornice, -0.32);
+    band(-0.5, w + 0.5, 21.57, 21.82, 0.69, lintel, -0.43);
     const bays = Math.max(1, Math.round(w / 5.2)), dx = w / bays;
     for (let j = 0; j < bays; j++) {
       const x = (j + 0.5) * dx;

@@ -501,23 +501,31 @@ function curbAt(run, z) {
 // the gutter off the through lane, then back onto the same tangent.
 // Sample the curb and the asphalt together, keeping the stone normal
 // to the curve even where the ends turn most sharply.
-function stationPullIn(run, roadway) {
+function stationPullIn(run, roadway, white) {
   const south = 181.8, north = 171.04;
   const { point, length } = edgeFrame(curbAt(run, south)(0), curbAt(run, north)(0));
-  const straight = 6.4, taper = (length - straight) / 2, depth = 1.92;
+  // Two tangent circular returns at either end of a full-width bay.
+  // Offset the stone along the radius so the back of the curb cannot
+  // fold over itself at the tight inside corner.
+  const straight = 6.4, taper = (length - straight) / 2, depth = 2.12;
+  const angle = 2 * Math.atan2(depth, taper);
+  const radius = taper / (2 * Math.sin(angle));
   const bank = [];
   for (const side of [1, -1]) {
     if (side < 0) {
       for (let i = 1; i < 4; i++) bank.push(d => point(taper + straight * i / 4, -depth - d));
     }
-    for (let i = 0; i <= 10; i++) {
-      const u = side > 0 ? i / 10 : 1 - i / 10;
-      const t = side > 0 ? taper * u : length - taper * u;
-      const offset = depth * u * u * (3 - 2 * u);
-      const slope = side * 6 * depth * u * (1 - u) / taper;
-      const scale = 1 / Math.hypot(1, slope);
-      bank.push(d => point(t - d * slope * scale, -offset - d * scale));
+    for (let i = 0; i <= 12; i++) {
+      const step = side > 0 ? i : 12 - i;
+      const theta = angle * Math.min(step, 12 - step) / 6;
+      const sin = Math.sin(theta), cos = Math.cos(theta);
+      const along = radius * sin, across = radius * (1 - cos);
+      const t = step <= 6 ? along : taper - along;
+      const offset = step <= 6 ? across : depth - across;
+      bank.push(d => point((side > 0 ? t : length - t) - side * d * sin, -offset - d * cos));
     }
+    const end = side > 0 ? taper : length - taper;
+    white.ribbon([point(end, -depth + 0.26), point(end, -0.1), point(end + side * 0.48, -0.1)], 0.09, false);
   }
   roadway.shape([point(0, 0.42), ...bank.map(at => at(0)), point(length, 0.42)]);
   return [...run.filter(at => at(0)[1] > south), ...bank, ...run.filter(at => at(0)[1] < north)];
@@ -593,7 +601,7 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
         run.push(turns.north.at(-1));
       }
       if (start === 179) run.unshift(turns.south.at(-1));
-      if (id === 1585467994) run = stationPullIn(run, roadway);
+      if (id === 1585467994) run = stationPullIn(run, roadway, white);
       kerbs.ribbon(run.map(p => p(0)), 0.81, false);
       if (id === 1585467994) {
         // Follow both parking tapers with jointed stone. End the

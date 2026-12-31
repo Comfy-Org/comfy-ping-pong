@@ -3,6 +3,7 @@ import { bankStair, stairProjection } from './BankStair.js';
 import { bankCourtDoors, courtPortal, courtWindow } from './BankCourt.js';
 import { bankExit, bankLobby, canopyTrim, exitPair, garagePortal } from './BankPortals.js';
 import { edgeFrame } from './Frontage.js';
+import { stationTerrace } from './MonticelloCourts.js';
 import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face } from './StreetFront.js';
@@ -701,15 +702,16 @@ function stairWindow(mass, glass, f, stone) {
 // The brick wings stand forward of the glass. Build the wall between
 // openings and return it to the backing plane at each jamb. Continue
 // the same grid through the pale upper storey and around the courts.
-function avenueWindows(bricks, limestone, glass, wall, count, half, pale = false) {
+function avenueWindows(bricks, limestone, glass, wall, count, half, { cladding, terrace = false } = {}) {
   const { band, point, length } = wall;
   const pitch = length / count, storey = (shoulder - base) / 3;
   const faceDepth = 0.37;
   for (let k = 0; k < 4; k++) {
     const y = base + k * storey, top = k === 3 ? eaves : y + storey;
-    const sill = y + 0.54, head = sill + (k === 3 ? 2.82 : 2.34);
-    const stone = pale || k === 3;
-    const tone = stone ? lintel : FRONTAGE.stationBrick;
+    const doors = terrace && k === 0;
+    const sill = y + (doors ? 0.06 : 0.54), head = y + (k === 3 ? 3.36 : 2.88);
+    const stone = !!cladding || k === 3;
+    const tone = k === 3 ? lintel : cladding ?? FRONTAGE.stationBrick;
     const course = (l, r, low, high) => {
       band(l, r, low, high, faceDepth, tone);
       brickFace(stone ? limestone : bricks, point(l, faceDepth), point(r, faceDepth),
@@ -725,11 +727,57 @@ function avenueWindows(bricks, limestone, glass, wall, count, half, pale = false
       panes(glass, wall, l, r, sill, head, 2, k);
       for (const t of [l, x, r]) band(t - 0.047, t + 0.047, sill, head, 0.2, precast);
       band(l, r, head - 0.78, head - 0.69, 0.2, precast);
-      band(l - 0.065, r + 0.065, sill - 0.084, sill, 0.46, cornice);
+      if (doors) {
+        for (const t of [x - 0.15, x + 0.15]) band(t - 0.02, t + 0.02, y + 0.86, y + 1.41, 0.25, bronze, 0.1);
+      } else band(l - 0.065, r + 0.065, sill - 0.084, sill, 0.46, cornice);
     }
     course(jamb, length, sill, head);
   }
   band(0, length, shoulder - 0.08, shoulder + 0.1, 0.45, lintel);
+}
+
+// Project the middle stack into each court. Carry the pale cheek walls
+// above the membrane and wrap the roof edge around the two returns.
+export function stationCourts(mass, bricks, glass, limestone, ring) {
+  const render = { cladding: FRONTAGE.churchGold };
+  for (const i of [1, 5]) {
+    const corners = ring.slice(i, i + 4);
+    stationTerrace(mass, corners, base, eaves, i === 1);
+    for (let j = 0; j < 3; j++) {
+      const f = face(mass, corners[j], corners[j + 1]);
+      const { length: w, point, band } = f;
+      if (j === 1) {
+        const l = w / 2 - 3.58, r = w - l, front = 1.27;
+        const count = i === 1 ? 3 : 2;
+        for (const [a, b] of [[0, l], [r, w]]) {
+          avenueWindows(bricks, limestone, glass, face(mass, point(a), point(b)), count, 0.92, render);
+        }
+        band(l, r, base, eaves + 0.95, front, precast);
+        avenueWindows(bricks, limestone, glass, face(mass, point(l, front), point(r, front)), 2, 1.22,
+          { cladding: lintel, terrace: true });
+        band(l, r, eaves, eaves + 0.95, front + 0.37, lintel, front);
+        band(l - 0.28, r + 0.28, eaves + 0.95, eaves + 1.16, front + 0.71, lintel, -0.42);
+        band(l - 0.12, r + 0.12, eaves + 1.16, eaves + 1.24, front + 0.54, roofs[1], -0.32);
+      } else {
+        avenueWindows(bricks, limestone, glass, f, 4, 1.16, render);
+      }
+      band(0, w, eaves - 0.36, eaves - 0.16, 0.54, precast);
+      band(0, w, eaves - 0.16, eaves + 0.12, 0.81, lintel);
+    }
+  }
+}
+
+// Splay both stone ledges out from the gallery piers. Return the
+// moulding to the brick line, leaving the attic terrace open above.
+function galleryLedges(mass, wall) {
+  const { length: w, rect, band } = wall;
+  const ledge = d => rect(-d, w + d, 2.44 + d, setback - 0.05);
+  for (const y of [base, shoulder]) {
+    band(0, w, y - 0.64, y - 0.41, 2.49, precast, setback - 0.05);
+    mass.loft(ledge(0.05), ledge(0.43), y - 0.41, y - 0.16, cornice);
+    band(-0.49, w + 0.49, y - 0.16, y + 0.09, 2.93, lintel, setback - 0.05);
+    band(-0.23, w + 0.23, y + 0.09, y + 0.22, 2.75, precast, setback - 0.05);
+  }
 }
 
 function avenueFront(mass, glass, f, limestone, bricks) {
@@ -755,8 +803,7 @@ function avenueFront(mass, glass, f, limestone, bricks) {
       attic.band(0, span, shoulder - 0.08, shoulder + 0.1, 0.16, lintel);
       wall.band(0, span, base, shoulder, 0.04, precast);
       gallery(mass, glass, limestone, wall, attic, galleries, 0.42, 0.56);
-      wall.band(0, span, shoulder - 0.68, shoulder - 0.21, 2.62, lintel);
-      wall.band(-0.24, span + 0.24, shoulder - 0.21, shoulder + 0.07, 2.94, lintel, 2.57);
+      galleryLedges(mass, wall);
       for (const x of [0.42, span - 0.42]) {
         const side = face(mass, wall.point(x, setback), wall.point(x, 2.58));
         for (let t = 0.12; t < side.length; t += 0.19) {
@@ -765,7 +812,8 @@ function avenueFront(mass, glass, f, limestone, bricks) {
       }
     } else {
       const projecting = depth > 0;
-      avenueWindows(bricks, limestone, glass, wall, count, projecting ? 1.29 : 1.06, projecting);
+      avenueWindows(bricks, limestone, glass, wall, count, projecting ? 1.29 : 1.06,
+        { cladding: projecting ? lintel : null });
       if (projecting) {
         // Wrap the light cladding around both cheeks. The sill at
         // the first floor spans the shop heads below the projection.
@@ -791,10 +839,16 @@ function avenueFront(mass, glass, f, limestone, bricks) {
       attic.band(0, span, eaves, eaves + lift, 0.37, lintel, -depth - 0.54);
       stone(attic, 0, span, eaves, eaves + lift, 0.37);
     }
+    const back = -0.54 - Math.max(0, depth);
+    mass.loft(attic.rect(0, span, 0.55, back), attic.rect(0, span, 1.04, back),
+      cap - 0.38, cap - 0.1, precast);
+    if (court) {
+      for (const x of [left, right]) band(x - 0.54, x + 0.54, cap - 0.38, cap - 0.1, 0.55, precast, depth);
+    }
     for (const [y, h, d, tone] of [
-      [-0.52, -0.38, 0.37, precast], [-0.38, -0.1, 0.55, precast], [-0.1, 0.16, 0.84, lintel], [0.16, 0.34, 0.54, cornice],
+      [-0.52, -0.38, 0.55, precast], [-0.1, 0.16, 1.18, lintel], [0.16, 0.34, 0.76, cornice],
     ]) {
-      attic.band(0, span, cap + y, cap + h, d, tone, -0.54 - Math.max(0, depth));
+      attic.band(0, span, cap + y, cap + h, d, tone, back);
       if (court) {
         band(left - 0.54, left + d, cap + y, cap + h, d, tone, depth);
         band(right - d, right + 0.54, cap + y, cap + h, d, tone, depth);
