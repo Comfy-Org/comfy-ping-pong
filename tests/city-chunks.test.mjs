@@ -4620,6 +4620,47 @@ test('separate sun matrices follow the light across camera cuts and LOD changes'
   stop();
 });
 
+test('separate casters reuse light masks across blocks, mixed runs and a lone tail', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const xs = Array.from({ length: 641 }, (_, i) =>
+    i < 576 ? Math.floor(i / 64) % 3 * 20 : i % 2 ? 0 : 20);
+  const row = new InstancedMesh(new BoxGeometry(), undefined, xs.length);
+  row.castShadow = light.castShadow = true;
+  xs.forEach((x, i) => {
+    row.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, 0));
+    row.setColorAt(i, new Color(i, 0, 0));
+  });
+  chunks.addStatic('row', row, { cullInstances: 'separate' });
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true, type: PCFSoftShadowMap } };
+  const stop = chunks.watch(scene, camera, light);
+  let checks = 0;
+  for (const plane of light.shadow.getFrustum().planes) {
+    const distance = plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint = point => { checks++; return distance(point); };
+  }
+  const frame = (eye, sun, z = 5) => {
+    camera.position.set(eye, 0, z);
+    camera.updateMatrixWorld();
+    aimSun(light, sun);
+    checks = 0;
+    scene.onBeforeRender(renderer, scene, camera);
+    row.onBeforeShadow(renderer, row, camera, light.shadow.camera);
+    const ids = Array.from({ length: row.count }, (_, i) => row.instanceColor.getX(i));
+    assert.deepEqual(ids, xs.flatMap((x, i) => x === sun ? [i] : []));
+    row.onAfterShadow(renderer, row, camera, light.shadow.camera);
+    return checks;
+  };
+  assert.ok(frame(0, 20) < xs.length, 'resolved blocks avoid a second per-instance scan');
+  assert.equal(frame(40, 20), 0, 'camera turns reuse completed light masks');
+  frame(40, 0);
+  frame(20, 0, 150);
+  frame(20, 20, 150); // A full camera prefix bypasses the normal light traversal.
+  frame(0, 20);
+  frame(0, 80);
+  stop();
+});
+
 test('separate shadow buffers stay private and respect color and custom hooks', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []), shared = new BoxGeometry();

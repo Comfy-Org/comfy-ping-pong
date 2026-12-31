@@ -87,9 +87,9 @@ const loadDowntown = () => import('./DowntownLandmarks.js');
 const loadBlocks = () => import('./DowntownBlocks.js');
 const loadScope = () => import('./ScopeDistrict.js');
 const loadStreetProps = () => import('./props/StreetProps.js');
-// These long rows have dense crowns and shoots. Share the height-aware
-// tiers with downtown trees, but submit only the sunlit area's casters.
-const avenueTrees = { ...unindexedProps, load: loadStreetProps, cullInstances: 'separate' };
+// Scattered trees and long rows share height-aware tiers. Keep dense
+// crowns and shoots outside the light out of the shadow draw.
+const treeProps = { ...unindexedProps, load: loadStreetProps, cullInstances: 'separate' };
 
 // All ground layers share one paint order. CityChunks
 // tests their world bounds instead of the often city-wide mesh sphere.
@@ -479,7 +479,8 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'parking-wheels',
       bounds: { minX: -620, maxX: 620, minZ: -620, maxZ: 620, minY: STREET - 0.01, maxY: STREET + 0.65 },
-      ...streetProps,
+      ...propLOD,
+      cullInstances: 'separate',
       load: fittings.load,
       build: ({ parkInLots }, bays) => ({
         group: bays.length ? parkInLots(mass, bays, shadows, street.colliders) : new Group(),
@@ -782,12 +783,11 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'trees-downtown',
       bounds: WALK,
-      ...unindexedProps,
+      ...treeProps,
       // Split at gaps between Monticello planters. Cap dense runs within
       // each bed so the camera and sun can trim mulch below tall flowers.
       cullRanges: true,
       rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 2, 2048),
-      load: loadStreetProps,
       build: ({ buildTrees }) => {
         street.trees = buildTrees(street.treeSites(), street.podium?.groundAt, shadows);
         return street.trees;
@@ -796,13 +796,13 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'trees-brambleton',
       bounds: { minX: -440, maxX: 440, minZ: -280, maxZ: 50, minY: -4, maxY: 16 },
-      ...avenueTrees,
+      ...treeProps,
       build: ({ brambletonTrees }) => treeRow('Brambleton trees', street.trees.avenue, brambletonTrees),
     },
     {
       id: 'trees-saint-pauls',
       bounds: { minX: -100, maxX: 440, minZ: -440, maxZ: 440, minY: -4, maxY: 16 },
-      ...avenueTrees,
+      ...treeProps,
       build: ({ boulevardTrees }) => treeRow('Saint Pauls trees', street.trees.boulevard, boulevardTrees),
     },
   ].filter(Boolean), { shareLoads: true });

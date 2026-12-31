@@ -96,7 +96,9 @@ function shadowPrefix(shadow, count, batch) {
 // A private geometry lets WebGL upload the extra attribute before the
 // shadow pass, without changing shared geometry or the cached LOD variants.
 function separateCasters(batch) {
-  const { mesh, matrices, colors, boxes } = batch;
+  const { mesh, matrices, colors, boxes, runs, blocks, bounds } = batch;
+  const batchSlot = runs.length + blocks.length;
+  const leafBase = batchSlot + (bounds ? 1 : 0);
   const packed = matrices.clone().setUsage(DynamicDrawUsage);
   const tints = colors?.clone().setUsage(DynamicDrawUsage);
   // The clone starts in source order. Remember which source occupies
@@ -120,15 +122,33 @@ function separateCasters(batch) {
       revision = stamp;
       count = 0;
       let first, end;
-      for (let i = 0; i < boxes.length; i++) {
-        if (!shadow.intersectsBox(boxes[i])) continue;
-        const slot = count++;
-        if (sourceAt(slots, slot) === i) continue;
-        slots[slot] = slot ^ i;
-        packed.copyAt(slot, matrices, i);
-        if (tints) tints.copyAt(slot, colors, i);
-        first ??= slot;
-        end = count;
+      // The combined list already tested off-camera groups. Complete its
+      // masks for camera hits, unless a full camera prefix skipped that
+      // traversal and left masks from an earlier light pose.
+      const masks = batch.sunRevision === stamp ? batch.sunMasks : null;
+      const clip = clipperFor(shadow);
+      const whole = boundMask(clip, shadow, bounds, ALL_PLANES, 0, masks, batchSlot, true);
+      let block = whole;
+      for (let start = 0, stop; whole >= 0 && start < boxes.length; start = stop) {
+        if (blocks.length && start % BLOCK === 0) {
+          const b = start / BLOCK;
+          block = boundMask(clip, shadow, blocks[b], whole, 0, masks, runs.length + b, true);
+        }
+        // Resolved blocks skip all their run and leaf tests.
+        stop = Math.min(start + (block > 0 ? RUN : BLOCK), boxes.length);
+        const run = start / RUN;
+        const mask = boundMask(clip, shadow, runs[run], block, 0, masks, run, true);
+        if (mask < 0) continue;
+        for (let i = start; i < stop; i++) {
+          if (mask && boundMask(clip, shadow, boxes[i], mask, 0, masks, leafBase + i, true, true) < 0) continue;
+          const slot = count++;
+          if (sourceAt(slots, slot) === i) continue;
+          slots[slot] = slot ^ i;
+          packed.copyAt(slot, matrices, i);
+          if (tints) tints.copyAt(slot, colors, i);
+          first ??= slot;
+          end = count;
+        }
       }
       if (end) {
         queueUpload(packed, first, end);
