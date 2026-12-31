@@ -756,10 +756,10 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
     // blocks. Keep each level's plane hint local to this traversal.
     let blockHint = 0, runHint = 0, rangeHint = 0;
     let slot = 0, next = start, first, last;
-    // On large batches, resolve common planes once using the bounds already
-    // measured at installation. Small batches start at the block level.
-    const batchMask = !view ? 0 : blocks.length > COMPACT_RUNS_PER_BLOCK
-      ? clip(view, bounds, planes, false, 0, shadow) : planes;
+    // A single light box often contains an entire facade. Resolve both
+    // sets of planes up front even for smaller multi-run caster batches.
+    const testBatch = shadow ? groups.length : blocks.length > COMPACT_RUNS_PER_BLOCK;
+    const batchMask = !view ? 0 : testBatch ? clip(view, bounds, planes, false, 0, shadow) : planes;
     const limit = batchMask < 0 ? 0 : boxes.length;
     let blockMask = batchMask;
     for (let base = 0, stop; base < limit; base = stop) {
@@ -774,8 +774,8 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
           continue;
         }
       }
-      // A contained block can go straight to the ordered index copy.
-      stop = Math.min(base + (blockMask ? COMPACT_RUN : COMPACT_BLOCK), boxes.length);
+      // Test an intact, fully contained batch as one ordered run.
+      stop = batchMask ? Math.min(base + (blockMask ? COMPACT_RUN : COMPACT_BLOCK), limit) : limit;
       const mask = blockMask && base < groupLimit
         ? clip(view, groups[base / COMPACT_RUN], blockMask, false, runHint, shadow) : blockMask;
       if (mask < 0) {
