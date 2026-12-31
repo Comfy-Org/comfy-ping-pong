@@ -83,13 +83,7 @@ export function southCorners(plan, { trees, grass, brick, roads, path, pave, cur
   curb(36816452, [[-17.02, -600.13], [-19.27, -613.58]], -1);
   drive(649171766, roads.get(649171766).pts);
 
-  // Nicholson, Smith and the east side of the Whitaker courts.
-  // Leave the ends open at the through paths and diagonal crossings.
-  curb(399820334, [[281, -546.9], [235.3, -544.64]], -1, false);
-  curb(20602766, [[229.32, -551.52], [227.12, -571.5]], 1);
-  pave(path(1304464026));
-  pave([path(1304464027)[0], [233.61, -569.92]]);
-  pave([path(1272271746)[2], [276, -550.82]]);
+  // Smith and the east side of the Whitaker courts.
   pave([path(1304464017)[0], [347.66, -452.13]], 1.82);
   pave([[342.61, -481.2], path(1304464016)[0]], 1.82);
   curb(399820335, [[352.4, -455.16], [350.86, -465.06]], -1, false);

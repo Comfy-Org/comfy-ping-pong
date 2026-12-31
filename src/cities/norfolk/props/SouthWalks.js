@@ -2,7 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { boulevardRamps, boulevardRefuge, salterWalk, slipDrive, slipIsland, splitDrive, westBoulevard } from './VirginiaBeachWalk.js';
 import { rowDoors } from '../landmarks/YoungTerrace.js';
 import { boulevardFrontage } from './BoulevardFrontage.js';
-import { nicholsonWalk, terraceLane } from './NicholsonWalk.js';
+import { nicholsonWalk, saintPaulWalk, terraceLane } from './NicholsonWalk.js';
 import { salterPans, turfWell } from './SalterCorners.js';
 import { southCourts } from './SouthCourts.js';
 import { sillStones } from './EastCorners.js';
@@ -147,7 +147,7 @@ function avenueLinks(courts, { walks, grass, path, lane, mass }) {
 function courts(buildings, grass, walks, mass, nicholson, eastWalk) {
   const ends = new Map(), diagonal = new Map(), opposite = {};
   const salterEnds = { branches: [] };
-  let whitaker;
+  let whitaker, eastGarden;
   for (const b of buildings) {
     if (!southRows.has(b.id)) continue;
     const ring = rowPlan(b.ring);
@@ -180,6 +180,7 @@ function courts(buildings, grass, walks, mass, nicholson, eastWalk) {
         else opposite.bend = run;
       }
       if (b.id === 407247186 && i === 3) opposite.row = run;
+      if (b.id === 407247199 && i === 1) eastGarden = run[0];
       // The two garden walks end opposite each other west of Salter.
       if (i === 3 && b.id === 407246944) salterEnds.west = { end: run[0], corner: point(0), lawn: point(a, 8) };
       if (i === 3 && b.id === 407247434) salterEnds.east = { end: run[1], corner: point(length), lawn: point(z, 8) };
@@ -213,15 +214,17 @@ function courts(buildings, grass, walks, mass, nicholson, eastWalk) {
   // At the central access lane, turn out to the crossing on Whitaker.
   function link(ids, landing) {
     const pts = ids.flatMap(id => ends.get(id) ?? []);
-    if (landing) pts.push(landing);
-    if (pts.length > 1) walks.ribbon(pts, 1.54);
+    const path = landing ? [...pts, landing] : pts;
+    if (path.length > 1) walks.ribbon(path, 1.54);
+    return pts;
   }
   link(monticelloRows);
   link([407247203]);
   link([407247186]);
   link(nicholsonRows, [121.43, -470.92]);
   link(boulevardRows, [122, -572]);
-  link([407246949, 407247041, 407247131, 407247194], [223.26, -558.25]);
+  const south = link([407246949, 407247041, 407247131, 407247194], [223.26, -558.25]);
+  const gardens = { west: south, east: eastGarden };
   link(whitakerRows);
   link([407247154], [413.42, -434.64]);
   grass.shape([[-9, -434], [9, -376], [123, -394], [118, -457], [69, -452], [14, -441]]);
@@ -229,7 +232,7 @@ function courts(buildings, grass, walks, mass, nicholson, eastWalk) {
   grass.shape([[131, -469], [121, -537], [287, -539], [340, -480], [338, -473],
     [306, -470], [227, -466], [167, -467]]);
   grass.shape([[2, -572], [103, -598], [115, -553], [12, -537]]);
-  return { salterEnds, whitaker, diagonal, opposite };
+  return { salterEnds, whitaker, diagonal, opposite, gardens };
 }
 
 // The two carriageways meet at a sharp angle. A full asphalt ribbon
@@ -303,7 +306,7 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
     [98.99, -537.52], [104, -537.69], ...laneFlags.map(([x, z]) => [x - 0.41, z]), path(1304456996)[0]];
   const court = path(1304464015);
   const eastWalk = [court[3], [133.14, -539.25], court[5], [227, -539.05], court[6], [294, -542.72]];
-  const { salterEnds, whitaker, diagonal, opposite } = courts(plan.buildings, grass, walks, mass, nicholson, eastWalk);
+  const { salterEnds, whitaker, diagonal, opposite, gardens } = courts(plan.buildings, grass, walks, mass, nicholson, eastWalk);
   const lane = roads.get(20594983);
   const rear = avenueLinks(diagonal, { walks, grass, path, lane, mass });
   const lanePlates = terraceLane({ walks, grass, landings, borders, shadows, crossingBed, drains }, mass,
@@ -414,16 +417,15 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   // community hall. Match the lowered ends to the Whitaker crossings.
   const courtPlates = nicholsonWalk({ downtown, grass, walks, borders, landings, crossingBed, bars, drains, shadows },
     mass, roads, path, nicholson, salterEnds.branches, whitaker);
-  pave([...path(1304464023).slice(2, 4), [215.28, -549.83], [219.74, -552.1], [223.26, -558.25], [221.06, -577.74]]);
+  const saintPaulPlates = saintPaulWalk({ downtown, grass, walks, borders, landings, trees, crossingBed, drains, shadows },
+    mass, roads.get(20602766), path, gardens);
   // The first section is already paved by nicholsonWalk at the bend.
   pave(eastWalk.slice(1));
   grass.shape([...eastWalk, [306, -535.9], [304, -525], [124, -525]]);
   nicholsonBank(mass, borders, walks, crossingBed, curb);
-  curb(20613035, [[157.42, -545.08], [125.54, -545.39]], -1);
-  curb(20613035, [[222.74, -544.45], [157.42, -545.08]], -1, false);
   for (const side of [-1, 1]) curb(1276388033, [road(1276388033)[2], [129.46, -452.45]], side, false);
   drive(670454622, road(670454622).slice(0, 3));
-  drive(20613035, [road(20613035)[1], [222.4, -544.45]]);
+  drive(20613035, [road(20613035)[1], [125.58, -545.39]]);
   drive(20612226, road(20612226).slice(1, 3));
   pave(path(1304456994));
   pave(path(407836641));
@@ -444,7 +446,8 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
     downtown, grass, brick, borders, landings, clay, crossingBed, drains, shadows, salterEnds, walks,
     trees: trees.slice(treeStart),
   }, mass);
-  const plates = [...forkPlates, ...islandPlates, ...courtPlates, ...lanePlates, ...refugePlates, ...boulevardRamps({ landings })];
+  const plates = [...forkPlates, ...islandPlates, ...courtPlates, ...saintPaulPlates, ...lanePlates,
+    ...refugePlates, ...boulevardRamps({ landings })];
   sillStones(mass, plates);
   return plates;
 }

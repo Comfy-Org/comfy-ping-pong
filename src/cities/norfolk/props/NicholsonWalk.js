@@ -2,6 +2,7 @@ import { edgeFrame } from '../frame.js';
 import { inletApron } from './BoulevardFrontage.js';
 import { forkPans } from './ChurchVerges.js';
 import { eastGutter } from './EastCorners.js';
+import { turfWell } from './SalterCorners.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Follow the face of the curb, grass on the right. Run each bank
@@ -107,12 +108,12 @@ function corner({ crossingBed }, a, tip, b) {
 // Young Terrace's garden walks meet the concrete directly across
 // the grass. Follow the gaps between the rows and splay the last
 // flag to the oblique street walk, keeping the through files intact.
-function gardenLinks({ walks, landings }, branches, a, b) {
+function gardenLinks({ walks, landings }, points, a, b) {
   const street = edgeFrame(a, b);
   const dx = (b[0] - a[0]) / street.length, dz = (b[1] - a[1]) / street.length;
   const along = ([x, z]) => (x - a[0]) * dx + (z - a[1]) * dz;
   const depth = ([x, z]) => (x - a[0]) * dz - (z - a[1]) * dx;
-  const ends = branches.map(([p]) => p).sort((p, q) => along(p) - along(q));
+  const ends = points.slice().sort((p, q) => along(p) - along(q));
   for (let i = 0; i < ends.length; i += 2) {
     const left = ends[Math.max(0, i - 1)], right = ends[i];
     const centre = left.map((v, k) => (v + right[k]) / 2);
@@ -166,6 +167,79 @@ function whitakerCrossings({ landings, crossingBed, bars, walks }, roads, path, 
   return plates;
 }
 
+// The side walks flare away from Saint Paul at different angles.
+// Intersect both sides of each ramp with the brick edge, leaving
+// the last course square to the roadway and the tactile strip.
+const crossingStation = 9.45, rampHalf = 1.6, flare = 0.19;
+function sideRamp({ landings, walks }, frame, offset, turn) {
+  const toe = frame.point(crossingStation, offset);
+  const axis = edgeFrame(toe, frame.point(crossingStation, 0));
+  const cuts = [0, 1].map(i => {
+    const { point } = edgeFrame(turn[i], turn[i + 1]);
+    const [x, z] = point(0, -1.2), [a, b] = point(1, -1.2);
+    const depth = ([u, v]) => (u - x) * (b - z) - (v - z) * (a - x);
+    const slope = depth(axis.point(1)) - depth(toe);
+    return d => depth(axis.point(0, d)) / slope;
+  });
+  const reach = d => Math.max(cuts[0](d), cuts[1](d));
+  const length = reach(0);
+  const at = (t, d) => axis.point(t - length - (reach(d) - length) * Math.max(0, 1 - t / (length - 0.3)), d);
+  landings.push({ at, length, width: 2 * rampHalf });
+  walks.shape([at(0, -rampHalf), at(0, rampHalf), at(length, rampHalf), at(length, -rampHalf)]);
+  const warning = axis.point(-0.92);
+  return [...warning, Math.atan2(toe[0] - warning[0], toe[1] - warning[1])];
+}
+
+// Nicholson narrows at Saint Paul. The grass comes right up to the
+// pale paths in the Young Terrace photographs, with the worn soil
+// confined to the bases of the shade trees.
+export function saintPaulWalk(surfaces, mass, road, path, gardens) {
+  const { downtown, grass, borders, crossingBed } = surfaces;
+  const west = [...path(1304464023).slice(2, 4), [215.28, -549.83],
+    [219.74, -552.1], [223.26, -558.25], [221.06, -577.74]];
+  const east = [...path(1304464026), [233.61, -569.92]];
+  const first = downtown.length;
+  panels(downtown, west, 2.4);
+  panels(downtown, [...east.slice().reverse(), [276, -550.82]], 2.4);
+  for (const run of downtown.slice(first)) if (run.length > 5) run.promenade = true;
+  grass.shape([...west, [211, -578], [192, -568], [177, -568], [167, -579], [119, -564]]);
+  grass.shape([...east, [243, -568.97], [254, -562.9], [270, -554.8], [276, -550.82]]);
+  gardenLinks(surfaces, gardens.west.slice(0, 4), west[0], west[1]);
+  gardenLinks(surfaces, gardens.west.slice(4), west[1], west[2]);
+  gardenLinks(surfaces, [gardens.east], east[3], east[2]);
+  const shade = [[135, -555.2], [158.7, -559.1], [171.2, -554.65],
+    [193.3, -553.8], [211.4, -555.6], [246.2, -556.36]];
+  for (const [i, at] of shade.entries()) {
+    surfaces.trees.push({ id: 206027660 + i, at, size: 0.79, clearance: 3.45, spreading: true });
+    turfWell(mass, surfaces.shadows, at, 0.93);
+  }
+
+  const frame = edgeFrame(road.pts[0], road.pts[1]), half = road.width / 2;
+  const lip = (t, side) => frame.point(t, side * half);
+  const start = crossingStation - rampHalf - flare, end = crossingStation + rampHalf + flare;
+  const near = corner(surfaces, [220.16, -547.75], lip(3.94, 1), lip(start, 1));
+  const far = corner(surfaces, lip(start, -1), lip(2.46, -1), [239.64, -547.38]);
+  const front = [[125.58, -549.14], [168.5, -548.31], [207.6, -547.74], ...near];
+  bank(surfaces, mass, front);
+  bank(surfaces, mass, [...far, [276, -548.92]]);
+  crossingBed.shape([...front, [225.52, -544.44], [222.4, -540.7], [125.58, -541.64]]);
+  crossingBed.shape([...far, [276, -548.92], [276, -546.67], [231, -544.41]]);
+
+  // Beyond the ramps the mapped west footway runs against the
+  // carriageway. Keep that stone course flush through to the rim.
+  banks(mass, borders, [lip(end, 1), lip(33.8, 1)], 0, [1], false);
+  const [a, b] = borders.at(-1).stations;
+  forkPans(mass, a, b, 1, []);
+  bank(surfaces, mass, [lip(25.4, -1), lip(end, -1)]);
+  for (const side of [-1, 1]) {
+    const across = s => d => frame.point(side * s < 0 ? start : end, side * (half + d));
+    forkPans(mass, across(-1), across(1), 1, []);
+  }
+  // Continue the walks across the mouth as an unmarked crossing.
+  return [sideRamp(surfaces, frame, half, west.slice(2, 5)),
+    sideRamp(surfaces, frame, -half, [east[2], east[1], east[0]])];
+}
+
 export function nicholsonWalk(surfaces, mass, roads, path, nicholson, branches, whitaker) {
   const { downtown, grass, walks } = surfaces;
   const flags = (pts) => {
@@ -186,7 +260,7 @@ export function nicholsonWalk(surfaces, mass, roads, path, nicholson, branches, 
     walks.ribbon([bend, whitaker[1]], 1.45, false);
   }
   grass.shape([[6, -535.1], [95, -547.55], [119, -550.38], [108, -575], [6, -547]]);
-  gardenLinks(surfaces, branches, ...south);
+  gardenLinks(surfaces, branches.map(([p]) => p), ...south);
 
   // Stop short of the mouths at Salter and the community court.
   // Both curbs continue to the ramp reveals across the lane.
