@@ -104,3 +104,50 @@ export function courtIsland({ crossingBed, borders, grass, gutter }, mass, [gara
   grass.shape(turf);
   banks(mass, borders, [...turf, turf[0]], 0, [1], false);
 }
+
+// The two lanes on College Place are offset. Fit the last flags to
+// the mouth of each drive, keeping the full footway level across it.
+export function collegeAprons({ mass, borders, trim, gutter, pave, crossingBed }, south, walk, service) {
+  // Across the street GranbyStreet already builds the tapered lane
+  // and both returns. Stop the flags on the two tangents, then carry
+  // the jointed surface across the asphalt in the late paving layer.
+  const [, west, fork, east, last, next] = walk;
+  const l = edgeFrame(fork, west).point(3.93);
+  const r = edgeFrame(fork, east).point(3.96);
+  pave([west, l]);
+  pave([r, east, last]);
+  const across = edgeFrame(l, r);
+  trim.landing({ at: across.point, width: 2.4, length: across.length });
+
+  // Fill the sliver between the straight east return and the two
+  // bends of the footway. Tuck the cut stones under the curb.
+  const edgeStart = edgeFrame(fork, east).point(6.37);
+  const edgeEnd = edgeFrame(last, next).point(4.94);
+  gutter({ stations: [edgeStart, east, last, edgeEnd].map(([x, z]) => d => [x, z + 1.2 - d]) });
+
+  // Follow the dogleg right through the sill. Lower the last curb
+  // stones on either side and start the lane curbs behind the flags.
+  const left = [-231.52, 430.09], right = [-223.48, 428.77];
+  const curb = points => {
+    banks(mass, borders, points, 0, [-1]);
+    gutter(borders.at(-1), { frameInlets: true });
+  };
+  curb([...south, [-234.23, 430.52], left]);
+  curb([right, [-204, 428.82]]);
+  const [, start, end] = service.pts;
+  const lane = edgeFrame(start, end), half = service.width / 2;
+  const a = lane.point(0.83, -half), b = lane.point(0.4, half);
+  curb([a, lane.point(30.14, -half)]);
+  curb([lane.point(30.14, half), b]);
+
+  // The herringbone narrows under the shop jamb. Splay the outside
+  // courses from the two back corners to the wider cut at the road.
+  const span = edgeFrame(a, b).length;
+  const edge = (p, q, d) => p.map((v, i) => v + (q[i] - v) * d);
+  const at = (t, d) => edge(edge(a, left, d), edge(b, right, d), t / span);
+  trim.landing({ length: span, width: 2.4, at: (t, d) => at(t, (d + 1.2) / 2.4) });
+  const lip = edgeFrame(left, right);
+  crossingBed.shape([a, left, right, b]);
+  gutter({ stations: [d => lip.point(0, -d), d => lip.point(lip.length, -d)] });
+  pave([[-224.5, 430.98], [-204, 431.02]]);
+}
