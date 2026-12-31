@@ -1,14 +1,12 @@
 import * as THREE from 'three';
 import { breathe } from '../../render/Backstage.js'; // (the build stops for breath between its steps)
 import { quality } from '../../render/Quality.js';
-import { CityMap } from '../CityMap.js';
 import { junctionPhase, norfolkRoutes } from './Traffic.js';
-import { BEARING, WALK, toward } from './frame.js';
+import { WALK, toward } from './frame.js';
 import { assemblyDrive, platformRise, warehouseDrive } from './MonticelloLayout.js';
 import { isTransitCenter } from './TransitLayout.js';
 import { STREET } from './landmarks/PodiumLevels.js';
-import { waterfront, waterfrontFloor, waterfrontZone } from './WaterfrontLayout.js';
-import { STOPS } from './tour.js';
+import { waterfrontFloor, waterfrontZone } from './WaterfrontFloor.js';
 
 /**
  * Norfolk at street level: Scope Plaza and downtown round it.
@@ -110,7 +108,7 @@ export class Ground {
     ]);
     const { shadows, layout } = build;
     this._layout = layout;
-    this._chart = build.chart;
+    this._makeMap = build.makeMap;
     this.chunks = build.chunks;
     this._finishes = build.finishes;
     this._makePedestrians = people?.norfolkPedestrians;
@@ -124,7 +122,6 @@ export class Ground {
     const districts = {
       blocks: await this.chunks.prefetchId('buildings'),
       scope: await this.chunks.prefetchId('scope-verge'),
-      quay: await this.chunks.prefetchId('waterfront-ground'),
       roads: await this.chunks.prefetchId('street-kerbs'),
     };
     await this.chunks.preloadId('waterfront-ground');
@@ -158,7 +155,7 @@ export class Ground {
     this._walls(districts);
     await breathe();
     /** The ground by the metre: what's roadway, and what each place is called (plan.js: lay). */
-    this.laid = layout.lay(waterfront.drives);
+    this.laid = layout.lay(districts.roads.waterfront.drives);
     await breathe();
     this.group.updateMatrixWorld(true);
     /** What it's made of, for the checks and anyone looking from the console. */
@@ -262,7 +259,7 @@ export class Ground {
   }
 
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
-  async _streets(build, { roads, quay, scope, blocks }) {
+  async _streets(build, { roads, scope, blocks }) {
     const { shadows, mass, Flat, Massing, Parts, entranceGlass } = build;
     const { plan, PLAZA } = this._layout;
     const { paveApproach, plazaApproach, plazaFork, garagePlanting } = scope;
@@ -386,7 +383,7 @@ export class Ground {
     await this.chunks.preloadId('parking-fittings', { avenues, turf, shrubs, kerbs, roadway });
     hotelVerge(plan, avenues, kerbs, roadway, mass);
     marketApproach(plan.roads, avenues, mass, kerbs, roadway, turf);
-    quay.promenade(avenues, { mass, shrubs, shadows, street: STREET });
+    roads.promenade(avenues, { mass, shrubs, shadows, street: STREET });
     hotelWalk(mass, avenues, kerbs, roadway);
     watersideDrive(avenues, mass, kerbs, roadway);
     libraryWalk(plan, avenues, mass, kerbs, roadway);
@@ -470,7 +467,7 @@ export class Ground {
   }
 
   /** Every footprint but the two landmarks', drawn up to its height: one mesh, and its outlines over it. */
-  async _buildings(build, parkingBays, { roads, quay, scope, blocks }) {
+  async _buildings(build, parkingBays, { roads, scope, blocks }) {
     const { shadows, mass, Massing, Parts, TONES: T, FRONTAGE } = build;
     const { plan, SCOPE_ARENA, CHRYSLER_HALL, ANDREWS, EPWORTH, MEWS } = this._layout;
     const { canopyId, exhibitionCanopy } = scope;
@@ -495,7 +492,7 @@ export class Ground {
     const streetBrick = new Parts(), washedBrick = new Parts(), limestone = new Parts();
     const roofDecks = new Parts();
     const towerPanes = new Massing();
-    quay.watersideBuildings(mass, streetBrick, towerPanes, shadows);
+    roads.watersideBuildings(mass, streetBrick, towerPanes, shadows);
     const brambleton = new Brambleton(mass, limestone);
     const eastSurfaces = { glass: towerPanes, formwork: granby.formwork, shingles: brambleton.shingles, decks: roofDecks };
     const pick = (list, id) => list[(Math.imul(id, 2654435761) >>> 0) % list.length];
@@ -710,7 +707,7 @@ export class Ground {
       }
     }
     this.colliders.push(...(this.arena?.colliders ?? []), ...(this.hall?.colliders ?? []), ...(this.podium?.colliders ?? []), ...(this.gardens?.colliders ?? []), ...this.trees.colliders);
-    for (const ring of waterfront.buildings) this.colliders.push(...strips(ring, { step: 0.75 }));
+    for (const ring of roads.waterfront.buildings) this.colliders.push(...strips(ring, { step: 0.75 }));
     this._cells = new Map();
     for (const c of this.colliders)
       for (let i = Math.floor(c.minX / CELL); i <= Math.floor(c.maxX / CELL); i++)
@@ -821,7 +818,7 @@ export class Ground {
     this._city = g.sfx.city?.();
     this._cityK = 0;
     // The map in the corner, when it's you that's walking. (The stream has its own, in its overlay: stream/Stream.js.)
-    if (!g.stream && !this.map) this.map = new CityMap({ explore: ex, stops: STOPS, north: BEARING, chart: this._chart(), road: { ...WALK, is: (x, z) => this.roadAt(x, z) } });
+    if (!g.stream && !this.map) this.map = this._makeMap(this);
     this.map?.show(true);
   }
 

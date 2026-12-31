@@ -711,7 +711,7 @@ test('Boush and Charlotte stage one road layout and keep both road layers in pai
   const district = await chunks.prefetchId(ids[0]);
   const source = chunks.chunks.get(ids[0]).source;
   assert.ok(source);
-  for (const id of [ids[1], 'edge-walks', 'market-court', 'downtown-paving']) {
+  for (const id of [ids[1], 'edge-walks', 'market-court', 'downtown-paving', 'waterfront-ground', 'town-point-furniture']) {
     assert.equal(chunks.chunks.get(id).source, source);
     assert.equal(await chunks.prefetchId(id), district);
     assert.equal(chunks.get(id), undefined);

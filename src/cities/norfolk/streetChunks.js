@@ -8,7 +8,6 @@ import { streetShelterId, transitIslandId } from './TransitLayout.js';
 import { WALK } from './frame.js';
 import { STREET } from './landmarks/PodiumLevels.js';
 import { gate, landing } from './landmarks/TownPointPaving.js';
-import { waterfront } from './WaterfrontLayout.js';
 import {
   aluminium, asphalt, avenuePaving, bayAsphalt, bowlLining, bronze, castStone, concreteDeep, coping, courtLimestone,
   domeSkin, entranceInlay, entranceStone, entryTimber, flagCloth, foyerLight, freemasonStone, garageConcrete,
@@ -85,7 +84,6 @@ const loadRoads = () => import('./StreetDistricts.js');
 const loadGranby = () => import('./GranbyDistrict.js');
 const loadDowntown = () => import('./DowntownLandmarks.js');
 const loadBlocks = () => import('./DowntownBlocks.js');
-const loadTownPoint = () => import('./TownPointDistrict.js');
 const loadScope = () => import('./ScopeDistrict.js');
 const loadStreetProps = () => import('./props/StreetProps.js');
 
@@ -170,7 +168,7 @@ export function streetChunks(street, shadows, benches, mass) {
   // Each fountain's moving drops stay inside its eight-metre spray sphere.
   // Neither the water nor the spray casts a shadow.
   const fountain = (id, [x, z], builder) => ({
-    id, load: loadTownPoint,
+    id, load: loadRoads,
     bounds: { minX: x - 8, maxX: x + 8, minZ: z - 8, maxZ: z + 8, minY: STREET - 8, maxY: STREET + 9 },
     cameraOnly: true,
     cullRanges: mesh => mesh.isMesh || mesh.isPoints,
@@ -552,7 +550,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // The river reaches past both ends of the quay. Cull each paint
     // layer independently, including the recessed garden paving joints.
     {
-      id: 'waterfront-ground', load: loadTownPoint,
+      id: 'waterfront-ground', load: loadRoads,
       bounds: { minX: -2742, maxX: 1941, minZ: -218, maxZ: 2924, minY: STREET - 0.01, maxY: STREET },
       cameraOnly: true, cullRanges: 'compact', rangeLOD,
       rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 12, 96),
@@ -571,15 +569,15 @@ export function streetChunks(street, shadows, benches, mass) {
       // Only the pendants benefit from remapping. Seats and globes
       // already share all reusable vertices at every distance.
       ...filteredProps(avenueProps, mesh => mesh === parkHardware),
-      load: loadTownPoint,
-      build: ({ parkFurniture }) => {
+      load: loadRoads,
+      build: ({ parkFurniture, waterfront }) => {
         const site = parkSite();
         parkHardware = parkFurniture(site, waterfront);
         return { group: site.group };
       },
     },
     {
-      id: 'town-point-stage', load: loadTownPoint,
+      id: 'town-point-stage', load: loadRoads,
       bounds: { minX: -259, maxX: -236, minZ: 1012, maxZ: 1037, minY: STREET, maxY: 12 },
       // Split the rigging between towers and the fabric at half-row intervals.
       ...venueRanges(() => [[aluminium(), 6, 192], [flagCloth(), 11, 60]], ({ bandShell }) => {
