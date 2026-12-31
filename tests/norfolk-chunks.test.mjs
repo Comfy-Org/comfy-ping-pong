@@ -173,7 +173,7 @@ test('Granby fittings cull independently and retain hysteresis through their las
   const near = posts.geometry, mid = levelsThrough(near, 1)[1];
   const slice = z => new Box3(new Vector3(-183, -2, z - 2), new Vector3(-156, 0, z + 2));
   const at = distance => ({ x: -166 + distance, z: 74 });
-  for (const [distance, expected] of [[0, near], [90, near], [94, mid], [70, mid], [66, near]]) {
+  for (const [distance, expected] of [[0, near], [42, near], [46, mid], [22, mid], [18, near]]) {
     chunks.update(at(distance), slice(74));
     assert.equal(posts.geometry, expected);
   }
@@ -1214,11 +1214,20 @@ test('Scope stages the podium and paving in order while all stair heights surviv
     const p = new Vector3().fromBufferAttribute(border.attributes.position, border.index.getX(i));
     return new Box3(p.clone(), p.clone()).expandByScalar(0.05);
   };
-  chunks.update({ x: -70, z: 48 }, patch(0), patch(border.index.count - 1));
-  assert.ok(border.groups.length >= 2);
-  assert.equal(border.groups[0].start, 0);
-  assert.ok(border.groups[0].count < border.groups[1].start);
-  assert.equal(border.groups.at(-1).start + border.groups.at(-1).count, border.index.count);
+  const original = border.index.array.slice();
+  const first = patch(0), last = patch(border.index.count - 1);
+  chunks.update({ x: -70, z: 48 }, first, last);
+  assert.deepEqual(border.groups, []);
+  const { start, count } = border.drawRange;
+  assert.equal(start, 0);
+  assert.ok(count > 6 && count < border.index.count);
+  assert.deepEqual(border.index.array.subarray(0, 3), original.subarray(0, 3));
+  assert.deepEqual(border.index.array.subarray(count - 3, count), original.subarray(-3));
+  const version = border.index.version;
+  chunks.update({ x: -70, z: 48 }, last, first);
+  assert.equal(border.index.version, version);
+  chunks.update({ x: -70, z: 48 });
+  assert.deepEqual(border.index.array, original);
 
   const view = new Box3(new Vector3(-73, -2, -19), new Vector3(-63, 1, -9));
   const away = view.clone().translate(new Vector3(300, 0, 0));
@@ -1299,8 +1308,10 @@ test('MacArthur Green builds each bench bay once and skips only the fully indexe
   assert.equal(await chunks.preloadId(id), result);
   assert.equal(chunks.get('benches-saint-pauls'), undefined);
   assert.ok(result.colliders.length > 0);
-  const { box, instanceLOD, perPass } = chunks.chunks.get(id);
+  const { box, instanceLOD, perPass, separate } = chunks.chunks.get(id);
   assert.equal(perPass, true);
+  assert.equal(separate, true);
+  assert.deepEqual(instanceLOD, sidewalkProps.instanceLOD);
   const slats = result.group.getObjectByName('Oiled timber slats');
   assert.equal(slats.count, 14);
   assert.equal(bays.mock.callCount(), slats.count);
@@ -1371,7 +1382,7 @@ test('Chrysler benches share one staged chunk and only the brass needs distance 
   const [near, , far, distant] = levelsThrough(brass.geometry, 3);
   assert.notEqual(far, distant);
   const view = new Box3(new Vector3(22, -1, 39), new Vector3(26, 2, 43));
-  for (const [offset, expected] of [[0, near], [240, far], [330, far], [336, distant], [300, distant], [294, far]]) {
+  for (const [offset, expected] of [[0, near], [95, far], [170, far], [176, distant], [140, distant], [134, far]]) {
     chunks.update({ x: 24 + offset, z: 41 }, view);
     assert.equal(brass.count, 1);
     assert.equal(brass.geometry, expected);
@@ -1543,7 +1554,7 @@ test('Saint Pauls fittings load as a separate sidewalk chunk and only skip dupli
   const { instanceLOD, perPass, separate } = isolateChunk(chunks, id);
   assert.equal(separate, true);
   assert.equal(perPass, true);
-  assert.deepEqual(instanceLOD, { ...sidewalkProps.instanceLOD, midAt: 32, farAt: 80, distantAt: 160 });
+  assert.deepEqual(instanceLOD, sidewalkProps.instanceLOD);
   const [racks, baskets, grates, rails] = group.children;
   for (const mesh of group.children) {
     assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count);
@@ -1768,7 +1779,7 @@ test('Monticello seats keep platform layout and cull the two etched bays indepen
   chunks.update(position, slice(-90), slice(-83));
   assert.equal(seats.visible, true);
   assert.equal(seats.count, 1);
-  for (const [offset, expected] of [[240, far], [330, far], [336, distant], [300, distant], [294, far]]) {
+  for (const [offset, expected] of [[95, far], [170, far], [176, distant], [140, distant], [134, far]]) {
     chunks.update({ x: -83 + offset, z: 244 }, slice(-83));
     assert.equal(seats.geometry, expected);
   }
