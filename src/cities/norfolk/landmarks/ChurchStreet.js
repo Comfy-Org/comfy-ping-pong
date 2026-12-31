@@ -17,10 +17,10 @@ function siding({ panel, band, length: w }, a, b, y) {
   band(a - 0.132, b + 0.132, y + 2.766, y + 2.81, 0.201, t.silver, 0.041);
 }
 
-// Continue the street finish around the two exposed ends only.
-export function streetFinish(f, y, clay) {
+// Fit each course to the reveal of a single or paired window.
+export function streetFinish(f, y, clay, a) {
   const { band, panel, length: w } = f;
-  const a = w * 0.26, b = w - a;
+  const b = w - a;
   if (!clay) return siding(f, a, b, y);
   const foot = y + 0.65, head = y + 2.68;
   // Upright brick heads over the paired sashes.
@@ -108,17 +108,6 @@ export function towerStorefront(mass, brick, glass, f, porch) {
   return cuts;
 }
 
-// The light panel returns frame the dark balcony stacks in the Aspire
-// elevation. Wrap the end posts down to the first projecting slab.
-function balconyStack({ band, length: w }) {
-  for (const u of [0.08, w - 0.08]) {
-    band(u - 0.076, u + 0.076, 3.46, 13.89, 1.17, t.silver);
-    band(u - 0.087, u + 0.087, 3.46, 13.89, 1.211, t.paint[0], 1.14);
-  }
-  band(0, w, 13.68, 13.89, 1.23, t.precast);
-  band(0, w, 13.89, 14.04, 1.33, t.slate);
-}
-
 export function slidingDoor({ band, panel, length: w }, y) {
   const x = w / 2, l = w * 0.26, r = w - l;
   // Sliding leaf and fixed light share a track below the transom.
@@ -136,31 +125,6 @@ export function balconyDoor(f, y) {
   const { band, length: w } = f;
   band(0.16, w - 0.16, y - 0.155, y - 0.035, 1.204, t.slate, 1.163);
   band(0.16, w - 0.16, y + 1.093, y + 1.132, 1.089, t.silver, 0.965);
-}
-
-export function apartmentBay(f, high, porch, clay, top) {
-  const { length: w, band, panel } = high;
-  const x = w / 2, a = w * 0.26, b = w - a;
-  f.band(x - 1.04, x + 1.04, 0.72, 0.87, 0.189, t.precast);
-  f.band(x - 1.07, x + 1.07, 2.99, 3.16, 0.126, t.masonry[3]);
-  if (porch) {
-    balconyStack(high);
-  } else if (!clay) {
-    for (const d of [0.09, w - 0.09]) band(d - 0.042, d + 0.042, 3.71, top, 0.093, t.precast);
-  }
-  for (const y of [3.64, 7.02, 10.4]) {
-    const foot = y + (porch ? 0.09 : 0.65), head = y + 2.68;
-    const frame = porch ? t.silver : t.slate;
-    panel(a, b, head - 0.68, head - 0.614, frame, 0.102);
-    for (const u of [a, b]) band(u - 0.051, u + 0.051, foot, head, 0.136, frame);
-    if (porch) {
-      balconyDoor(high, y);
-    } else {
-      band(a - 0.102, b + 0.102, foot - 0.09, foot, 0.196, frame);
-      band(a - 0.102, b + 0.102, head, head + 0.093, 0.129, frame);
-      if (!clay) panel(0, w, y + 3.04, y + 3.088, t.cornice, 0.046);
-    }
-  }
 }
 
 // Applied only to the east wing along Wood and Church. The angled

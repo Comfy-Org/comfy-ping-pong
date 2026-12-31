@@ -2,8 +2,8 @@ import { FRONTAGE } from '../materials.js';
 import { building } from '../plan.js';
 import { buteAnnex } from './ButeCourts.js';
 import { buteTower, sideEntry } from './ChurchBute.js';
-import { lincolnWing, towerPorch } from './ChurchLoggias.js';
-import { apartmentBay, streetFinish, towerStorefront, woodBay } from './ChurchStreet.js';
+import { courtWing, towerPorch } from './ChurchLoggias.js';
+import { towerStorefront, woodBay } from './ChurchStreet.js';
 import { churchCuts, cornerBeds, panelCount, panelWing, terraceCut, towerFrame, towerWindows } from './ChurchPanels.js';
 import { churchTerrace, towerLanding } from './ChurchTerrace.js';
 import { airBank, apartmentCorner } from './EastRoofs.js';
@@ -22,7 +22,7 @@ import {
   clerestory, loadingDoor, postalBays, postalDocks, postalFront, postalPlinth, postalReturn, serviceCourt,
 } from './PostalHall.js';
 import { roofSheets } from './parts.js';
-import { around, balcony, brickFace, canopy, face, lights, sash, storefront, windowBay } from './StreetFront.js';
+import { around, brickFace, canopy, face, lights, sash, storefront, windowBay } from './StreetFront.js';
 import { stJohns } from './StJohns.js';
 import { originStair, woodCorner } from './WoodCorner.js';
 import { chapelFront, chapelRoof, chapelWindows } from './WoodChapel.js';
@@ -127,12 +127,15 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
   const entry = face(mass, ring[9], ring[10]);
   const front = towerStorefront(mass, brick, glass, entry);
   const side = towerStorefront(mass, brick, glass, face(mass, ring[10], street.point(towerDepth)), balconyBay);
-  const buteEntry = sideEntry(mass, glass, face(mass, street.point(street.length - towerDepth),
-    street.point(street.length - towerDepth / 2)));
-  const court = lincolnWing(mass, brick, formwork, glass, face(mass, ring[4], ring[5]));
-  const outline = [...ring.slice(0, 5), ...court, ...ring.slice(5, 8), ...terraceCut(terrace, 7),
+  const towerEnd = street.point(street.length - towerDepth / 2);
+  const buteEntry = sideEntry(mass, glass, face(mass, street.point(street.length - towerDepth), towerEnd));
+  const bute = face(mass, ring[0], ring[1]);
+  const towerReturn = bute.point(bute.length / Math.round(bute.length / 4.36));
+  buteTower(mass, brick, glass, decks, face(mass, towerEnd, ring[0]), face(mass, ring[0], towerReturn));
+  const outline = courtWing(mass, brick, formwork, glass, ring, towerReturn);
+  outline.push(ring[7], ...terraceCut(terrace, 7),
     ring[8], ...terraceCut(face(mass, ring[8], ring[9]), 8),
-    ring[9], ...front, ring[10], ...side, ...churchCuts(street), ...buteEntry];
+    ring[9], ...front, ring[10], ...side, ...churchCuts(street), ...buteEntry);
   mass.block(outline, { top: 13.87, tone: precast, roof: roofs[1], edges: false });
   roofSheets(decks, ring, 13.9, 10);
   churchTerrace(mass, terrace);
@@ -142,53 +145,30 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
   apartmentCorner(mass, brick, decks, entry, street, towerDepth, entry.length / entryBays);
   for (const x of [18, 46, 73, 94]) airBank(mass, street, x, 10, 13.9, 2);
   around(mass, ring, (f, i) => {
-    if (i === 4) return;
+    if (i < 7) return;
     const { length: w, point, band } = f;
-    const n = i === 9 ? entryBays : [7, 8, 10].includes(i) ? panelCount(i) : Math.round(w / 4.36);
+    const n = i === 9 ? entryBays : panelCount(i);
     const pitch = w / n;
     for (let j = 0; j < n; j++) {
       if (i === 10 && j >= n - 2) continue; // Side entry and adjoining Bute tower.
-      const a = j * pitch, b = a + pitch, x = (a + b) / 2;
+      const a = j * pitch, b = a + pitch;
       const grade = face(mass, point(a), point(b));
-      if (i === 0 && j === 0) {
-        const start = street.point(street.length - towerDepth / 2);
-        buteTower(mass, brick, glass, decks, face(mass, start, ring[0]), grade);
-        continue;
-      }
       if (i === 7 || i === 8 || (i === 10 && j >= 2)) {
         panelWing(mass, brick, glass, grade, i, j);
         continue;
       }
-      const corner = i === 10 || i === 9;
-      if (!corner) brickFace(brick, point(a), point(b), 3.59, masonry[4]);
-      const inset = i === 10 && j === 1;
-      const porch = j % 5 === 2 && i === 0;
-      const clay = corner || (!porch && j % 10 >= 8);
       // The single red bay beside the siding steps back and finishes
       // below the charcoal frame around the two corner windows.
       const setback = i === 9 && j === 0;
-      const [top, depth, tone] = setback ? [14.06, 0.28, FRONTAGE.paint[3]]
-        : corner ? [towerTop, projection, FRONTAGE.paint[3]]
-        : porch ? [13.95, 0, slate]
-        : clay ? [14.69, 0.62, masonry[0]] : [14.22, 0.39, lintel];
-      const wall = face(mass, point(a, depth), point(b, depth));
-      if (depth && !corner) band(a, b, 3.59, top, depth, tone, -0.12);
-      band(a, b, 13.82, top, 0, tone, -1.19);
-      if (corner) {
-        towerFrame(grade, i, j, top);
-        if (!inset) towerWindows(mass, brick, glass, wall, depth, setback ? top : top - 0.71, i, j);
-      } else brickFace(clay ? brick : formwork, point(a, depth), point(b, depth), top, tone, 3.59);
-      if (setback) band(a, b, top, top + 0.105, depth + 0.078, slate, -1.21);
-      else band(a, b, top, top + 0.26, depth + (corner ? 0.64 : 0.22), slate, -1.21);
-      if (corner) continue;
-      band(a, b, 3.44, 3.66, depth + 0.27, lintel);
-      apartmentBay(grade, wall, porch, clay, top);
-      sash(glass, f, x, 1.83, 0.88, 2.95, j);
-      for (const y of [3.64, 7.02, 10.4]) {
-        lights(glass, wall, pitch * 0.26, pitch * 0.74, y + (porch ? 0.09 : 0.65), y + 2.68, 2, slate, i + j);
-        if (porch) balcony(wall, pitch * 0.5, pitch - 0.28, y, 1.07);
-        else if (i === 0) streetFinish(wall, y, clay);
+      const top = setback ? 14.06 : towerTop, depth = setback ? 0.28 : projection;
+      band(a, b, 13.82, top, 0, FRONTAGE.paint[3], -1.19);
+      towerFrame(grade, i, j, top);
+      if (i !== 10 || j !== 1) {
+        const wall = face(mass, point(a, depth), point(b, depth));
+        towerWindows(mass, brick, glass, wall, depth, setback ? top : top - 0.71, i, j);
       }
+      if (setback) band(a, b, top, top + 0.105, depth + 0.078, slate, -1.21);
+      else band(a, b, top, top + 0.26, depth + 0.64, slate, -1.21);
     }
   });
 }

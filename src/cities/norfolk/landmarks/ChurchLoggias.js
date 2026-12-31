@@ -99,16 +99,15 @@ export function towerPorch(mass, brick, glass, f, depth, top) {
   return { left: l, right: r, cut };
 }
 
-// On the Lincoln return the balconies start above a continuous brick
-// storey. Cut only the three stacks into the shell and bridge each
-// opening at the roof, leaving the existing ground window in place.
+// The upper balconies on Lincoln and Bute start above the brick
+// storey. Back the ground window at its own depth below each stack.
 const courtFloors = [3.64, 7.02, 10.4];
-function courtStack(mass, glass, f, seed) {
+function courtStack(mass, glass, f, seed, reveal) {
   const { point, length: w, band } = f;
   const inset = 0.91, l = 0.21, r = w - l;
   const back = face(mass, point(0, -inset), point(w, -inset));
   const left = w * 0.26, right = w - left;
-  band(0, w, 0, 3.46, 0, t.masonry[4], -inset);
+  band(0, w, 0, 3.46, -reveal, t.masonry[4], -inset);
   back.panel(l, r, 3.46, 13.56, t.slate, 0.024);
   for (const a of [0, r]) {
     band(a, a + l, 3.46, 13.56, 0.98, t.precast, -inset);
@@ -123,62 +122,152 @@ function courtStack(mass, glass, f, seed) {
     back.band(left, right, y + 2, y + 2.067, 0.112, t.silver);
     balconyGuard(mass, f, l + 0.025, r - 0.025, y, 0.87);
   }
-  band(0, w, 13.56, 13.91, 1.074, t.lintel, -1.19);
-  band(0, w, 13.91, 14.14, 1.18, t.slate, -1.21);
-  band(0, w, 14.14, 14.2, 1.21, t.silver, -1.23);
+  courtHood(f);
   for (const x of [w / 3, 2 * w / 3]) band(x - 0.018, x + 0.018, 14.2, 14.237, 1.2, t.slate, -1.21);
   return [point(0), point(0, -inset), point(w, -inset), point(w)];
 }
 
-// Keep the running bond aligned across the piers and the short bands
-// between window pairs. The sills project past the face of the siding.
-export function lincolnWing(mass, brick, formwork, glass, { length, point }) {
-  const count = Math.round(length / 4.36), pitch = length / count, cuts = [];
-  for (let j = 0; j < count; j++) {
-    const f = face(mass, point(j * pitch), point((j + 1) * pitch));
-    const x = pitch / 2;
-    brickFace(brick, f.point(0), f.point(pitch), 3.46, t.masonry[4]);
-    sash(glass, f, x, 1.83, 0.88, 2.95, j);
-    f.band(x - 1.04, x + 1.04, 0.72, 0.87, 0.189, t.precast);
-    f.band(x - 1.07, x + 1.07, 2.99, 3.16, 0.126, t.masonry[3]);
-    if (j % 5 === 2) {
-      cuts.push(...courtStack(mass, glass, f, j + 4));
-      continue;
-    }
-    const clay = j % 10 >= 8;
-    const [depth, top, tone] = clay ? [0.62, 14.69, t.masonry[0]] : [0.39, 14.22, t.lintel];
-    const plane = d => face(mass, f.point(0, d), f.point(pitch, d));
-    const wall = plane(depth), back = plane(depth - 0.26);
-    const l = pitch * 0.26, r = pitch - l;
-    const fill = (a, b, low, high) => {
-      f.band(a, b, low, high, depth, tone);
+// Carry the Church palette around Bute. The taller lap-sided end
+// turns the corner above the brick base. Each coloured panel shares
+// a lower metal hood with the adjacent recessed balconies.
+const buteFaces = [
+  ['siding', 'porch', 'green', 'siding', 'paired', 'paired'],
+  ['paired', 'siding', 'grey', 'porch', 'green', 'siding'],
+];
+
+function courtHood({ band, length: w }) {
+  band(0, w, 13.56, 13.91, 1.074, t.lintel, -1.19);
+  band(0, w, 13.91, 14.14, 1.18, t.slate, -1.21);
+  band(0, w, 14.14, 14.2, 1.21, t.silver, -1.23);
+}
+
+// Projection and parapet height above the mapped brick storey.
+const courtProfiles = {
+  green: [0.88, 13.56, t.rotundaGreen],
+  grey: [0.88, 13.56, t.paint[1]],
+  paired: [0.79, 14.99, t.lintel],
+  siding: [0.39, 14.56, t.lintel],
+  brick: [0.62, 14.69, t.masonry[0]],
+  court: [0.39, 14.22, t.lintel],
+};
+
+function courtLights(mass, brick, formwork, glass, f, type, seed) {
+  const { length: w, point, band } = f;
+  const panel = type === 'green' || type === 'grey', clay = type === 'brick';
+  const paired = type === 'paired', single = type === 'siding';
+  const [depth, top, tone] = courtProfiles[type];
+  const frame = clay || type === 'court' ? t.slate : t.lintel;
+  const plane = d => face(mass, point(0, d), point(w, d));
+  const wall = plane(depth), back = plane(depth - 0.26);
+  const x = w / 2, l = single ? x - 0.63 : w * 0.26, r = w - l;
+  const fill = (a, b, low, high) => {
+    band(a, b, low, high, depth, tone);
+    if (clay || type === 'court') {
       brickFace(clay ? brick : formwork, wall.point(a), wall.point(b), high, tone, low,
         { offset: a, rise: low - 3.59 });
-    };
-    f.band(0, pitch, 3.44, 3.66, depth + 0.27, t.lintel);
-    fill(0, l, 3.66, top);
-    fill(r, pitch, 3.66, top);
-    if (!clay) {
-      for (const u of [0.068, pitch - 0.068]) wall.band(u - 0.04, u + 0.04, 3.66, top, 0.078, t.precast);
     }
-    let base = 3.66;
-    for (const y of courtFloors) {
-      const sill = y + 0.65, head = y + 2.68;
-      fill(l, r, base, sill);
-      base = head;
-      lights(glass, back, l, r, sill, head, 2, t.slate, j + 4);
-      back.panel(l, r, head - 0.68, head - 0.614, t.slate, 0.113);
-      back.panel(x - 0.042, x + 0.042, sill, head, t.slate, 0.13);
-      for (const u of [l, r]) back.band(u - 0.042, u + 0.042, sill, head, 0.13, t.slate);
-      wall.band(l - 0.102, r + 0.102, sill - 0.09, sill, 0.159, t.slate, -0.26);
-      wall.band(l - 0.102, r + 0.102, head, head + 0.093, 0.112, t.slate, -0.26);
-      streetFinish(wall, y, clay);
-    }
-    fill(l, r, base, top);
-    f.band(0, pitch, 13.82, top, 0, tone, -1.19);
-    f.band(0, pitch, top, top + 0.26, depth + 0.22, t.slate, -1.21);
+  };
+  band(0, w, 3.44, 3.66, depth + (panel ? 0.11 : 0.27), t.lintel);
+  fill(0, l, 3.66, top);
+  fill(r, w, 3.66, top);
+  if (panel) {
+    for (const u of [l - 0.09, r + 0.09]) wall.panel(u - 0.011, u + 0.011, 3.66, top, t.silver, 0.013);
+  } else if (!clay) {
+    for (const u of [0.068, w - 0.068]) wall.band(u - 0.04, u + 0.04, 3.66, top, 0.078, t.precast);
   }
-  return cuts;
+  let base = 3.66;
+  for (const y of courtFloors) {
+    const sill = y + 0.65, head = y + 2.68;
+    fill(l, r, base, sill);
+    base = head;
+    lights(glass, back, l, r, sill, head, single ? 1 : 2, frame, seed);
+    back.panel(l, r, head - 0.68, head - 0.614, frame, 0.113);
+    if (!single) back.panel(x - 0.042, x + 0.042, sill, head, frame, 0.13);
+    for (const u of [l, r]) back.band(u - 0.042, u + 0.042, sill, head, 0.13, frame);
+    wall.band(l - 0.102, r + 0.102, sill - 0.09, sill, 0.159, frame, -0.26);
+    wall.band(l - 0.102, r + 0.102, head, head + 0.093, 0.112, frame, -0.26);
+    if (panel) {
+      for (const h of [sill - 0.12, head + 0.11]) wall.panel(0, w, h, h + 0.022, t.silver, 0.014);
+    } else streetFinish(wall, y, clay, l);
+  }
+  fill(l, r, base, top);
+  if (panel) {
+    courtHood(f);
+  } else {
+    band(0, w, 13.82, top, 0, tone, -1.19);
+    band(0, w, top, top + (paired || single ? 0.105 : 0.26), depth + 0.22, t.slate, -1.21);
+  }
+}
+
+// The Bute sashes sit in the brickwork, behind a continuous sill line.
+// Close each cut above the brick storey unless a balcony opens over it.
+function buteBase(brick, glass, f, seed, porch) {
+  const { point, band, length: w } = f;
+  const x = w / 2, l = x - 0.96, r = x + 0.96;
+  const pier = (a, b, base, top) => {
+    band(a, b, base, top, 0, t.masonry[4], -displayInset);
+    brickFace(brick, point(a), point(b), top, t.masonry[4], base, { offset: a, rise: base });
+  };
+  pier(0, l, 0, 3.46);
+  pier(r, w, 0, 3.46);
+  pier(l, r, 0, 0.72);
+  pier(l, r, 3.16, 3.46);
+  band(l - 0.08, r + 0.08, 0.72, 0.87, 0.189, t.precast, -displayInset);
+  band(l - 0.11, r + 0.11, 2.99, 3.16, 0.126, t.masonry[3], -displayInset);
+  sash(glass, f, x, 1.83, 0.88, 2.95, seed, -displayInset);
+  if (porch) return [];
+  band(l, r, 3.44, 13.87, 0, t.precast, -displayInset);
+  return [point(l), point(l, -displayInset), point(r, -displayInset), point(r)];
+}
+
+// Meet the two projections on the bisector of the surveyed corner.
+// The belt and coping extend past the siding by different amounts.
+function buteTurn(mass, a, b) {
+  const origin = b.point(0);
+  const wrap = (d, base, top, tone) => {
+    const left = a.point(a.length, d), right = b.point(0, d);
+    const dx = left[0] + right[0] - 2 * origin[0], dz = left[1] + right[1] - 2 * origin[1];
+    const scale = 2 * d * d / (dx * dx + dz * dz);
+    const tip = [origin[0] + dx * scale, origin[1] + dz * scale];
+    mass.block([left, tip, right, origin], { base, top, tone, soffit: true, edges: false });
+  };
+  const [depth, top, tone] = courtProfiles.paired;
+  wrap(depth + 0.27, 3.44, 3.66, t.lintel);
+  wrap(depth, 3.66, top, tone);
+  wrap(depth + 0.22, top, top + 0.105, t.slate);
+}
+
+function courtBay(edge, j) {
+  if (buteFaces[edge]) return buteFaces[edge][j];
+  if (edge === 4 && j % 5 === 2) return 'porch';
+  return j % 10 >= 8 ? 'brick' : 'court';
+}
+
+export function courtWing(mass, brick, formwork, glass, ring, towerReturn) {
+  const outline = [];
+  for (let edge = 0; edge < 7; edge++) {
+    const f = face(mass, edge === 0 ? towerReturn : ring[edge], ring[edge + 1]);
+    const bays = buteFaces[edge];
+    const count = bays ? bays.length : Math.round(f.length / 4.36), pitch = f.length / count;
+    outline.push(ring[edge]);
+    if (edge === 1) buteTurn(mass, face(mass, ring[0], ring[1]), f);
+    for (let j = 0; j < count; j++) {
+      const bay = face(mass, f.point(j * pitch), f.point((j + 1) * pitch));
+      const type = courtBay(edge, j);
+      if (bays) {
+        outline.push(...buteBase(brick, glass, bay, j, type === 'porch'));
+      } else {
+        const x = pitch / 2;
+        brickFace(brick, bay.point(0), bay.point(pitch), 3.46, t.masonry[4]);
+        sash(glass, bay, x, 1.83, 0.88, 2.95, j);
+        bay.band(x - 1.04, x + 1.04, 0.72, 0.87, 0.189, t.precast);
+        bay.band(x - 1.07, x + 1.07, 2.99, 3.16, 0.126, t.masonry[3]);
+      }
+      if (type === 'porch') outline.push(...courtStack(mass, glass, bay, j + edge, bays ? displayInset : 0));
+      else courtLights(mass, brick, formwork, glass, bay, type, j + edge);
+    }
+  }
+  return outline;
 }
 
 function loggias(mass, glass, f, grey = false) {
