@@ -2367,10 +2367,10 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
   const approach = [[-294.11, 543], [-293.48, 559.5], [-293.12, 579], [-292.34, 597]];
   // Follow the taper past the two entrance aprons, easing parallel
   // to the crossing at Brooke. The asphalt and the curb share the arc.
-  const court = [[-312.04, 526.65], [-311.54, 530.31],
-    ...curve([-311.12, 539.52], [-308.98, 578.4], [-308.57, 601.9])];
-  asphalt.shape([...court.slice(2), west[0], east[0], ...approach.slice().reverse(), [-294.27, 539.52]]);
-  asphalt.shape([...court.slice(0, 3), [-306.03, 539.52], [-307, 526.65]]);
+  const court = [...curve([-312.04, 526.65], [-311.34, 532.38], [-310.89, 540.21]),
+    ...curve([-310.89, 540.21], [-308.92, 574.49], [-308.57, 601.9]).slice(1)];
+  asphalt.shape([...court, west[0], east[0], ...approach.slice().reverse(), [-294.27, 539.52],
+    [-306.03, 539.52], [-307, 526.65]]);
   // Turn the east gutter into Brooke on both sides of the crossing.
   // The mapped path meets the two kerbs at a slight angle. Break both
   // runs around that line and carry the brick all the way to the arch.
@@ -2394,24 +2394,47 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
   flags([[-287.88, 599.09], [-287.8, 603.1]], 3.4);
   flags([[-286.12, 602.84], [-251.21, 598.14]], 2.5);
 
-  // Fill the apron up to the clipped entrance and carry the brick
-  // around Brooke. Keep the two ramps level between the raised runs.
-  const turn = [court.at(-1), ...curve([-308.53, 605], [-308.39, 608.13], [-311.2, 608.13])];
+  // Match the tangent of West Tazewell, then roll into Boush.
+  // Keep the full width of both crossing fans at road level.
+  const corner = curve([-315.47, 521.87], [-312.56, 521.98], [-312.3, 524.15]);
+  const ramp = [...corner, court[0]];
+  asphalt.shape([...ramp, [-307, 526.65], [-307, 520.76], [-315.47, 520.76]]);
+  kerbs.ribbon(ramp, 0.68, false);
+  banks(mass, borders, corner.slice(0, 5), 0, [-1]);
+
+  const acrossBoush = [[-308.47, 604.59], [-292.32, 603.4]];
+  const acrossBrooke = [[-312.94, 608.1], [-312.83, 613.1]];
+  const eastRamp = edgeFrame(...acrossBoush).point, southRampEdge = edgeFrame(...acrossBrooke).point;
+  const turn = curve(eastRamp(0, -1.6), [-308.58, 608.12], southRampEdge(0, 1.6));
   const brooke = [[-380, 608.46], [-364.47, 608.38], [-315.04, 608.15]];
-  asphalt.shape([...turn, [-311.2, 610.6], [-306, 610.6], [-306, 601.9]]);
-  brick.shape([[-358, 521.94], [-312.15, 521.94], ...court, ...turn.slice(1), ...brooke.slice().reverse(),
+  const nose = [court.at(-1), ...turn, brooke.at(-1)];
+  asphalt.shape([...nose, [-315.04, 610.6], [-306, 610.6], [-306, 601.9]]);
+  brick.shape([[-358, 522.02], [-320.63, 521.63], ...corner, ...court, ...turn, ...brooke.slice().reverse(),
     [-380, 596], [-321, 596], [-321, 527.8], [-358, 531.2]]);
   for (const [line, side] of [[court, -1], [brooke, 1]]) {
     banks(mass, borders, line, 0, [side]);
     kerbs.ribbon(line, 0.72, false);
   }
-  // Leave the ramp at each end flush. Only the arc between them
-  // rises to meet the brick at the corner.
-  banks(mass, borders, turn.slice(1), 0, [-1]);
-  kerbs.ribbon(turn, 0.72, false);
-  flags([[-377.8, 602.1], [-369.82, 602.92], [-314.14, 604.72]], 2.86);
-  const walkStart = [-317.24, 526], walkEnd = [-311.95, 603];
+  banks(mass, borders, turn, 0, [-1]);
+  kerbs.ribbon(nose, 0.72, false);
+  const walkStart = [-317.24, 526], walkEnd = [-311.95, 603.15];
+  const westStart = [-369.82, 602.92], westEnd = [-313.45, 604.68];
+  flags([[-377.8, 602.1], westStart, westEnd], 2.86);
   flags([walkStart, walkEnd], 3);
+  // Share each edge of the turning square with its approach. Fan
+  // the last two rows to the exact ends of the two skew ladders.
+  const northJoint = edgeFrame(walkEnd, walkStart), westJoint = edgeFrame(westEnd, westStart);
+  const ne = northJoint.point(0, -1.5), se = [-310.24, 606.27], sw = westJoint.point(0, 1.43);
+  walks.shape([northJoint.point(0, 1.5), ne, se, sw, westJoint.point(0, -1.43)]);
+  for (const [left, right, lip] of [[ne, se, eastRamp], [se, sw, southRampEdge]]) {
+    const length = edgeFrame(left, lip(0, 1.6)).length;
+    const at = (t, d) => lip(0, d).map((v, i) => {
+      const start = left[i] + (right[i] - left[i]) * (0.5 - d / 3.2);
+      return start + (v - start) * t / length;
+    });
+    landings.push({ length, width: 3.2, files: 2, at });
+    walks.shape([left, right, lip(0, -1.6), lip(0, 1.6)]);
+  }
   // Planting runs along the wall, on the far side of both clear walks.
   // Leave full brick aprons at the entrance, breaks in the bays and corners.
   const { ring } = building(407401877);
@@ -2461,7 +2484,7 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
   const returnBank = [...curve([-360.15, 614.74], [-360.47, 613.33], [-358.28, 613.32]), [-314.65, 613.1]];
   const bend = curve([-311.01, 613.1], [-308.37, 613.1], [-308.32, 617.81]);
   asphalt.shape([...bank, ...returnBank, ...bend, [-305, 617.81], [-305, 610.55],
-    ...brooke.slice().reverse()]);
+    [-315.04, 610.55], ...brooke.slice().reverse()]);
   brick.shape([...bank, ...returnBank, ...bend, west[1], [-317.84, 622.84], [-323.8, 622.82],
     [-323.85, 617.22], [-359.67, 617.17], [-380, 619.21]]);
   for (const run of [bank, returnBank, [...bend, west[1], west[2]]]) {
@@ -2607,9 +2630,8 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
     const [x, z] = p((a + b) / 2, 0.15);
     shadows.pad(x, STREET, z, 0.78, b - a, 0, 0.72, 0.56);
   }
-  for (const [a, b] of [[[-308.47, 604.59], [-292.32, 603.4]],
-    [northRamp, [-293, 677.98]], [southRamp, [-293.34, 695.7]],
-    [[-312.94, 608.1], [-312.83, 613.1]]]) {
+  for (const [a, b] of [acrossBoush, acrossBrooke,
+    [northRamp, [-293, 677.98]], [southRamp, [-293.34, 695.7]]]) {
     const { point, length } = edgeFrame(a, b);
     paintLadder(crossingBed, bars, point, 3.2, 0, length);
   }

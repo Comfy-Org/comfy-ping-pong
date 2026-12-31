@@ -1,7 +1,8 @@
 import { FRONTAGE as t } from '../materials.js';
 import { around, balcony, brickFace, face, lights, sash } from './StreetFront.js';
 import { edgeFrame } from './Frontage.js';
-import { doors, fanlight } from './NorthTrim.js';
+import { gableRakes } from './FreemasonJoinery.js';
+import { doors, fanlight, roundel } from './NorthTrim.js';
 import { roofSheets } from './parts.js';
 
 const { bronze, brick, cornice, lintel, masonry, precast, recess, roofs, slate, stationBrick } = t;
@@ -11,12 +12,18 @@ const belt = 4.38, parapet = 15.84, corniceBase = parapet - 0.96;
 // openings spring from the same brick piers but have shallow heads.
 function arch(mass, glass, f, entry, seed) {
   const x = f.length / 2, r = entry ? 1.26 : Math.min(1.87, x - 0.53);
-  const y = entry ? 2.48 : 3.16, rise = entry ? r : 0.43;
+  const y = entry ? 2.69 : 3.16, rise = entry ? r : 0.43;
   const trim = entry ? precast : masonry[2], depth = entry ? 0.27 : 0.14;
-  lights(glass, f, x - r, x + r, entry ? 0.03 : 0.85, y, entry ? 2 : 4, bronze, seed);
+  lights(glass, f, x - r, x + r, entry ? 0.46 : 0.85, y, entry ? 2 : 4, bronze, seed);
   if (entry) {
     doors(f, x, r - 0.05, bronze, y - 0.08);
     fanlight(mass, f, x, y, r, bronze, 0.14);
+    // Three brick risers fit between the doors and the building line.
+    for (let j = 0; j < 3; j++) {
+      const nose = 1.08 - j * 0.31, level = 0.15 * (j + 1);
+      f.band(x - r, x + r, level - 0.15, level - 0.045, nose, stationBrick);
+      f.band(x - r, x + r, level - 0.045, level, nose + 0.018, masonry[0]);
+    }
   } else {
     f.band(x - r - 0.13, x + r + 0.13, 0.7, 0.85, 0.18, masonry[2]);
     f.panel(x - r, x + r, 2.24, 2.33, bronze, 0.102);
@@ -54,26 +61,64 @@ function reveal(bricks, upper, { point }, a, b, l, r, depth, base, top, tone) {
   }
 }
 
-// Fold the upper wall back between the brick piers. The balcony slab
-// starts at the glazing so there is no gap behind its metalwork.
-function loftBay(mass, bricks, glass, f, upper, a, b, balconyBay, seed) {
-  const width = Math.min(4.12, b - a - 1.04), x = (a + b) / 2;
-  const l = x - width / 2, r = x + width / 2, depth = 0.56;
-  reveal(bricks, upper, f, a, b, l, r, depth, belt, corniceBase, brick[0]);
-  const frame = face(mass, f.point(l, -depth), f.point(r, -depth));
-  for (let k = 0; k < 3; k++) {
-    const floor = belt + 0.2 + k * 3.44, head = floor + 2.89;
-    const low = balconyBay ? floor : floor + 0.46;
-    if (balconyBay) balcony(frame, width / 2, width - 0.24, floor, depth + 1.18);
-    else f.band(l - 0.1, r + 0.1, low - 0.16, low, 0.14, precast, -depth);
-    lights(glass, frame, 0, width, low, head, 4, bronze, seed + k);
-    frame.band(0, width, head - 0.81, head - 0.73, 0.12, bronze);
-    f.band(l, r, head, head + 0.27, 0.04, masonry[1], -depth);
+// Span the gaps between jambs with brick right out to the facade.
+// The shallow arch projects beyond the bond and returns to the glazing.
+function windowHead(mass, f, mid, half, head, depth) {
+  const cut = (w, front) => f.rect(mid - w, mid + w, front, -depth);
+  mass.loft(cut(half, -depth + 0.08), cut(half * 0.42, -depth + 0.08), head, head + 0.1, bronze);
+  for (const side of [-1, 1]) {
+    const rim = w => {
+      const a = mid + side * w, b = mid + side * (half + 0.1);
+      return f.rect(Math.min(a, b), Math.max(a, b), 0.078, -depth);
+    };
+    mass.loft(rim(half), rim(half * 0.42), head, head + 0.1, masonry[1], { soffit: true });
+  }
+  mass.loft(cut(half + 0.1, 0.078), cut(half * 0.42, 0.078),
+    head + 0.1, head + 0.23, masonry[1], { cap: true, soffit: true });
+}
+
+function loftBay(mass, bricks, glass, f, upper, a, b, balconyBay, seed, corner) {
+  const width = Math.min(corner ? 3.12 : 4.12, b - a - 1.04), x = (a + b) / 2;
+  const count = width > 3.6 ? 3 : width > 2.6 ? 2 : 1;
+  const pitch = Math.min(1.68, width / count);
+  const depth = balconyBay ? 0.36 : 0.21;
+  // Each tall opening has its own brick returns. Align the stone
+  // sills across the group but leave solid piers between the lights.
+  for (let j = 0; j < count; j++) {
+    const mid = x + (j - (count - 1) / 2) * pitch, half = (pitch - 0.31) / 2;
+    const l = mid - half, r = mid + half;
+    reveal(bricks, upper, f, j ? mid - pitch / 2 : a, j === count - 1 ? b : mid + pitch / 2,
+      l, r, depth, belt, corniceBase, brick[0]);
+    const frame = face(mass, f.point(l, -depth), f.point(r, -depth));
+    const spandrel = (base, top) => {
+      f.band(l, r, base, top, 0, brick[0], -depth);
+      brickFace(bricks, f.point(l), f.point(r), top, brick[0], base, { offset: l, rise: base - belt });
+    };
+    let bottom = belt;
+    for (let k = 0; k < 3; k++) {
+      const floor = belt + 0.2 + k * 3.44, head = floor + 2.71;
+      const low = balconyBay ? floor : floor + 0.51;
+      lights(glass, frame, 0, half * 2, low, head, 1, bronze, seed + j + k);
+      frame.band(0, half * 2, head - 0.62, head - 0.55, 0.12, bronze);
+      if (!balconyBay) f.band(l - 0.07, r + 0.07, low - 0.13, low, 0.09, masonry[1], -depth);
+      const sill = low - (balconyBay ? 0.19 : 0.13);
+      if (sill - bottom > 0.02) spandrel(bottom, sill);
+      windowHead(mass, f, mid, half, head, depth);
+      bottom = head + 0.1;
+    }
+    spandrel(bottom, corniceBase);
+  }
+  if (balconyBay) {
+    for (let k = 0; k < 3; k++) {
+      const floor = belt + 0.2 + k * 3.44;
+      f.band(x - width / 2, x + width / 2, floor - 0.19, floor, 0, cornice, -depth);
+      balcony(f, x, width + 0.22, floor, 1.18);
+    }
   }
 }
 
 // Cut the entrance back into the diagonal, including the return walls.
-// The sill is level with the brick apron and all projections begin inside it.
+// The full flight and the door surround stay behind the brick apron.
 function warehouse(mass, bricks, glass, decks, ring) {
   const corner = 9;
   const portal = face(mass, ring[corner], ring[corner + 1]);
@@ -90,31 +135,29 @@ function warehouse(mass, bricks, glass, decks, ring) {
   around(mass, ring, (f, i) => {
     const { length: w, band, point } = f;
     upper.push(point(0));
-    const loft = i !== ring.length - 1 && w >= 4;
-    if (!loft) brickFace(bricks, point(0), point(w), parapet, brick[0], belt);
+    const loft = i !== ring.length - 1 && w >= 3;
+    const start = loft ? corniceBase : belt;
+    brickFace(bricks, point(0), point(w), parapet, brick[0], start, { rise: start - belt });
     band(-0.05, w + 0.05, parapet - 0.26, parapet + 0.24, 0.12, masonry[1], -0.34);
     band(-0.07, w + 0.07, parapet + 0.24, parapet + 0.34, 0.18, precast, -0.39);
-    if (i === ring.length - 1 || w < 3) return;
+    if (!loft) return;
     band(0, w, belt - 0.17, belt + 0.06, 0.2, precast);
-    band(0, w, parapet - 0.59, parapet - 0.39, 0.17, masonry[1]);
+    band(0, w, parapet - 0.41, parapet - 0.26, 0.24, masonry[1]);
+    if (Math.abs(i - corner) <= 1) band(0, w, 12.09, 12.23, 0.13, precast);
     // Stepped brick corbels beneath the continuous coping.
     const teeth = Math.round(w / 1.54);
     for (let k = 0; k < teeth; k++) {
       const u = (k + 0.5) * w / teeth;
-      mass.loft(f.rect(u - 0.16, u + 0.16, 0.1, 0), f.rect(u - 0.6, u + 0.6, 0.17, 0),
-        corniceBase, parapet - 0.59, masonry[1], { soffit: true });
+      mass.loft(f.rect(u - 0.12, u + 0.12, 0.15, 0), f.rect(u - w / (2 * teeth), u + w / (2 * teeth), 0.24, 0),
+        corniceBase, parapet - 0.41, masonry[1], { soffit: true });
     }
     const count = Math.round(w / 5.1), pitch = w / count;
     for (let j = 0; j < count; j++) {
       const x = pitch * (j + 0.5), l = x - pitch / 2, r = x + pitch / 2;
       const balconyBay = (i === 4 || i === 14) && j % 2 === 1;
       if (i !== corner) arch(mass, glass, face(mass, point(l), point(r)), false, j);
-      if (j) band(l - 0.19, l + 0.19, belt + 0.07, parapet - 0.59, 0.13, masonry[1]);
-      if (loft) loftBay(mass, bricks, glass, f, upper, l, r, balconyBay, i + j);
-      else for (let k = 0; k < 3; k++) {
-        const y = belt + 0.79 + k * 3.44;
-        sash(glass, f, x, 1.86, y, y + 2.28, i + k);
-      }
+      if (j) band(l - 0.19, l + 0.19, belt + 0.07, parapet - 0.41, 0.13, masonry[1]);
+      loftBay(mass, bricks, glass, f, upper, l, r, balconyBay, i + j, i === corner);
     }
   });
   mass.block(upper, { base: belt, top: corniceBase, tone: brick[0], edges: false, soffit: true });
@@ -188,9 +231,63 @@ function bay(mass, glass, f, upper, x, top) {
   bayRoof(mass, f, x, top);
 }
 
+// Stations south along Boush and depths west into the block. Square
+// the eaves to that wall, keeping both steps on Brooke and the two
+// clipped inside corners. The north end dies into the higher parapet.
+function courtRoof(mass, decks, front, top) {
+  const p = (s, d) => front.point(s, -d);
+  const edge = [
+    p(0, -0.46), p(38.08, -0.46), p(38.08, 14.88), p(36.89, 14.88),
+    p(36.89, 55.4), p(34.62, 55.4), p(34.62, 58.9), p(-32.7, 58.9),
+    p(-32.7, 42.71), p(19.12, 42.71), p(21.24, 41.41), p(21.24, 17.44),
+    p(19.51, 16.04), p(0, 16.04),
+  ];
+  const east = p(29.06, 7.79), west = p(29.06, 50.8);
+  const abutment = p(0, 7.79), hip = p(-24.61, 50.8);
+  const ridge = [abutment, east, east, east, west, west, west, hip, hip, west, west, east, east, abutment];
+  mass.block(edge, { base: top - 0.21, top, tone: lintel, roof: slate, edges: false, soffit: true });
+  // A single slope per eave, including triangular hips at the jogs.
+  // Adjacent sheets share the full diagonal from fascia to ridge.
+  for (let i = 0; i < edge.length - 1; i++) {
+    const a = edge[i], b = edge[i + 1], l = ridge[i], r = ridge[i + 1];
+    const span = edgeFrame(a, b).length;
+    const run = ((b[0] - a[0]) * (l[1] - a[1]) - (b[1] - a[1]) * (l[0] - a[0])) / span;
+    roofSheets(decks, l === r ? [a, b, l] : [a, b, r, l], top + 0.012, 0, 2.68, 3.18 / run, slate);
+  }
+}
+
+// Project the centre of the short Brooke return above the two
+// shoulders of the hip. The rakes run back into the main roof.
+function brookeGable(mass, decks, f, top) {
+  const x = f.length / 2, half = 5.08, rise = 2.84;
+  const base = top + 0.16, peak = base + rise;
+  f.band(x - half, x + half, top - 0.35, base, 0.86, lintel, -0.12);
+  const cut = w => f.rect(x - w, x + w, 0.71, -7.91);
+  mass.loft(cut(half), cut(0.015), base, peak, slate, { cap: true });
+  for (let j = 0; j < 13; j++) {
+    const row = t => {
+      const w = half * (1 - t / 13);
+      return f.rect(x - w, x + w, 0.78 - (t - j) * 0.046, 0.69);
+    };
+    mass.loft(row(j), row(j + 0.95), base + rise * j / 13, base + rise * (j + 0.95) / 13,
+      roofs[1], { soffit: true });
+  }
+  const rake = gableRakes(mass, f, x, half, base, peak);
+  rake(-0.21, 0, 0.94, 0.64, lintel);
+  rake(0, 0.075, 1, -7.91, slate);
+  for (const side of [-1, 1]) {
+    const eave = x + side * half;
+    const [a, b] = side > 0 ? [1, -7.91] : [-7.91, 1];
+    roofSheets(decks, [f.point(eave, a), f.point(eave, b), f.point(x, b), f.point(x, a)],
+      base + 0.09, 0, 2.68, rise / half, slate);
+  }
+  roundel(mass, f, x, base + 1.07, 0.74, 0.83, lintel);
+  roundel(mass, f, x, base + 1.07, 0.61, 0.86, slate);
+}
+
 // The lower wings turn down Brooke around the open motor court.
 // Pull alternate upper bays in behind the brick face for the galleries.
-function wings(mass, bricks, glass, ring, entries) {
+function wings(mass, bricks, glass, decks, ring, entries) {
   const top = 12.88, floor = 3.12;
   const front = face(mass, ring[0], ring[1]);
   const base = [ring[0]];
@@ -212,7 +309,7 @@ function wings(mass, bricks, glass, ring, entries) {
     if (i === ring.length - 1 || w < 3.6) return;
     const street = i < 8, n = i === 0 ? streetBays : Math.max(1, Math.round(w / 5.23)), pitch = w / n;
     band(0, w, 3.29, 3.48, 0.24, precast);
-    band(0, w, top - 0.26, top, 0.38, lintel, -1.32);
+    band(0, w, top - 0.39, top - 0.21, 0.22, cornice, -1.32);
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * pitch, a = j * pitch, b = a + pitch;
       const gallery = street && j % 3 === 1 && j < n - 1;
@@ -239,7 +336,11 @@ function wings(mass, bricks, glass, ring, entries) {
         }
         continue;
       }
-      if (gallery) upper.push(point(a), point(a, -1.28), point(b, -1.28), point(b));
+      if (gallery) {
+        upper.push(point(a), point(a, -1.28), point(b, -1.28), point(b));
+        brickFace(bricks, point(a), point(a, -1.28), top, masonry[0], 3.45, { offset: a });
+        brickFace(bricks, point(b, -1.28), point(b), top, masonry[0], 3.45, { offset: b - 1.28 });
+      }
       const wall = gallery ? face(mass, point(a, -1.28), point(b, -1.28)) : f;
       const left = gallery ? 0 : a;
       brickFace(bricks, wall.point(left), wall.point(left + pitch), top,
@@ -257,20 +358,13 @@ function wings(mass, bricks, glass, ring, entries) {
     }
   });
   mass.block(upper, { base: 3.45, top, tone: masonry[0], roof: roofs[1], soffit: true });
-  const hip = (i, l, r, depth, rise) => {
-    const { rect } = face(mass, ring[i], ring[i + 1]);
-    const inset = Math.min(depth * 0.46, (r - l) * 0.45);
-    mass.loft(rect(l, r, 0.38, -depth), rect(l + inset, r - inset, -depth / 2 + 0.11, -depth / 2 - 0.11),
-      top, top + rise, slate, { cap: true, soffit: true });
-  };
-  hip(0, -0.12, 38, 16.1, 3.02);
-  hip(3, -13.9, 43.95, 16, 3.26);
-  hip(6, -0.28, 66.85, 15.6, 2.87);
+  courtRoof(mass, decks, front, top);
+  brookeGable(mass, decks, face(mass, ring[1], ring[2]), top);
 }
 
 export function boushCourt(mass, bricks, glass, decks, ring) {
   const east = face(mass, ring[18], ring[19]).point(join);
   const court = face(mass, ring[4], ring[5]).point(19.3);
   warehouse(mass, bricks, glass, decks, [court, ...ring.slice(5, 19), east]);
-  wings(mass, bricks, glass, [east, ...ring.slice(19), ...ring.slice(0, 5), court], courtEntries(ring).centres);
+  wings(mass, bricks, glass, decks, [east, ...ring.slice(19), ...ring.slice(0, 5), court], courtEntries(ring).centres);
 }
