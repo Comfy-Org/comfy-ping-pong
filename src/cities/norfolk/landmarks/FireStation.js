@@ -497,6 +497,8 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
     if (depth < -12 || depth > 0) return true;
     if (along >= -1 && along <= 32) return false;
     if (along > -21 && along < 52 && !boulevard.apron) {
+      // The station's open lawn wells keep their fitted brick edges.
+      boulevard.verge = true;
       treeBorder(mass, avenues.saintPauls.runs, [a, b], boulevard.radius);
     }
     return true;
@@ -591,7 +593,7 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
 }
 
 // Use the same clipped foliage on the boulevard and Wood lawns. Keep
-// the low fringe back from the guards and both public entrances.
+// the low fringe back from the tree wells and both public entrances.
 export function stationPlanting(shrubs, shadows) {
   const p = axes(building(stationId).ring);
   const crown = (t, d, r, h) => {

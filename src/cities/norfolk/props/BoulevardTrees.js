@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FRONTAGE, avenueLeafTips, flagColors, lampBrass, leafTints, walkMetal } from '../materials.js';
 import { Parts, casting as castBlock } from '../landmarks/parts.js';
 import { casting } from './Casting.js';
-import { tuft } from './MonticelloPlanters.js';
+import { tinted, tuft } from './MonticelloPlanters.js';
 import { treeRow } from './TreeRow.js';
 
 // A fluted leader opens into a vase above the walk. Stagger the
@@ -510,10 +510,119 @@ function brickApron() {
   return casting(parts);
 }
 
+// The city photo of the station shows a straight leader and tiers of
+// slender laterals above clear trunks. Keep the mature vase-shaped
+// crowns on the paved walks and the lighter habit along the grass.
+function vergeTree(limb, cluster, underBranch, shoot) {
+  limb(12, [[0, 0, 0, 0.194], [0, 0.16, 0, 0.147], [0.012, 0.52, 0, 0.114],
+    [-0.018, 1.48, 0.027, 0.108], [0.014, 2.41, 0, 0.099], [0, 3.42, 0, 0.093],
+    [0, 4.63, 0, 0.076], [0.046, 5.86, 0, 0.056], [0, 7.06, 0.028, 0.04], [0.13, 8.26, 0, 0.009]]);
+  // Splay the buttresses into the soil. Even the longest toe ends
+  // inside the smaller of the two openings at the station.
+  for (let i = 0; i < 6; i++) {
+    const reach = 0.384 + 0.077 * Math.cos(i * 2.4);
+    limb(7, [[reach, -0.019, 0.049, 0.022], [reach * 0.79, 0.023, 0.019, 0.035],
+      [0.213, 0.063, 0.017, 0.059], [0.115, 0.181, 0, 0.066],
+      [0.074, 0.32 + 0.16 * Math.sin(i * 2.4) + reach * 0.25, -0.014, 0.035]], i * Math.PI / 3);
+  }
+  for (let i = 0; i < 13; i++) {
+    const turn = i * 2.4, y = 3.38 + 0.278 * i;
+    const reach = 2.43 - 0.105 * i + 0.26 * Math.sin(turn);
+    const elbow = [reach * 0.39, y + 0.48, 0.09];
+    const fork = [reach * 0.78, y + 0.69, -0.13];
+    const tip = [reach, y + 0.94, 0.11];
+    limb(6, [[0, y, 0, 0.064 - i * 0.0026], [0.19, y + 0.18, 0, 0.048],
+      [...elbow, 0.036], [...fork, 0.022], [...tip, 0.009]], turn);
+    const side = i % 2 ? 1 : -1;
+    const spur = [reach * 0.72, y + 1.04, side * 0.75];
+    limb(4, [[...elbow, 0.032], [reach * 0.56, y + 0.76, side * 0.41, 0.021], [...spur, 0.009]], turn);
+    cluster(...spur, 0.81, 0.74, turn);
+    cluster(...tip, 0.74, 0.58, turn, true);
+    cluster(reach * 0.43, y + 1.29, 0, 1.06, 0.91, turn);
+    // Open the lowest forks under the canopy. Only the fine sprays
+    // reach out over the pavement, with matching patches of shade.
+    if (i < 6) {
+      const fan = [reach + 0.17, y + 0.64, -0.52];
+      limb(4, [[...fork, 0.021], [...fan, 0.008]], turn);
+      shoot(limb, turn, fan, [reach + 0.59, y + 0.54, -0.87]);
+      shoot(limb, turn, fan, [reach + 0.76, y + 0.77, -0.34]);
+      shoot(limb, turn, tip, [reach + 0.52, y + 0.81, 0.66]);
+      shoot(limb, turn, spur, [spur[0] + 0.37, y + 0.86, side * 1.39]);
+      underBranch(turn, spur[0], spur[2], fan[0], fan[2]);
+    }
+  }
+  cluster(0.04, 8.12, 0, 0.87, 0.99, 0);
+}
+
+// A shallow rolled edge and a low mound of bark mulch. Bake the
+// fine grain and the shade under the root flare into the same mesh.
+// The outer ring meets the station headers just above their joint bed.
+function openWell() {
+  const soil = new THREE.RingGeometry(0.055, 1, 64, 13).rotateX(-Math.PI / 2);
+  const p = soil.attributes.position, colors = [];
+  const mulch = new THREE.Color(FRONTAGE.hotelGlass[0]);
+  // Keep the whole surface below the canopy shade at 28 mm.
+  const height = r => 0.006 + 0.011 * (1 - r) ** 2 + 0.007 * Math.max(0, 1 - Math.abs(r - 0.9) * 10);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), r = Math.hypot(x, z);
+    const grain = Math.sin(83 * x + 24 * z) * Math.cos(71 * z - 19 * x);
+    const light = 0.85 - 0.58 * (1 - r) ** 2 + 0.36 * grain;
+    colors.push(mulch.r * light, mulch.g * light, mulch.b * light);
+    p.setY(i, height(r) + 0.002 * grain);
+  }
+  soil.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  soil.computeVertexNormals();
+
+  // Shallow four-sided flakes break up the soil without adding a
+  // second draw. Turn the whole bed independently of the branches.
+  const parts = [soil], tones = [bronze, FRONTAGE.hotelGlass[0], FRONTAGE.masonry[2]];
+  const chip = new THREE.ConeGeometry(1, 1, 4, 1, true);
+  for (let i = 0; i < 196; i++) {
+    const a = 2.4 * i, r = Math.sqrt(0.067 + 0.76 * i / 196);
+    const piece = chip.clone().scale(0.014, 0.013, 0.041 + 0.018 * Math.sin(i * 1.76));
+    piece.rotateY(3.7 * i + Math.cos(a)).translate(r * Math.cos(a), height(r) + 0.002, r * Math.sin(a));
+    parts.push(tinted(piece, tones[i % 3]));
+  }
+  return mergeGeometries(parts);
+}
+
+function vergeRow(sites, groundAt, shadows) {
+  const meshes = treeRow(sites, groundAt, shadows, 'Saint Pauls verge', vergeTree);
+  const wells = new THREE.InstancedMesh(openWell(), avenueLeafTips(), sites.length);
+  wells.name = 'Saint Pauls open tree wells';
+  const matrix = new THREE.Matrix4();
+  sites.forEach(({ at: [x, z], boulevard: { radius, turn } }, i) => {
+    const y = groundAt(x, z);
+    matrix.makeRotationY(turn + i * 2.4).scale(new THREE.Vector3(radius, 1, radius)).setPosition(x, y, z);
+    wells.setMatrixAt(i, matrix);
+    // Follow the six root shoulders in the actual trunk frame, including
+    // the narrower cross section of each instance. Fade at the soil lip.
+    meshes[0].getMatrixAt(i, matrix);
+    const root = (r, flare) => Array.from({ length: 36 }, (_, j) => {
+      const a = j * Math.PI / 18, d = r + flare * Math.max(0, Math.cos(6 * a));
+      const u = d * Math.cos(a), v = d * Math.sin(a), m = matrix.elements;
+      return [m[0] * u + m[8] * v, m[2] * u + m[10] * v];
+    });
+    shadows.patch(x, y, z, 0, [[root(0.13, 0.018), 0.82], [root(0.19, 0.084), 0.52],
+      [root(0.29, 0.106), 0.21], [root(0.39, 0.09), 0]], 0.025);
+    shadows.patch(x, y, z, 0, [[contour(radius * 0.8, 0), 0], [contour(radius * 0.98, 0), 0.33],
+      [contour(radius + 0.12, 0), 0]], 0.024);
+  });
+  return [...meshes, wells];
+}
+
 export function boulevardTrees(sites, groundAt, shadows) {
-  const meshes = treeRow(sites, groundAt, shadows, 'Saint Pauls', boulevardTree);
-  const batches = new Map(), aprons = [];
-  for (const { at: [x, z], boulevard: { turn, radius, apron } } of sites) {
+  const verge = [], paved = [];
+  for (const site of sites) (site.boulevard.verge ? verge : paved).push(site);
+  const meshes = paved.length ? treeRow(paved, groundAt, shadows, 'Saint Pauls', boulevardTree) : [];
+  if (verge.length) meshes.push(...vergeRow(verge, groundAt, shadows));
+  const batches = new Map(), aprons = [], planting = [];
+  let bay = 0;
+  for (const { at: [x, z], boulevard: { turn, radius, apron, verge } } of sites) {
+    // Count the grass sites too so the existing flower beds keep their
+    // orientation on the paved walks beyond the ends of each verge.
+    const rotation = radius > 0.6 ? bay++ * bayAngle : 0;
+    if (verge) continue;
     const y = groundAt(x, z);
     if (!batches.has(radius)) {
       const rim = radius - (radius > 0.6 ? 0.15 : radius > 0.34 ? 0.088 : 0.068);
@@ -534,7 +643,7 @@ export function boulevardTrees(sites, groundAt, shadows) {
     if (radius > 0.34) {
       // Match the whole-bay rotation of this planting instance.
       const planted = radius > 0.6;
-      const rotation = planted ? (matrices.length - 1) * bayAngle : 0;
+      if (planted) planting.push(matrix.clone().multiply(new THREE.Matrix4().makeRotationY(rotation)));
       shadows.patch(x, y, z, turn + rotation, planted ? bedShade : guardShade, 0.038);
       // A soft elliptical footprint trails the sockets across the
       // spokes. Keep the darkest part inside the stone on small wells.
@@ -557,8 +666,7 @@ export function boulevardTrees(sites, groundAt, shadows) {
       const plants = new THREE.InstancedMesh(underplanting(), avenueLeafTips(), matrices.length);
       plants.name = 'Saint Pauls tree well planting';
       // Turn by whole bays so the roots stay between the same ribs.
-      const m = new THREE.Matrix4();
-      matrices.forEach((matrix, i) => plants.setMatrixAt(i, m.makeRotationY(i * bayAngle).premultiply(matrix)));
+      planting.forEach((matrix, i) => plants.setMatrixAt(i, matrix));
       meshes.push(plants);
     }
   }
