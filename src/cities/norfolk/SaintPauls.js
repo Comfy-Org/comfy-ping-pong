@@ -9,6 +9,7 @@ import { garageBays, garageMouth, garageRamp } from './landmarks/ScopeGarage.js'
 import { cornerStair, garageStair, exhibition } from './landmarks/ExhibitionCanopy.js';
 import { curb, sidewalkCurb, terraceCurb } from './PlazaApproach.js';
 import { FRONTAGE, leafTints } from './materials.js';
+import { within } from './plan.js';
 import { arenaGutter, medianIsland, medianSection, carriagewayEdges } from './Median.js';
 
 // Stop the stone either side of the inlet. A bevelled bridge spans
@@ -481,7 +482,7 @@ function plantedMedian(from, to, section, turf, walks, kerbs, mass, asphalt) {
 // A green strip separates the public walk from the parking bays.
 // Follow the brick course around the bend, narrow the bed past the
 // last bay and curl the tip behind the small grate at the crossing.
-function buteVerge({ saintPauls, borders }, mass, turf) {
+function buteVerge({ saintPauls, borders, trees }, mass, turf) {
   const inner = saintPauls.runs.filter(r => r.side === -1 && r.at(0, 0)[1] < -19)
     .map(r => r.at(r.length, r.half));
   const edge = [[149.47, -17.63], [154.19, -16.81],
@@ -489,7 +490,13 @@ function buteVerge({ saintPauls, borders }, mass, turf) {
     [150.05, -22.55], [149.22, -23.46], [148.73, -24.47],
     [147.93, -28.77], [147.78, -30.56], [147.46, -31.67], [146.23, -33.58],
     [139.42, -49.02], [129.33, -75.98], [118.69, -104.23]];
-  turf.shape([...inner, ...edge]);
+  const lawn = [...inner, ...edge];
+  turf.shape(lawn);
+  // Open the wells in the grass strip. Keep the narrow iron guard
+  // where the path closes in on the last tree at the crossing.
+  for (const tree of trees) {
+    if (tree.boulevard?.radius > 0.6 && within(lawn, ...tree.at)) tree.boulevard.verge = true;
+  }
   banks(mass, borders, edge, 0, [1], false);
 }
 
