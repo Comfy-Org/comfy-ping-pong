@@ -7,6 +7,7 @@ import { hotelPodium } from './HotelArcade.js';
 import { hotelEntrance, hotelUpper } from './CityHallHotel.js';
 import { doors } from './NorthTrim.js';
 import { bronzeScreen } from './WellsEntrance.js';
+import { arcadeRoof } from './WellsRoof.js';
 import { wellsBlock, wellsFront } from './WellsTheatre.js';
 import { edgeFrame } from './Frontage.js';
 import { face, lights, sash, canopy, windowBay } from './StreetFront.js';
@@ -149,7 +150,6 @@ export function wellsTheatre(mass, bricks, glass, decks, ring) {
     for (const s of [-1, 1]) band(x + s * 0.85 - 0.07, x + s * 0.85 + 0.07, 7.26, 7.86, 0.38, lintel);
   }
   band(0, left, 7.77, 8.02, 0.55, precast);
-  canopy(mass, f, 0, left, 8.06, 8.88, 0.94, masonry[1]);
   bronzeScreen(mass, f, (left + w) / 2);
   band(left, w, 3.31, 3.83, 2.12, bronze);
   band(left, w, 3.42, 3.73, 2.14, precast, 2.11);
@@ -164,7 +164,7 @@ export function wellsTheatre(mass, bricks, glass, decks, ring) {
   }
   side.band(0, end, 3.66, 4.01, 0.23, precast);
   side.band(0, end, 7.77, 8.02, 0.55, precast);
-  canopy(mass, side, 0, end, 8.06, 8.88, 0.94, masonry[1]);
+  arcadeRoof(mass, f, side, left);
 }
 
 // The hotel's pale vertical piers frame groups of paired dark sashes.
