@@ -308,6 +308,19 @@ function cornerShop({ mass, formwork }, ring, glass, decks) {
   });
 }
 
+// The middle two supports on Granby are round, set into the deep
+// shop reveals. Keep their plinths behind the existing pier line.
+function stoneColumn(mass, f, x, height) {
+  const section = radius => Array.from({ length: 16 }, (_, i) => {
+    const angle = Math.PI * i / 8;
+    return f.point(x + radius * Math.cos(angle), -0.35 - radius * Math.sin(angle));
+  });
+  mass.loft(section(0.46), section(0.39), 0.42, 0.63, precast);
+  mass.loft(section(0.39), section(0.33), 0.63, height - 0.54, lintel);
+  mass.loft(section(0.33), section(0.5), height - 0.54, height - 0.24, precast, { cap: true });
+  f.band(x - 0.55, x + 0.55, height - 0.24, height, 0.23, lintel, -0.94);
+}
+
 // The Granby and City Hall elevations share one tall glazed base.
 // Lay the piers on the same axes as the paired sashes and attic bays.
 // Recess the entire display wall, including the returns at each door.
@@ -322,7 +335,8 @@ function towerBase(mass, ring, fronts, glass, height) {
       const l = 0.6 + j * pitch + 0.42, r = l + pitch - 0.84;
       const d = door ? -1.24 : -0.52;
       const a = f.point(l, d), b = f.point(r, d);
-      foot.push(f.point(l), a, b, f.point(r));
+      const setback = i === 2 ? -0.48 : 0;
+      foot.push(f.point(l, j ? setback : 0), a, b, f.point(r, j + 1 < fronts[i] ? setback : 0));
       const bay = face(mass, a, b), w = bay.length;
       lights(glass, bay, 0, w, door ? 0.03 : 0.41, 3.25, 4, bronze, j);
       lights(glass, bay, 0, w, 3.64, height, 3, bronze, j + 2);
@@ -340,7 +354,11 @@ function towerBase(mass, ring, fronts, glass, height) {
     }
     for (let j = 0; j <= fronts[i]; j++) {
       const u = 0.6 + j * pitch;
-      f.band(u - 0.52, u + 0.52, 0, 0.42, 0.1, cornice, -0.18);
+      f.band(u - 0.52, u + 0.52, 0, 0.42, 0.1, cornice, -0.82);
+      if (i === 2 && j > 0 && j < fronts[i]) {
+        stoneColumn(mass, f, u, height);
+        continue;
+      }
       f.band(u - 0.4, u + 0.4, 0.42, height - 0.35, 0.08, lintel, -0.18);
       mass.loft(f.rect(u - 0.4, u + 0.4, 0.08, -0.18),
         f.rect(u - 0.6, u + 0.6, 0.35, -0.22), height - 0.35, height, precast);
@@ -387,14 +405,31 @@ function royster({ mass, brick, formwork }, ring, glass, decks) {
   // Lift the stepped roof enclosure behind the broad white cornice.
   // Keep the west edge clear of the light court.
   const roof = face(mass, ring[2], ring[3]);
-  const upper = roof.rect(2.8, 14.36, -4.44, -12.46);
-  roof.band(1.85, 15.18, top, top + 1.92, -2.84, wainwrightBrick, -13.27);
-  roof.band(1.71, 15.32, top + 1.92, top + 2.16, -2.7, lintel, -13.41);
-  mass.block(upper, { base: top + 2.16, top: top + 3.86, tone: roofs[1], edges: false });
-  roofSheets(decks, upper, top + 3.89, 0);
-  for (let i = 0; i < 3; i++) {
-    const x = 2.48 + i * 1.44;
-    roof.band(x, x + 0.24, top + 0.76, top + 2.53, -2.38, precast, -3.32);
+  const plinth = roof.rect(0.72, 16.31, -1.45, -13.27);
+  const upper = roof.rect(1.66, 14.79, -3.56, -12.46);
+  mass.block(plinth, { base: top, top: top + 2.42, tone: wainwrightBrick, edges: false });
+  around(mass, plinth, f => {
+    brickFace(brick, f.point(0), f.point(f.length), top + 2.42, wainwrightBrick, top);
+    f.band(-0.18, f.length + 0.18, top + 2.42, top + 2.68, 0.18, lintel, -0.36);
+  });
+  roofSheets(decks, plinth, top + 2.45, 0);
+  mass.block(upper, { base: top + 2.42, top: top + 4.36, tone: slate, edges: false });
+  around(mass, upper, f => {
+    const bays = Math.round(f.length / 2.15);
+    for (let i = 0; i <= bays; i++) {
+      const x = f.length * i / bays;
+      f.band(x - 0.08, x + 0.08, top + 2.42, top + 4.36, 0.09, roofs[0], -0.09);
+    }
+    for (let i = 0; i < 6; i++) {
+      const y = top + 2.58 + i * 0.29;
+      f.band(0, f.length, y, y + 0.14, 0.07, roofs[1]);
+    }
+    f.band(-0.17, f.length + 0.17, top + 4.36, top + 4.53, 0.17, silver, -0.25);
+  });
+  roofSheets(decks, upper, top + 4.39, 0);
+  for (let i = 0; i < 4; i++) {
+    const x = 1.82 + i * 1.44;
+    roof.band(x, x + 0.29, top + 0.76, top + 2.97, -1.02, precast, -1.84);
   }
 
   const joints = mitres(shaft);
@@ -404,16 +439,21 @@ function royster({ mass, brick, formwork }, ring, glass, decks) {
     const reveal = i === 0 || i >= 6;
     const frame = face(mass, f.point(0, 0.1), f.point(w, 0.1));
     brickFace(brick, shaft[i], f.point(w), attic, wainwrightBrick, fronts[i] ? belt : court);
+    brickFace(formwork, shaft[i], f.point(w), top, FRONTAGE.exchangeStone, attic, { scale: 1.8 });
     if (fronts[i]) {
       brickFace(formwork, shaft[i], f.point(w), belt, lintel, base, { rise: base });
       f.band(0, w, base, base + 0.35, 0.44, precast);
       f.band(0, w, base + 0.35, base + 0.88, 0.19, cornice);
+      for (let k = 0; k < 5; k++) {
+        const y = base + 0.88 + 0.5 * k;
+        f.panel(0, w, y, y + 0.045, cornice, 0.031);
+      }
       f.band(0, w, 8.89, belt, 0.48, lintel);
     }
     for (let j = 0; j < n; j++) {
       const x = 0.6 + (j + 0.5) * pitch;
       const pair = pitch > 3.68;
-      const width = pair ? Math.min(1.32, pitch * 0.27) : 1.28;
+      const width = pair ? Math.min(1.5, pitch * 0.29) : 1.28;
       const spacing = Math.min(0.93, pitch * 0.2);
       // Single dark sash frames with a horizontal meeting rail. The
       // tight pairs on Granby leave broad, uninterrupted brick piers.
@@ -422,6 +462,7 @@ function royster({ mass, brick, formwork }, ring, glass, decks) {
         const head = sill + (row < 0 ? 2.05 : 2.18);
         for (const dx of pair ? [-spacing, spacing] : [0]) {
           const l = x + dx - width / 2, r = l + width;
+          f.panel(l - 0.06, r + 0.06, sill, head + 0.11, slate, 0.04);
           lights(glass, f, l, r, sill, head, 1, bronze, j + row + 1);
           f.band(l, r, sill + 1.03, sill + 1.12, 0.12, bronze, 0.04);
           f.band(l - 0.06, r + 0.06, sill - 0.11, sill, 0.18, precast);
@@ -433,11 +474,12 @@ function royster({ mass, brick, formwork }, ring, glass, decks) {
       for (let j = 0; j <= n; j++) {
         const x = 0.6 + j * pitch;
         // Flared brackets carry the overhang across the deep screens.
-        f.band(x - 0.48, x + 0.48, attic + 0.1, 45.79, 0.55, lintel);
-        mass.loft(f.rect(x - 0.25, x + 0.25, 0.57, 0.25),
-          f.rect(x - 0.52, x + 0.52, 0.98, 0.25), 44.35, 45.79, precast);
-        f.band(x - 0.59, x + 0.59, 45.79, 46.27, 1.04, paint[0]);
-        f.band(x - 0.35, x + 0.35, 46.27, 46.91, 0.94, lintel);
+        f.band(x - 0.53, x + 0.53, attic + 0.1, 45.79, 0.55, lintel);
+        f.panel(x - 0.29, x + 0.29, attic + 0.68, 44.12, cornice, 0.565);
+        mass.loft(f.rect(x - 0.23, x + 0.23, 0.57, 0.25),
+          f.rect(x - 0.5, x + 0.5, 1.12, 0.25), 43.72, 45.79, precast);
+        f.band(x - 0.59, x + 0.59, 45.79, 46.27, 1.23, paint[0]);
+        f.band(x - 0.35, x + 0.35, 46.27, 46.91, 1.12, lintel);
       }
     }
     const course = (base, high, d, tone) => {
@@ -447,8 +489,8 @@ function royster({ mass, brick, formwork }, ring, glass, decks) {
     };
     course(attic - 0.36, attic, 0.42, precast);
     course(attic, attic + 0.19, 0.55, lintel);
-    course(46.83, 47.09, 0.84, cornice);
-    course(47.09, 47.52, 1.16, paint[0]);
-    course(47.52, top, 1.31, lintel);
+    course(46.83, 47.09, 1.12, cornice);
+    course(47.09, 47.52, 1.52, paint[0]);
+    course(47.52, top, 1.73, lintel);
   });
 }

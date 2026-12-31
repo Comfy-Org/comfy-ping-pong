@@ -2245,15 +2245,22 @@ function civicWalk({ promenade, walks, downtown, borders, yellow, white, crossin
   const { ring } = buildings.find(b => b.id === 407402951);
   const { point, length } = edgeFrame(ring[6], ring[7]);
   const bay = length / 9;
+  // The south arcade opens one of the three end bays onto the garden.
+  const end = edgeFrame(ring[3], ring[4]);
+  const inner = end.point(2 * end.length / 3)[0];
   promenade.shape([[-163.7, 528.3], [-100, 525.9], [-100, 533], [-146.9, 533],
-    [-146.9, 604.5], [-135.6, 604.5], [-135.6, 636.2], [-156, 636.2], [-156, 594], [-163.7, 594]]);
+    [-146.9, 604.5], [inner, 604.5], [inner, 636.2], [-156, 636.2], [-156, 594], [-163.7, 594]]);
+  shadows.pad((ring[4][0] + inner) / 2, street, ring[4][1] - 8.5, end.length / 3, 17, 0, 1.3, 0.44);
   promenade.shape([[-214.1, 584], [-178.4, 582], [-178.4, 533], [-171, 531],
     [-171, 588.54], [-214.1, 589.22]]);
   const slabs = [];
   panels(slabs, [[-212.9, 586.06], [-196.1, 585.41], [-177.03, 585.87]], 2.47);
   for (const run of slabs) downtown.push({ ...run, promenade: true });
   for (let j = 0; j <= 9; j++) {
-    walks.ribbon([point(j * bay, -2.24), point(j * bay, 8.75)], j === 4 || j === 5 ? 0.52 : 0.28, false);
+    const garden = j === 1 || j === 2 || j === 7 || j === 8;
+    walks.ribbon([point(j * bay, -2.24), point(j * bay, garden ? 2.68 : 8.75)],
+      j === 4 || j === 5 ? 0.52 : 0.28, false);
+    if (garden) walks.ribbon([point(j * bay, 8.08), point(j * bay, 8.75)], 0.28, false);
   }
   // Two flanking gardens, with a full bay left open in front of
   // the entrance canopy. Keep the long through path clear of both.
@@ -2270,8 +2277,16 @@ function civicWalk({ promenade, walks, downtown, borders, yellow, white, crossin
       shadows.disc(x, street, z, 0.55, 0.92, 0.58);
     }
   }
-  turf.shape([[-154.37, 611.5], [-151.5, 608.63], [-140, 608.63],
-    [-140, 632.9], [-154.37, 632.9]]);
+  // Splay the court at both ends to open onto the diagonal approaches.
+  const court = [[-154.37, 611.5], [-151.5, 608.63], [-141.2, 608.63], [-140, 609.83],
+    [-140, 631.7], [-141.2, 632.9], [-151.5, 632.9], [-154.37, 630.03]];
+  turf.shape(court);
+  walks.ribbon([...court, court[0]], 0.34, false);
+  for (let j = 0; j < 13; j++) {
+    const z = 610.86 + 1.65 * j, h = 0.54 + 0.08 * Math.sin(j);
+    shrubs.add(new THREE.IcosahedronGeometry(1, 1).scale(0.92, h, 1.11), -141.4, street + h * 0.54, z, j);
+    shadows.disc(-141.4, street, z, 0.64, 1.08, 0.56);
+  }
   const [x, z] = point(length / 2, 1.45);
   shadows.pad(x, street, z, 3.35, 8.1, 0, 1.76, 0.52);
 
@@ -2375,7 +2390,20 @@ function brookeWalk(paths, avenues, kerbs, asphalt, mass, buildings) {
   asphalt.shape([west(0, -0.42), ...edge, west(lane.length, -0.42)]);
   kerbs.ribbon(edge, 0.53, false);
   banks(mass, borders, edge, 0, [-1]);
-  banks(mass, borders, [north, south], 7.5, [1]);
+  // Ease the gutter out of the traffic lane between the two ramps.
+  // Both ends meet the existing crosswalks at their original widths.
+  const taper = (s, direction) => Array.from({ length: 7 }, (_, i) =>
+    lane.point(s + direction * i, 3.75 + 0.36 * THREE.MathUtils.smoothstep(i, 0, 6)));
+  const east = [...taper(0, 1), ...taper(lane.length, -1).reverse()];
+  asphalt.shape([lane.point(0, 3.3), ...east, lane.point(lane.length, 3.3)]);
+  kerbs.ribbon(east, 0.52, false);
+  banks(mass, borders, east, 0, [1]);
+  stoneGutter(avenues.walks, east, -1);
+  for (const side of [-1, 1]) {
+    const stripe = d => [lane.point(1, side * d), lane.point(lane.length - 1, side * d)];
+    avenues.yellow.ribbon(stripe(0.135), 0.115, false);
+    avenues.white.ribbon(stripe(3.43), 0.14, false);
+  }
   for (let j = 0; j <= 3; j++) {
     const s = start + j * stall;
     const mark = west(s, 0.06);
