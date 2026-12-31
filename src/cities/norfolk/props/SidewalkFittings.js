@@ -10,7 +10,6 @@ export { northWalks } from './NorthWalks.js';
 export { westWalks } from './WestWalks.js';
 export { transitAprons } from '../landmarks/TransitCenter.js';
 export { transitCenter } from '../landmarks/TransitShelters.js';
-export { marketStreet } from '../MarketStreet.js';
 export { buildGreenBenches } from './GreenBenches.js';
 export { buildChryslerBenches } from './ChryslerFittings.js';
 // The median and facades share the warehouse bay and station entry layouts.
@@ -23,7 +22,6 @@ export { surfaceLots } from './SurfaceLots.js';
 export { parkInLots } from './SurfaceCars.js';
 export { boulevardBenches } from './BoulevardBenches.js';
 export { brambletonFittings } from './BrambletonFittings.js';
-export { memorialCourt } from './MemorialCourt.js';
 export { poseyCourts } from '../PoseyLane.js';
 export { granbyWalk } from './GranbyWalk.js';
 export { granbyFittings } from './GranbyFittings.js';

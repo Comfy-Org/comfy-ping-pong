@@ -12,7 +12,7 @@ import { STREET } from '../src/cities/norfolk/landmarks/Podium.js';
 import { Parts } from '../src/cities/norfolk/landmarks/parts.js';
 import { Flat, Massing } from '../src/cities/norfolk/geometry.js';
 import { Shadows } from '../src/cities/norfolk/Shadows.js';
-import { sidewalkSites } from '../src/cities/norfolk/props/BrambletonWalk.js';
+import { AvenueSlabs, sidewalkSites } from '../src/cities/norfolk/props/BrambletonWalk.js';
 import { casting, indexedCasting } from '../src/cities/norfolk/props/Casting.js';
 import { GreenPaving } from '../src/cities/norfolk/props/GreenPaving.js';
 import { marketDetails } from '../src/cities/norfolk/props/MarketCourt.js';
@@ -1490,6 +1490,61 @@ test('transit lanes compact independently of the two shelters and parked buses k
   assert.equal(chunks.get(island).group.visible, true);
   chunks.update(camera.position, view);
   assert.equal(chunks.get(island).group.visible, false);
+});
+
+test('Bank and Market share the court download and keep each paving run intact through tier changes', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group(), _laid: 28 }, mass = new Massing(), shadows = new Shadows();
+  const chunks = streetChunks(street, shadows, [], mass);
+  const id = 'downtown-paving', district = await chunks.prefetchId(id);
+  assert.equal(chunks.chunks.get(id).source, chunks.chunks.get('market-court').source);
+  const avenues = boulevards(plan, PLAZA), kerbs = new Flat(), roadway = new Flat();
+  const turf = new Flat(), shrubs = new Parts();
+  avenues.brambleton.plates = [];
+  district.greenPaving(avenues);
+  const court = await chunks.preloadId('market-court', { avenues, kerbs, roadway, turf, shrubs, drains: [] });
+  district.bankStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET });
+  district.memorialCourt(plan, avenues, mass, new Flat(), shrubs, shadows);
+  district.marketApproach(plan.roads, avenues, mass, kerbs, roadway, turf);
+  const slabs = new AvenueSlabs(avenues.downtown);
+  for (const border of avenues.borders) slabs.curbBorder(border);
+  for (const landing of avenues.landings) slabs.landing(landing);
+  for (const plate of court.plates) slabs.threshold(...plate);
+  assert.equal(chunks.get(id), undefined);
+  const { group } = await chunks.preloadId(id, slabs);
+  const { box } = isolateChunk(chunks, id);
+  assert.ok(box.containsBox(new Box3().setFromObject(group)));
+  assert.equal(group.renderOrder, -61);
+  const { attributes, index, drawRange } = group.geometry;
+  const gap = new Box3(new Vector3(124, -2, 524), new Vector3(136, 0, 536));
+  for (const [x, z] of [[65, 196], [247, 342], [44, 630]]) {
+    const view = new Box3(new Vector3(x - 6, -2, z - 6), new Vector3(x + 6, 0, z + 6));
+    chunks.update({ x, z }, gap, view);
+    assert.equal(group.visible, false);
+    const tiers = [];
+    for (const [height, tier] of [[0, 0], [90, 0], [94, 1], [230, 1], [234, 2], [210, 2], [205, 1], [65, 0]]) {
+      chunks.update({ x, y: STREET + height, z }, view);
+      assert.ok(group.visible && drawRange.count > 0 && drawRange.count < index.count);
+      const corners = index.array.slice(0, drawRange.count);
+      if (tiers[tier]) {
+        assert.deepEqual(corners, tiers[tier]);
+        continue;
+      }
+      tiers[tier] = corners;
+      assert.equal(corners.length, tiers[0].length);
+      // Computed face normals can contain either sign of zero. Match the
+      // corner search's numeric equality for every component, without rounding.
+      for (const [name, { array, itemSize }] of Object.entries(attributes)) {
+        for (const [i, corner] of corners.entries()) {
+          for (let j = 0; j < itemSize; j++) {
+            assert.ok(array[corner * itemSize + j] === array[tiers[0][i] * itemSize + j], name);
+          }
+        }
+      }
+    }
+    const [near, mid, far] = tiers.map(indices => new Set(indices).size);
+    assert.ok(near > mid && mid > far);
+  }
 });
 
 test('Market court installs once before sidewalk fittings and trims real sites for camera and sun', async () => {

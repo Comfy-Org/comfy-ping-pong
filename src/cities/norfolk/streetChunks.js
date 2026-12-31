@@ -73,6 +73,7 @@ function venueRanges(surfaces) {
   };
 }
 
+const loadMarket = () => import('./MarketDistrict.js');
 const loadGranby = () => import('./GranbyDistrict.js');
 const loadDowntown = () => import('./DowntownLandmarks.js');
 const loadBlocks = () => import('./DowntownBlocks.js');
@@ -205,6 +206,7 @@ export function streetChunks(street, shadows, benches, mass) {
       return tiers && group.isMesh ? staticMeshTiers(group) : { group };
     },
   });
+  const marketLayer = pavingLayer(loadMarket);
   const roadLayer = pavingLayer(() => import('./BoushDistrict.js'));
   const granbyLayer = pavingLayer(loadGranby);
   const walkLayer = pavingLayer(fittings.load);
@@ -214,7 +216,8 @@ export function streetChunks(street, shadows, benches, mass) {
   const walkTiers = { midAt: 80, farAt: 220, hysteresis: 12, returnHysteresis: 12 };
   // A road batch spans the map. Choose detail per visible stretch while
   // retaining a single ordered draw for the kerbs and one for the asphalt.
-  const roadRanges = { radius: 24, cap: 48, compact: true, rangeLOD: { ...walkTiers, includeHeight: true } };
+  const rangeLOD = { ...walkTiers, includeHeight: true };
+  const roadRanges = { radius: 24, cap: 48, compact: true, rangeLOD };
   const roadBounds = { minX: -740, maxX: 848, minZ: -1476, maxZ: 1070 };
   const courtLayer = pavingLayer(loadDowntown);
   const shelter = (id, bounds) => ({
@@ -236,7 +239,7 @@ export function streetChunks(street, shadows, benches, mass) {
       bounds: { minX: 246, maxX: 315, minZ: 332, maxZ: 430, minY: STREET, maxY: STREET + 1 },
       cullRanges: true,
       rangeSize: (_, court) => court.rangeSizes,
-      load: fittings.load,
+      load: loadMarket,
       build: ({ marketStreet }, { avenues, kerbs, roadway, turf, shrubs, drains }) => {
         const { plates, details } = marketStreet(plan, avenues, kerbs, roadway, mass,
           { turf, shrubs, shadows, street: STREET, drains });
@@ -283,6 +286,11 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     roadLayer('street-kerbs', 'kerbs', kerb, 1, roadBounds, roadRanges),
     roadLayer('street-asphalt', 'streets', asphalt, 1, roadBounds, roadRanges),
+    // Bank and Market contribute borders and landings to the downtown
+    // draw. Keep the recessed joints and trim each run at bends and gaps.
+    marketLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
+      { minX: -598, maxX: 593, minZ: -618, maxZ: 1082, minY: STREET - 0.01 },
+      { radius: 12, cap: 96, compact: true, rangeLOD }),
     // Wood and the east approaches share these paint layers with other
     // districts. Split the stripes at road bends and the bars by crossing.
     edgeLayer('dividing-lines', 'Dividing lines', yellow, 1,
