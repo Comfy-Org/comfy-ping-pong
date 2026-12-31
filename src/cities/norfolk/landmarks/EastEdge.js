@@ -8,24 +8,25 @@ import { churchCuts, cornerBeds, panelCount, panelWing, terraceCut, towerFrame, 
 import { churchTerrace, towerLanding } from './ChurchTerrace.js';
 import { airBank, apartmentCorner } from './EastRoofs.js';
 import {
-  courtWindow, workshopCourt, workshopFront, workshopMonitor, workshopWindow,
+  workshopCourt, workshopFront, workshopMonitor, workshopWindow,
 } from './EastWorkshop.js';
 import { edgeFrame } from './Frontage.js';
 import { kindredFootprint, kindredElevation, originDeck } from './Kindred.js';
 import { lincolnRows } from './LincolnRows.js';
 import { displayFrame, marinerLight } from './MarinerCorner.js';
 import {
-  displayBay, marinerBays, marinerEntry, marinerLayout, pairedSills, returnBands, shopCount, woodParapet,
+  displayBay, marinerBays, marinerEntry, marinerLayout, returnBands, shopCount, woodParapet,
 } from './MarinerShops.js';
 import { originCourt, originPlant } from './OriginCourt.js';
 import {
   clerestory, postalBays, postalDocks, postalEnd, postalFront, postalPlinth, postalReturn, serviceCourt,
 } from './PostalHall.js';
 import { roofSheets } from './parts.js';
-import { around, brickFace, canopy, face, lights, sash, storefront } from './StreetFront.js';
+import { around, brickFace, canopy, face, lights, storefront } from './StreetFront.js';
 import { stJohns } from './StJohns.js';
 import { originStair, woodCorner } from './WoodCorner.js';
 import { chapelFront, chapelRoof, chapelWindows } from './WoodChapel.js';
+import { woodGuard, woodYard } from './WoodYard.js';
 import { eastRow, rowLayout, youngTerrace } from './YoungTerrace.js';
 
 const { masonry, cornice, lintel, roofs, slate, precast, patina, bronze } = FRONTAGE;
@@ -241,18 +242,6 @@ function woodCrown({ mass, brick }, { band, rect, point }, x, top, peaked, tone)
   }
 }
 
-// A shallow Juliet rail fits between the two brick jambs. Return
-// the top rail to the wall, leaving the divided transom unobstructed.
-function woodGuard({ band, panel }, l, r, y) {
-  band(l - 0.09, r + 0.09, y - 0.15, y, 0.39, precast, -0.24);
-  for (const h of [y + 0.11, y + 1.04]) band(l, r, h, h + 0.068, 0.34, lintel, 0.269);
-  for (const u of [l, r]) {
-    band(u - 0.034, u + 0.034, y, y + 1.108, 0.34, lintel, 0.269);
-    band(u - 0.034, u + 0.034, y + 1.04, y + 1.108, 0.269, lintel);
-  }
-  for (let u = l + 0.15; u < r - 0.08; u += 0.15) panel(u - 0.016, u + 0.016, y + 0.17, y + 1.05, lintel, 0.31);
-}
-
 function woodFront(shops, glass, f, i, top) {
   const { mass, brick } = shops, { length: w, point, band } = f;
   const cuts = [], n = shopCount(w), pitch = w / n;
@@ -312,48 +301,18 @@ function woodFront(shops, glass, f, i, top) {
   return cuts;
 }
 
-// Follow the two shallow returns on the service court. Mitre the
-// concrete splash strip and its low curb together, clear of the path.
-function woodCourtEdge(mass, ring) {
-  const runs = ring.slice(0, 5).map(([x, z], i) => {
-    const [u, v] = ring[i + 1];
-    return { ...edgeFrame(ring[i], ring[i + 1]), angle: Math.atan2(v - z, u - x) };
-  });
-  const joints = [0, ...runs.slice(1).map(({ angle }, i) => Math.tan((angle - runs[i].angle) / 2)), 0];
-  runs.forEach(({ length, point }, i) => {
-    const left = d => point(-joints[i] * d, d);
-    const right = d => point(length + joints[i + 1] * d, d);
-    const strip = (a, b, top, tone) => mass.block([left(b), right(b), right(a), left(a)],
-      { top, tone, edges: false });
-    strip(0, 0.36, 0.075, cornice);
-    strip(0.36, 0.51, 0.15, precast);
-  });
-}
-
 function woodShops(shops, { glass, decks }, ring) {
-  const top = 10.87, insets = {};
+  const top = 10.87, insets = woodYard(shops, glass, ring, top);
   woodParapet(shops.mass, shops.brick, ring, top);
-  woodCourtEdge(shops.mass, ring);
   const wall = face(shops.mass, ring[10], ring[11]);
   for (const x of [6, 28]) airBank(shops.mass, wall, x, 4.4, top + 0.024, 2);
   for (const i of [5, 6, 8, 10, 11]) {
     const f = face(shops.mass, ring[i], ring[(i + 1) % ring.length]);
     insets[i] = woodFront(shops, glass, f, i, top);
   }
-  shell(shops, decks, ring, top, masonry[2], 10, (f, i) => {
-    const { length: w, band } = f;
-    if (w < 3.6) return;
-    const n = shopCount(w), pitch = w / n;
-    for (let j = 0; j < n; j++) {
-      const x = (j + 0.5) * pitch;
-      courtWindow(glass, f, x, pitch, j, true);
-      for (const y of [4.73, 7.87]) {
-        pairedSills(f, x, pitch, y, true);
-        for (const s of [-1, 1]) sash(glass, f, x + s * pitch * 0.206, pitch * 0.264, y, y + 1.97, i + j);
-      }
-    }
-    band(0, w, 3.99, 4.21, 0.23, lintel);
-  }, { insets, hasParapet: i => i >= 5 && i <= 9 });
+  shell(shops, decks, ring, top, masonry[2], 10, () => {}, {
+    insets, hasParapet: i => i >= 4 && i <= 9,
+  });
 }
 
 function chapel({ mass, brick }, { decks, glass }, ring) {
