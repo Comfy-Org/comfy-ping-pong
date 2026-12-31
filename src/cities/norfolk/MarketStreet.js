@@ -355,12 +355,16 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   const shade = [[256, 353.8], [256, 361.4], [273.32, 368.22], [282.02, 376.82],
     [265.81, 380.41], [268.67, 386.2], [277.78, 394.18], [269.52, 419.08]];
   shade.forEach((at, i) => trees.push({ id: -69110 - i, at, size: 0.86 + 0.08 * (i % 3), clearance: 3.28 }));
-  for (const [a, b] of [
-    [[253.43, 348.3], [253.7, 363.93]], [[255, 364.1], [261.17, 364.1]],
+  // Run each bed with the flowering edge towards the walk. Pull
+  // the short return back from the rounded corner by the shop apron.
+  const hedgerows = [
+    [[253.43, 348.3], [253.7, 363.93]], [[255.22, 364.08], [260.48, 363.72]],
     [[269.18, 368.95], [279.41, 380.58]], [[281, 381.29], [284.19, 382.96]],
-    [[263.07, 376.19], [263.08, 385.67]], [[280.38, 389.8], [276.54, 398.53]],
-    [[268.5, 417.31], [268.52, 422.61]],
-  ]) planting(garden, a, b, 0.72);
+    [[263.07, 376.19], [263.08, 385.67]],
+    // Leave the stone tree wells exposed on the two narrow lawns.
+    [[276.54, 398.53], [277.68, 395.93]], [[279, 392.93], [280.38, 389.8]],
+    [[268.5, 420.52], [268.52, 422.61]],
+  ];
 
   // Finish the median before the Rotunda turn. Round both noses
   // in the same plane as the two carriageways.
@@ -465,5 +469,5 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   grass.shape([[319.46, 398.16], [326.16, 401.17], [322.41, 412.87], [315.47, 412.05]]);
   marketCrossing(avenues, path, plates, mass, refuge);
   const arcade = buildings.find(b => b.id === 722606829);
-  return { plates, details: marketDetails(mass, shade, shopAprons, garden, arcade, hedge) };
+  return { plates, details: marketDetails(mass, shade, shopAprons, garden, arcade, hedge, hedgerows) };
 }
