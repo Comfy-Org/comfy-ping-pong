@@ -6,6 +6,42 @@ const { masonry, tires, silver, recess, slate, cornice, roofs, theatreBlock } = 
 // Warm red running bond on the entire base, including the returns.
 export const drumBrick = masonry[0];
 
+// Recess the paved strips and their iron screens between the brick
+// returns. The adjoining entrance and the continuous walk stay open.
+export function windowCourt(mass, bricks, { length: w, point, rect, band }, depth, scale) {
+  const back = 0.35 - depth;
+  band(0.12, w - 0.12, 0, 0.094, 0.38, recess, back);
+  const pitch = (w - 0.26) / 4;
+  for (let i = 0; i < 4; i++) {
+    const l = 0.13 + pitch * i;
+    mass.loft(rect(l, l + pitch, 0.38, back), rect(l + 0.009, l + pitch - 0.009, 0.36, back),
+      0.094, 0.122, roofs[1], { cap: true });
+  }
+  // Bond the short pier returns to the front face and overhang the
+  // coping on all four sides. The top rail dies into the end bricks.
+  const end = 0.51;
+  for (const mid of [0.29, w - 0.29]) {
+    const l = mid - 0.22, r = mid + 0.22;
+    band(l, r, 0, 1.69, 0.45, drumBrick, 0.01);
+    const outline = rect(l, r, 0.45, 0.01);
+    for (const [i, a] of outline.entries()) {
+      brickFace(bricks, a, outline[(i + 1) % 4], 1.69, drumBrick, 0, { scale });
+    }
+    const cap = rect(l - 0.044, r + 0.044, 0.494, -0.034);
+    band(l - 0.044, r + 0.044, 1.69, 1.751, 0.494, cornice, -0.034);
+    mass.loft(cap, rect(l, r, 0.45, 0.01), 1.751, 1.785, roofs[2], { cap: true });
+  }
+  band(w / 2 - 0.038, w / 2 + 0.038, 0.122, 1.648, 0.328, tires, 0.252);
+  for (const y of [0.238, 1.372, 1.535]) band(end, w - end, y, y + 0.042, 0.314, tires, 0.266);
+  const run = w / 2 - end, count = Math.round(run / 0.134);
+  for (const side of [-1, 1]) {
+    for (let j = 1; j < count; j++) {
+      const t = w / 2 + side * run * j / count;
+      band(t - 0.012, t + 0.012, 0.184, 1.631, 0.302, tires, 0.278);
+    }
+  }
+}
+
 // The threshold is a straight chord behind a curved walk. Start each
 // concrete panel under a door stile and ease it down to the walk, leaving
 // a narrow recessed joint between pours. Keep the metal saddles exposed.
