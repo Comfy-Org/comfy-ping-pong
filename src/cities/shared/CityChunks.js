@@ -61,6 +61,9 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * order and supports shadow casters without rewriting indices. Use only
  * with plain render hooks and a fixed material (wrapped in a one-item array).
  * Nested LOD objects retain control of their own levels and draw windows.
+ * For scattered opaque casters, cullRanges: 'compactUnion' keeps one
+ * ordered index for both passes. Upload changes when either frustum moves.
+ * Use on modest batches where the union is sparse enough to draw twice.
  * For scattered cameraOnly layers, cullRanges: 'compact' skips interior
  * gaps too. It trades a dynamic index buffer for fewer submitted primitives.
  * For these compact draws, rangeLOD: { midAt: 80, farAt: 220 } reuses exact
@@ -147,7 +150,7 @@ export class CityChunks {
       instanceLOD, perPass: cullInstances === 'perPass' || cullInstances === 'separate',
       separate: cullInstances === 'separate', instances: cullInstances || instanceLOD ? new Map() : null,
       ranges: cullRanges ? new Map() : null, rangeLOD, rangeSize, rangePadding,
-      compact: cullRanges === 'compact', paged: cullRanges === 'paged',
+      compact: cullRanges === 'compact' || cullRanges === 'compactUnion', paged: cullRanges === 'paged',
       rangeFilter: typeof cullRanges === 'function' ? cullRanges : null,
       cameraPlane: 0, inCamera: undefined, shadowPlane: 0, sunRevision: undefined, inSun: false,
       inRange: undefined, visible: true, shown: proxy });

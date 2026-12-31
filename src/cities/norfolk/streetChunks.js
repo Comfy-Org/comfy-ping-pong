@@ -242,6 +242,9 @@ export function streetChunks(street, shadows, benches, mass) {
   // Plates and tree guards have thousands of faces apiece. Keep the
   // camera-only instances out of the sun draw across these long avenues.
   const avenueFittings = { ...fittings, cullInstances: 'separate' };
+  // Bring in the closer casting tiers for the north crossing plates
+  // and Brambleton guards, retaining each fitting's search limit.
+  const crossingFittings = { load: fittings.load, ...filteredProps(castingRows, fittingLimit) };
   const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, compact, rangeLOD, pack }) => ({
     id, load, bounds: { minY: y, maxY: y, ...bounds },
     cameraOnly: true, rangeLOD, cullRanges: compact ? 'compact' : true,
@@ -567,7 +570,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'downtown-sidewalks',
       bounds: { minX: -610, maxX: 610, minZ: -630, maxZ: 900, minY: STREET - 0.1, maxY: STREET + 0.1 },
-      ...avenueFittings,
+      ...crossingFittings,
       build: ({ downtownFittings }) => downtownFittings(street._sidewalkSites.downtown),
     },
     // Cull the Brambleton kerbs and tree wells together, independently
@@ -575,7 +578,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'brambleton-fittings',
       bounds: { minX: -435, maxX: 435, minZ: -270, maxZ: 42, minY: STREET - 0.1, maxY: STREET + 1.2 },
-      ...avenueFittings,
+      ...crossingFittings,
       build: ({ brambletonFittings }) => brambletonFittings(street._sidewalkSites.brambleton),
     },
     // A narrow strip from the first bollards to the last tree grate.
@@ -678,13 +681,12 @@ export function streetChunks(street, shadows, benches, mass) {
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
       load: loadScope,
     },
-    // Include the blocks beyond the walking grid and the waterfront returns.
+    // Boush and the terminal join the shared roof and brick draws. Pack
+    // the visible bays and shadow casters together in footprint order.
     buildingSurface('roof-decks', 'St Pauls and MacArthur roof decks', roofDeck,
-      { minX: -660, maxX: 620, minZ: -640, maxZ: 960, minY: -2, maxY: 100 }),
-    // Granby and the east blocks now share the brick draw. Skip long
-    // gaps in the middle of the index for both the camera and the sun.
+      { minX: -660, maxX: 620, minZ: -640, maxZ: 960, minY: -2, maxY: 100 }, 16, loadBlocks, 'compactUnion'),
     buildingSurface('downtown-masonry', 'Downtown street masonry', streetBrick,
-      { minX: -660, maxX: 620, minZ: -640, maxZ: 1080, minY: -2, maxY: 100 }, 8, loadBlocks, 'paged'),
+      { minX: -660, maxX: 620, minZ: -640, maxZ: 1080, minY: -2, maxY: 100 }, 8, loadBlocks, 'compactUnion'),
     buildingSurface('monticello-limestone', 'Monticello limestone', courtLimestone,
       { minX: -340, maxX: 80, minZ: -90, maxZ: 940, minY: -2, maxY: 90 }, 24),
     buildingSurface('warehouse-masonry', 'Monticello warehouse masonry', limewash,

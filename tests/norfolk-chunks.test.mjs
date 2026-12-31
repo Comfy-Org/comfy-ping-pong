@@ -62,7 +62,7 @@ test('downtown crossing plates share one batch with independently culled camera 
   const slice = x => new Box3(new Vector3(x - 1, -4, -2), new Vector3(x + 1, 2, 2));
   const near = plates.geometry, [, , far, distant] = levelsThrough(near, 3);
   assert.notEqual(far, distant);
-  for (const [x, expected] of [[0, near], [234, far], [332, far], [334, distant], [298, distant], [296, far]]) {
+  for (const [x, expected] of [[0, near], [94, far], [172, far], [174, distant], [138, distant], [136, far]]) {
     chunks.update({ x, z: 0 }, slice(0));
     assert.equal(plates.geometry, expected);
   }
@@ -135,7 +135,7 @@ test('Brambleton kerbs and tree fittings cull by site and keep the distant retur
   assert.ok(Math.abs(matrix.elements[0] + 1.481) < 1e-6);
   const west = slice(-425, 36), near = open.geometry, distant = levelsThrough(near, 3)[3];
   assert.notEqual(near, distant);
-  for (const [distance, expected] of [[0, near], [330, near], [334, distant], [298, distant], [294, near]]) {
+  for (const [distance, expected] of [[0, near], [170, near], [174, distant], [138, distant], [134, near]]) {
     chunks.update({ x: -425 + distance, z: 36 }, west);
     assert.equal(open.count, 1);
     assert.equal(open.geometry, expected);
@@ -445,15 +445,18 @@ test('edge blocks share one roof and one masonry draw while culling each block s
   for (const [id, mesh] of [[roof, roofs.group], [masonry, walls.group]]) {
     assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(mesh)));
     const { drawRange, index } = mesh.geometry;
+    const full = index.array.slice();
     chunks.update(position, first);
     assert.ok(mesh.visible && drawRange.start === 0);
     const count = drawRange.count;
     assert.ok(count > 0 && count < index.count);
     chunks.update(position, last);
-    assert.ok(mesh.visible && drawRange.start >= count);
+    assert.ok(mesh.visible && drawRange.count > 0);
+    assert.deepEqual(index.array.subarray(drawRange.start, drawRange.start + drawRange.count), full.subarray(count));
     chunks.update(position, first, last);
     assert.equal(drawRange.start, 0);
     assert.equal(drawRange.count, index.count);
+    assert.deepEqual(index.array, full);
   }
 });
 
