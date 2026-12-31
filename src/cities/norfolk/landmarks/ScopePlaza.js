@@ -313,7 +313,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   const point = arena && ((i, d) => [arena.centre.x + (arena.reach + d) * Math.cos(i * TAU / 144),
     arena.centre.z + (arena.reach + d) * Math.sin(i * TAU / 144)]);
   const trim = new Parts();
-  const paving = terracePaving(x, z, w, d, flagsZ, shadows, point, trim);
+  const paving = terracePaving(x, z, w, d, flagsZ, shadows, point, trim, terrace.stone);
   exhibitionApron(paving);
   garageVerge(paving, point);
   if (arena) {

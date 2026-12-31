@@ -314,22 +314,103 @@ export function flagWalk({ brick, slabs, seams }, shadows, x, edge, width, flags
 
 const drainCount = half => Math.round(2 * half / (4 * SLAB));
 
-// Flush slot drain in the stone edging. Each run owns its first corner,
-// so neither the grilles nor their contact shadows double up at a turn.
-function poolDrain(x, z, a, b, slabs, seams, shadows) {
+// Only the top and the bevel of each stone show above the joint bed.
+// Map the grain inside the texture's scored edge: these joints are cut
+// in the geometry, including the re-entrant corners of the four keys.
+function drainStone(outline) {
+  const bed = outline(0), face = outline(0.007);
+  const triangles = THREE.ShapeUtils.triangulateShape(face.map(p => new THREE.Vector2(...p)), []);
+  const positions = [], uv = [];
+  const vertex = ([u, v], y) => {
+    positions.push(u, y, v);
+    uv.push(0.06 + u / 1.65, 0.08 + v * 2);
+  };
+  for (const [a, b, c] of triangles) {
+    for (const j of [a, c, b]) vertex(face[j], 0.009);
+  }
+  for (let i = 0; i < bed.length; i++) {
+    const j = (i + 1) % bed.length;
+    vertex(bed[i], 0); vertex(face[i], 0.009); vertex(face[j], 0.009);
+    vertex(bed[i], 0); vertex(face[j], 0.009); vertex(bed[j], 0);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+const KEY_RADIUS = 0.38;
+
+// A clipped collar picks up the octagonal inlays on the hall walk.
+// The four stone keys leave a continuous dark slot under the bronze
+// frame. Seat the crossbars below the lip with a spine down the centre.
+function poolInlet(x, z, turn, key, { stone, trim, seams, shadows }) {
+  const rim = d => octagon(0, 0, KEY_RADIUS + d, 0.19 + d * (2 - Math.SQRT2));
+  seams.shape(octagon(x, z, KEY_RADIUS, 0.19));
+  shadows.patch(x, 0, z, turn, [[rim(-0.014), 0], [rim(0), 0.34], [rim(0.048), 0]], 0.002);
+  for (let i = 0; i < 4; i++) {
+    const angle = turn + i * Math.PI / 2;
+    stone.add(key.clone(), x, 0, z, angle);
+    // Each rail owns one corner of the rebate.
+    trim.pier(x, z, angle, [[0, 0.276, 0.024, 0.012, 0.138],
+      [0.008, 0.276, 0.024, 0.012, 0.138], [0.011, 0.27, 0.018, 0.012, 0.138]]);
+  }
+  trim.box(0.018, 0.008, 0.252, x, 0, z, turn);
+  for (let j = -3; j <= 3; j++) {
+    const d = j * 0.036;
+    trim.box(0.252, 0.009, 0.015, x + Math.sin(turn) * d, 0, z + Math.cos(turn) * d, turn);
+  }
+  const square = r => [[-r, -r], [r, -r], [r, r], [-r, r]];
+  shadows.patch(x, 0, z, turn, [[square(0.126), 0.77], [square(0.15), 0.58],
+    [square(0.18), 0]], 0.003);
+}
+
+// Each side owns its first corner. Divide the distance between the
+// collars into four equal pairs of flags, with a narrow open slot.
+function poolDrain(x, z, a, b, parts) {
+  const { stone, seams, shadows } = parts;
+  const key = drainStone(inset => {
+    const gap = 0.015 + inset, bore = 0.154 + inset;
+    const r = KEY_RADIUS - inset, h = 0.19 - inset * (Math.SQRT2 - 1);
+    return [[bore, bore], [bore, gap], [r, gap], [r, h], [h, r], [gap, r], [gap, bore]];
+  });
   for (let side = 0; side < 4; side++) {
     const turn = -side * Math.PI / 2;
     const c = Math.cos(turn), s = Math.sin(turn);
     const half = side % 2 ? b : a, radius = side % 2 ? a : b;
     const at = (u, v) => [x + c * u + s * (v - radius), z - s * u + c * (v - radius)];
-    slabs.ribbon([at(-half - 0.19, 0), at(half - 0.19, 0)], 0.38, false);
-    // Four slabs between inlets. Divide the full side into equal bays
-    // so the short and long runs both meet a full square at the corner.
     const bays = drainCount(half), bay = 2 * half / bays;
+    const length = bay - 2 * KEY_RADIUS, pitch = length / 4;
+    const flag = drainStone(inset => {
+      const l = 0.007 + inset, r = pitch - l, near = 0.015 + inset, far = 0.19 - inset;
+      return [[l, near], [r, near], [r, far], [l, far]];
+    });
     for (let i = 0; i < bays; i++) {
-      const u = i * bay - half;
-      if (i) seams.ribbon([at(u, 0.19), at(u, 0.59)], 0.023, false);
-      drainBay(at, u, bay, 4, turn, seams, shadows);
+      const u = i * bay - half, start = u + KEY_RADIUS;
+      poolInlet(...at(u, 0), turn, key, parts);
+      if (i) seams.ribbon([at(u, KEY_RADIUS), at(u, 0.59)], 0.023, false);
+      seams.ribbon([at(start, 0), at(start + length, 0)], 0.38, false);
+      for (let j = 0; j < 4; j++) {
+        const [ax, az] = at(start + j * pitch, 0);
+        const [bx, bz] = at(start + (j + 1) * pitch, 0);
+        stone.add(flag.clone(), ax, 0, az, turn);
+        stone.add(flag.clone(), bx, 0, bz, turn + Math.PI);
+        // Keep the short cross joints legible at a grazing angle.
+        // Shade the cut faces, fading out on the shoulders of the bevel.
+        if (j) {
+          const joint = (w, h) => [[-w, -h], [w, -h], [w, h], [-w, h]];
+          shadows.patch(ax, 0, az, turn, [[joint(0.007, 0.18), 0.53],
+            [joint(0.016, 0.186), 0.25], [joint(0.024, 0.19), 0]], 0.01);
+        }
+      }
+      const [mx, mz] = at(u + bay / 2, 0);
+      const strip = d => {
+        const l = length / 2 - (0.223 - d) * 0.05;
+        return [[-l, -d], [l, -d], [l, d], [-l, d]];
+      };
+      shadows.patch(mx, 0, mz, turn, [[strip(0.015), 0.67], [strip(0.045), 0],
+        [strip(0.176), 0], [strip(0.19), 0.24], [strip(0.223), 0]], 0.002);
     }
   }
 }
@@ -509,10 +590,12 @@ function terraceFields(x, z, a, b, flagsZ, paving, shadows, trim) {
     brick.ribbon([p, q], 0.22, false);
     seams.ribbon([p, q], 0.027, false);
   };
-  const west = x - a - 0.19, east = x + a + 0.19;
-  const north = z - b - 0.19, south = z + b + 0.19;
+  // Measure from the grille centres so the transverse slots meet
+  // the paving joints even at the four turns.
+  const west = x - a, east = x + a, north = z - b, south = z + b;
   const aisles = [32 - SEAT_PITCH / 2, 32 + SEAT_PITCH / 2];
-  const rows = Array.from({ length: 6 }, (_, i) => north + (south - north) * i / 5);
+  const runs = drainCount(b);
+  const rows = Array.from({ length: runs + 1 }, (_, i) => north + 2 * b * i / runs);
   stairCourt(west, rows, paving, shadows, trim);
   for (const [i, t] of rows.entries()) {
     if (i < 2) {
@@ -529,8 +612,9 @@ function terraceFields(x, z, a, b, flagsZ, paving, shadows, trim) {
   for (const u of [(east + 20) / 2, 20]) line([u, north], [u, south]);
   for (const u of aisles) aisleCourse(u, rows.slice(2), paving, shadows);
   // Return the short panels into the line of flag sockets.
-  for (let i = 0; i <= 7; i++) {
-    const u = west + (east - west) * i / 7;
+  const count = drainCount(a);
+  for (let i = 0; i <= count; i++) {
+    const u = west + 2 * a * i / count;
     line([u, south], [u, flagsZ - 0.81]);
   }
 }
@@ -561,7 +645,7 @@ function poolWalk({ brick, slabs, seams }, shadows, trim, point, x, north, half)
   const garage = edgeFrame(PLAZA.ring[17], PLAZA.ring[18]);
   const endVerge = garage.point(garage.length - .13, -1.85);
   const verge = t => corner.map((v, k) => THREE.MathUtils.lerp(v, endVerge[k], t));
-  const east = x + half + .19;
+  const east = x + half;
   const extension = [
     [point(27, 2.42), [(east + 20) / 2, north]],
     [point(25, 2.42), [20, north]],
@@ -649,7 +733,7 @@ export function westTerrace(ring, point, { brick, slabs, seams }) {
   }
 }
 
-export function terracePaving(x, z, w, d, flagsZ, shadows, point, trim) {
+export function terracePaving(x, z, w, d, flagsZ, shadows, point, trim, stone) {
   const brick = new Flat(), slabs = new Flat(), seams = new Flat();
   const rect = extra => {
     const a = w / 2 + extra, b = d / 2 + extra;
@@ -658,9 +742,9 @@ export function terracePaving(x, z, w, d, flagsZ, shadows, point, trim) {
   const apron = POOL_APRON + 0.59;
   brick.shape(rect(apron), [rect(POOL_APRON - 0.03)]);
   terraceFields(x, z, w / 2 + apron, d / 2 + apron, flagsZ, { brick, slabs, seams }, shadows, trim);
-  poolDrain(x, z, w / 2 + apron, d / 2 + apron, slabs, seams, shadows);
+  poolDrain(x, z, w / 2 + apron, d / 2 + apron, { stone, trim, seams, shadows });
   const line = (flat, a, b, width) => flat.ribbon([a, b], width, false);
-  if (point) poolWalk({ brick, slabs, seams }, shadows, trim, point, x, z - d / 2 - apron - 0.19, w / 2 + apron);
+  if (point) poolWalk({ brick, slabs, seams }, shadows, trim, point, x, z - d / 2 - apron, w / 2 + apron);
   upperLanding(brick, slabs, seams, shadows, trim);
   hallDrain({ brick, slabs, seams }, shadows);
   const span = FLAG_COUNT * FLAG_SPACING;
