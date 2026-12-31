@@ -210,7 +210,8 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   const { index, attributes, drawRange } = source;
   const position = attributes.position;
   const start = drawRange.start;
-  const end = Math.min(start + drawRange.count, index ? index.count : position.count);
+  const capacity = index ? index.count : position.count;
+  const end = Math.min(start + drawRange.count, capacity);
   const stride = mesh.isPoints ? 1 : mesh.isLineSegments ? 2 : 3;
   const uneven = Array.isArray(size);
   const step = (uneven ? size[0] : size) * stride;
@@ -350,8 +351,8 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   }
   function beforeDraw(renderer, scene, camera, geometry, material, group) {
     if (!watched?.camera || camera !== watched.camera) return;
-    if (pages && group) trimPage(group, watched.view);
-    else trim(watched.view, firstInView, lastInView);
+    if (pages && group) trimPage(renderer, group, watched.view);
+    else trim(renderer, watched.view, firstInView, lastInView);
   }
   function afterDraw(renderer, scene, camera) {
     if (watched?.camera && camera === watched.camera) draw(lo, hi);
@@ -359,8 +360,8 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   function beforeShadow(renderer, object, camera, lightCamera, geometry, material, group) {
     if (!watched?.isSunDraw(camera, lightCamera)) return;
     const frustum = watched.sun.getFrustum();
-    if (pages && group) trimPage(group, frustum);
-    else trim(frustum);
+    if (pages && group) trimPage(renderer, group, frustum);
+    else trim(renderer, frustum);
   }
   function afterShadow(renderer, object, camera, lightCamera) {
     if (watched?.isSunDraw(camera, lightCamera)) draw(lo, hi);
@@ -422,13 +423,10 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
       page.count = boundary(last) - page.start;
     }
   }
-  function trimPage(page, frustum) {
+  function trimPage(renderer, page, frustum) {
     const first = seek(page.first, page.last, 1, frustum, null);
     if (first === page.last) {
-      // WebGL still submits a zero-length draw at a group's own edge.
-      // Put the empty window outside the group when another page exists.
-      const edge = page.first === lo ? hi : lo;
-      return draw(edge, edge);
+      return emptyDraw(renderer, page.first === lo ? hi : lo);
     }
     draw(first, seek(page.last - 1, first, -1, frustum, null) + 1);
   }
@@ -439,14 +437,14 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     lo = seek(0, empty ? boxes.length : first, 1, frustum, null);
     hi = lo === boxes.length ? lo : seek(boxes.length - 1, empty ? lo : last - 1, -1, frustum, null) + 1;
   }
-  function trim(frustum, startHit, endHit) {
+  function trim(renderer, frustum, startHit, endHit) {
     if (startHit && endHit) return;
     // Three can move the light after the scene update. Only use a saved
     // shadow cut when the live planes still match the union's snapshot.
     const cacheCamera = preparedView && frustum === preparedView;
-    if (cacheCamera && cameraLo !== undefined) return drawCut(cameraLo, cameraHi);
+    if (cacheCamera && cameraLo !== undefined) return drawCut(renderer, cameraLo, cameraHi);
     const cacheSun = preparedView && !cacheCamera && watched.visibilityRevision === preparedRevision;
-    if (cacheSun && sunLo !== undefined && watched.matchesSun(frustum)) return drawCut(sunLo, sunHi);
+    if (cacheSun && sunLo !== undefined && watched.matchesSun(frustum)) return drawCut(renderer, sunLo, sunHi);
     const first = seek(lo, hi, 1, frustum, null, startHit);
     const last = first === hi ? hi : seek(hi - 1, first, -1, frustum, null, endHit) + 1;
     if (cacheCamera) {
@@ -458,11 +456,17 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
       sunHi = last;
       sunRevision = watched.sunRevision;
     }
-    draw(first, last);
+    drawCut(renderer, first, last);
   }
-  function drawCut(first, last) {
-    // An empty cut starts at the end of the current union.
-    if (first === last) draw(hi, hi);
+  function emptyDraw(renderer, edge) {
+    // Three's WebGL renderer submits a zero-length draw at the buffer
+    // edge. A window strictly beyond the buffer has no intersection, so
+    // it returns before binding attributes or issuing a draw. The union
+    // is restored after the pass, including for a single clipped page.
+    setWindow(geometry, renderer?.isWebGLRenderer ? capacity + 1 : boundary(edge), 0);
+  }
+  function drawCut(renderer, first, last) {
+    if (first === last) emptyDraw(renderer, hi);
     else draw(first, last);
   }
   function draw(lo, hi) {
