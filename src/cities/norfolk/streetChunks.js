@@ -133,9 +133,9 @@ function packPanels(group) {
 
 // Collect in footprint order across all districts. Split at gaps between
 // blocks and cap dense runs without adding a draw per facade.
-function buildingSurface(id, name, material, bounds, radius = 16, load = loadBlocks, cullRanges = true) {
+function buildingSurface(id, name, material, bounds, radius = 16, load = loadBlocks) {
   return {
-    id, bounds, load, cullRanges,
+    id, bounds, load, cullRanges: 'compactUnion',
     rangeSize: meshTriangleRanges(radius, 24),
     build: (_, parts) => {
       if (parts.empty) return { group: new Group() };
@@ -263,13 +263,11 @@ export function streetChunks(street, shadows, benches, mass) {
   const roadLayer = pavingLayer(loadRoads);
   const granbyLayer = pavingLayer(loadGranby);
   const walkLayer = pavingLayer(fittings.load);
-  // A road batch spans the map. Choose detail per visible stretch while
-  // retaining a single ordered draw for the kerbs and one for the asphalt.
   const rangeLOD = propLOD.instanceLOD;
-  const roadRanges = { radius: 12, cap: 24, rangeLOD };
-  // The courts feed several citywide layers. Limit each stretch to the
-  // width of a small crossing and keep its own tier through camera turns.
+  // Keep the road and walk tiers aligned. Kerbs and asphalt span wider
+  // bends, so preserve their longer runs for corner reuse.
   const walkRanges = { radius: 6, cap: 24, rangeLOD: { ...rangeLOD, midAt: 48, farAt: 128 } };
+  const roadRanges = { ...walkRanges, radius: 12 };
   const crossingRanges = { ...walkRanges, radius: 4, cap: 12 };
   // Paired paint triangles share their corners even at street level.
   // Pack once instead of remapping thousands of stripes on camera moves.
@@ -453,7 +451,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'monticello-platform',
       bounds: { minX: -98, maxX: -65, minZ: 142, maxZ: 282, minY: -2, maxY: 9 },
       ...stationProps,
-      cullRanges: true,
+      cullRanges: 'compactUnion',
       rangeSize: ({ material, geometry }) => material === aluminium()
         ? nearbyTriangleRanges(geometry.attributes.position.array, 1.5, 24) : 12,
       load: fittings.load,
@@ -681,9 +679,9 @@ export function streetChunks(street, shadows, benches, mass) {
     // Boush and the terminal join the shared roof and brick draws. Pack
     // the visible bays and shadow casters together in footprint order.
     buildingSurface('roof-decks', 'St Pauls and MacArthur roof decks', roofDeck,
-      { minX: -660, maxX: 620, minZ: -640, maxZ: 960, minY: -2, maxY: 100 }, 16, loadBlocks, 'compactUnion'),
+      { minX: -660, maxX: 620, minZ: -640, maxZ: 960, minY: -2, maxY: 100 }),
     buildingSurface('downtown-masonry', 'Downtown street masonry', streetBrick,
-      { minX: -660, maxX: 620, minZ: -640, maxZ: 1080, minY: -2, maxY: 100 }, 8, loadBlocks, 'compactUnion'),
+      { minX: -660, maxX: 620, minZ: -640, maxZ: 1080, minY: -2, maxY: 100 }, 8),
     buildingSurface('monticello-limestone', 'Monticello limestone', courtLimestone,
       { minX: -340, maxX: 80, minZ: -90, maxZ: 940, minY: -2, maxY: 90 }, 24),
     buildingSurface('warehouse-masonry', 'Monticello warehouse masonry', limewash,
@@ -812,12 +810,14 @@ export function streetChunks(street, shadows, benches, mass) {
       bounds: WALK,
       ...unindexedProps,
       ...streetRows,
-      // Split at gaps between Monticello planters. Cap dense runs within
-      // each bed so the camera and sun can trim mulch below tall flowers.
-      cullRanges: true,
-      rangeSize: meshTriangleRanges(2, 2048),
+      // The wells and station beds share one draw. Skip gaps between
+      // rows even when the camera and sun see opposite ends of the street.
+      // Half-metre runs separate the flowers from the mulch below them.
+      cullRanges: 'compactUnion',
+      rangeSize: meshTriangleRanges(0.5, 64),
       build: ({ buildTrees }) => {
         street.trees = buildTrees(street.treeSites(), street.podium?.groundAt, shadows);
+        packPanels(street.trees.group);
         return street.trees;
       },
     },

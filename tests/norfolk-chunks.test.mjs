@@ -20,7 +20,7 @@ import { marketDetails } from '../src/cities/norfolk/props/MarketCourt.js';
 import { stationLamps } from '../src/cities/norfolk/props/MonticelloLamps.js';
 import { stationSeats } from '../src/cities/norfolk/props/MonticelloSeats.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
-import { monticelloWells, stationPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
+import { monticelloPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/SignalFittings.js';
 import { goLens, stopLens, TONES, WALK_LENS } from '../src/cities/norfolk/materials.js';
 import { sidewalkProps, stationProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
@@ -528,6 +528,8 @@ test('Monticello stages warehouse and limestone batches and trims them by facade
     const { drawRange, index } = mesh.geometry;
     assert.ok(mesh.visible && drawRange.count > 0 && drawRange.count < index.count);
   }
+  assert.equal(walls.geometry.index.usage, DynamicDrawUsage);
+  assert.equal(wash.geometry.index.usage, DynamicDrawUsage);
   const port = new Box3(new Vector3(-180, -2, 860), new Vector3(-130, 90, 940));
   chunks.update(position, court, port);
   assert.equal(wash.visible, false);
@@ -913,7 +915,7 @@ test('Boush and Charlotte stage one road layout and keep both road layers in pai
     assert.equal(group.position.y, STREET);
     const chunk = chunks.chunks.get(ids[i]);
     assert.ok(chunk.box.containsBox(new Box3().setFromObject(group)));
-    assert.deepEqual(chunk.rangeLOD, { midAt: 80, farAt: 220, hysteresis: 12, returnHysteresis: 12, includeHeight: true });
+    assert.deepEqual(chunk.rangeLOD, { midAt: 48, farAt: 128, hysteresis: 12, returnHysteresis: 12, includeHeight: true });
   }
   for (const id of chunks.chunks.keys()) if (!ids.includes(id)) chunks.chunks.delete(id);
   chunks.update({ x: -220, y: 250, z: 110 });
@@ -1888,6 +1890,8 @@ test('Monticello stages the platform once and preserves distant reuse only where
   const { box, perPass, instanceLOD } = isolateChunk(chunks, id);
   assert.equal(perPass, true);
   assert.ok(box.containsBox(new Box3().setFromObject(result.group)));
+  const wires = result.group.getObjectByName('Monticello span and contact wires');
+  assert.equal(wires.geometry.index.usage, DynamicDrawUsage);
   const rails = result.group.getObjectByName('Monticello rail corridor');
   const batches = rails.children.filter(mesh => mesh.isInstancedMesh);
   assert.equal(batches.length, 4);
@@ -2298,8 +2302,44 @@ test('Market Street keeps the entrance, drains, tree beds and median pockets in 
 
 test('Monticello tree wells leave both gaps clear for the camera and sun', () => {
   const sites = [0, 15, 30].map((z, id) => ({ id, at: [0, z], guardRadius: 0.94 }));
-  const mesh = monticelloWells(sites, () => 0, new Shadows());
+  const mesh = monticelloPlanters(sites, [], () => 0, new Shadows());
   checkPlanterRanges(mesh, sites);
+});
+
+test('Monticello wells and station beds share one draw across disjoint camera and sun cuts', async t => {
+  stubStreetCanvas(t);
+  const pots = [0, 15].map((z, id) => ({ id, at: [0, z], planter: true, guardRadius: 0.94 }));
+  const beds = [30, 45].map((z, id) => ({
+    id: id + 2, at: [0, z], stationBed: { centre: -0.19, halfWidth: 0.53, halfLength: 1.44, skew: 0.013 },
+  }));
+  const sites = [pots[0], beds[0], pots[1], beds[1]];
+  const street = { group: new Group(), treeSites: () => sites, podium: { groundAt: () => 0 } };
+  const chunks = streetChunks(street, new Shadows());
+  const { group, colliders } = await chunks.preloadId('trees-downtown');
+  isolateChunk(chunks, 'trees-downtown');
+  assert.deepEqual(colliders.map(c => (c.minZ + c.maxZ) / 2), sites.map(site => site.at[1]));
+  const fixed = group.children.filter(m => !m.isInstancedMesh);
+  assert.equal(fixed.length, 1);
+  const [{ geometry }] = fixed;
+  const { index, drawRange, attributes } = geometry;
+  assert.ok(index.count > attributes.position.count);
+  const original = index.array.slice();
+  const view = z => new Box3(new Vector3(-2, -1, z - 2), new Vector3(2, 3, z + 2));
+  const at = { x: 0, z: 0 };
+  const draw = (camera, sun) => {
+    chunks.update(at, camera, sun);
+    assert.ok(fixed[0].visible && drawRange.count > 0);
+    return index.array.slice(drawRange.start, drawRange.start + drawRange.count);
+  };
+  const near = draw(view(0)), far = draw(view(45));
+  const both = draw(view(45), view(0));
+  assert.ok(both.length < original.length);
+  assert.deepEqual(both.slice(0, near.length), near);
+  assert.deepEqual(both.slice(near.length), far);
+  chunks.update(at, view(7), view(37));
+  assert.equal(fixed[0].visible, false);
+  chunks.update(at);
+  assert.deepEqual(index.array, original);
 });
 
 test('Perry Pavilion skips the canopy below the roof and restores it for the sun', async () => {
@@ -2424,7 +2464,7 @@ test('each Monticello station bed has its own camera and shadow range', () => {
   const sites = [0, 15, 30, 45, 90].map((z, id) => ({
     id, at: [0, z], stationBed: { centre: -0.19, halfWidth: 0.53, halfLength: 1.44, skew: 0.013 },
   }));
-  const mesh = stationPlanters(sites, () => 0, new Shadows());
+  const mesh = monticelloPlanters([], sites, () => 0, new Shadows());
   checkPlanterRanges(mesh, sites);
 });
 
@@ -2438,6 +2478,16 @@ function checkPlanterRanges(mesh, sites) {
   for (const [i, gap] of gaps.entries()) {
     chunks.update(position, gap, gaps[(i + 1) % gaps.length]);
     assert.equal(mesh.visible, false);
+  }
+
+  // Smaller cuts can trim either end of a bed. Check every omitted
+  // corner against the height of the cut, independent of run sizes.
+  function checkHeight(start, count, cut, height) {
+    const tail = cut.start + cut.count;
+    assert.ok(cut.start >= start && tail <= start + count);
+    for (let i = start; i < start + count; i++) {
+      if (i < cut.start || i >= tail) assert.ok(mesh.geometry.attributes.position.getY(i) < height);
+    }
   }
 
   let end = 0;
@@ -2456,7 +2506,7 @@ function checkPlanterRanges(mesh, sites) {
     chunks.update(position, raised, gaps[1]);
     const foliage = { ...mesh.geometry.drawRange };
     assert.ok(mesh.visible && foliage.start > start && foliage.count > 0);
-    assert.equal(foliage.start + foliage.count, start + count);
+    checkHeight(start, count, foliage, raised.min.y);
     chunks.update(position, gaps[0], raised);
     assert.equal(mesh.visible, true);
     assert.deepEqual(mesh.geometry.drawRange, foliage);
@@ -2468,7 +2518,7 @@ function checkPlanterRanges(mesh, sites) {
       chunks.update(position, tips, gaps[1]);
       const flowers = { ...mesh.geometry.drawRange };
       assert.ok(mesh.visible && flowers.count > 0 && flowers.count < foliage.count);
-      assert.equal(flowers.start, foliage.start);
+      checkHeight(foliage.start, foliage.count, flowers, tips.min.y);
       chunks.update(position, gaps[0], tips);
       assert.equal(mesh.visible, true);
       assert.deepEqual(mesh.geometry.drawRange, flowers);
