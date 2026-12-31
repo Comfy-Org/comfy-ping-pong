@@ -7,9 +7,9 @@ import { STREET } from './landmarks/Podium.js';
 import { gate, landing } from './landmarks/TownPointPaving.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
 import {
-  aluminium, bowlLining, bronze, castStone, concreteDeep, coping, courtLimestone, domeSkin, entryTimber, flagCloth, foyerLight, garageConcrete,
-  galleryMetal, galleryShrubs, glazing, granite, greenAggregate, greenFlags, plazaTurf, poolMosaic,
-  hallScreenStone, lampGlass, lampIron, limewash, planterFinish, ribbed, roofDeck, satinMetal, stairStone, streetBrick, travertine, yellow,
+  aluminium, avenuePaving, bowlLining, bronze, castStone, concreteDeep, coping, courtLimestone, domeSkin, entryTimber, flagCloth, foyerLight,
+  freemasonStone, garageConcrete, galleryMetal, galleryShrubs, glazing, granite, greenAggregate, greenFlags, hallScreenStone, lampGlass, lampIron,
+  limewash, planterFinish, plazaTurf, poolMosaic, promenadeBrick, PROMENADE_TILE, ribbed, roofDeck, satinMetal, stairStone, streetBrick, travertine, yellow,
 } from './materials.js';
 import { building, plan, PLAZA, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
 
@@ -76,6 +76,7 @@ const loadDowntown = () => import('./DowntownLandmarks.js');
 const loadBlocks = () => import('./DowntownBlocks.js');
 const loadTownPoint = () => import('./TownPointDistrict.js');
 const loadScope = () => import('./ScopeDistrict.js');
+const loadRailings = () => import('./props/WatersideRailings.js');
 
 // Static and staged ground layers share one paint order. CityChunks
 // tests their world bounds instead of the often city-wide mesh sphere.
@@ -169,7 +170,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // The indexed castings already share adjacent corners. Only collapsed
     // faces at the ends of the turned profiles need filtering.
     instanceLOD: midLOD,
-    load: () => import('./props/WatersideRailings.js'),
+    load: loadRailings,
     build: ({ railingCastings, buildWatersideRailings }) => {
       castings ??= railingCastings();
       const result = buildWatersideRailings(shadows, section, castings);
@@ -191,13 +192,15 @@ export function streetChunks(street, shadows, benches, mass) {
     return { group };
   }
   const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
-  const courtLayer = (id, name, material, tile, bounds, { radius, cap, compact }) => ({
-    id, load: loadDowntown, bounds: { minY: STREET, maxY: STREET, ...bounds },
+  const pavingLayer = load => (id, name, material, tile, bounds, { radius, cap, compact }) => ({
+    id, load, bounds: { minY: STREET, maxY: STREET, ...bounds },
     cameraOnly: true, cullRanges: compact ? 'compact' : true,
     rangeSize: ({ geometry }) => nearbyTriangleRanges(
       geometry.attributes.position.array, radius, cap, geometry.index?.array),
     build: (_, flat) => ({ group: groundMesh(street, flat, material(), name, tile) }),
   });
+  const walkLayer = pavingLayer(fittings.load);
+  const courtLayer = pavingLayer(loadDowntown);
   const shelter = (id, bounds) => ({
     id: `transit-shelter-${id}`, bounds,
     load: fittings.load,
@@ -262,6 +265,17 @@ export function streetChunks(street, shadows, benches, mass) {
         group: benches?.length ? buildChryslerBenches(benches, shadows) : new Group(),
       }),
     },
+    // The west walk batches also collect distant crossings and aprons.
+    // Compact them in paint order and keep the recessed gutters in short runs.
+    walkLayer('historic-walks', 'Historic brick walks', promenadeBrick, PROMENADE_TILE,
+      { minX: -597, maxX: 377, minZ: -606, maxZ: 653 }, { radius: 8, cap: 12, compact: true }),
+    walkLayer('freemason-setts', 'Freemason stone paving', freemasonStone, 3.6,
+      { minX: -545, maxX: -412, minZ: 229, maxZ: 366 }, { radius: 2, cap: 6, compact: true }),
+    walkLayer('brick-crossings', 'Brick crossings', promenadeBrick, PROMENADE_TILE,
+      { minX: -576, maxX: -66, minZ: 144, maxZ: 753 }, { radius: 4, compact: true }),
+    walkLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
+      { minX: -593, maxX: 256, minZ: 89, maxZ: 600, minY: STREET - 0.01 },
+      { radius: 8, cap: 60, compact: true }),
     courtLayer('green-turf', 'MacArthur Green', plazaTurf, 96,
       { minX: -71, maxX: 11, minZ: 283, maxZ: 372 }, { radius: 6 }),
     // Follow the indexed stones in paint order, capping dense runs around the roundel.
@@ -636,5 +650,5 @@ export function streetChunks(street, shadows, benches, mass) {
       load: () => import('./props/BoulevardTrees.js'),
       build: ({ boulevardTrees }) => treeRow('Saint Pauls trees', street.trees.boulevard, boulevardTrees),
     },
-  ].filter(Boolean));
+  ].filter(Boolean), { shareLoads: true });
 }

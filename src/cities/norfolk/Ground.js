@@ -40,7 +40,6 @@ import { hagueCenter, hagueId } from './landmarks/HagueCenter.js';
 import { parishFootprint, parishId } from './landmarks/ParishHall.js';
 import { marinerFootprint } from './landmarks/MarinerShops.js';
 import { macArthurMemorial, memorialWalls } from './landmarks/MacArthurMemorial.js';
-import { westWalks } from './props/WestWalks.js';
 import { northWalks } from './props/NorthWalks.js';
 import { eastWalks } from './props/EastWalks.js';
 import { academyId, academyGarden, buildAcademy } from './landmarks/NorfolkAcademy.js';
@@ -420,6 +419,7 @@ export class Ground {
     rotundaApproach(plan, avenues, roadway, kerbs, mass, turf, { paving: cornerPaving, shadows });
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, colliders: this.colliders });
     kindredStreet(avenues, kerbs, roadway, mass);
+    const { westWalks } = await this.chunks.prefetchId('historic-walks');
     const west = westWalks(plan, avenues, mass, shrubs, shadows);
     platform.stationAprons(west.tables, mass);
     greenCrossing(avenues, west, mass);
@@ -487,9 +487,7 @@ export class Ground {
     layTrack(tracks.bed, surface.granbyPavers(), 'Tide track paving', 1.92);
     layTrack(tracks.grooves, surface.asphalt(), 'Tide rail grooves');
     laySurface(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25);
-    // Split at jumps between the west and north walks and the Memorial
-    // court, with a cap for closely spaced brick details.
-    layNearby(20, 24)(west.clay, surface.promenadeBrick(), 'Historic brick walks', surface.PROMENADE_TILE);
+    await this.chunks.preloadId('historic-walks', west.clay);
     // Finish the lamp and bench collars and both courts before installing the paving.
     await this.chunks.preloadId('green-paths', paths);
     await this.chunks.preloadId('green-terraces', terrace);
@@ -521,13 +519,10 @@ export class Ground {
     await this.chunks.preloadId('crossing-flags', cornerPaving);
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
     layMarkings(crossingBed, surface.asphalt(), 'Downtown crossing beds');
-    // Keep the long stone strips separate and test each rounded joint in
-    // halves. The brick apron and crossings can use wider runs in paint order.
-    this._lay(west.setts, surface.freemasonStone(), 'Freemason stone paving', 3.6, STREET,
-      { rangeSize: nearbyTriangleRanges(west.setts.at, 2, 6) });
-    this._lay(west.tables, surface.promenadeBrick(), 'Brick crossings', surface.PROMENADE_TILE, STREET,
-      { rangeSize: nearbyTriangleRanges(west.tables.at, 12) });
-    this._lay(west.trim, surface.avenuePaving(), 'Freemason gutters and brick headers');
+    // Lay the stone, then the brick tables and their recessed borders.
+    await this.chunks.preloadId('freemason-setts', west.setts);
+    await this.chunks.preloadId('brick-crossings', west.tables);
+    await this.chunks.preloadId('freemason-trim', west.trim);
     layMarkings(avenues.bars, surface.paint(), 'crossings');
     const signals = await this.chunks.preloadId('traffic-signals');
     this.showSignals = signals.show;

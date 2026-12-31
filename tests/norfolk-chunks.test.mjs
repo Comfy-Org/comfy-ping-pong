@@ -204,6 +204,47 @@ function stubStreetCanvas(t) {
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
 }
 
+test('Freemason paving shares the sidewalk download and compacts each surface in paint order', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group(), _laid: 8 }, shadows = new Shadows();
+  const chunks = streetChunks(street, shadows, []);
+  const sidewalk = chunks.chunks.get('downtown-sidewalks');
+  const layout = await chunks.prefetchId('downtown-sidewalks');
+  const west = layout.westWalks(plan, boulevards(plan, PLAZA), new Massing(), new Parts(), shadows);
+  const layers = new Map([
+    ['historic-walks', west.clay], ['freemason-setts', west.setts],
+    ['brick-crossings', west.tables], ['freemason-trim', west.trim],
+  ]);
+  for (const id of chunks.chunks.keys()) if (!layers.has(id)) chunks.chunks.delete(id);
+  for (const [id, flat] of layers) {
+    assert.ok(sidewalk.source && sidewalk.source === chunks.chunks.get(id).source, id);
+    assert.equal(await chunks.prefetchId(id), layout);
+    const { group } = await chunks.preloadId(id, flat);
+    assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)));
+    assert.ok(group.receiveShadow && !group.castShadow);
+  }
+  assert.deepEqual(street.group.children.map(m => m.renderOrder), [-81, -80, -79, -78]);
+  const corner = new Box3(new Vector3(-516, -2, 288), new Vector3(-488, 0, 324));
+  const all = new Box3().setFromObject(street.group);
+  const position = { x: -502, z: 306 };
+  chunks.update(position, corner, all);
+  for (const [id, flat] of layers) {
+    const { group } = chunks.get(id);
+    const { drawRange, index } = group.geometry;
+    assert.ok(group.visible && drawRange.count > 0 && drawRange.count < flat.at.length / 3, id);
+    for (let i = 1; i < drawRange.count; i++) assert.ok(index.getX(i - 1) < index.getX(i), id);
+  }
+  // A shadow-only view must not keep any of this paving in the camera pass.
+  chunks.update(position, new Box3(new Vector3(400, -2, 0), new Vector3(410, 0, 10)), all);
+  assert.ok(street.group.children.every(mesh => !mesh.visible));
+  chunks.update(position, all);
+  for (const [id, flat] of layers) {
+    const { group } = chunks.get(id);
+    assert.ok(group.visible, id);
+    assert.equal(group.geometry.drawRange.count, flat.at.length / 3, id);
+  }
+});
+
 test('MacArthur Green and Brambleton share one download and cull their flagstones independently', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group(), _laid: 5 }, shadows = new Shadows();
