@@ -43,7 +43,10 @@ function packAttributes(attributes, count, wide = false) {
   for (let i = 0; i < count; i++) {
     indices[i] = indices[i] === i ? used++ : indices[indices[i]];
   }
-  if ((count - used) * stride <= indices.byteLength) return;
+  // Remapping needs the source width. The final IDs can be much smaller.
+  // Reserve the all-ones value for primitive restart at either width.
+  const DenseIndex = used <= 65535 ? Uint16Array : Uint32Array;
+  if ((count - used) * stride <= count * DenseIndex.BYTES_PER_ELEMENT) return;
 
   const packed = {};
   for (const [name, { array, itemSize }] of Object.entries(words)) {
@@ -56,7 +59,8 @@ function packAttributes(attributes, count, wide = false) {
     }
     packed[name] = new BufferAttribute(new Float32Array(data.buffer), itemSize, attributes[name].normalized);
   }
-  return { attributes: packed, index: new BufferAttribute(indices, 1) };
+  const dense = DenseIndex === Index ? indices : new DenseIndex(indices);
+  return { attributes: packed, index: new BufferAttribute(dense, 1) };
 }
 
 // A multiple of six keeps paired faces together in a 16-bit draw page.

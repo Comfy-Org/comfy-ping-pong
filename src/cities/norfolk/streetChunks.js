@@ -127,7 +127,7 @@ function plazaPodium(shadows) {
     rangeSize: mesh => size(mesh),
     build: ({ buildPodium, podiumRanges }, hallBox) => {
       const podium = buildPodium(PLAZA, plan.paths, hallBox, shadows);
-      size = podiumRanges();
+      size = podiumRanges(podium.group);
       return podium;
     },
   };
