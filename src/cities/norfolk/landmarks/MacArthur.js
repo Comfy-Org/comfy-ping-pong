@@ -523,15 +523,22 @@ function lawnWall({ mass, formwork, glass: panes }, bricks, a, b, top, west) {
       const [x, z] = point(start + (i + 0.5) * pitch);
       // The auditorium projects over the brickwork. Fold the foot of
       // each panel back onto the ledge and tuck its head under the cap.
-      const out = depth - (i % 3 === 1 ? 0.045 : 0);
       const section = (y, d) => [y, pitch - 0.036, d, 0, d / 2];
-      const light = upper ? [0.94, 0.98, 0.93, 0.96][i % 4] : [1.12, 1.04, 1.08, 1.14][i % 4];
-      const leaf = upper
-        ? [section(base, out - 0.12), section(base + 0.57, out), section(high - 0.48, out),
-          section(high - 0.035, out - 0.09)]
-        : [section(base, out - 0.045), section(base + 0.08, out),
+      if (upper) {
+        // Broad faces with a battered foot and a deep chamfer at each
+        // joint. Let the head disappear into shadow under the coping.
+        const light = [1.06, 1.12, 1.03, 1.09][i % 4];
+        const leaf = [section(base, 0.35), section(base + 0.26, depth),
+          section(base + 1.04, depth), section(high - 0.92, depth),
+          section(high - 0.21, depth), section(high, 0.39)];
+        formwork.add(casting(leaf, 0.13, [0.42, 0.73, light, light, 0.84, 0.52]), x, 0, z, turn);
+      } else {
+        const out = depth - (i % 3 === 1 ? 0.045 : 0);
+        const light = [1.12, 1.04, 1.08, 1.14][i % 4];
+        const leaf = [section(base, out - 0.045), section(base + 0.08, out),
           section(high - 0.15, out), section(high - 0.035, out - 0.018)];
-      formwork.add(casting(leaf, 0.06, [0.56, light, light, 0.72]), x, 0, z, turn);
+        formwork.add(casting(leaf, 0.06, [0.56, light, light, 0.72]), x, 0, z, turn);
+      }
     }
   }
   // The deep green plinth turns down into a dark stone foot.
@@ -706,30 +713,37 @@ function greenEntry({ mass, glass: panes, formwork, lamps }, bricks, f, top) {
     for (const [back, out] of [[-2.18, -0.16], [-0.08, front - 0.32]])
       band(a + 0.04, a + JAMB / 3 - 0.04, 3.88, 3.94, out, cornice, back);
   }
-  band(-JAMB, JAMB, 4.35, 7.73, front - 0.28, cornice, -0.12);
+  // The tall window occupies most of the projecting bay. The stone
+  // apron returns into the brick cheeks below a continuous raking sill.
+  const sill = 5.86, head = 10.11;
+  band(-JAMB, JAMB, 4.35, sill, front - 0.28, cornice, -0.12);
   for (let i = -2; i < 2; i++) {
     const l = i * 1.865;
     brickFace(formwork, point(l + 0.02, front - 0.28), point(l + 1.845, front - 0.28),
-      7.43, lintel, 4.62, { scale: 2 });
+      sill - 0.3, lintel, 4.62, { scale: 2 });
   }
   band(-JAMB, JAMB, 4.35, 4.62, front + 0.08, lintel, -0.1);
-  band(-JAMB, JAMB, 7.43, 7.73, front + 0.16, lintel, -0.1);
+  band(-JAMB, JAMB, sill - 0.3, sill, front + 0.16, lintel, -0.1);
 
   // Splay the head and sill into the recess. Return the masonry
   // into both jambs and set the glazing behind the structural grid.
   const depth = front - 1.12;
   const reveal = d => rect(-JAMB, JAMB, d, -0.14);
-  mass.loft(reveal(front + 0.16), reveal(depth), 7.73, 7.98, precast, { cap: true });
-  mass.loft(reveal(depth), reveal(front), 10.11, 10.41, cornice, { soffit: true });
-  band(-JAMB, JAMB, 7.98, 10.11, depth - 0.09, recess, -0.16);
+  const base = sill + 0.25, transom = head - 1.08;
+  mass.loft(reveal(front + 0.16), reveal(depth), sill, base, precast, { cap: true });
+  mass.loft(reveal(depth), reveal(front), head, 10.41, cornice, { soffit: true });
+  band(-JAMB, JAMB, base, head, depth - 0.09, recess, -0.16);
   const [px, pz] = point(0, depth);
-  panes.add(new PlaneGeometry(2 * JAMB, 2.13), px, 9.045, pz, turn);
-  for (let i = -3; i <= 3; i++) {
-    const c = i * 1.22;
-    band(c - 0.08, c + 0.08, 7.93, 10.17, depth + 0.28, patina, depth - 0.12);
+  panes.add(new PlaneGeometry(2 * JAMB, head - base), px, (head + base) / 2, pz, turn);
+  const bay = (JAMB - 0.1) / 2;
+  for (let i = -2; i <= 2; i++) {
+    const c = i * bay;
+    band(c - 0.1, c + 0.1, base - 0.04, head + 0.04, depth + 0.32, patina, depth - 0.12);
+    const mid = c + bay / 2;
+    if (i < 2) band(mid - 0.045, mid + 0.045, base, head, depth + 0.12, patina, depth - 0.04);
   }
-  for (const y of [7.98, 10.11])
-    band(-JAMB, JAMB, y - 0.065, y + 0.065, depth + 0.31, patina, depth - 0.04);
+  for (const y of [base, transom, head])
+    band(-JAMB, JAMB, y - 0.065, y + 0.065, depth + 0.21, patina, depth - 0.04);
   greenGable(mass, f, front);
 }
 
@@ -803,12 +817,14 @@ function cinemaRoof({ mass }, decks, f, top, parapet) {
   const { band, rect } = f;
   const half = 9.76;
   const end = f.point(0)[1] - (courtZ - courtHalf);
-  const spans = [-5.48, -14.72, -21.48, end - 0.2];
+  // The high, blind end of the roof stands just behind the lawn
+  // parapet. Keep the lower glazed ridges on the concourse grid.
+  const spans = [-1.72, -14.72, -21.48, end - 0.2];
   for (let i = 0; i < spans.length - 1; i++) {
     const a = spans[i], b = spans[i + 1], bay = a - b;
     const deck = i === 0 ? parapet : top;
-    const eave = top + [5.12, 2.26, 1.38][i];
-    const ridge = eave + [4.84, 4.25, 4.68][i];
+    const eave = top + [7.08, 2.26, 1.38][i];
+    const ridge = eave + [4.32, 4.25, 4.68][i];
     const gable = r => rect(-r, r, a, b);
     band(-half, half, deck, eave, a, slate, b);
     mass.loft(gable(half), gable(0.11), eave, ridge, i ? patina : slate, { cap: true });
@@ -819,18 +835,29 @@ function cinemaRoof({ mass }, decks, f, top, parapet) {
       // The blind gable rises on straight shoulders above the lawn
       // parapet. Recess the standing seams behind the folded verge.
       const slope = (ridge - eave) / (half - 0.11);
-      band(-half, half, deck, eave, a + 0.15, lancet, a);
       mass.loft(rect(-half, half, a + 0.15, a), rect(-0.11, 0.11, a + 0.15, a),
-        eave, ridge, lancet, { cap: true });
+        eave, ridge, masonry[2], { cap: true, soffit: true });
+      // Fold the end sheet onto the deck between the two corner posts.
+      mass.loft(rect(-half, half, a + 0.62, a), rect(-half, half, a + 0.21, a),
+        deck, deck + 0.58, slate, { cap: true });
+      // Carry the standing seams up the entire face to the rake.
+      f.panel(-half, half, deck + 0.54, eave, bronze, a + 0.15, masonry[2]);
+      const height = x => ridge - Math.max(0, Math.abs(x) - 0.11) * slope;
       for (let k = -9; k <= 9; k++) {
         const x = k * half / 10;
-        const high = ridge - Math.abs(x) * slope;
-        band(x - 0.039, x + 0.039, deck, high, a + 0.23, slate, a + 0.12);
+        band(x - 0.039, x + 0.039, deck + 0.54, height(x), a + 0.27, slate, a + 0.12);
       }
       for (const s of [-1, 1]) {
         const l = s * half;
         band(l - 0.15, l + 0.15, deck, eave + 0.1, a + 0.46, lintel, a - 0.24);
         band(l - 0.19, l + 0.19, eave - 0.17, eave + 0.08, a + 0.47, slate, b);
+        const side = face(mass, f.point(l, s > 0 ? a : b), f.point(l, s > 0 ? b : a));
+        const sheets = Math.round(bay / 1.04);
+        for (let j = 0; j < sheets; j++) {
+          const start = j * bay / sheets, end = (j + 1) * bay / sheets;
+          side.panel(start, end, deck, eave - 0.17, slate, 0.03, lancet);
+          side.band(start, start + 0.07, deck, eave - 0.17, 0.12, slate);
+        }
         const plane = s < 0 ? rect(-half, -0.11, a, b) : rect(0.11, half, a, b);
         roofSheets(decks, plane, eave + 0.044, s < 0 ? 3 : 1, 1.65, slope, patina);
       }

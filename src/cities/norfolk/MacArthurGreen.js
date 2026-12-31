@@ -137,13 +137,19 @@ function eastWalk(paths, avenues, paving, shadows, [toe, head], verge) {
   const margin = (t, d) => lawn.point(t, d - 0.72);
   paving.verge(margin, lawn.length, 1, 13, () => 0.72, shadows);
 
-  // Follow the two surveyed legs independently. The crossing slopes
-  // towards the lawn on the east and meets the through walk on the west.
-  for (const outer of [west, east]) {
+  // Fan the last flags from the through walk onto the inside of the
+  // lowered granite. The two surveyed legs have different gradients.
+  for (const side of [-1, 1]) {
+    const outer = side < 0 ? west : east;
     const frame = edgeFrame(outer, middle);
-    const lip = outer === west ? 13.25 : 21.95;
-    const length = frame.length * (lip - outer[0]) / (middle[0] - outer[0]);
-    avenues.landings.push({ at: frame.point, length, width });
+    const { lip, atZ } = garageReturn(side);
+    const length = Math.abs(lip - outer[0]);
+    const at = (t, d) => {
+      const start = frame.point(0, d);
+      const end = atZ(middle[1] + side * d, 0.31);
+      return start.map((v, i) => v + (end[i] - v) * t / length);
+    };
+    avenues.landings.push({ at, length, width: Math.min(width, 2.4), files: 4 });
   }
   const sill = edgeFrame(west, middle);
   // The crossing is wider than the through walk. Return the first
@@ -1047,7 +1053,7 @@ export function greenStreets(avenues, kerbs, roadway, mass, turf = avenues.grass
   }
   // Continuous granite edge on the long north boundary of the lawn.
   const centre = [[-65.2, 272.7], [-10.05, 272.59], [-5.98, 272.75], [-2.82, 273.06],
-    [0.4, 273.7], [4.6, 274.4], [8.1, 274.8]];
+    [0.37, 273.69], [4.57, 274.44], [8.1, 274.8]];
   const edge = (line, d) => line.map(([x, z]) => [x, z + d]);
   const stations = centre.map(([x, z]) => d => [x, z + 3.75 + d]);
   // Carry the channel past the lawn to the garage turn. Cut the
@@ -1057,19 +1063,37 @@ export function greenStreets(avenues, kerbs, roadway, mass, turf = avenues.grass
   avenues.borders.push({ stations, width: 0.29 });
   white.ribbon(edge(centre, 3.31), 0.14, false);
   const bank = [[33.2, 275.02], [74.7, 275.38]];
+  // Across the second crossing the curb stays at grade all the way
+  // to the first raised stone on the Bank Street side.
+  const link = [d => [27.84, 278.75 + d], d => [33.2, 278.77 + d]];
+  flushCurb(mass, link);
+  terraceChannel(walks, link);
   white.ribbon(edge(bank, 3.43), 0.14, false);
   white.ribbon([[-65.2, 269.27], [-10, 269.16], [-3, 269.63]], 0.14, false);
   white.ribbon([[4.55, 270.96], [8.1, 271.37], [12.5, 271.57], [27.7, 271.57]], 0.14, false);
   white.ribbon([[35, 271.6], [74.7, 271.95]], 0.14, false);
-  for (const line of [centre, [[23, 275], [74.7, 275.38]]]) {
+  for (const line of [[...centre, [12.47, 274.96]], [[22.7, 274.97], [31.21, 274.99], [74.7, 275.38]]]) {
     for (const d of [-0.135, 0.135]) yellow.ribbon(edge(line, d), 0.115, false);
   }
+}
+
+// Tangent to Freemason at the far ends and to the straight sides of
+// the drive just beyond the zebra. Use the same ellipse for the flags,
+// gutter and asphalt so the crossing is full width at its south edge.
+function garageReturn(side) {
+  const lip = 17.6 + side * 4.35;
+  const span = side < 0 ? 5.15 : 5.89, south = 283.61;
+  const rise = south - (side < 0 ? 278.55 : 278.75);
+  const arc = (a, d) => [lip + side * (span - (span - d) * Math.cos(a)),
+    south - (rise - d) * Math.sin(a)];
+  const atZ = (z, d) => arc(Math.asin((south - z) / (rise - d)), d);
+  return { lip, atZ, arc };
 }
 
 // Bring the drive into the centre of the arched bay with a gradual
 // flare. The footway across the mouth and the path beside the lawn
 // stay flush where they meet the two lanes.
-function garageApproach({ brick, walks, white, yellow, downtown, borders, crossingBed }, kerbs, roadway, mass, turf) {
+function garageApproach({ brick, walks, white, yellow, downtown, borders, crossingBed, bars }, kerbs, roadway, mass, turf) {
   const ease = (z, a, b) => {
     const t = Math.min(1, Math.max(0, (z - a) / (b - a)));
     return t * t * (3 - 2 * t);
@@ -1120,26 +1144,26 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders, crossi
   const lip = (i, inset) => [[left[i][0] + inset, left[i][1]], [right[i][0] - inset, right[i][1]]];
   for (let i = 0; i < island.length - 1; i++)
     stone(d => [...lip(i, d), ...lip(i + 1, d).reverse()]);
-  const crossing = [];
+  const asphalt = [];
   for (const side of [-1, 1]) {
-    // Meet the fall of Freemason on the west, then turn into the
-    // straight drive. Keep the entire crossing on lowered stone.
-    const rise = side < 0 ? 5.06 : 4.86, span = side < 0 ? 5.15 : 5.89;
-    const bend = Array.from({ length: 13 }, (_, i) => d => {
-      const t = i * Math.PI / 24;
-      return [17.6 + side * (4.35 + span - (span - d) * Math.cos(t)), 283.61 - (rise - d) * Math.sin(t)];
-    });
+    const { arc } = garageReturn(side);
+    const bend = Array.from({ length: 17 }, (_, i) => d => arc(i * Math.PI / 32, d));
     // The mapped square-ended sidewalks cover the asphalt here.
     // Cut them back to the same arc before the crossing bars go on.
-    const sill = side < 0 ? bend.slice(2).reverse() : bend.slice(2);
-    crossing.push(...sill);
-    flushCurb(mass, sill);
+    flushCurb(mass, side < 0 ? bend.slice().reverse() : bend);
+    terraceChannel(walks, bend);
+    // Narrow the gutter beside the outer bars of the zebra.
+    const rim = bend.map(at => {
+      const z = at(0)[1];
+      return at(-0.3 * (ease(z, 282.35, 279.6) + ease(z, 282.35, 283.61)));
+    });
+    asphalt.push(...(side < 0 ? rim.reverse() : rim));
     // Take both gutters all the way to the arch. Keep the last
     // stones flush across the full width of the gallery turn.
     const bank = edge(side, 0).filter(([, z]) => z > 283.61);
     const drop = bank.findIndex(([, z]) => z === 316);
     const cuts = bank.map(([x, z]) => d => [x + side * d, z]);
-    const stations = [...bend.slice(0, 3).reverse(), ...cuts.slice(0, drop + 1)];
+    const stations = [bend[0], ...cuts.slice(0, drop + 1)];
     const apron = cuts.slice(drop);
     flushCurb(mass, apron);
     terraceChannel(walks, apron);
@@ -1150,10 +1174,9 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders, crossi
     white.ribbon(stripe, 0.13, false);
     yellow.ribbon(split(side, sections.slice(1)).map(([x, z]) => [x + side * 0.07, z]), 0.13, false);
   }
-  kerbs.shape(crossing.map(at => at(0.36)));
-  const asphalt = crossing.map(at => at(0));
-  crossingBed.shape([[asphalt[0][0], 278.42], ...asphalt, [asphalt.at(-1)[0], 278.42]]);
-  white.ribbon([[13.7, 282.95], [17.4, 282.95]], 0.43, false);
+  crossingBed.shape([[asphalt[0][0], 278.1], ...asphalt, [asphalt.at(-1)[0], 278.1]]);
+  // Lay the stop line with the zebra, above the curved asphalt mask.
+  bars.ribbon([[13.7, 282.95], [17.4, 282.95]], 0.43, false);
   // Brick at the garage entry and a lawn between the approach and
   // the stepped Bank Street frontage. Paths remain on the top layer.
   brick.shape([[7.5, 278.6], [78.7, 279], [78.9, 305.6], [88.2, 315], [86, 319.6], [8, 319.6]]);
