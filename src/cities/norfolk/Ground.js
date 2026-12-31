@@ -214,6 +214,9 @@ export class Ground {
       // The short City Hall link lies wholly inside the Boush junction.
       // Its round end would extend beyond the new west gutter.
       if (r.id === 690929580) continue;
+      // The five pairs of pump approaches share the concrete slab
+      // under the Boush canopy. Leave the two through aisles intact.
+      if (r.id >= 1348919698 && r.id <= 1348919707) continue;
       // The Boush carriageway follows the kerb from City Hall to Plume.
       if (r.id === townPointLane) continue;
       if (libraryRoad(r, kerbs, roadway)) continue;
@@ -486,7 +489,7 @@ export class Ground {
         continue;
       }
       if (street || brambleton.add(b, granby, streetBrick, towerPanes, roofDecks) || addSkyline(mass, b, towerPanes, streetBrick, shadows, granby.formwork, roofDecks, limestone)) continue;
-      if (westEdge(mass, streetBrick, b, towerPanes, roofDecks)) continue;
+      if (westEdge(mass, streetBrick, b, towerPanes, roofDecks, this.colliders)) continue;
       const tones = b.use === 'parking' ? T.parking : ['school', 'university', 'church', 'fire_station'].includes(b.kind) || b.use === 'post_office' ? T.civic : (T[b.kind] ?? T.plain);
       // (A roof with nothing under it, a canopy, is its slab alone.)
       const base = b.kind === 'roof' ? Math.max(b.base, b.top - 0.6) : b.base;
@@ -543,6 +546,7 @@ export class Ground {
     for (const b of plan.buildings) {
       // Canopies and the academy's open porticoes have their own supports.
       if (b.id === academyId || isTransitCenter(b.id) || b.kind === 'roof' || !inSquare(b.box)) continue;
+      if (b.id === 407402840) continue; // Boush has pump islands beneath an open roof.
       if (b.id === EPWORTH && b.ring.length === 9) {
         this.colliders.push(...this.chunks.get('epworth-stone').colliders);
         continue;

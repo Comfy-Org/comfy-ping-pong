@@ -1,7 +1,9 @@
 import { Color, Float32BufferAttribute, Shape, ShapeGeometry } from 'three';
 import { gardenGallery, gardenWalk } from './StudioGarden.js';
 import { topLight } from './Yarmouth.js';
-import { doors } from './NorthTrim.js';
+import { bar, doors } from './NorthTrim.js';
+import { strips } from '../plan.js';
+import { sidewalkCurb } from '../PlazaApproach.js';
 import { roofSheets } from './parts.js';
 import { around, brickFace, face, lights } from './StreetFront.js';
 import { FRONTAGE as t, leafTints } from '../materials.js';
@@ -731,5 +733,203 @@ export function graceCafe(mass, bricks, glass, decks, ring) {
     mass.loft(pipe(0.14), pipe(0.14), deck + 0.36, y - 0.2, t.silver);
     mass.loft(pipe(0.15), pipe(0.15), y - 0.2, y - 0.11, t.recess);
     mass.loft(pipe(0.23), pipe(0.08), y - 0.11, y, t.silver, { cap: true, soffit: true });
+  }
+}
+
+// Boush at the boulevard. The five pairs of short mapped drives
+// terminate at opposite edges of the canopy. The cross arm covers
+// the walk to the shop, so only the islands should stop the walker.
+export function boushCanopy(mass, bricks, decks, ring) {
+  const f = face(mass, ring[16], ring[10]);
+  const { point, band, rect } = f;
+  const colliders = [];
+  mass.block(ring, { base: 4.63, top: 5.46, tone: t.paint[0], soffit: true, edges: false });
+  roofSheets(decks, ring, 5.48, 16);
+  around(mass, ring, ({ length, band }) => {
+    band(0, length, 4.62, 4.73, 0.035, t.slate, -0.12);
+    band(0, length, 5.43, 5.56, 0.045, t.silver, -0.16);
+  });
+
+  // Joint the apron across the pump rows. Keep the broad cross
+  // aisle behind it flat and the path under the link uninterrupted.
+  const centres = [1.84, 9.92, 19.84, 29.04, 35.62, 44.13];
+  const cuts = [-0.62, ...centres, 48.56];
+  for (let i = 1; i < cuts.length; i++) {
+    const a = cuts[i - 1], b = cuts[i];
+    const n = Math.ceil((b - a) / 5);
+    for (let j = 0; j < n; j++) {
+      const l = a + j * (b - a) / n, r = a + (j + 1) * (b - a) / n;
+      for (const d of [-3.4, 0.7, 4.8, 8.9]) {
+        band(l + 0.014, r - 0.014, 0, 0.03, d + 4.07, t.roofs[0], d);
+      }
+    }
+    if (i === 1 || i === cuts.length - 1) continue;
+    for (const d of [2.1, 7.12]) {
+      const x = (a + b) / 2;
+      band(x - 0.62, x + 0.62, 4.57, 4.63, d + 0.32, t.silver, d - 0.32);
+      band(x - 0.55, x + 0.55, 4.55, 4.57, d + 0.26, t.lintel, d - 0.26);
+    }
+  }
+
+  // The cross aisle runs between the pump slab and the shop.
+  // Keep the path under the projecting arm level across that drive.
+  for (let i = 0; i < 5; i++) {
+    const d = 13 + i * 1.83;
+    band(17.92, 21.76, 0, 0.029, d + 1.81, t.roofs[2], d);
+  }
+  for (const x of centres) {
+    const island = inset => {
+      const r = 0.74 - inset, a = 0.84 + inset, b = 8.14 - inset;
+      return [point(x - r, b - 0.36), point(x - r + 0.36, b), point(x + r - 0.36, b),
+        point(x + r, b - 0.36), point(x + r, a + 0.36), point(x + r - 0.36, a),
+        point(x - r + 0.36, a), point(x - r, a + 0.36)];
+    };
+    const rim = island(0);
+    colliders.push(...strips(rim, { step: 0.3 }));
+    mass.loft(rim, island(0.045), 0, 0.15, t.cornice, { cap: true });
+    mass.loft(island(0.16), island(0.19), 0.15, 0.18, t.roofs[1], { cap: true });
+    const pier = rect(x - 0.4, x + 0.4, 5.08, 4.28);
+    mass.block(pier, { base: 0.18, top: 1.32, tone: t.masonry[3], edges: false });
+    around(mass, pier, (_, i) => brickFace(bricks, pier[i], pier[(i + 1) % 4], 1.32,
+      t.masonry[3], 0.18, { rise: 0.18 }));
+    band(x - 0.46, x + 0.46, 1.32, 1.43, 5.14, t.precast, 4.22);
+    band(x - 0.31, x + 0.31, 1.43, 4.63, 4.99, t.paint[0], 4.37);
+    band(x - 0.52, x + 0.52, 4.42, 4.63, 5.2, t.silver, 4.16);
+    for (const d of [2.51, 6.62]) {
+      const pump = face(mass, point(x, d + 1), point(x, d - 1));
+      dispenser(mass, pump);
+      const end = d < 4 ? 1.27 : 7.76;
+      band(x - 0.38, x + 0.38, 0.72, 0.81, end + 0.05, t.theatreBlock, end - 0.05);
+      for (const u of [x - 0.37, x + 0.37]) {
+        band(u - 0.05, u + 0.05, 0.18, 0.81, end + 0.05, t.theatreBlock, end - 0.05);
+      }
+    }
+  }
+  return colliders;
+}
+
+// Leave both faces unlettered. The hose hangs between the top
+// rail and the recess alongside the dark payment panel.
+function dispenser(mass, f) {
+  f.band(0.36, 1.64, 0.18, 0.29, 0.39, t.tires, -0.39);
+  f.band(0.41, 1.59, 0.29, 1.09, 0.32, t.slate, -0.32);
+  f.band(0.41, 1.59, 1.09, 1.82, 0.32, t.paint[0], -0.32);
+  f.band(0.28, 1.72, 2.14, 2.31, 0.45, t.silver, -0.45);
+  const hose = [[1.62, 2.15], [1.84, 1.61], [1.91, 0.59], [1.82, 0.42], [1.68, 0.5], [1.52, 1.36]];
+  for (const side of [f, face(mass, f.point(2), f.point(0))]) {
+    side.band(0.41, 0.49, 1.82, 2.14, 0.26, t.silver, -0.26);
+    side.panel(0.66, 1.34, 1.16, 1.72, t.tires, 0.33);
+    side.panel(0.73, 1.27, 1.36, 1.65, t.glass, 0.34, t.sky);
+    side.band(1.45, 1.56, 1.05, 1.46, 0.39, t.tires, 0.32);
+    for (let i = 1; i < hose.length; i++) bar(mass, side, ...hose[i - 1], ...hose[i], 0.045, 0.37, t.tires);
+  }
+}
+
+// The district directory's wash photo shows pale brick piers,
+// a dark opening and horizontal bands below a projecting cap.
+// Keep the translucent shutters down at both mapped drive ends.
+export function boushStation(mass, bricks, glass, decks, ring, wash) {
+  const head = wash ? 3.48 : 3.16, roof = wash ? 4.35 : 4.76;
+  const tone = t.masonry[3];
+  const walls = ring.map((p, i) => face(mass, p, ring[(i + 1) % ring.length]));
+  const outline = [];
+  for (const [i, f] of walls.entries()) {
+    // The wash lane nodes split both end walls down the middle.
+    if (wash && (i === 6 || i === 9)) continue;
+    const bay = wash && (i === 5 || i === 8);
+    const door = !wash && i === 0;
+    const shop = !wash && (i === 2 || i === 14);
+    const wall = bay ? face(mass, ring[i], ring[(i + 2) % ring.length]) : f;
+    const { length: w, point, band } = wall;
+    const bond = (a, b, base = 0) => brickFace(bricks, a, b, roof, tone, base, { rise: base });
+    outline.push(ring[i]);
+    if (!bay && !door && !shop) {
+      bond(point(0), point(w));
+      band(0, w, 0, 0.42, 0.04, t.masonry[2]);
+      if (!wash && i === 10) {
+        // The back of the shop faces the service lane. Keep the
+        // metal doors and rain leaders tight against the wall.
+        for (const x of [4.02, w - 4.18]) {
+          band(x - 0.82, x + 0.82, 0, 2.52, 0.075, t.recess);
+          band(x - 0.74, x + 0.74, 0.04, 2.45, 0.096, t.slate);
+          wall.panel(x - 0.7, x + 0.7, 0.08, 0.38, t.windows[0], 0.102);
+          band(x + 0.48, x + 0.54, 0.92, 1.32, 0.16, t.silver, 0.096);
+          band(x - 0.95, x + 0.95, 2.52, 2.64, 0.49, t.cornice);
+        }
+        for (const x of [0.64, w / 2, w - 0.64]) {
+          band(x - 0.068, x + 0.068, 0, roof - 0.42, 0.16, t.slate);
+          band(x - 0.21, x + 0.21, roof - 0.76, roof - 0.42, 0.24, t.slate);
+        }
+      }
+      if (w > 6) {
+        band(0, w, 2.82, 3.04, 0.055, t.masonry[2]);
+        for (let x = 1.7; x < w - 1; x += 4.6) {
+          if (!wash && i === 10 && Math.abs(x - w / 2) < 1) continue;
+          wall.panel(x - 0.7, x + 0.7, 2.05, 2.74, t.recess, 0.04);
+          for (let j = 0; j < 5; j++) {
+            const y = 2.08 + j * 0.13;
+            band(x - 0.68, x + 0.68, y, y + 0.052, 0.09, t.slate);
+          }
+        }
+      }
+      continue;
+    }
+    const l = bay ? (w - 4.88) / 2 : 0.52, r = w - l;
+    const depth = bay ? 0.61 : door ? 0.84 : 0.28;
+    const a = point(l), b = point(l, -depth), c = point(r, -depth), d = point(r);
+    outline.push(a, b, c, d);
+    bond(point(0), a);
+    bond(d, point(w));
+    bond(a, d, head);
+    const back = face(mass, b, c);
+    const sill = shop ? 0.58 : 0.035;
+    band(l, r, 0, sill, shop ? 0.075 : 0, t.precast, -depth);
+    if (bay) {
+      back.band(0, r - l, sill, head, 0.08, t.slate);
+      for (let j = 0; j < 6; j++) {
+        const y = 0.16 + j * 0.53;
+        back.panel(0.08, r - l - 0.08, y, y + 0.48, t.windows[0], 0.1, t.windows[3]);
+      }
+    } else {
+      lights(glass, back, 0, r - l, sill, head, door ? 4 : 6, t.slate, i);
+      back.band(0, r - l, 2.39, 2.48, 0.115, t.slate);
+      if (door) doors(back, (r - l) / 2, (r - l) / 4, t.slate, 2.39);
+      else {
+        band(l, r, 0, 0.49, 0.015, t.masonry[2]);
+        band(l, r, head, head + 0.17, 1.1, t.slate);
+      }
+    }
+    if (door || bay) {
+      const out = door ? 1.56 : 0.17;
+      band(-0.11, w + 0.11, roof - 0.56, roof + 0.31, out, t.lintel, -0.22);
+      band(-0.17, w + 0.17, roof + 0.31, roof + 0.44, out + 0.08, t.slate, -0.27);
+      for (const x of [l, r]) band(x - 0.065, x + 0.065, 0.04, head, 0.07, t.cornice, -depth);
+    }
+  }
+  mass.block(outline, { top: head, tone, edges: false });
+  mass.block(ring, { base: head, top: roof, tone, roof: t.roofs[1], soffit: true, edges: false });
+  roofSheets(decks, ring, roof + 0.021, wash ? 7 : 10);
+  const corners = walls.map((f, i) => mitre(walls.at(i - 1), f));
+  const rim = (base, top, depth, tone) => mass.block(corners.map(c => c(depth)), {
+    holes: [corners.map(c => c(-0.19)).reverse()], base, top, tone, edges: false,
+  });
+  rim(roof - 0.52, roof - 0.34, 0.086, t.slate);
+  rim(roof - 0.34, roof + 0.16, 0.12, t.lintel);
+  rim(roof + 0.16, roof + 0.25, 0.175, t.silver);
+
+  if (!wash) {
+    // The canopy link stops just short of the entry. Fit a flush
+    // apron between the flanking walks and taper both curb ends.
+    for (const i of [2, 0, 14]) {
+      const { band, length, point } = walls[i];
+      const n = i === 0 ? 3 : 5, depth = i === 0 ? 1.86 : 3.42;
+      for (let j = 0; j < n; j++) {
+        band(length * j / n + 0.01, length * (j + 1) / n - 0.01, 0, 0.021, depth, t.roofs[2]);
+      }
+      if (i !== 0) {
+        const stations = [0.06, length - 0.06].map(x => d => point(x, depth - d));
+        sidewalkCurb(mass, stations, 0.26);
+      }
+    }
   }
 }
