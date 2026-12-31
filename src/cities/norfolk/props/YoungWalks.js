@@ -112,7 +112,7 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
     return front(side, start + t * (depth(side) - start) / run);
   } });
   curb(20588152, [[107.94, -371.27], ...loop.slice(2, 13), [265.1, -291.35]], 1);
-  curb(20588152, [[107.94, -371.27], ...loop.slice(2, 13), [265.1, -291.35]], -1, false);
+  loopCourts(plan.buildings, roads.get(20588152), avenues, mass, turf);
   curb(20588152, [[276.9, -294.5], [307.5, -302.63]], 1);
   curb(20588152, [[319.8, -305.95], [325.1, -307.37]], 1);
   curb(20588152, [[330.62, -308.87], [349.96, -314.08]], 1);
@@ -134,6 +134,68 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
   grove(20588152, 0.91, [[100.5, -367.6], [113.3, -307.9], [141, -345], [144, -329], [147.3, -306.6],
     [152, -288], [142, -278], [165, -275], [192, -279.7], [211.2, -272.8], [207.8, -251.3],
     [234, -257], [259, -270], [288, -292.5], [315, -300], [337.1, -305.5], [365, -314]]);
+}
+
+// At the school bend, the three court paths meet the outside curb
+// on different bearings. Cut each landing square to the road at one
+// end and to the existing court walk at the other. Keep the through
+// walk clear of both the flared paving and the sloping curb ends.
+function loopCourts(buildings, { pts, width }, { borders, walks, landings, downtown, trees }, mass, turf) {
+  const row = id => buildings.find(b => b.id === id).ring;
+  const half = width / 2;
+  const bank = (points, raised) => banks(mass, borders, points, width, [-1], raised);
+  const start = edgeFrame(pts[2], pts[3]).point(30);
+  bank([[107.94, -371.27], pts[2], start], false);
+  let previous = start, next = 3;
+  // The first two paths line up with porch centres. The third
+  // leaves the long side walk, clear of the turn around the gable.
+  for (const [id, i, fraction] of [[407247036, 3, 0.34], [407247099, 6, 0.64], [407247034, 8, 0.61]]) {
+    const ring = row(id);
+    const gable = edgeFrame(ring[3], ring[0]), side = edgeFrame(ring[2], ring[3]);
+    const street = edgeFrame(pts[i], pts[i + 1]), t = street.length * fraction;
+    bank([previous, ...pts.slice(next, i + 1), street.point(t - 1.02)], true);
+    previous = street.point(t + 1.02);
+    next = i + 1;
+    const back = id === 407247034
+      ? d => side.point(side.length - 4.2 - d, 4.6 + 0.675)
+      : d => gable.point(gable.length / 2 - d, 2.18 + 0.675);
+    const lip = d => street.point(t - d * 1.2, -half);
+    const length = edgeFrame(back(0), lip(0)).length;
+    walks.shape([back(-0.75), back(0.75), lip(0.75), lip(-0.75)]);
+    landings.push({ length, width: 1.5, files: 1, at(u, d) {
+      const a = back(d), b = lip(d);
+      return a.map((x, j) => x + (b[j] - x) * u / length);
+    } });
+  }
+  const finish = edgeFrame(pts[12], pts[13]).point(2);
+  bank([previous, ...pts.slice(next, 13), finish], true);
+  bank([finish, [265.1, -291.35]], false);
+
+  // Follow the loop right round the north corner. The road and
+  // paving are laid over the grass, including at the three cuts.
+  turf.shape([start, ...pts.slice(3, 13), finish, [158, -197], [102, -193],
+    [55, -267], [47, -294], [101, -310]]);
+
+  // A narrow branch crosses each shared lawn. Stop the scored slabs
+  // at the brick margins of the two continuous paths.
+  for (const [south, north, t] of [[407247021, 407247034, 19], [407247034, 407247099, 12],
+    [407247099, 407247036, 11]]) {
+    const a = row(south), b = row(north);
+    const from = edgeFrame(a[2], a[3]).point(t, 4.6);
+    const across = edgeFrame(b[0], b[1]);
+    const [x, z] = across.point(0, 4.6), [u, v] = across.point(1, 4.6);
+    const station = (from[0] - x) * (u - x) + (from[1] - z) * (v - z);
+    const to = across.point(station, 4.6);
+    const link = edgeFrame(from, to);
+    walks.ribbon([from, to], 1.35, false);
+    panels(downtown, [link.point(0.675), link.point(link.length - 0.675)], 1.35);
+  }
+  // The courtyard photograph shows broad, high crowns over the paths.
+  // Stagger the trunks in the grass between the door branches.
+  const grove = [[118, -221], [143, -224.5], [109, -246.7], [95, -272], [101, -211], [80, -232]];
+  grove.forEach((at, i) => trees.push({
+    at, id: -77810 - i, size: i % 2 ? 1.13 : 1.24, spreading: true, clearance: 4.1,
+  }));
 }
 
 // Intersect perpendiculars from a wall with the near edge of an

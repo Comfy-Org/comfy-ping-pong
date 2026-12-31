@@ -10,17 +10,17 @@ const eaves = 5.96, landing = 2.94;
 // The long rows perpendicular to East Brambleton, in street order.
 export const avenueRows = [407246978, 407247067, 407247103, 407247050, 407247019,
   407247032, 407246934, 407247183, 407247120, 407247076];
-export const terraceRows = new Set([407247021, 407247034, 407247099, 407247036, ...avenueRows]);
+// The four staggered rows west of the school loop have a stair on
+// the boulevard end and a deep ground-floor porch facing the court.
+export const bendRows = new Set([407247021, 407247034, 407247099, 407247036]);
+export const terraceRows = new Set([...bendRows, ...avenueRows]);
 
 // Both gables face public paths on the Saint Pauls bend. The shorter
 // row across Olney has one fewer pair of entrances on each side.
 export const boulevardRows = new Set([407246908, 407247073, 407247039, 407247014]);
 
 // Four complete rows behind the east bend face the interior courts.
-// The three rows opening onto Lincoln share a low ridge and individual
-// hoods. The fourth, back towards the boulevard, has stacked end porches.
-const lincolnCourts = new Set([407246942, 407246967, 407247063]);
-export const courtRows = new Set([...lincolnCourts, 407247124]);
+export const courtRows = new Set([407246942, 407246967, 407247063, 407247124]);
 
 export { rowDoors };
 
@@ -110,7 +110,7 @@ function courtHood(shingles, { point, band }, x) {
 
 // Cut the paired entries back into the footprint. Keep the sill flush
 // and the full width of the court path clear under each existing hood.
-function courtWall(mass, bricks, f, tone, seed, outline, { avenue, terrace, lincoln, shingles }) {
+function courtWall(mass, bricks, f, tone, seed, outline, { terrace, lincoln, shingles }) {
   const { length: w, point, rect, band, panel } = f;
   const pairs = rowDoors(w, lincoln?.pairs), half = w / pairs.length / 2;
   const depth = 0.42, head = 2.61;
@@ -126,12 +126,10 @@ function courtWall(mass, bricks, f, tone, seed, outline, { avenue, terrace, linc
     // upper windows. The centre party wall separates the two entrances.
     if (terrace) {
       terracePanel(bricks, f, x, half * 0.39);
-    } else if (!avenue) {
+    } else {
       const span = half * 0.41;
       brickFace(bricks, point(x - span, 0.031), point(x + span, 0.031), eaves, masonry[2], 3.43);
       band(x - 0.11, x + 0.11, 0, eaves, 0.14, masonry[2]);
-    } else {
-      band(x - 0.057, x + 0.057, 0.2, eaves - 0.14, 0.16, bronze, 0.045);
     }
     for (const side of [-1, 1]) {
       const door = x + side * half * 0.36;
@@ -143,8 +141,6 @@ function courtWall(mass, bricks, f, tone, seed, outline, { avenue, terrace, linc
         const centre = x + side * (half * 0.39 + 0.89);
         sash(f, centre, 3.96, 1.78, 1.57, light, true);
         sash(f, x + side * half * 0.82, 4.08, 0.87, 1.45, windows[1], true);
-      } else if (avenue) {
-        sash(f, x + side * half * 0.64, 4.16, 1.95, 1.44, light);
       } else {
         sash(f, x + side * (lincoln?.upperOffset ?? half * 0.55), 3.9, 1.54, 1.61, light);
         sash(f, x + side * (lincoln ? half - 0.86 : half * 0.9), 4.07, 0.82, 1.38, windows[1]);
@@ -171,10 +167,9 @@ function courtWall(mass, bricks, f, tone, seed, outline, { avenue, terrace, linc
         courtHood(shingles, f, door);
         continue;
       }
-      panel(door - 0.51, door + 0.51, 0.08, 2.34, avenue ? lintel : seed % 2 ? lancet : bronze, 0.08 - depth);
+      panel(door - 0.51, door + 0.51, 0.08, 2.34, seed % 2 ? lancet : bronze, 0.08 - depth);
       panel(door - 0.43, door + 0.43, 1.03, 2.24, recess, 0.1 - depth, windows[0]);
-      if (avenue) panel(door - 0.43, door + 0.43, 0.22, 0.9, recess, 0.1 - depth, windows[1]);
-      else panel(door - 0.43, door + 0.43, 1.6, 1.66, slate, 0.12 - depth);
+      panel(door - 0.43, door + 0.43, 1.6, 1.66, slate, 0.12 - depth);
       const hood = (r, d) => rect(door - r, door + r, d, 0);
       band(door - 1.18, door + 1.18, 2.61, 2.77, 1.41, bronze);
       mass.loft(hood(1.18, 1.41), hood(0.39, 0.12), 2.77, 3.45, slate, { cap: true });
@@ -395,49 +390,6 @@ function avenueEnd(mass, bricks, f, tone, dir, outline) {
   band(edge - 0.04, edge + 0.04, landing + 0.98, landing + 1.05, 1.15, slate);
 }
 
-function stairEnd(mass, bricks, f, tone, direction) {
-  const { point, band, panel, rect, length: w } = f;
-  const x = w / 2, edge = x + direction * 0.69, toe = x - direction * 0.71;
-  const steps = 17, rise = landing / steps, tread = (x - 0.94) / (steps - 1);
-  const station = i => toe + direction * (i - steps + 1) * tread;
-  const span = (a, b) => [Math.min(a, b), Math.max(a, b)];
-  brickFace(bricks, point(0), point(w), eaves, tone);
-  band(0, w, 0, 0.27, 0.08, masonry[2]);
-  for (const sign of [-1, 1]) {
-    sash(f, x + sign * w * 0.32, 4.29, 1.86, 1.05, sky);
-    if (sign === direction) sash(f, x + sign * w * 0.32, 1.29, 1.86, 1.05, windows[1]);
-  }
-
-  // A pale concrete cheek under the iron railing follows the rake
-  // of the stair. The individual treads meet a level top landing.
-  for (let i = 0; i < steps; i++) {
-    const [a, b] = span(station(i), i === steps - 1 ? edge : station(i + 1));
-    const y = (i + 1) * rise;
-    band(a, b, 0, y, 1.26, cornice);
-    band(a, b, y - 0.06, y, 1.31, lintel, 1.26);
-    const t = station(i) + 0.06 * direction;
-    band(t - 0.024, t + 0.024, y, y + 1.03, 1.21, slate, 1.16);
-  }
-  const rail = t => rect(t - 0.054, t + 0.054, 1.23, 1.14);
-  mass.loft(rail(station(0)), rail(toe), 1 + rise, landing + 1, slate, { cap: true, soffit: true });
-  band(...span(toe, edge), landing + 0.96, landing + 1.04, 1.23, slate, 1.14);
-  for (let j = 1; j <= 8; j++) {
-    const t = toe + (edge - toe) * j / 8;
-    band(t - 0.023, t + 0.023, landing, landing + 1, 1.21, slate, 1.16);
-  }
-  band(edge - 0.04, edge + 0.04, landing + 0.96, landing + 1.04, 1.14, slate);
-  for (let j = 1; j < 7; j++) {
-    const d = j * 0.17;
-    band(edge - 0.023, edge + 0.023, landing, landing + 1, d + 0.045, slate, d);
-  }
-  band(x - 0.62, x + 0.62, landing, landing + 2.38, 0.09, lintel);
-  panel(x - 0.51, x + 0.51, landing + 0.19, landing + 2.28, recess, 0.11, windows[1]);
-  panel(x - 0.51, x + 0.51, landing + 0.91, landing + 1.06, lintel, 0.13);
-  band(x - 1.08, x + 1.08, 5.36, 5.49, 1.32, bronze);
-  mass.loft(rect(x - 1.08, x + 1.08, 1.32, 0), rect(x - 0.42, x + 0.42, 0.14, 0),
-    5.49, 6.12, slate, { cap: true });
-}
-
 export function youngTerrace(mass, bricks, shingles, building, layout = rowLayout(building)) {
   const { id } = building;
   const { walls: ring, stairEnds, direction, lincoln } = layout;
@@ -446,30 +398,28 @@ export function youngTerrace(mass, bricks, shingles, building, layout = rowLayou
   const sides = loop.map((a, i) => face(mass, a, loop[(i + 1) % 4]));
   const tone = [masonry[0], brick[2], masonry[0], masonry[2]][id % 4];
   const outline = [];
-  // The rows along the Saint Pauls bend have the same low rakes and
-  // open flights as the avenue. Both ends here face public walks.
+  // The clipped eastern rows keep their taller stair gables. The
+  // courtyard photo shows a much shallower pitch around the green.
   const boulevard = boulevardRows.has(id), terrace = avenueRows.includes(id);
-  const lowGable = terrace || boulevard;
-  const court = lincolnCourts.has(id);
-  const eastTerrace = id === 407247076;
-  const profile = { avenue: stairEnds.length > 0 && !lincoln, terrace, lincoln, shingles };
+  const bend = bendRows.has(id), court = courtRows.has(id) || bend;
+  const pairedLights = id === 407247076 || bend;
+  const profile = { terrace, lincoln, shingles };
   const stairs = [];
   for (const [i, f] of sides.entries()) {
     outline.push(loop[i]);
     if (stairEnds.some(end => loop[i] === ring[end])) {
       stairs.push(f);
-      if (lowGable || lincoln) avenueEnd(mass, bricks, f, tone, direction, outline);
-      else stairEnd(mass, bricks, f, tone, direction);
-      if (lowGable) stairGable(mass, f, direction, { low: true });
+      avenueEnd(mass, bricks, f, tone, direction, outline);
+      if (!lincoln) stairGable(mass, f, direction, { low: true });
     } else if (i % 2) {
       const x = f.length / 2;
       outline.push(f.point(x - bay), f.point(x - bay, -inset), f.point(x + bay, -inset), f.point(x + bay));
       endWall(mass, bricks, f, tone, court);
-    } else if (court || eastTerrace || boulevard) {
-      // The last avenue row shares the Lincoln reveals but has an
-      // extra single sash and a brick spandrel between the pairs.
+    } else if (court || pairedLights || boulevard) {
+      // The staggered rows and the last avenue row have an extra
+      // single sash and dark running bond between the upper doubles.
       const pairs = rowDoors(f.length);
-      const panelHalf = eastTerrace ? f.length / pairs.length / 2 * 0.39 : 0;
+      const panelHalf = pairedLights ? f.length / pairs.length / 2 * 0.39 : 0;
       if (panelHalf) for (const x of pairs) terracePanel(bricks, f, x, panelHalf);
       // On Saint Pauls the upstairs doubles sit directly over the
       // hoods. The darker bond fills the space between the frames.
@@ -484,5 +434,5 @@ export function youngTerrace(mass, bricks, shingles, building, layout = rowLayou
     } else courtWall(mass, bricks, f, tone, id + i, outline, profile);
   }
   mass.block(outline, { top: eaves, tone, edges: false });
-  roof(mass, bricks, shingles, sides, tone, stairs, lowGable || court);
+  roof(mass, bricks, shingles, sides, tone, stairs, terrace || boulevard || court);
 }
