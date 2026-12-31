@@ -22,28 +22,90 @@ export function gateRecess(plan, loop, inset, depth) {
     point(b, -depth), point(b, -inset), ...loop.slice(4)];
 }
 
-function portal(mass, bricks, glass, shadows, { band, point, rect, length }) {
+// A pair of doors sits at the back of each splayed storefront. Set
+// the display lights forward of the recess, with the fanlights on
+// the outer plane above a continuous head.
+export function shopBank(mass, glass, f, l, r, depth, seed, frame = t.bronze) {
+  const { point, band } = f;
+  const mid = (l + r) / 2, door = 1.19, front = depth + 0.63;
+  const a = mid - door, b = mid + door, head = 2.93;
+  const jamb = (x, d) => band(x - 0.075, x + 0.075, 0, head, d + 0.18, frame, depth);
+  for (const side of [-1, 1]) {
+    const inner = mid + side * door, outer = inner + side * 0.54;
+    const left = side < 0 ? l : outer, right = side < 0 ? outer : r;
+    const bank = face(mass, point(left, front), point(right, front));
+    const panes = Math.max(1, Math.round(bank.length / 1.18));
+    band(left, right, 0, 0.48, front + 0.08, frame, depth);
+    band(left, right, 0.48, 0.56, front + 0.17, t.stone, depth);
+    lights(glass, bank, 0, bank.length, 0.56, head, panes, frame, seed);
+    for (let j = 0; j <= panes; j++) jamb(left + j * bank.length / panes, front);
+    const fold = [point(inner, depth), point(outer, front)];
+    if (side < 0) fold.reverse();
+    const cheek = face(mass, ...fold);
+    lights(glass, cheek, 0, cheek.length, 0.22, head, 1, frame, seed + 1);
+    cheek.band(0, cheek.length, 0, 0.23, 0.11, frame, -0.04);
+  }
+  const doors = face(mass, point(a, depth), point(b, depth));
+  lights(glass, doors, 0, 2 * door, 0.07, head, 2, frame, seed);
+  for (const x of [a, mid, b]) jamb(x, depth);
+  band(a, b, 0, 0.24, depth + 0.15, frame, depth);
+  for (const side of [-1, 1]) {
+    const x = mid + side * 0.21;
+    band(x - 0.033, x + 0.033, 0.77, 1.65, depth + 0.24, t.silver, depth + 0.08);
+  }
+  band(l, r, head - 0.07, head + 0.16, front + 0.19, frame, depth);
+  const transom = face(mass, point(l, front), point(r, front));
+  lights(glass, transom, 0, r - l, head + 0.16, 4.23, Math.round((r - l) / 1.12), frame, seed);
+  band(l, r, 4.2, 4.49, front + 0.18, frame, depth);
+}
+
+// Deep steel divisions group the fine grid into tall industrial
+// sashes. Warm and blue-green solar screens sit behind the bars.
+// Leave one row of reflective glass clear above the projecting sill.
+function factorySash(glass, f, l, r, depth, bays, cool) {
+  const { band, panel, point } = f;
+  const pitch = (r - l) / bays, sill = 5.06, head = 8.81;
+  const light = cool ? t.neonHouse : t.studioPaint[4], shade = cool ? t.patina : t.shop;
+  band(l, r, sill, head, depth, t.slate, depth - 0.14);
+  for (let j = 0; j < bays; j++) {
+    const a = l + j * pitch, b = a + pitch;
+    for (let k = 0; k < 4; k++) {
+      const left = a + k * pitch / 4 + 0.024, right = a + (k + 1) * pitch / 4 - 0.024;
+      glass.panel(point(left), point(right), sill, sill + 0.75, t.windows[2], depth + 0.026, shade);
+      panel(left, right, sill + 0.75, head, j % 2 ? light : shade, depth + 0.026, cool ? t.lancet : t.awnings[3]);
+    }
+    for (let k = 1; k < 5; k++) {
+      const y = sill + k * (head - sill) / 5;
+      panel(a, b, y - 0.026, y + 0.026, t.slate, depth + 0.053);
+    }
+  }
+  for (let j = 0; j <= bays; j++) {
+    const x = l + j * pitch;
+    band(x - 0.092, x + 0.092, sill, head, depth + 0.32, t.slate, depth - 0.07);
+  }
+  band(l, r, 4.93, sill + 0.08, depth + 0.41, t.bronze, depth - 0.17);
+  band(l, r, head - 0.08, head + 0.14, depth + 0.34, t.slate, depth - 0.17);
+}
+
+function portal(mass, bricks, glass, shadows, f) {
+  const { band, point, rect, length } = f;
   const c = length / 2, left = c - gate.half, right = c + gate.half;
-  const wall = depth => face(mass, point(left, -depth), point(right, -depth));
-  const ground = wall(gate.doors), upper = wall(gate.sash);
   // The paired doors sit behind a single bank of high industrial
   // windows. Return the light brick down both sides of the reveal.
   for (const side of [-1, 1]) {
     const end = c + side * gate.half;
     const a = Math.min(end, end + side * 0.82), b = Math.max(end, end + side * 0.82);
-    masonry(mass, bricks, rect(a, b, 0, -gate.doors), 0, 10.19, t.masonry[4]);
-    band(a, b, 0, 1.12, 0.04, t.bronze, -gate.doors);
+    masonry(mass, bricks, rect(a, b, -0.22, -gate.doors), 0, 10.19, t.masonry[4]);
+    band(a, b, 0, 1.12, -0.18, t.bronze, -gate.doors);
+    band(a, b, 4.58, 4.81, -0.15, t.bronze, -gate.doors);
     const jamb = end - side * 1.55;
     masonry(mass, bricks, rect(Math.min(jamb, end), Math.max(jamb, end), -gate.beam, -gate.doors),
       0, 8.84, t.masonry[4]);
-    const u = gate.half + side * 3.26;
-    lights(glass, ground, u - 3.24, u + 3.24, 0.04, 4.36, 6, t.bronze, 2);
-    for (const x of [u - 1.08, u, u + 1.08]) ground.band(x - 0.07, x + 0.07, 0, 2.84, 0.21, t.slate);
-    ground.band(u - 3.24, u + 3.24, 2.78, 2.94, 0.22, t.slate);
-    ground.band(u - 1.08, u + 1.08, 0.92, 1.02, 0.24, t.silver);
+    const u = c + side * 3.26;
+    shopBank(mass, glass, f, u - 3.17, u + 3.17, -gate.doors, 2);
   }
-  lights(glass, upper, 1.54, right - left - 1.54, 4.99, 8.84, 16, t.bronze, 1);
-  for (const y of [6.12, 7.56]) upper.band(1.54, right - left - 1.54, y, y + 0.09, 0.2, t.slate);
+  band(c - 0.09, c + 0.09, 0, 4.47, -gate.beam, t.bronze, -gate.doors);
+  factorySash(glass, f, left + 1.55, right - 1.55, -gate.sash + 0.17, 4, false);
   band(left, right, 4.36, 4.99, -gate.beam + 0.1, t.bronze, -gate.doors);
   masonry(mass, bricks, rect(left, right, -gate.beam, -gate.sash), 8.84, 10.22, t.masonry[4]);
 
@@ -54,17 +116,15 @@ function portal(mass, bricks, glass, shadows, { band, point, rect, length }) {
     masonry(mass, bricks, rect(u - 0.84, u + 0.84, 0, -1.84), 0, cap, t.masonry[4]);
     band(u - 0.87, u + 0.87, 0, 1.12, 0.06, t.bronze, -1.86);
     band(u - 0.88, u + 0.88, 4.58, 4.81, 0.08, t.bronze, -1.86);
-    band(u - 0.24, u + 0.24, 9.08, 9.48, -1.82, t.stationBrick, -gate.sash);
+    // Tie each freestanding pier to the head over the recessed doors.
+    band(u - 0.24, u + 0.24, 9.08, 9.48, -1.82, t.paint[3], -gate.sash);
   }
-  // A deep red brick lintel sits between the pale piers. Recess
-  // the central panel behind the two returns and the soldier course.
-  masonry(mass, bricks, rect(c - 5.76, c + 5.76, -0.32, -1.84), head, cap, t.stationBrick);
-  for (const a of [c - 5.76, c + 5.18]) {
-    masonry(mass, bricks, rect(a, a + 0.58, -0.08, -0.38), head, cap - 0.32, t.masonry[1]);
-  }
-  masonry(mass, bricks, rect(c - 5.18, c + 5.18, -0.08, -0.38), head, head + 0.47, t.masonry[1]);
-  band(c - 5.18, c + 5.18, head + 0.47, head + 0.56, -0.03, t.bronze, -0.39);
-  band(c - 5.76, c + 5.76, cap - 0.32, cap, 0, t.cornice, -0.34);
+  // Wrap the unlettered terracotta lintel over both brick piers.
+  // A folded metal bed and recessed soffit expose the depth of the arch.
+  masonry(mass, bricks, rect(c - 5.76, c + 5.76, -0.19, -1.84), head, cap, t.stationBrick);
+  masonry(mass, bricks, rect(c - 7.44, c + 7.44, 0.038, -0.24), head + 0.28, cap - 0.14, t.studioPaint[3]);
+  band(c - 7.48, c + 7.48, head + 0.14, head + 0.28, 0.12, t.cornice, -0.28);
+  band(c - 7.54, c + 7.54, cap - 0.14, cap, 0.09, t.cornice, -1.94);
   band(c - 7.56, c + 7.56, cap, cap + 0.18, 0.14, t.silver, -1.98);
   band(c - 5.76, c + 5.76, head - 0.28, head, 0.12, t.slate, -1.92);
 
@@ -72,7 +132,8 @@ function portal(mass, bricks, glass, shadows, { band, point, rect, length }) {
   // to the doors, with no columns out in the public walk.
   band(c - 5.7, c + 5.7, 4.53, 4.89, 4.19, t.bronze, -gate.doors);
   band(c - 5.78, c + 5.78, 4.8, 4.97, 4.28, t.slate, -gate.beam);
-  band(c - 5.65, c + 5.65, 4.49, 4.54, 4.03, t.shop, -gate.doors);
+  band(c - 5.65, c + 5.65, 4.49, 4.54, 4.03, t.theatreBlock, -gate.doors);
+  band(c - 5.7, c + 5.7, 4.31, 4.56, 4.19, t.bronze, 4.02);
   for (let i = -5; i <= 5; i++) {
     band(c + i - 0.075, c + i + 0.075, 4.34, 4.51, 4.1, t.bronze, -gate.doors);
   }
@@ -83,76 +144,63 @@ function portal(mass, bricks, glass, shadows, { band, point, rect, length }) {
   shadows.patch(0, STREET, 0, 0, [[shade(0), 0.35], [shade(1.15), 0.17], [shade(2.14), 0]]);
 }
 
-// Wide industrial sash windows over smaller storefronts. Each bank
-// shares one full-height masonry jamb with the next.
-export function driveFront(mass, bricks, glass, shadows, plan, lower, upper, i) {
-  const j = i + 1, f = face(mass, plan[i], plan[j]);
-  const entry = i === 3, bays = entry ? 6 : i === 6 ? 5 : 2;
-  const tone = entry ? t.masonry[4] : t.masonry[0];
-  const pitch = f.length / bays;
-  // The upper brick wall carries past the lintels into a broad,
-  // projecting eave over the drive. The clipped cheeks step back
-  // to the hip and the bridge fills the last bay.
-  if (i === 6) {
-    const end = (bays - 1) * pitch;
-    f.band(-0.94, end, 9.84, 10.14, 2.46, t.slate, -0.48);
-    f.band(-0.94, end, 10.13, 10.27, 2.54, t.silver, -0.48);
-    for (let k = 0; k < bays - 1; k++) {
-      const x = k * pitch;
-      mass.loft(f.rect(x - 0.13, x + 0.13, 0.21, -0.14),
-        f.rect(x - 0.13, x + 0.13, 2.28, 1.82), 8.41, 9.85, t.bronze);
-    }
+// The gate is the only deep canopy along this wall. Each side has
+// one continuous metal cornice above three sashes and a recessed
+// bronze shopfront. Turn the brick piers back into the window jambs.
+function marketFront(mass, bricks, glass, shadows, f) {
+  const { length, band, rect } = f;
+  const wing = length / 2 - gate.half;
+  for (const side of [-1, 1]) {
+    const l = side < 0 ? 0 : length - wing, r = l + wing;
+    const a = l + (side < 0 ? 1.42 : 0.82), b = r - (side < 0 ? 0.82 : 1.42);
+    const end = side < 0 ? l : b;
+    masonry(mass, bricks, rect(end, end + 1.42, 0, -1.21), 0, 10.2, t.masonry[4]);
+    band(end, end + 1.42, 0, 1.12, 0.04, t.bronze, -1.22);
+    band(end, end + 1.42, 4.58, 4.81, 0.06, t.bronze, -1.22);
+    shopBank(mass, glass, f, a, b, -1.14, side + 2);
+    band(a, b, 4.23, 4.93, 0.11, t.slate, -1.15);
+    band(a, b, 4.34, 4.46, 0.31, t.bronze, 0.04);
+    factorySash(glass, f, a, b, -0.51, 3, side > 0);
+    band(a, b, 8.81, 10.2, -0.21, t.silver, -0.73);
+    band(a, b, 9.36, 9.42, -0.12, t.slate, -0.26);
+    mass.loft(rect(a, b, -0.18, -0.4), rect(a, b, 0.49, -0.4),
+      9.89, 10.11, t.cornice, { soffit: true });
+    band(a, b, 10.11, 10.22, 0.54, t.silver, -0.42);
   }
-  const [px, pz] = f.point(f.length / 2);
-  shadows.pad(px, STREET, pz, f.length, 0.28, Math.atan2(plan[i][1] - plan[j][1],
-    plan[j][0] - plan[i][0]), 1.26, 0.48);
-  for (let k = 0; k <= bays; k++) {
-    const x = k * pitch;
-    // The stair tower takes the last bay of the long brick wing.
-    if (i === 6 && k === bays - 1) break;
-    if (entry && (k === 2 || k === 3)) continue;
-    if (!entry || k !== 4) {
-      const w = 0.54;
-      const l = Math.max(0, x - w), r = Math.min(f.length, x + w);
-      masonry(mass, bricks, f.rect(l, r, 0, -1.22), 0, 10.16, tone);
-      f.band(l, r, 0, 0.54, 0.035, t.recess, -1.25);
-    }
-    if (k === bays) break;
-    const door = !entry && k === 1;
-    const flank = entry && (k === 1 || k === 4);
-    const start = flank && k === 4 ? f.length / 2 + gate.half + 0.82 : x;
-    const end = flank && k === 1 ? f.length / 2 - gate.half - 0.82 : x + pitch;
-    for (const high of [false, true]) {
-      const ring = high ? upper : lower;
-      const depth = high ? 0.69 : 1.14;
-      const wall = entry ? face(mass, f.point(0, -depth), f.point(f.length, -depth))
-        : face(mass, ring[i], ring[j]);
-      const step = wall.length / bays;
-      const a = entry ? start : k * step + 0.18, b = entry ? end : (k + 1) * step - 0.18;
-      const sill = high ? 5.13 : door ? 0.04 : 0.52;
-      const head = high ? 8.86 : 4.29;
-      lights(glass, wall, a, b, sill, head, high ? 7 : 5, t.recess, k + i);
-      for (const y of high ? [6.02, 7.88] : [2.79, 3.61]) {
-        wall.band(a, b, y, y + 0.078, 0.14, t.slate, 0.04);
-      }
-      if (door && !high) {
-        const mid = (a + b) / 2;
-        for (const u of [mid - 1.28, mid, mid + 1.28]) wall.band(u - 0.07, u + 0.07, 0, 2.8, 0.23, t.bronze);
-        wall.band(mid - 1.32, mid + 1.32, 0.92, 1.01, 0.26, t.silver, 0.08);
-        wall.band(mid - 1.32, mid + 1.32, 0, 0.22, 0.19, t.bronze);
-      }
-    }
-    f.band(start, end, 4.34, 5.03, 0.08, t.slate, -1.2);
-    // Recess a metal spandrel on either side of the gate, with
-    // pale masonry returning down to the industrial sash.
-    if (flank) {
-      f.band(start, end, 8.92, 10.16, -0.15, t.silver, -0.72);
-    } else {
-      masonry(mass, bricks, f.rect(x, x + pitch, 0.04, -0.73), 8.92, 10.16, tone);
-    }
-    if (!entry) f.band(x, x + pitch, 4.51, 4.79, 1.86, t.bronze, -0.05);
+  portal(mass, bricks, glass, shadows, f);
+}
+
+// Beyond the bridge the brick cheek follows the clip of the mapped
+// corner. Set the ground lights back behind the upper window line.
+export function driveFront(mass, bricks, glass, shadows, plan, i) {
+  const f = face(mass, plan[i], plan[i + 1]);
+  const { length, band, point, rect } = f;
+  const [px, pz] = point(length / 2);
+  shadows.pad(px, STREET, pz, length, 0.28, Math.atan2(plan[i][1] - plan[i + 1][1],
+    plan[i + 1][0] - plan[i][0]), 1.26, 0.48);
+  if (i === 3) return marketFront(mass, bricks, glass, shadows, f);
+  for (const x of [0, length / 2, length]) {
+    const l = Math.max(0, x - 0.54), r = Math.min(length, x + 0.54);
+    masonry(mass, bricks, rect(l, r, 0, -1.22), 0, 10.16, t.masonry[0]);
+    band(l, r, 0, 0.54, 0.035, t.recess, -1.25);
   }
-  if (entry) portal(mass, bricks, glass, shadows, f);
+  for (const x of [0, length / 2]) {
+    const a = x + 0.54, b = x + length / 2 - 0.54;
+    if (x) shopBank(mass, glass, f, a, b, -1.14, 3);
+    else {
+      const wall = face(mass, point(a, -0.86), point(b, -0.86));
+      lights(glass, wall, 0, wall.length, 0.54, 4.29, 5, t.recess, 1);
+      wall.band(0, wall.length, 2.79, 2.92, 0.17, t.slate);
+      masonry(mass, bricks, rect(a, b, -0.62, -1.2), 0, 0.54, t.masonry[0]);
+    }
+    const sash = face(mass, point(a, -0.61), point(b, -0.61));
+    lights(glass, sash, 0, sash.length, 5.13, 8.86, 6, t.recess, 2);
+    for (const y of [6.02, 7.88]) sash.band(0, sash.length, y, y + 0.085, 0.17, t.slate);
+    band(a, b, 4.25, 5.13, 0.08, t.slate, -1.2);
+    masonry(mass, bricks, rect(a, b, 0.04, -0.73), 8.86, 10.16, t.masonry[0]);
+    band(a, b, 8.77, 8.91, 0.13, t.bronze, -0.71);
+  }
+  band(0, length, 4.51, 4.79, 1.86, t.bronze, -0.05);
 }
 
 // The open-sided bridge carries its load between the market tower

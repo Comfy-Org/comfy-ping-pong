@@ -2,7 +2,7 @@ import { sidewalkCurb } from '../PlazaApproach.js';
 import { marketRefuge } from '../WatersideDrive.js';
 import { FRONTAGE as t, leafTints } from '../materials.js';
 import { edgeFrame } from './Frontage.js';
-import { driveFront, gate, gateRecess, marketBridge } from './MarketEntrance.js';
+import { driveFront, gate, gateRecess, marketBridge, shopBank } from './MarketEntrance.js';
 import { marketWing, siding } from './MarketWings.js';
 import { brickFace, face, lights } from './StreetFront.js';
 import { tube } from './NauticusSteel.js';
@@ -299,7 +299,8 @@ function balcony(mass, glass, plan, lip, i) {
 // the corner to meet the pedestrian bridge above the recessed shops.
 // https://www.buffaloconstruction.com/projects/waterside-district
 function bridgeShops(mass, bricks, glass, shadows, plan, lip, i) {
-  const { point, band, rect, length } = face(mass, plan[i], plan[i + 1]);
+  const f = face(mass, plan[i], plan[i + 1]);
+  const { point, band, rect, length } = f;
   const along = i === 6;
   // The bridge core begins at station 95 on the east roof plan.
   const width = along ? length - 8 : length, bays = along ? 4 : 2;
@@ -309,7 +310,7 @@ function bridgeShops(mass, bricks, glass, shadows, plan, lip, i) {
     brickFace(bricks, point(l, out), point(r, out), h, tone, y, { offset: l, rise: y });
   };
   const wall = d => face(mass, point(0, d), point(width, d));
-  const shop = wall(-1.09), hall = wall(-0.63);
+  const shop = wall(-0.51), hall = wall(-0.63);
   const pier = 0.47, tone = along ? t.masonry[0] : t.masonry[2];
   for (let j = 0; j <= bays; j++) {
     const x = j * pitch, a = Math.max(0, x - pier), b = Math.min(width, x + pier);
@@ -321,26 +322,35 @@ function bridgeShops(mass, bricks, glass, shadows, plan, lip, i) {
       brickFace(bricks, ...ends, 10.2, tone, 0.54, { rise: 0.54 });
     }
     if (j === bays) break;
-    const l = b, r = x + pitch - pier, mid = (l + r) / 2;
-    const door = j === 1 || (along && j === 3);
-    // Warm timber storefronts sit a full bay depth behind the gallery.
-    lights(glass, shop, l, r, door ? 0.04 : 0.56, 4.04, 4, t.bronze, j);
-    if (!door) brick(l, r, 0, 0.56, -0.86, -1.22, t.masonry[2]);
-    for (let k = 0; k <= 4; k++) {
-      const u = l + (r - l) * k / 4;
-      shop.band(u - 0.07, u + 0.07, 0.04, 4.04, 0.18, t.stone);
+    const l = b, r = x + pitch - pier;
+    // Alternate recessed paired entries with raised display windows.
+    // Run the painted frames and stone stools around the clipped end.
+    const frame = t.paint[3];
+    if (j % 2) {
+      shopBank(mass, glass, f, l, r, -1.14, j, frame);
+    } else {
+      brick(l, r, 0, 0.61, -0.38, -1.22, t.masonry[2]);
+      band(l, r, 0.61, 0.76, -0.23, t.stone, -1.16);
+      lights(glass, shop, l, r, 0.76, 4.2, 4, frame, j);
+      for (let k = 0; k <= 4; k++) {
+        const u = l + (r - l) * k / 4;
+        shop.band(u - 0.072, u + 0.072, 0.76, 4.2, 0.18, frame, -0.63);
+      }
+      shop.band(l, r, 2.86, 3.09, 0.2, frame);
+      band(l, r, 4.2, 4.49, -0.31, frame, -1.16);
     }
-    shop.band(l, r, 2.87, 3.03, 0.18, t.stone);
-    if (door) shop.band(mid - 1.13, mid + 1.13, 0.92, 1.03, 0.21, t.silver);
-    band(l, r, 4.04, 4.49, -0.12, t.bronze, -1.22);
-    // Broader upper lights under the deep running-bond spandrel.
-    lights(glass, hall, l, r, 4.96, 8.32, 3, t.slate, j + 1);
-    hall.band(l, r, 7.47, 7.61, 0.17, t.slate);
-    for (const u of [mid - (r - l) / 6, mid + (r - l) / 6]) {
-      hall.band(u - 0.08, u + 0.08, 4.96, 8.32, 0.18, t.slate);
+    // Deep timber surrounds below a continuous masonry head. Keep
+    // the high transoms visible over the steel gallery rail.
+    lights(glass, hall, l, r, 5.08, 8.88, 3, t.bronze, j + 1);
+    band(l, r, 4.93, 5.12, -0.06, t.stone, -0.74);
+    for (let k = 0; k <= 3; k++) {
+      const u = l + (r - l) * k / 3;
+      hall.band(u - 0.085, u + 0.085, 5.08, 8.88, 0.29, t.brick[1], -0.09);
     }
-    brick(l, r, 8.32, 10.22, 0, -0.76, tone);
-    band(l, r, 8.21, 8.32, 0.09, t.bronze, -0.76);
+    hall.band(l, r, 7.74, 7.94, 0.33, t.brick[1], -0.09);
+    hall.band(l, r, 8.71, 8.88, 0.31, t.brick[1], -0.09);
+    brick(l, r, 8.88, 10.22, 0, -0.76, tone);
+    band(l, r, 8.82, 8.96, 0.09, t.bronze, -0.76);
   }
   // Mitre the deck at the clipped corner. Terminate it at the bridge
   // landing, without a support in the walk below.
@@ -367,23 +377,6 @@ function bridgeShops(mass, bricks, glass, shadows, plan, lip, i) {
   }
   const shade = d => rect(-d, width + d, 2.31 + d, -1.1 - d);
   shadows.patch(0, STREET, 0, 0, [[shade(0), 0.37], [shade(0.84), 0.15], [shade(1.62), 0]]);
-}
-
-// A shallow canopy on either side of the gate continues the dark
-// belt round the shopfronts. Keep the brick entrance frame separate.
-function gateCanopies(mass, plan, shadows) {
-  const { length, rect, band, point } = face(mass, plan[3], plan[4]);
-  const span = length / 2 - gate.half;
-  for (const [l, r] of [[0, span], [length - span, length]]) {
-    band(l, r, 4.19, 4.51, 2.73, t.bronze, -1.15);
-    band(l, r, 4.51, 4.66, 2.82, t.silver, -0.27);
-    for (const x of [l + 0.38, l === 0 ? length / 6 : length * 5 / 6, r - 0.38]) {
-      band(x - 0.08, x + 0.08, 4.05, 4.22, 2.65, t.slate, -0.58);
-      tube(mass, point(x, 2.63), 4.59, point(x, -0.19), 7.91, 0.043, t.slate);
-    }
-    const shade = d => rect(l - d, r + d, 2.17 + d, -0.86 - d);
-    shadows.patch(0, STREET, 0, 0, [[shade(0), 0.34], [shade(1.37), 0]]);
-  }
 }
 
 export function marketHalls(mass, market, bricks, glass, shadows) {
@@ -416,11 +409,10 @@ export function marketHalls(mass, market, bricks, glass, shadows) {
   for (let i = 0; i < plan.length; i++) {
     if (i >= 9 && i <= 18) riverGallery(mass, bricks, glass, shadows, plan, lower, upper, lip, i);
     else if (i === 5 || i === 6) bridgeShops(mass, bricks, glass, shadows, plan, terrace, i);
-    else if (i === 3 || i === 7) driveFront(mass, bricks, glass, shadows, plan, lower, upper, i);
+    else if (i === 3 || i === 7) driveFront(mass, bricks, glass, shadows, plan, i);
     else marketWing(mass, bricks, glass, shadows, plan, lip, i);
   }
   for (const i of [1, 9, 11, 15, 16, 17, 18]) balcony(mass, glass, plan, lip, i);
-  gateCanopies(mass, plan, shadows);
   riverTerrace(mass, bricks, shadows, plan, lip);
   hallRoofs(mass, glass, { ring, rect });
   marketBridge(mass, bricks, glass, market);
@@ -561,10 +553,11 @@ export function marketCourt(mass, { plan, quay: court }, paving, flags, asphalt)
         point(end, -roadHalf - pullIn), (i - mouth) / (straight - mouth));
     }
     const u = i * length / intervals;
-    // Two eased tapers leave a straight boarding edge for the cars.
-    // Draw it back in before the mapped walk turns towards the gate.
-    const span = Math.max(0, Math.min(1, (i - 9) / (ramp - half - 9)));
-    const flare = Math.min(1, span / 0.24, (1 - span) / 0.39);
+    // Leave a straight shoulder at each lowered landing. Measure
+    // the tapers in metres so the apron can follow without folding.
+    const fromWest = (i - 9) * length / intervals;
+    const toGate = (ramp - half - i) * length / intervals;
+    const flare = Math.max(0, Math.min(1, (fromWest - 2.4) / 10.6, (toGate - 3.5) / 13.2));
     const bay = 1.72 * flare * flare * (3 - 2 * flare);
     return point(u, -roadHalf - pullIn - bay);
   };
@@ -662,23 +655,34 @@ export function marketCourt(mass, { plan, quay: court }, paving, flags, asphalt)
   // Keep the edge bands separate across the two ramps. Let the
   // apron widen gradually between the loading edge and the through walk.
   for (const kerb of [approach, boarding, departure]) flags.ribbon(kerb.map(at => at(0.5)), 0.43, false);
-  const apron = [station(7), ...boarding, ...run(ramp + half, merge)];
-  flags.ribbon(apron.map(at => at(4.71)), 0.32, false);
-  for (let i = 11; i < ramp - half; i += 3) {
-    const at = station(i);
-    flags.ribbon([at(0.65), at(4.71)], 0.17, false);
+  const depth = 4.71;
+  flags.ribbon(boarding.map(at => at(depth)), 0.32, false);
+  // Divide the boarding apron into complete bays between the landings.
+  const baySpan = ramp - half - 9;
+  const bays = Math.round(baySpan * length / intervals / 6);
+  const pitch = baySpan / bays;
+  for (let j = 1; j < bays; j++) {
+    const at = station(9 + j * pitch);
+    flags.ribbon([at(0.65), at(depth)], 0.17, false);
   }
-  // Flush thresholds turn with the clipped bays. Carry the same
-  // joints through the open court from the two central doorways.
   const border = setback(plan, -1.46);
   flags.ribbon([...border, border[0]], 0.43, false);
-  // Flare the east landing into the portal, square to the doors
-  // after crossing the skew line of the public through walk.
-  flags.shape([station(ramp - half)(5.3), station(ramp + half)(5.3), entrance.point(mid + 3.3, 6),
-    entrance.point(mid + 3.3, 1.46), entrance.point(mid - 3.3, 1.46), entrance.point(mid - 3.3, 6)]);
+  // A flush fan turns from the skew crossing into both pairs of
+  // doors. End the outer joints on the brick returns of the portal.
+  const gateLanding = side => {
+    const at = station(ramp + side * half);
+    const u = mid + side * 4.86;
+    return Array.from({ length: 13 }, (_, j) =>
+      curve(at(5.3), at(8.1), entrance.point(u, 9), entrance.point(u, 3.8), j / 12))
+      .concat([entrance.point(u, 0)]);
+  };
+  flags.shape([...gateLanding(-1), ...gateLanding(1).reverse()]);
   for (const side of [-1, 1]) {
-    const u = entrance.length * (0.5 + side * 1.5 / 7);
-    flags.ribbon([entrance.point(u, 1.46), station(ramp + side * 4)(4.71)], 0.42, false);
+    const u = mid + side * (gate.half + 0.41);
+    const joint = ramp + side * (half + pitch);
+    const at = station(joint);
+    if (side > 0) flags.ribbon(run(ramp + half, joint).map(f => f(depth)), 0.32, false);
+    flags.ribbon([at(depth), entrance.point(u, 1.46)], 0.32, false);
   }
 
   // Turn the west crossing into the restaurant doors. The last
