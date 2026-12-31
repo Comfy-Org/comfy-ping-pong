@@ -12,6 +12,7 @@ import { granbyTazewell } from './GranbyTazewell.js';
 import { northFronts, wellsTheatre } from './NorthFronts.js';
 import { stoneShell } from './TazewellEntry.js';
 import { paintedShell } from './TazewellPair.js';
+import { tazewellCorner } from './Tazewell.js';
 import { displayWall } from './TazewellDisplays.js';
 import { tazewellOffices } from './TazewellOffices.js';
 import { distantFront } from './Frontage.js';
@@ -29,7 +30,7 @@ const blocks = new Map([
   [408624582, [11.5, buff]], [408624581, [14.8, red]],
   [408624579, [11.7, brown]],
   [408624580, [8.5, red]],
-  [408624577, [8.4, brick[0]]],
+  [408624577, [8.4, red]], // Two-storey base below the corner shaft.
   // City Hall Avenue, the low memorial buildings, towers and churchyard.
   [407402097, [8.9, ash]],
   [407402144, [null, clay, 28.8]], [407402202, [null, red, 21.8]],
@@ -113,7 +114,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
     if (masonryWall && !hotel) brickFace(bricks, a, next, eaves, tone);
     const foot = masonryWall ? stone : brown;
     mass.panel(a, next, 0, 0.58, bronze, 0.056, foot);
-    mass.panel(a, next, eaves - 0.44, eaves, cornice, 0.056, lintel);
+    if (id !== 408624577) mass.panel(a, next, eaves - 0.44, eaves, cornice, 0.056, lintel);
   });
   const spans = northFronts(mass, glass, bricks, ring, id, eaves);
   if (hotel) hotelShell(mass, bricks, ring, eaves, tone, spans);
@@ -147,6 +148,9 @@ export function northEdge(mass, bricks, decks, b, glass) {
       base, high, slate, { cap: true });
   };
   switch (id) {
+    case 408624577:
+      tazewellCorner(mass, bricks, glass, decks, ring, eaves, tone);
+      break;
     case 408624581:
       // Keep the upper addition behind the low painted cornice on Tazewell.
       step(wall(3).rect(11, 26, -0.8, -10.3), 18.3, buff, 1);
