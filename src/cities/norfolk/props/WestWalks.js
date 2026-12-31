@@ -10,7 +10,7 @@ import { mewsWall } from './MewsWall.js';
 import { yarmouthAisle } from './YarmouthAisle.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
 import { belmontReturn, yorkWalk } from './YorkWalk.js';
-import { dukeBute, dukeWalk, dukeYork } from './DukeWalk.js';
+import { dukeBute, dukeWalk, dukeYork, hallApproach } from './DukeWalk.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Cut the ladders at the actual service lane, including drives
@@ -415,17 +415,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   deckPassage({ mass, borders, paving, clay, gardens, crossingBed, landings },
     road(400602395), footprint(407401924), footprint(407401923));
   sillStones(mass, paving.plates);
-  const [westBank] = run(street, [[-551, 232.14], [-567, 240.24]], [-1]);
-  const [a, end] = linkBank.stations.slice(-2), start = westBank.stations[0];
   const ramp = landings.find(l => l.crossing === 1324742539 && l.at(0, 0)[1] < y[11][1]);
-  const left = d => ramp.at(ramp.length - d, -ramp.width / 2);
-  const right = d => ramp.at(ramp.length - d, ramp.width / 2);
-  paving.gutter({ stations: [a, end, right] });
-  paving.gutter({ stations: [left, start] });
-  paving.sill(right(0), end(0));
-  paving.sill(start(0), left(0));
-  clay.shape([a(0), end(0), right(0), right(2.38), a(2.38)]);
-  clay.shape([left(0), start(0), start(2.38), left(2.38)]);
+  hallApproach({ mass, borders, clay, paving, gardens, trees }, street, linkBank, ramp, hall, paths.get(400602386));
   for (const id of new Set(westDrives.values())) {
     const r = road(id);
     // York's walk ends at the apartment wall.
@@ -547,7 +538,8 @@ function buteAprons({ mass, borders, clay, paving, crossingBed, landings }, stre
   const turn = corner(shops.stations.at(-1), lip, point(1.6, walk.width / 2));
   paving.sill(lip, point(0, -walk.width / 2));
   banks(mass, borders, [...fromRamp(shops, 1215394596, 1), ...turn], 0, [1]);
-  banks(mass, borders, fromRamp(link, 1215394598, -1), 0, [-1]);
+  // The last stones share their end cut with the skew ramp at the hall.
+  banks(mass, borders, fromRamp(link, 1215394598, -1), 0, [-1], false);
   return { linkBank: borders.at(-1), rowStart: row.stations[0](0) };
 }
 
