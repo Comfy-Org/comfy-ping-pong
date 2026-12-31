@@ -1159,6 +1159,41 @@ test('Saint Pauls fittings load as a separate sidewalk chunk and only skip dupli
   assert.equal(racks.visible, true);
 });
 
+test('waterfront paint keeps street order and tiers the garden walks and pier independently', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group(), _laid: 6 };
+  const chunks = streetChunks(street, new Shadows(), [], new Massing());
+  const id = 'waterfront-ground';
+  const load = chunks.chunks.get('town-point-furniture').load;
+  const chunk = isolateChunk(chunks, id);
+  assert.equal(chunk.load, load);
+  const district = await chunks.prefetchId(id);
+  assert.equal(typeof district.promenade, 'function');
+  assert.equal(typeof district.watersideBuildings, 'function');
+  assert.equal(street._laid, 6);
+  const { group } = await chunks.preloadId(id);
+  assert.ok(chunk.box.containsBox(new Box3().setFromObject(group)));
+  assert.deepEqual(group.children.map(mesh => mesh.name), [
+    'Elizabeth River', 'Market apron', 'Museum forecourt', 'Museum entrance', 'Town Point Park',
+    'Festival lawn', 'Town Point pavilion aprons', 'Waterside market courts', 'Waterfront drives',
+    'River walk', 'Town Point garden walks', 'Quays and piers', 'Boarding pier',
+  ]);
+  for (const [i, mesh] of group.children.entries()) {
+    assert.equal(mesh.renderOrder, -90 + 7 + i);
+    assert.equal(mesh.position.y, STREET);
+  }
+  const gardens = group.getObjectByName('Town Point garden walks');
+  const pier = group.getObjectByName('Boarding pier');
+  const parkView = new Box3(new Vector3(-260, -2, 990), new Vector3(-240, 0, 1010));
+  const pierView = new Box3(new Vector3(-414, -2, 786), new Vector3(-406, 0, 794));
+  checkPavingTiers(chunks, gardens, parkView);
+  assert.equal(pier.visible, false);
+  checkPavingTiers(chunks, pier, pierView);
+  assert.equal(gardens.visible, false);
+  chunks.update({ x: -250, z: 1000 }, parkView, pierView);
+  assert.ok(gardens.visible && !pier.visible);
+});
+
 test('Town Point shares one download but culls the stage and each fountain independently', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group(), colliders: [] };

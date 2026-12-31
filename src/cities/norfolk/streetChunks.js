@@ -6,7 +6,7 @@ import { streetShelterId, transitIslandId } from './TransitLayout.js';
 import { WALK } from './frame.js';
 import { STREET } from './landmarks/PodiumLevels.js';
 import { gate, landing } from './landmarks/TownPointPaving.js';
-import { waterfront } from './landmarks/WatersideWaterfront.js';
+import { waterfront } from './WaterfrontLayout.js';
 import {
   aluminium, asphalt, avenuePaving, bowlLining, bronze, castStone, concreteDeep, coping, courtLimestone,
   domeSkin, entranceInlay, entranceStone, entryTimber, flagCloth, foyerLight, freemasonStone, garageConcrete,
@@ -499,6 +499,21 @@ export function streetChunks(street, shadows, benches, mass) {
       bounds: { minX: 68, maxX: 342, minZ: -130, maxZ: 260, minY: STREET - 0.1, maxY: STREET + 1.3 },
       ...fittings,
       build: ({ saintPaulsFittings }) => saintPaulsFittings(street._sidewalkSites.saintPauls),
+    },
+    // The river reaches past both ends of the quay. Cull each paint
+    // layer independently, including the recessed garden paving joints.
+    {
+      id: 'waterfront-ground', load: loadTownPoint,
+      bounds: { minX: -2742, maxX: 1941, minZ: -218, maxZ: 2924, minY: STREET - 0.01, maxY: STREET },
+      cameraOnly: true, cullRanges: 'compact', rangeLOD,
+      rangeSize: ({ geometry }) => nearbyTriangleRanges(geometry.attributes.position.array, 12, 96),
+      build: ({ watersideWaterfront }) => {
+        const group = new Group();
+        watersideWaterfront(mass, (flat, material, name, tile) => {
+          if (!flat.empty) group.add(groundMesh(street, flat, material, name, tile));
+        });
+        return { group };
+      },
     },
     // The seating pads join the shared massing before the festival stage.
     {

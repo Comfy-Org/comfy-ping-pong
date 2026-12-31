@@ -32,5 +32,5 @@ export function toward(bearing, elevation = 0) {
 export const CORE = Object.freeze({ minX: -430, maxX: 430, minZ: -430, maxZ: 430 });
 
 // Envelope for cameras, map sampling and the road grid. The floor
-// follows the waterfront inside this box (Promenade.js).
+// follows the waterfront inside this box (WaterfrontLayout.js).
 export const WALK = Object.freeze({ ...CORE, minX: -590, maxZ: 1100 });

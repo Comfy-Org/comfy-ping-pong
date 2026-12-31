@@ -30,8 +30,7 @@ import { brambletonCrossings } from './props/BrambletonCrossings.js';
 import { inletSeat, saintPaulsCrossings } from './props/SaintPaulsCrossings.js';
 import { boulevardWalk } from './props/BoulevardWalk.js';
 import { AvenueSlabs, sidewalkSites } from './props/BrambletonWalk.js';
-import { promenade, waterfrontFloor, waterfrontZone } from './Promenade.js';
-import { waterfront, watersideWaterfront, watersideBuildings } from './landmarks/WatersideWaterfront.js';
+import { waterfront, waterfrontFloor, waterfrontZone } from './WaterfrontLayout.js';
 import { greenLampSites } from './props/LampSites.js';
 import { chart } from './chart.js';
 import { STOPS } from './tour.js';
@@ -71,11 +70,6 @@ const CELL = 24;
 // Test the two triangles of each glass face together. Trim the ends of the
 // draw in panel order, or skip it entirely when only the gaps are in view.
 const SCREEN_RANGES = { cameraOnly: true, cullRanges: true, rangeSize: 2 };
-// A paving batch can jump between blocks or circle a single tree well.
-// Split at those jumps and cap dense runs without reordering the slabs.
-function slabRanges(slabs) {
-  return { cullRanges: 'compact', rangeSize: nearbyTriangleRanges(slabs.at, 32, 192) };
-}
 // Capture the option before the game tidies the address, so ?npcs=0 skips the download.
 const WITH_PEDESTRIANS = new URLSearchParams(globalThis.location?.search ?? '').get('npcs') !== '0';
 
@@ -147,14 +141,15 @@ export class Ground {
     await breathe();
     await this._land();
     await breathe();
-    watersideWaterfront(mass, this._lay.bind(this));
     // These districts contribute to shared draws in street order.
     // Keep their footprint functions through the collision pass.
     const districts = {
+      quay: await this.chunks.prefetchId('waterfront-ground'),
       east: await this.chunks.prefetchId('edge-walks'),
       boush: await this.chunks.prefetchId('street-kerbs'),
       market: await this.chunks.prefetchId('downtown-paving'),
     };
+    await this.chunks.preloadId('waterfront-ground');
     const parkingBays = await this._streets(shadows, mass, districts);
     // Build the park in paint order before finishing the shared massing.
     await this.chunks.preloadIds([
@@ -278,7 +273,7 @@ export class Ground {
     this.group.add(sky);
   }
 
-  _lay(flat, material, name, tile = 1, y = STREET, ranges = flat instanceof AvenueSlabs ? slabRanges(flat) : {}) {
+  _lay(flat, material, name, tile = 1, y = STREET, ranges = {}) {
     if (flat.empty) return null;
     const { radius, rangeSize = radius && nearbyTriangleRanges(flat.at, radius), cullRanges = true } = ranges;
     const mesh = groundMesh(this, flat, material, name, tile, y);
@@ -316,7 +311,7 @@ export class Ground {
   }
 
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
-  async _streets(shadows, mass, { east, boush, market }) {
+  async _streets(shadows, mass, { east, boush, market, quay }) {
     const { kindredStreet, poseyLane, eastWalks } = east;
     const { bankGarageDrive, bankStreet, marketDrives, marketApproach, greenPaving, memorialCourt } = market;
     const {
@@ -444,7 +439,7 @@ export class Ground {
     });
     hotelVerge(plan, avenues, kerbs, roadway, mass);
     marketApproach(plan.roads, avenues, mass, kerbs, roadway, turf);
-    promenade(avenues, { mass, shrubs, shadows, street: STREET });
+    quay.promenade(avenues, { mass, shrubs, shadows, street: STREET });
     hotelWalk(mass, avenues, kerbs, roadway);
     watersideDrive(avenues, mass, kerbs, roadway);
     libraryWalk(plan, avenues, mass, kerbs, roadway);
@@ -530,7 +525,7 @@ export class Ground {
   }
 
   /** Every footprint but the two landmarks', drawn up to its height: one mesh, and its outlines over it. */
-  async _buildings(shadows, mass, parkingBays, { east, boush, market }) {
+  async _buildings(shadows, mass, parkingBays, { east, boush, market, quay }) {
     const { cinemaFootprint, greenFront, marketFront, macArthurMemorial, fountainId, fountainPark } = market;
     const { addCharlotte, academyId, buildAcademy, bankFootprint, bankId, hotelFootprint, residenceInn } = boush;
     const { Granby, addAutoRow, addGranbyApproach, addGranbyRow, granbyCorners, granbyStudios, southRow } =
@@ -547,7 +542,7 @@ export class Ground {
     const streetBrick = new Parts(), washedBrick = new Parts(), limestone = new Parts();
     const roofDecks = new Parts();
     const towerPanes = new Massing();
-    watersideBuildings(mass, streetBrick, towerPanes, shadows);
+    quay.watersideBuildings(mass, streetBrick, towerPanes, shadows);
     const brambleton = new Brambleton(mass, limestone);
     const eastSurfaces = { glass: towerPanes, formwork: granby.formwork, shingles: brambleton.shingles, decks: roofDecks };
     const pick = (list, id) => list[(Math.imul(id, 2654435761) >>> 0) % list.length];
