@@ -20,7 +20,7 @@ function serviceBank({ band }, x, y) {
 
 // Paired sashes with white frames, a line of small upper lights and
 // a deep brick head. Reuse the downtown reflective glass batch.
-function opening(glass, { panel, point, band }, x, w, y, h, panes, seed, out = 0, depth = 0) {
+function opening(glass, { panel, point, band }, x, w, y, h, panes, seed, out = 0, depth = 0, brick) {
   const l = x - w / 2, r = x + w / 2, head = y + h;
   panel(l - 0.045, r + 0.045, y - 0.04, head + 0.05, recess, out + 0.032);
   panel(l, r, y, head, lintel, out + 0.054);
@@ -36,6 +36,25 @@ function opening(glass, { panel, point, band }, x, w, y, h, panes, seed, out = 0
     for (const [bottom, top] of rows) {
       glass.panel(a, b, bottom, top, tint, out + 0.078, top === head - 0.075 ? light : windows[(seed + i + 1) % 4]);
     }
+  }
+  if (brick) {
+    // A recessed white frame against a darker brick head. At the
+    // paired doors the transom spans both leaves, above a flush sill.
+    const door = h > 2;
+    const frame = out + 0.135;
+    for (const t of [l, r]) panel(t - 0.035, t + 0.035, y, head, lintel, frame);
+    panel(l + 0.035, r - 0.035, head - 0.074, head, lintel, frame);
+    if (door) {
+      for (const u of [x - w / 4, x + w / 4]) {
+        panel(u - 0.017, u + 0.017, y + 0.12, head - 0.07, lintel, out + 0.096);
+      }
+      band(x - 0.048, x + 0.048, y, head - 0.42, frame, lintel, out);
+      band(l, r, y, y + 0.16, frame, lintel, out);
+      band(l, r, head - 0.49, head - 0.4, frame, lintel, out);
+    }
+    band(l - 0.055, r + 0.055, head, head + 0.23, out + depth + 0.055, brick, out);
+    if (!door) band(l - 0.08, r + 0.08, y - 0.1, y, out + depth + 0.1, masonry[2], out);
+    return;
   }
   band(l - 0.06, r + 0.06, head, head + 0.21, out + depth + 0.118, depth ? masonry[3] : precast, out);
   if (y > 0.15) band(l - 0.09, r + 0.09, y - 0.105, y, out + depth + 0.124, cornice, out);
@@ -59,6 +78,7 @@ function endBay(mass, bricks, glass, a, b, top, { reverse, gold }) {
   const l = reverse ? 0.53 : split, r = reverse ? split : w - 0.53;
   const depth = 0.64;
   const line = [a, point(l), point(l, -depth), point(r, -depth), point(r), b];
+  const outline = [];
   around(mass, line, (f, i) => {
     if (i === line.length - 1) return;
     const { length, band, point } = f;
@@ -66,35 +86,28 @@ function endBay(mass, bricks, glass, a, b, top, { reverse, gold }) {
     const raised = wide || i === (reverse ? 3 : 1);
     const tone = raised && gold ? masonry[3] : masonry[0];
     const cap = raised ? top + 0.59 : top;
-    band(0, length, top - 0.56, cap - 0.12, 0.008, tone, -0.32);
-    brickFace(bricks, point(0), point(length), cap - 0.12, tone, 0, { scale: 0.98 });
+    band(0, length, top - 0.56, cap - 0.12, 0, tone, -0.42);
+    if (wide || i === 2) {
+      outline.push(...rowBays(mass, bricks, glass, f, cap - 0.12, tone, { guard: !wide }));
+    } else {
+      outline.push(point(0));
+      brickFace(bricks, point(0), point(length), cap - 0.12, tone, 0, { scale: 0.98 });
+    }
     band(0, length, 0, 0.49, 0.065, masonry[2]);
     band(-0.03, length + 0.03, cap - 0.12, cap, 0.13, precast, -0.38);
     band(0, length, top - 0.79, top - 0.62, 0.093, gold && raised ? masonry[1] : masonry[3]);
-    if (!wide && i !== 2) return;
-
+    if (!wide) return;
+    // A continuous pale spandrel joins the lower two triplets.
     const x = length / 2;
-    if (wide) {
-      // A continuous pale spandrel joins the lower two triplets.
-      const half = 1.39;
-      band(x - half, x + half, 2.64, pitch + 0.86, 0.063, precast);
-      for (const t of [-1, 0, 1]) {
-        const u = x + t * 0.92;
-        f.panel(u - 0.4, u + 0.4, 2.92, pitch + 0.67, lintel, 0.075);
-      }
-      for (let k = 0; k < 3; k++) opening(glass, f, x, 2 * half, k * pitch + 0.86, 1.78, 3, i + k);
-      band(0, length, cap - 0.48, cap - 0.28, 0.105, tone);
-      if (gold) crown(mass, f, x, x - 0.26, cap, tone, true, bricks);
-      return;
+    band(x - 1.39, x + 1.39, 2.65, pitch + 0.84, 0.069, precast);
+    for (const t of [-1, 0, 1]) {
+      const u = x + t * 0.92;
+      f.panel(u - 0.4, u + 0.4, 2.92, pitch + 0.67, lintel, 0.081);
     }
-    opening(glass, f, x, 2.12, 0.86, 1.78, 2, i);
-    for (const k of [1, 2]) {
-      const y = k * pitch + 0.16;
-      opening(glass, f, x, 1.92, y, 2.48, 2, i + k);
-      guardRail(f, x, k * pitch);
-    }
+    band(0, length, cap - 0.48, cap - 0.28, 0.105, tone);
+    if (gold) crown(mass, f, x, x - 0.26, cap, tone, true, bricks);
   });
-  return line.slice(0, -1);
+  return outline;
 }
 
 // The boulevard row is straight on the map. Pull the red brick back
@@ -111,43 +124,41 @@ function boulevardRow(mass, bricks, glass, { ring, top }) {
     front.push(point(a), point(b));
     if (b < length) front.push(point(b, -rowInset));
   }
+  const outline = [];
   around(mass, front, (f, i) => {
     if (i === front.length - 1) return;
     const { length: w, point, band } = f;
     const door = i === 4 || i === 12, gold = i >= 7 && i <= 9;
     const tone = gold ? masonry[3] : masonry[0];
     const x = w / 2;
-    band(0, w, top - 0.56, top - 0.13, 0.009, tone, -0.32);
-    brickFace(bricks, point(0), point(w), top - 0.13, tone, 0, { scale: 0.98 });
-    band(0, w, 0, 0.49, 0.055, masonry[2], -0.05);
+    band(0, w, top - 0.56, top - 0.13, 0, tone, -0.42);
+    if (door) {
+      for (const l of [0, w - 0.99]) band(l, l + 0.99, 0, 0.49, 0.055, masonry[2], -0.05);
+      for (const k of [1, 2]) porch(f, x, 2.94, k * pitch + 0.035, true);
+    } else band(0, w, 0, 0.49, 0.055, masonry[2], -0.05);
     band(0, w, top - 0.77, top - 0.6, 0.084, gold ? masonry[1] : masonry[3], -0.06);
-    band(-0.035, w + 0.035, top - 0.13, top, 0.105, cornice, -0.32);
-    if (w < 2) return;
-    if (door || gold) {
-      crown(mass, f, x, x, top, tone, door, bricks);
+    if (w < 2) {
+      outline.push(point(0));
+      brickFace(bricks, point(0), point(w), top - 0.13, tone, 0, { scale: 0.98 });
+    } else {
+      outline.push(...rowBays(mass, bricks, glass, f, top - 0.13, tone, {
+        door: door ? x : undefined, guard: i === 2 || i === 14, count: gold ? 2 : 1,
+      }));
+    }
+    if (door || (gold && w > 2)) {
+      const cap = top + (door ? 0.39 : 0.68);
+      band(0, w, top - 0.13, cap, 0, tone, -0.51);
+      brickFace(bricks, point(0), point(w), cap, tone, top - 0.13, { scale: 0.98, rise: top - 0.13, offset: -w });
+      if (door) gardenGable(mass, bricks, f, cap, tone);
+      else band(-0.035, w + 0.035, cap, cap + 0.12, 0.105, lintel, -0.56);
       for (const l of [0, w - 0.33]) {
         band(l, l + 0.33, 0.49, top - 0.77, 0.098, tone);
         brickFace(bricks, point(l, 0.098), point(l + 0.33, 0.098), top - 0.77, tone, 0.49,
           { scale: 0.98, rise: 0.49 });
       }
-    }
-    for (let k = 0; k < 3; k++) {
-      const y = k * pitch;
-      if (door) {
-        opening(glass, f, x, 1.94, y + 0.06, 2.59, 2, i + k);
-        if (k) porch(f, x, 2.94, y + 0.06, true);
-        continue;
-      }
-      // Tall upper lights behind shallow white guards on the end bays.
-      const guard = k && (i === 2 || i === 14);
-      for (const u of gold ? [x / 2, 1.5 * x] : [x]) {
-        opening(glass, f, u, guard ? 2.03 : 2.57, y + (guard ? 0.2 : 0.83),
-          guard ? 2.45 : 1.82, guard ? 2 : 3, i + k);
-      }
-      if (guard) guardRail(f, x, y);
-    }
+    } else band(-0.035, w + 0.035, top - 0.13, top, 0.105, cornice, -0.42);
   });
-  return front.slice(0, -1);
+  return outline;
 }
 
 // Thin suspended metal trays wrap the chamfer. Keep the diagonal
@@ -169,32 +180,61 @@ function awning(mass, { length: w, band, rect }, front) {
 // brick reveals. Keep the glass on the inner face and turn the piers
 // and spandrels back to it. Continue the bond across the cut panels.
 const reveal = 0.31;
-function recessedBays(mass, bricks, glass, f, count, width, base, top, rows) {
-  const tone = masonry[0];
+function recessedBays(mass, bricks, glass, f, count, width, base, top, rows, profile) {
+  const tone = profile?.tone ?? masonry[0];
   const { length: w, point, band } = f;
   const step = w / count;
+  const bond = (l, r, low, high) => brickFace(bricks, point(l), point(r), high, tone, low,
+    { offset: -r, rise: low, scale: 0.98 });
   const wall = (l, r, low, high) => {
     band(l, r, low, high, 0, tone, -reveal);
-    brickFace(bricks, point(l), point(r), high, tone, low, { offset: l, rise: low });
+    bond(l, r, low, high);
   };
   const line = [point(0)];
   let left = 0;
   for (let j = 0; j < count; j++) {
-    const x = (j + 0.5) * step, l = x - width / 2, r = x + width / 2;
-    brickFace(bricks, point(left), point(l), top, tone, base, { offset: left, rise: base });
+    const x = profile?.centre ?? (j + 0.5) * step, l = x - width / 2, r = x + width / 2;
+    bond(left, l, base, top);
     line.push(point(l), point(l, -reveal), point(r, -reveal), point(r));
     const inset = face(mass, point(l, -reveal), point(r, -reveal));
     let y = base;
     for (const [sill, head, panes] of rows) {
       wall(l, r, y, sill);
-      opening(glass, inset, width / 2, width, sill, head - sill, panes, j, 0, reveal);
+      opening(glass, inset, width / 2, width, sill, head - sill, panes, j, 0, reveal, profile?.header);
+      if (profile) {
+        // Rotate the bond above each opening into a single course
+        // of upright bricks. Reuse the same brickwork batch.
+        const skin = brickPanel(width + 0.11, 0.23, profile.header);
+        const { uv } = skin.attributes;
+        for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getY(k) / 2, uv.getX(k) * 2);
+        const [px, pz] = point(x, 0.065), [a, b] = point(l), [u, v] = point(r);
+        bricks.add(skin, px, head + 0.115, pz, Math.atan2(v - b, a - u));
+        for (const [a, b] of [[point(l), point(l, -reveal)], [point(r, -reveal), point(r)]]) {
+          brickFace(bricks, a, b, head, tone, sill, { scale: 0.98, rise: sill });
+        }
+      }
       y = head;
     }
     wall(l, r, y, top);
     left = r;
   }
-  brickFace(bricks, point(left), point(w), top, tone, base, { offset: left, rise: base });
+  bond(left, w, base, top);
   return line;
+}
+
+// The boulevard and its two garden returns share the same stacks.
+// Cut through the plan only at the windows, keeping the piers and
+// porch centres at the ends of the mapped walks.
+function rowBays(mass, bricks, glass, f, cap, tone, { door, guard, count = 1 } = {}) {
+  const span = f.length / count;
+  const width = door ? 1.94 : guard ? 2.04 : Math.min(2.72, span - 0.84);
+  const rows = [0, 1, 2].map(k => {
+    const y = k * pitch;
+    if (guard && k) guardRail(f, span / 2, y);
+    return [y + (door ? 0.035 : guard && k ? 0.18 : 0.84), y + 2.65, width > 2.16 ? 3 : 2];
+  });
+  const header = tone === masonry[3] ? masonry[1] : masonry[2];
+  return recessedBays(mass, bricks, glass, f, count, width, 0, cap, rows, { tone, header, centre: door });
 }
 
 // The two taller wings face each other across the low corner roof.
@@ -371,8 +411,14 @@ function gardenFront(mass, bricks, glass, { point }, bays, top) {
       side.band(0, side.length, top - 0.56, top, 0, masonry[1], -0.26);
       side.band(0, side.length, top - 0.12, top, 0.1, lintel, -0.32);
     }
-    outline.push(a);
-    brickFace(bricks, a, b, cap - 0.12, tone, 0, { scale: 0.98 });
+    if (w > 1.8) {
+      outline.push(...rowBays(mass, bricks, glass, f, cap - 0.12, tone, {
+        door: door && door - start, count: door ? 1 : Math.max(1, Math.round(w / 3.9)),
+      }));
+    } else {
+      outline.push(a);
+      brickFace(bricks, a, b, cap - 0.12, tone, 0, { scale: 0.98 });
+    }
     band(0, w, top - 0.56, cap - 0.12, 0, tone, -0.44);
     band(0, w, top - 0.77, top - 0.59, 0.085, precast);
     if (door && !buff) gardenGable(mass, bricks, f, cap - 0.12, tone);
@@ -383,20 +429,7 @@ function gardenFront(mass, bricks, glass, { point }, bays, top) {
       const x = door - start;
       band(0, x - 1.04, 0, 0.42, 0.07, masonry[2]);
       band(x + 1.04, w, 0, 0.42, 0.07, masonry[2]);
-      for (let k = 0; k < 3; k++) {
-        const y = k * pitch + 0.11;
-        opening(glass, f, x, 1.97, y, 2.52, 2, k);
-        if (k) porch(f, x, Math.min(2.78, 2 * (w - x - 0.12)), y, k > 1);
-      }
-    } else if (w > 1.8) {
-      const n = Math.max(1, Math.round(w / 3.9)), span = w / n;
-      const width = Math.min(3.15, span - 0.84);
-      for (let j = 0; j < n; j++) {
-        for (let k = 0; k < 3; k++) {
-          opening(glass, f, span * (j + 0.5), width, k * pitch + 0.86, 1.77,
-            width > 2.9 ? 4 : width > 2.15 ? 3 : 2, j + k);
-        }
-      }
+      for (const k of [1, 2]) porch(f, x, Math.min(2.78, 2 * (w - x - 0.12)), k * pitch + 0.035, k > 1);
     }
     start = end;
     depth = inset;
@@ -404,13 +437,8 @@ function gardenFront(mass, bricks, glass, { point }, bays, top) {
   return outline;
 }
 
-// Distances along the surveyed walls at the ends of the short walks
-// off Bute and Wood. Keep the walks level right through the porches.
-const doors = {
-  893883326: { 9: [2.1], 13: [2.24], 17: [2.4] },
-  893883327: {},
-  893883328: {},
-};
+// The three short Bute paths meet separate projecting stacks.
+const buteDoors = new Map([[9, 2.1], [13, 2.24], [17, 2.4]]);
 
 export function stPaulsApartments(mass, bricks, glass, b, decks) {
   const { ring, id, top } = b;
@@ -443,6 +471,22 @@ export function stPaulsApartments(mass, bricks, glass, b, decks) {
       }));
       return;
     }
+    // Repeat the stepped end profile where the two street rows
+    // turn into the court. Pair the outer stacks across its head.
+    const end = i === 22 && (id === 893883326 || id === 893883328);
+    const pair = id === 893883327 && (i === 7 || i === 15);
+    if (end || pair) {
+      outline.push(...endBay(mass, bricks, glass, ring[i], ring[i + 1], top,
+        { reverse: pair ? i === 7 : id === 893883328, gold: false }));
+      return;
+    }
+    if (id === 893883326 && i === 33) {
+      // Keep the buff bay at the survey line. Bring both outer
+      // stacks back to lower red shoulders behind the parapet.
+      const bays = [[0.48, 0], [3.95, 0.54], [w - 3.95, 0, null, true], [w - 0.48, 0.54], [w, 0]];
+      outline.push(...gardenFront(mass, bricks, glass, f, bays, top));
+      return;
+    }
     if (id === 893883326 && (i === 19 || i === 21)) {
       const bays = i === 19
         ? [[3.5, 0, null, true], [6.27, 0.6], [10.53, 0, 8.4], [w - 0.4, 0.5], [w, 0]]
@@ -457,43 +501,29 @@ export function stPaulsApartments(mass, bricks, glass, b, decks) {
       outline.push(...gardenFront(mass, bricks, glass, f, bays, top));
       return;
     }
-    outline.push(ring[i]);
-    const entries = doors[id][i] || [];
-    const buff = id === 893883326 && (i === 13 || i === 33);
-    const wall = masonry[buff ? 3 : 0];
-    band(0, w, top - 0.61, top - 0.13, 0.016, wall, -0.42);
-    band(-0.04, w + 0.04, top - 0.13, top, 0.15, cornice, -0.49);
-    brickFace(bricks, point(0, 0.02), point(w, 0.02), top - 0.13, wall, 0, { scale: 0.98 });
-    if (w < 2.69) return;
-    band(0, w, 0, 0.42, 0.089, masonry[2]);
-    band(0, w, top - 0.73, top - 0.58, 0.086, precast);
-    const count = Math.max(1, Math.round(w / 4.05)), dx = w / count;
-    for (let j = 0; j < count; j++) {
-      const door = entries.find(t => t >= j * dx && t < (j + 1) * dx);
-      // Shift the neighbouring windows away from off-centre doors.
-      const left = entries.find(t => t >= (j - 1) * dx && t < j * dx);
-      const right = entries.find(t => t >= (j + 1) * dx && t < (j + 2) * dx);
-      const lo = left === undefined ? j * dx : left + dx * 0.46;
-      const hi = right === undefined ? (j + 1) * dx : right - dx * 0.46;
-      const x = door ?? (lo + hi) / 2;
-      const accent = door !== undefined;
-      const half = Math.min(door ? dx * 0.445 : (hi - lo) * 0.49, x - 0.03, w - x - 0.03);
-      const depth = accent ? 0.11 : 0.02;
-      if (accent) {
-        const tone = i === 17 ? masonry[1] : wall;
-        band(x - half, x + half, 0, top - 0.13, depth, tone);
-        brickFace(bricks, point(x - half, depth), point(x + half, depth), top - 0.13, tone, 0, { scale: 0.98 });
-        crown(mass, f, x, half, top, tone, !buff && half > 1.36, bricks);
-        band(x - half, x + half, top - 0.73, top - 0.58, depth + 0.061, precast, depth);
-      }
-      const width = Math.min(door ? 1.74 : 2.62, half * 1.47);
-      for (let k = 0; k < 3; k++) {
-        const y = k * pitch;
-        opening(glass, f, x, width, y + (door ? 0.11 : 0.86), door ? 2.52 : 1.77,
-          door || width < 2.3 ? 2 : 3, i + j + k, depth);
-        if (door && k) porch(f, x, Math.min(2.6, half * 1.8), y + 0.11, k > 1);
-      }
+    // Recess the repeated sash on the rear elevations too. Keep the
+    // short returns solid and carry the coping round their corners.
+    const bute = id === 893883326;
+    const door = bute ? buteDoors.get(i) : undefined;
+    const buff = bute && i === 13;
+    const wall = buff ? masonry[3] : door && i === 17 ? masonry[1] : masonry[0];
+    const high = top + (door && !buff ? 0.42 : buff ? 0.66 : 0);
+    band(0, w, top - 0.61, high - 0.13, 0, wall, -0.42);
+    if (door && !buff) gardenGable(mass, bricks, f, high - 0.13, wall);
+    else band(-0.04, w + 0.04, high - 0.13, high, 0.15, cornice, -0.49);
+    if (w < 2.69) {
+      outline.push(ring[i]);
+      brickFace(bricks, point(0), point(w), high - 0.13, wall, 0, { scale: 0.98 });
+      return;
     }
+    const count = Math.max(1, Math.round(w / 4.05));
+    outline.push(...rowBays(mass, bricks, glass, f, high - 0.13, wall, { door, count }));
+    band(0, w, top - 0.73, top - 0.58, 0.086, precast);
+    if (door) {
+      for (const k of [1, 2]) porch(f, door, Math.min(2.6, 2 * (w - door - 0.12)), k * pitch + 0.035, k > 1);
+      band(0, door - 1, 0, 0.42, 0.089, masonry[2]);
+      band(door + 1, w, 0, 0.42, 0.089, masonry[2]);
+    } else band(0, w, 0, 0.42, 0.089, masonry[2]);
   });
   roofSheets(decks, outline, top - 0.46, roofAxis);
   mass.block(outline, { top: top - 0.51, tone: masonry[2], roof: roofs[1] });
