@@ -34,6 +34,9 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * instances against both frustums (see StaticInstances.js for constraints).
  * With cullInstances: 'perPass', watch() also skips shadow-only instances
  * in the camera draw. Use for opaque batches with order-independent shadows.
+ * With cullInstances: 'separate', uncolored leaf batches can also upload
+ * just the directional light's instances for its shadow pass. Use for heavy
+ * opaque castings with order-independent shadows and no custom draw hooks.
  * instanceLOD: { midAt: 80, farAt: 220, hysteresis: 12 } enables that filter
  * and lossless index tiers per batch (see DistanceLOD.js for constraints).
  * Omit farAt to remove only collapsed faces, skipping vertex reuse searches.
@@ -140,7 +143,8 @@ export class CityChunks {
     this.chunks.set(id, { id, bounds, proxy, load, build, box, cameraOnly, loadWithin, visibleWithin,
       midAt, farAt, distantAt, hysteresis, returnHysteresis, distantReturnHysteresis, tiered,
       anchor: tiered || visibleWithin !== Infinity ? { x: 0, z: 0, margin: 0, distance: 0 } : null,
-      instanceLOD, perPass: cullInstances === 'perPass', instances: cullInstances || instanceLOD ? new Map() : null,
+      instanceLOD, perPass: cullInstances === 'perPass' || cullInstances === 'separate',
+      separate: cullInstances === 'separate', instances: cullInstances || instanceLOD ? new Map() : null,
       ranges: cullRanges ? new Map() : null, rangeLOD, rangeSize, rangePadding,
       compact: cullRanges === 'compact', paged: cullRanges === 'paged',
       rangeFilter: typeof cullRanges === 'function' ? cullRanges : null,
@@ -517,7 +521,7 @@ function installTier(manager, c, root, role, sizes, padding) {
   else rememberMesh(root);
   root.visible = false;
   manager.parent.add(root);
-  c.instances?.set(root, staticInstances(root, c.instanceLOD, c.perPass, manager._instanceScratch));
+  c.instances?.set(root, staticInstances(root, c.instanceLOD, c.perPass, manager._instanceScratch, c.separate));
   // addStatic already measured single batches. For mixed groups,
   // staticInstances just updated this tier's world matrices.
   if (c.ranges && !c.ranges.has(root)) {
