@@ -234,3 +234,159 @@ export function dukeWalk(surfaces, paths, street, drive, front) {
   seat(mass, point, -18.8, 11.32);
   seat(mass, point, 16.8, 11.21);
 }
+
+// Duke narrows at York. The crossings on the two sides of the park
+// are offset, and the east leg of York jogs south at the junction.
+// Work along the straight York block with zero at the Duke road node.
+export function dukeYork(surfaces, paths, york, drive) {
+  const { mass, borders, downtown, landings, clay, paving, crossingBed } = surfaces;
+  const [centre, bend, west] = york.pts;
+  const block = edgeFrame(bend, west);
+  const [x, z] = centre;
+  const axis = edgeFrame(centre, [x + bend[0] - west[0], z + bend[1] - west[1]]);
+  const p = (u, v) => axis.point(u, -v);
+  // Leave one flat stone beyond each ramp before the standing curb.
+  const lip = (r, side, extra = 0) => r.at(r.length, side * (r.width / 2 + extra));
+  const belmont = landings.find(r => r.crossing === 400602406);
+  const flats = landings.find(r => r.crossing === 400602400);
+  const [north, south] = landings.filter(r => r.crossing === 1492961069);
+  const yorkRamp = landings.find(r => r.crossing === 400602401);
+
+  // The split crossings have a short link beyond the centre line
+  // at one end. Cut one sill there, square to the painted bars.
+  const finish = (id, end, start, stop) => {
+    const { pts, width } = paths.get(id);
+    const { point } = edgeFrame(pts.at(end), pts[1]);
+    const ramp = { at: (t, d) => point(t + start, d), length: stop - start, width };
+    landings.push(ramp);
+    return ramp;
+  };
+  const park = finish(400602400, 0, -2.74, 0.74);
+  const corner = finish(400602406, -1, 0, 3.26);
+  for (const r of [belmont, corner, north, south, flats, park]) warning(paving, r);
+
+  // End the street surface exactly at the eight granite lips. The
+  // park-side York sill is laid by parkApproach in the York gutter.
+  const lawn = block.point(0.34 - yorkRamp.width / 2, york.width / 2);
+  const ne = fan(surfaces, lip(corner, 1), p(5.64, -1.15), lip(north, -1));
+  const se = fan(surfaces, lip(south, 1), p(3.29, 6.41), lip(flats, -1));
+  const sw = fan(surfaces, lip(park, 1), p(-4.06, -0.49), lawn);
+  crossingBed.shape([
+    lip(yorkRamp, 1), lip(belmont, -1), lip(belmont, 1), lip(corner, -1),
+    ...ne, lip(north, 1), lip(south, -1), ...se, lip(flats, 1), lip(park, -1),
+    ...sw,
+  ]);
+  clay.shape([...ne, p(10.5, -1.14), p(10.81, -8.2), p(5.82, -8.2)]);
+  clay.shape([...se, p(3.2, 12.31), p(10.21, 12.31), p(10.21, 6.49)]);
+  clay.shape([...sw, block.point(0.34 - 1.6, york.width / 2 + 2.44),
+    p(-8.75, 3.4), p(-8.75, 12.22), p(-4.33, 12.22)]);
+
+  // Continue the York paving on both sides past the bend in the road.
+  // The park run stays flush beside the mapped diagonal onto the lawn.
+  const eastEnd = [p(26.45, -0.77), p(26.45, 6.78)];
+  for (const [ramp, end, side] of [[north, eastEnd[0], 1], [south, eastEnd[1], -1]]) {
+    const start = lip(ramp, side, 0.24);
+    // The narrow north walk shares the curb strip with its through flags.
+    banks(mass, borders, [start, end], 0, [side], side < 0);
+    channel(mass, paving.drains, borders.at(-1).stations, side);
+    clay.shape([start, end, p(26.45, side > 0 ? -3.83 : 11.23), ramp.at(0, side * 1.6)]);
+  }
+  crossingBed.shape([lip(north, 1), ...eastEnd, lip(south, -1)]);
+  panels(downtown, [north.at(0, 0), p(26.45, -2.53)], 2.4);
+  panels(downtown, [...paths.get(400685103).pts.slice(-2).reverse(), p(26.45, 9.32)], 2.4);
+  panels(downtown, paths.get(1492961070).pts, 2.4);
+  const turn = paths.get(400602393).pts;
+  panels(downtown, turn.slice(1, 6), 2.4);
+  dukePark(surfaces, p, lip(park, -1, 0.24), paths.get(400602391).pts[11]);
+  dukeAprons(surfaces, p, lip(flats, 1, 0.24), drive);
+}
+
+// Run the park bank down to the second drive opposite. Keep the
+// planting behind the two files of flags, with a seat in the gap.
+function dukePark({ mass, borders, paving, clay, grass, downtown, trees }, p, lip, gate) {
+  const bank = [lip, p(-4.41, 19), p(-4.56, 38.25)];
+  banks(mass, borders, bank, 0, [-1]);
+  channel(mass, paving.drains, borders.at(-1).stations, -1);
+  const end = p(-6.82, 38.25);
+  panels(downtown, [p(-6.6, 12.07), end], 2.4);
+  clay.shape([...bank, p(-8.53, 38.25), p(-8.53, 12.07)]);
+  grass.shape([p(-14.4, 2.64), p(-8.04, 2.64), p(-8.04, 38.25), p(-14.4, 38.25)]);
+  // Turn the last full bay in towards the iron fence and meet the
+  // park path at its last bend, stopping at both inside headers.
+  const link = edgeFrame(gate, p(-6.8, 34.55));
+  const tie = [link.point(1.09), link.point(link.length - 1.16)];
+  clay.ribbon(tie, 2.48, false);
+  panels(downtown, tie, 2.16);
+  const along = (u, d) => p(-d, -u);
+  for (const [i, s] of [6.8, 18.5, 30.2].entries()) {
+    const at = along(-s, 9.88);
+    avenueWell(mass, at, { at: along });
+    trees.push({ id: 4006023930 + i, at, clearance: 4.6, size: 0.84 + 0.06 * i });
+  }
+  seat(mass, along, -12.63, 9.73);
+}
+
+// Both driveways share the same footway. Project each crossing onto
+// its own skew aisle so the curb, paving and paint end on one line.
+function dukeAprons(surfaces, p, lip, { pts, width }) {
+  const { mass, borders, paving, clay, grass, gardens, crossingBed, bars, landings } = surfaces;
+  const half = width / 2;
+  const ends = [], ramps = [];
+  for (const [a, b] of [[pts[5], pts[4]], [pts[0], pts[1]]]) {
+    const { point, length } = edgeFrame(a, b);
+    const centre = length, apron = 2.17;
+    const across = d => point(centre, d);
+    for (const side of [1, -1]) {
+      const { point: along, length: span } = edgeFrame(across(side * (half + apron)), across(side * half));
+      const ramp = { at: along, length: span, width: 2.74 };
+      landings.push(ramp);
+      warning(paving, ramp);
+      ramps.push(ramp);
+      const start = point(3.75, side * (half + 1.07));
+      const finish = point(centre - ramp.width / 2, side * half);
+      const arc = fan(surfaces, start, point(3.75, side * half), point(5.12, side * half));
+      const line = [arc.at(-1), finish];
+      banks(mass, borders, line, 0, [side], false);
+      channel(mass, paving.drains, borders.at(-1).stations, side);
+      clay.shape([...arc, finish, ramp.at(0, side * 1.37), point(3.75, side * (half + apron))]);
+      ends.push(start);
+    }
+    crossingBed.ribbon([point(2.7), point(centre + 2.4)], width, false);
+    bars.stripes([across(half - 0.32), across(-half + 0.32)], 2.74, 0.49, 0.55);
+  }
+  for (const line of [[lip, ends[0]], [ends[1], ends[2]]]) {
+    banks(mass, borders, line, 0, [1]);
+    channel(mass, paving.drains, borders.at(-1).stations, 1);
+  }
+  // Splay the end joints onto the two skew landings. Otherwise the
+  // square ends of the concrete panels leave triangular holes in the walk.
+  const [first, middle, last] = ramps;
+  const bridge = (a, b) => {
+    const length = edgeFrame(a(0), b(0)).length;
+    const at = (t, d) => {
+      const end = b(d);
+      return a(d).map((v, i) => v + (end[i] - v) * t / length);
+    };
+    landings.push({ at, length, width: 2.4 });
+  };
+  bridge(d => p(8.42 + d, 12.05), d => first.at(0, d));
+  bridge(d => middle.at(0, -d), d => last.at(0, d));
+  clay.shape([lip, ends[0], first.at(first.length, 1.37), p(10.2, 10.21)]);
+  // Return the brick all the way to the inside of the loop. The
+  // carriageway runs obliquely past the two different ramp angles.
+  const inside = edgeFrame(pts[3], pts[2]);
+  const start = inside.point(3.11, half), end = inside.point(inside.length - 3.29, half);
+  clay.shape([ends[1], ends[2], last.at(last.length, 1.37), end, start,
+    middle.at(middle.length, -1.37)]);
+  banks(mass, borders, [start, end], 0, [-1], false);
+  channel(mass, paving.drains, borders.at(-1).stations, -1);
+
+  // Keep the planting on the building side of the through flags.
+  // Follow the flare of the outer driveway back to the short hedge.
+  const turn = [first.at(first.length, first.width / 2 + 0.24), p(13.62, 18.21), p(14.9, 18.72),
+    p(15.83, 19.71), p(16.2, 21.14)];
+  banks(mass, borders, turn, 0, [1]);
+  channel(mass, paving.drains, borders.at(-1).stations, 1);
+  grass.shape([...turn, p(20.12, 21.14), p(20.12, 10.63), p(9.74, 10.63)]);
+  gardens.bed(p(11.56, 13.16), p(18.46, 13.16));
+}
