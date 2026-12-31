@@ -11,6 +11,7 @@ import { sidewalkCurb } from '../PlazaApproach.js';
 import { inletSeat } from './SaintPaulsCrossings.js';
 import { buteApproaches } from '../landmarks/ButeCourts.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { kindredFootprint } from '../landmarks/Kindred.js';
 import { eastRow, rowDoors, rowLayout } from '../landmarks/YoungTerrace.js';
 
 // These mapped crossings continue past the walk square, within the
@@ -376,13 +377,32 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   pave(shopWalk, 2);
   const sideWalk = path(1324744799);
   const woodWalk = [[387.3, -5.6], [396.4, -7.25], [406.7, -8.6], [418, -9.45], [428.3, -9.7], [438.15, -9.63], [483.5, -5.79]];
-  pave(sideWalk.slice().reverse());
-  pave(woodWalk, 1.98);
-  woodShopWalk(avenues, plan.buildings.find(b => b.id === 893883330).ring, woodWalk, sideWalk);
-  pave([[430, 1.44], [460.8, 4.16], [489.24, 7.09], [492.4, 9.77], [493.8, 12.8]], 2);
+  const flatsWalk = [[430, 1.44], [460.8, 4.16], [481.4, 6.12]];
   const churchWalk = path(1324828936);
   const curbWalk = [[501.33, 79.38], [508.23, 78.04], [511.04, 75.27], [505.13, 39.34], [495.83, 21.04], [494.25, 17.06]];
-  pave([curbWalk[0], ...churchWalk.slice(1)]);
+  // Both Wood walks turn into the wider Church flags. Use the
+  // surveyed curve once the walk clears the projecting corner.
+  const turnWalk = (walk, width, continuation) => {
+    pave(walk, width);
+    const prev = downtown.at(-1), first = downtown.length;
+    pave([walk.at(-1), ...continuation]);
+    const run = downtown[first], { at, length, half } = run;
+    // Scale the along-cut as well as the width at the first mitre.
+    const ratio = prev.half / half;
+    run.startCut = ratio * Math.tan((run.turn - prev.turn) / 2);
+    run.at = (t, d) => {
+      const mix = Math.max(0, Math.min(1, (t - 0.6) / (length - 1.2)));
+      return at(t, d * (ratio + mix * (1 - ratio)));
+    };
+  };
+  const shopEnd = edgeFrame(woodWalk.at(-1), woodWalk.at(-2)).point(2.32);
+  turnWalk([...woodWalk.slice(0, -1), shopEnd], 1.98, sideWalk);
+  const curve = path(1324744798);
+  const flatsEnd = edgeFrame(curve[3], curve[2]).point(4.7);
+  turnWalk(flatsWalk, 2, [flatsEnd, ...curve.slice(3, -1), ...churchWalk.slice(1).reverse(), curbWalk[0]]);
+  const block = plan.buildings.find(b => b.id === 1390753080);
+  const door = edgeFrame(kindredFootprint(block).at(-1), block.ring[11]);
+  woodShopWalk(avenues, plan.buildings.find(b => b.id === 893883330).ring, woodWalk, sideWalk, flatsWalk, door);
   const wing = plan.buildings.find(b => b.id === 1390753081).ring;
   const churchWall = edgeFrame(wing[0], wing[1]);
   woodFront(avenues, mass, shadows, churchWall, churchWalk, curbWalk);
@@ -390,7 +410,6 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
     [508.52, -71.3], [507.97, -86.3], [508.49, -99.6], [509.77, -108.8]], 2);
   curb(20599141, [[385, -86.12], [427, -97.55]], [-1], false);
   curb(20599141, [[445.5, -102.45], [472, -109.5]], [-1, 1]);
-  curb(690831572, [[430, -4.07], road(690831572)[7], [494, 1.23]], [-1, 1], false);
   for (const d of [-0.1, 0.1]) yellow.ribbon([[429.7, -4.06 + d], [492, 1.05 + d]], 0.11, false);
   brick.shape([[433, 2], [497, 7], [506, 78], [483, 79], [491, 14], [433, 10]]);
   grass.shape([[435, 22], [468, 23], [471, 55], [439, 60]]);
@@ -552,7 +571,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
     [483, 325], [477, 340], [469, 358], [491, 320]]);
 
   olneyCorners(avenues, mass, plates);
-  woodCorners(avenues, mass, shadows, drains, woodWest, woodEast);
+  woodCorners(avenues, { mass, paving, shadows, drains }, woodWest, woodEast, roads.get(690831572), woodWalk);
   eastLadders(avenues);
   eastCorners(avenues, mass, shrubs, shadows);
   eastPlanting(plan, mass, shrubs, shadows, lobby, chapelRing, gable, churchWall, frontage);

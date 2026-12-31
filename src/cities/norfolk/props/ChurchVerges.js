@@ -281,34 +281,91 @@ export function postalVerge(avenues, mass, shadows, drive) {
   }
 }
 
+// On Wood, leave the lip flush where the retained footway runs
+// against the asphalt. Stand the curb up only after the walk diverges.
+// Both gutter pours follow the same mitre at the west end of the block.
+function woodBanks(avenues, { mass, paving, shadows, drains }, { pts, width }, shops) {
+  const { borders } = avenues;
+  const ends = [];
+  for (const side of [-1, 1]) {
+    const bank = [];
+    banks(mass, bank, [[430, -4.07], pts[7], [494, 1.23]], width, [side], false);
+    const [start, bend, end] = bank[0].stations;
+    const { point } = edgeFrame(bend(0), end(0));
+    const rise = d => point(side < 0 ? 18.2 : 52.8, side * d);
+    borders.push({ stations: [start, bend, rise], width: 0 });
+    sidewalkCurb(mass, [rise, end], 0.31, true, false);
+    borders.push({ stations: [rise, end], width: 0.31 });
+    ends.push(end);
+
+    const first = drains.length;
+    eastGutter(avenues, paving, shadows, drains, bend(0), end(0), side, 0);
+    const inlets = drains.slice(first);
+    // Batch the short western pour with the adjoining street curbs.
+    // Only the run east of the bend belongs to the crossing.
+    forkPans(mass, start, bend, side, []);
+    forkPans(paving, bend, end, side, inlets);
+    for (const [x, z, turn] of inlets) inletApron(paving, [x, z, side > 0 ? turn : turn + Math.PI]);
+  }
+
+  // The wider shop apron has three pockets between the door walks.
+  // Keep the tree stakes parallel with the long run of flags.
+  const walk = edgeFrame(...shops.slice(-2));
+  const at = (t, d) => walk.point(t, -d);
+  for (const [i, t] of [2.28, 13.62, 26.08].entries()) {
+    sapling(avenues, mass, paving, shadows, at, 4006962460 + i, t, -2.32, 0.41, 0.63);
+  }
+  valveBox(paving, at, 9.86, -1.68);
+  valveBox(paving, at, 29.15, -1.68);
+  return ends;
+}
+
 // The walk steps back at Wood, leaving wide brick cheeks beside the
 // two ramps. The short pans flow to a grate just before each crossing.
-export function woodCorners(avenues, mass, shadows, drains, west, east) {
+export function woodCorners(avenues, surfaces, west, east, street, shops) {
+  const { mass, paving, shadows, drains } = surfaces;
+  const [south, north] = woodBanks(avenues, surfaces, street, shops);
   const { brick, borders, crossingBed } = avenues;
   brick.shape([[483.4, -3.95], [488.21, -9.67], [490.16, -18.3],
     [493.73, -17.76], [495.82, -2.93]]);
   brick.shape([[488.3, 5.07], [497.4, 5.84], [499.4, 19.56], [494.09, 20.22]]);
   brick.shape([[516.78, 6.98], [525.52, 7.74], [525.33, 18.2], [518.22, 18.93]]);
-  const turn = (a, tip, b) => curbReturn(avenues, mass, a, tip, b);
+  const turn = (fromWood, tip, b, side) => {
+    curbReturn(avenues, mass, fromWood(0), tip, b);
+    const { stations } = borders.at(-1);
+    stations[0] = fromWood;
+    for (let i = 1; i < stations.length; i++) {
+      forkPans(paving, stations[i - 1], stations[i], side, []);
+    }
+  };
   const flats = [[497.97, 10.05], [498.65, 14.69]];
-  turn([494.36, -3.004], [495.95, -2.86], west.end);
-  turn(east.end, [516.46, -0.46], [521.15, -0.065]);
-  turn([493.64, 5.46], [497.37, 5.77], flats[0]);
-  turn([517.46, 11.88], [516.73, 6.94], [521.39, 7.34]);
+  turn(north, [495.95, -2.86], west.end, 1);
+  curbReturn(avenues, mass, east.end, [516.46, -0.46], [521.15, -0.065]);
+  turn(south, [497.37, 5.77], flats[0], -1);
+  curbReturn(avenues, mass, [517.46, 11.88], [516.73, 6.94], [521.39, 7.34]);
   banks(mass, borders, flats, 0, [-1]);
   // Stay at grade on the narrow side where the walk meets the sill.
   banks(mass, borders, [[524.49, 0.17], [525.46, 0.22]], 0, [1], false);
-  const channel = (a, b, side) => {
+  const channel = (a, b, side, start = a, end = b) => {
     const { length, point } = edgeFrame(a, b);
     const turn = Math.atan2(a[1] - b[1], b[0] - a[0]);
     const drain = [...point(length * 0.59, -side * 0.47), turn];
     inletSeat(drain, crossingBed, mass, shadows);
     drains.push(drain);
-    gutterPans(mass, [a, b], side, 0, [drain]);
+    inletApron(paving, [drain[0], drain[1], side > 0 ? turn : turn + Math.PI]);
+    gutterPans(paving, [start, end], side, 0, [drain]);
     return point;
   };
-  const corner = channel(west.start, west.end, -1);
-  channel(east.start, east.end, 1);
-  channel(flats[0], flats[1], -1);
+  // End the three pans on the ramp lips, leaving the whole warning
+  // panel and the flush stone band clear across each crossing.
+  const lip = (id, point) => {
+    const distance = ([x, z]) => Math.hypot(x - point[0], z - point[1]);
+    return avenues.landings.filter(l => l.crossing === id)
+      .flatMap(l => [l.at(l.length, -l.width / 2), l.at(l.length, l.width / 2)])
+      .reduce((a, b) => distance(a) < distance(b) ? a : b);
+  };
+  const corner = channel(west.start, west.end, -1, lip(1478676478, west.start));
+  channel(east.start, east.end, 1, lip(1478676478, east.start));
+  channel(flats[0], flats[1], -1, flats[0], lip(1478676480, flats[1]));
   valveBox(mass, corner, 5.72, -2.16);
 }
