@@ -3,6 +3,7 @@ import { FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { gutter } from '../landmarks/NorfolkAcademy.js';
+import { masts } from './Signals.js';
 import { banks } from './WalkRuns.js';
 
 // Stations in metres from the first mapped node, measured along each
@@ -86,7 +87,9 @@ function joinRamps(a, b, roadway, mass, shadows, clearance = 2.5) {
   }
   const line = r => arc.map(([x, z]) => [pivot[0] + x * r / radius, pivot[1] + z * r / radius]);
   const bed = line(radius);
-  mass.block([...bed, pivot], { top: 0.003, tone: FRONTAGE.cornice, roof: FRONTAGE.roofs[1], edges: false });
+  mass.block([...bed, pivot], { top: 0.009, tone: FRONTAGE.cornice, roof: FRONTAGE.roofs[1], edges: false });
+  // Flat city paint runs underneath the fan. Give the outside stones
+  // a slight crown so the gutter cannot show through at walking height.
   const curb = radius - 0.31, field = curb - 0.214;
   const key = Math.min(0.42, field * 0.39);
   const courses = Math.ceil((field - key) / 1.1), step = (field - key) / courses;
@@ -101,24 +104,24 @@ function joinRamps(a, b, roadway, mass, shadows, clearance = 2.5) {
         return [point(i, l + cut(end), end), point(i, r - cut(end), end),
           point(i, r - cut(toe), toe), point(i, l + cut(toe), toe)];
       };
-      mass.loft(shape(0.003), shape(gap), 0.003, rise, tone, { cap: true });
+      mass.loft(shape(0.003), shape(gap), 0.009, rise, tone, { cap: true });
     }
-    tile(0, 1, radius, curb, FRONTAGE.precast, 0.007, 0.012);
+    tile(0, 1, radius, curb, FRONTAGE.precast, 0.023, 0.012);
     const bricks = Math.max(1, Math.round(length * (curb - 0.107) / (radius * 0.125)));
     for (let j = 0; j < bricks; j++) {
-      tile(j / bricks, (j + 1) / bricks, curb, field, FRONTAGE.masonry[(i + j) % 3], 0.006, 0.007);
+      tile(j / bricks, (j + 1) / bricks, curb, field, FRONTAGE.masonry[(i + j) % 3], 0.017, 0.007);
     }
     for (let j = 0; j < courses; j++) {
       const tone = (i + j) % 3 ? FRONTAGE.roofs[2] : FRONTAGE.masonry[4];
-      tile(0, 1, field - j * step, field - (j + 1) * step, tone, 0.007, 0.009);
+      tile(0, 1, field - j * step, field - (j + 1) * step, tone, 0.018, 0.009);
     }
   }
   const hub = r => [...line(r), pivot];
-  mass.loft(hub(key - 0.003), hub(key - 0.011), 0.003, 0.007, FRONTAGE.precast, { cap: true });
+  mass.loft(hub(key - 0.003), hub(key - 0.011), 0.009, 0.018, FRONTAGE.precast, { cap: true });
 
   // Follow the cut edge on the asphalt and the joint behind the
   // kerb. Keep the contact shade below the stone caps on both sides.
-  for (const [r, lift, fade] of [[radius, 0.001, 0.078], [curb, 0.0065, 0.046]]) {
+  for (const [r, lift, fade] of [[radius, 0.001, 0.078], [curb, 0.018, 0.046]]) {
     const seam = d => [...line(r + d), ...line(r - d).reverse()];
     shadows.patch(0, STREET, 0, 0, [[seam(0.004), 0], [seam(0.01), 0.55],
       [seam(fade * 0.48), 0.17], [seam(fade), 0]], lift);
@@ -127,19 +130,29 @@ function joinRamps(a, b, roadway, mass, shadows, clearance = 2.5) {
 
 // Terminate both rails at the outer faces of the first and last
 // bars. Vary the pitch a little to make up the exact lane width.
-export function paintLadder(roadway, bars, at, width, a, b) {
+export function paintLadder(roadway, bars, at, width, a, b, inset = 0) {
   const span = (l, r, side = 0) => [at(l, side), at(r, side)];
   // Cut back the skew gutter at the sill so no pale triangles
   // show through the first rung or between the bars at the last.
   roadway.ribbon(span(a, b), width + 0.16, false);
   const left = a + 0.28, right = b - 0.28, bar = 0.54;
+  const rail = inset ? 0.16 : 0.13;
   const intervals = Math.max(1, Math.round((right - left - bar) / 1.18));
   for (let i = 0; i <= intervals; i++) {
     const t = left + bar / 2 + (right - left - bar) * i / intervals;
-    bars.ribbon([at(t, -width / 2), at(t, width / 2)], bar, false);
+    if (!inset) {
+      bars.ribbon([at(t, -width / 2), at(t, width / 2)], bar, false);
+      continue;
+    }
+    // A narrow asphalt reveal separates the rails from the clipped
+    // paint ends. Keep the first and last bars square to the sills.
+    const u = t - bar / 2, v = t + bar / 2, h = width / 2 - rail - inset;
+    const cut = 0.045;
+    bars.shape([at(u, -h + cut), at(u + cut, -h), at(v - cut, -h), at(v, -h + cut),
+      at(v, h - cut), at(v - cut, h), at(u + cut, h), at(u, h - cut)]);
   }
   for (const s of [-1, 1]) {
-    bars.ribbon(span(left, right, s * (width / 2 - 0.065)), 0.13, false);
+    bars.ribbon(span(left, right, s * (width - rail) / 2), rail, false);
   }
 }
 
@@ -696,6 +709,50 @@ function freemasonCorner(approach, leg, side, { borders, landings, walks }, road
   landingFlags(landings, ...end, leg.at(leg.length, -leg.half), leg.at(leg.length, leg.half), 3);
 }
 
+// Seat the four pedestrian masts at Wood and Charlotte. Pick up the
+// existing shaft and pushbutton bearing without moving the signal or
+// widening its square collision footprint. Only the paving extends out.
+function signalFoot(mass, shadows, x, z, target) {
+  const { slate, silver, tires, roofs, precast, windows } = FRONTAGE;
+  const ring = (x, z, r, n = 16) => Array.from({ length: n }, (_, i) => {
+    const a = i * 2 * Math.PI / n;
+    return [x + r * Math.cos(a), z + r * Math.sin(a)];
+  });
+  const pad = r => ring(x, z, r, 24);
+  mass.loft(pad(0.448), pad(0.431), 0, 0.012, precast, { cap: true });
+  mass.loft(pad(0.38), pad(0.37), 0.012, 0.015, roofs[1], { cap: true });
+  shadows.disc(x, STREET, z, 0.427, 0.093, 0.46, 24, 0.004);
+
+  // The fluted socket is round. Clip the four corners of the shoe
+  // just beyond the washers and leave a shadow over the grout joint.
+  const shoe = d => {
+    const r = 0.278 - d, t = 0.212 - d;
+    return [[-r, -t], [-t, -r], [t, -r], [r, -t], [r, t], [t, r], [-t, r], [-r, t]]
+      .map(([u, v]) => [x + u, z + v]);
+  };
+  mass.loft(shoe(0), shoe(0.006), 0.015, 0.047, slate, { cap: true });
+  shadows.patch(0, STREET, 0, 0, [[shoe(0), 0.69], [shoe(-0.028), 0.26],
+    [shoe(-0.08), 0]], 0.016);
+  for (const dx of [-0.219, 0.219]) for (const dz of [-0.219, 0.219]) {
+    const bolt = (r, n) => ring(x + dx, z + dz, r, n);
+    mass.loft(bolt(0.032, 10), bolt(0.031, 10), 0.047, 0.054, tires, { cap: true });
+    mass.loft(bolt(0.024, 6), bolt(0.021, 6), 0.054, 0.076, silver, { cap: true });
+  }
+
+  // A gasket and a bevelled service cover on the back of the taper,
+  // opposite the call button. Follow the shaft radius at both ends.
+  const { point } = edgeFrame([x, z], target);
+  const cover = (y, half, depth) => {
+    const v = -0.19 + 0.08 * y / 7.4 - depth;
+    return [point(v, -half), point(v, half), point(v + 0.046, half), point(v + 0.046, -half)];
+  };
+  mass.loft(cover(1.34, 0.096, 0.008), cover(1.76, 0.096, 0.008), 1.34, 1.76, tires, { cap: true });
+  mass.loft(cover(1.36, 0.084, 0.018), cover(1.74, 0.084, 0.018), 1.36, 1.74, windows[2], { cap: true });
+  for (const y of [1.39, 1.71]) {
+    mass.loft(cover(y, 0.012, 0.024), cover(y + 0.021, 0.012, 0.024), y, y + 0.021, silver, { cap: true });
+  }
+}
+
 export function saintPaulsCrossings(paths, avenues, roadway, mass, shadows) {
   const { walks, bars } = avenues;
   const fittings = { rails: [], colliders: [] };
@@ -714,9 +771,9 @@ export function saintPaulsCrossings(paths, avenues, roadway, mass, shadows) {
 
     const bute = id === 1018874680 || id === 1018874681;
     const paint = (a, b) => {
-      if (!bute) return paintLadder(roadway, bars, at, width, a, b);
+      if (!bute) return paintLadder(roadway, bars, at, width, a, b, 0.085);
       roadway.ribbon(span(a, b), width + 0.16, false);
-      for (const s of [-1, 1]) bars.ribbon(span(a + 0.23, b - 0.23, s * (width / 2 - 0.12)), 0.24, false);
+      for (const s of [-1, 1]) bars.ribbon(span(a + 0.28, b - 0.28, s * (width / 2 - 0.13)), 0.26, false);
     };
 
     // Follow the crossing instead of cutting the slabs on the world
@@ -730,8 +787,8 @@ export function saintPaulsCrossings(paths, avenues, roadway, mass, shadows) {
     }
 
     // A lowered sill and a bronze seat surround the existing three
-    // tactile panels. Keep the lip below the 9 mm plate, including at
-    // the refuge where the two thresholds face away from one another.
+    // tactile panels. Keep the lip below the studded warning surface
+    // at both ramps and at the two ends of each refuge.
     function landing(t, sign, inside = 0) {
       const inset = (d, side) => at(t - sign * d, side);
       const frame = (a, b, half, centre = 0) => {
@@ -740,23 +797,39 @@ export function saintPaulsCrossings(paths, avenues, roadway, mass, shadows) {
         return sign > 0 ? loop.reverse() : loop;
       };
       plates.push([...inset(0.44, 0), turn]);
-      mass.block(frame(0.093, 0.787, 1.059), { holes: [frame(0.13, 0.75, 1.02).reverse()],
+      // A flush cast surround bears on the sloping cheek stones. Leave
+      // the three studded panels and their bolt heads fully exposed.
+      const surround = d => frame(0.093 + d, 0.787 - d, 1.059 - d);
+      shadows.patch(0, STREET, 0, 0, [[surround(0.018), 0], [surround(0), 0.48],
+        [surround(-0.024), 0.19], [surround(-0.057), 0]], 0.0085);
+      mass.block(surround(0), { holes: [frame(0.13, 0.75, 1.02).reverse()],
         top: 0.008, tone: FRONTAGE.bronze, roof: FRONTAGE.recess, edges: false });
+      // Return the two side rails across the ends of each casting,
+      // leaving the drain gaps at the panel seams open.
+      const rim = profile => mass.loft(profile(0), profile(0.004), 0.008, 0.011,
+        FRONTAGE.roofs[1], { cap: true });
+      for (const side of [-1, 1]) {
+        rim(d => frame(0.098 + d, 0.782 - d, 0.015 - d, side * 1.04));
+        const along = 0.44 + side * 0.328;
+        for (let i = -1; i <= 1; i++) {
+          rim(d => frame(along - 0.013 + d, along + 0.013 - d, 0.312 - d, i * 2 * panelJoint));
+        }
+      }
       // Slot the two end stones along the gutter. Recess the casting
       // inside a continuous stone rim, with the dark bed visible between
       // the ribs. Even the high edges stay level with the sill.
       function weep(front, back, half, centre) {
         const seat = d => frame(front + 0.033 + d, back - 0.033 - d, 0.216 - d, centre);
         mass.block(frame(front + 0.009, back - 0.009, half - 0.009, centre), {
-          holes: [seat(0).reverse()], base: 0.003, top: 0.007,
+          holes: [seat(0).reverse()], base: 0.006, top: 0.012,
           tone: FRONTAGE.roofs[1], roof: FRONTAGE.cornice, edges: false });
-        mass.block(seat(0.004), { holes: [seat(0.024).reverse()], base: 0.003, top: 0.007,
+        mass.block(seat(0.004), { holes: [seat(0.024).reverse()], base: 0.006, top: 0.012,
           tone: FRONTAGE.tires, roof: FRONTAGE.slate, edges: false });
         shadows.patch(0, STREET, 0, 0, [[seat(0.043), 0.35], [seat(0.024), 0.82],
-          [seat(0), 0]], 0.004);
+          [seat(0), 0]], 0.007);
         for (let i = -4; i <= 4; i++) {
           const rib = w => frame(front + 0.057, back - 0.057, w, centre + i * 0.04);
-          mass.loft(rib(0.015), rib(0.012), 0.003, 0.007, FRONTAGE.windows[1], { cap: true });
+          mass.loft(rib(0.015), rib(0.012), 0.006, 0.012, FRONTAGE.windows[1], { cap: true });
         }
       }
 
@@ -766,7 +839,7 @@ export function saintPaulsCrossings(paths, avenues, roadway, mass, shadows) {
       function header(front, back, tone, { wings = false, courses = 1 } = {}) {
         const edge = wings ? sillHalf : 1.059;
         const bed = d => frame(front + d, back - d, edge - d);
-        mass.block(bed(0), { top: 0.003, tone: FRONTAGE.recess, roof: FRONTAGE.recess, edges: false });
+        mass.block(bed(0), { top: 0.006, tone: FRONTAGE.recess, roof: FRONTAGE.recess, edges: false });
         stoneShade(shadows, bed, 0.051, 0.44);
         const joints = wings ? [-edge, -1.059, -panelJoint, panelJoint, 1.059, edge] :
           [-edge, -panelJoint, panelJoint, edge];
@@ -781,7 +854,7 @@ export function saintPaulsCrossings(paths, avenues, roadway, mass, shadows) {
           for (let k = 0; k < courses; k++) {
             const stone = d => frame(front + k * pitch + (k ? d / 2 : d),
               front + (k + 1) * pitch - (k + 1 < courses ? d / 2 : d), half - d, centre);
-            mass.loft(stone(0.004), stone(0.014), 0.003, 0.007, tone, { cap: true });
+            mass.loft(stone(0.004), stone(0.014), 0.006, wings ? 0.012 : 0.01, tone, { cap: true });
           }
         }
       }
@@ -795,23 +868,36 @@ export function saintPaulsCrossings(paths, avenues, roadway, mass, shadows) {
       for (const s of [-1, 1]) {
         const tail = s === inside ? 0.73 : 1.21;
         const cut = tail * 0.52;
-        const stone = (profile, height, tone) => {
-          const outline = d => {
-            const loop = profile(d).map(([along, across]) => inset(along, s * across));
+        // Taper back into the landing along the diagonal saw cut. The
+        // last key fits the remaining triangular pocket at the heel.
+        if (tail > heel) {
+          const key = d => {
+            const loop = [[tail * 0.68 + d, 1.064 + d], [tail - d, 1.064 + d],
+              [tail - d, 1.39 - d]].map(([t, w]) => inset(t, s * w));
             return sign === s ? loop.reverse() : loop;
           };
-          const bevel = height * 0.54;
-          const arris = outline(bevel);
-          mass.loft(outline(0), arris, 0, height * 0.65, FRONTAGE.cornice);
-          mass.loft(arris, outline(bevel + 0.012), height * 0.65, height, tone, { cap: true });
+          mass.loft(key(0.008), key(0.018), 0, 0.009, FRONTAGE.cornice, { cap: true });
+        }
+        // Keep the toe level with the panel. Splay the inner face
+        // out to the high arris, falling away again towards the heel.
+        const stone = (profile, height, tone) => {
+          const outline = (d, rise = 0) => {
+            const loop = profile(d).map(([along, across]) =>
+              inset(along, s * (across + rise * (sillHalf - across))));
+            return sign === s ? loop.reverse() : loop;
+          };
+          const arris = outline(0.006);
+          const slope = flush ? 0 : (height - 0.01) * 9;
+          mass.loft(outline(0), arris, 0, 0.01, FRONTAGE.cornice);
+          mass.loft(arris, outline(0.018, slope), 0.01, height, tone, { cap: true });
           stoneShade(shadows, outline, 0.027 + height * 1.8, flush ? 0.32 : 0.62);
         };
         stone(d => [[0.025 + d, 1.064 + d], [cut - d, 1.064 + d],
           [cut - 0.14 - d, 1.58 - d], [0.13 + d, 1.58 - d], [0.025 + d, 1.475 - d]],
-          flush ? 0.007 : 0.043, FRONTAGE.precast);
+          flush ? 0.013 : 0.043, FRONTAGE.precast);
         stone(d => [[cut + 0.014 + d, 1.064 + d], [tail * 0.68 - d, 1.064 + d],
           [tail - d, 1.39 + d], [tail - d, 1.58 - d], [cut - 0.126 + d, 1.58 - d]],
-          flush ? 0.007 : 0.022, FRONTAGE.roofs[2]);
+          flush ? 0.013 : 0.022, FRONTAGE.roofs[2]);
       }
     }
 
@@ -916,6 +1002,12 @@ export function saintPaulsCrossings(paths, avenues, roadway, mass, shadows) {
     rampWalk(mass, shadows, last);
     landing(start, 1, -Math.sign(first.endCut || 0));
     landing(end, -1, Math.sign(last.endCut || 0));
+  }
+  // Mast targets are rounded to decimetres in the signal survey.
+  const ends = paths.filter(p => ramps.has(p.id)).flatMap(p => [p.pts[0], p.pts.at(-1)]);
+  for (const [x, z, , , , target] of masts) {
+    if (!target || !ends.some(([u, v]) => Math.hypot(target[0] - u, target[1] - v) < 0.15)) continue;
+    signalFoot(mass, shadows, x, z, target);
   }
   return { plates, drains, aprons, ...fittings };
 }
