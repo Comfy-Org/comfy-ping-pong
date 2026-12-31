@@ -10,7 +10,7 @@ import { WALK } from './frame.js';
 import { STREET } from './landmarks/PodiumLevels.js';
 import { gate, landing } from './landmarks/TownPointPaving.js';
 import {
-  aluminium, asphalt, avenuePaving, bayAsphalt, bowlLining, bronze, castStone, concreteDeep, coping, courtLimestone,
+  aluminium, asphalt, avenuePaving, bayAsphalt, bowlLining, bronze, castStone, concrete, concreteDeep, coping, courtLimestone,
   domeSkin, entranceInlay, entranceStone, entryTimber, flagCloth, foyerLight, freemasonStone, garageConcrete,
   galleryMetal, galleryShrubs, glazing, granbyPavers, granite, greenAggregate, greenFlags, greenTurf,
   hallScreenStone, inlay, kerb, lampGlass, lampIron, lawn, limewash, lot, paint, parkingStripe, PAVER, planterFinish, plaza,
@@ -259,7 +259,7 @@ export function streetChunks(street, shadows, benches, mass) {
   // A road batch spans the map. Choose detail per visible stretch while
   // retaining a single ordered draw for the kerbs and one for the asphalt.
   const rangeLOD = { ...walkTiers, includeHeight: true };
-  const roadRanges = { radius: 24, cap: 48, compact: true, rangeLOD };
+  const roadRanges = { radius: 12, cap: 24, compact: true, rangeLOD };
   // The courts feed several citywide layers. Limit each stretch to the
   // width of a small crossing and keep its own tier through camera turns.
   const walkRanges = { radius: 6, cap: 24, compact: true, rangeLOD: { ...rangeLOD, midAt: 48, farAt: 128 } };
@@ -347,11 +347,11 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     roadLayer('street-kerbs', 'kerbs', kerb, 1, roadBounds, roadRanges),
     roadLayer('street-asphalt', 'streets', asphalt, 1, roadBounds, roadRanges),
-    // Keep the Charlotte gutters and the Bank and Market landings in
-    // the same tiers as the adjoining walks, with room for scored slabs.
+    // Keep Brambleton's scored slabs and tree borders close together
+    // without extending a run across the next driveway.
     roadLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
       { minX: -598, maxX: 593, minZ: -618, maxZ: 1082, minY: STREET - 0.01 },
-      { ...walkRanges, radius: 12, cap: 96 }),
+      { ...walkRanges, radius: 12, cap: 48 }),
     // Wood and the east approaches share these paint layers with other
     // districts. Split the stripes at road bends and the bars by crossing.
     roadLayer('dividing-lines', 'Dividing lines', yellow, 1,
@@ -375,16 +375,16 @@ export function streetChunks(street, shadows, benches, mass) {
     walkLayer('crossing-beds', 'Downtown crossing beds', asphalt, 1,
       { minX: -595, maxX: 574, minZ: -608, maxZ: 987 }, crossingRanges),
     // The west walk batches also collect distant crossings and aprons.
-    // Compact them in paint order and keep the recessed gutters in short runs.
+    // Tier each visible stretch independently in the same ordered draw.
     walkLayer('historic-walks', 'Historic brick walks', promenadeBrick, PROMENADE_TILE,
       { minX: -597, maxX: 377, minZ: -606, maxZ: 653 }, crossingRanges),
     walkLayer('freemason-setts', 'Freemason stone paving', freemasonStone, 3.6,
-      { minX: -545, maxX: -412, minZ: 229, maxZ: 366 }, { radius: 2, cap: 6, compact: true }),
+      { minX: -545, maxX: -412, minZ: 229, maxZ: 366 }, { ...walkRanges, radius: 2, cap: 6 }),
     walkLayer('brick-crossings', 'Brick crossings', promenadeBrick, PROMENADE_TILE,
-      { minX: -576, maxX: -66, minZ: 144, maxZ: 753 }, { radius: 4, compact: true, tiers: walkTiers }),
+      { minX: -576, maxX: -66, minZ: 144, maxZ: 753 }, crossingRanges),
     walkLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
       { minX: -593, maxX: 256, minZ: 89, maxZ: 600, minY: STREET - 0.01 },
-      { radius: 8, cap: 60, compact: true, tiers: walkTiers }),
+      { ...walkRanges, cap: 60 }),
     // The background reaches beyond the survey. Test each painted patch
     // separately so a view between parks can skip the entire park draw.
     {
@@ -757,27 +757,23 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     hall && {
       id: 'hall',
-      // Group adjoining piers and cladding, allowing for the longer stone
-      // returns. Split the two flights and cap each run at four full treads.
+      // Cut within each colonnade bay so a camera below the gallery
+      // can skip the roof beam while the light still sees it.
       ...venueRanges(() => [
-        // Cap dense pours within a pier so a run can end below the beam.
-        [castStone(), 14, 192], [hallScreenStone(), 14],
-        [travertine(), 40], [stairStone(), 44, 120],
-        // Split recessed courses and door hoods along each elevation,
-        // keeping the 22-box cap for denser runs around the entrances.
-        [granite(), 26, 264],
-        // Allow the long gallery rails to span two bays, but split the
-        // shorter curtain-wall caps and door fittings closer to each bay.
-        [galleryMetal(), 18, 1024], [aluminium(), 12, 1024],
-        [satinMetal(), 18, 288],
-        // Split between foyer pendants and cap dense runs of chandelier prisms.
-        [foyerLight(), 4, 1024],
+        [castStone(), 6, 96], [concrete(), 8, 48], [hallScreenStone(), 8, 96],
+        [travertine(), 8, 96], [stairStone(), 44, 120],
+        // Keep the hoods and recessed courses in separate depth-sorted draws.
+        [granite(), 8, 72],
+        // Leave the transparent panes intact and bound their frames,
+        // light housings and curtain wall caps separately.
+        [galleryMetal(), 8, 128], [aluminium(), 6, 128],
+        [satinMetal(), 8, 96], [foyerLight(), 4, 128],
         // Split the wide terrace into shorter strips. Cap denser runs on
         // the upper roofs at the equivalent of two 72-quad terrace rows.
         [roofDeck(), 36, 288],
         // Split the podium and stage house at shorter gaps so the loading
         // dock and gallery soffits can leave the draw independently.
-        [concreteDeep(), 28, 576],
+        [concreteDeep(), 10, 96],
         // Separate the roof hatches and vent banks from the ground-level trim.
         [coping(), 20],
       ], ({ buildChryslerHall }) => buildChryslerHall(hall.ring, shadows, benches)),

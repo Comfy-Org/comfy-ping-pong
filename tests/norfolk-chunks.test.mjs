@@ -237,6 +237,15 @@ test('Freemason paving shares the sidewalk download and compacts each surface in
     assert.ok(group.visible && drawRange.count > 0 && drawRange.count < flat.at.length / 3, id);
     for (let i = 1; i < drawRange.count; i++) assert.ok(index.getX(i - 1) < index.getX(i), id);
   }
+  // Cross the same tier boundaries over the Duke returns and the
+  // western paving. Some courses share every possible corner at mid.
+  for (const [id, x, z, reuseMid] of [
+    ['freemason-trim', -428, 164, true], ['historic-walks', -418, 175, false],
+    ['brick-crossings', -490, 366, false], ['freemason-setts', -502, 306, true],
+  ]) {
+    const view = new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
+    checkPavingTiers(chunks, chunks.get(id).group, view, { midAt: 48, farAt: 128, reuseMid });
+  }
   // A shadow-only view must not keep any of this paving in the camera pass.
   chunks.update(position, new Box3(new Vector3(400, -2, 0), new Vector3(410, 0, 10)), all);
   assert.ok(street.group.children.every(mesh => !mesh.visible));
@@ -268,19 +277,14 @@ test('north approaches share the walk layout and keep a single gutter draw acros
     const { group } = await chunks.preloadId(id, flat);
     assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)), id);
   }
-  const { group, mid, far } = chunks.get('freemason-trim');
-  const tiers = [group, mid, far];
+  const { group } = chunks.get('freemason-trim');
   const north = new Box3(new Vector3(-310, -2, 410), new Vector3(255, 0, 614));
   const all = new Box3().setFromObject(street.group);
-  for (const [distance, tier] of [[0, 0], [92, 0], [93, 1], [232, 1], [233, 2],
-    [209, 2], [208, 1], [69, 1], [68, 0], [300, 2], [0, 0]]) {
-    chunks.update({ x: 0, z: 89 - distance }, north, all);
-    const mesh = tiers[tier];
-    assert.deepEqual(tiers.map(m => m.visible), tiers.map(m => m === mesh));
-    assert.equal(mesh.renderOrder, group.renderOrder);
-    assert.equal(mesh.geometry.attributes.position, group.geometry.attributes.position);
-    const { index, drawRange } = mesh.geometry;
-    assert.ok(drawRange.count > 0 && drawRange.count < index.count);
+  const { index, drawRange } = group.geometry;
+  for (const y of [0, 62, 142, 110, 30]) {
+    chunks.update({ x: -50, y, z: 500 }, north, all);
+    assert.ok(group.visible && drawRange.count > 0 && drawRange.count < index.count);
+    assert.equal(group.geometry.index, index);
     assert.ok(index.getX(drawRange.count - 1) >= start / 3);
   }
   for (const id of layers.keys()) {
@@ -1069,7 +1073,12 @@ test('packed venue surfaces keep the same draw window for camera and shadow cuts
   for (const key of chunks.chunks.keys()) if (!surfaces.has(key)) chunks.chunks.delete(key);
   await chunks.preloadIds([...surfaces.keys()]);
 
-  for (const [id, name] of surfaces) {
+  // The overlapping granite draws still need independent depth sorting.
+  const hall = chunks.get('hall').group;
+  const hoods = hall.getObjectByName('Gallery and door hoods');
+  const courses = hall.getObjectByName('Recessed courses');
+  assert.ok(hoods && courses && hoods !== courses && hoods.material === courses.material);
+  for (const [id, name] of [...surfaces, ['hall', 'Fascia and gallery beams']]) {
     const mesh = chunks.get(id).group.getObjectByName(name);
     const { attributes, index, drawRange } = mesh.geometry;
     assert.ok(index && index.count > attributes.position.count, id);
@@ -2024,6 +2033,27 @@ test('transit lanes compact independently of the two shelters and parked buses k
   assert.equal(chunks.get(island).group.visible, true);
   chunks.update(camera.position, view);
   assert.equal(chunks.get(island).group.visible, false);
+});
+
+test('Brambleton court paving tiers each visible stretch without changing the scored slabs', async t => {
+  stubStreetCanvas(t);
+  const street = { group: new Group(), _laid: 28 }, mass = new Massing(), shadows = new Shadows();
+  const chunks = streetChunks(street, shadows, [], mass);
+  const { brambletonCrossings } = await chunks.prefetchId('shop-aprons');
+  const { brambletonStreet } = await chunks.prefetchId('brambleton-fronts');
+  const avenues = boulevards(plan, PLAZA), roadway = new Flat();
+  brambletonCrossings(avenues, roadway, mass, shadows);
+  brambletonStreet(plan.roads, avenues, new Flat(), roadway, mass, {
+    turf: new Flat(), shrubs: new Parts(), shadows, street: STREET, colliders: [],
+  });
+  const run = avenues.brambleton.runs.find(r => r.courtVerge);
+  assert.ok(run);
+  const slabs = new AvenueSlabs([run], [], [], { shadows });
+  const { group } = await chunks.preloadId('downtown-paving', slabs);
+  isolateChunk(chunks, 'downtown-paving');
+  const [x, z] = run.at(run.length / 2, -run.half);
+  const view = new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
+  checkPavingTiers(chunks, group, view, { midAt: 48, farAt: 128 });
 });
 
 test('Charlotte, Bank and Market share the court download and keep each paving run intact through tier changes', async t => {
