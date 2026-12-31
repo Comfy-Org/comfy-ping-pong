@@ -19,12 +19,23 @@ function encodeUnsigned(value) {
 
 // Read one value at a time, so paths and columns need no unpacked number arrays.
 function readUnsigned(text, cursor) {
-  let value = 0, shift = 0, digit;
-  do {
-    digit = values[text.charCodeAt(cursor.i++)];
-    value |= (digit & 31) << shift;
-    shift += 5;
-  } while (digit >= 32);
+  let digit = values[text.charCodeAt(cursor.i++)];
+  if (digit < 32) return digit;
+  let value = digit & 31;
+  const low = cursor.low;
+  if (low) {
+    // Split paths put the most significant digit first. In the low
+    // stream bit 5 marks the final digit, including for point references.
+    do {
+      digit = values[low.text.charCodeAt(low.i++)];
+      value = (value << 5) | (digit & 31);
+    } while (digit < 32);
+  } else {
+    for (let shift = 5; digit >= 32; shift += 5) {
+      digit = values[text.charCodeAt(cursor.i++)];
+      value |= (digit & 31) << shift;
+    }
+  }
   return value >>> 0;
 }
 
@@ -273,12 +284,15 @@ export function featureRows(rows) {
       while (cursor.i < set.length) pairs.push(fields[readUnsigned(set, cursor)]);
       return Object.fromEntries(pairs);
     }) : rows.tags;
-    const history = rows.linked ? { points: [], x: 0, z: 0, grid: rows.grid } : null;
+    const low = rows.low && { text: rows.low, i: 0 };
+    const history = rows.linked ? { points: [], x: 0, z: 0, grid: rows.grid, low } : null;
     const direct = deltas[0] === '+';
     const readStep = direct ? readUnsigned : readOffset;
     const ids = { i: direct ? 1 : 0 }, links = { i: 0 }, origin = { i: 0 };
     let x = 0, z = 0;
-    const paths = typeof rows.paths === 'string' ? rows.paths.split('.') : rows.paths;
+    const text = low ? rows.paths.replaceAll('/', '^.').replaceAll('*', '~.')
+      .replaceAll(':', '.@A').replaceAll(',', '.@') : rows.paths;
+    const paths = typeof text === 'string' ? text.split('.') : text;
     return paths.map((p, i) => {
       id += typeof deltas === 'string' ? readStep(deltas, ids) | 0 : deltas[i];
       const ref = typeof refs === 'string' ? readUnsigned(refs, links) : refs[i];
@@ -298,6 +312,24 @@ export function featureRows(rows) {
   });
 }
 
+// The high digits of long steps repeat more often than their low bits.
+// Keep one digit per number alongside the path markers and move the
+// rest, most significant first, into one stream for the whole column.
+function splitDigits(column) {
+  let low = '';
+  const heads = column.paths.replace(/[g-z0-9_-]+[A-Za-f]/g, number => {
+    for (let i = number.length - 2; i > 0; i--) low += digits[values[number.charCodeAt(i)] & 31];
+    low += number[0];
+    return digits[values[number.charCodeAt(number.length - 1)] | 32];
+  });
+  if (!low) return column;
+  // Only linked columns contain exclusively encoded paths. Use spare
+  // symbols for a predictor at the end or a reference at the start.
+  const paths = heads.replaceAll('^.', '/').replaceAll('~.', '*')
+    .replaceAll('.@A', ':').replaceAll('.@', ',');
+  return { ...column, paths, low };
+}
+
 /**
  * Opt in with a .json?city-paths import. Append &delta-ids to also pack
  * top-level feature lists and share repeated path tags when smaller.
@@ -308,9 +340,10 @@ export function featureRows(rows) {
  * &omit=tag1,tag2 suffix drops source-only tags from features with IDs,
  * leaving map metadata intact. Pass each feature's p and each ring in
  * holes to projectPath. Only the production build packs data, before
- * Vite's JSON plugin runs. Plain imports stay unchanged.
+ * Vite's JSON plugin runs. An optional compressed-size function lets the
+ * build compare split and ordinary digits. Plain imports stay unchanged.
  */
-export function cityPaths() {
+export function cityPaths(compressedSize) {
   return {
     name: 'city-paths',
     apply: 'build',
@@ -332,6 +365,7 @@ export function cityPaths() {
         if (key === 'holes' && Array.isArray(value)) return value.map(ring => packPath(ring));
         return value;
       });
+      const linked = [];
       for (const [key, rows] of Object.entries(data)) {
         if (!Array.isArray(rows)) continue;
         if (tags) {
@@ -340,9 +374,16 @@ export function cityPaths() {
             for (const tag of tags) delete row[tag];
           }
         }
-        if (deltaIds) data[key] = packFeatureIds(rows, originals);
+        if (deltaIds) {
+          data[key] = packFeatureIds(rows, originals);
+          if (data[key].linked) linked.push(key);
+        }
       }
-      return JSON.stringify(data);
+      const packed = JSON.stringify(data);
+      if (!linked.length || !compressedSize) return packed;
+      for (const key of linked) data[key] = splitDigits(data[key]);
+      const split = JSON.stringify(data);
+      return compressedSize(split) < compressedSize(packed) ? split : packed;
     },
   };
 }
@@ -355,7 +396,7 @@ export function projectPath(points, project) {
 
 function decodePath(points, project, history) {
   const out = [];
-  const cursor = { i: 0 };
+  const cursor = { i: 0, low: history?.low };
   const closed = points.endsWith('!');
   let end = closed ? points.length - 1 : points.length;
   const changes = points[end - 1] === '~';

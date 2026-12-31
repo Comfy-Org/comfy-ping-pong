@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { gzipSync } from 'node:zlib';
 import { cityPaths, featureRows, projectPath } from '../src/cities/shared/MapPaths.js';
 
 const pack = source => JSON.parse(cityPaths().transform(source, 'map.json?city-paths'));
 const packIds = source => JSON.parse(cityPaths().transform(source, 'map.json?city-paths&delta-ids'));
-const packShared = source => JSON.parse(cityPaths().transform(source, 'map.json?city-paths&delta-ids&shared-points'));
+const packShared = (source, compressedSize) =>
+  JSON.parse(cityPaths(compressedSize).transform(source, 'map.json?city-paths&delta-ids&shared-points'));
 const identity = point => point;
 
 test('only opted-in map imports pack paths, resetting offsets for each ring', () => {
@@ -373,15 +375,39 @@ test('only named tags on feature rows are omitted, with or without ID packing', 
   }
 });
 
+test('split path digits keep full-width offsets and long references across feature boundaries', () => {
+  const roads = Array.from({ length: 540 }, (_, i) => ({
+    id: i + 1, p: [[i * 90, i * 20], [(i + 1) * 90, (i + 1) * 20]],
+  }));
+  // Both references reach back more than 1024 points, followed by a literal.
+  roads.push({ id: 541, p: [[0, 0], [90, 20], [500, 800]] });
+  roads.push({ id: 542, p: [[214748364.7, -214748364.8], [0, -0.1], [-214748364.8, 214748364.6]] });
+  const metadata = { linked: 1, paths: 'survey' };
+  const source = JSON.stringify({ metadata, roads });
+  const plain = packShared(source);
+  assert.deepEqual(packShared(source, () => 1), plain, 'leave ties alone');
+  const packed = packShared(source, text => JSON.parse(text).roads.low ? 1 : 2);
+  assert.deepEqual(packed.metadata, metadata);
+  assert.ok(packed.roads.low.length > 0);
+  assert.ok(packed.roads.paths.includes(':'));
+  assert.ok(packed.roads.paths.includes(','));
+  assert.deepEqual(featureRows(packed.roads), roads);
+  assert.deepEqual(featureRows(packed.roads), roads, 'each read starts a fresh low-digit stream');
+});
+
 test('the full Norfolk map round-trips exactly, including holes and attribution', () => {
   const source = readFileSync(new URL('../src/cities/norfolk/osm-scope.json', import.meta.url), 'utf8');
   const original = JSON.parse(source), plain = packIds(source), shared = packShared(source);
+  const bytes = text => gzipSync(text).length;
+  const split = packShared(source, bytes);
+  assert.ok(bytes(JSON.stringify(split)) < bytes(JSON.stringify(shared)));
+  assert.ok(split.streets.paths.includes('/') && split.streets.paths.includes('*'));
   const pathsOnly = JSON.stringify(pack(source)).length;
   assert.equal(shared.streets.linked, 1);
   assert.ok(JSON.stringify(shared).length < JSON.stringify(plain).length);
   assert.ok(JSON.stringify(plain).length < pathsOnly);
   assert.ok(pathsOnly < JSON.stringify(original).length);
-  for (const packed of [plain, shared]) {
+  for (const packed of [plain, shared, split]) {
     for (const key of ['buildings', 'streets', 'areas', 'points']) packed[key] = featureRows(packed[key]);
     for (const feature of [...packed.buildings, ...packed.streets, ...packed.areas]) {
       feature.p = projectPath(feature.p, identity);
