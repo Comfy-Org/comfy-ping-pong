@@ -4,7 +4,7 @@ import { sidewalkCurb } from './PlazaApproach.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { marketPortal } from './landmarks/MarketPortal.js';
 import { marketGate } from './landmarks/MacArthur.js';
-import { marketPorch, shopAprons } from './landmarks/MarketShops.js';
+import { marketPorch, shopAprons, shopParapet } from './landmarks/MarketShops.js';
 import { marketDetails, marketFork } from './props/MarketCourt.js';
 import { eastGutter, sillStones } from './props/EastCorners.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
@@ -161,10 +161,10 @@ function arrow(white, from, to) {
 // Meet each driveway at its actual angle to the diagonal. Intersect
 // the gutter with the side of the aisle, then round the lip between
 // the two tangents. No curb crosses either driveway.
-function driveLip({ pts, width }, a, b, side, reverse = false) {
+function driveLip({ pts, width }, a, b, reverse = false) {
   const drive = reverse ? edgeFrame(pts.at(-1), pts.at(-2)) : edgeFrame(pts[0], pts[1]);
-  const [x, z] = drive.point(0, width * side / 2);
-  const [u, v] = drive.point(1, width * side / 2);
+  const [x, z] = drive.point(0, width / 2);
+  const [u, v] = drive.point(1, width / 2);
   const offset = ([p, q]) => (p - x) * (v - z) - (q - z) * (u - x);
   const t = offset(a) / (offset(a) - offset(b));
   const corner = a.map((value, i) => value + (b[i] - value) * t);
@@ -290,6 +290,7 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   const garage = buildings.find(b => b.id === 407402259);
   const gate = marketGate(garage.ring);
   marketPortal(mass, gate, garage);
+  shopParapet(mass, gate, garage);
   const throat = edgeFrame(gate.north, gate.south);
   const flare = (start, control, end, next) => {
     const a = throat.point(start, 0), b = throat.point(start, control);
@@ -310,12 +311,24 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
     ...bend(elbow, [295.48, 375.74], [291.19, 382.79]),
   ];
   const throatEnd = [269.02, 326.45], fork = [276.54, 331.65];
-  const straight = [284.4, 339.08], exit = [295.51, 349.91], merge = [301.05, 354.76];
+  const exit = [295.51, 349.91], merge = [301.05, 354.76];
   const inner = flare(0, 8.6, throatEnd, fork);
   const aisle = road(410896382);
-  const nearLip = driveLip(aisle, throatEnd, fork, 1);
-  const farLip = driveLip(aisle, straight, fork, -1);
-  const exitLip = driveLip(road(1071193924), exit, merge, 1, true);
+  const nearLip = driveLip(aisle, throatEnd, fork);
+  // Meet the existing lawn and the parking island at their actual
+  // ends. The island projects past the aisle tangent. Turning back
+  // there leaves its first curb stone attached to the rounded nose.
+  const shoulderCurb = edgeFrame([279.15, 328.54], [290.1, 323.07]);
+  // The adjoining curb is centred on its line. Ours is set out
+  // from the asphalt face, half a curb width towards the lane.
+  nearLip.push(shoulderCurb.point(0, -0.16));
+  const nose = [279.15, 335.44];
+  const farLip = bend(nose, [277.85, 336.09], [280.34, 337.33]);
+  const controlPoint = [283.26, 338.78];
+  const transition = bend(farLip.at(-1), controlPoint, edgeFrame(controlPoint, exit).point(3.3));
+  const frontage = [...farLip, ...transition.slice(1), exit];
+  garden.turf.shape([...frontage, [295.18, 348.23], [287.57, 342.05]]);
+  const exitLip = driveLip(road(1071193924), exit, merge, true);
   // Fan the concrete threshold between the two curbs, with a
   // transverse cut where the gate lanes open into the turning court.
   const apronEdge = edgeFrame(inner[2], outer[4]);
@@ -354,9 +367,12 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   asphalt.shape([...stem, ...laneEdge, longReturn[0]]);
   serviceFork(stem, road(1493537485), avenues, asphalt, kerbs, mass);
   const firstBank = rim(shoulderLine, -1);
-  const secondBank = rim([...farLip.slice().reverse(), straight, exit, ...exitLip], -1);
-  gutterPan(mass, firstBank.slice(1, -1));
-  gutterPan(mass, secondBank.slice(1, -1));
+  const secondBank = rim([...frontage, ...exitLip], -1);
+  // Follow the two curb faces into the aisle. The island side runs
+  // in the opposite direction from the lawn side.
+  const rank = edgeFrame(nose, [297.9, 326.06]);
+  gutterPan(mass, [...firstBank.slice(1), d => shoulderCurb.point(shoulderCurb.length, d - 0.16)]);
+  gutterPan(mass, [d => rank.point(rank.length, -d), ...secondBank.slice(0, -1)]);
 
   brick.shape([[243.21, 317.72], ...heelTurn.slice(1).reverse(), ...shortReturn.slice().reverse(), inner[0]]);
   // Meet the lawn along its two surveyed edges. Stop at the
@@ -542,7 +558,7 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   // The paired one-way links merge at Cumberland, leaving no strip
   // of unpaved ground between the nose and the turning lanes.
   asphalt.shape([...outer, junction, [309.1, 370.51], [310.61, 366.38],
-    merge, ...exitLip.slice().reverse(), exit, straight, ...farLip, ...nearLip.slice().reverse(),
+    merge, ...exitLip.slice().reverse(), ...frontage.slice().reverse(), ...nearLip.slice().reverse(),
     ...inner.slice().reverse()], [island]);
   garden.turf.shape(island);
   const median = courtRim(island, 1, kerbs, mass, borders, true);
