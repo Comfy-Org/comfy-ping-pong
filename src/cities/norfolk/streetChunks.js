@@ -242,8 +242,8 @@ export function streetChunks(street, shadows, benches, mass) {
   // Plates and tree guards have thousands of faces apiece. Keep the
   // camera-only instances out of the sun draw across these long avenues.
   const avenueFittings = { ...fittings, cullInstances: 'separate' };
-  // Bring in the closer casting tiers for the north crossing plates
-  // and Brambleton guards, retaining each fitting's search limit.
+  // Use the closer casting tiers for crossing plates, guards and
+  // boulevard benches, retaining each fitting's search limit.
   const crossingFittings = { load: fittings.load, ...filteredProps(castingRows, fittingLimit) };
   const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, compact, rangeLOD, pack }) => ({
     id, load, bounds: { minY: y, maxY: y, ...bounds },
@@ -346,7 +346,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'benches-saint-pauls',
       bounds: { minX: 109, maxX: 132, minZ: -121, maxZ: -60, minY: STREET - 0.1, maxY: STREET + 1 },
-      ...fittings,
+      ...crossingFittings,
       build: ({ boulevardBenches }, slabs) => boulevardBenches(plan.paths, slabs, shadows),
     },
     // Both the hall and the plaza contribute sites before installation.
@@ -546,8 +546,9 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'street-planting', load: fittings.load,
       bounds: { minX: -620, maxX: 630, minZ: -620, maxZ: 1060, minY: -3, maxY: 4 },
-      // Only the two-pass profile recovers the cost of extra planting draws.
-      cullRanges: quality.profile.shadows ? 'paged' : true,
+      // Share one compact index across camera and sun. Without shadows,
+      // trim the ends of one static draw and avoid index uploads.
+      cullRanges: quality.profile.shadows ? 'compactUnion' : true,
       rangeSize: (_, { sizes }) => sizes,
       build: (_, shrubs) => {
         if (shrubs.empty) return { group: new Group() };
@@ -593,7 +594,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'saint-pauls-fittings',
       bounds: { minX: 68, maxX: 342, minZ: -130, maxZ: 260, minY: STREET - 0.1, maxY: STREET + 1.3 },
-      ...avenueFittings,
+      ...crossingFittings,
       build: ({ saintPaulsFittings }) => saintPaulsFittings(street._sidewalkSites.saintPauls),
     },
     // The river reaches past both ends of the quay. Cull each paint
@@ -715,12 +716,12 @@ export function streetChunks(street, shadows, benches, mass) {
       rangeSize: lines => nearbySegmentRanges(lines.geometry.attributes.position.array, 32, 32),
       build: ({ buildOutlines }, mass) => buildOutlines(mass),
     },
-    // The frontage collectors also receive panels from adjoining blocks.
-    // Keep the shop windows available for the street reflection capture.
+    // The frontage batches reach the Main Street garage. Pack visible
+    // runs after the street probe has captured the full shop windows.
     {
       id: 'granby-fronts', load: loadGranby,
       bounds: { minX: -460, maxX: 620, minZ: -470, maxZ: 960, minY: -2, maxY: 100 },
-      cullRanges: true,
+      cullRanges: 'compactUnion',
       // Keep a pane per range for reflections. Bound the castings and
       // marquee lights by shop bay, following the packed index in order.
       rangeSize: (mesh, shops) => mesh === shops.glass

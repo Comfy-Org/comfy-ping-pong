@@ -62,8 +62,9 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * with plain render hooks and a fixed material (wrapped in a one-item array).
  * Nested LOD objects retain control of their own levels and draw windows.
  * For scattered opaque casters, cullRanges: 'compactUnion' keeps one
- * ordered index for both passes. Upload changes when either frustum moves.
- * Use on modest batches where the union is sparse enough to draw twice.
+ * ordered index for both passes. A watched camera and directional light
+ * each trim their own ends without repacking. Use on modest batches where
+ * skipping gaps pays for index uploads when either frustum moves.
  * For scattered cameraOnly layers, cullRanges: 'compact' skips interior
  * gaps too. It trades a dynamic index buffer for fewer submitted primitives.
  * For these compact draws, rangeLOD: { midAt: 80, farAt: 220 } reuses exact

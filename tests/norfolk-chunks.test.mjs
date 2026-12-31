@@ -636,7 +636,7 @@ test('street planting holds whole crowns for shadows while crossing flags follow
   chunks.update(position, near);
   assert.equal(hedge.geometry.drawRange.count, 80 * 3);
   chunks.update(position, near, across);
-  assert.equal(hedge.geometry.drawRange.count, 4 * 80 * 3);
+  assert.equal(hedge.geometry.drawRange.count, 3 * 80 * 3);
   const { index, drawRange, attributes } = paving.geometry;
   const indices = Array.from({ length: attributes.position.count }, (_, i) => i);
   const size = indices.length / 3;
@@ -646,12 +646,12 @@ test('street planting holds whole crowns for shadows while crossing flags follow
   assert.deepEqual(drawn(), indices.slice(size, 2 * size));
 });
 
-test('street planting pages skip distant rows between different-sized crowns without repacking', async t => {
+test('street planting packs different-sized crowns once for both passes and stays static at low quality', async t => {
   stubStreetCanvas(t);
   const chunks = streetChunks({ group: new Group() }, new Shadows(), [], new Massing());
   const shrubs = new Parts();
   shrubs.add(new IcosahedronGeometry(0.3, 0), 0, -1, 0);
-  // A row smaller than the citywide building gap still warrants a split.
+  // A distant row lies between the camera and light ranges in source order.
   for (let i = 0; i < 256; i++) shrubs.add(new IcosahedronGeometry(0.3, 1), 50, -1, i);
   shrubs.add(new BoxGeometry(0.5, 0.5, 0.5), 10, -1, 0);
   const id = 'street-planting';
@@ -659,17 +659,23 @@ test('street planting pages skip distant rows between different-sized crowns wit
   isolateChunk(chunks, id);
   const { geometry } = group, { index } = geometry;
   const first = 20 * 3, last = 12 * 3, tail = first + 256 * 80 * 3;
-  const spans = () => geometry.groups.map(({ start, count }) => [start, count]);
+  const original = index.array.slice();
+  const drawn = () => index.array.subarray(0, geometry.drawRange.count);
   const slice = x => new Box3(new Vector3(x - 1, -2, -1), new Vector3(x + 1, 0, 1));
   const position = { x: 0, z: 0 };
   chunks.update(position, slice(0), slice(10));
-  assert.deepEqual(spans(), [[0, first], [tail, last]]);
+  assert.deepEqual(geometry.groups, []);
+  assert.equal(geometry.drawRange.count, first + last);
+  assert.deepEqual(drawn().subarray(0, first), original.subarray(0, first));
+  assert.deepEqual(drawn().subarray(first), original.subarray(tail));
+  const version = index.version;
+  chunks.update(position, slice(0), slice(10));
+  assert.equal(index.version, version);
   chunks.update(position, slice(10));
-  assert.deepEqual(spans(), [[tail, last]]);
+  assert.deepEqual(drawn(), original.subarray(tail));
   chunks.update(position);
-  assert.deepEqual(spans(), [[0, tail + last]]);
+  assert.deepEqual(index.array, original);
   assert.equal(geometry.index, index);
-  assert.equal(index.version, 0);
 
   // At low quality the camera is the only pass. Trim the ends of one draw.
   const setting = quality.setting;
@@ -1331,7 +1337,7 @@ test('Saint Pauls bench bays build once with the paving and keep indexed brass t
   brass.getMatrixAt(0, matrix);
   const { x, z } = new Vector3().setFromMatrixPosition(matrix);
   const view = new Box3(new Vector3(x - 2, -2, z - 2), new Vector3(x + 2, 0, z + 2));
-  for (const [offset, expected] of [[0, near], [240, far], [330, far], [336, distant], [300, distant], [294, far]]) {
+  for (const [offset, expected] of [[0, near], [95, far], [170, far], [176, distant], [140, distant], [134, far]]) {
     chunks.update({ x: x + offset, z }, view);
     assert.equal(brass.count, 1);
     assert.equal(brass.geometry, expected);
@@ -1537,7 +1543,7 @@ test('Saint Pauls fittings load as a separate sidewalk chunk and only skip dupli
   const { instanceLOD, perPass, separate } = isolateChunk(chunks, id);
   assert.equal(separate, true);
   assert.equal(perPass, true);
-  assert.deepEqual(instanceLOD, sidewalkProps.instanceLOD);
+  assert.deepEqual(instanceLOD, { ...sidewalkProps.instanceLOD, midAt: 32, farAt: 80, distantAt: 160 });
   const [racks, baskets, grates, rails] = group.children;
   for (const mesh of group.children) {
     assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count);
