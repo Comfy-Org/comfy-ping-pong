@@ -5,7 +5,6 @@ import { entranceLights, visitorFront } from './CityHallDetails.js';
 import { civicBay, civicEntry, hotelTrim } from './CityHallFronts.js';
 import { hotelPodium } from './HotelArcade.js';
 import { hotelEntrance, hotelUpper } from './CityHallHotel.js';
-import { doors } from './NorthTrim.js';
 import { bronzeScreen } from './WellsEntrance.js';
 import { arcadeRoof } from './WellsRoof.js';
 import { wellsBlock, wellsFront } from './WellsTheatre.js';
@@ -109,28 +108,11 @@ function arch(mass, f, x, radius, spring, trim) {
 export function wellsTheatre(mass, bricks, glass, decks, ring) {
   const { front: f, top, towerStart: left, corner } = wellsBlock(mass, bricks, decks, glass, ring);
   const { length: w, band } = f;
-  const pitch = left / 11;
-  band(0, w, 3.66, 4.01, 0.23, precast);
-  for (let i = 0; i < 11; i++) {
-    const x = (i + 0.5) * pitch;
-    shop(glass, f, x, pitch - 0.31, i % 4 === 2, i);
-    for (const s of [-1, 1]) band(x + s * 0.85 - 0.07, x + s * 0.85 + 0.07, 7.26, 7.86, 0.38, lintel);
-  }
-  band(0, left, 7.77, 8.02, 0.55, precast);
   bronzeScreen(mass, f, (left + w) / 2);
   band(left, w, 3.31, 3.83, 2.12, bronze);
   band(left, w, 3.42, 3.73, 2.14, precast, 2.11);
   wellsFront(mass, f, left, top);
-  // The low shop arcade turns the corner before the high stage wall.
   const side = face(mass, corner, ring[3]);
-  const end = side.length, pitchSide = end / 2;
-  for (let i = 0; i < 2; i++) {
-    const x = pitchSide * (i + 0.5);
-    shop(glass, side, x, pitchSide - 0.44, !i, i);
-    if (!i) doors(side, x, 0.96, bronze);
-  }
-  side.band(0, end, 3.66, 4.01, 0.23, precast);
-  side.band(0, end, 7.77, 8.02, 0.55, precast);
   arcadeRoof(mass, f, side, left);
 }
 

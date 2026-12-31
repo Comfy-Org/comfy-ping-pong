@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { FRONTAGE as t } from '../materials.js';
 import { loggiaLamp, theatreEntrance } from './WellsEntrance.js';
-import { brickFace, canopy, face } from './StreetFront.js';
-import { loggiaRoof } from './WellsRoof.js';
+import { brickFace, face, lights } from './StreetFront.js';
+import { hallRoof, loggiaRoof } from './WellsRoof.js';
 import { roofSheets } from './parts.js';
-import { doors, fanlight, roundel } from './NorthTrim.js';
+import { bar, doors, roundel } from './NorthTrim.js';
 
 // Virginia DHR survey 122-0067 and the theatre's historic entrance
 // photographs. The curved, suspended marquee projects from the tower.
@@ -70,7 +70,7 @@ function marquee(mass, f, centre) {
 }
 
 function bracket(mass, f, x, y, out) {
-  const part = d => f.rect(x - 0.095, x + 0.095, d, 0.08);
+  const part = d => f.rect(x - 0.095, x + 0.095, d, 0);
   mass.loft(part(0.28), part(out), y - 0.72, y - 0.16, t.precast);
   f.band(x - 0.137, x + 0.137, y - 0.16, y, out + 0.04, t.lintel);
 }
@@ -129,11 +129,85 @@ function archedWall(bricks, f, { base, top, count, spring, radius, depth, tone, 
 
 const arcadeBase = 4.01, arcadeDepth = 0.29;
 
+// The restoration photographs show paired opal globes on the broad
+// brick piers, above the low posts along the edge of the brick apron.
+function pierLamps(mass, f, x) {
+  const { band, point } = f;
+  band(x - 0.078, x + 0.078, 2.64, 2.91, 0.152, t.bronze);
+  band(x - 0.26, x + 0.26, 2.76, 2.81, 0.265, t.bronze, 0.204);
+  for (const s of [-1, 1]) {
+    const u = x + s * 0.219;
+    bar(mass, f, x, 2.68, u, 2.8, 0.036, 0.25, t.bronze);
+    band(u - 0.057, u + 0.057, 2.79, 2.9, 0.296, t.bronze, 0.17);
+    const globe = r => Array.from({ length: 8 }, (_, i) =>
+      point(u + r * Math.cos(i * Math.PI / 4), 0.233 - r * Math.sin(i * Math.PI / 4)));
+    const profile = [[2.88, 0.076], [2.95, 0.151], [3.05, 0.171], [3.16, 0.128], [3.21, 0.046]];
+    for (let i = 1; i < profile.length; i++) {
+      const [y, r] = profile[i - 1], [h, radius] = profile[i];
+      mass.loft(globe(r), globe(radius), y, h, t.lintel, { cap: i === profile.length - 1 });
+    }
+  }
+}
+
+// The broad lower lights span pairs of upstairs arches. Cut the
+// returns into the shell, with a deeper recess for each double exit.
+// The narrow corner pier is shared by the two elevations.
+function arcadeBaseCuts(mass, bricks, glass, f, divisions) {
+  const { point, band, length } = f;
+  const pitch = length / divisions.at(-1), cuts = [];
+  const bond = (a, b, low, high, offset) =>
+    brickFace(bricks, a, b, high, t.masonry[3], low, { offset, rise: low });
+  let start = 0;
+  for (let i = 1; i < divisions.length; i++) {
+    const exit = i === 1, depth = exit ? 0.58 : 0.31;
+    const l = divisions[i - 1] * pitch + (exit ? 0.39 : 0.45);
+    const r = divisions[i] * pitch - (exit ? 0.29 : 0.45);
+    const a = point(l), b = point(l, -depth), c = point(r, -depth), d = point(r);
+    cuts.push(a, b, c, d);
+    bond(point(start), a, 0, arcadeBase, -l);
+    bond(a, b, 0, 3.62, -depth);
+    bond(c, d, 0, 3.62, 0);
+    if (i > 1) pierLamps(mass, f, (start + l) / 2);
+    const reveal = face(mass, b, c), w = reveal.length;
+    const sill = exit ? 0.035 : 0.63;
+    lights(glass, reveal, 0, w, sill, 2.47, 2, t.bronze, i);
+    lights(glass, reveal, 0, w, 2.47, 3.62, 2, t.bronze, i + 1);
+    reveal.band(0, w, 2.424, 2.523, 0.127, t.bronze);
+    if (exit) {
+      doors(reveal, w / 2, w / 2 - 0.054, t.bronze, 2.44);
+      band(l, r, 0, sill, 0.12, t.precast, -depth);
+      band(l + 0.08, r - 0.08, sill, 0.043, -0.04, t.slate, -0.39);
+    } else {
+      band(l, r, 0, sill - 0.065, 0, t.masonry[3], -depth);
+      bond(a, d, 0, sill - 0.065, -r);
+      band(l, r, sill - 0.065, sill, 0.067, t.stone, -depth);
+      reveal.band(w / 2 - 0.094, w / 2 + 0.094, sill, 3.62, 0.168, t.bronze);
+    }
+    band(l, r, 3.62, arcadeBase, 0, t.cornice, -depth);
+    start = r;
+  }
+  bond(point(start), point(length), 0, arcadeBase, -length);
+  return cuts;
+}
+
+// Dark ceramic borders frame the small geometric insets between
+// the arches. Each diamond is two tapers, flush with the tile field.
+function arcadeTile(mass, f, x) {
+  f.band(x - 0.278, x + 0.278, 4.48, 5.99, 0.092, t.masonry[2]);
+  f.panel(x - 0.216, x + 0.216, 4.57, 5.9, t.precast, 0.105);
+  for (const y of [4.87, 5.235, 5.6]) {
+    const rim = r => f.rect(x - r, x + r, 0.135, 0.096);
+    mass.loft(rim(0.01), rim(0.143), y - 0.176, y, t.bronze);
+    mass.loft(rim(0.143), rim(0.01), y, y + 0.176, t.bronze);
+    f.panel(x - 0.054, x + 0.054, y - 0.064, y + 0.064, t.shop, 0.14);
+  }
+}
+
 // Recess the glazing behind the brick soffits. The same stone jambs
 // and divided fanlights turn the corner above the last two shops.
 function arcadeWindows(mass, bricks, glass, f, top, count, r) {
   const { point, band, rect, length } = f;
-  const pitch = length / count, head = 6.31, sill = 4.17;
+  const pitch = length / count, head = 6.31, sill = 4.42;
   archedWall(bricks, f, { base: arcadeBase, top, count, spring: head, radius: r,
     depth: arcadeDepth, tone: t.masonry[3], trim: t.precast });
   const back = face(mass, point(0, -arcadeDepth), point(length, -arcadeDepth));
@@ -141,22 +215,21 @@ function arcadeWindows(mass, bricks, glass, f, top, count, r) {
     const x = (i + 0.5) * pitch;
     // The brick opening masks the upper corners of the reflective pane.
     glass.panel(back.point(x - r), back.point(x + r), sill, head + r, t.windows[i % 3], 0.046, t.sky);
-    fanlight(mass, back, x, head, r, t.precast, 0.14);
-    back.band(x - r, x + r, sill, sill + 0.065, 0.116, t.bronze);
-    for (const y of [4.79, 5.48]) back.band(x - r, x + r, y, y + 0.048, 0.096, t.bronze, 0.045);
+    for (const y of [sill, 5.49, head]) back.band(x - r, x + r, y, y + 0.057, 0.113, t.bronze, 0.045);
     for (const side of [-1, 1]) {
-      const u = x + side * r / 3, jamb = x + side * (r + 0.054);
-      back.band(u - 0.021, u + 0.021, sill, head, 0.105, t.bronze, 0.045);
-      const stile = x + side * (r - 0.036);
+      const u = x + side * r / 3, stile = x + side * (r - 0.036);
+      back.band(u - 0.02, u + 0.02, head, head + r * 0.95, 0.104, t.bronze, 0.045);
       back.band(stile - 0.028, stile + 0.028, sill, head, 0.108, t.bronze);
-      band(jamb - 0.068, jamb + 0.068, sill - 0.055, head, 0.218, t.lintel, -arcadeDepth);
-      band(jamb - 0.102, jamb + 0.102, head - 0.06, head + 0.09, 0.254, t.precast, -arcadeDepth);
+      bracket(mass, f, x + side * (pitch / 2 - 0.156), 7.83, 0.72);
     }
+    if (i) arcadeTile(mass, f, i * pitch);
     const key = w => rect(x - w, x + w, 0.206, 0.035);
     mass.loft(key(0.072), key(0.114), head + r - 0.04, head + r + 0.23, t.lintel,
       { cap: true, soffit: true });
     const lip = d => rect(x - r - 0.17, x + r + 0.17, d, -arcadeDepth);
-    band(x - r - 0.17, x + r + 0.17, arcadeBase, sill - 0.055, 0.29, t.lintel, -arcadeDepth);
+    band(x - r, x + r, arcadeBase, sill - 0.055, 0, t.masonry[3], -arcadeDepth);
+    brickFace(bricks, point(x - r), point(x + r), sill - 0.055, t.masonry[3], arcadeBase,
+      { offset: -x - r, rise: arcadeBase });
     mass.loft(lip(0.29), lip(-0.2), sill - 0.055, sill, t.lintel, { cap: true });
   }
 }
@@ -194,25 +267,8 @@ function loggiaBay(mass, f, x) {
 }
 
 export function wellsFront(mass, f, left, top) {
-  const { length: w, rect, band, panel } = f;
-  const pitch = left / 11, tower = (w - left) / 3;
-  for (let i = 0; i < 11; i++) {
-    const x = (i + 0.5) * pitch;
-    if (i % 4 === 2) doors(f, x, 0.79, t.bronze);
-    else {
-      // Pairs of sloping canvas shades over the shop windows in the
-      // early Tazewell view. Leave the entrances open between runs.
-      const l = x - pitch / 2 + 0.05, r = x + pitch / 2 - 0.05;
-      canopy(mass, f, l, r, 2.86, 3.64, 1.26, t.patina);
-      for (const u of [l + 0.09, r - 0.09]) {
-        const strut = d => rect(u - 0.026, u + 0.026, d, d - 0.064);
-        mass.loft(strut(0.12), strut(1.21), 2.45, 2.84, t.bronze);
-      }
-      band(l, r, 0.06, 0.37, 0.126, t.bronze);
-      panel(l + 0.144, r - 0.144, 0.11, 0.3, t.recess, 0.141);
-    }
-    for (const s of [-1, 1]) bracket(mass, f, x + s * 0.927, 7.83, 0.72);
-  }
+  const { length: w, band } = f;
+  const tower = (w - left) / 3;
   const centre = (w + left) / 2;
   // Recessed upper loggia, stone balcony and pierced guard.
   band(left, w, 7.76, 8.02, 0.51, t.stone);
@@ -250,15 +306,18 @@ export function wellsBlock(mass, bricks, decks, glass, ring) {
     mass.block(outline, { top: height, tone, roof: t.roofs[1], edges: false });
     roofSheets(decks, outline, height + 0.027, 0);
   };
-  // Keep the shop level flush with the surveyed corner. Step back only
-  // the upper backing wall, leaving the roof and projecting eaves intact.
+  // The upper arches and parapet keep the original street line.
+  // Each lower opening steps back behind the shared corner pier.
   const shops = [ring[3], front.point(tower), line(tower), corner];
   const side = face(mass, corner, ring[3]);
-  mass.block(shops, { top: arcadeBase, tone: t.masonry[3], edges: false });
+  const street = face(mass, ring[3], shops[1]);
+  const displays = arcadeBaseCuts(mass, bricks, glass, street, [0, 1, 3, 5, 7, 9, 11]);
+  const returns = arcadeBaseCuts(mass, bricks, glass, side, [0, 1, 2]);
+  mass.block([ring[3], ...displays, ...shops.slice(1), ...returns], { top: arcadeBase, tone: t.recess, edges: false });
   mass.block([front.point(arcadeDepth, -arcadeDepth), front.point(tower, -arcadeDepth),
     line(tower), side.point(0, -arcadeDepth)], { base: arcadeBase, top: arcade, tone: t.recess, edges: false });
   roofSheets(decks, shops, arcade + 0.027, 0);
-  arcadeWindows(mass, bricks, glass, face(mass, ring[3], shops[1]), arcade, 11, 0.77);
+  arcadeWindows(mass, bricks, glass, street, arcade, 11, 0.77);
   arcadeWindows(mass, bricks, glass, side, arcade, 2, 0.84);
   const base = [front.point(tower), ring[4], end, line(tower)];
   const entries = theatreEntrance(mass, glass, front, tower);
@@ -277,8 +336,6 @@ export function wellsBlock(mass, bricks, decks, glass, ring) {
   const split = blend(ring[2], ring[1], cut / (ring[2][0] - ring[1][0]));
   block([corner, step, split, ring[2]], loft, t.masonry[0]);
   block([step, end, ring[0], ring[1], split], hall, t.masonry[0]);
-  brickFace(bricks, ring[3], front.point(tower), arcadeBase, t.masonry[3]);
-  brickFace(bricks, corner, ring[3], arcadeBase, t.masonry[3]);
   brickFace(bricks, ring[4], end, top, t.masonry[3]);
   brickFace(bricks, front.point(tower), ring[4], balcony, t.brick[0], 3.31, { rise: 3.31 });
 
@@ -366,7 +423,6 @@ export function wellsBlock(mass, bricks, decks, glass, ring) {
   const roof = (x, v) => blend(line(x), rear(x), v);
   const course = (a, b) => [roof(a, b), roof(width - a + cut, b),
     roof(width - a + cut, 1 - b), roof(a, 1 - b)];
-  mass.loft(course(cut + 0.4, 0.038), course(cut + 4.2, 0.49), hall + 0.03, hall + 2.46,
-    t.roofs[0], { cap: true });
+  hallRoof(mass, decks, course(cut + 0.4, 0.038), course(cut + 4.2, 0.49), hall + 0.03, hall + 2.46);
   return { front, top, towerStart: tower, corner };
 }
