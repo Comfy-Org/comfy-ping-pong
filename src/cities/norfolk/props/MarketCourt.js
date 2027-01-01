@@ -1,4 +1,4 @@
-import { IcosahedronGeometry, PlaneGeometry, Shape, ShapeGeometry, Vector2 } from 'three';
+import { CircleGeometry, IcosahedronGeometry, PlaneGeometry, Shape, ShapeGeometry, Vector2 } from 'three';
 import { triangleRanges } from '../../shared/StaticRange.js';
 import { FRONTAGE, flagColors, planterFinish } from '../materials.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
@@ -54,6 +54,51 @@ function shopFan(pieces) {
   course(2.34, 2.96, 16, limestone);
   course(2.97, 3.34, 24, [precast, cornice, cornice]);
   course(3.35, 3.585, 96, FRONTAGE.brick);
+}
+
+// Carry the entrance fan's limestone and brick into the two garden
+// forks. Each sector runs from the round centre to a straight cut at
+// the end of a walk or the shorter return between two walks.
+function gardenLanding(pieces, { centre: [x, z], corners }) {
+  inset(pieces, corners, 0.004, roofs[1]);
+  // Fan from one rim vertex so each triangle shares its edge with
+  // the preceding one at both detail levels, including the last cut.
+  for (const [radius, y, tone] of [[0.414, 0.009, bronze], [0.355, 0.011, precast]]) {
+    const disc = new CircleGeometry(radius, 36).rotateX(-Math.PI / 2);
+    const fan = [];
+    for (let i = 2; i < 36; i++) fan.push(1, i, i + 1);
+    disc.setIndex(fan);
+    pieces.add(tinted(disc, tone), x, y, z);
+  }
+  for (const [i, a] of corners.entries()) {
+    const { length, point } = edgeFrame(a, corners[(i + 1) % corners.length]);
+    // Clay headers follow the perimeter. Subdivide the wider stone
+    // cuts so their inner edges follow the circular bronze ring.
+    for (const [row, pitch] of [1.22, 0.78, 0.118].entries()) {
+      const count = Math.max(1, Math.round(length / pitch));
+      const steps = row === 2 ? 1 : Math.ceil(length / count / 0.17);
+      const tones = row === 2 ? FRONTAGE.brick : [cornice, roofs[2], precast, cornice];
+      for (let j = 0; j < count; j++) {
+        const l = length * j / count + 0.006, r = length * (j + 1) / count - 0.006;
+        const tile = new PlaneGeometry(1, 1, steps + 2, 3);
+        const pos = tile.attributes.position;
+        for (let k = 0; k <= steps + 2; k++) {
+          const t = k === 0 ? l : k === steps + 2 ? r : l + 0.012 + (r - l - 0.024) * (k - 1) / steps;
+          const [u, v] = point(t);
+          const d = Math.hypot(u - x, v - z);
+          const cuts = [0.414, 0.99, d * 0.875, d];
+          const inner = cuts[row] + 0.005, outer = cuts[row + 1] - 0.005;
+          for (const [h, radius] of [outer, outer - 0.01, inner + 0.01, inner].entries()) {
+            const edge = k === 0 || k === steps + 2 || h === 0 || h === 3;
+            pos.setXYZ(h * (steps + 3) + k, x + (u - x) * radius / d, edge ? 0.005 : 0.012, z + (v - z) * radius / d);
+          }
+        }
+        const g = tile.toNonIndexed();
+        g.computeVertexNormals();
+        pieces.add(tinted(g, tones[(i + j + row) % tones.length]));
+      }
+    }
+  }
 }
 
 // The middle porch is set back between the two projecting pavilions.
@@ -297,15 +342,29 @@ function medianBed(pieces, hedge, finishSite) {
   }
 }
 
-// The two tangencies at the rounded tip, then the ends of the straight
-// curb along the crossing. The paving and garden share this outline.
-export const marketFork = [[308.41, 376.32], [308.71, 375.45], [315.41, 374.85], [313.17, 379.49]];
+// A circular kerb tangent to both long sides. The same stations
+// turn the granite, brick headers, gutter pan and painted line.
+export function roundedEnd([x, z], radius, entry, exit) {
+  const tangent = ([a, b], side) => Math.atan2(b - z, a - x) +
+    side * Math.acos(radius / Math.hypot(a - x, b - z));
+  const start = tangent(entry, 1), end = tangent(exit, -1);
+  const sweep = (end - start + Math.PI * 2) % (Math.PI * 2);
+  const steps = Math.ceil(sweep * 6);
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const angle = start + sweep * i / steps;
+    return [x + radius * Math.cos(angle), z + radius * Math.sin(angle)];
+  });
+}
+
+// The last two points are the ends of the straight crossing kerb.
+const left = [315.41, 374.85], right = [313.17, 379.49];
+export const marketFork = [...roundedEnd([308.99, 376.02], 0.69, right, left), left, right];
 
 // Measure the usable width parallel to the crossing. The two kerbs
 // converge at different angles, so offset each independently to leave
 // turf between the mulch and the brick soldier course.
 function refugeGarden(pieces, { street, shadows }) {
-  const [tipA, tipB, left, right] = marketFork;
+  const tipA = marketFork[0], tipB = marketFork.at(-3);
   const { length, point } = edgeFrame(left, right);
   const ux = (right[0] - left[0]) / length, uz = (right[1] - left[1]) / length;
   const bound = (tip, start, sign) => {
@@ -351,9 +410,12 @@ function refugeGarden(pieces, { street, shadows }) {
   }
 }
 
+// Centres of the two kerb arcs and the rounded planting pockets.
+export const medianEnds = [[260.6, 333.12], [297.1, 364.4]];
+
 // Narrow planting pockets below the trees and at the two median
 // noses. Use the same folded leaves as the other downtown beds.
-export function marketDetails(mass, shade, shops, garden, frontage, hedge = [], hedgerows = []) {
+export function marketDetails(mass, shade, shops, garden, frontage, hedge = [], hedgerows = [], forks = []) {
   const { street, shadows } = garden;
   const pieces = new Parts();
   // Parts merges these geometries in order. Keep one camera and shadow
@@ -377,6 +439,10 @@ export function marketDetails(mass, shade, shops, garden, frontage, hedge = [], 
     apronDrain(pieces, z);
     finishSite();
   }
+  for (const fork of forks) {
+    gardenLanding(pieces, fork);
+    finishSite();
+  }
   const clump = ([x, z], phase, size, bloom) => {
     tuft(pieces, x, 0.024, z, size, phase, bloom);
     shadows.disc(x, street, z, size * 0.74, size * 1.16, 0.48);
@@ -394,8 +460,8 @@ export function marketDetails(mass, shade, shops, garden, frontage, hedge = [], 
     finishSite();
   }
   for (const [a, b, radius] of [
-    [[260.48, 333.21], [263.14, 334.65], 0.57],
-    [[296.84, 364.04], [294.1, 361.46], 0.5],
+    [medianEnds[0], [263.14, 334.65], 0.57],
+    [medianEnds[1], [294.1, 361.46], 0.5],
   ]) {
     const { length, point } = edgeFrame(a, b);
     const end = (t, sign) => Array.from({ length: 9 }, (_, i) => {
