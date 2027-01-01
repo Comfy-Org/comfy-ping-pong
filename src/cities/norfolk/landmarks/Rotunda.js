@@ -423,76 +423,87 @@ function streetPane(mass, glass, { point, rect, band }, l, r, tint, centre) {
   }
 }
 
-// Narrow side panes flank the broad centre panes on both levels
-// of the brick drum. The lintel steps back between the end blocks.
-function brickWindows(mass, glass, f, seed, upper) {
-  const { length: w, band, panel, point } = f;
-  const low = upper ? 5.16 : 0.31, high = upper ? 7.38 : 4.62;
-  const divisions = upper ? [0, 0.14, 0.5, 0.86, 1] : [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1];
-  const centre = upper ? 0.138 : 0.081;
-  panel(0, w, low, high, tires, 0);
-  // The brick jambs hide the outermost part of each street sidelight.
-  // Fit the glass between the projecting posts.
+// Fit the street glass between the projecting posts. The brick
+// jambs hide the outermost part of each sidelight.
+function streetWindows(mass, glass, f, seed) {
+  const { length: w, band, panel } = f;
   const jamb = 0.228;
+  panel(0, w, 0.31, 4.62, tires, 0);
   let left = jamb;
-  for (const [j, t] of divisions.entries()) {
+  for (const [j, t] of [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1].entries()) {
     const x = t * w;
-    const half = t === 0.5 ? centre : t === 0 || t === 1 ? 0.058 : 0.027;
-    band(x - half, x + half, low, high, t === 0.5 ? 0.146 : 0.102, tires);
+    const half = t === 0.5 ? 0.081 : t === 0 || t === 1 ? 0.058 : 0.027;
+    band(x - half, x + half, 0.31, 4.62, t === 0.5 ? 0.146 : 0.102, tires);
     if (!j) continue;
-    const tint = officeGlass[(seed + j) % 4];
-    if (upper) {
-      glass.panel(point(w * divisions[j - 1] + 0.021), point(x - 0.021),
-        low + 0.066, high - 0.058, windows[2], 0.036, tint);
-    } else {
-      const right = t === 1 ? w - jamb : x - half;
-      streetPane(mass, glass, f, left, right, tint, j === 3 || j === 4);
-      left = x + half;
-      if (t !== 0.5 && t !== 1) band(x - 0.022, x + 0.022, 0.395, 4.014, 0.134, recess, 0.096);
-    }
+    const right = t === 1 ? w - jamb : x - half;
+    streetPane(mass, glass, f, left, right, officeGlass[(seed + j) % 4], j === 3 || j === 4);
+    left = x + half;
+    if (t !== 0.5 && t !== 1) band(x - 0.022, x + 0.022, 0.395, 4.014, 0.134, recess, 0.096);
   }
-  if (upper) {
-    // Two opening lights sit inside the fixed sidelights. The bottom
-    // rail steps forward over the transom, clear of the small panes.
-    band(0, w, 5.68, 5.75, 0.116, tires);
-    panel(w / 2 - 0.096, w / 2 + 0.096, 5.22, high - 0.06, recess, 0.151);
-    for (const [l, r] of [[divisions[1] * w, w / 2 - centre], [w / 2 + centre, divisions[3] * w]]) {
-      for (const x of [l, r - 0.051]) band(x, x + 0.051, 5.75, high - 0.06, 0.135, recess, 0.029);
-      for (const y of [5.75, high - 0.114]) band(l + 0.051, r - 0.051, y, y + 0.054, 0.135, recess, 0.029);
-    }
-    band(0, w, high - 0.06, high + 0.03, 0.158, tires, -0.38);
-    // Leave a slim dark joint on three sides under the soldier course.
-    band(0, w, high + 0.03, 7.74, 0.154, bronze, -0.38);
-    const head = (inset, d) => f.rect(inset, w - inset, d, 0.14);
-    mass.loft(head(0.039, 0.174), head(0.018, 0.225), 7.41, 7.45, bevel, { soffit: true });
-    band(0.018, w - 0.018, 7.45, 7.719, 0.225, cast, 0.14);
-  } else {
-    // Keep the narrow pressure caps in front of the rail ends. The
-    // deeper centre post has a recessed joint between its two covers.
-    for (const y of [0.75, 2.16, 2.55]) {
-      band(0, w, y, y + 0.071, 0.119, tires);
-      panel(jamb, w - jamb, y + 0.018, y + 0.053, recess, 0.124);
-    }
-    for (const x of [w / 2 - 0.074, w / 2 + 0.008]) {
-      band(x, x + 0.066, 0.395, 4.54, 0.164, slate, 0.142);
-    }
-    band(0.13, w - 0.13, 0.37, 0.395, 0.122, tires);
+  // Keep the narrow pressure caps in front of the rail ends. The
+  // deeper centre post has a recessed joint between its two covers.
+  for (const y of [0.75, 2.16, 2.55]) {
+    band(0, w, y, y + 0.071, 0.119, tires);
+    panel(jamb, w - jamb, y + 0.018, y + 0.053, recess, 0.124);
   }
+  for (const x of [w / 2 - 0.074, w / 2 + 0.008]) {
+    band(x, x + 0.066, 0.395, 4.54, 0.164, slate, 0.142);
+  }
+  band(0.13, w - 0.13, 0.37, 0.395, 0.122, tires);
 }
 
-// Run the jamb bond back to the mezzanine frame. The sloping metal
-// sill meets the outside of the brickwork without a projecting shelf.
+// Two opening lights stand forward of the fixed sidelights. Recess
+// the four short panes under the meeting rail so the sky reflection
+// breaks at the same height all the way around the brick drum.
 function mezzanineWindow(mass, bricks, glass, opening, i, scale) {
   const { point, length: w } = opening;
   const frame = face(mass, point(0, -0.26), point(w, -0.26));
-  brickWindows(mass, glass, frame, i, true);
+  const { band, panel, rect } = frame;
+  const mid = w / 2, side = w * 0.14, post = 0.138;
+  panel(0, w, 5.16, 7.38, tires, 0);
   for (const u of [0, w]) {
-    const front = point(u), back = point(u, -0.23);
+    const front = point(u, 0.017), back = point(u, -0.23);
     brickFace(bricks, u ? back : front, u ? front : back, 7.74, drumBrick, 5.16, { scale, rise: 5.16 });
+    band(u - 0.058, u + 0.058, 5.16, 7.38, 0.102, tires);
   }
-  frame.band(0, w, 5.16, 5.2, 0.302, tires, -0.38);
-  mass.loft(frame.rect(0, w, 0.302, 0.01), frame.rect(0, w, 0.119, 0.01),
+  band(mid - post, mid + post, 5.16, 7.38, 0.146, tires);
+  band(0, w, 5.68, 5.75, 0.116, tires);
+  for (const right of [false, true]) {
+    const x = right ? w - side : side;
+    const l = right ? mid + post : x + 0.027;
+    const r = right ? x - 0.027 : mid - post;
+    const a = right ? x + 0.027 : 0.058, b = right ? w - 0.058 : x - 0.027;
+    band(x - 0.027, x + 0.027, 5.16, 7.38, 0.102, tires);
+    const tint = new Color(officeGlass[(i + (right ? 3 : 2)) % 4]).lerp(blue, 0.35);
+    const shade = tint.clone().lerp(reflectedShade, 0.39);
+    for (const [start, end] of [[a, b], [l, r]]) {
+      glass.panel(frame.point(start), frame.point(end), 5.236, 5.68, windows[2], 0.03, shade);
+    }
+    glass.panel(frame.point(a), frame.point(b), 5.75, 7.32, shade, 0.042, tint);
+    glass.panel(frame.point(l + 0.051), frame.point(r - 0.051), 5.804, 7.266, tint, 0.096, brightSky);
+    for (const u of [l, r - 0.051]) band(u, u + 0.051, 5.75, 7.32, 0.146, recess, 0.025);
+    for (const y of [5.75, 7.266]) band(l + 0.051, r - 0.051, y, y + 0.054, 0.146, recess, 0.025);
+    // Fold the bottom rail over the fixed light and return each
+    // half of the split centre cover into the dark vertical joint.
+    mass.loft(rect(l, r, 0.182, 0.106), rect(l, r, 0.141, 0.106),
+      5.727, 5.772, graphite, { cap: true, soffit: true });
+    const cap = right ? mid + 0.009 : mid - post + 0.018;
+    band(cap, cap + post - 0.027, 5.236, 7.32, 0.174, recess, 0.14);
+    panel(cap + 0.013, cap + post - 0.04, 5.246, 7.31, slate, 0.18, graphite);
+  }
+  // Keep the sill tucked under the rails, with a turned-down edge
+  // just outside the masonry and a small upstand at each jamb.
+  band(0, w, 5.16, 5.2, 0.302, tires, -0.38);
+  mass.loft(rect(0, w, 0.302, 0.01), rect(0, w, 0.029, 0.01),
     5.2, 5.236, bronze, { cap: true });
+  band(0, w, 5.158, 5.206, 0.314, slate, 0.297);
+  for (const u of [0.02, w - 0.044]) band(u, u + 0.024, 5.2, 5.261, 0.301, slate, 0.094);
+  // Leave a slim dark joint on three sides under the soldier course.
+  band(0, w, 7.32, 7.41, 0.158, tires, -0.38);
+  band(0, w, 7.41, 7.74, 0.154, bronze, -0.38);
+  const head = (inset, d) => rect(inset, w - inset, d, 0.14);
+  mass.loft(head(0.039, 0.174), head(0.018, 0.225), 7.41, 7.45, bevel, { soffit: true });
+  band(0.018, w - 0.018, 7.45, 7.719, 0.225, cast, 0.14);
 }
 
 // Each half of the guard follows its own chord between a round
@@ -635,7 +646,7 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
       const screened = i >= 26 || i <= 2;
       const depth = screened ? 1.36 : i >= 10 && i <= 18 ? 0.91 : 0.54;
       const opening = face(mass, point(0, -depth), point(w, -depth));
-      brickWindows(mass, glass, opening, i, false);
+      streetWindows(mass, glass, opening, i);
       drumSill(mass, bricks, opening, i);
       windowCourt(mass, bricks, f, depth, scale, screened, radius, shadows, STREET);
       band(0, w, 4.54, 4.62, 0.41, tires, -0.55 - depth);
@@ -849,12 +860,47 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
   // The later aerial shows a light recoated membrane inside the
   // graphite rim, with a matching finish on the raised centre.
   roofSheets(decks, well, top - 0.29, 0, 3.42);
-  rotundaRoof(mass, decks, at, circle, radius, top, lights);
+  rotundaRoof(mass, glass, decks, at, circle, radius, top, lights);
+}
+
+// One shallow ridge over each pair of terraces, centred on the
+// balcony divider. Repeat the glazing grid on the underside.
+function terraceLight(mass, glass, { length: w, rect, band }, top) {
+  const mid = w / 2, depth = 2.16;
+  const frame = d => rect(d, w - d, -d, d - depth);
+  mass.block(frame(0), { holes: [frame(0.21).reverse()], base: top - 0.3,
+    top: top - 0.065, tone: slate, roof: graphite, edges: false });
+  mass.block(frame(0.058), { holes: [frame(0.17).reverse()], base: top - 0.065,
+    top: top - 0.016, tone: graphite, roof: shadow, edges: false });
+
+  // Seat the perimeter gasket in the curb. The centre bar follows
+  // the fall of the glass, with the outer two bars capping its ends.
+  for (const side of [-1, 1]) {
+    const pitch = (run, front, back) => rect(mid + Math.min(0, side * run),
+      mid + Math.max(0, side * run), front, back);
+    glass.loft(pitch(mid - 0.17, -0.14, 0.14 - depth), pitch(0.034, -0.14, 0.14 - depth),
+      top - 0.035, top + 0.074, side < 0 ? windows[2] : officeGlass[1]);
+    for (const d of [0.146, depth / 2, depth - 0.146]) {
+      const half = d === depth / 2 ? 0.032 : 0.052;
+      const seat = run => pitch(run, half - d, -half - d);
+      mass.loft(seat(mid - 0.145), seat(0.034), top - 0.016, top + 0.099, graphite);
+    }
+  }
+  band(mid - 0.056, mid + 0.056, top - 0.39, top + 0.088, -0.1, graphite, 0.1 - depth);
+  band(mid - 0.069, mid + 0.069, top + 0.088, top + 0.116, -0.082, pierFinish, 0.082 - depth);
+
+  // Line the light well below the diffuser with two stepped returns.
+  mass.block(frame(0.2), { base: top - 0.313, top: top - 0.295, tone: brightSky, soffit: true, edges: false });
+  for (const [y, inset, tone] of [[0.33, 0.27, graphite], [0.62, 0.245, pierFinish]]) {
+    mass.block(frame(0.2), { holes: [frame(inset).reverse()], base: top - y - 0.038,
+      top: top - y + 0.021, tone, roof: tone, soffit: true, edges: false });
+  }
+  band(0.21, w - 0.21, top - 0.365, top - 0.313, 0.032 - depth / 2, graphite, -0.032 - depth / 2);
 }
 
 // The central drum and the annular plant deck are visible from above
 // the boulevard. Leave a service gap between banks of condensers.
-function rotundaRoof(mass, decks, at, circle, radius, top, lights) {
+function rotundaRoof(mass, glass, decks, at, circle, radius, top, lights) {
   // Turn the membrane up the foot of the raised disc. A setback
   // under the rolled flashing leaves a dark line above the plant deck.
   const ring = r => circle(r - radius);
@@ -885,27 +931,7 @@ function rotundaRoof(mass, decks, at, circle, radius, top, lights) {
     mass.loft(hatch.rect(-0.05, w + 0.05, 0.05, -1.11), hatch.rect(0, w, 0, -1.06),
       top + 0.78, top + 0.86, silver, { cap: true, soffit: true });
   }
-  // Each opening spans two terraces. Keep the translucent underside
-  // above the reveal and align the raised ridge with the divider below.
-  for (const light of lights) {
-    const w = light.length, mid = w / 2;
-    const frame = d => light.rect(d, w - d, -d, -2.16 + d);
-    mass.block(frame(0.2), { base: top - 0.313, top: top - 0.295, tone: brightSky, soffit: true, edges: false });
-    mass.block(frame(0), { holes: [frame(0.21).reverse()], base: top - 0.3,
-      top: top - 0.065, tone: slate, roof: graphite, edges: false });
-    mass.block(frame(0.058), { holes: [frame(0.17).reverse()], base: top - 0.065,
-      top: top - 0.016, tone: graphite, roof: shadow, edges: false });
-    for (const side of [-1, 1]) {
-      const pane = r => light.rect(mid + Math.min(0, side * r), mid + Math.max(0, side * r), -0.13, -2.03);
-      mass.loft(pane(mid - 0.19), pane(0.034), top - 0.068, top + 0.074,
-        side < 0 ? recess : slate, { cap: true });
-      for (const d of [-0.146, -2.014]) {
-        const seat = r => light.rect(mid + side * r - 0.05, mid + side * r + 0.05, d + 0.053, d - 0.053);
-        mass.loft(seat(mid - 0.17), seat(0), top - 0.044, top + 0.099, graphite);
-      }
-    }
-    light.band(mid - 0.056, mid + 0.056, top - 0.318, top + 0.116, -0.1, graphite, -2.06);
-  }
+  for (const light of lights) terraceLight(mass, glass, light, top);
 
   // Vary bank lengths around the access gaps. The second rank only
   // fills the longer arcs, leaving the middle of the deck open.
