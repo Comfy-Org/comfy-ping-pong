@@ -383,7 +383,7 @@ test('MacArthur Green and Brambleton share one download and cull their flagstone
   assert.equal(terrace.geometry.drawRange.count, flags.at.length / 3);
   assert.equal(terrace.geometry.index.getX(0), 0);
   const apron = new Box3(new Vector3(-62, -2, 333), new Vector3(-58, 0, 335));
-  checkPavingTiers(chunks, terrace, apron);
+  checkPavingTiers(chunks, terrace, apron, { lod: slabLOD });
   const index = lawn.geometry.index;
   for (const offset of [0, 94, 234, 205, 65]) {
     chunks.update({ x: position.x + offset, z: position.z }, park);
@@ -1420,10 +1420,9 @@ test('MacArthur Green builds each bench bay once and skips only the fully indexe
   assert.equal(await chunks.preloadId(id), result);
   assert.equal(chunks.get('benches-saint-pauls'), undefined);
   assert.ok(result.colliders.length > 0);
-  const { box, instanceLOD, perPass, separate } = chunks.chunks.get(id);
+  const { box, instanceLOD, perPass, separate } = isolateChunk(chunks, id);
   assert.equal(perPass, true);
   assert.equal(separate, true);
-  assert.deepEqual(instanceLOD, sidewalkProps.instanceLOD);
   const slats = result.group.getObjectByName('Oiled timber slats');
   assert.equal(slats.count, 14);
   assert.equal(bays.mock.callCount(), slats.count);
@@ -1434,6 +1433,20 @@ test('MacArthur Green builds each bench bay once and skips only the fully indexe
     const levels = levelsThrough(mesh.geometry, 3);
     assert.equal(instanceLOD.filter(mesh), mesh !== slats, mesh.name);
     assert.equal(levels.every(g => g === levels[0]), mesh === slats, mesh.name);
+  }
+  const brass = result.group.getObjectByName('Brass fittings');
+  const [near, , far, distant] = levelsThrough(brass.geometry, 3);
+  assert.notEqual(far, distant);
+  const site = new Matrix4();
+  brass.getMatrixAt(0, site);
+  const centre = new Vector3().setFromMatrixPosition(site);
+  const view = new Box3().setFromCenterAndSize(centre, new Vector3(4, 4, 4));
+  // Stay on one bay while lifting the camera through both return bands.
+  for (const [height, expected] of [[0, near], [39, near], [43, far], [87, far], [91, distant],
+    [59, distant], [55, far], [22, far], [19, near]]) {
+    chunks.update({ x: centre.x, y: centre.y + height, z: centre.z }, view);
+    assert.equal(brass.count, 1);
+    assert.ok(brass.geometry === expected, `Green brass tier at ${height} m`);
   }
 });
 

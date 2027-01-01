@@ -4071,11 +4071,14 @@ test('paged camera and sun draws skip long gaps in the original index and restor
   assert.deepEqual(spans(), [[0, 6], [right, 6]]);
   const pass = shadow => g.groups.map(group => {
     const union = { ...g.drawRange };
+    const original = spans();
     const args = shadow ? [renderer, mesh, camera, light.shadow.camera] : [renderer, scene, camera];
     mesh[shadow ? 'onBeforeShadow' : 'onBeforeRender'](...args, g, material, group);
     const { start, count } = g.drawRange;
+    if (count) assert.ok(start >= group.start && start + count <= group.start + group.count);
     mesh[shadow ? 'onAfterShadow' : 'onAfterRender'](...args, g, material, group);
     assert.deepEqual(g.drawRange, union);
+    assert.deepEqual(spans(), original);
     return [start, count];
   });
   assert.deepEqual(pass(true), [[3, 3], [right, 3]]);
@@ -4088,7 +4091,7 @@ test('paged camera and sun draws skip long gaps in the original index and restor
   const cut = g.groups[1].start;
   assert.ok(cut > 6 && cut < right);
   assert.deepEqual(spans(), [[0, cut], [cut, right + 6 - cut]]);
-  assert.deepEqual(pass(true), [[6, cut - 6], [cut, right - cut]]);
+  assert.deepEqual(pass(true), [[6, right - 6], [g.index.count + 1, 0]]);
   assert.deepEqual(pass(false), [[0, 3], [right + 3, 3]]);
   // Three may move the light after the scene has prepared its pages.
   // Ignore the saved sun cut without disturbing the camera's cut.
@@ -4101,7 +4104,7 @@ test('paged camera and sun draws skip long gaps in the original index and restor
   aimSun(light, 0);
   frame();
   assert.deepEqual(pass(true), [[0, 3], [right + 3, 3]]);
-  assert.deepEqual(pass(false), [[6, cut - 6], [cut, right - cut]]);
+  assert.deepEqual(pass(false), [[6, right - 6], [g.index.count + 1, 0]]);
   aimSun(light, 30);
   // With only the middle section in the light, no other page is
   // available to put the empty camera window beside.
@@ -4121,6 +4124,44 @@ test('paged camera and sun draws skip long gaps in the original index and restor
   assert.equal(g.index, geometry.index);
   assert.equal(g.index.version, 0);
   assert.deepEqual(geometry.groups, []);
+  stop();
+});
+
+test('a continuous shadow crosses three camera pages in one draw without changing the groups', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const { geometry, sizes } = separatedWalls();
+  const half = geometry.index.array;
+  const indices = new Uint16Array(half.length * 2);
+  indices.set(half);
+  indices.set(half, half.length);
+  geometry.setIndex(new Uint16BufferAttribute(indices, 1));
+  const mesh = new Mesh(geometry);
+  mesh.castShadow = light.castShadow = true;
+  chunks.addStatic('walls', mesh, { cullRanges: 'paged', rangeSize: [...sizes, ...sizes] });
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  const sun = light.shadow.camera;
+  sun.left = -20;
+  sun.right = 20;
+  sun.updateProjectionMatrix();
+  aimSun(light, 15);
+  const stop = chunks.watch(scene, camera, light);
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true } };
+  scene.onBeforeRender(renderer, scene, camera);
+  const g = mesh.geometry;
+  assert.equal(g.groups.length, 3);
+  const spans = g.groups.map(group => {
+    const count = group.count;
+    mesh.onBeforeShadow(renderer, mesh, camera, sun, g, null, group);
+    const span = { ...g.drawRange };
+    if (span.count) assert.equal(group.count, indices.length);
+    mesh.onAfterShadow(renderer, mesh, camera, sun, g, null, group);
+    assert.equal(group.count, count);
+    return span;
+  });
+  const skipped = { start: indices.length + 1, count: 0 };
+  assert.deepEqual(spans, [{ start: 0, count: indices.length }, skipped, skipped]);
   stop();
 });
 

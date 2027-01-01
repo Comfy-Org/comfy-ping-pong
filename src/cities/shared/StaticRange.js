@@ -333,7 +333,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
 
   // Narrow the union only during the matching camera or sun draw. Keep
   // the conservative range for other lights, passes and custom hooks.
-  let watched, lo, hi, firstInView, lastInView;
+  let watched, lo, hi, firstInView, lastInView, extended;
   let preparedView, preparedRevision, hadShadow, cameraLo, cameraHi;
   let sunLo, sunHi, sunRevision;
   // The camera and light often reject a row of boxes on different planes.
@@ -363,7 +363,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     else trim(renderer, watched.view, firstInView, lastInView);
   }
   function afterDraw(renderer, scene, camera) {
-    if (watched?.camera && camera === watched.camera) draw(lo, hi);
+    if (watched?.camera && camera === watched.camera) restore();
   }
   function beforeShadow(renderer, object, camera, lightCamera, geometry, material, group) {
     if (!watched?.isSunDraw(camera, lightCamera)) return;
@@ -372,7 +372,14 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     else trim(renderer, frustum);
   }
   function afterShadow(renderer, object, camera, lightCamera) {
-    if (watched?.isSunDraw(camera, lightCamera)) draw(lo, hi);
+    if (watched?.isSunDraw(camera, lightCamera)) restore();
+  }
+  function restore() {
+    if (extended) {
+      extended.count = boundary(extended.last) - extended.start;
+      extended = undefined;
+    }
+    draw(lo, hi);
   }
   // Search in either direction up to (but excluding) stop. A per-pass
   // search can start or end inside a group, so clip skips to that window.
@@ -454,6 +461,20 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
       page.last = Math.max(viewLast, sunLast);
       page.count = boundary(page.last) - page.start;
     }
+    // A gap in one pass may split a continuous span in the other.
+    // Join only touching spans, backwards so a chain uses its first draw.
+    // Keep the original page limits for other lights and camera passes.
+    if (sun) for (let i = draws.length - 1; i > 0; i--) {
+      const left = draws[i - 1], right = draws[i];
+      if (left.viewLast === right.viewFirst) {
+        left.viewLast = right.viewLast;
+        right.viewFirst = undefined;
+      }
+      if (left.sunLast === right.sunFirst) {
+        left.sunLast = right.sunLast;
+        right.sunFirst = undefined;
+      }
+    }
   }
   function trimPage(renderer, page, frustum) {
     // The split already measured both spans. A light that moved after
@@ -463,7 +484,14 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
       if (camera || watched.matchesSun(frustum)) {
         const first = camera ? page.viewFirst : page.sunFirst;
         if (first === undefined) return emptyDraw(renderer, page.first === lo ? hi : lo);
-        return draw(first, camera ? page.viewLast : page.sunLast);
+        const last = camera ? page.viewLast : page.sunLast;
+        // Three intersects the pass window with the material group.
+        // Extend that group for this draw only, then restore the union.
+        if (last > page.last) {
+          extended = page;
+          page.count = boundary(last) - page.start;
+        }
+        return draw(first, last);
       }
     }
     const first = seek(page.first, page.last, 1, frustum, null);
