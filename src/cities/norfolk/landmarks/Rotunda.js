@@ -12,25 +12,31 @@ const { tires, recess, slate, windows, officeGlass, sky, silver, cornice, masonr
 // The later exterior views show graphite floor bands and a softer
 // grey on the round piers. Keep the cast texture under the blue finish.
 const graphite = new Color(paint[6]).lerp(new Color(roofs[1]), 0.43);
-const pierFinish = graphite.clone().lerp(new Color(cornice), 0.58);
+const pierFinish = graphite.clone().lerp(new Color(silver), 0.46);
 const soffit = graphite.clone().lerp(new Color(slate), 0.47);
 // Compensate for the warm formwork grain beneath the blue coating.
-const stucco = new Color(FRONTAGE.rotundaPanel).multiplyScalar(1.32);
+const stucco = new Color(FRONTAGE.rotundaPanel).lerp(new Color(FRONTAGE.studioPaint[0]), 0.23).multiplyScalar(1.45);
+// Blue reflected sky on the unshaded bows. Recessed panes under
+// the terraces pick up much less sky than the glass over the street.
+const blue = new Color(FRONTAGE.studioPaint[0]).lerp(new Color(FRONTAGE.studioPaint[1]), 0.18).multiplyScalar(1.64);
+const brightSky = blue.clone().lerp(new Color(silver), 0.32);
 const shadow = paint[6];
 const slabLip = pierFinish.clone().lerp(new Color(silver), 0.62);
 
 // A projecting transom separates the tall storefront glass from the
 // recessed lights under the eaves. Carry it around both terrace returns.
-function terraceGlass(mass, glass, { length: w, point, panel, band, rect }, bottom, top, seed, side = false) {
+function terraceGlass(mass, glass, { length: w, point, panel, band, rect }, bottom, top, seed, kind) {
+  const side = kind === 'return', shaded = kind !== 'bow';
   const rail = top - 0.58, sill = bottom + 0.157;
   const cuts = side ? [0, w / 2, w] : [0, 0.29 * w, 0.71 * w, w];
   panel(0, w, bottom, top, tires, 0);
   for (let i = 1; i < cuts.length; i++) {
     const a = point(cuts[i - 1] + 0.053), b = point(cuts[i] - 0.053);
     const tint = officeGlass[(seed + i) % officeGlass.length];
-    const reflection = side ? tint : sky;
-    glass.panel(a, b, sill, rail - 0.052, side ? windows[2] : tint, 0.064, reflection);
-    glass.panel(a, b, rail + 0.052, top - 0.11, reflection, 0.032, tint);
+    const low = shaded ? recess : blue;
+    const high = shaded ? tint : i === 2 ? brightSky : sky;
+    glass.panel(a, b, sill, rail - 0.052, low, 0.064, high);
+    glass.panel(a, b, rail + 0.052, top - 0.11, high, 0.032, shaded ? slate : blue);
   }
   for (const u of cuts) {
     const r = u === 0 || u === w ? 0.058 : 0.042;
@@ -51,7 +57,7 @@ function drumPier(mass, [x, z], bearing, foot, head) {
     const angle = k * Math.PI / 8;
     const u = Math.cos(bearing + angle), v = Math.sin(bearing + angle);
     const tone = soffit.clone().lerp(pierFinish, Math.max(0, Math.cos(angle)));
-    return y => mass._corner(x + 0.36 * u, y, z + 0.36 * v, u, 0, v, tone);
+    return y => mass._corner(x + 0.309 * u, y, z + 0.309 * v, u, 0, v, tone);
   });
   for (const [k, a] of ring.entries()) {
     const b = ring[(k + 1) % ring.length];
@@ -85,8 +91,9 @@ function drumWindows(mass, glass, { length: w, point, panel, band }, bottom, top
   // tier, with a shared reflection across the two lights of each sash.
   const reflections = [0, 1].map(i => {
     const tint = new Color(officeGlass[(seed + i) % officeGlass.length]);
+    tint.lerp(blue, exposure);
     const low = new Color(tires).lerp(tint, 0.18 + 0.82 * exposure);
-    const high = new Color(officeGlass[1]).lerp(new Color(sky), exposure);
+    const high = new Color(officeGlass[1]).lerp(brightSky, exposure);
     return [low, high];
   });
   const panes = [[0.063, side - 0.033, 0.028], [side + 0.033, mid - halfPost, 0.098]];
@@ -455,7 +462,7 @@ function terraceGuard(glass, rail, sill, panels) {
       band(u - 0.039, u + 0.039, sill + 0.07, sill + 1.054, 0.064, tires, -0.064);
       band(u - 0.088, u + 0.088, sill + 0.077, sill + 0.12, 0.087, silver, -0.087);
     }
-    glass.panel(point(l), point(r), sill + 0.215, sill + 1.025, windows[2], 0.012, sky);
+    glass.panel(point(l), point(r), sill + 0.215, sill + 1.025, windows[2], 0.012, blue);
     band(l, r, sill + 0.18, sill + 0.226, 0.039, recess, -0.034);
   }
   band(0, w, sill + 1.012, sill + 1.053, 0.052, tires, -0.052);
@@ -476,8 +483,12 @@ function crownLining(mass, at, i, depth, rim, sill, head, projection) {
     // between the lighter inset paving and the perimeter flashing.
     mass.block(tray(projection - 0.05, -0.36), { base: sill, top: sill + 0.034, tone: tires, roof: soffit, edges: false });
     mass.block(tray(-0.405, depth - 0.12), { base: sill, top: sill + 0.042, tone: slate, roof: roofs[1], edges: false });
-    mass.block(tray(0.083, -0.84), { base: head - 0.088, top: head, tone: soffit, soffit: true, edges: false });
-    mass.block(tray(-0.89, depth - 0.09), { base: head - 0.055, top: head, tone: paint[1], soffit: true, edges: false });
+    // Stop the lining at the light wells above the recessed pairs.
+    // On the bows there is only a shallow strip outside the glass.
+    mass.block(tray(0.083, -0.57), { base: head - 0.088, top: head, tone: soffit, soffit: true, edges: false });
+    if (depth < -2.86) {
+      mass.block(tray(-2.86, depth - 0.09), { base: head - 0.055, top: head, tone: paint[1], soffit: true, edges: false });
+    }
   }
 }
 
@@ -580,7 +591,7 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
       const opening = face(mass, point(0, -depth), point(w, -depth));
       brickWindows(mass, glass, opening, i, false);
       drumSill(mass, bricks, opening, i);
-      windowCourt(mass, bricks, f, depth, scale, screened);
+      windowCourt(mass, bricks, f, depth, scale, screened, radius);
       band(0, w, 4.54, 4.62, 0.41, tires, -0.55 - depth);
       // Turn the brick into each reveal. Seat the glazing bars in a
       // continuous dark frame from the sill up to the stepped head.
@@ -716,15 +727,21 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
       penthouse.push(at(i + 0.5, d - 0.12));
       const wall = face(mass, at(i + 0.5, d), at(i + 0.5, depth(i + 1)));
       const frame = face(mass, wall.point(0, 0.04), wall.point(wall.length, 0.04));
-      terraceGlass(mass, glass, frame, sill, head, i, true);
+      terraceGlass(mass, glass, frame, sill, head, i, 'return');
       // Close the short open end from the column to the adjacent bow.
       // Reverse the chord at the far end so both panes face outwards.
       const post = at(i + 0.5, column), jamb = at(i + 0.5, bow);
       terraceGuard(glass, d === bow ? face(mass, jamb, post) : face(mass, post, jamb), sill, 1);
     }
-    terraceGlass(mass, glass, f, sill, head, 3 * i);
+    terraceGlass(mass, glass, f, sill, head, 3 * i, d === terrace ? 'terrace' : 'bow');
     if (d === bow) continue;
-    terraceGuard(glass, chord(i, 1, column), sill, 2);
+    const rail = chord(i, 1, column);
+    terraceGuard(glass, rail, sill, 2);
+    // A recessed silver head spans each open bay. Fold its lower
+    // edge back towards the rooflight behind the front posts.
+    rail.band(0, rail.length, head - 0.43, head - 0.084, -0.16, pierFinish, -0.32);
+    rail.band(0, rail.length, head - 0.46, head - 0.41, -0.13, silver, -0.38);
+    rail.band(0, rail.length, head - 0.127, head - 0.073, -0.11, graphite, -0.32);
     // A light return separates the paired sky balconies. Stop it in
     // the shadow of the front column, behind the glass guard.
     if (depth(i + 1) === terrace) {
@@ -741,27 +758,31 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
   mass.block(penthouse, { base: sill, top: head, tone: tires, edges: false });
   // Roll the projecting eave back under the parapet. The narrow
   // shadow below the coping separates it from the broad curved face.
-  course(0.14, head, head + 0.09, soffit);
-  profile([[0.14, head + 0.09], [0.38, head + 0.124, soffit], [0.517, head + 0.19, graphite],
-    [0.567, head + 0.274, graphite], [0.56, head + 0.338, pierFinish],
-    [0.519, head + 0.389, slabLip], [0.43, head + 0.428, shadow], [0.36, head + 0.46, soffit]]);
+  const lights = Array.from({ length: 8 }, (_, i) => chord(i * 4 + 1.5, 1.25, -0.57));
+  const wells = lights.map(f => f.rect(0.21, f.length - 0.21, -0.21, -1.95).reverse());
+  mass.block(circle(0.14), { holes: wells, base: head, top: head + 0.09,
+    tone: soffit, soffit: true, edges: false });
+  profile([[0.14, head + 0.09], [0.38, head + 0.124, soffit], [0.53, head + 0.17, graphite],
+    [0.56, head + 0.201, slabLip], [0.523, head + 0.237, shadow], [0.584, head + 0.28, graphite],
+    [0.63, head + 0.372, pierFinish], [0.601, head + 0.463, pierFinish],
+    [0.54, head + 0.502, slabLip], [0.45, head + 0.517, shadow]]);
   // A narrow coping turns over the raised edge of the membrane.
   // Keep the roof close to the posts above the wider terrace.
   const well = circle(-0.08);
-  mass.block(circle(0.36), { holes: [well.slice().reverse()], base: head + 0.46,
+  mass.block(circle(0.45), { holes: [well.slice().reverse()], base: head + 0.517,
     top: top - 0.065, tone: graphite, edges: false });
-  mass.block(circle(0.405), { holes: [circle(-0.12).reverse()], base: top - 0.065,
+  mass.block(circle(0.49), { holes: [circle(-0.12).reverse()], base: top - 0.065,
     top, tone: soffit, roof: graphite, edges: false, soffit: true });
-  mass.block(well, { base: head + 0.09, top: top - 0.31, tone: slate, edges: false });
+  mass.block(well, { holes: wells, base: head + 0.09, top: top - 0.31, tone: paint[1], edges: false });
   // The later aerial shows a light recoated membrane inside the
   // graphite rim, with a matching finish on the raised centre.
   roofSheets(decks, well, top - 0.29, 0, 3.42);
-  rotundaRoof(mass, decks, at, circle, radius, top);
+  rotundaRoof(mass, decks, at, circle, radius, top, lights);
 }
 
 // The central drum and the annular plant deck are visible from above
 // the boulevard. Leave a service gap between banks of condensers.
-function rotundaRoof(mass, decks, at, circle, radius, top) {
+function rotundaRoof(mass, decks, at, circle, radius, top, lights) {
   // Turn the membrane up the foot of the raised disc. A setback
   // under the rolled flashing leaves a dark line above the plant deck.
   const ring = r => circle(r - radius);
@@ -792,18 +813,26 @@ function rotundaRoof(mass, decks, at, circle, radius, top) {
     mass.loft(hatch.rect(-0.05, w + 0.05, 0.05, -1.11), hatch.rect(0, w, 0, -1.06),
       top + 0.78, top + 0.86, silver, { cap: true, soffit: true });
   }
-  // Each dark rectangle in the aerial spans a pair of terrace bays.
-  // Set the glass down inside the upstand and fold a narrow cap
-  // over its edge. The centre bar follows the divider below it.
-  for (let i = 0; i < 8; i++) {
-    const light = radial(i * 4 + 1.5, radius - 0.57, 1.25);
-    const w = light.length;
+  // Each opening spans two terraces. Keep the translucent underside
+  // above the reveal and align the raised ridge with the divider below.
+  for (const light of lights) {
+    const w = light.length, mid = w / 2;
     const frame = d => light.rect(d, w - d, -d, -2.16 + d);
-    mass.loft(frame(0), frame(0.12), top - 0.3, top - 0.125, roofs[1], { cap: true });
-    mass.block(frame(0.12), { base: top - 0.125, top: top - 0.078, tone: tires, roof: recess, edges: false });
-    mass.block(frame(0.095), { holes: [frame(0.21).reverse()], base: top - 0.078,
-      top: top + 0.043, tone: slate, roof: graphite, edges: false, soffit: true });
-    light.band(w / 2 - 0.044, w / 2 + 0.044, top - 0.078, top + 0.025, -0.21, graphite, -1.95);
+    mass.block(frame(0.2), { base: top - 0.313, top: top - 0.295, tone: brightSky, soffit: true, edges: false });
+    mass.block(frame(0), { holes: [frame(0.21).reverse()], base: top - 0.3,
+      top: top - 0.065, tone: slate, roof: graphite, edges: false });
+    mass.block(frame(0.058), { holes: [frame(0.17).reverse()], base: top - 0.065,
+      top: top - 0.016, tone: graphite, roof: shadow, edges: false });
+    for (const side of [-1, 1]) {
+      const pane = r => light.rect(mid + Math.min(0, side * r), mid + Math.max(0, side * r), -0.13, -2.03);
+      mass.loft(pane(mid - 0.19), pane(0.034), top - 0.068, top + 0.074,
+        side < 0 ? recess : slate, { cap: true });
+      for (const d of [-0.146, -2.014]) {
+        const seat = r => light.rect(mid + side * r - 0.05, mid + side * r + 0.05, d + 0.053, d - 0.053);
+        mass.loft(seat(mid - 0.17), seat(0), top - 0.044, top + 0.099, graphite);
+      }
+    }
+    light.band(mid - 0.056, mid + 0.056, top - 0.318, top + 0.116, -0.1, graphite, -2.06);
   }
 
   // Vary bank lengths around the access gaps. The second rank only
