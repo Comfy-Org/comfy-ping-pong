@@ -35,7 +35,10 @@ export function eastLadders({ eastPaint, bars, crossingBed }) {
     if (prev?.id === id && Math.hypot(a[0] - prev.b[0], a[1] - prev.b[1]) < 0.01) prev.b = b;
     else spans.push({ id, a, b, width });
   }
-  const churchStart = spans.find(span => span.id === 1272227377)?.a;
+  // At the divided avenue the new channels span both sides of the
+  // refuge, the lawn side of Lincoln and the first sill on Church.
+  const starts = new Set([1272227377, 1272227375].map(id => spans.find(span => span.id === id)?.a));
+  const firstApproach = spans.find(span => span.id === 1272227374)?.a;
   for (const { id, a, b, width } of spans) {
     const { point, length } = edgeFrame(a, b);
     // A clear strip of asphalt at the sill keeps the first white
@@ -43,9 +46,9 @@ export function eastLadders({ eastPaint, bars, crossingBed }) {
     // Mariner, Bute and the three Wood ladders span a 42 cm gutter at
     // both ends, including the two sides of each refuge.
     const inset = id === 1272227378 || id === 1368404383 || woodCrossings.has(id) ? 0.56 : 0.092;
-    // The first Church span now also starts behind a gutter pan.
-    const start = a === churchStart ? 0.56 : inset;
-    const ends = [point(start), point(length - inset)];
+    const start = starts.has(a) || (id === 1272227374 && a !== firstApproach) ? 0.56 : inset;
+    const end = id === 1272227374 || id === 1304466651 ? 0.56 : inset;
+    const ends = [point(start), point(length - end)];
     crossingBed.ribbon([a, b], width, false);
     bars.stripes(ends, width, 0.54, 0.61);
   }

@@ -651,3 +651,107 @@ export function marinerBanks(avenues, { mass, paving, shadows }, north, south, l
   woodLantern(mass, axis.point(5.2, -3.75));
   valveBox(paving, axis.point, 5.4, 3.5);
 }
+
+// The works walk diverges from East Brambleton. Keep the tight Lincoln
+// end paved and open a grass verge only where it clears the flags.
+export function brambletonVerge(avenues, { mass, paving, shadows, drains, plates }, roads, walk, lincoln) {
+  const { borders, grass, brick, landings, eastPaint, eastRamps } = avenues;
+  const { pts, width } = roads.get(1055331187);
+  const road = edgeFrame(pts[2], pts[1]);
+  const kerb = t => road.point(t, width / 2);
+  const [, church] = landings.filter(l => l.crossing === 1272227374);
+  const lip = (ramp, side, gap = 0) => ramp.at(ramp.length, side * (ramp.width / 2 + gap));
+  const bank = [lip(lincoln, 1, 0.4), lincoln.at(0, lincoln.width / 2 + 0.4),
+    kerb(10), kerb(road.length - 2), lip(church, -1, 0.14)];
+  banks(mass, borders, bank, 0, [1]);
+  const { stations } = borders.at(-1);
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i], first = drains.length;
+    eastGutter(avenues, paving, shadows, drains, a(0), b(0), 1, 0);
+    const inlets = drains.slice(first);
+    forkPans(paving, a, b, 1, inlets);
+    for (const inlet of inlets) inletApron(paving, inlet);
+  }
+
+  // Interpolate between the brick margins, so the planting line follows
+  // the widening strip instead of either of the two street bearings.
+  const inner = t => walk.at(t, -walk.half);
+  const outer = t => road.point(t + 8, width / 2 + 0.52);
+  const centre = t => inner(t).map((v, i) => (v + outer(t)[i]) / 2);
+  const planting = edgeFrame(centre(0), centre(46)).point;
+  brick.shape([...bank.slice(0, 3), outer(8), inner(9), walk.at(0, 0)]);
+  grass.shape([inner(8), outer(9), outer(46), inner(47)]);
+  for (const [i, t] of [18, 30, 42].entries()) {
+    sapling(avenues, mass, paving, shadows, planting, 130446665000 + i, t, 0, 0.64, 0.54);
+  }
+  woodLantern(mass, planting(12));
+  woodLantern(mass, planting(36));
+  valveBox(paving, planting, 24, 0);
+
+  // The mapped approaches meet just short of Church. Extend the short
+  // eastern ramp back onto the walk and round the bank between the sills.
+  const { run: [a, b], width: span } = eastPaint.find(p => p.id === 1272227375);
+  const { point } = edgeFrame(a, b);
+  const east = { at: (t, d) => point(t - span, d), length: span, width: span };
+  // Fan the heel of the diagonal approach onto the north side of the
+  // square. Preserve the bearing of its last flag and tactile seat.
+  const original = church.at, depth = 4, cut = church.length - depth;
+  church.length = depth;
+  church.at = (t, d) => {
+    const heel = east.at(span / 2 + d, -span / 2);
+    const blend = Math.max(0, 1 - 2 * t / (depth - 0.3));
+    const start = original(cut, d);
+    return original(t + cut, d).map((v, i) => v + (heel[i] - start[i]) * blend);
+  };
+  landings.push(east);
+  plates.push([...point(-1), Math.atan2(b[0] - a[0], b[1] - a[1])]);
+  curbReturn(avenues, mass, lip(church, 1), [517.4, -272.27], lip(east, -1), { flush: true });
+  const arc = borders.at(-1).stations;
+  // Turn the first and last pours onto the sill normals. A square
+  // end cut at the curve leaves a triangular gap in the channel.
+  const pans = [d => church.at(depth - d, church.width / 2), ...arc.slice(1, -1),
+    d => east.at(span - d, -span / 2)];
+  for (let i = 1; i < pans.length; i++) forkPans(paving, pans[i - 1], pans[i], 1, []);
+  brick.shape([inner(47), outer(46), ...bank.slice(-2), ...arc.map(at => at(0)), a, walk.at(walk.length, 0)]);
+  // Cover the tip of the old square walk where it projected past the
+  // east sill. Keep a continuous asphalt margin outside the channel.
+  avenues.crossingBed.shape([lip(east, -1), point(1.4, -span / 2), point(1.4, -3.5), arc[4](0)]);
+  for (const ramp of [lincoln, church, east]) gutterPans(paving, [lip(ramp, -1), lip(ramp, 1)], 1, 0, []);
+
+  const refuge = eastRamps.find(r => r.id === 1272227374 && !r.first && !r.last);
+  brambletonRefuge(avenues, mass, paving, roads, refuge);
+  return east;
+}
+
+// Between the through lanes and the slip lane the median dwindles to
+// a point. Stop the raised nose where two curb stones still fit, with
+// the scored pedestrian cut left level across the broad end.
+function brambletonRefuge({ grass, borders, brick, crossingBed }, mass, paving, roads, { run, width }) {
+  const { point, length } = edgeFrame(...run);
+  const through = roads.get(20606327), slip = roads.get(1157018234);
+  const north = edgeFrame(through.pts.at(-3), through.pts.at(-2));
+  const south = edgeFrame(slip.pts[3], slip.pts[4]);
+  const top = (t, outset = 0) => north.point(t, through.width / 2 - outset);
+  const foot = (t, outset = 0) => south.point(t, outset - slip.width / 2);
+  const half = width / 2;
+  const west = [point(length - 0.85, half + 0.36), foot(20), foot(5.45),
+    foot(5), [491.03, -254.05], [491.01, -253.56], top(10.24), top(10.69),
+    top(north.length - 1.1), point(0.13, half + 0.36)];
+  // The other wing follows the opposite Church lane. Round the two
+  // noses clear of the turning traffic, outside the full crossing width.
+  const lane = roads.get(1217201557);
+  const edge = edgeFrame(...lane.pts);
+  const end = t => edge.point(t, -lane.width / 2);
+  const east = [point(0.76, -half - 0.36), top(32), top(34.6), [516.54, -253.76],
+    end(8.66), end(5.34), [517.46, -258.49], [516.78, -258.7], [513.5, -258.17],
+    point(length, -half - 0.36)];
+  for (const rim of [west, east]) {
+    grass.shape(rim);
+    banks(mass, borders, rim, 0, [1]);
+    const { stations } = borders.at(-1);
+    crossingBed.shape([...rim, ...stations.map(at => at(-1.35)).reverse()]);
+  }
+  crossingBed.shape([top(-2, 0.8), foot(-3, 0.8), foot(5.45), ...west.slice(3, 8)]);
+  brick.shape([west.at(-1), west[0], east.at(-1), east[0]]);
+  for (const t of [0, length]) gutterPans(paving, [point(t, -half), point(t, half)], t ? 1 : -1, 0, []);
+}
