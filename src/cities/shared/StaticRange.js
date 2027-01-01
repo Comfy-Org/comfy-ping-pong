@@ -730,14 +730,16 @@ function rangeTiers(geometry, boxes, ArrayType, lod) {
   const match = rangeMatcher(geometry, ArrayType);
   if (!match) return;
   const previous = new Array(boxes.length);
-  const mid = new Array(boxes.length), far = new Array(boxes.length);
+  // An adjacent-only search needs just one cache, including its misses.
+  const mid = new Array(boxes.length), far = lod.farAt === undefined ? mid : new Array(boxes.length);
+  const radius = (lod.farAt ?? lod.midAt) + lod.hysteresis;
   return {
     slots: new Array(boxes.length).fill(null),
     indices(i, first, length, position, y) {
       // A lone face has no previous corners. A miss in the widest
       // search also rules out any reuse in the adjacent-face tier.
       if (length === 3 || far[i] === null) return null;
-      const distance = distanceToBox(boxes[i], position, y, lod.farAt + lod.hysteresis);
+      const distance = distanceToBox(boxes[i], position, y, radius);
       const level = levelAt(distance, previous[i], lod);
       previous[i] = level;
       if (!level) return null;

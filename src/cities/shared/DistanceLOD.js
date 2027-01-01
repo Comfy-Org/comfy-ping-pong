@@ -19,7 +19,7 @@ export function validDistantReturn({ distantAt, farAt, returnHysteresis = 0, dis
 // The outermost distance at which another instance could need a finer
 // tier. Hysteresis always uses the last frame, not the current candidate.
 export function detailRadius(tier, previous, lod) {
-  const at = tier === 3 ? lod.distantAt ?? Infinity : tier === 2 ? lod.farAt : lod.midAt;
+  const at = tier === 3 ? lod.distantAt ?? Infinity : tier === 2 ? lod.farAt ?? Infinity : lod.midAt;
   return tierBoundary(at, tier, previous, lod);
 }
 

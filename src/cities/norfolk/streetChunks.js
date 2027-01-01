@@ -1,6 +1,6 @@
 import { BufferAttribute, CircleGeometry, Group, Mesh } from 'three';
 import { quality } from '../../render/Quality.js';
-import { indexStaticRanges } from '../shared/IndexedRanges.js';
+import { indexedCameraLayer, indexStaticRanges } from '../shared/IndexedRanges.js';
 import { indexStaticTriangles } from '../shared/StaticTriangles.js';
 import { chunkBounds, StagedCityChunks } from '../shared/CityChunks.js';
 import { connectedTriangleRanges, meshTriangleRanges, nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
@@ -119,6 +119,8 @@ function groundMesh(street, flat, material, name, tile = 1, y = STREET) {
   mesh.name = name;
   mesh.position.y = y;
   mesh.receiveShadow = true;
+  // Raised stones keep normal depth ordering and never advance the paint sequence.
+  if (!street) return mesh;
   // All ordered ground paint must follow the sky (-100) and finish
   // before contact shade (-1).
   mesh.renderOrder = -90 + (street._laid = (street._laid ?? 0) + 1);
@@ -319,11 +321,12 @@ export function streetChunks(street, shadows, benches, mass) {
   return new StagedCityChunks(street.group, [
     // Market adds curb returns and drains before the Green paths are laid.
     // Pack scattered inlays, trenches and beds into one draw per pass.
-    // Each run shares exact corners at the dense street hardware distances.
+    // Every court run already shares all matching corners at mid.
+    // Keep that index from 12 m on departure down to 4 m on return.
     {
       id: 'market-court',
       bounds: chunkBounds(246, 315, 332, 430, STREET, STREET + 1),
-      cullRanges: 'compactUnion', rangeLOD: denseHardware,
+      cullRanges: 'compactUnion', rangeLOD: rimLOD,
       rangeSize: ({ geometry }, { rangeSizes }) => {
         // Keep small drains whole. Split dense fans and beds within each
         // site so neither end of a long row holds the entire site in view.
@@ -342,14 +345,12 @@ export function streetChunks(street, shadows, benches, mass) {
         return { group: details.mesh, rangeSizes: details.rangeSizes, plates };
       },
     },
-    // Each bay and scored garden path reuses corners at 12/20 m on
-    // departure and returns to the finer indices at 12/4 m on approach.
+    // Measure each bay before sharing corners across the scored strips.
     {
       id: 'transit-boarding',
       bounds: chunkBounds(287, 423, 76, 156, STREET, STREET),
-      cameraOnly: true, cullRanges: 'compact', rangeLOD: lowHardware,
-      rangeSize: bayRanges,
       load: loadRoads,
+      ...indexedCameraLayer(bayRanges),
       build: ({ transitAprons }, { avenues, roadway, kerbs, shrubs }) => {
         const { concrete, plates, paveIsland } = transitAprons(avenues, plan, roadway, kerbs, mass, shrubs, shadows);
         return { group: concrete, plates, paveIsland };
@@ -489,10 +490,13 @@ export function streetChunks(street, shadows, benches, mass) {
       chunkBounds(-68, -8, -235, 371)),
     courtLayer('brambleton-mosaic', 'Brambleton court mosaic', poolMosaic, 2.4,
       chunkBounds(-43, -15, -222, -195)),
-    // Tier the sloped concrete pours independently at the stone cuts.
-    courtLayer('scope-garage-ramp', 'Scope garage ramp', garageConcrete, 1,
-      chunkBounds(37, 123, 3, 30, -3.1, STREET),
-      { rangeSize: panelRanges(5, 20), rangeLOD: denseHardware }),
+    // Measure sloped pours before packing the paint and normal seams.
+    {
+      id: 'scope-garage-ramp', load: loadDowntown,
+      bounds: chunkBounds(37, 123, 3, 30, -3.1, STREET),
+      ...indexedCameraLayer(panelRanges(5, 20)),
+      build: (_, slab) => ({ group: groundMesh(street, slab, garageConcrete(), 'Scope garage ramp') }),
+    },
     // Pack the islands and rail grooves once. Test long diagonals by
     // face and clip the paved strips independently at both bends.
     courtLayer('scope-verge', 'Scope verge', greenTurf, 8,
@@ -638,14 +642,12 @@ export function streetChunks(street, shadows, benches, mass) {
         return { group, sizes };
       },
     },
-    // One index keeps the stones in paint order. Choose the walk tier
-    // independently at each crossing from the courtyard to the east edge.
+    // The courtyard and east crossings share a raised stone draw.
     {
-      id: 'crossing-flags', load: loadDowntown, rangeLOD: denseHardware,
+      id: 'crossing-flags', load: loadDowntown,
       bounds: chunkBounds(65, 580, -380, 380, STREET - 0.1, STREET + 0.2),
-      cameraOnly: true, cullRanges: 'compact',
-      rangeSize: panelRanges(1, 64),
-      build: ({ buildCrossingFlags }, paving) => buildCrossingFlags(paving),
+      ...indexedCameraLayer(panelRanges(1, 64)),
+      build: (_, paving) => ({ group: groundMesh(null, paving, planterFinish(), 'Saint Pauls crossing flags') }),
     },
     // Covers, grates and warning plates extend beyond the walkable grid.
     {
