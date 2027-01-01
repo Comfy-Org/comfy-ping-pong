@@ -478,6 +478,7 @@ export function bankStreet({ roads, paths, buildings, areas }, avenues, kerbs, a
   brick.shape([[50, 189.9], [68.7, 189.9], [68.7, 202.2], [50, 202.2]]);
   landings.push({ at: (t, d) => [66.25 + t, 175.87 - d], length: 7.6, width: 3.62 });
   courtWalks(buildings, paths, landings);
+  courtFurnishings(mass, garden, borders, z => street(z, -half - 1.69));
   for (const sign of [-1, 1]) {
     const plot = [[62, 2.29], [71.6, 2.29], [72.4, 3.09], [72.4, 4.16],
       [71.6, 4.96], [62, 4.96], [61.26, 4.22], [61.26, 3.03]].map(([x, d]) => [x, 196 + sign * d]);
@@ -614,14 +615,78 @@ export function bankStreet({ roads, paths, buildings, areas }, avenues, kerbs, a
   }
 }
 
-// The narrow island between the Bank drive and the parish walk has
-// three young trees in separate mulch circles. Keep stakes and ties
-// inside each circle and let the crown branch above the walk.
-function islandTree(mass, { shrubs, shadows, street }, x, z, phase) {
-  const ring = (r, d = 0, angle = 0, n = 7) => Array.from({ length: n }, (_, i) => {
+// Four square openings follow the curb, which drifts away from
+// the surveyed through walk. Keep the gap opposite the court open.
+// The seats face the garden from the same strip of brick.
+function courtFurnishings(mass, garden, borders, at) {
+  const { shadows, street } = garden;
+  const { tires, slate, cornice, bronze } = FRONTAGE;
+  for (const z of [180.4, 188.5, 200.7, 208.8]) {
+    const [x, v] = at(z);
+    const { band, point } = face(mass, at(z + 1), at(z - 1));
+    // Mitre the brick edging inside the continuous curb course.
+    const stations = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) =>
+      d => point(1 + u * (0.93 + d), v * (0.93 + d)));
+    borders.push({ stations: [...stations, stations[0]], width: 0 });
+    // Granite perimeter, recessed iron slots and a soil opening.
+    band(0.07, 1.93, 0, 0.034, 0.93, cornice, -0.93);
+    band(0.18, 1.82, 0.034, 0.047, 0.82, tires, -0.82);
+    band(0.68, 1.32, 0.047, 0.055, 0.32, bronze, -0.32);
+    for (const d of [-0.81, 0.76]) band(0.19, 1.81, 0.047, 0.068, d + 0.05, slate, d);
+    for (let i = -8; i <= 8; i++) {
+      const u = 1 + i * 0.094;
+      const slat = (a, b) => band(u - 0.032, u + 0.032, 0.047, 0.068, b, slate, a);
+      if (Math.abs(i) > 3) slat(-0.76, 0.76);
+      else {
+        slat(-0.76, -0.32);
+        slat(0.32, 0.76);
+      }
+    }
+    shadows.pad(x, street, v, 1.8, 1.8, 0, 0.24, 0.4);
+    shadows.disc(x, street + 0.069, v, 0.17, 0.58, 0.65);
+    const ring = treeRings(x, v);
+    mass.loft(ring(0.19), ring(0.104), 0.052, 0.32, bronze);
+    mass.loft(ring(0.104), ring(0.057), 0.32, 3.51, bronze);
+    treeCrown(mass, garden, x, v, z * 1.27, ring, 0.92, 1.32);
+  }
+
+  for (const z of [184.45, 204.75]) {
+    const { band, rect, point } = face(mass, at(z + 1), at(z - 1));
+    const [x, v] = at(z);
+    shadows.pad(x, street, v, 0.6, 1.87, 0, 0.44, 0.54);
+    for (const u of [0.24, 1.76]) {
+      const [a, b] = point(u);
+      shadows.disc(a, street, b, 0.12, 0.34, 0.65);
+      const frame = (front, back) => rect(u - 0.036, u + 0.036, front, back);
+      band(u - 0.075, u + 0.075, 0, 0.058, 0.27, tires, -0.25);
+      mass.loft(frame(0.11, -0.09), frame(0.19, -0.17), 0.058, 0.35, tires);
+      band(u - 0.036, u + 0.036, 0.35, 0.41, 0.28, slate, -0.23);
+      mass.loft(frame(-0.17, -0.23), frame(-0.31, -0.37), 0.41, 0.93, tires, { cap: true });
+      band(u - 0.03, u + 0.03, 0.41, 0.65, 0.21, tires, 0.16);
+      band(u - 0.044, u + 0.044, 0.65, 0.692, 0.25, slate, -0.27);
+    }
+    for (let i = 0; i < 5; i++) {
+      const d = 0.31 - i * 0.101;
+      band(0.08, 1.92, 0.41, 0.462, d, bronze, d - 0.088);
+      const back = -0.185 - i * 0.024, h = 0.48 + i * 0.09;
+      band(0.08, 1.92, h, h + 0.077, back + 0.042, bronze, back - 0.012);
+    }
+  }
+}
+
+function treeRings(x, z) {
+  return (r, d = 0, angle = 0, n = 7) => Array.from({ length: n }, (_, i) => {
     const a = i * 2 * Math.PI / n;
     return [x + d * Math.cos(angle) + r * Math.cos(a), z + d * Math.sin(angle) + r * Math.sin(a)];
   });
+}
+
+// The narrow island between the Bank drive and the parish walk has
+// three young trees in separate mulch circles. Keep stakes and ties
+// inside each circle and let the crown branch above the walk.
+function islandTree(mass, garden, x, z, phase) {
+  const { shadows, street } = garden;
+  const ring = treeRings(x, z);
   const wood = FRONTAGE.bronze;
   mass.loft(ring(0.92, 0, 0, 24), ring(0.78, 0, 0, 24), 0, 0.092, wood, { cap: true });
   mass.loft(ring(0.14), ring(0.072), 0.04, 0.28, wood);
@@ -634,14 +699,21 @@ function islandTree(mass, { shrubs, shadows, street }, x, z, phase) {
     mass.loft(ring(0.014, 0.63, a, 4), ring(0.014, 0.04, a, 4), 1.08, 1.39, FRONTAGE.tires);
   }
   mass.loft(ring(0.077), ring(0.077), 1.34, 1.43, FRONTAGE.tires, { cap: true });
+  treeCrown(mass, garden, x, z, phase, ring, 0, 1);
+}
+
+// Raise the curbside branches above head height while keeping the
+// smaller, staked trees inside the planted islands.
+function treeCrown(mass, { shrubs, street }, x, z, phase, ring, lift, spread) {
   for (let j = 0; j < 7; j++) {
-    const a = phase + j * 2.4, h = 2.24 + j * 0.21 + 0.12 * Math.sin(a);
-    const reach = 0.89 - 0.107 * j;
-    mass.loft(ring(0.041), ring(0.019, reach, a), 1.43 + 0.16 * j, h, wood);
+    const a = phase + j * 2.4, h = lift + 2.24 + j * 0.21 + 0.12 * Math.sin(a);
+    const reach = (0.89 - 0.107 * j) * spread;
+    mass.loft(ring(0.041), ring(0.019, reach, a), lift + 1.43 + 0.16 * j, h, FRONTAGE.bronze);
     // Keep daylight between lower branches. Break up each outline
     // with a smaller spray above and to the side of its main cluster.
     const u = x + reach * Math.cos(a), v = z + reach * Math.sin(a);
-    const crown = new IcosahedronGeometry(1, 1).scale(0.56, 0.51 + 0.12 * Math.cos(a), 0.45);
+    const crown = new IcosahedronGeometry(1, 1)
+      .scale(0.56 * spread, 0.51 * spread + 0.12 * Math.cos(a), 0.45 * spread);
     const tip = new IcosahedronGeometry(1, 0).scale(0.38, 0.47, 0.34);
     shrubs.add(crown, u, street + h + 0.17, v, a);
     shrubs.add(tip, u + 0.21 * Math.sin(a), street + h + 0.53, v + 0.21 * Math.cos(a), a);
