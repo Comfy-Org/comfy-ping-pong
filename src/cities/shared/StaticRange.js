@@ -735,12 +735,17 @@ function rangeTiers(geometry, boxes, ArrayType, lod) {
   const radius = (lod.farAt ?? lod.midAt) + lod.hysteresis;
   return {
     slots: new Array(boxes.length).fill(null),
-    indices(i, first, length, position, y) {
+    // Beyond the outward boundary every child selects the same tier,
+    // even if it was previously near. Only visible cuts record the move.
+    beyond(box, position, y) {
+      return distanceToBox(box, position, y, radius) > radius;
+    },
+    indices(i, first, length, position, y, beyond) {
       // A lone face has no previous corners. A miss in the widest
       // search also rules out any reuse in the adjacent-face tier.
       if (length === 3 || far[i] === null) return null;
-      const distance = distanceToBox(boxes[i], position, y, radius);
-      const level = levelAt(distance, previous[i], lod);
+      const level = beyond ? (far === mid ? 1 : 2)
+        : levelAt(distanceToBox(boxes[i], position, y, radius), previous[i], lod);
       previous[i] = level;
       if (!level) return null;
       const cache = level === 1 ? mid : far;
@@ -854,7 +859,8 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
     const testBatch = shadow ? groups.length : blocks.length > COMPACT_RUNS_PER_BLOCK;
     const batchMask = !view ? 0 : testBatch ? clip(view, bounds, planes, false, 0, shadow) : planes;
     const limit = batchMask < 0 ? 0 : boxes.length;
-    let blockMask = batchMask;
+    const batchBeyond = tiers && limit > 1 && tiers.beyond(bounds, camera, y);
+    let blockMask = batchMask, beyond = batchBeyond;
     for (let base = 0, stop; base < limit; base = stop) {
       if (batchMask && blocks.length && base % COMPACT_BLOCK === 0) {
         // A final block with only one run has the same bounds as that
@@ -866,6 +872,7 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
           stop = base + COMPACT_BLOCK;
           continue;
         }
+        if (tiers && !batchBeyond) beyond = tiers.beyond(blocks[base / COMPACT_BLOCK], camera, y);
       }
       // Test an intact, fully contained batch as one ordered run.
       stop = batchMask ? Math.min(base + (blockMask ? COMPACT_RUN : COMPACT_BLOCK), limit) : limit;
@@ -901,7 +908,7 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
         // Use original offsets even after earlier ranges have moved.
         if (mask && refine && length <= MAX_REFINED_FACES * 3 && !refine(view, mask, from, length)) continue;
         const skipped = i - slot;
-        const remap = tiers && tiers.indices(i, from, length, camera, y);
+        const remap = tiers && tiers.indices(i, from, length, camera, y, beyond);
         if ((tiers && tiers.slots[slot] !== remap) || (offsets?.[slot] ?? 0) !== skipped ||
             (destinations && (slot >= validSlots || destinations[slot] !== next))) {
           if (!offsets) {

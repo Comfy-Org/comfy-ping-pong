@@ -408,11 +408,11 @@ export function streetChunks(street, shadows, benches, mass) {
         roadCount: (kerbs.at.length + roadway.at.length) / 3,
       }),
     },
-    // The long scored slabs can span a junction. Switch out with the
-    // brick walks at 24/40 m but return sooner at 26/10 m on approach.
+    // Scored slabs span a junction. Start reusing adjacent corners at
+    // 18 m and widen the search at 28 m. Release at 20/10 m on approach.
     roadLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
       chunkBounds(-598, 593, -618, 1082, STREET - 0.01),
-      { rangeSize: meshTriangleRanges(12, 48), rangeLOD: { ...denseHardware, returnHysteresis: 6 } }),
+      { rangeSize: meshTriangleRanges(12, 48), rangeLOD: { ...rimLOD, midAt: 14, farAt: 24 } }),
     // A rail groove can pass through several junctions. Clip each face
     // independently, including the folded divider and boarding paint.
     {
