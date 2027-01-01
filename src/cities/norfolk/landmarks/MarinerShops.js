@@ -249,6 +249,26 @@ export function returnBands(mass, side, court, top, { bays }) {
   fold(top - 0.68, top - 0.55, 0.34, t.cornice);
   fold(top - 0.63, top + 0.12, 0.26, t.lintel, -0.29);
   fold(top + 0.12, top + 0.29, 0.36, t.slate, -0.36);
+
+  // Step the two end bays up together at the Fenchurch corner.
+  // Carry each coping round the skew joint, lower than the entrance
+  // tower, and set its back flashing on the existing roof.
+  fold(top + 0.025, top + 0.094, -0.29, t.slate, -0.58, w * 0.75, end * 0.25);
+  const shoulder = (low, high, depth, tone, inset) =>
+    fold(top + low, top + high, depth, tone, -depth, w * 0.75 + inset, end * 0.25 - inset);
+  shoulder(0.29, 0.67, 0.186, t.masonry[0], 0);
+  shoulder(0.67, 0.75, 0.255, t.precast, -0.058);
+  shoulder(0.75, 0.82, 0.29, t.slate, -0.081);
+  shoulder(0.82, 1.11, 0.174, t.masonry[2], 0.91);
+  shoulder(1.11, 1.19, 0.231, t.precast, 0.87);
+  shoulder(1.19, 1.26, 0.272, t.slate, 0.83);
+  for (const [wall, start] of [[side, w * 0.75], [court, 0]]) {
+    const pitch = wall.length / 4;
+    for (let i = 1; i < 6; i++) {
+      const u = start + i * pitch / 6;
+      wall.band(u - 0.073, u + 0.073, top + 0.29, top + 0.67, 0.234, t.masonry[2], 0.18);
+    }
+  }
 }
 
 // Paired bronze frames sit between the canopy and the upstairs sill.

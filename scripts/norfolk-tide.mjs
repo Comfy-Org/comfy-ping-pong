@@ -6,6 +6,7 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fields, message, seconds, table, text } from './hrt-gtfs.mjs';
+import { environmentWatcher } from './norfolk-environment.mjs';
 import { busSnapshot, busTimetable } from './norfolk-buses.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -99,6 +100,12 @@ async function main() {
       }
     }
     if (watch) await publish(pidFile, process.pid);
+  }
+  // No environment request is on the transit polling path.
+  if (watch) {
+    const tick = environmentWatcher(new URL('dist/', root), publish, { cache });
+    void tick();
+    setInterval(tick, 20000).unref();
   }
   const railFile = new URL('rail.json', cache), busFile = new URL('buses.json', cache);
   const busSchedule = new URL('dist/__bus-schedule.json', root);

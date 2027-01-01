@@ -201,21 +201,50 @@ export function marinerFront(glass, f, x, pitch, top, seed) {
   band(a - 0.18, b + 0.18, 4.02, 4.13, 0.807, t.precast);
   band(a - 0.18, b + 0.18, 3.632, 3.68, 0.794, t.patina, 0.708);
   const l = x - pitch / 2, r = l + pitch;
-  for (const u of [l + 0.08, r - 0.08]) {
-    band(u - 0.069, u + 0.069, 0.06, top - 0.51, 0.17, t.masonry[2]);
-    band(u - 0.082, u + 0.082, 0.02, 0.55, 0.216, t.precast);
-    band(u - 0.081, u + 0.081, top - 1.04, top - 0.64, 0.25, t.cornice);
+  // Hold the glazing on the original shop line. Bring the two
+  // halves of each pier out around it, with a bronze rebate at the
+  // glass and a deeper, two-piece sill below the upper pair.
+  // The diagonal walk cuts close to the Fenchurch end. Step that
+  // pier back below the shade and shorten the last sill stone.
+  const corner = Math.abs(r - f.length) < 0.01;
+  for (const u of [l + 0.092, r - 0.092]) {
+    const narrow = corner && u > x;
+    if (narrow) {
+      band(u - 0.092, u + 0.092, 0.55, 3.68, 0.084, t.masonry[0]);
+      band(u - 0.062, u + 0.062, 0.55, 3.68, 0.117, t.masonry[2], 0.084);
+    }
+    const start = narrow ? 3.68 : 0.55;
+    band(u - 0.092, u + 0.092, start, top - 0.69, 0.29, t.masonry[0]);
+    band(u - 0.062, u + 0.062, start, top - 1.04, 0.353, t.masonry[2], 0.29);
+    band(u - 0.092, u + 0.092, 0, 0.55, narrow ? 0.136 : 0.382, t.precast);
+    band(u - 0.092, u + 0.092, top - 1.04, top - 0.64, 0.398, t.cornice);
   }
-  for (const sill of [0.69, 5.12]) band(a - 0.11, b + 0.11, sill - 0.13, sill, 0.18, t.lintel);
-  marinerLight(glass, f, x, width, 0.69, 3.42, 2, seed);
+  for (const [sill, head] of [[0.69, 3.32], [5.12, 7.18]]) {
+    for (const u of [a + 0.036, b - 0.036]) {
+      const depth = corner && sill < 1 && u > x ? 0.164 : 0.223;
+      band(u - 0.036, u + 0.036, sill, head, depth, t.bronze, 0.049);
+    }
+    for (const [start, end] of [[a, x - 0.008], [x + 0.008, b]]) {
+      const depth = corner && sill < 1 && start > x ? 0.193 : 0.378;
+      band(start, end, sill - 0.146, sill - 0.041, depth, t.lintel);
+      band(start, end, sill - 0.041, sill, depth - 0.045, t.precast);
+    }
+    band(a, b, head - 0.046, head, 0.266, t.bronze, 0.049);
+  }
+  band(a, b, 3.42, 3.632, 0.29, t.masonry[0]);
+  for (const u of [a + 0.109, b - 0.109]) {
+    band(u - 0.061, u + 0.061, 3.44, 3.571, 0.396, t.cornice, 0.29);
+  }
+  marinerLight(glass, f, x, width, 0.69, 3.32, 2, seed);
   marinerLight(glass, f, x, width, 5.12, 7.18, 2, seed);
   band(x - 0.055, x + 0.055, 5.12, 7.18, 0.146, t.slate);
-  band(l + 0.11, r - 0.11, 7.18, 7.39, 0.194, t.lintel);
+  band(a, b, 7.18, 7.39, 0.32, t.lintel);
+  band(a, b, 7.39, 7.45, 0.354, t.cornice);
   panel(l + 0.23, r - 0.23, 7.86, top - 1.19, t.masonry[2], 0.082);
   panel(l + 0.37, r - 0.37, 7.99, top - 1.34, t.masonry[0], 0.101);
   // Echo the fluted relief of the corner in the blind brick panels.
   // Centre the cast key on the mullion of each pair of upper lights.
-  band(x - 0.151, x + 0.151, 7.23, 7.59, 0.237, t.precast);
+  band(x - 0.151, x + 0.151, 7.23, 7.59, 0.402, t.precast);
   for (let j = -2; j <= 2; j++) {
     const u = x + j * 0.23, rise = 0.328 - Math.abs(j) * 0.084;
     band(u - 0.064, u + 0.064, 8.426 - rise, 8.426 + rise, 0.172, t.masonry[2], 0.092);

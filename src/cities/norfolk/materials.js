@@ -1611,3 +1611,21 @@ export function shopGlass(envMap = null) {
   }
   return phong({ map: display, shininess: 44, specular: '#71848b', envMap, combine: THREE.MixOperation, reflectivity: 0.23 });
 }
+
+// Local atmospheric effects clone these shared bases for animated opacity.
+export const rainLines = () => shared(THREE.LineBasicMaterial, {
+  color: '#d4e7fa', transparent: true, depthWrite: false,
+}, 'lines');
+let lampFalloff;
+export function lampPool() {
+  lampFalloff ??= canvasMap(96, 96, g => {
+    const wash = g.createRadialGradient(48, 48, 0, 48, 48, 48);
+    wash.addColorStop(0, '#fff');
+    wash.addColorStop(0.4, '#ffffff80');
+    wash.addColorStop(1, '#ffffff00');
+    g.fillStyle = wash;
+    g.fillRect(0, 0, 96, 96);
+  });
+  return basic({ color: '#ffb564', map: lampFalloff, transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending }, 'instanced');
+}
