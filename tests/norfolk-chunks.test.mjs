@@ -1124,6 +1124,30 @@ test('Saint Pauls station and north-edge roofs keep independent camera and shado
   assert.equal(group.geometry.index, index);
 });
 
+test('dense facade runs can leave the camera draw while a nearby floor still casts', async () => {
+  const mass = new BlockMassing();
+  const chunks = streetChunks({ group: new Group() }, new Shadows(), [], mass);
+  // Both floors fit in a single spatial cut. Fill the lower run with
+  // adjacent panels and leave a short upper run at the end of the index.
+  for (let i = 0; i < 112; i++) {
+    mass.panel([i / 10, 0], [(i + 1) / 10, 0], 0, 2, TONES.plain[0], 0);
+  }
+  const split = mass.faces.count;
+  mass.panel([0, 0], [1, 0], 5, 7, TONES.plain[0], 0);
+  const { group } = await chunks.preloadId('buildings');
+  isolateChunk(chunks, 'buildings');
+  const { index, drawRange } = group.geometry;
+  const floor = y => new Box3(new Vector3(-1, y, -1), new Vector3(12, y + 2, 1));
+  const position = { x: 0, z: 1 };
+  chunks.update(position, floor(5));
+  assert.deepEqual(drawRange, { start: split, count: 6 });
+  chunks.update(position, floor(0));
+  assert.deepEqual(drawRange, { start: 0, count: split });
+  chunks.update(position, floor(0), floor(5));
+  assert.deepEqual(drawRange, { start: 0, count: index.count });
+  assert.equal(group.geometry.index, index);
+});
+
 test('downtown block faces retain shadow casters while outlines skip hidden sites in order', async () => {
   const street = { group: new Group() }, mass = new BlockMassing(), original = new Massing();
   const chunks = streetChunks(street, new Shadows(), [], mass);
