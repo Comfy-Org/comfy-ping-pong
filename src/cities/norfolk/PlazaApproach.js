@@ -370,8 +370,9 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
   sidewalkCurb(mass, south, 0.3, true, false);
   for (const stations of [north, south]) borders.push({ stations, width: 0.3 });
 
-  stairGutter(mass, north);
-  stairGutter(mass, [...south, ...turn.slice(1)]);
+  // Run the drainage pan through the dropped curb. The flush sill
+  // meets its inner edge on the same two normals as the shoulders.
+  stairGutter(mass, [...bank, ...turn.slice(1)]);
 
   // Cut a full-width stone forecourt between the mapped sidewalk
   // and the clay margin. The bays splay independently around the
@@ -403,7 +404,7 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
       // Extend the last granite course through the missing curb.
       if (crossing && t > length - 0.3) {
         const u = (t - length + 0.3) / 0.3, v = (target - m) / (n - m);
-        const [p, q] = stations[0](0.15), [r, s] = stations[1](0.15);
+        const [p, q] = stations[0](0), [r, s] = stations[1](0);
         return [lip + (p + v * (r - p) - lip) * u, target + (q + v * (s - q) - target) * u];
       }
       const u = t / (crossing ? length - 0.3 : length);
@@ -412,8 +413,8 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
   }
   // Open the north fan to the planting wing. On the south stop
   // short of the tree well and let the brick continue around it.
-  apron(north.slice(-6), 5);
-  apron([north.at(-1), south[0]], 4, true);
+  apron(north.slice(-6), 3);
+  apron([north.at(-1), south[0]], 2, true);
   // Cut the long southern fan on the line of the second divider.
   // Both bays meet the same station, including the soldier courses.
   const fan = [...south, ...turn.slice(1, 7)];
@@ -425,8 +426,8 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
   const a = fan[split - 1], b = fan[split];
   const fraction = -distance(a) / (distance(b) - distance(a));
   const joint = d => a(d).map((v, k) => v + fraction * (b(d)[k] - v));
-  apron([...fan.slice(0, split), joint], 8);
-  apron([joint, ...fan.slice(split)], 4);
+  apron([...fan.slice(0, split), joint], 4);
+  apron([joint, ...fan.slice(split)], 2);
   // The mapped link splits mid-lane. Run a single ladder between
   // the Bute gutters with flags cut to the two sidewalk tangents.
   const axis = edgeFrame([-120.74, 43.91], [-119.06, 51.32]);
@@ -472,7 +473,9 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
 
   // The survey splits the crossing in the road. Give the full span
   // one rhythm and skew the end bars to the two different kerb angles.
-  const eastSill = edgeFrame(exit[0], entry.at(-1));
+  // Stop the asphalt and paint at the outside of the channel so
+  // neither cuts across the granite sill at the oblique east end.
+  const eastSill = edgeFrame(south[0](-0.26), north.at(-1)(-0.26));
   const stripe = (t, d) => {
     const a = westSill.point(westSill.length / 2 + d);
     const b = eastSill.point(eastSill.length / 2 + d);

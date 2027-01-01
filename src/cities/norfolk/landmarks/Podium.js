@@ -199,7 +199,7 @@ export function buildPodium(plaza, paths, hall, shadows) {
     if (f.grand) grandStair(f, parts, group, shadows, colliders, STREET);
     for (const side of [-1, 1]) {
       const offset = side * (width / 2 + 0.22);
-      cheek(f, offset, parts, shadows);
+      if (!f.grand) cheek(f, offset, parts, shadows);
       const sideWall = [f.at(0, offset - 0.22), f.at(f.end, offset - 0.22), f.at(f.end, offset + 0.22), f.at(0, offset + 0.22)];
       // Keep the angled cheek boxes close to the stone where the
       // through walk passes directly across the bottom of the stair.
