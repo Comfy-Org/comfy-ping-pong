@@ -190,9 +190,9 @@ export function roofLight(mass, { rect, band }, x, top) {
 
 // Only the court end of the Brooke lot is inside the survey. Keep
 // the top light, stack and flashing on this side of the roof.
-export function courtRoof(mass, bricks, f, top) {
-  const { band, length: w, rect } = f;
-  roofLight(mass, f, w / 2, top);
+export function courtRoof(mass, bricks, f, top, lightCentre = f.length / 2) {
+  const { band, rect } = f;
+  roofLight(mass, f, lightCentre, top);
   const stack = rect(0.79, 1.81, -2.66, -3.45);
   band(0.66, 1.94, top, top + 0.22, -2.53, t.slate, -3.58);
   mass.block(stack, { base: top, top: top + 2.13, tone: t.masonry[2], edges: false });
