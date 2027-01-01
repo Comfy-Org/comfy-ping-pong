@@ -10,7 +10,7 @@ import { garageBays, garageMouth, garageRamp } from './landmarks/ScopeGarage.js'
 import { cornerStair, garageStair, exhibition } from './landmarks/ExhibitionCanopy.js';
 import { sidewalkCurb, terraceCurb } from './PlazaApproach.js';
 import { FRONTAGE, flagColors, leafTints } from './materials.js';
-import { within } from './plan.js';
+import { building, within } from './plan.js';
 import { arenaGutter, medianIsland, medianSection, carriagewayEdges } from './Median.js';
 
 // Stop the stone either side of the inlet. A bevelled bridge spans
@@ -297,6 +297,41 @@ function approachKerb(points, kerbs, mass, shadows) {
   sidewalkKerb(stones, kerbs, mass, shadows, 0.16, 0.68, [], true);
 }
 
+// The angled front walk and the court path stop just shy of the
+// jambs. Set the last pour square to each opening, leaving the side
+// approach flush. Pick up the two door stiles in the paving joints.
+function clubhouseAprons(mass, shadows) {
+  const { ring } = building(893883329);
+  const front = edgeFrame(ring[5], ring[6]), court = edgeFrame(ring[1], ring[2]);
+  const apron = ({ point }, x, width, depth) => {
+    const half = width / 2;
+    const slab = (l, r, a, b, inset) => [
+      point(x + l + inset, b - inset), point(x + r - inset, b - inset),
+      point(x + r - inset, a + inset), point(x + l + inset, a + inset),
+    ];
+    const bed = slab(-half, half, 0, depth, 0);
+    mass.loft(bed, bed, 0, 0.013, FRONTAGE.roofs[1], { cap: true });
+    for (const [l, r] of [[-half, -1], [-1, 1], [1, half]]) {
+      for (const [a, b] of [[0, depth - 0.28], [depth - 0.28, depth]]) {
+        const flag = d => slab(l, r, a, b, d);
+        mass.loft(flag(0.004), flag(0.012), 0.013, 0.022, FRONTAGE.precast, { cap: true });
+      }
+    }
+    const shade = d => slab(-half, half, -0.2, 0.055, -d);
+    shadows.patch(0, STREET, 0, 0, [[shade(0), 0.56], [shade(0.12), 0.21], [shade(0.46), 0]], 0.025);
+  };
+  apron(front, front.length / 2, 4.46, 1.69);
+  apron(court, court.length - 2.25, 3.68, 1.82);
+
+  // Tuck low planting between the existing hedge ends and the walk.
+  for (const x of [-0.11, front.length + 0.11]) {
+    vergePlanting(mass, shadows, (t, d) => front.point(x + t, 0.54 + d), 0.64, 0.36, x);
+  }
+  gableBed(mass, shadows, court.point, 0.28, 3.43);
+  const turn = edgeFrame(ring[2], ring[3]);
+  gableBed(mass, shadows, turn.point, 0.38, turn.length - 0.37);
+}
+
 // Close the aisle between the three boulevard wings. The next pair
 // of kerbs starts at the fifth bend. At the blind end turn the gutter
 // back on itself before it reaches the diagonal footway.
@@ -327,6 +362,7 @@ function apartmentCourt({ pts, width }, { brick, walks, borders, downtown, lotSe
   const junction = edgeFrame(bute.pts[0], bute.pts[1]);
   panels(downtown, [junction.point(spine.width / 2), ...bute.pts.slice(1, 3)], bute.width);
   panels(downtown, wood.pts.slice(5), wood.width);
+  clubhouseAprons(mass, shadows);
 }
 
 // The apartment walk bends around both ends of the block. The
