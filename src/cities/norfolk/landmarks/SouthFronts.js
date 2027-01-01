@@ -129,7 +129,7 @@ function rowWall(mass, glass, detail, i, top, seed, boulevard) {
 // parking courts and the short, stepped workshop ends.
 const shopFronts = new Map([
   [407401841, [9, 10]], [407401734, [16, 3, 7]], [407402634, [0, 3]],
-  [407402631, [10, 1, 5, 9]], [407402789, [6, 5]], [407401767, [5, 6]],
+  [407402631, [10, 1, 5, 9]], [407402789, [6]], [407401767, [5, 6]],
   [407403058, [2]], [407402639, [2, 3]], [407403049, [0]],
   [407247287, [1]], [407246516, [0, 3]],
 ]);
@@ -157,7 +157,7 @@ function southBay(f, x, half) {
   return Math.max(f.point(x - half)[1], f.point(x + half)[1]) < -355.45;
 }
 
-function storefront(mass, glass, f, top, id, main, inset) {
+export function storefront(mass, glass, f, top, id, main, inset) {
   const { length: w, band } = f;
   const n = shopCount(w), pitch = w / n;
   const loopFront = id === 407402789 && main;
@@ -311,7 +311,7 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
 
 // The five steel lights above the four shop bays sit between projecting
 // piers. Carry the running bond around the cheeks below the coping.
-function shopMonitor(mass, glass, bricks, f, base, top, tone, count) {
+export function shopMonitor(mass, glass, bricks, f, base, top, tone, count) {
   const { point, band, length } = f;
   const pitch = length / count, depth = 0.21;
   for (let j = 0; j <= count; j++) {
@@ -344,7 +344,7 @@ export function upperLights(mass, glass, ring, base, top, id, bricks, tone) {
     } else band(0, w, top, top + 0.15, 0.28, slate, -0.18);
     if (w < 2.4) return;
     const n = Math.max(1, Math.round(w / 3.89));
-    if (id === 407402631 || (id === 407402789 && i === 0)) return shopMonitor(mass, glass, bricks, f, base, top, tone, n);
+    if (id === 407402631) return shopMonitor(mass, glass, bricks, f, base, top, tone, n);
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * w / n, width = w / n - 0.56, h = top - base - 0.86;
       if (glazedWorkshops.has(id)) {
