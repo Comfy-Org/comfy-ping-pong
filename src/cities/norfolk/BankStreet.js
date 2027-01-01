@@ -408,7 +408,7 @@ function serviceCurb(mass, kerbs, borders, street, bank, side, dir, station, wid
   const straight = [run(end), ...bends];
   const stations = [...straight, ...arc];
   const raised = stations.slice(0, straight.length + (side > 0 ? 9 : 6));
-  sidewalkCurb(mass, raised, 0.32, dir < 0 && side < 0, true);
+  sidewalkCurb(mass, raised, 0.32, side < 0, true);
   kerbs.ribbon([...straight, arc[0]].map(at => at(0.16)), 0.65, false);
   borders.push({ stations: raised, width: 0.32 });
   const pans = stations.map((at, i) => d => at(d * Math.min(1, (stations.length - i) / 4)));
@@ -416,12 +416,51 @@ function serviceCurb(mass, kerbs, borders, street, bank, side, dir, station, wid
   for (let i = 1; i < pans.length; i++) gutter(mass, pans[i - 1], pans[i], true);
 }
 
+// Bank and Freemason cross at a slight skew. Carry the two straight
+// curb tangents into a single flush quadrant between the crossings.
+// The cut through the middle stone follows the mitre of the two walks.
+function bankCorner(mass, asphalt, { landings }, through, west, north) {
+  const [a, bend, b] = through.pts, half = through.width / 2;
+  const along = edgeFrame(a, bend), up = edgeFrame(bend, b);
+  const turn = Math.atan2(b[1] - bend[1], b[0] - bend[0]) - Math.atan2(bend[1] - a[1], bend[0] - a[0]);
+  const joint = along.point(along.length - half * Math.tan(turn / 2), -half);
+  const start = [west[0], joint[1] + (west[0] - joint[0]) * (bend[1] - a[1]) / (bend[0] - a[0])];
+  const end = up.point((north[1] - up.point(0, -half)[1]) / up.nx, -half);
+  // Keep a straight sill across each ladder. Only the four stones
+  // between them turn, leaving room behind the radius for the pole.
+  const radius = 2.04, cx = north[0] - radius, cz = west[1] - radius;
+  const arc = (i, d) => {
+    if (i < 2) return [west[0] + (cx - west[0]) * i / 2, west[1] - d];
+    if (i > 6) return [north[0] - d, cz + (north[1] - cz) * (i - 6) / 2];
+    const t = (i - 2) * Math.PI / 8;
+    return [cx + (radius - d) * Math.sin(t), cz + (radius - d) * Math.cos(t)];
+  };
+  asphalt.shape([...Array.from({ length: 9 }, (_, i) => arc(i, 0)),
+    [north[0] + 0.7, north[1]], [north[0] + 0.7, west[1] + 0.7], [west[0], west[1] + 0.7]]);
+  apronStones(mass, arc, 1, 0.016);
+  // Extend a narrow gutter to the first painted bars. Keep both
+  // cuts of the paving fan on one seam, right through the header.
+  const pan = i => d => arc(i, d * 0.47);
+  for (let i = 8; i > 0; i--) gutter(mass, pan(i), pan(i - 1));
+  const length = edgeFrame(joint, arc(4, 0.34)).length;
+  for (const [i, left, right] of [[0, start, joint], [4, joint, end]]) {
+    const width = edgeFrame(left, right).length;
+    landings.push({ width, length, files: 3, at(t, d) {
+      const k = 0.5 + d / width, sill = arc(i + 4 * k, 0.34);
+      return left.map((p, j) => {
+        const edge = p + (right[j] - p) * k;
+        return edge + (sill[j] - edge) * t / length;
+      });
+    } });
+  }
+}
+
 export function bankStreet({ roads, paths, buildings, areas }, avenues, kerbs, asphalt, mass, garden) {
   const { brick, grass, walks, yellow, white, landings, borders, downtown } = avenues;
   baylorCorner(roads, paths, avenues, kerbs, asphalt, mass);
   freemasonCourts(buildings, paths, avenues, garden);
   facingWalks(buildings, paths, landings, garden);
-  stationAprons(roads, avenues, kerbs, asphalt, mass);
+  const westCurb = stationAprons(roads, avenues, kerbs, asphalt, mass);
   garageWalks(roads, paths, avenues, buildings.find(b => b.id === 6108879 && b.box.minX < 0));
   const bank = roads.find(r => r.id === 20587031);
   const east = roads.find(r => r.id === 1492972459);
@@ -459,8 +498,8 @@ export function bankStreet({ roads, paths, buildings, areas }, avenues, kerbs, a
   grass.shape([[116.2, 264.3], [143.6, 264.3], [146.6, 267.2], [146.6, 271.13], [120.5, 271.03]]);
   // Wrap the paved court behind the projecting brick bay. Turn the
   // inside of the parking aisle without raising the through walk.
-  garageCourt(mass, kerbs, avenues, paths.find(p => p.id === 407973506),
-    buildings.find(b => b.id === bankFrontId), garden);
+  const through = paths.find(p => p.id === 407973506);
+  garageCourt(mass, kerbs, avenues, through, buildings.find(b => b.id === bankFrontId), garden);
   garageReturn(mass, kerbs, avenues, roads.find(r => r.id === 20593380), paths.find(p => p.id === 1215394585));
   turn((u, v) => [52.38 + u, 223.04 + v], 2.04);
   parishCourt(parish, { brick, grass, walks }, kerbs, asphalt, mass, cross, lane, garden);
@@ -519,6 +558,10 @@ export function bankStreet({ roads, paths, buildings, areas }, avenues, kerbs, a
       serviceCurb(mass, kerbs, borders, street, bank, side, dir, station, drive.width);
       const z = station + dir * drive.width / 2;
       turn((u, v) => street(z + dir * v, side * (half + u)), 2.78);
+    }
+    if (side < 0) {
+      bankCorner(mass, asphalt, avenues, through, westCurb, street(265.5, -half));
+      continue;
     }
     const z = cross(bank.pts.at(-1)[0] + side * half, -lane)[1];
     turn((u, v) => street(z - v, side * (half + u)), 4.83);
@@ -766,6 +809,7 @@ function stationAprons(roads, { brick, borders }, kerbs, asphalt, mass) {
     }
   }
   edge(start, 74.6);
+  return lip(74.6);
 
   function edge(l, r) {
     const xs = [l, ...line.map(([x]) => x).filter(x => x > l && x < r), r];

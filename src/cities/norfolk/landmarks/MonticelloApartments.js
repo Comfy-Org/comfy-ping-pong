@@ -736,9 +736,93 @@ function avenueWindows(bricks, limestone, glass, wall, count, half, { cladding, 
   band(0, length, shoulder - 0.08, shoulder + 0.1, 0.45, lintel);
 }
 
+// Continue the station's shop base around Bank as far as the glazed
+// garage stair. Keep the joints on the pier axes and return the stone
+// down both sides of each deep opening. The glass stays behind the sill.
+function bankReturnBase(mass, glass, limestone, wall, count) {
+  const { band, point, length: w } = wall;
+  const pitch = w / count, depth = 0.34;
+  const stone = (a, b, y, h) => {
+    band(a, b, y, h, depth, precast);
+    brickFace(limestone, point(a, depth), point(b, depth), h, lintel, y, { scale: 6, offset: a, rise: y });
+  };
+  const glazing = face(mass, point(0, 0.15), point(w, 0.15));
+  band(0, w, 0, 0.27, 0.37, cornice);
+  for (let j = 0; j < count; j++) {
+    const a = pitch * j, b = a + pitch, l = a + 0.69, r = b - 0.69;
+    stone(a, b, 0.27, 0.76);
+    stone(a, l, 0.76, 4.04);
+    stone(r, b, 0.76, 4.04);
+    stone(a, b, 4.04, 4.46);
+    panes(glass, glazing, l, r, 0.76, 4.04, 3, j);
+    courtWindow(mass, glazing, l, r);
+    band(l, r, 3.26, 3.35, 0.328, slate, 0.19);
+    for (const x of [l, r]) band(x - 0.055, x + 0.055, 0.76, 4.04, 0.362, cornice, 0.22);
+    band(l - 0.09, r + 0.09, 0.61, 0.74, 0.41, precast, 0.32);
+    stone(a, b, 4.83, base - 0.35);
+    band(a - 0.012, a + 0.012, 4.83, base - 0.35, 0.365, cornice, 0.34);
+  }
+  band(0, w, 4.46, 4.57, 0.52, cornice);
+  band(0, w, 4.57, 4.83, 0.56, lintel);
+  band(0, w, base - 0.35, base - 0.12, 0.53, precast);
+  band(0, w, base - 0.12, base, 0.72, lintel);
+}
+
+// The short Bank end and the court behind it share the floor lines
+// of the long Freemason elevation. Bring the two corner bays forward
+// and fold the higher parapet around them, behind the stepped cap.
+function bankReturn(mass, bricks, glass, limestone, ring) {
+  const court = face(mass, ring[10], ring[11]);
+  const street = face(mass, ring[11], ring[12]);
+  const end = face(mass, street.point(-0.35), ring[12]);
+  bankReturnBase(mass, glass, limestone, court, 5);
+  bankReturnBase(mass, glass, limestone, end, 2);
+
+  const bay = (wall, l, r, count, corner) => {
+    const { point, band, rect } = wall;
+    const depth = corner ? 0.61 : 0.19;
+    const plane = face(mass, point(l, depth), point(r, depth));
+    // Solid backing and pitched stone sill courses sit clear of the
+    // stock window bands. Only the new reveals face the courtyard.
+    band(l, r, base, shoulder, depth, FRONTAGE.stationBrick);
+    band(l, r, shoulder, eaves, depth, precast);
+    avenueWindows(bricks, limestone, glass, plane, count, 1.08);
+    const cap = eaves + (corner ? 1.07 : 0.51);
+    const front = depth + 0.37;
+    band(l, r, eaves, cap, front, precast, -0.53);
+    band(l, r, eaves + 0.04, cap, -0.53, roofs[1], -0.6);
+    band(l, r, cap - 0.45, cap - 0.31, front + 0.12, cornice);
+    const edge = d => rect(l - d, r + d, front + d, -0.47);
+    mass.loft(edge(0.07), edge(0.29), cap - 0.31, cap - 0.12, precast, { soffit: true });
+    band(l - 0.34, r + 0.34, cap - 0.12, cap + 0.09, front + 0.34, lintel, -0.54);
+    band(l - 0.12, r + 0.12, cap + 0.09, cap + 0.16, front + 0.12, roofs[1], -0.63);
+  };
+  const step = court.length * 2 / 3;
+  bay(court, 0, step, 4, false);
+  bay(court, step, court.length, 2, true);
+  bay(street, -0.98, street.length, 2, true);
+
+  // Close the short perpendicular cheeks where the brick steps out.
+  // The wide belt supports the overhang above the narrower shop base.
+  for (const [wall, x, depth] of [[court, step, 0.56], [street, street.length, 0]]) {
+    const a = wall.point(x, depth), b = wall.point(x, 0.98);
+    const side = wall === court ? face(mass, a, b) : face(mass, b, a);
+    brickFace(bricks, side.point(0), side.point(side.length), shoulder,
+      FRONTAGE.stationBrick, base, { scale: 1, rise: base });
+    brickFace(limestone, side.point(0), side.point(side.length), eaves,
+      lintel, shoulder, { scale: 6, rise: shoulder });
+  }
+  for (const [wall, l, r] of [[court, step, court.length], [street, -0.98, street.length]]) {
+    mass.loft(wall.rect(l, r, 0.72, 0), wall.rect(l, r, 1.04, 0), base - 0.28, base - 0.08,
+      precast, { soffit: true });
+    wall.band(l, r, base - 0.08, base + 0.04, 1.09, lintel, 0.63);
+  }
+}
+
 // Project the middle stack into each court. Carry the pale cheek walls
 // above the membrane and wrap the roof edge around the two returns.
 export function stationCourts(mass, bricks, glass, limestone, ring) {
+  bankReturn(mass, bricks, glass, limestone, ring);
   const render = { cladding: FRONTAGE.churchGold };
   for (const i of [1, 5]) {
     const corners = ring.slice(i, i + 4);
@@ -960,7 +1044,8 @@ export function stationFront(mass, glass, f, edge, limestone, bricks) {
   }
   greenElevation(mass, glass, f, edge, limestone);
   // Set the stair overruns behind the parapet, inside the two wings.
-  overruns(band, edge === 14 ? [24] : [w / 2]);
+  if (edge === 12) bankRoofVent(mass, f, w / 2, eaves);
+  else overruns(band, edge === 14 ? [24] : [w / 2]);
 }
 
 // On Bank only two storeys of brick separate the stone plinth and
@@ -1333,22 +1418,21 @@ export function bankWing(mass, bricks, { ring }, glass, decks, limestone) {
     band(-0.19, w + 0.19, bankRoof, bankRoof + 0.08, 0.19, lintel, -0.3);
   });
   bankStair(mass, glass, decks, front, drive + 5.57, base, bankRise, soffit, bankRoof + 2.5);
-  bankRoofVent(mass, back);
+  bankRoofVent(mass, back, back.length - 8.5, bankRoof);
 }
 
 // Stepped flashing and louvred cheeks on the low roof upstand.
-function bankRoofVent(mass, back) {
-  const x = back.length - 8.5;
+function bankRoofVent(mass, back, x, roof) {
   const cap = back.rect(x - 3, x + 3, -6, -9.15);
-  mass.block(cap, { base: bankRoof, top: bankRoof + 1.35, tone: precast });
+  mass.block(cap, { base: roof, top: roof + 1.35, tone: precast });
   around(mass, cap, ({ length, band }) => {
-    band(0, length, bankRoof, bankRoof + 0.21, 0.1, roofs[1]);
-    band(0.36, length - 0.36, bankRoof + 0.42, bankRoof + 1.14, 0.04, recess);
+    band(0, length, roof, roof + 0.21, 0.1, roofs[1]);
+    band(0.36, length - 0.36, roof + 0.42, roof + 1.14, 0.04, recess);
     for (let i = 0; i < 5; i++) {
-      const y = bankRoof + 0.46 + i * 0.14;
+      const y = roof + 0.46 + i * 0.14;
       band(0.36, length - 0.36, y, y + 0.06, 0.115, silver, 0.035);
     }
-    band(-0.14, length + 0.14, bankRoof + 1.35, bankRoof + 1.52, 0.14, roofs[0], -0.32);
+    band(-0.14, length + 0.14, roof + 1.35, roof + 1.52, 0.14, roofs[0], -0.32);
   });
-  back.band(x - 2.72, x + 2.72, bankRoof + 1.35, bankRoof + 1.44, -6.28, roofs[1], -8.87);
+  back.band(x - 2.72, x + 2.72, roof + 1.35, roof + 1.44, -6.28, roofs[1], -8.87);
 }
