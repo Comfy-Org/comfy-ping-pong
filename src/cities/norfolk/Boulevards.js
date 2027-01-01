@@ -738,6 +738,7 @@ export function boulevards(plan, plaza) {
     if (road.id === 1304464018) continue;
     // YoungWalks fits both Olney crossings to the skewed curb lines.
     if (road.id === 1304456980 || road.id === 1304458828 || road.id === 1304458829) continue;
+    if (road.id === 611709211) continue; // Plume and Atlantic loop fitted to the gutters in AtlanticStreet
     if (road.id === 611704391) continue; // Plume ladder cut to both gutters in AtlanticStreet
     if (road.id === 611704390 || road.id === 1158057042) continue; // Bank and Plume refuge in AtlanticStreet
     // WatersideDrive splits the ladders at the two refuge islands.

@@ -621,44 +621,102 @@ function plumeCorner(mass, glass, bricks, decks, ring) {
   cornerTerrace(mass, bricks, decks, ring);
 }
 
+// The low hall turns towards the library, under a continuous pale fascia.
+// The block aerial shows the clipped corner and dark roof below the green
+// terrace next door. https://ctycms.com/va-norfolk/docs/120-atlantic-st-flyer.pdf
+function hallOutline(ring, cut) {
+  const [back, south, corner, east] = ring;
+  return [back, south, edgeFrame(corner, south).point(cut), edgeFrame(corner, east).point(cut), east];
+}
+
+// Use the same angled sill for the doors and the paving across the corner.
+export function hallEntry(ring) {
+  const [, , a, b] = hallOutline(ring, 2.56);
+  const { length, point } = edgeFrame(a, b);
+  return [a, point(0.49, -0.94), point(length - 0.49, -0.94), b];
+}
+
+function hallRoof(mass, bricks, decks, ring) {
+  const edge = hallOutline(ring, 1.52);
+  const [x, z] = ring[0].map((v, i) => (v + ring[2][i]) / 2);
+  const rim = k => edge.map(([u, v]) => [x + k * (u - x), z + k * (v - z)]);
+  const fascia = rim(1.027), inner = rim(0.977);
+  mass.block(edge, { base: 3.46, top: 3.64, tone: t.bronze, edges: false, soffit: true });
+  mass.loft(edge, fascia, 3.64, 3.83, t.cornice);
+  mass.block(fascia, { base: 3.83, top: 4.6, tone: t.precast, edges: false });
+  mass.block(fascia, { base: 4.6, top: 5.14, tone: t.precast, holes: [inner.slice().reverse()], edges: false });
+  around(mass, fascia, ({ point, length }, i) => {
+    if (!i) return;
+    brickFace(bricks, point(0), point(length), 5.14, t.masonry[3], 3.83, { rise: 3.83 });
+  });
+  mass.block(rim(1.038), { base: 5.14, top: 5.28, tone: t.lintel,
+    holes: [rim(0.969).reverse()], edges: false, soffit: true });
+  roofSheets(decks, inner, 4.63, 3, 0.32);
+
+  // Two low plant housings against the taller party wall.
+  const { rect, band } = face(mass, ring[0], ring[1]);
+  for (const l of [3.7, 6.32]) {
+    const r = l + 2.21;
+    band(l - 0.13, r + 0.13, 4.6, 4.86, -1.49, t.recess, -4.85);
+    band(l, r, 4.86, 5.54, -1.62, t.roofs[1], -4.72);
+    band(l - 0.05, r + 0.05, 5.54, 5.64, -1.57, t.cornice, -4.77);
+    for (let j = 0; j < 2; j++) {
+      const lip = -1.79 - j * 1.51;
+      const grille = rect(l + 0.15, r - 0.15, lip, lip - 1.25);
+      mass.block(grille, { base: 5.64, top: 5.67, tone: t.slate, roof: t.recess, edges: false });
+    }
+  }
+}
+
 // Plume steps down from the red brick Atlantic building to the low
 // postal hall, then back up to the pale paired windows at Bank.
 export function plumeRow(mass, glass, bricks, decks, { id, ring }) {
   if (id === 833942974) return atlanticBuilding(mass, glass, bricks, decks, ring);
   if (id === 407401973) return plumeCorner(mass, glass, bricks, decks, ring);
-  const top = 7.92, tone = t.masonry[1];
-  mass.block(ring, { top, tone, roof: t.roofs[1], edges: false });
-  roofSheets(decks, ring, top + 0.034, 1);
-  around(mass, ring, (f, i) => {
-    const { length: w, band, point } = f;
-    if (w < 2) return;
-    brickFace(bricks, point(0), point(w), top, tone);
-    const front = i === 2;
-    const count = front ? 5 : 4;
-    const pitch = (w - 1.6) / count;
-    const entrance = front ? Math.floor(count / 2) : -1;
-    if (front) {
-      const centre = 0.8 + (entrance + 0.5) * pitch;
-      band(0, centre - 1.07, 0, 0.49, 0.09, t.cornice);
-      band(centre + 1.07, w, 0, 0.49, 0.09, t.cornice);
-    } else band(0, w, 0, 0.49, 0.09, t.cornice);
-    band(-0.12, w + 0.12, top, top + 0.44, 0.12, tone, -0.34);
-    band(-0.18, w + 0.18, top + 0.44, top + 0.55, 0.18, t.cornice, -0.39);
-    if (i === 0) return;
-    // A deep stone cornice bridges the tall, dark entrance bays.
-    for (let j = 0; j < count; j++) {
-      const x = 0.8 + (j + 0.5) * pitch;
-      const door = j === entrance;
-      lights(glass, f, x - 1.13, x + 1.13, door ? 0.04 : 0.8, 5.67, 2, t.bronze, j);
-      if (door) doors(f, x, 1.08, t.bronze, 3.03);
-      band(x - 1.14, x + 1.14, 3.14, 3.31, 0.14, t.bronze);
+  const wall = [], tone = t.masonry[3];
+  around(mass, hallOutline(ring, 2.56), ({ length: w, point, band }, i) => {
+    wall.push(point(0));
+    if (!i) return;
+    if (i === 2) {
+      const [a, b, c, d] = hallEntry(ring);
+      wall.push(b, c);
+      for (const [start, end] of [[a, b], [c, d]]) {
+        const cheek = face(mass, start, end);
+        lights(glass, cheek, 0, cheek.length, 0.29, 3.46, 1, t.bronze);
+        cheek.band(0, cheek.length, 0, 0.29, 0.09, t.cornice);
+      }
+      const entry = face(mass, b, c), mid = entry.length / 2;
+      lights(glass, entry, 0, entry.length, 0.03, 2.52, 2, t.bronze);
+      doors(entry, mid, mid - 0.06, t.bronze, 2.52);
+      lights(glass, entry, 0, entry.length, 2.61, 3.46, 2, t.bronze);
+      return;
     }
-    for (let j = 0; j <= count; j++) {
-      const x = 0.8 + j * pitch;
-      band(x - 0.4, x + 0.4, 0.12, 6.29, 0.24, t.precast, -0.05);
-      band(x - 0.51, x + 0.51, 5.96, 6.31, 0.33, t.lintel);
+    // The broad street windows sit back behind the masonry returns.
+    // Only the high lights continue down the narrow service alley.
+    const alley = i === 4, bays = alley ? 3 : i === 1 ? 3 : 4;
+    const pier = alley ? 1.54 : 0.62, pitch = (w - pier) / bays;
+    const sill = alley ? 2.18 : 0.49, depth = alley ? -0.24 : -0.48;
+    const brick = (l, r) => brickFace(bricks, point(l), point(r), 3.46, tone, 0.22, { offset: l, rise: 0.22 });
+    for (let j = 0; j <= bays; j++) {
+      const start = j * pitch, l = start + pier, r = start + pitch;
+      brick(start, l);
+      band(start, l, 0, 0.22, 0.056, t.cornice);
+      if (j === bays) break;
+      const a = point(l, depth), b = point(r, depth);
+      wall.push(point(l), a, b, point(r));
+      brickFace(bricks, point(l), a, 3.46, tone, 0.22, { offset: l, rise: 0.22 });
+      brickFace(bricks, b, point(r), 3.46, tone, 0.22, { offset: r + depth, rise: 0.22 });
+      band(l, r, 0, sill - 0.12, -0.064, alley ? tone : t.slate, depth);
+      if (alley) brickFace(bricks, point(l, -0.064), point(r, -0.064), sill - 0.12, tone);
+      band(l, r, sill - 0.12, sill, 0.04, t.cornice, depth);
+      const bay = face(mass, a, b);
+      if (!alley) {
+        lights(glass, bay, 0, bay.length, sill, 2.52, 3, t.bronze, j);
+        bay.band(0, bay.length, 2.52, 2.61, 0.14, t.bronze);
+      }
+      lights(glass, bay, 0, bay.length, alley ? sill : 2.61, 3.46, 3, t.bronze, j);
     }
-    band(-0.25, w + 0.25, 6.26, 7.09, 0.26, t.precast);
-    band(-0.49, w + 0.49, 7.09, 7.38, 0.5, t.lintel);
   });
+  mass.block(wall, { top: 3.46, tone, edges: false });
+  hallRoof(mass, bricks, decks, ring);
 }

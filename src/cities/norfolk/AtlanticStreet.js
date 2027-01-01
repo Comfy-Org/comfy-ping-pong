@@ -4,7 +4,8 @@ import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { plumeAprons, plumeDrives } from './landmarks/MainDecks.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { fountainFrame, fountainId } from './landmarks/FountainPark.js';
-import { atlanticEntry, plumeDoor, towerEntry } from './landmarks/MainStreetTower.js';
+import { FRONTAGE } from './materials.js';
+import { atlanticEntry, hallEntry, plumeDoor, towerEntry } from './landmarks/MainStreetTower.js';
 import { banks, panels } from './props/WalkRuns.js';
 
 const plume = 81975320, atlantic = 807445342, bankSouth = 20587030;
@@ -287,6 +288,43 @@ function storefrontWalk({ walks, landings }, ring, start, corner) {
   arcadeFlags(landings, outer, inner, edgeFrame(outer(0), inner(0)).length, mouthLine.length, 4);
 }
 
+// A single dropped corner serves both legs of the crossing. Ease the
+// Atlantic gutter round to Plume and fan the flags towards the cut entrance.
+function hallLanding(mass, kerbs, asphalt, walks, p, half, ring) {
+  const [a, b, c, d] = hallEntry(ring);
+  const mouth = edgeFrame(a, d), sill = edgeFrame(b, c);
+  const start = east[1], tangent = p(-3.55, -half), end = p(2.16, -half);
+  const arc = Array.from({ length: 9 }, (_, j) => {
+    const u = j / 8, v = 1 - u;
+    return start.map((x, i) => v ** 3 * x + 3 * u * v * tangent[i] + u ** 3 * end[i]);
+  });
+  asphalt.shape([tangent, ...arc]);
+  kerbs.ribbon(arc, 0.58, false);
+
+  // Keep the crossing noses flush. Cut the paving on radii so a full
+  // course meets the angled jambs without leaving slivers at the sill.
+  const middle = arc.map((_, i) => mouth.point(mouth.length / 2 + (i - 4) * 0.78, 2.38));
+  const line = f => Array.from({ length: 9 }, (_, j) => f.point(f.length * j / 8));
+  walks.shape([...arc, middle[8], d, c, b, a, middle[0]]);
+  const flags = (from, to, stride, tone) => {
+    for (let j = 0; j < 8; j += stride) {
+      const tile = [from[j], from[j + stride], to[j + stride], to[j]];
+      const inset = tile.map(([x, z], k) => {
+        const [u, v] = tile[(k + 2) % 4];
+        return [x + (u - x) * 0.009, z + (v - z) * 0.009];
+      });
+      mass.loft(tile, inset, 0.002, 0.017, tone, { cap: true });
+    }
+  };
+  const lip = arc.map((pt, j) => pt.map((x, k) => x + (middle[j][k] - x) * 0.15));
+  flags(arc, lip, 1, FRONTAGE.cornice);
+  const joint = lip.map((pt, j) => pt.map((x, k) => (x + middle[j][k]) / 2));
+  flags(lip, joint, 1, FRONTAGE.precast);
+  flags(joint, middle, 1, FRONTAGE.precast);
+  flags(middle, line(mouth), 2, FRONTAGE.precast);
+  flags(line(mouth), line(sill), 2, FRONTAGE.cornice);
+}
+
 // Measure the Plume return in the street frame. The surveyed crossing
 // is oblique, so its stripes and landing ends are cut on the gutter
 // line. The Bank ladder starts immediately beyond the curved stones.
@@ -322,6 +360,7 @@ function plumeCornerWalk({ roads, paths, buildings }, avenues, mass, kerbs, asph
     kerbs.ribbon(line, 0.62, false);
     banks(mass, borders, line, 0, [-1]);
   };
+  hallLanding(mass, kerbs, asphalt, walks, p, half, buildings.find(b => b.id === 833942973).ring);
   curb([p(2.16, -half), p(21.57, -half)]);
   curb([p(25.41, -half), left]);
   curb([right, ...turn, bankEnd]);
@@ -339,6 +378,23 @@ function plumeCornerWalk({ roads, paths, buildings }, avenues, mass, kerbs, asph
   };
   // The through walk remains continuous between the two ramps.
   const centre = -6.67, inside = centre - 1.2, outside = centre + 1.2;
+  // Each side of the mapped loop is split at the road centreline. Paint
+  // a single ladder between the gutters and fan the ramps to the sidewalk
+  // nodes. The stone landing above takes both ends at the hall.
+  const loop = paths.find(path => path.id === 611709211);
+  const [library, , hall, , green, , station] = loop.pts;
+  const ladder = (a, b, start, end, toHall = false) => {
+    const { point, length } = edgeFrame(a, b);
+    paintLadder(crossingBed, bars, point, loop.width, start, end);
+    apron(d => point(0, d), d => point(start, d), loop.width, 3);
+    if (!toHall) apron(d => point(end, d), d => point(length, d), loop.width, 3);
+  };
+  ladder(station, green, 2.4, 9.41);
+  ladder(station, library, 4.36, 11.59);
+  ladder(library, hall, 1.83, 9.34, true);
+  paintLadder(crossingBed, bars, (t, d) => p(d, t), loop.width, -half, half);
+  apron(d => p(d, half), d => p(along(green) + d, out(green)), loop.width, 3);
+
   apron(d => p(along(pts[0]) - d, outside), d => crossing(-half, -d), 2 * radius, 3);
   apron(d => p(along(pts.at(-1)) + d, out(pts.at(-1))), d => crossing(half, d), 2 * radius, 3);
   apron(d => p(46.04, -12.85 + d), d => p(47.55, -12.39 + d), 3.2, 3);
