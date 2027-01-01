@@ -1068,14 +1068,15 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders, crossi
     const t = Math.min(1, Math.max(0, (z - a) / (b - a)));
     return t * t * (3 - 2 * t);
   };
-  // End both gutters on the actual skew of the arch. The centre
-  // island and its paint use the same transverse section as the piers.
+  // End both gutters on the actual skew of the arch. Aim the
+  // island at the centre pier behind the apron.
   const { ring } = building(407402259);
   const gate = edgeFrame(ring[23], ring[0]);
   const [axis, end] = gate.point(9.45);
   const turn = 317.27, nose = 309, radius = 0.4;
+  const crossing = 316.45;
   const sections = [274.96, 283.61, 288, 292, 296, 300, 302,
-    ...Array.from({ length: 14 }, (_, i) => 303 + i), 316.56,
+    ...Array.from({ length: 14 }, (_, i) => 303 + i), crossing, 316.56,
     ...Array.from({ length: 11 }, (_, i) => turn + i * (end - turn) / 10)];
   // Follow the skew of the lawn walk, then fan out in two stages.
   // The east lane clears the rounded planting bed before it widens.
@@ -1093,12 +1094,12 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders, crossi
   // Separate the centre stripes before the rounded nose. Both
   // shoulders then taper to the width of the island inside the arch.
   const split = (side, run) => run.map(z => {
-    if (z === end) return gate.point(9.45 + side * 0.7);
-    const t = ease(z, nose, turn);
+    const t = ease(z, nose, crossing);
     const half = 0.14 + (radius - 0.14) * ease(z, 300, nose) + (0.7 - radius) * t;
     return [17.6 + (axis - 17.6) * t + side * half, z];
   });
-  const island = [...sections.filter(z => z >= nose && z <= turn), end];
+  const paint = sections.slice(1, sections.indexOf(crossing) + 1);
+  const island = paint.filter(z => z >= nose && z < 316).concat(crossing);
   const right = split(1, island), left = split(-1, island);
   const toe = inset => Array.from({ length: 13 }, (_, i) => {
     const a = Math.PI * i / 12, r = radius - inset;
@@ -1111,9 +1112,31 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders, crossi
     mass.loft(bed, section(0.05), 0.15, 0.19, FRONTAGE.lintel, { cap: true });
   };
   stone(toe);
-  const lip = (i, inset) => [[left[i][0] + inset, left[i][1]], [right[i][0] - inset, right[i][1]]];
-  for (let i = 0; i < island.length - 1; i++)
+  // Drop the median to the level of the gallery before the east walk.
+  // The raised part resumes inside the portal, behind the crossing.
+  const lip = (i, inset, trim = 0) => [[left[i][0] + inset, left[i][1] - trim],
+    [right[i][0] - inset, right[i][1] - trim]];
+  const last = island.length - 1;
+  for (let i = 0; i < last - 1; i++)
     stone(d => [...lip(i, d), ...lip(i + 1, d).reverse()]);
+  const ramp = (d, trim) => [...lip(last - 1, d), ...lip(last, d, trim).reverse()];
+  mass.loft(ramp(0.02, 0), ramp(0.05, 1.21), 0, 0.19, FRONTAGE.cornice, { cap: true });
+
+  // Fan a jointed concrete apron between the two flush returns. Use
+  // the very same cuts as the gutters, including the skewed last row.
+  const verge = side => edge(side, 0).filter(([, z]) => z >= crossing);
+  const west = verge(-1), east = verge(1);
+  const courses = [0, west.findIndex(([, z]) => z >= crossing + 2.3), west.length - 1];
+  for (let i = 1; i < courses.length; i++) {
+    const start = courses[i - 1], stop = courses[i];
+    const seam = (col, gap) => west.slice(start, stop + 1).map(([x, z], j) => {
+      const [u, v] = east[start + j], t = col / 6;
+      const joint = j === 0 ? 0.018 : start + j === stop ? -0.018 : 0;
+      return [x + (u - x) * t + gap, z + (v - z) * t + joint];
+    });
+    for (let j = 0; j < 6; j++)
+      walks.shape([...seam(j, 0.016), ...seam(j + 1, -0.016).reverse()]);
+  }
   const asphalt = [];
   for (const side of [-1, 1]) {
     const { arc } = garageReturn(side);
@@ -1140,9 +1163,8 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders, crossi
     sidewalkCurb(mass, stations, 0.31);
     borders.push({ stations, width: 0.31 });
     terraceChannel(walks, stations);
-    const stripe = edge(side, -0.41).slice(1);
-    white.ribbon(stripe, 0.13, false);
-    yellow.ribbon(split(side, sections.slice(1)).map(([x, z]) => [x + side * 0.07, z]), 0.13, false);
+    white.ribbon(edge(side, -0.41).slice(1, paint.length + 1), 0.13, false);
+    yellow.ribbon(split(side, paint).map(([x, z]) => [x + side * 0.07, z]), 0.13, false);
   }
   crossingBed.shape([[asphalt[0][0], 278.1], ...asphalt, [asphalt.at(-1)[0], 278.1]]);
   // Lay the stop line with the zebra, above the curved asphalt mask.
