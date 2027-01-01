@@ -9,19 +9,25 @@ export const drumBrick = masonry[0];
 
 // Recess the paved strips and their iron screens between the brick
 // returns. The adjoining entrance and the continuous walk stay open.
-export function windowCourt(mass, bricks, { length: w, point, rect, band }, depth, scale, screened) {
+export function windowCourt(mass, bricks, { length: w, point, rect, band }, depth, scale, screened, radius) {
   const back = 0.35 - depth;
   if (!screened) {
     // Continue the granite beneath the equipment pads. Line up the
     // joints with the glazing bars, shading the returns at the wall.
     const cuts = [0.13, w / 4, w / 2, w * 0.75, w - 0.13];
+    // Each reveal is straight, but its sill meets the curved walk.
+    // Cut the front points on the same circle as the lobby landings.
+    const setback = Math.sqrt((radius - 0.48) ** 2 - (w / 2) ** 2);
+    const toe = u => Math.sqrt(radius ** 2 - (u - w / 2) ** 2) - setback;
+    const flag = (l, r, d, start) =>
+      [point(l, toe(l) - d), point(r, toe(r) - d), point(r, start), point(l, start)];
     for (let i = 1; i < cuts.length; i++) {
       const l = cuts[i - 1], r = cuts[i];
-      const tile = d => rect(l + d, r - d, 0.46 - d, back);
+      const tile = d => flag(l + d, r - d, d, back);
       mass.loft(tile(0), tile(0.009), 0, 0.023, cornice, { cap: true });
       const left = l + (i === 1 ? 0.116 : 0.009);
       const right = r - (i === 4 ? 0.116 : 0.009);
-      mass.loft(rect(left, right, 0.454, back + 0.085), rect(left, right, 0.453, back + 0.12),
+      mass.loft(flag(left, right, 0.04, back + 0.085), flag(left, right, 0.046, back + 0.12),
         0.023, 0.027, FRONTAGE.precast, { cap: true });
     }
     return;
@@ -254,6 +260,14 @@ function* courtStones(rim) {
 // Follow the same chords as the masonry. Fade the last patch at each
 // wing and leave the full width of the dropped landing free of shade.
 export function courtShade(shadows, at, street) {
+  // Ground the brick piers separately so the pale thresholds
+  // stay visible in the recesses and across the two entries.
+  for (let i = 1; i < 32; i += 2) {
+    const foot = (span, d) => [at(i - span, d), at(i + span, d),
+      at(i + span, -0.29), at(i - span, -0.29)];
+    shadows.patch(0, street, 0, 0, [[foot(0.344, 0.012), 0.52],
+      [foot(0.37, 0.105), 0.19], [foot(0.43, 0.33), 0]], 0.033);
+  }
   const rim = Array.from({ length: 60 }, (_, i) => d => at(i / 3, d));
   for (const { i, strip, stone, flush } of courtStones(rim)) {
     if (i === 38 || i === 45) {
@@ -325,7 +339,27 @@ export function courtEdge(points) {
   return edge;
 }
 
+// A flush cast cover in the service lane, beyond the painted
+// loading margin. Keep the paving at grade through the landing.
+function courtCover(mass, [x, z]) {
+  const ring = r => Array.from({ length: 24 }, (_, i) => {
+    const a = i * Math.PI / 12;
+    return [x + r * Math.cos(a), z + r * Math.sin(a)];
+  });
+  mass.loft(ring(0.54), ring(0.46), 0, 0.009, roofs[1], { cap: true });
+  mass.loft(ring(0.404), ring(0.39), 0.009, 0.016, slate, { cap: true });
+  mass.loft(ring(0.363), ring(0.36), 0.016, 0.018, tires, { cap: true });
+  mass.loft(ring(0.349), ring(0.343), 0.018, 0.021, FRONTAGE.paint[6], { cap: true });
+  for (let i = -4; i <= 4; i++) {
+    const d = i * 0.064, w = Math.sqrt(0.31 ** 2 - d * d);
+    const rib = half => [[x - w, z + d - half], [x + w, z + d - half],
+      [x + w, z + d + half], [x - w, z + d + half]];
+    mass.loft(rib(0.012), rib(0.008), 0.021, 0.025, slate, { cap: true });
+  }
+}
+
 export function courtCurb(mass, rim, yellow) {
+  courtCover(mass, rim[40](4.76));
   // Sweep the painted line back to the curb outside the two drains.
   const line = rim.slice(39, 46).map(at => at(3.12));
   yellow.ribbon([rim[38](2.18), ...line, rim[46](2.18)], 0.105, false);
