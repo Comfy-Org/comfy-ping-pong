@@ -1,6 +1,7 @@
 import { FRONTAGE, leafTints } from '../materials.js';
 import { doors } from './NorthTrim.js';
 import { rainLeader } from './FreemasonJoinery.js';
+import { roofLight } from './Tazewell.js';
 import { roofSheets } from './parts.js';
 import { around, balcony, brickFace, canopy, face, lights, sash, windowBay } from './StreetFront.js';
 import { brickHead, crownBrackets, mansardDormer, mansardSeams, yorkBase, yorkCanopy, yorkWindow } from './BelmontTrim.js';
@@ -64,6 +65,130 @@ function pictureBay(mass, glass, f, l, r, sill, head, seed) {
     if (j === 1) side.panel(w / 2 - 0.03, w / 2 + 0.03, sill, head, lintel, 0.036);
     side.panel(0, w, sill + 0.69, sill + 0.75, lintel, 0.04);
   }
+}
+
+// The district inventory and sketch map show three successive commercial
+// fronts east of the bay house. The aerial shows low roofs behind the
+// cornices. Keep the gates on the existing brick walks in buteStoops.
+function buteDisplay(mass, glass, bricks, f, gate, tone, floors, head) {
+  const { point, band, length: w } = f;
+  const l = gate - 0.96, r = gate + 0.96;
+  const a = gate < w / 2 ? r + 0.39 : 0.39, b = gate < w / 2 ? w - 0.39 : l - 0.39;
+  const depth = 0.69;
+  const door = face(mass, point(l, -depth), point(r, -depth));
+  entry(glass, door, 0.96, 1.82, head, bronze);
+  // A flush apron runs all the way to the stone key at the old stair foot.
+  band(l, r, 0, 0.054, floors === 1 ? 1.2 : 1.42, precast, -depth);
+  for (const d of [0, 0.71]) band(l, r, 0.054, 0.057, d + 0.012, cornice, d - 0.012);
+  for (const x of [l, r]) {
+    band(x - 0.092, x + 0.092, 0, head, 0.093, lintel, -0.095);
+    band(x - 0.122, x + 0.122, 0, 0.29, 0.135, cornice);
+    band(x - 0.073, x + 0.073, 1.65, 2.13, 0.16, bronze, 0.09);
+    band(x - 0.053, x + 0.053, 1.73, 2.05, 0.205, FRONTAGE.shop, 0.16);
+  }
+  const display = face(mass, point(a, -0.27), point(b, -0.27));
+  const span = b - a;
+  lights(glass, display, 0, span, 0.58, head, Math.round(span), slate);
+  shopLight(display, span / 2, span, 0.58, head, true, { panels: false });
+  band(a, b, 0, 0.58, 0, tone, -0.27);
+  brickFace(bricks, point(a), point(b), 0.58, tone, 0, {});
+  band(a - 0.065, b + 0.065, 0.47, 0.58, 0.103, precast, -0.27);
+  const jamb = (start, end) => {
+    brickFace(bricks, point(start), point(end), head, tone, 0, { offset: -end });
+    band(start, end, 0, 0.29, 0.073, cornice);
+  };
+  const [first, second] = l < a ? [[l, r, depth], [a, b, 0.27]] : [[a, b, 0.27], [l, r, depth]];
+  jamb(0, first[0]);
+  jamb(first[1], second[0]);
+  jamb(second[1], w);
+  band(0, w, head, head + 0.15, 0.16, precast);
+  if (floors === 1) {
+    // The low frontage has a pediment over the entrance alone.
+    plantedCurbs(mass, f, gate, [[a + 0.04, b - 0.04]]);
+    const section = (half, d) => f.rect(gate - half, gate + half, d, 0);
+    band(l - 0.23, r + 0.23, head, 3.18, 0.35, lintel);
+    mass.loft(section(1.16, 0.24), section(0.025, 0.24), 3.18, 3.76, lintel, { cap: true });
+    mass.loft(section(0.83, 0.26), section(0.025, 0.26), 3.25, 3.65, cornice);
+    for (const s of [-1, 1]) {
+      const u = gate + s * 1.2;
+      mass.loft(f.rect(u - 0.112, u + 0.112, 0.33, 0), section(0.112, 0.33),
+        3.14, 3.76, lintel, { cap: true });
+    }
+  } else {
+    canopy(mass, f, a - 0.12, b + 0.12, 2.81, 3.17, 0.94, floors === 2 ? patina : slate);
+    band(l - 0.18, r + 0.18, head, 3.13, 0.85, bronze);
+  }
+  const opening = (start, end, d) => [point(start), point(start, -d), point(end, -d), point(end)];
+  return [...opening(...first), ...opening(...second)];
+}
+
+export function buteRow(mass, bricks, glass, decks, ring, front, rear, gate, floors, tone) {
+  const head = 2.97, top = [4.08, 7.28, 10.24][floors - 1];
+  const f = face(mass, ring[front], ring[front + 1]);
+  const cuts = buteDisplay(mass, glass, bricks, f, gate, tone, floors, head);
+  // The service lane flares at the shared corner. Splay the low shop
+  // and recess the next loading bay below the original roof outlines.
+  const back = face(mass, ring[rear], ring[rear + 1]);
+  const lower = ring.slice();
+  if (floors === 1) lower[rear] = back.point(1.47);
+  if (floors === 2) {
+    lower[rear] = face(mass, ring[rear], ring[rear - 1]).point(1.43);
+    lower[rear + 1] = face(mass, ring[rear + 1], ring[rear + 2]).point(1.43);
+  }
+  const outline = [...lower.slice(0, front + 1), ...cuts, ...lower.slice(front + 1)];
+  mass.block(outline, { top: head, tone, edges: false });
+  mass.block(ring, { base: head, top, tone, roof: FRONTAGE.roofs[1], soffit: true, edges: false });
+  roofSheets(decks, ring, top + 0.024, front);
+  // Borrow light from above in the deep, windowless middle of each lot.
+  if (floors < 3) {
+    const d = floors === 1 ? -12 : -7;
+    roofLight(mass, face(mass, f.point(0, d), f.point(f.length, d)), f.length / 2, top);
+  }
+  const vent = back.length * 0.64;
+  back.band(vent - 0.68, vent + 0.68, top, top + 0.24, -2.07, slate, -3.54);
+  back.band(vent - 0.56, vent + 0.56, top + 0.24, top + 0.62, -2.19, recess, -3.42);
+  for (const y of [0.32, 0.46, 0.6]) {
+    back.band(vent - 0.63, vent + 0.63, top + y, top + y + 0.055, -2.12, silver, -3.49);
+  }
+  around(mass, ring, (wall, i) => {
+    const { length: w, band } = wall;
+    const next = (i + 1) % ring.length;
+    const splayed = ring[i] !== lower[i] || ring[next] !== lower[next];
+    if (splayed) brickFace(bricks, lower[i], lower[next], head, tone, 0, {});
+    const base = i === front || splayed ? head : 0;
+    brickFace(bricks, ring[i], ring[next], top, tone, base, { rise: base });
+    band(0, w, top, top + 0.24, 0, tone, -0.23);
+    band(0, w, top + 0.24, top + 0.31, 0.045, precast, -0.27);
+    if (i === front) {
+      band(0, w, top - 0.15, top, 0.23, lintel);
+      band(0, w, top - 0.22, top - 0.15, 0.14, cornice);
+      if (floors === 2) {
+        for (let j = 0; j < 3; j++) shopSash(glass, wall, (j + 0.5) * w / 3, 1.97, 3.56, j);
+      } else if (floors === 3) {
+        for (const y of [4.03, 7.21]) {
+          pictureBay(mass, glass, wall, 2.84, w - 0.49, y, y + 2.08, 1);
+          sash(glass, wall, gate, 1.26, y, y + 2.08, 2);
+        }
+      }
+      return;
+    }
+    // Leave the party walls blind. Light the exposed east return and
+    // the short ends facing the service lane, including the stepped ell.
+    if (i !== rear && !(floors === 3 && i === 1)) return;
+    const bays = i === rear ? 2 : 4;
+    for (let k = 0; k < floors; k++) {
+      const end = !k && splayed ? face(mass, lower[i], lower[next]) : wall;
+      for (let j = 0; j < bays; j++) {
+        const x = (j + 0.5) * end.length / bays, y = k * 3.18;
+        if (i === rear && !k && !j) entry(glass, end, x, 1.83, 2.45, slate);
+        else {
+          sash(glass, end, x, 1.29, y + 1.02, y + 2.67, j + k);
+          end.band(x - 0.77, x + 0.77, y + 0.92, y + 1.02, 0.17, precast);
+        }
+      }
+    }
+    if (i === rear && floors !== 2) rainLeader(mass, wall, w - 0.25, top, 0.13, bronze);
+  });
 }
 
 function plantedCurbs(mass, { band, point }, x, spans) {
