@@ -665,34 +665,14 @@ function galleryLouvres(mass, f, centre, half) {
   f.band(centre - 0.12, centre + 0.12, base, spring + rise, 0.89, FRONTAGE.patina, 0.63);
 }
 
-// The chamfered stone balcony projects past the brick and the
-// louvres. Keep the angle of each return parallel through the drip,
-// recessed fascia and coping. All three arches remain open below.
-function balconyEdge(mass, f, bay) {
-  const { cornice, lintel, precast, bronze } = FRONTAGE;
-  const l = bay, r = 5 * bay;
-  const trim = d => {
-    const cut = 1.42 - (Math.SQRT2 - 1) * d;
-    return [f.point(l - d, 0), f.point(l - d, 2.24 - cut),
-      f.point(l + cut, 2.24 + d), f.point(r - cut, 2.24 + d),
-      f.point(r + d, 2.24 - cut), f.point(r + d, 0)];
-  };
-  mass.loft(trim(0.06), trim(0.29), 10.21, 10.39, cornice, { soffit: true });
-  mass.loft(trim(0.29), trim(0.29), 10.39, 10.54, lintel, { cap: true });
-  mass.loft(trim(0.21), trim(0.21), 10.54, 10.82, precast);
-  mass.loft(trim(0.31), trim(0.37), 10.82, 11.19, lintel, { soffit: true });
-  mass.loft(trim(0.37), trim(0.37), 11.19, 11.29, bronze, { cap: true });
-}
-
 // The terrace bears on three shallow arches. Carry the stone courses
 // directly around their heads, leaving daylight under the balcony.
 function cinemaFrontage(mass, ring) {
   const f = face(mass, ring[25], ring[26]);
-  const { band, rect, panel, length } = f;
+  const { band, rect, length } = f;
   const { recess, silver, patina, lintel, precast, cornice, slate } = FRONTAGE;
   const bay = length / 6, mid = length / 2;
   galleryLouvres(mass, f, length - bay / 2, bay / 2 - 0.58);
-  balconyEdge(mass, f, bay);
   const openings = terraceOpenings(bay);
   for (const { l, r } of openings) {
     const x = (l + r) / 2, half = (r - l) / 2;
@@ -707,41 +687,6 @@ function cinemaFrontage(mass, ring) {
       3.72, 3.94, cornice, { soffit: true });
     band(x - 0.47, x + 0.47, 3.94, 4.12, 2.51, precast, 2.2);
     band(x - 0.055, x + 0.055, 4.12, 5.62, 2.46, lintel, 2.22);
-  }
-
-  for (const side of [-1, 1]) {
-    // Frame the existing angled louvres with stone returns. Leave
-    // daylight between the slats and the dark opening behind them.
-    const x = mid + side * (2 * bay - 5.46);
-    for (const jamb of [x - 3.14, x + 3.14]) {
-      band(jamb - 0.12, jamb + 0.12, 6.68, 10.28, 2.54, precast, 2.28);
-    }
-    band(x - 3.38, x + 3.38, 6.49, 6.77, 2.63, lintel, 2.22);
-    band(x - 3.38, x + 3.38, 10.05, 10.25, 2.57, lintel, 2.24);
-
-    // Deep glazed bays behind the balustrade. Align each pair with
-    // the three existing stone supports and return the sills into them.
-    const a = mid + side * 5.72, b = mid + side * 2 * bay;
-    const l = Math.min(a, b), r = Math.max(a, b), pitch = (r - l) / 2;
-    for (let j = 0; j < 2; j++) {
-      const left = l + j * pitch + (j ? 0.28 : 0.62);
-      const right = l + (j + 1) * pitch - (j ? 0.62 : 0.28);
-      band(left, right, 11.26, 12.04, -0.77, cornice, -3.47);
-      band(left, right, 12.04, 12.25, -0.58, lintel, -3.47);
-      band(left, right, 12.25, 16.63, -1.27, patina, -3.47);
-      const width = (right - left) / 3;
-      for (let k = 0; k < 3; k++) {
-        const u = left + k * width;
-        panel(u + 0.06, u + width - 0.06, 12.34, 15.56, slate, -1.24, FRONTAGE.windows[3]);
-        panel(u + 0.06, u + width - 0.06, 15.74, 16.56, FRONTAGE.windows[1], -1.24, recess);
-      }
-      band(left, right, 16.63, 17.03, -0.87, precast, -3.47);
-    }
-    // Raised stone end piers tie the stepped attic into the loggia.
-    for (const u of [l + 0.42, r - 0.42]) {
-      band(u - 0.42, u + 0.42, 17.97, 20.5, -0.13, precast, -1.52);
-      band(u - 0.51, u + 0.51, 20.5, 20.68, 0, lintel, -1.63);
-    }
   }
 
   // Lift the clerestory above the ridge. Keep its four glazed faces
@@ -894,15 +839,18 @@ function terraceCurb({ walks, borders, landings, white }, kerbs, roadway, mass, 
     return bendX + approachSlope * dz + (grade - approachSlope) * (dz + radius) ** 2 / (4 * radius);
   };
   const { ring } = building(407402658);
-  const entryZ = (ring[25][1] + ring[26][1]) / 2;
+  const wall = edgeFrame(ring[25], ring[26]);
+  const { l, r } = terraceOpenings(wall.length / 6)[1];
+  const entryZ = wall.point((l + r) / 2)[1], clear = (r - l) / 2 - 0.8;
+  const returnLength = 6;
   const verge = z => {
     // Widen the footway where the arcade bends around the trees.
     // Bring the curb back to the lane tangent at the service return.
     const t = Math.min(1, Math.max(0, (z - 328) / 16), Math.max(0, (379 - z) / 14));
     // Widen the carriageway at the centre arch, returning to the
     // original tangent on either side of the two planted strips.
-    const lane = Math.min(1, Math.max(0, (Math.abs(z - entryZ) - 3) / 6));
-    return tangent(z) + 0.23 * (1 + Math.cos(Math.PI * lane))
+    const lane = Math.min(1, Math.max(0, (Math.abs(z - entryZ) - clear) / returnLength));
+    return tangent(z) + 0.35 * (1 + Math.cos(Math.PI * lane))
       + 0.13 * (1 - Math.cos(Math.PI * t));
   };
   const sill = z => walk(z) - depth;
@@ -921,10 +869,13 @@ function terraceCurb({ walks, borders, landings, white }, kerbs, roadway, mass, 
   const taper = start => Array.from({ length: 9 }, (_, i) => station(start + 2 * i));
   const upper = [station(282.36), station(284.3), station(bendZ - radius), station(324), station(326),
     ...taper(328), ...turn(-1).reverse()];
-  const lower = [...turn(1), station(361), station(363),
-    ...taper(365), ...Array.from({ length: 13 }, (_, i) => station(entryZ - 9 + 1.5 * i)),
-    station(404.3), station(408.16)];
-  const gutter = [...upper, ...lower];
+  // The centre arch has its own dropped landing. Sample both
+  // shoulders right up to the tangent where the level stones begin.
+  const shoulder = side => Array.from({ length: 9 }, (_, i) =>
+    station(entryZ + side * (clear + returnLength * i / 8)));
+  const middle = [...turn(1), station(361), station(363), ...taper(365), ...shoulder(-1).reverse()];
+  const lower = [...shoulder(1), station(404.3), station(408.16)];
+  const gutter = [...upper, ...middle, ...lower];
   const lip = gutter.map(at => at(0));
   const lane = lip.map(([x, z]) => [(Math.abs(z - apronZ) <= half + flare ? verge(z) : x) - 1.15, z]);
   roadway.shape([...lip, ...lane.reverse()]);
@@ -932,8 +883,8 @@ function terraceCurb({ walks, borders, landings, white }, kerbs, roadway, mass, 
   kerbs.ribbon(lip, 0.54, false);
   // The two end stones drop before the flags. Carry the channel
   // across the opening but leave out the curb, brick edge and paint.
-  for (const run of [upper, lower]) {
-    sidewalkCurb(mass, run, 0.3, true, run === upper);
+  for (const run of [upper, middle, lower]) {
+    sidewalkCurb(mass, run, 0.3, true, run !== lower);
     borders.push({ stations: run, width: 0.3 });
     white.ribbon(run.map(at => at(-0.41)), 0.14, false);
   }
@@ -943,20 +894,21 @@ function terraceCurb({ walks, borders, landings, white }, kerbs, roadway, mass, 
   };
   walks.shape([apron(0, -half), apron(depth, -half), apron(depth, half), apron(0, half)]);
   landings.push({ length: depth, width: 2 * half, files: 5, at: apron });
-  cinemaVerge({ walks, landings }, turf, curb, entryZ);
+  flushCurb(mass, [lower[0], middle.at(-1)]);
+  cinemaVerge({ walks, landings }, turf, curb, entryZ, clear);
   return lip.at(-1);
 }
 
-function cinemaVerge({ walks, landings }, turf, curb, entryZ) {
+function cinemaVerge({ walks, landings }, turf, curb, entryZ, clear) {
   // A flush fan between the granite border and the through walk.
   // Split where the walk changes direction so the last file cannot
   // overlap the walking surface on the way to the service entrance.
   const split = arcadeAxis[2][1];
-  for (const [a, b] of [[entryZ - 3, split], [split, entryZ + 3]]) {
+  for (const [a, b] of [[entryZ - clear, split], [split, entryZ + clear]]) {
     const length = b - a, mid = (a + b) / 2;
-    const width = arcadeCentre(mid) - 1.2 - curb(mid) - 0.52;
+    const width = arcadeCentre(mid) - 1.2 - curb(mid) - 0.3;
     const at = (t, d) => {
-      const z = a + t, l = curb(z) + 0.52, r = arcadeCentre(z) - 1.2;
+      const z = a + t, l = curb(z) + 0.3, r = arcadeCentre(z) - 1.2;
       return [l + (r - l) * (d / width + 0.5), z];
     };
     landings.push({ at, length, width, files: 1 });
@@ -964,14 +916,17 @@ function cinemaVerge({ walks, landings }, turf, curb, entryZ) {
   }
   // Round the ends of the grass strips within the leftover brick,
   // leaving a clear approach from the curb opposite the centre doors.
-  for (const [a, b] of [[376, entryZ - 4], [entryZ + 4, 406.5]]) {
+  for (const [a, b] of [[376, entryZ - clear - 1], [entryZ + clear + 1, 406.5]]) {
     const section = (z, trim) => {
       const l = curb(z) + 0.61, r = arcadeCentre(z) - 1.36;
-      return [[l + trim, z], [r - trim, z]];
+      // The north strip narrows with the curb. Keep both ends
+      // within their own section even at the tightest point.
+      const inset = Math.min(0.23, (r - l) * 0.45) * trim;
+      return [[l + inset, z], [r - inset, z]];
     };
     const end = (z, dir) => Array.from({ length: 5 }, (_, i) => {
       const angle = i * Math.PI / 8;
-      return section(z + dir * 0.32 * (1 - Math.cos(angle)), 0.23 * (1 - Math.sin(angle)));
+      return section(z + dir * 0.32 * (1 - Math.cos(angle)), 1 - Math.sin(angle));
     });
     const rows = end(a, 1);
     for (let z = a + 1; z < b - 0.5; z++) rows.push(section(z, 0));

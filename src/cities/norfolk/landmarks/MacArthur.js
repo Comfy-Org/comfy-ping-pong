@@ -164,40 +164,60 @@ function galleryLine({ length: w, point }) {
 function cinemaTerrace(mass, bricks, f, bay) {
   const { point, band } = f;
   const l = bay, r = 5 * bay;
-  const rim = d => [point(l - d, 0), point(l - d, 0.82 + d),
-    point(l + 1.42, 2.24 + d), point(r - 1.42, 2.24 + d),
-    point(r + d, 0.82 + d), point(r + d, 0)];
+  // Offset both legs of each mitre. The cornice and balustrade
+  // follow the same five faces, including the short end returns.
+  const rim = d => {
+    const shift = (Math.SQRT2 - 1) * d;
+    return [point(l - d, 0), point(l - d, 0.82 + shift),
+      point(l + 1.42 - shift, 2.24 + d), point(r - 1.42 + shift, 2.24 + d),
+      point(r + d, 0.82 + shift), point(r + d, 0)];
+  };
   const slab = (d, base, top, tone) => mass.block(rim(d), { base, top, tone, edges: false, soffit: true });
   slab(0.24, 5.26, 5.62, cornice);
   slab(0.14, 5.62, 6.47, lintel);
-  slab(0, 6.47, 10.52, masonry[0]);
-  slab(0.17, 10.52, 10.81, cornice);
-  slab(0.29, 10.81, 11.26, lintel);
   const edge = rim(0);
+  // Leave two deep openings in the brickwork for the louvres.
+  const bays = [l + 5.46, r - 5.46];
+  const cuts = [];
+  const bond = (a, b) => brickFace(bricks, a, b, 10.29, masonry[0], 6.47, { rise: 6.47 });
+  for (const t of bays) {
+    bond(cuts.at(-1) ?? edge[2], point(t - 3, 2.24));
+    cuts.push(point(t - 3, 2.24), point(t - 3, 1.86), point(t + 3, 1.86), point(t + 3, 2.24));
+  }
+  bond(cuts.at(-1), edge[3]);
+  mass.block([...edge.slice(0, 3), ...cuts, ...edge.slice(3)],
+    { base: 6.47, top: 10.29, tone: masonry[0], edges: false });
+  for (const t of bays) {
+    band(t - 3, t + 3, 6.47, 10.29, 1.89, recess, 1.85);
+    for (const u of [t - 3.08, t + 3.08]) band(u - 0.11, u + 0.11, 6.47, 10.29, 2.35, precast, 1.87);
+    band(t - 3.36, t + 3.36, 6.47, 6.74, 2.43, lintel, 1.86);
+    band(t - 3.36, t + 3.36, 10.02, 10.29, 2.41, lintel, 1.86);
+    const blade = out => f.rect(t - 2.99, t + 2.99, out, out - 0.09);
+    for (let i = 0; i < 5; i++) {
+      const y = 6.82 + i * 0.65;
+      mass.loft(blade(2.29), blade(2.04), y, y + 0.38, cornice, { cap: true, soffit: true });
+    }
+  }
+  mass.loft(rim(0.04), rim(0.31), 10.29, 10.49, cornice, { soffit: true });
+  slab(0.23, 10.49, 11.13, lintel);
+  slab(0.34, 11.13, 11.26, bronze);
   for (let i = 1; i < edge.length; i++) {
     const a = edge[i - 1], b = edge[i];
-    brickFace(bricks, a, b, 10.52, masonry[0], 6.47, { rise: 6.47 });
     const rail = face(mass, a, b);
-    const n = Math.ceil(rail.length / 1.44);
+    if (i !== 3) bond(a, b);
+    rail.band(0, rail.length, 11.26, 11.46, 0.13, precast, -0.22);
+    const n = Math.ceil(rail.length / 0.24);
     for (let j = 0; j < n; j++) {
-      const t = rail.length * j / n;
-      rail.band(t - 0.045, t + 0.045, 11.26, 12.28, 0, patina, -0.09);
+      const t = rail.length * j / n, w = j % 5 ? 0.021 : 0.044;
+      rail.band(t - w, t + w, 11.46, 12.34, w, patina, -w);
     }
-    for (const y of [11.47, 11.89, 12.24]) rail.band(0, rail.length, y, y + 0.07, 0.02, patina, -0.11);
+    for (const y of [11.55, 12.14]) rail.band(0, rail.length, y, y + 0.05, 0.05, patina, -0.05);
+    rail.band(0, rail.length, 12.33, 12.42, 0.08, bronze, -0.08);
   }
   for (const t of [l + 1.6, 2 * bay, 4 * bay, r - 1.6]) {
-    band(t - 0.34, t + 0.34, 11.26, 12.46, 2.35, precast, 1.64);
-    band(t - 0.43, t + 0.43, 12.46, 12.62, 2.46, lintel, 1.53);
-  }
-  // Deep horizontal louvres on either side of the plain brick centre.
-  for (const t of [l + 5.46, r - 5.46]) {
-    band(t - 3.23, t + 3.23, 6.7, 10.28, 2.33, precast, 2.22);
-    band(t - 3.06, t + 3.06, 6.89, 10.08, 2.39, recess, 2.3);
-    const blade = out => f.rect(t - 2.96, t + 2.96, out, out - 0.09);
-    for (let i = 0; i < 5; i++) {
-      const y = 6.96 + i * 0.63;
-      mass.loft(blade(2.67), blade(2.45), y, y + 0.43, precast, { cap: true, soffit: true });
-    }
+    band(t - 0.51, t + 0.51, 11.26, 12.46, 2.46, precast, 1.55);
+    band(t - 0.59, t + 0.59, 12.46, 12.64, 2.55, lintel, 1.46);
+    f.panel(t - 0.35, t + 0.35, 11.55, 12.28, cornice, 2.47);
   }
 }
 
@@ -216,10 +236,40 @@ function arcadeScreen(panes, { band, point }) {
   };
 }
 
+// The open terrace faces the avenue. Set the glazed doors at the
+// back of the portico and carry each copper hip on three round shafts.
+function terraceWing(mass, decks, { point, band, rect }, l, r, top, screen, wall) {
+  const back = -LOGGIA, glass = -3.47;
+  band(l, r, 11.26, 16.48, glass, slate, back);
+  screen(l + 0.17, r - 0.17, 11.3, 16.48, glass, 8, 14.51);
+  for (const c of [l + 0.48, (l + r) / 2, r - 0.48]) {
+    const shaft = radius => Array.from({ length: 12 }, (_, i) => {
+      const angle = i * Math.PI / 6;
+      return point(c + radius * Math.cos(angle), 0.77 - radius * Math.sin(angle));
+    });
+    band(c - 0.37, c + 0.37, 11.26, 11.54, 1.14, cornice, 0.4);
+    mass.loft(shaft(0.35), shaft(0.27), 11.54, 11.73, precast);
+    mass.loft(shaft(0.27), shaft(0.23), 11.73, 16.06, lintel);
+    mass.loft(shaft(0.23), shaft(0.37), 16.06, 16.3, precast);
+    band(c - 0.4, c + 0.4, 16.3, 16.48, 1.17, lintel, 0.37);
+  }
+  mass.block(rect(l, r, 1.3, back), { base: 16.48, top: 16.83, tone: cornice, edges: false, soffit: true });
+  band(l, r, 16.83, 17.12, 1.51, lintel, back);
+  band(l, r, 17.12, 17.28, 1.63, patina, back);
+  hipRoof(mass, rect(l, r, 1.63, -3.63), rect(l + 1.68, r - 1.68, -0.87, -1.13),
+    17.28, 18.68, patina);
+  // Step the brick parapet behind the ridge and meet the main roof.
+  wall(l, r, 17.28, top - 1.51, -2.26, back);
+  band(l, r, top - 1.51, top - 1.22, -2.04, lintel, back);
+  const skirt = rect(l, r, -2.19, back), crest = rect(l, r, back + 0.23, back);
+  mass.loft(skirt, crest, top - 1.22, top + 0.09, patina, { cap: true });
+  roofSheets(decks, [skirt[0], skirt[1], crest[1], crest[0]], top - 1.19, 0, 1.65, 1.31 / (LOGGIA - 2.42), patina);
+}
+
 // The cinema entrance rises a storey above the two recessed loggias.
 // Set the brick shoulders forward of the columns and return the stone
 // window surround all the way to the glass, inside the terrace rail.
-function cinemaPavilion(mass, bricks, panes, decks, f, bay, top, x = 3 * bay) {
+function cinemaPavilion(mass, bricks, panes, decks, f, bay, top, x, { terrace = false } = {}) {
   const { band, point, rect } = f;
   const half = 5.72, back = -LOGGIA;
   const screen = arcadeScreen(panes, f);
@@ -233,6 +283,10 @@ function cinemaPavilion(mass, bricks, panes, decks, f, bay, top, x = 3 * bay) {
   // Two bays on each side. A flat stone soffit spans from the glazing
   // to the columns. The brick attic hides most of the shallow metal roof.
   for (const [l, r] of [[x - 2 * bay, x - half], [x + half, x + 2 * bay]]) {
+    if (terrace) {
+      terraceWing(mass, decks, f, l, r, top, screen, wall);
+      continue;
+    }
     const middle = (l + r) / 2, eave = top - 1.16;
     band(l, r, 11.26, 17.03, -3.47, slate, back);
     screen(l + 0.16, r - 0.16, 11.31, 17.03, -3.47, 6, 15.14);
@@ -258,12 +312,15 @@ function cinemaPavilion(mass, bricks, panes, decks, f, bay, top, x = 3 * bay) {
   const centre = (w, y, h, out, tone, rear = back) => band(x - w, x + w, y, h, out, tone, rear);
   const front = 1.27, glassLine = 0.32, light = 2.96;
   const spring = 15.64, rise = 1.31;
-  centre(half, 11.26, 21.92, -0.12, recess);
+  // On the open side the pavilion cheeks are visible all the way
+  // to the doors. Return the brick and stone along those walls.
+  const rearPier = terrace ? back : -0.16;
+  centre(terrace ? 3.44 : half, 11.26, 21.92, -0.12, recess);
   for (const side of [-1, 1]) {
     const pier = x + side * (half + 3.44) / 2, width = (half - 3.44) / 2;
-    wall(pier - width, pier + width, 11.26, 20.18, 0.46, -0.16);
-    band(pier - width - 0.09, pier + width + 0.09, 20.18, 20.54, 0.72, lintel, -0.17);
-    band(pier - width, pier + width, 20.54, 21.92, 0.46, precast, -0.17);
+    wall(pier - width, pier + width, 11.26, 20.18, 0.46, rearPier);
+    band(pier - width - 0.09, pier + width + 0.09, 20.18, 20.54, 0.72, lintel, rearPier - 0.01);
+    band(pier - width, pier + width, 20.54, 21.92, 0.46, precast, rearPier - 0.01);
     const jamb = x + side * (light + 0.24);
     band(jamb - 0.24, jamb + 0.24, 11.26, 20.81, front, lintel, -0.16);
     // The horizontal cornice breaks at the projected centre light.
@@ -275,6 +332,14 @@ function cinemaPavilion(mass, bricks, panes, decks, f, bay, top, x = 3 * bay) {
   screen(x - light, x + light, 11.3, spring + rise, glassLine, 4, 14.34);
   arch(mass, f, x, light, spring, rise, front, glassLine + 0.04);
   centre(light, spring + rise + 0.32, 18.42, front, lintel, -0.16);
+  if (terrace) {
+    // Four stone panels below the transom continue the glazing grid.
+    for (let j = 0; j < 4; j++) {
+      const a = x - light + j * light / 2, b = a + light / 2;
+      f.panel(a + 0.09, b - 0.09, 17.34, 18.32, precast, front + 0.01, cornice);
+      band(a + 0.18, b - 0.18, 17.4, 18.23, front + 0.09, lintel, front);
+    }
+  }
   centre(light, 18.42, 20.16, glassLine, slate);
   screen(x - light, x + light, 18.42, 20.16, glassLine, 4);
   centre(light, 20.16, 20.81, front, lintel, -0.16);
@@ -315,7 +380,8 @@ function cinemaPavilion(mass, bricks, panes, decks, f, bay, top, x = 3 * bay) {
   centre(1.51, 23.48, 25.42, -4.63, precast, -7.65);
   centre(1.59, 25.42, 25.68, -4.55, bronze, -7.73);
   centre(1.77, 25.68, 25.92, -4.37, lintel, -7.91);
-  hipRoof(mass, hip(1.86), hip(0.14), 25.92, 27.16, patina);
+  // The terrace has a taller glazed lantern in cinemaFrontage.
+  if (!terrace) hipRoof(mass, hip(1.86), hip(0.14), 25.92, 27.16, patina);
 }
 
 // Shared setting-out for the piers, recessed shopfronts and the
@@ -437,7 +503,7 @@ function gallery({ mass, glass: panes }, bricks, f, top, shadows, decks) {
   band(0, w, 5.73, 6.47, 0.32, lintel);
   band(0, w, 10.88, 11.26, 0.41, cornice);
   cinemaTerrace(mass, bricks, f, pitch);
-  cinemaPavilion(mass, bricks, panes, decks, f, pitch, top);
+  cinemaPavilion(mass, bricks, panes, decks, f, pitch, top, 3 * pitch, { terrace: true });
   for (const j of [0, bays - 1]) {
     const l = j * pitch, r = l + pitch, x = l + pitch / 2;
     band(l, r, 0, 0.018, 0, cornice, back);
