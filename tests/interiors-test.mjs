@@ -365,6 +365,9 @@ if (only.includes('norfolk')) {
         return Object.fromEntries(Object.entries(bays).map(([bay, mine]) => [bay, [mine.length, ...span(mine, f)]]));
       };
       const def = game.explore.interiors.def(id);
+      // The bronze batch also carries the window caps at the glass line
+      // and the stair rails farther in. Sample the strip between them.
+      const posts = corners('Window frames', (c) => c.depth > 0.5 && c.depth < 1.6 && c.y > 3.9);
       return {
         centre: a.centre,
         radius: R,
@@ -383,8 +386,8 @@ if (only.includes('norfolk')) {
         // The arena's own rail up each flight, on the glass side.
         stairRails: corners('Gallery rails and door fittings', (c) => c.bay % 6 !== 4 && c.depth > 1.5 && c.depth < 2.4 && c.y > 0.9 && c.y < 5.2).map((c) => [c.x, c.y, c.z]),
         // The posts of the gallery's handrail.
-        posts: byBay(corners('Window frames', (c) => c.depth < 2 && c.y > 3.9), (c) => c.depth),
-        postsHigh: span(corners('Window frames', (c) => c.depth < 2 && c.y > 3.9), (c) => c.y),
+        posts: byBay(posts, (c) => c.depth),
+        postsHigh: span(posts, (c) => c.y),
         ground: def.portals.map((p) => street.groundAt(p.at.x, p.at.z)),
         portals: def.portals.map((p) => ({ id: p.id, at: p.at, inside: p.inside, arrive: p.arrive, mark: p.mark })),
       };
