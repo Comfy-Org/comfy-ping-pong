@@ -175,8 +175,9 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
   if (bow) {
     // Roll the metal skirt out onto the terrace, following the bow
     // through the toe and both returns to the edge of the slab walk.
-    section.push([head - 0.53, face, 0.91], [head - 1.29, face, 1], [head - 2.54, face, 1],
-      [head - 3.76, face, 1], [TERRACE + 1.44, face, 1], [TERRACE + 0.89, face, 0.95],
+    const bed = TERRACE + 1.44, field = head - 0.53 - bed;
+    section.push([head - 0.53, face, 0.91], [bed + field * 2 / 3, face, 1],
+      [bed + field / 3, face, 1], [bed, face, 1], [TERRACE + 0.89, face, 0.95],
       [TERRACE + 0.83, plinth, 0.76], [TERRACE + 0.79, plinth, 0.54],
       [TERRACE + 0.76, 0.12, 0.35], [TERRACE + 0.58, 0.12, 0.48],
       [TERRACE + 0.24, 0.46, 0.82], [TERRACE + 0.135, 0.68, 0.92],
@@ -412,7 +413,7 @@ export function hallRoof(structure, { x, z, w, d, stageInset }, shadows) {
   // crown in perspective. Set the spring line independently of it.
   const front = x - w * 0.28, joint = face + LAP;
   const width = joint - front, depth = d * 0.695;
-  const crown = ROOF + 6.06, rise = 0.42, bow = w * 0.037;
+  const crown = ROOF + 4.92, rise = 0.22, bow = w * 0.027;
   const sx = face + sw / 2, top = STAGE_TOP - 0.18;
   const sweep = barrelSection(depth / 2, bow);
 

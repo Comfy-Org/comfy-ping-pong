@@ -210,6 +210,23 @@ function screenLeaves(span, split) {
   return leaves;
 }
 
+// Cut two recessed beds through the tall travertine faces and their
+// returns. Six intervals per course leave room for a short shadow
+// below each lip without stretching the book-matched grain.
+function screenBed(p, i, height) {
+  const y = p.getY(i), sign = Math.sign(y);
+  const row = Math.round(Math.abs(y) * 18 / height);
+  if (row < 2 || row > 4) return 1;
+  const offset = row - 3;
+  p.setY(i, sign * (height / 6 + offset * 0.043));
+  if (p.getZ(i) < 0) return 1;
+  if (!offset) {
+    p.setZ(i, p.getZ(i) - 0.028);
+    return 0.48;
+  }
+  return sign * offset < 0 ? 0.89 : 1;
+}
+
 // Vein-cut stone turns the corners behind the two outermost piers.
 // Carry the vertical joints straight past the gallery. The back of the
 // recessed panel bed meets the solid return at the edge of the glass.
@@ -301,7 +318,7 @@ function stoneScreen({ panels, trim, cuts }, x, z, turn, width, entrance, face, 
       const mitre = upper && ((corner < 0 && i === 0) || (corner > 0 && i === columns - 1));
       // The corner slabs carry the vein through all three courses.
       // Retain intermediate vertices for light falloff at both ends.
-      const slab = new THREE.BoxGeometry(pitch - (upper ? 0.009 : 0.018), h, depth, 4, upper ? 12 : 4, 1);
+      const slab = new THREE.BoxGeometry(pitch - (upper ? 0.009 : 0.018), h, depth, 4, upper ? 18 : 4, 1);
       const { position: p, uv, normal } = slab.attributes;
       const colors = [];
       for (let j = 0; j < p.count; j++) {
@@ -310,7 +327,8 @@ function stoneScreen({ panels, trim, cuts }, x, z, turn, width, entrance, face, 
         const edge = Math.abs(a) > pitch * 0.4 || Math.abs(b) > h * 0.49;
         if (edge && p.getZ(j) > 0) p.setZ(j, p.getZ(j) - 0.018);
         if (a && Math.abs(a) < pitch * 0.4) p.setX(j, Math.sign(a) * (pitch / 2 - 0.052));
-        if (Math.abs(b) > h * (upper ? 0.4 : 0.2) && Math.abs(b) < h * 0.49) {
+        const bed = upper ? screenBed(p, j, h) : 1;
+        if (Math.abs(b) > h * (upper ? 0.42 : 0.2) && Math.abs(b) < h * 0.49) {
           p.setY(j, Math.sign(b) * (h / 2 - 0.046));
         }
         // Project the veins after folding the edges. Otherwise a
@@ -323,7 +341,7 @@ function stoneScreen({ panels, trim, cuts }, x, z, turn, width, entrance, face, 
         if (mitre && corner * a > 0) {
           p.setX(j, p.getX(j) - corner * (depth / 2 - p.getZ(j)));
         }
-        const light = upper ? 1.12 : 0.66;
+        const light = upper ? 0.98 * bed : 0.66;
         const tone = (edge ? 0.8 : 1) * light;
         colors.push(tone, tone, tone);
       }
@@ -344,14 +362,17 @@ function galleryReveal({ panels, cuts }, start, end) {
   const width = Math.hypot(end[0] - start[0], end[1] - start[1]);
   const base = GALLERY + 0.14, height = PIER_H - base;
   // Leave the cut edge just behind the face to avoid coplanar ends.
-  const slab = new THREE.BoxGeometry(width - 0.04, height, 0.18, 6, 10, 1);
-  const { position } = slab.attributes;
+  const slab = new THREE.BoxGeometry(width - 0.04, height, 0.18, 6, 18, 1);
+  const { position, uv } = slab.attributes;
   const colors = [];
   for (let i = 0; i < position.count; i++) {
     const t = position.getX(i) / width + 0.5;
-    const tone = 0.36 + 0.48 * THREE.MathUtils.smoothstep(t, 0, 1);
+    const bed = screenBed(position, i, height);
+    uv.setY(i, 0.5 + position.getY(i) / height);
+    const tone = bed * (0.36 + 0.48 * THREE.MathUtils.smoothstep(t, 0, 1));
     colors.push(tone, tone, tone);
   }
+  slab.computeVertexNormals();
   slab.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   panels.add(slab, (start[0] + end[0]) / 2, base + height / 2, (start[1] + end[1]) / 2, turn);
   cuts.set(slab, { leaf: 0, row: 0, courses: 3 });
@@ -717,18 +738,35 @@ function eastPlinth({ trim, panels, caps }, edge, z, limit, bay) {
 // The fan in hallApproach starts at the x=125 paving joint and its
 // planting beds start one metre further out. Keep all the upstand
 // inside the grass and roll both ends down to the transverse walks.
-function courtEdges({ caps, trim }) {
-  const inner = 126, width = 0.24;
+function courtEdges({ caps, trim, concrete }) {
+  const inner = 126, width = 0.26;
   for (const [start, end] of [[34, 48.15], [75.85, 91.4]]) {
     const count = Math.round((end - start) / 1.55), pitch = (end - start) / count;
     for (let i = 0; i < count; i++) {
       const z = start + pitch * (i + 0.5);
+      // A shallow dished channel separates the brick apron from the
+      // raised lawn. Run the joints through the kerb and blend the
+      // lip down to the walk at both ends of each return.
+      const blend = v => THREE.MathUtils.smoothstep(Math.min(z + v - start, end - z - v), 0, 0.74);
+      const pan = new THREE.PlaneGeometry(0.38, pitch - 0.014, 4, 4).rotateX(-Math.PI / 2);
+      const { position, uv } = pan.attributes, colors = [];
+      for (let k = 0; k < position.count; k++) {
+        const u = position.getX(k), v = position.getZ(k);
+        const t = u / 0.19, roll = blend(v);
+        position.setY(k, 0.005 + roll * (0.014 + 0.008 * t) * t * t);
+        uv.setXY(k, u / 4, (z + v) / 8);
+        const tone = (0.71 + 0.2 * t * t) * (1 - 0.48 * roll * Math.max(0, t));
+        colors.push(tone, tone, tone);
+      }
+      pan.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      pan.computeVertexNormals();
+      concrete.add(pan, inner - 0.19, STREET, z);
       const stone = (batch, bottom, top, bevel) => {
         const g = new THREE.BoxGeometry(width, 1, pitch - 0.014, 1, 1, 4);
         const p = g.attributes.position;
         for (let k = 0; k < p.count; k++) {
           const v = p.getZ(k);
-          const drop = THREE.MathUtils.smoothstep(Math.min(z + v - start, end - z - v), 0, 0.74);
+          const drop = blend(v);
           const upper = p.getY(k) > 0;
           if (upper) p.setX(k, p.getX(k) * (1 - 2 * bevel / width));
           const y = upper ? top : bottom;
@@ -737,8 +775,8 @@ function courtEdges({ caps, trim }) {
         g.computeVertexNormals();
         batch.add(g, inner + width / 2, STREET, z);
       };
-      stone(trim, -0.025, 0.075, 0);
-      stone(caps, 0.075, 0.102, 0.026);
+      stone(trim, -0.025, 0.036, 0);
+      stone(caps, 0.036, 0.102, 0.026);
     }
   }
 }

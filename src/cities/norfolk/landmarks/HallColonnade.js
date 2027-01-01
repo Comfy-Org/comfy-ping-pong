@@ -11,7 +11,7 @@ export const ROOF = PIER_H + 2.76;
 
 // The two tapers meet a straight-sided bearing through the entire
 // depth of the gallery. Keep the base narrow at the arcade floor.
-const FOOT = [0.76, 0.82, 0.115];
+const FOOT = [0.76, 0.82, 0.2];
 function shaft(floor, level, gallery, shoulder, head) {
   const rows = [];
   const add = (y, section, tint, reveal = 0) => rows.push({ y, section, tint, reveal });
@@ -21,7 +21,7 @@ function shaft(floor, level, gallery, shoulder, head) {
   add(floor + 0.036, FOOT, 0.21, 0.023);
   add(floor + 0.052, FOOT, 0.45);
   add(floor + 0.12, FOOT, 0.54);
-  // The flat arris at the balcony runs through the depth of the
+  // The widest part of the pier runs through the depth of the
   // beam. The pours above it narrow towards a round bearing.
   const sectionAt = (a, b, t) => a.map((v, i) => THREE.MathUtils.lerp(v, b[i], t));
   const joint = (y, section, light) => {
@@ -41,7 +41,7 @@ function shaft(floor, level, gallery, shoulder, head) {
   }
   // Preserve the four planes almost to the top. The short final
   // pour rolls into a round seat where it meets the downstand.
-  for (const t of [0.74, 0.85, 0.94, 0.98]) {
+  for (const t of [0.74, 0.91, 0.97, 0.99]) {
     add(gallery + t * (collar - gallery), upper(t), 0.6 - 1.16 * (t - 0.74));
   }
   add(collar, head, 0.26);
@@ -55,15 +55,15 @@ function shaft(floor, level, gallery, shoulder, head) {
   // Duplicate it by reflection so the two axes can taper independently.
   for (const { y, section: [w, d, radius], tint, reveal } of rows.reverse()) {
     const a = w / 2 - reveal, b = d / 2 - reveal;
-    // Broad formwork faces on either side of the centre joint.
-    // Pin both ends of each bevel so the normals turn at its edges.
-    const r = radius;
-    const quarter = [[0, b - 0.012], [0.022, b], [a - r - 0.014, b],
-      [a - r, b - 0.002], [a - r / 2, b - r / 2], [a - 0.002, b - r],
-      [a, b - r - 0.014], [a, 0.022], [a - 0.012, 0]];
-    // The corner planes grow up the shaft before the last lift
-    // rolls into the socket. Keep the central form joint below it.
-    const round = THREE.MathUtils.smoothstep(y, gallery + 0.61 * (collar - gallery), collar);
+    // Four broad diagonal faces flare out at gallery level. Clip the
+    // tips of the rhombus and ease just the edges of each narrow land.
+    // Keep the grain continuous across the ridge facing the plaza.
+    const x = a - radius, z = b - radius;
+    const quarter = [[0, b], [x - 0.024, b], [x, b - 0.006],
+      [x + 0.024, b - 0.024], [a - radius / 2, b - radius / 2],
+      [a - 0.024, z + 0.024], [a - 0.006, z], [a, z - 0.024], [a, 0]];
+    // Confine the transition to the socket to the last lift.
+    const round = THREE.MathUtils.smoothstep(y, gallery + 0.91 * (collar - gallery), collar);
     for (let i = 0; i < quarter.length; i++) {
       const t = i * Math.PI / 16;
       const p = quarter[i];
@@ -85,7 +85,7 @@ function shaft(floor, level, gallery, shoulder, head) {
       const k = colors.length / 3;
       position.setXYZ(k, x, y, z);
       uv.setXY(k, u / (4 * run[8]), y / 8);
-      const face = index === 0 || index === 8 ? 0.57 : index === 4 ? 0.89 : 1;
+      const face = index >= 3 && index <= 5 ? 0.88 : 1;
       const tone = tint * THREE.MathUtils.lerp(face, 1, round);
       colors.push(tone, tone * 0.98, tone * 1.025);
     }
@@ -121,7 +121,7 @@ export function pierLines({ rail, x, w, inset }) {
 // short of the corner so both bearings show against the stone return.
 export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }, facade) {
   const level = gallery - 1.26;
-  const shoulder = [1.32, 1.42, 0.19], head = [0.82, 0.82, 0.16];
+  const shoulder = [1.42, 1.54, 0.46], head = [0.75, 0.75, 0.19];
   const column = shaft(floor, level, gallery, shoulder, head);
   const { frames, mullions: aluminium, light } = facade;
   // A shallow spun housing under the gallery. Run the section
@@ -353,15 +353,17 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       const u = bearing(i), [px, pz] = at(u, -line);
       shadows.patch(px, floor, pz, turn, contact, 0.006);
       concrete.add(column.clone(), px, 0, pz, turn);
-      // A solid projecting block on each pier axis carries the
-      // folded cap and light. Keep the bottom clear of the lintel.
+      // The fins pick up the folds of the piers above the lintel.
+      // Draw the foot in under the fascia, then flare back to the
+      // straight edge of the metal saddle at the floodlight.
       const [bx, bz] = at(u, 0.45);
       concrete.add(casting([
-        [FASCIA_Y - 0.046, 0.69, 0.83, 0, -0.02],
-        [FASCIA_Y + 0.031, 0.74, 0.91, 0, 0],
-        [FASCIA_Y + 0.18, 0.74, 0.91, 0, 0],
-        [ROOF + 0.04, 0.74, 0.91, 0, 0],
-      ], 0.016, [0.22, 0.43, 0.59, 0.76]), bx, 0, bz, turn);
+        [FASCIA_Y - 0.046, 0.58, 0.61, 0, -0.15],
+        [FASCIA_Y + 0.031, 0.67, 0.8, 0, -0.055],
+        [FASCIA_Y + 0.18, 0.68, 0.84, 0, -0.035],
+        [ROOF - 0.14, 0.74, 0.91, 0, 0],
+        [ROOF + 0.04, 0.74, 0.91, 0, 0, 0, 0.032],
+      ], 0.132, [0.21, 0.44, 0.6, 0.73, 0.48]), bx, 0, bz, turn);
       box(trim, u, 0.42, ROOF + 0.04, 0.79, 0.045, 1.06);
       // Group the flank floods over the ends of the glazed run
       // and over the stage, leaving the intervening fins bare.
