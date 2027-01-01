@@ -208,6 +208,10 @@ function islandEnd({ crossingBed, grass, borders }, mass, shrubs, shadows, start
   // Low, staggered planting in an oval mulch bed. Keep the brick
   // edging and the last metre before the ramp free of foliage.
   const mid = length * 0.51, reach = mid - 1.04, across = (half + nose) / 2 - 0.79;
+  islandBed(mass, shrubs, shadows, point, mid, reach, across);
+}
+
+function islandBed(mass, shrubs, shadows, point, mid, reach, across) {
   const ring = Array.from({ length: 32 }, (_, j) => {
     const a = j * Math.PI / 16;
     return point(mid + reach * Math.cos(a), -across * Math.sin(a));
@@ -229,6 +233,10 @@ function islandEnd({ crossingBed, grass, borders }, mass, shrubs, shadows, start
 }
 
 export function eastCorners(avenues, mass, shrubs, shadows) {
+  // Set the beds back from the two Bute crossings, along the axes
+  // of the broad lawns between the first pair of street trees.
+  islandBed(mass, shrubs, shadows, edgeFrame([497.95, -121.45], [500, -131]).point, 3.8, 2.35, 2.25);
+  islandBed(mass, shrubs, shadows, edgeFrame([494.24, -97.87], [494, -85]).point, 4.6, 2.9, 2.5);
   islandEnd(avenues, mass, shrubs, shadows, [494.76, -102.41], [496.06, -108.66], 3.97);
   islandEnd(avenues, mass, shrubs, shadows, [504.39, -14.53], [505.98, -2.71], 1.54);
   islandEnd(avenues, mass, shrubs, shadows, [508.05, 12.85], [507.26, 7.06], 1.87);

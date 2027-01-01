@@ -652,6 +652,70 @@ export function marinerBanks(avenues, { mass, paving, shadows }, north, south, l
   valveBox(paving, axis.point, 5.4, 3.5);
 }
 
+// Keep the curb, brick course and gutter joints on a single set of
+// mitres. Omit the gutter alongside a level refuge walk.
+function drainedBank(avenues, { paving, shadows, drains }, rim, side, refuge) {
+  banks(paving, avenues.borders, rim, 0, [side]);
+  const { stations } = avenues.borders.at(-1);
+  for (let i = 1; i < stations.length; i++) {
+    if (rim[i - 1] === refuge) continue;
+    const a = stations[i - 1], b = stations[i], first = drains.length;
+    eastGutter(avenues, paving, shadows, drains, a(0), b(0), side, 0);
+    const inlets = drains.slice(first);
+    forkPans(paving, a, b, side, inlets);
+    for (const [x, z, turn] of inlets) inletApron(paving, [x, z, side > 0 ? turn : turn + Math.PI]);
+  }
+}
+
+// Turn the two Lincoln banks into Brambleton. The terrace side has
+// room for a grass shoulder, the tight bend opposite stays paved.
+export function lincolnBanks(avenues, parts, ramp, opposite, rowEnd, bendEnd) {
+  const { grass, crossingBed, brick } = avenues;
+  const terrace = [ramp.at(ramp.length, -ramp.width / 2 - 0.45), [450.98, -262.64],
+    [450.29, -261.88], [448.12, -261.27], [428, -257.63], [426.3, -257.54], [424.6, -257.82], rowEnd];
+  const bend = [opposite, [451.93, -236.8], [451.56, -238.24], [450.62, -239.58],
+    [449.06, -240.36], [447.4, -240.52], [430.4, -237.85], bendEnd];
+  grass.shape([...terrace, [421.8, -259.6], [445.1, -264.6]]);
+  brick.shape([...bend, [427.68, -235.38], [448.6, -237.46], [450.25, -234.15]]);
+  crossingBed.shape([...terrace, [422, -254.8], [452, -260.4], [452, -263.32]]);
+  crossingBed.shape([...bend, [427.65, -239.1], [452.02, -242.42]]);
+  drainedBank(avenues, parts, terrace, 1);
+  drainedBank(avenues, parts, bend, -1);
+  // A narrow turf strip separates the footway from the forecourt.
+  // Follow the back of the flags and wrap the existing mature tree.
+  const lawn = [[444.28, -235.55], [443.84, -233.18], [443.51, -232.72], [442.96, -232.47],
+    [430.14, -230.94], [429.61, -231.09], [429.28, -231.46], [429.12, -233.88]];
+  grass.shape([...lawn, [442.14, -235.53]]);
+  banks(parts.paving, [], lawn, 0, [-1]);
+  woodLantern(parts.mass, [446.1, -262.75]);
+  woodLantern(parts.mass, [435, -233.7]);
+}
+
+// The two Church carriageways change bearing independently. Follow
+// their inside offsets all the way around each Bute landing, including
+// the short straight between the two flared tactile aprons.
+export function churchIslands(avenues, parts, roads, bank, postal, westArc, eastArc) {
+  const inside = (pts, id) => {
+    const edges = [];
+    banks(parts.paving, edges, pts, roads.get(id).width, [1], false);
+    return edges[0].stations.map(at => at(0));
+  };
+  const turn = (id, side, left, right, before, after) => {
+    const ramp = avenues.eastRamps.find(r => r.id === id && !r.first && !r.last);
+    const { point, length } = edgeFrame(...ramp.run);
+    const d = side * (ramp.width / 2 + 0.06);
+    const a = point(0.94, d), b = point(length - 0.94, d);
+    const rim = [...left, ...before, a, b, ...after, ...right];
+    drainedBank(avenues, parts, rim, side, a);
+  };
+  const west = inside(bank, 20604983);
+  turn(1272227377, 1, west, inside(postal, 20604942),
+    [[494.48, -122.22], [494.54, -121.69]], [[501.83, -121.03], [502.48, -121.81]]);
+  turn(1478676477, -1, inside(westArc, 20604983).reverse(), inside(eastArc, 20604942).reverse(),
+    [[489.68, -97.15], [490, -97.86]], [[498.37, -97.87]]);
+  return west[0];
+}
+
 // The works walk diverges from East Brambleton. Keep the tight Lincoln
 // end paved and open a grass verge only where it clears the flags.
 export function brambletonVerge(avenues, { mass, paving, shadows, drains, plates }, roads, walk, lincoln) {
@@ -663,15 +727,7 @@ export function brambletonVerge(avenues, { mass, paving, shadows, drains, plates
   const lip = (ramp, side, gap = 0) => ramp.at(ramp.length, side * (ramp.width / 2 + gap));
   const bank = [lip(lincoln, 1, 0.4), lincoln.at(0, lincoln.width / 2 + 0.4),
     kerb(10), kerb(road.length - 2), lip(church, -1, 0.14)];
-  banks(mass, borders, bank, 0, [1]);
-  const { stations } = borders.at(-1);
-  for (let i = 1; i < stations.length; i++) {
-    const a = stations[i - 1], b = stations[i], first = drains.length;
-    eastGutter(avenues, paving, shadows, drains, a(0), b(0), 1, 0);
-    const inlets = drains.slice(first);
-    forkPans(paving, a, b, 1, inlets);
-    for (const inlet of inlets) inletApron(paving, inlet);
-  }
+  drainedBank(avenues, { paving, shadows, drains }, bank, 1);
 
   // Interpolate between the brick margins, so the planting line follows
   // the widening strip instead of either of the two street bearings.
