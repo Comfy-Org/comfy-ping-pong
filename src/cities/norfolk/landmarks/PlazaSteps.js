@@ -4,7 +4,7 @@ import { PAVER, hedge, FRONTAGE, leafTints } from '../materials.js';
 import { tinted, tuft } from '../props/MonticelloPlanters.js';
 import { strips } from '../plan.js';
 import { Parts, casting } from './parts.js';
-import { corners, gardenCourse } from './Terrace.js';
+import { corners, course as terraceCourse, fluteCourse, gardenCourse } from './Terrace.js';
 
 // Fold a single profile over the tread, bevel and recessed riser.
 // At the hall the same section turns around both ends. The width
@@ -678,12 +678,31 @@ export function westGarden(parts, point, first, last, turn, street, shadows) {
   trim.box(length, 0.21, 0.46, cx, street, cz, turn);
   stone.box(length, 0.13, 0.4, cx, street + 0.21, cz, turn);
   trim.box(length, -street + 0.04, 0.26, cx, street + 0.34, cz, turn);
+  // Carry one beam through the changes in height. The full-height
+  // bearing closes the wedge between the two sloping end returns.
+  const seat = -0.51;
+  const [beamX, beamZ] = point((first + last) / 2, 0.26);
+  stone.box(length, 0.14, 0.55, beamX, seat - 0.14, beamZ, turn);
+  // Unwrap the broad pours in metres. The default casting coordinates
+  // would clamp the aggregate to one row across the sloping underside.
+  const pour = (section, cut, x, z) => {
+    const block = casting(section, cut);
+    const { position, uv, normal } = block.attributes;
+    for (let k = 0; k < uv.count; k++) {
+      const a = position.getX(k), b = position.getZ(k), h = position.getY(k);
+      uv.setXY(k, 0.5 + (Math.abs(normal.getX(k)) > 0.7 ? b : a) / 8,
+        (h - street - b) / 5);
+    }
+    stone.add(block, x, 0, z, turn);
+  };
   // Map both faces of each folded panel across the full flute pattern.
   // The casting's default UVs are centred on zero for repeating grain.
   const panel = (x, z, width, section, cut) => {
     const shell = casting(section, cut);
     const { uv } = shell.attributes;
-    for (let j = 0; j < uv.count; j++) uv.setX(j, 0.5 + uv.getX(j) * 4 / width);
+    for (let j = 0; j < uv.count; j++) {
+      uv.setXY(j, 0.5 + uv.getX(j) * 4 / width, (shell.attributes.position.getY(j) - street) / 2.1);
+    }
     walls.add(shell, x, 0, z, turn);
   };
   // The rail stays level across the stepped garden. Set it back from
@@ -695,13 +714,17 @@ export function westGarden(parts, point, first, last, turn, street, shadows) {
     const s = first + i * pitch;
     const end = !i || i === count;
     const [x, z] = point(s + (i === 0 ? 0.16 : i === count ? -0.16 : 0));
-    const top = end ? 0.32 : 0.85;
-    stone.add(casting([
-      [street + 0.16, 0.32, 0.49, 0, -0.02],
-      [-1.04, 0.32, 0.56, 0, -0.06],
-      [-0.63, top, 0.91, 0, -0.235],
-      [-0.51, top, 0.91, 0, -0.235],
-    ], 0.04), x, 0, z, turn);
+    // Half piers at each paved return, with the flare turned in.
+    const pier = (h, width, reach) => {
+      const w = end ? width / 2 : width;
+      const shift = end ? (i ? -1 : 1) * (w / 2 - 0.16) : 0;
+      return [h, w, reach + 0.1, shift, (0.1 - reach) / 2];
+    };
+    pour([
+      pier(street + 0.16, 0.54, 0.32), pier(-1.06, 0.54, 0.38),
+      pier(seat - 0.14, 1.42, 0.85), pier(seat, 1.52, 0.91),
+      pier(-0.24, 0.68, 0.86), pier(0.32, 0.34, 0.44),
+    ], 0.045, x, z);
     stone.add(casting([
       [0, 0.32, 0.32, 0, 0.07], [0.49, 0.32, 0.32, 0, 0.07],
       [0.96, 0.17, 0.19, 0, 0.1], [1.025, 0.17, 0.19, 0, 0.1],
@@ -712,50 +735,53 @@ export function westGarden(parts, point, first, last, turn, street, shadows) {
     const [postX, postZ] = point(mid, -0.1);
     rails.box(0.075, 0.55, 0.075, postX, 0.49, postZ, turn);
     const step = Math.min(i, count - i - 1, 2);
-    const w = pitch - 0.068, depth = 1.29 + step * 0.21, rim = 0.42 + step * 0.28;
-    // Recess the lower panels behind the flared brackets. Turn the
-    // same ribbed surface up the plaza side beneath a bevelled sill.
-    const toe = -0.82;
-    panel(u, v, w, [[street + 0.37, w - 0.32, 0.17, 0, -0.12],
-      [toe, w - 0.52, 0.21, 0, -0.14]], 0.04);
+    const w = pitch - 0.08, depth = 1.29 + step * 0.21, rim = 0.42 + step * 0.28;
+    // The lower screen is vertical behind the overhang. Its upper
+    // edge meets the beam even where the end pier is only half wide.
+    panel(u, v, w, [[street + 0.34, w - 0.15, 0.18, 0, -0.12],
+      [seat - 0.14, w - 0.15, 0.18, 0, -0.12]], 0.034);
     panel(u, v, w, [[0.065, w - 0.31, 0.08, 0, 0.136],
       [0.28, w - 0.31, 0.08, 0, 0.136], [0.35, w - 0.24, 0.13, 0, 0.16]], 0.02);
     cap.add(casting([[0.38, w, 0.34, 0, 0.01], [0.41, w, 0.43, 0, 0.02],
       [0.49, w, 0.43, 0, 0.02], [0.51, w - 0.04, 0.39, 0, 0.02]], 0.035), u, 0, v, turn);
     shadows.pad(postX, 0, postZ, pitch - 0.38, 0.18, turn, 0.52, 0.48);
-    // Local -Z is the street side. The splays on both ends expose
-    // the bearing between bays even from an oblique street view.
-    panel(u, v, w, [
-      [toe, w - 0.86, 0.44, 0, -0.23, 0, 0.12],
-      [toe + 0.12, w - 0.76, 0.55, 0, -0.28, 0, 0.19],
-      [rim - 0.31, w, depth, 0, -depth / 2, 0, 0.44],
-      [rim - 0.16, w, depth, 0, -depth / 2, 0, 0.44],
+    // Fold a smooth soffit out of the beam into a deep, upright
+    // fluted fascia. Keep the outside of the cap over the same lawn.
+    const fold = -0.16 + step * 0.095, cut = 0.42;
+    const bed = (y, span, out, bevel) => [y, span, out, 0, -out / 2, 0, bevel];
+    pour([
+      bed(seat, w - 0.46, 0.79, 0.19),
+      bed(seat + 0.085, w - 0.35, 0.88, 0.23),
+      bed(fold, w - 0.13, depth - 0.065, cut - 0.04),
+    ], 0.19, u, v);
+    const [bx, bz] = point(mid, depth / 2);
+    // Only the corrugated face needs panel joints. Carry the coping
+    // and recessed drip around the same mitres in continuous strips.
+    const wrap = (batch, section) => terraceCourse(batch, bx, bz, w, depth, cut, section, null, turn);
+    wrap(trim, [[0.06, rim - 0.18], [0.105, rim - 0.18], [0.105, rim - 0.15]]);
+    fluteCourse(gardenCourse(walls, bx, bz, w, depth, cut, [
+      [0.069, fold], [0.028, fold + 0.05], [0.028, rim - 0.205], [0.06, rim - 0.18],
+    ], [[-w / 4, 0, w / 4], []], turn));
+    wrap(cap, [
+      [0.105, rim - 0.15], [0, rim - 0.13], [-0.028, rim - 0.1],
+      [-0.028, rim + 0.002], [0, rim + 0.025], [0.17, rim + 0.025],
+      [0.19, rim + 0.005], [0.19, rim - 0.09],
     ]);
-    // Fork each bracket across the joint to carry the two adjacent
-    // troughs. The ribs die into the flat lip below the granite drip.
-    for (const side of [-1, 1]) {
-      const root = side * (pitch / 2 - 0.23);
-      const shoulder = side * (w / 2 - 0.88);
-      stone.add(casting([
-        [-0.61, 0.24, 0.34, root, -0.51],
-        [-0.5, 0.24, 0.34, root, -0.59],
-        [rim - 0.31, 0.38, 0.32, shoulder, -depth + 0.1],
-        [rim - 0.16, 0.38, 0.32, shoulder, -depth + 0.1],
-      ], 0.035), u, 0, v, turn);
-    }
-    const ledge = (h, lip) => [rim + h, w + 2 * lip, depth + 2 * lip, 0, -depth / 2];
-    trim.add(casting([ledge(-0.16, -0.04), ledge(-0.11, -0.04)], 0.42), u, 0, v, turn);
-    cap.add(casting([ledge(-0.11, 0), ledge(-0.08, 0.03), ledge(0, 0.03), ledge(0.025, 0)], 0.44), u, 0, v, turn);
-    const soil = casting([ledge(0.025, -0.16), ledge(0.036, -0.16)], 0.33);
-    border.add(tinted(soil, FRONTAGE.bronze), u, 0, v, turn);
-    const n = Math.ceil(w / 0.85), stride = (w - 0.84) / n;
+    const soil = new Flat().shape(corners(w, depth, cut, 0.18)).geometry();
+    border.add(tinted(soil, FRONTAGE.bronze), bx, rim - 0.064, bz, turn);
+    // Group the planting below the rail, leaving the end stones and
+    // a strip of soil visible from the terrace.
+    const n = Math.ceil(w / 0.98), stride = (w - 1.06) / n;
     for (let j = 0; j < n; j++) {
       const seed = mid + j * 2.39;
       const t = mid + (j + 0.5 - n / 2) * stride;
-      const [px, pz] = point(t, depth * 0.58 + Math.cos(seed) * 0.09);
-      const h = 0.26 + 0.06 * step + 0.07 * Math.sin(seed);
-      const crown = new THREE.IcosahedronGeometry(1, 1).rotateY(seed).scale(stride * 0.89, h, depth * 0.33);
-      border.add(tinted(crown, leafTints[(j + i) % 4]), px, rim + h * 0.55, pz, turn);
+      const [px, pz] = point(t, depth * (0.48 + 0.065 * Math.cos(seed)));
+      const h = 0.23 + 0.07 * Math.sin(seed);
+      const crown = new THREE.IcosahedronGeometry(1, 1).rotateY(seed).scale(stride * 0.82, h, depth * 0.31);
+      border.add(tinted(crown, leafTints[(j + i) % 4]), px, rim + h * 0.23, pz, turn);
+      if ((i + j) % 2) continue;
+      const [a, b] = point(t + 0.25, depth * 0.73);
+      tuft(border, a, rim - 0.064, b, 0.24 + 0.07 * Math.cos(seed), seed, null);
     }
     const [sx, sz] = point(mid, depth * 0.38);
     shadows.pad(sx, street, sz, w - 0.32, depth * 0.85, turn, 0.93, 0.52);

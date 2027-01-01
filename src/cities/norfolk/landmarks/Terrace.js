@@ -24,7 +24,7 @@ export function corners(w, d, cut, inset) {
 // Fold the section around a rectangle, optionally clipping the corners.
 // The profile is [inset from the outer edge, elevation]. Each run has
 // whole slabs so the joints return cleanly across the mitres.
-function course(batch, x, z, w, d, cut, profile, courses) {
+export function course(batch, x, z, w, d, cut, profile, courses, turn = 0) {
   const outside = corners(w, d, cut, 0), n = outside.length;
   const g = new THREE.PlaneGeometry(1, 1, n, profile.length - 1);
   const { position, uv } = g.attributes;
@@ -53,7 +53,7 @@ function course(batch, x, z, w, d, cut, profile, courses) {
     }
   }
   folded.computeVertexNormals();
-  batch.add(folded, x, 0, z);
+  batch.add(folded, x, 0, z, turn);
   return folded;
 }
 
@@ -848,6 +848,18 @@ export function gardenCourse(batch, x, z, w, d, cut, profile, [across, along], t
 
 const GROVE_SEAT = .68;
 
+export function fluteCourse(face) {
+  // The ribbed map clamps at both ends. Restart it on each panel
+  // (four quads), matching the tree wells' roughly 76 mm flute pitch.
+  const { position, uv } = face.attributes;
+  for (let i = 0; i < uv.count; i += 24) {
+    const j = i + 23;
+    const length = Math.hypot(position.getX(j) - position.getX(i), position.getZ(j) - position.getZ(i));
+    const flutes = Math.round(length / .076), start = uv.getX(i);
+    for (let k = i; k <= j; k++) uv.setX(k, (uv.getX(k) - start) * flutes / 64);
+  }
+}
+
 // The two groves beside the hall have a single high fluted face
 // behind the free-standing benches. Only the Charlotte side steps
 // down to a low shelf supporting the existing slatted seat.
@@ -862,15 +874,7 @@ function groveWall(x, z, width, depth, rearSeat, joints, { stone, fascia }, { da
   course(dark, x, centre, width, d, cut, [[.15, 0], [.15, .075], [.072, .106], [.072, .815]]);
   // Leave the dark backing exposed below the inclined toe and at the underside of the cap.
   const face = wrap(planters, [[.08, .105], [.043, .145], [.043, .748], [.075, .78]]);
-  // The ribbed map clamps at both ends. Restart it on each panel
-  // (four quads), matching the tree wells' roughly 76 mm flute pitch.
-  const { position, uv } = face.attributes;
-  for (let i = 0; i < uv.count; i += 24) {
-    const j = i + 23;
-    const length = Math.hypot(position.getX(j) - position.getX(i), position.getZ(j) - position.getZ(i));
-    const flutes = Math.round(length / .076), start = uv.getX(i);
-    for (let k = i; k <= j; k++) uv.setX(k, (uv.getX(k) - start) * flutes / 64);
-  }
+  fluteCourse(face);
   wrap(stone, [[.095, .78], [.018, .797], [0, .824], [0, .89],
     [.023, .91], [.41, .91], [.432, .888], [.432, .754]]);
   if (rearSeat) {

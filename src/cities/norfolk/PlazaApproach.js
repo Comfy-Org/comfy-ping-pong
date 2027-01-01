@@ -129,9 +129,12 @@ const stairBend = [...shoulder([-91.02, 65.86], [-89.18, 73.86], [-84.85, 85.8],
 
 // Fold a shallow concrete channel against the curb face. Taper the
 // channel to a narrow end before each granite sill, leaving the ladder flush.
-function stairGutter(mass, bank, joinCourt = false) {
+function stairGutter(mass, bank, { joinCourt = false, landing } = {}) {
   const taper = j => {
     const remaining = bank.length - 1 - j;
+    // The avenue gutter runs full width into the Bute approach.
+    // Ease down to the narrower plaza pan over the first four stones.
+    if (landing && j < 4) return 1 + (0.46 / 0.26 - 1) * (1 - j / 4) ** 2;
     if (joinCourt && remaining === 0) return (0.46 / 0.26) * (0.3 / 0.32);
     return Math.max(0.05, Math.min(1, j / 2, joinCourt ? 1 : remaining / 2));
   };
@@ -140,6 +143,7 @@ function stairGutter(mass, bank, joinCourt = false) {
     const channel = (inner, outer) => [a(inner), b(inner), b(outer), a(outer)];
     const bed = channel(0, 0.26);
     mass.loft(bed, bed, 0, 0.008, FRONTAGE.roofs[1], { cap: true });
+    if (i === landing) continue; // Flat across the full width of the dropped sill.
     mass.loft(channel(0, 0.16), channel(0, 0.04), 0.008, 0.026, FRONTAGE.cornice, { cap: true });
     mass.loft(channel(0.17, 0.26), channel(0.24, 0.26), 0.008, 0.016, FRONTAGE.roofs[0], { cap: true });
   }
@@ -356,14 +360,23 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
     const [a, b] = stair.point(0, offset);
     return [x, b + (x - a) * rake];
   };
-  const entry = shoulder([-94.26, 45.43], [-93.81, 49.17], [-93.55, 52.2], stairLine(-93.07, -10.44), 8);
-  const exit = shoulder(stairLine(-92.18, -5), [-91.87, 62.56], [-91.4, 64.21], stairBend[0], 5);
+  // Meet the last cut of the flared avenue curb at its road face.
+  // Pull the shoulders back into the brick margin as they approach
+  // the crossing, keeping both landing edges on the stair bearings.
+  const avenue = plan.roads.find(r => r.id === 1379124914);
+  const [x, z] = avenue.pts.at(-1);
+  const lipX = x + avenue.width / 2 + 1.675;
+  const start = edgeFrame([lipX, z], [-93.93, 48.72]);
+  const entry = shoulder(start.point(0, 0.15), start.point(start.length, 0.15),
+    [-93.48, 53.2], stairLine(-92.76, -10.44), 8);
+  const exit = shoulder(stairLine(-91.87, -5), [-91.61, 62.21], [-91.46, 63.95], stairBend[0], 5);
   const approach = [...entry, ...exit];
   const bank = terraceCurb(approach);
+  bank[0] = d => start.point(0, d);
   // Finish on the same normal as the next length of gutter.
   const turn = terraceCurb(stairBend);
   bank[bank.length - 1] = turn[0];
-  road.shape([[-96, 45.43], ...approach, [-96, 65.86]]);
+  road.shape([[-96, z], ...approach, [-96, 65.86]]);
   kerbs.ribbon(approach, 0.66, false);
   const north = bank.slice(0, entry.length), south = bank.slice(entry.length);
   sidewalkCurb(mass, north, 0.3, false, true);
@@ -372,7 +385,7 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
 
   // Run the drainage pan through the dropped curb. The flush sill
   // meets its inner edge on the same two normals as the shoulders.
-  stairGutter(mass, [...bank, ...turn.slice(1)]);
+  stairGutter(mass, [...bank, ...turn.slice(1)], { landing: entry.length });
 
   // Cut a full-width stone forecourt between the mapped sidewalk
   // and the clay margin. The bays splay independently around the
@@ -531,7 +544,7 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
     // The south gutter runs from ramp to ramp. At the courthouse
     // carry the last section through to the wider existing channel.
     if (south) stairGutter(mass, [...lip.slice(2, -1), ...stations]);
-    else stairGutter(mass, stations, true);
+    else stairGutter(mass, stations, { joinCourt: true });
     borders.push({ stations, width: 0.3 });
   }
   // Close the whole mouth against the surveyed through lane, including
