@@ -4,6 +4,14 @@ import { rejectingPlane } from './RunBounds.js';
 import { staticInstances } from './StaticInstances.js';
 import { batchSizes, checkRangeSize, installedRanges, staticRange } from './StaticRange.js';
 
+/** Min/max pairs in street-plan order. Omit heights to inherit the layer elevation. */
+export function chunkBounds(minX, maxX, minZ, maxZ, minY, maxY) {
+  const bounds = { minX, maxX, minZ, maxZ };
+  if (minY !== undefined) bounds.minY = minY;
+  if (maxY !== undefined) bounds.maxY = maxY;
+  return bounds;
+}
+
 /**
  * One manifest per street, in world coordinates. The parent owns the meshes.
  * Use StagedCityChunks when every batch is declared up front. CityChunks

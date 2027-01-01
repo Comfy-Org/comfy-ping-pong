@@ -143,7 +143,7 @@ function sameYZ(positions, i, j) {
 
 // Use the same bounded corner search for whole meshes and independently
 // packed runs. A run starts with implicit indices relative to its own base.
-function cornerMatcher(positions, otherAttrs, index, count, indexBuffer) {
+function cornerMatcher(positions, otherAttrs, index, count, indexBuffer, size = 3) {
   function sameOtherAttributes(a, b) {
     for (let i = 0; i < otherAttrs.length; i++) {
       const { array, itemSize } = otherAttrs[i];
@@ -166,9 +166,9 @@ function cornerMatcher(positions, otherAttrs, index, count, indexBuffer) {
     let result = indices, originals;
     // Only the lookup table needs the first face. A direct search has
     // no earlier corners to compare until the second face.
-    for (let face = links ? 0 : 3; face < length; face += 3) {
-      let start = Math.max(0, face - faces * 3), last = face - 1;
-      for (let j = face, end = Math.min(face + 3, length); j < end; j++) {
+    for (let face = links ? 0 : size; face < length; face += size) {
+      let start = Math.max(0, face - faces * size), last = face - 1;
+      for (let j = face, end = Math.min(face + size, length); j < end; j++) {
         const vertex = indices ? indices[j] : base + j, offset = vertex * 3;
         const x = positions[offset];
         let y, z;
@@ -226,14 +226,14 @@ function cornerMatcher(positions, otherAttrs, index, count, indexBuffer) {
   };
 }
 
-function unindexedMatcher(position, other, ArrayType) {
-  return cornerMatcher(position.array, other, null, position.count, length => new ArrayType(length));
+function unindexedMatcher(position, other, ArrayType, size) {
+  return cornerMatcher(position.array, other, null, position.count, length => new ArrayType(length), size);
 }
 
 // A complete static batch can use the same bounded search as a visible
 // range. The caller supplies word views so even signed zero stays distinct.
-export function staticCornerIndices({ position, ...attrs }, ArrayType, wide) {
-  const reuse = unindexedMatcher(position, Object.values(attrs), ArrayType);
+export function staticCornerIndices({ position, ...attrs }, ArrayType, wide, size) {
+  const reuse = unindexedMatcher(position, Object.values(attrs), ArrayType, size);
   return reuse(null, wide ? STATIC_FACES : 1, false);
 }
 
