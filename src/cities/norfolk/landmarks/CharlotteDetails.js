@@ -589,6 +589,7 @@ export function loadingDoor(mass, f, l, r) {
 // grille sits under the centre pane of each group of three.
 function studioBase(mass, { band, panel, rect }, l, r, count, sill, depth, head) {
   const pitch = (r - l) / count;
+  band(l, r, 0, 0.105, 0.108, slate);
   band(l, r, 0.45, sill - 0.086, 0.052, recess);
   band(l, r, sill - 0.087, sill - 0.026, 0.186, slate);
   mass.loft(rect(l, r, 0.219, 0), rect(l, r, 0.087, 0), sill - 0.026, sill + 0.036, silver, { cap: true });
@@ -596,6 +597,7 @@ function studioBase(mass, { band, panel, rect }, l, r, count, sill, depth, head)
   for (let i = 0; i < count; i++) {
     const x = l + pitch * i;
     const a = x + 0.014, b = x + pitch - 0.014;
+    band(a, b, 0.105, 0.445, 0.119, cornice, 0.079);
     const bottom = 0.46, top = sill - 0.09;
     if (i % 3 === 1) {
       const left = x + 0.14, right = x + pitch - 0.14;
@@ -609,7 +611,8 @@ function studioBase(mass, { band, panel, rect }, l, r, count, sill, depth, head)
       }
     } else band(a, b, bottom, top, 0.113, FRONTAGE.precast);
     panel(x + 0.052, x + pitch - 0.052, 1.29, 1.336, silver, 0.074);
-    // A shielded strip fits inside every other soffit tray.
+    // Continue each mullion line into a separate folded soffit tray.
+    band(a, b, head - 0.026, head, depth - 0.142, slate, 0.18);
     if (i % 2 === 0) {
       band(a + 0.08, b - 0.08, head - 0.06, head, depth - 0.125, bronze, depth - 0.29);
       band(a + 0.13, b - 0.13, head - 0.071, head - 0.06, depth - 0.156, lintel, depth - 0.26);
@@ -660,29 +663,40 @@ export function festivalCorner(mass, north, bank, doors, stair, turn, studio) {
   const [x, z] = stair.point(w), [a, b] = stair.point(w, 1), [u, v] = turn.point(0, 1);
   const divisor = 1 + (a - x) * (u - x) + (b - z) * (v - z);
   const mitre = d => [x + d * (a + u - 2 * x) / divisor, z + d * (b + v - 2 * z) / divisor];
-  for (let i = 1; i <= 7; i++) {
-    const y = 0.48 + i * (14.89 - 0.48) / 7;
-    const lip = i === 1 ? 0.17 : 0.84;
-    for (const span of [
-      d => [stair.point(-0.08, d), mitre(d)],
-      d => [mitre(d), turn.point(turn.length, d)],
-    ]) {
-      const strip = (front, back) => [...span(front), ...span(back).reverse()];
+  // Both halves of the pressure cap and the stone base share that
+  // same mitre. The step at the foot stays inside the sill projection.
+  for (const [f, bays, left] of [[stair, 3, true], [turn, 4, false]]) {
+    const span = d => left ? [stair.point(-0.08, d), mitre(d)] : [mitre(d), turn.point(turn.length, d)];
+    const strip = (front, back) => [...span(front), ...span(back).reverse()];
+    const corner = d => left ? [f.point(w - 0.066, d), mitre(d)] : [mitre(d), f.point(0.066, d)];
+    const cap = [...corner(0.16), ...corner(0.035).reverse()];
+    mass.block(cap, { base: 0.47, top: 14.89, tone: slate, edges: false });
+    const bead = d => left ? [f.point(w + 0.108, d), mitre(d)] : [mitre(d), f.point(-0.108, d)];
+    mass.block([...bead(0.173), ...bead(0.151).reverse()],
+      { base: 0.49, top: 14.89, tone: silver, edges: false });
+    mass.block(strip(0.109, 0), { top: 0.104, tone: slate, edges: false });
+    const pitch = f.length / bays;
+    for (let j = 0; j < bays; j++) {
+      const end = j + 1 === bays;
+      const tile = d => [!left && !j ? mitre(d) : f.point(j * pitch + 0.012, d),
+        left && end ? mitre(d) : f.point((j + 1) * pitch - 0.012, d)];
+      mass.block([...tile(0.136), ...tile(0.073).reverse()],
+        { base: 0.104, top: 0.415, tone: FRONTAGE.precast, edges: false });
+    }
+    mass.loft(strip(0.182, 0), strip(0.147, 0), 0.415, 0.51, slate, { cap: true, soffit: true });
+    for (let i = 1; i <= 7; i++) {
+      const y = 0.48 + i * (14.89 - 0.48) / 7;
+      const lip = i === 1 ? 0.17 : 0.84;
       mass.loft(strip(lip - 0.07, 0), strip(lip, 0), y - 0.094, y + 0.046,
         slate, { cap: true, soffit: true });
       const nose = strip(lip + 0.023, lip - 0.05);
       mass.loft(nose, nose, y - 0.032, y + 0.041, silver, { cap: true, soffit: true });
-    }
-  }
-  for (const [f, bays] of [[stair, 3], [turn, 4]]) {
-    for (let i = 2; i <= 7; i++) {
-      const y = 0.48 + i * (14.89 - 0.48) / 7;
+      if (i === 1) continue;
       for (let j = 1; j < bays; j++) {
         const x = f.length * j / bays;
         const rib = d => f.rect(x - 0.043, x + 0.043, d, 0.11);
         mass.loft(rib(0.186), rib(0.621), y - 0.42, y - 0.09, slate, { soffit: true });
       }
     }
-    f.band(0, f.length, 0.416, 0.513, 0.169, slate);
   }
 }

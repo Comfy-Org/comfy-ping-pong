@@ -862,10 +862,32 @@ function crossingGutter(mass, arc, edge, side) {
   for (let i = 1; i < sill.length; i++) gutter(mass, sill[i - 1], sill[i]);
 }
 
+// Fit a single course of flags under the gallery overhang. Share the
+// mitres at each return, keeping the Charlotte through walk untouched.
+function galleryWalk(mass, { ring }, landings, borders, shadows) {
+  const width = 0.92;
+  banks(mass, borders, ring.slice(4, 12), 2 * width, [1], false);
+  const { stations } = borders.at(-1);
+  for (let i = 1; i < stations.length; i++) {
+    const start = stations[i - 1], end = stations[i];
+    const { length } = edgeFrame(start(-width), end(-width));
+    landings.push({ length, width, files: 1, at(t, d) {
+      const [x, z] = start(d - width / 2), [a, b] = end(d - width / 2);
+      return [x + (a - x) * t / length, z + (b - z) * t / length];
+    } });
+  }
+  for (const i of [1, 3, 4, 6, 8, 10]) {
+    const { point, length } = edgeFrame(ring[i], ring[i + 1]);
+    const [x, z] = point(length / 2, 0.034);
+    const turn = Math.atan2(ring[i][1] - ring[i + 1][1], ring[i + 1][0] - ring[i][0]);
+    shadows.pad(x, STREET, z, length - 0.14, 0.16, turn, 0.34, 0.47);
+  }
+}
+
 // The east end of the terrace looks down Bank between the festival
 // lawn and the arts centre. Curve the gutters into the two corners,
 // leaving the entire crossing flush between the tangents.
-function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings, brambleton }, kerbs, asphalt, mass, shrubs, shadows) {
+function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings, borders, brambleton }, kerbs, asphalt, mass, shrubs, shadows) {
   const bank = roads.find(r => r.id === 20587031);
   const [[x, z], [u, v]] = bank.pts.slice(1, 3);
   // The brick table from the Hall meets the west corner of Bank.
@@ -987,7 +1009,9 @@ function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings,
   // Pick up the skew of the shopfront and the through walk on Bank.
   // The two short wings of the entrance fan sit outside the scored path.
   // Carry the joints to the toe of each sloping entrance flag.
-  const [base, finish] = building(407402134).ring;
+  const centre = building(407402134);
+  galleryWalk(mass, centre, landings, borders, shadows);
+  const [base, finish] = centre.ring;
   const wall = edgeFrame(base, finish);
   const { left, right, bays, toe } = artsEntry;
   for (const side of [-1, 1]) {
