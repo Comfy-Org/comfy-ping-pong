@@ -4487,6 +4487,45 @@ test('paged camera and sun draws skip long gaps in the original index and restor
   stop();
 });
 
+test('a small gap can stay in one pass while the other skips a long stretch of wall', () => {
+  for (const size of [512, 513]) {
+    const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+    const chunks = new CityChunks(scene, []);
+    const { geometry, sizes, right } = separatedWalls(size);
+    // The middle wall spans two page boundaries. Move the range just
+    // before the last boundary off both passes, leaving one short hole.
+    const cut = 6 + 254 * size * 3;
+    for (let i = cut - size * 3; i < cut; i++) geometry.index.array[i] = 3 + i % 3;
+    const mesh = new Mesh(geometry);
+    mesh.castShadow = light.castShadow = true;
+    chunks.addStatic('walls', mesh, { cullRanges: 'paged', rangeSize: sizes });
+    const stop = chunks.watch(scene, camera, light);
+    const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true } };
+    const g = mesh.geometry;
+    for (const shadow of [true, false]) {
+      camera.position.set(shadow ? 0 : 30, 0, 5);
+      camera.updateMatrixWorld();
+      aimSun(light, shadow ? 30 : 0);
+      scene.onBeforeRender(renderer, scene, camera);
+      assert.equal(g.groups.length, 2);
+      const pass = sun => g.groups.map(group => {
+        const before = group.count;
+        const args = sun ? [renderer, mesh, camera, light.shadow.camera] : [renderer, scene, camera];
+        mesh[sun ? 'onBeforeShadow' : 'onBeforeRender'](...args, g, mesh.material[0], group);
+        const { start, count } = g.drawRange;
+        mesh[sun ? 'onAfterShadow' : 'onAfterRender'](...args, g, mesh.material[0], group);
+        assert.equal(group.count, before);
+        return [start, count];
+      });
+      assert.deepEqual(pass(shadow), size === 512
+        ? [[6, right - 6], [g.index.count + 1, 0]]
+        : [[6, cut - size * 3 - 6], [cut, right - cut]]);
+      assert.deepEqual(pass(!shadow), [[0, 3], [right + 3, 3]]);
+    }
+    stop();
+  }
+});
+
 test('a continuous shadow crosses three camera pages in one draw without changing the groups', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);

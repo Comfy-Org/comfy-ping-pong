@@ -1406,7 +1406,7 @@ test('Granby and Brambleton collect frontage panels before installation and trim
   const bricks = new Parts(), granby = new Granby(mass, bricks);
   const brambleton = new Brambleton(mass, new Parts());
   for (const parts of [granby.brick, granby.formwork, granby.glass, granby.stone, granby.lamps]) {
-    for (const z of [180, 183, 300]) parts.add(new PlaneGeometry(2, 2), -170, 3, z);
+    for (const z of [180, 183, 187, 300]) parts.add(new PlaneGeometry(2, 2), -170, 3, z);
   }
   for (const parts of [brambleton.brickwork, brambleton.shingles]) {
     for (const x of [-225, -217]) parts.add(new PlaneGeometry(2, 2), x, 4, -150);
@@ -1427,14 +1427,20 @@ test('Granby and Brambleton collect frontage panels before installation and trim
   assert.equal(glass.geometry.drawRange.count, 6);
   assert.ok(!group.children.some(mesh => mesh.material === walls.material));
   assert.equal(walls.geometry.drawRange.count, 12);
-  // The masonry still spans both bays, but the castings three metres
-  // apart can now leave independently. Check both index windows.
+  // The castings three metres apart can leave independently.
   const panels = group.getObjectByName('Granby cast panels').geometry;
   const panelIndices = panels.index.array.slice();
   assert.equal(panels.drawRange.count, 6);
   chunks.update(position, view.clone().translate(new Vector3(0, 0, 3)));
   assert.equal(panels.drawRange.count, 6);
   assert.deepEqual(panels.index.array.subarray(0, 6), panelIndices.subarray(6, 12));
+  // The first two bays share a masonry run. A third seven metres
+  // away leaves the draw, but its shadow can bring it back.
+  const third = view.clone().translate(new Vector3(0, 0, 7));
+  chunks.update(position, view, third);
+  assert.equal(walls.geometry.drawRange.count, 18);
+  chunks.update(position, third);
+  assert.equal(walls.geometry.drawRange.count, 6);
   chunks.update(position, view, shadow);
   assert.ok(fronts.visible && fronts.children.every(mesh => mesh.visible));
   for (const mesh of fronts.children) {

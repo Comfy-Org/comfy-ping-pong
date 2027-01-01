@@ -458,6 +458,11 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     if (pack) return pack.boundary(i);
     return offsets ? offsets[i] : Math.min(end, start + i * step);
   }
+  // A split paid for by one pass needn't split the other pass over
+  // a tiny hole. Bridge at most one default batch of hidden triangles.
+  function joins(last, first) {
+    return last && first !== undefined && boundary(first) - boundary(last) <= 3 * PRIMITIVES;
+  }
   function splitPages(view, shadow) {
     const draws = geometry.groups;
     draws.length = 0;
@@ -501,15 +506,15 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
       page.count = boundary(page.last) - page.start;
     }
     // A gap in one pass may split a continuous span in the other.
-    // Join only touching spans, backwards so a chain uses its first draw.
+    // Join nearby spans backwards so a chain uses its first draw.
     // Keep the original page limits for other lights and camera passes.
     if (sun) for (let i = draws.length - 1; i > 0; i--) {
       const left = draws[i - 1], right = draws[i];
-      if (left.viewLast === right.viewFirst) {
+      if (joins(left.viewLast, right.viewFirst)) {
         left.viewLast = right.viewLast;
         right.viewFirst = undefined;
       }
-      if (left.sunLast === right.sunFirst) {
+      if (joins(left.sunLast, right.sunFirst)) {
         left.sunLast = right.sunLast;
         right.sunFirst = undefined;
       }
