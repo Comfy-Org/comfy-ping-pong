@@ -1,5 +1,5 @@
 import { roundBayHouse } from './RoundBayHouse.js';
-import { buteHouse, freemasonBay, freemasonPair, mansardHouse, yarmouthHouse } from './FreemasonStone.js';
+import { buteBayHouse, buteHouse, freemasonBay, freemasonPair, mansardHouse, yarmouthHouse } from './FreemasonStone.js';
 import { hunterHouse } from './HunterHouse.js';
 import { brambletonCourt } from './BrambletonCourt.js';
 import { dukeOutline, dukeWing } from './WestApartments.js';
@@ -48,7 +48,7 @@ const blocks = new Map([
   [407402823, [0, 8.1, clay]],
   // Bute row and the detached houses around the Freemason bend.
   [407401919, [2, 9.5, brick[0]]],
-  [407403087, [14, 9.9, red]], [407401926, [10, 7.4, buff]],
+  [407401926, [10, 7.4, buff]],
   [407401947, [16, 7.6, buff]],
   // Yarmouth to the Mews.
   [407403176, [3, 10.3, red]], [407401941, [8, 7.6, buff]],
@@ -67,7 +67,6 @@ const buteFronts = new Map([
 const houses = new Map([
   // edge, start, end, near, far, ridge rise
   [407401919, [1, 0.1, 28.3, 0, 7.7, 2.2]],
-  [407403087, [14, 0, 16, 1.6, 21.8, 3.7]],
   [407401926, [10, 0, 7.9, 0, 17.7, 2.5]],
   [407401947, [14, 0.3, 14.4, 0, 22.2, 3.6]],
   [407403176, [3, 0.2, 44.4, 0, 14.1, 3.5]],
@@ -80,7 +79,7 @@ const houses = new Map([
 // The long fronts of the Freemason and Yarmouth rows have gabled
 // dormers. Index the street-facing slope on the hip, not the lot ring.
 const dormers = new Map([
-  [407403087, [0, 3]], [407401947, [0, 3]],
+  [407401947, [0, 3]],
   [407403176, [0, 10]], [407402941, [1, 3]], [407401933, [1, 10]],
 ]);
 
@@ -160,6 +159,10 @@ export function westEdge(mass, bricks, b, glass, decks, colliders) {
   }
   if (b.id === 407402597 || b.id === 407402844) {
     boushStation(mass, bricks, glass, decks, b.ring, b.id === 407402844);
+    return true;
+  }
+  if (b.id === 407403087) {
+    buteBayHouse(mass, bricks, glass, decks, b.ring);
     return true;
   }
   if (b.id === 407401937) {

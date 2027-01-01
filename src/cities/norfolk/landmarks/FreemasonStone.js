@@ -1,6 +1,7 @@
 import { FRONTAGE as t } from '../materials.js';
-import { gableBrick, gableRakes, panelDoor, rainLeader } from './FreemasonJoinery.js';
-import { terraceStack } from './Yarmouth.js';
+import { curvedBands } from './BoulevardShops.js';
+import { dentils, flatArch, gableBrick, gableRakes, panelDoor, rainLeader } from './FreemasonJoinery.js';
+import { terraceHip, terraceStack } from './Yarmouth.js';
 import { roofSheets } from './parts.js';
 import { bar } from './NorthTrim.js';
 import { brickFace, face, lights } from './StreetFront.js';
@@ -907,4 +908,130 @@ export function buteHouse(mass, bricks, glass, decks, ring) {
     front.band(x - 0.15, x + 0.15, 10.46, 10.55, -10.65, t.masonry[2], -10.95);
   }
   for (const x of [0.12, w - 0.12]) rainLeader(mass, front, x, eave, 0.31, t.bronze);
+}
+
+// The house beside the Yarmouth drive has three facets at the street
+// and a second bow on the return. Infer the sash rhythm and roof breaks
+// from those setbacks and the adjoining brick houses.
+function courtWall(mass, bricks, glass, walls, i, eave) {
+  const f = walls[i].wall, band = curvedBands(mass, walls, i);
+  const front = i === 0, lane = i >= 21;
+  const bay = (i >= 3 && i <= 5) || (i >= 7 && i <= 9);
+  const { point, length: w } = f;
+  const tone = t.masonry[0], cuts = [];
+  // The rear gable covers the wall from the shoulder to the heel.
+  const blank = i === 16 || w < 1.65;
+  const count = blank ? 0 : front ? 3 : Math.max(1, Math.round(w / 3.24));
+  const half = front ? 0.69 : Math.min(0.58, w * 0.29);
+  const bond = (l, r, base, top) => brickFace(bricks, point(l), point(r), top, tone, base,
+    { offset: w - r, rise: base });
+  let last = 0;
+  for (let i = 0; i < count; i++) {
+    const x = w * (i + 0.5) / count, door = front && !i;
+    const depth = door ? 1.16 : 0.29, radius = door ? 0.95 : half;
+    const a = x - radius, b = x + radius, l = x - half, r = x + half;
+    bond(last, a, 0, eave);
+    cuts.push(point(a), point(a, -depth), point(b, -depth), point(b));
+    last = b;
+    const fill = (start, end, low, high) => {
+      f.band(start, end, low, high, 0, tone, -depth);
+      bond(start, end, low, high);
+    };
+    if (door) {
+      mansardDoor(mass, glass, f, x);
+      fill(a, l, 3.61, eave);
+      fill(r, b, 3.61, eave);
+    }
+    let base = door ? 3.61 : 0;
+    for (const [sill, head] of [[0.96, 3.03], [4.54, 6.46], [7.46, 9.08]]) {
+      if (sill < base) continue;
+      fill(l, r, base, sill);
+      if (door) f.band(l, r, sill, head, -0.26, t.recess, -depth);
+      dividedSash(glass, f, x, half, sill, head, -0.21);
+      f.band(l - 0.068, r + 0.068, sill - 0.113, sill, lane ? 0.035 : 0.136, t.lintel, -0.24);
+      if (front) flatArch(mass, f, x, head, half, 0.104);
+      else f.band(l - 0.09, r + 0.09, head, head + 0.17, 0.07, t.stone, -0.24);
+      base = head;
+    }
+    fill(l, r, base, eave);
+  }
+  bond(last, w, 0, eave);
+  // Turn the string courses on the true bisectors of the bays.
+  if (!front) band(0, w, 0, 0.5, lane ? 0.029 : 0.088, t.masonry[2]);
+  if (bay) {
+    for (const y of [3.46, 6.79]) {
+      band(0, w, y, y + 0.38, 0.071, t.patina);
+      band(0, w, y + 0.38, y + 0.47, 0.148, t.lintel);
+    }
+  }
+  if (front || bay) dentils(f, 0.12, w - 0.12, eave - 0.38, 0.236);
+  band(0, w, eave - 0.24, eave - 0.12, 0.19, t.stone);
+  band(0, w, eave - 0.12, eave, 0.27, t.lintel);
+  return cuts;
+}
+
+export function buteBayHouse(mass, bricks, glass, decks, ring) {
+  // Break the rear ell at the shoulder. Its opposite wall runs
+  // straight past the joint to the sill on the service apron.
+  const rear = face(mass, ring[4], ring[5]), side = face(mass, ring[5], ring[6]);
+  const depth = face(mass, ring[3], ring[4]).length;
+  const heel = side.point(depth);
+  const wing = [ring[3], ring[4], ring[5], heel];
+  const lower = 6.88, eave = 9.9, tone = t.masonry[0];
+  const back = [];
+  for (let i = 0; i < 3; i++) {
+    const f = face(mass, wing[i], wing[i + 1]);
+    const axes = i === 1 ? [1.32, 3.96, 6.6] : [1.56, 4.66];
+    back.push(wing[i], ...houseWall(mass, bricks, glass, f, axes, lower, null, tone));
+    f.band(0, f.length, lower - 0.18, lower, 0.16, t.lintel);
+  }
+  mass.block([...back, heel], { top: lower, tone, roof: t.slate, edges: false });
+  gable(mass, bricks, decks, rear, depth, lower, 2.31, tone, false, white);
+  roundLight(mass, glass, rear, rear.length / 2, 0.36, lower + 0.32, lower + 1.02, 0.13);
+
+  const main = [...ring.slice(14), ...ring.slice(0, 4), heel, ...ring.slice(6, 14)];
+  const walls = main.map((p, i) => ({ wall: face(mass, p, main[(i + 1) % main.length]) }));
+  const outline = [];
+  main.forEach((p, i) => {
+    outline.push(p, ...courtWall(mass, bricks, glass, walls, i, eave));
+  });
+  mass.block(outline, { top: eave, tone, roof: t.slate, edges: false });
+  const front = walls[0].wall, { point, rect, length: w } = front;
+  rainLeader(mass, front, w - 0.19, eave, 0.17, t.bronze);
+
+  // The brick walk skews slightly away from the door. Meet its inner
+  // edge with four flush flags, east of the drive crossing's stone sill.
+  const door = w / 6;
+  for (const x of [door - 0.935, door]) {
+    const lip = u => point(u, 1.27 + 0.006 * u);
+    const l = x + 0.006, r = x + 0.929;
+    for (const flag of [rect(l, r, 0.696, 0.13), [lip(l), lip(r), point(r, 0.708), point(l, 0.708)]]) {
+      mass.block(flag, { top: 0.018, tone: t.precast, edges: false });
+    }
+  }
+
+  // Bury the front gable in the transverse hip. Leave the narrow
+  // terraces above the side returns below the main pitches.
+  const hip = rect(0, 16.13, -1.81, -21.9), rise = 3.84;
+  mass.loft(hip, rect(3.4, 12.73, -11.81, -11.9), eave, eave + rise, t.slate, { cap: true });
+  terraceHip(mass, hip, 3.4, 10, eave, rise);
+  gable(mass, bricks, decks, front, 11.79, eave, 3.58, tone, false, white);
+  for (const x of [w / 2 - 0.62, w / 2 + 0.62]) {
+    roundLight(mass, glass, front, x, 0.401, eave + 0.56, eave + 1.74, 0.146);
+  }
+  const stack = (a, b) => rect(10.72 - a, 10.72 + a, -11.84 + b, -11.84 - b);
+  mass.block(stack(0.48, 0.32), { base: eave + 3.12, top: eave + 5.18, tone, edges: false });
+  terraceStack(mass, bricks, stack, eave + rise, eave + 5.18);
+
+  // Fold a separate metal cap around the three short street faces.
+  const foot = [...ring.slice(17, 21), point(16.12, -4.42), point(11.62, -4.42)];
+  const centre = point(13.72, -2.48);
+  const cap = scale => foot.map(p => p.map((v, i) => centre[i] + (v - centre[i]) * scale));
+  mass.loft(cap(1.09), cap(1.09), eave, eave + 0.14, t.bronze, { soffit: true });
+  const skirt = cap(1.09), crown = cap(0.16);
+  mass.loft(skirt, crown, eave + 0.14, eave + 2.46, t.patina, { cap: true });
+  const seam = ([x, z]) => [[x - 0.037, z - 0.037], [x + 0.037, z - 0.037],
+    [x + 0.037, z + 0.037], [x - 0.037, z + 0.037]];
+  skirt.forEach((p, i) => mass.loft(seam(p), seam(crown[i]), eave + 0.14, eave + 2.46, t.bronze));
+  mass.block(cap(0.2), { base: eave + 2.46, top: eave + 2.6, tone: t.bronze, edges: false });
 }
