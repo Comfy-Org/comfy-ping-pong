@@ -196,7 +196,7 @@ function laneEdges({ paving, clay }, { pts, width }, start, end) {
 // At each of the narrow side streets the two existing curb runs end
 // at different distances from the centre line. Sweep the channels
 // into the lane and finish the stone before the first crossing bar.
-export function laneMouths(surfaces, { drive, alley, lane, y, m }) {
+export function laneMouths(surfaces, { drive, alley, lane, y, m, exit }) {
   const { paving, setts, tables, clay } = surfaces;
   const throat = ({ pts, width }, end, left, right) => {
     const { point } = edgeFrame(pts[0], pts[1]);
@@ -224,19 +224,14 @@ export function laneMouths(surfaces, { drive, alley, lane, y, m }) {
   // The Mews and the narrower service lane face each other across
   // Yarmouth. Wrap the clay walks around the two offset crossings.
   const upper = edgeFrame(y[3], y[4]);
-  const lower = edgeFrame(y[3], y[2]);
   const mews = edgeFrame(m[9], m[8]);
-  const near = upper.point(5.68, -3.75), far = lower.point(4.52, 3.75);
-  const [south, north] = throat(lane, 4.78, [far, 3.68], [near, 3.14]);
+  const near = upper.point(5.68, -3.75);
+  const [south, north] = throat(lane, 4.78, [exit, 3.68], [near, 3.14]);
   // The diagonal footway clips the south return. Keep its entire
   // curve flush and drop the north curb before the ramp flare.
   const { mass, borders } = surfaces;
   banks(mass, borders, south, 0, [-1], false);
   banks(mass, borders, north.slice(0, -3), 0, [1]);
-  const along = edgeFrame(lane.pts[0], lane.pts[1]);
-  const lip = side => along.point(7.02, side * lane.width / 2);
-  paving.sill(lip(-1), south.at(-1));
-  paving.sill(north.at(-1), lip(1));
   laneEdges(surfaces, lane, 7.02, 9.65);
   const west = paving.returnGutter(mews.point(6.7, -3.75), [-485.62, 356.5], upper.point(5.68, 3.75));
   setts.shape([...west, y[3]]);
