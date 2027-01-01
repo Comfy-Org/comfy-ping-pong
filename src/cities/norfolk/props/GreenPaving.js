@@ -7,6 +7,9 @@ import { FRONTAGE, GREEN_STONE, flagColors, leafTints } from '../materials.js';
 export const HALF_FIELD = 1.37, HALF_WALK = 1.54;
 export const RIM = 6.25, SECTORS = 96;
 const RING = RIM - (HALF_WALK - HALF_FIELD), PITCH = 2 * Math.PI / SECTORS;
+const WEDGES = SECTORS / 2, WEDGE_ANGLE = 2 * PITCH;
+// Fractional cuts across the outer file of each fan and its matching threshold.
+const GRANITE_END = 0.44, SLATE_END = 0.59;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 // Keep the aggregate's grain continuous through the cut stones. Vertex
@@ -139,6 +142,46 @@ export class GreenPaving extends Flat {
     if (!end) header(last * pitch);
   }
 
+  // Lay the coping on the same 48 chords as the flower bed. The pale
+  // stone rises just inside the planting edge and washes down to the
+  // flush iron channel. Cut a shallow V at each radial joint.
+  bedCoping(point, shadows) {
+    const profile = [
+      // Radius, height, finish and light on the cut face.
+      [2.72, 0, slate, 0.56], [2.754, 0.006, slate, 1.13],
+      [2.762, 0.014, coping, 0.7], [2.788, 0.018, pale, 1.03],
+      [2.827, 0.018, pale, 0.94], [3.044, 0.006, coping, 1.28],
+      [3.068, 0, coping, 0.82], [3.08, -0.003, slate, 0.88],
+    ];
+    const cuts = [0, 0.042, 0.958, 1];
+    for (let i = 0; i < WEDGES; i++) {
+      const a = i * WEDGE_ANGLE, b = (i + 1) * WEDGE_ANGLE;
+      const light = 1 + 0.054 * Math.cos(i * 2.4);
+      for (const [row, [r, h, color, tone]] of profile.entries()) {
+        const start = this.at.length / 3;
+        const l = point(r, a), end = point(r, b);
+        for (const [j, t] of cuts.entries()) {
+          const [x, z] = mix(l, end, t), joint = t === 0 || t === 1;
+          const shade = tone * light * (joint ? 0.42 : 1);
+          this.at.push(x, joint ? Math.max(-0.005, h - 0.006) : h, z);
+          this.tones.push(color[0] * shade, color[1] * shade, color[2] * shade);
+          if (!j || !row) continue;
+          const outer = start + j, inner = outer - cuts.length;
+          this.indices.push(inner - 1, inner, outer, inner - 1, outer, outer - 1);
+        }
+      }
+    }
+    // The shading follows the polygon under the stone, including at
+    // the two sweeping slate joints through the walking surface.
+    const ring = (r, alpha) => [Array.from({ length: WEDGES }, (_, i) => point(r, i * WEDGE_ANGLE)), alpha];
+    shadows.patch(0, STREET, 0, 0, [
+      ring(2.72, 0.32), ring(2.76, 0.14), ring(2.84, 0),
+      ring(3.01, 0), ring(3.08, 0.23), ring(3.22, 0.2), ring(3.3, 0),
+      ring(4.33, 0), ring(4.4, 0.16), ring(4.46, 0),
+      ring(4.64, 0), ring(4.7, 0.16), ring(4.77, 0),
+    ], 0.002);
+  }
+
   roundel(point, shadows) {
     // Four soldier bricks per half-chord across each approach, with
     // pale keys at the ends. Leave granite against the lawn and seats.
@@ -153,13 +196,26 @@ export class GreenPaving extends Flat {
       if (!this.openings.has(i)) {
         this.stone([p, q, b, a], coping, 1.1 + 0.05 * Math.cos(i * 3.1), 0.014);
         contact(shadows, a, b, 0.025, 0.25);
-      } else if (!this.openings.has((i + SECTORS - 1) % SECTORS) || !this.openings.has((i + 1) % SECTORS)) {
-        this.stone([p, q, b, a], pale, 1.12, 0.014);
       } else {
-        const cut = (s, t, j) => mix(s, t, j / 4);
+        // Carry each fan's granite cheek, slate fillet and clay strip
+        // across the last chord. Mirror the cut at the opposite cheek.
+        const first = !this.openings.has((i + SECTORS - 1) % SECTORS);
+        const last = !this.openings.has((i + 1) % SECTORS);
+        const cut = (s, t, f) => mix(s, t, last ? 1 - f : f);
+        const course = (l, r, color, light, bevel) => {
+          const corners = [cut(p, q, l), cut(p, q, r), cut(a, b, r), cut(a, b, l)];
+          this.stone(last ? corners.reverse() : corners, color, light, bevel);
+        };
+        if (first || last) {
+          course(0, GRANITE_END, pale, 1.06, 0.012);
+          course(GRANITE_END, SLATE_END, slate, 1.16, 0.006);
+          course(SLATE_END, 1, clay[i % 3], 0.97, 0.009);
+          const seam = (GRANITE_END + SLATE_END) / 2;
+          contact(shadows, cut(p, q, seam), cut(a, b, seam), 0.022, 0.24);
+          continue;
+        }
         for (let j = 0; j < 4; j++) {
-          this.stone([cut(p, q, j), cut(p, q, j + 1), cut(a, b, j + 1), cut(a, b, j)],
-            clay[(i + j) % 3], 0.94, 0.009);
+          course(j / 4, (j + 1) / 4, clay[(i + j) % 3], 0.94, 0.009);
         }
       }
     }
@@ -167,26 +223,24 @@ export class GreenPaving extends Flat {
     // The planting sits in the centre of the mapped loop. Keep a
     // flush stone rim and the full walking width around it.
     this.flowerCarpet(point);
-    for (let i = 0; i < 48; i++) {
-      const a = i * Math.PI / 24, b = (i + 1) * Math.PI / 24;
+    this.bedCoping(point, shadows);
+    for (let i = 0; i < WEDGES; i++) {
+      const a = i * WEDGE_ANGLE, b = (i + 1) * WEDGE_ANGLE;
       const course = (inner, outer, color, light, bevel) =>
         this.stone([point(inner, a), point(inner, b), point(outer, b), point(outer, a)],
           color, light * (1 + 0.055 * Math.cos(i * 2.4 + inner)), bevel);
-      course(2.72, 2.81, slate, 0.88, 0.014);
-      course(2.81, 3.11, coping, 1.1);
       // Cross bars span the narrow drain between two continuous
       // metal lips. Cut the slots on the chord of the coping stone
       // so all six openings share its edges, even at the last joint.
-      course(3.11, 3.13, slate, 1.24, 0.004);
-      course(3.2, 3.22, slate, 1.24, 0.004);
-      const chord = (r, t) => {
-        const p = point(r, a), q = point(r, b);
-        return p.map((v, k) => v + (q[k] - v) * t);
-      };
-      for (let j = 0; j < 12; j++) {
-        const l = j / 12, r = (j + 1) / 12;
-        this.stone([chord(3.13, l), chord(3.13, r), chord(3.2, r), chord(3.2, l)],
-          slate, j % 2 ? 0.34 : 1.46, 0.005);
+      course(3.08, 3.103, slate, 1.59, 0.004);
+      course(3.197, 3.22, slate, 1.59, 0.004);
+      const chord = (r, t) => mix(point(r, a), point(r, b), t);
+      // Half webs meet at each joint to keep the slot spacing even.
+      for (let j = 0; j <= 12; j++) {
+        const l = Math.max(0, (j - 0.5) / 12), r = Math.min(1, (j + 0.5) / 12);
+        const slot = j % 2;
+        this.stone([chord(3.103, l), chord(3.103, r), chord(3.197, r), chord(3.197, l)],
+          slate, slot ? 0.24 : 1.68, 0.004, slot ? -0.004 : 0);
       }
       // Break the long radial joints at a shared polygon halfway
       // through each course. Reverse the sweep across the brick band.
@@ -223,9 +277,9 @@ export class GreenPaving extends Flat {
     // Close the soil all the way to the chords of the slate rim.
     const centre = this.at.length / 3;
     vertex(...point(0, 0), 0, greens[4], 0.39);
-    for (let i = 0; i < 48; i++) {
-      vertex(...point(2.72, i * Math.PI / 24), 0, greens[4], 0.24);
-      this.indices.push(centre, centre + 1 + (i + 1) % 48, centre + 1 + i);
+    for (let i = 0; i < WEDGES; i++) {
+      vertex(...point(2.72, i * WEDGE_ANGLE), 0, greens[4], 0.24);
+      this.indices.push(centre, centre + 1 + (i + 1) % WEDGES, centre + 1 + i);
     }
     for (let row = 0; row < 15; row++) {
       const count = Math.max(1, Math.round(2 * Math.PI * row));
@@ -316,8 +370,8 @@ export class GreenPaving extends Flat {
         const cut = (points, t) => mix(points[edge], points[edge - side], t);
         const block = (corners, color, light, bevel) =>
           this.stone(side < 0 ? corners : corners.reverse(), color, light, bevel);
-        const p = cut(far, 0.44), q = cut(near, 0.44);
-        const a = cut(far, 0.59), b = cut(near, 0.59);
+        const p = cut(far, GRANITE_END), q = cut(near, GRANITE_END);
+        const a = cut(far, SLATE_END), b = cut(near, SLATE_END);
         const c = near[edge - side], d = far[edge - side];
         block([far[edge], near[edge], q, p], coping, 1.12, 0.012);
         block([p, q, b, a], slate, 1.1, 0.006);

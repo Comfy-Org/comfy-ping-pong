@@ -42,12 +42,6 @@ function roundel({ brick, walks }, paving, shadows) {
   brick.shape(ring(3.4));
   walks.shape(ring(RIM), [ring(2.87).reverse()]);
   paving.roundel(point, shadows);
-  // Keep the flower shade tight to the coping. A second, narrower
-  // falloff follows the two lips of the circular drain.
-  shadows.patch(0, STREET, 0, 0, [
-    [ring(2.72), 0.32], [ring(2.79), 0.15], [ring(2.96), 0],
-    [ring(3.03), 0], [ring(3.11), 0.19], [ring(3.22), 0.19], [ring(3.31), 0],
-  ], 0.002);
 }
 
 function monticelloAprons(paths, avenues) {
