@@ -233,17 +233,23 @@ test('Freemason crossing beds share the stripe draw only in gaps between paved c
   layout.northWalks(plan, avenues, mass, west);
   const { crossingBed, bars } = avenues;
   const under = new Flat(), beds = new Flat();
-  const paving = ['freemason-setts', 'brick-crossings', 'freemason-trim'];
-  chunks.partitionGround(crossingBed.at, paving, under.at, beds.at);
-  const approachEnd = crossingBed.at.length, previous = under.at.length;
-  assert.ok(previous > 0);
+  const approachEnd = crossingBed.at.length;
   layout.southWalks(plan, avenues, mass, shrubs, shadows, west.clay, []);
   layout.eastWalks(plan, avenues, mass, shrubs, shadows, [], new Massing());
   for (const drain of west.drains) layout.inletSeat(drain, crossingBed, mass, shadows);
-  const later = crossingBed.at.slice(approachEnd), broad = [];
-  chunks.partitionGround(later, paving, broad, []);
-  chunks.partitionGround(later, [west.setts.at, west.tables.at, west.trim.at], under.at, beds.at);
-  assert.ok(under.at.length - previous < broad.length);
+  const paving = [west.setts.at, west.tables.at, west.trim.at];
+  chunks.partitionGround(crossingBed.at, paving, under.at, beds.at);
+  // Both the first approaches and the later drains find gaps inside
+  // the district boxes. A single partition must preserve each order.
+  const touched = [], clear = [];
+  for (const section of [crossingBed.at.slice(0, approachEnd), crossingBed.at.slice(approachEnd)]) {
+    const broad = [], before = touched.length;
+    chunks.partitionGround(section, ['freemason-setts', 'brick-crossings', 'freemason-trim'], broad, []);
+    chunks.partitionGround(section, paving, touched, clear);
+    assert.ok(touched.length - before < broad.length);
+  }
+  assert.deepEqual(under.at, touched);
+  assert.deepEqual(beds.at, clear);
   assert.equal(under.at.length + beds.at.length, crossingBed.at.length);
 
   const layers = new Map([
@@ -2783,7 +2789,7 @@ test('staged traffic signals keep pedestrian LOD margins and all three indexed l
   assert.ok(chunks.chunks.get('pedestrian-signals').separate);
   const [near, , far] = levelsThrough(heads.geometry, 2);
   const view = new Box3(new Vector3(171, -2, 81), new Vector3(173, 2, 83));
-  for (const [offset, expected] of [[0, near], [39, near], [42, far], [21, far], [19, near]]) {
+  for (const [offset, expected] of [[0, near], [19, near], [22, far], [13, far], [11, near]]) {
     chunks.update({ x: 172 + offset, z: 82 }, view);
     assert.equal(heads.count, 1);
     assert.equal(heads.geometry, expected);

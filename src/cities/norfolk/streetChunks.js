@@ -58,11 +58,10 @@ export const sidewalkProps = filteredProps(castingRows, mesh => mesh.userData.lo
 // Turned rails and well rims keep their compact index from 12 m out to 4 m on return.
 const rimLOD = { midAt: 8, hysteresis: 4, returnHysteresis: 4, includeHeight: true };
 // One nearby site holds the whole row at its finest visible tier.
-// Let groves and avenue crowns share the crossing hardware's outward
-// cuts at 24/40/88 m, with a wider return band for distant foliage.
-const denseHardware = { ...midLOD, midAt: 16, farAt: 32, hysteresis: 8 };
+// Groves and avenue crowns switch out at 24/40/88 m, with a wider
+// return band for distant foliage.
 const plantingLOD = {
-  ...denseHardware, distantAt: 80, distantReturnHysteresis: 24,
+  ...midLOD, midAt: 16, farAt: 32, hysteresis: 8, distantAt: 80, distantReturnHysteresis: 24,
   // Fully indexed parking hardware, trunks and shoots need no remapping.
   filter: mesh => mesh.userData.lodLimit ?? !mesh.geometry.index,
 };
@@ -599,12 +598,12 @@ export function streetChunks(street, shadows, benches, mass) {
         group: bays.length ? parkInLots(mass, bays, shadows, street.colliders) : new Group(),
       }),
     },
-    // The pedestrian castings occupy just the four eastern corners.
-    // They share all matching corners by the dense hardware's far tier.
+    // The four pedestrian heads share all matching corners at far.
+    // Use the curb hardware's 20 m outward and 12 m return thresholds.
     {
-      id: 'pedestrian-signals', load: loadRoads,
+      id: 'pedestrian-signals',
       bounds: chunkBounds(171, 217, 67, 113, STREET - 0.1, STREET + 3.1),
-      cullInstances: 'separate', instanceLOD: denseHardware,
+      ...streetRows, instanceLOD: lowHardware,
       build: module => ({ group: junction(module).heads }),
     },
     {
