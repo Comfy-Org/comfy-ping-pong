@@ -345,21 +345,37 @@ function panel(metal, pattern) {
   return mergeVertices(casting(parts));
 }
 
-// The market walk has an open view through horizontal stainless rods.
-// The rounded head of each blue-grey upright closes the handrail even
-// where a run stops short of the ferry ramp.
+// Each pair of cheeks carries nine rods. The heavier ties at the
+// sill, waist and head line up with the collars on the centre stay.
+const marineRods = Array.from({ length: 9 }, (_, i) => ({
+  y: 0.114 + i * 0.1, radius: i ? 0.008 : 0.013, tie: i % 4 === 0,
+}));
+
 function marinePost({ iron, edge }, steel) {
   const parts = [
     [shoePlate(BASE_SCALE), iron],
-    [bevelled([[0.033, 0.096, 0.102, 0, 0], [0.046, 0.096, 0.102, 0, 0],
-      [0.094, 0.052, 0.088, 0, 0], [GRIP, 0.052, 0.088, 0, 0]], 0.007), iron],
-    [new THREE.CylinderGeometry(0.062, 0.062, 0.062, 16).rotateZ(Math.PI / 2)
+    // Seat the fork on a low plinth between the four anchors.
+    [bevelled([[0.032, 0.094, 0.109, 0, 0], [0.049, 0.094, 0.109, 0, 0],
+      [0.064, 0.082, 0.092, 0, 0]], 0.006), edge],
+    [new THREE.CylinderGeometry(0.065, 0.065, 0.08, 16).rotateZ(Math.PI / 2)
       .translate(0, GRIP, 0), iron],
   ];
+  // The spacers belong to the post. Even at a bend both incoming
+  // rods end inside the cheeks, leaving a straight pin in the slot.
+  for (const { y, radius, tie } of marineRods) {
+    const r = tie ? 0.018 : radius;
+    const pin = new THREE.CylinderGeometry(r, r, 0.048, 8, 1, true);
+    parts.push([pin.rotateZ(Math.PI / 2).translate(0, y, 0), steel]);
+  }
   for (const x of [-1, 1]) {
-    // A flush plug covers the fixing on the exposed face at the landing.
-    const plug = lathe([[.053, .03], [.053, .036], [.049, .04], [.041, .04], [.038, .037], [0, .037]], 16);
-    parts.push([plug.rotateZ(-x * Math.PI / 2).translate(0, GRIP, 0), edge]);
+    const blade = bevelled([
+      [0.058, 0.034, 0.092, x * 0.021, 0], [0.108, 0.024, 0.086, x * 0.026, 0],
+      [0.215, 0.017, 0.068, x * 0.028, 0], [0.87, 0.017, 0.068, x * 0.028, 0],
+      [0.947, 0.022, 0.085, x * 0.027, 0], [GRIP, 0.022, 0.114, x * 0.027, 0],
+    ], 0.004);
+    // A flush plug closes the exposed end at the landing.
+    const plug = lathe([[.053, .039], [.053, .044], [.048, .048], [.041, .048], [0, .045]], 16);
+    parts.push([blade, iron], [plug.rotateZ(-x * Math.PI / 2).translate(0, GRIP, 0), edge]);
     for (const z of [-1, 1]) {
       const washer = new THREE.CylinderGeometry(0.014, 0.015, 0.004, 10);
       const nut = new THREE.CylinderGeometry(0.009, 0.01, 0.012, 6);
@@ -386,14 +402,26 @@ function marineRails({ iron, brass, edge }, steel) {
     const band = lathe([[.055, .048], [.058, .052], [.058, .062], [.046, .071]], 16);
     parts.push([band.rotateZ(side * Math.PI / 2).translate(side * half, GRIP, 0), steel]);
   }
-  for (let i = 1; i <= 9; i++) {
-    const y = i * 0.1 + 0.014;
-    const radius = i === 1 ? 0.013 : 0.008;
+  // Hang a slim stay from the underside of each timber grip. It
+  // terminates at the lowest rod, leaving the paving open below it.
+  const low = marineRods[0].y;
+  parts.push([bevelled([[low, 0.029, 0.036, 0, 0], [low + 0.069, 0.018, 0.029, 0, 0],
+    [0.929, 0.018, 0.029, 0, 0], [0.99, 0.043, 0.047, 0, 0],
+    [GRIP, 0.043, 0.047, 0, 0]], 0.004), iron]);
+  for (const { y, radius, tie } of marineRods) {
     parts.push([span(radius, y, 8), steel]);
+    if (tie) {
+      const collar = lathe([[0, -0.025], [0.021, -0.025], [0.026, -0.019],
+        [0.026, 0.019], [0.021, 0.025], [0, 0.025]], 10);
+      parts.push([collar.rotateZ(Math.PI / 2).translate(0, y, 0), edge]);
+    }
+    // Swaged sleeves alternate with the longer tension fittings at
+    // each tie. The hex shoulders catch a narrow highlight at the post.
     for (const side of [-1, 1]) {
-      const ferrule = lathe([[0.019, 0.014], [0.019, 0.043], [radius + 0.004, 0.05],
-        [radius + 0.004, 0.075], [radius, 0.08]], 8);
-      parts.push([ferrule.rotateZ(side * Math.PI / 2).translate(side * half, y, 0), edge]);
+      const ferrule = tie
+        ? lathe([[.022, .025], [.022, .067], [.017, .074], [.017, .124], [radius, .136]], 6)
+        : lathe([[.015, .025], [.015, .06], [radius, .076]], 6);
+      parts.push([ferrule.rotateZ(side * Math.PI / 2).translate(side * half, y, 0), tie ? edge : steel]);
     }
   }
   const rails = casting(parts, { keepIndex: true });
@@ -515,8 +543,17 @@ function sillShade(shadows, x, z, turn, pattern, pitch = BAY) {
       [end, neck], [shoulder, w], [-shoulder, w], [-end, neck]];
   };
   if (pattern === marinePattern) {
-    // The low stainless tube has no central foot and casts a lighter line.
-    shadows.patch(x, STREET, z, turn, [[contour(.016), .23], [contour(.063), .12], [contour(.146), 0]], 0.002);
+    // The stay ends above the stone. Widen the soft shadow at its
+    // lower collar without stamping a third foot on the walk.
+    const under = (w, centre) => {
+      const [a, b, c, d, e, f, g, h] = contour(w);
+      return [a, b, [-.17, -w], [0, -centre], [.17, -w], c, d,
+        e, f, [.17, w], [0, centre], [-.17, w], g, h];
+    };
+    // The inner contour is fan-filled, so keep it convex and let
+    // only the outer two rings widen under the suspended stay.
+    shadows.patch(x, STREET, z, turn, [[under(.019, .019), .27],
+      [under(.058, .087), .14], [under(.143, .196), 0]], 0.002);
     return;
   }
   shadows.patch(x, STREET, z, turn, [[contour(0.032), 0.34], [contour(0.1), 0.18],
@@ -562,7 +599,11 @@ function quayRails(shadows, colliders) {
   const posts = [], ends = [], panels = [], fans = [];
   const uprights = [], rods = [], pins = [], chains = [], piles = [];
   const base = pad => shoeOutline(BASE_SCALE, pad);
-  const contact = [[base(0), 0.83], [base(0.018), 0.49], [base(0.07), 0.16], [base(0.2), 0]];
+  // Keep a sharp contact at the chamfer, then spread the penumbra
+  // along the rail. The open chain posts have a narrower shadow.
+  const contact = spread => [[base(0), 0.92], [base(0.009), 0.68], [base(0.034), 0.35],
+    [base(0.086), 0.17], [base(0.19).map(([u, v]) => [u * spread, v]), 0]];
+  const chainShade = contact(1), postShade = contact(1.55);
   // Follow the steel boot with a tight dark rim, fading out before
   // the narrowest stretch of stone east of the ferry.
   const ring = pad => Array.from({ length: 20 }, (_, i) => {
@@ -609,7 +650,7 @@ function quayRails(shadows, colliders) {
             angle = Math.atan2(Math.sin(turn) + Math.sin(next), Math.cos(turn) + Math.cos(next));
           }
           (chain ? pins : uprights).push([px, pz, angle]);
-          shadows.patch(px, STREET, pz, angle, contact, 0.003);
+          shadows.patch(px, STREET, pz, angle, chain ? chainShade : postShade, 0.003);
         } else {
           (end ? ends : posts).push([px, pz, turn]);
           footShade(shadows, px, pz, turn, end);
