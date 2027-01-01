@@ -212,8 +212,20 @@ export function riverTerrace(mass, bricks, shadows, plan, lip) {
   for (let j = -5; j <= 5; j++) {
     band(x + j - 0.065, x + j + 0.065, 4.24, 4.43, 6.25, t.bronze, -0.12);
   }
-  const shade = d => [point(x - 12.25 - d, 4.46 + d), point(x - 5.26, 5.93 + d),
-    point(x + 5.26, 5.93 + d), point(x + 12.25 + d, 4.46 + d),
+  // Continue the stair bay out to the tie rods. The pale folded
+  // returns meet the open shade frames, with a recessed ceiling
+  // between the existing beams and a dark nosing above the steps.
+  const canopy = (half, reach) => [point(x - half, reach), point(x + half, reach),
+    point(x + 5.6, 8.54), point(x + 5.6, 6.46), point(x - 5.6, 6.46), point(x - 5.6, 8.54)];
+  mass.loft(canopy(5.12, 8.96), canopy(5.35, 9.24), 4.18, 4.56, t.lintel, { soffit: true });
+  mass.block(canopy(5.35, 9.24), { base: 4.56, top: 4.74, tone: t.slate,
+    roof: t.paint[1], edges: false });
+  band(x - 5.36, x + 5.36, 4.26, 4.67, 9.3, t.bronze, 9.14);
+  for (let j = -5; j <= 5; j++) {
+    band(x + j - 0.055, x + j + 0.055, 4.09, 4.19, 8.95, t.slate, 6.55);
+  }
+  const shade = d => [point(x - 12.25 - d, 4.46 + d), point(x - 5.26, 8.96 + d),
+    point(x + 5.26, 8.96 + d), point(x + 12.25 + d, 4.46 + d),
     point(x + 12.25 + d, -0.1 - d), point(x - 12.25 - d, -0.1 - d)];
   shadows.patch(0, STREET, 0, 0, [[shade(0), 0.34], [shade(1.18), 0.17], [shade(2.7), 0]]);
 }
@@ -326,7 +338,7 @@ export function riverGallery(mass, bricks, glass, shadows, plan, lower, upper, l
     } else {
       galleryWall(bricks, glass, arcade, n);
       if (!west) {
-        riverWindows(glass, wall, deck, 2);
+        riverWindows(mass, glass, wall, deck, 2);
         for (const u of [0.42, w / 2, w - 0.42]) {
           band(u - 0.23, u + 0.23, terrace, 4.47, -0.38, t.slate, -0.89);
           band(u - 0.28, u + 0.28, terrace, 1.38, -0.33, t.cornice, -0.94);

@@ -60,21 +60,33 @@ export function marketApproach(roads, { downtown, borders, white, yellow, bars, 
     const t = 1 - j / 8;
     return [98 - 0.7 * t * t * (3 - 2 * t), 992 + 7 * t];
   });
-  // Follow the flare back to the service crossing. The lawn rounds
-  // both corners within the brick margin, clear of the through path.
+  // Pull the ends of the outside parking row in to the aisle.
+  // Two reverse curves keep the landing tangent to the zebra and
+  // leave the last marked space whole on both sides of the walk.
+  const left = 97.3, right = 131, landing = 126.1, north = 1027.4, south = 1031.6;
+  const west = [[left, north], [left, north - 2.4], ...flare];
+  const shoulder = north - 1.5;
+  const reflect = points => points.map(([x, z]) => [x, north + south - z]).reverse();
+  const outer = bend(right - 0.95, shoulder - 0.95, 0.95, 0);
+  const inner = [outer.at(-1), ...bend(landing + 1, shoulder + 1, 1, 2).reverse(), [landing, north]];
+  const nose = [...outer, ...inner.slice(1)];
+  const entry = [[107, 990], ...bend(126, 995, 5, -1)];
+  const quay = [...bend(126, 1064, 5, 0), ...bend(102.3, 1064, 5, 1)];
+  const upper = [...entry, ...nose];
+  const lower = [...reflect(nose), ...quay, [left, south + 2.4], [left, south]];
+
+  // Return the planting around the quay in a continuous strip.
+  // Cut both lawns at the landing instead of painting across the walk.
   const lawn = [[108.64, 989.69], [107.6, 989.38], [106.46, 988.65], [105.56, 987.42],
     [104.51, 984.16], [104.41, 982.75], [104.8, 981.35], [105.72, 980.13],
     [114.6, 974.17], [116.42, 973.39], [118.08, 973.15],
-    ...bend(128.66, 976.42, 4.04, -1), [132.7, 1027.4]];
-  turf.shape([...lawn, [132.7, 1072], [102, 1072], [108.64, 994]]);
-  banks(mass, borders, lawn, 0, [-1]);
-  // Carry the returns from Waterside Drive around all four corners.
-  // Split both long runs at the same transverse joint on the walk.
-  const left = 97.3, right = 131, north = 1027.4, south = 1031.6;
-  const west = [[left, north], [left, north - 2.4], ...flare];
-  const upper = [[107, 990], ...bend(126, 995, 5, -1), [right, north - 2.4], [right, north]];
-  const lower = [[right, south], [right, south + 2.4], ...bend(126, 1064, 5, 0),
-    ...bend(102.3, 1064, 5, 1), [left, south + 2.4], [left, south]];
+    ...bend(128.66, 976.42, 4.04, -1), [132.7, shoulder]];
+  const verge = [[132.7, south + 1.5], ...bend(126, 1064, 6.7, 0),
+    ...bend(102.3, 1064, 6.7, 1)];
+  turf.shape([...lawn, ...outer.slice().reverse(), ...entry.slice().reverse()]);
+  turf.shape([...verge, ...quay.slice().reverse(), ...reflect(outer).reverse()]);
+  for (const line of [lawn, verge]) banks(mass, borders, line, 0, [-1]);
+  walks.shape([...inner, ...reflect(inner), verge[0], lawn.at(-1)]);
   const perimeter = [...west, [100.2, 990], ...upper, ...lower];
   for (const edge of [west, upper, lower]) {
     kerbs.ribbon(edge, 0.58, false);
@@ -83,6 +95,7 @@ export function marketApproach(roads, { downtown, borders, white, yellow, bars, 
   }
   const islands = [divider(997, 1025.6), divider(1033.4, 1062)];
   for (const ring of islands) {
+    turf.shape(ring);
     const loop = [...ring, ring[0]];
     banks(mass, borders, loop, 0, [-1]);
     kerbs.ribbon(loop, 0.72, false);
@@ -107,7 +120,7 @@ export function marketApproach(roads, { downtown, borders, white, yellow, bars, 
       }
     }
   }
-  bars.stripes([[left, 1029.5], [right, 1029.5]], 3.1, 0.55, 0.52);
+  bars.stripes([[left, 1029.5], [landing, 1029.5]], 3.1, 0.55, 0.52);
   const link = (pts, width) => {
     walks.ribbon(pts, width, false);
     panels(downtown, pts, width);
@@ -118,5 +131,5 @@ export function marketApproach(roads, { downtown, borders, white, yellow, bars, 
   link([[76, 979.12], [74.24, 980.22], [73.54, 981.57], [73.48, 986.82]], 3.2);
   link([[133.5, 968.99], [134.8, 970.1], [134.8, 1029.5]], 2.6);
   link([[78.5, 1029.5], [97.3, 1029.5]], 3.1);
-  link([[131, 1029.5], [134.8, 1029.5], [134.8, 1075.5]], 3.1);
+  link([[landing, 1029.5], [134.8, 1029.5], [134.8, 1075.5]], 3.1);
 }

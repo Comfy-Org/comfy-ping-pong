@@ -121,7 +121,7 @@ export function riverSteps(mass, bricks, glass, f, backA, backB, upper, eastLip,
     bay.band(0, bay.length, 4.09, 4.45, 0.12, t.bronze, -0.14);
   }
 
-  riverWindows(glass, upper, deck, 5, 2);
+  riverWindows(mass, glass, upper, deck, 5, 2);
 }
 
 // Fold the pale slab edge and the low blue glass around the stair
@@ -145,28 +145,38 @@ export function riverFascia(glass, { band, point, length }, deck) {
 // Wrap the upper dining room around the two diagonal returns. One
 // broad lower light and a shorter sky-facing transom share a deep
 // aluminium frame. The outer piers flare to carry the projecting roof.
-export function riverWindows(glass, wall, deck, bays, doors = 0) {
-  const { band, length, point } = wall;
+export function riverWindows(mass, glass, wall, deck, bays, doors = 0) {
+  const { band, length, point, rect } = wall;
   const pitch = (length - 0.48) / bays;
   band(0, length, deck, 9.94, 0.07, t.slate, -0.06);
   for (let i = 0; i < bays; i++) {
     const l = 0.24 + i * pitch, r = l + pitch;
     const sill = i < doors ? deck + 0.04 : deck + 0.36;
     band(l, r, deck, sill, 0.24, t.silver);
+    if (i >= doors) {
+      band(l, r, sill - 0.13, sill, 0.46, t.lintel, 0.21);
+      band(l, r, sill - 0.22, sill - 0.13, 0.32, t.slate, 0.21);
+    }
     for (let j = 0; j < 4; j++) {
       const u = l + j * pitch / 4;
       const a = point(u + 0.036), b = point(u + pitch / 4 - 0.036);
-      glass.panel(a, b, sill, 7.5, t.windows[2], 0.09, t.sky);
-      glass.panel(a, b, 7.62, 9.36, t.windows[1], 0.09, t.windows[3]);
-      if (j) band(u - 0.034, u + 0.034, sill, 9.36, 0.21, t.silver);
+      const door = i < doors && (j === 1 || j === 2);
+      glass.panel(a, b, sill, 7.5, door ? t.windows[1] : t.windows[2], 0.09, t.sky);
+      glass.panel(a, b, 7.62, 9.12, t.windows[3], 0.09, t.sky);
+      if (j) band(u - 0.034, u + 0.034, sill, 9.12, j === 2 ? 0.32 : 0.21, t.silver);
+      if (door) band(u, u + pitch / 4, deck + 0.92, deck + 1.02, 0.23, t.slate);
     }
-    band(l, r, 7.5, 7.62, 0.24, t.silver);
-    band(l, r, 9.12, 9.36, 0.19, t.slate);
+    band(l, r, 7.5, 7.62, 0.33, t.silver);
+    band(l, r, 9.12, 9.36, 0.39, t.slate);
   }
   for (let i = 0; i <= bays; i++) {
     const u = 0.24 + i * pitch;
     band(u - 0.24, u + 0.24, deck, 9.94, 0.43, t.lintel, -0.12);
-    band(u - 0.19, u + 0.19, 9.45, 9.94, 0.96, t.recess, 0.43);
+    // Splay the corbels up to the soffit, stopping at the end of
+    // each face where the next bank of glazing turns the corner.
+    const bracket = (w, d) => rect(Math.max(0, u - w), Math.min(length, u + w), d, 0.41);
+    mass.loft(bracket(0.19, 0.49), bracket(0.6, 1.36), 8.5, 9.94, t.lintel, { cap: true });
+    band(u - 0.2, u + 0.2, 9.94, 10.08, 1.36, t.slate, 0.41);
     for (const side of [-1, 1]) {
       const x = u + side * 0.24;
       band(x - 0.046, x + 0.046, deck, 9.45, 0.45, t.cornice, 0.09);

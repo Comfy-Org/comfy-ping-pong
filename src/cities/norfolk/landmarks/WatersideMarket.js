@@ -122,10 +122,13 @@ function hallRoofs(mass, glass, { ring, rect }) {
   const west = ring([[-2.15, .83], [9.4, -9.65], [22.6, -9.65], [32.6, 0.35],
     [32.6, 42.66], [21.66, 53.6], [7.62, 53.6], [0.4, 50], [-2.15, 39.8]]);
   const spine = ring([[11.1, 6.5], [13.3, 4.5], [17.34, 4.5], [19.34, 6.5],
-    [19.34, 36.1], [16.94, 38.5], [13.1, 38.5], [11.5, 37.7], [11.1, 36.1]]);
-  metalRoof(mass, west, spine, 10.54, 14.24, t.paint[1], { hips: true });
-  hipEaves(mass, west, [0, 7, 8]);
-  roofLight(mass, glass, ring([[15.22, 6.5], [15.22, 36.1]]), 4.12, 14.24, 14.59, 16.42);
+    [19.34, 33.1], [15.58, 36.86], [14.9, 36.86], [11.55, 35.19], [11.1, 33.39]]);
+  // Pinch the river end down to a short ridge. The lantern stops
+  // behind the hips so the standing seams meet above the corner bay.
+  const westPeak = 15.64;
+  metalRoof(mass, west, spine, 10.54, westPeak, t.paint[1], { hips: true });
+  hipEaves(mass, west, [0, 4, 5, 6, 7, 8]);
+  roofLight(mass, glass, ring([[15.22, 6.5], [15.22, 33.1]]), 4.12, westPeak, 16, 17.36);
 
   // Run a single hip from the bridge around the long east wall.
   // The south pitch is deeper than the flanks. Its clipped corners
@@ -133,9 +136,9 @@ function hallRoofs(mass, glass, { ring, rect }) {
   const east = setback(ring([[61.5, -8.6], [71.4, -18.5], [104.7, -18.5], [114.6, -8.6],
     [114.6, 44.35], [104.5, 54.45], [72, 54.45], [61.5, 43.95]]), -0.72);
   const court = ring([[72.5, -5], [76.5, -9], [101, -9], [105, -5],
-    [105, 29], [101, 33], [76.5, 33], [72.5, 29]]);
-  const shoulder = 15.36;
-  metalRoof(mass, east, court, 10.54, shoulder, t.silver, { hips: true, open: true });
+    [105, 31], [97, 39], [80.5, 39], [72.5, 31]]);
+  const shoulder = 15.68;
+  metalRoof(mass, east, court, 10.54, shoulder, t.paint[1], { hips: true, open: true });
   hipEaves(mass, east, [3, 4, 5, 6]);
   slab(mass, court, 10.22, 12.44, t.paint[0]);
   // The service well has a high screened back and a lower river
@@ -143,6 +146,9 @@ function hallRoofs(mass, glass, { ring, rect }) {
   const inner = setback(court, 0.38);
   mass.block(court, { holes: [inner.slice().reverse()], base: 12.44, top: shoulder + 0.04,
     tone: t.paint[1], roof: t.lintel, edges: false });
+  // Wrap the cut edge of the metal in one continuous pale coping.
+  mass.block(setback(court, -0.13), { holes: [setback(court, 0.5).reverse()],
+    base: shoulder + 0.04, top: shoulder + 0.24, tone: t.lintel, roof: t.silver, edges: false, soffit: true });
   const rear = face(mass, court[1], court[2]);
   rear.band(0, rear.length, shoulder, 16.06, 0, t.paint[0], -0.38);
   rear.band(-0.09, rear.length + 0.09, 16.06, 16.19, 0.1, t.silver, -0.49);
@@ -155,8 +161,9 @@ function hallRoofs(mass, glass, { ring, rect }) {
   roofLight(mass, glass, ring([[86, -3], [86, 29.5]]), 3.85, 12.44, 14.23, 16.15);
   // Carry the raised seams across the pale floor of the light well.
   for (let x = 74; x < 104; x += 2) {
-    const clip = Math.max(0, 77 - x, x - 100);
-    slab(mass, rect(x, x + 0.06, -8.55 + clip, 32.55 - clip), 12.44, 12.48, t.roofs[0]);
+    const rearCut = Math.max(0, 77 - x, x - 100);
+    const riverCut = Math.max(0, 80.7 - x, x - 96.8);
+    slab(mass, rect(x, x + 0.06, -8.55 + rearCut, 38.55 - riverCut), 12.44, 12.48, t.roofs[0]);
   }
 
   // The central gallery sits low between the two projecting wings.
@@ -190,31 +197,31 @@ function hallRoofs(mass, glass, { ring, rect }) {
   // The open steel frame sits on the low ridge directly above the
   // awnings. Tie it back to the flat deck, clear of the plant screens.
   const rack = face(mass, ...ring([[61, 36.1], [33, 36.1]]));
+  const bays = 9, pitch = rack.length / bays, head = crest + 5.32;
   rack.band(0, rack.length, crest, crest + 0.17, 0.45, t.slate, -0.45);
-  for (let i = 0; i <= 12; i++) {
-    const x = i * rack.length / 12;
-    rack.band(x - 0.075, x + 0.075, crest, crest + 4.48, 0.08, t.slate, -0.1);
-    if (i % 2 === 0) {
+  for (let i = 0; i <= bays; i++) {
+    const x = i * pitch;
+    rack.band(x - 0.075, x + 0.075, crest, head, 0.08, t.slate, -0.1);
+    if (i % 3 === 0) {
       const foot = d => rack.rect(x - 0.09, x + 0.09, d + 0.12, d - 0.12);
-      mass.loft(foot(-3.85), foot(-0.08), 11.58, crest + 4.34, t.slate);
+      mass.loft(foot(-3.85), foot(-0.08), 11.58, head - 0.14, t.slate);
     }
   }
-  for (const h of [0.72, 1.94, 3.16, 4.37]) {
+  for (const h of [0.72, 2.22, 3.72, 5.21]) {
     rack.band(0, rack.length, crest + h, crest + h + 0.11, 0.16, t.slate, 0.04);
   }
 
   // The high river screen is a light silhouette against the skyline.
   // Mount paired folded aluminium blades on the existing steel rack,
   // leaving the sky visible between them and through the end frames.
-  rack.band(-0.14, rack.length + 0.14, crest + 4.48, crest + 4.62, 0.28, t.silver, -0.23);
+  rack.band(-0.14, rack.length + 0.14, head, head + 0.14, 0.28, t.silver, -0.23);
   rack.band(-0.14, rack.length + 0.14, crest + 0.17, crest + 0.36, 0.32, t.silver, -0.23);
-  const pitch = rack.length / 12;
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < bays; i++) {
     for (const side of [-1, 1]) {
-      const u = (i + 0.5) * pitch + side * 0.55;
-      const fold = (w, depth) => [rack.point(u - w, depth - side * 0.13),
-        rack.point(u + w, depth + side * 0.13), rack.point(u + w, 0.15), rack.point(u - w, 0.15)];
-      mass.loft(fold(0.37, 0.43), fold(0.34, 0.6), crest + 0.26, crest + 4.56,
+      const u = (i + 0.5) * pitch + side * 0.61;
+      const fold = (w, depth) => [rack.point(u - w, depth - side * 0.26),
+        rack.point(u + w, depth + side * 0.26), rack.point(u + w, 0.15), rack.point(u - w, 0.15)];
+      mass.loft(fold(0.44, 0.51), fold(0.4, 0.79), crest + 0.44, head - 0.18,
         t.paint[0], { cap: true, soffit: true });
     }
   }
