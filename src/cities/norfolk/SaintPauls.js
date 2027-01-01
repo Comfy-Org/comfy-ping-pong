@@ -700,18 +700,61 @@ function courtMedian(section, turf, walks, kerbs, mass, asphalt, shadows) {
   }
 }
 
+// The parking landing meets the boulevard at an angle. Fan two files
+// of flags out to the walk, then return a narrower path behind the
+// seat. Share the mitre at the fork so neither run covers the other.
+function buteLanding(run, { landings, borders }, mass, turf, shadows) {
+  // North from the bend, then east from the sidewalk's brick edge.
+  const point = (t, d) => run.at(run.length - t, run.half + d);
+  const mix = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f);
+  const link = (a, b, c, d, width) => {
+    const length = edgeFrame(mix(a, b, 0.5), mix(c, d, 0.5)).length;
+    const at = (t, offset) => {
+      const f = offset / width + 0.5;
+      return mix(mix(a, b, f), mix(c, d, f), t / length);
+    };
+    landings.push({ at, width, length });
+  };
+  // Ends of the flared parking apron on the property line.
+  const left = [120.962, -102.571], right = [120.203, -104.593];
+  const start = point(0.46, 0), end = point(3.64, 0);
+  link(start, end, left, right, 2.64);
+  const join = mix(end, right, 0.7);
+  link(point(26.4, 3.26), point(26.4, 4.98), join, right, 1.72);
+
+  // Sweep the grass around the existing iron well. The inset along
+  // the back follows the bench paving and leaves the seat open to
+  // the boulevard. Keep all the edging flush with the walk.
+  const arc = (t, d, r, start, sweep) => Array.from({ length: 9 }, (_, i) => {
+    const a = (start + sweep * i / 8) * Math.PI / 2;
+    return point(t + r * Math.cos(a), d + r * Math.sin(a));
+  });
+  const rim = [point(9.42, 0), ...arc(10.16, 1.94, 0.74, 2, -1),
+    ...arc(18.08, 3.08, 0.4, -1, 2),
+    ...arc(2.4, 3.22, 0.86, 1, 1.46), point(4.06, 0)];
+  turf.shape(rim);
+  banks(mass, borders, rim, 0, [-1], false);
+  for (const [t, d, half, radius] of [[3.43, 3.06, 0.92, 0.49], [6.98, 3.06, 1.9, 0.51],
+    [11.36, 3.16, 1.18, 0.23], [15.93, 3.11, 1.59, 0.19]]) {
+    vergePlanting(mass, shadows, (u, v) => point(t + u, d - v), half, radius, t);
+  }
+}
+
 // A green strip separates the public walk from the parking bays.
 // Follow the brick course around the bend, narrow the bed past the
 // last bay and curl the tip behind the small grate at the crossing.
-function buteVerge({ saintPauls, borders, trees }, mass, turf) {
-  const inner = saintPauls.runs.filter(r => r.side === -1 && r.at(0, 0)[1] < -19)
-    .map(r => r.at(r.length, r.half));
+function buteVerge(avenues, mass, turf, shadows) {
+  const { saintPauls, borders, trees } = avenues;
+  const runs = saintPauls.runs.filter(r => r.side === -1 && r.at(0, 0)[1] < -19);
+  const inner = runs.map(r => r.at(r.length, r.half));
+  buteLanding(runs[0], avenues, mass, turf, shadows);
   const edge = [[149.47, -17.63], [154.19, -16.81],
     [156.65, -17.44], [157.13, -17.76], [157.22, -18.29], [156.92, -18.74],
     [150.05, -22.55], [149.22, -23.46], [148.73, -24.47],
     [147.93, -28.77], [147.78, -30.56], [147.46, -31.67], [146.23, -33.58],
-    [139.42, -49.02], [129.33, -75.98], [118.69, -104.23]];
-  const lawn = [...inner, ...edge];
+    [139.42, -49.02], [129.33, -75.98], [119.54, -101.97],
+    [119.32, -102.31], [118.97, -102.57], [118.5, -102.72], inner[0]];
+  const lawn = [...inner.slice(1), ...edge];
   turf.shape(lawn);
   // Open the wells in the grass strip. Keep the narrow iron guard
   // where the path closes in on the last tree at the crossing.
@@ -726,7 +769,7 @@ function buteVerge({ saintPauls, borders, trees }, mass, turf) {
 
 export function boulevardIslands(roads, avenues, kerbs, mass, shadows, asphalt, turf) {
   const { grass } = avenues;
-  buteVerge(avenues, mass, turf);
+  buteVerge(avenues, mass, turf, shadows);
   const west = [], east = [];
   for (const road of roads) {
     if (road.name !== 'Saint Pauls Boulevard' || !road.oneWay) continue;
