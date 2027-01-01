@@ -383,6 +383,53 @@ function warehouseCourt({ pts, width }, turns, { brick, walks, borders, landings
   panels(downtown, walk, 1.56);
 }
 
+function channelStones(curb) {
+  const paving = [];
+  for (let i = 1; i < curb.length; i++) {
+    const [a, start] = curb[i - 1], [b, end] = curb[i];
+    const count = Math.ceil((end - start) / 2.4);
+    const bank = t => d => [a + (b - a) * t - d, start + (end - start) * t];
+    for (let j = 0; j < count; j++) paving.push(bank(j / count));
+    if (i === curb.length - 1) paving.push(bank(1));
+  }
+  return paving;
+}
+
+// Continue the channel around the loading drive between the two
+// theatres. Match the radii of the dropped granite at the Green and
+// leave a flush, skewed concrete apron between the two tangent points.
+function theatreStreet(roadway, mass, start) {
+  const curb = [[-91.26, 352.83], [-91.16, 353.4], [-91.02, 355],
+    [-90.96, 357.8], [-90.86, 381.47]];
+  const bend = ([x, z], radius, side) => Array.from({ length: 9 }, (_, i) => {
+    const a = i * Math.PI / 16;
+    return d => [x - radius + (radius - d) * Math.cos(a), z + side * (radius - d) * Math.sin(a)];
+  });
+  const north = bend(start, 0.71, 1);
+  const south = bend(curb[0], 0.79, -1).reverse();
+  stationGutter(north, mass);
+  stationGutter([...south.slice(0, -1), ...channelStones(curb)], mass);
+
+  // Close the lane against the actual rail bed through the change
+  // of bearing. Keep the channel clear of the painted edge line.
+  const edge = [...north.map(at => at(0)), ...south.slice(0, -1).map(at => at(0)), ...curb];
+  const rail = z => [stationAxis(-1, z) - trackBedWidth / 2, z];
+  roadway.shape([...edge, rail(curb.at(-1)[1]), rail(start[1])]);
+
+  // Cut the end pours against the outside of the channel. The two
+  // radii differ, so interpolate each edge of the apron separately.
+  const lip = at => at(-0.16);
+  const first = north.slice(3).map(lip), last = south.slice(0, -3).map(lip);
+  const inner = edgeFrame(first.at(-1), last[0]);
+  const outer = edgeFrame(first[0], last.at(-1));
+  const joint = (edge, i, gap) => edge.point(edge.length * i / 5 + gap);
+  for (let i = 0; i < 5; i++) {
+    const from = i ? [joint(inner, i, 0.008), joint(outer, i, 0.008)] : first.slice().reverse();
+    const to = i < 4 ? [joint(outer, i + 1, -0.008), joint(inner, i + 1, -0.008)] : last.slice().reverse();
+    mass.block([...from, ...to], { top: 0.012, tone: cornice, edges: false });
+  }
+}
+
 // Turn the two flush crossing sills around the Walker corner. Start
 // on the Freemason gutter and end at the existing granite on the
 // avenue. Only the shallow channel continues through the ramps.
@@ -437,19 +484,13 @@ function campusStreet(roads, { walks, crossingBed, white, landings }, roadway, m
   // a short parking lane between the two Roper entrance aprons.
   const curb = [edge.at(-1), [-92.52, 285.68], [-92.36, 287.51],
     [-92.32, 315.9], [-92.01, 333.44], [-91.88, 342.94]];
-  const paving = [];
-  for (let i = 1; i < curb.length; i++) {
-    const [a, start] = curb[i - 1], [b, end] = curb[i];
-    const count = Math.ceil((end - start) / 2.4);
-    const bank = t => d => [a + (b - a) * t - d, start + (end - start) * t];
-    for (let j = 0; j < count; j++) paving.push(bank(j / count));
-    if (i === curb.length - 1) paving.push(bank(1));
-  }
+  const paving = channelStones(curb);
   // Keep the inlet frames clear of the parking lane's end stripes.
   stationGutter(paving, mass, drains, [297, 315, 337]);
   const track = [342.94, 330, 315, 284.12].map(z => [stationAxis(-1, z) - trackBedWidth / 2, z]);
   roadway.shape([...curb, ...track]);
   stationSpaces(paving.reverse(), white, 316.2, 3, 1.9);
+  theatreStreet(roadway, mass, curb.at(-1));
 }
 
 // Both runs are ordered south to north. Project the markings out
