@@ -554,6 +554,130 @@ function hallLantern(mass, at) {
   }
 }
 
+// West of the York bend the two short paths turn in towards the
+// crossing. The black X panels stop before those turns and leave
+// the whole width of the mapped walk open at the east end.
+function stationRail(mass, a, b) {
+  const { point, length } = edgeFrame(a, b);
+  const count = Math.ceil(length / 1.84);
+  const brace = (x, u, offset) => {
+    const section = s => [point(s - 0.028, offset + 0.017), point(s + 0.028, offset + 0.017),
+      point(s + 0.028, offset - 0.017), point(s - 0.028, offset - 0.017)];
+    mass.loft(section(x), section(u), 0.18, 1, t.tires, { cap: true });
+  };
+  const band = (l, r, bottom, top, d) => mass.block([point(l, d), point(r, d), point(r, -d), point(l, -d)],
+    { base: bottom, top, tone: t.tires, edges: false, soffit: true });
+  band(0, length, 0.13, 0.19, 0.04);
+  band(0, length, 0.98, 1.06, 0.05);
+  for (let i = 0; i <= count; i++) {
+    const x = i * length / count;
+    band(x - 0.092, x + 0.092, 0, 0.07, 0.092);
+    band(x - 0.045, x + 0.045, 0.07, 1.09, 0.045);
+    if (!i) continue;
+    const l = x - length / count;
+    brace(l, x, -0.017);
+    brace(x, l, 0.017);
+  }
+}
+
+// Use the two interior crossing nodes as the inferred rail centres.
+// Use the walk atlas for the flush deck and grooves. A thin raised
+// mesh disappears into the herringbone at grazing angles here.
+function yorkCrossing(trim, point, tracks, start, end) {
+  const strip = (l, r, a, b, tone, warm = false) => {
+    const vertex = (x, d, u, v) => {
+      const [px, pz] = point(x, d);
+      // Sample inside one clay soldier or the trowelled concrete.
+      return [px, 0, pz, warm ? 0.012 + u * 0.026 : 0.1 + u * 0.8,
+        warm ? 0.032 + v * 0.06 : 0.25 + v * 0.5, tone];
+    };
+    trim.quad(vertex(l, b, 0, 1), vertex(r, b, 1, 1), vertex(r, a, 1, 0), vertex(l, a, 0, 0));
+  };
+  const middle = (tracks[0] + tracks[1]) / 2;
+  const bays = Math.round((end - start) / 2.4);
+  for (const [i, axis] of tracks.entries()) {
+    const low = i ? middle : axis - 1.65, high = i ? axis + 1.65 : middle;
+    const cuts = [low, axis - 0.72, axis + 0.72, high];
+    strip(start, end, low, high, 0.085);
+    for (let j = 0; j < bays; j++) {
+      const l = start + j * (end - start) / bays, r = start + (j + 1) * (end - start) / bays;
+      for (let k = 0; k < 3; k++) {
+        strip(l + 0.012, r - 0.012, cuts[k] + (k ? 0.09 : 0.012), cuts[k + 1] - (k < 2 ? 0.09 : 0.012),
+          1.42 + 0.1 * ((j + k) % 2), true);
+      }
+    }
+    for (const rail of cuts.slice(1, 3)) {
+      const centre = rail + Math.sign(rail - axis) * 0.032;
+      strip(start, end, centre - 0.039, centre + 0.039, 0.87);
+    }
+  }
+}
+
+// At the hall the sidewalk and station entrance diverge slightly.
+// Follow each of the retained paths to its own end and limit the
+// long hall walk to the last full bay inside the survey circle.
+export function yorkApproach({ mass, borders, paving, clay, gardens, trees, landings, walks }, paths, hall, shop) {
+  const { pts, width } = paths.get(1304304270);
+  const axis = edgeFrame(pts[0], pts[3]);
+  const point = (t, d) => axis.point(d, -t);
+  const tracks = pts.slice(1, 3).map(p => edgeFrame(pts[0], p).length);
+  const back = axis.length;
+  const north = paths.get(472377130), south = paths.get(392769144);
+  // The scored concrete extends farther out than the brick apron.
+  const edge = 15;
+  walks.shape([shop[3], shop[0], point(13.62, -4.52), point(edge, 0), point(edge, back), point(0, back)]);
+  clay.shape([point(-1.3, -1.3), point(1.65, -2.05), shop[3], point(8.7, -8.9),
+    point(12.95, 0), point(edge, back), point(edge, 16.8), hall[34], hall[35], hall[36],
+    hall[37], hall[38], point(-6.7, back + 1.45), point(-1.3, back + 1.45)]);
+  const { trim } = paving;
+  const hallWalk = paths.get(1492961059);
+  const front = edgeFrame(hallWalk.pts.at(-1), hallWalk.pts.at(-2));
+  landings.push({ at: front.point, length: edge, width: hallWalk.width });
+  const span = width / 2;
+  yorkCrossing(trim, point, tracks, -4.4, 10.2);
+  for (const [i, walk] of [north, south].entries()) {
+    const sign = i ? -1 : 1;
+    const at = (s, d) => point(s, (i ? back : 0) + sign * d);
+    const run = edgeFrame(walk.pts[0], walk.pts[1]);
+    const end = run.length, half = walk.width / 2;
+    // Stop the long flags at the edges of the two transverse walks.
+    landings.push({ at: (t, d) => run.point(t + span, d), length: end - half - span, width: walk.width });
+    const ramp = { width, length: 2.95, at: (s, d) => at(-sign * d, s - 1.2) };
+    trim.landing(ramp);
+    warning(paving, ramp);
+    stationRail(mass, at(span + 0.54, 1.58), at(end - 1.96, 1.58));
+    // The last mapped path node turns towards the boarding edge.
+    landings.push({ at: (s, d) => at(end - sign * d, s - half), length: 1.75 + half, width: walk.width });
+    const sill = [at(span, 1.75), at(end - half, 1.75)];
+    if (i === 0) sill.reverse();
+    paving.sill(...sill);
+  }
+
+  // Close the edge of the brick field with a transverse granite
+  // course. Carry the scoring to the gate between the two beds.
+  paving.sill(point(-4.4, back - 1.75), point(-4.4, 1.75));
+  const gate = edgeFrame(point(7.26, -6.92), point(7.26, -1.14));
+  landings.push({ at: gate.point, length: gate.length, width: 1.52, files: 1 });
+
+  // Keep both seats in shade and leave the diagonal from the
+  // zebra to the hall open between the beds and the tree wells.
+  for (const [id, at, size] of [[1304304270, point(-11.74, 5.45), 0.92], [north.id, point(10.4, -4.08), 0.74]]) {
+    gardens.well(at);
+    trees.push({ at, id, spreading: true, clearance: 4.4, size });
+  }
+  gardens.bed(point(-5.59, 2.58), point(-5.59, 6.97));
+  gardens.bed(point(-14.48, 8.04), point(-11.27, 8.04));
+  const facing = (s, d) => point(-s, -d);
+  seat(mass, facing, 8.84, -7.93);
+  hallLantern(mass, point(-6.42, 7.97));
+  gardens.bed(point(2.46, -6.92), point(6.13, -6.92));
+  gardens.bed(point(8.4, -6.92), point(11.52, -6.92));
+  seat(mass, facing, -5.11, 2.36);
+  hallLantern(mass, point(8.68, -2.46));
+  const verge = [point(1.65, -2.05), shop[3], point(8.7, -8.9)];
+  banks(mass, borders, verge, 0, [1], false);
+}
+
 // At the west end of Bute the hall promenade stops one bay short of
 // the brick sidewalk. Join it to the Yarmouth ramp without straightening
 // the zebra or moving the warning plate on either side of the street.
