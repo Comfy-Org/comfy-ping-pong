@@ -11,8 +11,8 @@ import { gate, landing } from './landmarks/TownPointPaving.js';
 import {
   aluminium, asphalt, avenuePaving, bayAsphalt, bowlLining, bronze, castStone, concrete, concreteDeep, coping, courtLimestone,
   domeSkin, entranceGlass, entranceInlay, entranceStone, entryTimber, epworthStone, flagCloth, foyerLight, freemasonStone,
-  galleryMetal, galleryShrubs, garageConcrete, glazing, granbyPavers, granite, greenAggregate, greenFlags, greenTurf,
-  hallScreenStone, inlay, kerb, lampGlass, lampIron, land, lanePaint, lawn, limewash, lot, paint, park, parkingStripe, PAVER, planterFinish, plaza,
+  galleryMetal, galleryShrubs, garageConcrete, glazing, granbyPavers, granite, greenAggregate, greenFlags, greenTurf, groundPaint,
+  hallScreenStone, inlay, kerb, lampGlass, lampIron, land, lawn, limewash, lot, paint, park, parkingStripe, PAVER, planterFinish, plaza,
   plazaTurf, poolMosaic, promenadeBrick, PROMENADE_TILE, ribbed, roofDeck, satinMetal, sidewalk, stairStone,
   streetBrick, terraceBrick, transitAluminium, travertine, water, yellow,
 } from './materials.js';
@@ -125,6 +125,20 @@ function groundMesh(street, flat, material, name, tile = 1, y = STREET) {
   mesh.renderOrder = -90 + (street._laid = (street._laid ?? 0) + 1);
   mesh.frustumCulled = false;
   return mesh;
+}
+
+// Combine consecutive solid ground layers in paint order. Add the
+// colors before indexing so coincident corners keep their own tint.
+function paintedPair(street, name, first, base, second, overlay) {
+  const flat = Flat.join(first, second);
+  const group = groundMesh(street, flat, groundPaint(), name);
+  if (flat.empty) return { group };
+  const colors = new Float32Array(flat.at.length);
+  for (let i = 0; i < colors.length; i += 3) {
+    (i < first.at.length ? base : overlay).color.toArray(colors, i);
+  }
+  group.geometry.setAttribute('color', new BufferAttribute(colors, 3));
+  return { group: packSurface(group) };
 }
 
 // Share identical corners before CityChunks packs the visible runs.
@@ -288,17 +302,13 @@ export function streetChunks(street, shadows, benches, mass) {
   // Each visible run switches out at 40/88 m and back at 20/68 m.
   // Only the index changes on these layers.
   const rangeLOD = { midAt: 32, farAt: 80, includeHeight: true, hysteresis: 8, returnHysteresis: 12 };
-  // Separate nearby flags and ramp pours even inside a short
+  // Separate nearby flags, shop aprons and ramp pours inside a short
   // run. Share corners at 32/56 m going out and release at 36/12 m.
   const approachRanges = { rangeLOD: { ...rangeLOD, midAt: 24, farAt: 48 }, splitDisconnected: true };
-  const slabRanges = { radius: 6, cap: 24, rangeLOD };
   const brickRanges = { radius: 4, cap: 12, rangeLOD };
   // Clip separate stones within a course. Switch to wider corner reuse
   // at 24/40 m on departure and back at 20/4 m on approach.
   const westRanges = { ...brickRanges, rangeLOD: denseHardware, splitDisconnected: true };
-  // Flat road ribbons, round joins and paired stripe triangles share
-  // exact corners at every distance. Pack once before clipping the runs.
-  const paintRanges = { radius: 6, cap: 24, pack: true };
   const roadBounds = chunkBounds(-740, 848, -1476, 1070);
   // The rails turn at the plaza and continue past both boarding zones.
   // Split each parallel strip at bends and when it restarts at the far end.
@@ -393,8 +403,13 @@ export function streetChunks(street, shadows, benches, mass) {
         group: benches?.length ? buildChryslerBenches(benches, shadows) : new Group(),
       }),
     },
-    roadLayer('street-kerbs', 'kerbs', kerb, 1, roadBounds, paintRanges),
-    roadLayer('street-asphalt', 'streets', asphalt, 1, roadBounds, paintRanges),
+    // The kerbs are the first coat under the asphalt. Clip separate
+    // road ribbons independently, including runs that cross a junction.
+    {
+      id: 'street-asphalt', load: loadRoads, bounds: { ...roadBounds, minY: STREET, maxY: STREET },
+      cameraOnly: true, cullRanges: 'compact', rangeSize: meshTriangleRanges(6, 24, { splitDisconnected: true }),
+      build: (_, { kerbs, roadway }) => paintedPair(street, 'streets', kerbs, kerb(), roadway, asphalt()),
+    },
     // The scored slabs have distinct face normals. Reuse exact corners
     // within each visible stretch and release the far tier below 68 m.
     roadLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
@@ -406,19 +421,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'lane-lines', load: loadRoads,
       bounds: chunkBounds(-608, 553, -613, 1060, STREET, STREET),
       cameraOnly: true, cullRanges: 'compact', rangeSize: meshTriangleRanges(2, 6),
-      build: (_, { yellow: dividers, white }) => {
-        const flat = Flat.join(dividers, white);
-        const group = groundMesh(street, flat, lanePaint(), 'Lane lines', 1, STREET);
-        if (flat.empty) return { group };
-        const colors = new Float32Array(flat.at.length);
-        let offset = 0;
-        for (const [layer, material] of [[dividers, yellow()], [white, paint()]]) {
-          const end = offset + layer.at.length;
-          for (; offset < end; offset += 3) material.color.toArray(colors, offset);
-        }
-        group.geometry.setAttribute('color', new BufferAttribute(colors, 3));
-        return { group: packSurface(group) };
-      },
+      build: (_, { yellow: dividers, white }) => paintedPair(street, 'Lane lines', dividers, yellow(), white, paint()),
     },
     // Flat walks have uniform normals and world-aligned UVs. Pack
     // across range boundaries once so tight cuts still share corners.
@@ -430,15 +433,15 @@ export function streetChunks(street, shadows, benches, mass) {
     // Let each shop apron choose its slab tier independently of the
     // waterfront. Compact the visible runs in the original paint order.
     roadLayer('granby-promenade', 'Waterside walk herringbone', promenadeBrick, PROMENADE_TILE,
-      chunkBounds(-249, 136, 111, 985), { ...slabRanges, rangeLOD: denseHardware }),
-    // NorthWalks contributes to each of these citywide layers. Split at
-    // gaps between aprons and cap the curved median and ramp returns.
+      chunkBounds(-249, 136, 111, 985), { radius: 6, cap: 24, rangeLOD: denseHardware }),
+    // Tier disconnected shop aprons separately. Clip the long median
+    // and crossing triangles face by face, sharing corners across cuts.
     roadLayer('shop-aprons', 'Brick walks and shop aprons', granbyPavers, 1.92,
-      chunkBounds(-583, 576, -619, 965), slabRanges),
+      chunkBounds(-583, 576, -619, 965), { ...approachRanges, radius: 6, cap: 24 }),
     roadLayer('walk-verges', 'Medians and verges', lawn, 1,
-      chunkBounds(-570, 594, -612, 980), slabRanges),
+      chunkBounds(-570, 594, -612, 980), faceRanges),
     roadLayer('crossing-beds', 'Downtown crossing beds', asphalt, 1,
-      chunkBounds(-595, 574, -608, 987), brickRanges),
+      chunkBounds(-595, 574, -608, 987), faceRanges),
     // The west walk batches also collect distant crossings and aprons.
     // Tier each visible stretch independently in the same ordered draw.
     roadLayer('historic-walks', 'Historic brick walks', promenadeBrick, PROMENADE_TILE,
@@ -483,13 +486,12 @@ export function streetChunks(street, shadows, benches, mass) {
       { ...approachRanges, radius: 5, cap: 20 }),
     courtLayer('scope-garage-divider', 'Scope garage divider', yellow, 1,
       chunkBounds(53, 122, 9, 24, -3.1, STREET),
-      { ...paintRanges, cap: 4, splitDisconnected: true }),
+      { radius: 6, cap: 4, pack: true, splitDisconnected: true }),
     // The verge collects islands and courts far beyond the plaza itself.
     courtLayer('scope-verge', 'Scope verge', greenTurf, 8,
       chunkBounds(-610, 616, -606, 1073),
       { radius: 16, cap: 48, rangeLOD }),
     // Clip the bed and grooves in shorter runs through both bends.
-    // Use the same lossless index tiers as the crossing beds.
     roadLayer('track-paving', 'Tide track paving', granbyPavers, 1.92, trackBounds, brickRanges),
     roadLayer('rail-grooves', 'Tide rail grooves', asphalt, 1, trackBounds, brickRanges),
     // Install the station while the shared paving and rail beds are open.

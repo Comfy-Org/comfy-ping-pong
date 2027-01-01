@@ -144,8 +144,7 @@ export async function installRoads(street, mass, shadows, districts) {
   await chunks.preloadLayers([
     ['scope-verge', turf],
     ['street-planting', shrubs],
-    ['street-kerbs', kerbs],
-    ['street-asphalt', roadway],
+    ['street-asphalt', { kerbs, roadway }],
   ]);
   // Paint the boarding lanes just above the asphalt, below its markings.
   transit.group.renderOrder = chunks.get('street-asphalt').group.renderOrder + .5;

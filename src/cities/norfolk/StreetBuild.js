@@ -44,11 +44,10 @@ async function installPlaza(street) {
 export async function prepareStreet(street) {
   const shadows = new Shadows(), mass = new BlockMassing();
   const chunks = streetChunks(street, shadows, [], mass);
-  await chunks.prefetch();
-  // Resolve the prefetched layouts once. Build in street order, sharing
-  // the same modules across paving, facades and the collision pass.
+  // The manifest shares two downloads. Request each once before the
+  // first build slot, then install the individual layers in street order.
   const [downtown, roads] = await Promise.all([
-    chunks.prefetchId('buildings'), chunks.prefetchId('street-kerbs'),
+    chunks.prefetchId('buildings'), chunks.prefetchId('street-asphalt'),
   ]);
   const districts = { downtown, roads };
   // Wait for the first build slot and any pedestrian module in Ground.
@@ -80,9 +79,8 @@ async function assemble(street, chunks, mass, shadows, districts, haze, span) {
   await installPlaza(street);
   await breathe();
   await chunks.preloadIds(['lamps-downtown', 'railings-granby', 'railings-quay', 'railings-marine', 'railings-landing']);
-  const { treeLayers } = await chunks.prefetchId('trees-downtown');
   const sites = [...layout.plan.trees, ...trees, ...(street.arena?.trees ?? []), ...(street.gardens?.trees ?? [])];
-  await chunks.preloadLayers(treeLayers(sites, street.podium?.groundAt, shadows));
+  await chunks.preloadLayers(roads.treeLayers(sites, street.podium?.groundAt, shadows));
   street.trees = chunks.get('trees-downtown');
   await chunks.preloadId('contact-shade');
   await breathe();
