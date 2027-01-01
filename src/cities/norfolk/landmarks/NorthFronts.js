@@ -2,7 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { courtBays, shopLayout, tazewellLane } from './Tazewell.js';
 import { paintedFront, stoneFront } from './TazewellPair.js';
 import { entranceLights, visitorFront } from './CityHallDetails.js';
-import { civicBay, civicEntry, hotelTrim } from './CityHallFronts.js';
+import { civicBay, civicEntry } from './CityHallFronts.js';
 import { hotelPodium } from './HotelArcade.js';
 import { hotelEntrance, hotelUpper } from './CityHallHotel.js';
 import { bronzeScreen } from './WellsEntrance.js';
@@ -11,7 +11,7 @@ import { wellsBlock, wellsFront } from './WellsTheatre.js';
 import { edgeFrame } from './Frontage.js';
 import { face, lights, canopy, windowBay } from './StreetFront.js';
 
-const { cornice, lintel, bronze, slate, precast, windows, stone, patina } = FRONTAGE;
+const { cornice, lintel, bronze, slate, precast, stone, patina } = FRONTAGE;
 
 const shopLots = new Set([408624582, 408624581, 408624579, 408624580]);
 
@@ -64,20 +64,6 @@ function storefront(mass, glass, f, id, entry) {
   band(0, w, 3.96, 4.08, 0.34, lintel);
 }
 
-// Segmented round heads use the same wall frame as the straight jambs.
-function arch(mass, f, x, radius, spring, trim) {
-  for (const [r, d, tone] of [[radius + 0.16, 0.13, trim], [radius, 0.16, windows[0]]]) {
-    const arc = i => i * Math.PI / 18;
-    const section = i => {
-      const half = Math.max(0.008, r * Math.cos(arc(i)));
-      return f.rect(x - half, x + half, d, 0.025);
-    };
-    for (let i = 0; i < 9; i++) mass.loft(section(i), section(i + 1),
-      spring + r * Math.sin(arc(i)), spring + r * Math.sin(arc(i + 1)), tone);
-  }
-  f.panel(x - 0.035, x + 0.035, spring, spring + radius, trim, 0.18);
-}
-
 // The Tazewell elevation has an eleven-bay arcade to the east of
 // the three-bay entrance tower (Virginia DHR Wells Theatre survey).
 export function wellsTheatre(mass, bricks, glass, decks, ring) {
@@ -91,32 +77,7 @@ export function wellsTheatre(mass, bricks, glass, decks, ring) {
   arcadeRoof(mass, f, side, left);
 }
 
-// The hotel's pale vertical piers frame groups of paired dark sashes.
-// Only the top storey has fanlights. Keep the fascia above them blank.
-function hotelBays(mass, glass, f, base, top, floors) {
-  const { length: w, band, panel } = f;
-  const n = Math.max(1, Math.round(w / 4.08)), pitch = w / n, dy = (top - base) / floors;
-  const half = Math.min(1.01, pitch * 0.32);
-  for (let j = 0; j < n; j++) {
-    const x = pitch * (j + 0.5);
-    for (let k = 0; k < floors; k++) {
-      const y = base + k * dy, last = k === floors - 1;
-      const sill = y + 0.91, head = y + dy - (last ? 1.48 : 0.98);
-      for (const [a, b] of [[x - half, x - 0.061], [x + 0.061, x + half]]) {
-        lights(glass, f, a, b, sill, head, 1, bronze, j + k);
-        panel(a, b, (sill + head) / 2, (sill + head) / 2 + 0.075, bronze, 0.1);
-      }
-      if (last) arch(mass, f, x, half, head, precast);
-    }
-  }
-  hotelTrim(mass, f, base, top, floors, n, half);
-  band(0, w, base, base + 0.16, 0.26, lintel);
-  band(0, w, top - 2 * dy, top - 2 * dy + 0.12, 0.21, precast);
-  coping(f, top, precast);
-}
-
-function upper(mass, glass, f, id, base, top, floors) {
-  if (id === 407402202) return hotelBays(mass, glass, f, base, top, floors);
+function upper(glass, f, base, top, floors) {
   const { length: w, band } = f;
   const n = Math.max(1, Math.round(w / (floors > 2 ? 3.25 : 4.24)));
   const pitch = w / n, dy = (top - base) / floors;
@@ -171,8 +132,8 @@ export function northFronts(mass, glass, bricks, ring, id, top, base = 0, floors
   spans.forEach((span, i) => {
     if (!span) return;
     const { wall: f } = span;
-    if (base && id === 407402202 && i === 0) hotelUpper(mass, glass, f, base, top, floors);
-    else if (base) upper(mass, glass, f, id, base, top, floors);
+    if (base && id === 407402202) hotelUpper(mass, glass, f, base, top, floors, i);
+    else if (base) upper(glass, f, base, top, floors);
     else if (id === 408624577) {
       // The two Granby storefronts sit below a single wraparound upper facade.
       if (i === 4) storefront(mass, glass, f, id, true);
