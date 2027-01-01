@@ -1881,7 +1881,7 @@ test('surface cars share the parking download and keep wheel detail across camer
 
   const lot = ({ x, z }) => new Box3(new Vector3(x - 3, -2, z - 3), new Vector3(x + 3, 1, z + 3));
   const west = lot(bays[0]), east = lot(bays[1]);
-  for (const [height, expected] of [[0, near], [39, near], [41, far], [21, far], [19, near]]) {
+  for (const [height, expected] of [[0, near], [19, near], [21, far], [13, far], [11, near]]) {
     chunks.update({ ...bays[0], y: wheels.boundingBox.max.y + height }, west);
     assert.equal(wheels.count, 4);
     assert.ok(wheels.geometry === expected, `wheel tier at ${height} m`);
@@ -2341,8 +2341,8 @@ test('Monticello lights preserve verge footprints and stop only at identical LOD
   }
   const [near, mid, far] = levelsThrough(twins.geometry, 2);
   const slice = z => new Box3(new Vector3(-87, -2, z - 1), new Vector3(-82, 4, z + 1));
-  for (const [offset, tier] of [[0, near], [23, near], [26, mid], [39, mid], [43, far],
-    [93, far], [21, far], [18, mid], [5, mid], [2, near]]) {
+  for (const [offset, tier] of [[0, near], [11, near], [14, mid], [19, mid], [22, far],
+    [40, far], [13, far], [11, mid], [5, mid], [2, near]]) {
     chunks.update({ x: -86 + offset, z: 206 }, slice(206));
     assert.equal(twins.count, 1);
     assert.equal(twins.geometry, tier);
@@ -2389,7 +2389,7 @@ test('Monticello seats keep platform layout and cull the two etched bays indepen
   chunks.update(position, slice(-90), slice(-83));
   assert.equal(seats.visible, true);
   assert.equal(seats.count, 1);
-  for (const [offset, expected] of [[44, far], [87, far], [92, distant], [60, distant], [54, far]]) {
+  for (const [offset, expected] of [[22, far], [35, far], [38, distant], [26, distant], [23, far], [14, far], [11, near]]) {
     chunks.update({ x: -83 + offset, z: 244 }, slice(-83));
     assert.equal(seats.geometry, expected);
   }

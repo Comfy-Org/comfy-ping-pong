@@ -3030,6 +3030,40 @@ for (const indexed of [false, true]) test(`compact single faces reject diagonal 
   assert.deepEqual(index.array, original);
 });
 
+for (const rangeSize of [2, [1, 2, 1, 2]]) test(`compact panels use all original corners across cuts (${rangeSize})`, () => {
+  const chunks = new CityChunks(new Group(), []);
+  // Both boxes straddle x + y = 0. Only the last corner of the
+  // crossing reaches the visible side. Start after a discarded prefix.
+  const miss = [-0.5, 1, -3, 1, -0.5, -3, 1, 1, -3];
+  const crossing = [1, 1, -3, 1, 0, -3, -0.25, -0.25, -3];
+  const first = Array.isArray(rangeSize) ? 6 : 9;
+  const faces = [crossing, miss, miss, miss, miss, miss, miss];
+  faces[first / 3 + 1] = crossing;
+  const positions = faces.flat();
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3));
+  source.setIndex(Array.from({ length: positions.length / 3 }, (_, i) => i));
+  source.setDrawRange(3, 18);
+  const mesh = new Mesh(source);
+  chunks.addStatic('screens', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize });
+  const view = new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(-1, 1, 1, -1, 1, 5));
+  const { index, drawRange } = mesh.geometry;
+  const original = source.index.array;
+  for (const offset of [0, -0.75, 0, 2, 0]) {
+    view.planes[0].setComponents(-1, -1, 0, offset).normalize();
+    chunks.update(at(0), view);
+    if (offset < 0) {
+      assert.equal(mesh.visible, false);
+      assert.equal(drawRange.count, 0);
+    } else if (offset > 0) {
+      assert.equal(drawRange.count, 18);
+      assert.deepEqual(index.array, original);
+    } else {
+      assert.equal(drawRange.count, 6);
+      assert.deepEqual(index.array.slice(3, 9), original.slice(first, first + 6));
+    }
+  }
+});
+
 test('compact ground skips interior gaps in order and reuses a stable index on turns', () => {
   const positions = [];
   for (const x of [0, 0, 20, 20, 1]) positions.push(x, 0, 0, x + 1, 0, 0, x, 0, 1);
