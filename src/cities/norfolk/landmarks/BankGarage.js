@@ -3,7 +3,7 @@ import { garageDeck } from '../props/Parking.js';
 import { canopyTrim, exitPair } from './BankPortals.js';
 import { around, brickFace, face, lights } from './StreetFront.js';
 
-const { precast, lintel, cornice, roofs, slate, silver, recess, tires } = FRONTAGE;
+const { precast, lintel, cornice, roofs, slate, silver, recess, tires, bronze } = FRONTAGE;
 const rect = (l, r, a, b) => [[l, a], [r, a], [r, b], [l, b]];
 
 // Twin heads on the existing ramp posts. The pole and its sleeve
@@ -23,38 +23,36 @@ function deckLamp(mass, x, z, top) {
   }
 }
 
-// The construction aerial of 440 Monticello shows a descending centre
-// aisle, open on the south end, between two level parking fields.
+// On the construction aerial the dark, low end of the ramp is at
+// the tower. The south turn runs straight onto the level deck.
 function upperDeck(mass, ring, top, rise) {
   const opening = rect(5, 24, 176, 242);
   mass.block(ring, { holes: [opening.slice().reverse()], base: top - 0.39, top, tone: cornice, roof: roofs[2], soffit: true });
-  // Bury the uphill end inside the slab. A horizontal cap here
-  // would overlap the level deck all the way across the turning lane.
-  mass.loft(rect(5, 24, 237.2, 242), rect(5, 24, 175.86, 176),
-    top - rise, top, roofs[1]);
-  for (const x of [5.52, 18.18]) {
+  const grade = z => top - rise * (242 - z) / 66;
+  mass.loft(rect(5, 24, 176, 180.8), rect(5, 24, 242, 242.14), top - rise, top, roofs[0]);
+  // Both stall rows rake towards the aisle. The uphill-facing paint
+  // follows the same grade as the deck under the wheel stops.
+  for (const side of [-1, 1]) {
+    const edge = side < 0 ? 5.52 : 23.48;
+    const stripe = (x, z) => rect(x - 0.17, x + 0.17, z, z + 0.03);
     for (let i = 0; i <= 20; i++) {
-      const z = 180 + i * 2.85;
-      const y = top - rise * (z - 176) / 66;
-      mass.block(rect(x, x + 5.3, z - 0.06, z + 0.06), { base: y - 0.01, top: y + 0.045, tone: lintel, edges: false });
+      const z = 179 + i * 2.85, end = z + 1.81;
+      mass.loft(stripe(edge - side * 0.17, z), stripe(edge - side * 5.13, end),
+        grade(z) + 0.022, grade(end) + 0.022, lintel, { cap: true });
       if (i === 20) break;
-      // Sink the uphill end of each stop into the grade and pick
-      // out the two reflective inserts on the chamfered crown.
-      const u = x < 10 ? x + 0.91 : x + 4.39;
-      const level = y - rise * 1.425 / 66;
-      const stop = d => rect(u - 0.139 + d, u + 0.139 - d, z + 0.56 + d, z + 2.29 - d);
+      const u = edge - side * 0.91, centre = z + 1.8;
+      const level = grade(centre);
+      const stop = d => rect(u - 0.139 + d, u + 0.139 - d, centre - 0.865 + d, centre + 0.865 - d);
       mass.loft(stop(0), stop(0.049), level - 0.053, level + 0.143, cornice, { cap: true });
-      for (const v of [z + 0.86, z + 1.99]) {
+      for (const v of [centre - 0.55, centre + 0.55]) {
         mass.block(rect(u - 0.095, u + 0.095, v - 0.09, v + 0.09),
           { base: level + 0.127, top: level + 0.15, tone: lintel, edges: false });
       }
     }
   }
-  // Follow the actual incline on the two shoulder lines. The long
-  // face of each loft is parallel to the driving surface.
   for (const x of [10.96, 18.04]) {
-    const stripe = z => rect(x - 0.064, x + 0.064, z - 0.34, z);
-    mass.loft(stripe(242), stripe(176), top - rise + 0.026, top + 0.026, lintel, { cap: true });
+    const stripe = z => rect(x - 0.064, x + 0.064, z, z + 0.34);
+    mass.loft(stripe(176), stripe(242), top - rise + 0.026, top + 0.026, lintel, { cap: true });
   }
   for (const x of [5, 24]) {
     for (let j = 0; j < 12; j++) {
@@ -93,13 +91,28 @@ function upperDeck(mass, ring, top, rise) {
       }
     }
   }
-  // Close the drop at the south turn without blocking the lane
+  // Close the drop at the north turn without blocking the lane
   // running beneath the slab. The coping returns between end posts.
-  const end = face(mass, [23.73, 242.26], [5.27, 242.26]);
+  const end = face(mass, [5.27, 175.74], [23.73, 175.74]);
   for (let j = 0; j < 3; j++) {
     const left = j * end.length / 3 + 0.018, right = (j + 1) * end.length / 3 - 0.018;
     end.band(left, right, top, top + 1.01, 0, precast, -0.26);
     end.band(left, right, top + 1.01, top + 1.12, 0.04, lintel, -0.3);
+  }
+  // Light pours cross the long aisle at the lamp bases. Stop each
+  // strip at the ramp rail and keep the existing paint above it.
+  const stations = [180.7, 209.2, 237.7];
+  for (const z of stations) {
+    mass.block(rect(-26.91, 4.79, z - 0.73, z + 0.73),
+      { base: top, top: top + 0.013, tone: cornice, roof: FRONTAGE.paint[5], edges: false });
+  }
+  // The long stripe and the three light bases sit in the narrow
+  // spine between the paired ranks, clear of both driving lanes.
+  mass.block(rect(-7.08, -6.92, 175, 243.4), { base: top, top: top + 0.023, tone: lintel, edges: false });
+  for (const z of stations) {
+    mass.loft(rect(-7.32, -6.68, z - 0.32, z + 0.32), rect(-7.26, -6.74, z - 0.26, z + 0.26),
+      top, top + 1.1, cornice, { cap: true });
+    deckLamp(mass, -7, z, top);
   }
   garageDeck(mass, top);
 }
@@ -398,19 +411,19 @@ function stairExit(mass, f, left, right) {
 // Circulation behind a tall strip of glazing. Give the projecting
 // shaft a separate headhouse and a lower, stepped landing roof.
 function stair(mass, glass, formwork, footprint, top, rise, height) {
-  const head = top + height;
-  mass.block(footprint, { top: head, tone: precast, roof: roofs[1] });
+  const head = top + height, levels = height ? 8 : 7;
+  mass.block(footprint, { top: height ? head : top - 0.39, tone: precast, roof: roofs[1] });
   around(mass, footprint, (f, i) => {
     const { length: w, band, point } = f;
-    if (i === 0 || i === 1) {
+    if (i === 0 || (i === 1 && height)) {
       const left = w * 0.18, right = w * 0.82;
       // Cast the corner piers proud of the glazing. Return each
       // landing joint into the jamb and stop at the aluminium fin.
       for (const [l, r] of [[0, left - 0.36], [right + 0.36, w]]) {
         band(l, r, 0, 0.414, 0.15, cornice);
-        for (let k = 0; k < 8; k++) {
+        for (let k = 0; k < levels; k++) {
           const base = k ? top - (7 - k) * rise : 0.414;
-          const high = k === 7 ? head - 0.33 : top - (6 - k) * rise;
+          const high = k === levels - 1 ? head - 0.33 : top - (6 - k) * rise;
           band(l, r, base, high, 0.064, cornice);
           band(l, r, base + 0.023, high - 0.023, 0.135, precast, 0.064);
           brickFace(formwork, point(l, 0.135), point(r, 0.135), high - 0.023,
@@ -418,7 +431,7 @@ function stair(mass, glass, formwork, footprint, top, rise, height) {
         }
       }
       if (i === 0) stairExit(mass, f, left, right);
-      for (let k = 0; k < 8; k++) {
+      for (let k = 0; k < levels; k++) {
         const floor = top - (7 - k) * rise;
         if (k) {
           band(left, right, floor - 0.26, floor + 0.032, 0.116, slate);
@@ -426,7 +439,7 @@ function stair(mass, glass, formwork, footprint, top, rise, height) {
           band(left, right, floor + 0.965, floor + 1.016, 0.114, silver, 0.06);
           band(left, right, floor + 1.016, floor + 1.044, 0.086, slate, 0.06);
         }
-        lights(glass, f, left, right, k ? floor : 0.16, k === 7 ? head - 0.49 : floor + rise - 0.24, 4, slate, k);
+        lights(glass, f, left, right, k ? floor : 0.16, k === levels - 1 ? head - 0.49 : floor + rise - 0.24, 4, slate, k);
       }
       for (let j = 0; j <= 4; j++) {
         const x = left + j * (right - left) / 4;
@@ -438,17 +451,26 @@ function stair(mass, glass, formwork, footprint, top, rise, height) {
       for (const x of [left - 0.21, right + 0.21]) {
         band(x - 0.148, x + 0.148, 0, head - 0.33, 0.114, cornice);
         band(x - 0.179, x + 0.179, 0, 0.414, 0.196, slate);
-        for (let k = 0; k <= 7; k++) {
+        for (let k = 0; k < levels; k++) {
           const low = k ? top - (7 - k) * rise : 0.414;
-          const high = k === 7 ? head - 0.33 : top - (6 - k) * rise;
+          const high = k === levels - 1 ? head - 0.33 : top - (6 - k) * rise;
           band(x - 0.121, x + 0.121, low + 0.028, high - 0.028, 0.239, lintel, 0.112);
         }
       }
-    } else {
+    } else if (height) {
       band(0.8, w - 0.8, top + 0.3, head - 0.47, 0.05, slate);
       for (let y = top + 0.44; y < head - 0.5; y += 0.219) {
         band(0.93, w - 0.93, y, y + 0.062, 0.135, roofs[1], 0.04);
       }
+    }
+    if (!height) {
+      // The Bank stair terminates under the slab. Carry the guard
+      // and the concrete lip across the last bay above the glass.
+      if (i === 0) {
+        band(0, w, top - 0.49, top + 1, 0.19, lintel, -0.32);
+        band(0, w, top + 1, top + 1.13, 0.25, precast, -0.38);
+      }
+      return;
     }
     // The square headhouse has a recessed shadow line above the
     // glass. Turn the flared fascia and folded lip on common mitres.
@@ -462,7 +484,7 @@ function stair(mass, glass, formwork, footprint, top, rise, height) {
     mass.loft(rim(0.476, -0.46), rim(0.435, -0.42), head + 0.111, head + 0.167,
       silver, { cap: true, soffit: true });
   });
-  stairCap(mass, face(mass, footprint[0], footprint[1]), head);
+  if (height) stairCap(mass, face(mass, footprint[0], footprint[1]), head);
 }
 
 // The vent housing is visible from the parking ramp as well as the
@@ -518,8 +540,11 @@ function westStair(mass, wall, top) {
     band(l, r, top, y, -0.37, precast, -5.4);
     band(l - 0.11, r + 0.11, y - 0.18, y - 0.09, -0.26, cornice, -5.51);
     band(l - 0.14, r + 0.14, y - 0.09, y + 0.04, -0.23, lintel, -5.54);
-    mass.block(rect(l + 0.09, r - 0.09, -0.46, -5.31),
-      { base: y, top: y + 0.05, tone: silver, roof: roofs[2], edges: false });
+    const rim = rect(l + 0.09, r - 0.09, -0.46, -5.31);
+    const well = rect(l + 0.36, r - 0.36, -0.73, -5.04);
+    mass.block(rim, { base: y + 0.04, top: y + 0.068, tone: silver, roof: roofs[1], edges: false });
+    mass.block(rim, { holes: [well.reverse()], base: y + 0.068, top: y + 0.22,
+      tone: silver, roof: lintel, edges: false });
   }
   const side = face(mass, wall.point(19, -5.4), wall.point(8, -5.4));
   const { band: trim, panel } = side;
@@ -541,6 +566,73 @@ function westStair(mass, wall, top) {
   }
 }
 
+// The Freemason roofline hides the lower floors. Above it a run of
+// paired metal sashes continues right across the Bank stair. The lift
+// breaks the coping and carries one more pair above the main course.
+function southWall(mass, glass, formwork, wall, top, rise) {
+  const { length: w, point, rect, band } = wall;
+  const pitch = w / 15, foot = top - rise - 0.05;
+  const shaft = 3 * pitch, end = 4 * pitch, shoulder = end + 5.04;
+  const high = top + 4.16, low = top + 2.72;
+  const stone = (a, b, y, h) => {
+    band(a, b, y, h, 0.29, lintel, -0.08);
+    brickFace(formwork, point(a, 0.29), point(b, 0.29), h, lintel, y,
+      { scale: 0.52, offset: -b, rise: y });
+  };
+  const coping = (a, b, y) => {
+    band(a, b, y - 0.08, y, 0.32, cornice, -0.33);
+    mass.loft(rect(a, b, 0.39, -0.4), rect(a, b, 0.34, -0.36),
+      y, y + 0.092, lintel, { cap: true, soffit: true });
+  };
+  function pair(j, sill, y, h) {
+    const x = (j + 0.5) * pitch;
+    const a = j * pitch + 0.018, b = (j + 1) * pitch - 0.018;
+    const l = x - 1.09, r = x + 1.09, head = sill + 2.04;
+    stone(a, b, y, sill - 0.12);
+    stone(a, l, sill - 0.12, head);
+    stone(r, b, sill - 0.12, head);
+    stone(a, b, head, h);
+    lights(glass, wall, l, r, sill, head, 2, slate, j);
+    for (const u of [l, x, r]) band(u - 0.047, u + 0.047, sill, head, 0.158, bronze);
+    band(l, r, sill + 1.16, sill + 1.24, 0.134, bronze);
+    band(l, r, head - 0.06, head, 0.18, bronze);
+    mass.loft(rect(l, r, 0.37, 0), rect(l, r, 0.14, 0), sill - 0.12, sill + 0.036,
+      lintel, { cap: true });
+  }
+  band(0, w, foot, top + 1, 0.012, cornice, -0.34);
+  for (let j = 0; j < 15; j++) pair(j, top - 2.71, foot, top + 1);
+  coping(0, shaft, top + 1);
+  coping(shoulder, w, top + 1);
+
+  // Return the shaft along the roof edge. Both the lower stair and
+  // the taller lift have a dark inset membrane inside a folded lip.
+  for (const [a, b, height, depth] of [[shaft, end, high, 3.56], [end, shoulder, low, 6.18]]) {
+    band(a, b, top, height, 0, precast, -depth);
+    const cap = rect(a - 0.04, b + 0.04, 0.31, -depth - 0.09);
+    const well = rect(a + 0.24, b - 0.24, 0.03, -depth + 0.18);
+    mass.block(cap, { base: height, top: height + 0.063, tone: slate, roof: roofs[1], edges: false });
+    mass.block(cap, { holes: [well.reverse()], base: height + 0.063, top: height + 0.15,
+      tone: silver, roof: lintel, edges: false });
+  }
+  pair(3, top + 1.51, top + 1, high);
+  stone(end, shoulder, top + 1, low);
+  const doors = face(mass, point(shoulder, -6.18), point(end, -6.18));
+  const mid = doors.length / 2;
+  doors.band(mid - 1.32, mid + 1.32, top, top + 2.33, 0.09, slate);
+  for (const x of [mid - 0.61, mid + 0.61]) {
+    doors.band(x - 0.57, x + 0.57, top, top + 2.26, 0.12, silver);
+    doors.panel(x - 0.44, x + 0.44, top + 1.24, top + 2.06, recess, 0.138);
+    doors.band(x - 0.49, x + 0.49, top + 0.98, top + 1.06, 0.22, slate, 0.11);
+  }
+  doors.band(mid - 1.56, mid + 1.56, top + 2.38, top + 2.48, 0.86, lintel);
+  // Low, open-topped return at the opposite end of the roof.
+  const box = rect(w - 5.74, w, -0.36, -4.76);
+  const inside = rect(w - 5.42, w - 0.32, -0.68, -4.44);
+  mass.block(box, { base: top, top: top + 1.04, tone: precast, roof: slate, edges: false });
+  mass.block(box, { holes: [inside.reverse()], base: top + 1.04, top: top + 2.06,
+    tone: precast, roof: lintel, edges: false });
+}
+
 export function bankGarage(mass, glass, formwork, { ring, top }) {
   const rise = (top - 4.8) / 6;
   const north = face(mass, ring[5], ring[6]);
@@ -555,16 +647,16 @@ export function bankGarage(mass, glass, formwork, { ring, top }) {
   bays(mass, face(mass, ring[5], north.point(end)), 7, top, rise);
   bays(mass, face(mass, ring[7], east.point(east.length - 8)), 4, top, rise);
   stair(mass, glass, formwork, north.rect(end, north.length, 0, -8.1), top, rise, 3.45);
-  stair(mass, glass, formwork, east.rect(east.length - 8, east.length, 0, -7.5), top, rise, 2.92);
+  stair(mass, glass, formwork, east.rect(east.length - 8, east.length, 0, -7.5), top, rise, 0);
   upperDeck(mass, ring, top, rise);
 
   // Enclosed courtyard walls and the small paired lights visible
   // above the Freemason apartments, under a continuous pale coping.
   around(mass, ring, (f, i) => {
-    if (i === 5 || i === 7) return;
+    if (i === 5 || i === 7 || i === 8) return;
     // Stop the roof guard at the back of each projecting stair.
     // Otherwise its coping runs through the upper landing glass.
-    const start = i === 6 ? 8.1 : i === 8 ? 7.5 : 0;
+    const start = i === 6 ? 8.1 : 0;
     const w = f.length;
     f.band(start, w, top - rise - 0.05, top + 1, 0.01, precast, -0.32);
     if (i === 6) return; // jointed court elevation below
@@ -597,31 +689,24 @@ export function bankGarage(mass, glass, formwork, { ring, top }) {
       const joint = x - pitch / 2;
       court.band(joint - 0.16, joint + 0.16, foot, top + 1, 0.39, lintel);
     }
+
+    // Two sash frames share a deep precast opening. Wrap the
+    // head and jambs around the mullion, above a sloping wash.
+    lights(glass, court, x - 1.18, x + 1.18, sill, crown, 2, slate, j);
+    for (const u of [x - 1.24, x + 1.24]) {
+      court.band(u - 0.06, u + 0.06, sill, crown, 0.16, cornice);
+    }
+    court.band(x - 1.3, x + 1.3, crown, crown + 0.13, 0.17, precast);
+    court.band(x - 0.048, x + 0.048, sill, crown, 0.126, slate, 0.047);
+    court.band(x - 1.18, x + 1.18, sill + 1.03, sill + 1.11, 0.14, slate, 0.055);
+    court.band(x - 1.36, x + 1.36, sill - 0.14, sill - 0.055, 0.43, lintel);
+    mass.loft(court.rect(x - 1.36, x + 1.36, 0.43, 0), court.rect(x - 1.36, x + 1.36, 0.058, 0),
+      sill - 0.055, sill + 0.025, lintel, { cap: true });
   }
   court.band(start, court.length, head - 0.07, head + 0.12, 0.36, precast);
   court.band(start, court.length, top + 1, top + 1.09, 0.4, cornice, -0.34);
   court.band(start, court.length, top + 1.09, top + 1.23, 0.49, lintel, -0.4);
 
-  function deckLights(wall, start, count, projection) {
-    const pitch = (wall.length - start) / count;
-    for (let j = 0; j < count; j++) {
-      const x = start + pitch * (j + 0.5);
-      const y = top - 2.82;
-      // Two sash frames share a deep precast opening. Wrap the
-      // head and jambs around the mullion, above a sloping wash.
-      lights(glass, wall, x - 1.18, x + 1.18, y, top - 0.7, 2, slate, j);
-      for (const u of [x - 1.24, x + 1.24]) {
-        wall.band(u - 0.06, u + 0.06, y, top - 0.7, 0.16, cornice);
-      }
-      wall.band(x - 1.3, x + 1.3, top - 0.7, top - 0.57, 0.17, precast);
-      wall.band(x - 0.048, x + 0.048, y, top - 0.7, 0.126, slate, 0.047);
-      wall.band(x - 1.18, x + 1.18, y + 1.03, y + 1.11, 0.14, slate, 0.055);
-      wall.band(x - 1.36, x + 1.36, y - 0.14, y - 0.055, projection, lintel);
-      mass.loft(wall.rect(x - 1.36, x + 1.36, projection, 0), wall.rect(x - 1.36, x + 1.36, 0.058, 0),
-        y - 0.055, y + 0.025, lintel, { cap: true });
-    }
-  }
-  deckLights(south, 7.5, 12, 0.23);
-  deckLights(court, start, count, 0.43);
+  southWall(mass, glass, formwork, south, top, rise);
   westStair(mass, face(mass, ring[2], ring[3]), top);
 }
