@@ -1,3 +1,5 @@
+import { encodePath, projectPath } from './MapPaths.js';
+
 // A trip row is [service, pattern, arrival, departure, ...] in seconds.
 // Keep the original order for simultaneous trips. Separate columns let
 // gzip find repeated headways even when neighboring trips use different
@@ -72,12 +74,27 @@ function shapeColumns(shapes) {
   return [points, routes];
 }
 
+// Points enter the dictionary in route order. Following a shared street
+// usually advances one slot, or goes back one on the return trip. A packed
+// coordinate string marks relative references, reset at each clipped part.
+function relativeShapes([points, routes]) {
+  const path = encodePath(points);
+  if (typeof path !== 'string') return;
+  function relativePart([refs, steps]) {
+    return [refs.map((ref, i) => i ? ref - refs[i - 1] : ref), steps];
+  }
+  return [path, routes.map(([id, parts]) => [id, parts.map(relativePart)])];
+}
+
 function unpackShapes([points, routes]) {
+  const relative = typeof points === 'string';
+  if (relative) points = projectPath(points, point => point);
   function decodePart([refs, steps]) {
-    let d = 0;
+    let d = 0, index = 0;
     return refs.map((ref, i) => {
       d += steps[i];
-      const [x, z] = points[ref];
+      index = relative ? index + ref : ref;
+      const [x, z] = points[index];
       return [x, z, d / 10];
     });
   }
@@ -98,12 +115,20 @@ export function cityTimetables(compressedSize) {
       const trips = tripColumns(data.trips);
       if (!trips || Array.isArray(data.shapes)) return;
       let packed = JSON.stringify({ ...data, trips });
-      const shapes = shapeColumns(data.shapes);
-      if (shapes) {
-        const candidate = JSON.stringify({ ...data, trips, shapes });
-        if (compressedSize(candidate) < compressedSize(packed)) packed = candidate;
+      let best = compressedSize(packed);
+      const columns = shapeColumns(data.shapes);
+      if (columns) {
+        for (const shapes of [columns, relativeShapes(columns)]) {
+          if (!shapes) continue;
+          const candidate = JSON.stringify({ ...data, trips, shapes });
+          const size = compressedSize(candidate);
+          if (size < best) {
+            packed = candidate;
+            best = size;
+          }
+        }
       }
-      if (compressedSize(packed) < compressedSize(JSON.stringify(data))) return packed;
+      if (best < compressedSize(JSON.stringify(data))) return packed;
     },
   };
 }

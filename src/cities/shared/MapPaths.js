@@ -66,6 +66,12 @@ function gridSlope(paths) {
   return best;
 }
 
+/** Build-time encoder for a standalone list of map coordinates.
+ * Return the original points when decimetre offsets would lose precision. */
+export function encodePath(points) {
+  return packPath(points, null, text => text.length);
+}
+
 // Map paths use metres. Store signed 32-bit decimetre offsets from the
 // previous point, starting each path at the origin. Keep the original
 // pairs for the entire path if any coordinate would lose precision.
