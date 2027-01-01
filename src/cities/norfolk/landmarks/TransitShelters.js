@@ -80,8 +80,10 @@ function skin(shell, bays, rows, warp, finish, screenSide = 0) {
     const p = warp(u, v, lift, canopy ? fold[1] : 0);
     // Break the reflections at alternating panel corners. Leave the
     // perimeter untouched so the fascia and neighbouring bays still fit.
-    if (finish === 'folded' && !h && Math.round(2 * u * bays) % 2 && Math.round(2 * v * rows) % 2) {
-      p[1] -= .027 * Math.sin(Math.PI * u * bays) * Math.sin(Math.PI * v * rows);
+    if (canopy && !h && Math.round(2 * u * bays) % 2 && Math.round(2 * v * rows) % 2) {
+      // The straight bays have diamond folds. Keep the much broader
+      // return sheets nearly flat as they turn round the end columns.
+      p[1] -= (finish === 'return' ? .009 : .021) * Math.sin(Math.PI * u * bays) * Math.sin(Math.PI * v * rows);
     }
     position.setXYZ(i, ...p);
     const vertical = Math.abs(normal.getY(i)) < .5;
@@ -97,8 +99,8 @@ function skin(shell, bays, rows, warp, finish, screenSide = 0) {
       colours.push(value, value, value * 1.025);
     } else if (canopy && (vertical || !h)) {
       // Cooler reflected light under the vault and on the sloping rim.
-      const bounce = vertical ? .93 + .43 * lift : 1.23;
-      colours.push(.83 * bounce, bounce, 1.21 * bounce);
+      const bounce = vertical ? .96 + .46 * lift : 1.23;
+      colours.push(.86 * bounce, bounce, 1.19 * bounce);
     } else colours.push(light, light, light);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
@@ -112,7 +114,7 @@ function skin(shell, bays, rows, warp, finish, screenSide = 0) {
       if (ny > .8) continue;
       // Dark reflected paving at the rolled underside, cooler sky on
       // the upright face. Keep the diagonal facets distinct in shade.
-      const gain = ny < -.8 ? Math.max(.45, 1.06 + 3.15 * normal.getX(i) - 1.54 * normal.getZ(i))
+      const gain = ny < -.8 ? Math.max(.44, 1.03 + 4.6 * normal.getX(i) - 2.35 * normal.getZ(i))
         : 1.06 + .35 * normal.getX(i) + .32 * ny;
       color.setXYZ(i, color.getX(i) * gain, color.getY(i) * gain, color.getZ(i) * gain);
     }
@@ -263,31 +265,62 @@ function leafHeight(soffit, offset, h) {
   return soffit + .43 * h - .21 * reach * (1 - h);
 }
 
+// Narrow aluminium joints pick up light across the shaded bows.
+// Follow the same half-panel chords as the soffit. The uprights in
+// the grid end one file short of the squeezed corners of the ellipse.
+function returnJoints(shell, panels, surface) {
+  const joint = (along, station) => {
+    const n = along ? panels * 2 : 32;
+    const strip = new THREE.PlaneGeometry(1, 1, n, 1);
+    const { position, uv } = strip.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const s = position.getX(i) + .5, d = position.getY(i) * .016;
+      const u = along ? s : (station - d) / panels;
+      const v = along ? (station + d) / 16 : s;
+      const [x, y, z] = surface(u, v, 0, 0);
+      position.setXYZ(i, x, y - .008, z);
+      uv.setXY(i, .5, .5);
+    }
+    strip.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(position.count * 3).fill(2), 3));
+    strip.computeVertexNormals();
+    shell.add(strip);
+  };
+  for (let j = 2; j < 16; j += 2) joint(true, j);
+  for (let j = 1; j < panels; j += 2) joint(false, j);
+}
+
 function endCanopy({ axis, shell, spans, center, height }, arrival) {
   const [a, b] = arrival ? spans.slice(0, 2) : spans.slice(-2);
   const panels = Math.round((b - a) / 1.6);
   const nose = (u, q, h, lip) => {
     const t = arrival ? 1 - u : u;
-    const setback = bow * (1 - Math.sqrt(Math.max(0, 1 - q * q))) + .29 * (1 - lip / .18);
+    // Turn the bevel with the ellipse. A constant longitudinal
+    // projection leaves a wide dark shelf at the flanks of the bow.
+    const cos = Math.sqrt(Math.max(0, 1 - q * q));
+    const setback = bow * (1 - cos) + (.18 - lip) * cos;
     const s = a + (b - a) * u + (arrival ? t : -t) * setback;
     const offset = (slot + wing) * Math.abs(q);
-    const flare = lip * Math.max(0, (offset - slot) / wing);
+    const flare = lip * ((1 - t) * Math.max(0, (offset - slot) / wing) + t * Math.abs(q));
     const d = center(s) + (slot + wing) * q + Math.sign(q) * flare;
     const [x, z] = axis.point(s, d);
     // Carry the full fascia depth around the bow, easing the lower
     // fold back to the wing section by the first bearing.
-    const roll = .185 * t * t * (1 - Math.min(1, offset / (slot + wing))) * (1 - h);
+    const roll = .185 * t * t * (1 - Math.abs(q)) * (1 - h);
     return [x, leafHeight(height(s, d), offset, h) - roll, z];
   };
-  skin(shell, panels, 16, (u, v, h, lip) => {
+  const surface = (u, v, h, lip) => {
     // At the tip use equal angles so the outside panels roll smoothly
     // round the corners. At the join use the vault's two regular grids.
     const row = 8 - 16 * v;
     const line = Math.abs(row) <= 1 ? row * slot : Math.sign(row) * wingOffset(Math.abs(row) - 1);
     const t = arrival ? 1 - u : u;
     const q = line / (slot + wing);
-    return nose(u, q + t * (Math.sin(row * Math.PI / 16) - q), h, lip);
-  }, 'return');
+    // Leave the first course square against the vault and start
+    // fanning the sheets before the turn at the last pair of posts.
+    return nose(u, q + t * t * (3 - 2 * t) * (Math.sin(row * Math.PI / 16) - q), h, lip);
+  };
+  skin(shell, panels, 16, surface, 'return');
+  returnJoints(shell, panels, surface);
 }
 
 // The head follows the coping while the sill follows the wing below.
@@ -327,7 +360,8 @@ function monitorLights({ mass, glass }, f, count, profile) {
 // depth at the supports than at the crown of each vault.
 function clerestory(ctx) {
   const { axis, mass, shell, spans, center, height } = ctx;
-  const end = spans[3], radius = 4.42, cap = 6.7;
+  // Keep the ridge below the canopy batch ceiling (6.75 m above grade).
+  const end = spans[3], radius = 4.42, cap = 6.66;
   const at = (s, d) => axis.point(s, center(s) + d);
   const arc = Array.from({ length: 13 }, (_, i) => {
     const theta = Math.PI * i / 12;
@@ -347,14 +381,22 @@ function clerestory(ctx) {
       const s = a + (b - a) * u;
       return [height(s, center(s) + d + (e - d) * u) + .43, cap - .16];
     });
+    // The coping shades the upper gasket. Turn it across the end of
+    // the slot as well as round the bow, clear of the glass stops.
+    f.band(-.015, f.length + .015, cap - .19, cap - .118, .112, t.slate, .035);
+    f.band(-.021, f.length + .021, cap - .118, cap + .032, .146, t.silver, -.04);
   }
   const half = arc.slice(0, 7).reverse();
-  const rows = [[half[0][0], .035], ...half.slice(1).map(([s, d]) => [s, .09 - d]), [end, radius + .09]];
+  const rows = [[half[0][0], .035], ...half.slice(1).map(([s, d]) => [s, .09 - d]),
+    [end - 3.2, radius + .09], [end, radius + .09]];
   for (let j = 1; j < rows.length; j++) {
     const [a, width] = rows[j - 1], [b, span] = rows[j];
     skin(shell, Math.max(1, Math.round((b - a) / 1.6)), 6, (u, v, h) => {
-      const [x, z] = at(a + (b - a) * u, (width + (span - width) * u) * (1 - 2 * v));
-      return [x, cap - .16 * (1 - h), z];
+      // A shallow fall from the centre ridge to the level coping.
+      const s = a + (b - a) * u, reach = width + (span - width) * u;
+      const d = reach * (1 - 2 * v), [x, z] = at(s, d);
+      const rise = .075 * Math.min((reach - Math.abs(d)) / (radius + .09), (end - s) / 3.2);
+      return [x, cap - .16 * (1 - h) + h * rise, z];
     });
   }
 }
@@ -432,17 +474,27 @@ function vaults(ctx) {
 
 const hallRadius = 4.52, tangent = 6.5;
 
+// Vary the reflected sky by bay as the glass turns round the hall.
+// The slim waist rail sits proud of a single pane below the transom.
+const hallSky = [t.sky, t.officeGlass[2], t.officeGlass[1], t.sky];
+const hallBase = [t.glass, t.lancet, t.officeGlass[0], t.windows[2]];
+function hallLight(pane, bay, head, entry = false) {
+  const k = bay % 4;
+  pane(2.65, head - .03, t.officeGlass[k], t.slate);
+  if (!entry) pane(.14, 2.56, hallBase[k], hallSky[k]);
+}
+
 // Split each chord of the rounded entrance into two lights. Set the
 // centre joint out by the sagitta of the curve, keeping the glazing,
 // spandrel and rails on the same fold within the wall clearance.
-function arrivalBay(mass, glass, shell, f, ceiling, head) {
+function arrivalBay(mass, glass, shell, f, ceiling, head, bay) {
   const half = f.length / 2;
   const rise = hallRadius - Math.sqrt(hallRadius * hallRadius - half * half);
   const at = (u, d) => f.point(f.length * u, d + rise * (1 - Math.abs(2 * u - 1)));
   skin(shell, 2, 1, (u, v, h) => {
-    const [x, z] = at(u, .055 - .24 * v);
+    const [x, z] = at(u, .166 - .31 * v - .063 * h);
     return [x, head + h * (ceiling(u) - head + .13), z];
-  });
+  }, 'enamel');
   for (const u of [0, .5]) {
     // Offset from the chord so both halves share an exact mitre.
     const v = u + .5;
@@ -453,17 +505,13 @@ function arrivalBay(mass, glass, shell, f, ceiling, head) {
       glass.panel(at(u, .049), at(v, .049), bottom, top, lo, 0, hi);
     // The silver skirt stands clear of the blue transom glass.
     // Wrap its lower shadow line around each half of the entrance.
-    trim(head - .049, head + .104, .078, -.04, t.tires);
-    trim(head + .042, head + .112, .126, .031, t.silver);
-    const tint = u ? t.lancet : t.patina;
-    pane(.14, .64, t.windows[2], t.glass);
-    pane(.64, 1.13, t.glass, t.patina);
-    pane(1.17, 1.84, t.patina, tint);
-    pane(1.84, 2.56, tint, t.sky);
-    pane(2.65, head - .03, t.lancet, t.windows[2]);
+    trim(head - .074, head + .02, .112, -.04, t.tires);
+    trim(head - .012, head + .05, .183, .031, t.silver);
+    hallLight(pane, 2 * bay + 2 * u, head);
     trim(0, .115, .088, -.17, t.slate);
     trim(.115, .14, .099, -.17, t.silver);
-    trim(1.13, 1.17, .098, -.02, t.silver);
+    trim(1.11, 1.18, .098, -.02, t.slate);
+    trim(1.162, 1.188, .114, .098, t.silver);
     trim(2.56, 2.65, .121, -.02, t.slate);
     trim(2.614, 2.65, .142, .11, t.silver);
   }
@@ -548,7 +596,7 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
     const [x, z] = point(length / 2), [u, v] = point(0);
     shadows.pad(x, STREET, z, length, .24, Math.atan2(v - z, x - u), 1.18, .6);
     if (a <= tangent && b <= tangent) {
-      arrivalBay(mass, glass, shell, f, ceiling, head);
+      arrivalBay(mass, glass, shell, f, ceiling, head, i);
       if (a < tangent) {
         // Bisect the corner so the lamp points out across the crossing.
         const prev = ring.at(i - 1), next = ring[(i + 1) % ring.length];
@@ -563,7 +611,7 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
     skin(shell, n, 1, (s, d, h) => {
       const [px, pz] = point(s * length, .215 - .33 * d - .105 * h);
       return [px, head + .068 + h * (ceiling(s) - head + .062), pz];
-    });
+    }, 'enamel');
     band(0, length, head - .03, head + .07, .128, t.tires);
     band(0, length, head + .064, head + .101, .229, t.silver, .11);
     const doors = n > 8 ? [4, n - 6] : i === 5 ? [1] : [];
@@ -571,10 +619,9 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
       const left = j * pitch, right = left + pitch;
       const first = doors.includes(j), entry = first || doors.includes(j - 1);
       const jamb = entry || doors.includes(j - 2);
-      const tint = t.officeGlass[(j + i) % 4];
       const pane = (lo, hi, base, top) =>
         glass.panel(point(left + .04), point(right - .04), lo, hi, base, .12, top);
-      pane(2.65, head - .03, t.lancet, t.windows[2]);
+      hallLight(pane, j + i, head, entry);
       // Stop the curtain wall mullions at the door head so the two
       // meeting stiles have a clear recess below the centre light.
       const post = j % 4 === 0, foot = jamb ? 2.65 : 0;
@@ -586,14 +633,11 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
       }
       if (first) hallEntrance(mass, glass, f, left, pitch);
       if (entry) continue;
-      pane(.14, .64, t.windows[2], t.glass);
-      pane(.64, 1.13, t.glass, t.patina);
-      pane(1.17, 1.84, t.patina, tint);
-      pane(1.84, 2.56, tint, t.sky);
       // A stepped lower lip casts shade along the transom rail.
       band(left + .04, right - .04, 2.51, 2.565, .154, t.windows[2], .115);
       band(left, right, 0, .14, .16, t.slate);
-      band(left, right, 1.13, 1.17, .17, t.silver);
+      band(left, right, 1.11, 1.18, .17, t.slate);
+      band(left, right, 1.162, 1.188, .185, t.silver, .17);
     }
     band(0, length, 2.56, 2.65, .19, t.slate);
     band(0, length, 2.615, 2.65, .208, t.silver, .19);
@@ -644,7 +688,9 @@ export function transitCenter(mass, { id, ring }, glass, shadows, colliders, she
         const q = Math.min(1, offset / (slot + wing));
         const run = Math.abs(end - rib) - bow * (1 - Math.sqrt(1 - q * q));
         const u = Math.max(0, 1 - Math.abs(s - rib) / run);
-        const nose = 5.14 + .22 * q * q;
+        // Crown the centre of the return and dip the soffit towards
+        // the two standards before it kicks back up at the curb.
+        const nose = 5.36 + .34 * (1 - q * q);
         return nose + (spring - nose) * u * u;
       }
       const i = spans.findIndex(end => end >= s);
