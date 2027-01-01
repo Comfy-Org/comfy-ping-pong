@@ -9,7 +9,7 @@ export const southDrives = new Map([
 ]);
 export const southCrossings = [
   906700920, 1304299661, 1304299662, // Grace and Duke
-  1304313776, // Moseley at Wilson
+  1304313776, 1294871617, // Moseley at Wilson and Addison at Granby
   1304305175, 1304305177, 1304305178, 1304305179, // Llewellyn fork
   1272226387, 1294871611, 1294871612, 1294871613, // staggered shop corners
   1303746793, 1303746794, 1303746796, 1303748458, 1303748460, // divided boulevard
@@ -103,7 +103,7 @@ export function moseleyWalk(plan, { roads, brick, grass, pave, landings }) {
   brick.ribbon(lawn, 0.21, false);
   grass.shape([point(0.24, 1.9), point(x - 1.26, 1.9), display(31.82, -1.22),
     p(29.31, -17.83), p(28.44, -18.7)]);
-  return { first, last, corner, half: width / 2, curbEnd };
+  return { first, last, corner, half: width / 2, curbEnd, lane };
 }
 
 export function southCorners(plan, { trees, grass, brick, roads, path, pave, curb, drive }) {

@@ -2,7 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { boulevardRamps, boulevardRefuge, salterWalk, slipDrive, slipIsland, splitDrive, westBoulevard } from './VirginiaBeachWalk.js';
 import { rowDoors } from '../landmarks/YoungTerrace.js';
 import { boulevardFrontage } from './BoulevardFrontage.js';
-import { hallLane, moseleyLane, nicholsonWalk, saintPaulWalk, smithLane, terraceLane } from './NicholsonWalk.js';
+import { addisonWalk, hallLane, moseleyLane, nicholsonWalk, saintPaulWalk, smithLane, terraceLane } from './NicholsonWalk.js';
 import { salterPans, turfWell } from './SalterCorners.js';
 import { southCourts } from './SouthCourts.js';
 import { sillStones } from './EastCorners.js';
@@ -684,10 +684,11 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
     trees: trees.slice(treeStart),
   }, mass);
   const moseley = moseleyWalk(plan, { roads, brick, grass, pave, landings });
-  const moseleyPlates = moseleyLane({ walks, grass, brick, borders, landings, trees, crossingBed, drains, shadows, courtSeat },
-    mass, moseley);
+  const shops = { downtown, walks, grass, brick, borders, landings, trees, crossingBed, drains, shadows, courtSeat };
+  const moseleyPlates = moseleyLane(shops, mass, moseley);
+  const addisonPlates = addisonWalk(shops, mass, roads, path, moseley);
   const plates = [...forkPlates, ...islandPlates, ...courtPlates, ...saintPaulPlates, ...lanePlates, ...smithPlates,
-    ...refugePlates, ...moseleyPlates, ...boulevardRamps({ landings })];
+    ...refugePlates, ...moseleyPlates, ...addisonPlates, ...boulevardRamps({ landings })];
   sillStones(mass, plates);
   return plates;
 }
