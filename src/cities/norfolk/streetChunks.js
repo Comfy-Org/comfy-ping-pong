@@ -284,10 +284,10 @@ export function streetChunks(street, shadows, benches, mass) {
   const rangeLOD = { midAt: 48, farAt: 128, includeHeight: true, hysteresis: 8, returnHysteresis: 16 };
   const walkRanges = { radius: 6, cap: 24, rangeLOD };
   const slabLOD = { ...rangeLOD, midAt: 32, farAt: 80, returnHysteresis: 12 };
-  const crossingRanges = { ...walkRanges, radius: 4, cap: 12 };
+  const slabRanges = { ...walkRanges, rangeLOD: slabLOD };
   // The western brick courses and recessed borders are only a few
   // metres wide. Use the closer slab cuts even on long approaches.
-  const brickRanges = { ...crossingRanges, rangeLOD: slabLOD };
+  const brickRanges = { radius: 4, cap: 12, rangeLOD: slabLOD };
   // Flat road ribbons, round joins and paired stripe triangles share
   // exact corners at every distance. Pack once before clipping the runs.
   const paintRanges = { radius: 6, cap: 24, pack: true };
@@ -297,9 +297,10 @@ export function streetChunks(street, shadows, benches, mass) {
   const trackBounds = { minX: -161, maxX: 86, minZ: 100, maxZ: 712 };
   const far = 3000;
   const courtLayer = pavingLayer(loadDowntown);
-  // Keep survey order within each material. The Green has its own turf.
-  const mapped = (kind, radius = 40, cap = 8) => ({
-    radius, cap, rangeLOD: slabLOD,
+  // A single survey fan can span several streets. Pack its corners once
+  // and cull each face independently. The Green has its own turf.
+  const mapped = kind => ({
+    cap: 1, pack: true,
     areas: ({ GREEN }) => plan.areas.filter(a => a.kind === kind && a.id !== GREEN),
   });
   const garageLayer = pavingLayer(loadBlocks);
@@ -407,15 +408,15 @@ export function streetChunks(street, shadows, benches, mass) {
     // Let each shop apron choose its slab tier independently of the
     // waterfront. Compact the visible runs in the original paint order.
     granbyLayer('granby-promenade', 'Waterside walk herringbone', promenadeBrick, PROMENADE_TILE,
-      { minX: -249, maxX: 136, minZ: 111, maxZ: 985 }, { ...walkRanges, rangeLOD: slabLOD }),
+      { minX: -249, maxX: 136, minZ: 111, maxZ: 985 }, slabRanges),
     // NorthWalks contributes to each of these citywide layers. Split at
     // gaps between aprons and cap the curved median and ramp returns.
     walkLayer('shop-aprons', 'Brick walks and shop aprons', granbyPavers, 1.92,
-      { minX: -583, maxX: 576, minZ: -619, maxZ: 965 }, walkRanges),
+      { minX: -583, maxX: 576, minZ: -619, maxZ: 965 }, slabRanges),
     walkLayer('walk-verges', 'Medians and verges', lawn, 1,
-      { minX: -570, maxX: 594, minZ: -612, maxZ: 980 }, walkRanges),
+      { minX: -570, maxX: 594, minZ: -612, maxZ: 980 }, slabRanges),
     walkLayer('crossing-beds', 'Downtown crossing beds', asphalt, 1,
-      { minX: -595, maxX: 574, minZ: -608, maxZ: 987 }, crossingRanges),
+      { minX: -595, maxX: 574, minZ: -608, maxZ: 987 }, brickRanges),
     // The west walk batches also collect distant crossings and aprons.
     // Tier each visible stretch independently in the same ordered draw.
     walkLayer('historic-walks', 'Historic brick walks', promenadeBrick, PROMENADE_TILE,
@@ -433,7 +434,7 @@ export function streetChunks(street, shadows, benches, mass) {
       { minX: -far, maxX: far, minZ: -far, maxZ: far },
       { radius: 3 * far, areas: () => [{ ring: [[-far, -far], [far, -far], [far, far], [-far, far]] }] }),
     courtLayer('map-water', 'water', water, 1,
-      { minX: 551, maxX: 776, minZ: 136, maxZ: 194 }, mapped('water', 16, 4)),
+      { minX: 551, maxX: 776, minZ: 136, maxZ: 194 }, mapped('water')),
     courtLayer('map-lawns', 'lawns', lawn, 1,
       { minX: -234, maxX: 345, minZ: -450, maxZ: 712 }, mapped('grass')),
     courtLayer('map-parks', 'parks', park, 1,
