@@ -9,6 +9,7 @@ import { lotFittings, courtIsland, plantedIsland, stopBase, lampCrown } from './
 
 // The Market Street court keeps its own approach and original bays.
 const marketCourt = 1195338300;
+const brambletonLot = 400696237;
 
 // Local rectangles run along the rank, then across it into the bay.
 function rect(at, w, d, t = 0, v = 0) {
@@ -194,7 +195,7 @@ function granbyIslands(south, mass, shrubs, shadows) {
 
 // Short courts have a single through lane, or take access directly
 // from an aisle outside the mapped footprint. Fit their shoulders from
-// the surveyed edge. Keep these ranks independent of car and tree sites.
+// the surveyed edge. Keep these ranks clear of existing car and tree sites.
 function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, shrubs, shadows, colliders }) {
   const drains = [];
   function edge(id, index, offset, inset) {
@@ -238,7 +239,10 @@ function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, s
       const strip = (l, r, d, e) => [at(l, d), at(r, d), at(r, e), at(l, e)];
       for (let j = 0; j < count; j++) {
         const l = start + j * pitch, r = l + pitch;
-        if (raised) {
+        if (raised && id === brambletonLot) {
+          // Roll down the last casting at each open end of the run.
+          sidewalkCurb(mass, [d => at(l, d), d => at(r, d)], 0.197, !j, j === count - 1);
+        } else if (raised) {
           const foot = strip(l, r, 0, 0.197);
           mass.loft(foot, foot, 0, 0.102, tone.cornice);
           mass.loft(foot, strip(l + 0.009, r - 0.009, 0.012, 0.175),
@@ -485,7 +489,7 @@ function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, s
 
   // In the narrow strips, turn the wheel tracks along the drive.
   // Short returns mark the manoeuvring side, with no stop across it.
-  function parallel(run, count, bedFirst, width = run.loading ? 2.22 : 2.49) {
+  function parallel(run, count, bedFirst, width = run.loading ? 2.22 : 2.49, parked = -1) {
     const { site, stripe, gutter, plant, street, loading } = run;
     const lip = 0.64 + width;
     const start = bedFirst ? 4.9 : 0, end = start + count * 6.2;
@@ -497,7 +501,13 @@ function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, s
       stripe(t, 0.64, t, lip);
       stripe(t - (i ? 0.54 : 0), lip - 0.05, t + (i < count ? 0.54 : 0), lip - 0.05);
       if (i === count || street) continue;
-      paving.bay(site(t + 3.1, lip - width / 2, true), undefined, width, 6.2);
+      const bay = site(t + 3.1, lip - width / 2, true);
+      paving.bay(bay, undefined, width, 6.2);
+      if (i === parked) {
+        const { x, z, yaw } = bay;
+        const seed = Math.imul(Math.round(x * 89 + z * 317), 2654435761) >>> 0;
+        avenues.bays.push({ x, z, yaw, seed });
+      }
     }
   }
   parallel(edge(407836632, 2, 0.4, 0.38), 2, true);
@@ -507,6 +517,48 @@ function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, s
   // The long leg of the L-shaped lot narrows by the loading door.
   // Stop the island and the last stripe before the roller shutter.
   parallel(edge(407836630, 4, 7.1, -0.12), 1, true);
+
+  // The west shoulder narrows beyond the last head-in bay. Turn the
+  // spaces along the boundary, then around onto the Brambleton side.
+  // Stop short of the bend so the full drive stays open at the corner.
+  function westShoulder() {
+    const lot = brambletonLot;
+    const setback = 0.45, width = 2.56;
+    const middle = 84.5, half = 2.2, run = 4.9 + 3 * 6.2;
+    parallel(edge(lot, 7, middle - half - run, setback), 3, true, width, 0);
+    parallel(edge(lot, 7, middle + half, setback), 3, false, width, 1);
+    parallel(edge(lot, 9, 2.45, setback), 3, false, width, 2);
+
+    // Face the planted nose across the aisle. Fan the landing out
+    // between the stripes, then carry it to the mapped lane edge.
+    const landing = edge(lot, 7, middle, setback);
+    const { at } = landing.site(0, 0);
+    const lip = width + 0.64;
+    const reach = d => 1.08 + 0.27 * Math.max(0, Math.min(d, lip) - 2);
+    const cut = (d, inset) => [at(-reach(d) + inset, d), at(reach(d) - inset, d)];
+    for (const [a, b] of [[-setback, 0.76], [0.76, 2], [2, lip], [lip, 3.96]]) {
+      const slab = inset => [...cut(a + inset, inset), ...cut(b - inset, inset).reverse()];
+      mass.loft(slab(0), slab(0.012), 0, 0.012, tone.cornice, { cap: true });
+    }
+    // A soldier course picks up the brick edging of the public walk.
+    const pitch = reach(lip) / 12;
+    for (let i = -12; i < 12; i++) {
+      const brick = inset => rect(at, pitch / 2 - inset, 0.13 - inset, (i + 0.5) * pitch, 4.09);
+      mass.loft(brick(0), brick(0.005), 0, 0.012, tone.brick[(i + 12) % 3], { cap: true });
+    }
+    for (const side of [-1, 1]) {
+      const stripe = (u, v, t, d) => landing.stripe(side * u, v, side * t, d);
+      stripe(half, 0.04, half, 0.64);
+      stripe(1.18, 0.09, half, 0.09);
+      stripe(1.18, 0.09, 1.18, 2);
+      stripe(1.18, 2, reach(lip) + 0.1, lip);
+      for (let i = 0; i < 4; i++) {
+        const d = 0.2 + 0.69 * i;
+        stripe(reach(d) + 0.1, d, half, d + 0.76);
+      }
+    }
+  }
+  westShoulder();
 
   // The two drives behind the church meet at the north court. Back
   // the short return onto the existing row across a planted median.
