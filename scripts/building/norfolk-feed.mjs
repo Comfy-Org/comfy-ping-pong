@@ -3,22 +3,19 @@
  * Francisco's has, made from Norfolk's own pictures of each pass.
  *
  * San Francisco's feed is made from the before-and-after pictures in Codex's galleries
- * (outputs/*.html), one picture for each commit. Norfolk's Codex saves its pictures of each pass
- * in timelapse/norfolk/day<N>-<shortsha>/ (scripts/norfolk-timelapse.mjs): the same three views of
- * the city (01-scope-hero.png, 02-plaza-walk.png and 03-aerial-overview.png), with shots.json saying
- * which commit and when, and, for most passes, a close-up of what that pass changed, from the same
- * spot before and after (<stem>-before.png and <stem>-after.png).
+ * (outputs/*.html), one picture for each commit. Norfolk's passes come from two places:
+ *
+ *   1. Legacy timelapse folders in timelapse/norfolk/day<N>-<shortsha>/ (scripts/norfolk-timelapse.mjs),
+ *      with shots.json, fixed views (01-scope-hero.png, 02-plaza-walk.png), close-up pairs
+ *      (<stem>-before.png / <stem>-after.png), or stacked comparison grids (*comparison.jpg).
+ *   2. Per-pass review folders in var/<pass>/ across the Norfolk worktrees (hero, w2, w3), where
+ *      fresh worker sessions save either stacked before/after comparison grids (*comparison.jpg) or
+ *      matched before/after render pairs (before-/old-/base-/start-/prev- vs final-/check-/after-).
  *
  * Each pass gets one picture at most, the way San Francisco's does, laid the way the galleries lay a
  * before beside an after: one picture on the same cream paper, "Before - …" over the left view and
  * "After - …" over the right, and the feed says where each view is in it (size, before, after), so
  * the stream shows just the two views (src/stream/Overlay.js).
- *
- *   close-ups  If a pass has close-up pairs, its picture is one of them, the one that changed most
- *              (a pair that didn't change at all isn't used), and is called by what it's of.
- *   otherwise  The pass is laid beside the pass before it, from 01-scope-hero.png and
- *              02-plaza-walk.png, and the view that changed more is the one shown. A view that
- *              didn't change between two passes isn't a change, and isn't in the feed.
  *
  * The aerial overview (03-aerial-overview.png) isn't used: it doesn't show what a pass changed.
  *
@@ -55,6 +52,15 @@ const CLOSEUPS = {
   terrace: 'the Scope Plaza terrace',
 };
 const nice = (stem) => CLOSEUPS[stem] ?? stem.replace(/[-_]+/g, ' ');
+const safeStem = (stem) => String(stem ?? '').replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '') || 'view';
+
+/** Subdirectories under var/ that are runtime state rather than per-pass visual reviews. */
+const NON_PASS_VAR = /^(chat|log|broadcast|building|norfolk-(?:building|queue|log|broadcast|claude))$/i;
+/** Filename tokens that suggest a real-world reference photo rather than an in-game render. */
+const PHOTO_HINT = /(?:^|[-_])(ref|reference|photo|streetview|google|map|real)(?:$|[-_.])/i;
+/** Prefixes used by Norfolk workers for pre-pass ("before") and post-pass ("after") renders. */
+const BEFORE_PREFIX = /^(before|old|base|start|prev|pre)$/i;
+const AFTER_PREFIX = /^(final|done|verified|check|after|review)$/i;
 
 /** The page the two views are laid on: the galleries' places for the views, on their cream paper. */
 const PAGE = { width: 1452, left: 12, top: 54, view: [704, 396], gap: 16, bottom: 28 };
@@ -82,7 +88,11 @@ const LAY = [
   "page.save(out, 'JPEG', quality=88, optimize=True)",
 ].join('\n');
 
-/** Splits a stacked side-by-side comparison grid (Before left, After right, 16:9 rows) and saves the row that changed most. */
+/**
+ * Splits a stacked side-by-side comparison grid (Before left, After right) and saves the row that
+ * changed most. Detects row count from horizontal seam jumps so both 16:9 grids and taller tiles
+ * (e.g. 1020x710) split cleanly on their true row boundaries.
+ */
 const SPLIT_COMPARISON = [
   'import sys',
   'from PIL import Image, ImageChops, ImageStat',
@@ -90,7 +100,39 @@ const SPLIT_COMPARISON = [
   'im = Image.open(src).convert("RGB")',
   'w, h = im.size',
   'hw = w // 2',
-  'rows = max(1, round(h / (hw * 9 / 16)))',
+  'def detect_rows():',
+  '    if h <= hw * 1.1:',
+  '        return 1',
+  '    cands = [r for r in range(1, 13) if 1.15 <= (hw / (h / r)) <= 2.2]',
+  '    if not cands:',
+  '        return max(1, round(h / (hw * 9 / 16)))',
+  '    if len(cands) == 1:',
+  '        return cands[0]',
+  '    tw = 96',
+  '    gray = im.convert("L").resize((tw, h), Image.BILINEAR)',
+  '    px = gray.tobytes()',
+  '    def seam_score(r):',
+  '        if r <= 1:',
+  '            return 0.0',
+  '        total = 0.0',
+  '        for k in range(1, r):',
+  '            y = round(k * h / r)',
+  '            if y <= 1 or y >= h - 1:',
+  '                continue',
+  '            a = px[(y - 1) * tw : y * tw]',
+  '            b = px[y * tw : (y + 1) * tw]',
+  '            jump = sum(abs(x - z) for x, z in zip(a, b)) / tw',
+  '            # Compare against immediate neighbors so smooth gradients do not win',
+  '            a0 = px[(y - 2) * tw : (y - 1) * tw]',
+  '            b1 = px[(y + 1) * tw : (y + 2) * tw]',
+  '            bg = (sum(abs(x - z) for x, z in zip(a0, a)) + sum(abs(x - z) for x, z in zip(b, b1))) / (2 * tw)',
+  '            total += max(0.0, jump - bg)',
+  '        return total / (r - 1)',
+  '    best_r = max(cands, key=seam_score)',
+  '    if seam_score(best_r) < 2.0:',
+  '        return max(1, round(h / (hw * 9 / 16)))',
+  '    return best_r',
+  'rows = detect_rows()',
   'best_score, best_box = -1.0, None',
   'for r in range(rows):',
   '    y0 = round(r * h / rows)',
@@ -110,25 +152,187 @@ const SPLIT_COMPARISON = [
 
 const git = (repo, ...args) => execFileSync('git', ['--no-optional-locks', '-C', repo, ...args], { encoding: 'utf8', maxBuffer: 16 << 20, stdio: ['ignore', 'pipe', 'ignore'] });
 
-/** The passes there are pictures of: [{ day, id, dir, commit, taken, shots: Map(view → file), closeups: [{ stem, before, after }] }], oldest first. */
-async function passes(timelapse, repo, branch) {
+/** Discovers the hero repo and sibling Norfolk worker worktrees (branch == branch or branch-*). */
+export function discoverWorktrees(repo, branch) {
+  const resolved = path.resolve(repo);
+  const found = [{ dir: resolved, worker: 'hero' }];
+  const seen = new Set([resolved]);
+  try {
+    const raw = git(repo, 'worktree', 'list', '--porcelain');
+    for (const block of raw.split(/\n\n+/)) {
+      let dir = '';
+      let ref = '';
+      for (const line of block.split('\n')) {
+        if (line.startsWith('worktree ')) dir = path.resolve(line.slice(9).trim());
+        else if (line.startsWith('branch refs/heads/')) ref = line.slice(18).trim();
+      }
+      if (!dir || seen.has(dir)) continue;
+      if (ref.startsWith(branch + '-')) {
+        seen.add(dir);
+        found.push({ dir, worker: ref.slice(branch.length + 1) });
+      }
+    }
+  } catch {}
+  return found;
+}
+
+/** Extracts matched before/after pairs from a worker var/<pass>/ directory. */
+async function scanVarPassDir(dir) {
+  const files = await fs.readdir(dir).catch(() => []);
+  const imgs = files.filter((f) => /\.(?:jpe?g|png)$/i.test(f) && !/-sm\.(?:jpe?g|png)$/i.test(f) && !PHOTO_HINT.test(f));
+  const comparisons = imgs
+    .map((f) => /^(?:([\w-]+)-)?comparison\.(?:jpe?g|png)$/i.exec(f))
+    .filter((m) => m && !/^\d+-/.test(m[1] ?? ''))
+    .map((m) => ({ stem: m[1] ?? 'comparison', file: path.join(dir, m[0]) }));
+
+  const closeups = [];
+  let maxMtime = 0;
+  if (comparisons.length) {
+    for (const c of comparisons) {
+      const st = await fs.stat(c.file).catch(() => null);
+      if (st && st.mtimeMs > maxMtime) maxMtime = st.mtimeMs;
+    }
+    return { comparisons, closeups, mtimeMs: maxMtime };
+  }
+
+  const byStem = new Map();
+  for (const f of imgs) {
+    const m = /^([a-z0-9]+)-([\w-]+)\.(?:jpe?g|png)$/i.exec(f);
+    if (!m) continue;
+    const fullPath = path.join(dir, f);
+    const st = await fs.stat(fullPath).catch(() => null);
+    if (!st || !st.isFile()) continue;
+    if (st.mtimeMs > maxMtime) maxMtime = st.mtimeMs;
+    const stem = m[2];
+    if (!byStem.has(stem)) byStem.set(stem, []);
+    byStem.get(stem).push({ pre: m[1], file: fullPath, mtimeMs: st.mtimeMs });
+  }
+  for (const [stem, arr] of byStem) {
+    const befores = arr.filter((x) => BEFORE_PREFIX.test(x.pre)).sort((a, b) => a.mtimeMs - b.mtimeMs);
+    const afters = arr.filter((x) => !BEFORE_PREFIX.test(x.pre)).sort((a, b) => b.mtimeMs - a.mtimeMs);
+    if (!befores.length || !afters.length) continue;
+    const bestBefore = befores[0];
+    const bestAfter = afters.find((x) => AFTER_PREFIX.test(x.pre)) ?? afters[0];
+    if (bestAfter.mtimeMs < bestBefore.mtimeMs - 5000) continue;
+    closeups.push({ stem, before: bestBefore.file, after: bestAfter.file });
+  }
+  return { comparisons, closeups, mtimeMs: maxMtime };
+}
+
+/**
+ * Discovers recent passes from var/<pass>/ directories across Norfolk worktrees and matches each
+ * to its non-merge commit on `branch`.
+ */
+async function varPasses(worktrees, index, sourceOf, coveredIds) {
+  if (!index?.length) return [];
+  const nonMerge = index.filter((c) => c.parents.length <= 1 && !coveredIds.has(c.id));
+  const claimed = new Set();
+  const matched = [];
+
+  // Process SHA-anchored worker dirs (w2, w3) before timestamp-matched hero dirs so commits are never stolen.
+  const ordered = [...worktrees].sort((a, b) => (a.worker === 'hero' ? 1 : 0) - (b.worker === 'hero' ? 1 : 0));
+
+  for (const wt of ordered) {
+    if (wt.worker === 'opt') continue;
+    const varDir = path.join(wt.dir, 'var');
+    const names = await fs.readdir(varDir).catch(() => []);
+    const subdirs = [];
+    for (const name of names) {
+      if (NON_PASS_VAR.test(name) || name.startsWith('.')) continue;
+      const full = path.join(varDir, name);
+      const st = await fs.stat(full).catch(() => null);
+      if (!st?.isDirectory()) continue;
+      subdirs.push({ name, dir: full, mtimeMs: st.mtimeMs });
+    }
+    subdirs.sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+    for (const sub of subdirs.slice(0, 80)) {
+      const scanned = await scanVarPassDir(sub.dir);
+      if (!scanned.comparisons.length && !scanned.closeups.length) continue;
+      const dirTime = scanned.mtimeMs || sub.mtimeMs;
+      const shaMatch = /-([0-9a-f]{7,40})$/i.exec(sub.name);
+      const anchor = shaMatch ? shaMatch[1].toLowerCase() : '';
+
+      const pool = nonMerge.filter((c) => {
+        if (claimed.has(c.id)) return false;
+        const src = sourceOf.get(c.full);
+        if (src && src !== wt.worker) return false;
+        if (anchor) {
+          const hitSelf = c.full.startsWith(anchor);
+          const hitParent = c.parents.some((p) => p.startsWith(anchor));
+          if (!hitSelf && !hitParent) return false;
+        }
+        return true;
+      });
+
+      const maxWindow = anchor ? 10 * 60 * 1000 : 5 * 60 * 1000;
+      let best = null;
+      let bestDelta = Infinity;
+      for (const c of pool) {
+        const cTime = Date.parse(c.time);
+        if (!Number.isFinite(cTime)) continue;
+        if (!anchor && dirTime > cTime + 60 * 1000) continue;
+        const delta = Math.abs(cTime - dirTime);
+        if (delta <= maxWindow && delta < bestDelta) {
+          bestDelta = delta;
+          best = c;
+        }
+      }
+      if (!best) continue;
+      claimed.add(best.id);
+      matched.push({
+        day: 0,
+        id: best.id,
+        dir: sub.dir,
+        commit: best,
+        taken: Date.parse(best.time),
+        shots: new Map(),
+        closeups: scanned.closeups,
+        comparisons: scanned.comparisons,
+      });
+    }
+  }
+  return matched;
+}
+
+/** The passes there are pictures of: [{ day, id, dir, commit, taken, shots: Map(view → file), closeups: [{ stem, before, after }], comparisons }], oldest first. */
+async function passes(timelapse, repo, branch, worktrees) {
   const out = [];
   let names = [];
-  try {
-    names = await fs.readdir(timelapse);
-  } catch {}
+  if (timelapse) {
+    try {
+      names = await fs.readdir(timelapse);
+    } catch {}
+  }
   // (Every commit on the branch, read once: each pass's commit is looked up here, rather than with three git
   // calls of its own. With hundreds of passes those calls took longer than the feed is given, under load.)
   let index = null;
+  const sourceOf = new Map();
   try {
-    index = git(repo, 'log', branch, '--no-renames', '--name-only', '--format=%x1e%H%x1f%h%x1f%cI%x1f%s')
+    index = git(repo, 'log', branch, '--no-renames', '--name-only', '--format=%x1e%H%x1f%h%x1f%P%x1f%cI%x1f%s')
       .split('\x1e')
       .filter((record) => record.trim())
       .map((record) => {
         const [head, ...files] = record.split('\n');
-        const [full, id, time, text] = head.split('\x1f');
-        return { full, id, time, text: (text ?? '').trim(), files: files.map((f) => f.trim()).filter(Boolean) };
+        const [full, id, parentsStr, time, text] = head.split('\x1f');
+        const parents = (parentsStr ?? '').split(' ').filter(Boolean);
+        return { full, id, parents, time, text: (text ?? '').trim(), files: files.map((f) => f.trim()).filter(Boolean) };
       });
+    const firstParent = new Set(
+      git(repo, 'log', branch, '--first-parent', '--format=%H')
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    );
+    const mergeRe = new RegExp(`Merge branch '${branch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-([\\w-]+)'`);
+    for (const c of index) {
+      if (c.parents.length >= 2) {
+        const m = mergeRe.exec(c.text);
+        if (m) sourceOf.set(c.parents[1], m[1]);
+      } else if (firstParent.has(c.full)) {
+        sourceOf.set(c.full, 'hero');
+      }
+    }
   } catch {}
   const lookup = (prefix) => {
     const hits = index.filter((c) => c.full.startsWith(prefix));
@@ -136,6 +340,7 @@ async function passes(timelapse, repo, branch) {
     const { id, time, text, files } = hits[0];
     return { id, time, text, files };
   };
+  const coveredIds = new Set();
   for (const name of names) {
     const m = /^day(\d+)-([0-9a-f]{6,40})$/.exec(name);
     if (!m) continue;
@@ -151,7 +356,7 @@ async function passes(timelapse, repo, branch) {
       .map((f) => /^([\w-]+)-before\.png$/.exec(f))
       .filter((m) => m && !/^\d+-/.test(m[1]) && files.includes(m[1] + '-after.png'))
       .map((m) => ({ stem: m[1], before: path.join(dir, m[0]), after: path.join(dir, m[1] + '-after.png') }));
-    // (Composite before/after grids: <stem>-comparison.jpg, Before on the left, After on the right, 16:9 rows.)
+    // (Composite before/after grids: <stem>-comparison.jpg, Before on the left, After on the right.)
     // (From the morning of 25 Dec most passes save their grid as plain comparison.jpg, with no stem in front of it.)
     const comparisons = files
       .map((f) => /^(?:([\w-]+)-)?comparison\.(?:jpe?g|png)$/i.exec(f))
@@ -173,13 +378,17 @@ async function passes(timelapse, repo, branch) {
       }
     } catch {}
     if (!commit) continue;
+    coveredIds.add(commit.id);
     const taken = Date.parse(meta.taken ?? '');
     out.push({ day: +m[1], id: commit.id, dir, commit, taken: Number.isFinite(taken) ? taken : Date.parse(commit.time), shots, closeups, comparisons });
   }
-  return out.sort((a, b) => a.day - b.day || a.taken - b.taken);
+  const wts = Array.isArray(worktrees) ? worktrees : discoverWorktrees(repo, branch);
+  const fromVar = await varPasses(wts, index, sourceOf, coveredIds);
+  out.push(...fromVar);
+  return out.sort((a, b) => a.taken - b.taken || a.day - b.day);
 }
 
-/** How much two pictures differ: the mean difference of their pixels, small (0 if they can't be read; Infinity if their sizes differ). */
+/** How much two pictures differ: { mean, sameRatio } over their 120x68 RGB pixels (sameRatio = fraction of pixels within 12/255, used to reject mismatched camera angles). */
 async function difference(a, b, tmp) {
   try {
     const small = async (file, name) => {
@@ -188,12 +397,20 @@ async function difference(a, b, tmp) {
       return fs.readFile(to);
     };
     const [x, y] = await Promise.all([small(a, 'a.bmp'), small(b, 'b.bmp')]);
-    if (x.length !== y.length) return Infinity;
+    if (x.length !== y.length) return { mean: Infinity, sameRatio: 0 };
+    const bpp = x.length >= 54 + 120 * 68 * 4 ? 4 : 3;
     let sum = 0;
-    for (let i = 54; i < x.length; i++) sum += Math.abs(x[i] - y[i]);
-    return sum / Math.max(1, x.length - 54);
+    let same = 0;
+    let pixels = 0;
+    for (let i = 54; i + 2 < x.length; i += bpp) {
+      const d = (Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2])) / 3;
+      sum += d;
+      if (d < 12) same++;
+      pixels++;
+    }
+    return { mean: sum / Math.max(1, pixels), sameRatio: same / Math.max(1, pixels) };
   } catch {
-    return 0;
+    return { mean: 0, sameRatio: 0 };
   }
 }
 
@@ -228,9 +445,9 @@ const streetLine = (text) => discreet(text).replace(/\bnewspaper\s+offices\b/gi,
 /** Whether a commit changed the city itself, and not only the stream's own files. */
 const cityChanged = (files) => files.some((f) => !/^(scripts|tests|public|server|docs|var|timelapse)\//.test(f) && !/^src\/stream\//.test(f) && !/\.(md|plist)$/.test(f) && !/^(package(-lock)?\.json|vite\.config\..*)$/.test(f));
 
-export async function norfolkFeed({ repo, branch = 'feat/norfolk-city', timelapse, out, count = 9, why = false }) {
+export async function norfolkFeed({ repo, branch = 'feat/norfolk-city', timelapse, out, count = 9, why = false, worktrees }) {
   const OUT = path.resolve(out);
-  const all = await passes(timelapse, repo, branch);
+  const all = await passes(timelapse, repo, branch, worktrees);
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'norfolk-feed-'));
   const left = { unchanged: 0, strict: 0, stream: 0 };
   const entries = [];
@@ -249,10 +466,15 @@ export async function norfolkFeed({ repo, branch = 'feat/norfolk-city', timelaps
       let pick = null;
       if (now.closeups.length) {
         for (const pair of now.closeups) {
-          const score = await difference(pair.before, pair.after, tmp);
+          const { mean: score, sameRatio } = await difference(pair.before, pair.after, tmp);
           if (score <= NOTHING) {
             left.unchanged++;
             say(pair.stem + ': the close-up before and after are the same');
+            continue;
+          }
+          if (now.day === 0 && sameRatio < 0.4) {
+            left.unchanged++;
+            say(pair.stem + ': before and after appear to be from different camera angles');
             continue;
           }
           if (!pick || score > pick.score) pick = { view: pair.stem, before: pair.before, after: pair.after, words: nice(pair.stem), score, closeup: true };
@@ -280,7 +502,7 @@ export async function norfolkFeed({ repo, branch = 'feat/norfolk-city', timelaps
           const after = now.shots.get(view);
           const before = was.shots.get(view);
           if (!after || !before) continue;
-          const score = await difference(before, after, tmp);
+          const { mean: score } = await difference(before, after, tmp);
           if (score < SAME) {
             left.unchanged++;
             say(view + ': the same as the pass before');
@@ -291,7 +513,8 @@ export async function norfolkFeed({ repo, branch = 'feat/norfolk-city', timelaps
         if (!pick) continue;
       }
       const { view, words } = pick;
-      const name = 'norfolk-day' + now.day + '-' + now.id + '-' + view + '-before.jpg';
+      const slug = safeStem(view);
+      const name = (now.day > 0 ? 'norfolk-day' + now.day + '-' : 'norfolk-') + now.id + '-' + slug + '-before.jpg';
       // (A grid saved as plain comparison.jpg has no name of its own: it's labelled just "Before" and "After".)
       const leftLabel = view === 'comparison' ? 'Before' : 'Before - ' + words + (pick.closeup ? '' : ', the pass before');
       const rightLabel = view === 'comparison' ? 'After' : 'After - ' + words;
