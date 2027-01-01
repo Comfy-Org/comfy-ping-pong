@@ -744,7 +744,9 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'buildings', load: loadDowntown,
       bounds: chunkBounds(-660, 630, -640, 1080, -5, 100),
       cullRanges: 'paged',
-      rangeSize: meshTriangleRanges(16, 256),
+      // Clip dense facade runs after at most 112 quads, even when
+      // neighbouring floors fit within the same spatial cut.
+      rangeSize: meshTriangleRanges(16, 224),
       build: ({ buildBlocks }) => buildBlocks(mass),
     },
     {
