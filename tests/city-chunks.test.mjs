@@ -3258,6 +3258,45 @@ test('mid-only ranges keep the adjacent search through distant cuts and near rev
   }
 });
 
+test('compact blocks share outer distance checks and keep hidden ranges at their last visible tier', () => {
+  const positions = [];
+  // Two full blocks and a single trailing range. The last face reaches
+  // past its neighbor for corner 0 only in the widest search.
+  for (let i = 0; i < 129; i++) {
+    const x = Math.floor(i / 64) * 100;
+    positions.push(x, 0, 0, x + 1, 0, 0, x, 0, 1,
+      x + 1, 0, 0, x + 2, 0, 0, x + 1, 0, 1,
+      x, 0, 0, x + 1, 0, 1, x + 2, 0, 1);
+  }
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('walk', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 3,
+    rangeLOD: { midAt: 10, farAt: 20, hysteresis: 2, returnHysteresis: 3, includeHeight: true } });
+  const { index, drawRange } = mesh.geometry;
+  const all = { intersectsBox: () => true };
+  function check(x, y, expected, view = all) {
+    let reads = 0;
+    chunks.update({ x, y, get z() { reads++; return 0; } }, view);
+    assert.equal(drawRange.count, expected.length * 9);
+    for (const [slot, level] of expected.entries()) {
+      const offset = slot * 9;
+      const tier = index.array[offset + 6] === index.array[offset] ? 2
+        : index.array[offset + 3] === index.array[offset + 1] ? 1 : 0;
+      assert.equal(tier, level, `slot ${slot} at ${x}, ${y}`);
+    }
+    return reads;
+  }
+  const far = Array(64).fill(2), near = Array(64).fill(0);
+  assert.ok(check(100, 0, [...far, ...near, 2]) <= 68);
+  assert.ok(check(100, 23, far, { intersectsBox: box => box.min.x < 50 }) <= 1);
+  check(100, 12, [...far, ...near, 2]); // hidden middle block held near
+  check(100, 22, [...far, ...Array(64).fill(1), 2]);
+  assert.ok(check(100, 23, [...far, ...far, 2]) <= 1);
+  check(200, 18, [...far, ...far, 2]);
+  check(200, 17, [...far, ...far, 1]);
+  check(200, 7, [...far, ...far, 0]);
+});
+
 test('range tiers require compact draws and ordered finite thresholds', () => {
   const make = (lod, cullRanges = 'compact') => new CityChunks(new Group(), [{
     id: 'road', bounds, cameraOnly: true, cullRanges, rangeLOD: { midAt: 10, farAt: 20, ...lod },

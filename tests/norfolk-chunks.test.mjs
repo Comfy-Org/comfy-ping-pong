@@ -1474,7 +1474,7 @@ test('downtown landmarks share one download and keep separate glazing and granit
 });
 
 const shortPavingLOD = { midAt: 8, farAt: 16, includeHeight: true, hysteresis: 4, returnHysteresis: 4 };
-const slabLOD = { midAt: 16, farAt: 32, includeHeight: true, hysteresis: 8, returnHysteresis: 6 };
+const slabLOD = { ...shortPavingLOD, midAt: 14, farAt: 24 };
 
 function checkPavingCorners(attributes, corners, expected) {
   assert.equal(corners.length, expected.length);
