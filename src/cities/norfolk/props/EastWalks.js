@@ -2,8 +2,8 @@ import { buteWalk } from './ButeWalk.js';
 import {
   curbReturn, driveSill, eastCorners, eastGutter, eastLadders, lincolnRefuge, serviceApron, sillStones, trimRamp, woodCrossings,
 } from './EastCorners.js';
-import { apartmentWalk, chapelWalk, marinerWalk, postalWalk, poseyWalk, reunionWalk, woodShopWalk } from './EastEntries.js';
-import { churchFront, churchLink, forkPans, gutterPans, postalVerge, reunionVerge, woodCorners, woodFront } from './ChurchVerges.js';
+import { apartmentWalk, chapelWalk, fenchurchAisles, marinerWalk, postalWalk, poseyWalk, reunionWalk, woodShopWalk } from './EastEntries.js';
+import { churchFront, churchLink, fenchurchVerge, forkPans, gutterPans, postalVerge, reunionVerge, woodCorners, woodFront } from './ChurchVerges.js';
 import { inletApron } from './BoulevardFrontage.js';
 import { olneyCorners, olneyGutter, tulipDrive } from './LincolnCorners.js';
 import { eastPlanting } from './EastPlanting.js';
@@ -131,7 +131,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
         if (church || mitred || (id === 310313898 && pts[0][1] > lincoln[4][1])) {
           const inlets = drains.slice(first);
           const { stations } = borders[before + index];
-          if (mitred) forkPans(gutter, stations[i - 1], stations[i], side, inlets);
+          if (mitred || id === 20609629) forkPans(gutter, stations[i - 1], stations[i], side, inlets);
           else gutterPans(gutter, [pts[i - 1], pts[i]], side, width, inlets);
           if (church || mitred || (i === 1 && pts[0][1] > lincoln[2][1])) {
             for (const [x, z, turn] of inlets) inletApron(gutter, [x, z, side > 0 ? turn : turn + Math.PI]);
@@ -470,7 +470,8 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   const link = roads.get(1223132194);
   pave([[499.2, 90.16], [509.81, 88.42], [512.27, 90.26], [527.54, 156.56], [525.61, 160.47], [502, 163.95]]);
   pave([[541.49, 84.69], [528.35, 86.02], [526.35, 88.8], [545.69, 173.81]]);
-  pave([[506.65, 179.48], [529.65, 176.14], [532.32, 178.22]]);
+  const freemasonWalk = path(1324830701);
+  pave([...freemasonWalk.slice(1, 7).reverse(), [529.65, 176.14], [532.32, 178.22]]);
   drive(1223132183, [[540.64, 181.68], ...road(1223132183).slice(-2)]);
   const [linkWest] = approach(link.id, [[519.56, 88.84], [535.05, 156.74]], [-1], true);
   const [linkEast] = approach(link.id, [[519.56, 88.84], link.pts[1], [538.87, 173.64]], [1], true);
@@ -538,13 +539,19 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
     [512.27, 90.26], [509.81, 88.42], [499.2, 90.16]]);
   brick.shape([linkEast.start, [522.44, 84.58], driveEast[0].start, driveEast[0].end,
     [541.49, 84.69], [528.35, 86.02], [526.35, 88.8]]);
-  const freemason = curb(20609629, [[529.01, 166.2], [502.2, 169.95]], [-1, 1]);
-  churchLink(avenues, mass, shadows, link, linkWest.end, freemason, plates);
+  // Keep the north bank open at the drive. On the other side
+  // the channel follows the full arc of the mapped street.
+  const street = road(20609629);
+  const head = [[529.01, 166.2], [502.2, 169.95]];
+  const [lower] = curb(20609629, [...head, ...street.slice(1, 4), [440.13, 182.86]], [-1]);
+  const [upper] = curb(20609629, [...head, ...street.slice(1, 6)], [1]);
+  churchLink(avenues, mass, shadows, link, linkWest.end, [lower, upper], plates);
+  fenchurchVerge(avenues, { mass, paving, shadows }, upper.stations, freemasonWalk, roads.get(20602390));
 
   // Fenchurch and Mariner border the open blocks. Carry the walk
   // round the bend without filling the crossing or the service mouth.
   const turn = path(1324831933);
-  grass.shape([[465, 189], [487, 185], [475, 305], [457, 303]]);
+
   grass.shape([[477, 306], [506, 310], [490, 374], [450, 366]]);
   marinerWalk(avenues, { mass, paving, shadows, drains }, plan.buildings.find(b => b.id === 407401930).ring,
     roads.get(407602248), plan.areas.find(a => a.id === 407602249).ring, pave, plates);
@@ -553,7 +560,13 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   brick.shape([[431.7, 305.74], [444.86, 306.96], [444.12, 312.35], [431.6, 311.92]]);
   brick.shape([[451.52, 307.22], [470.82, 308.16], [469.12, 312.87], [450.83, 311.81]]);
   pave([[468.32, 310.32], [464.9, 321.6], [459.2, 337.4], [437.1, 375.35]]);
-  pave([...path(1324740285), [469.42, 299.37]]);
+  // Fit the T joint to the near edge of the Freemason flags.
+  const north = edgeFrame(freemasonWalk[2], freemasonWalk[3]);
+  const fenWalk = path(1324740285), aisles = path(1324828938);
+  const firstFlag = downtown.length;
+  pave([north.point(6.87, 1.2), ...fenWalk, [469.42, 299.37]]);
+  downtown[firstFlag].startCut = skew(downtown[firstFlag], freemasonWalk.slice(2, 4));
+  fenchurchAisles(avenues, { mass, paving, shadows, drains }, aisles, roads, pave, freemasonWalk);
   // Turn into the end of the parking aisle clear of the tree on the bend.
   const aisle = road(1285433578)[5];
   pave([[469.42, 299.37], [467.58, 300.58], [455.28, 300.12], [453.68, 298.49],
@@ -695,8 +708,18 @@ function marinerCorners(avenues, paving, shadows, drains, roads) {
       drains.push(...inlets);
     }
   };
-  channel([...inner, [471.35, 302.19], [470.58, 302.92], [469.27, 303.27], [462.42, 303.03]], -1);
-  channel([...outer, [479.63, 302.04], [480.22, 302.38], sill(near, -1)], 1);
+  // Close the stopped end beneath Freemason in one continuous run.
+  // Set the nose back from the walk and cover the old asphalt cap
+  // with the concrete shoulder between the curb and the flags.
+  const axis = edgeFrame(fen.pts[0], fen.pts[1]);
+  const arc = r => Array.from({ length: 13 }, (_, i) => {
+    const angle = i * Math.PI / 12;
+    return axis.point(0.86 - r * Math.sin(angle), -r * Math.cos(angle));
+  });
+  const nose = arc(fen.width / 2);
+  avenues.walks.shape([...nose, ...arc(fen.width / 2 + 1.04).reverse()]);
+  channel([[462.42, 303.03], [469.27, 303.27], [470.58, 302.92], [471.35, 302.19],
+    ...inner.reverse(), ...nose, ...outer, [479.63, 302.04], [480.22, 302.38], sill(near, -1)], 1);
   channel([...lawn.reverse(), [477.53, 311.03], [478.15, 310.29], [479.04, 309.95], sill(far, -1)], -1);
 
   channel([...court, [469.45, 308.29], [469.98, 309.14], tight[0]], -1);
