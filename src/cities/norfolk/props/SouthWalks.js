@@ -13,7 +13,7 @@ import { rowPlan, southRows } from '../landmarks/SouthEdge.js';
 import {
   gardenWalls, longRows, monticelloRows, nicholsonPlan, nicholsonRows, saintPaulRows, salterPorches, salterRows, whitakerRows,
 } from '../landmarks/NicholsonRows.js';
-import { setback } from '../landmarks/SouthStairs.js';
+import { setback, stairDirection } from '../landmarks/SouthStairs.js';
 import { boulevardRows } from '../landmarks/SouthRows.js';
 
 // On Nicholson intersect both edges with the back of the sidewalk.
@@ -105,6 +105,22 @@ function scoredFlags(mass, point, width, start, span) {
       return [point(l + d, w), point(r - d, w), point(r - d, -w), point(l + d, -w)];
     };
     mass.loft(rim(0.005), rim(0.017), 0, 0.014, FRONTAGE.precast, { cap: true });
+  }
+}
+
+// The short rows have an outside stair at both ends. Meet the foot
+// of one flight on each side, then split the wider paired door pads
+// on their centreline. Stop the flags at the edge of the garden walk.
+function boulevardApproaches(walks, mass, point, length, id) {
+  const at = x => (t, d) => point(x - d, t);
+  const toe = setback - 0.68;
+  const x = stairDirection(id) < 0 ? toe : length - toe;
+  const edge = 4.3 - 1.45 / 2;
+  walks.ribbon([point(x, -0.06), point(x, 4.3)], 1.34, false);
+  scoredFlags(mass, at(x), 1.34, -0.06, edge + 0.06);
+  for (const door of rowDoors(length)) {
+    for (const sign of [-1, 1]) scoredFlags(mass, at(door + sign * 0.76), 1.52, 0.44, 1.1);
+    scoredFlags(mass, at(door), 1.4, 1.54, edge - 1.54);
   }
 }
 
@@ -437,6 +453,7 @@ function courts(buildings, grass, walks, mass, nicholson, eastWalk, path) {
       // on the skew face of the boulevard flags in salterWalk.
       if (boulevardRows.includes(b.id)) {
         salterEnds.branches.push(i === 1 ? run : run.slice().reverse());
+        boulevardApproaches(walks, mass, point, length, b.id);
       }
       if (salterRows.has(b.id)) continue;
       for (const t of rowDoors(length)) {

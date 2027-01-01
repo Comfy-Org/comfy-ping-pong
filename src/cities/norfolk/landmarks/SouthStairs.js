@@ -8,6 +8,10 @@ import { face } from './StreetFront.js';
 // Reserve the whole flight inside the mapped ends. Measure along
 // each side separately so the original court walks still line up.
 export const setback = 1.45;
+// Both end flights ascend in the same local direction. The garden
+// walk uses the opposite corner for the approach to the first tread.
+export const stairDirection = id => id % 2 ? 1 : -1;
+
 export function stairWalls(ring) {
   return ring.map((p, i) => edgeFrame(p, ring[3 - i]).point(setback));
 }

@@ -9,7 +9,7 @@ import {
 import { gardenWalls, longRows, nicholsonPlan, nicholsonWalls, saintPaulRows, salterRows } from './NicholsonRows.js';
 import { stairRoof, stairWalls } from './SouthStairs.js';
 import { attic, boulevardRows, courtGutter, courtOutlet, rowRoof } from './SouthRows.js';
-import { interval, shopEntry, shopMonitor, southFronts, storefront, upperLights } from './SouthFronts.js';
+import { boulevardWalls, interval, shopEntry, shopMonitor, southFronts, storefront, upperLights } from './SouthFronts.js';
 import { salterOpenings, salterShop } from './SalterShop.js';
 import { brickFace, face } from './StreetFront.js';
 import { roofLight } from './Tazewell.js';
@@ -435,21 +435,24 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   const row = southRows.has(id);
   const spec = blocks.get(id);
   if (!row && !spec) return false;
+  const rowTone = row && [red, brick[2], red, brown][id % 4];
   const garden = gardenWalls(id, b.ring);
-  if (longRows.has(id) || salterRows.has(id) || garden) {
-    const walls = garden ?? rowPlan(b.ring);
+  const boulevard = boulevardRows.includes(id);
+  if (boulevard || longRows.has(id) || salterRows.has(id) || garden) {
+    const walls = boulevard ? stairWalls(rowPlan(b.ring)) : garden ?? rowPlan(b.ring);
     const layout = longRows.has(id) ? nicholsonPlan(walls, id) : { walls };
-    const top = 5.96, rise = 1.08, tone = id % 2 ? red : brown;
-    nicholsonWalls(mass, glass, bricks, layout, tone, top, id);
+    const top = 5.96, rise = 1.08;
+    const tone = boulevard ? rowTone : (id % 2 ? red : brown);
+    if (boulevard) boulevardWalls(mass, glass, bricks, walls, tone, top, id);
+    else nicholsonWalls(mass, glass, bricks, layout, tone, top, id);
     gable(mass, layout.walls, top, rise, tone);
     stairRoof(mass, bricks, shingles, layout.walls, top, rise, tone, interval);
     // Stop the shade at the cut gables. Keep the plan and collision
     // strips on the original survey lines.
     return saintPaulRows.includes(id) ? { shadowWalls: walls } : true;
   }
-  const boulevard = boulevardRows.includes(id);
   const stepped = id === 407402631, granby = id === 407402634;
-  let ring = boulevard ? stairWalls(rowPlan(b.ring)) : b.ring;
+  let ring = b.ring;
   if (granby) {
     // The Granby footway runs just inside the surveyed shop edge.
     // Slide the two corners along their returns, keeping the brick
@@ -463,7 +466,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     ring[10] = edgeFrame(ring[10], ring[9]).point(0.6);
     ring[11] = edgeFrame(ring[11], ring[0]).point(0.6);
   }
-  const [top, tone] = row ? [boulevard ? 5.96 : 6.7, [red, brick[2], red, brown][id % 4]] : spec;
+  const [top, tone] = row ? [6.7, rowTone] : spec;
   // Recess the openings in the shell. The roof and continuous
   // crown still follow the original mapped frontage.
   let entry;
@@ -536,17 +539,15 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     const end = walls[(i + 1) % walls.length];
     if (!factory && !addison) brickFace(bricks, a, end, top, tone);
     mass.panel(a, end, 0, 0.38, bronze, 0.034, stone);
-    if (i < crown.length && !boulevard) {
+    if (i < crown.length) {
       mass.panel(crown[i], crown[(i + 1) % crown.length], top - (row ? 0.19 : 0.34), top, cornice, 0.034, row ? bronze : lintel);
     }
   });
-  const outline = row && !boulevard ? rowPlan(ring) : ring;
+  const outline = row ? rowPlan(ring) : ring;
   southFronts(mass, glass, outline, id, top, row, entry);
   if (row) {
-    const rise = boulevard ? 1.08 : 1.78;
-    gable(mass, outline, top, rise, tone);
-    if (boulevard) stairRoof(mass, bricks, shingles, outline, top, rise, tone, interval);
-    else rowRoof(shingles, outline, top, interval, rise);
+    gable(mass, outline, top, 1.78, tone);
+    rowRoof(shingles, outline, top, interval);
     return true;
   }
   if (granby) {
