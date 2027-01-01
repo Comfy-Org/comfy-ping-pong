@@ -77,7 +77,7 @@ export function tileGrid(tile, image) {
 // Estimate translation by normalized cross-correlation of strong echoes.
 // Require a distinct match and comparable coverage in successive frames.
 export function radarMotion(before, grid, elapsed) {
-  if (!before || elapsed < 2*minute || elapsed > 12*minute) return null;
+  if (!before || !Number.isFinite(elapsed) || elapsed < 2*minute || elapsed > 12*minute) return null;
   const cells = [];
   let power = 0, nextPower = 0;
   for (let k=0;k<grid.length;k++) {
@@ -87,16 +87,35 @@ export function radarMotion(before, grid, elapsed) {
     nextPower += b*b;
   }
   if (cells.length < 8 || Math.min(power,nextPower) < 600) return null;
-  let best=0, second=0, shift;
+  // At a five minute cadence, snapping to a cell quantizes the speed
+  // in 12 km/h jumps. Fit the peak between adjacent correlation scores.
+  const scores = new Float64Array(13*13);
+  const index = (x,y) => (y+6)*13+x+6;
+  let best=0, shift;
   for (let dx=-6;dx<=6;dx++) for (let dy=-6;dy<=6;dy++) {
     let total=0;
     for (const [x,y,a] of cells) if (x+dx>=0 && x+dx<size && y+dy>=0 && y+dy<size)
       total += a * Math.max(0,grid[(y+dy)*size+x+dx]-12);
     const score = total / Math.sqrt(power*nextPower);
-    if (score > best) { second=best; best=score; shift=[dx,dy]; }
-    else second = Math.max(second,score);
+    scores[index(dx,dy)] = score;
+    if (score > best) { best=score; shift=[dx,dy]; }
   }
-  return best > .55 && best-second > .012 ? shift.map(v => v*3600000/elapsed) : null;
+  if (best <= .55) return null;
+  const [x,y] = shift;
+  for (let dx=-6;dx<=6;dx++) for (let dy=-6;dy<=6;dy++) {
+    if (Math.abs(dx-x)<=1 && Math.abs(dy-y)<=1) continue;
+    if (best-scores[index(dx,dy)] <= .012) return null;
+  }
+  const peak = index(x,y);
+  function refine(value,step) {
+    if (Math.abs(value)===6) return value;
+    const left=scores[peak-step], right=scores[peak+step];
+    const curvature=2*best-left-right;
+    if (curvature<.006) return null;
+    return value + .5*(right-left)/curvature;
+  }
+  const vector=[refine(x,1),refine(y,13)];
+  return vector.includes(null) ? null : vector.map(v => v*3600000/elapsed);
 }
 
 export function radarWeather(data, now, base, drift = base.wind) {
@@ -108,14 +127,56 @@ export function radarWeather(data, now, base, drift = base.wind) {
   const [east,south] = data.motion ?? [-Math.sin(angle)*drift,Math.cos(angle)*drift];
   const hours = clamp((now-data.sourceAt)/3600000,0,.2);
   const offset = [east*hours,south*hours];
-  const x=centre-offset[0], y=centre-offset[1];
-  const i=Math.floor(x), j=Math.floor(y);
-  const sample = (u,v) => {
-    if (u<0 || u>=size || v<0 || v>=size) return 0;
-    return clamp((data.grid[v*size+u]-9)/37);
-  };
-  const row = v => sample(i,v)*(1-x+i)+sample(i+1,v)*(x-i);
-  const echo = row(j)*(1-y+j)+row(j+1)*(y-j);
+  const echo = echoAt(data.grid,-offset[0],-offset[1]);
   return { ...base, offset, rain:Math.max(base.rain,echo**1.35),
     cloud:Math.max(base.cloud, Math.min(1,Math.sqrt(echo)*1.23)) };
+}
+
+// Both the rain at the observer and the sky use the same normalized
+// bilinear sample. Outside the scan we have no evidence of precipitation.
+function cell(grid, x, y) {
+  if (x<0 || x>=size || y<0 || y>=size) return 0;
+  return clamp((grid[y*size+x]-9)/37);
+}
+
+function echoAt(grid, east, south) {
+  const x=centre+east, y=centre+south, i=Math.floor(x), j=Math.floor(y);
+  const a=x-i, b=y-j;
+  return (cell(grid,i,j)*(1-a)+cell(grid,i+1,j)*a)*(1-b)
+       + (cell(grid,i,j+1)*(1-a)+cell(grid,i+1,j+1)*a)*b;
+}
+
+// Polar lookup for the cloud base and the intervening rain beneath it.
+// Each column follows a bearing clockwise from north, sampled every
+// half kilometre. RG retain the last displayed field, BA the incoming one.
+// The observer's first kilometre is already covered by street rain.
+export const bearings = 192;
+export function projectEcho(pixels, grid, offset, blend) {
+  for (let i=0;i<bearings;i++) {
+    const angle=2*Math.PI*i/bearings, dx=Math.sin(angle), dy=-Math.cos(angle);
+    let curtain=0;
+    for (let j=0;j<size;j++) {
+      const k=4*(j*bearings+i), km=j*.5;
+      const echo=grid ? echoAt(grid,dx*km-offset[0],dy*km-offset[1]) : 0;
+      // Accumulate optical depth along the sightline. A single weak
+      // return should not obscure the skyline like a broad storm.
+      if (km>1) curtain += (1-curtain)*.34*echo*echo;
+      pixels[k]=Math.round(pixels[k]*(1-blend)+pixels[k+2]*blend);
+      pixels[k+1]=Math.round(pixels[k+1]*(1-blend)+pixels[k+3]*blend);
+      pixels[k+2]=Math.round(255*echo*clamp(18-km));
+      pixels[k+3]=Math.round(255*curtain);
+    }
+  }
+}
+
+// Match the sky texture at the light source without a GPU readback.
+export function beamEcho(pixels, bearing, km, blend) {
+  const u=(bearing/(2*Math.PI)+1)*bearings, v=clamp(km*2,0,size-1);
+  const x=Math.floor(u), y=Math.floor(v), a=u-x, b=v-y;
+  function sample(i,j) {
+    const k=4*(Math.min(size-1,j)*bearings+i%bearings);
+    return (pixels[k]*(1-blend)+pixels[k+2]*blend)/255;
+  }
+  return (sample(x,y)*(1-a)+sample(x+1,y)*a)*(1-b)
+       + (sample(x,y+1)*(1-a)+sample(x+1,y+1)*a)*b;
 }

@@ -10,7 +10,7 @@ export async function readSnapshot(name) {
 
 // One clock per active street. No intervals survive leaving the city.
 // A failed local read retains its original age and expires normally.
-export function createEnvironment(street, { toward, effects, waterAt, prefix = '', sample = weatherAt, extra = [] }) {
+export function createEnvironment(street, { toward, effects, waterAt, prefix = '', sample = weatherAt, extra = [], shadow }) {
   const keys = waterAt ? ['weather', 'water'] : ['weather'];
   keys.push(...extra);
   const state = { ...fair, wind: new Vector2(), wetness: 0, offset: 0, night: 0 };
@@ -45,7 +45,7 @@ export function createEnvironment(street, { toward, effects, waterAt, prefix = '
     }
     state.wind.x = approach(state.wind.x, windX, dt, 6);
     state.wind.y = approach(state.wind.y, windZ, dt, 6);
-    state.night = street.daylight.update(now, state, street.game.scene, dt);
+    state.night = street.daylight.update(now, state, street.game.scene, dt, shadow);
     const wet = Math.sqrt(weather.rain);
     const drying = state.humidity == null ? 270 :
       dryingTime(state.humidity, state.wind.length(), street.daylight.sunshine);

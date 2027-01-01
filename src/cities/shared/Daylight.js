@@ -65,7 +65,7 @@ export function createLiveDaylight(haze, { toward, sunPosition, moonAt, size, lu
     u.uRain = { value: 0 };
   }
   let last = -Infinity, solar, lunar, transmission = 1, sunshine = 0;
-  function update(now, weather, scene, dt = 0) {
+  function update(now, weather, scene, dt = 0, shadow) {
     // The visible sun goes below the horizon. Fade the directional
     // source into a cool fill from above instead of lighting from below.
     if (Math.abs(now - last) >= 5000) {
@@ -122,7 +122,8 @@ export function createLiveDaylight(haze, { toward, sunPosition, moonAt, size, lu
       // The same cloud bank that masks the disc softens the street shadows.
       // A short penumbra keeps the light steady at ragged cloud edges.
       const source = solar.elevation < -3 && lunar ? u.uMoon.value : u.uSun.value;
-      const beam = cloudTransmission(source, u.uTravel.value, cloud, u.uDeck.value);
+      const echo = shadow?.(source, weather, dt);
+      const beam = cloudTransmission(source, u.uTravel.value, cloud, u.uDeck.value, echo);
       transmission = approach(transmission, beam, dt, 1.25);
     }
     const direct = (1 - 0.92 * cloud) * (1 - 0.91 * fog);
@@ -190,10 +191,8 @@ function skyDome(sunDir, haze, live) {
       #ifdef LAYERED_SKY
         uniform sampler2D uGrain;
         #ifdef LOCAL_SKY
-          uniform sampler2D uEcho;
-          uniform vec2 uEchoOffset, uEast, uSouth;
           uniform vec3 uStation;
-          uniform float uBand, uLight, uSmoke;
+          uniform float uLight, uSmoke, uAir;
         #endif
         uniform vec2 uTravel;
         uniform float uDeck, uMist, uRain;
@@ -246,11 +245,11 @@ function skyDome(sunDir, haze, live) {
           float thin = rise * smoothstep(.63, .94, veil + .25*uCloud) * smoothstep(.0, .15, uCloud);
           float density = f + uCloud * (.51 + .08*uDeck);
           #ifdef LOCAL_SKY
-          // Reproject the measured kilometre grid over a shallow cloud
-          // deck. Rows run south and columns east, regardless of city yaw.
-          vec2 km = vec2(dot(d.xz,uEast),dot(d.xz,uSouth)) * 2.2 / (h+.105) - uEchoOffset;
-          float edge = 1. - smoothstep(15.,18.,max(abs(km.x),abs(km.y)));
-          float echo = texture2D(uEcho,.5 + km/37.).r * uBand * edge;
+          // The same storm has a higher, lighter crown and a dark base.
+          vec2 radarUv = radarUV(d,18.);
+          vec2 column = radarColumn(radarUv);
+          float crown = radarCrown(radarUv);
+          float echo = max(column.r,.8*crown);
           density += .55 * echo;
           float bank = rise * smoothstep(.72,.89,density) * smoothstep(0.,.18,max(uCloud,echo));
           #else
@@ -267,11 +266,22 @@ function skyDome(sunDir, haze, live) {
           body += vec3(.21,.118,.055) * uDeck * (1. - uDay) * band;
           body *= (1.09 - .21*top) * (1. - uRain * .18);
           #ifdef LOCAL_SKY
-          body *= 1. - .53 * echo;
+          body *= 1. - .49 * column.r;
+          body = mix(body,lining,.45*max(0.,crown-column.r)*(.55+veil));
           #endif
           c = mix(c, lining, thin * .48);
           c = mix(c, body, bank * .96);
           eclipse = clamp(bank * (.79 + .21 * top) + thin * .38, 0., 1.);
+          #ifdef LOCAL_SKY
+          // Distant rain beneath the observed deck. Stretch the existing
+          // cloud grain along the fall line, keeping clear bearings clear.
+          if (column.g > .002) {
+            float streak = texture2D(uGrain,normalize(d.xz) * 4.5 + h*.36 - uTravel*.23).r;
+            float veilRain = column.g * (.4 + .72*streak) * smoothstep(.008,.035,h);
+            c = mix(c, mix(shade*.64,uHaze,.2 + .29*band),veilRain);
+            eclipse = mix(eclipse,1.,veilRain);
+          }
+          #endif
           c = mix(c, uHaze, .75*uMist * band);
         }
         #else
@@ -292,7 +302,11 @@ function skyDome(sunDir, haze, live) {
         #ifdef LIVE_SKY
         #ifdef LAYERED_SKY
         #ifdef LOCAL_SKY
-        c = mix(c,vec3(.81,.51,.29),uSmoke * uDay * .57 * (1. - smoothstep(.02,.56,h)));
+        // Low smoke follows the valley, thinning above the ridgelines.
+        float layer = 1. - smoothstep(.025,.36,h);
+        c = mix(c,uHaze,uAir * layer * .32);
+        vec3 amberMist = mix(vec3(.72,.49,.35),vec3(1.,.73,.43),sunward);
+        c = mix(c,amberMist,uSmoke*uDay*(.32+.24*sunward)*layer);
         if (uLight > .001) {
           float dist = length(d-uStation);
           c += vec3(.92,.965,1.) * uLight * (1.-eclipse) *
