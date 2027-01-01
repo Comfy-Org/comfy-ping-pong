@@ -9,7 +9,7 @@ import { isTransitCenter } from './TransitLayout.js';
 // Collect the shared facade batches in footprint order. Keep their builders
 // and material choices behind the street download, with the district layouts.
 export async function installBuildings(ground, mass, shadows, parkingBays, districts) {
-  const { roads, scope, blocks, fittings, promenade, downtown } = districts;
+  const { roads, scope, blocks, fittings, downtown } = districts;
   const { chunks, colliders } = ground;
   const { plan, SCOPE_ARENA, CHRYSLER_HALL, ANDREWS, EPWORTH, MEWS } = layout;
   const { canopyId, exhibitionCanopy } = scope;
@@ -17,8 +17,8 @@ export async function installBuildings(ground, mass, shadows, parkingBays, distr
     cinemaFootprint, greenFront, marketFront, macArthurMemorial, fountainId, fountainPark,
     addCharlotte, academyId, buildAcademy, bankFootprint, bankId, hotelFootprint, residenceInn,
     eastEdge, marinerReturn, marinerFootprint, isKindred, kindred,
+    Granby, addAutoRow, addGranbyApproach, addGranbyRow, granbyCorners, granbyStudios, southRow,
   } = roads;
-  const { Granby, addAutoRow, addGranbyApproach, addGranbyRow, granbyCorners, granbyStudios, southRow } = promenade;
   const { Brambleton, addEastBrambleton, eastCorner, southEdge, addBoulevard, bendFront, olneyFront } = downtown;
   const { addMonticello, transitCenter } = fittings;
   const {

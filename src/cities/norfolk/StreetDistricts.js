@@ -4,5 +4,6 @@ export { southWalks } from './props/SouthWalks.js';
 export { youngWalks } from './props/YoungWalks.js';
 export * from './BoushDistrict.js';
 export * from './EastDistrict.js';
+export * from './GranbyDistrict.js';
 export * from './MarketDistrict.js';
 export * from './TownPointDistrict.js';

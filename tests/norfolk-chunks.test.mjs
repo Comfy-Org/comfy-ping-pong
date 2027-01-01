@@ -1039,7 +1039,11 @@ test('Granby shares its frontage download with the promenade and trims each bric
   const chunks = streetChunks(street, shadows, [], mass);
   const id = 'granby-promenade', fronts = 'granby-fronts';
   const district = await chunks.prefetchId(id);
-  assert.equal(chunks.chunks.get(id).source, chunks.chunks.get(fronts).source);
+  for (const key of [fronts, 'river-walk', 'quay-decks']) {
+    assert.equal(chunks.chunks.get(id).source, chunks.chunks.get(key).source);
+    assert.equal(await chunks.prefetchId(key), district);
+    assert.equal(chunks.get(key), undefined);
+  }
   const avenues = boulevards(plan, PLAZA), kerbs = new Flat(), roadway = new Flat();
   district.granbyStreet(plan, avenues, kerbs, roadway, mass, {
     turf: new Flat(), shrubs: new Parts(), shadows, street: STREET, tables: new Flat(),
@@ -1053,7 +1057,8 @@ test('Granby shares its frontage download with the promenade and trims each bric
   const { group } = await chunks.preloadId(id, avenues.promenade);
   assert.equal(await chunks.prefetchId(fronts), district);
   assert.equal(chunks.get(fronts), undefined);
-  const { box } = isolateChunk(chunks, id);
+  const { box, rangeLOD } = isolateChunk(chunks, id);
+  assert.deepEqual(rangeLOD, promenadeLOD);
   assert.ok(box.containsBox(new Box3().setFromObject(group)));
   assert.equal(street._laid, 13);
   const row = new Box3(new Vector3(-188, -2, 272), new Vector3(-110, 0, 425));
@@ -1068,7 +1073,7 @@ test('Granby shares its frontage download with the promenade and trims each bric
   assert.equal(group.renderOrder, -77);
   for (const [x, z] of [[-160, 116], [-118, 749]]) {
     const view = new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
-    checkPavingTiers(chunks, group, view);
+    checkPavingTiers(chunks, group, view, { lod: promenadeLOD });
     assert.equal(group.geometry.index, index);
   }
   chunks.update({ x: 0, z: 900 }, drive);
@@ -1210,6 +1215,7 @@ test('downtown landmarks share one download and keep separate glazing and granit
 });
 
 const slabLOD = { midAt: 32, farAt: 80, includeHeight: true, hysteresis: 8, returnHysteresis: 12 };
+const promenadeLOD = { ...slabLOD, midAt: 16, farAt: 32 };
 
 // Hold the view fixed while moving through both hysteresis bands. The
 // compacted run must keep its triangles, UVs and colors in paint order.
@@ -1865,7 +1871,7 @@ test('waterfront brickwork clears the park layers and the garden walks and pier 
     assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)), id);
     return group;
   });
-  for (const id of ['waterfront-ground', 'waterfront-drives']) {
+  for (const id of ['waterfront-ground', 'waterfront-drives', 'river-walk', 'quay-decks']) {
     const layer = chunks.chunks.get(id);
     assert.ok(layer.cameraOnly && layer.compact);
     assert.equal(layer.rangeSize, 1);
@@ -1908,12 +1914,15 @@ test('waterfront brickwork clears the park layers and the garden walks and pier 
     const xyz = brick.geometry.toNonIndexed().attributes.position.array;
     assert.deepEqual(xyz.subarray(0, drawRange.count * 3), brickXYZ.subarray(start * 3, end * 3));
   }
-  const parkView = new Box3(new Vector3(-262, -2, 988), new Vector3(-248, 0, 1002));
-  const pierView = new Box3(new Vector3(-414, -2, 786), new Vector3(-406, 0, 794));
-  checkPavingTiers(chunks, gardens, parkView);
+  // Centre each view on the paving so the return cut reaches the near
+  // tier at ground level, even on the narrow strip along the pier.
+  const parkView = new Box3(new Vector3(-253, -2, 984), new Vector3(-247, 0, 990));
+  const pierView = new Box3(new Vector3(-417, -2, 783), new Vector3(-413, 0, 787));
+  assert.deepEqual(chunks.chunks.get('garden-walks').rangeLOD, promenadeLOD);
+  checkPavingTiers(chunks, gardens, parkView, { lod: promenadeLOD });
   assert.ok(!pier.visible && !brick.visible);
-  assert.deepEqual(chunks.chunks.get('boarding-pier').rangeLOD, slabLOD);
-  checkPavingTiers(chunks, pier, pierView);
+  assert.deepEqual(chunks.chunks.get('boarding-pier').rangeLOD, promenadeLOD);
+  checkPavingTiers(chunks, pier, pierView, { lod: promenadeLOD });
   assert.equal(gardens.visible, false);
   chunks.update(parkView.getCenter(new Vector3()), parkView, pierView);
   assert.ok(gardens.visible && !pier.visible);

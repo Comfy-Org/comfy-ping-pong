@@ -106,7 +106,6 @@ const canopyRanges = (span, build) =>
   venueRanges(() => [[aluminium(), 6, 192], [flagCloth(), span, 60]], build);
 
 const loadRoads = () => import('./StreetDistricts.js');
-const loadGranby = () => import('./GranbyDistrict.js');
 const loadDowntown = () => import('./DowntownLandmarks.js');
 const loadBlocks = () => import('./DowntownBlocks.js');
 const loadScope = () => import('./ScopeDistrict.js');
@@ -284,7 +283,6 @@ export function streetChunks(street, shadows, benches, mass) {
     },
   });
   const roadLayer = pavingLayer(loadRoads);
-  const granbyLayer = pavingLayer(loadGranby);
   const shopRanges = meshTriangleRanges(1.5, 12);
   const walkLayer = pavingLayer(loadFittings);
   // Split the boarding loop and platform at the same short bends,
@@ -431,8 +429,8 @@ export function streetChunks(street, shadows, benches, mass) {
       chunkBounds(-613, 556, -599, 1032), faceRanges),
     // Let each shop apron choose its slab tier independently of the
     // waterfront. Compact the visible runs in the original paint order.
-    granbyLayer('granby-promenade', 'Waterside walk herringbone', promenadeBrick, PROMENADE_TILE,
-      chunkBounds(-249, 136, 111, 985), slabRanges),
+    roadLayer('granby-promenade', 'Waterside walk herringbone', promenadeBrick, PROMENADE_TILE,
+      chunkBounds(-249, 136, 111, 985), { ...slabRanges, rangeLOD: denseHardware }),
     // NorthWalks contributes to each of these citywide layers. Split at
     // gaps between aprons and cap the curved median and ramp returns.
     walkLayer('shop-aprons', 'Brick walks and shop aprons', granbyPavers, 1.92,
@@ -694,19 +692,19 @@ export function streetChunks(street, shadows, benches, mass) {
         return { group };
       },
     },
-    // Clip the broad approach roads by face too. Keep the scored
-    // garden walks and boarding pier on the closer slab tiers.
+    // A single fan can span several landings. Clip the hard surfaces by
+    // face and let the scored walks reuse corners at the promenade cuts.
     roadLayer('waterfront-drives', 'Waterfront drives', asphalt, 1,
       chunkBounds(-570, 41, 788, 1047), faceRanges),
     roadLayer('river-walk', 'River walk', granbyPavers, 1.92,
-      chunkBounds(-454, 148, 785, 1085), paintRanges),
+      chunkBounds(-454, 148, 785, 1085), faceRanges),
     roadLayer('garden-walks', 'Town Point garden walks', avenuePaving, 1,
       chunkBounds(-428, -62, 864, 1077, STREET - 0.02),
-      { radius: 4, cap: 32, rangeLOD }),
+      { radius: 4, cap: 32, rangeLOD: denseHardware }),
     roadLayer('quay-decks', 'Quays and piers', sidewalk, 3.6,
-      chunkBounds(-661, 406, 654, 1146), paintRanges),
+      chunkBounds(-661, 406, 654, 1146), faceRanges),
     roadLayer('boarding-pier', 'Boarding pier', greenFlags, 3.6,
-      chunkBounds(-431, -409, 764, 791), brickRanges),
+      chunkBounds(-431, -409, 764, 791), { ...brickRanges, rangeLOD: denseHardware }),
     // The seating pads join the shared massing before the festival stage.
     {
       id: 'town-point-furniture',
@@ -816,7 +814,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // The frontage batches reach the Main Street garage. Pack visible
     // runs after the street probe has captured the full shop windows.
     {
-      id: 'granby-fronts', load: loadGranby,
+      id: 'granby-fronts', load: loadRoads,
       bounds: chunkBounds(-460, 620, -470, 960, -2, 100),
       cullRanges: 'compactUnion',
       // Keep a pane per range for reflections. Clip trim and lights

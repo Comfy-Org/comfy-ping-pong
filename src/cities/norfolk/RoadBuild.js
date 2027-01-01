@@ -8,7 +8,7 @@ import { junctionPhase, norfolkRoutes } from './Traffic.js';
 // Assemble the shared road surfaces behind the street download. Districts
 // contribute geometry and colliders in survey order before the paint pass.
 export async function installRoads(street, mass, shadows, districts) {
-  const { roads, scope, blocks, fittings, promenade, downtown } = districts;
+  const { roads, scope, blocks, fittings, downtown } = districts;
   const { chunks, colliders } = street;
   const { paveApproach, plazaApproach, plazaFork, garagePlanting } = scope;
   const {
@@ -24,16 +24,14 @@ export async function installRoads(street, mass, shadows, districts) {
     bankGarageDrive, bankStreet, marketDrives, marketApproach, greenPaving, memorialCourt,
     boushStreet, townPointLane, harbourDrive, bankLanes, exchangeLanes, greensLanes, mewsLanes,
     studioApproach, yorkAisle, yorkLoadingLane, boushGardens, charlottePaving, stationPlanting, academyGarden,
+    collegeLaneId, eastWilsonId, granbyStreet, granbyDrive, granbyMainId, hotelLaneId, madisonId, wilsonId,
+    financialWalk, hotelWalk, libraryRoad, libraryWalk, watersideDrive,
   } = roads;
   // The street approaches share their doorway and curb layouts with
   // the blocks. Read the road IDs before painting any generic asphalt.
   const {
     boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach, myersCourt,
   } = blocks;
-  const {
-    collegeLaneId, eastWilsonId, granbyStreet, granbyDrive, granbyMainId, hotelLaneId, madisonId, wilsonId,
-    financialWalk, hotelWalk, libraryRoad, libraryWalk, watersideDrive,
-  } = promenade;
   const {
     arenaGardens, arenaRoad, brambletonGround, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
     pressAisle, hotelAvenue, scopeAvenue, westboundApproach, scopeDrives, stationDrive,
