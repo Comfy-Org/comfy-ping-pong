@@ -383,6 +383,8 @@ test('MacArthur Green and Brambleton share one download and cull their flagstone
   const street = { group: new Group(), _laid: 5 }, shadows = new Shadows();
   const chunks = streetChunks(street, shadows, []);
   const layout = await chunks.prefetchId('brambleton-fronts');
+  assert.equal(await chunks.prefetchId('plaza-gardens'), layout);
+  assert.equal(chunks.get('plaza-gardens'), undefined);
   const avenues = layout.boulevards(plan, PLAZA);
   const green = plan.areas.find(a => a.id === layout.GREEN);
   const turf = new Flat().shape(green.ring, green.holes);
@@ -1343,7 +1345,7 @@ test('Scope stages the podium and paving in order while all stair heights surviv
     if (id === 'plaza-paving' || id === 'plaza-stone' || id === 'plaza-joints') {
       assert.equal(chunk.rangeLOD, undefined);
       assert.ok(group.geometry.index.count > group.geometry.attributes.position.count);
-    } else assert.deepEqual(chunk.rangeLOD, slabLOD);
+    } else assert.deepEqual(chunk.rangeLOD, promenadeLOD);
     return group;
   }
   await install('plaza-paving', undefined, -45);
@@ -1417,8 +1419,9 @@ test('Scope stages the podium and paving in order while all stair heights surviv
   chunks.update({ x: -68, y: 160, z: -14 }, view);
   assert.deepEqual(index.array.subarray(0, drawRange.count), close);
 
-  const pool = new Box3(new Vector3(20, -1, 61), new Vector3(28, 1, 69));
-  checkPavingTiers(chunks, apron, pool);
+  // Centre the cut on the apron so all its runs return to near within four metres.
+  const pool = new Box3(new Vector3(24, -1, 63), new Vector3(32, 1, 71));
+  checkPavingTiers(chunks, apron, pool, { lod: promenadeLOD });
 });
 
 test('Scope gardens share the arena download and preserve animated bounds and seat tiers', async t => {

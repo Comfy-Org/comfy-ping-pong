@@ -47,12 +47,11 @@ export async function prepareStreet(street) {
   await chunks.prefetch();
   // Resolve the prefetched layouts once. Build in street order, sharing
   // the same modules across paving, facades and the collision pass.
-  const [blocks, scope, roads, fittings, downtown] = await Promise.all([
-    chunks.prefetchId('buildings'), chunks.prefetchId('scope-verge'),
-    chunks.prefetchId('street-kerbs'), chunks.prefetchId('monticello-platform'),
-    chunks.prefetchId('green-paths'),
+  const [blocks, roads, fittings, downtown] = await Promise.all([
+    chunks.prefetchId('buildings'), chunks.prefetchId('street-kerbs'),
+    chunks.prefetchId('monticello-platform'), chunks.prefetchId('green-paths'),
   ]);
-  const districts = { blocks, scope, roads, fittings, downtown };
+  const districts = { blocks, roads, fittings, downtown };
   // Wait for the first build slot and any pedestrian module in Ground.
   return (haze, span) => assemble(street, chunks, mass, shadows, districts, haze, span);
 }
