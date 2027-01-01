@@ -1,5 +1,5 @@
 import { FRONTAGE as t } from '../materials.js';
-import { brickFace, face } from './StreetFront.js';
+import { brickFace } from './StreetFront.js';
 import { bar } from './NorthTrim.js';
 
 // Two mirrored doors under separate hoods per pair of flats. Share the
@@ -87,14 +87,14 @@ export function lincolnFlight(mass, f, at, rise, landing, edge) {
 
 // Trim the stacked entries in the same frame as the cast landing
 // and open steel flight. Leave the lower stair-side wall unglazed.
-export function stairGable(mass, f, direction, { glass = mass, low = false }) {
+export function stairGable(mass, f, direction, glass) {
   const { length: w, band, panel } = f;
   const x = w / 2;
   // Fold the drip edge down over the bargeboards and return the
   // eave trim above the two corner windows.
   for (const s of [-1, 1]) {
     const tip = x + s * (x + 0.36);
-    bar(mass, f, tip, 5.824, x, low ? 6.889 : 7.439, 0.076, 0.412, t.cornice);
+    bar(mass, f, tip, 5.824, x, 6.889, 0.076, 0.412, t.cornice);
     const centre = tip - s * 0.405;
     band(centre - 0.405, centre + 0.405, 5.722, 5.82, 0.386, t.precast);
     const u = x + s * 0.809;
@@ -119,9 +119,9 @@ export function stairGable(mass, f, direction, { glass = mass, low = false }) {
     panel(lamp - 0.046, lamp + 0.046, y + 1.8, y + 2.07, t.shop, -0.179);
   }
   // The shallow avenue pitch only clears two louvers above the hood.
-  band(x - 0.46, x + 0.46, 6.18, low ? 6.55 : 7.03, 0.107, t.lintel);
-  panel(x - 0.38, x + 0.38, 6.25, low ? 6.48 : 6.96, t.recess, 0.116);
-  for (let j = 0; j < (low ? 2 : 6); j++) {
+  band(x - 0.46, x + 0.46, 6.18, 6.55, 0.107, t.lintel);
+  panel(x - 0.38, x + 0.38, 6.25, 6.48, t.recess, 0.116);
+  for (let j = 0; j < 2; j++) {
     const y = 6.26 + 0.12 * j;
     band(x - 0.374, x + 0.374, y, y + 0.059, 0.16, t.precast, 0.109);
   }
@@ -205,49 +205,45 @@ function serviceBox({ band, panel }, x) {
   band(x - 0.303, x + 0.303, 1.84, 1.89, 0.38, t.slate);
 }
 
-// Only the two northern rows added by EastEdge. Their long walls
-// start at nodes 1 and 3, even on the cropped Olney footprint.
-export function lincolnRows(mass, glass, { walls: ring, lincoln, direction }) {
-  ring.forEach((p, i) => {
-    const f = face(mass, p, ring[(i + 1) % 4]);
-    if (i % 2 === 0) return stairGable(mass, f, direction, { glass });
-    const { length: w, band, rect, panel } = f;
-    const pairs = rowDoors(w, lincoln.pairs), pitch = w / pairs.length;
-    rainwater(mass, f, pairs.length);
-    for (const [j, x] of pairs.entries()) {
-      serviceBox(f, x);
-      for (const s of [-1, 1]) {
-        const door = x + s * pitch * 0.18;
-        leaf(glass, f, door, 0, -0.306, -s);
-        porchHood(mass, f, door);
-        const lamp = door - s * 0.993;
-        band(lamp - 0.092, lamp + 0.092, 1.78, 2.14, 0.151, t.bronze);
-        panel(lamp - 0.065, lamp + 0.065, 1.84, 2.09, t.shop, 0.162);
-        band(door - 1.21, door + 1.21, 2.68, 2.74, 1.44, t.lintel, 1.36);
-        const support = pitch < 10 ? 0.7 : 0.884;
-        for (const d of [door - support, door + support]) {
-          const arm = z => rect(d - 0.041, d + 0.041, z, z - 0.128);
-          mass.loft(arm(0.135), arm(1.16), 2.18, 2.63, t.bronze);
-        }
-        const a = x + s * pitch * 0.36;
-        muntins(f, a, 0.91, lincoln.lowerWidth, 1.43);
-        muntins(f, x + s * lincoln.upperOffset, 3.9, 1.54, 1.61);
-        const u = x + s * (pitch / 2 - 0.86);
-        panel(u - 0.022, u + 0.022, 4.08, 5.44, t.lintel, 0.129);
-        if ((j * 2 + i + s) % 3 === 0) windowUnit(mass, f, u);
-        band(a - 0.42, a + 0.42, 0.33, 0.58, 0.081, t.recess);
-        for (const y of [0.37, 0.46]) panel(a - 0.41, a + 0.41, y, y + 0.03, t.cornice, 0.09);
-      }
+// The Lincoln walks already have brick borders. Flare only the
+// landing under the hood and taper it down to the existing flags.
+function lincolnPorch(mass, { point, rect, band, panel }, door, light) {
+  // Continue the one-eighth brick margins of avenuePaving around
+  // the two clipped corners. Keep both returns below the sill.
+  const walk = 1.35 / 2, border = walk / 4;
+  const side = (s, inset) => [
+    point(door + s * (walk - inset), 1.45),
+    point(door + s * (1.04 - inset), 1.085),
+    point(door + s * (1.04 - inset), 0.1),
+  ];
+  const pad = [...side(-1, border).reverse(), ...side(1, border)];
+  mass.loft(pad, pad, 0, 0.026, t.precast, { cap: true });
+  for (const s of [-1, 1]) {
+    const outside = side(s, 0), inside = side(s, border);
+    for (const i of [0, 1]) {
+      const edge = [outside[i], outside[i + 1], inside[i + 1], inside[i]];
+      if (s < 0) edge.reverse();
+      mass.loft(edge, edge, 0, 0.031, t.masonry[2], { cap: true });
     }
-  });
+  }
+  band(door - 0.76, door + 0.76, 0, 0.035, 0.1, t.cornice);
+  band(light - 0.42, light + 0.42, 0.33, 0.58, 0.081, t.recess);
+  for (const y of [0.37, 0.46]) panel(light - 0.41, light + 0.41, y, y + 0.03, t.cornice, 0.09);
+  band(door - 1.21, door + 1.21, 2.68, 2.74, 1.44, t.lintel, 1.36);
+  // Fit each bracket to the brick pier between door and window.
+  // Even on Olney the jamb spans 0.76 to 0.965 from the door axis.
+  for (const d of [door - 0.86, door + 0.86]) {
+    const arm = z => rect(d - 0.041, d + 0.041, z, z - 0.128);
+    mass.loft(arm(0.135), arm(1.16), 2.18, 2.63, t.bronze);
+  }
 }
 
 // The Young Terrace frontage in the Aspire study (p. 22) has pale
 // screen doors under individual dark hoods. Keep both the jambs and
 // the kick plate inside the opening, including at the deeper end porch.
-function courtEntry(mass, f, x, depth, side, wall = 0) {
+function courtEntry(mass, f, x, depth, side, { wall = 0, glass = mass } = {}) {
   const { band, panel, rect } = f;
-  leaf(mass, f, x, 0, 0.084 - depth, side);
+  leaf(glass, f, x, 0, 0.084 - depth, side);
   const lamp = x + side * 0.98;
   band(lamp - 0.074, lamp + 0.074, 1.84, 2.14, wall + 0.132, t.bronze, wall);
   panel(lamp - 0.054, lamp + 0.054, 1.9, 2.09, t.shop, wall + 0.145);
@@ -347,15 +343,16 @@ export function courtTrim(mass, f, pairs, seed, wall) {
       const upperCentre = wall.panelHalf ? x + s * (wall.panelHalf + 0.89) : door;
       const light = x + s * half * 0.72;
       const unit = (j * 2 + seed + s) % 3 === 0;
-      courtPath(mass, f, door);
+      if (wall.lincoln) lincolnPorch(mass, f, door, light);
+      else courtPath(mass, f, door);
       const tint = (j + seed) % 3 ? t.sky : t.windows[3];
       lower.push({ l: door - 0.76, r: door + 0.76, sill: 0, head: 2.61 });
-      lower.push(courtWindow(f, light, 0.91, 1.91, 1.43, tint));
+      lower.push(courtWindow(f, light, 0.91, wall.lincoln?.lowerWidth ?? 1.91, 1.43, tint));
       upper.push(courtWindow(f, upperCentre, 3.96, 1.78, 1.57, tint, unit ? s : 0));
       if (wall.panelHalf) upper.push(courtWindow(f, x + s * half * 0.82, 4.08, 0.87, 1.45, t.windows[1]));
       f.panel(door - 0.76, door + 0.76, 0.035, 2.61, t.recess, 0.02 - depth);
       f.panel(door - 0.61, door + 0.61, 0.035, 2.43, t.lintel, 0.05 - depth);
-      courtEntry(mass, f, door, depth, -s);
+      courtEntry(mass, f, door, depth, -s, { glass: wall.glass });
       if (unit) windowUnit(mass, f, upperCentre + s * 0.445, -0.16);
     }
   }
@@ -367,7 +364,7 @@ export function courtTrim(mass, f, pairs, seed, wall) {
 export function courtGable(mass, f, depth, bay) {
   const { length, band, panel } = f;
   const x = length / 2;
-  courtEntry(mass, f, x, depth, 1, -depth);
+  courtEntry(mass, f, x, depth, 1, { wall: -depth });
   band(x - 0.61, x + 0.61, 0, 2.43, 0.051 - depth, t.lintel, -depth);
   band(x - 1.48, x + 1.48, 2.49, 2.61, 0.071, t.cornice, -depth);
   for (const s of [-1, 1]) {
