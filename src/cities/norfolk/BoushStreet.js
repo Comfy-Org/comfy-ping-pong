@@ -130,7 +130,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   freemasonAprons(avenues, kerbs, mass);
   epworthWalk(runs, avenues, turf, kerbs, asphalt, mass);
   abbeyFrontage(runs, avenues, kerbs, asphalt, mass, turf);
-  freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass, landings: avenues.landings });
+  freemasonCrossing(runs, avenues, kerbs, asphalt, mass);
   wainwrightCourt(roads, avenues, kerbs, asphalt, mass, turf, shadows);
 
   brick.shape([[-276.4, 278.7], [-235.7, 278.4], [-235.4, 281.3], [-276.4, 282.1]]);
@@ -439,21 +439,32 @@ const curve = (a, b, c) => Array.from({ length: 9 }, (_, j) => {
   return a.map((v, i) => (1 - t) ** 2 * v + 2 * t * (1 - t) * b[i] + t * t * c[i]);
 });
 
-// Keep the clipped planting and stone plinth between the lobby and
-// the through walk. The lower return faces the covered entrance.
-function bankGarden(mass, shadows) {
-  const bed = d => [[-336.67 + d, 260.42 + d], [-323.64 - d, 260.42 + d],
-    [-323.64 - d, 263.86 - d], [-335.95 + d, 263.86 - d], [-336.67 + d, 263.14 - d]];
+// The low stone bed stops partway across the centre window. A
+// splayed landing opens the rest of that bay to the covered doors.
+function bankGarden(mass, shadows, grass, walks, landings) {
+  const left = -332.84, right = -323.64;
+  const bed = d => [[left + d, 260.42 + d], [right - d, 260.42 + d],
+    [right - d, 263.86 - d], [left + 0.72 + d, 263.86 - d], [left + d, 263.14 - d]];
+  grass.shape(bed(-0.21));
   mass.block(bed(0), { top: 0.31, tone: FRONTAGE.roofs[1], roof: FRONTAGE.cornice, edges: false });
   mass.loft(bed(0.14), bed(0.17), 0.31, 0.34, FRONTAGE.bronze, { cap: true });
-  shadows.pad(-330, STREET, 262.14, 12.59, 3.39, 0, 0.49, 0.61);
-  // Broad clipped crowns overlap along the long bed, turning up
-  // behind the low row where the two glazed facades meet.
-  for (let j = 0; j <= 8; j++) {
-    const end = j === 8;
-    const x = end ? -324.88 : -335.31 + 1.47 * j;
+  shadows.pad((left + right) / 2, STREET, 262.14, right - left - 0.32, 3.39, 0, 0.49, 0.61);
+  const start = -336.94, width = left - 0.22 - start, length = 5.37;
+  const at = (t, d) => {
+    const flare = Math.max(0, t - 3.1) * 0.42;
+    return [start + (width + flare) * (0.5 + d / width), 260.06 + t];
+  };
+  walks.shape([at(0, -width / 2), at(0, width / 2), at(3.1, width / 2),
+    at(length, width / 2), at(length, -width / 2)]);
+  landings.push({ at, width, length, files: 3 });
+
+  // The clipped crown follows the angled end of the bed and turns
+  // back against the corner pier, leaving both paths clear.
+  for (let j = 0; j <= 6; j++) {
+    const end = j === 6;
+    const x = end ? -324.88 : left + 1.26 + 1.34 * j;
     const z = end ? 261.34 : 262.46 + 0.045 * Math.sin(j * 2.4);
-    const h = end ? 2.71 : 1.29 + 0.044 * Math.cos(j * 1.7);
+    const h = end ? 2.71 : 1.18 + 0.044 * Math.cos(j * 1.7);
     const crown = r => Array.from({ length: 12 }, (_, k) => {
       const angle = (k + 0.5) * Math.PI / 6;
       return [x + r * 1.12 * Math.cos(angle), z + r * 0.81 * Math.sin(angle)];
@@ -471,8 +482,8 @@ function bankCourt(road, { brick, walks, grass, bars, yellow, borders, landings 
 
   // Turn the rear aisle into the covered drive. Fit the two kerbs to
   // its taper, ending both before the full width of the crossing.
-  const [landing, centre, westWalk] = plan.paths.find(p => p.id === 1215394591).pts;
-  const crossing = centre[1], stop = crossing - 1.32;
+  const { pts: [landing, centre, westWalk], width: crossingWidth } = plan.paths.find(p => p.id === 1215394591);
+  const crossing = centre[1], stop = Math.min(crossing, westWalk[1]) - crossingWidth / 2 - 0.08;
   const elbow = d => curve([-340.6, 220.61 + d], [-344.36 + d, 220.61 + d], [-344.36 + d, 225.6]);
   const east = [elbow(0).at(-1), [-344.02, 255.79], [-343.86, 260.68],
     ...curve([-343.78, 262.33], [-343.54, 263.87], [-343.54, stop])];
@@ -516,16 +527,31 @@ function bankCourt(road, { brick, walks, grass, bars, yellow, borders, landings 
   brick.shape([[-344.5, 220.58], [-323.4, 220.64], [-323, 227.6], [-344.5, 227.6]]);
   grass.shape([[-343.44, 226.73], ...curve([-343.44, 225.4], [-343.44, 222.93], [-340, 222.93]),
     [-325, 222.93], [-323.49, 224.38], [-323.49, 226.73]]);
-  roundedCurb([[-340.6, 220.76], [-325.8, 221.28]], kerbs, mass);
+  // Continue the inside of the elbow along the aisle, easing the
+  // last stones back to grade before the skewed crossing on Boush.
+  const bank = [[-340.6, 220.61], [-333.09, 220.86], [-323.19, 220.97]];
+  const stations = bank.map(([x, z]) => d => [x, z + d]);
+  sidewalkCurb(mass, stations, 0.3, false);
+  borders.push({ stations, width: 0.3 });
+  kerbs.ribbon(bank, 0.76, false);
+
+  // Follow the bend between the drive apron and the corner ramp.
+  // Where the road pinches, hold the kerb outside the full walk.
+  const { pts: [a, b], width } = plan.paths.find(p => p.id === 400685153);
+  const edge = bend.filter(([x]) => x >= b[0] && x <= a[0]);
+  const lip = edge.map(([x, z]) => {
+    const walk = a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]);
+    return [x, Math.max(z - road.width / 2, walk + width / 2 + 0.38)];
+  });
+  lip.push([b[0], b[1] + crossingWidth / 2 + 0.38]);
+  banks(mass, borders, lip, 0, [-1]);
+  kerbs.ribbon(lip, 0.78, false);
+  walks.shape([...lip, b, a]);
 
   // Fan the two entrances into the continuous sidewalk. Leave the
   // forecourt level all the way under the canopy to the inset doors.
-  walks.shape([[-343.54, 258.39], [-337, 258.39], [-337, 262.23],
-    ...curve([-337, 262.9], [-337, 265.5], [-334.8, 265.5]),
-    [-334.8, 266.69], [-343.54, 266.7]]);
-  grass.shape([[-336.97, 260.05], [-323.22, 260.05], [-323.22, 263.94],
-    [-324.14, 264.51], [-336.1, 264.51], [-336.97, 263.31]]);
-  bankGarden(mass, shadows);
+  walks.shape([[-343.54, 258.39], [-336.94, 258.39], [-336.94, 266.69], [-343.54, 266.7]]);
+  bankGarden(mass, shadows, grass, walks, landings);
 }
 
 function freemasonAprons({ brick, walks, grass, white }, kerbs, mass) {
@@ -1518,22 +1544,34 @@ function epworthWalk(runs, avenues, turf, kerbs, asphalt, mass) {
 
 // Follow the outside lane through the turn pockets. Interrupt the raised
 // stone at every crosswalk and driveway, including the Abbey's rear lot.
-function freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass, landings }) {
-  function curb(side, start, end, verge) {
-    const n = Math.ceil((end - start) / 1.5);
-    const edge = Array.from({ length: n + 1 }, (_, i) => {
-      const z = start + i * (end - start) / n;
-      const r = runs.find(run => z >= run.start && z < run.end && side * (run.centre(z) + 306) > 0);
-      return [r.centre(z) + side * r.half(z), z];
+function freemasonCrossing(runs, { brick, grass, walks, borders, landings }, kerbs, asphalt, mass) {
+  // Sweep both sides of the court mouth into the widening lane.
+  // Use the same curve for the asphalt, granite channel and raised
+  // stones, stopping on the road side of the through crossing.
+  const drive = plan.roads.find(r => r.id === 400685150);
+  const [[x, z], [u, v]] = drive.pts;
+  const shoulder = t => {
+    const run = runs.find(r => t >= r.start && t < r.end && r.centre(t) < -306);
+    return run.centre(t) - run.half(t);
+  };
+  for (const sign of [-1, 1]) {
+    const near = z + sign * (drive.width / 2 + 3), far = sign < 0 ? 162 : 264.9;
+    const count = Math.ceil(Math.abs(far - near) / 1.5);
+    const edge = Array.from({ length: count + 1 }, (_, i) => {
+      const t = near + (far - near) * i / count;
+      return [shoulder(t), t];
     });
-    const offset = d => edge.map(([x, z]) => [x + d * side, z]);
-    const strip = (a, b) => [...offset(a), ...offset(b).reverse()];
-    kerbs.shape(strip(-0.12, 0.54));
-    sidewalkCurb(mass, edge.map(([x, z]) => d => [x + d * side, z]), 0.34);
-    if (verge) grass.shape(strip(0.54, verge));
+    const lip = z + sign * drive.width / 2;
+    const mouth = curve([u + 2.2, v + sign * drive.width / 2], [shoulder(lip), lip], edge[0]);
+    const line = [...mouth.slice(0, -1), ...edge];
+    asphalt.shape([...mouth, [x, near], [x, z], [mouth[0][0], v]]);
+    kerbs.ribbon(line, 0.82, false);
+    banks(mass, borders, line, 0, [-sign]);
+    if (sign < 0) {
+      grass.shape([...edge.map(([a, b]) => [a - 0.54, b]),
+        ...edge.map(([a, b]) => [a - 3.75, b]).reverse()]);
+    }
   }
-  curb(-1, 162, 212, 3.75);
-  curb(-1, 223.6, 264.9);
   schoolCourt(runs, { brick, grass, walks, kerbs, asphalt, mass, landings });
 
   // Fill the aprons between the mapped walks and the four corner buildings.

@@ -28,6 +28,7 @@ function masonryBay(bricks, f, l, r, y, h, front = 0, back = -1.63, tint = buff)
 function screen(glass, f, l, r, bottom, head, n, depth, transoms = [], door = false) {
   const { point, band } = f;
   const dx = (r - l) / n, levels = [bottom, ...transoms, head];
+  const tall = head - bottom > 6;
   band(l, r, bottom, head, depth, bronze, -1.68);
   for (const y of transoms) band(l, r, y - 0.034, y + 0.034, depth + 0.072, bronze, depth);
   for (let j = 0; j < n; j++) {
@@ -46,7 +47,8 @@ function screen(glass, f, l, r, bottom, head, n, depth, transoms = [], door = fa
     }
     if (j) band(x - 0.033, x + 0.033, bottom, head, depth + 0.115, bronze, depth);
     for (let k = 1; k < levels.length; k++) {
-      const tint = k === levels.length - 1 ? windows[0] : slate;
+      const upper = k === levels.length - 1;
+      const tint = tall ? (upper ? FRONTAGE.sky : windows[1]) : (upper ? windows[0] : slate);
       if (leaf && k === 1) {
         glass.panel(point(x + 0.085), point(x + dx - 0.085), 0.24, 2.3, recess, depth + 0.18, windows[1]);
         continue;
@@ -61,37 +63,52 @@ function screen(glass, f, l, r, bottom, head, n, depth, transoms = [], door = fa
 // from the cantilever so the full mapped lane is open underneath.
 function portico(mass, decks, ring) {
   const { band, rect, length: w } = face(mass, ring[12], ring[0]);
-  const front = 1.89, back = -5.04;
-  band(0, w, 3.16, 3.33, front, cornice, back);
-  // Fold the bronze panels over both exposed ends of the canopy.
-  // Keep the narrow shadow joints in line with the soffit trays.
-  band(0, w, 3.33, 4.34, front, bronze, back);
-  const skin = FRONTAGE.hotelGlass[1];
-  const beams = [0.29, 3.4, 6.37, w - 0.29];
+  const left = -0.6, front = 2.87, back = -4.95;
+  const canopy = rect(left, w, front, back);
+  band(left, w, 3.16, 3.33, front, cornice, back);
+  band(left, w, 3.33, 4.52, front, bronze, back);
+  // Fold the warm metal skin around the fascia and both exposed
+  // ends. The narrow standing folds catch light from across the street.
+  around(mass, canopy, (side, i) => {
+    if (i === 2) return;
+    const n = Math.ceil(side.length / 0.32), pitch = side.length / n;
+    side.band(0, side.length, 3.36, 4.48, 0.03, FRONTAGE.hotelGlass[1]);
+    for (let j = 0; j < n; j++) {
+      const x = (j + 0.5) * pitch;
+      side.panel(x - 0.015, x + 0.015, 3.36, 4.48, bronze, 0.034);
+      side.panel(x + 0.015, x + 0.036, 3.36, 4.48, cornice, 0.034);
+    }
+  });
+  band(left - 0.07, w + 0.07, 4.52, 4.61, front + 0.07, bronze, back - 0.07);
+  roofSheets(decks, canopy, 4.63, 0, 0.92);
+  const beams = [left + 0.29, 3.4, 6.37, w - 0.29];
+  const pitch = (front - 0.42 - back) / 4;
   for (let i = 1; i < beams.length; i++) {
     const a = beams[i - 1], b = beams[i], mid = (a + b) / 2;
-    const l = i === 1 ? 0 : a, r = i === 3 ? w : b;
-    for (const [u, v] of [[l, mid], [mid, r]]) {
-      band(u + 0.011, v - 0.011, 3.38, 4.3, front + 0.036, skin, front);
-    }
     for (let j = 0; j < 4; j++) {
-      const d = front - 0.42 - j * 1.62;
-      band(a + 0.11, b - 0.11, 3.111, 3.16, d - 0.012, precast, d - 1.608);
+      const d = front - 0.42 - j * pitch;
+      band(a + 0.11, b - 0.11, 3.111, 3.16, d - 0.012, precast, d - pitch + 0.012);
       if (j % 2) continue;
       band(mid - 0.48, mid + 0.48, 3.066, 3.111, d - 0.68, bronze, d - 0.94);
       band(mid - 0.43, mid + 0.43, 3.054, 3.066, d - 0.716, FRONTAGE.lintel, d - 0.904);
     }
   }
-  for (let i = 0; i < 4; i++) {
-    const d = back + i * (front - back) / 4;
-    for (const x of [-0.036, w]) band(x, x + 0.036, 3.38, 4.3, d + (front - back) / 4 - 0.011, skin, d + 0.011);
-  }
-  band(-0.07, w + 0.07, 4.34, 4.43, front + 0.07, bronze, back - 0.07);
-  roofSheets(decks, rect(0, w, front, back), 4.45, 0, 0.92);
   for (const x of beams) {
     band(x - 0.095, x + 0.095, 2.96, 3.16, front - 0.16, bronze, back);
   }
-  band(0.13, w - 0.13, 2.92, 3.16, front - 0.22, bronze, front - 0.42);
+  band(left + 0.13, w - 0.13, 2.92, 3.16, front - 0.22, bronze, front - 0.42);
+}
+
+// Shared sill and spandrel heights let the masonry turn the corner
+// while the service-court windows sit deeper in the shade.
+function pairedWindows(glass, f, wall, l, r, base, spandrel, depth) {
+  wall(l, r, 0, 0.84, -0.12);
+  wall(l, r, 3.11, 4.76, spandrel, -1.63, cornice);
+  wall(l, r, 7.11, base - 0.18, spandrel, -1.63, cornice);
+  for (const [y, h] of [[0.84, 3.11], [4.76, 7.11]]) {
+    screen(glass, f, l, r, y, h, 5, depth);
+    f.band(l, r, y - 0.14, y, y < 1 ? -0.05 : spandrel + 0.08, precast, depth - 0.04);
+  }
 }
 
 // The projecting stair interrupts the Boush elevation between the
@@ -130,15 +147,7 @@ function streetFront(mass, bricks, glass, decks, f, ring, levels) {
         band(l, r, 0.39, 0.5, 0.035, precast, -1.34);
         continue;
       }
-      // The sill and brick spandrel turn into each pier. Set the
-      // bronze window bank behind the spandrel on both floors.
-      wall(l, r, 0, 0.84, -0.12);
-      wall(l, r, 3.11, 4.76, -0.34, -1.63, cornice);
-      wall(l, r, 7.11, base - 0.18, -0.34, -1.63, cornice);
-      for (const [y, h] of [[0.84, 3.11], [4.76, 7.11]]) {
-        screen(glass, f, l, r, y, h, 5, -0.72);
-        band(l, r, y - 0.14, y, y < 1 ? -0.05 : -0.26, cornice, -0.75);
-      }
+      pairedWindows(glass, f, wall, l, r, base, -0.34, -0.72);
     }
   }
 
@@ -172,57 +181,83 @@ function streetFront(mass, bricks, glass, decks, f, ring, levels) {
   bay.band(left, right, cap - 0.38, cap - 0.27, -0.04, slate, -0.63);
 }
 
+// The top floor bridges the entrance and projects beyond both
+// corners. Return the narrow end lights around the exposed cheeks,
+// leaving a continuous pale soffit above the two-storey piers.
+function freemasonFront(mass, bricks, glass, f, { base, sill, head, parapet }) {
+  const { length: w, band, point } = f;
+  const wall = (...args) => masonryBay(bricks, f, ...args);
+  const left = -1.25, right = w + 0.94, out = 0.73;
+  wall(left, right, base, sill, out);
+  wall(left, right, head, parapet, out);
+  band(left, right, base - 0.14, base, out, FRONTAGE.lintel, -1.62);
+  band(left - 0.06, right + 0.06, parapet, parapet + 0.115, out + 0.08, slate, -1.63);
+  for (const [a, b, east] of [[left, 0, true], [w, right, false]]) {
+    const x = east ? a : b;
+    band(a, b, sill, head, out - 0.13, bronze, -1.63);
+    glass.panel(point(a + 0.055), point(b - 0.055), sill + 0.06, head - 0.06, recess, out - 0.1, windows[1]);
+    const u = point(x, out - 0.19), v = point(x, -1.55);
+    glass.panel(east ? v : u, east ? u : v, sill + 0.06, head - 0.06, recess, 0.028, windows[1]);
+    band(a, b, sill - 0.09, sill, out + 0.05, precast, -1.64);
+  }
+
+  const pier = 1.06, pitch = (w - pier) / 3;
+  for (let j = 0; j <= 3; j++) {
+    const a = j * pitch, l = a + pier, r = a + pitch;
+    wall(a, l, 0, base - 0.14);
+    wall(a, l, sill, head, out);
+    if (j === 3) break;
+    screen(glass, f, l, r, sill, head, 7, out - 0.34);
+    band(l, r, sill - 0.105, sill, out + 0.062, precast, out - 0.38);
+    if (j === 2) {
+      wall(l, r, 3.52, base - 0.14, -0.67);
+      screen(glass, f, l, r, 0, 3.52, 6, -1.4, [2.39], true);
+    } else {
+      wall(l, r, 0, 0.47);
+      screen(glass, f, l, r, 0.47, base - 0.14, 7, -1.25, [2.87, 5.52]);
+      band(l, r, 0.39, 0.5, 0.035, precast, -1.34);
+    }
+  }
+}
+
+// Carry the recessed Boush wing around the service court. Full-height
+// blade piers frame paired windows below a set-back ribbon of glass.
+// Hold the brick ends forward where they meet the adjacent walls.
+function courtFront(bricks, glass, f, count, { base, sill, head, parapet }) {
+  const { length: w, band } = f;
+  const wall = (...args) => masonryBay(bricks, f, ...args);
+  const end = 1.63, pier = 0.92, pitch = (w - 2 * end + pier) / count;
+  for (const [a, b] of [[0, end], [w - end, w]]) {
+    wall(a, b, 0, parapet);
+    band(a, b, parapet, parapet + 0.115, 0.085, slate, -1.63);
+  }
+  wall(end, w - end, base, sill, -0.48);
+  wall(end, w - end, head, parapet, -0.48);
+  band(end, w - end, parapet, parapet + 0.115, -0.395, slate, -1.63);
+  band(end, w - end, base - 0.18, base, -0.46, recess, -1.62);
+  band(end, w - end, base, base + 0.12, 0.015, cornice, -0.56);
+  for (let j = 0; j < count; j++) {
+    const l = end + j * pitch, r = l + pitch - pier;
+    if (j) {
+      wall(l - pier, l, 0, base);
+      wall(l - pier, l, sill, head, -0.48);
+    }
+    screen(glass, f, l, r, sill, head, 5, -0.83);
+    band(l, r, sill - 0.105, sill, -0.42, precast, -0.88);
+    pairedWindows(glass, f, wall, l, r, base, -0.46, -0.94);
+  }
+}
+
 export function boushBank(mass, bricks, glass, decks, { ring, top }) {
   const plan = bankFootprint(ring);
   const base = 8.18, sill = 10.13, head = 12.48, parapet = top + 1.06, cap = parapet + 1.14;
   const core = plan.map(([x, z], i) => [x + (i === 0 || i === 3 ? 1.55 : -1.55), z + (i < 2 ? 1.55 : -1.55)]);
   mass.block(core, { top: parapet - 0.6, tone: recess, roof: roofs[1] });
+  const levels = { base, sill, head, parapet, cap };
   around(mass, plan, (f, i) => {
-    const { length: w, band } = f;
-    if (i === 1) {
-      streetFront(mass, bricks, glass, decks, f, ring, { base, sill, head, parapet, cap });
-      return;
-    }
-    const front = i === 2;
-    const n = i % 2 ? 5 : 3, pier = 1.04, pitch = (w - pier) / n;
-    const wall = (...args) => masonryBay(bricks, f, ...args);
-    // The Freemason parapet oversails both ends of the ground floor.
-    // A narrow light turns the corner above the recessed lobby.
-    const out = front ? 0.54 : 0;
-    const left = front ? -1.13 : 0, right = front ? w + 0.78 : w;
-    wall(left, right, base, sill, out);
-    wall(left, right, head, parapet, out);
-    band(left, right, base - 0.12, base, out + 0.018, cornice, -1.62);
-    band(left - 0.065, right + 0.065, parapet, parapet + 0.115, out + 0.085, slate, -1.63);
-    for (let j = 0; j <= n; j++) {
-      const a = j * pitch, l = a + pier, r = a + pitch;
-      wall(a, l, 0, base);
-      wall(a, l, sill, head, out);
-      if (j === n) break;
-      screen(glass, f, l, r, sill, head, front ? 7 : 5, out - 0.24);
-      band(l, r, sill - 0.105, sill, out + 0.062, precast, out - 0.33);
-      if (front && j === 2) {
-        wall(l, r, 3.52, base, -0.43);
-        screen(glass, f, l, r, 0, 3.52, 6, -1.4, [2.39], true);
-      } else if (front) {
-        wall(l, r, 0, 0.47);
-        screen(glass, f, l, r, 0.47, base, 6, -1.25, [2.87, 5.93]);
-        band(l, r, 0.39, 0.5, 0.035, precast, -1.34);
-      } else {
-        wall(l, r, 0, 0.84);
-        wall(l, r, 3.11, 4.76);
-        wall(l, r, 7.11, base);
-        for (const [y, h] of [[0.84, 3.11], [4.76, 7.11]]) {
-          screen(glass, f, l, r, y, h, 5, -0.38);
-          band(l, r, y - 0.11, y, 0.045, precast, -0.42);
-        }
-      }
-    }
-    if (front) {
-      screen(glass, f, left + 0.13, 0, sill, head, 1, out - 0.21);
-      wall(left, left + 0.13, sill, head, out);
-      wall(w, right, sill, head, out);
-    }
+    if (i === 1) streetFront(mass, bricks, glass, decks, f, ring, levels);
+    else if (i === 2) freemasonFront(mass, bricks, glass, f, levels);
+    else courtFront(bricks, glass, f, i === 0 ? 3 : 5, levels);
   });
   portico(mass, decks, ring);
 
