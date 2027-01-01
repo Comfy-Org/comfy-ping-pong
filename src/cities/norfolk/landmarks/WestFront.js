@@ -702,7 +702,7 @@ function yorkCurb(mass, f) {
 }
 
 function workshop(mass, glass, f, h, front, id, i, inset) {
-  const steelBays = (id === 407401931 && (i === 6 || front)) || (id === 407402909 && i === 7);
+  const steelBays = id === 407402909 && i === 7;
   const park = id === 407402823;
   const { length: w, panel, band } = f;
   const floors = Math.max(1, Math.round(h / 4.1));

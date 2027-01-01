@@ -1,4 +1,5 @@
 import { roundBayHouse } from './RoundBayHouse.js';
+import { mansardHouse } from './FreemasonStone.js';
 import { hunterHouse } from './HunterHouse.js';
 import { brambletonCourt } from './BrambletonCourt.js';
 import { dukeOutline, dukeWing } from './WestApartments.js';
@@ -14,7 +15,7 @@ import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, sash } from './StreetFront.js';
 import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
-import { dormerCheeks, rowDormer, terraceHip, terraceStack, workshopEntry, yarmouthWall } from './Yarmouth.js';
+import { dormerCheeks, rowDormer, terraceHip, terraceStack, yarmouthWall } from './Yarmouth.js';
 import { gardenTower, kilnOutline, originalStudio, studioPiers } from './GlassStudio.js';
 import {
   boushCanopy, boushGrace, boushStation, graceCafe, hallClerestory, hallCourt, hallOutline, paintedGarage, studioCorner,
@@ -50,7 +51,7 @@ const blocks = new Map([
   [407401919, [2, 9.5, brick[0]]], [407401920, [2, 7.1, wilsonSage, brown]],
   [407403087, [14, 9.9, red]], [407401926, [10, 7.4, buff]],
   [407402751, [2, 3.1, brown]], [407403066, [0, 7.8, wilsonSage, red]],
-  [407401918, [2, 9.9, brown]], [407401931, [7, 7.8, red]], [407401947, [16, 7.6, buff]],
+  [407401918, [2, 9.9, brown]], [407401947, [16, 7.6, buff]],
   // Yarmouth to the Mews.
   [407403176, [3, 10.3, red]], [407401937, [12, 9.6, brown]], [407401941, [8, 7.6, buff]],
   [407401953, [6, 9.8, red]], [407402941, [3, 7.6, clay]], [407401933, [14, 10.3, brick[0], brown]],
@@ -164,6 +165,10 @@ export function westEdge(mass, bricks, b, glass, decks, colliders) {
     boushStation(mass, bricks, glass, decks, b.ring, b.id === 407402844);
     return true;
   }
+  if (b.id === 407401931) {
+    mansardHouse(mass, bricks, glass, decks, b.ring);
+    return true;
+  }
   if (b.id === 407401906) {
     hunterHouse(mass, bricks, glass, decks, b.ring);
     return true;
@@ -223,11 +228,9 @@ export function westEdge(mass, bricks, b, glass, decks, colliders) {
   const wall = i => face(mass, ring[i], ring[(i + 1) % ring.length]);
   const terrace = terraceWalls.get(id);
   const bay = id === 407401919;
-  const workshop = id === 407401931;
   const outline = id === 1180514588 ? dukeOutline(ring)
     : id === 1180514589 ? studioTerrace(mass, glass, bricks, ring, top)
     : bay ? buteHouseBay(mass, glass, ring, top)
-    : workshop ? [...ring, ...workshopEntry(mass, glass, bricks, wall(entrance), top, tone)]
     : hall ? hallOutline(mass, bricks, ring, base, top, foot, tone)
     : deck ? deckOutline(ring, bricks, base, foot)
     : terrace ? ring.flatMap((p, i) => terrace.includes(i)
@@ -265,7 +268,7 @@ export function westEdge(mass, bricks, b, glass, decks, colliders) {
       if (id === 1180514588 && (i === 2 || i === 6)) return dukeWing(mass, bricks, glass, f, top);
       // The red brick continues past the porch roof on the entry wall.
       const porch = loop === ring && hall && i === entrance;
-      const inset = loop === ring && (terrace?.includes(i) || (workshop && i === entrance));
+      const inset = loop === ring && terrace?.includes(i);
       if (!deck && !inset && !(hall && hallCourt(i))) {
         // Continue the bond across the narrow strip beyond the bay.
         const bond = bay && i === 6 ? { offset: -f.length } : undefined;
