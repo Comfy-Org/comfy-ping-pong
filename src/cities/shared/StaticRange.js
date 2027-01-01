@@ -7,6 +7,8 @@ import { ALL_PLANES, clipMask, clipperFor, rejectingPlane, runBounds, transforme
 // block. Trim only its two ends so even overlapping surfaces stay in order.
 // Interior gaps cost some triangles, but no extra draws or index uploads.
 const PRIMITIVES = 512;
+// Limit exact plane tests to short runs, up to the twelve faces of a triangulated box.
+const MAX_REFINED_FACES = 12;
 const RANGES_PER_RUN = 16;
 const RUNS_PER_BLOCK = 16;
 const RANGES_PER_BLOCK = RANGES_PER_RUN * RUNS_PER_BLOCK;
@@ -354,8 +356,8 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   const blocks = runBounds(groups, compact ? COMPACT_RUNS_PER_BLOCK : RUNS_PER_BLOCK);
   const bounds = new Box3();
   for (const box of blocks.length ? blocks : groups.length ? groups : boxes) bounds.union(box);
-  const triangles = compact && (uneven || size <= 2) && stride === 3 && !padding && (end - start) % 3 === 0
-    ? triangleTest(position, index, world.clone()) : null;
+  const triangles = compact && (uneven || size <= MAX_REFINED_FACES) && stride === 3 && !padding && (end - start) % 3 === 0
+    ? triangleTest(position, index, moved && world.clone()) : null;
   const pack = compact && compactDraw(geometry, { bounds, boxes, groups, blocks, offsets, triangles }, start, end, step, indices, lod);
 
   // A single material can draw disjoint sections of the same static index.
@@ -775,7 +777,8 @@ function triangleTest(position, index, world) {
   const point = new Vector3();
   return (view, mask, first, length) => {
     for (let i = first; i < first + length && mask; i++) {
-      point.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(world);
+      point.fromBufferAttribute(position, index ? index.getX(i) : i);
+      if (world) point.applyMatrix4(world);
       for (let bits = mask; bits; bits &= bits - 1) {
         const bit = bits & -bits;
         if (view.planes[31 - Math.clz32(bit)].distanceToPoint(point) >= 0) mask ^= bit;
@@ -891,7 +894,7 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
         const from = boundaries ? boundaries[i] : start + i * step;
         const length = boundaries ? boundaries[i + 1] - from : i === tail ? tailLength : step;
         // Use original offsets even after earlier ranges have moved.
-        if (mask && refine && length <= 6 && !refine(view, mask, from, length)) continue;
+        if (mask && refine && length <= MAX_REFINED_FACES * 3 && !refine(view, mask, from, length)) continue;
         const skipped = i - slot;
         const remap = tiers && tiers.indices(i, from, length, camera, y);
         if ((tiers && tiers.slots[slot] !== remap) || (offsets?.[slot] ?? 0) !== skipped ||

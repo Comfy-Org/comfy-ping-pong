@@ -61,13 +61,11 @@ const rimLOD = { midAt: 8, hysteresis: 4, returnHysteresis: 4, includeHeight: tr
 // Let groves and avenue crowns share the crossing hardware's outward
 // cuts at 24/40/88 m, with a wider return band for distant foliage.
 const denseHardware = { ...midLOD, midAt: 16, farAt: 32, hysteresis: 8 };
-const denseRows = { ...denseHardware, distantAt: 80 };
 const plantingLOD = {
-  ...denseRows, distantReturnHysteresis: 24,
+  ...denseHardware, distantAt: 80, distantReturnHysteresis: 24,
   // Fully indexed parking hardware, trunks and shoots need no remapping.
   filter: mesh => mesh.userData.lodLimit ?? !mesh.geometry.index,
 };
-const denseFittings = { ...sidewalkProps, instanceLOD: { ...sidewalkProps.instanceLOD, ...denseRows } };
 // Each row gives a fixed surface, grouping radius and optional triangle cap.
 // Measure the runs before sharing corners so camera and sun keep the same cuts.
 function venueRanges(surfaces, build) {
@@ -106,6 +104,11 @@ const loadDowntown = () => import('./DowntownLandmarks.js');
 // Prefetch the rows with the sidewalks. Install them after the podium,
 // still culling the shadow list independently of the camera.
 const streetRows = { load: loadRoads, cullInstances: 'separate' };
+// Low sidewalk hardware shares the well rim cuts. Hold the last tier
+// down to 24 m on approach, respecting each casting's reuse limit.
+const lowHardware = { ...rimLOD, farAt: 16 };
+const lowTiers = { ...lowHardware, distantAt: 32, distantReturnHysteresis: 8 };
+const lowFittings = filteredProps(streetRows, sidewalkProps.instanceLOD.filter, lowTiers);
 const avenueTrees = { ...streetRows, instanceLOD: plantingLOD };
 
 // All ground layers share one paint order. CityChunks
@@ -201,8 +204,7 @@ function plazaGardens(shadows, benches) {
   return {
     id: 'plaza-gardens',
     bounds: chunkBounds(-85, 99, -130, 97, -4, 13),
-    // Share the closer crossing tiers across the short seat rows.
-    ...denseFittings,
+    ...lowFittings,
     load: loadDowntown,
     build: ({ buildScopePlaza, gardenRanges }, arena) => {
       const gardens = buildScopePlaza(PLAZA, arena, shadows, benches);
@@ -278,11 +280,6 @@ export function streetChunks(street, shadows, benches, mass) {
   // its contact shade and colliders only once.
   let signals;
   const junction = ({ buildSignals }) => signals ??= buildSignals(shadows, STREET);
-  // Low sidewalk hardware shares the well rim cuts. Hold the last tier
-  // down to 24 m on approach, respecting each casting's reuse limit.
-  const lowHardware = { ...rimLOD, farAt: 16 };
-  const lowTiers = { ...lowHardware, distantAt: 32, distantReturnHysteresis: 8 };
-  const lowFittings = filteredProps(streetRows, sidewalkProps.instanceLOD.filter, lowTiers);
   // Mapped outlines can build their own layer at installation. The other
   // layers take the accumulated paint from their street or plaza builder.
   const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds,
@@ -889,7 +886,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'lamps-downtown',
       bounds: chunkBounds(-175, -5, 285, 405, -2, 3),
       ...streetRows,
-      instanceLOD: { ...denseHardware, filter: lampHardware },
+      instanceLOD: { ...lowHardware, filter: lampHardware },
       build: ({ buildWatersideLamps }) => {
         const result = buildWatersideLamps(shadows);
         street.colliders.push(...result.colliders);
@@ -951,7 +948,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'wells-saint-pauls', ...streetRows,
       bounds: chunkBounds(-85, 420, -420, 420, STREET - 0.1, STREET + 1.2),
-      instanceLOD: { ...rimLOD, farAt: 16 },
+      instanceLOD: lowHardware,
       build: ({ boulevardWells }, sites) => treeRow('Saint Pauls paved wells', sites, boulevardWells),
     },
     // Seal the shared gradients after the last tree row adds its discs.
