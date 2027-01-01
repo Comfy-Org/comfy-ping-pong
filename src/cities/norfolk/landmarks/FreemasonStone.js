@@ -1,5 +1,5 @@
 import { FRONTAGE as t } from '../materials.js';
-import { gableBrick, gableRakes, rainLeader } from './FreemasonJoinery.js';
+import { gableBrick, gableRakes, panelDoor, rainLeader } from './FreemasonJoinery.js';
 import { roofSheets } from './parts.js';
 import { bar } from './NorthTrim.js';
 import { brickFace, face, lights } from './StreetFront.js';
@@ -124,7 +124,7 @@ export function stoneEntry(mass, glass, f, broadSash = true) {
   return [point(0, -depth), point(w, -depth)];
 }
 
-export function gable(mass, brick, decks, f, depth, eave, rise, red, back) {
+export function gable(mass, brick, decks, f, depth, eave, rise, red, back, rakeTone = t.masonry[2]) {
   const { length: w, rect, point } = f;
   const x = w / 2, peak = eave + rise;
   const span = r => rect(x - r, x + r, 0, -depth);
@@ -132,7 +132,7 @@ export function gable(mass, brick, decks, f, depth, eave, rise, red, back) {
   for (const end of back ? [f, face(mass, point(w, -depth), point(0, -depth))] : [f]) {
     gableBrick(brick, end, x, x, eave, rise, red, 0.028);
     const rake = gableRakes(mass, end, x, x, eave, peak);
-    rake(-0.067, 0.073, 0.143, -0.13, t.masonry[2]);
+    rake(-0.067, 0.073, 0.143, -0.13, rakeTone);
     rake(0.073, 0.157, 0.162, -0.18, t.stone);
   }
   for (const s of [-1, 1]) {
@@ -358,4 +358,233 @@ export function mansardHouse(mass, bricks, glass, decks, ring) {
   ironFence(mass, point(1.06, 2.47), point(door - 1.57, 2.47));
   ironFence(mass, point(door + 1.57, 2.47), corner);
   ironFence(mass, corner, point(w - 0.13, 0.14), false);
+}
+
+// Yarmouth House. The district survey describes a three-bay painted brick
+// house. In the restoration views the glazed porch and former kitchen wing
+// step down twice behind the gable, with the stair tucked into the setback.
+const white = t.paint[0], shutter = t.paint[6];
+
+function shutteredSash(glass, f, x, sill, head, back, half = 0.58) {
+  dividedSash(glass, f, x, half, sill, head, back);
+  const { band, panel } = f;
+  band(x - half - 0.08, x + half + 0.08, sill - 0.1, sill, 0.16, t.lintel, back);
+  for (const s of [-1, 1]) {
+    const u = x + s * (half + 0.26);
+    band(u - 0.226, u + 0.226, sill, head, 0.1, shutter);
+    for (const y of [sill, (sill + head) / 2]) {
+      panel(u - 0.175, u + 0.175, y + 0.062, y + (head - sill) / 2 - 0.062, t.recess, 0.114);
+    }
+  }
+}
+
+// The sash sits behind the brick reveals. Keep the running bond aligned
+// across the piers, the spandrels and the shallow projecting entrance bay.
+function paintedWall(bricks, glass, f, bays, eave) {
+  const { band, point, length: w } = f;
+  const wall = (l, r, base, top) => {
+    band(l, r, base, top, 0, white, -0.24);
+    brickFace(bricks, point(l), point(r), top, white, base, { offset: w - r, rise: base });
+  };
+  let last = 0;
+  for (const x of bays) {
+    const l = x - 0.58, r = x + 0.58;
+    wall(last, l, 0, eave);
+    wall(l, r, 0, 1.43);
+    wall(l, r, 3.69, 4.85);
+    wall(l, r, 6.98, eave);
+    shutteredSash(glass, f, x, 1.43, 3.69, -0.18);
+    shutteredSash(glass, f, x, 4.85, 6.98, -0.18);
+    last = r;
+  }
+  wall(last, w, 0, eave);
+  band(0, w, 0, 0.78, 0.04, t.paint[5]);
+  band(0, w, 0.78, 0.87, 0.09, t.lintel);
+}
+
+function yarmouthEntry(mass, glass, decks, f, eave) {
+  const { length: w, band, point } = f, x = w / 2;
+  band(0, w, 3.63, eave, 0, white, -1.25);
+  for (const s of [-1, 1]) {
+    const p = x + s * 1.31;
+    band(p - 0.45, p + 0.45, 0, 3.63, 0, white, -1.25);
+    band(p - 0.113, p + 0.113, 0.64, 3.55, 0.63, t.lintel, 0.4);
+    for (const y of [0.64, 3.38]) band(p - 0.17, p + 0.17, y, y + 0.17, 0.69, white, 0.34);
+    band(p - 0.26, p + 0.26, 0, 0.64, 0.73, t.precast);
+  }
+  const door = face(mass, point(0, -1.2), point(w, -1.2));
+  door.band(x - 0.87, x + 0.87, 0, 3.64, 0.04, t.lintel);
+  panelDoor(mass, door, x, 0.57, 0.8, 3.1, 0.08, shutter);
+  lights(glass, door, x - 0.78, x + 0.78, 3.14, 3.52, 5, t.sky, 0);
+  for (let i = 0; i < 5; i++) {
+    band(x - 0.86, x + 0.86, i * 0.16, (i + 1) * 0.16, 0.68 - i * 0.29, t.precast, -1.2);
+  }
+  band(-0.05, w + 0.05, 3.54, 3.83, 0.76, t.lintel, -0.05);
+  pediment(mass, f, x, x + 0.11, 3.94, 0.49, 0.81, -0.06);
+  shutteredSash(glass, f, x, 4.85, 6.98, 0.04);
+  const radius = x + 0.2;
+  pediment(mass, f, x, radius, eave, 1.31, 0.26, -2.38);
+  for (const s of [-1, 1]) {
+    const edge = x + s * radius;
+    const slope = f.rect(Math.min(x, edge), Math.max(x, edge), 0.27, -2.39);
+    roofSheets(decks, slope, eave + 0.035, s < 0 ? 3 : 1, 0.59, 1.31 / radius);
+  }
+}
+
+// Painted horizontal siding between the square posts, with a continuous
+// head and sill tying the pairs of lights together around the corner.
+function porchWall(glass, f, count, bay = false) {
+  const upper = 4.95;
+  const { band, length: w } = f, pitch = w / count;
+  const siding = (base, top) => {
+    for (let y = base; y < top - 0.035; y += 0.19) {
+      band(0, w, y, Math.min(y + 0.176, top), 0.041, white);
+    }
+  };
+  siding(0.84, 1.49);
+  siding(3.13, upper - 0.83);
+  band(0, w, 0.73, 0.84, 0.09, t.lintel);
+  siding(upper - 0.75, upper);
+  band(-0.07, w + 0.07, upper - 0.83, upper - 0.67, 0.105, t.lintel);
+  band(0, w, upper - 0.05, upper + 0.05, 0.105, t.lintel);
+  for (let i = 0; i <= count; i++) {
+    const x = pitch * i;
+    band(x - 0.074, x + 0.074, 0.84, upper + 2.17, 0.087, t.lintel, -0.05);
+    if (i === count) break;
+    if (!bay || i > 0) dividedSash(glass, f, x + pitch / 2, 0.44, 1.49, 3.13, 0.047);
+    for (const k of [0.25, 0.75]) {
+      dividedSash(glass, f, x + pitch * k, pitch / 4 - 0.049, upper, upper + 2.07, 0.048);
+    }
+  }
+  band(-0.13, w + 0.13, upper + 2.07, upper + 2.26, 0.18, t.lintel, -0.17);
+}
+
+function kitchenWing(mass, bricks, glass, decks, ring) {
+  // The scene widens the service lane across the end of the OSM wing.
+  const lane = face(mass, ring[7], ring[8]);
+  const wing = face(mass, ring[7], lane.point(lane.length - 1.56));
+  const { band, rect, length: w } = wing, floor = 3.16;
+  const depth = face(mass, ring[8], ring[9]).length;
+  const end = face(mass, wing.point(w), wing.point(w, -depth));
+  const bays = 6, doorBay = 4, bayWidth = w / bays;
+  mass.block(rect(0, w - 0.33, -0.38, -depth), { top: floor, tone: t.recess, edges: false });
+  mass.block(rect(0, w, 0, -depth), { base: floor, top: 6.22, tone: t.paint[5], soffit: true, edges: false });
+  for (const f of [wing, end, face(mass, wing.point(w, -depth), wing.point(0, -depth))]) {
+    const n = f === end ? 3 : bays, pitch = f.length / n;
+    f.band(-0.08, f.length + 0.08, floor - 0.16, floor + 0.06, 0.086, t.lintel, -0.39);
+    f.band(-0.16, f.length + 0.16, 6.06, 6.26, 0.16, t.lintel, -0.18);
+    for (let i = 0; i <= n; i++) {
+      const x = pitch * i;
+      f.band(x - 0.074, x + 0.074, floor, 6.06, 0.087, white, -0.08);
+      if (f === wing || f === end) f.band(x - 0.065, x + 0.065, 0, 3.04, 0.069, white, -0.12);
+      if (i === n) break;
+      const mid = x + pitch / 2;
+      if (f === wing && i === doorBay) {
+        panelDoor(mass, f, mid, 0.485, floor, 5.73, 0.07, t.lintel);
+      } else {
+        dividedSash(glass, f, mid, 0.52, 4.13, 5.78, 0.038);
+        f.band(x + 0.074, x + pitch - 0.074, 4.02, 4.13, 0.092, white);
+      }
+      if (f !== wing && f !== end) continue;
+      f.band(x, x + pitch, 0.16, 2.99, -0.092, shutter, -0.42);
+      f.band(x, x + pitch, 0.97, 1.04, 0.01, white, -0.12);
+      if (f === wing && i % 2 === 0) {
+        bar(mass, f, x, 2.41, x + 0.46, 3.05, 0.095, 0.055, t.lintel);
+      }
+    }
+  }
+  gable(mass, bricks, decks, end, w, 6.22, 1.48, white, true, t.lintel);
+
+  // Leave a full turning space at the foot of the stair, inside the
+  // setback. The upper landing spans the door bay between the posts.
+  const head = doorBay * bayWidth, far = head + bayWidth;
+  const foot = 1.36, steps = 18, run = head - foot;
+  band(0, w, 0, 0.16, 0.14, t.paint[5], -0.38);
+  for (let i = 0; i < 3; i++) {
+    band(0.09, foot + 0.1, 0, 0.055, (i + 1) * 0.98, t.precast, i * 0.98 + 0.016);
+  }
+  band(head, far, floor - 0.17, floor, 1.44, t.lintel);
+  for (let i = 0; i < steps; i++) {
+    const y = (i + 1) * floor / steps;
+    band(foot + i * run / steps, foot + (i + 1) * run / steps, y - 0.17, y, 1.41, t.precast, 0.16);
+  }
+  for (const d of [0.23, 1.42]) {
+    for (const h of [0, 1]) bar(mass, wing, foot, h + 0.04, head, floor + h, h ? 0.08 : 0.17, d, white);
+    for (let i = 0; i <= steps * 2; i++) {
+      const fraction = i / (steps * 2), x = foot + run * fraction, y = floor * fraction;
+      band(x - 0.02, x + 0.02, y, y + 1.01, d, white, d - 0.045);
+    }
+  }
+  for (const x of [head, far]) band(x - 0.065, x + 0.065, 0, floor + 1.08, 1.44, white, 1.3);
+  const corner = wing.point(far, 1.39);
+  for (const f of [face(mass, wing.point(head, 1.39), corner), face(mass, corner, wing.point(far))]) {
+    f.band(0, f.length, floor + 0.93, floor + 1.02, 0.045, white, -0.045);
+    for (let i = 1; i < 11; i++) {
+      const x = i * f.length / 11;
+      f.band(x - 0.023, x + 0.023, floor, floor + 1, 0.023, t.lintel, -0.023);
+    }
+  }
+}
+
+export function yarmouthHouse(mass, bricks, glass, decks, ring) {
+  const side = face(mass, ring[5], ring[6]), { point } = side;
+  const width = face(mass, ring[6], ring[11]).length, run = 7.74, eave = 7.8;
+  const main = face(mass, ring[5], point(run));
+  const front = face(mass, point(0, -width), ring[5]);
+  const opposite = face(mass, point(run, -width), point(0, -width));
+  const door = face(mass, ring[2], ring[3]);
+  // Leave a deep pocket in the backing wall for the front landing.
+  const mid = width / 2;
+  mass.block([front.point(0.24, -0.24), front.point(mid - 1.12, -0.24),
+    front.point(mid - 1.12, -1.04), front.point(mid + 1.12, -1.04),
+    front.point(mid + 1.12, -0.24), front.point(width - 0.24, -0.24),
+    point(run, -0.24), point(run, -width + 0.24)], { top: eave, tone: white, edges: false });
+  for (const f of [main, opposite]) paintedWall(bricks, glass, f, [2.06, run - 2.06], eave);
+  for (const start of [0, width - 4.75]) {
+    const bay = face(mass, front.point(start), front.point(start + 4.75));
+    paintedWall(bricks, glass, bay, [2.375], eave);
+    rainLeader(mass, bay, start ? 4.56 : 0.19, eave, 0.29, t.cornice);
+  }
+  yarmouthEntry(mass, glass, decks, door, eave);
+  front.band(-0.15, width + 0.15, eave - 0.22, eave, 0.32, t.lintel, -0.24);
+  for (const x of [0.38, 1.73, 3.29, 4.41, width - 4.41, width - 3.29, width - 1.73, width - 0.38]) {
+    for (const offset of [-0.11, 0.11]) front.band(x + offset - 0.055, x + offset + 0.055, 7.29, 7.6, 0.27, white);
+  }
+  gable(mass, bricks, decks, main, width, eave, 2.65, white, true, t.lintel);
+  for (const f of [main, opposite]) {
+    shutteredSash(glass, f, run / 2, 8.13, 9.61, 0.05, 0.46);
+    for (const x of [2.34, run - 2.34]) {
+      f.band(x - 0.34, x + 0.34, 8.36, 11.07, -0.28, white, -1.02);
+      f.band(x - 0.41, x + 0.41, 10.84, 10.96, -0.21, t.lintel, -1.09);
+      f.band(x - 0.37, x + 0.37, 11.07, 11.16, -0.25, t.slate, -1.05);
+    }
+  }
+
+  // A single small dormer rises out of the rear slope above the porch.
+  const dormer = face(mass, point(run - 0.69, -3.22), point(run - 0.69, -4.68));
+  dormer.band(0, dormer.length, 8.23, 9.76, 0, t.slate, -2.14);
+  dormer.band(0, dormer.length, 8.23, 9.76, 0.062, white);
+  dividedSash(glass, dormer, dormer.length / 2, 0.52, 8.36, 9.68, 0.078);
+  gable(mass, bricks, decks, dormer, 2.14, 9.76, 0.42, white, false, t.lintel);
+
+  const porch = [point(run), ring[6], ring[11], point(run, -width)];
+  mass.block(porch, { top: 7.1, tone: t.paint[5], edges: false });
+  roofSheets(decks, porch, 7.12, 0);
+  const street = face(mass, porch[0], porch[1]);
+  porchWall(glass, street, 3, true);
+  // Canted ground-floor bay below the first pair of porch windows.
+  const bay = [street.point(-0.66), street.point(-0.19, 0.54),
+    street.point(0.83, 0.54), street.point(1.3)];
+  mass.block(bay, { top: 3.85, tone: white, roof: t.slate, edges: false });
+  for (let i = 0; i < 3; i++) {
+    const f = face(mass, bay[i], bay[i + 1]);
+    dividedSash(glass, f, f.length / 2, f.length / 2 - 0.074, 1.36, 3.25, 0.027);
+    f.band(-0.03, f.length + 0.03, 3.69, 3.85, 0.094, t.lintel);
+    f.band(-0.03, f.length + 0.03, 0.71, 0.85, 0.081, t.lintel);
+  }
+  porchWall(glass, face(mass, porch[2], porch[3]), 3);
+  porchWall(glass, face(mass, ring[6], ring[7]), 1);
+  porchWall(glass, face(mass, ring[10], ring[11]), 2);
+  rainLeader(mass, side, side.length - 0.08, 7.12, 0.18, t.bronze);
+  kitchenWing(mass, bricks, glass, decks, ring);
 }
