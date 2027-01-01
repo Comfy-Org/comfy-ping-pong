@@ -47,7 +47,7 @@ function treeFoot(mass, shadows, at, size) {
   shadows.disc(at[0], STREET, at[1], 0.23 * size, 0.48 * size, 0.46, 24, 0.064);
 }
 
-// The two lawns in the register photographs are different shapes.
+// The lawns in the register photographs are different shapes.
 // Cut the garden side back for the diagonal walk to the visitor centre.
 // Offset the kerbstones *into* each bed, keeping the brick flush outside.
 function garden({ point, grass, mass, borders, shrubs, trees, shadows }, outline, tree, size, id, groups) {
@@ -78,20 +78,53 @@ function garden({ point, grass, mass, borders, shrubs, trees, shadows }, outline
   }
   // The clipped shrubs have a clear stem below the skirt. Let the
   // lawn show between them, with the flowers resting on the crown.
-  for (const [a, b, c, d, n] of groups) {
+  for (const [a, b, c, d, n, height = 1] of groups) {
     for (let i = 0; i < n; i++) {
       const t = i / (n - 1);
       const [x, z] = point(a + (c - a) * t, b + (d - b) * t);
-      const h = 0.313 + 0.04 * Math.sin(x * 2.7 + z);
+      const h = height * (0.313 + 0.04 * Math.sin(x * 2.7 + z));
       const centre = h + 0.065 + 0.035 * Math.sin(z * 3.1);
       for (const side of [-1, 1]) {
         const fork = [x + side * 0.144 * Math.cos(x), z + side * 0.144 * Math.sin(x)];
         mass.loft(circle([x, z], 0.047, 5), circle(fork, 0.025, 5), 0, 0.24, FRONTAGE.bronze);
       }
       shrubs.add(new IcosahedronGeometry(1, 1).scale(0.59, h, 0.56), x, STREET + centre, z, z);
-      if ((i + id) % 7 < 3) azaleas(mass, x, z, centre, h, i + a);
+      if ((i + Math.abs(id)) % 7 < 3) azaleas(mass, x, z, centre, h, i + a);
       shadows.disc(x, STREET, z, 0.28, 0.62, 0.57);
     }
+  }
+}
+
+// The aerial shows two overlapping crowns between the visitor wing
+// and the diagonal. Estimate the beds below them, stepping the second
+// one towards Bank to keep an open crossing between the lawns.
+function visitorGarden(beds, clay, middle, fork) {
+  const { point, borders } = beds;
+  garden(beds, [[-3.6, 9.5], [2.9, 9.5], [6.28, 12.34], [6.28, 17.08],
+    [4.24, 19.11], [-2.28, 19.11], [-3.6, 17.79]],
+    [1.42, 14.67], 1.23, -76591, [
+      [-2.54, 10.57, 2.39, 10.57, 8, 1.36], [3.02, 10.91, 5.18, 12.76, 5],
+      [5.18, 13.42, 5.18, 16.49, 6], [-2.52, 16.63, -2.52, 13.78, 5, 1.48],
+      [-1.47, 18.04, 1.18, 18.04, 5],
+    ]);
+  garden(beds, [[-2.95, 22.48], [5.48, 22.48], [8.57, 25.08],
+    [8.57, 30.29], [-1.31, 32.21], [-2.95, 30.57]],
+    [2.95, 26.95], 1.16, -76590, [
+      [-1.85, 24.23, -1.85, 30.06, 9, 1.35], [-0.61, 30.92, 4.1, 30, 8],
+      [7.46, 29.31, 7.46, 25.62, 6, 1.45], [6.92, 25.26, 4.94, 23.57, 5],
+    ]);
+
+  // Cut the cross path and both its headers to the same edge of
+  // the diagonal. Measure its slope in the stair's local frame.
+  const [x, z] = point(middle, 15.8), [u, v] = point(middle + 1, 15.8);
+  const dx = fork[0] - x, dz = fork[1] - z;
+  const along = dx * (u - x) + dz * (v - z);
+  const out = dx * (v - z) - dz * (u - x);
+  const start = d => point(-4, d);
+  const end = d => point(middle + ((d - 15.8) * along - 1.6 * Math.hypot(dx, dz)) / out, d);
+  clay.shape([start(19.54), end(19.54), end(22.06), start(22.06)]);
+  for (const edge of [t => 19.54 + t, t => 22.06 - t]) {
+    borders.push({ stations: [t => start(edge(t)), t => end(edge(t))], width: 0 });
   }
 }
 
@@ -155,7 +188,8 @@ export function memorialCourt(plan, { borders, downtown, landings, grass, brick,
   brick.shape([[22.96, 636.21], [15.85, 618.89], [30.7, 609.01], m[0], m[1],
     [66.7, 618.54], [78.49, 616.07], hall[4], hall[3], point(0, -3.3),
     point(-3.6, -3.3), point(-3.6, -23.7), point(-9, -23.7), point(-9, 8.5),
-    point(-7.55, 8.7), point(-7.55, 27.6), [45.6, 638.1], [36.2, 637.3]]);
+    point(-7.55, 8.7), point(-7.55, 38.24), path(611704392).at(-3),
+    [45.6, 638.1], [36.2, 637.3]]);
   grass.shape([[20.64, 619.48], [25.84, 617.3], [29.18, 625.81],
     [32.01, 629.47], [24.98, 631.16]]);
   const street = plan.roads.find(r => r.id === 1493526844);
@@ -239,17 +273,19 @@ export function memorialCourt(plan, { borders, downtown, landings, grass, brick,
   garden(beds, [[-5.63, -0.83], [-0.42, -0.83], [-0.42, 2.34], [6.5, 2.34],
     [6.5, 5.72], [5.7, 5.72], [4.2, 4.6], [-4.95, 4.6], [-5.63, 3.92]],
     [2.72, 3.46], 0.95, 407402659, [
-      [-4.56, 0.06, -1.31, 0.06, 7], [-4.61, 0.66, -4.61, 3.3, 5],
+      [-4.56, 0.06, -1.31, 0.06, 7, 1.62], [-4.61, 0.66, -4.61, 3.3, 5, 1.36],
       [-4.13, 3.58, 1.48, 3.58, 10], [3.8, 3.25, 5.51, 3.25, 4],
     ]);
   // Low planting against the exposed end of the steps. Leave the
   // avenue walk and the stone apron at their full mapped widths.
   garden(beds, [[20.04, -3.07], [21.62, -3.07], [21.62, 1.82], [20.04, 1.82]],
-    null, 0, 407402659, [[20.83, -2.31, 20.83, 1.05, 7]]);
+    null, 0, 407402659, [[20.83, -2.31, 20.83, 1.05, 7, 1.42]]);
   garden(beds, [[13.26, 2.35], [19.99, 2.35], [20.89, 3.25], [20.89, 8.1],
     [19.3, 9.69], [14.54, 9.69], [13.26, 8.41]],
     [17.31, 5.85], 1.14, 407402660, [
       [14.25, 3.38, 19.68, 3.38, 9], [19.88, 4.1, 19.88, 7.55, 7],
       [18.97, 8.58, 15.05, 8.58, 8], [14.32, 7.92, 14.32, 6.4, 4],
     ]);
+  walk([point(-5.56, 9.5), point(-5.56, 36.55)], 3.12);
+  visitorGarden(beds, clay, middle, fork);
 }

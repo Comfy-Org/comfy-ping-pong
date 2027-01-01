@@ -39,7 +39,7 @@ function flag(mass, [x, z], top) {
   }
 }
 
-// The register's oblique views show a deep colonnade, with paired
+// The register's oblique views show a deep colonnade, with narrow
 // shutter leaves below blind panels. Separate the shafts from the
 // screens so that the sun can reach between them.
 export function cupola(mass, centre, eaves, phase = 0) {
@@ -49,16 +49,20 @@ export function cupola(mass, centre, eaves, phase = 0) {
   const drum = (radius, base, top, tone, sides = 16) => mass.block(ring(radius, sides), {
     base, top, tone, roof: tone, soffit: true, edges: false,
   });
-  drum(4.92, eaves, 16.6, stone);
-  drum(5.06, 16.6, 16.85, granite);
-  drum(5.13, 16.85, 17.02, lintel);
-  drum(4.87, 17.02, 17.23, stone);
   // The white peristyle stands clear of a cooler, shaded cylinder.
   // Keep the louvre backs dark even when this side faces the sun.
   const enamel = new Color(FRONTAGE.exchangeStone).lerp(new Color(lintel), 0.3);
-  const shutters = new Color(silver).lerp(new Color(roofs[1]), 0.32);
+  const shutters = new Color(silver).lerp(new Color(roofs[1]), 0.21);
+  const shade = new Color(silver).lerp(new Color(slate), 0.45);
+  // Metal flashing steps out over the standing seams of both gables.
+  drum(4.92, eaves, 16.55, silver);
+  drum(4.99, 16.55, 16.66, shade);
+  mass.loft(ring(4.99), ring(5.13), 16.66, 16.85, silver);
+  drum(5.13, 16.85, 17.02, enamel);
+  mass.loft(ring(5.13), ring(4.98), 17.02, 17.12, silver);
+  drum(4.98, 17.12, 17.23, enamel);
   const lantern = ring(4.02);
-  mass.block(lantern, { base: 17.23, top: 21.59, tone: granite, edges: false });
+  mass.block(lantern, { base: 17.23, top: 21.59, tone: shade, edges: false });
   around(mass, lantern, ({ length: w, band, panel, point }) => {
     // Recess the blades between the stiles. A two-point section gives
     // each sloping louvre an underside visible from the steps.
@@ -69,12 +73,17 @@ export function cupola(mass, centre, eaves, phase = 0) {
       const y = 17.455 + j * 0.114;
       mass.loft(lip, back, y, y + 0.103, shutters);
     }
-    for (const x of [0.08, w / 2, w - 0.08]) band(x - 0.041, x + 0.041, 17.4, 20.26, 0.147, lintel);
-    for (const y of [17.36, 18.78, 20.18]) band(0, w, y, y + 0.105, 0.161, lintel);
-    band(0, w, 20.285, 20.39, 0.191, stone);
-    panel(0.13, w - 0.13, 20.47, 21.31, roofs[1], 0.033);
-    band(0.18, w - 0.18, 20.5, 21.25, 0.091, stone);
-    band(0, w, 21.34, 21.46, 0.168, lintel);
+    for (let j = 0; j <= 3; j++) {
+      const x = 0.08 + j * (w - 0.16) / 3;
+      band(x - 0.035, x + 0.035, 17.4, 20.26, 0.147, enamel);
+    }
+    for (const y of [17.36, 18.78, 20.18]) band(0, w, y, y + 0.105, 0.161, enamel);
+    band(0, w, 20.285, 20.42, 0.191, enamel);
+    // Return the frame around a recessed field under the eaves.
+    for (const x of [0.06, w - 0.17]) band(x, x + 0.11, 20.42, 21.34, 0.122, silver);
+    for (const y of [20.42, 21.22]) band(0.17, w - 0.17, y, y + 0.12, 0.122, silver);
+    panel(0.17, w - 0.17, 20.54, 21.22, silver, 0.037, shade);
+    band(0, w, 21.34, 21.46, 0.168, enamel);
   });
   for (const [i, p] of ring(4.61).entries()) {
     const rim = r => circle(p, r, 16);
@@ -93,16 +102,25 @@ export function cupola(mass, centre, eaves, phase = 0) {
   // heads. The two narrower steps above it rake back to the skirt.
   drum(4.99, 21.59, 21.76, enamel);
   drum(5.06, 21.76, 21.83, silver);
-  drum(4.96, 21.83, 21.96, roofs[1]);
+  drum(4.96, 21.83, 21.96, shade);
   mass.loft(ring(4.96), ring(5.19), 21.96, 22.11, silver);
   drum(5.27, 22.11, 22.22, enamel);
   mass.loft(ring(5.27), ring(5.03), 22.22, 22.32, silver);
-  drum(5.03, 22.32, 22.45, roofs[1]);
-  drum(5.1, 22.45, 22.54, enamel);
-  mass.loft(ring(5.1), ring(4.96), 22.54, 22.62, silver);
-  drum(4.96, 22.62, 22.94, enamel);
-  drum(5.01, 22.94, 23.02, silver);
-  drum(4.92, 23.02, 23.13, roofs[1]);
+  // One long raised panel per facet, with a shadow line behind the
+  // folded ends. Keep the corners clear for the feet of the ribs.
+  drum(4.95, 22.32, 22.43, shade);
+  drum(5.09, 22.43, 22.52, enamel);
+  mass.loft(ring(5.09), ring(4.92), 22.52, 22.59, silver);
+  drum(4.92, 22.59, 22.99, silver);
+  around(mass, ring(4.92), ({ length: w, rect }) => {
+    const fold = (inset, projection) => rect(inset, w - inset, projection, -0.01);
+    const field = fold(0.23, 0.108), edge = fold(0.17, 0.044);
+    mass.loft(edge, field, 22.61, 22.67, silver, { soffit: true });
+    mass.loft(field, field, 22.67, 22.91, enamel);
+    mass.loft(field, edge, 22.91, 22.97, enamel, { cap: true });
+  });
+  drum(5.04, 22.99, 23.07, enamel);
+  drum(4.92, 23.07, 23.13, shade);
   mass.loft(ring(4.98), ring(4.85), 23.13, 23.29, enamel, { cap: true, soffit: true });
 
   // The seams and their shell use identical latitudes and meet at
@@ -130,8 +148,10 @@ export function cupola(mass, centre, eaves, phase = 0) {
     const u = Math.cos(angle), v = Math.sin(angle);
     const at = (r, d) => [centre[0] + u * r - v * d, centre[1] + v * r + u * d];
     course(a => {
-      const r = radius(a), half = 0.027 + 0.047 * Math.cos(a);
-      return [at(r + 0.104, -half * 0.48), at(r + 0.104, half * 0.48),
+      const foot = a === 0 ? 1 : 0;
+      const r = radius(a), half = 0.027 + 0.047 * Math.cos(a) + 0.078 * foot;
+      const fold = r + 0.104 + 0.016 * foot;
+      return [at(fold, -half * 0.48), at(fold, half * 0.48),
         at(r - 0.018, half), at(r - 0.018, -half)];
     }, silver);
   }

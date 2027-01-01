@@ -11,7 +11,8 @@ const { cornice, lintel, precast, silver, slate, bronze, windows, recess, statio
 // The pale rendered walls read cooler than the stone dressings and
 // the warm shafts under the portico, even in direct afternoon light.
 const [stone, granite, render] = TONES.commercial;
-const stucco = new Color(render).lerp(new Color(FRONTAGE.exchangeStone), 0.52);
+const stucco = new Color(render).lerp(new Color(FRONTAGE.exchangeStone), 0.78);
+const ashlar = new Color(granite).lerp(new Color(FRONTAGE.exchangeStone), 0.53);
 const landing = 1.26, beam = 11.46, eaves = 13.46;
 const end = 21.7;
 const hallPeak = 16.5, porchPeak = 16.55, ridgeDepth = 13.52;
@@ -226,7 +227,7 @@ function elevations(mass, glass, hall, center, columnPitch) {
         const over = d - 0.19;
         band(a - over, b + over, base, top, d, tone);
       };
-      band(a, b, landing, 10.92, 0.19, granite);
+      band(a, b, landing, 10.92, 0.19, ashlar);
       moulding(landing, 1.59, 0.222, granite);
       moulding(1.59, 1.656, 0.246, lintel);
       for (const y of beds) panel(a, b, y, y + 0.016, cornice, 0.2);
@@ -264,10 +265,10 @@ function corniceCourses(mass, outline) {
   const course = (base, top, depth, tone) =>
     mass.block(outline(depth), { base, top, tone, soffit: true, edges: false });
   course(beam, 11.53, 0.042, lintel);
-  course(11.53, 11.94, 0, stone);
+  course(11.53, 11.94, 0, ashlar);
   course(11.94, 12.03, 0.05, cornice);
   course(12.03, 12.17, 0.08, lintel);
-  course(12.17, 12.92, 0, stone);
+  course(12.17, 12.92, 0, ashlar);
   course(12.92, 12.987, 0.035, roofs[1]);
   course(12.987, 13.048, 0.075, cornice);
   // The projecting corona sits above a dark undercut. Return the
