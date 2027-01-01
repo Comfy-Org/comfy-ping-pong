@@ -6,8 +6,7 @@ import { Fade } from './Fade.js';
 /**
  * A city's public interiors: the lobbies and concourses you can walk into off its street.
  *
- * One of these stands beside a street (the game's 'lobby' world: world/Lobby.js in San Francisco,
- * cities/norfolk/Ground.js in Norfolk, whatever a later city puts up) and is given the city's list
+ * One manager stands beside the street and receives the city's list
  * (define.js). For each interior on it:
  *
  *   outside   a mark on the ground at each of its doors, and F there to go in
@@ -49,8 +48,7 @@ import { Fade } from './Fade.js';
  * { id, portal }; and Explore's own 'zoneEnter' with the interior's zone, as for any place walked into.
  *
  * Not done yet: it's the walker at this keyboard that goes in. Someone else in the room who goes in
- * is drawn where they are, but at the street's height and not the interior's floor (Norfolk, the
- * first city with an interior, is walked alone).
+ * is drawn at street height even inside.
  */
 
 /** How long the picture takes to go dark at a door, and to come back (s). */

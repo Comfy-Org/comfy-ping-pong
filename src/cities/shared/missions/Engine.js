@@ -4,7 +4,7 @@
  * it says what's happened (on: 'found', 'step', 'lapse', 'open', 'clue', 'milestone', 'complete'), and keeps
  * what's been found for the next visit (store.js).
  *
- *   const engine = new Engine(definePack(pack), { store: localStore('norfolk') });
+ *   const engine = new Engine(definePack(pack), { store: localStore(pack.city) });
  *   engine.on('found', ({ entry, tally }) => …);
  *   engine.update(dt, { x, z, speed, zone, lookX, lookZ, built: (chunk) => true });   // every so often
  *   engine.spots();        // where F does something just now: [{ key, label, x, z, r }]

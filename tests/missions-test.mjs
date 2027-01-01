@@ -2333,13 +2333,13 @@ if (only.includes('sf') || only.includes('adapter')) {
   }
   if (only.includes('adapter') && got) {
     // The dev server serves the module's own files; a build has only its chunks, and this part is left out.
-    const dev = await page.evaluate(() => fetch('/src/cities/shared/missions/packs/sf.js').then((r) => r.ok && /javascript/.test(r.headers.get('content-type') ?? ''), () => false));
+    const dev = await page.evaluate(() => fetch('/src/cities/sf/missions.js').then((r) => r.ok && /javascript/.test(r.headers.get('content-type') ?? ''), () => false));
     if (!dev) console.log('SKIP [adapter] needs the dev server (a build doesn’t serve the pack that isn’t switched on)');
     else {
       const made = await page.evaluate(async () => {
         const { attach } = await import('/src/cities/shared/missions/index.js');
-        // What `missions: () => import('../shared/missions/packs/sf.js')` in cities/sf/index.js would have boot.js do.
-        const m = await attach(game, { pack: () => import('/src/cities/shared/missions/packs/sf.js'), grace: 0.5 });
+        // What `missions: () => import('./missions.js')` in cities/sf/index.js would have boot.js do.
+        const m = await attach(game, { pack: () => import('/src/cities/sf/missions.js'), grace: 0.5 });
         await new Promise((r) => setTimeout(r, 1500));
         return { city: m.state.city, total: m.state.tally.total, live: m.state.live, shown: m.state.hud?.shown, count: m.state.hud?.count };
       });

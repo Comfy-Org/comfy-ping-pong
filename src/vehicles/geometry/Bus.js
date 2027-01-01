@@ -7,6 +7,7 @@ import { deform } from './Shell.js';
 import { AMBER, REVERSE, STOP, TAIL, lampGeometry } from './Lamps.js';
 import { wingMirrors } from './Mirrors.js';
 import { wheelFar, wheelGeo } from './Wheels.js';
+import { openSide, vestibule } from './Boarding.js';
 import { hull } from './Hull.js';
 
 // ------------------------------------------------------------------ the bus
@@ -215,7 +216,7 @@ function roofUnit({ w, h, d, z, lean, rake: [nose, tail] }, y) {
  * no sweep): a box across it stays straight when the body is bent, and cutting one up bought
  * nothing but triangles.
  */
-export function buildBus(k, level = 0) {
+export function buildBus(k, level = 0, band = BUS_TRIM, boarding = false) {
   const { L, W, H } = k;
   const [zf, zr] = axles(k);
   const F = L / 2, B = -L / 2;
@@ -236,7 +237,9 @@ export function buildBus(k, level = 0) {
     [B + 0.05, H - 0.08],
     [B, H - 0.4],
   ];
-  const body = [extrudeProfile(densify(lower, far ? 2.5 : 0.4), W, far ? 0 : 0.12)];
+  const profile = densify(lower, far ? 2.5 : 0.4);
+  const body = [extrudeProfile(profile, W, far ? 0 : 0.12)];
+  const leaves = near && boarding ? [] : null, entries = [];
   // On the roof: the batteries' housing, and ahead of it the air conditioning. (What is on them
   // is further down, with the rest of the trim.)
   const units = roofUnits(k), battery = roofUnit(units.battery, H), cooler = roofUnit(units.cooler, H);
@@ -249,7 +252,7 @@ export function buildBus(k, level = 0) {
   const lights = [];
   const stops = [];
   const plus = [], minus = [];
-  const band = BUS_TRIM, dark = '#17181a', seam = '#0e0f10', alloy = '#2a2d30';
+  const dark = '#17181a', seam = '#0e0f10', alloy = '#2a2d30';
 
   // The window band, front door to the engine bay. The glass is bonded on, and the posts and
   // rails between the panes stand a little proud of it.
@@ -283,11 +286,20 @@ export function buildBus(k, level = 0) {
       if (z1 - z0 > 0.5) fine.push(block(0.014, 0.03, z1 - z0, s * (x + proud + 0.007), y1 - 0.36, (z0 + z1) / 2, alloy));
     }
   }
+  const bottom = k.clr + .1, top = y1 + .05, head = top - .07, floor = bottom + .015;
+  if (leaves) body.push(openSide(body[0], profile, .12, x, doors, floor, head));
   for (const [z0, z1] of doors) {
     // Door: a black frame, two glazed leaves that meet on a rubber seal, a plain kick panel under each.
     const mid = (z0 + z1) / 2;
     const post = (a, b, lo, hi, lift, color) => tint(sidePanel([[a, lo], [b, lo], [b, hi], [a, hi]], x + lift, 1), color);
-    const bottom = k.clr + 0.1, top = y1 + 0.05, head = top - 0.07;
+    if (leaves) {
+      entries.push(vestibule(k, trim, leaves, z0, z1, floor, head, band));
+      // High repeaters remain visible from the pavement when the
+      // doors are tucked inside and the bus is about to merge.
+      trim.push(block(.065, .136, .32, x, head + .19, mid, alloy));
+      plus.push(block(.044, .074, .246, x + .032, head + .19, mid, AMBER));
+      continue;
+    }
     // (The seal stops under the head of the frame. It ran up over it, in the same plane.)
     (far ? bulk : trim).push(post(z0 - DOOR_FRAME, z1 + DOOR_FRAME, head, top, frame + 0.004, seam), post(z0 - DOOR_FRAME, z0 + 0.04, bottom, top, frame + 0.004, seam),
       post(z1 - 0.04, z1 + DOOR_FRAME, bottom, top, frame + 0.004, seam), post(mid - 0.02, mid + 0.02, bottom, head, frame + 0.004, '#050506'));
@@ -399,6 +411,7 @@ export function buildBus(k, level = 0) {
     }
     // Side markers: amber along the flank, red at the tail. The foremost flashes with the turn signal.
     for (const z of [B + .45, zr + .85, zf - .85, F - .35]) {
+      if (leaves && s > 0 && z > F - 1) continue; // keep the doorway clear
       const lamp = block(.025, .052, .14, s * (x + .014 + proud), .69, z, z < B + 1 ? '#a8101a' : z > F - 1 ? AMBER : '#ff9b2e');
       (z > F - 1 ? (s > 0 ? plus : minus) : lights).push(lamp);
     }
@@ -445,6 +458,20 @@ export function buildBus(k, level = 0) {
   for (const yy of [0.52, 0.72]) trim.push(block(1.5, 0.04, 0.05, 0, yy, bx, '#2b2d30'));
   for (const xx of [-0.7, 0.7]) trim.push(block(0.04, 0.5, 0.05, xx, 0.62, bx - 0.02, '#2b2d30'));
   trim.push(block(0.06, 0.55, 0.06, 0, 0.75, bx + 0.04, '#3a3c3f'));
+
+  if (leaves) {
+    // Folded wheel cradles, spring arms and the release handle.
+    for (const s of [-1, 1]) {
+      trim.push(block(.12, .15, .2, s * .47, .45, bx - .052, alloy),
+        bar([s * .1, .54, bx + .06], [s * .61, .87, bx + .06], .033, .034, alloy),
+        block(.13, .055, .06, s * .62, .87, bx + .06, '#c9ccce'));
+      for (const h of [.52, .72]) {
+        trim.push(block(.38, .026, .074, s * .49, h - .053, bx + .026, alloy));
+        for (const xx of [.31, .67]) trim.push(block(.027, .13, .065, s * xx, h, bx + .03, alloy));
+      }
+    }
+    trim.push(block(.25, .057, .08, 0, 1.019, bx + .04, '#ffb347'));
+  }
 
   // Head and tail lamps: round, in pairs at the front and in a column of three at each rear corner.
   const round = (r, depth, xx, yy, zz, color, facing, sides = 16) =>
@@ -502,7 +529,7 @@ export function buildBus(k, level = 0) {
 
   const parts = { body: merge(body), glass: merge(glass), trim: merge([...trim, ...(near ? fine : [])]) };
   for (const key in parts) deform(parts[key], k);
-  const lit = lampGeometry({ fixed: lights, stops, plus, minus }, k);
+  const lit = lampGeometry({ fixed: lights, stops, plus, minus, entries }, k);
   if (!near) {
     const still = wheelAt.map(([xx, zz, dual]) => wheelFar(k.r, k.tw, 'truck', { dual }).rotateY(xx < 0 ? Math.PI : 0).translate(xx, k.r, zz));
     parts.trim = merge([parts.trim, ...still]);
@@ -512,6 +539,7 @@ export function buildBus(k, level = 0) {
   return {
     ...parts,
     ...lit,
+    leaves,
     shadow: vehicleShadowGeometry(k),
     wheel: wheelGeo(k.r, k.tw, 'truck'),
     wheelDual: wheelGeo(k.r, k.tw, 'truck', { dual: true }),

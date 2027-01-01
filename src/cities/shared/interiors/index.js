@@ -36,9 +36,7 @@
  *      over any outline, flush or proud (`plate`), and shapes.js says what's on it (`within`).
  *
  * That's all. Nothing in the city's street is edited: the marks at the doors, the F at each of
- * them, the fetching and the letting go are done from here, given the list. San Francisco and
- * Norfolk are the same to it (their streets answer the same few things: world/Lobby.js,
- * cities/norfolk/Ground.js), and a city without the line has no interiors and fetches none of this.
+ * them, the fetching and the letting go are done here. A city without the line fetches nothing.
  *
  * WHAT HAPPENS
  *

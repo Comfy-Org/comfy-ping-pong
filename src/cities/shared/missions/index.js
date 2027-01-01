@@ -11,11 +11,10 @@
  *   effects.js    what a find does besides its toast (a sound, confetti, a dance)
  *   Missions.js   the Engine put to work in the game: the walker, Explore's F spots, the HUD
  *   Hud.js        the count in the corner, the toast, the list (missions.css)
- *   packs/        the packs: norfolk.js is Norfolk's; sf.js is a start on San Francisco's
  *
  * A city has them by saying so in its manifest (cities/<id>/index.js), as it says everything else:
  *
- *   missions: () => import('../shared/missions/packs/norfolk.js'),
+ *   missions: () => import('./missions.js'),
  *
  * and boot.js calls attach() once there's a game. A city that says nothing has nothing: none of
  * this is fetched for it. The module the manifest names exports `pack` (the data), and may export

@@ -7,8 +7,7 @@
  *
  *   interiors: () => import('./interiors/index.js'),    // → { interiors: [defineInterior({ … }), …] }
  *
- * A city without that line has none, and nothing is fetched or done for it: San Francisco's path
- * through the code is the one it always took, until San Francisco adds the line.
+ * A city without that line fetches nothing.
  *
  * Resolves with the manager (Interiors.js), which is also `explore.interiors` from then on; or
  * null, where there's nothing to open.

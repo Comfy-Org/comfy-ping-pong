@@ -13,7 +13,7 @@
  *            people set off only while that light is red (Crowd.js)
  *
  * Every stretch between two points is an edge, straight, and every point a node. Lines that share a
- * point are joined there, as OpenStreetMap's are, and a city that draws its own (San Francisco) only
+ * point are joined there, as OpenStreetMap's are, and a city that draws its own only
  * has to end one line where the next begins.
  *
  * Nothing here needs three.js, or a browser.

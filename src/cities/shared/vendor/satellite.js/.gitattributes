@@ -1,0 +1,3 @@
+# Preserve upstream satellite.js bytes, including license line endings.
+LICENSE.md -text -whitespace
+dist/** -text -whitespace

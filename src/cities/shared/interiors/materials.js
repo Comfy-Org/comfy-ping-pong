@@ -7,12 +7,10 @@ import { standard, basic } from '../../../world/Materials.js';
  * read-only, and never disposed of), so two lobbies carpeted alike are one material between them.
  *
  * Where a surface is already in a city's palette its exact numbers are used here, and it's then
- * the very same object: `brass()` is Norfolk's satinMetal(), `walnut()` its walnut(), `stone()` its
- * concreteDeep(). A colour one step off would be a second material for the same stuff.
+ * the same object. A colour one step off would be a second material for the same surface.
  *
  * There's no lamp in an interior (a light more or less changes every shader in the scene: the
- * frame it came on would stall). What's lit from within glows a little of itself instead, as the
- * walnut behind Chrysler Hall's glass already does, and the sun through the windows does the rest.
+ * frame it came on would stall). Luminous surfaces use emissive colour.
  *
  * Pictures are drawn here, on a canvas, and nowhere else: no photographs, nothing fetched.
  */
@@ -112,27 +110,27 @@ export function terrazzo() {
 
 /** Painted plaster: ceilings, soffits and the walls that close a lobby off from the rest of its building. */
 export const plaster = () => standard({ color: '#efe7d8', roughness: 0.95, emissive: '#3a342b' });
-/** Oiled walnut joinery: bench plinths, desks, panelling. (Norfolk's walnut(), to the number.) */
+/** Oiled walnut joinery: bench plinths, desks, panelling. */
 export const walnut = () => standard({ color: '#874f38', roughness: 0.75, emissive: '#482517' });
 /** Darker leaves for doors that stay shut. */
 export const doorLeaf = () => standard({ color: '#4a2c20', roughness: 0.62, emissive: '#170d09' });
-/** Satin brass: rails, door pulls, the posts of a rope line. (Norfolk's satinMetal().) */
+/** Satin brass: rails, door pulls, the posts of a rope line. */
 export const brass = () => standard({ color: '#ceb993', roughness: 0.36, metalness: 0.24 });
-/** Bronze sections round a door. (Norfolk's bronze().) */
+/** Bronze sections round a door. */
 export const bronze = () => standard({ color: '#8a7152', roughness: 0.46, metalness: 0.25 });
-/** Dark painted metal: balustrades and handrails. (Norfolk's galleryMetal(), which Chrysler Hall's own stair rails are.) */
+/** Dark painted metal: balustrades and handrails. */
 export const ironwork = () => standard({ color: '#26323c', roughness: 0.46, metalness: 0.25 });
 /** Bench cushions, in dark green velvet. */
 export const upholstery = () => standard({ color: '#31503f', roughness: 0.92, emissive: '#0c1710' });
 /** The rope of a rope line. */
 export const velvet = () => standard({ color: '#8c1f2b', roughness: 0.95, emissive: '#22080b' });
-/** Cast stone planters and plinths. (Norfolk's concreteDeep().) */
+/** Cast stone planters and plinths. */
 export const stone = () => standard({ color: '#cfc9bb', roughness: 0.9 });
-/** A honed top on a counter or a planter's rim. (Norfolk's coping().) */
+/** A honed top on a counter or a planter's rim. */
 export const honed = () => standard({ color: '#f1ede3', roughness: 0.8 });
 /** Soil, in a planter. */
 export const soil = () => standard({ color: '#3c3128', roughness: 1 });
-/** Clipped evergreen planting. (Norfolk's planting().) */
+/** Clipped evergreen planting. */
 export const foliage = () => standard({ color: '#607747', roughness: 1 });
-/** A lamp's face: downlights, a light slot over a door. Unlit, so it's as bright in shade as in sun. (Norfolk's foyerLight().) */
+/** A lamp's face: downlights, a light slot over a door. Unlit, so it's as bright in shade as in sun. */
 export const lamp = () => basic({ color: '#ffe8a6' });

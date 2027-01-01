@@ -4,7 +4,7 @@
  * can take a pack at its word.
  *
  *   {
- *     city: 'norfolk',                  the city it's for (cities/index.js: the manifest's id)
+ *     city: 'example',                  the city it's for (cities/index.js: the manifest's id)
  *     title: 'Downtown finds',          what the list of them is headed (optional)
  *     done: 'one line',                 what's said when every one of them is found (optional): a
  *                                       toast then, and the list's own first line from then on
@@ -18,7 +18,7 @@
  *   egg         something hidden: nothing says it's there (unless the pack gives it a `hint`).
  *   mission     something to do, in steps: its name and its steps are in the list from the start.
  *
- *   { id: 'great-dome', kind: 'discovery', title: 'The Great Dome', note: 'one line about it',
+ *   { id: 'garden', kind: 'discovery', title: 'The Garden', note: 'one line about it',
  *     hint: 'said in the list before it is found', trigger: { … },
  *     after: ['another-id'],     not live until those are found (optional)
  *     chunk: 'arena',            not live until that piece of the city is built (optional:
@@ -54,7 +54,7 @@
  *                                                         what's looked at, wherever it is: it needn't
  *                                                         be anywhere a walker can get to
  *   { type: 'area', box: [minX, minZ, maxX, maxZ] }       inside a rectangle (dwell, still, facing as above)
- *   { type: 'zone', id: 'scope-plaza' }                   in one of the street's named zones (zoneAt); and with
+ *   { type: 'zone', id: 'garden-square' }                   in one of the street's named zones (zoneAt); and with
  *        at: [x, z], r: 8                                 somewhere in it to make for, when the way to it is shown
  *                                                         (it's found anywhere in the zone, all the same)
  *   { type: 'interact', at: [x, z], r: 1.4, label: '…' }  F, at a spot the game prompts for
@@ -150,7 +150,7 @@ function read(raw) {
 function entry(e, where, { ids, bounds, bad }) {
   if (!e || typeof e !== 'object' || Array.isArray(e)) return void bad(where, 'an entry is an object: { id, kind, title, trigger }');
   const id = typeof e.id === 'string' && ID.test(e.id) ? e.id : null;
-  if (!id) return void bad(where, 'id: small letters, figures and hyphens ("great-dome")');
+  if (!id) return void bad(where, 'id: small letters, figures and hyphens ("garden")');
   where = id;
   if (ids.has(id)) bad(where, 'there is another entry with this id');
   ids.add(id);

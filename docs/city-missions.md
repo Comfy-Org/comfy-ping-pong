@@ -23,8 +23,8 @@ It is never on the stream. See [Never on the stream](#never-on-the-stream).
 | `finish.js` | what the tracker says when a mission or an Easter egg is finished (or a race is run again), for how long, and whose turn it is |
 | `Missions.js` | the Engine in the game: follows the walker, lends Explore its F spots, drives the HUD |
 | `Hud.js`, `missions.css` | the count in the corner, the mission tracker (how far along, which way, which step is next, time left; and what's just been finished), the toast (a find, a milestone among the places, a mission whose turn has come, an Easter egg's clue, everything found), the list (with its arrows: back to a find, to follow a mission, or to the nearest place not found yet) |
-| `packs/norfolk.js` | Norfolk's pack: 24 places (4 of them views), 9 Easter eggs, 8 missions (2 of them races, to be run again) |
-| `packs/sf.js` | a start on San Francisco's. Not switched on |
+| `src/cities/norfolk/missions.js` | Norfolk's pack: 24 places (4 of them views), 9 Easter eggs, 8 missions (2 of them races, to be run again) |
+| `src/cities/sf/missions.js` | a start on San Francisco's. Not switched on |
 
 No three.js anywhere in here, and nothing is added to the scene: no mesh, no material, no light.
 
@@ -33,12 +33,12 @@ No three.js anywhere in here, and nothing is added to the scene: no mesh, no mat
 One line in the city's manifest (`cities/<id>/index.js`), like every other thing a city says of itself:
 
 ```js
-missions: () => import('../shared/missions/packs/norfolk.js'),
+missions: () => import('./missions.js'),
 ```
 
 `boot.js` sees it and calls `attach(game)`. A city that says nothing has nothing, and none of this is fetched for it. The pack is its own chunk, fetched once the game is going, so the manifest stays light.
 
-San Francisco is that one line away (`packs/sf.js` says where it goes). It hasn't been added, so San Francisco is exactly as it was.
+San Francisco is that one line away (`src/cities/sf/missions.js` says where it goes). It hasn't been added, so San Francisco is exactly as it was.
 
 The module the manifest names exports `pack`, and may export `effects`: functions of the city's own, by name, each given `{ game, entry, me, missions }`.
 
@@ -439,12 +439,12 @@ Norfolk's pack was written in four rounds. The second is the pattern for more pl
 
 1. Stand at the place in the game and look at it. Write what's there, not what the map calls it.
 2. Give a place a `near` circle that doesn't overlap another place's (the unit check refuses two that do), so walking up to one thing finds one thing.
-3. If a mission walks between places, say each point once and use it for both the place and the step (`SECOND` and `SHORE` in `packs/norfolk.js`). A walk can be made of places the pack already has: move their triggers into one such table, and nothing about the places changes.
+3. If a mission walks between places, say each point once and use it for both the place and the step (`SECOND` and `SHORE` in `src/cities/norfolk/missions.js`). A walk can be made of places the pack already has: move their triggers into one such table, and nothing about the places changes.
 4. Name a `chunk` only for something built in its own time that the place is about (the avenue's trees).
 5. Run both checks. The browser one is what says a point is on ground that can be walked to, out of doors.
 6. Give a place a `hint` that says roughly where it is and what, without its name. It's what the list has for it until it's found, what the tracker has under "Somewhere new" when the way to it is shown, and what's said of it if it's the one place left.
 
-For a view (`view()` in `packs/norfolk.js`):
+For a view (`view()` in `src/cities/norfolk/missions.js`):
 
 1. Find where the thing is best seen from, on a pavement and not in a road: a walker stands still there.
 2. Keep the place to stand small (`r` of 5 or 6), and clear of every other place's circle.
@@ -472,7 +472,7 @@ For a `clue`:
 4. Leave it off an egg that should stay a surprise, and off one with no place of its own.
 5. Mind what else is within 12 m of the egg's place. The unit check walks to every place in Norfolk's pack and fails if two clues would be given at once.
 
-For a race (`lap()` and `lengths` in `packs/norfolk.js`):
+For a race (`lap()` and `lengths` in `src/cities/norfolk/missions.js`):
 
 1. Make it of places that are already there and already checked (the lap goes by Full Circle's four sides), and put it `after` the mission that shows the way round.
 2. Give it a standing start in a small place off the usual way, so nobody is put on a clock by walking past.
