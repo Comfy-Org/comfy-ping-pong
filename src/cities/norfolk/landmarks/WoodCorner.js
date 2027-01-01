@@ -3,7 +3,7 @@ import { doors } from './NorthTrim.js';
 import { balcony, brickFace, face, lights } from './StreetFront.js';
 
 // Carry a single course spacing through the reveals and around corners.
-function laps(wall, l, r, base, low, high, skin = 0) {
+export function laps(wall, l, r, base, low, high, skin = 0) {
   for (let v = base + 0.236; v < high - 0.016; v += 0.236) {
     if (v > low) wall.panel(l, r, v, v + 0.016, t.cornice, skin + 0.008);
   }
@@ -48,6 +48,29 @@ function bay(mass, brick, glass, a, b, floor, base, top, index, { finish, single
   band(left - 0.054, right + 0.054, head, head + 0.073, 0.04, t.tires, -depth);
   band(left - 0.085, right + 0.085, sill - 0.091, sill, 0.094, t.slate, -depth);
   if (!floor) band(0, w, 0.015, 0.29, 0.027, t.recess);
+}
+
+// The short, angled walls inside the play court carry the same
+// pale siding as the street corner. Keep the first floor behind
+// the projecting brick belt and the base on the garden line.
+export function courtSiding({ mass, brick }, glass, { point, length, band }, soffit) {
+  const cuts = [], count = Math.round(length / 4.4);
+  const levels = [0, 3.73, 7.06, 10.39, 14.1];
+  for (let i = 0; i < count; i++) {
+    const l = length * i / count, r = length * (i + 1) / count;
+    for (let floor = 0; floor < 4; floor++) {
+      const d = floor ? 0.38 : 0;
+      bay(mass, brick, glass, point(l, d), point(r, d), floor, levels[floor],
+        floor ? levels[floor + 1] : soffit, 0, { finish: t.lintel, cuts: floor ? null : cuts });
+    }
+  }
+  band(0, length, soffit, 3.73, 0.38, t.lintel);
+  band(0, length, 3.63, 3.72, 0.49, t.precast);
+  band(0, length, 13.87, 14.1, 0, t.lintel, -0.46);
+  band(0, length, 14.1, 14.18, 0.65, t.lintel, -0.46);
+  band(0, length, 14.18, 14.53, 0.67, t.slate, -0.48);
+  band(0, length, 14.53, 14.62, 0.71, t.paint[0], -0.52);
+  return cuts;
 }
 
 // The chamfer is a chord of the surveyed footprint. Keep its foot
