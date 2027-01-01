@@ -877,13 +877,17 @@ function artsBank(granby, { borders, walks, white }, kerbs, asphalt, mass) {
     // The way runs north. Prepend each south-facing span so the
     // shared joints and the gutter follow one continuous southbound run.
     bank.unshift(at(length));
-    if (!olney && !starke) return;
+    // One loading space follows the straight length between the two
+    // bends beside the paired showroom doors. Keep both tapers off
+    // the wider landing at the south end of the block.
+    const shops = a[1] === granby.pts[8][1];
+    if (!olney && !starke && !shops) return;
     // At Starke fit three full berths between the two changes of
     // bearing. Leave a straight joint before the stone run at each end.
-    const first = olney ? 10.95 : 5.32;
-    const count = olney ? 1 : 3, pitch = olney ? 6 : 6.18;
+    const [count, pitch, depth, run] = olney ? [1, 6, 1.52, 2.48]
+      : starke ? [3, 6.18, 1.79, 3.84] : [1, 6.42, 1.62, 3.84];
+    const first = shops ? (length - pitch) / 2 : olney ? 10.95 : 5.32;
     const last = first + count * pitch;
-    const depth = olney ? 1.52 : 1.79, run = olney ? 2.48 : 3.84;
     const bend = parkingShoulder(at, 0, depth, run);
     const shoulder = (s, dir) => olney ? Array.from({ length: 9 }, (_, j) => {
       const t = j / 8;
