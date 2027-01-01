@@ -173,7 +173,7 @@ export function marketShop(mass, panes, f, l, r, i) {
 // The long brick returns beside the Market porch are blind except for
 // a single leaf near the north corner. A course of upright brick caps
 // the rustication. The pale base course stops against the door jambs.
-function wingCourses(mass, { length: w, band, panel, rect }, door) {
+function wingCourses(mass, { length: w, band, panel, rect, point }, start, end, door) {
   const { brick, masonry } = FRONTAGE;
   const soldiers = (l, r, y, h, out) => {
     const count = Math.round((r - l) / 0.105), pitch = (r - l) / count;
@@ -191,7 +191,16 @@ function wingCourses(mass, { length: w, band, panel, rect }, door) {
     const n = Math.ceil((b - a) / 1.55);
     for (let i = 0; i < n; i++) {
       const l = a + i * (b - a) / n, r = a + (i + 1) * (b - a) / n - 0.012;
-      mass.loft(rect(l, r, 0.129, 0.03), rect(l, r, 0.101, 0.03), 0.65, 0.78, lintel, { cap: true });
+      // Take the end stones to the true bisector of each turn,
+      // leaving the same mortar joint as on the straight run.
+      const block = d => {
+        const left = t => i === 0 && a === 0 ? start(t) : point(l, t);
+        const right = t => i === n - 1 && b === w ? end(t) : point(r, t);
+        return [left(d), right(d), right(0.044), left(0.044)];
+      };
+      mass.loft(block(0.108), block(0.108), 0.702, 0.762, cornice, { soffit: true });
+      mass.loft(block(0.137), block(0.137), 0.762, 0.964, lintel, { soffit: true });
+      mass.loft(block(0.144), block(0.082), 0.964, 1.04, precast, { cap: true });
     }
   }
   if (door == null) return;
@@ -235,18 +244,23 @@ function standingSeams(mass, [a, b], [c, d], run, eave, peak) {
   }
 }
 
-// One mitre through the stone cornice and the pitched metal apron.
-// Return the inside edge so the membrane stops behind the ridge.
-export function marketRoofEdge(mass, line, eave, peak) {
+// Use the same angle bisectors for the stone base and the roof.
+function mitres(line) {
   const normals = line.slice(1).map(([x, z], i) => {
     const dx = x - line[i][0], dz = z - line[i][1], length = Math.hypot(dx, dz);
     return [dz / length, -dx / length];
   });
-  const joints = line.map(([x, z], i) => {
+  return line.map(([x, z], i) => {
     const [a, b] = normals[i - 1] ?? normals[i], [u, v] = normals[i] ?? normals[i - 1];
     const scale = 1 / (1 + a * u + b * v);
     return d => [x + d * (a + u) * scale, z + d * (b + v) * scale];
   });
+}
+
+// One mitre through the stone cornice and the pitched metal apron.
+// Return the inside edge so the membrane stops behind the ridge.
+export function marketRoofEdge(mass, line, eave, peak) {
+  const joints = mitres(line);
   const nose = 0.59, crest = -2.94, heel = -3.16;
   for (let i = 1; i < line.length; i++) {
     const left = joints[i - 1], right = joints[i];
@@ -265,15 +279,26 @@ export function marketRoofEdge(mass, line, eave, peak) {
     const section = d => strip(d, 0);
     const course = (y, h, a, b, tone) =>
       mass.loft(section(a), section(b), y, h, tone, { cap: true, soffit: true });
+    // Return the bevel of the clerestory belt through the same
+    // mitres as the roof. The lower lip shades the brick underneath.
+    course(15.71, 15.78, 0.055, 0.14, cornice);
+    course(15.78, 16.04, 0.158, 0.158, lintel);
+    course(16.04, 16.13, 0.158, 0.058, precast);
     // Two projecting courses below the broad canted stone face.
     course(18.55, 18.69, 0.085, 0.24, precast);
     course(18.69, 18.82, 0.26, 0.26, lintel);
     course(18.82, 18.93, 0.213, 0.264, cornice);
     course(18.93, 19.87, 0.27, 0.537, precast);
     const { length, panel, band, rect } = face(mass, line[i - 1], line[i]);
+    // A folded metal drip projects beyond the first standing seam.
+    mass.loft(strip(0.702, 0.6), strip(0.735, 0.55), eave - 0.053, eave,
+      FRONTAGE.roofs[1], { soffit: true });
+    mass.loft(strip(0.735, 0.55), strip(0.592, 0.46), eave, eave + 0.061,
+      FRONTAGE.roofs[2], { cap: true });
     const slabs = Math.ceil(length / 2.4);
     for (let j = 1; j < slabs; j++) {
       const x = j * length / slabs;
+      panel(x - 0.012, x + 0.012, 15.78, 16.04, cornice, 0.163);
       const joint = d => rect(x - 0.014, x + 0.014, d + 0.008, d - 0.012);
       mass.loft(joint(0.27), joint(0.537), 18.93, 19.87, cornice);
     }
@@ -494,14 +519,17 @@ export function marketPorch(mass, ring, door) {
     mass.loft(eave(0.052, 0.062), eave(0.25, 0.36), 6.69, 7.23, cornice, { soffit: true });
     arcade.band(l - 0.28, r + 0.28, 7.34, 7.41, front + 0.408, silver, back - 0.25);
   }
-  wingCourses(mass, face(mass, ring[6], ring[7]));
-  wingCourses(mass, face(mass, ring[7], ring[8]));
-  wingCourses(mass, face(mass, ring[8], ring[9]), door);
-  wingCourses(mass, face(mass, ring[9], arcade.point(0, -5.1)));
-  wingCourses(mass, face(mass, arcade.point(w, -5.1), ring[16]));
-  wingCourses(mass, face(mass, ring[16], ring[17]));
-  wingCourses(mass, face(mass, ring[17], ring[18]));
-  wingCourses(mass, face(mass, ring[18], ring[19]));
+  const wings = [
+    [...ring.slice(6, 10), arcade.point(0, -5.1)],
+    [arcade.point(w, -5.1), ...ring.slice(16, 20)],
+  ];
+  for (const line of wings) {
+    const cuts = mitres(line);
+    for (let i = 1; i < line.length; i++) {
+      const wall = face(mass, line[i - 1], line[i]);
+      wingCourses(mass, wall, cuts[i - 1], cuts[i], line[i - 1] === ring[8] ? door : null);
+    }
+  }
 }
 
 // The deck steps up over the paired arches. Pick up the same grid as

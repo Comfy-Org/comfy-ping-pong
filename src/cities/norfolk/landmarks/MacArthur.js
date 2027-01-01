@@ -2384,17 +2384,9 @@ function eastArcade(mass, bricks, panes, shadows, f, bays) {
     f.band(l, r, 5.81, 7.23, front + 0.03, precast, back);
     f.band(l - 0.08, r + 0.08, 6.57, 6.69, front + 0.12, lintel, front - 0.08);
     f.band(l - 0.26, r + 0.26, 7.23, 7.46, front + 0.38, lintel, back - 0.25);
-    // The shallow connecting roof runs under the taller hips, which
-    // each have a square lantern on the short ridge above the walk.
-    if (centre) {
-      const section = d => f.rect(l - 0.26, r + 0.26, d, d - 0.18);
-      mass.loft(f.rect(l - 0.26, r + 0.26, front + 0.37, back - 0.23),
-        section(back), 7.46, 9.62, silver, { cap: true });
-      for (let t = l; t < r + 0.26; t += 0.61) {
-        const fold = d => f.rect(t - 0.023, t + 0.023, d + 0.08, d - 0.08);
-        mass.loft(fold(front + 0.37), fold(back), 7.46, 9.62, roofs[1]);
-      }
-    } else {
+    // Market's connectingRoof supplies the middle pitch and both
+    // valleys. Only the flanking pavilions have hipped roofs.
+    if (!centre) {
       const hip = f.rect(l - 0.24, r + 0.24, 0.37, back - 0.24);
       const depth = (back + 0.13) / 2;
       const ridge = f.rect(mid - 0.62, mid + 0.62, depth + 0.62, depth - 0.62);
@@ -2558,12 +2550,15 @@ function deckLink(mass, panes, outer, inner, top) {
 // course. Keep the running bond aligned up the wall, with sloped
 // shoulders catching the light above each recess.
 function marketWing(mass, bricks, { length, point, band, rect }) {
-  band(0, length, 0, 0.46, 0.086, cornice);
-  band(0, length, 0.46, 0.71, 0.095, lintel);
-  const pitch = (6.77 - 0.71) / 9;
+  // The limestone course sits above a brick plinth. Its individual
+  // stones stop at the side door in wingCourses.
+  band(0, length, 0, 0.112, 0.082, masonry[2]);
+  band(0, length, 0.112, 1.04, 0.054, brick[1]);
+  brickFace(bricks, point(0, 0.054), point(length, 0.054), 1.04, brick[1], 0.112, { rise: 0.112 });
+  const pitch = (6.77 - 1.04) / 8;
   const inset = rect(0, length, 0.024, 0), proud = rect(0, length, 0.071, 0);
-  for (let i = 0; i < 9; i++) {
-    const y = 0.71 + i * pitch, head = y + pitch;
+  for (let i = 0; i < 8; i++) {
+    const y = 1.04 + i * pitch, head = y + pitch;
     band(0, length, y, y + 0.048, 0.024, masonry[2]);
     mass.loft(inset, proud, y + 0.048, y + 0.076, brick[2]);
     band(0, length, y + 0.076, head - 0.034, 0.054, brick[1]);
