@@ -1,6 +1,6 @@
 import { IcosahedronGeometry } from 'three';
 import { edgeFrame } from '../landmarks/Frontage.js';
-import { centerEntry, centerGrid, schoolBays, schoolEntry, wingOpening } from '../landmarks/YoungSchool.js';
+import { centerEntry, centerGrid, northHallGrid, schoolBays, schoolEntry, wingOpening } from '../landmarks/YoungSchool.js';
 import { avenueRows, bendRows, courtRows, rowDoors, rowLayout } from '../landmarks/YoungTerrace.js';
 import { FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
@@ -58,6 +58,13 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
   // doors is measured in the wall frame, including the side entrances.
   const school = plan.buildings.find(b => b.id === 407246844).ring;
   const center = plan.buildings.find(b => b.id === 407246854).ring;
+  // Keep the low planting on the building side of the north walk,
+  // leaving a break at each projecting pier.
+  const hall = edgeFrame(school[8], school[9]);
+  const { axes, jamb } = northHallGrid(hall.length);
+  for (let i = 1; i < axes.length; i++) {
+    campusBed(mass, shrubs, shadows, hall, axes[i - 1] + jamb, axes[i] - jamb, i);
+  }
   schoolCourt(school, path(1304466642), roads.get(407836648), avenues, mass, shrubs, shadows);
   centerApron(center, 16, gym[0], gym[1], 2.4, avenues, mass, shrubs, shadows);
   centerApron(center, 14, gym[1], gymTurn, 1.95, avenues, mass, shrubs, shadows);
@@ -616,7 +623,6 @@ function centerApron(ring, i, start, end, width, { landings, walks }, mass, shru
   // End each bed at its own stone sill. The clipped corners leave
   // room for a flush pair of flags beneath each brick pier.
   const { band } = face(mass, ring[i], ring[i + 1]);
-  const yaw = Math.atan2(ring[i][1] - ring[i + 1][1], ring[i + 1][0] - ring[i][0]);
   let previous;
   for (const { l, r, door, j } of centerGrid(f.length, entry)) {
     if (door) {
@@ -629,20 +635,26 @@ function centerApron(ring, i, start, end, width, { landings, walks }, mass, shru
       }
     }
     previous = r;
-    const bed = d => [[l + d, 1.01 - d], [l + 0.21 + d, 1.22 - d],
-      [r - 0.21 - d, 1.22 - d], [r - d, 1.01 - d], [r - d, 0.1 + d], [l + d, 0.1 + d]]
-      .map(([u, v]) => f.point(u, v));
-    mass.loft(bed(0), bed(0.027), 0, 0.084, FRONTAGE.cornice, { cap: true });
-    mass.block(bed(0.108), { base: 0.084, top: 0.088, tone: FRONTAGE.bronze, roof: FRONTAGE.bronze, edges: false });
-    shadows.patch(0, STREET, 0, 0, [[bed(0.02), 0.54], [bed(-0.08), 0.25], [bed(-0.24), 0]]);
-    const n = Math.round((r - l) / 0.78);
-    for (let k = 0; k < n; k++) {
-      const phase = k * 1.73 + j + i;
-      const [u, v] = f.point(l + (k + 0.5) * (r - l) / n, 0.67 + 0.092 * Math.sin(phase));
-      const h = 0.255 + 0.074 * Math.cos(phase);
-      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.51, h, 0.39), u, STREET + 0.088 + h * 0.66, v, yaw);
-      shadows.disc(u, STREET + 0.088, v, 0.34, 0.29, 0.54);
-    }
+    campusBed(mass, shrubs, shadows, f, l, r, j + i);
+  }
+}
+
+function campusBed(mass, shrubs, shadows, f, l, r, seed) {
+  const [x, z] = f.point(0), [u, v] = f.point(f.length);
+  const yaw = Math.atan2(z - v, u - x);
+  const bed = d => [[l + d, 1.01 - d], [l + 0.21 + d, 1.22 - d],
+    [r - 0.21 - d, 1.22 - d], [r - d, 1.01 - d], [r - d, 0.1 + d], [l + d, 0.1 + d]]
+    .map(([u, v]) => f.point(u, v));
+  mass.loft(bed(0), bed(0.027), 0, 0.084, FRONTAGE.cornice, { cap: true });
+  mass.block(bed(0.108), { base: 0.084, top: 0.088, tone: FRONTAGE.bronze, roof: FRONTAGE.bronze, edges: false });
+  shadows.patch(0, STREET, 0, 0, [[bed(0.02), 0.54], [bed(-0.08), 0.25], [bed(-0.24), 0]]);
+  const n = Math.round((r - l) / 0.78);
+  for (let k = 0; k < n; k++) {
+    const phase = k * 1.73 + seed;
+    const [u, v] = f.point(l + (k + 0.5) * (r - l) / n, 0.67 + 0.092 * Math.sin(phase));
+    const h = 0.255 + 0.074 * Math.cos(phase);
+    shrubs.add(new IcosahedronGeometry(1, 1).scale(0.51, h, 0.39), u, STREET + 0.088 + h * 0.66, v, yaw);
+    shadows.disc(u, STREET + 0.088, v, 0.34, 0.29, 0.54);
   }
 }
 

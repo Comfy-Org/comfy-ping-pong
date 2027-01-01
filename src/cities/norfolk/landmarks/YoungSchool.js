@@ -29,8 +29,10 @@ function hall(mass, bricks, glass, decks, loop, height, base = parapet, kind) {
   around(mass, loop, (f, i) => {
     const { band, point, length: w } = f;
     shell.push(loop[i]);
-    if (kind === 'gym' && i === 3) {
-      gymEnd(mass, bricks, glass, f, shell, base, height);
+    if (kind === 'north' || (kind === 'gym' && i === 3)) {
+      // Adjacent reveals on the north hall need a brick corner
+      // wider than the depth of either recessed frame.
+      highBays(mass, bricks, glass, f, shell, base, height, kind === 'north' ? 0.5 : 0.38);
       return;
     }
     // The main entrance supplies the brick below its lintel.
@@ -236,6 +238,54 @@ function wingPier(bricks, f, l, r, head, depth, base = 0.42) {
   }
 }
 
+// Carry the clerestory grid down the blind north wall. The brick
+// recesses and planting beds share the same clear width between piers.
+const hallInset = 0.7;
+export function northHallGrid(width) {
+  const span = width - 2 * hallInset;
+  const count = Math.floor(span / 4);
+  const axes = Array.from({ length: count + 1 }, (_, i) => hallInset + i * span / count);
+  return { axes, jamb: 0.41 };
+}
+
+function northWall(mass, bricks, f, shell) {
+  const { length, point, band, rect } = f;
+  const { axes, jamb } = northHallGrid(length);
+  const back = -0.21, skin = 0.017;
+  const sill = 0.61, head = 4.29;
+  const brick = (l, r, bottom, top, depth = 0) => brickFace(bricks, point(l, depth), point(r, depth),
+    top, masonry[2], bottom, { offset: -r, rise: bottom });
+  brick(0, length, 0, sill);
+  brick(0, length, head, parapet);
+  band(0, length, 0, 0.42, 0.08, cornice);
+  band(0, length, parapet - 0.21, parapet + 0.05, 0.33, lintel, -0.35);
+  band(0, length, parapet - 0.31, parapet - 0.21, 0.29, bronze);
+  let start = 0;
+  for (const [i, x] of axes.entries()) {
+    wingPier(bricks, f, x - 0.235, x + 0.235, parapet - 0.31, 0.23);
+    band(x - 0.27, x + 0.27, 0, 0.42, 0.28, cornice);
+    band(x - 0.27, x + 0.27, 4.64, parapet - 0.31, 0.29, precast);
+    if (!i) continue;
+    const l = axes[i - 1] + jamb, r = x - jamb;
+    shell.push(point(l), point(l, back), point(r, back), point(r));
+    brick(start, l, sill, head);
+    brick(l, r, sill, head, back);
+    start = r;
+    // Turn the bond into each recess. A sloping stone wash closes
+    // the base and sheds water beyond the projecting plinth.
+    brickFace(bricks, point(l - skin, skin), point(l - skin, back), head, masonry[2], sill,
+      { rise: sill, offset: -l + back });
+    brickFace(bricks, point(r + skin, back), point(r + skin, skin), head, masonry[2], sill,
+      { rise: sill, offset: -r - skin });
+    band(l, r, 0, sill, 0, masonry[2], back);
+    band(l, r, head, parapet, 0, masonry[2], back);
+    mass.loft(rect(l, r, 0.14, back), rect(l, r, back + 0.04, back),
+      sill - 0.103, sill + 0.02, precast, { cap: true, soffit: true });
+    band(l, r, head - 0.084, head, 0.036, bronze, back);
+  }
+  brick(start, length, sill, head);
+}
+
 export function youngSchool(mass, bricks, glass, decks, { ring }) {
   const shell = [];
   roofSheets(decks, ring, parapet + 0.025, 6);
@@ -243,7 +293,8 @@ export function youngSchool(mass, bricks, glass, decks, { ring }) {
     const { length: w, band, point } = f;
     shell.push(ring[i]);
     if (i === 30) return schoolPorch(mass, bricks, glass, f, shell);
-    const recessed = longWings.includes(i);
+    if (i === 8) return northWall(mass, bricks, f, shell);
+    const recessed = w >= 6 && i !== 24 && i !== 32;
     if (!recessed) brickFace(bricks, ring[i], ring[(i + 1) % ring.length], parapet, masonry[2]);
     if (i === 32) return schoolReturn(glass, f);
     const exit = i === 37 || i === 6 || i === 34;
@@ -256,14 +307,12 @@ export function youngSchool(mass, bricks, glass, decks, { ring }) {
     band(0, w, parapet - 0.21, parapet + 0.05, 0.22, lintel, -0.35);
     if (w < 1) return;
     band(0, w, parapet - 0.48, parapet - 0.31, 0.12, bronze);
-    if (w < 6 || i === 8 || i === 24) return;
+    if (!recessed) return;
     band(0.34, w - 0.34, 3.76, 3.98, 0.58, cornice);
     // Maintain the bond across every opening, including the solid
     // last bay at an exit. Only the middle courses break at the jambs.
-    if (recessed) {
-      brickFace(bricks, point(0), point(w), 0.78, masonry[2]);
-      brickFace(bricks, point(0), point(w), parapet, masonry[2], 3.76, { rise: 3.76 });
-    }
+    brickFace(bricks, point(0), point(w), 0.78, masonry[2], 0, { offset: -w });
+    brickFace(bricks, point(0), point(w), parapet, masonry[2], 3.76, { offset: -w, rise: 3.76 });
     let start = 0;
     for (let j = 0; j < n; j++) {
       const x = center(j);
@@ -279,27 +328,24 @@ export function youngSchool(mass, bricks, glass, decks, { ring }) {
           band(l, r, 0, 0.42, 0.37, cornice);
           wingPier(bricks, f, l, r, 3.25, 0.34);
         }
-      } else if (recessed) {
+      } else {
         const half = (pitch - 1.12) / 2;
-        brickFace(bricks, point(start), point(x - half), 3.76, masonry[2], 0.78, { offset: start, rise: 0.78 });
+        brickFace(bricks, point(start), point(x - half), 3.76, masonry[2], 0.78, { offset: half - x, rise: 0.78 });
         wingWindow(mass, glass, f, shell, x - half, x + half, i + j);
         start = x + half;
-      } else {
-        classroom(glass, f, x, pitch - 1.12, i + j);
       }
       if (j) {
         const t = 0.6 + pitch * j;
-        if (recessed) wingPier(bricks, f, t - 0.24, t + 0.24, 3.76, 0.2);
-        else band(t - 0.24, t + 0.24, 0.42, 3.76, 0.2, masonry[0]);
+        wingPier(bricks, f, t - 0.24, t + 0.24, 3.76, 0.2);
       }
     }
-    if (recessed) brickFace(bricks, point(start), point(w), 3.76, masonry[2], 0.78, { offset: start, rise: 0.78 });
+    brickFace(bricks, point(start), point(w), 3.76, masonry[2], 0.78, { offset: -w, rise: 0.78 });
   });
   mass.block(shell, { top: parapet, tone: masonry[2], roof: roofs[1] });
 
   const wing = i => face(mass, ring[i], ring[(i + 1) % ring.length]);
   const north = wing(8), entry = wing(30);
-  hall(mass, bricks, glass, decks, north.rect(0.7, north.length - 0.7, -0.6, -21), 9.46);
+  hall(mass, bricks, glass, decks, north.rect(hallInset, north.length - hallInset, -0.6, -21), 9.46, parapet, 'north');
   hall(mass, bricks, glass, decks, entry.rect(0, entry.length, 0, -16), 7.04, parapet, 'entry');
 
   // Low banks of roof lights parallel the classroom runs. Keep the
@@ -447,10 +493,9 @@ function centerCanopy(mass, { band, rect }, { x, half, reach, main }) {
   }
 }
 
-// The high end of the gym looks over the main approach. Seat each
-// bank of three lights behind its brick piers, with the same transom
-// line through all five bays and a folded metal cap above the lintel.
-function gymEnd(mass, bricks, glass, f, shell, base, top) {
+// The school hall and gym share a three-light clerestory with a
+// continuous transom line and a folded metal cap above the lintel.
+function highBays(mass, bricks, glass, f, shell, base, top, jamb) {
   const { length, band, point, rect } = f;
   const count = Math.floor(length / 4), pitch = length / count;
   const sill = top - 2.21, head = top - 0.71, back = -0.38;
@@ -460,7 +505,7 @@ function gymEnd(mass, bricks, glass, f, shell, base, top) {
   brick(0, length, head, top);
   let start = 0;
   for (let i = 0; i < count; i++) {
-    const l = i * pitch + 0.38, r = (i + 1) * pitch - 0.38;
+    const l = i * pitch + jamb, r = (i + 1) * pitch - jamb;
     const a = point(l, back), b = point(r, back);
     shell.push(point(l), a, b, point(r));
     brick(start, l, sill, head);
@@ -480,7 +525,7 @@ function gymEnd(mass, bricks, glass, f, shell, base, top) {
     band(l - 0.12, r + 0.12, sill - 0.13, sill - 0.04, 0.17, cornice, back);
     mass.loft(cap(0.21), cap(back + 0.15), sill - 0.04, sill + 0.047, lintel, { cap: true, soffit: true });
     band(l - 0.07, r + 0.07, head - 0.07, head + 0.06, 0.106, bronze, back);
-    if (i) wingPier(bricks, f, l - 0.54, l - 0.22, top - 0.39, 0.17, base);
+    if (i) wingPier(bricks, f, i * pitch - 0.16, i * pitch + 0.16, top - 0.39, 0.17, base);
   }
   brick(start, length, sill, head);
   band(0, length, top - 0.38, top - 0.21, 0.23, slate);
