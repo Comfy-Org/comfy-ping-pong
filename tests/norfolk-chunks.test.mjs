@@ -2023,8 +2023,9 @@ test('Monticello paints the full rail corridor in order and tiers both turns ind
   const square = new Box3(new Vector3(40, -2, 697), new Vector3(48, 0, 705));
   for (const id of ['track-paving', 'rail-grooves']) {
     const { group } = chunks.get(id);
-    checkPavingTiers(chunks, group, turn);
-    checkPavingTiers(chunks, group, square);
+    assert.deepEqual(chunks.chunks.get(id).rangeLOD, slabLOD);
+    checkPavingTiers(chunks, group, turn, { lod: slabLOD });
+    checkPavingTiers(chunks, group, square, { lod: slabLOD });
   }
   assert.equal(chunks.get('scope-verge').group.visible, false);
   const verge = new Box3(new Vector3(-80, -2, 117), new Vector3(-78, 0, 123));

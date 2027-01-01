@@ -465,8 +465,10 @@ export function streetChunks(street, shadows, benches, mass) {
     lawnLayer('scope-verge', 'Scope verge', greenTurf, 8,
       { minX: -610, maxX: 616, minZ: -606, maxZ: 1073 },
       { ...walkRanges, radius: 16, cap: 48 }),
-    walkLayer('track-paving', 'Tide track paving', granbyPavers, 1.92, trackBounds, walkRanges),
-    walkLayer('rail-grooves', 'Tide rail grooves', asphalt, 1, trackBounds, walkRanges),
+    // Clip the bed and grooves in shorter runs through both bends.
+    // Use the same lossless index tiers as the brick crossings.
+    walkLayer('track-paving', 'Tide track paving', granbyPavers, 1.92, trackBounds, brickRanges),
+    walkLayer('rail-grooves', 'Tide rail grooves', asphalt, 1, trackBounds, brickRanges),
     // Install the station while the shared paving and rail beds are open.
     // Pack the repeated deck panels and guards before selecting tiers.
     // Only the untinted edge and guard rows still gain from remapping.

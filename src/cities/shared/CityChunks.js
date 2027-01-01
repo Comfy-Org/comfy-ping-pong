@@ -34,6 +34,10 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * For layers that never cast shadows, cameraOnly: true skips the sun test.
  * For static opaque instances, cullInstances: true also filters individual
  * instances against both frustums (see StaticInstances.js for constraints).
+ * For small moving batches, cullInstances: 'moving' tests the live
+ * instance boxes after the cell passes. It owns leaf InstancedMesh
+ * visibility. Hide the parent to park a batch. Keep world matrices
+ * current, bounds inside the cell, and handle pose and LOD externally.
  * With cullInstances: 'perPass', watch() also skips shadow-only instances
  * in the camera draw. Use for opaque batches with order-independent shadows.
  * With cullInstances: 'separate', leaf batches can also upload just the
@@ -136,6 +140,7 @@ export class StagedCityChunks {
           midAt > farAt || inward > midAt) throw new Error(`Invalid range LOD: ${id}`);
     }
     if (instanceLOD) {
+      if (cullInstances === 'moving') throw new Error(`Static instance LOD on moving chunk: ${id}`);
       instanceLOD = { hysteresis, ...instanceLOD };
       const { midAt, farAt, distantAt = farAt, returnHysteresis = 0 } = instanceLOD;
       const hasFar = 'farAt' in instanceLOD || distantAt !== undefined;
@@ -152,7 +157,7 @@ export class StagedCityChunks {
     this.chunks.set(id, { id, bounds, proxy, load, build, box, cameraOnly, loadWithin, visibleWithin,
       midAt, farAt, distantAt, hysteresis, returnHysteresis, distantReturnHysteresis, tiered,
       anchor: tiered || visibleWithin !== Infinity ? { x: 0, z: 0, margin: 0, distance: 0 } : null,
-      instanceLOD, perPass: cullInstances === 'perPass' || cullInstances === 'separate',
+      instanceLOD, moving: cullInstances === 'moving', perPass: cullInstances === 'perPass' || cullInstances === 'separate',
       separate: cullInstances === 'separate', instances: cullInstances || instanceLOD ? new Map() : null,
       ranges: cullRanges ? new Map() : null, rangeLOD, rangeSize, rangePadding,
       compact: cullRanges === 'compact' || cullRanges === 'compactUnion', paged: cullRanges === 'paged',
@@ -550,13 +555,35 @@ function installTier(manager, c, root, role, sizes, padding) {
   else rememberMesh(root);
   root.visible = false;
   manager.parent.add(root);
-  c.instances?.set(root, staticInstances(root, c.instanceLOD, c.perPass, manager._instanceScratch, c.separate));
+  c.instances?.set(root, c.moving ? movingInstances(root) :
+    staticInstances(root, c.instanceLOD, c.perPass, manager._instanceScratch, c.separate));
   // addStatic already measured single batches. For mixed groups,
   // staticInstances just updated this tier's world matrices.
   if (c.ranges && !c.ranges.has(root)) {
     const update = installedRanges(root, c.rangeFilter, sizes, c.compact, padding, !!c.instances, c.rangeLOD, c.paged);
     if (update) c.ranges.set(root, update);
   }
+}
+
+// Unlike static batches these can move between cells, even with a
+// stationary camera and sun. Test the whole batch without reordering it.
+function movingInstances(root) {
+  const box = new Box3();
+  function visit(mesh, view, sun, pass) {
+    if (!mesh.isInstancedMesh || mesh.children.length) {
+      if (mesh.visible) for (const child of mesh.children) visit(child, view, sun, pass);
+      return;
+    }
+    // Three sorts by the first submitted sphere. Updating that sphere
+    // as the batch moves can reverse the draw order of touching parts.
+    mesh.frustumCulled = false;
+    if (!mesh.boundingSphere) mesh.computeBoundingSphere();
+    mesh.computeBoundingBox();
+    box.copy(mesh.boundingBox).applyMatrix4(mesh.matrixWorld);
+    const casts = mesh.castShadow || (mesh.receiveShadow && !pass?.castersOnly);
+    mesh.visible = !view || view.intersectsBox(box) || !!(sun && casts && sun.intersectsBox(box));
+  }
+  return (view, sun, position, pass) => visit(root, view, sun, pass);
 }
 
 function rememberMesh(o) {
