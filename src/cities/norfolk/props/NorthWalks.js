@@ -3,7 +3,7 @@ import { churchyardWalk } from './ChurchyardWalk.js';
 import { courtTurn, northCorners, shopWalk } from './NorthCorners.js';
 import { carriagewayEdges } from '../Median.js';
 import { collegeAprons, shopApron } from './NorthLandings.js';
-import { avenueWell, collegeFront, courtFrontage, deckLanding, hotelLanding, shopPaving, tazewellGarden, theatreWalk, vergeFlags, visitorLanding } from './NorthPaving.js';
+import { avenueWell, collegeFront, collegePassage, courtFrontage, deckLanding, hotelLanding, shopPaving, tazewellGarden, theatreWalk, vergeFlags, visitorLanding } from './NorthPaving.js';
 import { arcadeBand, avenueBank, avenueGutter, cumberlandBank, cumberlandWell, northGutter, towerApron } from './NorthVerges.js';
 import { banks, panels } from './WalkRuns.js';
 
@@ -146,10 +146,10 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   apron(service, service.pts, 1.32);
   const collegeShops = [[-265.3, 432.55], [-234.23, 432.12], [-230.75, 431.57]];
   shop(collegeShops, 1.94);
-  brick.shape([[-224, 432], [-204, 432], [-204, 438], [-224, 438]]);
   drive(college, dogleg);
   drive(service);
-  collegeAprons({ mass, borders, trim, gutter, pave, crossingBed }, collegeSouth, walk, service);
+  const collegeEdge = collegeAprons({ mass, borders, trim, gutter, pave, crossingBed }, collegeSouth, walk, service);
+  collegePassage(plan, mass, clay, trim, collegeEdge, collegeShops);
   const heights = plan.buildings.find(b => b.id === 408624593).ring;
   collegeFront(mass, clay, borders, edgeFrame(heights[9], heights[10]), collegeSouth, edgeFrame(walk[1], walk[2]));
 
