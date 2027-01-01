@@ -57,6 +57,27 @@ function flag(mass, [x, z], top) {
   }
 }
 
+// Keep the mouldings sharp against the taper. The shaft swells
+// slightly below mid-height, like the larger portico columns.
+function lanternColumn(mass, p, angle, enamel, shade) {
+  const square = r => circle(p, r * Math.SQRT2, 4, angle + Math.PI / 4);
+  const ring = r => circle(p, r, 16, angle);
+  const profile = (sections, tone) => turned(mass, p, 16, angle, sections, () => tone);
+  const base = ring(0.345);
+  mass.loft(base, base, 17.22, 17.31, stone, { cap: true });
+  profile([[0.326, 17.31, 0.9], [0.342, 17.35, 0], [0.318, 17.4, -1]], enamel);
+  mass.loft(ring(0.318), ring(0.299), 17.4, 17.49, granite);
+  profile([[0.299, 17.49, 0], [0.294, 18.77, -0.008], [0.257, 21.22, -0.02]], enamel);
+
+  // The thin neck band sits below the flared capital. Keep the
+  // square abacus aligned to the rib above, including at the corners.
+  mass.loft(ring(0.278), ring(0.278), 21.22, 21.273, shade, { cap: true, soffit: true });
+  profile([[0.26, 21.273, 0], [0.26, 21.33, 0], [0.281, 21.399, 0.66],
+    [0.328, 21.46, 0.9]], enamel);
+  mass.loft(square(0.335), square(0.36), 21.46, 21.51, stone, { soffit: true });
+  mass.block(square(0.36), { base: 21.51, top: 21.59, tone: lintel, edges: false });
+}
+
 // The register's oblique views show a deep colonnade, with narrow
 // shutter leaves below blind panels. Separate the shafts from the
 // screens so that the sun can reach between them.
@@ -70,8 +91,8 @@ export function cupola(mass, centre, deck, phase = 0) {
   // The white peristyle stands clear of a cooler, shaded cylinder.
   // Keep the louvre backs dark even when this side faces the sun.
   const enamel = new Color(FRONTAGE.exchangeStone).lerp(new Color(lintel), 0.3);
-  const shutters = new Color(silver).lerp(new Color(roofs[1]), 0.21);
   const shade = new Color(silver).lerp(new Color(slate), 0.45);
+  const shutters = shade.clone().lerp(new Color(roofs[1]), 0.38);
   // The skirt meets the apron inside the roof well.
   drum(4.92, deck, 16.55, silver);
   drum(4.99, 16.55, 16.66, shade);
@@ -81,39 +102,45 @@ export function cupola(mass, centre, deck, phase = 0) {
   drum(4.98, 17.12, 17.23, enamel);
   const lantern = ring(4.02);
   mass.block(lantern, { base: 17.23, top: 21.59, tone: shade, edges: false });
-  around(mass, lantern, ({ length: w, band, panel, point }) => {
-    // Recess the blades between the stiles. A two-point section gives
-    // each sloping louvre an underside visible from the steps.
-    panel(0.08, w - 0.08, 17.44, 20.24, slate, 0.025);
-    const cut = d => [point(0.1, d), point(w - 0.1, d)];
-    const lip = cut(0.107), back = cut(0.046);
-    for (let j = 0; j < 24; j++) {
-      const y = 17.455 + j * 0.114;
-      mass.loft(lip, back, y, y + 0.103, shutters);
+  around(mass, lantern, ({ length: w, band, panel, point, rect }) => {
+    // Fit the two banks separately so no blade passes through the
+    // meeting rail. The folded nose catches light even from above.
+    const cut = d => [point(0.09, d), point(w - 0.09, d)];
+    const lip = cut(0.123), back = cut(0.038);
+    for (const [sill, head] of [[17.465, 18.78], [18.885, 20.18]]) {
+      panel(0.08, w - 0.08, sill, head, slate, 0.018);
+      const pitch = (head - sill) / 12;
+      for (let j = 0; j < 12; j++) {
+        const y = sill + j * pitch;
+        panel(0.09, w - 0.09, y + 0.009, y + 0.029, shade, 0.123, silver);
+        mass.loft(lip, back, y + 0.029, y + pitch - 0.007, shutters);
+      }
     }
     for (let j = 0; j <= 3; j++) {
       const x = 0.08 + j * (w - 0.16) / 3;
       band(x - 0.035, x + 0.035, 17.4, 20.26, 0.147, enamel);
     }
     for (const y of [17.36, 18.78, 20.18]) band(0, w, y, y + 0.105, 0.161, enamel);
+    const sill = d => rect(0.04, w - 0.04, d, 0);
+    mass.loft(sill(0.219), sill(0.147), 17.325, 17.371, silver, { soffit: true });
     band(0, w, 20.285, 20.42, 0.191, enamel);
     // Return the frame around a recessed field under the eaves.
     for (const x of [0.06, w - 0.17]) band(x, x + 0.11, 20.42, 21.34, 0.122, silver);
     for (const y of [20.42, 21.22]) band(0.17, w - 0.17, y, y + 0.12, 0.122, silver);
     panel(0.17, w - 0.17, 20.54, 21.22, silver, 0.037, shade);
+    // Splay the four inner edges from the recessed field to the frame.
+    const edge = [point(0.17, 0.122), point(w - 0.17, 0.122)];
+    const inset = [point(0.224, 0.037), point(w - 0.224, 0.037)];
+    mass.loft(edge, inset, 20.54, 20.594, enamel);
+    mass.loft(inset, edge, 21.166, 21.22, shade);
+    for (const i of [0, 1]) {
+      const jamb = [edge[i], inset[i]];
+      mass.loft(jamb, jamb, 20.54, 21.22, silver);
+    }
     band(0, w, 21.34, 21.46, 0.168, enamel);
   });
   for (const [i, p] of ring(4.61).entries()) {
-    const rim = r => circle(p, r, 16);
-    const square = r => circle(p, r * Math.SQRT2, 4, phase + i * Math.PI / 8 + Math.PI / 4);
-    mass.block(rim(0.33), { base: 17.18, top: 17.39, tone: lintel, edges: false });
-    mass.loft(rim(0.326), rim(0.299), 17.39, 17.49, granite);
-    mass.loft(rim(0.299), rim(0.257), 17.49, 21.22, enamel);
-    mass.block(rim(0.277), { base: 21.22, top: 21.32, tone: stone, soffit: true, edges: false });
-    mass.loft(rim(0.277), rim(0.29), 21.32, 21.39, granite, { soffit: true });
-    mass.loft(rim(0.29), rim(0.325), 21.39, 21.46, lintel);
-    mass.loft(square(0.335), square(0.36), 21.46, 21.51, stone, { soffit: true });
-    mass.block(square(0.36), { base: 21.51, top: 21.59, tone: lintel, edges: false });
+    lanternColumn(mass, p, phase + i * Math.PI / 8, enamel, shade);
   }
   // Fold the metal continuously around the sixteen faces.
   // The deep projecting cornice casts a shadow across the column
