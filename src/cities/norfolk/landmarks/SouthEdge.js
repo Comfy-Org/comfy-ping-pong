@@ -2,7 +2,8 @@ import { FRONTAGE } from '../materials.js';
 import { endGable, workshopBlock, workshopFoot } from './BoulevardTrim.js';
 import { edgeFrame } from './Frontage.js';
 import {
-  addisonBays, boulevardDisplays, boulevardYard, brickGable, chapelGable, chapelOpenings, roundedShop, workshopEntry, workshopYard,
+  addisonBays, boulevardDisplays, boulevardYard, brickGable, chapelGable, chapelOpenings, granbyBays, granbyRoof,
+  roundedShop, workshopEntry, workshopYard,
 } from './SouthShops.js';
 import { gardenWalls, longRows, nicholsonPlan, nicholsonWalls, saintPaulRows, salterRows } from './NicholsonRows.js';
 import { stairRoof, stairWalls } from './SouthStairs.js';
@@ -357,8 +358,16 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     return saintPaulRows.includes(id) ? { shadowWalls: walls } : true;
   }
   const boulevard = boulevardRows.includes(id);
-  const stepped = id === 407402631;
+  const stepped = id === 407402631, granby = id === 407402634;
   let ring = boulevard ? stairWalls(rowPlan(b.ring)) : b.ring;
+  if (granby) {
+    // The Granby footway runs just inside the surveyed shop edge.
+    // Slide the two corners along their returns, keeping the brick
+    // jambs and sills behind the full width of the through walk.
+    ring = ring.slice();
+    ring[3] = edgeFrame(ring[3], ring[2]).point(1.58);
+    ring[4] = edgeFrame(ring[4], ring[5]).point(1.58);
+  }
   if (stepped) {
     ring = ring.slice();
     ring[10] = edgeFrame(ring[10], ring[9]).point(0.6);
@@ -390,7 +399,15 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     const display = id === 407401767 ? workshopEntry(mass, glass, bricks, shopEntry(b), top, tone) : null;
     entry = addisonBays(mass, bricks, b, display, top, tone);
   }
-  if (id === 407402634) entry = boulevardDisplays(mass, glass, bricks, shopEntry(b), top, tone);
+  if (granby) {
+    entry = granbyBays(mass, bricks, glass, ring, top, tone);
+    for (const side of [0, 1]) {
+      const layout = shopEntry({ id, ring }, side);
+      const shop = brickDisplays(mass, glass, bricks, layout, top, tone, side ? 0.32 : 0.54);
+      entry.displays[layout.edge] = shop;
+      entry.cuts[layout.edge] = shop.returns;
+    }
+  }
   if (stepped) entry = steppedShop(mass, glass, bricks, b, ring, top, tone);
   if (id === 407403049) entry = moseleyFront(mass, glass, bricks, b, top, tone);
   if (id === 407247287) {
@@ -426,6 +443,10 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     else rowRoof(shingles, outline, top, interval, rise);
     return true;
   }
+  if (granby) {
+    granbyRoof(mass, bricks, decks, ring, top, tone, shopEntry(b));
+    return { shadowWalls: ring };
+  }
   if (b.area > 180 || laneShop || id === 407403164) roofSheets(decks, b.ring, top + 0.024, 0, 0.94);
 
   // Dimensions along a mapped wall and back into its footprint.
@@ -445,7 +466,6 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   };
   switch (id) {
     case 407401841: step(bay(10, 3, 39, 2, 10), 10.26, brown); break;
-    case 407402634: step(bay(4, 1, 17, 0.9, 6.5), 7.86, clay); break;
     case 407402631: // The three bays step down to the shallow end.
       step(bay(11, 10.8, 18.2, 0.5, 12.6), 6.52, clay);
       step(bay(11, 21.1, 28.5, 0.5, 15.7), 7.44, buff);
