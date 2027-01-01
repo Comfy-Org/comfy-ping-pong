@@ -29,6 +29,12 @@ function tripColumns(trips) {
     }
     profileIds.push(byTimes.get(signature));
   }
+  // Store whole minutes only if every start and stop offset is exact.
+  const wholeMinutes = t => t % 60 === 0;
+  if (starts.every(wholeMinutes) && profiles.every(row => row.every(wholeMinutes))) {
+    const minutes = t => t / 60;
+    return [ids, services, patterns, starts.map(minutes), profileIds, profiles.map(row => row.map(minutes)), 60];
+  }
   return [ids, services, patterns, starts, profileIds, profiles];
 }
 
@@ -104,18 +110,50 @@ export function cityTimetables(compressedSize) {
 
 export function unpackTimetable(data) {
   if (!Array.isArray(data.trips)) return data;
-  const [ids, services, patterns, starts, profileIds, profiles] = data.trips;
+  const [ids, services, patterns, starts, profileIds, profiles, unit = 1] = data.trips;
   let id = 0, start = 0;
   const trips = Object.fromEntries(ids.map((key, i) => {
     if (typeof key === 'number') {
       id += key;
       key = String(id);
     }
-    start += starts[i];
-    const times = profiles[profileIds[i]].map(offset => start + offset);
+    start += starts[i] * unit;
+    const times = profiles[profileIds[i]].map(offset => start + offset * unit);
     return [key, [services[i], patterns[i], start, ...times]];
   }));
   const result = { ...data, trips };
   if (Array.isArray(data.shapes)) result.shapes = unpackShapes(data.shapes);
   return result;
+}
+
+// Index the padded service intervals once per timetable. A bucket supplies
+// candidates only. The caller still checks exact times, dates and closures.
+const slot = seconds => Math.floor(seconds / 300);
+
+export function tripWindows(trips, dwell) {
+  const rows = Object.entries(trips), byId = new Map(), buckets = new Map(), fallback = [];
+  rows.forEach(([id, row], i) => {
+    byId.set(id, i);
+    const first = slot(row[2] - dwell), last = slot(row.at(-1) + dwell);
+    // Bound the index even for multi-day trips or a bad live replacement.
+    if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last - first > slot(86400)) {
+      fallback.push(i);
+      return;
+    }
+    for (let j = first; j <= last; j++) {
+      if (!buckets.has(j)) buckets.set(j, []);
+      buckets.get(j).push(i);
+    }
+  });
+  return (days, fixes, changes) => {
+    const selected = new Set(fallback);
+    for (const day of days) {
+      for (const i of buckets.get(slot(day.seconds)) ?? []) selected.add(i);
+    }
+    // Fixes and delays can move a trip entirely outside its scheduled
+    // window. Deduplicate across service days and keep feed order.
+    for (const id of fixes.keys()) if (byId.has(id)) selected.add(byId.get(id));
+    for (const id in changes) if (byId.has(id)) selected.add(byId.get(id));
+    return [...selected].sort((a, b) => a - b).map(i => rows[i]);
+  };
 }

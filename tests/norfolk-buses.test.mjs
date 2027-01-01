@@ -129,6 +129,22 @@ test('empty, stale and absent feeds use New York service days, exceptions and af
   assert.deepEqual(busService(data).sample(noon + 13 * 3600 + 300), []);
 });
 
+test('a delay can cross several service windows and a replacement rebuilds the index', () => {
+  const data = fixture(), service = busService(data);
+  const [initial] = service.sample(noon + 39);
+  const now = noon + 3600 + 39;
+  assert.deepEqual(service.sample(now), []);
+  service.receive({ time: now, vehicles: [], trips: { a: { time: now, delay: 3600 } } });
+  assert.equal(service.sample(now)[0].s, initial.s);
+  const later = data.trips.a.map((n, i) => i < 2 ? n : n + 7200);
+  const replacement = { ...data, version: 'later', trips: { b: later } };
+  service.receive({ time: now + 1, version: replacement.version, vehicles: [] }, replacement);
+  assert.deepEqual(service.sample(noon + 39), []);
+  const [next] = service.sample(noon + 7200 + 39);
+  assert.equal(next.id, 'b');
+  assert.equal(next.s, initial.s);
+});
+
 test('GPS, timetable and stopped fixes share a driver that brakes, dwells and ignores reverse jitter', () => {
   const data = fixture(), service = busService(data);
   const start = service.sample(noon + 20)[0];
