@@ -3,6 +3,7 @@ import { STREET } from '../landmarks/Podium.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { shopEntry } from '../landmarks/SouthFronts.js';
 import { turfWell } from './SalterCorners.js';
+import { bank } from './NicholsonWalk.js';
 import { banks } from './WalkRuns.js';
 
 // The footways cross short service lanes as well as public streets.
@@ -13,7 +14,7 @@ export const southDrives = new Map([
 ]);
 export const southCrossings = [
   906700920, 1304299661, 1304299662, // Grace and Duke
-  1304313776, 1294871617, // Moseley at Wilson and Addison at Granby
+  1304313776, 1304313773, 1294871617, // Wilson at Moseley and Monticello, Addison at Granby
   1304305178, // through carriageway at Llewellyn
   1272226387, 1294871611, 1294871612, 1294871613, // staggered shop corners
   1303746793, 1303746794, 1303746796, 1303748458, 1303748460, // divided boulevard
@@ -96,6 +97,112 @@ function workshopWalk(building, approach, lane, mass, surfaces) {
   }
 }
 
+// Cut each file of slabs against the same line, even where the
+// crossing and the approach are on slightly different bearings.
+function meet(run, a, b, start = false) {
+  const { at } = run;
+  const offset = ([x, z]) => (x - a[0]) * (b[1] - a[1]) - (z - a[1]) * (b[0] - a[0]);
+  const rate = offset(at(1, 0)) - offset(at(0, 0));
+  const t = -offset(at(0, 0)) / rate, cut = -offset(at(t, 1)) / rate;
+  if (start) {
+    run.at = (s, d) => at(s + t, d);
+    run.length -= t;
+    run.startCut = cut;
+  } else {
+    run.length = t;
+    run.endCut = cut;
+  }
+}
+
+// The Wilson footway turns away from the curb at Monticello. Keep
+// the mapped bend and carry a flush concrete pour across the service lane.
+function wilsonWalk(plan, surfaces, mass, moseley) {
+  const { path, pave, downtown, landings, brick, walks, grass, shadows, trees, courtSeat } = surfaces;
+  const [end, bend, drive, start] = path(1304313774);
+  const { point: p } = edgeFrame(start, bend);
+  const startsAt = (run, [x, z]) => {
+    const [u, v] = run.at(0, 0);
+    return Math.hypot(u - x, v - z) < 0.01;
+  };
+  const west = landings.find(l => l.crossing === 1304313776 && startsAt(l, start));
+  const east = landings.find(l => l.crossing === 1304313773);
+
+  // Make room for the turns at the backs of both ramps without
+  // moving either lip or its warning strip into the carriageway.
+  for (const [ramp, extra] of [[west, 1.38], [east, 1.2]]) {
+    const { at } = ramp;
+    ramp.at = (t, d) => at(t - extra, d);
+    ramp.length += extra;
+  }
+  const side = (run, ramp, start) =>
+    meet(run, ramp.at(0, -ramp.width / 2), ramp.at(ramp.length, -ramp.width / 2), start);
+  side(moseley, west, true);
+  const lo = edgeFrame(start, drive).length - 3.6, hi = lo + 7.2;
+  const first = downtown.length;
+  pave([start, p(lo)]);
+  meet(downtown.at(-1), west.at(0, -1), west.at(0, 1), true);
+  landings.push({ at: (t, d) => p(lo + t, d), length: hi - lo, width: 2.4 });
+  pave([p(hi), bend, end]);
+  side(downtown.at(-1), east, false);
+  for (const run of downtown.slice(first)) run.promenade = true;
+  const door = shopApron(plan, brick, 407402639);
+  pave([door.point(door.x, 0.08), door.point(door.x, 4.44)], 2.18);
+  meet(downtown.at(-1), p(0, 1.2), p(20, 1.2));
+
+  // The opposite bank starts at the end of the zebra markings.
+  // Replace the first two flags on Monticello with a full-width landing.
+  const [lip, centre] = path(1304313773);
+  const onward = downtown.find(run => startsAt(run, lip));
+  const { at } = onward, length = 2.66;
+  onward.at = (t, d) => at(t + length, d);
+  onward.length -= length;
+  landings.push({ crossing: east.crossing, at: (t, d) => at(length - t, -d), length, width: east.width });
+  surfaces.crossingBed.ribbon([lip, centre, east.at(east.length, 0)], 3.84, false);
+
+  // Flare the gutter round the driveway. Resume the upstands on
+  // the yard side only beyond the full width of the pedestrian route.
+  const left = [west.at(west.length, 1.92), p(0, -2.34), p(24.77, -2.1), p(30.3, -2.41),
+    p(31.15, -2.25), p(31.77, -1.89), p(32.14, -1.41)];
+  const right = [p(38.77, -1.43), p(39.08, -2.1), p(39.71, -2.66), p(40.49, -2.93),
+    p(54.31, -3.59), east.at(east.length, -1.94)];
+  brick.shape([...left, p(lo), start]);
+  brick.shape([...right, east.at(0, -1.6), bend, p(hi)]);
+  // Fan the apron from the walk to the skew road edge, with a
+  // darker final course following the gutter across the opening.
+  const apron = (t, d) => {
+    const u = 0.5 + d / (hi - lo), v = t / 1.56;
+    return p(lo + (hi - lo) * u + (u - 0.5) * v, -1.2 - v * (1.52 + u * 0.36));
+  };
+  landings.push({ at: apron, length: 1.56, width: hi - lo, files: 4 });
+  walks.shape([p(lo, -1.2), p(hi, -1.2), right[3], left[3]]);
+  bank(surfaces, mass, left);
+  bank(surfaces, mass, right);
+  bank(surfaces, mass, [p(32.3, 1.22), p(32.52, 2.94), p(33.13, 6.78)]);
+  bank(surfaces, mass, [p(39.19, 6.56), p(38.58, 2.8), p(38.47, 1.22)]);
+
+  // The tree verge widens towards the crossing. Set the two new
+  // shade trees and the seat behind the walk, clear of the shop doors.
+  grass.shape([p(43, -2.54), p(54, -3.06), p(59.95, -4.76), p(59.98, 1.86),
+    p(47, -1.44), p(43, -1.44)]);
+  const beds = [
+    [p(22.4, 2.21), p(23.2, 1.41), p(31.1, 1.41), p(31.87, 2.18),
+      p(32.2, 4.28), p(31.58, 4.9), p(23.2, 4.9), p(22.4, 4.1)],
+    [p(39.3, 2.2), p(40.1, 1.41), p(44, 1.41), p(44.8, 2.21), p(44.8, 3.1),
+      p(47.65, 3.1), p(48.45, 1.85), p(53.32, 3.12), p(54, 4), p(54, 6.42),
+      p(53.22, 7.2), p(40.88, 7.2), p(40, 6.32)],
+  ];
+  for (const bed of beds) {
+    grass.shape(bed);
+    brick.ribbon([...bed, bed[0]], 0.21, false);
+  }
+  brick.shape([p(44, 1.2), p(48.45, 1.56), p(47.65, 3.1), p(44.8, 3.1), p(44.8, 2.21)]);
+  courtSeat(mass, p(44.2, 0.88), p(48.2, 0.88), 2);
+  for (const [i, at] of [p(26, 3.2), p(42.5, 4.5)].entries()) {
+    turfWell(mass, shadows, at, 0.86);
+    trees.push({ id: 206031840 + i, at, size: 0.78, clearance: 3.5, spreading: true });
+  }
+}
+
 // Both shop walks ended in the open court. Run a continuous walk
 // from the Wilson crossing round the bend in Moseley to the small
 // shop, keeping the strip beside the loading doors open for service.
@@ -114,7 +221,9 @@ export function moseleyWalk(plan, surfaces, mass) {
   grass.shape([first.point(2.08, -3.79), corner(3.79), last.point(27.95, -3.79),
     last.point(27.95, -5.54), corner(5.54), first.point(2.08, -5.54)]);
   brick.ribbon(street, 2.54, false);
+  const start = surfaces.downtown.length;
   pave(street, 2.18);
+  wilsonWalk(plan, surfaces, mass, surfaces.downtown[start]);
 
   // Square off the end of the diagonal approach against the walk,
   // with the brick margins stopping at the same joint.
@@ -187,7 +296,7 @@ export function southCorners(plan, { trees, grass, brick, roads, path, pave, cur
   // different bearings. Start each apron at its actual doorway.
   const entries = [
     [407401734, 5.9], [407402631, 1.76],
-    [407402639, 4.44], [407247287, 5.6], [407246516, 3.6],
+    [407247287, 5.6], [407246516, 3.6],
   ];
   for (const [id, depth] of entries) {
     const { point, x } = shopApron(plan, brick, id);

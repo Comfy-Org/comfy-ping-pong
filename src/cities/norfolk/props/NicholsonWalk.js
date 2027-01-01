@@ -125,7 +125,8 @@ export function moseleyLane(surfaces, mass, { first, last, corner: bend, half, c
   const p = first.point, q = last.point;
   const plates = [];
   const [west, east] = landings.filter(l => l.crossing === 1304313776);
-  for (const { at, length, width } of [west, east]) {
+  const monticello = landings.filter(l => l.crossing === 1304313773);
+  for (const { at, length, width } of [west, east, ...monticello]) {
     const [x, z] = at(0, 0), [u, v] = at(length, 0);
     plates.push([...at(length - 0.84, 0), Math.atan2(u - x, v - z)]);
     const edge = width / 2;
