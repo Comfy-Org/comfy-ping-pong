@@ -994,6 +994,33 @@ test('tower glazing shares exact pane corners and skips intervening blocks in on
   assert.deepEqual(drawn(), indices);
 });
 
+test('disconnected panels within one bay keep camera and shadow cuts in source order', async t => {
+  stubStreetCanvas(t);
+  for (const id of ['roof-decks', 'monticello-limestone', 'warehouse-masonry']) {
+    const chunks = streetChunks({ group: new Group() }, new Shadows());
+    const panels = new Parts();
+    const { x, z } = chunks.chunks.get(id).box.getCenter(new Vector3());
+    // All three fit a single proximity run. The middle panel lies in
+    // the gap between the camera and sun, even on the return cut.
+    for (const offset of [-1, 0, 1]) panels.add(new PlaneGeometry(.6, 1), x + offset, .5, z);
+    const { group } = await chunks.preloadId(id, panels);
+    isolateChunk(chunks, id);
+    const { index, drawRange } = group.geometry, full = index.array.slice();
+    const cut = dx => new Box3().setFromCenterAndSize(
+      new Vector3(x + dx, STREET + .5, z), new Vector3(.8, 2, .2));
+    chunks.update({ x, z }, cut(0));
+    assert.equal(drawRange.count, 6, id);
+    assert.deepEqual(index.array.slice(0, 6), full.slice(6, 12), id);
+    for (const dx of [-1, 1]) {
+      chunks.update({ x, z }, cut(dx), cut(-dx));
+      assert.equal(drawRange.count, 12, id);
+      assert.deepEqual([...index.array.slice(0, 12)], [...full.slice(0, 6), ...full.slice(12)], id);
+    }
+    chunks.update({ x, z });
+    assert.deepEqual(index.array, full, id);
+  }
+});
+
 test('tower glass can drop a neighbouring bay without changing pane order', async () => {
   const chunks = streetChunks({ group: new Group() }, new Shadows());
   const glass = new Massing();
@@ -1974,7 +2001,7 @@ function checkPlantingTiers(chunks, mesh, view, shadow, count = 1, low = false) 
     [0, near], [11, near], [13, mid], [19, mid], [21, far], [35, far], [37, distant],
     [25, distant], [23, far], [13, far], [11, mid], [5, mid], [3, near],
   ] : [
-    [0, near], [27, near], [29, mid], [43, mid], [45, far], [91, far], [93, distant],
+    [0, near], [23, near], [25, mid], [39, mid], [41, far], [87, far], [89, distant],
     [57, distant], [55, far], [21, far], [19, mid], [5, mid], [3, near],
   ]) {
     chunks.update({ x, y: bounds.max.y + height, z }, view, shadow);

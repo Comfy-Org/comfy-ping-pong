@@ -57,21 +57,17 @@ export const sidewalkProps = filteredProps(castingRows, mesh => mesh.userData.lo
 
 // Turned rails and well rims keep their compact index from 12 m out to 4 m on return.
 const rimLOD = { midAt: 8, hysteresis: 4, returnHysteresis: 4, includeHeight: true };
-// A single nearby site keeps the whole row at its finest selected tier.
-// Share the closer cuts between dense planting and crossing hardware,
-// but keep each kind of casting's own filter and hysteresis.
-const denseTiers = { midAt: 16, farAt: 32, distantAt: 80 };
+// One nearby site holds the whole row at its finest visible tier.
+// Let groves and avenue crowns share the crossing hardware's outward
+// cuts at 24/40/88 m, with a wider return band for distant foliage.
+const denseHardware = { ...midLOD, midAt: 16, farAt: 32, hysteresis: 8 };
+const denseRows = { ...denseHardware, distantAt: 80 };
 const plantingLOD = {
-  ...midLOD, ...denseTiers, distantReturnHysteresis: 24,
+  ...denseRows, distantReturnHysteresis: 24,
   // Fully indexed parking hardware, trunks and shoots need no remapping.
   filter: mesh => mesh.userData.lodLimit ?? !mesh.geometry.index,
 };
-
-// Lamp bands finish sharing corners at far. Platform and crossing rows
-// keep one more tier, with the same margin for small reversals.
-const denseHardware = { ...midLOD, midAt: denseTiers.midAt, farAt: denseTiers.farAt, hysteresis: 8 };
-const denseFittings = { ...sidewalkProps,
-  instanceLOD: { ...sidewalkProps.instanceLOD, ...denseHardware, distantAt: denseTiers.distantAt } };
+const denseFittings = { ...sidewalkProps, instanceLOD: { ...sidewalkProps.instanceLOD, ...denseRows } };
 // Each row gives a fixed surface, grouping radius and optional triangle cap.
 // Measure the runs before sharing corners so camera and sun keep the same cuts.
 function venueRanges(surfaces, build) {
@@ -163,12 +159,13 @@ function packPanels(group) {
   return group;
 }
 
-// Collect in footprint order across all districts. Split at gaps between
-// blocks and cap dense runs without adding a draw per facade.
-function buildingSurface(id, name, material, bounds, radius, load = loadDowntown) {
+// Roof decks and stonework have gaps inside a single footprint. Split
+// these panels while keeping dense brickwork and canopies in longer runs.
+const panelRanges = radius => meshTriangleRanges(radius, 24, { splitDisconnected: true });
+
+function buildingSurface(id, name, material, bounds, rangeSize, load = loadDowntown) {
   return {
-    id, bounds, load, cullRanges: 'compactUnion',
-    rangeSize: meshTriangleRanges(radius, 24),
+    id, bounds, load, rangeSize, cullRanges: 'compactUnion',
     build: (_, parts) => {
       if (parts.empty) return { group: new Group() };
       const group = packSurface(parts.mesh(material(), name));
@@ -375,7 +372,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Both shelters use the same sheet material and street elevation.
     // Cull individual spans and submit the surviving panels in one draw.
     buildingSurface('transit-canopies', 'Silver canopy panels', transitAluminium,
-      chunkBounds(265, 411, 84, 146, -2, 5.1), 2, loadRoads),
+      chunkBounds(265, 411, 84, 146, -2, 5.1), meshTriangleRanges(2, 24), loadRoads),
     // Install while the paths and slabs are open so the bays join the paving
     // and the colliders enter the street in their original order.
     {
@@ -788,13 +785,13 @@ export function streetChunks(street, shadows, benches, mass) {
     // Boush and the terminal join the shared roof and brick draws. Pack
     // the visible bays and shadow casters together in footprint order.
     buildingSurface('roof-decks', 'St Pauls and MacArthur roof decks', roofDeck,
-      chunkBounds(-660, 620, -640, 960, -2, 100), 8),
+      chunkBounds(-660, 620, -640, 960, -2, 100), panelRanges(8)),
     buildingSurface('downtown-masonry', 'Downtown street masonry', streetBrick,
-      chunkBounds(-660, 620, -640, 1080, -2, 100), 8),
+      chunkBounds(-660, 620, -640, 1080, -2, 100), meshTriangleRanges(8, 24)),
     buildingSurface('monticello-limestone', 'Monticello limestone', courtLimestone,
-      chunkBounds(-340, 80, -90, 940, -2, 90), 24),
+      chunkBounds(-340, 80, -90, 940, -2, 90), panelRanges(24)),
     buildingSurface('warehouse-masonry', 'Monticello warehouse masonry', limewash,
-      chunkBounds(-125, -95, 140, 175, -2, 25), 12, loadRoads),
+      chunkBounds(-125, -95, 140, 175, -2, 25), panelRanges(12), loadRoads),
     // Separate neighbouring window bays while keeping a single reflective mesh.
     {
       id: 'tower-glass', load: loadDowntown,
@@ -945,9 +942,8 @@ export function streetChunks(street, shadows, benches, mass) {
     // Keep the taller verge trees and court planting together, outside
     // the long paved rows. Only the crowns still need all three tiers.
     {
-      id: 'verge-saint-pauls', ...streetRows,
+      id: 'verge-saint-pauls', ...avenueTrees,
       bounds: chunkBounds(-90, 360, -105, 375, -2, 12),
-      instanceLOD: { ...plantingLOD, hysteresis: 8 },
       build: ({ vergeTrees }, sites) => treeRow('Saint Pauls verges', sites, vergeTrees),
     },
     // The low well hardware can leave both passes while the canopy is
