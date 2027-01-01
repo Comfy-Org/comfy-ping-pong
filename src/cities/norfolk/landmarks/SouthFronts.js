@@ -161,7 +161,7 @@ function storefront(mass, glass, f, top, id, main, inset) {
   const { length: w, band } = f;
   const n = shopCount(w), pitch = w / n;
   const loopFront = id === 407402789 && main;
-  const frame = loopFront || id % 2 === 0 ? bronze : slate;
+  const frame = loopFront || id === 407402631 || id % 2 === 0 ? bronze : slate;
   const high = shopHeight(top);
   const rounded = id === 407401734;
   for (let j = 0; j < n; j++) {
@@ -175,7 +175,9 @@ function storefront(mass, glass, f, top, id, main, inset) {
         shopJoinery(mass, f, l, r, high, frame, panes, entry, inset);
       }
       if ([407401734, 407402631, 407402634, 407402789, 407401767, 407402639, 407401841].includes(id)) {
-        shopHead(mass, f, x, pitch, top, id, entry);
+        // On the setback corner only the lamps and corbels belong
+        // on the projecting head. Leave the jambs behind the walk.
+        shopHead(mass, inset?.headWall ?? f, x, pitch, top, id, entry && !inset?.headWall);
       }
     }
     if (entry && !inset) {
@@ -329,10 +331,18 @@ export function upperLights(mass, glass, ring, base, top, id, bricks, tone) {
     if (!f) return;
     const { length: w, band } = f;
     band(0, w, top - 0.26, top, 0.22, lintel, -0.14);
-    band(0, w, top, top + 0.15, 0.28, slate, -0.18);
+    if (id === 407402631) {
+      // The two rectangular monitors have piers on every face.
+      // Turn each projecting corner once, including the sill course.
+      band(-0.21, 0, base, top - 0.26, 0.21, tone);
+      band(-0.245, 0, base + 0.03, base + 0.18, 0.245, lintel);
+      band(-0.22, 0, top - 0.26, top, 0.22, lintel);
+      brickFace(bricks, f.point(-0.21, 0.21), f.point(0, 0.21), top - 0.26, tone, base, { offset: w });
+      brickFace(bricks, f.point(-0.21), f.point(-0.21, 0.21), top - 0.26, tone, base, { offset: 0 });
+    } else band(0, w, top, top + 0.15, 0.28, slate, -0.18);
     if (w < 2.4) return;
     const n = Math.max(1, Math.round(w / 3.89));
-    if (id === 407402789 && i === 0) return shopMonitor(mass, glass, bricks, f, base, top, tone, n);
+    if (id === 407402631 || (id === 407402789 && i === 0)) return shopMonitor(mass, glass, bricks, f, base, top, tone, n);
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * w / n, width = w / n - 0.56, h = top - base - 0.86;
       if (glazedWorkshops.has(id)) {
