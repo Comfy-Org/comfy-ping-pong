@@ -107,14 +107,30 @@ function garageReturn(mass, kerbs, { borders, landings }, drive, crossing) {
 // Align the landing with the projected doorway. The lawns step back
 // with the brick wings, clear of both the drive and the through flags.
 function bankFrontWalk(mass, ring, edge, { grass, landings, borders }, { shrubs, shadows, street }) {
-  const { length, point } = edgeFrame(ring[2], ring[3]);
+  const { length, point, band } = face(mass, ring[2], ring[3]);
   const mid = length / 2, half = 1.75;
   const [x, z] = point(mid), run = edge(z) - x;
-  landings.push({ width: 2 * half, length: run, at(t, d) {
-    const [a, b] = point(mid - d);
+  // Splay the two files of stone from the hood out to the through
+  // walk. Cut the brick edging to the same splay.
+  const landing = (t, d) => {
+    const [a, b] = point(mid - d * (0.74 + 0.26 * t / run));
     return [a + t * (edge(b) - a) / run, b];
-  } });
+  };
+  landings.push({ width: 2 * half, length: run, files: 2, at: landing });
+  // A flush, two-piece scraper mat inside the first pair of flags.
+  const { slate, tires, roofs } = FRONTAGE;
+  band(mid - 0.78, mid + 0.78, 0, 0.014, 0.81, tires, 0.17);
+  for (const d of [0.17, 0.774]) band(mid - 0.78, mid + 0.78, 0.014, 0.022, d + 0.036, slate, d);
+  for (const u of [mid - 0.76, mid, mid + 0.76]) {
+    band(u - 0.02, u + 0.02, 0.014, 0.022, 0.774, slate, 0.206);
+  }
+  for (let j = 0; j < 9; j++) {
+    const d = 0.221 + j * 0.063;
+    for (const u of [mid - 0.74, mid + 0.02]) band(u, u + 0.72, 0.014, 0.021, d + 0.035, roofs[1], d);
+  }
+  shadows.pad(x + 0.12, street, z, 0.52, 1.88, 0, 0.26, 0.42);
   for (const side of [-1, 1]) {
+    borders.push({ width: 0, stations: [0, run].map(t => d => landing(t, side * (half + d))) });
     const at = (u, d) => [u, z + side * d];
     const end = side < 0 ? 8.31 : 10.98;
     const lawn = [at(71.39, half + 0.45), at(74.73, half + 0.45), at(75.17, half + 0.89),
