@@ -1,4 +1,4 @@
-import { arcadeBay, arcadePier, arcadePortal, garageEntry, garagePier, garageVent, loadingDoor, pavilionEntry, portalScreen, screenPier } from './CharlotteDetails.js';
+import { arcadeBay, arcadePier, arcadePortal, garageEntry, garagePier, garageVent, loadingDoor, pavilionEntry, portalScreen, screenPier, soffit } from './CharlotteDetails.js';
 import { tube } from './NauticusSteel.js';
 import { FRONTAGE } from '../materials.js';
 import { edgeFrame } from './Frontage.js';
@@ -65,9 +65,39 @@ function spandrel({ band, panel }, a, b, low, high) {
   panel(a, b, high - 0.055, high, bronze, 0.347, FRONTAGE.hotelGlass[1]);
 }
 
+// The lower Charlotte bays read in pairs from the opposite walk.
+// Fold the warm transom strip back to the glass between the three
+// lights, with a dark weather seal at each end of the bronze band.
+function pairedFrame(mass, f, a, b, sill, rail, joint, head) {
+  const { point, panel } = f;
+  const pitch = (b - a) / 3;
+  for (let i = 0; i < 3; i++) {
+    const l = a + i * pitch, r = l + pitch;
+    const left = l + (i ? 0.054 : 0.088), right = r - (i === 2 ? 0.088 : 0.054);
+    // The jambs close the ends of the folds. Only their inclined
+    // faces are visible between the two reflective sheets.
+    const fold = d => [point(left, d), point(right, d)];
+    mass.loft(fold(0.098), fold(0.307), rail - 0.085, rail - 0.024, bronze);
+    mass.loft(fold(0.307), fold(0.114), rail - 0.024, rail + 0.057, shop);
+    mass.loft(fold(0.11), fold(0.354), joint - 0.094, joint - 0.069, bronze);
+    panel(left, right, joint - 0.069, joint, shop, 0.354, precast);
+    if (i === 2) continue;
+    // Carry one mullion through the spandrel. Its cap stands clear
+    // of the folded ribs but behind the stone on either side.
+    const foot = sill + 0.03;
+    for (const side of [-1, 1]) {
+      const edge = r + side * 0.054;
+      const front = point(edge, 0.37), back = point(edge, 0.084);
+      mass.panel(side < 0 ? back : front, side < 0 ? front : back, foot, head, slate, 0);
+    }
+    panel(r - 0.054, r + 0.054, foot, head, bronze, 0.37);
+    panel(r - 0.046, r - 0.025, foot, head, roofs[2], 0.376);
+  }
+}
+
 // Paired floors share a deep stone surround. Alternate the pale
 // spandrels with dark bronze panels and narrow transom lights.
-function offices(mass, glass, f, base, top, floors, bays) {
+function offices(mass, glass, f, base, top, floors, bays, charlotte = false) {
   const { length: w, band, panel } = f;
   const pier = 1.04, pitch = (w - pier) / bays, dy = (top - base) / floors;
   // A darker stone base spans three pairs of floors. Wrap the outside
@@ -103,6 +133,7 @@ function offices(mass, glass, f, base, top, floors, bays) {
       const low = head <= split + 0.01;
       const foot = low ? windows[2] : officeGlass[seed % 2];
       const tint = low ? windows[3] : seed % 5 ? officeGlass[2] : sky;
+      const framed = charlotte && low;
       const single = !upper && !paired;
       const transom = end - (single ? 1.05 : paired ? 0.72 : 0);
       pane(glass, f, a, b, sill, transom, foot, tint, 0.09);
@@ -115,9 +146,11 @@ function offices(mass, glass, f, base, top, floors, bays) {
         mass.loft(f.rect(a, b, 0.785, 0.078), f.rect(a, b, 0.155, 0.078),
           sill + 0.026, sill + 0.112, lintel, { cap: true });
         if (single) panel(a, b, end - 0.55, end - 0.47, slate, 0.23);
-        panel(a, b, transom - 0.06, transom + 0.06, slate, 0.24);
+        if (framed) pairedFrame(mass, f, a, b, sill, transom, end, head + dy - 0.51);
+        else panel(a, b, transom - 0.06, transom + 0.06, slate, 0.24);
       }
       if (!paired) band(a, b, end - 0.085, end, 0.4, bronze, 0.07);
+      if (framed) continue;
       for (const t of [1 / 3, 2 / 3]) {
         const u = a + (b - a) * t;
         panel(u - 0.061, u + 0.061, sill, end, slate, 0.26);
@@ -160,6 +193,9 @@ function colonnade(mass, glass, stone, f, bays, sharesGaragePier = false) {
     const a = x + pierWidth, b = x + pitch;
     const entry = j === 1 || j === bays - 1;
     arcadeBay(mass, f, a, b, entry);
+    // Line the deep overhang between the flared capitals. The four
+    // soffit trays follow the glazing below and stop at the mullions.
+    soffit(f, a + 0.12, b - 0.12, 1.025, -1.72, arcade - 0.64, 4);
     for (let i = 0; i < 4; i++) {
       const l = a + i * (b - a) / 4, r = a + (i + 1) * (b - a) / 4;
       const door = entry && (i === 1 || i === 2);
@@ -739,7 +775,7 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
         offices(mass, glass, south(start - reveal, start, seam), terrace, head, 6, 2);
         return;
       }
-      offices(mass, glass, f, arcade, head, 17, i === 0 ? bays : 4);
+      offices(mass, glass, f, arcade, head, 17, i === 0 ? bays : 4, i === 0);
     });
     lantern(mass, glass, decks, plan(l + 0.004, 0.007, r - 0.004, seam - 0.019), head, top);
   }
