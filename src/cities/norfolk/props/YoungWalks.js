@@ -112,7 +112,7 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
   turf.shape([...bend.slice(0, 8), [154, -280], [150.52, -316.82], [148.25, -329.08],
     [141.5, -366.01], northWalk[1], northWalk[0]]);
   turf.shape([...east, ...yard.slice(1, 6).reverse(), [363, -325.7]]);
-  schoolRowWalks(plan.buildings, avenues, shadows, bend, east, yard, northWalk);
+  schoolRowWalks(plan.buildings, avenues, mass, shrubs, shadows, bend, east, yard, northWalk);
   innerCourts(plan.buildings, avenues, mass, turf, shrubs, shadows);
   // Pick up the short stub opposite the classroom exit. Run it
   // across the lawn, trimming both sides to the loop's brick edge.
@@ -154,7 +154,7 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
 // At either end of the campus the outer doors open directly onto
 // the through sidewalk. Share one path between facing porches
 // and continue the inner walk past both rows without a second verge.
-function schoolRowWalks(buildings, { walks, downtown }, shadows, bend, east, yard, olney) {
+function schoolRowWalks(buildings, { walks, downtown, landings }, mass, shrubs, shadows, bend, east, yard, olney) {
   const width = 1.36;
   const link = pts => {
     walks.ribbon(pts, width, false);
@@ -171,6 +171,22 @@ function schoolRowWalks(buildings, { walks, downtown }, shadows, bend, east, yar
       if ((u - a[0]) * (u - b[0]) + (v - a[1]) * (v - b[1]) <= 0) return d;
     }
   };
+  // The two greens run in opposite directions. Cut the last flag
+  // to the nearer edge of the through walk, even on the Olney skew.
+  function porchWalk({ point, length }, cut) {
+    const left = walkDepth(point, ...cut, width), right = walkDepth(point, ...cut, -width);
+    const depth = t => Math.min(left(t), right(t));
+    const mid = length / 2, start = 0.16, run = depth(mid) - start;
+    // Fan the brick margins from the path to the full porch opening.
+    const half = 0.96, flare = 1.5;
+    const at = (t, d) => {
+      const k = t / run, u = mid - d * (flare + (1 - flare) * k);
+      return point(u, start + k * (depth(u) - start));
+    };
+    landings.push({ length: run, width: 2 * half, files: 2, at });
+    walks.shape([point(mid - half * flare, -1.13), point(mid + half * flare, -1.13),
+      at(0, -half), at(run, -half), at(run, half), at(0, half)]);
+  }
   function court(north, south, outside, sidewalk, span, ends) {
     const inside = 4 - outside;
     const setback = 4.45;
@@ -185,27 +201,27 @@ function schoolRowWalks(buildings, { walks, downtown }, shadows, bend, east, yar
         const side = walls[i], { point, length: w } = side;
         const [x, z] = ring[i], [u, v] = ring[(i + 1) % 4];
         const yaw = Math.atan2(z - v, u - x);
+        if (i % 2 === 0) {
+          porchWalk(side, ends[j + (i === 0 ? 1 : 0)]);
+          sillBeds(mass, shrubs, shadows, ring[i], ring[i + 1], id + i);
+          const [px, pz] = point(w / 2, -0.37);
+          shadows.pad(px, STREET, pz, 2.86, 1.52, yaw, 0.81, 0.46);
+          continue;
+        }
         const [cx, cz] = point(w / 2);
         shadows.pad(cx, STREET, cz, w, 0.16, yaw, 2.5);
-        const gable = i % 2 === 0;
-        const path = gable ? ends[j + (i === 0 ? 1 : 0)] : sidewalk;
         const back = i === outside ? span : width;
         const branch = x => {
-          const reach = i === inside ? setback : station(side, x, path);
-          const start = gable ? -1.13 : 0;
-          const size = gable ? 1.92 : 1.34;
-          walks.ribbon([point(x, start), point(x, reach)], size, false);
-          panels(downtown, [point(x, 0.21), point(x, reach - back / 2)], size);
-          const [u, v] = point(x, gable ? -0.37 : 0.16);
-          shadows.pad(u, STREET, v, gable ? 2.86 : 1.62, gable ? 1.52 : 0.68, yaw, 0.81, 0.46);
+          const reach = i === inside ? setback : station(side, x, sidewalk);
+          walks.ribbon([point(x), point(x, reach)], 1.34, false);
+          panels(downtown, [point(x, 0.21), point(x, reach - back / 2)], 1.34);
+          const [u, v] = point(x, 0.16);
+          shadows.pad(u, STREET, v, 1.62, 0.68, yaw, 0.81, 0.46);
         };
-        if (gable) branch(w / 2);
-        else {
-          const pairs = rowDoors(w), offset = w / pairs.length * 0.18;
-          for (const x of pairs) {
-            branch(x - offset);
-            branch(x + offset);
-          }
+        const pairs = rowDoors(w), offset = w / pairs.length * 0.18;
+        for (const x of pairs) {
+          branch(x - offset);
+          branch(x + offset);
         }
       }
     }

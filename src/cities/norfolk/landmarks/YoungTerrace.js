@@ -200,15 +200,14 @@ function porchFrame(mass, { rect, panel, band }, x, side, depth) {
 
 // On the long greens, the hoods stand in pairs below a dark brick
 // panel. The lower lights and the narrower upstairs singles flank it.
-function courtWall(mass, bricks, shingles, f, tone, outline, seed, avenue) {
+function courtWall(mass, bricks, shingles, f, tone, outline, seed) {
   const depth = 0.42;
   const { light, entrance, opening, finish } = courtFace(mass, bricks, shingles, f, tone, outline, depth);
   const pairs = rowDoors(f.length), half = f.length / pairs.length / 2;
   courtGutter(mass, f, pairs.length);
   for (const [j, x] of pairs.entries()) {
     // Keep a strip of face brick between the inset and each sash.
-    if (avenue) insetPanel(mass, bricks, f, opening, x, half * 0.39 - 0.147);
-    else terracePanel(bricks, f, x, half * 0.39);
+    insetPanel(mass, bricks, f, opening, x, half * 0.39 - 0.147);
     const tint = (j + seed) % 3 ? sky : windows[3];
     for (const side of [-1, 1]) {
       const lower = x + side * half * 0.72;
@@ -218,7 +217,7 @@ function courtWall(mass, bricks, shingles, f, tone, outline, seed, avenue) {
       light(x + side * half * 0.82, 4.08, 0.87, 1.45, windows[1]);
       const door = x + side * half * 0.36;
       entrance(door, side);
-      if (avenue) porchFrame(mass, f, door, side, depth);
+      porchFrame(mass, f, door, side, depth);
     }
   }
   finish();
@@ -269,23 +268,21 @@ function loopEnd(mass, bricks, shingles, f, tone, outline, seed) {
   const { light, entrance, opening, finish } = courtFace(mass, bricks, shingles, f, tone, outline, inset);
   const { band, panel, length: w } = f;
   const x = w / 2;
-  const framed = bendRows.has(seed) || avenueRows.includes(seed);
+  const framed = terraceRows.has(seed) || schoolRows.has(seed);
   const hood = framed ? bay + 0.214 : 1.18;
   entrance(x, 1, bay, hood);
-  if (courtRows.has(seed) || framed) {
-    // Wrap the porch in brick below the upper pair. A pale fascia
-    // turns back to the soffit behind the dark hipped shingles.
-    for (const sign of [-1, 1]) {
-      const u = x + sign * (bay + 0.107);
-      band(u - 0.107, u + 0.107, 0.19, 2.61, 0.052, masonry[2]);
-      brickFace(bricks, f.point(u - 0.107, 0.052), f.point(u + 0.107, 0.052),
-        2.61, brick[2], 0.19, { offset: u - 0.107, rise: 0.19 });
-      const edge = x + sign * hood;
-      band(edge - 0.027, edge + 0.027, 2.61, 2.68, 1.38, lintel);
-    }
-    band(x - hood - 0.026, x + hood + 0.026, 2.61, 2.68, 1.404, lintel, 1.38);
-    band(x - 0.495, x + 0.495, 1.58, 1.642, 0.141 - inset, lintel, 0.098 - inset);
+  // Wrap the porch in brick below the upper pair. A pale fascia
+  // turns back to the soffit behind the dark hipped shingles.
+  for (const sign of [-1, 1]) {
+    const u = x + sign * (bay + 0.107);
+    band(u - 0.107, u + 0.107, 0.19, 2.61, 0.052, masonry[2]);
+    brickFace(bricks, f.point(u - 0.107, 0.052), f.point(u + 0.107, 0.052),
+      2.61, brick[2], 0.19, { offset: u - 0.107, rise: 0.19 });
+    const edge = x + sign * hood;
+    band(edge - 0.027, edge + 0.027, 2.61, 2.68, 1.38, lintel);
   }
+  band(x - hood - 0.026, x + hood + 0.026, 2.61, 2.68, 1.404, lintel, 1.38);
+  band(x - 0.495, x + 0.495, 1.58, 1.642, 0.141 - inset, lintel, 0.098 - inset);
   const centre = (x + bay) / 2;
   if (framed) gablePorch(mass, bricks, f, opening, x, hood);
   else terracePanel(bricks, f, x, centre - 1.91 / 2);
@@ -320,7 +317,7 @@ function loopEnd(mass, bricks, shingles, f, tone, outline, seed) {
 
 // Measure the two roof slopes in metres so the courses keep their scale
 // as the rows turn and the long ridges step back from the avenue.
-function roof(mass, bricks, shingles, sides, tone, terrace, avenue) {
+function roof(mass, bricks, shingles, sides, tone, terrace, folded) {
   const ridge = eaves + (terrace ? 0.94 : 1.83);
   const ends = [sides[1], sides[3]];
   const points = ends.map(({ length: w, point }) => {
@@ -329,7 +326,7 @@ function roof(mass, bricks, shingles, sides, tone, terrace, avenue) {
   });
   const run = edgeFrame(points[0][1], points[1][1]);
   const strip = d => [run.point(0, d), run.point(run.length, d), run.point(run.length, -d), run.point(0, -d)];
-  if (avenue) {
+  if (folded) {
     // Roll the cap over both pitches. Its dark lower lip follows
     // the long ridge and closes the shingle ends at the two verges.
     mass.loft(strip(0.29), strip(0.25), ridge - 0.073, ridge - 0.016, FRONTAGE.tires);
@@ -363,7 +360,7 @@ function roof(mass, bricks, shingles, sides, tone, terrace, avenue) {
     } else band(x - bay, x + bay, eaves - 0.33, eaves, 0, tone, -inset);
     for (const s of [-1, 1]) {
       const rake = t => rect(x + t * s - 0.18, x + t * s + 0.18, 0.39, -0.02);
-      if (avenue) {
+      if (folded) {
         // Keep the upper face of the bargeboard below the shingles.
         // A folded drip runs past the ends of the pale soffit.
         mass.loft(rake(x + 0.31), rake(0), eaves - 0.089, ridge - 0.052, bronze, { cap: true, soffit: true });
@@ -511,8 +508,8 @@ export function youngTerrace(mass, bricks, shingles, building, glass = mass) {
   const tone = [masonry[0], brick[2], masonry[0], masonry[2]][id % 4];
   const outline = [];
   const boulevard = boulevardRows.has(id), inner = courtRows.has(id);
-  const avenue = avenueRows.includes(id);
-  const terrace = avenue || schoolRows.has(id) || inner;
+  const folded = avenueRows.includes(id) || schoolRows.has(id);
+  const terrace = folded || inner;
   const pairedLights = id === 407247076 || bendRows.has(id) || inner;
   for (const [i, f] of sides.entries()) {
     outline.push(loop[i]);
@@ -534,10 +531,10 @@ export function youngTerrace(mass, bricks, shingles, building, glass = mass) {
       courtTrim(mass, f, pairs, id + i, {
         bricks, tone, outline, eaves, panelHalf: boulevard ? 0 : panelHalf, corner, lincoln, glass,
       });
-    } else courtWall(mass, bricks, shingles, f, tone, outline, id + i, avenue);
+    } else courtWall(mass, bricks, shingles, f, tone, outline, id + i);
   }
   mass.block(outline, { top: eaves, tone, edges: false });
   // The low ridge continues across the Lincoln stair gables, as
   // on the Young Terrace frontage in the Aspire study (p. 22).
-  roof(mass, bricks, shingles, sides, tone, terrace || stairEnds.length > 0, avenue);
+  roof(mass, bricks, shingles, sides, tone, terrace || stairEnds.length > 0, folded);
 }
