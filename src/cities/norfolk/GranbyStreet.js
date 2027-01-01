@@ -21,7 +21,7 @@ import { shulmanShops } from './landmarks/GranbyCivic.js';
 import { adamsShop, paintedShop, displayInset, shopCuts, awningShop, loraineBays } from './landmarks/GranbyCollege.js';
 import { merchantShops } from './landmarks/GranbyTazewell.js';
 import { brookeEntry } from './landmarks/GranbyBrooke.js';
-import { garageBays, hotelDoorAxis } from './landmarks/GranbyMain.js';
+import { garageBays, hotelDoorAxis, plumePlan } from './landmarks/GranbyMain.js';
 import { studioEntries, studioRecess } from './landmarks/GranbyStudios.js';
 
 // Align each pair of ramps to its own crossing, including the two
@@ -1851,7 +1851,7 @@ export const granbyMainId = 20608169;
 // Plume to Main. The western walk pinches between the garage and
 // the gutter. Follow that wall, then fan back out to the bank steps.
 // Stop both raised banks before the mapped crossing on each end.
-function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossingBed, bars }, kerbs, asphalt, mass, buildings) {
+function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossingBed, bars, yellow, white }, kerbs, asphalt, mass, buildings) {
   const hotel = buildings.find(b => b.id === 408470351).ring;
   const garage = buildings.find(b => b.id === 333925718).ring;
   const granby = roads.find(r => r.id === granbyMainId);
@@ -1872,13 +1872,25 @@ function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossi
     const t = (i + 1) / 6;
     return [a + t * (b - a), start + t * t * (3 - 2 * t) * (end - start), right];
   });
-  const first = section(garage[9], half), last = section(garage[11], 3.58);
+  const first = section(garage[9], half), middle = section(garage[10], half), last = section(garage[11], 3.58);
+  // Extra cuts for the return from the shop gutter. Interpolate both
+  // margins on the straight run past the long garage wall.
+  const returns = Array.from({ length: 7 }, (_, i) => {
+    const z = 798 + 14 * i / 6, t = (z - middle[0]) / (last[0] - middle[0]);
+    return middle.map((value, j) => THREE.MathUtils.lerp(value, last[j], t));
+  });
   const sections = [
     [north[1], half, half], [752.6, half, half], [762, half, half],
-    ...taper(762, first[0], half, first[1]), first, section(garage[10], half), last,
+    ...taper(762, first[0], half, first[1]), first, middle, ...returns, last,
     ...taper(last[0], 839, last[1], half, 3.56),
     [839, half, 3.55], [844, half, 3.64], [849.7, half, half], [south[1], half, half],
   ];
+  // Let the shop gutter bow out opposite the projecting garage.
+  // The scored pedestrian strip remains straight past all four doors.
+  for (const cut of sections) {
+    const z = cut[0];
+    cut[2] += 0.43 * THREE.MathUtils.smoothstep(z, 762, first[0]) * (1 - THREE.MathUtils.smoothstep(z, 798, 812));
+  }
   const bank = side => sections.map(([z, left, right]) => {
     const x = at(z)[0] + side * (side < 0 ? left : right);
     return d => [x + side * d, z];
@@ -1888,6 +1900,15 @@ function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossi
     const stations = edge.slice(1, -1);
     sidewalkCurb(mass, stations, 0.28);
     borders.push({ stations, width: 0.28 });
+  }
+  // Stop before the ramps. Follow the actual carriageway midpoint
+  // through the pinch, with a separate white line at the shop gutter.
+  const channel = right.slice(2, -3).map(p => p(0));
+  stoneGutter(walks, channel, -1);
+  white.ribbon(channel.map(([x, z]) => [x - 0.42, z]), 0.11, false);
+  for (const shift of [-0.135, 0.135]) {
+    yellow.ribbon(sections.slice(1, -2).map(([z, west, east]) =>
+      [at(z)[0] + (east - west) / 2 + shift, z]), 0.115, false);
   }
   const outline = [...left, ...right.reverse()];
   kerbs.shape(outline.map(p => p(0.28)));
@@ -1922,8 +1943,18 @@ function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossi
     landing(d => sill.point(sill.length * (0.5 - d / mouth.length)), jamb, mouth.length, 3);
     landing(jamb, d => lip.point(x - d, -0.82), mouth.length, 3);
   }
-  pave([[-163.12, 749], [-163.71, 810], [-164.72, 829],
-    [-165.29, 840.4], [-165.04, 851.6]], 1.78);
+  const eastWalk = [[-163.12, 749], [-163.71, 810], [-164.72, 829],
+    [-165.29, 840.4], [-165.04, 851.6]];
+  pave(eastWalk, 1.78);
+  const shops = buildings.find(b => b.id === 407402952);
+  const flags = edgeFrame(eastWalk[0], eastWalk[1]);
+  for (const { entry, mouth } of plumePlan(shops.ring).stores) {
+    const sill = edgeFrame(entry[1], entry[2]), lip = edgeFrame(entry[0], entry[3]);
+    const jamb = d => lip.point(mouth - d);
+    const station = (jamb(0)[1] - eastWalk[0][1]) * flags.length / (eastWalk[1][1] - eastWalk[0][1]);
+    landing(d => sill.point(sill.length * (0.5 - d / lip.length)), jamb, lip.length, 3);
+    landing(jamb, d => flags.point(station + d, 0.89), lip.length, 3);
+  }
   // Follow the two glass faces under the canopy. A straight strip
   // of brick from Main leaves an unpaved wedge beside the corner.
   const entry = edgeFrame(hotel[1], hotel[2]);
