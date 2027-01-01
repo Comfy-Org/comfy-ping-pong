@@ -1,5 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
 import { doors } from './NorthTrim.js';
+import { roofSheets } from './parts.js';
 import { loadingDoor } from './PostalHall.js';
 import { around, brickFace, face, lights, windowBay } from './StreetFront.js';
 import { topLight } from './Yarmouth.js';
@@ -16,7 +17,7 @@ function steelWindow(glass, f, x, width, sill, head, seed) {
     band(u - 0.047, u + 0.047, sill, head, 0.139, t.slate);
     if (j < 3) panel(u + width / 6 - 0.018, u + width / 6 + 0.018, rail + 0.09, head, t.slate, 0.117);
   }
-  band(l - 0.11, r + 0.11, sill - 0.13, sill, 0.18, t.lintel);
+  return rail;
 }
 
 // The red brick returns on Wood and Bute have a shallow string course
@@ -25,6 +26,7 @@ export function courtWindow(glass, f, x, pitch, seed, wood) {
   const { band, panel } = f, half = pitch * 0.34;
   if (wood) {
     steelWindow(glass, f, x, half * 2, 0.93, 3.14, seed);
+    band(x - half - 0.11, x + half + 0.11, 0.8, 0.93, 0.18, t.lintel);
     for (const s of [-1, 1]) {
       const u = x + s * (half - 0.085);
       band(u - 0.103, u + 0.103, 0.631, 0.8, 0.134, t.cornice);
@@ -159,13 +161,50 @@ function workshopHead(mass, glass, f, l, r, door) {
   panel(l + 0.511, r - 0.511, 4.223, 4.694, t.masonry[3], 0.068);
 }
 
+// The long buff walls turn several times between the loading doors
+// and Olney. Fit each run to its own bearing, leaving brick at both
+// ends so the inset steel frames never meet across a corner.
+export function workshopWindows({ mass, brick }, glass, f, top, tone) {
+  const { length, point, band, rect } = f;
+  const count = Math.max(1, Math.round(length / 6.2)), pitch = length / count;
+  const depth = 0.46, half = pitch * 0.35;
+  const back = face(mass, point(0, -depth), point(length, -depth));
+  const skin = (l, r, y, h) =>
+    brickFace(brick, point(l), point(r), h, tone, y, { offset: length - r, rise: y });
+  const returns = [];
+  let start = 0;
+  band(0, length, 0, 0.38, 0.055, t.cornice);
+  for (let j = 0; j < count; j++) {
+    const x = (j + 0.5) * pitch, l = x - half, r = x + half;
+    const a = point(l), b = back.point(l), c = back.point(r), d = point(r);
+    returns.push(a, b, c, d);
+    skin(start, l, 0, top);
+    start = r;
+    for (const [y, h] of [[0, 1.05], [3.8, top]]) {
+      band(l, r, y, h, 0, tone, -depth);
+      skin(l, r, y, h);
+    }
+    brickFace(brick, a, b, 3.8, tone, 1.05, { offset: length - l - depth, rise: 1.05 });
+    brickFace(brick, c, d, 3.8, tone, 1.05, { offset: length - r, rise: 1.05 });
+    const rail = steelWindow(glass, back, x, half * 2, 1.18, 3.8, j);
+    back.panel(l, r, 2.011, 2.057, t.slate, 0.11);
+    if (j % 2 === 0) topLight(mass, back, x, half / 3 - 0.08, rail, 3.8);
+    // Three pitched sill stones, jointed beneath the steel uprights.
+    for (let k = 0; k < 3; k++) {
+      const u = l + k * 2 * half / 3, v = u + 2 * half / 3;
+      const sill = out => rect(u + 0.006, v - 0.006, out, -depth);
+      mass.loft(sill(0.16), sill(0.07 - depth), 1.05, 1.18, t.precast, { cap: true });
+    }
+    workshopHood(mass, f, x, half, depth, j);
+  }
+  skin(start, length, 0, top);
+  return returns;
+}
+
 // A folded sun hood and two tapered brackets on the buff brick hall.
 // Place the ventilation grilles in the wall below alternate sills.
-export function workshopWindow(mass, glass, f, x, pitch, seed) {
-  const { band, panel, rect } = f, half = pitch * 0.35;
-  steelWindow(glass, f, x, half * 2, 1.18, 3.8, seed);
-  panel(x - half, x + half, 2.011, 2.057, t.slate, 0.11);
-  band(x - half - 0.17, x + half + 0.17, 3.8, 3.976, 0.224, t.precast);
+function workshopHood(mass, { band, panel, rect }, x, half, depth, seed) {
+  band(x - half - 0.17, x + half + 0.17, 3.8, 3.976, 0.224, t.precast, -depth);
   band(x - half - 0.21, x + half + 0.21, 3.976, 4.044, 0.569, t.slate);
   band(x - half - 0.21, x + half + 0.21, 4.044, 4.086, 0.59, t.silver, 0.483);
   for (const s of [-1, 1]) {
@@ -322,6 +361,30 @@ function workshopOutlet(mass, { band, rect }, x) {
   band(x - 0.072, x + 0.072, 0.52, 4.82, 0.195, t.roofs[1], 0.061);
   for (const y of [0.72, 2.42, 4.49]) band(x - 0.11, x + 0.11, y, y + 0.064, 0.217, t.slate);
   band(x - 0.104, x + 0.104, 0, 0.634, 0.231, t.slate);
+}
+
+// Low, single-pitch roof lights over the Olney wing. The second run
+// starts behind the first step in the court wall. Both stop before
+// the oblique map cut and stay below the existing Lincoln monitor.
+export function workshopRoof(mass, glass, decks, front, top) {
+  for (const [l, r, eave] of [[2.1, 26.9, 2.1], [9.8, 24.4, 8.6]]) {
+    const ridge = eave + 4.42, low = top + 0.31, high = top + 1.83;
+    const plan = front.rect(l, r, -eave, -ridge);
+    front.band(l - 0.12, r + 0.12, top, low, 0.12 - eave, t.slate, -ridge - 0.12);
+    mass.loft(plan, front.rect(l, r, 0.05 - ridge, -ridge), low, high, t.roofs[1]);
+    roofSheets(decks, plan, low + 0.025, 0, 0.84, (high - low) / (ridge - eave));
+    const wall = face(mass, plan[2], plan[3]);
+    const panes = Math.round(wall.length / 1.65), pitch = wall.length / panes;
+    lights(glass, wall, 0, wall.length, low, high, panes, t.slate);
+    wall.band(-0.1, wall.length + 0.1, high, high + 0.1, 0.14, t.silver, -0.21);
+    wall.band(0, wall.length, low + 0.9, low + 0.96, 0.11, t.slate);
+    for (let j = 0; j <= panes; j++) {
+      const x = j * pitch;
+      wall.band(x - 0.052, x + 0.052, low, high, 0.146, t.slate);
+      const seam = d => wall.rect(x - 0.026, x + 0.026, d, d - 0.16);
+      mass.loft(seam(eave - ridge + 0.16), seam(0.16), low + 0.067, high + 0.067, t.silver, { cap: true });
+    }
+  }
 }
 
 // The eight bays on each side sit behind the brick corners. Mitre the

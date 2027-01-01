@@ -8,7 +8,7 @@ import { churchCuts, cornerBeds, panelCount, panelWing, terraceCut, towerFrame, 
 import { churchTerrace, towerLanding } from './ChurchTerrace.js';
 import { airBank, apartmentCorner } from './EastRoofs.js';
 import {
-  workshopCourt, workshopFront, workshopMonitor, workshopWindow,
+  workshopCourt, workshopFront, workshopMonitor, workshopRoof, workshopWindows,
 } from './EastWorkshop.js';
 import { edgeFrame } from './Frontage.js';
 import { kindredFootprint, kindredElevation, originDeck } from './Kindred.js';
@@ -342,14 +342,13 @@ function works(shops, { glass, decks }, r) {
   }
   const olney = face(shops.mass, ring[16], ring[17]);
   insets[16] = workshopFront(shops, glass, olney, top, tone);
-  shell(shops, decks, ring, top, tone, 1, (f, i) => {
-    if (i === ring.length - 1 || f.length < 4) return;
-    const n = Math.max(1, Math.round(f.length / 6.2)), pitch = f.length / n;
-    for (let j = 0; j < n; j++) {
-      const x = (j + 0.5) * pitch;
-      workshopWindow(shops.mass, glass, f, x, pitch, j);
-    }
-  }, { insets });
+  for (let i = 0; i < ring.length - 1; i++) {
+    if (insets[i]) continue;
+    const wall = face(shops.mass, ring[i], ring[i + 1]);
+    if (wall.length >= 4) insets[i] = workshopWindows(shops, glass, wall, top, tone);
+  }
+  shell(shops, decks, ring, top, tone, 1, () => {}, { insets });
+  workshopRoof(shops.mass, glass, decks, olney, top);
   const end = face(shops.mass, r[9], r[10]);
   // Leave a strip of roof and flashing inside the diagonal survey cut.
   const monitor = end.rect(-8.5, 8, -4, -18.5);
