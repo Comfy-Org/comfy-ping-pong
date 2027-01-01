@@ -594,6 +594,76 @@ function shopCourt(surfaces, mass, shop, door, through, drive) {
     bed(20.32, 33.12, 11.92, 15.17, [23.14, 30.28])];
 }
 
+// The display walk follows the shop while the promenade turns towards
+// the parking aisle. Taper each file of concrete to the actual edge of
+// the ramp connector, the door branch or the diagonal promenade.
+function displayWalk({ landings, clay, borders }, mass, shop, door, ramp, rampLink, diagonal) {
+  const { point } = shop, { half } = door;
+  const join = (a, b) => {
+    const length = edgeFrame(a(0), b(0)).length;
+    landings.push({ width: 2 * half, length, at(t, d) {
+      const start = a(d), end = b(d);
+      return start.map((v, i) => v + (end[i] - v) * t / length);
+    } });
+  };
+  const corner = d => point(1.45 - d, 0.08);
+  const link = d => rampLink.at(rampLink.length * (0.5 + d / (2 * half)), rampLink.width / 2);
+  join(corner, link);
+  const inner = edgeFrame(corner(-half), link(-half));
+  join(d => inner.point(half + d), d => door.at(half + d, half));
+  join(d => door.at(half + d, -half), d => diagonal.at(2.4 - 1.64 * d, -diagonal.half));
+
+  // Turn the mapped walk behind the ramp. Cut the far end parallel
+  // to the survey edge and meet the two sloping sides with one fan.
+  const stop = d => point(-5.58 + d, -1.82 - 0.34 * d);
+  join(d => ramp.at(0, -d * ramp.width / (2 * half)), stop);
+  const outer = edgeFrame(corner(half), link(half));
+  const back = edgeFrame(link(half), stop(half));
+  join(d => outer.point(half - d), d => back.point(4.47 + d));
+
+  const curb = [ramp.at(ramp.length, ramp.width / 2 + 0.31), point(-6.39, 2.71),
+    point(-6.91, 2.24), point(-7.34, 1.66), point(-8.56, -0.84)];
+  banks(mass, borders, curb, 0, [1]);
+  const { stations } = borders.at(-1);
+  for (let i = 1; i < stations.length; i++) forkPans(mass, stations[i - 1], stations[i], 1, []);
+  clay.shape([...curb, stop(-half), stop(half), point(-0.04, -2.96), point(-0.04, 0.05),
+    point(shop.end, 0.05), point(shop.end, 1.33), point(16, 3.74), point(3, 4.41),
+    link(half), ramp.at(0, ramp.width / 2)]);
+}
+
+// The curb diverges from the promenade after the bend. Widen the turf
+// into that space, with a paved recess for the seat and a break in the
+// planting on the entrance axis. Keep both crossing sight lines open.
+function slipVerge({ grass, borders, shadows, trees, shrubs, courtSeat }, mass, { point }) {
+  const bed = outline => {
+    const rim = outline.map(([x, d]) => point(x, d));
+    grass.shape(rim);
+    banks(mass, borders, [...rim, rim[0]], 0, [1]);
+    return rim;
+  };
+  const short = bed([[7.45, 6.29], [10.18, 6.14], [10.81, 6.77], [10.81, 7.87],
+    [10.18, 8.5], [7.61, 8.56], [5.34, 8.02], [4.78, 7.46], [4.78, 6.99], [5.34, 6.4]]);
+  const long = bed([[25.82, 3.18], [31.53, 2.79], [32.36, 3.62], [32.36, 6.92],
+    [31.38, 7.9], [14.78, 8.38], [14.14, 7.74], [14.14, 6.54], [14.78, 5.9],
+    [16.36, 5.81], [19.56, 4.11], [20.51, 5.06], [23.45, 5.06], [25.17, 3.23]]);
+  courtSeat(mass, point(0, 2.81), point(33, 2.81), 21.98);
+  const sites = [[7.57, 7.42], [16.58, 7.04], [24.42, 6.24], [30.47, 5.29]];
+  sites.forEach(([x, d], i) => {
+    const at = point(x, d);
+    turfWell(mass, shadows, at, i < 2 ? 0.73 : 0.89);
+    trees.push({ at, id: 4074027890 + i, size: i < 2 ? 0.74 : 0.86, clearance: 4.64, spreading: true });
+  });
+  for (const [l, d, count] of [[19.62, 6.22, 5], [26.64, 4.36, 4]]) {
+    for (let j = 0; j < count; j++) {
+      const [x, z] = point(l + j * 0.73, d + 0.1 * Math.cos(j * 2.1));
+      const h = 0.33 + 0.06 * Math.sin(j * 1.7);
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.47, h, 0.42), x, STREET + h * 0.7, z, j);
+      shadows.disc(x, STREET, z, 0.38, 0.68, 0.63);
+    }
+  }
+  return [short, long];
+}
+
 // The parking aisle meets the slip lane just opposite the island.
 // Stop the asphalt at both sides of a level, four-file apron and
 // cut each approach to the brick course along its own side.
@@ -615,11 +685,12 @@ export function slipDrive(surfaces, mass, roads, loop, west, east) {
   const ramp = landings.find(l => l.crossing === 1303746796 && l.at(0, 0)[0] < -260);
   const head = point(2.6, 33.5);
   const link = edgeFrame(head, ramp.at(ramp.length / 2, -ramp.width / 2));
-  landings.push({ width: 2.4, length: link.length, at(t, d) {
+  const rampLink = { width: 2.4, length: link.length, at(t, d) {
     const a = point(2.6 - d, 33.5);
     const b = ramp.at(ramp.length * (0.5 - d / 2.4), -ramp.width / 2);
     return a.map((v, i) => v + (b[i] - v) * t / link.length);
-  } });
+  } };
+  landings.push(rampLink);
 
   // Both shop branches stop at the back of the through flags.
   const branch = (shop, walk) => {
@@ -635,7 +706,9 @@ export function slipDrive(surfaces, mass, roads, loop, west, east) {
   flags(downtown, [head, point(2.6, 20.6), [-282.6, -538.15], point(mid, half)]);
   const approach = downtown.at(-1);
   approach.endCut = Math.tan(approach.turn - turn + Math.PI / 2);
-  branch(east, downtown[first]);
+  const shopDoor = branch(east, downtown[first]);
+  displayWalk(surfaces, mass, east, shopDoor, ramp, rampLink, downtown[first + 1]);
+  const verge = slipVerge(surfaces, mass, east);
   flags(downtown, [point(mid, -half), loop[2]]);
   const through = downtown.at(-1);
   through.startCut = Math.tan(through.turn - turn + Math.PI / 2);
@@ -670,14 +743,18 @@ export function slipDrive(surfaces, mass, roads, loop, west, east) {
       const inlets = [];
       // Centre the sockets between the return and the crossing. Cut
       // the two adjacent gutter pours to the edges of the iron seat.
-      if (side < 0 && (i === arc.length + 1 || i === stations.length - 1)) {
+      const straight = i === arc.length + 1;
+      if (straight || (side < 0 && i === stations.length - 1)) {
         const a = curb[i - 1], b = curb[i], run = edgeFrame(a, b);
         const turn = Math.atan2(a[1] - b[1], b[0] - a[0]);
-        const inlet = [...run.point(run.length / 2, 0.47), turn];
-        inletSeat(inlet, crossingBed, mass, shadows);
-        inletApron(mass, [inlet[0], inlet[1], turn + Math.PI]);
-        drains.push(inlet);
-        inlets.push(inlet);
+        const centres = side > 0 ? [0.2, 0.8] : [0.5];
+        for (const fraction of centres) {
+          const inlet = [...run.point(run.length * fraction, -side * 0.47), turn];
+          inletSeat(inlet, crossingBed, mass, shadows);
+          inletApron(mass, [inlet[0], inlet[1], side > 0 ? turn : turn + Math.PI]);
+          drains.push(inlet);
+          inlets.push(inlet);
+        }
       }
       forkPans(mass, stations[i - 1], stations[i], side, inlets);
     }
@@ -688,8 +765,16 @@ export function slipDrive(surfaces, mass, roads, loop, west, east) {
       ? [ramp.at(ramp.length, -ramp.width / 2), ramp.at(0, -ramp.width / 2),
         point(1.35, 33.5), point(1.35, 20.6)]
       : [crossing.at(crossing.length, crossing.width / 2), crossing.at(0, crossing.width / 2), loop[2]];
-    clay.shape([...curb, ...shoulder, point(1.34, side * half)], side > 0 ? [] : beds);
+    clay.shape([...curb, ...shoulder, point(1.34, side * half)], side > 0 ? verge : beds);
   }
+  return warningPanel(ramp.at(0, 0), ramp.at(ramp.length, 0), 0.86, 0);
+}
+
+// Align the warning panel to the straight lip, even on the skew
+// island where the flags fan out from the opposite end.
+function warningPanel(start, lip, setback, shift) {
+  const { point, length } = edgeFrame(start, lip);
+  return [...point(length - setback, shift), Math.atan2(lip[0] - start[0], lip[1] - start[1])];
 }
 
 // The footway loops around a triangular lawn between the slip lane
@@ -745,6 +830,8 @@ export function slipIsland(surfaces, mass, corner, crossing) {
     const sill = toe(d, 0.3);
     return head.map((v, i) => v + (sill[i] - v) * t / (length - 0.3));
   } });
+  // Move the surround towards the wider corner of the fan.
+  return warningPanel(crossing[0], toe(0), 1.02, 0.61);
 }
 
 // The two crossings meet the triangular refuge at different angles.

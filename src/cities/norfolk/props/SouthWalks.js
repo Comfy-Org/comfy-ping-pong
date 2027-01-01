@@ -685,14 +685,16 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   const shopWalk = [[-263.4, -502.4], [-249.1, -505.84]];
   splitDrive({ downtown, borders, landings, crossingBed, drains, shadows, grass, brick, shrubs }, mass, roads,
     [[-290.08, -497.02], [-280.7, -499.8], ...shopWalk, [-231.7, -510.62], split[8], [-207.22, -492.28]]);
-  slipDrive({ downtown, borders, landings, clay, crossingBed, grass, trees, shrubs, shadows, drains, courtSeat }, mass, roads, loop,
+  const shopPlate = slipDrive({
+    downtown, borders, landings, clay, crossingBed, grass, trees, shrubs, shadows, drains, courtSeat,
+  }, mass, roads, loop,
     shopApron(plan, brick, 407402634), shopApron(plan, brick, 407402789));
   // Follow the loop behind the slip lane. Keep the tip of the
   // triangular verge open for the two diagonal crossing approaches.
   const turn = path(1303746797);
   brick.ribbon([[-282.6, -538.15], loop[1], loop[2]], 6.2, false);
   brick.ribbon(turn.slice(0, 4), 6.4, false);
-  slipIsland({ downtown, borders, landings, grass, walks, clay, brick, crossingBed }, mass,
+  const slipPlate = slipIsland({ downtown, borders, landings, grass, walks, clay, brick, crossingBed }, mass,
     path(1303746795), path(1303746796));
   pave([turn[3], turn[2], [-228.4, -551.14], [-225.6, -547.16], [-222.89, -543.29]]);
   curb(1064295009, [[-285.52, -505.25], road(1064295009)[1], [-267.3, -508.64]], -1, false);
@@ -782,7 +784,7 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   const moseleyPlates = moseleyLane(shops, mass, moseley);
   const addisonPlates = addisonWalk(shops, mass, roads, path, moseley);
   const plates = [...forkPlates, ...islandPlates, ...courtPlates, ...saintPaulPlates, ...lanePlates, ...smithPlates,
-    ...refugePlates, ...moseleyPlates, ...addisonPlates, ...boulevardRamps({ landings })];
+    ...refugePlates, ...moseleyPlates, ...addisonPlates, ...boulevardRamps({ landings }), shopPlate, slipPlate];
   sillStones(mass, plates);
   return plates;
 }
