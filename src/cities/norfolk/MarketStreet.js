@@ -258,10 +258,25 @@ function porchWalk(mass, ring, { landings, borders, trees }, garden, hedgerows, 
     [wall.point(15.53, 1.66), wall.point(11.84, 1.66)]);
   planting(garden, wall.point(13.02, 2.81), wall.point(15.56, 3.61), 0.58);
   trees.push({ id: -69122, at: wall.point(10.07, 1.91), size: 0.51, clearance: 3.3 });
-  // The opposite return already has a triangular lawn between the
-  // deck walk and the wall. Leave its narrow southern end open.
-  planting(garden, [255.42, 434.36], [255.45, 443.18], 0.64);
-  planting(garden, [257.1, 434.24], [259.36, 434.23], 0.57);
+  // Turn a low curb inside the existing triangular lawn. The flush
+  // brick border belongs to the deck walk. Leave that course intact
+  // and tuck the last shrubs into the narrow end behind the tree.
+  const bed = [[254.38, 433.24], [260.21, 432.92], [261.3, 434.09],
+    [256.22, 447.55], [254.57, 447.55], [253.96, 446.88]];
+  const angles = bed.map(([x, z], i) => {
+    const [u, v] = bed[(i + 1) % bed.length];
+    return Math.atan2(v - z, u - x);
+  });
+  const inside = bed.map(([x, z], i) => {
+    const a = angles.at(i - 1), b = angles[i];
+    const scale = 1 / (1 + Math.cos(a - b));
+    return d => [x - d * scale * (Math.sin(a) + Math.sin(b)), z + d * scale * (Math.cos(a) + Math.cos(b))];
+  });
+  sidewalkCurb(mass, [...inside, inside[0]], 0.18, false, false);
+  planting(garden, [255.42, 434.36], [255.33, 443.18], 0.73);
+  planting(garden, [255.38, 444.05], [255.24, 446.64], 0.5);
+  planting(garden, [256.56, 434.25], [259.61, 434.17], 0.67);
+  planting(garden, [259.85, 435.02], [259.05, 437.22], 0.48);
   trees.push({ id: -69124, at: [257.68, 436.87], size: 0.86, clearance: 3.1 });
 }
 
@@ -480,12 +495,27 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
       return [x + (shopEdge - x) * t / length, z - d];
     } });
   }
-  walk(landings, [[264.15, 402.12], [264.15, 428.63]], 2.82);
+  // Narrow the south end of the promenade into the two files beside
+  // the garage. Share the skew end cut with the first bay of that walk.
+  const deck = edgeFrame([264.15, 428.63], [264.19, 435.1]);
+  const neck = 421.37, runout = 428.63 - neck;
+  walk(landings, [[264.15, 402.12], [264.15, neck], [264.15, 428.63]], 2.82,
+    0, 0, d => deck.point(0, 1.2 * d));
+  const taper = landings.at(-1);
   // The centre doors sit back from the two projecting porch roofs.
   // Join each sill to the through walk without a raised threshold.
   const axis = 411.74, doorWidth = 6.76, promenade = 265.56;
   landings.push({ length: 3.35, width: doorWidth, files: 4, at: (t, d) => [259.39 + t, axis - d] });
-  landings.push({ length: 0.82, width: 7.32, files: 4, at: (t, d) => [261.92 + t, 425.03 - d] });
+  // Fan the four short courses from the column line to the new taper.
+  // The inner edge follows the surveyed porch rather than a square cut.
+  const arcade = buildings.find(b => b.id === 722606829);
+  const [px, pz] = arcade.ring[10], [qx, qz] = arcade.ring[15];
+  const porchX = z => px + (qx - px) * (z - pz) / (qz - pz);
+  landings.push({ length: 0.94, width: runout, files: 4, at(t, d) {
+    const [x, z] = taper.at(runout / 2 - d, -taper.width / 2);
+    const start = porchX(z);
+    return [start + (x - start) * t / 0.94, z];
+  } });
   landings.push({ length: 10.61, width: 7.32, files: 4, at: (t, d) => [261.92 + t, 398.46 - d] });
   // Carry the full door landing across the promenade and taper it
   // to the skew curb cut. Terminate the north walk on the same seam.
@@ -648,7 +678,6 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
     [304.09, 421.79], [290.8, 417.86]]);
   grass.shape([[319.46, 398.16], [326.16, 401.17], [322.41, 412.87], [315.47, 412.05]]);
   marketCrossing(avenues, path, plates, mass, refuge);
-  const arcade = buildings.find(b => b.id === 722606829);
   porchWalk(mass, arcade.ring, avenues, garden, hedgerows, shopWalk, width);
   return { plates, details: marketDetails(mass, shade, shopAprons, garden, arcade, hedge, hedgerows) };
 }

@@ -1,3 +1,4 @@
+import { Color } from 'three';
 import { FRONTAGE, flagColors } from '../materials.js';
 import { face, lights } from './StreetFront.js';
 
@@ -310,18 +311,48 @@ function highWindows(mass, { band, rect }, mid) {
   }
 }
 
-// Raise the standing seam roof between the two hips. The long pan
-// finishes in a short upstand where it meets the recessed window wall.
-function connectingRoof(mass, { rect, band }, l, r) {
-  const a = l - 0.28, b = r + 0.28;
-  const low = 7.46, high = 10.54, nose = -2.105, back = -6.6;
-  mass.loft(rect(a, b, nose, back - 0.04), rect(a, b, back, back - 0.04),
-    low, high, silver, { cap: true });
-  const n = Math.round((b - a) / 0.61);
-  for (let j = 0; j <= n; j++) {
-    const x = a + (b - a) * j / n;
-    const fold = d => rect(x - 0.025, x + 0.025, d + 0.083, d - 0.021);
-    mass.loft(fold(nose), fold(back), low, high, FRONTAGE.roofs[1], { cap: true });
+// The middle roof dies into the two hips, then steps back between
+// the brick wings. Intersect the pitches so the last short pans run
+// all the way to each valley instead of ending on a vertical cheek.
+function connectingRoof(mass, { length, rect, band, point }, l, r) {
+  const low = 7.46, high = 10.54, nose = -2.105, back = -6.6, shoulder = -5.1;
+  const pitch = (high - low) / (nose - back);
+  const height = d => low + (nose - d) * pitch;
+  const rise = height(shoulder) - low;
+  const left = l + 0.24, right = r - 0.24;
+  // From the inner eave to the square lantern, in plan per metre of rise.
+  const north = (l / 2 + 0.24 - 0.62) / 2.48;
+  const south = ((length - r) / 2 + 0.24 - 0.62) / 2.48;
+  const pan = (a, b, d) => rect(a, b, d, d - 0.12);
+  mass.loft(pan(left - 0.09, right + 0.09, nose),
+    pan(left - rise * north, right + rise * south, shoulder),
+    low, height(shoulder), silver);
+  mass.loft(pan(l - 0.04, r + 0.04, shoulder), pan(l - 0.04, r + 0.04, back),
+    height(shoulder), high, silver, { cap: true });
+
+  const count = Math.round((right - left) / 0.61), spacing = (right - left) / count;
+  const seam = (x, d, end) => {
+    const fold = t => rect(x - 0.025, x + 0.025, t + 0.083, t - 0.021);
+    mass.loft(fold(d), fold(end), height(d), height(end), FRONTAGE.roofs[1], { cap: true });
+  };
+  for (let i = 0; i <= count; i++) seam(left + i * spacing, nose, back);
+  for (const [x, slope, mid] of [[left, -north, l / 2], [right, south, (length + r) / 2]]) {
+    // Behind the diagonal hip the roof falls away again. Fold a
+    // triangular pan down to that rear pitch to close the open cheek.
+    const end = x + rise * slope;
+    const fold = (u, v, d) => {
+      const a = point(u, d), b = point(v, shoulder - 0.04);
+      const c = point(v, shoulder - 0.16), e = point(u, d - 0.12);
+      return slope < 0 ? [b, a, e, c] : [a, b, c, e];
+    };
+    mass.loft(fold(x, mid, nose), fold(end, end + 0.01 * slope, shoulder),
+      low, height(shoulder), silver);
+    const valley = (t, d) => pan(t - 0.085, t + 0.085, d + 0.12);
+    mass.loft(valley(x, nose), valley(end, shoulder), low, height(shoulder), FRONTAGE.roofs[0], { cap: true });
+    for (let i = 1; i * spacing < rise * Math.abs(slope) - 0.1; i++) {
+      const h = i * spacing / Math.abs(slope);
+      seam(x + h * slope, nose - h / pitch, shoulder);
+    }
   }
   band(l, r, high, high + 0.22, back + 0.084, FRONTAGE.roofs[1], back - 0.06);
   band(l, r, high + 0.19, high + 0.27, back + 0.145, silver, back - 0.06);
@@ -356,12 +387,55 @@ function porchHip(mass, f, l, r) {
   mass.loft(square(mid, depth, 0.67), square(mid, depth, 0.55), 11.22, 11.3, precast, { cap: true });
 }
 
+// Turn the front courses around the exposed ends of the pavilions.
+// The inner returns stop over the recessed colonnade. On the outer
+// ends the whole side of the fascia is visible from the street.
+function porchReturns(mass, arcade, l, r) {
+  for (const [x, sign] of [[l, -1], [r, 1]]) {
+    const inner = x > 0 && x < arcade.length;
+    const end = inner ? -2.46 : -5.1;
+    const a = arcade.point(x, end), b = arcade.point(x);
+    const { length, band } = sign < 0 ? face(mass, a, b) : face(mass, b, a);
+    const count = inner ? 1 : 2;
+    for (let j = 0; j < count; j++) {
+      band(j * length / count + 0.008, (j + 1) * length / count - 0.008,
+        5.82, 6.56, 0.062, lintel, -0.05);
+    }
+    band(-0.04, length + 0.04, 5.68, 5.81, 0.085, precast, -0.08);
+    band(-0.09, length + 0.09, 6.57, 6.69, 0.125, lintel, -0.08);
+    if (!inner) continue;
+    // Close the plain backing at the two recessed corners with
+    // running bond. The half bricks turn alternately at each arris.
+    const corner = face(mass, arcade.point(x, sign < 0 ? -6.6 : -5.1),
+      arcade.point(x, sign < 0 ? -5.1 : -6.6));
+    const brick = [0.91, 1, 1.07, 0.96, 1.03].map(k => new Color(FRONTAGE.brick[0]).multiplyScalar(k));
+    for (let row = 0; row < 49; row++) {
+      const y = row * 4.3 / 49;
+      for (let i = 0; i < 8; i++) {
+        const u = (i - 0.5 * (row % 2)) * 0.22;
+        if (u >= corner.length) break;
+        corner.panel(Math.max(0, u) + 0.004, Math.min(corner.length, u + 0.22) - 0.004,
+          y, y + 0.08, brick[(i * 7 + row * 3 + i * row) % brick.length], 0.018);
+      }
+    }
+  }
+}
+
 // Continue the folded cornice around both projecting porches.
 // The soffit panels and capital mouldings share the column axes.
 function porchBays(mass, f, lEdge, rEdge, axes, front, back) {
   const { rect, band } = f;
   for (const x of axes) {
     const box = w => rect(x - w, x + w, front - 0.52 + w, front - 0.52 - w);
+    // Slender corner fillets and a stepped neck turn the light along
+    // the shafts. All four faces stay within the original square foot.
+    const shaft = box(0.38);
+    for (let i = 0; i < 4; i++) {
+      const side = face(mass, shaft[i], shaft[(i + 1) % 4]);
+      side.band(0.043, 0.717, 0.68, 5.21, 0.008, lintel, -0.05);
+    }
+    mass.loft(box(0.394), box(0.394), 5.21, 5.26, cornice, { soffit: true });
+    mass.loft(box(0.409), box(0.409), 5.26, 5.32, precast, { cap: true, soffit: true });
     mass.loft(box(0.39), box(0.46), 5.32, 5.49, lintel, { soffit: true });
     mass.loft(box(0.47), box(0.387), 0.55, 0.68, precast, { soffit: true, cap: true });
     band(x - 0.415, x + 0.415, 0.14, 0.51, front - 0.041, FRONTAGE.roofs[2], front - 0.09);
@@ -378,6 +452,14 @@ function porchBays(mass, f, lEdge, rEdge, axes, front, back) {
         const u = start + (end - start) * j / 3;
         band(u - 0.054, u + 0.054, 0.54, 4.3, back - 0.275, lintel, back - 0.44);
       }
+      // Recess the glass behind a continuous stone lining and rake
+      // the sill out over the brick base, including both end horns.
+      for (const x of [start, end]) {
+        band(x - 0.071, x + 0.071, 0.54, 4.3, back + 0.064, precast, back - 0.36);
+      }
+      const sill = d => rect(start - 0.14, end + 0.14, back + d, back - 0.42);
+      mass.loft(sill(0.21), sill(0.21), 0.41, 0.53, cornice, { soffit: true });
+      mass.loft(sill(0.21), sill(0.058), 0.53, 0.61, lintel, { cap: true });
       band(start - 0.21, end + 0.21, 4.59, 4.68, back + 0.29, precast, back - 0.04);
       mass.loft(rect(start - 0.24, end + 0.24, back + 0.325, back - 0.04),
         rect(start - 0.24, end + 0.24, back + 0.14, back - 0.04), 4.68, 4.77, lintel, { cap: true });
@@ -404,7 +486,10 @@ export function marketPorch(mass, ring, door) {
     [b, w, 0, -5.1, [b + 0.58, (b + w) / 2, w - 0.58]],
   ]) {
     porchBays(mass, arcade, l, r, axes, front, back);
-    if (front === 0) porchHip(mass, arcade, l, r);
+    if (front === 0) {
+      porchHip(mass, arcade, l, r);
+      porchReturns(mass, arcade, l, r);
+    }
     const eave = (over, depth) => arcade.rect(l - over, r + over, front + depth, back - over);
     mass.loft(eave(0.052, 0.062), eave(0.25, 0.36), 6.69, 7.23, cornice, { soffit: true });
     arcade.band(l - 0.28, r + 0.28, 7.34, 7.41, front + 0.408, silver, back - 0.25);
