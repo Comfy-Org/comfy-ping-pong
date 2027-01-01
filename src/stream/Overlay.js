@@ -63,6 +63,7 @@
  *   at the foot   how to support the stream: a QR code (made here: stream/Qr.js), and how much of
  *                 the month's goal has come in
  */
+import { SidebarLayout } from './SidebarLayout.js';
 import { originalLabel } from './AgentLabel.js';
 import { discreet, showable } from './Discreet.js';
 import { qr, qrPath, QUIET } from './Qr.js';
@@ -106,7 +107,7 @@ const CARD = { changed: 30, stats: 12, feed: 12, board: 12, how: 12, vote: 24 };
 /** Without chat's cards, the panel still goes round "Recently changed" and the world stats. */
 const CALM_CARDS = ['changed', 'stats'];
 /** How often the world stats are read again, and the live scene counted again (s). */
-const STATS = { poll: 60, scene: 5 };
+const STATS = { poll: 60, scene: CITY_STREAM.smooth ? 60 : 5 };
 const TOP = 6;
 /**
  * A vote with no longer than this to go (s) is pinned: it has the panel to itself until it's
@@ -149,14 +150,23 @@ const el = (tag, cls, parent) => {
   return e;
 };
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
-/** A picture, fetched: the image, or null if it isn't to be had. */
-const fetched = (src) =>
-  new Promise((done) => {
-    const img = new Image();
+// The previous profile keeps its onload timing until the next launch.
+async function fetched(entry) {
+  const img = new Image();
+  if (!CITY_STREAM.smooth) return new Promise(done => {
     img.onload = () => done(img);
     img.onerror = () => done(null);
-    img.src = src;
+    img.src = source(entry);
   });
+  img.decoding = 'async';
+  img.src = source(entry);
+  try {
+    await img.decode();
+    return img;
+  } catch {
+    return null;
+  }
+}
 const source = (e) => `${CITY_STREAM.dir}${e.image.replace(/^\/+/, '')}`;
 /** Whether a build's picture has its two views marked in it (the feed's `before` and `after`: [x, y, w, h]). */
 const paired = (e) => {
@@ -188,8 +198,13 @@ export class Overlay {
     const line = el('p', 'so-queue', this.banner);
     el('b', 'so-queue-tag', line).textContent = BUILDING_NEXT;
     this.queueList = el('span', 'so-queue-list', line);
-    window.addEventListener('resize', () => (this._fit(), this._room()));
-    document.fonts?.ready.then(() => (this._fit(), this._room()));
+    const resize = () => {
+      this._fit();
+      if (this.panel) this.panel.resize();
+      else this._room();
+    };
+    window.addEventListener('resize', resize);
+    document.fonts?.ready.then(resize);
 
     // Beside the walk.
     this.side = el('aside', 'so-side', this.root);
@@ -276,6 +291,7 @@ export class Overlay {
      */
     this.state = { build: null, builds: 0, side: false, upNext: '', show: null, shows: 0, loads: 0, queue: { items: [], up: [] }, pill: { on: false, form: '', text: '', left: null, closing: false, options: '' }, votePinned: false, card: 'changed', chat: { live: false, ideas: 0, round: null }, host: false, sidebar: { loads: 0, ok: false, notice: '', support: null, building: null }, emote: { on: false, cmd: '', tag: '', word: '', note: '', shown: 0, heard: 0, old: 0 }, ack: { on: false, kind: '', tag: '', text: '', shown: 0, waiting: 0 }, prompts: { turn: 0, turns: 0, up: [], pool: 0 }, commands: [] };
     this.entries = [];
+    if (CITY_STREAM.smooth) this._pictures = new Map();
     /** A build newer than any shown yet has come in (Stream.js gives it the whole screen at the next stop). */
     this.fresh = false;
     this._key = null;
@@ -311,6 +327,10 @@ export class Overlay {
     this._hostSaid = 0;
     /** What's being suggested: which three (a turn of the bank, begun somewhere different each time the page loads), and when they came up. */
     this._prompts = { turn: Math.floor(Math.random() * 1000), at: performance.now() / 1000, key: '', swap: 0 };
+    if (CITY_STREAM.smooth) {
+      this.root.classList.add('so-smooth');
+      this.panel = new SidebarLayout(this, PRINT, CODE);
+    }
     this._promptsDraw(true);
     this._sideDraw();
   }
@@ -346,6 +366,11 @@ export class Overlay {
         this._key = key;
         this._newest = entries[0]?.id ?? '';
         this.entries = entries;
+        // Keep only pictures from this edition of the feed (at most MOST).
+        if (this._pictures) {
+          const active = new Set(entries.map(e => e.image));
+          for (const name of this._pictures.keys()) if (!active.has(name)) this._pictures.delete(name);
+        }
         this._buildI = -1;
         this._buildAt = -Infinity;
         this._showI = 0;
@@ -359,11 +384,13 @@ export class Overlay {
       // Up next: the first idea that's been approved. There are none until Matt approves one.
       const idea = Array.isArray(approved) ? approved.find((a) => a && typeof a.title === 'string' && a.title.trim() && showable({ text: a.title })) : null;
       const title = idea ? discreet(idea.title.trim()) : '';
+      if (this.panel && this.state.upNext === title && this.next.hidden === !idea) return;
       this.state.upNext = title;
       this.next.hidden = !idea;
       this._set(this.next, idea ? `Up next: ${title}` : '');
       this.side.classList.toggle('has-next', !!idea);
-      this._room();
+      if (this.panel) this.panel.fit();
+      else this._room();
     }
   }
 
@@ -599,7 +626,7 @@ export class Overlay {
     // (With chat going there's a panel even if there are no builds to show in it.)
     this._beside(on || !!this.state.build);
     this.cta.hidden = !on;
-    if (on) this._room();
+    if (on && !this.panel) this._room();
     this._queueDraw();
   }
 
@@ -776,7 +803,7 @@ export class Overlay {
       this.such.hidden = !up.length;
       this.such.classList.remove('turn');
       this.state.prompts = { ...this.state.prompts, up };
-      this._roomCards();
+      if (!this.panel) this._roomCards();
     };
     const swap = ++this._prompts.swap;
     if (now || calm()) return put();
@@ -1032,7 +1059,7 @@ export class Overlay {
       const hide = want === 'vote';
       if (this.cta.hidden !== hide) {
         this.cta.hidden = hide;
-        this._room();
+        if (!this.panel) this._room();
       }
     }
     if (want !== this.state.card) {
@@ -1217,6 +1244,15 @@ export class Overlay {
   /** The settings, drawn: the support card, the notice, and what's building. */
   _sideDraw() {
     const { support, notice } = this.bar.config;
+    if (this.panel) {
+      const key = JSON.stringify([support, notice]);
+      if (key === this._drawn.support) {
+        this._nowDraw();
+        this._queueDraw();
+        return;
+      }
+      this._drawn.support = key;
+    }
     this._set(this.giveLabel, support.label);
     this.giveLabel.hidden = !support.label;
     this._set(this.giveTitle, support.title);
@@ -1247,13 +1283,14 @@ export class Overlay {
         this.code.appendChild(svg);
       }
       this.code.hidden = !made;
+      this.panel?.resize();
     }
     this._set(this.notice, notice);
     this.notice.hidden = !notice;
     this.state.sidebar = { ...this.state.sidebar, notice, support: { label: support.label, title: support.title, sum, part: +part.toFixed(4), url: support.url, squares: this._squares } };
     this._nowDraw();
     this._queueDraw();
-    this._room();
+    if (!this.panel) this._room();
   }
 
   /**
@@ -1280,7 +1317,7 @@ export class Overlay {
       this._set(this.topNote, note);
       this.topNote.hidden = !note;
       this.state.sidebar = { ...this.state.sidebar, building: { won: now.won, from: now.from, state: now.state, tag, title: now.title, note } };
-      this._room();
+      if (!this.panel) this._room();
     }
     return now;
   }
@@ -1328,6 +1365,7 @@ export class Overlay {
    * room for whole (a title cut short says nothing).
    */
   _roomCards() {
+    if (this.panel) return this.panel.cards();
     if (this.side.hidden) return;
     const over = (card) => card.scrollHeight > card.clientHeight + 1;
     for (const name of ['vote', 'how']) {
@@ -1360,9 +1398,15 @@ export class Overlay {
 
   /** Draws a build into `into` (the panel's, or the whole screen's): its two pictures, the date under each, and what was done. */
   _draw(into, e, img) {
-    into.textContent = '';
+    const panel = into === this.sideBuild && this.panel;
+    const caption = panel?.caption;
     const src = source(e);
-    const pair = el('div', 'so-pair', into);
+    const pair = el('div', 'so-pair');
+    if (caption) into.firstElementChild.replaceWith(pair);
+    else {
+      into.textContent = '';
+      into.appendChild(pair);
+    }
     const dated = (parent, name, time) => {
       const line = el('span', `so-date ${name}`, parent);
       el('b', '', line).textContent = name;
@@ -1387,13 +1431,16 @@ export class Overlay {
       const print = el('figure', 'so-print whole', pair);
       print.style.setProperty('--a', (img.naturalWidth / Math.max(1, img.naturalHeight) || 2).toFixed(4));
       const pic = el('img', '', el('span', 'so-mat', print));
+      if (this.panel) pic.decoding = 'async';
       pic.alt = '';
       pic.src = src;
       const dates = el('figcaption', 'so-dates', print);
       dated(dates, 'before', e.previous?.time);
       dated(dates, 'after', e.time);
     }
-    this._set(el('p', 'so-what', into), e.text.trim());
+    const what = caption || el('p', 'so-what', into);
+    this._set(what, e.text.trim());
+    if (panel) panel.picture(what, pair.querySelector('.so-dates'));
   }
 
   // ------------------------------------------------------------------ beside the walk
@@ -1406,7 +1453,8 @@ export class Overlay {
     document.body.classList.toggle('stream-side', on);
     this.layout?.();
     this._fit();
-    this._room();
+    if (this.panel) this.panel.resize();
+    else this._room();
   }
 
   /**
@@ -1464,6 +1512,21 @@ export class Overlay {
     this._beside(this.chat.live);
   }
 
+  // The showcase, idle preload and panel share a feed picture, including
+  // an in-progress decode. A miss must be retried on the next feed read.
+  _picture(entry) {
+    if (!this._pictures) return fetched(entry);
+    const name = entry.image;
+    if (!this._pictures.has(name)) {
+      const pending = fetched(entry).then(img => {
+        if (!img && this._pictures.get(name) === pending) this._pictures.delete(name);
+        return img;
+      });
+      this._pictures.set(name, pending);
+    }
+    return this._pictures.get(name);
+  }
+
   async _showBuild(i, now) {
     const e = this.entries[i];
     if (!e) return;
@@ -1471,7 +1534,7 @@ export class Overlay {
     this._buildAt = now;
     try {
       // (The picture's in hand before anything changes: a build whose picture won't load is passed over.)
-      const img = await fetched(source(e));
+      const img = await this._picture(e);
       if (this.entries[i] !== e) return void (this._buildAt = -Infinity); // (the feed changed meanwhile)
       if (!img) {
         // (Passed over for now; the files are read again next time, so a picture missing only while a new build is being put in place comes back.)
@@ -1489,8 +1552,21 @@ export class Overlay {
       this._buildI = i;
       this._draw(this.sideBuild, e, img);
       this._beside(true);
-      this._room();
-      void this.sideBuild.offsetWidth;
+      if (this.panel) {
+        // The same layer has already faded out. Start the return fade on
+        // a frame boundary without making the browser lay out the new DOM.
+        await new Promise(requestAnimationFrame);
+        if (this.entries[i] !== e) return void (this._buildAt = -Infinity);
+        const next = this.entries[(i + 1) % this.entries.length];
+        const preload = () => {
+          if (this.entries[i] === e && this.entries.includes(next)) void this._picture(next);
+        };
+        if (window.requestIdleCallback) window.requestIdleCallback(preload, { timeout: 2000 });
+        else setTimeout(preload, 800);
+      } else {
+        this._room();
+        void this.sideBuild.offsetWidth;
+      }
       this.sideBuild.classList.add('in');
       this.state.build = this._said(e, i);
     } finally {
@@ -1516,7 +1592,7 @@ export class Overlay {
       const list = [];
       for (let k = 0; k < all.length && list.length < Math.min(PER, all.length); k++) {
         const e = all[k];
-        const img = await fetched(source(e));
+        const img = await this._picture(e);
         if (img) list.push([e, img]);
       }
       this._showI = 0;

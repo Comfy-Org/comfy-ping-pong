@@ -31,9 +31,8 @@ export function liveSources(side) {
 
 // Automatic build reloads reuse the broadcast profile. Pin this edition
 // independently of any other sidebar rollout before the first walk save.
-export function newSidebar(page) {
+export function newSidebar(page, key = 'stream-credits-agent:norfolk') {
   if (page.location.port !== '5182') return true;
-  const key = 'stream-credits-agent:norfolk';
   try {
     const storage = page.localStorage;
     const edition = storage.getItem(key);

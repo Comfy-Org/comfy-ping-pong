@@ -62,6 +62,7 @@ const CITIES = {
   norfolk: {
     folder: 'norfolk',
     sources: liveSources,
+    sidebarKey: 'stream-smooth-sidebar:norfolk',
     short: 'Norfolk',
     idle: 'Laying out downtown Norfolk',
     prompts: NORFOLK_PROMPT_BANK,
@@ -70,11 +71,14 @@ const CITIES = {
 };
 
 const own = CITIES[city.id] ?? null;
-const updated = own?.sources && typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).has('stream') && newSidebar(window);
+const streaming = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('stream');
+const updated = own?.sources && streaming && newSidebar(window);
 
 export const CITY_STREAM = Object.freeze({
   id: city.id,
+  // A separate launch decision. A profile can already have credits but still
+  // be in the middle of a broadcast when the new rendering path arrives.
+  smooth: !own?.sidebarKey || !streaming || newSidebar(window, own.sidebarKey),
   sources: updated ? own.sources : null,
   words: updated ? agentLabel : own ? legacyLabel : null,
   /** '/stream/' for San Francisco, '/stream/<city>/' for another. */
