@@ -1,6 +1,8 @@
 import { IcosahedronGeometry } from 'three';
 import { building, plan, strips } from './plan.js';
-import { macArthurSquare, squareTracks } from './MacArthurSquare.js';
+import { macArthurSquare } from './MacArthurSquare.js';
+import { cityHallBend, trackLine } from './TideRoute.js';
+import { makeTide } from './TideTrains.js';
 import { assemblyDrive, at, first, half, last, rise, run, warehouseDrive, websterReturn } from './MonticelloLayout.js';
 import { towerEntries } from './landmarks/PlazaTower.js';
 import { officeDoor } from './landmarks/MonticelloRow.js';
@@ -787,17 +789,6 @@ function placeApproach(roads, { brick, borders, downtown, white, trees }, kerbs,
   }
 }
 
-// Turn both tracks on concentric arcs into the City Hall median.
-// Take the offset along the normal so the gauge survives the turn.
-function cityHallBend(offset) {
-  const radius = 24.5 - offset;
-  const bend = Array.from({ length: 25 }, (_, i) => {
-    const a = Math.PI / 2 * i / 24;
-    return [-56 - radius * Math.cos(a), 620 + radius * Math.sin(a)];
-  });
-  return bend.concat(squareTracks(offset));
-}
-
 // Close the gap between the tracks from Freemason to the City Hall
 // turn. The outside lane paint stops before the station crossing.
 function approachTracks(bed, yellow) {
@@ -1188,10 +1179,7 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   crossingBed(tracks.bed);
   approachTracks(tracks.bed, avenues.yellow);
   for (const side of [-1, 1]) {
-    const track = d => [
-      ...tideAlignment.map(([x, z, offset]) => [x + side * offset + d, z]),
-      ...cityHallBend(side * 1.84 + d).slice(1),
-    ];
+    const track = d => trackLine(side, d);
     tracks.bed.ribbon(track(0), trackBedWidth, false);
     for (const gauge of [-0.72, 0.72]) {
       tracks.grooves.ribbon(track(gauge), 0.21, false);
@@ -1202,7 +1190,7 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   const colliders = [];
   const start = 235.4, end = 248.6;
   const { boarding, lights, joints } = boardingSurface(at, first, last, run, rise, half, colliders, start, end);
-  const platform = { drains, colliders, screens: new Massing(), boarding, ...stationTrack(joints, crossingEnd) };
+  const platform = { makeTide, drains, colliders, screens: new Massing(), boarding, ...stationTrack(joints, crossingEnd) };
   const pendants = shelterTrim(mass, at, start, end, rise);
   stationLamps(platform, shadows, lights, verge, pendants);
   shelter(mass, shadows, platform, at, start, end, rise, 0.0126);

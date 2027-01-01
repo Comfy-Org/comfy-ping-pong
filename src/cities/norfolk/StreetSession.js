@@ -72,6 +72,9 @@ export function enterStreet(street, haze, span) {
       finishes,
     });
   }
+  // The rail model and timetable arrive with the Monticello fittings.
+  street.tide ??= street.chunks.get?.('monticello-platform')?.makeTide?.(street);
+  const leaveTide = street.tide?.enter();
   street.pedestrians ??= street._makePedestrians?.(street) ?? null;
   const far = g.camera.far;
   g.camera.far = Math.max(far, 5200);
@@ -111,6 +114,7 @@ export function enterStreet(street, haze, span) {
         street.traffic.update(dt, { signals: street.trafficSignals, pedestrians: g.players.map((p) => p.walk?.pos) });
       }
     }
+    street.tide?.update();
     street.pedestrians?.frame(dt);
     if (!street._photo) {
       street._time = (street._time ?? 0) + dt;
@@ -131,6 +135,7 @@ export function enterStreet(street, haze, span) {
 
   function leave() {
     for (const c of hidden) c.visible = true;
+    leaveTide?.();
     stopWatching();
     street.group.visible = false;
     g.camera.far = far;
