@@ -4,7 +4,6 @@ import { indexStaticRanges } from '../shared/IndexedRanges.js';
 import { indexStaticTriangles } from '../shared/StaticTriangles.js';
 import { StagedCityChunks } from '../shared/CityChunks.js';
 import { meshTriangleRanges, nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
-import { streetShelterId, transitIslandId } from './TransitLayout.js';
 import { WALK } from './frame.js';
 import { Flat } from './geometry.js';
 import { STREET } from './landmarks/PodiumLevels.js';
@@ -15,7 +14,7 @@ import {
   galleryMetal, galleryShrubs, garageConcrete, glazing, granbyPavers, granite, greenAggregate, greenFlags, greenTurf,
   hallScreenStone, inlay, kerb, lampGlass, lampIron, land, lawn, limewash, lot, paint, park, parkingStripe, PAVER, planterFinish, plaza,
   plazaTurf, poolMosaic, promenadeBrick, PROMENADE_TILE, ribbed, roofDeck, satinMetal, sidewalk, stairStone,
-  streetBrick, terraceBrick, travertine, water, yellow,
+  streetBrick, terraceBrick, transitAluminium, travertine, water, yellow,
 } from './materials.js';
 import { building, plan, PLAZA, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
 
@@ -307,17 +306,6 @@ export function streetChunks(street, shadows, benches, mass) {
   const plazaBounds = { minX: -85, maxX: 126, minZ: -126, maxZ: 96 };
   const arenaBounds = { minX: -85, maxX: 55, minZ: -107, maxZ: 33 };
   const plazaRanges = { ...walkRanges, radius: 4, cap: 48 };
-  const shelter = (id, bounds) => ({
-    id: `transit-shelter-${id}`, bounds,
-    load: fittings.load,
-    cullRanges: 'compactUnion',
-    // Split canopy vaults at gaps and cap dense panel runs. The nested
-    // buses keep their own distance tiers and hysteresis.
-    rangeSize: meshTriangleRanges(6, 64),
-    build: ({ transitCenter }, glass) => ({
-      group: packPanels(transitCenter(mass, building(id), glass, shadows, street.colliders)),
-    }),
-  });
   return new StagedCityChunks(street.group, [
     // Market adds curb returns and drains before the Green paths are laid.
     // Each inlay, trench and planting bed keeps its own camera and shadow range.
@@ -343,12 +331,12 @@ export function streetChunks(street, shadows, benches, mass) {
         return { group: details.mesh, rangeSizes: details.rangeSizes, plates };
       },
     },
-    // Separate the bus lanes from the two shelters. Preserve each rounded
-    // ribbon joint when skipping gaps between bays and the south apron.
+    // The short boarding runs share the closer slab tiers. Keep each
+    // rounded ribbon joint intact across the gaps between bays.
     {
       id: 'transit-boarding',
       bounds: { minX: 287, maxX: 423, minZ: 76, maxZ: 156, minY: STREET, maxY: STREET },
-      cameraOnly: true, cullRanges: 'compact', rangeLOD,
+      cameraOnly: true, cullRanges: 'compact', rangeLOD: slabLOD,
       rangeSize: meshTriangleRanges(6, 12),
       load: fittings.load,
       build: ({ transitAprons }, { avenues, roadway, kerbs, shrubs }) => {
@@ -356,8 +344,18 @@ export function streetChunks(street, shadows, benches, mass) {
         return { group: concrete, plates, paveIsland };
       },
     },
-    shelter(transitIslandId, { minX: 293, maxX: 411, minZ: 84, maxZ: 141, minY: -2, maxY: 5.1 }),
-    shelter(streetShelterId, { minX: 265, maxX: 285, minZ: 135, maxZ: 146, minY: 1.4, maxY: 3.5 }),
+    // Preserve the original island bounds. Three updates the parked buses'
+    // LOD only while this parent is visible, even on a turn past the roof.
+    {
+      id: 'transit-platform', load: fittings.load,
+      bounds: { minX: 293, maxX: 411, minZ: 84, maxZ: 141, minY: -2, maxY: 5.1 },
+      cullRanges: 'compactUnion', rangeSize: meshTriangleRanges(4, 24),
+      build: (_, group) => ({ group: packPanels(group) }),
+    },
+    // Both shelters use the same sheet material and street elevation.
+    // Cull individual spans and submit the surviving panels in one draw.
+    buildingSurface('transit-canopies', 'Silver canopy panels', transitAluminium,
+      { minX: 265, maxX: 411, minZ: 84, maxZ: 146, minY: -2, maxY: 5.1 }, 4, fittings.load),
     // Install while the paths and slabs are open so the bays join the paving
     // and the colliders enter the street in their original order.
     {

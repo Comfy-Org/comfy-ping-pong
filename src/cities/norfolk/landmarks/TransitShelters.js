@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FRONTAGE as t, castStone, transitAluminium } from '../materials.js';
+import { FRONTAGE as t, castStone } from '../materials.js';
 import { strips } from '../plan.js';
 import { around, face } from './StreetFront.js';
 import { STREET } from './Podium.js';
@@ -601,12 +601,9 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
   });
 }
 
-export function transitCenter(mass, { id, ring }, glass, shadows, colliders) {
+export function transitCenter(mass, { id, ring }, glass, shadows, colliders, shell) {
   const kiosk = id === streetShelterId;
   const axis = kiosk ? face(mass, ring[1], ring[6]) : face(mass, ring[32], ring[16]);
-  const shell = new Parts(), group = new THREE.Group();
-  group.name = kiosk ? 'Street shelter' : 'Transit island';
-  group.position.y = STREET;
   const [x0, z0] = axis.point(0), [x1, z1] = axis.point(1);
   const station = ([x, z]) => (x - x0) * (x1 - x0) + (z - z0) * (z1 - z0);
   const block = (foot, top, tone) => {
@@ -617,9 +614,18 @@ export function transitCenter(mass, { id, ring }, glass, shadows, colliders) {
     const [x, z] = axis.point(s, d);
     shadows.pad(x, STREET, z, w, depth, Math.atan2(z0 - z1, x1 - x0), .64, .59);
   };
-  const ctx = { axis, mass, shell, glass, block, shadow, shadows, group, colliders };
-  if (kiosk) streetShelter(ctx);
-  else {
+  const ctx = { axis, mass, shell, glass, block, shadow, shadows, colliders };
+  if (kiosk) {
+    // Put the street shelter next to the west end of the vaults. A view
+    // across both can then skip the eastern spans seen only by the sun.
+    const panels = new Parts();
+    streetShelter({ ...ctx, shell: panels });
+    shell.list.unshift(...panels.list);
+    return null;
+  } else {
+    const group = new THREE.Group();
+    group.name = 'Transit island';
+    group.position.y = STREET;
     const spans = [-1.9, ...[[3, 29], [5, 27], [7, 25], [10, 23], [12, 21], [14, 19]]
       .map(([i, j]) => (station(ring[i]) + station(ring[j])) / 2), axis.length + 1.9];
     const center = s => -1.93 + .021 * s;
@@ -651,7 +657,7 @@ export function transitCenter(mass, { id, ring }, glass, shadows, colliders) {
       return spring + (crown - spring) * curve;
     };
     const stone = new Parts();
-    const stationPlan = { ...ctx, spans, center, height, stone, postOffset };
+    const stationPlan = { ...ctx, group, spans, center, height, stone, postOffset };
     endCanopy(stationPlan, true);
     endCanopy(stationPlan, false);
     clerestory(stationPlan);
@@ -660,7 +666,6 @@ export function transitCenter(mass, { id, ring }, glass, shadows, colliders) {
     const ties = spans.slice(1, -1).map(s => ({ s, d: center(s), base: 4.31 }));
     platformFittings(stationPlan, ring, ties);
     group.add(stone.mesh(castStone(), 'Transit platform precast bases'));
+    return group;
   }
-  group.add(shell.mesh(transitAluminium(), 'Silver canopy panels'));
-  return group;
 }
