@@ -73,6 +73,9 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * skipping gaps pays for index uploads when either frustum moves.
  * For scattered cameraOnly layers, cullRanges: 'compact' skips interior
  * gaps too. It trades a dynamic index buffer for fewer submitted primitives.
+ * For small layers of wide triangles, uniform rangeSize: 1 also tests
+ * the three corners against camera planes that cross the range box.
+ * Padded ranges, custom views and shadow unions retain box tests.
  * For these compact draws, rangeLOD: { midAt: 80, farAt: 220 } reuses exact
  * corners within each visible run of unindexed, opaque triangles. It uses
  * the chunk hysteresis defaults, with optional overrides and includeHeight.

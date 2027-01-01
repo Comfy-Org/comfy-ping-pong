@@ -2952,6 +2952,40 @@ test('unchanged draw windows skip writes while equal-length cuts still update in
   assert.deepEqual(packed.geometry.drawRange, source.drawRange);
 });
 
+for (const indexed of [false, true]) test(`compact single faces reject diagonal misses without clipping crossings (indexed: ${indexed})`, () => {
+  const parent = new Group(), chunks = new CityChunks(parent, []);
+  parent.position.x = 5;
+  // The first box spans the diagonal plane x + y = 0, but all three
+  // corners miss it. The other triangle crosses the view with no corner in it.
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    -5.5, 1, -3, -4, -0.5, -3, -4, 1, -3,
+    -8, 0, -3, -5, -3, -3, -1, 4, -3,
+  ], 3));
+  if (indexed) source.setIndex([2, 1, 0, 4, 5, 3]);
+  const mesh = new Mesh(source), padded = new Mesh(source);
+  const options = { cullRanges: 'compact', cameraOnly: true, rangeSize: 1 };
+  chunks.addStatic('faces', mesh, options);
+  chunks.addStatic('moving', padded, { ...options, rangePadding: 1 });
+  const view = new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(-1, 1, 1, -1, 1, 5));
+  view.planes[0].setComponents(-1, -1, 0, 0).normalize();
+  const { index, drawRange } = mesh.geometry;
+  const original = index.array.slice();
+  chunks.update(at(0), view);
+  assert.equal(drawRange.count, 3);
+  assert.deepEqual(index.array.slice(0, 3), original.slice(3));
+  assert.equal(padded.geometry.drawRange.count, 6);
+  // A custom view needs no plane data. Repacking must keep the source
+  // order, including on the next camera turn after restoring all faces.
+  chunks.update(at(0), { intersectsBox: () => true });
+  assert.deepEqual(index.array, original);
+  chunks.update(at(0), view);
+  assert.equal(drawRange.count, 3);
+  assert.deepEqual(index.array.slice(0, 3), original.slice(3));
+  view.planes[0].constant = 0.5;
+  chunks.update(at(0), view);
+  assert.deepEqual(index.array, original);
+});
+
 test('compact ground skips interior gaps in order and reuses a stable index on turns', () => {
   const positions = [];
   for (const x of [0, 0, 20, 20, 1]) positions.push(x, 0, 0, x + 1, 0, 0, x, 0, 1);

@@ -1773,6 +1773,11 @@ test('waterfront brickwork clears the park layers and the garden walks and pier 
     assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)), id);
     return group;
   });
+  for (const id of ['waterfront-ground', 'waterfront-drives']) {
+    const layer = chunks.chunks.get(id);
+    assert.ok(layer.cameraOnly && layer.compact);
+    assert.equal(layer.rangeSize, 1);
+  }
   const layers = [...group.children, drives, walk, gardens, decks, pier];
   assert.deepEqual(layers.map(mesh => mesh.name), [
     'Elizabeth River', 'Market apron', 'Museum forecourt', 'Town Point Park',
@@ -1783,16 +1788,17 @@ test('waterfront brickwork clears the park layers and the garden walks and pier 
     assert.equal(mesh.renderOrder, -90 + 7 + i);
     assert.equal(mesh.position.y, STREET);
   }
-  for (const mesh of [drives, walk, decks]) {
+  for (const mesh of [...group.children, drives, walk, decks]) {
     assert.ok(mesh.geometry.attributes.position.count < mesh.geometry.index.count, mesh.name);
   }
   const brick = group.getObjectByName('Museum and market brickwork');
-  const { attributes, index, drawRange } = brick.geometry;
+  const { index, drawRange } = brick.geometry;
   const entrance = new Float32Array(new Flat().shape(museumApron(museum)).at);
-  assert.deepEqual(attributes.position.array.slice(0, entrance.length), entrance);
+  const brickXYZ = brick.geometry.toNonIndexed().attributes.position.array;
+  assert.deepEqual(brickXYZ.slice(0, entrance.length), entrance);
   const triangle = (xyz, i) => [0, 3, 6].map(k => [xyz[i + k], xyz[i + k + 2]]);
   for (const layer of group.children.slice(3, 6)) {
-    const xyz = layer.geometry.attributes.position.array;
+    const xyz = layer.geometry.toNonIndexed().attributes.position.array;
     for (let i = 0; i < entrance.length; i += 9) {
       for (let j = 0; j < xyz.length; j += 9) {
         assert.ok(separateTriangles(triangle(entrance, i), triangle(xyz, j)), layer.name);
@@ -1802,18 +1808,20 @@ test('waterfront brickwork clears the park layers and the garden walks and pier 
   // Each site can still be drawn by itself, with no brick between them.
   const split = entrance.length / 3;
   for (const [start, end] of [[0, split], [split, index.count]]) {
-    const bounds = new Box3().setFromArray(attributes.position.array.subarray(start * 3, end * 3));
+    const bounds = new Box3().setFromArray(brickXYZ.subarray(start * 3, end * 3));
     bounds.translate(brick.position);
     chunks.update(bounds.getCenter(new Vector3()), bounds);
     assert.ok(brick.visible);
     assert.equal(drawRange.count, end - start);
-    assert.ok(index.array.subarray(0, drawRange.count).every(i => i >= start && i < end));
+    const xyz = brick.geometry.toNonIndexed().attributes.position.array;
+    assert.deepEqual(xyz.subarray(0, drawRange.count * 3), brickXYZ.subarray(start * 3, end * 3));
   }
   const parkView = new Box3(new Vector3(-262, -2, 988), new Vector3(-248, 0, 1002));
   const pierView = new Box3(new Vector3(-414, -2, 786), new Vector3(-406, 0, 794));
   checkPavingTiers(chunks, gardens, parkView, { lod: slabLOD });
   assert.ok(!pier.visible && !brick.visible);
-  checkPavingTiers(chunks, pier, pierView);
+  assert.deepEqual(chunks.chunks.get('boarding-pier').rangeLOD, slabLOD);
+  checkPavingTiers(chunks, pier, pierView, { lod: slabLOD });
   assert.equal(gardens.visible, false);
   chunks.update(parkView.getCenter(new Vector3()), parkView, pierView);
   assert.ok(gardens.visible && !pier.visible);
