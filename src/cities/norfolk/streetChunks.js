@@ -164,7 +164,7 @@ function packPanels(group) {
 
 // Roof decks and stonework have gaps inside a single footprint. Split
 // these panels while keeping dense brickwork and canopies in longer runs.
-const panelRanges = radius => meshTriangleRanges(radius, 24, { splitDisconnected: true });
+const panelRanges = (radius, cap = 24) => meshTriangleRanges(radius, cap, { splitDisconnected: true });
 
 function buildingSurface(id, name, material, bounds, rangeSize, load = loadDowntown) {
   return {
@@ -282,35 +282,32 @@ export function streetChunks(street, shadows, benches, mass) {
   const junction = ({ buildSignals }) => signals ??= buildSignals(shadows, STREET);
   // Mapped outlines can build their own layer at installation. The other
   // layers take the accumulated paint from their street or plaza builder.
+  // Pack fixed paving once, across all cuts. Scored surfaces with
+  // per-run tiers need their expanded corners until the camera selects a tier.
   const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds,
-    { radius, cap, rangeLOD, pack, areas, splitDisconnected }) => ({
+    { rangeSize = 1, rangeLOD, areas } = {}) => ({
     id, load, bounds: { minY: y, maxY: y, ...bounds },
-    cameraOnly: true, rangeLOD, cullRanges: 'compact',
-    rangeSize: cap === 1 ? 1 : meshTriangleRanges(radius, cap, { splitDisconnected }),
+    cameraOnly: true, rangeLOD, rangeSize, cullRanges: 'compact',
     build: (module, flat) => {
       if (areas && !flat) flat = surveySurface(areas(module));
       const group = groundMesh(street, flat, material(), name, tile, y);
-      if (pack && group.isMesh) packSurface(group);
+      if (!rangeLOD) packSurface(group);
       return { group };
     },
   });
   const roadLayer = pavingLayer(loadRoads);
   const shopRanges = meshTriangleRanges(1.5, 12);
-  // Clip separate stones within a course. Switch to wider corner reuse
-  // at 24/40 m on departure and back at 20/4 m on approach.
-  const courseRanges = { radius: 4, cap: 12, rangeLOD: denseHardware, splitDisconnected: true };
+  // Keep the same spatial cuts for packed courses and tiered gutters.
+  const courseRanges = { rangeSize: panelRanges(4, 12) };
   // Split the boarding loop and platform at the same short bends,
   // keeping up to a dozen adjacent faces together for vertex reuse.
-  const bayRanges = meshTriangleRanges(2, 12, courseRanges);
+  const bayRanges = panelRanges(2, 12);
   const roadBounds = chunkBounds(-740, 848, -1476, 1070);
   // The rails turn at the plaza and continue past both boarding zones.
   // Split each parallel strip at bends and when it restarts at the far end.
   const trackBounds = chunkBounds(-161, 86, 100, 712);
   const far = 3000;
   const courtLayer = pavingLayer(loadDowntown);
-  // A single survey fan can span several streets. Pack its corners once
-  // and cull each face independently. The Green has its own turf.
-  const faceRanges = { cap: 1, pack: true };
   const mapped = (kind, green) => plan.areas.filter(a => a.kind === kind && a.id !== green);
   const plazaLayer = pavingLayer(loadDowntown, 0);
   // The gardens are built only around the rectangular pool opening.
@@ -318,7 +315,7 @@ export function streetChunks(street, shadows, benches, mass) {
   const plazaBounds = chunkBounds(-85, 126, -126, 96);
   const arenaBounds = chunkBounds(-85, 55, -107, 33);
   // Adjacent ribbons may have overlapping bounds but separate corners.
-  const entranceRanges = { radius: 2, cap: 24, pack: true, splitDisconnected: true };
+  const entranceRanges = { rangeSize: panelRanges(2) };
   return new StagedCityChunks(street.group, [
     // Market adds curb returns and drains before the Green paths are laid.
     // Pack scattered inlays, trenches and beds into one draw per pass.
@@ -414,7 +411,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // brick walks at 24/40 m but return sooner at 26/10 m on approach.
     roadLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
       chunkBounds(-598, 593, -618, 1082, STREET - 0.01),
-      { radius: 12, cap: 48, rangeLOD: { ...denseHardware, returnHysteresis: 6 } }),
+      { rangeSize: meshTriangleRanges(12, 48), rangeLOD: { ...denseHardware, returnHysteresis: 6 } }),
     // A rail groove can pass through several junctions. Clip each face
     // independently, including the folded divider and boarding paint.
     {
@@ -427,7 +424,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Flat walks have uniform normals and world-aligned UVs. Pack
     // across range boundaries once so tight cuts still share corners.
     roadLayer('edge-walks', 'sidewalks', sidewalk, 2.25,
-      chunkBounds(-710, 767, -676, 1076), { radius: 9, cap: 36, pack: true, splitDisconnected: true }),
+      chunkBounds(-710, 767, -676, 1076), { rangeSize: panelRanges(9, 36) }),
     // Paint exposed beds before the stripes. Both can span a whole
     // view at a skew junction, so clip each triangle independently.
     {
@@ -437,24 +434,25 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     // The narrow walk and shop aprons can share corners across every cut.
     roadLayer('granby-promenade', 'Waterside walk herringbone', promenadeBrick, PROMENADE_TILE,
-      chunkBounds(-249, 136, 111, 985), faceRanges),
+      chunkBounds(-249, 136, 111, 985)),
     roadLayer('shop-aprons', 'Brick walks and shop aprons', granbyPavers, 1.92,
-      chunkBounds(-583, 576, -619, 965), faceRanges),
+      chunkBounds(-583, 576, -619, 965)),
     roadLayer('walk-verges', 'Medians and verges', lawn, 1,
-      chunkBounds(-570, 594, -612, 980), faceRanges),
+      chunkBounds(-570, 594, -612, 980)),
     roadLayer('crossing-beds', 'Downtown crossing beds', asphalt, 1,
-      chunkBounds(-595, 574, -608, 987), faceRanges),
+      chunkBounds(-595, 574, -608, 987)),
     // The west walk batches also collect distant crossings and aprons.
-    // Tier each visible stretch independently in the same ordered draw.
+    // Reuse brick and stone corners even up close. The scored gutters
+    // switch at 12/20 m on departure and back at 12/4 m on approach.
     roadLayer('historic-walks', 'Historic brick walks', promenadeBrick, PROMENADE_TILE,
       chunkBounds(-597, 377, -606, 653), courseRanges),
     roadLayer('freemason-setts', 'Freemason stone paving', freemasonStone, 3.6,
-      chunkBounds(-545, -412, 229, 366), { ...courseRanges, radius: 2, cap: 6 }),
+      chunkBounds(-545, -412, 229, 366), { rangeSize: panelRanges(2, 6) }),
     roadLayer('brick-crossings', 'Brick crossings', promenadeBrick, PROMENADE_TILE,
       chunkBounds(-576, -66, 144, 753), courseRanges),
     roadLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
       chunkBounds(-593, 256, 89, 600, STREET - 0.01),
-      courseRanges),
+      { ...courseRanges, rangeLOD: lowHardware }),
     // The market apron clears both water surfaces and the Green. Keep
     // it last in the solid draw and clip each face independently.
     {
@@ -471,7 +469,6 @@ export function streetChunks(street, shadows, benches, mass) {
     // each long shoreline triangle separately against the camera.
     courtLayer('map-water', 'water', water, 1,
       chunkBounds(-2742, 1941, -218, 2924), {
-        ...faceRanges,
         areas: ({ GREEN, outline, shore }) => [...mapped('water', GREEN), {
           ring: [...outline([[-2450, -1250], [-1340, -450], [-944, 300]]),
             ...shore, ...outline([[630, 1210], [1210, 2150], [-2450, 2150]])],
@@ -480,28 +477,28 @@ export function streetChunks(street, shadows, benches, mass) {
     // The small lawn can share its exact corners once at every distance.
     courtLayer('green-turf', 'MacArthur Green', plazaTurf, 96,
       chunkBounds(-71, 11, 283, 372),
-      { ...faceRanges, areas: ({ GREEN }) => plan.areas.filter(a => a.id === GREEN) }),
+      { areas: ({ GREEN }) => plan.areas.filter(a => a.id === GREEN) }),
     // Keep the indexed terrace borders and diagonal walk in paint order.
     // Split where a new paver starts, including short tapered stones.
     courtLayer('green-paths', 'MacArthur Green paths', greenAggregate, 3,
       chunkBounds(-73, 13, 280, 415, -1.66, -1.61),
-      { radius: 1, cap: 10, splitDisconnected: true }),
+      { rangeSize: panelRanges(1, 10) }),
     // Clip across the broad aprons and the curved mosaic border without
     // drawing the rest of a fan when only its outer edge is visible.
     courtLayer('green-terraces', 'MacArthur Green terraces', greenFlags, 4.8,
-      chunkBounds(-68, -8, -235, 371), faceRanges),
+      chunkBounds(-68, -8, -235, 371)),
     courtLayer('brambleton-mosaic', 'Brambleton court mosaic', poolMosaic, 2.4,
-      chunkBounds(-43, -15, -222, -195), faceRanges),
+      chunkBounds(-43, -15, -222, -195)),
     // Tier the sloped concrete pours independently at the stone cuts.
     courtLayer('scope-garage-ramp', 'Scope garage ramp', garageConcrete, 1,
       chunkBounds(37, 123, 3, 30, -3.1, STREET),
-      { ...courseRanges, radius: 5, cap: 20 }),
+      { rangeSize: panelRanges(5, 20), rangeLOD: denseHardware }),
     // Pack the islands and rail grooves once. Test long diagonals by
-    // face and tier the paved strips independently at both bends.
+    // face and clip the paved strips independently at both bends.
     courtLayer('scope-verge', 'Scope verge', greenTurf, 8,
-      chunkBounds(-610, 616, -606, 1073), faceRanges),
+      chunkBounds(-610, 616, -606, 1073)),
     roadLayer('track-paving', 'Tide track paving', granbyPavers, 1.92, trackBounds, courseRanges),
-    roadLayer('rail-grooves', 'Tide rail grooves', asphalt, 1, trackBounds, faceRanges),
+    roadLayer('rail-grooves', 'Tide rail grooves', asphalt, 1, trackBounds),
     // Install the station while the shared paving and rail beds are open.
     // Pack the repeated deck panels and guards before selecting tiers.
     // Only the untinted edge and guard rows still gain from remapping.
@@ -584,7 +581,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Share corners across the stripes before clipping individual
     // triangles, including diagonal markings at the end of each row.
     roadLayer('parking-stripes', 'Parking bays', parkingStripe, 1,
-      chunkBounds(-620, 620, -620, 620), faceRanges),
+      chunkBounds(-620, 620, -620, 620)),
     // Load with the lot fittings, but build after the facades so parked
     // bodies and contact shadows stay in order. The indexed wheel still
     // shares more corners at far. Distant would repeat the same indices.
@@ -644,10 +641,10 @@ export function streetChunks(street, shadows, benches, mass) {
     // One index keeps the stones in paint order. Choose the walk tier
     // independently at each crossing from the courtyard to the east edge.
     {
-      id: 'crossing-flags', load: loadDowntown, rangeLOD: courseRanges.rangeLOD,
+      id: 'crossing-flags', load: loadDowntown, rangeLOD: denseHardware,
       bounds: chunkBounds(65, 580, -380, 380, STREET - 0.1, STREET + 0.2),
       cameraOnly: true, cullRanges: 'compact',
-      rangeSize: meshTriangleRanges(1, 64, courseRanges),
+      rangeSize: panelRanges(1, 64),
       build: ({ buildCrossingFlags }, paving) => buildCrossingFlags(paving),
     },
     // Covers, grates and warning plates extend beyond the walkable grid.
@@ -697,14 +694,14 @@ export function streetChunks(street, shadows, benches, mass) {
     // A single fan can span several landings. Clip the hard surfaces by
     // face. Keep the scored walks in longer runs for reuse across seams.
     roadLayer('waterfront-drives', 'Waterfront drives', asphalt, 1,
-      chunkBounds(-570, 41, 788, 1047), faceRanges),
+      chunkBounds(-570, 41, 788, 1047)),
     roadLayer('river-walk', 'River walk', granbyPavers, 1.92,
-      chunkBounds(-454, 148, 785, 1085), faceRanges),
+      chunkBounds(-454, 148, 785, 1085)),
     roadLayer('garden-walks', 'Town Point garden walks', avenuePaving, 1,
       chunkBounds(-428, -62, 864, 1077, STREET - 0.02),
-      { radius: 4, cap: 32, rangeLOD: lowHardware }),
+      { rangeSize: meshTriangleRanges(4, 32), rangeLOD: lowHardware }),
     roadLayer('quay-decks', 'Quays and piers', sidewalk, 3.6,
-      chunkBounds(-661, 406, 654, 1146), faceRanges),
+      chunkBounds(-661, 406, 654, 1146)),
     roadLayer('boarding-pier', 'Boarding pier', greenFlags, 3.6,
       chunkBounds(-431, -409, 764, 791), courseRanges),
     // The seating pads join the shared massing before the festival stage.
@@ -737,7 +734,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Plaza paint sits at zero except for the lawn at the foot of the stairs.
     // Pack the lawns, bands and brick apron once. Clip the short runs in paint order.
     PLAZA && plazaLayer('plaza-paving', 'Scope Plaza', plaza, PAVER * 16, plazaBounds,
-      { ...faceRanges, areas: () => [PLAZA] }),
+      { areas: () => [PLAZA] }),
     PLAZA && plazaGardens(shadows, benches),
     hasGardens && courtLayer('plaza-lawns', 'Monticello lawns', greenTurf, 8,
       chunkBounds(-80, -61, 75, 96), entranceRanges),

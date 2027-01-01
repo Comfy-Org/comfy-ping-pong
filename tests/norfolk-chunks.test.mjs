@@ -282,7 +282,7 @@ test('Freemason paving shares the sidewalk download and compacts each surface in
     assert.ok(group.receiveShadow && !group.castShadow);
   }
   assert.deepEqual(street.group.children.filter(m => m.visible).map(m => m.renderOrder), [-81, -80, -79, -78]);
-  // Keep even the corners within the initial 16 m near tier.
+  // Every surface must still clip to the western corner.
   const corner = new Box3(new Vector3(-512, -2, 295), new Vector3(-492, 0, 317));
   const all = new Box3().setFromObject(street.group);
   const position = { x: -502, z: 306 };
@@ -291,19 +291,14 @@ test('Freemason paving shares the sidewalk download and compacts each surface in
     const { group } = chunks.get(id);
     const { drawRange, index } = group.geometry;
     assert.ok(group.visible && drawRange.count > 0 && drawRange.count < flat.at.length / 3, id);
-    for (let i = 1; i < drawRange.count; i++) assert.ok(index.getX(i - 1) < index.getX(i), id);
   }
-  // Cross the same tier boundaries over the Duke returns and the
-  // western paving. Some courses share every possible corner at mid.
-  for (const [id, x, z, reuseMid] of [
-    ['freemason-trim', -428, 164, true], ['historic-walks', -418, 175, false],
-    ['brick-crossings', -490, 366, false], ['freemason-setts', -502, 306, true],
-  ]) {
-    // At 1 m height the entire view must be inside the 4 m return cut.
-    const view = new Box3(new Vector3(x - 2.5, -2, z - 2.5), new Vector3(x + 2.5, 0, z + 2.5));
-    assert.deepEqual(chunks.chunks.get(id).rangeLOD, promenadeLOD);
-    checkPavingTiers(chunks, chunks.get(id).group, view, { reuseMid, lod: promenadeLOD });
-  }
+  const patch = (x, z) => new Box3(new Vector3(x - 2.5, -2, z - 2.5), new Vector3(x + 2.5, 0, z + 2.5));
+  checkPackedCourse(chunks, 'historic-walks', west.clay, patch(-418, 175), PROMENADE_TILE);
+  checkPackedCourse(chunks, 'brick-crossings', west.tables, patch(-490, 366), PROMENADE_TILE);
+  checkPackedCourse(chunks, 'freemason-setts', west.setts, patch(-502, 306), 3.6, 2, 6);
+  assert.deepEqual(chunks.chunks.get('freemason-trim').rangeLOD, shortPavingLOD);
+  checkPavingTiers(chunks, chunks.get('freemason-trim').group, patch(-428, 164),
+    { reuseMid: true, lod: shortPavingLOD });
   // A shadow-only view must not keep any of this paving in the camera pass.
   chunks.update(position, new Box3(new Vector3(400, -2, 0), new Vector3(410, 0, 10)), all);
   assert.ok(street.group.children.every(mesh => !mesh.visible));
@@ -327,10 +322,12 @@ test('Freemason clips adjacent disconnected stones independently within a single
   const view = new Box3(new Vector3(-500.9, -2, 306), new Vector3(-500.4, 0, 307));
   const { drawRange, index } = group.geometry;
   assert.equal(index.count, 12);
+  const second = index.array.slice(6);
+  assert.equal(new Set(second).size, 4);
   for (const y of [0, 26, 42, 18, 0]) {
     chunks.update({ x: -500.6, y, z: 306.5 }, view);
     assert.equal(drawRange.count, 6);
-    assert.ok(index.array.subarray(0, 6).every(i => i >= 6));
+    assert.deepEqual(index.array.subarray(0, 6), second);
   }
 });
 
@@ -369,6 +366,17 @@ test('north approaches share the walk layout and keep a single gutter draw acros
     assert.ok(group.visible && group.geometry.drawRange.count < group.geometry.index.count, id);
   }
 });
+
+// Compare the packed draw against the original expanded course cuts,
+// including the full attributes on both sides of each seam.
+function checkPackedCourse(chunks, id, flat, view, tile, radius = 4, cap = 12) {
+  chunks.update({ x: 0, z: 0 });
+  assert.equal(chunks.chunks.get(id).rangeLOD, undefined);
+  const ranges = meshTriangleRanges(radius, cap, { splitDisconnected: true });
+  const sizes = ranges({ geometry: flat.geometry(tile) });
+  assert.deepEqual(ranges(chunks.get(id).group), sizes, id);
+  checkMappedFaces(chunks, id, flat, view, tile, sizes);
+}
 
 // Recover the original survey from the shared corners, then cut through
 // a footprint. The same faces must survive in order at every height.
@@ -1157,7 +1165,7 @@ test('downtown block faces retain shadow casters while outlines skip hidden site
   assert.deepEqual(drawn(), full);
 });
 
-test('Young Terrace, south walks and Boush share the street layout and tier each visible stretch', async t => {
+test('Young Terrace, south walks and Boush share the street layout and clip each visible stretch', async t => {
   stubStreetCanvas(t);
   const mass = new Massing(), shadows = new Shadows(), shrubs = new Parts(), turf = new Flat(), clay = new Flat();
   const street = { group: new Group() }, chunks = streetChunks(street, shadows, [], mass);
@@ -1177,8 +1185,7 @@ test('Young Terrace, south walks and Boush share the street layout and tier each
   for (const [id, flat] of layers) {
     const chunk = chunks.chunks.get(id);
     assert.ok(chunk.cameraOnly && chunk.compact);
-    if (id === 'historic-walks') assert.deepEqual(chunk.rangeLOD, promenadeLOD);
-    else assert.equal(chunk.rangeLOD, undefined);
+    assert.equal(chunk.rangeLOD, undefined);
     await chunks.preloadId(id, flat);
   }
   const view = (x, z) => new Box3(new Vector3(x - 6, -2, z - 6), new Vector3(x + 6, 0, z + 6));
@@ -2115,7 +2122,7 @@ function separateTriangles(a, b) {
   return outside(a, b) || outside(b, a);
 }
 
-test('waterfront brickwork clears the park layers and the garden walks and pier tier independently', async t => {
+test('waterfront brickwork clears the park layers and the garden walks tier independently of the packed pier', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group(), _laid: 6 }, mass = new Massing();
   const chunks = streetChunks(street, new Shadows(), [], mass);
@@ -2187,15 +2194,14 @@ test('waterfront brickwork clears the park layers and the garden walks and pier 
     const xyz = brick.geometry.toNonIndexed().attributes.position.array;
     assert.deepEqual(xyz.subarray(0, drawRange.count * 3), brickXYZ.subarray(start * 3, end * 3));
   }
-  // Centre each view on the paving so the return cut reaches the near
-  // tier at ground level, even on the narrow strip along the pier.
+  // Hold the pier cuts steady as the garden walks switch tiers.
   const parkView = new Box3(new Vector3(-253, -2, 984), new Vector3(-247, 0, 990));
   const pierView = new Box3(new Vector3(-417, -2, 783), new Vector3(-413, 0, 787));
   assert.deepEqual(chunks.chunks.get('garden-walks').rangeLOD, shortPavingLOD);
   checkPavingTiers(chunks, gardens, parkView, { lod: shortPavingLOD });
   assert.ok(!pier.visible && !brick.visible);
-  assert.deepEqual(chunks.chunks.get('boarding-pier').rangeLOD, promenadeLOD);
-  checkPavingTiers(chunks, pier, pierView, { lod: promenadeLOD });
+  const { pts, width } = waterfront.pier;
+  checkPackedCourse(chunks, 'boarding-pier', new Flat().ribbon(pts, width - 0.72), pierView, 3.6);
   assert.equal(gardens.visible, false);
   chunks.update(parkView.getCenter(new Vector3()), parkView, pierView);
   assert.ok(gardens.visible && !pier.visible);
@@ -2444,7 +2450,7 @@ test('track paint keeps intersecting lane markings below the track bed', async t
   }
 });
 
-test('Monticello tiers both bends and clips rail grooves and verges face by face', async t => {
+test('Monticello packs both bends and clips rail grooves and verges face by face', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group(), _laid: 12 };
   const mass = new Massing(), chunks = streetChunks(street, new Shadows(), [], mass);
@@ -2488,13 +2494,8 @@ test('Monticello tiers both bends and clips rail grooves and verges face by face
   }
   const turn = new Box3(new Vector3(-90, -2, 115), new Vector3(-82, 0, 123));
   const square = new Box3(new Vector3(40, -2, 697), new Vector3(48, 0, 705));
-  const paving = chunks.get('track-paving').group;
-  assert.deepEqual(chunks.chunks.get('track-paving').rangeLOD, promenadeLOD);
   for (const view of [turn, square]) {
-    // The wider bends span the 4 m return threshold. Isolate the centre
-    // for the tier sequence, then check every cut across the full bend.
-    const centre = view.clone().expandByVector(new Vector3(-2, 0, -2));
-    checkPavingTiers(chunks, paving, centre, { lod: promenadeLOD });
+    checkPackedCourse(chunks, 'track-paving', tracks.bed, view, 1.92);
     chunks.update({ x: 0, z: 0 });
     checkMappedFaces(chunks, 'lane-lines', combined, view);
   }
