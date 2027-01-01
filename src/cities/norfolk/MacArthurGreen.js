@@ -299,7 +299,7 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   const lawnReturn = [...curve(lower(0.16), [-49.58, 351.2], [-49.58, 352.8]),
     ...curve([-49.58, 364.58], [-49.58, 367.6], [-46.56, 367.6])];
   brick.shape([...north, ...island, ...lawnReturn, [-66.42, 367.6], [-66.42, 371.58], [-70.92, 371.58]]);
-  paving.terraceFork(high, low);
+  paving.terraceFork(high, low, shadows);
   paving.terraceEdge(north, shadows, { end: bank });
   paving.terraceEdge(island, shadows, { start: bank, end: upper });
   // Share the two tree axes between the floor keys and west landings.
@@ -309,7 +309,7 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   // strips out of this layer so it won't paint over the drain stones.
   const [nw, bevel, ne, se, sw] = paving.frame(floor);
   const startZ = field[0][1], endZ = field[2][1];
-  const bays = paving.eventFloor(field, wells);
+  const bays = paving.eventFloor(field, wells, shadows);
   paving.terraceApron(flags, [nw, bevel, ne, [ne[0], startZ], [nw[0], startZ]], bays, shadows);
   paving.terraceApron(flags, [[sw[0], endZ], [se[0], endZ], se, sw], bays, shadows);
   for (const { at } of trees) {

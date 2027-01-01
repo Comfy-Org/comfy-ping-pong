@@ -562,15 +562,37 @@ export class GreenPaving extends Flat {
     }
   }
 
-  // Fan the three files of the diagonal across the short arm of the
-  // fork. The border courses laid afterwards cover the cut ends.
-  terraceFork(high, low) {
+  // The fork almost doubles in width on its way to the diagonal.
+  // Measure each end of a cross course on its own bank so the bricks
+  // don't stretch around the outside of the bend.
+  terraceFork(high, low, shadows) {
     this.shape([...high, ...low.slice().reverse()]);
+    const cut = (a, b) => d => mix(a, b, d);
     for (let i = 1; i < high.length; i++) {
-      const cut = (k, file) => mix(high[k], low[k], file / 3);
+      const start = cut(high[i - 1], low[i - 1]), last = cut(high[i], low[i]);
+      let first = start;
+      if (i % 3 === 2) {
+        const outer = edgeFrame(high[i - 1], high[i]), inner = edgeFrame(low[i - 1], low[i]);
+        first = cut(outer.point(.32), inner.point(.32));
+        const width = edgeFrame(high[i - 1], low[i - 1]).length;
+        // Run each band all the way under the two mitred borders.
+        // The adjacent walk and the fork share a key and brick bond.
+        const at = (t, d) => {
+          const u = .5 - d / width;
+          return mix(start(u), first(u), t / .32);
+        };
+        this.walkBand(at, 0, false, shadows, width / 2);
+      }
       for (let j = 0; j < 3; j++) {
-        this.stone([cut(i - 1, j), cut(i - 1, j + 1), cut(i, j + 1), cut(i, j)],
-          field, 1.06 + 0.08 * Math.cos(2.3 * i + j), 0.018);
+        const a = j / 3, b = (j + 1) / 3;
+        const tone = 1.06 + .08 * Math.cos(2.3 * i + j);
+        // Break the broad flags towards the diagonal with a staggered
+        // centre seam. Keep every cut on the shared bank chords.
+        if ((i + j) % 2 && i > 3) {
+          const l = mix(first(a), first(b), .5), r = mix(last(a), last(b), .5);
+          this.stone([first(a), l, r, last(a)], field, tone);
+          this.stone([l, first(b), last(b), r], field, tone * .95);
+        } else this.stone([first(a), first(b), last(b), last(a)], field, tone);
       }
     }
   }
@@ -675,13 +697,45 @@ export class GreenPaving extends Flat {
     }
   }
 
-  // The open pad is cast in broad strips. Keep the two expansion
-  // joints on the tree axes, flush with the drains on either side.
-  eventFloor(outline, wells) {
+  // Carry the tree-well bands across the court. The dark expansion
+  // joint stays continuous between the two rows of dressed stone.
+  // Set paired clay keys into the ends of each pour, in line with
+  // the long saw cuts and the keys on the apron.
+  terraceJoint(left, pitch, cols, axis, shadows) {
+    const right = left + pitch * cols;
+    const piece = (x, u, a, b, color, light, bevel, height = 0) => {
+      this.stone([[x, axis + a], [x, axis + b], [u, axis + b], [u, axis + a]],
+        color, light, bevel, height);
+    };
+    piece(left, right, -.018, .018, slate, .54, .004, -.003);
+    contact(shadows, [left, axis], [right, axis], .032, .26);
+    for (const side of [-1, 1]) {
+      const lay = (x, u, a, b, color, light, bevel) =>
+        piece(x, u, side < 0 ? -b : a, side < 0 ? -a : b, color, light, bevel);
+      for (let i = 0; i < cols; i++) {
+        const x = left + i * pitch, u = x + pitch;
+        lay(x, u, .018, .053, slate, 1.61, .005);
+        lay(x, u, .263, .32, pale, .87, .008);
+        const edge = axis + (side > 0 ? .263 : -.053);
+        for (const start of [x, u - .42]) {
+          this.basket((j, k) => [start + .21 * j, edge - .21 * k], 2, 1);
+        }
+        const step = (pitch - .84) / 3;
+        for (let j = 0; j < 3; j++) {
+          const a = x + .42 + j * step;
+          lay(a, a + step, .053, .263, coping, 1.01 + .07 * Math.cos(2.3 * j + i + side), .013);
+        }
+      }
+      const z = axis + side * .32;
+      contact(shadows, [left, z], [right, z], .018, .15);
+    }
+  }
+
+  // The open pad is cast in broad strips. Stop the pours against the
+  // two expansion bands, flush with the drains on either side.
+  eventFloor(outline, wells, shadows) {
     const [[x, z], [u], [, v]] = this.frame(outline);
     const width = u - x, cols = 4, pitch = width / cols;
-    const joint = (a, b, color, tone) =>
-      this.stone([[x, a], [x, b], [u, b], [u, a]], color, tone, 0.006);
     // Continuous aggregate grain below the saw cuts. Vary the
     // exposure at metre scale across each pour, fading at the edges.
     const pour = (l, r, a, b, light) => {
@@ -704,7 +758,7 @@ export class GreenPaving extends Flat {
     };
     let start = z;
     for (const axis of [...wells, v]) {
-      const end = axis === v ? v : axis - 0.052;
+      const end = axis === v ? v : axis - .32;
       const rows = Math.round((end - start) / pitch), step = (end - start) / rows;
       for (let j = 0; j < rows; j++) {
         for (let i = 0; i < cols; i++) {
@@ -713,10 +767,8 @@ export class GreenPaving extends Flat {
         }
       }
       if (axis === v) break;
-      joint(end, axis - 0.014, coping, 0.88);
-      joint(axis - 0.014, axis + 0.014, slate, 0.87);
-      joint(axis + 0.014, axis + 0.052, coping, 0.88);
-      start = axis + 0.052;
+      this.terraceJoint(x, pitch, cols, axis, shadows);
+      start = axis + .32;
     }
     return { left: x, pitch, cols };
   }
@@ -1242,9 +1294,9 @@ export class GreenPaving extends Flat {
 
   // Cut the cross course around a limestone key. Pair the small iron
   // inlets at the head of each run, outside the central walking line.
-  walkBand(point, start, drain, shadows) {
+  walkBand(point, start, drain, shadows, half = HALF_FIELD) {
     const at = (t, d) => point(start + 0.16 + t, d);
-    const key = 0.16, end = drain ? HALF_FIELD - 0.32 : HALF_FIELD;
+    const key = 0.16, end = drain ? half - 0.32 : half;
     const pairs = Math.round((end - key) / 0.22);
     for (const side of [-1, 1]) {
       const left = side < 0 ? -end : key, right = side < 0 ? -key : end;
