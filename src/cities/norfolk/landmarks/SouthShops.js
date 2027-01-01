@@ -458,16 +458,54 @@ export function granbyBays(mass, bricks, glass, ring, top, tone) {
   return { ...yard, displays: {} };
 }
 
+// The shallow Moseley shop and the Addison garage both turn a corner
+// beside a deep opening. Leave enough brick at the ends to clear the
+// splayed entrance and the shutter guides on the adjoining walls.
+export function yardWindows(mass, bricks, glass, ring, top, tone, entry, garage) {
+  const cuts = entry.cuts ?? { [entry.edge]: entry.returns };
+  const rear = garage ? 3 : 0, windows = garage ? [0, 3] : [0, 1, 3];
+  const profile = { sill: garage ? 1.49 : 1.09, head: top - 0.76, margin: 0.78 };
+  for (const i of windows) {
+    const wall = face(mass, ring[i], ring[(i + 1) % ring.length]);
+    const { length: w, band } = wall;
+    const count = i === rear ? 2 : 1;
+    cuts[i] = recessedLights(mass, bricks, glass, wall, top, tone, count, profile);
+    if (i !== rear) continue;
+    const x = w / 2;
+    // Drop the scupper between the sills, clear of the loading doors.
+    band(x - 0.24, x + 0.24, top - 0.26, top + 0.08, 0.35, t.bronze);
+    band(x - 0.27, x + 0.27, top + 0.08, top + 0.14, 0.38, t.slate);
+    rainPipe(wall, x, top);
+    yardDrain(band, x - 1.24, x + 1.24, garage ? 1.14 : 1.12);
+  }
+  if (!garage) {
+    // The rear pour extends past both corners. Terminate each side
+    // strip on that line, even where the end wall is slightly skew.
+    const rearWall = edgeFrame(ring[0], ring[1]), width = 1.12;
+    const at = d => u => rearWall.point((rearWall.length + 2 * width) * u - width, d);
+    yardFlags(mass, at(0), at(width), 8);
+    for (const i of [1, 3]) {
+      const side = edgeFrame(ring[i], ring[(i + 1) % ring.length]);
+      const a = i === 1 ? at(0)(1) : side.point(0, width);
+      const b = i === 1 ? side.point(side.length, width) : at(0)(0);
+      const edge = edgeFrame(a, b);
+      yardFlags(mass, u => side.point(side.length * u), u => edge.point(edge.length * u), 3);
+    }
+  }
+  return { ...entry, cuts, windows };
+}
+
 // Keep a full brick pier around the outer jambs where two recessed
 // runs meet. The narrow end by the slip lane takes only one light.
-export function recessedLights(mass, bricks, glass, { length, band, point }, top, tone, count) {
-  const depth = 0.42, sill = 0.86, head = 3.54;
+export function recessedLights(mass, bricks, glass, { length, band, point }, top, tone, count,
+  { sill = 0.86, head = 3.54, margin = 0.58 } = {}) {
+  const depth = 0.42;
   const back = face(mass, point(0, -depth), point(length, -depth));
   const cuts = [];
   const pitch = length / count;
   let pier = 0;
   for (let i = 0; i < count; i++) {
-    const x = (i + 0.5) * pitch, half = pitch / 2 - 0.58;
+    const x = (i + 0.5) * pitch, half = pitch / 2 - margin;
     const { l, r, returns } = shopRecess(mass, bricks, { point, x }, top, tone, half, half, depth, head);
     cuts.push(...returns);
     brickFace(bricks, point(pier), point(l), top, tone, 0, { offset: length - l });

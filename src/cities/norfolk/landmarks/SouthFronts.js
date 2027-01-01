@@ -276,15 +276,10 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
       band(0, w, lip + 0.058, lip + 0.18, 0.142, precast, -0.34);
     } else {
       band(0, w, top - 0.44, top - 0.18, 0.18, cornice);
-      band(0, w, top - 0.17, top + 0.09, 0.28, lintel, -0.21);
+      band(0, w, top - 0.17, id === 407403058 ? top : top + 0.09, 0.28, lintel, -0.21);
     }
-    if (id === 407403058) {
-      // Fold the metal drip around the short returns. The inner lip
-      // comes down over the roof sheets behind the stone coping.
-      band(0, w, top - 0.224, top - 0.17, 0.239, bronze);
-      band(0, w, top + 0.09, top + 0.142, 0.309, precast, -0.25);
-      band(0, w, top + 0.142, top + 0.177, 0.318, slate, -0.26);
-    }
+    if (id === 407403058) band(0, w, top - 0.224, top - 0.17, 0.239, bronze);
+    if (entry?.windows?.includes(i)) return;
     // The Granby return already has recessed steel lights between its piers.
     if (w < 2.45 || (id === 407402634 && i === 2)) return;
     const fronts = shopFronts.get(id);
