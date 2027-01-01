@@ -1,6 +1,7 @@
 import { Color } from 'three';
 import { FRONTAGE } from '../materials.js';
 import { face } from './StreetFront.js';
+import { tube } from './NauticusSteel.js';
 
 const { awnings, bronze, cornice, lintel, masonry, patina, precast, roofs, silver, sky, slate, tires } = FRONTAGE;
 
@@ -159,9 +160,10 @@ function pediment(mass, { length, band, rect }, eave) {
 
 // A near-square light over a recessed stone panel. Two rows of
 // frosted glass surround the clearer centre on all four sides.
-function towerLight({ length: w, band, panel }, head) {
+function towerLight(mass, { length: w, band, panel, rect }, head) {
   const a = w / 2 - 3.04, b = w / 2 + 3.04, sill = head - 7.24;
-  const dx = (b - a) / 8, dy = (head - sill - 0.12) / 8;
+  const start = a + 0.102, bottom = sill + 0.12, top = head - 0.125;
+  const dx = (b - a - 0.204) / 8, dy = (top - bottom) / 8;
   // Return the belt course around the flared piers. Keep the
   // infill in front of the older sill embedded in the backing wall.
   band(a, b, 5.59, sill - 0.36, 0.209, cornice, -0.09);
@@ -171,7 +173,9 @@ function towerLight({ length: w, band, panel }, head) {
     band(a + 0.26, b - 0.26, y + 0.018, Math.min(y + pitch, sill - 0.36), 0.236, lintel, 0.2);
   }
   band(a, b, sill - 0.36, sill, 0.35, cornice, -0.86);
-  band(a, b, sill, sill + 0.12, 0.39, lintel, -0.86);
+  const cap = d => rect(a, b, d, -0.86);
+  mass.loft(cap(0.39), cap(0.39), sill, sill + 0.062, lintel, { soffit: true });
+  mass.loft(cap(0.39), cap(-0.31), sill + 0.062, bottom, precast, { cap: true });
   // Flush, milky outer lights surround a cooler central field.
   // The frame returns to the inset grid on all four sides.
   const frost = new Color(sky).lerp(new Color(lintel), 0.44);
@@ -179,10 +183,21 @@ function towerLight({ length: w, band, panel }, head) {
   for (const x of [a, b - 0.102]) band(x, x + 0.102, sill, head, 0.105, precast, -0.52);
   band(a, b, head - 0.125, head, 0.16, lintel, -0.52);
   panel(a, b, sill, head, patina, -0.48);
+  // The pressure caps stand proud of the panes. Bring the frame
+  // around the clearer centre forward by one more step.
+  for (let i = 0; i <= 8; i++) {
+    const x = start + i * dx, y = bottom + i * dy;
+    band(x - 0.034, x + 0.034, bottom, top, -0.357, patina, -0.48);
+    band(start, b - 0.102, y - 0.034, y + 0.034, -0.369, patina, -0.48);
+    if (i === 2 || i === 6) {
+      band(x - 0.048, x + 0.048, bottom + 2 * dy - 0.048, bottom + 6 * dy + 0.048, -0.305, patina, -0.431);
+      band(start + 2 * dx, start + 6 * dx, y - 0.048, y + 0.048, -0.316, patina, -0.431);
+    }
+  }
   for (let i = 0; i < 8; i++) {
-    const x = a + i * dx;
+    const x = start + i * dx;
     for (let j = 0; j < 8; j++) {
-      const y = sill + 0.12 + j * dy;
+      const y = bottom + j * dy;
       const clear = i >= 2 && i < 6 && j >= 2 && j < 6;
       panel(x + 0.034, x + dx - 0.034, y + 0.034, y + dy - 0.034,
         clear ? clearGlass : silver, -0.431, clear ? sky : frost);
@@ -191,9 +206,67 @@ function towerLight({ length: w, band, panel }, head) {
   }
 }
 
+// The garage stops behind the first pair of columns. Set a rolling
+// grille in the shadow of the last beam, inside the existing closure.
+function laneGrille(mass, { band, rect }, l, r) {
+  for (const x of [l, r]) {
+    band(x - 0.09, x + 0.09, 0.031, 3.76, -5.19, slate, -5.61);
+    band(x - 0.048, x + 0.048, 0.031, 3.55, -5.16, FRONTAGE.windows[2], -5.21);
+  }
+  band(l - 0.12, r + 0.12, 3.51, 3.89, -5.03, tires, -5.58);
+  band(l - 0.14, r + 0.14, 3.51, 3.59, -4.99, slate, -5.05);
+  band(l, r, 0.031, 0.16, -5.29, FRONTAGE.windows[2], -5.48);
+  // Angle the blades down towards the drive. The dark backing
+  // remains visible between them and through the side channels.
+  const blade = d => rect(l, r, d, d - 0.027);
+  for (let j = 0; j < 21; j++) {
+    const y = 0.16 + j * 0.16;
+    mass.loft(blade(-5.34), blade(-5.44), y, y + 0.087, slate, { cap: true, soffit: true });
+  }
+  for (let j = 1; j < 5; j++) {
+    const x = l + (r - l) * j / 5;
+    band(x - 0.016, x + 0.016, 0.16, 3.51, -5.324, FRONTAGE.windows[2], -5.41);
+  }
+}
+
+// Four removable iron sections span the gap between the white
+// edge lines. End the channel just inside the brick wheel paths.
+function laneDrain({ band }, l, r) {
+  band(l, r, 0.031, 0.036, -0.042, tires, -0.284);
+  const pitch = (r - l) / 4;
+  for (let i = 0; i < 4; i++) {
+    const a = l + pitch * i + 0.008, b = a + pitch - 0.016;
+    for (let j = 0; j < 6; j++) {
+      const d = -0.042 - 0.044 * j;
+      band(a, b, 0.036, 0.044, d, slate, d - 0.022);
+    }
+    for (const x of [a, (a + b) / 2 - 0.014, b - 0.028]) {
+      band(x, x + 0.028, 0.036, 0.046, -0.042, roofs[1], -0.284);
+    }
+  }
+}
+
+// Suspend both clearance bars from the front beam. Keep the rods
+// outside the strip lights and the end caps inside the lane lines.
+function clearanceBar(mass, { point, band }, x) {
+  const at = u => point(x + u, -1.415);
+  const tubeAt = (l, r, radius, tone) => tube(mass, at(l), 3.32, at(r), 3.32, radius, tone);
+  tubeAt(-1.78, 1.78, 0.068, precast);
+  for (const side of [-1, 1]) {
+    const u = side * 1.32;
+    band(x + u - 0.078, x + u + 0.078, 3.83, 3.89, -1.34, silver, -1.49);
+    tube(mass, at(u), 3.36, at(u), 3.83, 0.017, silver);
+    tubeAt(u - 0.046, u + 0.046, 0.081, bronze);
+    tubeAt(side * 1.52, side * 1.69, 0.071, awnings[0]);
+    tubeAt(side * 1.75, side * 1.805, 0.074, slate);
+  }
+}
+
 // Line both lanes back to the first supports. Keep the side kerbs
 // behind the building line and run the white edges up to the apron.
-function driveLining(mass, { length: w, band, point }) {
+function driveLining(mass, f) {
+  const { length: w, band, point, rect } = f;
+  const mid = w / 2;
   for (const side of [-1, 1]) {
     const x = side < 0 ? 0 : w;
     const wall = face(mass, point(x, side < 0 ? 0 : -3.88), point(x, side < 0 ? -3.88 : 0));
@@ -202,12 +275,29 @@ function driveLining(mass, { length: w, band, point }) {
       const y = 0.44 + i * 0.67;
       wall.band(0, wall.length, y, y + 0.64, 0.09, i < 2 ? precast : cornice);
     }
-    for (const offset of [0.81, w / 2 - 0.45]) {
-      const line = w / 2 + side * offset;
+    const at = d => mid + side * d;
+    const inner = at(0.58), outer = at(mid - 0.94);
+    laneGrille(mass, f, Math.min(inner, outer), Math.max(inner, outer));
+    clearanceBar(mass, f, at(3));
+    const lines = [at(0.81), at(mid - 0.45)];
+    laneDrain(f, Math.min(...lines) + 0.064, Math.max(...lines) - 0.064);
+    for (const line of lines) {
       band(line - 0.064, line + 0.064, 0.031, 0.044, 0, lintel, -6.1);
     }
   }
-  for (const y of [0.24, 3.39]) band(w / 2 - 0.49, w / 2 + 0.49, y, y + 0.36, -0.71, precast, -1.76);
+
+  // Return the stone courses around the divider nose. The rear
+  // pilaster closes the gap between the two inner grille guides.
+  band(mid - 0.52, mid + 0.52, 0.24, 3.89, -5.26, cornice, -5.74);
+  const base = rect(mid - 0.49, mid + 0.49, -0.71, -1.76);
+  const shaft = rect(mid - 0.43, mid + 0.43, -0.77, -1.7);
+  for (const y of [0.24, 3.39]) band(mid - 0.49, mid + 0.49, y, y + 0.36, -0.71, precast, -1.76);
+  mass.loft(base, shaft, 0.6, 0.67, lintel);
+  mass.loft(shaft, base, 3.32, 3.39, lintel);
+  for (let i = 0; i < 4; i++) {
+    const y = 0.67 + i * 0.67;
+    band(mid - 0.43, mid + 0.43, y, y + 0.64, -0.77, i ? precast : cornice, -1.7);
+  }
 }
 
 // Use the same two survey points as the flared apron. All distances
@@ -219,7 +309,7 @@ export function marketPortal(mass, gate, garage) {
   const eave = garage.top + 2.44;
   shoulders(mass, f, eave, garage.top + 0.72, width);
   pediment(mass, f, eave);
-  towerLight(f, eave - 1.32);
+  towerLight(mass, f, eave - 1.32);
   for (const x of [-width / 2, w + width / 2]) sideBay(mass, f, x, width);
   driveLining(mass, f);
   hood(mass, f, w / 2, w / 2, 3.94, 0.98, 1.76, 0.35);
