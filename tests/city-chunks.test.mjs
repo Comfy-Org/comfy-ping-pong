@@ -3240,21 +3240,24 @@ test('compact unions keep a shadow-only run at its camera tier when it changes s
   assert.deepEqual(draw(7, right, gap), near);
 });
 
-test('mid-only ranges keep the adjacent search through distant cuts and near reversals', () => {
-  // The last face could reuse corner 0 only with a wider search.
-  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
-    0, 0, 0, 1, 0, 0, 0, 0, 1,
-    1, 0, 0, 2, 0, 0, 1, 0, 1,
-    0, 0, 0, 1, 0, 1, 2, 0, 1,
-  ], 3)));
-  const chunks = new CityChunks(new Group(), []);
-  chunks.addStatic('path', mesh, { cameraOnly: true, cullRanges: 'compact',
-    rangeLOD: { midAt: 10, hysteresis: 2, returnHysteresis: 3 } });
-  const { index } = mesh.geometry;
-  const near = [...index.array], mid = [0, 1, 2, 1, 4, 5, 6, 5, 8];
-  for (const [d, expected] of [[0, near], [12, near], [13, mid], [1000, mid], [8, mid], [7, near]]) {
-    chunks.update(at(-d));
-    assert.deepEqual([...index.array], expected);
+test('single range boundaries use the same corner search inside and beyond the hysteresis band', () => {
+  // Only the wide search can reuse the first corner of the last face.
+  for (const wide of [false, true]) {
+    const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+      0, 0, 0, 1, 0, 0, 0, 0, 1,
+      1, 0, 0, 2, 0, 0, 1, 0, 1,
+      0, 0, 0, 1, 0, 1, 2, 0, 1,
+    ], 3)));
+    const chunks = new CityChunks(new Group(), []);
+    const rangeLOD = { midAt: 10, hysteresis: 2, returnHysteresis: 3 };
+    if (wide) rangeLOD.farAt = rangeLOD.midAt;
+    chunks.addStatic('path', mesh, { cameraOnly: true, cullRanges: 'compact', rangeLOD });
+    const { index } = mesh.geometry;
+    const near = [...index.array], reused = [0, 1, 2, 1, 4, 5, wide ? 0 : 6, 5, 8];
+    for (const [d, expected] of [[0, near], [12, near], [13, reused], [1000, reused], [8, reused], [7, near]]) {
+      chunks.update(at(-d));
+      assert.deepEqual([...index.array], expected);
+    }
   }
 });
 

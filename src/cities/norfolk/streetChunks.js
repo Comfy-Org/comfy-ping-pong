@@ -57,14 +57,7 @@ export const sidewalkProps = filteredProps(castingRows, mesh => mesh.userData.lo
 
 // Turned rails and well rims keep their compact index from 12 m out to 4 m on return.
 const rimLOD = { midAt: 8, hysteresis: 4, returnHysteresis: 4, includeHeight: true };
-// One nearby site holds the whole row at its finest visible tier.
-// Groves and avenue crowns switch out at 24/40/88 m, with a wider
-// return band for distant foliage.
-const plantingLOD = {
-  ...midLOD, midAt: 16, farAt: 32, hysteresis: 8, distantAt: 80, distantReturnHysteresis: 24,
-  // Fully indexed parking hardware, trunks and shoots need no remapping.
-  filter: mesh => mesh.userData.lodLimit ?? !mesh.geometry.index,
-};
+
 // Each row gives a fixed surface, grouping radius and optional triangle cap.
 // Measure the runs before sharing corners so camera and sun keep the same cuts.
 function venueRanges(surfaces, build) {
@@ -103,11 +96,17 @@ const loadDowntown = () => import('./DowntownLandmarks.js');
 // Prefetch the rows with the sidewalks. Install them after the podium,
 // still culling the shadow list independently of the camera.
 const streetRows = { load: loadRoads, cullInstances: 'separate' };
+// Scored walks go straight to wide corner reuse at 12 m, back at 4 m.
+const walkLOD = { ...rimLOD, farAt: rimLOD.midAt };
 // Low sidewalk hardware shares the well rim cuts. Hold the last tier
 // down to 24 m on approach, respecting each casting's reuse limit.
 const lowHardware = { ...rimLOD, farAt: 16 };
 const lowTiers = { ...lowHardware, distantAt: 32, distantReturnHysteresis: 8 };
 const lowFittings = filteredProps(streetRows, sidewalkProps.instanceLOD.filter, lowTiers);
+// Measure to the closest visible crown, including its height. Share the
+// islands' 12/20/36 m outward and 24/12/4 m return cuts. Indexed trunks
+// and shoots skip remapping unless the builder requests a specific tier.
+const plantingLOD = { ...lowTiers, filter: mesh => mesh.userData.lodLimit ?? !mesh.geometry.index };
 const avenueTrees = { ...streetRows, instanceLOD: plantingLOD };
 
 // All ground layers share one paint order. CityChunks
@@ -326,17 +325,9 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'market-court',
       bounds: chunkBounds(246, 315, 332, 430, STREET, STREET + 1),
       cullRanges: 'compactUnion', rangeLOD: rimLOD,
-      rangeSize: ({ geometry }, { rangeSizes }) => {
-        // Keep small drains whole. Split dense fans and beds within each
-        // site so neither end of a long row holds the entire site in view.
-        const xyz = geometry.attributes.position.array;
-        let end = 0;
-        return rangeSizes.flatMap(count => {
-          const start = end;
-          end += count * 9;
-          return count <= 192 ? count : nearbyTriangleRanges(xyz.subarray(start, end), 1, 64);
-        });
-      },
+      // The same one-metre cuts separate the sites and let the camera
+      // and sun clip the long drains as well as the fans and beds.
+      rangeSize: meshTriangleRanges(1, 64),
       load: loadRoads,
       build: ({ marketStreet }, { avenues, kerbs, roadway, turf, shrubs, drains }) => {
         const { plates, details } = marketStreet(plan, avenues, kerbs, roadway, mass,
@@ -442,8 +433,7 @@ export function streetChunks(street, shadows, benches, mass) {
     roadLayer('crossing-beds', 'Downtown crossing beds', asphalt, 1,
       chunkBounds(-595, 574, -608, 987)),
     // The west walk batches also collect distant crossings and aprons.
-    // Reuse brick and stone corners even up close. The scored gutters
-    // switch at 12/20 m on departure and back at 12/4 m on approach.
+    // Keep brick and stone packed up close. Tier the scored gutters per run.
     roadLayer('historic-walks', 'Historic brick walks', promenadeBrick, PROMENADE_TILE,
       chunkBounds(-597, 377, -606, 653), courseRanges),
     roadLayer('freemason-setts', 'Freemason stone paving', freemasonStone, 3.6,
@@ -452,7 +442,7 @@ export function streetChunks(street, shadows, benches, mass) {
       chunkBounds(-576, -66, 144, 753), courseRanges),
     roadLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
       chunkBounds(-593, 256, 89, 600, STREET - 0.01),
-      { ...courseRanges, rangeLOD: lowHardware }),
+      { ...courseRanges, rangeLOD: walkLOD }),
     // The market apron clears both water surfaces and the Green. Keep
     // it last in the solid draw and clip each face independently.
     {
@@ -572,9 +562,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'parking-fittings', load: loadRoads,
       bounds: chunkBounds(-620, 620, -620, 620, STREET - 0.1, STREET + 7.5),
       cameraOnly: true, cullRanges: 'compact', rangeSize: 2,
-      // The planted islands are curb height. Keep their own filter so
-      // fully indexed lamps and wheel stops skip all remaps.
-      instanceLOD: { ...lowTiers, filter: plantingLOD.filter },
+      instanceLOD: plantingLOD,
       build: ({ surfaceLots, paintBays }, { avenues, ...surfaces }) => {
         const { paving, fittings } = surfaceLots(plan, avenues, { ...surfaces, mass, shadows, colliders: street.colliders });
         if (!paving.empty) fittings.add(packSurface(groundMesh(street, paving, bayAsphalt(paintBays), 'Parking asphalt')));
@@ -700,7 +688,7 @@ export function streetChunks(street, shadows, benches, mass) {
       chunkBounds(-454, 148, 785, 1085)),
     roadLayer('garden-walks', 'Town Point garden walks', avenuePaving, 1,
       chunkBounds(-428, -62, 864, 1077, STREET - 0.02),
-      { rangeSize: meshTriangleRanges(4, 32), rangeLOD: lowHardware }),
+      { rangeSize: meshTriangleRanges(4, 32), rangeLOD: walkLOD }),
     roadLayer('quay-decks', 'Quays and piers', sidewalk, 3.6,
       chunkBounds(-661, 406, 654, 1146)),
     roadLayer('boarding-pier', 'Boarding pier', greenFlags, 3.6,

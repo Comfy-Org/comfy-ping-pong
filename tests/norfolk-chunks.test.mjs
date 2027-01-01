@@ -303,8 +303,7 @@ test('Freemason paving shares the sidewalk download and compacts each surface in
   checkPackedCourse(chunks, 'brick-crossings', west.tables, patch(-490, 366), PROMENADE_TILE);
   checkPackedCourse(chunks, 'freemason-setts', west.setts, patch(-502, 306), 3.6, 2, 6);
   assert.deepEqual(chunks.chunks.get('freemason-trim').rangeLOD, shortPavingLOD);
-  checkPavingTiers(chunks, chunks.get('freemason-trim').group, patch(-428, 164),
-    { reuseMid: true, lod: shortPavingLOD });
+  checkPavingTiers(chunks, chunks.get('freemason-trim').group, patch(-428, 164), shortPavingLOD);
   // A shadow-only view must not keep any of this paving in the camera pass.
   chunks.update(position, new Box3(new Vector3(400, -2, 0), new Vector3(410, 0, 10)), all);
   assert.ok(street.group.children.every(mesh => !mesh.visible));
@@ -1479,7 +1478,7 @@ test('downtown landmarks share one download and keep separate glazing and granit
   assert.equal(school.group.visible, true);
 });
 
-const shortPavingLOD = { midAt: 8, farAt: 16, includeHeight: true, hysteresis: 4, returnHysteresis: 4 };
+const shortPavingLOD = { midAt: 8, farAt: 8, includeHeight: true, hysteresis: 4, returnHysteresis: 4 };
 const slabLOD = { ...shortPavingLOD, midAt: 14, farAt: 24 };
 
 function checkPavingCorners(attributes, corners, expected) {
@@ -1495,17 +1494,20 @@ function checkPavingCorners(attributes, corners, expected) {
   }
 }
 
-// Hold the view fixed while moving through both hysteresis bands. The
+// Hold the view fixed while crossing the hysteresis bands. The
 // compacted run must keep its triangles, UVs and colors in paint order.
-function checkPavingTiers(chunks, group, view, { reuseMid = false, lod = slabLOD } = {}) {
+function checkPavingTiers(chunks, group, view, lod = slabLOD) {
   const { midAt, farAt, hysteresis: out, returnHysteresis: back } = lod;
   const { x, z } = view.getCenter(new Vector3());
   const { attributes, index, drawRange } = group.geometry;
   const tiers = [];
-  for (const [height, tier] of [
+  const steps = midAt === farAt ? [
+    [0, 0], [10, 0], [14, 1], [100, 1], [10, 1], [6, 1], [1, 0],
+  ] : [
     [0, 0], [midAt + out - 2, 0], [midAt + out + 2, 1], [farAt + out - 2, 1], [farAt + out + 2, 2],
     [farAt - back + 2, 2], [farAt - back - 3, 1], [midAt - back + 2, 1], [midAt - back - 3, 0],
-  ]) {
+  ];
+  for (const [height, tier] of steps) {
     chunks.update({ x, y: group.position.y + height, z }, view);
     assert.ok(group.visible && drawRange.count > 0 && drawRange.count < index.count);
     const corners = index.array.slice(0, drawRange.count);
@@ -1518,8 +1520,7 @@ function checkPavingTiers(chunks, group, view, { reuseMid = false, lod = slabLOD
   }
   const [near, mid, far] = tiers.map(indices => new Set(indices).size);
   assert.ok(near > mid);
-  if (reuseMid) assert.deepEqual(tiers[1], tiers[2]);
-  else assert.ok(mid > far);
+  if (midAt !== farAt) assert.ok(mid > far);
 }
 
 test('venue surfaces pack disjoint camera and shadow cuts in one ordered draw', async t => {
@@ -1989,7 +1990,7 @@ test('parking surface layers preserve lot boundaries, textured bays and stripe o
 
 // Move above the first site so the same instance sets the exact distance
 // on both sides of each boundary, even for wide, rotated planting beds.
-function checkPlantingTiers(chunks, mesh, view, shadow, count = 1, low = false) {
+function checkPlantingTiers(chunks, mesh, view, shadow, count = 1) {
   const [near, mid, far, distant] = levelsThrough(mesh.geometry, 3);
   assert.notEqual(far, mid);
   assert.notEqual(distant, far);
@@ -2010,12 +2011,9 @@ function checkPlantingTiers(chunks, mesh, view, shadow, count = 1, low = false) 
   mesh.getMatrixAt(0, matrix);
   const bounds = near.boundingBox.clone().applyMatrix4(matrix.premultiply(mesh.matrixWorld));
   const { x, z } = bounds.getCenter(new Vector3());
-  for (const [height, expected] of low ? [
+  for (const [height, expected] of [
     [0, near], [11, near], [13, mid], [19, mid], [21, far], [35, far], [37, distant],
     [25, distant], [23, far], [13, far], [11, mid], [5, mid], [3, near],
-  ] : [
-    [0, near], [23, near], [25, mid], [39, mid], [41, far], [87, far], [89, distant],
-    [57, distant], [55, far], [21, far], [19, mid], [5, mid], [3, near],
   ]) {
     chunks.update({ x, y: bounds.max.y + height, z }, view, shadow);
     assert.equal(mesh.count, count);
@@ -2058,7 +2056,7 @@ test('parking lots lay asphalt once and only planted islands need instance tiers
   islands.getMatrixAt(0, matrix);
   const { x, z } = new Vector3().setFromMatrixPosition(matrix);
   const view = new Box3(new Vector3(x - 1, -2, z - 1), new Vector3(x + 1, 1, z + 1));
-  checkPlantingTiers(chunks, islands, view, box, 1, true);
+  checkPlantingTiers(chunks, islands, view, box);
 });
 
 test('Saint Pauls fittings load as a separate sidewalk chunk and only skip duplicate tiers', async () => {
@@ -2197,7 +2195,7 @@ test('waterfront brickwork clears the park layers and the garden walks tier inde
   const parkView = new Box3(new Vector3(-253, -2, 984), new Vector3(-247, 0, 990));
   const pierView = new Box3(new Vector3(-417, -2, 783), new Vector3(-413, 0, 787));
   assert.deepEqual(chunks.chunks.get('garden-walks').rangeLOD, shortPavingLOD);
-  checkPavingTiers(chunks, gardens, parkView, { lod: shortPavingLOD });
+  checkPavingTiers(chunks, gardens, parkView, shortPavingLOD);
   assert.ok(!pier.visible && !brick.visible);
   const { pts, width } = waterfront.pier;
   checkPackedCourse(chunks, 'boarding-pier', new Flat().ribbon(pts, width - 0.72), pierView, 3.6);
@@ -3047,12 +3045,21 @@ test('Market court installs once before sidewalk fittings and trims real sites f
   chunk.rangeSize = (mesh, result) => {
     const sizes = measure(mesh, result);
     const match = rangeMatcher(mesh.geometry, Uint32Array);
+    const cuts = new Set();
     let first = 0;
     for (const count of sizes) {
+      assert.ok(count <= 64);
       assert.deepEqual(match(first, count * 3, 1), match(first, count * 3, 2));
       first += count * 3;
+      cuts.add(first);
     }
     assert.equal(first, mesh.geometry.attributes.position.count);
+    // The proximity rule must still separate every original site.
+    let end = 0;
+    for (const site of result.rangeSizes) {
+      end += site * 3;
+      assert.ok(cuts.has(end));
+    }
     return sizes;
   };
   const result = await chunks.preloadId(id, {
@@ -3114,6 +3121,15 @@ test('Market court installs once before sidewalk fittings and trims real sites f
     assert.equal(trench.length, rangeSizes[4] * 3);
     assert.ok(trench.every((vertex, i) => vertex === start + i));
   }
+  // Each end drops the opposite bars. The two passes together must
+  // submit the whole drain once, including its continuous frame.
+  const left = view(341), right = view(343.2);
+  const whole = draw(drain, gap);
+  for (const part of [draw(left, gap), draw(gap, right)]) {
+    assert.ok(part.length < whole.length);
+    assert.ok(part.every(vertex => whole.includes(vertex)));
+  }
+  assert.deepEqual(draw(left, right), whole);
 });
 
 test('Market Street keeps the entrance, drains, tree beds and median pockets in separate ranges', () => {
