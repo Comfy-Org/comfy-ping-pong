@@ -1,5 +1,5 @@
 import { roundBayHouse } from './RoundBayHouse.js';
-import { mansardHouse } from './FreemasonStone.js';
+import { mansardHouse, yarmouthHouse } from './FreemasonStone.js';
 import { hunterHouse } from './HunterHouse.js';
 import { brambletonCourt } from './BrambletonCourt.js';
 import { dukeOutline, dukeWing } from './WestApartments.js';
@@ -50,7 +50,7 @@ const blocks = new Map([
   [407401919, [2, 9.5, brick[0]]], [407401920, [2, 7.1, wilsonSage, brown]],
   [407403087, [14, 9.9, red]], [407401926, [10, 7.4, buff]],
   [407402751, [2, 3.1, brown]], [407403066, [0, 7.8, wilsonSage, red]],
-  [407401918, [2, 9.9, brown]], [407401947, [16, 7.6, buff]],
+  [407401947, [16, 7.6, buff]],
   // Yarmouth to the Mews.
   [407403176, [3, 10.3, red]], [407401937, [12, 9.6, brown]], [407401941, [8, 7.6, buff]],
   [407401953, [6, 9.8, red]], [407402941, [3, 7.6, clay]], [407401933, [14, 10.3, brick[0], brown]],
@@ -72,7 +72,6 @@ const houses = new Map([
   [407403087, [14, 0, 16, 1.6, 21.8, 3.7]],
   [407401926, [10, 0, 7.9, 0, 17.7, 2.5]],
   [407403066, [1, 0.1, 15.7, 0, 14.9, 3.8]],
-  [407401918, [5, 0.3, 11.9, 0, 12.7, 3.4]],
   [407401947, [14, 0.3, 14.4, 0, 22.2, 3.6]],
   [407403176, [3, 0.2, 44.4, 0, 14.1, 3.5]],
   [407401937, [4, -9.3, 11.9, 0.7, 8, 2.5]],
@@ -85,7 +84,7 @@ const houses = new Map([
 // The long fronts of the Freemason and Yarmouth rows have gabled
 // dormers. Index the street-facing slope on the hip, not the lot ring.
 const dormers = new Map([
-  [407403087, [0, 3]], [407403066, [3, 3]], [407401918, [3, 2]], [407401947, [0, 3]],
+  [407403087, [0, 3]], [407403066, [3, 3]], [407401947, [0, 3]],
   [407403176, [0, 10]], [407402941, [1, 3]], [407401933, [1, 10]],
 ]);
 
@@ -165,6 +164,10 @@ export function westEdge(mass, bricks, b, glass, decks, colliders) {
   }
   if (b.id === 407402597 || b.id === 407402844) {
     boushStation(mass, bricks, glass, decks, b.ring, b.id === 407402844);
+    return true;
+  }
+  if (b.id === 407401918) {
+    yarmouthHouse(mass, bricks, glass, decks, b.ring);
     return true;
   }
   if (b.id === 407401931) {
