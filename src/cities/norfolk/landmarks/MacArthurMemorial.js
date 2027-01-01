@@ -38,7 +38,7 @@ export function memorialWalls(ring) {
 // lower leaf overlaps the upper one at the projecting meeting rail.
 const sashHalf = 0.86, reveal = 0.28;
 const lowerSill = 2.08, lowerHead = 6.1, upperSill = 8.04, upperHead = 11.03;
-function sash(glass, f, x, y, top, rows, seed) {
+function sash(mass, glass, f, x, y, top, rows, seed) {
   const { point, band, panel } = f;
   const l = x - sashHalf, r = x + sashHalf, mid = (y + top) / 2;
   panel(l, r, y, top, recess, -reveal + 0.018);
@@ -48,37 +48,54 @@ function sash(glass, f, x, y, top, rows, seed) {
     for (const u of [l + 0.035, r - 0.035]) {
       band(u - 0.035, u + 0.035, bottom, head, depth + 0.053, lintel, depth - 0.015);
     }
+    // Seat the bevels in the glass. Run the horizontal bars just
+    // proud of the uprights and tuck the ends under the stiles.
     const pane = (sashHalf - 0.06) / 2;
     for (const u of [x - pane, x, x + pane]) {
-      panel(u - 0.02, u + 0.02, bottom, head, lintel, depth + 0.028);
+      raisedField(mass, f, u, 0.023, bottom + 0.045, head - 0.045,
+        depth - 0.003, depth + 0.028, 0.01, lintel);
     }
     for (let i = 1; i < rows; i++) {
       const h = bottom + (head - bottom) * i / rows;
-      panel(l + 0.06, r - 0.06, h - 0.022, h + 0.022, lintel, depth + 0.033);
+      raisedField(mass, f, x, sashHalf - 0.055, h - 0.025, h + 0.025,
+        depth - 0.003, depth + 0.034, 0.011, lintel);
     }
   }
-  band(l, r, mid - 0.061, mid + 0.052, -0.085, lintel, -0.23);
+  // The upper rail steps back into the guide. Its foot disappears
+  // behind the projecting lip of the lower leaf.
+  band(l, r, mid - 0.017, mid + 0.084, -0.146, stone, -0.23);
+  band(l, r, mid - 0.075, mid + 0.024, -0.085, lintel, -0.17);
+  band(l, r, mid + 0.024, mid + 0.046, -0.071, stone, -0.16);
   band(l, r, y, y + 0.082, -0.067, lintel, -0.17);
   band(l, r, top - 0.071, top, -0.104, lintel, -0.23);
-  for (const u of [l, r]) {
+  for (const side of [-1, 1]) {
+    const u = x + side * sashHalf, guide = u - side * 0.013;
+    band(guide - 0.022, guide + 0.022, y, top, -0.061, cornice, -reveal);
     band(u - 0.065, u + 0.065, y, top, 0.074, stone, -0.064);
     band(u - 0.029, u + 0.029, y, top, 0.092, lintel, 0.061);
   }
-  band(x - 1, x + 1, y - 0.16, y, 0.21, granite, -reveal);
+  // Carry the fall from the foot of the frame to a projecting drip.
+  // Both returns narrow with the slope, leaving a flat seat at the back.
+  const section = (half, d) => f.rect(x - half, x + half, d, -reveal);
+  const bed = section(1, 0.21), lip = section(1, 0.235);
   band(x - 0.94, x + 0.94, y - 0.205, y - 0.16, 0.149, cornice);
-  band(x - 0.92, x + 0.92, y - 0.044, y, 0.235, lintel, 0.199);
+  mass.loft(bed, bed, y - 0.16, y - 0.084, granite, { soffit: true });
+  mass.loft(bed, lip, y - 0.084, y - 0.065, cornice);
+  mass.loft(lip, lip, y - 0.065, y - 0.041, lintel);
+  mass.loft(lip, section(0.938, -0.06), y - 0.041, y, stone, { cap: true });
   // The high lights tuck under the architrave. Only the lower
   // windows carry a projecting stone head.
   if (top === upperHead) {
     band(l, r, top, top + 0.072, 0.074, lintel, -reveal);
   } else {
     band(x - 0.94, x + 0.94, top, top + 0.15, 0.17, granite, -reveal);
-    band(x - 0.99, x + 0.99, top + 0.15, top + 0.19, 0.212, lintel);
+    mass.loft(section(0.94, 0.17), section(0.99, 0.212), top + 0.15, top + 0.195, stone);
+    band(x - 0.99, x + 0.99, top + 0.195, top + 0.236, 0.212, lintel, -reveal);
   }
 }
 
 // A raised centre with four sloping bevels inside a darker rebate.
-// Use the same section for the small doors and the stone panels.
+// The glazing bars use a narrower version of the door and tablet profile.
 function raisedField(mass, { point, panel }, x, half, bottom, top, back, front, bevel, tone) {
   const edge = (inset, d) => {
     const l = point(x - half + inset, d), r = point(x + half - inset, d);
@@ -177,10 +194,12 @@ function tablet(mass, f, x, low, bottom, top, high, depth) {
   band(l + rim, r - rim, bottom, bottom + rim, -0.052, stone, -depth);
   band(l + rim, r - rim, top - rim, top, -0.052, granite, -depth);
   panel(l + rim, r - rim, bottom + rim, top - rim, roofs[2], -0.16, roofs[1]);
-  if (bottom === tabletBase) {
-    raisedField(mass, f, x, sashHalf - rim - 0.073, bottom + rim + 0.068,
-      top - rim - 0.068, -0.157, -0.101, 0.046, cornice);
-  }
+  // Keep a narrow shadow line around the shallow foot panels.
+  // The larger panels between floors have a broader, deeper bevel.
+  const foot = bottom !== tabletBase;
+  const gap = rim + (foot ? 0.024 : 0.068);
+  raisedField(mass, f, x, sashHalf - gap - 0.005, bottom + gap, top - gap,
+    -0.157, foot ? -0.119 : -0.101, foot ? 0.027 : 0.046, cornice);
 }
 
 function elevations(mass, glass, hall, center, columnPitch) {
@@ -214,7 +233,7 @@ function elevations(mass, glass, hall, center, columnPitch) {
         gardenDoor(mass, glass, f, x);
       } else {
         tablet(mass, f, x, landing, 1.42, 1.79, lowerSill, depth);
-        sash(glass, f, x, lowerSill, lowerHead, 3, i + j);
+        sash(mass, glass, f, x, lowerSill, lowerHead, 3, i + j);
       }
       if (main || garden) {
         const head = main ? 6.06 : lowerHead;
@@ -222,7 +241,7 @@ function elevations(mass, glass, hall, center, columnPitch) {
         band(x + sashHalf, x + half, head, upperHead, 0, stucco, -depth);
       }
       band(x - half, x + half, upperHead, beam, 0, stucco, -depth);
-      sash(glass, f, x, upperSill, upperHead, 2, i + j + 1);
+      sash(mass, glass, f, x, upperSill, upperHead, 2, i + j + 1);
       tablet(mass, f, x, main ? 6.06 : lowerHead, tabletBase, tabletHead, upperSill, depth);
       openings.push({ x, half, door: main || garden });
     }
