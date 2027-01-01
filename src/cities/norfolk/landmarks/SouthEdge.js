@@ -1,14 +1,15 @@
 import { FRONTAGE } from '../materials.js';
 import { endGable, workshopBlock, workshopFoot } from './BoulevardTrim.js';
+import { curvedBands } from './BoulevardShops.js';
 import { edgeFrame } from './Frontage.js';
 import {
   addisonBays, boulevardDisplays, boulevardYard, brickGable, chapelGable, chapelOpenings, granbyBays, granbyRoof,
-  roundedShop, workshopEntry, workshopYard,
+  recessedLights, roundedShop, workshopEntry, workshopYard,
 } from './SouthShops.js';
 import { gardenWalls, longRows, nicholsonPlan, nicholsonWalls, saintPaulRows, salterRows } from './NicholsonRows.js';
 import { stairRoof, stairWalls } from './SouthStairs.js';
 import { attic, boulevardRows, courtGutter, courtOutlet, rowRoof } from './SouthRows.js';
-import { interval, shopEntry, southFronts, upperLights } from './SouthFronts.js';
+import { interval, shopEntry, shopMonitor, southFronts, storefront, upperLights } from './SouthFronts.js';
 import { salterOpenings, salterShop } from './SalterShop.js';
 import { brickFace, face } from './StreetFront.js';
 import { brickPanel, roofSheets } from './parts.js';
@@ -29,7 +30,7 @@ export const southRows = new Set([
 // workshops and two large halls each keep their original returns.
 const blocks = new Map([
   [407401841, [8.24, clay]], [407401734, [5.14, buff]], [407402634, [5.38, red]],
-  [407402631, [4.82, brown]], [407402789, [5.82, clay]], [407403164, [3.92, brown]],
+  [407402631, [4.82, brown]], [407402789, [5.68, clay]], [407403164, [3.92, brown]],
   [407401767, [5.16, red]], [407403058, [3.82, buff]], [407402639, [7.68, brick[0]]],
   [407403049, [4.96, brown]], [407247287, [4.1, clay]], [407246516, [4.68, buff]],
   [407246519, [5.36, red]],
@@ -340,6 +341,94 @@ function shopRoof(mass, bricks, decks, outline, high, tone) {
   }
 }
 
+// Cut the deep shop at the survey circle, joining the two surviving
+// returns with one skew wall. Keep the cornice on the mapped frontage
+// and bring the glass back behind the full width of the loop footway.
+function slipLaneShop(mass, glass, bricks, decks, b, top, tone) {
+  const entry = shopEntry(b), { point, end: w, x, pitch } = entry;
+  const left = interval(b.ring[5], b.ring[6]), right = interval(b.ring[7], b.ring[8]);
+  const roof = [point(0), point(w), right.point(right.end), left.point(left.start)];
+  // Leave 0.86 m above the transoms, as on the other boulevard shops.
+  const setback = 1.56, soffit = 4.4;
+  const walls = [point(0, -setback), point(w, -setback), roof[2], roof[3]];
+  const front = face(mass, walls[0], walls[1]);
+  const display = brickDisplays(mass, glass, bricks, { ...entry, point: front.point }, soffit, tone);
+  const street = face(mass, roof[0], roof[1]);
+  display.headWall = street;
+  storefront(mass, glass, front, top, b.id, true, display);
+
+  const outline = [walls[0], ...display.returns];
+  for (const i of [1, 2, 3]) {
+    const a = walls[i], c = walls[(i + 1) % 4];
+    outline.push(a);
+    if (i === 2) brickFace(bricks, a, c, soffit, tone);
+    else outline.push(...recessedLights(mass, bricks, glass, face(mass, a, c), soffit, tone, i === 1 ? 2 : 1));
+    mass.panel(a, c, 0, 0.38, bronze, 0.034, stone);
+  }
+  mass.block(outline, { top: soffit, tone, edges: false });
+
+  // Join the existing approach at grade. Continue the landing seams
+  // between the door jambs, with larger flags beneath the displays.
+  const joints = [0, pitch / 2, pitch, 1.5 * pitch, 2 * pitch, x - 1.09, x, x + 1.09,
+    3 * pitch, 3.5 * pitch, w];
+  street.band(0, w, 0, 0.015, 0.09, cornice, -setback);
+  for (let i = 1; i < joints.length; i++) {
+    street.band(joints[i - 1] + 0.009, joints[i] - 0.009, 0.015, 0.023, 0.08, precast, -setback);
+  }
+
+  // Corbel the fascia out from the masonry piers. Carry the steel
+  // beam over the door without a post in the public walk.
+  for (const u of [0.15, pitch, 2 * pitch, 3 * pitch, w - 0.15]) {
+    const bracket = d => front.rect(u - 0.14, u + 0.14, d, -0.04);
+    mass.loft(bracket(0.18), bracket(setback - 0.16), 3.37, soffit - 0.12, stone, { soffit: true });
+    front.band(u - 0.18, u + 0.18, soffit - 0.12, soffit, setback, lintel, -0.04);
+  }
+  street.band(0, w, soffit - 0.21, soffit, 0.051, bronze, -0.18);
+  mass.block(roof, { base: soffit, top, tone, edges: false, soffit: true });
+  const runs = roof.map((p, i) => ({ wall: face(mass, p, roof[(i + 1) % 4]) }));
+  runs.forEach(({ wall }, i) => {
+    const { point, length } = wall, wrap = curvedBands(mass, runs, i);
+    brickFace(bricks, point(0), point(length), top, tone, soffit, { rise: soffit });
+    wrap(0, length, soffit, soffit + 0.14, 0.14, lintel, -0.14);
+    wrap(0, length, top - 0.41, top - 0.25, 0.13, cornice, -0.22);
+    wrap(0, length, top, top + 0.33, 0, tone, -0.26);
+    brickFace(bricks, point(0), point(length), top + 0.33, tone, top, { rise: top });
+    wrap(0, length, top + 0.33, top + 0.39, 0.061, bronze, -0.31);
+    wrap(0, length, top + 0.39, top + 0.51, 0.142, lintel, -0.36);
+  });
+  for (const u of [0.22, w - 0.22]) {
+    street.band(u - 0.21, u + 0.21, soffit + 0.14, top + 0.53, 0.17, red, -0.21);
+    street.band(u - 0.27, u + 0.27, top + 0.53, top + 0.66, 0.23, lintel, -0.29);
+  }
+  roofSheets(decks, roof, top + 0.03, 2, 0.91, 0.024);
+  slipLaneMonitor(mass, glass, bricks, decks, street, top);
+  return { shadowWalls: walls };
+}
+
+// A bank of steel lights faces the approach. Drop the shed roof down
+// behind it, short of the narrow end of the diagonal rear parapet.
+function slipLaneMonitor(mass, glass, bricks, decks, street, base) {
+  const l = 1.54, r = street.length - 1.54;
+  const f = face(mass, street.point(l, -1.18), street.point(r, -1.18));
+  const { rect, band, length: w } = f;
+  const depth = 2.4, high = base + 2.28, low = base + 0.36;
+  const foot = rect(0, w, 0, -depth);
+  mass.block(foot, { base, top: low, tone: slate, edges: false });
+  mass.loft(foot, rect(0, w, 0, -0.18), low, high, slate, { cap: true });
+  brickFace(bricks, f.point(0), f.point(w), high, red, base);
+  shopMonitor(mass, glass, bricks, f, base + 0.28, high, red, 5);
+  band(-0.09, w + 0.09, high - 0.26, high - 0.08, 0.27, lintel, -0.23);
+  band(-0.15, w + 0.15, high - 0.08, high + 0.11, 0.31, slate, -0.27);
+  const pitch = (high - low) / (depth - 0.18);
+  roofSheets(decks, rect(-0.06, w + 0.06, -0.18, -depth), low + 0.038, 2, 0.71, pitch);
+  for (let i = 0; i <= 5; i++) {
+    const x = w * i / 5;
+    const seam = d => rect(x - 0.045, x + 0.045, d + 0.094, d - 0.046);
+    mass.loft(seam(-depth), seam(-0.18), low, high, bronze, { cap: true });
+  }
+  band(-0.09, w + 0.09, low - 0.07, low + 0.11, -depth, slate, -depth - 0.19);
+}
+
 export function southEdge(mass, bricks, decks, b, glass, shingles) {
   const { id } = b;
   const row = southRows.has(id);
@@ -377,19 +466,20 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   // Recess the openings in the shell. The roof and continuous
   // crown still follow the original mapped frontage.
   let entry;
-  const cornerShop = id === 407401841, loopShop = id === 407402789, laneShop = id === 407403058;
+  if (id === 407402789) return slipLaneShop(mass, glass, bricks, decks, b, top, tone);
+  const cornerShop = id === 407401841, laneShop = id === 407403058;
   if (id === 407402639) entry = workshopCorner(mass, glass, bricks, b, tone);
   if (cornerShop) {
     const display = brickDisplays(mass, glass, bricks, shopEntry(b), workshopFoot, tone);
     entry = boulevardYard(mass, bricks, ring, display, workshopFoot, tone);
     yardParapets(mass, bricks, ring, top, tone);
   }
-  if (loopShop || laneShop) {
+  if (laneShop) {
     const layout = shopEntry(b);
     entry = brickDisplays(mass, glass, bricks, layout, top, tone);
     const front = face(mass, layout.point(0), layout.point(layout.end));
     shopThreshold(mass, front, layout.x);
-    if (laneShop) laneGrille(front, layout.x);
+    laneGrille(front, layout.x);
   }
   if (id === 407401734) {
     const layouts = [0, 1, 2].map(side => shopEntry(b, side));
@@ -424,7 +514,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   else mass.block(walls, { top, tone, roof: row ? slate : roofs[1] });
   // The shops close up above their awnings. The coping follows the
   // original street line while the plinth turns into the doorway.
-  const whole = factory || entry?.loading || id === 407401734 || loopShop || laneShop || id === 407247287;
+  const whole = factory || entry?.loading || id === 407401734 || laneShop || id === 407247287;
   const crown = stepped ? b.ring : whole ? ring : walls;
   walls.forEach((a, i) => {
     const end = walls[(i + 1) % walls.length];
@@ -470,7 +560,6 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
       step(bay(11, 10.8, 18.2, 0.5, 12.6), 6.52, clay);
       step(bay(11, 21.1, 28.5, 0.5, 15.7), 7.44, buff);
       break;
-    case 407402789: step(bay(6, 0.4, 18.8, 0.6, 8.6), 8.2, red); break;
     case 407401767:
       step(bay(7, 1.2, 16.4, 0.8, 19.6), 8.48, buff);
       workshopRoof(mass, face(mass, ring[5], ring[6]), 8.48);

@@ -454,14 +454,20 @@ function rollingDoors(mass, bricks, ring, top, tone, edges, depth, sharedHood = 
 // The six lane shutters sit behind the same wall as their tracks.
 export function granbyBays(mass, bricks, glass, ring, top, tone) {
   const yard = rollingDoors(mass, bricks, ring, top, tone, [4], 0.68);
-  const { length, band, point } = face(mass, ring[2], ring[3]);
+  yard.cuts[2] = recessedLights(mass, bricks, glass, face(mass, ring[2], ring[3]), top, tone, 2);
+  return { ...yard, displays: {} };
+}
+
+// Keep a full brick pier around the outer jambs where two recessed
+// runs meet. The narrow end by the slip lane takes only one light.
+export function recessedLights(mass, bricks, glass, { length, band, point }, top, tone, count) {
   const depth = 0.42, sill = 0.86, head = 3.54;
   const back = face(mass, point(0, -depth), point(length, -depth));
   const cuts = [];
-  yard.cuts[2] = cuts;
+  const pitch = length / count;
   let pier = 0;
-  for (const [i, x] of [length / 4, 3 * length / 4].entries()) {
-    const half = length / 4 - 0.58;
+  for (let i = 0; i < count; i++) {
+    const x = (i + 0.5) * pitch, half = pitch / 2 - 0.58;
     const { l, r, returns } = shopRecess(mass, bricks, { point, x }, top, tone, half, half, depth, head);
     cuts.push(...returns);
     brickFace(bricks, point(pier), point(l), top, tone, 0, { offset: length - l });
@@ -476,7 +482,7 @@ export function granbyBays(mass, bricks, glass, ring, top, tone) {
     pier = r;
   }
   brickFace(bricks, point(pier), point(length), top, tone, 0, { offset: 0 });
-  return { ...yard, displays: {} };
+  return cuts;
 }
 
 // Auto Row's low parapets conceal a roof falling toward the lane.
