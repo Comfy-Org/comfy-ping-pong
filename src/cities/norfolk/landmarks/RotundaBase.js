@@ -9,16 +9,16 @@ export const drumBrick = masonry[0];
 
 // Recess the paved strips and their iron screens between the brick
 // returns. The adjoining entrance and the continuous walk stay open.
-export function windowCourt(mass, bricks, { length: w, point, rect, band }, depth, scale, screened, radius) {
+export function windowCourt(mass, bricks, f, depth, scale, screened, radius, shadows, street) {
+  const { length: w, point, rect, band } = f;
   const back = 0.35 - depth;
+  // Each reveal is straight, but its sill meets the curved walk.
+  const setback = Math.sqrt((radius - 0.48) ** 2 - (w / 2) ** 2);
+  const toe = u => Math.sqrt(radius ** 2 - (u - w / 2) ** 2) - setback;
   if (!screened) {
     // Continue the granite beneath the equipment pads. Line up the
     // joints with the glazing bars, shading the returns at the wall.
     const cuts = [0.13, w / 4, w / 2, w * 0.75, w - 0.13];
-    // Each reveal is straight, but its sill meets the curved walk.
-    // Cut the front points on the same circle as the lobby landings.
-    const setback = Math.sqrt((radius - 0.48) ** 2 - (w / 2) ** 2);
-    const toe = u => Math.sqrt(radius ** 2 - (u - w / 2) ** 2) - setback;
     const flag = (l, r, d, start) =>
       [point(l, toe(l) - d), point(r, toe(r) - d), point(r, start), point(l, start)];
     for (let i = 1; i < cuts.length; i++) {
@@ -32,16 +32,9 @@ export function windowCourt(mass, bricks, { length: w, point, rect, band }, dept
     }
     return;
   }
-  band(0.12, w - 0.12, 0, 0.094, 0.38, recess, back);
-  const pitch = (w - 0.26) / 4;
-  for (let i = 0; i < 4; i++) {
-    const l = 0.13 + pitch * i;
-    mass.loft(rect(l, l + pitch, 0.38, back), rect(l + 0.009, l + pitch - 0.009, 0.36, back),
-      0.094, 0.122, roofs[1], { cap: true });
-  }
+  patioPaving(mass, shadows, street, f, back, toe);
   // Bond the short pier returns to the front face and overhang the
   // coping on all four sides. The top rail dies into the end bricks.
-  const end = 0.51;
   for (const mid of [0.29, w - 0.29]) {
     const l = mid - 0.22, r = mid + 0.22;
     band(l, r, 0, 1.69, 0.45, drumBrick, 0.01);
@@ -53,13 +46,56 @@ export function windowCourt(mass, bricks, { length: w, point, rect, band }, dept
     band(l - 0.044, r + 0.044, 1.69, 1.751, 0.494, cornice, -0.034);
     mass.loft(cap, rect(l, r, 0.45, 0.01), 1.751, 1.785, roofs[2], { cap: true });
   }
-  band(w / 2 - 0.038, w / 2 + 0.038, 0.122, 1.648, 0.328, tires, 0.252);
-  for (const y of [0.238, 1.372, 1.535]) band(end, w - end, y, y + 0.042, 0.314, tires, 0.266);
-  const run = w / 2 - end, count = Math.round(run / 0.134);
+  patioScreen(mass, f);
+}
+
+// Two rows of flags drain into a narrow slot behind the ironwork.
+// Continue the joints across the nosing and fan the lower stones out
+// to the inside edge of the circular sidewalk, short of its brick band.
+function patioPaving(mass, shadows, street, { length: w, rect, band, point }, back, toe) {
+  const pitch = (w - 0.26) / 4;
+  band(0.13, w - 0.13, 0, 0.094, 0.37, recess, back);
+  for (let i = 0; i < 4; i++) {
+    const l = 0.13 + pitch * i, r = l + pitch;
+    const flags = [[-0.42, back, roofs[2 + i % 2]], [0.116, -0.42, roofs[3 - i % 2]], [0.38, 0.19, cornice]];
+    for (const [front, rear, tone] of flags) {
+      mass.loft(rect(l + 0.005, r - 0.005, front - 0.005, rear + 0.005),
+        rect(l + 0.011, r - 0.011, front - 0.011, rear + 0.011), 0.094, 0.122, tone, { cap: true });
+    }
+    const a = Math.max(l, 0.51), b = Math.min(r, w - 0.51);
+    const skirt = gap => [point(a + gap, toe(a + gap) - 0.055 - gap),
+      point(b - gap, toe(b - gap) - 0.055 - gap), point(b - gap, 0.369), point(a + gap, 0.369)];
+    mass.loft(skirt(0), skirt(0.009), 0, 0.032, roofs[1], { cap: true });
+    band(a + 0.006, b - 0.006, 0.038, 0.094, 0.374, roofs[2], 0.36);
+  }
+  for (const d of [0.121, 0.17]) band(0.51, w - 0.51, 0.094, 0.119, d + 0.015, slate, d);
+  const strip = (end, d) => rect(end, w - end, 0.29 + d, 0.29 - d);
+  shadows.patch(0, street, 0, 0, [[strip(0.54, 0.018), 0.49],
+    [strip(0.51, 0.054), 0.24], [strip(0.46, 0.19), 0]], 0.126);
+}
+
+// Seat the two panels on a shared shoe and bolt the three rails
+// into the brick returns. The pickets pass behind the rail faces.
+function patioScreen(mass, { length: w, rect, band, panel }) {
+  const mid = w / 2, end = 0.51, run = mid - end, count = Math.round(run / 0.134);
+  const post = half => rect(mid - half, mid + half, 0.29 + half, 0.29 - half);
+  mass.loft(post(0.078), post(0.078), 0.122, 0.147, tires, { cap: true });
+  mass.loft(post(0.069), post(0.042), 0.147, 0.207, recess, { cap: true });
+  band(mid - 0.038, mid + 0.038, 0.207, 1.65, 0.328, tires, 0.252);
+  mass.loft(post(0.054), post(0.054), 1.65, 1.674, recess, { cap: true, soffit: true });
+  mass.loft(post(0.054), post(0.014), 1.674, 1.704, slate, { cap: true });
   for (const side of [-1, 1]) {
+    const jamb = mid + side * run;
+    const span = (a, b) => side < 0 ? [mid - b, mid - a] : [mid + a, mid + b];
+    for (const y of [0.238, 1.372, 1.535]) {
+      band(...span(0.038, run), y, y + 0.042, 0.321, tires, 0.275);
+      panel(...span(0.038, run - 0.067), y + 0.031, y + 0.042, recess, 0.322);
+      band(jamb - 0.033, jamb + 0.033, y - 0.045, y + 0.087, 0.356, recess, 0.224);
+      band(...span(run - 0.064, run), y - 0.01, y + 0.052, 0.336, tires, 0.256);
+    }
     for (let j = 1; j < count; j++) {
-      const t = w / 2 + side * run * j / count;
-      band(t - 0.012, t + 0.012, 0.184, 1.631, 0.302, tires, 0.278);
+      const t = mid + side * run * j / count;
+      band(t - 0.012, t + 0.012, 0.184, 1.631, 0.284, tires, 0.26);
     }
   }
 }
