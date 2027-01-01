@@ -6,6 +6,7 @@ import { gzip, gzipSync } from 'node:zlib';
 import { promisify } from 'node:util';
 import { attachRelay } from './server/relay.js';
 import { cityPaths } from './src/cities/shared/MapPaths.js';
+import { cityTimetables } from './src/cities/shared/Timetable.js';
 
 // Extra hostnames the dev server answers to: Tailscale (tailnet-only HTTPS via `npm run tailnet`)
 // plus common tunnel services. Vite itself stays bound to localhost.
@@ -149,12 +150,15 @@ export function keepLive(files = LIVE_FILES) {
   };
 }
 
+const compressedSize = text => gzipSync(text).length;
+
 export default defineConfig({
   // IPv4 loopback explicitly: `tailscale serve` proxies to 127.0.0.1, and plain "localhost" can bind ::1 only.
   server: { host: '127.0.0.1', allowedHosts: tunnelHosts, proxy },
   preview: { host: '127.0.0.1', allowedHosts: tunnelHosts, proxy },
   plugins: [
-    cityPaths(text => gzipSync(text).length),
+    cityPaths(compressedSize),
+    cityTimetables(compressedSize),
     {
       name: 'pingpong-relay',
       configureServer(server) {

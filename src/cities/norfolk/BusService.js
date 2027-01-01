@@ -1,4 +1,5 @@
-import timetable from './bus-schedule.json' with { type: 'json' };
+import timetable from './bus-schedule.json?city-timetable' with { type: 'json' };
+import { unpackTimetable } from '../shared/Timetable.js';
 import { serviceDays } from './BusClock.js';
 import { busRoute, projectBus } from './BusRoute.js';
 
@@ -70,7 +71,7 @@ function scheduled(timed, t) {
 }
 
 export function busService(initial = timetable) {
-  let data = initial, snapshot, second, runs;
+  let data = unpackTimetable(initial), snapshot, second, runs;
   const routes = new Map(), last = new Map();
   function receive(live, replacement) {
     if (!Array.isArray(live?.vehicles)) return;
