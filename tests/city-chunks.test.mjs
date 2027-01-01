@@ -48,6 +48,22 @@ test('ground partition preserves whole faces, including straddling and float32 e
   assert.throws(() => chunks.partitionGround(gap, [], [], gap), /ground triangles/);
 });
 
+test('ground footprints keep contacts across runs but let paint move through gaps', () => {
+  const chunks = new StagedCityChunks(new Group(), [{ id: 'pad', bounds: chunkBounds(-2, -1, 0, 1) }]);
+  const face = x => [x, 4, 0, x + 1, 4, 1, x + 1, 4, 0];
+  // A short final run at both levels, with a gap inside each parent.
+  const islands = new Float32Array(Array.from({ length: 257 }, (_, i) => face(i * 4)).flat());
+  const pad = face(-3), gap = face(2), end = face(1025 + 1e-6), middle = face(512);
+  const span = [-1, -1, -2, 2, -1, -2, 2, -1, 3];
+  const overlap = [], clear = [];
+  chunks.partitionGround([...gap, ...end, ...middle, ...pad, ...span], ['pad', islands], overlap, clear);
+  assert.deepEqual(overlap, [...end, ...middle, ...pad, ...span]);
+  assert.deepEqual(clear, gap);
+  chunks.partitionGround(end, [[]], overlap, clear);
+  assert.deepEqual(clear, [...gap, ...end]);
+  assert.throws(() => chunks.partitionGround(gap, [[1, 2]], [], []), /ground triangles/);
+});
+
 test('distance to the box, one request, proxy until ready and no stale reveal after a cut', async () => {
   const parent = new Group();
   let finish;

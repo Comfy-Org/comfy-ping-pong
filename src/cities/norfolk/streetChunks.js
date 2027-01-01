@@ -305,9 +305,6 @@ export function streetChunks(street, shadows, benches, mass) {
   // Split the boarding loop and platform at the same short bends,
   // keeping up to a dozen adjacent faces together for vertex reuse.
   const bayRanges = meshTriangleRanges(2, 12);
-  // Each visible run switches out at 40/88 m and back at 20/68 m.
-  // Only the index changes on these layers.
-  const rangeLOD = { midAt: 32, farAt: 80, includeHeight: true, hysteresis: 8, returnHysteresis: 12 };
   // Clip separate stones within a course. Switch to wider corner reuse
   // at 24/40 m on departure and back at 20/4 m on approach.
   const courseRanges = { radius: 4, cap: 12, rangeLOD: denseHardware, splitDisconnected: true };
@@ -419,11 +416,11 @@ export function streetChunks(street, shadows, benches, mass) {
         roadCount: (kerbs.at.length + roadway.at.length) / 3,
       }),
     },
-    // The scored slabs have distinct face normals. Reuse exact corners
-    // within each visible stretch and release the far tier below 68 m.
+    // The long scored slabs can span a junction. Switch out with the
+    // brick walks at 24/40 m but return sooner at 26/10 m on approach.
     roadLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
       chunkBounds(-598, 593, -618, 1082, STREET - 0.01),
-      { radius: 12, cap: 48, rangeLOD }),
+      { radius: 12, cap: 48, rangeLOD: { ...denseHardware, returnHysteresis: 6 } }),
     // A rail groove can pass through several junctions. Clip each face
     // independently, including the folded divider and boarding paint.
     {
