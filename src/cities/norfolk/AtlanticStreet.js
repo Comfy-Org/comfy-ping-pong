@@ -84,17 +84,17 @@ function arcadeFlags(landings, a, b, length, width, files) {
   } });
 }
 
-// The two streets diverge. Fan the stone from each recessed door
-// to the break in its own gutter, then paint one uninterrupted ladder
-// between kerbs instead of restarting the bars at the road centre.
-function arcadeCrossing({ landings, crossingBed, bars }, door, lip, opposite, walk) {
+// The two entrances open onto brick. Only the short ramp fans out
+// to the granite lip, on the crossing axis rather than the door axis.
+function arcadeCrossing({ brick, landings, crossingBed, bars }, door, lip, opposite, walk) {
   const { half, recess } = arcadeMouth;
-  const width = 4.4;
-  const mouth = d => door.point(door.length / 2 - d);
-  arcadeFlags(landings, d => door.point(door.length / 2 - d, -recess), mouth, recess, half * 2, 6);
-  const kerb = d => lip.point(lip.length / 2 + d);
+  const mouth = (d, depth) => door.point(door.length / 2 - d, depth);
+  brick.shape([mouth(-half, -recess), mouth(half, -recess), mouth(half, 0.56), mouth(-half, 0.56)]);
+  const width = lip.length;
+  const kerb = d => lip.point(width / 2 + d);
   const axis = edgeFrame(kerb(0), opposite);
-  arcadeFlags(landings, d => mouth(d * 2 * half / width), kerb, edgeFrame(mouth(0), kerb(0)).length, width, 4);
+  const reach = walk ? 2.42 : 1.86;
+  arcadeFlags(landings, d => lip.point(width / 2 + d * 0.56, reach), kerb, reach, width, 3);
   paintLadder(crossingBed, bars, axis.point, 3.6, 0, axis.length);
   if (walk) arcadeFlags(landings, d => axis.point(axis.length + walk, -d), d => axis.point(axis.length, -d), walk, width, 3);
 }
@@ -198,7 +198,13 @@ export function libraryWalk(plan, avenues, mass, kerbs, asphalt) {
   curb([lastDrive, ...south.slice(1, 3)], -1);
   curb(south.slice(3), -1);
   const front = path(611709207);
-  pave([[-102.75, 743.63], ...front.slice(7, 10), ...front.slice(11)], 2.53);
+  // Stop the jointed slabs at the jambs. The mapped through walk
+  // continues across the brick courts at both ends of the arcade.
+  const arcade = plan.buildings.find(b => b.id === 407402910).ring;
+  const [onMain, onPlume] = [0, 10].map(i => edgeFrame(arcade[i], arcade[i + 1]));
+  const cheek = (f, side, depth) => f.point(f.length / 2 + side * arcadeMouth.half, depth);
+  pave([front[6], onPlume.point(0, 1.59), cheek(onPlume, -1, 1.78)], 2.53);
+  pave([cheek(onPlume, 1, 1.82), ...front.slice(8, 10), ...front.slice(11)], 2.53);
   // Let the court widen in two stages. Its first break clears the
   // projecting pavilion, the second is parallel to the glass screen.
   // The east side follows the old stone wall back to the entrance.
@@ -237,28 +243,29 @@ export function libraryWalk(plan, avenues, mass, kerbs, asphalt) {
   curb(turn.slice(2, 7), -1);
   // The link to the hotel is overhead. Ease the continuous granite
   // bank under the span as the carriageway widens towards Atlantic.
-  const main = [[-97, 857.95], [-76.8, 858.16], [-72.08, 858.15], [-63.1, 858.14],
+  const before = [[-97, 857.95], [-82.1, 858.09], [-79.54, 858.23], [-78.06, 858.48], [-76.8, 858.55]];
+  const main = [[-72.08, 858.54], [-70.91, 858.45], [-69.3, 858.23], [-67.42, 858.16], [-63.1, 858.14],
     [-59.4, 857.99], [-45.9, 856.3], [-42.6, 855.76], [-34.12, 853.96],
     [-29.94, 852.85], [-22.28, 850.41], [-18.09, 848.76], [-12.55, 846.32],
     [-8.91, 844.9], turn.at(-1)];
-  brick.shape([...main, [23.84, 822.63], [13, 821], [-52.12, 849.44], [-97, 851.45]]);
-  curb(main.slice(0, 2), 1);
-  curb(main.slice(2), 1);
-  asphalt.shape([...main.slice(2), [19.17, 841.2], [-8.15, 850.24], [-30.99, 857.54],
-    [-44.24, 860.32], [-60.89, 862.45], [-72.08, 862.42]]);
+  brick.shape([...before, ...main, [23.84, 822.63], [13, 821], [-52.12, 849.44], [-97, 851.45]]);
+  curb(before, 1);
+  curb(main, 1);
+  asphalt.shape([...before, ...main, [19.17, 841.2], [-8.15, 850.24], [-30.99, 857.54],
+    [-44.24, 860.32], [-60.89, 862.45], [-72.08, 862.42], [-97, 862.18]]);
   // Ease the walk out at the west end of the garage where the
   // facade steps across the straight survey chord.
   const shopWalk = [[15.42, 830.84], [-23.6, 845.63], [-43.23, 853.08], [-52.46, 855.18],
-    [-60.48, 855.1], [-74.34, 854.28], [-97, 854.6]];
+    [-60.48, 855.1], cheek(onMain, -1, 2.26)];
   pave(shopWalk, 2.62);
+  pave([cheek(onMain, 1, 2.26), [-97, 854.6]], 2.62);
   mainShops(garage, shopWalk, avenues);
 
-  const arcade = plan.buildings.find(b => b.id === 407402910).ring;
   // Close the brick court against the party wall behind the return.
   brick.shape([arcade[1], arcade[2], [-107.42, 846.55], [-107.42, 852.1], [-97, 852.1]]);
-  arcadeCrossing(avenues, edgeFrame(arcade[0], arcade[1]), edgeFrame(main[1], main[2]), [-75.07, 866.7], 3.92);
+  arcadeCrossing(avenues, onMain, edgeFrame(before.at(-1), main[0]), [-75.07, 866.7], 3.92);
   const plumeLip = [-81.1, 732.03];
-  arcadeCrossing(avenues, edgeFrame(arcade[10], arcade[11]), edgeFrame(south[3], south[2]), plumeLip, 0);
+  arcadeCrossing(avenues, onPlume, edgeFrame(south[3], south[2]), plumeLip, 0);
   monticelloWalk(avenues, plan.buildings.find(b => b.id === 407403026).ring, plumeLip);
 }
 
