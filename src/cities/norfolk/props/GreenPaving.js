@@ -420,6 +420,29 @@ export class GreenPaving extends Flat {
     return corners.map(at => at(inner));
   }
 
+  // Uneven mulch basins fade from deep shade at each trunk to a
+  // narrow cut through the sod. All rings share the same radial cuts.
+  treeBed(x, z, shadows) {
+    const earth = tint(FRONTAGE.bronze), turf = tint(leafTints[3]);
+    const count = 28;
+    for (const [radius, color, light] of [[0.12, earth, 0.38], [0.72, earth, 0.98],
+      [0.96, earth, 1.35], [1, earth, 0.62], [1.04, turf, 0.89]]) {
+      const start = this.at.length / 3;
+      for (let i = 0; i < count; i++) {
+        const a = 2 * Math.PI * i / count;
+        const r = radius * (1.12 + 0.045 * Math.sin(5 * a + x) + 0.025 * Math.cos(9 * a + z));
+        const shade = light * (1 + 0.17 * Math.sin(i * 2.6 + z + radius * 16));
+        this.at.push(x + r * Math.cos(a), 0, z + r * Math.sin(a));
+        this.tones.push(color[0] * shade, color[1] * shade, color[2] * shade);
+        const j = start + i, k = start + (i + 1) % count;
+        if (radius === 0.12) {
+          if (i >= 2) this.indices.push(start, j, j - 1);
+        } else this.indices.push(j - count, k, j, j - count, k - count, k);
+      }
+    }
+    shadows.disc(x, STREET, z, 0.96, 0.42, 0.24, count, 0.003);
+  }
+
   // Fit the two grates to the planted centres. Split each iron sector
   // along its chords so the slot ends meet the hoops without scallops.
   treeWell([x, z], shadows) {
@@ -536,6 +559,19 @@ export class GreenPaving extends Flat {
       }
       contact(shadows, left(0.21), right(0.21), 0.029, 0.31);
       contact(shadows, left(-0.043), right(-0.043), 0.018, 0.16);
+    }
+  }
+
+  // Fan the three files of the diagonal across the short arm of the
+  // fork. The border courses laid afterwards cover the cut ends.
+  terraceFork(high, low) {
+    this.shape([...high, ...low.slice().reverse()]);
+    for (let i = 1; i < high.length; i++) {
+      const cut = (k, file) => mix(high[k], low[k], file / 3);
+      for (let j = 0; j < 3; j++) {
+        this.stone([cut(i - 1, j), cut(i - 1, j + 1), cut(i, j + 1), cut(i, j)],
+          field, 1.06 + 0.08 * Math.cos(2.3 * i + j), 0.018);
+      }
     }
   }
 

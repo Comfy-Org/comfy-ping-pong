@@ -1,7 +1,7 @@
 import { curb as graniteCurb, sidewalkCurb } from './PlazaApproach.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { courtRim } from './MarketLayout.js';
-import { building, plan } from './plan.js';
+import { building, plan, within } from './plan.js';
 import { Flat } from './geometry.js';
 import { placeEntries } from './landmarks/MonticelloArts.js';
 import { courtBays, courtDepth } from './landmarks/MonticelloCampus.js';
@@ -11,6 +11,7 @@ import { face } from './landmarks/StreetFront.js';
 import { arch, greenSill, liftGate, plazaBays, terraceOpenings } from './landmarks/MacArthur.js';
 import { GreenPaving, HALF_WALK, HALF_FIELD, RIM, SECTORS, seatOffsets } from './props/GreenPaving.js';
 import { FRONTAGE } from './materials.js';
+import { gardenSeats } from './props/GreenGardens.js';
 import { STREET } from './landmarks/Podium.js';
 
 export const GREEN = 407973532;
@@ -258,6 +259,12 @@ export function greenPaths(paths, avenues, shadows) {
   paving.verge(verge, length, 4, 34, t => depth(verge(t, 0)) / scale, shadows, ends);
   // Finish the ring over the overlapping ends of all five flares.
   roundel(avenues, paving, shadows);
+  // Keep the seven mapped trees rooted in the open turf. The grove
+  // has earth cutouts rather than the iron grates on Monticello.
+  const { ring } = plan.areas.find(a => a.id === GREEN);
+  for (const { at: [x, z] } of plan.trees) {
+    if (within(ring, x, z)) paving.treeBed(x, z, shadows);
+  }
   return paving;
 }
 
@@ -274,16 +281,27 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   });
   // Meet the two sides of the diagonal on the actual granite joints.
   // Each return is cut on the skew of the fan, clear of the walk.
-  const throat = terraceThroat(plan.paths.find(p => p.id === 1055784497).pts);
+  const diagonal = plan.paths.find(p => p.id === 1055784497).pts;
+  const throat = terraceThroat(diagonal);
   const [upper, lower] = paving.terraceFan(throat, shadows);
-  const north = [[-71.82, 332.21], ...curve([-53.76, 332.21], [-49.58, 332.21], [-49.58, 336.39]),
+  const floor = [[-67.69, 333.08], [-52.48, 333.08], [-50.45, 335.11],
+    [-50.45, 370.65], [-67.69, 370.65]];
+  // The aerial shows a second arm from the bevel of the event floor.
+  // Take both ends to the outside of the mapped diagonal, leaving a
+  // triangular piece of lawn between the two ways onto the terrace.
+  const { point } = edgeFrame(diagonal[0], diagonal[1]);
+  const bank = t => point(t, -HALF_WALK);
+  const high = curve(floor[1], [-45.86, 331.89], bank(5.9));
+  const low = curve(floor[2], [-46.88, 335.3], bank(11.38));
+  const north = [[-71.82, 332.21], [-53.76, 332.21], ...high];
+  const island = [...low.slice().reverse(), [-49.58, 336.39],
     ...curve([-49.58, 340.18], [-49.58, 342.04], upper(0.28))];
   const lawnReturn = [...curve(lower(0.16), [-49.58, 351.2], [-49.58, 352.8]),
     ...curve([-49.58, 364.58], [-49.58, 367.6], [-46.56, 367.6])];
-  brick.shape([...north, ...lawnReturn, [-66.42, 367.6], [-66.42, 371.58], [-70.92, 371.58]]);
-  paving.terraceEdge(north, shadows, { end: upper });
-  const floor = [[-67.69, 333.08], [-52.48, 333.08], [-50.45, 335.11],
-    [-50.45, 370.65], [-67.69, 370.65]];
+  brick.shape([...north, ...island, ...lawnReturn, [-66.42, 367.6], [-66.42, 371.58], [-70.92, 371.58]]);
+  paving.terraceFork(high, low);
+  paving.terraceEdge(north, shadows, { end: bank });
+  paving.terraceEdge(island, shadows, { start: bank, end: upper });
   // Share the two tree axes between the floor keys and west landings.
   const wells = [344.8, 359.8];
   const field = [[-66.18, 335.38], [-51.96, 335.38], [-51.96, 368.35], [-66.18, 368.35]];
@@ -373,7 +391,9 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   const west = wing(cinema[1], cinema[2]), eastWing = wing(cinema[4], cinema[3]);
   const meet = side => side((367.6 - side(0)[1]) / (side(1)[1] - side(0)[1]));
   paving.terraceEdge([...lawnReturn, meet(west)], shadows, { start: lower, end: west });
-  paving.terraceEdge([meet(eastWing), [5.03, 367.6], [4.65, 339.52]], shadows, { start: eastWing });
+  const eastReturn = curve([1.68, 367.6], [5.03, 367.6], [4.99, 364.58]);
+  brick.shape([...eastReturn, [5.03, 367.6]]);
+  paving.terraceEdge([meet(eastWing), ...eastReturn, [4.65, 339.52]], shadows, { start: eastWing });
   walks.shape(cinema);
   paving.landing(cinema, shadows, { crossCourse: true });
   walks.shape([l, r, backR, backL]);
@@ -964,6 +984,7 @@ function cinemaVerge({ walks, landings }, turf, curb, entryZ) {
 // Keep the crosswalks, service entrances and tracks at grade.
 export function greenStreets(avenues, kerbs, roadway, mass, turf = avenues.grass) {
   const { brick, walks, white, yellow } = avenues;
+  gardenSeats(mass);
   greenCorner(avenues, mass);
   garageApproach(avenues, kerbs, roadway, mass, turf);
   serviceLane(avenues, kerbs, roadway, mass);

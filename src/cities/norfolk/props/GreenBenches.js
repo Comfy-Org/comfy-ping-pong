@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { STREET } from '../landmarks/Podium.js';
 import { strips } from '../plan.js';
+import { gardenFootprints } from './GreenGardens.js';
 import { buildBenches, indexedSection } from './BenchFittings.js';
 import { HALF_WALK, seatOffsets } from './GreenPaving.js';
 
@@ -32,7 +33,8 @@ function sites(paths) {
     const turn = angle * Math.PI / 180;
     out.push({ x: -33.1 - radius * Math.sin(turn), y: STREET, z: 326.17 - radius * Math.cos(turn), turn, radius });
   }
-  beside(1055784497, 0, 11, -1);
+  // Leave both branches to the event floor open.
+  beside(1055784497, 0, 11, 1);
   beside(407973530, 1, 11, 1);
   beside(407973530, 2, 22, 1);
   // Match the two bays between paired lanterns on the mall axis.
@@ -86,7 +88,7 @@ function castings() {
 }
 
 export function buildGreenBenches(paths, { brick, walks }, shadows, paving) {
-  const seats = sites(paths), colliders = [];
+  const seats = sites(paths), colliders = gardenFootprints(brick, shadows);
   for (const { x, z, turn, radius, reach } of seats) {
     const c = Math.cos(turn), s = Math.sin(turn);
     const point = (u, v) => [x + c * u + s * v, z - s * u + c * v];
