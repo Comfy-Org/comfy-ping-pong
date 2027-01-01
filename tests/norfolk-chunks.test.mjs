@@ -4,7 +4,7 @@ import { Box3, BoxGeometry, Color, DirectionalLight, DynamicDrawUsage, Group, Ic
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { quality } from '../src/render/Quality.js';
 import { meshTriangleRanges, nearbyTriangleRanges } from '../src/cities/shared/StaticRange.js';
-import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
+import { levelsThrough, rangeMatcher } from '../src/cities/shared/DistanceLOD.js';
 import { building, plan, PLAZA } from '../src/cities/norfolk/plan.js';
 import { boulevards } from '../src/cities/norfolk/Boulevards.js';
 import { splitLanePaint, trackLayers } from '../src/cities/norfolk/RoadBuild.js';
@@ -620,22 +620,15 @@ test('garage divider keeps its slope and culls independently within the street p
   const visible = stripe.geometry.toNonIndexed().attributes.position.array;
   assert.deepEqual(visible.subarray(0, avenues.white.at.length), avenues.white.geometry().attributes.position.array);
 
-  // Keep the sloping surface within one return band at the test heights.
-  const slope = new Box3(new Vector3(83, -4, 13), new Vector3(87, 0, 17));
-  checkPavingTiers(chunks, concrete, slope, { lod: promenadeLOD });
-  // The wider view straddles the 4 m return cut. Some pours stay at
-  // mid on approach, but the visible corners must still match exactly.
-  const wide = new Box3(new Vector3(80, -4, 9), new Vector3(90, 0, 18));
-  const { index, attributes, drawRange } = concrete.geometry;
-  const cornersAt = height => {
-    chunks.update({ x: 85, y: STREET + height, z: 13.5 }, wide);
-    return index.array.slice(0, drawRange.count);
-  };
-  const near = cornersAt(0);
-  cornersAt(50);
-  const returning = cornersAt(1);
-  assert.notDeepEqual(returning, near);
-  checkPavingCorners(attributes, returning, near);
+  // Check both a single slope and the wider cut across adjacent pours.
+  const sizes = meshTriangleRanges(5, 20, { splitDisconnected: true })({ geometry: slab.geometry() });
+  for (const view of [
+    new Box3(new Vector3(83, -4, 13), new Vector3(87, 0, 17)),
+    new Box3(new Vector3(80, -4, 9), new Vector3(90, 0, 18)),
+  ]) {
+    chunks.update(position);
+    checkMappedFaces(chunks, ramp, slab, view, 1, sizes);
+  }
 });
 
 test('edge blocks share one roof and one masonry draw while culling each block separately', async t => {
@@ -765,7 +758,7 @@ function checkPackedWalk(chunks, view) {
   }
 }
 
-test('east blocks and walks share the layout and keep crossing stones identical through LOD cuts', async t => {
+test('east blocks and walks share the layout and clip packed crossing stones at the original cuts', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group() }, mass = new Massing(), shadows = new Shadows();
   const chunks = streetChunks(street, shadows, [], mass);
@@ -820,7 +813,8 @@ test('east blocks and walks share the layout and keep crossing stones identical 
     }
   }
   const { group } = await chunks.preloadId(flags, paving);
-  assert.deepEqual(chunks.chunks.get(flags).rangeLOD, promenadeLOD);
+  assert.equal(chunks.chunks.get(flags).rangeLOD, undefined);
+  assert.equal(group.renderOrder, 0);
   assert.ok(chunks.chunks.get(flags).box.containsBox(new Box3().setFromObject(group)));
   const wood = new Box3(new Vector3(310, -2, -10), new Vector3(430, 0, 99));
   const mariner = new Box3(new Vector3(450, -2, 265), new Vector3(555, 0, 375));
@@ -832,10 +826,10 @@ test('east blocks and walks share the layout and keep crossing stones identical 
     assert.ok(group.visible && group.geometry.drawRange.count > 0 &&
       group.geometry.drawRange.count < group.geometry.index.count, id);
   }
-  // The camera can stay inside the citywide bounds while a visible
-  // crossing passes through both thresholds in either direction.
   const crossing = new Box3(new Vector3(473, -2, 263), new Vector3(479, 0, 269));
-  checkPavingTiers(chunks, group, crossing, { reuseMid: true, lod: promenadeLOD });
+  chunks.update({ x: 380, z: 0 });
+  const sizes = meshTriangleRanges(1, 64, { splitDisconnected: true })({ geometry: paving.geometry() });
+  checkMappedFaces(chunks, flags, paving, crossing, 1, sizes);
   const walk = new Box3(new Vector3(488, -2, 3), new Vector3(496, 0, 11));
   checkPackedWalk(chunks, walk);
   assert.deepEqual(east.kindredFootprint(block), footprint);
@@ -878,6 +872,7 @@ test('street planting holds whole crowns for shadows while crossing flags follow
     first += crown.attributes.position.count;
   }
   const { group: paving } = await chunks.preloadId(flags, stones);
+  const indices = [...paving.geometry.index.array];
   for (const id of chunks.chunks.keys()) {
     if (id !== plants && id !== flags) chunks.chunks.delete(id);
   }
@@ -892,8 +887,7 @@ test('street planting holds whole crowns for shadows while crossing flags follow
   assert.equal(hedge.geometry.drawRange.count, 80 * 3);
   chunks.update(position, near, across);
   assert.equal(hedge.geometry.drawRange.count, 3 * 80 * 3);
-  const { index, drawRange, attributes } = paving.geometry;
-  const indices = Array.from({ length: attributes.position.count }, (_, i) => i);
+  const { index, drawRange } = paving.geometry;
   const size = indices.length / 3;
   const drawn = () => Array.from(index.array.subarray(0, drawRange.count));
   assert.deepEqual(drawn(), indices.slice(0, size).concat(indices.slice(2 * size)));
@@ -1479,9 +1473,8 @@ test('downtown landmarks share one download and keep separate glazing and granit
   assert.equal(school.group.visible, true);
 });
 
-const promenadeLOD = { midAt: 16, farAt: 32, includeHeight: true, hysteresis: 8, returnHysteresis: 12 };
 const shortPavingLOD = { midAt: 8, farAt: 16, includeHeight: true, hysteresis: 4, returnHysteresis: 4 };
-const slabLOD = { ...promenadeLOD, returnHysteresis: 6 };
+const slabLOD = { midAt: 16, farAt: 32, includeHeight: true, hysteresis: 8, returnHysteresis: 6 };
 
 function checkPavingCorners(attributes, corners, expected) {
   assert.equal(corners.length, expected.length);
@@ -2887,7 +2880,7 @@ test('fixed signals share a draw but trim each light and pedestrian symbol for c
   }
 });
 
-test('transit canopies share one ordered draw while lanes and parked buses keep separate tiers', async t => {
+test('transit canopies share one ordered draw while packed lanes preserve parked bus tiers', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group(), colliders: [] };
   const shadows = new Shadows(), mass = new Massing();
@@ -2938,11 +2931,13 @@ test('transit canopies share one ordered draw while lanes and parked buses keep 
   const buses = platform.children.filter(child => child.isLOD);
   assert.equal(buses.length, 2);
   for (const key of chunks.chunks.keys()) if (![id, island, roofs].includes(key)) chunks.chunks.delete(key);
-  // Keep the whole patch inside the four-metre return cut. Neighbouring
-  // bays can hold a different tier at the same camera height.
+  // Score lines split vertex IDs, but the original boarding bays must
+  // stay together even when the camera cuts across a bend.
   const bend = new Box3(new Vector3(295, -2, 121), new Vector3(297, 0, 123));
-  assert.deepEqual(chunks.chunks.get(id).rangeLOD, shortPavingLOD);
-  checkPavingTiers(chunks, lanes.group, bend, { lod: shortPavingLOD });
+  const { concrete } = fittings.transitAprons(boulevards(plan, PLAZA), plan, new Flat(), new Flat(),
+    new Massing(), new Parts(), new Shadows());
+  const sizes = meshTriangleRanges(2, 12, { splitDisconnected: true })(concrete);
+  checkMappedFaces(chunks, id, { geometry: () => concrete.geometry }, bend, 1, sizes);
   const camera = new PerspectiveCamera(50), bus = buses[0], at = bus.getWorldPosition(new Vector3());
   for (const [offset, level] of [[5, 0], [30, 1], [85, 2], [75, 2], [65, 1], [25, 1], [20, 0]]) {
     camera.position.copy(at).x += offset;
@@ -3040,6 +3035,20 @@ test('Charlotte, Bank and Market share the court download and keep each paving r
 test('Market court installs once before sidewalk fittings and trims real sites for camera and sun', async () => {
   const id = 'market-court', drains = [];
   const chunks = streetChunks({ group: new Group() }, new Shadows(), [], new Massing());
+  // Check the actual site cuts on the unindexed geometry, before installation.
+  const chunk = chunks.chunks.get(id);
+  const measure = chunk.rangeSize;
+  chunk.rangeSize = (mesh, result) => {
+    const sizes = measure(mesh, result);
+    const match = rangeMatcher(mesh.geometry, Uint32Array);
+    let first = 0;
+    for (const count of sizes) {
+      assert.deepEqual(match(first, count * 3, 1), match(first, count * 3, 2));
+      first += count * 3;
+    }
+    assert.equal(first, mesh.geometry.attributes.position.count);
+    return sizes;
+  };
   const result = await chunks.preloadId(id, {
     avenues: boulevards(plan, PLAZA), kerbs: new Flat(), roadway: new Flat(), turf: new Flat(), shrubs: new Parts(), drains,
   });
@@ -3064,6 +3073,19 @@ test('Market court installs once before sidewalk fittings and trims real sites f
     assert.ok(mesh.visible && drawRange.start === 0 && drawRange.count > 0);
     return index.array.slice(0, drawRange.count);
   };
+  assert.equal(chunk.rangeLOD.farAt, undefined);
+  const atHeight = y => {
+    chunks.update({ x: tip.x, y: tip.y + y, z: tip.z }, patch);
+    return index.array.slice(0, drawRange.count);
+  };
+  const near = atHeight(0);
+  assert.deepEqual(atHeight(11), near);
+  const mid = atHeight(13);
+  assert.ok(new Set(mid).size < new Set(near).size);
+  checkPavingCorners(mesh.geometry.attributes, mid, near);
+  assert.deepEqual(atHeight(100), mid);
+  assert.deepEqual(atHeight(5), mid);
+  assert.deepEqual(atHeight(3), near);
   const fan = draw(patch, gap);
   assert.ok(fan[0] === 0 && fan.length < rangeSizes[0] * 3);
   assert.ok(new Set(fan).size < fan.length);

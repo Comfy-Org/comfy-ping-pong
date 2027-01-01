@@ -3240,6 +3240,24 @@ test('compact unions keep a shadow-only run at its camera tier when it changes s
   assert.deepEqual(draw(7, right, gap), near);
 });
 
+test('mid-only ranges keep the adjacent search through distant cuts and near reversals', () => {
+  // The last face could reuse corner 0 only with a wider search.
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 0, 1,
+    1, 0, 0, 2, 0, 0, 1, 0, 1,
+    0, 0, 0, 1, 0, 1, 2, 0, 1,
+  ], 3)));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('path', mesh, { cameraOnly: true, cullRanges: 'compact',
+    rangeLOD: { midAt: 10, hysteresis: 2, returnHysteresis: 3 } });
+  const { index } = mesh.geometry;
+  const near = [...index.array], mid = [0, 1, 2, 1, 4, 5, 6, 5, 8];
+  for (const [d, expected] of [[0, near], [12, near], [13, mid], [1000, mid], [8, mid], [7, near]]) {
+    chunks.update(at(-d));
+    assert.deepEqual([...index.array], expected);
+  }
+});
+
 test('range tiers require compact draws and ordered finite thresholds', () => {
   const make = (lod, cullRanges = 'compact') => new CityChunks(new Group(), [{
     id: 'road', bounds, cameraOnly: true, cullRanges, rangeLOD: { midAt: 10, farAt: 20, ...lod },

@@ -19,3 +19,12 @@ export function indexStaticRanges(group, materials, rangeSize) {
   }
   return mesh => sizes.get(mesh)?.size ?? rangeSize(mesh);
 }
+
+/** A single static camera surface can measure its runs before packing
+ * at installation. Only use with a fresh root mesh and no child draws. */
+export function indexedCameraLayer(rangeSize) {
+  return {
+    cameraOnly: true, cullRanges: 'compact',
+    rangeSize: mesh => indexStaticRanges(mesh, new Set([mesh.material]), rangeSize)(mesh),
+  };
+}

@@ -6,6 +6,14 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
 
 const validDistance = value => Number.isFinite(value) && value >= 0;
 
+// Instance and range tiers both start at mid and may stop there.
+function validMeshLOD(lod) {
+  const { midAt, farAt, distantAt = farAt, hysteresis, returnHysteresis = 0 } = lod;
+  const hasFar = 'farAt' in lod || distantAt !== undefined;
+  return [midAt, hysteresis, returnHysteresis].every(validDistance) && returnHysteresis <= midAt &&
+    (!hasFar || validDistance(farAt) && validDistance(distantAt) && midAt <= farAt && farAt <= distantAt);
+}
+
 /** Min/max pairs in street-plan order. Omit heights to inherit the layer elevation. */
 export function chunkBounds(minX, maxX, minZ, maxZ, minY, maxY) {
   const bounds = { minX, maxX, minZ, maxZ };
@@ -122,7 +130,8 @@ function groundFootprint(xyz) {
  * Padded ranges, custom views and shadow unions retain box tests.
  * For either compact mode, rangeLOD: { midAt: 80, farAt: 220 } reuses exact
  * corners within each visible run of unindexed, opaque triangles. Camera
- * distance selects the tier even for runs visible only to the light. It uses
+ * distance selects the tier even for runs visible only to the light. Omit
+ * farAt to search just the adjacent face at every distance past mid. It uses
  * the chunk hysteresis defaults, with optional overrides and includeHeight.
  * As for staticMeshTiers, use only when shaders do not depend on vertex IDs.
  * Keep picking independent of face indices, which can change with the view.
@@ -183,20 +192,15 @@ export class StagedCityChunks {
     if (typeof rangeSize !== 'function') checkRangeSize(rangeSize);
     if (rangeLOD) {
       rangeLOD = { hysteresis, returnHysteresis, ...rangeLOD };
-      const { midAt, farAt, hysteresis: outward, returnHysteresis: inward } = rangeLOD;
-      if (!compact || rangeLOD.distantAt !== undefined ||
-          ![midAt, farAt, outward, inward].every(validDistance) ||
-          midAt > farAt || inward > midAt) throw new Error(`Invalid range LOD: ${id}`);
+      if (!compact || rangeLOD.distantAt !== undefined || !validMeshLOD(rangeLOD)) {
+        throw new Error(`Invalid range LOD: ${id}`);
+      }
     }
     if (instanceLOD) {
       if (cullInstances === 'moving') throw new Error(`Static instance LOD on moving chunk: ${id}`);
       instanceLOD = { hysteresis, ...instanceLOD };
-      const { midAt, farAt, distantAt = farAt, returnHysteresis = 0 } = instanceLOD;
-      const hasFar = 'farAt' in instanceLOD || distantAt !== undefined;
       if ((instanceLOD.filter !== undefined && typeof instanceLOD.filter !== 'function') ||
-          ![midAt, instanceLOD.hysteresis, returnHysteresis].every(validDistance) ||
-          (hasFar && (!validDistance(farAt) || !validDistance(distantAt) || midAt > farAt || farAt > distantAt)) ||
-          returnHysteresis > midAt || !validDistantReturn(instanceLOD)) {
+          !validMeshLOD(instanceLOD) || !validDistantReturn(instanceLOD)) {
         throw new Error(`Invalid instance LOD: ${id}`);
       }
     }

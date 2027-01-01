@@ -1,6 +1,6 @@
 import { Group, LineSegments, Mesh } from 'three';
 import { indexStaticSegments, indexStaticTriangles } from '../shared/StaticTriangles.js';
-import { massing, outline, planterFinish, towerGlass } from './materials.js';
+import { massing, outline, towerGlass } from './materials.js';
 import { STREET } from './landmarks/Podium.js';
 
 // The approaches and the nearby blocks use the same curb layouts.
@@ -31,15 +31,6 @@ export { addExchangeBlock } from './landmarks/Exchange.js';
 // The Myers courtyard shares its layout with the facade, but its stones
 // need a separate draw without the building material's depth bias.
 export { myersCourt } from './landmarks/FreemasonCorner.js';
-
-export function buildCrossingFlags(paving) {
-  if (paving.empty) return { group: new Group() };
-  const group = new Mesh(paving.geometry(), planterFinish());
-  group.name = 'Saint Pauls crossing flags';
-  group.receiveShadow = true;
-  group.position.y = STREET;
-  return { group };
-}
 
 export function buildBlocks(mass) {
   if (mass.empty) return { group: new Group() };
