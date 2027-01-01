@@ -422,17 +422,23 @@ function checkMappedFaces(chunks, id, source, view, tile = 1, sizes) {
   return original;
 }
 
-test('mapped ground and water include the market apron and river without changing overlapping paint', async () => {
+test('mapped ground and water include the market apron and river without changing overlapping paint', async t => {
+  stubStreetCanvas(t);
   const street = { group: new Group() };
   const chunks = streetChunks(street, new Shadows(), []);
   const layout = await chunks.prefetchId('green-turf');
   const ids = ['map-ground', 'map-water'];
   for (const id of ids) assert.equal(await chunks.prefetchId(id), layout);
   assert.equal(street.group.children.length, 0);
-  for (const id of chunks.chunks.keys()) if (!ids.includes(id)) chunks.chunks.delete(id);
+  const scan = t.mock.method(chunks.chunks, 'values');
   const base = await chunks.preloadId('map-ground');
   assert.equal(chunks.get('map-water'), undefined);
-  await chunks.preloadIds(ids);
+  const [groundLayer, waterLayer, greenLayer] = await chunks.preloadLayers([['map-ground'], ['map-water'], ['green-turf']]);
+  assert.equal(groundLayer, base);
+  assert.equal(scan.mock.callCount(), 0);
+  assert.deepEqual(street.group.children, [base.group, waterLayer.group, greenLayer.group]);
+  assert.equal(greenLayer.group.renderOrder, -87);
+  for (const id of chunks.chunks.keys()) if (!ids.includes(id)) chunks.chunks.delete(id);
   assert.equal(chunks.get('map-ground'), base);
   const layers = ids.map(id => {
     const { group } = chunks.get(id);
@@ -1575,10 +1581,12 @@ test('venue surfaces pack disjoint camera and shadow cuts in one ordered draw', 
 
   // The overlapping granite draws still need independent depth sorting.
   const hall = chunks.get('hall').group;
+  assert.ok(chunks.chunks.get('hall').box.containsBox(new Box3().setFromObject(hall, true)));
   const hoods = hall.getObjectByName('Gallery and door hoods');
   const courses = hall.getObjectByName('Recessed courses');
   assert.ok(hoods && courses && hoods !== courses && hoods.material === courses.material);
   for (const [id, name] of [...surfaces, ['arena', trim.name], ['hall', 'Fascia and gallery beams'],
+    ['hall', 'Chrysler roof decks'], ['hall', 'Roof coping'], ['hall', 'Pool and Charlotte foyer steps'],
     ['pavilion', 'Perry Pavilion trusses']]) {
     const mesh = chunks.get(id).group.getObjectByName(name);
     const { attributes, index, drawRange } = mesh.geometry;
@@ -1612,9 +1620,28 @@ test('venue surfaces pack disjoint camera and shadow cuts in one ordered draw', 
 test('hall drapes and lining reuse exact corners across camera and shadow reversals', async t => {
   stubStreetCanvas(t);
   const chunks = streetChunks({ group: new Group() }, new Shadows(), []);
+  const hall = isolateChunk(chunks, 'hall');
+  assert.deepEqual(hall.rangeLOD, { midAt: 8, includeHeight: true, hysteresis: 4, returnHysteresis: 4 });
+  const names = ['Pool entrance stair drapes', 'Auditorium lining'];
+  const measure = hall.rangeSize;
+  const limits = new Map([['Chrysler roof decks', 48], ['Roof coping', 48], ['Pool and Charlotte foyer steps', 24]]);
+  hall.rangeSize = mesh => {
+    const size = measure(mesh);
+    if (limits.has(mesh.name)) assert.ok(size.every(n => n <= limits.get(mesh.name)), mesh.name);
+    if (names.includes(mesh.name)) {
+      // Compare the adjacent-face search with the old wide tier on each
+      // actual run before the camera starts overwriting its index.
+      const match = rangeMatcher(mesh.geometry, Uint32Array);
+      const count = mesh.geometry.attributes.position.count;
+      for (let i = 0; i < count; i += size * 3) {
+        const length = Math.min(size * 3, count - i);
+        assert.deepEqual(match(i, length, 1), match(i, length, 2));
+      }
+    }
+    return size;
+  };
   const { group } = await chunks.preloadId('hall');
-  assert.deepEqual(isolateChunk(chunks, 'hall').rangeLOD, walkLOD);
-  for (const name of ['Pool entrance stair drapes', 'Auditorium lining']) {
+  for (const name of names) {
     const mesh = group.getObjectByName(name);
     const { attributes, index, drawRange } = mesh.geometry;
     const view = new Box3().setFromObject(mesh);

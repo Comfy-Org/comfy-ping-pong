@@ -78,7 +78,7 @@ async function assemble(street, chunks, mass, shadows, districts, haze, span) {
   street.group.add(sky);
   await breathe();
   // The water and the Green keep their own finishes above the solid ground.
-  await chunks.preloadIds(['map-ground', 'map-water', 'green-turf']);
+  await chunks.preloadLayers([['map-ground'], ['map-water'], ['green-turf']]);
   await breathe();
   await roads.installWaterfront(chunks, mass);
   const { bays, trees } = await installRoads(street, mass, shadows, districts);
