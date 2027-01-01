@@ -1213,8 +1213,8 @@ const slabLOD = { midAt: 32, farAt: 80, includeHeight: true, hysteresis: 8, retu
 
 // Hold the view fixed while moving through both hysteresis bands. The
 // compacted run must keep its triangles, UVs and colors in paint order.
-function checkPavingTiers(chunks, group, view, { reuseMid = false } = {}) {
-  const { midAt, farAt, returnHysteresis: back } = slabLOD;
+function checkPavingTiers(chunks, group, view, { reuseMid = false, lod = slabLOD } = {}) {
+  const { midAt, farAt, returnHysteresis: back } = lod;
   const { x, z } = view.getCenter(new Vector3());
   const { attributes, index, drawRange } = group.geometry;
   const tiers = [];
@@ -2577,6 +2577,12 @@ test('transit canopies share one ordered draw while lanes and parked buses keep 
   const island = 'transit-platform', roofs = 'transit-canopies';
   const fittings = await chunks.prefetchId(id);
   for (const key of [island, roofs]) assert.equal(await chunks.prefetchId(key), fittings);
+  // Sharing the sidewalk download must not install the late tree or lamp rows.
+  for (const key of ['trees-downtown', 'lamps-downtown', 'contact-shade']) {
+    assert.equal(chunks.chunks.get(key).source, chunks.chunks.get(id).source);
+    assert.equal(await chunks.prefetchId(key), fittings);
+    assert.equal(chunks.get(key), undefined);
+  }
   const lanes = await chunks.preloadId(id, {
     avenues: boulevards(plan, PLAZA), roadway: new Flat(), kerbs: new Flat(), shrubs: new Parts(),
   });
@@ -2613,8 +2619,12 @@ test('transit canopies share one ordered draw while lanes and parked buses keep 
   const buses = platform.children.filter(child => child.isLOD);
   assert.equal(buses.length, 2);
   for (const key of chunks.chunks.keys()) if (![id, island, roofs].includes(key)) chunks.chunks.delete(key);
-  const bend = new Box3(new Vector3(295, -2, 121), new Vector3(311, 0, 137));
-  checkPavingTiers(chunks, lanes.group, bend);
+  // Keep the whole patch inside the four-metre return cut. Neighbouring
+  // bays can hold a different tier at the same camera height.
+  const bend = new Box3(new Vector3(295, -2, 121), new Vector3(297, 0, 123));
+  const lod = { ...slabLOD, midAt: 16, farAt: 32 };
+  assert.deepEqual(chunks.chunks.get(id).rangeLOD, lod);
+  checkPavingTiers(chunks, lanes.group, bend, { lod });
   const camera = new PerspectiveCamera(50), bus = buses[0], at = bus.getWorldPosition(new Vector3());
   for (const [offset, level] of [[5, 0], [30, 1], [85, 2], [75, 2], [65, 1], [25, 1], [20, 0]]) {
     camera.position.copy(at).x += offset;

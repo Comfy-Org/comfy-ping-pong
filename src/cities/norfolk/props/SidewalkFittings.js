@@ -6,6 +6,7 @@ import { STREET } from '../landmarks/Podium.js';
 
 // Fetch street builders together. Install each district while its paving
 // is open, then build the remaining fittings from the finished layout.
+export * from './StreetProps.js';
 export { AvenueSlabs, sidewalkSites } from './BrambletonWalk.js';
 export { brambletonCrossings } from './BrambletonCrossings.js';
 export { inletSeat, saintPaulsCrossings } from './SaintPaulsCrossings.js';

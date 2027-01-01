@@ -111,9 +111,9 @@ const loadDowntown = () => import('./DowntownLandmarks.js');
 const loadBlocks = () => import('./DowntownBlocks.js');
 const loadScope = () => import('./ScopeDistrict.js');
 const loadFittings = () => import('./props/SidewalkFittings.js');
-// Long rows of castings and trees often extend past the sun's frustum.
-// Share the download and cull the shadow list independently of the camera.
-const streetRows = { load: () => import('./props/StreetProps.js'), cullInstances: 'separate' };
+// Prefetch the rows with the sidewalks. Install them after the podium,
+// still culling the shadow list independently of the camera.
+const streetRows = { load: loadFittings, cullInstances: 'separate' };
 const avenueTrees = { ...streetRows, instanceLOD: plantingLOD };
 
 // All ground layers share one paint order. CityChunks
@@ -287,6 +287,9 @@ export function streetChunks(street, shadows, benches, mass) {
   const granbyLayer = pavingLayer(loadGranby);
   const shopRanges = meshTriangleRanges(1.5, 12);
   const walkLayer = pavingLayer(loadFittings);
+  // Split the boarding loop and platform at the same short bends,
+  // keeping up to a dozen adjacent faces together for vertex reuse.
+  const bayRanges = meshTriangleRanges(2, 12);
   // Each visible run switches out at 40/88 m and back at 20/68 m.
   // Only the index changes, including on the long edge walks.
   const rangeLOD = { midAt: 32, farAt: 80, includeHeight: true, hysteresis: 8, returnHysteresis: 12 };
@@ -346,13 +349,12 @@ export function streetChunks(street, shadows, benches, mass) {
         return { group: details.mesh, rangeSizes: details.rangeSizes, plates };
       },
     },
-    // The short boarding runs share the closer slab tiers. Keep each
-    // rounded ribbon joint intact across the gaps between bays.
+    // Each boarding bay selects the dense street tiers independently.
     {
       id: 'transit-boarding',
       bounds: chunkBounds(287, 423, 76, 156, STREET, STREET),
-      cameraOnly: true, cullRanges: 'compact', rangeLOD,
-      rangeSize: meshTriangleRanges(6, 12),
+      cameraOnly: true, cullRanges: 'compact', rangeLOD: denseHardware,
+      rangeSize: bayRanges,
       load: loadFittings,
       build: ({ transitAprons }, { avenues, roadway, kerbs, shrubs }) => {
         const { concrete, plates, paveIsland } = transitAprons(avenues, plan, roadway, kerbs, mass, shrubs, shadows);
@@ -364,13 +366,13 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'transit-platform', load: loadFittings,
       bounds: chunkBounds(293, 411, 84, 141, -2, 5.1),
-      cullRanges: 'compactUnion', rangeSize: meshTriangleRanges(4, 24),
+      cullRanges: 'compactUnion', rangeSize: bayRanges,
       build: (_, group) => ({ group: packPanels(group) }),
     },
     // Both shelters use the same sheet material and street elevation.
     // Cull individual spans and submit the surviving panels in one draw.
     buildingSurface('transit-canopies', 'Silver canopy panels', transitAluminium,
-      chunkBounds(265, 411, 84, 146, -2, 5.1), 4, loadFittings),
+      chunkBounds(265, 411, 84, 146, -2, 5.1), 2, loadFittings),
     // Install while the paths and slabs are open so the bays join the paving
     // and the colliders enter the street in their original order.
     {
@@ -896,7 +898,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Confine the merged well and station beds to their own corridor.
     // Split the flowers from the mulch even when both ends are in view.
     {
-      id: 'monticello-planters', load: streetRows.load,
+      id: 'monticello-planters', load: loadFittings,
       bounds: chunkBounds(-97, -70, 7, 261, -2, 1),
       cullRanges: 'compactUnion', rangeSize: meshTriangleRanges(0.25, 32),
       build: (_, mesh) => ({ group: mesh ? packSurface(mesh) : new Group() }),
@@ -951,7 +953,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Seal the shared gradients after the last tree row adds its discs.
     // Compact whole patches in paint order, including the parking pads.
     {
-      id: 'contact-shade', load: streetRows.load, bounds: roadBounds,
+      id: 'contact-shade', load: loadFittings, bounds: roadBounds,
       cameraOnly: true, cullRanges: 'compact',
       rangeSize: () => shadows.rangeSizes,
       build: () => ({ group: shadows.mesh() }),
