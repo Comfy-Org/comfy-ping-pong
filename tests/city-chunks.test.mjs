@@ -3677,7 +3677,7 @@ test('indexed panels use triangle order for proximity and preserve complete part
   assert.throws(() => nearbyPartRanges(xyz, parts, indices.slice(3)), RangeError);
 });
 
-test('disconnected indexed runs split within the original proximity cuts', () => {
+test('disconnected indexed and expanded runs split within the original proximity cuts', () => {
   const positions = [0, 1, 2, 3, 4, 5, 6, 7, 8].flatMap(x => [x, 0, 0]);
   const geometry = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3));
   // The third triangle reaches back to the first. The fifth reuses a
@@ -3686,7 +3686,10 @@ test('disconnected indexed runs split within the original proximity cuts', () =>
   const split = meshTriangleRanges(10, 5, { splitDisconnected: true });
   assert.deepEqual(meshTriangleRanges(10, 5)({ geometry }), [5, 1]);
   assert.deepEqual(split({ geometry }), [3, 1, 1, 1]);
-  assert.deepEqual(split({ geometry: geometry.toNonIndexed() }), [5, 1]);
+  const expanded = geometry.toNonIndexed();
+  assert.deepEqual(split({ geometry: expanded }), [3, 1, 1, 1]);
+  assert.equal(expanded.index, null);
+  assert.equal(split({ geometry: geometry.clone().setIndex(null) }), 1);
   assert.equal(split({ geometry: geometry.clone().setIndex([]) }), undefined);
 });
 

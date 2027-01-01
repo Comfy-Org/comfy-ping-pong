@@ -108,10 +108,9 @@ const canopyRanges = (span, build) =>
 const loadRoads = () => import('./StreetDistricts.js');
 const loadDowntown = () => import('./DowntownLandmarks.js');
 const loadBlocks = () => import('./DowntownBlocks.js');
-const loadFittings = () => import('./props/SidewalkFittings.js');
 // Prefetch the rows with the sidewalks. Install them after the podium,
 // still culling the shadow list independently of the camera.
-const streetRows = { load: loadFittings, cullInstances: 'separate' };
+const streetRows = { load: loadRoads, cullInstances: 'separate' };
 const avenueTrees = { ...streetRows, instanceLOD: plantingLOD };
 
 // All ground layers share one paint order. CityChunks
@@ -260,7 +259,7 @@ export function streetChunks(street, shadows, benches, mass) {
   // its contact shade and colliders only once.
   let signals;
   const junction = ({ buildSignals }) => signals ??= buildSignals(shadows, STREET);
-  const dense = { ...denseFittings, load: loadFittings };
+  const dense = { ...denseFittings, load: loadRoads };
   // Low sidewalk hardware shares the well rim cuts. Hold the last tier
   // down to 24 m on approach, respecting each casting's reuse limit.
   const lowFittings = filteredProps(dense, sidewalkProps.instanceLOD.filter,
@@ -284,7 +283,6 @@ export function streetChunks(street, shadows, benches, mass) {
   });
   const roadLayer = pavingLayer(loadRoads);
   const shopRanges = meshTriangleRanges(1.5, 12);
-  const walkLayer = pavingLayer(loadFittings);
   // Split the boarding loop and platform at the same short bends,
   // keeping up to a dozen adjacent faces together for vertex reuse.
   const bayRanges = meshTriangleRanges(2, 12);
@@ -292,9 +290,10 @@ export function streetChunks(street, shadows, benches, mass) {
   // Only the index changes, including on the long edge walks.
   const rangeLOD = { midAt: 32, farAt: 80, includeHeight: true, hysteresis: 8, returnHysteresis: 12 };
   const slabRanges = { radius: 6, cap: 24, rangeLOD };
-  // The western brick courses and recessed borders are only a few
-  // metres wide. Use the closer slab cuts even on long approaches.
   const brickRanges = { radius: 4, cap: 12, rangeLOD };
+  // Clip separate stones within a course. Switch to wider corner reuse
+  // at 24/40 m on departure and back at 20/4 m on approach.
+  const westRanges = { ...brickRanges, rangeLOD: denseHardware, splitDisconnected: true };
   // Flat road ribbons, round joins and paired stripe triangles share
   // exact corners at every distance. Pack once before clipping the runs.
   const paintRanges = { radius: 6, cap: 24, pack: true };
@@ -352,7 +351,7 @@ export function streetChunks(street, shadows, benches, mass) {
       bounds: chunkBounds(287, 423, 76, 156, STREET, STREET),
       cameraOnly: true, cullRanges: 'compact', rangeLOD: denseHardware,
       rangeSize: bayRanges,
-      load: loadFittings,
+      load: loadRoads,
       build: ({ transitAprons }, { avenues, roadway, kerbs, shrubs }) => {
         const { concrete, plates, paveIsland } = transitAprons(avenues, plan, roadway, kerbs, mass, shrubs, shadows);
         return { group: concrete, plates, paveIsland };
@@ -361,7 +360,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Preserve the original island bounds. Three updates the parked buses'
     // LOD only while this parent is visible, even on a turn past the roof.
     {
-      id: 'transit-platform', load: loadFittings,
+      id: 'transit-platform', load: loadRoads,
       bounds: chunkBounds(293, 411, 84, 141, -2, 5.1),
       cullRanges: 'compactUnion', rangeSize: bayRanges,
       build: (_, group) => ({ group: packPanels(group) }),
@@ -369,7 +368,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Both shelters use the same sheet material and street elevation.
     // Cull individual spans and submit the surviving panels in one draw.
     buildingSurface('transit-canopies', 'Silver canopy panels', transitAluminium,
-      chunkBounds(265, 411, 84, 146, -2, 5.1), 2, loadFittings),
+      chunkBounds(265, 411, 84, 146, -2, 5.1), 2, loadRoads),
     // Install while the paths and slabs are open so the bays join the paving
     // and the colliders enter the street in their original order.
     {
@@ -432,23 +431,23 @@ export function streetChunks(street, shadows, benches, mass) {
       chunkBounds(-249, 136, 111, 985), { ...slabRanges, rangeLOD: denseHardware }),
     // NorthWalks contributes to each of these citywide layers. Split at
     // gaps between aprons and cap the curved median and ramp returns.
-    walkLayer('shop-aprons', 'Brick walks and shop aprons', granbyPavers, 1.92,
+    roadLayer('shop-aprons', 'Brick walks and shop aprons', granbyPavers, 1.92,
       chunkBounds(-583, 576, -619, 965), slabRanges),
-    walkLayer('walk-verges', 'Medians and verges', lawn, 1,
+    roadLayer('walk-verges', 'Medians and verges', lawn, 1,
       chunkBounds(-570, 594, -612, 980), slabRanges),
-    walkLayer('crossing-beds', 'Downtown crossing beds', asphalt, 1,
+    roadLayer('crossing-beds', 'Downtown crossing beds', asphalt, 1,
       chunkBounds(-595, 574, -608, 987), brickRanges),
     // The west walk batches also collect distant crossings and aprons.
     // Tier each visible stretch independently in the same ordered draw.
-    walkLayer('historic-walks', 'Historic brick walks', promenadeBrick, PROMENADE_TILE,
-      chunkBounds(-597, 377, -606, 653), brickRanges),
-    walkLayer('freemason-setts', 'Freemason stone paving', freemasonStone, 3.6,
-      chunkBounds(-545, -412, 229, 366), { ...brickRanges, radius: 2, cap: 6 }),
-    walkLayer('brick-crossings', 'Brick crossings', promenadeBrick, PROMENADE_TILE,
-      chunkBounds(-576, -66, 144, 753), brickRanges),
-    walkLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
+    roadLayer('historic-walks', 'Historic brick walks', promenadeBrick, PROMENADE_TILE,
+      chunkBounds(-597, 377, -606, 653), westRanges),
+    roadLayer('freemason-setts', 'Freemason stone paving', freemasonStone, 3.6,
+      chunkBounds(-545, -412, 229, 366), { ...westRanges, radius: 2, cap: 6 }),
+    roadLayer('brick-crossings', 'Brick crossings', promenadeBrick, PROMENADE_TILE,
+      chunkBounds(-576, -66, 144, 753), westRanges),
+    roadLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
       chunkBounds(-593, 256, 89, 600, STREET - 0.01),
-      brickRanges),
+      westRanges),
     // Only the land backdrop spans the horizon. The eastern water and
     // the lawns and parks in Young Terrace and Freemason cull separately.
     courtLayer('map-ground', 'land', land, 1,
@@ -488,14 +487,14 @@ export function streetChunks(street, shadows, benches, mass) {
       chunkBounds(-610, 616, -606, 1073),
       { radius: 16, cap: 48, rangeLOD }),
     // Clip the bed and grooves in shorter runs through both bends.
-    // Use the same lossless index tiers as the brick crossings.
-    walkLayer('track-paving', 'Tide track paving', granbyPavers, 1.92, trackBounds, brickRanges),
-    walkLayer('rail-grooves', 'Tide rail grooves', asphalt, 1, trackBounds, brickRanges),
+    // Use the same lossless index tiers as the crossing beds.
+    roadLayer('track-paving', 'Tide track paving', granbyPavers, 1.92, trackBounds, brickRanges),
+    roadLayer('rail-grooves', 'Tide rail grooves', asphalt, 1, trackBounds, brickRanges),
     // Install the station while the shared paving and rail beds are open.
     // Pack the repeated deck panels and guards before selecting tiers.
     // Only the untinted edge and guard rows still gain from remapping.
     {
-      id: 'monticello-platform', load: loadFittings,
+      id: 'monticello-platform', load: loadRoads,
       bounds: chunkBounds(-87, -81, 201, 266, -2, 1.3),
       cullInstances: 'separate',
       instanceLOD: { ...rimLOD, farAt: 16, filter: mesh => !mesh.instanceColor },
@@ -510,7 +509,7 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     // The flush track extends well beyond the island and never casts.
     {
-      id: 'monticello-track', load: loadFittings,
+      id: 'monticello-track', load: loadRoads,
       bounds: chunkBounds(-91, -78, 142, 282, STREET - 0.1, STREET + 0.1),
       cameraOnly: true, cullInstances: true,
       build: (_, group) => {
@@ -520,7 +519,7 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     // Span wires cast even when the platform and rail beds are out of view.
     {
-      id: 'monticello-overhead', load: loadFittings,
+      id: 'monticello-overhead', load: loadRoads,
       bounds: chunkBounds(-98, -65, 152, 259, 2, 9),
       cullInstances: 'separate', cullRanges: 'compactUnion', rangeSize: 12,
       build: (_, group) => {
@@ -531,7 +530,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Both stations share this transparent draw. Keep the panes in order
     // and test them independently of the central platform and the sun.
     {
-      id: 'monticello-windbreaks', load: loadFittings,
+      id: 'monticello-windbreaks', load: loadRoads,
       bounds: chunkBounds(-86, 20, 238, 693, STREET, STREET + 3.5),
       cameraOnly: true, cullRanges: 'compact', rangeSize: 2,
       build: (_, geometry) => {
@@ -557,13 +556,13 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     // The surveyed lots extend beyond the fitted rows. Clip the long
     // diagonal faces individually, sharing their corners at every distance.
-    walkLayer('parking-areas', 'car parks', lot, 1,
+    roadLayer('parking-areas', 'car parks', lot, 1,
       chunkBounds(-627, 806, -699, 946),
       { ...faceRanges, areas: () => plan.areas.filter(a => a.kind === 'parking') }),
     // Each textured bay reuses both diagonal corners even up close.
     // Pack once and cull whole bays independently of the hardware.
     {
-      id: 'parking-fittings', load: loadFittings,
+      id: 'parking-fittings', load: loadRoads,
       bounds: chunkBounds(-620, 620, -620, 620, STREET - 0.1, STREET + 7.5),
       cameraOnly: true, cullRanges: 'compact', rangeSize: 2,
       instanceLOD: plantingLOD,
@@ -575,7 +574,7 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     // Keep both ends of a bay stripe together. Use the closer slab
     // tiers and cap dense markings at six pairs of triangles per run.
-    walkLayer('parking-stripes', 'Parking bays', parkingStripe, 1,
+    roadLayer('parking-stripes', 'Parking bays', parkingStripe, 1,
       chunkBounds(-620, 620, -620, 620),
       { ...brickRanges, radius: 8 }),
     // Load with the lot fittings, but build after the facades so parked
@@ -587,7 +586,7 @@ export function streetChunks(street, shadows, benches, mass) {
       // Near and mid are identical. Switch once, at the dense far cut.
       instanceLOD: { ...castingLOD, farAt: denseRows.farAt, hysteresis: denseRows.hysteresis },
       cullInstances: 'separate',
-      load: loadFittings,
+      load: loadRoads,
       build: ({ parkInLots }, bays) => ({
         group: bays.length ? parkInLots(mass, bays, shadows, street.colliders) : new Group(),
       }),
@@ -595,13 +594,13 @@ export function streetChunks(street, shadows, benches, mass) {
     // The pedestrian castings occupy just the four eastern corners.
     // They share all matching corners by the dense hardware's far tier.
     {
-      id: 'pedestrian-signals', load: loadFittings,
+      id: 'pedestrian-signals', load: loadRoads,
       bounds: chunkBounds(171, 217, 67, 113, STREET - 0.1, STREET + 3.1),
       cullInstances: 'separate', instanceLOD: denseHardware,
       build: module => ({ group: junction(module).heads }),
     },
     {
-      id: 'traffic-signals', load: loadFittings,
+      id: 'traffic-signals', load: loadRoads,
       bounds: chunkBounds(-180, 218, -179, 125, STREET - 0.1, STREET + 7.5),
       cullRanges: 'compactUnion',
       rangeSize: (mesh, signals) => signals.rangeSize(mesh),
@@ -610,7 +609,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Only the lit discs at Brambleton move. Each twelve-triangle disc
     // can travel one socket above or below its measured position.
     {
-      id: 'signal-lenses', load: loadFittings,
+      id: 'signal-lenses', load: loadRoads,
       bounds: chunkBounds(54, 105, -176, -126, STREET + 5.4, STREET + 6.7),
       cullRanges: 'compactUnion', rangeSize: 12,
       rangePadding: (_, signals) => signals.lensStep,
@@ -622,7 +621,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Crown sizes vary. Keep each plant together so one range cannot
     // bridge two streets and force both into a camera or shadow draw.
     {
-      id: 'street-planting', load: loadFittings,
+      id: 'street-planting', load: loadRoads,
       bounds: chunkBounds(-620, 630, -620, 1060, -3, 4),
       // Without shadows, skip long gaps between districts directly in
       // the static index. The two-pass path still compacts their union.
@@ -783,7 +782,7 @@ export function streetChunks(street, shadows, benches, mass) {
     buildingSurface('monticello-limestone', 'Monticello limestone', courtLimestone,
       chunkBounds(-340, 80, -90, 940, -2, 90), 24),
     buildingSurface('warehouse-masonry', 'Monticello warehouse masonry', limewash,
-      chunkBounds(-125, -95, 140, 175, -2, 25), 12, loadFittings),
+      chunkBounds(-125, -95, 140, 175, -2, 25), 12, loadRoads),
     // Separate neighbouring window bays while keeping a single reflective mesh.
     {
       id: 'tower-glass', load: loadBlocks,
@@ -895,7 +894,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Confine the merged well and station beds to their own corridor.
     // Split the flowers from the mulch even when both ends are in view.
     {
-      id: 'monticello-planters', load: loadFittings,
+      id: 'monticello-planters', load: loadRoads,
       bounds: chunkBounds(-97, -70, 7, 261, -2, 1),
       cullRanges: 'compactUnion', rangeSize: meshTriangleRanges(0.25, 32),
       build: (_, mesh) => ({ group: mesh ? packSurface(mesh) : new Group() }),
@@ -950,7 +949,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Seal the shared gradients after the last tree row adds its discs.
     // Compact whole patches in paint order, including the parking pads.
     {
-      id: 'contact-shade', load: loadFittings, bounds: roadBounds,
+      id: 'contact-shade', load: loadRoads, bounds: roadBounds,
       cameraOnly: true, cullRanges: 'compact',
       rangeSize: () => shadows.rangeSizes,
       build: () => ({ group: shadows.mesh() }),
