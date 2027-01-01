@@ -1,4 +1,5 @@
 import { PlaneGeometry } from 'three';
+import { shingleHip } from './FreemasonJoinery.js';
 import { bar } from './NorthTrim.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, windowBay } from './StreetFront.js';
@@ -117,7 +118,7 @@ function opening(mass, f, x, r, sill, spring, door = false) {
   band(x - r, x + r, spring - 0.06, spring + 0.04, 0.15, bronze);
   if (door) gothicDoors(mass, f, x, r, sill, spring);
   else band(x - r - 0.23, x + r + 0.23, sill - 0.16, sill, 0.24, lintel);
-  if (!door && r < 0.76) return; // belfry louvres and narrow lights
+  if (!door && r < 0.76) return; // narrow lights
   // A second, fine bead follows the same pointed arc as the stone.
   for (const s of [-1, 1]) {
     const bead = t => {
@@ -237,33 +238,68 @@ function towerEntrance(mass, bricks, ring) {
     spring + r * 1.54 - 0.045, spring + r * 1.54 + 0.212, lintel, { cap: true, soffit: true });
 }
 
+// Two pointed louvres per face. Keep the blades inside the stone
+// jambs and shorten the top ones to follow the two arcs of the hood.
+const bellBay = 1.92;
+function bellOpening(mass, bricks, f, bottom, top, offset) {
+  const r = 0.68, sill = bottom + 0.86, spring = top - 2.17;
+  const peak = spring + 1.54 * r;
+  lancetSurround(mass, bricks, f, r, bottom, sill, spring, top, offset);
+  const x = f.length / 2;
+  const width = y => lancetSpan(r, Math.max(0, (y - spring) / (peak - spring)));
+  const edge = (y, depth) => [f.point(x - width(y), depth), f.point(x + width(y), depth)];
+  const count = 36, pitch = (peak - sill) / count;
+  for (let i = 0; i < count; i++) {
+    const y = sill + i * pitch;
+    const lip = y + 0.045, front = -0.104;
+    mass.loft(edge(lip, front), edge(y + pitch, -0.336), lip, y + pitch, FRONTAGE.roofs[1]);
+    f.panel(x - width(lip), x + width(lip), y, lip, precast, front);
+  }
+  f.band(x - 0.037, x + 0.037, sill, peak - 0.02, -0.055, precast, -reveal);
+}
+
 // Freemason Street entrance. Carry the tall corner piers up past
 // the bell openings, then change from a square tower to eight facets.
-function steeple(mass, bricks, ring) {
+function steeple(mass, bricks, ring, shingles) {
   const x = 108.57, z = 257.93, base = 17.9, crown = 28.6;
-  const tower = rect(x, z, 4.31, 4.32);
-  mass.block(tower, { base: hall, top: crown, tone: stone, roof: slate });
+  const square = d => rect(x, z, 4.31 + d, 4.32 + d);
+  const tower = square(0);
+  const ledge = base + 0.14;
+  mass.block(tower, { base: hall, top: ledge, tone: stone });
+  // Step the upper wall back only behind the paired openings. The
+  // projecting string course hides the joint with the square shaft.
+  const upper = tower.flatMap((a, i) => {
+    const { length, point } = face(mass, a, tower[(i + 1) % tower.length]);
+    const l = length / 2 - bellBay, r = length / 2 + bellBay;
+    return [a, point(l), point(l, -reveal), point(r, -reveal), point(r)];
+  });
+  mass.block(upper, { base: ledge, top: crown - 0.22, tone: recess, edges: false });
+  // Wrap each ledge around the corners and flare the upper one
+  // under the octagonal feet of the pinnacles.
+  for (const y of [base, crown - 0.47]) {
+    mass.loft(square(0.26), square(0.44), y - 0.21, y + 0.12, precast, { soffit: true });
+    mass.block(square(0.53), { base: y + 0.12, top: y + 0.28, tone: lintel, edges: false, soffit: true });
+  }
+  mass.loft(square(0.53), square(0.42), crown - 0.19, crown + 0.01, cornice, { cap: true });
   around(mass, tower, (f, side) => {
     const { length: w, band, point } = f;
-    brickFace(bricks, point(0), point(w), crown, stone, hall, courses);
-    for (const y of [base, crown - 0.47]) {
-      band(0, w, y - 0.21, y + 0.12, 0.35, precast, -0.32);
-      band(0, w, y + 0.12, y + 0.28, 0.47, lintel, -0.38);
+    brickFace(bricks, point(0), point(w), ledge, stone, hall, courses);
+    const mid = w / 2;
+    for (const [a, b] of [[0, mid - bellBay], [mid + bellBay, w]]) {
+      brickFace(bricks, point(a), point(b), crown, stone, ledge, { ...courses, offset: a, rise: ledge });
     }
-    // Tall, closely spaced louvres sit behind the piers of the belfry.
     for (const s of [-1, 1]) {
-      const x = w / 2 + s * 0.93;
-      opening(mass, f, x, 0.69, base + 1, crown - 2.17);
-      for (let y = base + 1.15; y < crown - 2.17; y += 0.43) {
-        band(x - 0.66, x + 0.66, y, y + 0.12, 0.17, bronze, 0.08);
-      }
-      const u = w / 2 + s * 2.18;
-      band(u - 0.28, u + 0.28, base + 0.31, crown + 0.14, 0.48, stone, -0.16);
+      const a = mid + (s - 1) * bellBay / 2;
+      bellOpening(mass, bricks, face(mass, point(a), point(a + bellBay)), ledge, crown, a);
+      const u = mid + s * 2.18;
+      band(u - 0.28, u + 0.28, base + 0.28, crown - 0.67, 0.48, stone, -0.16);
+      mass.loft(f.rect(u - 0.28, u + 0.28, 0.48, -0.16), f.rect(u - 0.56, u + 0.56, 0.74, -0.38),
+        crown - 0.67, crown - 0.19, precast, { cap: true });
+      band(u - 0.57, u + 0.57, crown - 0.19, crown, 0.76, lintel, -0.39);
       pinnacle(mass, ...point(u, 0.18), crown, 0.58);
     }
     for (const u of [0.63, w - 0.63]) band(u - 0.51, u + 0.51, eaves, crown + 0.73, 0.41, stone, -0.62);
     if (side !== 2) return;
-    const mid = w / 2;
     towerEntrance(mass, bricks, ring);
     // Narrow recessed lights under the diamond continue the arch
     // upwards between the two stepped piers.
@@ -294,8 +330,12 @@ function steeple(mass, bricks, ring) {
     pinnacle(mass, x + 3.83 * a, z + 3.83 * b, crown, 0.97);
   }
   const section = r => octagon(x, z, r);
-  mass.loft(section(4.68), section(3.91), crown, crown + 2.4, slate);
-  mass.loft(section(3.91), section(0.1), crown + 2.4, 54.1, slate, { cap: true });
+  // Turn the slate courses around all eight hips. Inset the backing
+  // radially, since a vertical offset barely clears the steep pitch.
+  mass.loft(section(4.64), section(3.87), crown, crown + 2.4, slate);
+  mass.loft(section(3.87), section(0.06), crown + 2.4, 54.1, slate, { cap: true });
+  shingleHip(shingles, section(4.68), section(3.91), crown, crown + 2.4);
+  shingleHip(shingles, section(3.91), section(0.1), crown + 2.4, 54.1);
   for (const [u, v] of section(3.91)) {
     mass.loft(rect(u, v, 0.075, 0.075), rect(x, z, 0.06, 0.06), crown + 2.4, 54.32, cornice);
   }
@@ -576,17 +616,25 @@ function recessedNave(mass, ring) {
 }
 
 function naveLight(mass, bricks, f) {
-  const { band, rect, point, length: w } = f;
+  const { point, length: w } = f;
   const x = w / 2, r = Math.min(1.05, w * 0.34);
-  const sill = 3.48, spring = 10.65, peak = spring + 1.54 * r;
+  const sill = 3.48, spring = 10.65;
   const back = face(mass, point(0, -reveal), point(w, -reveal));
   opening(mass, back, x, r, sill, spring);
+  lancetSurround(mass, bricks, f, r, 0, sill, spring, eaves);
+}
+
+// The nave and belfry share the same splayed stonework. The insert
+// behind it is either a mullioned window or an open bank of blades.
+function lancetSurround(mass, bricks, f, r, bottom, sill, spring, top, offset = 0) {
+  const { band, rect, point, length: w } = f;
+  const x = w / 2, peak = spring + 1.54 * r;
   const ashlar = (l, u, lo, hi) => {
     band(l, u, lo, hi, 0, stone, -reveal);
-    brickFace(bricks, point(l), point(u), hi, stone, lo, { ...courses, offset: l, rise: lo });
+    brickFace(bricks, point(l), point(u), hi, stone, lo, { ...courses, offset: offset + l, rise: lo });
   };
-  ashlar(0, w, 0, sill);
-  ashlar(0, w, peak, eaves);
+  ashlar(0, w, bottom, sill);
+  ashlar(0, w, peak, top);
   const foot = r + 0.105;
   mass.loft(rect(x - foot, x + foot, 0.16, -reveal), rect(x - foot, x + foot, -0.24, -reveal),
     sill - 0.18, sill + 0.018, precast, { cap: true });
@@ -683,5 +731,5 @@ export function addFreemason(mass, bricks, { ring }, shingles) {
   }
   opening(mass, face(mass, ring[0], ring[1]), 2.87, 0.89, 0.08, 3.17, true);
   parish(mass, ring, shingles);
-  steeple(mass, bricks, ring);
+  steeple(mass, bricks, ring, shingles);
 }
