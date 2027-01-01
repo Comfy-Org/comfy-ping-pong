@@ -1,6 +1,8 @@
 import { FRONTAGE } from '../materials.js';
 import { adamsShop, paintedShop, displayInset, shopCuts } from './GranbyCollege.js';
-import { roofSheets } from './parts.js';
+import { sidewalkCurb } from '../PlazaApproach.js';
+import { courtBays, roofLight } from './Tazewell.js';
+import { brickPanel, roofSheets } from './parts.js';
 import { around, face, brickFace, lights, sash, canopy, windowBay } from './StreetFront.js';
 import { bar, doors, fanlight, roundel } from './NorthTrim.js';
 
@@ -153,7 +155,6 @@ const row = new Map([
   [408624588, { front: 3, deck: 12.36, tone: clay, draw: collegeCorner }],
   [adamsShop.id, { shop: adamsShop, front: adamsShop.front, deck: 13.43, tone: red, draw: adams }],
   [paintedShop.id, { shop: paintedShop, front: paintedShop.front, deck: 12.66, tone: red, draw: paintedFront }],
-  [408624589, { front: 0, deck: 13.22, tone: red, draw: brickEmporium }],
 ]);
 
 function display(glass, f, l, r, trim, entry) {
@@ -306,38 +307,150 @@ function paintedFront(mass, bricks, glass, f) {
   f.band(0, w, 13.14, 13.34, 0.54, lintel, -0.66);
 }
 
-// Paired fields of patterned brick above four groups of lights. The
-// long sill at the mezzanine and the dentil cornice span the whole lot.
-function brickEmporium(mass, bricks, glass, f) {
-  const w = f.length, pitch = w / 4;
-  const frame = FRONTAGE.tires;
-  f.band(0, w, 0, 4.68, 0.025, lintel);
-  brickFace(bricks, f.point(0), f.point(w), 13.22, red, 4.68);
-  for (let i = 0; i < 4; i++) {
-    const l = i * pitch + 0.29, r = l + pitch - 0.58;
-    display(glass, f, l, r, frame, true);
-    lights(glass, f, l, r, 3.61, 4.58, 5, frame, i);
-    f.panel(l, r, 4.14, 4.19, frame, 0.092);
-    for (const y of [6.08, 9.39]) {
-      f.panel(l - 0.1, r + 0.1, y - 0.1, y + 2.47, recess, 0.033);
-      lights(glass, f, l, r, y, y + 2.37, 4, bronze, i);
-      f.band(l, r, y + 2.37, y + 2.49, 0.15, clay);
+// The rear lane runs between the long wall and the parking deck.
+// Set the two loading bays back from the lane, dropping the stone
+// curb to a flush apron at each pair of doors.
+function emporiumCourt(mass, bricks, decks, glass, ring, lane, top) {
+  const { point, length: w, band } = lane;
+  const rear = [point(0), point(w)];
+  for (const [a, b] of [[ring[1], rear[0]], [rear[1], ring[4]], [ring[4], ring[0]]]) {
+    const wall = face(mass, a, b);
+    brickFace(bricks, a, b, top, red);
+    wall.band(0, wall.length, top, top + 0.26, 0.025, cornice, -0.26);
+  }
+  brickFace(bricks, ...rear, 3.53, brown);
+  for (const a of [0, w / 2]) {
+    const end = a + w / 2, door = (a + end) / 2;
+    const wall = face(mass, point(a), point(end));
+    courtBays(mass, bricks, glass, wall, top, { bays: 3, loading: true, tone: red });
+    band(a, end, 0, 0.022, 1.54, roofs[2]);
+    band(door - 1.54, door + 1.54, 0.022, 0.032, 1.76, precast, 0.24);
+    for (const [l, r] of [[a, door - 1.54], [door + 1.54, end]]) {
+      const edge = [l, r].map(x => d => point(x, 1.54 + d));
+      sidewalkCurb(mass, edge, 0.22, l !== w / 2, r !== w / 2);
+      for (let j = 1; j < 3; j++) {
+        const x = l + (r - l) * j / 3;
+        band(x - 0.012, x + 0.012, 0.022, 0.024, 1.54, slate);
+      }
     }
   }
-  for (let i = 0; i <= 4; i++) {
-    const x = Math.min(w - 0.22, Math.max(0.22, i * pitch));
-    f.band(x - 0.2, x + 0.2, 0, 4.65, 0.16, precast);
-    f.panel(x - 0.14, x + 0.14, 0.19, 3.83, red, 0.178);
-    for (const d of [-0.21, 0.21]) f.panel(x + d - 0.03, x + d + 0.03, 6, 11.89, precast, 0.047);
+  roofSheets(decks, [ring[0], ring[1], ...rear, ring[4]], top + 0.034, 0);
+  // Low paired roof lights leave the party walls and street parapet clear.
+  for (const d of [-6, -15]) {
+    const axis = face(mass, point(0, d), point(w, d));
+    for (const x of [w / 4, w * 0.75]) roofLight(mass, axis, x, top);
   }
-  f.band(0, w, 4.58, 4.8, 0.26, lintel);
+}
+
+// Four displays flank a narrower stair entrance. In the exterior
+// photographs the cream piers have fired-clay panels and round bosses.
+// Divide the transoms into three frames, each with six small lights.
+function emporiumShops(mass, glass, f) {
+  const { length: w, band, point } = f;
+  const frame = FRONTAGE.tires, tile = FRONTAGE.awnings[3];
+  const pitch = (w - 2.64) / 4;
+  const piers = [0.24, 0.24 + pitch, w / 2 - 1.08, w / 2 + 1.08, w - 0.24 - pitch, w - 0.24];
+  for (const x of piers) {
+    band(x - 0.24, x + 0.24, 0, 4.62, 0.13, lintel, -0.91);
+    band(x - 0.24, x + 0.24, 0, 0.24, 0.16, cornice, 0.12);
+    f.panel(x - 0.176, x + 0.176, 0.33, 3.53, tile, 0.152);
+    roundel(mass, f, x, 4.09, 0.166, 0.186, tile, 8);
+  }
+  for (let j = 0; j < piers.length - 1; j++) {
+    const l = piers[j] + 0.24, r = piers[j + 1] - 0.24, x = (l + r) / 2;
+    const stair = j === 2, inset = stair ? 0.9 : 0.26;
+    const bay = face(mass, point(l, -inset), point(r, -inset));
+    if (stair) {
+      lights(glass, bay, 0, r - l, 0, 3.58, 2, frame);
+      doors(bay, (r - l) / 2, (r - l) / 2 - 0.07, frame);
+    } else {
+      band(l, r, 0, 2.76, -inset, frame, -0.91);
+      display(glass, bay, 0, r - l, frame, true);
+      band(l, r, 2.74, 3.61, -0.07, frame, -0.91);
+      f.panel(l + 0.084, r - 0.084, 2.82, 3.52, lintel, -0.05);
+    }
+    band(l, r, 0, 0.025, 0.14, precast, -inset);
+    band(l, r, 3.61, 4.62, -0.14, frame, -0.91);
+    const rail = face(mass, point(l, -0.14), point(r, -0.14));
+    const frames = stair ? 1 : 3, span = (r - l) / frames;
+    for (let k = 0; k < frames; k++) {
+      const a = k * span, b = a + span;
+      lights(glass, rail, a + 0.036, b - 0.036, 3.63, 4.59, 3, frame, j);
+      rail.panel(a, b, 4.08, 4.13, frame, 0.084);
+    }
+    if (j !== 3) continue;
+    // The short fabric hood has a curved top and a straight valance.
+    const y = i => 2.84 + 0.94 * Math.sin(i * Math.PI / 20);
+    const arch = i => {
+      const half = Math.max(0.006, 1.27 * Math.cos(i * Math.PI / 20));
+      return f.rect(x - half, x + half, 1.04, -0.07);
+    };
+    band(x - 1.27, x + 1.27, 2.64, 2.84, 1.04, slate, -0.07);
+    band(x - 1.27, x + 1.27, 2.65, 2.678, 1.06, cornice, 1.035);
+    for (let i = 0; i < 10; i++) {
+      mass.loft(arch(i), arch(i + 1), y(i), y(i + 1), slate, { cap: i === 9 });
+    }
+  }
+}
+
+// Diagonal face brick in the two long panels below the dentils. Turn
+// the bond on the panel itself, keeping the horizontal stone surround.
+function diagonalBond(bricks, f, l, r) {
+  const panel = brickPanel(r - l, 0.84, red);
+  const { position, uv } = panel.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const a = position.getX(i), b = position.getY(i);
+    uv.setXY(i, (a + b) * Math.SQRT1_2 / 1.76, (b - a) * Math.SQRT1_2 / 0.88);
+  }
+  const [x, z] = f.point((l + r) / 2, 0.098);
+  const [a, b] = f.point(l), [u, v] = f.point(r);
+  bricks.add(panel, x, 12.98, z, Math.atan2(v - b, a - u));
+}
+
+// Keep both masonry returns on the mapped lot. Set the backing wall
+// behind the glass, then bring the brickwork out between the lights.
+function brickEmporium(mass, bricks, glass, decks, ring) {
+  const f = face(mass, ring[0], ring[1]), w = f.length, pitch = w / 4;
+  const top = 13.22;
+  const rear = face(mass, ring[2], ring[3]);
+  const lane = face(mass, rear.point(0, -0.28), rear.point(rear.length, -0.28));
+  const shell = depth => [f.point(0, -depth), f.point(w, -depth), lane.point(0), lane.point(lane.length), ring[4]];
+  mass.block(shell(0.91), { top: 4.62, tone: recess, edges: false });
+  mass.block(shell(0.36), { base: 4.62, top, tone: red, roof: roofs[1], soffit: true, edges: false });
+  emporiumShops(mass, glass, f);
+  const back = face(mass, f.point(0, -0.36), f.point(w, -0.36));
+  const facing = (a, b, y, h) => {
+    f.band(a, b, y, h, 0, red, -0.36);
+    brickFace(bricks, f.point(a), f.point(b), h, red, y, { offset: w - b, rise: y });
+  };
+  for (let i = 0; i < 4; i++) {
+    const l = i * pitch + 0.35, r = (i + 1) * pitch - 0.35;
+    facing(i ? i * pitch - 0.35 : 0, l, 4.62, top);
+    if (i === 3) facing(r, w, 4.62, top);
+    let base = 4.62;
+    for (const y of [6.08, 9.39]) {
+      facing(l, r, base, y);
+      lights(glass, back, l, r, y, y + 2.37, 4, bronze, i);
+      for (let k = 1; k <= 3; k++) {
+        const x = l + k * (r - l) / 4;
+        back.band(x - 0.068, x + 0.068, y, y + 2.37, 0.15, bronze, 0.046);
+      }
+      f.band(l - 0.05, r + 0.05, y - 0.092, y, 0.13, precast, -0.36);
+      f.band(l, r, y + 2.37, y + 2.49, 0.075, clay, -0.36);
+      base = y + 2.49;
+    }
+    facing(l, r, base, top);
+    for (const x of [l - 0.1, r + 0.1]) f.panel(x - 0.026, x + 0.026, 6, 11.89, precast, 0.047);
+  }
+  emporiumCourt(mass, bricks, decks, glass, ring, lane, top);
+  f.band(0, w, 4.58, 4.8, 0.26, lintel, -0.36);
   f.band(0, w, 5.83, 6.08, 0.43, precast);
   for (const y of [5.12, 8.7, 9.15, 11.87, 12.27]) f.band(0, w, y, y + 0.072, 0.12, precast);
   f.band(0, w, 13.21, 13.7, 0.012, red, -0.43);
   for (const x of [0, w / 2]) {
     const l = x + 0.55, r = x + w / 2 - 0.55;
     f.band(l, r, 12.46, 13.51, 0.084, clay);
-    brickFace(bricks, f.point(l + 0.13, 0.08), f.point(r - 0.13, 0.08), 13.4, brown, 12.56, { scale: 0.72 });
+    diagonalBond(bricks, f, l + 0.13, r - 0.13);
   }
   for (const x of [0.24, w / 2, w - 0.24]) {
     mass.loft(f.rect(x - 0.15, x + 0.15, 0.19, 0), f.rect(x - 0.23, x + 0.23, 0.72, 0),
@@ -414,6 +527,10 @@ export function granbyTazewell(mass, bricks, decks, { id, ring }, glass) {
   }
   if (id === 408624576) {
     merchantRow(mass, bricks, decks, ring, glass);
+    return true;
+  }
+  if (id === 408624589) {
+    brickEmporium(mass, bricks, glass, decks, ring);
     return true;
   }
   if (row.has(id)) {

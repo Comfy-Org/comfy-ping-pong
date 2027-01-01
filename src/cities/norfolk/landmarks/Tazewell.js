@@ -186,7 +186,7 @@ export function courtBays(mass, bricks, glass, f, top, { bays, floors = 2, loadi
 
 // Low wired-glass roof lights over the narrow lots on either side
 // of the court. The glazing and metal ribs share the ridge line.
-function roofLight(mass, { rect, band }, x, top) {
+export function roofLight(mass, { rect, band }, x, top) {
   band(x - 1.86, x + 1.86, top, top + 0.32, -3.13, t.recess, -5.61);
   const strip = (a, b, y, tone) => mass.loft(rect(a, b, -3.17, -5.57), rect(a, b, -4.32, -4.42),
     top + 0.32, top + y, tone, { cap: true });
