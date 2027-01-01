@@ -59,18 +59,20 @@ const loadDowntown = () => import('./DowntownLandmarks.js');
 // Prefetch the rows with the sidewalks. Install them after the podium,
 // still culling the shadow list independently of the camera.
 const streetRows = { load: loadRoads, cullInstances: 'separate' };
-// Scored walks go straight to wide corner reuse at 12 m, back at 4 m.
+// Walks and low hardware go straight to wide corner reuse at 12 m, back at 4 m.
 const walkLOD = { ...rimLOD, farAt: rimLOD.midAt };
 // Seat and sidewalk rows use the walk cuts, with a final step at 20 m
 // (back to far at 12 m). Castings stop at their last distinct index.
-const lowFittings = { ...streetRows, instanceLOD: { ...walkLOD, distantAt: 16, filter: castingLimit } };
+const fittingTiers = { ...walkLOD, distantAt: 16 };
+const lowFittings = { ...streetRows, instanceLOD: { ...fittingTiers, filter: castingLimit } };
 
-const lowHardware = { ...rimLOD, farAt: 16 };
-const lowTiers = { ...lowHardware, distantAt: 32, distantReturnHysteresis: 8 };
 // Measure to the closest visible crown, including its height. Share the
 // islands' 12/20/36 m outward and 24/12/4 m return cuts. Indexed trunks
 // and shoots skip remapping unless the builder requests a specific tier.
-const plantingLOD = { ...lowTiers, filter: mesh => mesh.userData.lodLimit ?? !mesh.geometry.index };
+const plantingLOD = {
+  ...rimLOD, farAt: 16, distantAt: 32, distantReturnHysteresis: 8,
+  filter: mesh => mesh.userData.lodLimit ?? !mesh.geometry.index,
+};
 const avenueTrees = { ...streetRows, instanceLOD: plantingLOD };
 
 // All ground layers share one paint order. CityChunks
@@ -461,7 +463,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'monticello-platform', load: loadRoads,
       bounds: chunkBounds(-87, -81, 201, 266, -2, 1.3),
       cullInstances: 'separate',
-      instanceLOD: { ...lowHardware, filter: mesh => !mesh.instanceColor },
+      instanceLOD: { ...walkLOD, filter: mesh => !mesh.instanceColor },
       build: ({ monticelloMedian, stationAprons }, { avenues, tracks, kerbs, roadway, shrubs }) => {
         const { boarding, screens, ...sites } =
           monticelloMedian(plan.roads, avenues, tracks, kerbs, roadway, mass, shadows, shrubs);
@@ -541,19 +543,16 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'parking-wheels',
       bounds: chunkBounds(-620, 620, -620, 620, STREET - 0.01, STREET + 0.65),
-      // Near and mid are identical. Reuse the far index at 20 m,
-      // holding it down to 12 m on the way back into a bay.
-      ...streetRows, instanceLOD: lowHardware,
+      ...streetRows, instanceLOD: walkLOD,
       build: ({ parkInLots }, bays) => ({
         group: bays.length ? parkInLots(mass, bays, shadows, street.colliders) : new Group(),
       }),
     },
     // The four pedestrian heads share all matching corners at far.
-    // Use the curb hardware's 20 m outward and 12 m return thresholds.
     {
       id: 'pedestrian-signals',
       bounds: chunkBounds(171, 217, 67, 113, STREET - 0.1, STREET + 3.1),
-      ...streetRows, instanceLOD: lowHardware,
+      ...streetRows, instanceLOD: walkLOD,
       build: module => ({ group: junction(module).heads }),
     },
     {
@@ -661,7 +660,7 @@ export function streetChunks(street, shadows, benches, mass) {
       bounds: chunkBounds(-440, -70, 930, 1080, -2, 4),
       // Only the pendants benefit from remapping. Seats and globes
       // already share all reusable vertices at every distance.
-      ...streetRows, instanceLOD: { ...lowTiers, filter: mesh => mesh === parkHardware },
+      ...streetRows, instanceLOD: { ...fittingTiers, filter: mesh => mesh === parkHardware },
       build: ({ parkFurniture, waterfront }) => {
         const site = parkSite();
         parkHardware = parkFurniture(site, waterfront);
@@ -831,7 +830,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'lamps-downtown',
       bounds: chunkBounds(-175, -5, 285, 405, -2, 3),
       ...streetRows,
-      instanceLOD: { ...lowHardware, filter: lampHardware },
+      instanceLOD: { ...walkLOD, filter: lampHardware },
       build: ({ buildWatersideLamps }) => {
         const result = buildWatersideLamps(shadows);
         street.colliders.push(...result.colliders);
@@ -893,7 +892,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'wells-saint-pauls', ...streetRows,
       bounds: chunkBounds(-85, 420, -420, 420, STREET - 0.1, STREET + 1.2),
-      instanceLOD: lowHardware,
+      instanceLOD: walkLOD,
       build: ({ boulevardWells }, sites) => treeRow('Saint Pauls paved wells', sites, boulevardWells),
     },
     // Seal the shared gradients after the last tree row adds its discs.

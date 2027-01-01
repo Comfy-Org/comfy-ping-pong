@@ -155,11 +155,13 @@ export async function installBuildings(ground, mass, shadows, parkingBays, distr
     } else if (nearby) addFrontage(mass, b, granby);
   }
   // Finish the shared surfaces in paint order after the last block.
-  await chunks.preloadId('transit-canopies', transitPanels);
-  await chunks.preloadId('roof-decks', roofDecks);
-  await chunks.preloadId('downtown-masonry', streetBrick);
-  await chunks.preloadId('monticello-limestone', limestone);
-  await chunks.preloadId('warehouse-masonry', washedBrick);
+  await chunks.preloadLayers([
+    ['transit-canopies', transitPanels],
+    ['roof-decks', roofDecks],
+    ['downtown-masonry', streetBrick],
+    ['monticello-limestone', limestone],
+    ['warehouse-masonry', washedBrick],
+  ]);
   const towers = await chunks.preloadId('tower-glass', towerPanes);
   ground._towerGlass = towers.glass;
   const shops = await chunks.preloadId('granby-fronts', granby);

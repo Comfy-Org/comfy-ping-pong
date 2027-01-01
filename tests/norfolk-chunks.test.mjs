@@ -728,8 +728,9 @@ test('Monticello stages warehouse and limestone batches and trims them by facade
   }
   downtown.customHouse(mass, building(downtown.customHouseId).ring, limestone, panes);
   assert.equal(street.group.children.length, 0);
-  const walls = (await chunks.preloadId(stone, limestone)).group;
-  const wash = (await chunks.preloadId(warehouse, washed)).group;
+  // One ordered stage spans both the downtown and street downloads.
+  await chunks.preloadLayers([[stone, limestone], [warehouse, washed]]);
+  const walls = chunks.get(stone).group, wash = chunks.get(warehouse).group;
   assert.deepEqual(street.group.children, [walls, wash]);
   for (const id of chunks.chunks.keys()) {
     if (id !== warehouse && id !== stone) chunks.chunks.delete(id);
@@ -1925,7 +1926,7 @@ test('surface cars share the parking download and keep wheel detail across camer
 
   const lot = ({ x, z }) => new Box3(new Vector3(x - 3, -2, z - 3), new Vector3(x + 3, 1, z + 3));
   const west = lot(bays[0]), east = lot(bays[1]);
-  for (const [height, expected] of [[0, near], [19, near], [21, far], [13, far], [11, near]]) {
+  for (const [height, expected] of fittingSteps(near, far)) {
     chunks.update({ ...bays[0], y: wheels.boundingBox.max.y + height }, west);
     assert.equal(wheels.count, 4);
     assert.ok(wheels.geometry === expected, `wheel tier at ${height} m`);
@@ -2330,10 +2331,7 @@ test('lamp globes and Town Point mesh seats skip only identical LOD tiers', asyn
   const pole = new Matrix4();
   iron.getMatrixAt(0, pole);
   const { x, z } = new Vector3().setFromMatrixPosition(pole);
-  for (const [offset, tier] of [
-    [0, near], [11, near], [13, mid], [19, mid], [21, far], [35, far], [37, distant],
-    [25, distant], [23, far], [13, far], [11, mid], [5, mid], [3, near],
-  ]) {
+  for (const [offset, tier] of fittingSteps(near, far, distant)) {
     chunks.update({ x, y: view.max.y + offset, z }, view);
     assert.ok(iron.geometry === tier, `lamp tier at ${offset} m`);
   }
@@ -2597,7 +2595,7 @@ test('Monticello culls the track, overhead, platform and two stations’ windbre
   const edges = result.group.getObjectByName('Monticello tactile edges');
   const [near, , far] = levelsThrough(originals.get(edges), 2);
   const view = new Box3().setFromObject(edges);
-  for (const [offset, expected] of [[0, near], [19, near], [21, far], [13, far], [11, near]]) {
+  for (const [offset, expected] of fittingSteps(near, far)) {
     chunks.update({ x: view.max.x + offset, z: 235 }, view);
     assert.equal(edges.visible, true);
     assert.equal(edges.geometry, expected);
@@ -2669,20 +2667,21 @@ test('waterfront castings hold compact indices across small reversals and cull t
     const { group } = await chunks.preloadId(id);
     const { box } = isolateChunk(chunks, id);
     const [row, bands] = group.children;
-    const [near, mid] = levelsThrough(row.geometry, 1);
+    const [near, mid, far] = levelsThrough(row.geometry, 2);
     assert.ok(mid.index.count < near.index.count);
+    const compact = id === 'town-point-furniture' ? far : mid;
     const matrix = new Matrix4();
     row.getMatrixAt(0, matrix);
     const { x, z } = new Vector3().setFromMatrixPosition(matrix);
     const top = near.boundingBox.max.y + matrix.elements[13];
-    const cuts = [[1, near], [11, near], [13, mid], [5, mid], [3, near]];
+    const cuts = [[1, near], [11, near], [13, compact], [5, compact], [3, near]];
     for (const [height, expected] of cuts) {
       chunks.update({ x, y: top + height, z }, box);
       assert.equal(row.geometry, expected, id);
     }
     if (id === 'lamps-downtown') {
       const [original, , far] = levelsThrough(bands.geometry, 2);
-      for (const [height, expected] of [[19, original], [21, far], [13, far], [11, original]]) {
+      for (const [height, expected] of fittingSteps(original, far)) {
         chunks.update({ x, y: top + height, z }, box);
         assert.equal(bands.geometry, expected);
       }
@@ -2790,7 +2789,7 @@ test('staged traffic signals keep pedestrian LOD margins and all three indexed l
   assert.ok(chunks.chunks.get('pedestrian-signals').separate);
   const [near, , far] = levelsThrough(heads.geometry, 2);
   const view = new Box3(new Vector3(171, -2, 81), new Vector3(173, 2, 83));
-  for (const [offset, expected] of [[0, near], [19, near], [22, far], [13, far], [11, near]]) {
+  for (const [offset, expected] of fittingSteps(near, far)) {
     chunks.update({ x: 172 + offset, z: 82 }, view);
     assert.equal(heads.count, 1);
     assert.equal(heads.geometry, expected);
@@ -3340,10 +3339,7 @@ test('packed tree wells compact collapsed faces and reuse rim seams across zoom 
     assert.ok(attr.array.every((v, i) => v === expanded.attributes[name].array[i]), name);
   }
   const top = new Box3().setFromObject(well).max.y;
-  for (const [height, expected] of [
-    [0, near], [11, near], [13, mid], [19, mid], [21, far],
-    [13, far], [11, mid], [5, mid], [3, near],
-  ]) {
+  for (const [height, expected] of fittingSteps(near, far)) {
     chunks.update({ x: 130, y: top + height, z: 0 }, box);
     assert.ok(well.geometry === expected, `well tier at ${height} m`);
   }
