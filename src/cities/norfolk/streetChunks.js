@@ -133,15 +133,18 @@ function surveySurface(areas) {
   return flat;
 }
 
-// Combine consecutive solid ground layers in paint order. Add the
-// colors before indexing so coincident corners keep their own tint.
-function paintedPair(street, name, first, base, second, overlay) {
-  const flat = Flat.join(first, second);
+// Combine solid ground layers in paint order. Add the colors before
+// indexing so coincident corners keep their own tint.
+function paintedGround(street, name, ...layers) {
+  const flat = new Flat();
+  flat.at = [].concat(...layers.map(([layer]) => layer.at));
   const group = groundMesh(street, flat, groundPaint(), name);
   if (flat.empty) return { group };
   const colors = new Float32Array(flat.at.length);
-  for (let i = 0; i < colors.length; i += 3) {
-    (i < first.at.length ? base : overlay).color.toArray(colors, i);
+  let offset = 0;
+  for (const [layer, material] of layers) {
+    const end = offset + layer.at.length;
+    for (; offset < end; offset += 3) material.color.toArray(colors, offset);
   }
   group.geometry.setAttribute('color', new BufferAttribute(colors, 3));
   return { group: packSurface(group) };
@@ -281,8 +284,8 @@ export function streetChunks(street, shadows, benches, mass) {
   const dense = { ...denseFittings, load: loadRoads };
   // Low sidewalk hardware shares the well rim cuts. Hold the last tier
   // down to 24 m on approach, respecting each casting's reuse limit.
-  const lowFittings = filteredProps(dense, sidewalkProps.instanceLOD.filter,
-    { ...rimLOD, farAt: 16, distantAt: 32, distantReturnHysteresis: 8 });
+  const lowTiers = { ...rimLOD, farAt: 16, distantAt: 32, distantReturnHysteresis: 8 };
+  const lowFittings = filteredProps(dense, sidewalkProps.instanceLOD.filter, lowTiers);
   // Mapped outlines can build their own layer at installation. The other
   // layers take the accumulated paint from their street or plaza builder.
   const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds,
@@ -408,7 +411,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'street-asphalt', load: loadRoads, bounds: { ...roadBounds, minY: STREET, maxY: STREET },
       cameraOnly: true, cullRanges: 'compact', rangeSize: meshTriangleRanges(6, 24, { splitDisconnected: true }),
-      build: (_, { kerbs, roadway }) => paintedPair(street, 'streets', kerbs, kerb(), roadway, asphalt()),
+      build: (_, { kerbs, roadway }) => paintedGround(street, 'streets', [kerbs, kerb()], [roadway, asphalt()]),
     },
     // The scored slabs have distinct face normals. Reuse exact corners
     // within each visible stretch and release the far tier below 68 m.
@@ -421,7 +424,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'lane-lines', load: loadRoads,
       bounds: chunkBounds(-608, 553, -613, 1060, STREET, STREET),
       cameraOnly: true, cullRanges: 'compact', rangeSize: meshTriangleRanges(2, 6),
-      build: (_, { yellow: dividers, white }) => paintedPair(street, 'Lane lines', dividers, yellow(), white, paint()),
+      build: (_, { yellow: dividers, white }) => paintedGround(street, 'Lane lines', [dividers, yellow()], [white, paint()]),
     },
     // Flat walks have uniform normals and world-aligned UVs. Pack
     // across range boundaries once so tight cuts still share corners.
@@ -453,21 +456,20 @@ export function streetChunks(street, shadows, benches, mass) {
     roadLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
       chunkBounds(-593, 256, 89, 600, STREET - 0.01),
       westRanges),
-    // Only the land backdrop spans the horizon. Keep the eastern water
-    // separate from the solid ground colors.
-    courtLayer('map-ground', 'land', land, 1,
-      chunkBounds(-far, far, -far, far),
-      { radius: 3 * far, areas: () => [{ ring: [[-far, -far], [far, -far], [far, far], [-far, far]] }] }),
+    // The surveyed lawns, parks and lots miss the eastern water, and
+    // no lot crosses the Green. Keep these solid layers in one draw
+    // while clipping each face independently of the land backdrop.
+    {
+      id: 'map-ground', load: loadDowntown, bounds: chunkBounds(-far, far, -far, far, STREET, STREET),
+      cameraOnly: true, cullRanges: 'compact', rangeSize: 1,
+      build: ({ GREEN }) => paintedGround(street, 'land',
+        [new Flat().shape([[-far, -far], [far, -far], [far, far], [-far, far]]), land()],
+        [surveySurface(mapped('grass', GREEN)), lawn()],
+        [surveySurface(mapped('park', GREEN)), park()],
+        [surveySurface(mapped('parking', GREEN)), lot()]),
+    },
     courtLayer('map-water', 'water', water, 1,
       chunkBounds(551, 776, 136, 194), { ...faceRanges, areas: ({ GREEN }) => mapped('water', GREEN) }),
-    // Young Terrace and Freemason share one draw. Keep the original
-    // lawn-then-park order and clip each survey triangle independently.
-    {
-      id: 'map-greens', load: loadDowntown, bounds: chunkBounds(-488, 345, -450, 712, STREET, STREET),
-      cameraOnly: true, cullRanges: 'compact', rangeSize: 1,
-      build: ({ GREEN }) => paintedPair(street, 'Lawns and parks',
-        surveySurface(mapped('grass', GREEN)), lawn(), surveySurface(mapped('park', GREEN)), park()),
-    },
     // The small lawn can share its exact corners once at every distance.
     courtLayer('green-turf', 'MacArthur Green', plazaTurf, 96,
       chunkBounds(-71, 11, 283, 372),
@@ -562,29 +564,25 @@ export function streetChunks(street, shadows, benches, mass) {
       ...dense,
       build: ({ buildStationSeats }, sites) => ({ group: buildStationSeats(sites) }),
     },
-    // The surveyed lots extend beyond the fitted rows. Clip the long
-    // diagonal faces individually, sharing their corners at every distance.
-    roadLayer('parking-areas', 'car parks', lot, 1,
-      chunkBounds(-627, 806, -699, 946),
-      { ...faceRanges, areas: () => plan.areas.filter(a => a.kind === 'parking') }),
     // Each textured bay reuses both diagonal corners even up close.
     // Pack once and cull whole bays independently of the hardware.
     {
       id: 'parking-fittings', load: loadRoads,
       bounds: chunkBounds(-620, 620, -620, 620, STREET - 0.1, STREET + 7.5),
       cameraOnly: true, cullRanges: 'compact', rangeSize: 2,
-      instanceLOD: plantingLOD,
+      // The planted islands are curb height. Keep their own filter so
+      // fully indexed lamps and wheel stops skip all remaps.
+      instanceLOD: { ...lowTiers, filter: plantingLOD.filter },
       build: ({ surfaceLots, paintBays }, { avenues, ...surfaces }) => {
         const { paving, fittings } = surfaceLots(plan, avenues, { ...surfaces, mass, shadows, colliders: street.colliders });
         if (!paving.empty) fittings.add(packSurface(groundMesh(street, paving, bayAsphalt(paintBays), 'Parking asphalt')));
         return { group: fittings };
       },
     },
-    // Keep both ends of a bay stripe together. Use the closer slab
-    // tiers and cap dense markings at six pairs of triangles per run.
+    // Share corners across the stripes before clipping individual
+    // triangles, including diagonal markings at the end of each row.
     roadLayer('parking-stripes', 'Parking bays', parkingStripe, 1,
-      chunkBounds(-620, 620, -620, 620),
-      { ...brickRanges, radius: 8 }),
+      chunkBounds(-620, 620, -620, 620), faceRanges),
     // Load with the lot fittings, but build after the facades so parked
     // bodies and contact shadows stay in order. The indexed wheel still
     // shares more corners at far. Distant would repeat the same indices.
