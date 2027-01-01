@@ -94,6 +94,31 @@ test('routes share exact positions while retaining separate distances across cli
   assert.notEqual(decoded.shapes['route-0'][0][0], decoded.shapes['route-1'][0][0]);
 });
 
+test('packed coordinates reset relative references across clips, reversals and repeated stops', () => {
+  const outbound = Array.from({ length: 64 }, (_, i) => [i / 10, -(i + 1) / 10, i + 1]);
+  const inbound = outbound.slice().reverse().map(([x, z], i) => [x, z, 100 + i]);
+  const shapes = {
+    loop: [outbound, [], inbound],
+    other: [[outbound[9], outbound[9], outbound[1], outbound[63]]],
+  };
+  const data = { shapes, trips: { run: [0, 0, 60, 60] } };
+  const source = JSON.stringify(data);
+  const packed = JSON.parse(plugin.transform(source, file));
+  const [points, routes] = packed.shapes;
+  assert.equal(typeof points, 'string');
+  assert.deepEqual(routes[0][1][2][0].slice(0, 3), [63, -1, -1]);
+  assert.deepEqual(routes[1][1][0][0], [9, 0, -8, 62]);
+  const decoded = unpackTimetable(packed);
+  assert.deepEqual(decoded, data);
+  assert.notEqual(decoded.shapes.other[0][0], decoded.shapes.other[0][1]);
+
+  // The existing point table wins a tie, even for exact decimetre paths.
+  const tie = cityTimetables(text => Array.isArray(JSON.parse(text).shapes) ? 1 : 2);
+  const absolute = JSON.parse(tie.transform(source, file));
+  assert.ok(Array.isArray(absolute.shapes[0]));
+  assert.deepEqual(unpackTimetable(absolute), data);
+});
+
 test('unsupported or larger shape columns leave route data intact while trips still pack', () => {
   const trips = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [i, [0, 0, i, i + 2]]));
   // A tiny valid line would grow. For the unsupported points, include
