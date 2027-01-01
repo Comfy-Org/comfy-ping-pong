@@ -411,8 +411,11 @@ function marineRails({ iron, brass, edge }, steel) {
   for (const { y, radius, tie } of marineRods) {
     parts.push([span(radius, y, 8), steel]);
     if (tie) {
-      const collar = lathe([[0, -0.025], [0.021, -0.025], [0.026, -0.019],
-        [0.026, 0.019], [0.021, 0.025], [0, 0.025]], 10);
+      // Bore both ends just inside the flats of the octagonal rod.
+      // Turning the profile to the axis would collapse the end triangles.
+      const bore = radius * Math.cos(Math.PI / 8);
+      const collar = lathe([[bore, -0.025], [0.021, -0.025], [0.026, -0.019],
+        [0.026, 0.019], [0.021, 0.025], [bore, 0.025]], 10);
       parts.push([collar.rotateZ(Math.PI / 2).translate(0, y, 0), edge]);
     }
     // Swaged sleeves alternate with the longer tension fittings at
