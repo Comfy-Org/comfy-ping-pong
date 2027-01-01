@@ -369,6 +369,8 @@ function granbyCorners(surfaces, mass, road, lotEnd) {
   }
 }
 
+const granbyBend = [-330.38, -500.25];
+
 // Measure along the successive OSM segments. The two ends of a cut
 // are independent: several drives approach the kerb on a diagonal.
 export function westBoulevard(roads, path, surfaces, mass) {
@@ -467,7 +469,7 @@ export function westBoulevard(roads, path, surfaces, mass) {
   flags(downtown, [lotEntry, corner]);
   granbyCorners(surfaces, mass, roads.get(1217201563), lotBank[0](0));
   granbyLot(surfaces, mass, edgeFrame(corner, lotEntry));
-  flags(downtown, [path(1294871612).at(-1), [-330.38, -500.25], [-337.9, -516.33]], 1.88);
+  flags(downtown, [path(1294871612).at(-1), granbyBend, [-337.9, -516.33]], 1.88);
   flags(downtown, [[-330.46, -462.05], shop[0]], 1.86);
   flags(downtown, [fork.at(-1), path(1304305178)[0]], 2.16);
   flags(downtown, [turn.at(-1), [-501.43, -299.45], path(1304305179)[0]], 2.1);
@@ -504,7 +506,8 @@ function workshopVerge({ grass, brick, shrubs, shadows }, rear, side, half, arc)
 
 export function splitDrive(surfaces, mass, roads, shops) {
   const { borders, downtown } = surfaces;
-  banks(mass, borders, [[-318.73, -484.7], [-309.68, -493.23]], roads.get(20599914).width, [1, -1], false);
+  // The opposite bank now runs from the slip lane to the Granby ramp.
+  banks(mass, borders, [[-318.73, -484.7], [-309.68, -493.23]], roads.get(20599914).width, [-1], false);
   banks(mass, borders, [[-304.06, -498.14], [-297.12, -503.28]], roads.get(1217201562).width, [-1], false);
   const [west, east] = borders.slice(-2).map(bank => bank.stations);
   const { at, length, width } = driveApron(surfaces, mass, roads.get(1456900071),
@@ -526,10 +529,76 @@ export function splitDrive(surfaces, mass, roads, shops) {
   downtown[first].startCut = cut(downtown[first], -width / 2);
 }
 
+// The walk past the displays is perpendicular to the entrance path.
+// Turn both ends back to the main flags, leaving the existing cut
+// across the drive and the full door landing in their own paving.
+function shopCourt(surfaces, mass, shop, door, through, drive) {
+  const { downtown, landings, clay, grass, borders, trees, shrubs, shadows, courtSeat } = surfaces;
+  const at = (x, d) => door.at(d, shop.x - x);
+  const half = 1.02, returnX = shop.end - 1.52;
+  for (const [side, end] of [[-1, 0.78], [1, returnX]]) {
+    flags(downtown, [at(shop.x + side * door.half, 1.57), at(end, 1.57), at(end, door.length)], 2 * half);
+  }
+
+  // Fan the last two files across to the inside of the Granby walk.
+  // Their end joints follow the two different sidewalk bearings.
+  const corner = through.at(through.length, 0), bend = edgeFrame(corner, granbyBend);
+  const start = d => at(returnX + half, 4.67 + d);
+  const finish = d => bend.point(3.38 - d, -0.94);
+  const span = edgeFrame(start(0), finish(0)).length;
+  landings.push({ length: span, width: 2.18, at(t, d) {
+    const a = start(d), b = finish(d);
+    return a.map((v, i) => v + (b[i] - v) * t / span);
+  } });
+
+  // Clip the corners of the turf, keeping the edging inside each bed.
+  // Start midway down the long side so the two dropped stones meet.
+  let id = 4074026340;
+  const bed = (l, r, near, far, sites) => {
+    const mid = (l + r) / 2;
+    const rim = [at(mid, near), at(r - 0.63, near), at(r, near + 0.63), at(r, far - 0.63),
+      at(r - 0.63, far), at(l + 0.63, far), at(l, far - 0.63), at(l, near + 0.63), at(l + 0.63, near)];
+    grass.shape(rim);
+    banks(mass, borders, [...rim, rim[0]], 0, [1]);
+    for (const x of sites) {
+      const site = at(x, (near + far) / 2);
+      turfWell(mass, shadows, site, 0.83);
+      trees.push({ at: site, id: id++, size: near < door.length ? 0.79 : 0.87, clearance: 4.64, spreading: near < door.length });
+    }
+    return rim;
+  };
+  const inner = [bed(3.26, 10.56, 3.38, 6.89, [6.46]), bed(19.62, 24.04, 3.38, 6.89, [21.88])];
+  courtSeat(mass, at(shop.end, 7.36), at(0, 7.36), shop.end - 12.46);
+  courtSeat(mass, at(0, 10.94), at(shop.end, 10.94), 17.96);
+
+  // Low planting between the trees and seats leaves the street
+  // ends of the two beds open to the crossing and driveway.
+  for (const [l, depth, count] of [[8.06, 4.57, 3], [25.27, 14.2, 5]]) {
+    for (let i = 0; i < count; i++) {
+      const [x, z] = at(l + i * 0.74, depth + 0.09 * Math.sin(2 * i));
+      const h = 0.31 + 0.05 * Math.cos(i * 2.3);
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.46, h, 0.43), x, STREET + h * 0.7, z, i);
+      shadows.disc(x, STREET, z, 0.38, 0.68, 0.63);
+    }
+  }
+
+  // The apron tapers out to the aisle on the east and the projecting
+  // end bay on Granby. Keep the seam under the two files of flags.
+  clay.shape([...drive, shop.point(0, 0), shop.point(shop.end, 0),
+    shop.point(shop.end, 1.06), shop.point(shop.end + 6.36, 1.15),
+    granbyBend, corner, through.at(0, 0)], inner);
+
+  // Leave a straight, open approach from the street to the door.
+  // The second verge narrows where the slip lane rejoins the boulevard.
+  return [bed(0.44, 12.94, 12.02, 16.11, [4.28, 10.35]),
+    bed(20.32, 33.12, 11.92, 15.17, [23.14, 30.28])];
+}
+
 // The parking aisle meets the slip lane just opposite the island.
 // Stop the asphalt at both sides of a level, four-file apron and
 // cut each approach to the brick course along its own side.
-export function slipDrive({ downtown, borders, landings, clay, crossingBed }, mass, roads, loop, west, east) {
+export function slipDrive(surfaces, mass, roads, loop, west, east) {
+  const { downtown, borders, landings, clay, crossingBed, drains, shadows } = surfaces;
   const drive = roads.get(398987465);
   const [, start, end] = drive.pts;
   const { point, length } = edgeFrame(start, end);
@@ -558,7 +627,9 @@ export function slipDrive({ downtown, borders, landings, clay, crossingBed }, ma
     const [u, v] = walk.at(0, 0);
     const along = (door[0] - u) * Math.cos(walk.turn) - (door[1] - v) * Math.sin(walk.turn);
     panels(downtown, [door, walk.at(along, -walk.half)], 2.18);
-    downtown.at(-1).endCut = 1 / Math.tan(walk.turn - downtown.at(-1).turn);
+    const run = downtown.at(-1);
+    run.endCut = 1 / Math.tan(walk.turn - run.turn);
+    return run;
   };
   const first = downtown.length, mid = (rear + toe) / 2;
   flags(downtown, [head, point(2.6, 20.6), [-282.6, -538.15], point(mid, half)]);
@@ -568,7 +639,10 @@ export function slipDrive({ downtown, borders, landings, clay, crossingBed }, ma
   flags(downtown, [point(mid, -half), loop[2]]);
   const through = downtown.at(-1);
   through.startCut = Math.tan(through.turn - turn + Math.PI / 2);
-  branch(west, through);
+  const door = branch(west, through);
+  const beds = shopCourt(surfaces, mass, west, door, through,
+    [point(rear, -half), aisle.point(aisle.length - 8.14, -half)]);
+  const crossing = landings.find(l => l.crossing === 1294871612);
 
   for (const side of [1, -1]) {
     // The slip lane changes direction just inside the western turn.
@@ -589,11 +663,23 @@ export function slipDrive({ downtown, borders, landings, clay, crossingBed }, ma
     const tail = bank(edge.length);
     const curb = [point(toe, side * half), ...arc, tail];
     if (side > 0) curb.push(point(5.91, 34.34), ramp.at(ramp.length, -ramp.width / 2 - 0.36));
-    else curb.push(point(9.08, -29.02));
+    else curb.push(point(9.08, -29.02), crossing.at(crossing.length, crossing.width / 2 + 0.48));
     banks(mass, borders, curb, 0, [side]);
     const { stations } = borders.at(-1);
     for (let i = 1; i < stations.length; i++) {
-      forkPans(mass, stations[i - 1], stations[i], side, []);
+      const inlets = [];
+      // Centre the sockets between the return and the crossing. Cut
+      // the two adjacent gutter pours to the edges of the iron seat.
+      if (side < 0 && (i === arc.length + 1 || i === stations.length - 1)) {
+        const a = curb[i - 1], b = curb[i], run = edgeFrame(a, b);
+        const turn = Math.atan2(a[1] - b[1], b[0] - a[0]);
+        const inlet = [...run.point(run.length / 2, 0.47), turn];
+        inletSeat(inlet, crossingBed, mass, shadows);
+        inletApron(mass, [inlet[0], inlet[1], turn + Math.PI]);
+        drains.push(inlet);
+        inlets.push(inlet);
+      }
+      forkPans(mass, stations[i - 1], stations[i], side, inlets);
     }
     crossingBed.shape([...arc, tip]);
     // Cover the old triangular strip of concrete where the slip lane
@@ -601,8 +687,8 @@ export function slipDrive({ downtown, borders, landings, clay, crossingBed }, ma
     const shoulder = side > 0
       ? [ramp.at(ramp.length, -ramp.width / 2), ramp.at(0, -ramp.width / 2),
         point(1.35, 33.5), point(1.35, 20.6)]
-      : [point(8.82, -30.6), point(2.36, -30.6)];
-    clay.shape([...curb, ...shoulder, point(1.34, side * half)]);
+      : [crossing.at(crossing.length, crossing.width / 2), crossing.at(0, crossing.width / 2), loop[2]];
+    clay.shape([...curb, ...shoulder, point(1.34, side * half)], side > 0 ? [] : beds);
   }
 }
 
