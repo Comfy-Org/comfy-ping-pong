@@ -723,8 +723,9 @@ export function streetChunks(street, shadows, benches, mass) {
     // the visible bays and shadow casters together in footprint order.
     buildingSurface('roof-decks', 'St Pauls and MacArthur roof decks', roofDeck,
       chunkBounds(-660, 620, -640, 960, -2, 100), panelRanges(8)),
+    // Keep dense brick courses intact while separating neighbouring shop bays.
     buildingSurface('downtown-masonry', 'Downtown street masonry', streetBrick,
-      chunkBounds(-660, 620, -640, 1080, -2, 100), meshTriangleRanges(8, 24)),
+      chunkBounds(-660, 620, -640, 1080, -2, 100), meshTriangleRanges(6, 24)),
     buildingSurface('monticello-limestone', 'Monticello limestone', courtLimestone,
       chunkBounds(-340, 80, -90, 940, -2, 90), panelRanges(24)),
     buildingSurface('warehouse-masonry', 'Monticello warehouse masonry', limewash,
