@@ -2,7 +2,7 @@ import { Color, Vector3 } from 'three';
 import { strips } from '../plan.js';
 import { edgeFrame } from './Frontage.js';
 import { FRONTAGE, TONES } from '../materials.js';
-import { cupola } from './MemorialDome.js';
+import { circle, cupola } from './MemorialDome.js';
 import { doorTrim, porticoColumn, stairRail } from './MemorialTrim.js';
 import { STREET } from './Podium.js';
 import { around, face } from './StreetFront.js';
@@ -16,6 +16,7 @@ const ashlar = new Color(granite).lerp(new Color(FRONTAGE.exchangeStone), 0.53);
 const landing = 1.26, beam = 11.46, eaves = 13.46;
 const end = 21.7;
 const hallPeak = 16.5, porchPeak = 16.55, ridgeDepth = 13.52;
+const wellHalf = 7.2, deck = 14.38;
 const hallPitch = (hallPeak - eaves) / (ridgeDepth - 3.42);
 
 // The mapped eave reaches over the avenue sidewalk. Use the same
@@ -292,7 +293,7 @@ function corniceCourses(mass, outline) {
 
 // Each course is a pair of rakes with one shared apex. Join the two
 // profiles at the ridge so the roof and its reveals meet without steps.
-function gable(mass, [a, b, c, d], peak, valley) {
+function gable(mass, [a, b, c, d], peak, valley, wellCentre) {
   const front = edgeFrame(a, b), back = edgeFrame(c, d);
   const half = front.length / 2, pitch = (peak - eaves) / half;
   const triangle = (f, inset, depth) => {
@@ -310,23 +311,35 @@ function gable(mass, [a, b, c, d], peak, valley) {
     }
   };
   const [left, ridge, right] = triangle(front, 0, 0);
-  const [farRight, farRidge, farLeft] = triangle(back, 0, 0);
-  const metal = new Color(silver).lerp(new Color(roofs[1]), 0.31);
-  surface(metal, left, farLeft, farRidge, ridge);
-  surface(metal, ridge, farRidge, farRight, right);
-
-  // Fold the metal pans up the pitch, clipping the feet of the
-  // standing seams where the other gable rises above this one.
+  const [, farRidge] = triangle(back, 0, 0);
+  const metal = new Color(silver).lerp(new Color(roofs[1]), 0.14);
   const span = ridge.distanceTo(farRidge);
-  const courses = Math.round(span / 0.62);
   const along = farRidge.clone().sub(ridge).normalize();
+  const shift = (v, t) => v.clone().addScaledVector(along, t);
+  // The aerial shows a square well around the drum. The porch
+  // terminates at its near edge. Only the low skirts of the hall
+  // roof continue between the two side pediments.
+  const runs = wellCentre === undefined ? [[0, span]] :
+    [[0, wellCentre - wellHalf], [wellCentre + wellHalf, span]];
   for (const [i, foot] of [left, right].entries()) {
+    const pan = (a, b, head) => {
+      const corners = [shift(foot, a), shift(foot, b), shift(head, b), shift(head, a)];
+      surface(metal, ...(i ? corners.reverse() : corners));
+    };
+    for (const [a, b] of runs) pan(a, b, ridge);
+    const low = foot.clone().lerp(ridge, (half - wellHalf) / half);
+    if (runs.length === 2) pan(runs[0][1], runs[1][0], low);
+
+    // Fold the metal pans up the pitch. Stop each seam at the
+    // valley below and the ridge or the well flashing above.
+    const courses = Math.round(span / 0.62);
     for (let j = 1; j < courses; j++) {
       const t = span * j / courses;
       const start = Math.max(eaves, valley(t, i)) + 0.035;
-      if (start >= peak - 0.04) continue;
-      const p = foot.clone().lerp(ridge, (start - eaves) / (peak - eaves)).addScaledVector(along, t);
-      const q = ridge.clone().addScaledVector(along, t);
+      const head = runs.some(([a, b]) => a <= t && t <= b) ? ridge : low;
+      if (start >= head.y - 0.04) continue;
+      const p = shift(foot.clone().lerp(ridge, (start - eaves) / (peak - eaves)), t);
+      const q = shift(head, t);
       const seam = (v, offset, height) => {
         const pt = v.clone().addScaledVector(along, offset);
         pt.y += height;
@@ -340,17 +353,27 @@ function gable(mass, [a, b, c, d], peak, valley) {
       }
     }
   }
-  const cap = (x, h) => {
-    const p = front.point(half + x), q = front.point(half + x, -span);
-    return [new Vector3(p[0], h, p[1]), new Vector3(q[0], h, q[1])];
+  const cap = t => [-0.22, 0, 0.22].map(x => {
+    const [u, v] = front.point(half + x, -t);
+    return new Vector3(u, x ? peak - pitch * 0.22 : peak + 0.105, v);
+  });
+  // Close each cut facing into the well, including the fold of
+  // the ridge cap. The exposed gables alone have stone pediments.
+  const close = (frame, depth, fold) => {
+    const outer = triangle(frame, 0, depth);
+    const inner = triangle(frame, 0.56, depth - 0.026);
+    for (let j = 0; j < 2; j++) surface(silver, inner[j], outer[j], outer[j + 1], inner[j + 1]);
+    surface(roofs[1], ...inner);
+    surface(silver, ...fold);
   };
-  // Turn the cap down over the last seam on either side of the ridge.
-  for (const side of [-1, 1]) {
-    const [l, r] = cap(0, peak + 0.105), [u, v] = cap(side * 0.22, peak - pitch * 0.22);
-    surface(silver, ...(side < 0 ? [u, v, r, l] : [l, r, v, u]));
+  for (const [a, b] of runs) {
+    const near = cap(a), far = cap(b);
+    for (let j = 0; j < 2; j++) surface(silver, near[j], far[j], far[j + 1], near[j + 1]);
+    if (a > 0) close(front, a, near);
+    if (b < span || runs.length === 1) close(back, span - b, far.reverse());
   }
 
-  for (const f of [front, back]) {
+  for (const f of runs.length === 1 ? [front] : [front, back]) {
     let outer = triangle(f, 0, 0);
     // Fold the metal lip under the roof, then step the stone mouldings
     // back to the plain, recessed tympanum.
@@ -366,6 +389,29 @@ function gable(mass, [a, b, c, d], peak, valley) {
     }
     surface(stucco, ...outer);
   }
+}
+
+// A shallow metal roof drains to the square perimeter below the
+// three ridges. Step the flashing up onto the faceted drum, keeping
+// the folds aligned with the columns above.
+function roofWell(mass, { rect, point, length }, axis) {
+  const x = length / 2, centre = point(x, -ridgeDepth);
+  const square = r => rect(x - r, x + r, -ridgeDepth + r, -ridgeDepth - r);
+  const rim = (r, width, base, top, tone) => mass.block(square(r), {
+    holes: [square(r - width).reverse()], base, top, tone, roof: tone, edges: false,
+  });
+  mass.block(square(wellHalf + 0.015), { base: eaves, top: deck, tone: roofs[1], roof: silver, edges: false });
+  rim(wellHalf, 0.46, deck, deck + 0.024, roofs[1]);
+  rim(wellHalf, 0.13, deck + 0.024, deck + 0.19, slate);
+  rim(wellHalf + 0.04, 0.21, deck + 0.19, deck + 0.245, silver);
+  const ring = r => circle(centre, r, 16, axis);
+  mass.loft(ring(5.42), ring(5.03), deck, deck + 0.23, silver);
+  mass.loft(ring(5.03), ring(4.9), deck + 0.23, deck + 0.32, roofs[1]);
+  around(mass, ring(4.92), ({ length: w, band, panel }) => {
+    const half = w / 2;
+    band(half - 0.027, half + 0.027, deck + 0.3, 16.55, 0.043, silver);
+    panel(0, w, 16.37, 16.55, silver, 0.008, roofs[1]);
+  });
 }
 
 // Set a stone on each column axis and one in each opening. This
@@ -431,8 +477,8 @@ function portico(mass, f, columnPitch) {
       f.band(x, x + 0.09, beam - 0.093, beam - 0.045, -0.58, lintel, -3.44);
   }
   corniceCourses(mass, d => rect(0.14 - d, w - 0.14 + d, -0.26 + d, -3.64));
-  // Cross gable above the open porch. Its ridge dies into the drum.
-  gable(mass, rect(0.08, w - 0.08, -0.08, -13.4), porchPeak,
+  // Cross gable above the open porch. End its ridge at the roof well.
+  gable(mass, rect(0.08, w - 0.08, -0.08, -ridgeDepth + wellHalf), porchPeak,
     t => eaves + hallPitch * (t + 0.08 - 3.42));
 }
 
@@ -539,14 +585,15 @@ export function macArthurMemorial(mass, ring, shadows, glass) {
   const [gardenFront, avenueFront, avenueRear, gardenRear] = rect(-3.51, end - 0.04, -3.42, -23.62);
   const half = w / 2 - 0.08, porchPitch = (porchPeak - eaves) / half;
   gable(mass, [avenueFront, avenueRear, gardenRear, gardenFront], hallPeak,
-    (t, rear) => rear ? eaves : porchPeak - porchPitch * Math.abs(end - 0.04 - t - w / 2));
-  // Valley flashing runs from each inside corner up under the drum.
+    (t, rear) => rear ? eaves : porchPeak - porchPitch * Math.abs(end - 0.04 - t - w / 2),
+    end - 0.04 - w / 2);
+  // Valley flashing runs from each inside corner to the well.
   for (const side of [-1, 1]) {
     const flashing = rise => {
       const x = w / 2 + side * (half - rise / porchPitch), d = -3.42 - rise / hallPitch;
       return [point(x - 0.095, d), point(x + 0.095, d)];
     };
-    const height = 2.36, lip = eaves + 0.043;
+    const height = (ridgeDepth - 3.42 - wellHalf) * hallPitch, lip = eaves + 0.043;
     mass.loft(flashing(0), flashing(height), lip, lip + height, roofs[1]);
   }
   // The register's garden elevation shows a single capped stack
@@ -561,5 +608,6 @@ export function macArthurMemorial(mass, ring, shadows, glass) {
   portico(mass, front, columnPitch);
   gardenRamp(mass, front);
   const axis = Math.atan2(ring[4][1] - ring[3][1], ring[4][0] - ring[3][0]);
-  cupola(mass, point(w / 2, -ridgeDepth), eaves, axis);
+  roofWell(mass, front, axis);
+  cupola(mass, point(w / 2, -ridgeDepth), deck, axis);
 }

@@ -223,7 +223,16 @@ export function memorialCourt(plan, { borders, downtown, landings, grass, brick,
   crossingBed.shape([...near.stations.map(at => at(-0.42)), ...far.stations.map(at => at(0)).reverse()]);
   clay.shape([bank[2], [45.97, 626.78], [55.22, 620.72], corner, point(22.2, 9.9),
     point(13, 12), fork]);
-  walk([point(-7.29, 6.11), point(-7.29, -13.54), point(-3.72, -13.54)], 2.64);
+  // Turn the headers into the side entrance and finish on a pair
+  // of threshold stones centred on the double doors. Keep the turn
+  // and the entire landing flush beside the foot of the ramp.
+  const door = -13.535;
+  walk([point(-7.29, 6.11), point(-7.29, door), point(-5.88, door)], 2.64);
+  const sill = edgeFrame(point(-5.88, door), point(-3.59, door));
+  landings.push({ at: sill.point, length: sill.length, width: 2.64 });
+  const [sx, sz] = point(-3.59, door);
+  const [tx, tz] = point(-3.59, door + 1);
+  shadows.pad(sx, STREET, sz, 2.19, 0.07, Math.atan2(sz - tz, tx - sx), 0.33, 0.43);
 
   rearWalk(mass, clay, walks, borders, point);
 
@@ -254,14 +263,19 @@ export function memorialCourt(plan, { borders, downtown, landings, grass, brick,
   header(point(r, 10.365), point(21.55, 10.365));
   header(point(r, 12.695), point(21.55, 12.695));
 
-  // Five stone bays across the foot of the stair. A double border
-  // and transverse header courses frame the brick approach.
-  const pitch = (length - 0.24) / 5;
+  // Carry the portico axes through the apron. The two end bays
+  // extend to the stair cheeks. Keep a full stone on the door axis
+  // and turn the outer brick courses along the two planted beds.
+  const pitch = (length - 2.6) / 5;
   for (let i = 0; i < 5; i++) {
-    const x = 0.12 + (i + 0.5) * pitch;
+    const a = i === 0 ? 0.12 : 1.3 + i * pitch;
+    const b = i === 4 ? length - 0.12 : 1.3 + (i + 1) * pitch;
+    const x = (a + b) / 2;
     const apron = edgeFrame(point(x, 2.1), point(x, 0.04));
-    landings.push({ at: apron.point, length: apron.length, width: pitch });
+    landings.push({ at: apron.point, length: apron.length, width: b - a, files: i === 1 || i === 3 ? 2 : 3 });
   }
+  header(point(l, 2.32), point(0.12, 2.32));
+  header(point(length - 0.12, 2.32), point(r, 2.32));
   clay.ribbon([point(middle, 2.1), point(middle, 15.8)], 5.2, false);
   for (const x of [l, r - 0.22]) header(point(x, 15.8), point(x, 2.1));
   for (let i = 0; i <= 5; i++) {
@@ -275,6 +289,7 @@ export function memorialCourt(plan, { borders, downtown, landings, grass, brick,
     [2.72, 3.46], 0.95, 407402659, [
       [-4.56, 0.06, -1.31, 0.06, 7, 1.62], [-4.61, 0.66, -4.61, 3.3, 5, 1.36],
       [-4.13, 3.58, 1.48, 3.58, 10], [3.8, 3.25, 5.51, 3.25, 4],
+      [-3.98, 0.94, -1.36, 0.94, 6, 1.2],
     ]);
   // Low planting against the exposed end of the steps. Leave the
   // avenue walk and the stone apron at their full mapped widths.
@@ -283,7 +298,8 @@ export function memorialCourt(plan, { borders, downtown, landings, grass, brick,
   garden(beds, [[13.26, 2.35], [19.99, 2.35], [20.89, 3.25], [20.89, 8.1],
     [19.3, 9.69], [14.54, 9.69], [13.26, 8.41]],
     [17.31, 5.85], 1.14, 407402660, [
-      [14.25, 3.38, 19.68, 3.38, 9], [19.88, 4.1, 19.88, 7.55, 7],
+      [14.25, 3.38, 19.68, 3.38, 9, 1.43], [19.88, 4.1, 19.88, 7.55, 7, 1.32],
+      [14.68, 4.1, 19.18, 4.1, 8],
       [18.97, 8.58, 15.05, 8.58, 8], [14.32, 7.92, 14.32, 6.4, 4],
     ]);
   walk([point(-5.56, 9.5), point(-5.56, 36.55)], 3.12);
