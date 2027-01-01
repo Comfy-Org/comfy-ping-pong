@@ -1365,8 +1365,9 @@ test('Granby and Charlotte share ordered brick faces with Saint Pauls and east-e
   const court = bricks.list.length;
   assert.ok(eastEdge(shops, surfaces, building(1390753081)));
   assert.ok(corner > 0 && court > corner && bricks.list.length > court);
-  const { group: walls } = await chunks.preloadId('downtown-masonry', bricks);
-  const { group, glass } = await chunks.preloadId('granby-fronts', shops);
+  await chunks.preloadLayers([['downtown-masonry', bricks], ['granby-fronts', shops]]);
+  const { group: walls } = chunks.get('downtown-masonry');
+  const { group, glass } = chunks.get('granby-fronts');
   assert.equal(glass, group.getObjectByName('Display windows'));
   assert.ok(chunks.chunks.get('downtown-masonry').box.containsBox(new Box3().setFromObject(walls)));
   const batches = [bricks, shops.formwork, shops.glass, shops.stone, shops.lamps];
@@ -1893,7 +1894,7 @@ test('Chrysler benches share one staged chunk and only the brass needs distance 
 test('surface cars share the parking download and keep wheel detail across camera and shadow passes', async t => {
   const id = 'parking-wheels';
   const street = { group: new Group(), colliders: [] };
-  const mass = new Massing(), shadows = new Shadows();
+  const mass = new BlockMassing(), shadows = new Shadows();
   const pads = t.mock.method(shadows, 'pad');
   const chunks = streetChunks(street, shadows, [], mass);
   assert.equal(chunks.chunks.get(id).load, chunks.chunks.get('parking-fittings').load);
@@ -1901,11 +1902,17 @@ test('surface cars share the parking download and keep wheel detail across camer
     { x: -609, z: -599, yaw: 0, seed: 1 },
     { x: 609, z: 495, yaw: Math.PI / 2, seed: 2711 },
   ];
-  const result = await chunks.preloadId(id, bays);
+  // Parking follows the facades in paint order, ahead of the shared
+  // building draw even though the manifest lists the layers separately.
+  await chunks.preloadLayers([[id, bays], ['buildings'], ['outlines']]);
+  const result = chunks.get(id);
+  const bodies = chunks.get('buildings').group;
+  assert.ok(bodies.isMesh && bodies.geometry.index.count > 0);
+  assert.deepEqual(street.group.children, [result.group, bodies, chunks.get('outlines').group]);
   assert.ok(await chunks.preloadId(id) === result);
   assert.equal(pads.mock.callCount(), bays.length);
   assert.equal(street.colliders.filter(c => c.name === 'parked').length, bays.length);
-  assert.equal(mass.empty, false);
+  assert.equal(mass.empty, true); // The paged draw consumed the parked bodies.
   const { box, perPass, separate } = isolateChunk(chunks, id);
   const wheels = result.group;
   assert.equal(separate, true);
@@ -2016,8 +2023,8 @@ function checkPlantingTiers(chunks, mesh, view, shadow, count = 1) {
   const bounds = near.boundingBox.clone().applyMatrix4(matrix.premultiply(mesh.matrixWorld));
   const { x, z } = bounds.getCenter(new Vector3());
   for (const [height, expected] of [
-    [0, near], [11, near], [13, mid], [19, mid], [21, far], [35, far], [37, distant],
-    [25, distant], [23, far], [13, far], [11, mid], [5, mid], [3, near],
+    [0, near], [11, near], [13, far], [19, far], [21, distant],
+    [13, distant], [11, far], [5, far], [3, near],
   ]) {
     chunks.update({ x, y: bounds.max.y + height, z }, view, shadow);
     assert.equal(mesh.count, count);
@@ -3276,8 +3283,14 @@ test('the plaza grove keeps its own crown tiers and leaves distant trunks in sur
   checkPlantingTiers(chunks, crown, box, undefined, 3);
   const far = new Box3().setFromObject(downtown);
   const first = new Box3(new Vector3(-108, -3, -8), new Vector3(-92, 16, 8));
+  const lobes = downtown.getObjectByName('tree crown lobes'), original = lobes.geometry;
   checkPlantingTiers(chunks, downtown.getObjectByName('tree crowns'), first);
-  checkPlantingTiers(chunks, downtown.getObjectByName('tree crown lobes'), first, undefined, 4);
+  // At three metres above the crown the lower lobes are still outside
+  // their own return margin. Descend into the tree before testing them.
+  assert.notEqual(lobes.geometry, original);
+  chunks.update({ x: -100, z: 0 }, first);
+  assert.equal(lobes.geometry, original);
+  checkPlantingTiers(chunks, lobes, first, undefined, 4);
   chunks.update({ x: -100, z: 0 }, far);
   assert.ok(!grove.visible && downtown.visible);
   chunks.update({ x: -100, z: 0 }, far, box);

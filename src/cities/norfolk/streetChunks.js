@@ -66,13 +66,9 @@ const walkLOD = { ...rimLOD, farAt: rimLOD.midAt };
 const fittingTiers = { ...walkLOD, distantAt: 16 };
 const lowFittings = { ...streetRows, instanceLOD: { ...fittingTiers, filter: castingLimit } };
 
-// Measure to the closest visible crown, including its height. Share the
-// islands' 12/20/36 m outward and 24/12/4 m return cuts. Indexed trunks
-// and shoots skip remapping unless the builder requests a specific tier.
-const plantingLOD = {
-  ...rimLOD, farAt: 16, distantAt: 32, distantReturnHysteresis: 8,
-  filter: mesh => mesh.userData.lodLimit ?? !mesh.geometry.index,
-};
+// Measure to the closest visible crown or island, including its height.
+// Indexed trunks and shoots keep their builder's limit, if any.
+const plantingLOD = { ...fittingTiers, filter: mesh => mesh.userData.lodLimit ?? !mesh.geometry.index };
 const avenueTrees = { ...streetRows, instanceLOD: plantingLOD };
 
 // All ground layers share one paint order. CityChunks
