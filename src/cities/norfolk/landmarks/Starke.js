@@ -4,24 +4,29 @@ import { around, brickFace, face, lights, shopWindows } from './StreetFront.js';
 
 const { masonry, precast, cornice, lintel, bronze, officeGlass, windows, roofs, slate, recess, tires, sky } = FRONTAGE;
 
-// 741 Monticello. The bronze grid spans several storeys without
-// breaking at the floor slabs. Keep its blue reflected lights separate
-// from the opaque spandrels in the same frame.
+// The bronze grid spans three storeys. Keep its blue reflected
+// lights separate from the opaque spandrels in the same frame.
 function curtain(glass, { band, point }, l, r, base, top) {
   const n = Math.round((r - l) / 1.54), w = (r - l) / n;
   const pitch = (top - base) / 3;
   band(l, r, base, top, 0.07, tires);
-  for (let j = 0; j < n; j++) {
-    const a = l + j * w;
-    for (let k = 0; k < 3; k++) {
-      const y = base + pitch * k;
-      for (const [low, high, color] of [[0.05, 0.88, slate], [0.96, pitch - 0.05, officeGlass[(j * 7 + k) % 3]]]) {
-        glass.panel(point(a + 0.04), point(a + w - 0.04), y + low, y + high, tires, 0.095, color);
-      }
+  // Bronze rails project past the dark infill. Carry a single sky
+  // gradient up each light, with the opaque sill below it set back.
+  for (let k = 0; k < 3; k++) {
+    const y = base + pitch * k;
+    band(l, r, y, y + 0.84, 0.11, slate, 0.06);
+    band(l, r, y + 0.81, y + 0.92, 0.24, bronze, 0.07);
+    band(l, r, y + pitch - 0.11, y + pitch, 0.21, bronze, 0.07);
+    for (let j = 0; j < n; j++) {
+      const a = l + j * w;
+      glass.panel(point(a + 0.04), point(a + w - 0.04), y + 0.92, y + pitch - 0.11,
+        windows[1], 0.095, officeGlass[(j + k) % 3]);
     }
-    if (j) band(a - 0.038, a + 0.038, base, top, 0.145, bronze);
   }
-  for (let k = 1; k < 3; k++) band(l, r, base + k * pitch - 0.05, base + k * pitch + 0.05, 0.15, bronze);
+  for (let j = 0; j <= n; j++) {
+    const x = l + j * w;
+    band(x - 0.046, x + 0.046, base, top, j % 3 ? 0.19 : 0.31, bronze, 0.07);
+  }
 }
 
 // Paired slot windows follow the pale vertical strips on the brick
@@ -130,7 +135,7 @@ export function humanServices(mass, bricks, { ring, top }, glass, decks) {
   const base = 4.13, roof = top + 0.46;
   const entrance = face(mass, ring[2], ring[3]);
   const south = face(mass, ring[5], ring[6]), door = south.length / 2;
-  const inset = 0.54;
+  const inset = 0.78;
   // The centre projects over the entry. On either side the bronze
   // grid returns behind deep brick bookends, below a continuous cap.
   const northWing = face(mass, ring[0], ring[1]), southWing = face(mass, ring[4], ring[5]);
@@ -181,7 +186,17 @@ export function humanServices(mass, bricks, { ring, top }, glass, decks) {
       const a = i === 0 ? 2.3 : 0, b = i === 0 ? w : w - 2.3;
       const bay = face(mass, point(a, -inset), point(b, -inset));
       curtain(glass, bay, 0, bay.length, sill, head);
+      // Turn the brickwork into the reveal at the outside pier and
+      // across the deep cheek behind the projecting entrance bay.
       const end = i === 0 ? 0 : w - 2.3;
+      const edge = i === 0 ? a : b;
+      const jamb = [point(edge), point(edge, -inset)];
+      if (i === 4) jamb.reverse();
+      brickFace(bricks, ...jamb, head, masonry[1], 0, { offset: edge });
+      const cheek = i === 0 ? [point(b, -inset), ring[1]] : [ring[4], point(a, -inset)];
+      brickFace(bricks, ...cheek, head, masonry[1], 0, { offset: w });
+      band(a, b, sill, sill + 0.17, 0.03, lintel, -inset);
+      band(a, b, head - 0.27, head, -0.09, bronze, -inset);
       brickFace(bricks, point(end), point(end + 2.3), roof, masonry[1], 0, {});
       band(a, b, 0, 0.69, -0.13, cornice, depth);
       const pitch = bay.length / 3;
@@ -258,6 +273,8 @@ function pierFloor(mass, bricks, glass, ring, counts, base, head, tone, depth, s
       const inset = door ? depth + 0.36 : depth;
       const left = point(a, -inset), right = point(b, -inset);
       skin(last, a);
+      brickFace(bricks, point(a), left, head, tone, base, { offset: a, rise: base });
+      brickFace(bricks, right, point(b), head, tone, base, { offset: b - inset, rise: base });
       outline.push(point(a), left, right, point(b));
       last = b;
       const f = face(mass, left, right);
@@ -265,11 +282,21 @@ function pierFloor(mass, bricks, glass, ring, counts, base, head, tone, depth, s
       const transom = head - 0.78;
       if (!door) {
         band(a, b, base, base + sill, -0.075, tone, -inset);
+        brickFace(bricks, point(a, -0.075), point(b, -0.075), base + sill, tone, base,
+          { offset: a, rise: base });
         band(a - 0.045, b + 0.045, base + sill - 0.12, base + sill, 0.073, lintel, -inset);
       }
       lights(glass, f, 0, f.length, door ? 0.02 : base + sill, transom, panes, bronze, i + j);
       lights(glass, f, 0, f.length, transom, head, panes, bronze, i + j + 1);
-      if (door) f.band(f.length / 2 - 0.044, f.length / 2 + 0.044, 0, transom, 0.12, bronze);
+      f.band(0, f.length, transom - 0.06, transom + 0.06, 0.18, bronze);
+      for (let k = 1; k < panes; k++) {
+        const x = k * f.length / panes;
+        f.band(x - 0.04, x + 0.04, door ? base : base + sill, head, 0.14, bronze);
+      }
+      if (door) {
+        f.band(0, f.length, base, base + 0.055, inset, cornice);
+        f.band(0, f.length, base + 0.94, base + 1.04, 0.17, bronze);
+      }
     }
     skin(last, length);
   });
@@ -291,35 +318,47 @@ export function starkeOffices(mass, bricks, { ring }, glass, decks) {
   const nose = (cut, setback, bevel) => [street.point(street.length - cut),
     end.point(bevel, -setback), end.point(end.length - bevel, -setback), court.point(cut)];
   const lower = [ring[0], ...nose(3.34, 1.14, 1.68), ...ring.slice(3)];
-  const upper = [street.point(6.4), ...nose(1.94, 0.12, 1.48), court.point(street.length - 6.4)];
+  // Pull the long upper walls behind the stone belt. The two short
+  // returns at the front carry the clipped bay out over the doors.
+  const upper = [street.point(6.4, -0.46), street.point(street.length - 5.4, -0.46),
+    street.point(street.length - 5.4), ...nose(1.94, 0.12, 1.48), court.point(5.4),
+    court.point(5.4, -0.46), court.point(street.length - 6.4, -0.46)];
   pierFloor(mass, bricks, glass, lower, [5, 1, 1, 1, 6, 1, 1], 0, 3.48, masonry[2], 0.35, 0.64,
     [[1, 0], [3, 0], [4, 3]]);
   mass.block(lower, { base: 3.48, top: 4.23, tone: precast, roof: roofs[0], soffit: true });
   roofSheets(decks, lower, 4.25, 0);
   // Fold the metal sunshade around both diagonal returns in one piece.
-  const shade = [street.point(street.length - 7.1, 0.95), street.point(street.length - 2.72, 0.95),
-    end.point(1.23, 0.56), end.point(end.length - 1.23, 0.56), court.point(2.72, 0.95),
-    court.point(7.3, 0.95), court.point(7.3, -1), street.point(street.length - 7.1, -1)];
-  mass.block(shade, { base: 3.24, top: 3.45, tone: FRONTAGE.awnings[1], soffit: true });
+  const shade = d => [street.point(street.length - 7.1, d), street.point(street.length - 2.72, d),
+    end.point(1.23, d - 0.39), end.point(end.length - 1.23, d - 0.39), court.point(2.72, d),
+    court.point(7.3, d)];
+  const rim = shade(1.14);
+  mass.block(rim, { base: 3.1, top: 3.23, tone: bronze, edges: false, soffit: true });
+  mass.loft(rim, shade(0.18), 3.23, 3.61, FRONTAGE.awnings[1], { cap: true });
   mass.block(upper, { base: 3.53, top: 4.31, tone: precast, soffit: true });
-  pierFloor(mass, bricks, glass, upper, [4, 1, 1, 1, 4, 2], 4.31, 7.43, masonry[0], 0.29, 0.56);
-  brickCourse(mass, bricks, upper, 7.43, 8.16, masonry[0]);
-  // Raised parapet above the avenue bays. Return the coping along the
-  // two lower walls and expose the deck behind it.
-  const crown = [street.point(street.length - 5.4), ...upper.slice(1, 5), court.point(5.4)];
-  brickCourse(mass, bricks, crown, 8.16, 8.99, masonry[0]);
-  around(mass, upper, ({ length, band }, i) => {
+  pierFloor(mass, bricks, glass, upper, [3, 0, 1, 1, 1, 1, 1, 0, 3, 2],
+    4.31, 7.43, masonry[0], 0.38, 0.56);
+  brickCourse(mass, bricks, upper, 7.43, 7.87, masonry[0]);
+  // Build an open parapet around the recessed membrane. Carry the
+  // higher coping over both splays, stepping down on the long sides.
+  roofSheets(decks, upper, 7.89, 0);
+  around(mass, upper, ({ length, band, point }, i) => {
+    const cap = i >= 1 && i <= 7 ? 8.98 : 8.25;
     band(-0.06, length + 0.06, 4.14, 4.31, 0.18, lintel, -0.13);
-    band(-0.08, length + 0.08, 7.65, 7.83, 0.21, cornice, -0.13);
-    if (i === 5) band(-0.17, length + 0.17, 8.16, 8.32, 0.17, precast, -0.25);
+    band(-0.08, length + 0.08, 7.65, 7.82, 0.21, cornice, -0.13);
+    band(0, length, 7.87, cap, 0, masonry[0], -0.35);
+    brickFace(bricks, point(0), point(length), cap, masonry[0], 7.87, { rise: 7.87 });
+    band(-0.08, length + 0.08, cap - 0.09, cap, 0.09, bronze, -0.39);
+    band(-0.14, length + 0.14, cap, cap + 0.16, 0.17, precast, -0.46);
   });
-  street.band(6.4, street.length - 5.4, 8.16, 8.32, 0.17, precast, -0.25);
-  court.band(5.4, street.length - 6.4, 8.16, 8.32, 0.17, precast, -0.25);
-  around(mass, crown, ({ length, band }) => {
-    band(-0.09, length + 0.09, 8.99, 9.17, 0.17, precast, -0.25);
+  // The low rear range has a separate roof below the setback.
+  // Turn the raised edge down at the joint with the taller wing.
+  around(mass, lower, ({ length, band }, i) => {
+    if (i > 0 && i < 4) return;
+    const a = i === 4 ? length - (court.length - street.length + 6.4) : 0;
+    const b = i === 0 ? 6.4 : length;
+    band(a, b, 4.23, 4.62, 0, masonry[2], -0.27);
+    band(a - 0.06, b + 0.06, 4.62, 4.74, 0.11, bronze, -0.39);
   });
-  roofSheets(decks, upper, 8.18, 0);
-  roofSheets(decks, crown, 9.01, 0);
 }
 
 // A deep display recess and a folded entry under a high brick portal.
@@ -328,7 +367,7 @@ export function cornerShop(mass, bricks, { ring }, glass, decks) {
   const front = face(mass, ring[3], ring[0]);
   const { length: w, point, rect, band } = front;
   const back = [point(w, -4.31), ring[1], ring[2], point(0, -4.31)];
-  pierFloor(mass, bricks, glass, back, [2, 3, 2, 0], 0, 4.04, masonry[1], 0.31, 1.22);
+  pierFloor(mass, bricks, glass, back, [2, 3, 2, 0], 0, 4.04, masonry[1], 0.31, 1.22, [[2, 1]]);
   brickCourse(mass, bricks, back, 4.04, 4.82, masonry[1]);
   roofSheets(decks, back, 4.85, 1);
   around(mass, back, ({ band, length }, i) => {

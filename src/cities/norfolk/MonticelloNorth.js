@@ -193,8 +193,12 @@ function starkeApproach({ roads, buildings, paths }, avenues, kerbs, road, mass,
     brick.shape([...stones.map(at => at(0.28)), [-114.82, t + dir * 1.24], bank(t + dir * 1.24, -1, 0.28)]);
     // Continue west around the bend, stopping on the near side of
     // the service lane. The north curb carries on past the office.
-    const returnEdge = [lip(-117.85), lip(-133.8), d => [-144.42, -213.05 + dir * (3.8 + d)]];
-    if (dir < 0) returnEdge.push(d => [-159.8, -209.01 - (3.88 + d)]);
+    // The south walk cuts across the last diagonal stretch. Keep
+    // that length flush from the road bend to the service crossing.
+    const returnEdge = [lip(-117.85), lip(-133.8)];
+    if (dir < 0) {
+      returnEdge.push(d => [-144.42, -213.05 - (3.8 + d)], d => [-159.8, -209.01 - (3.88 + d)]);
+    }
     edge(returnEdge);
   }
 
@@ -248,13 +252,61 @@ function starkeApproach({ roads, buildings, paths }, avenues, kerbs, road, mass,
   }
 }
 
+// Continue the lane around the back of the brick wing. Round each
+// change of heading between the mapped straights. The extra width
+// over the bend covers the square joints of the service road below.
+function courtBend(points, half, at, mass, borders, kerbs, road) {
+  const centre = [edgeFrame(points[1], points[2]).point(1.96)];
+  for (let i = 2; i <= 4; i++) {
+    const from = edgeFrame(points[i], points[i - 1]);
+    const to = edgeFrame(points[i], points[i + 1]);
+    const a = from.point(0.45 * from.length), b = points[i], c = to.point(0.45 * to.length);
+    for (let j = 0; j <= 5; j++) {
+      const u = j / 5, v = 1 - u;
+      centre.push(b.map((x, axis) => a[axis] * v * v + 2 * u * v * x + c[axis] * u * u));
+    }
+  }
+  const entry = points[5];
+  const bank = side => {
+    const run = centre.map(([x, z], i) => {
+      const [a, b] = centre[i - 1] ?? points[1], [c, e] = centre[i + 1] ?? entry;
+      const scale = side / Math.hypot(c - a, e - b);
+      const extra = 0.45 * Math.sin(Math.PI * i / centre.length);
+      return d => [x + (e - b) * scale * (half + extra + d), z - (c - a) * scale * (half + extra + d)];
+    });
+    run.push(d => at(0, side * (half + d)));
+    sidewalkCurb(mass, run, 0.26, true, false);
+    borders.push({ stations: run, width: 0.26 });
+    return run;
+  };
+  const inside = bank(1), outside = bank(-1);
+  const turn = [...inside, ...outside.slice().reverse()];
+  kerbs.shape(turn.map(p => p(0.26)));
+  road.shape(turn.map(p => p(0)));
+  // Flare the drive to the skewed edge of Starke. The through
+  // sidewalk covers the throat, so keep both returns at grade.
+  const mouth = (p, end) => {
+    const [x, z] = p(0);
+    return Array.from({ length: 9 }, (_, i) => {
+      const u = i / 8;
+      return [x + (end[0] - x) * u * u, z + (end[1] - z) * u * (2 - u)];
+    });
+  };
+  const east = mouth(inside[0], [-144.21, -209.6]);
+  const west = mouth(outside[0], [-152.72, -207.47]);
+  road.shape([...east, ...west.reverse()]);
+  return inside.map(p => p(0));
+}
+
 // Widen the last straight of the service lane into a turning court.
 // The pavement, stone kerb and brick border share the same tangents.
-function serviceCourt(roads, { brick, grass, walks, borders, landings }, kerbs, road, mass) {
+function serviceCourt(roads, avenues, kerbs, road, mass) {
+  const { brick, grass, walks, borders, downtown } = avenues;
   const lane = roads.find(r => r.id === 946203301);
   const { point, length } = edgeFrame(...lane.pts.slice(-2));
   const at = (t, d) => point(length + t, d);
-  const half = lane.width / 2, radius = 2.3, wide = 4.57;
+  const half = lane.width / 2, radius = 1.89, wide = 4.57;
+  const bend = courtBend(lane.pts, half, point, mass, borders, kerbs, road);
   const bank = side => {
     const straight = t => d => at(t, side * (wide + d));
     const flare = Array.from({ length: 11 }, (_, i) => {
@@ -267,42 +319,52 @@ function serviceCourt(roads, { brick, grass, walks, borders, landings }, kerbs, 
       return d => at((radius + d) * Math.sin(a), side * (wide - radius + (radius + d) * Math.cos(a)));
     });
     const approach = [d => at(-length, side * (half + d)), ...flare];
-    const stations = [...approach, ...arc];
-    const edge = run => {
-      sidewalkCurb(mass, run, 0.26);
+    const edge = (run, start, end) => {
+      sidewalkCurb(mass, run, 0.26, start, end);
       borders.push({ stations: run, width: 0.26 });
     };
     if (side > 0) {
       const throat = t => d => at(t, half + d);
-      edge([approach[0], throat(-14.54)]);
-      edge([throat(-11.86), ...flare, ...arc]);
+      edge([approach[0], throat(-16.04)], false, true);
+      edge([throat(-13.36), ...flare, ...arc], true, false);
     } else {
-      // Leave a level opening through the stone to the showroom.
-      edge([...approach, straight(-3.9)]);
-      edge([straight(-1.5), ...arc]);
+      edge([...approach, straight(-4.6)], false, true);
+      edge([straight(-2.2), ...arc], true, false);
     }
-    return stations;
+    return { approach, arc, kerb: [...approach, ...arc] };
   };
-  const outline = [...bank(1), ...bank(-1).reverse()];
-  kerbs.ribbon(lane.pts.slice(1, -1), lane.width + 0.58, false);
+  const north = bank(1), south = bank(-1);
+  const outline = [...north.kerb, ...south.kerb.slice().reverse()];
   kerbs.shape(outline.map(section => section(0.26)));
   road.shape(outline.map(section => section(0)));
-  const landing = (length, width, at) => {
-    walks.ribbon([at(0, 0), at(length, 0)], width, false);
-    landings.push({ length, width, at });
-  };
-  // The east tangent already meets the avenue's scored promenade.
-  // Only the two paths perpendicular to the lane need new flags.
-  landing(5.98, 2.4, (t, d) => at(-2.7 + d, -wide - t));
-  landing(2.15, 2.68, (t, d) => at(-13.2 - d, half + t));
-  brick.shape([[-145, -199.92], [-116.13, -199.61], [-116, -195.6], [-144.1, -195.88]]);
-  walks.ribbon([[-143.62, -197.64], [-115.66, -197.32]], 1.78, false);
-  walks.ribbon([[-132.31, -200.04], [-132.31, -196.91]], 2.64, false);
-
-  brick.shape([[-128.57, -182.4], [-115.11, -182.4], [-115.05, -165.1], [-128.57, -165.1]]);
-  grass.shape([[-139.42, -187.62], [-128.15, -187.62], [-125.35, -185.12],
-    [-123.76, -185.12], [-123.76, -182.55], [-129.29, -182.55], [-129.29, -172.7],
-    [-146.6, -172.7], [-146.6, -187.11], [-142.8, -187.11]]);
+  // Return the two radii into a flush landing at the through walk.
+  const lip = wide - radius;
+  walks.shape([at(radius, lip), at(2.9, lip), at(2.9, -lip), at(radius, -lip)]);
+  for (const [sign, { arc }] of [[1, north], [-1, south]]) {
+    brick.shape([...arc.map(p => p(0)), at(3.6, sign * lip), at(3.6, sign * 6.4), at(0, sign * 6.4)]);
+  }
+  // The cross walk runs past the entrance. Stop each short set of
+  // flags at its edge, with no overlapping joints through the middle.
+  const cross = [[-143.62, -197.64], [-115.66, -197.32]];
+  const walk = edgeFrame(...cross);
+  walks.ribbon(cross, 1.78, false);
+  panels(downtown, cross, 1.78);
+  apron(avenues, d => at(-14.7 - d, half), d => walk.point(9.77 - d, -0.89), 2.68);
+  apron(avenues, d => walk.point(9.77 - d, 0.89), d => [-133.75 - d, -199.78], 2.68);
+  apron(avenues, d => at(-3.4 + d, -wide), d => [-122.53 + d, -180.17], 2.4);
+  brick.shape([[-143.62, -209.17], [-143.62, -199.92], [-116.13, -199.61], at(0, wide),
+    ...north.approach.slice(1).reverse().map(p => p(0)), ...bend.reverse()]);
+  brick.shape([[-129.3, -182.4], at(-10.2, -3), at(0, -wide), [-115.11, -185.62],
+    [-115.05, -165.1], [-129.3, -165.1]]);
+  // Follow the splayed southern kerb with a rounded verge. Leave
+  // the full door apron and the return along the shop in brick.
+  const garden = [...south.approach.slice(0, -1).map(p => p(0.55)), at(-5.7, -5.66),
+    at(-6.02, -6.6), at(-6.86, -7.12), [-128.18, -182.68], [-129.48, -182.14],
+    [-130, -180.87], [-130, -174.1], [-130.42, -173.14], [-131.44, -172.7],
+    [-145.12, -172.7], [-146.16, -173.14], [-146.6, -174.18], [-146.6, -186.12],
+    [-146.17, -187.11], [-145.13, -187.55]];
+  grass.shape(garden);
+  banks(mass, borders, [...garden, garden[0]], 0, [-1]);
 }
 
 // Measure the angle parking from the diagonal footway. Each pair of
