@@ -1,11 +1,13 @@
 import { IcosahedronGeometry } from 'three';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { centerEntry, schoolBays, schoolEntry, wingOpening } from '../landmarks/YoungSchool.js';
-import { avenueRows, rowDoors, rowLayout } from '../landmarks/YoungTerrace.js';
+import { avenueRows, courtRows, rowDoors, rowLayout } from '../landmarks/YoungTerrace.js';
 import { FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { olneyCrossing, paintLadder } from './SaintPaulsCrossings.js';
 import { panels, banks } from './WalkRuns.js';
+import { face } from '../landmarks/StreetFront.js';
+import { sidewalkCurb } from '../PlazaApproach.js';
 
 // The school, its drop-off loop and the surrounding rows all have
 // different bearings. Follow the surveyed paths to their shared ends.
@@ -111,6 +113,7 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
     [141.5, -366.01], northWalk[1], northWalk[0]]);
   turf.shape([...east, ...yard.slice(1, 6).reverse(), [363, -325.7]]);
   schoolRowWalks(plan.buildings, avenues, shadows, bend, east, yard, northWalk);
+  innerCourts(plan.buildings, avenues, mass, turf, shrubs, shadows);
   // Pick up the short stub opposite the classroom exit. Run it
   // across the lawn, trimming both sides to the loop's brick edge.
   const depth = walkDepth(front, bend.at(-1), drop[0], 1.85);
@@ -224,6 +227,148 @@ function schoolRowWalks(buildings, { walks, downtown }, shadows, bend, east, yar
   link([[340.38, -418.24], yard[4]]);
   link([[347.8, -373.26], [341.07, -373.26]]);
   link([[354.45, -327.61], [348.4, -327.61]]);
+}
+
+// The east green has two pairs of rows at nearly right angles.
+// Brambleton lays the flat walks around all four and already scores
+// the row beside the school. Finish the other three to the same cuts.
+function innerCourts(buildings, { downtown, walks, landings, trees }, mass, turf, shrubs, shadows) {
+  const width = 1.35, verge = 4.6, edge = verge + width / 2;
+  const rows = new Map();
+  for (const id of courtRows) {
+    const { ring } = buildings.find(b => b.id === id);
+    const sides = ring.map((a, i) => edgeFrame(a, ring[(i + 1) % ring.length]));
+    rows.set(id, sides);
+    for (const [i, { point, length: w }] of sides.entries()) {
+      const [x, z] = point(w / 2), [u, v] = point(0);
+      const turn = Math.atan2(v - z, x - u);
+      shadows.pad(x, STREET, z, w, 0.16, turn, 1.48, 0.43);
+      if (id === 407247124) continue;
+      if (w < 20) {
+        // The last Lincoln porch has a much shorter return inside
+        // the map edge. Keep the flag ends on the existing ribbon.
+        const tight = id === 407247063 && i === 3;
+        const reach = tight ? 0.92 : 2.18, flare = tight ? 1.08 : 2.42;
+        panels(downtown, [point(-verge), point(-flare, reach), point(w + flare, reach), point(w + verge)], width);
+        panels(downtown, [point(w / 2, -1.13), point(w / 2, reach - width / 2)], 1.95);
+        const [a, b] = point(w / 2, -0.37);
+        shadows.pad(a, STREET, b, 2.86, 1.52, turn, 0.86, 0.53);
+      } else {
+        panels(downtown, [point(0, verge), point(w, verge)], width);
+        const pairs = rowDoors(w), offset = w / pairs.length * 0.18;
+        for (const mid of pairs) for (const t of [mid - offset, mid + offset]) {
+          const [a, b] = point(t, 0.16);
+          shadows.pad(a, STREET, b, 1.62, 0.68, turn, 0.78, 0.42);
+        }
+      }
+    }
+  }
+
+  // Match the two ends of each branch to the edges of the facing
+  // walks. The skew increases towards Lincoln, so the two sides of
+  // the last flag need slightly different lengths.
+  function branch(f, t, start, opposite, destinationWidth, span = width) {
+    const reach = walkDepth(f.point, ...opposite, destinationWidth);
+    const length = reach(t) - start;
+    landings.push({ length, width: span, files: 1, at(s, d) {
+      const x = t - d;
+      return f.point(x, start + s / length * (reach(x) - start));
+    } });
+    walks.ribbon([f.point(t, start - 0.2), f.point(t, reach(t) + 0.2)], span, false);
+  }
+  const west = rows.get(407247124), east = rows.get(407246967);
+  const north = rows.get(407246942), south = rows.get(407247063);
+  for (const [a, b, stations] of [[west[3], east[1], [22.8]], [north[0], south[2], [7.6, 26.4]]]) {
+    const far = [b.point(0, verge), b.point(b.length, verge)];
+    turf.shape([a.point(0, verge), a.point(a.length, verge), ...far]);
+    for (const t of stations) branch(a, t, edge, far, width);
+  }
+  // Continue the end porches to the inside edges of the Olney
+  // sidewalk and the two segments of the school-loop footway.
+  for (const row of [west, east]) {
+    const f = row[2];
+    branch(f, f.length / 2, 2.18 + width / 2, [[412.3, -419.85], [381, -420.05]], 2.4, 1.95);
+  }
+  branch(north[1], north[1].length / 2, 2.18 + width / 2, [[374.15, -402.23], [382.11, -340.32]], 1.84, 1.95);
+  branch(west[0], west[0].length / 2, 2.18 + width / 2,
+    [north[2].point(0, verge), north[2].point(north[2].length, verge)], width, 1.95);
+
+  // The loop walk ends short of the last porch. Turn each edge
+  // through the intersection of its two tangents, widening the
+  // flags from the sidewalk to the existing gable landing.
+  const approach = [[382.11, -340.32], [382.2, -331.1]];
+  const path = edgeFrame(...approach), end = south[1];
+  const turn = (s, d) => {
+    const x = end.length / 2 + d * 1.95 / 1.84;
+    const a = path.point(path.length, d), b = end.point(x, 2.18 + width / 2);
+    const corner = end.point(x, walkDepth(end.point, ...approach, d * 2)(x));
+    const t = s / 6;
+    return a.map((v, i) => (1 - t) ** 2 * v + 2 * t * (1 - t) * corner[i] + t * t * b[i]);
+  };
+  const arc = Array.from({ length: 13 }, (_, i) => d => turn(i / 2, d));
+  walks.shape([...arc.map(at => at(-0.92)), ...arc.map(at => at(0.92)).reverse()]);
+  landings.push({ length: 6, width: 1.84, files: 1, at: turn });
+  sidewalkCurb(mass, arc.map(at => d => at(-0.94 - d)), 0.15);
+
+  // Small clusters at the downpipes leave all the stoops open.
+  for (const f of [west[3], east[1], north[0], south[2]]) {
+    for (const t of [f.length / 3, 2 * f.length / 3]) {
+      for (const side of [-1, 1]) {
+        const [x, z] = f.point(t + side * 0.79, 0.77);
+        const h = 0.35 + 0.092 * Math.sin(t + x);
+        shrubs.add(new IcosahedronGeometry(1, 1).scale(0.61, h, 0.51), x, STREET + h * 0.62, z, t);
+        shadows.disc(x, STREET, z, 0.39, 0.75, 0.52);
+      }
+    }
+  }
+
+  // Broad crowns shade the grass between the paths. Leave both
+  // approaches to each seat clear of trunks and door branches.
+  const sites = [[395.92, -405.84], [393.92, -343.32], [412.48, -346.91]];
+  sites.forEach(([x, z], i) => {
+    trees.push({ id: -78760 - i, at: [x, z], size: 1.13, spreading: true, clearance: 4.16 });
+    const roots = r => Array.from({ length: 12 }, (_, k) => {
+      const a = k * Math.PI / 6, reach = r * (k % 2 ? 0.74 : 1);
+      return [x + reach * Math.cos(a), z + reach * Math.sin(a)];
+    });
+    mass.loft(roots(0.57), roots(0.136), 0, 0.29, FRONTAGE.bronze);
+    shadows.disc(x, STREET, z, 0.33, 1.05, 0.53);
+  });
+  courtSeat(mass, shadows, west[3], 17.6);
+  courtSeat(mass, shadows, north[0], 16.4);
+}
+
+// A slatted seat on its own concrete pad. The low curb returns
+// down both sides and drops to grade before the through walk.
+function courtSeat(mass, shadows, wall, t) {
+  const { bronze, slate, cornice, tires } = FRONTAGE;
+  const at = (x, d) => wall.point(t - x, 6.53 - d);
+  const { band, rect } = face(mass, at(-1, 0), at(1, 0));
+  const [x, z] = at(0, 0), [u, v] = at(1, 0);
+  for (const a of [-0.34, 1]) band(a + 0.007, a + 1.333, 0, 0.021, 1.255, cornice, -0.51);
+  sidewalkCurb(mass, [
+    d => at(-1.34 - d, 1.1), d => at(-1.34 - d, -0.51 - d),
+    d => at(1.34 + d, -0.51 - d), d => at(1.34 + d, 1.1),
+  ], 0.14);
+  shadows.pad(x, STREET + 0.021, z, 1.94, 0.56, Math.atan2(z - v, u - x), 0.52, 0.56);
+  for (const a of [0.32, 1.68]) {
+    const [p, q] = at(a - 1, 0);
+    shadows.disc(p, STREET + 0.021, q, 0.12, 0.34, 0.6);
+    band(a - 0.094, a + 0.094, 0.021, 0.067, 0.26, tires, -0.24);
+    for (const side of [-1, 1]) {
+      const leg = d => rect(a - 0.038, a + 0.038, side * d + 0.035, side * d - 0.035);
+      mass.loft(leg(0.18), leg(0.11), 0.067, 0.36, slate);
+    }
+    band(a - 0.043, a + 0.043, 0.36, 0.414, 0.272, slate, -0.262);
+    mass.loft(rect(a - 0.034, a + 0.034, -0.2, -0.26), rect(a - 0.034, a + 0.034, -0.31, -0.37),
+      0.414, 0.91, slate, { cap: true });
+  }
+  for (let i = 0; i < 5; i++) {
+    const d = 0.29 - i * 0.1;
+    band(0.045, 1.955, 0.414, 0.469, d, bronze, d - 0.088);
+    const y = 0.492 + i * 0.088, back = -0.206 - i * 0.02;
+    band(0.045, 1.955, y, y + 0.075, back + 0.035, bronze, back - 0.026);
+  }
 }
 
 const bendEnd = 0.7, curbGap = 1.02;
