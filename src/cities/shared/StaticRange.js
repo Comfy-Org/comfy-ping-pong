@@ -14,7 +14,7 @@ const RUNS_PER_BLOCK = 16;
 const RANGES_PER_BLOCK = RANGES_PER_RUN * RUNS_PER_BLOCK;
 // Split only across substantial gaps. For smaller batches a sixteenth
 // of the draw can already be worth skipping, with a 10K triangle floor.
-// Probe eight neighboring runs together to bound the CPU cost on dense meshes.
+// Probe half a block at a time when a whole block could hide a costly gap.
 const PAGE_RANGES = 8 * RANGES_PER_RUN;
 const MAX_PAGE_GAP = 3 * 65536;
 const MIN_PAGE_GAP = 3 * 10240;
@@ -363,6 +363,10 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   // A single material can draw disjoint sections of the same static index.
   // Keep small batches and meshes with custom pass hooks on the single draw.
   const pageGap = paged && Math.max(MIN_PAGE_GAP, Math.min(MAX_PAGE_GAP, (end - start) / 16));
+  // When the average block fits inside the split threshold, probe a
+  // whole block at once. Align even a clipped first page so each search
+  // can reject its block without crossing into the next one.
+  const blockPages = paged && (end - start) * blockSize <= pageGap * boxes.length;
   const pages = paged && boxes.length > PAGE_RANGES && end - start > pageGap &&
     mesh.isMesh && !mesh.material.transparent && plainHooks(mesh) ? [] : null;
   if (pages) {
@@ -476,7 +480,9 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     const sunGap = sun ? 2 * pageGap : pageGap;
     let page;
     for (let i = lo, stop; i < hi; i = stop) {
-      stop = Math.min(hi, i + PAGE_RANGES);
+      stop = blockPages
+        ? nextBoundary(Math.floor(i / blockSize), blockSize, hi, 1)
+        : Math.min(hi, i + PAGE_RANGES);
       const viewFirst = seek(i, stop, 1, view, combined);
       const sunFirst = sun ? seek(i, stop, 1, sun, null) : stop;
       const first = Math.min(viewFirst, sunFirst);
