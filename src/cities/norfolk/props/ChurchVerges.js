@@ -618,3 +618,36 @@ export function fenchurchVerge(avenues, { mass, paving, shadows }, stations, wal
     treeWell(avenues, paving, shadows, 206023900 + i, bank.point(t + 4, fen.width / 2 + 4.6), 0.89, 0.92);
   }
 }
+
+// Mariner Street, Virginia Housing Kindred study p. 22. The concrete
+// flags sit between the open lawn and a narrow planting strip. Keep
+// the trees and iron footings clear of the two crossing landings.
+export function marinerBanks(avenues, { mass, paving, shadows }, north, south, lane, corner) {
+  const { grass } = avenues;
+  const bank = edgeFrame(north[0], north.at(-1));
+  const at = bank.point;
+  grass.shape([...corner, ...north, at(bank.length, 14), at(bank.length - 3, 17),
+    [489, 282], [481.4, 284.8]]);
+  for (const [i, t] of [6.8, 19.5, 33.2].entries()) {
+    sapling(avenues, mass, paving, shadows, at, 206015600 + i, t, 1.22, 0.58, 0.64);
+  }
+  for (const [i, t] of [2, 13, 27, 39].entries()) {
+    treeWell(avenues, paving, shadows, 206015610 + i, at(t, 10 + i % 2 * 2), 0.91, 0.95);
+  }
+  woodLantern(mass, at(11.4, 1.14));
+  woodLantern(mass, at(38.5, 1.17));
+  valveBox(paving, at, 25, 1.15);
+
+  // Behind the dropped driveway the service lane curves away from
+  // the walk. Set the two banks out from the surveyed lane centre.
+  const axis = edgeFrame(lane.pts[2], lane.pts[1]);
+  const edge = (side, t) => axis.point(t, side * lane.width / 2);
+  const [west, east] = south;
+  grass.shape([...west, edge(-1, 17), [493, 330], [480, 320]]);
+  grass.shape([...east, [519, 331], edge(1, 17)]);
+  for (const [i, [t, d]] of [[6, -7.1], [13, -6.9], [7, 7.4], [13, 6.82]].entries()) {
+    treeWell(avenues, paving, shadows, 15818417280 + i, axis.point(t, d), 0.83, 0.86);
+  }
+  woodLantern(mass, axis.point(5.2, -3.75));
+  valveBox(paving, axis.point, 5.4, 3.5);
+}

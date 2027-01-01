@@ -3,7 +3,7 @@ import {
   curbReturn, driveSill, eastCorners, eastGutter, eastLadders, lincolnRefuge, serviceApron, sillStones, trimRamp, woodCrossings,
 } from './EastCorners.js';
 import { apartmentWalk, chapelWalk, fenchurchAisles, marinerWalk, postalWalk, poseyWalk, reunionWalk, woodShopWalk } from './EastEntries.js';
-import { churchFront, churchLink, fenchurchVerge, forkPans, gutterPans, postalVerge, reunionVerge, woodCorners, woodFront } from './ChurchVerges.js';
+import { churchFront, churchLink, fenchurchVerge, forkPans, gutterPans, marinerBanks, postalVerge, reunionVerge, woodCorners, woodFront } from './ChurchVerges.js';
 import { inletApron } from './BoulevardFrontage.js';
 import { olneyCorners, olneyGutter, tulipDrive } from './LincolnCorners.js';
 import { eastPlanting } from './EastPlanting.js';
@@ -571,19 +571,45 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   const aisle = road(1285433578)[5];
   pave([[469.42, 299.37], [467.58, 300.58], [455.28, 300.12], [453.68, 298.49],
     [aisle[0], aisle[1] + 2.3]]);
-  pave(path(1324831936));
+  // Continue the last Mariner tangent along the open parcel, ending
+  // opposite the last full flag before the survey boundary.
+  const marinerWalkway = path(1324831936);
+  const last = edgeFrame(...marinerWalkway.slice(-2));
+  pave([...marinerWalkway, last.point(last.length + 28.8)]);
+  trimRamp(avenues.landings.find(l => l.crossing === 1368404383), marinerWalkway, 2);
   // Pick up the next mapped sidewalk across the service drive.
   // Run the scored apron through the mouth, with both curbs dropped.
   const lane = roads.get(1581841728);
   const mouth = edgeFrame(lane.pts[3], lane.pts[2]);
   const continuation = edgeFrame(...path(1324831934).slice(0, 2));
   const near = [502.38, 313.51], far = continuation.point(3.62, -0.59);
-  pave([near, [487.6, 312.14], [483.4, 311.67], [482.15, 311.55], ...turn.slice(3)]);
+  // End both walks on the sides of the far landing. Its width and
+  // heel come from the same crossing cut as the granite warning sill.
+  const farRamp = avenues.eastRamps.find(r => r.id === 1368404383 && r.last);
+  const marinerRamp = edgeFrame(...farRamp.run);
+  const half = farRamp.width / 2;
+  pave([near, [487.6, 312.14], marinerRamp.point(1.2, half)]);
+  downtown.at(-1).endCut = skew(downtown.at(-1), farRamp.run);
+  // Fan three joints round the inside of the bend. The outer flags
+  // follow the curb while the inner ones cover the mapped path turn.
+  const bendWalk = edgeFrame(turn[3], turn[4]);
+  const joints = [
+    d => marinerRamp.point(1.2 + d, -half),
+    d => [479.67 + d * 0.41, 311.35 + d * 0.99],
+    d => [479.34 + d * 0.95, 312.8 + d * 0.73],
+    d => bendWalk.point(2.35, d),
+  ];
+  avenues.landings.push({ width: 2.4, length: 4.8, at(t, d) {
+    const u = t < 3 ? t / 1.5 : 2 + (t - 3) / 1.8;
+    const i = Math.min(2, Math.floor(u));
+    const a = joints[i](d), b = joints[i + 1](d);
+    return a.map((v, k) => v + (b[k] - v) * (u - i));
+  } });
+  pave([bendWalk.point(2.35), ...turn.slice(4)]);
   serviceApron(avenues, { pts: [mouth.point(10), mouth.point(0)], width: lane.width }, near, far);
   pave([far, continuation.point(23.3, -0.59)]);
-  curb(20601560, [[509.42, 308.58], [528.94, 310.18]], [-1, 1], false);
   pave([[455.06, 370.7], path(1324826938)[1]]);
-  marinerCorners(avenues, paving, shadows, drains, roads);
+  marinerCorners(avenues, { mass, paving, shadows, drains }, roads, [near, far]);
   plant(20602390, [[468, 198], [466, 216], [465, 232], [464, 255], [461, 272], [462, 291],
     [483, 325], [477, 340], [469, 358], [491, 320]]);
 
@@ -675,7 +701,8 @@ function worksWalk({ downtown, brick, grass }, pave, works, lincoln, church) {
 // Follow the Fenchurch stones around the corners without dropping
 // them at each tangent. The two ramps turn slightly relative to one
 // another, so take the ends of each sill from its own crossing cut.
-function marinerCorners(avenues, paving, shadows, drains, roads) {
+function marinerCorners(avenues, surfaces, roads, drive) {
+  const { paving, shadows, drains } = surfaces;
   const fen = roads.get(20602390);
   const { eastRamps, borders, crossingBed } = avenues;
   const [near, far] = eastRamps.filter(r => r.id === 1368404383);
@@ -691,12 +718,14 @@ function marinerCorners(avenues, paving, shadows, drains, roads) {
   };
   const [inner, outer] = edges([[486.8, 192], [475.55, 301.3]], fen.width);
   const [tight, lawn] = edges([[473.48, 311.2], fen.pts[2], fen.pts[3], [451.54, 366.2]], fen.width);
-  const [green, shops] = edges([[486.16, 306.73], [503.19, 308.1]], roads.get(20601560).width);
+  const mariner = roads.get(20601560);
+  const [green, shops] = edges([[486.16, 306.73], [503.19, 308.1]], mariner.width);
+  const [verge, opposite] = edges([[509.42, 308.58], [528.94, 310.18]], mariner.width);
   const [court] = edges([[452.59, 304.92], [454.99, 305.11], [467.83, 305.59]], roads.get(20593724).width);
 
-  const channel = (points, side, raised = true) => {
-    banks(paving, borders, points, 0, [side], raised);
-    const { stations } = borders.at(-1);
+  const channel = (points, side, raised = true, runs = borders) => {
+    banks(paving, runs, points, 0, [side], raised);
+    const { stations } = runs.at(-1);
     for (let i = 1; i < stations.length; i++) {
       const a = stations[i - 1], b = stations[i], inlets = [];
       // Trim the square road ends and the old rounded path cap
@@ -727,6 +756,39 @@ function marinerCorners(avenues, paving, shadows, drains, roads) {
   // The pavement pinches against the inside of the bend and the
   // service drive. Keep these sections flush with the brick edging.
   channel(tight, -1, false);
-  channel([sill(near, 1), shops[1]], 1, false);
-  channel([sill(far, 1), green[1]], -1, false);
+  // Join the pans across each ramp without raising the lip through
+  // the crossing. Keep both existing grates beside the ladder.
+  for (const [ramp, side] of [[near, 1], [far, -1]]) {
+    gutterPans(paving, [sill(ramp, -1), sill(ramp, 1)], side, 0, []);
+  }
+  const street = edgeFrame(mariner.pts[1], mariner.pts[2]);
+  const north = [sill(near, 1), shops[1], opposite[1]];
+  const south = [sill(far, 1), green[1]];
+  // The skew cut is slightly inside the OSM carriageway. Keep
+  // the original drain seats, but start the standing curb behind
+  // the channel and beyond the full width of the crossing.
+  channel(north, 1, false, []);
+  const middle = edgeFrame(mariner.pts[2], mariner.pts[3]);
+  const bank = mariner.width / 2 + 0.025;
+  banks(paving, borders, [street.point(3.08, bank), street.point(street.length, bank),
+    middle.point(24.02, bank)], 0, [1]);
+  channel(south, -1, false);
+  channel(verge, -1, false);
+  driveSill(avenues, paving, drive[1], drive[0], verge[0], green[1]);
+  gutterPans(paving, [green[1], verge[0]], -1, 0, []);
+
+  // Start the raised banks beyond the scored apron, on the next
+  // OSM segment where the drive changes bearing.
+  const lane = roads.get(1581841728);
+  const driveAxis = edgeFrame(lane.pts[2], lane.pts[1]);
+  const apron = edgeFrame(...drive);
+  const [x, z] = apron.point(0, -1.2), [u, v] = apron.point(1, -1.2);
+  const beyond = ([a, b]) => (b - z) * (u - x) - (a - x) * (v - z);
+  for (const side of [-1, 1]) {
+    const edge = t => driveAxis.point(t, side * (lane.width / 2 + 0.025));
+    const start = (0.44 - beyond(edge(0))) / (beyond(edge(1)) - beyond(edge(0)));
+    channel([edge(start), edge(17)], side);
+  }
+  marinerBanks(avenues, surfaces, north, [south, verge], lane,
+    [outer.at(-1), [479.63, 302.04], [480.22, 302.38], sill(near, -1)]);
 }

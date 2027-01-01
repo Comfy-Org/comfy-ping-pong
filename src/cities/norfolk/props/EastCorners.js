@@ -40,9 +40,9 @@ export function eastLadders({ eastPaint, bars, crossingBed }) {
     const { point, length } = edgeFrame(a, b);
     // A clear strip of asphalt at the sill keeps the first white
     // stripe off the granite even on the very short service drives.
-    // Bute and all three Wood ladders cross a 42 cm gutter at
+    // Mariner, Bute and the three Wood ladders span a 42 cm gutter at
     // both ends, including the two sides of each refuge.
-    const inset = id === 1272227378 || woodCrossings.has(id) ? 0.56 : 0.092;
+    const inset = id === 1272227378 || id === 1368404383 || woodCrossings.has(id) ? 0.56 : 0.092;
     // The first Church span now also starts behind a gutter pan.
     const start = a === churchStart ? 0.56 : inset;
     const ends = [point(start), point(length - inset)];
