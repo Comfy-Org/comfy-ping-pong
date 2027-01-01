@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { domeSkin } from '../materials.js';
 import { Parts } from './parts.js';
 
+const { smoothstep, lerp } = THREE.MathUtils;
+
 // Segal & Adriaenssens, Table 2, measures both the crown and the
 // underside of the ring from the plaza. Offset the structural sphere
 // along its normal to get the outside face of the roof.
@@ -19,24 +21,24 @@ function sample(row, bay) {
 }
 
 function coatingAt(angle, distance, radius) {
-  const { smoothstep, lerp } = THREE.MathUtils;
   // Start the coating at a fork, half a bay from the entrance axis.
   const station = angle * 12 / Math.PI + 0.5;
   const sector = Math.floor(station), fraction = station - sector;
   const id = sector % 24;
-  const course = distance / 3.7 + 0.07 * Math.cos(3 * angle) + 0.12 * sample(0, id);
+  // Adjacent sections were coated in separate lifts. Keep a narrow
+  // pale overlap up each fall and stagger the ends of the shorter runs.
+  const course = distance / 3.25 + 0.08 * Math.cos(3 * angle) + 0.22 * sample(0, id);
   const row = Math.floor(course);
-  const field = lerp(sample(row, id), sample(row + 1, id), smoothstep(course - row, 0.72, 1));
+  const fade = smoothstep(course - row, 0.78, 1);
+  const field = lerp(sample(row, id), sample(row + 1, id), fade);
+  const half = id * 2 + Math.floor(fraction * 2);
+  const pass = lerp(sample(row + 27, half), sample(row + 28, half), fade);
   const lap = Math.min(fraction, 1 - fraction) * radius * Math.PI / 12;
-  const shoulder = smoothstep(radius, 9, 37);
-  const pass = (1 - smoothstep(lap, 0, 1.21)) * shoulder;
-  const overlap = pass * (0.034 + 0.029 * Math.sin(0.49 * distance + angle * 5));
-  // The lighter perimeter coat wraps the whole rolled edge. Above it
-  // the broad lifts cross several radial bays before changing tone.
-  const skirt = 1 - smoothstep(distance, 2.05, 2.82);
-  const lift = lerp(sample(row, 24), sample(row + 1, 24), smoothstep(course - row, 0.76, 1));
-  return 1.06 - 0.03 * shoulder + (0.13 * (field - 0.5) + 0.09 * (lift - 0.5) + overlap)
-    * smoothstep(radius, 6, 22) + 0.21 * skirt;
+  const seam = (1 - smoothstep(lap, 0, 0.25)) * (0.09 + 0.048 * Math.sin(distance * .52 + angle * 5));
+  const lift = lerp(sample(row, 48), sample(row + 1, 48), fade);
+  const fieldTone = 0.16 * (field - 0.5) + 0.07 * (pass - 0.5) + 0.095 * (lift - 0.5);
+  const skirt = 1 - smoothstep(distance, 1.25, 2.24);
+  return 1.12 + (fieldTone + seam) * smoothstep(radius, 7, 25) + 0.17 * skirt;
 }
 
 // Keep the crown spherical on both roofs. Below the join, follow the
@@ -62,11 +64,11 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
     // the drum, then rolls out to the collector in the last two metres.
     // Share the tangent at the roll so the normal follows the coating
     // without a crease all the way down to the shallow apron.
-    const toe = new THREE.Vector2(bed.x - 1.85, bed.y + 0.57);
-    const shoulder = run => new THREE.Vector2(toe.x - run, toe.y + run * 0.72);
-    arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x - 0.66, bed.y + 0.035),
-      shoulder(-0.56), toe), 8);
-    arc(new THREE.CubicBezierCurve(toe, shoulder(10.9), tangent(10.4), seam), 64);
+    const toe = new THREE.Vector2(bed.x - 1.26, bed.y + 0.49);
+    const shoulder = run => new THREE.Vector2(toe.x - run, toe.y + run * 0.79);
+    arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x - 0.48, bed.y + 0.028),
+      shoulder(-0.44), toe), 8);
+    arc(new THREE.CubicBezierCurve(toe, shoulder(8.45), tangent(13.85), seam), 64);
   } else {
     // Turn the coating down over the exposed edge of the vent hood.
     arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x, bed.y + 0.14),
@@ -100,15 +102,27 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
     // The hood shades the shell well beyond the louvres. Only the
     // outer roll picks up reflected light from the pale coping.
     const contact = opening ? Math.min(
-      0.27 + 0.73 * THREE.MathUtils.smoothstep(r - opening, 0.85, 1.85),
-      0.74 + 0.26 * THREE.MathUtils.smoothstep(d, 0, 0.64),
+      0.27 + 0.73 * smoothstep(r - opening, 0.85, 1.85),
+      0.74 + 0.26 * smoothstep(d, 0, 0.64),
     ) : 1.02;
     // Follow the coating up each concrete bay to the hood.
     // Sample the same azimuth at both sides of the lathe seam.
-    const angle = (Math.floor(i / profile.length) % sides) * 2 * Math.PI / sides;
+    const column = Math.floor(i / profile.length) % sides;
+    const delta = 2 * Math.PI / sides;
+    let angle = column * delta;
+    if (opening) {
+      // Concentrate one pair of meridians either side of each lap.
+      // Ease back to equal spacing at the exact collector and hood
+      // circles. This keeps their shared edges watertight.
+      const step = sides / 24;
+      const u = (column % step) - step / 2;
+      const inset = 0.82 * (1 - smoothstep(Math.abs(u), 1, step / 2));
+      angle -= Math.sign(u) * delta * inset * smoothstep(d, 0, 1.4) * smoothstep(r, 7, 25);
+      position.setXYZ(i, r * Math.sin(angle), profile[row].y, r * Math.cos(angle));
+    }
     const finish = opening ? coatingAt(angle, d, r) : 1.08;
     const light = contact * finish;
-    tint.setXYZ(i, light * 1.06, light * 1.035, light);
+    tint.setXYZ(i, light * 1.035, light * 1.018, light * 1.035);
     // Unfold the surface along its meridians onto a disc. A metre
     // along the arc always covers the same number of texels, even
     // across the last meridian. Use an unused corner for the hood.

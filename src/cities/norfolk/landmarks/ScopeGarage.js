@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Flat } from '../geometry.js';
 import { FRONTAGE as tones, flagColors } from '../materials.js';
-import { PLAZA } from '../plan.js';
+import { PLAZA, plan } from '../plan.js';
 import { casting } from './parts.js';
 import { edgeFrame } from './Frontage.js';
 import { face } from './StreetFront.js';
@@ -268,18 +268,27 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
     if (cut < end) section(grade(cut), grade(end), true, true);
   }
 
-  // Continue both flaring gutters along their actual tangents at
-  // the crest. Ease them back to parallel at the turning court.
+  // The end of the surveyed service drive lies opposite the dock.
+  // Keep the ramp tangent through its crest, then take the centreline
+  // through that point before turning towards the boulevard crossing.
   const [end] = grove.at(-1);
-  const lead = 8.6;
-  const bend = new THREE.CubicBezierCurve(
-    new THREE.Vector2(...at(mid, run)), new THREE.Vector2(...at(mid, run + lead)),
-    new THREE.Vector2(end - 10.7, 12.76), new THREE.Vector2(end, 11.32));
-  const line = bend.getPoints(18);
+  const drive = plan.roads.find(r => r.id === 400696229).pts;
+  const crest = new THREE.Vector2(...at(mid, run));
+  const dockAxis = new THREE.Vector2(...drive.at(-1));
+  const throat = new THREE.Vector2(...drive.at(-2));
+  const tangent = new THREE.Vector2(...drive.at(-3)).sub(throat).normalize();
+  const neck = throat.clone().addScaledVector(tangent, (end - throat.x) / tangent.x);
+  const approach = neck.clone().sub(crest).normalize();
+  const lead = 5.4;
+  const lower = new THREE.CubicBezierCurve(crest, new THREE.Vector2(...at(mid, run + lead)),
+    dockAxis.clone().addScaledVector(approach, -4.36), dockAxis);
+  const upper = new THREE.CubicBezierCurve(dockAxis, dockAxis.clone().addScaledVector(approach, 4.36),
+    neck.clone().addScaledVector(tangent, -5.1), neck);
+  const line = [...lower.getPoints(12), ...upper.getPoints(12).slice(1)];
   const flareSlope = flare * (1 - levels.at(-2)) / (run - cuts.at(-2));
   const rows = line.map((p, i) => {
     const u = i / (line.length - 1), eased = u * u * (3 - 2 * u);
-    const reach = (high - low) / 2 * (1 - eased) + 3 * u * (1 - u) ** 2 * lead * flareSlope;
+    const reach = (high - low) / 2 * (1 - eased) + 6 * u * (1 - u) ** 2 * lead * flareSlope;
     return side => [p.x + side * ux * reach, p.y + side * (uz * reach + 3.92 * eased)];
   });
   const turningLane = (near, far) => {
@@ -299,7 +308,6 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   // Meet each curb before its last turn, then carry a concrete margin
   // along the actual stones, tapering to zero at the flush crossing.
   const last = rows.at(-1);
-  const tangent = bend.getTangent(1);
   const returnCurve = (side, lip, lead, tail) => {
     const start = new THREE.Vector2(...last(side));
     // Follow the actual curb around the last bend. Bring the channel

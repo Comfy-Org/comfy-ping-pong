@@ -180,8 +180,8 @@ export function buildScopeArena(footprint, shadows) {
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
   // Back the panel joints just inside the folded soffit and the
   // inclined fascia. Keep the lining below the open collector.
-  sweep(trim, [[R + 0.19, SOFFIT + 0.32], [beam - 0.08, SOFFIT + 0.32],
-    [beam + .18, SOFFIT + .43], [lip - .66, RIM_Y - .62],
+  sweep(trim, [[R + 0.19, SOFFIT + 0.09], [beam + 0.07, SOFFIT + 0.09],
+    [beam + .07, SOFFIT + .44], [lip - 1.02, SOFFIT + .48], [lip - .66, RIM_Y - .62],
     [lip - .26, RIM_Y - .23], [lip - .10, RIM_Y - .14]], 240);
   const width = 2 * R * Math.sin(step / 2);
 
