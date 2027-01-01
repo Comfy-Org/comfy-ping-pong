@@ -44,23 +44,51 @@ function gutterPan(mass, stations) {
 // Fit a flush granite lip to the unequal flares at the garage.
 // Cut the joints along the lane dividers, then ease the exposed edge
 // down to the asphalt. The walk arrives on the wide end of the fan.
-function gateApron(mass, throat, edge) {
+function gateApron(mass, throat, inner, outer, borders, { shadows, street }) {
+  // Pair the two short north chords with four south chords. The
+  // previous straight end cuts crossed the inside of the flared curb.
+  const along = (bank, t) => {
+    const u = (bank.length - 1) * t, i = Math.min(Math.floor(u), bank.length - 2);
+    return bank[i].map((v, j) => v + (bank[i + 1][j] - v) * (u - i));
+  };
   const mix = (u, t) => {
-    const [x, z] = throat.point(u * throat.length);
-    const [p, q] = edge.point(u * edge.length);
-    return [x + (p - x) * t, z + (q - z) * t];
+    const [x, z] = along(inner, t), [p, q] = along(outer, t);
+    return [x + (p - x) * u, z + (q - z) * u];
   };
   const slab = (l, r, start, end) => [mix(l, end), mix(r, end), mix(r, start), mix(l, start)];
-  const { roofs, slate } = FRONTAGE;
-  const joint = 0.002;
-  for (const u of [0.25, 0.5, 0.75]) {
-    mass.block(slab(u - joint, u + joint, 0, 0.926), { top: 0.021, tone: roofs[1], roof: roofs[1], edges: false });
+  const { roofs, slate, cornice } = FRONTAGE;
+  // Turn the existing brick border across each lane, with a full
+  // soldier course down either side. End a row at every curb vertex
+  // so neither edge bridges across the flare.
+  const cuts = [0, 0.25, 0.5, 0.75, 0.86];
+  const header = 0.22 / throat.length;
+  for (const side of [0, 0.5]) {
+    const a = side + 0.066, b = side + 0.434;
+    for (const u of [a, b - header]) {
+      borders.push({ width: 0, stations: cuts.map(t => d => mix(u + d / throat.length, t)) });
+    }
+    for (let j = 1; j < cuts.length; j++) {
+      const start = cuts[j - 1], end = cuts[j];
+      const rows = Math.round((end - start) * 24);
+      for (let k = 0; k < rows; k++) {
+        const across = u => d => mix(u, start + (end - start) * (k + d / 0.22) / rows);
+        borders.push({ width: 0, stations: [across(a + header), across(b - header)] });
+      }
+    }
   }
-  mass.block(slab(0, 1, 0.926, 1), { top: 0.009, tone: slate, roof: slate, edges: false });
+  for (const u of [0.002, 0.5, 0.998]) {
+    for (let j = 0; j < 4; j++) {
+      const seam = slab(u - 0.001, u + 0.001, j / 4, Math.min((j + 1) / 4, 0.924));
+      mass.block(seam, { top: 0.012, tone: roofs[1], roof: roofs[1], edges: false });
+    }
+  }
+  mass.block(slab(0, 1, 0.924, 1), { top: 0.009, tone: slate, roof: slate, edges: false });
   for (let i = 0; i < 8; i++) {
     const l = i / 8 + 0.001, r = (i + 1) / 8 - 0.001;
-    mass.loft(slab(l, r, 0.934, 0.999), slab(l, r, 0.936, 0.981), 0.009, 0.023, roofs[2], { cap: true });
+    mass.loft(slab(l, r, 0.929, 0.999), slab(l, r, 0.936, 0.981), 0.009, 0.023, cornice, { cap: true });
   }
+  const shade = d => throat.rect(-d, throat.length + d, 1.45 + d, -0.04 - d);
+  shadows.patch(0, street, 0, 0, [[shade(0), 0.36], [shade(0.66), 0.14], [shade(1.42), 0]], 0.036);
 }
 
 // Mitre the two files of flags at a change of direction. Interpolate
@@ -364,7 +392,7 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   const gate = marketGate(garage.ring);
   marketPortal(mass, gate, garage);
   shopParapet(mass, gate, garage);
-  const throat = edgeFrame(gate.north, gate.south);
+  const throat = face(mass, gate.north, gate.south);
   const flare = (start, control, end, next) => {
     const a = throat.point(start, 0), b = throat.point(start, control);
     const c = edgeFrame(end, next).point(-control);
@@ -404,9 +432,8 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   const exitLip = driveLip(road(1071193924), exit, merge, true);
   // Fan the concrete threshold between the two curbs, with a
   // transverse cut where the gate lanes open into the turning court.
-  const apronEdge = edgeFrame(inner[2], outer[4]);
   walks.shape([...inner.slice(0, 3), ...outer.slice(0, 5).reverse()]);
-  gateApron(mass, throat, apronEdge);
+  gateApron(mass, throat, inner.slice(0, 3), outer.slice(0, 5), borders, garden);
   // Round the service mouth into the flare. Leave the garage lane
   // open on the west, where its asphalt ends at the short return.
   // The eastern curb runs all the way back to the straight approach.
@@ -456,6 +483,12 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   // clear brick between the apron and the curved approach gutter.
   walk(landings, [[250.84, 299.57], [252.38, 311.28], [253.98, 317.3],
     [262.74, 317.3], [262.74, 314.46]], 1.92);
+  // Keep the low planting inside the elbow of the service walk,
+  // with a brick margin along the wall and the full path to the door.
+  lawn([[254.2, 307.4], [259.54, 307.4], [259.54, 315.72], [255.05, 315.72]],
+    mass, borders, garden.turf);
+  planting(garden, [255.26, 309.05], [255.83, 313.55], 0.68);
+  planting(garden, [256.16, 314.55], [258.28, 314.55], 0.65);
   // A continuous brick field wraps the stepped wall. The two walks
   // leave the store on axis, then turn towards the mapped crossing.
   const cumberland = road(403879018);
