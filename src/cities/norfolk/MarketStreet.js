@@ -365,6 +365,43 @@ function porchWalk(mass, ring, { landings, borders, trees }, garden, hedgerows, 
   trees.push({ id: -69124, at: [257.68, 436.87], size: 0.86, clearance: 3.1 });
 }
 
+// Continue the two files of paving at the end of the garage lane.
+// Both the curb and the walk turn onto the sloping Market approach
+// before the brick corner. Use the same cross cuts for the paving
+// and the edge of the asphalt so neither clips the gutter.
+function forkWalk({ pts, width }, lane, crossing, { brick, walks, borders, landings }, asphalt, kerbs, mass) {
+  const entry = edgeFrame(pts[0], pts[1]);
+  const join = [227.4, 308.2], finish = entry.point(entry.length, -width / 2);
+  const line = bend(join, [237.58, 308.0], finish);
+  // Match the last stone on the existing side lane and the south
+  // edge of its ramp. Only the walk continues past this joint.
+  const down = edgeFrame(lane.pts[1], lane.pts[0]);
+  const bottom = down.point(down.length - 1.04, -lane.width / 2);
+  const ramp = edgeFrame(crossing.pts[2], crossing.pts[4]);
+  const lip = d => ramp.point(ramp.length - lane.width / 2 - d, -crossing.width / 2);
+  line.push(...bend(finish, entry.point(entry.length - 3.8, -width / 2), bottom).slice(1));
+  const stations = courtRim(line, -1, kerbs, mass, borders);
+  gutterPan(mass, stations);
+  asphalt.shape([...line, ...pts]);
+  brick.shape([...line, [234.6, 289.64], [235.79, 300.92], [227.28, 302.23]]);
+
+  // Follow the inner arc in metres along the walk, then run straight
+  // past the house. Keep the original sidewalk width through the bend.
+  const walk = [...stations, lip], distance = [0];
+  for (let i = 1; i < walk.length; i++) {
+    distance.push(distance[i - 1] + edgeFrame(walk[i - 1](1.66), walk[i](1.66)).length);
+  }
+  const at = (t, d) => {
+    let i = 1;
+    while (i < walk.length - 1 && distance[i] < t) i++;
+    const u = (t - distance[i - 1]) / (distance[i] - distance[i - 1]);
+    const a = walk[i - 1](1.66 + d), b = walk[i](1.66 + d);
+    return a.map((v, j) => v + u * (b[j] - v));
+  };
+  walks.shape([...walk.map(s => s(0.58)), ...walk.map(s => s(2.74)).reverse()]);
+  landings.push({ length: distance.at(-1), width: 2.16, at });
+}
+
 // Where the lane behind the deck splits, the three road ribbons left
 // a sharp wedge of bare ground. Round the ends inside the lane edges
 // and carry the asphalt from each centreline to the new stonework.
@@ -465,7 +502,9 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   ];
   const shoulderLine = [...laneEdge, ...longReturn, ...inner.slice(7), ...nearLip];
   asphalt.shape([...stem, ...laneEdge, longReturn[0]]);
-  serviceFork(stem, road(1493537485), avenues, asphalt, kerbs, mass);
+  const forkLane = road(1493537485);
+  serviceFork(stem, forkLane, avenues, asphalt, kerbs, mass);
+  forkWalk(forkLane, road(407837871), paths.find(p => p.id === 392769157), avenues, asphalt, kerbs, mass);
   const firstBank = rim(shoulderLine, -1);
   const secondBank = rim([...frontage, ...exitLip], -1);
   // Follow the two curb faces into the aisle. The island side runs
