@@ -318,11 +318,12 @@ export function streetChunks(street, shadows, benches, mass) {
   const entranceRanges = { radius: 2, cap: 24, pack: true };
   return new StagedCityChunks(street.group, [
     // Market adds curb returns and drains before the Green paths are laid.
-    // Each inlay, trench and planting bed keeps its own camera and shadow range.
+    // Pack scattered inlays, trenches and beds into one draw per pass.
+    // Each run shares exact corners at the dense street hardware distances.
     {
       id: 'market-court',
       bounds: chunkBounds(246, 315, 332, 430, STREET, STREET + 1),
-      cullRanges: 'paged',
+      cullRanges: 'compactUnion', rangeLOD: denseHardware,
       rangeSize: ({ geometry }, { rangeSizes }) => {
         // Keep small drains whole. Split dense fans and beds within each
         // site so neither end of a long row holds the entire site in view.

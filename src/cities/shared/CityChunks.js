@@ -84,8 +84,9 @@ export function chunkBounds(minX, maxX, minZ, maxZ, minY, maxY) {
  * For small layers of wide triangles, uniform rangeSize: 1 also tests
  * the three corners against camera planes that cross the range box.
  * Padded ranges, custom views and shadow unions retain box tests.
- * For these compact draws, rangeLOD: { midAt: 80, farAt: 220 } reuses exact
- * corners within each visible run of unindexed, opaque triangles. It uses
+ * For either compact mode, rangeLOD: { midAt: 80, farAt: 220 } reuses exact
+ * corners within each visible run of unindexed, opaque triangles. Camera
+ * distance selects the tier even for runs visible only to the light. It uses
  * the chunk hysteresis defaults, with optional overrides and includeHeight.
  * As for staticMeshTiers, use only when shaders do not depend on vertex IDs.
  * Keep picking independent of face indices, which can change with the view.
@@ -132,6 +133,7 @@ export class StagedCityChunks {
     hysteresis = 5, returnHysteresis = 0, distantReturnHysteresis }, measuredBox) {
     const { minX, maxX, minZ, maxZ, minY, maxY } = bounds;
     const height = minY != null || maxY != null;
+    const compact = cullRanges === 'compact' || cullRanges === 'compactUnion';
     if (!id || this.chunks.has(id) || ![minX, maxX, minZ, maxZ].every(Number.isFinite) ||
         minX > maxX || minZ > maxZ || (height && !(minY <= maxY)) || (cullRanges === 'compact' && !cameraOnly) ||
         (typeof rangePadding !== 'function' && (!Number.isFinite(rangePadding) || rangePadding < 0)) ||
@@ -146,7 +148,7 @@ export class StagedCityChunks {
     if (rangeLOD) {
       rangeLOD = { hysteresis, returnHysteresis, ...rangeLOD };
       const { midAt, farAt, hysteresis: outward, returnHysteresis: inward } = rangeLOD;
-      if (cullRanges !== 'compact' || rangeLOD.distantAt !== undefined ||
+      if (!compact || rangeLOD.distantAt !== undefined ||
           ![midAt, farAt, outward, inward].every(n => Number.isFinite(n) && n >= 0) ||
           midAt > farAt || inward > midAt) throw new Error(`Invalid range LOD: ${id}`);
     }
@@ -171,7 +173,7 @@ export class StagedCityChunks {
       instanceLOD, moving: cullInstances === 'moving', perPass: cullInstances === 'perPass' || cullInstances === 'separate',
       separate: cullInstances === 'separate', instances: cullInstances || instanceLOD ? new Map() : null,
       ranges: cullRanges ? new Map() : null, rangeLOD, rangeSize, rangePadding,
-      compact: cullRanges === 'compact' || cullRanges === 'compactUnion', paged: cullRanges === 'paged',
+      compact, paged: cullRanges === 'paged',
       rangeFilter: typeof cullRanges === 'function' ? cullRanges : null,
       cameraPlane: 0, inCamera: undefined, shadowPlane: 0, sunRevision: undefined, inSun: false,
       inRange: undefined, visible: true, shown: proxy });
