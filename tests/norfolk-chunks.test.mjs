@@ -2357,11 +2357,15 @@ test('fixed signals share a draw but trim each light and pedestrian symbol for c
   }
 });
 
-test('transit lanes compact independently of the two shelters and parked buses keep their LOD', async t => {
+test('transit canopies share one ordered draw while lanes and parked buses keep separate tiers', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group(), colliders: [] };
-  const chunks = streetChunks(street, new Shadows(), [], new Massing());
+  const shadows = new Shadows(), mass = new Massing();
+  const chunks = streetChunks(street, shadows, [], mass);
   const id = 'transit-boarding';
+  const island = 'transit-platform', roofs = 'transit-canopies';
+  const fittings = await chunks.prefetchId(id);
+  for (const key of [island, roofs]) assert.equal(await chunks.prefetchId(key), fittings);
   const lanes = await chunks.preloadId(id, {
     avenues: boulevards(plan, PLAZA), roadway: new Flat(), kerbs: new Flat(), shrubs: new Parts(),
   });
@@ -2371,24 +2375,35 @@ test('transit lanes compact independently of the two shelters and parked buses k
   const { box, cameraOnly, compact } = chunks.chunks.get(id);
   assert.ok(box.containsBox(new Box3().setFromObject(lanes.group)));
   assert.ok(cameraOnly && compact);
-  const glass = new Massing(), island = 'transit-shelter-' + transitIslandId;
-  const kiosk = 'transit-shelter-' + streetShelterId;
-  for (const key of [island, kiosk]) {
-    const result = await chunks.preloadId(key, glass);
-    const count = street.colliders.length;
-    assert.ok(count > 0);
+  const panels = new Parts(), glass = new Massing();
+  const collect = key => fittings.transitCenter(mass, building(key), glass, shadows, street.colliders, panels);
+  const platform = collect(transitIslandId);
+  const corners = () => panels.list.reduce((n, g) => n + (g.index ?? g.attributes.position).count, 0);
+  const islandCorners = corners();
+  assert.ok(islandCorners > 0 && street.colliders.length > 0);
+  await chunks.preloadId(island, platform);
+  assert.equal(collect(streetShelterId), null);
+  const total = corners(), count = street.colliders.length;
+  const split = total - islandCorners;
+  assert.ok(split > 0);
+  const { group: canopy } = await chunks.preloadId(roofs, panels);
+  for (const key of [island, roofs]) {
+    const result = chunks.get(key);
     assert.equal(await chunks.preloadId(key), result);
     assert.equal(street.colliders.length, count);
-    assert.ok(chunks.chunks.get(key).box.containsBox(new Box3().setFromObject(result.group)));
+    assert.ok(chunks.chunks.get(key).box.containsBox(new Box3().setFromObject(result.group)), key);
     assert.ok(chunks.chunks.get(key).compact);
-    const roof = result.group.getObjectByName('Silver canopy panels').geometry;
-    assert.ok(roof.index.count > roof.attributes.position.count);
   }
-  const buses = chunks.get(island).group.children.filter(child => child.isLOD);
+  assert.ok(canopy.isMesh && canopy.castShadow && canopy.receiveShadow);
+  const { index, attributes, drawRange } = canopy.geometry;
+  assert.equal(index.count, total);
+  assert.ok(total > attributes.position.count);
+  const original = index.array.slice();
+  const buses = platform.children.filter(child => child.isLOD);
   assert.equal(buses.length, 2);
-  for (const key of chunks.chunks.keys()) if (![id, island, kiosk].includes(key)) chunks.chunks.delete(key);
-  const bend = new Box3(new Vector3(292, -2, 117), new Vector3(314, 0, 141));
-  checkPavingTiers(chunks, lanes.group, bend);
+  for (const key of chunks.chunks.keys()) if (![id, island, roofs].includes(key)) chunks.chunks.delete(key);
+  const bend = new Box3(new Vector3(295, -2, 121), new Vector3(311, 0, 137));
+  checkPavingTiers(chunks, lanes.group, bend, { lod: slabLOD });
   const camera = new PerspectiveCamera(50), bus = buses[0], at = bus.getWorldPosition(new Vector3());
   for (const [offset, level] of [[5, 0], [30, 1], [85, 2], [75, 2], [65, 1], [25, 1], [20, 0]]) {
     camera.position.copy(at).x += offset;
@@ -2400,13 +2415,33 @@ test('transit lanes compact independently of the two shelters and parked buses k
       for (const part of parts) assert.equal(part.visible, i === level, part.name);
     });
   }
-  const view = new Box3(new Vector3(267, 0, 137), new Vector3(280, 4, 145));
-  chunks.update(camera.position, view, box);
-  assert.equal(lanes.group.visible, false);
-  assert.equal(chunks.get(kiosk).group.visible, true);
-  assert.equal(chunks.get(island).group.visible, true);
+  // A turn past the western roof can put both buses out of sight.
+  // Three still updates them under the island parent. The near tier
+  // reached on that turn must survive a return inside the hysteresis band.
+  const west = new Box3(new Vector3(293, 1, 124), new Vector3(305, 5, 139));
+  for (const [offset, clip, level] of [[30, box, 1], [20, west, 0], [25, box, 0]]) {
+    camera.position.copy(at).x -= offset;
+    camera.updateMatrixWorld();
+    chunks.update(camera.position, clip);
+    if (platform.visible) bus.update(camera);
+    assert.equal(bus.level, level);
+  }
+  // The street shelter occupies the start of the shared index. Either
+  // end can be visible alone, or both together across the camera and sun.
+  const view = new Box3(new Vector3(265, 0, 135), new Vector3(285, 4, 146));
+  const berths = new Box3(new Vector3(293, -2, 84), new Vector3(411, 6, 141));
+  const visible = () => index.array.subarray(drawRange.start, drawRange.start + drawRange.count);
   chunks.update(camera.position, view);
-  assert.equal(chunks.get(island).group.visible, false);
+  assert.ok(canopy.visible && !platform.visible && !lanes.group.visible);
+  assert.deepEqual(visible(), original.subarray(0, split));
+  chunks.update(camera.position, berths);
+  assert.ok(canopy.visible && platform.visible);
+  assert.deepEqual(visible(), original.subarray(split));
+  chunks.update(camera.position, view, berths);
+  assert.ok(canopy.visible && platform.visible && !lanes.group.visible);
+  assert.deepEqual(visible(), original);
+  chunks.update(camera.position, new Box3(new Vector3(285, -2, 130), new Vector3(292, 6, 145)));
+  assert.equal(canopy.visible, false);
 });
 
 test('Brambleton court paving tiers each visible stretch without changing the scored slabs', async t => {

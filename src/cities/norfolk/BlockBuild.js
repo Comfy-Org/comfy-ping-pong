@@ -20,7 +20,7 @@ export async function installBuildings(ground, mass, shadows, parkingBays, distr
   } = roads;
   const { Granby, addAutoRow, addGranbyApproach, addGranbyRow, granbyCorners, granbyStudios, southRow } = promenade;
   const { Brambleton, addEastBrambleton, eastCorner, southEdge, addBoulevard, bendFront, olneyFront } = downtown;
-  const { addMonticello } = fittings;
+  const { addMonticello, transitCenter } = fittings;
   const {
     addSkyline, westEdge, customHouse, customHouseId,
     addDowntown, broadcastBlock, westOffice, martin, martinsLane, addBoush, addExchangeBlock, northEdge,
@@ -29,7 +29,7 @@ export async function installBuildings(ground, mass, shadows, parkingBays, distr
   const streetBrick = new Parts(), washedBrick = new Parts(), limestone = new Parts();
   // Collect the running bond with the adjoining blocks in footprint order.
   const granby = new Granby(mass, streetBrick);
-  const roofDecks = new Parts();
+  const roofDecks = new Parts(), transitPanels = new Parts();
   const towerPanes = new Massing();
   roads.watersideBuildings(mass, streetBrick, towerPanes, shadows);
   const brambleton = new Brambleton(mass, limestone);
@@ -41,7 +41,8 @@ export async function installBuildings(ground, mass, shadows, parkingBays, distr
     n++;
     if (isTransitCenter(b.id)) {
       // Preserve the order of shared masonry, glazing and collider writes.
-      await chunks.preloadId(`transit-shelter-${b.id}`, towerPanes);
+      const platform = transitCenter(mass, b, towerPanes, shadows, colliders, transitPanels);
+      if (platform) await chunks.preloadId('transit-platform', platform);
       continue;
     }
     if (b.id === customHouseId) {
@@ -155,6 +156,7 @@ export async function installBuildings(ground, mass, shadows, parkingBays, distr
     } else if (nearby) addFrontage(mass, b, granby);
   }
   // Finish the shared surfaces in paint order after the last block.
+  await chunks.preloadId('transit-canopies', transitPanels);
   await chunks.preloadId('roof-decks', roofDecks);
   await chunks.preloadId('downtown-masonry', streetBrick);
   await chunks.preloadId('monticello-limestone', limestone);
