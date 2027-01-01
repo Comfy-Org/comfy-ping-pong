@@ -282,10 +282,19 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
     fins.mesh(galleryMetal(), 'Gallery fins and spandrels'),
     canopy.mesh(entryTimber(), 'Canopy soffits'),
     metal.mesh(satinMetal(), 'Gallery rails and door fittings'));
-  const gallery = facade.build(group, false, { ...bearing, cx, cz });
-  const reflect = (envMap) => {
+  // The gallery sets out the apron before the planting beds are built.
+  // Wait for the rim and lantern to complete the shared granite draw.
+  function finish(trim) {
+    reveals.list.push(...trim.list);
+    return galleryReflection(facade.build(group, false, { ...bearing, cx, cz }), glass);
+  }
+  return { finish, apron, joints };
+}
+
+// Keep the street's reflection callback independent of the temporary parts.
+function galleryReflection(gallery, glass) {
+  return envMap => {
     gallery(envMap);
     glass.material = entranceGlass(envMap);
   };
-  return { reflect, apron, joints };
 }

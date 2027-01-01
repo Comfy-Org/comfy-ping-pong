@@ -1200,17 +1200,27 @@ test('venue surfaces pack disjoint camera and shadow cuts in one ordered draw', 
   for (const key of chunks.chunks.keys()) if (!surfaces.has(key)) chunks.chunks.delete(key);
   await chunks.preloadIds([...surfaces.keys()]);
 
+  const arena = chunks.get('arena').group;
+  const trim = arena.getObjectByName('Gallery and door hoods');
+  assert.equal(arena.children.filter(mesh => mesh.material === trim.material).length, 1);
+  const bounds = new Box3().setFromObject(trim);
+  assert.ok(bounds.min.y < 1 && bounds.max.y > 25); // From the doors to the lantern.
+  const decks = arena.getObjectByName('Concourse frames and stairs');
+  const soffit = arena.getObjectByName('Bearing pads and soffit');
+  assert.ok(decks && soffit && decks !== soffit && decks.material === soffit.material);
+
   // The overlapping granite draws still need independent depth sorting.
   const hall = chunks.get('hall').group;
   const hoods = hall.getObjectByName('Gallery and door hoods');
   const courses = hall.getObjectByName('Recessed courses');
   assert.ok(hoods && courses && hoods !== courses && hoods.material === courses.material);
-  for (const [id, name] of [...surfaces, ['hall', 'Fascia and gallery beams'], ['pavilion', 'Perry Pavilion trusses']]) {
+  for (const [id, name] of [...surfaces, ['arena', trim.name], ['hall', 'Fascia and gallery beams'],
+    ['pavilion', 'Perry Pavilion trusses']]) {
     const mesh = chunks.get(id).group.getObjectByName(name);
     const { attributes, index, drawRange } = mesh.geometry;
     assert.ok(index && index.count > attributes.position.count, id);
     // Both adjacent meridians must reuse the dome's profile vertices.
-    if (id === 'arena') assert.ok(index.count > 5 * attributes.position.count);
+    if (name === 'Scope shell') assert.ok(index.count > 5 * attributes.position.count);
     // The rigging is in local coordinates. Cut at the first corner in world space.
     const original = index.array.slice();
     const point = mesh.localToWorld(new Vector3().fromBufferAttribute(attributes.position, index.getX(0)));
@@ -1263,7 +1273,11 @@ test('Scope stages the podium and paving in order while all stair heights surviv
     assert.equal(group.renderOrder, order);
     assert.equal(group.position.y, y);
     if (flat) assert.equal(group.geometry.index.count, flat.at.length / 3);
-    assert.ok(chunk.compact && chunk.cameraOnly && chunk.rangeLOD.includeHeight);
+    assert.ok(chunk.compact && chunk.cameraOnly);
+    if (id === 'plaza-stone' || id === 'plaza-joints') {
+      assert.equal(chunk.rangeLOD, undefined);
+      assert.ok(group.geometry.index.count > group.geometry.attributes.position.count);
+    } else assert.deepEqual(chunk.rangeLOD, slabLOD);
     return group;
   }
   const plaza = await install('plaza-paving', undefined, -45);
@@ -1272,14 +1286,16 @@ test('Scope stages the podium and paving in order while all stair heights surviv
   const { gardens } = await chunks.preloadId('plaza-gardens', arena);
   await install('plaza-lawns', gardens.lawns, -44, STREET);
   await install('plaza-bands', gardens.bands, -43);
-  await install('pool-apron', gardens.paving.brick, -42);
+  const apron = await install('pool-apron', gardens.paving.brick, -42);
   const { slabs, seams } = gardens.paving;
   const stone = await install('plaza-stone', Flat.join(slabs, arena.apron), -41);
   const inlays = await install('plaza-joints', Flat.join(seams, arena.joints), -40);
   for (const [mesh, garden, entry] of [[stone, slabs, arena.apron], [inlays, seams, arena.joints]]) {
-    const xyz = mesh.geometry.attributes.position.array;
-    assert.deepEqual(xyz.subarray(0, garden.at.length), Float32Array.from(garden.at));
-    assert.deepEqual(xyz.subarray(garden.at.length), Float32Array.from(entry.at));
+    const expanded = mesh.geometry.toNonIndexed();
+    const expected = Flat.join(garden, entry).geometry();
+    for (const [name, attr] of Object.entries(expected.attributes)) {
+      assert.deepEqual(expanded.attributes[name].array, attr.array, name);
+    }
   }
   for (const [id, chunk] of chunks.chunks) if (!chunk.result) chunks.chunks.delete(id);
 
@@ -1325,7 +1341,16 @@ test('Scope stages the podium and paving in order while all stair heights surviv
     }
   }
 
-  checkPavingTiers(chunks, inlays, view);
+  // The compact joint draw keeps the same corners at every distance.
+  chunks.update({ x: -68, z: -14 }, view);
+  const { index, drawRange } = inlays.geometry;
+  assert.ok(inlays.visible && drawRange.count > 0 && drawRange.count < index.count);
+  const close = index.array.slice(0, drawRange.count);
+  chunks.update({ x: -68, y: 160, z: -14 }, view);
+  assert.deepEqual(index.array.subarray(0, drawRange.count), close);
+
+  const pool = new Box3(new Vector3(20, -1, 61), new Vector3(28, 1, 69));
+  checkPavingTiers(chunks, apron, pool, { lod: slabLOD });
 });
 
 test('Scope gardens share the arena download and preserve animated bounds and seat tiers', async t => {

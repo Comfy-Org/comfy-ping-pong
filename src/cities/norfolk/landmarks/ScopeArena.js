@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { castStone, concreteDeep, granite, coping, galleryShrubs, ribbed, flagColors, planterFinish } from '../materials.js';
+import { castStone, concreteDeep, coping, galleryShrubs, ribbed, flagColors, planterFinish } from '../materials.js';
 import { strips } from '../plan.js';
 import { tuft } from '../props/MonticelloPlanters.js';
 import { Parts } from './parts.js';
@@ -233,10 +233,11 @@ export function buildScopeArena(footprint, shadows) {
   }
 
   const { mesh, top } = arenaDome(cx, cz, { intrados, soffit: SOFFIT, lip, rim: RIM_Y }, { sweep, trim, edges });
+  const reflect = gallery.finish(trim);
   group.add(beds.mesh(ribbed(), 'Gallery planting walls'), leaves.mesh(galleryShrubs(), 'Gallery gardens'),
     flowers.mesh(planterFinish(), 'Gallery border planting'),
     mesh, edges.mesh(coping(), 'Rim and gallery coping'),
-    solid.mesh(castStone(), 'Scope Arena structure'), shade.mesh(concreteDeep(), 'Bearing pads and soffit'),
-    trim.mesh(granite(), 'Reveals and lantern'));
-  return { group, centre: { x: cx, z: cz }, radius: R, reach: FOOT_R, top, colliders, trees, ...gallery };
+    solid.mesh(castStone(), 'Scope Arena structure'), shade.mesh(concreteDeep(), 'Bearing pads and soffit'));
+  return { group, centre: { x: cx, z: cz }, radius: R, reach: FOOT_R, top, colliders, trees,
+    reflect, apron: gallery.apron, joints: gallery.joints };
 }

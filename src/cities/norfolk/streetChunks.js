@@ -305,7 +305,9 @@ export function streetChunks(street, shadows, benches, mass) {
   const hasGardens = PLAZA?.holes.some(h => h.length === 4);
   const plazaBounds = { minX: -85, maxX: 126, minZ: -126, maxZ: 96 };
   const arenaBounds = { minX: -85, maxX: 55, minZ: -107, maxZ: 33 };
-  const plazaRanges = { ...walkRanges, radius: 4, cap: 48 };
+  const plazaRanges = { radius: 4, cap: 48, rangeLOD: slabLOD };
+  // Stone and joint ribbons share corners even at the closest tier.
+  const entranceRanges = { radius: 2, cap: 24, pack: true };
   return new StagedCityChunks(street.group, [
     // Market adds curb returns and drains before the Green paths are laid.
     // Each inlay, trench and planting bed keeps its own camera and shadow range.
@@ -717,8 +719,8 @@ export function streetChunks(street, shadows, benches, mass) {
       { minX: -80, maxX: -61, minZ: 75, maxZ: 96 }, { ...plazaRanges, radius: 2 }),
     hasGardens && plazaLayer('plaza-bands', 'Plaza bands', inlay, 1, arenaBounds, plazaRanges),
     hasGardens && plazaLayer('pool-apron', 'Pool apron', terraceBrick, PAVER * 16, plazaBounds, plazaRanges),
-    (hasGardens || arena) && plazaLayer('plaza-stone', 'Plaza stone bands', entranceStone, 1, plazaBounds, plazaRanges),
-    (hasGardens || arena) && plazaLayer('plaza-joints', 'Plaza control joints', entranceInlay, 1, plazaBounds, plazaRanges),
+    (hasGardens || arena) && plazaLayer('plaza-stone', 'Plaza stone bands', entranceStone, 1, plazaBounds, entranceRanges),
+    (hasGardens || arena) && plazaLayer('plaza-joints', 'Plaza control joints', entranceInlay, 1, plazaBounds, entranceRanges),
     arena && {
       id: 'arena',
       // Split planting at gaps between beds and keep each canopy together.
@@ -734,19 +736,19 @@ export function streetChunks(street, shadows, benches, mass) {
         // Group the lower bowl roughly one bay at a time. Cap the denser
         // sloping lining at four panels (half a bay) per range.
         [bowlLining(), 13, 40],
-        // Follow the gallery around the drum. Cap the bronze frames at
-        // twelve boxes so a run can stop partway across a glazed bay.
-        [bronze(), 23, 144],
+        // Clip the gallery at half-bay intervals. Shorter frame and rail
+        // runs keep the opposite stair out of a close concourse view.
+        [bronze(), 7, 72],
         // Split the curved glazing at gaps between banks of panes.
         // Cap each run at one row of eight upper panes (four quads each).
         [glazing(false), 8, 64],
-        // Follow the fins, rails and entry lights roughly one bay at a time.
-        [galleryMetal(), 13.5, 480], [satinMetal(), 13.5, 480], [foyerLight(), 13.5, 480],
+        [galleryMetal(), 7, 96], [satinMetal(), 7, 96], [foyerLight(), 7, 96],
         // Keep the rim separate from the planters and split each
         // buttress shoe in half for close cuts along the concourse.
         [coping(), 12, 96], [castStone(), 8, 56],
-        // Let the gallery hoods and soffits drop out within a single bay.
-        [granite(), 8, 96], [concreteDeep(), 8, 128],
+        // Leave the concourse and soffit in separate depth-sorted draws.
+        // Trim the stairs and curved spans independently in both passes.
+        [granite(), 4, 48], [concreteDeep(), 4, 36],
       ], ({ buildScopeArena }) => buildScopeArena(arena.ring, shadows)),
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
       load: loadScope,
