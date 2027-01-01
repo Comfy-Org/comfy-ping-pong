@@ -1,5 +1,5 @@
 import { roundBayHouse } from './RoundBayHouse.js';
-import { freemasonBay, freemasonPair, mansardHouse, yarmouthHouse } from './FreemasonStone.js';
+import { buteHouse, freemasonBay, freemasonPair, mansardHouse, yarmouthHouse } from './FreemasonStone.js';
 import { hunterHouse } from './HunterHouse.js';
 import { brambletonCourt } from './BrambletonCourt.js';
 import { dukeOutline, dukeWing } from './WestApartments.js';
@@ -22,10 +22,10 @@ import {
 } from './WestCivic.js';
 import { studioRoof } from './StudioRoof.js';
 import { studioSpan, studioTerrace } from './StudioTerrace.js';
-import { buteFlats, buteRow, deckFront, laneShop, westUpper, westWall, yorkWorkshop } from './WestFront.js';
+import { buteFlats, buteRow, deckFront, laneShop, laneStore, westUpper, westWall, yorkWorkshop } from './WestFront.js';
 import { buteHouseBay, terraceCuts, terraceDormer, terraceWalls } from './WestHouses.js';
 
-const { masonry, brick, slate, roofs, precast, lintel, wilsonSage, bronze } = FRONTAGE;
+const { masonry, brick, slate, roofs, precast, lintel, bronze } = FRONTAGE;
 const [red, clay, brown, buff] = masonry;
 
 // Only the footprints wholly beyond the detailed fronts. Heights in metres
@@ -47,9 +47,8 @@ const blocks = new Map([
   [407401934, [2, 4.1, clay]], [407401693, [2, 7.4, buff, red]],
   [407402823, [0, 8.1, clay]],
   // Bute row and the detached houses around the Freemason bend.
-  [407401919, [2, 9.5, brick[0]]], [407401920, [2, 7.1, wilsonSage, brown]],
+  [407401919, [2, 9.5, brick[0]]],
   [407403087, [14, 9.9, red]], [407401926, [10, 7.4, buff]],
-  [407402751, [2, 3.1, brown]],
   [407401947, [16, 7.6, buff]],
   // Yarmouth to the Mews.
   [407403176, [3, 10.3, red]], [407401941, [8, 7.6, buff]],
@@ -68,7 +67,6 @@ const buteFronts = new Map([
 const houses = new Map([
   // edge, start, end, near, far, ridge rise
   [407401919, [1, 0.1, 28.3, 0, 7.7, 2.2]],
-  [407401920, [1, 8.2, 23.9, 0, 7.2, 2.1]],
   [407403087, [14, 0, 16, 1.6, 21.8, 3.7]],
   [407401926, [10, 0, 7.9, 0, 17.7, 2.5]],
   [407401947, [14, 0.3, 14.4, 0, 22.2, 3.6]],
@@ -199,6 +197,14 @@ export function westEdge(mass, bricks, b, glass, decks, colliders) {
   const row = buteFronts.get(b.id);
   if (row) {
     buteRow(mass, bricks, glass, decks, b.ring, ...row);
+    return true;
+  }
+  if (b.id === 407402751) {
+    laneStore(mass, bricks, glass, b.ring);
+    return true;
+  }
+  if (b.id === 407401920) {
+    buteHouse(mass, bricks, glass, decks, b.ring);
     return true;
   }
   if (b.id === 407401921) {
