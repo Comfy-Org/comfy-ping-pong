@@ -463,6 +463,7 @@ test('garage approach shares the block download and culls the divider separately
   const chunks = streetChunks(street, shadows, [], mass);
   const ramp = 'scope-garage-ramp', divider = 'scope-garage-divider';
   const layout = await chunks.prefetchId('buildings');
+  assert.equal(await chunks.prefetchId('plaza-podium'), layout);
   assert.equal(await chunks.prefetchId(ramp), layout);
   assert.equal(await chunks.prefetchId(divider), layout);
   const { slab, paint } = layout.hallApproach(plan.roads, boulevards(plan, PLAZA),
@@ -500,7 +501,7 @@ test('garage approach shares the block download and culls the divider separately
   assert.equal(stripe.geometry.drawRange.count, paint.at.length / 3);
   // Keep the sloping surface within one return band at the test heights.
   const slope = new Box3(new Vector3(80, -4, 9), new Vector3(90, 0, 18));
-  checkPavingTiers(chunks, concrete, slope);
+  checkPavingTiers(chunks, concrete, slope, { lod: approachLOD });
 });
 
 test('edge blocks share one roof and one masonry draw while culling each block separately', async t => {
@@ -614,6 +615,22 @@ test('Monticello stages warehouse and limestone batches and trims them by facade
   assert.equal(walls.geometry.drawRange.count, walls.geometry.index.count);
 });
 
+// Once packed, a walk uses the same corner IDs through every distance
+// cut. Only the view selects which part of the ribbon is drawn.
+function checkPackedWalk(chunks, view) {
+  const { group } = chunks.get('edge-walks');
+  const { index, drawRange } = group.geometry;
+  const { x, z } = view.getCenter(new Vector3());
+  let near;
+  for (const y of [0, 42, 100, 66, 18, 0]) {
+    chunks.update({ x, y, z }, view);
+    assert.ok(group.visible && drawRange.count > 0 && drawRange.count < index.count);
+    const corners = index.array.subarray(0, drawRange.count);
+    near ??= corners.slice();
+    assert.deepEqual(corners, near);
+  }
+}
+
 test('east blocks and walks share the layout and keep crossing stones identical through LOD cuts', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group() }, mass = new Massing(), shadows = new Shadows();
@@ -644,27 +661,25 @@ test('east blocks and walks share the layout and keep crossing stones identical 
     assert.equal(await chunks.prefetchId(id), east);
     const { group } = await chunks.preloadId(id, input);
     assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)), id);
-    if (id !== 'edge-walks') {
-      // Paint is packed once, before any view can displace its indices.
-      const painted = group.geometry;
-      assert.ok(painted.attributes.position.count < painted.index.count, id);
-      const expanded = painted.toNonIndexed();
-      const flat = id === 'lane-lines' ? Flat.join(avenues.yellow, avenues.white) : input;
-      for (const [name, attr] of Object.entries(flat.geometry().attributes)) {
-        assert.deepEqual(expanded.attributes[name].array, attr.array, id + ' ' + name);
-      }
-      if (id === 'lane-lines') {
-        assert.equal(group.material.vertexColors, true);
-        const colors = expanded.attributes.color.array;
-        const divider = new Float32Array(yellow().color.toArray());
-        const line = new Float32Array(paint().color.toArray());
-        assert.equal(colors.length, flat.at.length);
-        assert.ok(colors.every((value, i) => value === (i < avenues.yellow.at.length ? divider : line)[i % 3]));
-      }
+    // Walks and paint are packed once, before a view can displace their indices.
+    const painted = group.geometry;
+    assert.ok(painted.attributes.position.count < painted.index.count, id);
+    const expanded = painted.toNonIndexed();
+    const flat = id === 'lane-lines' ? Flat.join(avenues.yellow, avenues.white) : input;
+    for (const [name, attr] of Object.entries(flat.geometry(id === 'edge-walks' ? 2.25 : 1).attributes)) {
+      assert.deepEqual(expanded.attributes[name].array, attr.array, id + ' ' + name);
+    }
+    if (id === 'lane-lines') {
+      assert.equal(group.material.vertexColors, true);
+      const colors = expanded.attributes.color.array;
+      const divider = new Float32Array(yellow().color.toArray());
+      const line = new Float32Array(paint().color.toArray());
+      assert.equal(colors.length, flat.at.length);
+      assert.ok(colors.every((value, i) => value === (i < avenues.yellow.at.length ? divider : line)[i % 3]));
     }
   }
   const { group } = await chunks.preloadId(flags, paving);
-  assert.deepEqual(chunks.chunks.get(flags).rangeLOD, slabLOD);
+  assert.deepEqual(chunks.chunks.get(flags).rangeLOD, approachLOD);
   assert.ok(chunks.chunks.get(flags).box.containsBox(new Box3().setFromObject(group)));
   const wood = new Box3(new Vector3(310, -2, -10), new Vector3(430, 0, 99));
   const mariner = new Box3(new Vector3(450, -2, 265), new Vector3(555, 0, 375));
@@ -679,9 +694,9 @@ test('east blocks and walks share the layout and keep crossing stones identical 
   // The camera can stay inside the citywide bounds while a visible
   // crossing passes through both thresholds in either direction.
   const crossing = new Box3(new Vector3(473, -2, 263), new Vector3(479, 0, 269));
-  checkPavingTiers(chunks, group, crossing, { reuseMid: true });
+  checkPavingTiers(chunks, group, crossing, { reuseMid: true, lod: approachLOD });
   const walk = new Box3(new Vector3(488, -2, 3), new Vector3(496, 0, 11));
-  checkPavingTiers(chunks, chunks.get('edge-walks').group, walk);
+  checkPackedWalk(chunks, walk);
   assert.deepEqual(east.kindredFootprint(block), footprint);
 });
 
@@ -694,8 +709,9 @@ test('street planting holds whole crowns for shadows while crossing flags follow
   assert.equal(await chunks.prefetchId(flags), await chunks.prefetchId('tower-glass'));
   const shrubs = new Parts(), stones = new Massing();
   for (const x of [100, 101, 102, 103]) shrubs.add(new IcosahedronGeometry(0.3, 1), x, -1.4, 0);
-  // Two near stones separated in the source by a stone across the path.
-  for (const x of [100, 102, 100.25]) {
+  // The middle stone sits inside the same metre-wide proximity run,
+  // but its corners are disjoint from both of the visible stones.
+  for (const x of [100, 100.75, 100.25]) {
     stones.block([[x, 0], [x + 0.2, 0], [x + 0.2, 0.2], [x, 0.2]], {
       top: 0.05, tone: TONES.plain[0], edges: false,
     });
@@ -741,6 +757,9 @@ test('street planting holds whole crowns for shadows while crossing flags follow
   const drawn = () => Array.from(index.array.subarray(0, drawRange.count));
   assert.deepEqual(drawn(), indices.slice(0, size).concat(indices.slice(2 * size)));
   chunks.update(position, across, near);
+  assert.equal(paving.visible, false);
+  const middle = new Box3(new Vector3(100.7, -2, -1), new Vector3(101, -1, 1));
+  chunks.update(position, middle, near);
   assert.deepEqual(drawn(), indices.slice(size, 2 * size));
 });
 
@@ -998,13 +1017,13 @@ test('Young Terrace, south walks and Boush share the street layout and tier each
   for (const [id, flat] of layers) {
     const chunk = chunks.chunks.get(id);
     assert.ok(chunk.cameraOnly && chunk.compact);
-    assert.deepEqual(chunk.rangeLOD, id === 'historic-walks' ? promenadeLOD : slabLOD);
+    if (id === 'edge-walks') assert.equal(chunk.rangeLOD, undefined);
+    else assert.deepEqual(chunk.rangeLOD, id === 'historic-walks' ? promenadeLOD : slabLOD);
     await chunks.preloadId(id, flat);
   }
   const view = (x, z) => new Box3(new Vector3(x - 6, -2, z - 6), new Vector3(x + 6, 0, z + 6));
-  const walks = chunks.get('edge-walks').group;
   for (const corner of [view(198, -375), view(100, -538), view(-318, 560)]) {
-    checkPavingTiers(chunks, walks, corner);
+    checkPackedWalk(chunks, corner);
   }
   checkPavingTiers(chunks, chunks.get('shop-aprons').group, view(198, -375));
   checkPavingTiers(chunks, chunks.get('walk-verges').group, view(224, -410));
@@ -1241,6 +1260,7 @@ test('downtown landmarks share one download and keep separate glazing and granit
 });
 
 const slabLOD = { midAt: 32, farAt: 80, includeHeight: true, hysteresis: 8, returnHysteresis: 12 };
+const approachLOD = { ...slabLOD, midAt: 24, farAt: 48 };
 const promenadeLOD = { ...slabLOD, midAt: 16, farAt: 32 };
 
 // Hold the view fixed while moving through both hysteresis bands. The

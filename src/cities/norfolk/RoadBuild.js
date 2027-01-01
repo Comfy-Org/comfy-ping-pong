@@ -8,9 +8,8 @@ import { junctionPhase, norfolkRoutes } from './Traffic.js';
 // Assemble the shared road surfaces behind the street download. Districts
 // contribute geometry and colliders in survey order before the paint pass.
 export async function installRoads(street, mass, shadows, districts) {
-  const { roads, blocks, downtown } = districts;
+  const { roads, downtown } = districts;
   const { chunks, colliders } = street;
-  const { paveApproach, plazaApproach, plazaFork, garagePlanting } = downtown;
   const {
     AvenueSlabs, sidewalkSites, brambletonCrossings, inletSeat, saintPaulsCrossings, boulevardWalk,
     westWalks, northWalks, poseyCourts, granbyWalk,
@@ -31,8 +30,7 @@ export async function installRoads(street, mass, shadows, districts) {
   // the blocks. Read the road IDs before painting any generic asphalt.
   const {
     boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach, myersCourt,
-  } = blocks;
-  const {
+    paveApproach, plazaApproach, plazaFork, garagePlanting,
     arenaGardens, arenaRoad, brambletonGround, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
     pressAisle, hotelAvenue, scopeAvenue, westboundApproach, scopeDrives, stationDrive,
     hotelVerge, monticelloNorth, olneyFork, starkeRoad, boulevards,
