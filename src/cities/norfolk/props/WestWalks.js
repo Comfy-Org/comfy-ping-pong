@@ -156,7 +156,11 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   const bend = [[-482.94, 352.4], y[5], [-491.9, 331.4]];
   const [eastBend] = run(yarmouth, bend, [-1]);
   banks(mass, borders, bend, yarmouth.width, [1], false);
-  const westBend = borders.at(-1);
+  // The inside channel starts on the skewed sill. A square cut on
+  // the long bend projects back through the flared warning pad.
+  const westBend = borders.at(-1), upper = edgeFrame(y[3], y[4]);
+  const bendLip = 7.86;
+  westBend.stations[0] = d => upper.point(bendLip, yarmouth.width / 2 + d);
   paving.gutter(westBend);
   clay.ribbon(bend, yarmouth.width + 5.46, false);
   const bendCurbs = run(yarmouth, [[-495.13, 324.67], [-503.45, 307.14]]);
@@ -354,8 +358,9 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
 
   // The recessed door and projecting bay on the far side share
   // a short brick apron, with stone against the foot of the wall.
-  const turn = paving.corner(m[9], m[8], y[2], 5.3, 4.75, 1.55);
-  tables.shape([bay[6], [-488.16, 363.1], ...turn.reverse(), [-485.49, 366.02], bay[8], bay[7]]);
+  const turn = paving.returnGutter(mouth.point(6.7, 1.72), [-485.02, 362.08], exitCurbs[1].stations.at(-1)(0));
+  tables.shape([bay[6], mouth.point(9.05, 1.72), ...turn, [-485.49, 366.02], bay[8], bay[7]]);
+  setts.shape([...turn, y[3]]);
   paving.sill(bay[6], bay[7]);
   paving.sill(bay[7], bay[8]);
   const surfaces = { paving, setts, tables, clay, crossingBed, bars };
@@ -365,7 +370,8 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   const workshop = plan.buildings.find(b => b.id === 407401931);
   freemasonFronts({ ...surfaces, mass, borders, grass, gardens }, westBlock, service, workshop);
   const drive = road(400685133);
-  const garageReturns = laneMouths({ ...surfaces, mass, borders }, { drive, alley, lane, y, m });
+  const garageReturns = laneMouths({ ...surfaces, mass, borders },
+    { drive, alley, lane, y, m, exit: exitCurbs[0].stations.at(-1)(0) });
   workshopWalk(surfaces, paths.get(400685114), workshop.ring, sharedBank);
   const tableWidth = 2.54, distance = 6.34;
   for (const along of [f[4], f[6]]) {
@@ -396,15 +402,8 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   droppedCurbs(surfaces, atBute, [courtCurb.stations.at(-1), shopCurb.stations.at(-1)]);
   buteCorners(surfaces, y, landings);
 
-  // Join the granite at the bend to the actual ends of the crossing.
-  // The west bank stays flush where the footway cuts the corner.
-  const bendRamp = cross(y[3], y[4], 6.8, 8.12, 2.12, [-1, 1], 0.91);
-  droppedCurbs(surfaces, bendRamp, [eastBend.stations[0]]);
-  const inner = bendRamp.distance - bendRamp.width / 2;
-  paving.sill(bendRamp.point(inner, yarmouth.width / 2), westBend.stations[0](0));
-  // At the Mews the projecting bay leaves only a narrow apron.
-  cross(m[9], m[8], 7.94, 8.4, 2.22, [-1]);
-  cross(lane.pts[0], lane.pts[2], 5.9, 5.36, 2.12);
+  mewsCrossings({ ...surfaces, mass }, mouth, upper, lane, eastBend, bendLip);
+  mewsVerge({ clay, paving, gardens, trees }, eastBend, courtWall, south);
   cross(alley.pts[0], alley.pts[1], 7.27, 5.7, 2.3);
 
   crossingBed.ribbon(drive.pts, drive.width, false);
@@ -463,6 +462,75 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   farragutPark(plan, mass, trees, { clay, gardens, paving });
   const { trim, drains, plates } = paving;
   return { clay, setts, tables, trim, drains, plates, gutter: paving.gutter };
+}
+
+// The three Mews tables run between the actual ends of the curved
+// channels. The bay projects into the west arm, so its two banks are
+// at different offsets. Keep the paint off the granite at either end.
+function mewsCrossings({ mass, paving, tables, bars }, mouth, bend, lane, east, bendLip) {
+  const table = ({ point }, start, end, left, right, shiftLeft, shiftRight) => {
+    const middle = (start + end) / 2, width = end - start;
+    const low = left + 0.32, high = right - 0.32;
+    tables.shape([point(start, left), point(end, left), point(end, right), point(start, right)]);
+    paving.trim.brickCrossing({
+      at: (t, d) => point(middle - d, low + t), length: high - low, half: width / 2 + 0.03,
+    });
+    for (const t of [start + 0.08, end - 0.08]) bars.ribbon([point(t, low), point(t, high)], 0.16, false);
+    for (const [side, edge, shift] of [[-1, left, shiftLeft], [1, right, shiftRight]]) {
+      paving.sill(point(middle + side * width / 2, edge), point(middle - side * width / 2, edge));
+      // Flare the brick approaches into stone pads. Offset the two
+      // adjacent warning beds away from the inside of the tight turn.
+      const length = 1.84, pad = 2.92;
+      const at = (t, d) => {
+        const flare = Math.min(1, (length - t) / 0.3);
+        const across = d * (width + (pad - width) * flare) / pad;
+        return point(middle + shift * flare + side * across, edge + side * (length - t));
+      };
+      paving.trim.landing({ at, length, width: pad });
+      const [x, z] = point(0), [u, v] = point(1);
+      paving.plates.push([...at(length - 1.02, 0), Math.atan2(side * (z - v), side * (u - x))]);
+    }
+  };
+  table(mouth, 6.7, 9.05, -3.75, 1.72, 0.58, -0.14);
+  table(bend, 5.68, bendLip, -3.75, 3.75, 0, 0.56);
+  const along = edgeFrame(lane.pts[0], lane.pts[1]);
+  table(along, 4.78, 7.02, -lane.width / 2, lane.width / 2, 0, 0);
+
+  // Meet the first standing stone on the longer, outside return.
+  const stations = [d => bend.point(bendLip, -3.75 - d), east.stations[0]];
+  paving.gutter({ stations });
+  paving.trim.curbBorder({ stations, width: east.width });
+
+  const bank = edgeFrame(east.stations[0](0), east.stations[1](0));
+  for (const [axis, t, d] of [[bank, 1.8, -0.88], [mouth, 11.4, -4.51], [along, 9.15, -3.17]]) {
+    paving.trim.landing({ at: (u, v) => axis.point(t + u - 0.34, d + v), length: 0.68, width: 0.68, files: 1 });
+    hallLantern(mass, axis.point(t, d));
+  }
+}
+
+// The long court wall steps towards the east walk between two hedges.
+// Return the brick to the wall and turn the headers with the recess.
+// Place the tree on the wider portion of the strip beyond the inlet.
+function mewsVerge({ clay, paving, gardens, trees }, { stations }, wall, south) {
+  const walk = edgeFrame(south[5], south[6]);
+  const front = edgeFrame(wall[8], wall[9]);
+  const edge = t => walk.point(t, -1.2);
+  const [x, z] = walk.point(0), [u, v] = walk.point(1);
+  const project = ([a, b]) => (a - x) * (u - x) + (b - z) * (v - z);
+  const near = project(wall[8]), far = project(wall[9]);
+  clay.shape([edge(near), wall[8], wall[9], edge(far)]);
+  paving.sill(wall[8], wall[9]);
+  for (const [t, end] of [[near, 0], [far, front.length]]) {
+    const sign = end ? -1 : 1;
+    paving.trim.curbBorder({ width: 0, stations: [
+      d => edge(t + sign * d), d => front.point(end + sign * d, 0.32),
+    ] });
+  }
+
+  const bank = edgeFrame(stations[0](0), stations[1](0));
+  const at = (t, d) => bank.point(t, -d);
+  gardens.treeStrip(at, 7.6, () => 1.34);
+  trees.push({ id: 206049010, at: at(7.6, 0.84), size: 0.78, clearance: 3.85 });
 }
 
 // At Freemason both streets turn at the crossing. Intersect the actual
