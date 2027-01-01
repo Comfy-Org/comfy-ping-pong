@@ -3,7 +3,7 @@ import { gutter } from './landmarks/NorfolkAcademy.js';
 import { westMedianEnd } from './props/BrambletonCrossings.js';
 import { olneyCrossing, olneyReturn } from './props/SaintPaulsCrossings.js';
 import { Color, IcosahedronGeometry } from 'three';
-import { FRONTAGE, flagColors, hedge, leafTints, planting } from './materials.js';
+import { FRONTAGE, flagColors, leafTints } from './materials.js';
 import { Flat } from './geometry.js';
 import { building, plan, PLAZA } from './plan.js';
 import { curb, sidewalkCurb, stairLawn } from './PlazaApproach.js';
@@ -2696,24 +2696,43 @@ function arenaDivider(left, right, { shrubs, shadows, street }) {
   }
 }
 
-function medianBeds(mass, left, right) {
-  const shade = planting().color, leaves = hedge().color;
+// Keep the six western planting groups on their existing stations.
+// The two kerbs converge independently on the turn lanes, so measure
+// the axis and available width at every cut through the bed.
+function medianBeds(mass, left, right, { shrubs, shadows, street }) {
+  const half = j => (right[j][1] - left[j][1]) / 2;
+  const mid = j => left[j][1] + half(j);
   for (let i = 11; i < left.length - 10; i += 16) {
-    for (let j = -2; j <= 2; j++) {
-      const [x, z] = left[i + j], span = right[i + j][1] - z;
-      const r = Math.min(0.91, (span - 0.8) * 0.38);
-      if (r < 0.48) continue;
-      const slope = (left[i + j + 1][1] - left[i + j - 1][1]) / 4;
-      const loop = scale => Array.from({ length: 9 }, (_, k) => {
-        const a = k * Math.PI * 2 / 9 + j;
-        const dx = scale * 1.26 * Math.cos(a);
-        const dz = scale * r * Math.sin(a) + 0.07 * Math.cos(i + j);
-        return [x + dx, z + span / 2 + dz + slope * dx];
-      });
-      const height = 0.63 - Math.abs(j) * 0.09;
-      mass.loft(loop(0.76), loop(1), 0, 0.19, shade);
-      mass.loft(loop(1), loop(0.83), 0.19, height * 0.8, leaves);
-      mass.loft(loop(0.83), loop(0.36), height * 0.8, height, leaves, { cap: true });
+    // Check the full run of two-metre stations, including both tips.
+    const width = Math.min(1.68, ...Array.from({ length: 7 }, (_, k) => half(i + k - 3) - .46));
+    if (width < .68) continue;
+    const at = (u, d = 0) => {
+      const station = i + u / 2, j = Math.floor(station), t = station - j;
+      return [left[i][0] + u, mid(j) + (mid(j + 1) - mid(j)) * t + d];
+    };
+    const oval = (a, inset) => {
+      const c = Math.cos(a);
+      return at((5.31 - inset) * c, (width - inset) * Math.sin(a) * (1 + .38 * c * c));
+    };
+    const rim = Array.from({ length: 48 }, (_, j) => oval(j * Math.PI / 24, 0));
+    mulchBed(mass, shadows, street, rim);
+
+    // Stagger the leaf crowns across the centre line. The lower ends
+    // leave a clear view along the median from the paved refuges.
+    for (let j = -4; j <= 4; j++) {
+      const seed = i + j * 2.4, taper = (j / 4) ** 2;
+      const [x, z] = at(j, width * (.24 - .19 * taper) * Math.sin(seed));
+      const h = .36 - .036 * Math.abs(j) + .042 * Math.sin(3 * seed);
+      const angle = Math.atan(at(j - .5)[1] - at(j + .5)[1]);
+      const crown = new IcosahedronGeometry(1, 1).rotateY(seed).scale(.83, h, width * (.48 - .12 * taper));
+      shrubs.add(crown, x, street + .032 + .72 * h, z, angle);
+      shadows.disc(x, street, z, .32, .52, .61, 12, .036);
+    }
+    // Turn the low grass fringe around the two ends, inside the lip.
+    for (let j = 0; j < 18; j++) {
+      const a = j * Math.PI / 9;
+      const [x, z] = oval(a + .16 * Math.sin(2 * a), .43 + .045 * Math.cos(i + 3 * j));
+      vergeGrass(mass, shadows, street, x, z, i, j, 7);
     }
   }
 }
@@ -2766,14 +2785,7 @@ function vergeRecess(u, d) {
   return (d - 0.64 - 1.94) * (1 + Math.cos(u * Math.PI / 1.2)) / 2;
 }
 
-// Bend the street edge of each bed with the kerb behind its tree.
-// Leave the rounded apron ends and the stretches between trees in turf.
-function vergeBed(verge, { t, d }, mass, { shrubs, shadows, street }) {
-  const centre = u => 0.36 + vergeRecess(u, d);
-  const rim = Array.from({ length: 72 }, (_, i) => {
-    const a = i * Math.PI / 36, u = -3.16 * Math.cos(a);
-    return verge.point(t + u, centre(u) + 0.98 * Math.sin(a));
-  });
+function mulchBed(mass, shadows, street, rim) {
   const joints = vergeJoints(rim);
   const inset = w => joints.map(at => at(-w));
   // A narrow metal edge with the mulch just below the lip.
@@ -2782,6 +2794,39 @@ function vergeBed(verge, { t, d }, mass, { shrubs, shadows, street }) {
     tone: FRONTAGE.bronze, roof: FRONTAGE.roofs[1], edges: false });
   mass.block(soil, { top: 0.032, tone: FRONTAGE.bronze, roof: FRONTAGE.hotelGlass[0], edges: false });
   shadows.patch(0, street, 0, 0, [[soil, 0], [rim, 0.32], [inset(-0.11), 0]]);
+}
+
+function vergeGrass(mass, shadows, street, x, z, seed, index, blades) {
+  shadows.disc(x, street, z, 0.085, 0.22, 0.56, 8, 0.036);
+  for (let j = 0; j < blades; j++) {
+    const angle = seed + index + j * 2.4;
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const h = 0.27 + 0.09 * Math.cos(angle * 1.6);
+    const reach = 0.47 - h * 0.91;
+    const blade = (r, w) => {
+      const p = x + r * c, q = z + r * s;
+      return [[p + s * w, q - c * w], [p + c * w * 0.55, q + s * w * 0.55], [p - s * w, q + c * w]];
+    };
+    const fold = blade(reach * 0.46, 0.032);
+    mass.loft(blade(0.019, 0.018), fold, 0.032, h * 0.7, leafTints[j % 2 ? 4 : 2]);
+    mass.loft(fold, blade(reach, 0.003), h * 0.7, h, leafTints[j % 4]);
+    if (j < 3 && Math.cos(seed + index * 2) > 0) {
+      const stem = h * 0.48 + 0.24;
+      mass.loft(blade(0, 0.005), blade(0.1, 0.004), 0.032, stem, leafTints[3]);
+      mass.loft(blade(0.1, 0.016), blade(0.13, 0.002), stem, stem + 0.09, flagColors[4]);
+    }
+  }
+}
+
+// Bend the street edge of each bed with the kerb behind its tree.
+// Leave the rounded apron ends and the stretches between trees in turf.
+function vergeBed(verge, { t, d }, mass, { shrubs, shadows, street }) {
+  const centre = u => 0.36 + vergeRecess(u, d);
+  const rim = Array.from({ length: 72 }, (_, i) => {
+    const a = i * Math.PI / 36, u = -3.16 * Math.cos(a);
+    return verge.point(t + u, centre(u) + 0.98 * Math.sin(a));
+  });
+  mulchBed(mass, shadows, street, rim);
 
   // The taller crowns run towards the wall. Lower, folded blades
   // trace the curve on the walk side and wrap around both ends.
@@ -2796,25 +2841,7 @@ function vergeBed(verge, { t, d }, mass, { shrubs, shadows, street }) {
   for (let i = -5; i <= 5; i++) {
     const a = i * Math.PI / 10, u = 2.78 * Math.sin(a);
     const [x, z] = verge.point(t + u, centre(u) + 0.59 * Math.cos(a) + 0.07 * Math.sin(t + i * 4));
-    shadows.disc(x, street, z, 0.085, 0.22, 0.56, 8, 0.036);
-    for (let j = 0; j < 11; j++) {
-      const angle = t + i + j * 2.4;
-      const c = Math.cos(angle), s = Math.sin(angle);
-      const h = 0.27 + 0.09 * Math.cos(angle * 1.6);
-      const reach = 0.47 - h * 0.91;
-      const blade = (r, w) => {
-        const p = x + r * c, q = z + r * s;
-        return [[p + s * w, q - c * w], [p + c * w * 0.55, q + s * w * 0.55], [p - s * w, q + c * w]];
-      };
-      const fold = blade(reach * 0.46, 0.032);
-      mass.loft(blade(0.019, 0.018), fold, 0.032, h * 0.7, leafTints[j % 2 ? 4 : 2]);
-      mass.loft(fold, blade(reach, 0.003), h * 0.7, h, leafTints[j % 4]);
-      if (j < 3 && Math.cos(t + i * 2) > 0) {
-        const stem = h * 0.48 + 0.24;
-        mass.loft(blade(0, 0.005), blade(0.1, 0.004), 0.032, stem, leafTints[3]);
-        mass.loft(blade(0.1, 0.016), blade(0.13, 0.002), stem, stem + 0.09, flagColors[4]);
-      }
-    }
+    vergeGrass(mass, shadows, street, x, z, t, i, 11);
   }
 }
 
@@ -2948,7 +2975,7 @@ function dukeDivider(runs, mass, kerbs, asphalt, yellow) {
 // Follow the narrowing median upstream of Duke. Pull the south bank
 // back gradually before each added lane instead of following the abrupt
 // change of road width at the survey node.
-function belmontMedian(runs, mass, kerbs, asphalt, turf, yellow) {
+function belmontMedian(runs, mass, kerbs, asphalt, gardens, yellow) {
   const bounds = x => runs.filter(r => x >= r.start && x < r.end).map(r => r.edge(x)).sort((a, b) => a - b);
   const [left, right] = medianIsland(-578, -485, (x, scale) => {
     const [low, high] = bounds(x);
@@ -2962,8 +2989,8 @@ function belmontMedian(runs, mass, kerbs, asphalt, turf, yellow) {
     }
     const mid = (south + north) / 2, half = (south - north) * scale / 2;
     return [[x, mid - half], [x, mid + half]];
-  }, turf, kerbs, mass);
-  medianBeds(mass, left, right);
+  }, gardens.turf, kerbs, mass);
+  medianBeds(mass, left, right, gardens);
   for (const [edge, side] of [[left, -1], [right, 1]]) {
     asphalt.shape([...edge, ...edge.map(([x, z]) => [x, z + side * 4.2]).reverse()]);
     yellow.ribbon(edge.slice(6, -6).map(([x, z]) => [x, z + side * 0.58]), 0.14, false);
@@ -3161,7 +3188,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
   }
 
   belmontApproach(avenues, kerbs, asphalt, mass, gardens.turf);
-  belmontMedian(runs, mass, kerbs, asphalt, gardens.turf, avenues.yellow);
+  belmontMedian(runs, mass, kerbs, asphalt, gardens, avenues.yellow);
   dukeDivider(runs, mass, kerbs, asphalt, avenues.yellow);
 
   // Carry the dished gutter and lane edge round the Posey noses.
@@ -3192,7 +3219,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
       if (west && x < from + 2) return boush(x - from, scale, banks);
       if (west && x > to - 2) return granby(to - x, scale, banks);
       return banks;
-    }, from > 0 ? walks : scope ? gardens.turf : grass, kerbs, mass, from < 0 ? arenaGutter : eastGutter);
+    }, from > 0 ? walks : gardens.turf, kerbs, mass, from < 0 ? arenaGutter : eastGutter);
     if (west) {
       refugeCaps(left, right, avenues.landings);
       for (const i of [6, left.length - 8]) {
@@ -3228,7 +3255,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
     if (from < 0) {
       dividerEnds(left, right, asphalt, walks);
       if (scope) arenaDivider(left, right, gardens);
-      else medianBeds(mass, left, right);
+      else medianBeds(mass, left, right, gardens);
       // Join the two asphalt ribbons at the flat crossing apron. End
       // each pour at the nose so it cannot cover the planted interior.
       for (const [end, [x, z]] of [left[0], left.at(-1)].entries()) {
