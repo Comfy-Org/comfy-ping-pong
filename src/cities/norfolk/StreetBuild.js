@@ -68,7 +68,7 @@ async function assemble(street, chunks, mass, shadows, districts, haze, span) {
   street.group.add(sky);
   await breathe();
   // Paint the Green above the mapped parks and below the parking lots.
-  await chunks.preloadIds(['map-ground', 'map-water', 'map-lawns', 'map-parks', 'green-turf', 'parking-areas']);
+  await chunks.preloadIds(['map-ground', 'map-water', 'map-greens', 'green-turf', 'parking-areas']);
   await breathe();
   await roads.installWaterfront(chunks, mass);
   const { bays, trees } = await installRoads(street, mass, shadows, districts);

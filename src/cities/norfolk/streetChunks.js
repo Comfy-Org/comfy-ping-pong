@@ -127,6 +127,12 @@ function groundMesh(street, flat, material, name, tile = 1, y = STREET) {
   return mesh;
 }
 
+function surveySurface(areas) {
+  const flat = new Flat();
+  for (const { ring, holes } of areas) flat.shape(ring, holes);
+  return flat;
+}
+
 // Combine consecutive solid ground layers in paint order. Add the
 // colors before indexing so coincident corners keep their own tint.
 function paintedPair(street, name, first, base, second, overlay) {
@@ -285,10 +291,7 @@ export function streetChunks(street, shadows, benches, mass) {
     cameraOnly: true, rangeLOD, cullRanges: 'compact',
     rangeSize: cap === 1 ? 1 : meshTriangleRanges(radius, cap, { splitDisconnected }),
     build: (module, flat) => {
-      if (areas && !flat) {
-        flat = new Flat();
-        for (const { ring, holes } of areas(module)) flat.shape(ring, holes);
-      }
+      if (areas && !flat) flat = surveySurface(areas(module));
       const group = groundMesh(street, flat, material(), name, tile, y);
       if (pack && group.isMesh) packSurface(group);
       return { group };
@@ -318,10 +321,7 @@ export function streetChunks(street, shadows, benches, mass) {
   // A single survey fan can span several streets. Pack its corners once
   // and cull each face independently. The Green has its own turf.
   const faceRanges = { cap: 1, pack: true };
-  const mapped = kind => ({
-    ...faceRanges,
-    areas: ({ GREEN }) => plan.areas.filter(a => a.kind === kind && a.id !== GREEN),
-  });
+  const mapped = (kind, green) => plan.areas.filter(a => a.kind === kind && a.id !== green);
   const plazaLayer = pavingLayer(loadDowntown, 0);
   // The gardens are built only around the rectangular pool opening.
   const hasGardens = PLAZA?.holes.some(h => h.length === 4);
@@ -453,17 +453,21 @@ export function streetChunks(street, shadows, benches, mass) {
     roadLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
       chunkBounds(-593, 256, 89, 600, STREET - 0.01),
       westRanges),
-    // Only the land backdrop spans the horizon. The eastern water and
-    // the lawns and parks in Young Terrace and Freemason cull separately.
+    // Only the land backdrop spans the horizon. Keep the eastern water
+    // separate from the solid ground colors.
     courtLayer('map-ground', 'land', land, 1,
       chunkBounds(-far, far, -far, far),
       { radius: 3 * far, areas: () => [{ ring: [[-far, -far], [far, -far], [far, far], [-far, far]] }] }),
     courtLayer('map-water', 'water', water, 1,
-      chunkBounds(551, 776, 136, 194), mapped('water')),
-    courtLayer('map-lawns', 'lawns', lawn, 1,
-      chunkBounds(-234, 345, -450, 712), mapped('grass')),
-    courtLayer('map-parks', 'parks', park, 1,
-      chunkBounds(-488, 251, -446, 151), mapped('park')),
+      chunkBounds(551, 776, 136, 194), { ...faceRanges, areas: ({ GREEN }) => mapped('water', GREEN) }),
+    // Young Terrace and Freemason share one draw. Keep the original
+    // lawn-then-park order and clip each survey triangle independently.
+    {
+      id: 'map-greens', load: loadDowntown, bounds: chunkBounds(-488, 345, -450, 712, STREET, STREET),
+      cameraOnly: true, cullRanges: 'compact', rangeSize: 1,
+      build: ({ GREEN }) => paintedPair(street, 'Lawns and parks',
+        surveySurface(mapped('grass', GREEN)), lawn(), surveySurface(mapped('park', GREEN)), park()),
+    },
     // The small lawn can share its exact corners once at every distance.
     courtLayer('green-turf', 'MacArthur Green', plazaTurf, 96,
       chunkBounds(-71, 11, 283, 372),
@@ -487,13 +491,13 @@ export function streetChunks(street, shadows, benches, mass) {
     courtLayer('scope-garage-divider', 'Scope garage divider', yellow, 1,
       chunkBounds(53, 122, 9, 24, -3.1, STREET),
       { radius: 6, cap: 4, pack: true, splitDisconnected: true }),
-    // The verge collects islands and courts far beyond the plaza itself.
+    // Pack the islands and rail grooves once. Test long diagonals by
+    // face and tier the paved strips independently at both bends.
     courtLayer('scope-verge', 'Scope verge', greenTurf, 8,
-      chunkBounds(-610, 616, -606, 1073),
-      { radius: 16, cap: 48, rangeLOD }),
-    // Clip the bed and grooves in shorter runs through both bends.
-    roadLayer('track-paving', 'Tide track paving', granbyPavers, 1.92, trackBounds, brickRanges),
-    roadLayer('rail-grooves', 'Tide rail grooves', asphalt, 1, trackBounds, brickRanges),
+      chunkBounds(-610, 616, -606, 1073), faceRanges),
+    roadLayer('track-paving', 'Tide track paving', granbyPavers, 1.92, trackBounds,
+      { ...brickRanges, ...approachRanges }),
+    roadLayer('rail-grooves', 'Tide rail grooves', asphalt, 1, trackBounds, faceRanges),
     // Install the station while the shared paving and rail beds are open.
     // Pack the repeated deck panels and guards before selecting tiers.
     // Only the untinted edge and guard rows still gain from remapping.
