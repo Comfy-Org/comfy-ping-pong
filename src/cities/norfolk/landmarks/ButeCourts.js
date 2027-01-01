@@ -88,7 +88,7 @@ function buteCourt(mass, glass, f, i) {
 // The oblique DHR exterior view shows the shingle courses turning
 // the hips, a dormer on the court side and a second one over Bute.
 // Measure the texture along each slope so it meets at the corners.
-function slope(shingles, a, b, c, d, base, top) {
+export function shingleSlope(shingles, a, b, c, d, base, top) {
   const sheet = new PlaneGeometry();
   const { position, uv } = sheet.attributes;
   const dx = b[0] - a[0], dz = b[1] - a[1], w = Math.hypot(dx, dz);
@@ -112,7 +112,7 @@ function dormer(mass, glass, shingles, f, x, base) {
   mass.loft(gable(1.12), gable(0.02), eave, ridge + 0.03, t.precast, { soffit: true, cap: true });
   for (const s of [-1, 1]) {
     const edge = x + s * 1.14, a = s < 0 ? -2.14 : 0.13, b = s < 0 ? 0.13 : -2.14;
-    slope(shingles, point(edge, a), point(edge, b), point(x, a), point(x, b), eave + 0.02, ridge + 0.08);
+    shingleSlope(shingles, point(edge, a), point(edge, b), point(x, a), point(x, b), eave + 0.02, ridge + 0.08);
     bar(mass, f, x, ridge + 0.04, edge, eave - 0.02, 0.132, 0.14, t.lintel);
     band(edge - 0.07, edge + 0.07, eave - 0.13, eave + 0.01, 0.13, t.cornice, -1.57);
   }
@@ -125,7 +125,7 @@ function mansard(mass, glass, shingles, f, top) {
   mass.loft(rim(0.34), rim(-1.97), top, top + 2.45, t.slate, { soffit: true, cap: true });
   for (let i = 0; i < 4; i++) {
     const j = (i + 1) % 4;
-    slope(shingles, foot[i], foot[j], cap[i], cap[j], top + 0.02, top + 2.5);
+    shingleSlope(shingles, foot[i], foot[j], cap[i], cap[j], top + 0.02, top + 2.5);
   }
   mass.block(rim(-1.84), { base: top + 2.46, top: top + 2.6, tone: t.bronze, edges: false });
   mass.block(rim(-1.91), { base: top + 2.6, top: top + 2.69, tone: t.paint[3], roof: t.roofs[1], edges: false });
