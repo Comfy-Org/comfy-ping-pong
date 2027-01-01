@@ -2,6 +2,20 @@
 
 The city watcher calls `scripts/shared/sky-water-air.mjs` independently of transit and weather. Each endpoint reserves its next attempt on disk before a request. Successful data and its original UTC timestamps survive a restart or a rebuild. The scene reads only the local `__<prefix>{radar,iss,air,outages}.json` snapshots. A cached reading can outlast a failed request until its expiry. A partial reading identifies missing or failed inputs. A valid clear radar tile or empty outage layer counts as a success.
 
+## Reading the sky
+
+The watcher estimates storm displacement to a fraction of a kilometre by fitting the correlation peak between scans. Ambiguous patterns fall back to fresh wind. A single 192 × 37 texture follows compass bearings every half kilometre out to 18 km. The scene blends the old and new fields. The cloud base sets the viewing angle of each echo, and the darker core and lighter crown shade the existing sun or moon. A second channel accumulates rain along the sightline, stopping at the ridge for a distant backdrop. This is a visual projection of a two-dimensional radar mosaic. Only the local echo and station reading control street rain.
+
+The ISS moves between half-second orbital samples using unit directions. This keeps motion continuous across north and allows a partial eclipse to dim the light. Smoke and haze soften low slopes more than the summit. Each lantern panel samples power at its centre so its glow stays together at outage boundaries. A point estimate fades over the last seven metres of its radius.
+
+## Wiring a city
+
+Enable `layeredSky` in `createLiveDaylight`. Pass the street and the city's observer, sun sampler, direction transform and boundary to `localSky`. A distant backdrop is optional. When present, supply its dedicated material and range in kilometres. The sky and backdrop use the same radar texture.
+
+Pass the returned `sample`, `extra` and `shadow` to `createEnvironment`. Call the sky's `update(dt, state, ridge)` after updating daylight and any ridge colour and opacity. Omit the ridge argument on flat terrain. Call `attach()` on entry and run its returned cleanup on exit. The watcher and environment must agree on a snapshot prefix.
+
+Only connect animated material copies to the power mask. Use `power.connect(material, true)` for instanced lamps. For merged panels, put a world-space XZ pair in the `lampCenter` vertex attribute at every corner of a panel and use `power.connect(material, 'center')`.
+
 ## Sources and limits
 
 - [Iowa Environmental Mesonet NEXRAD N0Q](https://mesonet.agron.iastate.edu/docs/nexrad_mosaic/) supplies Web Mercator tiles every five minutes. The [published palette](https://mesonet.agron.iastate.edu/docs/nexrad_mosaic/n0q_ramp.png) converts colors to approximate dBZ. Each cell holds the strongest return in one square kilometre. Rows run south and columns east. Strong echo motion or available local wind carries the grid for up to twelve minutes. The observation time, or fetch time where unavailable, expires after thirty minutes. The tile cache's Last-Modified header does not date the scan.

@@ -10,6 +10,7 @@ export function powerMask(boundary) {
   const mask = () => {
     const canvas = document.createElement('canvas');
     canvas.width=w; canvas.height=h;
+    canvas.getContext('2d').fillRect(0,0,w,h);
     const texture = new CanvasTexture(canvas);
     texture.flipY=false;
     texture.generateMipmaps=false;
@@ -21,14 +22,18 @@ export function powerMask(boundary) {
     outageStart:{value:old}, outageEnd:{value:next}, outageFade:fade,
     district:{value:new Vector4(minX,minZ,2*w,2*h)},
   };
-  let previous = '';
+  let previous = '', last, hasAreas, hasPoints;
   function update(data,now) {
     const active = data && !data.stale && data.status !== 'offline';
+    const areaLive = active && fresh(data.areasAt ?? data.fetchedAt,now,45);
+    const pointLive = active && fresh(data.pointsAt ?? data.fetchedAt,now,45);
+    if (last === data && hasAreas === areaLive && hasPoints === pointLive) return;
+    last = data; hasAreas = areaLive; hasPoints = pointLive;
     const point = xy => Array.isArray(xy) && xy.length === 2 && xy.every(Number.isFinite);
     const area = rings => Array.isArray(rings) && rings.every(r => Array.isArray(r) && r.length >= 3 && r.every(point));
-    const areas = active && fresh(data.areasAt ?? data.fetchedAt,now,45) &&
+    const areas = areaLive &&
       Array.isArray(data.areas) && data.areas.every(area) ? data.areas : [];
-    const points = active && fresh(data.pointsAt ?? data.fetchedAt,now,45) &&
+    const points = pointLive &&
       Array.isArray(data.points) && data.points.every(point) ? data.points : [];
     const key = JSON.stringify([areas,points]);
     if (previous === key) return;
@@ -54,7 +59,13 @@ export function powerMask(boundary) {
       g.fill('evenodd');
     }
     for (const [x,z] of points) {
-      g.beginPath(); g.arc(x,z,48,0,2*Math.PI); g.fill();
+      // Points have no reported footprint. Feather only the last few
+      // metres, bounded by the survey, without erasing any known polygon.
+      const edge = g.createRadialGradient(x,z,41,x,z,48);
+      edge.addColorStop(0,'white');
+      edge.addColorStop(1,'rgba(255,255,255,0)');
+      g.fillStyle = edge;
+      g.fillRect(x-48,z-48,96,96);
     }
     g.restore();
     next.needsUpdate = true;
@@ -65,7 +76,8 @@ export function powerMask(boundary) {
   // never the outer edge of its transparent billboard.
   function connect(mat, lamp = false) {
     const compile=mat.onBeforeCompile, key=mat.customProgramCacheKey();
-    mat.customProgramCacheKey = () => key + (lamp ? '-lamp-power' : '-power');
+    const centered = lamp === 'center';
+    mat.customProgramCacheKey = () => key + (centered ? '-center-power' : lamp ? '-lamp-power' : '-power');
     mat.onBeforeCompile = (shader, renderer) => {
       compile.call(mat,shader,renderer);
       Object.assign(shader.uniforms,uniforms);
@@ -80,12 +92,14 @@ export function powerMask(boundary) {
         }\n` + shader.fragmentShader;
       if (!lamp) return;
       const varying = 'varying vec2 lampSite;\n';
-      shader.vertexShader = varying + shader.vertexShader.replace('#include <begin_vertex>', `
+      const attribute = centered ? 'attribute vec2 lampCenter;\n' : '';
+      shader.vertexShader = varying + attribute +
+        shader.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
         #ifdef USE_INSTANCING
           lampSite = (modelMatrix * instanceMatrix[3]).xz;
         #else
-          lampSite = (modelMatrix * vec4(position,1.)).xz;
+          lampSite = ${centered ? 'lampCenter' : '(modelMatrix * vec4(position,1.)).xz'};
         #endif`);
       shader.fragmentShader = varying + shader.fragmentShader.replace('#include <opaque_fragment>', `
         diffuseColor.a *= powerAt(lampSite);
