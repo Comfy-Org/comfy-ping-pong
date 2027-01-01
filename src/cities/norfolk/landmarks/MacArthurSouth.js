@@ -1,4 +1,5 @@
 import { Color, Float32BufferAttribute, Path, Shape, ShapeGeometry, Vector2 } from 'three';
+import { plan } from '../plan.js';
 import { FRONTAGE } from '../materials.js';
 import { arch, deckLevel, rampCuts } from './MacArthur.js';
 import { around, brickFace, canopy, face, lights } from './StreetFront.js';
@@ -114,12 +115,50 @@ function pavilion(mass, bricks, glass, f, x, half, depth, base, top, court = fal
   towerRoof(mass, f, x, half, depth, top, court ? 5.38 : 0);
 }
 
+// At Bank the approach is oblique to the arch. Continue its final
+// tangent into the opening, easing the lanes parallel to the deck.
+// The public walk and the splayed apron end at the survey line.
+function bankPassage(mass, f, depth) {
+  const { band, point } = f, axis = f.length / 2;
+  const { pts } = plan.roads.find(r => r.id === 834863889);
+  const [x, z] = pts.at(-1), [u, v] = pts.at(-2);
+  const tangent = point(axis + 1), origin = point(axis);
+  const dx = tangent[0] - origin[0], dz = tangent[1] - origin[1];
+  const skew = ((u - x) * dx + (v - z) * dz) / ((u - x) * dz - (v - z) * dx);
+  const half = 3.8;
+  const centre = t => axis - skew * t * (1 - t / (2 * depth));
+  const width = t => half - 0.64 * Math.sin(t * Math.PI / (2 * depth));
+  const at = (t, side, offset = 0) => point(centre(t) + side * (width(t) + offset), -t);
+  const n = 8;
+  const edge = side => Array.from({ length: n + 1 }, (_, j) => at(j * depth / n, side));
+  const road = [...edge(1), ...edge(-1).reverse()];
+  mass.block(road, { top: 0.026, tone: slate, roof: roofs[1], edges: false });
+  for (const side of [-1, 1]) {
+    const front = axis + side * half;
+    const outer = side < 0 ? 0 : f.length;
+    const wall = [point(outer), point(outer, -depth), ...edge(side).reverse()];
+    if (side < 0) wall.reverse();
+    mass.block(wall, { top: 4.55, tone: slate, edges: false });
+    band(Math.min(front, outer), Math.max(front, outer), 0, 4.55, 0.14, lintel, -0.34);
+    // Chamfer the edge and drop it to the drive at the walk.
+    for (let i = 0; i < n; i++) {
+      const a = i * depth / n, b = (i + 1) * depth / n;
+      const curb = (start, bevel) => {
+        const strip = [at(start, side, -0.29 + bevel), at(b, side, -0.29 + bevel),
+          at(b, side, 0.025), at(start, side, 0.025)];
+        return side < 0 ? strip : strip.reverse();
+      };
+      mass.loft(curb(a, 0), curb(i === 0 ? 0.64 : a, 0.046), 0.026, 0.19, precast, { cap: true });
+    }
+  }
+}
+
 // A low limestone arch across the drive with two narrow returns.
 // Step the flanking brick shoulders back before the square light.
 function bankGate(mass, bricks, glass, f, deck, formwork) {
   const { point, length: w, band, rect } = f;
   const x = 7.6, half = 5.66;
-  passage(mass, face(mass, point(x - 4.5), point(x + 4.5)), 10);
+  passage(mass, face(mass, point(x - 4.5), point(x + 4.5)), 10, true);
   const plan = [point(0), point(x - half), point(x - half, -1), point(x + half, -1),
     point(x + half), point(w), point(w - 3.48, -10), point(0, -10)];
   mass.block(plan, { base: 4.55, top: deck + 0.65, tone: cornice, roof: roofs[0], edges: false });
@@ -170,19 +209,117 @@ function courtTower(mass, bricks, glass, f, deck, high) {
   lights(glass, rear, x - 1.47, x + 1.47, deck, deck + 2.82, 2, bronze);
 }
 
-// Above the display cases a tall limestone screen conceals the
-// deck. The deep pilasters divide pairs of openings over each awning.
-function gallery(mass, glass, formwork, f, top, tall = false) {
+const screenBack = -1.56;
+
+// The City Hall display windows sit behind pale ashlar piers on
+// dark plinths. The projecting green awnings have open undersides.
+// https://hberry86.wordpress.com/case-studies/macarthur-center/macarthur-center-parking/
+function displayBay(mass, glass, f, l, r, seed) {
+  const { point, rect, band } = f;
+  const back = -0.72, width = r - l;
+  const pane = face(mass, point(l, back), point(r, back));
+  band(l, r, 0, 0.67, -0.19, lintel, screenBack);
+  band(l, r, 0.67, 0.77, -0.13, patina, screenBack);
+  band(l, r, 0.77, 4.46, back, tires, screenBack);
+  lights(glass, pane, 0, width, 0.77, 3.28, 5, patina, seed);
+  lights(glass, pane, 0, width, 3.28, 4.22, 5, slate, seed + 1);
+  band(l, r, 3.22, 3.34, back + 0.16, patina, back);
+  for (let j = 0; j <= 5; j++) {
+    const x = l + width * j / 5;
+    band(x - 0.041, x + 0.041, 0.77, 4.26, back + 0.14, patina, back);
+  }
+  // Only the sloping skin spans the trusses. Bring the valance down
+  // in front of them, clear of the continuous brick walk.
+  const edge = 2.08;
+  const fold = d => rect(l - 0.1, r + 0.1, d, d - 0.088);
+  mass.loft(fold(edge), fold(0.05), 3.34, 4.44, patina, { cap: true, soffit: true });
+  band(l - 0.1, r + 0.1, 3.09, 3.35, edge, patina, edge - 0.09);
+  band(l - 0.1, r + 0.1, 3.09, 3.14, edge - 0.08, slate, edge - 0.19);
+  for (const x of [l + 0.08, (l + r) / 2, r - 0.08]) {
+    const bar = d => rect(x - 0.042, x + 0.042, d, d - 0.09);
+    band(x - 0.042, x + 0.042, 3.24, 3.32, edge - 0.09, slate, back - 0.01);
+    mass.loft(bar(edge - 0.11), bar(-0.06), 3.32, 4.42, slate, { soffit: true });
+    mass.loft(bar(-0.03), bar(1.26), 3.32, 3.73, slate);
+  }
+}
+
+// The two end pairs sit forward of the long central screen. Give
+// the parapet real thickness and carry the setback around the ends
+// of the cornice so the return is visible from the two towers.
+function cityGallery(mass, glass, formwork, f, top) {
+  const { length: w, point, band, rect, panel } = f;
+  const count = Math.round(w / 8.65), pier = 0.94, pitch = (w - pier) / count;
+  const back = screenBack;
+  band(0, w, 4.38, 5.08, 0.42, lintel, back);
+  band(0, w, 5.08, 5.25, 0.49, cornice, back);
+  band(0, w, 5.25, 5.56, 0.59, lintel, back);
+
+  for (let j = 0; j <= count; j++) {
+    const a = j * pitch, b = a + pier;
+    const end = j <= 2 || j >= count - 2;
+    const projection = end ? 0.64 : 0.41, head = top + (end ? 0.91 : 0.49);
+    // Return the joints into each display recess. The heads widen
+    // above the awnings, leaving the foot on the surveyed wall.
+    band(a, b, 0, 0.84, 0.19, bronze, back);
+    band(a + 0.025, b - 0.025, 0.84, 4.4, 0.075, cornice, back);
+    for (let k = 0; k < 5; k++) {
+      const y = 0.84 + 0.71 * k;
+      band(a, b, y, y + 0.684, 0.15, lintel, -0.79);
+    }
+    band(a, b, 5.56, head - 0.83, projection, lintel, back);
+    band(a - 0.08, b + 0.08, 7.04, 7.42, projection + 0.09, precast, back);
+    mass.loft(rect(a, b, projection, back), rect(a - 0.17, b + 0.17, projection + 0.21, back),
+      head - 1.24, head - 0.83, precast);
+    if (j === count) break;
+
+    const l = b, r = a + pitch, mid = (l + r) / 2;
+    displayBay(mass, glass, f, l, r, j);
+    const wing = j < 2 || j >= count - 2;
+    const d = wing ? -0.24 : -0.83;
+    const cap = top + (wing ? 0.91 : 0.49);
+    const rise = (cap - 0.83 - 7.42) / 6;
+
+    // The slots are open down to the recessed wall. Keep the rail
+    // behind the piers and let the sill project past the lower edge.
+    band(l, r, 5.56, 5.79, 0.31, lintel, back);
+    for (let k = 0; k < 20; k++) {
+      const x = l + (k + 0.5) * (r - l) / 20;
+      band(x - 0.081, x + 0.081, 5.79, 7.04, 0.13, precast, -0.2);
+    }
+    band(l, r, 7.04, 7.42, 0.44, lintel, back);
+    band(l, r, 7.42, cap - 0.83, d - 0.09, cornice, back);
+    // A pale, divided field with two files of green inset squares.
+    // Recess the joints and return the stone around the centre rib.
+    for (const x of [l, mid - 0.18, r - 0.36]) {
+      band(x, x + 0.36, 7.42, cap - 0.83, d + 0.19, lintel, d - 0.12);
+    }
+    for (let k = 0; k < 6; k++) {
+      const y = 7.42 + k * rise;
+      band(l, r, y + 0.022, y + rise - 0.022, d, lintel, d - 0.11);
+      brickFace(formwork, point(l, d), point(r, d), y + rise - 0.022, FRONTAGE.exchangeStone,
+        y + 0.022, { scale: 2.4, rise: y + 0.022, offset: l });
+      for (const x of [l + 1.78, r - 1.78]) {
+        const cy = y + rise / 2;
+        panel(x - 0.235, x + 0.235, cy - 0.235, cy + 0.235, cornice, d + 0.048, lintel);
+        panel(x - 0.155, x + 0.155, cy - 0.155, cy + 0.155, patina, d + 0.063, slate);
+      }
+    }
+  }
+  for (const [l, r, wing] of [[0, 2 * pitch + pier, true], [2 * pitch + pier, w - 2 * pitch - pier, false],
+    [w - 2 * pitch - pier, w, true]]) {
+    const h = top + (wing ? 0.91 : 0.49), out = wing ? 0.95 : 0.68;
+    band(l, r, h - 0.83, h - 0.43, out - 0.13, lintel, back);
+    mass.loft(rect(l, r, out - 0.13, back), rect(l, r, out + 0.18, back), h - 0.43, h - 0.13, precast);
+    band(l, r, h - 0.13, h + 0.14, out + 0.22, lintel, back - 0.12);
+    band(l, r, h + 0.14, h + 0.22, out + 0.24, silver, back - 0.16);
+  }
+}
+
+// Shorter screen on the return beside the Talbot drive.
+function gallery(mass, glass, formwork, f, top) {
   const { length: w, point, band, panel } = f;
   const bays = Math.round(w / 8.65), span = (w - 0.94) / bays;
-  // The City Hall screen rises past the setback parking levels.
-  // Break the wall above the awnings for the deep slotted rail.
-  if (tall) {
-    band(0, w, 0, 5.63, 0, precast, -0.46);
-    band(0, w, 5.63, 7.18, -0.42, recess, -0.46);
-    band(0, w, 7.18, top + 0.82, 0, cornice, -0.46);
-    band(0, w, 7.06, 7.34, 0.36, lintel, -0.46);
-  } else band(0, w, 0, top + 0.82, 0, precast, -0.46);
+  band(0, w, 0, top + 0.82, 0, precast, -0.46);
   band(0, w, 4.44, 5.14, 0.46, lintel);
   band(0, w, 5.14, 5.43, 0.56, cornice);
   for (let j = 0; j <= bays; j++) {
@@ -198,26 +335,6 @@ function gallery(mass, glass, formwork, f, top, tall = false) {
     band(l, r, 0.65, 0.78, 0.18, patina);
     canopy(mass, f, l - 0.23, r + 0.23, 3.37, 4.41, 1.85, patina);
     band(l, r, 5.4, 5.63, 0.38, lintel);
-    if (tall) {
-      const pitch = (r - l) / 20;
-      for (let k = 0; k < 20; k++) {
-        const x = l + pitch * (k + 0.5);
-        band(x - 0.074, x + 0.074, 5.63, 7.06, 0.16, precast, -0.18);
-      }
-      // The courses share a joint at each pilaster. Two vertical
-      // lines of green squares interrupt the pale cast panels.
-      const rise = (top - 0.37 - 7.34) / 6;
-      for (let k = 0; k < 6; k++) {
-        const y = 7.34 + k * rise;
-        brickFace(formwork, point(l), point(r), y + rise - 0.04,
-          precast, y, { scale: 2.4, rise: y, offset: l });
-        for (const u of [l + 1.7, r - 1.7]) {
-          panel(u - 0.19, u + 0.19, y + 0.23, y + 0.61, cornice, 0.04);
-          panel(u - 0.14, u + 0.14, y + 0.28, y + 0.56, patina, 0.06, slate);
-        }
-      }
-      continue;
-    }
     brickFace(formwork, point(l), point(r), top, precast, 5.42, { scale: 2.4 });
     for (let k = 0; k < 10; k++) {
       const x = l + k * (r - l) / 10;
@@ -235,13 +352,16 @@ function gallery(mass, glass, formwork, f, top, tall = false) {
 
 // The crossing stays at grade. Recess the back wall and beams so
 // the driveway runs into shadow instead of meeting a painted door.
-function passage(mass, f, depth) {
+function passage(mass, f, depth, bank = false) {
   const { band, length: w } = f;
-  band(0, w, 0, 0.026, 0, roofs[1], -depth);
   band(0, w, 0, 4.3, 0.02 - depth, tires, -depth - 0.08);
-  for (const x of [0, w - 0.7]) {
-    band(x, x + 0.7, 0, 4.3, 0.1, slate, -depth);
-    band(x, x + 0.7, 0, 4.3, 0.14, lintel, -0.32);
+  if (bank) bankPassage(mass, f, depth);
+  else {
+    band(0, w, 0, 0.026, 0, roofs[1], -depth);
+    for (const x of [0, w - 0.7]) {
+      band(x, x + 0.7, 0, 4.3, 0.1, slate, -depth);
+      band(x, x + 0.7, 0, 4.3, 0.14, lintel, -0.32);
+    }
   }
   for (const t of [0.84, depth / 2, depth - 0.3]) {
     band(0, w, 3.79, 4.31, -t, slate, -t - 0.26);
@@ -320,10 +440,10 @@ function transferRamp(mass, seam, lower, top, setback) {
 // Keep the original perimeter for the street and camera colliders.
 export function southGarage(mass, bricks, glass, { ring, top }, formwork) {
   const wall = i => face(mass, ring[i], ring[i + 1]);
-  const axis = face(mass, ring[26], ring[28]);
+  const axis = wall(26);
   const joint = wall(0).point(ring[23][0] - ring[0][0]);
   const lower = top - 2.6;
-  const drive = wall(26).length;
+  const drive = axis.length;
   const cut = t => axis.point(drive + t);
   const length = drive - 7.6;
   // The upper floor closes against the two gabled towers but
@@ -343,7 +463,7 @@ export function southGarage(mass, bricks, glass, { ring, top }, formwork) {
   const left = wall(21).point(wall(21).length - 4.7), right = wall(22).point(4.7);
   const returns = [...ring.slice(10, 13), corner, ...ring.slice(14, 22), left, right, ring[23]];
   const westCore = [joint, ...court, ...westBack, axis.point(length, -10),
-    axis.point(axis.length - 3.48, -10), ...ring.slice(29), ring[0]];
+    gate.point(gate.length - 3.48, -10), ...ring.slice(29), ring[0]];
   // A common set of piers describes both the outside rail and
   // shaded wall behind it. Turn progressively towards the tower.
   const sweep = (x, z, end) => Array.from({ length: 14 }, (_, i) => {
@@ -388,12 +508,13 @@ export function southGarage(mass, bricks, glass, { ring, top }, formwork) {
   // West retail screen and the recessed parking levels behind it.
   const terrace = deckLevel(3, lower);
   const arcade = face(mass, ring[26], cut(-7.6));
-  arcade.band(0, length, 0, terrace - 0.36, -0.46, recess, -17);
-  mass.block(arcade.rect(0, length, 0, -17), { base: terrace - 0.36, top: terrace,
+  const inner = screenBack + 0.02;
+  arcade.band(0, length, 0, terrace - 0.36, inner, recess, -17);
+  mass.block(arcade.rect(0, length, inner, -17), { base: terrace - 0.36, top: terrace,
     tone: cornice, roof: roofs[0], edges: false });
-  const well = [axis.point(0, -0.46), axis.point(length, -0.46), ...westLine.slice().reverse()];
+  const well = [axis.point(0, inner), axis.point(length, inner), ...westLine.slice().reverse()];
   deckSurface(formwork, well, [], axis, terrace);
-  gallery(mass, glass, formwork, arcade, lower, true);
+  cityGallery(mass, glass, formwork, arcade, lower);
   upperDeck(mass, formwork, westLine, westBack, lower);
   bankGate(mass, bricks, glass, gate, lower, formwork);
   courtTower(mass, bricks, glass, tower, lower, top + 1.54);
