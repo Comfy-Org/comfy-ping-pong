@@ -261,7 +261,7 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
     const { length: w, band } = f;
     if (id === 407403049 && (i === 0 || i === 2)) endGable(mass, f, top);
     if (id === 407401734) {
-      curvedCourse(f, entry?.edge === i ? entry : null);
+      curvedCourse(f, entry?.displays[i]);
       curvedDisplay(glass, f, i);
       // Continuous contrasting courses wrap the curved shop corners.
       band(0, w, 3.77, 4.04, 0.34, patina);

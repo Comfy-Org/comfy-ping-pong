@@ -2,19 +2,25 @@ import { FRONTAGE as t, leafTints } from '../materials.js';
 import { plan } from '../plan.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
 import { edgeFrame } from '../frame.js';
-import { brickPanel } from './parts.js';
+import { curvedBands } from './BoulevardShops.js';
+import { brickPanel, roofSheets } from './parts.js';
 import { bar, doors, roundel } from './NorthTrim.js';
 import { brickFace, face, lights } from './StreetFront.js';
 
 // On the rounded shop the projecting green course steps around the
 // entire corner, including the short segments between display windows.
-export function curvedCourse({ length: w, band, panel }, entry) {
+export function curvedCourse({ length: w, band, panel }, display) {
   band(0, w, 3.71, 3.79, 0.369, t.silver);
   band(0, w, 4.01, 4.11, 0.395, t.lintel);
-  for (const [l, r] of entry ? [[0, entry.l], [entry.r, w]] : [[0, w]]) {
-    for (const h of [0.66, 0.87, 1.08]) band(l, r, h, h + 0.046, 0.056, t.cornice);
-    panel(l, r, 0.39, 0.54, t.precast, 0.044);
+  if (display) return;
+  // Cast stone above the curved glazing replaces the flat backing
+  // colour on the short facets. Both courses turn at each joint.
+  if (w < 2.45) {
+    band(0, w, 4.11, 4.37, 0.085, t.precast);
+    band(0, w, 4.389, 4.72, 0.085, t.precast);
   }
+  for (const h of [0.66, 0.87, 1.08]) band(0, w, h, h + 0.046, 0.056, t.cornice);
+  panel(0, w, 0.39, 0.54, t.precast, 0.044);
 }
 
 // The low shop on Moseley has less space between the walk and the
@@ -72,7 +78,7 @@ export function workshopEntry(mass, glass, bricks, layout, top, tone, frame = t.
 
 // The shallow display recesses stop at the same head as the deeper
 // doorway. Leave the transom and the awning stays on the brick line.
-export function boulevardDisplays(mass, glass, bricks, layout, top, tone, depth = 0.43) {
+export function boulevardDisplays(mass, glass, bricks, layout, top, tone, depth = 0.43, door = null) {
   const { point, start, end, pitch, edge } = layout;
   const count = Math.round((end - start) / pitch), half = pitch / 2 - 0.26;
   const head = shopHeight(top) - 0.69, displayRail = Math.min(2.354, head - 0.427);
@@ -87,13 +93,17 @@ export function boulevardDisplays(mass, glass, bricks, layout, top, tone, depth 
   for (let j = 0; j < count; j++) {
     const x = (j + 0.5) * pitch, l = x - half, r = x + half;
     if (layout.x != null && j === Math.floor(count / 2)) {
-      const door = workshopEntry(mass, glass, bricks, layout, top, tone, t.bronze);
-      returns.push(...door.returns);
+      if (door) {
+        returns.push(...door.returns);
+        continue;
+      }
+      const entrance = workshopEntry(mass, glass, bricks, layout, top, tone, t.bronze);
+      returns.push(...entrance.returns);
       // A thin metal border on the flush landing meets the two
       // edges of the existing concrete approach.
       for (const side of [-1, 1]) {
         const u = x + side * 1.09;
-        front.band(u - 0.027, u + 0.027, 0.023, 0.028, 0, t.bronze, 0.14 - door.depth);
+        front.band(u - 0.027, u + 0.027, 0.023, 0.028, 0, t.bronze, 0.14 - entrance.depth);
       }
       front.band(x - 1.06, x + 1.06, 0.023, 0.028, -0.16, t.bronze, -0.214);
       continue;
@@ -116,9 +126,115 @@ export function boulevardDisplays(mass, glass, bricks, layout, top, tone, depth 
   return { edge, returns, displayWall: back, displayRail, head };
 }
 
+// Carry the two rounded corners up into a low clerestory. The long
+// straight run faces the parking court. Keep the two back corners
+// square, inside the narrower service wing on the mapped plan.
+function roundedRoof(mass, glass, decks, front, base) {
+  const { point, length } = front;
+  const radius = 2.28, left = 2.28, right = length - 1.42, rear = 11.54;
+  const arc = (x, start) => Array.from({ length: 6 }, (_, i) => {
+    const a = start + i * Math.PI / 10;
+    return point(x + radius * Math.sin(a), -1.74 - radius * (1 - Math.cos(a)));
+  });
+  const ring = [
+    ...arc(left + radius, -Math.PI / 2), ...arc(right - radius, 0),
+    point(right, -rear), point(left, -rear),
+  ];
+  const sill = base + 0.32, head = sill + 1.16, roof = head + 0.21;
+  mass.block(ring, { base, top: roof, tone: t.precast, edges: false });
+  const runs = ring.map((a, i) => ({ wall: face(mass, a, ring[(i + 1) % ring.length]) }));
+  runs.forEach(({ wall }, i) => {
+    const w = wall.length, band = curvedBands(mass, runs, i);
+    // One continuous strip of glass with a narrow upper hopper. Use
+    // mitres on the sill and both lips so the fascia turns without gaps.
+    const count = Math.max(1, Math.round(w / 1.06));
+    lights(glass, wall, 0, w, sill, head, count, t.bronze, i);
+    band(0, w, base + 0.02, sill - 0.1, 0.08, t.patina);
+    band(0, w, sill - 0.1, sill + 0.026, 0.19, t.lintel);
+    band(0, w, head - 0.38, head - 0.331, 0.096, t.patina);
+    band(0, w, head - 0.028, head + 0.067, 0.158, t.patina);
+    band(0, w, head + 0.067, roof + 0.26, 0.24, t.lintel, -0.17);
+    band(0, w, roof + 0.26, roof + 0.343, 0.292, t.patina, -0.21);
+    for (let j = 0; j < count; j++) {
+      const u = j * w / count;
+      wall.band(u - 0.029, u + 0.029, sill, head, 0.127, t.bronze);
+    }
+  });
+
+  // Fall to the straight back edge below the coping. Two short rows
+  // of overlapping blades shelter the vents on the low side.
+  roofSheets(decks, ring, roof + 0.03, ring.length - 2, 0.94, 0.018);
+  for (const x of [left + 3.4, right - 3.4]) {
+    const y = roof + 0.17;
+    front.band(x - 1.54, x + 1.54, roof, y, -8.42, t.slate, -9.84);
+    front.band(x - 1.45, x + 1.45, y, y + 0.29, -8.53, t.recess, -9.73);
+    for (let j = 0; j < 6; j++) {
+      const blade = d => front.rect(x - 1.47, x + 1.47, d, d - 0.063);
+      const d = -8.48 - 0.203 * j;
+      mass.loft(blade(d), blade(d - 0.22), y + 0.29, y + 0.41, t.silver, { cap: true });
+    }
+    for (const u of [x - 1.48, x, x + 1.48]) front.band(u - 0.044, u + 0.044, y, y + 0.425, -8.46, t.slate, -9.8);
+  }
+}
+
+// Return the paving around the glass block. The lane pinches against
+// the left corner, so taper the last stones before the tightest bend.
+// Each pair is a wall vertex and its kerb station in the front frame.
+function roundedApron(mass, ring, { point, x, end, band }) {
+  const left = [
+    [12, -1.91, -1.08], [13, -1.81, -0.29], [14, -1.59, 0.51],
+    [15, -1.16, 1.22], [16, -0.53, 1.72], [null, 0.24, 1.9],
+  ];
+  const right = [
+    [null, end - 0.24, 1.9], [17, end + 0.67, 1.78], [18, end + 1.59, 1.45],
+    [19, end + 2.43, 0.9], [20, end + 3.05, 0.18], [21, end + 3.49, -0.84],
+    [0, end + 3.68, -2.32],
+  ];
+  for (const turn of [left, right]) {
+    const stations = turn.map(([i, u, d]) => {
+      const at = edgeFrame(point(u, d), i == null ? point(u) : ring[i]);
+      return { inner: at.point(at.length), curb: at.point };
+    });
+    for (let j = 1; j < stations.length; j++) {
+      const a = stations[j - 1], b = stations[j];
+      const inner = edgeFrame(a.inner, b.inner), outer = edgeFrame(a.curb(0.18), b.curb(0.18));
+      yardFlags(mass, u => inner.point(u * inner.length), u => outer.point(u * outer.length), 1);
+    }
+    const curbs = stations.map(s => s.curb);
+    if (turn === left) curbs.push(d => point(x - 1.34, 1.9 - d));
+    else curbs.unshift(d => point(x + 1.34, 1.9 - d));
+    sidewalkCurb(mass, curbs, 0.18);
+  }
+
+  // Match the brick apron and the clear strip through the parking
+  // court in SouthCorners. Drop the kerb before the terrazzo landing.
+  for (const [a, b] of [[0.24, x - 1.34], [x + 1.34, end - 0.24]]) {
+    band(a, b, 0, 0.016, 1.72, t.bronze, 1.67);
+  }
+  yardFlags(mass, u => point(x + (u - 0.5) * 2.96), u => point(x + (u - 0.5) * 2.18, 1.9), 3, 2);
+  yardDrain(band, x - 1.09, x + 1.09, 1.9);
+}
+
+// Set the display glass back on all three straight runs. Leave the
+// glass-block corners and the leaded transoms on the original line.
+export function roundedShop(mass, glass, bricks, decks, ring, layouts, top, tone) {
+  const [main] = layouts;
+  const front = face(mass, main.point(0), main.point(main.end));
+  const door = roundedEntry(mass, glass, bricks, main, top, tone);
+  const cuts = {}, displays = {};
+  for (const layout of layouts) {
+    const display = boulevardDisplays(mass, glass, bricks, layout, top, tone, 0.48, door);
+    cuts[layout.edge] = display.returns;
+    displays[layout.edge] = display;
+  }
+  roundedRoof(mass, glass, decks, front, top);
+  roundedApron(mass, ring, { ...front, x: main.x, end: main.end });
+  return { ...door, cuts, displays };
+}
+
 // Keep the rounded shop's stepped crown and leaded transom above
 // the fluted jambs and terrazzo inlay.
-export function roundedEntry(mass, glass, bricks, layout, top, tone) {
+function roundedEntry(mass, glass, bricks, layout, top, tone) {
   const opening = shopRecess(mass, bricks, layout, top, tone, 1.48, 1.09, 1.32);
   const { edge, head, cut, returns: [a, b, c, d] } = opening;
   const mouth = face(mass, a, d), back = face(mass, b, c);
