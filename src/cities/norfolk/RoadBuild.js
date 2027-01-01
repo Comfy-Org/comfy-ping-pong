@@ -226,21 +226,19 @@ export async function installRoads(street, mass, shadows, districts) {
     ['brick-crossings', west.tables],
     ['freemason-trim', west.trim],
     ['crossing-bars', { beds: exposed, bars: avenues.bars }],
+    // Measure the circuits at amber before the first phase moves the discs.
+    ['pedestrian-signals'],
+    ['traffic-signals'],
+    ['signal-lenses'],
+    ['brambleton-fittings', sites.brambleton],
+    ['granby-fittings', sites.granby],
+    ['saint-pauls-fittings', sites.saintPauls],
   ]);
-  // Measure the circuits at amber before the first phase moves the discs.
-  await chunks.preloadIds(['pedestrian-signals', 'traffic-signals', 'signal-lenses']);
   const signals = chunks.get('traffic-signals');
   street.showSignals = signals.show;
   street.trafficTime = 0;
   street.trafficSignals = junctionPhase(0);
   street.showSignals(street.trafficSignals);
   colliders.push(...signals.colliders);
-  // Finish the individual rows after the signal heads, then release
-  // the temporary site lists along with the other street inputs.
-  await chunks.preloadLayers([
-    ['brambleton-fittings', sites.brambleton],
-    ['granby-fittings', sites.granby],
-    ['saint-pauls-fittings', sites.saintPauls],
-  ]);
   return { bays: avenues.bays, trees: avenues.trees };
 }

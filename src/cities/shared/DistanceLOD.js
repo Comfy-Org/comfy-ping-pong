@@ -64,7 +64,7 @@ export function chunkTierMargin(distance, level, lod) {
 // Power-of-two sizes allow masking. Keep the ring large enough for the
 // full lookback window plus the triangle currently being inserted.
 const DISTANT_FACES = 16;
-// One-time packing can afford a longer search than on-demand LOD.
+// Static batches and cached range remaps can search farther than whole-mesh LOD.
 const STATIC_FACES = 80;
 const BUCKETS = 512;
 const RING = 256;
@@ -246,7 +246,8 @@ export function rangeMatcher(geometry, ArrayType) {
   if (geometry.index || position.itemSize !== 3 || position.isInterleavedBufferAttribute ||
       other.some(a => a.isInterleavedBufferAttribute) || Object.keys(geometry.morphAttributes).length) return;
   const reuse = unindexedMatcher(position, other, ArrayType);
-  return (first, length, tier) => reuse(null, tier === 1 ? 1 : DISTANT_FACES, false, first, length);
+  // Reuse across long strips and fans, stopping at the range boundary.
+  return (first, length, tier) => reuse(null, tier === 1 ? 1 : STATIC_FACES, false, first, length);
 }
 
 // Keep a stable prefix for each request. Identical entries let the caller

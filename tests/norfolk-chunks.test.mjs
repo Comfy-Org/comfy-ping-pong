@@ -309,7 +309,7 @@ test('Freemason paving shares the sidewalk download and compacts each surface in
   checkPackedCourse(chunks, 'brick-crossings', west.tables, patch(-490, 366), PROMENADE_TILE);
   checkPackedCourse(chunks, 'freemason-setts', west.setts, patch(-502, 306), 3.6, 2, 6);
   assert.deepEqual(chunks.chunks.get('freemason-trim').rangeLOD, walkLOD);
-  checkPavingTiers(chunks, chunks.get('freemason-trim').group, patch(-428, 164), walkLOD);
+  checkPavingTiers(chunks, chunks.get('freemason-trim').group, patch(-428, 164));
   // A shadow-only view must not keep any of this paving in the camera pass.
   chunks.update(position, new Box3(new Vector3(400, -2, 0), new Vector3(410, 0, 10)), all);
   assert.ok(street.group.children.every(mesh => !mesh.visible));
@@ -1487,7 +1487,6 @@ test('downtown landmarks share one download and keep separate glazing and granit
 });
 
 const walkLOD = { midAt: 8, farAt: 8, includeHeight: true, hysteresis: 4, returnHysteresis: 4 };
-const slabLOD = { ...walkLOD, midAt: 14, farAt: 14 };
 
 function checkPavingCorners(attributes, corners, expected) {
   assert.equal(corners.length, expected.length);
@@ -1504,13 +1503,14 @@ function checkPavingCorners(attributes, corners, expected) {
 
 // Hold the view fixed while crossing the hysteresis bands. The
 // compacted run must keep its triangles, UVs and colors in paint order.
-function checkPavingTiers(chunks, group, view, lod = slabLOD) {
-  const out = lod.midAt + lod.hysteresis, back = lod.midAt - lod.returnHysteresis;
+function checkPavingTiers(chunks, group, view, mixedReturn = false) {
+  const out = walkLOD.midAt + walkLOD.hysteresis, back = walkLOD.midAt - walkLOD.returnHysteresis;
   const { x, z } = view.getCenter(new Vector3());
   const { attributes, index, drawRange } = group.geometry;
   const tiers = [];
   for (const [height, tier] of [
-    [0, 0], [out - 2, 0], [out + 2, 1], [100, 1], [out - 2, 1], [back + 2, 1], [back - 3, 0],
+    [0, 0], [walkLOD.midAt, 0], [out + 2, 1], [100, 1],
+    [out - 2, 1], [back + 2, 1], [back - 3, mixedReturn ? 2 : 0],
   ]) {
     chunks.update({ x, y: group.position.y + height, z }, view);
     assert.ok(group.visible && drawRange.count > 0 && drawRange.count < index.count);
@@ -1522,7 +1522,14 @@ function checkPavingTiers(chunks, group, view, lod = slabLOD) {
     tiers[tier] = corners;
     checkPavingCorners(attributes, corners, tiers[0]);
   }
-  assert.ok(new Set(tiers[1]).size < new Set(tiers[0]).size);
+  const [near, far, mixed] = tiers.map(indices => new Set(indices).size);
+  assert.ok(far < near);
+  // The wider downtown cuts straddle the return radius. Only the nearby
+  // strips should release their remaps, still in the same paint order.
+  if (mixedReturn) {
+    assert.ok(far < mixed && mixed < near);
+    assert.ok(tiers[2].every((corner, i) => corner === tiers[0][i] || corner === tiers[1][i]));
+  }
 }
 
 test('venue surfaces pack disjoint camera and shadow cuts in one ordered draw', async t => {
@@ -2207,7 +2214,7 @@ test('waterfront brickwork clears the park layers and the garden walks tier inde
   const parkView = new Box3(new Vector3(-253, -2, 984), new Vector3(-247, 0, 990));
   const pierView = new Box3(new Vector3(-417, -2, 783), new Vector3(-413, 0, 787));
   assert.deepEqual(chunks.chunks.get('garden-walks').rangeLOD, walkLOD);
-  checkPavingTiers(chunks, gardens, parkView, walkLOD);
+  checkPavingTiers(chunks, gardens, parkView);
   assert.ok(!pier.visible && !brick.visible);
   const { pts, width } = waterfront.pier;
   checkPackedCourse(chunks, 'boarding-pier', new Flat().ribbon(pts, width - 0.72), pierView, 3.6);
@@ -2782,8 +2789,16 @@ test('staged traffic signals keep pedestrian LOD margins and all three indexed l
   const { group: heads } = await chunks.preloadId('pedestrian-signals');
   assert.equal(chunks.get('traffic-signals'), undefined);
   assert.equal(chunks.get('signal-lenses'), undefined);
-  await chunks.preloadIds(ids);
+  // The stage also carries site data for the next street. A preloaded
+  // pedestrian head must not shift those inputs or rebuild the junction.
+  const fittings = 'granby-fittings';
+  await chunks.preloadLayers([
+    ...ids.map(id => [id]),
+    [fittings, { wells: [], beds: [], posts: [[-166, 74, 0]] }],
+  ]);
   const result = chunks.get('traffic-signals');
+  assert.equal(chunks.get(fittings).group.children.at(-1).count, 1);
+  assert.deepEqual(chunks.parent.children, [...ids, fittings].map(id => chunks.get(id).group));
   assert.equal(await chunks.preloadId('traffic-signals'), result);
   assert.equal(discs.mock.callCount(), 16);
   assert.equal(result.colliders.length, 22);
@@ -3006,10 +3021,10 @@ test('Brambleton court paving tiers each visible stretch without changing the sc
   assert.ok(run);
   const slabs = new AvenueSlabs([run], [], [], { shadows });
   const { group } = await chunks.preloadId('downtown-paving', slabs);
-  assert.deepEqual(isolateChunk(chunks, 'downtown-paving').rangeLOD, slabLOD);
+  assert.deepEqual(isolateChunk(chunks, 'downtown-paving').rangeLOD, walkLOD);
   const [x, z] = run.at(run.length / 2, -run.half);
   const view = new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
-  checkPavingTiers(chunks, group, view);
+  checkPavingTiers(chunks, group, view, true);
 });
 
 test('Charlotte, Bank and Market share the court download and keep each paving run intact through tier changes', async t => {
@@ -3033,7 +3048,8 @@ test('Charlotte, Bank and Market share the court download and keep each paving r
   for (const plate of court.plates) slabs.threshold(...plate);
   assert.equal(chunks.get(id), undefined);
   const { group } = await chunks.preloadId(id, slabs);
-  const { box } = isolateChunk(chunks, id);
+  const { box, rangeLOD } = isolateChunk(chunks, id);
+  assert.deepEqual(rangeLOD, walkLOD);
   assert.ok(box.containsBox(new Box3().setFromObject(group)));
   assert.equal(group.renderOrder, -61);
   const gap = new Box3(new Vector3(124, -2, 524), new Vector3(136, 0, 536));
@@ -3041,7 +3057,7 @@ test('Charlotte, Bank and Market share the court download and keep each paving r
     const view = new Box3(new Vector3(x - 6, -2, z - 6), new Vector3(x + 6, 0, z + 6));
     chunks.update({ x, z }, gap, view);
     assert.equal(group.visible, false);
-    checkPavingTiers(chunks, group, view);
+    checkPavingTiers(chunks, group, view, true);
   }
 });
 

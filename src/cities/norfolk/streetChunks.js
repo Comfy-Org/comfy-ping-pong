@@ -358,11 +358,11 @@ export function streetChunks(street, shadows, benches, mass) {
         roadCount: (kerbs.at.length + roadway.at.length) / 3,
       }),
     },
-    // Use a single wide remap like the garden walks. The longer junction
-    // cuts keep their 18 m outward and 10 m return boundaries.
+    // Keep the longer junction cuts, but share the garden walks' 12 m
+    // outward and 4 m return thresholds for exact corner reuse.
     roadLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
       chunkBounds(-609, 593, -618, 1082, STREET - 0.01),
-      { rangeSize: meshTriangleRanges(12, 48), rangeLOD: { ...rimLOD, midAt: 14, farAt: 14 } }),
+      { rangeSize: meshTriangleRanges(12, 48), rangeLOD: walkLOD }),
     // A rail groove can pass through several junctions. Clip each face
     // independently, including the folded divider and boarding paint.
     {

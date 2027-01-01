@@ -3215,6 +3215,36 @@ test('range reuse stays within a clipped draw and leaves collapsed faces and ind
   assert.deepEqual([...index.array], [...indexed.index.array]);
 });
 
+test('wide paving remaps reach across long runs without crossing a UV seam or a range boundary', () => {
+  const positions = [], uv = [];
+  const faces = 24;
+  // Both runs start and end on the same triangle. Only its middle
+  // corner has a different texture coordinate at the end of each run.
+  for (let run = 0; run < 2; run++) {
+    for (let i = 0; i < faces; i++) {
+      const last = i === faces - 1, x = last ? 0 : 2 * i;
+      positions.push(x, 0, 0, x + 1, 0, 0, x, 0, 1);
+      uv.push(0, 0, last ? 2 : 1, 0, 0, 1);
+    }
+  }
+  const mesh = new Mesh(new BufferGeometry()
+    .setAttribute('position', new Float32BufferAttribute(positions, 3))
+    .setAttribute('uv', new Float32BufferAttribute(uv, 2)));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('strips', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: faces,
+    rangeLOD: { midAt: 8, farAt: 8, hysteresis: 4, returnHysteresis: 4 } });
+  const { index } = mesh.geometry;
+  const original = index.array.slice(), wide = original.slice();
+  for (const base of [0, faces * 3]) {
+    const end = base + (faces - 1) * 3;
+    wide.set([base, end + 1, base + 2], end);
+  }
+  for (const [distance, expected] of [[0, original], [13, wide], [5, wide], [4, original]]) {
+    chunks.update(at(-distance));
+    assert.deepEqual(index.array, expected);
+  }
+});
+
 test('compact unions keep a shadow-only run at its camera tier when it changes slots', () => {
   const positions = [];
   for (const x of [0, 40]) {
