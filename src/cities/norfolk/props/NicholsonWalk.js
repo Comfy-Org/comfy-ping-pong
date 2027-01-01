@@ -23,6 +23,52 @@ function bank(surfaces, mass, line, width = 0, raised = true) {
   }
 }
 
+// The Wilson crossing is skew to Moseley. Pick up the two surveyed
+// ramp ends independently and leave the loading court open opposite
+// the displays. Only a flush channel fits past the narrow workshop.
+export function moseleyLane(surfaces, mass, { first, last, corner: bend, half, curbEnd }) {
+  const { landings, crossingBed, grass, brick, trees, shadows, courtSeat } = surfaces;
+  const p = first.point, q = last.point;
+  const plates = [];
+  const [west, east] = landings.filter(l => l.crossing === 1304313776);
+  for (const { at, length, width } of [west, east]) {
+    const [x, z] = at(0, 0), [u, v] = at(length, 0);
+    plates.push([...at(length - 0.84, 0), Math.atan2(u - x, v - z)]);
+    const edge = width / 2;
+    crossingBed.shape([at(length, -edge), at(length, edge),
+      at(length + 0.74, edge), at(length + 0.74, -edge)]);
+  }
+  bank(surfaces, mass, [west.at(west.length, 1.92), p(13.6, half)]);
+  brick.shape([p(1.1, half), p(13.6, half), p(13.6, 7.38), p(1.1, 7.38)]);
+  bank(surfaces, mass, [p(13.6, half), p(37.12, half)], 0, false);
+
+  // Follow the inside of the elbow into Addison. The face and the
+  // gutter share the same mitre at the bend and the same rounded lip.
+  const arc = corner(surfaces, q(26.65, half), q(29.93, half), q(29.88, 7.16));
+  bank(surfaces, mass, [p(37.12, half), bend(-half), ...arc, q(29.85, 10.02)]);
+  const lawn = [p(38.1, 4.31), bend(-4.31), q(26.68, 4.31), q(27.68, 5.31),
+    q(27.68, 9.46), q(3.84, 9.14), p(38.1, 6.49)];
+  grass.shape(lawn);
+  brick.ribbon([...lawn, lawn[0]], 0.21, false);
+
+  // Meet the lip of the workshop drive around the outside of the
+  // same turn. Stop the channel against its existing dropped stone.
+  bank(surfaces, mass, [curbEnd, q(36.87, 0.64), q(30.3, -half), bend(half), east.at(east.length, -1.92)]);
+
+  // The two seats look over the street. Leave the full width of
+  // the through flags and the splayed approaches clear in front.
+  for (const [at, t] of [[p, 16.5], [q, 15.2]]) {
+    courtSeat(mass, at(t + 2, -7.05), at(t - 2, -7.05), 2);
+  }
+  const sites = [p(7.5, -11.42), p(20.4, -11.87), p(44.7, -17.62),
+    q(9.41, -11.35), q(21.58, -13.21), q(10.35, 6.82), q(22.48, 6.82), q(33.32, -11.95)];
+  for (const [i, at] of sites.entries()) {
+    turfWell(mass, shadows, at, 0.92);
+    trees.push({ id: 206026400 + i, at, size: 0.76, clearance: 3.63, spreading: true });
+  }
+  return plates;
+}
+
 // The two shared stair paths reach the service lane on a skew. Use
 // the same stations for the curb cuts, flush concrete and opposite
 // walks. These are narrow residential crossings with no zebra paint.
