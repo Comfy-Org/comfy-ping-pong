@@ -1,5 +1,5 @@
 import { Group, LineSegments, Mesh } from 'three';
-import { indexStaticTriangles } from '../shared/StaticTriangles.js';
+import { indexStaticSegments, indexStaticTriangles } from '../shared/StaticTriangles.js';
 import { massing, outline, planterFinish, towerGlass } from './materials.js';
 import { STREET } from './landmarks/Podium.js';
 
@@ -53,7 +53,7 @@ export function buildBlocks(mass) {
 
 export function buildOutlines(mass) {
   if (!mass.lines.length) return { group: new Group() };
-  const group = new LineSegments(mass.edges(), outline());
+  const group = new LineSegments(indexStaticSegments(mass.edges()), outline());
   group.name = 'building outlines';
   group.renderOrder = 1;
   group.frustumCulled = false;

@@ -10,20 +10,29 @@ import { staticCornerIndices } from './DistanceLOD.js';
  * Only use with static attributes and shaders independent of vertex IDs.
  */
 export function indexStaticTriangles(source, { wide = false } = {}) {
+  return indexStaticPrimitives(source, 3, wide);
+}
+
+/** Pack complete pairs of endpoints, including seams, in original line order. */
+export function indexStaticSegments(source) {
+  return indexStaticPrimitives(source, 2, true);
+}
+
+function indexStaticPrimitives(source, size, wide) {
   const { attributes, drawRange } = source;
   const count = attributes.position?.count;
-  if (!count || count % 3 || attributes.position.itemSize !== 3 || source.index || source.isInstancedBufferGeometry ||
+  if (!count || count % size || attributes.position.itemSize !== 3 || source.index || source.isInstancedBufferGeometry ||
       source.groups.length || drawRange.start || drawRange.count !== Infinity ||
       Object.keys(source.morphAttributes).length) return source;
 
-  const page = packAttributes(attributes, count, wide);
+  const page = packAttributes(attributes, count, wide, size);
   if (!page) return source;
   const packed = new BufferGeometry();
   for (const [name, attr] of Object.entries(page.attributes)) packed.setAttribute(name, attr);
   return packed.setIndex(page.index);
 }
 
-function packAttributes(attributes, count, wide) {
+function packAttributes(attributes, count, wide, size) {
   // Compare the original float bits, including signed zero.
   const words = {};
   let stride = 0;
@@ -35,7 +44,7 @@ function packAttributes(attributes, count, wide) {
     stride += itemSize * 4;
   }
   const Index = count <= 65535 ? Uint16Array : Uint32Array;
-  const indices = staticCornerIndices(words, Index, wide);
+  const indices = staticCornerIndices(words, Index, wide, size);
   if (!indices) return;
 
   // A match points backward to a corner whose dense ID is already known.

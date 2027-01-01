@@ -6,7 +6,7 @@ import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, DynamicDraw
   InstancedBufferGeometry, InstancedMesh, InterleavedBuffer, InterleavedBufferAttribute, LineSegments,
   LOD, Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera, Points,
   Scene, Uint16BufferAttribute, Vector3, VSMShadowMap } from 'three';
-import { CityChunks, StagedCityChunks } from '../src/cities/shared/CityChunks.js';
+import { chunkBounds, CityChunks, StagedCityChunks } from '../src/cities/shared/CityChunks.js';
 import { queueUpload, slotArray } from '../src/cities/shared/BufferUpdates.js';
 import { chunkTierMargin, compactLevels, levelAt, levelsThrough, staticMeshTiers } from '../src/cities/shared/DistanceLOD.js';
 import { ALL_PLANES, clipMask, runBounds } from '../src/cities/shared/RunBounds.js';
@@ -19,6 +19,14 @@ const visible = parent => parent.children.filter(o => o.visible).map(o => o.name
 function group(name) {
   return Object.assign(new Group(), { name });
 }
+
+test('street bounds inherit either omitted height from the layer', () => {
+  const layer = { minY: -3, maxY: 0 };
+  assert.deepEqual(chunkBounds(-100, 0, -1, 1), bounds);
+  assert.deepEqual({ ...layer, ...chunkBounds(-100, 0, -1, 1, -4) }, { ...bounds, minY: -4, maxY: 0 });
+  assert.deepEqual({ ...layer, ...chunkBounds(-100, 0, -1, 1, undefined, 5) }, { ...bounds, minY: -3, maxY: 5 });
+  assert.deepEqual(chunkBounds(-100, 0, -1, 1, 0, 0), { ...bounds, minY: 0, maxY: 0 });
+});
 
 test('distance to the box, one request, proxy until ready and no stale reveal after a cut', async () => {
   const parent = new Group();
@@ -3720,6 +3728,10 @@ test('nearby line ranges count complete segments and cull against both endpoints
   const rangeSize = nearbySegmentRanges(points, 5);
   assert.deepEqual(rangeSize, [2, 1, 1]);
   assert.deepEqual(nearbySegmentRanges(points, 50, 3), [3, 1]);
+  // Segment starts follow the index, including a reused endpoint.
+  const indices = new Uint16Array([6, 7, 0, 2, 2, 3, 4, 5]);
+  assert.deepEqual(nearbySegmentRanges(points, 5, 3, indices), [1, 2, 1]);
+  assert.throws(() => nearbySegmentRanges(points, 5, 3, indices.subarray(1)), RangeError);
   assert.equal(nearbySegmentRanges([], 5), undefined);
   assert.throws(() => nearbySegmentRanges(points.subarray(3), 5), RangeError);
   const lines = new LineSegments(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(points, 3)));

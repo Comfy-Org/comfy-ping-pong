@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Float32BufferAttribute, Group, LOD, Mesh } from 'three';
 import { indexStaticRanges } from '../src/cities/shared/IndexedRanges.js';
-import { indexStaticTriangles, StaticColorTriangles } from '../src/cities/shared/StaticTriangles.js';
+import { indexStaticSegments, indexStaticTriangles, StaticColorTriangles } from '../src/cities/shared/StaticTriangles.js';
 
 function panels(n) {
   const geometry = new BufferGeometry();
@@ -13,6 +13,24 @@ function panels(n) {
   }
   return geometry.setAttribute('position', new BufferAttribute(xyz, 3));
 }
+
+test('static segments share only exact endpoints and retain complete pairs', () => {
+  const geometry = new BufferGeometry();
+  const endpoints = [0, 1, 1, 2, 2, 3, 3, 0, 0, 2];
+  geometry.setAttribute('position', new Float32BufferAttribute(endpoints.flatMap(x => [x, 0, 0]), 3));
+  geometry.setAttribute('weight', new Float32BufferAttribute([0, 0, 0, 0, -0, 1, 1, 0, 0, 0], 1));
+  const packed = indexStaticSegments(geometry);
+  assert.deepEqual([...packed.index.array], [0, 1, 1, 2, 3, 4, 4, 0, 0, 2]);
+  const expanded = packed.toNonIndexed();
+  for (const [name, attr] of Object.entries(geometry.attributes)) {
+    assert.deepEqual(expanded.attributes[name].array, attr.array);
+  }
+  assert.equal(geometry.index, null);
+  assert.equal(indexStaticSegments(packed), packed);
+  assert.equal(indexStaticTriangles(geometry), geometry);
+  const odd = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(new Float32Array(27), 3));
+  assert.equal(indexStaticSegments(odd), odd);
+});
 
 test('static panels retain exact attribute seams, offsets and the untouched source', () => {
   const source = panels(3);

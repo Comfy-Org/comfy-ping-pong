@@ -105,9 +105,9 @@ export function nearbyPartRanges(xyz, { trianglesPerPart, radius, maxParts = Inf
   return sizes;
 }
 
-/** As above for unindexed LineSegments, counting pairs of XYZ endpoints. */
-export function nearbySegmentRanges(xyz, radius, maxSegments = Infinity) {
-  return nearbyRanges(xyz, 6, radius, maxSegments);
+/** As above for LineSegments, counting pairs of endpoints in draw order. */
+export function nearbySegmentRanges(xyz, radius, maxSegments = Infinity, indices) {
+  return nearbyRanges(xyz, indices ? 2 : 6, radius, maxSegments, indices);
 }
 
 function nearbyRanges(xyz, stride, radius, maxCount, indices) {

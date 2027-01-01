@@ -91,7 +91,8 @@ if (only.includes('norfolk')) {
       const me = g.players[g.localSide];
       const w = me.walk;
       const v = me.root.position.clone().setY(1).project(g.camera);
-      const tris = (o) => (o?.geometry ? (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 : 0);
+      const corners = o => o?.geometry?.index?.count ?? o?.geometry?.attributes.position.count ?? 0;
+      const tris = o => corners(o) / 3;
       const named = (n) => street.group.getObjectByName(n);
       return {
         city: g.city.id,
@@ -105,7 +106,7 @@ if (only.includes('norfolk')) {
         zoneName: street.zoneAt(w.pos.x, w.pos.z).name,
         me: { id: me.def.id, visible: me.root.visible, model: !!me.model, onScreen: Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1, y: me.root.position.y },
         massing: tris(street.massing),
-        outlines: named('building outlines')?.geometry.attributes.position.count ?? 0,
+        outlines: corners(named('building outlines')),
         plaza: tris(named('Scope Plaza')),
         pool: (() => {
           const water = named('Reflecting pool');
