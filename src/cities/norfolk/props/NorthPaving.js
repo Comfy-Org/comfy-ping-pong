@@ -4,6 +4,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 import { face } from '../landmarks/StreetFront.js';
 import { roundel } from '../landmarks/NorthTrim.js';
 import { circle } from '../landmarks/MemorialDome.js';
+import { forkPans } from './ChurchVerges.js';
 import { banks } from './WalkRuns.js';
 import { FRONTAGE as t, leafTints } from '../materials.js';
 
@@ -299,8 +300,8 @@ export function hotelLanding(mass, trim, trees, hotel, walk) {
 }
 
 // Slatted seat on a low stone plinth with iron arms facing the road.
-function gardenSeat(mass, point, x) {
-  const at = (u, d) => point(x + u, d - 4.32);
+function gardenSeat(mass, point, x, depth = -4.32) {
+  const at = (u, d) => point(x + u, d + depth);
   const block = stonework(mass, at);
   block(-1.13, 1.13, -0.34, 0.34, 0, 0.11, t.roofs[1], 0.022);
   block(-1.07, 1.07, -0.29, 0.29, 0.11, 0.36, t.precast, 0.016);
@@ -317,6 +318,36 @@ function gardenSeat(mass, point, x) {
     }
     block(u - 0.052, u + 0.052, -0.24, 0.24, 0.65, 0.716, t.slate, 0.016);
   }
+}
+
+// Follow the service aisle round the back of the Cumberland verge.
+// The opening at its far end meets the first of the three court links.
+export function cumberlandGarden(mass, { grass, clay, landings, borders }, aisle, drive, entrance) {
+  const edges = [];
+  banks(mass, edges, aisle.pts.slice(1, 10), aisle.width, [-1], false);
+  const bank = edges[0].stations;
+  const rim = [drive.point(16.09, -4.96), ...bank.slice(1, 7).map(at => at(0.09)), [278.16, 466.03]];
+  banks(mass, borders, rim, 0, [-1]);
+  const { stations } = borders.at(-1);
+  for (let i = 1; i < stations.length; i++) forkPans(mass, stations[i - 1], stations[i], -1, []);
+  grass.shape([drive.point(15.65, -3.33), ...rim, [280.91, 512.1], [273.1, 512.1], [273.08, 461.57], [275.8, 446.12],
+    entrance.at(0, 1.27), drive.point(10.52, -8.66), drive.point(15.58, -7.24)]);
+
+  // The garage yard photo shows a green bench and lamp on the lawn.
+  // Set them behind the flags on a brick pad with clipped corners.
+  const { point } = edgeFrame([276, 438.56], [273.9, 443.97]);
+  const pad = [[0.14, 1.2], [0.14, 4.41], [0.61, 4.88], [5.02, 4.88], [5.49, 4.41], [5.49, 1.2]];
+  const outline = pad.map(([x, d]) => point(x, d));
+  clay.shape(outline);
+  banks(mass, borders, outline, 0, [-1], false);
+  gardenSeat(mass, point, 2.39, 3.82);
+  const block = stonework(mass, point);
+  for (const x of [1.47, 3.31]) block(x - 0.04, x + 0.04, 4.05, 4.13, 0.36, 1.01, t.awnings[1]);
+  for (const y of [0.56, 0.72, 0.88]) block(1.29, 3.49, 3.99, 4.07, y, y + 0.13, t.awnings[1], 0.008);
+  const foot = point(4.64, 3.84);
+  mass.loft(circle(foot, 0.26, 12), circle(foot, 0.23, 12), 0, 0.115, t.precast, { cap: true });
+  globeLamp(mass, foot, t.awnings[1], t.patina);
+  landings.push({ at: (s, d) => point(2.39 - d, 1.2 + s), width: 2.42, length: 2.1 });
 }
 
 // The planted strip and dark green streetlights at the Boush corner

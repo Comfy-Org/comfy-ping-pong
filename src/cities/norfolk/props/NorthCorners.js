@@ -207,6 +207,7 @@ export function northCorners(surfaces, mass) {
   }
 
   theatreCrossing(mass, surfaces, framed);
+  cumberlandEntrance(mass, surfaces, framed);
 
   // Set the plate bearings from the straight arms before skewing their heels.
   tazewellTurn(landings, 1492978541, 392769211);
@@ -284,6 +285,67 @@ export function northCorners(surfaces, mass) {
     [282.31, 517.48], [285.41, 520.7], [292.48, 522.35],
     [284.77, 526.91], [276.16, 521.36], [273.4, 514.54]]);
   return plates;
+}
+
+// Continue the court walk across the entrance at the dropped end of
+// the opposite curb. The approach turns inside the lawn before the
+// ramp, leaving both warning strips square to the service aisle.
+function cumberlandEntrance(mass, { courtEntry, landings, clay, borders, crossingBed }, plates) {
+  const { approach, driveAxis: { point }, walk, half, start, white, yellow } = courtEntry;
+  const centre = 14.1, width = 2.96;
+  const near = half + 0.18, far = half + 0.32;
+  const opening = (a, b) => {
+    const length = edgeFrame(a(0), b(0)).length;
+    const at = (t, d) => {
+      const p = a(d), q = b(d);
+      return p.map((v, i) => v + (q[i] - v) * t / length);
+    };
+    landings.push({ at, width, length });
+  };
+  const foot = d => approach.at(0, -d * approach.half / (width / 2));
+  const turn = d => point(9.13 - d * 0.88, -7.93 + d * 0.49);
+  const elbow = d => point(centre - d, -6.24 + d * 0.67);
+  const lower = d => point(centre - d, -near);
+  const upper = d => point(centre + d, far);
+  const head = d => walk.point(3.04 + d, -1.2);
+  opening(foot, turn);
+  opening(turn, elbow);
+  opening(elbow, lower);
+  opening(lower, d => upper(-d));
+  opening(head, upper);
+  clay.shape([upper(-1.65), upper(1.65), head(1.65), head(-1.65)]);
+
+  // The crossing occupies the former parking arrows. Move both lane
+  // directions and the exit bar into the straight throat before it.
+  const stop = centre - width / 2 - 0.87;
+  yellow.ribbon([point(7.43), point(stop)], 0.12, false);
+  white.ribbon([point(7.53, 0.24), point(7.53, half - 0.36)], 0.19, false);
+  for (const side of [-1, 1]) {
+    const lane = (x, d) => point(9.68 + side * x, -side * (half / 2 + d));
+    white.ribbon([lane(-1.17, 0), lane(0.56, 0)], 0.16, false);
+    white.shape([lane(0.32, -0.49), lane(1.33, 0), lane(0.32, 0.49), lane(0.54, 0)]);
+  }
+
+  const [x, z] = point(0), [u, v] = point(1);
+  for (const d of [-near - 0.92, far + 0.92]) {
+    plates.push([...point(centre, d), Math.atan2(z - v, u - x)]);
+  }
+
+  // Return the inner granite bank around the brick shoulder. The
+  // opposite return is already part of the Market Street crossing.
+  const toe = point(7.37, -near), tip = point(4.89, -near);
+  const lip = Array.from({ length: 9 }, (_, i) => {
+    const t = i / 8;
+    return start.map((v, k) => (1 - t) ** 2 * v + 2 * t * (1 - t) * tip[k] + t * t * toe[k]);
+  });
+  lip.push(point(centre - width / 2 - 0.23, -near));
+  banks(mass, borders, lip, 0, [-1]);
+  const { stations } = borders.at(-1);
+  for (let i = 1; i < stations.length; i++) forkPans(mass, stations[i - 1], stations[i], -1, []);
+  clay.shape([...lip, lower(width / 2), lower(-width / 2), elbow(-width / 2),
+    turn(-width / 2), foot(-width / 2), foot(width / 2), [277.42, 429.96]]);
+  // Cut the asphalt back to the same curve as the curb and the pans.
+  crossingBed.shape([...lip.slice(0, -1), point(7.37, -2.4), point(3.76, -2.4), point(4.69, -5.58)]);
 }
 
 // Fit one short link between each pair of Cumberland tree wells.
