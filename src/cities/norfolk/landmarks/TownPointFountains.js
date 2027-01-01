@@ -53,7 +53,7 @@ function basin({ mass, colliders, shadows, street, group }) {
 // Ballistic streams, suspended drops and low splash crowns. A static
 // core keeps both fountains legible from across the inlet. Only update
 // the spray when the camera is nearby, holding it still for photos.
-function jets({ mass, group, street }, site, count, base, nozzle) {
+function jets({ mass, group, street, indexedJets }, site, count, base, nozzle) {
   const streams = new Parts(), drops = [];
   for (let i = 0; i < count; i++) {
     const { at, to, height } = nozzle(i);
@@ -71,7 +71,7 @@ function jets({ mass, group, street }, site, count, base, nozzle) {
         dx: to[0] - at[0] + 0.43 * Math.sin(j * 4.1), dz: to[1] - at[1] + 0.43 * Math.cos(j * 4.1) });
     }
   }
-  const water = streams.mesh(foam(), 'Town Point water jets');
+  const water = streams.mesh(foam(), 'Town Point water jets', { keepIndex: indexedJets });
   water.position.y = street;
   water.castShadow = false;
   const geo = new THREE.BufferGeometry();

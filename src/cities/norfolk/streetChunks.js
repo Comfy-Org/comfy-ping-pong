@@ -108,6 +108,7 @@ const loadGranby = () => import('./GranbyDistrict.js');
 const loadDowntown = () => import('./DowntownLandmarks.js');
 const loadBlocks = () => import('./DowntownBlocks.js');
 const loadScope = () => import('./ScopeDistrict.js');
+const loadFittings = () => import('./props/SidewalkFittings.js');
 // Long rows of castings and trees often extend past the sun's frustum.
 // Share the download and cull the shadow list independently of the camera.
 const streetRows = { load: () => import('./props/StreetProps.js'), cullInstances: 'separate' };
@@ -208,21 +209,23 @@ export function streetChunks(street, shadows, benches, mass) {
   const parkSite = () => ({ mass, group: new Group(), colliders: street.colliders, shadows, street: STREET });
   // Each fountain's moving drops stay inside its eight-metre spray sphere.
   // Neither the water nor the spray casts a shadow.
+  const jetRanges = meshTriangleRanges(0.75);
   const fountain = (id, [x, z], builder) => ({
     id, load: loadRoads,
     bounds: chunkBounds(x - 8, x + 8, z - 8, z + 8, STREET - 8, STREET + 9),
     cameraOnly: true,
-    cullRanges: mesh => mesh.isMesh || mesh.isPoints,
+    // Compact indexed water in source order. The moving spray and
+    // expanded jets keep their original contiguous draw windows.
+    cullRanges: mesh => mesh.geometry.index ? 'compactUnion' : true,
     // Each jet starts with 34 drops spanning at least half its nominal height.
     // Allow (1.08 - 0.5) × 3.48 m of extra rise on the tallest jet.
     rangePadding: mesh => mesh.isPoints ? 2.1 : 0,
-    rangeSize({ geometry, isPoints }) {
-      if (isPoints) return 34;
-      if (geometry instanceof CircleGeometry) return 8; // North Gate pool sectors
-      return nearbyTriangleRanges(geometry.attributes.position.array, 0.75);
-    },
+    rangeSize: mesh => mesh.isPoints ? 34 : mesh.geometry instanceof CircleGeometry ? 1 : jetRanges(mesh),
     build: module => {
       const site = parkSite();
+      // Without antialiasing, indexing the translucent jets changes
+      // pixel values where several streams cross.
+      site.indexedJets = quality.profile.antialias;
       return { group: site.group, update: builder(module, site) };
     },
   });
@@ -253,12 +256,11 @@ export function streetChunks(street, shadows, benches, mass) {
     }
     return { group };
   }
-  const fittings = { ...sidewalkProps, load: () => import('./props/SidewalkFittings.js') };
   // Any layer can install first. Build the shared mast layout and record
   // its contact shade and colliders only once.
   let signals;
   const junction = ({ buildSignals }) => signals ??= buildSignals(shadows, STREET);
-  const dense = { ...denseFittings, load: fittings.load };
+  const dense = { ...denseFittings, load: loadFittings };
   // Mapped outlines can build their own layer at installation. The other
   // layers take the accumulated paint from their street or plaza builder.
   const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, rangeLOD, pack, areas }) => ({
@@ -278,7 +280,7 @@ export function streetChunks(street, shadows, benches, mass) {
   const roadLayer = pavingLayer(loadRoads);
   const granbyLayer = pavingLayer(loadGranby);
   const shopRanges = meshTriangleRanges(1.5, 12);
-  const walkLayer = pavingLayer(fittings.load);
+  const walkLayer = pavingLayer(loadFittings);
   // Each visible run switches out at 40/88 m and back at 20/68 m.
   // Only the index changes, including on the long edge walks.
   const rangeLOD = { midAt: 32, farAt: 80, includeHeight: true, hysteresis: 8, returnHysteresis: 12 };
@@ -344,7 +346,7 @@ export function streetChunks(street, shadows, benches, mass) {
       bounds: chunkBounds(287, 423, 76, 156, STREET, STREET),
       cameraOnly: true, cullRanges: 'compact', rangeLOD,
       rangeSize: meshTriangleRanges(6, 12),
-      load: fittings.load,
+      load: loadFittings,
       build: ({ transitAprons }, { avenues, roadway, kerbs, shrubs }) => {
         const { concrete, plates, paveIsland } = transitAprons(avenues, plan, roadway, kerbs, mass, shrubs, shadows);
         return { group: concrete, plates, paveIsland };
@@ -353,7 +355,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Preserve the original island bounds. Three updates the parked buses'
     // LOD only while this parent is visible, even on a turn past the roof.
     {
-      id: 'transit-platform', load: fittings.load,
+      id: 'transit-platform', load: loadFittings,
       bounds: chunkBounds(293, 411, 84, 141, -2, 5.1),
       cullRanges: 'compactUnion', rangeSize: meshTriangleRanges(4, 24),
       build: (_, group) => ({ group: packPanels(group) }),
@@ -361,7 +363,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Both shelters use the same sheet material and street elevation.
     // Cull individual spans and submit the surviving panels in one draw.
     buildingSurface('transit-canopies', 'Silver canopy panels', transitAluminium,
-      chunkBounds(265, 411, 84, 146, -2, 5.1), 4, fittings.load),
+      chunkBounds(265, 411, 84, 146, -2, 5.1), 4, loadFittings),
     // Install while the paths and slabs are open so the bays join the paving
     // and the colliders enter the street in their original order.
     {
@@ -380,7 +382,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'benches-chrysler',
       bounds: chunkBounds(21, 53, 38, 86, -0.1, 1),
-      ...fittings,
+      ...dense,
       build: ({ buildChryslerBenches }) => ({
         group: benches?.length ? buildChryslerBenches(benches, shadows) : new Group(),
       }),
@@ -473,7 +475,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Pack the repeated deck panels and guards before selecting tiers.
     // Only the untinted edge and guard rows still gain from remapping.
     {
-      id: 'monticello-platform', load: fittings.load,
+      id: 'monticello-platform', load: loadFittings,
       bounds: chunkBounds(-87, -81, 201, 266, -2, 1.3),
       cullInstances: 'separate',
       instanceLOD: { ...rimLOD, farAt: 16, filter: mesh => !mesh.instanceColor },
@@ -488,7 +490,7 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     // The flush track extends well beyond the island and never casts.
     {
-      id: 'monticello-track', load: fittings.load,
+      id: 'monticello-track', load: loadFittings,
       bounds: chunkBounds(-91, -78, 142, 282, STREET - 0.1, STREET + 0.1),
       cameraOnly: true, cullInstances: true,
       build: (_, group) => {
@@ -498,7 +500,7 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     // Span wires cast even when the platform and rail beds are out of view.
     {
-      id: 'monticello-overhead', load: fittings.load,
+      id: 'monticello-overhead', load: loadFittings,
       bounds: chunkBounds(-98, -65, 152, 259, 2, 9),
       cullInstances: 'separate', cullRanges: 'compactUnion', rangeSize: 12,
       build: (_, group) => {
@@ -509,7 +511,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Both stations share this transparent draw. Keep the panes in order
     // and test them independently of the central platform and the sun.
     {
-      id: 'monticello-windbreaks', load: fittings.load,
+      id: 'monticello-windbreaks', load: loadFittings,
       bounds: chunkBounds(-86, 20, 238, 693, STREET, STREET + 3.5),
       cameraOnly: true, cullRanges: 'compact', rangeSize: 2,
       build: (_, geometry) => {
@@ -541,7 +543,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Each textured bay reuses both diagonal corners even up close.
     // Pack once and cull whole bays independently of the hardware.
     {
-      id: 'parking-fittings', load: fittings.load,
+      id: 'parking-fittings', load: loadFittings,
       bounds: chunkBounds(-620, 620, -620, 620, STREET - 0.1, STREET + 7.5),
       cameraOnly: true, cullRanges: 'compact', rangeSize: 2,
       instanceLOD: plantingLOD,
@@ -565,7 +567,7 @@ export function streetChunks(street, shadows, benches, mass) {
       // Near and mid are identical. Switch once, at the dense far cut.
       instanceLOD: { ...castingLOD, farAt: denseRows.farAt, hysteresis: denseRows.hysteresis },
       cullInstances: 'separate',
-      load: fittings.load,
+      load: loadFittings,
       build: ({ parkInLots }, bays) => ({
         group: bays.length ? parkInLots(mass, bays, shadows, street.colliders) : new Group(),
       }),
@@ -573,13 +575,13 @@ export function streetChunks(street, shadows, benches, mass) {
     // The pedestrian castings occupy just the four eastern corners.
     // They share all matching corners by the dense hardware's far tier.
     {
-      id: 'pedestrian-signals', load: fittings.load,
+      id: 'pedestrian-signals', load: loadFittings,
       bounds: chunkBounds(171, 217, 67, 113, STREET - 0.1, STREET + 3.1),
       cullInstances: 'separate', instanceLOD: denseHardware,
       build: module => ({ group: junction(module).heads }),
     },
     {
-      id: 'traffic-signals', load: fittings.load,
+      id: 'traffic-signals', load: loadFittings,
       bounds: chunkBounds(-180, 218, -179, 125, STREET - 0.1, STREET + 7.5),
       cullRanges: 'compactUnion',
       rangeSize: (mesh, signals) => signals.rangeSize(mesh),
@@ -588,7 +590,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Only the lit discs at Brambleton move. Each twelve-triangle disc
     // can travel one socket above or below its measured position.
     {
-      id: 'signal-lenses', load: fittings.load,
+      id: 'signal-lenses', load: loadFittings,
       bounds: chunkBounds(54, 105, -176, -126, STREET + 5.4, STREET + 6.7),
       cullRanges: 'compactUnion', rangeSize: 12,
       rangePadding: (_, signals) => signals.lensStep,
@@ -600,7 +602,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Crown sizes vary. Keep each plant together so one range cannot
     // bridge two streets and force both into a camera or shadow draw.
     {
-      id: 'street-planting', load: fittings.load,
+      id: 'street-planting', load: loadFittings,
       bounds: chunkBounds(-620, 630, -620, 1060, -3, 4),
       // Without shadows, skip long gaps between districts directly in
       // the static index. The two-pass path still compacts their union.
@@ -764,7 +766,7 @@ export function streetChunks(street, shadows, benches, mass) {
     buildingSurface('monticello-limestone', 'Monticello limestone', courtLimestone,
       chunkBounds(-340, 80, -90, 940, -2, 90), 24),
     buildingSurface('warehouse-masonry', 'Monticello warehouse masonry', limewash,
-      chunkBounds(-125, -95, 140, 175, -2, 25), 12, fittings.load),
+      chunkBounds(-125, -95, 140, 175, -2, 25), 12, loadFittings),
     // Separate neighbouring window bays while keeping a single reflective mesh.
     {
       id: 'tower-glass', load: loadBlocks,

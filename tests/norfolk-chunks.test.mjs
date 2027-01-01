@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Box3, BoxGeometry, Color, DirectionalLight, DynamicDrawUsage, Group, IcosahedronGeometry, Matrix4, PerspectiveCamera, PlaneGeometry, Scene, StaticDrawUsage, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { quality } from '../src/render/Quality.js';
+import { nearbyTriangleRanges } from '../src/cities/shared/StaticRange.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { building, plan, PLAZA } from '../src/cities/norfolk/plan.js';
 import { boulevards } from '../src/cities/norfolk/Boulevards.js';
@@ -1558,10 +1559,11 @@ test('Chrysler benches share one staged chunk and only the brass needs distance 
   const [near, , far, distant] = levelsThrough(brass.geometry, 3);
   assert.notEqual(far, distant);
   const view = new Box3(new Vector3(22, -1, 39), new Vector3(26, 2, 43));
-  for (const [offset, expected] of [[0, near], [95, far], [170, far], [176, distant], [140, distant], [134, far]]) {
+  for (const [offset, expected] of [[0, near], [39, near], [43, far], [87, far], [91, distant],
+    [58, distant], [55, far], [22, far], [19, near]]) {
     chunks.update({ x: 24 + offset, z: 41 }, view);
     assert.equal(brass.count, 1);
-    assert.equal(brass.geometry, expected);
+    assert.ok(brass.geometry === expected, `brass tier at ${offset} m`);
   }
 });
 
@@ -1907,6 +1909,64 @@ test('Town Point shares one download but culls the stage and each fountain indep
   // The old festival box reached across this empty stretch of park.
   chunks.update(position, new Box3(new Vector3(-310, -2, 960), new Vector3(-300, 5, 970)));
   assert.deepEqual(visible(), [false, false, false]);
+});
+
+test('waterfront jets skip interior gaps in order while the spray keeps its moving buffer', async t => {
+  stubStreetCanvas(t);
+  for (const id of ['north-gate-fountain', 'waterside-landing-fountain']) {
+    const chunks = streetChunks({ group: new Group(), colliders: [] }, new Shadows(), [], new Massing());
+    isolateChunk(chunks, id);
+    const { group, update } = await chunks.preloadId(id);
+    const mist = group.children.find(m => m.isPoints);
+    const { x, z } = mist.position;
+    const spray = mist.geometry.attributes.position;
+    assert.equal(mist.geometry.index, null);
+    const view = new Box3(new Vector3(x + 0.75, -3, z - 6), new Vector3(x + 1.75, 5, z + 6));
+    for (const mesh of group.children.filter(m => m.isMesh)) {
+      const { index, attributes, drawRange } = mesh.geometry;
+      assert.equal(index.usage, DynamicDrawUsage);
+      const original = index.array.slice();
+      const xyz = mesh.geometry.toNonIndexed().attributes.position.array;
+      const sizes = mesh.material.transparent ? nearbyTriangleRanges(xyz, 0.75) : Array(index.count / 3).fill(1);
+      const expected = [];
+      let start = 0;
+      for (const count of sizes) {
+        const end = start + count * 3;
+        const box = new Box3().setFromArray(xyz.subarray(start * 3, end * 3)).translate(mesh.position);
+        if (view.intersectsBox(box)) expected.push(...original.subarray(start, end));
+        start = end;
+      }
+      assert.ok(attributes.position.count < index.count);
+      assert.ok(expected.length && expected.length < index.count);
+      chunks.update(mist.position, view);
+      assert.ok(mesh.visible);
+      assert.deepEqual([...index.array.subarray(0, drawRange.count)], expected);
+      update(2.1, mist.position);
+      assert.equal(mist.geometry.attributes.position, spray);
+      chunks.update(mist.position);
+      assert.deepEqual(index.array, original);
+    }
+  }
+});
+
+test('low quality retains expanded translucent jets while the pool still compacts', async t => {
+  stubStreetCanvas(t);
+  const setting = quality.setting;
+  t.after(() => { quality.setting = setting; });
+  quality.setting = 'low';
+  const chunks = streetChunks({ group: new Group(), colliders: [] }, new Shadows(), [], new Massing());
+  const id = 'north-gate-fountain';
+  isolateChunk(chunks, id);
+  const { group } = await chunks.preloadId(id);
+  const jets = group.getObjectByName('Town Point water jets');
+  const pool = group.getObjectByName('North Gate pool');
+  assert.equal(jets.geometry.index, null);
+  assert.equal(pool.geometry.index.usage, DynamicDrawUsage);
+  const { x, z } = pool.position;
+  const patch = new Box3(new Vector3(x + 2, -3, z - 1), new Vector3(x + 4, 5, z + 1));
+  chunks.update(pool.position, patch);
+  assert.ok(jets.visible && jets.geometry.drawRange.count < jets.geometry.attributes.position.count);
+  assert.ok(pool.visible && pool.geometry.drawRange.count < pool.geometry.index.count);
 });
 
 test('lamp globes and Town Point mesh seats skip only identical LOD tiers', async () => {
