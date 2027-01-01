@@ -1,8 +1,8 @@
 import { FRONTAGE } from '../materials.js';
-import { workshopBlock, workshopFoot } from './BoulevardTrim.js';
+import { endGable, workshopBlock, workshopFoot } from './BoulevardTrim.js';
 import { edgeFrame } from './Frontage.js';
 import {
-  addisonBays, boulevardDisplays, brickGable, chapelGable, chapelOpenings, roundedEntry, workshopEntry, workshopYard,
+  addisonBays, boulevardDisplays, boulevardYard, brickGable, chapelGable, chapelOpenings, roundedEntry, workshopEntry, workshopYard,
 } from './SouthShops.js';
 import { gardenWalls, longRows, nicholsonPlan, nicholsonWalls, saintPaulRows, salterRows } from './NicholsonRows.js';
 import { stairRoof, stairWalls } from './SouthStairs.js';
@@ -95,6 +95,37 @@ function workshopRoof(mass, { length, rect, band }, y) {
     }
     band(x - 0.156, x + 0.156, y + 1.08, y + 1.18, -3.4, slate, -17.6);
   }
+}
+
+// The two projecting wings step up above the continuous stone belt.
+// Keep the courses aligned across the shoulders of each parapet.
+function yardParapets(mass, bricks, ring, top, tone) {
+  for (const [i, rise] of [[2, 0.84], [6, 0.58]]) {
+    const { length: w, band, point } = face(mass, ring[i], ring[i + 1]);
+    for (const [l, r, h] of [[0, w / 4, 0.34], [w / 4, 3 * w / 4, rise], [3 * w / 4, w, 0.34]]) {
+      const y = top + h;
+      band(l, r, top, y, 0, tone, -0.32);
+      brickFace(bricks, point(l), point(r), y, tone, top, { offset: w - r, rise: top });
+      band(l, r, y, y + 0.065, 0.082, bronze, -0.36);
+      band(l, r, y + 0.065, y + 0.18, 0.13, precast, -0.41);
+    }
+  }
+}
+
+// Cap the long clerestory with a shallow ridge. The two sheet runs
+// start at opposite eaves and meet under the same folded ridge cap.
+function monitorRoof(mass, decks, outline, high, tone) {
+  const [a, b, c, d] = outline;
+  const end = face(mass, b, c), half = end.length / 2;
+  const y = high + 0.11, rise = 1.21;
+  gable(mass, [b, c, d, a], y, rise, tone);
+  endGable(mass, end, y);
+  endGable(mass, face(mass, d, a), y);
+  const ridge = face(mass, a, b);
+  for (const wall of [ridge, face(mass, c, d)]) {
+    roofSheets(decks, wall.rect(0, wall.length, 0, -half), y + 0.026, 0, 0.91, rise / half);
+  }
+  ridge.band(-0.09, ridge.length + 0.09, y + rise - 0.04, y + rise + 0.104, -half + 0.16, slate, -half - 0.16);
 }
 
 // Return the brick courses into each display recess, stopping at
@@ -273,7 +304,11 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   let entry;
   const cornerShop = id === 407401841, loopShop = id === 407402789, laneShop = id === 407403058;
   if (id === 407402639) entry = workshopCorner(mass, glass, bricks, b, tone);
-  if (cornerShop) entry = brickDisplays(mass, glass, bricks, shopEntry(b), workshopFoot, tone);
+  if (cornerShop) {
+    const display = brickDisplays(mass, glass, bricks, shopEntry(b), workshopFoot, tone);
+    entry = boulevardYard(mass, bricks, ring, display, workshopFoot, tone);
+    yardParapets(mass, bricks, ring, top, tone);
+  }
   if (loopShop || laneShop) {
     const layout = shopEntry(b);
     entry = brickDisplays(mass, glass, bricks, layout, top, tone);
@@ -334,7 +369,8 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
       mass.panel(p, q, high - 0.24, high, cornice, 0.035, lintel);
     });
     upperLights(mass, glass, outline, top, high, id, bricks, finish);
-    roofSheets(decks, outline, high + 0.024, 0);
+    if (cornerShop) monitorRoof(mass, decks, outline, high, finish);
+    else roofSheets(decks, outline, high + 0.024, 0);
   };
   switch (id) {
     case 407401841: step(bay(10, 3, 39, 2, 10), 10.26, brown); break;

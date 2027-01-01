@@ -3,7 +3,7 @@ import { endGable, factoryLight, shopJoinery, yardBay } from './BoulevardTrim.js
 import { FRONTAGE } from '../materials.js';
 import { distantFront, edgeFrame } from './Frontage.js';
 import { brickFace, canopy, face, lights, sash, windowBay } from './StreetFront.js';
-import { chapelLight, curvedCourse, display, loadingBay, shopHeight, steelSash, workshopLayout } from './SouthShops.js';
+import { boulevardDoors, chapelLight, curvedCourse, display, loadingBay, shopHeight, steelSash, workshopLayout } from './SouthShops.js';
 import {
   boulevardRows, boulevardSash, courtGable, courtGutter, courtOutlet, courtSash, rainPipe, rowEntry, screenPair,
 } from './SouthRows.js';
@@ -134,11 +134,11 @@ const shopFronts = new Map([
   [407247287, [1]], [407246516, [0, 3]],
 ]);
 const loading = new Map([
-  [407401841, [2, 6, 11]], [407402634, [4]], [407402631, [11]],
+  [407401841, boulevardDoors], [407402634, [4]], [407402631, [11]],
   [407403164, [1, 2]], [407401767, [2]], [407403049, [2, 3]],
 ]);
 
-const glazedWorkshops = new Set([407403164, 407401734, 407401767, 407402639, 407403049]);
+const glazedWorkshops = new Set([407401841, 407403164, 407401734, 407401767, 407402639, 407403049]);
 const shopCount = width => Math.max(1, Math.round(width / 4.7));
 
 // Paving uses the same centre bay, including the cut return at Salter.
@@ -215,9 +215,9 @@ function workshop(mass, glass, wall, top, doors, id, f = wall) {
   for (let j = 0; j < count; j++) {
     const x = (j + 0.5) * pitch;
     if (doors && pitch > 3.32) {
-      if (southBay(f, x, half + 0.18)) {
+      if (id === 407401841 || southBay(f, x, half + 0.18)) {
         loadingBay(f, x, half, h, wall);
-        if ([407402631, 407402634, 407403049, 407401767, 407403164].includes(id)) shutter(f, x, half, h);
+        if ([407401841, 407402631, 407402634, 407403049, 407401767, 407403164].includes(id)) shutter(f, x, half, h);
       }
       panel(x - half, x + half, 0.03, h, bronze, 0.06);
       panel(x - half + 0.12, x + half - 0.12, 0.06, h - 0.12, cornice, 0.08);

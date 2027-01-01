@@ -294,13 +294,24 @@ export function workshopLayout(length, top, doors) {
 // the lane has two in line, sharing one cantilevered concrete hood.
 // Cut to the same pitch and head as the shutter tracks in SouthFronts.
 export function addisonBays(mass, bricks, { ring }, display, top, tone) {
+  const bays = display
+    ? rollingDoors(mass, bricks, ring, top, tone, [2], 0.86, true)
+    : rollingDoors(mass, bricks, ring, top, tone, [1, 2], 0.58);
+  const { pts, width } = plan.roads.find(r => r.id === 1456900071);
+  const lane = edgeFrame(pts.at(-2), pts.at(-1));
+  if (display) {
+    bays.cuts[display.edge] = display.returns;
+    workshopDrive(mass, ring, lane, width / 2);
+  } else garageDrive(mass, ring, lane, width / 2);
+  return { ...display, ...bays };
+}
+
+function rollingDoors(mass, bricks, ring, top, tone, edges, depth, sharedHood = false) {
   const cuts = {}, loading = {};
-  if (display) cuts[display.edge] = display.returns;
-  for (const i of display ? [2] : [1, 2]) {
-    const f = face(mass, ring[i], ring[i + 1]);
+  for (const i of edges) {
+    const f = face(mass, ring[i], ring[(i + 1) % ring.length]);
     const { length, point, band } = f;
     const { count, pitch, half, head } = workshopLayout(length, top, true);
-    const depth = display ? 0.86 : 0.58;
     loading[i] = face(mass, point(0, -depth), point(length, -depth));
     cuts[i] = [];
     let pier = 0;
@@ -320,13 +331,13 @@ export function addisonBays(mass, bricks, { ring }, display, top, tone) {
       }
       band(l, r, head - 0.064, head, 0.02, t.slate, -depth);
       band(l, r, 0, 0.024, 0.32, t.precast, -depth);
-      if (!display) {
+      if (!sharedHood) {
         band(l - 0.2, r + 0.2, head + 0.26, head + 0.41, 0.55, t.precast);
         band(l - 0.24, r + 0.24, head + 0.41, head + 0.47, 0.59, t.bronze);
       }
     }
     brickFace(bricks, point(pier), point(length), top, tone, 0, { offset: 0 });
-    if (display) {
+    if (sharedHood) {
       const y = head + 0.29;
       band(0, length, y, y + 0.23, 2.17, t.precast);
       band(0, length, y + 0.23, y + 0.29, 2.22, t.bronze);
@@ -336,11 +347,32 @@ export function addisonBays(mass, bricks, { ring }, display, top, tone) {
       }
     }
   }
-  const { pts, width } = plan.roads.find(r => r.id === 1456900071);
-  const lane = edgeFrame(pts.at(-2), pts.at(-1));
-  if (display) workshopDrive(mass, ring, lane, width / 2);
-  else garageDrive(mass, ring, lane, width / 2);
-  return { ...display, cuts, loading };
+  return { cuts, loading };
+}
+
+export const boulevardDoors = [2, 6, 11];
+
+// The two projecting wings face wheel stops. Keep their drains at the
+// thresholds and reserve the deeper apron for the end of the building.
+export function boulevardYard(mass, bricks, ring, display, foot, tone) {
+  const bays = rollingDoors(mass, bricks, ring, foot, tone, boulevardDoors, 0.83);
+  bays.cuts[display.edge] = display.returns;
+  for (const i of boulevardDoors) {
+    const { length, point, band } = face(mass, ring[i], ring[(i + 1) % ring.length]);
+    band(0, length, 0, 0.019, 0.32, t.precast);
+    yardDrain(band, 0.08, length - 0.08, 0.32);
+    if (i !== 11) continue;
+
+    // The service drive turns diagonally across the last pair of doors.
+    // Follow its inside edge, dropping the curb before the turn.
+    const drive = plan.roads.find(r => r.id === 753861668);
+    const lane = edgeFrame(drive.pts.at(-2), drive.pts.at(-1));
+    const curb = d => offset => point(0.41 - offset, d);
+    sidewalkCurb(mass, [curb(0.56), curb(5.83)], 0.29);
+    yardFlags(mass, u => point(0.41 + u * 11.55, 0.55),
+      u => lane.point(-2.52 + u * 12.83, -drive.width / 2 - 0.12), 6, 2);
+  }
+  return { ...display, ...bays };
 }
 
 // Pour between two skew lines. Carry the joints through the full
@@ -443,12 +475,15 @@ function serviceApron(mass, { point, band }, start, end) {
     mass.block(slab, { top: 0.021, tone: t.slate, roof: t.roofs[2], edges: false });
   }
   // Flush iron trench covers along the outer edge of the apron.
-  const l = left(6.29);
-  band(l, end, 0, 0.014, 6.29, t.slate, 6.06);
+  yardDrain(band, left(6.29), end, 6.06);
+}
+
+function yardDrain(band, l, end, near) {
+  band(l, end, 0, 0.014, near + 0.23, t.slate, near);
   for (let j = 0; j < 3; j++) {
     const a = l + j * (end - l) / 3, b = a + (end - l) / 3;
-    band(a + 0.025, b - 0.025, 0.014, 0.018, 6.265, t.roofs[1], 6.085);
-    for (const z of [6.115, 6.19]) {
+    band(a + 0.025, b - 0.025, 0.014, 0.018, near + 0.205, t.roofs[1], near + 0.025);
+    for (const z of [near + 0.055, near + 0.13]) {
       band(a + 0.092, b - 0.092, 0.018, 0.021, z + 0.045, t.tires, z);
     }
   }
