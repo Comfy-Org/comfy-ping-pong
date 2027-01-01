@@ -780,7 +780,7 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
     trees: trees.slice(treeStart),
   }, mass);
   const shops = { downtown, walks, grass, brick, borders, landings, trees, crossingBed, drains, shadows, courtSeat };
-  const moseley = moseleyWalk(plan, { ...shops, roads, pave, shrubs }, mass);
+  const moseley = moseleyWalk(plan, { ...shops, roads, path, pave, shrubs }, mass);
   const moseleyPlates = moseleyLane(shops, mass, moseley);
   const addisonPlates = addisonWalk(shops, mass, roads, path, moseley);
   const plates = [...forkPlates, ...islandPlates, ...courtPlates, ...saintPaulPlates, ...lanePlates, ...smithPlates,
