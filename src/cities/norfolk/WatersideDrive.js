@@ -215,19 +215,23 @@ export function watersideDrive(avenues, mass, kerbs, asphalt) {
   const { start, end, edges } = deckDrives(ring, true);
   const { point } = edgeFrame(ring[start], ring[end]);
   const hotel = [[-79, 866.7], [-84.66, 866.7], [-86.27, 867.05], [-87.53, 867.88]];
-  const upper = [[-88.56, 872.18], [-90.01, 889.8], [-91.51, 907.78],
-    [-91.35, 909.17], [-90.59, 910.34], [-89.18, 911.05], [-88.07, 911.28]];
+  // Ease the east gutter around the projecting meeting wing. Return
+  // to the mapped drive before the first of the three garage lanes.
+  const laneEdge = [[-88.56, 872.18], [-88.93, 875.31], [-89.49, 878.24],
+    [-89.77, 880.42], [-90.03, 884.4], [-90.46, 895.7], [-91.51, 907.78]];
+  const upper = [...laneEdge, [-91.35, 909.17], [-90.59, 910.34], [-89.18, 911.05], [-88.07, 911.28]];
   const lower = [[-88.98, 929.34], [-90.28, 929.45], [-91.62, 930.04],
     [-92.75, 931.28], [-93.3, 932.94], [-94.18, 944.42]];
   const corner = [[-94.55, 948.47], [-95.14, 956.83]];
   promenade.shape([...hotel, ...upper, ...lower, ...corner, [-92.17, 959.9],
     [-75, 958.68], [-73.96, 945.13], [-77.9, 909.88], [-69.97, 909.32],
     [-70.4, 904.9], [-80.6, 905.7], [-82.84, 880.56], [-79.1, 879.62]]);
+  asphalt.shape([...laneEdge, [-95.28, 907.78], [-92.25, 872.18]]);
   curb(hotel, -1);
   for (const edge of [upper, lower, corner]) curb(edge, 1);
   // Flare the three-lane throat on Martins and keep the divider
   // paint inside the concrete through walk on the hotel side.
-  asphalt.shape([[-97, 907.7], ...upper.slice(2), point(edges.at(-1), 3.5),
+  asphalt.shape([[-97, 907.7], ...upper.slice(laneEdge.length - 1), point(edges.at(-1), 3.5),
     point(edges.at(-1), -0.08), point(edges[0], -0.08), point(edges[0], 3.5),
     ...lower.slice(0, 5), [-99.1, 932.94]]);
   for (const x of edges.slice(1, -1)) {
@@ -235,9 +239,24 @@ export function watersideDrive(avenues, mass, kerbs, asphalt) {
   }
   avenues.grass.shape([point(1.15, 0.35), point(15.6, 0.35), point(14.5, 5.7),
     point(13.22, 6.39), point(2.4, 6.39), point(1.15, 5.04)]);
-  path([[-78.65, 869.48], [-83, 870.3], [-83.85, 881.69], [-85.52, 908.81],
+  // Start the bend before the north jamb. Both sides of the flags
+  // pass outside the corner even at the widest part of the plinth.
+  const turn = [-85.65, 880.57], exit = [-85.52, 908.81];
+  path([[-78.65, 869.48], [-83, 870.3], [-84.1, 872.35], [-85.36, 877.26], turn, exit,
     [-86.05, 914.33], [-87.05, 925.24], [-87.44, 928.76], [-86.55, 946.57],
     [-84.99, 952.42], [-78.9, 953.4]], 2.4);
+  // The surveyed path runs into the projecting corner. Fill the
+  // wedge back to the new walk with two files of tapered stone.
+  const wing = plan.buildings.find(b => b.id === 408470348).ring;
+  const wall = edgeFrame(wing[3], wing[2]), flags = edgeFrame(turn, exit);
+  const at = (t, d) => {
+    const [x, z] = wall.point(t), [u, v] = flags.point(t, 1.2);
+    const k = 0.5 - d / 2.4;
+    return [x + (u - x) * k, z + (v - z) * k];
+  };
+  walks.shape([wing[3], wing[2], flags.point(wall.length, 1.2), flags.point(0, 1.2)]);
+  avenues.landings.push({ at, width: 2.4, length: wall.length, files: 2 });
+
   // The stair pair sits opposite the wide public walk. Set each
   // stone landing square to its door and finish at the brick course.
   const deck = edgeFrame(ring[5], ring[7]);

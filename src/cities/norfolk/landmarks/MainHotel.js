@@ -1,6 +1,6 @@
 // Main and Atlantic. The hotel, meeting wing and deck share party walls,
 // with the tower wings following Atlantic and Main above the podium.
-import { ballroom, deckFacades, deckStairs, garageId } from './WatersideHall.js';
+import { ballroom, deckFacades, deckStairs, garageId, meetingFront } from './WatersideHall.js';
 import { building, plan } from '../plan.js';
 import { FRONTAGE } from '../materials.js';
 import { banks, panels } from '../props/WalkRuns.js';
@@ -191,27 +191,51 @@ function tower(mass, glass, decks, formwork, { point }, top) {
   volume(mass, crown(0.94), top - 0.25, top, lintel, decks);
 }
 
-// A pitched glass enclosure rises above the sheltered terrace in
-// the notch. The exposed frames wrap both slopes and the ridge.
+// The terrace enclosure is a steep glass gable, including both ends.
+// Seat the sloping ribs on the same sill and clip the crossbars to the
+// pitches so the metalwork reads against the tower from Waterside.
 function roofGallery(mass, glass, { rect }) {
-  const plinth = rect(20.9, 32.3, -22, -48);
-  const sill = terrace + 5.58, eave = sill + 2.68;
+  const x = 26.6, half = 5.9, near = 21.78, far = 48.22;
+  const sill = terrace + 5.58, eave = sill + 0.89, peak = eave + 5.86;
+  const plinth = rect(x - 5.7, x + 5.7, -22, -48);
   volume(mass, plinth, terrace, sill, precast);
   around(mass, plinth, f => {
     const w = f.length;
     lights(glass, f, 0.32, w - 0.32, terrace + 3.24, sill - 0.46, Math.round(w / 2), bronze);
     f.band(-0.15, w + 0.15, sill - 0.38, sill, 0.24, lintel);
     lights(glass, f, 0, w, sill, eave, Math.round(w / 1.45), slate);
-    f.band(-0.24, w + 0.24, eave - 0.14, eave, 0.27, FRONTAGE.silver);
+    f.band(-0.24, w + 0.24, eave - 0.16, eave, 0.27, FRONTAGE.patina);
   });
   volume(mass, plinth, sill, eave, slate);
-  const pitch = (a, b, extra, tone) => mass.loft(
-    rect(20.65 - extra, 32.55 + extra, -a, -b), rect(26.5, 26.7, -a, -b),
-    eave, eave + 3.42 + extra, tone, { cap: true });
-  pitch(21.78, 48.22, 0, sky);
-  for (let i = 0; i <= 16; i++) {
-    const v = 21.78 + i * 26.44 / 16;
-    pitch(v - 0.061, v + 0.061, 0.08, FRONTAGE.silver);
+  const section = (r, a = near, b = far) => rect(x - r, x + r, -a, -b);
+  const foot = section(half);
+  glass.loft(foot, section(0.09), eave, peak, FRONTAGE.sky);
+  // The ridge cap closes the glass. Standing ribs drop to the eaves
+  // on both sides, with two continuous purlins across each slope.
+  volume(mass, section(0.21, near - 0.14, far + 0.14), peak - 0.04, peak + 0.18, FRONTAGE.patina);
+  for (let i = 1; i < 16; i++) {
+    const d = near + i * (far - near) / 16;
+    const rib = r => section(r, d - 0.068, d + 0.068);
+    mass.loft(rib(half + 0.12), rib(0.16), eave, peak + 0.08, FRONTAGE.patina);
+  }
+  for (const t of [1 / 3, 2 / 3]) {
+    const r = half - (half - 0.09) * t, y = eave + (peak - eave) * t;
+    for (const u of [x - r, x + r]) {
+      volume(mass, rect(u - 0.085, u + 0.085, -near, -far), y - 0.066, y + 0.066, slate);
+    }
+  }
+  for (const i of [0, 2]) {
+    const f = face(mass, foot[i], foot[i + 1]);
+    for (const sign of [-1, 1]) {
+      const end = half + sign * half;
+      bar(mass, f, end, eave, half, peak, 0.24, 0.17, FRONTAGE.patina);
+      bar(mass, f, half, eave, (half + end) / 2, (peak + eave) / 2, 0.13, 0.13, FRONTAGE.silver);
+      for (let j = 1; j < 4; j++) {
+        const u = half + sign * j * half / 4;
+        bar(mass, f, u, eave, u, peak - j * (peak - eave) / 4, 0.092, 0.105, slate);
+      }
+    }
+    bar(mass, f, half, eave, half, peak, 0.17, 0.16, FRONTAGE.patina);
   }
 }
 
@@ -320,13 +344,10 @@ function streetWall(mass, glass, formwork, f, main) {
 
 function podium(mass, glass, decks, formwork, ring, wing) {
   if (wing) {
-    volume(mass, ring, 0, terrace, precast, decks);
     const main = face(mass, ring[5], ring[7]);
-    const lane = face(mass, ring[2], ring[3]);
-    for (const f of [main, lane]) {
-      brickFace(formwork, f.point(0), f.point(f.length), terrace, FRONTAGE.exchangeStone, 0, { scale: 2 });
-      arcade(glass, f);
-    }
+    meetingFront(mass, glass, formwork, decks, ring, terrace);
+    brickFace(formwork, main.point(0), main.point(main.length), terrace, FRONTAGE.exchangeStone, 0, { scale: 2 });
+    arcade(glass, main);
     // Turn the entrance arcade around the stepped ends of the wing.
     for (const i of [1, 4]) arcade(glass, face(mass, ring[i], ring[i + 1]));
     ballroom(mass, glass, formwork, decks, main, terrace);
