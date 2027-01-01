@@ -32,6 +32,52 @@ function tripColumns(trips) {
   return [ids, services, patterns, starts, profileIds, profiles];
 }
 
+// Routes often follow the same road at different distances from their
+// origins. Share only the coordinates. Start each clipped part with its
+// absolute distance, then store exact decimetre steps along that route.
+function shapeColumns(shapes) {
+  if (!shapes || typeof shapes !== 'object') return;
+  const points = [], byPosition = new Map(), routes = [];
+  for (const [id, parts] of Object.entries(shapes)) {
+    if (!Array.isArray(parts)) return;
+    const lines = [];
+    for (const part of parts) {
+      if (!Array.isArray(part)) return;
+      const refs = [], steps = [];
+      let previous = 0;
+      for (const point of part) {
+        if (!Array.isArray(point) || point.length !== 3) return;
+        const [x, z, distance] = point, d = distance * 10;
+        if (!Number.isFinite(x) || !Number.isFinite(z) ||
+            !Number.isSafeInteger(d) || d < 0 || d / 10 !== distance) return;
+        const key = x + ',' + z;
+        if (!byPosition.has(key)) {
+          byPosition.set(key, points.length);
+          points.push([x, z]);
+        }
+        refs.push(byPosition.get(key));
+        steps.push(d - previous);
+        previous = d;
+      }
+      lines.push([refs, steps]);
+    }
+    routes.push([id, lines]);
+  }
+  return [points, routes];
+}
+
+function unpackShapes([points, routes]) {
+  function decodePart([refs, steps]) {
+    let d = 0;
+    return refs.map((ref, i) => {
+      d += steps[i];
+      const [x, z] = points[ref];
+      return [x, z, d / 10];
+    });
+  }
+  return Object.fromEntries(routes.map(([id, lines]) => [id, lines.map(decodePart)]));
+}
+
 // Only opted-in production imports change. Leave the source feed, dev
 // server and any live replacement timetable in their ordinary row format.
 export function cityTimetables(compressedSize) {
@@ -44,8 +90,13 @@ export function cityTimetables(compressedSize) {
       const data = JSON.parse(source);
       if (!data.trips || Array.isArray(data.trips) || typeof data.trips !== 'object') return;
       const trips = tripColumns(data.trips);
-      if (!trips) return;
-      const packed = JSON.stringify({ ...data, trips });
+      if (!trips || Array.isArray(data.shapes)) return;
+      let packed = JSON.stringify({ ...data, trips });
+      const shapes = shapeColumns(data.shapes);
+      if (shapes) {
+        const candidate = JSON.stringify({ ...data, trips, shapes });
+        if (compressedSize(candidate) < compressedSize(packed)) packed = candidate;
+      }
       if (compressedSize(packed) < compressedSize(JSON.stringify(data))) return packed;
     },
   };
@@ -64,5 +115,7 @@ export function unpackTimetable(data) {
     const times = profiles[profileIds[i]].map(offset => start + offset);
     return [key, [services[i], patterns[i], start, ...times]];
   }));
-  return { ...data, trips };
+  const result = { ...data, trips };
+  if (Array.isArray(data.shapes)) result.shapes = unpackShapes(data.shapes);
+  return result;
 }

@@ -37,11 +37,46 @@ test('trip columns retain opaque IDs, overnight times, dwell and out-of-order st
   assert.notEqual(decoded.trips[1], decoded.trips[7]);
 });
 
+test('routes share exact positions while retaining separate distances across clipped parts and loops', () => {
+  const shapes = {};
+  for (let i = 0; i < 100; i++) {
+    const start = i * 100;
+    shapes['route-' + i] = [
+      [[1.25, -7, start], [4, 2, start + 11.3], [1.25, -7, start + 22.6]],
+      [[4, 2, start + 300], [1.25, -7, start + 311.3]],
+    ];
+  }
+  const source = { shapes, trips: { run: [0, 0, 10, 10] } };
+  const packed = JSON.parse(plugin.transform(JSON.stringify(source), file));
+  const [points, routes] = packed.shapes;
+  assert.deepEqual(points, [[1.25, -7], [4, 2]]);
+  assert.deepEqual(routes[1][1], [[[0, 1, 0], [1000, 113, 113]], [[1, 0], [4000, 113]]]);
+  const decoded = unpackTimetable(packed);
+  assert.deepEqual(decoded, source);
+  assert.notEqual(decoded.shapes['route-0'][0][0], decoded.shapes['route-1'][0][0]);
+});
+
+test('unsupported or larger shape columns leave route data intact while trips still pack', () => {
+  const trips = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [i, [0, 0, i, i + 2]]));
+  // A tiny valid line would grow. For the unsupported points, include
+  // otherwise compressible routes so the fallback really tests precision.
+  const tiny = { route: [[[1, 2, 3]]] };
+  const unsupported = [[1, 2, 3.45], [1, 2, 2 ** 53], [1, 2], [1, 2, 3, 4]];
+  for (const shapes of [tiny, ...unsupported.map(point => ({ ...schedule.shapes, extra: [[point]] }))]) {
+    const packed = JSON.parse(plugin.transform(JSON.stringify({ trips, shapes }), file));
+    assert.ok(Array.isArray(packed.trips));
+    assert.deepEqual(packed.shapes, shapes);
+    assert.deepEqual(unpackTimetable(packed), { trips, shapes });
+  }
+});
+
 test('the bundled Norfolk timetable round-trips every field and trip in feed order', () => {
   const source = JSON.stringify(schedule);
   const packed = plugin.transform(source, file);
   assert.ok(size(packed) < size(source) / 2);
-  const decoded = unpackTimetable(JSON.parse(packed));
+  const columns = JSON.parse(packed);
+  assert.ok(size(JSON.stringify(columns.shapes)) < size(JSON.stringify(schedule.shapes)) / 2);
+  const decoded = unpackTimetable(columns);
   assert.deepEqual(decoded, schedule);
   assert.deepEqual(Object.keys(decoded.trips), Object.keys(schedule.trips));
 });
