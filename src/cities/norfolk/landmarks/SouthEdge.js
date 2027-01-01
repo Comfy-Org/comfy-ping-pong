@@ -2,7 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { endGable, workshopBlock, workshopFoot } from './BoulevardTrim.js';
 import { edgeFrame } from './Frontage.js';
 import {
-  addisonBays, boulevardDisplays, boulevardYard, brickGable, chapelGable, chapelOpenings, roundedEntry, workshopEntry, workshopYard,
+  addisonBays, boulevardDisplays, boulevardYard, brickGable, chapelGable, chapelOpenings, roundedShop, workshopEntry, workshopYard,
 } from './SouthShops.js';
 import { gardenWalls, longRows, nicholsonPlan, nicholsonWalls, saintPaulRows, salterRows } from './NicholsonRows.js';
 import { stairRoof, stairWalls } from './SouthStairs.js';
@@ -382,7 +382,10 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     shopThreshold(mass, front, layout.x);
     if (laneShop) laneGrille(front, layout.x);
   }
-  if (id === 407401734) entry = roundedEntry(mass, glass, bricks, shopEntry(b), top, tone);
+  if (id === 407401734) {
+    const layouts = [0, 1, 2].map(side => shopEntry(b, side));
+    entry = roundedShop(mass, glass, bricks, decks, ring, layouts, top, tone);
+  }
   if (id === 407401767 || id === 407403164) {
     const display = id === 407401767 ? workshopEntry(mass, glass, bricks, shopEntry(b), top, tone) : null;
     entry = addisonBays(mass, bricks, b, display, top, tone);
@@ -404,7 +407,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   else mass.block(walls, { top, tone, roof: row ? slate : roofs[1] });
   // The shops close up above their awnings. The coping follows the
   // original street line while the plinth turns into the doorway.
-  const whole = factory || entry?.loading || loopShop || laneShop || id === 407247287;
+  const whole = factory || entry?.loading || id === 407401734 || loopShop || laneShop || id === 407247287;
   const crown = stepped ? b.ring : whole ? ring : walls;
   walls.forEach((a, i) => {
     const end = walls[(i + 1) % walls.length];
@@ -442,7 +445,6 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   };
   switch (id) {
     case 407401841: step(bay(10, 3, 39, 2, 10), 10.26, brown); break;
-    case 407401734: step(bay(16, 2, 17.7, 1.1, 11), 7.58, red); break;
     case 407402634: step(bay(4, 1, 17, 0.9, 6.5), 7.86, clay); break;
     case 407402631: // The three bays step down to the shallow end.
       step(bay(11, 10.8, 18.2, 0.5, 12.6), 6.52, clay);
