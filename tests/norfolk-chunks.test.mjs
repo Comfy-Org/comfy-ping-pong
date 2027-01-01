@@ -25,7 +25,7 @@ import { stationSeats } from '../src/cities/norfolk/props/MonticelloSeats.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
 import { monticelloPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/SignalFittings.js';
-import { goLens, paint, PAVER, stopLens, TONES, WALK_LENS, yellow } from '../src/cities/norfolk/materials.js';
+import { asphalt, goLens, kerb, paint, PAVER, stopLens, TONES, WALK_LENS, yellow } from '../src/cities/norfolk/materials.js';
 import { sidewalkProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
 // These camera tests supply layout data for one chunk. After testing the
@@ -228,7 +228,7 @@ test('Freemason paving shares the sidewalk download and compacts each surface in
   const chunks = streetChunks(street, shadows, []);
   const sidewalk = chunks.chunks.get('downtown-sidewalks');
   const layout = await chunks.prefetchId('downtown-sidewalks');
-  assert.equal(await chunks.prefetchId('street-kerbs'), layout);
+  assert.equal(await chunks.prefetchId('street-asphalt'), layout);
   assert.equal(street.group.children.length, 0);
   const west = layout.westWalks(plan, boulevards(plan, PLAZA), new Massing(), new Parts(), shadows);
   const layers = new Map([
@@ -550,7 +550,7 @@ test('skyline, Charlotte and west-edge surfaces share exact roof and facade corn
   stubStreetCanvas(t);
   const street = { group: new Group() }, mass = new Massing(), shadows = new Shadows();
   const chunks = streetChunks(street, shadows, [], mass);
-  const blocks = await chunks.prefetchId('buildings'), roads = await chunks.prefetchId('street-kerbs');
+  const blocks = await chunks.prefetchId('buildings'), roads = await chunks.prefetchId('street-asphalt');
   const decks = new Parts(), bricks = new Parts(), stone = new Parts(), glass = new Massing();
   const surfaces = { decks, glass, formwork: new Parts(), shingles: new Parts() };
   assert.ok(roads.addCharlotte(mass, building(407402071), bricks, surfaces));
@@ -919,7 +919,7 @@ test('Saint Pauls station and north-edge roofs keep independent camera and shado
   stubStreetCanvas(t);
   const street = { group: new Group() }, mass = new BlockMassing();
   const chunks = streetChunks(street, new Shadows(), [], mass);
-  const { addCharlotte } = await chunks.prefetchId('street-kerbs');
+  const { addCharlotte } = await chunks.prefetchId('street-asphalt');
   const { northEdge } = await chunks.prefetchId('buildings');
   const bricks = new Parts(), decks = new Parts(), glass = new Massing();
   assert.ok(addCharlotte(mass, building(407402677), bricks, { glass, decks }));
@@ -1002,7 +1002,7 @@ test('Young Terrace, south walks and Boush share the street layout and tier each
   const mass = new Massing(), shadows = new Shadows(), shrubs = new Parts(), turf = new Flat(), clay = new Flat();
   const street = { group: new Group() }, chunks = streetChunks(street, shadows, [], mass);
   const layout = await chunks.prefetchId('edge-walks');
-  assert.equal(await chunks.prefetchId('street-kerbs'), layout);
+  assert.equal(await chunks.prefetchId('street-asphalt'), layout);
   const avenues = boulevards(plan, PLAZA);
   avenues.brambleton.plates = [];
   layout.southWalks(plan, avenues, mass, shrubs, shadows, clay, []);
@@ -1017,28 +1017,45 @@ test('Young Terrace, south walks and Boush share the street layout and tier each
   for (const [id, flat] of layers) {
     const chunk = chunks.chunks.get(id);
     assert.ok(chunk.cameraOnly && chunk.compact);
-    if (id === 'edge-walks') assert.equal(chunk.rangeLOD, undefined);
-    else assert.deepEqual(chunk.rangeLOD, id === 'historic-walks' ? promenadeLOD : slabLOD);
+    if (id === 'shop-aprons') assert.deepEqual(chunk.rangeLOD, approachLOD);
+    else if (id === 'historic-walks') assert.deepEqual(chunk.rangeLOD, promenadeLOD);
+    else assert.equal(chunk.rangeLOD, undefined);
     await chunks.preloadId(id, flat);
   }
   const view = (x, z) => new Box3(new Vector3(x - 6, -2, z - 6), new Vector3(x + 6, 0, z + 6));
   for (const corner of [view(198, -375), view(100, -538), view(-318, 560)]) {
     checkPackedWalk(chunks, corner);
   }
-  checkPavingTiers(chunks, chunks.get('shop-aprons').group, view(198, -375));
-  checkPavingTiers(chunks, chunks.get('walk-verges').group, view(224, -410));
-  checkPavingTiers(chunks, chunks.get('crossing-beds').group, view(100, -538), { reuseMid: true });
+  checkPavingTiers(chunks, chunks.get('shop-aprons').group, view(198, -375), { lod: approachLOD, reuseMid: true });
+  chunks.update({ x: 0, z: 0 });
+  checkMappedFaces(chunks, 'walk-verges', avenues.grass, view(224, -410));
+  chunks.update({ x: 0, z: 0 });
+  checkMappedFaces(chunks, 'crossing-beds', avenues.crossingBed, view(100, -538));
 });
 
-test('Boush and Charlotte stage one road layout and keep both road layers in paint order', async t => {
+test('street preparation covers the entire manifest with two shared downloads', async () => {
+  const street = { group: new Group() };
+  const chunks = streetChunks(street, new Shadows(), [], new Massing());
+  const ids = ['buildings', 'street-asphalt'];
+  const sources = new Set(ids.map(id => chunks.chunks.get(id).source));
+  assert.equal(sources.size, 2);
+  await Promise.all(ids.map(id => chunks.prefetchId(id)));
+  for (const { id, source } of chunks.chunks.values()) {
+    assert.ok(sources.has(source), id);
+    assert.equal(chunks.get(id), undefined);
+  }
+  assert.equal(street.group.children.length, 0);
+});
+
+test('Boush and Charlotte draw kerbs and asphalt together in the original paint order', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group(), _laid: 16 }, mass = new Massing(), shadows = new Shadows();
   const chunks = streetChunks(street, shadows, [], mass);
-  const ids = ['street-kerbs', 'street-asphalt'];
-  const district = await chunks.prefetchId(ids[0]);
-  const source = chunks.chunks.get(ids[0]).source;
+  const id = 'street-asphalt';
+  const district = await chunks.prefetchId(id);
+  const source = chunks.chunks.get(id).source;
   assert.ok(source);
-  for (const id of [ids[1], 'edge-walks', 'market-court', 'downtown-paving', 'waterfront-ground', 'town-point-furniture']) {
+  for (const id of ['edge-walks', 'market-court', 'downtown-paving', 'waterfront-ground', 'town-point-furniture']) {
     assert.equal(chunks.chunks.get(id).source, source);
     assert.equal(await chunks.prefetchId(id), district);
     assert.equal(chunks.get(id), undefined);
@@ -1049,33 +1066,41 @@ test('Boush and Charlotte stage one road layout and keep both road layers in pai
   const lengths = [kerbs.at.length, roads.at.length];
   district.boushStreet(plan.roads, avenues, kerbs, roads, mass, shadows);
   assert.equal(street.group.children.length, 0);
-  await chunks.preloadLayers([[ids[0], kerbs], [ids[1], roads]]);
-  assert.equal(street.group.children.length, 2);
-  for (const id of chunks.chunks.keys()) if (!ids.includes(id)) chunks.chunks.delete(id);
+  const { group } = await chunks.preloadId(id, { kerbs, roadway: roads });
+  const chunk = isolateChunk(chunks, id);
+  assert.equal(street.group.children.length, 1);
+  assert.equal(street.group.children[0], group);
+  assert.equal(group.renderOrder, -73);
+  assert.equal(group.position.y, STREET);
+  assert.ok(chunk.box.containsBox(new Box3().setFromObject(group)));
+  assert.equal(chunk.rangeLOD, undefined);
+  const { geometry } = group;
+  assert.ok(group.material.vertexColors);
+  assert.ok(geometry.attributes.position.count < geometry.index.count);
+  const original = geometry.index.array.slice();
+  const expanded = geometry.toNonIndexed();
+  let offset = 0;
   for (const [i, flat] of [kerbs, roads].entries()) {
     assert.ok(lengths[i] > 0 && flat.at.length > lengths[i]);
-    const { group } = chunks.get(ids[i]);
-    assert.equal(street.group.children[i], group);
-    assert.equal(group.renderOrder, -73 + i);
-    assert.equal(group.position.y, STREET);
-    const chunk = chunks.chunks.get(ids[i]);
-    assert.ok(chunk.box.containsBox(new Box3().setFromObject(group)));
-    assert.equal(chunk.rangeLOD, undefined);
-    const geometry = group.geometry;
-    assert.ok(geometry.attributes.position.count < geometry.index.count);
-    const original = geometry.index.array.slice();
-    const near = new Vector3().fromBufferAttribute(geometry.attributes.position, 0);
+    const count = flat.at.length / 3;
+    for (const [name, attr] of Object.entries(flat.geometry().attributes)) {
+      const start = offset * attr.itemSize;
+      assert.deepEqual(expanded.attributes[name].array.subarray(start, start + attr.array.length), attr.array, name);
+    }
+    const rgb = new Float32Array((i ? asphalt() : kerb()).color.toArray());
+    const colors = expanded.attributes.color.array.subarray(offset * 3, (offset + count) * 3);
+    assert.ok(colors.every((value, j) => value === rgb[j % 3]));
+    const near = new Vector3().fromBufferAttribute(expanded.attributes.position, offset);
     near.y += STREET;
     const patch = new Box3(near.clone(), near.clone()).expandByScalar(0.1);
     chunks.update(near, patch);
     assert.ok(group.visible && geometry.drawRange.count > 0 && geometry.drawRange.count < original.length);
+    assert.ok(geometry.index.array.subarray(0, geometry.drawRange.count).includes(original[offset]));
     chunks.update({ x: -220, y: 250, z: 110 });
     assert.deepEqual(geometry.index.array, original);
-    const expanded = geometry.toNonIndexed();
-    for (const [name, attr] of Object.entries(flat.geometry().attributes)) {
-      assert.deepEqual(expanded.attributes[name].array, attr.array, name);
-    }
+    offset += count;
   }
+  assert.equal(offset, original.length);
 });
 
 test('Granby shares its frontage download with the promenade and trims each brick apron in one draw', async t => {
@@ -1129,7 +1154,7 @@ test('Granby and Charlotte share ordered brick faces with Saint Pauls and east-e
   stubStreetCanvas(t);
   const mass = new Massing(), chunks = streetChunks({ group: new Group() }, new Shadows(), [], mass);
   const { Granby, granbyCorners } = await chunks.prefetchId('granby-fronts');
-  const { eastEdge } = await chunks.prefetchId('street-kerbs');
+  const { eastEdge } = await chunks.prefetchId('street-asphalt');
   const { addDowntown } = await chunks.prefetchId('buildings');
   const bricks = new Parts(), shops = new Granby(mass, bricks);
   const surfaces = { glass: new Massing(), decks: new Parts(), shingles: new Parts(), formwork: shops.formwork };
