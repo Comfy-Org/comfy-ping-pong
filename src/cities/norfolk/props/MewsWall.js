@@ -20,7 +20,7 @@ export function mewsWall(mass, shadows, clay, start, end, court) {
     point(-0.26, 0.85), [-475.12, 352.38]]);
 }
 
-function gardenWall(mass, shadows, line) {
+export function gardenWall(mass, shadows, line) {
   const iron = t.tires;
   for (let i = 1; i < line.length; i++) {
     const [a, b] = line.slice(i - 1, i + 1);

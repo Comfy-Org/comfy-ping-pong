@@ -5,13 +5,17 @@ import { forkPans } from './ChurchVerges.js';
 import { freemasonGardens } from './FreemasonGardens.js';
 import { freemasonPaving } from './FreemasonPaving.js';
 import { sillStones } from './EastCorners.js';
-import { deckPassage, freemasonLane, garageLane, garageWalk, laneMouths, mewsLane, yarmouthCourt } from './WestLanes.js';
+import {
+  deckPassage, freemasonLane, garageLane, garageWalk, laneMouths, mewsLane, workshopWalk, yarmouthCourt,
+} from './WestLanes.js';
 import { dukeCourts, freemasonBend, freemasonDrive, freemasonFronts, mewsBays, parkingCuts, yarmouthBend } from './WestThresholds.js';
-import { mewsWall } from './MewsWall.js';
+import { gardenWall, mewsWall } from './MewsWall.js';
 import { yarmouthAisle } from './YarmouthAisle.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
 import { belmontReturn, yorkWalk } from './YorkWalk.js';
-import { dukeBute, dukeDrives, dukeWalk, dukeYork, farragutWalk, hallApproach, warning, yorkApproach } from './DukeWalk.js';
+import {
+  dukeBute, dukeDrives, dukeWalk, dukeYork, farragutWalk, hallApproach, hallLantern, warning, yorkApproach,
+} from './DukeWalk.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Cut the ladders at the actual service lane, including drives
@@ -362,14 +366,22 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   freemasonFronts({ ...surfaces, mass, borders, grass, gardens }, westBlock, service, workshop);
   const drive = road(400685133);
   const garageReturns = laneMouths({ ...surfaces, mass, borders }, { drive, alley, lane, y, m });
+  workshopWalk(surfaces, paths.get(400685114), workshop.ring, sharedBank);
+  const tableWidth = 2.54, distance = 6.34;
   for (const along of [f[4], f[6]]) {
-    for (const across of [y[6], y[8]]) paving.corner(f[5], along, across);
+    for (const across of [y[6], y[8]]) {
+      freemasonReturn({ mass, borders, paving, clay }, f[5], along, across, distance - tableWidth / 2, freemason.width / 2);
+    }
   }
-  const cross = (a, b, distance, span, width = 2.54, sides = [-1, 1], setback) => {
+  yarmouthFronts({ mass, shadows, clay, gardens, paving }, houses, footprint(407401918), footprint(407401937), row.point);
+  const cross = (a, b, distance, span, width, sides = [-1, 1], setback) => {
     const { point } = edgeFrame(a, b);
-    const across = t => [point(t, -span / 2), point(t, span / 2)];
+    // The warning beds extend into the sidewalk. Stop the white
+    // bars and brick field at the actual edge of the carriageway.
+    const half = span / 2;
+    const across = t => [point(t, -half), point(t, half)];
     tables.ribbon(across(distance), width, false);
-    paving.crossing(point, distance, span, width, sides, setback);
+    paving.crossing(point, distance, width === tableWidth ? span + 0.62 : span, width, sides, setback);
     for (const side of [-1, 1]) bars.ribbon(across(distance + side * (width / 2 - 0.08)), 0.16, false);
     return { point, distance, width };
   };
@@ -378,7 +390,7 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
     [y[6], bendCurbs.map(c => c.stations.at(-1))], [y[8], [aisleCurb.stations[0], sharedBank.stations[0]]],
   ];
   for (const [end, curbs] of arms) {
-    droppedCurbs(surfaces, cross(f[5], end, 6.34, 8.12), curbs);
+    droppedCurbs(surfaces, cross(f[5], end, distance, freemason.width, tableWidth), curbs);
   }
   const atBute = cross(y[11], y[10], 6.16, 8.12, 2.12);
   droppedCurbs(surfaces, atBute, [courtCurb.stations.at(-1), shopCurb.stations.at(-1)]);
@@ -451,6 +463,68 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   farragutPark(plan, mass, trees, { clay, gardens, paving });
   const { trim, drains, plates } = paving;
   return { clay, setts, tables, trim, drains, plates, gutter: paving.gutter };
+}
+
+// At Freemason both streets turn at the crossing. Intersect the actual
+// curb tangents on each quadrant so the two channels start exactly at
+// the paint. Drop the short run of granite at both ramp mouths.
+function freemasonReturn({ mass, borders, paving, clay }, origin, along, across, lip, half) {
+  const front = edgeFrame(origin, along), side = edgeFrame(origin, across);
+  const [x, z] = front.point(1), [u, v] = side.point(1);
+  const dx = x - origin[0], dz = z - origin[1];
+  const du = u - origin[0], dv = v - origin[1];
+  const sin = dz * du - dx * dv, cos = dx * du + dz * dv;
+  const bank = Math.sign(sin);
+  const cut = half * (1 + cos) / Math.abs(sin);
+  const a = front.point(lip, bank * half), b = side.point(lip, -bank * half);
+  const turn = paving.returnGutter(a, front.point(cut, bank * half), b);
+  banks(mass, borders, turn, 0, [-bank]);
+  clay.shape([...turn, front.point(lip, lip * sin / (1 + cos))]);
+}
+
+// Close the three bare returns at Yarmouth. Measure from the long
+// Freemason tangent for the street fittings, then from each actual
+// wall for the garden edge. Keep the staggered porch walks open.
+function yarmouthFronts({ mass, shadows, clay, gardens, paving }, row, house, bay, point) {
+  // The side garden at the end of the terrace turns in behind the
+  // first front hedge. Carry the soldier course down to the alley.
+  const flank = edgeFrame(row[3], row[2]);
+  const end = (t, d) => flank.point(t, -d);
+  const verge = [end(-2.92, -1.43), end(-2.92, 1.57), end(-2.19, 2.3), end(12.89, 2.3)];
+  clay.shape([...verge, end(12.89, 4.58), end(-4.23, 4.51), end(-4.23, -1.43)]);
+  for (let i = 1; i < verge.length; i++) paving.sill(verge[i], verge[i - 1]);
+  gardens.bed(end(-1.86, 1.04), end(4.86, 1.04));
+  gardens.bed(end(5.32, 1.04), end(12.03, 1.04));
+
+  // Return the ironwork around the clipped corner. The two piers
+  // either side of the front path are set back from the door swing.
+  const wall = edgeFrame(house[5], house[4]).point;
+  const side = edgeFrame(house[5], house[6]).point;
+  const fence = [side(10.32, 0.82), side(5.64, 0.82), side(-0.43, 0.82),
+    wall(0.24, -1.19), wall(5.06, -1.19)];
+  gardenWall(mass, shadows, fence);
+  gardenWall(mass, shadows, [wall(7.9, -1.19), wall(12.34, -1.19)]);
+  clay.shape([...fence, wall(12.64, -1.19), wall(12.64, -2.49),
+    wall(-2.24, -2.49), side(10.32, 2.32)]);
+  const door = edgeFrame(house[2], house[3]);
+  const pad = edgeFrame(door.point(door.length / 2, 0.08), door.point(door.length / 2, 1.59));
+  paving.trim.landing({ at: pad.point, length: pad.length, width: 1.62 });
+
+  // Follow the projecting bay back to the existing circular tree pit.
+  // The walk pinches down to a single brick header beside the glass.
+  const shoulder = [point(-11.96, -9.88), point(-11.71, -15.28), ...bay.slice(6, 11)];
+  clay.shape([...shoulder, point(-5.95, -9.46), point(-7.84, -8.21)]);
+  paving.sill(shoulder[0], shoulder[1]);
+  for (let i = 3; i < shoulder.length; i++) paving.sill(shoulder[i - 1], shoulder[i]);
+  gardens.bed(point(-13.04, -10.36), point(-13.04, -14.7));
+
+  // Black lanterns sit behind the granite, outside the through walks
+  // and clear of the two warning panels sharing each corner.
+  for (const [x, z] of [[9.72, 5.19], [-10.26, 4.94], [8.24, -9.24], [-4.58, -11.63]]) {
+    const foot = edgeFrame(point(x - 0.34, z), point(x + 0.34, z));
+    paving.trim.landing({ at: foot.point, length: foot.length, width: 0.69, files: 1 });
+    hallLantern(mass, point(x, z));
+  }
 }
 
 // Cut the two sets of flags along the angle bisector, keeping the

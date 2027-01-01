@@ -544,7 +544,7 @@ export function dukeDrives(surfaces, duke, bend, paths, aisle, drive, shop, corn
 
 // A black post with a flared foot and a shallow cap over the opal
 // lantern. The base sits in the mulch at the end of the hedge.
-function hallLantern(mass, at) {
+export function hallLantern(mass, at) {
   const sections = [[0, 0.19], [0.22, 0.19], [0.29, 0.14], [0.55, 0.12], [0.62, 0.08],
     [3.49, 0.055], [3.55, 0.12], [3.63, 0.15], [4.02, 0.23, t.lintel],
     [4.09, 0.29], [4.24, 0.07], [4.31, 0.04]];
