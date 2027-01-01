@@ -637,8 +637,15 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
       const opening = face(mass, point(0, -depth), point(w, -depth));
       brickWindows(mass, glass, opening, i, false);
       drumSill(mass, bricks, opening, i);
-      windowCourt(mass, bricks, f, depth, scale, screened, radius);
+      windowCourt(mass, bricks, f, depth, scale, screened, radius, shadows, STREET);
       band(0, w, 4.54, 4.62, 0.41, tires, -0.55 - depth);
+      // Fold the two soffit trays back to the glazing, leaving a
+      // shadow joint over the centre mullion between the beam ends.
+      for (const l of [0.26 * w, w / 2]) {
+        const r = l + 0.24 * w;
+        band(l + 0.012, r - 0.012, 4.505, 4.54, 0.36, graphite, 0.154 - depth);
+        band(l + 0.012, r - 0.012, 4.48, 4.54, 0.405, soffit, 0.355);
+      }
       // Turn the brick into each reveal. Seat the glazing bars in a
       // continuous dark frame from the sill up to the stepped head.
       for (const side of [1, -1]) {
