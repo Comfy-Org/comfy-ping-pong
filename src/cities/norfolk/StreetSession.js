@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createEnvironment } from './Environment.js';
 import { CityMap } from '../CityMap.js';
 import { chart } from './chart.js';
 import { BEARING, WALK } from './frame.js';
@@ -83,6 +84,8 @@ export function enterStreet(street, haze, span) {
   const bg = g.scene.background;
   g.scene.fog = new THREE.Fog(haze, 230, 1650);
   g.scene.background = new THREE.Color(haze);
+  if (street.daylight) street.environment ??= createEnvironment(street);
+  street.environment?.update(0);
   const was = { colliders: ex.colliders, rects: ex.rects, camRects: ex.camRects, camBlocks: ex.camBlocks, spots: ex.spots, seats: ex.seats };
   Object.assign(ex, { colliders: street.colliders, rects: street.rects, camRects: street.camRects, camBlocks: street.camBlocks, spots: [...street.spots], seats: null });
   ex.world = 'lobby';
@@ -105,6 +108,7 @@ export function enterStreet(street, haze, span) {
   function update(dt) {
     const w = g.players[g.localSide].walk;
     street._skyMesh.position.copy(g.camera.position);
+    street.environment?.update(dt);
     if (street.traffic.enabled) {
       street.trafficTime += Math.min(dt, .25);
       street.trafficSignals = street.junctionPhase(street.trafficTime);

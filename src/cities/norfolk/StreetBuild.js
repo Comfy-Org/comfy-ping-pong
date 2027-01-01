@@ -62,7 +62,8 @@ async function assemble(street, chunks, mass, shadows, districts, haze, span) {
   const { roads } = districts;
   street._enter = enterStreet;
   street.chunks = chunks;
-  const { hemi, sun, aim, sky } = createDaylight(haze);
+  street.daylight = createDaylight(haze);
+  const { hemi, sun, aim, sky } = street.daylight;
   street.hemi = hemi;
   street.sun = sun;
   street._aim = aim;
