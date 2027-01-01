@@ -74,7 +74,9 @@ function railAxis(f) {
 
 // Set out the sills on the same joints as the treads and rail beds.
 function aisleCuts(f, half) {
-  const rail = railAxis(f), bed = f.charlotte ? 0.24 : 0.18;
+  const rail = railAxis(f);
+  if (f.charlotte) return [-half, -rail, rail, half];
+  const bed = 0.18;
   return f.corner ? [-half, -bed, bed, half]
     : [-half, -rail - bed, -rail + bed, rail - bed, rail + bed, half];
 }
@@ -113,20 +115,23 @@ function clayLanding(f, parts, back, front, level, width, axis) {
   stoneLanding(f, parts.flags, header, front, level, width, axis);
 }
 
+// One recessed joint and two bevels per slab. Use the same cuts on
+// the stair head, each tread and the exposed face below the nose.
+function slabCut(i, count, span) {
+  return Math.round(i / 3) / count + [0, 0.017, -0.017][i % 3] / span;
+}
+
 // Set a full stone header across each Charlotte stair head with
 // the movement joints returning along the dividers.
 function stairCourt(f, { flags, trim }, back, front, level, width, axis) {
   const heel = back + 0.38, nose = front - 0.48;
   const files = Math.round(width / 1.25);
-  // The three vertices per interval mark the joint and the two
-  // shoulders. Even the deepest cut stays above the plaza at the head.
-  const cut = (i, n, span) => Math.round(i / 3) / n + [0, 0.017, -0.017][i % 3] / span;
   const course = (a, b) => {
     const depth = b - a, rows = Math.max(1, Math.round(depth / 1.25));
     const g = new THREE.PlaneGeometry(width, depth, files * 3, rows * 3);
     const { position, uv } = g.attributes;
     for (let j = 0; j <= rows * 3; j++) for (let i = 0; i <= files * 3; i++) {
-      const u = cut(i, files, width), v = cut(j, rows, depth);
+      const u = slabCut(i, files, width), v = slabCut(j, rows, depth);
       const k = j * (files * 3 + 1) + i;
       const joint = i % 3 === 0 || j % 3 === 0;
       position.setXYZ(k, (u - 0.5) * width, joint ? -0.005 : 0, (v - 0.5) * depth);
@@ -144,7 +149,41 @@ function stairCourt(f, { flags, trim }, back, front, level, width, axis) {
   course(nose, front);
 }
 
+// The Charlotte steps read as one bank of stone under the two open
+// bronze rails. Carry each joint over the nose and into the riser.
+// A shallow V between units catches the light even along the street.
+function charlotteRun(f, parts, back, front, end, level, y, rise) {
+  const edges = aisleCuts(f, f.width / 2);
+  const profile = [
+    [front, level, 0], [end - 0.012, level, 0.59],
+    [end, level - 0.012, 0.63], [end, y - 0.036, 0.72],
+    [end - 0.024, y - 0.052, 0.76], [end - 0.024, y - rise, 1],
+  ];
+  for (let i = 1; i < edges.length; i++) {
+    const l = edges[i - 1], width = edges[i] - l;
+    const files = Math.round(width / 1.25);
+    const slab = new THREE.PlaneGeometry(width, 1, files * 3, profile.length - 1);
+    const { position, uv } = slab.attributes;
+    for (let j = 0; j < profile.length; j++) {
+      const [t, h, v] = profile[j];
+      for (let k = 0; k <= files * 3; k++) {
+        const idx = j * (files * 3 + 1) + k;
+        const u = slabCut(k, files, width);
+        const joint = k % 3 === 0;
+        position.setXYZ(idx, l + u * width, h - (joint && (j < 3 || j === profile.length - 1) ? 0.005 : 0),
+          t - (joint && j >= 2 && j < profile.length - 1 ? 0.007 : 0));
+        uv.setXY(idx, u * files, 1 - v);
+      }
+    }
+    const stone = slab.toNonIndexed();
+    stone.computeVertexNormals();
+    parts.stair.add(stone, f.top[0], 0, f.top[1], f.turn);
+    if (front > back) stairCourt(f, parts, back, front, level, width, l + width / 2);
+  }
+}
+
 export function entranceStep(f, parts, back, front, end, level, y, rise, onTerrace) {
+  if (f.charlotte) return charlotteRun(f, parts, back, front, end, level, y, rise);
   // At Bute the stone spans all three aisles. Align the centre joint
   // and both rows of bronze sockets through the flights and landings.
   if (f.grand) {
@@ -168,8 +207,7 @@ export function entranceStep(f, parts, back, front, end, level, y, rise, onTerra
     const slab = stairSlab(front, end, level, y, rise, width);
     (granite ? parts.trim : parts.stair).add(slab, x, 0, z, f.turn);
     if (front <= back) continue;
-    if (f.charlotte && !granite) stairCourt(f, parts, back, front, level, width, axis);
-    else if (f.north && !granite) clayLanding(f, parts, back, front, level, width, axis);
+    if (f.north && !granite) clayLanding(f, parts, back, front, level, width, axis);
     else if ((f.corner || (onTerrace && y === 0)) && !granite) tier(f, parts, back, front, level, width, axis);
     else stoneLanding(f, granite ? parts.trim : parts.flags, back, front, level, width, axis);
   }
@@ -227,9 +265,9 @@ function barrier(f, colliders, name, a, b, offset, half) {
 // Two long bronze dividers frame the central ten-metre approach.
 // Interpolate the rail through the nosings and support it on the
 // actual stepped surface, including the final drop to street level.
-function divider(f, offset, { rails, trim, stone, cap }, shadows, colliders) {
+function divider(f, offset, { rails, trim }, shadows, colliders) {
   const inset = f.charlotte ? 0.11 : 0.33;
-  const stringer = f.charlotte;
+  const channels = f.grand || f.charlotte;
   const profile = f.profile.map(([t, y]) => [Math.max(inset, Math.min(f.end - inset, t)), y]);
   if (f.grand) {
     // Finish with a level grip over the lowest socket. Start the rake
@@ -237,6 +275,12 @@ function divider(f, offset, { rails, trim, stone, cap }, shadows, colliders) {
     const [end, low] = profile.at(-1);
     profile.at(-2)[0] -= f.run + inset;
     profile.splice(-1, 0, [end - f.run, low]);
+  }
+  if (f.charlotte) {
+    // Keep the top grip level over the landing. Start the rake half
+    // a tread before the first drop and finish over the final socket.
+    profile[1][0] -= f.run / 2;
+    profile.splice(-1, 0, [f.end - f.run, profile.at(-1)[1]]);
   }
   barrier(f, colliders, 'rail', inset, f.end - inset, offset, f.charlotte ? 0.17 : 0.1);
   for (let i = 1; i < profile.length; i++) {
@@ -248,26 +292,8 @@ function divider(f, offset, { rails, trim, stone, cap }, shadows, colliders) {
       const section = y => [h + y, width, len, 0, 0, slope];
       batch.add(casting([section(bottom), section(top)], 0.008), x, 0, z, f.turn);
     };
-    const n = Math.ceil(len / 1.84);
-    if (stringer) {
-      const width = 0.34;
-      beam(stone, 0.29, -0.16, 0.16);
-      beam(trim, 0.27, 0.16, 0.19);
-      // Centre a capstone under each socket. Close the two half stones
-      // at the break in pitch, leaving the bed visible at the bay joints.
-      const bay = len / n;
-      for (let j = 0; j <= n; j++) {
-        const start = j === 0 ? 0 : (j - 0.5) * bay + 0.006;
-        const end = j === n ? len : (j + 0.5) * bay - 0.006;
-        const station = (start + end) / 2, d = end - start;
-        const [cx, cz] = f.at(a + station, offset);
-        cap.add(casting([
-          [0.19, width - 0.044, d, 0, 0, slope], [0.207, width, d, 0, 0, slope],
-          [0.246, width, d, 0, 0, slope], [0.26, width - 0.028, d - 0.014, 0, 0, slope],
-        ], 0.008), cx, y0 + slope * station, cz, f.turn);
-      }
-    }
-    if (f.grand) {
+    const n = Math.ceil(len / (f.charlotte ? 1.5 : 1.84));
+    if (channels) {
       // Deep paired bronze channels with a recessed centre. Carry both
       // lips through each pitch break and close the ends over the posts.
       beam(rails, 0.2, 0.72, 0.82);
@@ -294,28 +320,23 @@ function divider(f, offset, { rails, trim, stone, cap }, shadows, colliders) {
     if (f.grand && i === profile.length - 2) continue;
     for (let j = i === 1 ? 0 : 1; j <= n; j++) {
       // Set sockets back from the nosing so their whole base bears on stone.
+      if (f.charlotte && j === n && (i === profile.length - 2 || (i === 1 && len < 0.6))) continue;
       const axis = a + j * len / n;
       const station = f.grand ? Math.max(inset + 0.11, Math.min(f.end - f.run - 0.11, axis)) : axis;
       const step = f.steps.find(s => station <= s.end);
-      const t = stringer ? station : Math.min(step.end - 0.105, Math.max(step.start + 0.105, station));
+      const t = Math.min(step.end - 0.105, Math.max(step.start + 0.105, station));
       const [px, pz] = f.at(t, offset);
-      const y = stringer ? y0 + slope * (t - a) + 0.26 : step.y;
-      const head = f.grand ? 0.78 : 0.8;
-      rails.box(0.079, y0 + slope * (t - a) + head - y, 0.087, px, y, pz, f.turn);
-      if (stringer) {
-        trim.add(casting([[y - 0.014, 0.18, 0.18, 0, 0, slope], [y + 0.054, 0.18, 0.18, 0, 0, slope]], 0.01),
-          px, 0, pz, f.turn);
-      } else {
-        trim.box(0.18, 0.04, 0.18, px, y, pz, f.turn);
-        shadows.disc(px, y, pz, 0.09, 0.23, 0.54);
-      }
+      const head = channels ? 0.78 : 0.8;
+      rails.box(0.079, y0 + slope * (t - a) + head - step.y, 0.087, px, step.y, pz, f.turn);
+      trim.box(0.18, 0.04, 0.18, px, step.y, pz, f.turn);
+      shadows.disc(px, step.y, pz, 0.09, 0.23, 0.54);
     }
   }
   for (const { start, end, y } of f.steps) {
     const a = Math.max(inset, start), b = Math.min(end, f.end - inset);
     if (b <= a) continue;
     const [x, z] = f.at((a + b) / 2, offset);
-    shadows.pad(x, y, z, stringer ? 0.3 : 0.12, b - a, f.turn, 0.25, stringer ? 0.52 : 0.28);
+    shadows.pad(x, y, z, 0.12, b - a, f.turn, 0.25, 0.28);
   }
 }
 

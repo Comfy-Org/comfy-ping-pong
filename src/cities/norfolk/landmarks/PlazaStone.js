@@ -59,6 +59,73 @@ export function cheekStones({ cap, trim, stone }, f, offset, a, b, y, slope, bas
   }
 }
 
+// The south parapet returns down each flight as a fluted concrete
+// wing. Keep its broad head level over the landing, then rake the
+// coping down to a short, flat stop. The ledge and the flared heels
+// stay within the same 44 cm strip as the stair wall.
+export function stairWing({ walls, stone, cap, trim, rails }, f, offset, street) {
+  const { turn, end } = f;
+  const head = f.steps[0].end - f.run / 2, toe = end - f.run;
+  const low = f.steps.at(-1).y;
+  const profile = [[0, 0], [head, 0], [toe, low], [end, low]];
+  const at = t => f.at(t, offset);
+  const [mx, mz] = at(toe / 2);
+  trim.box(0.346, 0.134, toe, mx, street, mz, turn);
+
+  for (let i = 1; i < profile.length; i++) {
+    const [a, y] = profile[i - 1], [b, h] = profile[i];
+    const slope = (h - y) / (b - a);
+    const n = Math.ceil((b - a) / 1.42), pitch = (b - a) / n;
+    const [x, z] = at((a + b) / 2), centre = (h + y) / 2;
+    const foot = i === profile.length - 1;
+    if (foot) {
+      // A splayed end pier closes the full depth of the last cap.
+      stone.add(casting([
+        [street, 0.42, b - a, 0, 0], [street + 0.18, 0.42, b - a, 0, 0],
+        [low + 0.39, 0.36, b - a - 0.046, 0, -0.023], [low + 0.68, 0.436, b - a, 0, 0],
+      ], 0.032), x, 0, z, turn);
+    } else {
+      // A recessed spine shows through the vertical panel joints.
+      trim.add(casting([
+        [street + 0.13, 0.286, b - a, 0, 0],
+        [centre + 0.68, 0.286, b - a, 0, 0, slope],
+      ], 0.006), x, 0, z, turn);
+    }
+    cast(trim, x, centre, z, turn, [[0.68, 0.368, b - a], [0.736, 0.368, b - a]], slope);
+    cast(rails, x, centre, z, turn, [
+      [0.97, 0.096, b - a], [1.04, 0.096, b - a], [1.06, 0.072, b - a],
+    ], slope);
+    for (let j = 0; j < n; j++) {
+      const mid = a + pitch * (j + 0.5), depth = pitch - 0.018;
+      const top = y + (mid - a) * slope;
+      const [u, v] = at(mid);
+      if (!foot) {
+        // Tuck the foot under the wider upper panels. Scale the
+        // vertical ribs by physical length, even on the short returns.
+        const panel = casting([
+          [street + 0.134, 0.32, depth, 0, 0],
+          [street + 0.235, 0.32, depth, 0, 0],
+          [top + 0.36, 0.344, depth, 0, 0, slope],
+          [top + 0.49, 0.414, depth, 0, 0, slope],
+          [top + 0.68, 0.414, depth, 0, 0, slope],
+        ], 0.036);
+        const { position, uv } = panel.attributes;
+        for (let k = 0; k < uv.count; k++) {
+          uv.setXY(k, 0.5 + uv.getX(k) * 4 / 2.56, (position.getY(k) - street) / 2.5);
+        }
+        walls.add(panel, u, 0, v, turn);
+      }
+      cast(cap, u, top, v, turn, [
+        [0.72, 0.37, depth], [0.746, 0.44, depth], [0.825, 0.44, depth], [0.84, 0.41, depth - 0.018],
+      ], slope);
+      const station = foot ? end - 0.094 : Math.max(0.094, a + j * pitch);
+      const [px, pz] = at(station);
+      cast(rails, px, y + slope * (station - a), pz, turn,
+        [[0.824, 0.095, 0.1], [0.98, 0.072, 0.084]], slope);
+    }
+  }
+}
+
 // The Monticello lawn walls fold back under the coping. Each precast
 // unit has a broad inclined face, two splays and a recessed granite
 // joint. Local -Z faces the street. Keep the toes inside the plinth.

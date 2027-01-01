@@ -732,7 +732,13 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
   let bank = [[-70, 104.32], [-69.25, curbLine(-69.25)]];
   function finish(lowerStart) {
     kerbs.ribbon(bank, 0.72, false);
-    const stations = bank.map(([x, z]) => d => [x, z + 0.15 - d]);
+    // On each shoulder the heel of the granite turns back into the
+    // brick verge. Carry the same cut out to the back of the border,
+    // but leave the road face and gutter on their common tangent.
+    const stations = bank.map(([x, z, slope = 0, reach = 0]) => d => {
+      const heel = reach * Math.max(0, Math.min(1, d / 0.3));
+      return [x + slope * (heel + Math.max(0, d - 0.3)), z + 0.15 - d - heel];
+    });
     sidewalkCurb(mass, stations, 0.3, lowerStart, true);
     terracePan(mass, stations);
     avenues.borders.push({ stations, width: 0.3 });
@@ -757,10 +763,18 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
     const axis = head + (99.72 - z) * 0.006;
     const setback = 0.32;
     const lip = x => curbLine(x) + 0.15 - setback;
-    const shoulder = sign => Array.from({ length: 11 }, (_, i) => {
-      const t = i / 10, x = axis + sign * (half + shoulderRun * t);
-      return [x, curbLine(x) - setback * (1 - t * t * (3 - 2 * t))];
-    });
+    // Split the end block on the diagonal of the outer aisle. The
+    // splay dies out over three stones, short of the through walk.
+    const shoulder = sign => {
+      const toe = axis + sign * half;
+      const length = lip(toe) - 0.3 - back(axis + sign * flare);
+      return [0, 1.12, 1.86, 2.48, 3.19, 4.03, 4.92, shoulderRun].map(run => {
+        const t = run / shoulderRun, x = toe + sign * run;
+        const weight = Math.max(0, 1 - run / 2.48) ** 2;
+        const slope = sign * (flare - half) * weight / length;
+        return [x, curbLine(x) - setback * (1 - t * t * (3 - 2 * t)), slope, 0.56 * weight];
+      });
+    };
     const west = shoulder(-1).reverse();
     bank.push(...north.filter(([x]) => x > bank.at(-1)[0] && x < west[0][0])
       .map(([x]) => [x, curbLine(x)]), ...west);
@@ -768,14 +782,16 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
     bank = shoulder(1);
     // Join the ends of the two channels with a flush spillway. The
     // granite fan meets it without a raised lip across the stair axis.
-    kerbs.ribbon([west.at(-1), bank[0]], 0.72, false);
+    kerbs.ribbon([west.at(-1).slice(0, 2), bank[0].slice(0, 2)], 0.72, false);
     const sill = d => [axis - half, axis + half].map(x => [x, lip(x) + d]);
     avenues.walks.shape([...sill(0), ...sill(0.26).reverse()]);
     road.shape([...sill(0.26), asphalt(axis + half), asphalt(axis - half)]);
 
     const length = lip(axis) - back(axis), fan = length - 0.3;
     const cuts = [[-flare, -half], [-divider, -middle], [divider, middle], [flare, half]];
-    const sillCuts = [axis - half, ...Array.from({ length: 7 }, (_, i) => axis - middle + i * middle / 3), axis + half];
+    const sillCuts = [axis - half, axis - (half + middle) / 2,
+      ...Array.from({ length: 9 }, (_, i) => axis - middle + i * middle / 4),
+      axis + (half + middle) / 2, axis + half];
     terracePan(mass, sillCuts.map(x => d => [x, lip(x) - d]), true);
     for (let i = 1; i < cuts.length; i++) {
       const [a, l] = cuts[i - 1], [b, r] = cuts[i], width = r - l;
@@ -788,7 +804,7 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
       const h = width / 2;
       avenues.walks.shape([at(0, -h), at(0, h), at(fan, h),
         at(length, h), at(length, -h), at(fan, -h)]);
-      avenues.landings.push({ at, width, length, files: i === 2 ? 6 : 1 });
+      avenues.landings.push({ at, width, length, files: i === 2 ? 8 : 2 });
     }
   }
   for (const x of [69.5, 70.25, 71]) bank.push([x, curbLine(x)]);

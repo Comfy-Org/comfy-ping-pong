@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { within, strips } from '../plan.js';
 import { Flat } from '../geometry.js';
 import { concrete, castStone, coping, granite, ribbed, bronze, landingBrick, landingStone, stairStone, planterFinish, PAVER } from '../materials.js';
-import { cheekStones, parapet } from './PlazaStone.js';
+import { cheekStones, parapet, stairWing } from './PlazaStone.js';
 import { westGarden, stairFront, grandStair, entranceStep, footCourse, stairSlab, entranceRails, charlotteWall } from './PlazaSteps.js';
 import { cornerStair, garageStair, exhibition, exhibitionSupports, exhibitionWall, stairGarden } from './ExhibitionCanopy.js';
 import { garageDrop, garagePortal, garageReturn, garageWall } from './ScopeGarage.js';
@@ -91,6 +91,7 @@ function cheek(f, offset, parts, shadows) {
   const { profile, turn } = f;
   const [mx, mz] = f.at(f.end / 2, offset);
   shadows.pad(mx, STREET, mz, 0.4, f.end, turn, 0.84, 0.5);
+  if (f.charlotte) return stairWing(parts, f, offset, STREET);
   trim.box(0.44, 0.16, f.end, mx, STREET, mz, turn);
 
   for (let j = 1; j < profile.length; j++) {
