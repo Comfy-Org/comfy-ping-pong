@@ -1,7 +1,7 @@
 import { IcosahedronGeometry } from 'three';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { centerEntry, schoolBays, schoolEntry, wingOpening } from '../landmarks/YoungSchool.js';
-import { avenueRows, courtRows, rowDoors, rowLayout } from '../landmarks/YoungTerrace.js';
+import { avenueRows, bendRows, courtRows, rowDoors, rowLayout } from '../landmarks/YoungTerrace.js';
 import { FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { olneyCrossing, paintLadder } from './SaintPaulsCrossings.js';
@@ -123,7 +123,7 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
     return front(side, start + t * (depth(side) - start) / run);
   } });
   curb(20588152, [[107.94, -371.27], ...loop.slice(2, 13), [265.1, -291.35]], 1);
-  loopCourts(plan.buildings, roads.get(20588152), avenues, mass, turf);
+  loopCourts(plan.buildings, roads.get(20588152), avenues, mass, turf, shrubs, shadows);
   avenueCourts(plan.buildings, roads.get(20588152), avenues, mass, shadows);
   curb(20588152, [[276.9, -294.5], [307.5, -302.63]], 1);
   curb(20588152, [[319.8, -305.95], [325.1, -307.37]], 1);
@@ -377,7 +377,7 @@ const bendEnd = 0.7, curbGap = 1.02;
 // on different bearings. Cut each landing square to the road at one
 // end and to the existing court walk at the other. Keep the through
 // walk clear of both the flared paving and the sloping curb ends.
-function loopCourts(buildings, { pts, width }, { borders, walks, landings, downtown, trees }, mass, turf) {
+function loopCourts(buildings, { pts, width }, { borders, walks, landings, trees }, mass, turf, shrubs, shadows) {
   const row = id => buildings.find(b => b.id === id).ring;
   const half = width / 2;
   const bank = (points, raised) => banks(mass, borders, points, width, [-1], raised);
@@ -406,19 +406,54 @@ function loopCourts(buildings, { pts, width }, { borders, walks, landings, downt
   turf.shape([start, ...pts.slice(3, 13), finish, [158, -197], [102, -193],
     [55, -267], [47, -294], [101, -310]]);
 
-  // A narrow branch crosses each shared lawn. Stop the scored slabs
-  // at the brick margins of the two continuous paths.
-  for (const [south, north, t] of [[407247021, 407247034, 19], [407247034, 407247099, 12],
-    [407247099, 407247036, 11]]) {
+  // The paths diverge at each green. Cut the brick margins against
+  // both walks, splaying only the last pour on either side. Recess
+  // the seat behind the long walk, off the line of the branch.
+  for (const [south, north, t, seat] of [[407247021, 407247034, 19, 24], [407247034, 407247099, 12, 20],
+    [407247099, 407247036, 11, 24]]) {
     const a = row(south), b = row(north);
-    const from = edgeFrame(a[2], a[3]).point(t, 4.6);
+    const along = edgeFrame(a[2], a[3]);
+    const from = along.point(t, 4.6);
     const across = edgeFrame(b[0], b[1]);
     const [x, z] = across.point(0, 4.6), [u, v] = across.point(1, 4.6);
     const station = (from[0] - x) * (u - x) + (from[1] - z) * (v - z);
-    const to = across.point(station, 4.6);
-    const link = edgeFrame(from, to);
-    walks.ribbon([from, to], 1.35, false);
-    panels(downtown, [link.point(0.675), link.point(link.length - 0.675)], 1.35);
+    const edge = 4.6 + 0.675;
+    const length = edgeFrame(along.point(t, edge), across.point(station, edge)).length;
+    const at = (s, d) => {
+      const offset = d * (1 + 0.42 * Math.max(0, 1 - Math.min(s, length - s) / 1.25));
+      const start = along.point(t - offset, edge), end = across.point(station + offset, edge);
+      return start.map((p, j) => p + (end[j] - p) * s / length);
+    };
+    const margin = d => [0, 1.25, length - 1.25, length].map(s => at(s, d));
+    walks.shape([...margin(0.675), ...margin(-0.675).reverse()]);
+    landings.push({ at, length, width: 1.35, files: 1 });
+    courtSeat(mass, shadows, along, seat);
+  }
+
+  // A shallow bed under each double sash stops inside the porch
+  // cheeks. Keep the brick-bordered walk and both mitres clear.
+  for (const id of bendRows) {
+    const [a, , , b] = row(id);
+    const { point, length } = edgeFrame(b, a);
+    const mid = length / 2, yaw = Math.atan2(b[1] - a[1], a[0] - b[0]);
+    const [x, z] = point(mid);
+    shadows.pad(x, STREET, z, length, 0.14, yaw, 1.03, 0.46);
+    for (const sign of [-1, 1]) {
+      const centre = mid + sign * (mid + 1.46) / 2;
+      const rim = d => {
+        const end = 1.38 - d;
+        return [[-end, 1 - d], [0.22 - end, 1.22 - d], [end - 0.22, 1.22 - d],
+          [end, 1 - d], [end, 0.15 + d], [-end, 0.15 + d]].map(([u, v]) => point(centre + u, v));
+      };
+      mass.loft(rim(0), rim(0.036), 0, 0.06, FRONTAGE.bronze, { cap: true });
+      shadows.patch(0, STREET, 0, 0, [[rim(0.08), 0.47], [rim(0), 0.29], [rim(-0.14), 0]], 0.063);
+      for (let i = -1; i <= 1; i++) {
+        const [u, v] = point(centre + i * 0.82, 0.69 + 0.08 * Math.cos(i + id));
+        const h = 0.29 + 0.08 * Math.cos(i * 2 + id);
+        shrubs.add(new IcosahedronGeometry(1, 1).scale(0.52, h, 0.43), u, STREET + h * 0.69, v, yaw);
+        shadows.disc(u, STREET + 0.06, v, 0.32, 0.41, 0.55);
+      }
+    }
   }
   // The courtyard photograph shows broad, high crowns over the paths.
   // Stagger the trunks in the grass between the door branches.
