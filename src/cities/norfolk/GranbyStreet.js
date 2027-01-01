@@ -2089,19 +2089,25 @@ function savoyWalk({ borders, walks, white, trees, downtown, landings }, mass, k
     trees.push({ id: -1000 - trees.length, at: point(t, -4.84), granby: { turn }, clearance: 3.68, size: 0.81 });
   }
 
-  const lane = 3.75, depth = 2.24, run = 4.8;
-  const shoulder = parkingShoulder(point, lane, depth, run);
-  const first = 11.5, pitch = 6.4, last = first + 4 * pitch;
-  const edge = [point(0, lane), ...shoulder(first - run, 1), ...shoulder(last + run, -1).reverse(), point(length, lane)];
+  // The east walk diverges from the carriageway towards Plume. Keep
+  // the lane straight, widening the parking pocket with the frontage.
+  // Both returns settle back on the lane before the crossing ramps.
+  const lane = 3.75, first = 11.5, pitch = 6.4, last = first + 4 * pitch;
+  const depth = t => 2.12 + 0.42 * (t - first) / (last - first);
+  const enter = first - 5.16, leave = last + 6.42;
+  const north = parkingShoulder(point, lane, depth(first), first - enter);
+  const south = parkingShoulder(point, lane, depth(last), leave - last);
+  const edge = [point(0, lane), ...north(enter, 1), ...south(leave, -1).reverse(), point(length, lane)];
   asphalt.shape([point(0, 3), ...edge, point(length, 3)]);
   kerbs.ribbon(edge, 0.62, false);
   banks(mass, borders, edge, 0, [1]);
-  for (const [a, b] of [[0, first - run], [last + run, length]]) {
+  stoneGutter(walks, edge, -1);
+  for (const [a, b] of [[0, enter], [leave, length]]) {
     white.ribbon([point(a, 3.42), point(b, 3.42)], 0.12, false);
   }
   for (let j = 0; j <= 4; j++) {
     const t = first + pitch * j;
-    white.ribbon([point(t, lane), point(t, lane + depth - 0.28)], 0.105, false);
+    white.ribbon([point(t, lane), point(t, lane + depth(t) - 0.39)], 0.105, false);
     white.ribbon([point(t - (j ? 0.74 : 0), lane), point(t + (j < 4 ? 0.74 : 0), lane)], 0.105, false);
   }
 }
@@ -2113,8 +2119,35 @@ function cityHallWalk(paths, avenues, mass, kerbs, asphalt, buildings, shadows, 
     [-31, 669], [-65, 675], [-62, 721], [-39, 719], [-37, 732], [-245, 749]]);
   for (const id of [392769159, 611709203, 613609596, 613609597]) {
     const { pts, width } = paths.find(p => p.id === id);
-    walks.ribbon(pts, width, false);
-    panels(downtown, pts, width);
+    if (id !== 613609597) {
+      walks.ribbon(pts, width, false);
+      panels(downtown, pts, width);
+      continue;
+    }
+    // Keep the outer edge over the mapped bend. Ease only the inside
+    // of the turn so the paving widens on the way to the Plume ramp.
+    const [ramp, knee, next] = pts.slice(-4);
+    const start = edgeFrame(knee, ramp).point(3.72);
+    const end = edgeFrame(knee, next).point(3.72);
+    const curve = Array.from({ length: 5 }, (_, j) => {
+      const t = j / 4, v = 1 - t;
+      return knee.map((x, k) => v * v * start[k] + 2 * t * v * x + t * t * end[k]);
+    });
+    walks.ribbon([...pts.slice(0, -3), ...curve, ...pts.slice(-2)], width, false);
+    panels(downtown, [...pts.slice(0, -3), start], width);
+    const flare = knee.map((x, k) => x - curve[2][k]);
+    const bend = [];
+    panels(bend, curve, width);
+    bend.forEach((run, j) => {
+      const { at, half, length } = run;
+      run.at = (t, d) => {
+        const u = (j + Math.max(0, Math.min(1, t / length))) / bend.length;
+        const spread = 4 * u * (1 - u) * Math.max(0, -d / half);
+        return at(t, d).map((x, k) => x + flare[k] * spread);
+      };
+    });
+    downtown.push(...bend);
+    panels(downtown, [end, ...pts.slice(-2)], width);
   }
 
   // Carry the entrance landing out to the through walk. Its inner
