@@ -38,7 +38,7 @@ function shopRecess(mass, bricks, { edge, point, x }, top, tone, half, jamb, dep
 // Centre the paired doors on the concrete landing. Wrap the display
 // plinths, rails and glazing around both angled returns.
 export function workshopEntry(mass, glass, bricks, layout, top, tone, frame = t.slate) {
-  const depth = 1.36, jamb = 1.06;
+  const depth = layout.entryDepth ?? 1.36, jamb = 1.06;
   const opening = shopRecess(mass, bricks, layout, top, tone, layout.pitch / 2 - 0.26, jamb, depth);
   const { head, cut, returns: [a, b, c, d] } = opening;
   const rail = Math.min(2.29, head - 0.19);
@@ -67,7 +67,7 @@ export function workshopEntry(mass, glass, bricks, layout, top, tone, frame = t.
     const joint = jamb + s * 3.86 / 6;
     back.band(joint - 0.009, joint + 0.009, 0.023, 0.026, depth, t.cornice, 0.213);
   }
-  return opening;
+  return { ...opening, depth };
 }
 
 // The shallow display recesses stop at the same head as the deeper
@@ -93,7 +93,7 @@ export function boulevardDisplays(mass, glass, bricks, layout, top, tone, depth 
       // edges of the existing concrete approach.
       for (const side of [-1, 1]) {
         const u = x + side * 1.09;
-        front.band(u - 0.027, u + 0.027, 0.023, 0.028, 0, t.bronze, -1.22);
+        front.band(u - 0.027, u + 0.027, 0.023, 0.028, 0, t.bronze, 0.14 - door.depth);
       }
       front.band(x - 1.06, x + 1.06, 0.023, 0.028, -0.16, t.bronze, -0.214);
       continue;
@@ -182,23 +182,6 @@ function shade(mass, f, l, r, y, out, tone) {
   }
 }
 
-// Glazed pairs on the boulevard. Return the metal around the side
-// lights and support the fabric hood above the door swings.
-function shopEntry(mass, f, x, half, frame) {
-  const { band, panel } = f;
-  band(x - half, x + half, 2.61, 2.7, 0.165, frame);
-  for (const s of [-1, 1]) {
-    const leaf = x + s * 0.485;
-    const side = x + s * (half + 0.97) / 2, width = (half - 0.97) / 2;
-    doorTrim(f, leaf, frame);
-    band(side - width, side + width, 0.087, 0.483, 0.162, frame);
-    panel(side - width + 0.086, side + width - 0.086, 0.148, 0.402, t.recess, 0.175);
-    band(side - width, side + width, 0.46, 0.53, 0.213, t.precast);
-    band(side - width, side + width, 0.964, 1.045, 0.151, frame);
-    hoodBracket(mass, f, x + s * half, frame);
-  }
-}
-
 function doorTrim({ band, panel }, leaf, frame) {
   band(leaf - 0.435, leaf + 0.435, 0.962, 1.047, 0.137, frame);
   panel(leaf - 0.429, leaf + 0.429, 0.101, 0.223, t.silver, 0.132);
@@ -218,7 +201,6 @@ export function display(mass, f, id, l, r, high, frame, panes, entry, inset) {
   const rounded = id === 407401734;
   if (entry) {
     if (!inset) doors(f, x, Math.min(0.97, w / 2), frame, high - 0.91);
-    if (id === 407402631) shopEntry(mass, f, x, w / 2, frame);
     if (rounded) shade(mass, f, l - 0.19, r + 0.19, 2.94, 1.82, t.patina);
   }
   if (rounded) {
@@ -237,8 +219,7 @@ export function display(mass, f, id, l, r, high, frame, panes, entry, inset) {
     // Deep steel transom and a low opening light on each fixed bay.
     band(l, r, high - 0.72, high - 0.61, 0.181, t.slate);
     if (!entry) {
-      band(l, r, 1.19, 1.264, 0.137, frame);
-      panel(l, r, 2.33, 2.395, frame, 0.111);
+      inset.displayWall.band(l, r, 1.19, 1.264, 0.137, frame);
     }
   }
   for (let i = 0; i < panes; i++) {
@@ -417,17 +398,45 @@ function yardVerge(mass, { point }, apron) {
   // radius so drivers can see across the inside of the bend.
   for (const [l, r] of [[-17.96, -12.41], [-10.73, -5.12]]) {
     const bed = face(mass, point(l, 5.27), point(r, 5.05));
-    bed.band(0, bed.length, 0.097, 0.135, 0.57, t.bronze, -0.57);
-    for (let j = 0; j < 8; j++) {
-      const x = bed.length * (j + 0.5) / 8;
-      const crown = radius => Array.from({ length: 7 }, (_, k) => {
-        const a = 2 * Math.PI * k / 7 + j;
-        return bed.point(x + radius * Math.cos(a), 0.06 * Math.cos(x * 4) - radius * Math.sin(a));
-      });
-      const rim = crown(0.49);
-      mass.loft(crown(0.31), rim, 0.135, 0.41, leafTints[4]);
-      mass.loft(rim, crown(0.26), 0.41, 0.58 + 0.054 * Math.sin(x * 5), leafTints[j % 3], { cap: true });
-    }
+    clippedBed(mass, bed, 8);
+  }
+}
+
+function clippedBed(mass, bed, count) {
+  bed.band(0, bed.length, 0.097, 0.135, 0.57, t.bronze, -0.57);
+  for (let j = 0; j < count; j++) {
+    const x = bed.length * (j + 0.5) / count;
+    const crown = radius => Array.from({ length: 7 }, (_, k) => {
+      const a = 2 * Math.PI * k / 7 + j;
+      return bed.point(x + radius * Math.cos(a), 0.06 * Math.cos(x * 4) - radius * Math.sin(a));
+    });
+    const rim = crown(0.49);
+    mass.loft(crown(0.31), rim, 0.135, 0.41, leafTints[4]);
+    mass.loft(rim, crown(0.26), 0.41, 0.58 + 0.054 * Math.sin(x * 5), leafTints[j % 3], { cap: true });
+  }
+}
+
+// Granby cuts obliquely across three parallel displays. Scribe the
+// outside row of each apron to the near edge of the mapped walk.
+// Plant only the two blind corners behind the line of the displays.
+function steppedCourt(mass, ring) {
+  const path = plan.paths.find(p => p.id === 1272229004);
+  const walk = edgeFrame(...path.pts);
+  const [a, b] = walk.point(0), [u, v] = walk.point(0, 1);
+  const gap = ([x, z]) => (x - a) * (u - a) + (z - b) * (v - b) - path.width / 2;
+  for (const i of [1, 5, 9]) {
+    const { length, point } = edgeFrame(ring[i], ring[i + 1]);
+    const rate = gap(point(0)) - gap(point(0, 1));
+    const outer = t => point(length * t, gap(point(length * t)) / rate);
+    yardFlags(mass, t => point(length * t), outer, 6, 2);
+  }
+  for (const i of [3, 7]) {
+    const { length, point, rect } = face(mass, ring[i], ring[i + 1]);
+    const x = length / 2, end = i === 3 ? 3.18 : 4.12;
+    const rim = cut => rect(x - 0.81 + cut, x + 0.81 - cut, end - cut, 0.25 + cut);
+    mass.loft(rim(0), rim(0.035), 0, 0.118, t.cornice, { cap: true });
+    const bed = face(mass, point(x, 0.47), point(x, end - 0.22));
+    clippedBed(mass, bed, i === 3 ? 4 : 5);
   }
 }
 
@@ -469,7 +478,7 @@ function garageDrive(mass, garage, lane, half) {
 function serviceApron(mass, { point, band }, start, end) {
   // The boulevard's brick border crosses the first bay at a slight angle.
   // Scribe both concrete pours to that line and leave a joint at each pier.
-  const left = d => Math.max(start, 2.51 + d * 0.021);
+  const left = d => Math.max(start, 1.91 + d * 0.021);
   for (const [near, far] of [[0.62, 3.32], [3.36, 6.06]]) {
     const slab = [point(left(far), far), point(end, far), point(end, near), point(left(near), near)];
     mass.block(slab, { top: 0.021, tone: t.slate, roof: t.roofs[2], edges: false });
@@ -492,6 +501,10 @@ function yardDrain(band, l, end, near) {
 // Five overhead doors face the service lane. Set the tracks behind the
 // brick piers but leave the steel hoods and their stays at the wall line.
 export function workshopYard(mass, bricks, ring, top, tone) {
+  steppedCourt(mass, ring);
+  for (const i of [3, 4, 7, 8]) {
+    brickFace(bricks, ring[i], ring[i + 1], top, tone, 0, { offset: 0 });
+  }
   const edge = 11, wall = face(mass, ring[edge], ring[0]);
   const { length, point, band } = wall;
   const { count, pitch, half, head } = workshopLayout(length, top, true);

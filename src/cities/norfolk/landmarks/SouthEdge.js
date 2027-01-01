@@ -279,6 +279,66 @@ function moseleyRoof(mass, bricks, ring, top, tone) {
   }
 }
 
+// The boulevard walk grazes the first corner. Tuck the shop under
+// the original roof line by sliding both jambs along their own returns.
+function steppedShop(mass, glass, bricks, b, ring, top, tone) {
+  const yard = workshopYard(mass, bricks, ring, top, tone);
+  const cuts = { [yard.edge]: yard.returns }, displays = {};
+  for (let side = 0; side < 4; side++) {
+    const layout = shopEntry({ id: b.id, ring }, side);
+    // The first display backs onto the last one around the corner.
+    // Leave a solid pier between them and shorten the entrance splay
+    // where it passes the first rolling door on the service lane.
+    if (!side) layout.entryDepth = 1.04;
+    const shop = brickDisplays(mass, glass, bricks, layout, top, tone, side ? 0.46 : 0.2);
+    cuts[layout.edge] = shop.returns;
+    displays[layout.edge] = shop;
+  }
+  const [a, c] = b.ring.slice(10);
+  mass.block([a, c, ring[11], ring[10]], { base: 3.76, top, tone, soffit: true, edges: false });
+  brickFace(bricks, a, c, top, tone, 3.76, { rise: 3.76 });
+  const front = face(mass, a, c);
+  displays[10].headWall = front;
+  front.band(0, front.length, 3.71, 3.8, 0.07, lintel, -0.62);
+  front.band(-0.18, front.length + 0.18, top - 0.44, top - 0.18, 0.18, cornice, -0.6);
+  front.band(-0.28, front.length + 0.28, top - 0.17, top + 0.09, 0.28, lintel, -0.6);
+  front.band(0, front.length, 0, 0.019, 0, precast, -0.61);
+  return { ...yard, cuts, displays };
+}
+
+// The Auto Row survey describes low roofs falling to the rear,
+// with brick parapets and projecting caps. Hold the coping above
+// the high edge of each run and drop it beside the service lane.
+function shopRoof(mass, bricks, decks, outline, high, tone) {
+  const [a, b, c, d] = outline;
+  const rear = face(mass, a, b), depth = edgeFrame(b, c).length;
+  const slope = 0.022;
+  roofSheets(decks, outline, high + 0.032, 0, 0.94, slope);
+  const lip = (wall, l, r, rise) => {
+    const y = high + rise;
+    wall.band(l, r, high, y, 0, tone, -0.28);
+    brickFace(bricks, wall.point(l), wall.point(r), y, tone, high, { offset: l, rise: high });
+    wall.band(l, r, y, y + 0.064, 0.049, bronze, -0.32);
+    wall.band(l, r, y + 0.064, y + 0.176, 0.114, lintel, -0.36);
+  };
+  lip(rear, 0, rear.length, 0.16);
+  const front = face(mass, c, d), w = front.length;
+  for (const [wall, right] of [[face(mass, b, c), true], [face(mass, d, a), false]]) {
+    for (let i = 0; i < 3; i++) {
+      const j = right ? i : 2 - i;
+      lip(wall, i * depth / 3, (i + 1) * depth / 3, 0.16 + (j + 1) * depth * slope / 3);
+    }
+  }
+  const rise = 0.16 + depth * slope;
+  lip(front, 0, 0.85, rise);
+  lip(front, 0.85, w - 0.85, rise + 0.27);
+  lip(front, w - 0.85, w, rise);
+  for (let j = 0; j < 17; j++) {
+    const x = 1.06 + j * (w - 2.12) / 16;
+    front.band(x - 0.085, x + 0.085, high + rise + 0.084, high + rise + 0.23, 0.092, tone);
+  }
+}
+
 export function southEdge(mass, bricks, decks, b, glass, shingles) {
   const { id } = b;
   const row = southRows.has(id);
@@ -297,7 +357,13 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     return saintPaulRows.includes(id) ? { shadowWalls: walls } : true;
   }
   const boulevard = boulevardRows.includes(id);
-  const ring = boulevard ? stairWalls(rowPlan(b.ring)) : b.ring;
+  const stepped = id === 407402631;
+  let ring = boulevard ? stairWalls(rowPlan(b.ring)) : b.ring;
+  if (stepped) {
+    ring = ring.slice();
+    ring[10] = edgeFrame(ring[10], ring[9]).point(0.6);
+    ring[11] = edgeFrame(ring[11], ring[0]).point(0.6);
+  }
   const [top, tone] = row ? [boulevard ? 5.96 : 6.7, [red, brick[2], red, brown][id % 4]] : spec;
   // Recess the openings in the shell. The roof and continuous
   // crown still follow the original mapped frontage.
@@ -322,7 +388,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     entry = addisonBays(mass, bricks, b, display, top, tone);
   }
   if (id === 407402634) entry = boulevardDisplays(mass, glass, bricks, shopEntry(b), top, tone);
-  if (id === 407402631) entry = workshopYard(mass, bricks, ring, top, tone);
+  if (stepped) entry = steppedShop(mass, glass, bricks, b, ring, top, tone);
   if (id === 407403049) entry = moseleyFront(mass, glass, bricks, b, top, tone);
   if (id === 407247287) {
     const layout = shopEntry(b);
@@ -338,7 +404,8 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   else mass.block(walls, { top, tone, roof: row ? slate : roofs[1] });
   // The shops close up above their awnings. The coping follows the
   // original street line while the plinth turns into the doorway.
-  const crown = factory || entry?.loading || loopShop || laneShop || id === 407247287 ? ring : walls;
+  const whole = factory || entry?.loading || loopShop || laneShop || id === 407247287;
+  const crown = stepped ? b.ring : whole ? ring : walls;
   walls.forEach((a, i) => {
     const end = walls[(i + 1) % walls.length];
     if (!factory) brickFace(bricks, a, end, top, tone);
@@ -356,11 +423,11 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     else rowRoof(shingles, outline, top, interval, rise);
     return true;
   }
-  if (b.area > 180 || laneShop || id === 407403164) roofSheets(decks, ring, top + 0.024, 0, 0.94);
+  if (b.area > 180 || laneShop || id === 407403164) roofSheets(decks, b.ring, top + 0.024, 0, 0.94);
 
   // Dimensions along a mapped wall and back into its footprint.
   const bay = (i, left, right, near, far) =>
-    face(mass, ring[i], ring[(i + 1) % ring.length]).rect(left, right, -near, -far);
+    face(mass, b.ring[i], b.ring[(i + 1) % b.ring.length]).rect(left, right, -near, -far);
   const step = (outline, high, finish) => {
     mass.block(outline, { base: top, top: high, tone: finish, roof: roofs[0] });
     outline.forEach((p, i) => {
@@ -370,6 +437,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     });
     upperLights(mass, glass, outline, top, high, id, bricks, finish);
     if (cornerShop) monitorRoof(mass, decks, outline, high, finish);
+    else if (stepped) shopRoof(mass, bricks, decks, outline, high, finish);
     else roofSheets(decks, outline, high + 0.024, 0);
   };
   switch (id) {
@@ -377,8 +445,8 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     case 407401734: step(bay(16, 2, 17.7, 1.1, 11), 7.58, red); break;
     case 407402634: step(bay(4, 1, 17, 0.9, 6.5), 7.86, clay); break;
     case 407402631: // The three bays step down to the shallow end.
-      step(bay(11, 10.8, 18.2, 0.5, 12.6), 6.14, clay);
-      step(bay(11, 21.1, 28.5, 0.5, 15.7), 7.44, precast);
+      step(bay(11, 10.8, 18.2, 0.5, 12.6), 6.52, clay);
+      step(bay(11, 21.1, 28.5, 0.5, 15.7), 7.44, buff);
       break;
     case 407402789: step(bay(6, 0.4, 18.8, 0.6, 8.6), 8.2, red); break;
     case 407401767:
