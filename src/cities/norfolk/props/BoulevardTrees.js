@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FRONTAGE, avenueLeafTips, flagColors, lampBrass, leafTints, walkMetal } from '../materials.js';
 import { Parts, casting as castBlock } from '../landmarks/parts.js';
-import { casting } from './Casting.js';
+import { casting, indexedCasting } from './Casting.js';
 import { tinted, tuft } from './MonticelloPlanters.js';
 import { treeRow } from './TreeRow.js';
 import { indexStaticTriangles } from '../../shared/StaticTriangles.js';
@@ -550,6 +550,16 @@ function vergeTree(limb, cluster, underBranch, shoot) {
     cluster(...spur, 0.81, 0.74, turn);
     cluster(...tip, 0.74, 0.58, turn, true);
     cluster(reach * 0.43, y + 1.29, 0, 1.06, 0.91, turn);
+    // Fork back across the leader's open side on the middle tiers.
+    // Keep the outline broken above the long, clear lower branches.
+    if (i >= 4 && i <= 10) {
+      const bend = [reach * 0.91, y + 0.9, -side * 0.62];
+      const spray = [reach + 0.18, y + 1.12, -side * 1.02];
+      limb(4, [[...fork, 0.022], [...bend, 0.016], [...spray, 0.008]], turn);
+      cluster(...spray, 0.42, 0.32, turn, true);
+      shoot(limb, turn, bend, [reach + 0.48, y + 0.88, -side * 0.82]);
+      shoot(limb, turn, spray, [reach + 0.35, y + 1.41, -side * 1.35]);
+    }
     // Open the lowest forks under the canopy. Only the fine sprays
     // reach out over the pavement, with matching patches of shade.
     if (i < 6) {
@@ -609,8 +619,46 @@ const courtFans = [
   [0.61, -0.099, 0.12], [0.73, 0.054, 0.163], [0.93, -0.038, 0.098],
 ];
 
+// Split the side grates about the root flare, leaving both tips
+// open for planting. All four panels share the well's instance.
+function courtGrate() {
+  const parts = [];
+  const outside = x => (courtRadius - 0.032) * Math.sqrt(1 - (x / (courtLength - 0.032)) ** 2);
+  const inside = x => 0.266 - 0.3 * x * x;
+  for (const side of [-1, 1]) {
+    const panel = (g, tone) => {
+      parts.push([g, tone], [g.clone().rotateY(Math.PI), tone]);
+    };
+    // Bend the rails and the dark recess together at each rib.
+    const rail = (inner, outer, base, top, tone) => {
+      const g = new THREE.BoxGeometry(0.32, top - base, 1, 8).translate(0.454, 0, 0);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i);
+        p.setXYZ(i, x, p.getY(i) + (base + top) / 2,
+          side * (side * p.getZ(i) > 0 ? outer(x) : inner(x)));
+      }
+      g.computeVertexNormals();
+      panel(g, tone);
+    };
+    rail(inside, outside, 0.009, 0.021, tires);
+    rail(inside, x => inside(x) + 0.016, 0.015, 0.036, windows[2]);
+    rail(x => outside(x) - 0.012, outside, 0.019, 0.033, slate);
+    for (let j = -4; j <= 4; j++) {
+      const x = 0.454 + j * 0.035, d = outside(x) - inside(x);
+      const pin = Math.abs(j) === 4;
+      const rib = new THREE.BoxGeometry(pin ? 0.04 : 0.019, 0.013, d - 0.018);
+      const z = side * (inside(x) + d / 2);
+      panel(rib.translate(x, 0.027, z), pin ? slate : windows[2]);
+      if (pin) panel(new THREE.CylinderGeometry(0.009, 0.012, 0.005, 6)
+        .translate(x, 0.035, z), patina);
+    }
+  }
+  return indexedCasting(parts);
+}
+
 function courtWell() {
-  const parts = [openWell(courtLength, courtRadius)];
+  const parts = [openWell(courtLength, courtRadius), courtGrate()];
   // Fold a narrow dark edging down on both sides. Use a fixed
   // profile at the tips too, where scaling a circle stretches it.
   const section = [[0, 0.001, bronze], [0, 0.021, slate], [0.009, 0.027, windows[3]],
