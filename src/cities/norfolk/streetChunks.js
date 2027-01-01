@@ -308,13 +308,13 @@ export function streetChunks(street, shadows, benches, mass) {
   // Each visible run switches out at 40/88 m and back at 20/68 m.
   // Only the index changes on these layers.
   const rangeLOD = { midAt: 32, farAt: 80, includeHeight: true, hysteresis: 8, returnHysteresis: 12 };
-  // Separate nearby flags, shop aprons and ramp pours inside a short
+  // Separate nearby shop aprons and track paving inside a short
   // run. Share corners at 32/56 m going out and release at 36/12 m.
   const approachRanges = { rangeLOD: { ...rangeLOD, midAt: 24, farAt: 48 }, splitDisconnected: true };
   const brickRanges = { radius: 4, cap: 12, rangeLOD };
   // Clip separate stones within a course. Switch to wider corner reuse
   // at 24/40 m on departure and back at 20/4 m on approach.
-  const westRanges = { ...brickRanges, rangeLOD: denseHardware, splitDisconnected: true };
+  const courseRanges = { ...brickRanges, rangeLOD: denseHardware, splitDisconnected: true };
   const roadBounds = chunkBounds(-740, 848, -1476, 1070);
   // The rails turn at the plaza and continue past both boarding zones.
   // Split each parallel strip at bends and when it restarts at the far end.
@@ -418,13 +418,14 @@ export function streetChunks(street, shadows, benches, mass) {
     roadLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
       chunkBounds(-598, 593, -618, 1082, STREET - 0.01),
       { radius: 12, cap: 48, rangeLOD }),
-    // Keep the two adjacent paint layers in order, including overlaps.
-    // Clip short runs at bends and share corners only within a color.
+    // The sloping garage divider, street dividers and white markings
+    // share one ordered draw. Cut at bends and between disconnected dashes.
     {
       id: 'lane-lines', load: loadRoads,
-      bounds: chunkBounds(-608, 553, -613, 1060, STREET, STREET),
-      cameraOnly: true, cullRanges: 'compact', rangeSize: meshTriangleRanges(2, 6),
-      build: (_, { yellow: dividers, white }) => paintedGround(street, 'Lane lines', [dividers, yellow()], [white, paint()]),
+      bounds: chunkBounds(-608, 553, -613, 1060, -3.1, STREET),
+      cameraOnly: true, cullRanges: 'compact', rangeSize: meshTriangleRanges(2, 6, courseRanges),
+      build: (_, { ramp, avenues }) => paintedGround(street, 'Lane lines',
+        [ramp, yellow()], [avenues.yellow, yellow()], [avenues.white, paint()]),
     },
     // Flat walks have uniform normals and world-aligned UVs. Pack
     // across range boundaries once so tight cuts still share corners.
@@ -448,14 +449,14 @@ export function streetChunks(street, shadows, benches, mass) {
     // The west walk batches also collect distant crossings and aprons.
     // Tier each visible stretch independently in the same ordered draw.
     roadLayer('historic-walks', 'Historic brick walks', promenadeBrick, PROMENADE_TILE,
-      chunkBounds(-597, 377, -606, 653), westRanges),
+      chunkBounds(-597, 377, -606, 653), courseRanges),
     roadLayer('freemason-setts', 'Freemason stone paving', freemasonStone, 3.6,
-      chunkBounds(-545, -412, 229, 366), { ...westRanges, radius: 2, cap: 6 }),
+      chunkBounds(-545, -412, 229, 366), { ...courseRanges, radius: 2, cap: 6 }),
     roadLayer('brick-crossings', 'Brick crossings', promenadeBrick, PROMENADE_TILE,
-      chunkBounds(-576, -66, 144, 753), westRanges),
+      chunkBounds(-576, -66, 144, 753), courseRanges),
     roadLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
       chunkBounds(-593, 256, 89, 600, STREET - 0.01),
-      westRanges),
+      courseRanges),
     // The surveyed lawns, parks and lots miss the eastern water, and
     // no lot crosses the Green. Keep these solid layers in one draw
     // while clipping each face independently of the land backdrop.
@@ -485,14 +486,10 @@ export function streetChunks(street, shadows, benches, mass) {
       chunkBounds(-68, -8, -235, 371), faceRanges),
     courtLayer('brambleton-mosaic', 'Brambleton court mosaic', poolMosaic, 2.4,
       chunkBounds(-43, -15, -222, -195), faceRanges),
-    // Keep the slope, tint and paint order. Tier each concrete pour
-    // independently and share the stripe corners at every distance.
+    // Tier the sloped concrete pours independently at the stone cuts.
     courtLayer('scope-garage-ramp', 'Scope garage ramp', garageConcrete, 1,
       chunkBounds(37, 123, 3, 30, -3.1, STREET),
-      { ...approachRanges, radius: 5, cap: 20 }),
-    courtLayer('scope-garage-divider', 'Scope garage divider', yellow, 1,
-      chunkBounds(53, 122, 9, 24, -3.1, STREET),
-      { radius: 6, cap: 4, pack: true, splitDisconnected: true }),
+      { ...courseRanges, radius: 5, cap: 20 }),
     // Pack the islands and rail grooves once. Test long diagonals by
     // face and tier the paved strips independently at both bends.
     courtLayer('scope-verge', 'Scope verge', greenTurf, 8,
@@ -643,18 +640,18 @@ export function streetChunks(street, shadows, benches, mass) {
     // One index keeps the stones in paint order. Choose the walk tier
     // independently at each crossing from the courtyard to the east edge.
     {
-      id: 'crossing-flags', load: loadDowntown, rangeLOD: approachRanges.rangeLOD,
+      id: 'crossing-flags', load: loadDowntown, rangeLOD: courseRanges.rangeLOD,
       bounds: chunkBounds(65, 580, -380, 380, STREET - 0.1, STREET + 0.2),
       cameraOnly: true, cullRanges: 'compact',
-      rangeSize: meshTriangleRanges(1, 64, approachRanges),
+      rangeSize: meshTriangleRanges(1, 64, courseRanges),
       build: ({ buildCrossingFlags }, paving) => buildCrossingFlags(paving),
     },
     // Covers, grates and warning plates extend beyond the walkable grid.
     {
       id: 'downtown-sidewalks',
       bounds: chunkBounds(-610, 610, -630, 900, STREET - 0.1, STREET + 0.1),
-      // Share the seat tiers while keeping valve covers out of the remap.
-      ...dense,
+      // Keep curb-height plates on the grate tiers and skip valve covers.
+      ...lowFittings,
       build: ({ downtownFittings }, sites) => downtownFittings(sites),
     },
     // Cull the Brambleton kerbs and tree wells together, independently

@@ -69,8 +69,8 @@ test('downtown crossing plates share one batch with independently culled camera 
   // Distances are measured from the edge of the visible plate. A small
   // reversal after either outward cut must keep its new index buffer.
   for (const [x, expected] of [
-    [0, near], [39, near], [43, far], [88, far], [91, distant],
-    [59, distant], [55, far], [23, far], [19, near],
+    [0, near], [19, near], [23, far], [36, far], [39, distant],
+    [27, distant], [23, far], [15, far], [11, near],
   ]) {
     chunks.update({ x, z: 0 }, slice(0));
     assert.equal(plates.geometry, expected);
@@ -488,21 +488,26 @@ test('MacArthur Green and Brambleton share one download and cull their flagstone
   }
 });
 
-test('garage approach shares the block download and culls the divider separately in paint order', async t => {
+test('garage divider keeps its slope and culls independently within the street paint draw', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group(), _laid: 12 };
   const mass = new Massing(), shadows = new Shadows();
   const chunks = streetChunks(street, shadows, [], mass);
-  const ramp = 'scope-garage-ramp', divider = 'scope-garage-divider';
+  const ramp = 'scope-garage-ramp', divider = 'lane-lines';
   const layout = await chunks.prefetchId('buildings');
   assert.equal(await chunks.prefetchId('plaza-podium'), layout);
   assert.equal(await chunks.prefetchId(ramp), layout);
-  assert.equal(await chunks.prefetchId(divider), layout);
+  assert.equal(await chunks.prefetchId(divider), await chunks.prefetchId('street-asphalt'));
   const { slab, paint } = layout.hallApproach(plan.roads, boulevards(plan, PLAZA),
     new Flat(), new Flat(), mass, shadows, new Flat());
   assert.equal(street.group.children.length, 0);
   const { group: concrete } = await chunks.preloadId(ramp, slab);
-  const { group: stripe } = await chunks.preloadId(divider, paint);
+  // These short, parallel markings fit one proximity run but have no common corners.
+  const avenues = {
+    yellow: new Flat().ribbon([[0, 2], [1, 2]], .1, false),
+    white: new Flat().ribbon([[0, 3], [1, 3]], .1, false),
+  };
+  const { group: stripe } = await chunks.preloadId(divider, { ramp: paint, avenues });
   assert.equal((await chunks.preloadId(ramp)).group, concrete);
   assert.equal(street._laid, 14);
   assert.equal(concrete.renderOrder, -77);
@@ -516,9 +521,12 @@ test('garage approach shares the block download and culls the divider separately
   }
   const expanded = stripe.geometry.toNonIndexed();
   assert.ok(stripe.geometry.attributes.position.count < expanded.attributes.position.count);
-  for (const [name, attr] of Object.entries(paint.geometry().attributes)) {
+  const combined = Flat.join(paint, Flat.join(avenues.yellow, avenues.white));
+  for (const [name, attr] of Object.entries(combined.geometry().attributes)) {
     assert.deepEqual(expanded.attributes[name].array, attr.array, name);
   }
+  const dividerColor = new Float32Array(yellow().color.toArray());
+  assert.ok(expanded.attributes.color.array.subarray(0, paint.at.length).every((c, i) => c === dividerColor[i % 3]));
   const position = { x: 80, z: 15 };
   const portal = new Box3(new Vector3(36, -4, 4), new Vector3(50, 0, 30));
   const drive = new Box3(new Vector3(80, -4, 4), new Vector3(90, 0, 30));
@@ -531,9 +539,35 @@ test('garage approach shares the block download and culls the divider separately
   chunks.update(position, chunks.chunks.get(ramp).box);
   assert.equal(concrete.geometry.drawRange.count, slab.at.length / 3);
   assert.equal(stripe.geometry.drawRange.count, paint.at.length / 3);
+  const road = new Box3(new Vector3(-20, -2, 0), new Vector3(10, 0, 5));
+  chunks.update(position, road);
+  assert.ok(!concrete.visible && stripe.visible);
+  assert.equal(stripe.geometry.drawRange.count, (avenues.yellow.at.length + avenues.white.at.length) / 3);
+  const xyz = stripe.geometry.toNonIndexed().attributes.position.array;
+  assert.deepEqual(xyz.subarray(0, stripe.geometry.drawRange.count * 3),
+    expanded.attributes.position.array.subarray(paint.at.length));
+  road.min.z = 2.5;
+  chunks.update(position, road);
+  assert.equal(stripe.geometry.drawRange.count, avenues.white.at.length / 3);
+  const visible = stripe.geometry.toNonIndexed().attributes.position.array;
+  assert.deepEqual(visible.subarray(0, avenues.white.at.length), avenues.white.geometry().attributes.position.array);
+
   // Keep the sloping surface within one return band at the test heights.
-  const slope = new Box3(new Vector3(80, -4, 9), new Vector3(90, 0, 18));
-  checkPavingTiers(chunks, concrete, slope, { lod: approachLOD });
+  const slope = new Box3(new Vector3(83, -4, 13), new Vector3(87, 0, 17));
+  checkPavingTiers(chunks, concrete, slope, { lod: promenadeLOD });
+  // The wider view straddles the 4 m return cut. Some pours stay at
+  // mid on approach, but the visible corners must still match exactly.
+  const wide = new Box3(new Vector3(80, -4, 9), new Vector3(90, 0, 18));
+  const { index, attributes, drawRange } = concrete.geometry;
+  const cornersAt = height => {
+    chunks.update({ x: 85, y: STREET + height, z: 13.5 }, wide);
+    return index.array.slice(0, drawRange.count);
+  };
+  const near = cornersAt(0);
+  cornersAt(50);
+  const returning = cornersAt(1);
+  assert.notDeepEqual(returning, near);
+  checkPavingCorners(attributes, returning, near);
 });
 
 test('edge blocks share one roof and one masonry draw while culling each block separately', async t => {
@@ -683,7 +717,7 @@ test('east blocks and walks share the layout and keep crossing stones identical 
   east.kindred(shops, block, glass, decks, shadows);
   assert.ok(!shops.brick.empty && !glass.empty && !decks.empty);
   const layers = new Map([
-    ['lane-lines', avenues],
+    ['lane-lines', { ramp: new Flat(), avenues }],
     ['edge-walks', avenues.walks], ['crossing-bars', avenues.bars],
   ]);
   assert.equal(street.group.children.length, 0);
@@ -711,7 +745,7 @@ test('east blocks and walks share the layout and keep crossing stones identical 
     }
   }
   const { group } = await chunks.preloadId(flags, paving);
-  assert.deepEqual(chunks.chunks.get(flags).rangeLOD, approachLOD);
+  assert.deepEqual(chunks.chunks.get(flags).rangeLOD, promenadeLOD);
   assert.ok(chunks.chunks.get(flags).box.containsBox(new Box3().setFromObject(group)));
   const wood = new Box3(new Vector3(310, -2, -10), new Vector3(430, 0, 99));
   const mariner = new Box3(new Vector3(450, -2, 265), new Vector3(555, 0, 375));
@@ -726,7 +760,7 @@ test('east blocks and walks share the layout and keep crossing stones identical 
   // The camera can stay inside the citywide bounds while a visible
   // crossing passes through both thresholds in either direction.
   const crossing = new Box3(new Vector3(473, -2, 263), new Vector3(479, 0, 269));
-  checkPavingTiers(chunks, group, crossing, { reuseMid: true, lod: approachLOD });
+  checkPavingTiers(chunks, group, crossing, { reuseMid: true, lod: promenadeLOD });
   const walk = new Box3(new Vector3(488, -2, 3), new Vector3(496, 0, 11));
   checkPackedWalk(chunks, walk);
   assert.deepEqual(east.kindredFootprint(block), footprint);
@@ -1320,6 +1354,19 @@ const slabLOD = { midAt: 32, farAt: 80, includeHeight: true, hysteresis: 8, retu
 const approachLOD = { ...slabLOD, midAt: 24, farAt: 48 };
 const promenadeLOD = { ...slabLOD, midAt: 16, farAt: 32 };
 
+function checkPavingCorners(attributes, corners, expected) {
+  assert.equal(corners.length, expected.length);
+  // Computed face normals can contain either sign of zero. Match the
+  // corner search's numeric equality for every component, without rounding.
+  for (const [name, { array, itemSize }] of Object.entries(attributes)) {
+    for (const [i, corner] of corners.entries()) {
+      for (let j = 0; j < itemSize; j++) {
+        assert.ok(array[corner * itemSize + j] === array[expected[i] * itemSize + j], name);
+      }
+    }
+  }
+}
+
 // Hold the view fixed while moving through both hysteresis bands. The
 // compacted run must keep its triangles, UVs and colors in paint order.
 function checkPavingTiers(chunks, group, view, { reuseMid = false, lod = slabLOD } = {}) {
@@ -1339,16 +1386,7 @@ function checkPavingTiers(chunks, group, view, { reuseMid = false, lod = slabLOD
       continue;
     }
     tiers[tier] = corners;
-    assert.equal(corners.length, tiers[0].length);
-    // Computed face normals can contain either sign of zero. Match the
-    // corner search's numeric equality for every component, without rounding.
-    for (const [name, { array, itemSize }] of Object.entries(attributes)) {
-      for (const [i, corner] of corners.entries()) {
-        for (let j = 0; j < itemSize; j++) {
-          assert.ok(array[corner * itemSize + j] === array[tiers[0][i] * itemSize + j], name);
-        }
-      }
-    }
+    checkPavingCorners(attributes, corners, tiers[0]);
   }
   const [near, mid, far] = tiers.map(indices => new Set(indices).size);
   assert.ok(near > mid);
