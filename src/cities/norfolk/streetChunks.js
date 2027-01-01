@@ -785,8 +785,9 @@ export function streetChunks(street, shadows, benches, mass) {
     school && {
       id: 'andrews-glazing', load: loadDowntown,
       bounds: chunkBounds(-217, -176, 363, 394, STREET, 7),
-      // A view across a corner can miss entire rows between visible panes.
-      cameraOnly: true, cullRanges: 'compact', rangeSize: 2,
+      // Cull each pane separately. Its two triangles share every reusable
+      // corner at the first tier, held from 12 m out to 4 m on return.
+      cameraOnly: true, cullRanges: 'compact', rangeSize: 2, rangeLOD: rimLOD,
       build: ({ buildAndrews }, surfaces) => buildAndrews(mass, school, shadows, surfaces),
     },
     {

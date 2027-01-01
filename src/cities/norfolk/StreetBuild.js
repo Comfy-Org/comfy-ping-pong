@@ -88,11 +88,16 @@ async function assemble(street, chunks, mass, shadows, districts, haze, span) {
   await breathe();
   await installPlaza(street);
   await breathe();
-  await chunks.preloadIds(['lamps-downtown', 'railings-granby', 'railings-quay', 'railings-marine', 'railings-landing']);
+  // The lamp and railing rows contribute shade in this order before the trees.
+  await chunks.preloadLayers([
+    ['lamps-downtown'], ['railings-granby'], ['railings-quay'], ['railings-marine'], ['railings-landing'],
+  ]);
   const sites = [...layout.plan.trees, ...trees, ...(street.arena?.trees ?? []), ...(street.gardens?.trees ?? [])];
-  await chunks.preloadLayers(roads.treeLayers(sites, street.podium?.groundAt, shadows));
+  await chunks.preloadLayers([
+    ...roads.treeLayers(sites, street.podium?.groundAt, shadows),
+    ['contact-shade'],
+  ]);
   street.trees = chunks.get('trees-downtown');
-  await chunks.preloadId('contact-shade');
   await breathe();
   collectWalls(street, districts);
   street._nearby = cameraWalls(street.colliders, street.camBlocks, { cell: 24, reach: 18, margin: 4 });
