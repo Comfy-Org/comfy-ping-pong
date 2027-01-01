@@ -181,9 +181,15 @@ test('Granby fittings cull independently and retain hysteresis through their las
   const near = posts.geometry, mid = levelsThrough(near, 1)[1];
   const slice = z => new Box3(new Vector3(-183, -2, z - 2), new Vector3(-156, 0, z + 2));
   const at = distance => ({ x: -166 + distance, z: 74 });
-  for (const [distance, expected] of [[0, near], [42, near], [46, mid], [22, mid], [18, near]]) {
+  for (const [distance, expected] of [[0, near], [23, near], [26, mid], [6, mid], [3, near]]) {
     chunks.update(at(distance), slice(74));
     assert.equal(posts.geometry, expected);
+  }
+  const [full, rim, far] = levelsThrough(grates.geometry, 2);
+  for (const [distance, expected] of [[0, full], [26, rim], [39, rim], [43, far], [22, far], [18, rim], [3, full]]) {
+    chunks.update({ x: -162 + distance, z: 84 }, slice(84));
+    assert.equal(grates.count, 1);
+    assert.ok(grates.geometry === expected, `Granby grate tier at ${distance} m`);
   }
   chunks.update(at(0), slice(398), slice(686));
   assert.equal(posts.visible, false);
@@ -252,7 +258,7 @@ test('Freemason paving shares the sidewalk download and compacts each surface in
     ['brick-crossings', -490, 366, false], ['freemason-setts', -502, 306, true],
   ]) {
     const view = new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
-    checkPavingTiers(chunks, chunks.get(id).group, view, { reuseMid });
+    checkPavingTiers(chunks, chunks.get(id).group, view, { reuseMid, lod: slabLOD });
   }
   // A shadow-only view must not keep any of this paving in the camera pass.
   chunks.update(position, new Box3(new Vector3(400, -2, 0), new Vector3(410, 0, 10)), all);
@@ -699,18 +705,26 @@ test('street planting packs different-sized crowns once for both passes and stay
   assert.deepEqual(index.array, original);
   assert.equal(geometry.index, index);
 
-  // At low quality the camera is the only pass. Trim the ends of one draw.
+  // With shadows off, skip the intervening row without rewriting the index.
   const setting = quality.setting;
   t.after(() => { quality.setting = setting; });
   quality.setting = 'low';
   const low = streetChunks({ group: new Group() }, new Shadows(), [], new Massing());
   const { group: row } = await low.preloadId(id, shrubs);
-  isolateChunk(low, id);
+  assert.ok(isolateChunk(low, id).paged);
+  const pages = () => row.geometry.groups.map(({ start, count }) => [start, count]);
+  const fixed = row.geometry.index;
   low.update(position, new Box3(new Vector3(-1, -2, -1), new Vector3(11, 0, 1)));
-  assert.deepEqual(row.geometry.groups, []);
+  assert.deepEqual(pages(), [[0, first], [tail, last]]);
   assert.deepEqual(row.geometry.drawRange, { start: 0, count: tail + last });
   low.update(position, slice(10));
   assert.deepEqual(row.geometry.drawRange, { start: tail, count: last });
+  assert.deepEqual(pages(), [[tail, last]]);
+  low.update(position);
+  assert.deepEqual(pages(), [[0, tail + last]]);
+  assert.equal(row.geometry.index, fixed);
+  assert.equal(fixed.version, 0);
+  assert.deepEqual(fixed.array, original);
 });
 
 test('tower glazing shares exact pane corners and skips intervening blocks in one reflection mesh', async () => {
@@ -911,7 +925,7 @@ test('Young Terrace, south walks and Boush share the street layout and tier each
   for (const [id, flat] of layers) {
     const chunk = chunks.chunks.get(id);
     assert.ok(chunk.cameraOnly && chunk.compact);
-    assert.deepEqual(chunk.rangeLOD, pavingLOD);
+    assert.deepEqual(chunk.rangeLOD, id === 'historic-walks' ? slabLOD : pavingLOD);
     await chunks.preloadId(id, flat);
   }
   const view = (x, z) => new Box3(new Vector3(x - 6, -2, z - 6), new Vector3(x + 6, 0, z + 6));
@@ -1007,7 +1021,7 @@ test('Granby shares its frontage download with the promenade and trims each bric
   assert.equal(group.renderOrder, -77);
   for (const [x, z] of [[-160, 116], [-118, 749]]) {
     const view = new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
-    checkPavingTiers(chunks, group, view);
+    checkPavingTiers(chunks, group, view, { lod: slabLOD });
     assert.equal(group.geometry.index, index);
   }
   chunks.update({ x: 0, z: 900 }, drive);
@@ -1062,7 +1076,7 @@ test('Granby and Brambleton collect frontage panels before installation and trim
   const bricks = new Parts(), granby = new Granby(mass, bricks);
   const brambleton = new Brambleton(mass, new Parts());
   for (const parts of [granby.brick, granby.formwork, granby.glass, granby.stone, granby.lamps]) {
-    for (const z of [180, 186, 300]) parts.add(new PlaneGeometry(2, 2), -170, 3, z);
+    for (const z of [180, 183, 300]) parts.add(new PlaneGeometry(2, 2), -170, 3, z);
   }
   for (const parts of [brambleton.brickwork, brambleton.shingles]) {
     for (const x of [-225, -217]) parts.add(new PlaneGeometry(2, 2), x, 4, -150);
@@ -1083,12 +1097,12 @@ test('Granby and Brambleton collect frontage panels before installation and trim
   assert.equal(glass.geometry.drawRange.count, 6);
   assert.ok(!group.children.some(mesh => mesh.material === walls.material));
   assert.equal(walls.geometry.drawRange.count, 12);
-  // The masonry still spans both bays, but the castings six metres
+  // The masonry still spans both bays, but the castings three metres
   // apart can now leave independently. Check both index windows.
   const panels = group.getObjectByName('Granby cast panels').geometry;
   const panelIndices = panels.index.array.slice();
   assert.equal(panels.drawRange.count, 6);
-  chunks.update(position, view.clone().translate(new Vector3(0, 0, 6)));
+  chunks.update(position, view.clone().translate(new Vector3(0, 0, 3)));
   assert.equal(panels.drawRange.count, 6);
   assert.deepEqual(panels.index.array.subarray(0, 6), panelIndices.subarray(6, 12));
   chunks.update(position, view, shadow);
