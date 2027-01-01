@@ -462,10 +462,10 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     if (pack) return pack.boundary(i);
     return offsets ? offsets[i] : Math.min(end, start + i * step);
   }
-  // A split paid for by one pass needn't split the other pass over
-  // a tiny hole. Bridge at most one default batch of hidden triangles.
-  function joins(last, first) {
-    return last && first !== undefined && boundary(first) - boundary(last) <= 3 * PRIMITIVES;
+  // A split in one pass needn't break a shorter span in the other.
+  // Dense pages still bridge at most one default batch.
+  function joins(last, first, gap) {
+    return last && first !== undefined && boundary(first) - boundary(last) <= (blockPages ? gap : 3 * PRIMITIVES);
   }
   function splitPages(view, shadow) {
     const draws = geometry.groups;
@@ -475,9 +475,12 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     // sides. With no per-pass hooks, only gaps in the union save work.
     const sun = watched?.sun && shadow;
     const combined = sun ? null : shadow;
-    // Depth-only triangles are cheaper than shaded ones. Require twice
-    // the skip to pay for an extra shadow draw.
-    const sunGap = sun ? 2 * pageGap : pageGap;
+    // For aligned blocks, split each pass independently. Divide the
+    // same total threshold in a 3:5 ratio, requiring a larger skip for
+    // cheaper depth draws. Dense pages retain the joint 1:2 test.
+    const separate = sun && blockPages;
+    const viewGap = separate ? 9 * pageGap / 8 : pageGap;
+    const sunGap = sun ? 3 * pageGap - viewGap : pageGap;
     let page;
     for (let i = lo, stop; i < hi; i = stop) {
       stop = blockPages
@@ -490,9 +493,10 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
       const viewLast = viewFirst < stop ? seek(stop - 1, viewFirst, -1, view, combined) + 1 : i;
       const sunLast = sunFirst < stop ? seek(stop - 1, sunFirst, -1, sun, null) + 1 : i;
       const from = boundary(first);
-      const viewSaving = viewFirst < stop && page?.viewLast ? boundary(viewFirst) - boundary(page.viewLast) - pageGap : 0;
+      const viewSaving = viewFirst < stop && page?.viewLast ? boundary(viewFirst) - boundary(page.viewLast) - viewGap : 0;
       const sunSaving = sunFirst < stop && page?.sunLast ? boundary(sunFirst) - boundary(page.sunLast) - sunGap : 0;
-      if (!page || from - boundary(page.last) >= sunGap || viewSaving + sunSaving > 0) {
+      if (!page || (separate ? viewSaving > 0 || sunSaving > 0
+        : from - boundary(page.last) >= sunGap || viewSaving + sunSaving > 0)) {
         page = pages[draws.length] ??= { materialIndex: 0 };
         page.first = first;
         page.start = from;
@@ -516,11 +520,11 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     // Keep the original page limits for other lights and camera passes.
     if (sun) for (let i = draws.length - 1; i > 0; i--) {
       const left = draws[i - 1], right = draws[i];
-      if (joins(left.viewLast, right.viewFirst)) {
+      if (joins(left.viewLast, right.viewFirst, viewGap)) {
         left.viewLast = right.viewLast;
         right.viewFirst = undefined;
       }
-      if (joins(left.sunLast, right.sunFirst)) {
+      if (joins(left.sunLast, right.sunFirst, sunGap)) {
         left.sunLast = right.sunLast;
         right.sunFirst = undefined;
       }

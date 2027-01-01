@@ -4604,6 +4604,47 @@ test('short ranges keep page probes on block boundaries after clipping the first
   assert.equal(mesh.geometry.index, geometry.index);
 });
 
+test('aligned pages split the camera and shadow independently at their own gap thresholds', () => {
+  // Each block contains 256 short ranges. A hidden stretch of
+  // 12K triangles pays for a camera split but the sun can bridge it.
+  for (const size of [45, 48, 75, 76]) {
+    const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+    const chunks = new CityChunks(scene, []);
+    const { geometry, sizes, right } = separatedWalls(size);
+    // Both passes see the same pair of faces at each end.
+    geometry.index.array.set([0, 1, 2], 3);
+    geometry.index.array.set([0, 1, 2], right);
+    const mesh = new Mesh(geometry);
+    mesh.castShadow = light.castShadow = true;
+    // Subdivide each hidden run into four smaller ranges so every
+    // block is below the split threshold on average.
+    const ranges = sizes.flatMap(n => n === 1 ? [n] : [1, 1, 1, n - 3]);
+    chunks.addStatic('walls', mesh, { cullRanges: 'paged', rangeSize: ranges });
+    camera.position.z = 5;
+    camera.updateMatrixWorld();
+    aimSun(light, 0);
+    const stop = chunks.watch(scene, camera, light);
+    const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true } };
+    scene.onBeforeRender(renderer, scene, camera);
+    const g = mesh.geometry;
+    const spans = shadow => g.groups.flatMap(group => {
+      const union = { ...group }, window = { ...g.drawRange };
+      const args = shadow ? [renderer, mesh, camera, light.shadow.camera] : [renderer, scene, camera];
+      mesh[shadow ? 'onBeforeShadow' : 'onBeforeRender'](...args, g, null, group);
+      const { start, count } = g.drawRange;
+      mesh[shadow ? 'onAfterShadow' : 'onAfterRender'](...args, g, null, group);
+      assert.deepEqual(group, union);
+      assert.deepEqual(g.drawRange, window);
+      return count ? [[start, count]] : [];
+    });
+    const split = [[0, 6], [right, 6]], full = [[0, right + 6]];
+    assert.deepEqual(spans(true), size > 75 ? split : full);
+    assert.deepEqual(spans(false), size > 45 ? split : full);
+    assert.equal(g.index, geometry.index);
+    stop();
+  }
+});
+
 test('a gap worth one draw stays joined when splitting also costs a second sun draw', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);
