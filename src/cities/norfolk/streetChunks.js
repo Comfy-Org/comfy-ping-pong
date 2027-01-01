@@ -18,42 +18,11 @@ import {
 } from './materials.js';
 import { building, plan, PLAZA, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
 
-// Count camera height so an aerial view can reuse vertices even on props
-// directly below it. Hold each tier for 12 m on either side of a cut.
-const midLOD = { midAt: 80, includeHeight: true, hysteresis: 12, returnHysteresis: 12 };
-export const propLOD = { instanceLOD: { ...midLOD, farAt: 220 } };
-
-// These opaque fittings can share a buffer between the sun and camera
-// while leaving offscreen casters out of the camera draw.
-export const streetProps = { ...propLOD, cullInstances: 'perPass' };
-
-// Hold the wider vertex reuse through small zoom reversals. It changes
-// only the index buffer, so keeping it down to 296 m loses no detail.
-export const avenueProps = {
-  ...streetProps,
-  instanceLOD: { ...propLOD.instanceLOD, distantAt: 320, distantReturnHysteresis: 24 },
-};
-
-function filteredProps(props, filter, tiers) {
-  return { ...props, instanceLOD: { ...props.instanceLOD, ...tiers, filter } };
-}
-
-// Turned metal profiles lose only collapsed faces at mid. Keep the
-// original index up close and hold the compact one down to 20 m on return.
-const castingLOD = { ...midLOD, midAt: 32, farAt: midLOD.midAt };
-// The station and park repeat dense castings along long runs. Reuse
-// corners sooner and cull shadow casters against the light independently.
-const castingRows = {
-  cullInstances: 'separate',
-  instanceLOD: { ...castingLOD, distantAt: 160, distantReturnHysteresis: 24 },
-};
-
 // The opal globes already share all reusable corners. Only the brass
 // bands gain vertex reuse beyond the iron standards' mid tier.
 const lampHardware = mesh => mesh.material === lampIron() ? 'mid' : mesh.material !== lampGlass();
-// Sidewalk fittings share the closer casting thresholds. Individual castings
-// can stop searching once no further corners can be reused.
-export const sidewalkProps = filteredProps(castingRows, mesh => mesh.userData.lodLimit ?? true);
+// Each casting can stop at its last useful tier, including on the railings.
+const castingLimit = mesh => mesh.userData.lodLimit ?? true;
 
 // Turned rails and well rims keep their compact index from 12 m out to 4 m on return.
 const rimLOD = { midAt: 8, hysteresis: 4, returnHysteresis: 4, includeHeight: true };
@@ -102,7 +71,7 @@ const walkLOD = { ...rimLOD, farAt: rimLOD.midAt };
 // down to 24 m on approach, respecting each casting's reuse limit.
 const lowHardware = { ...rimLOD, farAt: 16 };
 const lowTiers = { ...lowHardware, distantAt: 32, distantReturnHysteresis: 8 };
-const lowFittings = filteredProps(streetRows, sidewalkProps.instanceLOD.filter, lowTiers);
+const lowFittings = { ...streetRows, instanceLOD: { ...lowTiers, filter: castingLimit } };
 // Measure to the closest visible crown, including its height. Share the
 // islands' 12/20/36 m outward and 24/12/4 m return cuts. Indexed trunks
 // and shoots skip remapping unless the builder requests a specific tier.
@@ -258,7 +227,7 @@ export function streetChunks(street, shadows, benches, mass) {
     bounds: { minX, maxX, minZ, maxZ, minY: -2, maxY: 0 },
     ...streetRows,
     // Only the turned profiles have collapsed ends.
-    instanceLOD: { ...rimLOD, filter: sidewalkProps.instanceLOD.filter },
+    instanceLOD: { ...rimLOD, filter: castingLimit },
     build: ({ railingSections }) => {
       buildRails ??= railingSections(shadows, street.colliders);
       return buildRails(section);
@@ -398,11 +367,11 @@ export function streetChunks(street, shadows, benches, mass) {
         roadCount: (kerbs.at.length + roadway.at.length) / 3,
       }),
     },
-    // Scored slabs span a junction. Start reusing adjacent corners at
-    // 18 m and widen the search at 28 m. Release at 20/10 m on approach.
+    // Use a single wide remap like the garden walks. The longer junction
+    // cuts keep their 18 m outward and 10 m return boundaries.
     roadLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
       chunkBounds(-598, 593, -618, 1082, STREET - 0.01),
-      { rangeSize: meshTriangleRanges(12, 48), rangeLOD: { ...rimLOD, midAt: 14, farAt: 24 } }),
+      { rangeSize: meshTriangleRanges(12, 48), rangeLOD: { ...rimLOD, midAt: 14, farAt: 14 } }),
     // A rail groove can pass through several junctions. Clip each face
     // independently, including the folded divider and boarding paint.
     {
@@ -699,8 +668,7 @@ export function streetChunks(street, shadows, benches, mass) {
       bounds: chunkBounds(-440, -70, 930, 1080, -2, 4),
       // Only the pendants benefit from remapping. Seats and globes
       // already share all reusable vertices at every distance.
-      ...filteredProps(castingRows, mesh => mesh === parkHardware, lowTiers),
-      load: loadRoads,
+      ...streetRows, instanceLOD: { ...lowTiers, filter: mesh => mesh === parkHardware },
       build: ({ parkFurniture, waterfront }) => {
         const site = parkSite();
         parkHardware = parkFurniture(site, waterfront);
