@@ -4,6 +4,8 @@ import { rejectingPlane, runBounds } from './RunBounds.js';
 import { staticInstances } from './StaticInstances.js';
 import { batchSizes, checkRangeSize, installedRanges, staticRange } from './StaticRange.js';
 
+const validDistance = value => Number.isFinite(value) && value >= 0;
+
 /** Min/max pairs in street-plan order. Omit heights to inherit the layer elevation. */
 export function chunkBounds(minX, maxX, minZ, maxZ, minY, maxY) {
   const bounds = { minX, maxX, minZ, maxZ };
@@ -170,12 +172,12 @@ export class StagedCityChunks {
     const compact = cullRanges === 'compact' || cullRanges === 'compactUnion';
     if (!id || this.chunks.has(id) || ![minX, maxX, minZ, maxZ].every(Number.isFinite) ||
         minX > maxX || minZ > maxZ || (height && !(minY <= maxY)) || (cullRanges === 'compact' && !cameraOnly) ||
-        (typeof rangePadding !== 'function' && (!Number.isFinite(rangePadding) || rangePadding < 0)) ||
-        !Number.isFinite(returnHysteresis) || returnHysteresis < 0 || returnHysteresis > Math.min(midAt, farAt) ||
+        (typeof rangePadding !== 'function' && !validDistance(rangePadding)) ||
+        !validDistance(returnHysteresis) || returnHysteresis > Math.min(midAt, farAt) ||
         !validDistantReturn({ distantAt, farAt, returnHysteresis, distantReturnHysteresis }) ||
         ![loadWithin, visibleWithin, midAt, farAt, hysteresis].every(n => n >= 0) ||
         (midAt !== Infinity && midAt > farAt) ||
-        (distantAt !== undefined && (!Number.isFinite(distantAt) || !Number.isFinite(farAt) || distantAt < farAt))) {
+        (distantAt !== undefined && (!validDistance(distantAt) || !validDistance(farAt) || distantAt < farAt))) {
       throw new Error(`Invalid city chunk: ${id}`);
     }
     if (typeof rangeSize !== 'function') checkRangeSize(rangeSize);
@@ -183,7 +185,7 @@ export class StagedCityChunks {
       rangeLOD = { hysteresis, returnHysteresis, ...rangeLOD };
       const { midAt, farAt, hysteresis: outward, returnHysteresis: inward } = rangeLOD;
       if (!compact || rangeLOD.distantAt !== undefined ||
-          ![midAt, farAt, outward, inward].every(n => Number.isFinite(n) && n >= 0) ||
+          ![midAt, farAt, outward, inward].every(validDistance) ||
           midAt > farAt || inward > midAt) throw new Error(`Invalid range LOD: ${id}`);
     }
     if (instanceLOD) {
@@ -192,8 +194,8 @@ export class StagedCityChunks {
       const { midAt, farAt, distantAt = farAt, returnHysteresis = 0 } = instanceLOD;
       const hasFar = 'farAt' in instanceLOD || distantAt !== undefined;
       if ((instanceLOD.filter !== undefined && typeof instanceLOD.filter !== 'function') ||
-          ![midAt, instanceLOD.hysteresis, returnHysteresis].every(n => Number.isFinite(n) && n >= 0) ||
-          (hasFar && (!Number.isFinite(farAt) || !Number.isFinite(distantAt) || midAt > farAt || farAt > distantAt)) ||
+          ![midAt, instanceLOD.hysteresis, returnHysteresis].every(validDistance) ||
+          (hasFar && (!validDistance(farAt) || !validDistance(distantAt) || midAt > farAt || farAt > distantAt)) ||
           returnHysteresis > midAt || !validDistantReturn(instanceLOD)) {
         throw new Error(`Invalid instance LOD: ${id}`);
       }
@@ -229,9 +231,7 @@ export class StagedCityChunks {
     if (xyz.length % 9 || xyz === overlap || xyz === clear) throw new Error('Invalid ground triangles');
     const tests = obstacles.map(id => {
       if (Array.isArray(id) || ArrayBuffer.isView(id)) return groundFootprint(id);
-      const c = this.chunks.get(id);
-      if (!c) throw new Error(`Unknown city chunk: ${id}`);
-      const b = c.bounds;
+      const b = this._requireChunk(id).bounds;
       return box => box.max.x >= b.minX && box.min.x <= b.maxX && box.max.z >= b.minZ && box.min.z <= b.maxZ;
     });
     const box = new Box3(), point = new Vector3();
@@ -241,6 +241,12 @@ export class StagedCityChunks {
       const out = hit ? overlap : clear;
       for (let j = i; j < i + 9; j++) out.push(xyz[j]);
     }
+  }
+
+  _requireChunk(id) {
+    const c = this.chunks.get(id);
+    if (!c) throw new Error(`Unknown city chunk: ${id}`);
+    return c;
   }
 
   get(id) {
@@ -270,8 +276,7 @@ export class StagedCityChunks {
    * installed chunk retains only the build result, available through get().
    */
   async prefetchId(id) {
-    const c = this.chunks.get(id);
-    if (!c) throw new Error(`Unknown city chunk: ${id}`);
+    const c = this._requireChunk(id);
     if (c.result) throw new Error(`City chunk already installed: ${id}`);
     return request(c);
   }
@@ -288,8 +293,7 @@ export class StagedCityChunks {
    * this installation. If required, call before preload() or camera updates.
    */
   async preloadId(id, input) {
-    const c = this.chunks.get(id);
-    if (!c) throw new Error(`Unknown city chunk: ${id}`);
+    const c = this._requireChunk(id);
     if (!c.result) this._install(c, await request(c), undefined, input);
     return c.result;
   }
@@ -307,8 +311,7 @@ export class StagedCityChunks {
   async preloadLayers(layers) {
     const wanted = [], inputs = [];
     for (const [id, input] of layers) {
-      const c = this.chunks.get(id);
-      if (!c) throw new Error(`Unknown city chunk: ${id}`);
+      const c = this._requireChunk(id);
       if (!c.result) {
         wanted.push(c);
         inputs.push(input);
@@ -337,7 +340,7 @@ export class StagedCityChunks {
       let margin = 0;
       sizes = batchSizes([group, mid, far, distant], c.rangeFilter, mesh => {
         const value = c.rangePadding(mesh, result);
-        if (!Number.isFinite(value) || value < 0) throw new RangeError('Invalid city chunk rangePadding');
+        if (!validDistance(value)) throw new RangeError('Invalid city chunk rangePadding');
         margin = Math.max(margin, value);
         padding.set(mesh, value);
         return typeof c.rangeSize === 'function' ? c.rangeSize(mesh, result) : c.rangeSize;
