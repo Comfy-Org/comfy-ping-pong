@@ -24,6 +24,8 @@ export { arenaGardens, arenaRoad, brambletonStreet, hotelTerrace, courtDrive, ho
   pressAisle, hotelAvenue, scopeAvenue, westboundApproach, scopeDrives, stationDrive } from './BrambletonStreet.js';
 export { hotelVerge, monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 export { GREEN };
+// The base paint shares the stream map’s shoreline and market apron.
+export { outline, shore, waterfront } from './WaterfrontLayout.js';
 export { greenLampSites } from './props/LampSites.js';
 export { garageLane, greenCrossing, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
 export { boulevards } from './Boulevards.js';
