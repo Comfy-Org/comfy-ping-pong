@@ -734,9 +734,14 @@ test('east blocks and walks share the layout and keep crossing stones identical 
   const shops = new Granby(mass, new Parts()), glass = new Massing(), decks = new Parts();
   east.kindred(shops, block, glass, decks, shadows);
   assert.ok(!shops.brick.empty && !glass.empty && !decks.empty);
+  const under = new Flat(), beds = new Flat();
+  chunks.partitionGround(avenues.crossingBed.at, ['freemason-setts', 'brick-crossings', 'freemason-trim'],
+    under.at, beds.at);
+  assert.ok(!beds.empty && !under.empty);
+  const crossings = Flat.join(beds, avenues.bars);
   const layers = new Map([
     ['lane-lines', { ramp: new Flat(), avenues }],
-    ['edge-walks', avenues.walks], ['crossing-bars', avenues.bars],
+    ['edge-walks', avenues.walks], ['crossing-bars', { beds, bars: avenues.bars }],
   ]);
   assert.equal(street.group.children.length, 0);
   for (const id of chunks.chunks.keys()) if (id !== flags && !layers.has(id)) chunks.chunks.delete(id);
@@ -749,17 +754,19 @@ test('east blocks and walks share the layout and keep crossing stones identical 
     const painted = group.geometry;
     assert.ok(painted.attributes.position.count < painted.index.count, id);
     const expanded = painted.toNonIndexed();
-    const flat = id === 'lane-lines' ? Flat.join(avenues.yellow, avenues.white) : input;
+    const flat = id === 'lane-lines' ? Flat.join(avenues.yellow, avenues.white) :
+      id === 'crossing-bars' ? crossings : input;
     for (const [name, attr] of Object.entries(flat.geometry(id === 'edge-walks' ? 2.25 : 1).attributes)) {
       assert.deepEqual(expanded.attributes[name].array, attr.array, id + ' ' + name);
     }
-    if (id === 'lane-lines') {
+    if (id === 'lane-lines' || id === 'crossing-bars') {
       assert.equal(group.material.vertexColors, true);
       const colors = expanded.attributes.color.array;
-      const divider = new Float32Array(yellow().color.toArray());
+      const [base, layer] = id === 'lane-lines' ? [yellow(), avenues.yellow] : [asphalt(), beds];
+      const divider = new Float32Array(base.color.toArray());
       const line = new Float32Array(paint().color.toArray());
       assert.equal(colors.length, flat.at.length);
-      assert.ok(colors.every((value, i) => value === (i < avenues.yellow.at.length ? divider : line)[i % 3]));
+      assert.ok(colors.every((value, i) => value === (i < layer.at.length ? divider : line)[i % 3]));
     }
   }
   const { group } = await chunks.preloadId(flags, paving);
@@ -767,7 +774,7 @@ test('east blocks and walks share the layout and keep crossing stones identical 
   assert.ok(chunks.chunks.get(flags).box.containsBox(new Box3().setFromObject(group)));
   const wood = new Box3(new Vector3(310, -2, -10), new Vector3(430, 0, 99));
   const mariner = new Box3(new Vector3(450, -2, 265), new Vector3(555, 0, 375));
-  checkMappedFaces(chunks, 'crossing-bars', avenues.bars, wood);
+  checkMappedFaces(chunks, 'crossing-bars', crossings, wood);
   chunks.update({ x: 380, z: 0 }, wood, mariner);
   assert.ok(!group.visible);
   for (const id of layers.keys()) {
@@ -1101,8 +1108,7 @@ test('Young Terrace, south walks and Boush share the street layout and tier each
   for (const [id, flat] of layers) {
     const chunk = chunks.chunks.get(id);
     assert.ok(chunk.cameraOnly && chunk.compact);
-    if (id === 'shop-aprons') assert.deepEqual(chunk.rangeLOD, approachLOD);
-    else if (id === 'historic-walks') assert.deepEqual(chunk.rangeLOD, promenadeLOD);
+    if (id === 'historic-walks') assert.deepEqual(chunk.rangeLOD, promenadeLOD);
     else assert.equal(chunk.rangeLOD, undefined);
     await chunks.preloadId(id, flat);
   }
@@ -1110,7 +1116,8 @@ test('Young Terrace, south walks and Boush share the street layout and tier each
   for (const corner of [view(198, -375), view(100, -538), view(-318, 560)]) {
     checkPackedWalk(chunks, corner);
   }
-  checkPavingTiers(chunks, chunks.get('shop-aprons').group, view(198, -375), { lod: approachLOD, reuseMid: true });
+  chunks.update({ x: 0, z: 0 });
+  checkMappedFaces(chunks, 'shop-aprons', avenues.brick, view(198, -375), 1.92);
   chunks.update({ x: 0, z: 0 });
   checkMappedFaces(chunks, 'walk-verges', avenues.grass, view(224, -410));
   chunks.update({ x: 0, z: 0 });
@@ -1731,7 +1738,8 @@ test('Saint Pauls bench bays build once with the paving and keep indexed brass t
   brass.getMatrixAt(0, matrix);
   const { x, z } = new Vector3().setFromMatrixPosition(matrix);
   const view = new Box3(new Vector3(x - 2, -2, z - 2), new Vector3(x + 2, 0, z + 2));
-  for (const [offset, expected] of [[0, near], [42, far], [87, far], [90, distant], [58, distant], [55, far], [21, far], [18, near]]) {
+  for (const [offset, expected] of [[0, near], [19, near], [22, far], [35, far], [38, distant],
+    [26, distant], [23, far], [14, far], [11, near]]) {
     chunks.update({ x: x + offset, z }, view);
     assert.equal(brass.count, 1);
     assert.ok(brass.geometry === expected, `brass tier at ${offset} m`);

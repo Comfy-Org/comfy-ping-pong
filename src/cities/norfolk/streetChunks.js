@@ -308,13 +308,9 @@ export function streetChunks(street, shadows, benches, mass) {
   // Each visible run switches out at 40/88 m and back at 20/68 m.
   // Only the index changes on these layers.
   const rangeLOD = { midAt: 32, farAt: 80, includeHeight: true, hysteresis: 8, returnHysteresis: 12 };
-  // Separate nearby shop aprons and track paving inside a short
-  // run. Share corners at 32/56 m going out and release at 36/12 m.
-  const approachRanges = { rangeLOD: { ...rangeLOD, midAt: 24, farAt: 48 }, splitDisconnected: true };
-  const brickRanges = { radius: 4, cap: 12, rangeLOD };
   // Clip separate stones within a course. Switch to wider corner reuse
   // at 24/40 m on departure and back at 20/4 m on approach.
-  const courseRanges = { ...brickRanges, rangeLOD: denseHardware, splitDisconnected: true };
+  const courseRanges = { radius: 4, cap: 12, rangeLOD: denseHardware, splitDisconnected: true };
   const roadBounds = chunkBounds(-740, 848, -1476, 1070);
   // The rails turn at the plaza and continue past both boarding zones.
   // Split each parallel strip at bends and when it restarts at the far end.
@@ -394,7 +390,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'benches-saint-pauls',
       bounds: chunkBounds(109, 132, -121, -60, STREET - 0.1, STREET + 1),
-      ...dense,
+      ...lowFittings,
       build: ({ boulevardBenches }, slabs) => boulevardBenches(plan.paths, slabs, shadows),
     },
     // Both the hall and the plaza contribute sites before installation.
@@ -431,17 +427,20 @@ export function streetChunks(street, shadows, benches, mass) {
     // across range boundaries once so tight cuts still share corners.
     roadLayer('edge-walks', 'sidewalks', sidewalk, 2.25,
       chunkBounds(-710, 767, -676, 1076), { radius: 9, cap: 36, pack: true, splitDisconnected: true }),
-    // A diagonal bar can span the whole camera view. Clip each face.
-    roadLayer('crossing-bars', 'crossings', paint, 1,
-      chunkBounds(-613, 556, -599, 1032), faceRanges),
-    // Let each shop apron choose its slab tier independently of the
-    // waterfront. Compact the visible runs in the original paint order.
+    // Paint exposed beds before the stripes. Both can span a whole
+    // view at a skew junction, so clip each triangle independently.
+    {
+      id: 'crossing-bars', load: loadRoads, bounds: chunkBounds(-613, 574, -608, 1032, STREET, STREET),
+      cameraOnly: true, cullRanges: 'compact', rangeSize: 1,
+      build: (_, { beds, bars }) => paintedGround(street, 'crossings', [beds, asphalt()], [bars, paint()]),
+    },
+    // The promenade tiers its brick courses independently of the aprons.
     roadLayer('granby-promenade', 'Waterside walk herringbone', promenadeBrick, PROMENADE_TILE,
       chunkBounds(-249, 136, 111, 985), { radius: 6, cap: 24, rangeLOD: denseHardware }),
-    // Tier disconnected shop aprons separately. Clip the long median
-    // and crossing triangles face by face, sharing corners across cuts.
+    // Pack exact corners across adjoining shop aprons, then clip
+    // individual faces just like the medians and crossing beds.
     roadLayer('shop-aprons', 'Brick walks and shop aprons', granbyPavers, 1.92,
-      chunkBounds(-583, 576, -619, 965), { ...approachRanges, radius: 6, cap: 24 }),
+      chunkBounds(-583, 576, -619, 965), faceRanges),
     roadLayer('walk-verges', 'Medians and verges', lawn, 1,
       chunkBounds(-570, 594, -612, 980), faceRanges),
     roadLayer('crossing-beds', 'Downtown crossing beds', asphalt, 1,
@@ -503,7 +502,7 @@ export function streetChunks(street, shadows, benches, mass) {
     courtLayer('scope-verge', 'Scope verge', greenTurf, 8,
       chunkBounds(-610, 616, -606, 1073), faceRanges),
     roadLayer('track-paving', 'Tide track paving', granbyPavers, 1.92, trackBounds,
-      { ...brickRanges, ...approachRanges }),
+      { ...courseRanges, rangeLOD: { ...rangeLOD, midAt: 24, farAt: 48 } }),
     roadLayer('rail-grooves', 'Tide rail grooves', asphalt, 1, trackBounds, faceRanges),
     // Install the station while the shared paving and rail beds are open.
     // Pack the repeated deck panels and guards before selecting tiers.

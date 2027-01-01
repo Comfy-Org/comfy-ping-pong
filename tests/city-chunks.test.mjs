@@ -28,6 +28,26 @@ test('street bounds inherit either omitted height from the layer', () => {
   assert.deepEqual(chunkBounds(-100, 0, -1, 1, 0, 0), { ...bounds, minY: 0, maxY: 0 });
 });
 
+test('ground partition preserves whole faces, including straddling and float32 edge contacts', () => {
+  const chunks = new StagedCityChunks(new Group(), [
+    { id: 'a', bounds: chunkBounds(0, 2, 0, 2, 20, 25) },
+    { id: 'b', bounds: chunkBounds(8, 10, 0, 2) },
+  ]);
+  const span = [-1, 0, 1, 3, 0, 1, 3, 0, 4];
+  const gap = [3, 0, 1, 4, 0, 2, 5, 0, 1];
+  const edge = [7, 0, 0, 7, 0, 2, 8 - 1e-8, 0, 1];
+  const away = [0, 0, -1, 3, 0, -1, 3, 0, -2];
+  const xyz = [...span, ...gap, ...edge, ...away];
+  const overlap = [], clear = [];
+  chunks.partitionGround(xyz, ['a', 'b'], overlap, clear);
+  assert.deepEqual(overlap, [...span, ...edge]);
+  assert.deepEqual(clear, [...gap, ...away]);
+  assert.deepEqual(xyz, [...span, ...gap, ...edge, ...away]);
+  assert.throws(() => chunks.partitionGround(gap, ['missing'], [], []), /Unknown city chunk/);
+  assert.throws(() => chunks.partitionGround([0, 1], [], [], []), /ground triangles/);
+  assert.throws(() => chunks.partitionGround(gap, [], [], gap), /ground triangles/);
+});
+
 test('distance to the box, one request, proxy until ready and no stale reveal after a cut', async () => {
   const parent = new Group();
   let finish;
