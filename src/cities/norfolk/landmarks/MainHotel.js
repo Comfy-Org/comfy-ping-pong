@@ -1,5 +1,6 @@
 // Main and Atlantic. The hotel, meeting wing and deck share party walls,
 // with the tower wings following Atlantic and Main above the podium.
+import { CubicBezierCurve, Vector2 } from 'three';
 import { ballroom, deckFacades, deckStairs, garageId, meetingFront } from './WatersideHall.js';
 import { building, plan } from '../plan.js';
 import { FRONTAGE } from '../materials.js';
@@ -12,7 +13,14 @@ import { deckRows } from '../props/Parking.js';
 const { lintel, precast, cornice, slate, bronze, recess, windows, officeGlass, sky, roofs } = FRONTAGE;
 const terrace = 13.6;
 const hotelId = 408470347, mainBays = 7, jamb = 0.72;
-const wingBays = [9, 5, 7, 5, 5, 9];
+// The two street walls each split into four bays, a recessed stack
+// and four more bays. Empty runs are the stone cheeks of the recess.
+// Read clockwise from Atlantic. Single (s) and double-height (d)
+// glazing give way to a solid blade (-) at each short end.
+const elevations = [
+  'sdds', '', 's', '', 'ddss', 's---s', 'ssddss', 'sdds', 's---s',
+  'ssdd', '', 's', '', 'sdds',
+];
 
 function volume(mass, ring, base, top, tone, decks) {
   mass.block(ring, { base, top, tone, roof: roofs[1], edges: false, soffit: base > 0 });
@@ -22,32 +30,30 @@ function volume(mass, ring, base, top, tone, decks) {
 // The two street elevations mirror one another at the corner.
 // Pairs of two-storey lights alternate with shorter punched windows.
 // Keep the broad end panels solid, with one narrow light at each edge.
-function shaft(glass, formwork, f, shoulder, bays, end, reverse) {
+function shaft(glass, formwork, f, shoulder, run) {
   const { length: w, point, band, panel } = f;
   const floors = 17, rise = (shoulder - terrace) / floors;
-  const step = (w - 1.12) / bays;
-  const stone = (l, r, depth) => {
+  const end = run.includes('-');
+  const step = (w - 1.12) / run.length;
+  const stone = (l, r) => {
+    const depth = 0.52;
     if (end && l === 0) l -= 0.52;
     if (end && r === w) r += 0.52;
     band(l, r, terrace, shoulder, depth, lintel);
     brickFace(formwork, point(l, depth), point(r, depth), shoulder, FRONTAGE.exchangeStone,
       terrace, { scale: 1.68, offset: l });
-    for (let i = 1; i < floors; i++) {
-      const y = terrace + i * rise;
-      panel(l, r, y - 0.082, y, roofs[1], depth + 0.046, precast);
+    for (let i = 1; i < floors * 2; i++) {
+      const y = terrace + i * rise / 2;
+      panel(l, r, y - 0.068, y, slate, depth + 0.043, cornice);
     }
   };
   let pier = 0;
-  for (let j = 0; j < bays; j++) {
-    if (end && j > 0 && j < bays - 1) continue;
-    const fromCorner = reverse ? bays - 1 - j : j;
-    const paired = !end && (fromCorner % 4 === 1 || fromCorner % 4 === 2);
-    const half = step * (paired ? 0.344 : 0.298);
+  for (let j = 0; j < run.length; j++) {
+    if (run[j] === '-') continue;
+    const paired = run[j] === 'd';
+    const half = step * (paired ? 0.36 : 0.312);
     const x = 0.56 + (j + 0.5) * step, a = x - half, b = x + half;
-    // Pull the middle joint back between the two projecting wings.
-    const joint = bays === 9 && j === (reverse ? 5 : 4);
-    const depth = end && j ? 0.6 : joint ? 0.19 : 0.52;
-    stone(pier, a, depth);
+    stone(pier, a);
     pier = b;
     panel(a, b, terrace, shoulder, slate, 0.03);
     for (let i = 0; i < floors; i++) {
@@ -56,33 +62,44 @@ function shaft(glass, formwork, f, shoulder, bays, end, reverse) {
       const sill = y + (doubled ? (i % 2 ? 0.49 : 0.07) : 1.07);
       const head = y + rise - (doubled && i % 2 ? 0.06 : 0.33);
       glass.panel(point(a + 0.06), point(b - 0.06), sill, head,
-        windows[2], 0.072, paired ? sky : officeGlass[(i + j) % 4]);
+        officeGlass[j % 4], 0.072, paired ? sky : windows[3]);
       if (!doubled || i % 2) {
-        band(a, b, y - (i ? 0.31 : 0), sill, 0.49, precast);
-        panel(a, b, sill - 0.13, sill, lintel, 0.53);
+        const out = paired ? 0.61 : 0.42;
+        band(a, b, y - (i ? 0.33 : 0), sill, out, precast);
+        panel(a, b, sill - 0.16, sill, lintel, out + 0.024);
+        if (i) panel(a, b, y - 0.068, y, slate, out + 0.027, cornice);
       }
-      panel(a, b, head - 0.57, head - 0.51, slate, 0.12);
+      if (doubled && i % 2) panel(a, b, head - 0.19, head + 0.13, slate, 0.12, windows[1]);
     }
     panel(x - 0.046, x + 0.046, terrace, shoulder, recess, 0.16);
   }
-  stone(pier, w, 0.52);
-  band(-0.37, w + 0.37, shoulder - 0.33, shoulder, 0.71, lintel);
+  stone(pier, w);
+  band(0, w, shoulder - 0.33, shoulder, 0.58, lintel);
 }
 
 // The centre of each short end steps out past the two narrow window
 // stacks and finishes above the attic. Continue the stone courses
 // around the exposed returns, including the step over the roof.
 function endBay(mass, formwork, f, shoulder, attic) {
-  const x = f.length / 2, half = 4.18, depth = 1.72;
-  const blade = d => f.rect(x - half - d, x + half + d, depth + d, -1.54 - d);
+  const x = f.length / 2, half = 4.74, depth = 1.72;
+  // Splay the outside arrises back towards the flanking window slots.
+  const blade = d => {
+    const edge = half + d, flat = edge - 0.58, out = depth + d;
+    return [[-flat, out], [flat, out], [edge, out - 0.58], [edge, -1.54 - d],
+      [-edge, -1.54 - d], [-edge, out - 0.58]].map(([u, v]) => f.point(x + u, v));
+  };
   const head = attic + 1.06;
-  volume(mass, blade(0), terrace, head, lintel);
+  volume(mass, blade(0), terrace, head, cornice);
+  const pitch = (shoulder - terrace) / 34;
   around(mass, blade(0), ({ length, point, panel }, i) => {
-    const low = i === 2 ? attic : terrace;
-    brickFace(formwork, point(0), point(length), head, FRONTAGE.exchangeStone, low, { scale: 1.68 });
-    const pitch = (shoulder - terrace) / 34;
-    for (let y = terrace + pitch; y < head; y += pitch) {
-      if (y > low) panel(0, length, y - 0.094, y, slate, 0.057, cornice);
+    // Break the broad stone skin at the actual bed joints, exposing
+    // the darker backing through each cut, even at a grazing angle.
+    const low = i === 3 ? attic : terrace;
+    for (let y = terrace; y < head; y += pitch) {
+      const base = Math.max(low, y), top = Math.min(head, y + pitch - 0.085);
+      if (base >= top) continue;
+      brickFace(formwork, point(0), point(length), top, FRONTAGE.exchangeStone,
+        base, { scale: 1.68, rise: base - terrace });
     }
     if (!i) {
       for (const u of [length / 3, 2 * length / 3]) panel(u - 0.026, u + 0.026, low, head, roofs[1], 0.064);
@@ -111,16 +128,16 @@ function atticWall(mass, glass, formwork, decks, ring, roof, head) {
   volume(mass, ring, roof, head, precast, decks);
   around(mass, ring, (f, i) => {
     const { point, band, length: w } = f;
-    const end = i === 1 || i === 4;
-    const count = wingBays[i], pitch = (w - 1.12) / count;
+    const run = elevations[i], end = run.includes('-');
+    const pitch = run ? (w - 1.12) / run.length : 0;
     const pier = (l, r) => {
       band(l, r, roof, head - 0.49, 0.31, lintel);
       brickFace(formwork, point(l, 0.31), point(r, 0.31), head - 0.49, FRONTAGE.exchangeStone,
         roof, { scale: 1.68, offset: l });
     };
     let left = end ? -0.31 : 0;
-    for (let j = 0; j < count; j++) {
-      if (end && j !== 0 && j !== count - 1) continue;
+    for (let j = 0; j < run.length; j++) {
+      if (run[j] === '-') continue;
       const x = 0.56 + (j + 0.5) * pitch, half = pitch * 0.31;
       pier(left, x - half);
       lights(glass, f, x - half, x + half, roof + 0.22, head - 0.49, 2, slate, j);
@@ -128,20 +145,30 @@ function atticWall(mass, glass, formwork, decks, ring, roof, head) {
     }
     pier(left, end ? w + 0.31 : w);
     band(-0.34, w + 0.34, head - 0.49, head, 0.34, lintel, -0.24);
-    band(0, w, head, head + 0.31, 0.09, precast, -0.26);
+    // The higher parapet wraps the corner below the two crown faces.
+    const cap = head + (i === 0 || i === ring.length - 1 ? 1.02 : 0.31);
+    band(-0.09, w + 0.09, head, cap, 0.09, precast, -0.26);
+    band(-0.17, w + 0.17, cap, cap + 0.13, 0.17, lintel, -0.32);
   });
 }
 
 function tower(mass, glass, decks, formwork, { point }, top) {
   const shoulder = top - 12.84, roof = shoulder + 0.62, attic = roof + 3.04;
-  const wings = d => [[1 - d, 1 - d], [45 + d, 1 - d], [45 + d, 18.7 + d],
-    [18.6 + d, 18.7 + d], [18.6 + d, 36 + d], [1 - d, 36 + d]].map(([s, v]) => point(s, -v));
+  // Carry each inset through the slab, belt courses and roof. Offset
+  // both sides at the inside mitres so the cornice turns into the slot.
+  const wings = d => [
+    [1 - d, 1 - d], [20.2 + d, 1 - d], [20.2 + d, 2.62 - d],
+    [24.5 - d, 2.62 - d], [24.5 - d, 1.46 - d], [45 + d, 1.46 - d],
+    [45 + d, 18.7 + d], [18.6 + d, 18.7 + d], [18.6 + d, 36 + d],
+    [1.46 - d, 36 + d], [1.46 - d, 20.5 - d], [2.62 - d, 20.5 - d],
+    [2.62 - d, 16.8 + d], [1 - d, 16.8 + d],
+  ].map(([s, v]) => point(s, -v));
   const slab = wings(0);
   volume(mass, slab, terrace, shoulder, precast);
   around(mass, slab, (f, i) => {
-    const end = i === 1 || i === 4;
-    shaft(glass, formwork, f, shoulder, wingBays[i], end, i === 5);
-    if (end) endBay(mass, formwork, f, shoulder, attic);
+    const run = elevations[i];
+    if (run) shaft(glass, formwork, f, shoulder, run);
+    if (run.includes('-')) endBay(mass, formwork, f, shoulder, attic);
   });
   volume(mass, wings(0.65), shoulder, shoulder + 0.4, cornice);
   volume(mass, wings(0.74), shoulder + 0.4, roof, lintel);
@@ -157,8 +184,11 @@ function tower(mass, glass, decks, formwork, { point }, top) {
   around(mass, house, (f, i) => {
     const { length: w, panel, band, point } = f;
     const broad = w > 5, river = i === 5 || i === 8;
-    const slots = broad ? (river ? [] : [w * 0.27, w * 0.73]) : [w / 2];
-    const half = broad ? 1.65 : 0.68, sill = attic + 0.34, head = top - 4.06;
+    // Wide paired lights over the intersection, narrow vertical slots
+    // either side of the re-entrant corner towards the river.
+    const paired = broad && !river;
+    const slots = paired ? [w * 0.27, w * 0.73] : [river ? (i === 5 ? w - 2 : 2) : w / 2];
+    const half = paired ? 1.92 : 0.68, sill = attic + 0.58, head = top - 3.36;
     const stone = (l, r, y, h) => {
       if (broad && !l) l -= 0.36;
       if (broad && r === w) r += 0.36;
@@ -169,7 +199,8 @@ function tower(mass, glass, decks, formwork, { point }, top) {
     let left = 0;
     for (const x of slots) {
       stone(left, x - half, attic, head);
-      lights(glass, f, x - half, x + half, sill, head, broad ? 3 : 1, slate, i);
+      lights(glass, f, x - half, x + half, sill, head, paired ? 4 : 1, slate, i);
+      if (paired) band(x - 0.1, x + 0.1, sill, head, 0.25, slate);
       band(x - half, x + half, attic, sill, 0.48, cornice);
       band(x - half, x + half, sill + 2.06, sill + 2.22, 0.17, bronze);
       left = x + half;
@@ -188,7 +219,13 @@ function tower(mass, glass, decks, formwork, { point }, top) {
   });
   volume(mass, crown(0.48), spring, spring + 0.29, cornice);
   mass.loft(crown(0.48), crown(0.89), spring + 0.29, top - 0.25, lintel);
-  volume(mass, crown(0.94), top - 0.25, top, lintel, decks);
+  // Leave the roof membrane down inside the flared coping.
+  const well = crown(-0.18);
+  roofSheets(decks, well, spring + 0.32, 0);
+  const inside = [...well].reverse();
+  mass.loft(inside, inside, spring + 0.29, top - 0.25, cornice);
+  mass.block(crown(0.94), { holes: [inside], base: top - 0.25, top,
+    tone: lintel, roof: cornice, edges: false });
 }
 
 // The terrace enclosure is a steep glass gable, including both ends.
@@ -486,6 +523,26 @@ export function mainHotel(mass, b, glass, decks, formwork) {
   return true;
 }
 
+// Match the gutter to the curb mitres. Two sloping shoulders drain
+// into the middle of the pan and die away at the flush crossings.
+function hotelGutter(mass, stations) {
+  const last = stations.length - 1;
+  const section = i => d => stations[i](i === 0 || i === last ? -d * 0.12 : -d);
+  for (let i = 1; i <= last; i++) {
+    const a = section(i - 1), b = section(i);
+    const strip = (outer, inner) => [a(outer), b(outer), b(inner), a(inner)];
+    const bed = strip(0.44, 0);
+    mass.loft(bed, bed, 0, 0.008, roofs[1], { cap: true });
+    mass.loft(strip(0.44, 0.23), strip(0.44, 0.41), 0.008, 0.018, roofs[0], { cap: true });
+    mass.loft(strip(0.16, 0), strip(0.036, 0), 0.008, 0.028, cornice, { cap: true });
+  }
+}
+
+function curbBend(a, b, c, d) {
+  const curve = new CubicBezierCurve(...[a, b, c, d].map(p => new Vector2(...p)));
+  return curve.getPoints(8).map(p => p.toArray());
+}
+
 // Keep both legs of the corner crossing flush and stop before the
 // driveway on Atlantic. The widened walk follows the bend on Main.
 export function hotelWalk(mass, { walks, downtown, borders, brick, landings, yellow }, kerbs, roadway) {
@@ -500,17 +557,13 @@ export function hotelWalk(mass, { walks, downtown, borders, brick, landings, yel
   roadway.shape([...main, [19.17, 841.2], [-8.15, 850.24], [-30.99, 857.54],
     [-44.24, 860.32], [-60.89, 862.45], [-79, 862.4]]);
   for (const d of [-0.14, 0.14]) yellow.ribbon(centre.map(([x, z]) => [x, z + d]), 0.115, false);
-  // Stop the curved return short of the two lowered crossings.
-  const turn = [[22.86, 844.81]];
-  for (let i = 0; i <= 8; i++) {
-    const angle = -Math.PI / 2 - 0.32 + i * 0.94 / 8;
-    turn.push([26.52 + 5.92 * Math.cos(angle), 849.79 + 5.92 * Math.sin(angle)]);
-  }
-  // Ease the Atlantic gutter in along the sheltered frontage and
-  // back out before the parking ramps. The walk stays on one axis.
-  const atlantic = [[33.1, 851.1], [34.97, 856.2], [35.28, 857.83],
-    [35.36, 860.94], [35.71, 862.64], [44.08, 885.4], [44.95, 886.91],
-    [47.32, 889.38], [48.35, 891.04], [52.6, 900.8]];
+  // Meet the two lowered sills on their own bearings, then ease into
+  // the lay-by and back out to the garage without pinching the walk.
+  const turn = curbBend([22.86, 844.81], [26, 843.78], [28.86, 842.83], [29.96, 844.97]);
+  const atlantic = [[33.1, 851.1],
+    ...curbBend([34.58, 855.17], [35.93, 858.84], [34.4, 859.07], [35.71, 862.64]),
+    ...curbBend([44.08, 885.4], [45.09, 888.15], [47.12, 888.21], [48.35, 891.04]),
+    [52.6, 900.8]];
   const edge = [...main, ...turn, ...atlantic];
   // The two narrow lanes fan out where they meet Atlantic. Use
   // rounded returns on the outside and a low, blunt splitter between
@@ -544,7 +597,10 @@ export function hotelWalk(mass, { walks, downtown, borders, brick, landings, yel
   // Drop the lip opposite Selden Arcade. Keep the full gutter
   // beneath the flush fan of stone on the hotel side of Main.
   const before = [main[0], [-77.31, 866.7]], after = [[-72.83, 866.7], ...main.slice(1)];
-  for (const line of [before, after, turn, atlantic]) banks(mass, borders, line, 0, [-1]);
+  for (const line of [before, after, turn, atlantic]) {
+    banks(mass, borders, line, 0, [-1]);
+    hotelGutter(mass, borders.at(-1).stations);
+  }
   const mainWalk = [[-78.65, 869.48], [-61, 869.24], [-43, 867.08], [-30, 864.4], [-5.6, 858], [22, 848.5]];
   for (const pts of [
     mainWalk,
