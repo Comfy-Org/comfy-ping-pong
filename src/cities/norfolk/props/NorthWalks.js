@@ -5,7 +5,7 @@ import { carriagewayEdges } from '../Median.js';
 import { collegeAprons, shopApron } from './NorthLandings.js';
 import {
   avenueWell, collegeFront, collegePassage, courtFrontage, cumberlandGarden, deckLanding, hotelLanding,
-  shopPaving, tazewellGarden, theatreWalk, vergeFlags, visitorLanding,
+  shopPassage, shopPaving, tazewellGarden, theatreWalk, vergeFlags, visitorLanding,
 } from './NorthPaving.js';
 import { arcadeBand, avenueBank, avenueGutter, cumberlandBank, cumberlandWell, northGutter, towerApron } from './NorthVerges.js';
 import { banks, panels } from './WalkRuns.js';
@@ -192,7 +192,8 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   tazewellGarden(mass, clay, trim, garden, shade, [storeWalk, marketWalk], arcade);
   const laneWest = [-217.46, 523.79], laneEast = [-212.62, 523.39];
   shopPaving(mass, clay, trim, shopBank, shopStart, laneWest);
-  shopApron(clay, mass, laneWest, laneEast, shopBank, laneBank);
+  const keys = shopApron(clay, mass, laneWest, laneEast, shopBank, laneBank);
+  shopPassage(plan, mass, { clay, trim, borders, crossingBed }, keys);
   shopCourt(plan, mass, clay, grass, trim, gutter);
   shop([laneEast, [-183, 523.48]], 1.14);
   grass.shape([[-287.8, 526], [-259, 526], [-259, 543], [-287.8, 543]]);

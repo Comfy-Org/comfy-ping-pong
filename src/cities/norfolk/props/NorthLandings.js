@@ -43,6 +43,7 @@ export function shopApron(clay, mass, a, b, west, east) {
     };
     mass.loft(stone(0.001), stone(0.003), 0, 0.017, FRONTAGE.cornice, { cap: true });
   }
+  return [left, right];
 }
 
 // The Cumberland fork has a single crossing. Carry the asphalt through

@@ -176,6 +176,82 @@ export function shopPaving(mass, clay, trim, { stations }, start, end) {
   }
 }
 
+// Run a single file of flags along the painted wall from the stone
+// keys at Tazewell. Its two service doors occupy bays in the same
+// thirteen-bay elevation as tazewellLane. No step at either landing.
+export function shopPassage(plan, mass, { clay, trim, borders, crossingBed }, [left, right]) {
+  const ring = id => plan.buildings.find(b => b.id === id).ring;
+  const shop = ring(408624581), corner = ring(408624577);
+  const row = ring(408624576), end = ring(408624575);
+  const { point, length } = edgeFrame(shop[3], shop[4]);
+  const along = p => edgeFrame(shop[3], projectToWalk(p, point)).length;
+  const start = along(left), turn = along(row[3]);
+  // The last bay of the wall crosses the map edge. End both walks
+  // on a common cut inside it and leave the service road open.
+  const stop = length - 2.2;
+  clay.shape([left, right, corner[1], corner[0], row[3], point(turn, 1.7),
+    point(stop, 1.7), point(stop)]);
+  const border = (a, b, offset) => trim.curbBorder({
+    width: 0, stations: [a, b].map(s => d => point(s, offset + d)),
+  });
+  const flags = (a, b, offset, width, tone) => {
+    const count = Math.round((b - a) / 1.52);
+    const vertex = (s, d, u, v, light, y) => {
+      const [x, z] = point(s, offset + d);
+      return [x, y, z, u, v, light];
+    };
+    for (let i = 0; i < count; i++) {
+      trim.flag(vertex, a + i * (b - a) / count, a + (i + 1) * (b - a) / count,
+        width, 1, tone + 0.035 * Math.sin(i * 2.7));
+    }
+  };
+  const walk = (a, b) => {
+    border(a, b, 0.1);
+    flags(a, b, 0.32, 1.16, 0.86);
+    border(a, b, 1.48);
+  };
+  const block = stonework(mass, point);
+  let from = start;
+  for (const bay of [2, 9]) {
+    const x = length * (bay + 0.5) / 13;
+    walk(from, x - 1.14);
+    trim.landing({ at: (s, d) => point(x - d, 0.1 + s), length: 1.6, width: 2.28 });
+    // A slotted iron scraper sits flush against the existing stone sill.
+    block(x - 0.68, x + 0.68, 0.13, 0.55, 0, 0.012, t.bronze, 0.008);
+    block(x - 0.64, x + 0.64, 0.16, 0.52, 0.012, 0.016, t.tires);
+    for (let i = -7; i <= 7; i++) {
+      const u = x + i * 0.084;
+      block(u - 0.022, u + 0.022, 0.16, 0.52, 0.016, 0.022, t.slate, 0.004);
+    }
+    from = x + 1.14;
+  }
+  walk(from, stop);
+
+  // A narrow slot drain against the opposite wall serves the brick
+  // strip under the window sills. At the jog it opens into the gutter.
+  const lead = turn + 0.82, radius = 1.63;
+  const tangent = lead + radius, drainEdge = 2.68, lip = drainEdge + radius;
+  passageDrain(mass, trim, edgeFrame(point(start), point(lead)), drainEdge - 0.41);
+  block(turn, lead, 1.7, drainEdge - 0.41, 0, 0.014, t.roofs[2], 0.012);
+
+  // Swing the bank clear of the projecting shop corner. Use the same
+  // tangent for the granite, the asphalt cut and the far file of flags.
+  const arc = Array.from({ length: 9 }, (_, i) => {
+    const angle = i * Math.PI / 16;
+    return point(tangent - radius * Math.cos(angle), drainEdge + radius * Math.sin(angle));
+  });
+  const edge = [...arc, point(stop, lip)];
+  crossingBed.shape([point(lead, 1.7), ...edge, point(stop, 1.7)]);
+  const rear = edgeFrame(end[3], end[2]);
+  clay.shape([point(turn, 1.7), row[3], end[3], projectToWalk(point(stop), rear.point),
+    ...edge.slice().reverse(), point(lead, 1.7)]);
+  banks(mass, borders, edge, 0, [1]);
+  const { stations } = borders.at(-1);
+  for (let i = 1; i < arc.length; i++) forkPans(mass, stations[i - 1], stations[i], 1, []);
+  passageDrain(mass, trim, edgeFrame(point(tangent), point(stop)), lip - 0.41);
+  flags(tangent, stop, lip + 0.53, 0.9, 0.78);
+}
+
 // Project the centre of the Tazewell stair doors to the near edge
 // of the flags. Fit two inset grates in front of the kick plates.
 export function deckLanding(mass, trim, ring, walk) {
@@ -542,7 +618,7 @@ export function collegePassage(plan, mass, clay, trim, shopWalk, westWalk) {
   border(d => run.point(-d, -1.26), d => run.point(-d, 1.26));
   border(d => run.point(run.length + d, -1.26), d => run.point(run.length + d, 1.26));
   accessLid(mass, end.point, end.length / 2);
-  passageDrain(mass, trim, run);
+  passageDrain(mass, trim, run, 1.35);
 
   // The display returns to an offset door. Splay its apron from the
   // lip of the existing sill to the back edge of the through walk.
@@ -571,13 +647,14 @@ export function collegePassage(plan, mass, clay, trim, shopWalk, westWalk) {
   globeLamp(mass, lamp, t.awnings[1], t.patina);
 }
 
-// Keep the channel and both removable iron grates in the brick margin,
-// outside the two files of flags. The open end faces the rear court.
-function passageDrain(mass, trim, { point, length }) {
-  const block = stonework(mass, point);
+// Cut a continuous slot through the stone channel, with a removable
+// iron grate one full stone in from each end of the passage.
+function passageDrain(mass, trim, { point, length }, offset) {
+  const at = (s, d) => point(s, offset + d);
+  const block = stonework(mass, at);
   const count = Math.round(length / 1.48);
   const stone = (s, d, u, v, tone, y) => {
-    const [x, z] = point(s, 1.35 + d);
+    const [x, z] = at(s, d);
     return [x, y, z, u, v, tone];
   };
   for (let i = 0; i < count; i++) {
@@ -585,11 +662,11 @@ function passageDrain(mass, trim, { point, length }) {
     trim.flag(stone, l, r, 0.41, 1, 0.66);
     const x = (l + r) / 2;
     if (i === 1 || i === count - 2) {
-      block(x - 0.42, x + 0.42, 1.38, 1.73, 0, 0.024, t.tires);
+      block(x - 0.42, x + 0.42, 0.03, 0.38, 0, 0.024, t.tires);
       for (let j = -5; j <= 5; j++) {
         const u = x + j * 0.075;
-        block(u - 0.018, u + 0.018, 1.385, 1.725, 0.024, 0.031, t.slate);
+        block(u - 0.018, u + 0.018, 0.035, 0.375, 0.024, 0.031, t.slate);
       }
-    } else block(l + 0.01, r - 0.01, 1.528, 1.582, 0, 0.021, t.slate);
+    } else block(l + 0.01, r - 0.01, 0.178, 0.232, 0, 0.021, t.slate);
   }
 }
