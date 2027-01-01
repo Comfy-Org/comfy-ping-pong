@@ -411,9 +411,9 @@ export function hallRoof(structure, { x, z, w, d, stageInset }, shadows) {
   // From the pool the ends stand above the beam, with only a
   // shallow rise to the centre. The plan bow also lifts the apparent
   // crown in perspective. Set the spring line independently of it.
-  const front = x - w * 0.28, joint = face + LAP;
+  const front = x - w * 0.265, joint = face + LAP;
   const width = joint - front, depth = d * 0.695;
-  const crown = ROOF + 4.92, rise = 0.22, bow = w * 0.027;
+  const crown = ROOF + 5.14, rise = 0.56, bow = w * 0.042;
   const sx = face + sw / 2, top = STAGE_TOP - 0.18;
   const sweep = barrelSection(depth / 2, bow);
 
