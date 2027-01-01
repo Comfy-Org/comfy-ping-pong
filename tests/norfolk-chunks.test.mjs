@@ -25,7 +25,7 @@ import { stationSeats } from '../src/cities/norfolk/props/MonticelloSeats.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
 import { monticelloPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/SignalFittings.js';
-import { asphalt, goLens, kerb, lawn, paint, park, PAVER, stopLens, TONES, WALK_LENS, yellow } from '../src/cities/norfolk/materials.js';
+import { asphalt, goLens, kerb, land, lawn, lot, paint, park, PAVER, stopLens, TONES, WALK_LENS, yellow } from '../src/cities/norfolk/materials.js';
 import { sidewalkProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
 // These camera tests supply layout data for one chunk. After testing the
@@ -361,11 +361,11 @@ function checkMappedFaces(chunks, id, source, view, tile = 1) {
   return original;
 }
 
-test('mapped water, lawns and parks preserve survey order and cull individual faces', async () => {
+test('mapped land, lawns, parks and parking share one draw without crossing water or the Green out of order', async () => {
   const street = { group: new Group() };
   const chunks = streetChunks(street, new Shadows(), []);
   const layout = await chunks.prefetchId('green-turf');
-  const ids = ['map-ground', 'map-water', 'map-greens'];
+  const ids = ['map-ground', 'map-water'];
   for (const id of ids) assert.equal(await chunks.prefetchId(id), layout);
   assert.equal(street.group.children.length, 0);
   for (const id of chunks.chunks.keys()) if (!ids.includes(id)) chunks.chunks.delete(id);
@@ -378,8 +378,8 @@ test('mapped water, lawns and parks preserve survey order and cull individual fa
     assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)), id);
     return group;
   });
-  const [land, water, greens] = layers;
-  assert.deepEqual(layers.map(m => m.renderOrder), [-89, -88, -87]);
+  const [ground, water] = layers;
+  assert.deepEqual(layers.map(m => m.renderOrder), [-89, -88]);
   const survey = kind => {
     const source = new Flat();
     for (const a of plan.areas) {
@@ -387,31 +387,51 @@ test('mapped water, lawns and parks preserve survey order and cull individual fa
     }
     return source;
   };
-  const grass = survey('grass'), parks = survey('park');
-  const combined = Flat.join(grass, parks);
-  const colors = greens.geometry.toNonIndexed().attributes.color.array;
-  const baseColor = new Float32Array(lawn().color.toArray());
-  const overlayColor = new Float32Array(park().color.toArray());
-  assert.ok(greens.material.vertexColors);
+  const grass = survey('grass'), parks = survey('park'), lots = survey('parking'), inlet = survey('water');
+  const backdrop = new Flat().shape([[-3000, -3000], [3000, -3000], [3000, 3000], [-3000, 3000]]);
+  const combined = Flat.join(Flat.join(backdrop, grass), Flat.join(parks, lots));
+  const colors = ground.geometry.toNonIndexed().attributes.color.array;
+  assert.ok(ground.material.vertexColors);
   assert.equal(colors.length, combined.at.length);
-  assert.ok(colors.every((v, i) => v === (i < grass.at.length ? baseColor : overlayColor)[i % 3]));
+  let start = 0;
+  for (const [flat, material] of [[backdrop, land()], [grass, lawn()], [parks, park()], [lots, lot()]]) {
+    const rgb = new Float32Array(material.color.toArray());
+    const end = start + flat.at.length;
+    assert.ok(colors.subarray(start, end).every((v, i) => v === rgb[i % 3]));
+    start = end;
+  }
+
+  // Water now follows the solid layers, and the Green follows the lots.
+  // Check actual float triangles, since a lot box overlaps the inlet.
+  const green = plan.areas.find(a => a.id === layout.GREEN);
+  const triangles = flat => {
+    const xyz = new Float32Array(flat.at);
+    return Array.from({ length: xyz.length / 9 }, (_, i) =>
+      [0, 3, 6].map(k => [xyz[i * 9 + k], xyz[i * 9 + k + 2]]));
+  };
+  const wet = triangles(inlet), turf = triangles(new Flat().shape(green.ring, green.holes));
+  for (const flat of [grass, parks, lots]) {
+    for (const face of triangles(flat)) {
+      assert.ok(wet.every(t => separateTriangles(t, face)));
+      if (flat === lots) assert.ok(turf.every(t => separateTriangles(t, face)));
+    }
+  }
 
   const view = (x, z) => new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
-  for (const [id, source, patch] of [
-    ['map-greens', combined, view(-467, 134)],
-    ['map-greens', combined, view(-60, 351)],
-    ['map-greens', combined, new Box3(new Vector3(215, -2, -450), new Vector3(340, 0, -320))],
-    ['map-water', survey('water'), view(556, 145)],
+  for (const patch of [
+    view(-467, 134), view(-60, 351), view(-335, 5),
+    new Box3(new Vector3(215, -2, -450), new Vector3(340, 0, -320)),
   ]) {
-    const mesh = chunks.get(id).group;
-    assert.equal(mesh.position.y, STREET);
-    const original = checkMappedFaces(chunks, id, source, patch);
-    for (const layer of [water, greens]) assert.equal(layer.visible, layer === mesh, layer.name);
+    const original = checkMappedFaces(chunks, 'map-ground', combined, patch);
+    assert.ok(ground.visible && !water.visible);
     chunks.update({ x: 0, z: 0 });
-    assert.deepEqual(mesh.geometry.index.array, original);
+    assert.deepEqual(ground.geometry.index.array, original);
   }
+  checkMappedFaces(chunks, 'map-water', inlet, view(556, 145));
+  assert.ok(ground.visible && water.visible);
   chunks.update({ x: 0, z: 0 }, view(0, 0), chunks.chunks.get('map-ground').box);
-  assert.ok(land.visible && !water.visible && !greens.visible);
+  assert.ok(ground.visible && !water.visible);
+  assert.equal(ground.geometry.drawRange.count, backdrop.at.length / 3);
 });
 
 test('MacArthur Green and Brambleton share one download and cull their flagstones independently', async t => {
@@ -1748,17 +1768,14 @@ test('parking surface layers preserve lot boundaries, textured bays and stripe o
   stubStreetCanvas(t);
   const street = { group: new Group(), colliders: [], _laid: 5 };
   const chunks = streetChunks(street, new Shadows(), [], new Massing());
-  const ids = ['parking-areas', 'parking-fittings', 'parking-stripes'];
+  const ids = ['map-ground', 'parking-fittings', 'parking-stripes'];
   for (const key of chunks.chunks.keys()) if (!ids.includes(key)) chunks.chunks.delete(key);
   const sources = await Promise.all(ids.map(id => chunks.prefetchId(id)));
-  assert.equal(new Set(sources).size, 1);
+  assert.equal(sources[1], sources[2]);
   assert.equal(street._laid, 5);
   const source = t.mock.method(LotPaving.prototype, 'geometry');
-  const { group: base } = await chunks.preloadId('parking-areas');
-  const footprints = new Flat();
-  for (const area of plan.areas) {
-    if (area.kind === 'parking') footprints.shape(area.ring, area.holes);
-  }
+  const { group: base } = await chunks.preloadId('map-ground');
+  const originalIndex = base.geometry.index.array.slice();
   const avenues = boulevards(plan, PLAZA);
   const { group } = await chunks.preloadId('parking-fittings', {
     avenues, turf: new Flat(), shrubs: new Parts(), kerbs: new Flat(), roadway: new Flat(),
@@ -1786,24 +1803,25 @@ test('parking surface layers preserve lot boundaries, textured bays and stripe o
     const bay = new Box3().setFromArray(original.attributes.position.array.subarray(i * 3, (i + 6) * 3));
     if (lot.intersectsBox(bay.translate(asphalt.position))) expected.push(...geometry.index.array.subarray(i, i + 6));
   }
-  const originalIndex = checkMappedFaces(chunks, 'parking-areas', footprints, lot);
+  checkMappedFaces(chunks, 'parking-stripes', avenues.stalls, lot);
   const { index, drawRange } = geometry;
   assert.deepEqual([...index.array.subarray(0, drawRange.count)], expected);
   assert.ok(drawRange.count && drawRange.count < index.count && drawRange.count % 6 === 0);
   const version = index.version;
-  assert.deepEqual(chunks.chunks.get('parking-stripes').rangeLOD, slabLOD);
-  checkPavingTiers(chunks, stripes, lot);
+  assert.equal(chunks.chunks.get('parking-stripes').rangeLOD, undefined);
+  chunks.update({ x: -335, y: 80, z: 5 }, lot);
   assert.equal(index.version, version);
   const gap = new Box3(new Vector3(-1, -2, -1), new Vector3(1, 0, 1));
   chunks.update({ x: 0, z: 0 }, gap, lot);
-  assert.ok(!base.visible && !asphalt.visible && !stripes.visible);
+  assert.ok(base.visible && !asphalt.visible && !stripes.visible);
+  assert.equal(base.geometry.drawRange.count, 6); // Only the backdrop.
   chunks.update({ x: 0, z: 0 });
   assert.deepEqual(base.geometry.index.array, originalIndex);
 });
 
 // Move above the first site so the same instance sets the exact distance
 // on both sides of each boundary, even for wide, rotated planting beds.
-function checkPlantingTiers(chunks, mesh, view, shadow, count = 1) {
+function checkPlantingTiers(chunks, mesh, view, shadow, count = 1, low = false) {
   const [near, mid, far, distant] = levelsThrough(mesh.geometry, 3);
   assert.notEqual(far, mid);
   assert.notEqual(distant, far);
@@ -1824,7 +1842,10 @@ function checkPlantingTiers(chunks, mesh, view, shadow, count = 1) {
   mesh.getMatrixAt(0, matrix);
   const bounds = near.boundingBox.clone().applyMatrix4(matrix.premultiply(mesh.matrixWorld));
   const { x, z } = bounds.getCenter(new Vector3());
-  for (const [height, expected] of [
+  for (const [height, expected] of low ? [
+    [0, near], [11, near], [13, mid], [19, mid], [21, far], [35, far], [37, distant],
+    [25, distant], [23, far], [13, far], [11, mid], [5, mid], [3, near],
+  ] : [
     [0, near], [27, near], [29, mid], [43, mid], [45, far], [91, far], [93, distant],
     [57, distant], [55, far], [21, far], [19, mid], [5, mid], [3, near],
   ]) {
@@ -1869,7 +1890,7 @@ test('parking lots lay asphalt once and only planted islands need instance tiers
   islands.getMatrixAt(0, matrix);
   const { x, z } = new Vector3().setFromMatrixPosition(matrix);
   const view = new Box3(new Vector3(x - 1, -2, z - 1), new Vector3(x + 1, 1, z + 1));
-  checkPlantingTiers(chunks, islands, view, box);
+  checkPlantingTiers(chunks, islands, view, box, 1, true);
 });
 
 test('Saint Pauls fittings load as a separate sidewalk chunk and only skip duplicate tiers', async () => {
