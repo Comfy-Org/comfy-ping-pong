@@ -100,7 +100,15 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
   // Line the canopy in separate timber trays. The joints break over
   // the jambs and the end trays follow the two angled pool returns.
   sweep(fins, -inset - 0.6, nose(0.21), 3.19, 0.29);
-  sweep(frames, nose(0.18), nose(0.26), 3.185, 0.286);
+  // Continue the dark spandrel over the doors. Line up the breaks in
+  // the bowed face with the gallery above, even where the vestibule
+  // folds back from the two outside panes at the pool.
+  const bay = span / pairs;
+  for (let i = 0; i < pairs; i++) {
+    const a = turn - span / 2 + (i + 0.5) * bay;
+    sweep(fins, nose(0.18), nose(0.26), 3.185, 0.286, a, bay - 0.052 / radius);
+    if (i) sweep(metal, nose(0.204), nose(0.285), 3.188, 0.282, a - bay / 2, 0.074 / radius);
+  }
   sweep(metal, nose(0.16), nose(0.29), 3.47, 0.035);
   sweep(fins, -0.09, nose(0.16), 3.48, 0.045);
   sweep(canopy, -inset - 3.94, -inset - 0.3, 3.12, 0.08);

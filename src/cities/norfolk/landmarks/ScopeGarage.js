@@ -41,11 +41,13 @@ function progress(d) {
 // are fractions of the remaining width and fall at that station, so
 // the walking surface follows every fold right up to the level court.
 const shoulder = [
-  [0, 0, .82], [.285, .003, .98], [.319, .031, .72], [.33, .096, .35],
-  [.364, .117, .45], [.38, .158, .73], [.51, .664, .62],
-  [.565, .755, .79], [.647, .818, .91], [.75, .825, .42],
-  [.77, .853, .62], [.79, .951, .42], [.847, .981, .21],
-  [.901, .996, .48], [.96, 1, .65], [1, 1],
+  // A projecting cap shelters a recessed vertical reveal. Splay the
+  // wall out into a low curb with a distinct, nearly level shelf.
+  [0, 0, .82], [.255, .004, .98], [.286, .035, .77], [.294, .119, .33],
+  [.32, .133, .42], [.342, .173, .72], [.422, .665, .64],
+  [.514, .764, .8], [.594, .81, .95], [.756, .817, .69],
+  [.782, .842, .54], [.797, .946, .38], [.834, .978, .18],
+  [.885, .995, .34], [.931, 1, .62], [1, 1],
 ];
 
 export function garageDrop(x, z, underDeck = false) {
@@ -186,8 +188,8 @@ class Ramp extends Flat {
 export function garageRamp(grove, dock, entryLip, exitLip) {
   const slab = new Ramp(), paint = new Flat();
   const row = (t, d, half) => offset => at(t + offset * half, d);
-  // Let the concrete pan take up most of the flare as the walls
-  // run out. Both lanes then ease back into the narrow street throat.
+  // Keep the gutter narrow as the retaining wall flattens out.
+  // The lane opens into the turn, then closes at the street throat.
   // As the kerbs turn separately at the boulevard, taper the concrete
   // pan into a narrow flush edge. The last two lanes need their full
   // width where the drive crosses the footway.
@@ -195,13 +197,13 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
     const [x, z] = row(0), [u, v] = row(side);
     const half = Math.hypot(u - x, v - z);
     const offset = d => row(side * d / half);
-    const spread = Math.max(0, half - (right - left) / 2) * .72;
-    const channel = .28 + spread;
+    const spread = THREE.MathUtils.smoothstep(half, (right - left) / 2, (high - low) / 2);
+    const channel = .31 + .37 * spread;
     const width = THREE.MathUtils.smoothstep(half, 2.85, 4.4);
     const scale = THREE.MathUtils.lerp(.24, 1, width);
-    const lane = half - (channel + .31) * scale;
+    const lane = half - (channel + .27) * scale;
     return {
-      pan: [0, .11, .15, channel, channel + .064, channel + .27, channel + .31]
+      pan: [0, .085, .125, channel, channel + .048, channel + .23, channel + .27]
         .map(d => offset(half - d * scale)),
       track: t => offset((1 - t) * lane),
       stripe: [offset(0.068), offset(0.162)],
@@ -542,8 +544,8 @@ export function garagePortal(parts, turn, street) {
     trough(parts, point, (l + r) / 2, turn, r - l - 0.035, beamTop, 0.94);
   }
 
-  // A single transfer beam spans both lanes. Recess its soffit and
-  // cut a deep horizontal opening in the centre of the fluted face.
+  // A single transfer beam spans both lanes. Recess its soffit
+  // and carry the fluted parapet above the two pier heads.
   box(trim, 0, length, -0.32, -0.22, 0.63, -1.97);
   // Rake the beam out over the bearings. The thin nose follows the
   // panel joints above and returns below the planter at either end.
@@ -555,29 +557,28 @@ export function garagePortal(parts, turn, street) {
       [0.063, span, 1.21, 0, -0.395], [0.105, span, 1.16, 0, -0.37],
     ], 0.025), x, 0, z, turn);
   }
-  // Set a continuous granite fascia back between the ribbed wings.
-  // Return the two fluted skins to the upper walk and carry the pale
-  // coping at the same projection as the planted parapets at the ends.
-  const sill = .18, head = beamTop - .15, wing = 1.32;
-  box(trim, left, right, sill, head, .68, -.25);
+  // Continue the planted returns across the portal in four precast
+  // panels. Batter the two middle faces back towards the beam, with
+  // the same straight coping and walk-side face over both lanes.
+  const sill = .18, head = beamTop - .15;
+  box(trim, left, right, sill, head, .46, -.25);
   box(stone, left, right, .105, sill, .87, -.28);
-  box(parts.rails, left + wing, right - wing, sill, sill + .045, .74, .66);
   for (let i = 1; i < 5; i++) {
     const l = joints[i], r = joints[i + 1], w = r - l - .022;
     const [x, z] = point((l + r) / 2);
     flutedBay(walls, x, z, turn, [
       [sill, w, .22, 0, .19], [head, w, .22, 0, .19],
     ]);
+    const toe = i === 1 || i === 4 ? .83 : .57;
+    const panel = (y, out) => [y, w, out - .38, 0, -(out + .38) / 2];
+    flutedBay(walls, x, z, turn, [
+      panel(sill + .058, toe), panel(head - .215, .914),
+      panel(head - .038, .914), panel(head, .87),
+    ]);
     cap.add(casting([
       [head, w, 1.24, 0, -.32], [head + .04, w, 1.34, 0, -.32],
       [beamTop - .025, w, 1.34, 0, -.32], [beamTop, w - .04, 1.3, 0, -.32],
     ], .024), x, 0, z, turn);
-  }
-  for (const t of [left + wing / 2, right - wing / 2]) {
-    const [x, z] = point(t);
-    flutedBay(walls, x, z, turn, [
-      [sill, wing, .36, 0, -.70], [head, wing, .42, 0, -.73],
-    ]);
   }
 }
 

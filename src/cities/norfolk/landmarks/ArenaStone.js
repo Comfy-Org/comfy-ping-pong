@@ -179,15 +179,16 @@ export function rimPanel(radius, beam, lip, soffit, rim, support) {
   // entire overhang with a horizontal soffit.
   const edge = lip - radius;
   const seat = beam - radius;
-  // A continuous exposed beam closes the gallery head between forks.
-  // Step in behind the battered fascia to form a recessed drip. The
-  // outer fold sits directly beneath the two banks of the collector.
-  const outline = [[0, .04], [seat - 1.64, .04], [seat - 1.52, -.055],
-    [seat + .06, -.055], [seat + .13, .015], [seat + .13, .32],
-    [seat + .18, .36], [seat + .25, .36], [seat + .29, .29],
-    [edge - 1.13, .29], [edge - 1.08, .34], [edge - 1.08, .41],
-    [edge - .99, .41], [edge - .95, .35], [edge - .86, .35],
-    [edge - .12, h - .23], [edge, h - .16], [edge, h - .10],
+  // Expose the continuous bearing between the fork heads. The front
+  // drops below the glass head trim, then turns into a shallow soffit
+  // and the tall outer face of the collector. Keep the upper return
+  // beneath the existing roof gutter.
+  const outline = [[0, .04], [seat - 1.68, .04], [seat - 1.56, -.285],
+    [seat + .065, -.285], [seat + .13, -.22], [seat + .13, .275],
+    [seat + .20, .32], [seat + .29, .32], [seat + .34, .26],
+    [edge - .51, .26], [edge - .47, .31], [edge - .47, .36],
+    [edge - .39, .36], [edge - .35, .26], [edge - .255, .26],
+    [edge - .205, .31], [edge - .035, h - .17], [edge, h - .10],
     [edge - .29, h - .10], [edge - .63, h - .56],
     [seat - .13, h - .59], [0, .67]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
@@ -212,10 +213,10 @@ export function rimPanel(radius, beam, lip, soffit, rim, support) {
     const rise = THREE.MathUtils.smoothstep(y, 0.1, h - 0.18);
     // Keep the underside cool and the drip in shadow all the way
     // around the drum. The exposed fascia takes the afternoon light.
-    const drip = r > lip - 1.12 && r < lip - .95 && y < .46;
+    const drip = r > lip - .51 && r < lip - .35 && y < .4;
     const bearing = r < beam + .14 && y < .33;
     const light = Math.abs(along) > .9 ? .42
-      : bearing ? (radial > .9 ? .84 : .53) - .18 * contact
+      : bearing ? (radial > .9 ? .96 : .54) - .24 * contact
         : drip ? .29 : normal.getY(i) < -.9 ? .63 : (.73 + .42 * rise) * (1 - .26 * contact * (1 - rise));
     uv.setXY(i, u / 4, (y + r - radius) / 8);
     tone.push(light, light, light * (1 - 0.06 * rise));
