@@ -302,7 +302,7 @@ function corner({ crossingBed }, a, tip, b) {
 // Young Terrace's garden walks meet the concrete directly across
 // the grass. Follow the gaps between the rows and splay the last
 // flag to the oblique street walk, keeping the through files intact.
-function gardenLinks({ walks, landings }, points, a, b) {
+function gardenLinks({ walks, landings }, points, a, b, squareEnd = false) {
   const street = edgeFrame(a, b);
   const dx = (b[0] - a[0]) / street.length, dz = (b[1] - a[1]) / street.length;
   const along = ([x, z]) => (x - a[0]) * dx + (z - a[1]) * dz;
@@ -313,10 +313,11 @@ function gardenLinks({ walks, landings }, points, a, b) {
     const centre = left.map((v, k) => (v + right[k]) / 2);
     const t = along(centre);
     const { length, point } = edgeFrame(centre, street.point(t, 1.2));
-    // The first link continues the outer walk. Each subsequent
-    // one tees into the inside edge of the transverse court path.
-    const slope = i ? (depth(left) - depth(right)) / (along(right) - along(left)) : 0;
-    const start = i ? 0.77 * Math.hypot(1, slope) : 0;
+    // On the boulevard the transverse flags extend across the
+    // first link too. Elsewhere continue the outer walk straight.
+    const next = i ? right : squareEnd && ends[1];
+    const slope = next ? (depth(left) - depth(next)) / (along(next) - along(left)) : 0;
+    const start = next ? 0.77 * Math.hypot(1, slope) : 0;
     const at = (u, d) => point(start + u + (1 - u / (length - start)) * slope * d, d);
     walks.ribbon([centre, point(length)], 1.54, false);
     landings.push({ at, length: length - start, width: 1.54, files: 1 });
@@ -434,6 +435,10 @@ export function saintPaulWalk(surfaces, mass, road, path, gardens) {
     sideRamp(surfaces, frame, -half, [east[2], east[1], east[0]])];
 }
 
+export function nicholsonBend(path) {
+  return [[114.6, -551.22], ...path(1304464023).slice(1, 3)];
+}
+
 export function nicholsonWalk(surfaces, mass, roads, path, nicholson, branches, whitaker, eastWalk) {
   const { downtown, grass, walks } = surfaces;
   const flags = (pts) => {
@@ -444,7 +449,7 @@ export function nicholsonWalk(surfaces, mass, roads, path, nicholson, branches, 
   const south = [[8.85, -536.25], path(1304464022)[1]];
   const court = path(1304464015);
   flags(nicholson);
-  flags([...south, [114.6, -551.22], ...path(1304464023).slice(1, 3)]);
+  flags([...south, ...nicholsonBend(path)]);
   const turn = edgeFrame(path(1304456997)[2], path(1304456997)[1]).point(-3.22);
   const bend = [122.46, -533.12];
   flags([turn, bend, court[2], ...eastWalk]);
@@ -454,7 +459,7 @@ export function nicholsonWalk(surfaces, mass, roads, path, nicholson, branches, 
     walks.ribbon([bend, whitaker[1]], 1.45, false);
   }
   grass.shape([[6, -535.1], [95, -547.55], [119, -550.38], [108, -575], [6, -547]]);
-  gardenLinks(surfaces, branches.map(([p]) => p), ...south);
+  gardenLinks(surfaces, branches.map(([p]) => p), ...south, true);
 
   // Stop short of the mouths at Salter and the community court.
   // Both curbs continue to the ramp reveals across the lane.
