@@ -1,6 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { roofSheets } from './parts.js';
-import { around, brickFace, face, lights } from './StreetFront.js';
+import { around, brickFace, face } from './StreetFront.js';
 
 const { masonry, cornice, tires, slate, bronze, patina, roofs, silver, windows, sky } = FRONTAGE;
 const pitch = 3.23, deck = 4 * pitch + 0.12, stringHeight = pitch * 3 + 2.23;
@@ -300,6 +300,56 @@ function courtWall(mass, bricks, glass, f, tone, index, centre = false) {
   portal(mass, bricks, glass, f);
 }
 
+// Mirror the sliding leaf towards the shared brick pier. Its rail
+// runs ahead of the fixed light, still behind the outer brick face.
+function galleryDoor(mass, bricks, glass, doors, a, b, y, tint, hand, seed) {
+  const { point, band, panel, rect } = doors;
+  const mid = (a + b) / 2, head = y + 2.48;
+  const skin = 0.017;
+  brickFace(bricks, point(a - skin, jamb + skin), point(a - skin, 0.08), head, tint, y, { rise: y });
+  brickFace(bricks, point(b + skin, 0.08), point(b + skin, jamb + skin), head, tint, y, { rise: y });
+  panel(a, b, y, head, tires, 0.025);
+  for (const side of [-1, 1]) {
+    const sliding = side === hand;
+    const l = side < 0 ? a : mid, r = side < 0 ? mid : b;
+    const depth = sliding ? 0.19 : 0.11;
+    const reflection = sliding ? sky : FRONTAGE.officeGlass[seed % 4];
+    glass.panel(point(l + 0.059), point(r - 0.059), y + 0.15, head - 0.105,
+      windows[(seed + side + 1) % 3], depth - 0.04, reflection);
+    for (const u of [l, r - 0.059]) {
+      band(u, u + 0.059, y + 0.15, head - 0.105, depth, tires, 0.02);
+      panel(u + 0.012, u + 0.047, y + 0.15, head - 0.105, slate, depth + 0.005);
+    }
+    band(l, r, y + 0.04, y + 0.15, depth, tires, 0.02);
+    band(l, r, head - 0.105, head, depth, tires, 0.02);
+  }
+  // Bracket the pull back to the leading stile. Keep the full
+  // threshold and the two guides inside the recessed opening.
+  const stile = mid + hand * 0.03, grip = stile + hand * 0.049;
+  for (const h of [0.92, 1.18]) {
+    band(Math.min(stile, grip) - 0.015, Math.max(stile, grip) + 0.015,
+      y + h, y + h + 0.034, 0.266, slate, 0.185);
+  }
+  band(grip - 0.015, grip + 0.015, y + 0.91, y + 1.224, 0.281, silver, 0.251);
+  mass.loft(rect(a, b, jamb, 0), rect(a, b, 0.235, 0), y, y + 0.04, silver, { cap: true });
+  for (const d of [0.122, 0.205]) band(a, b, y + 0.04, y + 0.052, d + 0.015, slate, d);
+}
+
+// Both sides of a return are visible between adjacent balconies.
+// Close the pickets on all four faces, using the rails as their caps.
+function galleryRail(mass, a, b, y) {
+  const { length: w, band, rect } = face(mass, a, b);
+  band(0, w, y + 0.99, y + 1.05, 0.042, slate, -0.042);
+  band(0, w, y + 1.05, y + 1.07, 0.05, silver, -0.05);
+  band(0, w, y + 0.09, y + 0.15, 0.03, slate, -0.03);
+  const n = Math.ceil(w / 0.14);
+  for (let i = 1; i < n; i++) {
+    const t = w * i / n;
+    const bar = rect(t - 0.018, t + 0.018, 0.016, -0.016);
+    mass.loft(bar, bar, y + 0.15, y + 0.99, slate);
+  }
+}
+
 // Each recessed bay carries two independent stacks. The rails return
 // against the brick, leaving a narrow slot between adjacent decks.
 function galleries(mass, bricks, glass, f, tone) {
@@ -310,7 +360,7 @@ function galleries(mass, bricks, glass, f, tone) {
   const doors = face(mass, f.point(0, -jamb), f.point(f.length, -jamb));
   function wall(a, b, y, h, tint) {
     f.band(a, b, y, h, 0, tint, -jamb);
-    brickFace(bricks, f.point(a), f.point(b), h, tint, y, { offset: a, rise: y });
+    brickFace(bricks, f.point(a), f.point(b), h, tint, y, { offset: -b, rise: y });
   }
   // The paired steel trays share an upright at their centre seam.
   // Anchor the supports on the first elevated deck above the patios.
@@ -331,14 +381,12 @@ function galleries(mass, bricks, glass, f, tone) {
       const x = pitchX * (j + 0.5);
       const a = x - half, b = x + half;
       wall(a, b, y + 2.48, top, tint);
-      // Paired glazed leaves under the continuous dark lintel.
-      lights(glass, doors, a, b, y, y + 2.48, 2, tires, j + k);
-      for (const u of [a, x, b]) {
-        doors.band(u - 0.065, u + 0.065, y, y + 2.48, 0.16, tires);
-      }
-      doors.band(a, b, y, y + 0.12, 0.14, tires);
-      doors.band(a, b, y + 2.36, y + 2.48, 0.14, tires);
-      f.band(a, b, y + 2.48, y + 2.63, 0.065, masonry[2], -jamb);
+      galleryDoor(mass, bricks, glass, doors, a, b, y, tint, j ? -1 : 1, j + k);
+      // Seat the darker brick head on a thin folded steel lintel.
+      f.band(a, b, y + 2.48, y + 2.525, 0.093, slate, -jamb);
+      f.band(a, b, y + 2.525, y + 2.745, 0.048, masonry[2]);
+      brickFace(bricks, f.point(a, 0.048), f.point(b, 0.048), y + 2.745,
+        masonry[2], y + 2.525, { offset: -b, rise: y + 2.525 });
       f.band(a, b, base, y, 0, cornice, -jamb);
       if (!k) continue;
       const l = x - pitchX * 0.46, r = x + pitchX * 0.46;
@@ -348,29 +396,23 @@ function galleries(mass, bricks, glass, f, tone) {
         f.band(t - 0.043, t + 0.043, y - 0.25, y - 0.11, depth + 0.064, slate);
         f.band(t - 0.065, t + 0.065, y - 0.275, y - 0.25, depth + 0.064, windows[3]);
       }
-      f.band(l - 0.04, r + 0.04, y - 0.115, y, depth + 0.07, bronze);
-      f.band(l, r, y - 0.098, y, depth + 0.084, cornice, depth + 0.07);
-      for (let i = 1; i < 10; i++) {
-        const t = depth * i / 10;
-        f.band(l, r, y - 0.126, y - 0.115, t + 0.009, tires, t - 0.009);
+      // Set the boards over the steel flanges. The shadow joint
+      // between each pair continues through to the underside.
+      const run = depth + 0.062;
+      f.band(l - 0.03, r + 0.03, y - 0.093, y - 0.021, run, tires);
+      for (let i = 0; i < 10; i++) {
+        const back = run * i / 10, front = back + run / 10;
+        const board = f.rect(l - 0.04, r + 0.04, front - 0.007, back + 0.007);
+        mass.block(board, { base: y - 0.115, top: y, tone: bronze, roof: roofs[1], soffit: true, edges: false });
       }
-      const rail = (a, b) => {
-        const { length: w, band, panel } = face(mass, a, b);
-        band(0, w, y + 0.99, y + 1.05, 0.042, slate, -0.042);
-        band(0, w, y + 1.05, y + 1.07, 0.05, silver, -0.05);
-        band(0, w, y + 0.09, y + 0.15, 0.03, slate, -0.03);
-        const n = Math.ceil(w / 0.14);
-        for (let i = 1; i < n; i++) {
-          const t = w * i / n;
-          panel(t - 0.018, t + 0.018, y + 0.15, y + 0.99, slate, 0);
-        }
-      };
-      rail(f.point(l, depth), f.point(r, depth));
+      f.band(l - 0.04, r + 0.04, y - 0.115, y, depth + 0.084, cornice, depth + 0.062);
+      galleryRail(mass, f.point(l, depth), f.point(r, depth), y);
       for (const u of [l, r]) {
         f.band(u - 0.043, u + 0.043, y, y + 1.07, depth + 0.043, silver, depth - 0.043);
-        const wall = f.point(u), tip = f.point(u, depth);
-        if (u === l) rail(wall, tip);
-        else rail(tip, wall);
+        const shoe = u === l ? l - 0.04 : r - 0.094;
+        f.band(shoe, shoe + 0.134, y, y + 0.063, depth + 0.068, slate, depth - 0.068);
+        for (const h of [0.12, 1.03]) f.band(u - 0.065, u + 0.065, y + h - 0.064, y + h + 0.064, 0.055, slate);
+        galleryRail(mass, f.point(u), f.point(u, depth), y);
       }
     }
   }
