@@ -148,11 +148,10 @@ export async function installRoads(street, mass, shadows, districts) {
   ]);
   // Paint the boarding lanes just above the asphalt, below its markings.
   transit.group.renderOrder = chunks.get('street-asphalt').group.renderOrder + .5;
-  // Install the two sloping layers between the boarding lanes and road paint.
+  // Lay the sloping divider first in the lane paint, directly above its slab.
   await chunks.preloadLayers([
     ['scope-garage-ramp', ramp.slab],
-    ['scope-garage-divider', ramp.paint],
-    ['lane-lines', avenues],
+    ['lane-lines', { ramp: ramp.paint, avenues }],
     // Keep the complete track bed under the grooves, between lane paint and walks.
     ['track-paving', tracks.bed],
     ['rail-grooves', tracks.grooves],
