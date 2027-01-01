@@ -2,6 +2,7 @@ import { IcosahedronGeometry } from 'three';
 import { FRONTAGE } from './materials.js';
 import { sidewalkCurb } from './PlazaApproach.js';
 import { edgeFrame } from './landmarks/Frontage.js';
+import { face } from './landmarks/StreetFront.js';
 import { marketPortal } from './landmarks/MarketPortal.js';
 import { marketGate } from './landmarks/MacArthur.js';
 import { marketPorch, shopAprons, shopParapet } from './landmarks/MarketShops.js';
@@ -232,6 +233,51 @@ function crossingLanding(landings, through, bottom, opposite, opening) {
 }
 
 // The north wall and the promenade are slightly out of parallel.
+// The brick walk widens into two little seating bays in the garden.
+// Cut back the lawn before rounding it so the curb and perimeter
+// course turn into the recess, leaving the diagonal flags untouched.
+function seatBay(mass, { street, shadows }, bed, edge, fraction) {
+  const frame = edgeFrame(bed[edge], bed[edge + 1]);
+  const mid = frame.length * fraction;
+  const at = (t, d) => frame.point(mid + t, d);
+  bed.splice(edge + 1, 0, at(-2.08, 0), at(-1.96, -1.86), at(1.96, -1.86), at(2.08, 0));
+  const { band, rect } = face(mass, at(-1, 0), at(1, 0));
+  const { lintel, precast, cornice, bronze, slate } = FRONTAGE;
+  // Three paving flags sit flush with the brick. Project the seat
+  // over two inset legs and pitch its front edge down to a drip.
+  for (let j = 0; j < 3; j++) {
+    const x = j * 0.95 - 0.425;
+    band(x + 0.007, x + 0.943, 0, 0.018, -0.035, cornice, -1.46);
+  }
+  for (const t of [-0.72, 0.72]) {
+    const [x, z] = at(t, -1.08);
+    shadows.disc(x, street + 0.018, z, 0.16, 0.45, 0.68);
+    band(1 + t - 0.16, 1 + t + 0.16, 0.018, 0.09, -0.876, slate, -1.284);
+    const leg = w => rect(1 + t - w, 1 + t + w, -1.01 + w, -1.15 - w);
+    mass.loft(leg(0.118), leg(0.176), 0.09, 0.35, precast);
+  }
+  band(-0.04, 2.04, 0.35, 0.398, -0.83, bronze, -1.33);
+  band(-0.07, 2.07, 0.398, 0.494, -0.773, precast, -1.387);
+  mass.loft(rect(-0.07, 2.07, -0.773, -1.387), rect(-0.044, 2.044, -0.8, -1.36),
+    0.494, 0.522, lintel, { cap: true });
+  const [x, z] = at(0, -1.08), [a, b] = at(1, -1.08);
+  shadows.pad(x, street + 0.018, z, 2.13, 0.58, Math.atan2(z - b, a - x), 0.42, 0.48);
+}
+
+// Square, low path lights seen in the planting by the side door.
+// Keep the hood and its shielded light entirely over the soil.
+function bedLight(mass, { shadows, street }, [x, z]) {
+  const { slate, bronze, cornice, lintel } = FRONTAGE;
+  const { band, rect } = face(mass, [x, z], [x, z + 1]);
+  const square = r => rect(-r, r, r, -r);
+  band(-0.15, 0.15, 0, 0.104, 0.15, cornice, -0.15);
+  band(-0.086, 0.086, 0.104, 0.8, 0.086, bronze, -0.086);
+  band(-0.131, 0.131, 0.8, 0.857, 0.131, slate, -0.131);
+  band(-0.113, 0.113, 0.857, 0.942, 0.113, lintel, -0.113);
+  mass.loft(square(0.225), square(0.127), 0.942, 1.061, slate, { cap: true, soffit: true });
+  shadows.disc(x, street, z, 0.15, 0.46, 0.67);
+}
+
 // Set out the side door from the brick corner, then intersect each
 // side of its short path with the inside edge of the through walk.
 function porchWalk(mass, ring, { landings, borders, trees }, garden, hedgerows, promenade, width) {
@@ -246,6 +292,17 @@ function porchWalk(mass, ring, { landings, borders, trees }, garden, hedgerows, 
     const [a, b] = wall.point(door - d);
     return [a + (edge(b) - a) * t / length, b];
   } });
+
+  // Fill the notch at the garage with the taller tree behind the
+  // low planting. Clip its outer edge parallel to the diagonal walk.
+  const corner = edgeFrame(ring[7], ring[8]);
+  const at = (t, d) => corner.point(t, d);
+  lawn([at(0.39, 0.38), at(0.39, 3.9), at(1.66, 3.9), at(5.84, 0.38)], mass, borders, garden.turf);
+  trees.push({ id: -69125, at: at(2.26, 2.18), size: 0.49, clearance: 3.82 });
+  planting(garden, at(0.98, 1.04), at(0.98, 3.36), 0.49);
+  planting(garden, at(2.87, 0.96), at(4.28, 0.96), 0.44);
+  for (const site of [at(1.68, 3.1), wall.point(2.81, 2.08), wall.point(7.04, 2.44),
+    wall.point(15.89, 4.68), [260.1, 434.99], [255.76, 443.86]]) bedLight(mass, garden, site);
 
   // Split the two gardens at the sill. Turn the long bed with the
   // diagonal, well behind the junction with the fan of stone flags.
@@ -548,6 +605,8 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
     [[278.24, 386.67], [282.64, 389.53], [276.98, 402.38], [274.44, 402.65], [274.44, 398.43]],
     [[267.11, 415.42], [273.53, 415.42], [268.03, 427.48], [267.11, 427.48]],
   ];
+  seatBay(mass, garden, gardens[0], 2, 0.5);
+  seatBay(mass, garden, gardens[2], 1, 0.61);
   for (const bed of gardens) lawn(bed, mass, borders, garden.turf);
   walk(landings, [[252.07, 367.69], [261.02, 367.69], [270.92, 356.95]], 2.24, -8.74 / 9.16);
   walk(landings, [[268.58, 394.8], [277.61, 384.05], [284.36, 387.51]], 2.24, -9.03 / 10.75);
