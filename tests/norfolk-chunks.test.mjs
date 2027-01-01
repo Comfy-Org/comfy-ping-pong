@@ -10,7 +10,7 @@ import { boulevards } from '../src/cities/norfolk/Boulevards.js';
 import { streetShelterId, transitIslandId } from '../src/cities/norfolk/TransitLayout.js';
 import { platformRise } from '../src/cities/norfolk/MonticelloLayout.js';
 import { STREET } from '../src/cities/norfolk/landmarks/Podium.js';
-import { museum } from '../src/cities/norfolk/WaterfrontLayout.js';
+import { museum, outline, shore, waterfront } from '../src/cities/norfolk/WaterfrontLayout.js';
 import { museumApron } from '../src/cities/norfolk/landmarks/Nauticus.js';
 import { Parts } from '../src/cities/norfolk/landmarks/parts.js';
 import { BlockMassing, Flat, Massing } from '../src/cities/norfolk/geometry.js';
@@ -25,7 +25,7 @@ import { stationSeats } from '../src/cities/norfolk/props/MonticelloSeats.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
 import { monticelloPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/SignalFittings.js';
-import { asphalt, goLens, kerb, land, lawn, lot, paint, park, PAVER, stopLens, TONES, WALK_LENS, yellow } from '../src/cities/norfolk/materials.js';
+import { asphalt, goLens, kerb, land, lawn, lot, paint, park, PAVER, stopLens, TONES, WALK_LENS, water as waterMaterial, yellow } from '../src/cities/norfolk/materials.js';
 import { sidewalkProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
 // These camera tests supply layout data for one chunk. After testing the
@@ -361,7 +361,7 @@ function checkMappedFaces(chunks, id, source, view, tile = 1) {
   return original;
 }
 
-test('mapped land, lawns, parks and parking share one draw without crossing water or the Green out of order', async () => {
+test('mapped ground and water include the market apron and river without changing overlapping paint', async () => {
   const street = { group: new Group() };
   const chunks = streetChunks(street, new Shadows(), []);
   const layout = await chunks.prefetchId('green-turf');
@@ -379,6 +379,7 @@ test('mapped land, lawns, parks and parking share one draw without crossing wate
     return group;
   });
   const [ground, water] = layers;
+  assert.equal(water.material, waterMaterial());
   assert.deepEqual(layers.map(m => m.renderOrder), [-89, -88]);
   const survey = kind => {
     const source = new Flat();
@@ -389,12 +390,18 @@ test('mapped land, lawns, parks and parking share one draw without crossing wate
   };
   const grass = survey('grass'), parks = survey('park'), lots = survey('parking'), inlet = survey('water');
   const backdrop = new Flat().shape([[-3000, -3000], [3000, -3000], [3000, 3000], [-3000, 3000]]);
-  const combined = Flat.join(Flat.join(backdrop, grass), Flat.join(parks, lots));
+  const river = new Flat().shape([...outline([[-2450, -1250], [-1340, -450], [-944, 300]]),
+    ...shore, ...outline([[630, 1210], [1210, 2150], [-2450, 2150]])]);
+  const apron = new Flat();
+  for (const ring of waterfront.stone) apron.shape(ring);
+  assert.ok(!apron.empty);
+  const combined = [backdrop, grass, parks, lots, apron].reduce(Flat.join);
+  const waters = Flat.join(inlet, river);
   const colors = ground.geometry.toNonIndexed().attributes.color.array;
   assert.ok(ground.material.vertexColors);
   assert.equal(colors.length, combined.at.length);
   let start = 0;
-  for (const [flat, material] of [[backdrop, land()], [grass, lawn()], [parks, park()], [lots, lot()]]) {
+  for (const [flat, material] of [[backdrop, land()], [grass, lawn()], [parks, park()], [lots, lot()], [apron, kerb()]]) {
     const rgb = new Float32Array(material.color.toArray());
     const end = start + flat.at.length;
     assert.ok(colors.subarray(start, end).every((v, i) => v === rgb[i % 3]));
@@ -417,9 +424,16 @@ test('mapped land, lawns, parks and parking share one draw without crossing wate
     }
   }
 
+  // The river moves ahead of the Green and the apron moves ahead of both.
+  const channel = triangles(river);
+  for (const face of turf) assert.ok(channel.every(t => separateTriangles(t, face)));
+  for (const face of triangles(apron)) {
+    assert.ok([...wet, ...channel, ...turf].every(t => separateTriangles(t, face)));
+  }
+
   const view = (x, z) => new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
   for (const patch of [
-    view(-467, 134), view(-60, 351), view(-335, 5),
+    view(-467, 134), view(-60, 351), view(-335, 5), view(-70, 1060),
     new Box3(new Vector3(215, -2, -450), new Vector3(340, 0, -320)),
   ]) {
     const original = checkMappedFaces(chunks, 'map-ground', combined, patch);
@@ -427,8 +441,12 @@ test('mapped land, lawns, parks and parking share one draw without crossing wate
     chunks.update({ x: 0, z: 0 });
     assert.deepEqual(ground.geometry.index.array, original);
   }
-  checkMappedFaces(chunks, 'map-water', inlet, view(556, 145));
-  assert.ok(ground.visible && water.visible);
+  for (const patch of [view(556, 145), view(-420, 785), view(-80, 1098)]) {
+    const original = checkMappedFaces(chunks, 'map-water', waters, patch);
+    assert.ok(ground.visible && water.visible);
+    chunks.update({ x: 0, z: 0 });
+    assert.deepEqual(water.geometry.index.array, original);
+  }
   chunks.update({ x: 0, z: 0 }, view(0, 0), chunks.chunks.get('map-ground').box);
   assert.ok(ground.visible && !water.visible);
   assert.equal(ground.geometry.drawRange.count, backdrop.at.length / 3);
@@ -2019,9 +2037,15 @@ test('waterfront brickwork clears the park layers and the garden walks and pier 
     assert.ok(layer.cameraOnly && layer.compact);
     assert.equal(layer.rangeSize, 1);
   }
+  // Open river and the eastern inlet no longer keep the textured
+  // waterfront chunk in the camera pass.
+  const textures = chunks.chunks.get('waterfront-ground').box;
+  for (const [x, z] of [[-80, 1130], [556, 145]]) {
+    assert.ok(!textures.containsPoint(new Vector3(x, STREET, z)));
+  }
   const layers = [...group.children, drives, walk, gardens, decks, pier];
   assert.deepEqual(layers.map(mesh => mesh.name), [
-    'Elizabeth River', 'Market apron', 'Museum forecourt', 'Town Point Park',
+    'Museum forecourt', 'Town Point Park',
     'Festival lawn', 'Town Point pavilion aprons', 'Museum and market brickwork', 'Waterfront drives',
     'River walk', 'Town Point garden walks', 'Quays and piers', 'Boarding pier',
   ]);
@@ -2038,7 +2062,7 @@ test('waterfront brickwork clears the park layers and the garden walks and pier 
   const brickXYZ = brick.geometry.toNonIndexed().attributes.position.array;
   assert.deepEqual(brickXYZ.slice(0, entrance.length), entrance);
   const triangle = (xyz, i) => [0, 3, 6].map(k => [xyz[i + k], xyz[i + k + 2]]);
-  for (const layer of group.children.slice(3, 6)) {
+  for (const layer of group.children.slice(1, 4)) {
     const xyz = layer.geometry.toNonIndexed().attributes.position.array;
     for (let i = 0; i < entrance.length; i += 9) {
       for (let j = 0; j < xyz.length; j += 9) {
@@ -2194,8 +2218,8 @@ test('lamp globes and Town Point mesh seats skip only identical LOD tiers', asyn
   iron.getMatrixAt(0, pole);
   const { x, z } = new Vector3().setFromMatrixPosition(pole);
   for (const [offset, tier] of [
-    [0, near], [23, near], [25, mid], [39, mid], [41, far], [87, far], [89, distant],
-    [57, distant], [55, far], [21, far], [19, mid], [5, mid], [3, near],
+    [0, near], [11, near], [13, mid], [19, mid], [21, far], [35, far], [37, distant],
+    [25, distant], [23, far], [13, far], [11, mid], [5, mid], [3, near],
   ]) {
     chunks.update({ x, y: view.max.y + offset, z }, view);
     assert.ok(iron.geometry === tier, `lamp tier at ${offset} m`);
@@ -2508,9 +2532,8 @@ test('waterfront castings hold compact indices across small reversals and cull t
     row.getMatrixAt(0, matrix);
     const { x, z } = new Vector3().setFromMatrixPosition(matrix);
     const top = near.boundingBox.max.y + matrix.elements[13];
-    const cuts = id.startsWith('railings-')
-      ? [[1, near], [11, near], [13, mid], [5, mid], [3, near]]
-      : [[1, near], [23, near], [25, mid], [5, mid], [3, near]];
+    const outward = id === 'lamps-downtown' ? 24 : 12;
+    const cuts = [[1, near], [outward - 1, near], [outward + 1, mid], [5, mid], [3, near]];
     for (const [height, expected] of cuts) {
       chunks.update({ x, y: top + height, z }, box);
       assert.equal(row.geometry, expected, id);

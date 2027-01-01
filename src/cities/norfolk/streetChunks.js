@@ -457,20 +457,28 @@ export function streetChunks(street, shadows, benches, mass) {
     roadLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
       chunkBounds(-593, 256, 89, 600, STREET - 0.01),
       courseRanges),
-    // The surveyed lawns, parks and lots miss the eastern water, and
-    // no lot crosses the Green. Keep these solid layers in one draw
-    // while clipping each face independently of the land backdrop.
+    // The market apron clears both water surfaces and the Green. Keep
+    // it last in the solid draw and clip each face independently.
     {
       id: 'map-ground', load: loadDowntown, bounds: chunkBounds(-far, far, -far, far, STREET, STREET),
       cameraOnly: true, cullRanges: 'compact', rangeSize: 1,
-      build: ({ GREEN }) => paintedGround(street, 'land',
+      build: ({ GREEN, waterfront }) => paintedGround(street, 'land',
         [new Flat().shape([[-far, -far], [far, -far], [far, far], [-far, far]]), land()],
         [surveySurface(mapped('grass', GREEN)), lawn()],
         [surveySurface(mapped('park', GREEN)), park()],
-        [surveySurface(mapped('parking', GREEN)), lot()]),
+        [surveySurface(mapped('parking', GREEN)), lot()],
+        [waterfront.stone.reduce((flat, ring) => flat.shape(ring), new Flat()), kerb()]),
     },
+    // The river clears the Green. Share the inlet's draw while testing
+    // each long shoreline triangle separately against the camera.
     courtLayer('map-water', 'water', water, 1,
-      chunkBounds(551, 776, 136, 194), { ...faceRanges, areas: ({ GREEN }) => mapped('water', GREEN) }),
+      chunkBounds(-2742, 1941, -218, 2924), {
+        ...faceRanges,
+        areas: ({ GREEN, outline, shore }) => [...mapped('water', GREEN), {
+          ring: [...outline([[-2450, -1250], [-1340, -450], [-944, 300]]),
+            ...shore, ...outline([[630, 1210], [1210, 2150], [-2450, 2150]])],
+        }],
+      }),
     // The small lawn can share its exact corners once at every distance.
     courtLayer('green-turf', 'MacArthur Green', plazaTurf, 96,
       chunkBounds(-71, 11, 283, 372),
@@ -677,13 +685,10 @@ export function streetChunks(street, shadows, benches, mass) {
       ...lowFittings,
       build: ({ saintPaulsFittings }, sites) => saintPaulsFittings(sites),
     },
-    // Only the river and base paint need the full shoreline envelope.
+    // Only the textured forecourt, park and brickwork remain here.
     {
       id: 'waterfront-ground', load: loadRoads,
-      bounds: chunkBounds(-2742, 1941, -218, 2924, STREET, STREET),
-      // Neighbouring triangles in a shoreline fan can share their first
-      // corner while reaching different piers. Clip them independently
-      // and share exact corners once, across the whole paint layer.
+      bounds: chunkBounds(-576, 138, 768, 1095, STREET, STREET),
       cameraOnly: true, cullRanges: 'compact', rangeSize: 1,
       build: (_, layers) => {
         const group = new Group();
@@ -705,14 +710,14 @@ export function streetChunks(street, shadows, benches, mass) {
     roadLayer('quay-decks', 'Quays and piers', sidewalk, 3.6,
       chunkBounds(-661, 406, 654, 1146), faceRanges),
     roadLayer('boarding-pier', 'Boarding pier', greenFlags, 3.6,
-      chunkBounds(-431, -409, 764, 791), { ...brickRanges, rangeLOD: denseHardware }),
+      chunkBounds(-431, -409, 764, 791), courseRanges),
     // The seating pads join the shared massing before the festival stage.
     {
       id: 'town-point-furniture',
       bounds: chunkBounds(-440, -70, 930, 1080, -2, 4),
       // Only the pendants benefit from remapping. Seats and globes
       // already share all reusable vertices at every distance.
-      ...filteredProps(castingRows, mesh => mesh === parkHardware, denseRows),
+      ...filteredProps(castingRows, mesh => mesh === parkHardware, lowTiers),
       load: loadRoads,
       build: ({ parkFurniture, waterfront }) => {
         const site = parkSite();
