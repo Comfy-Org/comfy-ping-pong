@@ -24,7 +24,7 @@ export { addMonticello } from '../landmarks/Monticello.js';
 export { buildStationLamps } from './MonticelloLampFittings.js';
 export { buildStationSeats } from './MonticelloFittings.js';
 export { buildSignals } from './SignalFittings.js';
-export { parkingAreas, surfaceLots } from './SurfaceLots.js';
+export { surfaceLots } from './SurfaceLots.js';
 export { paintBays } from './LotPaving.js';
 export { parkInLots } from './SurfaceCars.js';
 export { boulevardBenches } from './BoulevardBenches.js';

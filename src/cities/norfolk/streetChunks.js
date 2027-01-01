@@ -533,18 +533,11 @@ export function streetChunks(street, shadows, benches, mass) {
       ...dense,
       build: ({ buildStationSeats }, sites) => ({ group: buildStationSeats(sites) }),
     },
-    // Paint the map footprints before the streets. Only the fitted rows
-    // and their stripes are confined to the smaller parking envelope.
-    {
-      id: 'parking-areas', load: fittings.load,
-      bounds: { minX: -627, maxX: 806, minZ: -699, maxZ: 946, minY: STREET, maxY: STREET },
-      cameraOnly: true, cullRanges: 'compact', rangeLOD,
-      rangeSize: (_, { sizes }) => sizes,
-      build: ({ parkingAreas }) => {
-        const { flat, sizes } = parkingAreas(plan.areas);
-        return { group: groundMesh(street, flat, lot(), 'car parks'), sizes };
-      },
-    },
+    // The surveyed lots extend beyond the fitted rows. Clip the long
+    // diagonal faces individually, sharing their corners at every distance.
+    walkLayer('parking-areas', 'car parks', lot, 1,
+      { minX: -627, maxX: 806, minZ: -699, maxZ: 946 },
+      { cap: 1, pack: true, areas: () => plan.areas.filter(a => a.kind === 'parking') }),
     // Each textured bay reuses both diagonal corners even up close.
     // Pack once and cull whole bays independently of the hardware.
     {
@@ -558,10 +551,11 @@ export function streetChunks(street, shadows, benches, mass) {
         return { group: fittings };
       },
     },
-    // Other streets contribute paint after the lot layout is complete.
+    // Keep both ends of a bay stripe together. Use the closer slab
+    // tiers and cap dense markings at six pairs of triangles per run.
     walkLayer('parking-stripes', 'Parking bays', parkingStripe, 1,
       { minX: -620, maxX: 620, minZ: -620, maxZ: 620 },
-      { ...walkRanges, radius: 8, cap: 16 }),
+      { ...brickRanges, radius: 8 }),
     // Load with the lot fittings, but build after the facades so parked
     // bodies and contact shadows stay in order. The indexed wheel still
     // shares more corners at far. Distant would repeat the same indices.

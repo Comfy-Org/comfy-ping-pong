@@ -1585,9 +1585,18 @@ test('parking surface layers preserve lot boundaries, textured bays and stripe o
   assert.equal(new Set(sources).size, 1);
   assert.equal(street._laid, 5);
   const source = t.mock.method(LotPaving.prototype, 'geometry');
-  const { group: base, sizes } = await chunks.preloadId('parking-areas');
-  const footprints = plan.areas.filter(area => area.kind === 'parking');
-  assert.deepEqual(sizes, footprints.map(a => new Flat().shape(a.ring, a.holes).at.length / 9));
+  const { group: base } = await chunks.preloadId('parking-areas');
+  const footprints = new Flat();
+  for (const area of plan.areas) {
+    if (area.kind === 'parking') footprints.shape(area.ring, area.holes);
+  }
+  const survey = footprints.geometry();
+  const packed = base.geometry.toNonIndexed();
+  assert.equal(chunks.chunks.get('parking-areas').rangeSize, 1);
+  assert.ok(base.geometry.attributes.position.count < base.geometry.index.count);
+  for (const [name, attr] of Object.entries(survey.attributes)) {
+    assert.deepEqual(packed.attributes[name].array, attr.array, name);
+  }
   const avenues = boulevards(plan, PLAZA);
   const { group } = await chunks.preloadId('parking-fittings', {
     avenues, turf: new Flat(), shrubs: new Parts(), kerbs: new Flat(), roadway: new Flat(),
@@ -1615,16 +1624,32 @@ test('parking surface layers preserve lot boundaries, textured bays and stripe o
     const bay = new Box3().setFromArray(original.attributes.position.array.subarray(i * 3, (i + 6) * 3));
     if (lot.intersectsBox(bay.translate(asphalt.position))) expected.push(...geometry.index.array.subarray(i, i + 6));
   }
-  checkPavingTiers(chunks, base, lot);
+  // Clip through the middle of a footprint. Retain just the intersecting
+  // faces in survey order, regardless of the camera's height.
+  const xyz = survey.attributes.position.array, faces = [];
+  const originalIndex = base.geometry.index.array.slice();
+  for (let i = 0; i < xyz.length; i += 9) {
+    const face = new Box3().setFromArray(xyz.subarray(i, i + 9)).translate(base.position);
+    if (lot.intersectsBox(face)) faces.push(...originalIndex.subarray(i / 3, i / 3 + 3));
+  }
+  assert.ok(faces.length && faces.length < originalIndex.length);
+  for (const y of [0, 150, 10]) {
+    chunks.update({ x: -335, y, z: 5 }, lot);
+    assert.equal(base.geometry.drawRange.count, faces.length);
+    assert.deepEqual([...base.geometry.index.array.subarray(0, faces.length)], faces);
+  }
   const { index, drawRange } = geometry;
   assert.deepEqual([...index.array.subarray(0, drawRange.count)], expected);
   assert.ok(drawRange.count && drawRange.count < index.count && drawRange.count % 6 === 0);
   const version = index.version;
-  checkPavingTiers(chunks, stripes, lot);
+  assert.deepEqual(chunks.chunks.get('parking-stripes').rangeLOD, slabLOD);
+  checkPavingTiers(chunks, stripes, lot, { lod: slabLOD });
   assert.equal(index.version, version);
   const gap = new Box3(new Vector3(-1, -2, -1), new Vector3(1, 0, 1));
   chunks.update({ x: 0, z: 0 }, gap, lot);
   assert.ok(!base.visible && !asphalt.visible && !stripes.visible);
+  chunks.update({ x: 0, z: 0 });
+  assert.deepEqual(base.geometry.index.array, originalIndex);
 });
 
 // Move above the first site so the same instance sets the exact distance
