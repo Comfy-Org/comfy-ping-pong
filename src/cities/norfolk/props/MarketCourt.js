@@ -59,7 +59,8 @@ function shopFan(pieces) {
 // The middle porch is set back between the two projecting pavilions.
 // Measure out from the glass here so the paired mats and four leaves
 // stay on the same module as the sidelights in eastArcade.
-function doorLanding(pieces, mass, arcade, mid) {
+function doorLanding(pieces, mass, arcade, north, south) {
+  const mid = (north + south) / 2;
   const glass = -6.6 - 0.48; // back wall and display recess
   const { band, rect } = face(mass, arcade.point(mid, glass), arcade.point(mid + 1, glass));
   const leaf = 0.9, joints = [-2.94, -1.69, 0, 1.69, 2.94];
@@ -72,6 +73,22 @@ function doorLanding(pieces, mass, arcade, mid) {
     for (let col = 0; col < joints.length - 1; col++) {
       const tone = col === 0 || col === 3 ? roofs[2] : cornice;
       paving(joints[col] + 0.009, joints[col + 1] - 0.009, d + 0.009, d + 0.971, 0.052, tone);
+    }
+  }
+  // Carry the entrance joints through the two bare side aisles.
+  // Leave the outer porch floors and the central mats on their own
+  // module, with a narrow darker file under each column base.
+  for (const side of [-1, 1]) {
+    const end = side < 0 ? mid - north : south - mid;
+    const edges = [2.94, 3.82, (3.82 + end - 1.02) / 2, end - 1.02, end];
+    const flag = (a, b, ...args) => side < 0 ? paving(-b, -a, ...args) : paving(a, b, ...args);
+    flag(edges[0], end, 0.48, 4.56, 0.048, roofs[1]);
+    for (let j = 1; j < edges.length; j++) {
+      for (let row = 0; row < 4; row++) {
+        const d = row === 0 ? 0.48 : 0.62 + row * 0.98;
+        flag(edges[j - 1] + 0.009, edges[j] - 0.009, d + 0.009, 0.62 + (row + 1) * 0.98 - 0.009,
+          0.052, j === 1 || j === 4 ? roofs[2] : cornice);
+      }
     }
   }
   // Carry the pale surround above the four leaves and both fixed
@@ -348,7 +365,7 @@ export function marketDetails(mass, shade, shops, garden, frontage, hedge = [], 
     const { ring } = frontage;
     const arcade = face(mass, ring[10], ring[15]);
     const north = 10.7, south = arcade.length - 10.6;
-    doorLanding(pieces, mass, arcade, (north + south) / 2);
+    doorLanding(pieces, mass, arcade, north, south);
     finishSite();
     for (const [a, b] of [[0, north], [south, arcade.length]]) {
       porchPaving(pieces, mass, arcade, a, b);
