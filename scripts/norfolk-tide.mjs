@@ -1,55 +1,17 @@
 // node scripts/norfolk-tide.mjs --watch    local dev/preview snapshot, every 20 s
 // node scripts/norfolk-tide.mjs --schedule refresh the offline timetable from HRT
 // Without flags, publish just one snapshot. No server or build needs a network
-// connection to start. Only the two station times ship with the game.
+// connection to start. Norfolk can start with the bundled timetables.
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
-import { unzipSync } from 'three/addons/libs/fflate.module.js';
+import { fields, message, seconds, table, text } from './hrt-gtfs.mjs';
+import { busSnapshot, busTimetable } from './norfolk-buses.mjs';
 
 const root = new URL('../', import.meta.url);
 const cache = new URL('var/tide/', root);
 const snapshot = new URL('dist/__tide.json', root);
 const day = 86400000;
-const text = new TextDecoder();
-
-// Only the scalar and length-delimited fields used by GTFS-realtime.
-// Skip unknown fixed64s (including odometer), reject truncated records.
-function fields(bytes) {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let i = 0;
-  function uint() {
-    let n = 0;
-    for (let shift = 0; shift < 70 && i < bytes.length; shift += 7) {
-      const v = bytes[i++];
-      n += (v & 127) * 2 ** shift;
-      if (v < 128) return n;
-    }
-    throw new Error('Bad GTFS varint');
-  }
-  const result = [];
-  while (i < bytes.length) {
-    const tag = uint(), key = tag >>> 3;
-    let value;
-    switch (tag & 7) {
-      case 0: value = uint(); break;
-      case 1: i += 8; break;
-      case 2: {
-        const size = uint();
-        value = bytes.subarray(i, i + size);
-        i += size;
-        break;
-      }
-      case 5: value = view.getFloat32(i, true); i += 4; break;
-      default: throw new Error('Bad GTFS field');
-    }
-    if (i > bytes.length || !key) throw new Error('Truncated GTFS message');
-    result.push([key, value]);
-  }
-  return result;
-}
-
-const message = bytes => bytes ? Object.fromEntries(fields(bytes)) : {};
 export function positions(bytes, { route, trips }) {
   const feed = fields(bytes);
   const time = message(feed.find(([key]) => key === 1)?.[1])[3];
@@ -71,23 +33,9 @@ export function positions(bytes, { route, trips }) {
   return { time, vehicles };
 }
 
-const seconds = s => s.split(':').reduce((n, v) => 60 * n + Number(v), 0);
 export function timetable(bytes) {
   const names = ['routes', 'trips', 'stop_times', 'calendar', 'calendar_dates'];
-  const zip = unzipSync(bytes, { filter: f => names.some(n => f.name === n + '.txt') && f.originalSize < 64000000 });
-  // The HRT stop_times file is much larger than the rail subset. Split only
-  // matching rows, and read columns by name so reordering them is harmless.
-  function* rows(name, keep = () => true) {
-    const csv = text.decode(zip[name + '.txt']);
-    const split = s => s.replace(/\r$/, '').split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(v => v.replace(/^"|"$/g, ''));
-    const lines = csv.matchAll(/[^\n]+/g);
-    const header = split(lines.next().value[0]);
-    for (const [line] of lines) {
-      if (!keep(line)) continue;
-      const values = split(line);
-      yield Object.fromEntries(header.map((key, i) => [key, values[i]]));
-    }
-  }
+  const rows = table(bytes, names);
   const route = [...rows('routes')].find(r => r.route_type === '0' && /tide light rail/i.test(r.route_long_name))?.route_id;
   if (!route) throw new Error('No Tide route');
   const rail = new Map(), trips = {};
@@ -152,38 +100,72 @@ async function main() {
     }
     if (watch) await publish(pidFile, process.pid);
   }
-  const index = new URL('rail.json', cache);
-  let rail, refresh = 0;
-  try {
-    rail = JSON.parse(await readFile(index, 'utf8'));
-    refresh = (await stat(index)).mtimeMs + day;
-  } catch { /* First use. */ }
-  do {
+  const railFile = new URL('rail.json', cache), busFile = new URL('buses.json', cache);
+  const busSchedule = new URL('dist/__bus-schedule.json', root);
+  const busLive = new URL('dist/__buses.json', root);
+  async function cached(file) {
     try {
-      if (generate || Date.now() >= refresh) {
-        refresh = Date.now() + 3600000;
+      return { data: JSON.parse(await readFile(file, 'utf8')), next: (await stat(file)).mtimeMs + day };
+    } catch { return { next: 0 }; }
+  }
+  const rail = await cached(railFile), buses = await cached(busFile);
+  let published;
+  do {
+    const start = Date.now();
+    // A single GTFS download supplies both modes. Retain each last good
+    // cache independently if a table changes or one parser rejects it.
+    if (generate || Math.min(rail.next, buses.next) <= start) {
+      const archive = await download('gtfs/google_transit.zip').catch(err => {
+        if (generate) throw err;
+        console.warn('HRT static data:', err.message);
+      });
+      for (const [state, file, parse] of [[rail, railFile, timetable], [buses, busFile, busTimetable]]) {
+        if (!generate && state.next > start) continue;
+        state.next = start + (state.data ? 3600000 : 60000);
+        if (!archive) continue;
         try {
-          rail = timetable(await download('gtfs/google_transit.zip'));
-          await publish(index, rail);
-          refresh = Date.now() + day;
+          const data = parse(archive);
+          await publish(file, data);
+          state.data = data;
+          state.next = start + day;
         } catch (err) {
-          if (!rail || generate) {
-            refresh = Date.now() + 60000;
-            throw err;
-          }
-          console.warn('Using cached rail calendar:', err.message);
+          if (generate) throw err;
+          console.warn(file.pathname, err.message);
         }
       }
-      if (generate) return publish(new URL('src/cities/norfolk/tide-schedule.json', root), rail.schedule);
-      if (!rail) { await wait(Math.max(0, refresh - Date.now())); continue; }
-      const live = positions(await download('gtfs-rt/VehiclePositions.pb'), rail);
+    }
+    if (generate) {
+      await publish(new URL('src/cities/norfolk/tide-schedule.json', root), rail.data.schedule);
+      return publish(new URL('src/cities/norfolk/bus-schedule.json', root), buses.data);
+    }
+    try {
       await mkdir(new URL('dist/', root), { recursive: true });
-      await publish(snapshot, { ...live, schedule: rail.schedule });
+      const request = name => download('gtfs-rt/' + name + '.pb').catch(err => {
+        console.warn(name, err.message);
+      });
+      const updates = request('TripUpdates'), alerts = request('Alerts');
+      const fixes = await request('VehiclePositions');
+      try {
+        if (rail.data && fixes) {
+          const live = positions(fixes, rail.data);
+          await publish(snapshot, { ...live, schedule: rail.data.schedule });
+        }
+      } catch (err) { console.warn('Tide snapshot:', err.message); }
+      if (buses.data) {
+        // A build empties dist. Restore the matching timetable before
+        // advertising its version, without resending it every poll.
+        if (published !== buses.data.version || !await stat(busSchedule).catch(() => false)) {
+          await publish(busSchedule, buses.data);
+          published = buses.data.version;
+        }
+        const live = busSnapshot(buses.data, fixes, await updates, await alerts);
+        await publish(busLive, live);
+      }
     } catch (err) {
       if (!watch) throw err;
-      console.warn('Tide snapshot:', err.message);
+      console.warn('HRT snapshot:', err.message);
     }
-    if (watch) await wait(20000);
+    if (watch) await wait(Math.max(0, start + 20000 - Date.now()));
   } while (watch);
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

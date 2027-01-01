@@ -16,7 +16,7 @@ export { westWalks } from './WestWalks.js';
 export { transitAprons } from '../landmarks/TransitCenter.js';
 export { transitCenter } from '../landmarks/TransitShelters.js';
 // The platform buses and the moving fleet share the same vehicle models.
-export { makeStreetTraffic } from '../../shared/StreetTraffic.js';
+export { makeStreetTraffic } from '../HrtBuses.js';
 export { buildGreenBenches } from './GreenBenches.js';
 export { buildChryslerBenches } from './ChryslerFittings.js';
 // The median and facades share the warehouse bay and station entry layouts.

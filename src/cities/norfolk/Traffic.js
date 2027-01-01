@@ -30,7 +30,7 @@ export const norfolkRoutes = [
     [146.5,30.6], [161,52.8], [179.4,78.4], [198.9,100.8], [245.7,159.1],
     [271.6,190.6], [295.7,219.3], [317.6,245.4],
   ], [
-    { at: 21, kind: 'pickup', color: '#2e4a3c', max: 8.5 }, { at: 153, kind: 'bus', max: 7 },
+    { at: 21, kind: 'pickup', color: '#2e4a3c', max: 8.5 }, { at: 153, kind: 'van', max: 7 },
     { at: 295, kind: 'fastback', color: '#eeeeea', max: 9.5 }, { at: 425, kind: 'suvL', color: '#3f6ea3' },
     { at: 492, kind: 'wagon', color: '#5e6368' },
   ]),

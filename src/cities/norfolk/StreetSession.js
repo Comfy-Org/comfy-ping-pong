@@ -69,7 +69,7 @@ export function enterStreet(street, haze, span) {
     const finishes = trafficFinishes(street._streetProbe.texture);
     street.traffic = street._makeTraffic(street.group, street.trafficRoutes, {
       enabled: ex.trafficEnabled ?? (new URLSearchParams(location.search).get('traffic') !== '0'),
-      finishes,
+      finishes, camera: g.camera,
     });
   }
   // The rail model and timetable arrive with the Monticello fittings.
