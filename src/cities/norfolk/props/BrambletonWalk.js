@@ -77,6 +77,10 @@ export class AvenueSlabs extends Flat {
     const matches = ([x, z], [u, v]) => Math.hypot(u - x, v - z) < 0.001;
     for (const run of runs) {
       const { at, half, length, turn, endCut, kerbs, promenade, driveStart, driveEnd } = run;
+      if (run.brickCrossing) {
+        this.brickCrossing(run);
+        continue;
+      }
       if (run.sill) {
         this.crossingApron(run, shadows);
         if (run.fan) this.landingFan(run, shadows);
@@ -245,6 +249,28 @@ export class AvenueSlabs extends Flat {
     for (let j = 0; j < 4; j++) {
       const k = (j + 1) % 4;
       this.quad(seam[j], seam[k], face[k], face[j]);
+    }
+  }
+
+  // Use the clay strip in the sidewalk atlas across the Boush lanes.
+  // The header rows along the paint run at right angles to the field.
+  // Keep the joints flush, even under the wheels of passing traffic.
+  brickCrossing({ at, length, half }) {
+    const course = (a, b, l, r, header, offset, light) => {
+      const repeat = Math.round((header ? b - a : r - l) / .104) / 20;
+      const vertex = (s, d) => {
+        const [x, z] = at(s ? b : a, d ? r : l);
+        return [x, 0, z, offset + repeat * (header ? s : d), BORDER * (.12 + .76 * (header ? d : s)), light];
+      };
+      this.quad(vertex(0, 1), vertex(1, 1), vertex(1, 0), vertex(0, 0));
+    };
+    const outer = half - .19, inner = outer - .21;
+    course(0, length, -outer, -inner, true, 0, .83);
+    course(0, length, inner, outer, true, 0, .83);
+    const rows = Math.round(length / .21);
+    for (let i = 0; i < rows; i++) {
+      course(length * i / rows, length * (i + 1) / rows, -inner, inner, false,
+        i % 2 ? .025 : 0, 1.14 + .045 * Math.sin(i * 2.8));
     }
   }
 

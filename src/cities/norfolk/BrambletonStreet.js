@@ -1,5 +1,6 @@
 import { face } from './landmarks/StreetFront.js';
 import { gutter } from './landmarks/NorfolkAcademy.js';
+import { westMedianEnd } from './props/BrambletonCrossings.js';
 import { olneyCrossing, olneyReturn } from './props/SaintPaulsCrossings.js';
 import { Color, IcosahedronGeometry } from 'three';
 import { FRONTAGE, hedge, planting } from './materials.js';
@@ -2607,6 +2608,48 @@ function avenueCorners(roads, kerbs, asphalt) {
   mouth(road(20601335), eastbound, east.width, -2, -3, 4.55);
 }
 
+// Slot inlets along the two-metre gutter pours behind each refuge.
+// Keep the grates between the sloped lip and the yellow edge stripe.
+function refugeDrain(mass, { shadows, street }, a, b) {
+  const { point, length } = edgeFrame(a, b);
+  const start = length / 2 - .54;
+  const strip = (l, r, inner, outer) => [point(start + l, outer), point(start + r, outer),
+    point(start + r, inner), point(start + l, inner)];
+  const frame = d => strip(-d, 1.08 + d, .265 - d, .445 + d);
+  mass.loft(frame(0), frame(-.008), .005, .022, FRONTAGE.slate, { cap: true });
+  const recess = strip(.038, 1.042, .289, .421);
+  mass.loft(recess, recess, .022, .024, FRONTAGE.tires, { cap: true });
+  for (let i = 1; i < 16; i++) {
+    const x = .038 + i * 1.004 / 16;
+    mass.loft(strip(x - .017, x + .017, .284, .426), strip(x - .012, x + .012, .284, .426),
+      .022, .03, FRONTAGE.roofs[1], { cap: true });
+  }
+  shadows.patch(0, street, 0, 0, [[frame(0), .54], [frame(.044), 0]], .013);
+}
+
+// Scored stone caps follow the actual kerb sections all the way to
+// the lawn. Turn the longitudinal joint with the tapered approaches.
+function refugeCaps(left, right, landings) {
+  for (const east of [false, true]) {
+    const cap = line => east ? line.slice(-9).reverse() : line.slice(0, 9);
+    const north = cap(left), south = cap(right);
+    const cuts = [];
+    for (let i = 2; i <= 8; i++) {
+      const edge = edgeFrame(north[i], south[i]);
+      const centre = edge.point(edge.length / 2);
+      const prev = cuts.at(-1);
+      const length = prev ? prev.length + edgeFrame(prev.centre, centre).length : 0;
+      cuts.push({ centre, length, at: d => edge.point(edge.length / 2 + (east ? d : -d) * (edge.length - .25) / 3) });
+    }
+    landings.push({ length: cuts.at(-1).length, width: 3, files: 2, at(t, d) {
+      const i = cuts.findIndex((p, j) => j && p.length >= t - .00001);
+      const a = cuts[i - 1], b = cuts[i], u = (t - a.length) / (b.length - a.length);
+      const [x, z] = a.at(d), [v, w] = b.at(d);
+      return [x + (v - x) * u, z + (w - z) * u];
+    } });
+  }
+}
+
 // The two carriageways diverge slightly in front of Scope. Wrap
 // both ends of the divider with asphalt right up to the rounded
 // kerb, and keep the channel inside the yellow edge lines.
@@ -3043,7 +3086,9 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
   // Leave the Boush, Granby, Monticello and St Paul's crossings open,
   // as well as the mouth of Posey Lane on East Brambleton.
   const islands = [[-347, -221], [-190, -123], [-86, 57], [104, 274], [288, 420]];
+  const boush = westMedianEnd(false), granby = westMedianEnd(true);
   for (const [from, to] of islands) {
+    const west = from === -347;
     // The west approach to Monticello narrows opposite the court.
     // Carry the asphalt returns and dished gutters through both
     // halves of the junction, stopping each at its own crossing.
@@ -3052,8 +3097,18 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
       const edges = runs.filter((r) => x >= r.start && x < r.end).map((r) => r.edge(x));
       if (edges.length !== 2) return;
       const mid = (edges[0] + edges[1]) / 2, half = Math.abs(edges[1] - edges[0]) * scale / 2;
-      return [[x, mid - half], [x, mid + half]];
+      const banks = [[x, mid - half], [x, mid + half]];
+      if (west && x < from + 2) return boush(x - from, scale, banks);
+      if (west && x > to - 2) return granby(to - x, scale, banks);
+      return banks;
     }, scope ? gardens.turf : grass, kerbs, mass, from < 0 ? arenaGutter : eastGutter);
+    if (west) {
+      refugeCaps(left, right, avenues.landings);
+      for (const i of [6, left.length - 8]) {
+        refugeDrain(mass, gardens, left[i], left[i + 1]);
+        refugeDrain(mass, gardens, right[i + 1], right[i]);
+      }
+    }
     if (from === 104) {
       // Flush concrete between the two bevels through the narrow
       // section, giving way to lawn as the turning pockets close.
@@ -3093,8 +3148,8 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
       else medianBeds(mass, left, right);
       // Join the two asphalt ribbons at the flat crossing apron. End
       // each pour at the nose so it cannot cover the planted interior.
-      for (const [x, z] of [left[0], left.at(-1)]) {
-        const dx = x === from ? -12 : 12;
+      for (const [end, [x, z]] of [left[0], left.at(-1)].entries()) {
+        const dx = end ? 12 : -12;
         const dz = x < -210 ? -0.45 * dx : -0.27 * dx;
         asphalt.shape([[x, z - 3], [x + dx, z + dz - 3], [x + dx, z + dz + 3], [x, z + 3]]);
       }
