@@ -4,7 +4,7 @@ import { strips } from '../plan.js';
 import { around, face } from './StreetFront.js';
 import { STREET } from './Podium.js';
 import { Parts } from './parts.js';
-import { hallPost, platformFittings } from './TransitPlatform.js';
+import { hallPost, platformBays, platformFittings, postOffset } from './TransitPlatform.js';
 import { streetShelterId } from '../TransitLayout.js';
 
 // The architect's public project views show the silver panel grid wrapping
@@ -63,6 +63,36 @@ function screenedEdge(shell, g, bays, warp, side) {
   shell.add(screen);
 }
 
+// Aluminium strips follow the diagonals of the folded soffit. Sample
+// the displaced half-panel vertices so the seams follow the arch and
+// the kick at the post line, including the break at each diamond centre.
+function soffitJoints(shell, grid) {
+  const at = [], index = [];
+  const seam = (a, b, c) => {
+    const start = at.length / 3;
+    const length = Math.hypot(c[0] - a[0], c[2] - a[2]);
+    const dx = .012 * (c[2] - a[2]) / length, dz = .012 * (a[0] - c[0]) / length;
+    for (const [x, y, z] of [a, b, c]) {
+      at.push(x + dx, y - .016, z + dz, x - dx, y - .016, z - dz);
+    }
+    for (const i of [start, start + 2]) index.push(i, i + 2, i + 1, i + 1, i + 2, i + 3);
+  };
+  for (let j = 0; j < grid.length - 1; j += 2) {
+    for (let k = 0; k < grid[j].length - 1; k += 2) {
+      const mid = grid[j + 1][k + 1];
+      seam(grid[j][k], mid, grid[j + 2][k + 2]);
+      seam(grid[j][k + 2], mid, grid[j + 2][k]);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(at.length / 3 * 2).fill(.5), 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(at.length).fill(2.15), 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  shell.add(g);
+}
+
 function skin(shell, bays, rows, warp, finish, screenSide = 0) {
   const steel = finish === 'steel';
   const canopy = finish === 'folded' || finish === 'return';
@@ -71,6 +101,7 @@ function skin(shell, bays, rows, warp, finish, screenSide = 0) {
   if (screenSide) screenedEdge(shell, g, bays, warp, screenSide);
   const { position, normal, uv } = g.attributes;
   const colours = [];
+  const joints = finish === 'folded' && Array.from({ length: 2 * bays + 1 }, () => []);
   for (let i = 0; i < position.count; i++) {
     const u = position.getX(i) + .5, v = position.getZ(i) + .5, h = position.getY(i) + .5;
     // Break the silver fascia at the drip and again at the cap. Use
@@ -87,7 +118,8 @@ function skin(shell, bays, rows, warp, finish, screenSide = 0) {
     }
     position.setXYZ(i, ...p);
     const vertical = Math.abs(normal.getY(i)) < .5;
-    if (finish === 'folded' && normal.getY(i) < -.5) {
+    if (joints && normal.getY(i) < -.5) {
+      joints[Math.round(u * 2 * bays)][Math.round(v * 2 * rows)] = p;
       // Turn the underside seams on the diagonal. Whole panel counts
       // bring the two folds back into register at every transverse rib.
       uv.setXY(i, u * bays + v * rows, u * bays - v * rows);
@@ -120,6 +152,7 @@ function skin(shell, bays, rows, warp, finish, screenSide = 0) {
     }
   }
   shell.add(sheets);
+  if (joints) soffitJoints(shell, joints);
 }
 
 // The recessed web and both flanges follow the same bend up to the
@@ -249,7 +282,7 @@ function streetShelter(ctx) {
 // Each return wraps the open wings into a single canopy. Blend the
 // half ellipse into a straight cut at the rib, keeping the panel joints
 // in register with the next bay. Flare the fascia out above the soffit.
-const slot = 1.54, wing = 9.75, bow = 8.6, postOffset = 4.81;
+const slot = 1.54, wing = 9.75, bow = 8.6;
 // Two panels from the open slot to the column line, five more out to
 // the boarding edge. The rounded ends meet the wings on this same cut.
 function wingOffset(row) {
@@ -406,7 +439,7 @@ function clerestory(ctx) {
 // to the cross ties at the two ends of each open span.
 function openSlot({ axis, shell, center, height }, a, b, panels) {
   const { point, band } = axis;
-  const bottom = u => -.04 - .18 * (2 * u - 1) ** 2;
+  const bottom = u => -.075 - .145 * (2 * u - 1) ** 2;
   for (const side of [-1, 1]) {
     const strip = (width, low, high) => skin(shell, panels, 1, (u, v, h) => {
       const s = a + u * (b - a), d = center(s) + side * slot;
@@ -416,6 +449,13 @@ function openSlot({ axis, shell, center, height }, a, b, panels) {
     strip(.192, bottom, () => .43);
     strip(.254, u => bottom(u) - .045, u => bottom(u) + .016);
     strip(.246, () => .408, () => .462);
+    // Pick out the web stiffeners at the panel joints. Keep them on
+    // the exposed side of the girder, below the upper flange.
+    for (let j = 1; j < panels; j++) {
+      const u = j / panels, s = a + u * (b - a), d = center(s) + side * slot;
+      const y = height(s, d), inner = d - side * .18;
+      band(s - .026, s + .026, y + bottom(u) + .012, y + .412, inner + .022, t.silver, inner - .022);
+    }
   }
 
   // The intermediate ties sit high in the opening. Fold the bottom
@@ -464,11 +504,22 @@ function vaults(ctx) {
       });
     }
   }
-  // The transverse structure is enclosed within the folded sheets.
-  // Only the silver ties across the opening are exposed.
+  // Carry the low ties out to the bearings in the open bays. The
+  // flanges taper into the columns and stop short of the uplights.
   for (const s of spans.slice(1, -1)) {
     const c = center(s);
     band(s - .13, s + .13, 4.31, 4.64, c + 1.6, t.silver, c - 1.6);
+    if (s < spans[3]) continue;
+    for (const side of [-1, 1]) {
+      const bearing = c + side * postOffset;
+      const seat = c + side * (slot - .1);
+      const plate = end => axis.rect(s - .076, s + .076, Math.max(end, bearing), Math.min(end, bearing));
+      mass.loft(plate(bearing - side * .38), plate(seat), 4.13, 4.31, t.silver, { soffit: true });
+      band(s - .076, s + .076, 4.31, 4.54, Math.max(seat, bearing), t.silver, Math.min(seat, bearing));
+      const flange = d => axis.rect(s - .123, s + .123, d + .23, d - .23);
+      mass.loft(flange(bearing - side * .19), flange(seat), 4.104, 4.284, t.windows[3], { cap: true, soffit: true });
+      band(s - .155, s + .155, 4.284, 4.34, seat + .16, t.slate, seat - .16);
+    }
   }
 }
 
@@ -576,10 +627,29 @@ function hallEntrance(mass, glass, { band, point, rect, panel }, left, pitch) {
   }
 }
 
+// Three removable grates in one flush channel outside the end doors.
+// The silver rails and short ties stay below the threshold bevel.
+function thresholdDrain(mass, { rect }, left, pitch) {
+  const width = (pitch * 2 - .14) / 3;
+  const strip = (a, b, d, w, y, tone) => {
+    const rim = rect(a, b, d + w, d);
+    mass.loft(rim, rim, .004, y, tone, { cap: true });
+  };
+  const start = left + .07;
+  strip(start, start + width * 3, .28, .184, .009, t.tires);
+  for (let i = 0; i < 3; i++) {
+    const l = start + width * i + .006, r = l + width - .012;
+    for (let j = 0; j < 5; j++) strip(l, r, .28 + j * .042, .016, .017, t.silver);
+    for (let j = 0; j <= 6; j++) {
+      const x = l + (r - l - .018) * j / 6;
+      strip(x, x + .018, .28, .184, .015, t.slate);
+    }
+  }
+}
+
 // Infill only the western waiting room. Its rounded end sits well inside
 // the boarding edge, leaving a continuous route around the glazed wall.
-function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, shadows }) {
-  const end = spans[3] - 1;
+function waitingRoom({ axis, mass, shell, glass, center, height, hallEnd: end, block, shadows }) {
   const wall = [[2.2, 0], [2.7, 2.23], [4.25, 3.91], [tangent, hallRadius],
     [end - 1.4, hallRadius], [end, 3.12], [end, -3.12], [end - 1.4, -hallRadius],
     [tangent, -hallRadius], [4.25, -3.91], [2.7, -2.23]];
@@ -631,7 +701,10 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
         band(left - .031, left + .031, Math.max(foot, .16), head, depth + .017, t.silver, depth);
         band(left + .05, left + .115, Math.max(foot, .16), head, .145, t.studioPaint[0]);
       }
-      if (first) hallEntrance(mass, glass, f, left, pitch);
+      if (first) {
+        hallEntrance(mass, glass, f, left, pitch);
+        if (i === 5) thresholdDrain(mass, f, left, pitch);
+      }
       if (entry) continue;
       // A stepped lower lip casts shade along the transom rail.
       band(left + .04, right - .04, 2.51, 2.565, .154, t.windows[2], .115);
@@ -649,7 +722,6 @@ export function transitCenter(mass, { id, ring }, glass, shadows, colliders, she
   const kiosk = id === streetShelterId;
   const axis = kiosk ? face(mass, ring[1], ring[6]) : face(mass, ring[32], ring[16]);
   const [x0, z0] = axis.point(0), [x1, z1] = axis.point(1);
-  const station = ([x, z]) => (x - x0) * (x1 - x0) + (z - z0) * (z1 - z0);
   const block = (foot, top, tone) => {
     mass.block(foot, { top, tone, edges: false });
     colliders.push(...strips(foot, { step: .4 }));
@@ -670,9 +742,7 @@ export function transitCenter(mass, { id, ring }, glass, shadows, colliders, she
     const group = new THREE.Group();
     group.name = 'Transit island';
     group.position.y = STREET;
-    const spans = [-1.9, ...[[3, 29], [5, 27], [7, 25], [10, 23], [12, 21], [14, 19]]
-      .map(([i, j]) => (station(ring[i]) + station(ring[j])) / 2), axis.length + 1.9];
-    const center = s => -1.93 + .021 * s;
+    const { spans, center, hallEnd } = platformBays(axis, ring);
     const height = (s, d) => {
       const offset = Math.abs(d - center(s));
       const out = Math.max(0, offset - slot) / wing;
@@ -703,7 +773,7 @@ export function transitCenter(mass, { id, ring }, glass, shadows, colliders, she
       return spring + (crown - spring) * curve;
     };
     const stone = new Parts();
-    const stationPlan = { ...ctx, group, spans, center, height, stone, postOffset };
+    const stationPlan = { ...ctx, group, spans, center, height, stone, hallEnd };
     endCanopy(stationPlan, true);
     endCanopy(stationPlan, false);
     clerestory(stationPlan);

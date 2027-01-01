@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Flat } from '../geometry.js';
+import { platformPaving } from './TransitPlatform.js';
 import { STREET } from './Podium.js';
 import { carriagewayEdges } from '../Median.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
@@ -550,6 +551,7 @@ export function transitAprons(avenues,
   }
   return { plates, concrete: busPaving(loop, south, court.lip, courses), paveIsland(slabs) {
     boardingPavers(slabs, courses);
+    platformPaving(slabs, edgeFrame(ring[32], ring[16]), ring);
     court.pave(slabs);
   } };
 }

@@ -10,6 +10,76 @@ import { face } from './StreetFront.js';
 // Clear dimensions of the planting trough between the two coping runs.
 const wellHalf = .48, endCap = .32, soil = .624;
 
+// Set the roof bearings and paving out from the same pairs of mapped
+// sawteeth. The garden bases sit between the two rows of standards.
+const gardens = [82, 101], gardenLength = 12.4;
+export const postOffset = 4.81;
+export function platformBays(axis, ring) {
+  const [x0, z0] = axis.point(0), [x1, z1] = axis.point(1);
+  const station = ([x, z]) => (x - x0) * (x1 - x0) + (z - z0) * (z1 - z0);
+  const spans = [-1.9, ...[[3, 29], [5, 27], [7, 25], [10, 23], [12, 21], [14, 19]]
+    .map(([i, j]) => (station(ring[i]) + station(ring[j])) / 2), axis.length + 1.9];
+  return { spans, hallEnd: spans[3] - 1, center: s => -1.93 + .021 * s };
+}
+
+// Flush clay fields under the two groups of seats. Frame each with
+// darker headers and cut the concrete flags to the length of the bed.
+// Leave the full aisle between groups open for changing buses.
+export function platformPaving(slabs, axis, ring) {
+  const { center, spans, hallEnd } = platformBays(axis, ring);
+  const vertex = (s, d, u, v, tone, y = 0) => {
+    const [x, z] = axis.point(s, center(s) + d);
+    return [x, y, z, u, v, tone];
+  };
+  const clay = (a, b, l, r, across, tone) => {
+    const repeat = Math.round((across ? r - l : b - a) / .21) / 20;
+    slabs.quad(...[[0, 1], [1, 1], [1, 0], [0, 0]].map(([u, v]) =>
+      vertex(a + (b - a) * u, l + (r - l) * v, repeat * (across ? v : u),
+        .014 + .097 * (across ? u : v), tone)));
+  };
+  const flag = (a, b, l, r) => {
+    const panel = (gap, tone, y) => [[0, 1], [1, 1], [1, 0], [0, 0]].map(([u, v]) =>
+      vertex(u ? b - gap : a + gap, v ? r - gap : l + gap, u, .125 + .75 * v, tone, y));
+    slabs.bevel(panel(0, .36, -.006), panel(.012, .98, 0));
+  };
+  // Centre the middle files on the two door leaves. Finish the outer
+  // course before the diagonal transfer between the two loop crossings.
+  const sill = hallEnd + .16, end = sill + 4.68;
+  for (let i = 0; i < 3; i++) {
+    const x = sill + 1.56 * i;
+    for (let j = -2; j < 2; j++) flag(x, x + 1.56, j * 1.56, (j + 1) * 1.56);
+  }
+  clay(sill, end, -3.33, -3.12, false, 1.08);
+  clay(sill, end, 3.12, 3.33, false, 1.08);
+  clay(end, end + .21, -3.33, 3.33, true, 1.08);
+
+  for (const s of gardens) {
+    const a = s - gardenLength / 2 - .31, b = s + gardenLength / 2 + .31;
+    const half = 2.1, rim = half + .21;
+    for (let i = 0; i < 20; i++) {
+      const d = i * .21 - half;
+      clay(a, b, d, d + .21, false, i % 2 ? .73 : .78);
+    }
+    clay(a - .21, a, -rim, rim, true, .53);
+    clay(b, b + .21, -rim, rim, true, .53);
+    const pitch = (b - a + .42) / 8;
+    for (const side of [-1, 1]) {
+      const d = side * (half + .105);
+      clay(a, b, d - .105, d + .105, false, .53);
+      for (let j = 0; j < 8; j++) {
+        const x = a - .21 + pitch * j;
+        flag(x, x + pitch, side * (rim + .61) - .61, side * (rim + .61) + .61);
+      }
+    }
+  }
+  for (const s of spans.slice(3, -1)) {
+    for (const side of [-1, 1]) {
+      const d = side * postOffset;
+      for (let i = -3; i < 3; i++) clay(s - .63, s + .63, d + i * .21, d + (i + 1) * .21, false, .68);
+    }
+  }
+}
+
 // The island dividers and the street pavilion share a low precast base.
 // The street pieces rise to a narrow spine under the two raking legs.
 // At the berths the flanks lean back under a much broader coping.
@@ -226,7 +296,7 @@ export function hallPost(mass, frame, top) {
 }
 
 export function platformFittings(ctx, ring, ties) {
-  const { axis, mass, shell, spans, height, center, shadows, colliders, postOffset } = ctx;
+  const { axis, mass, shell, spans, height, center, shadows, colliders } = ctx;
   const { point } = axis;
   const frame = benchFrame();
   const column = (s, d, r, y, tone) => {
@@ -238,6 +308,16 @@ export function platformFittings(ctx, ring, ties) {
     const collar = (base, top, radius, finish) =>
       mass.block(round(x, z, radius), { base, top, tone: finish, edges: false });
     collar(.105, .135, r + .018, t.silver);
+    if (y > 2 && s >= spans[3]) {
+      // The bearing plate and its four anchors sit inside the paver
+      // square. Keep the plate below the existing raised shoe.
+      const plate = r => axis.rect(s - r, s + r, d + r, d - r);
+      mass.loft(plate(.26), plate(.247), .008, .04, t.slate, { cap: true });
+      for (const a of [-.19, .19]) for (const b of [-.19, .19]) {
+        const [u, v] = point(s + a, d + b);
+        mass.block(round(u, v, .027), { base: .04, top: .066, tone: t.silver, edges: false });
+      }
+    }
     if (y < 2) {
       collar(y - .108, y - .07, r + .006, t.slate);
       collar(y - .07, y - .018, r + .008, t.silver);
@@ -274,8 +354,8 @@ export function platformFittings(ctx, ring, ties) {
   }
   // Low divider beneath the open slot, beyond both cross-platform
   // routes. Leave a gap in the middle for transfers between berths.
-  const plants = new Parts(), length = 12.4;
-  for (const s of [82, 101]) {
+  const plants = new Parts(), length = gardenLength;
+  for (const s of gardens) {
     platformBase(ctx, s, center(s), length, 1.58);
     plantingBed(ctx, plants, s, center(s), length, ties);
   }
