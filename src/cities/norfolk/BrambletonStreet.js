@@ -3,7 +3,7 @@ import { gutter } from './landmarks/NorfolkAcademy.js';
 import { westMedianEnd } from './props/BrambletonCrossings.js';
 import { olneyCrossing, olneyReturn } from './props/SaintPaulsCrossings.js';
 import { Color, IcosahedronGeometry } from 'three';
-import { FRONTAGE, hedge, planting } from './materials.js';
+import { FRONTAGE, flagColors, hedge, leafTints, planting } from './materials.js';
 import { Flat } from './geometry.js';
 import { building, plan, PLAZA } from './plan.js';
 import { curb, sidewalkCurb, stairLawn } from './PlazaApproach.js';
@@ -2760,7 +2760,66 @@ function poseyDivider(mass, left, right) {
   }
 }
 
-function treeVerge({ brick, brambleton: { narrow } }, kerbs, mass, turf) {
+// Ease the kerb inward over 1.2 m either side of the grate centre.
+function vergeRecess(u, d) {
+  if (Math.abs(u) >= 1.2) return 0;
+  return (d - 0.64 - 1.94) * (1 + Math.cos(u * Math.PI / 1.2)) / 2;
+}
+
+// Bend the street edge of each bed with the kerb behind its tree.
+// Leave the rounded apron ends and the stretches between trees in turf.
+function vergeBed(verge, { t, d }, mass, { shrubs, shadows, street }) {
+  const centre = u => 0.36 + vergeRecess(u, d);
+  const rim = Array.from({ length: 72 }, (_, i) => {
+    const a = i * Math.PI / 36, u = -3.16 * Math.cos(a);
+    return verge.point(t + u, centre(u) + 0.98 * Math.sin(a));
+  });
+  const joints = vergeJoints(rim);
+  const inset = w => joints.map(at => at(-w));
+  // A narrow metal edge with the mulch just below the lip.
+  const soil = inset(0.04);
+  mass.block(rim, { holes: [soil.slice().reverse()], top: 0.06,
+    tone: FRONTAGE.bronze, roof: FRONTAGE.roofs[1], edges: false });
+  mass.block(soil, { top: 0.032, tone: FRONTAGE.bronze, roof: FRONTAGE.hotelGlass[0], edges: false });
+  shadows.patch(0, street, 0, 0, [[soil, 0], [rim, 0.32], [inset(-0.11), 0]]);
+
+  // The taller crowns run towards the wall. Lower, folded blades
+  // trace the curve on the walk side and wrap around both ends.
+  for (let i = -2; i <= 2; i++) {
+    const u = i * 1.02;
+    const [x, z] = verge.point(t + u, centre(u) - 0.17 + 0.09 * Math.sin(t + i * 2));
+    const h = 0.39 - 0.063 * Math.abs(i) + 0.04 * Math.cos(t + i);
+    const crown = new IcosahedronGeometry(1, 1).rotateY(t + i * 2).scale(0.7, h, 0.56);
+    shrubs.add(crown, x, street + h * 0.75, z, -Math.asin(verge.nx));
+    shadows.disc(x, street, z, 0.32, 0.51, 0.65, 12, 0.036);
+  }
+  for (let i = -5; i <= 5; i++) {
+    const a = i * Math.PI / 10, u = 2.78 * Math.sin(a);
+    const [x, z] = verge.point(t + u, centre(u) + 0.59 * Math.cos(a) + 0.07 * Math.sin(t + i * 4));
+    shadows.disc(x, street, z, 0.085, 0.22, 0.56, 8, 0.036);
+    for (let j = 0; j < 11; j++) {
+      const angle = t + i + j * 2.4;
+      const c = Math.cos(angle), s = Math.sin(angle);
+      const h = 0.27 + 0.09 * Math.cos(angle * 1.6);
+      const reach = 0.47 - h * 0.91;
+      const blade = (r, w) => {
+        const p = x + r * c, q = z + r * s;
+        return [[p + s * w, q - c * w], [p + c * w * 0.55, q + s * w * 0.55], [p - s * w, q + c * w]];
+      };
+      const fold = blade(reach * 0.46, 0.032);
+      mass.loft(blade(0.019, 0.018), fold, 0.032, h * 0.7, leafTints[j % 2 ? 4 : 2]);
+      mass.loft(fold, blade(reach, 0.003), h * 0.7, h, leafTints[j % 4]);
+      if (j < 3 && Math.cos(t + i * 2) > 0) {
+        const stem = h * 0.48 + 0.24;
+        mass.loft(blade(0, 0.005), blade(0.1, 0.004), 0.032, stem, leafTints[3]);
+        mass.loft(blade(0.1, 0.016), blade(0.13, 0.002), stem, stem + 0.09, flagColors[4]);
+      }
+    }
+  }
+}
+
+function treeVerge({ brick, brambleton: { narrow } }, kerbs, mass, gardens) {
+  const { turf, shadows, street } = gardens;
   // Round the verge between the two loading aprons. Keep the
   // kerb on the planted side of the continuous Brambleton walk.
   const verge = edgeFrame([-34.6, -108.91], [8.36, -119.28]);
@@ -2781,11 +2840,13 @@ function treeVerge({ brick, brambleton: { narrow } }, kerbs, mass, turf) {
     if (t > 1.24 && t < verge.length - 1.24 && Math.abs(d - 1.94) < 0.6) pockets.push({ t, d });
   }
   const lawn = endArc(0, -1);
-  for (const { t, d } of pockets.sort((a, b) => a.t - b.t)) {
+  for (const pocket of pockets.sort((a, b) => a.t - b.t)) {
+    const { t, d } = pocket;
     for (let i = -6; i <= 6; i++) {
-      const blend = (1 + Math.cos(i * Math.PI / 6)) / 2;
-      lawn.push(verge.point(t + i * 0.2, 1.94 + (d - 0.64 - 1.94) * blend));
+      const u = i * 0.2;
+      lawn.push(verge.point(t + u, 1.94 + vergeRecess(u, d)));
     }
+    vergeBed(verge, pocket, mass, gardens);
   }
   lawn.push(...endArc(verge.length, 1));
   for (let i = 1; i < 32; i++) {
@@ -2802,6 +2863,10 @@ function treeVerge({ brick, brambleton: { narrow } }, kerbs, mass, turf) {
 
   const stones = vergeJoints(lawn).map(at => d => at(d - 0.16));
   sidewalkCurb(mass, [...stones, stones[0]], 0.32, false, false);
+  const contour = d => stones.map(at => at(d));
+  shadows.patch(0, street, 0, 0, [
+    [contour(-0.14), 0], [contour(0), 0.36], [contour(0.32), 0.28], [contour(0.46), 0],
+  ]);
 }
 
 // The eastbound approach gains two turn lanes on the bend. Ease the
@@ -3047,7 +3112,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
     if (road.id === 407836648) schoolDrive(road, avenues, kerbs, asphalt, mass);
     if (scopeDrives.has(road.id)) podiumDrive(road, avenues, kerbs, asphalt, mass);
   }
-  treeVerge(avenues, kerbs, mass, gardens.turf);
+  treeVerge(avenues, kerbs, mass, gardens);
   // The two westbound lanes narrow after the turn pocket. Carry the
   // asphalt shoulder to the actual kerbstones instead of leaving a
   // widening concrete shelf between the edge stripe and the drains.
