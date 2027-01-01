@@ -3,7 +3,10 @@ import {
   curbReturn, driveSill, eastCorners, eastGutter, eastLadders, lincolnRefuge, serviceApron, sillStones, trimRamp, woodCrossings,
 } from './EastCorners.js';
 import { apartmentWalk, chapelWalk, fenchurchAisles, marinerWalk, postalWalk, poseyWalk, reunionWalk, woodShopWalk } from './EastEntries.js';
-import { brambletonVerge, churchFront, churchLink, fenchurchVerge, forkPans, gutterPans, marinerBanks, postalVerge, reunionVerge, woodCorners, woodFront } from './ChurchVerges.js';
+import {
+  brambletonVerge, churchFront, churchIslands, churchLink, fenchurchVerge, forkPans, gutterPans,
+  lincolnBanks, marinerBanks, postalVerge, reunionVerge, woodCorners, woodFront,
+} from './ChurchVerges.js';
 import { inletApron } from './BoulevardFrontage.js';
 import { olneyCorners, olneyGutter, tulipDrive } from './LincolnCorners.js';
 import { eastPlanting } from './EastPlanting.js';
@@ -41,7 +44,9 @@ function crossingDetails({ eastRamps, landings, borders, crossingBed }, mass, pl
     const { point, length } = edgeFrame(...run);
     const refuge = !first && !last;
     if (refuge && length > 6) {
-      banks(mass, borders, [point(0.94), point(length - 0.94)], width + 0.12);
+      // At Bute the planted side is part of the continuous island curb.
+      const sides = id === 1272227377 ? [-1] : id === 1478676477 ? [1] : [-1, 1];
+      banks(mass, borders, [point(0.94), point(length - 0.94)], width + 0.12, sides);
       // Bute cuts obliquely across the end of the northern island.
       // Take the old triangular grass remnant back to the new lip.
       if (id === 1272227377) {
@@ -160,6 +165,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   // Plain single concrete flags along the terraces. Keep the narrow
   // bank beside the works flush where it pinches against the walk.
   const worksStart = [441.35, -366.2], worksEnd = [442.28, -360.9];
+  const rowStart = downtown.length;
   panels(downtown, [...west, ...path(1304480169).slice(1, 4), [412.3, -419.85]], 2.4);
   const lincolnWalk = [path(1304466649)[1], [447.74, -332.2]];
   pave([path(1304466649)[0], ...lincolnWalk]);
@@ -182,6 +188,19 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   gutterPans(mass, [worksAfter.start, worksLip], 1, 0, []);
   brick.shape([worksLip, worksAfter.start, [456.97, -274.2], lincolnWalk[0], path(1304466649)[0]]);
   brick.shape([rowLip, rowBank.start, west[1], west[0]]);
+
+  // Both approaches share the square at the back of the crossing.
+  // Extend the landing inland, leaving its sill and tactile strip fixed.
+  const shift = rowRamp.width / 2, origin = rowRamp.at;
+  rowRamp.at = (t, d) => origin(t - shift, d);
+  rowRamp.length += shift;
+  meetWalk(downtown[rowStart], rowRamp.at(0, shift), rowLip, true);
+  const avenue = path(1018874678);
+  pave([...avenue.slice(-3, -1), rowRamp.at(0, 0)]);
+  const rowLink = downtown.at(-1);
+  meetWalk(rowLink, rowRamp.at(0, shift), rowRamp.at(0, -shift));
+  const prior = edgeFrame(...avenue.slice(-4, -2));
+  meetWalk(downtown.at(-2), prior.point(prior.length, 1), prior.point(prior.length, -1), true);
 
   // Take the Young Terrace gable walk across the lawn to Lincoln.
   // The plain bed meets the slight skew of the sidewalk beyond the sill.
@@ -217,8 +236,15 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
       const start = toLincoln && i === 0 ? -offset - 4.014 : -offset;
       const stop = length + offset + (toLincoln && i === 2 ? 1.597 : 0);
       pave([point(start, 1.5), point(stop, 1.5)], 1.4);
-      if (toLincoln && i === 0) downtown.at(-1).startCut = -0.0353;
       if (toLincoln && i === 2) downtown.at(-1).endCut = -0.0393;
+      if (toLincoln && i === 0) {
+        downtown.at(-1).startCut = -0.0353;
+        // Tie the gable path into the avenue at both edges of the lawn.
+        pave([[432.6, -268.3], [433, -262.6]], 1.64);
+        const branch = downtown.at(-1);
+        meetWalk(branch, point(0, 2.2), point(length, 2.2), true);
+        meetWalk(branch, rowLink.at(0, rowLink.half), rowLink.at(rowLink.length, rowLink.half));
+      }
       const end = edgeFrame(walls[i], walls[i + 1]);
       pave([end.point(end.length / 2, -0.43), point(length / 2, 0.8)], 1.56);
       // Branch around the wall to the foot of the stair. Keep the
@@ -228,7 +254,6 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
     }
   }
   pave([[404.4, -439.4], [405, -431.32]], 1.64);
-  pave([[432.6, -268.3], [433, -262.6], [445.1, -264.8]], 1.64);
   plant(310313898, [[396.7, -399], [400, -380], [403, -346], [431.5, -330], [415, -302], [420, -281],
     [457, -320], [460, -300], [466, -282], [484, -288], [501, -291]]);
 
@@ -259,9 +284,11 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   // the gutter around the bend and cut the old flat path off at it.
   const bend = road(1055331188);
   const returnWalk = [[438.67, -177.5], [442.62, -185.76], [445.96, -194.46],
-    [449.66, -208.36], [450.49, -219.13], [450.25, -234.15], [448.6, -237.46], [442, -237.2]];
+    [449.66, -208.36], [450.49, -219.13], [450.25, -234.15], [448.6, -237.46], [442, -237.2], path(400696231)[3]];
   brick.ribbon(returnWalk, 3.8, false);
   pave(returnWalk);
+  const previous = edgeFrame(...path(400696231).slice(2, 4));
+  meetWalk(downtown.at(-1), previous.point(previous.length, 1), previous.point(previous.length, -1));
   const tulipStart = [461, -208.5], tulipEnd = [459.32, -201.55];
   pave([[449.03, -172.3], [452.84, -181.65], [456.53, -191.04], tulipEnd]);
   pave([tulipStart, [461.72, -218.87], [461.51, -236.3], [464.2, -239.05], [469, -240.32]]);
@@ -270,6 +297,8 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   const [tulipAfter] = curb(1055331188, [bend[0], bend[1], bend[2], [453.63, -201.8]], [-1]);
   const [tulipBefore] = curb(1055331188, [[455.36, -210.25], bend[4], [455.77, -235.25]], [-1]);
   drive(1055331188, bend.slice(0, 6));
+  lincolnBanks(avenues, { mass, paving, shadows, drains }, rowRamp, opposite.end,
+    prior.point(prior.length, -1.68), previous.point(previous.length, 1.68));
   drive(20600934, road(20600934).slice(-2));
   tulipDrive(avenues, paving, shrubs, shadows, roads.get(1418193021), tulipStart, tulipEnd);
   driveSill(avenues, paving, tulipStart, tulipEnd, tulipBefore.start, tulipAfter.end);
@@ -314,13 +343,16 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   drive(407555118, road(407555118).slice(0, 4));
   const bank = [[517.22, -231.5], [490.52, -124.25]];
   churchFront(avenues, { mass, paving, shrubs, shadows, drains }, bank, roads.get(20604983).width);
-  const [median] = curb(20604983, bank, [1]);
   postalVerge(avenues, mass, shadows, roads.get(407555119));
-  curb(20604942, [[507.2, -122.92], [520.35, -173.33]], [-1, 1], false);
+  const postalBank = [[507.2, -122.92], [520.35, -173.33]];
+  curb(20604942, postalBank, [-1], false);
   const [oppositeBank] = curb(20604942, [[524.81, -190.65], [536.35, -236]], [-1, 1]);
-  lincolnRefuge(avenues, mass, paving, shadows, median.start, oppositeBank.end);
-  curb(20604983, [...out.slice(8, 17), [497.84, -17.85]], [-1, 1]);
-  curb(20604942, [[509.96, -18.84], ...inbound.slice(3, 6), [502.8, -96.3]], [-1, 1], false);
+  const westArc = [...out.slice(8, 17), [497.84, -17.85]];
+  const eastArc = [[509.96, -18.84], ...inbound.slice(3, 6), [502.8, -96.3]];
+  curb(20604983, westArc, [-1]);
+  curb(20604942, eastArc, [-1], false);
+  const medianStart = churchIslands(avenues, { paving, shadows, drains }, roads, bank, postalBank, westArc, eastArc);
+  lincolnRefuge(avenues, mass, paving, shadows, medianStart, oppositeBank.end);
   plant(20604983, [[523, -220], [520, -206], [516, -191], [512, -176], [508, -160], [504, -145],
     [500, -131], [494, -85], [496, -63], [501, -42], [503.25, -27], [545, -202], [558, -217]]);
 
@@ -638,6 +670,24 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   eastPlanting(plan, mass, shrubs, shadows, lobby, chapelRing, gable, churchWall, frontage,
     { reunion, postalWall, trees, landings: avenues.landings });
   return crossingDetails(avenues, mass, plates);
+}
+
+// Intersect the centreline and both flag edges with the same straight
+// joint. A skew approach can move the joint away from the mapped node.
+function meetWalk(run, a, b, start = false) {
+  const { at } = run;
+  const offset = ([x, z]) => (x - a[0]) * (b[1] - a[1]) - (z - a[1]) * (b[0] - a[0]);
+  const rate = offset(at(1, 0)) - offset(at(0, 0));
+  const t = -offset(at(0, 0)) / rate;
+  const cut = -offset(at(t, 1)) / rate;
+  if (start) {
+    run.at = (s, d) => at(s + t, d);
+    run.length -= t;
+    run.startCut = cut;
+  } else {
+    run.length = t;
+    run.endCut = cut;
+  }
 }
 
 // Cut the end flag of a branch parallel to the walk it meets.
