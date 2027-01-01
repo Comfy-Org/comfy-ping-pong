@@ -8,7 +8,8 @@ import { banks, panels } from '../props/WalkRuns.js';
 import { building, plan } from '../plan.js';
 import { laneGrid } from './CharlotteApartments.js';
 import { charlotteEntries } from './PlazaTower.js';
-import { FRONTAGE } from '../materials.js';
+import { bark, FRONTAGE } from '../materials.js';
+import { STREET } from './PodiumLevels.js';
 import { around, brickFace, face } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
@@ -246,7 +247,7 @@ function curbCourse(mass, width, lowerStart, lowerEnd) {
 
 // The shop walk rounds the Charlotte fork. Carry the joints into
 // the gutter, tapering the pan clear of the painted shoulder. Seat
-// a double inlet in the flat stretch just before the street widens.
+// double inlets on the two full-width pours either side of the bend.
 export function charlotteShopCurb(mass, stations, shoulder) {
   const pan = at => shoulder.includes(at) ? d => at(d * 0.21 / 0.465) : at;
   const run = (a, b, first = false) => {
@@ -255,11 +256,9 @@ export function charlotteShopCurb(mass, stations, shoulder) {
   };
   for (let i = 1; i < stations.length; i++) {
     const a = stations[i - 1], b = stations[i];
-    if (a(0)[0] > -268 || b(0)[0] < -268) {
-      run(a, b, i === 1);
-      continue;
-    }
-    inletRun(mass, run, a, b);
+    const inlet = [-287.3, -268].some(x => a(0)[0] <= x && x < b(0)[0]);
+    if (inlet) inletRun(mass, run, a, b);
+    else run(a, b, i === 1);
   }
 }
 
@@ -697,6 +696,76 @@ function hallGutter({ borders, landings }, roads, kerbs, asphalt, mass) {
   } });
 }
 
+// The path across the triangular green stays straight. Set the seat
+// behind its brick border, with an open flag beside it and a low
+// granite edging on the three grass sides.
+function greenSeat(mass, shadows, centre, z) {
+  const { band, rect, point } = face(mass, [centre, z], [centre + 1, z]);
+  const pitch = 1.12;
+  for (let j = 0; j < 3; j++) {
+    const l = (j - 1) * pitch;
+    for (let k = 0; k < 2; k++) {
+      const flag = d => rect(l + d, l + pitch - d, -k - d, -k - 1 + d);
+      mass.loft(flag(0), flag(0.008), 0, 0.019, cornice, { cap: true });
+    }
+    band(l + 0.006, l + pitch - 0.006, 0, 0.087, -2, precast, -2.16);
+  }
+  for (const l of [-pitch - 0.16, 2 * pitch]) {
+    const edge = u => rect(l + u, l + 0.16 - u, -0.012 - 3 * u, -2.16 + u);
+    mass.loft(edge(0), edge(0.01), 0, 0.087, precast, { cap: true });
+  }
+  // Bent metal ends follow the rake of the backrest. Feet, rails
+  // and slats share the same seat line above the paving.
+  const { tires, bronze } = FRONTAGE;
+  for (const x of [-0.82, 0.82]) {
+    for (const d of [-1.22, -1.65]) {
+      band(x - 0.078, x + 0.078, 0.019, 0.055, d + 0.08, tires, d - 0.08);
+      band(x - 0.042, x + 0.042, 0.055, 0.41, d + 0.039, tires, d - 0.039);
+    }
+    band(x - 0.045, x + 0.045, 0.39, 0.447, -1.15, tires, -1.71);
+    const back = d => rect(x - 0.04, x + 0.04, d, d - 0.068);
+    mass.loft(back(-1.65), back(-1.77), 0.43, 0.985, tires, { cap: true });
+    band(x - 0.029, x + 0.029, 0.484, 0.678, -1.23, tires, -1.29);
+    band(x - 0.04, x + 0.04, 0.678, 0.727, -1.18, tires, -1.72);
+  }
+  for (let j = 0; j < 5; j++) {
+    const d = -1.143 - j * 0.102;
+    band(-0.995, 0.995, 0.447, 0.49, d, j % 2 ? bronze : FRONTAGE.hotelGlass[0], d - 0.093);
+  }
+  for (let j = 0; j < 4; j++) {
+    const y = 0.556 + j * 0.109;
+    const slat = h => {
+      const d = -1.65 - (h - 0.43) * 0.12 / 0.555;
+      return rect(-0.995, 0.995, d + 0.045, d);
+    };
+    mass.loft(slat(y), slat(y + 0.094), y, y + 0.094, j % 2 ? FRONTAGE.hotelGlass[0] : bronze,
+      { cap: true, soffit: true });
+  }
+  const [x, v] = point(0, -1.45);
+  shadows.pad(x, STREET, v, 1.8, 0.49, 0, 0.62, 0.64);
+}
+
+function charlotteGreen({ trees }, mass, shadows) {
+  greenSeat(mass, shadows, -210, 98.74);
+  // Keep the wells clear of both the straight path and the narrowing
+  // verge at the fork. The root flare laps onto the mulch inside
+  // a thin steel collar.
+  const wood = bark().color;
+  for (const [i, x] of [-233, -218, -202].entries()) {
+    const z = 101.18, size = i === 1 ? 1.04 : 0.91;
+    trees.push({ id: -78560 - i, at: [x, z], size, spreading: true, clearance: 3.6 });
+    const ring = (r, flare = 0) => Array.from({ length: 24 }, (_, j) => {
+      const a = j * Math.PI / 12, reach = r + (j % 4 ? 0 : flare);
+      return [x + reach * Math.cos(a), z + reach * Math.sin(a)];
+    });
+    mass.block(ring(1.08), { top: 0.024, tone: slate, roof: slate, edges: false });
+    mass.loft(ring(1.035), ring(0.982), 0.024, 0.046, FRONTAGE.bronze, { cap: true });
+    mass.loft(ring(0.27, 0.44), ring(0.224, 0.106), 0.04, 0.19, wood);
+    mass.loft(ring(0.224, 0.106), ring(0.178 * size), 0.19, 0.51, wood);
+    shadows.disc(x, STREET, z, 0.26, 0.73, 0.61, 24, 0.053);
+  }
+}
+
 // Brick borders around the mapped concrete walks, below the crossings.
 // Keep the three broad stairs and the drive at the east end in stone.
 export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows, shrubs) {
@@ -756,6 +825,7 @@ export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows, s
   pavilionWalk(avenues, roads, kerbs, asphalt, mass);
   // West of Granby the street narrows beside the long triangular green.
   grass.shape([[-226, 98.74], [-178.94, 98.74], [-179.35, 104.92], [-226, 104.13]]);
+  charlotteGreen(avenues, mass, shadows);
   brick.ribbon([[-240, 98.42], [-179, 98.42]], 1.07, false);
   brick.ribbon([[-235, 111.28], [-179, 111.86]], 3.12, false);
 }
