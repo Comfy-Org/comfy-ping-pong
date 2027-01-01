@@ -1,3 +1,4 @@
+import { Color } from 'three';
 import { FRONTAGE, leafTints } from '../materials.js';
 import { brickFace } from './StreetFront.js';
 
@@ -64,20 +65,32 @@ export function vergeGarden(mass, shadows, at, street) {
   const edge = (t, offset) => at(start + span * t, offset);
   const width = t => 0.28 + 1.91 * Math.sin(Math.PI * t);
   const inner = 1.96;
+  const lawn = t => inner + width(t);
   for (let i = 0; i < count; i++) {
     const a = i / count, b = (i + 1) / count;
-    const bed = [edge(a, inner + width(a)), edge(b, inner + width(b)), edge(b, inner), edge(a, inner)];
-    mass.block(bed, { top: 0.017, tone: FRONTAGE.bronze, roof: FRONTAGE.bronze, edges: false });
-    const stone = (joint, bevel) => [edge(a + joint, inner + 0.145 - bevel), edge(b - joint, inner + 0.145 - bevel),
-      edge(b - joint, inner + bevel), edge(a + joint, inner + bevel)];
-    const lip = stone(0.0007, 0);
-    mass.loft(lip, lip, 0, 0.064, roofs[1]);
-    mass.loft(lip, stone(0.002, 0.014), 0.064, 0.078, cornice, { cap: true });
+    // The two curbs meet at the tips. Follow the changing width at
+    // both ends of each stone so the joints stay radial on the bend.
+    const strip = (start, end, outer, inner) => [
+      edge(start, outer(start)), edge(end, outer(end)), edge(end, inner(end)), edge(start, inner(start)),
+    ];
+    const bed = strip(a, b, t => lawn(t) - 0.06, () => inner + 0.07);
+    mass.loft(bed, bed, 0, 0.032, FRONTAGE.bronze, { cap: true });
+    for (const outside of [false, true]) {
+      const stone = (joint, bevel) => strip(a + joint, b - joint,
+        t => (outside ? lawn(t) : inner + 0.145) - bevel,
+        t => (outside ? lawn(t) - 0.135 : inner) + bevel);
+      const lip = stone(0.0007, 0);
+      const height = outside ? 0.046 : 0.064;
+      mass.loft(lip, lip, 0, height, roofs[1]);
+      mass.loft(lip, stone(0.002, 0.014), height, height + 0.014, outside ? roofs[0] : cornice, { cap: true });
+      shadows.patch(0, street, 0, 0, [[lip, 0.42], [stone(-0.002, -0.081), 0]], 0.036);
+    }
   }
+  const shoots = leafTints.map(tone => new Color(tone).lerp(new Color(theatreBlock), 0.23));
   // Overlap the crowns in short groups, leaving the mulch visible
   // at the ends. Keep the base dark beneath the lighter young growth.
   function shrub([x, z], size, seed) {
-    shadows.disc(x, street, z, 0.31 * size, 0.74 * size, 0.57, 10, 0.026);
+    shadows.disc(x, street, z, 0.31 * size, 0.74 * size, 0.57, 10, 0.038);
     for (let j = 0; j < 4; j++) {
       const a = seed + j * 2.09, spread = j ? 0.29 * size : 0;
       const cx = x + spread * Math.cos(a), cz = z + spread * Math.sin(a);
@@ -88,24 +101,29 @@ export function vergeGarden(mass, shadows, at, street) {
         return [cx + reach * Math.cos(angle), cz + reach * Math.sin(angle)];
       });
       const h = size * (j ? 0.59 + 0.16 * Math.cos(a) : 0.84 + 0.13 * Math.sin(seed));
-      mass.loft(ring(0.52), ring(1), 0.017, h * 0.47, leafTints[4]);
+      mass.loft(ring(0.52), ring(1), 0.032, h * 0.47, leafTints[4]);
       mass.loft(ring(1), ring(0.73), h * 0.47, h * 0.85, leafTints[(seed + j) % 3]);
-      mass.loft(ring(0.73), ring(0.22), h * 0.85, h, leafTints[(seed + j) % 4], { cap: true });
+      mass.loft(ring(0.73), ring(0.22), h * 0.85, h, shoots[(seed + j) % 4], { cap: true });
       // Small, tilted tips break up the clipped outline in close views.
       for (let k = 0; k < 4; k++) {
         const angle = a + k * Math.PI / 2, u = Math.cos(angle), v = Math.sin(angle);
         const tip = (r, w) => [[r, -w], [r + w, 0], [r, w]].map(([s, t]) =>
           [cx + radius * (s * u - t * v), cz + radius * (s * v + t * u)]);
         mass.loft(tip(0.38, 0.21), tip(0.66, 0.056), h * 0.83, h * (1 + 0.086 * Math.sin(angle)),
-          leafTints[(seed + j + k) % 4], { cap: true });
+          shoots[(seed + j + k) % 4], { cap: true });
       }
     }
   }
   for (let i = 1; i < count; i++) {
     const t = i / count;
-    const size = Math.min(0.89 + 0.11 * Math.sin(i * 3.7), (width(t) - 0.15) / 1.28);
+    const size = Math.min(0.9 + 0.14 * Math.sin(i * 3.7), (width(t) - 0.28) / 1.34);
     shrub(edge(t, inner + 0.15 + size * 0.61), size, i);
-    if (i >= 5 && i <= 9) shrub(edge(t, inner + width(t) - 0.43), 0.68, i + 8);
+  }
+  // Stagger a low second row in the gaps, fading down to lawn level.
+  for (let i = 3; i < 11; i++) {
+    const t = (i + 0.5) / count;
+    const size = 0.44 + 0.27 * Math.sin((t - 0.25) * 2 * Math.PI);
+    shrub(edge(t, lawn(t) - 0.18 - size * 0.65), size, i + count);
   }
 }
 
