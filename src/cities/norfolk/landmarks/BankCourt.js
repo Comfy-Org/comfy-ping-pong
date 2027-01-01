@@ -91,14 +91,41 @@ export function courtPortal(mass, glass, f, { mid, half, left, right, cut }) {
   }
 }
 
+// The shallow metal trays hang at the transom line. Carry their rods
+// to the stone piers beyond the glass, leaving the paving post-free.
+function displayCanopy(mass, f, l, r) {
+  const { band, rect } = f;
+  const reach = 1.43, low = 3.24;
+  band(l - 0.25, r + 0.25, low, 3.38, reach, slate, 0.14);
+  canopyTrim(f, (l + r) / 2, r - l + 0.5, low, reach, 0.165);
+  for (const t of [l - 0.15, r + 0.15]) {
+    band(t - 0.086, t + 0.086, 4.19, 4.45, 0.38, slate);
+    band(t - 0.056, t + 0.056, 4.26, 4.38, 0.427, silver, 0.37);
+    band(t - 0.072, t + 0.072, 3.38, 3.46, reach - 0.07, silver, reach - 0.24);
+    const rod = d => rect(t - 0.023, t + 0.023, d + 0.034, d - 0.034);
+    mass.loft(rod(reach - 0.155), rod(0.392), 3.43, 4.32, slate);
+  }
+}
+
 // Deep frames and a sloped stone sill on the court windows.
 export function courtWindow(mass, f, l, r, count = 3) {
   const { band } = f;
+  // Only the full street displays have shades. The narrow light at
+  // the drive and the windows facing the garden court stay open.
+  if (f.nx > 0.98 && count >= 3) displayCanopy(mass, f, l, r);
+  const pitch = (r - l) / count;
   for (let k = 0; k <= count; k++) {
-    const u = l + (r - l) * k / count;
+    const u = l + pitch * k;
+    if (k < count) {
+      const t = u + pitch / 2;
+      band(t - 0.022, t + 0.022, 3.35, 4.04, 0.156, slate, 0.098);
+    }
     band(u - 0.038, u + 0.038, 0.76, 4.04, 0.169, slate, 0.078);
     band(u - 0.018, u + 0.018, 0.76, 4.04, 0.183, silver, 0.163);
   }
+  band(l, r, 0.785, 0.895, 0.186, slate, 0.08);
+  band(l, r, 0.882, 0.909, 0.202, silver, 0.169);
+  band(l, r, 3.26, 3.35, 0.176, slate, 0.106);
   band(l - 0.084, r + 0.084, 4.04, 4.19, 0.207, lintel);
   mass.loft(f.rect(l - 0.1, r + 0.1, 0.242, 0.017), f.rect(l - 0.1, r + 0.1, 0.132, 0.017),
     0.73, 0.792, lintel, { cap: true, soffit: true });
