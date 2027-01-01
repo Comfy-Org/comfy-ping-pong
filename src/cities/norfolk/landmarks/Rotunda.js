@@ -15,11 +15,12 @@ const graphite = new Color(paint[6]).lerp(new Color(roofs[1]), 0.43);
 const pierFinish = graphite.clone().lerp(new Color(silver), 0.46);
 const soffit = graphite.clone().lerp(new Color(slate), 0.47);
 // Compensate for the warm formwork grain beneath the blue coating.
-const stucco = new Color(FRONTAGE.rotundaPanel).lerp(new Color(FRONTAGE.studioPaint[0]), 0.23).multiplyScalar(1.45);
+const stucco = new Color(FRONTAGE.rotundaPanel).lerp(new Color(FRONTAGE.studioPaint[5]), 0.22).multiplyScalar(1.15);
 // Blue reflected sky on the unshaded bows. Recessed panes under
 // the terraces pick up much less sky than the glass over the street.
 const blue = new Color(FRONTAGE.studioPaint[0]).lerp(new Color(FRONTAGE.studioPaint[1]), 0.18).multiplyScalar(1.64);
 const brightSky = blue.clone().lerp(new Color(silver), 0.32);
+const reflectedShade = new Color(slate);
 const shadow = paint[6];
 const slabLip = pierFinish.clone().lerp(new Color(silver), 0.62);
 
@@ -66,46 +67,57 @@ function drumPier(mass, [x, z], bearing, foot, head) {
   }
 }
 
-// Below the terraces each opening is a mirrored pair. Narrow sidelights
-// flank the wider panes and a rounded centre post stands clear of both rails.
-function drumWindows(mass, glass, { length: w, point, panel, band }, bottom, top, seed, exposure) {
-  const mid = w / 2, side = w * 0.201;
+// Below the terraces the opening lights sit proud of the narrow
+// sidelights. Run a single rounded cap up the joint between the pair.
+function drumWindows(mass, glass, { length: w, point, panel, band, rect }, bottom, top, seed, exposure) {
+  const mid = w / 2, side = w * 0.197, halfPost = 0.105;
   const rail = bottom + 0.523, transom = top - 0.61;
   panel(0, w, bottom, top, tires, 0);
-  for (const u of [side, w - side]) band(u - 0.033, u + 0.033, bottom, top, 0.118, tires);
-  for (const y of [rail, transom]) band(0, w, y - 0.063, y + 0.063, 0.106, tires);
-  // Set the fixed sidelights behind the square frames of the opening pair.
   for (const u of [side, w - side]) {
-    band(u - 0.056, u + 0.056, rail, transom, 0.161, tires);
+    band(u - 0.033, u + 0.033, bottom, top, 0.118, tires);
+    band(u - 0.051, u + 0.051, rail, transom, 0.179, graphite, 0.105);
+    panel(u - 0.024, u + 0.024, rail, transom, pierFinish, 0.184);
   }
-  for (const y of [rail, transom]) band(side, w - side, y - 0.092, y + 0.092, 0.161, tires);
-
-  const halfPost = 0.142;
+  for (const y of [rail, transom]) {
+    band(0, w, y - 0.046, y + 0.046, 0.111, tires);
+    band(side, w - side, y - 0.068, y + 0.068, 0.174, graphite, 0.094);
+    panel(side + 0.051, w - side - 0.051, y - 0.034, y + 0.034, pierFinish, 0.18, graphite);
+  }
   const post = Array.from({ length: 7 }, (_, k) => {
     const a = k * Math.PI / 6;
-    return point(mid - halfPost * Math.cos(a), 0.016 + 0.256 * Math.sin(a));
+    return point(mid - halfPost * Math.cos(a), 0.112 + 0.138 * Math.sin(a));
   });
-  mass.block(post, { base: bottom, top, tone: graphite, edges: false });
-
-  // The low floors reflect the street. Let more sky into each successive
-  // tier, with a shared reflection across the two lights of each sash.
-  const reflections = [0, 1].map(i => {
-    const tint = new Color(officeGlass[(seed + i) % officeGlass.length]);
-    tint.lerp(blue, exposure);
-    const low = new Color(tires).lerp(tint, 0.18 + 0.82 * exposure);
-    const high = new Color(officeGlass[1]).lerp(brightSky, exposure);
-    return [low, high];
-  });
-  const panes = [[0.063, side - 0.033, 0.028], [side + 0.033, mid - halfPost, 0.098]];
-  for (const [l, r, depth] of panes) {
-    for (const [left, right] of [[l, r], [w - r, w - l]]) {
-      const a = point(left), b = point(right);
-      const [low, high] = reflections[left > mid ? 1 : 0];
-      glass.panel(a, b, bottom + 0.114, rail - 0.063, windows[2], 0.032, low);
-      glass.panel(a, b, rail + 0.063, transom - 0.063, low, depth, high);
-      glass.panel(a, b, transom + 0.063, top - 0.104, high, 0.048, low);
-    }
+  // The head and sill close both ends. Shade the shoulder into the
+  // gasket at either edge without a second skin over the cap.
+  for (const x of [mid - halfPost, mid + halfPost - 0.019]) {
+    band(x, x + 0.019, bottom, top, 0.112, tires);
   }
+  for (let j = 1; j < post.length; j++) {
+    const t = Math.sin((j - 0.5) * Math.PI / 6);
+    mass.panel(post[j - 1], post[j], bottom, top, graphite.clone().lerp(pierFinish, t * t), 0);
+  }
+
+  // The centre pair catches the blue sky above the street. Recessed
+  // panes keep a darker reflection under the slab and at the corners.
+  const skyShare = 0.24 + exposure * 0.76;
+  for (const j of [0, 1]) {
+    const tint = new Color(officeGlass[(seed + j) % officeGlass.length]).lerp(blue, skyShare);
+    const low = new Color(tires).lerp(tint, 0.42 + 0.58 * exposure);
+    const high = new Color(officeGlass[1]).lerp(brightSky, skyShare);
+    const pane = (l, r, d, base, head) => {
+      const a = point(j ? w - r : l), b = point(j ? w - l : r);
+      glass.panel(a, b, bottom + 0.114, rail - 0.046, windows[2], 0.032, base);
+      glass.panel(a, b, rail + 0.046, transom - 0.046, base, d, head);
+      glass.panel(a, b, transom + 0.046, top - 0.104, head, 0.048, tint);
+    };
+    pane(0.063, side - 0.033, 0.028, low.clone().lerp(reflectedShade, 0.28), high.clone().lerp(reflectedShade, 0.2));
+    pane(side + 0.033, mid - halfPost, 0.108, low, high);
+  }
+
+  // Fold the metal sill out over the slab. The narrow upstand sits
+  // below the bottom lights, with the drip just inside the pier line.
+  mass.loft(rect(0, w, 0.595, 0), rect(0, w, 0.12, 0),
+    bottom + 0.076, bottom + 0.116, pierFinish, { cap: true });
 }
 
 // The dark end plates face the street. The undersides and deep returns
