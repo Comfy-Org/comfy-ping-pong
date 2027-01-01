@@ -132,6 +132,44 @@ function bankFrontWalk(mass, ring, edge, { grass, landings, borders }, { shrubs,
   }
 }
 
+// Turn the curb around the two planted ends of the parking strip.
+// The surveyed asphalt narrows against the garage walk, so take the
+// full curb width from the lot and ease both ends down to the brick.
+function parkingEdge(mass, a, b) {
+  const { length, point } = edgeFrame(a, b);
+  const width = 0.29, radius = 0.87;
+  const station = t => d => point(t, width - d);
+  const turn = (end, sign) => {
+    const stations = [d => point(end + sign * (width - d), 5.86)];
+    for (let i = 0; i <= 8; i++) {
+      const angle = i * Math.PI / 16;
+      stations.push(d => point(end + sign * (width + radius - (radius + d) * Math.cos(angle)),
+        width + radius - (radius + d) * Math.sin(angle)));
+    }
+    return stations;
+  };
+  const first = turn(0, 1), last = turn(length, -1).reverse();
+  sidewalkCurb(mass, [...first, ...last], width);
+  for (const curve of [first, last]) {
+    for (let i = 1; i < curve.length; i++) gutter(mass, curve[i - 1], curve[i], true);
+  }
+  // Lower the centre of each catch basin between dished pours.
+  let start = radius + width;
+  for (const centre of [start + 4.65, length - start - 4.65]) {
+    const left = centre - 0.87, right = centre + 0.87;
+    gutter(mass, station(start), station(left), true);
+    const inlet = face(mass, station(left)(0), station(right)(0));
+    inlet.band(0, 1.74, 0, 0.018, 0.465, FRONTAGE.roofs[1]);
+    inletGrates(mass, inlet);
+    for (const [l, r] of [[0, 0.205], [0.815, 0.925], [1.535, 1.74]]) {
+      mass.loft(inlet.rect(l, r, 0.43, 0), inlet.rect(l + 0.017, r - 0.017, 0.39, 0.026),
+        0.018, 0.033, FRONTAGE.cornice, { cap: true });
+    }
+    start = right;
+  }
+  gutter(mass, station(start), last[0], true);
+}
+
 // Fold the flags around the brick bay at the end of the service lane.
 // The two runs share a diagonal cut, with the granite following the
 // tighter inside radius. Both ends of the kerb drop to the apron.
@@ -145,14 +183,24 @@ function garageCourt(mass, kerbs, avenues, through, front, garden) {
   // flags at the deck wall follows the skew of the precast piers.
   // Brick reserves space in the parking planner. Cut out the bay
   // row and its drive, right up to the inside edge of the kerb.
-  brick.shape([[37.3, 214.74], [54.4, 214.74], [54.4, 254.2], [37.6, 254.2]],
-    [[[40.15, 217.92], [39.89, 243.68], [52.45, 243.85], [52.38, 218.08]]]);
+  const row = [[40.15, 217.92], [39.89, 243.68], [52.45, 243.85], [52.38, 218.08]];
+  brick.shape([[37.3, 214.74], [54.4, 214.74], [54.4, 254.2], [37.6, 254.2]], [row]);
+  parkingEdge(mass, row[0], row[1]);
   const [x, z] = stair, span = edge(z) - x;
-  landings.push({ width, length: span, at: (t, d) => [x + t * (edge(z - d) - x) / span, z - d] });
+  // Open the first two courses to the canopy. Cut the last flag on
+  // the long wall to the same diagonal as the landing's north edge.
+  const flare = t => 0.86 * Math.max(0, 1 - t / 3.44);
+  landings.push({ width, length: span, at(t, d) {
+    const u = t * (edge(z - d) - x) / span;
+    return [x + u, z - d * (1 + flare(u) / half)];
+  } });
   bankFrontWalk(mass, front.ring, edge, avenues, garden);
   const start = stair[1] - half, run = start - corner[1];
-  landings.push({ width: 1.87, length: start - 214.82, files: 1,
-    at: (t, d) => [38.57 + t * 0.0145 + d, 214.82 + t] });
+  const lengthToApron = start - 214.82;
+  landings.push({ width: 1.87, length: lengthToApron, files: 1, at(t, d) {
+    const u = 38.52 + t * 0.0145 + d;
+    return [u, 214.82 + t * (1 - flare(u - x) / lengthToApron)];
+  } });
   landings.push({ width: 2.16, length: run, files: 1, at: (t, d) => [
     corner[0] + 0.21 * (1 - t / run) - d, start - t - d * t / run,
   ] });
