@@ -3,7 +3,7 @@ import {
   curbReturn, driveSill, eastCorners, eastGutter, eastLadders, lincolnRefuge, serviceApron, sillStones, trimRamp, woodCrossings,
 } from './EastCorners.js';
 import { apartmentWalk, chapelWalk, fenchurchAisles, marinerWalk, postalWalk, poseyWalk, reunionWalk, woodShopWalk } from './EastEntries.js';
-import { churchFront, churchLink, fenchurchVerge, forkPans, gutterPans, marinerBanks, postalVerge, reunionVerge, woodCorners, woodFront } from './ChurchVerges.js';
+import { brambletonVerge, churchFront, churchLink, fenchurchVerge, forkPans, gutterPans, marinerBanks, postalVerge, reunionVerge, woodCorners, woodFront } from './ChurchVerges.js';
 import { inletApron } from './BoulevardFrontage.js';
 import { olneyCorners, olneyGutter, tulipDrive } from './LincolnCorners.js';
 import { eastPlanting } from './EastPlanting.js';
@@ -166,6 +166,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   const northRun = downtown.at(-1), afterDrive = downtown.length;
   panels(downtown, [worksStart, [437.14, -390.2], ...east.slice(3, 6), [441.1, -413.6]], 2.4);
   pave([path(1304466650)[0], [516.7, -278.6]]);
+  const avenueWalk = downtown.at(-1);
   pave([[381, -420.05], [412.3, -419.85]]);
   const [rowBank] = curb(310313898, [[454.1, -269.1], lincoln[2], lincoln[3], [427.45, -413.21]], [1]);
   const [worksAfter] = curb(310313898, [[454.1, -269.1], [437.05, -360.27]], [-1], false);
@@ -327,6 +328,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   const worksBank = [[516.23, -332.5], [514.55, -283.62]];
   brick.ribbon([[515.23, -283.6], [516.48, -335]], 4.8, false);
   pave([[516.48, -335], ...worksBank, [515.13, -278.63]]);
+  const worksTurn = downtown.at(-1);
   const frontage = worksWalk(avenues, pave, works, lincolnWalk, worksBank);
   pave([...path(1304480179).slice(1, 3), [549.37, -284.35]]);
   pave([[547.13, -239.4], [560.39, -239.27], [571, -237.54]]);
@@ -349,6 +351,19 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   }
   brick.shape([[514, -284.12], [517.48, -284.16], nearBank.end, [517.23, -278.53], [513.58, -278.62]]);
   brick.shape([farBank.end, [546.79, -275.6], [551.16, -276.9], [549.87, -283.17], [546.84, -283.12]]);
+
+  const cornerPad = brambletonVerge(avenues, { mass, paving, shadows, drains, plates }, roads, avenueWalk, worksRamp);
+  // Cut the last flags on the two bearings of the shared corner slab.
+  for (const [walk, a, b] of [
+    [avenueWalk, cornerPad.at(0, 0), cornerPad.at(0, 1)],
+    [worksTurn, cornerPad.at(0, cornerPad.width / 2), cornerPad.at(1, cornerPad.width / 2)],
+  ]) {
+    walk.endCut = skew(walk, [a, b]);
+    const [x, z] = walk.at(0, 0), [u, v] = walk.at(1, 0);
+    const cross = (i, j) => (i - x) * (b[1] - a[1]) - (j - z) * (b[0] - a[0]);
+    walk.length = cross(...a) / cross(u, v);
+  }
+
   // Trim just the near gutter where the old footway overlapped it.
   const gutter = edgeFrame(wide[1], wide[2]);
   crossingBed.shape([gutter.point(2, -7.1), gutter.point(gutter.length, -7.1),
