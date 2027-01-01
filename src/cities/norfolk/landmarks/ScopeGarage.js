@@ -80,6 +80,37 @@ function slope(flat) {
 class Ramp extends Flat {
   tints = [];
   bends = [];
+  walks = [];
+
+  // Cut the level flags between the two independent curves. Include
+  // every knot on both sides so neither the curb nor the pan is bridged.
+  apron(inside, outside) {
+    const atX = (line, x) => {
+      const i = line.findIndex(([u]) => u >= x);
+      const [end, z] = line[i];
+      if (end === x) return z;
+      const [start, y] = line[i - 1];
+      return THREE.MathUtils.lerp(y, z, (x - start) / (end - start));
+    };
+    const start = this.tints.length;
+    const xs = new Set([...inside, ...outside].map(([x]) => x));
+    let previous;
+    for (const x of [...xs].sort((a, b) => a - b)) {
+      const z = atX(inside, x), width = atX(outside, x) - z;
+      // A flush border and isolation joint follow the gutter. Narrow
+      // both together where the sidewalk pinches out at the jamb.
+      const scale = width / Math.max(1.1, Math.abs(width));
+      const row = [0, .29 * scale, .33 * scale, width - .19 * scale, width]
+        .map(offset => [x, z + offset]);
+      if (previous) {
+        for (const [i, tint] of [.61, .19, .85, .64].entries()) {
+          this.pour([previous[i], row[i], row[i + 1], previous[i + 1]], tint);
+        }
+      }
+      previous = row;
+    }
+    this.walks.push([start, this.tints.length]);
+  }
 
   // Store the two transverse cuts of each pour. Past the crest the
   // joints turn with the road, independently of the level forecourt.
@@ -120,8 +151,9 @@ class Ramp extends Flat {
       // seam under the paint and their outer joints at the folds.
       const half = (right - left) / 2 + flare * progress(d);
       uv.setXY(i, d / 4.5, (t + shear - mid) / half);
-      const shade = 0.055 + 0.17 * THREE.MathUtils.smoothstep(d, -6, 0)
-        + 0.775 * THREE.MathUtils.smoothstep(d, 0, 4.5);
+      const shade = .045 + .14 * THREE.MathUtils.smoothstep(d, back, -4)
+        + .26 * THREE.MathUtils.smoothstep(d, -4, 1.5)
+        + .555 * THREE.MathUtils.smoothstep(d, 0, 6);
       const light = this.tints[i] * shade;
       colors.push(light, light, light);
     }
@@ -134,6 +166,12 @@ class Ramp extends Flat {
         const cut = error(a) < error(b) ? a : b;
         const across = ((x - cut.x) * cut.dx + (z - cut.z) * cut.dz) / (cut.width * cut.width);
         uv.setXY(i, cut.distance / 4.5, across);
+      }
+    }
+    // Keep the footway on a smaller module, independent of lane width.
+    for (const [start, end] of this.walks) {
+      for (let i = start; i < end; i++) {
+        uv.setXY(i, (position.getX(i) - a[0]) / 2.25, position.getZ(i) / 1.65);
       }
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -250,9 +288,10 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
     slab.turn(start, near, far);
   };
   for (let i = 1; i < rows.length; i++) turningLane(rows[i - 1], rows[i]);
-  slab.pour([...grove, ...rows.map(at => at(-1)).reverse()], 0.83);
   const gutter = rows.map(at => at(1));
-  slab.pour([...dock, ...gutter.slice().reverse()], 0.83);
+  const rim = t => cuts.slice(0, -1).map(d => at(t, d));
+  slab.apron([...rim(low), ...rows.map(row => row(-1))], grove);
+  slab.apron([...rim(high), ...gutter], dock);
   // Take both gutters into the narrow neck of the drive. From the
   // court to the asphalt the two kerbs flare at different rates, so
   // fit the lane edges independently on each side of the divider.
@@ -432,16 +471,19 @@ export function garagePlanting(shrubs) {
       if (!drop || vigor < 0.19) continue;
       // Curve the upper foliage out across the cap and let its
       // lower half fall back towards the recessed concrete shaft.
-      const fall = drop * (0.22 + 0.78 * vigor);
+      // Vary the strand lengths within each cascade so neighbouring
+      // plants drape over the wall in curtains, leaving concrete visible.
+      const fall = drop * (.24 + .76 * vigor) * (.89 + .11 * Math.cos(17 * t));
       const [px, pz] = frame.point(t, front);
       const vine = new THREE.IcosahedronGeometry(1, 1).rotateY(5 * t);
       const pos = vine.attributes.position;
       for (let j = 0; j < pos.count; j++) {
-        const y = pos.getY(j), spread = 0.34 + 0.09 * y;
+        const y = pos.getY(j), spread = .33 + .14 * y;
+        const hanging = y < 0 ? -Math.sqrt(-y) : y;
         const reach = 0.16 - 0.31 * Math.max(0, y) ** 2 - Math.max(0, -y) * 0.14;
         const [u, v] = frame.point(t + spread * pos.getX(j) + 0.1 * Math.sin(y * 5 + t),
           front + reach - spread * pos.getZ(j));
-        pos.setXYZ(j, u - px, y * (fall / 2 + 0.21), v - pz);
+        pos.setXYZ(j, u - px, hanging * (fall / 2 + 0.21), v - pz);
       }
       vine.computeVertexNormals();
       shrubs.add(vine, px, head + 0.11 - fall / 2, pz);
@@ -478,11 +520,17 @@ export function garagePortal(parts, turn, street) {
       [street + 0.19, r - l, 0.42, 0, 0.19], [-0.85, r - l, 0.42, 0, 0.19],
       [-0.31, r - l, 0.87, 0, -0.035],
     ]);
+    // The toe stays in the retaining strip. Widen the head towards
+    // the planting bed, leaving a deep reveal beneath each overhang.
+    trim.add(casting([
+      [foot, .82, 1.76, 0, 0], [foot + .35, .82, 1.76, 0, 0],
+      [foot + .46, .72, 1.61, 0, 0],
+    ], .105), x, 0, z, turn);
     stone.add(casting([
-      [foot, 0.82, 1.76, 0, 0], [foot + 0.54, 0.82, 1.76, 0, 0],
-      [-1.12, 0.68, 1.42, 0, 0], [-0.5, 1.42, 1.94, side * 0.3, 0.06],
-      [-0.31, 1.42, 1.94, side * 0.3, 0.06],
-    ], 0.12), x, 0, z, turn);
+      [foot + .46, .68, 1.57, 0, 0], [-1.32, .68, 1.57, 0, 0],
+      [-.85, 1.08, 1.76, side * .15, -.035],
+      [-.46, 1.82, 2.08, side * .48, 0], [-.31, 1.82, 2.08, side * .48, 0],
+    ], .105), x, 0, z, turn);
     trough(parts, point, (l + r) / 2, turn, r - l - 0.035, beamTop, 0.94);
   }
 
@@ -499,46 +547,44 @@ export function garagePortal(parts, turn, street) {
       [0.063, span, 1.21, 0, -0.395], [0.105, span, 1.16, 0, -0.37],
     ], 0.025), x, 0, z, turn);
   }
-  // Recess the central screen behind the fluted cheeks, with the
-  // coping and the sill returning over the full depth of the opening.
-  box(trim, left, right, 0.105, beamTop - 0.15, -0.24, -0.46);
-  const reveal = 0.24;
+  // Set a continuous granite fascia back between the ribbed wings.
+  // Return the two fluted skins to the upper walk and carry the pale
+  // coping at the same projection as the planted parapets at the ends.
+  const sill = .18, head = beamTop - .15, wing = 1.32;
+  box(trim, left, right, sill, head, .68, -.25);
+  box(stone, left, right, .105, sill, .87, -.28);
+  box(parts.rails, left + wing, right - wing, sill, sill + .045, .74, .66);
   for (let i = 1; i < 5; i++) {
-    const l = joints[i], r = joints[i + 1], w = r - l - 0.026;
+    const l = joints[i], r = joints[i + 1], w = r - l - .022;
     const [x, z] = point((l + r) / 2);
-    if (i === 1 || i === 4) {
-      flutedBay(walls, x, z, turn, [
-        [0.105, w, 1.18, 0, -0.31], [beamTop - 0.15, w, 1.44, 0, -0.18],
-      ]);
-    } else {
-      box(stone, l, r, 0.105, reveal, 0.44, -0.9);
-      box(stone, l, r, 0.81, beamTop - 0.15, 0.36, -0.9);
-    }
+    flutedBay(walls, x, z, turn, [
+      [sill, w, .22, 0, .19], [head, w, .22, 0, .19],
+    ]);
     cap.add(casting([
-      [beamTop - 0.15, w, 1.6, 0, -0.16], [beamTop - 0.025, w, 1.6, 0, -0.16],
-      [beamTop, w - 0.04, 1.56, 0, -0.16],
-    ], 0.035), x, 0, z, turn);
+      [head, w, 1.24, 0, -.32], [head + .04, w, 1.34, 0, -.32],
+      [beamTop - .025, w, 1.34, 0, -.32], [beamTop, w - .04, 1.3, 0, -.32],
+    ], .024), x, 0, z, turn);
   }
-  for (const t of [joints[2], mid, joints[4]]) {
-    box(stone, t - 0.075, t + 0.075, reveal, 0.81, 0.39, -0.26);
-  }
-  const [x, z] = point(mid);
-  for (let i = 0; i < 4; i++) {
-    const y = reveal + 0.021 + i * 0.14;
-    stone.add(casting([[y, right - mid, 0.14, 0, 0.16],
-      [y + 0.106, right - mid, 0.14, 0, -0.042]], 0.012), x, 0, z, turn);
+  for (const t of [left + wing / 2, right - wing / 2]) {
+    const [x, z] = point(t);
+    flutedBay(walls, x, z, turn, [
+      [sill, wing, .36, 0, -.70], [head, wing, .42, 0, -.73],
+    ]);
   }
 }
 
 // Open the structural bays behind the entrance piers.
 // A coffered soffit and staggered returns fade into the back wall.
 export function garageBays(mass, street) {
-  const { band, rect } = face(mass, a, b);
+  const { band, rect, panel } = face(mass, a, b);
   const ceiling = -street - 0.21;
-  // Sink the return below the ramp at the far end of the shadow.
-  band(0, length, -fall - 0.15, ceiling, back + 0.22, tones.tires, back);
-  band(left, right, -fall - 0.06, -fall + 0.15, back + 0.42, tones.tires, back + 0.21);
-  band(0, length, ceiling, -street - 0.01, -0.11, tones.recess, back);
+  // Break the far wall into staggered returns behind the last row of
+  // piers. The low upstand seals the fold where the floor turns back up.
+  band(0, length, -fall - .15, ceiling, back + .22, tones.tires, back);
+  panel(left, right, -fall, ceiling, tones.slate, back + .24, tones.tires);
+  band(0, length, ceiling, -street - .01, -.11, tones.recess, back);
+  const upstand = rect(left, right, back + .56, back + .21);
+  mass.loft(upstand, upstand, -fall - .06, -fall + .31, tones.paint[6], { cap: true });
   // Recess the walls between the flared portal and the rear piers.
   // The kerb remains on the old toe line. Return the concrete up
   // behind it so the sloping shoulders end against a solid plinth.
@@ -548,21 +594,34 @@ export function garageBays(mass, street) {
       const lo = t + side * l, hi = t + side * r;
       return rect(Math.min(lo, hi), Math.max(lo, hi), front, rear);
     };
+    const turn = side < 0 ? 1.12 : 1.84;
+    const cheek = section(-1.26, .4, back + turn, back + .23);
+    mass.loft(cheek, cheek, -fall, ceiling, tones.paint[6]);
+    const plinth = section(-1.36, .4, back + turn + .08, back + .22);
+    mass.loft(plinth, plinth, -fall, -fall + .45, tones.windows[2], { cap: true });
     const fill = (ring, base, top, tone) => mass.block(ring, { base, top, tone, edges: false });
     fill(section(0.68, 1.52, -0.06, back), -fall, ceiling, tones.recess);
     fill(section(-0.14, 0.74, 0, back), -fall, -fall + 0.19, tones.roofs[1]);
     mass.loft(section(-0.14, 0.74, 0, back), section(-0.08, 0.74, 0, back),
       -fall + 0.19, -fall + 0.26, tones.cornice, { cap: true });
     for (let i = 0; i < 4; i++) {
-      const d = -0.53 - i * 4.08;
-      const tone = i ? tones.roofs[1] : tones.roofs[2];
+      const d = -.53 - i * 4.08;
+      const tone = [tones.cornice, tones.roofs[0], tones.roofs[1], tones.windows[2]][i];
       const shaft = section(0.02, 0.74, d, d - 0.64);
       fill(shaft, -fall + 0.26, ceiling - 0.69, tone);
       const haunch = section(-0.09, 0.74, d + 0.27, d - 0.91);
       mass.loft(shaft, haunch, ceiling - 0.69, ceiling - 0.24, tone);
       fill(haunch, ceiling - 0.24, ceiling, tone);
       const end = Math.max(back, d - 4.08);
-      fill(section(0.53, 0.7, d - 0.64, end), -fall + 0.26, -fall + 0.72, tones.slate);
+      // Keep the heads of the recesses dark below the slab and
+      // bring reflected light up the lower part of the exposed wall.
+      const near = point(t + side * .66, d - .64), far = point(t + side * .66, end);
+      mass.panel(side < 0 ? near : far, side < 0 ? far : near, -fall + .8, ceiling,
+        i < 2 ? tones.windows[2] : tones.recess, 0, tones.tires);
+      // Splayed apron at the foot of each inset wall panel.
+      const toe = section(.32, .7, d - .64, end);
+      mass.loft(toe, section(.56, .7, d - .64, end),
+        -fall + .26, -fall + .8, i < 2 ? tones.roofs[1] : tones.windows[2], { cap: true });
       fill(section(0.33, 0.7, d - 0.64, end), ceiling - 0.18, ceiling, tones.roofs[1]);
     }
   }
@@ -577,33 +636,37 @@ export function garageBays(mass, street) {
   ];
   mass.loft(island(0.29), island(0.29), -fall, -fall + 0.13, tones.roofs[1]);
   mass.loft(island(0.29), island(0.24), -fall + 0.13, -fall + 0.18, tones.cornice, { cap: true });
-  const span = (right - left) / 2;
-  for (const t of [left, mid, right]) {
-    band(t - 0.1, t + 0.1, ceiling - 0.23, ceiling, -0.44, tones.recess, back);
-    if (t < right) {
-      const c = t + span / 2;
-      band(c - 0.07, c + 0.07, ceiling - 0.16, ceiling, -0.44, tones.recess, back);
+  // Paired ribs form tapered square coffers. The slab above closes
+  // the pockets in shadow. Keep the beam bottoms above the yellow bar.
+  const pitch = 1.36, span = (right - left) / 6;
+  const rib = (shape, tone) => {
+    mass.loft(shape(.064), shape(.19), ceiling - .21, ceiling, tone, { soffit: true });
+  };
+  for (let i = 0; i <= 10; i++) {
+    const d = -1.27 - i * pitch;
+    const tone = i < 3 ? tones.roofs[2] : i < 6 ? tones.roofs[1] : tones.windows[2];
+    rib(w => rect(left - .64, right + .64, d + w, d - w), tone);
+    if (i === 10) break;
+    for (let j = 0; j <= 6; j++) {
+      const t = left + j * span;
+      rib(w => rect(t - w, t + w, d - w, d - pitch + w), tone);
     }
-  }
-  for (let i = 0; i < 7; i++) {
-    const d = -1.27 - i * 2.04;
-    const tone = i < 2 ? tones.roofs[1] : tones.recess;
-    band(left - 1.1, right + 1.1, ceiling - 0.21, ceiling, d, tone, d - 0.18);
-    if (i % 2 === 0) {
-      if (i) {
-        // The first pier catches light from the drive. Its two flared
-        // haunches carry the cross beam over the passing lanes.
-        const pier = i === 2 ? tones.roofs[1] : tone;
-        const section = (w, projection) => rect(mid - w, mid + w, d + projection, d - 0.46 - projection);
-        const shaft = section(0.19, 0);
-        mass.loft(section(0.23, 0.09), shaft, -fall + 0.18, -fall + 0.65, pier);
-        mass.loft(shaft, shaft, -fall + 0.65, ceiling - 0.78, pier);
-        mass.loft(shaft, section(0.51, 0.09), ceiling - 0.78, ceiling - 0.44, pier);
-        mass.loft(section(0.51, 0.09), section(1.17, 0.14), ceiling - 0.44, ceiling - 0.2, pier, { cap: true });
-      }
-      for (const t of [mid - span / 2, mid + span / 2]) {
-        band(t - 0.61, t + 0.61, ceiling - 0.27, ceiling - 0.18, d, tones.lintel, d - 0.19);
-      }
+    if (i % 3) continue;
+    if (i) {
+      // A pedestal and spreading capital fit the existing island.
+      // The first exposed face picks up light from the open ramp.
+      const pier = i === 3 ? tones.cornice : tone;
+      const section = (w, r) => rect(mid - w, mid + w, d + r, d - .46 - r);
+      const shaft = section(.19, 0), collar = section(.32, .11);
+      mass.loft(section(.23, .09), shaft, -fall + .18, -fall + .65, tones.roofs[1]);
+      mass.loft(shaft, shaft, -fall + .65, ceiling - .79, pier);
+      mass.loft(shaft, collar, ceiling - .79, ceiling - .56, pier);
+      mass.loft(collar, section(.86, .56), ceiling - .56, ceiling - .29, pier);
+      mass.loft(section(.86, .56), section(.86, .56), ceiling - .29, ceiling, pier);
+    }
+    for (const t of [mid - span * 1.5, mid + span * 1.5]) {
+      band(t - .63, t + .63, ceiling - .26, ceiling - .18, d + .14, tones.slate, d - .14);
+      band(t - .55, t + .55, ceiling - .30, ceiling - .26, d + .09, tones.lintel, d - .09);
     }
   }
   // From the boulevard the suspended clearance bar is above the
