@@ -2,7 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { boulevardRamps, boulevardRefuge, salterWalk, slipDrive, slipIsland, splitDrive, westBoulevard } from './VirginiaBeachWalk.js';
 import { rowDoors } from '../landmarks/YoungTerrace.js';
 import { boulevardFrontage } from './BoulevardFrontage.js';
-import { addisonWalk, hallLane, moseleyLane, nicholsonWalk, saintPaulWalk, smithLane, terraceLane } from './NicholsonWalk.js';
+import { addisonWalk, bank as gutterBank, hallLane, moseleyLane, nicholsonWalk, saintPaulWalk, smithLane, terraceLane } from './NicholsonWalk.js';
 import { salterPans, turfWell } from './SalterCorners.js';
 import { southCourts } from './SouthCourts.js';
 import { sillStones } from './EastCorners.js';
@@ -486,36 +486,121 @@ function courts(buildings, grass, walks, mass, nicholson, eastWalk, path) {
   return { salterEnds, whitaker, diagonal, opposite, gardens };
 }
 
-// The two carriageways meet at a sharp angle. A full asphalt ribbon
-// on the diagonal would paint over the tip of the pedestrian island.
-function llewellyn(mass, cross, fork, island, { borders, crossingBed, landings }) {
-  const { point: at } = edgeFrame(cross[1], cross[2]);
-  const [a, b] = island.pts, half = island.width / 2;
-  const { point, length } = edgeFrame(a, b);
+// All three ladders used to restart at each surveyed road centre.
+// Set the sills first so the paint clears both corners and the refuge.
+// The shop and lot landings also locate the returns in westBoulevard.
+function llewellyn(mass, roads, path, surfaces) {
+  const { borders, crossingBed, landings, bars, walks, grass, clay, downtown, trunk, shadows } = surfaces;
+  const plates = [];
+  const ramp = (head, lip, crossing) => {
+    const { point, length } = edgeFrame(head, lip);
+    landings.push({ at: point, length, width: 3.2, crossing });
+    walks.ribbon([head, lip], 3.2, false);
+    if (!crossing) {
+      const d = Math.min(0.91, length / 2);
+      plates.push([...point(length - d), Math.atan2(lip[0] - head[0], lip[1] - head[1])]);
+    }
+  };
+  const ladder = (a, b) => {
+    const { point, length } = edgeFrame(a, b);
+    crossingBed.ribbon([a, b], 3.2, false);
+    bars.stripes([point(0.24), point(length - 0.24)], 3.2);
+  };
+  const [, start, end] = path(1304305175);
+  const { point: at } = edgeFrame(start, end);
+  const [shop, bend] = path(1304305179), lane = path(1304305177);
+  const { point: east } = edgeFrame(shop, bend);
+  const { point: west } = edgeFrame(lane[0], lane[1]);
+  const { point: lot } = edgeFrame(lane.at(-1), lane.at(-2));
+  ramp(shop, east(4.71), 1304305179);
+  ramp(lane.at(-1), lot(9.54), 1304305177);
+  ramp(east(15.97), east(13.5));
+  ramp(west(1.72), west(4.1));
+  ramp(at(-6.62), at(-3.46));
+  ramp(at(19.08), at(16.5));
+  ramp(at(7), at(5.88));
+  ramp(at(7), at(8.12));
+  ladder(east(4.71), east(13.5));
+  ladder(west(4.1), lot(9.54));
+  ladder(at(-3.46), at(5.88));
+  ladder(at(8.12), at(16.5));
+
+  // Keep a full-width, level turning space between the two ramps.
+  // A short curved granite nose closes each fan towards the junction.
+  function fan(a, tip, b, back) {
+    const arc = Array.from({ length: 6 }, (_, i) => {
+      const t = i / 5;
+      return a.map((v, k) => v * (1 - t) ** 2 + 2 * tip[k] * t * (1 - t) + b[k] * t * t);
+    });
+    const { stations } = gutterBank(surfaces, mass, arc);
+    crossingBed.shape([...arc, ...stations.map(s => s(-1.26)).reverse()]);
+    clay.shape([...arc, ...back]);
+  }
+  fan(east(13.5, -2.27), [-516.3, -295.48], at(-3.46, -2.17),
+    [at(-3.46, 1.82), [-521.8, -288.93], [-517.64, -285.18], east(13.5, 1.82)]);
+  fan(at(16.5, -1.82), [-528.61, -310.48], west(4.1, -1.82),
+    [west(4.1, 1.82), [-534.49, -312.88], [-534.75, -309.42], at(16.5, 1.82)]);
+
+  // Trace the fork back to the survey limit. Taper the inbound asphalt
+  // at the change of width and terminate both gutters inside the map.
+  const fork = roads.get(1107313689), island = roads.get(690905428);
+  const { point: f } = edgeFrame(fork.pts[0], start), kerb = fork.width / 2;
+  const { point: outer } = edgeFrame(end, island.pts[2]), half = island.width / 2;
   const nose = [at(5.88, -1.85), at(6.41, -2.45), at(7.6, -2.45), at(8.12, -1.85)];
-  const turn = edgeFrame(fork.pts[1], fork.pts[2]), kerb = fork.width / 2;
-  crossingBed.ribbon(fork.pts.slice(0, 2), fork.width, false);
-  crossingBed.disc(...fork.pts[1], kerb);
-  crossingBed.shape([turn.point(0, -kerb), turn.point(turn.length, -kerb),
-    turn.point(turn.length, kerb), nose[0], at(5.88, 1.62), turn.point(0, kerb)]);
-  crossingBed.shape([point(0, -half), point(length, -half), point(length, half),
-    at(8.12, 1.66), ...nose.slice().reverse(), point(0, half)]);
-  crossingBed.ribbon([b, [-537, -302.34]], island.width, false);
-  // Close the wedge between the dropped kerbs with a chamfered cap.
+  const turn = edgeFrame(start, fork.pts[2]);
+  const verge = [f(-0.9, kerb), f(17, kerb), at(5.88, 1.87)];
+  const opposite = [at(8.12, 1.87), outer(4.2, half), outer(19.72, half)];
+  const bank = [at(-3.46, 1.82), f(22, -kerb), f(0, -kerb), f(-12.45, -3.75)];
+  crossingBed.shape([...bank, f(-3.55, 3.75), ...verge, nose[0],
+    turn.point(turn.length, kerb), turn.point(turn.length, -kerb), at(-3.46, -2.17)]);
+  const remote = [outer(9.4, -half), outer(2.7, -half), at(16.5, 1.82)];
+  crossingBed.shape([...remote, at(16.5, -1.82), island.pts[0],
+    nose.at(-1), ...opposite]);
+  grass.shape([...verge, ...opposite]);
+  gutterBank(surfaces, mass, verge);
+  gutterBank(surfaces, mass, opposite);
+  gutterBank(surfaces, mass, remote, 0, false);
+  gutterBank(surfaces, mass, bank, 0, false);
+  // Continue the paving across the whole refuge behind its tactile strips.
+  clay.shape([at(5.88, 1.87), at(8.12, 1.87), at(8.12, -1.6), at(5.88, -1.6)]);
   const cap = [at(5.88, -1.6), ...nose, at(8.12, -1.6)];
   mass.block(cap.reverse(), { top: 0.055, tone: FRONTAGE.cornice, roof: FRONTAGE.precast, edges: false });
   banks(mass, borders, nose, 0, [1]);
   banks(mass, borders, [at(6.26, 1.67), at(8.02, 1.67)], 0, [1]);
 
-  // Leave the full painted width open. Face the warning strips away
-  // from the centre joint and keep the stone surrounds off the bars.
-  const plates = [];
-  const centre = at(7);
-  for (const end of [at(5.83), at(8.15)]) {
-    const ramp = edgeFrame(centre, end);
-    landings.push({ at: ramp.point, length: ramp.length, width: 3.2 });
-    plates.push([...ramp.point(0.56), Math.atan2(end[0] - centre[0], end[1] - centre[1])]);
-  }
+  // Sweep the inner walk behind the mapped trunk and continue
+  // the paired concrete flags past the shop lawn.
+  const flags = (line, width) => {
+    const first = downtown.length;
+    panels(downtown, line, width);
+    for (const run of downtown.slice(first)) run.promenade = true;
+    clay.ribbon(line, width + 0.68, false);
+  };
+  const corner = [-517.23, -288.33];
+  const walk = [[-553.92, -274.64], f(0, -7.29), f(18.22, -7.29), [-520.48, -286.42], corner];
+  clay.shape([...bank, ...walk, at(-6.62, -1.6)]);
+  flags(walk, 2.34);
+  grass.shape([...walk, [-513, -280], [-516, -271], [-554, -268]]);
+  const street = roads.get(690905435);
+  const { point: side } = edgeFrame(street.pts.at(-2), street.pts.at(-3));
+  const line = [east(13.5, 1.82), side(4, -street.width / 2), side(22.6, -street.width / 2)];
+  gutterBank(surfaces, mass, line.slice().reverse());
+  clay.shape([...line, [-506.31, -271.55], corner, east(15.97, 1.82)]);
+  flags([corner, side(4.2, -6.67), side(16, -6.67), [-505.13, -271.82]], 1.94);
+  // Across the fork the two paths part in a triangle of lawn. The
+  // last few metres of the park are clipped by the circular boundary.
+  const park = [west(4.1, 1.82), [-531.32, -316.97]];
+  gutterBank(surfaces, mass, park, 0, false);
+  const lawn = [-533.43, -314.97];
+  grass.shape([lawn, [-537.05, -308.53], remote[1], lane[0]]);
+  clay.shape([...park, lawn, lane[0], west(1.72, 1.82)]);
+  clay.shape([remote[0], remote[1], remote[2], lane[0], [-536.16, -309.01]]);
+  flags([lane[0], [-535.92, -309.24]], 1.82);
+  // Keep the mapped corner tree in a small mulch well. The
+  // seat faces the boulevard from the lawn, clear of the shop hedge.
+  if (trunk) turfWell(mass, shadows, trunk.at, 0.6);
+  clay.shape([f(1.58, -8.4), f(4.46, -8.4), f(4.46, -10.73), f(1.58, -10.73)]);
+  courtSeat(mass, f(18.22, -8.55), f(0, -8.55), 15.2);
   return plates;
 }
 
@@ -544,10 +629,6 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   const path = id => paths.get(id);
   const road = id => roads.get(id).pts;
   const pave = (pts, width = 2.4) => panels(downtown, pts, width);
-  const landing = (start, lip, width = 3.2) => {
-    const { point, length } = edgeFrame(start, lip);
-    landings.push({ at: point, length, width });
-  };
   // Keep a flat stone course where the mapped walk meets the gutter.
   // Only raise banks that clear the full walk and all crossing ramps.
   const curb = (id, pts, side, raised = true) =>
@@ -571,26 +652,13 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
     lane, rear, opposite);
 
   const west = road(20607676);
+  const forkPlates = llewellyn(mass, roads, path,
+    { downtown, borders, landings, bars, grass, clay, walks, crossingBed, drains, shadows,
+      trunk: plan.trees.find(tree => tree.id === 3370715173) });
   westBoulevard(roads, path, { downtown, brick, clay, grass, trees, walks, borders, landings, crossingBed, drains, shadows, shrubs }, mass);
   drive(20607676, west.slice(1, 10));
   boulevardFrontage(roads.get(20607676), roads.get(649171767), plan.buildings.find(b => b.id === 407402956),
     { mass, shrubs, trees, shadows, borders, clay, grass, crossingBed, drains });
-
-  // Llewellyn fork. The mapped walk grazes the wider carriageway.
-  // Pull the panels behind the gutter and turn back at the zebra.
-  const fork = road(1107313689), island = roads.get(690905428);
-  brick.shape([[-552, -279], fork[0], fork[1], [-516, -286], [-552, -272]]);
-  grass.shape([[-544, -286], [-543, -297], island.pts[1], [-522, -301], fork[1]]);
-  grass.shape([[-554, -274], [-531, -283], [-519, -288], [-512, -276], [-554, -255]]);
-  pave([[-552, -274.9], [-541.2, -278.6], [-529, -284.15], [-519.1, -288.6]]);
-  landing([-519.1, -288.6], [-520.2, -289.85]);
-  curb(1107313689, [fork[0], [-522, -295.47]], -1, false);
-  curb(1107313689, [fork[0], [-527, -293.17]], 1);
-  curb(690905428, [[-531, -305.2], [-545, -298.53]], 1);
-  curb(690905428, [[-531, -305.2], [-537, -302.34]], -1, false);
-  // Restore the asphalt under the split crossing at the fork.
-  const forkPlates = llewellyn(mass, path(1304305175), roads.get(1107313689), island,
-    { borders, crossingBed, landings });
 
   // The Llewellyn return meets the boulevard walk at the fork.
   curb(1079398005, [[-524.9, -320.8], [-526.18, -323.55]], 1);
@@ -701,7 +769,8 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
     const [x, z] = at;
     const diagonalCourt = x > -140 && x < -30 && z >= -510 && z < -430;
     const eastCourt = x > 145 && x < 315 && z > -530 && z < -475;
-    if (diagonalCourt || eastCourt) turfWell(mass, shadows, at, 0.94);
+    const forkLawn = x < -510 && z > -285 && z < -275;
+    if (diagonalCourt || eastCourt || forkLawn) turfWell(mass, shadows, at, 0.94);
   }
   southCourts(plan, { mass, shrubs, shadows, pave, brick, grass, borders, landings, shopWalk });
   const refugePlates = salterWalk(roads, path, {

@@ -9,7 +9,7 @@ import { banks, panels } from './WalkRuns.js';
 // Follow the face of the curb, grass on the right. Run each bank
 // continuously through its bends so only the pedestrian cuts drop.
 // The short pours share mitres with the stones on both sides of a turn.
-function bank(surfaces, mass, line, width = 0, raised = true) {
+export function bank(surfaces, mass, line, width = 0, raised = true) {
   const { borders, drains, shadows, walks } = surfaces;
   banks(mass, borders, line, width, [1], raised);
   const border = borders.at(-1);

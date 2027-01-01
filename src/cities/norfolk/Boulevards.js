@@ -732,6 +732,8 @@ export function boulevards(plan, plaza) {
     if (road.id === 1304304266) continue; // one ladder from Yarmouth to the island in WestWalks
     if (road.id === 1324826984) continue; // two Market ladders and a paved refuge in MarketStreet
     if (road.id === 1454030443) continue; // brick table between the Green and the station
+    // SouthWalks fits the Llewellyn ladders to the two corner fans and island.
+    if (road.id === 1304305175 || road.id === 1304305177 || road.id === 1304305179) continue;
     // NicholsonWalk separates the east service crossing from the Whitaker landing.
     if (road.id === 1304464018) continue;
     // YoungWalks fits both Olney crossings to the skewed curb lines.

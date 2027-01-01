@@ -229,7 +229,7 @@ function forkReturns({ landings, borders, clay, brick, grass, crossingBed }, mas
   // Cut the paving and the asphalt back to the same line of stones.
   // Pour one gutter panel per tangent, mitred at the joints.
   const corner = ({ lip: first, head }, { lip: last }, tip, count) => {
-    const a = first(1), b = last(-1);
+    const a = first(1, 0.33), b = last(-1, 0.28);
     const arc = Array.from({ length: count + 1 }, (_, i) => {
       const t = i / count;
       return a.map((v, k) => (1 - t) ** 2 * v + 2 * t * (1 - t) * tip[k] + t * t * b[k]);
@@ -731,7 +731,7 @@ export function boulevardRefuge(surfaces, mass, west, east, spur) {
 // The west fork, shop corners, split carriageways and Salter share
 // the same warning panels at the street ends of the crossings.
 const ramps = new Set([
-  1304305175, 1304305177, 1304305178, 1304305179, 1304306980,
+  1304305177, 1304305178, 1304305179, 1304306980,
   1272226387, 1294871611, 1294871612, 1294871613,
   1303748458, 1303748460, 1303756587, 1303756589, 1303756592,
 ]);
@@ -749,10 +749,7 @@ export function boulevardRamps({ landings }) {
       setback = 1.72;
       if (x < -330) shift = 0.2;
     } else if (crossing === 1294871611) shift = 0.8;
-    else if (crossing === 1304305175) {
-      setback = 1.43;
-      shift = -0.8;
-    } else if (crossing === 1303756592 && x < -10) shift = -0.22;
+    else if (crossing === 1303756592 && x < -10) shift = -0.22;
     plates.push([...at(length - setback, shift), Math.atan2(u - x, v - z)]);
   }
   return plates;
