@@ -1,4 +1,4 @@
-import { Color } from 'three';
+import { Color, Vector3 } from 'three';
 import { FRONTAGE, leafTints } from '../materials.js';
 import { brickFace } from './StreetFront.js';
 
@@ -92,31 +92,58 @@ export function vergeGarden(mass, shadows, at, street) {
       shadows.patch(0, street, 0, 0, [[lip, 0.42], [stone(-0.002, -0.081), 0]], 0.036);
     }
   }
-  const shoots = leafTints.map(tone => new Color(tone).lerp(new Color(theatreBlock), 0.23));
-  // Overlap the crowns in short groups, leaving the mulch visible
-  // at the ends. Keep the base dark beneath the lighter young growth.
+  // Keep the crowns and their new growth in the same opaque batch.
+  // The lower leaves stay shaded even outside the live shadow map.
+  const greens = leafTints.map(tone => new Color(tone));
+  const shoots = greens.map(tone => tone.clone().lerp(new Color(theatreBlock), 0.16));
   function shrub([x, z], size, seed) {
     shadows.disc(x, street, z, 0.31 * size, 0.74 * size, 0.57, 10, 0.038);
     for (let j = 0; j < 4; j++) {
       const a = seed + j * 2.09, spread = j ? 0.29 * size : 0;
       const cx = x + spread * Math.cos(a), cz = z + spread * Math.sin(a);
       const radius = (j ? 0.32 : 0.46) * size;
-      const ring = r => Array.from({ length: 7 }, (_, k) => {
-        const angle = a + k * 2 * Math.PI / 7;
-        const reach = radius * r * (0.93 + 0.07 * Math.sin(k * 2.7 + a));
-        return [cx + reach * Math.cos(angle), cz + reach * Math.sin(angle)];
-      });
       const h = size * (j ? 0.59 + 0.16 * Math.cos(a) : 0.84 + 0.13 * Math.sin(seed));
-      mass.loft(ring(0.52), ring(1), 0.032, h * 0.47, leafTints[4]);
-      mass.loft(ring(1), ring(0.73), h * 0.47, h * 0.85, leafTints[(seed + j) % 3]);
-      mass.loft(ring(0.73), ring(0.22), h * 0.85, h, shoots[(seed + j) % 4], { cap: true });
-      // Small, tilted tips break up the clipped outline in close views.
-      for (let k = 0; k < 4; k++) {
-        const angle = a + k * Math.PI / 2, u = Math.cos(angle), v = Math.sin(angle);
-        const tip = (r, w) => [[r, -w], [r + w, 0], [r, w]].map(([s, t]) =>
-          [cx + radius * (s * u - t * v), cz + radius * (s * v + t * u)]);
-        mass.loft(tip(0.38, 0.21), tip(0.66, 0.056), h * 0.83, h * (1 + 0.086 * Math.sin(angle)),
-          shoots[(seed + j + k) % 4], { cap: true });
+      const tone = greens[(seed + j) % 3];
+      const crown = (r, y, slope, twist) => Array.from({ length: 7 }, (_, k) => {
+        const angle = a + (k + twist) * 2 * Math.PI / 7;
+        const u = Math.cos(angle), v = Math.sin(angle);
+        const reach = radius * r * (0.93 + 0.07 * Math.sin(k * 2.7 + a));
+        const normal = new Vector3(u, slope, v).normalize();
+        const tint = greens[4].clone().lerp(tone, y).multiplyScalar(0.58 + 0.39 * y + 0.13 * Math.sin(a + k * 5));
+        return () => mass._corner(cx + reach * u, 0.032 + (h - 0.032) * y, cz + reach * v,
+          normal.x, normal.y, normal.z, tint);
+      });
+      const foot = crown(0.55, 0, -0.83, 0);
+      const waist = crown(1, 0.48, 0, 0.33);
+      const shoulder = crown(0.72, 0.83, 0.79, 0);
+      for (let k = 0; k < waist.length; k++) {
+        const n = (k + 1) % waist.length;
+        foot[k](); waist[k](); foot[n]();
+        foot[n](); waist[k](); waist[n]();
+        waist[k](); shoulder[k](); shoulder[n]();
+        waist[k](); shoulder[n](); waist[n]();
+        shoulder[k](); mass._corner(cx, h, cz, 0, 1, 0, tone); shoulder[n]();
+      }
+
+      // Stagger short sprays across the top and shoulder. Draw both
+      // sides of each leaf in the opaque batch, with a darker reverse.
+      for (let k = 0; k < 9; k++) {
+        const angle = a + k * 2.4, u = Math.cos(angle), v = Math.sin(angle);
+        const high = k % 2, start = high ? 0.23 : 0.68;
+        const base = h * (high ? 0.87 : 0.65), rise = radius * (0.32 + 0.09 * Math.sin(k + a));
+        const tip = shoots[(seed + j + k) % shoots.length];
+        for (const side of [-1, 1]) {
+          const vertex = (r, w, y) => new Vector3(cx + radius * (r * u - w * v),
+            base + y * rise, cz + radius * (r * v + w * u));
+          const root = vertex(start, 0, 0);
+          const edge = vertex(start + 0.24, side * 0.195, 0.52);
+          const point = vertex(start + 0.45, side * 0.08, 1);
+          const normal = edge.clone().sub(root).cross(point.clone().sub(root)).normalize();
+          const leaf = (p, color) => mass._corner(p.x, p.y, p.z, normal.x, normal.y, normal.z, color);
+          leaf(root, tone); leaf(edge, tone); leaf(point, normal.y > 0 ? tip : tone);
+          normal.negate();
+          leaf(root, tone); leaf(point, normal.y > 0 ? tip : tone); leaf(edge, tone);
+        }
       }
     }
   }
