@@ -685,7 +685,7 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   const shopWalk = [[-263.4, -502.4], [-249.1, -505.84]];
   splitDrive({ downtown, borders, landings, crossingBed, drains, shadows, grass, brick, shrubs }, mass, roads,
     [[-290.08, -497.02], [-280.7, -499.8], ...shopWalk, [-231.7, -510.62], split[8], [-207.22, -492.28]]);
-  slipDrive({ downtown, borders, landings, clay, crossingBed }, mass, roads, loop,
+  slipDrive({ downtown, borders, landings, clay, crossingBed, grass, trees, shrubs, shadows, drains, courtSeat }, mass, roads, loop,
     shopApron(plan, brick, 407402634), shopApron(plan, brick, 407402789));
   // Follow the loop behind the slip lane. Keep the tip of the
   // triangular verge open for the two diagonal crossing approaches.
