@@ -277,6 +277,7 @@ export function streetChunks(street, shadows, benches, mass) {
   });
   const roadLayer = pavingLayer(loadRoads);
   const granbyLayer = pavingLayer(loadGranby);
+  const shopRanges = meshTriangleRanges(1.5, 12);
   const walkLayer = pavingLayer(fittings.load);
   // Share corners sooner on the way out and hold them longer on return.
   // The broad ground layers have a 24 m band for camera reversals.
@@ -284,6 +285,9 @@ export function streetChunks(street, shadows, benches, mass) {
   const walkRanges = { radius: 6, cap: 24, rangeLOD };
   const slabLOD = { ...rangeLOD, midAt: 32, farAt: 80, returnHysteresis: 12 };
   const crossingRanges = { ...walkRanges, radius: 4, cap: 12 };
+  // The western brick courses and recessed borders are only a few
+  // metres wide. Use the closer slab cuts even on long approaches.
+  const brickRanges = { ...crossingRanges, rangeLOD: slabLOD };
   // Flat road ribbons, round joins and paired stripe triangles share
   // exact corners at every distance. Pack once before clipping the runs.
   const paintRanges = { radius: 6, cap: 24, pack: true };
@@ -400,10 +404,10 @@ export function streetChunks(street, shadows, benches, mass) {
       { minX: -710, maxX: 767, minZ: -676, maxZ: 1076 }, { ...walkRanges, radius: 9, cap: 36 }),
     roadLayer('crossing-bars', 'crossings', paint, 1,
       { minX: -613, maxX: 556, minZ: -599, maxZ: 1032 }, { ...paintRanges, radius: 2, cap: 6 }),
-    // Let each shop apron choose its walk tier independently of the
+    // Let each shop apron choose its slab tier independently of the
     // waterfront. Compact the visible runs in the original paint order.
     granbyLayer('granby-promenade', 'Waterside walk herringbone', promenadeBrick, PROMENADE_TILE,
-      { minX: -249, maxX: 136, minZ: 111, maxZ: 985 }, walkRanges),
+      { minX: -249, maxX: 136, minZ: 111, maxZ: 985 }, { ...walkRanges, rangeLOD: slabLOD }),
     // NorthWalks contributes to each of these citywide layers. Split at
     // gaps between aprons and cap the curved median and ramp returns.
     walkLayer('shop-aprons', 'Brick walks and shop aprons', granbyPavers, 1.92,
@@ -415,14 +419,14 @@ export function streetChunks(street, shadows, benches, mass) {
     // The west walk batches also collect distant crossings and aprons.
     // Tier each visible stretch independently in the same ordered draw.
     walkLayer('historic-walks', 'Historic brick walks', promenadeBrick, PROMENADE_TILE,
-      { minX: -597, maxX: 377, minZ: -606, maxZ: 653 }, crossingRanges),
+      { minX: -597, maxX: 377, minZ: -606, maxZ: 653 }, brickRanges),
     walkLayer('freemason-setts', 'Freemason stone paving', freemasonStone, 3.6,
-      { minX: -545, maxX: -412, minZ: 229, maxZ: 366 }, { ...walkRanges, radius: 2, cap: 6 }),
+      { minX: -545, maxX: -412, minZ: 229, maxZ: 366 }, { ...brickRanges, radius: 2, cap: 6 }),
     walkLayer('brick-crossings', 'Brick crossings', promenadeBrick, PROMENADE_TILE,
-      { minX: -576, maxX: -66, minZ: 144, maxZ: 753 }, crossingRanges),
+      { minX: -576, maxX: -66, minZ: 144, maxZ: 753 }, brickRanges),
     walkLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
       { minX: -593, maxX: 256, minZ: 89, maxZ: 600, minY: STREET - 0.01 },
-      { ...walkRanges, radius: 4, cap: 36 }),
+      brickRanges),
     // Only the land backdrop spans the horizon. The eastern water and
     // the lawns and parks in Young Terrace and Freemason cull separately.
     courtLayer('map-ground', 'land', land, 1,
@@ -602,9 +606,9 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'street-planting', load: fittings.load,
       bounds: { minX: -620, maxX: 630, minZ: -620, maxZ: 1060, minY: -3, maxY: 4 },
-      // Share one compact index across camera and sun. Without shadows,
-      // trim the ends of one static draw and avoid index uploads.
-      cullRanges: quality.profile.shadows ? 'compactUnion' : true,
+      // Without shadows, skip long gaps between districts directly in
+      // the static index. The two-pass path still compacts their union.
+      cullRanges: quality.profile.shadows ? 'compactUnion' : 'paged',
       rangeSize: (_, { sizes }) => sizes,
       build: (_, shrubs) => {
         if (shrubs.empty) return { group: new Group() };
@@ -645,7 +649,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'granby-fittings',
       bounds: { minX: -185, maxX: -155, minZ: 68, maxZ: 695, minY: STREET - 0.1, maxY: STREET + 1 },
-      ...fittings,
+      ...dense,
       build: ({ granbyFittings }, sites) => granbyFittings(sites),
     },
     // From the Brambleton corner to the southernmost refuge island.
@@ -793,10 +797,9 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'granby-fronts', load: loadGranby,
       bounds: { minX: -460, maxX: 620, minZ: -470, maxZ: 960, minY: -2, maxY: 100 },
       cullRanges: 'compactUnion',
-      // Keep a pane per range for reflections. Bound the castings and
-      // marquee lights by shop bay, following the packed index in order.
-      rangeSize: (mesh, shops) => mesh === shops.glass
-        ? 2 : nearbyTriangleRanges(mesh.geometry.attributes.position.array, 4, 24, mesh.geometry.index?.array),
+      // Keep a pane per range for reflections. Clip trim and lights
+      // within each shop bay, at most one box per range.
+      rangeSize: (mesh, shops) => mesh === shops.glass ? 2 : shopRanges(mesh),
       build: (_, fronts) => {
         const shops = fronts.build(STREET);
         packPanels(shops.group);
