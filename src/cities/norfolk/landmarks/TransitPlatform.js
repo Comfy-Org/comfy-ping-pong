@@ -229,32 +229,67 @@ function benchFrame() {
     g.setAttribute('color', new Float32BufferAttribute(new Float32Array(uv.count * 3).fill(1.14), 3));
     return g;
   };
-  const arm = tube([[-.098, .7], [.19, .715], [.36, .71], [.441, .669],
-    [.443, .603], [.348, .503], [.281, .422]], 12, .026);
+  const arm = tube([[-.089, .743], [.19, .756], [.345, .744], [.416, .711],
+    [.445, .648], [.412, .586], [.319, .519], [.304, .474], [.304, .427]], 16, .026);
   const leg = tube([[-.058, .026], [.046, .162], [.21, .326], [.36, .397]], 5, .032);
   return { arm, leg };
 }
 
-// Silver slatted seating. Each row has its own direction so the backs
-// rake towards the central spine on both sides of the island.
-function seat({ mass, colliders, shadows, shell }, frame, a, b) {
-  const { point, band, rect, length } = face(mass, a, b);
-  const turn = Math.atan2(a[1] - b[1], b[0] - a[0]);
+// The back slats lean with the three brackets. The seat rises at
+// either edge, with a deeper rolled nose towards the boarding lane.
+const seatRake = y => -.03 - .11 * (y - .38) / .67;
+function seatSlats(mass, { rect, length }) {
+  const span = (d, half) => rect(0, length, d + half, d - half);
   for (let i = 0; i < 6; i++) {
-    const d = i * .089;
-    band(0, length, .412, .457, d + .074, t.silver, d);
-    band(0, length, .53 + d, .60 + d, -.24 * d, t.silver, -.24 * d - .044);
+    const d = .037 + i * .089, front = i === 5;
+    const y = .452 + .002 * (i - 2) ** 2;
+    const seat = span(d, .037);
+    if (front) mass.loft(span(d, .022), seat, .389, .404, t.silver, { soffit: true });
+    mass.loft(seat, seat, front ? .404 : .412, y - .009, t.silver, { soffit: !front });
+    mass.loft(seat, span(d, .028), y - .009, y, t.silver, { cap: true });
+
+    const bottom = .53 + i * .089, top = bottom + .071;
+    const back = (h, bevel = 0) => span(seatRake(h) + .044, .022 - bevel);
+    mass.loft(back(bottom), back(top - .008), bottom, top - .008, t.silver, { soffit: true });
+    mass.loft(back(top - .008), back(top, .008), top - .008, top, t.silver, { cap: true });
   }
+}
+
+// Taper the shoe around the curved leg. Each anchor pair sits clear
+// of the tube, inside the plate and the original collision footprint.
+function seatFoot(mass, shadows, { rect, point }, u, turn) {
+  const plate = r => rect(u - r, u + r, .06, -.137);
+  mass.loft(plate(.085), plate(.085), 0, .036, t.slate);
+  mass.loft(plate(.085), plate(.072), .036, .052, t.windows[3], { cap: true });
+  for (const side of [-1, 1]) {
+    const x = u + side * .053;
+    const pin = rect(x - .012, x + .012, .022, -.002);
+    mass.loft(pin, pin, .052, .065, t.silver, { cap: true });
+  }
+  const [x, z] = point(u, -.0385);
+  shadows.pad(x, STREET, z, .17, .197, turn, .135, .74);
+}
+
+// The two rails carry the middle arm back to the end legs. Keep the
+// whole assembly on the seat side of the planter and the glass wall.
+function seat({ mass, colliders, shadows, shell }, frame, a, b) {
+  const bench = face(mass, a, b);
+  const { point, band, rect, length } = bench;
+  const turn = Math.atan2(a[1] - b[1], b[0] - a[0]);
+  seatSlats(mass, bench);
+  for (const d of [.046, .335]) band(.14, length - .14, .352, .403, d + .024, t.slate, d - .024);
   for (const u of [.14, length / 2, length - .14]) {
-    const plate = d => rect(u - .034, u + .034, d + .04, d - .04);
+    const plate = y => rect(u - .034, u + .034, seatRake(y) + .03, seatRake(y) - .03);
     const [x, z] = point(u);
     shell.add(frame.arm.clone(), x, 0, z, turn);
     if (u !== length / 2) {
       shell.add(frame.leg.clone(), x, 0, z, turn);
-      band(u - .085, u + .085, 0, .052, .06, t.slate, -.137);
+      seatFoot(mass, shadows, bench, u, turn);
     }
     band(u - .04, u + .04, .36, .42, .475, t.slate, -.02);
-    mass.loft(plate(-.04), plate(-.18), .38, 1.06, t.slate, { cap: true });
+    mass.loft(plate(.38), plate(1.05), .38, 1.05, t.slate, { cap: true });
+    band(u - .045, u + .045, .708, .779, .008, t.windows[2], -.081);
+    band(u - .043, u + .043, .451, .469, .339, t.windows[2], .269);
   }
   colliders.push(...strips(rect(0, length, .52, -.17), { step: .3, name: 'bench' }));
   const [x, z] = point(length / 2, .2);
