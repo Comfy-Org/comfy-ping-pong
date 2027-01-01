@@ -29,8 +29,8 @@ function blade(side, radius, bearing, slope) {
   // Pull the arrises in together before folding the rear corners so
   // the light face and the dark side both narrow below the shoulder.
   // https://www.stadiumjourney.com/stadiums/norfolk-scope-s868
-  const stations = [[0, .62], [.018, .97], [.15, 1.04], [.42, 1.13],
-    [.68, 1.14], [.85, 1.08], [.95, .93], [.987, .61], [1, .36]];
+  const stations = [[0, .52], [.018, .91], [.15, .98], [.42, 1.04],
+    [.68, 1.06], [.85, .96], [.95, .82], [.987, .51], [1, .32]];
   const loops = stations.map(([t]) => {
     const ring = pin.map((p, i) => p.map((v, j) => THREE.MathUtils.lerp(v, head[i][j], t)));
     const fold = 4 * t * (1 - t);
@@ -53,19 +53,22 @@ function blade(side, radius, bearing, slope) {
   const exposure = [0.38, 0.5, 0.69, 1.04, 1.1, 1.12, 0.62, 0.47];
   for (let i = 0; i < pin.length; i++) {
     const j = (i + 1) % pin.length;
-    const along = Math.hypot(...pin[i].map((v, k) => head[i][k] - v)) / 8;
+    let along = 0;
     for (let row = 0; row < loops.length; row++) {
       const ring = loops[row], a = ring[i], b = ring[j];
       const k = vertices.length / 3;
       vertices.push(...a, ...b);
-      const [t, value] = stations[row];
-      const span = Math.hypot(...a.map((v, k) => v - b[k])) / 8;
-      // Lay the boards from the inner arris so their grooves run
-      // straight up the widening face instead of fanning at the pin.
-      uv.push(0, along * t, span * 2, along * t);
+      const value = stations[row][1];
+      if (row) along += Math.hypot(...a.map((v, k) => v - loops[row - 1][i][k]));
+      // Centre the boards on the rake. Both edges pick up cut boards
+      // as the fan opens, with a different grain on the return faces.
+      const half = Math.hypot(...a.map((v, k) => v - b[k])) / 6.4;
+      const v = along / 6.4 + i * 0.23;
+      uv.push(-half, v, half, v);
       const light = value * exposure[i];
-      const blue = light * (0.98 + 0.2 * (1 - exposure[i]));
-      colors.push(light, light, blue, light, light, blue);
+      const blue = light * (0.99 + 0.2 * (1 - exposure[i]));
+      const inner = i === 4 ? 0.81 : 1;
+      colors.push(light, light, blue, light * inner, light * inner, blue * inner);
       if (!row) continue;
       // The inner chamfers vanish at the common pin.
       const taper = row === 1 && (i === 5 || i === 7);
@@ -155,11 +158,23 @@ export function buttress(radius, seat, soffit, step) {
   // Centre the two seats at the quarter points. Leave
   // visible soffit between the heads over each entrance.
   // Share the pin and head dimensions with the gallery reflections.
-  const bearing = { bottom: neck[0], top: soffit + 0.04, inner: seat, outer: radius + neck[4],
+  const bearing = { bottom: neck[0], top: soffit - 0.22, inner: seat, outer: radius + neck[4],
     root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4),
     halfWidth: headWidth, bevel: neck[6], waist: 0.24, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
+    // Each blade has its own tangent at the ring. Flare a short seat
+    // across the bearing and turn its heel back over the gallery cap.
+    // The narrow shadow joint sits above the tips of the bronze fins.
+    const width = 2 * headWidth;
+    const block = casting([
+      [bearing.top, width, 1.38, 0, 0],
+      [bearing.top + 0.044, width, 1.38, 0, 0],
+      [soffit - 0.044, width + 0.29, 1.72, 0, -0.06],
+      [soffit + 0.09, width + 0.29, 1.72, 0, -0.06],
+    ], 0.09, [0.27, 0.39, 0.76, 0.48]);
+    block.translate(0, 0, seat).rotateY(side * step / 4).translate(0, 0, -radius);
+    stone.push(block);
   }
   return { stone, joints, bearing };
 }

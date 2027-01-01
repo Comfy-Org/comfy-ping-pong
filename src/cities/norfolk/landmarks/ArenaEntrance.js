@@ -71,14 +71,13 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
   // thresholds below it stay on their own concentric radii.
   const projection = a => {
     const t = 2 * (a - turn) / span;
-    // Keep the shelter mostly in the door recess. Only a shallow
-    // visor breaks the continuous spandrel over the outer leaves.
-    return (pool ? 0.68 : 0.38) * (1 - t ** 4) ** 2;
+    // A shallow bow over the middle four pairs flattens at the jambs.
+    return (pool ? 0.88 : 0.56) * (1 - t * t) ** 2;
   };
   const nose = offset => a => projection(a) + offset;
   // The outer edge rises with the cantilever. Pitch the whole section,
   // including the timber lining, from a level seat above the door heads.
-  const rise = d => Math.max(0, d) * 0.084;
+  const rise = d => Math.max(0, d) * 0.052;
   function sweep(batch, back, front, y, h, angle = turn, width = span) {
     const curved = typeof front === 'function';
     const sections = curved ? Math.max(1, Math.round(18 * width / span)) : Math.ceil(width * radius);
@@ -100,22 +99,25 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
 
   // Line the canopy in separate timber trays. The joints break over
   // the jambs and the end trays follow the two angled pool returns.
-  sweep(fins, -inset - 0.6, nose(0.24), 3.19, 0.29);
-  sweep(frames, nose(0.18), nose(0.26), 3.22, 0.23);
-  sweep(metal, nose(0.16), nose(0.29), 3.45, 0.048);
-  sweep(fins, -0.09, nose(0.16), 3.48, 0.055);
+  sweep(fins, -inset - 0.6, nose(0.21), 3.19, 0.29);
+  sweep(frames, nose(0.18), nose(0.26), 3.185, 0.286);
+  sweep(metal, nose(0.16), nose(0.29), 3.47, 0.035);
+  sweep(fins, -0.09, nose(0.16), 3.48, 0.045);
   sweep(canopy, -inset - 3.94, -inset - 0.3, 3.12, 0.08);
   sweep(fins, -inset - 0.31, nose(0.23), 3.153, 0.049);
   sweep(frames, nose(0.169), nose(0.232), 3.105, 0.093);
   sweep(metal, nose(0.222), nose(0.247), 3.114, 0.027);
-  const tray = (a, width) => sweep(canopy, -inset - 0.3, nose(0.17), 3.12, 0.04, a, width - 0.022 / radius);
+  // Return timber between the ribs. Each bronze web runs from the
+  // door head to the underside of the projecting drip.
+  const rib = a => sweep(frames, -inset - 0.3, nose(0.19), 3.057, 0.105, a, 0.068 / radius);
+  const tray = (a, width) => sweep(canopy, -inset - 0.3, nose(0.17), 3.12, 0.04, a, width - 0.068 / radius);
+  for (let i = 0; i <= pairs; i++) rib(edge + i * pitch);
   for (let i = 0; i < pairs; i++) {
     const a = edge + (i + 0.5) * pitch;
     tray(a, pitch);
-    // The light strip sits inside a bronze channel. Leave a dark
-    // separator at each post instead of running through the joints.
-    sweep(fins, -0.217, -0.073, 3.084, 0.044, a, pitch);
-    sweep(light, -0.18, -0.11, 3.079, 0.012, a, pitch - 0.064 / radius);
+    // Recess the light strip in the outer edge between the ribs.
+    sweep(fins, nose(-0.052), nose(0.138), 3.084, 0.044, a, pitch - 0.069 / radius);
+    sweep(light, nose(-0.008), nose(0.081), 3.079, 0.012, a, pitch - 0.16 / radius);
   }
   sweep(light, -2.34, -2.1, 3.095, 0.03);
 
@@ -158,6 +160,7 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
       const outer = turn + side * span / 2, inner = turn + side * opening / 2;
       const [x, z] = point(outer, -0.64);
       const [u, v] = point(inner, -inset - 0.3);
+      rib(outer);
       tray((outer + inner) / 2, (span - opening) / 2);
       const w = Math.hypot(x - u, z - v);
       const yaw = Math.atan2(side * (v - z), side * (x - u));
@@ -200,8 +203,9 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
     new THREE.Vector2(radius + toe, 0.001),
   ], pairs * 4, turn - span / 2, span);
   decks.add(bevel, cx, 0, cz);
-  // Spread the stone fan to the ends of the adjacent sills.
-  // Follow the same radial cuts through each course to the doors.
+  // The field of plaza brick continues under the forks. Keep solid
+  // stone at the thresholds and drain, joined by two flush courses
+  // on the same rays as the pool landing and the street margins.
   const reach = pool ? 8.6 : 5.5;
   const angleAt = d => {
     const spread = pool ? (span - opening) * Math.min(1, d / 1.65) : 0;
@@ -210,9 +214,19 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
   const flag = (u, d) => point(turn + (u - 0.5) * angleAt(d), d);
   const arc = d => Array.from({ length: pairs * 4 + 1 }, (_, i) => flag(i / (pairs * 4), d));
   const courses = pool ? [1.65, 3.32, 4.99, 6.66] : [1.65, 3.08, 4.51];
-  const stops = [0, 0.63, ...courses, reach];
-  const ray = u => stops.map(d => flag(u, d));
-  apron.shape([...arc(0), ...ray(1).slice(1, -1), ...arc(reach).reverse(), ...ray(0).slice(1, -1).reverse()]);
+  const landing = courses[0], channel = reach - 0.52;
+  const ray = u => [flag(u, 0), flag(u, 0.63), flag(u, landing)];
+  apron.shape([...arc(0), flag(1, 0.63), ...arc(landing).reverse(), flag(0, 0.63)]);
+  apron.shape([...arc(channel), ...arc(reach).reverse()]);
+  for (const u of [1 / 3, 2 / 3]) {
+    const half = pool ? 0.16 : 0.23;
+    const at = (d, x) => flag(u + x / ((radius + d) * angleAt(d)), d);
+    const rows = [...courses, channel];
+    const strip = x => rows.map(d => at(d, x));
+    apron.shape([...strip(-half), ...strip(half).reverse()]);
+    joints.ribbon(strip(0), 0.022, false);
+    for (const d of courses.slice(1)) joints.ribbon([at(d, -half), at(d, half)], 0.02, false);
+  }
   if (parts.streetWalk) streetApproach(parts, point, turn, span, radius, reach, angleAt(reach));
   joints.ribbon(arc(toe + 0.012), 0.018, false);
   if (pool) {
@@ -225,17 +239,17 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
       joints.ribbon([sill(0.57), flag(u, 0.57)], 0.04, false);
     }
   }
-  for (const d of courses) joints.ribbon(arc(d), 0.026, false);
+  for (const d of [landing, channel, reach]) joints.ribbon(arc(d), 0.026, false);
   const drain = reach - 0.26;
   fanDrain(joints, flag, drain, (radius + drain) * angleAt(drain), pairs);
   for (let i = 0; i <= pairs; i++) {
-    const cut = ray(i / pairs);
+    joints.ribbon(ray(i / pairs), 0.029, false);
+    const cut = [flag(i / pairs, channel), flag(i / pairs, reach)];
     if (i % 2) {
       // Stop either side of the grille, leaving its slots open.
-      joints.ribbon([...cut.slice(0, -1), flag(i / pairs, drain - 0.12)], 0.034, false);
+      joints.ribbon([cut[0], flag(i / pairs, drain - 0.12)], 0.034, false);
       joints.ribbon([flag(i / pairs, drain + 0.12), cut.at(-1)], 0.034, false);
     } else joints.ribbon(cut, 0.034, false);
-    if (i < pairs) joints.ribbon(ray((i + 0.5) / pairs).slice(2), 0.016, false);
     const a = edge + i * pitch;
     const [x, z] = point(a, -inset - 0.18);
     // The centre and two end posts carry the gallery grid. The
