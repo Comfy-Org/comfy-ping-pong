@@ -1,7 +1,8 @@
 import { IcosahedronGeometry } from 'three';
-import { bark, FRONTAGE, leafTints } from '../materials.js';
+import { bark, FRONTAGE, leafTints, TONES } from '../materials.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { circle } from '../landmarks/MemorialDome.js';
+import { stairJoints } from '../landmarks/MemorialTrim.js';
 import { STREET } from '../landmarks/Podium.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
 import { forkPans } from './ChurchVerges.js';
@@ -122,6 +123,10 @@ function visitorGarden(beds, clay, middle, fork) {
   const out = dx * (v - z) - dz * (u - x);
   const start = d => point(-4, d);
   const end = d => point(middle + ((d - 15.8) * along - 1.6 * Math.hypot(dx, dz)) / out, d);
+  // Continue the brick field to the clipped lawn corner. Let the
+  // diagonal overlap its inside edge so no strip of plain paving shows.
+  clay.shape([point(6.28, 15.8), point(middle, 15.8), end(19.54),
+    point(-3.6, 19.54), point(-3.6, 19.11), point(4.24, 19.11), point(6.28, 17.08)]);
   clay.shape([start(19.54), end(19.54), end(22.06), start(22.06)]);
   for (const edge of [t => 19.54 + t, t => 22.06 - t]) {
     borders.push({ stations: [t => start(edge(t)), t => end(edge(t))], width: 0 });
@@ -166,6 +171,28 @@ function rearWalk(mass, clay, walks, borders, point) {
   for (let j = 1; j < 7; j++) {
     const x = -3.28 + margin + j * pitch;
     header(point(x, -23.99), point(x, -26.72));
+  }
+}
+
+// The exterior view shows brick up to the foot of the stair. Keep
+// one shallow granite course to catch the last riser, with its joints
+// directly beneath the cuts on the treads. All paving stays flush.
+function stairApron(mass, clay, shadows, point, length, header) {
+  const cuts = stairJoints(length);
+  const course = (l, r, near, far) => [point(l, far), point(r, far), point(r, near), point(l, near)];
+  const base = course(cuts[0], cuts.at(-1), 0, 0.44);
+  mass.loft(base, base, 0, 0.005, FRONTAGE.roofs[1], { cap: true });
+  for (let j = 1; j < cuts.length; j++) {
+    const slab = d => course(cuts[j - 1] + d, cuts[j] - d, 0, 0.44 - d);
+    mass.loft(slab(0.004), slab(0.011), 0.005, 0.015, TONES.commercial[j % 2], { cap: true });
+  }
+  const shade = d => course(cuts[0] - d, cuts.at(-1) + d, -0.12 - d, 0.018 + d);
+  shadows.patch(0, STREET, 0, 0, [[shade(0), 0.58], [shade(0.052), 0.25], [shade(0.27), 0]], 0.018);
+  clay.shape(course(cuts[0], cuts.at(-1), 0, 2.32));
+  header(point(cuts[0], 0.44), point(cuts.at(-1), 0.44));
+  for (let i = 2; i < cuts.length - 2; i += 2) {
+    const x = (cuts[i] + cuts[i + 1]) / 2;
+    header(point(x + 0.11, 0.66), point(x + 0.11, 2.1));
   }
 }
 
@@ -263,20 +290,16 @@ export function memorialCourt(plan, { borders, downtown, landings, grass, brick,
   header(point(r, 10.365), point(21.55, 10.365));
   header(point(r, 12.695), point(21.55, 12.695));
 
-  // Carry the portico axes through the apron. The two end bays
-  // extend to the stair cheeks. Keep a full stone on the door axis
-  // and turn the outer brick courses along the two planted beds.
-  const pitch = (length - 2.6) / 5;
-  for (let i = 0; i < 5; i++) {
-    const a = i === 0 ? 0.12 : 1.3 + i * pitch;
-    const b = i === 4 ? length - 0.12 : 1.3 + (i + 1) * pitch;
-    const x = (a + b) / 2;
-    const apron = edgeFrame(point(x, 2.1), point(x, 0.04));
-    landings.push({ at: apron.point, length: apron.length, width: b - a, files: i === 1 || i === 3 ? 2 : 3 });
-  }
+  stairApron(mass, clay, shadows, point, length, header);
+  // Ease the short garden corner in two turns so the inside brick
+  // edge clears the granite. Cut the adjoining paving to the same line.
+  const nose = [[6.5, 4.99], [5.4, 5.51], [4.2, 4.6]];
+  clay.shape([point(-4, 6.11), point(4.16, 6.11), point(3.1, 9.5), point(-4, 9.5)]);
+  clay.shape([point(6.5, 2.32), point(13.26, 2.32), point(13.26, 8.41),
+    point(14.54, 9.69), point(r, 10.365), point(r, 15.8), point(6.28, 15.8),
+    point(6.28, 12.34), point(3.1, 9.5), ...nose.map(([x, d]) => point(x, d)).reverse()]);
   header(point(l, 2.32), point(0.12, 2.32));
   header(point(length - 0.12, 2.32), point(r, 2.32));
-  clay.ribbon([point(middle, 2.1), point(middle, 15.8)], 5.2, false);
   for (const x of [l, r - 0.22]) header(point(x, 15.8), point(x, 2.1));
   for (let i = 0; i <= 5; i++) {
     const d = 2.32 + i * (15.8 - 2.32) / 5;
@@ -285,7 +308,7 @@ export function memorialCourt(plan, { borders, downtown, landings, grass, brick,
 
   const beds = { point, grass, mass, borders, shrubs, trees, shadows };
   garden(beds, [[-5.63, -0.83], [-0.42, -0.83], [-0.42, 2.34], [6.5, 2.34],
-    [6.5, 5.72], [5.7, 5.72], [4.2, 4.6], [-4.95, 4.6], [-5.63, 3.92]],
+    ...nose, [-4.95, 4.6], [-5.63, 3.92]],
     [2.72, 3.46], 0.95, 407402659, [
       [-4.56, 0.06, -1.31, 0.06, 7, 1.62], [-4.61, 0.66, -4.61, 3.3, 5, 1.36],
       [-4.13, 3.58, 1.48, 3.58, 10], [3.8, 3.25, 5.51, 3.25, 4],

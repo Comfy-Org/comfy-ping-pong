@@ -1,13 +1,14 @@
 import { Color } from 'three';
 import { FRONTAGE as t, TONES } from '../materials.js';
 import { circle, turned } from './MemorialDome.js';
+import { STREET } from './PodiumLevels.js';
 
 const [stone, granite, stucco] = TONES.commercial;
 const shaft = new Color(t.precast).lerp(new Color(t.hotelGlass[0]), 0.39).lerp(new Color(t.exchangeStone), 0.14);
 const bedJoint = shaft.clone().lerp(new Color(t.hotelGlass[0]), 0.42);
 
-// The register views show smooth, gently tapering shafts with a
-// fine joint below mid-height. Turn the mouldings around the same
+// The register views show smooth, gently tapering shafts with fine
+// joints between the granite drums. Turn the mouldings around the same
 // axis as the shaft so the highlights continue through the neck.
 export function porticoColumn(mass, { point, rect, band }, x, landing, beam) {
   const centre = point(x, -2.13);
@@ -34,11 +35,11 @@ export function porticoColumn(mass, { point, rect, band }, x, landing, beam) {
   ]);
   // A slight convexity above the plinth softens the taper.
   const foot = landing + 0.62, height = beam - 0.82 - foot;
-  const sections = [0, 0.211, 0.214, 0.5, 0.75, 1].map(u => [
+  const sections = [0, 0.214, 0.216, 0.493, 0.495, 0.772, 0.774, 1].map(u => [
     0.88 - 0.12 * u + 0.036 * Math.sin(Math.PI * u), foot + u * height,
     (-0.12 + 0.036 * Math.PI * Math.cos(Math.PI * u)) / height,
   ]);
-  turned(mass, centre, 32, 0, sections, i => i === 2 ? bedJoint : shaft);
+  turned(mass, centre, 32, 0, sections, i => i % 2 ? shaft : bedJoint);
   profile(beam - 0.82, 0.76, [
     [0.033, 0.811, stone], [0.045, 0.811, t.lintel], [0.022, 0.765, t.cornice],
     [0.134, 0.765, shaft], [0.04, 0.822, granite], [0.042, 0.822, t.lintel],
@@ -49,6 +50,41 @@ export function porticoColumn(mass, { point, rect, band }, x, landing, beam) {
   mass.loft(bed, square, beam - 0.24, beam - 0.19, granite, { soffit: true });
   mass.block(square, { base: beam - 0.19, top: beam - 0.115, tone: t.lintel, edges: false });
   band(x - 0.88, x + 0.88, beam - 0.115, beam, -0.58, stone, -3.44);
+}
+
+// The apron and stair share a half-bay bond. Keep a full stone
+// beneath each column and both rail sockets on the middle block.
+export function stairJoints(length) {
+  const pitch = (length - 2.6) / 5;
+  const cuts = [0.12];
+  for (let i = 0; i < 10; i++) cuts.push(length / 2 + (i - 4.5) * pitch / 2);
+  cuts.push(length - 0.12);
+  return cuts;
+}
+
+// Small recessed lights in the five bays, with low tapered stone
+// bowls on the landing to either side of the central stair rails.
+export function porticoFittings(mass, { point, length }, shadows, pitch, landing, beam) {
+  for (let i = -2; i <= 2; i++) {
+    const centre = point(length / 2 + i * pitch, -2.13);
+    const ring = r => circle(centre, r, 20);
+    mass.loft(ring(0.205), ring(0.228), beam - 0.098, beam - 0.044, t.bronze, { soffit: true });
+    mass.loft(ring(0.149), ring(0.17), beam - 0.118, beam - 0.098, t.lintel, { soffit: true });
+    if (Math.abs(i) !== 1) continue;
+
+    // Turn the rim back down inside the bowl. Keep the whole foot
+    // on the square landing, clear of the stair nosings and ramp.
+    const course = (lo, hi, a, b, tone, cap = false) =>
+      mass.loft(ring(a), ring(b), landing + lo, landing + hi, tone, { cap });
+    course(0, 0.056, 0.247, 0.247, t.cornice);
+    course(0.056, 0.39, 0.247, 0.455, granite);
+    course(0.39, 0.438, 0.455, 0.488, stone);
+    course(0.438, 0.475, 0.488, 0.476, t.lintel);
+    course(0.475, 0.48, 0.476, 0.396, stone);
+    mass.loft(ring(0.342).reverse(), ring(0.396).reverse(), landing + 0.38, landing + 0.48, t.cornice);
+    course(0.36, 0.386, 0.35, 0.351, t.bronze, true);
+    shadows.disc(centre[0], STREET + landing, centre[1], 0.24, 0.58, 0.56, 20, 0.006);
+  }
 }
 
 // Each bronze rail bends over the bottom riser and levels out on
@@ -92,10 +128,9 @@ export function doorTrim({ panel, band }, x, garden) {
     const u = x + s * half;
     rail(u - 0.043, u + 0.043, bottom, head - bottom, t.bronze);
     const a = x + s * half / 2;
-    const w = garden ? 0.31 : 0.38, y = garden ? 1.62 : 2.39;
-    for (const z of [y, head - 0.17]) rail(a - w, a + w, z - 0.034, 0.048, t.bronze);
-    for (const v of [a - w, a + w]) panel(v - 0.022, v + 0.022, y, head - 0.17, t.bronze, d);
     if (garden) {
+      for (const z of [1.62, head - 0.17]) rail(a - 0.31, a + 0.31, z - 0.034, 0.048, t.bronze);
+      for (const v of [a - 0.31, a + 0.31]) panel(v - 0.022, v + 0.022, 1.62, head - 0.17, t.bronze, d);
       const pull = x + s * 0.102;
       rail(a - 0.41, a + 0.41, 0.09, 0.126, t.shop);
       for (const h of [1.03, 1.49]) rail(pull - 0.039, pull + 0.039, h, 0.059, t.bronze);
