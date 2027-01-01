@@ -190,7 +190,17 @@ export function arcadeBay(mass, f, a, b, entry) {
     band(l + 0.039, r - 0.039, 2.53, 2.586, -1.747, slate, -1.86);
     panel(l + 0.039, r - 0.039, 2.548, 2.578, silver, -1.739);
   }
-  if (entry) {
+  if (!entry) {
+    // Roll the exposed edge of the four fixed bays down to the
+    // brick apron. Joint the stone on the glazing grid and collect
+    // runoff just inside the shadow of the arcade.
+    for (let i = 0; i < 4; i++) {
+      const l = a + i * pitch, r = l + pitch;
+      mass.loft(f.rect(l + 0.005, r - 0.005, 0.32, 0.06),
+        f.rect(l + 0.01, r - 0.01, 0.103, 0.071), 0.003, 0.055, cornice, { cap: true });
+    }
+    slotDrain(f, a, b, 0.055);
+  } else {
     soffit(f, a, b, 0.65, -1.74, 3.32, 5);
     arcadeEntry(mass, f, a, pitch, 4, -1.85, 3.26, 0.055);
   }
