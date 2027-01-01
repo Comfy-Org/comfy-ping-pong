@@ -94,34 +94,37 @@ export function nearbyTriangleRanges(xyz, radius, maxTriangles = Infinity, indic
  * the original proximity cuts so a split can only tighten the bounds.
  */
 export function meshTriangleRanges(radius, maxTriangles, { splitDisconnected = false } = {}) {
-  return ({ geometry: { attributes: { position }, index } }) => {
-    const sizes = nearbyTriangleRanges(position.array, radius, maxTriangles, index?.array);
-    if (!splitDisconnected || !sizes) return sizes;
-
-    // The temporary lookup only determines bounds. Leave expanded
-    // attributes intact for per-range LOD, including UV and normal seams.
-    const indices = index?.array ?? staticCornerIndices({ position }, Uint32Array, true, 3);
-    if (!indices) return 1;
-
-    // Stamp vertices with the run's first index (one-based). No sets
-    // or per-part clearing, even for thousands of adjacent panels.
-    const seen = new Uint32Array(position.count), runs = [];
-    let start = 0;
-    for (const size of sizes) {
-      const end = start + size * 3;
-      for (let i = start; i < end; i += 3) {
-        const a = indices[i], b = indices[i + 1], c = indices[i + 2];
-        if (i > start && seen[a] <= start && seen[b] <= start && seen[c] <= start) {
-          runs.push((i - start) / 3);
-          start = i;
-        }
-        seen[a] = seen[b] = seen[c] = start + 1;
-      }
-      runs.push((end - start) / 3);
-      start = end;
-    }
-    return runs;
+  return ({ geometry }) => {
+    const sizes = nearbyTriangleRanges(geometry.attributes.position.array, radius, maxTriangles, geometry.index?.array);
+    return splitDisconnected && sizes ? connectedTriangleRanges(geometry, sizes) : sizes;
   };
+}
+
+/** Refine ordered triangle counts, retaining all existing layer and proximity cuts. */
+export function connectedTriangleRanges({ attributes: { position }, index }, sizes) {
+  // The temporary lookup only determines bounds. Leave expanded
+  // attributes intact for per-range LOD, including UV and normal seams.
+  const indices = index?.array ?? staticCornerIndices({ position }, Uint32Array, true, 3);
+  if (!indices) return 1;
+
+  // Stamp vertices with the run's first index (one-based). No sets
+  // or per-part clearing, even for thousands of adjacent panels.
+  const seen = new Uint32Array(position.count), runs = [];
+  let start = 0;
+  for (const size of sizes) {
+    const end = start + size * 3;
+    for (let i = start; i < end; i += 3) {
+      const a = indices[i], b = indices[i + 1], c = indices[i + 2];
+      if (i > start && seen[a] <= start && seen[b] <= start && seen[c] <= start) {
+        runs.push((i - start) / 3);
+        start = i;
+      }
+      seen[a] = seen[b] = seen[c] = start + 1;
+    }
+    runs.push((end - start) / 3);
+    start = end;
+  }
+  return runs;
 }
 
 /**

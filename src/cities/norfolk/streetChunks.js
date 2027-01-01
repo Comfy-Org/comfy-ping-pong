@@ -3,7 +3,7 @@ import { quality } from '../../render/Quality.js';
 import { indexStaticRanges } from '../shared/IndexedRanges.js';
 import { indexStaticTriangles } from '../shared/StaticTriangles.js';
 import { chunkBounds, StagedCityChunks } from '../shared/CityChunks.js';
-import { meshTriangleRanges, nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
+import { connectedTriangleRanges, meshTriangleRanges, nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
 import { WALK } from './frame.js';
 import { Flat } from './geometry.js';
 import { STREET } from './landmarks/PodiumLevels.js';
@@ -397,25 +397,34 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'benches-chrysler',
       bounds: chunkBounds(21, 53, 38, 86, -0.1, 1),
-      ...dense,
+      ...lowFittings,
       build: ({ buildChryslerBenches }) => ({
         group: benches?.length ? buildChryslerBenches(benches, shadows) : new Group(),
       }),
     },
-    // The kerbs are the first coat under the asphalt. Clip separate
-    // road ribbons independently, including runs that cross a junction.
+    // Keep the original long street runs and short paint cuts even
+    // though both layers now share one index and one draw.
     {
       id: 'street-asphalt', load: loadRoads, bounds: { ...roadBounds, minY: STREET, maxY: STREET },
-      cameraOnly: true, cullRanges: 'compact', rangeSize: meshTriangleRanges(6, 24, { splitDisconnected: true }),
-      build: (_, { kerbs, roadway }) => paintedGround(street, 'streets', [kerbs, kerb()], [roadway, asphalt()]),
+      cameraOnly: true, cullRanges: 'compact',
+      rangeSize: ({ geometry }, { roadCount }) => {
+        if (!geometry.index) return 1;
+        const xyz = geometry.attributes.position.array, indices = geometry.index.array;
+        const roads = nearbyTriangleRanges(xyz, 6, 24, indices.subarray(0, roadCount));
+        const lines = nearbyTriangleRanges(xyz, 2, 6, indices.subarray(roadCount));
+        return connectedTriangleRanges(geometry, (roads ?? []).concat(lines ?? []));
+      },
+      build: (_, { kerbs, roadway, yellow: dividers, white }) => ({
+        ...paintedGround(street, 'streets', [kerbs, kerb()], [roadway, asphalt()], [dividers, yellow()], [white, paint()]),
+        roadCount: (kerbs.at.length + roadway.at.length) / 3,
+      }),
     },
     // The scored slabs have distinct face normals. Reuse exact corners
     // within each visible stretch and release the far tier below 68 m.
     roadLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
       chunkBounds(-598, 593, -618, 1082, STREET - 0.01),
       { radius: 12, cap: 48, rangeLOD }),
-    // The sloping garage divider, street dividers and white markings
-    // share one ordered draw. Cut at bends and between disconnected dashes.
+    // The sloping divider and boarding stripes stay above the concrete.
     {
       id: 'lane-lines', load: loadRoads,
       bounds: chunkBounds(-608, 553, -613, 1060, -3.1, STREET),

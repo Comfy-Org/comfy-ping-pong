@@ -5,6 +5,19 @@ import { assemblyDrive, warehouseDrive } from './MonticelloLayout.js';
 import { plan, PLAZA } from './plan.js';
 import { junctionPhase, norfolkRoutes } from './Traffic.js';
 
+// Only lane paint clear of both concrete layers can move into the road
+// draw. If a future divider crosses either one, keep all white markings
+// above it, including stripes extending beyond the concrete's bounds.
+export function splitLanePaint(chunks, { yellow, white }) {
+  const slabs = ['transit-boarding', 'scope-garage-ramp'];
+  const early = { yellow: new Flat(), white: new Flat() };
+  const late = { yellow: new Flat(), white: new Flat() };
+  chunks.partitionGround(yellow.at, slabs, late.yellow.at, early.yellow.at);
+  if (late.yellow.empty) chunks.partitionGround(white.at, slabs, late.white.at, early.white.at);
+  else late.white = white;
+  return { early, late };
+}
+
 // Assemble the shared road surfaces behind the street download. Districts
 // contribute geometry and colliders in survey order before the paint pass.
 export async function installRoads(street, mass, shadows, districts) {
@@ -141,17 +154,18 @@ export async function installRoads(street, mass, shadows, districts) {
   academyGarden(shrubs, shadows, STREET);
   stationPlanting(shrubs, shadows);
   poseyCourts(plan, avenues, kerbs, roadway, mass, turf, shrubs, shadows, STREET);
+  const { early, late } = splitLanePaint(chunks, avenues);
   await chunks.preloadLayers([
     ['scope-verge', turf],
     ['street-planting', shrubs],
-    ['street-asphalt', { kerbs, roadway }],
+    ['street-asphalt', { kerbs, roadway, ...early }],
   ]);
   // Paint the boarding lanes just above the asphalt, below its markings.
   transit.group.renderOrder = chunks.get('street-asphalt').group.renderOrder + .5;
   // Lay the sloping divider first in the lane paint, directly above its slab.
   await chunks.preloadLayers([
     ['scope-garage-ramp', ramp.slab],
-    ['lane-lines', { ramp: ramp.paint, avenues }],
+    ['lane-lines', { ramp: ramp.paint, avenues: late }],
     // Keep the complete track bed under the grooves, between lane paint and walks.
     ['track-paving', tracks.bed],
     ['rail-grooves', tracks.grooves],

@@ -11,7 +11,7 @@ import { queueUpload, slotArray } from '../src/cities/shared/BufferUpdates.js';
 import { chunkTierMargin, compactLevels, levelAt, levelsThrough, staticMeshTiers } from '../src/cities/shared/DistanceLOD.js';
 import { ALL_PLANES, clipMask, runBounds } from '../src/cities/shared/RunBounds.js';
 import { staticInstances } from '../src/cities/shared/StaticInstances.js';
-import { meshTriangleRanges, nearbyPartRanges, nearbySegmentRanges, nearbyTriangleRanges, packedTriangleRanges, triangleRanges } from '../src/cities/shared/StaticRange.js';
+import { connectedTriangleRanges, meshTriangleRanges, nearbyPartRanges, nearbySegmentRanges, nearbyTriangleRanges, packedTriangleRanges, triangleRanges } from '../src/cities/shared/StaticRange.js';
 
 const bounds = { minX: -100, maxX: 0, minZ: -1, maxZ: 1 };
 const at = x => ({ x, z: 0 });
@@ -3708,6 +3708,10 @@ test('disconnected indexed and expanded runs split within the original proximity
   assert.deepEqual(split({ geometry }), [3, 1, 1, 1]);
   const expanded = geometry.toNonIndexed();
   assert.deepEqual(split({ geometry: expanded }), [3, 1, 1, 1]);
+  // A new layer breaks the run even if it reuses the last layer's corner.
+  for (const source of [geometry, expanded]) {
+    assert.deepEqual(connectedTriangleRanges(source, [1, 5]), [1, 1, 1, 1, 2]);
+  }
   assert.equal(expanded.index, null);
   assert.equal(split({ geometry: geometry.clone().setIndex(null) }), 1);
   assert.equal(split({ geometry: geometry.clone().setIndex([]) }), undefined);
