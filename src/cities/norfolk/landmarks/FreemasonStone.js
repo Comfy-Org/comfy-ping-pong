@@ -588,3 +588,125 @@ export function yarmouthHouse(mass, bricks, glass, decks, ring) {
   rainLeader(mass, side, side.length - 0.08, 7.12, 0.18, t.bronze);
   kitchenWing(mass, bricks, glass, decks, ring);
 }
+
+// West Freemason district inventory, resource 0028. The brick pair
+// shares a raised porch. The stairs descend sideways under the paired
+// windows, leaving the full width of the footway in front of the piers.
+function twinPorch(mass, bricks, glass, f) {
+  const { band, point, length: w } = f;
+  const mid = w / 2, floor = 1.84, span = 2.5, tread = 0.3, steps = 10;
+  const rail = (x, end, drop) => {
+    const n = Math.ceil(Math.abs(end - x) / 0.15);
+    for (const h of [0.14, 0.94]) bar(mass, f, x, floor + h, end, floor + h - drop, 0.05, 1.36, shutter);
+    for (let i = 0; i <= n; i++) {
+      const u = x + (end - x) * i / n, y = floor - drop * i / n;
+      const r = i === 0 || i === n ? 0.031 : 0.014;
+      band(u - r, u + r, Math.max(0, y - 0.17), y + 0.96, 1.335 + r, shutter, 1.335 - r);
+    }
+  };
+  band(mid - span, mid + span, 0, floor, 1.43, red);
+  brickFace(bricks, point(mid - span, 1.43), point(mid + span, 1.43), floor, red);
+  band(mid - span, mid + span, 4.86, 5.14, 1.55, white);
+  band(mid - span - 0.09, mid + span + 0.09, 5.14, 5.25, 1.63, t.lintel);
+  for (const x of [mid - span + 0.17, mid, mid + span - 0.17]) {
+    band(x - 0.17, x + 0.17, floor, 2.81, 1.43, red, 1.09);
+    brickFace(bricks, point(x - 0.17, 1.43), point(x + 0.17, 1.43), 2.81, red, floor, { rise: floor });
+    band(x - 0.13, x + 0.13, 2.81, 4.76, 1.39, white, 1.13);
+    band(x - 0.17, x + 0.17, 4.76, 4.86, 1.43, t.lintel, 1.09);
+  }
+  for (const sign of [-1, 1]) {
+    const x = mid + sign * span / 2, start = mid + sign * span;
+    f.panel(x - 0.54, x + 0.54, 0.31, 1.45, white, 1.46);
+    for (let i = 0; i < 8; i++) {
+      const y = 0.4 + i * 0.126;
+      f.panel(x - 0.47, x + 0.47, y, y + 0.052, t.cornice, 1.48);
+    }
+    rail(mid + sign * 0.14, start - sign * 0.14, 0);
+    const foot = start + sign * steps * tread;
+    rail(start, foot, floor);
+    const landing = foot + sign * 0.78;
+    band(landing - 0.78, landing + 0.78, 0, 0.046, 1.64, t.precast);
+    for (let i = 1; i <= steps; i++) {
+      const u = start + sign * (i - 0.5) * tread, y = floor * (1 - i / (steps + 1));
+      const l = u - tread / 2, r = u + tread / 2;
+      band(l, r, 0, y - 0.045, 1.42, red);
+      brickFace(bricks, point(l, 1.42), point(r, 1.42), y - 0.045, red, 0, { offset: w - r });
+      band(l - 0.01, r + 0.01, y - 0.045, y, 1.45, t.masonry[0]);
+    }
+    band(x - 0.66, x + 0.66, floor, 4.54, 0.071, t.bronze);
+    glass.panel(point(x - 0.57), point(x + 0.57), floor + 0.23, 4.44, t.recess, 0.086, t.sky);
+    band(x - 0.59, x + 0.59, 4.01, 4.1, 0.108, t.bronze);
+    band(x + 0.43, x + 0.49, 2.71, 2.99, 0.17, t.bronze);
+  }
+}
+
+// Broad paired lights with a narrow upper transom. The outer
+// pairs sit below the two gables, the inner two over the porch.
+function twinFront(bricks, glass, f, eave) {
+  const { band, point, length: w } = f;
+  const wall = (l, r, base, top) => {
+    band(l, r, base, top, 0, red, -0.25);
+    brickFace(bricks, point(l), point(r), top, red, base, { offset: w - r, rise: base });
+  };
+  let last = 0;
+  for (const offset of [-5.86, -3.85, -1.25, 1.25, 3.85, 5.86]) {
+    const x = w / 2 + offset, inner = Math.abs(offset) < 2;
+    const l = x - 0.68, r = x + 0.68;
+    wall(last, l, 0, eave);
+    let base = 0;
+    for (const sill of inner ? [5.63] : [0.47, 2.39, 5.63]) {
+      const head = sill < 1 ? 1.58 : sill < 3 ? 4.67 : 7.62;
+      wall(l, r, base, sill);
+      f.panel(l, r, sill, head, white, -0.17);
+      glass.panel(point(l + 0.075), point(r - 0.075), sill + 0.074, head - 0.074, t.recess, -0.15, t.sky);
+      band(x - 0.032, x + 0.032, sill, head, -0.113, white, -0.17);
+      const y = head - (sill < 3 ? 0.47 : 0.98);
+      band(l, r, y - 0.034, y + 0.034, -0.102, white, -0.17);
+      band(l - 0.04, r + 0.04, sill - 0.08, sill, 0.086, t.precast, -0.22);
+      band(l - 0.104, r + 0.104, head, head + 0.17, 0.085, t.lintel, -0.22);
+      base = head;
+    }
+    wall(l, r, base, eave);
+    last = r;
+  }
+  wall(last, w, 0, eave);
+}
+
+export function freemasonPair(mass, bricks, glass, decks, ring) {
+  const edge = face(mass, ring[0], ring[1]), { length: w } = edge;
+  // The mapped walk clips the first half metre of the lot. Measure
+  // back from that edge for both the gallery and the stair nosings.
+  const front = face(mass, edge.point(0, -2.25), edge.point(w, -2.25));
+  const { point } = front, eave = 8.31;
+  // Square the slight skew of the back wall to the ridge so both
+  // gable ends meet the brick returns all the way to the eaves.
+  const depth = face(mass, point(w), ring[2]).length;
+  const flank = face(mass, point(w), point(w, -depth));
+  const rear = face(mass, point(w, -depth), point(0, -depth));
+  const walls = [flank, rear, face(mass, point(0, -depth), point(0))];
+  mass.block(front.rect(0, w, -0.25, -depth), { top: eave, tone: red, edges: false });
+  twinFront(bricks, glass, front, eave);
+  twinPorch(mass, bricks, glass, front);
+  for (const f of walls) {
+    const { length, point } = f;
+    brickFace(bricks, point(0), point(length), eave, red);
+    const count = f === rear ? 6 : 3;
+    for (let i = 0; i < count; i++) {
+      const x = length * (i + 0.5) / count;
+      for (const [sill, head] of [[0.48, 1.58], [2.47, 4.58], [5.7, 7.58]]) {
+        lights(glass, f, x - 0.57, x + 0.57, sill, head, 2, white, i);
+        f.band(x - 0.64, x + 0.64, sill - 0.084, sill, 0.123, t.precast);
+      }
+    }
+  }
+  for (const f of [front, rear]) {
+    f.band(-0.12, w + 0.12, eave - 0.26, eave - 0.09, 0.17, white);
+    f.band(-0.16, w + 0.16, eave - 0.09, eave, 0.26, t.lintel);
+    for (const x of [0.21, w / 2, w - 0.21]) rainLeader(mass, f, x, eave, 0.18, shutter);
+  }
+  gable(mass, bricks, decks, flank, w, eave, 3.26, red, true, white);
+  for (const x of [w / 2 - 4.855, w / 2 + 4.855]) {
+    const bay = face(mass, point(x - 2.18, 0.042), point(x + 2.18, 0.042));
+    gable(mass, bricks, decks, bay, 2.96, eave, 1.16, red, false, white);
+  }
+}
